@@ -2,7 +2,7 @@
 
 > **Última actualización**: 2026-12-23 (ART)
 
-## PHYSICS LAB (2026-12-23, rama `feat/physics-lab`, sin unir)
+## PHYSICS LAB (2026-12-23, rama `feat/physics-lab`, unida a `main`)
 - `game/lab/solver.rs` reescribe en Rust el solver por posiciones de `test-game`: contactos, rozamiento, explosiones, pozos de gravedad y dormir. Una caja son 8 esferas unidas.
 - Cambios sobre el original: quien duerme despierta si se va su apoyo (antes quedaba flotando), las bolas ruedan (con resistencia a rodar) y el rozamiento se limita por el empuje de todo el sub-paso.
 - Corrimiento de la punta en 10 s: cajas 0,5 cm con y sin dormir; bolas 1,8 cm con dormir y 140 cm sin dormir.
