@@ -2339,8 +2339,8 @@ dependencies = [
 
 [[package]]
 name = "wiel_engine"
-version = "0.1.0"
-source = "git+https://github.com/agustindiazcano/wiel-engine?tag=v0.1.0#b331810f51b981e7df40bc335e378f7de8561230"
+version = "0.1.1"
+source = "git+https://github.com/agustindiazcano/wiel-engine?tag=v0.1.1#6e977923f9c852c5eb787686d2a4299147582e3f"
 dependencies = [
  "bytemuck",
  "cpal",

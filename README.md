@@ -40,6 +40,9 @@ cargo run --release -- --headless --script sandbox/fortress_tour.txt
 ```
 Guarda capturas en `sandbox/out/`. Sin `--headless` abre la ventana normal.
 
+## Licencia
+Todos los derechos reservados: el código se puede ver, pero no usar ni distribuir sin permiso. Ver [LICENSE](LICENSE). El motor tiene licencia MIT.
+
 ## Documentación
 - [AGENTS.md](AGENTS.md): qué va en el juego y qué en el motor, arquitectura, sandbox y reglas.
 - [tools/models/README.md](tools/models/README.md): generador de modelos. Referencias en [assets/models/REFERENCES.md](assets/models/REFERENCES.md).

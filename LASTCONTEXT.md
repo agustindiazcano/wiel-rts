@@ -3,7 +3,8 @@
 > **Última actualización**: 2026-12-23 (ART)
 
 ## Repositorio propio (2026-12-23)
-- El juego salió de `wiel-engine` y ahora vive acá. Usa el motor por Git, etiqueta `v0.1.0`.
+- El juego salió de `wiel-engine` y ahora vive acá. Usa el motor por Git, etiqueta `v0.1.1`.
+- Licencias: el juego, todos los derechos reservados; el motor, MIT; los personajes, MIT de Microsoft (hay que distribuir su aviso con el juego).
 - Este repo conserva el historial desde que existe la carpeta `game/`; el anterior está en `wiel-engine` (`git log -- game src/game`).
 - Las secciones de abajo son de cuando motor y juego estaban juntos: las rutas `engine/`, `mesh/` y `game/` y los nombres de ramas son de ese repo.
 

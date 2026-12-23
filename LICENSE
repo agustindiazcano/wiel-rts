@@ -1,0 +1,20 @@
+Wiel RTS (code name)
+Copyright (c) 2026 agustindiazcano. All rights reserved.
+
+The source code, models, maps, sounds, texts and other content of this
+repository are published for viewing only. No permission is granted to use,
+copy, modify, merge, publish, distribute, sublicense or sell them, in whole or
+in part, without prior written permission from the copyright holder. The
+rights that the GitHub Terms of Service give to other GitHub users are not
+affected.
+
+THIS CONTENT IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+Third-party material keeps its own license and is not covered by the above:
+
+- assets/characters: derived from Microsoft Rocketbox, Copyright (c) 2020
+  Microsoft, MIT License. See assets/characters/LICENSE.md. That notice must
+  accompany every copy of the game that includes those characters.
+- Wiel Engine (https://github.com/agustindiazcano/wiel-engine) and the other
+  dependencies in Cargo.toml are downloaded when building, each under its own
+  license.
