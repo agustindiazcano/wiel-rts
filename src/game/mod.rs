@@ -15,6 +15,7 @@ pub mod hud;
 pub mod ids;
 pub mod insertion;
 pub mod jets;
+pub mod lab;
 pub mod lighting;
 pub mod menu;
 pub mod models;
