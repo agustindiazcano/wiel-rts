@@ -25,6 +25,7 @@ use crate::game::ballistics::Zone;
 use crate::game::soldier::Outfit;
 use wiel_engine::types::{GraphicsMode, RenderStats, TimeOfDay};
 use crate::game::ids::{MapId, MeshId};
+use crate::game::player::Stance;
 use crate::game::weapons::WeaponKind;
 use crate::game::Game;
 
@@ -62,11 +63,13 @@ commands (one per line, '#' comments):
   timescale F                  simulation speed multiplier
   fixeddt SECONDS|off          fixed simulation step (deterministic runs)
   tp X Z                       teleport the player
-  gold N | weapon 1-5          economy / unlock + equip weapon
+  gold N | weapon 1-8          economy / unlock + equip weapon
   outfit marine|officer|scientist|scientist2|worker   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose
   inspect on|off               show only the active weapon, 1.4 m above the player position
+  stance stand|crouch|prone    posture of the player
+  orbit YAW PITCH              third-person camera; a negative pitch looks up
   yaw RADIANS                  turn the player (use with freeze on)
   look YAW PITCH               first-person view direction (radians)
   aim N head|torso|legs        point the view or the cursor at live hostile N
@@ -577,6 +580,17 @@ impl DebugConsole {
                 if let (Some(x), Some(z)) = (num(1), num(2)) {
                     game.player.position = game.world.resolve_circle(Vec2::new(x, z), 0.4);
                 }
+            }
+            "stance" => {
+                game.player.stance = match parts.get(1).copied() {
+                    Some("crouch") => Stance::Crouched,
+                    Some("prone") => Stance::Prone,
+                    _ => Stance::Standing,
+                }
+            }
+            "orbit" => {
+                game.camera.yaw = num(1).unwrap_or(0.0);
+                game.camera.pitch = num(2).unwrap_or(0.88);
             }
             "gold" => game.player.gold = num(1).unwrap_or(1000.0) as u32,
             "weapon" => {

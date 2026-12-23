@@ -128,6 +128,8 @@ fn profile(map: MapId, kind: ZombieKind) -> Profile {
 pub struct Prey {
     pub pos: Vec2,
     pub radius: f32,
+    /// Share of the body that a bullet can reach: 1 standing.
+    pub exposure: f32,
 }
 
 /// How far a soldier shoots, and how many of them fight at once.
@@ -185,6 +187,8 @@ pub struct ZombieManager {
     attack_cooldown: Vec<f32>,
     /// Seconds a soldier keeps its position to shoot.
     hold_fire: Vec<f32>,
+    /// Seconds it still reels from a push, unable to walk or strike.
+    stagger: Vec<f32>,
 
     alive_cached: u32,
 
@@ -238,6 +242,7 @@ impl ZombieManager {
             hit_flash: Vec::with_capacity(cap),
             attack_cooldown: Vec::with_capacity(cap),
             hold_fire: Vec::with_capacity(cap),
+            stagger: Vec::with_capacity(cap),
 
             alive_cached: 0,
 
@@ -284,6 +289,7 @@ impl ZombieManager {
         self.hit_flash.clear();
         self.attack_cooldown.clear();
         self.hold_fire.clear();
+        self.stagger.clear();
         self.shots.clear();
 
         self.alive_cached = 0;
@@ -324,6 +330,7 @@ impl ZombieManager {
         self.hit_flash.swap_remove(idx);
         self.attack_cooldown.swap_remove(idx);
         self.hold_fire.swap_remove(idx);
+        self.stagger.swap_remove(idx);
     }
 
     #[inline]
@@ -659,6 +666,7 @@ impl ZombieManager {
         self.hit_flash.push(0.0);
         self.attack_cooldown.push(rng.gen_range(0.0..0.3));
         self.hold_fire.push(0.0);
+        self.stagger.push(0.0);
 
         self.alive_cached += 1;
         self.grid_stale = true;
@@ -748,6 +756,15 @@ impl ZombieManager {
             self.hit_flash[i] = (self.hit_flash[i] - dt * 5.5).max(0.0);
             self.attack_cooldown[i] = (self.attack_cooldown[i] - dt).max(0.0);
 
+            if self.stagger[i] > 0.0 {
+                self.stagger[i] -= dt;
+                let vel = Vec2::new(self.vel_x[i], self.vel_z[i]) * (-4.0 * dt).exp();
+                let at = world.resolve_circle(pos + vel * dt, radius);
+                (self.vel_x[i], self.vel_z[i]) = (vel.x, vel.y);
+                (self.pos_x[i], self.pos_z[i]) = (at.x, at.y);
+                continue;
+            }
+
             // O(1) spatial grid neighbor query for crowd separation
             let sep_radius = radius * 2.35;
             let mut sep_x = 0.0_f32;
@@ -788,7 +805,7 @@ impl ZombieManager {
             if kind == ZombieKind::Soldier {
                 self.hold_fire[i] = (self.hold_fire[i] - dt).max(0.0);
                 if let Some(k) = target.filter(|_| dist_to_target < RIFLE_RANGE && self.attack_cooldown[i] <= 0.0) {
-                    self.shoot_rifle(i, pos, k, target_pos, world, bites);
+                    self.shoot_rifle(i, pos, k, target_pos, prey[k].exposure, world, bites);
                 }
                 aiming = self.hold_fire[i] > 0.0;
             }
@@ -858,12 +875,13 @@ impl ZombieManager {
     }
 
     /// Soldier `i` fires at prey `k` if no wall is in between.
-    fn shoot_rifle(&mut self, i: usize, pos: Vec2, k: usize, target: Vec2, world: &World, bites: &mut Vec<Bite>) {
+    #[allow(clippy::too_many_arguments)]
+    fn shoot_rifle(&mut self, i: usize, pos: Vec2, k: usize, target: Vec2, exposure: f32, world: &World, bites: &mut Vec<Bite>) {
         let mut rng = rand::thread_rng();
         let on_ground = |p: Vec2| Vec3::new(p.x, terrain_height(p.x, p.y), p.y);
         let d = target - pos;
         let muzzle = soldier::muzzle_world(on_ground(pos), d.x.atan2(d.y), WeaponKind::AssaultRifle);
-        let chest = on_ground(target) + Vec3::Y * 1.2;
+        let chest = on_ground(target) + Vec3::Y * (0.2 + exposure);
         let to = chest - muzzle;
         let range = to.length().max(0.1);
         if matches!(world.trace(muzzle, to / range, range - 0.6), Some((_, Surface::Wall))) {
@@ -871,7 +889,7 @@ impl ZombieManager {
             self.attack_cooldown[i] = 0.35;
             return;
         }
-        let hit = rng.gen::<f32>() < RIFLE_LUCK * (1.0 - range / 60.0).max(0.1);
+        let hit = rng.gen::<f32>() < RIFLE_LUCK * exposure * (1.0 - range / 60.0).max(0.1);
         let end = if hit {
             bites.push(Bite { prey: k, damage: self.damage[i] });
             chest
@@ -962,7 +980,39 @@ impl ZombieManager {
             let push = (self.position(i) - c).normalize_or(Vec2::Y) * profile(self.map_id, self.kind[i]).knockback * 1.6;
             self.vel_x[i] += push.x;
             self.vel_z[i] += push.y;
+            self.stagger[i] = self.stagger[i].max(0.45 * self.weight(i));
             let killed = self.hurt(i, damage * (1.0 - 0.67 * (d / radius).clamp(0.0, 1.0)));
+            out_hits.push(BulletHit { pos: self.aim_point(i, Zone::Torso), killed, kind: self.kind[i], zone: Zone::Torso });
+        }
+    }
+
+    /// How easily hostile `i` is thrown back: 1 for a common infected, near 0 for the giants.
+    fn weight(&self, i: usize) -> f32 {
+        (profile(self.map_id, self.kind[i]).knockback / 3.8).clamp(0.08, 1.15)
+    }
+
+    /// Space between `p` and the body of hostile `i`.
+    pub fn gap(&self, i: usize, p: Vec2) -> f32 {
+        self.position(i).distance(p) - self.radius[i]
+    }
+
+    /// Close combat at `from` toward `dir`: hurts whoever is within `reach` and throws them back.
+    pub fn shove(&mut self, from: Vec2, dir: Vec2, reach: f32, damage: f32, out_hits: &mut Vec<BulletHit>) {
+        const SPEED: f32 = 10.0;
+        out_hits.clear();
+        for i in 0..self.death_timer.len() {
+            if self.death_timer[i] >= 0.0 || self.gap(i, from) > reach {
+                continue;
+            }
+            let away = (self.position(i) - from).normalize_or(dir);
+            if away.dot(dir) < 0.3 {
+                continue;
+            }
+            let k = self.weight(i);
+            (self.vel_x[i], self.vel_z[i]) = (away.x * SPEED * k, away.y * SPEED * k);
+            self.stagger[i] = 0.9 * k;
+            self.attack_cooldown[i] = self.attack_cooldown[i].max(0.5);
+            let killed = self.hurt(i, damage);
             out_hits.push(BulletHit { pos: self.aim_point(i, Zone::Torso), killed, kind: self.kind[i], zone: Zone::Torso });
         }
     }
@@ -1101,7 +1151,7 @@ impl ZombieManager {
                     death: death_t,
                     weapon: WeaponKind::AssaultRifle,
                     unarmed: None,
-                    seated: false,
+                    seated: false, crouch: 0.0, prone: 0.0, offhand: None,
                     outfit: Outfit::Garrison,
                     tint: [1.0 + 0.6 * hurt, 1.0 - 0.6 * hurt, 1.0 - 0.7 * hurt, 1.0],
                 });
@@ -1217,7 +1267,7 @@ mod tests {
         let world = World::generate(MapId::EarthOutpost);
         let player = Vec2::ZERO;
         let (nav, mut bites) = (Nav::new(&world), Vec::new());
-        let prey = [Prey { pos: player, radius: 0.5 }];
+        let prey = [Prey { pos: player, radius: 0.5, exposure: 1.0 }];
         let mut mgr = ZombieManager::new();
         mgr.to_spawn = 0;
         mgr.debug_spawn(60, &world, player);
@@ -1241,5 +1291,32 @@ mod tests {
         mgr.to_spawn = 0;
         mgr.update(0.016, player, &prey, &world, &nav, &mut bites);
         assert_grid_matches(&mgr);
+    }
+
+    #[test]
+    fn a_blow_throws_back_and_leaves_them_reeling() {
+        let world = World::generate(MapId::EarthOutpost);
+        let player = Vec2::ZERO;
+        let (nav, mut bites, mut hits) = (Nav::new(&world), Vec::new(), Vec::new());
+        let prey = [Prey { pos: player, radius: 0.5, exposure: 1.0 }];
+        let mut mgr = ZombieManager::new();
+        mgr.to_spawn = 0;
+        mgr.debug_spawn(1, &world, player);
+        (mgr.pos_x[0], mgr.pos_z[0]) = (0.0, 1.2);
+        mgr.hp[0] = 1000.0;
+        mgr.shove(player, Vec2::NEG_Y, 1.7, 10.0, &mut hits);
+        assert!(hits.is_empty(), "hit behind the back");
+        mgr.shove(player, Vec2::Y, 1.7, 10.0, &mut hits);
+        assert!(hits.len() == 1 && !hits[0].killed);
+        for _ in 0..30 {
+            mgr.update(1.0 / 60.0, player, &prey, &world, &nav, &mut bites);
+            assert!(bites.is_empty(), "bites while reeling");
+        }
+        let far = mgr.position(0).y;
+        assert!(far > 2.2, "pushed to {far}");
+        for _ in 0..120 {
+            mgr.update(1.0 / 60.0, player, &prey, &world, &nav, &mut bites);
+        }
+        assert!(mgr.position(0).y < far, "never comes back");
     }
 }

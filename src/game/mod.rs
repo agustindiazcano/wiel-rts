@@ -19,6 +19,7 @@ pub mod lab;
 pub mod lighting;
 pub mod menu;
 pub mod models;
+pub mod munitions;
 pub mod nav;
 pub mod ordnance;
 pub mod player;
@@ -62,6 +63,9 @@ use crate::game::ordnance::Ordnance;
 use crate::game::menu::{MenuAction, PauseMenu};
 use crate::game::nav::Nav;
 use crate::game::player::{Drive, Player};
+use crate::game::allies::{MELEE_ALARM, MELEE_REACH};
+use crate::game::munitions::{Munitions, Round};
+use crate::game::player::Stance;
 use crate::game::shop::{ShopAction, ShopMenu, MEDKIT_COST, XP_AMOUNT, XP_COST};
 use crate::game::sound::bank::Sfx;
 use crate::game::sound::Soundscape;
@@ -94,6 +98,7 @@ pub struct Game {
     pub menu: PauseMenu,
     pub editor: Editor,
     pub shop: ShopMenu,
+    pub munitions: Munitions,
     /// Distance the player chose for the third-person camera, and the last one `rein_camera` set.
     zoom: f32,
     reined: f32,
@@ -153,6 +158,7 @@ const FPS_LOOK_UP: f32 = 1.50;
 /// Third person: below `LOW_VIEW` the camera comes closer, and it looks up to `LOOK_UP`.
 const LOW_VIEW: f32 = 0.45;
 const LOOK_UP: f32 = -1.10;
+const ALLY_MELEE_DAMAGE: f32 = 24.0;
 
 impl Game {
     pub fn new(width: f32, height: f32) -> Self {
@@ -175,6 +181,7 @@ impl Game {
             menu: PauseMenu::new(),
             editor: Editor::default(),
             shop: ShopMenu::new(),
+            munitions: Munitions::default(),
             zoom: 22.0,
             reined: 0.0,
             should_exit: false,
@@ -477,6 +484,7 @@ impl Game {
         self.vehicles.reset(self.world.map_id, &mut self.allies);
         self.jets.reset(self.world.map_id);
         self.ordnance.clear();
+        self.munitions.clear();
         self.flak.reset(self.world.map_id);
         self.zombies.reset();
         self.effects.reset();
@@ -677,6 +685,12 @@ impl Game {
                         self.player.hp = (self.player.hp + 50.0).min(self.player.max_hp);
                     }
                 }
+                ShopAction::BuyGrenades => {
+                    if self.player.gold >= shop::GRENADES_COST && self.player.grenades < Player::MAX_GRENADES {
+                        self.player.gold -= shop::GRENADES_COST;
+                        self.player.grenades = (self.player.grenades + 3).min(Player::MAX_GRENADES);
+                    }
+                }
                 ShopAction::Close => {
                     self.shop.open = false;
                 }
@@ -841,6 +855,7 @@ impl Game {
         }
 
         self.update_lab(dt);
+        self.update_stance();
         self.update_vehicles(dt);
         if self.jets.any() {
             if self.input.is_key_just_pressed(KeyCode::KeyJ) {
@@ -883,7 +898,15 @@ impl Game {
             let weapon = self.player.inventory.active;
             self.sound.gunshot(weapon, shot.muzzle);
 
-            if shot.is_flame {
+            if let Some(round) = shot.round {
+                // From the hip it drops where the cursor points; in first person it follows the view.
+                let vel = match aim.or(drive.and_then(|d| d.aim)) {
+                    Some(at) if round == Round::Shell => round.lob(shot.muzzle, at),
+                    _ => shot.dir * round.speed(),
+                };
+                self.effects.spawn_muzzle_flash(shot.muzzle, Vec2::new(shot.dir.x, shot.dir.z).normalize_or(Vec2::Y));
+                self.munitions.launch(round, shot.muzzle, vel);
+            } else if shot.is_flame {
                 self.effects.spawn_flame_jet(shot.muzzle, shot.dir);
                 let dir_xz = Vec2::new(shot.dir.x, shot.dir.z).normalize_or(Vec2::Y);
                 let start = Vec2::new(shot.muzzle.x, shot.muzzle.z);
@@ -903,20 +926,48 @@ impl Game {
                 if !self.flame_hits_buf.is_empty() {
                     self.effects.trigger_hit_marker(any_kill, false);
                 }
-            } else if let Some(hit) = self.fire_bullet(shot.muzzle, shot.origin, shot.dir, shot.range, shot.damage) {
-                self.effects.trigger_hit_marker(hit.killed, hit.zone == Zone::Head);
-                if hit.killed {
-                    let shake = if hit.kind.is_heavy() { 0.42 } else { 0.16 };
-                    self.camera.add_shake(shake, 0.14);
+            } else {
+                let side = shot.dir.cross(Vec3::Y).normalize_or(Vec3::X);
+                let up = side.cross(shot.dir);
+                let (mut best, mut heavy): (Option<(bool, bool)>, bool) = (None, false);
+                for k in 0..shot.pellets {
+                    let mut dir = shot.dir;
+                    if k > 0 {
+                        let off = || rand::Rng::gen_range(&mut rand::thread_rng(), -1.0..1.0f32) * shot.spread;
+                        dir = (dir + side * off() + up * off()).normalize();
+                    }
+                    if let Some(hit) = self.fire_bullet(shot.muzzle, shot.origin, dir, shot.range, shot.damage) {
+                        let (killed, head) = best.unwrap_or_default();
+                        best = Some((killed || hit.killed, head || hit.zone == Zone::Head));
+                        heavy |= hit.killed && hit.kind.is_heavy();
+                    }
+                }
+                if let Some((killed, head)) = best {
+                    self.effects.trigger_hit_marker(killed, head);
+                    if killed {
+                        self.camera.add_shake(if heavy { 0.42 } else { 0.16 }, 0.14);
+                    }
                 }
             }
         }
+        self.update_close_combat(aim);
 
         // Allied squad AI & gunfire
         let leader = self.leader();
         let healed = self.allies.update(dt, leader, &self.world, &self.zombies, &mut self.nav, &mut self.ally_shots_buf);
         if self.player.alive {
             self.player.hp = (self.player.hp + healed).min(self.player.max_hp);
+        }
+        for i in 0..self.allies.strikes.len() {
+            let (from, dir) = self.allies.strikes[i];
+            self.strike(from, dir, ALLY_MELEE_DAMAGE);
+        }
+        self.munitions.update(dt, &self.world, &self.zombies, &mut self.ordnance);
+        for i in 0..self.munitions.blasts.len() {
+            let b = self.munitions.blasts[i];
+            let (radius, damage, fireball) = b.round.blast();
+            self.ordnance.explosion(b.pos, fireball);
+            self.detonate(b.pos, radius, damage);
         }
         self.drones.update(dt, self.player.world_pos(), self.player.yaw, &self.zombies, &self.world, &mut self.nav, &mut self.ally_shots_buf, &mut self.effects);
         self.assault.support(dt, &self.zombies, &self.world, &mut self.ally_shots_buf);
@@ -990,6 +1041,7 @@ impl Game {
         if self.zombies.wave > self.last_wave {
             self.last_wave = self.zombies.wave;
             self.player.add_reward(100, 50);
+            self.player.grenades = (self.player.grenades + 1).min(Player::MAX_GRENADES);
         }
         self.storm.on_wave(self.zombies.wave);
         self.storm.update(dt, false, self.player.position, &mut self.camera);
@@ -1083,6 +1135,7 @@ impl Game {
         self.assault.render(renderer);
         self.flak.render(renderer);
         self.ordnance.render(renderer, self.assault.thermal());
+        self.munitions.render(renderer);
         self.storm.render(renderer);
         self.zombies.render(renderer);
         self.allies.render(renderer);
@@ -1148,6 +1201,7 @@ impl Game {
             self.player.hp,
             self.player.max_hp,
             [self.drones.count(DroneKind::Gun), self.drones.count(DroneKind::Missile)],
+            self.player.grenades,
         );
         self.menu.render(renderer);
         renderer.render()
@@ -1277,15 +1331,15 @@ impl Game {
         self.prey.clear();
         self.victims.clear();
         if self.player.alive && self.player.aboard.is_none() {
-            self.prey.push(Prey { pos: self.player.position, radius: self.player.radius });
+            self.prey.push(Prey { pos: self.player.position, radius: self.player.radius, exposure: self.player.exposure() });
             self.victims.push(Victim::Player);
         }
         for (i, a) in self.allies.allies.iter().enumerate().filter(|(_, a)| a.is_up() && a.seat.is_none()) {
-            self.prey.push(Prey { pos: a.pos, radius: 0.42 });
+            self.prey.push(Prey { pos: a.pos, radius: 0.42, exposure: 1.0 });
             self.victims.push(Victim::Ally(i));
         }
         for (i, c) in self.civilians.list.iter().enumerate().filter(|(_, c)| c.exposed()) {
-            self.prey.push(Prey { pos: c.pos, radius: civilians::RADIUS });
+            self.prey.push(Prey { pos: c.pos, radius: civilians::RADIUS, exposure: 1.0 });
             self.victims.push(Victim::Civilian(i));
         }
     }
@@ -1375,8 +1429,12 @@ impl Game {
     }
 
     pub fn explode(&mut self, at: Vec3) {
+        self.detonate(at, BLAST_RADIUS, BLAST_DAMAGE);
+    }
+
+    fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.lab.blast(at);
-        if self.flak.blast(at, BLAST_RADIUS + 1.5) > 0 {
+        if self.flak.blast(at, radius + 1.5) > 0 {
             self.ordnance.explosion(at, 1.4);
             self.player.add_reward(80, 60);
         }
@@ -1384,7 +1442,7 @@ impl Game {
         self.sound.play(Sfx::Boom, at);
         let near = 1.0 - (at.distance(self.player.world_pos()) / 30.0).min(1.0);
         self.camera.add_shake(0.45 * near, 0.25);
-        self.zombies.blast(at, BLAST_RADIUS, BLAST_DAMAGE, &mut self.flame_hits_buf);
+        self.zombies.blast(at, radius, damage, &mut self.flame_hits_buf);
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];
             if hit.killed {
@@ -1433,6 +1491,70 @@ impl Game {
             self.camera.distance = goal;
         }
         self.reined = self.camera.distance;
+    }
+
+    /// X kneels and Z lies down, unless a vehicle at hand uses those keys.
+    fn update_stance(&mut self) {
+        if self.camera.is_command() || self.vehicles.driving.is_some() || self.vehicles.near(self.player.position, &self.world).is_some() {
+            return;
+        }
+        if self.input.is_key_just_pressed(KeyCode::KeyX) {
+            self.player.toggle_stance(Stance::Crouched);
+        }
+        if self.input.is_key_just_pressed(KeyCode::KeyZ) {
+            self.player.toggle_stance(Stance::Prone);
+        }
+    }
+
+    /// Blows and hand grenades of the player. With soldiers selected F and G are orders to them.
+    fn update_close_combat(&mut self, aim: Option<Vec3>) {
+        let at = self.player.position;
+        if self.vehicles.driving.is_some() {
+            return;
+        }
+        let squad = self.allies.selected_count() > 0;
+        let close = self.zombies.find_nearest_alive(at, 4.0).filter(|&i| self.zombies.gap(i, at) < MELEE_REACH);
+        let blow = if self.camera.is_command() {
+            // Nobody holds its hand: it defends itself like the rest of the squad.
+            close.is_some_and(|i| self.zombies.gap(i, at) < MELEE_ALARM)
+        } else {
+            self.input.is_key_just_pressed(KeyCode::KeyF) && !(squad && self.camera.is_fps())
+        };
+        if blow && self.player.melee() {
+            // Toward whoever is on top of the player, or else straight ahead.
+            let ahead = self.player.forward_xz();
+            let dir = close.map(|i| (self.zombies.position(i) - at).normalize_or(ahead)).filter(|d| self.camera.is_command() || d.dot(ahead) > 0.0).unwrap_or(ahead);
+            self.sound.swing(self.player.eye_world_pos());
+            if self.strike(at, dir, Player::MELEE_DAMAGE * self.player.damage_multiplier()) {
+                self.camera.add_shake(0.12, 0.10);
+            }
+        }
+        if self.input.is_key_just_pressed(KeyCode::KeyG) && !squad && !self.camera.is_command() && self.player.throw_grenade() {
+            let ahead = self.player.forward_xz();
+            let from = self.player.eye_world_pos() + Vec3::new(ahead.x, 0.0, ahead.y) * 0.35;
+            let vel = match aim {
+                Some(p) if !self.camera.is_fps() => Round::Hand.lob(from, Vec3::new(p.x, terrain_height(p.x, p.z), p.z)),
+                _ => (self.camera.fps_forward() + Vec3::Y * 0.22).normalize() * Round::Hand.speed(),
+            };
+            self.munitions.launch(Round::Hand, from, vel);
+            self.sound.swing(from);
+        }
+    }
+
+    /// Resolves a blow: damage, push, blood and reward. Returns whether it hit anybody.
+    fn strike(&mut self, from: Vec2, dir: Vec2, damage: f32) -> bool {
+        self.zombies.shove(from, dir, MELEE_REACH, damage, &mut self.flame_hits_buf);
+        for i in 0..self.flame_hits_buf.len() {
+            let hit = self.flame_hits_buf[i];
+            self.effects.acid_blood = hit.kind.is_xeno(self.world.map_id);
+            self.effects.spawn_hit(hit.pos, dir, hit.killed, hit.kind.is_machine());
+            self.sound.hit(hit.pos, hit.kind, hit.killed, self.world.map_id, false);
+            if hit.killed {
+                let (g, xp) = Self::kill_reward(hit.kind);
+                self.player.add_reward(g, xp);
+            }
+        }
+        !self.flame_hits_buf.is_empty()
     }
 
     /// Traces a bullet, applies its damage, effects and reward. `muzzle` is where the tracer starts.
@@ -1897,6 +2019,33 @@ impl Game {
 #[cfg(test)]
 mod mission_tests {
     use super::*;
+
+    #[test]
+    fn a_soldier_pushes_away_whoever_comes_close() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::EarthOutpost);
+        game.skip_cinematic();
+        game.zombies.reset();
+        game.zombies.to_spawn = 0;
+        game.zombies.debug_spawn(1, &game.world, game.player.position);
+        game.allies.spawn_near(allies::Role::Rifleman, game.player.position, &game.world);
+        let foe = game.zombies.position(0);
+        game.allies.allies.truncate(1);
+        let ally = &mut game.allies.allies[0];
+        ally.pos = foe + Vec2::new(0.0, 1.3);
+        ally.fire_cooldown = 5.0;
+        let start = ally.pos.distance(foe);
+        let (mut struck, mut far) = (0, start);
+        for _ in 0..40 {
+            game.step(0.016, 1280.0, 720.0);
+            struck += game.allies.strikes.len();
+            if game.zombies.alive_count() > 0 {
+                far = far.max(game.zombies.position(0).distance(game.allies.allies[0].pos));
+            }
+        }
+        assert_eq!(struck, 1);
+        assert!(far > start + 0.8, "from {start} to {far}");
+    }
 
     #[test]
     fn the_view_reaches_the_sky_and_stays_over_the_ground() {

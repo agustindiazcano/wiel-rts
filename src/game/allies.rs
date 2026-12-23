@@ -6,7 +6,7 @@ use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::MeshId;
-use crate::game::soldier::{self, Outfit, SoldierPose};
+use crate::game::soldier::{self, Offhand, Outfit, SoldierPose};
 use crate::game::nav::Nav;
 use crate::game::weapons::WeaponKind;
 use crate::game::ballistics::Zone;
@@ -38,6 +38,10 @@ const REVIVE_AT: f32 = 32.0;
 const ALLY_WALK_SPEED: f32 = 5.8;
 const ALLY_CATCHUP_SPEED: f32 = 8.4;
 const ALLY_MUZZLE_FLASH_DUR: f32 = 0.075;
+/// A hostile this close gets a blow instead of a bullet; it bites from a little nearer.
+pub const MELEE_ALARM: f32 = 1.25;
+pub const MELEE_REACH: f32 = 1.7;
+pub const STRIKE_TIME: f32 = 0.42;
 const GOLDEN_ANGLE: f32 = 2.399_963_1;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -127,6 +131,9 @@ pub struct Ally {
     burst: u32,
     pub fire_cooldown: f32,
     pub muzzle_timer: f32,
+    /// Seconds until it can strike again in close combat, and how far along the last strike is.
+    melee_cooldown: f32,
+    strike: f32,
     pub hit_flash: f32,
     pub formation_angle: f32,
     pub selected: bool,
@@ -175,6 +182,8 @@ impl Ally {
             burst: 0,
             fire_cooldown: 0.2 + 0.1 * angle.sin().abs(),
             muzzle_timer: 0.0,
+            melee_cooldown: 0.0,
+            strike: 1.0,
             hit_flash: 0.0,
             formation_angle: angle,
             selected: false,
@@ -209,6 +218,8 @@ pub struct AllyManager {
     pub allies: Vec<Ally>,
     velocities: Vec<Vec2>,
     sep_buf: Vec<Vec2>,
+    /// Blows of the last update: where from and toward where.
+    pub strikes: Vec<(Vec2, Vec2)>,
     spawn_counter: u32,
 }
 
@@ -224,6 +235,7 @@ impl AllyManager {
             allies: Vec::with_capacity(16),
             velocities: Vec::with_capacity(16),
             sep_buf: Vec::with_capacity(16),
+            strikes: Vec::with_capacity(32),
             spawn_counter: 0,
         }
     }
@@ -480,6 +492,7 @@ impl AllyManager {
         out_shots: &mut Vec<AllyShot>,
     ) -> f32 {
         out_shots.clear();
+        self.strikes.clear();
         let player_pos = leader.pos;
         let mut healed = 0.0;
         let mut i = 0;
@@ -592,6 +605,8 @@ impl AllyManager {
             // Decay timers & apply slow passive regeneration.
             ally.fire_cooldown = (ally.fire_cooldown - dt).max(0.0);
             ally.muzzle_timer = (ally.muzzle_timer - dt).max(0.0);
+            ally.melee_cooldown = (ally.melee_cooldown - dt).max(0.0);
+            ally.strike = (ally.strike + dt / STRIKE_TIME).min(1.0);
             ally.hit_flash = (ally.hit_flash - dt * 4.5).max(0.0);
             if lying || ally.seat.is_some() {
                 self.velocities[i] = Vec2::ZERO;
@@ -675,6 +690,15 @@ impl AllyManager {
                 if dist_sq > 1e-4 {
                     let target_yaw = to_target.x.atan2(to_target.y);
                     ally.yaw = lerp_angle(ally.yaw, target_yaw, yaw_blend);
+
+                    // Too close: push it away, then shoot again.
+                    if ally.melee_cooldown <= 0.0 && zombies.gap(target, ally.pos) < MELEE_ALARM {
+                        ally.melee_cooldown = rng.gen_range(1.2..1.8);
+                        ally.strike = 0.0;
+                        ally.fire_cooldown = ally.fire_cooldown.max(STRIKE_TIME);
+                        ally.yaw = target_yaw;
+                        self.strikes.push((ally.pos, to_target.normalize()));
+                    }
 
                     let angle_err = angle_diff(ally.yaw, target_yaw).abs();
                     if ally.fire_cooldown <= 0.0 && angle_err < 0.45 {
@@ -784,6 +808,9 @@ impl AllyManager {
                     weapon,
                     unarmed: None,
                     seated: ally.seat.is_some() && ally.ride == Ride::Sitting,
+                    crouch: 0.0,
+                    prone: 0.0,
+                    offhand: (ally.strike < 1.0).then_some((Offhand::Knife, ally.strike)),
                     outfit: Outfit::Marine,
                     // Blue-gray fatigues tell the squad apart from the player.
                     tint: lerp_col([0.72, 0.92, 1.18, 1.0], flash_col, ally.hit_flash),

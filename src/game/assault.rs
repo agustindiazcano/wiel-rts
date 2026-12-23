@@ -933,7 +933,7 @@ impl Assault {
         let kick = if e.firing { 1.0 - (t * 12.0).fract() } else { 0.0 };
         let sway = Vec3::new(0.007 * (t * 4.5).sin(), -0.008 * (t * 9.0).sin().abs(), 0.0) * e.stride;
         let local = Mat4::from_translation(Vec3::new(-0.085, -0.165, 0.33 - 0.035 * kick) + sway) * Mat4::from_rotation_x(-0.030 * kick);
-        soldier::submit_viewmodel(renderer, view, local, WeaponKind::AssaultRifle, 0.0, Outfit::Marine, [0.72, 0.92, 1.18, 1.0]);
+        soldier::submit_viewmodel(renderer, view, local, WeaponKind::AssaultRifle, 0.0, None, Outfit::Marine, [0.72, 0.92, 1.18, 1.0]);
         if self.view() == View::NightVision {
             let from = e.eye + e.dir * 0.9 + right * 0.085 - up * 0.10;
             let to = e.eye + e.dir * 42.0;
@@ -1294,7 +1294,7 @@ impl Assault {
                     soldier::submit_soldier(renderer, &SoldierPose {
                         ground: s.ground, yaw: s.yaw, stride: 0.9 * moving, phase: s.walked * 1.9 + a.seed * 6.0, move_angle: 0.0, lean: 0.09 * moving,
                         recoil: if s.burst { (1.0 - (t * 9.0 + a.seed * 5.0).fract() * 1.6).max(0.0) } else { 0.0 },
-                        reload: 0.0, death: s.death, weapon: a.weapon, unarmed: None, seated: false, outfit: a.outfit,
+                        reload: 0.0, death: s.death, weapon: a.weapon, unarmed: None, seated: false, crouch: 0.0, prone: 0.0, offhand: None, outfit: a.outfit,
                         tint: if a.outfit == Outfit::Marine { [0.72, 0.92, 1.18, 1.0] } else { [1.0; 4] },
                     });
                     // Strobes that tell friends from enemies on the thermal camera
@@ -1385,7 +1385,7 @@ impl Assault {
             let yaw = to.x.atan2(to.z);
             soldier::submit_soldier(renderer, &SoldierPose {
                 ground: g, yaw, stride: 0.0, phase: 0.0, move_angle: 0.0, lean: -0.05, recoil: 0.0, reload: 0.0, death: 0.0, weapon: WeaponKind::AssaultRifle,
-                unarmed: Some(0.75), seated: false, outfit: Outfit::Garrison, tint: [1.0; 4],
+                unarmed: Some(0.75), seated: false, crouch: 0.0, prone: 0.0, offhand: None, outfit: Outfit::Garrison, tint: [1.0; 4],
             });
             let turn = Quat::from_rotation_y(yaw);
             let aim = turn * Quat::from_rotation_x(-to.y.atan2(to.x.hypot(to.z)));
@@ -1441,7 +1441,7 @@ impl Assault {
                 soldier::submit_soldier(renderer, &SoldierPose {
                     ground: j.pos, yaw: j.yaw, stride: if walking { 0.35 } else { 0.0 }, phase: t * 5.0 + n as f32, move_angle: 0.0, lean: if j.aboard { 0.10 } else { 0.0 },
                     recoil: 0.0, reload: 0.0, death: 0.0, weapon: WeaponKind::Smg, unarmed: if j.landed { None } else { Some(if j.aboard { 0.0 } else { 1.0 }) },
-                    seated: false, outfit: Outfit::Marine, tint: [0.72, 0.92, 1.18, 1.0],
+                    seated: false, crouch: 0.0, prone: 0.0, offhand: None, outfit: Outfit::Marine, tint: [0.72, 0.92, 1.18, 1.0],
                 });
                 if j.canopy > 0.02 {
                     // Once down, the canopy collapses beside its owner.

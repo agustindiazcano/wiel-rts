@@ -732,8 +732,8 @@ impl Effects {
                 [0.58, 0.90, 0.94, 0.95],
             );
 
-            let mut squad_line = StackText::<32>::new();
-            let _ = write!(squad_line, "SQUAD: {}", allies.count());
+            let mut squad_line = StackText::<48>::new();
+            let _ = write!(squad_line, "SQUAD: {}   GRENADES: {}", allies.count(), player.grenades);
             draw_text(
                 renderer,
                 squad_line.as_str(),
@@ -747,13 +747,13 @@ impl Effects {
             // Bottom-center subtle key hint strip
             let hint_h = 0.0125;
             let hint_w = (hint_h * 5.2 / 7.0) / aspect;
-            let strip_w = 0.52;
+            let strip_w = 0.80;
             let strip_x = 0.5 - strip_w * 0.5;
             let strip_y = 0.950;
             renderer.submit_hud_rect(strip_x, strip_y, strip_w, 0.028, [0.04, 0.05, 0.04, 0.44]);
             draw_text_centered(
                 renderer,
-                "C: FPS/3RD   V: COMMAND   B: SHOP   1-5: WEAPONS   ESC: MENU",
+                "C: FPS/3RD   V: COMMAND   B: SHOP   1-8: WEAPONS   F: MELEE   G: GRENADE   X: CROUCH   Z: PRONE   ESC: MENU",
                 0.5,
                 strip_y + 0.008,
                 hint_w,

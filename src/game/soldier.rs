@@ -87,6 +87,25 @@ impl Outfit {
     }
 }
 
+/// Moves of the left hand.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Offhand {
+    /// Slash that ends in a push.
+    Knife,
+    /// Throws a grenade.
+    Grenade,
+}
+
+impl Offhand {
+    /// Hand position in weapon space at time `t`.
+    fn path(self, t: f32) -> Vec3 {
+        match self {
+            Self::Knife => Vec3::new(0.36, 0.12, 0.26).lerp(Vec3::new(-0.04, 0.10, 0.62), t * t * (3.0 - 2.0 * t)),
+            Self::Grenade => Vec3::new(0.30, 0.34, -0.12).lerp(Vec3::new(0.06, 0.20, 0.56), t * t),
+        }
+    }
+}
+
 /// Everything needed to pose one soldier for one frame (all angles in radians).
 pub struct SoldierPose {
     pub ground: Vec3,
@@ -106,6 +125,12 @@ pub struct SoldierPose {
     pub unarmed: Option<f32>,
     /// On a bench at `ground`, legs hanging.
     pub seated: bool,
+    /// 0 standing, 1 on one knee.
+    pub crouch: f32,
+    /// 0 standing, 1 lying on the belly.
+    pub prone: f32,
+    /// What the left hand does away from the weapon, and how far along it is (0 to 1).
+    pub offhand: Option<(Offhand, f32)>,
     pub outfit: Outfit,
     pub tint: [f32; 4],
 }
@@ -115,14 +140,27 @@ fn grip_local(weapon: WeaponKind) -> Vec3 {
     match weapon {
         WeaponKind::Pistol => Vec3::new(-0.055, 1.445, 0.45),
         WeaponKind::Flamethrower | WeaponKind::M249 => Vec3::new(-0.135, 1.265, 0.26),
+        // The tube rests on the shoulder
+        WeaponKind::MissileLauncher => Vec3::new(-0.185, 1.335, 0.23),
         _ => Vec3::new(-0.105, 1.385, 0.285),
     }
 }
 
+/// How far the weapon comes down with a knee on the ground, and its height lying down.
+const KNEEL_DROP: f32 = 0.39;
+const PRONE_GRIP: f32 = 0.30;
+
 /// World-space muzzle of the idle aiming pose; the origin of tracers and hit tests.
 pub fn muzzle_world(ground: Vec3, yaw: f32, weapon: WeaponKind) -> Vec3 {
+    low_muzzle(ground, yaw, weapon, 0.0, 0.0)
+}
+
+/// `muzzle_world` of a soldier who kneels or lies down.
+pub fn low_muzzle(ground: Vec3, yaw: f32, weapon: WeaponKind, crouch: f32, prone: f32) -> Vec3 {
     let [y, z] = weapon.muzzle_local();
-    ground + Quat::from_rotation_y(yaw) * (grip_local(weapon) + Vec3::new(0.0, y, z))
+    let mut grip = grip_local(weapon) - Vec3::Y * KNEEL_DROP * crouch;
+    grip.y += (PRONE_GRIP - grip.y) * prone;
+    ground + Quat::from_rotation_y(yaw) * (grip + Vec3::new(0.0, y, z))
 }
 
 /// Two-bone IK: elbow position for a chain `a -> elbow -> target`, bending toward `pole`.
@@ -158,7 +196,7 @@ fn arm(shoulder: Vec3, contact: Vec3, palm: Vec3, pole: Vec3) -> [Mat4; 3] {
 
 /// Both arms gripping a weapon: `[right upper, right fore, left upper, left fore]`, plus the
 /// right and left elbow hinges.
-fn arms(weapon_mat: &Mat4, weapon: WeaponKind, reload: f32, right_shoulder: Vec3, left_shoulder: Vec3) -> ([Mat4; 4], [Mat4; 2]) {
+fn arms(weapon_mat: &Mat4, weapon: WeaponKind, reload: f32, offhand: Option<(Offhand, f32)>, right_shoulder: Vec3, left_shoulder: Vec3) -> ([Mat4; 4], [Mat4; 2]) {
     let at = |p: Vec3| weapon_mat.transform_point3(p);
     let dir = |d: Vec3| weapon_mat.transform_vector3(d).normalize_or(d);
     // Right palm presses the grip from -X; the left cups the handguard from below.
@@ -167,8 +205,12 @@ fn arms(weapon_mat: &Mat4, weapon: WeaponKind, reload: f32, right_shoulder: Vec3
     let mag = Vec3::new(0.0, -0.13, 0.09);
     // While reloading the support hand travels to the magazine and back.
     let k = (reload * std::f32::consts::PI).sin().max(0.0).powf(0.6);
+    let mut left = hold.lerp(mag, k);
+    if let Some((what, t)) = offhand {
+        left = left.lerp(what.path(t), (t * std::f32::consts::PI).sin().max(0.0).sqrt());
+    }
     let palm = if weapon == WeaponKind::Pistol { Vec3::new(-1.0, 0.25, 0.0) } else { Vec3::new(-0.35, 1.0, 0.0) };
-    let [lu, lf, lh] = arm(left_shoulder, at(hold.lerp(mag, k)), dir(palm.normalize()), dir(Vec3::new(0.70, -1.0, 0.0)));
+    let [lu, lf, lh] = arm(left_shoulder, at(left), dir(palm.normalize()), dir(Vec3::new(0.70, -1.0, 0.0)));
     ([ru, rf, lu, lf], [rh, lh])
 }
 
@@ -237,21 +279,33 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
     let knee = |ph: f32| (0.22 + 0.95 * ph.cos().max(0.0).powf(1.4)) * stride;
     // Idle: staggered fighting stance with soft knees.
     let idle = 1.0 - gait;
-    let (lt, ls, l_low) = leg(1.0, hip_yaw, swing(phase) + 0.30 * idle, knee(phase) + 0.26 * idle);
-    let (rt, rs, r_low) = leg(-1.0, hip_yaw, swing(phase + std::f32::consts::PI) - 0.14 * idle, knee(phase + std::f32::consts::PI) + 0.12 * idle);
+    let (crouch, prone) = (p.crouch * alive, p.prone);
+    // Kneeling folds the left leg in front and the right one behind; crawling keeps both straight.
+    let fold = |swing: f32, knee: f32, thigh: f32, bend: f32, ph: f32| {
+        let (s, k) = (swing + (thigh - swing * 0.5) * crouch, knee + (bend - knee * 0.5) * crouch);
+        (s + (ph.sin() * 0.20 * stride - s) * prone, k + (0.08 + 0.25 * ph.cos().max(0.0) * stride - k) * prone)
+    };
+    let other = phase + std::f32::consts::PI;
+    let (l_swing, l_knee) = fold(swing(phase) + 0.30 * idle, knee(phase) + 0.26 * idle, 1.40, 1.47, phase);
+    let (r_swing, r_knee) = fold(swing(other) - 0.14 * idle, knee(other) + 0.12 * idle, 0.02, 1.54, other);
+    let (lt, ls, l_low) = leg(1.0, hip_yaw * (1.0 - prone), l_swing, l_knee);
+    let (rt, rs, r_low) = leg(-1.0, hip_yaw * (1.0 - prone), r_swing, r_knee);
     let (mut lt, mut ls, mut rt, mut rs) = (lt, ls, rt, rs);
-    let mut hip_y = (-l_low.min(r_low)).clamp(0.60, HIP_HEIGHT + 0.06);
+    let mut hip_y = (-l_low.min(r_low)).clamp(0.60 - 0.18 * crouch, HIP_HEIGHT + 0.06);
     if p.seated {
         (lt, ls, _) = leg(1.0, 0.0, 1.42, 1.25);
         (rt, rs, _) = leg(-1.0, 0.0, 1.50, 1.38);
         hip_y = 0.13;
     }
-    let hips = root * Mat4::from_translation(Vec3::new(0.0, hip_y, 0.0));
     let drop = hip_y - HIP_HEIGHT;
+    // Lying down the body reaches forward from the hips, belly on the ground.
+    hip_y += (0.17 - hip_y) * prone;
+    let hips = root * Mat4::from_translation(Vec3::new(0.0, hip_y, -0.55 * prone)) * Mat4::from_rotation_x(1.46 * prone);
 
-    let lean = p.lean + 0.07;
+    let jab = p.offhand.map_or(0.0, |(_, t)| (t * std::f32::consts::PI).sin().max(0.0));
+    let lean = p.lean + 0.07 + 0.22 * jab + 0.10 * crouch - 0.34 * prone;
     let sway = phase.sin() * 0.05 * stride;
-    let body = hips * Mat4::from_rotation_y(torso_yaw + sway) * Mat4::from_rotation_x(lean * 0.9);
+    let body = hips * Mat4::from_rotation_y((torso_yaw + sway) * (1.0 - prone)) * Mat4::from_rotation_x(lean * 0.9);
     let neck = body.transform_point3(frame.neck);
     let long_gun = p.weapon != WeaponKind::Pistol && p.unarmed.is_none();
     let head_rot = Quat::from_rotation_y(p.yaw) * Quat::from_rotation_x(-p.death * std::f32::consts::FRAC_PI_2 + 0.06 + p.lean * 0.3) * Quat::from_rotation_z(if long_gun { 0.10 } else { 0.0 });
@@ -260,11 +314,12 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
     let k = (p.reload * std::f32::consts::PI).sin().max(0.0);
     let fall = p.death * 0.35;
     let grip = grip_local(p.weapon) + Vec3::new(0.0, drop * 0.85 - p.lean * 0.10 - k * 0.06 - fall, p.lean * 0.38 - p.recoil * 0.055 - fall * 0.2);
+    let grip = grip + Vec3::Y * (PRONE_GRIP - grip.y) * prone;
     let weapon = root * Mat4::from_translation(grip) * Mat4::from_rotation_x(-p.recoil * 0.035 - k * 0.38 + p.death * 0.7) * Mat4::from_rotation_z(k * 0.30);
     let shoulder = |s: f32| body.transform_point3(Vec3::new(s * frame.shoulder.x, frame.shoulder.y, frame.shoulder.z));
     let (arms, hinges) = match p.unarmed {
         Some(panic) => empty_arms(&body, panic * alive, phase, stride, shoulder(-1.0), shoulder(1.0)),
-        None => arms(&weapon, p.weapon, p.reload, shoulder(-1.0), shoulder(1.0)),
+        None => arms(&weapon, p.weapon, p.reload, p.offhand, shoulder(-1.0), shoulder(1.0)),
     };
     Skeleton { weapon, body, head, legs: [hips * lt, hips * ls, hips * rt, hips * rs], arms, pelvis: hips * Mat4::from_rotation_y(hip_yaw), hinges }
 }
@@ -299,12 +354,26 @@ pub fn submit_bind_pose(renderer: &mut Renderer, ground: Vec3, yaw: f32, outfit:
     }
 }
 
+/// Knife or grenade in the left hand; `fore` is its forearm. The grenade leaves the hand halfway.
+fn held(offhand: Option<(Offhand, f32)>, fore: Mat4) -> Option<(MeshId, Mat4)> {
+    let mesh = match offhand? {
+        (Offhand::Knife, _) => MeshId::CombatKnife,
+        (Offhand::Grenade, t) if t < 0.4 => MeshId::HandGrenade,
+        _ => return None,
+    };
+    let hand = Mat4::from_translation(Vec3::new(0.0, -(FOREARM + PALM), 0.035)) * Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);
+    Some((mesh, fore * hand))
+}
+
 /// Poses and submits a full third-person soldier. Returns the weapon matrix for muzzle effects.
 pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
     let id = p.outfit.character();
     let textured = renderer.character_frame(id);
     let s = pose(p, &textured.unwrap_or(FRAME));
     let center = p.ground + Vec3::new(0.0, 0.9, 0.0);
+    if let Some((mesh, m)) = held(p.offhand, s.arms[3]) {
+        renderer.submit(mesh, InstanceRaw::new(m, [1.0; 4]), center, CULL_RADIUS);
+    }
     if textured.is_some() {
         renderer.submit_character(id, &s.palette(), p.tint, center, CULL_RADIUS);
         if p.unarmed.is_none() {
@@ -333,8 +402,12 @@ pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
 
 /// First-person arms and weapon. `view` maps (-right, up, forward) eye space to world space and
 /// `weapon_local` places the weapon in that same space.
-pub fn submit_viewmodel(renderer: &mut Renderer, view: Mat4, weapon_local: Mat4, weapon: WeaponKind, reload: f32, outfit: Outfit, tint: [f32; 4]) -> Mat4 {
-    let (arms, hinges) = arms(&weapon_local, weapon, reload, Vec3::new(-0.23, -0.34, 0.02), Vec3::new(0.13, -0.40, 0.14));
+#[allow(clippy::too_many_arguments)]
+pub fn submit_viewmodel(renderer: &mut Renderer, view: Mat4, weapon_local: Mat4, weapon: WeaponKind, reload: f32, offhand: Option<(Offhand, f32)>, outfit: Outfit, tint: [f32; 4]) -> Mat4 {
+    let (arms, hinges) = arms(&weapon_local, weapon, reload, offhand, Vec3::new(-0.23, -0.34, 0.02), Vec3::new(0.13, -0.40, 0.14));
+    if let Some((mesh, m)) = held(offhand, arms[3]) {
+        renderer.submit_uncullable(mesh, InstanceRaw::new(view * m, [1.0; 4]));
+    }
     let id = outfit.character();
     let textured = renderer.character_frame(id).is_some();
     if textured {
@@ -362,7 +435,7 @@ mod tests {
     use super::*;
 
     fn test_pose(weapon: WeaponKind, stride: f32, phase: f32) -> SoldierPose {
-        SoldierPose { ground: Vec3::ZERO, yaw: 0.0, stride, phase, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon, unarmed: None, seated: false, outfit: Outfit::Officer, tint: [1.0; 4] }
+        SoldierPose { ground: Vec3::ZERO, yaw: 0.0, stride, phase, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon, unarmed: None, seated: false, crouch: 0.0, prone: 0.0, offhand: None, outfit: Outfit::Officer, tint: [1.0; 4] }
     }
 
     #[test]
@@ -419,6 +492,23 @@ mod tests {
             let s = pose(&test_pose(w, 0.0, 0.0), &FRAME);
             let [y, z] = w.muzzle_local();
             assert!(s.weapon.transform_point3(Vec3::new(0.0, y, z)).distance(muzzle_world(Vec3::ZERO, 0.0, w)) < 0.08);
+        }
+    }
+
+    #[test]
+    fn low_stances_keep_the_muzzle_and_the_ground() {
+        for w in WeaponKind::ALL {
+            for (crouch, prone, top) in [(1.0, 0.0, 1.45), (0.0, 1.0, 0.75)] {
+                let s = pose(&SoldierPose { crouch, prone, ..test_pose(w, 0.0, 0.0) }, &FRAME);
+                let [y, z] = w.muzzle_local();
+                let muzzle = s.weapon.transform_point3(Vec3::new(0.0, y, z));
+                assert!(muzzle.distance(low_muzzle(Vec3::ZERO, 0.0, w, crouch, prone)) < 0.10, "{w:?} {crouch} {prone}: {muzzle}");
+                let head = s.head.transform_point3(Vec3::Y * 0.25).y;
+                assert!(head < top, "head at {head}");
+                for leg in s.legs {
+                    assert!(leg.w_axis.y > 0.02, "joint at {}", leg.w_axis.y);
+                }
+            }
         }
     }
 }
