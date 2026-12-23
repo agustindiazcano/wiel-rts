@@ -12,8 +12,10 @@ zombies. `dumpscene DIR` (engine console) writes the geometry, textures, instanc
 ```sh
 cargo build --release
 mkdir work && cd work && npm init -y && npm install three@0.187.0 playwright-core && cd ..
-node bench/realmap/run.mjs work 5
+WIEL_ENGINE=../wiel-engine node bench/realmap/run.mjs work 5
 ```
+
+`WIEL_ENGINE` is a checkout of the engine: Three.js reuses its shaders.
 
 It opens Chrome full screen for a few seconds per case. Leave the computer alone and compile nothing meanwhile.
 
@@ -28,7 +30,7 @@ It opens Chrome full screen for a few seconds per case. Leave the computer alone
 `three-tuned` differs from the engine in 0.03% of the pixels (by more than 8/255). `three-typical` looks close but uses
 another lighting model and tone curve, so its image is not equal.
 
-The older suite in `bench/` (its own Rust renderer in WASM against Three.js, both in Chrome, 640x360, 4x MSAA, one
+The older suite in `bench/` of `wiel-engine` (its own Rust renderer in WASM against Three.js, both in Chrome, 640x360, 4x MSAA, one
 frame at a time, 3 rounds) gave these median frame times on the same GPU:
 
 | Scene | Rust in WASM | Three.js WebGPU |
@@ -44,7 +46,7 @@ returns in Chrome before the GPU is done.
 
 - One computer, one camera, static scene. Nothing here measures simulation, physics, units, skinning or PHOTOREAL, so
   it does not show how either one scales in a full game. See "What that test leaves out" in
-  `docs/PERFORMANCE_ARCHITECTURE.md`.
+  `docs/PERFORMANCE_ARCHITECTURE.md` of `wiel-engine`.
 - The engine runs on Vulkan and Chrome normally on Direct3D 12, so drivers and shader compilers differ too.
 - `three-tuned` encodes sRGB in the shader (the canvas has no sRGB format) and leaves out the point light loop, which
   has no lights in this frame. It does not upload instances every frame; the engine does.

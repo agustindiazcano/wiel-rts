@@ -9,6 +9,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, '../..');
+// Checkout of wiel-engine, whose shaders Three.js reuses.
+const ENGINE_SRC = path.join(path.resolve(process.env.WIEL_ENGINE || path.join(REPO, '../wiel-engine')), 'src');
 const WORK = path.resolve(process.argv[2]), ROUNDS = +(process.argv[3] || 5);
 const EXE = path.resolve(process.argv[4] || path.join(REPO, 'target/release/wiel_rts.exe'));
 const { chromium } = createRequire(path.join(WORK, 'x.js'))('playwright-core');

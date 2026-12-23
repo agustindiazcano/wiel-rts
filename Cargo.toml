@@ -2,11 +2,28 @@
 name = "wiel_rts"
 version = "0.1.0"
 edition = "2021"
+description = "Tactical game built on Wiel Engine"
+repository = "https://github.com/agustindiazcano/wiel-rts"
 publish = false
 
 [dependencies]
-wiel_engine = { path = ".." }
+# The engine is another repository. To try local changes to it, see AGENTS.md.
+wiel_engine = { git = "https://github.com/agustindiazcano/wiel-engine", tag = "v0.1.0" }
 glam = "0.29"
 pollster = "0.4"
 rand = "0.8"
 winit = "0.30"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+# Quick optimized build for iterating: `cargo build --profile iter`. Ship and quote numbers from `release`.
+[profile.iter]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true
