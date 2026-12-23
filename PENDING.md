@@ -52,12 +52,15 @@
 - [x] **Editor de mapas** (`game/editor.rs`, `Esc` → `MAP EDITOR`): agregar, mover, girar, escalar, copiar y borrar objetos, deshacer y guardar en `maps/`.
 - [x] **PHYSICS LAB** (`game/lab.rs`, `Esc` → `LABS`): solver experimental en Rust con pirámides, explosiones, rampa y órbitas. El resto del juego no lo usa.
 - [x] **WATER LAB** (`game/lab/water.rs`, `Esc` → `LABS`): olas, corriente, remolino y flotación según densidad. `L` alterna las fórmulas estándar y las del autor (`area` y `sapito`).
+- [x] **WALL STREET** (`map wallstreet`): cruce de Manhattan con fortín de bolsas de arena, puesto de control, tráfico abandonado e infectados. 35 modelos nuevos, 22 de ellos también en la paleta del editor (`STREET`, `ARMY`, `DEFENSE`).
 - [x] **Repositorio propio**, con el motor como dependencia fijada a una versión.
 
 ## Pendiente (Siguiente Iteración)
 - [ ] 🔴 **LV-2 a gusto del autor**: probar a mano dificultad (10 marines y un dron pueden resultar demasiado), duración de la cinemática (56 s) y de la calma (11 s, `CALM` en `civilians.rs`).
 - [ ] 🔴 **Mapas grandes a gusto del autor**: probar a mano el manejo de las tres aeronaves y la lancha (también desde `V`), y la dificultad de selva y Antártida con 16 soldados.
 - [ ] 🔴 **FORTRESS ISLAND a gusto del autor**: tomas y ritmo de la cinemática, y dificultad de la batalla con soldados que disparan.
+- [ ] 🔴 **WALL STREET a gusto del autor**: probar a mano dificultad, luz y recorrido de las hordas.
+- [ ] 🟢 **WALL STREET**: las ametralladoras fijas, los blindados y los Humvee son decorado; nadie los maneja.
 - [ ] 🔴 **Editor a gusto del autor**: probar a mano velocidad de giro y escala, controles y modelos de la paleta.
 - [ ] 🔴 **PHYSICS LAB a gusto del autor**: probar a mano teclas, fuerza de explosiones y balas, y comparar con y sin dormir (`I`).
 - [ ] 🔴 **WATER LAB a gusto del autor**: probar a mano oleaje, fuerza del remolino y explosiones en el agua.

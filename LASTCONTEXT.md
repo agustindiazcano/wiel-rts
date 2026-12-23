@@ -2,6 +2,16 @@
 
 > **Última actualización**: 2026-12-23 (ART)
 
+## WALL STREET (2026-12-23, rama `feat/wall-street`)
+- Mapa nuevo (`map wallstreet`), basado en un video de una defensa de Wall Street contra zombies que pasó el autor. Marcas y carteles son inventados.
+- `world/wallstreet.rs` arma el mapa. El fortín cierra la avenida en z = 15, el portón está en z = -46 y su patio, detrás. Los infectados entran por la avenida, la calle transversal y las calles laterales; ninguno desde el sur.
+- Modelos: `models/downtown.rs` (edificios, bolsa, horizonte, grúa), `traffic.rs` (patrullero, taxi, sedán, pickup, auto quemado, Humvee, camión), `checkpoint.rs` (defensas y puesto de control) y `lettering.rs` (letras, bandera y carteles).
+- Colisión: cada manzana es un bloque invisible; los edificios son solo dibujo. Una prueba comprueba que desde cada entrada y desde el patio se llega al fortín y que los helicópteros tienen lugar.
+- Los autos en llamas (`World::fires`) y los patrulleros están bloqueados en el editor, porque fuego y sirena van en una posición fija.
+- FPS promedio (1% low), UHD 620, `--release`, 1280x720, `--novsync`, 300 hostiles extra, una corrida de `sandbox/bench_wallstreet.txt`: TOASTER 114 (81) y PHOTOREAL 84 (65); NEON SQUARE en la misma corrida, 123 (90) y 84 (54).
+- Diez de los otros once mapas y laboratorios dan capturas idénticas a las de antes (TOASTER, una vista por mapa). WATER LAB no se comparó: el ejecutable de referencia era anterior a ese mapa.
+- Siguiente paso: que el autor lo pruebe a mano.
+
 ## WATER LAB (2026-12-23, rama `feat/water-lab`, motor `v0.1.3`)
 - `game/lab/water.rs`: 8 olas con espectro JONSWAP y dispersión de agua profunda, corriente y un remolino. `lab/solver.rs` agrega empuje de Arquímedes, freno del agua y masa agregada.
 - Cambio sobre el original: ahí la flotación no miraba la masa. Acá cada cuerpo se hunde lo que manda su densidad (medido: 24, 60 y 91,7 % para corcho, madera y hielo).
