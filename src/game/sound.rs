@@ -93,6 +93,10 @@ fn body_pitch(kind: ZombieKind) -> f32 {
     }
 }
 
+fn step_on(map: MapId) -> Sfx {
+    if matches!(map, MapId::NeonCity | MapId::WallStreet | MapId::Carrier) { Sfx::StepHard } else { Sfx::StepDirt }
+}
+
 fn on_ground(p: Vec2) -> Vec3 {
     Vec3::new(p.x, terrain_height(p.x, p.y), p.y)
 }
@@ -171,6 +175,11 @@ impl Soundscape {
             cutoff: RATE * 0.5 * near.max(0.04),
             delay: distance / SPEED_OF_SOUND,
         });
+    }
+
+    /// Feet leaving or meeting the ground in a jump.
+    pub fn footfall(&mut self, map: MapId, pos: Vec3) {
+        self.play_as(step_on(map), pos, 1.6, 0.85);
     }
 
     /// Feedback of the menus: no position.
@@ -287,13 +296,13 @@ impl Game {
             }
         }
 
-        let step = if matches!(map, MapId::NeonCity | MapId::WallStreet | MapId::Carrier) { Sfx::StepHard } else { Sfx::StepDirt };
+        let step = step_on(map);
         // Each half turn of the gait puts one foot down.
         let foot_down = |before: f32, now: f32| (before / std::f32::consts::PI).floor() != (now / std::f32::consts::PI).floor();
         let phase = self.player.walk_phase;
         let before = std::mem::replace(&mut sound.player_phase, phase);
-        if self.player.alive && self.player.is_moving && self.player.dash_timer <= 0.0 && foot_down(before, phase) {
-            sound.play(step, on_ground(self.player.position));
+        if self.player.alive && self.player.is_moving && self.player.dash_timer <= 0.0 && !self.player.airborne && foot_down(before, phase) {
+            sound.play(step, self.player.world_pos());
         }
         sound.ally_phases.resize(self.allies.allies.len(), 0.0);
         for (i, ally) in self.allies.allies.iter().enumerate() {

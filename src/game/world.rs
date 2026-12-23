@@ -725,12 +725,17 @@ impl World {
     }
 
     /// Resolves a horizontal circle against arena boundaries and nearby static prop colliders.
-    pub fn resolve_circle(&self, mut pos: Vec2, radius: f32) -> Vec2 {
+    pub fn resolve_circle(&self, pos: Vec2, radius: f32) -> Vec2 {
+        self.resolve_circle_above(pos, radius, f32::NEG_INFINITY)
+    }
+
+    /// `resolve_circle` for somebody who clears whatever ends below `reach`.
+    pub fn resolve_circle_above(&self, mut pos: Vec2, radius: f32, reach: f32) -> Vec2 {
         // Two relaxation passes keep corner sliding silky smooth.
         for _ in 0..2 {
             let cur = pos;
             self.collider_grid.for_each_in_radius(cur, radius, |idx| {
-                if let Some(aabb) = &self.props[idx].collider {
+                if let Some(aabb) = self.props[idx].collider.as_ref().filter(|c| c.max.y > reach) {
                     pos = aabb.resolve_circle_xz(pos, radius);
                 }
             });
@@ -740,6 +745,19 @@ impl World {
         pos.x = pos.x.clamp(-limit, limit);
         pos.y = pos.y.clamp(-limit, limit);
         self.foothold(pos, 0.3)
+    }
+
+    /// Height of what holds somebody at `p`: the ground, or the top of a prop that ends below `reach`.
+    pub fn support(&self, p: Vec2, reach: f32) -> f32 {
+        let mut top = terrain_height(p.x, p.y);
+        self.collider_grid.for_each_in_radius(p, 0.0, |idx| {
+            if let Some(c) = &self.props[idx].collider {
+                if c.max.y <= reach && p.x >= c.min.x && p.x <= c.max.x && p.y >= c.min.z && p.y <= c.max.z {
+                    top = top.max(c.max.y);
+                }
+            }
+        });
+        top
     }
 
     /// Distance to the wall or ground that stops a bullet, if it is closer than `range`.

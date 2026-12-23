@@ -836,6 +836,7 @@ impl Game {
             self.player.position = self.assault.push_out(self.jets.push_out(self.player.position, self.player.radius), self.player.radius);
         }
         let was_dashing = self.player.dash_timer > 0.0;
+        let was_airborne = self.player.airborne;
 
         // Player update (movement, aiming, weapons, firing)
         let drive = self.camera.is_command().then(|| self.drive_player());
@@ -848,6 +849,10 @@ impl Game {
             self.effects
                 .spawn_dash_dust(self.player.position, self.player.dash_dir);
             self.sound.play(Sfx::Dash, self.player.world_pos());
+        }
+
+        if self.player.airborne != was_airborne {
+            self.sound.footfall(self.world.map_id, self.player.world_pos());
         }
 
         // Resolve player shot (Flamethrower cone OR ballistic raycast)
@@ -1168,6 +1173,7 @@ impl Game {
             let car = &self.vehicles.list[v];
             let helm = car.helm();
             self.player.aboard = Some(helm);
+            self.player.land();
             self.player.position = Vec2::new(helm.x, helm.z);
             self.player.yaw = car.yaw;
             self.player.velocity = Vec2::ZERO;

@@ -772,6 +772,7 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "x" => KeyCode::KeyX,
         "j" => KeyCode::KeyJ,
         "z" => KeyCode::KeyZ,
+        "t" => KeyCode::KeyT,
         "space" => KeyCode::Space,
         "shift" => KeyCode::ShiftLeft,
         "ctrl" => KeyCode::ControlLeft,

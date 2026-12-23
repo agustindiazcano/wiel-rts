@@ -22,7 +22,8 @@ Mapas: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `anta
 | Disparar | Click Izquierdo |
 | Recargar / Reiniciar al morir | `R` (o `Enter` al morir) |
 | Correr (gasta stamina) | `Shift` |
-| Dash táctico | `Espacio` |
+| Saltar (también sobre barreras y bolsas de arena) | `Espacio` |
+| Dash táctico | `T` (en los laboratorios no hay) |
 | Rotar cámara | `Q` / `E` o Click Derecho + arrastrar |
 | Zoom | Rueda del mouse |
 | Primera persona | `C` |

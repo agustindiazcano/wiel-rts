@@ -7,7 +7,7 @@ use wiel_engine::input::InputState;
 use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
-use crate::game::ids::MeshId;
+use crate::game::ids::{MapId, MeshId};
 use crate::game::soldier::{self, Outfit, SoldierPose};
 use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::world::World;
@@ -62,6 +62,10 @@ pub struct Player {
     pub dash_timer: f32,
     pub dash_cooldown: f32,
     pub dash_dir: Vec2,
+    /// Feet over the ground: jumping, or standing on a prop.
+    height: f32,
+    climb: f32,
+    pub airborne: bool,
     pub alive: bool,
     pub radius: f32,
     pub is_moving: bool,
@@ -90,6 +94,11 @@ impl Player {
     pub const DASH_DURATION: f32 = 0.16;
     pub const DASH_COOLDOWN: f32 = 0.85;
     pub const DASH_COST: f32 = 26.0;
+    /// Rises 1.2 m; with the feet tucked up it clears a wall of sandbags.
+    const JUMP_SPEED: f32 = 6.2;
+    const GRAVITY: f32 = 16.0;
+    const JUMP_COST: f32 = 8.0;
+    const TUCK: f32 = 0.25;
 
     pub fn new() -> Self {
         let inventory = Inventory::new();
@@ -119,6 +128,9 @@ impl Player {
             dash_timer: 0.0,
             dash_cooldown: 0.0,
             dash_dir: Vec2::Y,
+            height: 0.0,
+            climb: 0.0,
+            airborne: false,
             alive: true,
             radius: 0.46,
             is_moving: false,
@@ -156,6 +168,7 @@ impl Player {
         self.dash_timer = 0.0;
         self.dash_cooldown = 0.0;
         self.dash_dir = Vec2::Y;
+        self.land();
         self.alive = true;
         self.is_moving = false;
         self.is_sprinting = false;
@@ -171,7 +184,7 @@ impl Player {
 
     pub fn world_pos(&self) -> Vec3 {
         self.aboard.unwrap_or_else(|| {
-            Vec3::new(self.position.x, terrain_height(self.position.x, self.position.y), self.position.y)
+            Vec3::new(self.position.x, terrain_height(self.position.x, self.position.y) + self.height, self.position.y)
         })
     }
 
@@ -246,6 +259,51 @@ impl Player {
         false
     }
 
+    /// Back on the ground at once, as when boarding a vehicle.
+    pub fn land(&mut self) {
+        self.height = 0.0;
+        self.climb = 0.0;
+        self.airborne = false;
+    }
+
+    fn jump(&mut self) {
+        if !self.airborne && self.stamina >= Self::JUMP_COST {
+            self.stamina -= Self::JUMP_COST;
+            self.climb = Self::JUMP_SPEED;
+            self.airborne = true;
+        }
+    }
+
+    /// Moves to `next`, over what the feet clear, and lets gravity act.
+    fn travel(&mut self, dt: f32, next: Vec2, world: &World) {
+        let feet = terrain_height(self.position.x, self.position.y) + self.height;
+        if !self.airborne && self.height <= 0.0 {
+            self.position = world.resolve_circle(next, self.radius);
+            return;
+        }
+        let reach = feet + if self.airborne { Self::TUCK } else { 0.05 };
+        self.position = world.resolve_circle_above(next, self.radius, reach);
+        let base = terrain_height(self.position.x, self.position.y);
+        let support = world.support(self.position, reach);
+        if self.airborne {
+            self.climb -= Self::GRAVITY * dt;
+            let feet = feet + self.climb * dt;
+            if self.climb <= 0.0 && feet <= support {
+                self.land();
+                self.height = support - base;
+            } else {
+                self.height = (feet - base).max(0.0);
+            }
+        } else if support < feet - 0.05 {
+            // Walked off the edge
+            self.airborne = true;
+            self.climb = 0.0;
+            self.height = (feet - base).max(0.0);
+        } else {
+            self.height = support - base;
+        }
+    }
+
     /// `aim` is the point under the cursor in the tactical view. `drive` replaces the movement and
     /// fire keys in the command view.
     pub fn update(
@@ -268,6 +326,7 @@ impl Player {
 
         if !self.alive {
             self.velocity = Vec2::ZERO;
+            self.travel(dt, self.position, world);
             self.death_progress = (self.death_progress + dt * 2.5).min(1.0);
             return None;
         }
@@ -342,9 +401,14 @@ impl Player {
         }
         self.is_moving = has_move;
 
-        // Tactical dash (Space)
-        if input.is_key_just_pressed(KeyCode::Space)
+        if input.is_key_just_pressed(KeyCode::Space) && drive.is_none() {
+            self.jump();
+        }
+
+        // Tactical dash (T, which rebuilds the experiment in the labs)
+        if input.is_key_just_pressed(KeyCode::KeyT)
             && drive.is_none()
+            && !matches!(world.map_id, MapId::PhysicsLab | MapId::WaterLab)
             && self.dash_cooldown <= 0.0
             && self.stamina >= Self::DASH_COST
         {
@@ -377,15 +441,16 @@ impl Player {
                 Self::WALK_SPEED
             };
             let target_vel = move_input * target_speed * (1.0 - 0.45 * self.sights);
-            let accel = 1.0 - (-18.0 * dt).exp();
+            let accel = 1.0 - (if self.airborne { -5.0 } else { -18.0 } * dt).exp();
             self.velocity = self.velocity.lerp(target_vel, accel);
         }
 
-        self.position += self.velocity * dt;
-        self.position = world.resolve_circle(self.position, self.radius);
+        self.travel(dt, self.position + self.velocity * dt, world);
 
         let speed = self.velocity.length();
-        if speed > 0.35 {
+        if self.airborne {
+            // The legs hold the stride until the landing
+        } else if speed > 0.35 {
             self.walk_phase += dt * speed * 1.9;
         } else {
             // Gently settle legs back toward neutral
@@ -477,8 +542,10 @@ impl Player {
         let stats = self.inventory.active_stats();
         let weapon = self.inventory.active;
         let flash_col = [1.65, 0.35, 0.25, 1.0];
-        let stride = (self.velocity.length() / Self::WALK_SPEED).clamp(0.0, 1.35);
         let fps = camera.is_fps();
+        let run = (self.velocity.length() / Self::WALK_SPEED).clamp(0.0, 1.35);
+        // In the air one knee stays up
+        let stride = if self.airborne && !fps { 0.9 } else { run };
 
         let weapon_mat = if fps {
             if !self.alive {
@@ -558,4 +625,87 @@ fn lerp_col(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
         a[2] + (b[2] - a[2]) * t,
         a[3] + (b[3] - a[3]) * t,
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::models::{set_ground_profile, GroundProfile};
+
+    const DT: f32 = 1.0 / 60.0;
+
+    fn street() -> (World, TacticalCamera, Player) {
+        set_ground_profile(GroundProfile::WallStreet);
+        let mut player = Player::new();
+        player.position = Vec2::new(0.0, -20.0);
+        (World::generate(MapId::WallStreet), TacticalCamera::new(1.6), player)
+    }
+
+    fn walk(p: &mut Player, world: &World, camera: &TacticalCamera, dir: Vec2) {
+        p.update(DT, &InputState::new(), camera, world, None, Some(Drive { dir, ..Drive::default() }));
+    }
+
+    #[test]
+    fn space_jumps_once_and_comes_back_down() {
+        let (world, camera, mut p) = street();
+        let mut input = InputState::new();
+        input.handle_key(KeyCode::Space, true);
+        let (mut top, mut frames) = (0.0f32, 0);
+        loop {
+            p.update(DT, &input, &camera, &world, None, None);
+            input.end_frame();
+            top = top.max(p.height);
+            frames += 1;
+            if !p.airborne {
+                break;
+            }
+            // Asking again in the air does nothing
+            p.jump();
+            assert!(frames < 120, "never lands");
+        }
+        assert!((1.0..1.35).contains(&top), "{top}");
+        assert_eq!(p.height, 0.0);
+        assert!(p.stamina > 90.0);
+    }
+
+    #[test]
+    fn a_jump_clears_a_barrier_that_stops_a_walk() {
+        let (world, camera, mut p) = street();
+        let lane = world.props.iter().find(|p| p.mesh == MeshId::StripedBarrier).unwrap().collider.unwrap();
+        let z = (lane.min.z + lane.max.z) * 0.5;
+        let start = Vec2::new(lane.max.x + 2.0, z);
+        p.position = start;
+        for _ in 0..90 {
+            walk(&mut p, &world, &camera, Vec2::NEG_X);
+        }
+        assert!(p.position.x > lane.max.x, "walked through");
+        p.position = start;
+        let mut jumped = false;
+        for _ in 0..90 {
+            if !jumped && p.position.x < lane.max.x + 1.2 {
+                p.jump();
+                jumped = true;
+            }
+            walk(&mut p, &world, &camera, Vec2::NEG_X);
+        }
+        assert!(p.position.x < lane.min.x, "stopped at {}", p.position);
+        assert_eq!(p.height, 0.0);
+    }
+
+    #[test]
+    fn lands_on_top_and_falls_off_the_edge() {
+        let (world, camera, mut p) = street();
+        let lane = world.props.iter().find(|p| p.mesh == MeshId::StripedBarrier).unwrap().collider.unwrap();
+        p.position = Vec2::new((lane.min.x + lane.max.x) * 0.5, (lane.min.z + lane.max.z) * 0.5);
+        p.height = 1.5;
+        p.airborne = true;
+        for _ in 0..60 {
+            walk(&mut p, &world, &camera, Vec2::ZERO);
+        }
+        assert!(!p.airborne && (p.world_pos().y - lane.max.y).abs() < 1e-3, "{}", p.height);
+        for _ in 0..60 {
+            walk(&mut p, &world, &camera, Vec2::X);
+        }
+        assert!(!p.airborne && p.height == 0.0 && p.position.x > lane.max.x);
+    }
 }
