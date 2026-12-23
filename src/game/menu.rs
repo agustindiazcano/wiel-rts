@@ -6,12 +6,13 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::types::{GraphicsMode, TimeOfDay};
 use crate::game::ids::MapId;
 
-const ITEM_COUNT: usize = 8;
+const ITEM_COUNT: usize = 9;
 const EXIT_INDEX: usize = ITEM_COUNT - 1;
 const SOUND_INDEX: usize = 3;
 const MAP_INDEX: usize = 4;
-const EDITOR_INDEX: usize = 5;
-const RESTART_INDEX: usize = 6;
+const LABS_INDEX: usize = 5;
+const EDITOR_INDEX: usize = 6;
+const RESTART_INDEX: usize = 7;
 const MAX_VOLUME: u8 = 10;
 
 const PANEL_W: f32 = 0.54;
@@ -20,10 +21,10 @@ const PANEL_X: f32 = 0.5 - PANEL_W * 0.5;
 const PANEL_Y: f32 = 0.094;
 
 const BTN_W: f32 = 0.46;
-const BTN_H: f32 = 0.056;
+const BTN_H: f32 = 0.050;
 const BTN_X: f32 = 0.5 - BTN_W * 0.5;
-const BTN_START_Y: f32 = 0.254;
-const BTN_STEP_Y: f32 = 0.066;
+const BTN_START_Y: f32 = 0.245;
+const BTN_STEP_Y: f32 = 0.059;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum MenuAction {
@@ -121,6 +122,11 @@ impl PauseMenu {
                 self.open = false;
                 MenuAction::ChangeMap(self.map_id)
             }
+            LABS_INDEX => {
+                self.map_id = MapId::PhysicsLab;
+                self.open = false;
+                MenuAction::ChangeMap(self.map_id)
+            }
             EDITOR_INDEX => MenuAction::ToggleEditor,
             RESTART_INDEX => {
                 self.open = false;
@@ -167,7 +173,9 @@ impl PauseMenu {
                 MapId::Jungle => "MAP: LOST VALLEY JUNGLE  (NEXT: ANTARCTICA)",
                 MapId::Antarctica => "MAP: ANTARCTICA STATION  (NEXT: FORTRESS)",
                 MapId::Fortress => "MAP: FORTRESS ISLAND  (NEXT: EARTH)",
+                MapId::PhysicsLab => "MAP: PHYSICS LAB  (NEXT: EARTH)",
             },
+            LABS_INDEX => "LABS: PHYSICS LAB  (EXPERIMENTAL)",
             EDITOR_INDEX if self.editing => "EXIT EDITOR",
             EDITOR_INDEX => "MAP EDITOR",
             RESTART_INDEX if self.map_id == MapId::Fortress => "RESTART MISSION  (CINEMATIC)",

@@ -43,6 +43,7 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
         MapId::Jungle => "jungle.txt",
         MapId::Antarctica => "antarctica.txt",
         MapId::Fortress => "fortress.txt",
+        MapId::PhysicsLab => "lab.txt",
     })
 }
 
@@ -180,7 +181,7 @@ mod tests {
     use crate::game::editor::Editor;
     use crate::game::models::{set_ground_profile, GroundProfile};
 
-    const MAPS: [(MapId, GroundProfile); 9] = [
+    const MAPS: [(MapId, GroundProfile); 10] = [
         (MapId::EarthOutpost, GroundProfile::Rolling),
         (MapId::AlienHive, GroundProfile::Rolling),
         (MapId::NeonCity, GroundProfile::City),
@@ -190,6 +191,7 @@ mod tests {
         (MapId::Jungle, GroundProfile::Jungle),
         (MapId::Antarctica, GroundProfile::Antarctica),
         (MapId::Fortress, GroundProfile::Fortress),
+        (MapId::PhysicsLab, GroundProfile::Lab),
     ];
 
     fn same(a: &World, b: &World) {
@@ -216,7 +218,7 @@ mod tests {
             set_ground_profile(ground);
             let mut world = World::generate(map);
             let mut ed = Editor::default();
-            let free: Vec<usize> = (0..world.props.len()).filter(|&i| !world.locked(i)).step_by(3).take(60).collect();
+            let free: Vec<usize> = (0..world.props.len()).filter(|&i| !world.locked(i)).step_by(if world.props.len() < 30 { 1 } else { 3 }).take(60).collect();
             assert!(free.len() > 5, "{map:?}");
             for (k, &i) in free.iter().enumerate() {
                 ed.selected = Some(i);

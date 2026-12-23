@@ -31,7 +31,8 @@ use crate::game::Game;
 pub const HELP: &str = "\
 commands (one per line, '#' comments):
   help                         this list
-  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress  switch map (lv426/blackstorm play a cinematic)
+  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|lab  switch map (lv426/blackstorm play a cinematic)
+  lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | info   physics lab
   gfx toaster|photoreal        graphics mode
   tod day|sunset|night         time of day
   cam tactical|fps             camera mode
@@ -384,7 +385,8 @@ impl DebugConsole {
                 Some("antarctica" | "ice") => game.switch_map(MapId::Antarctica),
                 Some("carrier" | "sea") => game.switch_map(MapId::Carrier),
                 Some("fortress" | "island") => game.switch_map(MapId::Fortress),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress"),
+                Some("lab") => game.switch_map(MapId::PhysicsLab),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|lab"),
             },
             "gfx" => match parts.get(1).copied() {
                 Some("toaster") => game.menu.graphics_mode = GraphicsMode::Toaster,
@@ -664,6 +666,24 @@ impl DebugConsole {
             "follow" => game.allies.command_follow_selected(),
             "menu" => game.menu.open = matches!(parts.get(1).copied(), Some("open")),
             "editor" => editor_command(&parts[1..], game),
+            "lab" => {
+                let spot = glam::Vec2::new(num(3).unwrap_or(0.0), num(4).unwrap_or(4.0));
+                let n = num(2).unwrap_or(100.0) as usize;
+                match parts.get(1).copied() {
+                    _ if !game.lab.active => println!("[console] not in the lab: map lab"),
+                    Some("balls") => println!("[console] lab added {}", game.lab.rain(spot, n)),
+                    Some("crates") => println!("[console] lab added {}", game.lab.drop_crates(spot, n)),
+                    Some("blast") => game.explode(Vec3::new(num(2).unwrap_or(0.0), num(3).unwrap_or(0.3), num(4).unwrap_or(0.0))),
+                    Some("gravity") => game.lab.set_gravity(num(2).unwrap_or(20.0)),
+                    Some("ice") => game.lab.set_ice(on(2)),
+                    Some("sleep") => game.lab.set_sleep(on(2)),
+                    Some("info") => {
+                        let (bodies, asleep, spheres) = game.lab.census();
+                        println!("[console] lab bodies={bodies} asleep={asleep} spheres={spheres} step_ms={:.3}", game.lab.step_ms);
+                    }
+                    _ => println!("[console] usage: lab balls|crates|blast|gravity|ice|sleep|info"),
+                }
+            }
             "restart" => game.restart(),
             "quit" | "exit" => self.quit = true,
             other => println!("[console] unknown command '{other}' (try 'help')"),

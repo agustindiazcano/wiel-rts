@@ -57,6 +57,7 @@ use crate::game::effects::Effects;
 use crate::game::flak::Flak;
 use crate::game::insertion::Insertion;
 use crate::game::jets::Jets;
+use crate::game::lab::Lab;
 use crate::game::ordnance::Ordnance;
 use crate::game::menu::{MenuAction, PauseMenu};
 use crate::game::nav::Nav;
@@ -113,6 +114,7 @@ pub struct Game {
     /// Helicopters that bring the squad to the maps on Earth.
     pub insertion: Insertion,
     pub jets: Jets,
+    pub lab: Lab,
     pub ordnance: Ordnance,
     pub flak: Flak,
     pub assault: Assault,
@@ -183,6 +185,7 @@ impl Game {
             insertion: Insertion::new(),
             vehicles: Vehicles::default(),
             jets: Jets::default(),
+            lab: Lab::default(),
             ordnance: Ordnance::default(),
             flak: Flak::default(),
             air_targets: Vec::with_capacity(8),
@@ -237,6 +240,7 @@ impl Game {
             MapId::Antarctica => crate::game::models::GroundProfile::Antarctica,
             MapId::Jungle => crate::game::models::GroundProfile::Jungle,
             MapId::Fortress => crate::game::models::GroundProfile::Fortress,
+            MapId::PhysicsLab => crate::game::models::GroundProfile::Lab,
             _ => crate::game::models::GroundProfile::Rolling,
         });
         let nocturnal = |m: MapId| matches!(m, MapId::NeonCity | MapId::Fortress);
@@ -503,6 +507,13 @@ impl Game {
             self.world.set_breached(false);
             self.zombies.hold = true;
             self.civilians.spawn(&self.nav);
+        }
+        self.lab.reset(&self.world);
+        if self.lab.active {
+            // Nobody attacks: the player stands in front of the experiments.
+            self.zombies.hold = true;
+            self.player.position = Vec2::new(0.0, 25.0);
+            self.player.yaw = std::f32::consts::PI;
         }
         self.last_wave = self.zombies.wave;
         self.muzzle_light_timer = 0.0;
@@ -803,6 +814,7 @@ impl Game {
             self.input.left_just_pressed = false;
         }
 
+        self.update_lab(dt);
         self.update_vehicles(dt);
         if self.jets.any() {
             if self.input.is_key_just_pressed(KeyCode::KeyJ) {
@@ -1025,6 +1037,7 @@ impl Game {
         if self.world.map_id == MapId::Refinery {
             self.arrival.render(renderer);
         }
+        self.lab.render(renderer);
         self.insertion.render(renderer);
         self.vehicles.render(renderer);
         if !self.assault.active {
@@ -1307,7 +1320,23 @@ impl Game {
         }
     }
 
-    fn explode(&mut self, at: Vec3) {
+    /// Keys and one frame of the physics lab.
+    fn update_lab(&mut self, dt: f32) {
+        if !self.lab.active {
+            return;
+        }
+        if self.input.is_key_just_pressed(KeyCode::KeyT) {
+            self.lab.reset(&self.world);
+        }
+        let aim = self.pick_ground();
+        if let Some(at) = self.lab.controls(&self.input, aim) {
+            self.explode(at);
+        }
+        self.lab.update(dt, self.player.alive.then(|| (self.player.world_pos(), self.player.radius)));
+    }
+
+    pub fn explode(&mut self, at: Vec3) {
+        self.lab.blast(at);
         if self.flak.blast(at, BLAST_RADIUS + 1.5) > 0 {
             self.ordnance.explosion(at, 1.4);
             self.player.add_reward(80, 60);
@@ -1337,6 +1366,12 @@ impl Game {
         self.effects.spawn_muzzle_flash(muzzle, dir_xz);
         let stop = self.world.trace(origin, dir, range);
         let reach = stop.map_or(range, |(t, _)| t);
+        if let Some(at) = self.lab.shoot(origin, dir, reach, damage) {
+            self.effects.spawn_tracer(muzzle, at, false);
+            self.effects.spawn_sparks(at, -dir_xz, 5);
+            self.sound.play(Sfx::HitWall, at);
+            return None;
+        }
         if let Some(hit) = self.zombies.shoot(origin, dir, reach, damage) {
             self.effects.spawn_tracer(muzzle, hit.pos, true);
             self.effects.acid_blood = hit.kind.is_xeno(self.world.map_id);
@@ -1674,6 +1709,9 @@ impl Game {
         if self.world.map_id == MapId::Refinery {
             self.render_mission_hud(renderer);
         }
+        if self.lab.active && !self.camera.is_command() {
+            self.lab.render_hud(renderer);
+        }
         self.render_vehicle_hud(renderer);
         if self.jets.any() && self.vehicles.driving.is_none() && !self.camera.is_command() {
             draw_text_centered(renderer, if self.jets.active { "J: CAZAS EN PATRULLA (ORDENAR ATERRIZAR)" } else { "J: CAZAS EN TIERRA (ORDENAR DESPEGAR)" }, 0.5, 0.900, 0.0062, 0.016, [0.62, 0.92, 1.0, 0.8]);
@@ -1807,9 +1845,9 @@ mod editor_tests {
     use super::*;
     use crate::game::editor::palette::kit;
 
-    const ALL: [MapId; 9] = [
+    const ALL: [MapId; 10] = [
         MapId::EarthOutpost, MapId::AlienHive, MapId::NeonCity, MapId::Blackstorm, MapId::Refinery,
-        MapId::Carrier, MapId::Jungle, MapId::Antarctica, MapId::Fortress,
+        MapId::Carrier, MapId::Jungle, MapId::Antarctica, MapId::Fortress, MapId::PhysicsLab,
     ];
 
     fn press(game: &mut Game, key: KeyCode) {

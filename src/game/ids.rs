@@ -21,6 +21,8 @@ pub enum MapId {
     Antarctica = 7,
     /// Island with an old fort: jets, landing craft and soldiers that shoot back.
     Fortress = 8,
+    /// Yard for the experimental physics. Out of the cycle of maps: the menu has its own entry.
+    PhysicsLab = 9,
 }
 
 impl MapId {
@@ -35,7 +37,7 @@ impl MapId {
             Self::Carrier => Self::Jungle,
             Self::Jungle => Self::Antarctica,
             Self::Antarctica => Self::Fortress,
-            Self::Fortress => Self::EarthOutpost,
+            Self::Fortress | Self::PhysicsLab => Self::EarthOutpost,
         }
     }
 
@@ -50,6 +52,7 @@ impl MapId {
             Self::Jungle => "LOST VALLEY",
             Self::Antarctica => "ANTARCTICA",
             Self::Fortress => "FORTRESS ISLAND",
+            Self::PhysicsLab => "PHYSICS LAB",
         }
     }
 }
@@ -220,7 +223,12 @@ pub enum MeshId {
     Parachute = 147,
     /// Inside of a tiltrotor.
     Cabin = 148,
-    COUNT = 149,
+    // Physics lab.
+    TerrainLab = 149,
+    LabBall = 150,
+    LabCrate = 151,
+    LabHoop = 152,
+    COUNT = 153,
 }
 
 impl MeshId {

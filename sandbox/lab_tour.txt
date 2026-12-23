@@ -1,0 +1,51 @@
+# PHYSICS LAB: the experiments at rest, blasts, orbits, ice, rain of balls and the menu. Run with --maps and an empty folder.
+fixeddt 0.016
+map lab
+hud off
+cam pose 4 30 -36 2 2 14
+wait 0.4
+screenshot sandbox/out/lab_01_start.png
+wait 5
+lab info
+screenshot sandbox/out/lab_02_rest.png
+cam pose 6 5 4 0 2 14
+frames 3
+screenshot sandbox/out/lab_03_crates.png
+cam pose 26 13 -8 26 11 12
+frames 3
+screenshot sandbox/out/lab_04_orbits.png
+cam pose -12 9 -8 -28 2 6
+frames 3
+screenshot sandbox/out/lab_05_ramp.png
+lab ice on
+wait 1.5
+screenshot sandbox/out/lab_06_ice.png
+lab ice off
+cam pose 9 7 0 0 2 14
+frames 3
+lab blast 0 0.3 11.5
+wait 0.45
+screenshot sandbox/out/lab_07_blast.png
+wait 6
+lab info
+lab balls 100 0 2
+lab crates 12 -4 4
+cam pose 16 14 -20 0 2 4
+wait 2.2
+screenshot sandbox/out/lab_08_rain.png
+wait 6
+lab info
+gfx photoreal
+frames 3
+screenshot sandbox/out/lab_09_photoreal.png
+gfx toaster
+map lab
+cam free
+hud on
+wait 1
+screenshot sandbox/out/lab_10_play.png
+menu open
+frames 2
+screenshot sandbox/out/lab_11_menu.png
+stats
+quit
