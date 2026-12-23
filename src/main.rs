@@ -60,6 +60,7 @@ impl ApplicationHandler for App {
         let meshes = build_all_meshes();
         let renderer = pollster::block_on(Renderer::new(Some(window.clone()), &content(&meshes), &options()));
         let mut game = Game::new(size.width.max(1) as f32, size.height.max(1) as f32);
+        prepare_editor(&mut game, &meshes);
         // `lv426`, `city`... start on that map. A game without arguments opens with LV-2.
         let playing = std::env::args().len() == 1;
         if let Some(map) = map_from_args().or(playing.then_some(crate::game::ids::MapId::Refinery)) {
@@ -251,12 +252,23 @@ impl ApplicationHandler for App {
     }
 }
 
+/// Edited maps live in `--maps DIR`, by default the folder `maps` next to the executable.
+fn prepare_editor(game: &mut Game, meshes: &[wiel_engine::mesh::OptimizedMesh]) {
+    game.editor.bounds = crate::game::editor::mesh_bounds(meshes);
+    let beside = || Some(std::env::current_exe().ok()?.parent()?.join("maps"));
+    if let Some(dir) = arg_value("--maps").map(Into::into).or_else(beside) {
+        game.use_map_folder(dir);
+    }
+}
+
 fn run_headless() {
     assert!(std::env::args().any(|a| a == "--script"), "--headless requires --script");
     let mut console = DebugConsole::from_args();
-    let mut renderer = pollster::block_on(Renderer::new(None, &content(&build_all_meshes()), &options()));
+    let meshes = build_all_meshes();
+    let mut renderer = pollster::block_on(Renderer::new(None, &content(&meshes), &options()));
     let (w, h) = renderer.size();
     let mut game = Game::new(w as f32, h as f32);
+    prepare_editor(&mut game, &meshes);
     if let Some(map) = map_from_args() {
         game.switch_map(map);
     }

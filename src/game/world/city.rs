@@ -50,6 +50,7 @@ fn push_raw(props: &mut Vec<StaticProp>, mesh: MeshId, pos: Vec3, rotation: Quat
         center,
         radius,
         collider,
+        footprint: None,
         blocks_bullets: blocks,
         dynamic: false,
     });
@@ -117,6 +118,9 @@ fn push_vehicle(props: &mut Vec<StaticProp>, mesh: MeshId, xz: Vec2, yaw: f32, r
     let top = if roll.abs() > 0.5 { w.max(h) } else { h };
     let aabb = Aabb { min: Vec3::new(xz.x - hx, base, xz.y - hz), max: Vec3::new(xz.x + hx, base + top, xz.y + hz) };
     push_raw(props, mesh, pos, rot, Vec3::splat(scale), color, Some(aabb), true, l * 0.6 + 0.6, pos + Vec3::Y * h * 0.5);
+    if let Some(p) = props.last_mut() {
+        p.footprint = Some(Vec3::new(w, top, l));
+    }
     rot
 }
 

@@ -8,6 +8,7 @@ pub mod civilians;
 pub mod console;
 pub mod content;
 pub mod drones;
+pub mod editor;
 pub mod effects;
 pub mod flak;
 pub mod hud;
@@ -49,6 +50,7 @@ use crate::game::cinematic::{CinematicEvent, DropshipCinematic};
 use crate::game::civilians::{Civilians, Incident, Outbreak, Stage};
 use crate::game::ballistics::Zone;
 use crate::game::allies::{AllyManager, AllyShot, Leader};
+use crate::game::editor::Editor;
 use crate::game::drones::{DroneKind, Drones, BLAST_DAMAGE, BLAST_RADIUS};
 use crate::game::effects::Effects;
 use crate::game::flak::Flak;
@@ -88,6 +90,7 @@ pub struct Game {
     pub camera: TacticalCamera,
     pub input: InputState,
     pub menu: PauseMenu,
+    pub editor: Editor,
     pub shop: ShopMenu,
     pub should_exit: bool,
     pub elapsed: f32,
@@ -159,6 +162,7 @@ impl Game {
             camera: TacticalCamera::new(aspect),
             input: InputState::new(),
             menu: PauseMenu::new(),
+            editor: Editor::default(),
             shop: ShopMenu::new(),
             should_exit: false,
             elapsed: 0.0,
@@ -242,7 +246,12 @@ impl Game {
             // That night belongs to those maps, not to the next one.
             self.menu.time_of_day = TimeOfDay::Day;
         }
+        if self.editor.active && self.camera.is_command() {
+            self.toggle_command();
+        }
         self.world = World::generate(map);
+        self.editor.open_map(&mut self.world);
+        self.menu.editing = false;
         self.nav.rebuild(&self.world);
         self.zombies.set_map(&self.world);
         self.camera.reach = self.world.arena_half_size + 2.0;
@@ -329,6 +338,103 @@ impl Game {
         }
         self.player.position = pads[0] + turn(Vec2::new(-3.0, 3.4));
         self.player.yaw = Insertion::yaw(map);
+    }
+
+    /// Reads and saves the changes of the editor in `dir`, and applies those of the current map.
+    pub fn use_map_folder(&mut self, dir: std::path::PathBuf) {
+        self.editor.dir = Some(dir);
+        self.world = World::generate(self.world.map_id);
+        self.editor.open_map(&mut self.world);
+        self.nav.rebuild(&self.world);
+        self.world_changed = true;
+    }
+
+    /// Stops the battle and opens the map editor. Returns `false` during a cinematic.
+    pub fn enter_editor(&mut self) -> bool {
+        if self.cinematic_active() {
+            return false;
+        }
+        if !self.editor.active {
+            if !self.camera.is_command() {
+                self.toggle_command();
+            }
+            self.camera.cinematic = None;
+            self.shop.open = false;
+            self.editor.active = true;
+            self.menu.editing = true;
+        }
+        true
+    }
+
+    /// Goes back to a new battle on the edited map, without its cinematic.
+    pub fn leave_editor(&mut self) {
+        if !self.editor.active {
+            return;
+        }
+        self.editor.close(&mut self.world);
+        self.menu.editing = false;
+        self.world.index_colliders();
+        self.nav.rebuild(&self.world);
+        if self.camera.is_command() {
+            self.toggle_command();
+        }
+        self.restart();
+        self.player.position = self.world.resolve_circle(self.player.position, 0.42);
+        let cut_off = self.cut_off_entries();
+        let unsaved = if self.editor.dirty { "MAP CHANGES ARE NOT SAVED" } else { "" };
+        if cut_off > 0 {
+            self.editor.say(format!("{cut_off} ENEMY ENTRIES CANNOT REACH YOU   {unsaved}"));
+        } else if self.editor.dirty {
+            self.editor.say(unsaved);
+        }
+    }
+
+    /// Places where hostiles come from without a way to the player.
+    fn cut_off_entries(&mut self) -> usize {
+        if self.world.map_id == MapId::Carrier {
+            return 0;
+        }
+        let reach = self.world.arena_half_size * 0.85;
+        let ring = (0..32).map(|k| Vec2::from_angle(k as f32 * std::f32::consts::TAU / 32.0) * reach);
+        let ring = ring.filter(|_| self.world.spawn_points.is_empty());
+        self.nav.cut_off(self.world.spawn_points.iter().copied().chain(ring), self.player.position)
+    }
+
+    /// Whether a menu action would lose changes of the editor. The second time it goes ahead.
+    fn guards_changes(&mut self, action: MenuAction) -> bool {
+        let reloads = match action {
+            MenuAction::ChangeMap(_) | MenuAction::Exit => true,
+            MenuAction::Restart => self.world.map_id == MapId::Fortress && !self.editor.active,
+            _ => false,
+        };
+        if !reloads || !self.editor.dirty || self.editor.warned {
+            return false;
+        }
+        self.editor.warned = true;
+        self.menu.open = true;
+        self.menu.map_id = self.world.map_id;
+        self.menu.warning = "UNSAVED MAP CHANGES: SELECT AGAIN TO DISCARD";
+        true
+    }
+
+    fn update_editor(&mut self, dt: f32) {
+        self.elapsed += dt;
+        if !self.input.is_key_down(KeyCode::ControlLeft) && !self.input.is_key_down(KeyCode::ControlRight) {
+            self.pan_command_view(dt);
+        }
+        if self.input.middle_down {
+            self.camera.orbit(-self.input.mouse_delta.x * 0.0065, -self.input.mouse_delta.y * 0.0045);
+        }
+        if self.input.scroll_delta.abs() > 1e-4 {
+            self.camera.zoom(-self.input.scroll_delta * 2.2);
+        }
+        let (ray, mouse) = self.editor_cursor();
+        self.editor.update(&mut self.world, &self.input, &ray, mouse, dt);
+    }
+
+    fn editor_cursor(&self) -> (wiel_engine::math::Ray, Vec2) {
+        let m = self.input.mouse_pos;
+        (self.camera.screen_to_ray(m.x, m.y, self.screen_w, self.screen_h), m / self.screen_size())
     }
 
     /// Restart of the pause menu: on the fortress island it plays the assault again. After a death,
@@ -454,6 +560,7 @@ impl Game {
 
         // B or Tab toggles the Armory & Squad Shop (when Pause Menu is closed)
         if !self.menu.open
+            && !self.editor.active
             && (self.input.is_key_just_pressed(KeyCode::KeyB)
                 || self.input.is_key_just_pressed(KeyCode::Tab))
         {
@@ -470,6 +577,19 @@ impl Game {
                 self.sound.click();
             }
             match action {
+                action if self.guards_changes(action) => {}
+                MenuAction::ToggleEditor if self.editor.active => {
+                    self.leave_editor();
+                    self.menu.open = false;
+                }
+                MenuAction::ToggleEditor => {
+                    if self.enter_editor() {
+                        self.menu.open = false;
+                    } else {
+                        self.menu.warning = "SKIP THE CINEMATIC BEFORE EDITING";
+                    }
+                }
+                MenuAction::Restart if self.editor.active => self.leave_editor(),
                 MenuAction::Resume => {
                     self.menu.open = false;
                 }
@@ -536,6 +656,13 @@ impl Game {
             self.input.end_frame();
             return;
         }
+
+        if self.editor.active {
+            self.update_editor(dt);
+            self.input.end_frame();
+            return;
+        }
+        self.editor.tick(dt);
 
         // Operation Blackstorm opening (SPACE / ENTER skips)
         if self.storm.active {
@@ -872,7 +999,7 @@ impl Game {
         };
         let muzzle_intensity = (self.muzzle_light_timer / 0.085).clamp(0.0, 1.0);
 
-        if std::mem::take(&mut self.world_changed) {
+        if std::mem::take(&mut self.world_changed) | std::mem::take(&mut self.editor.redraw) {
             renderer.invalidate_static_shadows();
         }
         let look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space(), self.assault.view());
@@ -920,7 +1047,16 @@ impl Game {
         }
         self.effects.render(renderer);
         self.render_order_marker(renderer);
-        if !self.hide_hud {
+        if self.editor.active && !self.menu.open {
+            let (ray, mouse) = self.editor_cursor();
+            self.editor.render(renderer, &self.world, &ray, mouse);
+        }
+        if !self.hide_hud && self.editor.active {
+            if !self.menu.open {
+                self.editor.render_hud(renderer, &self.world);
+                self.editor.render_note(renderer);
+            }
+        } else if !self.hide_hud {
             if !self.arrival.active && !self.assault.active {
                 self.effects.submit_hud(
                     renderer,
@@ -946,6 +1082,9 @@ impl Game {
                 hud::motion_tracker(renderer, &contacts);
             }
             self.render_rts_hud(renderer);
+            if !(self.menu.open || self.shop.open || self.cinematic_active()) {
+                self.editor.render_note(renderer);
+            }
         }
         self.shop.render(
             renderer,
@@ -1659,5 +1798,102 @@ mod mission_tests {
         assert!(game.cinematic_active() && game.allies.count() == 0);
         settle(&mut game);
         assert!(!game.cinematic_active() && game.allies.count() == 10);
+    }
+}
+
+#[cfg(test)]
+mod editor_tests {
+    use super::*;
+    use crate::game::editor::palette::kit;
+
+    const ALL: [MapId; 9] = [
+        MapId::EarthOutpost, MapId::AlienHive, MapId::NeonCity, MapId::Blackstorm, MapId::Refinery,
+        MapId::Carrier, MapId::Jungle, MapId::Antarctica, MapId::Fortress,
+    ];
+
+    fn press(game: &mut Game, key: KeyCode) {
+        game.input.handle_key(key, true);
+        game.step(0.016, 1280.0, 720.0);
+        game.input.handle_key(key, false);
+    }
+
+    #[test]
+    fn every_map_can_be_edited_and_none_starts_with_entries_cut_off() {
+        let mut game = Game::new(1280.0, 720.0);
+        for map in ALL {
+            game.switch_map(map);
+            if game.cinematic_active() {
+                assert!(!game.enter_editor());
+                game.skip_cinematic();
+                (0..3).for_each(|_| game.step(0.016, 1280.0, 720.0));
+            }
+            assert!(game.enter_editor(), "{map:?}");
+            let time = game.zombies.wave;
+            (0..5).for_each(|_| game.step(0.05, 1280.0, 720.0));
+            assert_eq!(game.zombies.wave, time);
+            game.leave_editor();
+            assert!(!game.camera.is_command() && !game.cinematic_active());
+            assert_eq!(game.cut_off_entries(), 0, "{map:?}");
+        }
+    }
+
+    #[test]
+    fn walling_the_player_in_is_noticed() {
+        let mut game = Game::new(1280.0, 720.0);
+        assert!(game.enter_editor());
+        let at = game.player.position;
+        for k in 0..40 {
+            let p = at + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 40.0) * 6.0;
+            game.editor.add(&mut game.world, kit("container").unwrap(), p, 0.0, 1.0);
+        }
+        game.leave_editor();
+        assert_eq!(game.cut_off_entries(), 32);
+    }
+
+    #[test]
+    fn unsaved_changes_need_a_second_confirmation() {
+        let mut game = Game::new(1280.0, 720.0);
+        assert!(game.enter_editor());
+        game.editor.add(&mut game.world, kit("crate").unwrap(), Vec2::new(5.0, 5.0), 0.0, 1.0);
+        press(&mut game, KeyCode::Escape);
+        assert!(game.menu.open && game.menu.editing);
+        game.menu.selected = 4;
+        press(&mut game, KeyCode::Enter);
+        assert!(game.menu.open && game.editor.active && game.map_id() == MapId::EarthOutpost && game.menu.map_id == MapId::EarthOutpost);
+        press(&mut game, KeyCode::Enter);
+        assert!(!game.editor.active && game.map_id() == MapId::AlienHive);
+    }
+
+    #[test]
+    fn the_mouse_places_drags_and_deletes() {
+        let mut game = Game::new(1280.0, 720.0);
+        assert!(game.enter_editor());
+        let n = game.world.props.len();
+        let mouse = |g: &mut Game, x: f32, y: f32, down: bool| {
+            g.input.handle_cursor_moved(x * 1280.0, y * 720.0);
+            g.input.handle_mouse_button(winit::event::MouseButton::Left, down);
+            g.step(0.016, 1280.0, 720.0);
+        };
+        // First model of the bar, then the ground
+        mouse(&mut game, 0.08, 0.95, true);
+        mouse(&mut game, 0.08, 0.95, false);
+        assert_eq!(game.world.props.len(), n);
+        mouse(&mut game, 0.5, 0.5, true);
+        mouse(&mut game, 0.5, 0.5, false);
+        assert_eq!((game.world.props.len(), game.world.props[n].mesh), (n + 1, MeshId::Sandbag));
+        game.input.handle_mouse_button(winit::event::MouseButton::Right, true);
+        game.step(0.016, 1280.0, 720.0);
+        game.input.handle_mouse_button(winit::event::MouseButton::Right, false);
+        let before = game.world.props[n].xz();
+        mouse(&mut game, 0.5, 0.5, true);
+        assert_eq!(game.editor.selected, Some(n));
+        mouse(&mut game, 0.6, 0.5, true);
+        mouse(&mut game, 0.6, 0.5, false);
+        assert!(game.world.props[n].xz().distance(before) > 1.0 && game.world.held.is_none());
+        press(&mut game, KeyCode::Delete);
+        assert!(game.world.props[n].is_removed());
+        game.editor.undo(&mut game.world);
+        game.editor.undo(&mut game.world);
+        assert!(game.world.props[n].xz().distance(before) < 1e-4);
     }
 }

@@ -120,6 +120,17 @@ impl Nav {
         }
     }
 
+    /// How many of `starts` have no way to `goal`. Meant for the editor: it floods the whole map.
+    pub fn cut_off(&mut self, starts: impl Iterator<Item = Vec2>, goal: Vec2) -> usize {
+        let size = self.size;
+        // Units get pushed out of what blocks them, so look at the cells around too.
+        let around = |p: Vec2| (0..49).map(move |k| cell(size, p + Vec2::new((k % 7) as f32 - 3.0, (k / 7) as f32 - 3.0)));
+        let mut dist = vec![FAR; size * size];
+        let seed = around(goal).filter(|&c| !self.blocked[c]).min_by(|&a, &b| center(size, a).distance(goal).total_cmp(&center(size, b).distance(goal)));
+        flood(size, &self.blocked, seed.into_iter(), &mut dist, &mut self.queue);
+        starts.filter(|&p| around(p).all(|c| dist[c] == FAR)).count()
+    }
+
     pub fn is_blocked(&self, p: Vec2) -> bool {
         self.blocked[cell(self.size, p)]
     }

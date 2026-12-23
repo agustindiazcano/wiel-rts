@@ -6,20 +6,23 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::types::{GraphicsMode, TimeOfDay};
 use crate::game::ids::MapId;
 
-const ITEM_COUNT: usize = 7;
+const ITEM_COUNT: usize = 8;
 const EXIT_INDEX: usize = ITEM_COUNT - 1;
 const SOUND_INDEX: usize = 3;
+const MAP_INDEX: usize = 4;
+const EDITOR_INDEX: usize = 5;
+const RESTART_INDEX: usize = 6;
 const MAX_VOLUME: u8 = 10;
 
 const PANEL_W: f32 = 0.54;
-const PANEL_H: f32 = 0.746;
+const PANEL_H: f32 = 0.812;
 const PANEL_X: f32 = 0.5 - PANEL_W * 0.5;
-const PANEL_Y: f32 = 0.127;
+const PANEL_Y: f32 = 0.094;
 
 const BTN_W: f32 = 0.46;
 const BTN_H: f32 = 0.056;
 const BTN_X: f32 = 0.5 - BTN_W * 0.5;
-const BTN_START_Y: f32 = 0.287;
+const BTN_START_Y: f32 = 0.254;
 const BTN_STEP_Y: f32 = 0.066;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -28,6 +31,8 @@ pub enum MenuAction {
     Resume,
     Restart,
     ChangeMap(MapId),
+    /// Opens or closes the map editor.
+    ToggleEditor,
     Exit,
 }
 
@@ -42,6 +47,10 @@ pub struct PauseMenu {
     /// 0..=MAX_VOLUME.
     pub volume: u8,
     pub muted: bool,
+    /// The map editor is open.
+    pub editing: bool,
+    /// Shown in place of the hint until the menu opens again.
+    pub warning: &'static str,
 }
 
 impl Default for PauseMenu {
@@ -60,6 +69,8 @@ impl PauseMenu {
             map_id: MapId::EarthOutpost,
             volume: 7,
             muted: std::env::args().any(|a| a == "--mute"),
+            editing: false,
+            warning: "",
         }
     }
 
@@ -78,6 +89,7 @@ impl PauseMenu {
     pub fn toggle(&mut self) {
         self.open = !self.open;
         self.selected = 0;
+        self.warning = "";
     }
 
     #[inline]
@@ -104,12 +116,13 @@ impl PauseMenu {
                 self.muted = !self.muted;
                 MenuAction::None
             }
-            4 => {
+            MAP_INDEX => {
                 self.map_id = self.map_id.next();
                 self.open = false;
                 MenuAction::ChangeMap(self.map_id)
             }
-            5 => {
+            EDITOR_INDEX => MenuAction::ToggleEditor,
+            RESTART_INDEX => {
                 self.open = false;
                 MenuAction::Restart
             }
@@ -144,7 +157,7 @@ impl PauseMenu {
                 "SOUND: 90%  (ENTER: OFF)",
                 "SOUND: 100%  (ENTER: OFF)",
             ][self.volume.min(MAX_VOLUME) as usize],
-            4 => match self.map_id {
+            MAP_INDEX => match self.map_id {
                 MapId::EarthOutpost => "MAP: EARTH OUTPOST  (NEXT: LV-426)",
                 MapId::AlienHive => "MAP: LV-426 ALIEN HIVE  (NEXT: NEON SQUARE)",
                 MapId::NeonCity => "MAP: NEON SQUARE  (NEXT: BLACKSTORM)",
@@ -155,8 +168,10 @@ impl PauseMenu {
                 MapId::Antarctica => "MAP: ANTARCTICA STATION  (NEXT: FORTRESS)",
                 MapId::Fortress => "MAP: FORTRESS ISLAND  (NEXT: EARTH)",
             },
-            5 if self.map_id == MapId::Fortress => "RESTART MISSION  (CINEMATIC)",
-            5 => "RESTART BATTLE",
+            EDITOR_INDEX if self.editing => "EXIT EDITOR",
+            EDITOR_INDEX => "MAP EDITOR",
+            RESTART_INDEX if self.map_id == MapId::Fortress => "RESTART MISSION  (CINEMATIC)",
+            RESTART_INDEX => "RESTART BATTLE",
             EXIT_INDEX => "EXIT GAME",
             _ => "",
         }
@@ -280,7 +295,7 @@ impl PauseMenu {
             renderer,
             "WIEL RTS",
             0.5,
-            0.167,
+            0.134,
             0.0155,
             0.038,
             accent_amber,
@@ -289,14 +304,14 @@ impl PauseMenu {
             renderer,
             "PAUSE & GRAPHICS SETTINGS",
             0.5,
-            0.221,
+            0.188,
             0.0080,
             0.019,
             [0.74, 0.77, 0.64, 0.95],
         );
 
         // Header divider
-        renderer.submit_hud_rect(PANEL_X + 0.03, 0.261, PANEL_W - 0.06, 0.003, divider);
+        renderer.submit_hud_rect(PANEL_X + 0.03, 0.228, PANEL_W - 0.06, 0.003, divider);
 
         // Interactive tactical buttons
         let btn_char_w = 0.0080;
@@ -375,7 +390,7 @@ impl PauseMenu {
         }
 
         // Footer divider
-        renderer.submit_hud_rect(PANEL_X + 0.03, 0.755, PANEL_W - 0.06, 0.003, divider);
+        renderer.submit_hud_rect(PANEL_X + 0.03, 0.788, PANEL_W - 0.06, 0.003, divider);
 
         // Live hint explaining active graphics mode
         let (mode_hint, mode_color) = match self.graphics_mode {
@@ -388,14 +403,15 @@ impl PauseMenu {
                 [0.96, 0.68, 0.28, 0.96],
             ),
         };
-        draw_text_centered(renderer, mode_hint, 0.5, 0.777, 0.0074, 0.0185, mode_color);
+        let (mode_hint, mode_color) = if self.warning.is_empty() { (mode_hint, mode_color) } else { (self.warning, accent_red) };
+        draw_text_centered(renderer, mode_hint, 0.5, 0.810, 0.0074, 0.0185, mode_color);
 
         // Bottom control hint
         draw_text_centered(
             renderer,
             "ESC RESUME  -  ARROWS/MOUSE SELECT  -  ENTER CONFIRM",
             0.5,
-            0.825,
+            0.858,
             0.0068,
             0.017,
             [0.62, 0.64, 0.56, 0.90],

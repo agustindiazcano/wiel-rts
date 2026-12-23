@@ -1,0 +1,77 @@
+//! Models that the editor can place. Sizes and colliders are the ones that the maps use.
+use glam::Vec3;
+
+use crate::game::ids::MeshId;
+use crate::game::world::Kit;
+
+const WHITE: [f32; 4] = [1.0; 4];
+
+const fn solid(name: &'static str, label: &'static str, mesh: MeshId, scale: Vec3, color: [f32; 4], size: Vec3, stops_bullets: bool) -> Kit {
+    Kit { name, label, mesh, scale, color, solid: Some(size), stops_bullets, bounds: None }
+}
+
+const fn tall(kit: Kit, mid: f32, radius: f32) -> Kit {
+    Kit { bounds: Some((mid, radius)), ..kit }
+}
+
+const fn v(x: f32, y: f32, z: f32) -> Vec3 {
+    Vec3::new(x, y, z)
+}
+
+const CAR: Vec3 = v(1.22, 1.22, 1.22);
+const CAR_SIZE: Vec3 = v(2.26, 1.83, 5.49);
+
+pub const PAGES: [(&str, &[Kit]); 4] = [
+    ("COVER", &[
+        solid("sandbag", "SANDBAGS", MeshId::Sandbag, Vec3::ONE, WHITE, v(2.3, 1.0, 0.82), false),
+        solid("crate", "CRATE", MeshId::Crate, Vec3::ONE, [0.80, 0.84, 0.66, 1.0], v(1.4, 1.2, 1.4), true),
+        solid("barrel", "BARREL", MeshId::Barrel, v(0.68, 1.0, 0.68), [0.24, 0.33, 0.19, 1.0], v(0.68, 1.0, 0.68), true),
+        solid("barrel_red", "RED BARREL", MeshId::Barrel, v(0.68, 1.0, 0.68), [0.52, 0.16, 0.12, 1.0], v(0.68, 1.0, 0.68), true),
+        solid("barrier", "BARRIER", MeshId::Barrier, v(1.15, 1.15, 1.15), WHITE, v(2.8, 1.2, 0.8), false),
+        solid("hedgehog", "HEDGEHOG", MeshId::Hedgehog, Vec3::ONE, WHITE, v(1.5, 1.4, 1.5), false),
+    ]),
+    ("WALLS", &[
+        solid("ruin_wall", "RUIN WALL", MeshId::RuinWall, Vec3::ONE, WHITE, v(4.0, 2.4, 0.72), true),
+        solid("house_wall", "HOUSE WALL", MeshId::HouseWall, v(1.0, 1.15, 1.0), WHITE, v(4.0, 2.76, 0.72), true),
+        solid("resin_wall", "RESIN WALL", MeshId::ResinWall, Vec3::ONE, [0.52, 0.62, 0.62, 1.0], v(4.0, 2.4, 0.72), true),
+        solid("container", "CONTAINER", MeshId::Container, Vec3::ONE, [0.30, 0.46, 0.66, 1.0], v(6.4, 2.6, 2.6), true),
+        Kit { name: "barbed_wire", label: "BARBED WIRE", mesh: MeshId::BarbedWire, scale: Vec3::ONE, color: WHITE, solid: None, stops_bullets: false, bounds: Some((0.5, 4.0)) },
+        solid("street_lamp", "STREET LAMP", MeshId::StreetLamp, v(1.35, 1.35, 1.35), WHITE, v(0.5, 9.0, 0.5), false),
+    ]),
+    ("NATURE", &[
+        solid("rock", "ROCK", MeshId::Rock, Vec3::ONE, [0.90, 0.90, 0.86, 1.0], v(1.6, 1.2, 1.6), true),
+        solid("tree", "PINE", MeshId::Tree, v(1.0, 1.2, 1.0), WHITE, v(0.75, 6.6, 0.75), true),
+        solid("dead_tree", "DEAD TREE", MeshId::DeadTree, v(1.0, 1.2, 1.0), WHITE, v(0.8, 6.6, 0.8), true),
+        tall(solid("jungle_tree", "JUNGLE TREE", MeshId::JungleTree, Vec3::ONE, WHITE, v(0.95, 6.0, 0.95), true), 7.0, 8.2),
+        tall(solid("palm", "PALM", MeshId::Palm, Vec3::ONE, WHITE, v(0.5, 5.0, 0.5), true), 4.0, 5.2),
+        Kit { name: "fern", label: "FERN", mesh: MeshId::Fern, scale: Vec3::ONE, color: WHITE, solid: None, stops_bullets: false, bounds: None },
+        tall(solid("serac", "ICE BLOCK", MeshId::Serac, Vec3::ONE, WHITE, v(3.0, 5.0, 2.6), true), 2.5, 5.4),
+    ]),
+    ("VEHICLES", &[
+        solid("sedan", "SEDAN", MeshId::Sedan, CAR, [0.55, 0.06, 0.06, 1.0], CAR_SIZE, true),
+        solid("taxi", "TAXI", MeshId::Taxi, CAR, [1.0, 0.70, 0.06, 1.0], CAR_SIZE, true),
+        solid("police_car", "POLICE CAR", MeshId::PoliceCar, CAR, WHITE, CAR_SIZE, true),
+        solid("bus", "BUS", MeshId::Bus, Vec3::ONE, [0.16, 0.34, 0.75, 1.0], v(3.0, 3.6, 12.5), true),
+        solid("truck", "BURNT TRUCK", MeshId::Truck, Vec3::ONE, WHITE, v(2.3, 2.8, 6.0), true),
+        solid("tank_wreck", "TANK WRECK", MeshId::TankWreck, Vec3::ONE, [0.85, 0.85, 0.82, 1.0], v(3.6, 2.2, 7.0), true),
+    ]),
+];
+
+pub fn kit(name: &str) -> Option<&'static Kit> {
+    PAGES.iter().flat_map(|p| p.1).find(|k| k.name == name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_are_unique_and_labels_fit_their_button() {
+        let all: Vec<&Kit> = PAGES.iter().flat_map(|p| p.1).collect();
+        for (i, k) in all.iter().enumerate() {
+            assert!(all[..i].iter().all(|o| o.name != k.name), "{}", k.name);
+            assert!(k.label.len() <= 12 && !k.name.contains(' '), "{}", k.name);
+        }
+        assert!(PAGES.iter().all(|p| p.1.len() <= super::super::SLOTS));
+    }
+}

@@ -1,0 +1,281 @@
+//! Saved changes of a map: a text file with one change per line, over the map that the code generates.
+//!
+//! ```text
+//! base 91c2...              models of the generated map, in order
+//! delete 12
+//! move 13 X Y Z TURN SCALE  position, and turn and scale compared with the original
+//! add crate X Y Z TURN SCALE
+//! copy 44 X Y Z TURN SCALE  another one like prop 44
+//! ```
+use std::fmt::Write;
+use std::path::{Path, PathBuf};
+
+use glam::{Vec2, Vec3};
+
+use super::palette::kit;
+use crate::game::ids::MapId;
+use crate::game::world::{Kit, StaticProp, World};
+
+/// Where an added prop comes from.
+#[derive(Copy, Clone)]
+pub enum Source {
+    Kit(&'static Kit),
+    /// Copy of a prop of the generated map.
+    Copy(usize),
+}
+
+#[derive(Default)]
+pub struct Loaded {
+    pub sources: Vec<Source>,
+    pub applied: usize,
+    /// Lines that no longer make sense.
+    pub skipped: usize,
+}
+
+pub fn path(dir: &Path, map: MapId) -> PathBuf {
+    dir.join(match map {
+        MapId::EarthOutpost => "earth.txt",
+        MapId::AlienHive => "lv426.txt",
+        MapId::NeonCity => "city.txt",
+        MapId::Blackstorm => "blackstorm.txt",
+        MapId::Refinery => "lv2.txt",
+        MapId::Carrier => "carrier.txt",
+        MapId::Jungle => "jungle.txt",
+        MapId::Antarctica => "antarctica.txt",
+        MapId::Fortress => "fortress.txt",
+    })
+}
+
+/// Changes when the generated map gains, loses or reorders props: indices then mean something else.
+fn fingerprint(props: &[StaticProp]) -> u64 {
+    props.iter().fold(0xcbf2_9ce4_8422_2325, |h, p| (h ^ (p.mesh as u64 + 1)).wrapping_mul(0x0100_0000_01b3))
+}
+
+fn pose(out: &mut String, prop: &StaticProp, original: &StaticProp) {
+    let p = prop.transform.position;
+    let turn = prop.yaw() - original.yaw();
+    let scale = prop.transform.scale.max_element() / original.transform.scale.max_element();
+    let _ = writeln!(out, " {} {} {} {turn} {scale}", p.x, p.y, p.z);
+}
+
+pub fn write(world: &World, sources: &[Source]) -> String {
+    let generated = World::generate(world.map_id);
+    let original = &generated.props;
+    let mut out = format!("# Wiel RTS map changes\nbase {:x}\n", fingerprint(original));
+    for (i, (now, was)) in world.props.iter().zip(original).enumerate() {
+        if generated.locked(i) || now.transform == was.transform {
+            continue;
+        }
+        if now.is_removed() {
+            let _ = writeln!(out, "delete {i}");
+        } else {
+            let _ = write!(out, "move {i}");
+            pose(&mut out, now, was);
+        }
+    }
+    for (prop, source) in world.props[original.len()..].iter().zip(sources) {
+        if prop.is_removed() {
+            continue;
+        }
+        match source {
+            Source::Kit(k) => {
+                let _ = write!(out, "add {}", k.name);
+                pose(&mut out, prop, &k.build(prop.xz()));
+            }
+            Source::Copy(i) => {
+                let _ = write!(out, "copy {i}");
+                pose(&mut out, prop, &original[*i]);
+            }
+        }
+    }
+    out
+}
+
+/// Applies saved changes to a freshly generated map.
+pub fn apply(text: &str, world: &mut World) -> Loaded {
+    let original = world.props.clone();
+    let mut loaded = Loaded::default();
+    let mut same_base = false;
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        if let ["base", hash] = words[..] {
+            same_base = hash == format!("{:x}", fingerprint(&original));
+            continue;
+        }
+        if change(&words, world, &original, same_base, &mut loaded.sources).is_some() {
+            loaded.applied += 1;
+        } else {
+            loaded.skipped += 1;
+        }
+    }
+    world.index_colliders();
+    loaded
+}
+
+fn change(words: &[&str], world: &mut World, original: &[StaticProp], same_base: bool, sources: &mut Vec<Source>) -> Option<()> {
+    let index = || words.get(1)?.parse().ok().filter(|&i: &usize| same_base && i < original.len() && !world.locked(i));
+    let numbers = || {
+        let mut n = [0.0f32; 5];
+        if words.len() != 7 {
+            return None;
+        }
+        for (n, w) in n.iter_mut().zip(&words[2..]) {
+            *n = w.parse().ok().filter(|v: &f32| v.is_finite() && v.abs() < 5000.0)?;
+        }
+        Some(n)
+    };
+    let posed = |mut prop: StaticProp| {
+        let [x, y, z, turn, scale] = numbers()?;
+        prop.turn(turn);
+        if !(scale > 0.0 && prop.resize(scale)) {
+            return None;
+        }
+        prop.shift(Vec3::new(x, y, z));
+        Some(prop)
+    };
+    match words[0] {
+        "delete" => {
+            let i = index()?;
+            world.props[i].remove();
+        }
+        "move" => {
+            let i = index()?;
+            world.props[i] = posed(original[i].clone())?;
+        }
+        "add" => {
+            let k = kit(words.get(1)?)?;
+            let [x, _, z, ..] = numbers()?;
+            world.props.push(posed(k.build(Vec2::new(x, z)))?);
+            sources.push(Source::Kit(k));
+        }
+        "copy" => {
+            // The original may be gone by now.
+            let i: usize = words.get(1)?.parse().ok().filter(|&i| same_base && i < original.len())?;
+            let mut prop = posed(original[i].clone())?;
+            prop.dynamic = false;
+            world.props.push(prop);
+            sources.push(Source::Copy(i));
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
+/// Replaces the file in one step, so a crash never leaves half a map. `keep_old` leaves a `.bak`.
+pub fn store(path: &Path, text: &str, keep_old: bool) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    if keep_old && path.exists() {
+        std::fs::copy(path, path.with_extension("bak"))?;
+    }
+    let temp = path.with_extension("tmp");
+    std::fs::write(&temp, text)?;
+    std::fs::rename(&temp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::editor::Editor;
+    use crate::game::models::{set_ground_profile, GroundProfile};
+
+    const MAPS: [(MapId, GroundProfile); 9] = [
+        (MapId::EarthOutpost, GroundProfile::Rolling),
+        (MapId::AlienHive, GroundProfile::Rolling),
+        (MapId::NeonCity, GroundProfile::City),
+        (MapId::Blackstorm, GroundProfile::Rolling),
+        (MapId::Refinery, GroundProfile::Refinery),
+        (MapId::Carrier, GroundProfile::Carrier),
+        (MapId::Jungle, GroundProfile::Jungle),
+        (MapId::Antarctica, GroundProfile::Antarctica),
+        (MapId::Fortress, GroundProfile::Fortress),
+    ];
+
+    fn same(a: &World, b: &World) {
+        let left: Vec<_> = a.props.iter().enumerate().filter(|(i, p)| *i < a.generated || !p.is_removed()).map(|p| p.1).collect();
+        assert_eq!(left.len(), b.props.len());
+        for (p, q) in left.into_iter().zip(&b.props) {
+            assert_eq!((p.mesh, p.is_removed(), p.blocks_bullets), (q.mesh, q.is_removed(), q.blocks_bullets));
+            if p.is_removed() {
+                continue;
+            }
+            let (s, t) = (&p.transform, &q.transform);
+            assert!(s.position.distance(t.position) < 1e-3 && s.scale.distance(t.scale) < 1e-3 && s.rotation.dot(t.rotation).abs() > 0.99999, "{s:?} {t:?}");
+            assert_eq!(p.collider.is_some(), q.collider.is_some());
+            if let (Some(c), Some(d)) = (p.collider, q.collider) {
+                assert!(c.min.distance(d.min) < 5e-3 && c.max.distance(d.max) < 5e-3, "{:?} {c:?} {d:?}", p.mesh);
+            }
+        }
+    }
+
+    /// Edits every map, undoes it all, redoes it, and reads back what was written.
+    #[test]
+    fn undo_restores_and_saved_maps_come_back_the_same() {
+        for (map, ground) in MAPS {
+            set_ground_profile(ground);
+            let mut world = World::generate(map);
+            let mut ed = Editor::default();
+            let free: Vec<usize> = (0..world.props.len()).filter(|&i| !world.locked(i)).step_by(3).take(60).collect();
+            assert!(free.len() > 5, "{map:?}");
+            for (k, &i) in free.iter().enumerate() {
+                ed.selected = Some(i);
+                match k % 4 {
+                    0 => ed.delete(&mut world),
+                    1 => ed.change(&mut world, |p| p.slide(Vec2::new(3.0 + k as f32, -7.0))),
+                    2 => ed.change(&mut world, |p| {
+                        p.turn(0.7 + k as f32);
+                        p.resize(1.3);
+                    }),
+                    _ => ed.duplicate(&mut world),
+                }
+                ed.commit(&mut world);
+            }
+            for (k, kit) in crate::game::editor::palette::PAGES.iter().flat_map(|p| p.1).enumerate() {
+                ed.add(&mut world, kit, Vec2::new(k as f32 - 12.0, 9.0), k as f32 * 0.4, 1.2);
+                if k % 5 == 0 {
+                    ed.delete(&mut world);
+                }
+            }
+            let text = write(&world, &ed.sources);
+            let mut read = World::generate(map);
+            let loaded = apply(&text, &mut read);
+            assert_eq!(loaded.skipped, 0, "{map:?}");
+            assert!(loaded.applied > 20);
+            same(&world, &read);
+
+            let steps = ed.done.len();
+            (0..steps).for_each(|_| ed.undo(&mut world));
+            let fresh = World::generate(map);
+            assert_eq!(world.props.len(), fresh.props.len());
+            for (p, q) in world.props.iter().zip(&fresh.props) {
+                assert!(p.transform == q.transform && p.collider == q.collider && p.radius == q.radius && p.center == q.center);
+            }
+            assert_eq!(write(&world, &ed.sources).lines().count(), 2, "an untouched map has no changes");
+            (0..steps).for_each(|_| ed.redo(&mut world));
+            assert_eq!(write(&world, &ed.sources), text);
+        }
+    }
+
+    #[test]
+    fn damaged_files_and_other_versions_do_not_break_the_map() {
+        let mut world = World::generate(MapId::EarthOutpost);
+        let n = world.props.len();
+        let text = "base 123\ndelete 5\nmove 6 1 2 3 0 1\nadd crate 5 0 5 0 1\nadd crate NaN 0 5 0 1\nadd crate 5 0 5 0 0\nadd nothing 1 1 1 0 1\nwhat\ncopy\nadd rock 1 1";
+        let loaded = apply(text, &mut world);
+        assert_eq!((loaded.applied, loaded.skipped), (1, 8));
+        assert_eq!(world.props.len(), n + 1);
+        assert!(!world.props[5].is_removed());
+    }
+
+    #[test]
+    fn storing_keeps_the_old_file_when_asked() {
+        let dir = std::env::temp_dir().join(format!("wiel_rts_maps_{}", std::process::id()));
+        let file = path(&dir, MapId::Jungle);
+        store(&file, "one", true).unwrap();
+        store(&file, "two", true).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "two");
+        assert_eq!(std::fs::read_to_string(file.with_extension("bak")).unwrap(), "one");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

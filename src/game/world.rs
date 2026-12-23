@@ -15,9 +15,11 @@ pub mod fortress;
 mod antarctica;
 mod jungle;
 mod city;
+mod edit;
 pub mod refinery;
 
 pub use blackstorm::MACHINE_CITY_Z;
+pub use edit::Kit;
 
 #[derive(Clone, Debug)]
 pub struct StaticProp {
@@ -28,6 +30,8 @@ pub struct StaticProp {
     pub center: Vec3,
     pub radius: f32,
     pub collider: Option<Aabb>,
+    /// Size of the solid box before turning it. `None`: the collider keeps its shape when the prop turns.
+    pub footprint: Option<Vec3>,
     pub blocks_bullets: bool,
     /// Re-submitted every frame with an animated colour (neon signs); skipped by the static loop.
     pub dynamic: bool,
@@ -99,6 +103,12 @@ pub struct World {
     roof: Option<usize>,
     pub roof_hidden: bool,
     collider_grid: SpatialGrid,
+    /// Props of the map as generated; the editor adds its own after them.
+    pub generated: usize,
+    /// Generated props that the editor leaves alone.
+    fixed: Vec<bool>,
+    /// Prop that the editor is moving: drawn without the cached shadows.
+    pub held: Option<usize>,
 }
 
 /// Landing pad of the dropship on LV-426 (ship nose points to -Z, ramp opens toward +Z / the hive).
@@ -111,7 +121,7 @@ impl World {
     /// - Mid-ring ruined walls, crate clusters, and barrels
     /// - A dense perimeter low-poly forest framing the arena
     pub fn generate(map: MapId) -> Self {
-        match map {
+        let mut world = match map {
             MapId::EarthOutpost => Self::generate_earth(),
             MapId::AlienHive => Self::generate_alien_hive(),
             MapId::NeonCity => city::generate(),
@@ -121,7 +131,9 @@ impl World {
             MapId::Antarctica => antarctica::generate(),
             MapId::Jungle => jungle::generate(),
             MapId::Fortress => fortress::generate(),
-        }
+        };
+        world.fixed = (0..world.props.len()).map(|i| world.is_fixed(i)).collect();
+        world
     }
 
     fn generate_earth() -> Self {
@@ -451,6 +463,7 @@ impl World {
                 center: pos + Vec3::new(0.0, 2.5, -1.3),
                 radius: 9.5,
                 collider: Some(collider),
+                footprint: None,
                 blocks_bullets: true,
                 dynamic: false,
             });
@@ -611,22 +624,10 @@ impl World {
         map_id: MapId,
         terrain_tint: [f32; 4],
     ) -> Self {
-        let mut collider_grid = SpatialGrid::new(cell_for(arena_half_size, 2.0));
-        for (idx, prop) in props.iter().enumerate() {
-            if let Some(aabb) = &prop.collider {
-                collider_grid.insert_aabb(
-                    idx,
-                    Vec2::new(aabb.min.x, aabb.min.z),
-                    Vec2::new(aabb.max.x, aabb.max.z),
-                );
-            }
-        }
-        collider_grid.finalize();
-
-        let grass = if map_id == MapId::EarthOutpost { scatter_grass(&props) } else { Vec::new() };
-        Self {
+        let generated = props.len();
+        let mut world = Self {
             props,
-            grass,
+            grass: Vec::new(),
             arena_half_size,
             walk_half: arena_half_size,
             map_id,
@@ -639,7 +640,30 @@ impl World {
             breaches: Vec::new(),
             roof: None,
             roof_hidden: false,
-            collider_grid,
+            collider_grid: SpatialGrid::new(cell_for(arena_half_size, 2.0)),
+            generated,
+            fixed: Vec::new(),
+            held: None,
+        };
+        world.index_colliders();
+        world
+    }
+
+    /// Rebuilds what depends on where the props are: the grid of colliders and the grass around them.
+    pub fn index_colliders(&mut self) {
+        self.collider_grid.clear();
+        for (idx, prop) in self.props.iter().enumerate() {
+            if let Some(aabb) = &prop.collider {
+                self.collider_grid.insert_aabb(
+                    idx,
+                    Vec2::new(aabb.min.x, aabb.min.z),
+                    Vec2::new(aabb.max.x, aabb.max.z),
+                );
+            }
+        }
+        self.collider_grid.finalize();
+        if self.map_id == MapId::EarthOutpost {
+            self.grass = scatter_grass(&self.props);
         }
     }
 
@@ -774,7 +798,11 @@ impl World {
                 MeshId::Tree if far(tree_lod) => MeshId::TreeLod,
                 m => m,
             };
-            renderer.submit_static(mesh, prop.instance, prop.center, prop.radius);
+            if self.held == Some(i) {
+                renderer.submit(mesh, prop.instance, prop.center, prop.radius);
+            } else {
+                renderer.submit_static(mesh, prop.instance, prop.center, prop.radius);
+            }
         }
 
         // Grass shrinks into the ground over the last 30% of its radius instead of popping.
@@ -792,6 +820,9 @@ impl World {
 
         for sign in &self.signs {
             let prop = &self.props[sign.prop];
+            if prop.transform.scale == Vec3::ZERO {
+                continue;
+            }
             let w = ((time * sign.rate + sign.phase) * std::f32::consts::TAU).sin() * 0.5 + 0.5;
             let k = w * w * (3.0 - 2.0 * w);
             let [a, b] = sign.colors;
@@ -917,6 +948,7 @@ fn push_prop(
         center,
         radius,
         collider,
+        footprint: local_box_size.filter(|_| !matches!(mesh, MeshId::Tree | MeshId::DeadTree | MeshId::AlienHiveSpire)),
         blocks_bullets,
         dynamic: false,
     });
@@ -937,6 +969,7 @@ fn push_visual(props: &mut Vec<StaticProp>, mesh: MeshId, pos: Vec3, rotation: Q
         center: pos,
         radius: scale.max_element() * 0.9 + 0.3,
         collider: None,
+        footprint: None,
         blocks_bullets: false,
         dynamic: false,
     });

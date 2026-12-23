@@ -69,13 +69,16 @@ commands (one per line, '#' comments):
   look YAW PITCH               first-person view direction (radians)
   aim N head|torso|legs        point the view or the cursor at live hostile N
   sights on|off | fire on|off  hold the right / left mouse button
-  key NAME on|off              hold a key (w a s d space shift ctrl c v g h f j m q e x z)
+  key NAME on|off              hold a key (w a s d space shift ctrl c v g h f j m q e x z tab esc enter delete plus minus)
   allies N [ROLE]              hire N soldiers: rifle|smg|gunner|medic, or one of each in turn
   mouse X Y [left|right]       move the cursor (0..1) and hold a button
   wound N | drone gun|missile | shop on|off   wound ally N, get a drone, open the shop
   lineup                       spawn four seeded hostile variants near player
   spawn N                      spawn N hostiles at the arena edge
   select all|none | order X Z | follow   RTS squad commands
+  editor on|off|undo|redo|save|delete|copy   map editor (`--maps DIR` sets the folder of saved maps)
+  editor add NAME X Z [TURN] [SCALE]   place a model of the palette and select it
+  editor select N | move X Z | turn RADIANS | scale K | info   change prop N
   menu open|close | restart | quit";
 
 /// One benchmarked frame, in milliseconds.
@@ -660,11 +663,64 @@ impl DebugConsole {
             }
             "follow" => game.allies.command_follow_selected(),
             "menu" => game.menu.open = matches!(parts.get(1).copied(), Some("open")),
+            "editor" => editor_command(&parts[1..], game),
             "restart" => game.restart(),
             "quit" | "exit" => self.quit = true,
             other => println!("[console] unknown command '{other}' (try 'help')"),
         }
         false
+    }
+}
+
+fn editor_command(parts: &[&str], game: &mut Game) {
+    let num = |i: usize| parts.get(i).and_then(|s| s.parse::<f32>().ok()).filter(|v| v.is_finite());
+    let verb = parts.first().copied().unwrap_or("");
+    if verb == "on" {
+        if !game.enter_editor() {
+            println!("[console] skip the cinematic first");
+        }
+        return;
+    }
+    if !game.editor.active {
+        println!("[console] the editor is closed (editor on)");
+        return;
+    }
+    let (editor, world) = (&mut game.editor, &mut game.world);
+    match (verb, num(1), num(2)) {
+        ("off", ..) => game.leave_editor(),
+        ("undo", ..) => editor.undo(world),
+        ("redo", ..) => editor.redo(world),
+        ("copy", ..) => editor.duplicate(world),
+        ("delete", ..) => editor.delete(world),
+        ("save", ..) => println!("[console] saved={}", editor.save(world)),
+        ("add", _, Some(x)) if num(3).is_some() => match parts.get(1).copied().and_then(crate::game::editor::palette::kit) {
+            Some(kit) => editor.add(world, kit, Vec2::new(x, num(3).unwrap_or(0.0)), num(4).unwrap_or(0.0), num(5).unwrap_or(1.0)),
+            None => println!("[console] unknown model"),
+        },
+        ("select", Some(i), _) => {
+            editor.commit(world);
+            editor.selected = Some(i as usize).filter(|&i| i < world.props.len() && !world.locked(i));
+            println!("[console] selected={:?}", editor.selected);
+        }
+        ("move", Some(x), Some(z)) => {
+            editor.change(world, |p| p.slide(Vec2::new(x, z)));
+            editor.commit(world);
+        }
+        ("turn", Some(a), _) => {
+            editor.change(world, |p| p.turn(a));
+            editor.commit(world);
+        }
+        ("scale", Some(k), _) => {
+            editor.change(world, |p| {
+                p.resize(k);
+            });
+            editor.commit(world);
+        }
+        ("info", ..) => {
+            let at = editor.selected.map(|i| (i, world.props[i].mesh, world.props[i].transform.position));
+            println!("[console] editor props={} generated={} dirty={} selected={at:?}", world.props.len(), world.generated, editor.dirty);
+        }
+        _ => println!("[console] usage: editor on|off|undo|redo|save|delete|copy|info|add NAME X Z|select N|move X Z|turn R|scale K"),
     }
 }
 
@@ -688,6 +744,12 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "space" => KeyCode::Space,
         "shift" => KeyCode::ShiftLeft,
         "ctrl" => KeyCode::ControlLeft,
+        "tab" => KeyCode::Tab,
+        "esc" => KeyCode::Escape,
+        "enter" => KeyCode::Enter,
+        "delete" => KeyCode::Delete,
+        "plus" => KeyCode::NumpadAdd,
+        "minus" => KeyCode::NumpadSubtract,
         _ => return None,
     })
 }

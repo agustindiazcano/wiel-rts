@@ -50,6 +50,7 @@ impl Set {
             center: pos + Vec3::Y * mid,
             radius,
             collider: None,
+            footprint: None,
             blocks_bullets: false,
             dynamic: false,
         });
