@@ -6,7 +6,7 @@ use glam::Vec3;
 
 use wiel_engine::mesh::builder::*;
 use wiel_engine::mesh::grid::grid;
-use super::{antarctica, carrier, city, fortress, jungle};
+use super::{antarctica, carrier, city, fortress, jungle, lab};
 use wiel_engine::math::Ray;
 use wiel_engine::types::*;
 
@@ -21,6 +21,7 @@ pub enum GroundProfile {
     Jungle = 4,
     Antarctica = 5,
     Fortress = 6,
+    Lab = 7,
 }
 
 #[cfg(not(test))]
@@ -65,6 +66,7 @@ pub fn terrain_ceiling() -> f32 {
         p if p == GroundProfile::Jungle as u8 => jungle::MAX_HEIGHT,
         p if p == GroundProfile::Antarctica as u8 => antarctica::MAX_HEIGHT,
         p if p == GroundProfile::Fortress as u8 => fortress::MAX_HEIGHT,
+        p if p == GroundProfile::Lab as u8 => lab::MAX_HEIGHT,
         _ => ROLLING_MAX,
     }
 }
@@ -109,6 +111,7 @@ pub fn terrain_height(x: f32, z: f32) -> f32 {
         p if p == GroundProfile::Jungle as u8 => jungle::height(x, z),
         p if p == GroundProfile::Antarctica as u8 => antarctica::height(x, z),
         p if p == GroundProfile::Fortress as u8 => fortress::height(x, z),
+        p if p == GroundProfile::Lab as u8 => lab::height(x, z),
         _ => rolling_height(x, z),
     }
 }

@@ -14,6 +14,7 @@ mod carrier;
 pub mod fortress;
 mod antarctica;
 mod jungle;
+mod lab;
 mod city;
 mod edit;
 pub mod refinery;
@@ -131,6 +132,7 @@ impl World {
             MapId::Antarctica => antarctica::generate(),
             MapId::Jungle => jungle::generate(),
             MapId::Fortress => fortress::generate(),
+            MapId::PhysicsLab => lab::generate(),
         };
         world.fixed = (0..world.props.len()).map(|i| world.is_fixed(i)).collect();
         world
@@ -778,6 +780,7 @@ impl World {
             MapId::Carrier | MapId::Fortress => MeshId::Sea,
             MapId::Antarctica => MeshId::TerrainIce,
             MapId::Jungle => MeshId::TerrainJungle,
+            MapId::PhysicsLab => MeshId::TerrainLab,
         };
         renderer.submit_uncullable(terrain, identity);
 

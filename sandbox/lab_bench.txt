@@ -1,0 +1,24 @@
+# PHYSICS LAB: cost of the solver. Run the release build with --novsync, --maps and an empty folder.
+map lab
+hud off
+cam pose 16 14 -20 0 2 4
+wait 6
+lab info
+bench 4
+lab sleep off
+wait 4
+lab info
+lab sleep on
+lab balls 300 0 0
+wait 1.5
+lab info
+bench 3
+wait 8
+lab info
+lab balls 1000 0 0
+wait 1.5
+lab info
+bench 3
+wait 10
+lab info
+quit

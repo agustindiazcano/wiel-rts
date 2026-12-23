@@ -11,6 +11,7 @@ pub mod flak;
 pub mod fortress;
 pub mod jets;
 pub mod jungle;
+pub mod lab;
 pub mod landing;
 pub mod drones;
 mod dropship;
@@ -184,6 +185,10 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::ArmorTurret as usize => landing::armor_turret(),
         i if i == MeshId::Parachute as usize => landing::parachute(),
         i if i == MeshId::Cabin as usize => landing::cabin(),
+        i if i == MeshId::TerrainLab as usize => lab::floor(),
+        i if i == MeshId::LabBall as usize => lab::ball(),
+        i if i == MeshId::LabCrate as usize => lab::crate_box(),
+        i if i == MeshId::LabHoop as usize => lab::hoop(),
         _ => unreachable!("mesh id {id} has no builder"),
     }
 }
@@ -191,7 +196,7 @@ fn build(id: usize) -> MeshData {
 fn traits(id: usize) -> MeshTraits {
     use MeshId::*;
     let any = |list: &[MeshId]| list.iter().any(|&m| m as usize == id);
-    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle]) {
+    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainLab]) {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker]) {
         MeshKind::Creature
@@ -204,7 +209,7 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         MeshKind::Static
     };
-    let flat = any(&[TerrainCity, ColonyGround, Islet, Sea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin]);
+    let flat = any(&[TerrainCity, ColonyGround, Islet, Sea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop]);
     MeshTraits {
         kind,
         organic: any(&[AlienHiveSpire, HiveArch, ResinWall, HiveTendrils]),

@@ -50,6 +50,7 @@
 - [x] **FORTRESS ISLAND** (`map fortress`): asalto nocturno con cinemática de 182 s, cazas de despegue vertical, antiaéreos, V-22, aerodeslizadores, AC-130, tomas en primera persona y paracaidistas.
 - [x] **Motor v0.1.2**: depth prepass en PHOTOREAL.
 - [x] **Editor de mapas** (`game/editor.rs`, `Esc` → `MAP EDITOR`): agregar, mover, girar, escalar, copiar y borrar objetos, deshacer y guardar en `maps/`.
+- [x] **PHYSICS LAB** (`game/lab.rs`, `Esc` → `LABS`): solver experimental en Rust con pirámides, explosiones, rampa y órbitas. El resto del juego no lo usa.
 - [x] **Repositorio propio**, con el motor como dependencia fijada a una versión.
 
 ## Pendiente (Siguiente Iteración)
@@ -57,6 +58,9 @@
 - [ ] 🔴 **Mapas grandes a gusto del autor**: probar a mano el manejo de las tres aeronaves y la lancha (también desde `V`), y la dificultad de selva y Antártida con 16 soldados.
 - [ ] 🔴 **FORTRESS ISLAND a gusto del autor**: tomas y ritmo de la cinemática, y dificultad de la batalla con soldados que disparan.
 - [ ] 🔴 **Editor a gusto del autor**: probar a mano velocidad de giro y escala, controles y modelos de la paleta.
+- [ ] 🔴 **PHYSICS LAB a gusto del autor**: probar a mano teclas, fuerza de explosiones y balas, y comparar con y sin dormir (`I`).
+- [ ] 🟡 **WATER LAB**: olas, corriente, remolinos y flotación con densidad (sin autorizar todavía).
+- [ ] 🟢 **Solver**: la pirámide de bolas se corre 1,8 cm (meta: 1 cm) y sin dormir se desarma; las cajas despiertas son caras.
 - [ ] ⚪ **Editor, segunda versión**: enemigos, puntos de aparición, luces y terreno.
 - [ ] 🟢 **Cazas piloteables**: hoy vuelan solos; `J` solo los manda a volar o a aterrizar.
 - [ ] 🟢 **Civiles**: no hablan ni se convierten en infectados al morir.
