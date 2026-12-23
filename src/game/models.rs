@@ -4,6 +4,7 @@
 mod assets;
 mod beasts;
 mod carbine;
+mod arms;
 pub mod checkpoint;
 pub mod downtown;
 mod lettering;
@@ -232,6 +233,12 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::FallenB as usize => checkpoint::fallen(1),
         i if i == MeshId::Hydrant as usize => checkpoint::hydrant(),
         i if i == MeshId::NewsBoxes as usize => checkpoint::news_boxes(),
+        i if i == MeshId::WeaponShotgun as usize => arms::shotgun(),
+        i if i == MeshId::WeaponLauncher as usize => arms::launcher(),
+        i if i == MeshId::WeaponMissile as usize => arms::missile_launcher(),
+        i if i == MeshId::CombatKnife as usize => arms::knife(),
+        i if i == MeshId::HandGrenade as usize => arms::grenade(),
+        i if i == MeshId::GuidedMissile as usize => arms::missile(),
         _ => unreachable!("mesh id {id} has no builder"),
     }
 }

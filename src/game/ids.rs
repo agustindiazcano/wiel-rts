@@ -274,7 +274,14 @@ pub enum MeshId {
     FallenB = 188,
     Hydrant = 189,
     NewsBoxes = 190,
-    COUNT = 191,
+    // Shotgun, launchers and close combat.
+    WeaponShotgun = 191,
+    WeaponLauncher = 192,
+    WeaponMissile = 193,
+    CombatKnife = 194,
+    HandGrenade = 195,
+    GuidedMissile = 196,
+    COUNT = 197,
 }
 
 impl MeshId {
