@@ -20,8 +20,11 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
 
 const CAR: Vec3 = v(1.22, 1.22, 1.22);
 const CAR_SIZE: Vec3 = v(2.26, 1.83, 5.49);
+/// Cars of WALL STREET.
+const STREET: Vec3 = v(1.10, 1.10, 1.10);
+const STREET_SIZE: Vec3 = v(2.145, 1.705, 5.83);
 
-pub const PAGES: [(&str, &[Kit]); 4] = [
+pub const PAGES: [(&str, &[Kit]); 7] = [
     ("COVER", &[
         solid("sandbag", "SANDBAGS", MeshId::Sandbag, Vec3::ONE, WHITE, v(2.3, 1.0, 0.82), false),
         solid("crate", "CRATE", MeshId::Crate, Vec3::ONE, [0.80, 0.84, 0.66, 1.0], v(1.4, 1.2, 1.4), true),
@@ -54,6 +57,34 @@ pub const PAGES: [(&str, &[Kit]); 4] = [
         solid("bus", "BUS", MeshId::Bus, Vec3::ONE, [0.16, 0.34, 0.75, 1.0], v(3.0, 3.6, 12.5), true),
         solid("truck", "BURNT TRUCK", MeshId::Truck, Vec3::ONE, WHITE, v(2.3, 2.8, 6.0), true),
         solid("tank_wreck", "TANK WRECK", MeshId::TankWreck, Vec3::ONE, [0.85, 0.85, 0.82, 1.0], v(3.6, 2.2, 7.0), true),
+    ]),
+    ("STREET", &[
+        solid("cruiser", "CRUISER", MeshId::PoliceCruiser, STREET, WHITE, STREET_SIZE, true),
+        solid("cab", "CAB", MeshId::Cab, STREET, WHITE, STREET_SIZE, true),
+        solid("saloon", "SALOON", MeshId::Saloon, STREET, [0.62, 0.08, 0.05, 1.0], STREET_SIZE, true),
+        solid("pickup", "PICKUP", MeshId::Pickup, STREET, [0.13, 0.24, 0.22, 1.0], STREET_SIZE, true),
+        solid("burnt_car", "BURNT CAR", MeshId::BurntCar, STREET, WHITE, STREET_SIZE, true),
+        solid("hydrant", "HYDRANT", MeshId::Hydrant, Vec3::ONE, WHITE, v(0.5, 0.9, 0.5), false),
+        solid("news_boxes", "NEWS BOXES", MeshId::NewsBoxes, Vec3::ONE, WHITE, v(1.9, 1.3, 0.5), false),
+        solid("payphones", "PAYPHONES", MeshId::Payphones, Vec3::ONE, WHITE, v(4.2, 2.2, 0.6), false),
+    ]),
+    ("ARMY", &[
+        solid("humvee", "HUMVEE", MeshId::Humvee, STREET, WHITE, v(2.48, 2.2, 5.28), true),
+        solid("cargo_truck", "CARGO TRUCK", MeshId::CargoTruck, v(1.05, 1.05, 1.05), WHITE, v(2.62, 3.25, 8.3), true),
+        solid("med_container", "MED UNIT", MeshId::MedContainer, Vec3::ONE, WHITE, v(6.1, 2.6, 2.44), true),
+        solid("comm_shelter", "COMMS", MeshId::CommShelter, Vec3::ONE, WHITE, v(2.5, 3.0, 5.2), true),
+        tall(solid("guard_tower", "GUARD TOWER", MeshId::GuardTower, Vec3::ONE, WHITE, v(3.6, 6.0, 3.6), true), 3.0, 5.0),
+        solid("ammo_stack", "AMMO", MeshId::AmmoStack, Vec3::ONE, WHITE, v(2.4, 1.3, 1.5), false),
+        solid("tripod_gun", "HEAVY GUN", MeshId::TripodGun, Vec3::ONE, WHITE, v(1.5, 1.2, 0.9), false),
+    ]),
+    ("DEFENSE", &[
+        solid("bag_wall", "BAG WALL", MeshId::BagWall, Vec3::ONE, WHITE, v(3.2, 1.35, 1.0), false),
+        Kit { name: "loose_bags", label: "LOOSE BAGS", mesh: MeshId::LooseBags, scale: Vec3::ONE, color: WHITE, solid: None, stops_bullets: false, bounds: Some((0.2, 2.0)) },
+        Kit { name: "razor_wire", label: "RAZOR WIRE", mesh: MeshId::RazorWire, scale: Vec3::ONE, color: WHITE, solid: None, stops_bullets: false, bounds: Some((0.5, 2.6)) },
+        solid("jersey", "CONCRETE", MeshId::JerseyBarrier, Vec3::ONE, WHITE, v(3.0, 0.95, 0.62), false),
+        solid("striped", "LANE BARRIER", MeshId::StripedBarrier, Vec3::ONE, WHITE, v(3.0, 0.95, 0.62), false),
+        solid("gate_wall", "GATE WALL", MeshId::GateWall, Vec3::ONE, WHITE, v(6.5, 4.6, 1.1), true),
+        solid("gate_mark", "CP 01 WALL", MeshId::GateWallMark, Vec3::ONE, WHITE, v(6.5, 4.6, 1.1), true),
     ]),
 ];
 
