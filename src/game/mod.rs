@@ -94,6 +94,9 @@ pub struct Game {
     pub menu: PauseMenu,
     pub editor: Editor,
     pub shop: ShopMenu,
+    /// Distance the player chose for the third-person camera, and the last one `rein_camera` set.
+    zoom: f32,
+    reined: f32,
     pub should_exit: bool,
     pub elapsed: f32,
     muzzle_light_timer: f32,
@@ -145,6 +148,11 @@ pub struct Game {
 
 /// Pixels the mouse may travel and still count as a click (vs. a drag).
 const CLICK_SLOP_PX: f32 = 6.0;
+/// Highest first-person view, just short of straight up.
+const FPS_LOOK_UP: f32 = 1.50;
+/// Third person: below `LOW_VIEW` the camera comes closer, and it looks up to `LOOK_UP`.
+const LOW_VIEW: f32 = 0.45;
+const LOOK_UP: f32 = -1.10;
 
 impl Game {
     pub fn new(width: f32, height: f32) -> Self {
@@ -167,6 +175,8 @@ impl Game {
             menu: PauseMenu::new(),
             editor: Editor::default(),
             shop: ShopMenu::new(),
+            zoom: 22.0,
+            reined: 0.0,
             should_exit: false,
             elapsed: 0.0,
             muzzle_light_timer: 0.0,
@@ -779,7 +789,7 @@ impl Game {
                 self.input.mouse_delta
             };
             if look.x.abs() > 1e-4 || look.y.abs() > 1e-4 {
-                self.camera.fps_look(look.x, look.y);
+                self.look(look.x, look.y);
             }
         } else {
             let mut dyaw = 0.0_f32;
@@ -799,8 +809,13 @@ impl Game {
                 dyaw -= self.input.mouse_delta.x * 0.0065;
                 dpitch -= self.input.mouse_delta.y * 0.0045;
             }
-            if dyaw.abs() > 1e-6 || dpitch.abs() > 1e-6 {
-                self.camera.orbit(dyaw, dpitch);
+            if command || driving {
+                if dyaw.abs() > 1e-6 || dpitch.abs() > 1e-6 {
+                    self.camera.orbit(dyaw, dpitch);
+                }
+            } else {
+                self.camera.yaw += dyaw;
+                self.camera.pitch = (self.camera.pitch + dpitch).clamp(LOOK_UP, 1.35);
             }
             if self.input.scroll_delta.abs() > 1e-4 {
                 self.camera.zoom(-self.input.scroll_delta * 2.2);
@@ -860,7 +875,10 @@ impl Game {
             self.muzzle_light_timer = if shot.is_flame { 0.14 } else { 0.085 };
             self.camera.add_shake(shot.shake, 0.07);
             if self.camera.is_fps() {
+                // The engine stops the kick short of the sky; here the view goes on up to it.
+                let pitch = std::mem::take(&mut self.camera.fps_pitch);
                 self.camera.kick(shot.kick.x, shot.kick.y);
+                self.camera.fps_pitch = (self.camera.fps_pitch + pitch).min(FPS_LOOK_UP);
             }
             let weapon = self.player.inventory.active;
             self.sound.gunshot(weapon, shot.muzzle);
@@ -987,7 +1005,10 @@ impl Game {
         // Sync camera position
         let follow_pos = self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0);
         if !self.camera.is_command() {
-            self.camera.follow_target(follow_pos, dt);
+            // Looking up, the view turns around a point over the head.
+            let up = ((LOW_VIEW - self.camera.pitch) / 0.6).clamp(0.0, 1.0);
+            self.camera.follow_target(follow_pos + Vec3::Y * 1.3 * up, dt);
+            self.rein_camera(up, dt);
         }
         self.camera.set_fps_eye(self.player.eye_world_pos());
         self.camera.sights = self.player.sights;
@@ -1378,6 +1399,42 @@ impl Game {
         self.drones.spawn(kind, self.player.world_pos())
     }
 
+    /// Turns the first-person view, up to almost straight above.
+    fn look(&mut self, dx: f32, dy: f32) {
+        // Same feel as `TacticalCamera::fps_look`, which stops at 66 degrees.
+        const SENSITIVITY: f32 = 0.0022;
+        let c = &mut self.camera;
+        let zoom = (70.0 + (c.sight_fov - 70.0) * c.sights) / 70.0;
+        let pitch = (c.fps_pitch - dy * SENSITIVITY * zoom).clamp(-1.15, FPS_LOOK_UP);
+        c.fps_look(dx, 0.0);
+        c.fps_pitch = pitch;
+    }
+
+    /// Brings the third-person camera closer when the view drops to the horizon or looks up, so it
+    /// stays over the ground and out of the walls. `up` is 1 with the view all the way down.
+    fn rein_camera(&mut self, up: f32, dt: f32) {
+        // Somebody else moved it: that is the new distance to come back to.
+        if (self.camera.distance - self.reined).abs() > 1e-4 {
+            self.zoom = self.camera.distance;
+        }
+        let mut goal = self.zoom;
+        if self.camera.pitch < LOW_VIEW && self.vehicles.driving.is_none() {
+            goal += (goal.min(7.0) - goal) * up;
+            let (sin, cos) = self.camera.pitch.sin_cos();
+            let back = Vec3::new(cos * self.camera.yaw.sin(), sin, cos * self.camera.yaw.cos());
+            if let Some((t, _)) = self.world.trace(self.camera.target, back, goal + 0.4) {
+                goal = goal.min(t - 0.4).max(0.8);
+            }
+        }
+        let now = self.camera.distance;
+        // In at once, out slowly
+        self.camera.distance = if goal < now { goal } else { now + (goal - now) * (1.0 - (-6.0 * dt).exp()) };
+        if (self.camera.distance - goal).abs() < 0.01 {
+            self.camera.distance = goal;
+        }
+        self.reined = self.camera.distance;
+    }
+
     /// Traces a bullet, applies its damage, effects and reward. `muzzle` is where the tracer starts.
     fn fire_bullet(&mut self, muzzle: Vec3, origin: Vec3, dir: Vec3, range: f32, damage: f32) -> Option<BulletHit> {
         let dir_xz = Vec2::new(dir.x, dir.z).normalize_or(Vec2::Y);
@@ -1467,7 +1524,10 @@ impl Game {
             // A little past the surface, so the bullet does not graze it.
             return Some(ray.origin + ray.dir * (t + 0.08));
         }
-        let mut p = ray.intersect_ground_y(terrain_height(self.player.position.x, self.player.position.y) + 1.15)?;
+        // Over the horizon it points at the sky.
+        let Some(mut p) = ray.intersect_ground_y(terrain_height(self.player.position.x, self.player.position.y) + 1.15) else {
+            return Some(ray.origin + ray.dir * 150.0);
+        };
         p = ray.intersect_ground_y(terrain_height(p.x, p.z) + 1.15).unwrap_or(p);
         Some(p)
     }
@@ -1837,6 +1897,35 @@ impl Game {
 #[cfg(test)]
 mod mission_tests {
     use super::*;
+
+    #[test]
+    fn the_view_reaches_the_sky_and_stays_over_the_ground() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::EarthOutpost);
+        game.skip_cinematic();
+        game.zombies.to_spawn = 0;
+        for pitch in [0.88f32, 0.2, -0.4, LOOK_UP] {
+            game.camera.pitch = pitch;
+            for _ in 0..60 {
+                game.step(0.016, 1280.0, 720.0);
+            }
+            let (c, d) = (&game.camera, game.camera.distance);
+            let eye = c.target + Vec3::new(c.pitch.cos() * c.yaw.sin(), c.pitch.sin(), c.pitch.cos() * c.yaw.cos()) * d;
+            assert!(eye.y > terrain_height(eye.x, eye.z) + 0.1, "pitch {pitch}: eye at {eye}, distance {d}");
+        }
+        let near = game.camera.distance;
+        game.camera.pitch = 0.88;
+        for _ in 0..180 {
+            game.step(0.016, 1280.0, 720.0);
+        }
+        assert!(game.camera.distance > near + 5.0, "the zoom does not come back");
+
+        game.camera.fps_pitch = 0.0;
+        game.look(0.0, -5000.0);
+        assert_eq!(game.camera.fps_pitch, FPS_LOOK_UP);
+        game.look(0.0, 5000.0);
+        assert!(game.camera.fps_pitch < -1.0);
+    }
 
     #[test]
     fn restarting_the_island_plays_the_assault_and_dying_does_not() {
