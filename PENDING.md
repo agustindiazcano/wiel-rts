@@ -53,9 +53,11 @@
 - [x] **PHYSICS LAB** (`game/lab.rs`, `Esc` → `LABS`): solver experimental en Rust con pirámides, explosiones, rampa y órbitas. El resto del juego no lo usa.
 - [x] **WATER LAB** (`game/lab/water.rs`, `Esc` → `LABS`): olas, corriente, remolino y flotación según densidad. `L` alterna las fórmulas estándar y las del autor (`area` y `sapito`).
 - [x] **WALL STREET** (`map wallstreet`): cruce de Manhattan con fortín de bolsas de arena, puesto de control, tráfico abandonado e infectados. 35 modelos nuevos, 22 de ellos también en la paleta del editor (`STREET`, `ARMY`, `DEFENSE`).
+- [x] **Combate y movimiento**: salto, agacharse, cuerpo a tierra, vista hasta el cielo, escopeta, lanzagranadas, lanzamisiles, granada de mano y cuerpo a cuerpo (jugador y escuadra). Controles en `CONTROLES.md`.
 - [x] **Repositorio propio**, con el motor como dependencia fijada a una versión.
 
 ## Pendiente (Siguiente Iteración)
+- [ ] 🟡 **Armas nuevas y cuerpo a cuerpo a gusto del autor**: probar a mano daño, precios, empujón y velocidad de cada postura.
 - [ ] 🔴 **LV-2 a gusto del autor**: probar a mano dificultad (10 marines y un dron pueden resultar demasiado), duración de la cinemática (56 s) y de la calma (11 s, `CALM` en `civilians.rs`).
 - [ ] 🔴 **Mapas grandes a gusto del autor**: probar a mano el manejo de las tres aeronaves y la lancha (también desde `V`), y la dificultad de selva y Antártida con 16 soldados.
 - [ ] 🔴 **FORTRESS ISLAND a gusto del autor**: tomas y ritmo de la cinemática, y dificultad de la batalla con soldados que disparan.

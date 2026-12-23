@@ -2,6 +2,15 @@
 
 > **Última actualización**: 2026-12-23 (ART)
 
+## Combate y movimiento (2026-12-23, rama `feat/wall-street`)
+- `player.rs`: salto, `Stance` (de pie, agachado, cuerpo a tierra) y mano izquierda (`Offhand`: cuchillo o granada). Los soldados de la escuadra no se agachan.
+- `munitions.rs`: granada de mano (rebota, mecha de 1,9 s), 40 mm y misil que sigue a quien tiene delante. Nada de esto daña a los propios.
+- Cuerpo a cuerpo: `ZombieManager::shove` empuja y deja sin atacar por hasta 0,9 s (menos a los pesados); la escuadra golpea sola a menos de `MELEE_ALARM`.
+- Cámara: en primera persona llega casi a la vertical (`Game::look`); en tercera baja y mira al cielo, y `rein_camera` la acerca para no atravesar suelo ni paredes. El motor no cambió.
+- Los sonidos de las armas nuevas son los existentes con otro tono.
+- Rendimiento: sin medir después de estos cambios.
+- Siguiente paso: que el autor lo pruebe a mano.
+
 ## WALL STREET (2026-12-23, rama `feat/wall-street`)
 - Mapa nuevo (`map wallstreet`), basado en un video de una defensa de Wall Street contra zombies que pasó el autor. Marcas y carteles son inventados.
 - `world/wallstreet.rs` arma el mapa. El fortín cierra la avenida en z = 15, el portón está en z = -46 y su patio, detrás. Los infectados entran por la avenida, la calle transversal y las calles laterales; ninguno desde el sur.

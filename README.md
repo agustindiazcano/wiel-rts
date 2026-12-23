@@ -24,21 +24,17 @@ Mapas: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `anta
 | Correr (gasta stamina) | `Shift` |
 | Saltar (también sobre barreras y bolsas de arena) | `Espacio` |
 | Dash táctico | `T` (en los laboratorios no hay) |
-| Rotar cámara | `Q` / `E` o Click Derecho + arrastrar |
-| Zoom | Rueda del mouse |
-| Primera persona | `C` |
-| Mira (primera persona) | Click Derecho |
-| Vista de comando (RTS) | `V` |
+| Agacharse / cuerpo a tierra | `X` / `Z` |
+| Golpe cuerpo a cuerpo / granada de mano | `F` / `G` |
+| Elegir arma | `1` a `8` |
+| Mirar alrededor y al cielo (tercera persona) | Click Derecho + arrastrar |
+| Primera persona / vista de comando | `C` / `V` |
 | Tienda | `B` o `Tab` |
-| Cazas: despegar o aterrizar | `J` |
-| Menú: mapa, gráficos, hora, volumen | `Esc` |
-| Laboratorio: explosión, bolas, cajas, rampa, órbita | `K` `P` `O` `L` `U` |
-| Laboratorio: gravedad, hielo, dormir, reiniciar | `N` `Y` `I` `T` |
-| Laboratorio de agua: explosión, bolas, bloques | `K` `P` `O` |
-| Laboratorio de agua: oleaje, corriente, remolino, reiniciar | `N` `Y` `U` `T` |
-| Laboratorio de agua: fórmulas estándar o del autor | `L` |
+| Menú | `Esc` |
 | Saltar una cinemática | `Espacio` |
 
+
+Todos los demás (escuadra, vehículos, editor, laboratorios): [CONTROLES.md](CONTROLES.md).
 
 ## Recorridos sin ventana
 ```sh

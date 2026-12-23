@@ -34,7 +34,7 @@ src/game/
 ├── content.rs           # Registro de rigs, criaturas y personajes en el motor
 ├── lighting.rs          # Luz y cielo de cada mapa
 ├── models.rs            # MeshId -> generador y propiedades (LOD, sombra, agua) + tests de presupuesto y winding
-├── models/              # assets (glTF embebidos), soldier, officer, carbine, weapons, zombie, xeno, props, dropship, terrain,
+├── models/              # assets (glTF embebidos), soldier, officer, carbine, weapons, arms (escopeta, lanzadores, cuchillo, granada), zombie, xeno, props, dropship, terrain,
 │                        #   vehicles, carrier, jungle, antarctica, city, beasts, refinery, drones, fortress, flak, jets, landing,
 │                        #   downtown (edificios de WALL STREET), traffic (autos, Humvee, camión), checkpoint (fortín y control), lettering (letras y carteles)
 ├── shaders/             # anim_zombie, anim_xeno, anim_beast (animate() de cada rig)
@@ -45,6 +45,7 @@ src/game/
 ├── assault.rs           # Asalto nocturno a FORTRESS ISLAND (182 s): tomas, actores, AC-130, visión nocturna y térmica, paracaidistas; después, blindados de apoyo
 ├── jets.rs              # Cazas de despegue vertical y su circuito (OPEN SEA y FORTRESS ISLAND)
 ├── flak.rs              # Baterías antiaéreas
+├── munitions.rs         # Granadas de mano, de 40 mm y misiles guiados del jugador
 ├── ordnance.rs          # Trazadoras, cohetes, misiles, contramedidas, explosiones y humo
 ├── track.rs             # Trayectorias suaves por puntos con tiempo
 ├── insertion.rs         # Llegada del escuadrón en dos helicópteros (`plan` por mapa)
@@ -79,7 +80,7 @@ El ejecutable acepta comandos entre frames. Correrlo desde la raíz del repo: la
 - `--console` lee órdenes de stdin en vivo; `--exit-after-script` cierra al terminar; `--novsync` destapa FPS para medir.
 - Órdenes clave: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
   `cam fps|tactical|free`, `wait S`, `frames N`, `screenshot ruta.png` (lectura directa de la GPU),
-  `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-5`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lista todo.
+  `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-8`, `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lista todo.
 - Modelos: `outfit marine|officer`, `tpose on|off`, `inspect on|off` (solo el arma), `yaw R`, `hud on|off`, `cam lens FOV NEAR`. `sandbox/officer_tour.txt` captura al oficial en T-pose, primeros planos y armado; `sandbox/carbine_tour.txt` captura su carabina.
 - `models textured|procedural` alterna los soldados; `sandbox/characters_tour.txt` captura los texturados.
 - `--headless --script X` captura sin ventana; `lineup`, `cam hostile N` y `cam prop crate|spire|egg|tree|sandbag|barrel|ruinwall N` encuadran modelos.
@@ -99,6 +100,7 @@ El ejecutable acepta comandos entre frames. Correrlo desde la raíz del repo: la
 - Editor de mapas: `Esc` → `MAP EDITOR`. Guarda en `maps/<mapa>.txt`, junto al ejecutable (`--maps DIR` usa otra carpeta), solo los cambios sobre el mapa generado, y se aplican siempre al abrir ese mapa. **Para medir o comparar capturas, usar `--maps` con una carpeta vacía.** `cargo clean` borra `target/` y los mapas guardados ahí.
 - `editor on|off|add NOMBRE X Z|select N|move X Z|turn R|scale K|copy|delete|undo|redo|save|info` lo maneja sin mouse; `sandbox/editor_tour.txt` lo recorre (correrlo con `--maps sandbox/out/maps`).
 - Los cambios guardados apuntan a los objetos por índice. Si un generador agrega, saca o reordena objetos, el juego ignora los `move`, `delete` y `copy` guardados de ese mapa y lo avisa.
+- Controles del jugador: [CONTROLES.md](CONTROLES.md). Si se cambia una tecla, se actualiza ahí.
 - Vehículos en modo comando (`V`): click elige, click derecho envía (o hace subir a los soldados si apunta a un vehículo), `Z` carga o descarga, `H` frena.
 - Vehículos en OPEN SEA: `X` sube o baja, `Z` embarca o desembarca la escuadra, `W/S` avanza, `A/D` gira, `Q/E` ladea, `Espacio` sube y `Shift` baja.
 - Scripts incluidos: `sandbox/gfx_tour.txt` (regresión visual de ambos mapas y modos), `sandbox/models_tour.txt`
