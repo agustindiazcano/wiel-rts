@@ -31,8 +31,9 @@ use crate::game::Game;
 pub const HELP: &str = "\
 commands (one per line, '#' comments):
   help                         this list
-  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|lab  switch map (lv426/blackstorm play a cinematic)
-  lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | info   physics lab
+  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|lab|waterlab  switch map (lv426/blackstorm play a cinematic)
+  lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | info   labs
+  lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
   gfx toaster|photoreal        graphics mode
   tod day|sunset|night         time of day
   cam tactical|fps             camera mode
@@ -386,7 +387,8 @@ impl DebugConsole {
                 Some("carrier" | "sea") => game.switch_map(MapId::Carrier),
                 Some("fortress" | "island") => game.switch_map(MapId::Fortress),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|lab"),
+                Some("waterlab") => game.switch_map(MapId::WaterLab),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|lab|waterlab"),
             },
             "gfx" => match parts.get(1).copied() {
                 Some("toaster") => game.menu.graphics_mode = GraphicsMode::Toaster,
@@ -677,11 +679,19 @@ impl DebugConsole {
                     Some("gravity") => game.lab.set_gravity(num(2).unwrap_or(20.0)),
                     Some("ice") => game.lab.set_ice(on(2)),
                     Some("sleep") => game.lab.set_sleep(on(2)),
+                    Some("waves") => game.lab.set_waves(num(2).unwrap_or(0.0)),
+                    Some("style") => game.lab.set_style(match parts.get(2).copied() {
+                        Some("golden") => crate::game::lab::water::Style::Golden,
+                        Some("sapito") => crate::game::lab::water::Style::Sapito,
+                        _ => crate::game::lab::water::Style::Standard,
+                    }),
+                    Some("current") => game.lab.set_current(glam::Vec2::new(num(2).unwrap_or(0.0), num(3).unwrap_or(0.0))),
+                    Some("whirl") => game.lab.set_whirlpool(on(2).then(|| num(3).zip(num(4)).map_or(crate::game::lab::WHIRLPOOL_AT, |(x, z)| glam::Vec2::new(x, z)))),
                     Some("info") => {
                         let (bodies, asleep, spheres) = game.lab.census();
                         println!("[console] lab bodies={bodies} asleep={asleep} spheres={spheres} step_ms={:.3}", game.lab.step_ms);
                     }
-                    _ => println!("[console] usage: lab balls|crates|blast|gravity|ice|sleep|info"),
+                    _ => println!("[console] usage: lab balls|crates|blast|gravity|ice|sleep|waves|current|whirl|style|info"),
                 }
             }
             "restart" => game.restart(),

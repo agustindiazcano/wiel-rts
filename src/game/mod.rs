@@ -241,6 +241,7 @@ impl Game {
             MapId::Jungle => crate::game::models::GroundProfile::Jungle,
             MapId::Fortress => crate::game::models::GroundProfile::Fortress,
             MapId::PhysicsLab => crate::game::models::GroundProfile::Lab,
+            MapId::WaterLab => crate::game::models::GroundProfile::WaterLab,
             _ => crate::game::models::GroundProfile::Rolling,
         });
         let nocturnal = |m: MapId| matches!(m, MapId::NeonCity | MapId::Fortress);
@@ -260,7 +261,7 @@ impl Game {
         self.nav.rebuild(&self.world);
         self.zombies.set_map(&self.world);
         self.camera.reach = self.world.arena_half_size + 2.0;
-        self.camera.far = if matches!(map, MapId::Carrier | MapId::Fortress) { 1400.0 } else { 220.0 };
+        self.camera.far = if matches!(map, MapId::Carrier | MapId::Fortress | MapId::WaterLab) { 1400.0 } else { 220.0 };
         self.camera.command_reach = match map {
             MapId::Carrier => 170.0,
             MapId::Fortress => 110.0,
@@ -396,7 +397,7 @@ impl Game {
 
     /// Places where hostiles come from without a way to the player.
     fn cut_off_entries(&mut self) -> usize {
-        if self.world.map_id == MapId::Carrier {
+        if self.world.map_id == MapId::Carrier || self.lab.active {
             return 0;
         }
         let reach = self.world.arena_half_size * 0.85;
@@ -512,7 +513,7 @@ impl Game {
         if self.lab.active {
             // Nobody attacks: the player stands in front of the experiments.
             self.zombies.hold = true;
-            self.player.position = Vec2::new(0.0, 25.0);
+            self.player.position = if self.lab.wet() { Vec2::new(0.0, 6.0) } else { Vec2::new(0.0, 25.0) };
             self.player.yaw = std::f32::consts::PI;
         }
         self.last_wave = self.zombies.wave;
@@ -1015,7 +1016,7 @@ impl Game {
         if std::mem::take(&mut self.world_changed) | std::mem::take(&mut self.editor.redraw) {
             renderer.invalidate_static_shadows();
         }
-        let look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space(), self.assault.view());
+        let look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space(), self.assault.view(), self.lab.sea());
         renderer.begin_frame(
             eye,
             target,
@@ -1845,9 +1846,9 @@ mod editor_tests {
     use super::*;
     use crate::game::editor::palette::kit;
 
-    const ALL: [MapId; 10] = [
+    const ALL: [MapId; 11] = [
         MapId::EarthOutpost, MapId::AlienHive, MapId::NeonCity, MapId::Blackstorm, MapId::Refinery,
-        MapId::Carrier, MapId::Jungle, MapId::Antarctica, MapId::Fortress, MapId::PhysicsLab,
+        MapId::Carrier, MapId::Jungle, MapId::Antarctica, MapId::Fortress, MapId::PhysicsLab, MapId::WaterLab,
     ];
 
     fn press(game: &mut Game, key: KeyCode) {

@@ -12,6 +12,8 @@
 
 use glam::{IVec3, Mat3, Quat, Vec2, Vec3};
 
+use super::water::{Water, Wet, DENSITY};
+
 /// Keeps blasts and wells finite at distance 0 (the "saturation" of the original).
 pub const SATURATION: f32 = 0.25;
 /// Spheres of a box.
@@ -32,6 +34,8 @@ const BLAST_LIFT: f32 = 18.0;
 const BLAST_MAX_SPEED: f32 = 60.0;
 /// Turning of a solid ball against its mass: 1 / (2/5).
 const BALL_SPIN: f32 = 2.5;
+/// Slow drag of the water per second, for every kilogram displaced: floating bodies come to rest.
+const CALMING: f32 = 1.0;
 const NONE: u32 = u32::MAX;
 
 #[derive(Copy, Clone, Debug)]
@@ -146,6 +150,7 @@ pub struct Solver {
     pub params: Params,
     pub scene: Scene,
     pub wells: Vec<Well>,
+    pub water: Option<Water>,
     /// Somebody on foot: feet and radius. Pushes bodies and is not pushed.
     pub walker: Option<(Vec3, f32)>,
     capacity: usize,
@@ -162,6 +167,13 @@ pub struct Solver {
     /// Turn during the sub-step.
     turn: Vec<Vec3>,
     pub radius: Vec<f32>,
+    /// Cubic meters. The spheres of a box share the whole box.
+    volume: Vec<f32>,
+    /// The water around each body, looked up once per step, and how much of the body is under it.
+    wet: Vec<Wet>,
+    pub sunk: Vec<f32>,
+    /// The same for the whole body it belongs to, at the start of the step.
+    sunk_whole: Vec<f32>,
     inv_mass: Vec<f32>,
     spin: Vec<f32>,
     bounciness: Vec<f32>,
@@ -192,6 +204,10 @@ pub struct Solver {
     last_gravity: f32,
 }
 
+fn ball_volume(r: f32) -> f32 {
+    4.0 / 3.0 * std::f32::consts::PI * r * r * r
+}
+
 fn slot(c: IVec3) -> usize {
     let h = c.x.wrapping_mul(73_856_093) ^ c.y.wrapping_mul(19_349_663) ^ c.z.wrapping_mul(83_492_791);
     h as usize & (HASH_SIZE - 1)
@@ -203,6 +219,7 @@ impl Solver {
             params: Params::default(),
             scene,
             wells: Vec::with_capacity(8),
+            water: None,
             walker: None,
             capacity,
             pos: Vec::with_capacity(capacity),
@@ -214,6 +231,10 @@ impl Solver {
             omega: Vec::with_capacity(capacity),
             turn: Vec::with_capacity(capacity),
             radius: Vec::with_capacity(capacity),
+            volume: Vec::with_capacity(capacity),
+            wet: Vec::with_capacity(capacity),
+            sunk: Vec::with_capacity(capacity),
+            sunk_whole: Vec::with_capacity(capacity),
             inv_mass: Vec::with_capacity(capacity),
             spin: Vec::with_capacity(capacity),
             bounciness: Vec::with_capacity(capacity),
@@ -244,13 +265,14 @@ impl Solver {
         for v in [&mut self.pos, &mut self.vel, &mut self.from, &mut self.last, &mut self.anchor, &mut self.omega, &mut self.turn] {
             v.clear();
         }
-        for v in [&mut self.radius, &mut self.inv_mass, &mut self.spin, &mut self.bounciness, &mut self.slow_for] {
+        for v in [&mut self.radius, &mut self.volume, &mut self.sunk, &mut self.sunk_whole, &mut self.inv_mass, &mut self.spin, &mut self.bounciness, &mut self.slow_for] {
             v.clear();
         }
         for v in [&mut self.touched, &mut self.asleep, &mut self.fresh] {
             v.clear();
         }
         self.rot.clear();
+        self.wet.clear();
         self.shape.clear();
         self.owner.clear();
         self.rebound.clear();
@@ -281,12 +303,24 @@ impl Solver {
         self.shape[i]
     }
 
+    /// Kilograms per cubic meter.
+    pub fn density(&self, i: usize) -> f32 {
+        1.0 / (self.inv_mass[i] * self.volume[i])
+    }
+
+    /// Share of a whole body that is under water.
+    pub fn submerged(&self, i: usize) -> f32 {
+        let parts = self.parts(i);
+        let n = parts.len() as f32;
+        parts.map(|j| self.sunk[j]).sum::<f32>() / n
+    }
+
     pub fn is_asleep(&self, i: usize) -> bool {
         self.asleep[i]
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn push(&mut self, at: Vec3, vel: Vec3, radius: f32, mass: f32, spin: f32, bounciness: f32, shape: Shape, owner: usize) {
+    fn push(&mut self, at: Vec3, vel: Vec3, radius: f32, volume: f32, mass: f32, spin: f32, bounciness: f32, shape: Shape, owner: usize) {
         self.pos.push(at);
         self.vel.push(vel);
         self.from.push(at);
@@ -297,6 +331,10 @@ impl Solver {
         self.turn.push(Vec3::ZERO);
         self.radius.push(radius);
         self.cell_size = self.cell_size.max(2.0 * radius + PAIR_MARGIN);
+        self.volume.push(volume);
+        self.wet.push(Wet::default());
+        self.sunk.push(0.0);
+        self.sunk_whole.push(0.0);
         self.inv_mass.push(1.0 / mass);
         self.spin.push(spin);
         self.bounciness.push(bounciness);
@@ -319,7 +357,8 @@ impl Solver {
             return None;
         }
         // 1 - 0.273, the "silk viscosity" of the original.
-        self.push(at, vel, radius.min(MAX_RADIUS), mass, BALL_SPIN, 0.727, Shape::Ball, i);
+        let radius = radius.min(MAX_RADIUS);
+        self.push(at, vel, radius, ball_volume(radius), mass, BALL_SPIN, 0.727, Shape::Ball, i);
         Some(i)
     }
 
@@ -335,7 +374,7 @@ impl Solver {
             let sign = |bit: usize| if c & bit != 0 { 1.0 } else { -1.0 };
             let corner = rot * (arm * Vec3::new(sign(1), sign(2), sign(4)));
             let shape = if c == 0 { Shape::Crate } else { Shape::Part };
-            self.push(at + corner, Vec3::ZERO, r, mass / CORNERS as f32, 0.0, 0.25, shape, first);
+            self.push(at + corner, Vec3::ZERO, r, half.element_product(), mass / CORNERS as f32, 0.0, 0.25, shape, first);
         }
         for a in first..first + CORNERS {
             for b in a + 1..first + CORNERS {
@@ -465,6 +504,7 @@ impl Solver {
                 }
             }
         }
+        self.look_at_the_water(dt);
         let n = self.params.substeps.max(1);
         for _ in 0..n {
             self.substep(dt / n as f32);
@@ -557,13 +597,94 @@ impl Solver {
                 }
             }
             if !floating {
-                v.y -= self.params.gravity * h;
+                if self.sunk[i] > 0.0 || self.water.is_some() {
+                    v = self.swim(i, v, h);
+                } else {
+                    v.y -= self.params.gravity * h;
+                }
                 v *= drag;
             }
             self.vel[i] = v;
             self.pos[i] = p + v * h;
             self.turn[i] = self.omega[i] * h;
         }
+    }
+
+    /// Water around every body. What sleeps wakes when the waves reach it or the flow can drag it.
+    fn look_at_the_water(&mut self, dt: f32) {
+        let Some(mut water) = self.water.take() else { return };
+        water.advance(dt);
+        for i in 0..self.len() {
+            let wet = water.sample(self.pos[i]);
+            self.wet[i] = wet;
+            self.sunk[i] = self.share_under(i, self.pos[i].y);
+            if self.asleep[i] && self.sunk[i] > 0.0 {
+                let displaced = DENSITY * self.volume[i];
+                let weight = (1.0 / self.inv_mass[i] - displaced) * self.params.gravity;
+                let drag = 0.5 * DENSITY * self.face(i) * wet.flow.length_squared();
+                if self.sunk[i] < 1.0 || drag > self.params.friction * 0.5 * weight {
+                    self.wake(i);
+                }
+            }
+        }
+        self.water = Some(water);
+        for i in 0..self.len() {
+            if self.shape[i] != Shape::Part {
+                let whole = self.submerged(i);
+                let shot = self.water.as_ref().and_then(|w| w.geyser(self.pos[i]));
+                if shot.is_some() {
+                    self.wake(i);
+                }
+                for j in self.parts(i) {
+                    self.sunk_whole[j] = whole;
+                    if let Some(v) = shot {
+                        self.vel[j] = v;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Share of the body under the surface with its center at `y`.
+    fn share_under(&self, i: usize, y: f32) -> f32 {
+        let r = self.radius[i];
+        let d = (self.wet[i].surface - y + r).clamp(0.0, 2.0 * r);
+        if self.shape[i] == Shape::Ball {
+            // Cap of a sphere
+            d * d * (3.0 * r - d) / (4.0 * r * r * r)
+        } else {
+            d / (2.0 * r)
+        }
+    }
+
+    /// Area that meets the water times its drag coefficient.
+    fn face(&self, i: usize) -> f32 {
+        let r = self.radius[i];
+        if self.shape[i] == Shape::Ball {
+            0.47 * std::f32::consts::PI * r * r
+        } else {
+            // An eighth of a box of side 4 r
+            1.05 * 2.0 * r * r
+        }
+    }
+
+    /// Speed after `h` with weight, Archimedes' push and the drag of the water.
+    fn swim(&mut self, i: usize, mut v: Vec3, h: f32) -> Vec3 {
+        let g = self.params.gravity;
+        self.sunk[i] = self.share_under(i, self.pos[i].y);
+        let mass = 1.0 / self.inv_mass[i];
+        let displaced = DENSITY * self.volume[i] * self.sunk[i];
+        // A body that speeds up takes along half of the water it displaces. The corners of a box do
+        // it together: one by one, the dry ones would weigh more than the wet ones push.
+        let moved = mass + 0.5 * DENSITY * self.volume[i] * self.sunk_whole[i];
+        v += (self.wet[i].up * displaced - Vec3::Y * mass) * (g * h / moved);
+        if displaced > 0.0 {
+            let slip = v - self.wet[i].flow;
+            let drag = (0.5 * DENSITY * self.face(i) * self.sunk[i] * slip.length() + CALMING * displaced) / moved;
+            v = self.wet[i].flow + slip / (1.0 + drag * h);
+            self.omega[i] /= 1.0 + 1.5 * self.sunk[i] * h;
+        }
+        v
     }
 
     fn clear_hash(&mut self) {
@@ -813,7 +934,9 @@ impl Solver {
                 continue;
             }
             let parts = self.parts(i);
-            let resting = parts.clone().any(|j| self.touched[j]) && parts.clone().all(|j| self.vel[j].length_squared() < limit);
+            // What floats never rests.
+            let floats = parts.clone().any(|j| self.sunk[j] > 0.0 && self.sunk[j] < 1.0);
+            let resting = !floats && parts.clone().any(|j| self.touched[j]) && parts.clone().all(|j| self.vel[j].length_squared() < limit);
             self.slow_for[i] = if resting { self.slow_for[i] + h } else { 0.0 };
             if self.slow_for[i] < SLEEP_TIME {
                 continue;
@@ -846,6 +969,8 @@ mod tests {
     use super::*;
 
     const DT: f32 = 1.0 / 60.0;
+
+    use super::super::water::GRAVITY;
 
     fn flat() -> Solver {
         Solver::new(Scene { height: |_, _| 0.0, half: 60.0, boxes: Vec::new() }, 3000)
@@ -979,6 +1104,103 @@ mod tests {
             let d = a.pos[bone.a as usize].distance(a.pos[bone.b as usize]);
             assert!((d - bone.rest).abs() < 0.15 * bone.rest, "{d} of {}", bone.rest);
         }
+    }
+
+    /// Deep water without ground near.
+    fn pool() -> Solver {
+        let mut s = Solver::new(Scene { height: |_, _| -30.0, half: 60.0, boxes: Vec::new() }, 1200);
+        s.params.gravity = GRAVITY;
+        s.params.stiffness = 2.0e6;
+        s.water = Some(Water::default());
+        s
+    }
+
+    /// Archimedes: a floating body sinks the share of itself that its density is of the water's.
+    #[test]
+    fn floating_bodies_sink_by_their_density() {
+        let mut s = pool();
+        let bodies: Vec<(usize, f32)> = [240.0, 600.0, 917.0]
+            .into_iter()
+            .enumerate()
+            .flat_map(|(k, d)| {
+                let x = k as f32 * 4.0;
+                let ball = s.add_ball(Vec3::new(x, 1.0, 0.0), Vec3::ZERO, 0.45, d * ball_volume(0.45)).unwrap();
+                let block = s.add_crate(Vec3::new(x, 1.5, 6.0), Vec3::splat(0.5), Quat::from_rotation_x(0.3), d).unwrap();
+                [(ball, d), (block, d)]
+            })
+            .collect();
+        run(&mut s, 20.0);
+        for (i, d) in bodies {
+            assert!((s.density(i) - d).abs() < 1.0);
+            println!("density {d}: {:.3} under water", s.submerged(i));
+            assert!((s.submerged(i) - d / DENSITY).abs() < 0.01, "{d}: {}", s.submerged(i));
+        }
+    }
+
+    /// A stone ball sinks at the speed where drag and weight match.
+    #[test]
+    fn stones_sink_at_their_terminal_speed() {
+        let mut s = pool();
+        let r = 0.3;
+        let i = s.add_ball(Vec3::new(0.0, -1.0, 0.0), Vec3::ZERO, r, 2600.0 * ball_volume(r)).unwrap();
+        run(&mut s, 3.0);
+        let y = s.pos[i].y;
+        run(&mut s, 0.5);
+        let speed = (y - s.pos[i].y) / 0.5;
+        // (2600 - 1000) V g = 0.47 pi r^2 1000 v^2 / 2, less the slow drag
+        let ideal = (1.6 * ball_volume(r) * GRAVITY * 2.0 / (0.47 * std::f32::consts::PI * r * r)).sqrt();
+        assert!(speed > ideal * 0.8 && speed <= ideal * 1.01, "{speed} m/s, {ideal} without slow drag");
+    }
+
+    #[test]
+    fn currents_carry_and_whirlpools_catch() {
+        let mut s = pool();
+        let i = s.add_ball(Vec3::ZERO, Vec3::ZERO, 0.4, 600.0 * ball_volume(0.4)).unwrap();
+        s.water.as_mut().unwrap().current = Vec2::new(1.5, 0.0);
+        run(&mut s, 10.0);
+        assert!((12.0..15.1).contains(&s.pos[i].x), "{}", s.pos[i]);
+
+        let mut s = pool();
+        let water = s.water.as_mut().unwrap();
+        (water.sea.whirlpools[0].radius, water.target_depth) = (5.0, 2.5);
+        let wood = s.add_ball(Vec3::new(12.0, 0.0, 0.0), Vec3::ZERO, 0.4, 600.0 * ball_volume(0.4)).unwrap();
+        run(&mut s, 40.0);
+        let p = s.pos[wood];
+        assert!(Vec2::new(p.x, p.z).length() < 3.5 && p.y < -1.0, "{p}");
+        // The water closes and it comes back up.
+        s.water.as_mut().unwrap().target_depth = 0.0;
+        run(&mut s, 15.0);
+        assert!(s.pos[wood].y > -0.4, "{}", s.pos[wood]);
+    }
+
+    #[test]
+    fn the_golden_whirlpool_shoots_back_what_it_swallows() {
+        let mut s = pool();
+        let mut water = Water::new(super::super::water::Style::Golden);
+        (water.sea.whirlpools[0].radius, water.target_depth) = (5.0, 6.4);
+        s.water = Some(water);
+        let i = s.add_ball(Vec3::new(9.0, 0.0, 0.0), Vec3::ZERO, 0.4, 600.0 * ball_volume(0.4)).unwrap();
+        let (mut lowest, mut highest) = (0.0f32, f32::MIN);
+        for _ in 0..60 * 40 {
+            s.step(DT);
+            lowest = lowest.min(s.pos[i].y);
+            if lowest < -4.5 {
+                highest = highest.max(s.pos[i].y);
+            }
+        }
+        assert!(lowest < -4.5 && highest > 1.0, "{lowest} {highest}");
+    }
+
+    #[test]
+    fn waves_wake_what_they_reach() {
+        let mut s = pool();
+        s.scene.height = |_, _| 0.1;
+        let i = s.add_ball(Vec3::new(0.0, 0.5, 0.0), Vec3::ZERO, 0.4, 600.0 * ball_volume(0.4)).unwrap();
+        run(&mut s, 3.0);
+        assert!(s.is_asleep(i));
+        s.water.as_mut().unwrap().target_level = 0.4;
+        run(&mut s, 4.0);
+        assert!(!s.is_asleep(i) && s.pos.iter().all(|p| p.is_finite()));
     }
 
     #[test]

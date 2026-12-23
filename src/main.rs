@@ -317,6 +317,7 @@ fn map_from_args() -> Option<crate::game::ids::MapId> {
         "fortress" | "island" => Some(MapId::Fortress),
         "carrier" | "sea" => Some(MapId::Carrier),
         "lab" => Some(MapId::PhysicsLab),
+        "waterlab" => Some(MapId::WaterLab),
         _ => None,
     })
 }

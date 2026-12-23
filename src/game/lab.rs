@@ -1,7 +1,8 @@
-//! PHYSICS LAB: the map where the experimental physics of `solver` is tried out. The rest of the
-//! game does not use it.
+//! PHYSICS LAB and WATER LAB: the maps where the experimental physics of `solver` and `water` is
+//! tried out. The rest of the game does not use it.
 
 pub mod solver;
+pub mod water;
 
 use std::fmt::Write;
 use std::time::Instant;
@@ -9,13 +10,16 @@ use std::time::Instant;
 use glam::{EulerRot, Mat4, Quat, Vec2, Vec3};
 use winit::keyboard::KeyCode;
 
-use solver::{Scene, Shape, Solver, Well};
+use solver::{Params, Scene, Shape, Solver, Well};
+use water::{Style, Water};
 use wiel_engine::font::{draw_text_centered, StackText};
 use wiel_engine::input::InputState;
 use wiel_engine::renderer::Renderer;
+use wiel_engine::sea::Sea;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
 use crate::game::models::lab::{height, RAMP_TOP};
+use crate::game::models::water_lab;
 use crate::game::world::World;
 
 /// Spheres that fit in the lab (a crate takes 8).
@@ -38,6 +42,22 @@ const CRATES_AT: Vec2 = Vec2::new(0.0, 14.0);
 const BALLS_AT: Vec2 = Vec2::new(10.0, 27.0);
 const GRAVITIES: [(f32, &str); 3] = [(20.0, "GAME"), (3.3, "MOON"), (0.0, "ZERO")];
 
+/// Name, density in kg per cubic meter and color.
+const MATERIALS: [(&str, f32, [f32; 3]); 5] = [
+    ("CORK", 240.0, [1.0, 0.74, 0.42]),
+    ("WOOD", 600.0, [0.86, 0.46, 0.22]),
+    ("ICE", 917.0, [0.66, 0.92, 1.0]),
+    ("STONE", 2600.0, [0.50, 0.50, 0.52]),
+    ("IRON", 7870.0, [0.24, 0.25, 0.30]),
+];
+const WET_BALL: f32 = 0.45;
+pub const WHIRLPOOL_AT: Vec2 = Vec2::new(16.0, -14.0);
+const WHIRLPOOL: (f32, f32) = (4.5, 4.5);
+/// Diaz-Cano's at strength 0.4: deep enough for its geyser.
+const GOLDEN_WHIRLPOOL: (f32, f32) = (5.0, 6.4);
+const SEAS: [(f32, &str); 3] = [(0.0, "CALM"), (0.16, "SWELL"), (0.42, "STORM")];
+const CURRENTS: [f32; 3] = [0.0, 1.0, 2.5];
+
 pub struct Lab {
     solver: Solver,
     pub active: bool,
@@ -46,6 +66,9 @@ pub struct Lab {
     added: u32,
     gravity: usize,
     ice: bool,
+    waves: usize,
+    current: usize,
+    style: Style,
     /// Cost of a step, smoothed.
     pub step_ms: f32,
 }
@@ -59,6 +82,9 @@ impl Default for Lab {
             added: 0,
             gravity: 0,
             ice: false,
+            waves: 1,
+            current: 0,
+            style: Style::Standard,
             step_ms: 0.0,
         }
     }
@@ -67,7 +93,14 @@ impl Default for Lab {
 impl Lab {
     /// Sets every experiment up again, or empties the lab on the other maps.
     pub fn reset(&mut self, world: &World) {
-        self.active = world.map_id == MapId::PhysicsLab;
+        self.active = matches!(world.map_id, MapId::PhysicsLab | MapId::WaterLab);
+        let wet = world.map_id == MapId::WaterLab;
+        if wet != self.wet() {
+            // Each lab starts with its own settings.
+            self.solver.params = Params::default();
+            (self.gravity, self.ice) = (0, false);
+        }
+        self.solver.water = None;
         self.solver.clear();
         self.solver.wells.clear();
         self.solver.walker = None;
@@ -79,6 +112,11 @@ impl Lab {
         self.solver.scene.half = world.arena_half_size - 1.0;
         self.solver.scene.boxes.clear();
         self.solver.scene.boxes.extend(world.props.iter().filter_map(|p| p.collider).map(|c| (c.min, c.max)));
+        if wet {
+            self.fill_basin();
+            return;
+        }
+        self.solver.scene.height = height;
         self.solver.wells.push(CHAMBER);
 
         for layer in 0..5 {
@@ -96,6 +134,88 @@ impl Lab {
         self.load_ramp(true);
         for _ in 0..12 {
             self.launch();
+        }
+    }
+
+    fn fill_basin(&mut self) {
+        let s = &mut self.solver;
+        s.scene.height = water_lab::height;
+        s.params.gravity = water::GRAVITY;
+        // Iron weighs a ton: softer contacts would let it sink into the floor.
+        s.params.stiffness = 2.0e6;
+        s.params.blast_power = 2500.0;
+        s.water = Some(Water::new(self.style));
+        self.set_waves(SEAS[self.waves].0);
+        self.set_current(Vec2::X * CURRENTS[self.current]);
+        self.set_whirlpool(Some(WHIRLPOOL_AT));
+        for m in 0..MATERIALS.len() {
+            let z = 14.0 - m as f32 * 3.4;
+            self.add_material(m, Vec2::new(-9.0, z), 1.5, false);
+            self.add_material(m, Vec2::new(-6.5, z), 1.5, true);
+        }
+        // A stack of wood to see it turn over
+        for (x, z) in square(3, 1.02) {
+            self.solver.add_crate(Vec3::new(9.0 + x, 0.4, 3.0 + z), Vec3::splat(0.5), Quat::IDENTITY, MATERIALS[1].1);
+        }
+        for (x, z) in square(2, 1.02) {
+            self.solver.add_crate(Vec3::new(9.0 + x, 1.41, 3.0 + z), Vec3::splat(0.5), Quat::IDENTITY, MATERIALS[1].1);
+        }
+    }
+
+    /// A ball or a block of a material, `up` meters over the water or the ground.
+    fn add_material(&mut self, m: usize, at: Vec2, up: f32, ball: bool) -> Option<usize> {
+        let density = MATERIALS[m].1;
+        let at = Vec3::new(at.x, (self.solver.scene.height)(at.x, at.y).max(0.0) + up, at.y);
+        if ball {
+            self.solver.add_ball(at, Vec3::ZERO, WET_BALL, density * 4.0 / 3.0 * std::f32::consts::PI * WET_BALL.powi(3))
+        } else {
+            self.solver.add_crate(at, Vec3::splat(0.5), Quat::from_rotation_y(at.z), density)
+        }
+    }
+
+    /// Whether this is the lab with water.
+    pub fn wet(&self) -> bool {
+        self.solver.water.is_some()
+    }
+
+    /// Surface to draw, between the last two steps like the bodies.
+    pub fn sea(&self) -> Option<Sea> {
+        let water = self.solver.water.as_ref()?;
+        Some(water.sea_ago(STEP - self.behind))
+    }
+
+    /// Height of the tallest wave in meters.
+    pub fn set_waves(&mut self, height: f32) {
+        if let Some(w) = &mut self.solver.water {
+            w.target_level = height.clamp(0.0, 1.0);
+        }
+    }
+
+    pub fn set_current(&mut self, flow: Vec2) {
+        if let Some(w) = &mut self.solver.water {
+            w.current = flow.clamp_length_max(6.0);
+        }
+    }
+
+    /// Changes the formulas of the water and keeps what floats in it.
+    pub fn set_style(&mut self, style: Style) {
+        self.style = style;
+        let Some(w) = &mut self.solver.water else { return };
+        w.restyle(style);
+        if w.target_depth > 0.0 {
+            let at = w.sea.whirlpools[0].at;
+            self.set_whirlpool(Some(at));
+        }
+    }
+
+    /// Opens the whirlpool at a point, or closes it.
+    pub fn set_whirlpool(&mut self, at: Option<Vec2>) {
+        if let Some(w) = &mut self.solver.water {
+            let (radius, depth) = if w.style() == Style::Standard { WHIRLPOOL } else { GOLDEN_WHIRLPOOL };
+            w.target_depth = if at.is_some() { depth } else { 0.0 };
+            if let Some(at) = at {
+                (w.sea.whirlpools[0].at, w.sea.whirlpools[0].radius) = (at, radius);
+            }
         }
     }
 
@@ -123,6 +243,9 @@ impl Lab {
 
     /// Balls in a spiral over `at`. Returns how many fitted.
     pub fn rain(&mut self, at: Vec2, n: usize) -> usize {
+        if self.wet() {
+            return self.scatter(at, n, true);
+        }
         (0..n)
             .take_while(|&k| {
                 let p = at + Vec2::from_angle(k as f32 * 2.399_963) * (k as f32).sqrt() * 0.75;
@@ -131,7 +254,21 @@ impl Lab {
             .count()
     }
 
+    /// One of each material after another, falling into the water.
+    fn scatter(&mut self, at: Vec2, n: usize, balls: bool) -> usize {
+        (0..n)
+            .take_while(|&k| {
+                let p = at + Vec2::from_angle(k as f32 * 2.399_963) * ((k as f32).sqrt() * 1.2);
+                let p = p.clamp(Vec2::splat(-42.0), Vec2::splat(42.0));
+                self.add_material(k % MATERIALS.len(), p, 4.0 + k as f32 * 0.12, balls).is_some()
+            })
+            .count()
+    }
+
     pub fn drop_crates(&mut self, at: Vec2, n: usize) -> usize {
+        if self.wet() {
+            return self.scatter(at, n, false);
+        }
         (0..n)
             .take_while(|&k| {
                 let p = at + Vec2::from_angle(k as f32 * 2.399_963) * (k as f32).sqrt() * 1.3;
@@ -183,10 +320,19 @@ impl Lab {
         let hit = |k| input.is_key_just_pressed(k);
         let spot = aim.unwrap_or(Vec2::ZERO);
         if hit(KeyCode::KeyP) {
-            self.rain(spot, 100);
+            self.rain(spot, if self.wet() { 25 } else { 100 });
         }
         if hit(KeyCode::KeyO) {
-            self.drop_crates(spot, 12);
+            self.drop_crates(spot, if self.wet() { 10 } else { 12 });
+        }
+        if hit(KeyCode::KeyI) {
+            self.set_sleep(!self.solver.params.sleep);
+        }
+        let ground = self.solver.scene.height;
+        let blast = (hit(KeyCode::KeyK) && aim.is_some()).then(|| Vec3::new(spot.x, ground(spot.x, spot.y).max(if self.wet() { 0.0 } else { f32::MIN }) + 0.3, spot.y));
+        if self.wet() {
+            self.water_controls(hit, aim);
+            return blast;
         }
         if hit(KeyCode::KeyL) {
             self.load_ramp(false);
@@ -201,10 +347,26 @@ impl Lab {
         if hit(KeyCode::KeyY) {
             self.set_ice(!self.ice);
         }
-        if hit(KeyCode::KeyI) {
-            self.set_sleep(!self.solver.params.sleep);
+        blast
+    }
+
+    fn water_controls(&mut self, hit: impl Fn(KeyCode) -> bool, aim: Option<Vec2>) {
+        if hit(KeyCode::KeyN) {
+            self.waves = (self.waves + 1) % SEAS.len();
+            self.set_waves(SEAS[self.waves].0);
         }
-        (hit(KeyCode::KeyK) && aim.is_some()).then(|| Vec3::new(spot.x, height(spot.x, spot.y) + 0.3, spot.y))
+        if hit(KeyCode::KeyY) {
+            self.current = (self.current + 1) % CURRENTS.len();
+            self.set_current(Vec2::X * CURRENTS[self.current]);
+        }
+        if hit(KeyCode::KeyL) {
+            let k = Style::ALL.iter().position(|&s| s == self.style).unwrap_or(0);
+            self.set_style(Style::ALL[(k + 1) % Style::ALL.len()]);
+        }
+        if hit(KeyCode::KeyU) {
+            let open = self.solver.water.as_ref().is_some_and(|w| w.target_depth > 0.0);
+            self.set_whirlpool(if open { None } else { aim.or(Some(WHIRLPOOL_AT)) });
+        }
     }
 
     pub fn update(&mut self, dt: f32, walker: Option<(Vec3, f32)>) {
@@ -227,9 +389,35 @@ impl Lab {
         }
     }
 
+    /// Material of a body, by its density.
+    fn material(&self, i: usize) -> usize {
+        let d = self.solver.density(i);
+        (0..MATERIALS.len()).min_by(|&a, &b| (MATERIALS[a].1 - d).abs().total_cmp(&(MATERIALS[b].1 - d).abs())).unwrap_or(0)
+    }
+
+    fn render_wet(&self, renderer: &mut Renderer) {
+        let k = self.behind / STEP;
+        for i in self.solver.bodies() {
+            let (at, rot) = self.solver.pose(i, k);
+            let m = self.material(i);
+            let [r, g, b] = MATERIALS[m].2;
+            let (mesh, size, tint) = match self.solver.shape(i) {
+                Shape::Ball => (MeshId::LabBall, self.solver.radius[i], [r, g, b, 1.0]),
+                // Cork and wood keep the planks
+                _ if m == 0 => (MeshId::LabCrate, 1.0, [1.6, 1.45, 1.2, 1.0]),
+                _ if m == 1 => (MeshId::LabCrate, 1.0, [1.0; 4]),
+                _ => (MeshId::Box, 1.0, [r, g, b, 1.0]),
+            };
+            renderer.submit(mesh, InstanceRaw::new(Mat4::from_scale_rotation_translation(Vec3::splat(size), rot, at), tint), at, 0.9);
+        }
+    }
+
     pub fn render(&self, renderer: &mut Renderer) {
         if !self.active {
             return;
+        }
+        if self.wet() {
+            return self.render_wet(renderer);
         }
         let k = self.behind / STEP;
         for i in self.solver.bodies() {
@@ -259,13 +447,46 @@ impl Lab {
         let p = &self.solver.params;
         let mut text = StackText::<96>::new();
         let _ = write!(text, "BODIES {n}   ASLEEP {asleep}   ROOM {}%   STEP {:.2} MS", 100 - spheres * 100 / CAPACITY, self.step_ms);
-        draw_text_centered(renderer, "PHYSICS LAB", 0.5, 0.085, 0.0080, 0.020, [0.45, 0.85, 1.0, 0.9]);
+        draw_text_centered(renderer, if self.wet() { "WATER LAB" } else { "PHYSICS LAB" }, 0.5, 0.085, 0.0080, 0.020, [0.45, 0.85, 1.0, 0.9]);
         draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0062, 0.016, [0.84, 0.90, 0.94, 0.9]);
         let mut text = StackText::<96>::new();
         let on = |v| if v { "ON" } else { "OFF" };
+        if let Some(water) = &self.solver.water {
+            self.render_water_hud(renderer, water);
+            return;
+        }
         let _ = write!(text, "N GRAVITY {:.1}   Y ICE {}   I SLEEP {}", p.gravity, on(self.ice), on(p.sleep));
         draw_text_centered(renderer, text.as_str(), 0.5, 0.140, 0.0062, 0.016, [0.95, 0.80, 0.46, 0.92]);
         draw_text_centered(renderer, "K BLAST   P BALLS   O CRATES   L RAMP   U ORBIT   T RESET", 0.5, 0.928, 0.0062, 0.016, [0.62, 0.84, 0.98, 0.9]);
+    }
+}
+
+impl Lab {
+    /// How much of each material is under water: what floats shows its density.
+    fn render_water_hud(&self, renderer: &mut Renderer, water: &Water) {
+        let mut text = StackText::<96>::new();
+        let whirl = if water.target_depth > 0.0 { "ON" } else { "OFF" };
+        let _ = write!(text, "N SEA {}   Y CURRENT {:.1} M/S   U WHIRLPOOL {whirl}", SEAS[self.waves].1, water.current.length());
+        draw_text_centered(renderer, text.as_str(), 0.5, 0.140, 0.0062, 0.016, [0.95, 0.80, 0.46, 0.92]);
+        let mut sums = [(0.0f32, 0u32); MATERIALS.len()];
+        for i in self.solver.bodies() {
+            // What lies dry on the beach says nothing.
+            let sunk = self.solver.submerged(i);
+            if sunk > 0.0 {
+                let s = &mut sums[self.material(i)];
+                *s = (s.0 + sunk, s.1 + 1);
+            }
+        }
+        let mut text = StackText::<96>::new();
+        let _ = write!(text, "UNDER WATER ");
+        for ((name, ..), (sum, n)) in MATERIALS.iter().zip(sums).filter(|(_, s)| s.1 > 0) {
+            let _ = write!(text, "  {name} {:.0}%", sum / n as f32 * 100.0);
+        }
+        draw_text_centered(renderer, text.as_str(), 0.5, 0.165, 0.0062, 0.016, [0.70, 0.92, 0.98, 0.9]);
+        let mut text = StackText::<48>::new();
+        let _ = write!(text, "L FORMULAS: {}", self.style.label());
+        draw_text_centered(renderer, text.as_str(), 0.5, 0.190, 0.0070, 0.018, [1.0, 0.86, 0.40, 0.95]);
+        draw_text_centered(renderer, "K BLAST   P BALLS   O BLOCKS   T RESET", 0.5, 0.928, 0.0062, 0.016, [0.62, 0.84, 0.98, 0.9]);
     }
 }
 
@@ -321,6 +542,36 @@ mod tests {
         set_ground_profile(GroundProfile::Rolling);
         lab.reset(&World::generate(MapId::EarthOutpost));
         assert!(!lab.active && lab.census().2 == 0 && lab.shoot(Vec3::Y, Vec3::X, 50.0, 10.0).is_none());
+    }
+
+    #[test]
+    fn the_basin_floats_what_it_should() {
+        set_ground_profile(GroundProfile::WaterLab);
+        let mut lab = Lab::default();
+        lab.reset(&World::generate(MapId::WaterLab));
+        assert!(lab.wet() && lab.sea().is_some());
+        lab.set_whirlpool(None);
+        run(&mut lab, 12.0);
+        for i in lab.solver.bodies() {
+            let (p, m) = (lab.solver.pose(i, 1.0).0, lab.material(i));
+            let ground = water_lab::height(p.x, p.z);
+            assert!(p.is_finite() && p.y > ground, "{m}: {p}");
+            assert!(if m < 3 { p.y > -1.5 } else { p.y < ground + 1.0 }, "{} at {p}, ground {ground}", MATERIALS[m].0);
+        }
+        for style in Style::ALL {
+            lab.set_style(style);
+            run(&mut lab, 1.0);
+            assert_eq!(lab.sea().unwrap().optics as usize, style as usize);
+        }
+        lab.set_waves(1.0);
+        lab.blast(Vec3::new(-8.0, 0.3, 8.0));
+        lab.rain(Vec2::new(-20.0, -10.0), 50);
+        run(&mut lab, 5.0);
+        assert!(lab.solver.pos.iter().all(|p| p.is_finite()));
+        // Back to dry land with its own settings
+        set_ground_profile(GroundProfile::Lab);
+        lab.reset(&World::generate(MapId::PhysicsLab));
+        assert!(!lab.wet() && lab.solver.params.gravity == 20.0);
     }
 
     #[test]
