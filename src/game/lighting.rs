@@ -3,12 +3,13 @@
 use glam::Vec3;
 
 use wiel_engine::lighting::{Lighting, SceneLook, Sky, View};
+use wiel_engine::sea::Sea;
 use wiel_engine::types::TimeOfDay;
 use crate::game::ids::MapId;
 
 /// Look of the frame. `storm` (0 clear, 1 scorched) and `flash` only matter on BLACKSTORM; `space`
 /// is the angular radius (sine) of the planet while the scene is in orbit.
-pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: Option<f32>, view: View) -> SceneLook {
+pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: Option<f32>, view: View, sea: Option<Sea>) -> SceneLook {
     let storm = if map == MapId::Blackstorm { storm.clamp(0.0, 1.0) } else { 0.0 };
     let mut lighting = lighting_preset(time_of_day, map);
     if map == MapId::Blackstorm {
@@ -24,7 +25,9 @@ pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: O
     SceneLook {
         lighting,
         sky: Sky { time_of_day, alien: map == MapId::AlienHive, scorched: storm, space },
-        clear_water: matches!(map, MapId::Carrier | MapId::Fortress),
+        clear_water: matches!(map, MapId::Carrier | MapId::Fortress | MapId::WaterLab),
+        waves: 0.0,
+        sea,
         view,
         scene: map as u32,
     }
@@ -187,7 +190,7 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
             },
         },
         // Open sea: clear air, so the ship is seen from far away.
-        MapId::Carrier => match time_of_day {
+        MapId::Carrier | MapId::WaterLab => match time_of_day {
             TimeOfDay::Day => Lighting {
                 sun_dir: Vec3::new(0.46, 0.66, 0.52).normalize(),
                 sun_color: [1.22, 1.14, 1.00],

@@ -24,6 +24,7 @@ pub mod soldier;
 mod terrain;
 mod weapons;
 pub mod vehicles;
+pub mod water_lab;
 mod xeno;
 mod zombie;
 
@@ -189,6 +190,8 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::LabBall as usize => lab::ball(),
         i if i == MeshId::LabCrate as usize => lab::crate_box(),
         i if i == MeshId::LabHoop as usize => lab::hoop(),
+        i if i == MeshId::TerrainWaterLab as usize => water_lab::ground(),
+        i if i == MeshId::WaterLabSea as usize => water_lab::surface(),
         _ => unreachable!("mesh id {id} has no builder"),
     }
 }
@@ -196,11 +199,11 @@ fn build(id: usize) -> MeshData {
 fn traits(id: usize) -> MeshTraits {
     use MeshId::*;
     let any = |list: &[MeshId]| list.iter().any(|&m| m as usize == id);
-    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainLab]) {
+    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainLab, TerrainWaterLab]) {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker]) {
         MeshKind::Creature
-    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, Carrier, Sea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern]) {
+    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
@@ -209,12 +212,12 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         MeshKind::Static
     };
-    let flat = any(&[TerrainCity, ColonyGround, Islet, Sea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop]);
+    let flat = any(&[TerrainCity, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop]);
     MeshTraits {
         kind,
         organic: any(&[AlienHiveSpire, HiveArch, ResinWall, HiveTendrils]),
         casts_shadow: !flat && !matches!(kind, MeshKind::Terrain | MeshKind::Grass),
-        water: any(&[Sea, RiverWater]),
+        water: any(&[Sea, WaterLabSea, RiverWater]),
         // Conifer shadows are soft blobs at 8 cm per texel: the LOD tree is enough.
         shadow_mesh: any(&[Tree]).then_some(TreeLod.into()),
     }

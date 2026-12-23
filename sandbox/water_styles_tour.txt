@@ -1,0 +1,35 @@
+# WATER LAB: the same views with the standard formulas and with Diaz-Cano's. Run with --maps and an empty folder.
+fixeddt 0.05
+hud off
+map waterlab
+lab style standard
+wait 5
+cam pose 2 9 24 -3 0 4
+frames 2
+screenshot sandbox/out/style_1a.png
+cam pose 0 13 4 16 -1 -14
+frames 2
+screenshot sandbox/out/style_1b.png
+cam pose -14 3 -22 10 0 0
+frames 2
+screenshot sandbox/out/style_1c.png
+map waterlab
+lab style golden
+wait 5
+cam pose 2 9 24 -3 0 4
+frames 2
+screenshot sandbox/out/style_2a.png
+cam pose 0 13 4 16 -1 -14
+frames 2
+screenshot sandbox/out/style_2b.png
+cam pose -14 3 -22 10 0 0
+frames 2
+screenshot sandbox/out/style_2c.png
+lab style sapito
+frames 2
+screenshot sandbox/out/style_3c.png
+hud on
+cam free
+frames 3
+screenshot sandbox/out/style_4_play.png
+quit

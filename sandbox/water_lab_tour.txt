@@ -1,0 +1,49 @@
+# WATER LAB: densities, whirlpool, seas, current, blast and menu. Run with --maps and an empty folder.
+fixeddt 0.05
+map waterlab
+hud off
+cam pose 2 9 24 -3 0 4
+wait 0.3
+screenshot sandbox/out/water_01_start.png
+wait 8
+lab info
+screenshot sandbox/out/water_02_float.png
+cam pose 0 13 4 16 -1 -14
+frames 3
+screenshot sandbox/out/water_03_whirlpool.png
+lab balls 25 16 -8
+wait 10
+screenshot sandbox/out/water_04_caught.png
+lab whirl off
+wait 5
+screenshot sandbox/out/water_05_closed.png
+lab waves 0.42
+wait 6
+cam pose -14 3.5 -22 10 0 0
+frames 3
+screenshot sandbox/out/water_06_storm.png
+lab waves 0
+lab current 2.5 0
+wait 6
+cam pose -8 5 14 -8 -4 2
+frames 3
+screenshot sandbox/out/water_07_calm.png
+lab blast -7 0.3 6
+wait 0.4
+screenshot sandbox/out/water_08_blast.png
+map waterlab
+wait 4
+gfx photoreal
+cam pose 2 5 14 20 -1 -14
+frames 3
+screenshot sandbox/out/water_09_photoreal.png
+gfx toaster
+cam free
+hud on
+frames 3
+screenshot sandbox/out/water_10_play.png
+menu open
+frames 2
+screenshot sandbox/out/water_11_menu.png
+stats
+quit

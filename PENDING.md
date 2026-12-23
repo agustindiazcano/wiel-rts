@@ -51,6 +51,7 @@
 - [x] **Motor v0.1.2**: depth prepass en PHOTOREAL.
 - [x] **Editor de mapas** (`game/editor.rs`, `Esc` → `MAP EDITOR`): agregar, mover, girar, escalar, copiar y borrar objetos, deshacer y guardar en `maps/`.
 - [x] **PHYSICS LAB** (`game/lab.rs`, `Esc` → `LABS`): solver experimental en Rust con pirámides, explosiones, rampa y órbitas. El resto del juego no lo usa.
+- [x] **WATER LAB** (`game/lab/water.rs`, `Esc` → `LABS`): olas, corriente, remolino y flotación según densidad. `L` alterna las fórmulas estándar y las del autor (`area` y `sapito`).
 - [x] **Repositorio propio**, con el motor como dependencia fijada a una versión.
 
 ## Pendiente (Siguiente Iteración)
@@ -59,7 +60,10 @@
 - [ ] 🔴 **FORTRESS ISLAND a gusto del autor**: tomas y ritmo de la cinemática, y dificultad de la batalla con soldados que disparan.
 - [ ] 🔴 **Editor a gusto del autor**: probar a mano velocidad de giro y escala, controles y modelos de la paleta.
 - [ ] 🔴 **PHYSICS LAB a gusto del autor**: probar a mano teclas, fuerza de explosiones y balas, y comparar con y sin dormir (`I`).
-- [ ] 🟡 **WATER LAB**: olas, corriente, remolinos y flotación con densidad (sin autorizar todavía).
+- [ ] 🔴 **WATER LAB a gusto del autor**: probar a mano oleaje, fuerza del remolino y explosiones en el agua.
+- [ ] 🟢 **Fórmulas del autor en WATER LAB**: faltan el paralaje de las ondas chicas, los orbes de neón, el espejo plano y el hielo de su demo.
+- [ ] 🟡 **Costo de las fórmulas del autor en WATER LAB**: sin medir; la notebook marcó de 15 a 27 FPS recién abierto. Comparar los tres modos y optimizar `golden_surface` y `light_brake` en el motor.
+- [ ] 🟢 **WATER LAB**: el jugador no nada, y los objetos no salpican al caer. Lo que flota nunca duerme, así que cuesta más que en tierra.
 - [ ] 🟢 **Solver**: la pirámide de bolas se corre 1,8 cm (meta: 1 cm) y sin dormir se desarma; las cajas despiertas son caras.
 - [ ] ⚪ **Editor, segunda versión**: enemigos, puntos de aparición, luces y terreno.
 - [ ] 🟢 **Cazas piloteables**: hoy vuelan solos; `J` solo los manda a volar o a aterrizar.

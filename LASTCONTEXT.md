@@ -2,6 +2,15 @@
 
 > **Última actualización**: 2026-12-23 (ART)
 
+## WATER LAB (2026-12-23, rama `feat/water-lab`, motor `v0.1.3`)
+- `game/lab/water.rs`: 8 olas con espectro JONSWAP y dispersión de agua profunda, corriente y un remolino. `lab/solver.rs` agrega empuje de Arquímedes, freno del agua y masa agregada.
+- Cambio sobre el original: ahí la flotación no miraba la masa. Acá cada cuerpo se hunde lo que manda su densidad (medido: 24, 60 y 91,7 % para corcho, madera y hielo).
+- La superficie dibujada y la física usan el mismo `Sea` del motor (`Lab::sea`).
+- `L` (o `lab style`) cambia las fórmulas sin tocar lo que flota: `STANDARD` (olas JONSWAP, óptica del motor), `DIAZ-CANO AREA` y `DIAZ-CANO SAPITO`. Las del autor son las de `test-game` con sus números: olas áureas con cresta de Hooke, su remolino con géiser, reflejo `(1 - cos)^(phi^2)` o `sapito`, freno de luz, ondas chicas y cáusticas.
+- Diferencias con su demo: el rojo se absorbe primero, como dice su documento (su shader lo hace al revés); la flotación sigue siendo Arquímedes en los dos modos; la luz pasa por la exposición del motor y el color se calibró a ojo.
+- Costo en la notebook del autor (perfil `iter`, 1280x720, TOASTER): 1,8 ms por paso con los 23 objetos del inicio y 86 FPS; 8,6 ms y 40 FPS con 323.
+- Los otros nueve mapas dan capturas idénticas a las de antes (TOASTER, una vista por mapa).
+
 ## PHYSICS LAB (2026-12-23, rama `feat/physics-lab`, unida a `main`)
 - `game/lab/solver.rs` reescribe en Rust el solver por posiciones de `test-game`: contactos, rozamiento, explosiones, pozos de gravedad y dormir. Una caja son 8 esferas unidas.
 - Cambios sobre el original: quien duerme despierta si se va su apoyo (antes quedaba flotando), las bolas ruedan (con resistencia a rodar) y el rozamiento se limita por el empuje de todo el sub-paso.

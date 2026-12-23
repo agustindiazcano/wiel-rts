@@ -123,7 +123,7 @@ impl PauseMenu {
                 MenuAction::ChangeMap(self.map_id)
             }
             LABS_INDEX => {
-                self.map_id = MapId::PhysicsLab;
+                self.map_id = if self.map_id == MapId::PhysicsLab { MapId::WaterLab } else { MapId::PhysicsLab };
                 self.open = false;
                 MenuAction::ChangeMap(self.map_id)
             }
@@ -174,8 +174,13 @@ impl PauseMenu {
                 MapId::Antarctica => "MAP: ANTARCTICA STATION  (NEXT: FORTRESS)",
                 MapId::Fortress => "MAP: FORTRESS ISLAND  (NEXT: EARTH)",
                 MapId::PhysicsLab => "MAP: PHYSICS LAB  (NEXT: EARTH)",
+                MapId::WaterLab => "MAP: WATER LAB  (NEXT: EARTH)",
             },
-            LABS_INDEX => "LABS: PHYSICS LAB  (EXPERIMENTAL)",
+            LABS_INDEX => match self.map_id {
+                MapId::PhysicsLab => "LABS: PHYSICS  (NEXT: WATER)",
+                MapId::WaterLab => "LABS: WATER  (NEXT: PHYSICS)",
+                _ => "LABS: PHYSICS AND WATER",
+            },
             EDITOR_INDEX if self.editing => "EXIT EDITOR",
             EDITOR_INDEX => "MAP EDITOR",
             RESTART_INDEX if self.map_id == MapId::Fortress => "RESTART MISSION  (CINEMATIC)",

@@ -44,6 +44,7 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
         MapId::Antarctica => "antarctica.txt",
         MapId::Fortress => "fortress.txt",
         MapId::PhysicsLab => "lab.txt",
+        MapId::WaterLab => "waterlab.txt",
     })
 }
 
@@ -181,7 +182,7 @@ mod tests {
     use crate::game::editor::Editor;
     use crate::game::models::{set_ground_profile, GroundProfile};
 
-    const MAPS: [(MapId, GroundProfile); 10] = [
+    const MAPS: [(MapId, GroundProfile); 11] = [
         (MapId::EarthOutpost, GroundProfile::Rolling),
         (MapId::AlienHive, GroundProfile::Rolling),
         (MapId::NeonCity, GroundProfile::City),
@@ -192,6 +193,7 @@ mod tests {
         (MapId::Antarctica, GroundProfile::Antarctica),
         (MapId::Fortress, GroundProfile::Fortress),
         (MapId::PhysicsLab, GroundProfile::Lab),
+        (MapId::WaterLab, GroundProfile::WaterLab),
     ];
 
     fn same(a: &World, b: &World) {

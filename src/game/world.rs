@@ -15,6 +15,7 @@ pub mod fortress;
 mod antarctica;
 mod jungle;
 mod lab;
+mod water_lab;
 mod city;
 mod edit;
 pub mod refinery;
@@ -133,6 +134,7 @@ impl World {
             MapId::Jungle => jungle::generate(),
             MapId::Fortress => fortress::generate(),
             MapId::PhysicsLab => lab::generate(),
+            MapId::WaterLab => water_lab::generate(),
         };
         world.fixed = (0..world.props.len()).map(|i| world.is_fixed(i)).collect();
         world
@@ -679,6 +681,7 @@ impl World {
         match self.map_id {
             MapId::Carrier => crate::game::models::carrier::footing(p, margin),
             MapId::Fortress => crate::game::models::fortress::footing(p, margin),
+            MapId::WaterLab => crate::game::models::water_lab::footing(p, margin),
             _ => p,
         }
     }
@@ -781,6 +784,7 @@ impl World {
             MapId::Antarctica => MeshId::TerrainIce,
             MapId::Jungle => MeshId::TerrainJungle,
             MapId::PhysicsLab => MeshId::TerrainLab,
+            MapId::WaterLab => MeshId::TerrainWaterLab,
         };
         renderer.submit_uncullable(terrain, identity);
 
