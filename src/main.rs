@@ -330,5 +330,6 @@ fn options() -> Options {
         vsync: !flag("--novsync"),
         gpu_timing: flag("--gpu-timing"),
         shader_dir: arg_value("--shader-dir"),
+        lazy: false,
     }
 }

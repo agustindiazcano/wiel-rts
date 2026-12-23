@@ -48,6 +48,7 @@
 - [x] **ANTARCTICA** (`map antarctica`): estación polar, lago helado, infectados y calamares.
 - [x] **Motor y juego en paquetes separados**: librería `wiel_engine` y `game/` (`wiel_rts`), con ejemplo mínimo en `examples/hello.rs`.
 - [x] **FORTRESS ISLAND** (`map fortress`): asalto nocturno con cinemática de 182 s, cazas de despegue vertical, antiaéreos, V-22, aerodeslizadores, AC-130, tomas en primera persona y paracaidistas.
+- [x] **Motor v0.1.2**: depth prepass en PHOTOREAL.
 - [x] **Repositorio propio**, con el motor como dependencia fijada a una versión.
 
 ## Pendiente (Siguiente Iteración)

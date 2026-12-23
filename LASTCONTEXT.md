@@ -2,8 +2,12 @@
 
 > **Última actualización**: 2026-12-23 (ART)
 
+## Motor v0.1.2 (2026-12-23)
+- Depth prepass en PHOTOREAL: el pase principal cuesta de 2 a 12 % menos en la UHD 620 (12 % en OPEN SEA; en EARTH no es concluyente). `omit prepass` lo apaga para medir.
+- Trae también los cambios del motor para la web (wiel3d). Las capturas de LOST VALLEY, OPEN SEA y NEON SQUARE no muestran otros cambios.
+
 ## Repositorio propio (2026-12-23)
-- El juego salió de `wiel-engine` y ahora vive acá. Usa el motor por Git, etiqueta `v0.1.1`.
+- El juego salió de `wiel-engine` y ahora vive acá. Usa el motor por Git, etiqueta `v0.1.2`.
 - Licencias: el juego, todos los derechos reservados; el motor, MIT; los personajes, MIT de Microsoft (hay que distribuir su aviso con el juego).
 - Este repo conserva el historial desde que existe la carpeta `game/`; el anterior está en `wiel-engine` (`git log -- game src/game`).
 - Las secciones de abajo son de cuando motor y juego estaban juntos: las rutas `engine/`, `mesh/` y `game/` y los nombres de ramas son de ese repo.
