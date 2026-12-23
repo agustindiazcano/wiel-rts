@@ -8,6 +8,7 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::spatial::SpatialGrid;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
+use crate::game::ordnance::Ordnance;
 
 mod blackstorm;
 mod carrier;
@@ -17,6 +18,7 @@ mod jungle;
 mod lab;
 mod water_lab;
 mod city;
+mod wallstreet;
 mod edit;
 pub mod refinery;
 
@@ -75,6 +77,23 @@ pub struct SpillLight {
     pub intensity: f32,
 }
 
+/// Wreck that keeps burning, with its column of black smoke.
+#[derive(Copy, Clone, Debug)]
+pub struct Fire {
+    pub pos: Vec3,
+    size: f32,
+    /// Seconds until the next flame and the next puff of smoke.
+    flame: f32,
+    smoke: f32,
+}
+
+impl Fire {
+    fn new(pos: Vec3, size: f32) -> Self {
+        // Out of step with each other
+        Self { pos, size, flame: 0.0, smoke: pos.x.abs().fract() * 0.4 }
+    }
+}
+
 /// What stopped a bullet.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Surface {
@@ -97,6 +116,7 @@ pub struct World {
     pub sirens: Vec<Siren>,
     pub signs: Vec<NeonSign>,
     pub spill_lights: Vec<SpillLight>,
+    pub fires: Vec<Fire>,
     /// Turns the warning beacons on.
     pub alarm: bool,
     /// Props that swap when the containers burst: (closed, torn open).
@@ -135,6 +155,7 @@ impl World {
             MapId::Fortress => fortress::generate(),
             MapId::PhysicsLab => lab::generate(),
             MapId::WaterLab => water_lab::generate(),
+            MapId::WallStreet => wallstreet::generate(),
         };
         world.fixed = (0..world.props.len()).map(|i| world.is_fixed(i)).collect();
         world
@@ -640,6 +661,7 @@ impl World {
             sirens: Vec::new(),
             signs: Vec::new(),
             spill_lights: Vec::new(),
+            fires: Vec::new(),
             alarm: false,
             breaches: Vec::new(),
             roof: None,
@@ -668,6 +690,22 @@ impl World {
         self.collider_grid.finalize();
         if self.map_id == MapId::EarthOutpost {
             self.grass = scatter_grass(&self.props);
+        }
+    }
+
+    /// Feeds the burning wrecks.
+    pub fn burn(&mut self, dt: f32, ordnance: &mut Ordnance) {
+        for f in &mut self.fires {
+            f.flame -= dt;
+            f.smoke -= dt;
+            if f.flame <= 0.0 {
+                f.flame = 0.16;
+                ordnance.blaze(f.pos, f.size);
+            }
+            if f.smoke <= 0.0 {
+                f.smoke = 0.42;
+                ordnance.smoke(f.pos + Vec3::Y * 1.6, Vec3::new(1.4, 5.6, 0.5), f.size * 1.5, 8.5, 0.05);
+            }
         }
     }
 
@@ -778,6 +816,7 @@ impl World {
             MapId::EarthOutpost => MeshId::Terrain,
             MapId::AlienHive => MeshId::TerrainAlien,
             MapId::NeonCity => MeshId::TerrainCity,
+            MapId::WallStreet => MeshId::TerrainWall,
             MapId::Blackstorm => MeshId::TerrainWaste,
             MapId::Refinery => MeshId::TerrainRefinery,
             MapId::Carrier | MapId::Fortress => MeshId::Sea,

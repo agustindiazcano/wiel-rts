@@ -227,7 +227,7 @@ impl Game {
         let level = if paused { PAUSED } else { 1.0 };
         let map = self.world.map_id;
         for (l, on, gain) in [
-            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::WaterLab) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
+            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::WaterLab | MapId::WallStreet) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
             (Loop::Hive, map == MapId::AlienHive, 0.45),
             (Loop::City, map == MapId::NeonCity, 0.35),
             (Loop::Storm, map == MapId::Blackstorm, 0.15 + 0.30 * self.storm.storm),
@@ -287,7 +287,7 @@ impl Game {
             }
         }
 
-        let step = if matches!(map, MapId::NeonCity | MapId::Carrier) { Sfx::StepHard } else { Sfx::StepDirt };
+        let step = if matches!(map, MapId::NeonCity | MapId::WallStreet | MapId::Carrier) { Sfx::StepHard } else { Sfx::StepDirt };
         // Each half turn of the gait puts one foot down.
         let foot_down = |before: f32, now: f32| (before / std::f32::consts::PI).floor() != (now / std::f32::consts::PI).floor();
         let phase = self.player.walk_phase;

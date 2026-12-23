@@ -4,6 +4,10 @@
 mod assets;
 mod beasts;
 mod carbine;
+pub mod checkpoint;
+pub mod downtown;
+mod lettering;
+pub mod traffic;
 pub mod carrier;
 pub mod city;
 pub mod antarctica;
@@ -192,6 +196,42 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::LabHoop as usize => lab::hoop(),
         i if i == MeshId::TerrainWaterLab as usize => water_lab::ground(),
         i if i == MeshId::WaterLabSea as usize => water_lab::surface(),
+        i if i == MeshId::TerrainWall as usize => downtown::ground(),
+        i if i == MeshId::Tenement as usize => downtown::tenement(),
+        i if i == MeshId::Brownstone as usize => downtown::brownstone(),
+        i if i == MeshId::Masonry as usize => downtown::masonry(),
+        i if i == MeshId::OfficeRibs as usize => downtown::office(),
+        i if i == MeshId::AdBlock as usize => downtown::ad_block(),
+        i if i == MeshId::Exchange as usize => downtown::exchange(),
+        i if i == MeshId::SkylineDeco as usize => downtown::deco(),
+        i if i == MeshId::SkylineSlab as usize => downtown::tower_slab(),
+        i if i == MeshId::TowerCrane as usize => downtown::crane(),
+        i if i == MeshId::RoofBillboard as usize => downtown::roof_billboard(),
+        i if i == MeshId::PoliceCruiser as usize => traffic::car(traffic::Body::Police),
+        i if i == MeshId::Cab as usize => traffic::car(traffic::Body::Cab),
+        i if i == MeshId::Saloon as usize => traffic::car(traffic::Body::Saloon),
+        i if i == MeshId::Pickup as usize => traffic::car(traffic::Body::Pickup),
+        i if i == MeshId::BurntCar as usize => traffic::car(traffic::Body::Burnt),
+        i if i == MeshId::Humvee as usize => traffic::humvee(),
+        i if i == MeshId::CargoTruck as usize => traffic::cargo(),
+        i if i == MeshId::JerseyBarrier as usize => checkpoint::jersey(false),
+        i if i == MeshId::StripedBarrier as usize => checkpoint::jersey(true),
+        i if i == MeshId::BagWall as usize => checkpoint::bag_wall(),
+        i if i == MeshId::LooseBags as usize => checkpoint::loose_bags(),
+        i if i == MeshId::RazorWire as usize => checkpoint::razor_wire(),
+        i if i == MeshId::MedContainer as usize => checkpoint::med_container(),
+        i if i == MeshId::GuardTower as usize => checkpoint::guard_tower(),
+        i if i == MeshId::GateWall as usize => checkpoint::gate_wall(false),
+        i if i == MeshId::GateWallMark as usize => checkpoint::gate_wall(true),
+        i if i == MeshId::GatePortal as usize => checkpoint::gate_portal(),
+        i if i == MeshId::CommShelter as usize => checkpoint::comm_shelter(),
+        i if i == MeshId::Payphones as usize => checkpoint::payphones(),
+        i if i == MeshId::AmmoStack as usize => checkpoint::ammo_stack(),
+        i if i == MeshId::TripodGun as usize => checkpoint::tripod_gun(),
+        i if i == MeshId::FallenA as usize => checkpoint::fallen(0),
+        i if i == MeshId::FallenB as usize => checkpoint::fallen(1),
+        i if i == MeshId::Hydrant as usize => checkpoint::hydrant(),
+        i if i == MeshId::NewsBoxes as usize => checkpoint::news_boxes(),
         _ => unreachable!("mesh id {id} has no builder"),
     }
 }
@@ -203,16 +243,16 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker]) {
         MeshKind::Creature
-    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern]) {
+    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
-    } else if any(&[BarbedWire]) {
+    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange]) {
         MeshKind::Thin
     } else {
         MeshKind::Static
     };
-    let flat = any(&[TerrainCity, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop]);
+    let flat = any(&[TerrainCity, TerrainWall, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop]);
     MeshTraits {
         kind,
         organic: any(&[AlienHiveSpire, HiveArch, ResinWall, HiveTendrils]),

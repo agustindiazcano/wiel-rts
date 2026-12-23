@@ -40,7 +40,7 @@ const FACADES: [[f32; 4]; 5] = [
     [0.76, 0.72, 0.64, 1.0],
 ];
 
-fn push_raw(props: &mut Vec<StaticProp>, mesh: MeshId, pos: Vec3, rotation: Quat, scale: Vec3, color: [f32; 4], collider: Option<Aabb>, blocks: bool, radius: f32, center: Vec3) -> usize {
+pub(super) fn push_raw(props: &mut Vec<StaticProp>, mesh: MeshId, pos: Vec3, rotation: Quat, scale: Vec3, color: [f32; 4], collider: Option<Aabb>, blocks: bool, radius: f32, center: Vec3) -> usize {
     let model = glam::Mat4::from_scale_rotation_translation(scale, rotation, pos);
     props.push(StaticProp {
         mesh,
@@ -74,7 +74,7 @@ fn push_tower(props: &mut Vec<StaticProp>, mesh: MeshId, min: Vec2, max: Vec2, s
 }
 
 /// Invisible solid volume (scale zero is skipped by the renderer).
-fn push_block(props: &mut Vec<StaticProp>, min: Vec2, max: Vec2) {
+pub(super) fn push_block(props: &mut Vec<StaticProp>, min: Vec2, max: Vec2) {
     let c = (min + max) * 0.5;
     let aabb = Aabb { min: Vec3::new(min.x, -1.0, min.y), max: Vec3::new(max.x, 60.0, max.y) };
     push_raw(props, MeshId::Box, Vec3::new(c.x, 0.0, c.y), Quat::IDENTITY, Vec3::ZERO, [0.0; 4], Some(aabb), true, 0.0, Vec3::ZERO);

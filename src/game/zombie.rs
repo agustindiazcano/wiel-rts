@@ -566,7 +566,7 @@ impl ZombieManager {
                 }
             }
             MapId::Fortress => ZombieKind::Soldier,
-            MapId::EarthOutpost | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab => match self.wave {
+            MapId::EarthOutpost | MapId::WallStreet | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab => match self.wave {
                 1 => ZombieKind::Shambler,
                 2 => {
                     if rng.gen_bool(0.28) {

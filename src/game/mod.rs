@@ -242,6 +242,7 @@ impl Game {
             MapId::Fortress => crate::game::models::GroundProfile::Fortress,
             MapId::PhysicsLab => crate::game::models::GroundProfile::Lab,
             MapId::WaterLab => crate::game::models::GroundProfile::WaterLab,
+            MapId::WallStreet => crate::game::models::GroundProfile::WallStreet,
             _ => crate::game::models::GroundProfile::Rolling,
         });
         let nocturnal = |m: MapId| matches!(m, MapId::NeonCity | MapId::Fortress);
@@ -261,7 +262,12 @@ impl Game {
         self.nav.rebuild(&self.world);
         self.zombies.set_map(&self.world);
         self.camera.reach = self.world.arena_half_size + 2.0;
-        self.camera.far = if matches!(map, MapId::Carrier | MapId::Fortress | MapId::WaterLab) { 1400.0 } else { 220.0 };
+        self.camera.far = match map {
+            MapId::Carrier | MapId::Fortress | MapId::WaterLab => 1400.0,
+            // The skyline over the roofs
+            MapId::WallStreet => 400.0,
+            _ => 220.0,
+        };
         self.camera.command_reach = match map {
             MapId::Carrier => 170.0,
             MapId::Fortress => 110.0,
@@ -737,6 +743,10 @@ impl Game {
                     self.camera.target = self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0);
                 }
                 CinematicEvent::None => {}
+            }
+            if !self.world.fires.is_empty() {
+                self.world.burn(dt, &mut self.ordnance);
+                self.ordnance.update(dt);
             }
             let leader = self.leader();
             self.allies.update(dt, leader, &self.world, &self.zombies, &mut self.nav, &mut self.ally_shots_buf);
@@ -1306,6 +1316,7 @@ impl Game {
     /// Guns, shells and rockets in the sky, with their noise. `air_targets` is what they shoot at.
     fn update_barrage(&mut self, dt: f32) {
         self.flak.update(dt, &self.air_targets, &mut self.ordnance);
+        self.world.burn(dt, &mut self.ordnance);
         self.ordnance.update(dt);
         for i in 0..self.flak.noises.len() {
             let (sfx, at) = self.flak.noises[i];
@@ -1846,9 +1857,10 @@ mod editor_tests {
     use super::*;
     use crate::game::editor::palette::kit;
 
-    const ALL: [MapId; 11] = [
+    const ALL: [MapId; 12] = [
         MapId::EarthOutpost, MapId::AlienHive, MapId::NeonCity, MapId::Blackstorm, MapId::Refinery,
         MapId::Carrier, MapId::Jungle, MapId::Antarctica, MapId::Fortress, MapId::PhysicsLab, MapId::WaterLab,
+        MapId::WallStreet,
     ];
 
     fn press(game: &mut Game, key: KeyCode) {
