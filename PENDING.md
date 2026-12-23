@@ -49,12 +49,15 @@
 - [x] **Motor y juego en paquetes separados**: librería `wiel_engine` y `game/` (`wiel_rts`), con ejemplo mínimo en `examples/hello.rs`.
 - [x] **FORTRESS ISLAND** (`map fortress`): asalto nocturno con cinemática de 182 s, cazas de despegue vertical, antiaéreos, V-22, aerodeslizadores, AC-130, tomas en primera persona y paracaidistas.
 - [x] **Motor v0.1.2**: depth prepass en PHOTOREAL.
+- [x] **Editor de mapas** (`game/editor.rs`, `Esc` → `MAP EDITOR`): agregar, mover, girar, escalar, copiar y borrar objetos, deshacer y guardar en `maps/`.
 - [x] **Repositorio propio**, con el motor como dependencia fijada a una versión.
 
 ## Pendiente (Siguiente Iteración)
 - [ ] 🔴 **LV-2 a gusto del autor**: probar a mano dificultad (10 marines y un dron pueden resultar demasiado), duración de la cinemática (56 s) y de la calma (11 s, `CALM` en `civilians.rs`).
 - [ ] 🔴 **Mapas grandes a gusto del autor**: probar a mano el manejo de las tres aeronaves y la lancha (también desde `V`), y la dificultad de selva y Antártida con 16 soldados.
 - [ ] 🔴 **FORTRESS ISLAND a gusto del autor**: tomas y ritmo de la cinemática, y dificultad de la batalla con soldados que disparan.
+- [ ] 🔴 **Editor a gusto del autor**: probar a mano velocidad de giro y escala, controles y modelos de la paleta.
+- [ ] ⚪ **Editor, segunda versión**: enemigos, puntos de aparición, luces y terreno.
 - [ ] 🟢 **Cazas piloteables**: hoy vuelan solos; `J` solo los manda a volar o a aterrizar.
 - [ ] 🟢 **Civiles**: no hablan ni se convierten en infectados al morir.
 - [ ] 🟢 **Ciudad con hora del día**: NEON SQUARE fuerza `NIGHT`; los presets `DAY`/`SUNSET` existen pero no se ajustaron visualmente.

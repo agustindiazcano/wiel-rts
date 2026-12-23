@@ -2,6 +2,13 @@
 
 > **Última actualización**: 2026-12-23 (ART)
 
+## Editor de mapas (2026-12-23, rama `feat/map-editor`)
+- `game/editor.rs` frena la batalla y edita `World::props`; `world/edit.rs` mueve, gira y escala objetos con su colisión. Un objeto borrado deja su lugar vacío, porque carteles, contenedores y techo apuntan por índice.
+- Bloqueados (`World::is_fixed`): terreno, portaaviones, galpón, edificios y contenedores con colisión aparte, cañones, tanques en llamas y vehículos con sirena.
+- Al salir se rehacen colisiones y caminos, la batalla vuelve a empezar y se avisa si alguna entrada de enemigos quedó sin camino (`Nav::cut_off`).
+- Sin cambios guardados, las capturas de los 9 mapas son iguales a las de antes, salvo la variación que LOST VALLEY y ANTARCTICA ya tenían entre dos corridas.
+- Siguiente paso: que el autor lo pruebe con mouse y teclado.
+
 ## Motor v0.1.2 (2026-12-23)
 - Depth prepass en PHOTOREAL: el pase principal cuesta de 2 a 12 % menos en la UHD 620 (12 % en OPEN SEA; en EARTH no es concluyente). `omit prepass` lo apaga para medir.
 - Trae también los cambios del motor para la web (wiel3d). Las capturas de LOST VALLEY, OPEN SEA y NEON SQUARE no muestran otros cambios.
