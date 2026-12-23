@@ -8,7 +8,7 @@
 - Cuerpo a cuerpo: `ZombieManager::shove` empuja y deja sin atacar por hasta 0,9 s (menos a los pesados); la escuadra golpea sola a menos de `MELEE_ALARM`.
 - Cámara: en primera persona llega casi a la vertical (`Game::look`); en tercera baja y mira al cielo, y `rein_camera` la acerca para no atravesar suelo ni paredes. El motor no cambió.
 - Los sonidos de las armas nuevas son los existentes con otro tono.
-- Rendimiento: sin medir después de estos cambios.
+- Rendimiento sin cambio medible: WALL STREET, TOASTER, 1280x720, 300 hostiles extra, dos corridas de 9 s por versión: 103 y 111 FPS antes, 110 y 103 después (1% low de 53 a 57).
 - Siguiente paso: que el autor lo pruebe a mano.
 
 ## WALL STREET (2026-12-23, rama `feat/wall-street`)
