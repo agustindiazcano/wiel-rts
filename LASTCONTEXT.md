@@ -2,6 +2,14 @@
 
 > **Última actualización**: 2026-12-23 (ART)
 
+## PHYSICS LAB (2026-12-23, rama `feat/physics-lab`, sin unir)
+- `game/lab/solver.rs` reescribe en Rust el solver por posiciones de `test-game`: contactos, rozamiento, explosiones, pozos de gravedad y dormir. Una caja son 8 esferas unidas.
+- Cambios sobre el original: quien duerme despierta si se va su apoyo (antes quedaba flotando), las bolas ruedan (con resistencia a rodar) y el rozamiento se limita por el empuje de todo el sub-paso.
+- Corrimiento de la punta en 10 s: cajas 0,5 cm con y sin dormir; bolas 1,8 cm con dormir y 140 cm sin dormir.
+- Costo por paso en la notebook del autor, `--release`: en reposo 0,9 ms (sin dormir 15,6); con 300 bolas más cayendo 8,3; con 1.000 más, 16 o más. Pasados 12 ms por cuadro el laboratorio va en cámara lenta (`BUDGET_MS`).
+- Los otros nueve mapas dan capturas idénticas píxel a píxel a las de `main` (TOASTER, una vista por mapa).
+- Siguiente paso: que el autor lo pruebe; después, WATER LAB.
+
 ## Editor de mapas (2026-12-23, rama `feat/map-editor`)
 - `game/editor.rs` frena la batalla y edita `World::props`; `world/edit.rs` mueve, gira y escala objetos con su colisión. Un objeto borrado deja su lugar vacío, porque carteles, contenedores y techo apuntan por índice.
 - Bloqueados (`World::is_fixed`): terreno, portaaviones, galpón, edificios y contenedores con colisión aparte, cañones, tanques en llamas y vehículos con sirena.

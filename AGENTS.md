@@ -22,7 +22,7 @@ La ruta es la carpeta donde está clonado el motor; en la PC del autor es `../en
 2. **Al cerrar un hito o sesión**: actualizar los dos.
 
 ## Contexto
-**Wiel RTS** es un juego táctico 3D estilo *Men of War*: se maneja a un soldado en tercera o primera persona, o a toda la escuadra desde la vista de comando. Tiene nueve mapas, vehículos, drones y cinemáticas. Tiene que correr bien en PCs de bajos recursos. El ejecutable (`target/release/wiel_rts.exe`) es autocontenido: modelos, texturas y sonidos van adentro.
+**Wiel RTS** es un juego táctico 3D estilo *Men of War*: se maneja a un soldado en tercera o primera persona, o a toda la escuadra desde la vista de comando. Tiene nueve mapas, un laboratorio de física (`Esc` → `LABS`), vehículos, drones y cinemáticas. Tiene que correr bien en PCs de bajos recursos. El ejecutable (`target/release/wiel_rts.exe`) es autocontenido: modelos, texturas y sonidos van adentro.
 
 `TOASTER` y `PHOTOREAL` son los dos modos gráficos del motor: el rápido y el detallado.
 
@@ -52,6 +52,7 @@ src/game/
 ├── civilians.rs         # Civiles de LV-2 y evento de contaminación
 ├── ballistics.rs        # Zonas de impacto (cabeza, torso, piernas)
 ├── nav.rs               # Búsqueda de caminos con campos de flujo compartidos
+├── lab.rs               # PHYSICS LAB: experimentos, teclas y HUD (lab/solver.rs: solver experimental, el resto del juego no lo usa; models/lab.rs, world/lab.rs)
 ├── editor.rs            # Editor de mapas: selección, transformaciones, deshacer y HUD (editor/palette.rs: modelos; editor/file.rs: archivo guardado)
 ├── drones.rs            # Drones artillado y de misiles
 ├── hud.rs               # Brújula y detector de movimiento
@@ -90,6 +91,7 @@ El ejecutable acepta comandos entre frames. Correrlo desde la raíz del repo: la
 - `sandbox/lv2_tour.txt` recorre LV-2. `aim N head|torso|legs`, `sights on|off`, `fire`, `key`, `mouse X Y [left|right]`, `cam command`, `allies N [rifle|smg|gunner|medic]`, `wound N` y `drone gun|missile` prueban combate y escuadrón.
 - Sin argumentos el juego abre en LV-2; `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica` o `fortress` eligen otro mapa. Con `--script` o cualquier otro argumento arranca en EARTH.
 - `sandbox/city_tour.txt`, `blackstorm_tour.txt`, `carrier_tour.txt`, `jungle_tour.txt` y `antarctica_tour.txt` recorren esos mapas; `sandbox/bench_big_maps.txt` mide los cuatro mapas grandes.
+- PHYSICS LAB (`map lab`): `lab balls N [X Z]|crates N [X Z]|blast X Y Z|gravity G|ice on|off|sleep on|off|info`. `sandbox/lab_tour.txt` lo captura y `sandbox/lab_bench.txt` mide el solver. Si se mueven objetos con el editor, `T` rehace los choques del laboratorio.
 - `sandbox/fortress_tour.txt` captura cada toma del asalto; `seek S` salta a cualquier segundo de esa cinemática. `J` manda los cazas a volar o a aterrizar. `Esc` → `RESTART` repite la cinemática; `R` al morir vuelve directo a la batalla.
 - Editor de mapas: `Esc` → `MAP EDITOR`. Guarda en `maps/<mapa>.txt`, junto al ejecutable (`--maps DIR` usa otra carpeta), solo los cambios sobre el mapa generado, y se aplican siempre al abrir ese mapa. **Para medir o comparar capturas, usar `--maps` con una carpeta vacía.** `cargo clean` borra `target/` y los mapas guardados ahí.
 - `editor on|off|add NOMBRE X Z|select N|move X Z|turn R|scale K|copy|delete|undo|redo|save|info` lo maneja sin mouse; `sandbox/editor_tour.txt` lo recorre (correrlo con `--maps sandbox/out/maps`).

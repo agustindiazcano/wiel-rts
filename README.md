@@ -12,7 +12,7 @@ cargo build --release
 ```
 Hace falta [Rust](https://www.rust-lang.org/), un compilador de C++ (en Windows, las Build Tools de Visual Studio) y una GPU con DX12, Vulkan u OpenGL.
 
-Mapas: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica` y `fortress`. También se eligen desde `Esc` → `MAP`.
+Mapas: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica` y `fortress`. También se eligen desde `Esc` → `MAP`. `lab` abre el laboratorio de física (`Esc` → `LABS`).
 
 ## Controles
 | Acción | Control |
@@ -31,6 +31,8 @@ Mapas: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `anta
 | Tienda | `B` o `Tab` |
 | Cazas: despegar o aterrizar | `J` |
 | Menú: mapa, gráficos, hora, volumen | `Esc` |
+| Laboratorio: explosión, bolas, cajas, rampa, órbita | `K` `P` `O` `L` `U` |
+| Laboratorio: gravedad, hielo, dormir, reiniciar | `N` `Y` `I` `T` |
 | Saltar una cinemática | `Espacio` |
 
 
