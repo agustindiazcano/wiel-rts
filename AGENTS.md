@@ -78,6 +78,10 @@ src/game/
 ├── nav.rs               # Pathfinding with shared flow fields; on TOWN, by floors and stairs (nav/floors.rs); on BIG CITY, 288 m windows and corner-to-corner routes
 ├── lab.rs               # PHYSICS LAB and WATER LAB: experiments, keys and HUD (lab/solver.rs: experimental solver with buoyancy; lab/water.rs: waves, current and whirlpool; models/lab.rs, models/water_lab.rs, world/lab.rs, world/water_lab.rs). The rest of the game does not use them
 ├── editor.rs            # Map editor: selection, transforms, undo and HUD (editor/palette.rs: models; editor/file.rs: saved file)
+├── custom.rs            # Maps made in the editor: settings (`Set`), units and effects (`KINDS`), light of each map and saved text
+├── workshop.rs          # Joins those maps with the game: creating, opening, units in place, sending the sculpted ground
+├── weather.rs           # Rain, snow, ash, leaves, sandstorm and clouds of those maps
+│                        #   ground in models/custom.rs, world in world/made.rs, brushes and tabs in editor/tools.rs
 ├── drones.rs            # Gun and missile drones
 ├── hud.rs               # Compass and motion detector
 ├── blackstorm.rs        # Operation Blackstorm: cinematic, storm, lightning and machine stages
@@ -131,6 +135,8 @@ The executable accepts commands between frames. Run it from the root of the repo
 - OMAHA BEACH (`map dday`): `sandbox/dday_tour.txt` captures each shot, the landing and the shop; `sandbox/ww2_tour.txt`, the weapons and uniforms; `sandbox/bench_dday.txt` measures it against FORTRESS ISLAND. `seek S` jumps within the cinematic, `skip` simulates all of it in an instant, and `barrage` and `smoke` test the support. The Germans are `ZombieManager` soldiers with a post (`Post`): they do not move and the waves do not wait for them.
 - Map editor: `Esc` → `MAP EDITOR`. It saves in `maps/<map>.txt`, next to the executable (`--maps DIR` uses another folder), only the changes over the generated map, and they are always applied when that map opens. **To measure or compare captures, use `--maps` with an empty folder.** `cargo clean` deletes `target/` and the maps saved there.
 - `editor on|off|add NAME X Z|select N|move X Z|turn R|scale K|copy|delete|undo|redo|save|info` drives it without a mouse; `sandbox/editor_tour.txt` tours it (run it with `--maps sandbox/out/maps`).
+- Maps made in the editor (`MapId::Custom`, `Esc` → `MY MAPS`): `make new 1-8 small|medium|large|huge TERRAIN GROUND [SEED]` creates one and opens the editor, `map made N` opens it; `make raise|lower|smooth|level|rough|lake|river|dry X Z [RADIUS SECONDS X2 Z2]`, `make sea X Z`, `make water up|down`, `make paint GROUND [X Z ...]`, `make set NAME VALUE`, `make unit NAME X Z [YAW]` and `make info`. `sandbox/make_map_tour.txt` and `make_map_ui_tour.txt` capture them and `bench_made_map.txt` measures them. **Run them with `--maps sandbox/out/maps`, or they replace the saved maps.**
+- Those maps are saved whole in `maps/custom1.txt` to `custom8.txt`. `terrain_height` reads their relief from a global grid: after changing `Land` by hand, call `publish_all`. The engine only replaces the whole list of meshes, so while editing the large meshes of other maps leave it (`workshop.rs::only_elsewhere`): never draw those on a made map.
 - Saved changes point to objects by index. If a generator adds, removes or reorders objects, the game ignores the saved `move`, `delete` and `copy` entries of that map and says so.
 - Player controls: [CONTROLS.md](CONTROLS.md). If a key changes, update it there.
 - Vehicles in command mode (`V`): click selects, right click sends (or makes the soldiers board if it points at a vehicle), `Z` loads or unloads, `H` stops.
