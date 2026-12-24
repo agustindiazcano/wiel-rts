@@ -58,9 +58,11 @@
 | `8` | Lanzamisiles (1 tiro, sigue al enemigo que tiene delante) | 650 |
 | `9` | Revólver (6 tiros, pega fuerte) | 140 |
 | `0` | Fusil de francotirador (5 tiros, mira de 4x y 10x) | 480 |
-| Tienda | Gatling: tarda un momento en girar antes de disparar | 900 |
-| Tienda | Fusil de plasma: cada tiro quema alrededor de donde pega | 780 |
-| Tienda | Arma inteligente: apunta sola y marca a los enemigos con cuadros rojos | 850 |
+| `5` | Gatling: tarda un momento en girar antes de disparar | 900 |
+| `4` | Fusil de plasma: cada tiro quema alrededor de donde pega | 780 |
+| `3` | Arma inteligente: apunta sola y marca a los enemigos con cuadros rojos | 850 |
+
+Las tres últimas se compran en la tienda y comparten tecla con otra arma: si tenés las dos, apretarla de nuevo cambia entre ellas.
 
 Se empieza con 3 granadas de mano, se lleva un máximo de 6, cada oleada da una y la tienda vende 3 por 60 de oro. Los soldados de la escuadra acuchillan y empujan solos a quien se les acerca, y después siguen disparando. Recargan solos y nunca se quedan sin balas; los soldados enemigos también tienen que recargar. En la vista de comando, tu personaje también se defiende solo.
 
