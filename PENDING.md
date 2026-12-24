@@ -59,12 +59,18 @@
 - [x] **Vehículos con ruedas** (`game/vehicles/wheels.rs`): se maneja cualquier auto, camión, colectivo o moto estacionado; tanque de combustible que por ahora no baja (`BURN`). Motos en BIG CITY.
 - [x] **Trepar** (`player.rs`, `world/hull.rs`): `Espacio` sostenido sube a cajas y vehículos, que llevan a quien tienen encima.
 - [x] **Tránsito y peatones de BIG CITY** (`traffic.rs`, `crowd.rs`): 30 autos y motos y 36 personas alrededor del jugador; los vehículos con orden frenan y esquivan.
+- [x] **Gatling, plasma, arma inteligente y visor de combate** (`game/targeting.rs`): se compran en la tienda.
+- [x] **RED MESA** (`map desert`): desierto con campamento, pueblo abandonado, pista de helicópteros, oleadas y modo construcción (`K`) con 16 estructuras, ingenieros y topadoras.
+- [x] **TERRAFORMATION** (`map terraformation`): planeta con colonia, refinería, colmena de siete cámaras y la de la reina, cinco criaturas nuevas, androides constructores, rover, blindado y dos naves de descenso manejables, y cinemática con la nave grande.
 - [x] **Repositorio propio**, con el motor como dependencia fijada a una versión.
 
 ## Pendiente (Siguiente Iteración)
+- [ ] 🔴 **RED MESA y TERRAFORMATION a gusto del autor**: probar a mano precios, dificultad de las oleadas y de la colmena, ritmo de la cinemática (25 s) y manejo de los vehículos nuevos.
+- [ ] 🟡 **Prueba inestable de BIG CITY**: `hostiles_reach_the_player_anywhere_in_the_big_city` falla por azar (10 de 24 corridas antes de los mapas nuevos): un enemigo de 30 no llega a la esquina (-352, -330).
+- [ ] 🟢 **Cierre sin ventana**: tras unos 45 s de `--headless` sin capturas, el proceso termina con un error de wgpu porque la GPU quedó con cuadros atrasados. Pasa en cualquier mapa; con ventana no.
 - [ ] 🔴 **Pantallitas de bodycam**: necesita un cambio en el motor. Hoy `Renderer::render` dibuja una sola vista por cuadro y el HUD solo acepta rectángulos de color. Hace falta dibujar una segunda escena, chica, en una textura y poder mostrarla en el HUD.
 - [ ] 🟡 **Vehículos y equipo a gusto del autor**: probar a mano velocidad, frenos, daño al atropellar, alcance de las linternas y precios de los visores.
-- [ ] 🟢 **Lo que todavía no se maneja**: los cazas y los blindados de FORTRESS ISLAND, y las naves de LV-426 y LV-2.
+- [ ] 🟢 **Lo que todavía no se maneja**: los cazas y los blindados de FORTRESS ISLAND, y las naves de LV-426 y LV-2 (la misma nave ya se maneja en TERRAFORMATION).
 - [ ] 🟢 **Puerta del patrullero**: el modelo la tiene abierta y queda así al manejarlo.
 - [ ] 🟡 **Armas nuevas y cuerpo a cuerpo a gusto del autor**: probar a mano daño, precios, empujón y velocidad de cada postura.
 - [ ] 🔴 **LV-2 a gusto del autor**: probar a mano dificultad (10 marines y un dron pueden resultar demasiado), duración de la cinemática (56 s) y de la calma (11 s, `CALM` en `civilians.rs`).
