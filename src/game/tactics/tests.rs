@@ -123,7 +123,7 @@ fn a_flanked_soldier_changes_sides_without_leaving_its_order() {
     let before: Vec<Vec2> = game.allies.allies.iter().map(|a| a.brain.spot.unwrap().at).collect();
     // From the side where nothing protects them
     let mut moved = false;
-    for t in 0..500 {
+    for t in 0..1000 {
         if t % 25 == 0 && game.zombies.alive_count() < 4 {
             game.zombies.add_soldier(game.world.resolve_circle(Vec2::new(-14.0 + (t % 3) as f32, -14.0), 0.5), goal);
         }

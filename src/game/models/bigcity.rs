@@ -4,7 +4,7 @@
 
 use glam::{Mat4, Quat, Vec3};
 
-use super::downtown::{face, rect, shop, slab, windows, Rows};
+use super::downtown::{face, panes, rect, shop, slab, windows, Rows};
 use super::lettering::text;
 use wiel_engine::mesh::builder::*;
 use wiel_engine::types::*;
@@ -534,7 +534,7 @@ pub fn podium() -> MeshData {
         shop(&mut b, [bays[2] + 0.5, bays[3]], 4.6, names[s][1], paint[(s + 2) % 4], Some(paint[(s + 2) % 4]), s as i32 + 4);
         // Lobby: tall glass between columns
         b.mat(MAT_PLAIN);
-        rect(&mut b, [bays[1], bays[2]], [0.0, 4.6], -0.9, [0.045, 0.060, 0.070]);
+        panes(&mut b, [bays[1], bays[2]], [0.0, 4.6], -0.9, [0.045, 0.060, 0.070]);
         b.mat(MAT_GLOW);
         rect(&mut b, [bays[1] + 1.2, bays[2] - 1.2], [3.7, 3.9], -0.86, [0.32, 0.26, 0.16]);
         b.mat(MAT_PAINT);
@@ -561,7 +561,7 @@ pub fn podium() -> MeshData {
             b.quad([v3(x + 0.6, 5.3, 0.0), v3(x + 0.6, 5.3, -0.3), v3(x + 0.6, 7.6, -0.3), v3(x + 0.6, 7.6, 0.0)], mul_rgb(stone, 0.6), Vec3::X);
             let lit = hash2(k, s as i32 + 20) < 0.2;
             b.mat(if lit { MAT_GLOW } else { MAT_PLAIN });
-            rect(&mut b, [x + 0.6, x + step], [5.3, 7.6], -0.3, if lit { [0.16, 0.13, 0.08] } else { mul_rgb([0.045, 0.058, 0.070], 0.7 + 0.6 * hash2(k, s as i32)) });
+            panes(&mut b, [x + 0.6, x + step], [5.3, 7.6], -0.3, if lit { [0.16, 0.13, 0.08] } else { mul_rgb([0.045, 0.058, 0.070], 0.7 + 0.6 * hash2(k, s as i32)) });
         }
     }
     b.set_xf(Mat4::IDENTITY);

@@ -4,6 +4,10 @@
 
 ## Completed
 - [x] **Tactics** (`cover.rs`, `senses.rs`, `squad.rs`, `tactics.rs`): cover from the objects of the map, sight and hearing by unit and weapon, stealth (`U`), squad AI with turns to move and radio, and postures that raise precision and damage. See [docs/TACTICS.md](docs/TACTICS.md).
+- [x] **Inventory** (`items.rs`, `loot.rs`, `bag.rs`, `I`): backpacks with weight and space for every unit, magazines, jerry cans, things on the ground and bodies to search.
+- [x] **Buildings of BIG CITY** (`highrise.rs`, `world/bigcity/inside.rs`, `models/rooms.rs`): soldiers on the flat roofs, insides made from a seed only while the player is there, stairs, lifts and doors to the roof.
+- [x] **Windows with rooms** (`models/panes.rs`): the game marks the glass. They show with the engine branch `feat/window-rooms`; with v0.1.5 the glass looks as before.
+- [x] **Maps made in the editor** (`Esc` → `MY MAPS`, `custom.rs`, `workshop.rs`): four sizes, relief, ground textures, water, sky, light, weather, seasons, wind, lightning, units, fires and lamps, saved in `maps/custom1.txt` to `custom8.txt`.
 - [x] Enable CPU Assist on every map and both labs with static geometry support in Wiel Engine v0.1.5.
 - [x] Measure CPU Assist on two moving routes with active simulation. Reduce duplicate wall projection and sphere tests in the engine. See [live results](docs/CPU_ASSIST.md).
 - [x] **Experimental CPU Assist** in both BIG CITY variants with Wiel Engine v0.1.4. The standard build includes the menu and console controls. OFF by default.
@@ -72,6 +76,9 @@
 - [x] **Everything in English**: in-game text and documentation translated; rule in `AGENTS.md`.
 
 ## Pending (Next Iteration)
+- [ ] 🔴 **Publish the engine with the window rooms** (pull request #17 of `wiel-engine`) as v0.1.6 and update `tag` in `Cargo.toml`. Until then the windows are flat.
+- [ ] 🔴 **Buildings of BIG CITY to the author's taste**: try by hand the doors, lifts, third-person camera in the halls and the time that soldiers take to climb.
+- [ ] 🟡 **Enemies in the buildings of BIG CITY**: they do not go in or climb. Orders to a floor or a window do not exist there either.
 - [ ] Profile city panel selection and the effect of AUTO on frame pacing across adapters before considering wider support.
 - [ ] 🔴 **Build and look at the English texts**: they were changed on a PC without Rust, so `cargo check`, `cargo test` and the tours still have to be run. Look at the HUD of vehicles and construction, and the signs of TOWN (`sandbox/town_tour.txt`).
 - [ ] 🔴 **OMAHA BEACH to the author's taste**: try by hand the difficulty, pace of the cinematic, prices and damage of the 1944 weapons.
@@ -114,7 +121,13 @@
 - [ ] 🟡 **Cost of the author's formulas in WATER LAB**: not measured; the laptop showed 15 to 27 FPS just after opening. Compare the three modes and optimize `golden_surface` and `light_brake` in the engine.
 - [ ] 🟢 **WATER LAB**: the player does not swim, and objects do not splash when they fall. Whatever floats never sleeps, so it costs more than on land.
 - [ ] 🟢 **Solver**: the pyramid of balls shifts 1.8 cm (goal: 1 cm) and falls apart without sleep; awake crates are expensive.
-- [ ] ⚪ **Editor, second version**: enemies, spawn points, lights and terrain.
+- [ ] 🔴 **Maps of the editor to the author's taste**: try by hand the brushes, the tabs, the weather and the colors of each season.
+- [ ] 🟡 **Sculpting in jumps**: the engine only replaces the whole list of meshes, so the ground on screen follows the brush a few times per second (0.2 to 0.5 s per change on a loaded UHD 620). The engine needs to update the vertices of one mesh.
+- [ ] 🟡 **Measure the maps of the editor** in `--release` with the machine idle (`sandbox/bench_made_map.txt`): the only figures were taken while other programs were compiling.
+- [ ] 🟢 **Crash of the Intel driver when closing**: on a UHD 620, some runs end with a segmentation fault inside `ig9icd64.dll` (OpenGL) during `ExitProcess`, after the game has finished. It also happens on EARTH. Asking the engine not to load OpenGL when Vulkan works may avoid it.
+- [ ] 🟢 **Water of the editor's maps** is always at height 0: `WATER UP` and `WATER DOWN` move the ground. Mountain lakes are not possible, and rivers have no current.
+- [ ] 🟢 **Wind does not move grass or trees**, and the sky of the engine has no cloud cover setting: clouds are objects. Both need the engine.
+- [ ] ⚪ **Lights and enemies on the maps that already existed**: their editor still only has objects.
 - [ ] 🟢 **Flyable fighters**: today they fly by themselves; `J` only sends them to fly or to land.
 - [ ] 🟢 **Civilians**: they do not talk or turn into infected when they die.
 - [ ] 🟢 **City with time of day**: NEON SQUARE forces `NIGHT`; the `DAY`/`SUNSET` presets exist but were not adjusted visually.

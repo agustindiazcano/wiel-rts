@@ -10,6 +10,7 @@ mod arms;
 pub mod checkpoint;
 pub mod downtown;
 mod lettering;
+mod loot;
 pub mod machines;
 pub mod planet;
 pub mod works;
@@ -24,6 +25,7 @@ pub mod jungle;
 pub mod lab;
 pub mod landing;
 pub mod drones;
+pub mod custom;
 pub mod desert;
 mod dropship;
 mod far;
@@ -34,8 +36,10 @@ mod insects;
 mod lod_tests;
 pub mod normandy;
 mod officer;
+mod panes;
 mod passerby;
 mod props;
+pub mod rooms;
 pub mod refinery;
 pub mod soldier;
 mod terrain;
@@ -51,10 +55,14 @@ pub use terrain::{grass_cover, raycast_ground, set_ground_profile, terrain_ceili
 
 use wiel_engine::mesh::flat::tag_material;
 use wiel_engine::mesh::{build_parallel, optimize, MeshKind, MeshTraits, OptimizedMesh};
-use wiel_engine::types::{MeshData, MAT_CHITIN, MAT_CONCRETE, MAT_GUNMETAL, MAT_PAINT, MAT_PLAIN, MAT_SKIN};
+use wiel_engine::types::{MeshData, MeshIndex, MAT_CHITIN, MAT_CONCRETE, MAT_GUNMETAL, MAT_PAINT, MAT_PLAIN, MAT_SKIN};
 use crate::game::ids::MeshId;
 
 fn build(id: usize) -> MeshData {
+    panes::furnish(raw(id))
+}
+
+fn raw(id: usize) -> MeshData {
     match id {
         i if i == MeshId::Terrain as usize => terrain::earth(),
         i if i == MeshId::Box as usize => props::unit_box(),
@@ -316,6 +324,10 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::MinedStake as usize => normandy::mined_stake(),
         i if i == MeshId::Destroyer as usize => normandy::destroyer(),
         i if i == MeshId::Balloon as usize => normandy::balloon(),
+        i if i == MeshId::RoomPlain as usize => rooms::cube(rooms::Stuff::Plain),
+        i if i == MeshId::RoomWood as usize => rooms::cube(rooms::Stuff::Wood),
+        i if i == MeshId::RoomStone as usize => rooms::cube(rooms::Stuff::Stone),
+        i if i == MeshId::RoomCloth as usize => rooms::cube(rooms::Stuff::Cloth),
         i if i == MeshId::Bulldozer as usize => town::bulldozer(),
         i if i == MeshId::TerrainTown as usize => town::ground(&crate::game::world::town::LOTS.map(|(a, b)| (a.into(), b.into()))),
         i if i == MeshId::WeaponGatling as usize => heavy::gatling(),
@@ -395,6 +407,10 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::SandWorm as usize => tag_material(insects::rounded(insects::worm()), MAT_SKIN),
         i if i == MeshId::Tyrant as usize => tag_material(insects::rounded(insects::tyrant()), MAT_SKIN),
         i if i == MeshId::BuilderDroid as usize => tag_material(insects::builder(), MAT_PAINT),
+        i if i == MeshId::Backpack as usize => loot::backpack(),
+        i if i == MeshId::JerryCan as usize => loot::jerry_can(),
+        i if i == MeshId::MedCase as usize => loot::med_case(),
+        i if i == MeshId::AmmoCan as usize => loot::ammo_can(),
         _ => unreachable!("mesh id {id} has no builder"),
     }
 }
@@ -415,7 +431,7 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         MeshKind::Static
     };
-    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy]);
+    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils]),
@@ -426,12 +442,19 @@ fn traits(id: usize) -> MeshTraits {
     }
 }
 
-/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town` and the ground tiles, and prepares them for the GPU.
+/// Mesh of tile `k` of the maps made in the editor. They are the last ones.
+pub fn custom_tile(k: usize) -> MeshIndex {
+    MeshIndex(MeshId::ALL_COUNT + city_meshes::count() + town::count() + ground_tiles::count() + k)
+}
+
+/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town` the ground tiles and those of the maps made in the editor, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
     let first = city_meshes::count();
     let tiles = first + town::count();
-    build_parallel(MeshId::ALL_COUNT + tiles + ground_tiles::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+    let made = tiles + ground_tiles::count();
+    build_parallel(MeshId::ALL_COUNT + made + custom::MOST_TILES, |id| match id.checked_sub(MeshId::ALL_COUNT) {
+        Some(k) if k >= made => custom::placeholder(),
         Some(k) if k >= tiles => optimize(ground_tiles::build(k - tiles), ground_tiles::traits()),
         Some(k) if k >= first => optimize(town::build(k - first), town::traits(k - first)),
         Some(k) => optimize(city_meshes::build(k), city_meshes::traits(k)),

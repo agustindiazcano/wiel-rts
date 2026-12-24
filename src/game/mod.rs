@@ -1,6 +1,7 @@
 pub mod allies;
 pub mod arrival;
 pub mod assault;
+pub mod bag;
 pub mod ballistics;
 pub mod blackstorm;
 pub mod build;
@@ -8,6 +9,7 @@ pub mod cinematic;
 pub mod civilians;
 pub mod crew;
 pub mod crowd;
+pub mod custom;
 pub mod dday;
 pub mod traffic;
 pub mod console;
@@ -18,12 +20,15 @@ pub mod editor;
 pub mod effects;
 pub mod flak;
 pub mod gear;
+mod highrise;
 pub mod hud;
 pub mod ids;
 pub mod insertion;
+pub mod items;
 pub mod jets;
 pub mod lab;
 pub mod lighting;
+pub mod loot;
 pub mod menu;
 pub mod models;
 pub mod munitions;
@@ -46,6 +51,8 @@ pub mod touchdown;
 pub mod track;
 pub mod vehicles;
 pub mod weapons;
+pub mod weather;
+pub mod workshop;
 pub mod world;
 pub mod zombie;
 
@@ -85,7 +92,7 @@ use crate::game::shop::{ShopAction, ShopMenu, MEDKIT_COST, XP_AMOUNT, XP_COST};
 use crate::game::sound::bank::Sfx;
 use crate::game::sound::Soundscape;
 use crate::game::vehicles::{Controls, VehicleKind, Vehicles};
-use crate::game::weapons::WeaponKind;
+use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::world::{bigcity, fortress, refinery, town, Surface, World};
 
 use crate::game::zombie::{Bite, BulletHit, Prey, ZombieKind, ZombieManager};
@@ -127,6 +134,7 @@ impl CpuAssist {
 
 pub struct Game {
     pub world: World,
+    pub workshop: workshop::Workshop,
     pub player: Player,
     pub allies: AllyManager,
     pub drones: Drones,
@@ -143,6 +151,9 @@ pub struct Game {
     pub cpu_assist: CpuAssist,
     pub editor: Editor,
     pub shop: ShopMenu,
+    /// Inventory screen, and what lies on the map.
+    pub bag: bag::Bag,
+    pub loot: loot::Loot,
     pub munitions: Munitions,
     /// Distance the player chose for the third-person camera, and the last one `rein_camera` set.
     zoom: f32,
@@ -223,6 +234,8 @@ pub struct Game {
     player_order: Option<Vec2>,
     /// Height of the floor where that order leads.
     player_order_y: f32,
+    /// The player is on the way through a building: where it comes out and the seconds left.
+    player_climb: Option<(Vec3, f32)>,
     /// Last floor shown in the command view of TOWN. `None`: whole buildings.
     storey: Option<u8>,
     /// Places of an order inside a building.
@@ -277,6 +290,7 @@ impl Game {
         Self {
             nav: Nav::new(&world),
             world,
+            workshop: Default::default(),
             player: Player::new(),
             allies: AllyManager::new(),
             drones: Drones::default(),
@@ -292,6 +306,8 @@ impl Game {
             cpu_assist: CpuAssist::default(),
             editor: Editor::default(),
             shop: ShopMenu::new(),
+            bag: bag::Bag::default(),
+            loot: loot::Loot::default(),
             munitions: Munitions::default(),
             zoom: 22.0,
             chase: Vec3::ZERO,
@@ -349,6 +365,7 @@ impl Game {
             player_selected: false,
             player_order: None,
             player_order_y: 0.0,
+            player_climb: None,
             storey: None,
             posts: Vec::with_capacity(64),
             ram: 0.0,
@@ -402,6 +419,7 @@ impl Game {
             MapId::Town => crate::game::models::GroundProfile::Town,
             MapId::Desert => crate::game::models::GroundProfile::Desert,
             MapId::Terraformation => crate::game::models::GroundProfile::Planet,
+            MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
         });
         let nocturnal = |m: MapId| matches!(m, MapId::NeonCity | MapId::Fortress);
@@ -415,8 +433,11 @@ impl Game {
         if self.editor.active && self.camera.is_command() {
             self.toggle_command();
         }
-        self.world = World::generate(map);
+        self.world = if map == MapId::Custom { self.editor.load_made(self.workshop.slot) } else { World::generate(map) };
         self.editor.open_map(&mut self.world);
+        if let Some(made) = &self.world.made {
+            self.menu.time_of_day = made.plan.time();
+        }
         self.menu.editing = false;
         self.nav.rebuild(&self.world);
         self.zombies.set_map(&self.world);
@@ -429,15 +450,17 @@ impl Game {
             MapId::Town => 300.0,
             MapId::Desert => 1000.0,
             MapId::Terraformation => 760.0,
+            MapId::Custom => 1500.0,
             _ => 220.0,
         };
         self.camera.command_reach = match map {
             MapId::Carrier => 320.0,
-            MapId::Fortress | MapId::Normandy => 240.0,
+            MapId::Fortress | MapId::Normandy | MapId::Custom => 240.0,
             _ => 150.0,
         };
         self.menu.map_id = map;
         self.menu.maps = None;
+        self.menu.workshop = None;
         self.deploy(true);
         if map == MapId::AlienHive {
             // Fresh insertion: replace the instant deploy with the full cinematic.
@@ -546,6 +569,9 @@ impl Game {
     /// A shell on the beach hurts whoever is on it.
     fn shell_shock(&mut self, at: Vec3, radius: f32, damage: f32) {
         let c = Vec2::new(at.x, at.z);
+        let city = self.world.city.is_some();
+        // On the stairs of a building, or on a floor or roof far over it
+        let sheltered = |feet: Vec3, hidden: bool| hidden || city && (feet.y - at.y).abs() > radius;
         let share = |p: Vec2| (1.0 - 0.7 * p.distance(c) / radius).max(0.0) * (p.distance(c) < radius) as u32 as f32;
         for k in 0..self.dday.crowd() {
             let p = self.dday.place(k);
@@ -558,12 +584,12 @@ impl Game {
         }
         for k in 0..self.allies.allies.len() {
             let hurt = damage * share(self.allies.allies[k].pos) * self.allies.allies[k].exposure();
-            if hurt > 0.0 && self.allies.allies[k].seat.is_none() {
+            if hurt > 0.0 && self.allies.allies[k].seat.is_none() && !sheltered(self.allies.allies[k].feet(), self.allies.allies[k].hidden()) {
                 self.allies.hurt(k, hurt);
             }
         }
         let hurt = damage * share(self.player.position) * self.player.exposure();
-        if hurt > 0.0 && self.player.alive && !self.god_mode {
+        if hurt > 0.0 && self.player.alive && !self.god_mode && !sheltered(self.player.world_pos(), self.player_climb.is_some()) {
             self.player.take_damage(hurt);
             self.effects.trigger_damage(0.7);
             self.sound.play(Sfx::Hurt, self.player.eye_world_pos());
@@ -625,7 +651,7 @@ impl Game {
     /// Reads and saves the changes of the editor in `dir`, and applies those of the current map.
     pub fn use_map_folder(&mut self, dir: std::path::PathBuf) {
         self.editor.dir = Some(dir);
-        self.world = World::generate(self.world.map_id);
+        self.world = if self.world.made.is_some() { self.editor.load_made(self.workshop.slot) } else { World::generate(self.world.map_id) };
         self.editor.open_map(&mut self.world);
         self.nav.rebuild(&self.world);
         self.world_changed = true;
@@ -649,6 +675,7 @@ impl Game {
             self.world.put_back();
             self.world_changed = true;
             self.editor.active = true;
+            self.editor.replant = true;
             self.menu.editing = true;
         }
         true
@@ -682,6 +709,10 @@ impl Game {
         if self.world.map_id == MapId::Carrier || self.lab.active {
             return 0;
         }
+        // Without entries, the waves of these maps only come from places that reach the player.
+        if self.world.made.as_ref().is_some_and(|m| m.plan.waves() == custom::Waves::Off || !m.plan.marks.iter().any(|m| matches!(m.kind.what, custom::What::Entry))) {
+            return 0;
+        }
         let reach = self.world.arena_half_size * 0.85;
         let ring = (0..32).map(|k| Vec2::from_angle(k as f32 * std::f32::consts::TAU / 32.0) * reach);
         let ring = ring.filter(|_| self.world.spawn_points.is_empty());
@@ -691,7 +722,7 @@ impl Game {
     /// Whether a menu action would lose changes of the editor. The second time it goes ahead.
     fn guards_changes(&mut self, action: MenuAction) -> bool {
         let reloads = match action {
-            MenuAction::ChangeMap(_) | MenuAction::Exit => true,
+            MenuAction::ChangeMap(_) | MenuAction::PlayMade(_) | MenuAction::EditMade(_) | MenuAction::CreateMade(..) | MenuAction::Exit => true,
             MenuAction::Restart => matches!(self.world.map_id, MapId::Fortress | MapId::Normandy) && !self.editor.active,
             _ => false,
         };
@@ -719,6 +750,7 @@ impl Game {
         self.place_command_view(dt);
         let (ray, mouse) = self.editor_cursor();
         self.editor.update(&mut self.world, &self.input, &ray, mouse, dt);
+        self.update_made_in_editor(dt);
     }
 
     fn editor_cursor(&self) -> (wiel_engine::math::Ray, Vec2) {
@@ -753,6 +785,8 @@ impl Game {
         self.drones.reset();
         self.vehicles.reset(self.world.map_id, &mut self.allies);
         self.gear = Gear::default();
+        self.loot.reset();
+        self.close_bag();
         self.world.put_back();
         self.jets.reset(self.world.map_id);
         self.ordnance.clear();
@@ -833,6 +867,7 @@ impl Game {
             self.player.position = if self.lab.wet() { Vec2::new(0.0, 6.0) } else { Vec2::new(0.0, 25.0) };
             self.player.yaw = std::f32::consts::PI;
         }
+        self.populate();
         self.begin_outpost();
         self.last_wave = self.zombies.wave;
         self.muzzle_light_timer = 0.0;
@@ -842,7 +877,7 @@ impl Game {
 
     /// True when actively playing in First-Person mode with no overlay menu open.
     pub fn wants_cursor_lock(&self) -> bool {
-        self.camera.is_fps() && !self.menu.open && !self.shop.open
+        self.camera.is_fps() && !self.menu.open && !self.shop.open && !self.bag.open
     }
 
     fn kill_reward(kind: ZombieKind) -> (u32, u32) {
@@ -887,10 +922,13 @@ impl Game {
 
         // Escape closes shop if open, otherwise toggles the Pause Menu
         if self.input.is_key_just_pressed(KeyCode::Escape) {
-            if self.shop.open {
+            if self.bag.open {
+                self.close_bag();
+            } else if self.shop.open {
                 self.shop.open = false;
             } else {
                 self.menu.toggle();
+                self.list_made();
             }
             self.input.end_frame();
             return;
@@ -902,6 +940,7 @@ impl Game {
             && (self.input.is_key_just_pressed(KeyCode::KeyB)
                 || self.input.is_key_just_pressed(KeyCode::Tab))
         {
+            self.close_bag();
             self.shop.toggle();
             self.input.end_frame();
             return;
@@ -938,6 +977,12 @@ impl Game {
                 MenuAction::ChangeMap(map) => {
                     self.switch_map(map);
                 }
+                MenuAction::PlayMade(slot) => self.open_made(slot),
+                MenuAction::EditMade(slot) => {
+                    self.open_made(slot);
+                    self.enter_editor();
+                }
+                MenuAction::CreateMade(slot, recipe) => self.create_made(slot, recipe),
                 MenuAction::Exit => {
                     self.should_exit = true;
                 }
@@ -948,15 +993,35 @@ impl Game {
             return;
         }
 
+        // Inventory (also pauses it)
+        if !self.shop.open && !self.editor.active && self.input.is_key_just_pressed(KeyCode::KeyI) {
+            let was = self.bag.open;
+            self.toggle_bag();
+            if was || self.bag.open {
+                self.input.end_frame();
+                return;
+            }
+        }
+        if self.bag.open {
+            self.update_bag(raw_dt.clamp(0.0, 0.1));
+            self.input.end_frame();
+            return;
+        }
+
         // Shop Menu handling (pauses simulation while shopping)
         if self.shop.open {
             match self.shop.update(&self.input, self.screen_w, self.screen_h) {
                 ShopAction::BuyOrEquipWeapon(w) => {
-                    if self.player.inventory.is_owned(w) {
+                    if self.player.inventory.active == w && self.player.inventory.is_owned(w) {
+                        // In the hands already: more magazines for it
+                        if self.player.gold >= shop::mags_cost(w) && self.player.inventory.stock(w, Inventory::SPARE_MAGS) > 0 {
+                            self.player.gold -= shop::mags_cost(w);
+                        }
+                    } else if self.player.inventory.is_owned(w) {
                         self.player.equip_weapon(w);
                     } else {
                         let cost = w.stats().cost;
-                        if self.player.gold >= cost {
+                        if self.player.gold >= cost && self.player.inventory.pack.spot_for(items::ItemKind::Weapon(w)).is_some() {
                             self.player.gold -= cost;
                             self.player.inventory.unlock_and_equip(w);
                             self.player.equip_weapon(w);
@@ -988,9 +1053,8 @@ impl Game {
                     }
                 }
                 ShopAction::BuyGrenades => {
-                    if self.player.gold >= shop::GRENADES_COST && self.player.grenades < Player::MAX_GRENADES {
+                    if self.player.gold >= shop::GRENADES_COST && self.player.inventory.add_grenades(3, Player::MAX_GRENADES) > 0 {
                         self.player.gold -= shop::GRENADES_COST;
-                        self.player.grenades = (self.player.grenades + 3).min(Player::MAX_GRENADES);
                     }
                 }
                 ShopAction::BuyGoggles(k) => {
@@ -1221,7 +1285,8 @@ impl Game {
         }
 
         self.update_lab(dt);
-        if !self.update_wheels() {
+        self.visit_buildings(dt);
+        if !self.use_passage() && !self.update_wheels() {
             self.take_control();
         }
         self.update_stance();
@@ -1238,7 +1303,8 @@ impl Game {
         let was_airborne = self.player.airborne;
 
         // Player update (movement, aiming, weapons, firing)
-        let drive = if watching { Some(Drive::default()) } else if self.camera.is_command() { Some(self.drive_player()) } else { self.run_across(dt) };
+        let held = self.held();
+        let drive = if watching { Some(Drive::default()) } else if held.is_some() { held } else if self.camera.is_command() { Some(self.drive_player()) } else { self.run_across(dt) };
         let aim = if self.camera.is_fps() || drive.is_some() { None } else { self.cursor_aim() };
         self.update_targeting();
         let shot = if self.vehicles.driving.is_some() { None } else { self.player.update(dt, &self.input, &self.camera, &self.world, aim, drive) };
@@ -1368,12 +1434,14 @@ impl Game {
 
         self.update_dday(dt);
         self.update_hostiles(dt);
+        self.update_loot(dt);
 
         // Wave-clear bonus
         if self.zombies.wave > self.last_wave {
             self.last_wave = self.zombies.wave;
             self.player.add_reward(100, 50);
-            self.player.grenades = (self.player.grenades + 1).min(Player::MAX_GRENADES);
+            self.player.inventory.add_grenades(1, Player::MAX_GRENADES);
+            self.player.inventory.resupply(2);
         }
         self.storm.on_wave(self.zombies.wave);
         self.storm.update(dt, false, self.player.position, &mut self.camera);
@@ -1382,6 +1450,7 @@ impl Game {
             self.effects.blow_snow(if self.camera.is_command() { self.camera.target } else { self.player.world_pos() });
         }
 
+        self.update_weather(dt);
         self.update_assault(dt, false);
         // Particles & tracers physics
         self.effects.update(dt);
@@ -1539,11 +1608,15 @@ impl Game {
             self.world_changed |= city.stream(&bigcity::View { eye, focus: target, player: self.player.position, push: push + 110.0 * (1.0 - lens), lens, frustum, night });
         }
         self.grow_plants(eye);
+        self.refresh_ground(renderer);
         if std::mem::take(&mut self.world_changed) | std::mem::take(&mut self.editor.redraw) {
             renderer.invalidate_static_shadows();
         }
         let view = if self.cinematic_active() || self.editor.active { self.assault.view() } else { self.gear.on.view() };
         let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space(), view, self.lab.sea());
+        if let Some(made) = self.world.made.as_ref().filter(|_| view != wiel_engine::lighting::View::Thermal) {
+            look = wiel_engine::lighting::SceneLook { view, ..made.plan.look(self.menu.time_of_day, self.storm.flash, !crate::game::models::custom::wet()) };
+        }
         look.lighting.flashlight = self.flashlight(look.lighting.flashlight);
         if self.gear.on == gear::Goggles::Combat && !self.cinematic_active() && !self.editor.active {
             lighting::lift_dark(&mut look.lighting);
@@ -1569,6 +1642,7 @@ impl Game {
         self.world.roof_hidden = covered && self.camera.cinematic.is_none() && !self.camera.is_fps();
         self.look_into_town();
         self.world.render(renderer, self.elapsed);
+        self.render_weather(renderer);
         if self.world.map_id == MapId::AlienHive {
             self.cinematic.render(renderer);
         }
@@ -1591,10 +1665,11 @@ impl Game {
         self.storm.render(renderer);
         self.zombies.render(renderer, &self.world);
         self.allies.render(renderer, &self.world);
+        self.render_loot(renderer);
         self.drones.render(renderer);
         self.civilians.render(renderer);
         self.render_lights(renderer, lit);
-        if !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && !self.insertion.player_hidden() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+        if self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && !self.insertion.player_hidden() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             self.player.render(renderer, &self.camera);
         }
         if self.camera.is_command() && self.player_selected && self.player.alive && !self.world.veiled(self.player.world_pos()) {
@@ -1616,7 +1691,7 @@ impl Game {
                 self.editor.render_note(renderer);
             }
         } else if !self.hide_hud {
-            if self.player.scoped() && self.player.alive && self.camera.is_fps() && self.gear.camera.is_none() && !(self.menu.open || self.shop.open || self.cinematic_active()) {
+            if self.player.scoped() && self.player.alive && self.camera.is_fps() && self.gear.camera.is_none() && !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 hud::scope(renderer, (self.screen_w / self.screen_h).max(0.5), self.player.far_zoom);
             }
             if !self.arrival.active && !self.assault.active && !self.dday.active && !self.touchdown.active {
@@ -1629,10 +1704,10 @@ impl Game {
                     self.input.mouse_pos,
                     self.screen_w,
                     self.screen_h,
-                    self.menu.open || self.shop.open || self.cinematic_active() || self.gear.camera.is_some(),
+                    self.menu.open || self.shop.open || self.bag.open || self.cinematic_active() || self.gear.camera.is_some(),
                 );
             }
-            if !(self.menu.open || self.shop.open || self.cinematic_active()) {
+            if !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 let contacts = hud::Contacts {
                     heading: hud::bearing(self.camera.forward_xz()),
                     time: self.elapsed,
@@ -1649,12 +1724,13 @@ impl Game {
             if self.gear.camera.is_none() {
                 self.render_rts_hud(renderer);
             }
-            if !(self.menu.open || self.shop.open || self.cinematic_active()) {
+            if !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 self.render_targets(renderer);
                 self.render_outpost_hud(renderer);
                 self.render_gear_hud(renderer);
+                self.render_loot_hud(renderer);
             }
-            if !(self.menu.open || self.shop.open || self.cinematic_active()) {
+            if !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 self.editor.render_note(renderer);
             }
         }
@@ -1669,9 +1745,10 @@ impl Game {
             self.player.hp,
             self.player.max_hp,
             [self.drones.count(DroneKind::Gun), self.drones.count(DroneKind::Missile)],
-            self.player.grenades,
+            self.player.inventory.grenades(),
             self.gear.owned,
         );
+        self.render_bag(renderer);
         self.menu.render(renderer, self.cpu_assist);
         renderer.render()
     }
@@ -1772,7 +1849,7 @@ impl Game {
         if self.player.alive && self.player.aboard.is_none() && self.player.world_pos().y < terrain_height(self.player.position.x, self.player.position.y) + 0.8 {
             people.push(self.player.position);
         }
-        people.extend(self.allies.allies.iter().filter(|a| a.seat.is_none()).map(|a| a.pos));
+        people.extend(self.allies.allies.iter().filter(|a| a.seat.is_none() && (self.world.city.is_none() || a.lift < 1.0)).map(|a| a.pos));
         people.extend(self.crowd.list.iter().filter(|c| c.alive()).map(|c| c.pos));
     }
 
@@ -1925,6 +2002,8 @@ impl Game {
             renderer.submit_hud_rect(0.16, 0.922, 0.68, 0.028, [0.03, 0.05, 0.07, 0.55]);
             let keys = if car.kind.rolls() { "W/S ACCELERATE AND BRAKE   A/D STEER   SPACE FULL BRAKE   L LIGHTS   Z SQUAD   ENTER GET OUT" } else if car.kind.flies() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   X EXIT" } else { "W/S THROTTLE   A/D RUDDER   Z SQUAD   X EXIT" };
             draw_text_centered(renderer, keys, 0.5, 0.928, 0.0062, 0.016, [0.92, 0.92, 0.84, 0.9]);
+        } else if self.world.indoors(self.player.world_pos()) {
+            // Nothing to drive in there
         } else if let Some(v) = self.vehicles.near(self.player.position, &self.world) {
             let name = self.vehicles.list[v].spec().name;
             renderer.submit_hud_rect(0.24, 0.105, 0.52, 0.040, [0.03, 0.05, 0.07, 0.55]);
@@ -1952,7 +2031,7 @@ impl Game {
         self.victims.clear();
         // At the wheel it is still in reach, half covered unless it rides a motorcycle.
         let wheels = self.vehicles.driving.map(|v| &self.vehicles.list[v]).filter(|v| v.kind.rolls());
-        if self.player.alive && !self.dday.active && (self.player.aboard.is_none() || wheels.is_some()) {
+        if self.player.alive && !self.dday.active && self.player_climb.is_none() && (self.player.aboard.is_none() || wheels.is_some()) {
             let (radius, exposure) = wheels.map_or((self.player.radius, self.player.exposure()), |v| (v.half_width() + 0.3, if v.kind.shows_driver() { 1.0 } else { 0.45 }));
             let feet = self.player.world_pos().y - terrain_height(self.player.position.x, self.player.position.y);
             let height = if wheels.is_some() { 0.0 } else { feet };
@@ -1961,7 +2040,7 @@ impl Game {
         }
         for i in 0..self.allies.allies.len() {
             let a = &self.allies.allies[i];
-            if a.is_up() && a.seat.is_none() {
+            if a.is_up() && a.seat.is_none() && a.climbing.is_none() {
                 self.prey.push(self.ally_prey(i));
                 self.victims.push(Victim::Ally(i));
             }
@@ -2191,7 +2270,7 @@ impl Game {
             let Some(center) = self.selected_center() else { return };
             let near = |a: &allies::Ally| a.pos.distance_squared(center);
             let list = &mut self.allies.allies;
-            let Some(i) = (0..list.len()).filter(|&i| list[i].selected && list[i].is_up() && list[i].seat.is_none() && list[i].boarding.is_none()).min_by(|&a, &b| near(&list[a]).total_cmp(&near(&list[b]))) else { return };
+            let Some(i) = (0..list.len()).filter(|&i| list[i].selected && list[i].is_up() && list[i].seat.is_none() && list[i].climbing.is_none() && list[i].boarding.is_none()).min_by(|&a, &b| near(&list[a]).total_cmp(&near(&list[b]))) else { return };
             self.player.trade_places(&mut list[i]);
         }
         self.allies.split_group();
@@ -2516,15 +2595,16 @@ impl Game {
     fn drive_player(&mut self) -> Drive {
         let at = self.player.position;
         let feet = self.player.world_pos();
-        let rise = if self.world.town.is_some() { (feet.y - self.player_order_y).abs() * 2.0 } else { 0.0 };
+        let rise = if self.world.town.is_some() || self.player_order_y > 2.0 || self.world.indoors(feet) { (feet.y - self.player_order_y).abs() * 2.0 } else { 0.0 };
         let left = self.player_order.map_or(0.0, |g| g.distance(at).max(rise));
         if left < 0.35 {
             self.player_order = None;
         }
-        let dir = self.player_order.map_or(Vec2::ZERO, |g| self.nav.steer_to(feet, Vec3::new(g.x, self.player_order_y, g.y)));
+        let through = self.climb_to_order();
+        let dir = through.or(self.player_order.map(|g| self.nav.steer_to(feet, Vec3::new(g.x, self.player_order_y, g.y)))).unwrap_or_default();
         let muzzle = self.player.world_pos() + Vec3::Y * 1.35;
         let range = self.player.inventory.active_stats().range.min(28.0);
-        let near = if self.world.town.is_some() { self.zombies.find_in_sight(muzzle, range, |p| self.world.in_sight(muzzle, p)) } else { self.zombies.find_nearest_alive(at, range) };
+        let near = if self.world.town.is_some() || self.world.indoors(feet) { self.zombies.find_in_sight(muzzle, range.hypot((feet.y - terrain_height(at.x, at.y)) * 1.5).min(80.0), |p| self.world.in_sight(muzzle, p)) } else { self.zombies.find_nearest_alive(at, range) };
         let aim = near.map(|i| self.zombies.aim_point(i, Zone::Torso)).filter(|&p| {
             let to = p - muzzle;
             let d = to.length().max(0.01);
@@ -2766,7 +2846,7 @@ impl Game {
                         if let Some(g) = self.pick_ground() {
                             let ray = self.cursor_ray();
                             let chest = self.player.world_pos() + Vec3::Y * 0.9 - ray.origin;
-                            let tall = self.world.town.is_some();
+                            let tall = self.world.has_floors();
                             let close = if tall { (chest - ray.dir * chest.dot(ray.dir)).length() < 0.8 } else { g.distance(self.player.position) < near.min(1.2) };
                             let me = command && self.player.aboard.is_none() && close;
                             let found = !me && if tall { self.allies.select_near_ray(&self.world, &ray, near.min(1.1), shift) } else { self.allies.select_near_world(g, near, shift) };
@@ -2819,8 +2899,11 @@ impl Game {
         }
         let hostile = || { let r = self.cursor_ray(); command && self.zombies.trace(r.origin, r.dir, 140.0).is_some() };
         let inside = if ordered && !boarded && (lead || troops) && !hostile() { self.pick_inside() } else { None };
+        let roof = if ordered && !boarded && (lead || troops) && !hostile() { self.pick_roof() } else { None };
         if let Some(target) = inside {
             self.order_inside(target, lead);
+        } else if let Some(target) = roof {
+            self.order_roof(target, lead);
         } else if ordered && !boarded && (lead || troops) {
             if let Some(g) = self.order_target() {
                 let g = self.world.resolve_circle(g, 0.5);
@@ -2961,6 +3044,7 @@ impl Game {
             self.lab.render_hud(renderer);
         }
         self.render_vehicle_hud(renderer);
+        self.render_passage_hud(renderer);
         if self.jets.any() && self.vehicles.driving.is_none() && !self.camera.is_command() {
             draw_text_centered(renderer, if self.jets.active { "J: FIGHTERS ON PATROL (ORDER TO LAND)" } else { "J: FIGHTERS LANDED (ORDER TO TAKE OFF)" }, 0.5, 0.900, 0.0062, 0.016, [0.62, 0.92, 1.0, 0.8]);
         }

@@ -7,7 +7,7 @@
 
 use glam::{Vec2, Vec3};
 
-use crate::game::allies::{Ally, Leader, Role, Vital};
+use crate::game::allies::{ALLY_ROOF, ALLY_ROOF_RANGE, Ally, Leader, Role, Vital};
 use crate::game::ballistics::Zone;
 use crate::game::cover::{self, Search, Spot};
 use crate::game::models::terrain_height;
@@ -327,7 +327,11 @@ impl Squad {
             let s = senses::soldier(a.weapon);
             let mut sight = beach.unwrap_or(s.sight);
             // From high up they see farther.
-            if a.lift > 2.5 {
+            let above = world.city.is_some() && (a.lift > ALLY_ROOF || world.indoors(a.feet()));
+            if above {
+                // From a roof the whole street is in reach.
+                sight = sight.hypot(a.lift * 1.5).min(ALLY_ROOF_RANGE.max(s.sight));
+            } else if a.lift > 2.5 {
                 sight *= 1.3;
             }
             let eye = a.feet() + Vec3::Y * (1.5 - 0.42 * a.crouch - 1.1 * a.prone);
@@ -339,7 +343,7 @@ impl Squad {
             zombies.for_each_within(a.pos, sight, |h, d| {
                 let at = zombies.position(h);
                 let heard = d < 11.0 && zombies.velocity(h).length_squared() > 0.5;
-                if !(warned || heard || beach.is_some() || senses::in_view(&s, ahead, at - a.pos, d)) {
+                if !(warned || heard || above || beach.is_some() || senses::in_view(&s, ahead, at - a.pos, d)) {
                     return;
                 }
                 let mut score = d;
@@ -536,7 +540,7 @@ impl Squad {
         }
         // 4. Cover, for whoever has none. Unseen, nobody runs around.
         let Some(threat) = self.threat.filter(|_| self.calm < CALM && !self.holds_fire()) else { return };
-        if a.lift != 0.0 || world.town.as_ref().is_some_and(|t| t.inside(a.feet()).is_some()) || a.brain.manual {
+        if a.lift != 0.0 || world.city.is_some() && world.indoors(a.feet()) || world.town.as_ref().is_some_and(|t| t.inside(a.feet()).is_some()) || a.brain.manual {
             return;
         }
         let up = allies.iter().filter(|o| o.ready()).count();

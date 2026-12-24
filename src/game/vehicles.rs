@@ -276,7 +276,7 @@ impl Vehicle {
     }
 
     /// Distance from `p` to the hull, on the ground plane.
-    fn gap(&self, p: Vec2) -> f32 {
+    pub(super) fn gap(&self, p: Vec2) -> f32 {
         let d = self.local(p);
         let (half, back, front) = self.spec().body;
         Vec2::new((d.x.abs() - half).max(0.0), (d.y - front).max(back - d.y).max(0.0)).length()
@@ -498,6 +498,18 @@ pub struct Vehicles {
 }
 
 impl Vehicles {
+    /// Leaves an empty one at `at`.
+    pub fn park(&mut self, kind: VehicleKind, at: Vec2, yaw: f32) {
+        // The kinds that roll do not say which model they are.
+        match kind {
+            VehicleKind::Humvee => self.leave(MeshId::Humvee, at, yaw),
+            VehicleKind::Motorcycle => self.leave(MeshId::Motorcycle, at, yaw),
+            VehicleKind::Rover => self.leave(MeshId::Rover, at, yaw),
+            VehicleKind::Apc => self.leave(MeshId::Apc, at, yaw),
+            _ => self.list.push(Vehicle::new(kind, at, yaw)),
+        }
+    }
+
     pub fn reset(&mut self, map: MapId, allies: &mut AllyManager) {
         self.list.clear();
         self.driving = None;
@@ -773,7 +785,10 @@ impl Vehicles {
                 mine.then_some(controls)
             };
             let effort = driven.map_or(0.0, |c| c.forward.abs().max(c.lift.abs()));
-            v.fuel = (v.fuel - wheels::BURN * effort * dt).max(0.0);
+            // Only what the player drives on wheels: nobody is left hanging in the air or halfway through an order.
+            if mine && v.kind.rolls() {
+                v.fuel = (v.fuel - wheels::BURN * effort * dt).max(0.0);
+            }
             let driven = driven.filter(|_| v.fuel > 0.0);
             if v.kind.rolls() {
                 v.roll_on(dt, driven, world);

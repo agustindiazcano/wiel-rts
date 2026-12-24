@@ -64,6 +64,8 @@ pub struct StormDirector {
     /// Bolts so far.
     pub strikes: u32,
     next_bolt: f32,
+    /// Mean seconds between the bolts of a map made in the editor.
+    pub wild: Option<f32>,
     scripted_idx: usize,
     rng: u32,
     stage: usize,
@@ -82,6 +84,7 @@ impl StormDirector {
             bolt_age: BOLT_LIFE,
             strikes: 0,
             next_bolt: 6.0,
+            wild: None,
             scripted_idx: 0,
             rng: 0x9E37_79B9,
             stage: 0,
@@ -149,7 +152,7 @@ impl StormDirector {
 
     /// Advances the storm. While the cinematic plays it drives the camera; returns true on hand-off.
     pub fn update(&mut self, dt: f32, skip: bool, player: Vec2, camera: &mut TacticalCamera) -> bool {
-        if !self.enabled {
+        if !self.enabled && self.wild.is_none() {
             self.flash = 0.0;
             return false;
         }
@@ -180,11 +183,11 @@ impl StormDirector {
                 camera.cinematic = None;
                 finished = true;
             }
-        } else {
-            self.storm = 1.0;
+        } else if self.enabled || self.wild.is_some() {
+            self.storm = self.enabled as u32 as f32;
             self.next_bolt -= dt;
             if self.next_bolt <= 0.0 {
-                self.next_bolt = 5.0 + self.rand01() * 6.0;
+                self.next_bolt = self.wild.unwrap_or(8.0) * (0.625 + 0.75 * self.rand01());
                 let a = self.rand01() * std::f32::consts::TAU;
                 let d = 14.0 + self.rand01() * 30.0;
                 self.strike(player + Vec2::new(a.cos(), a.sin()) * d);
@@ -269,9 +272,28 @@ impl StormDirector {
         Some((STAGE_NAMES[self.stage], a))
     }
 
+    /// Emissive segments and one strong light.
+    fn render_bolt(&self, renderer: &mut Renderer) {
+        if self.bolt_age < BOLT_LIFE {
+            let k = self.flash;
+            for s in 0..BOLT_POINTS - 1 {
+                let (a, b) = (self.bolt[s], self.bolt[s + 1]);
+                let d = b - a;
+                let len = d.length();
+                let rot = Quat::from_rotation_arc(Vec3::Y, d / len.max(1e-4));
+                let mid = (a + b) * 0.5;
+                let w = 0.45 * (1.0 - s as f32 / BOLT_POINTS as f32 * 0.5);
+                let m = Mat4::from_scale_rotation_translation(Vec3::new(w, len * 1.04, w), rot, mid);
+                renderer.submit(MeshId::Box, InstanceRaw::new(m, [0.78, 0.84, 1.0, 1.0 + 5.0 * k]), mid, len);
+            }
+            let foot = self.bolt[BOLT_POINTS - 1] + Vec3::Y * 6.0;
+            renderer.push_point_light(foot, 46.0, [0.72, 0.80, 1.0], 6.0 * k);
+        }
+    }
+
     pub fn render(&self, renderer: &mut Renderer) {
         if !self.enabled {
-            return;
+            return self.render_bolt(renderer);
         }
         let t = if self.active { self.t } else { 1.0e4 };
 
@@ -305,22 +327,7 @@ impl StormDirector {
             }
         }
 
-        // Lightning bolt: emissive segments + one strong point light.
-        if self.bolt_age < BOLT_LIFE {
-            let k = self.flash;
-            for s in 0..BOLT_POINTS - 1 {
-                let (a, b) = (self.bolt[s], self.bolt[s + 1]);
-                let d = b - a;
-                let len = d.length();
-                let rot = Quat::from_rotation_arc(Vec3::Y, d / len.max(1e-4));
-                let mid = (a + b) * 0.5;
-                let w = 0.45 * (1.0 - s as f32 / BOLT_POINTS as f32 * 0.5);
-                let m = Mat4::from_scale_rotation_translation(Vec3::new(w, len * 1.04, w), rot, mid);
-                renderer.submit(MeshId::Box, InstanceRaw::new(m, [0.78, 0.84, 1.0, 1.0 + 5.0 * k]), mid, len);
-            }
-            let foot = self.bolt[BOLT_POINTS - 1] + Vec3::Y * 6.0;
-            renderer.push_point_light(foot, 46.0, [0.72, 0.80, 1.0], 6.0 * k);
-        }
+        self.render_bolt(renderer);
 
         // Stage I: the humanoid column marching on the line.
         if self.active && t >= T_COLUMN {

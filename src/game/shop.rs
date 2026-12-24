@@ -8,6 +8,7 @@ use crate::game::allies::Role;
 use crate::game::ids::MapId;
 use crate::game::drones::{DroneKind, MAX_EACH};
 use crate::game::gear::GOGGLES;
+use crate::game::items::ItemKind;
 use crate::game::player::Player;
 use crate::game::weapons::{Inventory, WeaponKind};
 
@@ -23,6 +24,11 @@ pub fn drone_cost(kind: DroneKind) -> u32 {
         DroneKind::Gun => 250,
         DroneKind::Missile => 400,
     }
+}
+
+/// Three more magazines for a weapon.
+pub fn mags_cost(w: WeaponKind) -> u32 {
+    15 + w.stats().cost / 10
 }
 
 /// Left column: weapons. Right column: soldiers, drones, support and goggles.
@@ -322,6 +328,7 @@ impl ShopMenu {
             let equipped = inv.active == kind;
             let is_selected = self.selected == i;
             let affordable = gold >= stats.cost;
+            let room = owned || inv.pack.spot_for(ItemKind::Weapon(kind)).is_some();
 
             let (bx, by, bw, bh) = Self::button_rect(i);
             let accent = if is_selected {
@@ -391,11 +398,14 @@ impl ShopMenu {
             // Status / cost badge on right
             buf.clear();
             let status_col = if equipped {
-                let _ = buf.write_str("EQUIPPED");
+                let _ = write!(&mut buf, "EQUIPPED   3 MAGS {}G", mags_cost(kind));
                 col_equipped
             } else if owned {
                 let _ = buf.write_str("OWNED (EQUIP)");
                 col_owned
+            } else if !room {
+                let _ = buf.write_str("NO ROOM");
+                col_cant_afford
             } else {
                 let _ = write!(&mut buf, "{}G", stats.cost);
                 if affordable { col_gold } else { col_cant_afford }

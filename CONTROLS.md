@@ -54,7 +54,9 @@ Unseen, the squad crouches and holds its fire until somebody is found. The groun
 | Aim | Mouse |
 | Fire | Left click |
 | Sights (first person) | Right click |
-| Reload | `R` |
+| Reload, if you have a magazine left for that weapon | `R` |
+| Take what is on the ground, or search a body | `H` |
+| Inventory | `I` |
 | Hand grenade | `G` (with no soldiers selected) |
 | Knife strike, which pushes back | `F` (in first person, with no soldiers selected) |
 | Choose a weapon | `1` to `9` and `0` |
@@ -97,7 +99,30 @@ On OMAHA BEACH the same keys carry weapons from 1944:
 
 The shop on that map also has naval fire on the nearest nest or cannon (260) and a smoke screen (90), instead of drones and goggles.
 
-You start with 3 hand grenades and carry 6 at most; each wave gives you one and the shop sells 3 for 60 gold. The soldiers of the squad stab and push back whoever gets close to them on their own, and then keep firing. They reload by themselves and never run out of ammo; enemy soldiers have to reload too. In the command view, your character also defends itself.
+You start with 3 hand grenades and carry 6 at most; each wave gives you one and the shop sells 3 for 60 gold. The soldiers of the squad stab and push back whoever gets close to them on their own, and then keep firing. While nobody controls them, they reload by themselves and never run out of ammo; enemy soldiers have to reload too. In the command view, your character also defends itself.
+
+## Inventory (`I`)
+Every unit has a backpack of 10 by 7 cells: yours, those of the squad, and those that enemy soldiers and some of the infected leave when they die. Each thing takes up cells and weighs. With more than 40 kg on, a unit cannot run or dash and walks slower. The battle stops while the screen is open.
+
+| Action | Control |
+|---|---|
+| Open or close | `I` (`Esc` also closes) |
+| Move something inside a backpack, or to the other one | Drag |
+| Turn it while you drag | `R` |
+| Pass it to the other side | Right click, or `F` |
+| Take the weapon in hand, heal or refuel | Double click, or `Enter` |
+| Leave it on the ground | `X`, or drag it out of the screen |
+| Take everything from the other side | `T` |
+| Next unit of the squad / next body, bag or soldier at hand | `A` `D` / `Q` `E` |
+
+In the command view, `I` opens the backpack of the selected soldier, or shows the bag or body under the cursor. From far away you can only look: somebody has to go there to take things.
+
+- **Magazines**: what you control spends them. `R` puts in the fullest one and keeps the rounds left in the old one. Pressing `Enter` in the shop on the weapon you have in hand buys 3 more; each wave gives you 2.
+- **Weapons**: a new one needs room. Nobody alive can be left without a weapon, and the soldiers you do not control only fire weapons with bullets.
+- **Bandage** (25 HP), **medkit** (70 HP) and **ration** (stamina and 10 HP). A medkit in the backpack of a wounded soldier raises them.
+- **Jerry can**: 20 liters, half a tank. Use it next to a vehicle.
+
+There are weapons, supplies and jerry cans around the start of every map, except on OPEN SEA and in the labs.
 
 ## Flashlight, goggles and bodycam
 | Action | Control |
@@ -153,6 +178,16 @@ With one right click, crouched or prone soldiers advance in that stance. They st
 
 In third person, the floors above you are not drawn while you are inside. In the command view they are hidden with `Page Down`, so you can select soldiers and send them to a floor inside. From one floor above the ground upward, soldiers see 30% farther. Enemies climb the stairs too.
 
+## Buildings (BIG CITY)
+| Action | Control |
+|---|---|
+| Go in, and climb the stairs | Walking, through the door with a lamp over it |
+| Take the lift, or go out to the roof and back | `Enter` where the text says so |
+| Send the selected soldiers to a flat roof | Right click on the roof (in first person, `F`) |
+| Bring them down | Any order to the street, or `G` |
+
+Soldiers sent to a roof go in by the door, are out of sight while they climb and come out on top; the taller the building, the longer it takes. They spread along the closest edge, see and shoot much farther from there, and nothing bites them. With `Enter` you can take control of one of them. The squad follows you in, up the stairs and in the lift. Houses, warehouses, the exchange and the glass tower have no flat roof. Enemies do not go into these buildings, and no orders can be given to a floor or a window.
+
 ## Cars, trucks and motorcycles (BIG CITY, WALL STREET, NEON SQUARE and TOWN)
 | Action | Control |
 |---|---|
@@ -165,7 +200,7 @@ In third person, the floors above you are not drawn while you are inside. In the
 | Look around and up, up to the sky | Right click + drag |
 | Camera over the hood or the handlebar | `C` |
 
-After looking around, the camera goes back behind the vehicle by itself after 2 seconds, only if it is moving. The red rear lights turn on when braking and in reverse. In the command view, a vehicle sent with right click goes along the street, facing forward, and only reverses to position itself; it brakes for or dodges whatever gets in its way. Running someone over hurts them, depending on speed. Inside a car you can still be hit, but less than on a motorcycle. You cannot shoot while driving. The fuel is shown at the top and for now it does not go down. When the game restarts, each vehicle goes back to its place.
+After looking around, the camera goes back behind the vehicle by itself after 2 seconds, only if it is moving. The red rear lights turn on when braking and in reverse. In the command view, a vehicle sent with right click goes along the street, facing forward, and only reverses to position itself; it brakes for or dodges whatever gets in its way. Running someone over hurts them, depending on speed. Inside a car you can still be hit, but less than on a motorcycle. You cannot shoot while driving. The fuel is shown at the top: a tank lasts ten minutes at full throttle, and a jerry can fills half of it (see Inventory). When the game restarts, each vehicle goes back to its place.
 
 ## Construction (RED MESA and TERRAFORMATION)
 | Action | Control |
@@ -216,6 +251,26 @@ It does not work on BIG CITY, RED MESA or TERRAFORMATION.
 | Undo / redo | `Ctrl` + `Z` / `Ctrl` + `Y` |
 | Save | `Ctrl` + `S` |
 | Camera | `W` `A` `S` `D`, wheel and middle button |
+
+## Your own maps (`Esc` → `MY MAPS`)
+
+There are eight places. An empty one asks for size, terrain, ground and variant (`Left`/`Right` change them) and opens the editor on the new map. A saved one offers `PLAY`, `EDIT` and `START OVER WITH A NEW MAP`, which keeps the previous file as `.bak`.
+
+On these maps the editor also has tabs above the bar: `TERRAIN`, `WATER`, `TEXTURE`, `SKY`, `LIGHT`, `WEATHER`, `UNITS` and `FX`.
+| Action | Control |
+|---|---|
+| Raise, lower, smooth, level or roughen the ground | `TERRAIN`: choose a tool, hold the click and drag |
+| Lakes, rivers and dry land | `WATER`: hold the click and drag |
+| Sea | `WATER` → `SEA`: a click makes sea from there to the closest side of the map |
+| Raise or lower all the water | `WATER` → `WATER UP` / `WATER DOWN` |
+| Paint the ground / the whole map | `TEXTURE`: drag / `F` |
+| Size / strength of the brush | `+` `-` / `Shift` with `+` `-` |
+| Change a setting (sky, light, weather, season, wind, waves...) | Click on it; right click goes back |
+| Place a unit, a fire or a lamp | Click on the bar and click on the map |
+| Move, turn or delete a unit | Drag, `Q` / `E`, `Del` |
+| Drop the tool | Right click on the map |
+
+In `UNITS`, `YOU START` is where you begin (one per map: placing it again moves it) and `WAVE ENTRY` where the waves come from. Without entries they come from any place that can reach you; without a squad you get four soldiers.
 
 ## Labs (`Esc` → `LABS`)
 | Key | PHYSICS LAB | WATER LAB |
