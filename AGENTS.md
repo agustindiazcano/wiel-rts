@@ -1,172 +1,180 @@
-# AGENTS.md — Wiel RTS (el JUEGO)
+# AGENTS.md — Wiel RTS (the GAME)
 
-> **Este repositorio es el juego, no el motor.** El motor es [Wiel Engine](https://github.com/agustindiazcano/wiel-engine) y entra como dependencia, fijada a una etiqueta en `Cargo.toml`. "Wiel RTS" es un nombre clave: el juego todavía no tiene nombre definitivo.
+> **This repository is the game, not the engine.** The engine is [Wiel Engine](https://github.com/agustindiazcano/wiel-engine) and comes in as a dependency, pinned to a tag in `Cargo.toml`. "Wiel RTS" is a code name: the game does not have a final name yet.
 
-| | Juego: `wiel-rts` (acá) | Motor: `wiel-engine` |
+| | Game: `wiel-rts` (here) | Engine: `wiel-engine` |
 |---|---|---|
-| Qué es | Ejecutable `wiel_rts` | Librería Rust `wiel_engine` |
-| Qué va | Mapas, modelos, enemigos, armas, vehículos, cinemáticas, menús, sonidos, sandbox | Render, shaders, luces, sombras, LOD, constructor de mallas, importador glTF, cámara, entrada, audio, partículas |
-| Regla | No copia código del motor: pide el cambio allá | No puede nombrar mapas, unidades ni reglas de este juego |
+| What it is | Executable `wiel_rts` | Rust library `wiel_engine` |
+| What goes in it | Maps, models, enemies, weapons, vehicles, cinematics, menus, sounds, sandbox | Rendering, shaders, lights, shadows, LOD, mesh builder, glTF importer, camera, input, audio, particles |
+| Rule | Does not copy engine code: request the change there | Cannot name maps, units or rules of this game |
 
-**Cómo decidir dónde va un cambio**: si le serviría a otro juego distinto, va en el motor. Si no, va acá.
+**How to decide where a change goes**: if it would be useful to a different game, it goes in the engine. If not, it goes here.
 
-### Trabajar con el motor local
-Para probar cambios del motor sin publicarlos, clonar los dos repos y compilar así (el cambio no se guarda en ningún archivo):
+## Language: Everything in English
+Everything written in this repository is in English, whatever language the conversation with the author is in:
+- Text shown by the game: HUD, menus, shop, captions, signs on the maps, names of units and vehicles.
+- Code, identifiers, comments, tests, console messages and sandbox scripts.
+- Documentation (`README.md`, `AGENTS.md`, `CONTROLS.md`, `PENDING.md`, `LASTCONTEXT.md` and any other), file names, branches, commits and pull requests.
+
+If you find text in another language, translate it. Proper names are kept.
+
+### Working with a local engine
+To try engine changes without publishing them, clone both repos and build like this (the change is not saved in any file):
 ```sh
 cargo build --profile iter --config "patch.'https://github.com/agustindiazcano/wiel-engine'.wiel_engine.path='../engine-test'"
 ```
-La ruta es la carpeta donde está clonado el motor; en la PC del autor es `../engine-test`. Eso puede modificar `Cargo.lock`: no commitearlo así. Cuando el cambio está listo, se sube al motor con una etiqueta nueva y acá se actualiza `tag` en `Cargo.toml`.
+The path is the folder where the engine is cloned; on the author's PC it is `../engine-test`. This can modify `Cargo.lock`: do not commit it like that. When the change is ready, it is pushed to the engine with a new tag and `tag` is updated here in `Cargo.toml`.
 
-## Protocolo Obligatorio de Inicio y Cierre de Sesión
-1. **Al iniciar CUALQUIER sesión**: leer [PENDING.md](PENDING.md) y [LASTCONTEXT.md](LASTCONTEXT.md) antes de planificar o tocar código.
-2. **Al cerrar un hito o sesión**: actualizar los dos.
+## Mandatory Session Start and End Protocol
+1. **When starting ANY session**: read [PENDING.md](PENDING.md) and [LASTCONTEXT.md](LASTCONTEXT.md) before planning or touching code.
+2. **When closing a milestone or session**: update both.
 
-## Contexto
-**Wiel RTS** es un juego táctico 3D estilo *Men of War*: se maneja a un soldado en tercera o primera persona, o a toda la escuadra desde la vista de comando. Tiene dieciséis mapas, dos laboratorios, de física y de agua (`Esc` → `LABS`), vehículos, drones y cinemáticas. Tiene que correr bien en PCs de bajos recursos. El ejecutable (`target/release/wiel_rts.exe`) es autocontenido: modelos, texturas y sonidos van adentro.
+## Context
+**Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has sixteen maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
 
-`TOASTER` y `PHOTOREAL` son los dos modos gráficos del motor: el rápido y el detallado.
+`TOASTER` and `PHOTOREAL` are the engine's two graphics modes: the fast one and the detailed one.
 
-## Arquitectura
+## Architecture
 ```text
-src/main.rs              # Event loop winit 0.30, opciones de línea de comandos, telemetría en la ventana
+src/main.rs              # winit 0.30 event loop, command-line options, telemetry in the window
 src/game/
-├── ids.rs               # MapId y MeshId
-├── content.rs           # Registro de rigs, criaturas y personajes en el motor
-├── lighting.rs          # Luz y cielo de cada mapa
-├── models.rs            # MeshId -> generador y propiedades (LOD, sombra, agua) + tests de presupuesto y winding
-├── models/              # assets (glTF embebidos), soldier, officer, carbine, weapons, arms (escopeta, lanzadores, revólver, francotirador, cuchillo, granada), zombie, xeno, props, dropship, terrain,
+├── ids.rs               # MapId and MeshId
+├── content.rs           # Registers rigs, creatures and characters in the engine
+├── lighting.rs          # Light and sky of each map
+├── models.rs            # MeshId -> generator and properties (LOD, shadow, water) + budget and winding tests
+├── models/              # assets (embedded glTF), soldier, officer, carbine, weapons, arms (shotgun, launchers, revolver, sniper rifle, knife, grenade), zombie, xeno, props, dropship, terrain,
 │                        #   vehicles, carrier, jungle, antarctica, city, beasts, refinery, drones, fortress, flak, jets, landing,
-│                        #   downtown (edificios de WALL STREET), traffic (autos, Humvee, camión), checkpoint (fortín y control), lettering (letras y carteles),
-│                        #   bigcity (casas, puerto, parque, trazado de barrios), far (versiones simples de edificios), city_meshes (mallas derivadas, después de MeshId)
-│                        #   town (planos y mallas de los edificios de TOWN, topadora)
-├── shaders/             # anim_zombie, anim_xeno, anim_beast (animate() de cada rig)
-├── mod.rs               # Orquestación de juego, controles y loop
-├── world.rs             # Mapas: EARTH OUTPOST, LV-426, NEON SQUARE, BLACKSTORM, LV-2, OPEN SEA, LOST VALLEY, ANTARCTICA, FORTRESS ISLAND, WALL STREET, BIG CITY (con gente o desierta), TOWN, RED MESA, TERRAFORMATION y OMAHA BEACH (world/normandy.rs) (world/town.rs: pisos, escaleras, ventanas y qué interiores se dibujan; world/city.rs, blackstorm.rs, refinery.rs, carrier.rs, jungle.rs, antarctica.rs, fortress.rs, wallstreet.rs, bigcity.rs); world/hull.rs: cajas de todo lo que rueda, para pisarlo, treparlo y esquivarlo; world/edit.rs: cambios del editor sobre los objetos
-│                        #   world/open.rs: los dos mapas abiertos, su vegetación por bloques y la planta de la colmena; world/built.rs: lo construido, con puertas e interiores
-├── build.rs             # Modo construcción: estructuras, obras, torretas, minas y portones
-├── crew.rs              # Obreros: ingenieros, androides y personal de la colonia
-├── nests.rs             # Cámaras de la colmena de TERRAFORMATION: quién vive en cada una
-├── outpost.rs           # Une lo anterior con el juego: teclas, disparos de torretas, salas y HUD
-├── touchdown.rs         # Cinemática de TERRAFORMATION: la nave grande y sus dos escoltas
-├── cinematic.rs         # Cinemática de aterrizaje del dropship en LV-426
-├── arrival.rs           # Cinemática de LV-2: nave nodriza, colonia, refinería
-├── assault.rs           # Asalto nocturno a FORTRESS ISLAND (182 s): tomas, actores, AC-130, visión nocturna y térmica, paracaidistas; después, blindados de apoyo
-├── dday.rs              # Batalla de OMAHA BEACH, la misma en la cinemática (59 s) y al jugar: tandas de lanchas, infantería por etapas, cañones de 88, relevos de los nidos, morteros, fuego naval y humo
-│                        #   modelos en models/normandy.rs (terreno, lanchas, búnkeres, obstáculos) y models/ww2.rs (armas, cascos y correajes de 1944)
-├── jets.rs              # Cazas de despegue vertical y su circuito (OPEN SEA y FORTRESS ISLAND)
-├── flak.rs              # Baterías antiaéreas
-├── munitions.rs         # Granadas de mano, de 40 mm y misiles guiados del jugador
-├── ordnance.rs          # Trazadoras, cohetes, misiles, contramedidas, explosiones y humo
-├── track.rs             # Trayectorias suaves por puntos con tiempo
-├── insertion.rs         # Llegada del escuadrón en dos helicópteros (`plan` por mapa)
-├── vehicles.rs          # Black Hawk, Little Bird, V-22 y lancha: manejo, piloto automático y escuadra a bordo (OPEN SEA)
-│                        #   vehicles/wheels.rs: autos, camiones y motos, y cómo se toma uno estacionado; vehicles/streets.rs: camino por las calles de BIG CITY
-├── gear.rs              # Linternas, visores y bodycam
-├── sea_route.rs         # Rutas de la lancha alrededor del portaaviones y las islas
-├── traffic.rs           # Tránsito de BIG CITY: carriles, semáforos, frenado y sobrepaso
-├── crowd.rs             # Peatones de BIG CITY: veredas, sendas peatonales, huida y aspecto al azar (models/passerby.rs)
-├── civilians.rs         # Civiles de LV-2 y evento de contaminación
-├── ballistics.rs        # Zonas de impacto (cabeza, torso, piernas)
-├── nav.rs               # Búsqueda de caminos con campos de flujo compartidos; en TOWN, por pisos y escaleras (nav/floors.rs); en BIG CITY, ventanas de 288 m y rutas de esquina a esquina
-├── lab.rs               # PHYSICS LAB y WATER LAB: experimentos, teclas y HUD (lab/solver.rs: solver experimental con flotación; lab/water.rs: olas, corriente y remolino; models/lab.rs, models/water_lab.rs, world/lab.rs, world/water_lab.rs). El resto del juego no los usa
-├── editor.rs            # Editor de mapas: selección, transformaciones, deshacer y HUD (editor/palette.rs: modelos; editor/file.rs: archivo guardado)
-├── drones.rs            # Drones artillado y de misiles
-├── hud.rs               # Brújula y detector de movimiento
-├── blackstorm.rs        # Operación Blackstorm: cinemática, tormenta, rayos y estadios de máquinas
-├── console.rs           # Consola sandbox para agentes (scripts / stdin / capturas / bench)
-├── allies.rs            # Escuadrón aliado IA + selección y órdenes RTS
+│                        #   downtown (WALL STREET buildings), traffic (cars, Humvee, truck), checkpoint (small fort and checkpoint), lettering (letters and signs),
+│                        #   bigcity (houses, harbor, park, district layout), far (simple versions of buildings), city_meshes (derived meshes, after MeshId)
+│                        #   town (plans and meshes of the TOWN buildings, bulldozer)
+├── shaders/             # anim_zombie, anim_xeno, anim_beast (animate() of each rig)
+├── mod.rs               # Game orchestration, controls and loop
+├── world.rs             # Maps: EARTH OUTPOST, LV-426, NEON SQUARE, BLACKSTORM, LV-2, OPEN SEA, LOST VALLEY, ANTARCTICA, FORTRESS ISLAND, WALL STREET, BIG CITY (with people or deserted), TOWN, RED MESA, TERRAFORMATION and OMAHA BEACH (world/normandy.rs) (world/town.rs: floors, stairs, windows and which insides are drawn; world/city.rs, blackstorm.rs, refinery.rs, carrier.rs, jungle.rs, antarctica.rs, fortress.rs, wallstreet.rs, bigcity.rs); world/hull.rs: boxes of everything on wheels, to stand on, climb and dodge it; world/edit.rs: the editor's changes to objects
+│                        #   world/open.rs: the two open maps, their vegetation by blocks and the floor plan of the hive; world/built.rs: what has been built, with doors and interiors
+├── build.rs             # Construction mode: structures, building sites, turrets, mines and gates
+├── crew.rs              # Workers: engineers, androids and colony staff
+├── nests.rs             # Chambers of the TERRAFORMATION hive: who lives in each one
+├── outpost.rs           # Joins the above with the game: keys, turret fire, rooms and HUD
+├── touchdown.rs         # TERRAFORMATION cinematic: the big ship and its two escorts
+├── cinematic.rs         # Dropship landing cinematic on LV-426
+├── arrival.rs           # LV-2 cinematic: mothership, colony, refinery
+├── assault.rs           # Night assault on FORTRESS ISLAND (182 s): shots, actors, AC-130, night and thermal vision, paratroopers; afterwards, supporting armor
+├── dday.rs              # Battle of OMAHA BEACH, the same in the cinematic (59 s) and when playing: waves of boats, infantry by stages, 88 mm guns, replacements for the nests, mortars, naval fire and smoke
+│                        #   models in models/normandy.rs (terrain, boats, bunkers, obstacles) and models/ww2.rs (1944 weapons, helmets and webbing)
+├── jets.rs              # Vertical takeoff fighters and their circuit (OPEN SEA and FORTRESS ISLAND)
+├── flak.rs              # Anti-aircraft batteries
+├── munitions.rs         # The player's hand grenades, 40 mm grenades and guided missiles
+├── ordnance.rs          # Tracers, rockets, missiles, countermeasures, explosions and smoke
+├── track.rs             # Smooth paths through timed points
+├── insertion.rs         # Arrival of the squad in two helicopters (`plan` per map)
+├── vehicles.rs          # Black Hawk, Little Bird, V-22 and boat: handling, autopilot and squad on board (OPEN SEA)
+│                        #   vehicles/wheels.rs: cars, trucks and motorcycles, and how a parked one is taken; vehicles/streets.rs: route along the streets of BIG CITY
+├── gear.rs              # Flashlights, goggles and bodycam
+├── sea_route.rs         # Routes of the boat around the carrier and the islands
+├── traffic.rs           # BIG CITY traffic: lanes, traffic lights, braking and overtaking
+├── crowd.rs             # BIG CITY pedestrians: sidewalks, crosswalks, fleeing and random looks (models/passerby.rs)
+├── civilians.rs         # LV-2 civilians and contamination event
+├── ballistics.rs        # Hit zones (head, torso, legs)
+├── nav.rs               # Pathfinding with shared flow fields; on TOWN, by floors and stairs (nav/floors.rs); on BIG CITY, 288 m windows and corner-to-corner routes
+├── lab.rs               # PHYSICS LAB and WATER LAB: experiments, keys and HUD (lab/solver.rs: experimental solver with buoyancy; lab/water.rs: waves, current and whirlpool; models/lab.rs, models/water_lab.rs, world/lab.rs, world/water_lab.rs). The rest of the game does not use them
+├── editor.rs            # Map editor: selection, transforms, undo and HUD (editor/palette.rs: models; editor/file.rs: saved file)
+├── drones.rs            # Gun and missile drones
+├── hud.rs               # Compass and motion detector
+├── blackstorm.rs        # Operation Blackstorm: cinematic, storm, lightning and machine stages
+├── console.rs           # Sandbox console for agents (scripts / stdin / captures / bench)
+├── allies.rs            # AI allied squad + RTS selection and orders
 ├── weapons.rs / shop.rs / menu.rs
-├── soldier.rs           # Pose de marine compartida (IK de brazos, pies al suelo) + brazos FPS
-├── sound.rs / sound/bank.rs # Eventos del juego -> sonidos; síntesis de efectos y ambientes
-├── player.rs            # Movimiento WASD, apuntado, disparo, dash
-├── zombie.rs            # Oleadas de zombies (Shambler, Runner, Brute) y soldados con fusil, IA y separación
-└── effects.rs           # Trazadoras emisivas, partículas con rebote y HUD táctico 2D
-assets/models/           # .glb generados (embebidos con include_bytes!), stl/, REFERENCES.md
-assets/characters/       # Personajes convertidos
-sandbox/                 # Scripts de recorridos y mediciones
-tools/                   # Generador de modelos (SDF -> glTF + STL) y conversor de personajes
-bench/realmap/          # Compara el juego con Three.js sobre el mismo cuadro
+├── soldier.rs           # Shared marine pose (arm IK, feet on the ground) + FPS arms
+├── sound.rs / sound/bank.rs # Game events -> sounds; synthesis of effects and ambiences
+├── player.rs            # WASD movement, aiming, firing, dash
+├── zombie.rs            # Waves of zombies (Shambler, Runner, Brute) and soldiers with rifles, AI and separation
+└── effects.rs           # Emissive tracers, bouncing particles and 2D tactical HUD
+assets/models/           # Generated .glb files (embedded with include_bytes!), stl/, REFERENCES.md
+assets/characters/       # Converted characters
+sandbox/                 # Tour and measurement scripts
+tools/                   # Model generator (SDF -> glTF + STL) and character converter
+bench/realmap/           # Compares the game with Three.js on the same frame
 ```
 
-## Sandbox para Agentes (depurar sin mouse ni teclado)
-El ejecutable acepta comandos entre frames. Correrlo desde la raíz del repo: las rutas `sandbox/...` son relativas a ella. Toda respuesta sale por stdout con prefijo `[console]`.
-- `wiel_rts.exe --script sandbox/gfx_tour.txt` ejecuta un script (una orden por línea, `#` comenta).
-- `--console` lee órdenes de stdin en vivo; `--exit-after-script` cierra al terminar; `--novsync` destapa FPS para medir.
-- Órdenes clave: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|dday`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
-  `cam fps|tactical|free`, `wait S`, `frames N`, `screenshot ruta.png` (lectura directa de la GPU),
-  `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-26` (14 a 26: las de 1944), `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lista todo.
-- Modelos: `outfit marine|officer|gi|wehrmacht`, `tpose on|off`, `inspect on|off` (solo el arma), `yaw R`, `hud on|off`, `cam lens FOV NEAR`. `sandbox/officer_tour.txt` captura al oficial en T-pose, primeros planos y armado; `sandbox/carbine_tour.txt` captura su carabina.
-- `models textured|procedural` alterna los soldados; `sandbox/characters_tour.txt` captura los texturados.
-- `--headless --script X` captura sin ventana; `lineup`, `cam hostile N` y `cam prop crate|spire|egg|tree|sandbag|barrel|ruinwall N` encuadran modelos.
-- Rendimiento: `--size 1920x1009` fija el tamaño, `--gpu-timing` mide cada pase de GPU, `bench S [archivo.csv]` informa ritmo de frames y los peores,
-  `omit PARTE..` saca partes del pase principal y `abshaders RONDAS DIR..` compara carpetas de shaders en un mismo proceso (con `--novsync`).
-  `--shader-dir DIR` lee los shaders del disco. `sandbox/bench_squad.txt` imita una partida real. No comparar tiempos de GPU entre corridas: la frecuencia varía.
-- Sonido: `volume 0-100`, `soundcheck` (nivel y costo), `dumpsounds DIR` (exporta los WAV) y `--mute`. `--headless` no abre audio.
-- `dumpscene DIR` exporta el cuadro actual (geometría, texturas, instancias) y `bench/realmap` lo compara con Three.js en la GPU real; método y límites en su README.
-- `cargo build --profile iter` compila en ~15 s para iterar; las cifras finales salen de `--release`.
-- `sandbox/lv2_tour.txt` recorre LV-2. `aim N head|torso|legs`, `sights on|off`, `fire`, `key`, `mouse X Y [left|right]`, `cam command`, `allies N [rifle|smg|gunner|medic]`, `wound N` y `drone gun|missile` prueban combate y escuadrón.
-- Sin argumentos el juego abre en LV-2; `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (la misma ciudad sin tránsito ni gente), `town`, `dday`, `desert` o `terraformation` eligen otro mapa. Con `--script` o cualquier otro argumento arranca en EARTH.
-- `sandbox/city_tour.txt`, `blackstorm_tour.txt`, `carrier_tour.txt`, `jungle_tour.txt` y `antarctica_tour.txt` recorren esos mapas; `sandbox/bench_big_maps.txt` mide los cuatro mapas grandes.
-- `sandbox/wallstreet_tour.txt` recorre WALL STREET y `sandbox/bench_wallstreet.txt` lo mide contra NEON SQUARE. Las medidas de calles y edificios salen de `models/downtown.rs`; autos en llamas y humo, de `World::fires`.
-- BIG CITY (`map bigcity`): `cross X Z` hace correr al jugador por las calles hasta un punto (en cualquier mapa a pie), `city` informa bloques, memoria y demora de carga, y `city detail 0-2|auto` fuerza una versión de los edificios. `sandbox/bigcity_tour.txt` lo captura y `sandbox/bench_bigcity.txt` lo cruza de punta a punta y lo compara con WALL STREET (unos 4 minutos; usar `--maps` con una carpeta vacía). `bench` informa aparte los cuadros que cargan bloques.
-- En BIG CITY `World::props` está vacío: los choques se recorren con `World::colliders` y `World::near`, nunca por `props`. El editor de mapas no abre ahí.
-- TOWN (`map town`): `town` lista los edificios e informa cuántos interiores se dibujan, `garrison EDIFICIO PISO [windows]` manda a los elegidos (la azotea es un piso más), `storey N|all` corta los pisos en la vista de comando y `tp X Z Y` pone al jugador en un piso. `sandbox/town_tour.txt` lo captura.
-- En TOWN la altura de los pies es `Player::height`, `Ally::lift` y `ZombieManager::lift` (0 en los demás mapas). Para mover a alguien se usan `World::settle` y `World::tread`; para los caminos, `Nav::steer_to`. Los edificios se describen por piezas en `models/town.rs::plan`: de ahí salen la malla, los choques, las balas y los caminos.
-- Tránsito y peatones de BIG CITY: `traffic N|off`, `crowd N|off` `cam person N` y `cam car bus|school|truck|police|ambulance|fire`. `sandbox/fleet_tour.txt`, `sandbox/traffic_tour.txt` y `sandbox/people_tour.txt` los capturan; `sandbox/climb_tour.txt` captura cómo se trepa.
-- RED MESA y TERRAFORMATION (`map desert|terraformation`): `build ROLE X Z [GIRO] [done]` pone una estructura (con `done`, terminada), `build on|off` abre el modo, `wave` llama la oleada, `outpost` informa y `hive M|a..g|Q` lleva a una cámara de la colmena. `cam hostile scarab|mantis|worm|tyrant|queen` encuadra una criatura. Los capturan `sandbox/desert_tour.txt`, `terraformation_tour.txt` y `hive_creatures_tour.txt`; los mide `sandbox/bench_open_maps.txt`.
-- En esos dos mapas lo construido no está en `World::props` sino en `World::built`: recorrer los choques con `World::colliders` y `World::near`. `Nav::touch` rehace los caminos de una zona.
-- PHYSICS LAB (`map lab`): `lab balls N [X Z]|crates N [X Z]|blast X Y Z|gravity G|ice on|off|sleep on|off|info`. `sandbox/lab_tour.txt` lo captura y `sandbox/lab_bench.txt` mide el solver. Si se mueven objetos con el editor, `T` rehace los choques del laboratorio.
-- WATER LAB (`map waterlab`): los mismos comandos y `lab waves H|current X Z|whirl on|off [X Z]|style standard|golden|sapito`. `sandbox/water_lab_tour.txt` lo captura y `sandbox/water_styles_tour.txt` compara las fórmulas estándar con las del autor. En textos públicos se las llama "la fórmula del autor", nunca "inventada" ni "novedosa".
-- Equipo y vehículos: `light on|off [squad]`, `goggles off|night|thermal`, `bodycam next|off`, `zoom 1|2`, `squad stand|crouch|prone|empty`, `order X Z run`, `drive` (sube al vehículo con ruedas más cercano) y `ride` (pone una moto y sube). Los capturan `sandbox/reload_sniper_tour.txt`, `gear_tour.txt` y `wheels_tour.txt`.
-- `cargo test --profile iter` corre la suite en ~20 s; en `dev` tarda ~2 min.
-- `sandbox/fortress_tour.txt` captura cada toma del asalto; `seek S` salta a cualquier segundo de esa cinemática. `J` manda los cazas a volar o a aterrizar. `Esc` → `RESTART` repite la cinemática; `R` al morir vuelve directo a la batalla.
-- OMAHA BEACH (`map dday`): `sandbox/dday_tour.txt` captura cada toma, el desembarco y la tienda; `sandbox/ww2_tour.txt`, las armas y los uniformes; `sandbox/bench_dday.txt` lo mide contra FORTRESS ISLAND. `seek S` salta dentro de la cinemática, `skip` la simula entera en un instante y `barrage` y `smoke` prueban el apoyo. Los alemanes son soldados de `ZombieManager` con un puesto (`Post`): no se mueven y las oleadas no los esperan.
-- Editor de mapas: `Esc` → `MAP EDITOR`. Guarda en `maps/<mapa>.txt`, junto al ejecutable (`--maps DIR` usa otra carpeta), solo los cambios sobre el mapa generado, y se aplican siempre al abrir ese mapa. **Para medir o comparar capturas, usar `--maps` con una carpeta vacía.** `cargo clean` borra `target/` y los mapas guardados ahí.
-- `editor on|off|add NOMBRE X Z|select N|move X Z|turn R|scale K|copy|delete|undo|redo|save|info` lo maneja sin mouse; `sandbox/editor_tour.txt` lo recorre (correrlo con `--maps sandbox/out/maps`).
-- Los cambios guardados apuntan a los objetos por índice. Si un generador agrega, saca o reordena objetos, el juego ignora los `move`, `delete` y `copy` guardados de ese mapa y lo avisa.
-- Controles del jugador: [CONTROLES.md](CONTROLES.md). Si se cambia una tecla, se actualiza ahí.
-- Vehículos en modo comando (`V`): click elige, click derecho envía (o hace subir a los soldados si apunta a un vehículo), `Z` carga o descarga, `H` frena.
-- Vehículos en OPEN SEA: `X` sube o baja, `Z` embarca o desembarca la escuadra, `W/S` avanza, `A/D` gira, `Q/E` ladea, `Espacio` sube y `Shift` baja.
-- Scripts incluidos: `sandbox/gfx_tour.txt` (regresión visual de ambos mapas y modos), `sandbox/models_tour.txt`
-  (soldados, armas y puntos de interés), `sandbox/bench.txt` (rendimiento con 300 hostiles extra).
-- `stats` informa también `tris` (triángulos de los pases principal y de sombra).
-- Flujo recomendado: tocar shaders/mallas → `cargo build --release` → correr el tour → mirar los PNG en `sandbox/out/` (ignorado por git).
-- `bench` separa `cpu_update_ms`, `cpu_render_submit_ms` y `swapchain_wait_ms` (back-pressure de GPU): si domina este último, el cuello es la GPU.
+## Sandbox for Agents (debugging without mouse or keyboard)
+The executable accepts commands between frames. Run it from the root of the repo: the `sandbox/...` paths are relative to it. Every answer goes to stdout with the prefix `[console]`.
+- `wiel_rts.exe --script sandbox/gfx_tour.txt` runs a script (one command per line, `#` comments).
+- `--console` reads commands live from stdin; `--exit-after-script` closes at the end; `--novsync` uncaps FPS for measuring.
+- Key commands: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|dday`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
+  `cam fps|tactical|free`, `wait S`, `frames N`, `screenshot path.png` (read directly from the GPU),
+  `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-26` (14 to 26: the 1944 ones), `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lists everything.
+- Models: `outfit marine|officer|gi|wehrmacht`, `tpose on|off`, `inspect on|off` (only the weapon), `yaw R`, `hud on|off`, `cam lens FOV NEAR`. `sandbox/officer_tour.txt` captures the officer in T-pose, close-ups and armed; `sandbox/carbine_tour.txt` captures their carbine.
+- `models textured|procedural` switches the soldiers; `sandbox/characters_tour.txt` captures the textured ones.
+- `--headless --script X` captures without a window; `lineup`, `cam hostile N` and `cam prop crate|spire|egg|tree|sandbag|barrel|ruinwall N` frame models.
+- Performance: `--size 1920x1009` sets the size, `--gpu-timing` measures each GPU pass, `bench S [file.csv]` reports frame pacing and the worst frames,
+  `omit PART..` removes parts of the main pass and `abshaders ROUNDS DIR..` compares shader folders in a single process (with `--novsync`).
+  `--shader-dir DIR` reads the shaders from disk. `sandbox/bench_squad.txt` imitates a real game. Do not compare GPU times between runs: the clock frequency varies.
+- Sound: `volume 0-100`, `soundcheck` (level and cost), `dumpsounds DIR` (exports the WAVs) and `--mute`. `--headless` does not open audio.
+- `dumpscene DIR` exports the current frame (geometry, textures, instances) and `bench/realmap` compares it with Three.js on the real GPU; method and limits in its README.
+- `cargo build --profile iter` builds in ~15 s for iterating; final figures come from `--release`.
+- `sandbox/lv2_tour.txt` tours LV-2. `aim N head|torso|legs`, `sights on|off`, `fire`, `key`, `mouse X Y [left|right]`, `cam command`, `allies N [rifle|smg|gunner|medic]`, `wound N` and `drone gun|missile` test combat and squad.
+- Without arguments the game opens on LV-2; `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (the same city without traffic or people), `town`, `dday`, `desert` or `terraformation` choose another map. With `--script` or any other argument it starts on EARTH.
+- `sandbox/city_tour.txt`, `blackstorm_tour.txt`, `carrier_tour.txt`, `jungle_tour.txt` and `antarctica_tour.txt` tour those maps; `sandbox/bench_big_maps.txt` measures the four big maps.
+- `sandbox/wallstreet_tour.txt` tours WALL STREET and `sandbox/bench_wallstreet.txt` measures it against NEON SQUARE. The measurements of streets and buildings come from `models/downtown.rs`; burning cars and smoke, from `World::fires`.
+- BIG CITY (`map bigcity`): `cross X Z` makes the player run along the streets to a point (on any map on foot), `city` reports blocks, memory and loading delay, and `city detail 0-2|auto` forces a version of the buildings. `sandbox/bigcity_tour.txt` captures it and `sandbox/bench_bigcity.txt` crosses it from end to end and compares it with WALL STREET (about 4 minutes; use `--maps` with an empty folder). `bench` reports the frames that load blocks separately.
+- On BIG CITY `World::props` is empty: colliders are walked with `World::colliders` and `World::near`, never through `props`. The map editor does not open there.
+- TOWN (`map town`): `town` lists the buildings and reports how many insides are drawn, `garrison BUILDING FLOOR [windows]` sends the selected soldiers (the roof is one floor more), `storey N|all` cuts the floors in the command view and `tp X Z Y` puts the player on a floor. `sandbox/town_tour.txt` captures it.
+- On TOWN the height of the feet is `Player::height`, `Ally::lift` and `ZombieManager::lift` (0 on the other maps). To move somebody use `World::settle` and `World::tread`; for paths, `Nav::steer_to`. Buildings are described by pieces in `models/town.rs::plan`: the mesh, the colliders, the bullets and the paths come from there.
+- BIG CITY traffic and pedestrians: `traffic N|off`, `crowd N|off`, `cam person N` and `cam car bus|school|truck|police|ambulance|fire`. `sandbox/fleet_tour.txt`, `sandbox/traffic_tour.txt` and `sandbox/people_tour.txt` capture them; `sandbox/climb_tour.txt` captures climbing.
+- RED MESA and TERRAFORMATION (`map desert|terraformation`): `build ROLE X Z [QUARTER] [done]` places a structure (with `done`, finished), `build on|off` opens the mode, `wave` calls the wave, `outpost` reports and `hive M|a..g|Q` takes you to a chamber of the hive. `cam hostile scarab|mantis|worm|tyrant|queen` frames a creature. `sandbox/desert_tour.txt`, `terraformation_tour.txt` and `hive_creatures_tour.txt` capture them; `sandbox/bench_open_maps.txt` measures them.
+- On those two maps what has been built is not in `World::props` but in `World::built`: walk the colliders with `World::colliders` and `World::near`. `Nav::touch` rebuilds the paths of an area.
+- PHYSICS LAB (`map lab`): `lab balls N [X Z]|crates N [X Z]|blast X Y Z|gravity G|ice on|off|sleep on|off|info`. `sandbox/lab_tour.txt` captures it and `sandbox/lab_bench.txt` measures the solver. If objects are moved with the editor, `T` rebuilds the lab's colliders.
+- WATER LAB (`map waterlab`): the same commands and `lab waves H|current X Z|whirl on|off [X Z]|style standard|golden|sapito`. `sandbox/water_lab_tour.txt` captures it and `sandbox/water_styles_tour.txt` compares the standard formulas with the author's. In public texts they are called "the author's formula", never "invented" or "novel".
+- Gear and vehicles: `light on|off [squad]`, `goggles off|night|thermal`, `bodycam next|off`, `zoom 1|2`, `squad stand|crouch|prone|empty`, `order X Z run`, `drive` (gets into the nearest wheeled vehicle) and `ride` (places a motorcycle and gets on). `sandbox/reload_sniper_tour.txt`, `gear_tour.txt` and `wheels_tour.txt` capture them.
+- `cargo test --profile iter` runs the suite in ~20 s; in `dev` it takes ~2 min.
+- `sandbox/fortress_tour.txt` captures each shot of the assault; `seek S` jumps to any second of that cinematic. `J` sends the fighters to fly or to land. `Esc` → `RESTART` repeats the cinematic; `R` after dying goes straight back to the battle.
+- OMAHA BEACH (`map dday`): `sandbox/dday_tour.txt` captures each shot, the landing and the shop; `sandbox/ww2_tour.txt`, the weapons and uniforms; `sandbox/bench_dday.txt` measures it against FORTRESS ISLAND. `seek S` jumps within the cinematic, `skip` simulates all of it in an instant, and `barrage` and `smoke` test the support. The Germans are `ZombieManager` soldiers with a post (`Post`): they do not move and the waves do not wait for them.
+- Map editor: `Esc` → `MAP EDITOR`. It saves in `maps/<map>.txt`, next to the executable (`--maps DIR` uses another folder), only the changes over the generated map, and they are always applied when that map opens. **To measure or compare captures, use `--maps` with an empty folder.** `cargo clean` deletes `target/` and the maps saved there.
+- `editor on|off|add NAME X Z|select N|move X Z|turn R|scale K|copy|delete|undo|redo|save|info` drives it without a mouse; `sandbox/editor_tour.txt` tours it (run it with `--maps sandbox/out/maps`).
+- Saved changes point to objects by index. If a generator adds, removes or reorders objects, the game ignores the saved `move`, `delete` and `copy` entries of that map and says so.
+- Player controls: [CONTROLS.md](CONTROLS.md). If a key changes, update it there.
+- Vehicles in command mode (`V`): click selects, right click sends (or makes the soldiers board if it points at a vehicle), `Z` loads or unloads, `H` stops.
+- Vehicles on OPEN SEA: `X` gets in or out, `Z` loads or unloads the squad, `W/S` moves forward, `A/D` turns, `Q/E` strafes, `Space` goes up and `Shift` goes down.
+- Included scripts: `sandbox/gfx_tour.txt` (visual regression of both maps and modes), `sandbox/models_tour.txt`
+  (soldiers, weapons and points of interest), `sandbox/bench.txt` (performance with 300 extra hostiles).
+- `stats` also reports `tris` (triangles of the main and shadow passes).
+- Recommended flow: touch shaders/meshes → `cargo build --release` → run the tour → look at the PNGs in `sandbox/out/` (ignored by git).
+- `bench` separates `cpu_update_ms`, `cpu_render_submit_ms` and `swapchain_wait_ms` (GPU back-pressure): if the last one dominates, the bottleneck is the GPU.
 
-## Reglas para Modelos y Materiales
-- Frente = +Z, arriba = +Y, derecha anatómica = -X. El color real va horneado en los vértices: los tintes de instancia deben ser casi blancos.
-- Rutas relativas a `src/game/`. `mesh/optimize.rs`, los shaders comunes y las constantes `MAT_*` son del motor. Las propiedades de cada malla (tipo de LOD, sombra, agua) se declaran en `models.rs::traits`.
-- Pivotes: `models/zombie.rs` y `models/xeno.rs` deben coincidir con `anim_*.wgsl` (`models/beasts.rs` con `anim_beast.wgsl`); `models/soldier.rs` exporta las medidas que usa el IK de `soldier.rs`; las bocas de fuego coinciden con `WeaponKind::muzzle_local`.
-- `MAT_GLOW` marca vértices autoiluminados: no tiene textura y sale por el camino emisivo. `push_point_light` agrega hasta 12 luces por frame.
-- `MAT_WATER` es la superficie del agua (mar y río): se mezcla al final, sobre todo lo opaco. Con `light_count.y = 1` (OPEN SEA) es transparente: `submerge` tiñe cada píxel con y < 0 según los metros de agua que lo tapan. `MAT_SEABED` es el fondo y `MAT_RIPPLE` la textura de olas.
-- Una malla nueva recibe niveles de LOD y de sombra automáticos (`mesh/optimize.rs`). El renderer elige el nivel por error proyectado (`LOD_ERROR_PX`).
-- Lo que nunca se mueve va con `submit_static` (su sombra queda en caché); lo demás con `submit`. Si cambian los props del mundo, llamar a `invalidate_static_shadows`.
+## Rules for Models and Materials
+- Front = +Z, up = +Y, anatomical right = -X. The real color is baked into the vertices: instance tints must be almost white.
+- Paths are relative to `src/game/`. `mesh/optimize.rs`, the common shaders and the `MAT_*` constants belong to the engine. The properties of each mesh (LOD type, shadow, water) are declared in `models.rs::traits`.
+- Pivots: `models/zombie.rs` and `models/xeno.rs` must match `anim_*.wgsl` (`models/beasts.rs` with `anim_beast.wgsl`); `models/soldier.rs` exports the measurements used by the IK in `soldier.rs`; the muzzles match `WeaponKind::muzzle_local`.
+- `MAT_GLOW` marks self-lit vertices: it has no texture and goes out through the emissive path. `push_point_light` adds up to 12 lights per frame.
+- `MAT_WATER` is the water surface (sea and river): it is blended at the end, over everything opaque. With `light_count.y = 1` (OPEN SEA) it is transparent: `submerge` tints each pixel with y < 0 according to the meters of water covering it. `MAT_SEABED` is the bottom and `MAT_RIPPLE` the wave texture.
+- A new mesh gets automatic LOD and shadow levels (`mesh/optimize.rs`). The renderer chooses the level by projected error (`LOD_ERROR_PX`).
+- Whatever never moves goes with `submit_static` (its shadow stays cached); the rest with `submit`. If the props of the world change, call `invalidate_static_shadows`.
 - Marine, infected, stalker, barrel, crate, sandbags, brood pod and rock come from `assets/models/*.glb`. Edit them in
   `tools/models` (see its README), never by hand; `models/assets.rs` tests pivots, colliders and budgets.
   `--procedural-models` starts with the previous Rust builders for A/B captures and benchmarks.
-- Marine y oficial son avatares de Microsoft Rocketbox (MIT, conservar `assets/characters/LICENSE.md`) convertidos con `tools/characters/convert.py`. Regenerarlos si cambian las medidas del esqueleto. Sin soporte BC, o con `models procedural`, se usan las mallas procedurales.
+- Marine and officer are Microsoft Rocketbox avatars (MIT, keep `assets/characters/LICENSE.md`) converted with `tools/characters/convert.py`. Regenerate them if the skeleton measurements change. Without BC support, or with `models procedural`, the procedural meshes are used.
 
-## Principios de Ingeniería y Performance ("Lenguaje Máquina")
-Todo agente o desarrollador que trabaje en este repo debe respetar estas reglas:
-1. **Cero asignaciones (`malloc`/heap) en el hot loop**: nunca crear `Vec`, `String` ni `HashMap` nuevos por frame; reutilizar buffers prealocados (`clear()` manteniendo capacidad).
-2. **Data-Oriented Design (SoA > AoS)**: para entidades masivas (zombies, partículas, proyectiles), priorizar arreglos contiguos amigables con **L1/L2 cache** y auto-vectorización **SIMD (SSE4.2 / AVX2 / FMA)**.
-3. **Mínimo tráfico CPU → GPU**: compactar vértices e instancias al mínimo de bytes posible; usar GPU instancing y evitar recomputar matrices estáticas.
-4. **Cero desperdicio en shaders**: evitar lecturas de textura innecesarias (ej. early-out en PCF), evitar alpha blending en geometría opaca, minimizar divergencia de warps/wavefronts.
-5. **Compatibilidad con tostadoras**: cualquier optimización avanzada (compute culling, indirect draw, AVX2) debe mantener compatibilidad limpia con GPUs integradas antiguas y fallbacks seguros en `wgpu`.
-6. **Medir antes y después**: toda optimización debe reflejarse en métricas reales (FPS, CPU frame time ms, GPU draw calls, instancias activas, bytes subidos por frame).
+## Engineering and Performance Principles ("Machine Language")
+Every agent or developer working in this repo must respect these rules:
+1. **Zero allocations (`malloc`/heap) in the hot loop**: never create new `Vec`, `String` or `HashMap` per frame; reuse preallocated buffers (`clear()` keeping capacity).
+2. **Data-Oriented Design (SoA > AoS)**: for massive entities (zombies, particles, projectiles), prefer contiguous arrays friendly to **L1/L2 cache** and **SIMD (SSE4.2 / AVX2 / FMA)** auto-vectorization.
+3. **Minimal CPU → GPU traffic**: pack vertices and instances into as few bytes as possible; use GPU instancing and avoid recomputing static matrices.
+4. **Zero waste in shaders**: avoid unnecessary texture reads (e.g. early-out in PCF), avoid alpha blending on opaque geometry, minimize warp/wavefront divergence.
+5. **Compatibility with toasters**: any advanced optimization (compute culling, indirect draw, AVX2) must keep clean compatibility with old integrated GPUs and safe fallbacks in `wgpu`.
+6. **Measure before and after**: every optimization must show in real metrics (FPS, CPU frame time in ms, GPU draw calls, active instances, bytes uploaded per frame).
 
-## Flujo de Trabajo con Git y Commits Atómicos
-Trabajamos **estrictamente con commits atómicos locales**:
-1. **Un commit = un cambio lógico completo y compilable**: nunca mezclar refactor, nueva feature y docs en un mismo commit.
-2. **Validación obligatoria antes de commitear**:
-   - Ejecutar `cargo check --all-targets` (y `cargo test` cuando haya tests) antes de cada commit.
-   - El código commiteado siempre debe compilar sin errores.
-3. **Convención de mensajes (Conventional Commits)**:
-   - `feat(scope): ...` — nueva funcionalidad
-   - `perf(scope): ...` — optimización de rendimiento medible
-   - `fix(scope): ...` — corrección de bug
-   - `refactor(scope): ...` — reestructuración sin cambio de comportamiento
-   - `docs: ...` — documentación (`README.md`, `AGENTS.md`, planes)
-   - `chore: ...` — configuración de build, dependencias, gitignore
-4. **Avances incrementales**: al ejecutar planes multi-paso, cada hito o sub-optimización completada y verificada debe quedar registrada en su propio commit atómico.
-5. **No commitear artefactos de build**: `/target` y binarios compilados permanecen ignorados en `.gitignore`.
+## Git Workflow and Atomic Commits
+We work **strictly with local atomic commits**:
+1. **One commit = one complete logical change that compiles**: never mix refactor, new feature and docs in the same commit.
+2. **Mandatory validation before committing**:
+   - Run `cargo check --all-targets` (and `cargo test` when there are tests) before each commit.
+   - Committed code must always compile without errors.
+3. **Message convention (Conventional Commits)**, in English:
+   - `feat(scope): ...` — new functionality
+   - `perf(scope): ...` — measurable performance optimization
+   - `fix(scope): ...` — bug fix
+   - `refactor(scope): ...` — restructuring without behavior change
+   - `docs: ...` — documentation (`README.md`, `AGENTS.md`, plans)
+   - `chore: ...` — build configuration, dependencies, gitignore
+4. **Incremental progress**: when executing multi-step plans, each milestone or sub-optimization completed and verified must be recorded in its own atomic commit.
+5. **Do not commit build artifacts**: `/target` and compiled binaries stay ignored in `.gitignore`.
