@@ -1,0 +1,27 @@
+# The pause menu and its list of maps, by mouse and wheel: opened, scrolled to the end, one chosen.
+fixeddt 0.0166
+god on
+map wallstreet
+wait 1
+key esc on
+frames 1
+key esc off
+mouse 0.5 0.506
+frames 2
+screenshot sandbox/out/menu_1.png
+mouse 0.5 0.506 left
+frames 1
+mouse 0.5 0.506
+frames 2
+screenshot sandbox/out/menu_2_maps.png
+wheel -10
+frames 2
+screenshot sandbox/out/menu_3_end.png
+mouse 0.5 0.565
+frames 1
+mouse 0.5 0.565 left
+frames 1
+mouse 0.5 0.565
+wait 2
+screenshot sandbox/out/menu_4_chosen.png
+quit

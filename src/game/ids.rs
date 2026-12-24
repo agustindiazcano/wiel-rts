@@ -21,7 +21,7 @@ pub enum MapId {
     Antarctica = 7,
     /// Island with an old fort: jets, landing craft and soldiers that shoot back.
     Fortress = 8,
-    /// Yard for the experimental physics. Out of the cycle of maps: the menu has its own entry.
+    /// Yard for the experimental physics. The menu also has an entry of its own for it.
     PhysicsLab = 9,
     /// The same, with water.
     WaterLab = 10,
@@ -42,8 +42,8 @@ pub enum MapId {
 }
 
 impl MapId {
-    /// Cycles through all maps (Escape menu MAP entry).
-    pub fn next(self) -> Self {
+    /// Order of the list of maps of the menu, in a ring: a new map goes between two of these.
+    const fn next(self) -> Self {
         match self {
             Self::EarthOutpost => Self::AlienHive,
             Self::AlienHive => Self::NeonCity,
@@ -60,9 +60,31 @@ impl MapId {
             Self::EmptyCity => Self::Town,
             Self::Town => Self::Desert,
             Self::Desert => Self::Terraformation,
-            Self::Terraformation | Self::PhysicsLab | Self::WaterLab => Self::EarthOutpost,
+            Self::Terraformation => Self::PhysicsLab,
+            Self::PhysicsLab => Self::WaterLab,
+            Self::WaterLab => Self::EarthOutpost,
         }
     }
+
+    pub const COUNT: usize = {
+        let (mut map, mut n) = (Self::EarthOutpost.next(), 1);
+        while map as usize != Self::EarthOutpost as usize {
+            map = map.next();
+            n += 1;
+        }
+        n
+    };
+
+    /// Every map, in the order of the menu.
+    pub const ALL: [Self; Self::COUNT] = {
+        let mut all = [Self::EarthOutpost; Self::COUNT];
+        let mut k = 1;
+        while k < Self::COUNT {
+            all[k] = all[k - 1].next();
+            k += 1;
+        }
+        all
+    };
 
     /// Large maps with construction, that draw and fill in what is around the player.
     pub fn is_open(self) -> bool {

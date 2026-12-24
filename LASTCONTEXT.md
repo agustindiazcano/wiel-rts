@@ -2,6 +2,12 @@
 
 > **Última actualización**: 2026-12-24 (ART)
 
+## Lista de mapas en el menú (2026-12-24, rama `feat/map-list`)
+- `Esc` → `SELECT MAP` abre la lista (`MapList` en `menu.rs`), con rueda, barra, flechas y mouse; antes cada click saltaba al mapa siguiente.
+- Un mapa nuevo se ubica en `MapId::next` (`ids.rs`): de ahí sale la lista completa.
+- `sandbox/menu_tour.txt` la captura.
+- Unida con `main` hasta el PR #7 (TOWN, RED MESA, TERRAFORMATION y OMAHA BEACH): 18 mapas, con los dos laboratorios. 192 tests pasan. PR #8 abierto, sin fusionar.
+
 ## OMAHA BEACH (2026-12-24, rama `feat/dday`, worktree `wiel-rts-dday`)
 - `dday.rs` es una sola batalla: corre igual en la cinemática y al jugar. Saltearla la simula de golpe hasta el desembarco, y morir vuelve ahí.
 - Las lanchas son una función del tiempo (`Boat::pose`). Tres están condenadas en la cinemática (dos de la primera tanda y la vecina a la nuestra); después, cada tiro de cañón acierta el 24 % de las veces. La del jugador siempre llega.

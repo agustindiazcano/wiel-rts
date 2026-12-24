@@ -88,6 +88,7 @@
 - [ ] 🟡 **BIG CITY, cámara en tercera persona**: corriendo pegado a una fachada, las cornisas y molduras (que sobresalen del choque del edificio) pueden tapar al jugador.
 - [ ] 🟡 **BIG CITY, contenido**: oleadas y misiones por zona. Hoy arranca sin enemigos.
 - [ ] 🔴 **Tránsito y peatones a gusto del autor**: probar a mano cantidad, velocidad, duración de los semáforos y aspecto de la gente.
+- [ ] 🟡 **`town_tour.txt` a veces da capturas negras o no termina**: pasó con la escuadra en el edificio de 4 pisos (capturas 17 a 19). También ocurre en la rama `feat/town`; al repetir esos pasos por separado salen bien. Falta la causa.
 - [ ] 🟢 **Medir BIG CITY con 96 vehículos y 72 personas** en `--release` y con la máquina libre. Si no alcanza, bajar `CARS` y `PEOPLE` o simplificar a la gente lejana.
 - [ ] 🟢 **Peatones y soldados**: que las balas y los autos lastimen a los peatones (decidirlo antes) y que los soldados trepen.
 - [ ] 🟡 **Cuadros sueltos de 100 ms o más esperando a la GPU**: aparecen también en WALL STREET y sin cargar bloques; falta encontrar la causa.
