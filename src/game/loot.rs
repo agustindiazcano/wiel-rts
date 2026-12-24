@@ -200,7 +200,7 @@ impl Game {
         let hint = self.player.inventory.active;
         for i in 0..self.zombies.fallen.len() {
             let f = self.zombies.fallen[i];
-            if let Some((name, pack)) = belongings(f.kind, f.kind.is_xeno(self.world.map_id), f.arm, f.ammo, hint, &mut rng) {
+            if let Some((name, pack)) = belongings(f.kind, f.xeno, f.arm, f.ammo, hint, &mut rng) {
                 self.loot.push(f.pos, name, true, pack);
             }
         }
@@ -600,6 +600,24 @@ mod tests {
         assert_eq!(body.pack.items()[gun].count, 42);
         game.step(0.016, 1280.0, 720.0);
         assert_eq!(game.loot.list.iter().filter(|s| s.body).count(), 1, "it left its things twice");
+    }
+
+    #[test]
+    fn creatures_placed_on_another_map_carry_nothing() {
+        for xeno in [false, true] {
+            let mut game = quiet();
+            game.step(0.016, 1280.0, 720.0);
+            let (at, before) = (game.player.position + Vec2::new(0.0, 6.0), game.loot.list.len());
+            if xeno {
+                game.zombies.settle_xeno(at, ZombieKind::Brute, 0);
+            } else {
+                game.zombies.settle(at, ZombieKind::Brute, 0);
+            }
+            let feet = game.zombies.feet(0);
+            game.zombies.blast(feet, 4.0, 1e6, &mut Vec::new());
+            game.step(0.016, 1280.0, 720.0);
+            assert_eq!(game.loot.list.len() - before, !xeno as usize, "xeno {xeno}");
+        }
     }
 
     #[test]

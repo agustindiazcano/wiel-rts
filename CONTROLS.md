@@ -228,6 +228,26 @@ It does not work on BIG CITY, RED MESA or TERRAFORMATION.
 | Save | `Ctrl` + `S` |
 | Camera | `W` `A` `S` `D`, wheel and middle button |
 
+## Your own maps (`Esc` → `MY MAPS`)
+
+There are eight places. An empty one asks for size, terrain, ground and variant (`Left`/`Right` change them) and opens the editor on the new map. A saved one offers `PLAY`, `EDIT` and `START OVER WITH A NEW MAP`, which keeps the previous file as `.bak`.
+
+On these maps the editor also has tabs above the bar: `TERRAIN`, `WATER`, `TEXTURE`, `SKY`, `LIGHT`, `WEATHER`, `UNITS` and `FX`.
+| Action | Control |
+|---|---|
+| Raise, lower, smooth, level or roughen the ground | `TERRAIN`: choose a tool, hold the click and drag |
+| Lakes, rivers and dry land | `WATER`: hold the click and drag |
+| Sea | `WATER` → `SEA`: a click makes sea from there to the closest side of the map |
+| Raise or lower all the water | `WATER` → `WATER UP` / `WATER DOWN` |
+| Paint the ground / the whole map | `TEXTURE`: drag / `F` |
+| Size / strength of the brush | `+` `-` / `Shift` with `+` `-` |
+| Change a setting (sky, light, weather, season, wind, waves...) | Click on it; right click goes back |
+| Place a unit, a fire or a lamp | Click on the bar and click on the map |
+| Move, turn or delete a unit | Drag, `Q` / `E`, `Del` |
+| Drop the tool | Right click on the map |
+
+`START` is where you begin, `ENTRY` where the waves come from. Without entries they come from any place that can reach you; without a squad you get four soldiers.
+
 ## Labs (`Esc` → `LABS`)
 | Key | PHYSICS LAB | WATER LAB |
 |---|---|---|

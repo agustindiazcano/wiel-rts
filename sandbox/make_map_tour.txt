@@ -1,0 +1,81 @@
+# Maps made in the editor: the menu, the ground, water, textures, sky, weather, units, saving and playing.
+# Always run it with its own folder, or it replaces your saved maps:
+#   wiel_rts.exe --headless --maps sandbox/out/maps --script sandbox/make_map_tour.txt
+fixeddt 0.016
+god on
+make new 1 medium hills grass 3
+make info
+cam orbit 0.6 0.55 120
+frames 3
+screenshot sandbox/out/make_01_new.png
+# Mountain, plateau, lake, river and a stretch of road
+make raise 50 -50 24 2.2
+make lake -45 -20 22 2
+make river -45 10 9 6 40 110
+make level 20 20 10 1
+make paint asphalt -10 -30 4 1 60 30
+make paint rock 50 -50 12 0.3
+editor add tree 12 -6
+editor add tree 18 -2 0 1.2
+editor add tree 9 4
+editor add container 24 6 0.4
+make unit start 0 0 0.6
+make unit rifleman 3 2
+make unit gunner -3 2
+make unit medic 0 -3
+make unit big_fire 26 -8
+make unit lamp_blue 14 10
+make unit sentinel 34 20 3
+make unit rex 44 8 3
+make unit warrior 38 -2 3
+make unit guard 30 14 3
+make unit little_bird -14 6
+make info
+frames 4
+screenshot sandbox/out/make_02_built.png
+cam orbit 0.6 0.40 45
+frames 60
+screenshot sandbox/out/make_03_units.png
+editor undo
+editor redo
+make set season winter
+make set weather snow
+make set force heavy
+make set wind strong
+frames 60
+screenshot sandbox/out/make_04_winter.png
+make set season summer
+make set weather sandstorm
+frames 60
+screenshot sandbox/out/make_05_sandstorm.png
+make set weather rain
+make set sky storm
+make set lightning often
+make set clouds covered
+frames 90
+screenshot sandbox/out/make_06_storm.png
+make set weather leaves
+make set season autumn
+make set sky fair
+make set lightning off
+make set clouds many
+make set time sunset
+frames 30
+screenshot sandbox/out/make_07_autumn.png
+make set enemy_waves machines
+editor save
+editor off
+cam fps
+frames 30
+make info
+screenshot sandbox/out/make_08_playing.png
+map earth
+frames 3
+map made 1
+cam command
+cam orbit 0.6 0.55 120
+frames 5
+make info
+screenshot sandbox/out/make_09_reloaded.png
+stats
+quit

@@ -39,6 +39,8 @@ pub enum MapId {
     Terraformation = 16,
     /// Landing of 6 June 1944, with the Allies.
     Normandy = 17,
+    /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
+    Custom = 18,
 }
 
 impl MapId {
@@ -62,7 +64,7 @@ impl MapId {
             Self::Desert => Self::Terraformation,
             Self::Terraformation => Self::PhysicsLab,
             Self::PhysicsLab => Self::WaterLab,
-            Self::WaterLab => Self::EarthOutpost,
+            Self::WaterLab | Self::Custom => Self::EarthOutpost,
         }
     }
 
@@ -116,6 +118,7 @@ impl MapId {
             Self::Town => "TOWN",
             Self::Desert => "RED MESA",
             Self::Terraformation => "TERRAFORMATION",
+            Self::Custom => "MY MAP",
         }
     }
 }

@@ -1,0 +1,28 @@
+# A map made in the editor against EARTH OUTPOST, with the same hostiles. Same folder rule as make_map_tour.txt; use --novsync.
+god on
+make new 7 medium hills grass 3
+make lake -40 0 20 2
+make set weather rain
+make set force heavy
+make set clouds covered
+editor off
+cam fps
+spawn 60
+wait 2
+bench 6
+map earth
+cam fps
+spawn 60
+wait 2
+bench 6
+map made 7
+cam fps
+spawn 60
+wait 2
+bench 6
+map earth
+cam fps
+spawn 60
+wait 2
+bench 6
+quit

@@ -12,6 +12,16 @@
 - `feat/cover-stealth` left `I` free and moved its vision cones to `M`.
 - Next step: the author tries it by hand, above all how scarce the ammunition feels.
 
+## Maps made in the editor (2026-12-24, branch `feat/map-creator`)
+- `MapId::Custom` is outside `MapId::next` and `ALL`: it is opened from `Esc` → `MY MAPS`, or with `map made N`. `World::made` holds the recipe, the settings (`Plan`) and the ground (`Land`).
+- The file has everything: settings, units, heights and textures (run lengths) and, after them, the objects as on any other map. Creating over a saved map keeps it as `.bak`.
+- `terrain_height` reads the relief from a global grid of atomics (`models/custom.rs`), without locks. In tests each thread has its own.
+- `Game::populate` puts the units in place, also while editing, where the waves are held. Without `ENTRY` marks, the waves come from places that reach the player.
+- While editing, the ground uses meshes without LOD and the large meshes of other maps leave the list; they come back when the editor closes (`Game::refresh_ground`).
+- `World::walkable` must not look for the closest shore on these maps: it made opening a map with water take minutes.
+- The engine did not change.
+- Next step: the author tries it by hand (see `PENDING.md`).
+
 ## CPU Assist on all maps (2026-12-24)
 - Engine v0.1.5 supplies automatic static triangles in every scene outside the two BIG CITY variants. Those retain their custom panels. The menu setting persists through map changes. OFF remains the initial selection.
 - Built with the published v0.1.5 tag. All-target checks passed. Game tests passed (194, one ignored lab cost benchmark).
