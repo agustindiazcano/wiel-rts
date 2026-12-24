@@ -15,25 +15,25 @@ const TRUCK_SEATS: [Vec3; 9] = [
 const PILLION: [Vec3; 1] = [Vec3::new(0.0, 0.84, -0.52)];
 
 const WHEELS: Spec = Spec {
-    name: "AUTO", speed: 31.0, back: 8.0, strafe: 0.0, turn: 0.62, climb: 0.0, agility: 7.5, room: 4.6, clearance: 0.0,
+    name: "CAR", speed: 31.0, back: 8.0, strafe: 0.0, turn: 0.62, climb: 0.0, agility: 7.5, room: 4.6, clearance: 0.0,
     body: (1.07, -2.9, 2.9), pick: (0.85, 2.6), seats: &CAR_SEATS, helm: Vec3::new(0.35, 1.72, 0.75), ride: Ride::Inside,
 };
 pub const CAR: Spec = WHEELS;
 pub const MOTORCYCLE: Spec = Spec {
-    name: "MOTO", speed: 40.0, back: 2.0, turn: 0.70, agility: 11.0, room: 2.6,
+    name: "MOTORCYCLE", speed: 40.0, back: 2.0, turn: 0.70, agility: 11.0, room: 2.6,
     body: (0.36, -1.05, 1.05), pick: (0.6, 1.3), seats: &PILLION, helm: Vec3::new(0.0, 0.80, -0.14), ride: Ride::Sitting, ..WHEELS
 };
-pub const VAN: Spec = Spec { name: "AMBULANCIA", speed: 27.0, agility: 5.5, room: 5.2, body: (1.22, -3.4, 3.4), pick: (1.5, 3.2), seats: &VAN_SEATS, helm: Vec3::new(0.4, 2.15, 2.3), ..WHEELS };
+pub const VAN: Spec = Spec { name: "AMBULANCE", speed: 27.0, agility: 5.5, room: 5.2, body: (1.22, -3.4, 3.4), pick: (1.5, 3.2), seats: &VAN_SEATS, helm: Vec3::new(0.4, 2.15, 2.3), ..WHEELS };
 pub const HUMVEE: Spec = Spec { name: "HUMVEE", speed: 26.0, agility: 6.0, body: (1.24, -2.64, 2.64), pick: (1.1, 2.7), helm: Vec3::new(0.45, 1.95, 1.0), ..WHEELS };
-pub const TRUCK: Spec = Spec { name: "CAMION", speed: 21.0, back: 5.0, turn: 0.55, agility: 3.2, room: 6.6, body: (1.33, -4.15, 4.15), pick: (1.7, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.75, 3.6), ..WHEELS };
-pub const SCHOOL_BUS: Spec = Spec { name: "AUTOBUS ESCOLAR", speed: 22.0, back: 5.0, turn: 0.55, agility: 3.0, room: 7.0, body: (1.27, -4.95, 4.95), pick: (1.6, 4.6), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.5, 3.0), ..WHEELS };
-pub const BUS: Spec = Spec { name: "COLECTIVO", speed: 21.0, back: 5.0, turn: 0.55, agility: 2.8, room: 8.0, body: (1.50, -6.2, 6.2), pick: (1.8, 5.4), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.6, 6.3), ..WHEELS };
+pub const TRUCK: Spec = Spec { name: "TRUCK", speed: 21.0, back: 5.0, turn: 0.55, agility: 3.2, room: 6.6, body: (1.33, -4.15, 4.15), pick: (1.7, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.75, 3.6), ..WHEELS };
+pub const SCHOOL_BUS: Spec = Spec { name: "SCHOOL BUS", speed: 22.0, back: 5.0, turn: 0.55, agility: 3.0, room: 7.0, body: (1.27, -4.95, 4.95), pick: (1.6, 4.6), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.5, 3.0), ..WHEELS };
+pub const BUS: Spec = Spec { name: "BUS", speed: 21.0, back: 5.0, turn: 0.55, agility: 2.8, room: 8.0, body: (1.50, -6.2, 6.2), pick: (1.8, 5.4), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.6, 6.3), ..WHEELS };
 /// On tracks: slow, and it turns almost on the spot.
 pub const DOZER: Spec = Spec { name: "BULLDOZER", speed: 8.0, back: 4.5, turn: 1.12, agility: 3.0, room: 4.4, body: (1.66, -2.45, 2.70), pick: (1.4, 2.8), seats: &[], helm: Vec3::new(0.0, 2.35, -0.32), ..WHEELS };
 
-pub const EARTHMOVER: Spec = Spec { name: "TOPADORA", speed: 10.0, back: 5.5, turn: 0.85, agility: 3.4, room: 6.0, body: (1.72, -2.6, 3.0), pick: (1.6, 3.2), helm: Vec3::new(0.0, 2.6, -0.4), ..WHEELS };
+pub const EARTHMOVER: Spec = Spec { name: "BULLDOZER", speed: 10.0, back: 5.5, turn: 0.85, agility: 3.4, room: 6.0, body: (1.72, -2.6, 3.0), pick: (1.6, 3.2), helm: Vec3::new(0.0, 2.6, -0.4), ..WHEELS };
 pub const ROVER: Spec = Spec { name: "ROVER", speed: 29.0, agility: 7.0, body: (1.48, -2.5, 2.45), pick: (1.25, 2.8), helm: Vec3::new(0.4, 2.1, 0.6), ..WHEELS };
-pub const APC: Spec = Spec { name: "BLINDADO APC", speed: 21.0, back: 7.0, turn: 0.60, agility: 4.2, room: 6.6, body: (1.56, -4.0, 3.95), pick: (1.4, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.0, 2.45, 2.6), ..WHEELS };
+pub const APC: Spec = Spec { name: "ARMORED APC", speed: 21.0, back: 7.0, turn: 0.60, agility: 4.2, room: 6.6, body: (1.56, -4.0, 3.95), pick: (1.4, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.0, 2.45, 2.6), ..WHEELS };
 
 /// Fuel burnt per second at full throttle, as a part of the tank. Nobody runs out for now.
 pub(super) const BURN: f32 = 0.0;
@@ -156,9 +156,9 @@ impl Vehicle {
     pub(super) fn wheels_name(&self) -> &'static str {
         match self.look.0 {
             MeshId::Taxi | MeshId::Cab => "TAXI",
-            MeshId::PatrolCar | MeshId::PoliceCruiser => "PATRULLERO",
-            MeshId::Pickup => "CAMIONETA",
-            MeshId::FireTruck => "AUTOBOMBA",
+            MeshId::PatrolCar | MeshId::PoliceCruiser => "PATROL CAR",
+            MeshId::Pickup => "PICKUP",
+            MeshId::FireTruck => "FIRE TRUCK",
             _ => self.spec().name,
         }
     }

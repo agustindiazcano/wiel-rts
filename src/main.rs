@@ -319,7 +319,7 @@ fn map_from_args() -> Option<crate::game::ids::MapId> {
         "wallstreet" | "wall" => Some(MapId::WallStreet),
         "bigcity" => Some(MapId::BigCity),
         "emptycity" => Some(MapId::EmptyCity),
-        "town" | "pueblo" => Some(MapId::Town),
+        "town" => Some(MapId::Town),
         "desert" | "redmesa" => Some(MapId::Desert),
         "terraformation" => Some(MapId::Terraformation),
         "carrier" | "sea" => Some(MapId::Carrier),

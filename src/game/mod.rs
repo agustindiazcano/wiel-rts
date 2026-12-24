@@ -1867,8 +1867,8 @@ impl Game {
         if self.camera.is_command() {
             for (k, v) in self.vehicles.selected().take(3).enumerate() {
                 let car = &self.vehicles.list[v];
-                let state = if car.ordered() { "EN CAMINO" } else if car.docked(&self.world) { "EN TIERRA" } else { "ESPERANDO" };
-                let _ = write!(text, "{}{} {}/{} {}", if k > 0 { "   " } else { "" }, car.name(), self.vehicles.aboard(v, &self.allies), car.seats().len(), if car.kind.flies() || car.ordered() { state } else { "LISTA" });
+                let state = if car.ordered() { "ON THE WAY" } else if car.docked(&self.world) { "LANDED" } else { "WAITING" };
+                let _ = write!(text, "{}{} {}/{} {}", if k > 0 { "   " } else { "" }, car.name(), self.vehicles.aboard(v, &self.allies), car.seats().len(), if car.kind.flies() || car.ordered() { state } else { "READY" });
             }
             if !text.as_str().is_empty() {
                 renderer.submit_hud_rect(0.14, 0.112, 0.72, 0.036, [0.03, 0.05, 0.07, 0.55]);
@@ -1882,19 +1882,19 @@ impl Game {
             let knots = car.speed() * 1.944;
             let fuel = car.fuel * 100.0;
             let _ = match car.kind.flies() {
-                _ if car.kind.rolls() => write!(text, "{}   {:.0} KM/H   A BORDO {on}/{seats}   COMBUSTIBLE {fuel:.0}%", car.name(), car.speed() * 3.6),
-                true => write!(text, "ALTURA {:.0} M   VELOCIDAD {knots:.0} KT   A BORDO {on}/{seats}   COMBUSTIBLE {fuel:.0}%", (car.pos.y - terrain_height(car.pos.x, car.pos.z)).max(0.0)),
-                false => write!(text, "VELOCIDAD {knots:.0} KT   A BORDO {on}/{seats}   COMBUSTIBLE {fuel:.0}%"),
+                _ if car.kind.rolls() => write!(text, "{}   {:.0} KM/H   ABOARD {on}/{seats}   FUEL {fuel:.0}%", car.name(), car.speed() * 3.6),
+                true => write!(text, "ALTITUDE {:.0} M   SPEED {knots:.0} KT   ABOARD {on}/{seats}   FUEL {fuel:.0}%", (car.pos.y - terrain_height(car.pos.x, car.pos.z)).max(0.0)),
+                false => write!(text, "SPEED {knots:.0} KT   ABOARD {on}/{seats}   FUEL {fuel:.0}%"),
             };
             renderer.submit_hud_rect(0.19, 0.105, 0.62, 0.040, [0.03, 0.05, 0.07, 0.55]);
             draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
             renderer.submit_hud_rect(0.16, 0.922, 0.68, 0.028, [0.03, 0.05, 0.07, 0.55]);
-            let keys = if car.kind.rolls() { "W/S ACELERAR Y FRENAR   A/D GIRAR   SPACE FRENO   L LUCES   Z ESCUADRA   ENTER BAJAR" } else if car.kind.flies() { "W/S VOLAR   A/D GIRAR   Q/E LADEAR   SPACE SUBIR   SHIFT BAJAR   Z ESCUADRA   X SALIR" } else { "W/S MOTOR   A/D TIMON   Z ESCUADRA   X SALIR" };
+            let keys = if car.kind.rolls() { "W/S ACCELERATE AND BRAKE   A/D STEER   SPACE FULL BRAKE   L LIGHTS   Z SQUAD   ENTER GET OUT" } else if car.kind.flies() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   X EXIT" } else { "W/S THROTTLE   A/D RUDDER   Z SQUAD   X EXIT" };
             draw_text_centered(renderer, keys, 0.5, 0.928, 0.0062, 0.016, [0.92, 0.92, 0.84, 0.9]);
         } else if let Some(v) = self.vehicles.near(self.player.position, &self.world) {
             let name = self.vehicles.list[v].spec().name;
             renderer.submit_hud_rect(0.24, 0.105, 0.52, 0.040, [0.03, 0.05, 0.07, 0.55]);
-            let _ = write!(text, "X: PILOTAR {name}   Z: SUBIR / BAJAR ESCUADRA ({})", self.vehicles.aboard(v, &self.allies));
+            let _ = write!(text, "X: PILOT {name}   Z: LOAD / UNLOAD SQUAD ({})", self.vehicles.aboard(v, &self.allies));
             draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
         } else if self.allies.selected_count() == 0 && self.player.alive {
             let at = self.player.position;
@@ -1902,12 +1902,12 @@ impl Game {
             let passing = || self.traffic.at_hand(at, PARKED_REACH).map(|(_, k)| self.traffic.cars[k].parked(k).name());
             if let Some(name) = own.or_else(passing).or_else(|| vehicles::parked(&self.world, at, PARKED_REACH).map(|p| p.name())) {
                 renderer.submit_hud_rect(0.34, 0.105, 0.32, 0.040, [0.03, 0.05, 0.07, 0.55]);
-                let _ = write!(text, "ENTER: MANEJAR {name}");
+                let _ = write!(text, "ENTER: DRIVE {name}");
                 draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
             }
             if self.player.can_climb(&self.world) {
                 renderer.submit_hud_rect(0.34, 0.148, 0.32, 0.030, [0.03, 0.05, 0.07, 0.55]);
-                draw_text_centered(renderer, "MANTENER ESPACIO: TREPAR", 0.5, 0.155, 0.0066, 0.017, [0.92, 0.92, 0.84, 0.95]);
+                draw_text_centered(renderer, "HOLD SPACE: CLIMB", 0.5, 0.155, 0.0066, 0.017, [0.92, 0.92, 0.84, 0.95]);
             }
         }
     }
@@ -2920,7 +2920,7 @@ impl Game {
         }
         self.render_vehicle_hud(renderer);
         if self.jets.any() && self.vehicles.driving.is_none() && !self.camera.is_command() {
-            draw_text_centered(renderer, if self.jets.active { "J: CAZAS EN PATRULLA (ORDENAR ATERRIZAR)" } else { "J: CAZAS EN TIERRA (ORDENAR DESPEGAR)" }, 0.5, 0.900, 0.0062, 0.016, [0.62, 0.92, 1.0, 0.8]);
+            draw_text_centered(renderer, if self.jets.active { "J: FIGHTERS ON PATROL (ORDER TO LAND)" } else { "J: FIGHTERS LANDED (ORDER TO TAKE OFF)" }, 0.5, 0.900, 0.0062, 0.016, [0.62, 0.92, 1.0, 0.8]);
         }
 
         // Box selection rectangle
@@ -2946,7 +2946,7 @@ impl Game {
                 if self.vehicles.list.is_empty() {
                     "DRAG SELECT   RMB MOVE   RMB TWICE RUN   X CROUCH   Z PRONE   ENTER CONTROL   F TRACK   H HOLD   G REGROUP   V EXIT"
                 } else {
-                    "CLICK ELEGIR   CLICK DER. ENVIAR/ABORDAR   ENTER CONTROLAR   F SEGUIR   Z CARGAR/DESCARGAR   H ALTO   V SALIR"
+                    "CLICK SELECT   RMB SEND/BOARD   ENTER CONTROL   F TRACK   Z LOAD/UNLOAD   H HOLD   V EXIT"
                 },
                 0.5,
                 0.928,
@@ -2988,14 +2988,14 @@ impl Game {
             for y in [0.17, 0.289] {
                 renderer.submit_hud_rect(0.0, y, 1.0, 0.006, [1.0, 0.45, 0.06, a]);
             }
-            draw_text_centered(renderer, "ALERTA DE CONTAMINACION", 0.5, 0.188, 0.0190, 0.046, [1.0, 0.20, 0.10, a]);
-            draw_text_centered(renderer, "CONTENCION ACTIVADA", 0.5, 0.249, 0.0115, 0.028, [1.0, 0.62, 0.16, a]);
+            draw_text_centered(renderer, "CONTAMINATION ALERT", 0.5, 0.188, 0.0190, 0.046, [1.0, 0.20, 0.10, a]);
+            draw_text_centered(renderer, "CONTAINMENT ACTIVATED", 0.5, 0.249, 0.0115, 0.028, [1.0, 0.62, 0.16, a]);
         } else {
             let task = match self.outbreak.stage {
-                Stage::Approach => "OBJETIVO: ENTRAR AL GALPON PRINCIPAL",
-                Stage::Calm(_) => "OBJETIVO: INSPECCIONAR EL GALPON",
-                Stage::Alarm(_) if self.civilians.tally()[0] > 0 => "OBJETIVO: CUBRIR LA EVACUACION",
-                Stage::Alarm(_) => "OBJETIVO: CONTENER LA INFECCION",
+                Stage::Approach => "OBJECTIVE: ENTER THE MAIN WAREHOUSE",
+                Stage::Calm(_) => "OBJECTIVE: INSPECT THE WAREHOUSE",
+                Stage::Alarm(_) if self.civilians.tally()[0] > 0 => "OBJECTIVE: COVER THE EVACUATION",
+                Stage::Alarm(_) => "OBJECTIVE: CONTAIN THE INFECTION",
             };
             draw_text_centered(renderer, task, 0.5, 0.115, 0.0070, 0.018, [0.95, 0.80, 0.46, 0.92]);
         }
@@ -3003,7 +3003,7 @@ impl Game {
             use std::fmt::Write;
             let [out, safe, lost] = self.civilians.tally();
             let mut text = wiel_engine::font::StackText::<48>::new();
-            let _ = write!(text, "CIVILES {out}   A SALVO {safe}   BAJAS {lost}");
+            let _ = write!(text, "CIVILIANS {out}   SAFE {safe}   LOST {lost}");
             draw_text_centered(renderer, text.as_str(), 0.5, 0.142, 0.0062, 0.016, [0.84, 0.88, 0.86, 0.9]);
         }
     }

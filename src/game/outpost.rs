@@ -336,30 +336,30 @@ impl Game {
         }
         let mut text = StackText::<96>::new();
         let color = if self.nests.cleansed {
-            let _ = write!(text, "LA REINA HA MUERTO: LA COLMENA QUEDO LIMPIA");
+            let _ = write!(text, "THE QUEEN IS DEAD: THE HIVE IS CLEAR");
             [0.55, 1.0, 0.62, 0.95]
         } else if let Some(t) = self.zombies.countdown() {
-            let _ = write!(text, "OLEADA {} EN {:.0} S   O: LLAMARLA{}", self.zombies.wave + 1, t.ceil(), if self.works.active { "" } else { "   K: CONSTRUIR" });
+            let _ = write!(text, "WAVE {} IN {:.0} S   O: CALL IT NOW{}", self.zombies.wave + 1, t.ceil(), if self.works.active { "" } else { "   K: BUILD" });
             [1.0, 0.86, 0.46, 0.95]
         } else {
-            let _ = write!(text, "OLEADA {}: QUEDAN {}", self.zombies.wave, self.zombies.remaining_in_wave());
+            let _ = write!(text, "WAVE {}: {} LEFT", self.zombies.wave, self.zombies.remaining_in_wave());
             [1.0, 0.52, 0.40, 0.95]
         };
         renderer.submit_hud_rect(0.29, 0.066, 0.42, 0.030, [0.03, 0.05, 0.07, 0.55]);
         draw_text_centered(renderer, text.as_str(), 0.5, 0.073, 0.0070, 0.018, color);
         if self.world.map_id == MapId::Terraformation && self.world.in_hive(self.player.position) && !self.nests.cleansed {
             let mut text = StackText::<48>::new();
-            let _ = write!(text, "COLMENA: {} CRIATURAS", self.nests.left(&self.zombies));
+            let _ = write!(text, "HIVE: {} CREATURES", self.nests.left(&self.zombies));
             draw_text_centered(renderer, text.as_str(), 0.5, 0.155, 0.0068, 0.018, [1.0, 0.60, 0.30, 0.95]);
         }
         if let Some(room) = self.world.built.visiting() {
             let about = match room.kind {
-                RoomKind::Infirmary => "ENFERMERIA: TE CURA",
-                RoomKind::Armory => "ARSENAL: MUNICION Y GRANADAS",
-                RoomKind::Quarters => "CUARTEL: DESCANSO",
-                RoomKind::Bunker => "BUNKER: A CUBIERTO",
-                RoomKind::Lab => "LABORATORIO",
-                RoomKind::Home => "CASA ABANDONADA",
+                RoomKind::Infirmary => "INFIRMARY: HEALS YOU",
+                RoomKind::Armory => "ARMORY: AMMO AND GRENADES",
+                RoomKind::Quarters => "BARRACKS: REST",
+                RoomKind::Bunker => "BUNKER: UNDER COVER",
+                RoomKind::Lab => "LABORATORY",
+                RoomKind::Home => "ABANDONED HOUSE",
             };
             draw_text_centered(renderer, about, 0.5, 0.88, 0.0070, 0.018, [0.62, 0.92, 1.0, 0.95]);
         }
