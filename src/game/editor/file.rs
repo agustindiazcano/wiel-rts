@@ -55,6 +55,7 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
         MapId::Town => "town.txt",
         MapId::Desert => "desert.txt",
         MapId::Terraformation => "terraformation.txt",
+        MapId::HiveWorld => "hiveworld.txt",
         MapId::Custom => "custom.txt",
     })
 }

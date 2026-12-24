@@ -40,7 +40,9 @@ pub enum MapId {
     /// Landing of 6 June 1944, with the Allies.
     Normandy = 17,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 18,
+    Custom = 19,
+    /// A ship in orbit and, under it, a planet made from a seed.
+    HiveWorld = 18,
 }
 
 impl MapId {
@@ -62,7 +64,8 @@ impl MapId {
             Self::EmptyCity => Self::Town,
             Self::Town => Self::Desert,
             Self::Desert => Self::Terraformation,
-            Self::Terraformation => Self::PhysicsLab,
+            Self::Terraformation => Self::HiveWorld,
+            Self::HiveWorld => Self::PhysicsLab,
             Self::PhysicsLab => Self::WaterLab,
             Self::WaterLab | Self::Custom => Self::EarthOutpost,
         }
@@ -88,8 +91,13 @@ impl MapId {
         all
     };
 
-    /// Large maps with construction, that draw and fill in what is around the player.
+    /// Large maps that draw and fill in only what is around the player.
     pub fn is_open(self) -> bool {
+        self.has_works() || self == Self::HiveWorld
+    }
+
+    /// Maps with construction.
+    pub fn has_works(self) -> bool {
         matches!(self, Self::Desert | Self::Terraformation)
     }
 
@@ -118,6 +126,7 @@ impl MapId {
             Self::Town => "TOWN",
             Self::Desert => "RED MESA",
             Self::Terraformation => "TERRAFORMATION",
+            Self::HiveWorld => "HIVE WORLD",
             Self::Custom => "MY MAP",
         }
     }
@@ -501,7 +510,26 @@ pub enum MeshId {
     JerryCan = 344,
     MedCase = 345,
     AmmoCan = 346,
-    COUNT = 347,
+    // Ramp and inside of the dropship.
+    DropshipRamp = 347,
+    DropshipCabin = 348,
+    DropshipCanopy = 349,
+    // HIVE WORLD: the ship, the planet and its animals.
+    ShipBay = 350,
+    ShipDeck = 351,
+    ShipHull = 352,
+    Asteroid = 353,
+    AlienRiver = 354,
+    HexComb = 355,
+    HiveTower = 356,
+    RibArch = 357,
+    SporePod = 358,
+    Drifter = 359,
+    Skimmer = 360,
+    SkimmerWing = 361,
+    Crawler = 362,
+    HiveMound = 363,
+    COUNT = 364,
 }
 
 impl MeshId {

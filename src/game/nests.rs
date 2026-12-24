@@ -1,9 +1,8 @@
-//! Who lives in the hive of TERRAFORMATION. Each chamber wakes up when the player gets close and
+//! Who lives in the hives of TERRAFORMATION and HIVE WORLD. Each chamber wakes up when the player gets close and
 //! goes back to sleep, with whoever survived, when nobody is around: only what is near exists.
 
 use glam::Vec2;
 
-use crate::game::world::open::hive_mark;
 use crate::game::world::World;
 use crate::game::zombie::{ZombieKind, ZombieManager};
 
@@ -26,12 +25,11 @@ pub struct Nests {
 }
 
 impl Nests {
-    pub fn reset(&mut self, planet: bool) {
+    /// `mark`: where the chamber with that letter is, on the maps with a hive.
+    pub fn reset(&mut self, mark_at: Option<&dyn Fn(u8) -> Vec2>) {
         self.list.clear();
         self.cleansed = false;
-        if !planet {
-            return;
-        }
+        let Some(mark_at) = mark_at else { return };
         use ZombieKind::{Mantis, Queen, Scarab, Tyrant, Worm};
         let swarm = [(Scarab, 7), (Mantis, 2), (Worm, 0), (Tyrant, 0)];
         let hunters = [(Mantis, 4), (Scarab, 3), (Worm, 1), (Tyrant, 0)];
@@ -39,7 +37,7 @@ impl Nests {
         let pit = [(Worm, 2), (Scarab, 4), (Tyrant, 1), (Mantis, 0)];
         let court = [(Queen, 1), (Tyrant, 2), (Mantis, 3), (Worm, 0)];
         for (mark, crew) in [(b'a', swarm), (b'b', swarm), (b'c', hunters), (b'd', hunters), (b'e', guard), (b'f', pit), (b'g', pit), (b'Q', court)] {
-            self.list.push(Nest { at: hive_mark(mark), crew, awake: false });
+            self.list.push(Nest { at: mark_at(mark), crew, awake: false });
         }
     }
 
@@ -83,6 +81,7 @@ impl Nests {
 mod tests {
     use super::*;
     use crate::game::ids::MapId;
+    use crate::game::world::open::hive_mark;
     use crate::game::models::{set_ground_profile, GroundProfile};
 
     #[test]
@@ -92,7 +91,7 @@ mod tests {
         let mut zombies = ZombieManager::new();
         zombies.set_map(&world);
         let mut nests = Nests::default();
-        nests.reset(true);
+        nests.reset(Some(&hive_mark));
         let all = nests.left(&zombies);
         assert_eq!(zombies.alive_count(), 0);
         let (door, away) = (hive_mark(b'a'), Vec2::new(0.0, -300.0));

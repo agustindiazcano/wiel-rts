@@ -6,7 +6,7 @@ use glam::Vec3;
 
 use wiel_engine::mesh::builder::*;
 use wiel_engine::mesh::grid::grid;
-use super::{antarctica, bigcity, carrier, city, custom, desert, downtown, fortress, jungle, lab, normandy, planet, water_lab};
+use super::{antarctica, bigcity, carrier, city, custom, desert, downtown, fortress, hive_world, jungle, lab, normandy, planet, starship, water_lab};
 use wiel_engine::math::Ray;
 use wiel_engine::types::*;
 
@@ -32,6 +32,8 @@ pub enum GroundProfile {
     Normandy = 14,
     /// Sculpted in the editor.
     Custom = 15,
+    /// The planet and, high above its northern edge, the decks of the ship.
+    HiveWorld = 16,
 }
 
 #[cfg(not(test))]
@@ -84,6 +86,7 @@ pub fn terrain_ceiling() -> f32 {
         p if p == GroundProfile::WaterLab as u8 => water_lab::MAX_HEIGHT,
         p if p == GroundProfile::Desert as u8 => desert::MAX_HEIGHT,
         p if p == GroundProfile::Planet as u8 => planet::MAX_HEIGHT,
+        p if p == GroundProfile::HiveWorld as u8 => starship::ALTITUDE + 0.1,
         p if p == GroundProfile::Custom as u8 => custom::ceiling(),
         _ => ROLLING_MAX,
     }
@@ -137,6 +140,7 @@ pub fn terrain_height(x: f32, z: f32) -> f32 {
         p if p == GroundProfile::WaterLab as u8 => water_lab::height(x, z),
         p if p == GroundProfile::Desert as u8 => desert::height(x, z),
         p if p == GroundProfile::Planet as u8 => planet::height(x, z),
+        p if p == GroundProfile::HiveWorld as u8 => hive_world::floor(x, z),
         p if p == GroundProfile::Custom as u8 => custom::height(x, z),
         _ => rolling_height(x, z),
     }

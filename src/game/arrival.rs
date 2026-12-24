@@ -296,8 +296,12 @@ impl Arrival {
 
     pub fn render(&self, renderer: &mut Renderer) {
         let ships = self.ships();
-        for ship in &ships[..if self.active { 2 } else { 1 }] {
-            draw_dropship(renderer, ship.pos, ship.rot, ship.thrust);
+        let since = |t0: f32, long: f32| smooth((self.t - t0) / long);
+        // Closed from the end of the boarding until each one lands
+        let boarding = if self.t < LAUNCH { 1.0 - since(LAUNCH - 1.5, 1.2) } else { 0.0 };
+        let ramps = if self.active { [boarding + since(TOUCHDOWN, RAMP_DOWN - TOUCHDOWN), boarding + since(COLONY_LANDING + 5.0, 0.8)] } else { [1.0; 2] };
+        for (ship, ramp) in ships.iter().zip(ramps).take(if self.active { 2 } else { 1 }) {
+            draw_dropship(renderer, ship.pos, ship.rot, ship.thrust, ramp);
         }
         if !self.active {
             return;

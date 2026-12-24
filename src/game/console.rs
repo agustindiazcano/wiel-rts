@@ -80,7 +80,8 @@ commands (one per line, '#' comments):
   city [detail 0-2|auto]       BIG CITY: blocks and memory in use, longest time spent loading; force one version of the buildings
   build on|off                 construction mode of the open maps
   build ROLE X Z [Q] [done]    place a structure turned Q quarters, finished with done
-  hive M|a..g|Q                teleport to the mouth, a nest or the queen of TERRAFORMATION
+  hive M|a..g|Q                teleport to the mouth, a nest or the queen of TERRAFORMATION or HIVE WORLD
+  voyage hangar|space PCT|sky|site 0-2|river|info   takes the dropship of HIVE WORLD along its trip
   wave | outpost               call the next wave | state of the camp and the hive
   gold N | weapon 1-26         economy / unlock + equip weapon (14-26: those of 1944)
   outfit marine|officer|scientist|scientist2|worker|gi|wehrmacht   player character model
@@ -442,11 +443,12 @@ impl DebugConsole {
                 Some("town") => game.switch_map(MapId::Town),
                 Some("desert" | "redmesa") => game.switch_map(MapId::Desert),
                 Some("terraformation" | "planet") => game.switch_map(MapId::Terraformation),
+                Some("hiveworld") => game.switch_map(MapId::HiveWorld),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|desert|terraformation|lab|waterlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|lab|waterlab"),
             },
             "assist" if !cfg!(feature = "cpu-assist") => println!("[console] requires a CPU Assist build"),
             "assist" => match parts.get(1).copied() {
@@ -877,8 +879,34 @@ impl DebugConsole {
             "hive" => {
                 // The player walks into a chamber of the hive: M mouth, a-g nests, Q queen.
                 let mark = parts.get(1).and_then(|p| p.bytes().next()).unwrap_or(b'M');
-                game.player.position = crate::game::world::open::hive_mark(mark);
+                game.player.position = if game.map_id() == MapId::HiveWorld {
+                    game.voyage.landed = true;
+                    crate::game::models::hive_world::world().mark(mark)
+                } else {
+                    crate::game::world::open::hive_mark(mark)
+                };
                 println!("[console] at {:?}", game.player.position);
+            }
+            // HIVE WORLD: the dropship, with the player at the controls, somewhere on the trip
+            "voyage" => {
+                if parts.get(1) == Some(&"river") {
+                    // By the closest bank, looking along the water
+                    let w = crate::game::models::hive_world::world();
+                    if let Some((p, side, half)) = w.banks(6.0).min_by(|a, b| a.0.length().total_cmp(&b.0.length())) {
+                        let (at, along) = (p + side * (half + 3.0), side.perp());
+                        game.voyage.landed = true;
+                        game.player.position = at;
+                        let look = along - side * 0.45;
+                        (game.camera.fps_yaw, game.camera.fps_pitch) = (look.x.atan2(look.y), -0.04);
+                    }
+                    return true;
+                }
+                let place = parts.get(1).copied().unwrap_or("info");
+                if !game.jump_voyage(place, num(2).unwrap_or(0.0) as usize) {
+                    let w = crate::game::models::hive_world::world();
+                    let v = game.ship_inside().map(|v| game.vehicles.list[v].pos);
+                    println!("[console] planet={} seed={} colors={} hive={:?} mouth={:?} sites={:?} river={:?} ship={v:?} landed={}", w.name(), w.seed, w.palette.name, w.hive, w.mouths[0], w.sites, w.banks(6.0).min_by(|a, b| a.0.length().total_cmp(&b.0.length())), game.voyage.landed);
+                }
             }
             "wave" => {
                 let called = game.zombies.call_wave();

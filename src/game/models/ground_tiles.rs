@@ -8,7 +8,7 @@ use wiel_engine::mesh::grid::grid;
 use wiel_engine::mesh::{MeshKind, MeshTraits};
 use wiel_engine::types::{MeshData, MeshIndex, MAT_ROCK, MAT_TERRAIN};
 
-use super::{city_meshes, desert, planet};
+use super::{city_meshes, desert, hive_world, planet};
 use crate::game::ids::{MapId, MeshId};
 
 struct Ground {
@@ -21,9 +21,10 @@ struct Ground {
     paint: fn(f32, f32, f32, glam::Vec3) -> Rgb,
 }
 
-const GROUNDS: [Ground; 2] = [
+const GROUNDS: [Ground; 3] = [
     Ground { map: MapId::Desert, tiles: 2, side: 560.0, mat: MAT_TERRAIN, height: desert::height, paint: desert::paint },
     Ground { map: MapId::Terraformation, tiles: 3, side: 520.0, mat: MAT_ROCK, height: planet::height, paint: planet::paint },
+    Ground { map: MapId::HiveWorld, tiles: 4, side: 480.0, mat: MAT_ROCK, height: hive_world::height, paint: hive_world::paint },
 ];
 
 impl Ground {

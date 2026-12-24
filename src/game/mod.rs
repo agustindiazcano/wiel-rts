@@ -5,6 +5,7 @@ pub mod bag;
 pub mod ballistics;
 pub mod blackstorm;
 pub mod build;
+pub mod cabin;
 pub mod cinematic;
 pub mod civilians;
 pub mod crew;
@@ -18,6 +19,7 @@ pub mod content;
 pub mod drones;
 pub mod editor;
 pub mod effects;
+pub mod fauna;
 pub mod flak;
 pub mod gear;
 mod highrise;
@@ -50,6 +52,7 @@ pub mod targeting;
 pub mod touchdown;
 pub mod track;
 pub mod vehicles;
+pub mod voyage;
 pub mod weapons;
 pub mod weather;
 pub mod workshop;
@@ -189,6 +192,9 @@ pub struct Game {
     screen_w: f32,
     screen_h: f32,
     pub cinematic: DropshipCinematic,
+    /// Set while the player is on foot, or on a bench, inside a dropship.
+    pub cabin: Option<cabin::Cabin>,
+    pub voyage: voyage::Voyage,
     /// Helicopters that bring the squad to the maps on Earth.
     pub insertion: Insertion,
     pub jets: Jets,
@@ -333,6 +339,8 @@ impl Game {
             screen_w: width.max(1.0),
             screen_h: height.max(1.0),
             cinematic: DropshipCinematic::new(),
+            cabin: None,
+            voyage: voyage::Voyage::default(),
             insertion: Insertion::new(),
             vehicles: Vehicles::default(),
             works: build::Works::default(),
@@ -419,6 +427,7 @@ impl Game {
             MapId::Town => crate::game::models::GroundProfile::Town,
             MapId::Desert => crate::game::models::GroundProfile::Desert,
             MapId::Terraformation => crate::game::models::GroundProfile::Planet,
+            MapId::HiveWorld => crate::game::models::GroundProfile::HiveWorld,
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
         });
@@ -450,6 +459,8 @@ impl Game {
             MapId::Town => 300.0,
             MapId::Desert => 1000.0,
             MapId::Terraformation => 760.0,
+            // Up to the big ship from the edge of the air
+            MapId::HiveWorld => 3600.0,
             MapId::Custom => 1500.0,
             _ => 220.0,
         };
@@ -776,6 +787,7 @@ impl Game {
     /// BEACH is the beginning of the battle itself.
     fn deploy(&mut self, opening: bool) {
         self.world_changed = true;
+        self.cabin = None;
         self.player.reset();
         self.player.dress(self.world.map_id);
         self.allies.of_1944 = self.world.map_id == MapId::Normandy;
@@ -869,6 +881,7 @@ impl Game {
         }
         self.populate();
         self.begin_outpost();
+        self.begin_voyage();
         self.last_wave = self.zombies.wave;
         self.muzzle_light_timer = 0.0;
         self.camera.follow_target(self.player.world_pos(), 1.0);
@@ -1307,7 +1320,7 @@ impl Game {
         let drive = if watching { Some(Drive::default()) } else if held.is_some() { held } else if self.camera.is_command() { Some(self.drive_player()) } else { self.run_across(dt) };
         let aim = if self.camera.is_fps() || drive.is_some() { None } else { self.cursor_aim() };
         self.update_targeting();
-        let shot = if self.vehicles.driving.is_some() { None } else { self.player.update(dt, &self.input, &self.camera, &self.world, aim, drive) };
+        let shot = if self.vehicles.driving.is_some() || self.cabin.is_some() { None } else { self.player.update(dt, &self.input, &self.camera, &self.world, aim, drive) };
         self.input.left_down = saved_left.0;
         self.input.left_just_pressed = saved_left.1;
 
@@ -1469,6 +1482,7 @@ impl Game {
             self.rein_camera(up, dt);
         }
         self.camera.set_fps_eye(self.player.eye_world_pos());
+        self.keep_view_on_deck();
         self.camera.far = self.far + self.haze_push();
         self.camera.sights = self.player.sights;
         self.camera.sight_fov = self.player.sight_fov();
@@ -1613,7 +1627,8 @@ impl Game {
             renderer.invalidate_static_shadows();
         }
         let view = if self.cinematic_active() || self.editor.active { self.assault.view() } else { self.gear.on.view() };
-        let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space(), view, self.lab.sea());
+        let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space().or(self.voyage.space(eye)), view, self.lab.sea());
+        self.tint_voyage(eye, &mut look);
         if let Some(made) = self.world.made.as_ref().filter(|_| view != wiel_engine::lighting::View::Thermal) {
             look = wiel_engine::lighting::SceneLook { view, ..made.plan.look(self.menu.time_of_day, self.storm.flash, !crate::game::models::custom::wet()) };
         }
@@ -1638,7 +1653,7 @@ impl Game {
         );
         // From above, the warehouse opens like a doll's house when the view is inside it.
         let over = Vec2::new(target.x, target.z);
-        let covered = refinery::inside(over) && self.world.map_id == MapId::Refinery || self.world.in_hive(over) || self.world.built.inside.is_some();
+        let covered = refinery::inside(over) && self.world.map_id == MapId::Refinery || self.world.in_hive(over) && !voyage::in_space(target) || self.world.built.inside.is_some() || voyage::on_deck(target);
         self.world.roof_hidden = covered && self.camera.cinematic.is_none() && !self.camera.is_fps();
         self.look_into_town();
         self.world.render(renderer, self.elapsed);
@@ -1650,6 +1665,7 @@ impl Game {
             self.arrival.render(renderer);
         }
         self.lab.render(renderer);
+        self.render_voyage(renderer);
         self.insertion.render(renderer);
         self.render_outpost(renderer);
         self.traffic.render(renderer, self.camera.eye_position());
@@ -1669,7 +1685,7 @@ impl Game {
         self.drones.render(renderer);
         self.civilians.render(renderer);
         self.render_lights(renderer, lit);
-        if self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && !self.insertion.player_hidden() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+        if self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && !self.insertion.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             self.player.render(renderer, &self.camera);
         }
         if self.camera.is_command() && self.player_selected && self.player.alive && !self.world.veiled(self.player.world_pos()) {
@@ -1727,6 +1743,7 @@ impl Game {
             if !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 self.render_targets(renderer);
                 self.render_outpost_hud(renderer);
+                self.render_voyage_hud(renderer);
                 self.render_gear_hud(renderer);
                 self.render_loot_hud(renderer);
             }
@@ -1768,13 +1785,14 @@ impl Game {
     }
 
     fn drive_vehicles(&mut self, dt: f32) {
+        self.update_voyage(dt);
         if self.input.is_key_just_pressed(KeyCode::KeyX) && self.player.alive && !self.commands_postures() {
             self.board_or_leave();
         }
         if self.input.is_key_just_pressed(KeyCode::KeyZ) {
             if self.camera.is_command() {
                 self.vehicles.load_or_unload_selected(&mut self.allies, &self.world);
-            } else if let Some(v) = self.vehicles.driving.or_else(|| self.vehicles.near(self.player.position, &self.world)) {
+            } else if let Some(v) = self.vehicles.driving.or(self.cabin.map(|c| c.ship)).or_else(|| self.vehicles.near(self.player.position, &self.world)) {
                 self.vehicles.load_or_unload(v, &mut self.allies, &self.world);
             }
         }
@@ -1795,7 +1813,12 @@ impl Game {
         self.vehicles.find_way(self.world.city.is_some(), |from, goal| nav.steer(from, goal));
         let heading = |g: &Self| g.vehicles.driving.map(|v| g.vehicles.list[v].yaw);
         let before = heading(self);
+        let ship = self.cabin.map(|c| (c.ship, self.vehicles.list[c.ship].yaw));
         self.vehicles.update(dt, controls, &self.world, &mut self.allies, &mut self.effects);
+        let turned = ship.map_or(0.0, |(v, yaw)| self.vehicles.list[v].yaw - yaw);
+        if self.update_cabin(dt, turned) {
+            return;
+        }
         if let Some(v) = self.vehicles.driving {
             let car = &self.vehicles.list[v];
             let helm = car.helm();
@@ -1857,6 +1880,7 @@ impl Game {
         if let Some(v) = self.vehicles.driving {
             if self.vehicles.list[v].docked(&self.world) {
                 self.player.position = self.vehicles.exit(v, 0, &self.world);
+                self.vehicles.list[v].ramp_down = true;
                 self.leave_vehicle();
                 self.camera.distance = self.camera.distance.min(22.0);
                 self.camera.pitch = self.camera.pitch.max(0.80);
@@ -1865,6 +1889,8 @@ impl Game {
                     a.order_pos = None;
                 }
             }
+        } else if let Some(c) = self.cabin {
+            self.take_controls(c.ship);
         } else if let Some(v) = self.vehicles.near(self.player.position, &self.world) {
             self.drive_vehicle(v);
         }
@@ -1974,6 +2000,9 @@ impl Game {
     /// What the keys do near or inside a vehicle.
     fn render_vehicle_hud(&self, renderer: &mut Renderer) {
         use std::fmt::Write;
+        if self.cabin.is_some() && !self.camera.is_command() {
+            return self.render_cabin_hud(renderer);
+        }
         let mut text = wiel_engine::font::StackText::<96>::new();
         if self.camera.is_command() {
             for (k, v) in self.vehicles.selected().take(3).enumerate() {
@@ -2000,7 +2029,7 @@ impl Game {
             renderer.submit_hud_rect(0.19, 0.105, 0.62, 0.040, [0.03, 0.05, 0.07, 0.55]);
             draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
             renderer.submit_hud_rect(0.16, 0.922, 0.68, 0.028, [0.03, 0.05, 0.07, 0.55]);
-            let keys = if car.kind.rolls() { "W/S ACCELERATE AND BRAKE   A/D STEER   SPACE FULL BRAKE   L LIGHTS   Z SQUAD   ENTER GET OUT" } else if car.kind.flies() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   X EXIT" } else { "W/S THROTTLE   A/D RUDDER   Z SQUAD   X EXIT" };
+            let keys = if car.kind.rolls() { "W/S ACCELERATE AND BRAKE   A/D STEER   SPACE FULL BRAKE   L LIGHTS   Z SQUAD   ENTER GET OUT" } else if car.has_ramp() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   R RAMP   F TO THE CABIN   X EXIT" } else if car.kind.flies() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   X EXIT" } else { "W/S THROTTLE   A/D RUDDER   Z SQUAD   X EXIT" };
             draw_text_centered(renderer, keys, 0.5, 0.928, 0.0062, 0.016, [0.92, 0.92, 0.84, 0.9]);
         } else if self.world.indoors(self.player.world_pos()) {
             // Nothing to drive in there
@@ -2252,7 +2281,7 @@ impl Game {
 
     /// ENTER takes direct control of the selected unit. The rest of the selection goes along.
     fn take_control(&mut self) {
-        if !self.input.is_key_just_pressed(KeyCode::Enter) || !self.player.alive || self.player.airborne || self.vehicles.driving.is_some() {
+        if !self.input.is_key_just_pressed(KeyCode::Enter) || !self.player.alive || self.player.airborne || self.vehicles.driving.is_some() || self.cabin.is_some() {
             return;
         }
         let command = self.camera.is_command();
@@ -2380,7 +2409,7 @@ impl Game {
         let feet = self.player.world_pos();
         let outdoors = self.world.town.as_ref().is_some_and(|t| t.inside(feet).is_none());
         // Between the buildings of BIG CITY the walls are in the way from any height.
-        if (self.camera.pitch < LOW_VIEW || self.world.city.is_some() || outdoors) && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.rolls()) {
+        if (self.camera.pitch < LOW_VIEW || self.world.city.is_some() || outdoors || voyage::on_deck(self.camera.target)) && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.rolls()) {
             // The wheel still counts, on a shorter scale.
             goal += (goal.min(4.0 + 0.15 * goal) - goal) * up;
             let sin = self.camera.pitch.sin();
@@ -2427,7 +2456,7 @@ impl Game {
             }
             return;
         }
-        if self.camera.is_command() || self.vehicles.driving.is_some() || self.vehicles.near(self.player.position, &self.world).is_some() {
+        if self.camera.is_command() || self.cabin.is_some() || self.vehicles.driving.is_some() || self.vehicles.near(self.player.position, &self.world).is_some() {
             return;
         }
         if self.input.is_key_just_pressed(KeyCode::KeyX) {
@@ -2441,7 +2470,7 @@ impl Game {
     /// Blows and hand grenades of the player. With soldiers selected F and G are orders to them.
     fn update_close_combat(&mut self, aim: Option<Vec3>) {
         let at = self.player.position;
-        if self.vehicles.driving.is_some() {
+        if self.vehicles.driving.is_some() || self.cabin.is_some() {
             return;
         }
         let squad = self.allies.selected_count() > 0;
@@ -2878,7 +2907,7 @@ impl Game {
         let right_released = !right && self.prev_right_down;
         // In first person the right button raises the sights, so F gives the order.
         let ordered = if self.camera.is_fps() {
-            self.input.is_key_just_pressed(KeyCode::KeyF)
+            self.input.is_key_just_pressed(KeyCode::KeyF) && self.ship_inside().is_none()
         } else {
             right_released && (mouse - self.right_press_pos).length() < CLICK_SLOP_PX
         };
@@ -3080,7 +3109,7 @@ impl Game {
                 0.016,
                 [0.62, 0.84, 0.98, 0.9],
             );
-        } else if self.allies.count() > 0 && self.vehicles.driving.is_none() && !self.works.active {
+        } else if self.allies.count() > 0 && self.vehicles.driving.is_none() && self.cabin.is_none() && !self.works.active {
             draw_text_centered(
                 renderer,
                 "CTRL+DRAG SELECT   ENTER CONTROL   RMB MOVE   F1 ALL   F2 NONE   G REGROUP",

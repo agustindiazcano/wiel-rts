@@ -12,7 +12,9 @@ pub mod downtown;
 mod lettering;
 mod loot;
 pub mod machines;
+pub mod hive_world;
 pub mod planet;
+pub mod starship;
 pub mod works;
 pub mod traffic;
 pub mod carrier;
@@ -27,7 +29,7 @@ pub mod landing;
 pub mod drones;
 pub mod custom;
 pub mod desert;
-mod dropship;
+pub mod dropship;
 mod far;
 pub mod ground_tiles;
 pub mod heavy;
@@ -79,6 +81,9 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::Particle as usize => props::particle(),
         i if i == MeshId::ZombieUnified as usize => zombie::build(0),
         i if i == MeshId::Dropship as usize => dropship::build(),
+        i if i == MeshId::DropshipRamp as usize => dropship::ramp(),
+        i if i == MeshId::DropshipCabin as usize => dropship::cabin(),
+        i if i == MeshId::DropshipCanopy as usize => dropship::canopy(),
         i if i == MeshId::AlienHiveSpire as usize => props::hive_spire(),
         i if i == MeshId::AlienEgg as usize => props::alien_egg(),
         i if i == MeshId::XenomorphUnified as usize => xeno::build(0),
@@ -401,6 +406,20 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::HiveBlock as usize => planet::hive_block(),
         i if i == MeshId::HiveRoof as usize => planet::hive_roof(),
         i if i == MeshId::HiveMouth as usize => planet::hive_mouth(),
+        i if i == MeshId::ShipBay as usize => refinery::bay(true),
+        i if i == MeshId::ShipDeck as usize => starship::deck(),
+        i if i == MeshId::ShipHull as usize => starship::hull(),
+        i if i == MeshId::Asteroid as usize => starship::asteroid(),
+        i if i == MeshId::AlienRiver as usize => hive_world::river_water(),
+        i if i == MeshId::HiveMound as usize => hive_world::hive_mound(),
+        i if i == MeshId::HexComb as usize => hive_world::hex_comb(),
+        i if i == MeshId::HiveTower as usize => hive_world::hive_tower(),
+        i if i == MeshId::RibArch as usize => hive_world::rib_arch(),
+        i if i == MeshId::SporePod as usize => hive_world::spore_pod(),
+        i if i == MeshId::Drifter as usize => hive_world::drifter(),
+        i if i == MeshId::Skimmer as usize => hive_world::skimmer(),
+        i if i == MeshId::SkimmerWing as usize => hive_world::skimmer_wing(),
+        i if i == MeshId::Crawler as usize => hive_world::crawler(),
         i if i == MeshId::Scarab as usize => tag_material(insects::rounded(insects::scarab()), MAT_CHITIN),
         i if i == MeshId::Mantis as usize => tag_material(insects::rounded(insects::mantis()), MAT_CHITIN),
         i if i == MeshId::HiveQueen as usize => tag_material(insects::rounded(insects::queen()), MAT_CHITIN),
@@ -422,7 +441,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid]) {
         MeshKind::Creature
-    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond]) {
+    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, Drifter, Skimmer, SkimmerWing]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
@@ -431,12 +450,12 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         MeshKind::Static
     };
-    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
+    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, AlienRiver, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
     MeshTraits {
         kind,
-        organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils]),
+        organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils, HexComb, HiveTower, HiveMound, RibArch, SporePod, Crawler, Asteroid]),
         casts_shadow: !flat && !matches!(kind, MeshKind::Terrain | MeshKind::Grass),
-        water: any(&[Sea, WaterLabSea, RiverWater, Bay]),
+        water: any(&[Sea, WaterLabSea, RiverWater, AlienRiver, Bay]),
         // Conifer shadows are soft blobs at 8 cm per texel: the LOD tree is enough.
         shadow_mesh: any(&[Tree]).then_some(TreeLod.into()),
     }
