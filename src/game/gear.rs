@@ -12,8 +12,30 @@ use wiel_engine::font::{draw_text, draw_text_centered, StackText};
 use wiel_engine::lighting::View;
 use wiel_engine::renderer::Renderer;
 
+/// What the player looks through.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum Goggles {
+    #[default]
+    None,
+    Night,
+    Thermal,
+    /// Lifts the dark without changing the colors of things, and marks every hostile, also those
+    /// behind a wall.
+    Combat,
+}
+
+impl Goggles {
+    pub fn view(self) -> View {
+        match self {
+            Self::Night => View::NightVision,
+            Self::Thermal => View::Thermal,
+            Self::None | Self::Combat => View::Eye,
+        }
+    }
+}
+
 /// Goggles in the order of `Gear::owned`.
-pub const GOGGLES: [(View, &str, u32); 2] = [(View::NightVision, "NIGHT VISION", 180), (View::Thermal, "THERMAL", 320)];
+pub const GOGGLES: [(Goggles, &str, u32); 3] = [(Goggles::Night, "NIGHT VISION", 180), (Goggles::Thermal, "THERMAL", 320), (Goggles::Combat, "COMBAT VISOR", 450)];
 
 /// Who carries the camera we are looking through.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -25,16 +47,16 @@ pub enum Unit {
 
 #[derive(Default)]
 pub struct Gear {
-    pub owned: [bool; 2],
-    pub view: View,
+    pub owned: [bool; GOGGLES.len()],
+    pub on: Goggles,
     pub camera: Option<Unit>,
 }
 
 impl Gear {
     /// The next goggles that the player has, and after the last ones the naked eye.
     fn cycle(&mut self) {
-        let next = GOGGLES.iter().position(|g| g.0 == self.view).map_or(0, |k| k + 1);
-        self.view = (next..GOGGLES.len()).find(|&k| self.owned[k]).map_or(View::Eye, |k| GOGGLES[k].0);
+        let next = GOGGLES.iter().position(|g| g.0 == self.on).map_or(0, |k| k + 1);
+        self.on = (next..GOGGLES.len()).find(|&k| self.owned[k]).map_or(Goggles::None, |k| GOGGLES[k].0);
     }
 }
 
@@ -59,7 +81,7 @@ impl Game {
         if self.input.is_key_just_pressed(KeyCode::KeyN) {
             self.gear.cycle();
             self.sound.click();
-            if self.gear.owned == [false; 2] {
+            if self.gear.owned == [false; GOGGLES.len()] {
                 self.editor.say("NO GOGGLES YET: BUY THEM IN THE SHOP (B)");
             }
         }
@@ -166,7 +188,7 @@ impl Game {
 
     pub(super) fn render_gear_hud(&self, renderer: &mut Renderer) {
         const GREEN: [f32; 4] = [0.62, 1.0, 0.70, 0.95];
-        if let Some(g) = GOGGLES.iter().find(|g| g.0 == self.gear.view) {
+        if let Some(g) = GOGGLES.iter().find(|g| g.0 == self.gear.on) {
             draw_text_centered(renderer, g.1, 0.5, 0.150, 0.0068, 0.018, GREEN);
         }
         let Some(unit) = self.gear.camera else { return };

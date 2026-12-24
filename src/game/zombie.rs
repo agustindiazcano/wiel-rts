@@ -9,6 +9,7 @@ use crate::game::ids::MapId;
 use crate::game::content::CreatureId;
 use crate::game::ballistics::{self, Zone};
 use crate::game::nav::Nav;
+use crate::game::targeting::Mark;
 use crate::game::soldier::{self, Outfit, SoldierPose};
 use crate::game::weapons::WeaponKind;
 use crate::game::world::{cell_for, Surface, World};
@@ -1140,6 +1141,20 @@ impl ZombieManager {
                 let speed = Vec2::new(self.vel_x[i], self.vel_z[i]).length_squared();
                 f(self.position(i), speed > 0.09);
             }
+        }
+    }
+
+    /// Living hostiles within `range` of `p`, with the size of their bodies.
+    pub fn for_each_mark(&self, p: Vec2, range: f32, mut f: impl FnMut(Mark)) {
+        for i in 0..self.death_timer.len() {
+            let at = self.position(i);
+            let d2 = at.distance_squared(p);
+            if self.death_timer[i] >= 0.0 || d2 > range * range {
+                continue;
+            }
+            let feet = Vec3::new(at.x, terrain_height(at.x, at.y), at.y);
+            let height = profile(self.map_id, self.kind[i]).head_h * self.scale[i] * 0.98;
+            f(Mark { index: i, feet, height, half: self.radius[i] * 1.15, range: d2.sqrt(), health: (self.hp[i] / self.max_hp[i].max(0.01)).clamp(0.0, 1.0) });
         }
     }
 

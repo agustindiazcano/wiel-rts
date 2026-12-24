@@ -117,6 +117,11 @@ pub struct Player {
     pub is_moving: bool,
     pub is_sprinting: bool,
     pub recoil: f32,
+    /// Speed of the barrels of the rotary gun (0 to 1) and their angle.
+    pub spin: f32,
+    barrel: f32,
+    /// Where the smart gun aims by itself.
+    pub lock: Option<Vec3>,
     /// 0 from the hip, 1 aiming down the sights.
     pub sights: f32,
     /// Flashlight, once L was pressed; until then it depends on how dark the map is.
@@ -160,6 +165,8 @@ impl Player {
     pub const MAX_GRENADES: u32 = 6;
     pub const MELEE_DAMAGE: f32 = 40.0;
     const THROW_TIME: f32 = 0.45;
+    /// Seconds with the trigger down until the rotary gun fires.
+    const SPIN_UP: f32 = 0.50;
 
     pub fn new() -> Self {
         let inventory = Inventory::new();
@@ -210,6 +217,9 @@ impl Player {
             is_moving: false,
             is_sprinting: false,
             recoil: 0.0,
+            spin: 0.0,
+            barrel: 0.0,
+            lock: None,
             sights: 0.0,
             light: None,
             far_zoom: false,
@@ -257,6 +267,7 @@ impl Player {
         self.is_moving = false;
         self.is_sprinting = false;
         self.recoil = 0.0;
+        (self.spin, self.lock) = (0.0, None);
         self.sights = 0.0;
         (self.far_zoom, self.zoom) = (false, 0.0);
         self.light = None;
@@ -623,7 +634,7 @@ impl Player {
         self.zoom += (self.far_zoom as u32 as f32 - self.zoom) * (1.0 - (-14.0 * dt).exp());
 
         // Quick-equip weapons with Digit1..Digit9 and Digit0
-        const WEAPON_KEYS: [KeyCode; WeaponKind::COUNT] = [
+        const WEAPON_KEYS: [KeyCode; 10] = [
             KeyCode::Digit1,
             KeyCode::Digit2,
             KeyCode::Digit3,
@@ -637,7 +648,9 @@ impl Player {
         ];
         for (i, &key) in WEAPON_KEYS.iter().enumerate() {
             if input.is_key_just_pressed(key) {
-                self.equip_weapon(WeaponKind::ALL[i]);
+                if let Some(w) = self.inventory.choose((i + 1) % 10) {
+                    self.equip_weapon(w);
+                }
             }
         }
 
@@ -646,6 +659,11 @@ impl Player {
         self.max_ammo = stats.mag;
         self.reload_duration = stats.reload_time;
         self.ammo = self.inventory.active_ammo();
+
+        // The barrels need a moment to turn before the first round, and to stop.
+        let turning = trigger && self.inventory.active == WeaponKind::Gatling && self.reload_timer <= 0.0 && self.ammo > 0;
+        self.spin = if turning { (self.spin + dt / Self::SPIN_UP).min(1.0) } else { (self.spin - dt * 1.1).max(0.0) };
+        self.barrel = (self.barrel + self.spin * 34.0 * dt) % std::f32::consts::TAU;
 
         // Handle reload timer
         if self.reload_timer > 0.0 {
@@ -750,7 +768,9 @@ impl Player {
                     Stance::Prone => 1.3,
                 }
             };
-            let target_vel = move_input * target_speed * (1.0 - 0.45 * self.sights);
+            // The rotary gun weighs, and more while it turns
+            let load = if self.inventory.active == WeaponKind::Gatling { 0.84 - 0.30 * self.spin } else { 1.0 };
+            let target_vel = move_input * target_speed * load * (1.0 - 0.45 * self.sights);
             let accel = 1.0 - (if self.airborne { -5.0 } else { -18.0 } * dt).exp();
             self.velocity = self.velocity.lerp(target_vel, accel);
         }
@@ -769,6 +789,7 @@ impl Player {
         }
 
         // Aiming
+        let aim = if camera.is_fps() { aim } else { self.lock.or(aim) };
         if camera.is_fps() {
             self.yaw = camera.fps_yaw;
         } else {
@@ -783,7 +804,8 @@ impl Player {
         }
 
         // Shooting (LMB)
-        if trigger && self.fire_cooldown <= 0.0 && self.reload_timer <= 0.0 {
+        let ready = self.inventory.active != WeaponKind::Gatling || self.spin >= 1.0;
+        if trigger && ready && self.fire_cooldown <= 0.0 && self.reload_timer <= 0.0 {
             if !self.inventory.consume_ammo() {
                 self.ammo = 0;
                 self.reload_timer = self.reload_duration;
@@ -820,7 +842,7 @@ impl Player {
                 let eye = camera.eye_position();
                 // Under the view of a telescopic sight, so its flash does not cover the target
                 let drop = if self.scoped() { 0.40 } else { 0.05 };
-                (eye + fwd * 0.65 + right * 0.14 * hip - Vec3::Y * (drop + 0.07 * hip), eye, fwd)
+                (eye + fwd * 0.65 + right * 0.14 * hip - Vec3::Y * (drop + 0.07 * hip), eye, self.lock.map_or(fwd, |at| (at - eye).normalize_or(fwd)))
             } else {
                 let muzzle = soldier::low_muzzle(self.world_pos(), self.yaw, self.inventory.active, self.crouch, self.prone);
                 let forward = self.forward_xz();
@@ -829,6 +851,9 @@ impl Player {
                     let to = aim - muzzle;
                     // A target at arm's length must not tilt the barrel into the ground.
                     dir.y = (to.y / Vec2::new(to.x, to.z).length().max(1.5)).clamp(-1.2, 1.2);
+                }
+                if let Some(at) = self.lock {
+                    dir = (at - muzzle).normalize_or(dir);
                 }
                 (muzzle, muzzle, dir.normalize())
             };
@@ -884,7 +909,7 @@ impl Player {
             let dip = (self.reload_progress() * std::f32::consts::PI).sin().max(0.0);
             let base = match weapon {
                 WeaponKind::Pistol | WeaponKind::Revolver => Vec3::new(-0.105, -0.155, 0.42),
-                WeaponKind::Flamethrower | WeaponKind::M249 => Vec3::new(-0.150, -0.225, 0.34),
+                WeaponKind::Flamethrower | WeaponKind::M249 | WeaponKind::Gatling | WeaponKind::SmartGun => Vec3::new(-0.150, -0.225, 0.34),
                 WeaponKind::MissileLauncher => Vec3::new(-0.200, -0.300, 0.36),
                 _ => Vec3::new(-0.125, -0.190, 0.34),
             };
@@ -894,6 +919,14 @@ impl Player {
             let local = Mat4::from_translation(base + Vec3::new(sway * hip, -bob * hip - dip * 0.07, -self.recoil_kick * 0.045))
                 * Mat4::from_rotation_x(-self.recoil_kick * 0.05 * hip - dip * 0.35)
                 * Mat4::from_rotation_z(dip * 0.45);
+            // The smart gun turns by itself toward its target.
+            let local = match self.lock {
+                Some(at) => {
+                    let d = view.inverse().transform_point3(at).normalize_or(Vec3::Z);
+                    local * Mat4::from_rotation_y(d.x.atan2(d.z).clamp(-0.45, 0.45) * hip) * Mat4::from_rotation_x((-d.y).clamp(-0.35, 0.35) * hip)
+                }
+                None => local,
+            };
             soldier::submit_viewmodel(renderer, view, local, weapon, self.reload_progress(), self.offhand, self.outfit, lerp_col([1.0; 4], flash_col, self.hit_flash * 0.5))
         } else {
             let plain = if self.role.is_some() { squad_tint(self.outfit) } else { [1.0; 4] };
@@ -931,11 +964,14 @@ impl Player {
             )
         };
 
+        if weapon == WeaponKind::Gatling && !self.climbing() && !self.riding {
+            soldier::submit_barrels(renderer, weapon_mat, self.barrel, fps);
+        }
         if self.muzzle_flash > 0.05 && self.alive {
             let (size, color) = if stats.is_flame {
                 (0.16 + self.muzzle_flash * 0.24, [1.0, 0.52, 0.10, 2.8])
             } else {
-                (0.07 + self.muzzle_flash * if fps { 0.11 } else { 0.20 }, [1.0, 0.85, 0.28, 2.4])
+                (0.07 + self.muzzle_flash * if fps { 0.11 } else { 0.20 }, if weapon == WeaponKind::Plasma { [0.25, 0.85, 1.0, 2.6] } else { [1.0, 0.85, 0.28, 2.4] })
             };
             let m = soldier::flash_matrix(weapon_mat, weapon, size, self.muzzle_flash * 3.1);
             renderer.submit(MeshId::Particle, InstanceRaw::new(m, color), weapon_mat.w_axis.truncate(), 1.6);

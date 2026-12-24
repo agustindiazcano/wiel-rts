@@ -67,7 +67,7 @@ commands (one per line, '#' comments):
   tp X Z                       teleport the player
   cross X Z                    the player runs to a point through the streets
   city [detail 0-2|auto]       BIG CITY: blocks and memory in use, longest time spent loading; force one version of the buildings
-  gold N | weapon 1-10         economy / unlock + equip weapon
+  gold N | weapon 1-13         economy / unlock + equip weapon
   outfit marine|officer|scientist|scientist2|worker   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose
@@ -76,7 +76,7 @@ commands (one per line, '#' comments):
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
   traffic N|off | crowd N|off  cars and people of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
-  light on|off [squad] | goggles off|night|thermal | bodycam next|off
+  light on|off [squad] | goggles off|night|thermal|combat | bodycam next|off
   zoom 1|2                     zoom of the sniper rifle
   orbit YAW PITCH              third-person camera; a negative pitch looks up
   wheel NOTCHES                mouse wheel; positive closes in
@@ -646,11 +646,12 @@ impl DebugConsole {
                 }
             }
             "goggles" => {
-                use wiel_engine::lighting::View;
-                game.gear.view = match parts.get(1).copied() {
-                    Some("night") => View::NightVision,
-                    Some("thermal") => View::Thermal,
-                    _ => View::Eye,
+                use crate::game::gear::Goggles;
+                game.gear.on = match parts.get(1).copied() {
+                    Some("night") => Goggles::Night,
+                    Some("thermal") => Goggles::Thermal,
+                    Some("combat") => Goggles::Combat,
+                    _ => Goggles::None,
                 };
             }
             "bodycam" if parts.get(1) == Some(&"off") => (game.gear.camera, game.camera.cinematic) = (None, None),

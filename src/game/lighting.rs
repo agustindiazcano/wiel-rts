@@ -33,6 +33,19 @@ pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: O
     }
 }
 
+/// Picture of the combat visor: the light that there is, lifted to a cold and even twilight.
+pub fn lift_dark(l: &mut Lighting) {
+    let up = |c: &mut [f32; 3], floor: [f32; 3]| (0..3).for_each(|k| c[k] = c[k].max(floor[k]));
+    up(&mut l.sun_color, [0.52, 0.60, 0.70]);
+    up(&mut l.sky_color, [0.42, 0.52, 0.62]);
+    up(&mut l.ground_color, [0.24, 0.25, 0.27]);
+    up(&mut l.fog_color, [0.13, 0.18, 0.23]);
+    l.ambient = l.ambient.max(0.66);
+    l.fog_start = l.fog_start.max(70.0);
+    l.fog_end = l.fog_end.max(260.0);
+    l.flashlight = 0.0;
+}
+
 fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
     match map_id {
         MapId::EarthOutpost | MapId::PhysicsLab => match time_of_day {

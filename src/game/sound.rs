@@ -56,6 +56,7 @@ impl Sfx {
             Self::BeastAttack | Self::BeastDeath => (CREATURES, 0.55, 16.0, 0.10),
             Self::Boom => (BIG, 0.85, 45.0, 0.05),
             Self::Thunder => (BIG, 0.80, 70.0, 0.12),
+            Self::Plasma => (SHOTS, 0.50, 26.0, 0.05),
             Self::Click => (BIG, 0.25, 10.0, 0.0),
             Self::Blip => (BIG, 0.13, 10.0, 0.0),
         }
@@ -71,7 +72,7 @@ fn weapon_sound(weapon: WeaponKind) -> Option<Sfx> {
         // Continuous, see `Loop::Flame`.
         WeaponKind::Flamethrower => None,
         // See `gunshot`.
-        WeaponKind::Shotgun | WeaponKind::GrenadeLauncher | WeaponKind::MissileLauncher | WeaponKind::Revolver | WeaponKind::Sniper => None,
+        WeaponKind::Shotgun | WeaponKind::GrenadeLauncher | WeaponKind::MissileLauncher | WeaponKind::Revolver | WeaponKind::Sniper | WeaponKind::Gatling | WeaponKind::Plasma | WeaponKind::SmartGun => None,
     }
 }
 
@@ -203,6 +204,9 @@ impl Soundscape {
             WeaponKind::Sniper => return self.play_as(Sfx::Rifle, muzzle, 1.9, 0.45),
             WeaponKind::GrenadeLauncher => return self.play_as(Sfx::Rifle, muzzle, 0.8, 0.38),
             WeaponKind::MissileLauncher => return self.play_as(Sfx::Dash, muzzle, 3.0, 0.45),
+            WeaponKind::Gatling => return self.play_as(Sfx::Smg, muzzle, 1.35, 0.72),
+            WeaponKind::SmartGun => return self.play_as(Sfx::M249, muzzle, 0.85, 1.22),
+            WeaponKind::Plasma => return self.play_as(Sfx::Plasma, muzzle, 1.0, 1.0),
             _ => {}
         }
         match weapon_sound(weapon) {

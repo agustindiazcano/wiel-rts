@@ -37,10 +37,12 @@ pub enum Sfx {
     Click,
     /// Motion tracker contact.
     Blip,
+    /// Bolt of the plasma rifle.
+    Plasma,
 }
 
 impl Sfx {
-    pub const ALL: [Sfx; 28] = [
+    pub const ALL: [Sfx; 29] = [
         Self::Pistol,
         Self::Smg,
         Self::Rifle,
@@ -69,6 +71,7 @@ impl Sfx {
         Self::Thunder,
         Self::Click,
         Self::Blip,
+        Self::Plasma,
     ];
 }
 
@@ -421,6 +424,16 @@ fn shot(sfx: Sfx) -> Vec<f32> {
         Sfx::Click => {
             let mut o = Osc::default();
             finish(render(0.05, |t| o.sine(1150.0) * decay(t, 0.0, 0.009)))
+        }
+        Sfx::Plasma => {
+            let mut n = Noise(179);
+            let (mut o, mut ring, mut air) = (Osc::default(), Osc::default(), Filter::default());
+            finish(render(0.55, |t| {
+                let fall = slide(1500.0, 130.0, (t / 0.22).min(1.0));
+                let body = (o.saw(fall) * 0.7 + ring.sine(fall * 1.51)) * decay(t, 0.0, 0.10);
+                let hiss = air.band(n.next(), 3200.0 - 2400.0 * (t / 0.55), 1.6) * decay(t, 0.0, 0.16) * 0.8;
+                (body + hiss).tanh()
+            }))
         }
         Sfx::Blip => {
             let (mut o, mut high) = (Osc::default(), Osc::default());

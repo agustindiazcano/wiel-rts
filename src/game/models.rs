@@ -23,6 +23,7 @@ pub mod landing;
 pub mod drones;
 mod dropship;
 mod far;
+pub mod heavy;
 #[cfg(test)]
 mod lod_tests;
 mod officer;
@@ -275,6 +276,10 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::MotorcycleBlack as usize => traffic::motorcycle([0.022, 0.023, 0.028]),
         i if i == MeshId::Podium as usize => bigcity::podium(),
         i if i == MeshId::Outskirts as usize => bigcity::outskirts(),
+        i if i == MeshId::WeaponGatling as usize => heavy::gatling(),
+        i if i == MeshId::GatlingBarrels as usize => heavy::gatling_barrels(),
+        i if i == MeshId::WeaponPlasma as usize => heavy::plasma(),
+        i if i == MeshId::WeaponSmart as usize => heavy::smart_gun(),
         _ => unreachable!("mesh id {id} has no builder"),
     }
 }

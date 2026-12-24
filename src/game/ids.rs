@@ -320,7 +320,11 @@ pub enum MeshId {
     CivicHand = 226,
     CivicThigh = 227,
     CivicShin = 228,
-    COUNT = 229,
+    WeaponGatling = 229,
+    GatlingBarrels = 230,
+    WeaponPlasma = 231,
+    WeaponSmart = 232,
+    COUNT = 233,
 }
 
 impl MeshId {

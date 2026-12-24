@@ -938,6 +938,10 @@ impl AllyManager {
                 },
             );
 
+            if weapon == WeaponKind::Gatling {
+                soldier::submit_barrels(renderer, weapon_mat, ally.ammo as f32 * 0.9, false);
+            }
+
             if ally.role == Role::Medic && ally.fall < 0.05 {
                 // White kit with a red cross on the back.
                 let back = Mat4::from_translation(ground) * Mat4::from_rotation_y(ally.yaw + 0.25) * Mat4::from_translation(Vec3::new(0.0, 1.22 - 0.39 * ally.crouch, -0.27 + 0.10 * stride).lerp(Vec3::new(0.0, 0.44, -0.12), ally.prone)) * Mat4::from_rotation_x(1.46 * ally.prone);

@@ -32,6 +32,7 @@ pub mod sound;
 #[cfg(test)]
 mod terrain_tests;
 pub mod sea_route;
+pub mod targeting;
 pub mod track;
 pub mod vehicles;
 pub mod weapons;
@@ -154,6 +155,7 @@ pub struct Game {
     air_targets: Vec<Vec3>,
     pub vehicles: Vehicles,
     pub gear: Gear,
+    pub targeting: targeting::Targeting,
     /// Opening of LV-2, from the mothership to the refinery.
     pub arrival: Arrival,
     /// OPERATION BLACKSTORM opening, storm ceiling and lightning.
@@ -263,6 +265,7 @@ impl Game {
             insertion: Insertion::new(),
             vehicles: Vehicles::default(),
             gear: Gear::default(),
+            targeting: targeting::Targeting::default(),
             jets: Jets::default(),
             lab: Lab::default(),
             ordnance: Ordnance::default(),
@@ -659,6 +662,7 @@ impl Game {
     pub fn update(&mut self, raw_dt: f32, screen_w: f32, screen_h: f32) {
         self.step(raw_dt, screen_w, screen_h);
         self.collect_contacts();
+        self.list_marks();
         self.update_sound(raw_dt.clamp(0.0, 0.05));
     }
 
@@ -784,7 +788,7 @@ impl Game {
                     let cost = gear::GOGGLES[k].2;
                     if self.player.gold >= cost && !self.gear.owned[k] {
                         self.player.gold -= cost;
-                        (self.gear.owned[k], self.gear.view) = (true, gear::GOGGLES[k].0);
+                        (self.gear.owned[k], self.gear.on) = (true, gear::GOGGLES[k].0);
                     }
                 }
                 ShopAction::Close => {
@@ -973,6 +977,7 @@ impl Game {
         // Player update (movement, aiming, weapons, firing)
         let drive = if watching { Some(Drive::default()) } else if self.camera.is_command() { Some(self.drive_player()) } else { self.run_across(dt) };
         let aim = if self.camera.is_fps() || drive.is_some() { None } else { self.cursor_aim() };
+        self.update_targeting();
         let shot = if self.vehicles.driving.is_some() { None } else { self.player.update(dt, &self.input, &self.camera, &self.world, aim, drive) };
         self.input.left_down = saved_left.0;
         self.input.left_just_pressed = saved_left.1;
@@ -1069,6 +1074,10 @@ impl Game {
         for i in 0..self.munitions.blasts.len() {
             let b = self.munitions.blasts[i];
             let (radius, damage, fireball) = b.round.blast();
+            if b.round == Round::Plasma {
+                self.burn(b.pos, radius, damage * self.player.damage_multiplier());
+                continue;
+            }
             self.ordnance.explosion(b.pos, fireball);
             self.detonate(b.pos, radius, damage);
         }
@@ -1235,9 +1244,12 @@ impl Game {
         if std::mem::take(&mut self.world_changed) | std::mem::take(&mut self.editor.redraw) {
             renderer.invalidate_static_shadows();
         }
-        let view = if self.cinematic_active() || self.editor.active { self.assault.view() } else { self.gear.view };
+        let view = if self.cinematic_active() || self.editor.active { self.assault.view() } else { self.gear.on.view() };
         let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space(), view, self.lab.sea());
         look.lighting.flashlight = self.flashlight(look.lighting.flashlight);
+        if self.gear.on == gear::Goggles::Combat && !self.cinematic_active() && !self.editor.active {
+            lighting::lift_dark(&mut look.lighting);
+        }
         let lit = look.lighting.flashlight > 0.0;
         look.lighting.fog_start += push;
         look.lighting.fog_end += push;
@@ -1331,6 +1343,7 @@ impl Game {
                 self.render_rts_hud(renderer);
             }
             if !(self.menu.open || self.shop.open || self.cinematic_active()) {
+                self.render_targets(renderer);
                 self.render_gear_hud(renderer);
             }
             if !(self.menu.open || self.shop.open || self.cinematic_active()) {
@@ -1752,6 +1765,26 @@ impl Game {
                 self.player.add_reward(g, xp);
                 self.sound.hit(hit.pos, hit.kind, true, self.world.map_id, true);
             }
+        }
+    }
+
+    /// A bolt of plasma lands: no fireball, and it only hurts what it touches.
+    fn burn(&mut self, at: Vec3, radius: f32, damage: f32) {
+        self.effects.spawn_plasma(at);
+        self.sound.play(Sfx::HitMetal, at);
+        self.zombies.blast(at, radius, damage, &mut self.flame_hits_buf);
+        let mut killed = false;
+        for i in 0..self.flame_hits_buf.len() {
+            let hit = self.flame_hits_buf[i];
+            self.sound.hit(hit.pos, hit.kind, hit.killed, self.world.map_id, true);
+            if hit.killed {
+                killed = true;
+                let (g, xp) = Self::kill_reward(hit.kind);
+                self.player.add_reward(g, xp);
+            }
+        }
+        if !self.flame_hits_buf.is_empty() {
+            self.effects.trigger_hit_marker(killed, false);
         }
     }
 
@@ -2956,7 +2989,7 @@ mod editor_tests {
 
     #[test]
     fn lights_goggles_and_body_cameras() {
-        use wiel_engine::lighting::View;
+        use gear::Goggles;
         let mut game = Game::new(1280.0, 720.0);
         game.zombies.reset();
         (game.zombies.to_spawn, game.zombies.hold) = (0, true);
@@ -2974,11 +3007,11 @@ mod editor_tests {
 
         // Goggles only work once bought
         press(&mut game, KeyCode::KeyN);
-        assert!(game.gear.view == View::Eye);
-        game.gear.owned = [true, true];
-        for view in [View::NightVision, View::Thermal, View::Eye] {
+        assert_eq!(game.gear.on, Goggles::None);
+        game.gear.owned = [true; 3];
+        for view in [Goggles::Night, Goggles::Thermal, Goggles::Combat, Goggles::None] {
             press(&mut game, KeyCode::KeyN);
-            assert!(game.gear.view == view);
+            assert_eq!(game.gear.on, view);
         }
 
         // The selected one first, then the rest and back to the player
@@ -2994,6 +3027,93 @@ mod editor_tests {
         game.allies.hurt(1, 1e4);
         game.step(0.016, 1280.0, 720.0);
         assert!(game.gear.camera.is_none() && game.camera.cinematic.is_none());
+    }
+
+    /// The outpost without waves, the player with `weapon` and one hostile a few meters ahead.
+    fn duel(weapon: WeaponKind) -> Game {
+        let mut game = Game::new(1280.0, 720.0);
+        game.zombies.reset();
+        (game.zombies.to_spawn, game.zombies.hold) = (0, true);
+        game.player.inventory.unlock_and_equip(weapon);
+        game.player.equip_weapon(weapon);
+        game.camera.toggle_mode(game.player.eye_world_pos(), 0.0);
+        game.zombies.lineup(game.player.position + Vec2::new(0.0, 4.0));
+        game
+    }
+
+    #[test]
+    fn the_smart_gun_hits_without_aiming_and_the_visor_counts_everybody() {
+        let mut game = duel(WeaponKind::SmartGun);
+        // Well off the target, still inside its cone
+        game.camera.fps_yaw = 0.35;
+        game.camera.fps_pitch = 0.20;
+        let health = |g: &Game| {
+            let mut sum = 0.0;
+            g.zombies.for_each_mark(Vec2::ZERO, 200.0, |m| sum += m.health);
+            sum
+        };
+        let before = health(&game);
+        game.step(0.016, 1280.0, 720.0);
+        assert!(game.targeting.lock.is_some() && game.player.lock.is_some());
+        game.input.left_down = true;
+        for _ in 0..12 {
+            (game.camera.fps_yaw, game.camera.fps_pitch) = (0.35, 0.20);
+            game.step(0.016, 1280.0, 720.0);
+        }
+        assert!(health(&game) < before - 0.3, "{} -> {}", before, health(&game));
+        // Looking away it lets go
+        game.input.left_down = false;
+        game.camera.fps_yaw = 3.0;
+        game.step(0.016, 1280.0, 720.0);
+        assert!(game.targeting.lock.is_none());
+        // Without gun or visor nobody is marked; the visor sees all of them
+        game.player.equip_weapon(WeaponKind::Pistol);
+        game.list_marks();
+        assert_eq!(game.targeting.count(), 0);
+        game.gear.on = gear::Goggles::Combat;
+        game.list_marks();
+        assert_eq!(game.targeting.count() as u32, game.zombies.alive_count());
+    }
+
+    #[test]
+    fn the_rotary_gun_spins_up_and_plasma_burns_where_it_lands() {
+        let mut game = duel(WeaponKind::Gatling);
+        game.god_mode = true;
+        game.input.left_down = true;
+        for _ in 0..20 {
+            game.step(0.016, 1280.0, 720.0);
+        }
+        assert_eq!(game.player.ammo, 400, "it fired before the barrels turned");
+        for _ in 0..90 {
+            game.step(0.016, 1280.0, 720.0);
+        }
+        assert!((330..375).contains(&game.player.ammo), "{}", game.player.ammo);
+
+        let mut game = duel(WeaponKind::Plasma);
+        game.god_mode = true;
+        assert!(game.aim_at(1, Zone::Torso));
+        game.input.left_down = true;
+        for _ in 0..120 {
+            game.aim_at(0, Zone::Torso);
+            game.step(0.016, 1280.0, 720.0);
+        }
+        assert!(game.kills() > 0);
+    }
+
+    #[test]
+    fn special_weapons_share_the_key_of_the_common_ones() {
+        let mut game = duel(WeaponKind::M249);
+        game.player.inventory.unlock_and_equip(WeaponKind::Gatling);
+        for want in [WeaponKind::M249, WeaponKind::Gatling] {
+            press(&mut game, KeyCode::Digit5);
+            assert_eq!(game.player.inventory.active, want);
+        }
+        // Nothing else on this key: it stays
+        press(&mut game, KeyCode::Digit1);
+        press(&mut game, KeyCode::Digit1);
+        assert_eq!(game.player.inventory.active, WeaponKind::Pistol);
+        press(&mut game, KeyCode::Digit4);
+        assert_eq!(game.player.inventory.active, WeaponKind::Pistol);
     }
 
     #[test]
