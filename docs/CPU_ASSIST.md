@@ -1,20 +1,20 @@
 # CPU Assist
 
-This local experiment uses the GPU for rendering. The CPU tests objects against opaque
+This experimental option uses the GPU for rendering. The CPU tests objects against opaque
 building panels before submitting the main view. The game supplies the panels for BIG CITY
 and its deserted variant. Other maps keep their usual rendering path.
 
 ## Build
 
-Use the local `feat/cpu-assist` branches of both repositories. Place the engine in
-`../engine-test` next to the game. From the game root, run
+The standard build uses Wiel Engine v0.1.4 and includes the CPU ASSIST menu item.
+From the game root, run
 
 ```sh
-cargo build --release --features cpu-assist --config "patch.'https://github.com/agustindiazcano/wiel-engine'.wiel_engine.path='../engine-test'"
+cargo build --locked --release
 ```
 
-Keep the local Cargo.lock change out of commits. The default build continues to use
-the published engine v0.1.3 and hides the experimental menu item.
+The setting starts at OFF. To omit the menu item and city panel registration entirely,
+build with `--no-default-features`.
 
 ## What the modes do
 

@@ -3,8 +3,8 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
 ## Completed
-- [x] Measure CPU Assist on two moving routes with active simulation. Reduce duplicate wall projection and sphere tests in the local engine. See [live results](docs/CPU_ASSIST.md).
-- [x] **Experimental CPU Assist** in both BIG CITY variants. Local engine and game branches, menu, console and [A/B measurements](docs/CPU_ASSIST.md). OFF by default.
+- [x] Measure CPU Assist on two moving routes with active simulation. Reduce duplicate wall projection and sphere tests in the engine. See [live results](docs/CPU_ASSIST.md).
+- [x] **Experimental CPU Assist** in both BIG CITY variants with Wiel Engine v0.1.4. The standard build includes the menu and console controls. OFF by default.
 - [x] **Top 1% Optimization Plan (Phases 1, 2, 3.1 and 3.2)**: early-out PCF, opaque pass, `u16` indices, 20B `Vertex`, shadow culling, CSR grid, SoA `ZombieManager`, GPU animation, native build with `lto = "fat"`.
 - [x] **Pause Menu + Dual Graphics Mode + Time of Day** (`TOASTER` / `PHOTOREAL`, `DAY` / `SUNSET` / `NIGHT`).
 - [x] **FPS (`C`), 5 weapons, economy, allied squad and shop (`B` / `Tab`)**.
