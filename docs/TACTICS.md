@@ -16,7 +16,7 @@ How soldiers of both sides use cover, what each unit sees and hears, and how the
 - **Low cover** (up to 1.35 m): the soldier hides kneeling, or lying down if it is very low, and rises to shoot. **High cover**: it hides next to an end and steps out to shoot.
 - `cover::shelter` gives the share of the body, from 0 to 1, that is hidden from a shooter. Enemy rifles hit less in that proportion. It applies to the player too, and the HUD shows it as `COVER 60%`.
 - Low walls also stop the bullets that come under their top (`World::trace_low`). Whoever leans on one shoots over it.
-- In a test with six riflemen, kneeling behind sandbags took about a third of the hits of standing in the same place (140 against 413).
+- In a test with six riflemen, kneeling behind sandbags took 36% of the hits of standing in the same place (average of 600 runs).
 
 ## Postures
 Only when still. On the move they give the old values (30% less spread crouched, 50% prone) and no extra damage.
