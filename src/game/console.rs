@@ -424,7 +424,7 @@ impl DebugConsole {
                 Some("wallstreet" | "wall") => game.switch_map(MapId::WallStreet),
                 Some("bigcity") => game.switch_map(MapId::BigCity),
                 Some("emptycity") => game.switch_map(MapId::EmptyCity),
-                Some("town" | "pueblo") => game.switch_map(MapId::Town),
+                Some("town") => game.switch_map(MapId::Town),
                 Some("desert" | "redmesa") => game.switch_map(MapId::Desert),
                 Some("terraformation" | "planet") => game.switch_map(MapId::Terraformation),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),

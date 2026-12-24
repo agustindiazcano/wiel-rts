@@ -1,118 +1,120 @@
-# PENDING.md — Tareas Pendientes (Wiel Engine)
+# PENDING.md — Pending Tasks (Wiel RTS)
 
-> **Regla**: Leer este archivo al inicio de cada sesión y actualizarlo al completar o agregar tareas. Lo que es del motor va en el `PENDING.md` de `wiel-engine`.
+> **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
-## Completado
-- [x] **Plan de Optimización Top 1% (Fases 1, 2, 3.1 y 3.2)**: early-out PCF, pase opaco, índices `u16`, `Vertex` 20B, shadow culling, grid CSR, `ZombieManager` SoA, animación en GPU, build nativo con `lto = "fat"`.
-- [x] **Menú de Pausa + Modo Gráfico Dual + Hora del Día** (`TOASTER` / `PHOTOREAL`, `DAY` / `SUNSET` / `NIGHT`).
-- [x] **FPS (`C`), 5 armas, economía, escuadrón aliado y tienda (`B` / `Tab`)**.
-- [x] **Mapa LV-426 Alien Hive** (`world.rs`): terreno de basalto propio, espiras de colmena, huevos, muros de resina, dropship aterrizado con suministros.
-- [x] **Xenomorfos** (`mesh.rs`, `xeno*.wgsl`, `zombie.rs`): Drone, Guerrero bípedo, Corredor cuadrúpedo y Pretoriano; cola animada en GPU; sangre ácida verde emisiva.
-- [x] **Cinemática del dropship** (`cinematic.rs`): aproximación, giro VTOL, aterrizaje con polvo y llamas, rampa y despliegue de 4 marines (`SPACE` salta).
-- [x] **Control RTS del escuadrón**: `CTRL`+click/arrastre selecciona, click derecho mueve, `F1` todos, `F2` ninguno, `G` reagrupar.
-- [x] **Selector de mapa en el menú `Esc`** y argumento `lv426` para arrancar directo en la colmena.
-- [x] **PHOTOREAL corregido**: mipmaps + LOD por derivadas (sin moiré), UV en espacio de objeto (no "nadan"), material `MAT_PLAIN`, arpillera en sandbags, resina orgánica en colmena/quitina.
-- [x] **Modelos nuevos**: soldado (casco con antiparras/NVG, cara, chaleco MOLLE, radio, rodilleras, botas) y una malla propia por arma (pistola, SMG, fusil, lanzallamas, M249).
-- [x] **Mapa EARTH mejorado**: granjas en ruinas, torre de vigilancia, camión calcinado, depósito de combustible, alambrados.
-- [x] **Sandbox para agentes** (`console.rs`): scripts, stdin, capturas PNG por GPU, `stats`, `bench`, `--novsync`.
-- [x] **perf(gpu)**: terreno al final (early-Z) + PCF con early-out en todos los shaders. UHD 620: LV-426 PHOTOREAL 41.4 → 65.9 FPS.
-- [x] **Repositorio remoto** conectado: `https://github.com/agustindiazcano/wiel-engine`.
-- [x] **Remodelado visual completo**: marines con codos y rodillas (IK), 5 armas, zombies, xenomorfos, props de ambos mapas, dropship, 15 materiales PBR 512x512, cielo procedural, pasto con viento, AO horneado y LOD.
-- [x] **Fase 4 de optimización** (`docs/PERFORMANCE_ARCHITECTURE.md`): arena de geometría, LOD por error en pantalla, sombras estáticas en caché, instancias de 56 B, PCF bilineal, HUD en el último pass, `StagingBelt`, una sola construcción de grilla por tick.
+## Completed
+- [x] **Top 1% Optimization Plan (Phases 1, 2, 3.1 and 3.2)**: early-out PCF, opaque pass, `u16` indices, 20B `Vertex`, shadow culling, CSR grid, SoA `ZombieManager`, GPU animation, native build with `lto = "fat"`.
+- [x] **Pause Menu + Dual Graphics Mode + Time of Day** (`TOASTER` / `PHOTOREAL`, `DAY` / `SUNSET` / `NIGHT`).
+- [x] **FPS (`C`), 5 weapons, economy, allied squad and shop (`B` / `Tab`)**.
+- [x] **LV-426 Alien Hive map** (`world.rs`): its own basalt terrain, hive spires, eggs, resin walls, landed dropship with supplies.
+- [x] **Xenomorphs** (`mesh.rs`, `xeno*.wgsl`, `zombie.rs`): Drone, bipedal Warrior, quadruped Runner and Praetorian; GPU-animated tail; emissive green acid blood.
+- [x] **Dropship cinematic** (`cinematic.rs`): approach, VTOL turn, landing with dust and flames, ramp and deployment of 4 marines (`SPACE` skips).
+- [x] **RTS control of the squad**: `CTRL`+click/drag selects, right click moves, `F1` all, `F2` none, `G` regroup.
+- [x] **Map selector in the `Esc` menu** and `lv426` argument to start directly in the hive.
+- [x] **PHOTOREAL fixed**: mipmaps + LOD by derivatives (no moiré), object-space UVs (they do not "swim"), `MAT_PLAIN` material, burlap on sandbags, organic resin on hive/chitin.
+- [x] **New models**: soldier (helmet with goggles/NVG, face, MOLLE vest, radio, knee pads, boots) and a separate mesh per weapon (pistol, SMG, rifle, flamethrower, M249).
+- [x] **Improved EARTH map**: ruined farms, watchtower, burnt-out truck, fuel depot, wire fences.
+- [x] **Sandbox for agents** (`console.rs`): scripts, stdin, PNG captures from the GPU, `stats`, `bench`, `--novsync`.
+- [x] **perf(gpu)**: terrain last (early-Z) + PCF with early-out in all shaders. UHD 620: LV-426 PHOTOREAL 41.4 → 65.9 FPS.
+- [x] **Remote repository** connected: `https://github.com/agustindiazcano/wiel-engine`.
+- [x] **Complete visual remodel**: marines with elbows and knees (IK), 5 weapons, zombies, xenomorphs, props of both maps, dropship, 15 PBR materials at 512x512, procedural sky, grass with wind, baked AO and LOD.
+- [x] **Optimization Phase 4** (`docs/PERFORMANCE_ARCHITECTURE.md`): geometry arena, LOD by on-screen error, cached static shadows, 56 B instances, bilinear PCF, HUD in the last pass, `StagingBelt`, a single grid build per tick.
 - [x] **glTF model pipeline** (`tools/models`, `assets/models`, `mesh/assets.rs`): marine, infected, stalker, barrel, crate, sandbags, brood pod and rock, plus STL exports and CI. Weapons stay procedural and are not exported.
-- [x] **Oficial táctico policial** (`mesh/officer.rs`): 83k triángulos, atuendo por defecto del jugador (`Outfit::Officer`); la escuadra sigue como marines.
-- [x] **Carabina negra del oficial** (`mesh/carbine.rs`): reemplaza al fusil solo con `Outfit::Officer`; mismos anclajes que `weapons::rifle`. Empuñadura, guardamonte y culata rehechos con `mesh/plate.rs`; acabados `MAT_MOLDED` y `MAT_ANODIZED`.
-- [x] **Marine y oficial texturados** (`characters.rs`, `tools/characters/convert.py`): avatares de Microsoft Rocketbox (MIT) con skinning, color 2048 BC1, normales y rugosidad 1024 BC3, 3 LODs y brazos en primera persona. Reemplazan a los procedurales, que quedan de respaldo.
-- [x] **Material `MAT_GLOW` + 12 luces puntuales** en `common.wgsl`, compartidos por todos los pipelines de color.
-- [x] **Pipeline de bestias en GPU** (`anim_beast.wgsl`): terópodos, calamar, androide, juggernaut, centinela y caminante con LOD y sombra por especie.
-- [x] **Mapa NEON SQUARE** (`map city`): cruce estilo Times Square de noche, carteles animados, patrulleros y ambulancias con sirenas que iluminan la calle, raptores, rex y calamares terrestres además de zombies.
-- [x] **Mapa BLACKSTORM FRONT** (`map blackstorm`): cinemática de 22 s de la Operación Blackstorm (bombarderos siembran la nube, apagón solar, rayos), tormenta permanente y oleadas de máquinas que evolucionan: androides, war frames, centinelas, caminantes de asedio. Recorrido en `sandbox/blackstorm_tour.txt`.
-- [x] **Integración de todas las ramas** (PR #1 a #6 y benchmarks): base glTF/texturada; de `art/industrial-horror` entraron mapas, bestias, luces y modo headless, no sus modelos de patrulla, armas y enemigos.
-- [x] **Medición en la UHD 620** de los cuatro mapas con 300 hostiles (`sandbox/bench.txt`, `sandbox/bench_new_maps.txt`); tabla en `LASTCONTEXT.md`.
-- [x] **Ritmo de frames**: paso de simulación estable (`frame_clock.rs`), BRDF única para linterna y fogonazo, e instrumentación de GPU por pase.
-- [x] **Entrega pareja de cuadros**: la CPU va como máximo un cuadro por delante de la GPU y toma la imagen antes de leer la entrada (`Renderer::acquire`), título de la ventana una vez por segundo, prioridad del hilo (`os.rs`). PHOTOREAL limitado por GPU: p99 de ~41 a ~24 ms con los mismos FPS.
-- [x] **Copia del mapa de sombras**: medida (0,4 a 0,5 ms) y reemplazada por un dibujo (`shadow_restore.wgsl`), con imagen idéntica.
-- [x] **Parches de los uniformes**: decidido por el autor el 2026-12-22, se quedan la bandera de EE.UU. del marine y el `S.W.A.T.` del oficial.
-- [x] **Sonido** (`engine/audio.rs`, `game/sound.rs`): 27 efectos y 7 ambientes sintetizados al arrancar, mezclador propio de 32 voces, volumen en `Esc` y `--mute`. Mezclar cuesta de 2 a 5 % de un núcleo, sin efecto medible en FPS.
-- [x] **Combate** (`game/ballistics.rs`): balas en 3D con cabeza (x2,5), torso y piernas (x0,55), mira con el botón derecho en primera persona, retroceso, dispersión y ráfagas de los aliados.
-- [x] **Brújula y detector de movimiento** (`game/hud.rs`) con enemigos y aliados.
-- [x] **Soldados por especialidad** (`game/allies.rs`): fusil, SMG, ametralladora pesada y médico que busca, cura y levanta heridos; se compran en la tienda.
-- [x] **Drones** (`game/drones.rs`): artillado y de misiles, seguidores y comprables.
-- [x] **Vista de comando 100 % RTS** (`V`): el jugador también se selecciona y recibe órdenes.
-- [x] **Búsqueda de caminos** (`game/nav.rs`): campos de flujo compartidos por aliados, civiles y hordas.
-- [x] **LV-2 REFINERY** (`map lv2`, mapa inicial al abrir el juego sin argumentos): cinemática nave nodriza → colonia → refinería (`game/arrival.rs`), galpón con contenedores, 30 civiles y alerta de contaminación (`game/civilians.rs`).
-- [x] **NEON SQUARE ampliada**: ciudad, edificios y vehículos más grandes; 16 soldados llegan en dos helicópteros que aterrizan (`game/insertion.rs`).
-- [x] **OPEN SEA** (`map carrier`): portaaviones sin enemigos, aeronaves y una lancha manejables con escuadra a bordo (`game/vehicles.rs`).
-- [x] **OPEN SEA ampliada**: portaaviones de 280 m, tres islas, agua transparente, Little Bird, V-22 y un Black Hawk; los vehículos se eligen y reciben órdenes en modo comando (`V`).
-- [x] **LOST VALLEY** (`map jungle`): selva con río, templo, manadas de raptores y rex.
-- [x] **ANTARCTICA** (`map antarctica`): estación polar, lago helado, infectados y calamares.
-- [x] **Motor y juego en paquetes separados**: librería `wiel_engine` y `game/` (`wiel_rts`), con ejemplo mínimo en `examples/hello.rs`.
-- [x] **FORTRESS ISLAND** (`map fortress`): asalto nocturno con cinemática de 182 s, cazas de despegue vertical, antiaéreos, V-22, aerodeslizadores, AC-130, tomas en primera persona y paracaidistas.
-- [x] **Motor v0.1.2**: depth prepass en PHOTOREAL.
-- [x] **Editor de mapas** (`game/editor.rs`, `Esc` → `MAP EDITOR`): agregar, mover, girar, escalar, copiar y borrar objetos, deshacer y guardar en `maps/`.
-- [x] **PHYSICS LAB** (`game/lab.rs`, `Esc` → `LABS`): solver experimental en Rust con pirámides, explosiones, rampa y órbitas. El resto del juego no lo usa.
-- [x] **WATER LAB** (`game/lab/water.rs`, `Esc` → `LABS`): olas, corriente, remolino y flotación según densidad. `L` alterna las fórmulas estándar y las del autor (`area` y `sapito`).
-- [x] **WALL STREET** (`map wallstreet`): cruce de Manhattan con fortín de bolsas de arena, puesto de control, tráfico abandonado e infectados. 35 modelos nuevos, 22 de ellos también en la paleta del editor (`STREET`, `ARMY`, `DEFENSE`).
-- [x] **Combate y movimiento**: salto, agacharse, cuerpo a tierra, vista hasta el cielo, escopeta, lanzagranadas, lanzamisiles, granada de mano y cuerpo a cuerpo (jugador y escuadra). Controles en `CONTROLES.md`.
-- [x] **Recarga de los soldados** (escuadra y enemigos con fusil), **revólver y fusil de francotirador** con dos zooms, y **posturas en la vista de comando** (`X`, `Z`, doble click derecho para correr).
-- [x] **Equipo** (`game/gear.rs`): linterna para cada unidad (`L`), visor nocturno y térmico comprables (`N`) y bodycam a pantalla completa de soldados, vehículos y drones (`P`).
-- [x] **Vehículos con ruedas** (`game/vehicles/wheels.rs`): se maneja cualquier auto, camión, colectivo o moto estacionado; tanque de combustible que por ahora no baja (`BURN`). Motos en BIG CITY.
-- [x] **Trepar** (`player.rs`, `world/hull.rs`): `Espacio` sostenido sube a cajas y vehículos, que llevan a quien tienen encima.
-- [x] **Tránsito y peatones de BIG CITY** (`traffic.rs`, `crowd.rs`): 30 autos y motos y 36 personas alrededor del jugador; los vehículos con orden frenan y esquivan.
-- [x] **OMAHA BEACH** (`map dday`, `game/dday.rs`): Día D con cinemática de 59 s, tandas de lanchas, nidos y cañones que hay que silenciar, pelotón de 10, 13 armas de 1944 y uniformes de los dos bandos.
-- [x] **TOWN** (`map town`, `world/town.rs`, `models/town.rs`, `nav/floors.rs`): pueblo con 36 edificios donde se entra, interiores que se dibujan solo de cerca y a la vista, escuadra en azoteas y ventanas, enemigos que suben escaleras, y patrullero, autobús escolar y topadora manejables.
-- [x] **Gatling, plasma, arma inteligente y visor de combate** (`game/targeting.rs`): se compran en la tienda.
-- [x] **RED MESA** (`map desert`): desierto con campamento, pueblo abandonado, pista de helicópteros, oleadas y modo construcción (`K`) con 16 estructuras, ingenieros y topadoras.
-- [x] **TERRAFORMATION** (`map terraformation`): planeta con colonia, refinería, colmena de siete cámaras y la de la reina, cinco criaturas nuevas, androides constructores, rover, blindado y dos naves de descenso manejables, y cinemática con la nave grande.
-- [x] **Repositorio propio**, con el motor como dependencia fijada a una versión.
+- [x] **Tactical police officer** (`mesh/officer.rs`): 83k triangles, the player's default outfit (`Outfit::Officer`); the squad remains marines.
+- [x] **The officer's black carbine** (`mesh/carbine.rs`): replaces the rifle only with `Outfit::Officer`; same anchors as `weapons::rifle`. Grip, trigger guard and stock remade with `mesh/plate.rs`; `MAT_MOLDED` and `MAT_ANODIZED` finishes.
+- [x] **Textured marine and officer** (`characters.rs`, `tools/characters/convert.py`): Microsoft Rocketbox avatars (MIT) with skinning, 2048 BC1 color, 1024 BC3 normals and roughness, 3 LODs and first-person arms. They replace the procedural ones, which stay as a fallback.
+- [x] **`MAT_GLOW` material + 12 point lights** in `common.wgsl`, shared by all the color pipelines.
+- [x] **GPU beast pipeline** (`anim_beast.wgsl`): theropods, squid, android, juggernaut, sentinel and walker with LOD and shadow per species.
+- [x] **NEON SQUARE map** (`map city`): Times Square style crossing at night, animated signs, police cars and ambulances with sirens that light up the street, raptors, rex and land squids in addition to zombies.
+- [x] **BLACKSTORM FRONT map** (`map blackstorm`): 22 s cinematic of Operation Blackstorm (bombers seed the cloud, solar blackout, lightning), permanent storm and waves of machines that evolve: androids, war frames, sentinels, siege walkers. Tour in `sandbox/blackstorm_tour.txt`.
+- [x] **Integration of all the branches** (PRs #1 to #6 and benchmarks): glTF/textured base; from `art/industrial-horror` came maps, beasts, lights and headless mode, not its patrol, weapon and enemy models.
+- [x] **Measurement on the UHD 620** of the four maps with 300 hostiles (`sandbox/bench.txt`, `sandbox/bench_new_maps.txt`); table in `LASTCONTEXT.md`.
+- [x] **Frame pacing**: stable simulation step (`frame_clock.rs`), a single BRDF for flashlight and muzzle flash, and per-pass GPU instrumentation.
+- [x] **Even frame delivery**: the CPU runs at most one frame ahead of the GPU and takes the image before reading input (`Renderer::acquire`), window title once per second, thread priority (`os.rs`). GPU-limited PHOTOREAL: p99 from ~41 to ~24 ms at the same FPS.
+- [x] **Shadow map copy**: measured (0.4 to 0.5 ms) and replaced by a draw (`shadow_restore.wgsl`), with an identical image.
+- [x] **Uniform patches**: decided by the author on 2026-12-22, the marine's US flag and the officer's `S.W.A.T.` stay.
+- [x] **Sound** (`engine/audio.rs`, `game/sound.rs`): 27 effects and 7 ambiences synthesized at startup, custom 32-voice mixer, volume in `Esc` and `--mute`. Mixing costs 2 to 5% of one core, with no measurable effect on FPS.
+- [x] **Combat** (`game/ballistics.rs`): 3D bullets with head (x2.5), torso and legs (x0.55), sights with the right button in first person, recoil, spread and bursts from allies.
+- [x] **Compass and motion detector** (`game/hud.rs`) with enemies and allies.
+- [x] **Soldiers by specialty** (`game/allies.rs`): rifle, SMG, heavy machine gun and a medic who looks for, heals and revives the wounded; bought in the shop.
+- [x] **Drones** (`game/drones.rs`): gun and missile drones that follow you and can be bought.
+- [x] **100% RTS command view** (`V`): the player can also be selected and receives orders.
+- [x] **Pathfinding** (`game/nav.rs`): flow fields shared by allies, civilians and hordes.
+- [x] **LV-2 REFINERY** (`map lv2`, starting map when the game opens without arguments): mothership → colony → refinery cinematic (`game/arrival.rs`), warehouse with containers, 30 civilians and contamination alert (`game/civilians.rs`).
+- [x] **NEON SQUARE enlarged**: bigger city, buildings and vehicles; 16 soldiers arrive in two helicopters that land (`game/insertion.rs`).
+- [x] **OPEN SEA** (`map carrier`): aircraft carrier without enemies, flyable aircraft and a drivable boat with the squad on board (`game/vehicles.rs`).
+- [x] **OPEN SEA enlarged**: 280 m carrier, three islands, transparent water, Little Bird, V-22 and a Black Hawk; vehicles are selected and receive orders in command mode (`V`).
+- [x] **LOST VALLEY** (`map jungle`): jungle with a river, temple, packs of raptors and rex.
+- [x] **ANTARCTICA** (`map antarctica`): polar station, frozen lake, infected and squids.
+- [x] **Engine and game in separate packages**: `wiel_engine` library and `game/` (`wiel_rts`), with a minimal example in `examples/hello.rs`.
+- [x] **FORTRESS ISLAND** (`map fortress`): night assault with a 182 s cinematic, vertical takeoff fighters, anti-aircraft guns, V-22s, hovercraft, AC-130, first-person shots and paratroopers.
+- [x] **Engine v0.1.2**: depth prepass in PHOTOREAL.
+- [x] **Map editor** (`game/editor.rs`, `Esc` → `MAP EDITOR`): add, move, turn, scale, copy and delete objects, undo and save in `maps/`.
+- [x] **PHYSICS LAB** (`game/lab.rs`, `Esc` → `LABS`): experimental solver in Rust with pyramids, explosions, ramp and orbits. The rest of the game does not use it.
+- [x] **WATER LAB** (`game/lab/water.rs`, `Esc` → `LABS`): waves, current, whirlpool and buoyancy by density. `L` switches between the standard formulas and the author's (`area` and `sapito`).
+- [x] **WALL STREET** (`map wallstreet`): Manhattan crossing with a sandbag fort, checkpoint, abandoned traffic and infected. 35 new models, 22 of them also in the editor's palette (`STREET`, `ARMY`, `DEFENSE`).
+- [x] **Combat and movement**: jump, crouch, prone, view up to the sky, shotgun, grenade launcher, missile launcher, hand grenade and melee (player and squad). Controls in `CONTROLS.md`.
+- [x] **Soldiers reload** (squad and enemies with rifles), **revolver and sniper rifle** with two zooms, and **stances in the command view** (`X`, `Z`, double right click to run).
+- [x] **Gear** (`game/gear.rs`): flashlight for each unit (`L`), night and thermal goggles for sale (`N`) and full-screen bodycam of soldiers, vehicles and drones (`P`).
+- [x] **Wheeled vehicles** (`game/vehicles/wheels.rs`): drive any parked car, truck, bus or motorcycle; fuel tank that does not go down for now (`BURN`). Motorcycles on BIG CITY.
+- [x] **Climbing** (`player.rs`, `world/hull.rs`): holding `Space` climbs onto crates and vehicles, which carry whoever is on top.
+- [x] **BIG CITY traffic and pedestrians** (`traffic.rs`, `crowd.rs`): 30 cars and motorcycles and 36 people around the player; vehicles under orders brake and dodge.
+- [x] **OMAHA BEACH** (`map dday`, `game/dday.rs`): D-Day with a 59 s cinematic, waves of boats, nests and cannons to silence, a platoon of 10, 13 weapons from 1944 and uniforms of both sides.
+- [x] **TOWN** (`map town`, `world/town.rs`, `models/town.rs`, `nav/floors.rs`): town with 36 buildings you can enter, insides drawn only up close and in sight, squad on roofs and at windows, enemies that climb stairs, and drivable patrol car, school bus and bulldozer.
+- [x] **Gatling, plasma, smart gun and combat visor** (`game/targeting.rs`): bought in the shop.
+- [x] **RED MESA** (`map desert`): desert with a camp, abandoned town, helipad, waves and construction mode (`K`) with 16 structures, engineers and bulldozers.
+- [x] **TERRAFORMATION** (`map terraformation`): planet with a colony, refinery, hive with seven chambers plus the queen's, five new creatures, builder androids, drivable rover and APC and two flyable dropships, and a cinematic with the big ship.
+- [x] **Its own repository**, with the engine as a dependency pinned to a version.
+- [x] **Everything in English**: in-game text and documentation translated; rule in `AGENTS.md`.
 
-## Pendiente (Siguiente Iteración)
-- [ ] 🔴 **OMAHA BEACH a gusto del autor**: probar a mano dificultad, ritmo de la cinemática, precios y daño de las armas de 1944.
-- [ ] 🟡 **OMAHA BEACH, rendimiento**: 37 FPS en PHOTOREAL y 50 en TOASTER en la UHD 620 (FORTRESS ISLAND: 48 y 68, misma corrida). Es casi todo GPU, en el pase principal (22 de 24 ms); falta separar cuánto es del mar y cuánto de los soldados.
-- [ ] 🟡 **Color del mar en el motor**: `SCATTER` (`common.wgsl`) es fijo y tropical. Para Normandía hace falta poder pasarlo desde `SceneLook`.
-- [ ] 🟢 **Uniformes de 1944**: son los avatares modernos teñidos, con casco y correaje encima; conservan anteojos y chaleco.
-- [ ] 🔴 **RED MESA y TERRAFORMATION a gusto del autor**: probar a mano precios, dificultad de las oleadas y de la colmena, ritmo de la cinemática (25 s) y manejo de los vehículos nuevos.
-- [ ] 🟡 **Prueba inestable de BIG CITY**: `hostiles_reach_the_player_anywhere_in_the_big_city` falla por azar (10 de 24 corridas antes de los mapas nuevos): un enemigo de 30 no llega a la esquina (-352, -330).
-- [ ] 🟢 **Cierre sin ventana**: tras unos 45 s de `--headless` sin capturas, el proceso termina con un error de wgpu porque la GPU quedó con cuadros atrasados. Pasa en cualquier mapa; con ventana no.
-- [ ] 🔴 **Pantallitas de bodycam**: necesita un cambio en el motor. Hoy `Renderer::render` dibuja una sola vista por cuadro y el HUD solo acepta rectángulos de color. Hace falta dibujar una segunda escena, chica, en una textura y poder mostrarla en el HUD.
-- [ ] 🟡 **Vehículos y equipo a gusto del autor**: probar a mano velocidad, frenos, daño al atropellar, alcance de las linternas y precios de los visores.
-- [ ] 🟢 **Lo que todavía no se maneja**: los cazas y los blindados de FORTRESS ISLAND, y las naves de LV-426 y LV-2 (la misma nave ya se maneja en TERRAFORMATION).
-- [ ] 🟡 **Armas nuevas y cuerpo a cuerpo a gusto del autor**: probar a mano daño, precios, empujón y velocidad de cada postura.
-- [ ] 🔴 **LV-2 a gusto del autor**: probar a mano dificultad (10 marines y un dron pueden resultar demasiado), duración de la cinemática (56 s) y de la calma (11 s, `CALM` en `civilians.rs`).
-- [ ] 🔴 **Mapas grandes a gusto del autor**: probar a mano el manejo de las tres aeronaves y la lancha (también desde `V`), y la dificultad de selva y Antártida con 16 soldados.
-- [ ] 🔴 **FORTRESS ISLAND a gusto del autor**: tomas y ritmo de la cinemática, y dificultad de la batalla con soldados que disparan.
-- [ ] 🔴 **TOWN a gusto del autor**: probar a mano entrar y subir, órdenes a ventanas y azoteas, dificultad de las oleadas y manejo de la topadora.
-- [ ] 🟡 **TOWN, medir con la PC libre**: `sandbox/bench_town.txt`; las cifras de `LASTCONTEXT.md` se tomaron con otra sesión compilando.
-- [ ] 🟢 **TOWN, siguiente versión**: puertas que se abren, vidrios que se rompen, paredes que la topadora pueda derribar y drones que entren a los edificios.
-- [ ] 🔴 **BIG CITY a gusto del autor**: probar a mano recorrido, cámara entre edificios, vista de comando y luz.
-- [ ] 🟡 **BIG CITY, cámara en tercera persona**: corriendo pegado a una fachada, las cornisas y molduras (que sobresalen del choque del edificio) pueden tapar al jugador.
-- [ ] 🟡 **BIG CITY, contenido**: oleadas y misiones por zona. Hoy arranca sin enemigos.
-- [ ] 🔴 **Tránsito y peatones a gusto del autor**: probar a mano cantidad, velocidad, duración de los semáforos y aspecto de la gente.
-- [ ] 🟡 **`town_tour.txt` a veces da capturas negras o no termina**: pasó con la escuadra en el edificio de 4 pisos (capturas 17 a 19). También ocurre en la rama `feat/town`; al repetir esos pasos por separado salen bien. Falta la causa.
-- [ ] 🟢 **Medir BIG CITY con 96 vehículos y 72 personas** en `--release` y con la máquina libre. Si no alcanza, bajar `CARS` y `PEOPLE` o simplificar a la gente lejana.
-- [ ] 🟢 **Peatones y soldados**: que las balas y los autos lastimen a los peatones (decidirlo antes) y que los soldados trepen.
-- [ ] 🟡 **Cuadros sueltos de 100 ms o más esperando a la GPU**: aparecen también en WALL STREET y sin cargar bloques; falta encontrar la causa.
-- [ ] ⚪ **Editor en BIG CITY**: necesita guardar por bloque y objeto, no por índice.
-- [ ] 🟢 **Otra prueba inestable**: `hostiles_reach_the_player_anywhere_in_the_big_city` falla por azar cerca de 4 de cada 10 veces (llegan 29 de 30), igual antes de TOWN (11 de 24 y 10 de 24).
-- [ ] 🟢 **Prueba inestable**: `a_soldier_pushes_away_whoever_comes_close` falla cada tanto por azar (28 de 300 corridas; 26 de 300 antes de los vehículos).
-- [ ] 🔴 **WALL STREET a gusto del autor**: probar a mano dificultad, luz y recorrido de las hordas.
-- [ ] 🟢 **WALL STREET**: las ametralladoras fijas, los blindados y los Humvee son decorado; nadie los maneja.
-- [ ] 🔴 **Editor a gusto del autor**: probar a mano velocidad de giro y escala, controles y modelos de la paleta.
-- [ ] 🔴 **PHYSICS LAB a gusto del autor**: probar a mano teclas, fuerza de explosiones y balas, y comparar con y sin dormir (`I`).
-- [ ] 🔴 **WATER LAB a gusto del autor**: probar a mano oleaje, fuerza del remolino y explosiones en el agua.
-- [ ] 🟢 **Fórmulas del autor en WATER LAB**: faltan el paralaje de las ondas chicas, los orbes de neón, el espejo plano y el hielo de su demo.
-- [ ] 🟡 **Costo de las fórmulas del autor en WATER LAB**: sin medir; la notebook marcó de 15 a 27 FPS recién abierto. Comparar los tres modos y optimizar `golden_surface` y `light_brake` en el motor.
-- [ ] 🟢 **WATER LAB**: el jugador no nada, y los objetos no salpican al caer. Lo que flota nunca duerme, así que cuesta más que en tierra.
-- [ ] 🟢 **Solver**: la pirámide de bolas se corre 1,8 cm (meta: 1 cm) y sin dormir se desarma; las cajas despiertas son caras.
-- [ ] ⚪ **Editor, segunda versión**: enemigos, puntos de aparición, luces y terreno.
-- [ ] 🟢 **Cazas piloteables**: hoy vuelan solos; `J` solo los manda a volar o a aterrizar.
-- [ ] 🟢 **Civiles**: no hablan ni se convierten en infectados al morir.
-- [ ] 🟢 **Ciudad con hora del día**: NEON SQUARE fuerza `NIGHT`; los presets `DAY`/`SUNSET` existen pero no se ajustaron visualmente.
-- [ ] 🟢 **Nubes de BLACKSTORM**: 200 instancias opacas; evaluar impostores o niebla volumétrica barata.
-- [ ] 🟡 **Dropship en la cinemática con llamas VTOL más visibles en TOASTER** (el brillo HDR solo luce en PHOTOREAL).
-- [ ] 🟢 **Hitbox de corredores cuadrúpedos** (altura de impacto `1.18` aproximada).
-- [ ] 🟢 **Limpieza de warnings** (`dead_code` / re-exports en `src/engine/mod.rs`, `HumanoidLimb` legado).
-- [ ] 🟢 **Fase 3.3**: paralelizar el bucle SoA de zombies para >2.000 entidades.
-- [ ] 🟡 **Ajustar el sonido con el oído del autor**: niveles y timbre se verificaron solo con mediciones. Las ganancias están en `Sfx::mix` (`game/sound.rs`) y los timbres en `game/sound/bank.rs`; `dumpsounds DIR` los exporta a WAV. Si las voces de criaturas no convencen, pasar a grabaciones libres.
-- [ ] ⚪ **Explosiones**: el sonido `Sfx::Boom` ya existe (lo usa el aterrizaje del dropship); los barriles todavía no explotan.
-- [ ] ⚪ **Nombre definitivo del juego**: Wiel RTS es un nombre clave.
+## Pending (Next Iteration)
+- [ ] 🔴 **Build and look at the English texts**: they were changed on a PC without Rust, so `cargo check`, `cargo test` and the tours still have to be run. Look at the HUD of vehicles and construction, and the signs of TOWN (`sandbox/town_tour.txt`).
+- [ ] 🔴 **OMAHA BEACH to the author's taste**: try by hand the difficulty, pace of the cinematic, prices and damage of the 1944 weapons.
+- [ ] 🟡 **OMAHA BEACH, performance**: 37 FPS in PHOTOREAL and 50 in TOASTER on the UHD 620 (FORTRESS ISLAND: 48 and 68, same run). It is almost all GPU, in the main pass (22 of 24 ms); how much is the sea and how much the soldiers remains to be separated.
+- [ ] 🟡 **Sea color in the engine**: `SCATTER` (`common.wgsl`) is fixed and tropical. Normandy needs to be able to pass it from `SceneLook`.
+- [ ] 🟢 **1944 uniforms**: they are the modern avatars dyed, with helmet and webbing on top; they keep glasses and vest.
+- [ ] 🔴 **RED MESA and TERRAFORMATION to the author's taste**: try by hand the prices, difficulty of the waves and the hive, pace of the cinematic (25 s) and handling of the new vehicles.
+- [ ] 🟡 **Unstable BIG CITY test**: `hostiles_reach_the_player_anywhere_in_the_big_city` fails at random (10 of 24 runs before the new maps): one enemy out of 30 does not reach the corner (-352, -330).
+- [ ] 🟢 **Closing without a window**: after about 45 s of `--headless` without captures, the process ends with a wgpu error because the GPU was left with frames behind. It happens on any map; with a window it does not.
+- [ ] 🔴 **Small bodycam screens**: needs an engine change. Today `Renderer::render` draws a single view per frame and the HUD only accepts colored rectangles. It has to draw a second, small scene into a texture and be able to show it in the HUD.
+- [ ] 🟡 **Vehicles and gear to the author's taste**: try by hand the speed, brakes, damage when running people over, flashlight range and goggle prices.
+- [ ] 🟢 **What still cannot be driven**: the fighters and armor of FORTRESS ISLAND, and the ships of LV-426 and LV-2 (the same ship can already be flown on TERRAFORMATION).
+- [ ] 🟡 **New weapons and melee to the author's taste**: try by hand the damage, prices, push and speed of each stance.
+- [ ] 🔴 **LV-2 to the author's taste**: try by hand the difficulty (10 marines and a drone may turn out to be too much), length of the cinematic (56 s) and of the calm (11 s, `CALM` in `civilians.rs`).
+- [ ] 🔴 **Big maps to the author's taste**: try by hand the handling of the three aircraft and the boat (also from `V`), and the difficulty of jungle and Antarctica with 16 soldiers.
+- [ ] 🔴 **FORTRESS ISLAND to the author's taste**: shots and pace of the cinematic, and difficulty of the battle with soldiers who shoot.
+- [ ] 🔴 **TOWN to the author's taste**: try by hand entering and climbing, orders to windows and roofs, difficulty of the waves and handling of the bulldozer.
+- [ ] 🟡 **TOWN, measure with the PC idle**: `sandbox/bench_town.txt`; the figures in `LASTCONTEXT.md` were taken with another session compiling.
+- [ ] 🟢 **TOWN, next version**: doors that open, glass that breaks, walls the bulldozer can knock down and drones that enter buildings.
+- [ ] 🔴 **BIG CITY to the author's taste**: try by hand the route, camera between buildings, command view and light.
+- [ ] 🟡 **BIG CITY, third-person camera**: when running right next to a facade, the cornices and moldings (which stick out of the building's collider) can hide the player.
+- [ ] 🟡 **BIG CITY, content**: waves and missions by area. Today it starts without enemies.
+- [ ] 🔴 **Traffic and pedestrians to the author's taste**: try by hand the amount, speed, length of the traffic lights and look of the people.
+- [ ] 🟡 **`town_tour.txt` sometimes gives black captures or does not finish**: it happened with the squad in the 4-story building (captures 17 to 19). It also happens on the `feat/town` branch; repeating those steps separately works. The cause is still unknown.
+- [ ] 🟢 **Measure BIG CITY with 96 vehicles and 72 people** in `--release` and with the machine idle. If it is not enough, lower `CARS` and `PEOPLE` or simplify distant people.
+- [ ] 🟢 **Pedestrians and soldiers**: have bullets and cars hurt pedestrians (decide it first) and have soldiers climb.
+- [ ] 🟡 **Isolated frames of 100 ms or more waiting for the GPU**: they also appear on WALL STREET and without loading blocks; the cause remains to be found.
+- [ ] ⚪ **Editor on BIG CITY**: needs to save by block and object, not by index.
+- [ ] 🟢 **Another unstable test**: `hostiles_reach_the_player_anywhere_in_the_big_city` fails at random about 4 times out of 10 (29 of 30 arrive), the same as before TOWN (11 of 24 and 10 of 24).
+- [ ] 🟢 **Unstable test**: `a_soldier_pushes_away_whoever_comes_close` fails at random every so often (28 of 300 runs; 26 of 300 before the vehicles).
+- [ ] 🔴 **WALL STREET to the author's taste**: try by hand the difficulty, light and route of the hordes.
+- [ ] 🟢 **WALL STREET**: the mounted machine guns, the armored vehicles and the Humvees are scenery; nobody operates them.
+- [ ] 🔴 **Editor to the author's taste**: try by hand the turning and scaling speed, controls and palette models.
+- [ ] 🔴 **PHYSICS LAB to the author's taste**: try by hand the keys, force of explosions and bullets, and compare with and without sleep (`I`).
+- [ ] 🔴 **WATER LAB to the author's taste**: try by hand the waves, force of the whirlpool and explosions in the water.
+- [ ] 🟢 **The author's formulas in WATER LAB**: still missing are the parallax of the small waves, the neon orbs, the flat mirror and the ice of their demo.
+- [ ] 🟡 **Cost of the author's formulas in WATER LAB**: not measured; the laptop showed 15 to 27 FPS just after opening. Compare the three modes and optimize `golden_surface` and `light_brake` in the engine.
+- [ ] 🟢 **WATER LAB**: the player does not swim, and objects do not splash when they fall. Whatever floats never sleeps, so it costs more than on land.
+- [ ] 🟢 **Solver**: the pyramid of balls shifts 1.8 cm (goal: 1 cm) and falls apart without sleep; awake crates are expensive.
+- [ ] ⚪ **Editor, second version**: enemies, spawn points, lights and terrain.
+- [ ] 🟢 **Flyable fighters**: today they fly by themselves; `J` only sends them to fly or to land.
+- [ ] 🟢 **Civilians**: they do not talk or turn into infected when they die.
+- [ ] 🟢 **City with time of day**: NEON SQUARE forces `NIGHT`; the `DAY`/`SUNSET` presets exist but were not adjusted visually.
+- [ ] 🟢 **BLACKSTORM clouds**: 200 opaque instances; evaluate impostors or cheap volumetric fog.
+- [ ] 🟡 **Dropship in the cinematic with VTOL flames more visible in TOASTER** (the HDR glow only shows in PHOTOREAL).
+- [ ] 🟢 **Hitbox of quadruped runners** (approximate hit height `1.18`).
+- [ ] 🟢 **Warning cleanup** (`dead_code` / re-exports in `src/engine/mod.rs`, legacy `HumanoidLimb`).
+- [ ] 🟢 **Phase 3.3**: parallelize the SoA zombie loop for >2,000 entities.
+- [ ] 🟡 **Adjust the sound by the author's ear**: levels and timbre were verified only with measurements. The gains are in `Sfx::mix` (`game/sound.rs`) and the timbres in `game/sound/bank.rs`; `dumpsounds DIR` exports them to WAV. If the creature voices are not convincing, switch to free recordings.
+- [ ] ⚪ **Explosions**: the `Sfx::Boom` sound already exists (the dropship landing uses it); barrels do not explode yet.
+- [ ] ⚪ **Final name of the game**: Wiel RTS is a code name.

@@ -66,22 +66,22 @@ impl Role {
         let small = [SMALL.0 * 2.0, STOREY, SMALL.1 * 2.0];
         let large = [LARGE.0 * 2.0, STOREY, LARGE.1 * 2.0];
         match self {
-            Self::Wall => p(["MURALLA DE CEMENTO", "MURALLA DE ALEACION"], [6.0, 2.7, 0.9], 40, 900.0, 7.0, "LA MAS RESISTENTE"),
-            Self::Fence => p(["EMPALIZADA", "CERCO DE ENERGIA"], [4.0, 2.5, 0.6], 15, 280.0, 3.0, "BARATA Y RAPIDA"),
-            Self::Wire => p(["ALAMBRE DE PUAS", "ALAMBRE LASER"], [4.0, 0.95, 0.9], 12, 160.0, 2.0, "FRENA Y LASTIMA"),
-            Self::Gate => p(["PORTON", "PORTON BLINDADO"], [8.0, 3.5, 0.9], 90, 800.0, 9.0, "SE ABRE SOLO PARA LOS TUYOS"),
-            Self::Tower => p(["TORRE DE VIGILANCIA", "TORRE SENSORA"], [3.6, 6.0, 3.6], 160, 700.0, 12.0, "TIRADOR DE LARGO ALCANCE"),
-            Self::Gun => p(["TORRETA AMETRALLADORA", "TORRETA DE PULSOS"], [2.2, 2.5, 2.2], 180, 500.0, 10.0, "CONTRA GRUPOS"),
-            Self::Cannon => p(["TORRETA CANON", "CANON DE RIEL"], [2.2, 2.5, 2.2], 320, 600.0, 14.0, "CONTRA LOS GRANDES"),
-            Self::Flame => p(["TORRETA LANZALLAMAS", "BOBINA TESLA"], [2.2, 2.5, 2.2], 220, 550.0, 11.0, "CORTO ALCANCE, MUCHO DANO"),
-            Self::Missile => p(["TORRETA DE MISILES", "MISILES GUIADOS"], [2.2, 2.5, 2.2], 420, 500.0, 16.0, "EL MAYOR ALCANCE"),
-            Self::Lamp => p(["REFLECTOR", "FARO"], [1.2, 5.4, 0.8], 30, 150.0, 3.0, "ILUMINA DE NOCHE"),
-            Self::Mine => p(["MINAS", "MINAS DE PLASMA"], [2.0, 0.2, 2.0], 45, 60.0, 2.5, "EXPLOTAN AL PISARLAS"),
-            Self::Bunker => p(["BUNKER", "MODULO BLINDADO"], small, 260, 1800.0, 18.0, "REFUGIO: SE PUEDE ENTRAR"),
-            Self::Barracks => p(["CUARTEL", "HANGAR DE ANDROIDES"], large, 380, 1400.0, 24.0, "TRAE OBREROS Y SOLDADOS"),
-            Self::Armory => p(["ARSENAL", "ARSENAL DE PLASMA"], small, 240, 1200.0, 16.0, "MUNICION Y GRANADAS ADENTRO"),
-            Self::Infirmary => p(["ENFERMERIA", "BAHIA MEDICA"], small, 240, 1100.0, 16.0, "CURA A QUIEN ENTRE"),
-            Self::Power => p(["GENERADOR", "REACTOR"], [3.2, 2.6, 2.4], 280, 450.0, 14.0, "TORRETAS MAS RAPIDAS"),
+            Self::Wall => p(["CONCRETE WALL", "ALLOY WALL"], [6.0, 2.7, 0.9], 40, 900.0, 7.0, "THE TOUGHEST"),
+            Self::Fence => p(["PALISADE", "ENERGY FENCE"], [4.0, 2.5, 0.6], 15, 280.0, 3.0, "CHEAP AND QUICK"),
+            Self::Wire => p(["BARBED WIRE", "LASER WIRE"], [4.0, 0.95, 0.9], 12, 160.0, 2.0, "SLOWS AND HURTS"),
+            Self::Gate => p(["GATE", "ARMORED GATE"], [8.0, 3.5, 0.9], 90, 800.0, 9.0, "OPENS ONLY FOR YOUR SIDE"),
+            Self::Tower => p(["WATCHTOWER", "SENSOR TOWER"], [3.6, 6.0, 3.6], 160, 700.0, 12.0, "LONG-RANGE SHOOTER"),
+            Self::Gun => p(["MACHINE GUN TURRET", "PULSE TURRET"], [2.2, 2.5, 2.2], 180, 500.0, 10.0, "AGAINST GROUPS"),
+            Self::Cannon => p(["CANNON TURRET", "RAILGUN"], [2.2, 2.5, 2.2], 320, 600.0, 14.0, "AGAINST THE BIG ONES"),
+            Self::Flame => p(["FLAME TURRET", "TESLA COIL"], [2.2, 2.5, 2.2], 220, 550.0, 11.0, "SHORT RANGE, HIGH DAMAGE"),
+            Self::Missile => p(["MISSILE TURRET", "GUIDED MISSILES"], [2.2, 2.5, 2.2], 420, 500.0, 16.0, "THE LONGEST RANGE"),
+            Self::Lamp => p(["FLOODLIGHT", "BEACON"], [1.2, 5.4, 0.8], 30, 150.0, 3.0, "LIGHTS UP THE NIGHT"),
+            Self::Mine => p(["MINES", "PLASMA MINES"], [2.0, 0.2, 2.0], 45, 60.0, 2.5, "EXPLODE WHEN STEPPED ON"),
+            Self::Bunker => p(["BUNKER", "ARMORED MODULE"], small, 260, 1800.0, 18.0, "SHELTER: YOU CAN GO IN"),
+            Self::Barracks => p(["BARRACKS", "ANDROID HANGAR"], large, 380, 1400.0, 24.0, "BRINGS WORKERS AND SOLDIERS"),
+            Self::Armory => p(["ARMORY", "PLASMA ARMORY"], small, 240, 1200.0, 16.0, "AMMO AND GRENADES INSIDE"),
+            Self::Infirmary => p(["INFIRMARY", "MED BAY"], small, 240, 1100.0, 16.0, "HEALS WHOEVER GOES IN"),
+            Self::Power => p(["GENERATOR", "REACTOR"], [3.2, 2.6, 2.4], 280, 450.0, 14.0, "FASTER TURRETS"),
         }
     }
 
@@ -355,23 +355,23 @@ impl Works {
         let site = Site { role, at, quarter, progress: 0.0, hp: 0.0, heading: 0.0, wait: 0.0, lift: 0.0 };
         let half = site.half();
         if self.list.len() >= MOST {
-            return Some("NO SE PUEDE CONSTRUIR MAS");
+            return Some("BUILD LIMIT REACHED");
         }
         if at.abs().max_element() + half.max_element() > world.arena_half_size - 4.0 || world.in_hive(at) {
-            return Some("FUERA DE LA ZONA");
+            return Some("OUT OF BOUNDS");
         }
         let h = |x: f32, z: f32| terrain_height(at.x + half.x * x, at.y + half.y * z);
         let corners = [h(-1.0, -1.0), h(1.0, -1.0), h(-1.0, 1.0), h(1.0, 1.0), h(0.0, 0.0)];
         let (low, high) = corners.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
         if high - low > if role.room().is_some() { 0.8 } else { 1.3 } {
-            return Some("TERRENO MUY INCLINADO");
+            return Some("GROUND TOO STEEP");
         }
         // The ends of two walls may touch.
         let (lo, hi) = (at - half + 0.2, at + half - 0.2);
         let mut free = true;
         world.near(at, half.length() + 1.0, |c| free &= c.max.x <= lo.x || c.min.x >= hi.x || c.max.z <= lo.y || c.min.z >= hi.y);
         free &= self.list.iter().all(|s| ((s.at - at).abs() - s.half() - half).max_element() > -0.4);
-        (!free).then_some("OCUPADO")
+        (!free).then_some("OCCUPIED")
     }
 
     /// Runs the ghost and what the player asked for. `aim` is the spot under the view.
@@ -408,7 +408,7 @@ impl Works {
             return Outcome::Nothing;
         }
         let plan = self.role.plan();
-        let refusal = refusal.or((*gold < plan.cost).then_some("FALTA ORO"));
+        let refusal = refusal.or((*gold < plan.cost).then_some("NOT ENOUGH GOLD"));
         if let Some(why) = refusal {
             if wish.press {
                 self.note = (why, 1.8);
@@ -628,7 +628,7 @@ impl Works {
         use std::fmt::Write;
         let (x, y, step) = (0.742, 0.225, 0.0262);
         renderer.submit_hud_rect(x - 0.008, y - 0.044, 0.25, 0.082 + step * 18.6, [0.03, 0.05, 0.07, 0.68]);
-        draw_text(renderer, "CONSTRUCCION", x, y - 0.034, 0.0090, 0.022, [1.0, 0.82, 0.36, 1.0]);
+        draw_text(renderer, "CONSTRUCTION", x, y - 0.034, 0.0090, 0.022, [1.0, 0.82, 0.36, 1.0]);
         for (k, role) in Role::ALL.into_iter().enumerate() {
             let plan = role.plan();
             let (row, chosen) = (y + k as f32 * step, role == self.role);
@@ -644,10 +644,10 @@ impl Works {
         let foot = y + 16.4 * step;
         draw_text(renderer, self.role.plan().about, x, foot, 0.0058, 0.015, [0.62, 0.92, 1.0, 0.95]);
         let mut purse = StackText::<24>::new();
-        let _ = write!(purse, "ORO {gold}");
+        let _ = write!(purse, "GOLD {gold}");
         draw_text(renderer, purse.as_str(), x, foot + step, 0.0070, 0.018, [1.0, 0.82, 0.36, 1.0]);
         renderer.submit_hud_rect(0.10, 0.922, 0.63, 0.028, [0.03, 0.05, 0.07, 0.62]);
-        draw_text_centered(renderer, "RUEDA ELEGIR   CLICK CONSTRUIR (MANTENER: EN FILA)   R GIRAR   SUPR DESARMAR   K SALIR", 0.415, 0.928, 0.0060, 0.016, [0.92, 0.92, 0.84, 0.95]);
+        draw_text_centered(renderer, "WHEEL SELECT   CLICK BUILD (HOLD: IN A ROW)   R TURN   DEL DISMANTLE   K EXIT", 0.415, 0.928, 0.0060, 0.016, [0.92, 0.92, 0.84, 0.95]);
         if self.note.1 > 0.0 {
             draw_text_centered(renderer, self.note.0, 0.5, 0.60, 0.0090, 0.024, [1.0, 0.36, 0.28, self.note.1.min(1.0)]);
         }

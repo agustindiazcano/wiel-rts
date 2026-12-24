@@ -981,7 +981,7 @@ impl Assault {
             }
             bar(0.5, 0.5, px * 2.0, py * 2.0);
         }
-        draw_text_centered(renderer, if night { "VISION NOCTURNA" } else { "MIRA TERMICA" }, 0.5, 0.895, 0.0095, 0.024, ink);
+        draw_text_centered(renderer, if night { "NIGHT VISION" } else { "THERMAL SCOPE" }, 0.5, 0.895, 0.0095, 0.024, ink);
         draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.045, 0.0062, 0.0155, [ink[0], ink[1], ink[2], 0.6]);
         let start = if night { GOGGLES } else { SCOPE };
         let blink = 1.0 - ((self.t - start).min(start + 10.0 - self.t) / 0.20).clamp(0.0, 1.0);
@@ -1029,11 +1029,11 @@ impl Assault {
         let mut text = wiel_engine::font::StackText::<64>::new();
         let (eye, look) = gunship(self.t);
         let _ = write!(text, "RNG {:.0} M   ALT 7800 FT   {:.1}X", eye.distance(look) * 7.4, 45.0 / gunship_lens(self.t).to_degrees());
-        draw_text_centered(renderer, "AC-130  -  CAMARA TERMICA  -  BLANCO CALIENTE", 0.5, 0.055, 0.0085, 0.021, ink);
+        draw_text_centered(renderer, "AC-130  -  THERMAL CAMERA  -  WHITE HOT", 0.5, 0.055, 0.0085, 0.021, ink);
         draw_text_centered(renderer, text.as_str(), 0.5, 0.925, 0.0080, 0.020, ink);
         draw_text_centered(renderer, gun, 0.80, 0.845, 0.0130, 0.032, ink);
         let firing = gunship_fire().any(|(at, _, _)| (at - ROUND_TIME..at - ROUND_TIME + 0.25).contains(&self.t));
-        draw_text_centered(renderer, if firing { "FUEGO" } else { "ARMADO" }, 0.80, 0.885, 0.0085, 0.021, ink);
+        draw_text_centered(renderer, if firing { "FIRING" } else { "ARMED" }, 0.80, 0.885, 0.0085, 0.021, ink);
         draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.965, 0.0060, 0.015, [0.8, 0.8, 0.8, 0.6]);
         // Cuts to and from the camera are a blink of static
         let blink = 1.0 - (s.min(GOGGLES - self.t) / 0.22).clamp(0.0, 1.0);
@@ -1261,15 +1261,15 @@ impl Assault {
 
     pub fn caption(&self) -> &'static str {
         match self.t {
-            t if t < BARRAGE => "PORTAAVIONES  -  DESPEGUE VERTICAL DE LOS CAZAS",
-            t if t < SHOTS[7] => "LA ISLA ABRE FUEGO ANTIAEREO",
-            t if t < STRIKE => "MISIL GUIADO  -  CONTRAMEDIDAS",
-            t if t < FORT => "MISILES CONTRA LAS BATERIAS",
-            t if t < BEACH => "TRES V-22 DESEMBARCAN EN LA FORTALEZA",
-            t if t < LAST => "AERODESLIZADORES EN LA PLAYA",
-            t if t < DROP => "LA GUARNICION RESISTE",
-            t if t < DROP + 23.0 => "PARACAIDISTAS SOBRE LA PLAYA",
-            _ => "FORTRESS ISLAND  -  TOMAR LA ISLA",
+            t if t < BARRAGE => "AIRCRAFT CARRIER  -  FIGHTERS TAKE OFF VERTICALLY",
+            t if t < SHOTS[7] => "THE ISLAND OPENS ANTI-AIRCRAFT FIRE",
+            t if t < STRIKE => "GUIDED MISSILE  -  COUNTERMEASURES",
+            t if t < FORT => "MISSILES AGAINST THE BATTERIES",
+            t if t < BEACH => "THREE V-22S LAND TROOPS AT THE FORTRESS",
+            t if t < LAST => "HOVERCRAFT ON THE BEACH",
+            t if t < DROP => "THE GARRISON HOLDS OUT",
+            t if t < DROP + 23.0 => "PARATROOPERS OVER THE BEACH",
+            _ => "FORTRESS ISLAND  -  TAKE THE ISLAND",
         }
     }
 

@@ -1,278 +1,284 @@
-# LASTCONTEXT.md — Último Contexto (Wiel RTS, el juego)
+# LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Última actualización**: 2026-12-24 (ART)
+> **Last updated**: 2026-12-24 (ART)
 
-## Lista de mapas en el menú (2026-12-24, rama `feat/map-list`)
-- `Esc` → `SELECT MAP` abre la lista (`MapList` en `menu.rs`), con rueda, barra, flechas y mouse; antes cada click saltaba al mapa siguiente.
-- Un mapa nuevo se ubica en `MapId::next` (`ids.rs`): de ahí sale la lista completa.
-- `sandbox/menu_tour.txt` la captura.
-- Unida con `main` hasta el PR #7 (TOWN, RED MESA, TERRAFORMATION y OMAHA BEACH): 18 mapas, con los dos laboratorios. 192 tests pasan. PR #8 abierto, sin fusionar.
+## Everything in English (2026-12-24, branch `feat/english-text`)
+- The text of the game that was in Spanish is now in English: captions of LV-2 and FORTRESS ISLAND, vehicle, mission and construction HUD, vehicle names and TOWN signs. Only text changed, not logic.
+- All the documentation was translated, and `CONTROLES.md` is now `CONTROLS.md`. The rule is in `AGENTS.md` ("Language").
+- Not compiled or tested: that PC did not have Rust.
+- Next step: `cargo check --all-targets`, `cargo test` and look at the captures (see `PENDING.md`).
 
-## OMAHA BEACH (2026-12-24, rama `feat/dday`, worktree `wiel-rts-dday`)
-- `dday.rs` es una sola batalla: corre igual en la cinemática y al jugar. Saltearla la simula de golpe hasta el desembarco, y morir vuelve ahí.
-- Las lanchas son una función del tiempo (`Boat::pose`). Tres están condenadas en la cinemática (dos de la primera tanda y la vecina a la nuestra); después, cada tiro de cañón acierta el 24 % de las veces. La del jugador siempre llega.
-- La infantería aliada (hasta 72) no es de la escuadra: avanza por cuatro líneas (`LINES`) y dispara de verdad, sin dar premios al jugador.
-- Alemanes: `ZombieManager::station` con `Post`. Cada nido se releva dos veces, salvo con el jugador a menos de 15 m. Se gana cuando callan los 6 nidos y los 3 cañones.
-- `WeaponKind::arsenal(map)` decide lo que vende la tienda y `digit` la tecla de cada arma; las alemanas comparten tecla con las aliadas.
-- `Game::update_hostiles` (antes dentro del bucle principal) lo usan el juego y la cinemática.
-- El motor no cambió.
-- Siguiente paso: que el autor lo pruebe a mano.
+## Map list in the menu (2026-12-24, branch `feat/map-list`)
+- `Esc` → `SELECT MAP` opens the list (`MapList` in `menu.rs`), with wheel, bar, arrows and mouse; before, each click jumped to the next map.
+- A new map is placed in `MapId::next` (`ids.rs`): the complete list comes from there.
+- `sandbox/menu_tour.txt` captures it.
+- Merged with `main` up to PR #7 (TOWN, RED MESA, TERRAFORMATION and OMAHA BEACH): 18 maps, with the two labs. 192 tests pass. PR #8 open, not merged.
 
-## RED MESA y TERRAFORMATION (2026-12-24, rama `feat/terraformation`)
-- `world/open.rs` arma los dos mapas. La vegetación se carga por bloques de 64 m alrededor de la cámara, hasta dos por cuadro; los objetos fijos están siempre en memoria y se dibujan según la distancia. `PLAN` es la planta de la colmena, en celdas de 8 m.
-- Lo construido vive en `World::built`, aparte de `World::props`. Los muebles de una sala se crean cuando el jugador entra y se borran cuando sale.
-- `build.rs` guarda las obras (`Works::list`). `Works::settle` rehace los choques y avisa a `Nav::touch`. Paredes y empalizadas frenan balas solo hasta 1,8 m, para que las torretas tiren por encima.
-- Enemigos: en estos mapas la primera oleada tarda 80 s y las demás 45 s. Quien no puede pasar golpea la estructura que lo frena (`ZombieManager::batter`). Los habitantes de la colmena no cuentan para las oleadas, y su cámara se vacía al alejarse y recuerda sus muertos (`nests.rs`).
-- Al morir la reina terminan las oleadas.
-- La nave grande queda apoyada y no se maneja: así se interpretó "la nave grande no la podemos cambiar".
-- Rendimiento, UHD 620, `--release`, 1280x720, `--novsync`, una corrida de 6 s por caso (`sandbox/bench_open_maps.txt`):
+## OMAHA BEACH (2026-12-24, branch `feat/dday`, worktree `wiel-rts-dday`)
+- `dday.rs` is a single battle: it runs the same in the cinematic and when playing. Skipping it simulates it all at once up to the landing, and dying goes back there.
+- The boats are a function of time (`Boat::pose`). Three are doomed in the cinematic (two of the first wave and the one next to ours); afterwards, each cannon shot hits 24% of the time. The player's always arrives.
+- The allied infantry (up to 72) is not part of the squad: it advances through four lines (`LINES`) and really shoots, without giving the player rewards.
+- Germans: `ZombieManager::station` with `Post`. Each nest is replaced twice, except with the player less than 15 m away. You win when the 6 nests and the 3 cannons fall silent.
+- `WeaponKind::arsenal(map)` decides what the shop sells and `digit` the key of each weapon; the German ones share a key with the Allied ones.
+- `Game::update_hostiles` (previously inside the main loop) is used by the game and the cinematic.
+- The engine did not change.
+- Next step: the author tries it by hand.
 
-| Mapa | TOASTER | PHOTOREAL | Otro caso en PHOTOREAL |
+## RED MESA and TERRAFORMATION (2026-12-24, branch `feat/terraformation`)
+- `world/open.rs` builds both maps. Vegetation is loaded in 64 m blocks around the camera, up to two per frame; fixed objects are always in memory and are drawn according to distance. `PLAN` is the floor plan of the hive, in 8 m cells.
+- What has been built lives in `World::built`, apart from `World::props`. The furniture of a room is created when the player enters and deleted when they leave.
+- `build.rs` keeps the building sites (`Works::list`). `Works::settle` rebuilds the colliders and notifies `Nav::touch`. Walls and palisades stop bullets only up to 1.8 m, so the turrets can shoot over them.
+- Enemies: on these maps the first wave takes 80 s and the others 45 s. Whoever cannot get through hits the structure stopping them (`ZombieManager::batter`). The inhabitants of the hive do not count for the waves, and their chamber empties when you move away and remembers its dead (`nests.rs`).
+- When the queen dies the waves end.
+- The big ship stays on the ground and cannot be flown: that is how "we cannot change the big ship" was interpreted.
+- Performance, UHD 620, `--release`, 1280x720, `--novsync`, one 6 s run per case (`sandbox/bench_open_maps.txt`):
+
+| Map | TOASTER | PHOTOREAL | Another case in PHOTOREAL |
 |---|---|---|---|
-| WALL STREET (referencia) | 61,8 FPS | 52,1 FPS | |
-| RED MESA | 93,8 FPS | 57,1 FPS | 58,0 FPS con hasta 100 hostiles |
-| TERRAFORMATION | 77,5 FPS | 51,0 FPS | 44,3 FPS dentro de la colmena |
+| WALL STREET (reference) | 61.8 FPS | 52.1 FPS | |
+| RED MESA | 93.8 FPS | 57.1 FPS | 58.0 FPS with up to 100 hostiles |
+| TERRAFORMATION | 77.5 FPS | 51.0 FPS | 44.3 FPS inside the hive |
 
-- Pruebas: 171 pasan y falla por azar una de BIG CITY que ya fallaba antes (ver `PENDING.md`).
-- Al unir con `main` quedaron dos topadoras: la de TOWN (`VehicleKind::Dozer`) y la de los mapas con construcción (`VehicleKind::Earthmover`).
-- Siguiente paso: que el autor lo pruebe a mano.
+- Tests: 171 pass and one of BIG CITY that already failed before fails at random (see `PENDING.md`).
+- After merging with `main` there were two bulldozers: the one of TOWN (`VehicleKind::Dozer`) and the one of the maps with construction (`VehicleKind::Earthmover`).
+- Next step: the author tries it by hand.
 
-## TOWN: edificios por dentro (2026-12-24, rama `feat/town`)
-- Mapa nuevo (`map town`), en la rama `feat/town`, que sale de `feat/reload-sniper` (921889c). Se trabajó en otra carpeta (`../wiel-rts-town`, `git worktree`) porque había otra sesión en esta.
-- 36 edificios donde se entra: 30 casas de 2 pisos, supermercado, comisaría y hospital de 2, un edificio de 4, el local de la estación de servicio y la hamburguesería (de 1 piso estos dos), más el techo de los surtidores. Todos con escalera a la azotea. Las marcas son inventadas.
-- `models/town.rs::plan` describe cada edificio por piezas. De la misma lista salen la malla, los choques, lo que frena las balas, los caminos y las ventanas.
-- Cada piso tiene tres mallas: la cáscara (siempre), el interior y los vidrios oscuros. El interior se manda a dibujar solo cerca de la cámara (o si hay alguien de la escuadra) y dentro de lo que se ve; si no, van los vidrios. `Town::render`.
-- Alturas: `Player::height`, `Ally::lift`, `ZombieManager::lift`. `World::settle` y `World::tread` mueven a quien camina; en los demás mapas equivalen a lo de antes.
-- Caminos por pisos (`nav/floors.rs`): una grilla de la calle más una por piso, unidas por las escaleras. Campos reservados al cargar.
-- Órdenes: `Game::pick_inside` y `Game::order_inside`. A ventanas va un soldado a cada una; si sobran, se reparten en el piso.
-- Vehículo nuevo: topadora (`VehicleKind::Dozer`). El patrullero y el autobús escolar son los de BIG CITY.
-- Límites: puertas siempre abiertas, vidrios que no se rompen, la topadora no derriba paredes, los drones vuelan por afuera y el editor mueve los objetos pero no los edificios.
-- Rendimiento (`--release`, `--headless`, 1280x720, `--novsync`, tramos de 4 a 5 s, con otra sesión usando la PC: tomarlo como orientación). Con 100 hostiles, TOASTER: 141 FPS en la calle, igual que WALL STREET (141). PHOTOREAL: 80 contra 109. PHOTOREAL sin hostiles y con la escuadra en las ventanas: de 74 a 91 según la vista; ver interiores suma de 1 a 2 ms de GPU. La lógica cuesta más que en WALL STREET: 2,4 contra 0,7 ms de CPU por cuadro con 100 hostiles. Falta repetirlo con la PC libre (`sandbox/bench_town.txt`).
-- Los otros mapas y laboratorios dan capturas idénticas (26 de 26, contra 921889c).
-- Siguiente paso: que el autor lo pruebe a mano.
+## TOWN: buildings from the inside (2026-12-24, branch `feat/town`)
+- New map (`map town`), on the branch `feat/town`, which starts from `feat/reload-sniper` (921889c). The work was done in another folder (`../wiel-rts-town`, `git worktree`) because there was another session in this one.
+- 36 buildings you can enter: 30 two-story houses, a supermarket, police station and hospital with 2 floors, one building with 4, the gas station shop and the burger place (these two with 1 floor), plus the roof over the pumps. All with stairs to the roof. The brands are made up.
+- `models/town.rs::plan` describes each building by pieces. The mesh, the colliders, what stops bullets, the paths and the windows come from the same list.
+- Each floor has three meshes: the shell (always), the inside and the dark glass. The inside is sent to be drawn only near the camera (or if somebody from the squad is there) and within what is visible; otherwise, the glass goes. `Town::render`.
+- Heights: `Player::height`, `Ally::lift`, `ZombieManager::lift`. `World::settle` and `World::tread` move whoever walks; on the other maps they are equivalent to what was there before.
+- Paths by floors (`nav/floors.rs`): one grid for the street plus one per floor, joined by the stairs. Fields reserved on loading.
+- Orders: `Game::pick_inside` and `Game::order_inside`. One soldier goes to each window; if there are extra ones, they spread out on the floor.
+- New vehicle: bulldozer (`VehicleKind::Dozer`). The patrol car and the school bus are the ones from BIG CITY.
+- Limits: doors always open, glass that does not break, the bulldozer does not knock down walls, drones fly outside and the editor moves the objects but not the buildings.
+- Performance (`--release`, `--headless`, 1280x720, `--novsync`, stretches of 4 to 5 s, with another session using the PC: take it as a guide). With 100 hostiles, TOASTER: 141 FPS on the street, the same as WALL STREET (141). PHOTOREAL: 80 against 109. PHOTOREAL without hostiles and with the squad at the windows: 74 to 91 depending on the view; seeing insides adds 1 to 2 ms of GPU. The logic costs more than on WALL STREET: 2.4 against 0.7 ms of CPU per frame with 100 hostiles. It has to be repeated with the PC idle (`sandbox/bench_town.txt`).
+- The other maps and labs give identical captures (26 of 26, against 921889c).
+- Next step: the author tries it by hand.
 
-## Ciudad vacía y flota (2026-12-24, rama `feat/reload-sniper`, sin subir)
-- `MapId::EmptyCity` (`emptycity`, en el menú después de BIG CITY): el mismo mapa sin tránsito ni peatones. Los autos estacionados quedan y los semáforos están apagados.
-- BIG CITY pasa a 96 vehículos y 72 personas. Los porcentajes de cada modelo están en `FLEET` (`traffic.rs`); nadie aparece a menos de 108 m (70 m la gente) delante de la cámara.
-- Modelos nuevos en `models/traffic.rs`: `PatrolCar` (puerta cerrada), `SchoolBus` y `BoxTruck`. Los largos prefieren avenidas, evitan doblar a la derecha y pivotan sobre el eje trasero.
-- Cuatro de cada diez patrulleros, ambulancias y autobombas van con sirena: más rápido y sin esperar el semáforo si el cruce está libre.
-- `streets.rs` guarda el plano de las calles en una tabla (`PLAN`); antes se recalculaba miles de veces por cuadro.
-- Los vehículos con orden hacen la cola detrás de los que esperan un semáforo (`Hull::queued`).
-- Soldados y enemigos rodean al vehículo que los frena por el lado donde hay lugar (`World::go_around`): antes quedaban trabados frente a frente con el auto.
-- Garras y dientes no alcanzan a quien tiene los pies a más de 1,3 m del suelo (`CLAW_REACH`): el capó sí, el techo no. Los fusiles sí.
-- Rendimiento SIN medir en la versión final. Antes de la tabla, en TOASTER, 1280x720: 70 FPS con todo y 128 en la ciudad vacía, con 4,9 ms de CPU. Después de la tabla el test del tránsito tardó 9 s en vez de 31.
-- Capturas de los otros mapas: no se repitieron en esta tanda.
+## Empty city and fleet (2026-12-24, branch `feat/reload-sniper`, not pushed)
+- `MapId::EmptyCity` (`emptycity`, in the menu after BIG CITY): the same map without traffic or pedestrians. The parked cars stay and the traffic lights are off.
+- BIG CITY goes up to 96 vehicles and 72 people. The percentages of each model are in `FLEET` (`traffic.rs`); nobody appears less than 108 m (70 m for people) in front of the camera.
+- New models in `models/traffic.rs`: `PatrolCar` (door closed), `SchoolBus` and `BoxTruck`. The long ones prefer avenues, avoid turning right and pivot on the rear axle.
+- Four out of ten patrol cars, ambulances and fire trucks run with the siren on: faster and without waiting for the light if the crossing is clear.
+- `streets.rs` keeps the street plan in a table (`PLAN`); before, it was recalculated thousands of times per frame.
+- Vehicles under orders queue behind the ones waiting at a light (`Hull::queued`).
+- Soldiers and enemies go around the vehicle that stops them on the side where there is room (`World::go_around`): before, they got stuck face to face with the car.
+- Claws and teeth do not reach whoever has their feet more than 1.3 m above the ground (`CLAW_REACH`): the hood yes, the roof no. Rifles do.
+- Performance NOT measured in the final version. Before the table, in TOASTER, 1280x720: 70 FPS with everything and 128 in the empty city, with 4.9 ms of CPU. After the table the traffic test took 9 s instead of 31.
+- Captures of the other maps: not repeated in this batch.
 
-## Trepar, tránsito y peatones (2026-12-24, rama `feat/reload-sniper`, sin subir)
-- `World::hulls` es la lista de cajas de todo lo que rueda, rehecha en cada cuadro. La usan el jugador (choque, techo, trepar), los vehículos con orden, el tránsito y los peatones. `World::people` es quien está a pie, para que los que manejan frenen.
-- Tránsito (`traffic.rs`): los autos van de cruce en cruce por el carril derecho. En cada cruce pasa una calle por vez (6 s de verde cada 8). Aparecen de 62 a 135 m y se van a los 160.
-- Peatones (`crowd.rs`): caminan de esquina a esquina y cruzan si el semáforo de esa calle les da tiempo. Huyen de tiros, explosiones y criaturas.
-- Las calles ya no tienen autos abandonados sobre los carriles; los estacionados siguen.
-- Las calles del borde de la ciudad están cerradas con vallas: ni el tránsito ni `streets::aim` las usan.
-- Límites: las balas y los autos del jugador no lastiman a los peatones; los soldados no trepan; si la escuadra tapa un cruce entero, los autos esperan.
-- Rendimiento sin cambio medible en FPS (`--release`, 1280x720, `--novsync`, 7 s por caso, intercalados). PHOTOREAL: 66,6 y 64,8 FPS con tránsito y gente, 65,3 sin. TOASTER: 145,4 y 122,4 con, 148,9 sin. La lógica cuesta de 1 a 1,5 ms de CPU por cuadro. Los cuadros sueltos de 100 ms aparecen con y sin tránsito (ver `PENDING.md`).
-- Los otros 12 mapas y laboratorios dan capturas idénticas (24 de 24).
-- Siguiente paso: que el autor lo pruebe a mano.
+## Climbing, traffic and pedestrians (2026-12-24, branch `feat/reload-sniper`, not pushed)
+- `World::hulls` is the list of boxes of everything on wheels, rebuilt every frame. It is used by the player (collision, roof, climbing), vehicles under orders, traffic and pedestrians. `World::people` is whoever is on foot, so that drivers brake.
+- Traffic (`traffic.rs`): the cars go from crossing to crossing in the right lane. At each crossing one street passes at a time (6 s of green out of every 8). They appear from 62 to 135 m and leave at 160.
+- Pedestrians (`crowd.rs`): they walk from corner to corner and cross if that street's light gives them time. They flee from shots, explosions and creatures.
+- The streets no longer have abandoned cars on the lanes; the parked ones remain.
+- The streets at the edge of the city are closed off with barriers: neither the traffic nor `streets::aim` uses them.
+- Limits: bullets and the player's cars do not hurt pedestrians; soldiers do not climb; if the squad blocks a whole crossing, the cars wait.
+- No measurable change in FPS (`--release`, 1280x720, `--novsync`, 7 s per case, interleaved). PHOTOREAL: 66.6 and 64.8 FPS with traffic and people, 65.3 without. TOASTER: 145.4 and 122.4 with, 148.9 without. The logic costs 1 to 1.5 ms of CPU per frame. The isolated 100 ms frames appear with and without traffic (see `PENDING.md`).
+- The other 12 maps and labs give identical captures (24 of 24).
+- Next step: the author tries it by hand.
 
-## Recarga, equipo y vehículos (2026-12-24, rama `feat/reload-sniper`, sin subir)
-- Recarga: `Ally::ammo` y `Ally::reload`; los enemigos con fusil, en `ZombieManager`. Cargadores sin límite.
-- Francotirador: `WeaponStats::zoom_fov` y `Player::sight_fov`. En BIG CITY, `View::lens` acerca las distancias para que lo que muestra la mira tenga detalle.
-- Posturas: `Ally::stance`; `Game::order_walk` detecta el doble click (0,4 s y 3 m) y los hace correr.
-- Linternas: el motor tiene un solo haz, que usa el jugador o el vehículo que maneja. Las de la escuadra son luces puntuales delante de cada uno; el motor admite 12 por cuadro y se queda con las más cercanas.
-- Bodycam (`Game::place_body_camera`): usa `camera.cinematic`. Las pantallitas esperan un cambio del motor (ver `PENDING.md`).
-- Autos: el vehículo estacionado sale del mapa (`World::take`) y pasa a `Vehicles::list`; `World::put_back` lo devuelve al reiniciar o al abrir el editor. Se conservan hasta 32; después se reemplaza el más lejano.
-- Piloto automático (`chauffeur`): va siempre de frente. Retrocede solo para acomodarse, a lo sumo cerca de su propio largo. En BIG CITY sigue la calzada (`streets::aim`) y los vehículos largos prefieren rodear la manzana; en los demás mapas usa los caminos de los soldados y `open_way` elige por dónde cabe.
-- Cámara al volante: arranca detrás del vehículo y queda donde la deja el jugador; vuelve a los 2 s (`LOOK_HOLD`) solo en marcha.
-- Los enemigos con fusil disparan a través de los autos manejados; las balas propias sí se frenan en ellos. Los caminos siguen tratando como ocupado el lugar de un auto que se fue.
-- Rendimiento sin cambio medible: BIG CITY quieto, 1280x720, `--novsync`, dos corridas de 10 s por versión. TOASTER 136 y 117 FPS antes, 145 y 107 después; PHOTOREAL 60 y 80 antes, 73 y 92 después.
-- Los otros 12 mapas y laboratorios dan capturas idénticas (24 de 24).
-- Los tests con `cargo test --profile iter` tardan 20 s en vez de 2 minutos.
-- Siguiente paso: que el autor lo pruebe a mano.
+## Reloading, gear and vehicles (2026-12-24, branch `feat/reload-sniper`, not pushed)
+- Reloading: `Ally::ammo` and `Ally::reload`; enemies with rifles, in `ZombieManager`. Unlimited magazines.
+- Sniper rifle: `WeaponStats::zoom_fov` and `Player::sight_fov`. On BIG CITY, `View::lens` shortens the distances so that what the scope shows has detail.
+- Stances: `Ally::stance`; `Game::order_walk` detects the double click (0.4 s and 3 m) and makes them run.
+- Flashlights: the engine has a single beam, used by the player or the vehicle they drive. The squad's are point lights in front of each one; the engine admits 12 per frame and keeps the nearest ones.
+- Bodycam (`Game::place_body_camera`): uses `camera.cinematic`. The small screens are waiting for an engine change (see `PENDING.md`).
+- Cars: the parked vehicle leaves the map (`World::take`) and moves to `Vehicles::list`; `World::put_back` returns it when restarting or opening the editor. Up to 32 are kept; after that the farthest one is replaced.
+- Autopilot (`chauffeur`): always goes facing forward. It reverses only to position itself, at most for about its own length. On BIG CITY it follows the roadway (`streets::aim`) and long vehicles prefer to go around the block; on the other maps it uses the soldiers' paths and `open_way` chooses where it fits.
+- Camera at the wheel: starts behind the vehicle and stays where the player leaves it; it goes back after 2 s (`LOOK_HOLD`) only while moving.
+- Enemies with rifles shoot through driven cars; your own bullets do stop on them. Paths still treat the place of a car that left as occupied.
+- No measurable change in performance: BIG CITY standing still, 1280x720, `--novsync`, two 10 s runs per version. TOASTER 136 and 117 FPS before, 145 and 107 after; PHOTOREAL 60 and 80 before, 73 and 92 after.
+- The other 12 maps and labs give identical captures (24 of 24).
+- Tests with `cargo test --profile iter` take 20 s instead of 2 minutes.
+- Next step: the author tries it by hand.
 
-## BIG CITY (2026-12-23, rama `feat/big-city`, unida a `main` junto con `feat/wall-street`)
-- Mapa nuevo (`map bigcity`) de 832 x 832 m: 13 x 13 bloques de 64 m con centro, viviendas (hileras y casas con jardín), puerto y parque. Alrededor hay 3 anillos de decorado. Trazado en `models/bigcity.rs` (`district`, `sides`); armado en `world/bigcity.rs`. El motor no cambió.
-- Siempre en memoria: edificios, árboles y todos los choques de la ciudad. Por eso nadie cae ni atraviesa paredes fuera de lo cargado, y soldados, enemigos y órdenes siguen funcionando lejos.
-- Por bloques: lo que llena las calles (autos, faroles, bancos). 128 lugares reservados, 6 etapas por bloque y 0,7 ms por cuadro; se carga a 150 m y se descarta a 184 m, alrededor de la cámara, de lo que mira y del jugador. Nada se reserva mientras se juega (2,7 MB fijos).
-- Tres versiones de cada edificio según la distancia. Las simples salen del propio modelo (`models/far.rs`); las torres conservan el suyo hasta los 480 m.
-- Caminos: ventanas de 288 m alrededor de cada destino; más lejos se va de esquina a esquina (`Nav::corner`). Hasta 3 campos nuevos por cuadro; quien espera se queda quieto un cuadro.
-- La grilla de enemigos sigue al jugador; los que aparecen con `spawn` salen a una o dos cuadras, sobre la calle.
-- UHD 620, `--release`, 1280x720, `--novsync`, sin hostiles, una corrida de `sandbox/bench_bigcity.txt`:
+## BIG CITY (2026-12-23, branch `feat/big-city`, merged into `main` together with `feat/wall-street`)
+- New map (`map bigcity`) of 832 x 832 m: 13 x 13 blocks of 64 m with downtown, housing (rows and houses with gardens), harbor and park. Around it there are 3 rings of scenery. Layout in `models/bigcity.rs` (`district`, `sides`); assembly in `world/bigcity.rs`. The engine did not change.
+- Always in memory: buildings, trees and all the colliders of the city. That is why nobody falls or goes through walls outside of what is loaded, and soldiers, enemies and orders keep working far away.
+- By blocks: what fills the streets (cars, street lamps, benches). 128 reserved slots, 6 stages per block and 0.7 ms per frame; it loads at 150 m and is discarded at 184 m, around the camera, what it looks at and the player. Nothing is allocated while playing (2.7 MB fixed).
+- Three versions of each building according to distance. The simple ones come from the model itself (`models/far.rs`); the towers keep theirs up to 480 m.
+- Paths: 288 m windows around each destination; farther away they go from corner to corner (`Nav::corner`). Up to 3 new fields per frame; whoever is waiting stays still for one frame.
+- The enemy grid follows the player; the ones that appear with `spawn` come out one or two blocks away, on the street.
+- UHD 620, `--release`, 1280x720, `--novsync`, no hostiles, one run of `sandbox/bench_bigcity.txt`:
 
-| Mapa y modo | FPS promedio | 1% low | Peor cuadro | Peor cuadro al cargar |
+| Map and mode | Average FPS | 1% low | Worst frame | Worst frame while loading |
 |---|---|---|---|---|
-| BIG CITY TOASTER, de punta a punta | 129,0 | 45,1 | 100* | 22,2 ms |
-| BIG CITY PHOTOREAL, de punta a punta | 75,8 | 21,3 | 100* | 100* |
-| WALL STREET TOASTER, quieto | 95,7 | 25,9 | 100* | no carga |
-| WALL STREET PHOTOREAL, quieto | 64,6 | 14,7 | 100* | no carga |
+| BIG CITY TOASTER, end to end | 129.0 | 45.1 | 100* | 22.2 ms |
+| BIG CITY PHOTOREAL, end to end | 75.8 | 21.3 | 100* | 100* |
+| WALL STREET TOASTER, standing still | 95.7 | 25.9 | 100* | does not load |
+| WALL STREET PHOTOREAL, standing still | 64.6 | 14.7 | 100* | does not load |
 
-- *100 es el tope del medidor: son esperas a la GPU de unos 200 ms, también en WALL STREET. La carga misma tomó hasta 1,7 ms.
-- Los otros 12 mapas y laboratorios dan capturas idénticas a las de antes (TOASTER y PHOTOREAL, una vista por mapa).
-- Siguiente paso: que el autor lo pruebe a mano.
+- *100 is the meter's cap: they are waits for the GPU of about 200 ms, also on WALL STREET. The loading itself took up to 1.7 ms.
+- The other 12 maps and labs give captures identical to the previous ones (TOASTER and PHOTOREAL, one view per map).
+- Next step: the author tries it by hand.
 
-## Combate y movimiento (2026-12-23, rama `feat/wall-street`)
-- `player.rs`: salto, `Stance` (de pie, agachado, cuerpo a tierra) y mano izquierda (`Offhand`: cuchillo o granada). Los soldados de la escuadra no se agachan.
-- `munitions.rs`: granada de mano (rebota, mecha de 1,9 s), 40 mm y misil que sigue a quien tiene delante. Nada de esto daña a los propios.
-- Cuerpo a cuerpo: `ZombieManager::shove` empuja y deja sin atacar por hasta 0,9 s (menos a los pesados); la escuadra golpea sola a menos de `MELEE_ALARM`.
-- Cámara: en primera persona llega casi a la vertical (`Game::look`); en tercera baja y mira al cielo, y `rein_camera` la acerca para no atravesar suelo ni paredes. El motor no cambió.
-- La vista de comando es libre: `Game::focus` es el punto del suelo que se mueve, la rueda acerca hacia el cursor y por debajo de `LOW_VIEW` la cámara gira en su lugar (`place_command_view`).
-- Vista de comando: también mira al cielo (arrastrando con el botón derecho o el del medio). Zoom propio del juego (`wheel_zoom`): 3 a 90 m en tercera persona y 3,5 a 150 m en comando (320 en OPEN SEA, 240 en FORTRESS ISLAND). Pasados los 40 m la niebla se corre junto con la cámara (`haze_push`).
-- `Enter` (`Game::take_control`): el jugador cambia de cuerpo con el soldado elegido (`Player::trade_places`), los demás elegidos lo siguen y el resto se queda. `F` en comando sigue a lo elegido (`track_selected`).
-- Los sonidos de las armas nuevas son los existentes con otro tono.
-- Rendimiento sin cambio medible: WALL STREET, TOASTER, 1280x720, 300 hostiles extra, dos corridas de 9 s por versión: 103 y 111 FPS antes, 110 y 103 después (1% low de 53 a 57).
-- Siguiente paso: que el autor lo pruebe a mano.
+## Combat and movement (2026-12-23, branch `feat/wall-street`)
+- `player.rs`: jump, `Stance` (standing, crouched, prone) and left hand (`Offhand`: knife or grenade). The soldiers of the squad do not crouch.
+- `munitions.rs`: hand grenade (bounces, 1.9 s fuse), 40 mm and a missile that follows whoever is in front. None of this damages your own side.
+- Melee: `ZombieManager::shove` pushes back and prevents attacking for up to 0.9 s (less for the heavy ones); the squad strikes on its own at less than `MELEE_ALARM`.
+- Camera: in first person it gets almost vertical (`Game::look`); in third person it goes down and looks at the sky, and `rein_camera` brings it closer so it does not go through the ground or walls. The engine did not change.
+- The command view is free: `Game::focus` is the ground point that moves, the wheel zooms in toward the cursor and below `LOW_VIEW` the camera turns in place (`place_command_view`).
+- Command view: it also looks at the sky (dragging with the right or middle button). The game's own zoom (`wheel_zoom`): 3 to 90 m in third person and 3.5 to 150 m in command (320 on OPEN SEA, 240 on FORTRESS ISLAND). Past 40 m the fog moves along with the camera (`haze_push`).
+- `Enter` (`Game::take_control`): the player swaps bodies with the selected soldier (`Player::trade_places`), the other selected ones follow and the rest stay. `F` in command follows the selection (`track_selected`).
+- The sounds of the new weapons are the existing ones with another pitch.
+- No measurable change in performance: WALL STREET, TOASTER, 1280x720, 300 extra hostiles, two 9 s runs per version: 103 and 111 FPS before, 110 and 103 after (1% low from 53 to 57).
+- Next step: the author tries it by hand.
 
-## WALL STREET (2026-12-23, rama `feat/wall-street`)
-- Mapa nuevo (`map wallstreet`), basado en un video de una defensa de Wall Street contra zombies que pasó el autor. Marcas y carteles son inventados.
-- `world/wallstreet.rs` arma el mapa. El fortín cierra la avenida en z = 15, el portón está en z = -46 y su patio, detrás. Los infectados entran por la avenida, la calle transversal y las calles laterales; ninguno desde el sur.
-- Modelos: `models/downtown.rs` (edificios, bolsa, horizonte, grúa), `traffic.rs` (patrullero, taxi, sedán, pickup, auto quemado, Humvee, camión), `checkpoint.rs` (defensas y puesto de control) y `lettering.rs` (letras, bandera y carteles).
-- Colisión: cada manzana es un bloque invisible; los edificios son solo dibujo. Una prueba comprueba que desde cada entrada y desde el patio se llega al fortín y que los helicópteros tienen lugar.
-- Los autos en llamas (`World::fires`) y los patrulleros están bloqueados en el editor, porque fuego y sirena van en una posición fija.
-- FPS promedio (1% low), UHD 620, `--release`, 1280x720, `--novsync`, 300 hostiles extra, una corrida de `sandbox/bench_wallstreet.txt`: TOASTER 114 (81) y PHOTOREAL 84 (65); NEON SQUARE en la misma corrida, 123 (90) y 84 (54).
-- Diez de los otros once mapas y laboratorios dan capturas idénticas a las de antes (TOASTER, una vista por mapa). WATER LAB no se comparó: el ejecutable de referencia era anterior a ese mapa.
-- Siguiente paso: que el autor lo pruebe a mano.
+## WALL STREET (2026-12-23, branch `feat/wall-street`)
+- New map (`map wallstreet`), based on a video of a defense of Wall Street against zombies that the author shared. Brands and signs are made up.
+- `world/wallstreet.rs` builds the map. The fort closes the avenue at z = 15, the gate is at z = -46 and its yard, behind it. The infected come in along the avenue, the cross street and the side streets; none from the south.
+- Models: `models/downtown.rs` (buildings, stock exchange, skyline, crane), `traffic.rs` (police car, taxi, sedan, pickup, burnt car, Humvee, truck), `checkpoint.rs` (defenses and checkpoint) and `lettering.rs` (letters, flag and signs).
+- Collision: each city block is an invisible block; the buildings are only drawing. A test checks that the fort can be reached from every entry and from the yard, and that the helicopters have room.
+- The burning cars (`World::fires`) and the police cars are locked in the editor, because fire and siren go in a fixed position.
+- Average FPS (1% low), UHD 620, `--release`, 1280x720, `--novsync`, 300 extra hostiles, one run of `sandbox/bench_wallstreet.txt`: TOASTER 114 (81) and PHOTOREAL 84 (65); NEON SQUARE in the same run, 123 (90) and 84 (54).
+- Ten of the other eleven maps and labs give captures identical to the previous ones (TOASTER, one view per map). WATER LAB was not compared: the reference executable was older than that map.
+- Next step: the author tries it by hand.
 
-## WATER LAB (2026-12-23, rama `feat/water-lab`, motor `v0.1.3`)
-- `game/lab/water.rs`: 8 olas con espectro JONSWAP y dispersión de agua profunda, corriente y un remolino. `lab/solver.rs` agrega empuje de Arquímedes, freno del agua y masa agregada.
-- Cambio sobre el original: ahí la flotación no miraba la masa. Acá cada cuerpo se hunde lo que manda su densidad (medido: 24, 60 y 91,7 % para corcho, madera y hielo).
-- La superficie dibujada y la física usan el mismo `Sea` del motor (`Lab::sea`).
-- `L` (o `lab style`) cambia las fórmulas sin tocar lo que flota: `STANDARD` (olas JONSWAP, óptica del motor), `DIAZ-CANO AREA` y `DIAZ-CANO SAPITO`. Las del autor son las de `test-game` con sus números: olas áureas con cresta de Hooke, su remolino con géiser, reflejo `(1 - cos)^(phi^2)` o `sapito`, freno de luz, ondas chicas y cáusticas.
-- Diferencias con su demo: el rojo se absorbe primero, como dice su documento (su shader lo hace al revés); la flotación sigue siendo Arquímedes en los dos modos; la luz pasa por la exposición del motor y el color se calibró a ojo.
-- Costo en la notebook del autor (perfil `iter`, 1280x720, TOASTER): 1,8 ms por paso con los 23 objetos del inicio y 86 FPS; 8,6 ms y 40 FPS con 323.
-- Los otros nueve mapas dan capturas idénticas a las de antes (TOASTER, una vista por mapa).
+## WATER LAB (2026-12-23, branch `feat/water-lab`, engine `v0.1.3`)
+- `game/lab/water.rs`: 8 waves with a JONSWAP spectrum and deep-water dispersion, current and a whirlpool. `lab/solver.rs` adds Archimedes' buoyancy, water drag and added mass.
+- Change from the original: there the buoyancy did not look at mass. Here each body sinks as much as its density dictates (measured: 24, 60 and 91.7% for cork, wood and ice).
+- The drawn surface and the physics use the same `Sea` from the engine (`Lab::sea`).
+- `L` (or `lab style`) changes the formulas without touching what floats: `STANDARD` (JONSWAP waves, engine optics), `DIAZ-CANO AREA` and `DIAZ-CANO SAPITO`. The author's are those of `test-game` with their numbers: golden waves with a Hooke crest, their whirlpool with a geyser, reflection `(1 - cos)^(phi^2)` or `sapito`, light brake, small waves and caustics.
+- Differences from their demo: red is absorbed first, as their document says (their shader does it the other way around); buoyancy is still Archimedes in both modes; the light goes through the engine's exposure and the color was calibrated by eye.
+- Cost on the author's laptop (`iter` profile, 1280x720, TOASTER): 1.8 ms per step with the 23 initial objects and 86 FPS; 8.6 ms and 40 FPS with 323.
+- The other nine maps give captures identical to the previous ones (TOASTER, one view per map).
 
-## PHYSICS LAB (2026-12-23, rama `feat/physics-lab`, unida a `main`)
-- `game/lab/solver.rs` reescribe en Rust el solver por posiciones de `test-game`: contactos, rozamiento, explosiones, pozos de gravedad y dormir. Una caja son 8 esferas unidas.
-- Cambios sobre el original: quien duerme despierta si se va su apoyo (antes quedaba flotando), las bolas ruedan (con resistencia a rodar) y el rozamiento se limita por el empuje de todo el sub-paso.
-- Corrimiento de la punta en 10 s: cajas 0,5 cm con y sin dormir; bolas 1,8 cm con dormir y 140 cm sin dormir.
-- Costo por paso en la notebook del autor, `--release`: en reposo 0,9 ms (sin dormir 15,6); con 300 bolas más cayendo 8,3; con 1.000 más, 16 o más. Pasados 12 ms por cuadro el laboratorio va en cámara lenta (`BUDGET_MS`).
-- Los otros nueve mapas dan capturas idénticas píxel a píxel a las de `main` (TOASTER, una vista por mapa).
-- Siguiente paso: que el autor lo pruebe; después, WATER LAB.
+## PHYSICS LAB (2026-12-23, branch `feat/physics-lab`, merged into `main`)
+- `game/lab/solver.rs` rewrites in Rust the position-based solver of `test-game`: contacts, friction, explosions, gravity wells and sleep. A crate is 8 joined spheres.
+- Changes from the original: whoever sleeps wakes up if their support goes away (before, they were left floating), balls roll (with rolling resistance) and friction is limited by the push of the whole sub-step.
+- Shift of the apex in 10 s: crates 0.5 cm with and without sleep; balls 1.8 cm with sleep and 140 cm without sleep.
+- Cost per step on the author's laptop, `--release`: at rest 0.9 ms (without sleep 15.6); with 300 more balls falling 8.3; with 1,000 more, 16 or more. Past 12 ms per frame the lab goes into slow motion (`BUDGET_MS`).
+- The other nine maps give captures pixel by pixel identical to those of `main` (TOASTER, one view per map).
+- Next step: the author tries it; afterwards, WATER LAB.
 
-## Editor de mapas (2026-12-23, rama `feat/map-editor`)
-- `game/editor.rs` frena la batalla y edita `World::props`; `world/edit.rs` mueve, gira y escala objetos con su colisión. Un objeto borrado deja su lugar vacío, porque carteles, contenedores y techo apuntan por índice.
-- Bloqueados (`World::is_fixed`): terreno, portaaviones, galpón, edificios y contenedores con colisión aparte, cañones, tanques en llamas y vehículos con sirena.
-- Al salir se rehacen colisiones y caminos, la batalla vuelve a empezar y se avisa si alguna entrada de enemigos quedó sin camino (`Nav::cut_off`).
-- Sin cambios guardados, las capturas de los 9 mapas son iguales a las de antes, salvo la variación que LOST VALLEY y ANTARCTICA ya tenían entre dos corridas.
-- Siguiente paso: que el autor lo pruebe con mouse y teclado.
+## Map editor (2026-12-23, branch `feat/map-editor`)
+- `game/editor.rs` stops the battle and edits `World::props`; `world/edit.rs` moves, turns and scales objects with their collision. A deleted object leaves its slot empty, because signs, containers and roof point by index.
+- Locked (`World::is_fixed`): terrain, aircraft carrier, warehouse, buildings and containers with separate collision, cannons, burning tanks and vehicles with sirens.
+- On leaving, collisions and paths are rebuilt, the battle starts again and it warns if any enemy entry was left without a path (`Nav::cut_off`).
+- Without saved changes, the captures of the 9 maps are the same as before, except for the variation that LOST VALLEY and ANTARCTICA already had between two runs.
+- Next step: the author tries it with mouse and keyboard.
 
-## Motor v0.1.2 (2026-12-23)
-- Depth prepass en PHOTOREAL: el pase principal cuesta de 2 a 12 % menos en la UHD 620 (12 % en OPEN SEA; en EARTH no es concluyente). `omit prepass` lo apaga para medir.
-- Trae también los cambios del motor para la web (wiel3d). Las capturas de LOST VALLEY, OPEN SEA y NEON SQUARE no muestran otros cambios.
+## Engine v0.1.2 (2026-12-23)
+- Depth prepass in PHOTOREAL: the main pass costs 2 to 12% less on the UHD 620 (12% on OPEN SEA; on EARTH it is not conclusive). `omit prepass` turns it off for measuring.
+- It also brings the engine changes for the web (wiel3d). The captures of LOST VALLEY, OPEN SEA and NEON SQUARE show no other changes.
 
-## Repositorio propio (2026-12-23)
-- El juego salió de `wiel-engine` y ahora vive acá. Usa el motor por Git, etiqueta `v0.1.2`.
-- Licencias: el juego, todos los derechos reservados; el motor, MIT; los personajes, MIT de Microsoft (hay que distribuir su aviso con el juego).
-- Este repo conserva el historial desde que existe la carpeta `game/`; el anterior está en `wiel-engine` (`git log -- game src/game`).
-- Las secciones de abajo son de cuando motor y juego estaban juntos: las rutas `engine/`, `mesh/` y `game/` y los nombres de ramas son de ese repo.
+## Its own repository (2026-12-23)
+- The game left `wiel-engine` and now lives here. It uses the engine through Git, tag `v0.1.2`.
+- Licenses: the game, all rights reserved; the engine, MIT; the characters, MIT from Microsoft (their notice must be distributed with the game).
+- This repo keeps the history since the `game/` folder has existed; the earlier one is in `wiel-engine` (`git log -- game src/game`).
+- The sections below are from when engine and game were together: the paths `engine/`, `mesh/` and `game/` and the branch names belong to that repo.
 
-## FORTRESS ISLAND (2026-12-22, unida a `main`)
-- Mapa nuevo (`map fortress`), de noche: isla con fortaleza, playa y el portaaviones frente a la costa. Lo defienden soldados que disparan (`ZombieKind::Soldier`).
-- Cinemática de 182 s en `game/assault.rs`. Todo es función del tiempo: `SHOTS` tiene el inicio de cada toma y `shot` las cámaras. Los actores salen de `cast`.
-- Cazas de despegue vertical en `game/jets.rs`; en OPEN SEA y en la isla vuelan solos y `J` los llama. Nadie los puede derribar.
-- El uniforme de la guarnición es el del marine recoloreado al arrancar (`CharacterFiles::recolored`).
-- Motor: `submit_sprite` (humo, fuego y halos) y `SceneLook::view` (vista térmica y visión nocturna).
-- Los otros 8 mapas dan las mismas capturas que antes, salvo los cazas nuevos en OPEN SEA.
-- FPS promedio a 1280x720, `--novsync`, una corrida, UHD 620: cinemática en TOASTER de 65 a 130 según la toma y en PHOTOREAL 49 a 51 (dos tomas); jugando después, 93 en TOASTER.
-- Siguiente paso: que el autor mire la cinemática y pruebe la batalla.
+## FORTRESS ISLAND (2026-12-22, merged into `main`)
+- New map (`map fortress`), at night: island with a fortress, beach and the aircraft carrier off the coast. It is defended by soldiers who shoot (`ZombieKind::Soldier`).
+- 182 s cinematic in `game/assault.rs`. Everything is a function of time: `SHOTS` has the start of each shot and `shot` the cameras. The actors come from `cast`.
+- Vertical takeoff fighters in `game/jets.rs`; on OPEN SEA and on the island they fly by themselves and `J` calls them. Nobody can shoot them down.
+- The garrison's uniform is the marine's, recolored at startup (`CharacterFiles::recolored`).
+- Engine: `submit_sprite` (smoke, fire and halos) and `SceneLook::view` (thermal view and night vision).
+- The other 8 maps give the same captures as before, except for the new fighters on OPEN SEA.
+- Average FPS at 1280x720, `--novsync`, one run, UHD 620: cinematic in TOASTER 65 to 130 depending on the shot and in PHOTOREAL 49 to 51 (two shots); playing afterwards, 93 in TOASTER.
+- Next step: the author watches the cinematic and tries the battle.
 
-## Motor y juego separados en paquetes (2026-12-22, unida a `main`)
-- `src/` es la librería `wiel_engine`; `game/` es el paquete `wiel_rts`, con assets, sandbox y herramientas. El ejecutable ahora es `target/release/wiel_rts.exe`.
-- El motor no nombra nada del juego. El juego registra su contenido con `Content` (`src/content.rs`) y manda la luz con `SceneLook` (`src/lighting.rs`). `Options` reemplaza la lectura de argumentos dentro del motor.
-- `examples/hello.rs` dibuja una escena sin nada del juego.
-- Verificado en cada paso con 16 capturas (8 mapas, dos modos): 10 idénticas píxel a píxel; las 6 de NEON SQUARE, LOST VALLEY y ANTARCTICA difieren en menos de 500 píxeles, igual que dos corridas de la versión anterior entre sí.
-- FPS: dos corridas alternadas de cada versión, 18 aliados y 150 hostiles, sin diferencia medible (la variación entre corridas es mayor).
+## Engine and game separated into packages (2026-12-22, merged into `main`)
+- `src/` is the `wiel_engine` library; `game/` is the `wiel_rts` package, with assets, sandbox and tools. The executable is now `target/release/wiel_rts.exe`.
+- The engine names nothing from the game. The game registers its content with `Content` (`src/content.rs`) and sends the light with `SceneLook` (`src/lighting.rs`). `Options` replaces reading arguments inside the engine.
+- `examples/hello.rs` draws a scene with nothing from the game.
+- Verified at each step with 16 captures (8 maps, two modes): 10 pixel by pixel identical; the 6 of NEON SQUARE, LOST VALLEY and ANTARCTICA differ in fewer than 500 pixels, the same as two runs of the previous version against each other.
+- FPS: two alternating runs of each version, 18 allies and 150 hostiles, with no measurable difference (the variation between runs is larger).
 
-## OPEN SEA ampliada (2026-12-22, rama `feat/carrier-fleet` unida a `main`)
-- Agua transparente sin copiar la profundidad: `submerge` (common.wgsl) tiñe lo sumergido y la superficie (`fs_water`) se mezcla después del cielo. El río usa la misma superficie, opaca.
-- `mesh/carrier.rs`: casco completo de 280 m, islas (`ISLETS`) con playa que baja al fondo; `height`, `footing` y `off_shore` salen de la misma costa.
-- `game/vehicles.rs`: una `Spec` por vehículo. `send` elige lugar para aterrizar o espera en el aire; cada aeronave viaja a su propia altura. La lancha usa `game/sea_route.rs`.
-- Los tests mandan las tres aeronaves a cada isla y de vuelta, y la lancha alrededor del barco.
-- FPS promedio a 1280x720, versión anterior contra nueva, alternadas (dos corridas cada una), con otra partida abierta. No comparar con las tablas de abajo:
+## OPEN SEA enlarged (2026-12-22, branch `feat/carrier-fleet` merged into `main`)
+- Transparent water without copying the depth: `submerge` (common.wgsl) tints what is under water and the surface (`fs_water`) is blended after the sky. The river uses the same surface, opaque.
+- `mesh/carrier.rs`: complete 280 m hull, islands (`ISLETS`) with a beach that goes down to the bottom; `height`, `footing` and `off_shore` come from the same coast.
+- `game/vehicles.rs`: one `Spec` per vehicle. `send` chooses a place to land or waits in the air; each aircraft travels at its own altitude. The boat uses `game/sea_route.rs`.
+- The tests send the three aircraft to each island and back, and the boat around the ship.
+- Average FPS at 1280x720, previous version against new one, alternating (two runs each), with another game open. Do not compare with the tables below:
 
-| Vista | TOASTER | PHOTOREAL |
+| View | TOASTER | PHOTOREAL |
 |---|---|---|
-| Cubierta | 88 → 90 | 63 → 60 |
-| Pantalla llena de mar | 107 → 81 | 88 → 63 |
+| Deck | 88 → 90 | 63 → 60 |
+| Screen full of sea | 107 → 81 | 88 → 63 |
 
-- Siguiente paso: que el autor pruebe el manejo y las órdenes desde `V`.
+- Next step: the author tries the handling and the orders from `V`.
 
-## Mapas grandes (2026-12-22, rama `feat/big-maps` unida a `main`)
-- Navegación, grillas, terreno y alcance de cámara dependen del tamaño de cada mapa (`World::walk_half`, `terrain::grid`).
-- `game/insertion.rs`: dos helicópteros bajan 16 soldados en NEON SQUARE, LOST VALLEY y ANTARCTICA. Un mapa nuevo se agrega en `plan`.
-- `game/vehicles.rs`: física simple de helicóptero y lancha. El casco es una barrera por debajo de la cubierta; la playa frena solo a la lancha.
-- Los tests comprueban que los enemigos llegan al punto de aterrizaje desde 32 direcciones en selva y Antártida, y que un helicóptero va a la isla y vuelve.
-- Al salir de NEON SQUARE la hora vuelve a `DAY`; antes su noche pasaba al mapa siguiente.
-- Notebook del autor, 1280x720, `--novsync`, 300 hostiles extra (ninguno en OPEN SEA), 16 soldados, una corrida de `sandbox/bench_big_maps.txt`. FPS promedio (1% low):
+## Big maps (2026-12-22, branch `feat/big-maps` merged into `main`)
+- Navigation, grids, terrain and camera range depend on the size of each map (`World::walk_half`, `terrain::grid`).
+- `game/insertion.rs`: two helicopters drop 16 soldiers on NEON SQUARE, LOST VALLEY and ANTARCTICA. A new map is added in `plan`.
+- `game/vehicles.rs`: simple helicopter and boat physics. The hull is a barrier below the deck; the beach stops only the boat.
+- The tests check that the enemies reach the landing point from 32 directions in jungle and Antarctica, and that a helicopter goes to the island and back.
+- On leaving NEON SQUARE the time goes back to `DAY`; before, its night carried over to the next map.
+- The author's laptop, 1280x720, `--novsync`, 300 extra hostiles (none on OPEN SEA), 16 soldiers, one run of `sandbox/bench_big_maps.txt`. Average FPS (1% low):
 
-| Mapa | TOASTER | PHOTOREAL |
+| Map | TOASTER | PHOTOREAL |
 |---|---|---|
-| NEON SQUARE | 104,1 (72,5) | 68,1 (34,8) |
-| LOST VALLEY | 110,0 (45,9) | 73,5 (36,4) |
-| ANTARCTICA | 149,7 (65,1) | 84,9 (41,1) |
-| OPEN SEA | 156,6 (72,4) | 96,4 (44,8) |
+| NEON SQUARE | 104.1 (72.5) | 68.1 (34.8) |
+| LOST VALLEY | 110.0 (45.9) | 73.5 (36.4) |
+| ANTARCTICA | 149.7 (65.1) | 84.9 (41.1) |
+| OPEN SEA | 156.6 (72.4) | 96.4 (44.8) |
 
-- LOST VALLEY de noche, en una corrida anterior: 91,4 (23,4) y 57,1 (31,0).
+- LOST VALLEY at night, in an earlier run: 91.4 (23.4) and 57.1 (31.0).
 
-## LV-2 y combate nuevo (2026-12-22, rama `feat/lv2-refinery` unida a `main`)
-- `game/arrival.rs`: una línea de tiempo con las tomas en constantes; las naves son funciones del tiempo (`ships`) y la cámara sale de `shot`. El hangar está en y = 600, la nave nodriza en y = 1200 y la colonia en x = 600 del mismo mundo. `Renderer::space` cambia luz y cielo.
-- `game/civilians.rs`: civiles y `Outbreak` (acercamiento, calma, alarma, contenedores rotos). Hasta la rotura, `ZombieManager::hold` frena las oleadas.
-- `world/refinery.rs` y `mesh/refinery.rs`: el techo del galpón es una malla aparte sin colisión que se oculta desde arriba. `World::alarm` prende las balizas y apaga las lámparas del galpón.
-- Los infectados de LV-2 son humanos; el resto usa mallas de xenomorfo (`ZombieKind::is_xeno`).
-- `CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test` corre los tests en ~10 s en vez de ~50 (la primera vez recompila dependencias).
-- `sandbox/lv2_tour.txt` recorre la misión.
+## LV-2 and new combat (2026-12-22, branch `feat/lv2-refinery` merged into `main`)
+- `game/arrival.rs`: a timeline with the shots in constants; the ships are functions of time (`ships`) and the camera comes from `shot`. The hangar is at y = 600, the mothership at y = 1200 and the colony at x = 600 of the same world. `Renderer::space` changes light and sky.
+- `game/civilians.rs`: civilians and `Outbreak` (approach, calm, alarm, broken containers). Until the break, `ZombieManager::hold` holds back the waves.
+- `world/refinery.rs` and `mesh/refinery.rs`: the warehouse roof is a separate mesh without collision that is hidden from above. `World::alarm` turns on the beacons and turns off the warehouse lamps.
+- The infected of LV-2 are human; the rest use xenomorph meshes (`ZombieKind::is_xeno`).
+- `CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test` runs the tests in ~10 s instead of ~50 (the first time it recompiles dependencies).
+- `sandbox/lv2_tour.txt` tours the mission.
 
-## Sonido (2026-12-22, rama `feat/sound`, unida a `main`)
-- `engine/audio.rs`: mezclador en el hilo del driver (`cpal`, solo Windows; en otros sistemas corre en silencio). Cupo fijo de voces por tipo: disparos 12, impactos 6, pasos 5, criaturas 6, grandes 3. El juego envía eventos por una cola acotada y controla los ambientes con atómicos.
-- `game/sound/bank.rs` sintetiza todo en un hilo aparte al arrancar. `game/sound.rs` decide qué suena, desde dónde y cuánto; `Game::update_sound` corre después de cada paso.
-- Se oye desde el jugador en la cámara táctica, y desde la cámara en primera persona y cinemáticas.
-- Verificado con mediciones (espectro, nivel en los cuatro mapas, ritmo con y sin sonido); falta que el autor lo escuche.
-- Siguiente paso: ajustar según lo que diga el autor y decidir el PR.
+## Sound (2026-12-22, branch `feat/sound`, merged into `main`)
+- `engine/audio.rs`: mixer in the driver's thread (`cpal`, Windows only; on other systems it runs silent). Fixed quota of voices per type: shots 12, impacts 6, footsteps 5, creatures 6, big ones 3. The game sends events through a bounded queue and controls the ambiences with atomics.
+- `game/sound/bank.rs` synthesizes everything in a separate thread at startup. `game/sound.rs` decides what sounds, from where and how loud; `Game::update_sound` runs after each step.
+- You hear from the player in the tactical camera, and from the camera in first person and cinematics.
+- Verified with measurements (spectrum, level on the four maps, pacing with and without sound); the author still has to listen to it.
+- Next step: adjust according to what the author says and decide on the PR.
 
-## Presentación pareja (2026-12-22, PR #9, en `main`)
-- Causa de las ráfagas: el driver encolaba varios cuadros, frenaba el loop y los soltaba juntos. `Renderer::acquire` espera a que la GPU termine el cuadro anterior y toma la imagen al final de cada cuadro, así la entrada que llega durante la espera entra en el siguiente.
-- UHD 620, 1920x1009, 18 aliados. TOASTER con VSync: 60 FPS, p99 de 22,3 a 18,4 ms, cuadros de más de 19 ms en 8 s de 17 a 1. PHOTOREAL en caliente, alternando en una misma corrida: p99 de ~41 a ~24 ms, variación entre cuadros de ~18 a ~1,7 ms, mismos FPS (~49).
-- PHOTOREAL arranca a 60 FPS y baja a los pocos segundos con la escena congelada: cae la frecuencia de la GPU, probablemente por el límite de potencia de la notebook. La CPU usa menos del 1 % de un núcleo. Comparar siempre dentro de una misma corrida.
-- Probado a mano: redimensionar, minimizar, restaurar y maximizar.
+## Even presentation (2026-12-22, PR #9, in `main`)
+- Cause of the bursts: the driver queued several frames, stalled the loop and released them together. `Renderer::acquire` waits for the GPU to finish the previous frame and takes the image at the end of each frame, so input that arrives during the wait goes into the next one.
+- UHD 620, 1920x1009, 18 allies. TOASTER with VSync: 60 FPS, p99 from 22.3 to 18.4 ms, frames of more than 19 ms in 8 s from 17 to 1. PHOTOREAL when warm, alternating in a single run: p99 from ~41 to ~24 ms, variation between frames from ~18 to ~1.7 ms, same FPS (~49).
+- PHOTOREAL starts at 60 FPS and drops within a few seconds with the scene frozen: the GPU frequency falls, probably because of the laptop's power limit. The CPU uses less than 1% of one core. Always compare within a single run.
+- Tried by hand: resizing, minimizing, restoring and maximizing.
 
-## Ritmo de frames y costo de GPU (2026-12-22)
-- Diagnóstico en la UHD 620 a 1080p con 18 aliados: 100 % limitado por GPU. TOASTER da 59 a 60 FPS con caídas aisladas (peor frame, 21 a 50 ms); PHOTOREAL, 31 a 49 según cantidad de enemigos y temperatura. Los FPS promedio no subieron: lo que mejoró es la regularidad del movimiento. Detalle en `docs/PERFORMANCE_ARCHITECTURE.md`.
-- Comparación con Three.js en la GPU real (`bench/realmap`): motor 64 FPS, Three afinado 58, Three típico 39. El p99 del motor es peor (43 ms contra 24). Es una escena quieta: falta medir con unidades, física e IA, donde el autor espera una brecha mucho mayor.
+## Frame pacing and GPU cost (2026-12-22)
+- Diagnosis on the UHD 620 at 1080p with 18 allies: 100% GPU-limited. TOASTER gives 59 to 60 FPS with isolated drops (worst frame, 21 to 50 ms); PHOTOREAL, 31 to 49 depending on the number of enemies and temperature. The average FPS did not go up: what improved is the regularity of the movement. Details in `docs/PERFORMANCE_ARCHITECTURE.md`.
+- Comparison with Three.js on the real GPU (`bench/realmap`): engine 64 FPS, tuned Three 58, typical Three 39. The engine's p99 is worse (43 ms against 24). It is a still scene: it remains to be measured with units, physics and AI, where the author expects a much larger gap.
 
-## Integración de todas las ramas (2026-12-21)
-- `main` reúne los PR #1 a #6, `bench/` y `comparison/`. Las bestias usan `CreatureBatch` (LOD y sombras de la Fase 4) y `MAT_GLOW` sale por el camino emisivo de `common.wgsl`.
-- Corregido al integrar: contorno invertido de la palanca de culata en `mesh/carbine.rs` y cielo demasiado claro en la tormenta de BLACKSTORM.
-- UHD 620, 300 hostiles extra, `--novsync`, FPS promedio (1% low):
+## Integration of all the branches (2026-12-21)
+- `main` brings together PRs #1 to #6, `bench/` and `comparison/`. The beasts use `CreatureBatch` (Phase 4 LOD and shadows) and `MAT_GLOW` goes out through the emissive path of `common.wgsl`.
+- Fixed while integrating: inverted outline of the stock lever in `mesh/carbine.rs` and a sky that was too bright in the BLACKSTORM storm.
+- UHD 620, 300 extra hostiles, `--novsync`, average FPS (1% low):
 
-| Mapa | TOASTER | PHOTOREAL |
+| Map | TOASTER | PHOTOREAL |
 |---|---|---|
-| EARTH OUTPOST | 118,5 (28,0) | 69,4 (29,5) |
-| LV-426 | 104,3 (39,5) | 58,5 (22,6) |
-| NEON SQUARE | 123,3 (35,4) | 68,5 (32,9) |
-| BLACKSTORM | 144,9 (49,0) | 73,2 (32,3) |
+| EARTH OUTPOST | 118.5 (28.0) | 69.4 (29.5) |
+| LV-426 | 104.3 (39.5) | 58.5 (22.6) |
+| NEON SQUARE | 123.3 (35.4) | 68.5 (32.9) |
+| BLACKSTORM | 144.9 (49.0) | 73.2 (32.3) |
 
-- Siguiente paso: perfilar los 1% lows.
+- Next step: profile the 1% lows.
 
-## Mapas NEON SQUARE y BLACKSTORM (rama claude/wizardly-newton-4x5vlr, base art/industrial-horror)
-- Motor: `MAT_GLOW` (vértices autoiluminados), `common.wgsl` con 12 luces puntuales con culling por frustum, bestias animadas en GPU (`anim_beast.wgsl`) (rango de `part_id` selecciona especie), perfil de suelo `City`.
-- NEON SQUARE: cruce de avenidas con plaza y gradas, torres con ventanas encendidas, carteles animados, 7 patrulleros y 3 ambulancias con sirenas (luz puntual + lámparas emisivas), barricadas y tráfico abandonado. Hostiles: zombies, raptores, rex y calamares terrestres que entran por las avenidas.
-- BLACKSTORM FRONT: trinchera, tanques ardiendo, cráteres y la ciudad de las máquinas al norte. `StormDirector` (`src/game/blackstorm.rs`) maneja la cinemática, el cielo (mezcla de preset despejado a tormenta + destello de rayo) y los carteles de estadio. Oleadas: androides (I), war frames (II), centinelas (III), caminantes (IV).
+## NEON SQUARE and BLACKSTORM maps (branch claude/wizardly-newton-4x5vlr, base art/industrial-horror)
+- Engine: `MAT_GLOW` (self-lit vertices), `common.wgsl` with 12 point lights with frustum culling, GPU-animated beasts (`anim_beast.wgsl`) (the `part_id` range selects the species), `City` ground profile.
+- NEON SQUARE: crossing of avenues with a plaza and steps, towers with lit windows, animated signs, 7 police cars and 3 ambulances with sirens (point light + emissive lamps), barricades and abandoned traffic. Hostiles: zombies, raptors, rex and land squids that come in along the avenues.
+- BLACKSTORM FRONT: trench, burning tanks, craters and the city of the machines to the north. `StormDirector` (`src/game/blackstorm.rs`) handles the cinematic, the sky (blend from clear to storm preset + lightning flash) and the stage captions. Waves: androids (I), war frames (II), sentinels (III), walkers (IV).
 
-## Estado Actual
-- **Fase 4 de optimización** en `claude/youthful-franklin-dl61ap`, sobre el remodelado del PR #4 (sin PR propio). Diseño, resultados y constantes de ajuste en `docs/PERFORMANCE_ARCHITECTURE.md`. Triángulos por frame en TOASTER: EARTH 335k → 148k, LV-426 437k → 222k. **Falta medir FPS en la UHD 620.**
-- Dependencia nueva: `meshopt` compila C++, así que el build necesita un compilador de C++ (en Windows, las Build Tools de Visual Studio).
-- Motor Rust + WGSL (`wgpu` 24, `winit` 0.30). Dos mapas: **EARTH OUTPOST** (zombies) y **LV-426 ALIEN HIVE** (xenomorfos + cinemática del dropship), seleccionables desde `Esc` → `MAP`.
-- Escuadrón con órdenes RTS, 5 armas con modelo propio, soldados detallados, PHOTOREAL corregido (mipmaps, UV de objeto, materiales por malla).
-- **Sandbox para agentes**: `wiel_engine.exe --script sandbox/gfx_tour.txt` (ver `AGENTS.md`). Las capturas quedan en `sandbox/out/`.
-- **Remodelado visual** en la rama `claude/wonderful-mendel-st719r` (sin PR): mallas en `src/engine/mesh/`, shaders modulares, `game/soldier.rs` con IK, mapas con props nuevos.
-- **Oficial táctico** en la rama `claude/exciting-hawking-6mc4h9` (sobre el remodelado, PR #4): `mesh/officer.rs`, `Outfit` en `game/soldier.rs`, material `MAT_TWILL`. Comparte esqueleto y anclajes de armas con el marine. Lleva `mesh/carbine.rs` como fusil de asalto. La carabina tiene 20.812 triángulos (límite 22.000) y dos materiales propios.
-- **Personajes texturados** (misma rama, PR #6): `engine/characters.rs` y `assets/characters/`. Oficial = Police_Male_02 (10.881 triángulos, teñido azul marino), marine = Military_Male_03 (15.517). Unos 9 MB por personaje dentro del ejecutable. Lavapipe, TOASTER, 30 aliados: 68 a 72 ms por cuadro contra 67 a 69 de los procedurales.
-- Rendimiento del remodelado, solo Vulkan por software (lavapipe, 1280x720, TOASTER): EARTH vista táctica 33.0 → ~14 FPS, LV-426 32.5 → 14.0. **Falta medir en GPU real.**
+## Current State
+- **Optimization Phase 4** on `claude/youthful-franklin-dl61ap`, on top of the remodel of PR #4 (no PR of its own). Design, results and tuning constants in `docs/PERFORMANCE_ARCHITECTURE.md`. Triangles per frame in TOASTER: EARTH 335k → 148k, LV-426 437k → 222k. **FPS on the UHD 620 still has to be measured.**
+- New dependency: `meshopt` compiles C++, so the build needs a C++ compiler (on Windows, the Visual Studio Build Tools).
+- Rust + WGSL engine (`wgpu` 24, `winit` 0.30). Two maps: **EARTH OUTPOST** (zombies) and **LV-426 ALIEN HIVE** (xenomorphs + dropship cinematic), selectable from `Esc` → `MAP`.
+- Squad with RTS orders, 5 weapons with their own models, detailed soldiers, PHOTOREAL fixed (mipmaps, object UVs, materials per mesh).
+- **Sandbox for agents**: `wiel_engine.exe --script sandbox/gfx_tour.txt` (see `AGENTS.md`). The captures go to `sandbox/out/`.
+- **Visual remodel** on the branch `claude/wonderful-mendel-st719r` (no PR): meshes in `src/engine/mesh/`, modular shaders, `game/soldier.rs` with IK, maps with new props.
+- **Tactical officer** on the branch `claude/exciting-hawking-6mc4h9` (on top of the remodel, PR #4): `mesh/officer.rs`, `Outfit` in `game/soldier.rs`, `MAT_TWILL` material. Shares skeleton and weapon anchors with the marine. Carries `mesh/carbine.rs` as the assault rifle. The carbine has 20,812 triangles (limit 22,000) and two materials of its own.
+- **Textured characters** (same branch, PR #6): `engine/characters.rs` and `assets/characters/`. Officer = Police_Male_02 (10,881 triangles, dyed navy blue), marine = Military_Male_03 (15,517). About 9 MB per character inside the executable. Lavapipe, TOASTER, 30 allies: 68 to 72 ms per frame against 67 to 69 for the procedural ones.
+- Performance of the remodel, software Vulkan only (lavapipe, 1280x720, TOASTER): EARTH tactical view 33.0 → ~14 FPS, LV-426 32.5 → 14.0. **Still has to be measured on a real GPU.**
 - **glTF models** on branch `claude/hopeful-pasteur-v74m86`, stacked on the remodel branch. Generated by `tools/models`, embedded by `src/engine/mesh/assets.rs`.
 - glTF vs `--procedural-models`, lavapipe, 1280x720, 60 extra hostiles, one run each: EARTH TOASTER 15.3 vs 17.9 FPS (379k vs 294k tris), LV-426 TOASTER 14.8 vs 18.1 FPS (468k vs 358k tris). PHOTOREAL render submit: 122 vs 109 ms and 120 vs 107 ms. **No real GPU measurement yet.**
-- Rendimiento previo al remodelado (Intel UHD 620, `--novsync`, 300 hostiles extra): EARTH TOASTER 148.9 FPS, EARTH PHOTOREAL 68.0, LV-426 TOASTER 137.8, LV-426 PHOTOREAL 65.9. Limitado por GPU; CPU ≈1.7–3.4 ms/frame.
+- Performance before the remodel (Intel UHD 620, `--novsync`, 300 extra hostiles): EARTH TOASTER 148.9 FPS, EARTH PHOTOREAL 68.0, LV-426 TOASTER 137.8, LV-426 PHOTOREAL 65.9. GPU-limited; CPU ≈1.7–3.4 ms/frame.
 
-## Commits anteriores
-`92c22a6` mallas alien · `52bb54f` mapa LV-426/xenos/cinemática/RTS · `27c354e` fix PHOTOREAL · `2d628ee` consola sandbox · `25829ad` modelos soldado/armas · `8bfe1c5` landmarks EARTH · `47c7d48` bench/--novsync · `e6da23d` perf GPU.
+## Previous commits
+`92c22a6` alien meshes · `52bb54f` LV-426 map/xenos/cinematic/RTS · `27c354e` PHOTOREAL fix · `2d628ee` sandbox console · `25829ad` soldier/weapon models · `8bfe1c5` EARTH landmarks · `47c7d48` bench/--novsync · `e6da23d` GPU perf.
 
-## Siguiente Paso Inmediato
-- El autor mira la cinemática de FORTRESS ISLAND con sonido y prueba la batalla; también los mapas grandes y LV-2. Ajustar lo que diga (ver `PENDING.md`).
+## Immediate Next Step
+- The author watches the FORTRESS ISLAND cinematic with sound and tries the battle; also the big maps and LV-2. Adjust whatever they say (see `PENDING.md`).

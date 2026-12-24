@@ -1,53 +1,54 @@
 # Wiel RTS
 
-Juego táctico 3D estilo *Men of War*, en Rust. **Nombre clave**: todavía no tiene nombre definitivo.
+A 3D tactical game in the style of *Men of War*, written in Rust. **Code name**: it does not have a final name yet.
 
-Este repositorio es **el juego**. El motor es [Wiel Engine](https://github.com/agustindiazcano/wiel-engine) y Cargo lo descarga solo al compilar.
+This repository is **the game**. The engine is [Wiel Engine](https://github.com/agustindiazcano/wiel-engine), and Cargo downloads it by itself when building.
 
-## Compilar y jugar
+## Build and play
 ```powershell
 cargo build --release
-.\target\release\wiel_rts.exe            # abre en LV-2
-.\target\release\wiel_rts.exe fortress   # asalto nocturno a la isla, con su cinemática
-.\target\release\wiel_rts.exe dday       # desembarco en Omaha, con su cinemática
+.\target\release\wiel_rts.exe            # opens on LV-2
+.\target\release\wiel_rts.exe fortress   # night assault on the island, with its cinematic
+.\target\release\wiel_rts.exe dday       # Omaha landing, with its cinematic
 ```
-Hace falta [Rust](https://www.rust-lang.org/), un compilador de C++ (en Windows, las Build Tools de Visual Studio) y una GPU con DX12, Vulkan u OpenGL.
+You need [Rust](https://www.rust-lang.org/), a C++ compiler (on Windows, the Visual Studio Build Tools) and a GPU with DX12, Vulkan or OpenGL.
 
-Mapas: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (la misma ciudad, desierta), `town`, `desert` (RED MESA), `terraformation` y `dday` (OMAHA BEACH). También se eligen desde `Esc` → `SELECT MAP`. `lab` y `waterlab` abren los laboratorios de física y de agua (`Esc` → `LABS`).
+Maps: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (the same city, deserted), `town`, `desert` (RED MESA), `terraformation` and `dday` (OMAHA BEACH). You can also choose them from `Esc` → `SELECT MAP`. `lab` and `waterlab` open the physics and water labs (`Esc` → `LABS`).
 
-## Controles
-| Acción | Control |
+## Controls
+| Action | Control |
 |---|---|
-| Moverse (relativo a cámara) | `W A S D` o Flechas |
-| Apuntar en 3D | Mouse |
-| Disparar | Click Izquierdo |
-| Recargar / Reiniciar al morir | `R` (o `Enter` al morir) |
-| Correr (gasta stamina) | `Shift` |
-| Saltar (también sobre barreras y bolsas de arena) | `Espacio` |
-| Dash táctico | `T` (en los laboratorios no hay) |
-| Agacharse / cuerpo a tierra | `X` / `Z` |
-| Golpe cuerpo a cuerpo / granada de mano | `F` / `G` |
-| Elegir arma | `1` a `8` |
-| Mirar alrededor y al cielo (tercera persona) | Click Derecho + arrastrar |
-| Primera persona / vista de comando | `C` / `V` |
-| Controlar al soldado elegido | `Enter` |
-| Tienda | `B` o `Tab` |
-| Menú | `Esc` |
-| Saltar una cinemática | `Espacio` |
+| Move (relative to the camera) | `W A S D` or arrows |
+| Aim in 3D | Mouse |
+| Fire | Left click |
+| Reload / restart after dying | `R` (or `Enter` after dying) |
+| Run (uses stamina) | `Shift` |
+| Jump (also over barriers and sandbags) | `Space` |
+| Tactical dash | `T` (not in the labs) |
+| Crouch / prone | `X` / `Z` |
+| Melee / hand grenade | `F` / `G` |
+| Choose a weapon | `1` to `8` |
+| Look around and at the sky (third person) | Right click + drag |
+| First person / command view | `C` / `V` |
+| Control the selected soldier | `Enter` |
+| Shop | `B` or `Tab` |
+| Menu | `Esc` |
+| Skip a cinematic | `Space` |
 
+All the others (squad, vehicles, editor, labs): [CONTROLS.md](CONTROLS.md).
 
-Todos los demás (escuadra, vehículos, editor, laboratorios): [CONTROLES.md](CONTROLES.md).
-
-## Recorridos sin ventana
+## Tours without a window
 ```sh
 cargo run --release -- --headless --script sandbox/fortress_tour.txt
 ```
-Guarda capturas en `sandbox/out/`. Sin `--headless` abre la ventana normal.
+Saves captures in `sandbox/out/`. Without `--headless` it opens the normal window.
 
-## Licencia
-Todos los derechos reservados: el código se puede ver, pero no usar ni distribuir sin permiso. Ver [LICENSE](LICENSE). El motor tiene licencia MIT.
+## License
+All rights reserved: the code can be viewed, but not used or distributed without permission. See [LICENSE](LICENSE). The engine has an MIT license.
 
-## Documentación
-- [AGENTS.md](AGENTS.md): qué va en el juego y qué en el motor, arquitectura, sandbox y reglas.
-- [tools/models/README.md](tools/models/README.md): generador de modelos. Referencias en [assets/models/REFERENCES.md](assets/models/REFERENCES.md).
-- Los personajes derivan de Microsoft Rocketbox (MIT): [assets/characters/LICENSE.md](assets/characters/LICENSE.md).
+## Documentation
+Everything in this repository is written in English: in-game text, code, comments, documentation and commits.
+
+- [AGENTS.md](AGENTS.md): what belongs in the game and what in the engine, architecture, sandbox and rules.
+- [tools/models/README.md](tools/models/README.md): model generator. References in [assets/models/REFERENCES.md](assets/models/REFERENCES.md).
+- The characters derive from Microsoft Rocketbox (MIT): [assets/characters/LICENSE.md](assets/characters/LICENSE.md).

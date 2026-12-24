@@ -496,7 +496,7 @@ fn market() -> Plan {
     p.trim(0, (0.0, 2.75, 9.75), (29.4, 0.75, 0.24), MAT_PLAIN, srgb(0.80, 0.22, 0.14));
     p.trim(0, (0.0, 2.68, 10.4), (29.4, 0.08, 1.5), MAT_PLAIN, srgb(0.80, 0.22, 0.14));
     p.trim(1, (0.0, 2.45, 9.72), (15.0, 1.45, 0.14), MAT_PLAIN, srgb(0.95, 0.94, 0.90));
-    p.sign(1, "SUPERMERCADO", v3(0.0, 2.72, 9.80), Vec3::X, 0.95, srgb(0.80, 0.16, 0.10), false);
+    p.sign(1, "SUPERMARKET", v3(0.0, 2.72, 9.80), Vec3::X, 0.95, srgb(0.80, 0.16, 0.10), false);
     p
 }
 
@@ -557,7 +557,7 @@ fn police() -> Plan {
     p.roof([0.26, 0.27, 0.29]);
     p.trim(0, (0.5, 2.62, 8.4), (4.6, 0.16, 1.7), MAT_CONCRETE, blue);
     p.trim(1, (0.0, 2.55, 7.70), (9.4, 1.25, 0.12), MAT_PLAIN, blue);
-    p.sign(1, "POLICIA", v3(0.0, 2.75, 7.78), Vec3::X, 0.85, [0.80, 0.82, 0.85], false);
+    p.sign(1, "POLICE", v3(0.0, 2.75, 7.78), Vec3::X, 0.85, [0.80, 0.82, 0.85], false);
     // Mast on the roof
     p.trim(2, (8.5, 0.0, -5.5), (0.09, 5.5, 0.09), MAT_GUNMETAL, STEEL);
     p.trim(2, (8.5, 4.2, -5.5), (1.3, 0.05, 0.05), MAT_GUNMETAL, STEEL);
@@ -652,7 +652,7 @@ fn flats() -> Plan {
     p.roof([0.22, 0.21, 0.21]);
     p.add(4, Part::Shell, Solid::Body, MAT_WOOD, v3(4.6, 0.0, -4.4), v3(6.4, 2.6, -2.6), srgb(0.40, 0.28, 0.18));
     p.trim(0, (-1.5, 2.62, 7.3), (3.6, 0.14, 1.5), MAT_CONCRETE, [0.66, 0.64, 0.58]);
-    p.sign(0, "EDIFICIO SOL", v3(-1.5, 2.80, 7.20), Vec3::X, 0.26, [0.80, 0.76, 0.62], false);
+    p.sign(0, "SUN BUILDING", v3(-1.5, 2.80, 7.20), Vec3::X, 0.26, [0.80, 0.76, 0.62], false);
     p
 }
 
@@ -674,7 +674,7 @@ fn station() -> Plan {
     p.lamp(0, 2.0, -2.5);
     p.roof([0.32, 0.32, 0.32]);
     p.trim(0, (0.0, 2.72, 5.76), (13.4, 0.62, 0.22), MAT_PLAIN, BRAND);
-    p.sign(0, "NAFTA SUR", v3(0.0, 2.82, 5.90), Vec3::X, 0.42, [0.90, 0.72, 0.10], false);
+    p.sign(0, "SOUTH GAS", v3(0.0, 2.82, 5.90), Vec3::X, 0.42, [0.90, 0.72, 0.10], false);
     p
 }
 
@@ -703,7 +703,7 @@ fn canopy() -> Plan {
     for (z, r) in [(5.52f32, Vec3::X), (-5.52, Vec3::NEG_X)] {
         p.trim(1, (0.0, top - 0.02, z), (17.1, 0.79, 0.08), MAT_PLAIN, BRAND);
         p.trim(1, (0.0, top + 0.08, z), (17.12, 0.10, 0.10), MAT_PLAIN, AMBER);
-        p.sign(1, "NAFTA SUR", v3(0.0, top + 0.24, z + z.signum() * 0.07), r, 0.44, [0.92, 0.92, 0.90], false);
+        p.sign(1, "SOUTH GAS", v3(0.0, top + 0.24, z + z.signum() * 0.07), r, 0.44, [0.92, 0.92, 0.90], false);
     }
     for x in [-8.52f32, 8.52] {
         p.trim(1, (x, top - 0.02, 0.0), (0.08, 0.79, 11.0), MAT_PLAIN, BRAND);
@@ -727,7 +727,7 @@ fn burger() -> Plan {
     // Counter and lit menu
     p.item(0, (3.5, -0.5), (7.0, 1.05, 0.7), MAT_PLAIN, red);
     p.deco(0, (3.5, 1.05, -0.5), (7.0, 0.05, 0.85), MAT_PLAIN, [0.70, 0.69, 0.66]);
-    for (n, s) in ["DOBLE", "PAPAS", "COMBO 1"].into_iter().enumerate() {
+    for (n, s) in ["DOUBLE", "FRIES", "COMBO 1"].into_iter().enumerate() {
         let x = 1.6 + n as f32 * 2.1;
         p.deco(0, (x, 2.1, -1.1), (1.9, 0.75, 0.06), MAT_PLAIN, DARK);
         p.sign(0, s, v3(x, 2.32, -1.05), Vec3::X, 0.24, yellow, true);
@@ -754,7 +754,7 @@ fn burger() -> Plan {
     p.roof([0.30, 0.28, 0.26]);
     p.trim(0, (0.0, 2.68, 6.8), (17.4, 0.55, 0.3), MAT_PLAIN, red);
     p.trim(0, (0.0, 2.60, 6.8), (17.4, 0.08, 0.34), MAT_PLAIN, yellow);
-    p.sign(0, "HAMBURGUESAS", v3(1.0, 2.76, 6.97), Vec3::X, 0.40, yellow, false);
+    p.sign(0, "HAMBURGERS", v3(1.0, 2.76, 6.97), Vec3::X, 0.40, yellow, false);
     // A burger on the roof
     let (x, z) = (4.5, 2.5);
     let bun = srgb(0.82, 0.52, 0.22);

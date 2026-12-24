@@ -95,11 +95,11 @@ const DROPSHIP_SEATS: [Vec3; 8] = [
     Vec3::new(-0.7, 1.0, -0.8), Vec3::new(0.7, 1.0, -0.8), Vec3::new(-0.7, 1.0, -2.0), Vec3::new(0.7, 1.0, -2.0),
 ];
 const DROPSHIP: Spec = Spec {
-    name: "NAVE DE DESCENSO", speed: 62.0, back: 16.0, strafe: 17.0, turn: 0.95, climb: 13.0, agility: 0.80, room: 10.0, clearance: 6.5,
+    name: "DROPSHIP", speed: 62.0, back: 16.0, strafe: 17.0, turn: 0.95, climb: 13.0, agility: 0.80, room: 10.0, clearance: 6.5,
     body: (2.1, -5.6, 7.6), pick: (2.4, 5.6), seats: &DROPSHIP_SEATS, helm: Vec3::new(0.0, 3.1, 5.2), ride: Ride::Inside,
 };
 const BOAT: Spec = Spec {
-    name: "LANCHA", speed: 19.0, back: 5.0, strafe: 0.0, turn: 0.95, climb: 0.0, agility: 0.75, room: 6.0, clearance: 2.4,
+    name: "BOAT", speed: 19.0, back: 5.0, strafe: 0.0, turn: 0.95, climb: 0.0, agility: 0.75, room: 6.0, clearance: 2.4,
     body: (1.6, -5.0, 5.0), pick: (0.9, 3.8), seats: &BOAT_SEATS, helm: BOAT_HELM, ride: Ride::Standing,
 };
 

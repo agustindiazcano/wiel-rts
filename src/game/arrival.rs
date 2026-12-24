@@ -284,13 +284,13 @@ impl Arrival {
 
     pub fn caption(&self) -> &'static str {
         match self.t {
-            t if t < BOARDING => "NAVE NODRIZA  -  ORBITA DE LV-2",
-            t if t < LAUNCH => "20 MARINES EMBARCAN EN 2 DROPSHIPS",
-            t if t < DESCENT => "DESPEGUE",
-            t if t < COLONY => "DESCENSO A LV-2",
-            t if t < COLONY_LANDING => "COLONIA HUMANA",
-            t if t < APPROACH => "EQUIPO BRAVO ATERRIZA EN LA COLONIA",
-            _ => "EQUIPO ALFA  -  REFINERIA LV-2",
+            t if t < BOARDING => "MOTHERSHIP  -  LV-2 ORBIT",
+            t if t < LAUNCH => "20 MARINES BOARD 2 DROPSHIPS",
+            t if t < DESCENT => "LAUNCH",
+            t if t < COLONY => "DESCENT TO LV-2",
+            t if t < COLONY_LANDING => "HUMAN COLONY",
+            t if t < APPROACH => "BRAVO TEAM LANDS AT THE COLONY",
+            _ => "ALPHA TEAM  -  LV-2 REFINERY",
         }
     }
 

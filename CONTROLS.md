@@ -1,0 +1,213 @@
+# Controls
+
+`Esc` opens the menu at any time. The bar at the bottom of the screen reminds you of the main keys.
+
+## On foot
+| Action | Control |
+|---|---|
+| Move (relative to the camera) | `W` `A` `S` `D` or arrows |
+| Run (uses stamina) | `Shift` |
+| Jump, also over barriers and sandbags | `Space` |
+| Climb onto crates, cars and low roofs | Hold `Space` in front of something up to 2.9 m tall (3.4 m if you are already jumping) |
+| Crouch | `X` (again to stand up) |
+| Prone | `Z` (again to stand up) |
+| Stand up when crouched or prone | `Space`, `Shift` or the same key |
+| Dash | `T` (not in the labs) |
+
+| Stance | Speed | Spread and recoil | Target for enemy rifles |
+|---|---|---|---|
+| Standing | Normal | Normal | Full |
+| Crouched | Slow | 30% less | 35% less |
+| Prone | Very slow | 50% less | 65% less |
+
+`X` and `Z` are vehicle keys when there is one next to you or you are driving it.
+
+## Camera
+| Action | Control |
+|---|---|
+| First or third person | `C` |
+| Look in first person, up to the sky | Mouse |
+| Turn and look up in third person | Right click + drag |
+| Turn in third person | `Q` / `E` |
+| Zoom (third person) | Mouse wheel |
+| Command view | `V` |
+
+## Combat
+| Action | Control |
+|---|---|
+| Aim | Mouse |
+| Fire | Left click |
+| Sights (first person) | Right click |
+| Reload | `R` |
+| Hand grenade | `G` (with no soldiers selected) |
+| Knife strike, which pushes back | `F` (in first person, with no soldiers selected) |
+| Choose a weapon | `1` to `9` and `0` |
+| Switch between the two zooms (sniper rifle, while aiming through the scope) | Mouse wheel or `E` |
+| Shop | `B` or `Tab` |
+| Start again after dying | `R` or `Enter` |
+
+| Key | Weapon | Price |
+|---|---|---|
+| `1` | Pistol | You already have it |
+| `2` | Submachine gun | 100 |
+| `3` | Assault rifle | 220 |
+| `4` | Flamethrower | 340 |
+| `5` | Machine gun | 500 |
+| `6` | Shotgun (9 pellets, close range) | 160 |
+| `7` | Grenade launcher (6 rounds, explodes on contact) | 420 |
+| `8` | Missile launcher (1 round, follows the enemy in front of it) | 650 |
+| `9` | Revolver (6 rounds, hits hard) | 140 |
+| `0` | Sniper rifle (5 rounds, 4x and 10x scope) | 480 |
+| `5` | Gatling: takes a moment to spin up before firing | 900 |
+| `4` | Plasma rifle: each shot burns the area around where it hits | 780 |
+| `3` | Smart gun: aims by itself and marks enemies with red boxes | 850 |
+
+The last three are bought in the shop and share a key with another weapon: if you have both, pressing it again switches between them.
+
+On OMAHA BEACH the same keys carry weapons from 1944:
+
+| Key | Weapon | Price |
+|---|---|---|
+| `1` | Colt M1911; again, captured Luger | You already have it, and 60 |
+| `2` | Thompson M1A1; again, captured MP 40 | 120 and 110 |
+| `3` | M1 Garand; again, captured Kar98k | You already have it, and 90 |
+| `4` | Flamethrower | 340 |
+| `5` | BAR M1918 | 320 |
+| `6` | M1897 shotgun | 180 |
+| `7` | M1 carbine | 140 |
+| `8` | M1A1 bazooka | 480 |
+| `9` | Captured MG 42 | 600 |
+| `0` | M1903 Springfield with scope | 420 |
+
+The shop on that map also has naval fire on the nearest nest or cannon (260) and a smoke screen (90), instead of drones and goggles.
+
+You start with 3 hand grenades and carry 6 at most; each wave gives you one and the shop sells 3 for 60 gold. The soldiers of the squad stab and push back whoever gets close to them on their own, and then keep firing. They reload by themselves and never run out of ammo; enemy soldiers have to reload too. In the command view, your character also defends itself.
+
+## Flashlight, goggles and bodycam
+| Action | Control |
+|---|---|
+| Turn the flashlight on or off: yours and those of the selected soldiers | `L` |
+| Cycle through the goggles you bought (night, thermal, combat, none) | `N` |
+| See through the bodycam of the selected unit or the first one; again, the next one | `P` |
+| Leave the bodycam | `V`, `C` or `Enter` |
+
+Your flashlight turns on by itself on dark maps; the squad's start off. In the command view, `L` is only for the selected ones. The night vision goggles cost 180 gold, the thermal ones 320 and the combat visor 450, and they work for every soldier you control. The combat visor also lets you see in the dark and points out each enemy. While you look through a bodycam your character stays still. In the labs these keys belong to the experiments.
+
+## Squad
+| Action | Control |
+|---|---|
+| Select soldiers | `Ctrl` + click or drag |
+| Add to the selection | `Shift` with the above |
+| Select all / none | `F1` / `F2` |
+| Send them somewhere | Right click (in first person, `F`) |
+| Have them follow you again | `G` with soldiers selected |
+| Take control of the selected soldier | `Enter` |
+
+With several selected, `Enter` gives you control of one and the others go with you; the ones you did not select stay where they are (`F1` and `G` call them back). Each soldier has their own health, weapons and grenades. Gold and experience are shared by all. To go back to the officer, select them and press `Enter`. If the soldier you control dies, you lose.
+
+## Command view (`V`)
+| Action | Control |
+|---|---|
+| Select soldiers, your character or vehicles | Click or drag |
+| Send, or board a vehicle | Right click without dragging |
+| Have them advance standing and running | Double right click on the place |
+| Crouch the selected soldiers | `X` (again to stand them up) |
+| Selected soldiers prone | `Z` (again to stand them up) |
+| Take control of the selected unit, also a vehicle | `Enter` |
+| Have the camera follow the selection | `F` (again, or moving the camera, releases it) |
+| Hold position | `H` |
+| Move the camera | `W` `A` `S` `D`, arrows or push the mouse to the edge |
+| Turn the camera and look up, up to the sky | Right click or middle button + drag |
+| Turn the camera | `Q` / `E` |
+| Zoom in toward the cursor / zoom out | Mouse wheel |
+| Go back to your character | `Space` |
+| Show one floor less / one more of the buildings (TOWN) | `Page Down` / `Page Up` |
+| Load or unload the selected vehicle | `Z` |
+
+With one right click, crouched or prone soldiers advance in that stance. They stand up by themselves if they are called back (`G`), if they board a vehicle or if they go to heal somebody.
+
+## Buildings (TOWN)
+| Action | Control |
+|---|---|
+| Enter, climb the stairs and go out to the roof | Walking |
+| Send the selected soldiers to a roof or a floor | Right click on the roof or the floor |
+| Send the selected soldiers to the windows of a floor, one at each | Right click on a window of that floor |
+
+In third person, the floors above you are not drawn while you are inside. In the command view they are hidden with `Page Down`, so you can select soldiers and send them to a floor inside. From one floor above the ground upward, soldiers see 30% farther. Enemies climb the stairs too.
+
+## Cars, trucks and motorcycles (BIG CITY, WALL STREET, NEON SQUARE and TOWN)
+| Action | Control |
+|---|---|
+| Get into a parked vehicle or one in traffic that has almost stopped, or get out when it is stopped | `Enter` (with no soldiers selected) |
+| Accelerate / brake and reverse | `W` / `S` or arrows |
+| Steer | `A` / `D` or arrows |
+| Full brake | `Space` |
+| Lights | `L` |
+| Load or unload the squad | `Z` |
+| Look around and up, up to the sky | Right click + drag |
+| Camera over the hood or the handlebar | `C` |
+
+After looking around, the camera goes back behind the vehicle by itself after 2 seconds, only if it is moving. The red rear lights turn on when braking and in reverse. In the command view, a vehicle sent with right click goes along the street, facing forward, and only reverses to position itself; it brakes for or dodges whatever gets in its way. Running someone over hurts them, depending on speed. Inside a car you can still be hit, but less than on a motorcycle. You cannot shoot while driving. The fuel is shown at the top and for now it does not go down. When the game restarts, each vehicle goes back to its place.
+
+## Construction (RED MESA and TERRAFORMATION)
+| Action | Control |
+|---|---|
+| Enter or leave construction mode | `K` |
+| Choose what to build | Mouse wheel |
+| Place a structure; hold to place them in a row | Left click |
+| Turn it | `R` |
+| Dismantle the one under the cursor | `Del` or `Backspace` |
+| Call the next wave without waiting | `O` |
+
+You start with 1500 gold. The engineers (on TERRAFORMATION, the androids) go on their own to build and repair what you marked, and the bulldozers without a driver help them. The gates open for your side. Enemies that find no way through break what is in front of them. You can walk into the bunkers, barracks, armories and infirmaries: the armory gives ammo and grenades, the infirmary heals, and each new barracks adds two workers and three soldiers. The editor does not open on these maps.
+
+On RED MESA and TERRAFORMATION you can also drive the bulldozer, the rover and the APC (`Enter`, like the cars) and fly the helicopters or the dropships (`X`, like on OPEN SEA). The APC's turret fires by itself when there is somebody inside. The big ship that brings the marines stays on the ground and cannot be flown.
+
+## Vehicles (OPEN SEA)
+| Action | Control |
+|---|---|
+| Get in or out | `X` |
+| Load or unload the squad | `Z` |
+| Move forward / brake or reverse | `W` / `S` or arrows |
+| Turn | `A` / `D` or arrows |
+| Move sideways (aircraft) | `Q` / `E` |
+| Go up / down (aircraft) | `Space` / `Shift` |
+| Fighters: take off or land (also on FORTRESS ISLAND) | `J` |
+
+## Menu, shop and cinematics
+| Action | Control |
+|---|---|
+| Open or close the menu | `Esc` |
+| Move around the menu or the shop | `W` `A` `S` `D`, arrows or mouse |
+| Choose a map | `Esc` → `SELECT MAP`: a list with all the maps. Wheel, the bar on the right or arrows to scroll it; `Esc` goes back to the menu |
+| Accept or buy | `Enter`, `Space` or click |
+| Skip a cinematic | `Space` or `Enter` |
+
+## Map editor (`Esc` → `MAP EDITOR`)
+
+It does not work on BIG CITY, RED MESA or TERRAFORMATION.
+| Action | Control |
+|---|---|
+| Select an object / move it | Click / drag |
+| Place an object | Click on the bottom bar and click on the map (right click drops it) |
+| Next page of models | `Tab` |
+| Turn | `Q` / `E` |
+| Enlarge / shrink | `+` / `-` |
+| Delete | `Del` or `Backspace` |
+| Copy | `Ctrl` + `D` |
+| Undo / redo | `Ctrl` + `Z` / `Ctrl` + `Y` |
+| Save | `Ctrl` + `S` |
+| Camera | `W` `A` `S` `D`, wheel and middle button |
+
+## Labs (`Esc` → `LABS`)
+| Key | PHYSICS LAB | WATER LAB |
+|---|---|---|
+| `K` | Explosion where you aim | Explosion where you aim |
+| `P` | Rain of balls | Balls |
+| `O` | Crates | Blocks |
+| `L` | Ramp | Standard formulas or the author's |
+| `U` | Orbit | Whirlpool |
+| `N` | Gravity | Waves |
+| `Y` | Ice | Current |
+| `I` | Put still bodies to sleep | Put still bodies to sleep |
+| `T` | Reset | Reset |
