@@ -334,6 +334,9 @@ impl Game {
             sound.play(Sfx::Reload, self.player.eye_world_pos());
         }
         sound.reloading = reloading;
+        for at in self.allies.reloads.drain(..).chain(self.zombies.reloads.drain(..)) {
+            sound.play_as(Sfx::Reload, on_ground(at) + Vec3::Y * 1.3, 0.8, 1.0);
+        }
 
         if let Some((kind, pos)) = self.zombies.last_attack.take() {
             sound.play_as(voices(kind, map)[1], on_ground(pos), 1.0, body_pitch(kind));

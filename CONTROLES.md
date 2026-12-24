@@ -58,7 +58,7 @@
 | `9` | Revólver (6 tiros, pega fuerte) | 140 |
 | `0` | Fusil de francotirador (5 tiros, mira de 4x y 10x) | 480 |
 
-Se empieza con 3 granadas de mano, se lleva un máximo de 6, cada oleada da una y la tienda vende 3 por 60 de oro. Los soldados de la escuadra acuchillan y empujan solos a quien se les acerca, y después siguen disparando. En la vista de comando, tu personaje también se defiende solo.
+Se empieza con 3 granadas de mano, se lleva un máximo de 6, cada oleada da una y la tienda vende 3 por 60 de oro. Los soldados de la escuadra acuchillan y empujan solos a quien se les acerca, y después siguen disparando. Recargan solos y nunca se quedan sin balas; los soldados enemigos también tienen que recargar. En la vista de comando, tu personaje también se defiende solo.
 
 ## Escuadra
 | Acción | Control |
@@ -77,6 +77,9 @@ Con varios elegidos, `Enter` te da el control de uno y los demás van con vos; l
 |---|---|
 | Elegir soldados, tu personaje o vehículos | Click o arrastrar |
 | Mandar, o subir a un vehículo | Click derecho sin arrastrar |
+| Que avancen parados y corriendo | Doble click derecho en el lugar |
+| Agachar a los soldados elegidos | `X` (otra vez para pararlos) |
+| Cuerpo a tierra a los elegidos | `Z` (otra vez para pararlos) |
 | Controlar vos la unidad elegida, también un vehículo | `Enter` |
 | Que la cámara siga a lo elegido | `F` (otra vez, o mover la cámara, la suelta) |
 | Quedarse en el lugar | `H` |
@@ -85,7 +88,9 @@ Con varios elegidos, `Enter` te da el control de uno y los demás van con vos; l
 | Girar la cámara | `Q` / `E` |
 | Acercar hacia el cursor / alejar | Rueda del mouse |
 | Volver a tu personaje | `Espacio` |
-| Cargar o descargar el vehículo | `Z` |
+| Cargar o descargar el vehículo elegido | `Z` |
+
+Con un click derecho, los soldados agachados o cuerpo a tierra avanzan en esa postura. Se paran solos si se los llama de vuelta (`G`), si suben a un vehículo o si van a curar a alguien.
 
 ## Vehículos (OPEN SEA)
 | Acción | Control |

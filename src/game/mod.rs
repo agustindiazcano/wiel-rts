@@ -156,6 +156,10 @@ pub struct Game {
     /// The player's own soldier in the command view.
     player_selected: bool,
     player_order: Option<Vec2>,
+    /// The player's soldier was told to hurry to its order.
+    player_run: bool,
+    /// Seconds since the last order to walk and where it was: a second one there makes them run.
+    last_order: (f32, Vec2),
     /// Where the sandbox makes the player run.
     pub crossing: Option<Vec2>,
     right_press_pos: Vec2,
@@ -164,6 +168,8 @@ pub struct Game {
 }
 
 /// Pixels the mouse may travel and still count as a click (vs. a drag).
+/// Seconds between the two clicks that make the soldiers run.
+const DOUBLE_CLICK: f32 = 0.40;
 const CLICK_SLOP_PX: f32 = 6.0;
 /// Highest first-person view, just short of straight up.
 const FPS_LOOK_UP: f32 = 1.50;
@@ -248,6 +254,8 @@ impl Game {
             select_drag_start: None,
             player_selected: false,
             player_order: None,
+            player_run: false,
+            last_order: (f32::MAX, Vec2::ZERO),
             crossing: None,
             right_press_pos: Vec2::ZERO,
             order_marker: Vec3::ZERO,
@@ -1282,7 +1290,7 @@ impl Game {
         if self.vehicles.list.is_empty() {
             return;
         }
-        if self.input.is_key_just_pressed(KeyCode::KeyX) && self.player.alive {
+        if self.input.is_key_just_pressed(KeyCode::KeyX) && self.player.alive && !self.commands_postures() {
             self.board_or_leave();
         }
         if self.input.is_key_just_pressed(KeyCode::KeyZ) {
@@ -1403,7 +1411,7 @@ impl Game {
             self.victims.push(Victim::Player);
         }
         for (i, a) in self.allies.allies.iter().enumerate().filter(|(_, a)| a.is_up() && a.seat.is_none()) {
-            self.prey.push(Prey { pos: a.pos, radius: 0.42, exposure: 1.0 });
+            self.prey.push(Prey { pos: a.pos, radius: 0.42, exposure: a.exposure() });
             self.victims.push(Victim::Ally(i));
         }
         for (i, c) in self.civilians.list.iter().enumerate().filter(|(_, c)| c.exposed()) {
@@ -1699,8 +1707,32 @@ impl Game {
         self.reined = self.camera.distance;
     }
 
+    /// In the command view X and Z are for the selected soldiers, unless a vehicle is selected too.
+    fn commands_postures(&self) -> bool {
+        self.camera.is_command() && (self.player_selected || self.allies.selected_count() > 0) && self.vehicles.selected().next().is_none()
+    }
+
+    /// The selected soldiers take a posture; if all of them have it already, they get up.
+    pub fn posture_selected(&mut self, stance: Stance) {
+        let lead = self.player_selected && self.player.alive && self.player.aboard.is_none();
+        let all = self.allies.allies.iter().filter(|a| a.selected).all(|a| a.stance == stance) && (!lead || self.player.stance == stance);
+        let stance = if all { Stance::Standing } else { stance };
+        self.allies.command_stance_selected(stance);
+        if lead {
+            (self.player.stance, self.player_run) = (stance, false);
+        }
+    }
+
     /// X kneels and Z lies down, unless a vehicle at hand uses those keys.
     fn update_stance(&mut self) {
+        if self.commands_postures() {
+            for (key, stance) in [(KeyCode::KeyX, Stance::Crouched), (KeyCode::KeyZ, Stance::Prone)] {
+                if self.input.is_key_just_pressed(key) {
+                    self.posture_selected(stance);
+                }
+            }
+            return;
+        }
         if self.camera.is_command() || self.vehicles.driving.is_some() || self.vehicles.near(self.player.position, &self.world).is_some() {
             return;
         }
@@ -1873,7 +1905,9 @@ impl Game {
             let d = to.length().max(0.01);
             !matches!(self.world.trace(muzzle, to / d, d - 0.6), Some((_, Surface::Wall)))
         });
-        Drive { dir, run: left > 5.0 && aim.is_none(), aim, fire: aim.is_some() }
+        // On its knees or on the ground it goes on like that, unless it was told to run.
+        let run = left > 0.35 && self.player_run || left > 5.0 && aim.is_none() && self.player.stance == Stance::Standing;
+        Drive { dir, run, aim, fire: aim.is_some() }
     }
 
     /// What the cursor points at in the tactical view: the exact spot of a hostile (so its head and
@@ -1985,6 +2019,7 @@ impl Game {
             }
         }
 
+        self.last_order.0 += dt;
         let mut consumed = false;
         if !self.camera.is_fps() {
             if left && !self.prev_left_down && (ctrl || command) {
@@ -2050,10 +2085,7 @@ impl Game {
         if ordered && !boarded && (lead || troops) {
             if let Some(g) = self.order_target() {
                 let g = self.world.resolve_circle(g, 0.5);
-                self.allies.command_move_selected(g);
-                if lead {
-                    self.player_order = Some(g);
-                }
+                self.order_walk(g, lead);
                 self.order_marker = Vec3::new(g.x, terrain_height(g.x, g.y), g.y);
                 self.order_marker_timer = 1.0;
             }
@@ -2062,6 +2094,23 @@ impl Game {
         self.prev_left_down = left;
         self.prev_right_down = right;
         consumed
+    }
+
+    /// Sends the selected soldiers, and the player's if `lead`, to a point in the posture they have.
+    /// A second order at once on the same place gets them up to run.
+    fn order_walk(&mut self, g: Vec2, lead: bool) {
+        let again = self.last_order.0 < DOUBLE_CLICK && self.last_order.1.distance(g) < 3.0;
+        self.last_order = (if again { f32::MAX } else { 0.0 }, g);
+        self.allies.command_move_selected(g);
+        if again {
+            self.allies.command_run_selected();
+        }
+        if lead {
+            (self.player_order, self.player_run) = (Some(g), again);
+            if again {
+                self.player.stance = Stance::Standing;
+            }
+        }
     }
 
     fn render_order_marker(&self, renderer: &mut Renderer) {
@@ -2177,7 +2226,7 @@ impl Game {
             draw_text_centered(
                 renderer,
                 if self.vehicles.list.is_empty() {
-                    "DRAG SELECT   RMB MOVE/ATTACK   ENTER CONTROL   F TRACK   H HOLD   G REGROUP   F1 ALL   SPACE CENTER   V EXIT"
+                    "DRAG SELECT   RMB MOVE   RMB TWICE RUN   X CROUCH   Z PRONE   ENTER CONTROL   F TRACK   H HOLD   G REGROUP   V EXIT"
                 } else {
                     "CLICK ELEGIR   CLICK DER. ENVIAR/ABORDAR   ENTER CONTROLAR   F SEGUIR   Z CARGAR/DESCARGAR   H ALTO   V SALIR"
                 },
@@ -2581,6 +2630,81 @@ mod editor_tests {
         game.menu.open = true;
         game.switch_map(MapId::EarthOutpost);
         assert!(game.enter_editor());
+    }
+
+    #[test]
+    fn soldiers_change_the_magazine_and_go_on_shooting() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.zombies.reset();
+        (game.zombies.to_spawn, game.zombies.hold) = (0, true);
+        game.allies.reset();
+        game.allies.spawn_near(allies::Role::Rifleman, game.player.position, &game.world);
+        let mag = game.allies.allies[0].weapon.stats().mag;
+        game.allies.allies[0].ammo = 0;
+        let (mut seen, mut steps) = (0.0f32, 0);
+        while game.allies.allies[0].ammo == 0 {
+            game.step(0.05, 1280.0, 720.0);
+            seen = seen.max(game.allies.allies[0].reload_progress());
+            steps += 1;
+            assert!(steps < 60, "never reloaded");
+        }
+        assert!(seen > 0.8 && game.allies.allies[0].ammo == mag && game.allies.allies[0].reload_progress() == 0.0);
+        // In the quiet it also changes one that is nearly empty, but not one that is nearly full
+        game.allies.allies[0].ammo = 5;
+        (0..80).for_each(|_| game.step(0.05, 1280.0, 720.0));
+        assert_eq!(game.allies.allies[0].ammo, mag);
+        game.allies.allies[0].ammo = mag - 2;
+        (0..80).for_each(|_| game.step(0.05, 1280.0, 720.0));
+        assert_eq!(game.allies.allies[0].ammo, mag - 2);
+    }
+
+    #[test]
+    fn postures_last_through_an_order_until_a_double_click() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::BigCity);
+        game.allies.allies.truncate(1);
+        game.toggle_command();
+        game.allies.select_all();
+        game.player_selected = true;
+        press(&mut game, KeyCode::KeyZ);
+        assert!(game.allies.allies[0].stance == Stance::Prone && game.player.stance == Stance::Prone);
+        press(&mut game, KeyCode::KeyX);
+        assert!(game.allies.allies[0].stance == Stance::Crouched && game.player.stance == Stance::Crouched);
+        press(&mut game, KeyCode::KeyX);
+        assert!(game.allies.allies[0].stance == Stance::Standing && game.player.stance == Stance::Standing);
+
+        // Meters per second on the way north, along the street
+        let travel = |game: &mut Game, clicks: usize| {
+            let goal = game.allies.allies[0].pos - Vec2::Y * 60.0;
+            for _ in 0..clicks {
+                game.order_walk(goal, true);
+            }
+            let from = (game.allies.allies[0].pos, game.player.position);
+            (0..60).for_each(|_| game.step(0.05, 1280.0, 720.0));
+            (game.allies.allies[0].pos.distance(from.0) / 3.0, game.player.position.distance(from.1) / 3.0)
+        };
+        game.posture_selected(Stance::Prone);
+        let crawl = travel(&mut game, 1);
+        assert!(game.allies.allies[0].stance == Stance::Prone && game.player.stance == Stance::Prone);
+        assert!((0.8..1.7).contains(&crawl.0) && (0.8..1.7).contains(&crawl.1), "{crawl:?}");
+        game.posture_selected(Stance::Crouched);
+        let low = travel(&mut game, 1);
+        assert!(game.allies.allies[0].stance == Stance::Crouched && (2.0..3.4).contains(&low.0) && (2.0..3.4).contains(&low.1), "{low:?}");
+        let run = travel(&mut game, 2);
+        assert!(game.allies.allies[0].stance == Stance::Standing && game.player.stance == Stance::Standing);
+        assert!(run.0 > 6.0 && run.1 > 6.0, "{run:?}");
+    }
+
+    #[test]
+    fn a_reload_goes_with_the_soldier_when_the_player_changes_bodies() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.allies.reset();
+        game.allies.spawn_near(allies::Role::Rifleman, game.player.position, &game.world);
+        (game.allies.allies[0].ammo, game.allies.allies[0].reload) = (0, 0.7);
+        game.player.trade_places(&mut game.allies.allies[0]);
+        assert!(game.player.is_reloading() && game.player.ammo == 0);
+        game.player.trade_places(&mut game.allies.allies[0]);
+        assert!(!game.player.is_reloading() && game.allies.allies[0].reload == 0.7);
     }
 
     #[test]

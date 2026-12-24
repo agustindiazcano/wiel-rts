@@ -253,23 +253,30 @@ impl Player {
     pub fn trade_places(&mut self, a: &mut Ally) {
         let mut left = Ally::new(self.role.unwrap_or(Role::Rifleman), self.position, self.yaw, a.formation_angle);
         (left.hp, left.max_hp, left.weapon, left.outfit) = (self.hp, self.max_hp, self.own_weapon(), self.outfit);
+        left.ammo = self.inventory.ammo[left.weapon.index()];
+        left.reload = if left.weapon == self.inventory.active { self.reload_timer } else { 0.0 };
+        left.stance = self.stance;
         left.kit = Some(Kit { inventory: self.inventory, grenades: self.grenades, role: self.role });
         let took = std::mem::replace(a, left);
 
-        let kit = took.kit.unwrap_or_else(|| {
+        let mut kit = took.kit.unwrap_or_else(|| {
             let mut inventory = Inventory::new();
             inventory.unlock_and_equip(took.weapon);
             Kit { inventory, grenades: Self::START_GRENADES, role: Some(took.role) }
         });
+        kit.inventory.ammo[took.weapon.index()] = took.ammo;
         (self.position, self.yaw, self.hp, self.max_hp, self.outfit) = (took.pos, took.yaw, took.hp, took.max_hp, took.outfit);
         (self.inventory, self.grenades, self.role) = (kit.inventory, kit.grenades, kit.role);
         let stats = self.inventory.active_stats();
         (self.ammo, self.max_ammo, self.reload_duration) = (self.inventory.active_ammo(), stats.mag, stats.reload_time);
-        (self.reload_timer, self.fire_cooldown, self.dash_timer) = (0.0, 0.2, 0.0);
+        // A reload under way goes on in the same hands.
+        self.reload_timer = if self.inventory.active == took.weapon { took.reload } else { 0.0 };
+        (self.fire_cooldown, self.dash_timer) = (0.2, 0.0);
         (self.velocity, self.offhand, self.walk_phase) = (Vec2::ZERO, None, took.walk_phase);
         self.stamina = self.max_stamina;
         self.land();
-        (self.crouch, self.prone, self.height) = (0.0, 0.0, 0.0);
+        self.stance = took.stance;
+        (self.crouch, self.prone, self.height) = (took.crouch, took.prone, 0.0);
     }
 
     pub fn world_pos(&self) -> Vec3 {
@@ -584,8 +591,8 @@ impl Player {
         // Sprint logic (Shift)
         let wants_sprint = has_move
             && drive.map_or(input.is_key_down(KeyCode::ShiftLeft) || input.is_key_down(KeyCode::ShiftRight), |d| d.run);
-        // Nobody runs on their knees, and an order on the map gets the soldier up.
-        if wants_sprint || drive.is_some() && has_move {
+        // Nobody runs on their knees.
+        if wants_sprint {
             self.stance = Stance::Standing;
         }
         if self.dash_timer > 0.0 {

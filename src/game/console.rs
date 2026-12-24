@@ -72,6 +72,8 @@ commands (one per line, '#' comments):
   tpose on|off                 show the player unarmed in T-pose
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
+  squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
+  zoom 1|2                     zoom of the sniper rifle
   orbit YAW PITCH              third-person camera; a negative pitch looks up
   wheel NOTCHES                mouse wheel; positive closes in
   yaw RADIANS                  turn the player (use with freeze on)
@@ -84,7 +86,7 @@ commands (one per line, '#' comments):
   wound N | drone gun|missile | shop on|off   wound ally N, get a drone, open the shop
   lineup                       spawn four seeded hostile variants near player
   spawn N                      spawn N hostiles at the arena edge
-  select all|none | order X Z | follow   RTS squad commands
+  select all|none | order X Z [run] | follow   RTS squad commands
   editor on|off|undo|redo|save|delete|copy   map editor (`--maps DIR` sets the folder of saved maps)
   editor add NAME X Z [TURN] [SCALE]   place a model of the palette and select it
   editor select N | move X Z | turn RADIANS | scale K | info   change prop N
@@ -611,6 +613,13 @@ impl DebugConsole {
                     game.player.position = game.world.resolve_circle(Vec2::new(x, z), 0.4);
                 }
             }
+            "squad" => match parts.get(1).copied() {
+                Some("crouch") => game.allies.command_stance_selected(Stance::Crouched),
+                Some("prone") => game.allies.command_stance_selected(Stance::Prone),
+                Some("empty") => game.allies.allies.iter_mut().for_each(|a| a.ammo = 0),
+                _ => game.allies.command_stance_selected(Stance::Standing),
+            },
+            "zoom" => game.player.far_zoom = num(1) == Some(2.0),
             "stance" => {
                 game.player.stance = match parts.get(1).copied() {
                     Some("crouch") => Stance::Crouched,
@@ -710,6 +719,9 @@ impl DebugConsole {
             "order" => {
                 if let (Some(x), Some(z)) = (num(1), num(2)) {
                     game.allies.command_move_selected(Vec2::new(x, z));
+                    if parts.get(3) == Some(&"run") {
+                        game.allies.command_run_selected();
+                    }
                 }
             }
             "follow" => game.allies.command_follow_selected(),
