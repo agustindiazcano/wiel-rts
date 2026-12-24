@@ -496,7 +496,12 @@ pub enum MeshId {
     RoomWood = 2,
     RoomStone = 3,
     RoomCloth = 4,
-    COUNT = 343,
+    // Things that units carry, seen on the ground.
+    Backpack = 343,
+    JerryCan = 344,
+    MedCase = 345,
+    AmmoCan = 346,
+    COUNT = 347,
 }
 
 impl MeshId {

@@ -2,6 +2,16 @@
 
 > **Last updated**: 2026-12-24 (ART)
 
+## Inventory (2026-12-24, branch `feat/inventory`, worktree `.claude/worktrees/inventory`)
+- `weapons::Inventory` is now a `Pack` (grid of 10 by 7, no heap) plus the weapon in hand. Weapons, loaded rounds, magazines and grenades live only there. `Player::grenades` and the `owned` and `ammo` arrays are gone.
+- The player spends magazines. Soldiers that nobody controls still reload for free, as before: with real magazines they would run dry in about a minute.
+- `Ally::weapon` and `Ally::ammo` go ahead of its backpack: `stow` writes them down and `repack` reads it again.
+- `ZombieManager::fallen` lists who died since the last update; `loot.rs` turns them into bags. At most 64 bags: the oldest body goes first.
+- Fuel now goes down (`wheels::BURN`, ten minutes at full throttle), only for the wheeled vehicle that the player drives.
+- Civilians, workers and the infantry of the other boats on OMAHA BEACH have no inventory.
+- `feat/cover-stealth` left `I` free and moved its vision cones to `M`.
+- Next step: the author tries it by hand, above all how scarce the ammunition feels.
+
 ## Insides, windows and roofs of BIG CITY (2026-12-24, branch `feat/bigcity-interiors`, worktree `bigcity-interiors`)
 - Buildings have an inside only while the player is in them (`City::visit`): the floor, the one below and the one above, made from the seed of the building in buffers reserved once. Outside there is nothing but the door.
 - `Enter` uses the lift and the door to the roof. Right click or `F` on a flat roof sends the soldiers up; they are out of sight while they climb.

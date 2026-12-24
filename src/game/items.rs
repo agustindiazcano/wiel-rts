@@ -1,0 +1,347 @@
+//! What a unit can carry: items with weight and size, and the backpack that holds them. A backpack is a
+//! grid without any heap memory, so every soldier and every body has its own.
+
+use crate::game::weapons::WeaponKind;
+
+pub const COLS: u8 = 10;
+pub const ROWS: u8 = 7;
+/// Items that fit in a backpack, however small they are.
+const MAX_ITEMS: usize = 48;
+/// Kilograms that somebody carries without slowing down.
+pub const CARRY: f32 = 40.0;
+/// Speed of whoever carries more than that. They cannot run either.
+pub const BURDENED: f32 = 0.55;
+/// Liters of a full jerry can, and part of a tank that they fill.
+pub const CAN_LITERS: u16 = 20;
+pub const CAN_FILLS: f32 = 0.5;
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ItemKind {
+    Weapon(WeaponKind),
+    /// Magazine, belt or shells of a weapon.
+    Mag(WeaponKind),
+    Grenade,
+    Bandage,
+    Medkit,
+    Ration,
+    JerryCan,
+}
+
+/// `count` is rounds in a weapon or magazine, and liters in a jerry can.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Item {
+    pub kind: ItemKind,
+    pub count: u16,
+    pub x: u8,
+    pub y: u8,
+    /// Lying on its side: width and height trade places.
+    pub turned: bool,
+}
+
+/// A place in the grid: column, row and whether the item is turned.
+pub type Spot = (u8, u8, bool);
+
+impl ItemKind {
+    /// Magazine that `w` takes. The rifle with a scope uses the same one as without it.
+    pub fn mag_of(w: WeaponKind) -> Self {
+        Self::Mag(if w == WeaponKind::Kar98Scope { WeaponKind::Kar98 } else { w })
+    }
+
+    /// `count` of a new one.
+    pub fn full(self) -> u16 {
+        match self {
+            Self::Weapon(w) | Self::Mag(w) => w.stats().mag as u16,
+            Self::JerryCan => CAN_LITERS,
+            _ => 1,
+        }
+    }
+
+    /// Columns and rows it takes up.
+    pub fn size(self) -> (u8, u8) {
+        use WeaponKind::*;
+        match self {
+            Self::Weapon(w) => match w {
+                Pistol | Revolver | Colt | Luger => (2, 1),
+                Smg | Mp40 => (3, 2),
+                Thompson | GrenadeLauncher | CarbineM1 => (4, 2),
+                Shotgun | TrenchGun => (5, 1),
+                AssaultRifle | Garand | Kar98 | Kar98Scope | Plasma => (5, 2),
+                Flamethrower | M249 | Sniper | Bar | Springfield | SmartGun | Mg42 => (6, 2),
+                MissileLauncher | Bazooka => (6, 2),
+                Gatling => (6, 3),
+            },
+            Self::Mag(w) => match w {
+                M249 | Flamethrower | SmartGun | Mg42 | Gatling => (2, 2),
+                MissileLauncher | Bazooka => (3, 1),
+                GrenadeLauncher => (2, 1),
+                _ => (1, 1),
+            },
+            Self::Medkit => (2, 2),
+            Self::JerryCan => (2, 3),
+            Self::Grenade | Self::Bandage | Self::Ration => (1, 1),
+        }
+    }
+
+    /// Kilograms: empty, and what its contents add when it is full.
+    fn mass(self) -> (f32, f32) {
+        use WeaponKind::*;
+        let rounds = |w: WeaponKind| match w {
+            Pistol | Luger | Colt | Revolver => 0.2,
+            Smg | Mp40 | Thompson | CarbineM1 => 0.5,
+            M249 | Mg42 | SmartGun => 3.0,
+            Flamethrower => 6.0,
+            GrenadeLauncher => 1.4,
+            MissileLauncher | Bazooka => 3.5,
+            Gatling => 8.0,
+            _ => 0.4,
+        };
+        match self {
+            Self::Weapon(w) => (
+                match w {
+                    Pistol | Luger => 0.9,
+                    Colt | Revolver => 1.1,
+                    Smg | CarbineM1 => 2.5,
+                    AssaultRifle | Shotgun | TrenchGun => 3.4,
+                    Mp40 | Kar98 | Garand | Springfield | Kar98Scope => 4.1,
+                    Thompson | Plasma | GrenadeLauncher => 5.0,
+                    Bazooka | Sniper => 6.5,
+                    M249 | Bar | SmartGun => 8.0,
+                    MissileLauncher | Flamethrower => 9.0,
+                    Mg42 => 11.5,
+                    Gatling => 18.0,
+                },
+                rounds(w),
+            ),
+            Self::Mag(w) => (0.1, rounds(w)),
+            Self::Grenade => (0.4, 0.0),
+            Self::Bandage => (0.1, 0.0),
+            Self::Medkit => (1.5, 0.0),
+            Self::Ration => (0.5, 0.0),
+            Self::JerryCan => (4.0, 16.0),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        use WeaponKind::*;
+        match self {
+            Self::Weapon(w) => w.stats().name,
+            Self::Mag(w) => match w {
+                Pistol => "PISTOL MAGAZINE",
+                Smg => "SMG MAGAZINE",
+                AssaultRifle => "RIFLE MAGAZINE",
+                Flamethrower => "FLAMETHROWER TANK",
+                M249 => "M249 BELT",
+                Shotgun | TrenchGun => "SHOTGUN SHELLS",
+                GrenadeLauncher => "40 MM GRENADES",
+                MissileLauncher => "MISSILE",
+                Revolver => "REVOLVER ROUNDS",
+                Sniper => "SNIPER MAGAZINE",
+                Gatling => "GATLING BELT",
+                Plasma => "PLASMA CELL",
+                SmartGun => "SMART GUN BELT",
+                Colt => "M1911 MAGAZINE",
+                Thompson => "THOMPSON MAGAZINE",
+                Garand => "GARAND CLIP",
+                CarbineM1 => "CARBINE MAGAZINE",
+                Bar => "BAR MAGAZINE",
+                Bazooka => "BAZOOKA ROCKET",
+                Mg42 => "MG 42 BELT",
+                Springfield => "SPRINGFIELD CLIP",
+                Kar98 | Kar98Scope => "KAR98K CLIP",
+                Mp40 => "MP 40 MAGAZINE",
+                Luger => "LUGER MAGAZINE",
+            },
+            Self::Grenade => "HAND GRENADE",
+            Self::Bandage => "BANDAGE",
+            Self::Medkit => "MEDKIT",
+            Self::Ration => "RATION",
+            Self::JerryCan => "JERRY CAN",
+        }
+    }
+
+    pub fn is_weapon(self) -> bool {
+        matches!(self, Self::Weapon(_))
+    }
+}
+
+impl Item {
+    pub fn new(kind: ItemKind) -> Self {
+        Self::with(kind, kind.full())
+    }
+
+    pub fn with(kind: ItemKind, count: u16) -> Self {
+        Self { kind, count, x: 0, y: 0, turned: false }
+    }
+
+    /// Columns and rows as it lies.
+    pub fn extent(&self) -> (u8, u8) {
+        extent(self.kind, self.turned)
+    }
+
+    pub fn weight(&self) -> f32 {
+        let (empty, inside) = self.kind.mass();
+        empty + inside * self.count as f32 / self.kind.full().max(1) as f32
+    }
+}
+
+fn extent(kind: ItemKind, turned: bool) -> (u8, u8) {
+    let (w, h) = kind.size();
+    if turned { (h, w) } else { (w, h) }
+}
+
+/// Grid of `COLS` by `ROWS` cells.
+#[derive(Copy, Clone, Debug)]
+pub struct Pack {
+    items: [Item; MAX_ITEMS],
+    len: u8,
+}
+
+impl Default for Pack {
+    fn default() -> Self {
+        Self { items: [Item::with(ItemKind::Bandage, 0); MAX_ITEMS], len: 0 }
+    }
+}
+
+impl Pack {
+    pub fn items(&self) -> &[Item] {
+        &self.items[..self.len as usize]
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    pub fn weight(&self) -> f32 {
+        self.items().iter().map(Item::weight).sum()
+    }
+
+    /// Item over a cell.
+    pub fn at(&self, x: u8, y: u8) -> Option<usize> {
+        self.items().iter().position(|i| {
+            let (w, h) = i.extent();
+            (i.x..i.x + w).contains(&x) && (i.y..i.y + h).contains(&y)
+        })
+    }
+
+    pub fn find(&self, kind: ItemKind) -> Option<usize> {
+        self.items().iter().position(|i| i.kind == kind)
+    }
+
+    pub fn count(&self, kind: ItemKind) -> u32 {
+        self.items().iter().filter(|i| i.kind == kind).count() as u32
+    }
+
+    /// One bit per cell, without counting item `skip`.
+    fn taken(&self, skip: Option<usize>) -> [u16; ROWS as usize] {
+        let mut rows = [0u16; ROWS as usize];
+        for (_, i) in self.items().iter().enumerate().filter(|(k, _)| Some(*k) != skip) {
+            let (w, h) = i.extent();
+            for row in &mut rows[i.y as usize..(i.y + h) as usize] {
+                *row |= ((1 << w) - 1) << i.x;
+            }
+        }
+        rows
+    }
+
+    fn free(rows: &[u16; ROWS as usize], kind: ItemKind, (x, y, turned): Spot) -> bool {
+        let (w, h) = extent(kind, turned);
+        let mask = ((1u16 << w) - 1).checked_shl(x as u32).unwrap_or(0);
+        x + w <= COLS && y + h <= ROWS && rows[y as usize..(y + h) as usize].iter().all(|r| r & mask == 0)
+    }
+
+    /// Whether `kind` can lie there. `skip` is an item about to leave its place.
+    pub fn fits(&self, kind: ItemKind, spot: Spot, skip: Option<usize>) -> bool {
+        (skip.is_some() || (self.len as usize) < MAX_ITEMS) && Self::free(&self.taken(skip), kind, spot)
+    }
+
+    /// First free place, turning the item if it only fits that way.
+    pub fn spot_for(&self, kind: ItemKind) -> Option<Spot> {
+        if self.len as usize >= MAX_ITEMS {
+            return None;
+        }
+        let rows = self.taken(None);
+        [false, true].into_iter().find_map(|turned| (0..ROWS).flat_map(|y| (0..COLS).map(move |x| (x, y, turned))).find(|&s| Self::free(&rows, kind, s)))
+    }
+
+    /// Puts an item in a place that `fits` accepted.
+    pub fn put(&mut self, item: Item, (x, y, turned): Spot) {
+        self.items[self.len as usize] = Item { x, y, turned, ..item };
+        self.len += 1;
+    }
+
+    /// Puts an item wherever it fits. Returns whether there was room.
+    pub fn add(&mut self, item: Item) -> bool {
+        let spot = self.spot_for(item.kind);
+        if let Some(spot) = spot {
+            self.put(item, spot);
+        }
+        spot.is_some()
+    }
+
+    /// Takes an item out. The rest keep their order.
+    pub fn remove(&mut self, k: usize) -> Item {
+        let item = self.items[k];
+        self.items.copy_within(k + 1..self.len as usize, k);
+        self.len -= 1;
+        item
+    }
+
+    pub fn item_mut(&mut self, k: usize) -> &mut Item {
+        &mut self.items[..self.len as usize][k]
+    }
+
+    /// Magazine for `w` with the most rounds.
+    pub fn best_mag(&self, w: WeaponKind) -> Option<usize> {
+        let kind = ItemKind::mag_of(w);
+        (0..self.len as usize).filter(|&k| self.items[k].kind == kind).max_by_key(|&k| self.items[k].count)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn items_never_overlap_and_a_full_backpack_says_no() {
+        let mut pack = Pack::default();
+        let kinds = [ItemKind::Weapon(WeaponKind::M249), ItemKind::JerryCan, ItemKind::Medkit, ItemKind::Mag(WeaponKind::Bazooka), ItemKind::Weapon(WeaponKind::Pistol), ItemKind::Grenade];
+        let mut refused = 0;
+        for k in 0..60 {
+            refused += !pack.add(Item::new(kinds[k % kinds.len()])) as u32;
+        }
+        assert!(refused > 0);
+        let mut cells = [[0; COLS as usize]; ROWS as usize];
+        for i in pack.items() {
+            let (w, h) = i.extent();
+            for y in i.y..i.y + h {
+                for x in i.x..i.x + w {
+                    cells[y as usize][x as usize] += 1;
+                }
+            }
+        }
+        assert!(cells.iter().flatten().all(|&n| n <= 1));
+        let spot = pack.spot_for(ItemKind::Medkit);
+        assert!(spot.is_none_or(|s| pack.fits(ItemKind::Medkit, s, None)));
+    }
+
+    #[test]
+    fn an_item_moves_over_its_own_place_and_not_over_others_or_the_edge() {
+        let mut pack = Pack::default();
+        let rifle = ItemKind::Weapon(WeaponKind::AssaultRifle);
+        assert!(pack.add(Item::new(rifle)) && pack.add(Item::new(ItemKind::Medkit)));
+        assert!(pack.fits(rifle, (0, 1, false), Some(0)) && !pack.fits(rifle, (0, 1, false), None));
+        assert!(!pack.fits(rifle, (2, 0, false), Some(0)), "on top of the medkit");
+        assert!(!pack.fits(rifle, (6, 3, false), Some(0)) && !pack.fits(rifle, (0, 3, true), Some(0)));
+        assert!(pack.fits(rifle, (8, 2, true), Some(0)));
+    }
+
+    #[test]
+    fn every_item_fits_in_an_empty_backpack_and_an_empty_one_weighs_less() {
+        for w in WeaponKind::ALL {
+            for kind in [ItemKind::Weapon(w), ItemKind::mag_of(w)] {
+                assert!(Pack::default().spot_for(kind).is_some());
+                assert!(Item::with(kind, 0).weight() < Item::new(kind).weight() && Item::new(kind).weight() < CARRY, "{kind:?}");
+            }
+        }
+    }
+}

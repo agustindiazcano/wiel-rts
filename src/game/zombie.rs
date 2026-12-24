@@ -226,6 +226,16 @@ pub struct EnemyShot {
     pub end: Vec3,
 }
 
+/// A hostile that has just died, and what it held.
+#[derive(Copy, Clone, Debug)]
+pub struct Fallen {
+    pub xeno: bool,
+    pub pos: Vec3,
+    pub kind: ZombieKind,
+    pub arm: WeaponKind,
+    pub ammo: u32,
+}
+
 /// A melee hit on `Prey` number `prey`.
 #[derive(Copy, Clone, Debug)]
 pub struct Bite {
@@ -321,6 +331,8 @@ pub struct ZombieManager {
     pub last_attack: Option<(ZombieKind, Vec2)>,
     /// Bullets fired in the last update.
     pub shots: Vec<EnemyShot>,
+    /// Those whose death the last update noticed.
+    pub fallen: Vec<Fallen>,
     /// Where a soldier began to reload, until it is heard.
     pub reloads: Vec<Vec2>,
 }
@@ -415,6 +427,7 @@ impl ZombieManager {
             hold: false,
             last_attack: None,
             shots: Vec::with_capacity(32),
+            fallen: Vec::with_capacity(32),
         };
         mgr.start_next_wave();
         mgr
@@ -463,6 +476,7 @@ impl ZombieManager {
         self.post.clear();
         self.reloads.clear();
         self.shots.clear();
+        self.fallen.clear();
         self.haze.clear();
 
         self.alive_cached = 0;
@@ -1071,6 +1085,7 @@ impl ZombieManager {
     ) {
         self.last_attack = None;
         self.shots.clear();
+        self.fallen.clear();
         self.batter.clear();
         bites.clear();
         // Wave spawning cadence scales up so huge hordes flood in smoothly.
@@ -1119,6 +1134,9 @@ impl ZombieManager {
         for i in 0..len {
             let death_t = self.death_timer[i];
             if death_t >= 0.0 {
+                if death_t == 0.0 {
+                    self.fallen.push(Fallen { pos: self.feet(i), kind: self.kind[i], xeno: self.kind[i].is_xeno(self.kin(i)), arm: self.arm[i], ammo: self.ammo[i] });
+                }
                 self.death_timer[i] = death_t + dt;
                 self.hit_flash[i] = (self.hit_flash[i] - dt * 5.0).max(0.0);
                 continue;

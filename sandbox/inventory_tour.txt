@@ -1,0 +1,65 @@
+# Inventory: things on the ground, a body, the screen and another soldier. Run with --headless.
+map wallstreet
+gfx photoreal
+tod day
+skip
+wait 0.5
+god on
+freeze on
+hud off
+lay can 0 0
+lay medkit 0 0
+lay mag3 0 0
+lay grenade 0 0
+lay bandage 0 0
+lay ration 0 0
+lay gun6 0 0
+cam pose 1.0 1.5 1.6 0 0.1 0
+frames 4
+screenshot sandbox/out/inventory_ground.png
+hud on
+freeze off
+cam tactical
+give gun3
+give mag3 3
+give medkit
+give can
+lay gun5
+lay mag5
+lay can
+frames 20
+screenshot sandbox/out/inventory_prompt.png
+bag on
+bag at left 0
+frames 2
+screenshot sandbox/out/inventory_screen.png
+bag at right 0
+key t on
+frames 2
+key t off
+frames 1
+screenshot sandbox/out/inventory_taken.png
+bag info
+bag off
+allies 1 gunner
+frames 40
+bag on
+frames 2
+screenshot sandbox/out/inventory_ally.png
+bag off
+# A soldier dies without a medic and leaves everything
+map earth
+god on
+allies 1 gunner
+frames 4
+wound 0
+wait 29.5
+tp 2.4 1.2
+frames 4
+screenshot sandbox/out/inventory_body.png
+key h on
+frames 2
+key h off
+frames 2
+screenshot sandbox/out/inventory_search.png
+quit

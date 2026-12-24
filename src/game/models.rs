@@ -10,6 +10,7 @@ mod arms;
 pub mod checkpoint;
 pub mod downtown;
 mod lettering;
+mod loot;
 pub mod machines;
 pub mod planet;
 pub mod works;
@@ -406,6 +407,10 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::SandWorm as usize => tag_material(insects::rounded(insects::worm()), MAT_SKIN),
         i if i == MeshId::Tyrant as usize => tag_material(insects::rounded(insects::tyrant()), MAT_SKIN),
         i if i == MeshId::BuilderDroid as usize => tag_material(insects::builder(), MAT_PAINT),
+        i if i == MeshId::Backpack as usize => loot::backpack(),
+        i if i == MeshId::JerryCan as usize => loot::jerry_can(),
+        i if i == MeshId::MedCase as usize => loot::med_case(),
+        i if i == MeshId::AmmoCan as usize => loot::ammo_can(),
         _ => unreachable!("mesh id {id} has no builder"),
     }
 }
