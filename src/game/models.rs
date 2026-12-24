@@ -34,6 +34,7 @@ mod insects;
 mod lod_tests;
 pub mod normandy;
 mod officer;
+mod panes;
 mod passerby;
 mod props;
 pub mod refinery;
@@ -55,6 +56,10 @@ use wiel_engine::types::{MeshData, MAT_CHITIN, MAT_CONCRETE, MAT_GUNMETAL, MAT_P
 use crate::game::ids::MeshId;
 
 fn build(id: usize) -> MeshData {
+    panes::furnish(raw(id))
+}
+
+fn raw(id: usize) -> MeshData {
     match id {
         i if i == MeshId::Terrain as usize => terrain::earth(),
         i if i == MeshId::Box as usize => props::unit_box(),
