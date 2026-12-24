@@ -114,7 +114,7 @@ Con un click derecho, los soldados agachados o cuerpo a tierra avanzan en esa po
 | Mirar alrededor y hacia arriba, hasta el cielo | Click derecho + arrastrar |
 | Cámara sobre el capó o el manubrio | `C` |
 
-Después de mirar alrededor, la cámara vuelve sola detrás del vehículo a los 2 segundos, solo si está en marcha. Las luces rojas de atrás se prenden al frenar y en reversa. Atropellar lastima, según la velocidad. Adentro de un auto te siguen pudiendo pegar, pero menos que en una moto. No se puede disparar mientras manejás. El combustible se ve arriba y por ahora no baja. Al reiniciar la partida, cada vehículo vuelve a su lugar.
+Después de mirar alrededor, la cámara vuelve sola detrás del vehículo a los 2 segundos, solo si está en marcha. Las luces rojas de atrás se prenden al frenar y en reversa. En la vista de comando, un vehículo enviado con click derecho va por la calle, de frente, y solo retrocede para acomodarse. Atropellar lastima, según la velocidad. Adentro de un auto te siguen pudiendo pegar, pero menos que en una moto. No se puede disparar mientras manejás. El combustible se ve arriba y por ahora no baja. Al reiniciar la partida, cada vehículo vuelve a su lugar.
 
 ## Vehículos (OPEN SEA)
 | Acción | Control |

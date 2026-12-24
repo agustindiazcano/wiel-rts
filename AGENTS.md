@@ -51,7 +51,7 @@ src/game/
 ├── track.rs             # Trayectorias suaves por puntos con tiempo
 ├── insertion.rs         # Llegada del escuadrón en dos helicópteros (`plan` por mapa)
 ├── vehicles.rs          # Black Hawk, Little Bird, V-22 y lancha: manejo, piloto automático y escuadra a bordo (OPEN SEA)
-│                        #   vehicles/wheels.rs: autos, camiones y motos, y cómo se toma uno estacionado
+│                        #   vehicles/wheels.rs: autos, camiones y motos, y cómo se toma uno estacionado; vehicles/streets.rs: camino por las calles de BIG CITY
 ├── gear.rs              # Linternas, visores y bodycam
 ├── sea_route.rs         # Rutas de la lancha alrededor del portaaviones y las islas
 ├── civilians.rs         # Civiles de LV-2 y evento de contaminación

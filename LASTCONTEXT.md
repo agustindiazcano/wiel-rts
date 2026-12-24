@@ -9,6 +9,8 @@
 - Linternas: el motor tiene un solo haz, que usa el jugador o el vehículo que maneja. Las de la escuadra son luces puntuales delante de cada uno; el motor admite 12 por cuadro y se queda con las más cercanas.
 - Bodycam (`Game::place_body_camera`): usa `camera.cinematic`. Las pantallitas esperan un cambio del motor (ver `PENDING.md`).
 - Autos: el vehículo estacionado sale del mapa (`World::take`) y pasa a `Vehicles::list`; `World::put_back` lo devuelve al reiniciar o al abrir el editor. Se conservan hasta 32; después se reemplaza el más lejano.
+- Piloto automático (`chauffeur`): va siempre de frente. Retrocede solo para acomodarse, a lo sumo cerca de su propio largo. En BIG CITY sigue la calzada (`streets::aim`) y los vehículos largos prefieren rodear la manzana; en los demás mapas usa los caminos de los soldados y `open_way` elige por dónde cabe.
+- Cámara al volante: arranca detrás del vehículo y queda donde la deja el jugador; vuelve a los 2 s (`LOOK_HOLD`) solo en marcha.
 - Los enemigos con fusil disparan a través de los autos manejados; las balas propias sí se frenan en ellos. Los caminos siguen tratando como ocupado el lugar de un auto que se fue.
 - Rendimiento sin cambio medible: BIG CITY quieto, 1280x720, `--novsync`, dos corridas de 10 s por versión. TOASTER 136 y 117 FPS antes, 145 y 107 después; PHOTOREAL 60 y 80 antes, 73 y 92 después.
 - Los otros 12 mapas y laboratorios dan capturas idénticas (24 de 24).
