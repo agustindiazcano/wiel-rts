@@ -2,6 +2,12 @@
 
 > **Last updated**: 2026-12-24 (ART)
 
+## CPU Assist (local branches `feat/cpu-assist`)
+- The game uses the optional `cpu-assist` feature with the local engine in `../engine-test` (renderer commit `c4982fd`). The regular build still uses v0.1.3. See [build and measurements](docs/CPU_ASSIST.md).
+- OFF, AUTO and ON in the pause menu and sandbox. Only BIG CITY and BIG CITY (DESERTED) provide opaque panels. No change to resolution, simulation or shadow selection.
+- All-target checks passed with both engines. With assist enabled, 194 game tests passed and one lab cost benchmark was ignored. Engine tests passed (35). The web crate checked for wasm32 without a JS API change.
+- UHD 620 windowed results were mixed. All 16 screenshot pairs matched. Keep OFF as default. Next evaluate moving views and reduce CPU cost before considering publication.
+
 ## Everything in English (2026-12-24, branch `feat/english-text`)
 - The text of the game that was in Spanish is now in English: captions of LV-2 and FORTRESS ISLAND, vehicle, mission and construction HUD, vehicle names and TOWN signs. Only text changed, not logic.
 - All the documentation was translated, and `CONTROLES.md` is now `CONTROLS.md`. The rule is in `AGENTS.md` ("Language").
