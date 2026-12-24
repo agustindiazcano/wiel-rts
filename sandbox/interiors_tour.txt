@@ -1,0 +1,78 @@
+# BIG CITY: windows, doors, insides and the squad on a roof, in both graphics modes.
+# Run it with --maps and an empty folder. `sites` lists the buildings around the player.
+fixeddt 0.0166
+god on
+hud off
+map bigcity
+traffic off
+crowd off
+tod day
+skip
+wait 1
+cam pose 60 5 97 53 6 82
+frames 3
+screenshot sandbox/out/inside_01_street.png
+gfx photoreal
+frames 3
+screenshot sandbox/out/inside_02_street_photoreal.png
+cam pose 52 8 92 56 9 81
+frames 3
+screenshot sandbox/out/inside_03_windows_photoreal.png
+gfx toaster
+frames 3
+screenshot sandbox/out/inside_04_windows.png
+cam pose 44 30 100 17 50 62
+frames 3
+screenshot sandbox/out/inside_05_tower.png
+cam tactical
+enter 468 0
+cam pose 49 2.0 80 59 1.2 70
+frames 5
+screenshot sandbox/out/inside_06_shop.png
+enter 468 2
+cam pose 59.5 9.9 80 50 8.6 70
+frames 5
+screenshot sandbox/out/inside_07_flat.png
+cam pose 57 9.7 77 58 9.3 90
+frames 5
+screenshot sandbox/out/inside_08_flat_window.png
+enter 469 4
+cam pose 82 18.3 80 66 17 66
+frames 5
+screenshot sandbox/out/inside_09_office.png
+gfx photoreal
+frames 5
+screenshot sandbox/out/inside_10_office_photoreal.png
+gfx toaster
+enter 464 0
+cam pose 14 2.8 66 -8 1.8 80
+frames 5
+screenshot sandbox/out/inside_11_lobby.png
+hud on
+cam free
+cam fps
+frames 5
+screenshot sandbox/out/inside_12_lift.png
+cam tactical
+tp 54 90
+wait 2
+select all
+roof 468
+wait 22
+sites 2
+cam command
+wait 1
+screenshot sandbox/out/inside_13_roof_command.png
+hud off
+cam pose 66 26 98 54 18 78
+frames 3
+screenshot sandbox/out/inside_14_roof.png
+tod night
+cam pose 60 5 97 53 6 82
+frames 3
+screenshot sandbox/out/inside_15_night.png
+gfx photoreal
+frames 3
+screenshot sandbox/out/inside_16_night_photoreal.png
+stats
+quit

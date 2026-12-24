@@ -48,7 +48,8 @@ pub fn lift_dark(l: &mut Lighting) {
 
 fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
     match map_id {
-        MapId::EarthOutpost | MapId::PhysicsLab => match time_of_day {
+        // The maps made in the editor have their own light, see `custom::Plan::look`.
+        MapId::EarthOutpost | MapId::PhysicsLab | MapId::Custom => match time_of_day {
             TimeOfDay::Day => Lighting {
                 sun_dir: Vec3::new(0.55, 0.78, 0.30).normalize(),
                 sun_color: [1.05, 0.96, 0.82],

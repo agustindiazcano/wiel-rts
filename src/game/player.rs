@@ -5,11 +5,10 @@ use winit::keyboard::KeyCode;
 use wiel_engine::camera::TacticalCamera;
 use wiel_engine::input::InputState;
 use crate::game::models::terrain_height;
-use crate::game::models::town::STOREY;
-use crate::game::world::town::Town;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
+use crate::game::items;
 use crate::game::allies::{squad_tint, Ally, Kit, Role, STRIKE_TIME};
 use crate::game::munitions::Round;
 use crate::game::soldier::{self, Offhand, Outfit, SoldierPose};
@@ -109,8 +108,10 @@ pub struct Player {
     /// The pose on its way to `stance`.
     crouch: f32,
     prone: f32,
-    /// Hand grenades left.
-    pub grenades: u32,
+    /// Carries too much to run, and how much it slows down.
+    pub burdened: bool,
+    /// The trigger was pulled in the last update without anything left to fire.
+    pub dry: bool,
     /// Move of the left hand and how far along it is.
     offhand: Option<(Offhand, f32)>,
     offhand_cooldown: f32,
@@ -163,7 +164,6 @@ impl Player {
     /// Seconds with the key down that tell climbing from a jump.
     const GRAB_HOLD: f32 = 0.16;
     const CLIMB_COST: f32 = 6.0;
-    pub const START_GRENADES: u32 = 3;
     pub const MAX_GRENADES: u32 = 6;
     pub const MELEE_DAMAGE: f32 = 40.0;
     const THROW_TIME: f32 = 0.45;
@@ -211,7 +211,8 @@ impl Player {
             stance: Stance::Standing,
             crouch: 0.0,
             prone: 0.0,
-            grenades: Self::START_GRENADES,
+            burdened: false,
+            dry: false,
             offhand: None,
             offhand_cooldown: 0.0,
             alive: true,
@@ -262,7 +263,7 @@ impl Player {
         self.dash_cooldown = 0.0;
         self.dash_dir = Vec2::Y;
         self.land();
-        self.grenades = Self::START_GRENADES;
+        (self.burdened, self.dry) = (false, false);
         self.offhand = None;
         self.offhand_cooldown = 0.0;
         self.alive = true;
@@ -294,11 +295,7 @@ impl Player {
     }
 
     fn own_weapon(&self) -> WeaponKind {
-        use WeaponKind::*;
-        let bullets = |w: WeaponKind| w.stats().round.is_none() && !w.stats().is_flame;
-        let best = [M249, AssaultRifle, Smg, Shotgun, Sniper, Revolver, Pistol, Mg42, Bar, Garand, Thompson, CarbineM1, Springfield, TrenchGun, Kar98, Mp40, Colt];
-        let best = best.into_iter().find(|&w| self.inventory.is_owned(w)).unwrap_or(Pistol);
-        if bullets(self.inventory.active) { self.inventory.active } else { best }
+        self.inventory.best_for_squad().unwrap_or(self.inventory.active)
     }
 
     /// Changes places with a soldier of the squad: body, health and weapons. Gold, experience and
@@ -306,20 +303,19 @@ impl Player {
     pub fn trade_places(&mut self, a: &mut Ally) {
         let mut left = Ally::new(self.role.unwrap_or(Role::Rifleman), self.position, self.yaw, a.formation_angle);
         (left.hp, left.max_hp, left.weapon, left.outfit) = (self.hp, self.max_hp, self.own_weapon(), self.outfit);
-        left.ammo = self.inventory.ammo[left.weapon.index()];
+        left.ammo = self.inventory.rounds(left.weapon);
         left.reload = if left.weapon == self.inventory.active { self.reload_timer } else { 0.0 };
         left.stance = self.stance;
         left.light = self.light == Some(true);
         left.lift = self.height;
-        left.kit = Some(Kit { inventory: self.inventory, grenades: self.grenades, role: self.role });
-        let took = std::mem::replace(a, left);
+        left.kit = Kit { inventory: self.inventory, role: self.role };
+        left.repack();
+        let mut took = std::mem::replace(a, left);
+        took.stow();
 
-        let mut kit = took.kit.unwrap_or_else(|| {
-            Kit { inventory: Inventory::with(took.weapon), grenades: Self::START_GRENADES, role: Some(took.role) }
-        });
-        kit.inventory.ammo[took.weapon.index()] = took.ammo;
+        let kit = took.kit;
         (self.position, self.yaw, self.hp, self.max_hp, self.outfit) = (took.pos, took.yaw, took.hp, took.max_hp, took.outfit);
-        (self.inventory, self.grenades, self.role) = (kit.inventory, kit.grenades, kit.role);
+        (self.inventory, self.role) = (kit.inventory, kit.role);
         let stats = self.inventory.active_stats();
         (self.ammo, self.max_ammo, self.reload_duration) = (self.inventory.active_ammo(), stats.mag, stats.reload_time);
         // A reload under way goes on in the same hands.
@@ -430,7 +426,7 @@ impl Player {
     /// Puts the player on some floor.
     pub fn stand_at(&mut self, feet: Vec3) {
         self.land();
-        (self.position, self.height) = (Vec2::new(feet.x, feet.z), feet.y);
+        (self.position, self.height) = (Vec2::new(feet.x, feet.z), feet.y - terrain_height(feet.x, feet.z));
     }
 
     /// Back on the ground at once, as when boarding a vehicle.
@@ -484,9 +480,8 @@ impl Player {
 
     /// Takes a grenade out of the belt, if any is left.
     pub fn throw_grenade(&mut self) -> bool {
-        let thrown = self.grenades > 0 && self.use_offhand(Offhand::Grenade, Self::THROW_TIME, 0.3);
-        self.grenades -= thrown as u32;
-        thrown
+        let thrown = self.inventory.grenades() > 0 && self.use_offhand(Offhand::Grenade, Self::THROW_TIME, 0.3);
+        thrown && self.inventory.use_grenade()
     }
 
     fn jump(&mut self) {
@@ -572,8 +567,8 @@ impl Player {
             self.height = new.y - terrain_height(self.position.x, self.position.y);
         }
         let feet = terrain_height(self.position.x, self.position.y) + self.height;
-        if let Some(town) = &world.town {
-            return self.travel_floors(dt, next, feet, world, town);
+        if world.town.is_some() || world.indoors(Vec3::new(next.x, feet, next.y)) || world.indoors(self.feet()) {
+            return self.travel_floors(dt, next, feet, world);
         }
         if !self.airborne && self.height <= 0.0 {
             self.position = world.leave_hulls(world.resolve_circle(next, self.radius), self.radius, feet);
@@ -605,35 +600,35 @@ impl Player {
         }
     }
 
-    /// `travel` between the floors of TOWN, whose ground is at 0: up steps and flights of stairs, under
-    /// ceilings, and down when it walks off an edge.
-    fn travel_floors(&mut self, dt: f32, next: Vec2, feet: f32, world: &World, town: &Town) {
+    /// `travel` between the floors of a building: up steps and flights of stairs, under ceilings, and
+    /// down when it walks off an edge.
+    fn travel_floors(&mut self, dt: f32, next: Vec2, feet: f32, world: &World) {
         let low = feet + 0.05;
         self.position = world.leave_hulls(world.settle(next, self.radius, feet), self.radius, low);
         let roof = world.hull_roof(self.position, low);
-        let ground = town.floor(self.position, feet).max(world.support(self.position, low));
+        let base = terrain_height(self.position.x, self.position.y);
+        let ground = world.rest(Vec3::new(self.position.x, feet, self.position.y)).max(world.support(self.position, low));
         let support = roof.map_or(ground, |r| r.1.max(ground));
         let perch = roof.filter(|r| r.1 >= ground).map(|r| r.0);
         if self.airborne {
             self.climb -= Self::GRAVITY * dt;
             let mut feet = feet + self.climb * dt;
             // The head stops at the ceiling.
-            if let Some((_, k)) = town.inside(Vec3::new(self.position.x, feet, self.position.y)) {
-                let most = (k + 1) as f32 * STOREY - 1.95;
+            if let Some(most) = world.ceiling(self.position, feet) {
                 if feet > most && self.climb > 0.0 {
                     (feet, self.climb) = (most, 0.0);
                 }
             }
             if self.climb <= 0.0 && feet <= support {
                 self.land();
-                (self.height, self.perch) = (support, perch);
+                (self.height, self.perch) = (support - base, perch);
             } else {
-                self.height = feet.max(0.0);
+                self.height = (feet - base).max(0.0);
             }
         } else if support < feet - 0.30 {
-            (self.takeoff, self.airborne, self.climb, self.height) = (feet, true, 0.0, feet);
+            (self.takeoff, self.airborne, self.climb, self.height) = (feet, true, 0.0, feet - base);
         } else {
-            (self.height, self.perch) = (support, perch);
+            (self.height, self.perch) = (support - base, perch);
         }
     }
 
@@ -650,6 +645,8 @@ impl Player {
     ) -> Option<ShotFired> {
         let aim = drive.map_or(aim, |d| d.aim);
         let trigger = drive.map_or(input.left_down, |d| d.fire);
+        self.dry = false;
+        self.burdened = self.inventory.pack.weight() > items::CARRY;
         self.hit_flash = (self.hit_flash - dt * 4.5).max(0.0);
         self.muzzle_flash = (self.muzzle_flash - dt * 16.0).max(0.0);
         self.recoil = (self.recoil - dt * 2.6).max(0.0);
@@ -724,7 +721,7 @@ impl Player {
             self.reload_timer -= dt;
             if self.reload_timer <= 0.0 {
                 self.reload_timer = 0.0;
-                self.inventory.refill_active();
+                self.inventory.reload();
                 self.ammo = self.inventory.active_ammo();
             }
         }
@@ -732,7 +729,7 @@ impl Player {
         // Manual reload trigger
         if input.is_key_just_pressed(KeyCode::KeyR)
             && self.reload_timer <= 0.0
-            && self.ammo < self.max_ammo
+            && self.inventory.can_reload()
         {
             self.reload_timer = self.reload_duration;
         }
@@ -784,6 +781,7 @@ impl Player {
             && !matches!(world.map_id, MapId::PhysicsLab | MapId::WaterLab)
             && self.dash_cooldown <= 0.0
             && self.stamina >= Self::DASH_COST
+            && !self.burdened
         {
             self.stance = Stance::Standing;
             self.dash_timer = Self::DASH_DURATION;
@@ -808,7 +806,7 @@ impl Player {
             self.is_sprinting = false;
             self.velocity = self.dash_dir * Self::DASH_SPEED;
         } else {
-            let can_sprint = wants_sprint && self.stamina > 2.0 && self.sights < 0.5;
+            let can_sprint = wants_sprint && self.stamina > 2.0 && self.sights < 0.5 && !self.burdened;
             self.is_sprinting = can_sprint;
             let target_speed = if can_sprint {
                 self.stamina = (self.stamina - 24.0 * dt).max(0.0);
@@ -824,6 +822,7 @@ impl Player {
             };
             // The rotary gun weighs, and more while it turns
             let load = if self.inventory.active == WeaponKind::Gatling { 0.84 - 0.30 * self.spin } else { 1.0 };
+            let load = if self.burdened { load * items::BURDENED } else { load };
             let target_vel = move_input * target_speed * load * (1.0 - 0.45 * self.sights);
             let accel = 1.0 - (if self.airborne { -5.0 } else { -18.0 } * dt).exp();
             self.velocity = self.velocity.lerp(target_vel, accel);
@@ -862,7 +861,15 @@ impl Player {
         if trigger && ready && self.fire_cooldown <= 0.0 && self.reload_timer <= 0.0 {
             if !self.inventory.consume_ammo() {
                 self.ammo = 0;
-                self.reload_timer = self.reload_duration;
+                if self.inventory.can_reload() {
+                    self.reload_timer = self.reload_duration;
+                } else {
+                    (self.dry, self.fire_cooldown) = (true, 0.45);
+                    // Nobody chooses for it in the command view.
+                    if let Some(w) = self.inventory.loaded_weapon().filter(|_| drive.is_some()) {
+                        self.equip_weapon(w);
+                    }
+                }
                 return None;
             }
 
@@ -872,7 +879,7 @@ impl Player {
             self.recoil = (self.recoil + 0.24).min(1.0);
             self.recoil_kick = 1.0;
 
-            if self.ammo == 0 {
+            if self.ammo == 0 && self.inventory.can_reload() {
                 self.reload_timer = self.reload_duration;
             }
 
@@ -1223,7 +1230,7 @@ mod tests {
             thrown += p.throw_grenade() as u32;
             walk(&mut p, &world, &camera, Vec2::ZERO);
         }
-        assert_eq!((thrown, p.grenades), (Player::START_GRENADES, 0));
+        assert_eq!((thrown, p.inventory.grenades()), (3, 0));
         assert!(p.melee());
     }
 

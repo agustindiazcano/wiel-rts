@@ -1,7 +1,8 @@
 use crate::game::ids::{MapId, MeshId};
+use crate::game::items::{Item, ItemKind, Pack};
 use crate::game::munitions::Round;
 
-#[repr(usize)]
+#[repr(u8)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum WeaponKind {
     Pistol = 0,
@@ -143,6 +144,12 @@ impl WeaponKind {
 
     pub fn index(self) -> usize {
         self as usize
+    }
+
+    /// Neither flames nor anything that explodes.
+    pub fn fires_bullets(self) -> bool {
+        let stats = self.stats();
+        stats.round.is_none() && !stats.is_flame
     }
 
     /// Held with both hands on the grip instead of against the shoulder.
@@ -821,28 +828,25 @@ impl WeaponKind {
     }
 }
 
+/// What a unit carries and which of its weapons is in its hands.
 #[derive(Copy, Clone, Debug)]
 pub struct Inventory {
-    pub owned: [bool; WeaponKind::COUNT],
-    pub ammo: [u32; WeaponKind::COUNT],
+    pub pack: Pack,
     pub active: WeaponKind,
 }
 
 impl Inventory {
+    /// Magazines that come with a new weapon, and those that the free supplies fill up to.
+    pub const SPARE_MAGS: u32 = 3;
+    pub const FULL_MAGS: u32 = 8;
+
+    /// A pistol and what everybody carries.
     pub fn new() -> Self {
-        let mut owned = [false; WeaponKind::COUNT];
-        owned[WeaponKind::Pistol.index()] = true;
-
-        let mut ammo = [0u32; WeaponKind::COUNT];
-        for w in WeaponKind::ALL {
-            ammo[w.index()] = w.stats().mag;
-        }
-
-        Self {
-            owned,
-            ammo,
-            active: WeaponKind::Pistol,
-        }
+        let mut inv = Self { pack: Pack::default(), active: WeaponKind::Pistol };
+        inv.unlock_and_equip(WeaponKind::Pistol);
+        inv.stock(WeaponKind::Pistol, 3);
+        inv.add_common();
+        inv
     }
 
     pub fn reset(&mut self) {
@@ -851,33 +855,52 @@ impl Inventory {
 
     /// `weapon` in the hands, with the handgun of its time on the belt.
     pub fn with(weapon: WeaponKind) -> Self {
-        let mut inv = Self::new();
-        if weapon.is_1944() {
-            inv.owned[WeaponKind::Pistol.index()] = false;
-            inv.owned[WeaponKind::Colt.index()] = true;
-        }
+        let handgun = if weapon.is_1944() { WeaponKind::Colt } else { WeaponKind::Pistol };
+        let mut inv = Self { pack: Pack::default(), active: handgun };
         inv.unlock_and_equip(weapon);
+        inv.stock(weapon, 2);
+        if weapon != handgun {
+            inv.pack.add(Item::new(ItemKind::Weapon(handgun)));
+            inv.stock(handgun, 2);
+        }
+        inv.add_common();
         inv
     }
 
-    pub fn is_owned(&self, w: WeaponKind) -> bool {
-        self.owned[w.index()]
+    fn add_common(&mut self) {
+        for kind in [ItemKind::Grenade, ItemKind::Grenade, ItemKind::Grenade, ItemKind::Bandage, ItemKind::Bandage] {
+            self.pack.add(Item::new(kind));
+        }
     }
 
+    pub fn is_owned(&self, w: WeaponKind) -> bool {
+        self.pack.find(ItemKind::Weapon(w)).is_some()
+    }
+
+    /// Weapon `w` loaded and in the hands, with spare magazines if they fit. In a full backpack it
+    /// takes the place of something else.
     pub fn unlock_and_equip(&mut self, w: WeaponKind) {
-        let idx = w.index();
-        self.owned[idx] = true;
-        self.ammo[idx] = w.stats().mag;
+        let kind = ItemKind::Weapon(w);
+        if !self.is_owned(w) {
+            while !self.pack.add(Item::new(kind)) {
+                // The biggest thing that is not a weapon goes first.
+                let area = |i: &Item| i.kind.size().0 as u32 * i.kind.size().1 as u32;
+                let least = self.pack.items().iter().enumerate().max_by_key(|(_, i)| (!i.kind.is_weapon(), area(i)));
+                let Some((k, _)) = least else { return };
+                self.pack.remove(k);
+            }
+            self.stock(w, Self::SPARE_MAGS);
+        }
         self.active = w;
+        self.refill_active();
     }
 
     pub fn equip(&mut self, w: WeaponKind) -> bool {
-        if self.is_owned(w) {
+        let owned = self.is_owned(w);
+        if owned {
             self.active = w;
-            true
-        } else {
-            false
         }
+        owned
     }
 
     /// Takes out a weapon of key `digit`; the next one of that key if one is already in hand.
@@ -890,32 +913,164 @@ impl Inventory {
         mine.next()
     }
 
+    /// Weapon for a soldier that nobody controls: the squad only fires bullets.
+    pub fn best_for_squad(&self) -> Option<WeaponKind> {
+        use WeaponKind::*;
+        const BEST: [WeaponKind; 20] = [
+            M249, AssaultRifle, Smg, Shotgun, Sniper, Mg42, Bar, Garand, Thompson, CarbineM1, Springfield, Kar98Scope, TrenchGun, Kar98, Mp40,
+            Gatling, Revolver, Pistol, Colt, Luger,
+        ];
+        if self.is_owned(self.active) && self.active.fires_bullets() {
+            return Some(self.active);
+        }
+        BEST.into_iter().find(|&w| self.is_owned(w))
+    }
+
+    /// The first weapon with something to fire, in the backpack too.
+    pub fn loaded_weapon(&self) -> Option<WeaponKind> {
+        WeaponKind::ALL.into_iter().filter(|&w| self.rounds(w) > 0 || self.is_owned(w) && self.pack.best_mag(w).is_some()).max_by(|a, b| a.stats().damage.total_cmp(&b.stats().damage))
+    }
+
     pub fn active_stats(&self) -> WeaponStats {
         self.active.stats()
     }
 
-    pub fn active_ammo(&self) -> u32 {
-        self.ammo[self.active.index()]
+    /// Rounds loaded in weapon `w`, 0 if it is not here.
+    pub fn rounds(&self, w: WeaponKind) -> u32 {
+        self.pack.find(ItemKind::Weapon(w)).map_or(0, |k| self.pack.items()[k].count as u32)
     }
 
-    pub fn consume_ammo(&mut self) -> bool {
-        let idx = self.active.index();
-        if self.ammo[idx] > 0 {
-            self.ammo[idx] -= 1;
-            true
-        } else {
-            false
+    pub fn load(&mut self, w: WeaponKind, rounds: u32) {
+        if let Some(k) = self.pack.find(ItemKind::Weapon(w)) {
+            self.pack.item_mut(k).count = rounds as u16;
         }
     }
 
+    pub fn active_ammo(&self) -> u32 {
+        self.rounds(self.active)
+    }
+
+    pub fn consume_ammo(&mut self) -> bool {
+        let left = self.active_ammo();
+        if left > 0 {
+            self.load(self.active, left - 1);
+        }
+        left > 0
+    }
+
     pub fn refill_active(&mut self) {
-        let idx = self.active.index();
-        self.ammo[idx] = self.active.stats().mag;
+        self.load(self.active, self.active.stats().mag);
+    }
+
+    /// Magazines left for the weapon in hand.
+    pub fn mags(&self) -> u32 {
+        self.pack.count(ItemKind::mag_of(self.active))
+    }
+
+    /// Whether there is a magazine with more rounds than the one in the weapon.
+    pub fn can_reload(&self) -> bool {
+        self.pack.best_mag(self.active).is_some_and(|k| self.pack.items()[k].count as u32 > self.active_ammo())
+    }
+
+    /// Changes the magazine for the fullest one. What was left in the old one stays in the backpack.
+    pub fn reload(&mut self) {
+        if !self.can_reload() {
+            return;
+        }
+        if let Some(k) = self.pack.best_mag(self.active) {
+            let old = self.active_ammo() as u16;
+            let fresh = self.pack.items()[k].count;
+            if old > 0 {
+                self.pack.item_mut(k).count = old;
+            } else {
+                self.pack.remove(k);
+            }
+            self.load(self.active, fresh as u32);
+        }
+    }
+
+    /// Adds up to `n` full magazines for `w`. Returns how many fit.
+    pub fn stock(&mut self, w: WeaponKind, n: u32) -> u32 {
+        (0..n).take_while(|_| self.pack.add(Item::new(ItemKind::mag_of(w)))).count() as u32
+    }
+
+    /// Free supplies: magazines for the weapon in hand, up to `FULL_MAGS`.
+    pub fn resupply(&mut self, n: u32) {
+        self.stock(self.active, n.min(Self::FULL_MAGS.saturating_sub(self.mags())));
+    }
+
+    pub fn grenades(&self) -> u32 {
+        self.pack.count(ItemKind::Grenade)
+    }
+
+    /// Adds up to `n` grenades without going over `most`. Returns how many it added.
+    pub fn add_grenades(&mut self, n: u32, most: u32) -> u32 {
+        let n = n.min(most.saturating_sub(self.grenades()));
+        (0..n).take_while(|_| self.pack.add(Item::new(ItemKind::Grenade))).count() as u32
+    }
+
+    pub fn use_grenade(&mut self) -> bool {
+        let k = self.pack.find(ItemKind::Grenade);
+        if let Some(k) = k {
+            self.pack.remove(k);
+        }
+        k.is_some()
     }
 }
 
 impl Default for Inventory {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reloading_spends_magazines_and_keeps_the_rounds_left() {
+        let mut inv = Inventory::new();
+        assert_eq!((inv.active_ammo(), inv.mags()), (15, 6));
+        assert!(!inv.can_reload(), "with a full magazine");
+        for _ in 0..5 {
+            assert!(inv.consume_ammo());
+        }
+        inv.reload();
+        assert_eq!((inv.active_ammo(), inv.mags()), (15, 6), "the one with 10 rounds stays");
+        let mut fired = 0;
+        loop {
+            while inv.consume_ammo() {
+                fired += 1;
+            }
+            if !inv.can_reload() {
+                break;
+            }
+            inv.reload();
+        }
+        assert_eq!(fired, 15 * 6 + 10, "no round is lost or made up");
+        assert_eq!((inv.active_ammo(), inv.mags()), (0, 0));
+        inv.reload();
+        assert_eq!(inv.active_ammo(), 0);
+    }
+
+    #[test]
+    fn every_loadout_is_whole_and_light_enough() {
+        for w in WeaponKind::ALL {
+            let inv = Inventory::with(w);
+            assert!(inv.active == w && inv.active_ammo() == w.stats().mag && inv.grenades() == 3 && inv.mags() >= 2, "{w:?} {} {}", inv.grenades(), inv.mags());
+        }
+        for w in [WeaponKind::M249, WeaponKind::AssaultRifle, WeaponKind::Smg, WeaponKind::Garand, WeaponKind::Bar] {
+            assert!(Inventory::with(w).pack.weight() < crate::game::items::CARRY, "{w:?}");
+        }
+    }
+
+    #[test]
+    fn a_weapon_always_finds_a_place() {
+        let mut inv = Inventory::new();
+        for w in WeaponKind::ALL {
+            inv.unlock_and_equip(w);
+            assert!(inv.is_owned(w) && inv.active == w && inv.active_ammo() == w.stats().mag);
+        }
     }
 }

@@ -1,0 +1,32 @@
+# BIG CITY: frame time in a street, inside a flat and an office, in one session.
+# Run with: --novsync --mute --size 1280x720 --gpu-timing --maps EMPTY_FOLDER --exit-after-script
+god on
+map bigcity
+traffic off
+crowd off
+tod day
+skip
+cam pose 60 5 97 53 6 82
+wait 2
+bench 4
+enter 468 2
+cam pose 59.5 9.9 80 50 8.6 70
+wait 1
+bench 4
+enter 469 4
+cam pose 82 18.3 80 66 17 66
+wait 1
+bench 4
+gfx photoreal
+cam pose 60 5 97 53 6 82
+wait 1
+bench 4
+enter 468 2
+cam pose 59.5 9.9 80 50 8.6 70
+wait 1
+bench 4
+enter 469 4
+cam pose 82 18.3 80 66 17 66
+wait 1
+bench 4
+quit

@@ -15,6 +15,8 @@ You need [Rust](https://www.rust-lang.org/), a C++ compiler (on Windows, the Vis
 
 Maps: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (the same city, deserted), `town`, `desert` (RED MESA), `terraformation`, `hiveworld` (from the hangar of a spaceship to a procedural alien planet) and `dday` (OMAHA BEACH). You can also choose them from `Esc` → `SELECT MAP`. `lab` and `waterlab` open the physics and water labs (`Esc` → `LABS`).
 
+You can also make your own: `Esc` → `MY MAPS` creates a map with the size, terrain and ground you choose, and the editor changes its relief, water, textures, sky, light, weather, season and units.
+
 ## Controls
 | Action | Control |
 |---|---|

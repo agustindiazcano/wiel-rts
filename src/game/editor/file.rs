@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use glam::{Vec2, Vec3};
 
 use super::palette::kit;
+use crate::game::custom::owns;
 use crate::game::ids::MapId;
 use crate::game::world::{Kit, StaticProp, World};
 
@@ -55,7 +56,21 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
         MapId::Desert => "desert.txt",
         MapId::Terraformation => "terraformation.txt",
         MapId::HiveWorld => "hiveworld.txt",
+        MapId::Custom => "custom.txt",
     })
+}
+
+/// File of one of the maps made in the editor.
+pub fn slot_path(dir: &Path, slot: usize) -> PathBuf {
+    dir.join(format!("custom{}.txt", slot + 1))
+}
+
+/// File of the map that is loaded.
+pub fn place(dir: &Path, world: &World) -> PathBuf {
+    match &world.made {
+        Some(m) => slot_path(dir, m.slot),
+        None => path(dir, world.map_id),
+    }
 }
 
 /// Changes when the generated map gains, loses or reorders props: indices then mean something else.
@@ -74,6 +89,9 @@ pub fn write(world: &World, sources: &[Source]) -> String {
     let generated = World::generate(world.map_id);
     let original = &generated.props;
     let mut out = format!("# Wiel RTS map changes\nbase {:x}\n", fingerprint(original));
+    if let Some(made) = &world.made {
+        made.write(&mut out);
+    }
     for (i, (now, was)) in world.props.iter().zip(original).enumerate() {
         if generated.locked(i) || now.transform == was.transform {
             continue;
@@ -112,6 +130,9 @@ pub fn apply(text: &str, world: &mut World) -> Loaded {
         let words: Vec<&str> = line.split_whitespace().collect();
         if let ["base", hash] = words[..] {
             same_base = hash == format!("{:x}", fingerprint(&original));
+            continue;
+        }
+        if world.made.is_some() && owns(words[0]) {
             continue;
         }
         if change(&words, world, &original, same_base, &mut loaded.sources).is_some() {

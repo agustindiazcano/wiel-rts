@@ -1,18 +1,20 @@
 use winit::keyboard::KeyCode;
 
-use wiel_engine::font::{draw_text, draw_text_centered, measure_width};
+use wiel_engine::font::{draw_text, draw_text_centered, measure_width, StackText};
 use wiel_engine::input::InputState;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::{GraphicsMode, TimeOfDay};
+use crate::game::custom::{Recipe, SLOTS};
 use crate::game::ids::MapId;
 use crate::game::CpuAssist;
 
-const ITEM_COUNT: usize = 9 + cfg!(feature = "cpu-assist") as usize;
+const ITEM_COUNT: usize = 10 + cfg!(feature = "cpu-assist") as usize;
 const EXIT_INDEX: usize = ITEM_COUNT - 1;
 const ASSIST_INDEX: usize = if cfg!(feature = "cpu-assist") { 2 } else { usize::MAX };
-const TIME_INDEX: usize = ITEM_COUNT - 7;
-const SOUND_INDEX: usize = ITEM_COUNT - 6;
-pub(super) const MAP_INDEX: usize = ITEM_COUNT - 5;
+const TIME_INDEX: usize = ITEM_COUNT - 8;
+const SOUND_INDEX: usize = ITEM_COUNT - 7;
+pub(super) const MAP_INDEX: usize = ITEM_COUNT - 6;
+const MADE_INDEX: usize = ITEM_COUNT - 5;
 const LABS_INDEX: usize = ITEM_COUNT - 4;
 const EDITOR_INDEX: usize = ITEM_COUNT - 3;
 const RESTART_INDEX: usize = ITEM_COUNT - 2;
@@ -24,10 +26,10 @@ const PANEL_X: f32 = 0.5 - PANEL_W * 0.5;
 const PANEL_Y: f32 = 0.094;
 
 const BTN_W: f32 = 0.46;
-const BTN_H: f32 = if ITEM_COUNT == 10 { 0.045 } else { 0.050 };
+const BTN_H: f32 = if ITEM_COUNT == 11 { 0.042 } else { 0.045 };
 const BTN_X: f32 = 0.5 - BTN_W * 0.5;
-const BTN_START_Y: f32 = if ITEM_COUNT == 10 { 0.215 } else { 0.245 };
-const BTN_STEP_Y: f32 = if ITEM_COUNT == 10 { 0.054 } else { 0.059 };
+const BTN_START_Y: f32 = if ITEM_COUNT == 11 { 0.212 } else { 0.215 };
+const BTN_STEP_Y: f32 = if ITEM_COUNT == 11 { 0.050 } else { 0.054 };
 
 /// Maps on screen at once; the button to go back takes the last row.
 const MAP_ROWS: usize = ITEM_COUNT - 1;
@@ -72,12 +74,72 @@ impl MapList {
     }
 }
 
+/// Maps made in the editor, open over the menu.
+#[derive(Copy, Clone, Debug, PartialEq, Default)]
+pub struct Workshop {
+    pub selected: usize,
+    /// Map that was chosen in the list.
+    slot: Option<usize>,
+    /// The new map, while it is being chosen.
+    draft: Option<Recipe>,
+}
+
+/// Rows of a new map before CREATE.
+const CHOICES: usize = 4;
+
+impl Workshop {
+    /// Buttons, with BACK at the end.
+    fn rows(&self) -> usize {
+        match (self.slot, self.draft) {
+            (None, _) => SLOTS + 1,
+            (Some(_), None) => 4,
+            (Some(_), Some(_)) => CHOICES + 2,
+        }
+    }
+
+    /// Changes the choice under the cursor. `false` if it is not a choice.
+    fn turn(&mut self, back: bool) -> bool {
+        let Some(r) = self.draft.as_mut().filter(|_| self.selected < CHOICES) else { return false };
+        match self.selected {
+            0 => r.size = r.size.next(back),
+            1 => r.shape = r.shape.next(back),
+            2 => r.ground = r.ground.next(back),
+            _ => r.seed = (r.seed + if back { 98 } else { 0 }) % 99 + 1,
+        }
+        true
+    }
+
+    fn label(&self, row: usize, made: &[Option<Recipe>; SLOTS], out: &mut StackText<64>) {
+        use std::fmt::Write;
+        let _ = match (self.slot, self.draft) {
+            _ if row + 1 == self.rows() => write!(out, "BACK"),
+            (None, _) => match made[row] {
+                Some(r) => write!(out, "{}  {} {}, {}", row + 1, r.size.label(), r.shape.label(), r.ground.label()),
+                None => write!(out, "{}  NEW MAP", row + 1),
+            },
+            (Some(_), None) => write!(out, "{}", ["PLAY", "EDIT", "START OVER WITH A NEW MAP"][row.min(2)]),
+            (Some(_), Some(r)) => match row {
+                0 => write!(out, "SIZE: {}  ({:.0} M)", r.size.label(), r.size.arena() * 2.0),
+                1 => write!(out, "TERRAIN: {}", r.shape.label()),
+                2 => write!(out, "GROUND: {}", r.ground.label()),
+                3 => write!(out, "VARIANT: {}", r.seed),
+                _ => write!(out, "CREATE AND EDIT"),
+            },
+        };
+    }
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum MenuAction {
     None,
     Resume,
     Restart,
     ChangeMap(MapId),
+    /// One of the maps made in the editor.
+    PlayMade(usize),
+    EditMade(usize),
+    /// A new map in that place.
+    CreateMade(usize, Recipe),
     CycleAssist { forward: bool },
     /// Opens or closes the map editor.
     ToggleEditor,
@@ -99,6 +161,12 @@ pub struct PauseMenu {
     pub editing: bool,
     /// The list of maps, while it is open.
     pub maps: Option<MapList>,
+    /// The maps made in the editor, while their list is open.
+    pub workshop: Option<Workshop>,
+    /// What is saved in each place.
+    pub made: [Option<Recipe>; SLOTS],
+    /// The one that is loaded.
+    pub made_here: Option<usize>,
     /// Shown in place of the hint until the menu opens again.
     pub warning: &'static str,
 }
@@ -121,6 +189,9 @@ impl PauseMenu {
             muted: std::env::args().any(|a| a == "--mute"),
             editing: false,
             maps: None,
+            workshop: None,
+            made: [None; SLOTS],
+            made_here: None,
             warning: "",
         }
     }
@@ -140,6 +211,10 @@ impl PauseMenu {
     /// goes back to the menu.
     pub fn toggle(&mut self) {
         self.warning = "";
+        if let Some(w) = self.workshop.take().filter(|_| self.open) {
+            self.workshop = Self::step_back(w);
+            return;
+        }
         if self.maps.take().is_some() && self.open {
             return;
         }
@@ -149,7 +224,69 @@ impl PauseMenu {
 
     /// What changes when the player moves around the menu, for the click.
     pub fn focus(&self) -> (usize, u8, bool, Option<usize>) {
-        (self.selected, self.volume, self.muted, self.maps.map(|m| m.selected))
+        (self.selected, self.volume, self.muted, self.maps.map(|m| m.selected).or(self.workshop.map(|w| w.selected)))
+    }
+
+    /// Out of a page of the maps made here: to their list, or to the menu.
+    fn step_back(w: Workshop) -> Option<Workshop> {
+        w.slot.map(|slot| Workshop { selected: slot, ..Default::default() })
+    }
+
+    fn choose_made(&mut self, mut w: Workshop) -> MenuAction {
+        if w.selected + 1 == w.rows() {
+            self.workshop = Self::step_back(w);
+            return MenuAction::None;
+        }
+        if w.turn(false) {
+            self.workshop = Some(w);
+            return MenuAction::None;
+        }
+        let new = |slot| Workshop { selected: 0, slot: Some(slot), draft: Some(Recipe { seed: slot as u32 + 1, ..Default::default() }) };
+        let action = match (w.slot, w.draft) {
+            (None, _) => {
+                let slot = w.selected;
+                self.workshop = Some(if self.made[slot].is_some() { Workshop { selected: 0, slot: Some(slot), draft: None } } else { new(slot) });
+                return MenuAction::None;
+            }
+            (Some(slot), None) => match w.selected {
+                0 => MenuAction::PlayMade(slot),
+                1 => MenuAction::EditMade(slot),
+                _ => {
+                    self.workshop = Some(new(slot));
+                    self.warning = "THE MAP THAT IS HERE WILL BE REPLACED";
+                    return MenuAction::None;
+                }
+            },
+            (Some(slot), Some(recipe)) => MenuAction::CreateMade(slot, recipe),
+        };
+        self.open = false;
+        action
+    }
+
+    fn update_made(&mut self, mut w: Workshop, input: &InputState, mouse: (f32, f32)) -> MenuAction {
+        let pressed = |a: KeyCode, b: KeyCode| input.is_key_just_pressed(a) || input.is_key_just_pressed(b);
+        let rows = w.rows();
+        if pressed(KeyCode::ArrowUp, KeyCode::KeyW) {
+            w.selected = (w.selected + rows - 1) % rows;
+        }
+        if pressed(KeyCode::ArrowDown, KeyCode::KeyS) {
+            w.selected = (w.selected + 1) % rows;
+        }
+        let (left, right) = (pressed(KeyCode::ArrowLeft, KeyCode::KeyA), pressed(KeyCode::ArrowRight, KeyCode::KeyD));
+        if left || right {
+            w.turn(left);
+        }
+        let mut confirmed = pressed(KeyCode::Enter, KeyCode::Space);
+        let over = (0..rows).find(|&i| {
+            let (x, y, bw, bh) = Self::button_rect(i);
+            mouse.0 >= x && mouse.0 <= x + bw && mouse.1 >= y && mouse.1 <= y + bh
+        });
+        if let Some(row) = over.filter(|_| input.mouse_delta.length_squared() > 0.0 || input.left_just_pressed) {
+            w.selected = row;
+            confirmed |= input.left_just_pressed;
+        }
+        self.workshop = Some(w);
+        if confirmed { self.choose_made(w) } else { MenuAction::None }
     }
 
     fn choose_map(&mut self, list: MapList) -> MenuAction {
@@ -237,6 +374,11 @@ impl PauseMenu {
                 self.warning = "";
                 MenuAction::None
             }
+            MADE_INDEX => {
+                self.workshop = Some(Workshop::default());
+                self.warning = "";
+                MenuAction::None
+            }
             LABS_INDEX => {
                 self.map_id = if self.map_id == MapId::PhysicsLab { MapId::WaterLab } else { MapId::PhysicsLab };
                 self.open = false;
@@ -284,6 +426,7 @@ impl PauseMenu {
                 "SOUND: 100%  (ENTER: OFF)",
             ][self.volume.min(MAX_VOLUME) as usize],
             MAP_INDEX => "SELECT MAP",
+            MADE_INDEX => "MY MAPS: CREATE AND PLAY",
             LABS_INDEX => match self.map_id {
                 MapId::PhysicsLab => "LABS: PHYSICS  (NEXT: WATER)",
                 MapId::WaterLab => "LABS: WATER  (NEXT: PHYSICS)",
@@ -309,6 +452,9 @@ impl PauseMenu {
         let mouse = (input.mouse_pos.x / screen_w.max(1.0), input.mouse_pos.y / screen_h.max(1.0));
         if let Some(list) = self.maps {
             return self.update_maps(list, input, mouse);
+        }
+        if let Some(w) = self.workshop {
+            return self.update_made(w, input, mouse);
         }
 
         // Keyboard vertical navigation
@@ -431,7 +577,7 @@ impl PauseMenu {
         );
         draw_text_centered(
             renderer,
-            if self.maps.is_some() { "SELECT MAP" } else { "PAUSE & GRAPHICS SETTINGS" },
+            if self.maps.is_some() { "SELECT MAP" } else if self.workshop.is_some() { "MY MAPS" } else { "PAUSE & GRAPHICS SETTINGS" },
             0.5,
             0.162,
             0.0080,
@@ -445,11 +591,11 @@ impl PauseMenu {
         // Interactive tactical buttons
         let btn_char_w = 0.0080;
         let btn_char_h = 0.0205;
-        for i in 0..ITEM_COUNT {
+        for i in 0..self.workshop.map_or(ITEM_COUNT, |w| w.rows()) {
             let (bx, by, bw, bh) = Self::button_rect(i);
             let place = self.maps.map(|m| (m, m.at_row(i)));
-            let is_selected = place.map_or(i == self.selected, |(m, k)| k == m.selected);
-            let is_exit = i == EXIT_INDEX && place.is_none();
+            let is_selected = self.workshop.map_or(place.map_or(i == self.selected, |(m, k)| k == m.selected), |w| w.selected == i);
+            let is_exit = i == EXIT_INDEX && place.is_none() && self.workshop.is_none();
 
             let bg = if is_selected {
                 if is_exit {
@@ -492,13 +638,21 @@ impl PauseMenu {
             }
 
             let map = place.and_then(|(_, k)| MapId::ALL.get(k));
+            let mut text = StackText::<64>::new();
+            if let Some(w) = self.workshop {
+                w.label(i, &self.made, &mut text);
+            }
             let label = match (place, map) {
+                _ if self.workshop.is_some() => text.as_str(),
                 (_, Some(m)) => m.label(),
                 (Some(_), None) => "BACK",
                 _ => self.item_label(i, cpu_assist),
             };
             // The map that is loaded, at the right of the button
+            let listed = self.workshop.map(|w| w.slot.is_none() && self.made_here == Some(i));
             let tag = match map {
+                _ if listed == Some(true) => "HERE",
+                _ if listed.is_some() => "",
                 Some(&m) if m == self.map_id => "HERE",
                 None if i == MAP_INDEX => self.map_id.label(),
                 _ => "",
@@ -559,7 +713,7 @@ impl PauseMenu {
         // Bottom control hint
         draw_text_centered(
             renderer,
-            if self.maps.is_some() { "ESC BACK  -  WHEEL/ARROWS SCROLL  -  ENTER PLAY" } else { "ESC RESUME  -  ARROWS/MOUSE SELECT  -  ENTER CONFIRM" },
+            if self.maps.is_some() { "ESC BACK  -  WHEEL/ARROWS SCROLL  -  ENTER PLAY" } else if self.workshop.is_some() { "ESC BACK  -  LEFT/RIGHT CHANGE  -  ENTER CONFIRM" } else { "ESC RESUME  -  ARROWS/MOUSE SELECT  -  ENTER CONFIRM" },
             0.5,
             0.858,
             0.0068,
@@ -659,6 +813,41 @@ mod tests {
         input.handle_mouse_button(winit::event::MouseButton::Left, false);
         frame(&mut menu, &mut input);
         assert_eq!(click(&mut menu, &mut input), MenuAction::ChangeMap(MapId::WaterLab));
+    }
+
+    #[test]
+    fn a_new_map_is_chosen_and_a_saved_one_is_played_or_replaced() {
+        let mut menu = PauseMenu::new();
+        menu.toggle();
+        menu.selected = MADE_INDEX;
+        key(&mut menu, KeyCode::Enter);
+        key(&mut menu, KeyCode::ArrowDown);
+        key(&mut menu, KeyCode::Enter);
+        // Size, then terrain backwards
+        key(&mut menu, KeyCode::ArrowRight);
+        key(&mut menu, KeyCode::ArrowDown);
+        key(&mut menu, KeyCode::ArrowLeft);
+        let first = Recipe { seed: 2, ..Default::default() };
+        let wanted = Recipe { size: first.size.next(false), shape: first.shape.next(true), ..first };
+        for _ in 0..3 {
+            key(&mut menu, KeyCode::ArrowDown);
+        }
+        assert_eq!(key(&mut menu, KeyCode::Enter), MenuAction::CreateMade(1, wanted));
+        assert!(!menu.open);
+
+        menu.made[1] = Some(wanted);
+        menu.workshop = None;
+        menu.toggle();
+        menu.workshop = Some(Workshop { selected: 1, ..Default::default() });
+        key(&mut menu, KeyCode::Enter);
+        // Escape goes back page by page
+        menu.toggle();
+        assert_eq!(menu.workshop, Some(Workshop { selected: 1, ..Default::default() }));
+        key(&mut menu, KeyCode::Enter);
+        assert_eq!(key(&mut menu, KeyCode::Enter), MenuAction::PlayMade(1));
+        for w in [Workshop::default(), Workshop { slot: Some(0), ..Default::default() }, Workshop { slot: Some(0), draft: Some(first), selected: 0 }] {
+            assert!(w.rows() <= ITEM_COUNT);
+        }
     }
 
     #[test]

@@ -4,6 +4,7 @@
 use glam::{Mat4, Quat, Vec2, Vec3};
 
 use super::lettering::{flag, poster, text};
+use super::panes::{PANE, WIDEST};
 use wiel_engine::mesh::builder::*;
 use wiel_engine::types::*;
 
@@ -283,15 +284,26 @@ pub(super) struct Rows {
     pub(super) dressed: bool,
 }
 
+/// Glass with rooms behind it, as many as fit side by side.
+pub(super) fn panes(b: &mut MeshBuilder, x: [f32; 2], y: [f32; 2], z: f32, c: Rgb) {
+    let n = ((x[1] - x[0]) / WIDEST).ceil().max(1.0);
+    b.part(PANE);
+    for k in 0..n as usize {
+        let at = |k: usize| x[0] + (x[1] - x[0]) * k as f32 / n;
+        rect(b, [at(k), at(k + 1)], y, z, c);
+    }
+    b.part(0);
+}
+
 fn glass(b: &mut MeshBuilder, x: [f32; 2], y: [f32; 2], z: f32, h: f32, lit: f32) {
     if h < lit {
         b.mat(MAT_GLOW);
-        rect(b, x, y, z, lerp_rgb([0.20, 0.125, 0.045], [0.12, 0.13, 0.12], h / lit));
+        panes(b, x, y, z, lerp_rgb([0.20, 0.125, 0.045], [0.12, 0.13, 0.12], h / lit));
         b.mat(MAT_PLAIN);
         return;
     }
     b.mat(MAT_PLAIN);
-    rect(b, x, y, z, mul_rgb([0.040, 0.054, 0.066], 0.6 + h));
+    panes(b, x, y, z, mul_rgb([0.040, 0.054, 0.066], 0.6 + h));
     // Blinds at different heights; a few panes are broken
     let g = (h * 7.31).fract();
     if g < 0.45 {
@@ -503,6 +515,8 @@ pub const TENEMENT: Vec3 = Vec3::new(16.0, 22.4, 14.0);
 pub const BROWNSTONE: Vec3 = Vec3::new(14.0, 19.0, 14.0);
 pub const MASONRY: Vec3 = Vec3::new(26.0, 36.0, 20.0);
 pub const OFFICE: Vec3 = Vec3::new(30.0, 62.0, 20.0);
+/// Depth of the back of the lobby of `OFFICE`.
+pub const LOBBY_BACK: f32 = 1.25;
 pub const AD_BLOCK: Vec3 = Vec3::new(32.0, 25.0, 20.0);
 pub const EXCHANGE: Vec3 = Vec3::new(44.0, 27.0, 20.0);
 pub const DECO: Vec3 = Vec3::new(34.0, 140.0, 34.0);
@@ -677,7 +691,9 @@ pub fn office() -> MeshData {
             let (half, out) = if c % 3 == 0 { (0.22, 0.42) } else { (0.10, 0.22) };
             slab(&mut b, [x - half, x + half], [g - 0.4, top + 0.4], [-0.35, out], mul_rgb(skin, if c % 3 == 0 { 1.12 } else { 0.95 }));
         }
-        // Lobby
+        // Lobby: the panes are several, and the plain back is a single one that hides what is behind it
+        b.mat(MAT_PLAIN);
+        rect(&mut b, [-len * 0.5, len * 0.5], [0.0, g], -LOBBY_BACK, [0.040, 0.054, 0.066]);
         glass(&mut b, [-len * 0.5, len * 0.5], [0.0, g], -1.2, 0.5, 0.0);
         b.mat(MAT_CONCRETE);
         for c in 0..=ribs / 3 {
@@ -920,7 +936,7 @@ pub fn tower_slab() -> MeshData {
             for c in 0..5 {
                 let x = -len * 0.5 + 0.5 + c as f32 * (len - 1.0) / 5.0;
                 let y = 2.0 + f as f32 * 4.0;
-                rect(&mut b, [x + 0.15, x + (len - 1.0) / 5.0 - 0.15], [y, y + 2.5], 0.05, mul_rgb([0.085, 0.10, 0.12], 0.6 + hash2(c * 3 + s, f as i32)));
+                panes(&mut b, [x + 0.15, x + (len - 1.0) / 5.0 - 0.15], [y, y + 2.5], 0.05, mul_rgb([0.085, 0.10, 0.12], 0.6 + hash2(c * 3 + s, f as i32)));
             }
         }
         for c in 0..=5 {

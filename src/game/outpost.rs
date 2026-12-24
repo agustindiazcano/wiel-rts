@@ -284,7 +284,8 @@ impl Game {
             RoomKind::Armory if self.service_timer > 2.5 => {
                 self.service_timer = 0.0;
                 self.player.inventory.refill_active();
-                self.player.grenades = (self.player.grenades + 1).min(Player::MAX_GRENADES);
+                self.player.inventory.add_grenades(1, Player::MAX_GRENADES);
+                self.player.inventory.resupply(1);
             }
             RoomKind::Quarters | RoomKind::Home if self.player.alive => {
                 self.player.hp = (self.player.hp + 4.0 * dt).min(self.player.max_hp);

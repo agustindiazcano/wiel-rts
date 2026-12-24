@@ -226,6 +226,16 @@ pub struct EnemyShot {
     pub end: Vec3,
 }
 
+/// A hostile that has just died, and what it held.
+#[derive(Copy, Clone, Debug)]
+pub struct Fallen {
+    pub xeno: bool,
+    pub pos: Vec3,
+    pub kind: ZombieKind,
+    pub arm: WeaponKind,
+    pub ammo: u32,
+}
+
 /// A melee hit on `Prey` number `prey`.
 #[derive(Copy, Clone, Debug)]
 pub struct Bite {
@@ -277,6 +287,10 @@ pub struct ZombieManager {
     reload: Vec<f32>,
     /// Nest that a resident of the hive guards, or `ROAMER`.
     home: Vec<u8>,
+    /// Of the species of LV-426, whatever the map.
+    alien: Vec<bool>,
+    /// The next one to be born is.
+    hatch: bool,
 
     alive_cached: u32,
     /// Living hostiles that belong to a nest: they do not count for the waves.
@@ -317,6 +331,8 @@ pub struct ZombieManager {
     pub last_attack: Option<(ZombieKind, Vec2)>,
     /// Bullets fired in the last update.
     pub shots: Vec<EnemyShot>,
+    /// Those whose death the last update noticed.
+    pub fallen: Vec<Fallen>,
     /// Where a soldier began to reload, until it is heard.
     pub reloads: Vec<Vec2>,
 }
@@ -380,6 +396,8 @@ impl ZombieManager {
             ammo: Vec::with_capacity(cap),
             reload: Vec::with_capacity(cap),
             home: Vec::with_capacity(cap),
+            alien: Vec::with_capacity(cap),
+            hatch: false,
             reloads: Vec::with_capacity(64),
 
             alive_cached: 0,
@@ -409,15 +427,17 @@ impl ZombieManager {
             hold: false,
             last_attack: None,
             shots: Vec::with_capacity(32),
+            fallen: Vec::with_capacity(32),
         };
         mgr.start_next_wave();
         mgr
     }
 
     pub fn set_map(&mut self, world: &World) {
-        self.map_id = world.map_id;
+        // The maps made in the editor borrow the hostiles of another one.
+        self.map_id = world.made.as_ref().map_or(world.map_id, |m| m.plan.horde());
         self.open = world.map_id.is_open();
-        self.roams = world.city.is_some() || self.open;
+        self.roams = world.city.is_some() || world.wide();
         self.storeys = world.town.is_some();
         self.grid_at = Vec2::ZERO;
         self.grid = SpatialGrid::new(if self.open { 4.0 } else if self.roams { 2.5 } else { cell_for(world.arena_half_size, 2.5) });
@@ -449,12 +469,14 @@ impl ZombieManager {
         self.ammo.clear();
         self.reload.clear();
         self.home.clear();
+        self.alien.clear();
         self.residents = 0;
         self.batter.clear();
         self.arm.clear();
         self.post.clear();
         self.reloads.clear();
         self.shots.clear();
+        self.fallen.clear();
         self.haze.clear();
 
         self.alive_cached = 0;
@@ -503,6 +525,26 @@ impl ZombieManager {
             *h = home;
         }
         self.residents += 1;
+    }
+
+    /// `settle` for a creature of LV-426 on any map.
+    pub fn settle_xeno(&mut self, pos: Vec2, kind: ZombieKind, home: u8) {
+        self.hatch = true;
+        self.settle(pos, kind, home);
+        self.hatch = false;
+    }
+
+    /// Turns those that were just placed, in order.
+    pub fn turn_residents(&mut self, yaws: &[f32]) {
+        for (y, &to) in self.yaw.iter_mut().zip(yaws) {
+            *y = to;
+        }
+    }
+
+    /// Map whose species hostile `i` belongs to.
+    #[inline]
+    fn kin(&self, i: usize) -> MapId {
+        if self.alien[i] { MapId::AlienHive } else { self.map_id }
     }
 
     /// Sends nest `home` to sleep: whoever is alive goes to `out`, and the bodies vanish.
@@ -563,6 +605,7 @@ impl ZombieManager {
             self.residents -= (self.home[idx] != ROAMER) as u32;
         }
         self.home.swap_remove(idx);
+        self.alien.swap_remove(idx);
         self.pos_x.swap_remove(idx);
         self.pos_z.swap_remove(idx);
         self.lift.swap_remove(idx);
@@ -614,7 +657,7 @@ impl ZombieManager {
             if hp >= max_hp - 0.1 {
                 continue;
             }
-            let h = profile(self.map_id, self.kind[i]).head_h;
+            let h = profile(self.kin(i), self.kind[i]).head_h;
             let head_pos = self.feet(i) + Vec3::Y * h;
             let hp_ratio = (hp / max_hp.max(0.001)).clamp(0.0, 1.0);
             f(head_pos, hp_ratio);
@@ -652,6 +695,14 @@ impl ZombieManager {
         }
     }
 
+    /// Puts everybody somewhere, since they appear at random.
+    #[cfg(test)]
+    pub fn gather(&mut self, at: impl Fn(usize) -> Vec2) {
+        for i in 0..self.pos_x.len() {
+            (self.pos_x[i], self.pos_z[i]) = at(i).into();
+        }
+    }
+
     /// Which of the living is the first one of a kind, by its name in the code.
     pub fn living_of(&self, name: &str) -> Option<usize> {
         let mut living = self.kind.iter().zip(&self.death_timer).filter(|(_, t)| **t < 0.0);
@@ -665,9 +716,9 @@ impl ZombieManager {
         let fwd = Vec3::new(sin, 0.0, cos);
         let right = Vec3::new(cos, 0.0, -sin);
         let scale = self.scale[i];
-        let runner = self.kind[i].is_xeno(self.map_id) && self.kind[i] == ZombieKind::Runner;
+        let runner = self.kind[i].is_xeno(self.kin(i)) && self.kind[i] == ZombieKind::Runner;
         let beast = self.kind[i].beast().is_some();
-        let head = profile(self.map_id, self.kind[i]).head_h;
+        let head = profile(self.kin(i), self.kind[i]).head_h;
         let height = if runner { 0.61 } else if beast { head * 0.55 } else { 1.04 };
         let reach = if beast { (head / 1.9).max(1.0) } else { 1.0 };
         let target = self.feet(i) + Vec3::Y * height * scale;
@@ -682,7 +733,7 @@ impl ZombieManager {
             world.spawn_points[rng.gen_range(0..n)] + Vec2::new(rng.gen_range(-0.7..0.7), rng.gen_range(-0.7..0.7))
         } else if self.open {
             self.far_spot(world, player_pos, &mut rng)
-        } else if self.roams {
+        } else if world.city.is_some() {
             // A couple of blocks away, wherever the player is, on the nearest street
             let away = Vec2::from_angle(rng.gen_range(0.0..std::f32::consts::TAU)) * rng.gen_range(45.0..70.0);
             crate::game::world::bigcity::to_street(player_pos + away) + Vec2::new(rng.gen_range(-2.0..2.0), rng.gen_range(-2.0..2.0))
@@ -699,7 +750,7 @@ impl ZombieManager {
                 let d = p.distance(player_pos);
                 if big { -(d - 56.0).abs() } else { d }
             };
-            for _ in 0..if big { 5 } else { 2 } {
+            for _ in 0..if world.made.is_some() { 48 } else if big { 5 } else { 2 } {
                 let cand = world.spawn_points[rng.gen_range(0..n)];
                 if score(cand) > score(best) {
                     best = cand;
@@ -858,7 +909,7 @@ impl ZombieManager {
                 }
             }
             MapId::Fortress | MapId::Normandy => ZombieKind::Soldier,
-            MapId::EarthOutpost | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab => match self.wave {
+            MapId::EarthOutpost | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::Custom => match self.wave {
                 1 => ZombieKind::Shambler,
                 2 => {
                     if rng.gen_bool(0.28) {
@@ -939,7 +990,7 @@ impl ZombieManager {
 
     fn spawn_kind(&mut self, pos: Vec2, player_pos: Vec2, kind: ZombieKind, rng: &mut impl Rng) {
         let hp_scale = 1.0 + (self.wave.saturating_sub(1) as f32) * 0.08;
-        let pr = profile(self.map_id, kind);
+        let pr = profile(if self.hatch { MapId::AlienHive } else { self.map_id }, kind);
         let (hp, speed, radius, damage, scale) = (
             pr.hp * hp_scale,
             rng.gen_range(pr.speed.0..pr.speed.1),
@@ -982,6 +1033,7 @@ impl ZombieManager {
         self.ammo.push(rng.gen_range(mag.div_ceil(3)..=mag));
         self.reload.push(0.0);
         self.home.push(ROAMER);
+        self.alien.push(self.hatch);
         self.arm.push(arm);
         self.post.push(Post::Free);
 
@@ -1039,6 +1091,7 @@ impl ZombieManager {
     ) {
         self.last_attack = None;
         self.shots.clear();
+        self.fallen.clear();
         self.batter.clear();
         bites.clear();
         // Wave spawning cadence scales up so huge hordes flood in smoothly.
@@ -1087,6 +1140,9 @@ impl ZombieManager {
         for i in 0..len {
             let death_t = self.death_timer[i];
             if death_t >= 0.0 {
+                if death_t == 0.0 {
+                    self.fallen.push(Fallen { pos: self.feet(i), kind: self.kind[i], xeno: self.kind[i].is_xeno(self.kin(i)), arm: self.arm[i], ammo: self.ammo[i] });
+                }
                 self.death_timer[i] = death_t + dt;
                 self.hit_flash[i] = (self.hit_flash[i] - dt * 5.0).max(0.0);
                 continue;
@@ -1231,7 +1287,7 @@ impl ZombieManager {
             self.pos_z[i] = new_pos.y;
 
             let move_speed = clamped_vel.length();
-            let pr = profile(self.map_id, kind);
+            let pr = profile(self.kin(i), kind);
             let anim_rate = pr.anim_rate;
             self.walk_phase[i] += dt * move_speed.max(0.5) * anim_rate;
 
@@ -1344,7 +1400,7 @@ impl ZombieManager {
     }
 
     fn volumes(&self, i: usize) -> (ballistics::Body, Vec3) {
-        (ballistics::body(self.map_id, self.kind[i]), self.feet(i))
+        (ballistics::body(self.kin(i), self.kind[i]), self.feet(i))
     }
 
     /// World position of the feet of hostile `i`.
@@ -1356,7 +1412,8 @@ impl ZombieManager {
 
     /// Whether hostile `i` is on the floor where somebody has the feet at `y`.
     pub fn level_with(&self, i: usize, y: f32) -> bool {
-        !self.storeys || (self.lift[i] - y).abs() < BODY
+        // Where nobody else is on floors, somebody on a roof is still out of reach.
+        if self.storeys { (self.lift[i] - y).abs() < BODY } else { y - self.lift[i] < 2.0 * BODY }
     }
 
     /// Steps on whatever holds hostile `i` at `p`.
@@ -1377,7 +1434,7 @@ impl ZombieManager {
     pub fn shoot(&mut self, origin: Vec3, dir: Vec3, range: f32, damage: f32) -> Option<BulletHit> {
         let (i, zone, t) = self.trace(origin, dir, range)?;
         let kind = self.kind[i];
-        let kb = profile(self.map_id, kind).knockback;
+        let kb = profile(self.kin(i), kind).knockback;
         self.vel_x[i] += dir.x * kb;
         self.vel_z[i] += dir.z * kb;
         let killed = self.hurt(i, damage * zone.damage());
@@ -1413,7 +1470,7 @@ impl ZombieManager {
             if self.death_timer[i] >= 0.0 || d > radius {
                 continue;
             }
-            let push = (self.position(i) - c).normalize_or(Vec2::Y) * profile(self.map_id, self.kind[i]).knockback * 1.6;
+            let push = (self.position(i) - c).normalize_or(Vec2::Y) * profile(self.kin(i), self.kind[i]).knockback * 1.6;
             self.vel_x[i] += push.x;
             self.vel_z[i] += push.y;
             self.stagger[i] = self.stagger[i].max(0.45 * self.weight(i));
@@ -1425,7 +1482,7 @@ impl ZombieManager {
 
     /// How easily hostile `i` is thrown back: 1 for a common infected, near 0 for the giants.
     fn weight(&self, i: usize) -> f32 {
-        (profile(self.map_id, self.kind[i]).knockback / 3.8).clamp(0.08, 1.15)
+        (profile(self.kin(i), self.kind[i]).knockback / 3.8).clamp(0.08, 1.15)
     }
 
     /// Moves whoever is alive out of something solid that is not part of the map. `push` gets the
@@ -1547,7 +1604,7 @@ impl ZombieManager {
                 continue;
             }
             let feet = Vec3::new(at.x, terrain_height(at.x, at.y), at.y);
-            let height = profile(self.map_id, self.kind[i]).head_h * self.scale[i] * 0.98;
+            let height = profile(self.kin(i), self.kind[i]).head_h * self.scale[i] * 0.98;
             f(Mark { index: i, feet, height, half: self.radius[i] * 1.15, range: d2.sqrt(), health: (self.hp[i] / self.max_hp[i].max(0.01)).clamp(0.0, 1.0) });
         }
     }
@@ -1666,7 +1723,7 @@ impl ZombieManager {
                     color: [tint(r), tint(g), tint(b), flash],
                 };
                 renderer.submit_creature(beast, inst, cull_center, cull_radius * reach);
-            } else if self.kind[i].is_xeno(self.map_id) {
+            } else if self.kind[i].is_xeno(self.kin(i)) {
                 let kind = self.kind[i];
                 let (base_r, base_g, base_b) = match kind {
                     ZombieKind::Shambler => (18.0_f32, 22.0_f32, 26.0_f32), // Drone: glossy pitch-black

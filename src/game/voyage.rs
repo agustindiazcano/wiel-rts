@@ -194,7 +194,8 @@ impl Game {
             starship::Room::Infirmary => self.player.hp = (self.player.hp + 14.0 * dt).min(self.player.max_hp),
             starship::Room::Armory if (self.elapsed / 2.5) as u32 != ((self.elapsed - dt) / 2.5) as u32 => {
                 self.player.inventory.refill_active();
-                self.player.grenades = (self.player.grenades + 1).min(Player::MAX_GRENADES);
+                self.player.inventory.add_grenades(1, Player::MAX_GRENADES);
+                self.player.inventory.resupply(1);
             }
             _ => {}
         }

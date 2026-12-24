@@ -39,6 +39,8 @@ pub enum MapId {
     Terraformation = 16,
     /// Landing of 6 June 1944, with the Allies.
     Normandy = 17,
+    /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
+    Custom = 19,
     /// A ship in orbit and, under it, a planet made from a seed.
     HiveWorld = 18,
 }
@@ -65,7 +67,7 @@ impl MapId {
             Self::Terraformation => Self::HiveWorld,
             Self::HiveWorld => Self::PhysicsLab,
             Self::PhysicsLab => Self::WaterLab,
-            Self::WaterLab => Self::EarthOutpost,
+            Self::WaterLab | Self::Custom => Self::EarthOutpost,
         }
     }
 
@@ -125,6 +127,7 @@ impl MapId {
             Self::Desert => "RED MESA",
             Self::Terraformation => "TERRAFORMATION",
             Self::HiveWorld => "HIVE WORLD",
+            Self::Custom => "MY MAP",
         }
     }
 }
@@ -133,11 +136,12 @@ impl MapId {
 #[repr(usize)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum MeshId {
+    // The engine draws in this order: the rooms go before the city that their walls hide.
     Terrain = 0,
-    Box = 1,
-    Cylinder = 2,
-    Tree = 3,
-    Sandbag = 4,
+    Box = 339,
+    Cylinder = 340,
+    Tree = 341,
+    Sandbag = 342,
     Crate = 5,
     RuinWall = 6,
     HumanoidBody = 7,
@@ -496,26 +500,36 @@ pub enum MeshId {
     MinedStake = 336,
     Destroyer = 337,
     Balloon = 338,
+    // Unit cubes for the insides of BIG CITY.
+    RoomPlain = 1,
+    RoomWood = 2,
+    RoomStone = 3,
+    RoomCloth = 4,
+    // Things that units carry, seen on the ground.
+    Backpack = 343,
+    JerryCan = 344,
+    MedCase = 345,
+    AmmoCan = 346,
     // Ramp and inside of the dropship.
-    DropshipRamp = 339,
-    DropshipCabin = 340,
-    DropshipCanopy = 341,
+    DropshipRamp = 347,
+    DropshipCabin = 348,
+    DropshipCanopy = 349,
     // HIVE WORLD: the ship, the planet and its animals.
-    ShipBay = 342,
-    ShipDeck = 343,
-    ShipHull = 344,
-    Asteroid = 345,
-    AlienRiver = 346,
-    HexComb = 347,
-    HiveTower = 348,
-    RibArch = 349,
-    SporePod = 350,
-    Drifter = 351,
-    Skimmer = 352,
-    SkimmerWing = 353,
-    Crawler = 354,
-    HiveMound = 355,
-    COUNT = 356,
+    ShipBay = 350,
+    ShipDeck = 351,
+    ShipHull = 352,
+    Asteroid = 353,
+    AlienRiver = 354,
+    HexComb = 355,
+    HiveTower = 356,
+    RibArch = 357,
+    SporePod = 358,
+    Drifter = 359,
+    Skimmer = 360,
+    SkimmerWing = 361,
+    Crawler = 362,
+    HiveMound = 363,
+    COUNT = 364,
 }
 
 impl MeshId {
