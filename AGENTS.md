@@ -94,6 +94,10 @@ src/game/
 ├── hud.rs               # Compass and motion detector
 ├── blackstorm.rs        # Operation Blackstorm: cinematic, storm, lightning and machine stages
 ├── console.rs           # Sandbox console for agents (scripts / stdin / captures / bench)
+├── cover.rs             # Places behind objects, from the colliders of the map, and how much of a body they hide
+├── senses.rs            # Sight, angle and hearing of each unit; noises; how much somebody shows
+├── squad.rs             # What each allied soldier decides, targets, turns to move and radio (docs/TACTICS.md)
+├── tactics.rs           # Joins the three above with the game: stealth, orders to cover, cones and HUD
 ├── allies.rs            # AI allied squad + RTS selection and orders
 ├── weapons.rs / shop.rs / menu.rs
 ├── soldier.rs           # Shared marine pose (arm IK, feet on the ground) + FPS arms
@@ -141,6 +145,8 @@ The executable accepts commands between frames. Run it from the root of the repo
 - HIVE WORLD (`map hiveworld`): `--planet N` chooses the planet (random at each launch, 1 with `--script`). `voyage hangar|space PCT|sky|site 0-2|river|info` jumps along the trip and `hive M|a..g|Q` works here too. The ship is at 1500 m over the same map: `voyage::in_space` and `voyage::on_deck` say where something is. `sandbox/hive_world_tour.txt` and `dropship_tour.txt` capture it; `sandbox/bench_hive_world.txt` measures it against TERRAFORMATION.
 - PHYSICS LAB (`map lab`): `lab balls N [X Z]|crates N [X Z]|blast X Y Z|gravity G|ice on|off|sleep on|off|info`. `sandbox/lab_tour.txt` captures it and `sandbox/lab_bench.txt` measures the solver. If objects are moved with the editor, `T` rebuilds the lab's colliders.
 - WATER LAB (`map waterlab`): the same commands and `lab waves H|current X Z|whirl on|off [X Z]|style standard|golden|sapito`. `sandbox/water_lab_tour.txt` captures it and `sandbox/water_styles_tour.txt` compares the standard formulas with the author's. In public texts they are called "the author's formula", never "invented" or "novel".
+- Tactics (`docs/TACTICS.md`): `stealth on|off`, `cones on|off`, `soldiers N DIST` (enemy riflemen in front of the player) and `tactics` (what each soldier does, who is aware, radio). `order X Z` also sends to cover. `sandbox/cover_tour.txt` and `stealth_tour.txt` capture them; `sandbox/bench_tactics.txt` measures them.
+- `cover::find` and `cover::shelter` walk the colliders through `World::shields`, so new objects give cover without marking them. Whoever perceives goes through `Prey`: a prey with `stealth: false` is known to everybody.
 - Gear and vehicles: `light on|off [squad]`, `goggles off|night|thermal`, `bodycam next|off`, `zoom 1|2`, `squad stand|crouch|prone|empty`, `order X Z run`, `drive` (gets into the nearest wheeled vehicle) and `ride` (places a motorcycle and gets on). `sandbox/reload_sniper_tour.txt`, `gear_tour.txt` and `wheels_tour.txt` capture them.
 - `cargo test --profile iter` runs the suite in ~20 s; in `dev` it takes ~2 min.
 - `sandbox/fortress_tour.txt` captures each shot of the assault; `seek S` jumps to any second of that cinematic. `J` sends the fighters to fly or to land. `Esc` → `RESTART` repeats the cinematic; `R` after dying goes straight back to the battle.

@@ -3,6 +3,7 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
 ## Completed
+- [x] **Tactics** (`cover.rs`, `senses.rs`, `squad.rs`, `tactics.rs`): cover from the objects of the map, sight and hearing by unit and weapon, stealth (`U`), squad AI with turns to move and radio, and postures that raise precision and damage. See [docs/TACTICS.md](docs/TACTICS.md).
 - [x] **Inventory** (`items.rs`, `loot.rs`, `bag.rs`, `I`): backpacks with weight and space for every unit, magazines, jerry cans, things on the ground and bodies to search.
 - [x] **Buildings of BIG CITY** (`highrise.rs`, `world/bigcity/inside.rs`, `models/rooms.rs`): soldiers on the flat roofs, insides made from a seed only while the player is there, stairs, lifts and doors to the roof.
 - [x] **Windows with rooms** (`models/panes.rs`): the game marks the glass. They show with the engine branch `feat/window-rooms`; with v0.1.5 the glass looks as before.
@@ -105,6 +106,9 @@
 - [ ] 🔴 **BIG CITY to the author's taste**: try by hand the route, camera between buildings, command view and light.
 - [ ] 🟡 **BIG CITY, third-person camera**: when running right next to a facade, the cornices and moldings (which stick out of the building's collider) can hide the player.
 - [ ] 🟡 **BIG CITY, content**: waves and missions by area. Today it starts without enemies.
+- [ ] 🔴 **Tactics to the author's taste**: try by hand the difficulty of stealth, the ranges of sight, the damage bonus of the postures and how often the squad moves and talks.
+- [ ] 🟢 **Tactics, second version**: hearing through walls, cover inside the buildings of TOWN, grenades thrown by the squad and alarms because of bodies.
+- [ ] 🟢 **Tactics in `--release`**: the cost was measured with the `iter` profile and other programs running.
 - [ ] 🔴 **Traffic and pedestrians to the author's taste**: try by hand the amount, speed, length of the traffic lights and look of the people.
 - [ ] 🟡 **`town_tour.txt` sometimes gives black captures or does not finish**: it happened with the squad in the 4-story building (captures 17 to 19). It also happens on the `feat/town` branch; repeating those steps separately works. The cause is still unknown.
 - [ ] 🟢 **Measure BIG CITY with 96 vehicles and 72 people** in `--release` and with the machine idle. If it is not enough, lower `CARS` and `PEOPLE` or simplify distant people.

@@ -460,7 +460,16 @@ impl Player {
 
     /// How steady the weapon is: spread and recoil against standing.
     fn steadiness(&self) -> f32 {
-        1.0 - 0.30 * self.crouch - 0.50 * self.prone
+        self.brace().spread
+    }
+
+    fn brace(&self) -> crate::game::weapons::Brace {
+        self.inventory.active.brace(self.crouch, self.prone, self.velocity.length())
+    }
+
+    /// The pose on its way to the stance: how much it kneels and how much it lies.
+    pub fn pose(&self) -> (f32, f32) {
+        (self.crouch, self.prone)
     }
 
     fn use_offhand(&mut self, what: Offhand, time: f32, pause: f32) -> bool {
@@ -894,7 +903,7 @@ impl Player {
             // Through a telescopic sight the bullet goes where the cross points.
             let steady = if stats.zoom_fov.is_some() { 0.985 } else { 0.82 };
             let max_spread = stats.spread * move_mult * (0.55 + self.recoil * 1.25) * (1.0 - steady * self.sights) * self.steadiness();
-            let damage = stats.damage * self.damage_multiplier();
+            let damage = stats.damage * self.damage_multiplier() * self.brace().damage;
 
             let (muzzle, origin, base) = if camera.is_fps() {
                 let fwd = camera.fps_forward().normalize_or(Vec3::Z);

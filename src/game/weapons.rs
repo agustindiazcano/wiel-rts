@@ -36,6 +36,13 @@ pub enum WeaponKind {
     Luger = 25,
 }
 
+/// Spread and damage in a posture, against standing.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Brace {
+    pub spread: f32,
+    pub damage: f32,
+}
+
 #[derive(Copy, Clone, Debug)]
 pub struct WeaponStats {
     pub name: &'static str,
@@ -293,6 +300,37 @@ impl WeaponKind {
             Self::Kar98Scope => (1, 1.80),
             Self::Mp40 => (6, 0.60),
             Self::Luger => (2, 0.55),
+        }
+    }
+
+    /// Fed by a belt or a big magazine, and too heavy to hold still on foot.
+    pub fn is_heavy(self) -> bool {
+        matches!(self, Self::M249 | Self::Mg42 | Self::Bar | Self::SmartGun | Self::Gatling)
+    }
+
+    pub fn is_scoped(self) -> bool {
+        matches!(self, Self::Sniper | Self::Springfield | Self::Kar98Scope)
+    }
+
+    /// What a posture does for whoever shoots this weapon. The full gain needs the body still:
+    /// walking or crawling leaves only the steadier hold.
+    pub fn brace(self, crouch: f32, prone: f32, speed: f32) -> Brace {
+        // Spread left and damage, kneeling and lying down
+        let (kneel, lie) = if self.is_scoped() {
+            ([0.45, 1.12], [0.15, 1.25])
+        } else if self.is_heavy() {
+            ([0.55, 1.08], [0.28, 1.18])
+        } else if self.is_handgun() || self.stats().pellets > 1 || self.stats().is_flame {
+            ([0.70, 1.0], [0.50, 1.0])
+        } else {
+            ([0.65, 1.04], [0.42, 1.08])
+        };
+        let still = 1.0 - (speed / 1.2).clamp(0.0, 1.0);
+        let mix = |moving: f32, still_: f32| moving + (still_ - moving) * still;
+        let (crouch, prone) = (crouch.clamp(0.0, 1.0), prone.clamp(0.0, 1.0));
+        Brace {
+            spread: 1.0 - (1.0 - mix(0.70, kneel[0])) * crouch - (1.0 - mix(0.50, lie[0])) * prone,
+            damage: 1.0 + (mix(1.0, kneel[1]) - 1.0) * crouch + (mix(1.0, lie[1]) - 1.0) * prone,
         }
     }
 

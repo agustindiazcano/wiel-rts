@@ -14,6 +14,7 @@ pub mod custom;
 pub mod dday;
 pub mod traffic;
 pub mod console;
+pub mod cover;
 pub mod content;
 pub mod drones;
 pub mod editor;
@@ -38,12 +39,15 @@ pub mod nests;
 pub mod ordnance;
 mod outpost;
 pub mod player;
+pub mod senses;
 pub mod shop;
 pub mod soldier;
 pub mod sound;
 #[cfg(test)]
 mod terrain_tests;
 pub mod sea_route;
+pub mod squad;
+pub mod tactics;
 pub mod targeting;
 pub mod touchdown;
 pub mod track;
@@ -216,6 +220,7 @@ pub struct Game {
     service_timer: f32,
     pub gear: Gear,
     pub targeting: targeting::Targeting,
+    pub tactics: tactics::Tactics,
     /// Opening of LV-2, from the mothership to the refinery.
     pub arrival: Arrival,
     /// OPERATION BLACKSTORM opening, storm ceiling and lightning.
@@ -348,6 +353,7 @@ impl Game {
             service_timer: 0.0,
             gear: Gear::default(),
             targeting: targeting::Targeting::default(),
+            tactics: tactics::Tactics::default(),
             jets: Jets::default(),
             lab: Lab::default(),
             ordnance: Ordnance::default(),
@@ -787,6 +793,7 @@ impl Game {
         self.allies.of_1944 = self.world.map_id == MapId::Normandy;
         self.shop.of_1944 = self.allies.of_1944;
         self.allies.reset();
+        self.reset_tactics();
         self.drones.reset();
         self.vehicles.reset(self.world.map_id, &mut self.allies);
         self.gear = Gear::default();
@@ -1213,6 +1220,7 @@ impl Game {
 
         self.watch_camera();
         self.update_gear();
+        self.update_tactics();
 
         // Toggle 3rd-Person <-> First-Person camera with C
         if self.input.is_key_just_pressed(KeyCode::KeyC) {
@@ -1338,6 +1346,7 @@ impl Game {
             }
             let weapon = self.player.inventory.active;
             self.sound.gunshot(weapon, shot.muzzle);
+            self.shot_noise(weapon, shot.muzzle);
             self.crowd.alarm(Vec2::new(shot.muzzle.x, shot.muzzle.z), SHOT_ALARM);
 
             if let Some(round) = shot.round {
@@ -1427,6 +1436,7 @@ impl Game {
         for i in 0..self.ally_shots_buf.len() {
             let s = self.ally_shots_buf[i];
             self.sound.gunshot(s.weapon, s.muzzle);
+            self.shot_noise(s.weapon, s.muzzle);
             self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
             self.fire_bullet(s.muzzle, s.muzzle, s.dir, s.range, s.damage);
         }
@@ -1488,10 +1498,7 @@ impl Game {
     /// Hostile AI, crowd separation, obstacle collisions, and the damage they do.
     fn update_hostiles(&mut self, dt: f32) {
         self.list_prey();
-        let hunted = self.prey.len().min(self.zombies.hunted);
-        if self.zombies.alive_count() > 0 && hunted > 0 {
-            self.nav.update_prey(dt, self.prey[..hunted].iter().map(|p| Vec3::new(p.pos.x, p.height, p.pos.y)));
-        }
+        self.guide_hostiles(dt);
         self.zombies.update(dt, self.player.position, &self.prey, &self.world, &mut self.nav, &mut self.bites);
         for i in 0..self.zombies.shots.len() {
             let s = self.zombies.shots[i];
@@ -1500,6 +1507,7 @@ impl Game {
             self.sound.gunshot(s.arm, s.muzzle);
             self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
         }
+        self.feel_fire();
         let mut dmg_taken = 0.0;
         for i in 0..self.bites.len() {
             let bite = self.bites[i];
@@ -1687,6 +1695,8 @@ impl Game {
         }
         self.effects.render(renderer);
         self.render_order_marker(renderer);
+        self.render_cover(renderer);
+        self.render_cones(renderer);
         if self.editor.active && !self.menu.open {
             let (ray, mouse) = self.editor_cursor();
             self.editor.render(renderer, &self.world, &ray, mouse);
@@ -1723,6 +1733,9 @@ impl Game {
                 };
                 hud::compass(renderer, &contacts);
                 hud::motion_tracker(renderer, &contacts);
+                if !self.editor.active && !self.lab.active && self.gear.camera.is_none() {
+                    self.render_tactics_hud(renderer);
+                }
             }
             if self.gear.camera.is_none() {
                 self.render_rts_hud(renderer);
@@ -2051,34 +2064,37 @@ impl Game {
             let (radius, exposure) = wheels.map_or((self.player.radius, self.player.exposure()), |v| (v.half_width() + 0.3, if v.kind.shows_driver() { 1.0 } else { 0.45 }));
             let feet = self.player.world_pos().y - terrain_height(self.player.position.x, self.player.position.y);
             let height = if wheels.is_some() { 0.0 } else { feet };
-            self.prey.push(Prey { pos: self.player.position, radius, exposure, height });
+            self.prey.push(self.player_prey(radius, exposure, height, wheels.is_none()));
             self.victims.push(Victim::Player);
         }
-        for (i, a) in self.allies.allies.iter().enumerate().filter(|(_, a)| a.is_up() && a.seat.is_none() && a.climbing.is_none()) {
-            self.prey.push(Prey { pos: a.pos, radius: 0.42, exposure: a.exposure(), height: a.lift });
-            self.victims.push(Victim::Ally(i));
+        for i in 0..self.allies.allies.len() {
+            let a = &self.allies.allies[i];
+            if a.is_up() && a.seat.is_none() && a.climbing.is_none() {
+                self.prey.push(self.ally_prey(i));
+                self.victims.push(Victim::Ally(i));
+            }
         }
         for (i, c) in self.civilians.list.iter().enumerate().filter(|(_, c)| c.exposed()) {
-            self.prey.push(Prey { pos: c.pos, radius: civilians::RADIUS, exposure: 1.0, height: 0.0 });
+            self.prey.push(Prey { pos: c.pos, radius: civilians::RADIUS, exposure: 1.0, height: 0.0, ..Prey::default() });
             self.victims.push(Victim::Civilian(i));
         }
         for (i, h) in self.crew.list.iter().enumerate().filter(|(_, h)| h.alive() && h.pos.distance_squared(self.player.position) < 140.0 * 140.0) {
-            self.prey.push(Prey { pos: h.pos, radius: crew::RADIUS, exposure: 1.0, height: 0.0 });
+            self.prey.push(Prey { pos: h.pos, radius: crew::RADIUS, exposure: 1.0, height: 0.0, ..Prey::default() });
             self.victims.push(Victim::Hand(i));
         }
         // Only a few: each one costs a field of paths.
         for (i, pos) in self.crowd.exposed(self.player.position, 30.0).take(8) {
-            self.prey.push(Prey { pos, radius: crowd::RADIUS, exposure: 1.0, height: 0.0 });
+            self.prey.push(Prey { pos, radius: crowd::RADIUS, exposure: 1.0, height: 0.0, ..Prey::default() });
             self.victims.push(Victim::Passerby(i));
         }
         if self.dday.on {
             self.zombies.hunted = self.prey.len();
             for (i, pos, exposure) in self.dday.exposed() {
-                self.prey.push(Prey { pos, radius: 0.42, exposure, height: 0.0 });
+                self.prey.push(Prey { pos, radius: 0.42, exposure, height: 0.0, ..Prey::default() });
                 self.victims.push(Victim::Trooper(i));
             }
             for pos in self.dday.hulls() {
-                self.prey.push(Prey { pos, radius: 1.6, exposure: 1.0, height: 0.0 });
+                self.prey.push(Prey { pos, radius: 1.6, exposure: 1.0, height: 0.0, ..Prey::default() });
                 self.victims.push(Victim::Hull);
             }
         }
@@ -2173,6 +2189,7 @@ impl Game {
     }
 
     fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
+        self.noise(at, senses::EXPLOSION);
         self.lab.blast(at);
         self.crowd.alarm(Vec2::new(at.x, at.z), SHOT_ALARM * 1.5);
         self.dday.blast(at, radius);
@@ -2506,6 +2523,9 @@ impl Game {
         let dir_xz = Vec2::new(dir.x, dir.z).normalize_or(Vec2::Y);
         self.effects.spawn_muzzle_flash(muzzle, dir_xz);
         let stop = self.world.trace(origin, dir, range);
+        let near = stop.map_or(range, |s| s.0);
+        // Low walls take the bullets that come under their top.
+        let stop = self.world.trace_low(origin, dir, near).map(|t| (t, Surface::Wall)).or(stop);
         let near = stop.map_or(range, |s| s.0);
         let stop = self.vehicles.trace(origin, dir, near).map(|t| (t, Surface::Wall)).or(stop);
         let near = stop.map_or(range, |s| s.0);
@@ -2936,6 +2956,7 @@ impl Game {
         if again {
             self.allies.command_run_selected();
         }
+        self.order_cover(g);
         if lead {
             (self.player_order, self.player_order_y, self.player_run) = (Some(g), 0.0, again);
             if again {
@@ -3078,7 +3099,7 @@ impl Game {
             draw_text_centered(
                 renderer,
                 if self.vehicles.list.is_empty() {
-                    "DRAG SELECT   RMB MOVE   RMB TWICE RUN   X CROUCH   Z PRONE   ENTER CONTROL   F TRACK   H HOLD   G REGROUP   V EXIT"
+                    "DRAG SELECT   RMB MOVE   RMB TWICE RUN   M VIEW   ENTER CONTROL   F TRACK   H HOLD   G REGROUP   V EXIT"
                 } else {
                     "CLICK SELECT   RMB SEND/BOARD   ENTER CONTROL   F TRACK   Z LOAD/UNLOAD   H HOLD   V EXIT"
                 },
@@ -3306,7 +3327,9 @@ mod mission_tests {
         game.input.handle_key(KeyCode::KeyS, false);
         for (k, a) in game.allies.allies.iter().enumerate() {
             let moved = a.pos.distance(still[k]);
-            assert!(if follows[k] { moved > 6.0 } else { moved < 2.0 }, "soldier {k} moved {moved}");
+            // The player looks where that soldier was looking, and may walk into a wall: then they stay close.
+            let near = a.pos.distance(game.player.position);
+            assert!(if follows[k] { moved > 6.0 || near < 6.5 } else { moved < 2.0 }, "soldier {k} moved {moved} and is {near} m from the player");
         }
 
         // And back to the officer, with what it carried.

@@ -1,0 +1,28 @@
+# Stealth, cones of view and hearing, on EARTH OUTPOST.
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/stealth_tour.txt
+map earth
+skip
+god on
+tod night
+fixeddt 0.016
+allies 3 rifle
+stealth on
+cones on
+soldiers 3 30
+spawn 5
+frames 40
+tactics
+screenshot sandbox/out/stealth_1_hidden.png
+cam command
+select all
+frames 20
+screenshot sandbox/out/stealth_2_command.png
+cam tactical
+# A shot gives them away
+fire on
+frames 4
+fire off
+frames 150
+tactics
+screenshot sandbox/out/stealth_3_found.png
+quit

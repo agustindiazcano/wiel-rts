@@ -1,0 +1,143 @@
+//! What each unit sees and hears: range and angle of view by unit and weapon, how much somebody
+//! shows, and how far each noise carries.
+
+use glam::Vec2;
+
+use crate::game::ids::MapId;
+use crate::game::weapons::WeaponKind;
+use crate::game::zombie::ZombieKind;
+
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Senses {
+    /// Meters at which it sees somebody standing in daylight.
+    pub sight: f32,
+    /// Half of its angle of view, in radians.
+    pub half: f32,
+    /// Share of the reach of a noise at which it hears it.
+    pub hearing: f32,
+    /// Seconds it goes on looking for somebody it lost.
+    pub memory: f32,
+}
+
+const fn senses(sight: f32, degrees: f32, hearing: f32, memory: f32) -> Senses {
+    Senses { sight, half: degrees * 0.5 * std::f32::consts::PI / 180.0, hearing, memory }
+}
+
+/// Closer than this, anybody is noticed.
+pub const TOUCH: f32 = 1.9;
+
+/// A soldier, on either side: the weapon decides how far they look.
+pub fn soldier(weapon: WeaponKind) -> Senses {
+    use WeaponKind::*;
+    let (sight, degrees) = match weapon {
+        Sniper | Springfield | Kar98Scope => (75.0, 70.0),
+        M249 | Mg42 | Bar | SmartGun | Gatling => (42.0, 110.0),
+        AssaultRifle | Garand | Kar98 | CarbineM1 | Plasma => (36.0, 120.0),
+        Smg | Thompson | Mp40 | GrenadeLauncher | MissileLauncher | Bazooka => (30.0, 125.0),
+        Pistol | Revolver | Colt | Luger | Shotgun | TrenchGun | Flamethrower => (26.0, 130.0),
+    };
+    senses(sight, degrees, 1.0, 14.0)
+}
+
+pub fn hostile(map: MapId, kind: ZombieKind, arm: WeaponKind) -> Senses {
+    use ZombieKind::*;
+    match kind {
+        Soldier => soldier(arm),
+        Shambler | Runner | Brute | Warrior if kind.is_xeno(map) => senses(23.0, 140.0, 0.85, 8.0),
+        // The infected see and hear little, and forget soon.
+        Shambler | Warrior => senses(15.0, 95.0, 0.50, 5.0),
+        Runner => senses(18.0, 100.0, 0.60, 6.0),
+        Brute => senses(12.0, 85.0, 0.40, 5.0),
+        Raptor => senses(30.0, 150.0, 1.0, 9.0),
+        Rex => senses(32.0, 90.0, 0.9, 7.0),
+        Squid => senses(14.0, 200.0, 0.7, 6.0),
+        Android | Juggernaut => senses(30.0, 110.0, 0.8, 12.0),
+        Sentinel | Walker => senses(42.0, 100.0, 0.8, 12.0),
+        Scarab | Mantis | Worm => senses(17.0, 160.0, 0.9, 6.0),
+        Tyrant | Queen => senses(28.0, 120.0, 0.9, 10.0),
+    }
+}
+
+/// How much somebody shows: multiplies the range at which they are seen.
+/// `dark` goes from 0 to 1; `lit`: with the flashlight on.
+pub fn visibility(crouch: f32, prone: f32, speed: f32, dark: f32, lit: bool, fired: bool) -> f32 {
+    let pose = 1.0 - 0.30 * crouch - 0.60 * prone;
+    let moves = 0.85 + 0.05 * speed.min(9.0);
+    let light = if lit { 1.0 + 0.6 * dark } else { 1.0 - 0.45 * dark };
+    let seen = pose * moves * light;
+    // The flash gives away whoever shoots.
+    if fired { seen.max(1.1) } else { seen }
+}
+
+/// Reach of the steps of somebody, in meters.
+pub fn footsteps(speed: f32, crouch: f32, prone: f32) -> f32 {
+    if speed < 0.4 {
+        return 0.0;
+    }
+    (speed * 1.9) * (1.0 - 0.45 * crouch - 0.55 * prone).max(0.3)
+}
+
+/// Reach of a shot, in meters.
+pub fn loudness(weapon: WeaponKind) -> f32 {
+    use WeaponKind::*;
+    match weapon {
+        Flamethrower => 18.0,
+        Pistol | Colt | Luger => 34.0,
+        Plasma => 38.0,
+        Smg | Thompson | Mp40 => 42.0,
+        Revolver | CarbineM1 => 48.0,
+        AssaultRifle | Garand | Kar98 | Shotgun | TrenchGun | SmartGun => 56.0,
+        M249 | Bar | Mg42 | GrenadeLauncher => 66.0,
+        Sniper | Springfield | Kar98Scope | Gatling | MissileLauncher | Bazooka => 76.0,
+    }
+}
+
+pub const EXPLOSION: f32 = 95.0;
+
+/// Something that was heard this frame.
+#[derive(Copy, Clone, Debug)]
+pub struct Noise {
+    pub at: Vec2,
+    pub reach: f32,
+}
+
+/// Whether `to`, `d` meters away, is inside the angle of view of somebody who looks along `ahead`.
+pub fn in_view(s: &Senses, ahead: Vec2, to: Vec2, d: f32) -> bool {
+    d < TOUCH || ahead.dot(to) >= d * s.half.min(std::f32::consts::PI).cos()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn infantry_perceives_more_than_the_infected_and_a_scope_more_than_a_pistol() {
+        let rifle = soldier(WeaponKind::AssaultRifle);
+        for kind in [ZombieKind::Shambler, ZombieKind::Runner, ZombieKind::Brute, ZombieKind::Warrior] {
+            let z = hostile(MapId::EarthOutpost, kind, WeaponKind::AssaultRifle);
+            assert!(z.sight < rifle.sight && z.hearing < rifle.hearing && z.half < rifle.half && z.memory < rifle.memory, "{kind:?}");
+        }
+        assert!(soldier(WeaponKind::Sniper).sight > rifle.sight && rifle.sight > soldier(WeaponKind::Pistol).sight);
+    }
+
+    #[test]
+    fn lying_still_in_the_dark_shows_least() {
+        let run = visibility(0.0, 0.0, 9.0, 0.0, false, false);
+        let crouched = visibility(1.0, 0.0, 3.0, 0.0, false, false);
+        let prone = visibility(0.0, 1.0, 0.0, 0.0, false, false);
+        let night = visibility(0.0, 1.0, 0.0, 1.0, false, false);
+        assert!(run > crouched && crouched > prone && prone > night);
+        assert!(visibility(0.0, 1.0, 0.0, 1.0, true, false) > prone);
+        assert!(visibility(0.0, 1.0, 0.0, 1.0, false, true) >= 1.0);
+        assert!(footsteps(9.0, 0.0, 0.0) > footsteps(3.0, 1.0, 0.0) && footsteps(3.0, 1.0, 0.0) > footsteps(1.3, 0.0, 1.0));
+        assert_eq!(footsteps(0.0, 0.0, 0.0), 0.0);
+    }
+
+    #[test]
+    fn the_angle_of_view_has_a_back() {
+        let s = soldier(WeaponKind::AssaultRifle);
+        assert!(in_view(&s, Vec2::Y, Vec2::new(3.0, 10.0), 10.4));
+        assert!(!in_view(&s, Vec2::Y, Vec2::new(0.0, -10.0), 10.0));
+        assert!(in_view(&s, Vec2::Y, Vec2::new(0.0, -1.0), 1.0));
+    }
+}

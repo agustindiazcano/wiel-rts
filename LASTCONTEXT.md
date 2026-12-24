@@ -2,6 +2,14 @@
 
 > **Last updated**: 2026-12-24 (ART)
 
+## Tactics: cover, senses, stealth and squad AI (2026-12-24, branch `feat/cover-stealth`)
+- How it works, with its numbers and limits: [docs/TACTICS.md](docs/TACTICS.md). Code in `cover.rs`, `senses.rs`, `squad.rs` and `tactics.rs`.
+- Stealth is a mode (`U`). Outside it the hostiles know where everybody is, as before, so the waves keep their difficulty; but the squad now shoots from farther and enemy riflemen take cover.
+- `M` shows the cones of view. `I` was left free for the inventory of the branch `feat/inventory`.
+- Two mistakes that the tests found: soldiers shot in the back did not turn, because the shooter was out of their view (`Squad::feel` now warns everybody), and the search for cover kept trying a place that could not be reached.
+- `any_selected_soldier_can_be_controlled_and_the_group_goes_along` now also accepts a follower next to the player: soldiers look at farther enemies, so the player that takes control of one may walk into a wall.
+- Not tried by hand, and not measured in `--release`.
+
 ## HIVE WORLD (2026-12-24, branch `feat/hive-world`)
 - One map holds both places: the planet on the ground and the big ship at 1500 m (`starship::ORIGIN`, `ALTITUDE`). `voyage.rs` moves the dropship between them with a 7.5 s crossing hidden by the atmosphere.
 - `hive_world::Planet::new(seed)` decides relief, rivers, hive plan, landing sites, palette and name. The seed is chosen once per launch, so all the meshes agree; tests go through seeds 0 to 59.
@@ -11,6 +19,7 @@
 - Performance, UHD 620, `iter` profile, 1920x1009, TOASTER, `--novsync`, one 5 s run per case with other sessions possibly running: TERRAFORMATION 67.3 FPS (hive 70.5); HIVE WORLD hangar 66.5, space 78.0, air 81.6, landing site 71.7, river 61.3, hive 76.4. PHOTOREAL was not measured.
 - Merged with `main` up to PR #15 (maps made in the editor, insides of BIG CITY and inventory): its meshes start at 347, `MapId::HiveWorld` is 18 (the maps of the menu have no gaps, so `Custom` moved to 19) and its ground profile 16.
 - Next step: the author tries it by hand.
+
 ## Inventory (2026-12-24, branch `feat/inventory`, worktree `.claude/worktrees/inventory`)
 - `weapons::Inventory` is now a `Pack` (grid of 10 by 7, no heap) plus the weapon in hand. Weapons, loaded rounds, magazines and grenades live only there. `Player::grenades` and the `owned` and `ammo` arrays are gone.
 - The player spends magazines. Soldiers that nobody controls still reload for free, as before: with real magazines they would run dry in about a minute.
