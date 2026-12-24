@@ -162,6 +162,7 @@ En RED MESA y TERRAFORMATION se manejan también la topadora, el rover y el blin
 |---|---|
 | Abrir o cerrar el menú | `Esc` |
 | Moverse por el menú o la tienda | `W` `A` `S` `D`, flechas o mouse |
+| Elegir mapa | `Esc` → `SELECT MAP`: lista con todos los mapas. Rueda, barra de la derecha o flechas para recorrerla; `Esc` vuelve al menú |
 | Aceptar o comprar | `Enter`, `Espacio` o click |
 | Saltar una cinemática | `Espacio` o `Enter` |
 

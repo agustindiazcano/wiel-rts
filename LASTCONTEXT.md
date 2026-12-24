@@ -2,6 +2,11 @@
 
 > **Última actualización**: 2026-12-24 (ART)
 
+## Lista de mapas en el menú (2026-12-24, rama `feat/map-list`)
+- `Esc` → `SELECT MAP` abre la lista (`MapList` en `menu.rs`), con rueda, barra, flechas y mouse; antes cada click saltaba al mapa siguiente.
+- Un mapa nuevo se ubica en `MapId::next` (`ids.rs`): de ahí sale la lista completa.
+- `sandbox/menu_tour.txt` la captura.
+
 ## RED MESA y TERRAFORMATION (2026-12-24, rama `feat/terraformation`)
 - `world/open.rs` arma los dos mapas. La vegetación se carga por bloques de 64 m alrededor de la cámara, hasta dos por cuadro; los objetos fijos están siempre en memoria y se dibujan según la distancia. `PLAN` es la planta de la colmena, en celdas de 8 m.
 - Lo construido vive en `World::built`, aparte de `World::props`. Los muebles de una sala se crean cuando el jugador entra y se borran cuando sale.

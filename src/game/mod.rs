@@ -403,6 +403,7 @@ impl Game {
             _ => 150.0,
         };
         self.menu.map_id = map;
+        self.menu.maps = None;
         self.restart();
         if map == MapId::AlienHive {
             // Fresh insertion: replace the instant deploy with the full cinematic.
@@ -757,9 +758,9 @@ impl Game {
 
         // Pause Menu handling
         if self.menu.open {
-            let before = (self.menu.selected, self.menu.volume, self.menu.muted);
+            let before = self.menu.focus();
             let action = self.menu.update(&self.input, self.screen_w, self.screen_h);
-            if before != (self.menu.selected, self.menu.volume, self.menu.muted) || action != MenuAction::None {
+            if before != self.menu.focus() || action != MenuAction::None {
                 self.sound.click();
             }
             match action {
@@ -3486,6 +3487,8 @@ mod editor_tests {
         press(&mut game, KeyCode::Escape);
         assert!(game.menu.open && game.menu.editing);
         game.menu.selected = 4;
+        press(&mut game, KeyCode::Enter);
+        press(&mut game, KeyCode::ArrowDown);
         press(&mut game, KeyCode::Enter);
         assert!(game.menu.open && game.editor.active && game.map_id() == MapId::EarthOutpost && game.menu.map_id == MapId::EarthOutpost);
         press(&mut game, KeyCode::Enter);

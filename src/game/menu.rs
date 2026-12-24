@@ -1,6 +1,6 @@
 use winit::keyboard::KeyCode;
 
-use wiel_engine::font::{draw_text_centered, measure_width};
+use wiel_engine::font::{draw_text, draw_text_centered, measure_width};
 use wiel_engine::input::InputState;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::{GraphicsMode, TimeOfDay};
@@ -26,6 +26,49 @@ const BTN_X: f32 = 0.5 - BTN_W * 0.5;
 const BTN_START_Y: f32 = 0.245;
 const BTN_STEP_Y: f32 = 0.059;
 
+/// Maps on screen at once; the button to go back takes the last row.
+const MAP_ROWS: usize = ITEM_COUNT - 1;
+const MAP_COUNT: usize = MapId::COUNT;
+const LAST_TOP: usize = MAP_COUNT - MAP_ROWS;
+/// Position of BACK, after the maps.
+const BACK: usize = MAP_COUNT;
+const BAR_X: f32 = BTN_X + BTN_W + 0.008;
+const BAR_W: f32 = 0.012;
+const BAR_H: f32 = (MAP_ROWS - 1) as f32 * BTN_STEP_Y + BTN_H;
+
+/// List of maps, open over the menu.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct MapList {
+    /// Place in `MapId::ALL`, or `BACK`.
+    pub selected: usize,
+    /// First map on screen.
+    top: usize,
+    /// What the wheel turned and is not a whole row yet.
+    turned: f32,
+    /// The mouse holds the scroll bar.
+    held: bool,
+}
+
+impl MapList {
+    fn new(map: MapId) -> Self {
+        let mut list = Self { selected: MapId::ALL.iter().position(|&m| m == map).unwrap_or(0), top: 0, turned: 0.0, held: false };
+        list.show();
+        list
+    }
+
+    /// Scrolls until the selected map is on screen.
+    fn show(&mut self) {
+        if self.selected < MAP_COUNT {
+            self.top = self.top.clamp((self.selected + 1).saturating_sub(MAP_ROWS), self.selected.min(LAST_TOP));
+        }
+    }
+
+    /// Row of the screen -> place in the list.
+    fn at_row(&self, row: usize) -> usize {
+        if row < MAP_ROWS { self.top + row } else { BACK }
+    }
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum MenuAction {
     None,
@@ -50,6 +93,8 @@ pub struct PauseMenu {
     pub muted: bool,
     /// The map editor is open.
     pub editing: bool,
+    /// The list of maps, while it is open.
+    pub maps: Option<MapList>,
     /// Shown in place of the hint until the menu opens again.
     pub warning: &'static str,
 }
@@ -71,6 +116,7 @@ impl PauseMenu {
             volume: 7,
             muted: std::env::args().any(|a| a == "--mute"),
             editing: false,
+            maps: None,
             warning: "",
         }
     }
@@ -86,11 +132,75 @@ impl PauseMenu {
         self.volume = if up { (self.volume + 1).min(MAX_VOLUME) } else { self.volume.saturating_sub(1) };
     }
 
-    /// Opens or closes the pause menu and resets selection to the top item.
+    /// Opens or closes the pause menu and resets selection to the top item. From the list of maps it
+    /// goes back to the menu.
     pub fn toggle(&mut self) {
+        self.warning = "";
+        if self.maps.take().is_some() && self.open {
+            return;
+        }
         self.open = !self.open;
         self.selected = 0;
-        self.warning = "";
+    }
+
+    /// What changes when the player moves around the menu, for the click.
+    pub fn focus(&self) -> (usize, u8, bool, Option<usize>) {
+        (self.selected, self.volume, self.muted, self.maps.map(|m| m.selected))
+    }
+
+    fn choose_map(&mut self, list: MapList) -> MenuAction {
+        match MapId::ALL.get(list.selected) {
+            Some(&map) => {
+                self.open = false;
+                MenuAction::ChangeMap(map)
+            }
+            None => {
+                self.maps = None;
+                MenuAction::None
+            }
+        }
+    }
+
+    fn update_maps(&mut self, mut list: MapList, input: &InputState, mouse: (f32, f32)) -> MenuAction {
+        let pressed = |a: KeyCode, b: KeyCode| input.is_key_just_pressed(a) || input.is_key_just_pressed(b);
+        let count = MAP_COUNT + 1;
+        if pressed(KeyCode::ArrowUp, KeyCode::KeyW) {
+            list.selected = (list.selected + count - 1) % count;
+            list.show();
+        }
+        if pressed(KeyCode::ArrowDown, KeyCode::KeyS) {
+            list.selected = (list.selected + 1) % count;
+            list.show();
+        }
+
+        let (mx, my) = mouse;
+        let inside = |(x, y, w, h): (f32, f32, f32, f32)| mx >= x && mx <= x + w && my >= y && my <= y + h;
+        let top = list.top;
+        list.turned -= input.scroll_delta;
+        let rows = list.turned.trunc();
+        list.turned -= rows;
+        list.top = (list.top as f32 + rows).clamp(0.0, LAST_TOP as f32) as usize;
+        // The bar: it goes where the mouse takes it
+        list.held = input.left_down && (list.held || input.left_just_pressed && inside((BAR_X - 0.004, BTN_START_Y, BAR_W + 0.008, BAR_H)));
+        if list.held {
+            let thumb = BAR_H * MAP_ROWS as f32 / MAP_COUNT as f32;
+            let along = (my - BTN_START_Y - thumb * 0.5) / (BAR_H - thumb);
+            list.top = (along.clamp(0.0, 1.0) * LAST_TOP as f32).round() as usize;
+        }
+        let scrolled = list.top != top;
+        if scrolled && list.selected < MAP_COUNT {
+            list.selected = list.selected.clamp(list.top, list.top + MAP_ROWS - 1);
+        }
+
+        let mut confirmed = pressed(KeyCode::Enter, KeyCode::Space);
+        if let Some(row) = (0..ITEM_COUNT).find(|&i| !list.held && inside(Self::button_rect(i))) {
+            if input.mouse_delta.length_squared() > 0.0 || input.left_just_pressed || scrolled {
+                list.selected = list.at_row(row);
+            }
+            confirmed |= input.left_just_pressed;
+        }
+        self.maps = Some(list);
+        if confirmed { self.choose_map(list) } else { MenuAction::None }
     }
 
     #[inline]
@@ -118,9 +228,9 @@ impl PauseMenu {
                 MenuAction::None
             }
             MAP_INDEX => {
-                self.map_id = self.map_id.next();
-                self.open = false;
-                MenuAction::ChangeMap(self.map_id)
+                self.maps = Some(MapList::new(self.map_id));
+                self.warning = "";
+                MenuAction::None
             }
             LABS_INDEX => {
                 self.map_id = if self.map_id == MapId::PhysicsLab { MapId::WaterLab } else { MapId::PhysicsLab };
@@ -163,25 +273,7 @@ impl PauseMenu {
                 "SOUND: 90%  (ENTER: OFF)",
                 "SOUND: 100%  (ENTER: OFF)",
             ][self.volume.min(MAX_VOLUME) as usize],
-            MAP_INDEX => match self.map_id {
-                MapId::EarthOutpost => "MAP: EARTH OUTPOST  (NEXT: LV-426)",
-                MapId::AlienHive => "MAP: LV-426 ALIEN HIVE  (NEXT: NEON SQUARE)",
-                MapId::NeonCity => "MAP: NEON SQUARE  (NEXT: BLACKSTORM)",
-                MapId::Blackstorm => "MAP: BLACKSTORM FRONT  (NEXT: LV-2)",
-                MapId::Refinery => "MAP: LV-2 REFINERY  (NEXT: OPEN SEA)",
-                MapId::Carrier => "MAP: OPEN SEA CARRIER  (NEXT: LOST VALLEY)",
-                MapId::Jungle => "MAP: LOST VALLEY JUNGLE  (NEXT: ANTARCTICA)",
-                MapId::Antarctica => "MAP: ANTARCTICA STATION  (NEXT: FORTRESS)",
-                MapId::Fortress => "MAP: FORTRESS ISLAND  (NEXT: WALL STREET)",
-                MapId::WallStreet => "MAP: WALL STREET  (NEXT: BIG CITY)",
-                MapId::BigCity => "MAP: BIG CITY  (NEXT: DESERTED CITY)",
-                MapId::EmptyCity => "MAP: BIG CITY DESERTED  (NEXT: TOWN)",
-                MapId::Town => "MAP: TOWN  (NEXT: RED MESA)",
-                MapId::Desert => "MAP: RED MESA DESERT  (NEXT: TERRAFORMATION)",
-                MapId::Terraformation => "MAP: TERRAFORMATION  (NEXT: EARTH)",
-                MapId::PhysicsLab => "MAP: PHYSICS LAB  (NEXT: EARTH)",
-                MapId::WaterLab => "MAP: WATER LAB  (NEXT: EARTH)",
-            },
+            MAP_INDEX => "SELECT MAP",
             LABS_INDEX => match self.map_id {
                 MapId::PhysicsLab => "LABS: PHYSICS  (NEXT: WATER)",
                 MapId::WaterLab => "LABS: WATER  (NEXT: PHYSICS)",
@@ -201,6 +293,11 @@ impl PauseMenu {
     pub fn update(&mut self, input: &InputState, screen_w: f32, screen_h: f32) -> MenuAction {
         if !self.open {
             return MenuAction::None;
+        }
+
+        let mouse = (input.mouse_pos.x / screen_w.max(1.0), input.mouse_pos.y / screen_h.max(1.0));
+        if let Some(list) = self.maps {
+            return self.update_maps(list, input, mouse);
         }
 
         // Keyboard vertical navigation
@@ -238,8 +335,7 @@ impl PauseMenu {
         }
 
         // Mouse hover & click navigation
-        let mx = input.mouse_pos.x / screen_w.max(1.0);
-        let my = input.mouse_pos.y / screen_h.max(1.0);
+        let (mx, my) = mouse;
         let mouse_moved = input.mouse_delta.length_squared() > 0.0;
 
         for i in 0..ITEM_COUNT {
@@ -323,7 +419,7 @@ impl PauseMenu {
         );
         draw_text_centered(
             renderer,
-            "PAUSE & GRAPHICS SETTINGS",
+            if self.maps.is_some() { "SELECT MAP" } else { "PAUSE & GRAPHICS SETTINGS" },
             0.5,
             0.188,
             0.0080,
@@ -339,8 +435,9 @@ impl PauseMenu {
         let btn_char_h = 0.0205;
         for i in 0..ITEM_COUNT {
             let (bx, by, bw, bh) = Self::button_rect(i);
-            let is_selected = i == self.selected;
-            let is_exit = i == EXIT_INDEX;
+            let place = self.maps.map(|m| (m, m.at_row(i)));
+            let is_selected = place.map_or(i == self.selected, |(m, k)| k == m.selected);
+            let is_exit = i == EXIT_INDEX && place.is_none();
 
             let bg = if is_selected {
                 if is_exit {
@@ -382,7 +479,20 @@ impl PauseMenu {
                 renderer.submit_hud_rect(bx, by, 0.004, bh, accent_red);
             }
 
-            let label = self.item_label(i);
+            let map = place.and_then(|(_, k)| MapId::ALL.get(k));
+            let label = match (place, map) {
+                (_, Some(m)) => m.label(),
+                (Some(_), None) => "BACK",
+                _ => self.item_label(i),
+            };
+            // The map that is loaded, at the right of the button
+            let tag = match map {
+                Some(&m) if m == self.map_id => "HERE",
+                None if i == MAP_INDEX => self.map_id.label(),
+                _ => "",
+            };
+            let tag_w = measure_width(tag, 0.0062);
+            draw_text(renderer, tag, bx + bw - 0.016 - tag_w, by + (bh - 0.016) * 0.5, 0.0062, 0.016, [0.64, 0.88, 0.44, 0.96]);
             let text_y = by + (bh - btn_char_h) * 0.5;
             draw_text_centered(renderer, label, 0.5, text_y, btn_char_w, btn_char_h, text_color);
 
@@ -410,6 +520,13 @@ impl PauseMenu {
             }
         }
 
+        if let Some(m) = self.maps {
+            let size = BAR_H / MAP_COUNT as f32;
+            renderer.submit_hud_rect(BAR_X, BTN_START_Y, BAR_W, BAR_H, [0.11, 0.12, 0.10, 0.90]);
+            let color = if m.held { accent_amber } else { border_olive };
+            renderer.submit_hud_rect(BAR_X, BTN_START_Y + m.top as f32 * size, BAR_W, MAP_ROWS as f32 * size, color);
+        }
+
         // Footer divider
         renderer.submit_hud_rect(PANEL_X + 0.03, 0.788, PANEL_W - 0.06, 0.003, divider);
 
@@ -430,12 +547,93 @@ impl PauseMenu {
         // Bottom control hint
         draw_text_centered(
             renderer,
-            "ESC RESUME  -  ARROWS/MOUSE SELECT  -  ENTER CONFIRM",
+            if self.maps.is_some() { "ESC BACK  -  WHEEL/ARROWS SCROLL  -  ENTER PLAY" } else { "ESC RESUME  -  ARROWS/MOUSE SELECT  -  ENTER CONFIRM" },
             0.5,
             0.858,
             0.0068,
             0.017,
             [0.62, 0.64, 0.56, 0.90],
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(menu: &mut PauseMenu, input: &mut InputState) -> MenuAction {
+        let action = menu.update(input, 1000.0, 1000.0);
+        input.end_frame();
+        action
+    }
+
+    fn key(menu: &mut PauseMenu, code: KeyCode) -> MenuAction {
+        let mut input = InputState::default();
+        input.handle_key(code, true);
+        frame(menu, &mut input)
+    }
+
+    fn open_list() -> PauseMenu {
+        let mut menu = PauseMenu::new();
+        menu.toggle();
+        menu.selected = MAP_INDEX;
+        assert_eq!(key(&mut menu, KeyCode::Enter), MenuAction::None);
+        assert!(menu.open && menu.maps.is_some());
+        menu
+    }
+
+    #[test]
+    fn every_map_is_in_the_list_and_the_arrows_reach_it() {
+        for (k, &map) in MapId::ALL.iter().enumerate() {
+            // Without gaps nor repeated ones: none was left out of the ring
+            assert_eq!(map as usize, MapId::ALL.iter().filter(|&&m| (m as usize) < map as usize).count());
+            let mut menu = open_list();
+            for _ in 0..k {
+                key(&mut menu, KeyCode::ArrowDown);
+            }
+            let list = menu.maps.unwrap();
+            assert!((list.top..list.top + MAP_ROWS).contains(&list.selected));
+            assert_eq!(key(&mut menu, KeyCode::Enter), MenuAction::ChangeMap(map));
+        }
+    }
+
+    #[test]
+    fn the_wheel_and_the_bar_reach_the_last_map() {
+        let last_row = 1000.0 * (BTN_START_Y + (MAP_ROWS - 1) as f32 * BTN_STEP_Y + BTN_H * 0.5);
+        let click = |menu: &mut PauseMenu, input: &mut InputState| {
+            input.handle_cursor_moved(500.0, last_row);
+            input.handle_mouse_button(winit::event::MouseButton::Left, true);
+            frame(menu, input)
+        };
+        let (mut menu, mut input) = (open_list(), InputState::default());
+        for _ in 0..40 {
+            input.handle_scroll(-0.5);
+            assert_eq!(frame(&mut menu, &mut input), MenuAction::None);
+        }
+        assert_eq!(click(&mut menu, &mut input), MenuAction::ChangeMap(MapId::WaterLab));
+
+        let (mut menu, mut input) = (open_list(), InputState::default());
+        input.handle_cursor_moved(1000.0 * (BAR_X + BAR_W * 0.5), 1000.0 * (BTN_START_Y + 0.01));
+        input.handle_mouse_button(winit::event::MouseButton::Left, true);
+        frame(&mut menu, &mut input);
+        input.handle_cursor_moved(500.0, 990.0);
+        assert_eq!(frame(&mut menu, &mut input), MenuAction::None);
+        assert_eq!(menu.maps.unwrap().top, LAST_TOP);
+        input.handle_mouse_button(winit::event::MouseButton::Left, false);
+        frame(&mut menu, &mut input);
+        assert_eq!(click(&mut menu, &mut input), MenuAction::ChangeMap(MapId::WaterLab));
+    }
+
+    #[test]
+    fn escape_and_back_return_to_the_menu() {
+        let mut menu = open_list();
+        menu.toggle();
+        assert!(menu.open && menu.maps.is_none());
+        let mut menu = open_list();
+        key(&mut menu, KeyCode::ArrowUp);
+        assert_eq!(key(&mut menu, KeyCode::Enter), MenuAction::None);
+        assert!(menu.open && menu.maps.is_none() && menu.selected == MAP_INDEX);
+        menu.toggle();
+        assert!(!menu.open);
     }
 }
