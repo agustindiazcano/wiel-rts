@@ -281,7 +281,23 @@ pub enum MeshId {
     CombatKnife = 194,
     HandGrenade = 195,
     GuidedMissile = 196,
-    COUNT = 197,
+    // BIG CITY.
+    House = 197,
+    HouseGable = 198,
+    Fence = 199,
+    StreetTree = 200,
+    Warehouse = 201,
+    Gantry = 202,
+    CargoShip = 203,
+    Bollard = 204,
+    Bench = 205,
+    Fountain = 206,
+    Dumpster = 207,
+    CornerShop = 208,
+    Bay = 209,
+    Outskirts = 210,
+    Podium = 211,
+    COUNT = 212,
 }
 
 impl MeshId {

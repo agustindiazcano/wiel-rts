@@ -3,6 +3,8 @@
 
 mod assets;
 mod beasts;
+pub mod bigcity;
+pub mod city_meshes;
 mod carbine;
 mod arms;
 pub mod checkpoint;
@@ -20,6 +22,7 @@ pub mod lab;
 pub mod landing;
 pub mod drones;
 mod dropship;
+mod far;
 #[cfg(test)]
 mod lod_tests;
 mod officer;
@@ -239,6 +242,21 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::CombatKnife as usize => arms::knife(),
         i if i == MeshId::HandGrenade as usize => arms::grenade(),
         i if i == MeshId::GuidedMissile as usize => arms::missile(),
+        i if i == MeshId::House as usize => bigcity::house(0),
+        i if i == MeshId::HouseGable as usize => bigcity::house(1),
+        i if i == MeshId::Fence as usize => bigcity::fence(),
+        i if i == MeshId::StreetTree as usize => bigcity::street_tree(0),
+        i if i == MeshId::Warehouse as usize => bigcity::warehouse(),
+        i if i == MeshId::Gantry as usize => bigcity::gantry(),
+        i if i == MeshId::CargoShip as usize => bigcity::cargo_ship(),
+        i if i == MeshId::Bollard as usize => bigcity::bollard(),
+        i if i == MeshId::Bench as usize => bigcity::bench(),
+        i if i == MeshId::Fountain as usize => bigcity::fountain(),
+        i if i == MeshId::Dumpster as usize => bigcity::dumpster(),
+        i if i == MeshId::CornerShop as usize => bigcity::corner_shop(),
+        i if i == MeshId::Bay as usize => bigcity::bay(),
+        i if i == MeshId::Podium as usize => bigcity::podium(),
+        i if i == MeshId::Outskirts as usize => bigcity::outskirts(),
         _ => unreachable!("mesh id {id} has no builder"),
     }
 }
@@ -250,30 +268,33 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker]) {
         MeshKind::Creature
-    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern]) {
+    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
-    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange]) {
+    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium]) {
         MeshKind::Thin
     } else {
         MeshKind::Static
     };
-    let flat = any(&[TerrainCity, TerrainWall, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop]);
+    let flat = any(&[TerrainCity, TerrainWall, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop, Bay, Outskirts]);
     MeshTraits {
         kind,
         organic: any(&[AlienHiveSpire, HiveArch, ResinWall, HiveTendrils]),
         casts_shadow: !flat && !matches!(kind, MeshKind::Terrain | MeshKind::Grass),
-        water: any(&[Sea, WaterLabSea, RiverWater]),
+        water: any(&[Sea, WaterLabSea, RiverWater, Bay]),
         // Conifer shadows are soft blobs at 8 cm per texel: the LOD tree is enough.
         shadow_mesh: any(&[Tree]).then_some(TreeLod.into()),
     }
 }
 
-/// Builds every mesh in `MeshId` order and prepares it for the GPU.
+/// Builds every mesh in `MeshId` order, then those of `city_meshes`, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
-    build_parallel(MeshId::ALL_COUNT, |id| optimize(imported[id].clone().unwrap_or_else(|| build(id)), traits(id)))
+    build_parallel(MeshId::ALL_COUNT + city_meshes::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+        Some(k) => optimize(city_meshes::build(k), city_meshes::traits(k)),
+        None => optimize(imported[id].clone().unwrap_or_else(|| build(id)), traits(id)),
+    })
 }
 
 #[cfg(test)]

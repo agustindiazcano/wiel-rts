@@ -6,7 +6,7 @@ use glam::Vec3;
 
 use wiel_engine::mesh::builder::*;
 use wiel_engine::mesh::grid::grid;
-use super::{antarctica, carrier, city, downtown, fortress, jungle, lab, water_lab};
+use super::{antarctica, bigcity, carrier, city, downtown, fortress, jungle, lab, water_lab};
 use wiel_engine::math::Ray;
 use wiel_engine::types::*;
 
@@ -24,6 +24,7 @@ pub enum GroundProfile {
     Lab = 7,
     WaterLab = 8,
     WallStreet = 9,
+    BigCity = 10,
 }
 
 #[cfg(not(test))]
@@ -64,6 +65,7 @@ pub fn terrain_ceiling() -> f32 {
     match ground_profile() {
         p if p == GroundProfile::City as u8 => city::CURB_H,
         p if p == GroundProfile::WallStreet as u8 => downtown::CURB_H,
+        p if p == GroundProfile::BigCity as u8 => bigcity::CURB_H,
         p if p == GroundProfile::Refinery as u8 => 16.0,
         p if p == GroundProfile::Carrier as u8 => carrier::DECK_H,
         p if p == GroundProfile::Jungle as u8 => jungle::MAX_HEIGHT,
@@ -111,6 +113,7 @@ pub fn terrain_height(x: f32, z: f32) -> f32 {
     match ground_profile() {
         p if p == GroundProfile::City as u8 => city_height(x, z),
         p if p == GroundProfile::WallStreet as u8 => downtown::height(x, z),
+        p if p == GroundProfile::BigCity as u8 => bigcity::height(x, z),
         p if p == GroundProfile::Refinery as u8 => crater_height(x, z),
         p if p == GroundProfile::Carrier as u8 => carrier::height(x, z),
         p if p == GroundProfile::Jungle as u8 => jungle::height(x, z),

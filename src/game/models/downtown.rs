@@ -236,7 +236,7 @@ pub fn ground() -> MeshData {
 
 /// Moves the origin to the middle of a side of a `w` x `d` building, facing out: front, right, back
 /// and left. Returns the length of that side.
-fn face(b: &mut MeshBuilder, side: usize, w: f32, d: f32) -> f32 {
+pub(super) fn face(b: &mut MeshBuilder, side: usize, w: f32, d: f32) -> f32 {
     let (yaw, at, len) = match side {
         0 => (0.0, Vec3::ZERO, w),
         1 => (FRAC_PI_2, v3(w * 0.5, 0.0, -d * 0.5), d),
@@ -248,12 +248,12 @@ fn face(b: &mut MeshBuilder, side: usize, w: f32, d: f32) -> f32 {
 }
 
 /// Rectangle on a plane that faces +Z.
-fn rect(b: &mut MeshBuilder, x: [f32; 2], y: [f32; 2], z: f32, c: Rgb) {
+pub(super) fn rect(b: &mut MeshBuilder, x: [f32; 2], y: [f32; 2], z: f32, c: Rgb) {
     b.quad([v3(x[0], y[0], z), v3(x[1], y[0], z), v3(x[1], y[1], z), v3(x[0], y[1], z)], c, Vec3::Z);
 }
 
 /// Box against a wall, without the face that touches it.
-fn slab(b: &mut MeshBuilder, x: [f32; 2], y: [f32; 2], z: [f32; 2], c: Rgb) {
+pub(super) fn slab(b: &mut MeshBuilder, x: [f32; 2], y: [f32; 2], z: [f32; 2], c: Rgb) {
     rect(b, x, y, z[1], c);
     for (k, n) in [(0, Vec3::NEG_X), (1, Vec3::X)] {
         b.quad([v3(x[k], y[0], z[0]), v3(x[k], y[0], z[1]), v3(x[k], y[1], z[1]), v3(x[k], y[1], z[0])], c, n);
@@ -265,22 +265,22 @@ fn slab(b: &mut MeshBuilder, x: [f32; 2], y: [f32; 2], z: [f32; 2], c: Rgb) {
 
 /// Rows of recessed windows on a wall.
 #[derive(Copy, Clone)]
-struct Rows {
-    y0: f32,
-    floor: f32,
-    rows: usize,
-    cols: usize,
+pub(super) struct Rows {
+    pub(super) y0: f32,
+    pub(super) floor: f32,
+    pub(super) rows: usize,
+    pub(super) cols: usize,
     /// Window width and height, and height of the sill over the floor.
-    win: (f32, f32),
-    sill: f32,
-    depth: f32,
-    wall: Rgb,
-    trim: Rgb,
-    mat: u8,
-    lit: f32,
-    seed: i32,
+    pub(super) win: (f32, f32),
+    pub(super) sill: f32,
+    pub(super) depth: f32,
+    pub(super) wall: Rgb,
+    pub(super) trim: Rgb,
+    pub(super) mat: u8,
+    pub(super) lit: f32,
+    pub(super) seed: i32,
     /// Stone sill and lintel.
-    dressed: bool,
+    pub(super) dressed: bool,
 }
 
 fn glass(b: &mut MeshBuilder, x: [f32; 2], y: [f32; 2], z: f32, h: f32, lit: f32) {
@@ -302,7 +302,7 @@ fn glass(b: &mut MeshBuilder, x: [f32; 2], y: [f32; 2], z: f32, h: f32, lit: f32
     }
 }
 
-fn windows(b: &mut MeshBuilder, w: f32, g: Rows) {
+pub(super) fn windows(b: &mut MeshBuilder, w: f32, g: Rows) {
     let cw = w / g.cols as f32;
     let mid = |c: usize| -w * 0.5 + (c as f32 + 0.5) * cw;
     let (ww, wh) = g.win;
@@ -359,7 +359,7 @@ fn cornice(b: &mut MeshBuilder, w: f32, y: f32, out: f32, h: f32, col: Rgb) {
 }
 
 /// Shop between two pillars: bulkhead, panes, door, sign and awning.
-fn shop(b: &mut MeshBuilder, x: [f32; 2], h: f32, name: &str, paint: Rgb, awning: Option<Rgb>, k: i32) {
+pub(super) fn shop(b: &mut MeshBuilder, x: [f32; 2], h: f32, name: &str, paint: Rgb, awning: Option<Rgb>, k: i32) {
     let (a, z) = (x[0], x[1]);
     let sign = [h - 1.05, h - 0.25];
     b.mat(MAT_PLAIN);
