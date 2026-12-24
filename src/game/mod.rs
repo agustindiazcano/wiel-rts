@@ -102,6 +102,8 @@ pub struct Game {
     /// Distance the player chose for the third-person camera, and the last one `rein_camera` set.
     zoom: f32,
     reined: f32,
+    /// How much looking up raises the point the camera turns around.
+    lift: f32,
     pub should_exit: bool,
     pub elapsed: f32,
     muzzle_light_timer: f32,
@@ -158,7 +160,15 @@ const FPS_LOOK_UP: f32 = 1.50;
 /// Third person: below `LOW_VIEW` the camera comes closer, and it looks up to `LOOK_UP`.
 const LOW_VIEW: f32 = 0.45;
 const LOOK_UP: f32 = -1.10;
+/// Zoom of the third person, and the closest one of the command view.
+const CHASE_ZOOM: (f32, f32) = (3.0, 56.0);
+const COMMAND_NEAR: f32 = 6.0;
 const ALLY_MELEE_DAMAGE: f32 = 24.0;
+
+/// Distance after turning the wheel: each notch changes it by a share, so far away it goes faster.
+fn wheel_zoom(distance: f32, notches: f32) -> f32 {
+    distance * 0.86f32.powf(notches.clamp(-8.0, 8.0))
+}
 
 impl Game {
     pub fn new(width: f32, height: f32) -> Self {
@@ -184,6 +194,7 @@ impl Game {
             munitions: Munitions::default(),
             zoom: 22.0,
             reined: 0.0,
+            lift: 0.0,
             should_exit: false,
             elapsed: 0.0,
             muzzle_light_timer: 0.0,
@@ -286,9 +297,9 @@ impl Game {
             _ => 220.0,
         };
         self.camera.command_reach = match map {
-            MapId::Carrier => 170.0,
-            MapId::Fortress => 110.0,
-            _ => 62.0,
+            MapId::Carrier => 210.0,
+            MapId::Fortress => 140.0,
+            _ => 85.0,
         };
         self.menu.map_id = map;
         self.restart();
@@ -455,7 +466,7 @@ impl Game {
             self.camera.orbit(-self.input.mouse_delta.x * 0.0065, -self.input.mouse_delta.y * 0.0045);
         }
         if self.input.scroll_delta.abs() > 1e-4 {
-            self.camera.zoom(-self.input.scroll_delta * 2.2);
+            self.camera.distance = wheel_zoom(self.camera.distance, self.input.scroll_delta).clamp(COMMAND_NEAR, self.camera.command_reach);
         }
         let (ray, mouse) = self.editor_cursor();
         self.editor.update(&mut self.world, &self.input, &ray, mouse, dt);
@@ -819,11 +830,11 @@ impl Game {
             if command {
                 self.pan_command_view(dt);
             }
-            if if command { self.input.middle_down } else { self.input.right_down } {
+            if self.input.right_down || command && self.input.middle_down {
                 dyaw -= self.input.mouse_delta.x * 0.0065;
                 dpitch -= self.input.mouse_delta.y * 0.0045;
             }
-            if command || driving {
+            if driving && !command {
                 if dyaw.abs() > 1e-6 || dpitch.abs() > 1e-6 {
                     self.camera.orbit(dyaw, dpitch);
                 }
@@ -832,7 +843,7 @@ impl Game {
                 self.camera.pitch = (self.camera.pitch + dpitch).clamp(LOOK_UP, 1.35);
             }
             if self.input.scroll_delta.abs() > 1e-4 {
-                self.camera.zoom(-self.input.scroll_delta * 2.2);
+                self.zoom = wheel_zoom(self.zoom, self.input.scroll_delta);
             }
         }
 
@@ -1056,12 +1067,20 @@ impl Game {
 
         // Sync camera position
         let follow_pos = self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0);
-        if !self.camera.is_command() {
-            // Looking up, the view turns around a point over the head.
-            let up = ((LOW_VIEW - self.camera.pitch) / 0.6).clamp(0.0, 1.0);
-            self.camera.follow_target(follow_pos + Vec3::Y * 1.3 * up, dt);
-            self.rein_camera(up, dt);
+        // Looking up, the view turns around a point over the head.
+        let up = ((LOW_VIEW - self.camera.pitch) / 0.6).clamp(0.0, 1.0);
+        let lift = 1.3 * up;
+        if self.camera.is_command() {
+            let t = &mut self.camera.target;
+            t.y += lift - self.lift;
+            if up > 0.0 {
+                t.y = t.y.max(terrain_height(t.x, t.z) + 0.9 + lift);
+            }
+        } else {
+            self.camera.follow_target(follow_pos + Vec3::Y * lift, dt);
         }
+        self.lift = lift;
+        self.rein_camera(up, dt);
         self.camera.set_fps_eye(self.player.eye_world_pos());
         self.camera.sights = self.player.sights;
         self.camera.sight_fov = self.player.inventory.active_stats().sight_fov;
@@ -1468,28 +1487,34 @@ impl Game {
         c.fps_pitch = pitch;
     }
 
-    /// Brings the third-person camera closer when the view drops to the horizon or looks up, so it
+    /// Moves the camera to the distance chosen with the wheel. Brings it closer when the view drops to the horizon or looks up, so it
     /// stays over the ground and out of the walls. `up` is 1 with the view all the way down.
     fn rein_camera(&mut self, up: f32, dt: f32) {
         // Somebody else moved it: that is the new distance to come back to.
         if (self.camera.distance - self.reined).abs() > 1e-4 {
             self.zoom = self.camera.distance;
         }
-        let mut goal = self.zoom;
-        if self.camera.pitch < LOW_VIEW && self.vehicles.driving.is_none() {
-            goal += (goal.min(7.0) - goal) * up;
+        let (near, far) = if self.camera.is_command() { (COMMAND_NEAR, self.camera.command_reach) } else { CHASE_ZOOM };
+        self.zoom = self.zoom.clamp(near, far);
+        let (mut goal, mut limit) = (self.zoom, f32::MAX);
+        if self.camera.pitch < LOW_VIEW && (self.camera.is_command() || self.vehicles.driving.is_none()) {
+            // The wheel still counts, on a shorter scale.
+            goal += (goal.min(4.0 + 0.15 * goal) - goal) * up;
             let (sin, cos) = self.camera.pitch.sin_cos();
             let back = Vec3::new(cos * self.camera.yaw.sin(), sin, cos * self.camera.yaw.cos());
-            if let Some((t, _)) = self.world.trace(self.camera.target, back, goal + 0.4) {
-                goal = goal.min(t - 0.4).max(0.8);
+            if let Some((t, _)) = self.world.trace(self.camera.target, back, self.camera.distance.max(goal) + 0.4) {
+                limit = (t - 0.4).max(0.8);
+            }
+            // At a shallow angle a margin along the view is almost no height.
+            let at = self.camera.target;
+            if sin < 0.0 {
+                limit = limit.min(((at.y - terrain_height(at.x, at.z) - 0.35) / -sin).max(0.8));
             }
         }
         let now = self.camera.distance;
-        // In at once, out slowly
-        self.camera.distance = if goal < now { goal } else { now + (goal - now) * (1.0 - (-6.0 * dt).exp()) };
-        if (self.camera.distance - goal).abs() < 0.01 {
-            self.camera.distance = goal;
-        }
+        let eased = now + (goal - now) * (1.0 - (-12.0 * dt).exp());
+        // Eased toward the goal, but never through the ground or a wall
+        self.camera.distance = if (eased - goal).abs() < 0.01 { goal } else { eased }.min(limit);
         self.reined = self.camera.distance;
     }
 
@@ -1595,6 +1620,7 @@ impl Game {
 
     pub fn toggle_command(&mut self) {
         self.camera.toggle_command(self.player.world_pos() + Vec3::Y * 0.9);
+        self.lift = 0.0;
         self.player_order = None;
         self.player_selected = self.camera.is_command() && self.vehicles.driving.is_none();
         self.vehicles.select(self.vehicles.driving.filter(|_| self.camera.is_command()), false);
@@ -1607,7 +1633,7 @@ impl Game {
         let key = |a, b| self.input.is_key_down(a) || self.input.is_key_down(b);
         let m = self.input.mouse_pos;
         // A cursor that never moved sits at the corner.
-        let edges = m != Vec2::ZERO && self.select_drag_start.is_none();
+        let edges = m != Vec2::ZERO && self.select_drag_start.is_none() && !self.input.right_down && !self.input.middle_down;
         let axis = |plus: bool, minus: bool| plus as i32 as f32 - minus as i32 as f32;
         let step = Vec2::new(
             axis(key(KeyCode::KeyD, KeyCode::ArrowRight) || edges && m.x >= self.screen_w - EDGE, key(KeyCode::KeyA, KeyCode::ArrowLeft) || edges && m.x <= EDGE),
@@ -1615,7 +1641,7 @@ impl Game {
         );
         self.camera.pan(step.normalize_or_zero() * 0.85 * dt);
         if self.input.is_key_down(KeyCode::Space) {
-            self.camera.follow_target(self.player.world_pos() + Vec3::Y * 0.9, dt);
+            self.camera.follow_target(self.player.world_pos() + Vec3::Y * (0.9 + self.lift), dt);
         }
     }
 
@@ -1642,7 +1668,7 @@ impl Game {
     fn cursor_aim(&self) -> Option<Vec3> {
         let m = self.input.mouse_pos;
         let ray = self.camera.screen_to_ray(m.x, m.y, self.screen_w, self.screen_h);
-        if let Some((_, _, t)) = self.zombies.trace(ray.origin, ray.dir, 120.0) {
+        if let Some((_, _, t)) = self.zombies.trace(ray.origin, ray.dir, 220.0) {
             // A little past the surface, so the bullet does not graze it.
             return Some(ray.origin + ray.dir * (t + 0.08));
         }
@@ -2019,6 +2045,52 @@ impl Game {
 #[cfg(test)]
 mod mission_tests {
     use super::*;
+
+    #[test]
+    fn the_command_view_looks_up_and_zooms_further() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::WallStreet);
+        game.skip_cinematic();
+        game.zombies.to_spawn = 0;
+        for (command, farthest) in [(false, CHASE_ZOOM.1), (true, 85.0)] {
+            if command {
+                game.toggle_command();
+            }
+            assert_eq!(game.camera.is_command(), command);
+            for (wheel, end) in [(-1.0, farthest), (1.0, if command { COMMAND_NEAR } else { CHASE_ZOOM.0 }), (-1.0, farthest)] {
+                for _ in 0..120 {
+                    game.input.handle_scroll(wheel);
+                    game.step(0.016, 1280.0, 720.0);
+                }
+                assert!((game.camera.distance - end).abs() < 0.1, "command {command}: {} is not {end}", game.camera.distance);
+            }
+        }
+        // Dragging with the right button looks at the sky, over the ground, and gives no order.
+        let height = game.camera.target.y;
+        let drag = |game: &mut Game, dy: f32| {
+            game.input.handle_cursor_moved(640.0, 360.0);
+            game.step(0.016, 1280.0, 720.0);
+            game.input.handle_mouse_button(winit::event::MouseButton::Right, true);
+            for k in 0..60 {
+                game.input.handle_cursor_moved(640.0, 360.0 + dy * k as f32);
+                game.step(0.016, 1280.0, 720.0);
+                let c = &game.camera;
+                let y = c.target.y + c.pitch.sin() * c.distance;
+                assert!(y > 0.3, "eye at {y} with pitch {}", c.pitch);
+            }
+            game.input.handle_mouse_button(winit::event::MouseButton::Right, false);
+            game.step(0.016, 1280.0, 720.0);
+        };
+        drag(&mut game, 10.0);
+        assert!(game.camera.pitch < -0.8, "pitch {}", game.camera.pitch);
+        assert!(game.player_order.is_none());
+        drag(&mut game, -10.0);
+        for _ in 0..120 {
+            game.step(0.016, 1280.0, 720.0);
+        }
+        assert!((game.camera.target.y - height).abs() < 0.05);
+        assert!(game.camera.distance > 80.0);
+    }
 
     #[test]
     fn a_soldier_pushes_away_whoever_comes_close() {

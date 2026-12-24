@@ -70,10 +70,12 @@ Se empieza con 3 granadas de mano, se lleva un máximo de 6, cada oleada da una 
 | Acción | Control |
 |---|---|
 | Elegir soldados, tu personaje o vehículos | Click o arrastrar |
-| Mandar, o subir a un vehículo | Click derecho |
+| Mandar, o subir a un vehículo | Click derecho sin arrastrar |
 | Quedarse en el lugar | `H` |
 | Mover la cámara | `W` `A` `S` `D`, flechas o llevar el mouse al borde |
-| Girar la cámara | Botón del medio + arrastrar, o `Q` / `E` |
+| Girar la cámara y mirar arriba, hasta el cielo | Click derecho o botón del medio + arrastrar |
+| Girar la cámara | `Q` / `E` |
+| Zoom | Rueda del mouse |
 | Volver a tu personaje | `Espacio` |
 | Cargar o descargar el vehículo | `Z` |
 
