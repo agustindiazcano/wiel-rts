@@ -179,7 +179,7 @@ impl World {
             MapId::PhysicsLab => lab::generate(),
             MapId::WaterLab => water_lab::generate(),
             MapId::WallStreet => wallstreet::generate(),
-            MapId::BigCity => bigcity::generate(),
+            MapId::BigCity | MapId::EmptyCity => bigcity::generate(map),
         };
         world.fixed = (0..world.props.len()).map(|i| world.is_fixed(i)).collect();
         world
@@ -951,7 +951,7 @@ impl World {
             MapId::AlienHive => MeshId::TerrainAlien,
             MapId::NeonCity => MeshId::TerrainCity,
             MapId::WallStreet => MeshId::TerrainWall,
-            MapId::BigCity => return,
+            MapId::BigCity | MapId::EmptyCity => return,
             MapId::Blackstorm => MeshId::TerrainWaste,
             MapId::Refinery => MeshId::TerrainRefinery,
             MapId::Carrier | MapId::Fortress => MeshId::Sea,

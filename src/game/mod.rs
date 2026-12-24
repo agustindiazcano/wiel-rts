@@ -350,7 +350,7 @@ impl Game {
             MapId::Carrier | MapId::Fortress | MapId::WaterLab => 1400.0,
             // The skyline over the roofs
             MapId::WallStreet => 400.0,
-            MapId::BigCity => 1300.0,
+            MapId::BigCity | MapId::EmptyCity => 1300.0,
             _ => 220.0,
         };
         self.camera.command_reach = match map {
@@ -567,8 +567,8 @@ impl Game {
         self.effects.reset();
         self.effects.acid_blood = self.world.map_id == MapId::AlienHive;
         self.civilians.list.clear();
-        self.traffic.reset(self.world.city.is_some());
-        self.crowd.reset(self.world.city.is_some());
+        self.traffic.reset(self.world.map_id == MapId::BigCity);
+        self.crowd.reset(self.world.map_id == MapId::BigCity);
         self.world.hulls.clear();
         self.outbreak = Outbreak::new();
         self.cinematic.settle();
@@ -601,7 +601,7 @@ impl Game {
                 self.allies.enlist(k, Vec2::new(6.5 + (k % 4) as f32 * 1.5, -29.0 - (k / 4) as f32 * 1.6), 0.0);
             }
         }
-        if self.world.map_id == MapId::BigCity {
+        if self.world.map_id.is_big_city() {
             // Nobody attacks yet: the squad starts at a crossing of the center.
             self.zombies.hold = true;
             self.player.position = bigcity::START;
@@ -3115,7 +3115,11 @@ mod editor_tests {
         press(&mut game, KeyCode::Enter);
         assert!(game.vehicles.driving.is_some(), "the car was not taken");
         assert!(game.crowd.exposed(c.pos, 5.0).next().is_some(), "its driver is gone");
-        game.switch_map(MapId::EarthOutpost);
+        game.switch_map(MapId::EmptyCity);
+        for _ in 0..60 {
+            game.step(0.033, 1280.0, 720.0);
+        }
+        assert!(game.world.city.is_some() && game.allies.allies.len() > 5);
         assert!(game.traffic.cars.is_empty() && game.crowd.list.is_empty() && game.world.hulls.is_empty());
     }
 

@@ -29,6 +29,8 @@ pub enum MapId {
     WallStreet = 11,
     /// Large city that is put together by blocks around the player.
     BigCity = 12,
+    /// The same city with nobody in it: no traffic and no people.
+    EmptyCity = 13,
 }
 
 impl MapId {
@@ -45,8 +47,14 @@ impl MapId {
             Self::Antarctica => Self::Fortress,
             Self::Fortress => Self::WallStreet,
             Self::WallStreet => Self::BigCity,
-            Self::BigCity | Self::PhysicsLab | Self::WaterLab => Self::EarthOutpost,
+            Self::BigCity => Self::EmptyCity,
+            Self::EmptyCity | Self::PhysicsLab | Self::WaterLab => Self::EarthOutpost,
         }
+    }
+
+    /// BIG CITY, with or without its people.
+    pub fn is_big_city(self) -> bool {
+        matches!(self, Self::BigCity | Self::EmptyCity)
     }
 
     pub fn label(self) -> &'static str {
@@ -64,6 +72,7 @@ impl MapId {
             Self::WaterLab => "WATER LAB",
             Self::WallStreet => "WALL STREET",
             Self::BigCity => "BIG CITY",
+            Self::EmptyCity => "BIG CITY (DESERTED)",
         }
     }
 }

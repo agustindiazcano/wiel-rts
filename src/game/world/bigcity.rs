@@ -1093,8 +1093,8 @@ impl City {
     }
 }
 
-pub(super) fn generate() -> World {
-    let mut world = World::finalize(Vec::new(), HALF, MapId::BigCity, WHITE);
+pub(super) fn generate(map: MapId) -> World {
+    let mut world = World::finalize(Vec::new(), HALF, map, WHITE);
     world.walk_half = WALK;
     world.city = Some(Box::new(City::new()));
     world
