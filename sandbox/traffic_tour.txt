@@ -1,0 +1,27 @@
+# Traffic of BIG CITY: a street, a crossing with its lights, and an ordered car among the rest.
+fixeddt 0.0166
+god on
+map bigcity
+skip
+tod day
+wait 6
+cam pose 14 9 118 34 1 88
+screenshot sandbox/out/traffic_1_crossing.png
+wait 5
+screenshot sandbox/out/traffic_2_later.png
+cam pose 34 3 60 34 1 100
+wait 1
+screenshot sandbox/out/traffic_3_street.png
+cam pose 32 70 130 32 0 80
+wait 2
+screenshot sandbox/out/traffic_4_above.png
+tod night
+wait 2
+cam pose 26 4 122 36 2 90
+wait 1
+screenshot sandbox/out/traffic_5_night.png
+tod day
+gfx photoreal
+wait 4
+screenshot sandbox/out/traffic_6_photoreal.png
+quit

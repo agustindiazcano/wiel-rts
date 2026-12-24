@@ -47,6 +47,11 @@ impl VehicleKind {
         })
     }
 
+    /// Half width, tail and nose, and height.
+    pub fn shape(self) -> ((f32, f32, f32), f32) {
+        (self.spec().body, self.spec().pick.0 * 1.9)
+    }
+
     pub fn rolls(self) -> bool {
         !self.flies() && self != Self::Boat
     }
@@ -85,6 +90,29 @@ impl Parked {
     }
 }
 
+/// Middle and size of its tail lamps, before scaling: one on each side, or a single one at x = 0.
+fn tail_lamps(mesh: MeshId) -> (Vec3, Vec3) {
+    match mesh {
+        MeshId::Motorcycle | MeshId::MotorcycleBlack => (Vec3::new(0.0, 0.76, -0.86), Vec3::new(0.12, 0.055, 0.02)),
+        MeshId::Sedan | MeshId::Taxi => (Vec3::new(0.70, 0.76, -2.28), Vec3::new(0.32, 0.12, 0.02)),
+        MeshId::Ambulance => (Vec3::new(0.92, 0.75, -3.02), Vec3::new(0.20, 0.32, 0.02)),
+        MeshId::Humvee => (Vec3::new(0.80, 0.80, -2.24), Vec3::new(0.19, 0.11, 0.02)),
+        MeshId::CargoTruck => (Vec3::new(1.00, 1.38, -3.92), Vec3::new(0.26, 0.14, 0.03)),
+        MeshId::Bus => (Vec3::new(1.25, 1.05, -6.31), Vec3::new(0.26, 0.46, 0.02)),
+        MeshId::FireTruck => (Vec3::new(1.15, 1.10, -5.26), Vec3::new(0.31, 0.46, 0.02)),
+        _ => (Vec3::new(0.66, 0.72, -2.65), Vec3::new(0.39, 0.16, 0.02)),
+    }
+}
+
+/// Lit tail lamps of a vehicle with the matrix `m`, and their glow on the road.
+pub fn draw_tail_lamps(renderer: &mut Renderer, mesh: MeshId, m: &Mat4) {
+    let (at, size) = tail_lamps(mesh);
+    for s in if at.x == 0.0 { &[1.0f32][..] } else { &[-1.0, 1.0] } {
+        let lamp = *m * Mat4::from_translation(at * Vec3::new(*s, 1.0, 1.0)) * Mat4::from_scale(size);
+        renderer.submit(MeshId::Box, InstanceRaw::new(lamp, [1.0, 0.012, 0.008, 2.0]), lamp.w_axis.truncate(), 0.5);
+    }
+}
+
 impl Vehicle {
     pub fn roof(&self) -> f32 {
         self.spec().pick.0 * 1.9
@@ -120,20 +148,6 @@ impl Vehicle {
         let rot = self.rotation();
         let (_, _, front) = self.spec().body;
         (self.pos + rot * Vec3::new(0.0, 0.85, front + 0.1), rot * Vec3::new(0.0, -0.07, 1.0).normalize())
-    }
-
-    /// Middle and size of its tail lamps, before scaling: one on each side, or a single one at x = 0.
-    fn tail_lamps(&self) -> (Vec3, Vec3) {
-        match self.look.0 {
-            MeshId::Motorcycle | MeshId::MotorcycleBlack => (Vec3::new(0.0, 0.76, -0.86), Vec3::new(0.12, 0.055, 0.02)),
-            MeshId::Sedan | MeshId::Taxi => (Vec3::new(0.70, 0.76, -2.28), Vec3::new(0.32, 0.12, 0.02)),
-            MeshId::Ambulance => (Vec3::new(0.92, 0.75, -3.02), Vec3::new(0.20, 0.32, 0.02)),
-            MeshId::Humvee => (Vec3::new(0.80, 0.80, -2.24), Vec3::new(0.19, 0.11, 0.02)),
-            MeshId::CargoTruck => (Vec3::new(1.00, 1.38, -3.92), Vec3::new(0.26, 0.14, 0.03)),
-            MeshId::Bus => (Vec3::new(1.25, 1.05, -6.31), Vec3::new(0.26, 0.46, 0.02)),
-            MeshId::FireTruck => (Vec3::new(1.15, 1.10, -5.26), Vec3::new(0.31, 0.46, 0.02)),
-            _ => (Vec3::new(0.66, 0.72, -2.65), Vec3::new(0.39, 0.16, 0.02)),
-        }
     }
 
     pub(super) fn roll_on(&mut self, dt: f32, driven: Option<Controls>, world: &World) {
@@ -211,8 +225,8 @@ impl Vehicle {
     }
 
     /// Angle to turn to follow `heading`. The paths are made for people: between them and the nose it
-    /// picks the closest direction where the whole width fits.
-    fn open_way(&self, left: f32, world: &World) -> f32 {
+    /// picks the closest direction where the whole width fits, past what stands or comes.
+    fn open_way(&self, left: f32, world: &World, me: usize) -> f32 {
         let want = wrap(self.heading.x.atan2(self.heading.y) - self.yaw);
         if want.abs() > 1.6 {
             return want;
@@ -225,7 +239,8 @@ impl Vehicle {
             let dir = Vec2::from_angle(-off).rotate(Vec2::new(self.yaw.sin(), self.yaw.cos()));
             // How far it gets before touching something
             let mut free = half;
-            while free < far && world.resolve_circle(self.xz() + dir * free, half + 0.25).distance_squared(self.xz() + dir * free) < 1e-4 {
+            let open = |p: Vec2, s: f32| world.resolve_circle(p, half + 0.25).distance_squared(p) < 1e-4 && !self.meets(p, s, world, me);
+            while free < far && open(self.xz() + dir * free, free) {
                 free += half + 0.4;
             }
             let cost = (k as f32 * 0.17).abs() + 0.2 * off.abs() + 2.5 * (1.0 - (free / far).min(1.0));
@@ -236,10 +251,36 @@ impl Vehicle {
         best.1
     }
 
+    /// Some other vehicle will be at `p`, `s` meters ahead, when this one gets there.
+    fn meets(&self, p: Vec2, s: f32, world: &World, me: usize) -> bool {
+        let t = (s / self.speed().max(5.0)).min(2.5);
+        world.hulls.iter().any(|h| h.owner != Owner::Vehicle(me) && h.xz().distance_squared(p) < 900.0 && h.gap(p - h.vel * t) < self.half_width() + 0.45)
+    }
+
+    /// Distance to who is right in front, vehicle or person, and how fast it goes the same way.
+    fn in_front(&self, world: &World, me: usize) -> Option<(f32, f32)> {
+        let (half, _, front) = self.spec().body;
+        let ahead = Vec2::new(self.yaw.sin(), self.yaw.cos());
+        let bend = Vec2::new(ahead.y, -ahead.x) * self.steer * 0.09;
+        let far = front + 4.0 + self.speed() * 1.6;
+        let mut s = front;
+        while s < far {
+            let p = self.xz() + ahead * s + bend * s * s * 0.5;
+            if let Some(h) = world.hulls.iter().find(|h| h.owner != Owner::Vehicle(me) && h.gap(p) < half + 0.15) {
+                return Some((s - front, h.vel.dot(ahead).max(0.0)));
+            }
+            if world.people.iter().any(|q| q.distance_squared(p) < (half + 0.6) * (half + 0.6)) {
+                return Some((s - front, 0.0));
+            }
+            s += 1.1;
+        }
+        None
+    }
+
     /// Controls to follow `heading`, the way that the paths give to the goal. It always travels nose
     /// first: to turn around it drives in a circle, and backs up a few meters only when something is
     /// in the way or the goal is too close to turn toward it.
-    pub(super) fn chauffeur(&mut self, dt: f32, world: &World) -> Controls {
+    pub(super) fn chauffeur(&mut self, dt: f32, world: &World, me: usize) -> Controls {
         let Some(o) = self.order else { return Controls::default() };
         let left = self.xz().distance(o.goal);
         // Blocked for too long: that is as far as it gets.
@@ -249,7 +290,7 @@ impl Vehicle {
         }
         let ahead = Vec2::new(self.yaw.sin(), self.yaw.cos());
         let along = Vec2::new(self.vel.x, self.vel.z).dot(ahead);
-        let off = self.open_way(left, world);
+        let off = self.open_way(left, world, me);
         // With the goal behind, either side is as good: it keeps the one it began with.
         if off.abs() < 2.4 || self.side == 0.0 {
             self.side = 1f32.copysign(off);
@@ -262,7 +303,10 @@ impl Vehicle {
             let turn = if !aligned { -self.side } else if self.tries % 2 == 0 { 0.8 } else { -0.8 };
             return Controls { forward: if along > -2.6 { -0.7 } else { 0.0 }, turn, ..Default::default() };
         }
-        self.stuck = if along < 0.6 { self.stuck + dt } else { 0.0 };
+        let before = self.in_front(world, me);
+        // Waiting for somebody is not being stuck, at least for a while.
+        let pace = if before.is_some_and(|f| f.0 < 4.0) { 0.22 } else { 1.0 };
+        self.stuck = if along < 0.6 { self.stuck + dt * pace } else { 0.0 };
         if along > 5.0 {
             self.tries = 0;
         }
@@ -277,7 +321,14 @@ impl Vehicle {
         }
         // Slow enough to stop at the goal and to make the turn.
         let want = (left * 0.7).min(13.0) * (1.15 - off.abs()).clamp(0.22, 1.0);
-        let forward = ((want.max(2.0) - along) * 0.5).clamp(-0.6, 1.0);
+        let mut forward = ((want.max(2.0) - along) * 0.5).clamp(-0.6, 1.0);
+        if let Some((gap, pace)) = before {
+            let safe = pace + (9.0 * (gap - 1.2).max(0.0)).sqrt();
+            forward = forward.min((safe - along).clamp(-1.0, 1.0));
+            if safe < 0.5 && along < 0.4 {
+                return Controls { lift: 1.0, ..Default::default() };
+            }
+        }
         let turn = if off.abs() > 1.0 { self.side } else { (off * 2.2).clamp(-1.0, 1.0) };
         Controls { forward, turn, ..Default::default() }
     }
@@ -306,11 +357,8 @@ impl Vehicle {
         if !self.braking {
             return;
         }
-        let (at, size) = self.tail_lamps();
-        for s in if at.x == 0.0 { &[1.0f32][..] } else { &[-1.0, 1.0] } {
-            let lamp = m * Mat4::from_translation(at * Vec3::new(*s, 1.0, 1.0)) * Mat4::from_scale(size);
-            renderer.submit(MeshId::Box, InstanceRaw::new(lamp, [1.0, 0.012, 0.008, 2.0]), lamp.w_axis.truncate(), 0.5);
-        }
+        draw_tail_lamps(renderer, mesh, &m);
+        let at = tail_lamps(mesh).0;
         let glow = m.transform_point3(Vec3::new(0.0, at.y, at.z - 0.7));
         renderer.push_point_light(glow, 6.0, [1.0, 0.08, 0.04], 2.2);
     }
@@ -405,6 +453,40 @@ impl Vehicles {
                 (v.pos.x, v.pos.z) = (at.x, at.y);
                 v.vel = Vec3::new(ahead.x, 0.0, ahead.y) * along;
                 self.list[i] = v;
+            }
+        }
+    }
+
+    /// Runs into the cars of the traffic: they give way and stop.
+    pub(super) fn ram_traffic(&mut self, world: &World) {
+        for i in 0..self.list.len() {
+            let mut v = self.list[i];
+            if !v.kind.rolls() {
+                continue;
+            }
+            let (half, back, front) = v.spec().body;
+            for h in &world.hulls {
+                let Owner::Traffic(k) = h.owner else { continue };
+                if h.xz().distance_squared(v.xz()) > 200.0 {
+                    continue;
+                }
+                let ahead = Vec2::new(v.yaw.sin(), v.yaw.cos());
+                let (mut at, mut along) = (v.xz(), Vec2::new(v.vel.x, v.vel.z).dot(ahead));
+                let mut push = Vec2::ZERO;
+                for reach in [front - half, 0.0, back + half] {
+                    let p = at + ahead * reach;
+                    if let Some(q) = h.push(p, half) {
+                        // Half each
+                        push += (p - q) * 0.5;
+                        (at, along) = v.bump(at, ahead, along, reach, (q - p) * 0.5);
+                    }
+                }
+                if push != Vec2::ZERO {
+                    self.hits.push((k, push));
+                    (v.pos.x, v.pos.z) = (at.x, at.y);
+                    v.vel = Vec3::new(ahead.x, 0.0, ahead.y) * along;
+                    self.list[i] = v;
+                }
             }
         }
     }
@@ -516,6 +598,42 @@ mod tests {
         }
         let end = cars.list[v].xz();
         assert!(!cars.list[v].ordered() && end.distance(goal) < 12.0, "stopped at {end} instead of {goal}");
+    }
+
+    #[test]
+    fn an_ordered_car_makes_its_way_through_the_traffic() {
+        let (mut total, mut late) = (0, 0);
+        for (k, mesh) in [MeshId::Saloon, MeshId::Motorcycle, MeshId::Humvee, MeshId::CargoTruck].into_iter().enumerate() {
+            let (mut world, mut cars, mut squad, mut fx) = city();
+            let mut nav = crate::game::nav::Nav::new(&world);
+            let mut traffic = crate::game::traffic::Traffic::default();
+            traffic.reset(true);
+            put(&mut cars, mesh, Vec2::new(34.7, 80.0), PI);
+            let goal = [Vec2::new(226.0, -130.0), Vec2::new(-160.0, -100.0), Vec2::new(226.0, 170.0), Vec2::new(-98.0, 130.0)][k];
+            cars.send(0, goal, &world);
+            let (mut hits, mut touching, mut time) = (0, false, 0.0);
+            while cars.list[0].ordered() && time < 240.0 {
+                nav.begin_frame();
+                cars.find_way(true, |a, b| nav.steer(a, b));
+                cars.update(DT, Controls::default(), &world, &mut squad, &mut fx);
+                hits += (!cars.hits.is_empty() && !touching) as u32;
+                touching = !cars.hits.is_empty();
+                for &(k, push) in &cars.hits {
+                    traffic.hit(k, push);
+                }
+                traffic.update(DT, cars.list[0].xz(), &world);
+                world.clear_hulls();
+                cars.list_hulls(&mut world);
+                traffic.list_hulls(&mut world);
+                time += DT;
+            }
+            let (name, end) = (cars.list[0].name(), cars.list[0].xz());
+            println!("traffic {name} to {goal}: {time:.0} s, {hits} bumps, missed {:.1}", end.distance(goal));
+            total += hits;
+            late += (end.distance(goal) > 12.0) as u32;
+        }
+        assert_eq!(late, 0);
+        assert!(total <= 4, "{total} bumps");
     }
 
     /// Sends it and returns where it ended and the longest stretch it covered in reverse.

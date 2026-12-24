@@ -113,6 +113,7 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::Ambulance as usize => tag_material(city::ambulance(), MAT_PAINT),
         i if i == MeshId::StreetLamp as usize => tag_material(city::street_lamp(), MAT_PAINT),
         i if i == MeshId::TrafficLight as usize => tag_material(city::traffic_light(), MAT_PAINT),
+        i if i == MeshId::TrafficPost as usize => tag_material(city::traffic_post(), MAT_PAINT),
         i if i == MeshId::CityStairs as usize => tag_material(city::city_stairs(), MAT_PLAIN),
         i if i == MeshId::Barrier as usize => tag_material(city::barrier(), MAT_PAINT),
         i if i == MeshId::TankWreck as usize => tag_material(city::tank_wreck(), MAT_PAINT),

@@ -50,6 +50,8 @@ pub enum Spot {
     Prop(usize),
     /// Block of BIG CITY and center of the piece.
     Street(u16, Vec3),
+    /// Car of the traffic.
+    Traffic(usize),
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -150,6 +152,8 @@ pub struct World {
     /// What drives around, this frame and the one before.
     pub hulls: Vec<hull::Hull>,
     old_hulls: Vec<hull::Hull>,
+    /// Whoever is on foot, for those who drive.
+    pub people: Vec<Vec2>,
 }
 
 /// Landing pad of the dropship on LV-426 (ship nose points to -Z, ramp opens toward +Z / the hive).
@@ -695,6 +699,7 @@ impl World {
             city: None,
             hulls: Vec::with_capacity(hull::MOST),
             old_hulls: Vec::with_capacity(hull::MOST),
+            people: Vec::with_capacity(128),
         };
         world.index_colliders();
         world
@@ -752,6 +757,8 @@ impl World {
                     }
                 }
             }
+            // The traffic lets go of it.
+            Spot::Traffic(_) => {}
             Spot::Street(block, center) => {
                 if let Some(city) = &mut self.city {
                     city.take(block, center);

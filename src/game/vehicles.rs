@@ -20,9 +20,9 @@ use crate::game::sea_route;
 use crate::game::world::hull::{Hull, Owner};
 use crate::game::world::World;
 
-mod streets;
+pub mod streets;
 mod wheels;
-pub use wheels::{parked, profile, Parked};
+pub use wheels::{draw_tail_lamps, parked, profile, Parked};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum VehicleKind {
@@ -456,6 +456,8 @@ pub struct Vehicles {
     pub driving: Option<usize>,
     time: f32,
     wash: f32,
+    /// Cars of the traffic that they ran into in this frame, and how hard they were pushed.
+    pub hits: Vec<(usize, Vec2)>,
 }
 
 impl Vehicles {
@@ -685,6 +687,7 @@ impl Vehicles {
 
     /// Moves the vehicles and boards whoever reached the one that called them.
     pub fn update(&mut self, dt: f32, controls: Controls, world: &World, allies: &mut AllyManager, effects: &mut Effects) {
+        self.hits.clear();
         if self.list.is_empty() {
             return;
         }
@@ -707,7 +710,7 @@ impl Vehicles {
                 o.wait -= dt;
             }
             let driven = if v.order.is_some() && !held {
-                Some(if v.kind.rolls() { v.chauffeur(dt, world) } else if v.kind.flies() { v.autopilot(world) } else { v.helmsman() })
+                Some(if v.kind.rolls() { v.chauffeur(dt, world, i) } else if v.kind.flies() { v.autopilot(world) } else { v.helmsman() })
             } else {
                 mine.then_some(controls)
             };
@@ -742,6 +745,7 @@ impl Vehicles {
         }
         self.keep_apart(dt, world);
         self.crash();
+        self.ram_traffic(world);
         for i in 0..allies.allies.len() {
             let Some(v) = allies.allies[i].boarding.map(usize::from) else { continue };
             let car = self.list[v];

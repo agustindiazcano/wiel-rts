@@ -575,7 +575,7 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
 }
 
 const LAMP: Kind = kind(MeshId::StreetLamp, 1.3, Some(v(0.5, 9.0, 0.5)), false, 5.5, 135.0);
-const LIGHTS: Kind = kind(MeshId::TrafficLight, 1.25, Some(v(0.45, 7.5, 0.45)), false, 5.5, 130.0);
+const LIGHTS: Kind = kind(MeshId::TrafficPost, 1.25, Some(v(0.45, 7.5, 0.45)), false, 5.5, 130.0);
 const HYDRANT: Kind = kind(MeshId::Hydrant, 1.0, Some(v(0.5, 0.9, 0.5)), false, 0.8, 60.0);
 const PAPERS: Kind = kind(MeshId::NewsBoxes, 1.0, Some(v(1.9, 1.3, 0.5)), false, 1.3, 70.0);
 const PHONES: Kind = kind(MeshId::Payphones, 1.0, Some(v(4.2, 2.2, 0.6)), false, 2.6, 80.0);
@@ -715,16 +715,18 @@ fn side(r: &mut StdRng, ix: i32, iz: i32, k: usize, s: Side, d: District, out: &
             let (kind, tint) = any_car(r);
             push(out, kind, at(u + r.gen_range(-0.2..0.2), road - 1.25), flow + r.gen_range(-0.03..0.03), tint);
         }
-        // And one that was left on its lane
-        let u = r.gen_range(-12.0..12.0);
+        // The lanes are free for the traffic. The dice that once left cars on them still roll, or the
+        // rest of the city would change.
+        r.gen_range(-12.0..12.0f32);
         match r.gen_range(0..100) {
-            0..=8 if s == Side::Avenue => push(out, BUS, at(u, 4.6), flow, [[0.72, 0.73, 0.76, 1.0], [0.16, 0.26, 0.55, 1.0]][r.gen_range(0..2)]),
-            0..=26 if d == District::Port => push(out, TRUCK, at(u, 2.9), flow, WHITE),
-            0..=30 => {
-                let (kind, tint) = any_car(r);
-                push(out, kind, at(u, if s == Side::Avenue { 5.8 } else { 2.7 }), flow + r.gen_range(-0.05..0.05), tint);
+            0..=8 if s == Side::Avenue => {
+                r.gen_range(0..2);
             }
-            31..=33 => push(out, car(MeshId::PoliceCruiser), at(u, 2.7), flow, WHITE),
+            0..=26 if d == District::Port => {}
+            0..=30 => {
+                any_car(r);
+                r.gen_range(-0.05..0.05f32);
+            }
             _ => {}
         }
     }

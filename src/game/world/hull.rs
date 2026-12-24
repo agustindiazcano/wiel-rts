@@ -4,6 +4,7 @@
 use glam::{Vec2, Vec3};
 
 use super::World;
+use wiel_engine::math::Aabb;
 use crate::game::ids::MeshId;
 use crate::game::vehicles::profile;
 
@@ -68,7 +69,7 @@ impl Hull {
     }
 
     /// Where the box pushes a circle at `p`.
-    fn push(&self, p: Vec2, radius: f32) -> Option<Vec2> {
+    pub fn push(&self, p: Vec2, radius: f32) -> Option<Vec2> {
         let d = self.local(p);
         let (half, back, front) = (self.half + radius, self.back - radius, self.front + radius);
         (d.x.abs() < half && d.y > back && d.y < front).then(|| {
@@ -137,6 +138,16 @@ impl World {
     /// Follows the hull that carries somebody whose feet are at `p`.
     pub fn carried(&self, owner: Owner, p: Vec3) -> Vec3 {
         self.hulls.iter().find(|h| h.owner == owner).map_or(p, |h| h.carry(p))
+    }
+
+    /// Distance to the first car of the traffic that stops a bullet.
+    pub fn trace_traffic(&self, origin: Vec3, dir: Vec3, range: f32) -> Option<f32> {
+        let hit = |h: &Hull| {
+            let turn = glam::Quat::from_rotation_y(-h.yaw);
+            let hull = Aabb { min: Vec3::new(-h.half, 0.1, h.back), max: Vec3::new(h.half, h.top, h.front) };
+            hull.enter_ray(turn * (origin - h.pos), turn * dir).filter(|&t| t < range)
+        };
+        self.hulls.iter().filter(|h| matches!(h.owner, Owner::Traffic(_))).filter_map(hit).min_by(f32::total_cmp)
     }
 
     /// Edge that somebody at `p` can climb toward `dir`: where the feet end, on top of something

@@ -5,6 +5,7 @@ pub mod ballistics;
 pub mod blackstorm;
 pub mod cinematic;
 pub mod civilians;
+pub mod traffic;
 pub mod console;
 pub mod content;
 pub mod drones;
@@ -91,6 +92,7 @@ pub struct Game {
     pub allies: AllyManager,
     pub drones: Drones,
     pub civilians: Civilians,
+    pub traffic: traffic::Traffic,
     pub outbreak: Outbreak,
     nav: Nav,
     pub zombies: ZombieManager,
@@ -217,6 +219,7 @@ impl Game {
             allies: AllyManager::new(),
             drones: Drones::default(),
             civilians: Civilians::default(),
+            traffic: traffic::Traffic::default(),
             outbreak: Outbreak::new(),
             zombies,
             effects: Effects::new(),
@@ -557,6 +560,8 @@ impl Game {
         self.effects.reset();
         self.effects.acid_blood = self.world.map_id == MapId::AlienHive;
         self.civilians.list.clear();
+        self.traffic.reset(self.world.city.is_some());
+        self.world.hulls.clear();
         self.outbreak = Outbreak::new();
         self.cinematic.settle();
         self.insertion.settle();
@@ -1240,6 +1245,7 @@ impl Game {
         self.lab.render(renderer);
         self.insertion.render(renderer);
         self.vehicles.render(renderer);
+        self.traffic.render(renderer, self.camera.eye_position());
         if !self.assault.active {
             self.jets.render(renderer);
         }
@@ -1385,11 +1391,30 @@ impl Game {
                 self.camera.chase(car.yaw, dt);
             }
         }
+        self.list_people();
+        let focus = if self.camera.is_command() { self.camera.target } else { self.player.world_pos() };
+        self.traffic.update(dt, Vec2::new(focus.x, focus.z), &self.world);
+        for i in 0..self.vehicles.hits.len() {
+            let (k, push) = self.vehicles.hits[i];
+            self.traffic.hit(k, push);
+        }
         self.world.clear_hulls();
         self.vehicles.list_hulls(&mut self.world);
+        self.traffic.list_hulls(&mut self.world);
         if self.vehicles.has_wheels() {
             self.run_over(dt);
         }
+        self.dodge_traffic();
+    }
+
+    /// Whoever drivers have to look out for.
+    fn list_people(&mut self) {
+        let people = &mut self.world.people;
+        people.clear();
+        if self.player.alive && self.player.aboard.is_none() && self.player.world_pos().y < terrain_height(self.player.position.x, self.player.position.y) + 0.8 {
+            people.push(self.player.position);
+        }
+        people.extend(self.allies.allies.iter().filter(|a| a.seat.is_none()).map(|a| a.pos));
     }
 
     fn board_or_leave(&mut self) {
@@ -1434,6 +1459,11 @@ impl Game {
     pub fn take_wheels(&mut self, reach: f32) -> bool {
         let at = self.player.position;
         let v = self.vehicles.wheels_near(at).or_else(|| {
+            if let Some((_, k)) = self.traffic.at_hand(at, reach.min(PARKED_REACH)) {
+                let car = self.traffic.cars[k].parked(k);
+                self.traffic.take(k);
+                return self.vehicles.take(&car, &mut self.world, &self.allies);
+            }
             let car = vehicles::parked(&self.world, at, reach)?;
             self.world_changed = true;
             self.vehicles.take(&car, &mut self.world, &self.allies)
@@ -1459,6 +1489,19 @@ impl Game {
         }
         let (cars, world) = (&self.vehicles, &self.world);
         self.zombies.keep_out(|p, r| cars.push_out(p, r, world));
+    }
+
+    /// Nobody walks through the traffic either.
+    fn dodge_traffic(&mut self) {
+        if self.traffic.cars.is_empty() {
+            return;
+        }
+        let world = &self.world;
+        let aside = |p: Vec2, r: f32| world.leave_hulls(p, r, terrain_height(p.x, p.y) + 0.05);
+        self.zombies.keep_out(aside);
+        for a in self.allies.allies.iter_mut().filter(|a| a.seat.is_none()) {
+            a.pos = aside(a.pos, 0.42);
+        }
     }
 
     fn drive_vehicle(&mut self, v: usize) {
@@ -1524,7 +1567,8 @@ impl Game {
         } else if self.allies.selected_count() == 0 && self.player.alive {
             let at = self.player.position;
             let own = self.vehicles.wheels_near(at).map(|v| self.vehicles.list[v].name());
-            if let Some(name) = own.or_else(|| vehicles::parked(&self.world, at, PARKED_REACH).map(|p| p.name())) {
+            let passing = || self.traffic.at_hand(at, PARKED_REACH).map(|(_, k)| self.traffic.cars[k].parked(k).name());
+            if let Some(name) = own.or_else(passing).or_else(|| vehicles::parked(&self.world, at, PARKED_REACH).map(|p| p.name())) {
                 renderer.submit_hud_rect(0.34, 0.105, 0.32, 0.040, [0.03, 0.05, 0.07, 0.55]);
                 let _ = write!(text, "ENTER: MANEJAR {name}");
                 draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
@@ -1956,6 +2000,8 @@ impl Game {
         let stop = self.world.trace(origin, dir, range);
         let near = stop.map_or(range, |s| s.0);
         let stop = self.vehicles.trace(origin, dir, near).map(|t| (t, Surface::Wall)).or(stop);
+        let near = stop.map_or(range, |s| s.0);
+        let stop = self.world.trace_traffic(origin, dir, near).map(|t| (t, Surface::Wall)).or(stop);
         let reach = stop.map_or(range, |(t, _)| t);
         if let Some(at) = self.lab.shoot(origin, dir, reach, damage) {
             self.effects.spawn_tracer(muzzle, at, false);

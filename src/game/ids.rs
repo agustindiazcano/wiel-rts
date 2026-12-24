@@ -305,7 +305,9 @@ pub enum MeshId {
     WeaponSniper = 213,
     Motorcycle = 214,
     MotorcycleBlack = 215,
-    COUNT = 216,
+    /// Traffic light whose lamps the game draws.
+    TrafficPost = 216,
+    COUNT = 217,
 }
 
 impl MeshId {

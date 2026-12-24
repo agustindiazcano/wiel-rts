@@ -73,6 +73,7 @@ commands (one per line, '#' comments):
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
+  traffic N|off                cars of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
   light on|off [squad] | goggles off|night|thermal | bodycam next|off
   zoom 1|2                     zoom of the sniper rifle
@@ -660,6 +661,10 @@ impl DebugConsole {
             "orbit" => {
                 game.camera.yaw = num(1).unwrap_or(0.0);
                 game.camera.pitch = num(2).unwrap_or(0.88);
+            }
+            "traffic" => {
+                game.traffic.wanted = num(1).map_or(0, |n| n as usize).min(crate::game::traffic::CARS * 2);
+                println!("[console] traffic {}", game.traffic.wanted);
             }
             "gold" => game.player.gold = num(1).unwrap_or(1000.0) as u32,
             "weapon" => {
