@@ -1,6 +1,7 @@
 pub mod allies;
 pub mod arrival;
 pub mod assault;
+pub mod bag;
 pub mod ballistics;
 pub mod blackstorm;
 pub mod build;
@@ -20,9 +21,11 @@ pub mod gear;
 pub mod hud;
 pub mod ids;
 pub mod insertion;
+pub mod items;
 pub mod jets;
 pub mod lab;
 pub mod lighting;
+pub mod loot;
 pub mod menu;
 pub mod models;
 pub mod munitions;
@@ -81,7 +84,7 @@ use crate::game::shop::{ShopAction, ShopMenu, MEDKIT_COST, XP_AMOUNT, XP_COST};
 use crate::game::sound::bank::Sfx;
 use crate::game::sound::Soundscape;
 use crate::game::vehicles::{Controls, VehicleKind, Vehicles};
-use crate::game::weapons::WeaponKind;
+use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::world::{bigcity, fortress, refinery, town, Surface, World};
 
 use crate::game::zombie::{Bite, BulletHit, Prey, ZombieKind, ZombieManager};
@@ -139,6 +142,9 @@ pub struct Game {
     pub cpu_assist: CpuAssist,
     pub editor: Editor,
     pub shop: ShopMenu,
+    /// Inventory screen, and what lies on the map.
+    pub bag: bag::Bag,
+    pub loot: loot::Loot,
     pub munitions: Munitions,
     /// Distance the player chose for the third-person camera, and the last one `rein_camera` set.
     zoom: f32,
@@ -287,6 +293,8 @@ impl Game {
             cpu_assist: CpuAssist::default(),
             editor: Editor::default(),
             shop: ShopMenu::new(),
+            bag: bag::Bag::default(),
+            loot: loot::Loot::default(),
             munitions: Munitions::default(),
             zoom: 22.0,
             chase: Vec3::ZERO,
@@ -746,6 +754,8 @@ impl Game {
         self.drones.reset();
         self.vehicles.reset(self.world.map_id, &mut self.allies);
         self.gear = Gear::default();
+        self.loot.reset();
+        self.close_bag();
         self.world.put_back();
         self.jets.reset(self.world.map_id);
         self.ordnance.clear();
@@ -835,7 +845,7 @@ impl Game {
 
     /// True when actively playing in First-Person mode with no overlay menu open.
     pub fn wants_cursor_lock(&self) -> bool {
-        self.camera.is_fps() && !self.menu.open && !self.shop.open
+        self.camera.is_fps() && !self.menu.open && !self.shop.open && !self.bag.open
     }
 
     fn kill_reward(kind: ZombieKind) -> (u32, u32) {
@@ -880,7 +890,9 @@ impl Game {
 
         // Escape closes shop if open, otherwise toggles the Pause Menu
         if self.input.is_key_just_pressed(KeyCode::Escape) {
-            if self.shop.open {
+            if self.bag.open {
+                self.close_bag();
+            } else if self.shop.open {
                 self.shop.open = false;
             } else {
                 self.menu.toggle();
@@ -895,6 +907,7 @@ impl Game {
             && (self.input.is_key_just_pressed(KeyCode::KeyB)
                 || self.input.is_key_just_pressed(KeyCode::Tab))
         {
+            self.close_bag();
             self.shop.toggle();
             self.input.end_frame();
             return;
@@ -941,15 +954,35 @@ impl Game {
             return;
         }
 
+        // Inventory (also pauses it)
+        if !self.shop.open && !self.editor.active && self.input.is_key_just_pressed(KeyCode::KeyI) {
+            let was = self.bag.open;
+            self.toggle_bag();
+            if was || self.bag.open {
+                self.input.end_frame();
+                return;
+            }
+        }
+        if self.bag.open {
+            self.update_bag(raw_dt.clamp(0.0, 0.1));
+            self.input.end_frame();
+            return;
+        }
+
         // Shop Menu handling (pauses simulation while shopping)
         if self.shop.open {
             match self.shop.update(&self.input, self.screen_w, self.screen_h) {
                 ShopAction::BuyOrEquipWeapon(w) => {
-                    if self.player.inventory.is_owned(w) {
+                    if self.player.inventory.active == w && self.player.inventory.is_owned(w) {
+                        // In the hands already: more magazines for it
+                        if self.player.gold >= shop::mags_cost(w) && self.player.inventory.stock(w, Inventory::SPARE_MAGS) > 0 {
+                            self.player.gold -= shop::mags_cost(w);
+                        }
+                    } else if self.player.inventory.is_owned(w) {
                         self.player.equip_weapon(w);
                     } else {
                         let cost = w.stats().cost;
-                        if self.player.gold >= cost {
+                        if self.player.gold >= cost && self.player.inventory.pack.spot_for(items::ItemKind::Weapon(w)).is_some() {
                             self.player.gold -= cost;
                             self.player.inventory.unlock_and_equip(w);
                             self.player.equip_weapon(w);
@@ -981,9 +1014,8 @@ impl Game {
                     }
                 }
                 ShopAction::BuyGrenades => {
-                    if self.player.gold >= shop::GRENADES_COST && self.player.grenades < Player::MAX_GRENADES {
+                    if self.player.gold >= shop::GRENADES_COST && self.player.inventory.add_grenades(3, Player::MAX_GRENADES) > 0 {
                         self.player.gold -= shop::GRENADES_COST;
-                        self.player.grenades = (self.player.grenades + 3).min(Player::MAX_GRENADES);
                     }
                 }
                 ShopAction::BuyGoggles(k) => {
@@ -1358,12 +1390,14 @@ impl Game {
 
         self.update_dday(dt);
         self.update_hostiles(dt);
+        self.update_loot(dt);
 
         // Wave-clear bonus
         if self.zombies.wave > self.last_wave {
             self.last_wave = self.zombies.wave;
             self.player.add_reward(100, 50);
-            self.player.grenades = (self.player.grenades + 1).min(Player::MAX_GRENADES);
+            self.player.inventory.add_grenades(1, Player::MAX_GRENADES);
+            self.player.inventory.resupply(2);
         }
         self.storm.on_wave(self.zombies.wave);
         self.storm.update(dt, false, self.player.position, &mut self.camera);
@@ -1583,6 +1617,7 @@ impl Game {
         self.storm.render(renderer);
         self.zombies.render(renderer, &self.world);
         self.allies.render(renderer, &self.world);
+        self.render_loot(renderer);
         self.drones.render(renderer);
         self.civilians.render(renderer);
         self.render_lights(renderer, lit);
@@ -1606,7 +1641,7 @@ impl Game {
                 self.editor.render_note(renderer);
             }
         } else if !self.hide_hud {
-            if self.player.scoped() && self.player.alive && self.camera.is_fps() && self.gear.camera.is_none() && !(self.menu.open || self.shop.open || self.cinematic_active()) {
+            if self.player.scoped() && self.player.alive && self.camera.is_fps() && self.gear.camera.is_none() && !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 hud::scope(renderer, (self.screen_w / self.screen_h).max(0.5), self.player.far_zoom);
             }
             if !self.arrival.active && !self.assault.active && !self.dday.active && !self.touchdown.active {
@@ -1619,10 +1654,10 @@ impl Game {
                     self.input.mouse_pos,
                     self.screen_w,
                     self.screen_h,
-                    self.menu.open || self.shop.open || self.cinematic_active() || self.gear.camera.is_some(),
+                    self.menu.open || self.shop.open || self.bag.open || self.cinematic_active() || self.gear.camera.is_some(),
                 );
             }
-            if !(self.menu.open || self.shop.open || self.cinematic_active()) {
+            if !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 let contacts = hud::Contacts {
                     heading: hud::bearing(self.camera.forward_xz()),
                     time: self.elapsed,
@@ -1636,12 +1671,13 @@ impl Game {
             if self.gear.camera.is_none() {
                 self.render_rts_hud(renderer);
             }
-            if !(self.menu.open || self.shop.open || self.cinematic_active()) {
+            if !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 self.render_targets(renderer);
                 self.render_outpost_hud(renderer);
                 self.render_gear_hud(renderer);
+                self.render_loot_hud(renderer);
             }
-            if !(self.menu.open || self.shop.open || self.cinematic_active()) {
+            if !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 self.editor.render_note(renderer);
             }
         }
@@ -1656,9 +1692,10 @@ impl Game {
             self.player.hp,
             self.player.max_hp,
             [self.drones.count(DroneKind::Gun), self.drones.count(DroneKind::Missile)],
-            self.player.grenades,
+            self.player.inventory.grenades(),
             self.gear.owned,
         );
+        self.render_bag(renderer);
         self.menu.render(renderer, self.cpu_assist);
         renderer.render()
     }

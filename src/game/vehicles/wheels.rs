@@ -35,8 +35,8 @@ pub const EARTHMOVER: Spec = Spec { name: "BULLDOZER", speed: 10.0, back: 5.5, t
 pub const ROVER: Spec = Spec { name: "ROVER", speed: 29.0, agility: 7.0, body: (1.48, -2.5, 2.45), pick: (1.25, 2.8), helm: Vec3::new(0.4, 2.1, 0.6), ..WHEELS };
 pub const APC: Spec = Spec { name: "ARMORED APC", speed: 21.0, back: 7.0, turn: 0.60, agility: 4.2, room: 6.6, body: (1.56, -4.0, 3.95), pick: (1.4, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.0, 2.45, 2.6), ..WHEELS };
 
-/// Fuel burnt per second at full throttle, as a part of the tank. Nobody runs out for now.
-pub(super) const BURN: f32 = 0.0;
+/// Fuel burnt per second at full throttle, as a part of the tank: ten minutes. Jerry cans fill it.
+pub(super) const BURN: f32 = 1.0 / 600.0;
 /// Vehicles taken from the street that stay where they were left. Then the farthest one goes.
 const LEFT_BEHIND: usize = 32;
 
@@ -583,7 +583,7 @@ mod tests {
             assert!(cars.list[v].braking);
             run(&mut cars, 60, Controls { forward: 1.0, ..Default::default() });
             assert!(!cars.list[v].braking);
-            assert_eq!(cars.list[v].fuel, 1.0);
+            assert!((0.95..1.0).contains(&cars.list[v].fuel));
             // With a dry tank it stops for good
             cars.list[v].fuel = 0.0;
             run(&mut cars, 600, Controls { forward: 1.0, ..Default::default() });

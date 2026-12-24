@@ -276,7 +276,7 @@ impl Vehicle {
     }
 
     /// Distance from `p` to the hull, on the ground plane.
-    fn gap(&self, p: Vec2) -> f32 {
+    pub(super) fn gap(&self, p: Vec2) -> f32 {
         let d = self.local(p);
         let (half, back, front) = self.spec().body;
         Vec2::new((d.x.abs() - half).max(0.0), (d.y - front).max(back - d.y).max(0.0)).length()
@@ -773,7 +773,10 @@ impl Vehicles {
                 mine.then_some(controls)
             };
             let effort = driven.map_or(0.0, |c| c.forward.abs().max(c.lift.abs()));
-            v.fuel = (v.fuel - wheels::BURN * effort * dt).max(0.0);
+            // Only what the player drives on wheels: nobody is left hanging in the air or halfway through an order.
+            if mine && v.kind.rolls() {
+                v.fuel = (v.fuel - wheels::BURN * effort * dt).max(0.0);
+            }
             let driven = driven.filter(|_| v.fuel > 0.0);
             if v.kind.rolls() {
                 v.roll_on(dt, driven, world);

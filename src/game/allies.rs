@@ -6,6 +6,7 @@ use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::MeshId;
+use crate::game::items::{Item, ItemKind, BURDENED, CARRY};
 use crate::game::soldier::{self, Offhand, Outfit, SoldierPose};
 use crate::game::nav::Nav;
 use crate::game::player::Stance;
@@ -180,20 +181,52 @@ pub struct Ally {
     /// Where its feet are when that is not the ground.
     pub stand: Option<Vec3>,
     pub outfit: Outfit,
-    /// What it carries, if the player controlled it before.
-    pub kit: Option<Kit>,
+    /// What it carries. `weapon` and `ammo` are ahead of it until `stow`.
+    pub kit: Kit,
+    /// Carries too much to run.
+    pub burdened: bool,
 }
 
 /// Belongings of a soldier that the player controls or controlled.
 #[derive(Copy, Clone, Debug)]
 pub struct Kit {
     pub inventory: Inventory,
-    pub grenades: u32,
     /// `None` for the officer the game starts with.
     pub role: Option<Role>,
 }
 
+impl Kit {
+    fn of(role: Role, weapon: WeaponKind) -> Self {
+        let mut inventory = Inventory::with(weapon);
+        if role == Role::Medic {
+            for _ in 0..2 {
+                inventory.pack.add(Item::new(ItemKind::Medkit));
+            }
+        }
+        Self { inventory, role: Some(role) }
+    }
+}
+
 impl Ally {
+    /// Writes the weapon in its hands and the rounds left in it down in the backpack.
+    pub fn stow(&mut self) {
+        self.kit.inventory.equip(self.weapon);
+        self.kit.inventory.load(self.weapon, self.ammo);
+    }
+
+    /// Its backpack changed: takes out the best weapon left there and feels the weight.
+    pub fn repack(&mut self) {
+        let inv = &mut self.kit.inventory;
+        if let Some(w) = inv.best_for_squad() {
+            inv.active = w;
+            if w != self.weapon {
+                (self.weapon, self.reload, self.burst) = (w, 0.0, 0);
+            }
+            self.ammo = inv.active_ammo();
+        }
+        self.burdened = inv.pack.weight() > CARRY;
+    }
+
     #[inline]
     pub fn forward_xz(&self) -> Vec2 {
         Vec2::new(self.yaw.sin(), self.yaw.cos())
@@ -253,7 +286,8 @@ impl Ally {
             boarding: None,
             stand: None,
             outfit: Outfit::Marine,
-            kit: None,
+            kit: Kit::of(role, role.weapon()),
+            burdened: false,
         }
     }
 
@@ -269,6 +303,19 @@ impl Ally {
     pub fn order_up(&mut self, goal: Vec3) {
         self.order(Vec2::new(goal.x, goal.z), Vec2::new(goal.x, goal.z));
         self.order_y = goal.y;
+    }
+
+    /// First aid, also for the wounded on the ground. Returns whether it was any use.
+    pub fn heal(&mut self, amount: f32) -> bool {
+        if matches!(self.vital, Vital::Dead(_)) || self.hp > self.max_hp - 0.5 {
+            return false;
+        }
+        self.hp = (self.hp + amount).min(self.max_hp);
+        if self.hp >= REVIVE_AT {
+            self.vital = Vital::Up;
+        }
+        self.unhurt = 0.0;
+        true
     }
 
     /// Share of the body that a bullet can reach.
@@ -376,6 +423,7 @@ impl AllyManager {
                 Role::Medic => WeaponKind::CarbineM1,
             };
             (a.ammo, a.outfit) = (a.weapon.stats().mag, Outfit::Gi);
+            a.kit = Kit::of(a.role, a.weapon);
         }
     }
 
@@ -805,6 +853,7 @@ impl AllyManager {
                 self.reloads.push(ally.pos);
             }
             let top_speed = match ally.stance {
+                Stance::Standing if ally.burdened => ALLY_CATCHUP_SPEED * BURDENED,
                 Stance::Standing => ALLY_CATCHUP_SPEED,
                 Stance::Crouched => ALLY_CROUCH_SPEED,
                 Stance::Prone => ALLY_CRAWL_SPEED,
@@ -932,7 +981,7 @@ impl AllyManager {
                     }
 
                     let angle_err = angle_diff(ally.yaw, target_yaw).abs();
-                    if ally.fire_cooldown <= 0.0 && ally.reload <= 0.0 && ally.ammo > 0 && angle_err < 0.45 {
+                    if ally.fire_cooldown <= 0.0 && ally.reload <= 0.0 && ally.ammo > 0 && angle_err < 0.45 && ally.weapon.fires_bullets() {
                         let ground = ally.feet();
                         let muzzle = soldier::low_muzzle(ground, ally.yaw, ally.weapon, ally.crouch, ally.prone);
                         let stats = ally.weapon.stats();

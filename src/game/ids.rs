@@ -487,7 +487,12 @@ pub enum MeshId {
     MinedStake = 336,
     Destroyer = 337,
     Balloon = 338,
-    COUNT = 339,
+    // Things that units carry, seen on the ground.
+    Backpack = 339,
+    JerryCan = 340,
+    MedCase = 341,
+    AmmoCan = 342,
+    COUNT = 343,
 }
 
 impl MeshId {

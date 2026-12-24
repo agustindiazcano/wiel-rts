@@ -19,6 +19,8 @@ use wiel_engine::audio::write_wav;
 use crate::game::world::bigcity::Loading;
 use crate::game::allies::Role;
 use crate::game::drones::DroneKind;
+use crate::game::items::{Item, ItemKind};
+use crate::game::loot::Side;
 use crate::game::sound::bank::{self, Loop, Sfx};
 use wiel_engine::gpu_timer::{PASSES, PASS_NAMES};
 use wiel_engine::renderer::{FrameTimings, Renderer, SKIP_NAMES};
@@ -83,6 +85,8 @@ commands (one per line, '#' comments):
   tpose on|off                 show the player unarmed in T-pose
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
+  bag on|off|info | bag at left|right N   inventory screen; puts the mouse over item N of a grid
+  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage ration grenade can, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
   traffic N|off | crowd N|off  cars and people of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
@@ -94,7 +98,7 @@ commands (one per line, '#' comments):
   look YAW PITCH               first-person view direction (radians)
   aim N head|torso|legs        point the view or the cursor at live hostile N
   sights on|off | fire on|off  hold the right / left mouse button
-  key NAME on|off              hold a key (w a s d space shift ctrl c v g h f j m q e x z tab esc enter delete plus minus)
+  key NAME on|off              hold a key (w a s d space shift ctrl c v g h i r f j m q e x z tab esc enter delete plus minus)
   allies N [ROLE]              hire N soldiers: rifle|smg|gunner|medic, or one of each in turn
   mouse X Y [left|right]       move the cursor (0..1) and hold a button
   wound N | drone gun|missile | shop on|off   wound ally N, get a drone, open the shop
@@ -735,6 +739,30 @@ impl DebugConsole {
                 game.crowd.wanted = num(1).map_or(0, |n| n as usize).min(crate::game::crowd::PEOPLE * 2);
                 println!("[console] crowd {}", game.crowd.wanted);
             }
+            "bag" => match (parts.get(1).copied(), parts.get(2).copied()) {
+                (Some("on"), _) => game.open_bag(Side::Player, None),
+                (Some("off"), _) => game.bag.open = false,
+                (Some("at"), side) => {
+                    if !game.point_at_item(side == Some("right"), num(3).unwrap_or(0.0) as usize) {
+                        println!("[console] no such item");
+                    }
+                }
+                _ => {
+                    let inv = &game.player.inventory;
+                    println!("[console] bag items={} kg={:.1} mags={} grenades={} bags_on_map={}", inv.pack.items().len(), inv.pack.weight(), inv.mags(), inv.grenades(), game.loot.list.len());
+                }
+            },
+            "give" | "lay" => match parts.get(1).copied().and_then(item_kind) {
+                Some(kind) if parts[0] == "give" => {
+                    let added = (0..num(2).unwrap_or(1.0) as u32).filter(|_| game.player.inventory.pack.add(Item::new(kind))).count();
+                    println!("[console] given {added}");
+                }
+                Some(kind) => {
+                    let at = glam::Vec2::new(num(2).unwrap_or(game.player.position.x), num(3).unwrap_or(game.player.position.y));
+                    game.loot.drop(glam::Vec3::new(at.x, crate::game::models::terrain_height(at.x, at.y), at.y), Item::new(kind));
+                }
+                None => println!("[console] usage: give ITEM [N] | lay ITEM X Z"),
+            },
             "gold" => game.player.gold = num(1).unwrap_or(1000.0) as u32,
             "weapon" => {
                 let idx = num(1).unwrap_or(1.0) as usize;
@@ -950,6 +978,22 @@ fn editor_command(parts: &[&str], game: &mut Game) {
     }
 }
 
+fn item_kind(name: &str) -> Option<ItemKind> {
+    let weapon = |n: &str| n.parse::<usize>().ok().and_then(|n| WeaponKind::ALL.get(n.checked_sub(1)?).copied());
+    Some(match name {
+        "medkit" => ItemKind::Medkit,
+        "bandage" => ItemKind::Bandage,
+        "ration" => ItemKind::Ration,
+        "grenade" => ItemKind::Grenade,
+        "can" => ItemKind::JerryCan,
+        _ => match (name.strip_prefix("gun"), name.strip_prefix("mag")) {
+            (Some(n), _) => ItemKind::Weapon(weapon(n)?),
+            (_, Some(n)) => ItemKind::mag_of(weapon(n)?),
+            _ => return None,
+        },
+    })
+}
+
 fn key_code(name: &str) -> Option<KeyCode> {
     Some(match name {
         "w" => KeyCode::KeyW,
@@ -960,6 +1004,8 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "v" => KeyCode::KeyV,
         "g" => KeyCode::KeyG,
         "h" => KeyCode::KeyH,
+        "i" => KeyCode::KeyI,
+        "r" => KeyCode::KeyR,
         "f" => KeyCode::KeyF,
         "m" => KeyCode::KeyM,
         "q" => KeyCode::KeyQ,

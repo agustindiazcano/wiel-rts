@@ -711,6 +711,10 @@ impl Effects {
                 );
             } else {
                 let _ = write!(line, "{}  {}/{}", stats.name, player.ammo, player.max_ammo);
+                let _ = match player.inventory.mags() {
+                    0 => write!(line, "  NO MAGS"),
+                    n => write!(line, "  +{n} MAGS"),
+                };
                 draw_text(
                     renderer,
                     line.as_str(),
@@ -751,7 +755,7 @@ impl Effects {
             );
 
             let mut squad_line = StackText::<48>::new();
-            let _ = write!(squad_line, "SQUAD: {}   GRENADES: {}", allies.count(), player.grenades);
+            let _ = write!(squad_line, "SQUAD: {}   GRENADES: {}", allies.count(), player.inventory.grenades());
             draw_text(
                 renderer,
                 squad_line.as_str(),
@@ -771,7 +775,7 @@ impl Effects {
             renderer.submit_hud_rect(strip_x, strip_y, strip_w, 0.028, [0.04, 0.05, 0.04, 0.44]);
             draw_text_centered(
                 renderer,
-                "C: FPS/3RD   V: COMMAND   B: SHOP   1-0: WEAPONS   F: MELEE   G: GRENADE   X: CROUCH   Z: PRONE   ESC: MENU",
+                "C: FPS/3RD   V: COMMAND   B: SHOP   1-0: WEAPONS   F: MELEE   G: GRENADE   I: INVENTORY   X: CROUCH   Z: PRONE   ESC: MENU",
                 0.5,
                 strip_y + 0.008,
                 hint_w,
