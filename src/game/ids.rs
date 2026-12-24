@@ -329,7 +329,11 @@ pub enum MeshId {
     CivicHand = 226,
     CivicThigh = 227,
     CivicShin = 228,
-    COUNT = 229,
+    /// Police car with its doors closed.
+    PatrolCar = 229,
+    SchoolBus = 230,
+    BoxTruck = 231,
+    COUNT = 232,
 }
 
 impl MeshId {

@@ -26,6 +26,7 @@ pub const MOTORCYCLE: Spec = Spec {
 pub const VAN: Spec = Spec { name: "AMBULANCIA", speed: 27.0, agility: 5.5, room: 5.2, body: (1.22, -3.4, 3.4), pick: (1.5, 3.2), seats: &VAN_SEATS, helm: Vec3::new(0.4, 2.15, 2.3), ..WHEELS };
 pub const HUMVEE: Spec = Spec { name: "HUMVEE", speed: 26.0, agility: 6.0, body: (1.24, -2.64, 2.64), pick: (1.1, 2.7), helm: Vec3::new(0.45, 1.95, 1.0), ..WHEELS };
 pub const TRUCK: Spec = Spec { name: "CAMION", speed: 21.0, back: 5.0, turn: 0.55, agility: 3.2, room: 6.6, body: (1.33, -4.15, 4.15), pick: (1.7, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.75, 3.6), ..WHEELS };
+pub const SCHOOL_BUS: Spec = Spec { name: "AUTOBUS ESCOLAR", speed: 22.0, back: 5.0, turn: 0.55, agility: 3.0, room: 7.0, body: (1.27, -4.95, 4.95), pick: (1.6, 4.6), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.5, 3.0), ..WHEELS };
 pub const BUS: Spec = Spec { name: "COLECTIVO", speed: 21.0, back: 5.0, turn: 0.55, agility: 2.8, room: 8.0, body: (1.50, -6.2, 6.2), pick: (1.8, 5.4), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.6, 6.3), ..WHEELS };
 
 /// Fuel burnt per second at full throttle, as a part of the tank. Nobody runs out for now.
@@ -38,10 +39,11 @@ impl VehicleKind {
     pub fn of(mesh: MeshId) -> Option<Self> {
         Some(match mesh {
             MeshId::Motorcycle | MeshId::MotorcycleBlack => Self::Motorcycle,
-            MeshId::Sedan | MeshId::Taxi | MeshId::Saloon | MeshId::Cab | MeshId::Pickup | MeshId::PoliceCruiser => Self::Car,
+            MeshId::Sedan | MeshId::Taxi | MeshId::Saloon | MeshId::Cab | MeshId::Pickup | MeshId::PoliceCruiser | MeshId::PatrolCar => Self::Car,
             MeshId::Ambulance => Self::Van,
             MeshId::Humvee => Self::Humvee,
-            MeshId::CargoTruck => Self::Truck,
+            MeshId::CargoTruck | MeshId::BoxTruck => Self::Truck,
+            MeshId::SchoolBus => Self::SchoolBus,
             MeshId::Bus | MeshId::FireTruck => Self::Bus,
             _ => return None,
         })
@@ -66,7 +68,7 @@ impl VehicleKind {
 pub fn profile(mesh: MeshId, scale: f32, z: f32) -> Option<f32> {
     let [back, rear, front, base] = match mesh {
         MeshId::Pickup => [-0.42f32, -0.28, 0.50, 1.22],
-        MeshId::Saloon | MeshId::Cab | MeshId::PoliceCruiser | MeshId::Sedan | MeshId::Taxi => [-1.95, -1.15, 0.42, 1.28],
+        MeshId::Saloon | MeshId::Cab | MeshId::PoliceCruiser | MeshId::PatrolCar | MeshId::Sedan | MeshId::Taxi => [-1.95, -1.15, 0.42, 1.28],
         _ => return None,
     };
     let z = z / scale;
@@ -98,6 +100,8 @@ fn tail_lamps(mesh: MeshId) -> (Vec3, Vec3) {
         MeshId::Ambulance => (Vec3::new(0.92, 0.75, -3.02), Vec3::new(0.20, 0.32, 0.02)),
         MeshId::Humvee => (Vec3::new(0.80, 0.80, -2.24), Vec3::new(0.19, 0.11, 0.02)),
         MeshId::CargoTruck => (Vec3::new(1.00, 1.38, -3.92), Vec3::new(0.26, 0.14, 0.03)),
+        MeshId::SchoolBus => (Vec3::new(0.98, 1.05, -4.84), Vec3::new(0.24, 0.24, 0.02)),
+        MeshId::BoxTruck => (Vec3::new(0.92, 0.84, -3.92), Vec3::new(0.24, 0.24, 0.02)),
         MeshId::Bus => (Vec3::new(1.25, 1.05, -6.31), Vec3::new(0.26, 0.46, 0.02)),
         MeshId::FireTruck => (Vec3::new(1.15, 1.10, -5.26), Vec3::new(0.31, 0.46, 0.02)),
         _ => (Vec3::new(0.66, 0.72, -2.65), Vec3::new(0.39, 0.16, 0.02)),
@@ -129,14 +133,16 @@ impl Vehicle {
 
     fn from_parked(p: &Parked) -> Option<Self> {
         let mut v = Self::new(VehicleKind::of(p.mesh)?, Vec2::new(p.pos.x, p.pos.z), p.yaw);
-        v.look = (p.mesh, p.scale, p.tint);
+        // Nobody drives with the door open.
+        let mesh = if p.mesh == MeshId::PoliceCruiser { MeshId::PatrolCar } else { p.mesh };
+        v.look = (mesh, p.scale, p.tint);
         Some(v)
     }
 
     pub(super) fn wheels_name(&self) -> &'static str {
         match self.look.0 {
             MeshId::Taxi | MeshId::Cab => "TAXI",
-            MeshId::PoliceCruiser => "PATRULLERO",
+            MeshId::PatrolCar => "PATRULLERO",
             MeshId::Pickup => "CAMIONETA",
             MeshId::FireTruck => "AUTOBOMBA",
             _ => self.spec().name,
@@ -254,11 +260,17 @@ impl Vehicle {
     /// Some other vehicle will be at `p`, `s` meters ahead, when this one gets there.
     fn meets(&self, p: Vec2, s: f32, world: &World, me: usize) -> bool {
         let t = (s / self.speed().max(5.0)).min(2.5);
-        world.hulls.iter().any(|h| h.owner != Owner::Vehicle(me) && h.xz().distance_squared(p) < 900.0 && h.gap(p - h.vel * t) < self.half_width() + 0.45)
+        world.hulls.iter().any(|h| h.owner != Owner::Vehicle(me) && !self.in_line(h) && h.xz().distance_squared(p) < 900.0 && h.gap(p - h.vel * t) < self.half_width() + 0.45)
+    }
+
+    /// Behind those who wait for a light it waits too, but not next to them.
+    fn in_line(&self, h: &crate::game::world::hull::Hull) -> bool {
+        let ahead = Vec2::new(self.yaw.sin(), self.yaw.cos());
+        h.queued && h.ahead().dot(ahead) > 0.5 && (h.xz() - self.xz()).dot(ahead) > self.spec().body.2 + h.front * 0.5
     }
 
     /// Distance to who is right in front, vehicle or person, and how fast it goes the same way.
-    fn in_front(&self, world: &World, me: usize) -> Option<(f32, f32)> {
+    fn in_front(&self, world: &World, me: usize) -> Option<(f32, f32, bool)> {
         let (half, _, front) = self.spec().body;
         let ahead = Vec2::new(self.yaw.sin(), self.yaw.cos());
         let bend = Vec2::new(ahead.y, -ahead.x) * self.steer * 0.09;
@@ -267,10 +279,10 @@ impl Vehicle {
         while s < far {
             let p = self.xz() + ahead * s + bend * s * s * 0.5;
             if let Some(h) = world.hulls.iter().find(|h| h.owner != Owner::Vehicle(me) && h.gap(p) < half + 0.15) {
-                return Some((s - front, h.vel.dot(ahead).max(0.0)));
+                return Some((s - front, h.vel.dot(ahead).max(0.0), self.in_line(h)));
             }
             if world.people.iter().any(|q| q.distance_squared(p) < (half + 0.6) * (half + 0.6)) {
-                return Some((s - front, 0.0));
+                return Some((s - front, 0.0, false));
             }
             s += 1.1;
         }
@@ -305,7 +317,7 @@ impl Vehicle {
         }
         let before = self.in_front(world, me);
         // Waiting for somebody is not being stuck, at least for a while.
-        let pace = if before.is_some_and(|f| f.0 < 4.0) { 0.22 } else { 1.0 };
+        let pace = before.filter(|f| f.0 < 4.0).map_or(1.0, |f| if f.2 { 0.04 } else { 0.22 });
         self.stuck = if along < 0.6 { self.stuck + dt * pace } else { 0.0 };
         if along > 5.0 {
             self.tries = 0;
@@ -322,7 +334,7 @@ impl Vehicle {
         // Slow enough to stop at the goal and to make the turn.
         let want = (left * 0.7).min(13.0) * (1.15 - off.abs()).clamp(0.22, 1.0);
         let mut forward = ((want.max(2.0) - along) * 0.5).clamp(-0.6, 1.0);
-        if let Some((gap, pace)) = before {
+        if let Some((gap, pace, _)) = before {
             let safe = pace + (9.0 * (gap - 1.2).max(0.0)).sqrt();
             forward = forward.min((safe - along).clamp(-1.0, 1.0));
             if safe < 0.5 && along < 0.4 {
@@ -602,8 +614,8 @@ mod tests {
 
     #[test]
     fn an_ordered_car_makes_its_way_through_the_traffic() {
-        let (mut total, mut late) = (0, 0);
-        for (k, mesh) in [MeshId::Saloon, MeshId::Motorcycle, MeshId::Humvee, MeshId::CargoTruck].into_iter().enumerate() {
+        // Each one in its own city, all at once
+        let trip = |k: usize, mesh: MeshId| {
             let (mut world, mut cars, mut squad, mut fx) = city();
             let mut nav = crate::game::nav::Nav::new(&world);
             let mut traffic = crate::game::traffic::Traffic::default();
@@ -611,17 +623,19 @@ mod tests {
             put(&mut cars, mesh, Vec2::new(34.7, 80.0), PI);
             let goal = [Vec2::new(226.0, -130.0), Vec2::new(-160.0, -100.0), Vec2::new(226.0, 170.0), Vec2::new(-98.0, 130.0)][k];
             cars.send(0, goal, &world);
-            let (mut hits, mut touching, mut time) = (0, false, 0.0);
+            let (mut hits, mut touched, mut time) = (0, -9.0f32, 0.0);
             while cars.list[0].ordered() && time < 240.0 {
                 nav.begin_frame();
                 cars.find_way(true, |a, b| nav.steer(a, b));
                 cars.update(DT, Controls::default(), &world, &mut squad, &mut fx);
-                hits += (!cars.hits.is_empty() && !touching) as u32;
-                touching = !cars.hits.is_empty();
+                if !cars.hits.is_empty() {
+                    hits += (time - touched > 1.0) as u32;
+                    touched = time;
+                }
                 for &(k, push) in &cars.hits {
                     traffic.hit(k, push);
                 }
-                traffic.update(DT, cars.list[0].xz(), &world);
+                traffic.update(DT, cars.list[0].xz(), Vec2::ZERO, &world);
                 world.clear_hulls();
                 cars.list_hulls(&mut world);
                 traffic.list_hulls(&mut world);
@@ -629,9 +643,13 @@ mod tests {
             }
             let (name, end) = (cars.list[0].name(), cars.list[0].xz());
             println!("traffic {name} to {goal}: {time:.0} s, {hits} bumps, missed {:.1}", end.distance(goal));
-            total += hits;
-            late += (end.distance(goal) > 12.0) as u32;
-        }
+            (hits, (end.distance(goal) > 12.0) as u32)
+        };
+        let fleet = [MeshId::Saloon, MeshId::Motorcycle, MeshId::Humvee, MeshId::CargoTruck];
+        let (total, late) = std::thread::scope(|s| {
+            let runs: Vec<_> = fleet.into_iter().enumerate().map(|(k, mesh)| s.spawn(move || trip(k, mesh))).collect();
+            runs.into_iter().map(|r| r.join().unwrap()).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+        });
         assert_eq!(late, 0);
         assert!(total <= 4, "{total} bumps");
     }

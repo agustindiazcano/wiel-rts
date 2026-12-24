@@ -10,6 +10,7 @@ use wiel_engine::types::*;
 pub const CAR: Vec3 = Vec3::new(1.95, 1.55, 5.3);
 pub const HUMVEE: Vec3 = Vec3::new(2.25, 2.0, 4.8);
 pub const CARGO: Vec3 = Vec3::new(2.5, 3.1, 7.9);
+pub const SCHOOL: Vec3 = Vec3::new(2.5, 3.1, 9.8);
 /// Middle of the light bar of the police car.
 pub const LIGHT_BAR: Vec3 = Vec3::new(0.0, 1.62, -0.35);
 
@@ -99,7 +100,9 @@ fn arch(b: &mut MeshBuilder, s: f32, x: f32, y: f32, z: f32, r: f32) {
 
 #[derive(Copy, Clone, PartialEq)]
 pub enum Body {
+    /// With the driver's door open.
     Police,
+    Patrol,
     Cab,
     Saloon,
     Pickup,
@@ -110,9 +113,10 @@ pub enum Body {
 pub fn car(kind: Body) -> MeshData {
     let mut b = MeshBuilder::new(MAT_PAINT);
     let burnt = kind == Body::Burnt;
+    let police = matches!(kind, Body::Police | Body::Patrol);
     let white = srgb(0.86, 0.87, 0.87);
     let paint = match kind {
-        Body::Police => srgb(0.20, 0.47, 0.80),
+        Body::Police | Body::Patrol => srgb(0.20, 0.47, 0.80),
         Body::Cab => srgb(0.96, 0.70, 0.10),
         Body::Burnt => srgb(0.25, 0.20, 0.17),
         _ => srgb(0.90, 0.90, 0.90),
@@ -144,8 +148,8 @@ pub fn car(kind: Body) -> MeshData {
         Body::Pickup => Cabin { z: [-0.42, -0.28, 0.50, 1.22], y: [0.97, 1.55], half: [0.88, 0.70] },
         _ => Cabin { z: [-1.95, -1.15, 0.42, 1.28], y: [0.96, 1.46], half: [0.89, 0.67] },
     };
-    let roof = if kind == Body::Police { white } else { paint };
-    let upper = if kind == Body::Police { white } else { paint };
+    let roof = if police { white } else { paint };
+    let upper = if police { white } else { paint };
     let pillars: &[[f32; 2]] = if kind == Body::Pickup { &[[0.10, 0.86]] } else { &[[0.10, 0.46], [0.50, 0.88]] };
     cabin.build(&mut b, upper, roof, (!burnt).then_some(GLASS), pillars);
 
@@ -200,7 +204,7 @@ pub fn car(kind: Body) -> MeshData {
     b.mat(MAT_PAINT);
 
     match kind {
-        Body::Police => {
+        Body::Police | Body::Patrol => {
             for s in [-1.0f32, 1.0] {
                 // White band with the name on it
                 b.quad([v3(s * 0.972, 0.60, -1.08), v3(s * 0.972, 0.60, 1.18), v3(s * 0.972, 0.80, 1.18), v3(s * 0.972, 0.80, -1.08)], white, v3(s, 0.0, 0.0));
@@ -216,6 +220,9 @@ pub fn car(kind: Body) -> MeshData {
             }
             for y in [0.48f32, 0.72] {
                 b.rbox(v3(0.0, y, 2.80), v3(0.95, 0.06, 0.06), 0.02, TRIM);
+            }
+            if kind == Body::Patrol {
+                return b.finish_grounded();
             }
             // Driver's door left open
             let (hinge, q) = (v3(0.97, 0.0, 1.02), Quat::from_rotation_y(-1.05));
@@ -511,13 +518,132 @@ pub fn cargo() -> MeshData {
     b.finish_grounded()
 }
 
+/// Lamps, bumpers and plate shared by the tall ones: `front` and `back` are where the body ends.
+fn ends(b: &mut MeshBuilder, half: f32, front: f32, back: f32, y: f32) {
+    b.rbox(v3(0.0, 0.62, front + 0.06), v3(half * 2.0, 0.26, 0.16), 0.03, TRIM);
+    b.rbox(v3(0.0, 0.62, back - 0.06), v3(half * 2.0, 0.26, 0.16), 0.03, TRIM);
+    b.mat(MAT_PLAIN);
+    for s in [-1.0f32, 1.0] {
+        b.bx(v3(s * (half - 0.22), y, back - 0.02), v3(0.24, 0.24, 0.05), [0.32, 0.015, 0.012]);
+        b.bx(v3(s * (half - 0.50), y, back - 0.02), v3(0.18, 0.20, 0.05), [0.45, 0.18, 0.02]);
+    }
+    b.bx(v3(0.0, y - 0.25, back - 0.03), v3(0.34, 0.16, 0.03), [0.45, 0.43, 0.34]);
+    b.mat(MAT_PAINT);
+}
+
+/// Yellow school bus with its engine in front.
+pub fn school_bus() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_PAINT);
+    let yellow = srgb(0.96, 0.66, 0.07);
+    let black = [0.022, 0.022, 0.023];
+    // Body and rounded roof
+    let ring = |z: f32, k: f32| rz(0.0, 1.88, z, 1.22 * k, 1.17 * k, yellow).p(7.0);
+    b.loft(&[ring(-4.80, 0.96), ring(-4.72, 1.0), ring(2.92, 1.0), ring(3.00, 0.97)], 32, true, true);
+    // Hood, grille and fenders
+    b.rbox(v3(0.0, 1.22, 3.90), v3(1.70, 0.96, 1.86), 0.12, yellow);
+    b.mat(MAT_PLAIN);
+    b.bx(v3(0.0, 1.20, 4.835), v3(1.10, 0.62, 0.03), black);
+    for k in 0..7 {
+        b.bx(v3(0.0, 0.96 + k as f32 * 0.08, 4.855), v3(1.06, 0.022, 0.02), [0.30, 0.30, 0.30]);
+    }
+    for s in [-1.0f32, 1.0] {
+        b.cyl(v3(s * 0.70, 1.20, 4.80), v3(s * 0.70, 1.20, 4.87), 0.12, 0.12, 12, [0.55, 0.55, 0.50]);
+    }
+    b.mat(MAT_PAINT);
+    // Windshield, back door and the windows along both sides
+    b.mat(MAT_PLAIN);
+    b.bx(v3(0.0, 2.20, 3.005), v3(2.10, 0.82, 0.05), GLASS);
+    b.bx(v3(0.0, 2.15, -4.80), v3(0.80, 0.80, 0.05), GLASS);
+    for x in [-0.78f32, 0.78] {
+        b.bx(v3(x, 2.30, -4.80), v3(0.52, 0.52, 0.05), GLASS);
+    }
+    b.mat(MAT_PAINT);
+    b.bx(v3(0.0, 2.20, 3.04), v3(0.06, 0.84, 0.03), yellow);
+    for s in [-1.0f32, 1.0] {
+        b.mat(MAT_PLAIN);
+        for k in 0..9 {
+            b.bx(v3(s * 1.215, 2.28, -4.18 + k as f32 * 0.82), v3(0.03, 0.56, 0.66), GLASS);
+        }
+        // Rub rails
+        for y in [1.02f32, 1.36, 1.84] {
+            b.bx(v3(s * 1.228, y, -0.90), v3(0.03, 0.055, 7.6), black);
+        }
+        b.mat(MAT_PAINT);
+        text(&mut b, "CITY SCHOOLS", v3(s * 1.232, 1.52, -0.90), v3(0.0, 0.0, -s), Vec3::Y, 0.20, black);
+        b.rbox(v3(s * 1.02, 1.02, 3.86), v3(0.42, 0.10, 1.30), 0.04, yellow);
+        b.bx(v3(s * 1.02, 0.86, 3.22), v3(0.40, 0.36, 0.06), yellow);
+        // Round mirrors on the hood
+        b.cyl(v3(s * 0.80, 1.66, 4.55), v3(s * 1.02, 1.98, 4.70), 0.014, 0.014, 5, TRIM);
+        b.blob(v3(s * 1.04, 2.02, 4.71), v3(0.12, 0.13, 0.06), 2.0, Quat::IDENTITY, 10, black);
+        for (z, w) in [(-2.90f32, 0.52), (3.86, 0.30)] {
+            arch(&mut b, s, 1.236, 0.50, z, 0.60);
+            wheel(&mut b, s, 1.20, z, 0.50, w, [0.12, 0.12, 0.12]);
+        }
+        // Warning lamps over the glass, front and back
+        b.mat(MAT_PLAIN);
+        for (x, c) in [(0.98f32, [0.45, 0.02, 0.015]), (0.72, [0.50, 0.24, 0.02])] {
+            b.cyl(v3(s * x, 2.82, 2.98), v3(s * x, 2.82, 3.05), 0.09, 0.09, 10, c);
+            b.cyl(v3(s * x, 2.82, -4.78), v3(s * x, 2.82, -4.84), 0.09, 0.09, 10, c);
+        }
+        b.mat(MAT_PAINT);
+    }
+    text(&mut b, "SCHOOL BUS", v3(0.0, 2.74, 3.03), Vec3::X, Vec3::Y, 0.13, black);
+    text(&mut b, "SCHOOL BUS", v3(0.0, 2.74, -4.825), Vec3::NEG_X, Vec3::Y, 0.13, black);
+    // Stop sign folded against the side
+    b.cyl(v3(1.24, 1.62, 2.25), v3(1.27, 1.62, 2.25), 0.20, 0.20, 8, srgb(0.75, 0.05, 0.05));
+    ends(&mut b, 1.20, 4.80, -4.78, 1.05);
+    b.finish_grounded()
+}
+
+/// Delivery truck: white, so that the tint paints it.
+pub fn box_truck() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_PAINT);
+    let white = srgb(0.90, 0.90, 0.90);
+    let gray = mul_rgb(white, 0.45);
+    for s in [-1.0f32, 1.0] {
+        b.bx(v3(s * 0.42, 0.78, -0.3), v3(0.14, 0.24, 7.2), TRIM);
+    }
+    // Cab
+    b.rbox(v3(0.0, 1.22, 2.98), v3(2.16, 0.96, 1.70), 0.10, white);
+    Cabin { z: [2.02, 2.06, 3.12, 3.74], y: [1.66, 2.46], half: [1.06, 0.92] }.build(&mut b, white, white, Some(GLASS), &[[0.14, 0.86]]);
+    b.mat(MAT_PLAIN);
+    b.bx(v3(0.0, 1.20, 3.845), v3(1.36, 0.36, 0.03), [0.02; 3]);
+    for s in [-1.0f32, 1.0] {
+        b.bx(v3(s * 0.86, 1.20, 3.84), v3(0.28, 0.20, 0.05), [0.55, 0.55, 0.50]);
+        b.bx(v3(s * 1.085, 1.24, 2.16), v3(0.012, 0.84, 0.02), [0.01; 3]);
+        b.bx(v3(s * 1.09, 1.44, 2.36), v3(0.03, 0.05, 0.16), TRIM);
+        b.rbox(v3(s * 1.24, 2.00, 3.46), v3(0.16, 0.40, 0.06), 0.02, TRIM);
+        b.cyl(v3(s * 1.04, 1.85, 3.42), v3(s * 1.24, 1.95, 3.46), 0.016, 0.016, 5, TRIM);
+    }
+    // Box with its rails, roll-up door and bumper step
+    b.mat(MAT_PAINT);
+    b.rbox(v3(0.0, 2.02, -1.05), v3(2.44, 2.14, 5.70), 0.04, white);
+    for s in [-1.0f32, 1.0] {
+        for y in [0.99f32, 3.05] {
+            b.bx(v3(s * 1.215, y, -1.05), v3(0.05, 0.10, 5.72), gray);
+        }
+        for z in [-3.87f32, 1.77] {
+            b.bx(v3(s * 1.215, 2.02, z), v3(0.05, 2.1, 0.09), gray);
+        }
+        b.quad([v3(s * 1.224, 1.24, -3.75), v3(s * 1.224, 1.24, 1.65), v3(s * 1.224, 1.42, 1.65), v3(s * 1.224, 1.42, -3.75)], [0.03, 0.05, 0.12], v3(s, 0.0, 0.0));
+        text(&mut b, "HARBOR FREIGHT LINES", v3(s * 1.232, 2.15, -1.05), v3(0.0, 0.0, -s), Vec3::Y, 0.24, [0.03, 0.05, 0.12]);
+        wheel(&mut b, s, 1.12, 2.86, 0.48, 0.28, gray);
+        wheel(&mut b, s, 1.14, -2.35, 0.48, 0.56, gray);
+    }
+    for k in 0..8 {
+        b.bx(v3(0.0, 1.10 + k as f32 * 0.25, -3.905), v3(2.12, 0.225, 0.02), mul_rgb(white, 0.75));
+    }
+    ends(&mut b, 1.14, 3.80, -3.86, 0.84);
+    b.finish_grounded()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn vehicles_match_their_declared_size() {
-        for (mesh, size) in [(car(Body::Cab), CAR), (car(Body::Saloon), CAR), (humvee(), HUMVEE), (cargo(), CARGO)] {
+        for (mesh, size) in [(car(Body::Cab), CAR), (car(Body::Saloon), CAR), (humvee(), HUMVEE), (cargo(), CARGO), (box_truck(), CARGO), (school_bus(), SCHOOL), (car(Body::Patrol), CAR)] {
             let hi = mesh.vertices.iter().fold(Vec3::splat(f32::MIN), |m, v| m.max(Vec3::from_array(v.position)));
             let lo = mesh.vertices.iter().fold(Vec3::splat(f32::MAX), |m, v| m.min(Vec3::from_array(v.position)));
             let d = hi - lo;

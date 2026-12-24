@@ -40,6 +40,7 @@ commands (one per line, '#' comments):
   tod day|sunset|night         time of day
   cam tactical|fps             camera mode
   cam prop crate|spire|egg|tree|sandbag|barrel|ruinwall N   frame map prop N (zero-based)
+  cam car bus|school|truck|police|ambulance|fire  frame one of the traffic
   cam person N                 frame somebody of BIG CITY
   cam hostile N                frame live hostile N (zero-based)
   cam pose EX EY EZ TX TY TZ   lock camera at eye E looking at T
@@ -464,6 +465,10 @@ impl DebugConsole {
                         println!("[console] no such prop");
                     }
                 }
+                Some("car") => match parts.get(2).and_then(|n| game.traffic.portrait(n)) {
+                    Some(pose) => game.camera.cinematic = Some(pose),
+                    None => println!("[console] nobody there"),
+                },
                 Some("person") => match parts.get(2).and_then(|v| v.parse().ok()).and_then(|k| game.crowd.portrait(k)) {
                     Some(pose) => game.camera.cinematic = Some(pose),
                     None => println!("[console] nobody there"),

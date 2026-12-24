@@ -121,6 +121,8 @@ pub enum Ride {
 #[derive(Copy, Clone, Debug)]
 pub struct Ally {
     pub pos: Vec2,
+    /// Where it was a frame ago.
+    pub was: Vec2,
     pub yaw: f32,
     pub hp: f32,
     pub max_hp: f32,
@@ -201,6 +203,7 @@ impl Ally {
     pub fn new(role: Role, pos: Vec2, yaw: f32, angle: f32) -> Self {
         let max_hp = if role == Role::Gunner { ALLY_MAX_HP * 1.3 } else { ALLY_MAX_HP };
         Self {
+            was: pos,
             pos,
             yaw,
             hp: max_hp,
