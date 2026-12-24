@@ -11,13 +11,13 @@ use crate::game::nav::Nav;
 use crate::game::player::Stance;
 use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::ballistics::Zone;
+use crate::game::squad::{Brain, Goal, Squad};
 use crate::game::world::{Surface, World};
 use crate::game::zombie::ZombieManager;
 
 const ALLY_RADIUS: f32 = 0.42;
 const ALLY_MAX_HP: f32 = 90.0;
 const ALLY_SPAWN_OFFSET: f32 = 3.2;
-const ALLY_ACQUIRE_RANGE: f32 = 26.0;
 const ALLY_SHOT_RANGE: f32 = 40.0;
 /// Both on the open beach of 1944.
 const ALLY_BEACH_RANGE: f32 = 78.0;
@@ -43,7 +43,7 @@ const ALLY_CATCHUP_SPEED: f32 = 8.4;
 const ALLY_CROUCH_SPEED: f32 = 3.0;
 const ALLY_CRAWL_SPEED: f32 = 1.3;
 /// Whoever follows the player gets up when left this far behind.
-const LEFT_BEHIND: f32 = 12.0;
+pub const LEFT_BEHIND: f32 = 12.0;
 /// Seconds without a target after which a half-empty magazine is changed.
 const QUIET: f32 = 1.5;
 const ALLY_MUZZLE_FLASH_DUR: f32 = 0.075;
@@ -182,6 +182,10 @@ pub struct Ally {
     pub outfit: Outfit,
     /// What it carries, if the player controlled it before.
     pub kit: Option<Kit>,
+    /// What it is doing and why.
+    pub brain: Brain,
+    /// How it moved in the last update.
+    vel: Vec2,
 }
 
 /// Belongings of a soldier that the player controls or controlled.
@@ -211,6 +215,15 @@ impl Ally {
 
     pub fn is_up(&self) -> bool {
         self.vital == Vital::Up
+    }
+
+    /// On its feet and free to fight.
+    pub fn ready(&self) -> bool {
+        self.is_up() && self.seat.is_none() && self.boarding.is_none()
+    }
+
+    pub fn velocity(&self) -> Vec2 {
+        self.vel
     }
 
     pub fn new(role: Role, pos: Vec2, yaw: f32, angle: f32) -> Self {
@@ -254,6 +267,8 @@ impl Ally {
             stand: None,
             outfit: Outfit::Marine,
             kit: None,
+            brain: Brain::default(),
+            vel: Vec2::ZERO,
         }
     }
 
@@ -263,6 +278,8 @@ impl Ally {
         // To stay is to stay on this floor; anything else is down on the ground.
         self.order_y = if goal == self.pos { self.lift } else { 0.0 };
         self.run = false;
+        self.brain.leave_cover();
+        self.brain.hold = goal == self.pos;
     }
 
     /// An order to a place on some floor of a building.
@@ -317,6 +334,7 @@ pub struct AllyManager {
     spawn_counter: u32,
     /// The squad wears and carries what it would in 1944, and sees further over the open beach.
     pub of_1944: bool,
+    pub squad: Squad,
 }
 
 impl Default for AllyManager {
@@ -335,6 +353,7 @@ impl AllyManager {
             reloads: Vec::with_capacity(64),
             spawn_counter: 0,
             of_1944: false,
+            squad: Squad::default(),
         }
     }
 
@@ -342,6 +361,7 @@ impl AllyManager {
         self.allies.clear();
         self.velocities.clear();
         self.sep_buf.clear();
+        self.squad = Squad::default();
         self.spawn_counter = 0;
     }
 
@@ -556,13 +576,15 @@ impl AllyManager {
     /// The selected soldiers get up and run to their order.
     pub fn command_run_selected(&mut self) {
         for ally in self.allies.iter_mut().filter(|a| a.selected) {
-            (ally.stance, ally.run) = (Stance::Standing, true);
+            (ally.stance, ally.run, ally.brain.manual) = (Stance::Standing, true, false);
         }
     }
 
     pub fn command_stance_selected(&mut self, stance: Stance) {
         for ally in self.allies.iter_mut().filter(|a| a.selected) {
             ally.stance = stance;
+            // Standing, it goes back to choosing by itself.
+            ally.brain.manual = stance != Stance::Standing;
             // From now on it keeps that posture where it is or on its way.
             if ally.order_pos.is_none() && stance != Stance::Standing {
                 let at = ally.pos;
@@ -583,6 +605,7 @@ impl AllyManager {
         for a in self.allies.iter_mut().filter(|a| a.is_up() && a.seat.is_none() && a.boarding.is_none()) {
             if a.selected {
                 a.order_pos = None;
+                a.brain.leave_cover();
             } else if a.order_pos.is_none() {
                 a.order(a.pos, a.pos);
             }
@@ -601,6 +624,8 @@ impl AllyManager {
             if ally.selected {
                 ally.stance = Stance::Standing;
                 ally.order_pos = None;
+                ally.brain.manual = false;
+                ally.brain.leave_cover();
             }
         }
     }
@@ -620,6 +645,7 @@ impl AllyManager {
         a.vital = Vital::Down(BLEED_OUT);
         a.selected = false;
         a.burst = 0;
+        self.squad.mourn(&self.allies, i);
         true
     }
 
@@ -695,6 +721,13 @@ impl AllyManager {
         }
         self.sep_buf.clear();
         self.sep_buf.resize(len, Vec2::ZERO);
+
+        let beach = self.of_1944.then_some(ALLY_BEACH_RANGE);
+        self.squad.plan(dt, &mut self.allies, leader, world, zombies, nav, beach);
+        // Only so many change magazines at once, if they can wait.
+        let changing = self.allies.iter().filter(|a| a.is_up() && a.reload > 0.0).count();
+        let fighting = self.squad.calm < 2.0;
+        let quiet = self.squad.holds_fire();
 
         // Compute soft ally-ally and ally-player separation forces.
         let min_ally_dist = 1.45_f32;
@@ -787,7 +820,7 @@ impl AllyManager {
             ally.melee_cooldown = (ally.melee_cooldown - dt).max(0.0);
             ally.strike = (ally.strike + dt / STRIKE_TIME).min(1.0);
             ally.hit_flash = (ally.hit_flash - dt * 4.5).max(0.0);
-            if lying || ally.seat.is_some() || ally.boarding.is_some() || patient_pos.is_some() || ally.order_pos.is_none() && ally.pos.distance(player_pos) > LEFT_BEHIND {
+            if lying || ally.seat.is_some() || ally.boarding.is_some() || patient_pos.is_some() || ally.order_pos.is_none() && ally.pos.distance(player_pos) > LEFT_BEHIND && !quiet {
                 ally.stance = Stance::Standing;
             }
             let ease = 1.0 - (-9.0 * dt).exp();
@@ -800,7 +833,7 @@ impl AllyManager {
                 if ally.reload <= 0.0 {
                     (ally.reload, ally.ammo) = (0.0, ally.weapon.stats().mag);
                 }
-            } else if ally.ammo == 0 || ally.quiet > QUIET && ally.ammo * 2 < ally.weapon.stats().mag {
+            } else if ally.ammo == 0 || ally.quiet > QUIET && ally.ammo * 2 < ally.weapon.stats().mag && !(fighting && changing * 2 >= len.max(2)) {
                 (ally.reload, ally.burst) = (ally.weapon.stats().reload_time, 0);
                 self.reloads.push(ally.pos);
             }
@@ -810,7 +843,7 @@ impl AllyManager {
                 Stance::Prone => ALLY_CRAWL_SPEED,
             };
             if lying || ally.seat.is_some() {
-                self.velocities[i] = Vec2::ZERO;
+                (self.velocities[i], ally.vel) = (Vec2::ZERO, Vec2::ZERO);
                 continue;
             }
             if ally.unhurt > REST_AFTER && ally.hp < ally.max_hp * REST_HEAL {
@@ -820,6 +853,10 @@ impl AllyManager {
             // Medics go to their patient; the rest hold an RTS order or follow the player in a ring.
             let seek_vel = if let Some(goal) = patient_pos {
                 if treating { Vec2::ZERO } else { nav.steer_to(ally.feet(), up(goal, patient_y)) * ALLY_CATCHUP_SPEED }
+            } else if let Some(at) = ally.brain.go {
+                // To cover, out of it to shoot, or between the player and whoever chases them.
+                let d = at.distance(ally.pos);
+                if d > 0.12 { nav.steer_to(ally.feet(), up(at, ally.lift)) * (d * 5.0).min(ALLY_CATCHUP_SPEED) } else { Vec2::ZERO }
             } else if let Some(goal) = ally.order_pos {
                 let to_goal = goal - ally.pos;
                 // From another floor the way is longer than it looks.
@@ -864,6 +901,8 @@ impl AllyManager {
                 }
             };
 
+            // Behind cover nobody gets pushed out of it.
+            let sep = if ally.brain.goal == Goal::Cover { sep * 0.15 } else { sep };
             let desired_vel = seek_vel + sep;
             let vel = self.velocities[i].lerp(desired_vel, accel);
             let max_vel = top_speed;
@@ -896,23 +935,17 @@ impl AllyManager {
                 ally.lift = world.tread(ally.pos, feet, dt);
             }
             self.velocities[i] = clamped_vel;
+            ally.vel = clamped_vel;
 
             let speed = clamped_vel.length();
             if speed > 0.30 {
                 ally.walk_phase += dt * speed * 1.9;
             }
 
-            // Target nearest living zombie within 26m.
-            // A medic at work only defends against what is on top of them.
-            let range = if treating { 7.0 } else if self.of_1944 { ALLY_BEACH_RANGE } else { ALLY_ACQUIRE_RANGE };
-            let target = if world.town.is_some() {
-                // Between walls the closest one may be out of sight. From high up they see farther.
-                let eye = ally.feet() + Vec3::Y * (1.45 - 0.5 * ally.crouch - 1.1 * ally.prone);
-                let range = if ally.lift > 2.5 && !treating { range * 1.3 } else { range };
-                zombies.find_in_sight(eye, range, |p| world.in_sight(eye, p))
-            } else {
-                zombies.find_nearest_alive(ally.pos, range)
-            };
+            // The squad gave each one a target. A medic at work only defends against what is on top
+            // of them, and whoever goes unseen only against what is about to bump into them.
+            let range = if treating { 7.0 } else if quiet { 2.6 } else { f32::INFINITY };
+            let target = ally.brain.target.filter(|&t| zombies.position(t).distance(ally.pos) < range);
             ally.quiet = if target.is_some() { 0.0 } else { ally.quiet + dt };
             if let Some(target) = target {
                 let target_pos = zombies.position(target);
@@ -932,10 +965,12 @@ impl AllyManager {
                     }
 
                     let angle_err = angle_diff(ally.yaw, target_yaw).abs();
-                    if ally.fire_cooldown <= 0.0 && ally.reload <= 0.0 && ally.ammo > 0 && angle_err < 0.45 {
+                    let shown = ally.brain.goal != Goal::Cover || ally.brain.up;
+                    if shown && !quiet && ally.fire_cooldown <= 0.0 && ally.reload <= 0.0 && ally.ammo > 0 && angle_err < 0.45 {
                         let ground = ally.feet();
                         let muzzle = soldier::low_muzzle(ground, ally.yaw, ally.weapon, ally.crouch, ally.prone);
                         let stats = ally.weapon.stats();
+                        let hold = ally.weapon.brace(ally.crouch, ally.prone, speed);
                         let (rounds, pause) = ally.weapon.burst();
                         let zone = if rng.gen_bool(0.1) { Zone::Head } else { Zone::Torso };
                         let toward = |zone| {
@@ -943,21 +978,23 @@ impl AllyManager {
                             let dist = to.length().max(0.01);
                             (to / dist, dist)
                         };
-                        let walled = |(dir, dist): (Vec3, f32)| matches!(world.trace(muzzle, dir, dist - 0.6), Some((_, Surface::Wall)));
+                        let walled = |(dir, dist): (Vec3, f32)| matches!(world.trace(muzzle, dir, dist - 0.6), Some((_, Surface::Wall))) || world.trace_low(muzzle, dir, dist - 0.6).is_some();
                         let mut line = toward(zone);
-                        // Behind an embrasure only the head shows.
-                        if self.of_1944 && walled(line) {
+                        // Behind an embrasure or a low wall only the head shows.
+                        if walled(line) {
                             line = toward(Zone::Head);
                         }
                         let (dir, _) = line;
 
-                        // Do not fire into walls.
-                        if !walled(line) {
+                        // Do not fire into walls: from higher up it may be clear.
+                        if walled(line) {
+                            ally.brain.blocked();
+                        } else {
                             if ally.burst == 0 {
                                 ally.burst = rng.gen_range(rounds.div_ceil(2)..=rounds + 1);
                             }
                             let fired = rounds.saturating_sub(ally.burst) as f32;
-                            let error = (ALLY_AIM_ERROR + ALLY_CLIMB * fired.min(6.0)) * (1.0 - 0.30 * ally.crouch - 0.50 * ally.prone);
+                            let error = (ALLY_AIM_ERROR + ALLY_CLIMB * fired.min(6.0)) * hold.spread;
                             // Two uniform samples: most bullets go near the center, a few go wide.
                             let mut off = || (rng.gen_range(-1.0..1.0_f32) + rng.gen_range(-1.0..1.0)) * error;
                             let side = dir.cross(Vec3::Y).normalize_or(Vec3::X);
@@ -965,8 +1002,8 @@ impl AllyManager {
                             out_shots.push(AllyShot {
                                 muzzle,
                                 dir,
-                                range: stats.range.min(if self.of_1944 { ALLY_BEACH_RANGE + 12.0 } else { ALLY_SHOT_RANGE }),
-                                damage: stats.damage * ALLY_DAMAGE,
+                                range: stats.range.min(if self.of_1944 { ALLY_BEACH_RANGE + 12.0 } else { ALLY_SHOT_RANGE.max(crate::game::senses::soldier(ally.weapon).sight * 1.3 + 4.0) }),
+                                damage: stats.damage * ALLY_DAMAGE * hold.damage,
                                 weapon: ally.weapon,
                             });
 
@@ -986,6 +1023,10 @@ impl AllyManager {
             } else if let Some(out) = world.town.as_ref().filter(|_| ally.order_pos.is_some()).and_then(|t| t.window_at(ally.feet())) {
                 // At a window it watches the street.
                 ally.yaw = lerp_angle(ally.yaw, out.x.atan2(out.y), (8.0 * dt).min(1.0));
+            } else if speed < 0.3 && ally.quiet > 2.5 && ally.order_pos.is_none() && world.town.is_none() {
+                // At rest they look outward, each one to a side.
+                let out = ally.pos - player_pos;
+                ally.yaw = lerp_angle(ally.yaw, out.x.atan2(out.y), (2.5 * dt).min(1.0));
             }
         }
         healed

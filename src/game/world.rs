@@ -838,6 +838,47 @@ impl World {
         self.built.near(p, radius, f);
     }
 
+    /// Solid boxes around `p` that a bullet does not go through, sandbags included. Some may come
+    /// more than once.
+    pub fn shields(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
+        let mut close = |c: &Aabb| {
+            let d = Vec2::new(p.x.clamp(c.min.x, c.max.x), p.y.clamp(c.min.z, c.max.z)) - p;
+            if d.length_squared() <= radius * radius {
+                f(c);
+            }
+        };
+        if let Some(city) = &self.city {
+            return city.near(p, radius, close);
+        }
+        self.collider_grid.for_each_in_radius(p, radius, |idx| {
+            let prop = &self.props[idx];
+            if let Some(c) = prop.collider.as_ref().filter(|_| prop.blocks_bullets || is_low_wall(prop.mesh)) {
+                close(c);
+            }
+        });
+        self.built.near(p, radius, close);
+    }
+
+    /// Distance at which a bullet meets a low wall that `trace` lets it fly over. Whoever leans on
+    /// one shoots over it.
+    pub fn trace_low(&self, origin: Vec3, dir: Vec3, range: f32) -> Option<f32> {
+        const LEAN: f32 = 1.6;
+        let end = origin + dir * range;
+        let mut best = range;
+        self.collider_grid.for_each_in_aabb(Vec2::new(origin.x, origin.z).min(Vec2::new(end.x, end.z)), Vec2::new(origin.x, origin.z).max(Vec2::new(end.x, end.z)), |idx| {
+            let prop = &self.props[idx];
+            if prop.blocks_bullets || !is_low_wall(prop.mesh) {
+                return;
+            }
+            if let Some(t) = prop.collider.as_ref().and_then(|c| c.enter_ray(origin, dir)) {
+                if t > LEAN && t < best {
+                    best = t;
+                }
+            }
+        });
+        (best < range).then_some(best)
+    }
+
     /// Whether `p` is inside the hive of TERRAFORMATION.
     pub fn in_hive(&self, p: Vec2) -> bool {
         self.map_id == MapId::Terraformation && open::hive_cell(p).is_some()
@@ -1139,6 +1180,11 @@ fn assert_reachable(world: &World) {
         }
         assert!(p.distance(goal) < 2.0, "from {from}: stuck at {p}");
     }
+}
+
+/// Props that bullets fly over but that stop the ones that come lower.
+fn is_low_wall(mesh: MeshId) -> bool {
+    matches!(mesh, MeshId::Sandbag | MeshId::Crate | MeshId::Barrier | MeshId::JerseyBarrier | MeshId::StripedBarrier)
 }
 
 /// Cell size of a `SpatialGrid` that covers an arena, at least `min`.

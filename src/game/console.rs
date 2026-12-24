@@ -83,6 +83,9 @@ commands (one per line, '#' comments):
   tpose on|off                 show the player unarmed in T-pose
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
+  stealth on|off | cones on|off   go unseen; show what the player and the selected soldiers see
+  tactics                      what every soldier is doing, who found them, and the radio
+  soldiers N DIST              N riflemen of the enemy in front of the player
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
   traffic N|off | crowd N|off  cars and people of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
@@ -94,7 +97,7 @@ commands (one per line, '#' comments):
   look YAW PITCH               first-person view direction (radians)
   aim N head|torso|legs        point the view or the cursor at live hostile N
   sights on|off | fire on|off  hold the right / left mouse button
-  key NAME on|off              hold a key (w a s d space shift ctrl c v g h f j m q e x z tab esc enter delete plus minus)
+  key NAME on|off              hold a key (w a s d space shift ctrl c v g h f j m u q e x z tab esc enter delete plus minus)
   allies N [ROLE]              hire N soldiers: rifle|smg|gunner|medic, or one of each in turn
   mouse X Y [left|right]       move the cursor (0..1) and hold a button
   wound N | drone gun|missile | shop on|off   wound ally N, get a drone, open the shop
@@ -715,6 +718,17 @@ impl DebugConsole {
             }
             "bodycam" if parts.get(1) == Some(&"off") => (game.gear.camera, game.camera.cinematic) = (None, None),
             "bodycam" => game.next_camera(),
+            "stealth" => game.set_stealth(on(1)),
+            "cones" => game.tactics.cones = on(1),
+            "tactics" => game.report_tactics(),
+            "soldiers" => {
+                let (n, d) = (num(1).unwrap_or(4.0) as usize, num(2).unwrap_or(28.0));
+                let (at, ahead) = (game.player.position, game.player.forward_xz());
+                for k in 0..n {
+                    let p = at + ahead * d + ahead.perp() * (k as f32 - (n as f32 - 1.0) * 0.5) * 3.0;
+                    game.zombies.add_soldier(game.world.resolve_circle(p, 0.5), at);
+                }
+            }
             "zoom" => game.player.far_zoom = num(1) == Some(2.0),
             "stance" => {
                 game.player.stance = match parts.get(1).copied() {
@@ -859,6 +873,8 @@ impl DebugConsole {
                     if parts.get(3) == Some(&"run") {
                         game.allies.command_run_selected();
                     }
+                    // Like the order of the player: whoever finds cover there takes it.
+                    game.order_cover(Vec2::new(x, z));
                 }
             }
             "follow" => game.allies.command_follow_selected(),
@@ -962,6 +978,7 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "h" => KeyCode::KeyH,
         "f" => KeyCode::KeyF,
         "m" => KeyCode::KeyM,
+        "u" => KeyCode::KeyU,
         "q" => KeyCode::KeyQ,
         "e" => KeyCode::KeyE,
         "x" => KeyCode::KeyX,
