@@ -75,7 +75,7 @@ Se empieza con 3 granadas de mano, se lleva un máximo de 6, cada oleada da una 
 | Mover la cámara | `W` `A` `S` `D`, flechas o llevar el mouse al borde |
 | Girar la cámara y mirar arriba, hasta el cielo | Click derecho o botón del medio + arrastrar |
 | Girar la cámara | `Q` / `E` |
-| Zoom | Rueda del mouse |
+| Acercar hacia el cursor / alejar | Rueda del mouse |
 | Volver a tu personaje | `Espacio` |
 | Cargar o descargar el vehículo | `Z` |
 

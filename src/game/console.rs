@@ -70,6 +70,7 @@ commands (one per line, '#' comments):
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
   orbit YAW PITCH              third-person camera; a negative pitch looks up
+  wheel NOTCHES                mouse wheel; positive closes in
   yaw RADIANS                  turn the player (use with freeze on)
   look YAW PITCH               first-person view direction (radians)
   aim N head|torso|legs        point the view or the cursor at live hostile N
@@ -622,6 +623,8 @@ impl DebugConsole {
                     game.input.handle_key(code, on(2));
                 }
             }
+            // Notches of the wheel; positive closes in
+            "wheel" => game.input.handle_scroll(num(1).unwrap_or(1.0)),
             "look" => {
                 game.camera.fps_yaw = num(1).unwrap_or(0.0);
                 game.camera.fps_pitch = num(2).unwrap_or(0.0);

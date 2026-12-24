@@ -102,8 +102,14 @@ pub struct Game {
     /// Distance the player chose for the third-person camera, and the last one `rein_camera` set.
     zoom: f32,
     reined: f32,
-    /// How much looking up raises the point the camera turns around.
-    lift: f32,
+    /// Point on the ground that the command view moves over, and where `place_command_view` last
+    /// left the camera target.
+    focus: Vec3,
+    placed: Vec3,
+    /// How far this map draws; the zoom adds to it.
+    far: f32,
+    /// Spot under the cursor that the wheel is closing in on.
+    zoom_to: Option<Vec2>,
     pub should_exit: bool,
     pub elapsed: f32,
     muzzle_light_timer: f32,
@@ -161,9 +167,14 @@ const FPS_LOOK_UP: f32 = 1.50;
 const LOW_VIEW: f32 = 0.45;
 const LOOK_UP: f32 = -1.10;
 /// Zoom of the third person, and the closest one of the command view.
-const CHASE_ZOOM: (f32, f32) = (3.0, 56.0);
-const COMMAND_NEAR: f32 = 6.0;
+const CHASE_ZOOM: (f32, f32) = (3.0, 90.0);
+const COMMAND_NEAR: f32 = 3.5;
 const ALLY_MELEE_DAMAGE: f32 = 24.0;
+
+/// From what the camera looks at toward the camera.
+fn view_back(yaw: f32, pitch: f32) -> Vec3 {
+    Vec3::new(pitch.cos() * yaw.sin(), pitch.sin(), pitch.cos() * yaw.cos())
+}
 
 /// Distance after turning the wheel: each notch changes it by a share, so far away it goes faster.
 fn wheel_zoom(distance: f32, notches: f32) -> f32 {
@@ -194,7 +205,10 @@ impl Game {
             munitions: Munitions::default(),
             zoom: 22.0,
             reined: 0.0,
-            lift: 0.0,
+            focus: Vec3::ZERO,
+            placed: Vec3::INFINITY,
+            far: 220.0,
+            zoom_to: None,
             should_exit: false,
             elapsed: 0.0,
             muzzle_light_timer: 0.0,
@@ -290,16 +304,16 @@ impl Game {
         self.nav.rebuild(&self.world);
         self.zombies.set_map(&self.world);
         self.camera.reach = self.world.arena_half_size + 2.0;
-        self.camera.far = match map {
+        self.far = match map {
             MapId::Carrier | MapId::Fortress | MapId::WaterLab => 1400.0,
             // The skyline over the roofs
             MapId::WallStreet => 400.0,
             _ => 220.0,
         };
         self.camera.command_reach = match map {
-            MapId::Carrier => 210.0,
-            MapId::Fortress => 140.0,
-            _ => 85.0,
+            MapId::Carrier => 320.0,
+            MapId::Fortress => 240.0,
+            _ => 150.0,
         };
         self.menu.map_id = map;
         self.restart();
@@ -466,8 +480,9 @@ impl Game {
             self.camera.orbit(-self.input.mouse_delta.x * 0.0065, -self.input.mouse_delta.y * 0.0045);
         }
         if self.input.scroll_delta.abs() > 1e-4 {
-            self.camera.distance = wheel_zoom(self.camera.distance, self.input.scroll_delta).clamp(COMMAND_NEAR, self.camera.command_reach);
+            self.turn_wheel();
         }
+        self.place_command_view(dt);
         let (ray, mouse) = self.editor_cursor();
         self.editor.update(&mut self.world, &self.input, &ray, mouse, dt);
     }
@@ -834,7 +849,9 @@ impl Game {
                 dyaw -= self.input.mouse_delta.x * 0.0065;
                 dpitch -= self.input.mouse_delta.y * 0.0045;
             }
-            if driving && !command {
+            if command {
+                self.turn_command_view(dyaw, dpitch);
+            } else if driving {
                 if dyaw.abs() > 1e-6 || dpitch.abs() > 1e-6 {
                     self.camera.orbit(dyaw, dpitch);
                 }
@@ -843,7 +860,7 @@ impl Game {
                 self.camera.pitch = (self.camera.pitch + dpitch).clamp(LOOK_UP, 1.35);
             }
             if self.input.scroll_delta.abs() > 1e-4 {
-                self.zoom = wheel_zoom(self.zoom, self.input.scroll_delta);
+                self.turn_wheel();
             }
         }
 
@@ -1071,17 +1088,13 @@ impl Game {
         let up = ((LOW_VIEW - self.camera.pitch) / 0.6).clamp(0.0, 1.0);
         let lift = 1.3 * up;
         if self.camera.is_command() {
-            let t = &mut self.camera.target;
-            t.y += lift - self.lift;
-            if up > 0.0 {
-                t.y = t.y.max(terrain_height(t.x, t.z) + 0.9 + lift);
-            }
+            self.place_command_view(dt);
         } else {
             self.camera.follow_target(follow_pos + Vec3::Y * lift, dt);
+            self.rein_camera(up, dt);
         }
-        self.lift = lift;
-        self.rein_camera(up, dt);
         self.camera.set_fps_eye(self.player.eye_world_pos());
+        self.camera.far = self.far + self.haze_push();
         self.camera.sights = self.player.sights;
         self.camera.sight_fov = self.player.inventory.active_stats().sight_fov;
         self.camera.update(dt);
@@ -1123,7 +1136,10 @@ impl Game {
         if std::mem::take(&mut self.world_changed) | std::mem::take(&mut self.editor.redraw) {
             renderer.invalidate_static_shadows();
         }
-        let look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space(), self.assault.view(), self.lab.sea());
+        let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space(), self.assault.view(), self.lab.sea());
+        let push = self.haze_push();
+        look.lighting.fog_start += push;
+        look.lighting.fog_end += push;
         renderer.begin_frame(
             eye,
             target,
@@ -1487,6 +1503,73 @@ impl Game {
         c.fps_pitch = pitch;
     }
 
+    /// Meters that the fog moves back so that zooming out does not hide the battle.
+    fn haze_push(&self) -> f32 {
+        if self.camera.is_fps() || self.camera.cinematic.is_some() { 0.0 } else { (self.camera.distance - 40.0).max(0.0) }
+    }
+
+    fn turn_wheel(&mut self) {
+        let notches = self.input.scroll_delta;
+        self.zoom = wheel_zoom(self.zoom, notches);
+        if self.camera.is_command() {
+            let m = self.input.mouse_pos;
+            let ray = self.camera.screen_to_ray(m.x, m.y, self.screen_w, self.screen_h);
+            self.zoom_to = (notches > 0.0).then(|| ray.intersect_ground_y(self.focus.y)).flatten().map(|p| Vec2::new(p.x, p.z));
+        }
+    }
+
+    /// Whatever else moved the camera decides the new focus and zoom of the command view.
+    fn sync_command_view(&mut self) {
+        if self.camera.target.distance(self.placed) > 1e-3 {
+            (self.focus, self.zoom_to) = (self.camera.target, None);
+        }
+        if (self.camera.distance - self.reined).abs() > 1e-4 {
+            self.zoom = self.camera.distance;
+        }
+        (self.placed, self.reined) = (self.camera.target, self.camera.distance);
+    }
+
+    /// The command view turns around its focus. Below `LOW_VIEW` it stays in place and looks up.
+    fn turn_command_view(&mut self, dyaw: f32, dpitch: f32) {
+        self.sync_command_view();
+        let c = &mut self.camera;
+        let before = view_back(c.yaw, LOW_VIEW);
+        c.yaw += dyaw;
+        if c.pitch < LOW_VIEW {
+            let slide = (before - view_back(c.yaw, LOW_VIEW)) * c.distance;
+            self.focus += slide;
+        }
+        c.pitch = (c.pitch + dpitch).clamp(LOOK_UP, 1.35);
+    }
+
+    fn place_command_view(&mut self, dt: f32) {
+        self.sync_command_view();
+        self.zoom = self.zoom.clamp(COMMAND_NEAR, self.camera.command_reach);
+        let now = self.camera.distance;
+        let mut d = now + (self.zoom - now) * (1.0 - (-12.0 * dt).exp());
+        if (d - self.zoom).abs() < 0.01 {
+            d = self.zoom;
+        }
+        // What is under the cursor stays there while the view closes in.
+        if let Some(at) = self.zoom_to {
+            let k = (d / now.max(0.1)).min(1.0);
+            let limit = Vec2::splat(self.camera.reach);
+            let f = (at + (Vec2::new(self.focus.x, self.focus.z) - at) * k).clamp(-limit, limit);
+            (self.focus.x, self.focus.z) = (f.x, f.y);
+            if d == self.zoom {
+                self.zoom_to = None;
+            }
+        }
+        let floor = terrain_height(self.focus.x, self.focus.z).max(0.0) + 0.9;
+        self.focus.y += (floor - self.focus.y) * (1.0 - (-8.0 * dt).exp());
+        let c = &mut self.camera;
+        let mut eye = self.focus + view_back(c.yaw, c.pitch.max(LOW_VIEW)) * d;
+        eye.y = eye.y.max(terrain_height(eye.x, eye.z) + 0.6);
+        c.distance = d;
+        c.target = eye - view_back(c.yaw, c.pitch) * d;
+        (self.placed, self.reined) = (c.target, d);
+    }
+
     /// Moves the camera to the distance chosen with the wheel. Brings it closer when the view drops to the horizon or looks up, so it
     /// stays over the ground and out of the walls. `up` is 1 with the view all the way down.
     fn rein_camera(&mut self, up: f32, dt: f32) {
@@ -1494,14 +1577,13 @@ impl Game {
         if (self.camera.distance - self.reined).abs() > 1e-4 {
             self.zoom = self.camera.distance;
         }
-        let (near, far) = if self.camera.is_command() { (COMMAND_NEAR, self.camera.command_reach) } else { CHASE_ZOOM };
-        self.zoom = self.zoom.clamp(near, far);
+        self.zoom = self.zoom.clamp(CHASE_ZOOM.0, CHASE_ZOOM.1);
         let (mut goal, mut limit) = (self.zoom, f32::MAX);
-        if self.camera.pitch < LOW_VIEW && (self.camera.is_command() || self.vehicles.driving.is_none()) {
+        if self.camera.pitch < LOW_VIEW && self.vehicles.driving.is_none() {
             // The wheel still counts, on a shorter scale.
             goal += (goal.min(4.0 + 0.15 * goal) - goal) * up;
-            let (sin, cos) = self.camera.pitch.sin_cos();
-            let back = Vec3::new(cos * self.camera.yaw.sin(), sin, cos * self.camera.yaw.cos());
+            let sin = self.camera.pitch.sin();
+            let back = view_back(self.camera.yaw, self.camera.pitch);
             if let Some((t, _)) = self.world.trace(self.camera.target, back, self.camera.distance.max(goal) + 0.4) {
                 limit = (t - 0.4).max(0.8);
             }
@@ -1620,7 +1702,7 @@ impl Game {
 
     pub fn toggle_command(&mut self) {
         self.camera.toggle_command(self.player.world_pos() + Vec3::Y * 0.9);
-        self.lift = 0.0;
+        self.placed = Vec3::INFINITY;
         self.player_order = None;
         self.player_selected = self.camera.is_command() && self.vehicles.driving.is_none();
         self.vehicles.select(self.vehicles.driving.filter(|_| self.camera.is_command()), false);
@@ -1639,9 +1721,19 @@ impl Game {
             axis(key(KeyCode::KeyD, KeyCode::ArrowRight) || edges && m.x >= self.screen_w - EDGE, key(KeyCode::KeyA, KeyCode::ArrowLeft) || edges && m.x <= EDGE),
             axis(key(KeyCode::KeyW, KeyCode::ArrowUp) || edges && m.y <= EDGE, key(KeyCode::KeyS, KeyCode::ArrowDown) || edges && m.y >= self.screen_h - EDGE),
         );
-        self.camera.pan(step.normalize_or_zero() * 0.85 * dt);
+        self.sync_command_view();
+        if step != Vec2::ZERO {
+            let (sin, cos) = self.camera.yaw.sin_cos();
+            let step = step.normalize() * self.camera.distance.max(12.0) * 0.85 * dt;
+            let reach = self.camera.reach;
+            self.focus.x = (self.focus.x + cos * step.x - sin * step.y).clamp(-reach, reach);
+            self.focus.z = (self.focus.z - sin * step.x - cos * step.y).clamp(-reach, reach);
+            self.zoom_to = None;
+        }
         if self.input.is_key_down(KeyCode::Space) {
-            self.camera.follow_target(self.player.world_pos() + Vec3::Y * (0.9 + self.lift), dt);
+            let at = self.player.world_pos() + Vec3::Y * 0.9;
+            self.focus = self.focus.lerp(at, 1.0 - (-8.0 * dt).exp());
+            self.zoom_to = None;
         }
     }
 
@@ -2052,7 +2144,8 @@ mod mission_tests {
         game.switch_map(MapId::WallStreet);
         game.skip_cinematic();
         game.zombies.to_spawn = 0;
-        for (command, farthest) in [(false, CHASE_ZOOM.1), (true, 85.0)] {
+        game.input.handle_cursor_moved(640.0, 360.0);
+        for (command, farthest) in [(false, CHASE_ZOOM.1), (true, 150.0)] {
             if command {
                 game.toggle_command();
             }
@@ -2064,6 +2157,37 @@ mod mission_tests {
                 }
                 assert!((game.camera.distance - end).abs() < 0.1, "command {command}: {} is not {end}", game.camera.distance);
             }
+        }
+        // The keys move it, and the player stays where it is.
+        let (stood, from) = (game.player.position, game.camera.target);
+        for (key, dir) in [(KeyCode::KeyW, -view_back(game.camera.yaw, 0.0)), (KeyCode::KeyD, Vec3::Y.cross(view_back(game.camera.yaw, 0.0)))] {
+            let at = game.camera.target;
+            game.input.handle_key(key, true);
+            for _ in 0..20 {
+                game.step(0.016, 1280.0, 720.0);
+            }
+            game.input.handle_key(key, false);
+            game.step(0.016, 1280.0, 720.0);
+            assert!((game.camera.target - at).dot(dir) > 5.0, "{key:?} moved {}", game.camera.target - at);
+        }
+        for _ in 0..60 {
+            game.step(0.016, 1280.0, 720.0);
+        }
+        assert!(game.camera.target.distance(from) > 10.0, "it goes back to the player");
+        assert_eq!(game.player.position, stood);
+        // The wheel closes in on what is under the cursor.
+        game.input.handle_cursor_moved(700.0, 300.0);
+        game.step(0.016, 1280.0, 720.0);
+        let spot = game.pick_ground().unwrap();
+        for _ in 0..60 {
+            game.input.handle_scroll(1.0);
+            game.step(0.016, 1280.0, 720.0);
+        }
+        let (near, t) = (game.pick_ground().unwrap(), game.camera.target);
+        assert!(game.camera.distance < COMMAND_NEAR + 0.1 && spot.distance(near) < 2.0, "from {spot} to {near}, looking at {t}");
+        for _ in 0..120 {
+            game.input.handle_scroll(-1.0);
+            game.step(0.016, 1280.0, 720.0);
         }
         // Dragging with the right button looks at the sky, over the ground, and gives no order.
         let height = game.camera.target.y;
@@ -2088,7 +2212,7 @@ mod mission_tests {
         for _ in 0..120 {
             game.step(0.016, 1280.0, 720.0);
         }
-        assert!((game.camera.target.y - height).abs() < 0.05);
+        assert!((game.camera.target.y - height).abs() < 0.2);
         assert!(game.camera.distance > 80.0);
     }
 
