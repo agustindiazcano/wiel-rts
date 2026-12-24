@@ -59,6 +59,7 @@
 - [x] **Vehículos con ruedas** (`game/vehicles/wheels.rs`): se maneja cualquier auto, camión, colectivo o moto estacionado; tanque de combustible que por ahora no baja (`BURN`). Motos en BIG CITY.
 - [x] **Trepar** (`player.rs`, `world/hull.rs`): `Espacio` sostenido sube a cajas y vehículos, que llevan a quien tienen encima.
 - [x] **Tránsito y peatones de BIG CITY** (`traffic.rs`, `crowd.rs`): 30 autos y motos y 36 personas alrededor del jugador; los vehículos con orden frenan y esquivan.
+- [x] **TOWN** (`map town`, `world/town.rs`, `models/town.rs`, `nav/floors.rs`): pueblo con 36 edificios donde se entra, interiores que se dibujan solo de cerca y a la vista, escuadra en azoteas y ventanas, enemigos que suben escaleras, y patrullero, autobús escolar y topadora manejables.
 - [x] **Repositorio propio**, con el motor como dependencia fijada a una versión.
 
 ## Pendiente (Siguiente Iteración)
@@ -69,6 +70,9 @@
 - [ ] 🔴 **LV-2 a gusto del autor**: probar a mano dificultad (10 marines y un dron pueden resultar demasiado), duración de la cinemática (56 s) y de la calma (11 s, `CALM` en `civilians.rs`).
 - [ ] 🔴 **Mapas grandes a gusto del autor**: probar a mano el manejo de las tres aeronaves y la lancha (también desde `V`), y la dificultad de selva y Antártida con 16 soldados.
 - [ ] 🔴 **FORTRESS ISLAND a gusto del autor**: tomas y ritmo de la cinemática, y dificultad de la batalla con soldados que disparan.
+- [ ] 🔴 **TOWN a gusto del autor**: probar a mano entrar y subir, órdenes a ventanas y azoteas, dificultad de las oleadas y manejo de la topadora.
+- [ ] 🟡 **TOWN, medir con la PC libre**: `sandbox/bench_town.txt`; las cifras de `LASTCONTEXT.md` se tomaron con otra sesión compilando.
+- [ ] 🟢 **TOWN, siguiente versión**: puertas que se abren, vidrios que se rompen, paredes que la topadora pueda derribar y drones que entren a los edificios.
 - [ ] 🔴 **BIG CITY a gusto del autor**: probar a mano recorrido, cámara entre edificios, vista de comando y luz.
 - [ ] 🟡 **BIG CITY, cámara en tercera persona**: corriendo pegado a una fachada, las cornisas y molduras (que sobresalen del choque del edificio) pueden tapar al jugador.
 - [ ] 🟡 **BIG CITY, contenido**: oleadas y misiones por zona. Hoy arranca sin enemigos.
@@ -77,6 +81,7 @@
 - [ ] 🟢 **Peatones y soldados**: que las balas y los autos lastimen a los peatones (decidirlo antes) y que los soldados trepen.
 - [ ] 🟡 **Cuadros sueltos de 100 ms o más esperando a la GPU**: aparecen también en WALL STREET y sin cargar bloques; falta encontrar la causa.
 - [ ] ⚪ **Editor en BIG CITY**: necesita guardar por bloque y objeto, no por índice.
+- [ ] 🟢 **Otra prueba inestable**: `hostiles_reach_the_player_anywhere_in_the_big_city` falla por azar cerca de 4 de cada 10 veces (llegan 29 de 30), igual antes de TOWN (11 de 24 y 10 de 24).
 - [ ] 🟢 **Prueba inestable**: `a_soldier_pushes_away_whoever_comes_close` falla cada tanto por azar (28 de 300 corridas; 26 de 300 antes de los vehículos).
 - [ ] 🔴 **WALL STREET a gusto del autor**: probar a mano dificultad, luz y recorrido de las hordas.
 - [ ] 🟢 **WALL STREET**: las ametralladoras fijas, los blindados y los Humvee son decorado; nadie los maneja.

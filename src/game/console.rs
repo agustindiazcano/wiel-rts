@@ -33,9 +33,13 @@ use crate::game::Game;
 pub const HELP: &str = "\
 commands (one per line, '#' comments):
   help                         this list
-  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|lab|waterlab  switch map (lv426/blackstorm play a cinematic)
+  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|town|lab|waterlab  switch map (lv426/blackstorm play a cinematic)
   lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | info   labs
   lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
+  town                         TOWN: list of buildings and how many insides are drawn
+  garrison BUILDING FLOOR [windows]   TOWN: sends the selected soldiers there; the roof is one floor more
+  storey N|all                 TOWN: last floor shown in the command view
+  tp X Z [Y]                   moves the player, on a floor of TOWN with Y
   gfx toaster|photoreal        graphics mode
   tod day|sunset|night         time of day
   cam tactical|fps             camera mode
@@ -65,7 +69,6 @@ commands (one per line, '#' comments):
   freeze on|off                pause simulation (rendering continues)
   timescale F                  simulation speed multiplier
   fixeddt SECONDS|off          fixed simulation step (deterministic runs)
-  tp X Z                       teleport the player
   cross X Z                    the player runs to a point through the streets
   city [detail 0-2|auto]       BIG CITY: blocks and memory in use, longest time spent loading; force one version of the buildings
   gold N | weapon 1-10         economy / unlock + equip weapon
@@ -415,9 +418,10 @@ impl DebugConsole {
                 Some("wallstreet" | "wall") => game.switch_map(MapId::WallStreet),
                 Some("bigcity") => game.switch_map(MapId::BigCity),
                 Some("emptycity") => game.switch_map(MapId::EmptyCity),
+                Some("town" | "pueblo") => game.switch_map(MapId::Town),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|lab|waterlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|town|lab|waterlab"),
             },
             "gfx" => match parts.get(1).copied() {
                 Some("toaster") => game.menu.graphics_mode = GraphicsMode::Toaster,
@@ -623,10 +627,30 @@ impl DebugConsole {
                 None => println!("[console] this map does not load by blocks"),
             },
             "tp" => {
-                if let (Some(x), Some(z)) = (num(1), num(2)) {
+                if let (Some(x), Some(z), Some(y)) = (num(1), num(2), num(3)) {
+                    let at = game.world.settle(Vec2::new(x, z), 0.4, y);
+                    game.player.stand_at(Vec3::new(at.x, y, at.y));
+                } else if let (Some(x), Some(z)) = (num(1), num(2)) {
                     game.player.position = game.world.resolve_circle(Vec2::new(x, z), 0.4);
                 }
             }
+            "storey" => game.show_storey(num(1).map(|k| k as u8)),
+            "garrison" => {
+                let (b, k) = (num(1).unwrap_or(0.0) as usize, num(2).map(|k| k as u8));
+                if !game.garrison(b, k, parts.get(3) == Some(&"windows")) {
+                    println!("[console] usage: garrison BUILDING FLOOR [windows]   (TOWN; the roof is one floor more)");
+                }
+            }
+            "town" => match &game.world.town {
+                Some(town) => {
+                    for (i, b) in town.buildings.iter().enumerate() {
+                        println!("[console] building {i} {:?} at {:.0} {:.0} floors={}", b.kind, b.at.x, b.at.y, b.storeys);
+                    }
+                    let (buildings, floors) = town.shown.get();
+                    println!("[console] insides drawn: buildings={buildings} floors={floors}");
+                }
+                None => println!("[console] this map has no buildings to enter"),
+            },
             "squad" => match parts.get(1).copied() {
                 Some("crouch") => game.allies.command_stance_selected(Stance::Crouched),
                 Some("prone") => game.allies.command_stance_selected(Stance::Prone),
@@ -890,6 +914,8 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "delete" => KeyCode::Delete,
         "plus" => KeyCode::NumpadAdd,
         "minus" => KeyCode::NumpadSubtract,
+        "pageup" => KeyCode::PageUp,
+        "pagedown" => KeyCode::PageDown,
         _ => return None,
     })
 }

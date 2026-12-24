@@ -21,6 +21,7 @@ mod lab;
 mod water_lab;
 mod city;
 mod wallstreet;
+pub mod town;
 mod edit;
 pub mod hull;
 pub mod refinery;
@@ -149,6 +150,8 @@ pub struct World {
     pub held: Option<usize>,
     /// BIG CITY keeps its buildings and streets here instead of in `props`.
     pub city: Option<Box<bigcity::City>>,
+    /// Buildings of TOWN, with their floors.
+    pub town: Option<Box<town::Town>>,
     /// What drives around, this frame and the one before.
     pub hulls: Vec<hull::Hull>,
     old_hulls: Vec<hull::Hull>,
@@ -180,6 +183,7 @@ impl World {
             MapId::WaterLab => water_lab::generate(),
             MapId::WallStreet => wallstreet::generate(),
             MapId::BigCity | MapId::EmptyCity => bigcity::generate(map),
+            MapId::Town => town::generate(),
         };
         world.fixed = (0..world.props.len()).map(|i| world.is_fixed(i)).collect();
         world
@@ -697,6 +701,7 @@ impl World {
             taken_sirens: Vec::new(),
             held: None,
             city: None,
+            town: None,
             hulls: Vec::with_capacity(hull::MOST),
             old_hulls: Vec::with_capacity(hull::MOST),
             people: Vec::with_capacity(192),
@@ -851,6 +856,10 @@ impl World {
                     pos = c.resolve_circle_xz(pos, radius);
                 }
             });
+            if let Some(town) = &self.town {
+                let cur = pos;
+                town.street(cur, radius, |c| pos = c.resolve_circle_xz(pos, radius));
+            }
         }
 
         let limit = if self.city.is_some() { self.walk_half } else { self.arena_half_size } - radius;
@@ -876,6 +885,9 @@ impl World {
         let mut best = range;
         let mut surface = None;
         if let Some(t) = self.city.as_ref().and_then(|c| c.trace(origin, dir, range)) {
+            (best, surface) = (t, Some(Surface::Wall));
+        }
+        if let Some(t) = self.town.as_ref().and_then(|c| c.trace(origin, dir, range)) {
             (best, surface) = (t, Some(Surface::Wall));
         }
         self.collider_grid.for_each_in_aabb(Vec2::new(origin.x, origin.z), Vec2::new(end.x, end.z), |idx| {
@@ -952,6 +964,7 @@ impl World {
             MapId::NeonCity => MeshId::TerrainCity,
             MapId::WallStreet => MeshId::TerrainWall,
             MapId::BigCity | MapId::EmptyCity => return,
+            MapId::Town => MeshId::TerrainTown,
             MapId::Blackstorm => MeshId::TerrainWaste,
             MapId::Refinery => MeshId::TerrainRefinery,
             MapId::Carrier | MapId::Fortress => MeshId::Sea,
@@ -961,6 +974,9 @@ impl World {
             MapId::WaterLab => MeshId::TerrainWaterLab,
         };
         renderer.submit_uncullable(terrain, identity);
+        if let Some(town) = &self.town {
+            town.render(renderer);
+        }
 
         let eye = renderer.camera_pos();
         let tree_lod = renderer.by_mode([26.0, 42.0]);

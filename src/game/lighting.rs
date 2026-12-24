@@ -142,7 +142,7 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
             },
         },
         // Clear air: the skyline has to show from one end to the other.
-        MapId::BigCity | MapId::EmptyCity => match time_of_day {
+        MapId::BigCity | MapId::EmptyCity | MapId::Town => match time_of_day {
             TimeOfDay::Day => Lighting {
                 sun_dir: Vec3::new(0.46, 0.68, -0.57).normalize(),
                 sun_color: [1.30, 1.14, 0.90],

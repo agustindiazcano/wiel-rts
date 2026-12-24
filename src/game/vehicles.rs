@@ -36,6 +36,8 @@ pub enum VehicleKind {
     Humvee,
     Truck,
     Bus,
+    /// Bulldozer.
+    Dozer,
     SchoolBus,
 }
 
@@ -92,6 +94,7 @@ impl VehicleKind {
             Self::Humvee => &wheels::HUMVEE,
             Self::Truck => &wheels::TRUCK,
             Self::Bus => &wheels::BUS,
+            Self::Dozer => &wheels::DOZER,
             Self::SchoolBus => &wheels::SCHOOL_BUS,
         }
     }

@@ -31,6 +31,8 @@ pub enum MapId {
     BigCity = 12,
     /// The same city with nobody in it: no traffic and no people.
     EmptyCity = 13,
+    /// Small town whose buildings can be entered, up to their roofs.
+    Town = 14,
 }
 
 impl MapId {
@@ -48,7 +50,8 @@ impl MapId {
             Self::Fortress => Self::WallStreet,
             Self::WallStreet => Self::BigCity,
             Self::BigCity => Self::EmptyCity,
-            Self::EmptyCity | Self::PhysicsLab | Self::WaterLab => Self::EarthOutpost,
+            Self::EmptyCity => Self::Town,
+            Self::Town | Self::PhysicsLab | Self::WaterLab => Self::EarthOutpost,
         }
     }
 
@@ -73,6 +76,7 @@ impl MapId {
             Self::WallStreet => "WALL STREET",
             Self::BigCity => "BIG CITY",
             Self::EmptyCity => "BIG CITY (DESERTED)",
+            Self::Town => "TOWN",
         }
     }
 }
@@ -333,7 +337,10 @@ pub enum MeshId {
     PatrolCar = 229,
     SchoolBus = 230,
     BoxTruck = 231,
-    COUNT = 232,
+    // TOWN; its buildings are in `models/town.rs`, after the meshes of BIG CITY.
+    Bulldozer = 232,
+    TerrainTown = 233,
+    COUNT = 234,
 }
 
 impl MeshId {

@@ -28,6 +28,8 @@ pub const HUMVEE: Spec = Spec { name: "HUMVEE", speed: 26.0, agility: 6.0, body:
 pub const TRUCK: Spec = Spec { name: "CAMION", speed: 21.0, back: 5.0, turn: 0.55, agility: 3.2, room: 6.6, body: (1.33, -4.15, 4.15), pick: (1.7, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.75, 3.6), ..WHEELS };
 pub const SCHOOL_BUS: Spec = Spec { name: "AUTOBUS ESCOLAR", speed: 22.0, back: 5.0, turn: 0.55, agility: 3.0, room: 7.0, body: (1.27, -4.95, 4.95), pick: (1.6, 4.6), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.5, 3.0), ..WHEELS };
 pub const BUS: Spec = Spec { name: "COLECTIVO", speed: 21.0, back: 5.0, turn: 0.55, agility: 2.8, room: 8.0, body: (1.50, -6.2, 6.2), pick: (1.8, 5.4), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.6, 6.3), ..WHEELS };
+/// On tracks: slow, and it turns almost on the spot.
+pub const DOZER: Spec = Spec { name: "BULLDOZER", speed: 8.0, back: 4.5, turn: 1.12, agility: 3.0, room: 4.4, body: (1.66, -2.45, 2.70), pick: (1.4, 2.8), seats: &[], helm: Vec3::new(0.0, 2.35, -0.32), ..WHEELS };
 
 /// Fuel burnt per second at full throttle, as a part of the tank. Nobody runs out for now.
 pub(super) const BURN: f32 = 0.0;
@@ -45,6 +47,7 @@ impl VehicleKind {
             MeshId::CargoTruck | MeshId::BoxTruck => Self::Truck,
             MeshId::SchoolBus => Self::SchoolBus,
             MeshId::Bus | MeshId::FireTruck => Self::Bus,
+            MeshId::Bulldozer => Self::Dozer,
             _ => return None,
         })
     }
@@ -103,6 +106,7 @@ fn tail_lamps(mesh: MeshId) -> (Vec3, Vec3) {
         MeshId::SchoolBus => (Vec3::new(0.98, 1.05, -4.84), Vec3::new(0.24, 0.24, 0.02)),
         MeshId::BoxTruck => (Vec3::new(0.92, 0.84, -3.92), Vec3::new(0.24, 0.24, 0.02)),
         MeshId::Bus => (Vec3::new(1.25, 1.05, -6.31), Vec3::new(0.26, 0.46, 0.02)),
+        MeshId::Bulldozer => (Vec3::new(0.60, 1.25, -2.46), Vec3::new(0.16, 0.12, 0.02)),
         MeshId::FireTruck => (Vec3::new(1.15, 1.10, -5.26), Vec3::new(0.31, 0.46, 0.02)),
         _ => (Vec3::new(0.66, 0.72, -2.65), Vec3::new(0.39, 0.16, 0.02)),
     }
@@ -142,7 +146,7 @@ impl Vehicle {
     pub(super) fn wheels_name(&self) -> &'static str {
         match self.look.0 {
             MeshId::Taxi | MeshId::Cab => "TAXI",
-            MeshId::PatrolCar => "PATRULLERO",
+            MeshId::PatrolCar | MeshId::PoliceCruiser => "PATRULLERO",
             MeshId::Pickup => "CAMIONETA",
             MeshId::FireTruck => "AUTOBOMBA",
             _ => self.spec().name,

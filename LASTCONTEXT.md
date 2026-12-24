@@ -2,6 +2,20 @@
 
 > **Última actualización**: 2026-12-24 (ART)
 
+## TOWN: edificios por dentro (2026-12-24, rama `feat/town`)
+- Mapa nuevo (`map town`), en la rama `feat/town`, que sale de `feat/reload-sniper` (921889c). Se trabajó en otra carpeta (`../wiel-rts-town`, `git worktree`) porque había otra sesión en esta.
+- 36 edificios donde se entra: 30 casas de 2 pisos, supermercado, comisaría y hospital de 2, un edificio de 4, el local de la estación de servicio y la hamburguesería (de 1 piso estos dos), más el techo de los surtidores. Todos con escalera a la azotea. Las marcas son inventadas.
+- `models/town.rs::plan` describe cada edificio por piezas. De la misma lista salen la malla, los choques, lo que frena las balas, los caminos y las ventanas.
+- Cada piso tiene tres mallas: la cáscara (siempre), el interior y los vidrios oscuros. El interior se manda a dibujar solo cerca de la cámara (o si hay alguien de la escuadra) y dentro de lo que se ve; si no, van los vidrios. `Town::render`.
+- Alturas: `Player::height`, `Ally::lift`, `ZombieManager::lift`. `World::settle` y `World::tread` mueven a quien camina; en los demás mapas equivalen a lo de antes.
+- Caminos por pisos (`nav/floors.rs`): una grilla de la calle más una por piso, unidas por las escaleras. Campos reservados al cargar.
+- Órdenes: `Game::pick_inside` y `Game::order_inside`. A ventanas va un soldado a cada una; si sobran, se reparten en el piso.
+- Vehículo nuevo: topadora (`VehicleKind::Dozer`). El patrullero y el autobús escolar son los de BIG CITY.
+- Límites: puertas siempre abiertas, vidrios que no se rompen, la topadora no derriba paredes, los drones vuelan por afuera y el editor mueve los objetos pero no los edificios.
+- Rendimiento (`--release`, `--headless`, 1280x720, `--novsync`, tramos de 4 a 5 s, con otra sesión usando la PC: tomarlo como orientación). Con 100 hostiles, TOASTER: 141 FPS en la calle, igual que WALL STREET (141). PHOTOREAL: 80 contra 109. PHOTOREAL sin hostiles y con la escuadra en las ventanas: de 74 a 91 según la vista; ver interiores suma de 1 a 2 ms de GPU. La lógica cuesta más que en WALL STREET: 2,4 contra 0,7 ms de CPU por cuadro con 100 hostiles. Falta repetirlo con la PC libre (`sandbox/bench_town.txt`).
+- Los otros mapas y laboratorios dan capturas idénticas (26 de 26, contra 921889c).
+- Siguiente paso: que el autor lo pruebe a mano.
+
 ## Ciudad vacía y flota (2026-12-24, rama `feat/reload-sniper`, sin subir)
 - `MapId::EmptyCity` (`emptycity`, en el menú después de BIG CITY): el mismo mapa sin tránsito ni peatones. Los autos estacionados quedan y los semáforos están apagados.
 - BIG CITY pasa a 96 vehículos y 72 personas. Los porcentajes de cada modelo están en `FLEET` (`traffic.rs`); nadie aparece a menos de 108 m (70 m la gente) delante de la cámara.
