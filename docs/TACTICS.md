@@ -1,0 +1,104 @@
+# Tactics: cover, senses, stealth and the squad
+
+How soldiers of both sides use cover, what each unit sees and hears, and how the squad decides. The keys are in [CONTROLS.md](../CONTROLS.md).
+
+## Files
+| File | What it does |
+|---|---|
+| `src/game/cover.rs` | Finds places behind objects and measures how much of a body they hide |
+| `src/game/senses.rs` | Range, angle and hearing of each unit; noise of each weapon; how much somebody shows |
+| `src/game/squad.rs` | What each allied soldier does, the targets, the turns to move and the radio |
+| `src/game/tactics.rs` | Joins all that with the game: keys, orders to cover, cones and HUD |
+| `src/game/zombie.rs` | Perception of the hostiles and cover of the enemy riflemen |
+
+## Cover
+- Nothing is marked by hand. `cover::find` walks the colliders of the map (sandbags, crates, walls, cars and whatever was built) and looks at the side away from the enemy.
+- **Low cover** (up to 1.35 m): the soldier hides kneeling, or lying down if it is very low, and rises to shoot. **High cover**: it hides next to an end and steps out to shoot.
+- `cover::shelter` gives the share of the body, from 0 to 1, that is hidden from a shooter. Enemy rifles hit less in that proportion. It applies to the player too, and the HUD shows it as `COVER 60%`.
+- Low walls also stop the bullets that come under their top (`World::trace_low`). Whoever leans on one shoots over it.
+- In a test with six riflemen, kneeling behind sandbags took about a third of the hits of standing in the same place (140 against 413).
+
+## Postures
+Only when still. On the move they give the old values (30% less spread crouched, 50% prone) and no extra damage.
+
+| Weapon | Spread crouched | Spread prone | Damage crouched | Damage prone |
+|---|---|---|---|---|
+| Scoped rifles | -55% | -85% | +12% | +25% |
+| Machine guns and launchers | -45% | -72% | +8% | +18% |
+| Rifles and submachine guns | -35% | -58% | +4% | +8% |
+| Pistols, shotguns, flamethrower | -30% | -50% | none | none |
+
+The numbers are in `WeaponKind::brace`. They are the same for the player and for the squad.
+
+## What each unit perceives
+Range in daylight of somebody standing still in the open is 85% of the first column.
+
+| Unit | Sight | Angle | Hearing | Memory |
+|---|---|---|---|---|
+| Soldier with a scoped rifle | 75 m | 70° | 100% | 14 s |
+| Soldier with a machine gun | 42 m | 110° | 100% | 14 s |
+| Soldier with a rifle | 36 m | 120° | 100% | 14 s |
+| Soldier with a submachine gun or a launcher | 30 m | 125° | 100% | 14 s |
+| Soldier with a pistol or a shotgun | 26 m | 130° | 100% | 14 s |
+| Shambler / Runner / Brute | 15 / 18 / 12 m | 95° / 100° / 85° | 50 / 60 / 40% | 5 to 6 s |
+| Xenomorphs | 23 m | 140° | 85% | 8 s |
+
+The other creatures are in `senses::hostile`.
+
+- **Showing less**: crouched -30%, prone -60%, dark map up to -45%. Moving fast shows more. The flashlight at night and the flash of a shot give you away.
+- **Noise**: steps reach up to about 17 m running, and much less crouched. Shots go from 34 m (pistol) to 76 m (sniper rifle), and an explosion reaches 95 m. Hearing is the share of that distance at which a unit hears it.
+- The squad always uses these ranges to choose targets. In a fight, or when a bullet passes close, everybody looks in all directions.
+
+## Stealth (`U`)
+1. The player and the squad crouch and hold their fire. The cones of view of the hostiles around are drawn on the ground: pale while they suspect nothing, orange when they suspect, red when they have seen somebody.
+2. Suspicion grows with time in view, faster the closer you are. Halfway, the hostile walks to where it saw or heard something. At the top it attacks and warns its companions nearby.
+3. When somebody is found, the squad opens fire. If the hostiles lose you, they search the last place and give up when their memory ends.
+
+Leaving stealth reveals you: outside it every hostile knows where you are, as before, so the waves did not change.
+
+## The squad
+Each soldier takes the most urgent goal of this list:
+
+1. **Melee**: somebody is on top of it. It fights standing and steps back while it reloads.
+2. **Guard**: an enemy chases the player. The two closest soldiers stand between them; the rest shoot the chaser first.
+3. **Dash / Cover**: runs to cover, then alternates between shooting and hiding. The more fire it takes, the longer it hides. If it is flanked, it looks for another place.
+4. **Advance**: with nobody else on the move, one goes up to a closer cover while the rest fire.
+5. **Escort**: next to the player, or where it was sent. It crouches to shoot, and lies down with a heavy or scoped weapon or under heavy fire.
+
+At most half of the squad runs at once, so somebody always keeps firing. Targets are shared out. Against enemies without guns, soldiers take cover only when they are close, and near the player. When the player leaves, they leave.
+
+They say what they do on the radio (bottom left): contact, moving, covering, reloading, man down.
+
+**Orders**: a move order next to cover places each soldier behind it; the command view marks the places at the cursor before you click. A posture given by the player (`X`, `Z`) is kept in combat.
+
+Enemy riflemen that are not at a fixed post also take low cover between bursts, and kneel to reload.
+
+### Where it comes from
+The split between a coordinator and individual goals follows the AI of F.E.A.R.: Jeff Orkin, [*Three States and a Plan: The A.I. of F.E.A.R.*](https://gdcvault.com/play/1013394/Three-States-and-a-Plan), GDC 2006. Its squads only had simple orders (get to cover, advance from cover to cover, advance in line, search), and flanks came out of them. The spoken lines are there so that the player notices the coordination.
+
+There is **no planner** (GOAP) here: with a list of goals this short, a fixed order gives the same result and costs less.
+
+## Limits
+- Hearing ignores walls.
+- Inside the buildings of TOWN soldiers do not look for cover: orders to floors and windows (`garrison`) still apply.
+- Soldiers at a fixed post (OMAHA BEACH) do not change places.
+- Nobody uses grenades on their own, and bodies left behind do not raise the alarm.
+- `U` and `M` do nothing in the labs.
+
+## Try it
+```sh
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/cover_tour.txt
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/stealth_tour.txt
+wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_tactics.txt
+```
+Console: `stealth on|off`, `cones on|off`, `soldiers N DIST` and `tactics`, which prints what every soldier is doing.
+
+## Cost
+Eighteen soldiers against infected on EARTH OUTPOST at night, TOASTER, Intel UHD 620, `iter` profile, `--headless --novsync`, six alternating runs of 4 s per version:
+
+| | Before | After |
+|---|---|---|
+| Simulation per frame, median | 0.375 ms | 0.379 ms |
+| Simulation per frame, range | 0.33 to 0.73 ms | 0.30 to 0.92 ms |
+
+Other programs were compiling at the same time, so a small difference would not show. Against 60 riflemen the simulation took 0.30 ms per frame, and 0.44 ms in stealth with 80 hostiles (one run each). Nothing allocates per frame; the squad makes at most two searches for cover in one frame.

@@ -1,0 +1,33 @@
+# Cover, postures and the squad in combat, on EARTH OUTPOST.
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/cover_tour.txt
+map earth
+skip
+god on
+tod day
+fixeddt 0.016
+allies 5 rifle
+frames 30
+# Orders to cover: the marks show who would go where
+cam command
+select all
+mouse 0.62 0.42
+frames 4
+screenshot sandbox/out/cover_1_marks.png
+order 7 7
+frames 260
+tactics
+screenshot sandbox/out/cover_2_manned.png
+# A fight against riflemen
+key g
+frames 60
+soldiers 6 27
+frames 70
+tactics
+screenshot sandbox/out/cover_3_contact.png
+frames 60
+tactics
+screenshot sandbox/out/cover_4_fight.png
+cam fps
+frames 20
+screenshot sandbox/out/cover_5_fps.png
+quit

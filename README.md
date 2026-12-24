@@ -26,6 +26,7 @@ Maps: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antar
 | Jump (also over barriers and sandbags) | `Space` |
 | Tactical dash | `T` (not in the labs) |
 | Crouch / prone | `X` / `Z` |
+| Stealth / show what your units see | `U` / `M` |
 | Melee / hand grenade | `F` / `G` |
 | Choose a weapon | `1` to `8` |
 | Look around and at the sky (third person) | Right click + drag |
@@ -50,5 +51,6 @@ All rights reserved: the code can be viewed, but not used or distributed without
 Everything in this repository is written in English: in-game text, code, comments, documentation and commits.
 
 - [AGENTS.md](AGENTS.md): what belongs in the game and what in the engine, architecture, sandbox and rules.
+- [docs/TACTICS.md](docs/TACTICS.md): cover, sight and hearing, stealth and the AI of the squad.
 - [tools/models/README.md](tools/models/README.md): model generator. References in [assets/models/REFERENCES.md](assets/models/REFERENCES.md).
 - The characters derive from Microsoft Rocketbox (MIT): [assets/characters/LICENSE.md](assets/characters/LICENSE.md).

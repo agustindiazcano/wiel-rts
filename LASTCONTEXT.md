@@ -2,6 +2,14 @@
 
 > **Last updated**: 2026-12-24 (ART)
 
+## Tactics: cover, senses, stealth and squad AI (2026-12-24, branch `feat/cover-stealth`)
+- How it works, with its numbers and limits: [docs/TACTICS.md](docs/TACTICS.md). Code in `cover.rs`, `senses.rs`, `squad.rs` and `tactics.rs`.
+- Stealth is a mode (`U`). Outside it the hostiles know where everybody is, as before, so the waves keep their difficulty; but the squad now shoots from farther and enemy riflemen take cover.
+- `M` shows the cones of view. `I` was left free for the inventory of the branch `feat/inventory`.
+- Two mistakes that the tests found: soldiers shot in the back did not turn, because the shooter was out of their view (`Squad::feel` now warns everybody), and the search for cover kept trying a place that could not be reached.
+- `any_selected_soldier_can_be_controlled_and_the_group_goes_along` now also accepts a follower next to the player: soldiers look at farther enemies, so the player that takes control of one may walk into a wall.
+- Not tried by hand, and not measured in `--release`.
+
 ## CPU Assist on all maps (2026-12-24)
 - Engine v0.1.5 supplies automatic static triangles in every scene outside the two BIG CITY variants. Those retain their custom panels. The menu setting persists through map changes. OFF remains the initial selection.
 - Built with the published v0.1.5 tag. All-target checks passed. Game tests passed (194, one ignored lab cost benchmark).

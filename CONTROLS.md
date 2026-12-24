@@ -21,10 +21,22 @@ in either graphics mode. AUTO periodically compares frame times with and without
 | Stance | Speed | Spread and recoil | Target for enemy rifles |
 |---|---|---|---|
 | Standing | Normal | Normal | Full |
-| Crouched | Slow | 30% less | 35% less |
-| Prone | Very slow | 50% less | 65% less |
+| Crouched | Slow | 30% less moving, 35% still | 35% less |
+| Prone | Very slow | 50% less moving, 58% still | 65% less |
+
+Standing still, crouched or prone, also raises damage: a little with rifles and much more with scoped rifles and machine guns (up to 85% less spread and 25% more damage lying down with a sniper rifle). See [docs/TACTICS.md](docs/TACTICS.md).
+
+Behind sandbags, crates or walls the HUD shows `COVER` and how much of you they hide from the closest enemy; crouch to hide more. Low cover also stops bullets, and you can shoot over it.
 
 `X` and `Z` are vehicle keys when there is one next to you or you are driving it.
+
+## Stealth and view
+| Action | Control |
+|---|---|
+| Stealth for you and the squad, on or off | `U` |
+| Show what you and the selected soldiers see, and how far your steps are heard | `M` |
+
+Unseen, the squad crouches and holds its fire until somebody is found. The ground shows the cone of view of each enemy: pale, orange if it suspects and red if it has seen you. Darkness, crouching and moving slowly help; the flashlight, running and shooting give you away. Leaving stealth reveals you. These keys do nothing in the labs, where `U` belongs to the experiments.
 
 ## Camera
 | Action | Control |
@@ -127,6 +139,8 @@ With several selected, `Enter` gives you control of one and the others go with y
 | Go back to your character | `Space` |
 | Show one floor less / one more of the buildings (TOWN) | `Page Down` / `Page Up` |
 | Load or unload the selected vehicle | `Z` |
+
+With soldiers selected, the marks on the ground next to the cursor are the places behind cover that they would take there: green to shoot over it, blue behind a wall. They crouch, stand up and lie down by themselves in combat; a posture that you give them is kept until you stand them up.
 
 With one right click, crouched or prone soldiers advance in that stance. They stand up by themselves if they are called back (`G`), if they board a vehicle or if they go to heal somebody.
 

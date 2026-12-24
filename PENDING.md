@@ -3,6 +3,7 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
 ## Completed
+- [x] **Tactics** (`cover.rs`, `senses.rs`, `squad.rs`, `tactics.rs`): cover from the objects of the map, sight and hearing by unit and weapon, stealth (`U`), squad AI with turns to move and radio, and postures that raise precision and damage. See [docs/TACTICS.md](docs/TACTICS.md).
 - [x] Enable CPU Assist on every map and both labs with static geometry support in Wiel Engine v0.1.5.
 - [x] Measure CPU Assist on two moving routes with active simulation. Reduce duplicate wall projection and sphere tests in the engine. See [live results](docs/CPU_ASSIST.md).
 - [x] **Experimental CPU Assist** in both BIG CITY variants with Wiel Engine v0.1.4. The standard build includes the menu and console controls. OFF by default.
@@ -93,6 +94,9 @@
 - [ ] 🔴 **BIG CITY to the author's taste**: try by hand the route, camera between buildings, command view and light.
 - [ ] 🟡 **BIG CITY, third-person camera**: when running right next to a facade, the cornices and moldings (which stick out of the building's collider) can hide the player.
 - [ ] 🟡 **BIG CITY, content**: waves and missions by area. Today it starts without enemies.
+- [ ] 🔴 **Tactics to the author's taste**: try by hand the difficulty of stealth, the ranges of sight, the damage bonus of the postures and how often the squad moves and talks.
+- [ ] 🟢 **Tactics, second version**: hearing through walls, cover inside the buildings of TOWN, grenades thrown by the squad and alarms because of bodies.
+- [ ] 🟢 **Tactics in `--release`**: the cost was measured with the `iter` profile and other programs running.
 - [ ] 🔴 **Traffic and pedestrians to the author's taste**: try by hand the amount, speed, length of the traffic lights and look of the people.
 - [ ] 🟡 **`town_tour.txt` sometimes gives black captures or does not finish**: it happened with the squad in the 4-story building (captures 17 to 19). It also happens on the `feat/town` branch; repeating those steps separately works. The cause is still unknown.
 - [ ] 🟢 **Measure BIG CITY with 96 vehicles and 72 people** in `--release` and with the machine idle. If it is not enough, lower `CARS` and `PEOPLE` or simplify distant people.
