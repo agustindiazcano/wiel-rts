@@ -105,6 +105,8 @@ pub struct Game {
     zoom: f32,
     /// Point over the vehicle that the camera follows behind it.
     chase: Vec3,
+    /// Seconds since the player last turned the view at the wheel.
+    looked: f32,
     reined: f32,
     /// Point on the ground that the command view moves over, and where `place_command_view` last
     /// left the camera target.
@@ -185,6 +187,8 @@ const FPS_LOOK_UP: f32 = 1.50;
 /// Third person: below `LOW_VIEW` the camera comes closer, and it looks up to `LOOK_UP`.
 const LOW_VIEW: f32 = 0.45;
 const LOOK_UP: f32 = -1.10;
+/// Seconds the view at the wheel stays where the player left it, before it goes back behind the vehicle.
+const LOOK_HOLD: f32 = 2.0;
 /// Zoom of the third person, and the closest one of the command view.
 const CHASE_ZOOM: (f32, f32) = (3.0, 90.0);
 const COMMAND_NEAR: f32 = 3.5;
@@ -224,6 +228,7 @@ impl Game {
             munitions: Munitions::default(),
             zoom: 22.0,
             chase: Vec3::ZERO,
+            looked: f32::MAX,
             reined: 0.0,
             focus: Vec3::ZERO,
             placed: Vec3::INFINITY,
@@ -1373,7 +1378,10 @@ impl Game {
             self.player.is_moving = false;
             // First person turns with the vehicle; the chase view swings behind it.
             self.camera.fps_yaw += car.yaw - before.unwrap_or(car.yaw);
-            if !self.input.right_down && !self.camera.is_command() {
+            // Only on the move, and not right after the player chose where to look.
+            self.looked = if self.input.right_down { 0.0 } else { self.looked + dt };
+            let moves = !car.kind.rolls() || car.speed() > 1.0;
+            if moves && self.looked > LOOK_HOLD && !self.camera.is_command() {
                 self.camera.chase(car.yaw, dt);
             }
         } else {
@@ -1467,6 +1475,9 @@ impl Game {
         self.zoom = self.camera.distance;
         self.camera.pitch = if kind.rolls() { 0.20 } else { 0.36 };
         self.chase = self.camera.target;
+        // Behind it from the start, instead of swinging around
+        self.camera.yaw = self.vehicles.list[v].yaw + std::f32::consts::PI;
+        self.looked = f32::MAX;
         self.camera.fps_yaw = self.vehicles.list[v].yaw;
         // The rest of the squad waits here instead of running after the vehicle.
         for a in self.allies.allies.iter_mut().filter(|a| a.seat.is_none() && a.boarding.is_none() && a.order_pos.is_none()) {
@@ -2948,7 +2959,20 @@ mod editor_tests {
         (game.zombies.to_spawn, game.zombies.hold) = (0, true);
         game.vehicles.leave_motorcycle(game.player.position + Vec2::X, 0.0);
         assert!(game.take_wheels(3.0));
-        (0..60).for_each(|_| game.step(0.016, 1280.0, 720.0));
+        // The view starts behind it and does not turn by itself
+        let behind = game.vehicles.list[0].yaw + std::f32::consts::PI;
+        for _ in 0..60 {
+            assert!((game.camera.yaw - behind).abs() < 1e-3, "the view turned to {}", game.camera.yaw);
+            game.step(0.016, 1280.0, 720.0);
+        }
+        // Parked, it stays where the player leaves it; on the move it goes back after a while
+        game.camera.yaw += 1.0;
+        (0..200).for_each(|_| game.step(0.016, 1280.0, 720.0));
+        assert!((game.camera.yaw - behind - 1.0).abs() < 1e-3);
+        game.input.handle_key(KeyCode::KeyW, true);
+        (0..200).for_each(|_| game.step(0.016, 1280.0, 720.0));
+        assert!((game.camera.yaw - behind).abs() < 0.1, "the view did not go back");
+        game.input.handle_key(KeyCode::KeyW, false);
         // Dragging with the right button
         game.input.right_down = true;
         for (drag, up) in [(900.0, 0.8), (-300.0, -0.2)] {
