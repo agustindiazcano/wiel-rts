@@ -2,7 +2,7 @@
 
 > **Última actualización**: 2026-12-23 (ART)
 
-## BIG CITY (2026-12-23, rama `feat/big-city`, sobre `feat/wall-street`, sin subir)
+## BIG CITY (2026-12-23, rama `feat/big-city`, unida a `main` junto con `feat/wall-street`)
 - Mapa nuevo (`map bigcity`) de 832 x 832 m: 13 x 13 bloques de 64 m con centro, viviendas (hileras y casas con jardín), puerto y parque. Alrededor hay 3 anillos de decorado. Trazado en `models/bigcity.rs` (`district`, `sides`); armado en `world/bigcity.rs`. El motor no cambió.
 - Siempre en memoria: edificios, árboles y todos los choques de la ciudad. Por eso nadie cae ni atraviesa paredes fuera de lo cargado, y soldados, enemigos y órdenes siguen funcionando lejos.
 - Por bloques: lo que llena las calles (autos, faroles, bancos). 128 lugares reservados, 6 etapas por bloque y 0,7 ms por cuadro; se carga a 150 m y se descarta a 184 m, alrededor de la cámara, de lo que mira y del jugador. Nada se reserva mientras se juega (2,7 MB fijos).
