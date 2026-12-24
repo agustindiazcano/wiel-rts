@@ -30,7 +30,7 @@ The path is the folder where the engine is cloned; on the author's PC it is `../
 2. **When closing a milestone or session**: update both.
 
 ## Context
-**Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has sixteen maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
+**Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has seventeen maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
 
 `TOASTER` and `PHOTOREAL` are the engine's two graphics modes: the fast one and the detailed one.
 
@@ -53,7 +53,11 @@ src/game/
 │                        #   world/open.rs: the two open maps, their vegetation by blocks and the floor plan of the hive; world/built.rs: what has been built, with doors and interiors
 ├── build.rs             # Construction mode: structures, building sites, turrets, mines and gates
 ├── crew.rs              # Workers: engineers, androids and colony staff
-├── nests.rs             # Chambers of the TERRAFORMATION hive: who lives in each one
+├── cabin.rs             # Inside of the dropship: walking, seats, controls and ramp
+├── voyage.rs            # HIVE WORLD: hangar, space flight, crossing of the atmosphere, landing and HUD
+├── fauna.rs             # HIVE WORLD fauna, a function of time: drifters, flocks and crawlers
+│                        #   models/starship.rs (big ship, rooms by seed), models/hive_world.rs (planet by seed: relief, rivers, hive, palette, fauna), world/hive_world.rs
+├── nests.rs             # Chambers of the TERRAFORMATION and HIVE WORLD hives: who lives in each one
 ├── outpost.rs           # Joins the above with the game: keys, turret fire, rooms and HUD
 ├── touchdown.rs         # TERRAFORMATION cinematic: the big ship and its two escorts
 ├── cinematic.rs         # Dropship landing cinematic on LV-426
@@ -100,7 +104,7 @@ bench/realmap/           # Compares the game with Three.js on the same frame
 The executable accepts commands between frames. Run it from the root of the repo: the `sandbox/...` paths are relative to it. Every answer goes to stdout with the prefix `[console]`.
 - `wiel_rts.exe --script sandbox/gfx_tour.txt` runs a script (one command per line, `#` comments).
 - `--console` reads commands live from stdin; `--exit-after-script` closes at the end; `--novsync` uncaps FPS for measuring.
-- Key commands: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|dday`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
+- Key commands: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|dday`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
   `cam fps|tactical|free`, `wait S`, `frames N`, `screenshot path.png` (read directly from the GPU),
   `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-26` (14 to 26: the 1944 ones), `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lists everything.
 - Models: `outfit marine|officer|gi|wehrmacht`, `tpose on|off`, `inspect on|off` (only the weapon), `yaw R`, `hud on|off`, `cam lens FOV NEAR`. `sandbox/officer_tour.txt` captures the officer in T-pose, close-ups and armed; `sandbox/carbine_tour.txt` captures their carbine.
@@ -123,6 +127,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - BIG CITY traffic and pedestrians: `traffic N|off`, `crowd N|off`, `cam person N` and `cam car bus|school|truck|police|ambulance|fire`. `sandbox/fleet_tour.txt`, `sandbox/traffic_tour.txt` and `sandbox/people_tour.txt` capture them; `sandbox/climb_tour.txt` captures climbing.
 - RED MESA and TERRAFORMATION (`map desert|terraformation`): `build ROLE X Z [QUARTER] [done]` places a structure (with `done`, finished), `build on|off` opens the mode, `wave` calls the wave, `outpost` reports and `hive M|a..g|Q` takes you to a chamber of the hive. `cam hostile scarab|mantis|worm|tyrant|queen` frames a creature. `sandbox/desert_tour.txt`, `terraformation_tour.txt` and `hive_creatures_tour.txt` capture them; `sandbox/bench_open_maps.txt` measures them.
 - On those two maps what has been built is not in `World::props` but in `World::built`: walk the colliders with `World::colliders` and `World::near`. `Nav::touch` rebuilds the paths of an area.
+- HIVE WORLD (`map hiveworld`): `--planet N` chooses the planet (random at each launch, 1 with `--script`). `voyage hangar|space PCT|sky|site 0-2|river|info` jumps along the trip and `hive M|a..g|Q` works here too. The ship is at 1500 m over the same map: `voyage::in_space` and `voyage::on_deck` say where something is. `sandbox/hive_world_tour.txt` and `dropship_tour.txt` capture it; `sandbox/bench_hive_world.txt` measures it against TERRAFORMATION.
 - PHYSICS LAB (`map lab`): `lab balls N [X Z]|crates N [X Z]|blast X Y Z|gravity G|ice on|off|sleep on|off|info`. `sandbox/lab_tour.txt` captures it and `sandbox/lab_bench.txt` measures the solver. If objects are moved with the editor, `T` rebuilds the lab's colliders.
 - WATER LAB (`map waterlab`): the same commands and `lab waves H|current X Z|whirl on|off [X Z]|style standard|golden|sapito`. `sandbox/water_lab_tour.txt` captures it and `sandbox/water_styles_tour.txt` compares the standard formulas with the author's. In public texts they are called "the author's formula", never "invented" or "novel".
 - Gear and vehicles: `light on|off [squad]`, `goggles off|night|thermal`, `bodycam next|off`, `zoom 1|2`, `squad stand|crouch|prone|empty`, `order X Z run`, `drive` (gets into the nearest wheeled vehicle) and `ride` (places a motorcycle and gets on). `sandbox/reload_sniper_tour.txt`, `gear_tour.txt` and `wheels_tour.txt` capture them.

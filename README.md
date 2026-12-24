@@ -13,7 +13,7 @@ cargo build --release
 ```
 You need [Rust](https://www.rust-lang.org/), a C++ compiler (on Windows, the Visual Studio Build Tools) and a GPU with DX12, Vulkan or OpenGL.
 
-Maps: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (the same city, deserted), `town`, `desert` (RED MESA), `terraformation` and `dday` (OMAHA BEACH). You can also choose them from `Esc` → `SELECT MAP`. `lab` and `waterlab` open the physics and water labs (`Esc` → `LABS`).
+Maps: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (the same city, deserted), `town`, `desert` (RED MESA), `terraformation`, `hiveworld` (from the hangar of a spaceship to a procedural alien planet) and `dday` (OMAHA BEACH). You can also choose them from `Esc` → `SELECT MAP`. `lab` and `waterlab` open the physics and water labs (`Esc` → `LABS`).
 
 ## Controls
 | Action | Control |

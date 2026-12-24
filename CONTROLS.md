@@ -178,6 +178,19 @@ On RED MESA and TERRAFORMATION you can also drive the bulldozer, the rover and t
 | Go up / down (aircraft) | `Space` / `Shift` |
 | Fighters: take off or land (also on FORTRESS ISLAND) | `J` |
 
+## Dropship and HIVE WORLD
+| Action | Control |
+|---|---|
+| Load or unload the squad through the ramp | `Z` near the dropship or inside it |
+| Go in | Walk up the ramp |
+| Sit down, stand up or take the controls | `F` by a seat or in the cockpit |
+| Open or close the ramp | `R` (only on the ground) |
+| Get straight to the controls, or out | `X` |
+| Fly | `W/S` forward and back, `A/D` turn, `Q/E` strafe, `Space` up, `Shift` down |
+| Leave the controls and walk around the cabin in flight | `F` |
+
+The ramp closes by itself before taking off. On HIVE WORLD you start in the hangar of the big ship with ten marines: board a dropship, fly out through the mouth of the hangar and towards the planet. The game takes the ship through the atmosphere. To go back to orbit, climb over 330 m. The planet is different every time the game starts; `--planet N` repeats one. The swarms wait until you land.
+
 ## Menu, shop and cinematics
 | Action | Control |
 |---|---|

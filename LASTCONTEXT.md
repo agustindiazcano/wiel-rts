@@ -2,6 +2,16 @@
 
 > **Last updated**: 2026-12-24 (ART)
 
+## HIVE WORLD (2026-12-24, branch `feat/hive-world`)
+- One map holds both places: the planet on the ground and the big ship at 1500 m (`starship::ORIGIN`, `ALTITUDE`). `voyage.rs` moves the dropship between them with a 7.5 s crossing hidden by the atmosphere.
+- `hive_world::Planet::new(seed)` decides relief, rivers, hive plan, landing sites, palette and name. The seed is chosen once per launch, so all the meshes agree; tests go through seeds 0 to 59.
+- The swarms wait until the first landing. The hive uses `nests.rs`, the same as TERRAFORMATION.
+- The dropship (`cabin.rs`) can be walked through on every map where it flies. Its front canopy is a separate mesh, not drawn from inside.
+- The existing winding test does not see a mesh that is entirely inside out: `nothing_is_inside_out` measures the enclosed volume of the new ones.
+- Tests: 208 pass, one ignored. Performance, UHD 620, `iter` profile, 1920x1009, TOASTER, `--novsync`, one 5 s run per case with other sessions possibly running: TERRAFORMATION 67.3 FPS (hive 70.5); HIVE WORLD hangar 66.5, space 78.0, air 81.6, landing site 71.7, river 61.3, hive 76.4. PHOTOREAL was not measured.
+- Other sessions have their own branches (`feat/bigcity-interiors`, `feat/cover-stealth`, `feat/inventory`, `feat/map-creator`): merging them may clash in the `MeshId` and `MapId` numbers.
+- Next step: the author tries it by hand.
+
 ## CPU Assist on all maps (2026-12-24)
 - Engine v0.1.5 supplies automatic static triangles in every scene outside the two BIG CITY variants. Those retain their custom panels. The menu setting persists through map changes. OFF remains the initial selection.
 - Built with the published v0.1.5 tag. All-target checks passed. Game tests passed (194, one ignored lab cost benchmark).
