@@ -2,8 +2,14 @@
 
 > **Last updated**: 2026-12-24 (ART)
 
-## CPU Assist integration (2026-12-24)
-- The standard build uses Wiel Engine v0.1.4 and includes CPU Assist. No local patch is needed. The setting starts at OFF. Use `--no-default-features` to omit the menu item.
+## CPU Assist on all maps (2026-12-24)
+- Engine v0.1.5 supplies automatic static triangles in every scene outside the two BIG CITY variants. Those retain their custom panels. The menu setting persists through map changes. OFF remains the initial selection.
+- Built with the published v0.1.5 tag. All-target checks passed. Game tests passed (194, one ignored lab cost benchmark).
+- OFF/ON captures matched byte for byte in 144 view and graphics mode combinations: 64 from the chase camera (16 maps, including both labs) and 80 at street level (5 maps).
+- Little is hidden outside BIG CITY: at most 18 instances in NEON SQUARE and 5 in TOWN, and none in most views. Frame times on these maps were not measured.
+
+## Initial CPU Assist integration (2026-12-24)
+- The first integration used Wiel Engine v0.1.4. Use `--no-default-features` to omit the menu item.
 - `sandbox/bench_assist_live.txt` runs the chase camera with active city simulation. See [the measurement protocol](docs/CPU_ASSIST.md) for the straight route and sample selection.
 - All-target checks passed. Engine tests passed (36). Game tests passed (194, one ignored lab cost benchmark). Sixteen OFF/ON screenshot pairs matched at checkpoints along the route.
 - OFF, AUTO and ON in the pause menu and sandbox. Only BIG CITY and BIG CITY (DESERTED) provide opaque panels. No change to resolution, simulation or shadow selection.

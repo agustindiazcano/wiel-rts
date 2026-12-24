@@ -1,12 +1,14 @@
 # CPU Assist
 
-This experimental option uses the GPU for rendering. The CPU tests objects against opaque
-building panels before submitting the main view. The game supplies the panels for BIG CITY
-and its deserted variant. Other maps keep their usual rendering path.
+This experimental option uses the GPU for rendering. All maps and both labs support it.
+BIG CITY and its deserted variant use hand-selected building panels. Other scenes use
+large front-facing triangles from visible static objects at the detail level actually
+drawn. Each triangle can hide later submissions. The engine skips water, wind-deformed
+triangles and terrain chunks. Open views may have no useful occluders.
 
 ## Build
 
-The standard build uses Wiel Engine v0.1.4 and includes the CPU ASSIST menu item.
+The standard build uses Wiel Engine v0.1.5 and includes the CPU ASSIST menu item.
 From the game root, run
 
 ```sh
@@ -19,8 +21,8 @@ build with `--no-default-features`.
 ## What the modes do
 
 - **OFF** skips the visibility grid. Each launch starts here.
-- **ON** rebuilds a 96 × 54 depth grid from the current camera before drawing the city.
-  Each cell requires full coverage by a single opaque panel. An object is skipped only
+- **ON** rebuilds a 96 × 54 depth grid from the current camera each frame.
+  Each cell requires full coverage by a single opaque panel or triangle. An object is skipped only
   if its projected bounding sphere is behind every cell it touches. Shadows stay independent.
 - **AUTO** samples 26 frames off and 26 on. It ignores the first five frames of each
   window, then keeps culling for the next 240 frames only if the median frame time fell
@@ -60,6 +62,20 @@ TOASTER trial. The small changes in FPS do not establish a consistent benefit.
 Both windowed screenshot pairs matched byte for byte, as did both headless pairs
 and twelve additional deserted city views. Nine of the twelve extra views culled
 nothing.
+
+## Maps with automatic occluders (engine v0.1.5)
+
+Headless captures at 960 × 540 with the simulation frozen, OFF against ON, in both
+graphics modes. All 144 pairs matched byte for byte.
+
+| Views | Pairs | Instances skipped with ON |
+|---|---:|---|
+| Chase camera, 14 maps and both labs, two directions | 64 | 0 in 62 pairs, 2 in the other two |
+| Street level, NEON SQUARE, eight views | 16 | 0 to 18 |
+| Street level, TOWN, eight views | 16 | 0 to 5 |
+| Street level, WALL STREET, LV-2 and FORTRESS ISLAND, eight views each | 48 | 0 |
+
+These counts are too small to expect a speedup. Frame times were not measured on these maps.
 
 ## Moving camera and live simulation
 
