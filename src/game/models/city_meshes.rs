@@ -98,6 +98,11 @@ pub fn count() -> usize {
     (MODELS.len() + TILES.len()) * 2
 }
 
+#[cfg(feature = "cpu-assist")]
+mod panels;
+#[cfg(feature = "cpu-assist")]
+pub use panels::{walls, NORMALS};
+
 pub fn build(k: usize) -> MeshData {
     let (item, second) = (k / 2, k % 2 == 1);
     if item >= MODELS.len() {
@@ -113,7 +118,17 @@ pub fn build(k: usize) -> MeshData {
         MeshId::HouseGable => bigcity::house_far(1, second),
         MeshId::Warehouse => bigcity::warehouse_far(second),
         MeshId::GuardTower => far::simplify(&checkpoint::guard_tower(), far::LEVELS[second as usize]),
-        mesh => far::simplify(&super::build(mesh as usize), far::LEVELS[second as usize]),
+        mesh => {
+            let data = far::simplify(&super::build(mesh as usize), far::LEVELS[second as usize]);
+            #[cfg(feature = "cpu-assist")]
+            if matches!(mesh, MeshId::Tenement | MeshId::Brownstone | MeshId::Masonry | MeshId::OfficeRibs
+                | MeshId::AdBlock | MeshId::Exchange | MeshId::Podium | MeshId::CornerShop
+                | MeshId::SkylineDeco | MeshId::SkylineSlab | MeshId::TowerTall | MeshId::TowerGlass)
+            {
+                panels::record(k, &data);
+            }
+            data
+        }
     }
 }
 
@@ -125,15 +140,45 @@ pub fn traits(k: usize) -> MeshTraits {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "cpu-assist")]
+    fn check_walls(model: usize, level: u8, mesh: &MeshData, traits: MeshTraits) {
+        let Some(panels) = walls(model, level) else { return };
+        assert_eq!(traits.kind, MeshKind::Full);
+        assert!(!traits.water);
+        for (wall, normal) in panels.iter().zip(NORMALS) {
+            if wall.half == Vec3::ZERO {
+                continue;
+            }
+            let x = Vec3::Y.cross(normal) * wall.half;
+            let y = Vec3::Y * wall.half;
+            let corners = [-x - y, x - y, x + y, -x + y].map(|p| p + wall.center);
+            let mut found = [false; 2];
+            for t in mesh.indices.chunks_exact(3) {
+                let tri = [0, 1, 2].map(|i| Vec3::from(mesh.vertices[t[i] as usize].position));
+                if (tri[1] - tri[0]).cross(tri[2] - tri[0]).dot(normal) <= 0.0 {
+                    continue;
+                }
+                for (i, ids) in [[0, 1, 2], [0, 2, 3]].iter().enumerate() {
+                    found[i] |= ids.iter().all(|&j| tri.iter().any(|p| p.distance(corners[j]) < 0.001));
+                }
+            }
+            assert!(found[0] && found[1], "{:?} level {level} face {normal}", MODELS[model].mesh);
+        }
+    }
+
     #[test]
     fn distant_versions_are_light_and_keep_the_size() {
         let made = wiel_engine::mesh::build_parallel(MODELS.len() * 2, build);
         for (k, m) in MODELS.iter().enumerate() {
             let bounds = |d: &MeshData| d.vertices.iter().map(|v| Vec3::from(v.position)).fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(p), b.max(p)));
             let full = super::super::build(m.mesh as usize);
+            #[cfg(feature = "cpu-assist")]
+            check_walls(k, 0, &full, super::super::traits(m.mesh as usize));
             let (lo, hi) = bounds(&full);
             for level in 1..=2 {
                 let d = &made[k * 2 + level - 1];
+                #[cfg(feature = "cpu-assist")]
+                check_walls(k, level as u8, d, traits(k * 2 + level - 1));
                 let (a, b) = bounds(d);
                 let tris = d.indices.len() / 3;
                 println!("{:?} level {level}: {} -> {tris} tris", m.mesh, full.indices.len() / 3);

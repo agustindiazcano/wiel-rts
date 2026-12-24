@@ -5,14 +5,17 @@ use wiel_engine::input::InputState;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::{GraphicsMode, TimeOfDay};
 use crate::game::ids::MapId;
+use crate::game::CpuAssist;
 
-const ITEM_COUNT: usize = 9;
+const ITEM_COUNT: usize = 9 + cfg!(feature = "cpu-assist") as usize;
 const EXIT_INDEX: usize = ITEM_COUNT - 1;
-const SOUND_INDEX: usize = 3;
-const MAP_INDEX: usize = 4;
-const LABS_INDEX: usize = 5;
-const EDITOR_INDEX: usize = 6;
-const RESTART_INDEX: usize = 7;
+const ASSIST_INDEX: usize = if cfg!(feature = "cpu-assist") { 2 } else { usize::MAX };
+const TIME_INDEX: usize = ITEM_COUNT - 7;
+const SOUND_INDEX: usize = ITEM_COUNT - 6;
+pub(super) const MAP_INDEX: usize = ITEM_COUNT - 5;
+const LABS_INDEX: usize = ITEM_COUNT - 4;
+const EDITOR_INDEX: usize = ITEM_COUNT - 3;
+const RESTART_INDEX: usize = ITEM_COUNT - 2;
 const MAX_VOLUME: u8 = 10;
 
 const PANEL_W: f32 = 0.54;
@@ -21,10 +24,10 @@ const PANEL_X: f32 = 0.5 - PANEL_W * 0.5;
 const PANEL_Y: f32 = 0.094;
 
 const BTN_W: f32 = 0.46;
-const BTN_H: f32 = 0.050;
+const BTN_H: f32 = if ITEM_COUNT == 10 { 0.045 } else { 0.050 };
 const BTN_X: f32 = 0.5 - BTN_W * 0.5;
-const BTN_START_Y: f32 = 0.245;
-const BTN_STEP_Y: f32 = 0.059;
+const BTN_START_Y: f32 = if ITEM_COUNT == 10 { 0.215 } else { 0.245 };
+const BTN_STEP_Y: f32 = if ITEM_COUNT == 10 { 0.054 } else { 0.059 };
 
 /// Maps on screen at once; the button to go back takes the last row.
 const MAP_ROWS: usize = ITEM_COUNT - 1;
@@ -75,6 +78,7 @@ pub enum MenuAction {
     Resume,
     Restart,
     ChangeMap(MapId),
+    CycleAssist { forward: bool },
     /// Opens or closes the map editor.
     ToggleEditor,
     Exit,
@@ -219,7 +223,8 @@ impl PauseMenu {
                 self.graphics_mode = self.graphics_mode.toggle();
                 MenuAction::None
             }
-            2 => {
+            ASSIST_INDEX => MenuAction::CycleAssist { forward: true },
+            TIME_INDEX => {
                 self.time_of_day = self.time_of_day.next();
                 MenuAction::None
             }
@@ -247,14 +252,19 @@ impl PauseMenu {
         }
     }
 
-    fn item_label(&self, index: usize) -> &'static str {
+    fn item_label(&self, index: usize, cpu_assist: CpuAssist) -> &'static str {
         match index {
             0 => "RESUME GAME",
             1 => match self.graphics_mode {
                 GraphicsMode::Toaster => "GRAPHICS: TOASTER (OPTIMAL)",
                 GraphicsMode::Photoreal => "GRAPHICS: PHOTOREAL (EXPERIMENTAL)",
             },
-            2 => match self.time_of_day {
+            ASSIST_INDEX => match cpu_assist {
+                CpuAssist::Off => "CPU ASSIST: OFF",
+                CpuAssist::Auto => "CPU ASSIST: AUTO",
+                CpuAssist::On => "CPU ASSIST: ON",
+            },
+            TIME_INDEX => match self.time_of_day {
                 TimeOfDay::Day => "TIME OF DAY: DAY",
                 TimeOfDay::Sunset => "TIME OF DAY: SUNSET",
                 TimeOfDay::Night => "TIME OF DAY: NIGHT",
@@ -317,7 +327,8 @@ impl PauseMenu {
         if left || right {
             match self.selected {
                 1 => self.graphics_mode = self.graphics_mode.toggle(),
-                2 => {
+                ASSIST_INDEX => return MenuAction::CycleAssist { forward: right },
+                TIME_INDEX => {
                     self.time_of_day = if left {
                         self.time_of_day.prev()
                     } else {
@@ -354,7 +365,7 @@ impl PauseMenu {
         MenuAction::None
     }
 
-    pub fn render(&self, renderer: &mut Renderer) {
+    pub fn render(&self, renderer: &mut Renderer, cpu_assist: CpuAssist) {
         if !self.open {
             return;
         }
@@ -383,7 +394,7 @@ impl PauseMenu {
         );
         renderer.submit_hud_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, panel_bg);
         // Subtle recessed inner band for title header
-        renderer.submit_hud_rect(PANEL_X, PANEL_Y, PANEL_W, 0.130, panel_inner);
+        renderer.submit_hud_rect(PANEL_X, PANEL_Y, PANEL_W, 0.100, panel_inner);
         // Top amber accent strip
         renderer.submit_hud_rect(PANEL_X, PANEL_Y, PANEL_W, 0.006, accent_amber);
 
@@ -412,7 +423,7 @@ impl PauseMenu {
             renderer,
             "WIEL RTS",
             0.5,
-            0.134,
+            0.112,
             0.0155,
             0.038,
             accent_amber,
@@ -421,14 +432,14 @@ impl PauseMenu {
             renderer,
             if self.maps.is_some() { "SELECT MAP" } else { "PAUSE & GRAPHICS SETTINGS" },
             0.5,
-            0.188,
+            0.162,
             0.0080,
             0.019,
             [0.74, 0.77, 0.64, 0.95],
         );
 
         // Header divider
-        renderer.submit_hud_rect(PANEL_X + 0.03, 0.228, PANEL_W - 0.06, 0.003, divider);
+        renderer.submit_hud_rect(PANEL_X + 0.03, 0.198, PANEL_W - 0.06, 0.003, divider);
 
         // Interactive tactical buttons
         let btn_char_w = 0.0080;
@@ -483,11 +494,12 @@ impl PauseMenu {
             let label = match (place, map) {
                 (_, Some(m)) => m.label(),
                 (Some(_), None) => "BACK",
-                _ => self.item_label(i),
+                _ => self.item_label(i, cpu_assist),
             };
             // The map that is loaded, at the right of the button
             let tag = match map {
                 Some(&m) if m == self.map_id => "HERE",
+                None if i == ASSIST_INDEX && !self.map_id.is_big_city() => "CITY ONLY",
                 None if i == MAP_INDEX => self.map_id.label(),
                 _ => "",
             };
@@ -528,7 +540,7 @@ impl PauseMenu {
         }
 
         // Footer divider
-        renderer.submit_hud_rect(PANEL_X + 0.03, 0.788, PANEL_W - 0.06, 0.003, divider);
+        renderer.submit_hud_rect(PANEL_X + 0.03, 0.772, PANEL_W - 0.06, 0.003, divider);
 
         // Live hint explaining active graphics mode
         let (mode_hint, mode_color) = match self.graphics_mode {
@@ -571,6 +583,31 @@ mod tests {
         let mut input = InputState::default();
         input.handle_key(code, true);
         frame(menu, &mut input)
+    }
+
+    #[cfg(feature = "cpu-assist")]
+    #[test]
+    fn cpu_assist_cycles_both_ways_without_closing_the_menu() {
+        let mut menu = PauseMenu::new();
+        menu.toggle();
+        menu.selected = ASSIST_INDEX;
+        let mut mode = CpuAssist::default();
+        assert_eq!(mode, CpuAssist::Off);
+        for (code, expected) in [
+            (KeyCode::Enter, CpuAssist::Auto),
+            (KeyCode::ArrowRight, CpuAssist::On),
+            (KeyCode::Space, CpuAssist::Off),
+            (KeyCode::ArrowLeft, CpuAssist::On),
+            (KeyCode::KeyA, CpuAssist::Auto),
+            (KeyCode::ArrowLeft, CpuAssist::Off),
+        ] {
+            let MenuAction::CycleAssist { forward } = key(&mut menu, code) else {
+                panic!("Expected a CPU assist change");
+            };
+            mode = mode.cycle(forward);
+            assert_eq!(mode, expected);
+            assert!(menu.open);
+        }
     }
 
     fn open_list() -> PauseMenu {

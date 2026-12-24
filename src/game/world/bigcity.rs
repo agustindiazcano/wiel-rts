@@ -64,9 +64,40 @@ pub struct Solid {
 struct Landmark {
     inst: InstanceRaw,
     center: Vec3,
+    #[cfg(feature = "cpu-assist")]
+    scale: Vec3,
     radius: f32,
     model: u8,
     level: u8,
+    #[cfg(feature = "cpu-assist")]
+    turn: u8,
+}
+
+#[cfg(feature = "cpu-assist")]
+impl Landmark {
+    fn facing_walls(&self, eye: Vec3, mut register: impl FnMut(Vec3, Vec3)) {
+        if self.turn >= 4 {
+            return;
+        }
+        let Some(walls) = city_meshes::walls(self.model as usize, self.level) else { return };
+        let z = city_meshes::NORMALS[self.turn as usize];
+        let x = Vec3::Y.cross(z);
+        let rotate = |p: Vec3| x * p.x + Vec3::Y * p.y + z * p.z;
+        for (wall, normal) in walls.iter().zip(city_meshes::NORMALS) {
+            let n = rotate(normal);
+            let c = self.inst.translation() + rotate(self.scale * wall.center);
+            if (eye - c).dot(n) < 1.0 {
+                continue;
+            }
+            // Keep the panel inside the visible face even with quarter-turn
+            // rounding. A side seen edge-on or from behind cannot hide anything.
+            let h = rotate(self.scale * wall.half).abs();
+            if h.y > 0.5 && h.x + h.z > 0.5 {
+                let inset = (h - Vec3::splat(0.15)).max(Vec3::ZERO);
+                register(c - inset, c + inset);
+            }
+        }
+    }
 }
 
 /// Small thing of a street, drawn up to `reach` meters away.
@@ -248,7 +279,17 @@ impl Lots<'_> {
             MeshId::TowerCrane => 66.0,
             _ => size.length() * 0.5 + 2.0,
         };
-        self.marks.push(Landmark { inst: InstanceRaw::new(Mat4::from_scale_rotation_translation(scale, rot, at), tint), center, radius, model: model as u8, level: 2 });
+        self.marks.push(Landmark {
+            inst: InstanceRaw::new(Mat4::from_scale_rotation_translation(scale, rot, at), tint),
+            center, radius, model: model as u8, level: 2,
+            #[cfg(feature = "cpu-assist")]
+            scale,
+            #[cfg(feature = "cpu-assist")]
+            turn: {
+                let turn = (yaw / FRAC_PI_2).round();
+                if yaw == turn * FRAC_PI_2 { (turn as i32).rem_euclid(4) as u8 } else { 4 }
+            },
+        });
         size
     }
 
@@ -1028,12 +1069,28 @@ impl City {
     }
 
     pub fn render(&self, renderer: &mut Renderer) {
+        let eye = renderer.camera_pos();
+        #[cfg(feature = "cpu-assist")]
+        if renderer.cpu_assist_active() {
+            for b in &self.blocks {
+                if !self.frustum.contains_sphere(b.center, b.radius) {
+                    continue;
+                }
+                for m in &self.landmarks[b.landmarks.start as usize..b.landmarks.end as usize] {
+                    // Only nearby buildings with appreciable angular size.
+                    if m.center.distance_squared(eye) < (m.radius * 16.0).min(300.0).powi(2)
+                        && self.frustum.contains_sphere(m.center, m.radius)
+                    {
+                        m.facing_walls(eye, |lo, hi| { renderer.occluder(lo, hi); });
+                    }
+                }
+            }
+        }
         let at = |m: Vec3| InstanceRaw::new(Mat4::from_translation(m), WHITE);
         renderer.submit_uncullable(MeshId::Outskirts, at(Vec3::ZERO));
         if self.focus.z > -HALF {
             renderer.submit_uncullable(MeshId::Bay, at(Vec3::Z * HALF));
         }
-        let eye = renderer.camera_pos();
         // The nearest lamps light the street at night
         let mut lamps = [(f32::MAX, Vec3::ZERO); 10];
         for b in &self.blocks {
@@ -1124,6 +1181,30 @@ mod tests {
 
     fn describe(pieces: &[Piece]) -> String {
         format!("{pieces:?}")
+    }
+
+    #[cfg(feature = "cpu-assist")]
+    #[test]
+    fn walls_follow_the_rendered_version_and_placement() {
+        let mut marks = Vec::new();
+        let mut solids = Vec::new();
+        let mut lots = Lots { marks: &mut marks, solids: &mut solids };
+        let at = Vec3::new(40.0, 2.0, 8.0);
+        for yaw in [FRAC_PI_2, 0.4] {
+            lots.draw(MeshId::House, at, yaw, Vec3::new(2.0, 1.0, 1.5), WHITE);
+        }
+        let eye = at + Vec3::X * 12.0;
+        let mut panels = Vec::new();
+        marks[0].facing_walls(eye, |a, b| panels.push((a, b)));
+        assert_eq!(panels.len(), 1);
+        let (a, b) = panels[0];
+        assert_eq!((a.x, b.x), (at.x, at.x));
+        assert!(a.z > at.z - 10.0 && b.z < at.z + 10.0);
+        assert!(a.y > at.y && b.y < at.y + 5.7);
+        marks[0].facing_walls(marks[0].center, |_, _| panic!("inside the house"));
+        marks[1].facing_walls(eye, |_, _| panic!("oblique wall"));
+        marks[0].level = 0;
+        marks[0].facing_walls(eye, |_, _| panic!("detailed house has no solid panel"));
     }
 
     #[test]

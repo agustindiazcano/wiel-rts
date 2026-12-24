@@ -18,6 +18,19 @@ use crate::game::console::DebugConsole;
 use crate::game::content::content;
 use crate::game::Game;
 
+#[cfg(feature = "cpu-assist")]
+fn configure_assist(game: &Game, renderer: &mut Renderer, dt: f32) {
+    use game::CpuAssist;
+    let forced = match game.cpu_assist {
+        _ if !game.map_id().is_big_city() => Some(false),
+        CpuAssist::Off => Some(false),
+        CpuAssist::On => Some(true),
+        CpuAssist::Auto if game.menu.open => Some(false),
+        CpuAssist::Auto => None,
+    };
+    renderer.set_cpu_assist(forced, dt * 1000.0);
+}
+
 struct AppState {
     window: Arc<Window>,
     renderer: Renderer,
@@ -194,6 +207,8 @@ impl ApplicationHandler for App {
                 }
                 let t_render = Instant::now();
                 if drawable {
+                    #[cfg(feature = "cpu-assist")]
+                    configure_assist(&state.game, &mut state.renderer, raw);
                     state.last_stats = state.game.render(&mut state.renderer);
                 }
                 let render_ms = t_render.elapsed().as_secs_f64() * 1000.0;
@@ -287,6 +302,8 @@ fn run_headless() {
         }
         let update = start.elapsed().as_secs_f64() * 1000.0;
         let start = Instant::now();
+        #[cfg(feature = "cpu-assist")]
+        configure_assist(&game, &mut renderer, dt);
         stats = game.render(&mut renderer);
         console.record_frame(dt, dt, update as f32, start.elapsed().as_secs_f32() * 1000.0, &renderer, game.loading());
     }

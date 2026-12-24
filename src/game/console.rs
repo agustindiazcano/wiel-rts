@@ -28,7 +28,7 @@ use wiel_engine::types::{GraphicsMode, RenderStats, TimeOfDay};
 use crate::game::ids::{MapId, MeshId};
 use crate::game::player::Stance;
 use crate::game::weapons::WeaponKind;
-use crate::game::Game;
+use crate::game::{CpuAssist, Game};
 
 pub const HELP: &str = "\
 commands (one per line, '#' comments):
@@ -41,6 +41,7 @@ commands (one per line, '#' comments):
   storey N|all                 TOWN: last floor shown in the command view
   tp X Z [Y]                   moves the player, on a floor of TOWN with Y
   gfx toaster|photoreal        graphics mode
+  assist off|auto|on           CPU assist mode
   tod day|sunset|night         time of day
   cam tactical|fps             camera mode
   cam prop crate|spire|egg|tree|sandbag|barrel|ruinwall N   frame map prop N (zero-based)
@@ -431,6 +432,13 @@ impl DebugConsole {
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
                 _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|desert|terraformation|lab|waterlab"),
             },
+            "assist" if !cfg!(feature = "cpu-assist") => println!("[console] requires a CPU Assist build"),
+            "assist" => match parts.get(1).copied() {
+                Some("off") => game.cpu_assist = CpuAssist::Off,
+                Some("auto") => game.cpu_assist = CpuAssist::Auto,
+                Some("on") => game.cpu_assist = CpuAssist::On,
+                _ => println!("[console] usage: assist off|auto|on"),
+            },
             "gfx" => match parts.get(1).copied() {
                 Some("toaster") => game.menu.graphics_mode = GraphicsMode::Toaster,
                 Some("photoreal") => game.menu.graphics_mode = GraphicsMode::Photoreal,
@@ -596,15 +604,18 @@ impl DebugConsole {
                 return true;
             }
             "stats" => {
+                #[cfg(feature = "cpu-assist")]
+                println!("[console] assist_active={} occluded={}", renderer.cpu_assist_active(), renderer.occluded_instances());
                 let p = game.player.position;
                 println!(
-                    "[console] stats fps={fps:.1} draw_calls={} tris={} instances={} culled={} map={:?} gfx={:?} tod={:?} wave={} zombies={} kills={} allies={} selected={} player=({:.1},{:.1}) hp={:.0} gold={} cinematic={} frozen={}",
+                    "[console] stats fps={fps:.1} draw_calls={} tris={} instances={} culled={} map={:?} gfx={:?} assist={:?} tod={:?} wave={} zombies={} kills={} allies={} selected={} player=({:.1},{:.1}) hp={:.0} gold={} cinematic={} frozen={}",
                     stats.draw_calls,
                     stats.triangles,
                     stats.total_instances,
                     stats.culled_instances,
                     game.map_id(),
                     game.menu.graphics_mode,
+                    game.cpu_assist,
                     game.menu.time_of_day,
                     game.wave(),
                     game.alive_zombies(),
