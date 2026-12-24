@@ -59,9 +59,15 @@
 - [x] **Vehículos con ruedas** (`game/vehicles/wheels.rs`): se maneja cualquier auto, camión, colectivo o moto estacionado; tanque de combustible que por ahora no baja (`BURN`). Motos en BIG CITY.
 - [x] **Trepar** (`player.rs`, `world/hull.rs`): `Espacio` sostenido sube a cajas y vehículos, que llevan a quien tienen encima.
 - [x] **Tránsito y peatones de BIG CITY** (`traffic.rs`, `crowd.rs`): 30 autos y motos y 36 personas alrededor del jugador; los vehículos con orden frenan y esquivan.
+- [x] **OMAHA BEACH** (`map dday`, `game/dday.rs`): Día D con cinemática de 59 s, tandas de lanchas, nidos y cañones que hay que silenciar, pelotón de 10, 13 armas de 1944 y uniformes de los dos bandos.
 - [x] **Repositorio propio**, con el motor como dependencia fijada a una versión.
 
 ## Pendiente (Siguiente Iteración)
+- [ ] 🔴 **OMAHA BEACH a gusto del autor**: probar a mano dificultad, ritmo de la cinemática, precios y daño de las armas de 1944.
+- [ ] 🟡 **OMAHA BEACH, rendimiento**: 37 FPS en PHOTOREAL y 50 en TOASTER en la UHD 620 (FORTRESS ISLAND: 48 y 68, misma corrida). Es casi todo GPU, en el pase principal (22 de 24 ms); falta separar cuánto es del mar y cuánto de los soldados.
+- [ ] 🟡 **Color del mar en el motor**: `SCATTER` (`common.wgsl`) es fijo y tropical. Para Normandía hace falta poder pasarlo desde `SceneLook`.
+- [ ] 🟢 **Uniformes de 1944**: son los avatares modernos teñidos, con casco y correaje encima; conservan anteojos y chaleco.
+- [ ] 🟢 **Prueba inestable**: `hostiles_reach_the_player_anywhere_in_the_big_city` falla alrededor de la mitad de las veces (13 de 22 antes de OMAHA BEACH, 11 de 22 después): algún enemigo no llega.
 - [ ] 🔴 **Pantallitas de bodycam**: necesita un cambio en el motor. Hoy `Renderer::render` dibuja una sola vista por cuadro y el HUD solo acepta rectángulos de color. Hace falta dibujar una segunda escena, chica, en una textura y poder mostrarla en el HUD.
 - [ ] 🟡 **Vehículos y equipo a gusto del autor**: probar a mano velocidad, frenos, daño al atropellar, alcance de las linternas y precios de los visores.
 - [ ] 🟢 **Lo que todavía no se maneja**: los cazas y los blindados de FORTRESS ISLAND, y las naves de LV-426 y LV-2.

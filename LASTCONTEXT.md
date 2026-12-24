@@ -2,6 +2,16 @@
 
 > **Última actualización**: 2026-12-24 (ART)
 
+## OMAHA BEACH (2026-12-24, rama `feat/dday`, worktree `wiel-rts-dday`, sin subir)
+- `dday.rs` es una sola batalla: corre igual en la cinemática y al jugar. Saltearla la simula de golpe hasta el desembarco, y morir vuelve ahí.
+- Las lanchas son una función del tiempo (`Boat::pose`). Tres están condenadas en la cinemática (dos de la primera tanda y la vecina a la nuestra); después, cada tiro de cañón acierta el 24 % de las veces. La del jugador siempre llega.
+- La infantería aliada (hasta 72) no es de la escuadra: avanza por cuatro líneas (`LINES`) y dispara de verdad, sin dar premios al jugador.
+- Alemanes: `ZombieManager::station` con `Post`. Cada nido se releva dos veces, salvo con el jugador a menos de 15 m. Se gana cuando callan los 6 nidos y los 3 cañones.
+- `WeaponKind::arsenal(map)` decide las 10 teclas; Kar98k y MP 40 comparten tecla con Garand y Thompson (`captured`).
+- `Game::update_hostiles` (antes dentro del bucle principal) lo usan el juego y la cinemática.
+- El motor no cambió.
+- Siguiente paso: que el autor lo pruebe a mano.
+
 ## Trepar, tránsito y peatones (2026-12-24, rama `feat/reload-sniper`, sin subir)
 - `World::hulls` es la lista de cajas de todo lo que rueda, rehecha en cada cuadro. La usan el jugador (choque, techo, trepar), los vehículos con orden, el tránsito y los peatones. `World::people` es quien está a pie, para que los que manejan frenen.
 - Tránsito (`traffic.rs`): los autos van de cruce en cruce por el carril derecho. En cada cruce pasa una calle por vez (6 s de verde cada 8). Aparecen de 62 a 135 m y se van a los 160.
