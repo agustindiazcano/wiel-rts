@@ -3214,7 +3214,9 @@ mod mission_tests {
         game.zombies.to_spawn = 0;
         game.zombies.debug_spawn(1, &game.world, game.player.position);
         game.allies.spawn_near(allies::Role::Rifleman, game.player.position, &game.world);
-        let foe = game.zombies.position(0);
+        // Keep the shove path clear of props and the arena boundary.
+        let foe = Vec2::new(0.0, -5.0);
+        game.zombies.keep_out(|_, _, _| foe);
         game.allies.allies.truncate(1);
         let ally = &mut game.allies.allies[0];
         ally.pos = foe + Vec2::new(0.0, 1.3);
