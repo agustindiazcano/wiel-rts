@@ -1,0 +1,22 @@
+# WALL STREET against NEON SQUARE with 300 extra hostiles. Run with --novsync --mute --exit-after-script.
+god on
+map city
+skip
+wait 1
+spawn 300
+wait 1
+bench 5
+gfx photoreal
+bench 5
+gfx toaster
+map wallstreet
+tod day
+skip
+wait 1
+spawn 300
+wait 1
+stats
+bench 5
+gfx photoreal
+bench 5
+quit

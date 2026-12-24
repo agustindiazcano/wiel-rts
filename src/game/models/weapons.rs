@@ -6,27 +6,27 @@ use glam::Quat;
 use wiel_engine::mesh::builder::*;
 use wiel_engine::types::*;
 
-fn steel() -> Rgb {
+pub(super) fn steel() -> Rgb {
     srgb(0.33, 0.34, 0.36)
 }
-fn steel_dark() -> Rgb {
+pub(super) fn steel_dark() -> Rgb {
     srgb(0.23, 0.235, 0.25)
 }
-fn steel_bright() -> Rgb {
+pub(super) fn steel_bright() -> Rgb {
     srgb(0.55, 0.55, 0.56)
 }
-fn poly() -> Rgb {
+pub(super) fn poly() -> Rgb {
     srgb(0.19, 0.19, 0.20)
 }
 fn tan() -> Rgb {
     srgb(0.56, 0.47, 0.34)
 }
-fn void() -> Rgb {
+pub(super) fn void() -> Rgb {
     [0.002, 0.002, 0.002]
 }
 
 /// Ergonomic pistol grip swept down and back from the receiver.
-fn grip(b: &mut MeshBuilder, top: f32, len: f32, half_w: f32, half_d: f32, col: Rgb) {
+pub(super) fn grip(b: &mut MeshBuilder, top: f32, len: f32, half_w: f32, half_d: f32, col: Rgb) {
     b.mat(MAT_PLAIN);
     let rings: Vec<Ring> = [(0.0f32, 1.0f32, 1.05f32), (0.22, 0.92, 0.86), (0.45, 1.06, 1.0), (0.75, 1.0, 0.98), (0.95, 1.06, 1.10), (1.0, 0.95, 1.0)]
         .iter()
@@ -39,7 +39,7 @@ fn grip(b: &mut MeshBuilder, top: f32, len: f32, half_w: f32, half_d: f32, col: 
     }
 }
 
-fn trigger_guard(b: &mut MeshBuilder, y: f32, z0: f32, z1: f32, col: Rgb) {
+pub(super) fn trigger_guard(b: &mut MeshBuilder, y: f32, z0: f32, z1: f32, col: Rgb) {
     b.mat(MAT_GUNMETAL);
     let d = 0.030;
     b.tube(&[v3(0.0, y, z0), v3(0.0, y - d, z0 + 0.008), v3(0.0, y - d, z1 - 0.012), v3(0.0, y, z1)], 0.0032, 0.0032, 6, col);
@@ -48,7 +48,7 @@ fn trigger_guard(b: &mut MeshBuilder, y: f32, z0: f32, z1: f32, col: Rgb) {
 }
 
 /// Picatinny rail: base plus recoil teeth.
-fn rail(b: &mut MeshBuilder, y: f32, z0: f32, z1: f32, col: Rgb) {
+pub(super) fn rail(b: &mut MeshBuilder, y: f32, z0: f32, z1: f32, col: Rgb) {
     b.mat(MAT_GUNMETAL);
     b.rbox(v3(0.0, y, (z0 + z1) * 0.5), v3(0.016, 0.006, z1 - z0), 0.0015, col);
     let n = ((z1 - z0) / 0.011) as i32;
@@ -83,7 +83,7 @@ pub(super) fn curved_mag(b: &mut MeshBuilder, top: glam::Vec3, len: f32, w: f32,
 }
 
 /// Enclosed red-dot sight. The tube is hollow, so the target shows through it when aiming.
-fn red_dot(b: &mut MeshBuilder, y: f32, z: f32) {
+pub(super) fn red_dot(b: &mut MeshBuilder, y: f32, z: f32) {
     b.mat(MAT_GUNMETAL);
     let c = steel_dark();
     b.rbox(v3(0.0, y + 0.007, z), v3(0.030, 0.014, 0.046), 0.003, c);

@@ -45,6 +45,9 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
         MapId::Fortress => "fortress.txt",
         MapId::PhysicsLab => "lab.txt",
         MapId::WaterLab => "waterlab.txt",
+        MapId::WallStreet => "wallstreet.txt",
+        // The editor does not open there: its objects are not in a list.
+        MapId::BigCity => "bigcity.txt",
     })
 }
 
@@ -182,7 +185,7 @@ mod tests {
     use crate::game::editor::Editor;
     use crate::game::models::{set_ground_profile, GroundProfile};
 
-    const MAPS: [(MapId, GroundProfile); 11] = [
+    const MAPS: [(MapId, GroundProfile); 12] = [
         (MapId::EarthOutpost, GroundProfile::Rolling),
         (MapId::AlienHive, GroundProfile::Rolling),
         (MapId::NeonCity, GroundProfile::City),
@@ -194,6 +197,7 @@ mod tests {
         (MapId::Fortress, GroundProfile::Fortress),
         (MapId::PhysicsLab, GroundProfile::Lab),
         (MapId::WaterLab, GroundProfile::WaterLab),
+        (MapId::WallStreet, GroundProfile::WallStreet),
     ];
 
     fn same(a: &World, b: &World) {

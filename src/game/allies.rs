@@ -6,9 +6,9 @@ use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::MeshId;
-use crate::game::soldier::{self, Outfit, SoldierPose};
+use crate::game::soldier::{self, Offhand, Outfit, SoldierPose};
 use crate::game::nav::Nav;
-use crate::game::weapons::WeaponKind;
+use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::ballistics::Zone;
 use crate::game::world::{Surface, World};
 use crate::game::zombie::ZombieManager;
@@ -38,6 +38,10 @@ const REVIVE_AT: f32 = 32.0;
 const ALLY_WALK_SPEED: f32 = 5.8;
 const ALLY_CATCHUP_SPEED: f32 = 8.4;
 const ALLY_MUZZLE_FLASH_DUR: f32 = 0.075;
+/// A hostile this close gets a blow instead of a bullet; it bites from a little nearer.
+pub const MELEE_ALARM: f32 = 1.25;
+pub const MELEE_REACH: f32 = 1.7;
+pub const STRIKE_TIME: f32 = 0.42;
 const GOLDEN_ANGLE: f32 = 2.399_963_1;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -127,6 +131,9 @@ pub struct Ally {
     burst: u32,
     pub fire_cooldown: f32,
     pub muzzle_timer: f32,
+    /// Seconds until it can strike again in close combat, and how far along the last strike is.
+    melee_cooldown: f32,
+    strike: f32,
     pub hit_flash: f32,
     pub formation_angle: f32,
     pub selected: bool,
@@ -141,6 +148,18 @@ pub struct Ally {
     pub boarding: Option<u8>,
     /// Where its feet are when that is not the ground.
     pub stand: Option<Vec3>,
+    pub outfit: Outfit,
+    /// What it carries, if the player controlled it before.
+    pub kit: Option<Kit>,
+}
+
+/// Belongings of a soldier that the player controls or controlled.
+#[derive(Copy, Clone, Debug)]
+pub struct Kit {
+    pub inventory: Inventory,
+    pub grenades: u32,
+    /// `None` for the officer the game starts with.
+    pub role: Option<Role>,
 }
 
 impl Ally {
@@ -158,7 +177,7 @@ impl Ally {
         self.vital == Vital::Up
     }
 
-    fn new(role: Role, pos: Vec2, yaw: f32, angle: f32) -> Self {
+    pub fn new(role: Role, pos: Vec2, yaw: f32, angle: f32) -> Self {
         let max_hp = if role == Role::Gunner { ALLY_MAX_HP * 1.3 } else { ALLY_MAX_HP };
         Self {
             pos,
@@ -175,6 +194,8 @@ impl Ally {
             burst: 0,
             fire_cooldown: 0.2 + 0.1 * angle.sin().abs(),
             muzzle_timer: 0.0,
+            melee_cooldown: 0.0,
+            strike: 1.0,
             hit_flash: 0.0,
             formation_angle: angle,
             selected: false,
@@ -184,6 +205,8 @@ impl Ally {
             seat: None,
             boarding: None,
             stand: None,
+            outfit: Outfit::Marine,
+            kit: None,
         }
     }
 
@@ -191,6 +214,11 @@ impl Ally {
         self.order_pos = Some(goal);
         self.order_center = center;
     }
+}
+
+/// Blue-gray fatigues tell the marines of the squad apart.
+pub fn squad_tint(outfit: Outfit) -> [f32; 4] {
+    if outfit == Outfit::Marine { [0.72, 0.92, 1.18, 1.0] } else { [1.0; 4] }
 }
 
 /// Nobody walks through the player: in first person that is through the camera.
@@ -209,6 +237,8 @@ pub struct AllyManager {
     pub allies: Vec<Ally>,
     velocities: Vec<Vec2>,
     sep_buf: Vec<Vec2>,
+    /// Blows of the last update: where from and toward where.
+    pub strikes: Vec<(Vec2, Vec2)>,
     spawn_counter: u32,
 }
 
@@ -224,6 +254,7 @@ impl AllyManager {
             allies: Vec::with_capacity(16),
             velocities: Vec::with_capacity(16),
             sep_buf: Vec::with_capacity(16),
+            strikes: Vec::with_capacity(32),
             spawn_counter: 0,
         }
     }
@@ -407,6 +438,23 @@ impl AllyManager {
         }
     }
 
+    /// The player takes direct control: whoever is selected comes along, the rest hold their ground.
+    pub fn split_group(&mut self) {
+        for a in self.allies.iter_mut().filter(|a| a.is_up() && a.seat.is_none() && a.boarding.is_none()) {
+            if a.selected {
+                a.order_pos = None;
+            } else if a.order_pos.is_none() {
+                a.order(a.pos, a.pos);
+            }
+            a.selected = false;
+        }
+    }
+
+    /// Middle of the selected soldiers and how many they are.
+    pub fn selected_center(&self) -> (Vec2, f32) {
+        self.allies.iter().filter(|a| a.selected).fold((Vec2::ZERO, 0.0), |(sum, n), a| (sum + a.pos, n + 1.0))
+    }
+
     /// Clears hold orders for all selected allies so they resume escorting the player.
     pub fn command_follow_selected(&mut self) {
         for ally in &mut self.allies {
@@ -480,6 +528,7 @@ impl AllyManager {
         out_shots: &mut Vec<AllyShot>,
     ) -> f32 {
         out_shots.clear();
+        self.strikes.clear();
         let player_pos = leader.pos;
         let mut healed = 0.0;
         let mut i = 0;
@@ -592,6 +641,8 @@ impl AllyManager {
             // Decay timers & apply slow passive regeneration.
             ally.fire_cooldown = (ally.fire_cooldown - dt).max(0.0);
             ally.muzzle_timer = (ally.muzzle_timer - dt).max(0.0);
+            ally.melee_cooldown = (ally.melee_cooldown - dt).max(0.0);
+            ally.strike = (ally.strike + dt / STRIKE_TIME).min(1.0);
             ally.hit_flash = (ally.hit_flash - dt * 4.5).max(0.0);
             if lying || ally.seat.is_some() {
                 self.velocities[i] = Vec2::ZERO;
@@ -675,6 +726,15 @@ impl AllyManager {
                 if dist_sq > 1e-4 {
                     let target_yaw = to_target.x.atan2(to_target.y);
                     ally.yaw = lerp_angle(ally.yaw, target_yaw, yaw_blend);
+
+                    // Too close: push it away, then shoot again.
+                    if ally.melee_cooldown <= 0.0 && zombies.gap(target, ally.pos) < MELEE_ALARM {
+                        ally.melee_cooldown = rng.gen_range(1.2..1.8);
+                        ally.strike = 0.0;
+                        ally.fire_cooldown = ally.fire_cooldown.max(STRIKE_TIME);
+                        ally.yaw = target_yaw;
+                        self.strikes.push((ally.pos, to_target.normalize()));
+                    }
 
                     let angle_err = angle_diff(ally.yaw, target_yaw).abs();
                     if ally.fire_cooldown <= 0.0 && angle_err < 0.45 {
@@ -784,9 +844,11 @@ impl AllyManager {
                     weapon,
                     unarmed: None,
                     seated: ally.seat.is_some() && ally.ride == Ride::Sitting,
-                    outfit: Outfit::Marine,
-                    // Blue-gray fatigues tell the squad apart from the player.
-                    tint: lerp_col([0.72, 0.92, 1.18, 1.0], flash_col, ally.hit_flash),
+                    crouch: 0.0,
+                    prone: 0.0,
+                    offhand: (ally.strike < 1.0).then_some((Offhand::Knife, ally.strike)),
+                    outfit: ally.outfit,
+                    tint: lerp_col(squad_tint(ally.outfit), flash_col, ally.hit_flash),
                 },
             );
 

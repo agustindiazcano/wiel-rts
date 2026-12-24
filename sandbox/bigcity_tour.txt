@@ -1,0 +1,77 @@
+# BIG CITY: every district, the command view as high as it goes, the horizon and the night.
+fixeddt 0.0166
+god on
+hud off
+map bigcity
+wait 2
+screenshot sandbox/out/big_01_start.png
+city
+freeze on
+# Center
+cam pose 32 3.2 128 32 16 40
+frames 30
+screenshot sandbox/out/big_02_center.png
+cam pose -29 2.2 -60 -34 14 40
+frames 30
+screenshot sandbox/out/big_03_center_street.png
+# Park
+cam pose 176 2.2 -8 250 2 14
+frames 30
+screenshot sandbox/out/big_04_park.png
+cam pose 262 9 -22 224 1 22
+frames 30
+screenshot sandbox/out/big_05_fountain.png
+# Rows of houses, and houses with gardens
+cam pose -224 2.4 60 -221 6 -40
+frames 30
+screenshot sandbox/out/big_06_rows.png
+cam pose -353 2.4 -190 -346 3 -280
+frames 30
+screenshot sandbox/out/big_07_homes.png
+cam pose -330 22 -210 -380 0 -270
+frames 30
+screenshot sandbox/out/big_08_gardens.png
+# Port
+cam pose 32 3 300 24 5 400
+frames 30
+screenshot sandbox/out/big_09_port.png
+cam pose -60 24 372 60 4 420
+frames 30
+screenshot sandbox/out/big_10_quay.png
+# Skyline: from the far corner, from the edge of the city and over the roofs
+cam pose -404 2.2 -404 100 30 100
+frames 30
+screenshot sandbox/out/big_11_corner.png
+cam pose -300 60 -390 40 30 60
+frames 30
+screenshot sandbox/out/big_12_skyline.png
+cam pose 0 150 60 0 0 0
+frames 30
+screenshot sandbox/out/big_13_above.png
+cam free
+freeze off
+# Command view at its limit
+cam command
+cam orbit 0.4 0.9 150
+wait 1
+city
+screenshot sandbox/out/big_14_command.png
+cam tactical
+tod sunset
+freeze on
+cam pose -29 2.2 100 40 24 -60
+frames 30
+screenshot sandbox/out/big_15_sunset.png
+tod night
+frames 10
+screenshot sandbox/out/big_16_night.png
+cam pose -300 60 -390 40 30 60
+frames 30
+screenshot sandbox/out/big_17_night_skyline.png
+tod day
+gfx photoreal
+cam pose 32 3.2 128 32 16 40
+frames 30
+screenshot sandbox/out/big_18_photoreal.png
+stats
+quit

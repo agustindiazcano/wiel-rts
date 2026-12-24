@@ -3,7 +3,14 @@
 
 mod assets;
 mod beasts;
+pub mod bigcity;
+pub mod city_meshes;
 mod carbine;
+mod arms;
+pub mod checkpoint;
+pub mod downtown;
+mod lettering;
+pub mod traffic;
 pub mod carrier;
 pub mod city;
 pub mod antarctica;
@@ -15,6 +22,7 @@ pub mod lab;
 pub mod landing;
 pub mod drones;
 mod dropship;
+mod far;
 #[cfg(test)]
 mod lod_tests;
 mod officer;
@@ -192,6 +200,63 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::LabHoop as usize => lab::hoop(),
         i if i == MeshId::TerrainWaterLab as usize => water_lab::ground(),
         i if i == MeshId::WaterLabSea as usize => water_lab::surface(),
+        i if i == MeshId::TerrainWall as usize => downtown::ground(),
+        i if i == MeshId::Tenement as usize => downtown::tenement(),
+        i if i == MeshId::Brownstone as usize => downtown::brownstone(),
+        i if i == MeshId::Masonry as usize => downtown::masonry(),
+        i if i == MeshId::OfficeRibs as usize => downtown::office(),
+        i if i == MeshId::AdBlock as usize => downtown::ad_block(),
+        i if i == MeshId::Exchange as usize => downtown::exchange(),
+        i if i == MeshId::SkylineDeco as usize => downtown::deco(),
+        i if i == MeshId::SkylineSlab as usize => downtown::tower_slab(),
+        i if i == MeshId::TowerCrane as usize => downtown::crane(),
+        i if i == MeshId::RoofBillboard as usize => downtown::roof_billboard(),
+        i if i == MeshId::PoliceCruiser as usize => traffic::car(traffic::Body::Police),
+        i if i == MeshId::Cab as usize => traffic::car(traffic::Body::Cab),
+        i if i == MeshId::Saloon as usize => traffic::car(traffic::Body::Saloon),
+        i if i == MeshId::Pickup as usize => traffic::car(traffic::Body::Pickup),
+        i if i == MeshId::BurntCar as usize => traffic::car(traffic::Body::Burnt),
+        i if i == MeshId::Humvee as usize => traffic::humvee(),
+        i if i == MeshId::CargoTruck as usize => traffic::cargo(),
+        i if i == MeshId::JerseyBarrier as usize => checkpoint::jersey(false),
+        i if i == MeshId::StripedBarrier as usize => checkpoint::jersey(true),
+        i if i == MeshId::BagWall as usize => checkpoint::bag_wall(),
+        i if i == MeshId::LooseBags as usize => checkpoint::loose_bags(),
+        i if i == MeshId::RazorWire as usize => checkpoint::razor_wire(),
+        i if i == MeshId::MedContainer as usize => checkpoint::med_container(),
+        i if i == MeshId::GuardTower as usize => checkpoint::guard_tower(),
+        i if i == MeshId::GateWall as usize => checkpoint::gate_wall(false),
+        i if i == MeshId::GateWallMark as usize => checkpoint::gate_wall(true),
+        i if i == MeshId::GatePortal as usize => checkpoint::gate_portal(),
+        i if i == MeshId::CommShelter as usize => checkpoint::comm_shelter(),
+        i if i == MeshId::Payphones as usize => checkpoint::payphones(),
+        i if i == MeshId::AmmoStack as usize => checkpoint::ammo_stack(),
+        i if i == MeshId::TripodGun as usize => checkpoint::tripod_gun(),
+        i if i == MeshId::FallenA as usize => checkpoint::fallen(0),
+        i if i == MeshId::FallenB as usize => checkpoint::fallen(1),
+        i if i == MeshId::Hydrant as usize => checkpoint::hydrant(),
+        i if i == MeshId::NewsBoxes as usize => checkpoint::news_boxes(),
+        i if i == MeshId::WeaponShotgun as usize => arms::shotgun(),
+        i if i == MeshId::WeaponLauncher as usize => arms::launcher(),
+        i if i == MeshId::WeaponMissile as usize => arms::missile_launcher(),
+        i if i == MeshId::CombatKnife as usize => arms::knife(),
+        i if i == MeshId::HandGrenade as usize => arms::grenade(),
+        i if i == MeshId::GuidedMissile as usize => arms::missile(),
+        i if i == MeshId::House as usize => bigcity::house(0),
+        i if i == MeshId::HouseGable as usize => bigcity::house(1),
+        i if i == MeshId::Fence as usize => bigcity::fence(),
+        i if i == MeshId::StreetTree as usize => bigcity::street_tree(0),
+        i if i == MeshId::Warehouse as usize => bigcity::warehouse(),
+        i if i == MeshId::Gantry as usize => bigcity::gantry(),
+        i if i == MeshId::CargoShip as usize => bigcity::cargo_ship(),
+        i if i == MeshId::Bollard as usize => bigcity::bollard(),
+        i if i == MeshId::Bench as usize => bigcity::bench(),
+        i if i == MeshId::Fountain as usize => bigcity::fountain(),
+        i if i == MeshId::Dumpster as usize => bigcity::dumpster(),
+        i if i == MeshId::CornerShop as usize => bigcity::corner_shop(),
+        i if i == MeshId::Bay as usize => bigcity::bay(),
+        i if i == MeshId::Podium as usize => bigcity::podium(),
+        i if i == MeshId::Outskirts as usize => bigcity::outskirts(),
         _ => unreachable!("mesh id {id} has no builder"),
     }
 }
@@ -203,30 +268,33 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker]) {
         MeshKind::Creature
-    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern]) {
+    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
-    } else if any(&[BarbedWire]) {
+    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium]) {
         MeshKind::Thin
     } else {
         MeshKind::Static
     };
-    let flat = any(&[TerrainCity, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop]);
+    let flat = any(&[TerrainCity, TerrainWall, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop, Bay, Outskirts]);
     MeshTraits {
         kind,
         organic: any(&[AlienHiveSpire, HiveArch, ResinWall, HiveTendrils]),
         casts_shadow: !flat && !matches!(kind, MeshKind::Terrain | MeshKind::Grass),
-        water: any(&[Sea, WaterLabSea, RiverWater]),
+        water: any(&[Sea, WaterLabSea, RiverWater, Bay]),
         // Conifer shadows are soft blobs at 8 cm per texel: the LOD tree is enough.
         shadow_mesh: any(&[Tree]).then_some(TreeLod.into()),
     }
 }
 
-/// Builds every mesh in `MeshId` order and prepares it for the GPU.
+/// Builds every mesh in `MeshId` order, then those of `city_meshes`, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
-    build_parallel(MeshId::ALL_COUNT, |id| optimize(imported[id].clone().unwrap_or_else(|| build(id)), traits(id)))
+    build_parallel(MeshId::ALL_COUNT + city_meshes::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+        Some(k) => optimize(city_meshes::build(k), city_meshes::traits(k)),
+        None => optimize(imported[id].clone().unwrap_or_else(|| build(id)), traits(id)),
+    })
 }
 
 #[cfg(test)]

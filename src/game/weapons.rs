@@ -1,4 +1,5 @@
 use crate::game::ids::MeshId;
+use crate::game::munitions::Round;
 
 #[repr(usize)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -8,6 +9,9 @@ pub enum WeaponKind {
     AssaultRifle = 2,
     Flamethrower = 3,
     M249 = 4,
+    Shotgun = 5,
+    GrenadeLauncher = 6,
+    MissileLauncher = 7,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -26,17 +30,24 @@ pub struct WeaponStats {
     /// Vertical field of view in degrees while aiming down the sights.
     pub sight_fov: f32,
     pub is_flame: bool,
+    /// Bullets per shot.
+    pub pellets: u32,
+    /// Launches this instead of bullets.
+    pub round: Option<Round>,
     pub visual_scale: [f32; 3],
     pub visual_color: [f32; 4],
 }
 
 impl WeaponKind {
-    pub const ALL: [WeaponKind; 5] = [
+    pub const ALL: [WeaponKind; 8] = [
         Self::Pistol,
         Self::Smg,
         Self::AssaultRifle,
         Self::Flamethrower,
         Self::M249,
+        Self::Shotgun,
+        Self::GrenadeLauncher,
+        Self::MissileLauncher,
     ];
 
     pub fn index(self) -> usize {
@@ -51,6 +62,9 @@ impl WeaponKind {
             Self::AssaultRifle => MeshId::WeaponRifle,
             Self::Flamethrower => MeshId::WeaponFlamer,
             Self::M249 => MeshId::WeaponM249,
+            Self::Shotgun => MeshId::WeaponShotgun,
+            Self::GrenadeLauncher => MeshId::WeaponLauncher,
+            Self::MissileLauncher => MeshId::WeaponMissile,
         }
     }
 
@@ -62,6 +76,9 @@ impl WeaponKind {
             Self::AssaultRifle => [0.065, 0.62],
             Self::Flamethrower => [0.03, 0.80],
             Self::M249 => [0.05, 0.78],
+            Self::Shotgun => [0.062, 0.72],
+            Self::GrenadeLauncher => [0.060, 0.42],
+            Self::MissileLauncher => [0.150, 0.56],
         }
     }
 
@@ -73,6 +90,9 @@ impl WeaponKind {
             Self::AssaultRifle => 0.131,
             Self::Flamethrower => 0.150,
             Self::M249 => 0.153,
+            Self::Shotgun => 0.092,
+            Self::GrenadeLauncher => 0.153,
+            Self::MissileLauncher => 0.247,
         }
     }
 
@@ -84,6 +104,9 @@ impl WeaponKind {
             Self::AssaultRifle => (4, 0.50),
             Self::Flamethrower => (12, 0.50),
             Self::M249 => (14, 0.85),
+            Self::Shotgun => (1, 0.95),
+            Self::GrenadeLauncher => (1, 2.2),
+            Self::MissileLauncher => (1, 4.0),
         }
     }
 
@@ -95,6 +118,9 @@ impl WeaponKind {
             Self::AssaultRifle => [0.0, 0.035, 0.25],
             Self::Flamethrower => [0.0, -0.040, 0.30],
             Self::M249 => [0.0, 0.010, 0.28],
+            Self::Shotgun => [0.0, 0.002, 0.27],
+            Self::GrenadeLauncher => [0.0, -0.030, 0.26],
+            Self::MissileLauncher => [0.0, -0.010, 0.17],
         }
     }
 
@@ -113,6 +139,8 @@ impl WeaponKind {
                 kick: [0.020, 0.006],
                 sight_fov: 52.0,
                 is_flame: false,
+                pellets: 1,
+                round: None,
                 visual_scale: [1.0, 1.0, 1.0],
                 visual_color: [1.0, 1.0, 1.0, 1.0],
             },
@@ -129,6 +157,8 @@ impl WeaponKind {
                 kick: [0.0095, 0.0060],
                 sight_fov: 50.0,
                 is_flame: false,
+                pellets: 1,
+                round: None,
                 visual_scale: [1.0, 1.0, 1.0],
                 visual_color: [1.0, 1.0, 1.0, 1.0],
             },
@@ -145,6 +175,8 @@ impl WeaponKind {
                 kick: [0.0140, 0.0055],
                 sight_fov: 42.0,
                 is_flame: false,
+                pellets: 1,
+                round: None,
                 visual_scale: [1.0, 1.0, 1.0],
                 visual_color: [1.0, 1.0, 1.0, 1.0],
             },
@@ -161,6 +193,8 @@ impl WeaponKind {
                 kick: [0.0, 0.0],
                 sight_fov: 60.0,
                 is_flame: true,
+                pellets: 1,
+                round: None,
                 visual_scale: [1.0, 1.0, 1.0],
                 visual_color: [1.0, 1.0, 1.0, 1.0],
             },
@@ -177,6 +211,62 @@ impl WeaponKind {
                 kick: [0.0150, 0.0095],
                 sight_fov: 48.0,
                 is_flame: false,
+                pellets: 1,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::Shotgun => WeaponStats {
+                name: "SHOTGUN",
+                cost: 160,
+                mag: 8,
+                fire_interval: 0.72,
+                damage: 15.0,
+                spread: 0.075,
+                reload_time: 1.9,
+                range: 24.0,
+                shake: 0.26,
+                kick: [0.060, 0.012],
+                sight_fov: 56.0,
+                is_flame: false,
+                pellets: 9,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::GrenadeLauncher => WeaponStats {
+                name: "GRENADE LAUNCHER",
+                cost: 420,
+                mag: 6,
+                fire_interval: 0.55,
+                damage: 115.0,
+                spread: 0.01,
+                reload_time: 2.6,
+                range: 60.0,
+                shake: 0.2,
+                kick: [0.040, 0.010],
+                sight_fov: 52.0,
+                is_flame: false,
+                pellets: 1,
+                round: Some(Round::Shell),
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::MissileLauncher => WeaponStats {
+                name: "MISSILE LAUNCHER",
+                cost: 650,
+                mag: 1,
+                fire_interval: 0.6,
+                damage: 280.0,
+                spread: 0.004,
+                reload_time: 2.4,
+                range: 120.0,
+                shake: 0.42,
+                kick: [0.050, 0.012],
+                sight_fov: 40.0,
+                is_flame: false,
+                pellets: 1,
+                round: Some(Round::Missile),
                 visual_scale: [1.0, 1.0, 1.0],
                 visual_color: [1.0, 1.0, 1.0, 1.0],
             },
@@ -184,19 +274,19 @@ impl WeaponKind {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Copy, Clone, Debug)]
 pub struct Inventory {
-    pub owned: [bool; 5],
-    pub ammo: [u32; 5],
+    pub owned: [bool; 8],
+    pub ammo: [u32; 8],
     pub active: WeaponKind,
 }
 
 impl Inventory {
     pub fn new() -> Self {
-        let mut owned = [false; 5];
+        let mut owned = [false; 8];
         owned[WeaponKind::Pistol.index()] = true;
 
-        let mut ammo = [0u32; 5];
+        let mut ammo = [0u32; 8];
         for w in WeaponKind::ALL {
             ammo[w.index()] = w.stats().mag;
         }

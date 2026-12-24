@@ -2,6 +2,48 @@
 
 > **Última actualización**: 2026-12-23 (ART)
 
+## BIG CITY (2026-12-23, rama `feat/big-city`, unida a `main` junto con `feat/wall-street`)
+- Mapa nuevo (`map bigcity`) de 832 x 832 m: 13 x 13 bloques de 64 m con centro, viviendas (hileras y casas con jardín), puerto y parque. Alrededor hay 3 anillos de decorado. Trazado en `models/bigcity.rs` (`district`, `sides`); armado en `world/bigcity.rs`. El motor no cambió.
+- Siempre en memoria: edificios, árboles y todos los choques de la ciudad. Por eso nadie cae ni atraviesa paredes fuera de lo cargado, y soldados, enemigos y órdenes siguen funcionando lejos.
+- Por bloques: lo que llena las calles (autos, faroles, bancos). 128 lugares reservados, 6 etapas por bloque y 0,7 ms por cuadro; se carga a 150 m y se descarta a 184 m, alrededor de la cámara, de lo que mira y del jugador. Nada se reserva mientras se juega (2,7 MB fijos).
+- Tres versiones de cada edificio según la distancia. Las simples salen del propio modelo (`models/far.rs`); las torres conservan el suyo hasta los 480 m.
+- Caminos: ventanas de 288 m alrededor de cada destino; más lejos se va de esquina a esquina (`Nav::corner`). Hasta 3 campos nuevos por cuadro; quien espera se queda quieto un cuadro.
+- La grilla de enemigos sigue al jugador; los que aparecen con `spawn` salen a una o dos cuadras, sobre la calle.
+- UHD 620, `--release`, 1280x720, `--novsync`, sin hostiles, una corrida de `sandbox/bench_bigcity.txt`:
+
+| Mapa y modo | FPS promedio | 1% low | Peor cuadro | Peor cuadro al cargar |
+|---|---|---|---|---|
+| BIG CITY TOASTER, de punta a punta | 129,0 | 45,1 | 100* | 22,2 ms |
+| BIG CITY PHOTOREAL, de punta a punta | 75,8 | 21,3 | 100* | 100* |
+| WALL STREET TOASTER, quieto | 95,7 | 25,9 | 100* | no carga |
+| WALL STREET PHOTOREAL, quieto | 64,6 | 14,7 | 100* | no carga |
+
+- *100 es el tope del medidor: son esperas a la GPU de unos 200 ms, también en WALL STREET. La carga misma tomó hasta 1,7 ms.
+- Los otros 12 mapas y laboratorios dan capturas idénticas a las de antes (TOASTER y PHOTOREAL, una vista por mapa).
+- Siguiente paso: que el autor lo pruebe a mano.
+
+## Combate y movimiento (2026-12-23, rama `feat/wall-street`)
+- `player.rs`: salto, `Stance` (de pie, agachado, cuerpo a tierra) y mano izquierda (`Offhand`: cuchillo o granada). Los soldados de la escuadra no se agachan.
+- `munitions.rs`: granada de mano (rebota, mecha de 1,9 s), 40 mm y misil que sigue a quien tiene delante. Nada de esto daña a los propios.
+- Cuerpo a cuerpo: `ZombieManager::shove` empuja y deja sin atacar por hasta 0,9 s (menos a los pesados); la escuadra golpea sola a menos de `MELEE_ALARM`.
+- Cámara: en primera persona llega casi a la vertical (`Game::look`); en tercera baja y mira al cielo, y `rein_camera` la acerca para no atravesar suelo ni paredes. El motor no cambió.
+- La vista de comando es libre: `Game::focus` es el punto del suelo que se mueve, la rueda acerca hacia el cursor y por debajo de `LOW_VIEW` la cámara gira en su lugar (`place_command_view`).
+- Vista de comando: también mira al cielo (arrastrando con el botón derecho o el del medio). Zoom propio del juego (`wheel_zoom`): 3 a 90 m en tercera persona y 3,5 a 150 m en comando (320 en OPEN SEA, 240 en FORTRESS ISLAND). Pasados los 40 m la niebla se corre junto con la cámara (`haze_push`).
+- `Enter` (`Game::take_control`): el jugador cambia de cuerpo con el soldado elegido (`Player::trade_places`), los demás elegidos lo siguen y el resto se queda. `F` en comando sigue a lo elegido (`track_selected`).
+- Los sonidos de las armas nuevas son los existentes con otro tono.
+- Rendimiento sin cambio medible: WALL STREET, TOASTER, 1280x720, 300 hostiles extra, dos corridas de 9 s por versión: 103 y 111 FPS antes, 110 y 103 después (1% low de 53 a 57).
+- Siguiente paso: que el autor lo pruebe a mano.
+
+## WALL STREET (2026-12-23, rama `feat/wall-street`)
+- Mapa nuevo (`map wallstreet`), basado en un video de una defensa de Wall Street contra zombies que pasó el autor. Marcas y carteles son inventados.
+- `world/wallstreet.rs` arma el mapa. El fortín cierra la avenida en z = 15, el portón está en z = -46 y su patio, detrás. Los infectados entran por la avenida, la calle transversal y las calles laterales; ninguno desde el sur.
+- Modelos: `models/downtown.rs` (edificios, bolsa, horizonte, grúa), `traffic.rs` (patrullero, taxi, sedán, pickup, auto quemado, Humvee, camión), `checkpoint.rs` (defensas y puesto de control) y `lettering.rs` (letras, bandera y carteles).
+- Colisión: cada manzana es un bloque invisible; los edificios son solo dibujo. Una prueba comprueba que desde cada entrada y desde el patio se llega al fortín y que los helicópteros tienen lugar.
+- Los autos en llamas (`World::fires`) y los patrulleros están bloqueados en el editor, porque fuego y sirena van en una posición fija.
+- FPS promedio (1% low), UHD 620, `--release`, 1280x720, `--novsync`, 300 hostiles extra, una corrida de `sandbox/bench_wallstreet.txt`: TOASTER 114 (81) y PHOTOREAL 84 (65); NEON SQUARE en la misma corrida, 123 (90) y 84 (54).
+- Diez de los otros once mapas y laboratorios dan capturas idénticas a las de antes (TOASTER, una vista por mapa). WATER LAB no se comparó: el ejecutable de referencia era anterior a ese mapa.
+- Siguiente paso: que el autor lo pruebe a mano.
+
 ## WATER LAB (2026-12-23, rama `feat/water-lab`, motor `v0.1.3`)
 - `game/lab/water.rs`: 8 olas con espectro JONSWAP y dispersión de agua profunda, corriente y un remolino. `lab/solver.rs` agrega empuje de Arquímedes, freno del agua y masa agregada.
 - Cambio sobre el original: ahí la flotación no miraba la masa. Acá cada cuerpo se hunde lo que manda su densidad (medido: 24, 60 y 91,7 % para corcho, madera y hielo).

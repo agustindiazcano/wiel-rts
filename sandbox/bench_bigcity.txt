@@ -1,0 +1,28 @@
+# BIG CITY crossed from end to end at a run, against WALL STREET, in one session.
+# Run with: --novsync --mute --size 1280x720 --maps EMPTY_FOLDER --exit-after-script
+god on
+map wallstreet
+tod day
+skip
+wait 1
+bench 15
+gfx photoreal
+bench 15
+gfx toaster
+map bigcity
+tod day
+tp -404 0
+wait 3
+city
+cross 404 20
+bench 100
+city
+stats
+gfx photoreal
+tp -404 0
+wait 3
+city
+cross 404 20
+bench 100
+city
+quit

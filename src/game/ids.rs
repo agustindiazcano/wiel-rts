@@ -25,6 +25,10 @@ pub enum MapId {
     PhysicsLab = 9,
     /// The same, with water.
     WaterLab = 10,
+    /// Crossing of Manhattan with an army outpost and hordes of infected.
+    WallStreet = 11,
+    /// Large city that is put together by blocks around the player.
+    BigCity = 12,
 }
 
 impl MapId {
@@ -39,7 +43,9 @@ impl MapId {
             Self::Carrier => Self::Jungle,
             Self::Jungle => Self::Antarctica,
             Self::Antarctica => Self::Fortress,
-            Self::Fortress | Self::PhysicsLab | Self::WaterLab => Self::EarthOutpost,
+            Self::Fortress => Self::WallStreet,
+            Self::WallStreet => Self::BigCity,
+            Self::BigCity | Self::PhysicsLab | Self::WaterLab => Self::EarthOutpost,
         }
     }
 
@@ -56,6 +62,8 @@ impl MapId {
             Self::Fortress => "FORTRESS ISLAND",
             Self::PhysicsLab => "PHYSICS LAB",
             Self::WaterLab => "WATER LAB",
+            Self::WallStreet => "WALL STREET",
+            Self::BigCity => "BIG CITY",
         }
     }
 }
@@ -233,7 +241,67 @@ pub enum MeshId {
     LabHoop = 152,
     TerrainWaterLab = 153,
     WaterLabSea = 154,
-    COUNT = 155,
+    // Wall Street.
+    TerrainWall = 155,
+    Tenement = 156,
+    Brownstone = 157,
+    Masonry = 158,
+    OfficeRibs = 159,
+    AdBlock = 160,
+    Exchange = 161,
+    SkylineDeco = 162,
+    SkylineSlab = 163,
+    TowerCrane = 164,
+    RoofBillboard = 165,
+    PoliceCruiser = 166,
+    Cab = 167,
+    Saloon = 168,
+    Pickup = 169,
+    BurntCar = 170,
+    Humvee = 171,
+    CargoTruck = 172,
+    JerseyBarrier = 173,
+    StripedBarrier = 174,
+    BagWall = 175,
+    LooseBags = 176,
+    RazorWire = 177,
+    MedContainer = 178,
+    GuardTower = 179,
+    GateWall = 180,
+    GateWallMark = 181,
+    GatePortal = 182,
+    CommShelter = 183,
+    Payphones = 184,
+    AmmoStack = 185,
+    TripodGun = 186,
+    FallenA = 187,
+    FallenB = 188,
+    Hydrant = 189,
+    NewsBoxes = 190,
+    // Shotgun, launchers and close combat.
+    WeaponShotgun = 191,
+    WeaponLauncher = 192,
+    WeaponMissile = 193,
+    CombatKnife = 194,
+    HandGrenade = 195,
+    GuidedMissile = 196,
+    // BIG CITY.
+    House = 197,
+    HouseGable = 198,
+    Fence = 199,
+    StreetTree = 200,
+    Warehouse = 201,
+    Gantry = 202,
+    CargoShip = 203,
+    Bollard = 204,
+    Bench = 205,
+    Fountain = 206,
+    Dumpster = 207,
+    CornerShop = 208,
+    Bay = 209,
+    Outskirts = 210,
+    Podium = 211,
+    COUNT = 212,
 }
 
 impl MeshId {

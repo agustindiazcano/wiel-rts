@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 
 use glam::Vec2;
 
+use crate::game::models::bigcity::{BLOCK, BLOCKS, HALF, WALK};
 use crate::game::world::World;
 
 /// Clearance kept from walls, about the radius of a soldier.
@@ -15,22 +16,54 @@ const FIELDS: usize = 12;
 /// Seconds between updates of the field that hostiles follow.
 const PREY_PERIOD: f32 = 0.2;
 
+/// BIG CITY is too large to flood whole: fields cover a square of this side around their goal, and
+/// longer ways go from one street corner to another.
+const SPAN: usize = 288;
+const CITY_FIELDS: usize = 40;
+/// Up to here a unit follows the field of the goal itself.
+const DIRECT: f32 = 128.0;
+/// Fields that may be flooded in one frame there. Who has to wait stands still for a frame.
+const FLOODS: u32 = 3;
+
+/// Square of the grid that a field covers.
+#[derive(Copy, Clone, Default)]
+struct Window {
+    x: usize,
+    y: usize,
+    span: usize,
+}
+
+impl Window {
+    /// Index in the window of cell `i` of a grid of side `size`.
+    #[inline]
+    fn local(&self, size: usize, i: usize) -> Option<usize> {
+        let (x, y) = ((i % size).wrapping_sub(self.x), (i / size).wrapping_sub(self.y));
+        (x < self.span && y < self.span).then(|| y * self.span + x)
+    }
+}
+
 struct Field {
     goal: usize,
     used: u32,
+    area: Window,
     dist: Vec<u16>,
 }
 
 pub struct Nav {
     /// Cells per side; the grid covers `World::walk_half` around the origin.
     size: usize,
+    /// Side of the fields: the whole grid, except in BIG CITY.
+    span: usize,
     blocked: Vec<bool>,
     fields: Vec<Field>,
     /// Distance to the closest prey of the hostiles.
     prey: Vec<u16>,
+    prey_area: Window,
     prey_timer: f32,
     queue: VecDeque<u32>,
     clock: u32,
+    /// Fields flooded in this frame.
+    floods: u32,
 }
 
 fn cell(size: usize, p: Vec2) -> usize {
@@ -42,36 +75,39 @@ fn center(size: usize, i: usize) -> Vec2 {
     Vec2::new((i % size) as f32, (i / size) as f32) + Vec2::splat(0.5 - size as f32 * 0.5)
 }
 
-/// Walking distances from every free cell to the nearest seed.
-fn flood(size: usize, blocked: &[bool], seeds: impl Iterator<Item = usize>, dist: &mut [u16], queue: &mut VecDeque<u32>) {
+/// Walking distances from the free cells of a window to the nearest seed.
+fn flood(size: usize, blocked: &[bool], area: Window, seeds: impl Iterator<Item = usize>, dist: &mut [u16], queue: &mut VecDeque<u32>) {
+    let span = area.span;
     dist.fill(FAR);
     queue.clear();
-    for s in seeds {
+    for s in seeds.filter_map(|s| area.local(size, s)) {
         if dist[s] != 0 {
             dist[s] = 0;
             queue.push_back(s as u32);
         }
     }
+    let origin = area.y * size + area.x;
     while let Some(i) = queue.pop_front() {
         let i = i as usize;
-        let (x, y, next) = (i % size, i / size, dist[i] + 1);
-        let mut visit = |n: usize| {
-            if dist[n] == FAR && !blocked[n] {
+        let (x, y, next) = (i % span, i / span, dist[i] + 1);
+        let whole = origin + y * size + x;
+        let mut visit = |n: usize, cell: usize| {
+            if dist[n] == FAR && !blocked[cell] {
                 dist[n] = next;
                 queue.push_back(n as u32);
             }
         };
         if x > 0 {
-            visit(i - 1);
+            visit(i - 1, whole - 1);
         }
-        if x + 1 < size {
-            visit(i + 1);
+        if x + 1 < span {
+            visit(i + 1, whole + 1);
         }
         if y > 0 {
-            visit(i - size);
+            visit(i - span, whole - size);
         }
-        if y + 1 < size {
-            visit(i + size);
+        if y + 1 < span {
+            visit(i + span, whole + size);
         }
     }
 }
@@ -80,12 +116,15 @@ impl Nav {
     pub fn new(world: &World) -> Self {
         let mut nav = Self {
             size: 0,
+            span: 0,
             blocked: Vec::new(),
             fields: Vec::with_capacity(FIELDS),
             prey: Vec::new(),
+            prey_area: Window::default(),
             prey_timer: 0.0,
             queue: VecDeque::new(),
             clock: 0,
+            floods: 0,
         };
         nav.rebuild(world);
         nav
@@ -95,15 +134,21 @@ impl Nav {
         let size = world.walk_half.ceil() as usize * 2;
         let cells = size * size;
         self.size = size;
+        self.span = if world.city.is_some() { SPAN } else { size };
+        let field = self.span * self.span;
         self.fields.clear();
-        self.prey.clear();
-        self.prey.resize(cells, FAR);
+        if world.city.is_some() {
+            // Reserved now: nothing is allocated while playing.
+            self.fields.extend((0..CITY_FIELDS).map(|_| Field { goal: usize::MAX, used: 0, area: Window::default(), dist: vec![FAR; field] }));
+        }
+        self.prey = vec![FAR; field];
+        self.prey_area = Window { x: 0, y: 0, span: self.span };
         self.prey_timer = 0.0;
         self.blocked.clear();
         self.blocked.extend((0..cells).map(|i| !world.walkable(center(size, i))));
         self.queue.reserve(cells);
         let half = size as f32 * 0.5;
-        for c in world.props.iter().filter_map(|p| p.collider.as_ref()) {
+        for c in world.colliders() {
             let lo = Vec2::new(c.min.x, c.min.z) - CLEARANCE;
             let hi = Vec2::new(c.max.x, c.max.z) + CLEARANCE;
             let range = |a: f32, b: f32| {
@@ -127,7 +172,7 @@ impl Nav {
         let around = |p: Vec2| (0..49).map(move |k| cell(size, p + Vec2::new((k % 7) as f32 - 3.0, (k / 7) as f32 - 3.0)));
         let mut dist = vec![FAR; size * size];
         let seed = around(goal).filter(|&c| !self.blocked[c]).min_by(|&a, &b| center(size, a).distance(goal).total_cmp(&center(size, b).distance(goal)));
-        flood(size, &self.blocked, seed.into_iter(), &mut dist, &mut self.queue);
+        flood(size, &self.blocked, Window { x: 0, y: 0, span: size }, seed.into_iter(), &mut dist, &mut self.queue);
         starts.filter(|&p| around(p).all(|c| dist[c] == FAR)).count()
     }
 
@@ -187,15 +232,16 @@ impl Nav {
     }
 
     /// Direction downhill in a field, or `None` where it does not reach.
-    fn descend(size: usize, blocked: &[bool], dist: &[u16], p: Vec2) -> Option<Vec2> {
+    fn descend(size: usize, blocked: &[bool], area: Window, dist: &[u16], p: Vec2) -> Option<Vec2> {
         let i = cell(size, p);
+        let here = area.local(size, i)?;
         let (x, y) = ((i % size) as i32, (i / size) as i32);
         let at = |dx: i32, dy: i32| {
             let (nx, ny) = (x + dx, y + dy);
             let inside = (0..size as i32).contains(&nx) && (0..size as i32).contains(&ny);
             inside.then(|| ny as usize * size + nx as usize).filter(|&n| !blocked[n])
         };
-        let mut best = (dist[i], None);
+        let mut best = (dist[here], None);
         for dy in -1..=1 {
             for dx in -1..=1 {
                 let Some(n) = at(dx, dy) else { continue };
@@ -203,12 +249,57 @@ impl Nav {
                 if dx != 0 && dy != 0 && (at(dx, 0).is_none() || at(0, dy).is_none()) {
                     continue;
                 }
-                if dist[n] < best.0 {
-                    best = (dist[n], Some(n));
+                let Some(d) = area.local(size, n).map(|l| dist[l]) else { continue };
+                if d < best.0 {
+                    best = (d, Some(n));
                 }
             }
         }
         best.1.map(|n| (center(size, n) - p).normalize_or_zero())
+    }
+
+    fn is_city(&self) -> bool {
+        self.span < self.size
+    }
+
+    /// Window of a field around a cell, inside the grid.
+    fn window(&self, i: usize) -> Window {
+        let from = |c: usize| c.saturating_sub(self.span / 2).min(self.size - self.span);
+        Window { x: from(i % self.size), y: from(i / self.size), span: self.span }
+    }
+
+    /// The field that leads to the free cell `target`, flooded now if nobody was using it. `None`
+    /// when this frame has flooded enough.
+    fn field(&mut self, target: usize) -> Option<usize> {
+        self.clock += 1;
+        let slot = match self.fields.iter().position(|f| f.goal == target) {
+            Some(k) => k,
+            None => {
+                let city = self.is_city();
+                if city && self.floods >= FLOODS {
+                    return None;
+                }
+                self.floods += 1;
+                let area = self.window(target);
+                let k = if !city && self.fields.len() < FIELDS {
+                    self.fields.push(Field { goal: 0, used: 0, area, dist: vec![FAR; self.span * self.span] });
+                    self.fields.len() - 1
+                } else {
+                    (0..self.fields.len()).min_by_key(|&k| self.fields[k].used).unwrap_or(0)
+                };
+                let f = &mut self.fields[k];
+                (f.goal, f.area) = (target, area);
+                flood(self.size, &self.blocked, area, std::iter::once(target), &mut f.dist, &mut self.queue);
+                k
+            }
+        };
+        self.fields[slot].used = self.clock;
+        Some(slot)
+    }
+
+    fn follow(&self, slot: usize, from: Vec2) -> Option<Vec2> {
+        let f = &self.fields[slot];
+        Self::descend(self.size, &self.blocked, f.area, &f.dist, from)
     }
 
     /// Unit direction to walk from `from` to `goal`.
@@ -217,43 +308,68 @@ impl Nav {
         if self.clear(from, goal) {
             return direct;
         }
-        self.clock += 1;
-        let target = self.free_near(goal);
-        let slot = match self.fields.iter().position(|f| f.goal == target) {
-            Some(k) => k,
-            None => {
-                let k = if self.fields.len() < FIELDS {
-                    self.fields.push(Field { goal: 0, used: 0, dist: vec![FAR; self.blocked.len()] });
-                    self.fields.len() - 1
-                } else {
-                    (0..FIELDS).min_by_key(|&k| self.fields[k].used).unwrap_or(0)
-                };
-                self.fields[k].goal = target;
-                flood(self.size, &self.blocked, std::iter::once(target), &mut self.fields[k].dist, &mut self.queue);
-                k
+        if !self.is_city() || (goal - from).abs().max_element() < DIRECT {
+            let target = self.free_near(goal);
+            let Some(slot) = self.field(target) else { return Vec2::ZERO };
+            if let Some(way) = self.follow(slot, from) {
+                return way;
             }
-        };
-        self.fields[slot].used = self.clock;
-        Self::descend(self.size, &self.blocked, &self.fields[slot].dist, from).unwrap_or(direct)
+            if !self.is_city() {
+                return direct;
+            }
+        }
+        let corner = Self::corner(from, goal);
+        let Some(slot) = self.field(self.free_near(corner)) else { return Vec2::ZERO };
+        self.follow(slot, from).unwrap_or(direct)
     }
 
-    /// Refreshes the field that leads hostiles to the nearest of `prey`.
-    pub fn update_prey(&mut self, dt: f32, prey: impl Iterator<Item = Vec2>) {
+    /// Street corner on the way to a far goal: up to two blocks ahead of the block of `from`. It is
+    /// the same for the whole block, so nobody hesitates between two, and it is always ahead: when
+    /// a unit gets close it is already in another block.
+    fn corner(from: Vec2, goal: Vec2) -> Vec2 {
+        let axis = |p: f32, g: f32| {
+            let line = |v: f32| (v + HALF) / BLOCK;
+            let block = (line(p).floor() as i32).clamp(0, BLOCKS - 1);
+            let to = (line(g).round() as i32).clamp(0, BLOCKS).clamp(block - 1, block + 2);
+            (to as f32 * BLOCK - HALF).clamp(5.0 - WALK, WALK - 5.0)
+        };
+        Vec2::new(axis(from.x, goal.x), axis(from.y, goal.y))
+    }
+
+    /// A new frame: fields can be flooded again.
+    pub fn begin_frame(&mut self) {
+        self.floods = 0;
+    }
+
+    /// Refreshes the field that leads hostiles to the nearest of `prey`. In BIG CITY it covers the
+    /// surroundings of the first one, the player.
+    pub fn update_prey(&mut self, dt: f32, mut prey: impl Iterator<Item = Vec2>) {
         self.prey_timer -= dt;
         if self.prey_timer <= 0.0 {
             self.prey_timer = PREY_PERIOD;
             let size = self.size;
-            flood(self.size, &self.blocked, prey.map(|p| cell(size, p)), &mut self.prey, &mut self.queue);
+            let Some(first) = prey.next() else {
+                self.prey.fill(FAR);
+                return;
+            };
+            self.prey_area = self.window(cell(size, first));
+            let seeds = std::iter::once(first).chain(prey).map(|p| cell(size, p));
+            flood(size, &self.blocked, self.prey_area, seeds, &mut self.prey, &mut self.queue);
         }
     }
 
     /// Direction of a hostile at `from` that wants to reach `goal`, the prey it chose.
-    pub fn hunt(&self, from: Vec2, goal: Vec2) -> Vec2 {
+    pub fn hunt(&mut self, from: Vec2, goal: Vec2) -> Vec2 {
         let direct = (goal - from).normalize_or_zero();
         if self.clear(from, goal) {
             return direct;
         }
-        Self::descend(self.size, &self.blocked, &self.prey, from).unwrap_or(direct)
+        match Self::descend(self.size, &self.blocked, self.prey_area, &self.prey, from) {
+            Some(way) => way,
+            // Beyond the field it comes through the streets, like the soldiers.
+            None if self.is_city() => self.steer(from, goal),
+            None => direct,
+        }
     }
 }
 

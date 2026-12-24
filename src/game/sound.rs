@@ -9,6 +9,7 @@ use crate::game::models::terrain_height;
 use crate::game::ids::MapId;
 use crate::game::hud;
 use crate::game::sound::bank::{Loop, Sfx};
+use crate::game::player::Stance;
 use crate::game::weapons::WeaponKind;
 use crate::game::world::SirenKind;
 use crate::game::zombie::ZombieKind;
@@ -69,6 +70,8 @@ fn weapon_sound(weapon: WeaponKind) -> Option<Sfx> {
         WeaponKind::M249 => Some(Sfx::M249),
         // Continuous, see `Loop::Flame`.
         WeaponKind::Flamethrower => None,
+        // See `gunshot`.
+        WeaponKind::Shotgun | WeaponKind::GrenadeLauncher | WeaponKind::MissileLauncher => None,
     }
 }
 
@@ -91,6 +94,10 @@ fn body_pitch(kind: ZombieKind) -> f32 {
         ZombieKind::Rex | ZombieKind::Walker => 0.6,
         _ => 1.0,
     }
+}
+
+fn step_on(map: MapId) -> Sfx {
+    if matches!(map, MapId::NeonCity | MapId::WallStreet | MapId::BigCity | MapId::Carrier) { Sfx::StepHard } else { Sfx::StepDirt }
 }
 
 fn on_ground(p: Vec2) -> Vec3 {
@@ -173,12 +180,29 @@ impl Soundscape {
         });
     }
 
+    /// Something thrown or swung.
+    pub fn swing(&mut self, pos: Vec3) {
+        self.play_as(Sfx::Dash, pos, 1.0, 1.35);
+    }
+
+    /// Feet leaving or meeting the ground in a jump.
+    pub fn footfall(&mut self, map: MapId, pos: Vec3) {
+        self.play_as(step_on(map), pos, 1.6, 0.85);
+    }
+
     /// Feedback of the menus: no position.
     pub fn click(&mut self) {
         self.play(Sfx::Click, self.listener);
     }
 
     pub fn gunshot(&mut self, weapon: WeaponKind, muzzle: Vec3) {
+        // Deeper and louder versions of the same sounds
+        match weapon {
+            WeaponKind::Shotgun => return self.play_as(Sfx::Rifle, muzzle, 1.5, 0.55),
+            WeaponKind::GrenadeLauncher => return self.play_as(Sfx::Rifle, muzzle, 0.8, 0.38),
+            WeaponKind::MissileLauncher => return self.play_as(Sfx::Dash, muzzle, 3.0, 0.45),
+            _ => {}
+        }
         match weapon_sound(weapon) {
             Some(sfx) => self.play(sfx, muzzle),
             None => self.flame_timer = 0.12,
@@ -227,7 +251,7 @@ impl Game {
         let level = if paused { PAUSED } else { 1.0 };
         let map = self.world.map_id;
         for (l, on, gain) in [
-            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::WaterLab) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
+            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::WaterLab | MapId::WallStreet | MapId::BigCity) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
             (Loop::Hive, map == MapId::AlienHive, 0.45),
             (Loop::City, map == MapId::NeonCity, 0.35),
             (Loop::Storm, map == MapId::Blackstorm, 0.15 + 0.30 * self.storm.storm),
@@ -287,13 +311,13 @@ impl Game {
             }
         }
 
-        let step = if matches!(map, MapId::NeonCity | MapId::Carrier) { Sfx::StepHard } else { Sfx::StepDirt };
+        let step = step_on(map);
         // Each half turn of the gait puts one foot down.
         let foot_down = |before: f32, now: f32| (before / std::f32::consts::PI).floor() != (now / std::f32::consts::PI).floor();
         let phase = self.player.walk_phase;
         let before = std::mem::replace(&mut sound.player_phase, phase);
-        if self.player.alive && self.player.is_moving && self.player.dash_timer <= 0.0 && foot_down(before, phase) {
-            sound.play(step, on_ground(self.player.position));
+        if self.player.alive && self.player.is_moving && self.player.dash_timer <= 0.0 && !self.player.airborne && self.player.stance != Stance::Prone && foot_down(before, phase) {
+            sound.play(step, self.player.world_pos());
         }
         sound.ally_phases.resize(self.allies.allies.len(), 0.0);
         for (i, ally) in self.allies.allies.iter().enumerate() {

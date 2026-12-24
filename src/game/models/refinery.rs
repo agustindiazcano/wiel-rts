@@ -177,9 +177,12 @@ pub fn hall_top() -> MeshData {
 
 /// Shipping container 6.1 x 2.6 x 2.4 m. `burst`: doors torn open from the inside.
 pub fn container(burst: bool) -> MeshData {
+    container_shell(burst, [0.62; 3], [0.40; 3]).finish()
+}
+
+pub(super) fn container_shell(burst: bool, body: Rgb, frame: Rgb) -> MeshBuilder {
     let mut b = MeshBuilder::new(MAT_PAINT);
     let (hx, h, hz) = (3.05f32, 2.6f32, 1.22f32);
-    let (body, frame) = ([0.62; 3], [0.40; 3]);
     b.bx(Vec3::new(0.0, 0.16, 0.0), Vec3::new(hx * 2.0, 0.12, hz * 2.0), frame);
     b.bx(Vec3::new(0.0, h - 0.06, 0.0), Vec3::new(hx * 2.0 - 0.1, 0.06, hz * 2.0 - 0.1), body);
     for s in [-1.0f32, 1.0] {
@@ -222,7 +225,7 @@ pub fn container(burst: bool) -> MeshData {
             }
         }
     }
-    b.finish()
+    b
 }
 
 fn ring(x: f32, y: f32, z: f32, r: f32, col: Rgb) -> Ring {

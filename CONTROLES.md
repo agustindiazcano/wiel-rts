@@ -1,0 +1,133 @@
+# Controles
+
+`Esc` abre el menú en cualquier momento. La barra de abajo de la pantalla recuerda las teclas principales.
+
+## A pie
+| Acción | Control |
+|---|---|
+| Moverse (relativo a la cámara) | `W` `A` `S` `D` o flechas |
+| Correr (gasta stamina) | `Shift` |
+| Saltar, también sobre barreras y bolsas de arena | `Espacio` |
+| Agacharse | `X` (otra vez para pararse) |
+| Cuerpo a tierra | `Z` (otra vez para pararse) |
+| Pararse estando agachado o en el piso | `Espacio`, `Shift` o la misma tecla |
+| Dash | `T` (en los laboratorios no hay) |
+
+| Postura | Velocidad | Dispersión y retroceso | Blanco para los fusiles enemigos |
+|---|---|---|---|
+| De pie | Normal | Normales | Entero |
+| Agachado | Lenta | 30 % menos | 35 % menos |
+| Cuerpo a tierra | Muy lenta | 50 % menos | 65 % menos |
+
+`X` y `Z` son teclas de vehículo cuando hay uno al lado o se lo está manejando.
+
+## Cámara
+| Acción | Control |
+|---|---|
+| Primera o tercera persona | `C` |
+| Mirar en primera persona, hasta el cielo | Mouse |
+| Girar y mirar arriba en tercera persona | Click derecho + arrastrar |
+| Girar en tercera persona | `Q` / `E` |
+| Zoom (tercera persona) | Rueda del mouse |
+| Vista de comando | `V` |
+
+## Combate
+| Acción | Control |
+|---|---|
+| Apuntar | Mouse |
+| Disparar | Click izquierdo |
+| Mira (primera persona) | Click derecho |
+| Recargar | `R` |
+| Granada de mano | `G` (sin soldados elegidos) |
+| Golpe con cuchillo, que empuja | `F` (en primera persona, sin soldados elegidos) |
+| Elegir arma | `1` a `8` |
+| Tienda | `B` o `Tab` |
+| Volver a empezar al morir | `R` o `Enter` |
+
+| Tecla | Arma | Precio |
+|---|---|---|
+| `1` | Pistola | Ya la tenés |
+| `2` | Subfusil | 100 |
+| `3` | Fusil de asalto | 220 |
+| `4` | Lanzallamas | 340 |
+| `5` | Ametralladora | 500 |
+| `6` | Escopeta (9 perdigones, de cerca) | 160 |
+| `7` | Lanzagranadas (6 tiros, explota al tocar) | 420 |
+| `8` | Lanzamisiles (1 tiro, sigue al enemigo que tiene delante) | 650 |
+
+Se empieza con 3 granadas de mano, se lleva un máximo de 6, cada oleada da una y la tienda vende 3 por 60 de oro. Los soldados de la escuadra acuchillan y empujan solos a quien se les acerca, y después siguen disparando. En la vista de comando, tu personaje también se defiende solo.
+
+## Escuadra
+| Acción | Control |
+|---|---|
+| Elegir soldados | `Ctrl` + click o arrastrar |
+| Sumar a los elegidos | `Shift` con lo anterior |
+| Elegir a todos / a ninguno | `F1` / `F2` |
+| Mandarlos a un lugar | Click derecho (en primera persona, `F`) |
+| Que vuelvan a seguirte | `G` con soldados elegidos |
+| Controlar vos al soldado elegido | `Enter` |
+
+Con varios elegidos, `Enter` te da el control de uno y los demás van con vos; los que no elegiste se quedan en su lugar (`F1` y `G` los vuelve a llamar). Cada soldado tiene su vida, sus armas y sus granadas. El oro y la experiencia son los mismos para todos. Para volver al oficial, elegilo y apretá `Enter`. Si muere el soldado que manejás, perdés.
+
+## Vista de comando (`V`)
+| Acción | Control |
+|---|---|
+| Elegir soldados, tu personaje o vehículos | Click o arrastrar |
+| Mandar, o subir a un vehículo | Click derecho sin arrastrar |
+| Controlar vos la unidad elegida, también un vehículo | `Enter` |
+| Que la cámara siga a lo elegido | `F` (otra vez, o mover la cámara, la suelta) |
+| Quedarse en el lugar | `H` |
+| Mover la cámara | `W` `A` `S` `D`, flechas o llevar el mouse al borde |
+| Girar la cámara y mirar arriba, hasta el cielo | Click derecho o botón del medio + arrastrar |
+| Girar la cámara | `Q` / `E` |
+| Acercar hacia el cursor / alejar | Rueda del mouse |
+| Volver a tu personaje | `Espacio` |
+| Cargar o descargar el vehículo | `Z` |
+
+## Vehículos (OPEN SEA)
+| Acción | Control |
+|---|---|
+| Subir o bajar | `X` |
+| Embarcar o desembarcar la escuadra | `Z` |
+| Avanzar / frenar o retroceder | `W` / `S` o flechas |
+| Girar | `A` / `D` o flechas |
+| Moverse de costado (aeronaves) | `Q` / `E` |
+| Subir / bajar altura (aeronaves) | `Espacio` / `Shift` |
+| Cazas: despegar o aterrizar (también en FORTRESS ISLAND) | `J` |
+
+## Menú, tienda y cinemáticas
+| Acción | Control |
+|---|---|
+| Abrir o cerrar el menú | `Esc` |
+| Moverse por el menú o la tienda | `W` `A` `S` `D`, flechas o mouse |
+| Aceptar o comprar | `Enter`, `Espacio` o click |
+| Saltar una cinemática | `Espacio` o `Enter` |
+
+## Editor de mapas (`Esc` → `MAP EDITOR`)
+
+No funciona en BIG CITY: sus bloques se cargan mientras te movés.
+| Acción | Control |
+|---|---|
+| Elegir un objeto / moverlo | Click / arrastrar |
+| Poner un objeto | Click en la barra de abajo y click en el mapa (click derecho suelta) |
+| Página siguiente de modelos | `Tab` |
+| Girar | `Q` / `E` |
+| Agrandar / achicar | `+` / `-` |
+| Borrar | `Supr` o `Retroceso` |
+| Copiar | `Ctrl` + `D` |
+| Deshacer / rehacer | `Ctrl` + `Z` / `Ctrl` + `Y` |
+| Guardar | `Ctrl` + `S` |
+| Cámara | `W` `A` `S` `D`, rueda y botón del medio |
+
+## Laboratorios (`Esc` → `LABS`)
+| Tecla | PHYSICS LAB | WATER LAB |
+|---|---|---|
+| `K` | Explosión donde se apunta | Explosión donde se apunta |
+| `P` | Lluvia de bolas | Bolas |
+| `O` | Cajas | Bloques |
+| `L` | Rampa | Fórmulas estándar o del autor |
+| `U` | Órbita | Remolino |
+| `N` | Gravedad | Oleaje |
+| `Y` | Hielo | Corriente |
+| `I` | Dormir los cuerpos quietos | Dormir los cuerpos quietos |
+| `T` | Reiniciar | Reiniciar |

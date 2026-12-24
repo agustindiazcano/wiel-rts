@@ -197,7 +197,7 @@ impl ApplicationHandler for App {
                     state.last_stats = state.game.render(&mut state.renderer);
                 }
                 let render_ms = t_render.elapsed().as_secs_f64() * 1000.0;
-                state.console.record_frame(dt, steady, update_ms as f32, render_ms as f32, &state.renderer);
+                state.console.record_frame(dt, steady, update_ms as f32, render_ms as f32, &state.renderer, state.game.loading());
 
                 state.title_timer += dt;
                 state.frame_time_acc += dt;
@@ -288,7 +288,7 @@ fn run_headless() {
         let update = start.elapsed().as_secs_f64() * 1000.0;
         let start = Instant::now();
         stats = game.render(&mut renderer);
-        console.record_frame(dt, dt, update as f32, start.elapsed().as_secs_f32() * 1000.0, &renderer);
+        console.record_frame(dt, dt, update as f32, start.elapsed().as_secs_f32() * 1000.0, &renderer, game.loading());
     }
 }
 
@@ -303,7 +303,7 @@ fn main() {
     event_loop.run_app(&mut app).expect("event loop error");
 }
 
-/// Optional start map from the command line (`earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `antarctica`, `jungle`, `fortress`, `lab`).
+/// Optional start map from the command line (`earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `antarctica`, `jungle`, `fortress`, `wallstreet`, `bigcity`, `lab`).
 fn map_from_args() -> Option<crate::game::ids::MapId> {
     use crate::game::ids::MapId;
     std::env::args().find_map(|a| match a.to_ascii_lowercase().as_str() {
@@ -315,6 +315,8 @@ fn map_from_args() -> Option<crate::game::ids::MapId> {
         "jungle" => Some(MapId::Jungle),
         "antarctica" | "ice" => Some(MapId::Antarctica),
         "fortress" | "island" => Some(MapId::Fortress),
+        "wallstreet" | "wall" => Some(MapId::WallStreet),
+        "bigcity" => Some(MapId::BigCity),
         "carrier" | "sea" => Some(MapId::Carrier),
         "lab" => Some(MapId::PhysicsLab),
         "waterlab" => Some(MapId::WaterLab),

@@ -52,12 +52,23 @@
 - [x] **Editor de mapas** (`game/editor.rs`, `Esc` → `MAP EDITOR`): agregar, mover, girar, escalar, copiar y borrar objetos, deshacer y guardar en `maps/`.
 - [x] **PHYSICS LAB** (`game/lab.rs`, `Esc` → `LABS`): solver experimental en Rust con pirámides, explosiones, rampa y órbitas. El resto del juego no lo usa.
 - [x] **WATER LAB** (`game/lab/water.rs`, `Esc` → `LABS`): olas, corriente, remolino y flotación según densidad. `L` alterna las fórmulas estándar y las del autor (`area` y `sapito`).
+- [x] **WALL STREET** (`map wallstreet`): cruce de Manhattan con fortín de bolsas de arena, puesto de control, tráfico abandonado e infectados. 35 modelos nuevos, 22 de ellos también en la paleta del editor (`STREET`, `ARMY`, `DEFENSE`).
+- [x] **Combate y movimiento**: salto, agacharse, cuerpo a tierra, vista hasta el cielo, escopeta, lanzagranadas, lanzamisiles, granada de mano y cuerpo a cuerpo (jugador y escuadra). Controles en `CONTROLES.md`.
 - [x] **Repositorio propio**, con el motor como dependencia fijada a una versión.
 
 ## Pendiente (Siguiente Iteración)
+- [ ] 🟡 **Armas nuevas y cuerpo a cuerpo a gusto del autor**: probar a mano daño, precios, empujón y velocidad de cada postura.
 - [ ] 🔴 **LV-2 a gusto del autor**: probar a mano dificultad (10 marines y un dron pueden resultar demasiado), duración de la cinemática (56 s) y de la calma (11 s, `CALM` en `civilians.rs`).
 - [ ] 🔴 **Mapas grandes a gusto del autor**: probar a mano el manejo de las tres aeronaves y la lancha (también desde `V`), y la dificultad de selva y Antártida con 16 soldados.
 - [ ] 🔴 **FORTRESS ISLAND a gusto del autor**: tomas y ritmo de la cinemática, y dificultad de la batalla con soldados que disparan.
+- [ ] 🔴 **BIG CITY a gusto del autor**: probar a mano recorrido, cámara entre edificios, vista de comando y luz.
+- [ ] 🟡 **BIG CITY, cámara en tercera persona**: corriendo pegado a una fachada, las cornisas y molduras (que sobresalen del choque del edificio) pueden tapar al jugador.
+- [ ] 🟡 **BIG CITY, contenido**: oleadas y misiones por zona, autos manejables, tránsito y peatones. Hoy arranca sin enemigos.
+- [ ] 🟡 **Cuadros sueltos de 100 ms o más esperando a la GPU**: aparecen también en WALL STREET y sin cargar bloques; falta encontrar la causa.
+- [ ] ⚪ **Editor en BIG CITY**: necesita guardar por bloque y objeto, no por índice.
+- [ ] 🟢 **Prueba inestable**: `a_soldier_pushes_away_whoever_comes_close` falla cada tanto por azar (3 de 40 corridas antes de BIG CITY).
+- [ ] 🔴 **WALL STREET a gusto del autor**: probar a mano dificultad, luz y recorrido de las hordas.
+- [ ] 🟢 **WALL STREET**: las ametralladoras fijas, los blindados y los Humvee son decorado; nadie los maneja.
 - [ ] 🔴 **Editor a gusto del autor**: probar a mano velocidad de giro y escala, controles y modelos de la paleta.
 - [ ] 🔴 **PHYSICS LAB a gusto del autor**: probar a mano teclas, fuerza de explosiones y balas, y comparar con y sin dormir (`I`).
 - [ ] 🔴 **WATER LAB a gusto del autor**: probar a mano oleaje, fuerza del remolino y explosiones en el agua.
