@@ -10,7 +10,8 @@ use glam::{Mat4, Quat, Vec2, Vec3};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
-use super::World;
+use super::{Spot, World};
+use crate::game::vehicles::{Parked, VehicleKind};
 use crate::game::ids::{MapId, MeshId};
 use crate::game::models::bigcity::{district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, RING, WALK, WATER_Y};
 use crate::game::models::checkpoint::BARRIER_LEN;
@@ -77,6 +78,7 @@ struct Piece {
     radius: f32,
     reach: f32,
     yaw: f32,
+    tint: [f32; 4],
     solid: Option<Solid>,
 }
 
@@ -148,6 +150,8 @@ pub struct City {
     landmarks: Vec<Landmark>,
     blocks: Vec<Block>,
     solids: Solids,
+    /// Vehicles that somebody drove away: block, center, and place and shape of their box.
+    taken: Vec<(u16, Vec3, Option<(usize, Aabb)>)>,
     slots: Vec<Slot>,
     free: Vec<u16>,
     /// Loads everything at once the next time: the map has just opened.
@@ -590,6 +594,10 @@ const fn car(mesh: MeshId) -> Kind {
     kind(mesh, 1.10, Some(v(CAR.x * 1.10, CAR.y * 1.10, CAR.z * 1.10)), true, 3.6, 125.0)
 }
 
+const fn bike(mesh: MeshId) -> Kind {
+    kind(mesh, 1.0, Some(v(0.8, 1.1, 2.1)), false, 1.4, 90.0)
+}
+
 const BUS: Kind = kind(MeshId::Bus, 1.0, Some(v(3.0, 3.6, 12.5)), true, 7.0, 150.0);
 const TRUCK: Kind = kind(MeshId::CargoTruck, 1.05, Some(v(CARGO.x * 1.05, CARGO.y * 1.05, CARGO.z * 1.05)), true, 5.4, 140.0);
 
@@ -607,6 +615,7 @@ fn push(out: &mut Vec<Piece>, kind: Kind, at: Vec2, yaw: f32, tint: [f32; 4]) {
         radius: kind.radius,
         reach: kind.reach,
         yaw,
+        tint,
         solid: kind.size.map(|s| solid(base, yaw, s, false, kind.stops)),
     });
 }
@@ -687,9 +696,20 @@ fn side(r: &mut StdRng, ix: i32, iz: i32, k: usize, s: Side, d: District, out: &
             District::Port => 0.25,
             _ => 0.32,
         };
+        // From another source of luck: the rest of the city stays as it was.
+        let mut bikes = rng(ix, iz, 100 + k as u64);
         for n in 0..6 {
             let u = -16.4 + n as f32 * 6.4;
-            if u > BLOCK * 0.5 - 20.0 || !r.gen_bool(full) {
+            if u > BLOCK * 0.5 - 20.0 {
+                continue;
+            }
+            if !r.gen_bool(full) {
+                if d != District::Port && bikes.gen_bool(0.22) {
+                    for m in 0..bikes.gen_range(1..=2) {
+                        let model = bike([MeshId::Motorcycle, MeshId::MotorcycleBlack][bikes.gen_range(0..2)]);
+                        push(out, model, at(u - 0.8 + m as f32 * 1.5, road - 1.2), flow + 0.95 + bikes.gen_range(-0.1..0.1), WHITE);
+                    }
+                }
                 continue;
             }
             let (kind, tint) = any_car(r);
@@ -822,6 +842,7 @@ impl City {
             landmarks: marks,
             blocks,
             solids: Solids::new(solids),
+            taken: Vec::new(),
             slots: (0..SLOTS).map(|_| Slot { block: 0, stage: 0, pieces: Vec::with_capacity(PIECES) }).collect(),
             free: (0..SLOTS as u16).rev().collect(),
             fresh: true,
@@ -834,6 +855,44 @@ impl City {
             redraws: 0,
             detail: None,
             built: 0,
+        }
+    }
+
+    pub fn for_each_parked(&self, p: Vec2, reach: f32, mut f: impl FnMut(Parked)) {
+        for b in self.blocks.iter().filter(|b| b.slot != NO_SLOT && gap(b.ix, b.iz, p) < reach) {
+            let slot = &self.slots[b.slot as usize];
+            // Half a block may still show what was taken.
+            for q in slot.pieces.iter().filter(|_| slot.stage == STAGES) {
+                if Vec2::new(q.center.x, q.center.z).distance_squared(p) < reach * reach && VehicleKind::of(q.mesh).is_some() {
+                    f(Parked { mesh: q.mesh, pos: q.inst.translation(), yaw: q.yaw, scale: q.inst.max_scale(), tint: q.tint, spot: Spot::Street(slot.block, q.center) });
+                }
+            }
+        }
+    }
+
+    pub fn take(&mut self, block: u16, center: Vec3) {
+        let away = Aabb { min: Vec3::splat(-1e6), max: Vec3::splat(-1e6) };
+        let middle = |a: &Aabb| (a.min + a.max) * 0.5;
+        let solid = self.solids.list.iter().position(|s| middle(&s.aabb).distance_squared(center) < 1e-3);
+        let old = solid.map(|k| (k, std::mem::replace(&mut self.solids.list[k].aabb, away)));
+        self.taken.push((block, center, old));
+        let slot = self.blocks[block as usize].slot;
+        if slot != NO_SLOT {
+            self.slots[slot as usize].pieces.retain(|p| p.center.distance_squared(center) > 1e-4);
+        }
+    }
+
+    pub fn put_back(&mut self) {
+        while let Some((block, _, solid)) = self.taken.pop() {
+            if let Some((k, aabb)) = solid {
+                self.solids.list[k].aabb = aabb;
+            }
+            // The block is put together again
+            let k = std::mem::replace(&mut self.blocks[block as usize].slot, NO_SLOT);
+            if k != NO_SLOT {
+                self.slots[k as usize].pieces.clear();
+                self.free.push(k);
+            }
         }
     }
 
@@ -922,6 +981,8 @@ impl City {
                 slot.stage += 1;
             }
             if slot.stage == STAGES {
+                let gone = &self.taken;
+                slot.pieces.retain(|p| !gone.iter().any(|t| t.0 as usize == i && t.1.distance_squared(p.center) < 1e-4));
                 self.built += 1;
                 shadows |= shaded(block);
             }

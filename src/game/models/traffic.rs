@@ -279,6 +279,82 @@ pub fn car(kind: Body) -> MeshData {
     b.finish_grounded()
 }
 
+/// Naked street motorcycle with its tank and fenders in `paint`.
+pub fn motorcycle(paint: Rgb) -> MeshData {
+    const R: f32 = 0.32;
+    let mut b = MeshBuilder::new(MAT_PLAIN);
+    let chrome = [0.40, 0.40, 0.41];
+    let axles = [v3(0.0, R, -0.70), v3(0.0, R, 0.72)];
+    for c in axles {
+        let round = |r: f32, k: usize| {
+            let a = k as f32 / 28.0 * std::f32::consts::TAU;
+            c + v3(0.0, a.sin(), a.cos()) * r
+        };
+        let tire: Vec<Vec3> = (0..=28).map(|k| round(R - 0.055, k)).collect();
+        b.tube(&tire, 0.055, 0.055, 10, RUBBER);
+        b.mat(MAT_GUNMETAL);
+        let rim: Vec<Vec3> = (0..=28).map(|k| round(R - 0.105, k)).collect();
+        b.tube(&rim, 0.018, 0.018, 6, chrome);
+        b.cyl(c - Vec3::X * 0.07, c + Vec3::X * 0.07, 0.045, 0.045, 12, chrome);
+        for k in 0..10 {
+            b.cyl(c, round(R - 0.11, k * 3 - k / 5), 0.009, 0.007, 5, chrome);
+        }
+        b.cyl(c + Vec3::X * 0.055, c + Vec3::X * 0.063, 0.13, 0.13, 20, [0.22, 0.22, 0.23]);
+        b.mat(MAT_PLAIN);
+    }
+    // Fork, frame and swing arm
+    b.mat(MAT_GUNMETAL);
+    for s in [-1.0f32, 1.0] {
+        b.cyl(axles[1] + v3(s * 0.10, 0.0, 0.0), v3(s * 0.10, 0.93, 0.44), 0.022, 0.026, 10, chrome);
+        b.cyl(axles[0] + v3(s * 0.09, 0.0, 0.0), v3(s * 0.09, 0.42, -0.12), 0.022, 0.028, 8, TRIM);
+        b.cyl(axles[0] + v3(s * 0.11, 0.06, 0.05), v3(s * 0.11, 0.74, -0.44), 0.024, 0.024, 8, chrome);
+        b.tube(&[v3(s * 0.05, 0.88, 0.40), v3(s * 0.12, 0.50, 0.28), v3(s * 0.12, 0.27, 0.08), v3(s * 0.12, 0.30, -0.20), v3(s * 0.10, 0.70, -0.30)], 0.020, 0.020, 8, TRIM);
+        // Handlebar with its grips, mirrors and foot pegs
+        b.tube(&[v3(0.0, 0.96, 0.42), v3(s * 0.16, 1.00, 0.42), v3(s * 0.36, 1.02, 0.34)], 0.013, 0.013, 8, chrome);
+        b.cyl(v3(s * 0.27, 1.012, 0.375), v3(s * 0.38, 1.022, 0.332), 0.019, 0.019, 10, RUBBER);
+        b.cyl(v3(s * 0.22, 1.01, 0.39), v3(s * 0.30, 1.18, 0.40), 0.006, 0.006, 5, TRIM);
+        b.blob(v3(s * 0.31, 1.20, 0.40), v3(0.065, 0.040, 0.014), 3.0, Quat::IDENTITY, 10, TRIM);
+        b.cyl(v3(s * 0.10, 0.34, -0.10), v3(s * 0.27, 0.34, -0.10), 0.014, 0.014, 6, RUBBER);
+    }
+    // Twin engine with cooling fins
+    b.rbox(v3(0.0, 0.36, 0.06), v3(0.26, 0.20, 0.34), 0.04, [0.16, 0.16, 0.17]);
+    for (z, tilt) in [(0.14f32, 0.35f32), (-0.02, -0.25)] {
+        let q = Quat::from_rotation_x(tilt);
+        let c = v3(0.0, 0.52, z);
+        b.rbox_rot(c, v3(0.17, 0.20, 0.13), q, 0.02, [0.12, 0.12, 0.13]);
+        for k in 0..5 {
+            b.bx_rot(c + q * v3(0.0, -0.08 + k as f32 * 0.04, 0.0), v3(0.21, 0.010, 0.17), q, chrome);
+        }
+    }
+    // Exhaust on the right side
+    b.tube(&[v3(-0.08, 0.50, 0.24), v3(-0.13, 0.36, 0.32), v3(-0.15, 0.24, 0.16), v3(-0.16, 0.26, -0.25)], 0.021, 0.024, 10, chrome);
+    b.cyl(v3(-0.17, 0.27, -0.25), v3(-0.18, 0.36, -0.86), 0.042, 0.050, 14, chrome);
+    b.cyl(v3(-0.18, 0.36, -0.855), v3(-0.18, 0.362, -0.868), 0.034, 0.034, 12, [0.01; 3]);
+    // Tank, side covers and fenders
+    b.mat(MAT_PAINT);
+    b.loft(&[rz(0.0, 0.80, -0.08, 0.07, 0.06, paint), rz(0.0, 0.82, 0.04, 0.125, 0.10, paint), rz(0.0, 0.84, 0.20, 0.145, 0.125, paint), rz(0.0, 0.84, 0.32, 0.120, 0.11, paint), rz(0.0, 0.83, 0.38, 0.06, 0.06, paint)], 20, true, true);
+    b.loft(&[rz(0.0, 0.62, -0.34, 0.09, 0.09, paint), rz(0.0, 0.62, -0.20, 0.13, 0.11, paint), rz(0.0, 0.62, -0.08, 0.10, 0.09, paint)], 14, true, true);
+    for (c, from, to) in [(axles[1], 0.5f32, 2.5f32), (axles[0], 0.7, 2.6)] {
+        for k in 0..10 {
+            let a = |i: usize| from + (to - from) * i as f32 / 10.0;
+            let p = |i: usize, x: f32| c + v3(x, a(i).sin() * (R + 0.035), a(i).cos() * (R + 0.035));
+            b.quad([p(k, -0.075), p(k, 0.075), p(k + 1, 0.075), p(k + 1, -0.075)], paint, (p(k, 0.0) - c).normalize());
+            b.quad([p(k, -0.075), p(k, 0.075), p(k + 1, 0.075), p(k + 1, -0.075)], paint, (c - p(k, 0.0)).normalize());
+        }
+    }
+    // Seat, lamps, dial and plate
+    b.mat(MAT_PLAIN);
+    b.loft(&[rz(0.0, 0.84, -0.74, 0.07, 0.035, RUBBER), rz(0.0, 0.81, -0.62, 0.12, 0.045, RUBBER), rz(0.0, 0.78, -0.36, 0.13, 0.045, RUBBER), rz(0.0, 0.76, -0.14, 0.12, 0.045, RUBBER), rz(0.0, 0.79, -0.05, 0.07, 0.04, RUBBER)], 16, true, true);
+    b.cyl(v3(0.0, 0.86, 0.48), v3(0.0, 0.86, 0.60), 0.060, 0.092, 18, TRIM);
+    b.cyl(v3(0.0, 0.86, 0.60), v3(0.0, 0.86, 0.612), 0.084, 0.080, 18, [0.58, 0.58, 0.52]);
+    b.cyl(v3(0.0, 0.98, 0.47), v3(0.0, 1.01, 0.44), 0.045, 0.045, 14, TRIM);
+    b.rbox(v3(0.0, 0.76, -0.83), v3(0.13, 0.06, 0.04), 0.012, [0.32, 0.015, 0.012]);
+    b.bx(v3(0.0, 0.64, -0.95), v3(0.17, 0.11, 0.01), [0.45, 0.43, 0.34]);
+    // Stand
+    b.cyl(v3(0.10, 0.28, -0.02), v3(0.24, 0.015, -0.06), 0.011, 0.011, 6, TRIM);
+    b.finish_grounded()
+}
+
 /// Four-seat utility truck with a hatch and a heavy machine gun on the roof.
 pub fn humvee() -> MeshData {
     let mut b = MeshBuilder::new(MAT_PAINT);

@@ -73,6 +73,7 @@ commands (one per line, '#' comments):
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
+  drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
   light on|off [squad] | goggles off|night|thermal | bodycam next|off
   zoom 1|2                     zoom of the sniper rifle
   orbit YAW PITCH              third-person camera; a negative pitch looks up
@@ -620,6 +621,16 @@ impl DebugConsole {
                 Some("empty") => game.allies.allies.iter_mut().for_each(|a| a.ammo = 0),
                 _ => game.allies.command_stance_selected(Stance::Standing),
             },
+            "drive" => {
+                if !game.take_wheels(40.0) {
+                    println!("[console] nothing to drive");
+                }
+            }
+            "ride" => {
+                let at = game.player.position + Vec2::X * 1.4;
+                game.vehicles.leave_motorcycle(at, 0.0);
+                game.take_wheels(3.0);
+            }
             "light" => {
                 let on = parts.get(1) != Some(&"off");
                 if parts.get(2) == Some(&"squad") {

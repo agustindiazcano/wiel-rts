@@ -123,7 +123,7 @@ pub struct SoldierPose {
     pub weapon: WeaponKind,
     /// Empty hands: 0 relaxed at the sides, 1 raised in panic.
     pub unarmed: Option<f32>,
-    /// On a bench at `ground`, legs hanging.
+    /// On a bench at `ground`, legs hanging. With empty hands, astride a motorcycle and holding its bar.
     pub seated: bool,
     /// 0 standing, 1 on one knee.
     pub crouch: f32,
@@ -318,6 +318,13 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
     let weapon = root * Mat4::from_translation(grip) * Mat4::from_rotation_x(-p.recoil * 0.035 - k * 0.38 + p.death * 0.7) * Mat4::from_rotation_z(k * 0.30);
     let shoulder = |s: f32| body.transform_point3(Vec3::new(s * frame.shoulder.x, frame.shoulder.y, frame.shoulder.z));
     let (arms, hinges) = match p.unarmed {
+        Some(_) if p.seated => {
+            let grip = |s: f32| root.transform_point3(Vec3::new(s * 0.33, 0.24, 0.50));
+            let dir = |d: Vec3| root.transform_vector3(d).normalize_or(d);
+            let side = |s: f32| arm(shoulder(s), grip(s), dir(Vec3::NEG_Y), dir(Vec3::new(s, -0.6, -0.3)));
+            let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0), side(1.0));
+            ([ru, rf, lu, lf], [rh, lh])
+        }
         Some(panic) => empty_arms(&body, panic * alive, phase, stride, shoulder(-1.0), shoulder(1.0)),
         None => arms(&weapon, p.weapon, p.reload, p.offhand, shoulder(-1.0), shoulder(1.0)),
     };

@@ -1035,6 +1035,16 @@ impl ZombieManager {
         (profile(self.map_id, self.kind[i]).knockback / 3.8).clamp(0.08, 1.15)
     }
 
+    /// Moves whoever is alive out of something solid that is not part of the map.
+    pub fn keep_out(&mut self, push: impl Fn(Vec2, f32) -> Vec2) {
+        for i in 0..self.death_timer.len() {
+            if self.death_timer[i] < 0.0 {
+                let p = push(self.position(i), self.radius[i]);
+                (self.pos_x[i], self.pos_z[i]) = (p.x, p.y);
+            }
+        }
+    }
+
     /// Space between `p` and the body of hostile `i`.
     pub fn gap(&self, i: usize, p: Vec2) -> f32 {
         self.position(i).distance(p) - self.radius[i]

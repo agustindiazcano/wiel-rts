@@ -137,7 +137,7 @@ impl Game {
                 // Lying down the chest is well ahead of the feet.
                 (a.feet() + Quat::from_rotation_y(a.yaw) * Vec3::new(0.06, height, 0.24 + 0.55 * a.prone), a.yaw, 0.06 * (1.0 - a.prone))
             }
-            Unit::Vehicle(i) => (self.vehicles.list[i].helm() + Vec3::Y * 1.52, self.vehicles.list[i].yaw, 0.10),
+            Unit::Vehicle(i) => (self.vehicles.list[i].eye(), self.vehicles.list[i].yaw, 0.10),
             Unit::Drone(i) => {
                 let Some((pos, yaw)) = self.drones.eye(i) else { return };
                 (pos, yaw, 0.45)
@@ -147,8 +147,15 @@ impl Game {
         self.camera.cinematic = Some((eye, eye + look * 10.0));
     }
 
-    /// Lamps of the squad: the pool of light that each one throws ahead.
-    pub(super) fn render_lights(&self, renderer: &mut Renderer) {
+    /// Lamps of the squad and of the car at the wheel: the pool of light that each one throws ahead.
+    pub(super) fn render_lights(&self, renderer: &mut Renderer, mine: bool) {
+        if let Some(v) = self.vehicles.driving.map(|v| &self.vehicles.list[v]).filter(|v| mine && v.kind.rolls()) {
+            let (nose, dir) = v.headlight();
+            // The beam runs flush with the road and barely shows on it
+            for (far, radius, power) in [(5.0, 8.0, 2.6), (13.0, 13.0, 2.4)] {
+                renderer.push_point_light(nose + dir * far + Vec3::Y * 1.2, radius, [1.0, 0.95, 0.84], power);
+            }
+        }
         for a in self.allies.allies.iter().filter(|a| a.light && a.is_up() && a.seat.is_none()) {
             let low = 1.0 - 0.3 * a.crouch - 0.65 * a.prone;
             let ahead = a.pos + a.forward_xz() * 3.4;

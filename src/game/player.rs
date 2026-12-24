@@ -51,6 +51,8 @@ pub enum Stance {
 pub struct Player {
     /// Where the feet are while driving a vehicle.
     pub aboard: Option<Vec3>,
+    /// Astride a motorcycle, with both hands on the handlebar.
+    pub riding: bool,
     pub position: Vec2,
     pub velocity: Vec2,
     pub yaw: f32,
@@ -139,6 +141,7 @@ impl Player {
         let ammo = inventory.active_ammo();
         Self {
             aboard: None,
+            riding: false,
             position: Vec2::ZERO,
             velocity: Vec2::ZERO,
             yaw: 0.0,
@@ -191,6 +194,7 @@ impl Player {
 
     pub fn reset(&mut self) {
         self.aboard = None;
+        self.riding = false;
         if self.role.take().is_some() {
             self.outfit = Outfit::Officer;
         }
@@ -292,6 +296,9 @@ impl Player {
     }
 
     pub fn eye_world_pos(&self) -> Vec3 {
+        if self.riding {
+            return self.world_pos() + Vec3::Y * 0.80;
+        }
         self.world_pos() + Vec3::Y * (1.52 - 0.40 * self.crouch - 1.08 * self.prone)
     }
 
@@ -368,6 +375,13 @@ impl Player {
         self.climb = 0.0;
         self.airborne = false;
         self.stance = Stance::Standing;
+    }
+
+    /// Gets into a vehicle, on its feet and with nothing in between.
+    pub fn mount(&mut self, riding: bool) {
+        self.land();
+        (self.crouch, self.prone, self.sights, self.reload_timer) = (0.0, 0.0, 0.0, 0.0);
+        (self.riding, self.muzzle_flash, self.velocity) = (riding, 0.0, Vec2::ZERO);
     }
 
     /// Takes a stance, or stands up again if it is already in it.
@@ -783,13 +797,13 @@ impl Player {
                     stride,
                     phase: self.walk_phase,
                     move_angle: self.velocity.x.atan2(self.velocity.y) - self.yaw,
-                    lean: if self.dash_timer > 0.0 { 0.38 } else { 0.10 * stride },
+                    lean: if self.riding { 0.30 } else if self.dash_timer > 0.0 { 0.38 } else { 0.10 * stride },
                     recoil: self.recoil_kick,
                     reload: self.reload_progress(),
                     death: self.death_progress,
                     weapon,
-                    unarmed: None,
-                    seated: false,
+                    unarmed: self.riding.then_some(0.0),
+                    seated: self.riding,
                     crouch: self.crouch,
                     prone: self.prone,
                     offhand: self.offhand,

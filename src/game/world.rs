@@ -9,6 +9,7 @@ use wiel_engine::spatial::SpatialGrid;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
 use crate::game::ordnance::Ordnance;
+use crate::game::vehicles::{Parked, VehicleKind};
 
 pub mod bigcity;
 mod blackstorm;
@@ -40,6 +41,14 @@ pub struct StaticProp {
     pub blocks_bullets: bool,
     /// Re-submitted every frame with an animated colour (neon signs); skipped by the static loop.
     pub dynamic: bool,
+}
+
+/// Where a parked vehicle comes from.
+#[derive(Copy, Clone, Debug)]
+pub enum Spot {
+    Prop(usize),
+    /// Block of BIG CITY and center of the piece.
+    Street(u16, Vec3),
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -130,6 +139,9 @@ pub struct World {
     pub generated: usize,
     /// Generated props that the editor leaves alone.
     fixed: Vec<bool>,
+    /// Vehicles that somebody drove away, with the lights on their roofs.
+    taken: Vec<(usize, StaticProp)>,
+    taken_sirens: Vec<Siren>,
     /// Prop that the editor is moving: drawn without the cached shadows.
     pub held: Option<usize>,
     /// BIG CITY keeps its buildings and streets here instead of in `props`.
@@ -673,6 +685,8 @@ impl World {
             collider_grid: SpatialGrid::new(cell_for(arena_half_size, 2.0)),
             generated,
             fixed: Vec::new(),
+            taken: Vec::new(),
+            taken_sirens: Vec::new(),
             held: None,
             city: None,
         };
@@ -695,6 +709,69 @@ impl World {
         self.collider_grid.finalize();
         if self.map_id == MapId::EarthOutpost {
             self.grass = scatter_grass(&self.props);
+        }
+    }
+
+    /// Vehicles that can be driven, up to `reach` meters from `p`.
+    pub fn for_each_parked(&self, p: Vec2, reach: f32, mut f: impl FnMut(Parked)) {
+        if let Some(city) = &self.city {
+            return city.for_each_parked(p, reach, f);
+        }
+        for (i, prop) in self.props.iter().enumerate() {
+            let t = &prop.transform;
+            let near = Vec2::new(t.position.x, t.position.z).distance_squared(p) < reach * reach;
+            // Neither the ones that drove away nor those that lie on their side
+            if near && t.scale != Vec3::ZERO && VehicleKind::of(prop.mesh).is_some() && (t.rotation * Vec3::Y).y > 0.95 {
+                let ahead = t.rotation * Vec3::Z;
+                f(Parked { mesh: prop.mesh, pos: t.position, yaw: ahead.x.atan2(ahead.z), scale: t.scale.x, tint: prop.color, spot: Spot::Prop(i) });
+            }
+        }
+    }
+
+    /// Takes a parked vehicle off the map: whoever drives it draws it from now on.
+    pub fn take(&mut self, spot: &Spot) {
+        match *spot {
+            Spot::Prop(i) => {
+                let prop = &mut self.props[i];
+                self.taken.push((i, prop.clone()));
+                (prop.transform.scale, prop.collider) = (Vec3::ZERO, None);
+                let at = prop.transform.position;
+                let mut k = 0;
+                while k < self.sirens.len() {
+                    let s = self.sirens[k].pos;
+                    if Vec2::new(s.x - at.x, s.z - at.z).length() < 3.0 {
+                        self.taken_sirens.push(self.sirens.remove(k));
+                    } else {
+                        k += 1;
+                    }
+                }
+            }
+            Spot::Street(block, center) => {
+                if let Some(city) = &mut self.city {
+                    city.take(block, center);
+                }
+            }
+        }
+    }
+
+    /// Every vehicle back where the map had it.
+    pub fn put_back(&mut self) {
+        for (i, prop) in self.taken.drain(..) {
+            self.props[i] = prop;
+        }
+        self.sirens.append(&mut self.taken_sirens);
+        if let Some(city) = &mut self.city {
+            city.put_back();
+        }
+    }
+
+    /// Loads the blocks around `p` at once.
+    #[cfg(test)]
+    pub fn stream_all(&mut self, p: Vec2) {
+        let eye = Vec3::new(p.x, 2.0, p.y);
+        let view = bigcity::View { eye, focus: eye, player: p, push: 0.0, lens: 1.0, frustum: wiel_engine::math::Frustum::from_view_proj(glam::Mat4::IDENTITY), night: false };
+        for _ in 0..4000 {
+            self.city.as_mut().expect("BIG CITY").stream(&view);
         }
     }
 

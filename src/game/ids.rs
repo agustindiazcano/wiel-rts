@@ -303,7 +303,9 @@ pub enum MeshId {
     Podium = 211,
     WeaponRevolver = 212,
     WeaponSniper = 213,
-    COUNT = 214,
+    Motorcycle = 214,
+    MotorcycleBlack = 215,
+    COUNT = 216,
 }
 
 impl MeshId {
