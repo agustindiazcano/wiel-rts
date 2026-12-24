@@ -1384,9 +1384,9 @@ impl Game {
             if moves && self.looked > LOOK_HOLD && !self.camera.is_command() {
                 self.camera.chase(car.yaw, dt);
             }
-        } else {
-            self.player.position = self.vehicles.push_out(self.player.position, self.player.radius, &self.world);
         }
+        self.world.clear_hulls();
+        self.vehicles.list_hulls(&mut self.world);
         if self.vehicles.has_wheels() {
             self.run_over(dt);
         }
@@ -1528,6 +1528,10 @@ impl Game {
                 renderer.submit_hud_rect(0.34, 0.105, 0.32, 0.040, [0.03, 0.05, 0.07, 0.55]);
                 let _ = write!(text, "ENTER: MANEJAR {name}");
                 draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
+            }
+            if self.player.can_climb(&self.world) {
+                renderer.submit_hud_rect(0.34, 0.148, 0.32, 0.030, [0.03, 0.05, 0.07, 0.55]);
+                draw_text_centered(renderer, "MANTENER ESPACIO: TREPAR", 0.5, 0.155, 0.0066, 0.017, [0.92, 0.92, 0.84, 0.95]);
             }
         }
     }

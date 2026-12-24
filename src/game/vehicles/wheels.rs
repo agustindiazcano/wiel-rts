@@ -57,6 +57,18 @@ impl VehicleKind {
     }
 }
 
+/// Height of a car along its length: trunk, roof and hood. None for what is as flat as its box.
+pub fn profile(mesh: MeshId, scale: f32, z: f32) -> Option<f32> {
+    let [back, rear, front, base] = match mesh {
+        MeshId::Pickup => [-0.42f32, -0.28, 0.50, 1.22],
+        MeshId::Saloon | MeshId::Cab | MeshId::PoliceCruiser | MeshId::Sedan | MeshId::Taxi => [-1.95, -1.15, 0.42, 1.28],
+        _ => return None,
+    };
+    let z = z / scale;
+    let up = ((z - back) / (rear - back)).min((base - z) / (base - front)).clamp(0.0, 1.0);
+    Some((0.99 + 0.53 * up) * scale)
+}
+
 /// Something with wheels that stands in the street, ready to be driven.
 pub struct Parked {
     pub mesh: MeshId,
@@ -80,6 +92,11 @@ impl Vehicle {
 
     pub fn half_width(&self) -> f32 {
         self.spec().body.0
+    }
+
+    /// Model and scale.
+    pub(super) fn model(&self) -> (MeshId, f32) {
+        (self.look.0, self.look.1)
     }
 
     fn from_parked(p: &Parked) -> Option<Self> {

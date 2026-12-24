@@ -12,6 +12,7 @@ use crate::game::allies::{squad_tint, Ally, Kit, Role, STRIKE_TIME};
 use crate::game::munitions::Round;
 use crate::game::soldier::{self, Offhand, Outfit, SoldierPose};
 use crate::game::weapons::{Inventory, WeaponKind};
+use crate::game::world::hull::Owner;
 use crate::game::world::World;
 
 pub struct ShotFired {
@@ -39,6 +40,17 @@ pub struct Drive {
     pub run: bool,
     pub aim: Option<Vec3>,
     pub fire: bool,
+}
+
+/// On the way up an edge.
+#[derive(Copy, Clone, Debug)]
+struct Grab {
+    from: Vec3,
+    to: Vec3,
+    owner: Option<Owner>,
+    /// From 0 to 1, and how much it takes.
+    t: f32,
+    time: f32,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -83,6 +95,14 @@ pub struct Player {
     height: f32,
     climb: f32,
     pub airborne: bool,
+    grab: Option<Grab>,
+    /// Its feet on the hood of a car, under the top of the box that holds it.
+    dip: f32,
+    /// Vehicle under its feet.
+    perch: Option<Owner>,
+    /// Height of the last thing it stood on, and seconds with the jump key down.
+    takeoff: f32,
+    hold: f32,
     pub stance: Stance,
     /// The pose on its way to `stance`.
     crouch: f32,
@@ -130,6 +150,12 @@ impl Player {
     const GRAVITY: f32 = 16.0;
     const JUMP_COST: f32 = 8.0;
     const TUCK: f32 = 0.25;
+    /// How far up it reaches an edge from the ground, and after a jump.
+    const REACH: f32 = 2.9;
+    const JUMP_REACH: f32 = 3.4;
+    /// Seconds with the key down that tell climbing from a jump.
+    const GRAB_HOLD: f32 = 0.16;
+    const CLIMB_COST: f32 = 6.0;
     pub const START_GRENADES: u32 = 3;
     pub const MAX_GRENADES: u32 = 6;
     pub const MELEE_DAMAGE: f32 = 40.0;
@@ -168,6 +194,11 @@ impl Player {
             height: 0.0,
             climb: 0.0,
             airborne: false,
+            grab: None,
+            perch: None,
+            dip: 0.0,
+            takeoff: 0.0,
+            hold: 0.0,
             stance: Stance::Standing,
             crouch: 0.0,
             prone: 0.0,
@@ -290,9 +321,12 @@ impl Player {
     }
 
     pub fn world_pos(&self) -> Vec3 {
-        self.aboard.unwrap_or_else(|| {
-            Vec3::new(self.position.x, terrain_height(self.position.x, self.position.y) + self.height, self.position.y)
-        })
+        self.aboard.unwrap_or_else(|| self.feet() - Vec3::Y * self.dip)
+    }
+
+    /// On top of the box that holds it.
+    fn feet(&self) -> Vec3 {
+        Vec3::new(self.position.x, terrain_height(self.position.x, self.position.y) + self.height, self.position.y)
     }
 
     pub fn eye_world_pos(&self) -> Vec3 {
@@ -374,12 +408,14 @@ impl Player {
         self.height = 0.0;
         self.climb = 0.0;
         self.airborne = false;
+        (self.grab, self.perch) = (None, None);
         self.stance = Stance::Standing;
     }
 
     /// Gets into a vehicle, on its feet and with nothing in between.
     pub fn mount(&mut self, riding: bool) {
         self.land();
+        self.dip = 0.0;
         (self.crouch, self.prone, self.sights, self.reload_timer) = (0.0, 0.0, 0.0, 0.0);
         (self.riding, self.muzzle_flash, self.velocity) = (riding, 0.0, Vec2::ZERO);
     }
@@ -430,38 +466,109 @@ impl Player {
         }
         if !self.airborne && self.stamina >= Self::JUMP_COST {
             self.stamina -= Self::JUMP_COST;
+            self.takeoff = self.feet().y;
             self.climb = Self::JUMP_SPEED;
             self.airborne = true;
         }
     }
 
+    /// Edge in reach toward `dir`: where the feet would end.
+    fn ledge(&self, dir: Vec2, world: &World) -> Option<(Vec3, Option<Owner>)> {
+        let feet = self.feet().y;
+        let high = if self.airborne { self.takeoff + Self::JUMP_REACH } else { feet + Self::REACH };
+        world.ledge(self.position, dir, self.radius, feet + 0.35, high)
+    }
+
+    /// There is something in front that it can climb and would not just step over.
+    pub fn can_climb(&self, world: &World) -> bool {
+        self.alive && self.aboard.is_none() && self.grab.is_none() && !self.airborne && self.ledge(self.forward_xz(), world).is_some()
+    }
+
+    pub fn climbing(&self) -> bool {
+        self.grab.is_some()
+    }
+
+    fn start_climb(&mut self, dir: Vec2, world: &World) {
+        if self.stamina < Self::CLIMB_COST {
+            return;
+        }
+        let Some((to, owner)) = self.ledge(dir, world) else { return };
+        let from = self.feet();
+        self.stamina -= Self::CLIMB_COST;
+        self.grab = Some(Grab { from, to, owner, t: 0.0, time: 0.22 + 0.26 * (to.y - from.y) });
+        self.yaw = dir.x.atan2(dir.y);
+        (self.stance, self.velocity, self.climb, self.airborne) = (Stance::Standing, Vec2::ZERO, 0.0, true);
+        (self.sights, self.reload_timer, self.offhand) = (0.0, 0.0, None);
+    }
+
+    /// Pulls itself up to the edge, and then over it.
+    fn haul(&mut self, dt: f32, mut g: Grab, world: &World) {
+        if let Some(owner) = g.owner {
+            (g.from, g.to) = (world.carried(owner, g.from), world.carried(owner, g.to));
+        }
+        g.t = (g.t + dt / g.time).min(1.0);
+        let ease = |a: f32, b: f32| {
+            let k = ((g.t - a) / (b - a)).clamp(0.0, 1.0);
+            k * k * (3.0 - 2.0 * k)
+        };
+        let (up, over) = (ease(0.0, 0.78), ease(0.55, 1.0));
+        let (from, to) = (Vec2::new(g.from.x, g.from.z), Vec2::new(g.to.x, g.to.z));
+        self.position = from.lerp(to, over);
+        let feet = g.from.y + (g.to.y - g.from.y) * up;
+        self.height = feet - terrain_height(self.position.x, self.position.y);
+        self.crouch = (g.t * std::f32::consts::PI).sin().max(0.0) * over;
+        self.grab = Some(g);
+        if g.t >= 1.0 {
+            let height = self.height;
+            self.land();
+            (self.height, self.perch) = (height, g.owner);
+        }
+    }
+
+    /// The feet follow the shape of a car.
+    fn settle(&mut self, dt: f32, world: &World) {
+        let dip = if self.height > 0.5 { world.dip(self.position, self.feet().y) } else { 0.0 };
+        self.dip += (dip - self.dip) * (1.0 - (-16.0 * dt).exp());
+    }
+
     /// Moves to `next`, over what the feet clear, and lets gravity act.
     fn travel(&mut self, dt: f32, next: Vec2, world: &World) {
+        let mut next = next;
+        // What it stands on may have moved
+        if let Some(owner) = self.perch.take() {
+            let (old, new) = (self.feet(), world.carried(owner, self.feet()));
+            next += Vec2::new(new.x - old.x, new.z - old.z);
+            self.position += Vec2::new(new.x - old.x, new.z - old.z);
+            self.height = new.y - terrain_height(self.position.x, self.position.y);
+        }
         let feet = terrain_height(self.position.x, self.position.y) + self.height;
         if !self.airborne && self.height <= 0.0 {
-            self.position = world.resolve_circle(next, self.radius);
+            self.position = world.leave_hulls(world.resolve_circle(next, self.radius), self.radius, feet);
             return;
         }
         let reach = feet + if self.airborne { Self::TUCK } else { 0.05 };
-        self.position = world.resolve_circle_above(next, self.radius, reach);
+        self.position = world.leave_hulls(world.resolve_circle_above(next, self.radius, reach), self.radius, reach);
         let base = terrain_height(self.position.x, self.position.y);
-        let support = world.support(self.position, reach);
+        let (ground, roof) = (world.support(self.position, reach), world.hull_roof(self.position, reach));
+        let support = roof.map_or(ground, |r| r.1.max(ground));
+        let perch = roof.filter(|r| r.1 >= ground).map(|r| r.0);
         if self.airborne {
             self.climb -= Self::GRAVITY * dt;
             let feet = feet + self.climb * dt;
             if self.climb <= 0.0 && feet <= support {
                 self.land();
-                self.height = support - base;
+                (self.height, self.perch) = (support - base, perch);
             } else {
                 self.height = (feet - base).max(0.0);
             }
         } else if support < feet - 0.05 {
             // Walked off the edge
+            self.takeoff = feet;
             self.airborne = true;
             self.climb = 0.0;
             self.height = (feet - base).max(0.0);
         } else {
-            self.height = support - base;
+            (self.height, self.perch) = (support - base, perch);
         }
     }
 
@@ -589,6 +696,15 @@ impl Player {
         if input.is_key_just_pressed(KeyCode::Space) && drive.is_none() {
             self.jump();
         }
+        self.hold = if input.is_key_down(KeyCode::Space) && drive.is_none() { self.hold + dt } else { 0.0 };
+        if self.hold > Self::GRAB_HOLD && self.grab.is_none() {
+            self.start_climb(if has_move { move_input } else { self.forward_xz() }, world);
+        }
+        if let Some(g) = self.grab {
+            self.haul(dt, g, world);
+            self.settle(dt, world);
+            return None;
+        }
 
         // Tactical dash (T, which rebuilds the experiment in the labs)
         if input.is_key_just_pressed(KeyCode::KeyT)
@@ -640,6 +756,7 @@ impl Player {
         }
 
         self.travel(dt, self.position + self.velocity * dt, world);
+        self.settle(dt, world);
 
         let speed = self.velocity.length();
         if self.airborne {
@@ -746,7 +863,7 @@ impl Player {
         let fps = camera.is_fps();
         let run = (self.velocity.length() / Self::WALK_SPEED).clamp(0.0, 1.35);
         // In the air one knee stays up
-        let stride = if self.airborne && !fps { 0.9 } else { run };
+        let stride = if self.climbing() { 0.5 } else if self.airborne && !fps { 0.9 } else { run };
 
         let weapon_mat = if fps {
             if !self.alive {
@@ -802,7 +919,8 @@ impl Player {
                     reload: self.reload_progress(),
                     death: self.death_progress,
                     weapon,
-                    unarmed: self.riding.then_some(0.0),
+                    // Hands up to the edge, and down again to push on it
+                    unarmed: if let Some(g) = self.grab { Some((1.5 - 1.7 * g.t).clamp(0.0, 1.0)) } else { self.riding.then_some(0.0) },
                     seated: self.riding,
                     crouch: self.crouch,
                     prone: self.prone,
@@ -899,6 +1017,76 @@ mod tests {
         }
         assert!(p.position.x < lane.min.x, "stopped at {}", p.position);
         assert_eq!(p.height, 0.0);
+    }
+
+    /// Walks toward `dir` with the jump key down until it stands on something, or time runs out.
+    fn scale(p: &mut Player, world: &World, dir: Vec2) -> f32 {
+        let (mut camera, mut input) = (TacticalCamera::new(1.6), InputState::new());
+        camera.yaw = dir.x.atan2(dir.y) + std::f32::consts::PI;
+        p.yaw = dir.x.atan2(dir.y);
+        input.handle_key(KeyCode::KeyW, true);
+        input.handle_key(KeyCode::Space, true);
+        for _ in 0..150 {
+            p.update(DT, &input, &camera, world, None, None);
+            input.end_frame();
+            if !p.airborne && p.height > 0.3 {
+                break;
+            }
+        }
+        p.height
+    }
+
+    #[test]
+    fn holding_the_jump_key_climbs_what_is_in_reach() {
+        let (mut world, _, mut p) = street();
+        world.props.clear();
+        let mut put = |x: f32, high: f32| {
+            let size = Vec3::new(3.0, high, 3.0);
+            crate::game::world::push_prop(&mut world.props, MeshId::Crate, Vec2::new(x, 0.0), 0.0, Vec3::ONE, [1.0; 4], Some(size), true);
+        };
+        let heights = [0.9f32, 1.6, 2.6, 3.2, 3.9];
+        heights.iter().enumerate().for_each(|(k, &h)| put(k as f32 * 10.0, h));
+        world.index_colliders();
+        for (k, h) in heights.into_iter().enumerate() {
+            p.land();
+            (p.position, p.stamina) = (Vec2::new(k as f32 * 10.0, -3.0), 100.0);
+            let top = scale(&mut p, &world, Vec2::Y);
+            assert!((top - if h > 3.5 { 0.0 } else { h }).abs() < 0.02, "{h} m: it stands at {top}");
+        }
+        // Without holding the key a jump does not get there
+        p.land();
+        p.position = Vec2::new(20.0, -3.0);
+        let camera = TacticalCamera::new(1.6);
+        p.jump();
+        (0..90).for_each(|_| walk(&mut p, &world, &camera, Vec2::Y));
+        assert!(p.height == 0.0 && p.position.y < -1.4);
+    }
+
+    #[test]
+    fn a_car_carries_whoever_stands_on_its_roof() {
+        use crate::game::world::hull::Hull;
+        let (mut world, camera, mut p) = street();
+        world.props.clear();
+        world.index_colliders();
+        let place = |world: &mut World, k: f32| {
+            world.clear_hulls();
+            world.add_hull(Hull::new(Owner::Traffic(3), Vec3::new(k * 0.1, 0.0, 0.0), k * 0.01, (1.0, -2.6, 2.6), 1.5, Vec2::X * 6.0));
+        };
+        place(&mut world, 0.0);
+        p.position = Vec2::new(0.0, -4.5);
+        assert!((scale(&mut p, &world, Vec2::Y) - 1.5).abs() < 0.02 && p.perch.is_some());
+        let near = p.position.length();
+        for k in 1..100 {
+            place(&mut world, k as f32);
+            p.update(DT, &InputState::new(), &camera, &world, None, None);
+        }
+        assert!((p.position.distance(Vec2::new(9.9, 0.0)) - near).abs() < 0.3, "left behind at {}", p.position);
+        assert!((p.height - 1.5).abs() < 0.02);
+        // And whoever is on the ground is pushed aside
+        p.land();
+        p.position = Vec2::new(9.9, 0.0);
+        p.update(DT, &InputState::new(), &camera, &world, None, None);
+        assert!(world.hulls[0].gap(p.position) > 0.4);
     }
 
     #[test]

@@ -17,11 +17,12 @@ use crate::game::allies::{AllyManager, Ride};
 use crate::game::effects::Effects;
 use crate::game::insertion::{draw_helicopter, rotor_wash};
 use crate::game::sea_route;
+use crate::game::world::hull::{Hull, Owner};
 use crate::game::world::World;
 
 mod streets;
 mod wheels;
-pub use wheels::{parked, Parked};
+pub use wheels::{parked, profile, Parked};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum VehicleKind {
@@ -800,6 +801,13 @@ impl Vehicles {
             }
         }
         p
+    }
+
+    /// Boxes of all of them, for who walks around or stands on top.
+    pub fn list_hulls(&self, world: &mut World) {
+        for (i, v) in self.list.iter().enumerate().filter(|(_, v)| v.kind != VehicleKind::Boat) {
+            world.add_hull(Hull::new(Owner::Vehicle(i), v.pos, v.yaw, v.spec().body, v.roof(), Vec2::new(v.vel.x, v.vel.z)).shaped(v.model()));
+        }
     }
 
     /// Position, loudness and pitch of the running engine closest to `ear`.

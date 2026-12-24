@@ -22,6 +22,7 @@ mod water_lab;
 mod city;
 mod wallstreet;
 mod edit;
+pub mod hull;
 pub mod refinery;
 
 pub use blackstorm::MACHINE_CITY_Z;
@@ -146,6 +147,9 @@ pub struct World {
     pub held: Option<usize>,
     /// BIG CITY keeps its buildings and streets here instead of in `props`.
     pub city: Option<Box<bigcity::City>>,
+    /// What drives around, this frame and the one before.
+    pub hulls: Vec<hull::Hull>,
+    old_hulls: Vec<hull::Hull>,
 }
 
 /// Landing pad of the dropship on LV-426 (ship nose points to -Z, ramp opens toward +Z / the hive).
@@ -689,6 +693,8 @@ impl World {
             taken_sirens: Vec::new(),
             held: None,
             city: None,
+            hulls: Vec::with_capacity(hull::MOST),
+            old_hulls: Vec::with_capacity(hull::MOST),
         };
         world.index_colliders();
         world
@@ -1057,7 +1063,7 @@ pub fn cell_for(arena_half_size: f32, min: f32) -> f32 {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn push_prop(
+pub(crate) fn push_prop(
     props: &mut Vec<StaticProp>,
     mesh: MeshId,
     xz: Vec2,
