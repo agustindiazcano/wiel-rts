@@ -26,6 +26,7 @@ mod far;
 #[cfg(test)]
 mod lod_tests;
 mod officer;
+mod passerby;
 mod props;
 pub mod refinery;
 pub mod soldier;
@@ -113,6 +114,18 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::Ambulance as usize => tag_material(city::ambulance(), MAT_PAINT),
         i if i == MeshId::StreetLamp as usize => tag_material(city::street_lamp(), MAT_PAINT),
         i if i == MeshId::TrafficLight as usize => tag_material(city::traffic_light(), MAT_PAINT),
+        i if i == MeshId::CivicTorso as usize => passerby::torso(),
+        i if i == MeshId::CivicCoat as usize => passerby::coat(),
+        i if i == MeshId::CivicHips as usize => passerby::hips(),
+        i if i == MeshId::CivicHead as usize => passerby::head(),
+        i if i == MeshId::CivicHairShort as usize => passerby::hair_short(),
+        i if i == MeshId::CivicHairLong as usize => passerby::hair_long(),
+        i if i == MeshId::CivicCap as usize => passerby::cap(),
+        i if i == MeshId::CivicUpperArm as usize => passerby::upper_arm(),
+        i if i == MeshId::CivicForearm as usize => passerby::forearm(),
+        i if i == MeshId::CivicHand as usize => passerby::hand(),
+        i if i == MeshId::CivicThigh as usize => passerby::thigh(),
+        i if i == MeshId::CivicShin as usize => passerby::shin(),
         i if i == MeshId::TrafficPost as usize => tag_material(city::traffic_post(), MAT_PAINT),
         i if i == MeshId::CityStairs as usize => tag_material(city::city_stairs(), MAT_PLAIN),
         i if i == MeshId::Barrier as usize => tag_material(city::barrier(), MAT_PAINT),

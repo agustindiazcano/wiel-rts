@@ -5,6 +5,7 @@ pub mod ballistics;
 pub mod blackstorm;
 pub mod cinematic;
 pub mod civilians;
+pub mod crowd;
 pub mod traffic;
 pub mod console;
 pub mod content;
@@ -84,7 +85,11 @@ enum Victim {
     Player,
     Ally(usize),
     Civilian(usize),
+    Passerby(usize),
 }
+
+/// How far people run from a shot.
+const SHOT_ALARM: f32 = 32.0;
 
 pub struct Game {
     pub world: World,
@@ -93,6 +98,7 @@ pub struct Game {
     pub drones: Drones,
     pub civilians: Civilians,
     pub traffic: traffic::Traffic,
+    pub crowd: crowd::Crowd,
     pub outbreak: Outbreak,
     nav: Nav,
     pub zombies: ZombieManager,
@@ -220,6 +226,7 @@ impl Game {
             drones: Drones::default(),
             civilians: Civilians::default(),
             traffic: traffic::Traffic::default(),
+            crowd: crowd::Crowd::default(),
             outbreak: Outbreak::new(),
             zombies,
             effects: Effects::new(),
@@ -561,6 +568,7 @@ impl Game {
         self.effects.acid_blood = self.world.map_id == MapId::AlienHive;
         self.civilians.list.clear();
         self.traffic.reset(self.world.city.is_some());
+        self.crowd.reset(self.world.city.is_some());
         self.world.hulls.clear();
         self.outbreak = Outbreak::new();
         self.cinematic.settle();
@@ -991,6 +999,7 @@ impl Game {
             }
             let weapon = self.player.inventory.active;
             self.sound.gunshot(weapon, shot.muzzle);
+            self.crowd.alarm(Vec2::new(shot.muzzle.x, shot.muzzle.z), SHOT_ALARM);
 
             if let Some(round) = shot.round {
                 // From the hip it drops where the cursor points; in first person it follows the view.
@@ -1074,6 +1083,7 @@ impl Game {
         for i in 0..self.ally_shots_buf.len() {
             let s = self.ally_shots_buf[i];
             self.sound.gunshot(s.weapon, s.muzzle);
+            self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
             self.fire_bullet(s.muzzle, s.muzzle, s.dir, s.range, s.damage);
         }
 
@@ -1092,6 +1102,7 @@ impl Game {
             self.effects.spawn_enemy_tracer(s.muzzle, s.end);
             self.effects.spawn_muzzle_flash(s.muzzle, Vec2::new(s.end.x - s.muzzle.x, s.end.z - s.muzzle.z).normalize_or(Vec2::Y));
             self.sound.gunshot(WeaponKind::AssaultRifle, s.muzzle);
+            self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
         }
         let mut dmg_taken = 0.0;
         for i in 0..self.bites.len() {
@@ -1102,6 +1113,15 @@ impl Game {
                     let p = self.civilians.list[k].pos;
                     let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 1.1, p.y);
                     let died = self.civilians.hurt(k, bite.damage);
+                    self.effects.spawn_human_blood(at, Vec2::Y, died);
+                    if died {
+                        self.sound.play(Sfx::Hurt, at);
+                    }
+                }
+                Victim::Passerby(k) => {
+                    let p = self.crowd.list[k].pos;
+                    let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 1.1, p.y);
+                    let died = self.crowd.hurt(k, bite.damage);
                     self.effects.spawn_human_blood(at, Vec2::Y, died);
                     if died {
                         self.sound.play(Sfx::Hurt, at);
@@ -1246,6 +1266,7 @@ impl Game {
         self.insertion.render(renderer);
         self.vehicles.render(renderer);
         self.traffic.render(renderer, self.camera.eye_position());
+        self.crowd.render(renderer);
         if !self.assault.active {
             self.jets.render(renderer);
         }
@@ -1342,9 +1363,13 @@ impl Game {
     /// X gets in and out of a vehicle, Z calls the squad aboard or sends it out, and the movement
     /// keys drive.
     fn update_vehicles(&mut self, dt: f32) {
-        if self.vehicles.list.is_empty() {
-            return;
+        if !self.vehicles.list.is_empty() {
+            self.drive_vehicles(dt);
         }
+        self.update_streets(dt);
+    }
+
+    fn drive_vehicles(&mut self, dt: f32) {
         if self.input.is_key_just_pressed(KeyCode::KeyX) && self.player.alive && !self.commands_postures() {
             self.board_or_leave();
         }
@@ -1391,6 +1416,10 @@ impl Game {
                 self.camera.chase(car.yaw, dt);
             }
         }
+    }
+
+    /// Traffic and people of BIG CITY, and the hulls of everything that drives.
+    fn update_streets(&mut self, dt: f32) {
         self.list_people();
         let focus = if self.camera.is_command() { self.camera.target } else { self.player.world_pos() };
         self.traffic.update(dt, Vec2::new(focus.x, focus.z), &self.world);
@@ -1401,6 +1430,12 @@ impl Game {
         self.world.clear_hulls();
         self.vehicles.list_hulls(&mut self.world);
         self.traffic.list_hulls(&mut self.world);
+        if self.crowd.on {
+            let crowd = &mut self.crowd;
+            self.zombies.for_each_alive(|p, _| crowd.alarm(p, 13.0));
+            let on_foot = if self.player.aboard.is_none() { self.player.position } else { Vec2::INFINITY };
+            crowd.update(dt, Vec2::new(focus.x, focus.z), on_foot, self.traffic.time, &self.world);
+        }
         if self.vehicles.has_wheels() {
             self.run_over(dt);
         }
@@ -1415,6 +1450,7 @@ impl Game {
             people.push(self.player.position);
         }
         people.extend(self.allies.allies.iter().filter(|a| a.seat.is_none()).map(|a| a.pos));
+        people.extend(self.crowd.list.iter().filter(|c| c.alive()).map(|c| c.pos));
     }
 
     fn board_or_leave(&mut self) {
@@ -1462,6 +1498,9 @@ impl Game {
             if let Some((_, k)) = self.traffic.at_hand(at, reach.min(PARKED_REACH)) {
                 let car = self.traffic.cars[k].parked(k);
                 self.traffic.take(k);
+                // Its driver gets out on the other side.
+                let away = (Vec2::new(car.pos.x, car.pos.z) - at).normalize_or(Vec2::X);
+                self.crowd.driver(Vec2::new(car.pos.x, car.pos.z) + away * 1.9, at);
                 return self.vehicles.take(&car, &mut self.world, &self.allies);
             }
             let car = vehicles::parked(&self.world, at, reach)?;
@@ -1599,6 +1638,11 @@ impl Game {
             self.prey.push(Prey { pos: c.pos, radius: civilians::RADIUS, exposure: 1.0 });
             self.victims.push(Victim::Civilian(i));
         }
+        // Only a few: each one costs a field of paths.
+        for (i, pos) in self.crowd.exposed(self.player.position, 30.0).take(8) {
+            self.prey.push(Prey { pos, radius: crowd::RADIUS, exposure: 1.0 });
+            self.victims.push(Victim::Passerby(i));
+        }
     }
 
     /// LV-2: calm in the warehouse, then the sirens, then what was in the containers.
@@ -1691,6 +1735,7 @@ impl Game {
 
     fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.lab.blast(at);
+        self.crowd.alarm(Vec2::new(at.x, at.z), SHOT_ALARM * 1.5);
         if self.flak.blast(at, radius + 1.5) > 0 {
             self.ordnance.explosion(at, 1.4);
             self.player.add_reward(80, 60);
@@ -3036,6 +3081,40 @@ mod editor_tests {
             let car = game.vehicles.list[0].pos;
             assert!(eye.y > car.y + 1.0 && eye.distance(car) > 2.0, "camera in the vehicle: {eye}");
         }
+    }
+
+    /// The whole game, without a vehicle of its own: the first version only moved the traffic at the wheel.
+    #[test]
+    fn the_city_lives_on_its_own_and_a_car_can_be_taken() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::BigCity);
+        game.god_mode = true;
+        game.skip_cinematic();
+        for _ in 0..3000 {
+            game.step(0.033, 1280.0, 720.0);
+            if !game.cinematic_active() {
+                break;
+            }
+        }
+        assert!(game.vehicles.list.is_empty());
+        let (mut driven, mut walked) = (0.0, 0.0);
+        for _ in 0..900 {
+            let at = game.crowd.list.first().map(|c| c.pos);
+            game.step(0.033, 1280.0, 720.0);
+            driven += game.traffic.cars.iter().map(|c| c.speed * 0.033).sum::<f32>();
+            walked += at.zip(game.crowd.list.first()).map_or(0.0, |(a, c)| a.distance(c.pos).min(0.3));
+        }
+        println!("cars went {driven:.0} m in 30 s, one person {walked:.0} m");
+        assert!(driven > 1200.0 && walked > 5.0);
+        let cars = game.traffic.cars.len();
+        let k = (0..cars).find(|&k| game.traffic.cars[k].speed < 1.0).expect("nobody waits at a light");
+        let c = game.traffic.cars[k].clone();
+        game.player.position = c.pos + Vec2::new(c.yaw.cos(), -c.yaw.sin()) * 1.9;
+        press(&mut game, KeyCode::Enter);
+        assert!(game.vehicles.driving.is_some(), "the car was not taken");
+        assert!(game.crowd.exposed(c.pos, 5.0).next().is_some(), "its driver is gone");
+        game.switch_map(MapId::EarthOutpost);
+        assert!(game.traffic.cars.is_empty() && game.crowd.list.is_empty() && game.world.hulls.is_empty());
     }
 
     #[test]

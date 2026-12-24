@@ -1,27 +1,35 @@
-# Traffic of BIG CITY: a street, a crossing with its lights, and an ordered car among the rest.
+# Traffic and people of BIG CITY: a crossing with its lights, a sidewalk up close, from above, at night and after a shot.
 fixeddt 0.0166
 god on
 map bigcity
 skip
 tod day
-wait 6
-cam pose 14 9 118 34 1 88
+order 60 128
+wait 8
+hud off
+cam pose 27 7 124 36 1 84
 screenshot sandbox/out/traffic_1_crossing.png
-wait 5
+wait 6
 screenshot sandbox/out/traffic_2_later.png
-cam pose 34 3 60 34 1 100
-wait 1
-screenshot sandbox/out/traffic_3_street.png
-cam pose 32 70 130 32 0 80
+cam pose 41.2 1.9 118 41.2 1.2 90
 wait 2
+screenshot sandbox/out/traffic_3_sidewalk.png
+cam pose 32 60 118 32 0 90
+wait 3
 screenshot sandbox/out/traffic_4_above.png
 tod night
+cam pose 27 5 124 36 2 84
 wait 2
-cam pose 26 4 122 36 2 90
-wait 1
 screenshot sandbox/out/traffic_5_night.png
 tod day
 gfx photoreal
-wait 4
+wait 3
 screenshot sandbox/out/traffic_6_photoreal.png
+cam pose 41.2 1.9 118 41.2 1.2 90
+fire
+wait 2
+screenshot sandbox/out/traffic_7_scared.png
+wait 3
+cam pose 23 1.9 112 23 1.2 84
+screenshot sandbox/out/traffic_8_other_side.png
 quit

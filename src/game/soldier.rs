@@ -407,6 +407,53 @@ pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
     s.weapon
 }
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Hair {
+    None,
+    Short,
+    Long,
+    Cap,
+}
+
+/// Looks of somebody of the city: the colors of each part and what it wears.
+#[derive(Copy, Clone, Debug)]
+pub struct Look {
+    pub shirt: [f32; 4],
+    pub trousers: [f32; 4],
+    pub skin: [f32; 4],
+    pub hair: [f32; 4],
+    pub cut: Hair,
+    pub coat: bool,
+    pub sleeves: bool,
+    /// 1 is as tall as a marine.
+    pub height: f32,
+}
+
+/// Somebody in plain clothes, with the skeleton of a soldier.
+pub fn submit_passerby(renderer: &mut Renderer, p: &SoldierPose, look: &Look) {
+    // Without a vest the arms hang closer
+    let s = pose(p, &Frame { shoulder: Vec3::new(0.176, 0.430, -0.005), ..FRAME });
+    let size = Mat4::from_translation(p.ground) * Mat4::from_scale(Vec3::splat(look.height)) * Mat4::from_translation(-p.ground);
+    let center = p.ground + Vec3::new(0.0, 0.9, 0.0);
+    let mut part = |mesh: MeshId, m: Mat4, tint: [f32; 4]| renderer.submit(mesh, InstanceRaw::new(size * m, tint), center, CULL_RADIUS);
+    part(if look.coat { MeshId::CivicCoat } else { MeshId::CivicTorso }, s.body, look.shirt);
+    part(MeshId::CivicHips, s.pelvis, look.trousers);
+    part(MeshId::CivicHead, s.head, look.skin);
+    match look.cut {
+        Hair::None => {}
+        Hair::Short => part(MeshId::CivicHairShort, s.head, look.hair),
+        Hair::Long => part(MeshId::CivicHairLong, s.head, look.hair),
+        Hair::Cap => part(MeshId::CivicCap, s.head, look.trousers),
+    }
+    for k in 0..2 {
+        part(MeshId::CivicUpperArm, s.arms[2 * k], look.shirt);
+        part(MeshId::CivicForearm, s.arms[2 * k + 1], if look.sleeves { look.shirt } else { look.skin });
+        part(MeshId::CivicHand, s.arms[2 * k + 1], look.skin);
+        part(MeshId::CivicThigh, s.legs[2 * k], look.trousers);
+        part(MeshId::CivicShin, s.legs[2 * k + 1], look.trousers);
+    }
+}
+
 /// First-person arms and weapon. `view` maps (-right, up, forward) eye space to world space and
 /// `weapon_local` places the weapon in that same space.
 #[allow(clippy::too_many_arguments)]

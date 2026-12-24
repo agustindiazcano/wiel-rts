@@ -40,6 +40,7 @@ commands (one per line, '#' comments):
   tod day|sunset|night         time of day
   cam tactical|fps             camera mode
   cam prop crate|spire|egg|tree|sandbag|barrel|ruinwall N   frame map prop N (zero-based)
+  cam person N                 frame somebody of BIG CITY
   cam hostile N                frame live hostile N (zero-based)
   cam pose EX EY EZ TX TY TZ   lock camera at eye E looking at T
   cam lens FOV_DEG NEAR        field of view and near plane (default 45 0.5)
@@ -73,7 +74,7 @@ commands (one per line, '#' comments):
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
-  traffic N|off                cars of BIG CITY
+  traffic N|off | crowd N|off  cars and people of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
   light on|off [squad] | goggles off|night|thermal | bodycam next|off
   zoom 1|2                     zoom of the sniper rifle
@@ -462,6 +463,10 @@ impl DebugConsole {
                         println!("[console] no such prop");
                     }
                 }
+                Some("person") => match parts.get(2).and_then(|v| v.parse().ok()).and_then(|k| game.crowd.portrait(k)) {
+                    Some(pose) => game.camera.cinematic = Some(pose),
+                    None => println!("[console] nobody there"),
+                },
                 Some("hostile") => {
                     match parts.get(2).and_then(|v| v.parse().ok()).and_then(|i| game.zombies.portrait(i)) {
                         Some(pose) => game.camera.cinematic = Some(pose),
@@ -665,6 +670,10 @@ impl DebugConsole {
             "traffic" => {
                 game.traffic.wanted = num(1).map_or(0, |n| n as usize).min(crate::game::traffic::CARS * 2);
                 println!("[console] traffic {}", game.traffic.wanted);
+            }
+            "crowd" => {
+                game.crowd.wanted = num(1).map_or(0, |n| n as usize).min(crate::game::crowd::PEOPLE * 2);
+                println!("[console] crowd {}", game.crowd.wanted);
             }
             "gold" => game.player.gold = num(1).unwrap_or(1000.0) as u32,
             "weapon" => {

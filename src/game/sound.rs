@@ -281,6 +281,8 @@ impl Game {
             sound.set_loop_at(Loop::Engine, at, 1.3 * thrust * level, 85.0, 1.55);
         } else if let Some((at, gain, pitch)) = self.vehicles.engine(sound.listener) {
             sound.set_loop_at(Loop::Engine, at, gain * level, 24.0, pitch);
+        } else if let Some((at, gain, pitch)) = self.traffic.engine(sound.listener) {
+            sound.set_loop_at(Loop::Engine, at, gain * level, 9.0, pitch);
         } else if self.cinematic.active || lv2 {
             sound.set_loop_at(Loop::Engine, ship, 1.1 * thrust * level, 30.0, 0.8 + 0.3 * thrust);
         } else {

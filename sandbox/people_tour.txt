@@ -1,0 +1,36 @@
+# People of BIG CITY one by one, and the driver of a motorcycle.
+fixeddt 0.0166
+god on
+map bigcity
+skip
+hud off
+tod day
+wait 5
+cam person 0
+frames 1
+screenshot sandbox/out/people_0.png
+cam person 3
+frames 1
+screenshot sandbox/out/people_1.png
+cam person 6
+frames 1
+screenshot sandbox/out/people_2.png
+cam person 9
+frames 1
+screenshot sandbox/out/people_3.png
+cam person 12
+frames 1
+screenshot sandbox/out/people_4.png
+cam person 15
+frames 1
+screenshot sandbox/out/people_5.png
+cam person 18
+frames 1
+screenshot sandbox/out/people_6.png
+cam person 21
+frames 1
+screenshot sandbox/out/people_7.png
+cam person 24
+frames 1
+screenshot sandbox/out/people_8.png
+quit

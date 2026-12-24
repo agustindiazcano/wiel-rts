@@ -6,9 +6,11 @@ use glam::{Mat4, Vec2, Vec3};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
+use crate::game::crowd::{dress, empty_handed};
 use crate::game::ids::MeshId;
 use crate::game::models::bigcity::BLOCK;
 use crate::game::models::terrain_height;
+use crate::game::soldier::{submit_passerby, Look, SoldierPose};
 use crate::game::vehicles::streets::{neighbours, point, road_half, Node};
 use crate::game::vehicles::{Parked, VehicleKind};
 use crate::game::world::hull::{Hull, Owner};
@@ -47,6 +49,17 @@ pub fn green(time: f32, from: Node, to: Node) -> f32 {
     let t = (time + (to.0 * 7 + to.1 * 13) as f32 * 2.3).rem_euclid(ways as f32 * SHARE);
     let mine = t - k as f32 * SHARE;
     if (0.0..GREEN).contains(&mine) { GREEN - mine } else { 0.0 }
+}
+
+/// Seconds until the cars that come to `to` from `from` have a green light; 0 while they have it.
+pub fn until_green(time: f32, from: Node, to: Node) -> f32 {
+    if green(time, from, to) > 0.0 {
+        return 0.0;
+    }
+    let ways = neighbours(to).count().max(1) as f32;
+    let k = neighbours(to).position(|n| n == from).unwrap_or(0) as f32;
+    let t = time + (to.0 * 7 + to.1 * 13) as f32 * 2.3;
+    (k * SHARE - t).rem_euclid(ways * SHARE)
 }
 
 /// Curve through a crossing.
@@ -90,10 +103,14 @@ pub struct Car {
     pub pos: Vec2,
     pub yaw: f32,
     braking: bool,
+    /// Who rides it, when it is a motorcycle.
+    rider: Look,
     /// Seconds behind something that does not move, and seconds that it stays stopped after a crash.
     waiting: f32,
     /// Stopped for a light, or behind somebody who is.
     queued: bool,
+    /// Seconds at the line of a light that is green.
+    held: f32,
     hurt: f32,
     /// Pushed off its way by a crash.
     slip: Vec2,
@@ -255,9 +272,10 @@ impl Traffic {
         };
         let Some((body, top)) = VehicleKind::of(mesh).map(|k| k.shape()) else { return };
         self.count += 1;
+        let rider = dress(&mut self.rng);
         let mut car = Car {
             id: self.count, mesh, scale, tint, body, top, from, to, next, s: 0.0, bend: None, speed: CRUISE * 0.7, shift: 0.0, aside: 0.0,
-            pos: Vec2::ZERO, yaw: 0.0, braking: false, waiting: 0.0, queued: false, hurt: 0.0, slip: Vec2::ZERO,
+            pos: Vec2::ZERO, yaw: 0.0, braking: false, rider, waiting: 0.0, queued: false, held: 0.0, hurt: 0.0, slip: Vec2::ZERO,
         };
         let start = road_half(from, from, to) + 2.0;
         car.s = self.rng.gen_range(start..car.line() - 1.0);
@@ -298,7 +316,9 @@ impl Traffic {
         let entry = c.entry();
         let ahead = (point(c.next) - point(c.to)) / BLOCK;
         let full = self.close.iter().any(|h| h.vel.length_squared() < 2.0 && h.gap(entry + ahead * 3.0) < 3.4);
-        green(self.time, c.from, c.to) > 0.6 && clear && !full
+        // Nor in the middle of people who stand on the crossing.
+        let folk = c.way_through().is_some_and(|b| (0..=8).any(|k| self.folk.iter().any(|q| q.distance_squared(b.at(k as f32 / 8.0)) < 3.0)));
+        green(self.time, c.from, c.to) > 0.6 && clear && !full && !folk
     }
 
     /// Distance to the first thing on the way of a car, and how fast it goes the same way.
@@ -336,6 +356,31 @@ impl Traffic {
             s += 1.6;
         }
         true
+    }
+
+    /// Leaves a crossing by a street that nobody blocks, from where the car is.
+    fn turn_off(&self, c: &mut Car) {
+        let ahead = Vec2::new(c.yaw.sin(), c.yaw.cos());
+        for next in neighbours(c.to).filter(|&n| n != c.from && n != c.next) {
+            let mut other = c.clone();
+            other.next = next;
+            let (a, e) = (c.pos, other.entry());
+            let along = (e - a).dot(ahead);
+            // Not with the wheels turned all the way
+            if along < 3.0 {
+                continue;
+            }
+            let corner = if other.turning() { a + ahead * along } else { (a + e) * 0.5 };
+            let bend = Bend { p: [a, corner, e], t: 0.0 };
+            let free = (0..=10).all(|k| {
+                let p = bend.at(k as f32 / 10.0);
+                self.folk.iter().all(|q| q.distance_squared(p) > 3.2) && self.close.iter().all(|h| h.gap(p) > c.body.0 + 0.3)
+            });
+            if free {
+                (c.next, c.bend, c.slip) = (next, Some(bend), Vec2::ZERO);
+                return;
+            }
+        }
     }
 
     fn drive(&mut self, i: usize, dt: f32, world: &World) {
@@ -377,12 +422,28 @@ impl Traffic {
         let bend_speed = if c.turning() { 5.0 } else { 9.0 };
         let mut stop = f32::MAX;
         match c.bend {
-            Some(_) => want = want.min(bend_speed),
+            Some(_) => {
+                want = want.min(bend_speed);
+                // Somebody stands on the crossing and does not move: out by another street
+                c.held = if c.speed < 0.2 && gap < 4.0 { c.held + dt } else { 0.0 };
+                if c.held > 4.0 {
+                    c.held = 2.0;
+                    self.turn_off(&mut c);
+                }
+            }
             None => {
                 let left = line - c.s;
                 want = want.min(slow(bend_speed, left));
                 if left < 45.0 && !self.may_enter(i) {
                     stop = left - c.body.2;
+                    if left < c.body.2 + 2.0 && green(self.time, c.from, c.to) > 0.6 {
+                        c.held += dt;
+                        // Somebody stays in the way: another way out of the crossing
+                        if c.held > 3.0 {
+                            c.held = 0.0;
+                            c.next = Self::choose(&mut self.rng, c.from, c.to);
+                        }
+                    }
                 }
             }
         }
@@ -494,6 +555,10 @@ impl Traffic {
             let p = c.parked(0);
             let m = Mat4::from_scale_rotation_translation(Vec3::splat(c.scale), glam::Quat::from_rotation_y(c.yaw), p.pos);
             renderer.submit(c.mesh, InstanceRaw::new(m, c.tint), p.pos + Vec3::Y * 0.8, c.body.2 + 1.0);
+            if c.is_motorcycle() {
+                let seat = glam::Quat::from_rotation_y(c.yaw) * Vec3::new(0.0, 0.80, -0.14);
+                submit_passerby(renderer, &SoldierPose { ground: p.pos + seat, seated: true, ..empty_handed(c.yaw, 0.0) }, &c.rider);
+            }
             if c.braking {
                 crate::game::vehicles::draw_tail_lamps(renderer, c.mesh, &m);
             }
@@ -643,7 +708,7 @@ mod tests {
         assert!(t.cars[0].speed < 0.05 && t.cars[0].pos.distance(somebody) < 9.0);
         world.people.clear();
 
-        let mut place = |t: &mut Traffic| {
+        let place = |t: &mut Traffic| {
             let c = &mut t.cars[0];
             (c.from, c.to, c.next, c.bend) = ((7, 8), (7, 7), (7, 6), None);
             (c.s, c.speed, c.waiting) = (11.0, 6.0, 0.0);

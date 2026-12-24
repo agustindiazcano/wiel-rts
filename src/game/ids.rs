@@ -307,7 +307,20 @@ pub enum MeshId {
     MotorcycleBlack = 215,
     /// Traffic light whose lamps the game draws.
     TrafficPost = 216,
-    COUNT = 217,
+    /// Parts of the people of BIG CITY.
+    CivicTorso = 217,
+    CivicCoat = 218,
+    CivicHips = 219,
+    CivicHead = 220,
+    CivicHairShort = 221,
+    CivicHairLong = 222,
+    CivicCap = 223,
+    CivicUpperArm = 224,
+    CivicForearm = 225,
+    CivicHand = 226,
+    CivicThigh = 227,
+    CivicShin = 228,
+    COUNT = 229,
 }
 
 impl MeshId {
