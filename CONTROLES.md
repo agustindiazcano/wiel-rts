@@ -102,6 +102,19 @@ Con varios elegidos, `Enter` te da el control de uno y los demás van con vos; l
 
 Con un click derecho, los soldados agachados o cuerpo a tierra avanzan en esa postura. Se paran solos si se los llama de vuelta (`G`), si suben a un vehículo o si van a curar a alguien.
 
+## Autos, camiones y motos (BIG CITY, WALL STREET y NEON SQUARE)
+| Acción | Control |
+|---|---|
+| Subir a un vehículo estacionado, o bajar cuando está parado | `Enter` (sin soldados elegidos) |
+| Acelerar / frenar y retroceder | `W` / `S` o flechas |
+| Doblar | `A` / `D` o flechas |
+| Freno a fondo | `Espacio` |
+| Luces | `L` |
+| Embarcar o desembarcar la escuadra | `Z` |
+| Cámara sobre el capó o el manubrio | `C` |
+
+Atropellar lastima, según la velocidad. Adentro de un auto te siguen pudiendo pegar, pero menos que en una moto. No se puede disparar mientras manejás. El combustible se ve arriba y por ahora no baja. Al reiniciar la partida, cada vehículo vuelve a su lugar.
+
 ## Vehículos (OPEN SEA)
 | Acción | Control |
 |---|---|

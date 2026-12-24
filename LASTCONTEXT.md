@@ -1,6 +1,19 @@
 # LASTCONTEXT.md — Último Contexto (Wiel RTS, el juego)
 
-> **Última actualización**: 2026-12-23 (ART)
+> **Última actualización**: 2026-12-24 (ART)
+
+## Recarga, equipo y vehículos (2026-12-24, rama `feat/reload-sniper`, sin subir)
+- Recarga: `Ally::ammo` y `Ally::reload`; los enemigos con fusil, en `ZombieManager`. Cargadores sin límite.
+- Francotirador: `WeaponStats::zoom_fov` y `Player::sight_fov`. En BIG CITY, `View::lens` acerca las distancias para que lo que muestra la mira tenga detalle.
+- Posturas: `Ally::stance`; `Game::order_walk` detecta el doble click (0,4 s y 3 m) y los hace correr.
+- Linternas: el motor tiene un solo haz, que usa el jugador o el vehículo que maneja. Las de la escuadra son luces puntuales delante de cada uno; el motor admite 12 por cuadro y se queda con las más cercanas.
+- Bodycam (`Game::place_body_camera`): usa `camera.cinematic`. Las pantallitas esperan un cambio del motor (ver `PENDING.md`).
+- Autos: el vehículo estacionado sale del mapa (`World::take`) y pasa a `Vehicles::list`; `World::put_back` lo devuelve al reiniciar o al abrir el editor. Se conservan hasta 32; después se reemplaza el más lejano.
+- Los enemigos con fusil disparan a través de los autos manejados; las balas propias sí se frenan en ellos. Los caminos siguen tratando como ocupado el lugar de un auto que se fue.
+- Rendimiento sin cambio medible: BIG CITY quieto, 1280x720, `--novsync`, dos corridas de 10 s por versión. TOASTER 136 y 117 FPS antes, 145 y 107 después; PHOTOREAL 60 y 80 antes, 73 y 92 después.
+- Los otros 12 mapas y laboratorios dan capturas idénticas (24 de 24).
+- Los tests con `cargo test --profile iter` tardan 20 s en vez de 2 minutos.
+- Siguiente paso: que el autor lo pruebe a mano.
 
 ## BIG CITY (2026-12-23, rama `feat/big-city`, unida a `main` junto con `feat/wall-street`)
 - Mapa nuevo (`map bigcity`) de 832 x 832 m: 13 x 13 bloques de 64 m con centro, viviendas (hileras y casas con jardín), puerto y parque. Alrededor hay 3 anillos de decorado. Trazado en `models/bigcity.rs` (`district`, `sides`); armado en `world/bigcity.rs`. El motor no cambió.

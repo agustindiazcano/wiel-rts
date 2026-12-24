@@ -34,7 +34,7 @@ src/game/
 ├── content.rs           # Registro de rigs, criaturas y personajes en el motor
 ├── lighting.rs          # Luz y cielo de cada mapa
 ├── models.rs            # MeshId -> generador y propiedades (LOD, sombra, agua) + tests de presupuesto y winding
-├── models/              # assets (glTF embebidos), soldier, officer, carbine, weapons, arms (escopeta, lanzadores, cuchillo, granada), zombie, xeno, props, dropship, terrain,
+├── models/              # assets (glTF embebidos), soldier, officer, carbine, weapons, arms (escopeta, lanzadores, revólver, francotirador, cuchillo, granada), zombie, xeno, props, dropship, terrain,
 │                        #   vehicles, carrier, jungle, antarctica, city, beasts, refinery, drones, fortress, flak, jets, landing,
 │                        #   downtown (edificios de WALL STREET), traffic (autos, Humvee, camión), checkpoint (fortín y control), lettering (letras y carteles),
 │                        #   bigcity (casas, puerto, parque, trazado de barrios), far (versiones simples de edificios), city_meshes (mallas derivadas, después de MeshId)
@@ -51,6 +51,8 @@ src/game/
 ├── track.rs             # Trayectorias suaves por puntos con tiempo
 ├── insertion.rs         # Llegada del escuadrón en dos helicópteros (`plan` por mapa)
 ├── vehicles.rs          # Black Hawk, Little Bird, V-22 y lancha: manejo, piloto automático y escuadra a bordo (OPEN SEA)
+│                        #   vehicles/wheels.rs: autos, camiones y motos, y cómo se toma uno estacionado
+├── gear.rs              # Linternas, visores y bodycam
 ├── sea_route.rs         # Rutas de la lancha alrededor del portaaviones y las islas
 ├── civilians.rs         # Civiles de LV-2 y evento de contaminación
 ├── ballistics.rs        # Zonas de impacto (cabeza, torso, piernas)
@@ -81,7 +83,7 @@ El ejecutable acepta comandos entre frames. Correrlo desde la raíz del repo: la
 - `--console` lee órdenes de stdin en vivo; `--exit-after-script` cierra al terminar; `--novsync` destapa FPS para medir.
 - Órdenes clave: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
   `cam fps|tactical|free`, `wait S`, `frames N`, `screenshot ruta.png` (lectura directa de la GPU),
-  `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-8`, `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lista todo.
+  `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-10`, `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lista todo.
 - Modelos: `outfit marine|officer`, `tpose on|off`, `inspect on|off` (solo el arma), `yaw R`, `hud on|off`, `cam lens FOV NEAR`. `sandbox/officer_tour.txt` captura al oficial en T-pose, primeros planos y armado; `sandbox/carbine_tour.txt` captura su carabina.
 - `models textured|procedural` alterna los soldados; `sandbox/characters_tour.txt` captura los texturados.
 - `--headless --script X` captura sin ventana; `lineup`, `cam hostile N` y `cam prop crate|spire|egg|tree|sandbag|barrel|ruinwall N` encuadran modelos.
@@ -99,6 +101,8 @@ El ejecutable acepta comandos entre frames. Correrlo desde la raíz del repo: la
 - En BIG CITY `World::props` está vacío: los choques se recorren con `World::colliders` y `World::near`, nunca por `props`. El editor de mapas no abre ahí.
 - PHYSICS LAB (`map lab`): `lab balls N [X Z]|crates N [X Z]|blast X Y Z|gravity G|ice on|off|sleep on|off|info`. `sandbox/lab_tour.txt` lo captura y `sandbox/lab_bench.txt` mide el solver. Si se mueven objetos con el editor, `T` rehace los choques del laboratorio.
 - WATER LAB (`map waterlab`): los mismos comandos y `lab waves H|current X Z|whirl on|off [X Z]|style standard|golden|sapito`. `sandbox/water_lab_tour.txt` lo captura y `sandbox/water_styles_tour.txt` compara las fórmulas estándar con las del autor. En textos públicos se las llama "la fórmula del autor", nunca "inventada" ni "novedosa".
+- Equipo y vehículos: `light on|off [squad]`, `goggles off|night|thermal`, `bodycam next|off`, `zoom 1|2`, `squad stand|crouch|prone|empty`, `order X Z run`, `drive` (sube al vehículo con ruedas más cercano) y `ride` (pone una moto y sube). Los capturan `sandbox/reload_sniper_tour.txt`, `gear_tour.txt` y `wheels_tour.txt`.
+- `cargo test --profile iter` corre la suite en ~20 s; en `dev` tarda ~2 min.
 - `sandbox/fortress_tour.txt` captura cada toma del asalto; `seek S` salta a cualquier segundo de esa cinemática. `J` manda los cazas a volar o a aterrizar. `Esc` → `RESTART` repite la cinemática; `R` al morir vuelve directo a la batalla.
 - Editor de mapas: `Esc` → `MAP EDITOR`. Guarda en `maps/<mapa>.txt`, junto al ejecutable (`--maps DIR` usa otra carpeta), solo los cambios sobre el mapa generado, y se aplican siempre al abrir ese mapa. **Para medir o comparar capturas, usar `--maps` con una carpeta vacía.** `cargo clean` borra `target/` y los mapas guardados ahí.
 - `editor on|off|add NOMBRE X Z|select N|move X Z|turn R|scale K|copy|delete|undo|redo|save|info` lo maneja sin mouse; `sandbox/editor_tour.txt` lo recorre (correrlo con `--maps sandbox/out/maps`).
