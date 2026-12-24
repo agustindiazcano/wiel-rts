@@ -103,6 +103,8 @@ pub struct Game {
     pub munitions: Munitions,
     /// Distance the player chose for the third-person camera, and the last one `rein_camera` set.
     zoom: f32,
+    /// Point over the vehicle that the camera follows behind it.
+    chase: Vec3,
     reined: f32,
     /// Point on the ground that the command view moves over, and where `place_command_view` last
     /// left the camera target.
@@ -221,6 +223,7 @@ impl Game {
             shop: ShopMenu::new(),
             munitions: Munitions::default(),
             zoom: 22.0,
+            chase: Vec3::ZERO,
             reined: 0.0,
             focus: Vec3::ZERO,
             placed: Vec3::INFINITY,
@@ -904,10 +907,6 @@ impl Game {
             }
             if command {
                 self.turn_command_view(dyaw, dpitch);
-            } else if driving {
-                if dyaw.abs() > 1e-6 || dpitch.abs() > 1e-6 {
-                    self.camera.orbit(dyaw, dpitch);
-                }
             } else {
                 self.camera.yaw += dyaw;
                 self.camera.pitch = (self.camera.pitch + dpitch).clamp(LOOK_UP, 1.35);
@@ -1146,6 +1145,8 @@ impl Game {
         let lift = 1.3 * up;
         if self.camera.is_command() {
             self.place_command_view(dt);
+        } else if let Some(v) = self.vehicles.driving {
+            self.follow_vehicle(v, dt);
         } else {
             self.camera.follow_target(follow_pos + Vec3::Y * lift, dt);
             self.rein_camera(up, dt);
@@ -1464,7 +1465,8 @@ impl Game {
             _ => self.camera.distance.max(30.0),
         };
         self.zoom = self.camera.distance;
-        self.camera.pitch = if kind.rolls() { 0.28 } else { 0.36 };
+        self.camera.pitch = if kind.rolls() { 0.20 } else { 0.36 };
+        self.chase = self.camera.target;
         self.camera.fps_yaw = self.vehicles.list[v].yaw;
         // The rest of the squad waits here instead of running after the vehicle.
         for a in self.allies.allies.iter_mut().filter(|a| a.seat.is_none() && a.boarding.is_none() && a.order_pos.is_none()) {
@@ -1796,6 +1798,23 @@ impl Game {
         (self.placed, self.reined) = (c.target, d);
     }
 
+    /// Behind the vehicle at the wheel. Below `RIDE_VIEW` the camera stays where it is and turns up, or
+    /// it would sink into the vehicle.
+    fn follow_vehicle(&mut self, v: usize, dt: f32) {
+        const RIDE_VIEW: f32 = 0.12;
+        let car = &self.vehicles.list[v];
+        // Over the roof of a car, which would cover the way ahead
+        let height = if car.kind.rolls() { car.roof() + 0.5 } else { 0.9 };
+        let base = if car.kind.rolls() { car.pos } else { self.player.world_pos() };
+        self.chase = self.chase.lerp(base + Vec3::Y * height, 1.0 - (-8.0 * dt).exp());
+        let (yaw, pitch) = (self.camera.yaw, self.camera.pitch);
+        self.camera.target = self.chase;
+        self.camera.pitch = pitch.max(RIDE_VIEW);
+        self.rein_camera(0.0, dt);
+        self.camera.pitch = pitch;
+        self.camera.target = self.chase + (view_back(yaw, pitch.max(RIDE_VIEW)) - view_back(yaw, pitch)) * self.camera.distance;
+    }
+
     /// Moves the camera to the distance chosen with the wheel. Brings it closer when the view drops to the horizon or looks up, so it
     /// stays over the ground and out of the walls. `up` is 1 with the view all the way down.
     fn rein_camera(&mut self, up: f32, dt: f32) {
@@ -1806,7 +1825,7 @@ impl Game {
         self.zoom = self.zoom.clamp(CHASE_ZOOM.0, CHASE_ZOOM.1);
         let (mut goal, mut limit) = (self.zoom, f32::MAX);
         // Between the buildings of BIG CITY the walls are in the way from any height.
-        if (self.camera.pitch < LOW_VIEW || self.world.city.is_some()) && self.vehicles.driving.is_none() {
+        if (self.camera.pitch < LOW_VIEW || self.world.city.is_some()) && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.rolls()) {
             // The wheel still counts, on a shorter scale.
             goal += (goal.min(4.0 + 0.15 * goal) - goal) * up;
             let sin = self.camera.pitch.sin();
@@ -2915,6 +2934,34 @@ mod editor_tests {
         assert_eq!(game.zombies.alive_count(), 0, "it survived the car");
         game.restart();
         assert!(solid(&game) == before && game.vehicles.list.is_empty() && game.player.aboard.is_none());
+    }
+
+    #[test]
+    fn at_the_wheel_the_view_goes_from_the_road_to_the_sky() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::BigCity);
+        while game.cinematic_active() {
+            game.skip_cinematic();
+            game.step(0.016, 1280.0, 720.0);
+        }
+        game.zombies.reset();
+        (game.zombies.to_spawn, game.zombies.hold) = (0, true);
+        game.vehicles.leave_motorcycle(game.player.position + Vec2::X, 0.0);
+        assert!(game.take_wheels(3.0));
+        (0..60).for_each(|_| game.step(0.016, 1280.0, 720.0));
+        // Dragging with the right button
+        game.input.right_down = true;
+        for (drag, up) in [(900.0, 0.8), (-300.0, -0.2)] {
+            for _ in 0..30 {
+                game.input.mouse_delta = Vec2::new(0.0, drag / 30.0);
+                game.step(0.016, 1280.0, 720.0);
+            }
+            let eye = game.camera.eye_position();
+            let look = (game.camera.target - eye).normalize();
+            assert!(if up > 0.0 { look.y > up } else { look.y < 0.5 }, "looks {look} after {drag}");
+            let car = game.vehicles.list[0].pos;
+            assert!(eye.y > car.y + 1.0 && eye.distance(car) > 2.0, "camera in the vehicle: {eye}");
+        }
     }
 
     #[test]

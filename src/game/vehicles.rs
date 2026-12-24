@@ -151,6 +151,8 @@ pub struct Vehicle {
     pub fuel: f32,
     /// Model, size and color of what has wheels.
     look: (MeshId, f32, [f32; 4]),
+    /// Red lights on, for the brake and for the reverse.
+    braking: bool,
     /// Angle of the front wheels.
     steer: f32,
     /// Way to its goal, seconds without moving (negative while it backs off) and times it got stuck.
@@ -165,7 +167,7 @@ impl Vehicle {
         Self {
             kind, pos: Vec3::new(at.x, y, at.y), vel: Vec3::ZERO, yaw, pitch: 0.0, roll: 0.0, power: 0.0, spin: 0.6, tilt: 0.0,
             selected: false, order: None, route: sea_route::Route::default(),
-            fuel: 1.0, look: (MeshId::Saloon, 1.0, [1.0; 4]), steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0,
+            fuel: 1.0, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0,
         }
     }
 

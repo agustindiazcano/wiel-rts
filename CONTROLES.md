@@ -111,9 +111,10 @@ Con un click derecho, los soldados agachados o cuerpo a tierra avanzan en esa po
 | Freno a fondo | `Espacio` |
 | Luces | `L` |
 | Embarcar o desembarcar la escuadra | `Z` |
+| Mirar alrededor y hacia arriba, hasta el cielo | Click derecho + arrastrar |
 | Cámara sobre el capó o el manubrio | `C` |
 
-Atropellar lastima, según la velocidad. Adentro de un auto te siguen pudiendo pegar, pero menos que en una moto. No se puede disparar mientras manejás. El combustible se ve arriba y por ahora no baja. Al reiniciar la partida, cada vehículo vuelve a su lugar.
+Las luces rojas de atrás se prenden al frenar y en reversa. Atropellar lastima, según la velocidad. Adentro de un auto te siguen pudiendo pegar, pero menos que en una moto. No se puede disparar mientras manejás. El combustible se ve arriba y por ahora no baja. Al reiniciar la partida, cada vehículo vuelve a su lugar.
 
 ## Vehículos (OPEN SEA)
 | Acción | Control |

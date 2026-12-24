@@ -74,6 +74,10 @@ impl Parked {
 }
 
 impl Vehicle {
+    pub fn roof(&self) -> f32 {
+        self.spec().pick.0 * 1.9
+    }
+
     pub fn half_width(&self) -> f32 {
         self.spec().body.0
     }
@@ -101,6 +105,20 @@ impl Vehicle {
         (self.pos + rot * Vec3::new(0.0, 0.85, front + 0.1), rot * Vec3::new(0.0, -0.07, 1.0).normalize())
     }
 
+    /// Middle and size of its tail lamps, before scaling: one on each side, or a single one at x = 0.
+    fn tail_lamps(&self) -> (Vec3, Vec3) {
+        match self.look.0 {
+            MeshId::Motorcycle | MeshId::MotorcycleBlack => (Vec3::new(0.0, 0.76, -0.86), Vec3::new(0.12, 0.055, 0.02)),
+            MeshId::Sedan | MeshId::Taxi => (Vec3::new(0.70, 0.76, -2.28), Vec3::new(0.32, 0.12, 0.02)),
+            MeshId::Ambulance => (Vec3::new(0.92, 0.75, -3.02), Vec3::new(0.20, 0.32, 0.02)),
+            MeshId::Humvee => (Vec3::new(0.80, 0.80, -2.24), Vec3::new(0.19, 0.11, 0.02)),
+            MeshId::CargoTruck => (Vec3::new(1.00, 1.38, -3.92), Vec3::new(0.26, 0.14, 0.03)),
+            MeshId::Bus => (Vec3::new(1.25, 1.05, -6.31), Vec3::new(0.26, 0.46, 0.02)),
+            MeshId::FireTruck => (Vec3::new(1.15, 1.10, -5.26), Vec3::new(0.31, 0.46, 0.02)),
+            _ => (Vec3::new(0.66, 0.72, -2.65), Vec3::new(0.39, 0.16, 0.02)),
+        }
+    }
+
     pub(super) fn roll_on(&mut self, dt: f32, driven: Option<Controls>, world: &World) {
         let spec = self.spec();
         let c = driven.unwrap_or_default();
@@ -108,6 +126,9 @@ impl Vehicle {
         let mut along = Vec2::new(self.vel.x, self.vel.z).dot(ahead);
         let work = if driven.is_some() { 0.30 + 0.70 * (along.abs() / spec.speed).min(1.0).max(c.forward.abs() * 0.5) } else { 0.0 };
         self.power += (work - self.power) * (1.0 - (-3.0 * dt).exp());
+
+        // The red lights: on the brake and in reverse.
+        self.braking = driven.is_some() && (c.lift > 0.0 || c.forward < 0.0 || c.forward * along < -0.2);
 
         // Pulls less the faster it goes; against the way it moves, the pedal is the brake.
         const BRAKES: f32 = 13.0;
@@ -219,6 +240,16 @@ impl Vehicle {
         let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), self.rotation(), self.pos);
         let (height, _) = self.spec().pick;
         renderer.submit(mesh, InstanceRaw::new(m, tint), self.pos + Vec3::Y * height, self.spec().body.2 + 1.3);
+        if !self.braking {
+            return;
+        }
+        let (at, size) = self.tail_lamps();
+        for s in if at.x == 0.0 { &[1.0f32][..] } else { &[-1.0, 1.0] } {
+            let lamp = m * Mat4::from_translation(at * Vec3::new(*s, 1.0, 1.0)) * Mat4::from_scale(size);
+            renderer.submit(MeshId::Box, InstanceRaw::new(lamp, [1.0, 0.012, 0.008, 2.0]), lamp.w_axis.truncate(), 0.5);
+        }
+        let glow = m.transform_point3(Vec3::new(0.0, at.y, at.z - 0.7));
+        renderer.push_point_light(glow, 6.0, [1.0, 0.08, 0.04], 2.2);
     }
 }
 
@@ -314,7 +345,7 @@ impl Vehicles {
         let hit = |v: &Vehicle| {
             let turn = v.rotation().inverse();
             let (half, back, front) = v.spec().body;
-            let hull = Aabb { min: Vec3::new(-half, 0.1, back), max: Vec3::new(half, v.spec().pick.0 * 1.9, front) };
+            let hull = Aabb { min: Vec3::new(-half, 0.1, back), max: Vec3::new(half, v.roof(), front) };
             hull.enter_ray(turn * (origin - v.pos), turn * dir).filter(|&t| t < range)
         };
         self.list.iter().filter(|v| v.kind.rolls()).filter_map(hit).min_by(f32::total_cmp)
@@ -358,9 +389,12 @@ mod tests {
             run(&mut cars, 30, Controls { turn: 1.0, ..Default::default() });
             assert!(cars.list[v].yaw > 0.05, "{} did not turn left", car.name());
             run(&mut cars, 240, Controls { lift: 1.0, ..Default::default() });
-            assert!(cars.list[v].speed() < 0.01);
+            assert!(cars.list[v].speed() < 0.01 && cars.list[v].braking);
             run(&mut cars, 90, Controls { forward: -1.0, ..Default::default() });
             assert!(cars.list[v].vel.dot(cars.list[v].rotation() * Vec3::Z) < -0.8, "{} does not back up", car.name());
+            assert!(cars.list[v].braking);
+            run(&mut cars, 60, Controls { forward: 1.0, ..Default::default() });
+            assert!(!cars.list[v].braking);
             assert_eq!(cars.list[v].fuel, 1.0);
             // With a dry tank it stops for good
             cars.list[v].fuel = 0.0;
