@@ -231,7 +231,7 @@ On these maps the editor also has tabs above the bar: `TERRAIN`, `WATER`, `TEXTU
 | Move, turn or delete a unit | Drag, `Q` / `E`, `Del` |
 | Drop the tool | Right click on the map |
 
-`START` is where you begin, `ENTRY` where the waves come from. Without entries they come from any place that can reach you; without a squad you get four soldiers.
+In `UNITS`, `YOU START` is where you begin (one per map: placing it again moves it) and `WAVE ENTRY` where the waves come from. Without entries they come from any place that can reach you; without a squad you get four soldiers.
 
 ## Labs (`Esc` → `LABS`)
 | Key | PHYSICS LAB | WATER LAB |
