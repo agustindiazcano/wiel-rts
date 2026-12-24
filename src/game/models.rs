@@ -37,6 +37,7 @@ mod officer;
 mod panes;
 mod passerby;
 mod props;
+pub mod rooms;
 pub mod refinery;
 pub mod soldier;
 mod terrain;
@@ -321,6 +322,10 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::MinedStake as usize => normandy::mined_stake(),
         i if i == MeshId::Destroyer as usize => normandy::destroyer(),
         i if i == MeshId::Balloon as usize => normandy::balloon(),
+        i if i == MeshId::RoomPlain as usize => rooms::cube(rooms::Stuff::Plain),
+        i if i == MeshId::RoomWood as usize => rooms::cube(rooms::Stuff::Wood),
+        i if i == MeshId::RoomStone as usize => rooms::cube(rooms::Stuff::Stone),
+        i if i == MeshId::RoomCloth as usize => rooms::cube(rooms::Stuff::Cloth),
         i if i == MeshId::Bulldozer as usize => town::bulldozer(),
         i if i == MeshId::TerrainTown as usize => town::ground(&crate::game::world::town::LOTS.map(|(a, b)| (a.into(), b.into()))),
         i if i == MeshId::WeaponGatling as usize => heavy::gatling(),
@@ -420,7 +425,7 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         MeshKind::Static
     };
-    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy]);
+    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils]),

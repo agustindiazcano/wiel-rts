@@ -646,6 +646,14 @@ impl ZombieManager {
         }
     }
 
+    /// Puts everybody somewhere, since they appear at random.
+    #[cfg(test)]
+    pub fn gather(&mut self, at: impl Fn(usize) -> Vec2) {
+        for i in 0..self.pos_x.len() {
+            (self.pos_x[i], self.pos_z[i]) = at(i).into();
+        }
+    }
+
     /// Which of the living is the first one of a kind, by its name in the code.
     pub fn living_of(&self, name: &str) -> Option<usize> {
         let mut living = self.kind.iter().zip(&self.death_timer).filter(|(_, t)| **t < 0.0);
@@ -1350,7 +1358,8 @@ impl ZombieManager {
 
     /// Whether hostile `i` is on the floor where somebody has the feet at `y`.
     pub fn level_with(&self, i: usize, y: f32) -> bool {
-        !self.storeys || (self.lift[i] - y).abs() < BODY
+        // Where nobody else is on floors, somebody on a roof is still out of reach.
+        if self.storeys { (self.lift[i] - y).abs() < BODY } else { y - self.lift[i] < 2.0 * BODY }
     }
 
     /// Steps on whatever holds hostile `i` at `p`.

@@ -17,6 +17,7 @@ pub mod editor;
 pub mod effects;
 pub mod flak;
 pub mod gear;
+mod highrise;
 pub mod hud;
 pub mod ids;
 pub mod insertion;
@@ -218,6 +219,8 @@ pub struct Game {
     player_order: Option<Vec2>,
     /// Height of the floor where that order leads.
     player_order_y: f32,
+    /// The player is on the way through a building: where it comes out and the seconds left.
+    player_climb: Option<(Vec3, f32)>,
     /// Last floor shown in the command view of TOWN. `None`: whole buildings.
     storey: Option<u8>,
     /// Places of an order inside a building.
@@ -343,6 +346,7 @@ impl Game {
             player_selected: false,
             player_order: None,
             player_order_y: 0.0,
+            player_climb: None,
             storey: None,
             posts: Vec::with_capacity(64),
             ram: 0.0,
@@ -540,6 +544,9 @@ impl Game {
     /// A shell on the beach hurts whoever is on it.
     fn shell_shock(&mut self, at: Vec3, radius: f32, damage: f32) {
         let c = Vec2::new(at.x, at.z);
+        let city = self.world.city.is_some();
+        // On the stairs of a building, or on a floor or roof far over it
+        let sheltered = |feet: Vec3, hidden: bool| hidden || city && (feet.y - at.y).abs() > radius;
         let share = |p: Vec2| (1.0 - 0.7 * p.distance(c) / radius).max(0.0) * (p.distance(c) < radius) as u32 as f32;
         for k in 0..self.dday.crowd() {
             let p = self.dday.place(k);
@@ -552,12 +559,12 @@ impl Game {
         }
         for k in 0..self.allies.allies.len() {
             let hurt = damage * share(self.allies.allies[k].pos) * self.allies.allies[k].exposure();
-            if hurt > 0.0 && self.allies.allies[k].seat.is_none() {
+            if hurt > 0.0 && self.allies.allies[k].seat.is_none() && !sheltered(self.allies.allies[k].feet(), self.allies.allies[k].hidden()) {
                 self.allies.hurt(k, hurt);
             }
         }
         let hurt = damage * share(self.player.position) * self.player.exposure();
-        if hurt > 0.0 && self.player.alive && !self.god_mode {
+        if hurt > 0.0 && self.player.alive && !self.god_mode && !sheltered(self.player.world_pos(), self.player_climb.is_some()) {
             self.player.take_damage(hurt);
             self.effects.trigger_damage(0.7);
             self.sound.play(Sfx::Hurt, self.player.eye_world_pos());
@@ -1213,7 +1220,8 @@ impl Game {
         }
 
         self.update_lab(dt);
-        if !self.update_wheels() {
+        self.visit_buildings(dt);
+        if !self.use_passage() && !self.update_wheels() {
             self.take_control();
         }
         self.update_stance();
@@ -1230,7 +1238,8 @@ impl Game {
         let was_airborne = self.player.airborne;
 
         // Player update (movement, aiming, weapons, firing)
-        let drive = if watching { Some(Drive::default()) } else if self.camera.is_command() { Some(self.drive_player()) } else { self.run_across(dt) };
+        let held = self.held();
+        let drive = if watching { Some(Drive::default()) } else if held.is_some() { held } else if self.camera.is_command() { Some(self.drive_player()) } else { self.run_across(dt) };
         let aim = if self.camera.is_fps() || drive.is_some() { None } else { self.cursor_aim() };
         self.update_targeting();
         let shot = if self.vehicles.driving.is_some() { None } else { self.player.update(dt, &self.input, &self.camera, &self.world, aim, drive) };
@@ -1586,7 +1595,7 @@ impl Game {
         self.drones.render(renderer);
         self.civilians.render(renderer);
         self.render_lights(renderer, lit);
-        if !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && !self.insertion.player_hidden() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+        if self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && !self.insertion.player_hidden() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             self.player.render(renderer, &self.camera);
         }
         if self.camera.is_command() && self.player_selected && self.player.alive && !self.world.veiled(self.player.world_pos()) {
@@ -1759,7 +1768,7 @@ impl Game {
         if self.player.alive && self.player.aboard.is_none() && self.player.world_pos().y < terrain_height(self.player.position.x, self.player.position.y) + 0.8 {
             people.push(self.player.position);
         }
-        people.extend(self.allies.allies.iter().filter(|a| a.seat.is_none()).map(|a| a.pos));
+        people.extend(self.allies.allies.iter().filter(|a| a.seat.is_none() && (self.world.city.is_none() || a.lift < 1.0)).map(|a| a.pos));
         people.extend(self.crowd.list.iter().filter(|c| c.alive()).map(|c| c.pos));
     }
 
@@ -1912,6 +1921,8 @@ impl Game {
             renderer.submit_hud_rect(0.16, 0.922, 0.68, 0.028, [0.03, 0.05, 0.07, 0.55]);
             let keys = if car.kind.rolls() { "W/S ACCELERATE AND BRAKE   A/D STEER   SPACE FULL BRAKE   L LIGHTS   Z SQUAD   ENTER GET OUT" } else if car.kind.flies() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   X EXIT" } else { "W/S THROTTLE   A/D RUDDER   Z SQUAD   X EXIT" };
             draw_text_centered(renderer, keys, 0.5, 0.928, 0.0062, 0.016, [0.92, 0.92, 0.84, 0.9]);
+        } else if self.world.indoors(self.player.world_pos()) {
+            // Nothing to drive in there
         } else if let Some(v) = self.vehicles.near(self.player.position, &self.world) {
             let name = self.vehicles.list[v].spec().name;
             renderer.submit_hud_rect(0.24, 0.105, 0.52, 0.040, [0.03, 0.05, 0.07, 0.55]);
@@ -1939,14 +1950,14 @@ impl Game {
         self.victims.clear();
         // At the wheel it is still in reach, half covered unless it rides a motorcycle.
         let wheels = self.vehicles.driving.map(|v| &self.vehicles.list[v]).filter(|v| v.kind.rolls());
-        if self.player.alive && !self.dday.active && (self.player.aboard.is_none() || wheels.is_some()) {
+        if self.player.alive && !self.dday.active && self.player_climb.is_none() && (self.player.aboard.is_none() || wheels.is_some()) {
             let (radius, exposure) = wheels.map_or((self.player.radius, self.player.exposure()), |v| (v.half_width() + 0.3, if v.kind.shows_driver() { 1.0 } else { 0.45 }));
             let feet = self.player.world_pos().y - terrain_height(self.player.position.x, self.player.position.y);
             let height = if wheels.is_some() { 0.0 } else { feet };
             self.prey.push(Prey { pos: self.player.position, radius, exposure, height });
             self.victims.push(Victim::Player);
         }
-        for (i, a) in self.allies.allies.iter().enumerate().filter(|(_, a)| a.is_up() && a.seat.is_none()) {
+        for (i, a) in self.allies.allies.iter().enumerate().filter(|(_, a)| a.is_up() && a.seat.is_none() && a.climbing.is_none()) {
             self.prey.push(Prey { pos: a.pos, radius: 0.42, exposure: a.exposure(), height: a.lift });
             self.victims.push(Victim::Ally(i));
         }
@@ -2174,7 +2185,7 @@ impl Game {
             let Some(center) = self.selected_center() else { return };
             let near = |a: &allies::Ally| a.pos.distance_squared(center);
             let list = &mut self.allies.allies;
-            let Some(i) = (0..list.len()).filter(|&i| list[i].selected && list[i].is_up() && list[i].seat.is_none() && list[i].boarding.is_none()).min_by(|&a, &b| near(&list[a]).total_cmp(&near(&list[b]))) else { return };
+            let Some(i) = (0..list.len()).filter(|&i| list[i].selected && list[i].is_up() && list[i].seat.is_none() && list[i].climbing.is_none() && list[i].boarding.is_none()).min_by(|&a, &b| near(&list[a]).total_cmp(&near(&list[b]))) else { return };
             self.player.trade_places(&mut list[i]);
         }
         self.allies.split_group();
@@ -2496,15 +2507,16 @@ impl Game {
     fn drive_player(&mut self) -> Drive {
         let at = self.player.position;
         let feet = self.player.world_pos();
-        let rise = if self.world.town.is_some() { (feet.y - self.player_order_y).abs() * 2.0 } else { 0.0 };
+        let rise = if self.world.town.is_some() || self.player_order_y > 2.0 || self.world.indoors(feet) { (feet.y - self.player_order_y).abs() * 2.0 } else { 0.0 };
         let left = self.player_order.map_or(0.0, |g| g.distance(at).max(rise));
         if left < 0.35 {
             self.player_order = None;
         }
-        let dir = self.player_order.map_or(Vec2::ZERO, |g| self.nav.steer_to(feet, Vec3::new(g.x, self.player_order_y, g.y)));
+        let through = self.climb_to_order();
+        let dir = through.or(self.player_order.map(|g| self.nav.steer_to(feet, Vec3::new(g.x, self.player_order_y, g.y)))).unwrap_or_default();
         let muzzle = self.player.world_pos() + Vec3::Y * 1.35;
         let range = self.player.inventory.active_stats().range.min(28.0);
-        let near = if self.world.town.is_some() { self.zombies.find_in_sight(muzzle, range, |p| self.world.in_sight(muzzle, p)) } else { self.zombies.find_nearest_alive(at, range) };
+        let near = if self.world.town.is_some() || self.world.indoors(feet) { self.zombies.find_in_sight(muzzle, range.hypot((feet.y - terrain_height(at.x, at.y)) * 1.5).min(80.0), |p| self.world.in_sight(muzzle, p)) } else { self.zombies.find_nearest_alive(at, range) };
         let aim = near.map(|i| self.zombies.aim_point(i, Zone::Torso)).filter(|&p| {
             let to = p - muzzle;
             let d = to.length().max(0.01);
@@ -2746,7 +2758,7 @@ impl Game {
                         if let Some(g) = self.pick_ground() {
                             let ray = self.cursor_ray();
                             let chest = self.player.world_pos() + Vec3::Y * 0.9 - ray.origin;
-                            let tall = self.world.town.is_some();
+                            let tall = self.world.has_floors();
                             let close = if tall { (chest - ray.dir * chest.dot(ray.dir)).length() < 0.8 } else { g.distance(self.player.position) < near.min(1.2) };
                             let me = command && self.player.aboard.is_none() && close;
                             let found = !me && if tall { self.allies.select_near_ray(&self.world, &ray, near.min(1.1), shift) } else { self.allies.select_near_world(g, near, shift) };
@@ -2799,8 +2811,11 @@ impl Game {
         }
         let hostile = || { let r = self.cursor_ray(); command && self.zombies.trace(r.origin, r.dir, 140.0).is_some() };
         let inside = if ordered && !boarded && (lead || troops) && !hostile() { self.pick_inside() } else { None };
+        let roof = if ordered && !boarded && (lead || troops) && !hostile() { self.pick_roof() } else { None };
         if let Some(target) = inside {
             self.order_inside(target, lead);
+        } else if let Some(target) = roof {
+            self.order_roof(target, lead);
         } else if ordered && !boarded && (lead || troops) {
             if let Some(g) = self.order_target() {
                 let g = self.world.resolve_circle(g, 0.5);
@@ -2940,6 +2955,7 @@ impl Game {
             self.lab.render_hud(renderer);
         }
         self.render_vehicle_hud(renderer);
+        self.render_passage_hud(renderer);
         if self.jets.any() && self.vehicles.driving.is_none() && !self.camera.is_command() {
             draw_text_centered(renderer, if self.jets.active { "J: FIGHTERS ON PATROL (ORDER TO LAND)" } else { "J: FIGHTERS LANDED (ORDER TO TAKE OFF)" }, 0.5, 0.900, 0.0062, 0.016, [0.62, 0.92, 1.0, 0.8]);
         }
