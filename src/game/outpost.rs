@@ -164,7 +164,7 @@ impl Game {
         self.vehicles.guns(dt, &self.zombies, &self.world, &self.allies, &mut self.ally_shots_buf);
 
         self.dozers.clear();
-        self.dozers.extend(self.vehicles.list.iter().filter(|v| v.kind == VehicleKind::Dozer).map(|v| v.xz()));
+        self.dozers.extend(self.vehicles.list.iter().filter(|v| v.kind == VehicleKind::Earthmover).map(|v| v.xz()));
         self.crew.update(dt, &mut self.works, &self.world, &mut self.nav, &self.zombies, &self.dozers, self.player.position, &mut self.effects);
         self.send_dozers(dt);
         while let Some((role, at)) = self.works.finished.pop() {
@@ -199,7 +199,7 @@ impl Game {
             Fire::Flame => {
                 self.effects.spawn_flame_jet(v.muzzle, v.dir);
                 let dir = Vec2::new(v.dir.x, v.dir.z).normalize_or(Vec2::Y);
-                self.zombies.damage_in_cone(Vec2::new(v.muzzle.x, v.muzzle.z), dir, 13.0, 0.86, 9.0, &mut self.flame_hits_buf);
+                self.zombies.damage_in_cone(Vec2::new(v.muzzle.x, v.muzzle.z), 0.0, dir, 13.0, 0.86, 9.0, &mut self.flame_hits_buf);
                 self.reward_hits();
             }
             Fire::Arc => {
@@ -234,7 +234,7 @@ impl Game {
         self.dozer_timer = 1.5;
         for i in 0..self.vehicles.list.len() {
             let v = &self.vehicles.list[i];
-            if v.kind != VehicleKind::Dozer || self.vehicles.driving == Some(i) || v.ordered() || v.selected {
+            if v.kind != VehicleKind::Earthmover || self.vehicles.driving == Some(i) || v.ordered() || v.selected {
                 continue;
             }
             let at = v.xz();
@@ -402,7 +402,7 @@ mod tests {
         assert!(game.cinematic_active() && game.allies.count() == 0);
         run(&mut game, 26.0);
         assert!(!game.cinematic_active() && game.allies.count() > 4);
-        for kind in [VehicleKind::Dropship, VehicleKind::Apc, VehicleKind::Rover, VehicleKind::Dozer] {
+        for kind in [VehicleKind::Dropship, VehicleKind::Apc, VehicleKind::Rover, VehicleKind::Earthmover] {
             assert!(game.vehicles.list.iter().any(|v| v.kind == kind), "{kind:?} is missing");
         }
         // The dropship takes off and flies away.

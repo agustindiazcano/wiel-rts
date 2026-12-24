@@ -64,7 +64,7 @@ pub fn traits() -> MeshTraits {
 
 /// Tiles of the ground of `map` closer than `reach` to `eye`.
 pub fn for_each_near(map: MapId, eye: Vec2, reach: f32, mut f: impl FnMut(MeshIndex)) {
-    let mut first = MeshId::ALL_COUNT + city_meshes::count();
+    let mut first = MeshId::ALL_COUNT + city_meshes::count() + super::town::count();
     for g in &GROUNDS {
         if g.map == map {
             for k in 0..g.tiles * g.tiles {

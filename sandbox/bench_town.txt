@@ -1,0 +1,32 @@
+# TOWN against WALL STREET with 100 extra hostiles, about a minute. Run with --novsync --mute --exit-after-script and an empty --maps folder.
+god on
+map wallstreet
+tod day
+skip
+wait 1
+spawn 100
+wait 1
+bench 5
+gfx photoreal
+bench 5
+gfx toaster
+map town
+wait 1
+# Street, then inside with the squad at the windows
+spawn 100
+wait 1
+stats
+bench 5
+gfx photoreal
+bench 5
+gfx toaster
+select all
+garrison 6 2 windows
+wait 15
+cam pose -4 9 -4 -22 7 -20
+bench 5
+gfx photoreal
+bench 5
+town
+stats
+quit

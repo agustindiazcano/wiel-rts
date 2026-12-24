@@ -101,7 +101,7 @@ fn body_pitch(kind: ZombieKind) -> f32 {
 }
 
 fn step_on(map: MapId) -> Sfx {
-    if matches!(map, MapId::NeonCity | MapId::WallStreet | MapId::BigCity | MapId::Carrier) { Sfx::StepHard } else { Sfx::StepDirt }
+    if matches!(map, MapId::NeonCity | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier) { Sfx::StepHard } else { Sfx::StepDirt }
 }
 
 fn on_ground(p: Vec2) -> Vec3 {
@@ -260,7 +260,7 @@ impl Game {
         let level = if paused { PAUSED } else { 1.0 };
         let map = self.world.map_id;
         for (l, on, gain) in [
-            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::WaterLab | MapId::WallStreet | MapId::BigCity | MapId::Desert) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
+            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::WaterLab | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Desert) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
             (Loop::Hive, matches!(map, MapId::AlienHive | MapId::Terraformation), if map == MapId::AlienHive { 0.45 } else { 0.28 }),
             (Loop::City, map == MapId::NeonCity, 0.35),
             (Loop::Storm, map == MapId::Blackstorm, 0.15 + 0.30 * self.storm.storm),
@@ -270,6 +270,7 @@ impl Game {
 
         let listener = sound.listener;
         let siren = self.world.sirens.iter().filter(|s| self.world.alarm || matches!(s.kind, SirenKind::Police | SirenKind::Ambulance)).map(|s| s.pos).min_by(|a, b| a.distance_squared(listener).total_cmp(&b.distance_squared(listener)));
+        let siren = siren.or_else(|| self.traffic.siren(listener));
         match siren {
             Some(pos) => sound.set_loop_at(Loop::Siren, pos, self.outbreak.siren_gain() * level, 14.0, if self.world.alarm { 0.72 } else { 1.0 }),
             None => sound.set_loop(Loop::Siren, 0.0),

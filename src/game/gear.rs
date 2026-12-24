@@ -181,7 +181,7 @@ impl Game {
         for a in self.allies.allies.iter().filter(|a| a.light && a.is_up() && a.seat.is_none()) {
             let low = 1.0 - 0.3 * a.crouch - 0.65 * a.prone;
             let ahead = a.pos + a.forward_xz() * 3.4;
-            let at = Vec3::new(ahead.x, terrain_height(ahead.x, ahead.y) + 1.2 * low, ahead.y);
+            let at = Vec3::new(ahead.x, terrain_height(ahead.x, ahead.y) + a.lift + 1.2 * low, ahead.y);
             renderer.push_point_light(at, 8.5, [1.0, 0.95, 0.82], 2.3);
         }
     }

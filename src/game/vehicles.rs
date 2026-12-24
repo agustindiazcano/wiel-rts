@@ -46,7 +46,11 @@ pub enum VehicleKind {
     Humvee,
     Truck,
     Bus,
+    /// Bulldozer.
     Dozer,
+    SchoolBus,
+    /// Bulldozer that helps to build.
+    Earthmover,
     Rover,
     Apc,
 }
@@ -106,7 +110,7 @@ impl VehicleKind {
             Self::LittleBird => &LITTLE_BIRD,
             Self::Osprey => &OSPREY,
             Self::Dropship => &DROPSHIP,
-            Self::Dozer => &wheels::DOZER,
+            Self::Earthmover => &wheels::EARTHMOVER,
             Self::Rover => &wheels::ROVER,
             Self::Apc => &wheels::APC,
             Self::Boat => &BOAT,
@@ -116,6 +120,8 @@ impl VehicleKind {
             Self::Humvee => &wheels::HUMVEE,
             Self::Truck => &wheels::TRUCK,
             Self::Bus => &wheels::BUS,
+            Self::Dozer => &wheels::DOZER,
+            Self::SchoolBus => &wheels::SCHOOL_BUS,
         }
     }
 

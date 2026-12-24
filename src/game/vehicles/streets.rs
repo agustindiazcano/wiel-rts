@@ -40,8 +40,45 @@ fn stretch(p: Vec2) -> Option<(Node, Node)> {
     (0..4).filter(|&k| roads[k].road() > 0.0 && !edge[k]).min_by(|&a, &b| ways[a].0.total_cmp(&ways[b].0)).map(|k| (ways[k].1, ways[k].2))
 }
 
+/// Roads of a crossing: -X, +X, -Z and +Z, with their half width; 0 where there is none.
+type Arms = [f32; 4];
+
+/// The plan never changes and the traffic asks for it all the time.
+static PLAN: std::sync::OnceLock<Vec<[Arms; N]>> = std::sync::OnceLock::new();
+
+fn arms(n: Node) -> &'static Arms {
+    let plan = PLAN.get_or_init(|| {
+        let mut plan = vec![[[0.0; 4]; N]; N];
+        for (x, column) in plan.iter_mut().enumerate() {
+            for (z, arms) in column.iter_mut().enumerate() {
+                for m in survey((x, z)) {
+                    arms[arm((x, z), m)] = measure((x, z), m);
+                }
+            }
+        }
+        plan
+    });
+    &plan[n.0][n.1]
+}
+
+/// Which arm of `n` goes to its neighbour `m`.
+fn arm(n: Node, m: Node) -> usize {
+    if m.0 != n.0 { (m.0 > n.0) as usize } else { 2 + (m.1 > n.1) as usize }
+}
+
 /// Neighbours of a crossing along the roads.
 pub fn neighbours(n: Node) -> impl Iterator<Item = Node> {
+    let a = arms(n);
+    let to = [(n.0.wrapping_sub(1), n.1), (n.0 + 1, n.1), (n.0, n.1.wrapping_sub(1)), (n.0, n.1 + 1)];
+    (0..4).filter(|&k| a[k] > 0.0).map(move |k| to[k])
+}
+
+/// Half width of the road between two neighbours.
+pub fn width(a: Node, b: Node) -> f32 {
+    arms(a)[arm(a, b)]
+}
+
+fn survey(n: Node) -> impl Iterator<Item = Node> {
     let (x, z) = (n.0 as i32, n.1 as i32);
     // Each road belongs to a block: the one on its far side, or the last one at the edge of the city.
     let road = |a: (i32, i32), along_x: bool| {
@@ -64,8 +101,7 @@ pub fn neighbours(n: Node) -> impl Iterator<Item = Node> {
     .flatten()
 }
 
-/// Half width of the road between two neighbours.
-pub fn width(a: Node, b: Node) -> f32 {
+fn measure(a: Node, b: Node) -> f32 {
     let (x, z) = (a.0.min(b.0) as i32, a.1.min(b.1) as i32);
     let (ix, iz) = (x.min(BLOCKS - 1), z.min(BLOCKS - 1));
     let s = sides(ix, iz);
@@ -74,8 +110,8 @@ pub fn width(a: Node, b: Node) -> f32 {
 
 /// Half size of the crossing `n` along the road between `a` and `b`: what the other street takes.
 pub fn road_half(n: Node, a: Node, b: Node) -> f32 {
-    let across = |m: &Node| if a.1 == b.1 { m.0 == n.0 } else { m.1 == n.1 };
-    neighbours(n).filter(across).map(|m| width(n, m)).fold(0.0, f32::max).max(7.0)
+    let arms = arms(n);
+    if a.1 == b.1 { arms[2].max(arms[3]).max(7.0) } else { arms[0].max(arms[1]).max(7.0) }
 }
 
 /// `p` moved to the middle of its stretch.

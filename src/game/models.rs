@@ -38,6 +38,7 @@ mod props;
 pub mod refinery;
 pub mod soldier;
 mod terrain;
+pub mod town;
 mod weapons;
 pub mod vehicles;
 pub mod water_lab;
@@ -233,6 +234,9 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::TowerCrane as usize => downtown::crane(),
         i if i == MeshId::RoofBillboard as usize => downtown::roof_billboard(),
         i if i == MeshId::PoliceCruiser as usize => traffic::car(traffic::Body::Police),
+        i if i == MeshId::PatrolCar as usize => traffic::car(traffic::Body::Patrol),
+        i if i == MeshId::SchoolBus as usize => traffic::school_bus(),
+        i if i == MeshId::BoxTruck as usize => traffic::box_truck(),
         i if i == MeshId::Cab as usize => traffic::car(traffic::Body::Cab),
         i if i == MeshId::Saloon as usize => traffic::car(traffic::Body::Saloon),
         i if i == MeshId::Pickup as usize => traffic::car(traffic::Body::Pickup),
@@ -282,6 +286,8 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::MotorcycleBlack as usize => traffic::motorcycle([0.022, 0.023, 0.028]),
         i if i == MeshId::Podium as usize => bigcity::podium(),
         i if i == MeshId::Outskirts as usize => bigcity::outskirts(),
+        i if i == MeshId::Bulldozer as usize => town::bulldozer(),
+        i if i == MeshId::TerrainTown as usize => town::ground(&crate::game::world::town::LOTS.map(|(a, b)| (a.into(), b.into()))),
         i if i == MeshId::WeaponGatling as usize => heavy::gatling(),
         i if i == MeshId::GatlingBarrels as usize => heavy::gatling_barrels(),
         i if i == MeshId::WeaponPlasma as usize => heavy::plasma(),
@@ -370,7 +376,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid]) {
         MeshKind::Creature
-    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond]) {
+    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
@@ -379,7 +385,7 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         MeshKind::Static
     };
-    let flat = any(&[TerrainCity, TerrainWall, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy]);
+    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy]);
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils]),
@@ -390,12 +396,14 @@ fn traits(id: usize) -> MeshTraits {
     }
 }
 
-/// Builds every mesh in `MeshId` order, then those of `city_meshes` and the ground tiles, and prepares them for the GPU.
+/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town` and the ground tiles, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
-    let tiles = MeshId::ALL_COUNT + city_meshes::count();
-    build_parallel(tiles + ground_tiles::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
-        _ if id >= tiles => optimize(ground_tiles::build(id - tiles), ground_tiles::traits()),
+    let first = city_meshes::count();
+    let tiles = first + town::count();
+    build_parallel(MeshId::ALL_COUNT + tiles + ground_tiles::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+        Some(k) if k >= tiles => optimize(ground_tiles::build(k - tiles), ground_tiles::traits()),
+        Some(k) if k >= first => optimize(town::build(k - first), town::traits(k - first)),
         Some(k) => optimize(city_meshes::build(k), city_meshes::traits(k)),
         None => optimize(imported[id].clone().unwrap_or_else(|| build(id)), traits(id)),
     })

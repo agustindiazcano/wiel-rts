@@ -94,6 +94,8 @@ pub enum Vital {
 #[derive(Copy, Clone, Debug)]
 pub struct Leader {
     pub pos: Vec2,
+    /// Height of the feet.
+    pub y: f32,
     /// Share of the health, 0 when dead.
     pub health: f32,
 }
@@ -121,6 +123,8 @@ pub enum Ride {
 #[derive(Copy, Clone, Debug)]
 pub struct Ally {
     pub pos: Vec2,
+    /// Where it was a frame ago.
+    pub was: Vec2,
     pub yaw: f32,
     pub hp: f32,
     pub max_hp: f32,
@@ -159,6 +163,10 @@ pub struct Ally {
     pub formation_angle: f32,
     pub selected: bool,
     pub order_pos: Option<Vec2>,
+    /// Height of the floor where the order leads.
+    order_y: f32,
+    /// Height of the feet over the ground: floors and roofs of TOWN.
+    pub lift: f32,
     /// Common goal of the units that got the same order: they share its path.
     order_center: Vec2,
     /// How it travels while `seat` is set.
@@ -191,7 +199,12 @@ impl Ally {
 
     /// World position of the feet.
     pub fn feet(&self) -> Vec3 {
-        self.stand.unwrap_or_else(|| Vec3::new(self.pos.x, terrain_height(self.pos.x, self.pos.y), self.pos.y))
+        self.stand.unwrap_or_else(|| Vec3::new(self.pos.x, terrain_height(self.pos.x, self.pos.y) + self.lift, self.pos.y))
+    }
+
+    /// Distance to somebody, much longer when there is a floor in between.
+    fn apart(&self, pos: Vec2, y: f32) -> f32 {
+        self.pos.distance(pos) + if self.lift != 0.0 || y != 0.0 { ((self.feet().y - y).abs() - SAME_FLOOR).max(0.0) * 6.0 } else { 0.0 }
     }
 
     pub fn is_up(&self) -> bool {
@@ -201,6 +214,7 @@ impl Ally {
     pub fn new(role: Role, pos: Vec2, yaw: f32, angle: f32) -> Self {
         let max_hp = if role == Role::Gunner { ALLY_MAX_HP * 1.3 } else { ALLY_MAX_HP };
         Self {
+            was: pos,
             pos,
             yaw,
             hp: max_hp,
@@ -229,6 +243,8 @@ impl Ally {
             formation_angle: angle,
             selected: false,
             order_pos: None,
+            order_y: 0.0,
+            lift: 0.0,
             order_center: pos,
             ride: Ride::Standing,
             seat: None,
@@ -242,7 +258,15 @@ impl Ally {
     pub fn order(&mut self, goal: Vec2, center: Vec2) {
         self.order_pos = Some(goal);
         self.order_center = center;
+        // To stay is to stay on this floor; anything else is down on the ground.
+        self.order_y = if goal == self.pos { self.lift } else { 0.0 };
         self.run = false;
+    }
+
+    /// An order to a place on some floor of a building.
+    pub fn order_up(&mut self, goal: Vec3) {
+        self.order(Vec2::new(goal.x, goal.z), Vec2::new(goal.x, goal.z));
+        self.order_y = goal.y;
     }
 
     /// Share of the body that a bullet can reach.
@@ -259,6 +283,13 @@ impl Ally {
 /// Blue-gray fatigues tell the marines of the squad apart.
 pub fn squad_tint(outfit: Outfit) -> [f32; 4] {
     if outfit == Outfit::Marine { [0.72, 0.92, 1.18, 1.0] } else { [1.0; 4] }
+}
+
+/// Closer in height than this, two soldiers are on the same floor.
+const SAME_FLOOR: f32 = 1.6;
+
+fn up(p: Vec2, y: f32) -> Vec3 {
+    Vec3::new(p.x, y, p.y)
 }
 
 /// Nobody walks through the player: in first person that is through the camera.
@@ -278,7 +309,7 @@ pub struct AllyManager {
     velocities: Vec<Vec2>,
     sep_buf: Vec<Vec2>,
     /// Blows of the last update: where from and toward where.
-    pub strikes: Vec<(Vec2, Vec2)>,
+    pub strikes: Vec<(Vec3, Vec2)>,
     /// Where somebody began to reload, until it is heard.
     pub reloads: Vec<Vec2>,
     spawn_counter: u32,
@@ -419,6 +450,7 @@ impl AllyManager {
     /// Returns the number of allies newly inside the rectangle.
     pub fn select_in_screen_rect(
         &mut self,
+        world: &World,
         min01: Vec2,
         max01: Vec2,
         camera: &TacticalCamera,
@@ -434,6 +466,9 @@ impl AllyManager {
         let mut count = 0u32;
         for ally in self.allies.iter_mut().filter(|a| a.is_up() && a.seat.is_none()) {
             let torso = ally.feet() + Vec3::Y * 0.9;
+            if world.veiled(ally.feet()) {
+                continue;
+            }
             if let Some(uv) = camera.world_to_screen01(torso) {
                 if uv.x >= lo.x && uv.x <= hi.x && uv.y >= lo.y && uv.y <= hi.y {
                     ally.selected = true;
@@ -442,6 +477,28 @@ impl AllyManager {
             }
         }
         count
+    }
+
+    /// Sends each selected soldier to one of `posts`, floors and roofs included.
+    pub fn command_posts(&mut self, posts: &[Vec3]) {
+        for (a, &post) in self.allies.iter_mut().filter(|a| a.selected).zip(posts) {
+            a.order_up(post);
+        }
+    }
+
+    /// Selects the soldier closest to a ray, within `radius` of it.
+    pub fn select_near_ray(&mut self, world: &World, ray: &wiel_engine::math::Ray, radius: f32, additive: bool) -> bool {
+        let away = |a: &Ally| {
+            let to = a.feet() + Vec3::Y * 0.9 - ray.origin;
+            (to - ray.dir * to.dot(ray.dir)).length()
+        };
+        let list = self.allies.iter().enumerate().filter(|(_, a)| a.is_up() && a.seat.is_none() && !world.veiled(a.feet())).map(|(i, a)| (i, away(a)));
+        let Some((i, _)) = list.filter(|c| c.1 < radius).min_by(|a, b| a.1.total_cmp(&b.1)) else { return false };
+        if !additive {
+            self.deselect_all();
+        }
+        self.allies[i].selected = true;
+        true
     }
 
     /// Issues an RTS move-and-hold order to all selected allies with neat formation offsets.
@@ -557,7 +614,7 @@ impl AllyManager {
             }
         };
         for (i, a) in self.allies.iter().enumerate() {
-            let d = a.pos.distance(medic.pos);
+            let d = medic.apart(a.pos, a.feet().y);
             let health = a.hp / a.max_hp;
             // Another medic closer to the patient takes care of it.
             let taken = self.allies.iter().enumerate().any(|(k, o)| k != m && k != i && o.role == Role::Medic && o.is_up() && o.healing > 0.0 && o.pos.distance(a.pos) < d.min(MEDIC_REACH + 0.3));
@@ -570,7 +627,7 @@ impl AllyManager {
                 _ => {}
             }
         }
-        let d = leader.pos.distance(medic.pos);
+        let d = medic.apart(leader.pos, leader.y);
         if leader.health > 0.0 && leader.health < 0.75 && d < range {
             consider(0.8 + leader.health + d * 0.02, None);
         }
@@ -625,7 +682,7 @@ impl AllyManager {
             let mut sep = Vec2::ZERO;
 
             for j in 0..len {
-                if i == j || !self.allies[j].is_up() || self.allies[j].seat.is_some() {
+                if i == j || !self.allies[j].is_up() || self.allies[j].seat.is_some() || (self.allies[i].lift - self.allies[j].lift).abs() > SAME_FLOOR {
                     continue;
                 }
                 let diff = pi - self.allies[j].pos;
@@ -646,7 +703,8 @@ impl AllyManager {
             let from_player = pi - player_pos;
             let pd2 = from_player.length_squared();
             let min_player_dist = 1.75_f32;
-            if pd2 < min_player_dist * min_player_dist && pd2 > 1e-5 {
+            let beside = world.town.is_none() || (self.allies[i].lift - leader.y).abs() < SAME_FLOOR;
+            if beside && pd2 < min_player_dist * min_player_dist && pd2 > 1e-5 {
                 let d = pd2.sqrt();
                 let strength = (min_player_dist - d) / min_player_dist;
                 sep += (from_player / d) * (strength * 3.8);
@@ -663,7 +721,8 @@ impl AllyManager {
             let sep = self.sep_buf[i];
             let patient = if self.allies[i].role == Role::Medic && self.allies[i].is_up() && self.allies[i].seat.is_none() { self.patient(i, leader) } else { None };
             let patient_pos = patient.map(|p| p.map_or(player_pos, |k| self.allies[k].pos));
-            let treating = patient_pos.is_some_and(|p| p.distance(self.allies[i].pos) < MEDIC_REACH);
+            let patient_y = patient.map_or(0.0, |p| p.map_or(leader.y, |k| self.allies[k].feet().y));
+            let treating = patient_pos.is_some_and(|p| self.allies[i].apart(p, patient_y) < MEDIC_REACH);
             if treating {
                 let amount = MEDIC_HEAL_PER_SEC * dt;
                 match patient {
@@ -738,10 +797,11 @@ impl AllyManager {
 
             // Medics go to their patient; the rest hold an RTS order or follow the player in a ring.
             let seek_vel = if let Some(goal) = patient_pos {
-                if treating { Vec2::ZERO } else { nav.steer(ally.pos, goal) * ALLY_CATCHUP_SPEED }
+                if treating { Vec2::ZERO } else { nav.steer_to(ally.feet(), up(goal, patient_y)) * ALLY_CATCHUP_SPEED }
             } else if let Some(goal) = ally.order_pos {
                 let to_goal = goal - ally.pos;
-                let goal_dist = to_goal.length();
+                // From another floor the way is longer than it looks.
+                let goal_dist = to_goal.length().max(if world.town.is_some() { (ally.lift - ally.order_y).abs() * 2.0 } else { 0.0 });
                 if goal_dist > 0.35 {
                     let max_speed = if goal_dist > 4.5 || ally.run {
                         ALLY_CATCHUP_SPEED
@@ -749,8 +809,9 @@ impl AllyManager {
                         ALLY_WALK_SPEED
                     };
                     let desired_speed = (goal_dist * 3.0).min(max_speed);
-                    let way = if nav.clear(ally.pos, goal) { goal } else { ally.order_center };
-                    nav.steer(ally.pos, way) * desired_speed
+                    let (feet, y) = (ally.feet(), ally.order_y);
+                    let way = if nav.clear_to(feet, up(goal, y)) { goal } else { ally.order_center };
+                    nav.steer_to(feet, up(way, y)) * desired_speed
                 } else {
                     Vec2::ZERO
                 }
@@ -762,9 +823,10 @@ impl AllyManager {
 
                 let to_slot = slot_pos - ally.pos;
                 let slot_dist = to_slot.length();
-                let player_dist = (player_pos - ally.pos).length();
+                let player_dist = ally.apart(player_pos, leader.y);
 
-                let open = nav.clear(ally.pos, slot_pos);
+                let feet = ally.feet();
+                let open = nav.clear_to(feet, up(slot_pos, leader.y));
                 // A place inside a wall: stay close to the player instead of on top of them.
                 if slot_dist > 0.35 && (open || player_dist > 2.4) {
                     let max_speed = if player_dist > 9.0 {
@@ -774,7 +836,7 @@ impl AllyManager {
                     };
                     let desired_speed = (slot_dist * 2.6).min(max_speed);
                     let way = if open { slot_pos } else { player_pos };
-                    nav.steer(ally.pos, way) * desired_speed
+                    nav.steer_to(feet, up(way, leader.y)) * desired_speed
                 } else {
                     Vec2::ZERO
                 }
@@ -790,8 +852,27 @@ impl AllyManager {
                 vel
             };
 
-            let next = make_room(ally.pos + clamped_vel * dt, player_pos);
-            ally.pos = world.resolve_circle(next, ALLY_RADIUS);
+            let feet = ally.feet().y;
+            let next = ally.pos + clamped_vel * dt;
+            let next = if world.town.is_none() {
+                make_room(next, player_pos)
+            } else if (ally.lift - leader.y).abs() < SAME_FLOOR {
+                // In a corridor the player may stand right in the way: around, always by the same side.
+                let round = make_room(next, player_pos);
+                let ahead = clamped_vel.dot(player_pos - ally.pos) > 0.0;
+                if ahead && round != next && ally.order_pos.is_some() {
+                    let side = (ally.pos - player_pos).normalize_or(Vec2::X).perp() * 1f32.copysign(ally.formation_angle.sin());
+                    make_room(ally.pos + side * clamped_vel.length().max(1.0) * dt, player_pos)
+                } else {
+                    round
+                }
+            } else {
+                next
+            };
+            ally.pos = world.settle(next, ALLY_RADIUS, feet);
+            if world.town.is_some() {
+                ally.lift = world.tread(ally.pos, feet, dt);
+            }
             self.velocities[i] = clamped_vel;
 
             let speed = clamped_vel.length();
@@ -802,7 +883,14 @@ impl AllyManager {
             // Target nearest living zombie within 26m.
             // A medic at work only defends against what is on top of them.
             let range = if treating { 7.0 } else { ALLY_ACQUIRE_RANGE };
-            let target = zombies.find_nearest_alive(ally.pos, range);
+            let target = if world.town.is_some() {
+                // Between walls the closest one may be out of sight. From high up they see farther.
+                let eye = ally.feet() + Vec3::Y * (1.45 - 0.5 * ally.crouch - 1.1 * ally.prone);
+                let range = if ally.lift > 2.5 && !treating { range * 1.3 } else { range };
+                zombies.find_in_sight(eye, range, |p| world.in_sight(eye, p))
+            } else {
+                zombies.find_nearest_alive(ally.pos, range)
+            };
             ally.quiet = if target.is_some() { 0.0 } else { ally.quiet + dt };
             if let Some(target) = target {
                 let target_pos = zombies.position(target);
@@ -813,17 +901,17 @@ impl AllyManager {
                     ally.yaw = lerp_angle(ally.yaw, target_yaw, yaw_blend);
 
                     // Too close: push it away, then shoot again.
-                    if ally.melee_cooldown <= 0.0 && zombies.gap(target, ally.pos) < MELEE_ALARM {
+                    if ally.melee_cooldown <= 0.0 && zombies.level_with(target, ally.lift) && zombies.gap(target, ally.pos) < MELEE_ALARM {
                         ally.melee_cooldown = rng.gen_range(1.2..1.8);
                         ally.strike = 0.0;
                         ally.fire_cooldown = ally.fire_cooldown.max(STRIKE_TIME);
                         ally.yaw = target_yaw;
-                        self.strikes.push((ally.pos, to_target.normalize()));
+                        self.strikes.push((ally.feet(), to_target.normalize()));
                     }
 
                     let angle_err = angle_diff(ally.yaw, target_yaw).abs();
                     if ally.fire_cooldown <= 0.0 && ally.reload <= 0.0 && ally.ammo > 0 && angle_err < 0.45 {
-                        let ground = Vec3::new(ally.pos.x, terrain_height(ally.pos.x, ally.pos.y), ally.pos.y);
+                        let ground = ally.feet();
                         let muzzle = soldier::low_muzzle(ground, ally.yaw, ally.weapon, ally.crouch, ally.prone);
                         let stats = ally.weapon.stats();
                         let (rounds, pause) = ally.weapon.burst();
@@ -864,6 +952,9 @@ impl AllyManager {
             } else if speed > 0.45 {
                 let move_yaw = clamped_vel.x.atan2(clamped_vel.y);
                 ally.yaw = lerp_angle(ally.yaw, move_yaw, (8.0 * dt).min(1.0));
+            } else if let Some(out) = world.town.as_ref().filter(|_| ally.order_pos.is_some()).and_then(|t| t.window_at(ally.feet())) {
+                // At a window it watches the street.
+                ally.yaw = lerp_angle(ally.yaw, out.x.atan2(out.y), (8.0 * dt).min(1.0));
             }
         }
         healed
@@ -874,11 +965,7 @@ impl AllyManager {
     pub fn for_each_damaged(&self, mut f: impl FnMut(Vec3, f32, Vital)) {
         for ally in &self.allies {
             if ally.hp < ally.max_hp - 0.5 && !matches!(ally.vital, Vital::Dead(_)) {
-                let head_pos = Vec3::new(
-                    ally.pos.x,
-                    terrain_height(ally.pos.x, ally.pos.y) + 1.85 - 1.3 * ally.fall,
-                    ally.pos.y,
-                );
+                let head_pos = ally.feet() + Vec3::Y * (1.85 - 1.3 * ally.fall);
                 let ratio = (ally.hp / ally.max_hp.max(0.001)).clamp(0.0, 1.0);
                 f(head_pos, ratio, ally.vital);
             }
@@ -886,7 +973,7 @@ impl AllyManager {
     }
 
     /// Renders articulated friendly soldiers with blue-gray fatigues.
-    pub fn render(&self, renderer: &mut Renderer) {
+    pub fn render(&self, renderer: &mut Renderer, world: &World) {
         let flash_col = [1.60, 0.35, 0.25, 1.0];
 
         for (i, ally) in self.allies.iter().enumerate() {
@@ -894,6 +981,9 @@ impl AllyManager {
                 continue;
             }
             let ground = ally.feet();
+            if world.veiled(ground) {
+                continue;
+            }
             let vel = self.velocities.get(i).copied().unwrap_or(Vec2::ZERO);
             let stride = (vel.length() / ALLY_WALK_SPEED).clamp(0.0, 1.25);
             let recoil = (ally.muzzle_timer / ALLY_MUZZLE_FLASH_DUR).clamp(0.0, 1.0);
@@ -1014,7 +1104,7 @@ mod tests {
         squad.spawn_near(Role::Medic, Vec2::ZERO, &world);
         squad.allies[0].pos = Vec2::new(9.0, 2.0);
         assert!(!squad.hurt(0, 50.0) && squad.hurt(0, 50.0) && !squad.hurt(0, 50.0));
-        let leader = |health| Leader { pos: Vec2::ZERO, health };
+        let leader = |health| Leader { pos: Vec2::ZERO, y: 0.0, health };
         let mut shots = Vec::new();
         for _ in 0..400 {
             squad.update(0.016, leader(1.0), &world, &zombies, &mut nav, &mut shots);
@@ -1034,7 +1124,7 @@ mod tests {
         squad.spawn_near(Role::Gunner, Vec2::ZERO, &world);
         assert!(squad.hurt(0, 500.0));
         for _ in 0..((BLEED_OUT + CORPSE_TIME + 1.0) / 0.05) as usize {
-            squad.update(0.05, Leader { pos: Vec2::ZERO, health: 1.0 }, &world, &zombies, &mut nav, &mut Vec::new());
+            squad.update(0.05, Leader { pos: Vec2::ZERO, y: 0.0, health: 1.0 }, &world, &zombies, &mut nav, &mut Vec::new());
         }
         assert_eq!(squad.count(), 0);
         assert!(squad.allies.is_empty());

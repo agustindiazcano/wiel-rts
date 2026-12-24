@@ -25,8 +25,10 @@ pub enum GroundProfile {
     WaterLab = 8,
     WallStreet = 9,
     BigCity = 10,
-    Desert = 11,
-    Planet = 12,
+    /// Flat: the floors of the buildings are measured from it.
+    Town = 11,
+    Desert = 12,
+    Planet = 13,
 }
 
 #[cfg(not(test))]
@@ -68,6 +70,7 @@ pub fn terrain_ceiling() -> f32 {
         p if p == GroundProfile::City as u8 => city::CURB_H,
         p if p == GroundProfile::WallStreet as u8 => downtown::CURB_H,
         p if p == GroundProfile::BigCity as u8 => bigcity::CURB_H,
+        p if p == GroundProfile::Town as u8 => 0.0,
         p if p == GroundProfile::Refinery as u8 => 16.0,
         p if p == GroundProfile::Carrier as u8 => carrier::DECK_H,
         p if p == GroundProfile::Jungle as u8 => jungle::MAX_HEIGHT,
@@ -118,6 +121,7 @@ pub fn terrain_height(x: f32, z: f32) -> f32 {
         p if p == GroundProfile::City as u8 => city_height(x, z),
         p if p == GroundProfile::WallStreet as u8 => downtown::height(x, z),
         p if p == GroundProfile::BigCity as u8 => bigcity::height(x, z),
+        p if p == GroundProfile::Town as u8 => 0.0,
         p if p == GroundProfile::Refinery as u8 => crater_height(x, z),
         p if p == GroundProfile::Carrier as u8 => carrier::height(x, z),
         p if p == GroundProfile::Jungle as u8 => jungle::height(x, z),
