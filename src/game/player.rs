@@ -5,8 +5,6 @@ use winit::keyboard::KeyCode;
 use wiel_engine::camera::TacticalCamera;
 use wiel_engine::input::InputState;
 use crate::game::models::terrain_height;
-use crate::game::models::town::STOREY;
-use crate::game::world::town::Town;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
@@ -430,7 +428,7 @@ impl Player {
     /// Puts the player on some floor.
     pub fn stand_at(&mut self, feet: Vec3) {
         self.land();
-        (self.position, self.height) = (Vec2::new(feet.x, feet.z), feet.y);
+        (self.position, self.height) = (Vec2::new(feet.x, feet.z), feet.y - terrain_height(feet.x, feet.z));
     }
 
     /// Back on the ground at once, as when boarding a vehicle.
@@ -572,8 +570,8 @@ impl Player {
             self.height = new.y - terrain_height(self.position.x, self.position.y);
         }
         let feet = terrain_height(self.position.x, self.position.y) + self.height;
-        if let Some(town) = &world.town {
-            return self.travel_floors(dt, next, feet, world, town);
+        if world.town.is_some() || world.indoors(Vec3::new(next.x, feet, next.y)) || world.indoors(self.feet()) {
+            return self.travel_floors(dt, next, feet, world);
         }
         if !self.airborne && self.height <= 0.0 {
             self.position = world.leave_hulls(world.resolve_circle(next, self.radius), self.radius, feet);
@@ -605,35 +603,35 @@ impl Player {
         }
     }
 
-    /// `travel` between the floors of TOWN, whose ground is at 0: up steps and flights of stairs, under
-    /// ceilings, and down when it walks off an edge.
-    fn travel_floors(&mut self, dt: f32, next: Vec2, feet: f32, world: &World, town: &Town) {
+    /// `travel` between the floors of a building: up steps and flights of stairs, under ceilings, and
+    /// down when it walks off an edge.
+    fn travel_floors(&mut self, dt: f32, next: Vec2, feet: f32, world: &World) {
         let low = feet + 0.05;
         self.position = world.leave_hulls(world.settle(next, self.radius, feet), self.radius, low);
         let roof = world.hull_roof(self.position, low);
-        let ground = town.floor(self.position, feet).max(world.support(self.position, low));
+        let base = terrain_height(self.position.x, self.position.y);
+        let ground = world.rest(Vec3::new(self.position.x, feet, self.position.y)).max(world.support(self.position, low));
         let support = roof.map_or(ground, |r| r.1.max(ground));
         let perch = roof.filter(|r| r.1 >= ground).map(|r| r.0);
         if self.airborne {
             self.climb -= Self::GRAVITY * dt;
             let mut feet = feet + self.climb * dt;
             // The head stops at the ceiling.
-            if let Some((_, k)) = town.inside(Vec3::new(self.position.x, feet, self.position.y)) {
-                let most = (k + 1) as f32 * STOREY - 1.95;
+            if let Some(most) = world.ceiling(self.position, feet) {
                 if feet > most && self.climb > 0.0 {
                     (feet, self.climb) = (most, 0.0);
                 }
             }
             if self.climb <= 0.0 && feet <= support {
                 self.land();
-                (self.height, self.perch) = (support, perch);
+                (self.height, self.perch) = (support - base, perch);
             } else {
-                self.height = feet.max(0.0);
+                self.height = (feet - base).max(0.0);
             }
         } else if support < feet - 0.30 {
-            (self.takeoff, self.airborne, self.climb, self.height) = (feet, true, 0.0, feet);
+            (self.takeoff, self.airborne, self.climb, self.height) = (feet, true, 0.0, feet - base);
         } else {
-            (self.height, self.perch) = (support, perch);
+            (self.height, self.perch) = (support - base, perch);
         }
     }
 

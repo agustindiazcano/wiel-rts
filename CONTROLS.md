@@ -139,6 +139,16 @@ With one right click, crouched or prone soldiers advance in that stance. They st
 
 In third person, the floors above you are not drawn while you are inside. In the command view they are hidden with `Page Down`, so you can select soldiers and send them to a floor inside. From one floor above the ground upward, soldiers see 30% farther. Enemies climb the stairs too.
 
+## Buildings (BIG CITY)
+| Action | Control |
+|---|---|
+| Go in, and climb the stairs | Walking, through the door with a lamp over it |
+| Take the lift, or go out to the roof and back | `Enter` where the text says so |
+| Send the selected soldiers to a flat roof | Right click on the roof (in first person, `F`) |
+| Bring them down | Any order to the street, or `G` |
+
+Soldiers sent to a roof go in by the door, are out of sight while they climb and come out on top; the taller the building, the longer it takes. They spread along the closest edge, see and shoot much farther from there, and nothing bites them. With `Enter` you can take control of one of them. The squad follows you in, up the stairs and in the lift. Houses, warehouses, the exchange and the glass tower have no flat roof. Enemies do not go into these buildings, and no orders can be given to a floor or a window.
+
 ## Cars, trucks and motorcycles (BIG CITY, WALL STREET, NEON SQUARE and TOWN)
 | Action | Control |
 |---|---|

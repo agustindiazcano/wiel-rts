@@ -11,6 +11,7 @@ use crate::game::nav::Nav;
 use crate::game::player::Stance;
 use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::ballistics::Zone;
+use crate::game::world::bigcity::inside::Way;
 use crate::game::world::{Surface, World};
 use crate::game::zombie::ZombieManager;
 
@@ -51,6 +52,10 @@ const ALLY_MUZZLE_FLASH_DUR: f32 = 0.075;
 pub const MELEE_ALARM: f32 = 1.25;
 pub const MELEE_REACH: f32 = 1.7;
 pub const STRIKE_TIME: f32 = 0.42;
+/// Height from which somebody of the squad is on a floor or roof of BIG CITY, and how far they
+/// shoot from there.
+const ALLY_ROOF: f32 = 2.0;
+const ALLY_ROOF_RANGE: f32 = 80.0;
 const GOLDEN_ANGLE: f32 = 2.399_963_1;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -177,6 +182,9 @@ pub struct Ally {
     pub seat: Option<(u8, u8)>,
     /// Vehicle it is walking to.
     pub boarding: Option<u8>,
+    /// On the way up or down through a building of BIG CITY, out of sight: where it comes out and
+    /// the seconds left.
+    pub climbing: Option<(Vec3, f32)>,
     /// Where its feet are when that is not the ground.
     pub stand: Option<Vec3>,
     pub outfit: Outfit,
@@ -211,6 +219,11 @@ impl Ally {
 
     pub fn is_up(&self) -> bool {
         self.vital == Vital::Up
+    }
+
+    /// Nobody can see it, touch it or shoot at it.
+    pub fn hidden(&self) -> bool {
+        self.climbing.is_some() || self.seat.is_some() && self.ride == Ride::Inside
     }
 
     pub fn new(role: Role, pos: Vec2, yaw: f32, angle: f32) -> Self {
@@ -251,6 +264,7 @@ impl Ally {
             ride: Ride::Standing,
             seat: None,
             boarding: None,
+            climbing: None,
             stand: None,
             outfit: Outfit::Marine,
             kit: None,
@@ -269,6 +283,13 @@ impl Ally {
     pub fn order_up(&mut self, goal: Vec3) {
         self.order(Vec2::new(goal.x, goal.z), Vec2::new(goal.x, goal.z));
         self.order_y = goal.y;
+    }
+
+    /// Comes out of a building at `to`.
+    pub fn appear(&mut self, to: Vec3) {
+        self.climbing = None;
+        (self.pos, self.was) = (Vec2::new(to.x, to.z), Vec2::new(to.x, to.z));
+        self.lift = to.y - terrain_height(to.x, to.z);
     }
 
     /// Share of the body that a bullet can reach.
@@ -713,7 +734,7 @@ impl AllyManager {
             let mut sep = Vec2::ZERO;
 
             for j in 0..len {
-                if i == j || !self.allies[j].is_up() || self.allies[j].seat.is_some() || (self.allies[i].lift - self.allies[j].lift).abs() > SAME_FLOOR {
+                if i == j || !self.allies[j].is_up() || self.allies[j].seat.is_some() || self.allies[j].climbing.is_some() || (self.allies[i].lift - self.allies[j].lift).abs() > SAME_FLOOR {
                     continue;
                 }
                 let diff = pi - self.allies[j].pos;
@@ -734,7 +755,7 @@ impl AllyManager {
             let from_player = pi - player_pos;
             let pd2 = from_player.length_squared();
             let min_player_dist = 1.75_f32;
-            let beside = world.town.is_none() || (self.allies[i].lift - leader.y).abs() < SAME_FLOOR;
+            let beside = !world.has_floors() || (self.allies[i].lift - leader.y).abs() < SAME_FLOOR;
             if beside && pd2 < min_player_dist * min_player_dist && pd2 > 1e-5 {
                 let d = pd2.sqrt();
                 let strength = (min_player_dist - d) / min_player_dist;
@@ -818,6 +839,19 @@ impl AllyManager {
                 Stance::Crouched => ALLY_CROUCH_SPEED,
                 Stance::Prone => ALLY_CRAWL_SPEED,
             };
+            if let Some((to, left)) = &mut ally.climbing {
+                *left -= dt;
+                self.velocities[i] = Vec2::ZERO;
+                if *left <= 0.0 {
+                    let to = *to;
+                    ally.appear(to);
+                }
+                continue;
+            }
+            if let Some(out) = world.city.as_ref().and_then(|c| c.put_out(ally.feet())) {
+                ally.climbing = Some((out, 1.0));
+                continue;
+            }
             if lying || ally.seat.is_some() {
                 self.velocities[i] = Vec2::ZERO;
                 continue;
@@ -826,8 +860,31 @@ impl AllyManager {
                 ally.hp += REST_HEAL_PER_SEC * dt;
             }
 
+            // Through the buildings of BIG CITY, toward the patient, the order or the player
+            let apart = world.city.as_ref().filter(|_| !treating).and_then(|c| {
+                let (goal, rank) = match (patient_pos, ally.order_pos) {
+                    (Some(p), _) => (up(p, patient_y), None),
+                    (None, Some(p)) => (up(p, ally.order_y), None),
+                    (None, None) => {
+                        let around = Vec2::from_angle(ally.formation_angle) * 3.0;
+                        (up(player_pos + around * (leader.y > ALLY_ROOF && c.on_deck(up(player_pos, leader.y))) as u32 as f32, leader.y), Some(i))
+                    }
+                };
+                c.way(ally.feet(), goal, rank)
+            });
             // Medics go to their patient; the rest hold an RTS order or follow the player in a ring.
-            let seek_vel = if let Some(goal) = patient_pos {
+            let seek_vel = if let Some(way) = apart {
+                match way {
+                    Way::Stay => Vec2::ZERO,
+                    Way::Toward(dir) => dir * if ally.run || ally.order_pos.is_none() { ALLY_CATCHUP_SPEED * 0.8 } else { ALLY_WALK_SPEED },
+                    Way::Street(p) => nav.steer(ally.pos, p) * ALLY_CATCHUP_SPEED,
+                    Way::Climb(to, time) => {
+                        ally.climbing = Some((to, time));
+                        self.velocities[i] = Vec2::ZERO;
+                        continue;
+                    }
+                }
+            } else if let Some(goal) = patient_pos {
                 if treating { Vec2::ZERO } else { nav.steer_to(ally.feet(), up(goal, patient_y)) * ALLY_CATCHUP_SPEED }
             } else if let Some(goal) = ally.order_pos {
                 let to_goal = goal - ally.pos;
@@ -885,7 +942,7 @@ impl AllyManager {
 
             let feet = ally.feet().y;
             let next = ally.pos + clamped_vel * dt;
-            let next = if world.town.is_none() {
+            let next = if world.town.is_none() && (world.city.is_none() || (feet - leader.y).abs() < SAME_FLOOR) {
                 make_room(next, player_pos)
             } else if (ally.lift - leader.y).abs() < SAME_FLOOR {
                 // In a corridor the player may stand right in the way: around, always by the same side.
@@ -903,6 +960,8 @@ impl AllyManager {
             ally.pos = world.settle(next, ALLY_RADIUS, feet);
             if world.town.is_some() {
                 ally.lift = world.tread(ally.pos, feet, dt);
+            } else if world.city.is_some() {
+                ally.lift = world.tread(ally.pos, feet, dt) - terrain_height(ally.pos.x, ally.pos.y);
             }
             self.velocities[i] = clamped_vel;
 
@@ -914,7 +973,12 @@ impl AllyManager {
             // Target nearest living zombie within 26m.
             // A medic at work only defends against what is on top of them.
             let range = if treating { 7.0 } else if self.of_1944 { ALLY_BEACH_RANGE } else { ALLY_ACQUIRE_RANGE };
-            let target = if world.town.is_some() {
+            let target = if world.city.is_some() && (ally.lift > ALLY_ROOF || world.indoors(ally.feet())) {
+                // From a roof the whole street is in reach.
+                let eye = ally.feet() + Vec3::Y * (1.45 - 0.5 * ally.crouch - 1.1 * ally.prone);
+                let range = if treating { range } else { range.hypot(ally.lift * 1.5).min(ALLY_ROOF_RANGE) };
+                zombies.find_in_sight(eye, range, |p| world.in_sight(eye, p))
+            } else if world.town.is_some() {
                 // Between walls the closest one may be out of sight. From high up they see farther.
                 let eye = ally.feet() + Vec3::Y * (1.45 - 0.5 * ally.crouch - 1.1 * ally.prone);
                 let range = if ally.lift > 2.5 && !treating { range * 1.3 } else { range };
@@ -974,7 +1038,7 @@ impl AllyManager {
                             out_shots.push(AllyShot {
                                 muzzle,
                                 dir,
-                                range: stats.range.min(if self.of_1944 { ALLY_BEACH_RANGE + 12.0 } else { ALLY_SHOT_RANGE }),
+                                range: stats.range.min(if self.of_1944 { ALLY_BEACH_RANGE + 12.0 } else if ally.lift > ALLY_ROOF { ALLY_ROOF_RANGE + 12.0 } else { ALLY_SHOT_RANGE }),
                                 damage: stats.damage * ALLY_DAMAGE,
                                 weapon: ally.weapon,
                             });
@@ -1017,7 +1081,7 @@ impl AllyManager {
         let flash_col = [1.60, 0.35, 0.25, 1.0];
 
         for (i, ally) in self.allies.iter().enumerate() {
-            if ally.seat.is_some() && ally.ride == Ride::Inside {
+            if ally.hidden() {
                 continue;
             }
             let ground = ally.feet();

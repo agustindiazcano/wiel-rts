@@ -39,6 +39,9 @@ commands (one per line, '#' comments):
   town                         TOWN: list of buildings and how many insides are drawn
   garrison BUILDING FLOOR [windows]   TOWN: sends the selected soldiers there; the roof is one floor more
   storey N|all                 TOWN: last floor shown in the command view
+  sites [N]                    BIG CITY: the closest buildings, what is open and where the squad is
+  roof SITE                    BIG CITY: sends the selected soldiers to a roof
+  enter SITE [FLOOR]           BIG CITY: puts the player inside a building
   tp X Z [Y]                   moves the player, on a floor of TOWN with Y
   gfx toaster|photoreal        graphics mode
   assist off|auto|on           CPU assist mode
@@ -667,8 +670,18 @@ impl DebugConsole {
                     game.player.stand_at(Vec3::new(at.x, y, at.y));
                 } else if let (Some(x), Some(z)) = (num(1), num(2)) {
                     game.player.position = game.world.resolve_circle(Vec2::new(x, z), 0.4);
+                    game.player.land();
                 }
             }
+            "sites" => game.list_sites(num(1).unwrap_or(8.0) as usize),
+            "roof" => match num(1) {
+                Some(k) if game.send_to_roof(k as usize) => {}
+                _ => println!("[console] usage: roof SITE   (BIG CITY, a building with a flat roof: see sites)"),
+            },
+            "enter" => match num(1) {
+                Some(k) if game.enter_site(k as usize, num(2).unwrap_or(0.0) as usize) => {}
+                _ => println!("[console] usage: enter SITE [FLOOR]   (BIG CITY: see sites)"),
+            },
             "storey" => game.show_storey(num(1).map(|k| k as u8)),
             "garrison" => {
                 let (b, k) = (num(1).unwrap_or(0.0) as usize, num(2).map(|k| k as u8));
