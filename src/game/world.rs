@@ -20,6 +20,7 @@ pub mod fortress;
 mod antarctica;
 mod jungle;
 mod lab;
+mod made;
 mod water_lab;
 mod city;
 mod wallstreet;
@@ -94,11 +95,23 @@ pub struct SpillLight {
     pub intensity: f32,
 }
 
-/// Wreck that keeps burning, with its column of black smoke.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum Burn {
+    /// With its column of black smoke.
+    Wreck,
+    /// Only the flames.
+    Camp,
+    /// Only the column.
+    Smoke,
+    Steam,
+}
+
+/// Wreck that keeps burning, or anything else that gives off fire or smoke.
 #[derive(Copy, Clone, Debug)]
 pub struct Fire {
     pub pos: Vec3,
     size: f32,
+    burn: Burn,
     /// Seconds until the next flame and the next puff of smoke.
     flame: f32,
     smoke: f32,
@@ -107,7 +120,7 @@ pub struct Fire {
 impl Fire {
     fn new(pos: Vec3, size: f32) -> Self {
         // Out of step with each other
-        Self { pos, size, flame: 0.0, smoke: pos.x.abs().fract() * 0.4 }
+        Self { pos, size, burn: Burn::Wreck, flame: 0.0, smoke: pos.x.abs().fract() * 0.4 }
     }
 }
 
@@ -159,6 +172,8 @@ pub struct World {
     pub built: built::Built,
     /// Ground and undergrowth of the open maps.
     pub open: Option<Box<open::Open>>,
+    /// Settings and ground of a map made in the editor.
+    pub made: Option<Box<crate::game::custom::Made>>,
     /// What drives around, this frame and the one before.
     pub hulls: Vec<hull::Hull>,
     old_hulls: Vec<hull::Hull>,
@@ -193,6 +208,8 @@ impl World {
             MapId::BigCity | MapId::EmptyCity => bigcity::generate(map),
             MapId::Town => town::generate(),
             MapId::Desert | MapId::Terraformation => open::generate(map),
+            // Bare: `World::made` has the ones with something in them.
+            MapId::Custom => Self::finalize(Vec::new(), 52.0, map, [1.0; 4]),
         };
         world.fixed = (0..world.props.len()).map(|i| world.is_fixed(i)).collect();
         world
@@ -713,6 +730,7 @@ impl World {
             town: None,
             built: built::Built::new(cell_for(arena_half_size, 2.0), map_id.is_open()),
             open: None,
+            made: None,
             hulls: Vec::with_capacity(hull::MOST),
             old_hulls: Vec::with_capacity(hull::MOST),
             people: Vec::with_capacity(192),
@@ -809,13 +827,17 @@ impl World {
         for f in &mut self.fires {
             f.flame -= dt;
             f.smoke -= dt;
-            if f.flame <= 0.0 {
+            if f.flame <= 0.0 && matches!(f.burn, Burn::Wreck | Burn::Camp) {
                 f.flame = 0.16;
                 ordnance.blaze(f.pos, f.size);
             }
             if f.smoke <= 0.0 {
                 f.smoke = 0.42;
-                ordnance.smoke(f.pos + Vec3::Y * 1.6, Vec3::new(1.4, 5.6, 0.5), f.size * 1.5, 8.5, 0.05);
+                match f.burn {
+                    Burn::Wreck | Burn::Smoke => ordnance.smoke(f.pos + Vec3::Y * 1.6, Vec3::new(1.4, 5.6, 0.5), f.size * 1.5, 8.5, 0.05),
+                    Burn::Steam => ordnance.mist(f.pos, Vec3::new(0.5, 4.2, 0.2), f.size, 2.6),
+                    Burn::Camp => {}
+                }
             }
         }
     }
@@ -845,6 +867,10 @@ impl World {
 
     /// Whether the ground at `p` can carry somebody on foot, props aside.
     pub fn walkable(&self, p: Vec2) -> bool {
+        // Straight to the answer: looking for the closest shore from every cell of a lake takes minutes.
+        if self.made.is_some() {
+            return crate::game::models::custom::standable(p);
+        }
         self.foothold(p, 0.3).distance_squared(p) < 1e-4
     }
 
@@ -855,6 +881,7 @@ impl World {
             MapId::Fortress => crate::game::models::fortress::footing(p, margin),
             MapId::Normandy => crate::game::models::normandy::footing(p, margin),
             MapId::WaterLab => crate::game::models::water_lab::footing(p, margin),
+            MapId::Custom if self.made.is_some() => crate::game::models::custom::footing(p),
             _ => p,
         }
     }
@@ -1021,8 +1048,13 @@ impl World {
             MapId::Jungle => MeshId::TerrainJungle,
             MapId::PhysicsLab => MeshId::TerrainLab,
             MapId::WaterLab => MeshId::TerrainWaterLab,
+            MapId::Custom => MeshId::Sea,
         };
-        renderer.submit_uncullable(terrain, identity);
+        if self.made.is_some() {
+            self.render_made(renderer);
+        } else {
+            renderer.submit_uncullable(terrain, identity);
+        }
         if let Some(town) = &self.town {
             town.render(renderer);
         }
@@ -1044,10 +1076,14 @@ impl World {
                 MeshId::Tree if far(tree_lod) => MeshId::TreeLod,
                 m => m,
             };
+            let instance = match self.season_tint(mesh) {
+                Some(t) => prop.instance.with_color([prop.color[0] * t[0], prop.color[1] * t[1], prop.color[2] * t[2], prop.color[3]]),
+                None => prop.instance,
+            };
             if self.held == Some(i) {
-                renderer.submit(mesh, prop.instance, prop.center, prop.radius);
+                renderer.submit(mesh, instance, prop.center, prop.radius);
             } else {
-                renderer.submit_static(mesh, prop.instance, prop.center, prop.radius);
+                renderer.submit_static(mesh, instance, prop.center, prop.radius);
             }
         }
 

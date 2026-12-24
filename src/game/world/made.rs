@@ -1,0 +1,227 @@
+//! Maps made in the editor: the ground, its water, the grass and what burns or shines on it.
+
+use glam::{Mat4, Quat, Vec2, Vec3};
+
+use wiel_engine::renderer::Renderer;
+use wiel_engine::types::InstanceRaw;
+
+use super::{on_slope, Burn, Fire, SpillLight, World};
+use crate::game::custom::{Blaze, Ground, Made, Season, What};
+use crate::game::ids::{MapId, MeshId};
+use crate::game::models::{custom, custom_tile, terrain_height};
+
+/// Half side of what is drawn past the edge of the ground.
+const BEYOND: f32 = 1600.0;
+/// Maps with an arena larger than this find their way by parts.
+const WIDE: f32 = 150.0;
+
+impl World {
+    /// The map as it was saved, without its objects.
+    pub fn made(made: Made) -> Self {
+        made.land.publish_all();
+        let mut world = Self::finalize(Vec::new(), made.land.size.arena(), MapId::Custom, [1.0; 4]);
+        world.made = Some(Box::new(made));
+        world.light_up();
+        world
+    }
+
+    /// Too large for paths over the whole map.
+    pub fn wide(&self) -> bool {
+        self.map_id.is_open() || self.made.is_some() && self.arena_half_size > WIDE
+    }
+
+    /// Fires, smoke and lamps of the map, after they were changed.
+    pub fn light_up(&mut self) {
+        let Some(made) = &self.made else { return };
+        self.fires.clear();
+        self.spill_lights.clear();
+        self.spawn_points.clear();
+        for m in &made.plan.marks {
+            let at = Vec3::new(m.pos.x, terrain_height(m.pos.x, m.pos.y).max(0.0), m.pos.y);
+            let mut lamp = |up: f32, color, radius, intensity| self.spill_lights.push(SpillLight { pos: at + Vec3::Y * up, color, radius, intensity });
+            match m.kind.what {
+                What::Lamp(color) => lamp(2.6, color, 16.0, 4.0),
+                What::Blaze(b) => {
+                    let (size, burn) = match b {
+                        Blaze::Fire => (0.55, Burn::Camp),
+                        Blaze::Big => (1.7, Burn::Wreck),
+                        Blaze::Smoke => (1.5, Burn::Smoke),
+                        Blaze::Steam => (0.9, Burn::Steam),
+                    };
+                    match b {
+                        Blaze::Fire => lamp(1.0, [1.0, 0.55, 0.20], 10.0, 2.6),
+                        Blaze::Big => lamp(2.4, [1.0, 0.50, 0.18], 20.0, 4.0),
+                        _ => {}
+                    }
+                    self.fires.push(Fire { burn, ..Fire::new(at + Vec3::Y * 0.3, size) });
+                }
+                What::Entry => self.spawn_points.push(m.pos),
+                _ => {}
+            }
+        }
+    }
+
+    /// Changes the ground with `f`; the objects on it go up and down with it.
+    pub fn reshape(&mut self, lifts: &mut Vec<(usize, f32)>, reach: Option<(Vec2, Vec2)>, f: impl FnOnce(&mut custom::Land)) {
+        let Some(made) = &mut self.made else { return };
+        lifts.clear();
+        for (i, p) in self.props.iter().enumerate().filter(|(_, p)| !p.is_removed()) {
+            let at = p.xz();
+            if reach.is_none_or(|(lo, hi)| at.cmpge(lo - 2.5).all() && at.cmple(hi + 2.5).all()) {
+                lifts.push((i, p.transform.position.y - terrain_height(at.x, at.y)));
+            }
+        }
+        f(&mut made.land);
+        for &(i, lift) in lifts.iter() {
+            let at = self.props[i].transform.position;
+            let y = terrain_height(at.x, at.z) + lift;
+            if (y - at.y).abs() > 1e-5 {
+                self.props[i].shift(Vec3::new(at.x, y, at.z));
+            }
+        }
+    }
+
+    pub(super) fn render_made(&self, renderer: &mut Renderer) {
+        let Some(made) = &self.made else { return };
+        let plain = InstanceRaw::new(Mat4::IDENTITY, [1.0; 4]);
+        let land = &made.land;
+        for k in 0..land.size.tiles().pow(2) {
+            renderer.submit_uncullable(custom_tile(k), plain);
+        }
+        if custom::wet() {
+            renderer.submit_uncullable(MeshId::Sea, plain);
+        }
+        self.render_beyond(renderer);
+        self.render_grass(renderer);
+        let color = made.plan.marks.iter().filter_map(|m| if let What::Lamp(c) = m.kind.what { Some((m.pos, c)) } else { None });
+        for (p, c) in color {
+            // Post with its lamp
+            let foot = Vec3::new(p.x, terrain_height(p.x, p.y), p.y);
+            let mut part = |up: f32, size: Vec3, tint: [f32; 4]| {
+                let at = foot + Vec3::Y * up;
+                renderer.submit(MeshId::Cylinder, InstanceRaw::new(Mat4::from_scale_rotation_translation(size, Quat::IDENTITY, at), tint), at, size.max_element());
+            };
+            part(1.2, Vec3::new(0.09, 2.4, 0.09), [0.10, 0.10, 0.11, 1.0]);
+            part(2.5, Vec3::new(0.30, 0.34, 0.30), [c[0], c[1], c[2], 3.2]);
+        }
+    }
+
+    /// Level ground around the map, at the height of its lowest border, so that it does not end in the air.
+    fn render_beyond(&self, renderer: &mut Renderer) {
+        let Some(made) = &self.made else { return };
+        let (land, half) = (&made.land, made.land.size.side() * 0.5);
+        let n = land.size.nodes();
+        let (mut low, mut ground) = (f32::MAX, Ground::Grass);
+        for k in 0..n {
+            for i in [k, (n - 1) * n + k, k * n, k * n + n - 1] {
+                if land.heights[i] < low {
+                    (low, ground) = (land.heights[i], land.paint[i]);
+                }
+            }
+        }
+        let [a, b] = ground.tones();
+        let winter = made.plan.season() == Season::Winter && low > 0.0;
+        let tone = if winter { Ground::Snow.tones()[1] } else { [0, 1, 2].map(|k| (a[k] + b[k]) * 0.5) };
+        let tint = [tone[0], tone[1], tone[2], 1.0];
+        let wide = (BEYOND - half) * 0.5;
+        for (x, z, w, d) in [(half + wide, 0.0, wide, BEYOND), (-half - wide, 0.0, wide, BEYOND), (0.0, half + wide, half, wide), (0.0, -half - wide, half, wide)] {
+            let m = Mat4::from_scale_rotation_translation(Vec3::new(w * 2.0, 2.0, d * 2.0), Quat::IDENTITY, Vec3::new(x, low - 1.04, z));
+            renderer.submit_uncullable(MeshId::Box, InstanceRaw::new(m, tint));
+        }
+    }
+
+    /// Grass around the camera, always the same for the same place.
+    fn render_grass(&self, renderer: &mut Renderer) {
+        const STEP: f32 = 1.9;
+        let Some(made) = &self.made else { return };
+        let (land, season) = (&made.land, made.plan.season());
+        if season == Season::Winter {
+            return;
+        }
+        let tint = match season {
+            Season::Spring => [0.92, 1.18, 0.72],
+            Season::Autumn => [1.55, 1.02, 0.52],
+            _ => [1.0, 1.0, 0.92],
+        };
+        let reach = renderer.by_mode([34.0, 52.0]);
+        let eye = renderer.camera_pos();
+        let (cx, cz, r) = ((eye.x / STEP) as i32, (eye.z / STEP) as i32, (reach / STEP) as i32);
+        let (nodes, half, step) = (land.size.nodes(), land.size.side() * 0.5, land.size.step());
+        for gz in cz - r..=cz + r {
+            for gx in cx - r..=cx + r {
+                let h = (gx as u32).wrapping_mul(0x9E37_79B1) ^ (gz as u32).wrapping_mul(0x85EB_CA6B);
+                let h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
+                let roll = |bits: u32| ((h >> bits) & 255) as f32 / 255.0;
+                let p = Vec2::new(gx as f32 + roll(0) * 0.9, gz as f32 + roll(8) * 0.9) * STEP;
+                let (u, v) = ((p.x + half) / step, (p.y + half) / step);
+                if u < 0.0 || v < 0.0 || u >= nodes as f32 || v >= nodes as f32 {
+                    continue;
+                }
+                let ground = land.paint[v as usize * nodes + u as usize];
+                // Bare spots
+                if !ground.grows() || roll(16) < if ground == Ground::Grass { 0.25 } else { 0.55 } {
+                    continue;
+                }
+                let y = terrain_height(p.x, p.y);
+                let d2 = Vec3::new(p.x, y, p.y).distance_squared(eye);
+                if y < 0.45 || d2 > reach * reach {
+                    continue;
+                }
+                let (pos, rot) = on_slope(p, roll(4) * 6.28);
+                if (rot * Vec3::Y).y < 0.86 {
+                    continue;
+                }
+                let s = 0.75 + 0.5 * roll(12);
+                let k = ((1.0 - d2.sqrt() / reach) / 0.3).min(1.0);
+                let dry = if ground == Ground::Grass { 1.0 } else { 1.25 };
+                let m = Mat4::from_scale_rotation_translation(Vec3::new(s, s * 0.9 * k, s), rot, pos);
+                renderer.submit(MeshId::GrassPatch, InstanceRaw::new(m, [tint[0] * dry, tint[1], tint[2], 1.0]), pos, 1.9);
+            }
+        }
+    }
+
+    /// Color that the season gives to a plant.
+    pub(super) fn season_tint(&self, mesh: MeshId) -> Option<[f32; 3]> {
+        let season = self.made.as_ref()?.plan.season();
+        if !matches!(mesh, MeshId::Tree | MeshId::TreeLod | MeshId::StreetTree | MeshId::JungleTree | MeshId::Fern | MeshId::Palm) {
+            return None;
+        }
+        match season {
+            // Only the pines are dark enough to turn white with a tint
+            Season::Winter if !matches!(mesh, MeshId::Tree | MeshId::TreeLod) => None,
+            Season::Spring => Some([0.95, 1.20, 0.75]),
+            Season::Summer => None,
+            Season::Autumn => Some([2.3, 1.05, 0.45]),
+            Season::Winter => Some([6.0, 3.9, 9.0]),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::custom::{Recipe, Shape, Size};
+    use crate::game::editor::palette::kit;
+    use crate::game::models::{set_ground_profile, GroundProfile};
+
+    #[test]
+    fn objects_follow_the_ground_and_nobody_walks_into_a_lake() {
+        set_ground_profile(GroundProfile::Custom);
+        let recipe = Recipe { size: Size::Small, shape: Shape::Flat, ground: Ground::Grass, seed: 1 };
+        let mut world = World::made(Made::new(0, recipe));
+        world.props.push(kit("crate").unwrap().build(Vec2::new(10.0, 10.0)));
+        world.index_colliders();
+        let before = world.props[0].transform.position.y;
+        let mut lifts = Vec::new();
+        world.reshape(&mut lifts, None, |land| {
+            let area = land.around(Vec2::new(10.0, 10.0), 5.0).unwrap();
+            land.alter(area, |_, h, g| (h + 3.0, g));
+            let lake = land.around(Vec2::new(-20.0, 0.0), 8.0).unwrap();
+            land.alter(lake, |_, _, g| (-4.0, g));
+        });
+        assert!((world.props[0].transform.position.y - before - 3.0).abs() < 1e-3);
+        assert!(!world.walkable(Vec2::new(-20.0, 0.0)) && world.walkable(Vec2::ZERO));
+        let shore = world.resolve_circle(Vec2::new(-20.0, 0.0), 0.4);
+        assert!(world.walkable(shore) && shore.distance(Vec2::new(-20.0, 0.0)) < 14.0, "{shore}");
+    }
+}

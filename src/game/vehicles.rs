@@ -498,6 +498,18 @@ pub struct Vehicles {
 }
 
 impl Vehicles {
+    /// Leaves an empty one at `at`.
+    pub fn park(&mut self, kind: VehicleKind, at: Vec2, yaw: f32) {
+        // The kinds that roll do not say which model they are.
+        match kind {
+            VehicleKind::Humvee => self.leave(MeshId::Humvee, at, yaw),
+            VehicleKind::Motorcycle => self.leave(MeshId::Motorcycle, at, yaw),
+            VehicleKind::Rover => self.leave(MeshId::Rover, at, yaw),
+            VehicleKind::Apc => self.leave(MeshId::Apc, at, yaw),
+            _ => self.list.push(Vehicle::new(kind, at, yaw)),
+        }
+    }
+
     pub fn reset(&mut self, map: MapId, allies: &mut AllyManager) {
         self.list.clear();
         self.driving = None;

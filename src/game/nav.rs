@@ -143,7 +143,7 @@ impl Nav {
         let size = world.walk_half.ceil() as usize * 2;
         let cells = size * size;
         self.size = size;
-        self.open = world.map_id.is_open();
+        self.open = world.wide();
         let large = world.city.is_some() || self.open;
         self.span = if large { SPAN } else { size };
         let field = self.span * self.span;
@@ -229,13 +229,29 @@ impl Nav {
 
     /// How many of `starts` have no way to `goal`. Meant for the editor: it floods the whole map.
     pub fn cut_off(&mut self, starts: impl Iterator<Item = Vec2>, goal: Vec2) -> usize {
+        let dist = self.reach(goal);
         let size = self.size;
-        // Units get pushed out of what blocks them, so look at the cells around too.
-        let around = |p: Vec2| (0..49).map(move |k| cell(size, p + Vec2::new((k % 7) as f32 - 3.0, (k / 7) as f32 - 3.0)));
+        starts.filter(|&p| Self::around(size, p).all(|c| dist[c] == FAR)).count()
+    }
+
+    /// Leaves in `places` those with a way to `goal`. Floods the whole map too.
+    pub fn keep_reachable(&mut self, places: &mut Vec<Vec2>, goal: Vec2) {
+        let dist = self.reach(goal);
+        places.retain(|&p| dist[cell(self.size, p)] != FAR);
+    }
+
+    /// The cells at `p` and around it: units get pushed out of what blocks them.
+    fn around(size: usize, p: Vec2) -> impl Iterator<Item = usize> {
+        (0..49).map(move |k| cell(size, p + Vec2::new((k % 7) as f32 - 3.0, (k / 7) as f32 - 3.0)))
+    }
+
+    /// Walking distances from the whole map to `goal`.
+    fn reach(&mut self, goal: Vec2) -> Vec<u16> {
+        let size = self.size;
         let mut dist = vec![FAR; size * size];
-        let seed = around(goal).filter(|&c| !self.blocked[c]).min_by(|&a, &b| center(size, a).distance(goal).total_cmp(&center(size, b).distance(goal)));
+        let seed = Self::around(size, goal).filter(|&c| !self.blocked[c]).min_by(|&a, &b| center(size, a).distance(goal).total_cmp(&center(size, b).distance(goal)));
         flood(size, &self.blocked, Window { x: 0, y: 0, span: size }, seed.into_iter(), &mut dist, &mut self.queue);
-        starts.filter(|&p| around(p).all(|c| dist[c] == FAR)).count()
+        dist
     }
 
     pub fn is_blocked(&self, p: Vec2) -> bool {
