@@ -5,6 +5,7 @@ use wiel_engine::font::{draw_text, draw_text_centered, measure_width};
 use wiel_engine::input::InputState;
 use wiel_engine::renderer::Renderer;
 use crate::game::allies::Role;
+use crate::game::ids::MapId;
 use crate::game::drones::{DroneKind, MAX_EACH};
 use crate::game::gear::GOGGLES;
 use crate::game::player::Player;
@@ -14,6 +15,8 @@ pub const XP_COST: u32 = 80;
 pub const XP_AMOUNT: u32 = 100;
 pub const MEDKIT_COST: u32 = 60;
 pub const GRENADES_COST: u32 = 60;
+pub const BARRAGE_COST: u32 = 260;
+pub const SMOKE_COST: u32 = 90;
 
 pub fn drone_cost(kind: DroneKind) -> u32 {
     match kind {
@@ -24,7 +27,7 @@ pub fn drone_cost(kind: DroneKind) -> u32 {
 
 /// Left column: weapons. Right column: soldiers, drones, support and goggles.
 const ITEM_COUNT: usize = CLOSE + 1;
-const WEAPONS: usize = WeaponKind::ALL.len();
+const WEAPONS: usize = WeaponKind::SLOTS;
 const SOLDIERS: usize = WEAPONS;
 const DRONES: usize = SOLDIERS + 4;
 const MISSILE_DRONE: usize = DRONES + 1;
@@ -63,6 +66,9 @@ pub enum ShopAction {
     BuyGrenades,
     /// Place in `GOGGLES`.
     BuyGoggles(usize),
+    /// The fleet fires at the closest nest or cannon.
+    Barrage,
+    Smoke,
     Close,
 }
 
@@ -71,6 +77,8 @@ pub enum ShopAction {
 pub struct ShopMenu {
     pub open: bool,
     pub selected: usize,
+    /// Weapons and support of 1944.
+    pub of_1944: bool,
 }
 
 impl Default for ShopMenu {
@@ -84,6 +92,7 @@ impl ShopMenu {
         Self {
             open: false,
             selected: 0,
+            of_1944: false,
         }
     }
 
@@ -107,10 +116,22 @@ impl ShopMenu {
         (x, y, BTN_W, BTN_H)
     }
 
+    /// There were no goggles in 1944.
+    fn hidden(&self, index: usize) -> bool {
+        self.of_1944 && (NIGHT_VISION..=VISOR).contains(&index)
+    }
+
+    fn arsenal(&self) -> [WeaponKind; WEAPONS] {
+        WeaponKind::arsenal(if self.of_1944 { MapId::Normandy } else { MapId::EarthOutpost })
+    }
+
     #[inline]
     fn activate(&mut self, index: usize) -> ShopAction {
         match index {
-            0..WEAPONS => ShopAction::BuyOrEquipWeapon(WeaponKind::ALL[index]),
+            0..WEAPONS => ShopAction::BuyOrEquipWeapon(self.arsenal()[index]),
+            i if self.hidden(i) => ShopAction::None,
+            DRONES if self.of_1944 => ShopAction::Barrage,
+            MISSILE_DRONE if self.of_1944 => ShopAction::Smoke,
             XP => ShopAction::BuyXp,
             MEDKIT => ShopAction::BuyMedkit,
             GRENADES => ShopAction::BuyGrenades,
@@ -140,10 +161,18 @@ impl ShopMenu {
             self.selected = (self.selected + 1) % ITEM_COUNT;
         }
 
+        while self.hidden(self.selected) {
+            let up = input.is_key_just_pressed(KeyCode::ArrowUp) || input.is_key_just_pressed(KeyCode::KeyW);
+            self.selected = if up { self.selected - 1 } else { self.selected + 1 };
+        }
+
         // Left and right change the column
         let across = [KeyCode::ArrowLeft, KeyCode::ArrowRight, KeyCode::KeyA, KeyCode::KeyD];
         if self.selected < CLOSE && across.iter().any(|&k| input.is_key_just_pressed(k)) {
             self.selected = if self.selected < SOLDIERS { (self.selected + SOLDIERS).min(CLOSE - 1) } else { (self.selected - SOLDIERS).min(WEAPONS - 1) };
+            while self.hidden(self.selected) {
+                self.selected -= 1;
+            }
         }
 
         // Keyboard confirm
@@ -156,7 +185,7 @@ impl ShopMenu {
         let my = input.mouse_pos.y / screen_h.max(1.0);
         let mouse_moved = input.mouse_delta.length_squared() > 0.0;
 
-        for i in 0..ITEM_COUNT {
+        for i in (0..ITEM_COUNT).filter(|&i| !self.hidden(i)) {
             let (bx, by, bw, bh) = Self::button_rect(i);
             if mx >= bx && mx <= bx + bw && my >= by && my <= by + bh {
                 if mouse_moved || input.left_just_pressed {
@@ -285,8 +314,9 @@ impl ShopMenu {
         let status_ch = 0.0170;
 
         // Weapon rows
+        let arsenal = self.arsenal();
         for i in 0..WEAPONS {
-            let kind = WeaponKind::ALL[i];
+            let kind = arsenal[i];
             let stats = kind.stats();
             let owned = inv.is_owned(kind);
             let equipped = inv.active == kind;
@@ -377,15 +407,17 @@ impl ShopMenu {
 
         // Section divider for Squad & Support
         draw_text(renderer, "SQUAD", BTN_X2 + 0.004, 0.222, 0.0056, 0.013, col_muted);
-        draw_text(renderer, "DRONES", BTN_X2 + 0.004, 0.4005, 0.0056, 0.013, col_muted);
+        draw_text(renderer, if self.of_1944 { "FLEET" } else { "DRONES" }, BTN_X2 + 0.004, 0.4005, 0.0056, 0.013, col_muted);
         draw_text(renderer, "SUPPORT", BTN_X2 + 0.004, 0.4975, 0.0056, 0.013, col_muted);
-        draw_text(renderer, "GOGGLES (N)", BTN_X2 + 0.004, 0.6335, 0.0056, 0.013, col_muted);
+        if !self.of_1944 {
+            draw_text(renderer, "GOGGLES (N)", BTN_X2 + 0.004, 0.6335, 0.0056, 0.013, col_muted);
+        }
 
         // XP, medkit, soldiers and drones
         let full_hp = player_hp >= player_max_hp - 0.5;
         let hire = |label, k: usize| (label, Role::ALL[k].cost(), None);
         let drone = |label, kind: DroneKind| (label, drone_cost(kind), (drones[kind as usize] >= MAX_EACH).then_some("MAX"));
-        let support_items: [(&str, u32, Option<&str>); 12] = [
+        let mut support_items: [(&str, u32, Option<&str>); 12] = [
             hire("RIFLEMAN", 0),
             hire("SMG SOLDIER", 1),
             hire("HEAVY MG", 2),
@@ -399,9 +431,19 @@ impl ShopMenu {
             (GOGGLES[1].1, GOGGLES[1].2, goggles[1].then_some("OWNED")),
             (GOGGLES[2].1, GOGGLES[2].2, goggles[2].then_some("OWNED")),
         ];
+        if self.of_1944 {
+            support_items[2].0 = "BAR GUNNER";
+            support_items[1].0 = "THOMPSON SOLDIER";
+            support_items[3].0 = "MEDIC + CARBINE";
+            support_items[DRONES - SOLDIERS] = ("NAVAL BARRAGE", BARRAGE_COST, None);
+            support_items[MISSILE_DRONE - SOLDIERS] = ("SMOKE SCREEN", SMOKE_COST, None);
+        }
 
         for (offset, &(label, cost, full)) in support_items.iter().enumerate() {
             let idx = SOLDIERS + offset;
+            if self.hidden(idx) {
+                continue;
+            }
             let is_full = full.is_some();
             let is_selected = self.selected == idx;
             let affordable = gold >= cost;

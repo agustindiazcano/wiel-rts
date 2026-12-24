@@ -59,6 +59,7 @@
 - [x] **Vehículos con ruedas** (`game/vehicles/wheels.rs`): se maneja cualquier auto, camión, colectivo o moto estacionado; tanque de combustible que por ahora no baja (`BURN`). Motos en BIG CITY.
 - [x] **Trepar** (`player.rs`, `world/hull.rs`): `Espacio` sostenido sube a cajas y vehículos, que llevan a quien tienen encima.
 - [x] **Tránsito y peatones de BIG CITY** (`traffic.rs`, `crowd.rs`): 30 autos y motos y 36 personas alrededor del jugador; los vehículos con orden frenan y esquivan.
+- [x] **OMAHA BEACH** (`map dday`, `game/dday.rs`): Día D con cinemática de 59 s, tandas de lanchas, nidos y cañones que hay que silenciar, pelotón de 10, 13 armas de 1944 y uniformes de los dos bandos.
 - [x] **TOWN** (`map town`, `world/town.rs`, `models/town.rs`, `nav/floors.rs`): pueblo con 36 edificios donde se entra, interiores que se dibujan solo de cerca y a la vista, escuadra en azoteas y ventanas, enemigos que suben escaleras, y patrullero, autobús escolar y topadora manejables.
 - [x] **Gatling, plasma, arma inteligente y visor de combate** (`game/targeting.rs`): se compran en la tienda.
 - [x] **RED MESA** (`map desert`): desierto con campamento, pueblo abandonado, pista de helicópteros, oleadas y modo construcción (`K`) con 16 estructuras, ingenieros y topadoras.
@@ -66,6 +67,10 @@
 - [x] **Repositorio propio**, con el motor como dependencia fijada a una versión.
 
 ## Pendiente (Siguiente Iteración)
+- [ ] 🔴 **OMAHA BEACH a gusto del autor**: probar a mano dificultad, ritmo de la cinemática, precios y daño de las armas de 1944.
+- [ ] 🟡 **OMAHA BEACH, rendimiento**: 37 FPS en PHOTOREAL y 50 en TOASTER en la UHD 620 (FORTRESS ISLAND: 48 y 68, misma corrida). Es casi todo GPU, en el pase principal (22 de 24 ms); falta separar cuánto es del mar y cuánto de los soldados.
+- [ ] 🟡 **Color del mar en el motor**: `SCATTER` (`common.wgsl`) es fijo y tropical. Para Normandía hace falta poder pasarlo desde `SceneLook`.
+- [ ] 🟢 **Uniformes de 1944**: son los avatares modernos teñidos, con casco y correaje encima; conservan anteojos y chaleco.
 - [ ] 🔴 **RED MESA y TERRAFORMATION a gusto del autor**: probar a mano precios, dificultad de las oleadas y de la colmena, ritmo de la cinemática (25 s) y manejo de los vehículos nuevos.
 - [ ] 🟡 **Prueba inestable de BIG CITY**: `hostiles_reach_the_player_anywhere_in_the_big_city` falla por azar (10 de 24 corridas antes de los mapas nuevos): un enemigo de 30 no llega a la esquina (-352, -330).
 - [ ] 🟢 **Cierre sin ventana**: tras unos 45 s de `--headless` sin capturas, el proceso termina con un error de wgpu porque la GPU quedó con cuadros atrasados. Pasa en cualquier mapa; con ventana no.
@@ -83,6 +88,7 @@
 - [ ] 🟡 **BIG CITY, cámara en tercera persona**: corriendo pegado a una fachada, las cornisas y molduras (que sobresalen del choque del edificio) pueden tapar al jugador.
 - [ ] 🟡 **BIG CITY, contenido**: oleadas y misiones por zona. Hoy arranca sin enemigos.
 - [ ] 🔴 **Tránsito y peatones a gusto del autor**: probar a mano cantidad, velocidad, duración de los semáforos y aspecto de la gente.
+- [ ] 🟡 **`town_tour.txt` a veces da capturas negras o no termina**: pasó con la escuadra en el edificio de 4 pisos (capturas 17 a 19). También ocurre en la rama `feat/town`; al repetir esos pasos por separado salen bien. Falta la causa.
 - [ ] 🟢 **Medir BIG CITY con 96 vehículos y 72 personas** en `--release` y con la máquina libre. Si no alcanza, bajar `CARS` y `PEOPLE` o simplificar a la gente lejana.
 - [ ] 🟢 **Peatones y soldados**: que las balas y los autos lastimen a los peatones (decidirlo antes) y que los soldados trepen.
 - [ ] 🟡 **Cuadros sueltos de 100 ms o más esperando a la GPU**: aparecen también en WALL STREET y sin cargar bloques; falta encontrar la causa.

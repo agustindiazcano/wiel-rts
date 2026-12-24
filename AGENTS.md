@@ -22,7 +22,7 @@ La ruta es la carpeta donde está clonado el motor; en la PC del autor es `../en
 2. **Al cerrar un hito o sesión**: actualizar los dos.
 
 ## Contexto
-**Wiel RTS** es un juego táctico 3D estilo *Men of War*: se maneja a un soldado en tercera o primera persona, o a toda la escuadra desde la vista de comando. Tiene catorce mapas, dos laboratorios, de física y de agua (`Esc` → `LABS`), vehículos, drones y cinemáticas. Tiene que correr bien en PCs de bajos recursos. El ejecutable (`target/release/wiel_rts.exe`) es autocontenido: modelos, texturas y sonidos van adentro.
+**Wiel RTS** es un juego táctico 3D estilo *Men of War*: se maneja a un soldado en tercera o primera persona, o a toda la escuadra desde la vista de comando. Tiene dieciséis mapas, dos laboratorios, de física y de agua (`Esc` → `LABS`), vehículos, drones y cinemáticas. Tiene que correr bien en PCs de bajos recursos. El ejecutable (`target/release/wiel_rts.exe`) es autocontenido: modelos, texturas y sonidos van adentro.
 
 `TOASTER` y `PHOTOREAL` son los dos modos gráficos del motor: el rápido y el detallado.
 
@@ -41,7 +41,7 @@ src/game/
 │                        #   town (planos y mallas de los edificios de TOWN, topadora)
 ├── shaders/             # anim_zombie, anim_xeno, anim_beast (animate() de cada rig)
 ├── mod.rs               # Orquestación de juego, controles y loop
-├── world.rs             # Mapas: EARTH OUTPOST, LV-426, NEON SQUARE, BLACKSTORM, LV-2, OPEN SEA, LOST VALLEY, ANTARCTICA, FORTRESS ISLAND, WALL STREET, BIG CITY (con gente o desierta), TOWN, RED MESA y TERRAFORMATION (world/town.rs: pisos, escaleras, ventanas y qué interiores se dibujan; world/city.rs, blackstorm.rs, refinery.rs, carrier.rs, jungle.rs, antarctica.rs, fortress.rs, wallstreet.rs, bigcity.rs); world/hull.rs: cajas de todo lo que rueda, para pisarlo, treparlo y esquivarlo; world/edit.rs: cambios del editor sobre los objetos
+├── world.rs             # Mapas: EARTH OUTPOST, LV-426, NEON SQUARE, BLACKSTORM, LV-2, OPEN SEA, LOST VALLEY, ANTARCTICA, FORTRESS ISLAND, WALL STREET, BIG CITY (con gente o desierta), TOWN, RED MESA, TERRAFORMATION y OMAHA BEACH (world/normandy.rs) (world/town.rs: pisos, escaleras, ventanas y qué interiores se dibujan; world/city.rs, blackstorm.rs, refinery.rs, carrier.rs, jungle.rs, antarctica.rs, fortress.rs, wallstreet.rs, bigcity.rs); world/hull.rs: cajas de todo lo que rueda, para pisarlo, treparlo y esquivarlo; world/edit.rs: cambios del editor sobre los objetos
 │                        #   world/open.rs: los dos mapas abiertos, su vegetación por bloques y la planta de la colmena; world/built.rs: lo construido, con puertas e interiores
 ├── build.rs             # Modo construcción: estructuras, obras, torretas, minas y portones
 ├── crew.rs              # Obreros: ingenieros, androides y personal de la colonia
@@ -51,6 +51,8 @@ src/game/
 ├── cinematic.rs         # Cinemática de aterrizaje del dropship en LV-426
 ├── arrival.rs           # Cinemática de LV-2: nave nodriza, colonia, refinería
 ├── assault.rs           # Asalto nocturno a FORTRESS ISLAND (182 s): tomas, actores, AC-130, visión nocturna y térmica, paracaidistas; después, blindados de apoyo
+├── dday.rs              # Batalla de OMAHA BEACH, la misma en la cinemática (59 s) y al jugar: tandas de lanchas, infantería por etapas, cañones de 88, relevos de los nidos, morteros, fuego naval y humo
+│                        #   modelos en models/normandy.rs (terreno, lanchas, búnkeres, obstáculos) y models/ww2.rs (armas, cascos y correajes de 1944)
 ├── jets.rs              # Cazas de despegue vertical y su circuito (OPEN SEA y FORTRESS ISLAND)
 ├── flak.rs              # Baterías antiaéreas
 ├── munitions.rs         # Granadas de mano, de 40 mm y misiles guiados del jugador
@@ -90,10 +92,10 @@ bench/realmap/          # Compara el juego con Three.js sobre el mismo cuadro
 El ejecutable acepta comandos entre frames. Correrlo desde la raíz del repo: las rutas `sandbox/...` son relativas a ella. Toda respuesta sale por stdout con prefijo `[console]`.
 - `wiel_rts.exe --script sandbox/gfx_tour.txt` ejecuta un script (una orden por línea, `#` comenta).
 - `--console` lee órdenes de stdin en vivo; `--exit-after-script` cierra al terminar; `--novsync` destapa FPS para medir.
-- Órdenes clave: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
+- Órdenes clave: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|dday`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
   `cam fps|tactical|free`, `wait S`, `frames N`, `screenshot ruta.png` (lectura directa de la GPU),
-  `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-13`, `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lista todo.
-- Modelos: `outfit marine|officer`, `tpose on|off`, `inspect on|off` (solo el arma), `yaw R`, `hud on|off`, `cam lens FOV NEAR`. `sandbox/officer_tour.txt` captura al oficial en T-pose, primeros planos y armado; `sandbox/carbine_tour.txt` captura su carabina.
+  `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-26` (14 a 26: las de 1944), `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lista todo.
+- Modelos: `outfit marine|officer|gi|wehrmacht`, `tpose on|off`, `inspect on|off` (solo el arma), `yaw R`, `hud on|off`, `cam lens FOV NEAR`. `sandbox/officer_tour.txt` captura al oficial en T-pose, primeros planos y armado; `sandbox/carbine_tour.txt` captura su carabina.
 - `models textured|procedural` alterna los soldados; `sandbox/characters_tour.txt` captura los texturados.
 - `--headless --script X` captura sin ventana; `lineup`, `cam hostile N` y `cam prop crate|spire|egg|tree|sandbag|barrel|ruinwall N` encuadran modelos.
 - Rendimiento: `--size 1920x1009` fija el tamaño, `--gpu-timing` mide cada pase de GPU, `bench S [archivo.csv]` informa ritmo de frames y los peores,
@@ -103,7 +105,7 @@ El ejecutable acepta comandos entre frames. Correrlo desde la raíz del repo: la
 - `dumpscene DIR` exporta el cuadro actual (geometría, texturas, instancias) y `bench/realmap` lo compara con Three.js en la GPU real; método y límites en su README.
 - `cargo build --profile iter` compila en ~15 s para iterar; las cifras finales salen de `--release`.
 - `sandbox/lv2_tour.txt` recorre LV-2. `aim N head|torso|legs`, `sights on|off`, `fire`, `key`, `mouse X Y [left|right]`, `cam command`, `allies N [rifle|smg|gunner|medic]`, `wound N` y `drone gun|missile` prueban combate y escuadrón.
-- Sin argumentos el juego abre en LV-2; `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (la misma ciudad sin tránsito ni gente), `town`, `desert` o `terraformation` eligen otro mapa. Con `--script` o cualquier otro argumento arranca en EARTH.
+- Sin argumentos el juego abre en LV-2; `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (la misma ciudad sin tránsito ni gente), `town`, `dday`, `desert` o `terraformation` eligen otro mapa. Con `--script` o cualquier otro argumento arranca en EARTH.
 - `sandbox/city_tour.txt`, `blackstorm_tour.txt`, `carrier_tour.txt`, `jungle_tour.txt` y `antarctica_tour.txt` recorren esos mapas; `sandbox/bench_big_maps.txt` mide los cuatro mapas grandes.
 - `sandbox/wallstreet_tour.txt` recorre WALL STREET y `sandbox/bench_wallstreet.txt` lo mide contra NEON SQUARE. Las medidas de calles y edificios salen de `models/downtown.rs`; autos en llamas y humo, de `World::fires`.
 - BIG CITY (`map bigcity`): `cross X Z` hace correr al jugador por las calles hasta un punto (en cualquier mapa a pie), `city` informa bloques, memoria y demora de carga, y `city detail 0-2|auto` fuerza una versión de los edificios. `sandbox/bigcity_tour.txt` lo captura y `sandbox/bench_bigcity.txt` lo cruza de punta a punta y lo compara con WALL STREET (unos 4 minutos; usar `--maps` con una carpeta vacía). `bench` informa aparte los cuadros que cargan bloques.
@@ -118,6 +120,7 @@ El ejecutable acepta comandos entre frames. Correrlo desde la raíz del repo: la
 - Equipo y vehículos: `light on|off [squad]`, `goggles off|night|thermal`, `bodycam next|off`, `zoom 1|2`, `squad stand|crouch|prone|empty`, `order X Z run`, `drive` (sube al vehículo con ruedas más cercano) y `ride` (pone una moto y sube). Los capturan `sandbox/reload_sniper_tour.txt`, `gear_tour.txt` y `wheels_tour.txt`.
 - `cargo test --profile iter` corre la suite en ~20 s; en `dev` tarda ~2 min.
 - `sandbox/fortress_tour.txt` captura cada toma del asalto; `seek S` salta a cualquier segundo de esa cinemática. `J` manda los cazas a volar o a aterrizar. `Esc` → `RESTART` repite la cinemática; `R` al morir vuelve directo a la batalla.
+- OMAHA BEACH (`map dday`): `sandbox/dday_tour.txt` captura cada toma, el desembarco y la tienda; `sandbox/ww2_tour.txt`, las armas y los uniformes; `sandbox/bench_dday.txt` lo mide contra FORTRESS ISLAND. `seek S` salta dentro de la cinemática, `skip` la simula entera en un instante y `barrage` y `smoke` prueban el apoyo. Los alemanes son soldados de `ZombieManager` con un puesto (`Post`): no se mueven y las oleadas no los esperan.
 - Editor de mapas: `Esc` → `MAP EDITOR`. Guarda en `maps/<mapa>.txt`, junto al ejecutable (`--maps DIR` usa otra carpeta), solo los cambios sobre el mapa generado, y se aplican siempre al abrir ese mapa. **Para medir o comparar capturas, usar `--maps` con una carpeta vacía.** `cargo clean` borra `target/` y los mapas guardados ahí.
 - `editor on|off|add NOMBRE X Z|select N|move X Z|turn R|scale K|copy|delete|undo|redo|save|info` lo maneja sin mouse; `sandbox/editor_tour.txt` lo recorre (correrlo con `--maps sandbox/out/maps`).
 - Los cambios guardados apuntan a los objetos por índice. Si un generador agrega, saca o reordena objetos, el juego ignora los `move`, `delete` y `copy` guardados de ese mapa y lo avisa.

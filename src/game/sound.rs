@@ -73,6 +73,7 @@ fn weapon_sound(weapon: WeaponKind) -> Option<Sfx> {
         WeaponKind::Flamethrower => None,
         // See `gunshot`.
         WeaponKind::Shotgun | WeaponKind::GrenadeLauncher | WeaponKind::MissileLauncher | WeaponKind::Revolver | WeaponKind::Sniper | WeaponKind::Gatling | WeaponKind::Plasma | WeaponKind::SmartGun => None,
+        _ => None,
     }
 }
 
@@ -184,6 +185,11 @@ impl Soundscape {
         });
     }
 
+    /// Forgets what was asked for in this frame, after skipping a scene.
+    pub fn quiet(&mut self) {
+        self.started.fill(PER_FRAME);
+    }
+
     /// Something thrown or swung.
     pub fn swing(&mut self, pos: Vec3) {
         self.play_as(Sfx::Dash, pos, 1.0, 1.35);
@@ -206,7 +212,17 @@ impl Soundscape {
             WeaponKind::Revolver => return self.play_as(Sfx::Pistol, muzzle, 1.6, 0.66),
             WeaponKind::Sniper => return self.play_as(Sfx::Rifle, muzzle, 1.9, 0.45),
             WeaponKind::GrenadeLauncher => return self.play_as(Sfx::Rifle, muzzle, 0.8, 0.38),
-            WeaponKind::MissileLauncher => return self.play_as(Sfx::Dash, muzzle, 3.0, 0.45),
+            WeaponKind::MissileLauncher | WeaponKind::Bazooka => return self.play_as(Sfx::Dash, muzzle, 3.0, 0.45),
+            WeaponKind::Colt => return self.play_as(Sfx::Pistol, muzzle, 1.2, 0.84),
+            WeaponKind::Luger => return self.play_as(Sfx::Pistol, muzzle, 1.0, 1.10),
+            WeaponKind::Thompson => return self.play_as(Sfx::Smg, muzzle, 1.25, 0.78),
+            WeaponKind::Mp40 => return self.play_as(Sfx::Smg, muzzle, 1.1, 0.88),
+            WeaponKind::CarbineM1 => return self.play_as(Sfx::Rifle, muzzle, 1.1, 0.95),
+            WeaponKind::Garand => return self.play_as(Sfx::Rifle, muzzle, 1.35, 0.72),
+            WeaponKind::Springfield | WeaponKind::Kar98 | WeaponKind::Kar98Scope => return self.play_as(Sfx::Rifle, muzzle, 1.6, 0.56),
+            WeaponKind::Bar => return self.play_as(Sfx::M249, muzzle, 1.2, 0.80),
+            WeaponKind::Mg42 => return self.play_as(Sfx::M249, muzzle, 1.25, 1.22),
+            WeaponKind::TrenchGun => return self.play_as(Sfx::Rifle, muzzle, 1.5, 0.58),
             WeaponKind::Gatling => return self.play_as(Sfx::Smg, muzzle, 1.35, 0.72),
             WeaponKind::SmartGun => return self.play_as(Sfx::M249, muzzle, 0.85, 1.22),
             WeaponKind::Plasma => return self.play_as(Sfx::Plasma, muzzle, 1.0, 1.0),
@@ -260,7 +276,7 @@ impl Game {
         let level = if paused { PAUSED } else { 1.0 };
         let map = self.world.map_id;
         for (l, on, gain) in [
-            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::WaterLab | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Desert) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
+            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::Normandy | MapId::WaterLab | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Desert) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
             (Loop::Hive, matches!(map, MapId::AlienHive | MapId::Terraformation), if map == MapId::AlienHive { 0.45 } else { 0.28 }),
             (Loop::City, map == MapId::NeonCity, 0.35),
             (Loop::Storm, map == MapId::Blackstorm, 0.15 + 0.30 * self.storm.storm),

@@ -6,6 +6,17 @@
 - `Esc` → `SELECT MAP` abre la lista (`MapList` en `menu.rs`), con rueda, barra, flechas y mouse; antes cada click saltaba al mapa siguiente.
 - Un mapa nuevo se ubica en `MapId::next` (`ids.rs`): de ahí sale la lista completa.
 - `sandbox/menu_tour.txt` la captura.
+- Unida con `main` hasta el PR #7 (TOWN, RED MESA, TERRAFORMATION y OMAHA BEACH): 18 mapas, con los dos laboratorios. 192 tests pasan. PR #8 abierto, sin fusionar.
+
+## OMAHA BEACH (2026-12-24, rama `feat/dday`, worktree `wiel-rts-dday`)
+- `dday.rs` es una sola batalla: corre igual en la cinemática y al jugar. Saltearla la simula de golpe hasta el desembarco, y morir vuelve ahí.
+- Las lanchas son una función del tiempo (`Boat::pose`). Tres están condenadas en la cinemática (dos de la primera tanda y la vecina a la nuestra); después, cada tiro de cañón acierta el 24 % de las veces. La del jugador siempre llega.
+- La infantería aliada (hasta 72) no es de la escuadra: avanza por cuatro líneas (`LINES`) y dispara de verdad, sin dar premios al jugador.
+- Alemanes: `ZombieManager::station` con `Post`. Cada nido se releva dos veces, salvo con el jugador a menos de 15 m. Se gana cuando callan los 6 nidos y los 3 cañones.
+- `WeaponKind::arsenal(map)` decide lo que vende la tienda y `digit` la tecla de cada arma; las alemanas comparten tecla con las aliadas.
+- `Game::update_hostiles` (antes dentro del bucle principal) lo usan el juego y la cinemática.
+- El motor no cambió.
+- Siguiente paso: que el autor lo pruebe a mano.
 
 ## RED MESA y TERRAFORMATION (2026-12-24, rama `feat/terraformation`)
 - `world/open.rs` arma los dos mapas. La vegetación se carga por bloques de 64 m alrededor de la cámara, hasta dos por cuadro; los objetos fijos están siempre en memoria y se dibujan según la distancia. `PLAN` es la planta de la colmena, en celdas de 8 m.

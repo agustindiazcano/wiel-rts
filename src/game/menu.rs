@@ -283,7 +283,7 @@ impl PauseMenu {
             EDITOR_INDEX if self.map_id.is_big_city() => "MAP EDITOR: NOT IN BIG CITY",
             EDITOR_INDEX if self.map_id.is_open() => "MAP EDITOR: HERE YOU BUILD WITH K",
             EDITOR_INDEX => "MAP EDITOR",
-            RESTART_INDEX if self.map_id == MapId::Fortress => "RESTART MISSION  (CINEMATIC)",
+            RESTART_INDEX if matches!(self.map_id, MapId::Fortress | MapId::Normandy) => "RESTART MISSION  (CINEMATIC)",
             RESTART_INDEX => "RESTART BATTLE",
             EXIT_INDEX => "EXIT GAME",
             _ => "",

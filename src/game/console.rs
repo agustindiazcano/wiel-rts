@@ -52,7 +52,8 @@ commands (one per line, '#' comments):
   cam orbit YAW PITCH DIST     tactical orbit (radians, meters)
   cam free                     release a locked pose
   skip                         skip the cinematic
-  seek SECONDS                 jump to a moment of the assault cinematic (map fortress)
+  seek SECONDS                 jump to a moment of the cinematic (maps fortress and dday)
+  barrage | smoke              OMAHA BEACH: the fleet fires at the closest nest; smoke in front of the player
   wait SECONDS                 let the simulation run
   frames N                     let N frames run
   screenshot PATH.png          save the next presented frame
@@ -75,8 +76,8 @@ commands (one per line, '#' comments):
   build ROLE X Z [Q] [done]    place a structure turned Q quarters, finished with done
   hive M|a..g|Q                teleport to the mouth, a nest or the queen of TERRAFORMATION
   wave | outpost               call the next wave | state of the camp and the hive
-  gold N | weapon 1-13         economy / unlock + equip weapon
-  outfit marine|officer|scientist|scientist2|worker   player character model
+  gold N | weapon 1-26         economy / unlock + equip weapon (14-26: those of 1944)
+  outfit marine|officer|scientist|scientist2|worker|gi|wehrmacht   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose
   inspect on|off               show only the active weapon, 1.4 m above the player position
@@ -419,6 +420,7 @@ impl DebugConsole {
                 Some("antarctica" | "ice") => game.switch_map(MapId::Antarctica),
                 Some("carrier" | "sea") => game.switch_map(MapId::Carrier),
                 Some("fortress" | "island") => game.switch_map(MapId::Fortress),
+                Some("dday" | "normandy" | "omaha") => game.switch_map(MapId::Normandy),
                 Some("wallstreet" | "wall") => game.switch_map(MapId::WallStreet),
                 Some("bigcity") => game.switch_map(MapId::BigCity),
                 Some("emptycity") => game.switch_map(MapId::EmptyCity),
@@ -427,7 +429,7 @@ impl DebugConsole {
                 Some("terraformation" | "planet") => game.switch_map(MapId::Terraformation),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|lab|waterlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|desert|terraformation|lab|waterlab"),
             },
             "gfx" => match parts.get(1).copied() {
                 Some("toaster") => game.menu.graphics_mode = GraphicsMode::Toaster,
@@ -517,7 +519,17 @@ impl DebugConsole {
             },
             "skip" => game.skip_cinematic(),
             // Any moment of the assault on the island
+            "seek" if game.dday.on => game.seek_landing(num(1).unwrap_or(0.0)),
             "seek" => game.assault.seek(num(1).unwrap_or(0.0), &mut game.flak),
+            "barrage" => {
+                if let Some(at) = game.dday.nearest_target(game.player.position) {
+                    game.dday.call_barrage(at);
+                }
+            }
+            "smoke" => {
+                let fwd = game.player.forward_xz();
+                game.dday.smoke_screen(game.player.position + fwd * 15.0, Vec2::new(fwd.y, -fwd.x));
+            }
             "abshaders" => {
                 let Some(rounds) = num(1) else {
                     println!("[console] usage: abshaders ROUNDS DIR DIR..");
@@ -715,7 +727,10 @@ impl DebugConsole {
             "gold" => game.player.gold = num(1).unwrap_or(1000.0) as u32,
             "weapon" => {
                 let idx = num(1).unwrap_or(1.0) as usize;
-                if let Some(w) = WeaponKind::ALL.get(idx.saturating_sub(1)).copied() {
+                // 1 to 13 are what the shop of this map sells; 14 to 26, the weapons of 1944 on any map.
+                let slots = WeaponKind::arsenal(game.map_id());
+                let slot = idx.saturating_sub(1);
+                if let Some(w) = slots.get(slot).or(WeaponKind::ALL.get(slot)).copied() {
                     game.player.inventory.unlock_and_equip(w);
                     game.player.equip_weapon(w);
                 }
@@ -723,6 +738,8 @@ impl DebugConsole {
             "outfit" => match parts.get(1).copied() {
                 Some("marine") => game.player.outfit = Outfit::Marine,
                 Some("officer") => game.player.outfit = Outfit::Officer,
+                Some("gi") => game.player.outfit = Outfit::Gi,
+                Some("wehrmacht") => game.player.outfit = Outfit::Wehrmacht,
                 Some("scientist") => game.player.outfit = Outfit::ScientistM,
                 Some("scientist2") => game.player.outfit = Outfit::ScientistF,
                 Some("worker") => game.player.outfit = Outfit::Worker,

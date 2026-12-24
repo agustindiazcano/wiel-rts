@@ -64,6 +64,23 @@
 
 Las tres últimas se compran en la tienda y comparten tecla con otra arma: si tenés las dos, apretarla de nuevo cambia entre ellas.
 
+En OMAHA BEACH las mismas teclas llevan armas de 1944:
+
+| Tecla | Arma | Precio |
+|---|---|---|
+| `1` | Colt M1911; otra vez, Luger capturada | Ya la tenés, y 60 |
+| `2` | Thompson M1A1; otra vez, MP 40 capturada | 120 y 110 |
+| `3` | M1 Garand; otra vez, Kar98k capturado | Ya lo tenés, y 90 |
+| `4` | Lanzallamas | 340 |
+| `5` | BAR M1918 | 320 |
+| `6` | Escopeta M1897 | 180 |
+| `7` | Carabina M1 | 140 |
+| `8` | Bazooka M1A1 | 480 |
+| `9` | MG 42 capturada | 600 |
+| `0` | Springfield M1903 con mira | 420 |
+
+En la tienda de ese mapa hay además fuego naval sobre el nido o cañón más cercano (260) y cortina de humo (90), en lugar de drones y visores.
+
 Se empieza con 3 granadas de mano, se lleva un máximo de 6, cada oleada da una y la tienda vende 3 por 60 de oro. Los soldados de la escuadra acuchillan y empujan solos a quien se les acerca, y después siguen disparando. Recargan solos y nunca se quedan sin balas; los soldados enemigos también tienen que recargar. En la vista de comando, tu personaje también se defiende solo.
 
 ## Linterna, visores y bodycam

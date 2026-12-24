@@ -37,6 +37,8 @@ pub enum MapId {
     Desert = 15,
     /// Alien planet: a colony, a refinery and the hive.
     Terraformation = 16,
+    /// Landing of 6 June 1944, with the Allies.
+    Normandy = 17,
 }
 
 impl MapId {
@@ -51,7 +53,8 @@ impl MapId {
             Self::Carrier => Self::Jungle,
             Self::Jungle => Self::Antarctica,
             Self::Antarctica => Self::Fortress,
-            Self::Fortress => Self::WallStreet,
+            Self::Fortress => Self::Normandy,
+            Self::Normandy => Self::WallStreet,
             Self::WallStreet => Self::BigCity,
             Self::BigCity => Self::EmptyCity,
             Self::EmptyCity => Self::Town,
@@ -108,6 +111,7 @@ impl MapId {
             Self::WaterLab => "WATER LAB",
             Self::WallStreet => "WALL STREET",
             Self::BigCity => "BIG CITY",
+            Self::Normandy => "OMAHA BEACH",
             Self::EmptyCity => "BIG CITY (DESERTED)",
             Self::Town => "TOWN",
             Self::Desert => "RED MESA",
@@ -453,7 +457,37 @@ pub enum MeshId {
     SandWorm = 308,
     Tyrant = 309,
     BuilderDroid = 310,
-    COUNT = 311,
+    // Small arms, helmets and webbing of 1944.
+    WeaponColt = 311,
+    WeaponThompson = 312,
+    WeaponGarand = 313,
+    WeaponCarbineM1 = 314,
+    WeaponBar = 315,
+    WeaponTrenchGun = 316,
+    WeaponBazooka = 317,
+    WeaponMg42 = 318,
+    WeaponSpringfield = 319,
+    WeaponKar98 = 320,
+    WeaponKar98Scope = 321,
+    WeaponMp40 = 322,
+    WeaponLuger = 323,
+    HelmetM1 = 324,
+    HelmetStahl = 325,
+    KitGi = 326,
+    KitWehrmacht = 327,
+    // OMAHA BEACH.
+    TerrainNormandy = 328,
+    Higgins = 329,
+    HigginsRamp = 330,
+    BoatLoad = 331,
+    Pillbox = 332,
+    Casemate = 333,
+    Gun88 = 334,
+    BelgianGate = 335,
+    MinedStake = 336,
+    Destroyer = 337,
+    Balloon = 338,
+    COUNT = 339,
 }
 
 impl MeshId {

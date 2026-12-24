@@ -1,0 +1,20 @@
+# OMAHA BEACH against FORTRESS ISLAND, in the middle of each battle. Use --novsync, --gpu-timing and an empty --maps folder.
+god on
+map fortress
+skip
+wait 2
+gfx toaster
+bench 5
+gfx photoreal
+bench 5
+map dday
+skip
+wait 4
+gfx toaster
+bench 6
+gfx photoreal
+bench 6
+cam command
+wait 1
+bench 6
+quit
