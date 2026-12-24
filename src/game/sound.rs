@@ -275,11 +275,13 @@ impl Game {
 
         let level = if paused { PAUSED } else { 1.0 };
         let map = self.world.map_id;
+        let made = self.weather_noise();
+        let sound = &mut self.sound;
         for (l, on, gain) in [
-            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::Normandy | MapId::WaterLab | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Desert) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
+            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::Normandy | MapId::WaterLab | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Desert | MapId::Custom) && !scripted, if let Some((wind, _)) = made { wind } else if map == MapId::Antarctica { 0.45 } else { 0.22 }),
             (Loop::Hive, matches!(map, MapId::AlienHive | MapId::Terraformation), if map == MapId::AlienHive { 0.45 } else { 0.28 }),
             (Loop::City, map == MapId::NeonCity, 0.35),
-            (Loop::Storm, map == MapId::Blackstorm, 0.15 + 0.30 * self.storm.storm),
+            (Loop::Storm, map == MapId::Blackstorm || made.is_some(), made.map_or(0.15 + 0.30 * self.storm.storm, |m| m.1)),
         ] {
             sound.set_loop(l, if on { gain * level } else { 0.0 });
         }

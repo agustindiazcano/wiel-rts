@@ -8,6 +8,7 @@ pub mod cinematic;
 pub mod civilians;
 pub mod crew;
 pub mod crowd;
+pub mod custom;
 pub mod dday;
 pub mod traffic;
 pub mod console;
@@ -43,6 +44,8 @@ pub mod touchdown;
 pub mod track;
 pub mod vehicles;
 pub mod weapons;
+pub mod weather;
+pub mod workshop;
 pub mod world;
 pub mod zombie;
 
@@ -124,6 +127,7 @@ impl CpuAssist {
 
 pub struct Game {
     pub world: World,
+    pub workshop: workshop::Workshop,
     pub player: Player,
     pub allies: AllyManager,
     pub drones: Drones,
@@ -275,6 +279,7 @@ impl Game {
         Self {
             nav: Nav::new(&world),
             world,
+            workshop: Default::default(),
             player: Player::new(),
             allies: AllyManager::new(),
             drones: Drones::default(),
@@ -400,6 +405,7 @@ impl Game {
             MapId::Town => crate::game::models::GroundProfile::Town,
             MapId::Desert => crate::game::models::GroundProfile::Desert,
             MapId::Terraformation => crate::game::models::GroundProfile::Planet,
+            MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
         });
         let nocturnal = |m: MapId| matches!(m, MapId::NeonCity | MapId::Fortress);
@@ -413,8 +419,11 @@ impl Game {
         if self.editor.active && self.camera.is_command() {
             self.toggle_command();
         }
-        self.world = World::generate(map);
+        self.world = if map == MapId::Custom { self.editor.load_made(self.workshop.slot) } else { World::generate(map) };
         self.editor.open_map(&mut self.world);
+        if let Some(made) = &self.world.made {
+            self.menu.time_of_day = made.plan.time();
+        }
         self.menu.editing = false;
         self.nav.rebuild(&self.world);
         self.zombies.set_map(&self.world);
@@ -427,15 +436,17 @@ impl Game {
             MapId::Town => 300.0,
             MapId::Desert => 1000.0,
             MapId::Terraformation => 760.0,
+            MapId::Custom => 1500.0,
             _ => 220.0,
         };
         self.camera.command_reach = match map {
             MapId::Carrier => 320.0,
-            MapId::Fortress | MapId::Normandy => 240.0,
+            MapId::Fortress | MapId::Normandy | MapId::Custom => 240.0,
             _ => 150.0,
         };
         self.menu.map_id = map;
         self.menu.maps = None;
+        self.menu.workshop = None;
         self.deploy(true);
         if map == MapId::AlienHive {
             // Fresh insertion: replace the instant deploy with the full cinematic.
@@ -626,7 +637,7 @@ impl Game {
     /// Reads and saves the changes of the editor in `dir`, and applies those of the current map.
     pub fn use_map_folder(&mut self, dir: std::path::PathBuf) {
         self.editor.dir = Some(dir);
-        self.world = World::generate(self.world.map_id);
+        self.world = if self.world.made.is_some() { self.editor.load_made(self.workshop.slot) } else { World::generate(self.world.map_id) };
         self.editor.open_map(&mut self.world);
         self.nav.rebuild(&self.world);
         self.world_changed = true;
@@ -650,6 +661,7 @@ impl Game {
             self.world.put_back();
             self.world_changed = true;
             self.editor.active = true;
+            self.editor.replant = true;
             self.menu.editing = true;
         }
         true
@@ -683,6 +695,10 @@ impl Game {
         if self.world.map_id == MapId::Carrier || self.lab.active {
             return 0;
         }
+        // Without entries, the waves of these maps only come from places that reach the player.
+        if self.world.made.as_ref().is_some_and(|m| m.plan.waves() == custom::Waves::Off || !m.plan.marks.iter().any(|m| matches!(m.kind.what, custom::What::Entry))) {
+            return 0;
+        }
         let reach = self.world.arena_half_size * 0.85;
         let ring = (0..32).map(|k| Vec2::from_angle(k as f32 * std::f32::consts::TAU / 32.0) * reach);
         let ring = ring.filter(|_| self.world.spawn_points.is_empty());
@@ -692,7 +708,7 @@ impl Game {
     /// Whether a menu action would lose changes of the editor. The second time it goes ahead.
     fn guards_changes(&mut self, action: MenuAction) -> bool {
         let reloads = match action {
-            MenuAction::ChangeMap(_) | MenuAction::Exit => true,
+            MenuAction::ChangeMap(_) | MenuAction::PlayMade(_) | MenuAction::EditMade(_) | MenuAction::CreateMade(..) | MenuAction::Exit => true,
             MenuAction::Restart => matches!(self.world.map_id, MapId::Fortress | MapId::Normandy) && !self.editor.active,
             _ => false,
         };
@@ -720,6 +736,7 @@ impl Game {
         self.place_command_view(dt);
         let (ray, mouse) = self.editor_cursor();
         self.editor.update(&mut self.world, &self.input, &ray, mouse, dt);
+        self.update_made_in_editor(dt);
     }
 
     fn editor_cursor(&self) -> (wiel_engine::math::Ray, Vec2) {
@@ -833,6 +850,7 @@ impl Game {
             self.player.position = if self.lab.wet() { Vec2::new(0.0, 6.0) } else { Vec2::new(0.0, 25.0) };
             self.player.yaw = std::f32::consts::PI;
         }
+        self.populate();
         self.begin_outpost();
         self.last_wave = self.zombies.wave;
         self.muzzle_light_timer = 0.0;
@@ -891,6 +909,7 @@ impl Game {
                 self.shop.open = false;
             } else {
                 self.menu.toggle();
+                self.list_made();
             }
             self.input.end_frame();
             return;
@@ -938,6 +957,12 @@ impl Game {
                 MenuAction::ChangeMap(map) => {
                     self.switch_map(map);
                 }
+                MenuAction::PlayMade(slot) => self.open_made(slot),
+                MenuAction::EditMade(slot) => {
+                    self.open_made(slot);
+                    self.enter_editor();
+                }
+                MenuAction::CreateMade(slot, recipe) => self.create_made(slot, recipe),
                 MenuAction::Exit => {
                     self.should_exit = true;
                 }
@@ -1381,6 +1406,7 @@ impl Game {
             self.effects.blow_snow(if self.camera.is_command() { self.camera.target } else { self.player.world_pos() });
         }
 
+        self.update_weather(dt);
         self.update_assault(dt, false);
         // Particles & tracers physics
         self.effects.update(dt);
@@ -1540,11 +1566,15 @@ impl Game {
             self.world_changed |= city.stream(&bigcity::View { eye, focus: target, player: self.player.position, push: push + 110.0 * (1.0 - lens), lens, frustum, night });
         }
         self.grow_plants(eye);
+        self.refresh_ground(renderer);
         if std::mem::take(&mut self.world_changed) | std::mem::take(&mut self.editor.redraw) {
             renderer.invalidate_static_shadows();
         }
         let view = if self.cinematic_active() || self.editor.active { self.assault.view() } else { self.gear.on.view() };
         let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space(), view, self.lab.sea());
+        if let Some(made) = self.world.made.as_ref().filter(|_| view != wiel_engine::lighting::View::Thermal) {
+            look = wiel_engine::lighting::SceneLook { view, ..made.plan.look(self.menu.time_of_day, self.storm.flash, !crate::game::models::custom::wet()) };
+        }
         look.lighting.flashlight = self.flashlight(look.lighting.flashlight);
         if self.gear.on == gear::Goggles::Combat && !self.cinematic_active() && !self.editor.active {
             lighting::lift_dark(&mut look.lighting);
@@ -1570,6 +1600,7 @@ impl Game {
         self.world.roof_hidden = covered && self.camera.cinematic.is_none() && !self.camera.is_fps();
         self.look_into_town();
         self.world.render(renderer, self.elapsed);
+        self.render_weather(renderer);
         if self.world.map_id == MapId::AlienHive {
             self.cinematic.render(renderer);
         }

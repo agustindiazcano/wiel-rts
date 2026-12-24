@@ -24,6 +24,7 @@ pub mod jungle;
 pub mod lab;
 pub mod landing;
 pub mod drones;
+pub mod custom;
 pub mod desert;
 mod dropship;
 mod far;
@@ -53,7 +54,7 @@ pub use terrain::{grass_cover, raycast_ground, set_ground_profile, terrain_ceili
 
 use wiel_engine::mesh::flat::tag_material;
 use wiel_engine::mesh::{build_parallel, optimize, MeshKind, MeshTraits, OptimizedMesh};
-use wiel_engine::types::{MeshData, MAT_CHITIN, MAT_CONCRETE, MAT_GUNMETAL, MAT_PAINT, MAT_PLAIN, MAT_SKIN};
+use wiel_engine::types::{MeshData, MeshIndex, MAT_CHITIN, MAT_CONCRETE, MAT_GUNMETAL, MAT_PAINT, MAT_PLAIN, MAT_SKIN};
 use crate::game::ids::MeshId;
 
 fn build(id: usize) -> MeshData {
@@ -436,12 +437,19 @@ fn traits(id: usize) -> MeshTraits {
     }
 }
 
-/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town` and the ground tiles, and prepares them for the GPU.
+/// Mesh of tile `k` of the maps made in the editor. They are the last ones.
+pub fn custom_tile(k: usize) -> MeshIndex {
+    MeshIndex(MeshId::ALL_COUNT + city_meshes::count() + town::count() + ground_tiles::count() + k)
+}
+
+/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town` the ground tiles and those of the maps made in the editor, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
     let first = city_meshes::count();
     let tiles = first + town::count();
-    build_parallel(MeshId::ALL_COUNT + tiles + ground_tiles::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+    let made = tiles + ground_tiles::count();
+    build_parallel(MeshId::ALL_COUNT + made + custom::MOST_TILES, |id| match id.checked_sub(MeshId::ALL_COUNT) {
+        Some(k) if k >= made => custom::placeholder(),
         Some(k) if k >= tiles => optimize(ground_tiles::build(k - tiles), ground_tiles::traits()),
         Some(k) if k >= first => optimize(town::build(k - first), town::traits(k - first)),
         Some(k) => optimize(city_meshes::build(k), city_meshes::traits(k)),

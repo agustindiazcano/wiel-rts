@@ -408,6 +408,15 @@ impl AllyManager {
         }
     }
 
+    /// Adds a soldier of `role` at `pos`.
+    pub fn post(&mut self, role: Role, pos: Vec2, yaw: f32) {
+        let angle = 0.45 + self.spawn_counter as f32 * GOLDEN_ANGLE;
+        self.spawn_counter = self.spawn_counter.wrapping_add(1);
+        self.allies.push(Ally::new(role, pos, yaw, angle));
+        self.velocities.push(Vec2::ZERO);
+        self.refit();
+    }
+
     /// Adds number `k` of a platoon, with the role that number has.
     pub fn enlist(&mut self, k: usize, pos: Vec2, yaw: f32) {
         use Role::*;

@@ -1,0 +1,127 @@
+# Menu of the maps made here, the tabs of the editor and other sizes, grounds and skies. Same folder rule as make_map_tour.txt.
+fixeddt 0.016
+god on
+key esc on
+frames 2
+key esc off
+key w on
+frames 1
+key w off
+frames 1
+key w on
+frames 1
+key w off
+frames 1
+key w on
+frames 1
+key w off
+frames 1
+key w on
+frames 1
+key w off
+frames 1
+key w on
+frames 1
+key w off
+frames 1
+frames 2
+screenshot sandbox/out/makeui_01_menu.png
+key enter on
+frames 1
+key enter off
+frames 1
+screenshot sandbox/out/makeui_01b_places.png
+key s on
+frames 1
+key s off
+frames 1
+key enter on
+frames 1
+key enter off
+frames 1
+screenshot sandbox/out/makeui_01c_new_map.png
+key esc on
+frames 1
+key esc off
+frames 1
+key esc on
+frames 1
+key esc off
+frames 1
+key esc on
+frames 1
+key esc off
+frames 1
+make new 3 huge island sand 5
+frames 3
+cam orbit 0.6 0.75 420
+frames 3
+screenshot sandbox/out/makeui_02_huge_island.png
+make unit start 0 0
+make unit soldier 10 24
+make unit warrior -8 22
+make unit humvee 7 8
+make unit apc -7 8
+make unit rover -13 5
+make unit motorcycle 12 5
+make unit tyrant 0 45 3
+editor add palm 5 12
+make set weather snow
+make set force heavy
+make set season winter
+cam orbit 0.6 0.55 60
+mouse 0.193 0.869 left
+frames 1
+mouse 0.193 0.869
+frames 1
+mouse 0.10 0.95 left
+frames 1
+mouse 0.10 0.95
+frames 1
+mouse 0.5 0.6
+frames 2
+screenshot sandbox/out/makeui_03_terrain_tab.png
+mouse 0.70 0.869 left
+frames 1
+mouse 0.70 0.869
+frames 60
+screenshot sandbox/out/makeui_04_weather_tab.png
+editor save
+editor off
+cam fps
+frames 40
+screenshot sandbox/out/makeui_05_snow_fps.png
+make new 4 small arena red_sand 2
+make set weather sandstorm
+make set force medium
+make unit big_fire 6 14
+editor save
+editor off
+cam fps
+frames 40
+screenshot sandbox/out/makeui_06_sand_fps.png
+make new 5 large mountains rock 4
+make set weather rain
+make set sky overcast
+editor off
+cam fps
+frames 30
+screenshot sandbox/out/makeui_07a_rain_fps.png
+editor on
+make set time night
+make set sky storm
+make set weather rain
+make unit lamp_red 5 14
+make unit fire -4 12
+editor save
+editor off
+cam fps
+frames 200
+screenshot sandbox/out/makeui_07_storm_night_fps.png
+make new 6 medium lakes alien 4
+make set sky space
+editor off
+cam fps
+frames 5
+screenshot sandbox/out/makeui_08_space.png
+quit
