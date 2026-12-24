@@ -57,6 +57,8 @@
 - [x] **Recarga de los soldados** (escuadra y enemigos con fusil), **revólver y fusil de francotirador** con dos zooms, y **posturas en la vista de comando** (`X`, `Z`, doble click derecho para correr).
 - [x] **Equipo** (`game/gear.rs`): linterna para cada unidad (`L`), visor nocturno y térmico comprables (`N`) y bodycam a pantalla completa de soldados, vehículos y drones (`P`).
 - [x] **Vehículos con ruedas** (`game/vehicles/wheels.rs`): se maneja cualquier auto, camión, colectivo o moto estacionado; tanque de combustible que por ahora no baja (`BURN`). Motos en BIG CITY.
+- [x] **Trepar** (`player.rs`, `world/hull.rs`): `Espacio` sostenido sube a cajas y vehículos, que llevan a quien tienen encima.
+- [x] **Tránsito y peatones de BIG CITY** (`traffic.rs`, `crowd.rs`): 30 autos y motos y 36 personas alrededor del jugador; los vehículos con orden frenan y esquivan.
 - [x] **Repositorio propio**, con el motor como dependencia fijada a una versión.
 
 ## Pendiente (Siguiente Iteración)
@@ -70,7 +72,9 @@
 - [ ] 🔴 **FORTRESS ISLAND a gusto del autor**: tomas y ritmo de la cinemática, y dificultad de la batalla con soldados que disparan.
 - [ ] 🔴 **BIG CITY a gusto del autor**: probar a mano recorrido, cámara entre edificios, vista de comando y luz.
 - [ ] 🟡 **BIG CITY, cámara en tercera persona**: corriendo pegado a una fachada, las cornisas y molduras (que sobresalen del choque del edificio) pueden tapar al jugador.
-- [ ] 🟡 **BIG CITY, contenido**: oleadas y misiones por zona, autos manejables, tránsito y peatones. Hoy arranca sin enemigos.
+- [ ] 🟡 **BIG CITY, contenido**: oleadas y misiones por zona. Hoy arranca sin enemigos.
+- [ ] 🔴 **Tránsito y peatones a gusto del autor**: probar a mano cantidad, velocidad, duración de los semáforos y aspecto de la gente.
+- [ ] 🟢 **Peatones y soldados**: que las balas y los autos lastimen a los peatones (decidirlo antes), que los soldados trepen y que el cuerpo a cuerpo tenga en cuenta la altura.
 - [ ] 🟡 **Cuadros sueltos de 100 ms o más esperando a la GPU**: aparecen también en WALL STREET y sin cargar bloques; falta encontrar la causa.
 - [ ] ⚪ **Editor en BIG CITY**: necesita guardar por bloque y objeto, no por índice.
 - [ ] 🟢 **Prueba inestable**: `a_soldier_pushes_away_whoever_comes_close` falla cada tanto por azar (28 de 300 corridas; 26 de 300 antes de los vehículos).

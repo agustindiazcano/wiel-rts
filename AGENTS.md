@@ -40,7 +40,7 @@ src/game/
 │                        #   bigcity (casas, puerto, parque, trazado de barrios), far (versiones simples de edificios), city_meshes (mallas derivadas, después de MeshId)
 ├── shaders/             # anim_zombie, anim_xeno, anim_beast (animate() de cada rig)
 ├── mod.rs               # Orquestación de juego, controles y loop
-├── world.rs             # Mapas: EARTH OUTPOST, LV-426, NEON SQUARE, BLACKSTORM, LV-2, OPEN SEA, LOST VALLEY, ANTARCTICA, FORTRESS ISLAND, WALL STREET y BIG CITY (world/city.rs, blackstorm.rs, refinery.rs, carrier.rs, jungle.rs, antarctica.rs, fortress.rs, wallstreet.rs, bigcity.rs); world/edit.rs: cambios del editor sobre los objetos
+├── world.rs             # Mapas: EARTH OUTPOST, LV-426, NEON SQUARE, BLACKSTORM, LV-2, OPEN SEA, LOST VALLEY, ANTARCTICA, FORTRESS ISLAND, WALL STREET y BIG CITY (world/city.rs, blackstorm.rs, refinery.rs, carrier.rs, jungle.rs, antarctica.rs, fortress.rs, wallstreet.rs, bigcity.rs); world/hull.rs: cajas de todo lo que rueda, para pisarlo, treparlo y esquivarlo; world/edit.rs: cambios del editor sobre los objetos
 ├── cinematic.rs         # Cinemática de aterrizaje del dropship en LV-426
 ├── arrival.rs           # Cinemática de LV-2: nave nodriza, colonia, refinería
 ├── assault.rs           # Asalto nocturno a FORTRESS ISLAND (182 s): tomas, actores, AC-130, visión nocturna y térmica, paracaidistas; después, blindados de apoyo
@@ -54,6 +54,8 @@ src/game/
 │                        #   vehicles/wheels.rs: autos, camiones y motos, y cómo se toma uno estacionado; vehicles/streets.rs: camino por las calles de BIG CITY
 ├── gear.rs              # Linternas, visores y bodycam
 ├── sea_route.rs         # Rutas de la lancha alrededor del portaaviones y las islas
+├── traffic.rs           # Tránsito de BIG CITY: carriles, semáforos, frenado y sobrepaso
+├── crowd.rs             # Peatones de BIG CITY: veredas, sendas peatonales, huida y aspecto al azar (models/passerby.rs)
 ├── civilians.rs         # Civiles de LV-2 y evento de contaminación
 ├── ballistics.rs        # Zonas de impacto (cabeza, torso, piernas)
 ├── nav.rs               # Búsqueda de caminos con campos de flujo compartidos; en BIG CITY, ventanas de 288 m y rutas de esquina a esquina
@@ -99,6 +101,7 @@ El ejecutable acepta comandos entre frames. Correrlo desde la raíz del repo: la
 - `sandbox/wallstreet_tour.txt` recorre WALL STREET y `sandbox/bench_wallstreet.txt` lo mide contra NEON SQUARE. Las medidas de calles y edificios salen de `models/downtown.rs`; autos en llamas y humo, de `World::fires`.
 - BIG CITY (`map bigcity`): `cross X Z` hace correr al jugador por las calles hasta un punto (en cualquier mapa a pie), `city` informa bloques, memoria y demora de carga, y `city detail 0-2|auto` fuerza una versión de los edificios. `sandbox/bigcity_tour.txt` lo captura y `sandbox/bench_bigcity.txt` lo cruza de punta a punta y lo compara con WALL STREET (unos 4 minutos; usar `--maps` con una carpeta vacía). `bench` informa aparte los cuadros que cargan bloques.
 - En BIG CITY `World::props` está vacío: los choques se recorren con `World::colliders` y `World::near`, nunca por `props`. El editor de mapas no abre ahí.
+- Tránsito y peatones de BIG CITY: `traffic N|off`, `crowd N|off` y `cam person N`. `sandbox/traffic_tour.txt` y `sandbox/people_tour.txt` los capturan; `sandbox/climb_tour.txt` captura cómo se trepa.
 - PHYSICS LAB (`map lab`): `lab balls N [X Z]|crates N [X Z]|blast X Y Z|gravity G|ice on|off|sleep on|off|info`. `sandbox/lab_tour.txt` lo captura y `sandbox/lab_bench.txt` mide el solver. Si se mueven objetos con el editor, `T` rehace los choques del laboratorio.
 - WATER LAB (`map waterlab`): los mismos comandos y `lab waves H|current X Z|whirl on|off [X Z]|style standard|golden|sapito`. `sandbox/water_lab_tour.txt` lo captura y `sandbox/water_styles_tour.txt` compara las fórmulas estándar con las del autor. En textos públicos se las llama "la fórmula del autor", nunca "inventada" ni "novedosa".
 - Equipo y vehículos: `light on|off [squad]`, `goggles off|night|thermal`, `bodycam next|off`, `zoom 1|2`, `squad stand|crouch|prone|empty`, `order X Z run`, `drive` (sube al vehículo con ruedas más cercano) y `ride` (pone una moto y sube). Los capturan `sandbox/reload_sniper_tour.txt`, `gear_tour.txt` y `wheels_tour.txt`.

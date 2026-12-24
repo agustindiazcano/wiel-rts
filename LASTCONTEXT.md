@@ -2,6 +2,17 @@
 
 > **Última actualización**: 2026-12-24 (ART)
 
+## Trepar, tránsito y peatones (2026-12-24, rama `feat/reload-sniper`, sin subir)
+- `World::hulls` es la lista de cajas de todo lo que rueda, rehecha en cada cuadro. La usan el jugador (choque, techo, trepar), los vehículos con orden, el tránsito y los peatones. `World::people` es quien está a pie, para que los que manejan frenen.
+- Tránsito (`traffic.rs`): los autos van de cruce en cruce por el carril derecho. En cada cruce pasa una calle por vez (6 s de verde cada 8). Aparecen de 62 a 135 m y se van a los 160.
+- Peatones (`crowd.rs`): caminan de esquina a esquina y cruzan si el semáforo de esa calle les da tiempo. Huyen de tiros, explosiones y criaturas.
+- Las calles ya no tienen autos abandonados sobre los carriles; los estacionados siguen.
+- Las calles del borde de la ciudad están cerradas con vallas: ni el tránsito ni `streets::aim` las usan.
+- Límites: las balas y los autos del jugador no lastiman a los peatones; los soldados no trepan; el cuerpo a cuerpo de los enemigos no mira la altura, así que alcanzan a quien está sobre un techo; si la escuadra tapa un cruce entero, los autos esperan.
+- Rendimiento sin cambio medible en FPS (`--release`, 1280x720, `--novsync`, 7 s por caso, intercalados). PHOTOREAL: 66,6 y 64,8 FPS con tránsito y gente, 65,3 sin. TOASTER: 145,4 y 122,4 con, 148,9 sin. La lógica cuesta de 1 a 1,5 ms de CPU por cuadro. Los cuadros sueltos de 100 ms aparecen con y sin tránsito (ver `PENDING.md`).
+- Los otros 12 mapas y laboratorios dan capturas idénticas (24 de 24).
+- Siguiente paso: que el autor lo pruebe a mano.
+
 ## Recarga, equipo y vehículos (2026-12-24, rama `feat/reload-sniper`, sin subir)
 - Recarga: `Ally::ammo` y `Ally::reload`; los enemigos con fusil, en `ZombieManager`. Cargadores sin límite.
 - Francotirador: `WeaponStats::zoom_fov` y `Player::sight_fov`. En BIG CITY, `View::lens` acerca las distancias para que lo que muestra la mira tenga detalle.

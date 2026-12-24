@@ -8,6 +8,7 @@
 | Moverse (relativo a la cámara) | `W` `A` `S` `D` o flechas |
 | Correr (gasta stamina) | `Shift` |
 | Saltar, también sobre barreras y bolsas de arena | `Espacio` |
+| Trepar a cajas, autos y techos bajos | Mantener `Espacio` frente a algo de hasta 2,9 m (3,4 m si ya venís saltando) |
 | Agacharse | `X` (otra vez para pararse) |
 | Cuerpo a tierra | `Z` (otra vez para pararse) |
 | Pararse estando agachado o en el piso | `Espacio`, `Shift` o la misma tecla |
@@ -105,7 +106,7 @@ Con un click derecho, los soldados agachados o cuerpo a tierra avanzan en esa po
 ## Autos, camiones y motos (BIG CITY, WALL STREET y NEON SQUARE)
 | Acción | Control |
 |---|---|
-| Subir a un vehículo estacionado, o bajar cuando está parado | `Enter` (sin soldados elegidos) |
+| Subir a un vehículo estacionado o a uno del tránsito casi detenido, o bajar cuando está parado | `Enter` (sin soldados elegidos) |
 | Acelerar / frenar y retroceder | `W` / `S` o flechas |
 | Doblar | `A` / `D` o flechas |
 | Freno a fondo | `Espacio` |
@@ -114,7 +115,7 @@ Con un click derecho, los soldados agachados o cuerpo a tierra avanzan en esa po
 | Mirar alrededor y hacia arriba, hasta el cielo | Click derecho + arrastrar |
 | Cámara sobre el capó o el manubrio | `C` |
 
-Después de mirar alrededor, la cámara vuelve sola detrás del vehículo a los 2 segundos, solo si está en marcha. Las luces rojas de atrás se prenden al frenar y en reversa. En la vista de comando, un vehículo enviado con click derecho va por la calle, de frente, y solo retrocede para acomodarse. Atropellar lastima, según la velocidad. Adentro de un auto te siguen pudiendo pegar, pero menos que en una moto. No se puede disparar mientras manejás. El combustible se ve arriba y por ahora no baja. Al reiniciar la partida, cada vehículo vuelve a su lugar.
+Después de mirar alrededor, la cámara vuelve sola detrás del vehículo a los 2 segundos, solo si está en marcha. Las luces rojas de atrás se prenden al frenar y en reversa. En la vista de comando, un vehículo enviado con click derecho va por la calle, de frente, y solo retrocede para acomodarse; frena o esquiva lo que se le cruza. Atropellar lastima, según la velocidad. Adentro de un auto te siguen pudiendo pegar, pero menos que en una moto. No se puede disparar mientras manejás. El combustible se ve arriba y por ahora no baja. Al reiniciar la partida, cada vehículo vuelve a su lugar.
 
 ## Vehículos (OPEN SEA)
 | Acción | Control |
