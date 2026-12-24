@@ -11,6 +11,7 @@ pub mod drones;
 pub mod editor;
 pub mod effects;
 pub mod flak;
+pub mod gear;
 pub mod hud;
 pub mod ids;
 pub mod insertion;
@@ -62,6 +63,7 @@ use crate::game::lab::Lab;
 use crate::game::ordnance::Ordnance;
 use crate::game::menu::{MenuAction, PauseMenu};
 use crate::game::nav::Nav;
+use crate::game::gear::Gear;
 use crate::game::player::{Drive, Player};
 use crate::game::allies::{MELEE_ALARM, MELEE_REACH};
 use crate::game::munitions::{Munitions, Round};
@@ -139,6 +141,7 @@ pub struct Game {
     /// Aircraft that the anti-aircraft guns see.
     air_targets: Vec<Vec3>,
     pub vehicles: Vehicles,
+    pub gear: Gear,
     /// Opening of LV-2, from the mothership to the refinery.
     pub arrival: Arrival,
     /// OPERATION BLACKSTORM opening, storm ceiling and lightning.
@@ -237,6 +240,7 @@ impl Game {
             cinematic: DropshipCinematic::new(),
             insertion: Insertion::new(),
             vehicles: Vehicles::default(),
+            gear: Gear::default(),
             jets: Jets::default(),
             lab: Lab::default(),
             ordnance: Ordnance::default(),
@@ -525,6 +529,7 @@ impl Game {
         self.allies.reset();
         self.drones.reset();
         self.vehicles.reset(self.world.map_id, &mut self.allies);
+        self.gear = Gear::default();
         self.jets.reset(self.world.map_id);
         self.ordnance.clear();
         self.munitions.clear();
@@ -743,6 +748,13 @@ impl Game {
                         self.player.grenades = (self.player.grenades + 3).min(Player::MAX_GRENADES);
                     }
                 }
+                ShopAction::BuyGoggles(k) => {
+                    let cost = gear::GOGGLES[k].2;
+                    if self.player.gold >= cost && !self.gear.owned[k] {
+                        self.player.gold -= cost;
+                        (self.gear.owned[k], self.gear.view) = (true, gear::GOGGLES[k].0);
+                    }
+                }
                 ShopAction::Close => {
                     self.shop.open = false;
                 }
@@ -832,6 +844,9 @@ impl Game {
             return;
         }
 
+        self.watch_camera();
+        self.update_gear();
+
         // Toggle 3rd-Person <-> First-Person camera with C
         if self.input.is_key_just_pressed(KeyCode::KeyC) {
             self.camera
@@ -902,7 +917,8 @@ impl Game {
         }
 
         // RTS squad control (selection + move orders). Suppresses firing while selecting.
-        let rts_consumed_fire = self.update_rts(dt);
+        let watching = self.gear.camera.is_some();
+        let rts_consumed_fire = !watching && self.update_rts(dt);
         let saved_left = (self.input.left_down, self.input.left_just_pressed);
         if rts_consumed_fire {
             self.input.left_down = false;
@@ -925,7 +941,7 @@ impl Game {
         let was_airborne = self.player.airborne;
 
         // Player update (movement, aiming, weapons, firing)
-        let drive = if self.camera.is_command() { Some(self.drive_player()) } else { self.run_across(dt) };
+        let drive = if watching { Some(Drive::default()) } else if self.camera.is_command() { Some(self.drive_player()) } else { self.run_across(dt) };
         let aim = if self.camera.is_fps() || drive.is_some() { None } else { self.cursor_aim() };
         let shot = if self.vehicles.driving.is_some() { None } else { self.player.update(dt, &self.input, &self.camera, &self.world, aim, drive) };
         self.input.left_down = saved_left.0;
@@ -1126,6 +1142,7 @@ impl Game {
         self.camera.sights = self.player.sights;
         self.camera.sight_fov = self.player.sight_fov();
         self.camera.update(dt);
+        self.place_body_camera();
 
         self.input.end_frame();
     }
@@ -1142,7 +1159,7 @@ impl Game {
 
     pub fn render(&mut self, renderer: &mut Renderer) -> RenderStats {
         // Shadows and light follow what the opening shows, far from the player.
-        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.arrival.active || self.assault.active) {
+        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.arrival.active || self.assault.active || self.gear.camera.is_some()) {
             look
         } else if self.camera.is_command() { self.camera.target } else { self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0) };
         let eye = self.camera.eye_position();
@@ -1171,7 +1188,9 @@ impl Game {
         if std::mem::take(&mut self.world_changed) | std::mem::take(&mut self.editor.redraw) {
             renderer.invalidate_static_shadows();
         }
-        let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space(), self.assault.view(), self.lab.sea());
+        let view = if self.cinematic_active() || self.editor.active { self.assault.view() } else { self.gear.view };
+        let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space(), view, self.lab.sea());
+        look.lighting.flashlight = self.flashlight(look.lighting.flashlight);
         look.lighting.fog_start += push;
         look.lighting.fog_end += push;
         renderer.begin_frame(
@@ -1210,6 +1229,7 @@ impl Game {
         self.allies.render(renderer);
         self.drones.render(renderer);
         self.civilians.render(renderer);
+        self.render_lights(renderer);
         if !self.assault.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && !self.insertion.player_hidden() && self.vehicles.driving.map_or(true, |v| !self.vehicles.list[v].kind.flies() && !self.camera.is_fps()) {
             self.player.render(renderer, &self.camera);
         }
@@ -1230,7 +1250,7 @@ impl Game {
                 self.editor.render_note(renderer);
             }
         } else if !self.hide_hud {
-            if self.player.scoped() && self.player.alive && self.camera.is_fps() && !(self.menu.open || self.shop.open || self.cinematic_active()) {
+            if self.player.scoped() && self.player.alive && self.camera.is_fps() && self.gear.camera.is_none() && !(self.menu.open || self.shop.open || self.cinematic_active()) {
                 hud::scope(renderer, (self.screen_w / self.screen_h).max(0.5), self.player.far_zoom);
             }
             if !self.arrival.active && !self.assault.active {
@@ -1243,7 +1263,7 @@ impl Game {
                     self.input.mouse_pos,
                     self.screen_w,
                     self.screen_h,
-                    self.menu.open || self.shop.open || self.cinematic_active(),
+                    self.menu.open || self.shop.open || self.cinematic_active() || self.gear.camera.is_some(),
                 );
             }
             if !(self.menu.open || self.shop.open || self.cinematic_active()) {
@@ -1257,7 +1277,12 @@ impl Game {
                 hud::compass(renderer, &contacts);
                 hud::motion_tracker(renderer, &contacts);
             }
-            self.render_rts_hud(renderer);
+            if self.gear.camera.is_none() {
+                self.render_rts_hud(renderer);
+            }
+            if !(self.menu.open || self.shop.open || self.cinematic_active()) {
+                self.render_gear_hud(renderer);
+            }
             if !(self.menu.open || self.shop.open || self.cinematic_active()) {
                 self.editor.render_note(renderer);
             }
@@ -1274,6 +1299,7 @@ impl Game {
             self.player.max_hp,
             [self.drones.count(DroneKind::Gun), self.drones.count(DroneKind::Missile)],
             self.player.grenades,
+            self.gear.owned,
         );
         self.menu.render(renderer);
         renderer.render()
@@ -1305,7 +1331,7 @@ impl Game {
             down(plus) - down(minus)
         };
         // The command view uses the same keys to move over the map.
-        let controls = if self.camera.is_command() { Controls::default() } else {
+        let controls = if self.camera.is_command() || self.gear.camera.is_some() { Controls::default() } else {
             Controls {
                 forward: axis(&[KeyCode::KeyW, KeyCode::ArrowUp], &[KeyCode::KeyS, KeyCode::ArrowDown]),
                 strafe: axis(&[KeyCode::KeyQ], &[KeyCode::KeyE]),
@@ -2705,6 +2731,48 @@ mod editor_tests {
         assert!(game.player.is_reloading() && game.player.ammo == 0);
         game.player.trade_places(&mut game.allies.allies[0]);
         assert!(!game.player.is_reloading() && game.allies.allies[0].reload == 0.7);
+    }
+
+    #[test]
+    fn lights_goggles_and_body_cameras() {
+        use wiel_engine::lighting::View;
+        let mut game = Game::new(1280.0, 720.0);
+        game.zombies.reset();
+        (game.zombies.to_spawn, game.zombies.hold) = (0, true);
+        game.allies.reset();
+        for _ in 0..2 {
+            game.allies.spawn_near(allies::Role::Rifleman, game.player.position, &game.world);
+        }
+        // By day it is off; L turns on the player's and those of whoever is selected
+        assert_eq!(game.flashlight(0.0), 0.0);
+        game.allies.allies[1].selected = true;
+        press(&mut game, KeyCode::KeyL);
+        assert!(game.flashlight(0.0) == 1.0 && !game.allies.allies[0].light && game.allies.allies[1].light);
+        press(&mut game, KeyCode::KeyL);
+        assert!(game.flashlight(1.0) == 0.0 && !game.allies.allies[1].light);
+
+        // Goggles only work once bought
+        press(&mut game, KeyCode::KeyN);
+        assert!(game.gear.view == View::Eye);
+        game.gear.owned = [true, true];
+        for view in [View::NightVision, View::Thermal, View::Eye] {
+            press(&mut game, KeyCode::KeyN);
+            assert!(game.gear.view == view);
+        }
+
+        // The selected one first, then the rest and back to the player
+        game.allies.allies[1].selected = true;
+        press(&mut game, KeyCode::KeyP);
+        assert_eq!(game.gear.camera, Some(gear::Unit::Ally(1)));
+        let eye = game.camera.eye_position();
+        assert!(Vec2::new(eye.x, eye.z).distance(game.allies.allies[1].pos) < 0.6);
+        press(&mut game, KeyCode::KeyP);
+        assert!(game.gear.camera.is_none() && game.camera.cinematic.is_none());
+        // Whoever falls loses the picture
+        press(&mut game, KeyCode::KeyP);
+        game.allies.hurt(1, 1e4);
+        game.step(0.016, 1280.0, 720.0);
+        assert!(game.gear.camera.is_none() && game.camera.cinematic.is_none());
     }
 
     #[test]

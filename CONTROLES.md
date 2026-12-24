@@ -60,6 +60,16 @@
 
 Se empieza con 3 granadas de mano, se lleva un máximo de 6, cada oleada da una y la tienda vende 3 por 60 de oro. Los soldados de la escuadra acuchillan y empujan solos a quien se les acerca, y después siguen disparando. Recargan solos y nunca se quedan sin balas; los soldados enemigos también tienen que recargar. En la vista de comando, tu personaje también se defiende solo.
 
+## Linterna, visores y bodycam
+| Acción | Control |
+|---|---|
+| Prender o apagar la linterna: la tuya y las de los soldados elegidos | `L` |
+| Pasar por los visores comprados (nocturno, térmico, ninguno) | `N` |
+| Ver por la bodycam del elegido o de la primera unidad; otra vez, la siguiente | `P` |
+| Salir de la bodycam | `V`, `C` o `Enter` |
+
+Tu linterna se prende sola en los mapas oscuros; las de la escuadra empiezan apagadas. En la vista de comando, `L` es solo para los elegidos. El visor nocturno cuesta 180 de oro y el térmico 320, y sirven para todos los soldados que manejes. Mientras mirás por una bodycam tu personaje se queda quieto. En los laboratorios estas teclas son de los experimentos.
+
 ## Escuadra
 | Acción | Control |
 |---|---|

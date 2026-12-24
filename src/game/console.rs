@@ -73,6 +73,7 @@ commands (one per line, '#' comments):
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
+  light on|off [squad] | goggles off|night|thermal | bodycam next|off
   zoom 1|2                     zoom of the sniper rifle
   orbit YAW PITCH              third-person camera; a negative pitch looks up
   wheel NOTCHES                mouse wheel; positive closes in
@@ -619,6 +620,24 @@ impl DebugConsole {
                 Some("empty") => game.allies.allies.iter_mut().for_each(|a| a.ammo = 0),
                 _ => game.allies.command_stance_selected(Stance::Standing),
             },
+            "light" => {
+                let on = parts.get(1) != Some(&"off");
+                if parts.get(2) == Some(&"squad") {
+                    game.allies.allies.iter_mut().for_each(|a| a.light = on);
+                } else {
+                    game.player.light = Some(on);
+                }
+            }
+            "goggles" => {
+                use wiel_engine::lighting::View;
+                game.gear.view = match parts.get(1).copied() {
+                    Some("night") => View::NightVision,
+                    Some("thermal") => View::Thermal,
+                    _ => View::Eye,
+                };
+            }
+            "bodycam" if parts.get(1) == Some(&"off") => (game.gear.camera, game.camera.cinematic) = (None, None),
+            "bodycam" => game.next_camera(),
             "zoom" => game.player.far_zoom = num(1) == Some(2.0),
             "stance" => {
                 game.player.stance = match parts.get(1).copied() {

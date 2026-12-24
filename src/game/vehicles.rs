@@ -147,6 +147,10 @@ impl Vehicle {
         self.kind.spec()
     }
 
+    pub fn name(&self) -> &'static str {
+        self.spec().name
+    }
+
     /// Going somewhere by itself.
     pub fn ordered(&self) -> bool {
         self.order.is_some()

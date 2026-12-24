@@ -97,6 +97,8 @@ pub struct Player {
     pub recoil: f32,
     /// 0 from the hip, 1 aiming down the sights.
     pub sights: f32,
+    /// Flashlight, once L was pressed; until then it depends on how dark the map is.
+    pub light: Option<bool>,
     /// Second zoom of a telescopic sight, and how far it has turned.
     pub far_zoom: bool,
     zoom: f32,
@@ -175,6 +177,7 @@ impl Player {
             is_sprinting: false,
             recoil: 0.0,
             sights: 0.0,
+            light: None,
             far_zoom: false,
             zoom: 0.0,
             recoil_kick: 0.0,
@@ -221,6 +224,7 @@ impl Player {
         self.recoil = 0.0;
         self.sights = 0.0;
         (self.far_zoom, self.zoom) = (false, 0.0);
+        self.light = None;
         self.recoil_kick = 0.0;
         self.death_progress = 0.0;
         self.gold = 120;
@@ -256,6 +260,7 @@ impl Player {
         left.ammo = self.inventory.ammo[left.weapon.index()];
         left.reload = if left.weapon == self.inventory.active { self.reload_timer } else { 0.0 };
         left.stance = self.stance;
+        left.light = self.light == Some(true);
         left.kit = Some(Kit { inventory: self.inventory, grenades: self.grenades, role: self.role });
         let took = std::mem::replace(a, left);
 
@@ -276,6 +281,7 @@ impl Player {
         self.stamina = self.max_stamina;
         self.land();
         self.stance = took.stance;
+        self.light = took.light.then_some(true);
         (self.crouch, self.prone, self.height) = (took.crouch, took.prone, 0.0);
     }
 

@@ -146,6 +146,8 @@ pub struct Ally {
     /// The pose on its way to `stance`.
     pub crouch: f32,
     pub prone: f32,
+    /// Flashlight on.
+    pub light: bool,
     /// Told to hurry to its order.
     pub run: bool,
     pub fire_cooldown: f32,
@@ -217,6 +219,7 @@ impl Ally {
             stance: Stance::Standing,
             crouch: 0.0,
             prone: 0.0,
+            light: false,
             run: false,
             fire_cooldown: 0.2 + 0.1 * angle.sin().abs(),
             muzzle_timer: 0.0,
