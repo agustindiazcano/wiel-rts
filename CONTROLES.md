@@ -104,6 +104,8 @@ Con varios elegidos, `Enter` te da el control de uno y los demás van con vos; l
 | Saltar una cinemática | `Espacio` o `Enter` |
 
 ## Editor de mapas (`Esc` → `MAP EDITOR`)
+
+No funciona en BIG CITY: sus bloques se cargan mientras te movés.
 | Acción | Control |
 |---|---|
 | Elegir un objeto / moverlo | Click / arrastrar |

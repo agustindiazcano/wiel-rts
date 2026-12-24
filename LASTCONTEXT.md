@@ -2,6 +2,26 @@
 
 > **Última actualización**: 2026-12-23 (ART)
 
+## BIG CITY (2026-12-23, rama `feat/big-city`, sobre `feat/wall-street`, sin subir)
+- Mapa nuevo (`map bigcity`) de 832 x 832 m: 13 x 13 bloques de 64 m con centro, viviendas (hileras y casas con jardín), puerto y parque. Alrededor hay 3 anillos de decorado. Trazado en `models/bigcity.rs` (`district`, `sides`); armado en `world/bigcity.rs`. El motor no cambió.
+- Siempre en memoria: edificios, árboles y todos los choques de la ciudad. Por eso nadie cae ni atraviesa paredes fuera de lo cargado, y soldados, enemigos y órdenes siguen funcionando lejos.
+- Por bloques: lo que llena las calles (autos, faroles, bancos). 128 lugares reservados, 6 etapas por bloque y 0,7 ms por cuadro; se carga a 150 m y se descarta a 184 m, alrededor de la cámara, de lo que mira y del jugador. Nada se reserva mientras se juega (2,7 MB fijos).
+- Tres versiones de cada edificio según la distancia. Las simples salen del propio modelo (`models/far.rs`); las torres conservan el suyo hasta los 480 m.
+- Caminos: ventanas de 288 m alrededor de cada destino; más lejos se va de esquina a esquina (`Nav::corner`). Hasta 3 campos nuevos por cuadro; quien espera se queda quieto un cuadro.
+- La grilla de enemigos sigue al jugador; los que aparecen con `spawn` salen a una o dos cuadras, sobre la calle.
+- UHD 620, `--release`, 1280x720, `--novsync`, sin hostiles, una corrida de `sandbox/bench_bigcity.txt`:
+
+| Mapa y modo | FPS promedio | 1% low | Peor cuadro | Peor cuadro al cargar |
+|---|---|---|---|---|
+| BIG CITY TOASTER, de punta a punta | 129,0 | 45,1 | 100* | 22,2 ms |
+| BIG CITY PHOTOREAL, de punta a punta | 75,8 | 21,3 | 100* | 100* |
+| WALL STREET TOASTER, quieto | 95,7 | 25,9 | 100* | no carga |
+| WALL STREET PHOTOREAL, quieto | 64,6 | 14,7 | 100* | no carga |
+
+- *100 es el tope del medidor: son esperas a la GPU de unos 200 ms, también en WALL STREET. La carga misma tomó hasta 1,7 ms.
+- Los otros 12 mapas y laboratorios dan capturas idénticas a las de antes (TOASTER y PHOTOREAL, una vista por mapa).
+- Siguiente paso: que el autor lo pruebe a mano.
+
 ## Combate y movimiento (2026-12-23, rama `feat/wall-street`)
 - `player.rs`: salto, `Stance` (de pie, agachado, cuerpo a tierra) y mano izquierda (`Offhand`: cuchillo o granada). Los soldados de la escuadra no se agachan.
 - `munitions.rs`: granada de mano (rebota, mecha de 1,9 s), 40 mm y misil que sigue a quien tiene delante. Nada de esto daña a los propios.
