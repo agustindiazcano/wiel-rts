@@ -25,7 +25,7 @@ pub mod lab;
 pub mod landing;
 pub mod drones;
 pub mod desert;
-mod dropship;
+pub mod dropship;
 mod far;
 pub mod ground_tiles;
 pub mod heavy;
@@ -71,6 +71,9 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::Particle as usize => props::particle(),
         i if i == MeshId::ZombieUnified as usize => zombie::build(0),
         i if i == MeshId::Dropship as usize => dropship::build(),
+        i if i == MeshId::DropshipRamp as usize => dropship::ramp(),
+        i if i == MeshId::DropshipCabin as usize => dropship::cabin(),
+        i if i == MeshId::DropshipCanopy as usize => dropship::canopy(),
         i if i == MeshId::AlienHiveSpire as usize => props::hive_spire(),
         i if i == MeshId::AlienEgg as usize => props::alien_egg(),
         i if i == MeshId::XenomorphUnified as usize => xeno::build(0),
@@ -415,7 +418,7 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         MeshKind::Static
     };
-    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy]);
+    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy]);
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils]),

@@ -487,7 +487,11 @@ pub enum MeshId {
     MinedStake = 336,
     Destroyer = 337,
     Balloon = 338,
-    COUNT = 339,
+    // Ramp and inside of the dropship.
+    DropshipRamp = 339,
+    DropshipCabin = 340,
+    DropshipCanopy = 341,
+    COUNT = 342,
 }
 
 impl MeshId {

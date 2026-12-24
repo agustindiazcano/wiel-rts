@@ -1,0 +1,53 @@
+# Inside of the dropship: ramp, benches, cockpit and take-off.
+# wiel_rts.exe --headless --script sandbox/dropship_tour.txt --exit-after-script
+map terraformation
+gfx photoreal
+tod day
+god on
+skip
+wait 1
+hud off
+cam pose -30 4.5 -56 -37 2 -42
+wait 1
+screenshot sandbox/out/dropship_ramp.png
+cam free
+hud on
+tp -37 -49.5
+cam fps
+look 0 0
+wait 0.5
+screenshot sandbox/out/dropship_foot.png
+key w on
+wait 1.6
+key w off
+screenshot sandbox/out/dropship_inside.png
+key z on
+wait 0.1
+key z off
+wait 16
+look 3.14 -0.05
+wait 0.3
+screenshot sandbox/out/dropship_squad.png
+look 0 0
+key w on
+wait 2
+key w off
+look 0.1 -0.1
+wait 0.3
+screenshot sandbox/out/dropship_cockpit.png
+key x on
+wait 0.1
+key x off
+wait 0.5
+screenshot sandbox/out/dropship_pilot.png
+key space on
+wait 1.2
+cam pose -28 3.5 -54 -37 2.4 -42
+wait 0.1
+screenshot sandbox/out/dropship_closing.png
+wait 5
+cam free
+wait 0.3
+screenshot sandbox/out/dropship_flight.png
+key space off
+quit

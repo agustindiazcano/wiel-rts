@@ -8,6 +8,7 @@ use glam::{EulerRot, Mat4, Quat, Vec2, Vec3};
 use wiel_engine::camera::TacticalCamera;
 use wiel_engine::math::Ray;
 use crate::game::models::carrier::{off_shore, DECK, DECK_H, HELI_SPOTS, TOWER, TOWER_H};
+use crate::game::models::dropship::{ramp_height, BENCH_X, BENCH_Y, BENCH_Z, FLOOR, PILOT};
 use crate::game::models::terrain_height;
 use crate::game::models::vehicles::*;
 use crate::game::models::desert::STRIP;
@@ -37,7 +38,7 @@ pub enum VehicleKind {
     BlackHawk,
     LittleBird,
     Osprey,
-    /// The lander of the marines, with four seats in its bay.
+    /// The lander of the marines: ten seats in its cabin, a cockpit and a ramp.
     Dropship,
     Boat,
     Motorcycle,
@@ -90,13 +91,16 @@ const OSPREY: Spec = Spec {
     name: "V-22 OSPREY", speed: 56.0, back: 11.0, strafe: 10.0, turn: 0.75, climb: 9.5, agility: 0.55, room: 12.5, clearance: 8.0,
     body: (1.95, -6.4, 8.6), pick: (2.6, 5.6), seats: &OSPREY_SEATS, helm: OSPREY_EYE, ride: Ride::Inside,
 };
-const DROPSHIP_SEATS: [Vec3; 8] = [
-    Vec3::new(-0.7, 1.0, 1.6), Vec3::new(0.7, 1.0, 1.6), Vec3::new(-0.7, 1.0, 0.4), Vec3::new(0.7, 1.0, 0.4),
-    Vec3::new(-0.7, 1.0, -0.8), Vec3::new(0.7, 1.0, -0.8), Vec3::new(-0.7, 1.0, -2.0), Vec3::new(0.7, 1.0, -2.0),
-];
+const fn bench(k: usize) -> Vec3 {
+    Vec3::new(if k % 2 == 0 { -BENCH_X } else { BENCH_X }, BENCH_Y, BENCH_Z[k / 2])
+}
+/// The ones by the cockpit fill up first, so nobody has to step over anybody.
+const DROPSHIP_SEATS: [Vec3; 10] = [bench(0), bench(1), bench(2), bench(3), bench(4), bench(5), bench(6), bench(7), bench(8), bench(9)];
+/// Where the pilot sees from.
+pub const PILOT_EYE: Vec3 = Vec3::new(PILOT.x, PILOT.y + 0.78, PILOT.z + 0.14);
 const DROPSHIP: Spec = Spec {
     name: "DROPSHIP", speed: 62.0, back: 16.0, strafe: 17.0, turn: 0.95, climb: 13.0, agility: 0.80, room: 10.0, clearance: 6.5,
-    body: (2.1, -5.6, 7.6), pick: (2.4, 5.6), seats: &DROPSHIP_SEATS, helm: Vec3::new(0.0, 3.1, 5.2), ride: Ride::Inside,
+    body: (2.1, -5.6, 7.6), pick: (2.4, 5.6), seats: &DROPSHIP_SEATS, helm: PILOT_EYE, ride: Ride::Sitting,
 };
 const BOAT: Spec = Spec {
     name: "BOAT", speed: 19.0, back: 5.0, strafe: 0.0, turn: 0.95, climb: 0.0, agility: 0.75, room: 6.0, clearance: 2.4,
@@ -147,6 +151,10 @@ const CEILING: f32 = 130.0;
 const HOVER: f32 = 14.0;
 /// Seconds an ordered vehicle waits for the soldiers that are getting on.
 const PATIENCE: f32 = 16.0;
+/// Seconds that the ramp of the dropship takes, how fast people walk on it and the way from its foot to its hinge.
+const RAMP_TIME: f32 = 1.5;
+const AISLE_PACE: f32 = 2.7;
+const RAMP_WAY: f32 = 3.0;
 /// Forward tilt of the engines of the tiltrotor in cruise.
 const FULL_TILT: f32 = 1.40;
 
@@ -196,6 +204,15 @@ pub struct Vehicle {
     side: f32,
     /// Turret of the carrier: where it points and seconds until its next shot.
     gun: (f32, f32),
+    /// Ramp of the dropship, from 0, closed, to 1, down, and whether it should be down.
+    pub ramp: f32,
+    pub ramp_down: bool,
+    /// Somebody is walking on the ramp: it does not move up.
+    pub on_ramp: bool,
+    /// On the ground in the last frame.
+    landed: bool,
+    /// Flies without leaning, for who stands inside.
+    pub steady: bool,
 }
 
 impl Vehicle {
@@ -205,6 +222,7 @@ impl Vehicle {
             kind, pos: Vec3::new(at.x, y, at.y), vel: Vec3::ZERO, yaw, pitch: 0.0, roll: 0.0, power: 0.0, spin: 0.6, tilt: 0.0,
             selected: false, order: None, route: sea_route::Route::default(),
             fuel: 1.0, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0),
+            ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, steady: false,
         }
     }
 
@@ -260,6 +278,56 @@ impl Vehicle {
         if self.kind.flies() { self.grounded(world) } else { self.speed() < 4.0 && self.shore(world).distance(self.xz()) < BOARD_REACH }
     }
 
+    pub fn has_ramp(&self) -> bool {
+        self.kind == VehicleKind::Dropship
+    }
+
+    /// Whether people can walk in: always, unless a ramp is up.
+    pub fn is_open(&self) -> bool {
+        !self.has_ramp() || self.ramp >= 1.0
+    }
+
+    /// Moves the ramp. It only goes down on the ground, and by itself after a landing.
+    fn work_ramp(&mut self, dt: f32, wants_up: bool, world: &World) {
+        let landed = self.grounded(world);
+        if wants_up || !landed {
+            self.ramp_down = false;
+        } else if !self.landed {
+            self.ramp_down = true;
+        }
+        self.landed = landed;
+        let step = dt / RAMP_TIME;
+        if self.ramp_down {
+            self.ramp = (self.ramp + step).min(1.0);
+        } else if !self.on_ramp {
+            self.ramp = (self.ramp - step).max(0.0);
+        }
+    }
+
+    /// Place and heading, seen from the ship, of who has walked `way` meters from the foot of the ramp to `seat`.
+    fn aisle(seat: Vec3, way: f32) -> (Vec3, f32, bool) {
+        let side = seat.x.signum();
+        let lane = side * 0.34;
+        let (foot, sill) = (Vec3::new(lane, 0.05, -4.95 - 2.65), Vec3::new(lane, FLOOR, -4.95));
+        let along = seat.z - sill.z;
+        let (up, across) = (RAMP_WAY, seat.x.abs() - 0.34);
+        if way < up {
+            let z = foot.z + (sill.z - foot.z) * (way / up).max(0.0);
+            (Vec3::new(lane, ramp_height(z).min(FLOOR), z), 0.0, false)
+        } else if way < up + along {
+            (Vec3::new(lane, FLOOR, sill.z + way - up), 0.0, false)
+        } else {
+            let k = ((way - up - along) / across).clamp(0.0, 1.0);
+            // Turns its back to the bench and sits down.
+            (Vec3::new(lane + side * across * k, if k > 0.999 { seat.y } else { FLOOR }, seat.z), -side * FRAC_PI_2, k > 0.999)
+        }
+    }
+
+    /// Length of that way.
+    fn way(seat: Vec3) -> f32 {
+        RAMP_WAY + seat.z + 4.95 + seat.x.abs() - 0.34
+    }
+
     /// Closest place to stand.
     fn shore(&self, world: &World) -> Vec2 {
         world.foothold(self.xz(), 0.5)
@@ -308,7 +376,7 @@ impl Vehicle {
         let tilt = if self.kind == VehicleKind::Osprey { ((ahead - 7.0) / 34.0).clamp(0.0, 1.0) } else { 0.0 };
         self.tilt += (tilt - self.tilt) * (1.0 - (-1.6 * dt).exp());
         let c = driven.unwrap_or_default();
-        if grounded && (c.lift <= 0.0 || self.power < FLY_POWER) {
+        if grounded && (c.lift <= 0.0 || self.power < FLY_POWER || self.has_ramp() && self.ramp > 0.0) {
             self.vel = Vec3::ZERO;
             self.pos.y = floor;
             self.pitch *= (-6.0 * dt).exp();
@@ -326,8 +394,9 @@ impl Vehicle {
         let accel = Quat::from_rotation_y(-self.yaw) * ((self.vel - before) / dt.max(1e-4));
         let local = Quat::from_rotation_y(-self.yaw) * self.vel;
         let lean = 1.0 - (-3.0 * dt).exp();
-        self.pitch += ((accel.z * 0.016 + local.z * 0.005 * (1.0 - self.tilt)).clamp(-0.32, 0.36) - self.pitch) * lean;
-        self.roll += ((-accel.x * 0.016 - c.turn * (0.05 + local.z.max(0.0) * 0.009)).clamp(-0.40, 0.40) - self.roll) * lean;
+        let most = if self.steady { 0.30 } else { 1.0 };
+        self.pitch += (most * (accel.z * 0.016 + local.z * 0.005 * (1.0 - self.tilt)).clamp(-0.32, 0.36) - self.pitch) * lean;
+        self.roll += (most * (-accel.x * 0.016 - c.turn * (0.05 + local.z.max(0.0) * 0.009)).clamp(-0.40, 0.40) - self.roll) * lean;
 
         let from = self.pos;
         self.pos += self.vel * dt;
@@ -495,12 +564,17 @@ pub struct Vehicles {
     wash: f32,
     /// Cars of the traffic that they ran into in this frame, and how hard they were pushed.
     pub hits: Vec<(usize, Vec2)>,
+    /// Seat that the player took among the passengers.
+    pub taken: Option<(u8, u8)>,
+    /// Ship that is seen from inside, and the one on whose ramp the player stands.
+    pub inside: Option<usize>,
+    pub stepping: Option<usize>,
 }
 
 impl Vehicles {
     pub fn reset(&mut self, map: MapId, allies: &mut AllyManager) {
         self.list.clear();
-        self.driving = None;
+        (self.driving, self.taken, self.inside, self.stepping) = (None, None, None, None);
         match map {
             MapId::Carrier => {}
             MapId::Desert => {
@@ -551,14 +625,16 @@ impl Vehicles {
 
     /// Lowest seat of `v` that nobody has.
     fn free_seat(&self, v: usize, allies: &AllyManager) -> Option<u8> {
-        (0..self.list[v].seats().len() as u8).find(|&k| allies.allies.iter().all(|a| a.seat != Some((v as u8, k))))
+        (0..self.list[v].seats().len() as u8).find(|&k| self.taken != Some((v as u8, k)) && allies.allies.iter().all(|a| a.seat != Some((v as u8, k))))
     }
 
     /// Sends the selected units, or everybody around, to vehicle `v`. Returns how many go.
     pub fn call(&mut self, v: usize, allies: &mut AllyManager) -> usize {
         let at = self.list[v].xz();
         let picked = allies.allies.iter().any(|a| a.selected && a.is_up() && a.seat.is_none());
-        let mut room = self.list[v].seats().len().saturating_sub(self.aboard(v, allies));
+        let mine = self.taken.is_some_and(|s| s.0 as usize == v) as usize;
+        let mut room = self.list[v].seats().len().saturating_sub(self.aboard(v, allies) + mine);
+        self.list[v].ramp_down = true;
         let mut sent = 0;
         for a in &mut allies.allies {
             if room == 0 {
@@ -577,6 +653,20 @@ impl Vehicles {
     pub fn unload(&mut self, v: usize, allies: &mut AllyManager, world: &World) -> bool {
         if !self.list[v].docked(world) {
             return false;
+        }
+        if self.list[v].has_ramp() {
+            // One after another down the ramp, first the ones next to it.
+            self.list[v].ramp_down = true;
+            for a in &mut allies.allies {
+                if let Some(k) = a.seat.filter(|s| s.0 as usize == v && !a.leaving).map(|s| s.1 as usize) {
+                    a.leaving = true;
+                    let whole = Vehicle::way(self.list[v].seats()[k]);
+                    if a.aisle >= whole {
+                        a.aisle = whole + (4 - k / 2) as f32 * 0.7 + (k % 2) as f32 * 1.0;
+                    }
+                }
+            }
+            return true;
         }
         for a in allies.allies.iter_mut().filter(|a| a.seat.is_some_and(|s| s.0 as usize == v)) {
             let k = a.seat.take().map_or(0, |s| s.1 as usize);
@@ -723,9 +813,63 @@ impl Vehicles {
         }
     }
 
+    /// Passengers of a ship with a ramp walk to their seats, or back to the ground.
+    fn walk_aisles(&mut self, dt: f32, allies: &mut AllyManager, world: &World) {
+        for v in 0..self.list.len() {
+            if !self.list[v].has_ramp() {
+                continue;
+            }
+            let car = self.list[v];
+            let mut crowded = false;
+            for a in allies.allies.iter_mut().filter(|a| a.seat.is_some_and(|s| s.0 as usize == v)) {
+                let k = a.seat.map_or(0, |s| s.1 as usize);
+                let whole = Vehicle::way(car.seats()[k]);
+                let before = a.aisle;
+                if a.leaving && car.docked(world) {
+                    if car.is_open() || a.aisle > RAMP_WAY + 0.4 {
+                        a.aisle -= dt * AISLE_PACE;
+                    }
+                } else {
+                    a.leaving = false;
+                    a.aisle = (a.aisle + dt * AISLE_PACE).min(whole);
+                }
+                let walks = a.aisle != before && a.aisle > 0.0 && a.aisle < whole;
+                a.gait = if walks { 0.7 } else { 0.0 };
+                if walks {
+                    a.walk_phase += dt * AISLE_PACE * 1.9;
+                }
+                crowded |= a.aisle < RAMP_WAY + 0.3;
+                if a.leaving && a.aisle <= 0.0 {
+                    let (at, _, _) = Vehicle::aisle(car.seats()[k], 0.0);
+                    let goal = self.exit(v, k, world);
+                    (a.seat, a.stand, a.leaving, a.gait) = (None, None, false, 0.0);
+                    a.pos = car.at(Vec2::new(at.x, at.z));
+                    a.was = a.pos;
+                    a.order(goal, goal);
+                }
+            }
+            self.list[v].on_ramp = crowded || self.stepping == Some(v);
+        }
+    }
+
     /// Keeps the passengers on their seats.
     fn carry(&self, allies: &mut AllyManager) {
         for a in &mut allies.allies {
+            if let Some((v, k)) = a.seat.filter(|s| self.list[s.0 as usize].has_ramp()) {
+                let car = &self.list[v as usize];
+                let seat = car.seats()[k as usize];
+                let (at, turn, seated) = Vehicle::aisle(seat, a.aisle);
+                let mut at = car.pos + car.rotation() * at;
+                if a.aisle < RAMP_WAY {
+                    at.y = at.y.max(terrain_height(at.x, at.z));
+                }
+                (a.pos, a.stand, a.stowed) = (Vec2::new(at.x, at.z), Some(at), true);
+                a.yaw = car.yaw + turn + if a.leaving && !seated { PI } else { 0.0 };
+                let hidden = car.ramp <= 0.0 && self.inside != Some(v as usize);
+                a.ride = if hidden { Ride::Inside } else if seated { Ride::Sitting } else { Ride::Standing };
+                continue;
+            }
+            a.stowed = false;
             if let Some((v, k)) = a.seat {
                 let car = &self.list[v as usize];
                 let at = car.pos + car.rotation() * car.seats()[k as usize];
@@ -761,6 +905,11 @@ impl Vehicles {
             let v = &mut self.list[i];
             if mine && (controls.forward != 0.0 || controls.strafe != 0.0 || controls.turn != 0.0 || controls.lift != 0.0) {
                 v.order = None;
+            }
+            if v.has_ramp() {
+                // It closes before it leaves, and does not leave until it is closed.
+                let leaves = mine && controls.lift > 0.0 || v.order.is_some() && !boarding;
+                v.work_ramp(dt, leaves, world);
             }
             // It does not leave while somebody runs to it.
             let held = boarding && v.docked(world) && v.order.is_some_and(|o| o.wait > 0.0);
@@ -817,16 +966,20 @@ impl Vehicles {
             a.order(goal, goal);
             let reach = if car.kind == VehicleKind::Boat { BOARD_REACH } else { 1.9 };
             // The tiltrotor only opens at the back.
-            let there = if matches!(car.kind, VehicleKind::Osprey | VehicleKind::Dropship) { a.pos.distance(goal) < 1.5 } else { car.gap(a.pos) < reach };
+            let there = if matches!(car.kind, VehicleKind::Osprey | VehicleKind::Dropship) { a.pos.distance(goal) < 1.5 && car.is_open() } else { car.gap(a.pos) < reach };
             if there {
                 a.boarding = None;
                 a.order_pos = None;
                 a.selected = false;
                 if let Some(seat) = self.free_seat(v, allies) {
+                    // Behind the last one on the ramp
+                    let last = allies.allies.iter().filter(|a| a.seat.is_some_and(|s| s.0 as usize == v)).map(|a| a.aisle).fold(1.0f32, f32::min);
                     allies.allies[i].seat = Some((v as u8, seat));
+                    (allies.allies[i].aisle, allies.allies[i].leaving) = (last - 1.0, false);
                 }
             }
         }
+        self.walk_aisles(dt, allies, world);
         self.carry(allies);
         for a in allies.allies.iter_mut().filter(|a| a.seat.is_none()) {
             a.pos = self.push_out(a.pos, 0.42, world);
@@ -932,7 +1085,7 @@ impl Vehicles {
                     renderer.submit(MeshId::LittleRotor, plain(tail), at(&tail), 0.8);
                 }
                 VehicleKind::Osprey => draw_osprey(renderer, v.pos, rot, v.tilt, spin),
-                VehicleKind::Dropship => crate::game::cinematic::draw_dropship(renderer, v.pos, rot, v.power),
+                VehicleKind::Dropship => crate::game::cinematic::draw_dropship(renderer, v.pos, rot, v.power, v.ramp * v.ramp * (3.0 - 2.0 * v.ramp)),
                 VehicleKind::Apc => {
                     v.render_wheels(renderer);
                     let gun = Mat4::from_rotation_translation(rot * Quat::from_rotation_y(v.gun.0 - v.yaw), v.pos + rot * APC_GUN);
