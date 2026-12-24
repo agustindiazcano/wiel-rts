@@ -1,0 +1,89 @@
+# Live city. Compare the same leading CSV frames per run, since bench uses wall time.
+fixeddt 0.016
+hud off
+freeze off
+map earth
+map bigcity
+god on
+gfx toaster
+assist off
+tp 32 128
+cam orbit 0 0.10 6
+frames 90
+stats
+cross -224 -96
+frames 18
+bench 6 sandbox/out/live_toaster_off.csv
+stats
+city
+map earth
+map bigcity
+god on
+gfx toaster
+assist on
+tp 32 128
+cam orbit 0 0.10 6
+frames 90
+stats
+cross -224 -96
+frames 18
+bench 6 sandbox/out/live_toaster_on.csv
+stats
+city
+map earth
+map bigcity
+god on
+gfx toaster
+assist auto
+tp 32 128
+cam orbit 0 0.10 6
+frames 90
+stats
+cross -224 -96
+frames 18
+bench 6 sandbox/out/live_toaster_auto.csv
+stats
+city
+map earth
+map bigcity
+god on
+gfx photoreal
+assist off
+tp 32 128
+cam orbit 0 0.10 6
+frames 90
+stats
+cross -224 -96
+frames 18
+bench 6 sandbox/out/live_photoreal_off.csv
+stats
+city
+map earth
+map bigcity
+god on
+gfx photoreal
+assist on
+tp 32 128
+cam orbit 0 0.10 6
+frames 90
+stats
+cross -224 -96
+frames 18
+bench 6 sandbox/out/live_photoreal_on.csv
+stats
+city
+map earth
+map bigcity
+god on
+gfx photoreal
+assist auto
+tp 32 128
+cam orbit 0 0.10 6
+frames 90
+stats
+cross -224 -96
+frames 18
+bench 6 sandbox/out/live_photoreal_auto.csv
+stats
+city
+quit

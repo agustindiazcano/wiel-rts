@@ -2,6 +2,11 @@
 
 > **Last updated**: 2026-12-24 (ART)
 
+## Live CPU Assist validation (2026-12-24)
+- The local engine in `../engine-test` now includes `bf09dd6`. It projects four corners per wall and rejects visible objects earlier. Build with the same feature and local override as before. The default stays OFF.
+- `sandbox/bench_assist_live.txt` runs the chase camera with active city simulation. See [the measurement protocol](docs/CPU_ASSIST.md) for the straight route and sample selection.
+- All-target checks passed. Engine tests passed (36). Game tests passed (194, one ignored lab cost benchmark). Sixteen OFF/ON screenshot pairs matched at checkpoints along the route.
+
 ## CPU Assist (local branches `feat/cpu-assist`)
 - The game uses the optional `cpu-assist` feature with the local engine in `../engine-test` (renderer commit `c4982fd`). The regular build still uses v0.1.3. See [build and measurements](docs/CPU_ASSIST.md).
 - OFF, AUTO and ON in the pause menu and sandbox. Only BIG CITY and BIG CITY (DESERTED) provide opaque panels. No change to resolution, simulation or shadow selection.

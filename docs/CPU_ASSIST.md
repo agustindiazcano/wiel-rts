@@ -59,4 +59,43 @@ Draw calls stayed at 159 and 226 respectively. AUTO left assistance off after th
 TOASTER trial. The small changes in FPS do not establish a consistent benefit.
 Both windowed screenshot pairs matched byte for byte, as did both headless pairs
 and twelve additional deserted city views. Nine of the twelve extra views culled
-nothing. Check moving cameras and live simulation before considering a wider rollout.
+nothing.
+
+## Moving camera and live simulation
+
+Use the windowed command above with `--script sandbox/bench_assist_live.txt`. Each run
+reloads BIG CITY, places the player at (32, 128), waits 90 frames and starts running
+toward (−224, −96) with a low chase camera. The benchmark starts after another 18 frames.
+For the straight route, omit the `cam orbit` commands and replace each destination with
+`cross 32 -300`. Save the six CSV files before the next run overwrites them.
+
+The simulation advances 16 ms per frame with traffic and pedestrians active. Each sample
+lasts six wall-clock seconds. Compare the first 600 CSV rows per sample (9.6 seconds
+of simulation), using 1000 divided by the mean of the `frame` column for FPS.
+This keeps simulated duration comparable. Traffic, loading and clock speeds can still
+vary. The fixed simulation step means these FPS measure throughput rather than real-time
+playback speed.
+
+### UHD 620 results with engine commit `bf09dd6`
+
+Windows, Vulkan, 1280 × 720, release, VSync off. Each entry pools 600 frames in
+OFF/ON/AUTO order and 600 in AUTO/ON/OFF order. Each cell gives FPS and p99 frame
+time in milliseconds. Lower p99 means shorter slow frames.
+
+| Route | Graphics | OFF | ON | AUTO |
+|---|---|---:|---:|---:|
+| Straight | TOASTER | 236.7 / 7.33 | 234.5 / 6.57 | 239.2 / 6.34 |
+| Straight | PHOTOREAL | 146.1 / 9.59 | 148.2 / 9.19 | 148.1 / 9.06 |
+| Turns | TOASTER | 206.6 / 7.91 | 199.0 / 8.11 | 208.0 / 7.43 |
+| Turns | PHOTOREAL | 124.3 / 10.54 | 124.4 / 10.83 | 123.2 / 11.03 |
+
+The engine projects each planar wall once per unique corner. A depth bound and a
+center-cell probe reject visible candidates before the full test. In a separate
+in-process comparison with the previous algorithm, all 6.4 million sphere decisions
+matched. Median CPU time for 2,000 queries including grid setup fell from 129.7 to
+87.7 µs with eight panels and from 277.6 to 256.3 µs with 160 panels.
+
+The live results show no consistent FPS gain. Keep OFF as default. In a separate
+visual check, the simulation paused every 48 steps for a pair of captures with OFF
+and ON. All 16 pairs were byte-identical. Seven checkpoints skipped 15–162 instances
+and nine skipped none. No capture pauses occurred during the timing runs.
