@@ -1627,20 +1627,22 @@ impl Game {
         let wheels = self.vehicles.driving.map(|v| &self.vehicles.list[v]).filter(|v| v.kind.rolls());
         if self.player.alive && (self.player.aboard.is_none() || wheels.is_some()) {
             let (radius, exposure) = wheels.map_or((self.player.radius, self.player.exposure()), |v| (v.half_width() + 0.3, if v.kind.shows_driver() { 1.0 } else { 0.45 }));
-            self.prey.push(Prey { pos: self.player.position, radius, exposure });
+            let feet = self.player.world_pos().y - terrain_height(self.player.position.x, self.player.position.y);
+            let height = if wheels.is_some() { 0.0 } else { feet };
+            self.prey.push(Prey { pos: self.player.position, radius, exposure, height });
             self.victims.push(Victim::Player);
         }
         for (i, a) in self.allies.allies.iter().enumerate().filter(|(_, a)| a.is_up() && a.seat.is_none()) {
-            self.prey.push(Prey { pos: a.pos, radius: 0.42, exposure: a.exposure() });
+            self.prey.push(Prey { pos: a.pos, radius: 0.42, exposure: a.exposure(), height: 0.0 });
             self.victims.push(Victim::Ally(i));
         }
         for (i, c) in self.civilians.list.iter().enumerate().filter(|(_, c)| c.exposed()) {
-            self.prey.push(Prey { pos: c.pos, radius: civilians::RADIUS, exposure: 1.0 });
+            self.prey.push(Prey { pos: c.pos, radius: civilians::RADIUS, exposure: 1.0, height: 0.0 });
             self.victims.push(Victim::Civilian(i));
         }
         // Only a few: each one costs a field of paths.
         for (i, pos) in self.crowd.exposed(self.player.position, 30.0).take(8) {
-            self.prey.push(Prey { pos, radius: crowd::RADIUS, exposure: 1.0 });
+            self.prey.push(Prey { pos, radius: crowd::RADIUS, exposure: 1.0, height: 0.0 });
             self.victims.push(Victim::Passerby(i));
         }
     }
