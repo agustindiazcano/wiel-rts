@@ -16,6 +16,7 @@ use winit::event::MouseButton;
 use winit::keyboard::KeyCode;
 
 use wiel_engine::audio::write_wav;
+use crate::game::world::bigcity::Loading;
 use crate::game::allies::Role;
 use crate::game::drones::DroneKind;
 use crate::game::sound::bank::{self, Loop, Sfx};
@@ -32,7 +33,7 @@ use crate::game::Game;
 pub const HELP: &str = "\
 commands (one per line, '#' comments):
   help                         this list
-  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|lab|waterlab  switch map (lv426/blackstorm play a cinematic)
+  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|lab|waterlab  switch map (lv426/blackstorm play a cinematic)
   lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | info   labs
   lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
   gfx toaster|photoreal        graphics mode
@@ -63,6 +64,8 @@ commands (one per line, '#' comments):
   timescale F                  simulation speed multiplier
   fixeddt SECONDS|off          fixed simulation step (deterministic runs)
   tp X Z                       teleport the player
+  cross X Z                    the player runs to a point through the streets
+  city [detail 0-2|auto]       BIG CITY: blocks and memory in use, longest time spent loading; force one version of the buildings
   gold N | weapon 1-8          economy / unlock + equip weapon
   outfit marine|officer|scientist|scientist2|worker   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
@@ -97,6 +100,7 @@ struct FrameSample {
     render: f32,
     cpu: FrameTimings,
     gpu: [f32; PASSES],
+    load: Loading,
 }
 
 /// Alternates shader variants every few frames, so clock and thermal changes hit all of them alike.
@@ -215,7 +219,7 @@ impl DebugConsole {
 
     /// Records one frame's timings while a `bench` is running (allocation reserved up front).
     /// `frame_dt` closes the previous frame, so it is stored in the previous sample.
-    pub fn record_frame(&mut self, frame_dt: f32, step: f32, update: f32, render: f32, renderer: &Renderer) {
+    pub fn record_frame(&mut self, frame_dt: f32, step: f32, update: f32, render: f32, renderer: &Renderer, load: Loading) {
         if self.bench_left <= 0.0 {
             return;
         }
@@ -236,6 +240,7 @@ impl DebugConsole {
             render,
             cpu: renderer.timings,
             gpu: renderer.gpu_timer.as_ref().map_or([0.0; PASSES], |t| t.last_ms),
+            load,
         });
     }
 
@@ -263,6 +268,16 @@ impl DebugConsole {
         };
         let (frame_jitter, step_jitter) = (jitter(|f| f.frame), jitter(|f| f.step));
         let gpu: [f32; PASSES] = std::array::from_fn(|p| mean(&|f| f.gpu[p]));
+        // Blocks of BIG CITY: the frame that loads one and the two after it, for the work of the GPU
+        let after = |hit: fn(&Loading) -> bool| {
+            let slow = frames.iter().enumerate().filter(|(i, _)| (i.saturating_sub(2)..=*i).any(|k| hit(&frames[k].load)));
+            slow.fold((0, 0.0f32, 0.0f32), |(n, sum, max), (_, f)| (n + 1, sum + f.frame, max.max(f.frame)))
+        };
+        for (name, (k, sum, max)) in [("loading", after(|l| l.busy)), ("shadow_redraw", after(|l| l.shadows))] {
+            if k > 0 {
+                println!("[console] {name}: frames={k} avg_ms={:.2} max_ms={max:.2}", sum / k as f32);
+            }
+        }
         frames.sort_by(|a, b| b.frame.total_cmp(&a.frame));
         let worst = (frames.len() / 100).max(1).min(frames.len());
         let low1 = frames[..worst].iter().map(|f| f.frame).sum::<f32>() / worst.max(1) as f32;
@@ -289,8 +304,8 @@ impl DebugConsole {
         for f in frames.iter().take(5) {
             let c = f.cpu;
             println!(
-                "[console] worst frame={:.1} update={:.1} render={:.1} (acquire={:.1} encode={:.1} submit={:.1} present={:.1}) outside={:.1}",
-                f.frame, f.update, f.render, c.acquire, c.encode, c.submit, c.present, f.frame - f.update - f.render - c.acquire
+                "[console] worst frame={:.1} loading={} update={:.1} render={:.1} (acquire={:.1} encode={:.1} submit={:.1} present={:.1}) outside={:.1}",
+                f.frame, f.load.busy, f.update, f.render, c.acquire, c.encode, c.submit, c.present, f.frame - f.update - f.render - c.acquire
             );
         }
     }
@@ -391,9 +406,10 @@ impl DebugConsole {
                 Some("carrier" | "sea") => game.switch_map(MapId::Carrier),
                 Some("fortress" | "island") => game.switch_map(MapId::Fortress),
                 Some("wallstreet" | "wall") => game.switch_map(MapId::WallStreet),
+                Some("bigcity") => game.switch_map(MapId::BigCity),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|lab|waterlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|lab|waterlab"),
             },
             "gfx" => match parts.get(1).copied() {
                 Some("toaster") => game.menu.graphics_mode = GraphicsMode::Toaster,
@@ -577,6 +593,19 @@ impl DebugConsole {
             "freeze" => self.frozen = on(1),
             "timescale" => self.timescale = num(1).unwrap_or(1.0).clamp(0.0, 20.0),
             "fixeddt" => self.fixed_dt = num(1).map(|v| v.clamp(0.001, 0.1)),
+            "cross" => match (num(1), num(2)) {
+                (Some(x), Some(z)) => game.crossing = Some(Vec2::new(x, z)),
+                _ => println!("[console] usage: cross X Z"),
+            },
+            "city" => match &mut game.world.city {
+                Some(city) if parts.get(1) == Some(&"detail") => city.detail = num(2).map(|v| v.clamp(0.0, 2.0) as u8),
+                Some(city) => {
+                    let (blocks, pieces, bytes) = city.usage();
+                    println!("[console] city blocks={blocks} pieces={pieces} memory_kb={} built={} worst_load_ms={:.3} shadow_redraws={}", bytes / 1024, city.built, city.worst_ms, city.redraws);
+                    (city.worst_ms, city.built, city.redraws) = (0.0, 0, 0);
+                }
+                None => println!("[console] this map does not load by blocks"),
+            },
             "tp" => {
                 if let (Some(x), Some(z)) = (num(1), num(2)) {
                     game.player.position = game.world.resolve_circle(Vec2::new(x, z), 0.4);
@@ -725,7 +754,7 @@ fn editor_command(parts: &[&str], game: &mut Game) {
     let verb = parts.first().copied().unwrap_or("");
     if verb == "on" {
         if !game.enter_editor() {
-            println!("[console] skip the cinematic first");
+            println!("[console] {}", if game.world.city.is_some() { "the editor does not work in BIG CITY" } else { "skip the cinematic first" });
         }
         return;
     }
