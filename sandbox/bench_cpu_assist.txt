@@ -1,0 +1,48 @@
+# Use a release CPU Assist build with --novsync --gpu-timing and an empty --maps folder.
+# Freeze one scene. Reverse the order for a second pair to reduce clock drift bias.
+map bigcity
+god on
+hud off
+gfx toaster
+cam pose 32 3.2 128 8 10 40
+wait 2
+freeze on
+assist off
+frames 40
+stats
+screenshot sandbox/out/assist_off.png
+frames 10
+bench 4
+assist on
+frames 20
+stats
+screenshot sandbox/out/assist_on.png
+frames 10
+bench 4
+bench 4
+assist off
+frames 20
+stats
+bench 4
+assist auto
+frames 70
+stats
+gfx photoreal
+cam pose -29 2.2 -60 -34 14 40
+assist off
+frames 40
+stats
+screenshot sandbox/out/assist_photo_off.png
+frames 10
+bench 4
+assist on
+frames 20
+stats
+screenshot sandbox/out/assist_photo_on.png
+frames 10
+bench 4
+bench 4
+assist off
+frames 20
+bench 4
+quit

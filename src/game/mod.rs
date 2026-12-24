@@ -103,6 +103,24 @@ enum Victim {
 /// How far people run from a shot.
 const SHOT_ALARM: f32 = 32.0;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CpuAssist {
+    #[default]
+    Off,
+    Auto,
+    On,
+}
+
+impl CpuAssist {
+    fn cycle(self, forward: bool) -> Self {
+        match (self, forward) {
+            (Self::Off, true) | (Self::On, false) => Self::Auto,
+            (Self::Auto, true) | (Self::Off, false) => Self::On,
+            (Self::On, true) | (Self::Auto, false) => Self::Off,
+        }
+    }
+}
+
 pub struct Game {
     pub world: World,
     pub player: Player,
@@ -118,6 +136,7 @@ pub struct Game {
     pub camera: TacticalCamera,
     pub input: InputState,
     pub menu: PauseMenu,
+    pub cpu_assist: CpuAssist,
     pub editor: Editor,
     pub shop: ShopMenu,
     pub munitions: Munitions,
@@ -265,6 +284,7 @@ impl Game {
             camera: TacticalCamera::new(aspect),
             input: InputState::new(),
             menu: PauseMenu::new(),
+            cpu_assist: CpuAssist::default(),
             editor: Editor::default(),
             shop: ShopMenu::new(),
             munitions: Munitions::default(),
@@ -914,6 +934,7 @@ impl Game {
                 MenuAction::Exit => {
                     self.should_exit = true;
                 }
+                MenuAction::CycleAssist { forward } => self.cpu_assist = self.cpu_assist.cycle(forward),
                 MenuAction::None => {}
             }
             self.input.end_frame();
@@ -1638,7 +1659,7 @@ impl Game {
             self.player.grenades,
             self.gear.owned,
         );
-        self.menu.render(renderer);
+        self.menu.render(renderer, self.cpu_assist);
         renderer.render()
     }
 
@@ -3193,7 +3214,9 @@ mod mission_tests {
         game.zombies.to_spawn = 0;
         game.zombies.debug_spawn(1, &game.world, game.player.position);
         game.allies.spawn_near(allies::Role::Rifleman, game.player.position, &game.world);
-        let foe = game.zombies.position(0);
+        // Keep the shove path clear of props and the arena boundary.
+        let foe = Vec2::new(0.0, -5.0);
+        game.zombies.keep_out(|_, _, _| foe);
         game.allies.allies.truncate(1);
         let ally = &mut game.allies.allies[0];
         ally.pos = foe + Vec2::new(0.0, 1.3);
@@ -3715,7 +3738,7 @@ mod editor_tests {
         game.editor.add(&mut game.world, kit("crate").unwrap(), Vec2::new(5.0, 5.0), 0.0, 1.0);
         press(&mut game, KeyCode::Escape);
         assert!(game.menu.open && game.menu.editing);
-        game.menu.selected = 4;
+        game.menu.selected = crate::game::menu::MAP_INDEX;
         press(&mut game, KeyCode::Enter);
         press(&mut game, KeyCode::ArrowDown);
         press(&mut game, KeyCode::Enter);

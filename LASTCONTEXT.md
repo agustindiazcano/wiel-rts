@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-24 (ART)
 
+## CPU Assist integration (2026-12-24)
+- The standard build uses Wiel Engine v0.1.4 and includes CPU Assist. No local patch is needed. The setting starts at OFF. Use `--no-default-features` to omit the menu item.
+- `sandbox/bench_assist_live.txt` runs the chase camera with active city simulation. See [the measurement protocol](docs/CPU_ASSIST.md) for the straight route and sample selection.
+- All-target checks passed. Engine tests passed (36). Game tests passed (194, one ignored lab cost benchmark). Sixteen OFF/ON screenshot pairs matched at checkpoints along the route.
+- OFF, AUTO and ON in the pause menu and sandbox. Only BIG CITY and BIG CITY (DESERTED) provide opaque panels. No change to resolution, simulation or shadow selection.
+- UHD 620 windowed results varied by camera and graphics mode. Check more adapters before changing the default.
+
 ## Everything in English (2026-12-24, branch `feat/english-text`)
 - The text of the game that was in Spanish is now in English: captions of LV-2 and FORTRESS ISLAND, vehicle, mission and construction HUD, vehicle names and TOWN signs. Only text changed, not logic.
 - All the documentation was translated, and `CONTROLES.md` is now `CONTROLS.md`. The rule is in `AGENTS.md` ("Language").
