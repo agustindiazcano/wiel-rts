@@ -1,0 +1,115 @@
+# TOWN: the streets, each building from outside, insides, squad on roofs and at windows, vehicles.
+fixeddt 0.0166
+god on
+hud off
+map town
+freeze on
+cam pose 0 75 -95 0 0 0
+frames 3
+screenshot sandbox/out/town_01_air.png
+cam pose 4 3 -14 -8 4 30
+frames 3
+screenshot sandbox/out/town_02_street.png
+cam pose 26 7 6 30 4 40
+frames 3
+screenshot sandbox/out/town_03_market.png
+cam pose -6 4 28 -26 4 40
+frames 3
+screenshot sandbox/out/town_04_police.png
+cam pose -34 5 -4 -42 4 19
+frames 3
+screenshot sandbox/out/town_05_hospital.png
+cam pose 6 5 -3 26 2 -30
+frames 3
+screenshot sandbox/out/town_06_station.png
+cam pose 40 4 -8 48 2 -24
+frames 3
+screenshot sandbox/out/town_07_burger.png
+cam pose -8 9 0 -22 6 -20
+frames 3
+screenshot sandbox/out/town_08_flats.png
+cam pose -40 4 -58 -33 3 -43
+frames 3
+screenshot sandbox/out/town_09_houses.png
+cam pose 36 1.7 34 24 1.2 42
+frames 3
+screenshot sandbox/out/town_10_in_market.png
+cam pose -21 1.7 44 -30 1.0 34
+frames 3
+screenshot sandbox/out/town_11_in_police.png
+cam pose -46 1.7 13.5 -52 1.0 24
+frames 3
+screenshot sandbox/out/town_12_in_hospital.png
+cam pose 41 1.7 -19 50 1.1 -26
+frames 3
+screenshot sandbox/out/town_13_in_burger.png
+cam pose -20.5 8.1 -14.6 -15 7 -22
+frames 3
+screenshot sandbox/out/town_14_in_flat.png
+cam pose 0 2.2 -22 -5 1.5 -34
+frames 3
+screenshot sandbox/out/town_15_bus.png
+cam pose 36 3 19 42 1 14.6
+frames 3
+screenshot sandbox/out/town_16_bulldozer.png
+town
+
+# The insides are drawn only up close and in front: far away, then looking the other way.
+cam pose 0 75 -95 0 0 0
+frames 3
+town
+cam pose -21 1.7 48 -21 1.7 80
+frames 3
+town
+cam pose -21 1.7 44 -30 1.0 34
+frames 3
+town
+cam free
+freeze off
+hud on
+# The squad on the roof of the flats
+select all
+garrison 6 4
+wait 26
+cam pose -4 19 -4 -22 12 -20
+frames 3
+screenshot sandbox/out/town_17_roof.png
+# At the windows of the third floor, with a wave in the street
+garrison 6 2 windows
+wait 20
+spawn 30
+wait 5
+cam pose -20 10 2 -22 7 -20
+frames 3
+screenshot sandbox/out/town_18_windows.png
+cam free
+tp -20 -16.5 6.4
+cam fps
+frames 20
+screenshot sandbox/out/town_19_fps.png
+cam tactical
+frames 60
+screenshot sandbox/out/town_20_third_person.png
+cam command
+wait 1
+screenshot sandbox/out/town_21_command.png
+storey 1
+frames 5
+screenshot sandbox/out/town_22_command_floor.png
+storey all
+cam tactical
+hud off
+freeze on
+tod night
+cam pose 4 9 -8 -20 4 -26
+frames 3
+screenshot sandbox/out/town_23_night.png
+tod day
+gfx photoreal
+cam pose 4 3 -14 -8 4 30
+frames 3
+screenshot sandbox/out/town_24_photoreal.png
+cam pose -21 1.7 44 -30 1.0 34
+frames 3
+screenshot sandbox/out/town_25_photoreal_inside.png
+stats

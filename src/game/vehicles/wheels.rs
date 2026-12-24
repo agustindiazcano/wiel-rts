@@ -27,6 +27,8 @@ pub const VAN: Spec = Spec { name: "AMBULANCIA", speed: 27.0, agility: 5.5, room
 pub const HUMVEE: Spec = Spec { name: "HUMVEE", speed: 26.0, agility: 6.0, body: (1.24, -2.64, 2.64), pick: (1.1, 2.7), helm: Vec3::new(0.45, 1.95, 1.0), ..WHEELS };
 pub const TRUCK: Spec = Spec { name: "CAMION", speed: 21.0, back: 5.0, turn: 0.55, agility: 3.2, room: 6.6, body: (1.33, -4.15, 4.15), pick: (1.7, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.75, 3.6), ..WHEELS };
 pub const BUS: Spec = Spec { name: "COLECTIVO", speed: 21.0, back: 5.0, turn: 0.55, agility: 2.8, room: 8.0, body: (1.50, -6.2, 6.2), pick: (1.8, 5.4), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.6, 6.3), ..WHEELS };
+/// On tracks: slow, and it turns almost on the spot.
+pub const DOZER: Spec = Spec { name: "BULLDOZER", speed: 8.0, back: 4.5, turn: 1.12, agility: 3.0, room: 4.4, body: (1.66, -2.45, 2.70), pick: (1.4, 2.8), seats: &[], helm: Vec3::new(0.0, 2.35, -0.32), ..WHEELS };
 
 /// Fuel burnt per second at full throttle, as a part of the tank. Nobody runs out for now.
 pub(super) const BURN: f32 = 0.0;
@@ -42,7 +44,8 @@ impl VehicleKind {
             MeshId::Ambulance => Self::Van,
             MeshId::Humvee => Self::Humvee,
             MeshId::CargoTruck => Self::Truck,
-            MeshId::Bus | MeshId::FireTruck => Self::Bus,
+            MeshId::Bus | MeshId::FireTruck | MeshId::SchoolBus => Self::Bus,
+            MeshId::Bulldozer => Self::Dozer,
             _ => return None,
         })
     }
@@ -99,6 +102,8 @@ fn tail_lamps(mesh: MeshId) -> (Vec3, Vec3) {
         MeshId::Humvee => (Vec3::new(0.80, 0.80, -2.24), Vec3::new(0.19, 0.11, 0.02)),
         MeshId::CargoTruck => (Vec3::new(1.00, 1.38, -3.92), Vec3::new(0.26, 0.14, 0.03)),
         MeshId::Bus => (Vec3::new(1.25, 1.05, -6.31), Vec3::new(0.26, 0.46, 0.02)),
+        MeshId::SchoolBus => (Vec3::new(1.25, 1.05, -6.21), Vec3::new(0.26, 0.46, 0.02)),
+        MeshId::Bulldozer => (Vec3::new(0.60, 1.25, -2.46), Vec3::new(0.16, 0.12, 0.02)),
         MeshId::FireTruck => (Vec3::new(1.15, 1.10, -5.26), Vec3::new(0.31, 0.46, 0.02)),
         _ => (Vec3::new(0.66, 0.72, -2.65), Vec3::new(0.39, 0.16, 0.02)),
     }
@@ -139,6 +144,7 @@ impl Vehicle {
             MeshId::PoliceCruiser => "PATRULLERO",
             MeshId::Pickup => "CAMIONETA",
             MeshId::FireTruck => "AUTOBOMBA",
+            MeshId::SchoolBus => "AUTOBUS ESCOLAR",
             _ => self.spec().name,
         }
     }

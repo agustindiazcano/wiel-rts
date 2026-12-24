@@ -3,10 +3,13 @@
 
 use std::collections::VecDeque;
 
-use glam::Vec2;
+use glam::{Vec2, Vec3};
 
 use crate::game::models::bigcity::{BLOCK, BLOCKS, HALF, WALK};
 use crate::game::world::World;
+use floors::Floors;
+
+pub mod floors;
 
 /// Clearance kept from walls, about the radius of a soldier.
 const CLEARANCE: f32 = 0.42;
@@ -64,6 +67,8 @@ pub struct Nav {
     clock: u32,
     /// Fields flooded in this frame.
     floods: u32,
+    /// Floors of the buildings of TOWN.
+    pub floors: Option<Box<Floors>>,
 }
 
 fn cell(size: usize, p: Vec2) -> usize {
@@ -125,6 +130,7 @@ impl Nav {
             queue: VecDeque::new(),
             clock: 0,
             floods: 0,
+            floors: None,
         };
         nav.rebuild(world);
         nav
@@ -148,7 +154,7 @@ impl Nav {
         self.blocked.extend((0..cells).map(|i| !world.walkable(center(size, i))));
         self.queue.reserve(cells);
         let half = size as f32 * 0.5;
-        for c in world.colliders() {
+        for c in world.colliders().chain(world.town.iter().flat_map(|t| t.grounded())) {
             let lo = Vec2::new(c.min.x, c.min.z) - CLEARANCE;
             let hi = Vec2::new(c.max.x, c.max.z) + CLEARANCE;
             let range = |a: f32, b: f32| {
@@ -162,6 +168,29 @@ impl Nav {
                     self.blocked[y * size + x] = true;
                 }
             }
+        }
+        self.floors = world.town.as_ref().map(|t| Box::new(Floors::new(t, size, &self.blocked)));
+    }
+
+    /// `steer` for somebody with the feet at a height: in TOWN the way may go through the stairs.
+    pub fn steer_to(&mut self, from: Vec3, goal: Vec3) -> Vec2 {
+        match &mut self.floors {
+            Some(f) => f.steer(from, goal),
+            None => self.steer(Vec2::new(from.x, from.z), Vec2::new(goal.x, goal.z)),
+        }
+    }
+
+    pub fn clear_to(&self, a: Vec3, b: Vec3) -> bool {
+        match &self.floors {
+            Some(f) => f.clear(a, b),
+            None => self.clear(Vec2::new(a.x, a.z), Vec2::new(b.x, b.z)),
+        }
+    }
+
+    pub fn hunt_to(&mut self, from: Vec3, goal: Vec3) -> Vec2 {
+        match &self.floors {
+            Some(f) => f.hunt(from, goal),
+            None => self.hunt(Vec2::new(from.x, from.z), Vec2::new(goal.x, goal.z)),
         }
     }
 
@@ -339,11 +368,18 @@ impl Nav {
     /// A new frame: fields can be flooded again.
     pub fn begin_frame(&mut self) {
         self.floods = 0;
+        if let Some(f) = &mut self.floors {
+            f.begin_frame();
+        }
     }
 
     /// Refreshes the field that leads hostiles to the nearest of `prey`. In BIG CITY it covers the
     /// surroundings of the first one, the player.
-    pub fn update_prey(&mut self, dt: f32, mut prey: impl Iterator<Item = Vec2>) {
+    pub fn update_prey(&mut self, dt: f32, prey: impl Iterator<Item = Vec3>) {
+        if let Some(f) = &mut self.floors {
+            return f.update_prey(dt, prey);
+        }
+        let mut prey = prey.map(|p| Vec2::new(p.x, p.z));
         self.prey_timer -= dt;
         if self.prey_timer <= 0.0 {
             self.prey_timer = PREY_PERIOD;
@@ -393,7 +429,7 @@ mod tests {
         let mut nav = walled();
         let goal = Vec2::new(10.0, 0.0);
         let (mut a, mut b) = (Vec2::new(-10.0, 0.0), Vec2::new(-10.0, 3.0));
-        nav.update_prey(0.0, std::iter::once(goal));
+        nav.update_prey(0.0, std::iter::once(Vec3::new(goal.x, 0.0, goal.y)));
         for _ in 0..1200 {
             a += nav.steer(a, goal) * 0.12;
             b += nav.hunt(b, goal) * 0.12;
