@@ -2,6 +2,16 @@
 
 > **Last updated**: 2026-12-24 (ART)
 
+## Inventory (2026-12-24, branch `feat/inventory`, worktree `.claude/worktrees/inventory`)
+- `weapons::Inventory` is now a `Pack` (grid of 10 by 7, no heap) plus the weapon in hand. Weapons, loaded rounds, magazines and grenades live only there. `Player::grenades` and the `owned` and `ammo` arrays are gone.
+- The player spends magazines. Soldiers that nobody controls still reload for free, as before: with real magazines they would run dry in about a minute.
+- `Ally::weapon` and `Ally::ammo` go ahead of its backpack: `stow` writes them down and `repack` reads it again.
+- `ZombieManager::fallen` lists who died since the last update; `loot.rs` turns them into bags. At most 64 bags: the oldest body goes first.
+- Fuel now goes down (`wheels::BURN`, ten minutes at full throttle), only for the wheeled vehicle that the player drives.
+- Civilians, workers and the infantry of the other boats on OMAHA BEACH have no inventory.
+- `feat/cover-stealth` left `I` free and moved its vision cones to `M`.
+- Next step: the author tries it by hand, above all how scarce the ammunition feels.
+
 ## CPU Assist on all maps (2026-12-24)
 - Engine v0.1.5 supplies automatic static triangles in every scene outside the two BIG CITY variants. Those retain their custom panels. The menu setting persists through map changes. OFF remains the initial selection.
 - Built with the published v0.1.5 tag. All-target checks passed. Game tests passed (194, one ignored lab cost benchmark).

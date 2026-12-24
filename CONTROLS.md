@@ -42,7 +42,9 @@ in either graphics mode. AUTO periodically compares frame times with and without
 | Aim | Mouse |
 | Fire | Left click |
 | Sights (first person) | Right click |
-| Reload | `R` |
+| Reload, if you have a magazine left for that weapon | `R` |
+| Take what is on the ground, or search a body | `H` |
+| Inventory | `I` |
 | Hand grenade | `G` (with no soldiers selected) |
 | Knife strike, which pushes back | `F` (in first person, with no soldiers selected) |
 | Choose a weapon | `1` to `9` and `0` |
@@ -85,7 +87,30 @@ On OMAHA BEACH the same keys carry weapons from 1944:
 
 The shop on that map also has naval fire on the nearest nest or cannon (260) and a smoke screen (90), instead of drones and goggles.
 
-You start with 3 hand grenades and carry 6 at most; each wave gives you one and the shop sells 3 for 60 gold. The soldiers of the squad stab and push back whoever gets close to them on their own, and then keep firing. They reload by themselves and never run out of ammo; enemy soldiers have to reload too. In the command view, your character also defends itself.
+You start with 3 hand grenades and carry 6 at most; each wave gives you one and the shop sells 3 for 60 gold. The soldiers of the squad stab and push back whoever gets close to them on their own, and then keep firing. While nobody controls them, they reload by themselves and never run out of ammo; enemy soldiers have to reload too. In the command view, your character also defends itself.
+
+## Inventory (`I`)
+Every unit has a backpack of 10 by 7 cells: yours, those of the squad, and those that enemy soldiers and some of the infected leave when they die. Each thing takes up cells and weighs. With more than 40 kg on, a unit cannot run or dash and walks slower. The battle stops while the screen is open.
+
+| Action | Control |
+|---|---|
+| Open or close | `I` (`Esc` also closes) |
+| Move something inside a backpack, or to the other one | Drag |
+| Turn it while you drag | `R` |
+| Pass it to the other side | Right click, or `F` |
+| Take the weapon in hand, heal or refuel | Double click, or `Enter` |
+| Leave it on the ground | `X`, or drag it out of the screen |
+| Take everything from the other side | `T` |
+| Next unit of the squad / next body, bag or soldier at hand | `A` `D` / `Q` `E` |
+
+In the command view, `I` opens the backpack of the selected soldier, or shows the bag or body under the cursor. From far away you can only look: somebody has to go there to take things.
+
+- **Magazines**: what you control spends them. `R` puts in the fullest one and keeps the rounds left in the old one. Pressing `Enter` in the shop on the weapon you have in hand buys 3 more; each wave gives you 2.
+- **Weapons**: a new one needs room. Nobody alive can be left without a weapon, and the soldiers you do not control only fire weapons with bullets.
+- **Bandage** (25 HP), **medkit** (70 HP) and **ration** (stamina and 10 HP). A medkit in the backpack of a wounded soldier raises them.
+- **Jerry can**: 20 liters, half a tank. Use it next to a vehicle.
+
+There are weapons, supplies and jerry cans around the start of every map, except on OPEN SEA and in the labs.
 
 ## Flashlight, goggles and bodycam
 | Action | Control |
@@ -151,7 +176,7 @@ In third person, the floors above you are not drawn while you are inside. In the
 | Look around and up, up to the sky | Right click + drag |
 | Camera over the hood or the handlebar | `C` |
 
-After looking around, the camera goes back behind the vehicle by itself after 2 seconds, only if it is moving. The red rear lights turn on when braking and in reverse. In the command view, a vehicle sent with right click goes along the street, facing forward, and only reverses to position itself; it brakes for or dodges whatever gets in its way. Running someone over hurts them, depending on speed. Inside a car you can still be hit, but less than on a motorcycle. You cannot shoot while driving. The fuel is shown at the top and for now it does not go down. When the game restarts, each vehicle goes back to its place.
+After looking around, the camera goes back behind the vehicle by itself after 2 seconds, only if it is moving. The red rear lights turn on when braking and in reverse. In the command view, a vehicle sent with right click goes along the street, facing forward, and only reverses to position itself; it brakes for or dodges whatever gets in its way. Running someone over hurts them, depending on speed. Inside a car you can still be hit, but less than on a motorcycle. You cannot shoot while driving. The fuel is shown at the top: a tank lasts ten minutes at full throttle, and a jerry can fills half of it (see Inventory). When the game restarts, each vehicle goes back to its place.
 
 ## Construction (RED MESA and TERRAFORMATION)
 | Action | Control |
