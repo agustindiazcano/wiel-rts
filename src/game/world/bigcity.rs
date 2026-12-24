@@ -4,6 +4,8 @@
 //! blocks around the camera and the player, a little per frame, in memory that is reserved once.
 //! Each block comes from its own seed, so it is the same every time.
 
+pub mod inside;
+
 use std::time::{Duration, Instant};
 
 use glam::{Mat4, Quat, Vec2, Vec3};
@@ -11,6 +13,7 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
 use super::{Spot, World};
+use inside::{Inside, Site};
 use crate::game::vehicles::{Parked, VehicleKind};
 use crate::game::ids::{MapId, MeshId};
 use crate::game::models::bigcity::{district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, RING, WALK, WATER_Y};
@@ -125,6 +128,8 @@ struct Block {
     ix: i32,
     iz: i32,
     landmarks: std::ops::Range<u32>,
+    /// What can be entered or climbed.
+    sites: std::ops::Range<u32>,
     center: Vec3,
     radius: f32,
     /// Ground tile; the bay has none.
@@ -179,6 +184,8 @@ impl Solids {
 
 pub struct City {
     landmarks: Vec<Landmark>,
+    sites: Vec<Site>,
+    inside: Inside,
     blocks: Vec<Block>,
     solids: Solids,
     /// Vehicles that somebody drove away: block, center, and place and shape of their box.
@@ -264,6 +271,7 @@ fn solid(at: Vec3, yaw: f32, size: Vec3, back: bool, stops_bullets: bool) -> Sol
 struct Lots<'a> {
     marks: &'a mut Vec<Landmark>,
     solids: &'a mut Vec<Solid>,
+    sites: &'a mut Vec<Site>,
 }
 
 impl Lots<'_> {
@@ -295,7 +303,21 @@ impl Lots<'_> {
 
     fn put(&mut self, mesh: MeshId, at: Vec3, yaw: f32, scale: Vec3, tint: [f32; 4]) {
         let size = self.draw(mesh, at, yaw, scale, tint);
-        self.solids.push(solid(at, yaw, size, MODELS[city_meshes::model(mesh)].front, true));
+        let mut body = solid(at, yaw, size, MODELS[city_meshes::model(mesh)].front, true);
+        if let Some(mut site) = Site::new(mesh, at, yaw, scale, body.aabb) {
+            if let Some(y) = site.deck.as_ref().map(|d| d.y) {
+                // The box ends at the roof: whoever stands there shoots over the edge. What goes on
+                // over a terrace has a box of its own.
+                if let Some((lo, hi)) = site.tier() {
+                    let aabb = Aabb { min: Vec3::new(lo.x, y, lo.y), max: Vec3::new(hi.x, body.aabb.max.y, hi.y) };
+                    self.solids.push(Solid { aabb, stops_bullets: true });
+                }
+                body.aabb.max.y = y;
+                site.lower(y);
+            }
+            self.sites.push(site);
+        }
+        self.solids.push(body);
     }
 }
 
@@ -865,11 +887,17 @@ impl City {
         let mut marks = Vec::with_capacity(6000);
         let mut solids = Vec::with_capacity(9000);
         let mut blocks = Vec::with_capacity(COUNT);
+        let mut sites = Vec::with_capacity(1024);
         let mut pieces = Vec::with_capacity(PIECES);
         for iz in -RING..BLOCKS + RING {
             for ix in -RING..BLOCKS + RING {
                 let first = marks.len();
-                landmarks(ix, iz, &mut Lots { marks: &mut marks, solids: &mut solids });
+                let first_site = sites.len();
+                landmarks(ix, iz, &mut Lots { marks: &mut marks, solids: &mut solids, sites: &mut sites });
+                if !inside(ix, iz) {
+                    sites.truncate(first_site);
+                }
+                inside::settle_block(first_site, &mut sites);
                 // The solids of the streets come from the same steps that fill them later.
                 for stage in 0..STAGES {
                     furnish(ix, iz, stage, &mut pieces);
@@ -880,16 +908,21 @@ impl City {
                 let center = c + Vec3::Y * top * 0.5;
                 let radius = marks[first..].iter().map(|m| m.center.distance(center) + m.radius).fold((BLOCK * 0.7072).hypot(top * 0.5), f32::max);
                 let tile = (district(ix, iz) != District::Bay).then(|| city_meshes::tile(ix, iz) as u16);
-                blocks.push(Block { ix, iz, landmarks: first as u32..marks.len() as u32, center, radius, tile, slot: NO_SLOT, painted: false });
+                blocks.push(Block { ix, iz, landmarks: first as u32..marks.len() as u32, sites: first_site as u32..sites.len() as u32, center, radius, tile, slot: NO_SLOT, painted: false });
             }
         }
         solids.retain(|s| s.aabb.max.x > -HALF - BLOCK && s.aabb.min.x < HALF + BLOCK && s.aabb.max.z > -HALF - BLOCK && s.aabb.min.z < HALF + BLOCK);
         marks.shrink_to_fit();
         solids.shrink_to_fit();
+        let solids = Solids::new(solids);
+        inside::find_entrances(&mut sites, &solids);
+        sites.shrink_to_fit();
         Self {
             landmarks: marks,
+            sites,
+            inside: Inside::new(),
             blocks,
-            solids: Solids::new(solids),
+            solids,
             taken: Vec::new(),
             slots: (0..SLOTS).map(|_| Slot { block: 0, stage: 0, pieces: Vec::with_capacity(PIECES) }).collect(),
             free: (0..SLOTS as u16).rev().collect(),
@@ -959,15 +992,17 @@ impl City {
 
     /// Distance to the first solid that stops a bullet: walks the cells under the ray.
     pub fn trace(&self, origin: Vec3, dir: Vec3, range: f32) -> Option<f32> {
-        let mut best = range;
-        let mut found = false;
+        let own = self.own_box(origin);
+        let room = own.and_then(|_| self.trace_room(origin, dir, range));
+        let mut best = room.unwrap_or(range);
+        let mut found = room.is_some();
         let mut s = 0.0;
         // Half a cell per step, looking at the cells around each point.
         while s <= best + CELL {
             let p = origin + dir * s.min(range);
             for j in Solids::cell(p.z - CELL * 0.3)..=Solids::cell(p.z + CELL * 0.3) {
                 for i in Solids::cell(p.x - CELL * 0.3)..=Solids::cell(p.x + CELL * 0.3) {
-                    for solid in self.solids.in_cell(i, j).filter(|s| s.stops_bullets) {
+                    for solid in self.solids.in_cell(i, j).filter(|s| s.stops_bullets && Some(s.aabb) != own) {
                         if let Some(t) = solid.aabb.enter_ray(origin, dir).filter(|&t| t < best) {
                             (best, found) = (t, true);
                         }
@@ -1070,6 +1105,11 @@ impl City {
 
     pub fn render(&self, renderer: &mut Renderer) {
         let eye = renderer.camera_pos();
+        let tower = self.tower_overhead(eye);
+        let hidden = |m: &Landmark| {
+            let c = Vec2::new(m.center.x, m.center.z);
+            tower.is_some_and(|(lo, hi)| lo.cmple(c).all() && hi.cmpge(c).all()) && MODELS[m.model as usize].mesh != MeshId::Podium
+        };
         #[cfg(feature = "cpu-assist")]
         if renderer.cpu_assist_active() {
             for b in &self.blocks {
@@ -1078,7 +1118,7 @@ impl City {
                 }
                 for m in &self.landmarks[b.landmarks.start as usize..b.landmarks.end as usize] {
                     // Only nearby buildings with appreciable angular size.
-                    if m.center.distance_squared(eye) < (m.radius * 16.0).min(300.0).powi(2)
+                    if !hidden(m) && m.center.distance_squared(eye) < (m.radius * 16.0).min(300.0).powi(2)
                         && self.frustum.contains_sphere(m.center, m.radius)
                     {
                         m.facing_walls(eye, |lo, hi| { renderer.occluder(lo, hi); });
@@ -1091,6 +1131,8 @@ impl City {
         if self.focus.z > -HALF {
             renderer.submit_uncullable(MeshId::Bay, at(Vec3::Z * HALF));
         }
+        // First, because only so many lights fit in a frame
+        self.render_inside(renderer);
         // The nearest lamps light the street at night
         let mut lamps = [(f32::MAX, Vec3::ZERO); 10];
         for b in &self.blocks {
@@ -1103,7 +1145,12 @@ impl City {
                 renderer.submit_static(city_meshes::ground(tile as usize, !b.painted), at(middle(b.ix, b.iz)), middle(b.ix, b.iz), 46.0);
             }
             for m in &self.landmarks[b.landmarks.start as usize..b.landmarks.end as usize] {
-                renderer.submit_static(city_meshes::at_level(m.model as usize, m.level), m.inst, m.center, m.radius);
+                let mesh = city_meshes::at_level(m.model as usize, m.level);
+                if hidden(m) {
+                    renderer.submit_static_shadow(mesh, m.inst, m.center, m.radius);
+                } else {
+                    renderer.submit_static(mesh, m.inst, m.center, m.radius);
+                }
             }
             if b.slot == NO_SLOT {
                 continue;
@@ -1147,6 +1194,7 @@ impl City {
         let of = |n: usize, size: usize| n * size;
         let bytes = of(self.landmarks.capacity(), size_of::<Landmark>())
             + of(self.blocks.capacity(), size_of::<Block>())
+            + self.building_bytes()
             + of(self.solids.list.capacity(), size_of::<Solid>())
             + of(self.solids.starts.capacity() + self.solids.ids.capacity(), 4)
             + of(self.slots.iter().map(|s| s.pieces.capacity()).sum(), size_of::<Piece>())
@@ -1188,7 +1236,8 @@ mod tests {
     fn walls_follow_the_rendered_version_and_placement() {
         let mut marks = Vec::new();
         let mut solids = Vec::new();
-        let mut lots = Lots { marks: &mut marks, solids: &mut solids };
+        let mut sites = Vec::new();
+        let mut lots = Lots { marks: &mut marks, solids: &mut solids, sites: &mut sites };
         let at = Vec3::new(40.0, 2.0, 8.0);
         for yaw in [FRAC_PI_2, 0.4] {
             lots.draw(MeshId::House, at, yaw, Vec3::new(2.0, 1.0, 1.5), WHITE);

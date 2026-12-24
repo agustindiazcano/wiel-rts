@@ -127,11 +127,12 @@ impl MapId {
 #[repr(usize)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum MeshId {
+    // The engine draws in this order: the rooms go before the city that their walls hide.
     Terrain = 0,
-    Box = 1,
-    Cylinder = 2,
-    Tree = 3,
-    Sandbag = 4,
+    Box = 339,
+    Cylinder = 340,
+    Tree = 341,
+    Sandbag = 342,
     Crate = 5,
     RuinWall = 6,
     HumanoidBody = 7,
@@ -490,12 +491,17 @@ pub enum MeshId {
     MinedStake = 336,
     Destroyer = 337,
     Balloon = 338,
+    // Unit cubes for the insides of BIG CITY.
+    RoomPlain = 1,
+    RoomWood = 2,
+    RoomStone = 3,
+    RoomCloth = 4,
     // Things that units carry, seen on the ground.
-    Backpack = 339,
-    JerryCan = 340,
-    MedCase = 341,
-    AmmoCan = 342,
-    COUNT = 343,
+    Backpack = 343,
+    JerryCan = 344,
+    MedCase = 345,
+    AmmoCan = 346,
+    COUNT = 347,
 }
 
 impl MeshId {

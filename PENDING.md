@@ -4,6 +4,8 @@
 
 ## Completed
 - [x] **Inventory** (`items.rs`, `loot.rs`, `bag.rs`, `I`): backpacks with weight and space for every unit, magazines, jerry cans, things on the ground and bodies to search.
+- [x] **Buildings of BIG CITY** (`highrise.rs`, `world/bigcity/inside.rs`, `models/rooms.rs`): soldiers on the flat roofs, insides made from a seed only while the player is there, stairs, lifts and doors to the roof.
+- [x] **Windows with rooms** (`models/panes.rs`): the game marks the glass. They show with the engine branch `feat/window-rooms`; with v0.1.5 the glass looks as before.
 - [x] **Maps made in the editor** (`Esc` → `MY MAPS`, `custom.rs`, `workshop.rs`): four sizes, relief, ground textures, water, sky, light, weather, seasons, wind, lightning, units, fires and lamps, saved in `maps/custom1.txt` to `custom8.txt`.
 - [x] Enable CPU Assist on every map and both labs with static geometry support in Wiel Engine v0.1.5.
 - [x] Measure CPU Assist on two moving routes with active simulation. Reduce duplicate wall projection and sphere tests in the engine. See [live results](docs/CPU_ASSIST.md).
@@ -73,6 +75,9 @@
 - [x] **Everything in English**: in-game text and documentation translated; rule in `AGENTS.md`.
 
 ## Pending (Next Iteration)
+- [ ] 🔴 **Publish the engine with the window rooms** (pull request #17 of `wiel-engine`) as v0.1.6 and update `tag` in `Cargo.toml`. Until then the windows are flat.
+- [ ] 🔴 **Buildings of BIG CITY to the author's taste**: try by hand the doors, lifts, third-person camera in the halls and the time that soldiers take to climb.
+- [ ] 🟡 **Enemies in the buildings of BIG CITY**: they do not go in or climb. Orders to a floor or a window do not exist there either.
 - [ ] Profile city panel selection and the effect of AUTO on frame pacing across adapters before considering wider support.
 - [ ] 🔴 **Build and look at the English texts**: they were changed on a PC without Rust, so `cargo check`, `cargo test` and the tours still have to be run. Look at the HUD of vehicles and construction, and the signs of TOWN (`sandbox/town_tour.txt`).
 - [ ] 🔴 **OMAHA BEACH to the author's taste**: try by hand the difficulty, pace of the cinematic, prices and damage of the 1944 weapons.

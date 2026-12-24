@@ -392,6 +392,9 @@ impl Town {
 impl World {
     /// Where somebody on foot ends when walking to `p` with the feet at `feet`.
     pub fn settle(&self, mut p: Vec2, radius: f32, feet: f32) -> Vec2 {
+        if let Some(q) = self.city.as_ref().and_then(|c| c.settle(p, radius, feet)) {
+            return q;
+        }
         let Some(town) = &self.town else { return self.resolve_circle(p, radius) };
         for _ in 0..2 {
             let cur = p;
@@ -411,7 +414,30 @@ impl World {
     pub fn rest(&self, p: Vec3) -> f32 {
         match &self.town {
             Some(town) => town.floor(Vec2::new(p.x, p.z), p.y),
-            None => super::terrain_height(p.x, p.z),
+            None => self.city_floor(Vec2::new(p.x, p.z), p.y),
+        }
+    }
+
+    /// Floor or roof of BIG CITY that holds somebody at `p`; anywhere else, the ground.
+    fn city_floor(&self, p: Vec2, feet: f32) -> f32 {
+        self.city.as_ref().and_then(|c| c.floor(p, feet)).unwrap_or_else(|| super::terrain_height(p.x, p.y))
+    }
+
+    /// People can be over each other on this map.
+    pub fn has_floors(&self) -> bool {
+        self.town.is_some() || self.city.is_some()
+    }
+
+    /// Somebody at `p` is on a floor or a roof of BIG CITY, or in its doorway.
+    pub fn indoors(&self, p: Vec3) -> bool {
+        self.city.as_ref().is_some_and(|c| c.place_of(p) != super::bigcity::inside::Place::Street)
+    }
+
+    /// Highest that the feet get under the ceiling over somebody at `p`.
+    pub fn ceiling(&self, p: Vec2, feet: f32) -> Option<f32> {
+        match &self.town {
+            Some(town) => town.inside(Vec3::new(p.x, feet, p.y)).map(|(_, k)| (k + 1) as f32 * STOREY - 1.95),
+            None => self.city.as_ref().and_then(|c| c.ceiling(p, feet)),
         }
     }
 
@@ -435,6 +461,11 @@ impl World {
     pub fn tread(&self, p: Vec2, feet: f32, dt: f32) -> f32 {
         match &self.town {
             Some(town) => town.floor(p, feet).max(feet - FALL * dt),
+            None if self.city.is_some() => {
+                // On the street the ground is followed as anywhere else.
+                let ground = self.city_floor(p, feet);
+                if self.indoors(Vec3::new(p.x, feet, p.y)) { ground.max(feet - FALL * dt) } else { ground }
+            }
             None => super::terrain_height(p.x, p.y),
         }
     }

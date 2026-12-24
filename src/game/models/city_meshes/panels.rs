@@ -12,7 +12,7 @@ pub struct Wall {
 pub const NORMALS: [Vec3; 4] = [Vec3::Z, Vec3::X, Vec3::NEG_Z, Vec3::NEG_X];
 static WALLS: [OnceLock<[Wall; 4]>; MODELS.len() * 2] = [const { OnceLock::new() }; MODELS.len() * 2];
 
-// The office lobby has a continuous pane behind the columns. Gable::build
+// The office lobby has a continuous back behind the columns and the panes. Gable::build
 // draws one continuous rectangle per side up to the eaves.
 fn front_walls(size: Vec3, height: f32, recess: f32) -> [Wall; 4] {
     let half = size.with_y(height) * 0.5;
@@ -24,7 +24,7 @@ fn front_walls(size: Vec3, height: f32, recess: f32) -> [Wall; 4] {
 }
 
 pub fn walls(model: usize, level: u8) -> Option<&'static [Wall; 4]> {
-    static LOBBY: LazyLock<[Wall; 4]> = LazyLock::new(|| front_walls(downtown::OFFICE, 6.5, 1.2));
+    static LOBBY: LazyLock<[Wall; 4]> = LazyLock::new(|| front_walls(downtown::OFFICE, 6.5, downtown::LOBBY_BACK));
     static HOUSE: LazyLock<[Wall; 4]> = LazyLock::new(|| front_walls(bigcity::HOUSE, 5.7, 0.0));
     static WAREHOUSE: LazyLock<[Wall; 4]> = LazyLock::new(|| front_walls(bigcity::WAREHOUSE, 8.2, 0.0));
     match (MODELS[model].mesh, level) {

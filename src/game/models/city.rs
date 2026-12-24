@@ -1,6 +1,7 @@
 //! NEON SQUARE (city) and BLACKSTORM (machine war) static meshes.
 //! Vehicles and signs face +Z with their base on y = 0.
 use wiel_engine::mesh::flat::*;
+use super::panes::PANE;
 use glam::vec3 as v;
 
 /// City street layout shared with `world/city.rs`. Three avenues run along Z and three streets along
@@ -181,7 +182,9 @@ fn tier(b: &mut MeshBuilder, w: f32, d: f32, y0: f32, y1: f32, floor_h: f32, bay
                 let on = h < lit;
                 let col = if !on { [0.03, 0.04, 0.05] } else if h < lit * 0.35 { [0.36, 0.46, 0.62] } else { [0.62, 0.46, 0.26] };
                 b.set_glow(on);
+                b.set_part(PANE);
                 b.quad_flat(at(u0, y), at(u1, y), at(u1, y + floor_h * 0.6), at(u0, y + floor_h * 0.6), col, n);
+                b.set_part(0);
                 b.set_glow(false);
             }
         }
@@ -203,7 +206,9 @@ fn storefront(b: &mut MeshBuilder, w: f32, d: f32, h: f32) {
                 _ => [0.90, 0.66, 0.40],
             };
             b.set_glow(true);
+            b.set_part(PANE);
             b.quad_flat(at(u + 0.7, 0.5), at(u + sw - 0.7, 0.5), at(u + sw - 0.7, h - 1.1), at(u + 0.7, h - 1.1), warm, n);
+            b.set_part(0);
             b.set_glow(false);
             b.add_box_ao(at(u + 0.3, h * 0.5) + n * 0.12, Vec3::new(0.7, h, 0.7), mul_rgb(WALL, 0.8), 1.0, 0.7);
         }
@@ -272,7 +277,9 @@ pub(super) fn tower_glass() -> MeshData {
                 let on = hsh < 0.42;
                 let col = if on { lerp_rgb([0.34, 0.50, 0.62], [0.60, 0.58, 0.48], hash2(r, side)) } else { [0.045, 0.08, 0.11] };
                 b.set_glow(on);
+                b.set_part(PANE);
                 b.quad_flat(at(u0, y), at(u1, y), at(u1, y + 2.7), at(u0, y + 2.7), col, n);
+                b.set_part(0);
                 b.set_glow(false);
             }
         }

@@ -12,6 +12,17 @@
 - `feat/cover-stealth` left `I` free and moved its vision cones to `M`.
 - Next step: the author tries it by hand, above all how scarce the ammunition feels.
 
+## Insides, windows and roofs of BIG CITY (2026-12-24, branch `feat/bigcity-interiors`, worktree `bigcity-interiors`)
+- Buildings have an inside only while the player is in them (`City::visit`): the floor, the one below and the one above, made from the seed of the building in buffers reserved once. Outside there is nothing but the door.
+- `Enter` uses the lift and the door to the roof. Right click or `F` on a flat roof sends the soldiers up; they are out of sight while they climb.
+- Windows: the game marks the glass with a negative part id and the engine branch `feat/window-rooms` draws a room behind each pane, without geometry. With v0.1.5 the glass is flat, as before.
+- The engine branch is in pull request #17 of `wiel-engine`, without a tag yet. To see the rooms, build with the `--config "patch..."` line of `AGENTS.md` and the path of that branch.
+- The room meshes have the lowest ids and `render_inside` sends the closest pieces first: in TOASTER, which has no depth prepass, this took a flat from 17 to 23 ms of GPU to 10 ms and an office from 16 to 8 ms (UHD 620, 1280x720; the street costs 7 ms). These are different runs, so take them as approximate.
+- The windows cost nothing that can be measured: `abshaders` in TOASTER gave 7.42 against 7.46 ms, and 7.67 against 7.46 ms, old against new.
+- The model of a tower starts at the ground, inside its podium: `City::tower_overhead` hides it, except for its shadow, while the lobby is on view.
+- Enemies do not go into these buildings and there are no orders to a floor or a window.
+- Next step: publish the engine as v0.1.6, pin it here, and have the author try it by hand.
+
 ## Maps made in the editor (2026-12-24, branch `feat/map-creator`)
 - `MapId::Custom` is outside `MapId::next` and `ALL`: it is opened from `Esc` → `MY MAPS`, or with `map made N`. `World::made` holds the recipe, the settings (`Plan`) and the ground (`Land`).
 - The file has everything: settings, units, heights and textures (run lengths) and, after them, the objects as on any other map. Creating over a saved map keeps it as `.bak`.
