@@ -1,0 +1,36 @@
+# Vehicles of the traffic of BIG CITY one by one, and an avenue with all of them.
+fixeddt 0.0166
+god on
+map bigcity
+skip
+hud off
+tod day
+wait 6
+cam car bus
+frames 1
+screenshot sandbox/out/fleet_1_bus.png
+cam car school
+frames 1
+screenshot sandbox/out/fleet_2_school.png
+cam car truck
+frames 1
+screenshot sandbox/out/fleet_3_truck.png
+cam car police
+frames 1
+screenshot sandbox/out/fleet_4_police.png
+cam car ambulance
+frames 1
+screenshot sandbox/out/fleet_5_ambulance.png
+cam car fire
+frames 1
+screenshot sandbox/out/fleet_6_fire.png
+cam pose 32 16 150 32 0 60
+wait 1
+screenshot sandbox/out/fleet_7_street.png
+cam pose 36 9 118 32 0 60
+wait 5
+screenshot sandbox/out/fleet_8_corner.png
+cam pose 32 75 130 32 0 70
+wait 2
+screenshot sandbox/out/fleet_9_above.png
+quit

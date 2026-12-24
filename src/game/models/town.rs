@@ -938,57 +938,6 @@ pub fn ground(lots: &[(Vec2, Vec2)]) -> MeshData {
 
 const RUBBER: Rgb = [0.020, 0.020, 0.021];
 
-/// Yellow bus with its engine in front, 12.4 m long: the size of the city bus.
-pub fn school_bus() -> MeshData {
-    let mut b = MeshBuilder::new(MAT_PAINT);
-    let yellow = srgb(0.95, 0.62, 0.06);
-    // Body, roof and hood
-    b.rbox(v3(0.0, 1.55, -1.05), v3(2.8, 1.5, 10.2), 0.08, yellow);
-    b.rbox(v3(0.0, 3.05, -1.05), v3(2.75, 0.45, 10.2), 0.20, yellow);
-    b.rbox(v3(0.0, 1.35, 5.05), v3(2.2, 1.05, 2.2), 0.14, yellow);
-    b.bx(v3(0.0, 0.62, 0.0), v3(2.5, 0.30, 12.0), RUBBER);
-    b.mat(MAT_PLAIN);
-    b.bx(v3(0.0, 2.58, -1.05), v3(2.70, 0.80, 10.0), PANE);
-    b.bx(v3(0.0, 2.45, 4.04), v3(2.45, 1.0, 0.05), PANE);
-    b.bx(v3(0.0, 1.35, 6.16), v3(1.5, 0.62, 0.04), [0.015; 3]);
-    b.mat(MAT_PAINT);
-    for s in [-1.0f32, 1.0] {
-        for k in 0..=10 {
-            b.bx(v3(s * 1.36, 2.58, -6.0 + k as f32 * 0.99), v3(0.06, 0.84, 0.16), yellow);
-        }
-        b.bx(v3(s * 1.33, 2.6, 4.0), v3(0.14, 1.1, 0.14), yellow);
-        b.mat(MAT_PLAIN);
-        for y in [1.15f32, 1.62, 2.02] {
-            b.bx(v3(s * 1.405, y, -1.05), v3(0.02, 0.07, 10.1), DARK);
-        }
-        text(&mut b, "ESCOLAR", v3(s * 1.418, 1.70, -1.4), v3(0.0, 0.0, -s), Vec3::Y, 0.25, DARK);
-        for z in [-3.9f32, 4.6] {
-            b.cyl(v3(s * 0.95, 0.52, z), v3(s * 1.42, 0.52, z), 0.52, 0.52, 18, RUBBER);
-            b.cyl(v3(s * 1.40, 0.52, z), v3(s * 1.45, 0.52, z), 0.27, 0.25, 12, [0.45, 0.45, 0.44]);
-        }
-        // Lamps, mirrors and the red lights of the stop
-        b.bx(v3(s * 0.92, 1.35, 6.17), v3(0.26, 0.26, 0.05), [0.60, 0.60, 0.54]);
-        b.bx(v3(s * 1.25, 1.05, -6.18), v3(0.26, 0.46, 0.04), [0.32, 0.015, 0.012]);
-        for z in [4.08f32, -6.17] {
-            b.bx(v3(s * 0.95, 3.08, z), v3(0.24, 0.20, 0.06), [0.42, 0.02, 0.015]);
-            b.bx(v3(s * 0.62, 3.08, z), v3(0.24, 0.20, 0.06), [0.50, 0.26, 0.02]);
-        }
-        b.bx(v3(s * 1.52, 2.45, 4.35), v3(0.18, 0.42, 0.06), DARK);
-        b.bx(v3(s * 1.42, 2.62, 4.2), v3(0.20, 0.04, 0.30), DARK);
-        b.mat(MAT_PAINT);
-    }
-    b.mat(MAT_PLAIN);
-    for (z, r) in [(4.10f32, Vec3::X), (-6.19, Vec3::NEG_X)] {
-        text(&mut b, "ESCOLAR", v3(0.0, 2.98, z), r, Vec3::Y, 0.17, DARK);
-    }
-    b.bx(v3(0.0, 2.5, -6.16), v3(0.9, 0.7, 0.03), PANE);
-    b.bx(v3(0.0, 0.70, 6.22), v3(2.4, 0.26, 0.14), DARK);
-    b.bx(v3(0.0, 0.70, -6.22), v3(2.6, 0.26, 0.10), DARK);
-    // Stop sign folded on the left side
-    b.bx(v3(1.44, 1.95, 2.9), v3(0.03, 0.46, 0.46), [0.50, 0.02, 0.015]);
-    b.finish_grounded()
-}
-
 /// Tracked bulldozer: the blade is part of its 5.6 m.
 pub fn bulldozer() -> MeshData {
     let mut b = MeshBuilder::new(MAT_PAINT);

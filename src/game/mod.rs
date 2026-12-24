@@ -1439,7 +1439,9 @@ impl Game {
     fn update_streets(&mut self, dt: f32) {
         self.list_people();
         let focus = if self.camera.is_command() { self.camera.target } else { self.player.world_pos() };
-        self.traffic.update(dt, Vec2::new(focus.x, focus.z), &self.world);
+        let eye = self.camera.eye_position();
+        let look = if self.camera.is_command() { Vec2::ZERO } else { Vec2::new(focus.x - eye.x, focus.z - eye.z).normalize_or(self.player.forward_xz()) };
+        self.traffic.update(dt, Vec2::new(focus.x, focus.z), look, &self.world);
         for i in 0..self.vehicles.hits.len() {
             let (k, push) = self.vehicles.hits[i];
             self.traffic.hit(k, push);
@@ -1451,12 +1453,12 @@ impl Game {
             let crowd = &mut self.crowd;
             self.zombies.for_each_alive(|p, _| crowd.alarm(p, 13.0));
             let on_foot = if self.player.aboard.is_none() { self.player.position } else { Vec2::INFINITY };
-            crowd.update(dt, Vec2::new(focus.x, focus.z), on_foot, self.traffic.time, &self.world);
+            crowd.update(dt, Vec2::new(focus.x, focus.z), look, on_foot, self.traffic.time, &self.world);
         }
         if self.vehicles.has_wheels() {
             self.run_over(dt);
         }
-        self.dodge_traffic();
+        self.dodge_traffic(dt);
     }
 
     /// Whoever drivers have to look out for.
@@ -1544,19 +1546,22 @@ impl Game {
             }
         }
         let (cars, world) = (&self.vehicles, &self.world);
-        self.zombies.keep_out(|p, r| cars.push_out(p, r, world));
+        self.zombies.keep_out(|p, r, _| cars.push_out(p, r, world));
     }
 
     /// Nobody walks through the traffic either.
-    fn dodge_traffic(&mut self) {
+    fn dodge_traffic(&mut self, dt: f32) {
         if self.traffic.cars.is_empty() {
             return;
         }
         let world = &self.world;
-        let aside = |p: Vec2, r: f32| world.leave_hulls(p, r, terrain_height(p.x, p.y) + 0.05);
-        self.zombies.keep_out(aside);
+        let aside = |p: Vec2, r: f32, moved: Vec2| world.go_around(p, r, terrain_height(p.x, p.y) + 0.05, moved, 4.0 * dt);
+        self.zombies.keep_out(|p, r, vel| aside(p, r, vel * dt));
         for a in self.allies.allies.iter_mut().filter(|a| a.seat.is_none()) {
-            a.pos = aside(a.pos, 0.42);
+            // Farther than a step, it was put there
+            let moved = Some(a.pos - a.was).filter(|m| m.length() < 1.0).unwrap_or_default();
+            a.pos = aside(a.pos, 0.42, moved);
+            a.was = a.pos;
         }
     }
 
@@ -1567,7 +1572,7 @@ impl Game {
         self.player.mount(kind == VehicleKind::Motorcycle);
         self.camera.distance = match kind {
             VehicleKind::Motorcycle => 6.5,
-            VehicleKind::Truck | VehicleKind::Bus => 15.0,
+            VehicleKind::Truck | VehicleKind::Bus | VehicleKind::SchoolBus => 15.0,
             VehicleKind::Dozer => 11.0,
             _ if kind.rolls() => 9.5,
             _ => self.camera.distance.max(30.0),
@@ -2996,7 +3001,8 @@ mod editor_tests {
             game.player.position = game.world.resolve_circle(at, 0.42);
             game.zombies.debug_spawn(30, &game.world, game.player.position);
             let mut close = 0;
-            for k in 0..1400 {
+            // They wait for the traffic at some crossings
+            for k in 0..2000 {
                 game.step(0.05, 1280.0, 720.0);
                 if k % 20 == 0 {
                     everybody_is_in_place(&game);
@@ -3412,7 +3418,7 @@ mod editor_tests {
 
     #[test]
     fn the_patrol_car_the_school_bus_and_the_bulldozer_can_be_driven() {
-        for mesh in [crate::game::ids::MeshId::PoliceCruiser, crate::game::ids::MeshId::SchoolBus, crate::game::ids::MeshId::Bulldozer] {
+        for mesh in [crate::game::ids::MeshId::PatrolCar, crate::game::ids::MeshId::SchoolBus, crate::game::ids::MeshId::Bulldozer] {
             let mut game = town();
             let at = game.world.props.iter().find(|p| p.mesh == mesh).unwrap().transform.position;
             let side = game.world.props.iter().find(|p| p.mesh == mesh).unwrap().transform.rotation * Vec3::X * 2.6;

@@ -333,11 +333,14 @@ pub enum MeshId {
     CivicHand = 226,
     CivicThigh = 227,
     CivicShin = 228,
+    /// Police car with its doors closed.
+    PatrolCar = 229,
+    SchoolBus = 230,
+    BoxTruck = 231,
     // TOWN; its buildings are in `models/town.rs`, after the meshes of BIG CITY.
-    SchoolBus = 229,
-    Bulldozer = 230,
-    TerrainTown = 231,
-    COUNT = 232,
+    Bulldozer = 232,
+    TerrainTown = 233,
+    COUNT = 234,
 }
 
 impl MeshId {

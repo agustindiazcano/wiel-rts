@@ -698,6 +698,7 @@ fn side(r: &mut StdRng, ix: i32, iz: i32, k: usize, s: Side, d: District, out: &
         };
         // From another source of luck: the rest of the city stays as it was.
         let mut bikes = rng(ix, iz, 100 + k as u64);
+        let mut late = rng(ix, iz, 200 + k as u64);
         for n in 0..6 {
             let u = -16.4 + n as f32 * 6.4;
             if u > BLOCK * 0.5 - 20.0 {
@@ -709,10 +710,14 @@ fn side(r: &mut StdRng, ix: i32, iz: i32, k: usize, s: Side, d: District, out: &
                         let model = bike([MeshId::Motorcycle, MeshId::MotorcycleBlack][bikes.gen_range(0..2)]);
                         push(out, model, at(u - 0.8 + m as f32 * 1.5, road - 1.2), flow + 0.95 + bikes.gen_range(-0.1..0.1), WHITE);
                     }
+                } else if late.gen_bool(if matches!(d, District::Center | District::Rows) { 0.6 } else { 0.25 }) {
+                    let (kind, tint) = any_car(&mut late);
+                    push(out, kind, at(u, road - 1.25), flow, tint);
                 }
                 continue;
             }
             let (kind, tint) = any_car(r);
+            let (kind, tint) = if late.gen_bool(0.05) { (car(MeshId::PatrolCar), WHITE) } else { (kind, tint) };
             push(out, kind, at(u + r.gen_range(-0.2..0.2), road - 1.25), flow + r.gen_range(-0.03..0.03), tint);
         }
         // The lanes are free for the traffic. The dice that once left cars on them still roll, or the

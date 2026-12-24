@@ -507,7 +507,7 @@ impl Yard {
 
     fn vehicle(&mut self, mesh: MeshId, x: f32, z: f32, yaw: f32, color: [f32; 4]) {
         let (size, scale) = match mesh {
-            MeshId::SchoolBus => (Vec3::new(3.0, 3.3, 12.4), 1.0),
+            MeshId::SchoolBus => (Vec3::new(2.54, 3.1, 9.9), 1.0),
             MeshId::Bulldozer => (Vec3::new(3.3, 2.7, 5.4), 1.0),
             MeshId::Ambulance => (Vec3::new(2.2, 2.8, 6.2), 1.1),
             _ => (CAR, 1.10),
@@ -516,7 +516,7 @@ impl Yard {
         let rot = Quat::from_rotation_y(yaw);
         let phase = (self.sirens.len() as f32 * 0.37).fract();
         let bar = match mesh {
-            MeshId::PoliceCruiser => (LIGHT_BAR, SirenKind::Police),
+            MeshId::PatrolCar => (LIGHT_BAR, SirenKind::Police),
             MeshId::Ambulance => (Vec3::new(0.0, 2.86, 2.0), SirenKind::Ambulance),
             _ => return,
         };
@@ -525,14 +525,14 @@ impl Yard {
 }
 
 fn vehicles(s: &mut Yard) {
-    use MeshId::{Ambulance, Bulldozer, Cab, Pickup, PoliceCruiser, Saloon, SchoolBus};
+    use MeshId::{Ambulance, Bulldozer, Cab, Pickup, PatrolCar, Saloon, SchoolBus};
     let c = |r: f32, g: f32, b: f32| [r, g, b, 1.0];
     for (mesh, x, z, yaw, color) in [
         // In front of the police station
-        (PoliceCruiser, -14.0, 31.0, FRAC_PI_2, WHITE),
-        (PoliceCruiser, -14.0, 35.0, FRAC_PI_2, WHITE),
-        (PoliceCruiser, -14.0, 45.0, FRAC_PI_2, WHITE),
-        (PoliceCruiser, 4.4, 24.0, PI, WHITE),
+        (PatrolCar, -14.0, 31.0, FRAC_PI_2, WHITE),
+        (PatrolCar, -14.0, 35.0, FRAC_PI_2, WHITE),
+        (PatrolCar, -14.0, 45.0, FRAC_PI_2, WHITE),
+        (PatrolCar, 4.4, 24.0, PI, WHITE),
         (Ambulance, -24.0, 17.0, PI, WHITE),
         (SchoolBus, -4.4, -34.0, 0.0, WHITE),
         (Bulldozer, 42.0, 14.6, -FRAC_PI_2, WHITE),
