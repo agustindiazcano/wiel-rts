@@ -102,6 +102,10 @@ commands (one per line, '#' comments):
   spawn N                      spawn N hostiles at the arena edge
   select all|none | order X Z [run] | follow   RTS squad commands
   editor on|off|undo|redo|save|delete|copy   map editor (`--maps DIR` sets the folder of saved maps)
+  map made N                        opens map N of those made in the editor
+  make new N SIZE TERRAIN GROUND [SEED]      creates it and opens the editor (small|medium|large|huge)
+  make raise|lower|smooth|level|rough|lake|river|dry X Z [RADIUS SECONDS X2 Z2]   |  make sea X Z  |  make water up|down
+  make paint GROUND [X Z ...]  |  make set NAME VALUE  |  make unit NAME X Z [YAW]  |  make info
   editor add NAME X Z [TURN] [SCALE]   place a model of the palette and select it
   editor select N | move X Z | turn RADIANS | scale K | info   change prop N
   menu open|close | restart | quit";
@@ -430,6 +434,8 @@ impl DebugConsole {
                 Some("terraformation" | "planet") => game.switch_map(MapId::Terraformation),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
+                // One of the maps made in the editor, by its number
+                Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
                 _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|desert|terraformation|lab|waterlab"),
             },
             "assist" if !cfg!(feature = "cpu-assist") => println!("[console] requires a CPU Assist build"),
@@ -864,6 +870,7 @@ impl DebugConsole {
             "follow" => game.allies.command_follow_selected(),
             "menu" => game.menu.open = matches!(parts.get(1).copied(), Some("open")),
             "editor" => editor_command(&parts[1..], game),
+            "make" => make_command(&parts[1..], game),
             "lab" => {
                 let spot = glam::Vec2::new(num(3).unwrap_or(0.0), num(4).unwrap_or(4.0));
                 let n = num(2).unwrap_or(100.0) as usize;
@@ -947,6 +954,88 @@ fn editor_command(parts: &[&str], game: &mut Game) {
             println!("[console] editor props={} generated={} dirty={} selected={at:?}", world.props.len(), world.generated, editor.dirty);
         }
         _ => println!("[console] usage: editor on|off|undo|redo|save|delete|copy|info|add NAME X Z|select N|move X Z|turn R|scale K"),
+    }
+}
+
+/// Maps made in the editor: `make` creates one, and changes its ground, settings and units.
+fn make_command(parts: &[&str], game: &mut Game) {
+    use crate::game::custom::{kind_named, Ground, Recipe, Shape, Size};
+    use crate::game::editor::tools::Tool;
+    let num = |i: usize| parts.get(i).and_then(|s| s.parse::<f32>().ok()).filter(|v| v.is_finite());
+    let word = |i: usize| parts.get(i).copied().unwrap_or("");
+    if word(0) == "new" {
+        let first = Recipe::default();
+        let recipe = Recipe {
+            size: Size::named(word(2)).unwrap_or(first.size),
+            shape: Shape::named(word(3)).unwrap_or(first.shape),
+            ground: Ground::named(word(4)).unwrap_or(first.ground),
+            seed: num(5).map_or(1, |v| v as u32),
+        };
+        return game.create_made((num(1).unwrap_or(1.0) as usize).saturating_sub(1), recipe);
+    }
+    let Some(made) = &game.world.made else {
+        println!("[console] not on a map made in the editor: map made 1-8, or make new 1-8 SIZE TERRAIN GROUND [SEED]");
+        return;
+    };
+    if word(0) == "info" {
+        println!("[console] {} ground_ms={:.1} entries={}", crate::game::workshop::describe(made), game.workshop.cost, game.world.spawn_points.len());
+        return;
+    }
+    if !game.editor.active {
+        println!("[console] the editor is closed (editor on)");
+        return;
+    }
+    let (editor, world) = (&mut game.editor, &mut game.world);
+    let tool = match word(0) {
+        "raise" => Some(Tool::Raise),
+        "lower" => Some(Tool::Lower),
+        "smooth" => Some(Tool::Smooth),
+        "level" => Some(Tool::Level),
+        "rough" => Some(Tool::Rough),
+        "lake" => Some(Tool::Lake),
+        "river" => Some(Tool::River),
+        "dry" => Some(Tool::Dry),
+        "sea" => Some(Tool::Sea),
+        "water" => Some(if word(1) == "down" { Tool::WaterDown } else { Tool::WaterUp }),
+        "paint" => Ground::named(word(1)).map(Tool::Paint),
+        _ => None,
+    };
+    // `paint` has the texture before the place
+    let at = if matches!(tool, Some(Tool::Paint(_))) { 2 } else { 1 };
+    match (tool, num(at), num(at + 1)) {
+        (Some(t), ..) if t.at_once() => editor.stamp(world, t, Vec2::ZERO),
+        (Some(t @ Tool::Paint(_)), None, _) => editor.stamp(world, t, Vec2::ZERO),
+        (Some(Tool::Sea), Some(x), Some(z)) => editor.stamp(world, Tool::Sea, Vec2::new(x, z)),
+        // X Z RADIUS SECONDS [X2 Z2]: holds the brush there, or drags it to the second point
+        (Some(t), Some(x), Some(z)) => {
+            let (from, radius, time) = (Vec2::new(x, z), num(at + 2).unwrap_or(9.0), num(at + 3).unwrap_or(1.0));
+            let to = num(at + 4).zip(num(at + 5)).map_or(from, |(x, z)| Vec2::new(x, z));
+            let was = std::mem::replace(&mut editor.radius, radius.clamp(2.0, 60.0));
+            let steps = ((time * 60.0) as usize).max((from.distance(to) / (radius * 0.2)) as usize).clamp(1, 2000);
+            for k in 0..steps {
+                let p = from.lerp(to, k as f32 / (steps - 1).max(1) as f32);
+                editor.sculpt(world, t, p, if from == to { 1.0 / 60.0 } else { time * 0.15 });
+            }
+            editor.end_stroke(world);
+            editor.radius = was;
+        }
+        _ => match (word(0), num(2), num(3)) {
+            ("set", ..) => {
+                let mut known = false;
+                editor.plan(world, |p| known = p.put_named(word(1), word(2)));
+                editor.commit_plan(world);
+                if !known {
+                    println!("[console] unknown setting or value");
+                }
+            }
+            ("unit", Some(x), Some(z)) => match kind_named(word(1)) {
+                Some(kind) => {
+                    editor.place(world, kind, Vec2::new(x, z), num(4).unwrap_or(0.0));
+                }
+                None => println!("[console] unknown unit"),
+            },
+            _ => println!("[console] usage: make new N SIZE TERRAIN GROUND [SEED]|info|raise|lower|smooth|level|rough|lake|river|dry X Z [RADIUS SECONDS X2 Z2]|sea X Z|water up|down|paint GROUND [X Z ...]|set NAME VALUE|unit NAME X Z [YAW]"),
+        },
     }
 }
 
