@@ -8,7 +8,7 @@ use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
-use crate::game::allies::STRIKE_TIME;
+use crate::game::allies::{squad_tint, Ally, Kit, Role, STRIKE_TIME};
 use crate::game::munitions::Round;
 use crate::game::soldier::{self, Offhand, Outfit, SoldierPose};
 use crate::game::weapons::{Inventory, WeaponKind};
@@ -60,6 +60,8 @@ pub struct Player {
     pub max_stamina: f32,
     pub inventory: Inventory,
     pub outfit: Outfit,
+    /// Trade of the soldier under control; `None` for the officer the game starts with.
+    pub role: Option<Role>,
     /// Shows the third-person model unarmed in T-pose (sandbox model inspection).
     pub bind_pose: bool,
     /// Shows only the active weapon, 1.4 m above the player position (sandbox model inspection).
@@ -141,6 +143,7 @@ impl Player {
             max_stamina: 100.0,
             inventory,
             outfit: Outfit::Officer,
+            role: None,
             bind_pose: false,
             inspect_weapon: false,
             ammo,
@@ -180,6 +183,9 @@ impl Player {
 
     pub fn reset(&mut self) {
         self.aboard = None;
+        if self.role.take().is_some() {
+            self.outfit = Outfit::Officer;
+        }
         self.inventory.reset();
         let stats = self.inventory.active_stats();
         self.position = Vec2::ZERO;
@@ -215,6 +221,38 @@ impl Player {
         self.xp = 0;
         self.level = 1;
         self.xp_to_next = 100;
+    }
+
+    /// Weapon that this soldier uses when nobody controls it: the squad only fires bullets.
+    fn own_weapon(&self) -> WeaponKind {
+        use WeaponKind::*;
+        let bullets = |w: WeaponKind| w.stats().round.is_none() && !w.stats().is_flame;
+        let best = [M249, AssaultRifle, Smg, Shotgun, Pistol].into_iter().find(|&w| self.inventory.is_owned(w)).unwrap_or(Pistol);
+        if bullets(self.inventory.active) { self.inventory.active } else { best }
+    }
+
+    /// Changes places with a soldier of the squad: body, health and weapons. Gold, experience and
+    /// level belong to whoever commands.
+    pub fn trade_places(&mut self, a: &mut Ally) {
+        let mut left = Ally::new(self.role.unwrap_or(Role::Rifleman), self.position, self.yaw, a.formation_angle);
+        (left.hp, left.max_hp, left.weapon, left.outfit) = (self.hp, self.max_hp, self.own_weapon(), self.outfit);
+        left.kit = Some(Kit { inventory: self.inventory, grenades: self.grenades, role: self.role });
+        let took = std::mem::replace(a, left);
+
+        let kit = took.kit.unwrap_or_else(|| {
+            let mut inventory = Inventory::new();
+            inventory.unlock_and_equip(took.weapon);
+            Kit { inventory, grenades: Self::START_GRENADES, role: Some(took.role) }
+        });
+        (self.position, self.yaw, self.hp, self.max_hp, self.outfit) = (took.pos, took.yaw, took.hp, took.max_hp, took.outfit);
+        (self.inventory, self.grenades, self.role) = (kit.inventory, kit.grenades, kit.role);
+        let stats = self.inventory.active_stats();
+        (self.ammo, self.max_ammo, self.reload_duration) = (self.inventory.active_ammo(), stats.mag, stats.reload_time);
+        (self.reload_timer, self.fire_cooldown, self.dash_timer) = (0.0, 0.2, 0.0);
+        (self.velocity, self.offhand, self.walk_phase) = (Vec2::ZERO, None, took.walk_phase);
+        self.stamina = self.max_stamina;
+        self.land();
+        (self.crouch, self.prone, self.height) = (0.0, 0.0, 0.0);
     }
 
     pub fn world_pos(&self) -> Vec3 {
@@ -678,7 +716,8 @@ impl Player {
                 * Mat4::from_rotation_z(dip * 0.45);
             soldier::submit_viewmodel(renderer, view, local, weapon, self.reload_progress(), self.offhand, self.outfit, lerp_col([1.0; 4], flash_col, self.hit_flash * 0.5))
         } else {
-            let tint = if self.alive { lerp_col([1.0; 4], flash_col, self.hit_flash) } else { [0.62, 0.55, 0.54, 1.0] };
+            let plain = if self.role.is_some() { squad_tint(self.outfit) } else { [1.0; 4] };
+            let tint = if self.alive { lerp_col(plain, flash_col, self.hit_flash) } else { [0.62, 0.55, 0.54, 1.0] };
             if self.inspect_weapon {
                 let at = self.world_pos() + Vec3::Y * 1.4;
                 let model = Mat4::from_translation(at) * Mat4::from_rotation_y(self.yaw);

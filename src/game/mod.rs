@@ -108,6 +108,8 @@ pub struct Game {
     placed: Vec3,
     /// How far this map draws; the zoom adds to it.
     far: f32,
+    /// The command view goes along with what is selected.
+    tracking: bool,
     /// Spot under the cursor that the wheel is closing in on.
     zoom_to: Option<Vec2>,
     pub should_exit: bool,
@@ -208,6 +210,7 @@ impl Game {
             focus: Vec3::ZERO,
             placed: Vec3::INFINITY,
             far: 220.0,
+            tracking: false,
             zoom_to: None,
             should_exit: false,
             elapsed: 0.0,
@@ -844,6 +847,7 @@ impl Game {
             let command = self.camera.is_command();
             if command {
                 self.pan_command_view(dt);
+                self.track_selected(dt);
             }
             if self.input.right_down || command && self.input.middle_down {
                 dyaw -= self.input.mouse_delta.x * 0.0065;
@@ -883,6 +887,7 @@ impl Game {
         }
 
         self.update_lab(dt);
+        self.take_control();
         self.update_stance();
         self.update_vehicles(dt);
         if self.jets.any() {
@@ -1312,15 +1317,19 @@ impl Game {
                 }
             }
         } else if let Some(v) = self.vehicles.near(self.player.position, &self.world) {
-            self.vehicles.driving = Some(v);
-            self.player_order = None;
-            self.camera.distance = self.camera.distance.max(30.0);
-            self.camera.pitch = 0.36;
-            self.camera.fps_yaw = self.vehicles.list[v].yaw;
-            // The rest of the squad waits here instead of running after the vehicle.
-            for a in self.allies.allies.iter_mut().filter(|a| a.seat.is_none() && a.boarding.is_none() && a.order_pos.is_none()) {
-                a.order(a.pos, a.pos);
-            }
+            self.drive_vehicle(v);
+        }
+    }
+
+    fn drive_vehicle(&mut self, v: usize) {
+        self.vehicles.driving = Some(v);
+        self.player_order = None;
+        self.camera.distance = self.camera.distance.max(30.0);
+        self.camera.pitch = 0.36;
+        self.camera.fps_yaw = self.vehicles.list[v].yaw;
+        // The rest of the squad waits here instead of running after the vehicle.
+        for a in self.allies.allies.iter_mut().filter(|a| a.seat.is_none() && a.boarding.is_none() && a.order_pos.is_none()) {
+            a.order(a.pos, a.pos);
         }
     }
 
@@ -1506,6 +1515,71 @@ impl Game {
     /// Meters that the fog moves back so that zooming out does not hide the battle.
     fn haze_push(&self) -> f32 {
         if self.camera.is_fps() || self.camera.cinematic.is_some() { 0.0 } else { (self.camera.distance - 40.0).max(0.0) }
+    }
+
+    /// Middle of the selected soldiers and vehicles, the player's included.
+    fn selected_center(&self) -> Option<Vec2> {
+        let (mut sum, mut n) = self.allies.selected_center();
+        if self.player_selected && self.player.alive {
+            (sum, n) = (sum + self.player.position, n + 1.0);
+        }
+        for v in self.vehicles.selected() {
+            (sum, n) = (sum + self.vehicles.list[v].xz(), n + 1.0);
+        }
+        (n > 0.0).then(|| sum / n)
+    }
+
+    /// F makes the command view follow what is selected, until the view is moved by hand.
+    fn track_selected(&mut self, dt: f32) {
+        if self.input.is_key_just_pressed(KeyCode::KeyF) {
+            self.tracking = !self.tracking;
+        }
+        let Some(at) = self.selected_center().filter(|_| self.tracking) else {
+            self.tracking = false;
+            return;
+        };
+        let k = 1.0 - (-8.0 * dt).exp();
+        self.focus.x += (at.x - self.focus.x) * k;
+        self.focus.z += (at.y - self.focus.z) * k;
+        self.zoom_to = None;
+    }
+
+    /// ENTER takes direct control of the selected unit. The rest of the selection goes along.
+    fn take_control(&mut self) {
+        if !self.input.is_key_just_pressed(KeyCode::Enter) || !self.player.alive || self.player.airborne || self.vehicles.driving.is_some() {
+            return;
+        }
+        let command = self.camera.is_command();
+        let picked = self.vehicles.selected().next().filter(|_| command);
+        if let Some(v) = picked {
+            self.vehicles.halt_selected();
+            self.allies.split_group();
+            self.toggle_command();
+            self.drive_vehicle(v);
+            return;
+        }
+        let stays = command && self.player_selected;
+        if !stays {
+            // The one closest to the middle leads.
+            let Some(center) = self.selected_center() else { return };
+            let near = |a: &allies::Ally| a.pos.distance_squared(center);
+            let list = &mut self.allies.allies;
+            let Some(i) = (0..list.len()).filter(|&i| list[i].selected && list[i].is_up() && list[i].seat.is_none() && list[i].boarding.is_none()).min_by(|&a, &b| near(&list[a]).total_cmp(&near(&list[b]))) else { return };
+            self.player.trade_places(&mut list[i]);
+        }
+        self.allies.split_group();
+        self.player_order = None;
+        if command {
+            self.toggle_command();
+            self.zoom = 14.0;
+            self.camera.distance = 14.0;
+            self.camera.pitch = 0.6;
+        }
+        // Seen from behind
+        self.camera.yaw = self.player.yaw + std::f32::consts::PI;
+        self.camera.fps_yaw = self.player.yaw;
+        self.camera.target = self.player.world_pos() + Vec3::Y * 0.9;
+        self.camera.set_fps_eye(self.player.eye_world_pos());
     }
 
     fn turn_wheel(&mut self) {
@@ -1703,6 +1777,7 @@ impl Game {
     pub fn toggle_command(&mut self) {
         self.camera.toggle_command(self.player.world_pos() + Vec3::Y * 0.9);
         self.placed = Vec3::INFINITY;
+        self.tracking = false;
         self.player_order = None;
         self.player_selected = self.camera.is_command() && self.vehicles.driving.is_none();
         self.vehicles.select(self.vehicles.driving.filter(|_| self.camera.is_command()), false);
@@ -1729,11 +1804,13 @@ impl Game {
             self.focus.x = (self.focus.x + cos * step.x - sin * step.y).clamp(-reach, reach);
             self.focus.z = (self.focus.z - sin * step.x - cos * step.y).clamp(-reach, reach);
             self.zoom_to = None;
+            self.tracking = false;
         }
         if self.input.is_key_down(KeyCode::Space) {
             let at = self.player.world_pos() + Vec3::Y * 0.9;
             self.focus = self.focus.lerp(at, 1.0 - (-8.0 * dt).exp());
             self.zoom_to = None;
+            self.tracking = false;
         }
     }
 
@@ -2052,13 +2129,13 @@ impl Game {
         }
 
         if self.camera.is_command() {
-            draw_text_centered(renderer, "COMMAND VIEW", 0.5, 0.085, 0.0080, 0.020, [0.45, 0.85, 1.0, 0.9]);
+            draw_text_centered(renderer, if self.tracking { "COMMAND VIEW - TRACKING" } else { "COMMAND VIEW" }, 0.5, 0.085, 0.0080, 0.020, [0.45, 0.85, 1.0, 0.9]);
             draw_text_centered(
                 renderer,
                 if self.vehicles.list.is_empty() {
-                    "DRAG SELECT   RMB MOVE/ATTACK   H HOLD   G FOLLOW   F1 ALL   SPACE CENTER   V EXIT"
+                    "DRAG SELECT   RMB MOVE/ATTACK   ENTER CONTROL   F TRACK   H HOLD   G REGROUP   F1 ALL   SPACE CENTER   V EXIT"
                 } else {
-                    "CLICK ELEGIR   CLICK DER. ENVIAR/ABORDAR   Z CARGAR/DESCARGAR   H ALTO   V SALIR"
+                    "CLICK ELEGIR   CLICK DER. ENVIAR/ABORDAR   ENTER CONTROLAR   F SEGUIR   Z CARGAR/DESCARGAR   H ALTO   V SALIR"
                 },
                 0.5,
                 0.928,
@@ -2069,7 +2146,7 @@ impl Game {
         } else if self.allies.count() > 0 && self.vehicles.driving.is_none() {
             draw_text_centered(
                 renderer,
-                "CTRL+DRAG SELECT   RMB MOVE   F1 ALL   F2 NONE   G REGROUP",
+                "CTRL+DRAG SELECT   ENTER CONTROL   RMB MOVE   F1 ALL   F2 NONE   G REGROUP",
                 0.5,
                 0.928,
                 0.0062,
@@ -2214,6 +2291,71 @@ mod mission_tests {
         }
         assert!((game.camera.target.y - height).abs() < 0.2);
         assert!(game.camera.distance > 80.0);
+    }
+
+    #[test]
+    fn any_selected_soldier_can_be_controlled_and_the_group_goes_along() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::EarthOutpost);
+        game.skip_cinematic();
+        game.zombies.reset();
+        game.zombies.to_spawn = 0;
+        game.allies.reset();
+        for _ in 0..6 {
+            game.allies.spawn_near(allies::Role::Gunner, game.player.position, &game.world);
+        }
+        let press = |g: &mut Game, key: KeyCode| {
+            g.input.handle_key(key, true);
+            g.step(0.016, 1280.0, 720.0);
+            g.input.handle_key(key, false);
+            g.step(0.016, 1280.0, 720.0);
+        };
+        press(&mut game, KeyCode::KeyV);
+        game.player_selected = false;
+        for i in 0..3 {
+            game.allies.allies[i].selected = true;
+        }
+        // The camera goes with them while they walk.
+        press(&mut game, KeyCode::KeyF);
+        game.allies.command_move_selected(Vec2::new(14.0, 6.0));
+        for _ in 0..240 {
+            game.step(0.016, 1280.0, 720.0);
+        }
+        let center = game.selected_center().unwrap();
+        let t = game.camera.target;
+        assert!(center.length() > 8.0 && Vec2::new(t.x, t.z).distance(center) < 1.0, "view at {t}, group at {center}");
+
+        let hero = game.player.position;
+        press(&mut game, KeyCode::Enter);
+        assert!(!game.camera.is_command());
+        assert!(game.player.position.distance(center) < 3.0 && game.player.role == Some(allies::Role::Gunner));
+        assert_eq!(game.player.inventory.active, weapons::WeaponKind::M249);
+        let list = &game.allies.allies;
+        assert_eq!(list.len(), 6);
+        assert_eq!(list.iter().filter(|a| a.order_pos.is_none()).count(), 2);
+        let officer = list.iter().position(|a| a.outfit == soldier::Outfit::Officer).expect("the officer stays");
+        assert!(list[officer].pos.distance(hero) < 0.5);
+
+        // Only the group walks with the player.
+        let still: Vec<Vec2> = list.iter().map(|a| a.pos).collect();
+        let follows: Vec<bool> = list.iter().map(|a| a.order_pos.is_none()).collect();
+        game.input.handle_key(KeyCode::KeyS, true);
+        for _ in 0..180 {
+            game.step(0.016, 1280.0, 720.0);
+        }
+        game.input.handle_key(KeyCode::KeyS, false);
+        for (k, a) in game.allies.allies.iter().enumerate() {
+            let moved = a.pos.distance(still[k]);
+            assert!(if follows[k] { moved > 6.0 } else { moved < 2.0 }, "soldier {k} moved {moved}");
+        }
+
+        // And back to the officer, with what it carried.
+        game.allies.deselect_all();
+        game.allies.allies[officer].selected = true;
+        press(&mut game, KeyCode::Enter);
+        assert!(game.player.role.is_none() && game.player.outfit == soldier::Outfit::Officer);
+        assert_eq!(game.player.inventory.active, weapons::WeaponKind::Pistol);
+        assert_eq!(game.allies.allies.len(), 6);
     }
 
     #[test]

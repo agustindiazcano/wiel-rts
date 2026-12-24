@@ -9,6 +9,7 @@
 - Cámara: en primera persona llega casi a la vertical (`Game::look`); en tercera baja y mira al cielo, y `rein_camera` la acerca para no atravesar suelo ni paredes. El motor no cambió.
 - La vista de comando es libre: `Game::focus` es el punto del suelo que se mueve, la rueda acerca hacia el cursor y por debajo de `LOW_VIEW` la cámara gira en su lugar (`place_command_view`).
 - Vista de comando: también mira al cielo (arrastrando con el botón derecho o el del medio). Zoom propio del juego (`wheel_zoom`): 3 a 90 m en tercera persona y 3,5 a 150 m en comando (320 en OPEN SEA, 240 en FORTRESS ISLAND). Pasados los 40 m la niebla se corre junto con la cámara (`haze_push`).
+- `Enter` (`Game::take_control`): el jugador cambia de cuerpo con el soldado elegido (`Player::trade_places`), los demás elegidos lo siguen y el resto se queda. `F` en comando sigue a lo elegido (`track_selected`).
 - Los sonidos de las armas nuevas son los existentes con otro tono.
 - Rendimiento sin cambio medible: WALL STREET, TOASTER, 1280x720, 300 hostiles extra, dos corridas de 9 s por versión: 103 y 111 FPS antes, 110 y 103 después (1% low de 53 a 57).
 - Siguiente paso: que el autor lo pruebe a mano.

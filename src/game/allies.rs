@@ -8,7 +8,7 @@ use wiel_engine::types::InstanceRaw;
 use crate::game::ids::MeshId;
 use crate::game::soldier::{self, Offhand, Outfit, SoldierPose};
 use crate::game::nav::Nav;
-use crate::game::weapons::WeaponKind;
+use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::ballistics::Zone;
 use crate::game::world::{Surface, World};
 use crate::game::zombie::ZombieManager;
@@ -148,6 +148,18 @@ pub struct Ally {
     pub boarding: Option<u8>,
     /// Where its feet are when that is not the ground.
     pub stand: Option<Vec3>,
+    pub outfit: Outfit,
+    /// What it carries, if the player controlled it before.
+    pub kit: Option<Kit>,
+}
+
+/// Belongings of a soldier that the player controls or controlled.
+#[derive(Copy, Clone, Debug)]
+pub struct Kit {
+    pub inventory: Inventory,
+    pub grenades: u32,
+    /// `None` for the officer the game starts with.
+    pub role: Option<Role>,
 }
 
 impl Ally {
@@ -165,7 +177,7 @@ impl Ally {
         self.vital == Vital::Up
     }
 
-    fn new(role: Role, pos: Vec2, yaw: f32, angle: f32) -> Self {
+    pub fn new(role: Role, pos: Vec2, yaw: f32, angle: f32) -> Self {
         let max_hp = if role == Role::Gunner { ALLY_MAX_HP * 1.3 } else { ALLY_MAX_HP };
         Self {
             pos,
@@ -193,6 +205,8 @@ impl Ally {
             seat: None,
             boarding: None,
             stand: None,
+            outfit: Outfit::Marine,
+            kit: None,
         }
     }
 
@@ -200,6 +214,11 @@ impl Ally {
         self.order_pos = Some(goal);
         self.order_center = center;
     }
+}
+
+/// Blue-gray fatigues tell the marines of the squad apart.
+pub fn squad_tint(outfit: Outfit) -> [f32; 4] {
+    if outfit == Outfit::Marine { [0.72, 0.92, 1.18, 1.0] } else { [1.0; 4] }
 }
 
 /// Nobody walks through the player: in first person that is through the camera.
@@ -417,6 +436,23 @@ impl AllyManager {
             let at = ally.pos;
             ally.order(at, at);
         }
+    }
+
+    /// The player takes direct control: whoever is selected comes along, the rest hold their ground.
+    pub fn split_group(&mut self) {
+        for a in self.allies.iter_mut().filter(|a| a.is_up() && a.seat.is_none() && a.boarding.is_none()) {
+            if a.selected {
+                a.order_pos = None;
+            } else if a.order_pos.is_none() {
+                a.order(a.pos, a.pos);
+            }
+            a.selected = false;
+        }
+    }
+
+    /// Middle of the selected soldiers and how many they are.
+    pub fn selected_center(&self) -> (Vec2, f32) {
+        self.allies.iter().filter(|a| a.selected).fold((Vec2::ZERO, 0.0), |(sum, n), a| (sum + a.pos, n + 1.0))
     }
 
     /// Clears hold orders for all selected allies so they resume escorting the player.
@@ -811,9 +847,8 @@ impl AllyManager {
                     crouch: 0.0,
                     prone: 0.0,
                     offhand: (ally.strike < 1.0).then_some((Offhand::Knife, ally.strike)),
-                    outfit: Outfit::Marine,
-                    // Blue-gray fatigues tell the squad apart from the player.
-                    tint: lerp_col([0.72, 0.92, 1.18, 1.0], flash_col, ally.hit_flash),
+                    outfit: ally.outfit,
+                    tint: lerp_col(squad_tint(ally.outfit), flash_col, ally.hit_flash),
                 },
             );
 

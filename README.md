@@ -29,6 +29,7 @@ Mapas: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `anta
 | Elegir arma | `1` a `8` |
 | Mirar alrededor y al cielo (tercera persona) | Click Derecho + arrastrar |
 | Primera persona / vista de comando | `C` / `V` |
+| Controlar al soldado elegido | `Enter` |
 | Tienda | `B` o `Tab` |
 | Menú | `Esc` |
 | Saltar una cinemática | `Espacio` |

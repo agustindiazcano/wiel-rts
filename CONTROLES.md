@@ -65,12 +65,17 @@ Se empieza con 3 granadas de mano, se lleva un máximo de 6, cada oleada da una 
 | Elegir a todos / a ninguno | `F1` / `F2` |
 | Mandarlos a un lugar | Click derecho (en primera persona, `F`) |
 | Que vuelvan a seguirte | `G` con soldados elegidos |
+| Controlar vos al soldado elegido | `Enter` |
+
+Con varios elegidos, `Enter` te da el control de uno y los demás van con vos; los que no elegiste se quedan en su lugar (`F1` y `G` los vuelve a llamar). Cada soldado tiene su vida, sus armas y sus granadas. El oro y la experiencia son los mismos para todos. Para volver al oficial, elegilo y apretá `Enter`. Si muere el soldado que manejás, perdés.
 
 ## Vista de comando (`V`)
 | Acción | Control |
 |---|---|
 | Elegir soldados, tu personaje o vehículos | Click o arrastrar |
 | Mandar, o subir a un vehículo | Click derecho sin arrastrar |
+| Controlar vos la unidad elegida, también un vehículo | `Enter` |
+| Que la cámara siga a lo elegido | `F` (otra vez, o mover la cámara, la suelta) |
 | Quedarse en el lugar | `H` |
 | Mover la cámara | `W` `A` `S` `D`, flechas o llevar el mouse al borde |
 | Girar la cámara y mirar arriba, hasta el cielo | Click derecho o botón del medio + arrastrar |

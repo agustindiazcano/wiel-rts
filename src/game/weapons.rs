@@ -274,7 +274,7 @@ impl WeaponKind {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Copy, Clone, Debug)]
 pub struct Inventory {
     pub owned: [bool; 8],
     pub ammo: [u32; 8],
