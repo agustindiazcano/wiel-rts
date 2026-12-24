@@ -3,7 +3,7 @@
 `Esc` opens the menu at any time. The bar at the bottom of the screen reminds you of the main keys.
 
 In [CPU Assist builds](docs/CPU_ASSIST.md), use `Esc` → `CPU ASSIST` and the left or right
-arrow to choose OFF (default), AUTO or ON. This applies to BIG CITY and BIG CITY (DESERTED)
+arrow to choose OFF (default), AUTO or ON. This applies to every map and both labs
 in either graphics mode. AUTO periodically compares frame times with and without CPU culling.
 
 ## On foot

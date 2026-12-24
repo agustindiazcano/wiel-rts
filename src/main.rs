@@ -22,13 +22,13 @@ use crate::game::Game;
 fn configure_assist(game: &Game, renderer: &mut Renderer, dt: f32) {
     use game::CpuAssist;
     let forced = match game.cpu_assist {
-        _ if !game.map_id().is_big_city() => Some(false),
         CpuAssist::Off => Some(false),
         CpuAssist::On => Some(true),
         CpuAssist::Auto if game.menu.open => Some(false),
         CpuAssist::Auto => None,
     };
     renderer.set_cpu_assist(forced, dt * 1000.0);
+    renderer.use_static_occluders(!game.map_id().is_big_city());
 }
 
 struct AppState {

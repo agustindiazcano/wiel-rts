@@ -499,7 +499,6 @@ impl PauseMenu {
             // The map that is loaded, at the right of the button
             let tag = match map {
                 Some(&m) if m == self.map_id => "HERE",
-                None if i == ASSIST_INDEX && !self.map_id.is_big_city() => "CITY ONLY",
                 None if i == MAP_INDEX => self.map_id.label(),
                 _ => "",
             };
