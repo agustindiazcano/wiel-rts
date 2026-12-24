@@ -280,7 +280,7 @@ impl Works {
         self.list.clear();
         self.volleys.clear();
         self.finished.clear();
-        (self.allowed, self.future, self.active, self.ghost) = (map.is_open(), map == MapId::Terraformation, false, None);
+        (self.allowed, self.future, self.active, self.ghost) = (map.has_works(), map == MapId::Terraformation, false, None);
         (self.role, self.quarter, self.note) = (Role::Wall, 0, ("", 0.0));
         let base: &[(Role, f32, f32, u8)] = match map {
             MapId::Desert => &[

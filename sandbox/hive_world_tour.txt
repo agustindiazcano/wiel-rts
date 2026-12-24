@@ -1,0 +1,57 @@
+# HIVE WORLD: the ship and its rooms, the flight, the entry and the planet.
+# wiel_rts.exe --headless --script sandbox/hive_world_tour.txt --exit-after-script
+map hiveworld
+gfx photoreal
+tod day
+god on
+wait 1
+screenshot sandbox/out/hw_start.png
+hud off
+cam pose 20 1510 -676 -8 1501 -712
+wait 0.5
+screenshot sandbox/out/hw_hangar.png
+cam pose 0 1501.8 -725 0 1501.4 -770
+wait 0.3
+screenshot sandbox/out/hw_aisle.png
+cam pose -3.6 1503 -723 -14 1500.8 -733
+wait 0.3
+screenshot sandbox/out/hw_room1.png
+cam pose 3.6 1503 -735.5 14 1500.8 -745
+wait 0.3
+screenshot sandbox/out/hw_room2.png
+cam pose 6 1502.6 -762 -2 1501.2 -777
+wait 0.3
+screenshot sandbox/out/hw_bridge.png
+cam pose -110 1545 -560 0 1512 -700
+wait 0.3
+screenshot sandbox/out/hw_ship.png
+cam free
+hud on
+voyage space 25
+cam fps
+wait 0.6
+screenshot sandbox/out/hw_space.png
+cam tactical
+voyage space 60
+wait 0.6
+screenshot sandbox/out/hw_space2.png
+voyage space 99
+key w on
+wait 4.2
+screenshot sandbox/out/hw_entry.png
+wait 3.0
+screenshot sandbox/out/hw_descent.png
+key w off
+voyage site 0
+wait 1
+screenshot sandbox/out/hw_site.png
+voyage info
+hud off
+# The hive from the air and at its mouth
+cam pose -60 70 -60 -264 5 -224
+wait 0.5
+screenshot sandbox/out/hw_hive_air.png
+cam pose -128 3.2 -205 -170 3.5 -217
+wait 0.5
+screenshot sandbox/out/hw_mouth.png
+quit

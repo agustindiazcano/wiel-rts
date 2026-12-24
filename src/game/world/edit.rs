@@ -167,7 +167,7 @@ impl World {
         let p = &self.props[i];
         let fixed = matches!(
             p.mesh,
-            Dropship | PoliceCruiser | BurntCar | Armor | ArmorTurret | GatePortal | RoofBillboard | Carrier | Seabed | WaterLabSea | Islet | FortressIsle | RiverWater | HallBase | HallTop | ColonyGround | Hangar | Mothership
+            Dropship | DropshipRamp | DropshipCabin | DropshipCanopy | ShipBay | PoliceCruiser | BurntCar | Armor | ArmorTurret | GatePortal | RoofBillboard | Carrier | Seabed | WaterLabSea | Islet | FortressIsle | RiverWater | HallBase | HallTop | ColonyGround | Hangar | Mothership
                 | PoliceCar | Ambulance | FireTruck | TankWreck | Particle | TwinBase | HeavyBase | RocketTruck
                 | TerrainNormandy | Pillbox | Casemate | Destroyer | Balloon
         );

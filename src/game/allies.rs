@@ -183,6 +183,14 @@ pub struct Ally {
     pub seat: Option<(u8, u8)>,
     /// Vehicle it is walking to.
     pub boarding: Option<u8>,
+    /// Meters walked from the foot of the ramp to the seat, in a ship with a ramp. Below zero, it waits its turn.
+    pub aisle: f32,
+    /// Walking back to the ramp to get off.
+    pub leaving: bool,
+    /// Steps of somebody that a vehicle moves, from 0 to 1.
+    pub gait: f32,
+    /// Behind closed walls: neither sees nor shoots.
+    pub stowed: bool,
     /// On the way up or down through a building of BIG CITY, out of sight: where it comes out and
     /// the seconds left.
     pub climbing: Option<(Vec3, f32)>,
@@ -297,6 +305,10 @@ impl Ally {
             ride: Ride::Standing,
             seat: None,
             boarding: None,
+            aisle: 0.0,
+            leaving: false,
+            gait: 0.0,
+            stowed: false,
             climbing: None,
             stand: None,
             outfit: Outfit::Marine,
@@ -1022,7 +1034,9 @@ impl AllyManager {
             // Target nearest living zombie within 26m.
             // A medic at work only defends against what is on top of them.
             let range = if treating { 7.0 } else if self.of_1944 { ALLY_BEACH_RANGE } else { ALLY_ACQUIRE_RANGE };
-            let target = if world.city.is_some() && (ally.lift > ALLY_ROOF || world.indoors(ally.feet())) {
+            let target = if ally.stowed && ally.seat.is_some() {
+                None
+            } else if world.city.is_some() && (ally.lift > ALLY_ROOF || world.indoors(ally.feet())) {
                 // From a roof the whole street is in reach.
                 let eye = ally.feet() + Vec3::Y * (1.45 - 0.5 * ally.crouch - 1.1 * ally.prone);
                 let range = if treating { range } else { range.hypot(ally.lift * 1.5).min(ALLY_ROOF_RANGE) };
@@ -1138,7 +1152,7 @@ impl AllyManager {
                 continue;
             }
             let vel = self.velocities.get(i).copied().unwrap_or(Vec2::ZERO);
-            let stride = (vel.length() / ALLY_WALK_SPEED).clamp(0.0, 1.25);
+            let stride = if ally.seat.is_some() { ally.gait } else { (vel.length() / ALLY_WALK_SPEED).clamp(0.0, 1.25) };
             let recoil = (ally.muzzle_timer / ALLY_MUZZLE_FLASH_DUR).clamp(0.0, 1.0);
 
             // Crisp glowing RTS selection ring under selected soldiers
@@ -1165,7 +1179,7 @@ impl AllyManager {
                     yaw: ally.yaw,
                     stride,
                     phase: ally.walk_phase,
-                    move_angle: vel.x.atan2(vel.y) - ally.yaw,
+                    move_angle: if ally.seat.is_some() { 0.0 } else { vel.x.atan2(vel.y) - ally.yaw },
                     lean: 0.09 * stride,
                     recoil,
                     reload: ally.reload_progress(),

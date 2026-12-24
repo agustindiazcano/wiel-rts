@@ -1,7 +1,7 @@
 use glam::{Mat4, Quat, Vec2, Vec3};
 
 use wiel_engine::camera::TacticalCamera;
-use crate::game::models::terrain_height;
+use crate::game::models::{dropship, terrain_height};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::MeshId;
@@ -244,19 +244,45 @@ impl DropshipCinematic {
     /// Draws the dropship (airborne or landed) plus emissive engine glow cores.
     pub fn render(&self, renderer: &mut Renderer) {
         let rot = Quat::from_rotation_y(self.ship_yaw) * Quat::from_rotation_x(self.ship_pitch);
-        draw_dropship(renderer, self.ship_pos, rot, self.thrust);
+        let ramp = if self.active { smooth((self.t - T_HOVER_END - 0.1) / (T_RAMP - T_HOVER_END - 0.1)) } else { 1.0 };
+        draw_dropship(renderer, self.ship_pos, rot, self.thrust, ramp);
     }
 }
 
-/// Dropship at any attitude, with the glow of its engines.
-pub fn draw_dropship(renderer: &mut Renderer, pos: Vec3, rot: Quat, thrust: f32) {
+/// Dropship at any attitude, with the glow of its engines. `ramp` goes from 0, closed, to 1, down. The
+/// inside is drawn only when it can be seen: through the ramp, or by somebody who is in it.
+pub fn draw_dropship(renderer: &mut Renderer, pos: Vec3, rot: Quat, thrust: f32, ramp: f32) {
     let model = Mat4::from_rotation_translation(rot, pos);
+    let eye = rot.inverse() * (renderer.camera_pos() - pos);
+    let within = eye.x.abs() < 1.9 && eye.y > 1.0 && eye.y < 4.3 && eye.z > -5.2 && eye.z < 5.2;
+    let hinge = model * Mat4::from_translation(dropship::HINGE) * Mat4::from_rotation_x(dropship::ramp_angle(ramp));
+    renderer.submit(MeshId::DropshipRamp, InstanceRaw::new(hinge, LIVERY), hinge.transform_point3(Vec3::Z * -1.5), 2.4);
+    for s in [-1.0f32, 1.0] {
+        let (top, foot) = (model.transform_point3(Vec3::new(s * 1.78, 3.30, -5.05)), hinge.transform_point3(Vec3::new(s * 1.72, 0.0, -1.55)));
+        let d = foot - top;
+        let rod = Mat4::from_scale_rotation_translation(Vec3::new(0.09, d.length(), 0.09), Quat::from_rotation_arc(Vec3::Y, d.normalize_or(Vec3::Y)), (top + foot) * 0.5);
+        renderer.submit(MeshId::Cylinder, InstanceRaw::new(rod, [0.42, 0.42, 0.44, 1.0]), (top + foot) * 0.5, 1.6);
+    }
+    if within || ramp > 0.02 && eye.length_squared() < 70.0 * 70.0 {
+        renderer.submit(MeshId::DropshipCabin, InstanceRaw::new(model, [1.0; 4]), pos + rot * Vec3::new(0.0, 2.8, 0.0), 6.0);
+        let near = if within { 1.0 } else { ramp };
+        renderer.push_point_light(pos + rot * Vec3::new(0.0, 3.55, -2.6), 7.0, [1.0, 0.90, 0.74], 1.5 * near);
+        renderer.push_point_light(pos + rot * Vec3::new(0.0, 3.55, 0.3), 6.0, [1.0, 0.90, 0.74], 1.2 * near);
+        if within {
+            renderer.push_point_light(pos + rot * Vec3::new(0.0, 3.0, 3.6), 3.2, [0.45, 0.80, 1.0], 0.9);
+        }
+    }
     renderer.submit(
         MeshId::Dropship,
         InstanceRaw::new(model, LIVERY),
         pos + Vec3::Y * 2.5,
         9.5,
     );
+
+    if !within {
+        let at = pos + rot * Vec3::new(0.0, 3.6, 4.6);
+        renderer.submit(MeshId::DropshipCanopy, InstanceRaw::new(model, LIVERY), at, 2.4);
+    }
 
     if thrust > 0.05 {
         for sx in [-5.1_f32, 5.1] {

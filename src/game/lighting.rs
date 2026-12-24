@@ -24,7 +24,7 @@ pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: O
     }
     SceneLook {
         lighting,
-        sky: Sky { time_of_day, alien: matches!(map, MapId::AlienHive | MapId::Terraformation), scorched: storm, space },
+        sky: Sky { time_of_day, alien: matches!(map, MapId::AlienHive | MapId::Terraformation | MapId::HiveWorld), scorched: storm, space },
         clear_water: matches!(map, MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::WaterLab),
         waves: 0.0,
         sea,
@@ -456,7 +456,7 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
             },
         },
         // A cold sun over violet haze.
-        MapId::Terraformation => match time_of_day {
+        MapId::Terraformation | MapId::HiveWorld => match time_of_day {
             TimeOfDay::Day => Lighting {
                 sun_dir: Vec3::new(0.42, 0.62, -0.48).normalize(),
                 sun_color: [1.06, 0.98, 0.92],

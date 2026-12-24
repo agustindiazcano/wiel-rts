@@ -14,6 +14,7 @@ use crate::game::vehicles::{Parked, VehicleKind};
 pub mod bigcity;
 mod blackstorm;
 pub mod built;
+pub mod hive_world;
 pub mod open;
 mod carrier;
 pub mod fortress;
@@ -208,6 +209,7 @@ impl World {
             MapId::BigCity | MapId::EmptyCity => bigcity::generate(map),
             MapId::Town => town::generate(),
             MapId::Desert | MapId::Terraformation => open::generate(map),
+            MapId::HiveWorld => hive_world::generate(),
             // Bare: `World::made` has the ones with something in them.
             MapId::Custom => Self::finalize(Vec::new(), 52.0, map, [1.0; 4]),
         };
@@ -860,9 +862,13 @@ impl World {
         self.built.near(p, radius, f);
     }
 
-    /// Whether `p` is inside the hive of TERRAFORMATION.
+    /// Whether `p` is inside the hive of TERRAFORMATION or HIVE WORLD.
     pub fn in_hive(&self, p: Vec2) -> bool {
-        self.map_id == MapId::Terraformation && open::hive_cell(p).is_some()
+        match self.map_id {
+            MapId::Terraformation => open::hive_cell(p).is_some(),
+            MapId::HiveWorld => crate::game::models::hive_world::world().in_hive(p),
+            _ => false,
+        }
     }
 
     /// Whether the ground at `p` can carry somebody on foot, props aside.
@@ -881,6 +887,7 @@ impl World {
             MapId::Fortress => crate::game::models::fortress::footing(p, margin),
             MapId::Normandy => crate::game::models::normandy::footing(p, margin),
             MapId::WaterLab => crate::game::models::water_lab::footing(p, margin),
+            MapId::HiveWorld => hive_world::footing(p, margin),
             MapId::Custom if self.made.is_some() => crate::game::models::custom::footing(p),
             _ => p,
         }
@@ -1018,13 +1025,16 @@ impl World {
     /// Props of the open maps: each one as far as its size deserves.
     fn render_far_apart(&self, renderer: &mut Renderer) {
         let eye = renderer.camera_pos();
-        let near = renderer.by_mode([55.0, 90.0]);
+        // From the air there is much more in sight, and less in front of it.
+        let high = if self.map_id == MapId::HiveWorld && !crate::game::voyage::in_space(eye) { ((eye.y - 20.0) / 70.0).clamp(0.0, 2.2) } else { 0.0 };
+        let near = renderer.by_mode([55.0, 90.0]) * (1.0 + high);
         for prop in &self.props {
             let reach = near + prop.radius * 20.0;
             if prop.transform.scale == Vec3::ZERO || prop.center.distance_squared(eye) > reach * reach {
                 continue;
             }
-            if self.roof_hidden && prop.mesh == MeshId::HiveRoof {
+            let over = matches!(prop.mesh, MeshId::HiveRoof | MeshId::HiveMound | MeshId::HiveTower) && prop.transform.position.y > 4.0;
+            if self.roof_hidden && (prop.mesh == MeshId::HiveRoof || over) {
                 renderer.submit_static_shadow(prop.mesh, prop.instance, prop.center, prop.radius);
             } else {
                 renderer.submit_static(prop.mesh, prop.instance, prop.center, prop.radius);
@@ -1039,7 +1049,7 @@ impl World {
             MapId::AlienHive => MeshId::TerrainAlien,
             MapId::NeonCity => MeshId::TerrainCity,
             MapId::WallStreet => MeshId::TerrainWall,
-            MapId::BigCity | MapId::EmptyCity | MapId::Desert | MapId::Terraformation => return,
+            MapId::BigCity | MapId::EmptyCity | MapId::Desert | MapId::Terraformation | MapId::HiveWorld => return,
             MapId::Town => MeshId::TerrainTown,
             MapId::Blackstorm => MeshId::TerrainWaste,
             MapId::Refinery => MeshId::TerrainRefinery,

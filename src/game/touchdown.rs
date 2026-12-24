@@ -208,7 +208,8 @@ impl Touchdown {
         }
         for k in 0..2 {
             let (at, rot, power) = self.escort(k);
-            draw_dropship(renderer, at, rot, power);
+            let ramp = smooth((self.t - 15.0 - k as f32 * 1.1) / 1.4);
+            draw_dropship(renderer, at, rot, power, ramp);
         }
         for (mesh, post, since) in [(MeshId::Apc, APC_POST.0, self.t - T_RAMP), (MeshId::Rover, ROVER_POST.0, self.t - T_RAMP - 2.4)] {
             // Before the ramp opens they wait inside, one behind the other.

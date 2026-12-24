@@ -2,6 +2,15 @@
 
 > **Last updated**: 2026-12-24 (ART)
 
+## HIVE WORLD (2026-12-24, branch `feat/hive-world`)
+- One map holds both places: the planet on the ground and the big ship at 1500 m (`starship::ORIGIN`, `ALTITUDE`). `voyage.rs` moves the dropship between them with a 7.5 s crossing hidden by the atmosphere.
+- `hive_world::Planet::new(seed)` decides relief, rivers, hive plan, landing sites, palette and name. The seed is chosen once per launch, so all the meshes agree; tests go through seeds 0 to 59.
+- The swarms wait until the first landing. The hive uses `nests.rs`, the same as TERRAFORMATION.
+- The dropship (`cabin.rs`) can be walked through on every map where it flies. Its front canopy is a separate mesh, not drawn from inside.
+- The existing winding test does not see a mesh that is entirely inside out: `nothing_is_inside_out` measures the enclosed volume of the new ones.
+- Performance, UHD 620, `iter` profile, 1920x1009, TOASTER, `--novsync`, one 5 s run per case with other sessions possibly running: TERRAFORMATION 67.3 FPS (hive 70.5); HIVE WORLD hangar 66.5, space 78.0, air 81.6, landing site 71.7, river 61.3, hive 76.4. PHOTOREAL was not measured.
+- Merged with `main` up to PR #15 (maps made in the editor, insides of BIG CITY and inventory): its meshes start at 347, `MapId::HiveWorld` is 18 (the maps of the menu have no gaps, so `Custom` moved to 19) and its ground profile 16.
+- Next step: the author tries it by hand.
 ## Inventory (2026-12-24, branch `feat/inventory`, worktree `.claude/worktrees/inventory`)
 - `weapons::Inventory` is now a `Pack` (grid of 10 by 7, no heap) plus the weapon in hand. Weapons, loaded rounds, magazines and grenades live only there. `Player::grenades` and the `owned` and `ammo` arrays are gone.
 - The player spends magazines. Soldiers that nobody controls still reload for free, as before: with real magazines they would run dry in about a minute.

@@ -27,10 +27,14 @@ impl Game {
         self.touchdown.settle();
         self.works.reset(map, &mut self.world, &mut self.nav);
         self.crew.reset(map);
-        self.nests.reset(map == MapId::Terraformation);
+        self.nests.reset(match map {
+            MapId::Terraformation => Some(&crate::game::world::open::hive_mark),
+            MapId::HiveWorld => Some(&|mark| crate::game::models::hive_world::world().mark(mark)),
+            _ => None,
+        });
         (self.build_hold, self.dozer_timer, self.service_timer) = (None, 0.0, 0.0);
         self.dozers.clear();
-        if !map.is_open() {
+        if !map.has_works() {
             return;
         }
         self.player.gold += PURSE;

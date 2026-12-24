@@ -942,6 +942,16 @@ impl Player {
         None
     }
 
+    /// Steps of somebody who walks inside a vehicle, which decides where they are.
+    pub fn pace(&mut self, dt: f32, velocity: Vec2) {
+        self.velocity = velocity;
+        let speed = velocity.length();
+        self.is_moving = speed > 0.3;
+        if self.is_moving {
+            self.walk_phase += dt * speed * 1.9;
+        }
+    }
+
     pub fn render(&self, renderer: &mut Renderer, camera: &TacticalCamera) {
         let stats = self.inventory.active_stats();
         let weapon = self.inventory.active;

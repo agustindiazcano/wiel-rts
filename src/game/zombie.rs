@@ -63,7 +63,7 @@ impl ZombieKind {
     /// Drawn as a xenomorph instead of an infected human on this map.
     pub fn is_xeno(self, map: MapId) -> bool {
         let infected = map == MapId::Refinery && self == Self::Shambler;
-        matches!(map, MapId::AlienHive | MapId::Refinery | MapId::Terraformation) && !infected && self.beast().is_none()
+        matches!(map, MapId::AlienHive | MapId::Refinery | MapId::Terraformation | MapId::HiveWorld) && !infected && self.beast().is_none()
     }
 
     /// Machines spark instead of bleeding.
@@ -567,6 +567,12 @@ impl ZombieManager {
         self.kind.iter().zip(&self.death_timer).any(|(k, d)| *k == kind && *d < 0.0)
     }
 
+    /// Removes whoever has no nest, and what was left of their wave.
+    pub fn clear_wild(&mut self) {
+        self.retire(ROAMER, |_| {});
+        self.to_spawn = 0;
+    }
+
     /// Living residents of nest `home`.
     pub fn at_home(&self, home: u8) -> usize {
         self.home.iter().zip(&self.death_timer).filter(|(h, d)| **h == home && **d < 0.0).count()
@@ -771,7 +777,7 @@ impl ZombieManager {
                 let scarab = if self.wave >= 2 { 0.20 } else { 0.0 };
                 pick(rng.gen(), &[(raider, ZombieKind::Soldier), (worm, ZombieKind::Worm), (brute, ZombieKind::Brute), (scarab, ZombieKind::Scarab), (0.24, ZombieKind::Runner)], ZombieKind::Shambler)
             }
-            MapId::Terraformation => {
+            MapId::Terraformation | MapId::HiveWorld => {
                 let w = self.wave as f32;
                 let tyrant = if self.wave >= 5 { (0.012 * (w - 3.0)).min(0.06) } else { 0.0 };
                 let worm = if self.wave >= 4 { (0.02 + 0.006 * w).min(0.07) } else { 0.0 };
@@ -951,7 +957,7 @@ impl ZombieManager {
             MapId::Antarctica => &[ZombieKind::Shambler, ZombieKind::Runner, ZombieKind::Brute, ZombieKind::Squid],
             MapId::Fortress | MapId::Normandy => &[ZombieKind::Soldier; 4],
             MapId::Desert => &[ZombieKind::Shambler, ZombieKind::Scarab, ZombieKind::Worm, ZombieKind::Soldier],
-            MapId::Terraformation => &[ZombieKind::Scarab, ZombieKind::Mantis, ZombieKind::Worm, ZombieKind::Tyrant, ZombieKind::Queen],
+            MapId::Terraformation | MapId::HiveWorld => &[ZombieKind::Scarab, ZombieKind::Mantis, ZombieKind::Worm, ZombieKind::Tyrant, ZombieKind::Queen],
             _ => &[ZombieKind::Shambler, ZombieKind::Runner, ZombieKind::Brute, ZombieKind::Warrior],
         };
         let spacing = match self.map_id {
@@ -959,7 +965,7 @@ impl ZombieManager {
             MapId::Jungle => 4.5,
             MapId::Antarctica => 4.0,
             MapId::Blackstorm => 6.0,
-            MapId::Terraformation => 5.5,
+            MapId::Terraformation | MapId::HiveWorld => 5.5,
             _ => 3.0,
         };
         for (i, &kind) in kinds.iter().enumerate() {

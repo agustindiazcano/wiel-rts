@@ -33,52 +33,12 @@ pub fn build() -> MeshData {
         false,
         true,
     );
-    // Rear bay: dark interior with ribs, bench seats and light strips
-    b.mat(MAT_PLAIN);
-    b.quad([v3(-1.7, 1.5, -3.2), v3(1.7, 1.5, -3.2), v3(1.7, 4.1, -3.2), v3(-1.7, 4.1, -3.2)], mul_rgb(dark, 0.35), -Vec3::Z);
-    b.quad([v3(-1.75, 1.46, -4.95), v3(1.75, 1.46, -4.95), v3(1.75, 1.46, -3.2), v3(-1.75, 1.46, -3.2)], mul_rgb(dark, 0.6), Vec3::Y);
-    for s in [-1.0f32, 1.0] {
-        b.quad([v3(s * 1.72, 1.4, -4.95), v3(s * 1.72, 1.4, -3.2), v3(s * 1.72, 4.1, -3.2), v3(s * 1.72, 4.1, -4.95)], mul_rgb(dark, 0.5), v3(-s, 0.0, 0.0));
-        b.rbox(v3(s * 1.45, 1.90, -4.05), v3(0.42, 0.10, 1.60), 0.03, srgb(0.40, 0.22, 0.14));
-        b.bx(v3(s * 1.05, 4.02, -4.05), v3(0.12, 0.05, 1.60), [1.0, 0.90, 0.70]);
-    }
-    b.quad([v3(-1.75, 4.10, -4.95), v3(1.75, 4.10, -4.95), v3(1.75, 4.10, -3.2), v3(-1.75, 4.10, -3.2)], mul_rgb(dark, 0.4), -Vec3::Y);
-
-    // Door frame, ramp with treads and hydraulics
+    // Door frame. The ramp and the cabin are meshes of their own.
     b.mat(MAT_PAINT);
     for s in [-1.0f32, 1.0] {
         b.rbox(v3(s * 1.84, 2.75, -5.00), v3(0.22, 2.80, 0.22), 0.05, dark);
     }
     b.rbox(v3(0.0, 4.18, -5.00), v3(3.80, 0.24, 0.22), 0.05, dark);
-    let (r0, r1) = (v3(0.0, 1.42, -4.98), v3(0.0, 0.06, -7.60));
-    let d = r1 - r0;
-    let q = Quat::from_rotation_arc(-Vec3::Z, d.normalize());
-    b.rbox_rot((r0 + r1) * 0.5, v3(3.40, 0.12, d.length()), q, 0.03, panel);
-    b.mat(MAT_GUNMETAL);
-    for k in 0..9 {
-        b.rbox_rot(r0 + d * ((k as f32 + 0.6) / 9.4) + v3(0.0, 0.075, -0.03), v3(2.90, 0.03, 0.07), q, 0.01, dark);
-    }
-    for s in [-1.0f32, 1.0] {
-        b.cyl(v3(s * 1.62, 3.30, -5.00), v3(s * 1.62, 1.86, -5.85), 0.060, 0.060, 10, engine);
-        b.cyl(v3(s * 1.62, 1.86, -5.85), v3(s * 1.62, 0.84, -6.45), 0.035, 0.035, 10, srgb(0.75, 0.75, 0.76));
-        b.mat(MAT_PAINT);
-        b.rbox_rot((r0 + r1) * 0.5 + v3(s * 1.63, 0.075, 0.0), v3(0.12, 0.02, d.length() * 0.96), q, 0.005, stripe);
-        b.mat(MAT_GUNMETAL);
-    }
-
-    // Tandem cockpit canopy: faceted glass between frames
-    let glass = srgb(0.20, 0.26, 0.28);
-    for (z0, y0, z1, y1, w) in [(3.10f32, 4.22f32, 4.55f32, 3.82f32, 0.74f32), (4.70, 3.76, 6.15, 3.12, 0.58)] {
-        b.mat(MAT_GUNMETAL);
-        b.loft(&[rz(0.0, y0 - 0.34, z0, w * 0.86, 0.46, glass).p(3.2), rz(0.0, y0 - 0.28, z0 + 0.45, w, 0.60, glass).p(3.2), rz(0.0, y1 - 0.34, z1 - 0.20, w * 0.90, 0.46, glass).p(3.2), rz(0.0, y1 - 0.56, z1 + 0.12, w * 0.62, 0.22, glass).p(3.2)], 18, true, true);
-        b.mat(MAT_PAINT);
-        for t in [0.02f32, 0.38, 0.74] {
-            let z = z0 + (z1 - z0) * t;
-            let y = y0 - 0.32 + (y1 - y0) * t;
-            b.loft(&[rz(0.0, y, z - 0.035, w * 1.03, 0.60, dark).p(3.2), rz(0.0, y, z + 0.035, w * 1.03, 0.60, dark).p(3.2)], 18, true, true);
-        }
-        b.rbox_rot(v3(0.0, (y0 + y1) * 0.5 + 0.20, (z0 + z1) * 0.5), v3(0.07, 0.07, z1 - z0), Quat::from_rotation_x((y0 - y1).atan2(z1 - z0)), 0.02, dark);
-    }
 
     // Dorsal spine: intakes, vents, antenna farm
     b.loft(&[rz(0.0, 4.20, -4.60, 0.90, 0.34, panel).p(4.0), rz(0.0, 4.32, -3.60, 1.10, 0.44, panel).p(4.0), rz(0.0, 4.30, 1.20, 1.00, 0.42, panel).p(4.0), rz(0.0, 4.10, 2.90, 0.70, 0.30, panel).p(4.0)], 18, true, true);
@@ -188,4 +148,259 @@ pub fn build() -> MeshData {
         if c == glow { c } else { mul_rgb(c, 1.0 - 0.38 * streak - low) }
     });
     b.finish()
+}
+
+/// Hinge of the ramp and its length. The mesh lies along -Z from the hinge.
+pub const HINGE: Vec3 = Vec3::new(0.0, 1.42, -4.98);
+pub const RAMP: f32 = 2.95;
+/// Glass and frames over the cockpit. It is not drawn from inside, where it would cover the view.
+pub fn canopy() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_PAINT);
+    let dark = srgb(0.40, 0.42, 0.39);
+    let glass = srgb(0.20, 0.26, 0.28);
+    for (z0, y0, z1, y1, w) in [(3.10f32, 4.22f32, 4.55f32, 3.82f32, 0.74f32), (4.70, 3.76, 6.15, 3.12, 0.58)] {
+        b.mat(MAT_GUNMETAL);
+        b.loft(&[rz(0.0, y0 - 0.34, z0, w * 0.86, 0.46, glass).p(3.2), rz(0.0, y0 - 0.28, z0 + 0.45, w, 0.60, glass).p(3.2), rz(0.0, y1 - 0.34, z1 - 0.20, w * 0.90, 0.46, glass).p(3.2), rz(0.0, y1 - 0.56, z1 + 0.12, w * 0.62, 0.22, glass).p(3.2)], 18, false, true);
+        b.mat(MAT_PAINT);
+        for t in [0.02f32, 0.38, 0.74] {
+            let z = z0 + (z1 - z0) * t;
+            let y = y0 - 0.32 + (y1 - y0) * t;
+            b.loft(&[rz(0.0, y, z - 0.035, w * 1.03, 0.60, dark).p(3.2), rz(0.0, y, z + 0.035, w * 1.03, 0.60, dark).p(3.2)], 18, false, false);
+        }
+        b.rbox_rot(v3(0.0, (y0 + y1) * 0.5 + 0.20, (z0 + z1) * 0.5), v3(0.07, 0.07, z1 - z0), Quat::from_rotation_x((y0 - y1).atan2(z1 - z0)), 0.02, dark);
+    }
+    b.finish()
+}
+
+/// Angles of the ramp around X: down on the ground, and closed against the frame.
+const DOWN: f32 = -0.479;
+const SHUT: f32 = 1.50;
+/// Floor of the cabin and how far back it can be walked on.
+pub const FLOOR: f32 = 1.46;
+pub const SILL: f32 = -4.90;
+/// Wall between the cabin and the cockpit, and half the width of its doorway.
+pub const BULKHEAD: f32 = 1.45;
+pub const DOORWAY: f32 = 0.48;
+/// Benches: distance to the middle of the ship, height, and where each marine sits along them.
+pub const BENCH_X: f32 = 1.36;
+pub const BENCH_Y: f32 = FLOOR + 0.46;
+pub const BENCH_Z: [f32; 5] = [0.70, -0.40, -1.50, -2.60, -3.70];
+/// Seats of the pilot, at the left, and of the copilot.
+pub const PILOT: Vec3 = Vec3::new(0.62, FLOOR + 0.44, 2.95);
+
+/// Angle of the ramp from 0, closed, to 1, down.
+pub fn ramp_angle(open: f32) -> f32 {
+    SHUT + (DOWN - SHUT) * open.clamp(0.0, 1.0)
+}
+
+/// Height of the ramp, once down, under somebody at `z`.
+pub fn ramp_height(z: f32) -> f32 {
+    (HINGE.y + 0.07 + (z - HINGE.z) * 0.52).max(0.0)
+}
+
+/// Ramp of the bay, with treads on the side that people walk on.
+pub fn ramp() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_PAINT);
+    let (dark, panel, stripe) = (srgb(0.40, 0.42, 0.39), srgb(0.52, 0.54, 0.49), srgb(0.82, 0.64, 0.20));
+    b.rbox(v3(0.0, 0.0, -RAMP * 0.5), v3(3.40, 0.12, RAMP), 0.03, panel);
+    for s in [-1.0f32, 1.0] {
+        b.rbox(v3(s * 1.60, 0.07, -RAMP * 0.5), v3(0.12, 0.03, RAMP * 0.96), 0.005, stripe);
+        b.rbox(v3(s * 0.85, -0.08, -RAMP * 0.5), v3(0.16, 0.08, RAMP * 0.90), 0.02, dark);
+    }
+    b.mat(MAT_GUNMETAL);
+    for k in 0..12 {
+        b.rbox(v3(0.0, 0.07, -0.16 - k as f32 * 0.24), v3(2.90, 0.04, 0.07), 0.01, dark);
+    }
+    b.mat(MAT_GLOW);
+    for s in [-1.0f32, 1.0] {
+        for k in 0..4 {
+            b.bx(v3(s * 1.47, 0.075, -0.4 - k as f32 * 0.72), v3(0.05, 0.03, 0.16), [1.0, 0.62, 0.18]);
+        }
+    }
+    b.finish()
+}
+
+/// Inside of the ship: cabin with two benches, bulkhead and cockpit. Its walls only have the side that
+/// is seen from inside, and the windshield is a hole: the hull outside does not show its back.
+pub fn cabin() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_PAINT);
+    let (wall, trim, deck) = (srgb(0.50, 0.53, 0.52), srgb(0.30, 0.32, 0.33), srgb(0.27, 0.28, 0.29));
+    let (seat, strap, stripe) = (srgb(0.40, 0.23, 0.14), srgb(0.62, 0.55, 0.36), srgb(0.82, 0.64, 0.20));
+    let (white, amber, cyan) = ([1.0, 0.93, 0.80], [1.0, 0.55, 0.12], [0.25, 0.80, 1.0]);
+
+    // Shell: half section (x, y) from the floor up to the ceiling, along the ship
+    let section = |z: f32| -> [Vec3; 6] {
+        let t = smooth(3.0, 4.9, z);
+        let l = |a: f32, b: f32| a + (b - a) * t;
+        [v3(l(1.68, 1.05), l(FLOOR, 1.60), z), v3(l(1.76, 1.18), l(2.05, 1.95), z), v3(l(1.77, 1.20), l(2.75, 2.25), z), v3(l(1.72, 1.16), l(3.35, 2.42), z), v3(l(1.32, 0.90), l(3.95, 2.46), z), v3(l(0.70, 0.40), l(4.08, 2.48), z)]
+    };
+    let mut z0 = -4.95;
+    let ribs = [-4.05, -3.15, -2.05, -0.95, 0.15, 1.05, BULKHEAD, 2.10, 2.80, 3.40, 4.10, 4.90];
+    for (n, &z1) in ribs.iter().enumerate() {
+        let (a, c) = (section(z0), section(z1));
+        let mid = v3(0.0, 2.7, (z0 + z1) * 0.5);
+        for s in [-1.0f32, 1.0] {
+            let m = v3(s, 1.0, 1.0);
+            for k in 0..5 {
+                // Past the brow, what is over the sill is window.
+                if z0 >= 3.39 && k >= 2 {
+                    continue;
+                }
+                let p = [a[k] * m, a[k + 1] * m, c[k + 1] * m, c[k] * m];
+                b.quad(p, mul_rgb(wall, if k == 1 { 0.72 } else { 0.95 }), mid - (p[0] + p[2]) * 0.5);
+            }
+        }
+        if z0 < 3.39 {
+            b.quad([a[5], a[5] * v3(-1.0, 1.0, 1.0), c[5] * v3(-1.0, 1.0, 1.0), c[5]], mul_rgb(wall, 0.6), -Vec3::Y);
+        }
+        b.quad([a[0], a[0] * v3(-1.0, 1.0, 1.0), c[0] * v3(-1.0, 1.0, 1.0), c[0]], deck, Vec3::Y);
+        // Ribs
+        if n < 9 && n != 6 {
+            for s in [-1.0f32, 1.0] {
+                let pts: Vec<Vec3> = c.iter().map(|p| *p * v3(s, 1.0, 1.0)).collect();
+                b.tube(&pts, 0.055, 0.055, 6, trim);
+            }
+        }
+        z0 = z1;
+    }
+
+    // Nose, under the dashboard
+    let n = section(4.90);
+    b.quad([n[0], n[0] * v3(-1.0, 1.0, 1.0), v3(-1.20, 2.42, 4.90), v3(1.20, 2.42, 4.90)], mul_rgb(wall, 0.5), -Vec3::Z);
+
+    // Deck: tread plates and yellow edges of the aisle
+    b.mat(MAT_GUNMETAL);
+    for k in 0..18 {
+        b.rbox(v3(0.0, FLOOR + 0.008, -4.74 + k as f32 * 0.345), v3(1.50, 0.022, 0.30), 0.006, mul_rgb(deck, if k % 2 == 0 { 1.25 } else { 1.05 }));
+    }
+    b.mat(MAT_PAINT);
+    for s in [-1.0f32, 1.0] {
+        b.bx(v3(s * 0.80, FLOOR + 0.010, -1.75), v3(0.05, 0.016, 6.2), stripe);
+    }
+
+    // Benches, backs and harness of each marine
+    for s in [-1.0f32, 1.0] {
+        b.mat(MAT_GUNMETAL);
+        b.rbox(v3(s * 1.42, BENCH_Y - 0.10, -1.50), v3(0.50, 0.06, 5.50), 0.02, trim);
+        for z in [-4.1f32, -2.05, 0.0, 1.1] {
+            b.cyl(v3(s * 1.24, FLOOR, z), v3(s * 1.24, BENCH_Y - 0.10, z), 0.03, 0.03, 6, trim);
+        }
+        for z in BENCH_Z {
+            b.mat(MAT_CLOTH);
+            b.rbox(v3(s * 1.40, BENCH_Y - 0.04, z), v3(0.48, 0.09, 0.62), 0.035, seat);
+            b.rbox(v3(s * 1.655, BENCH_Y + 0.42, z), v3(0.10, 0.72, 0.58), 0.035, seat);
+            b.rbox(v3(s * 1.63, BENCH_Y + 0.95, z), v3(0.13, 0.22, 0.34), 0.04, mul_rgb(seat, 0.8));
+            for d in [-0.20f32, 0.20] {
+                b.bx(v3(s * 1.595, BENCH_Y + 0.44, z + d), v3(0.02, 0.70, 0.05), strap);
+            }
+            b.mat(MAT_PLAIN);
+            b.bx(v3(s * 1.71, 3.28, z), v3(0.03, 0.10, 0.22), trim);
+        }
+        // Overhead: bins, grab rail and light strips
+        b.mat(MAT_PAINT);
+        for k in 0..4 {
+            b.rbox(v3(s * 1.30, 3.62, -3.60 + k as f32 * 1.36), v3(0.46, 0.34, 1.20), 0.05, mul_rgb(wall, 0.8));
+        }
+        b.mat(MAT_GUNMETAL);
+        b.cyl(v3(s * 0.88, 3.46, -4.6), v3(s * 0.88, 3.46, 1.3), 0.022, 0.022, 8, stripe);
+        for k in 0..5 {
+            b.cyl(v3(s * 0.88, 3.46, -4.5 + k as f32 * 1.4), v3(s * 0.88, 4.02, -4.5 + k as f32 * 1.4), 0.016, 0.016, 5, trim);
+        }
+        b.mat(MAT_GLOW);
+        b.bx(v3(s * 0.52, 4.055, -1.7), v3(0.10, 0.03, 5.6), white);
+        b.bx(v3(s * 1.13, FLOOR + 0.03, -1.5), v3(0.02, 0.03, 5.4), [0.9, 0.16, 0.08]);
+        b.mat(MAT_PAINT);
+    }
+    b.mat(MAT_GUNMETAL);
+    b.cyl(v3(0.18, 4.00, -4.9), v3(0.18, 4.00, 1.4), 0.05, 0.05, 8, trim);
+    b.cyl(v3(-0.10, 4.02, -4.9), v3(-0.10, 4.02, 1.4), 0.035, 0.035, 8, stripe);
+    // Fire extinguisher and medical kit by the ramp
+    b.cyl(v3(1.58, 2.30, -4.52), v3(1.58, 2.78, -4.52), 0.09, 0.09, 12, srgb(0.75, 0.10, 0.07));
+    b.mat(MAT_PAINT);
+    b.rbox(v3(-1.64, 2.62, -4.52), v3(0.16, 0.42, 0.42), 0.03, srgb(0.86, 0.86, 0.82));
+    b.bx(v3(-1.555, 2.62, -4.52), v3(0.012, 0.26, 0.08), srgb(0.78, 0.08, 0.06));
+    b.bx(v3(-1.555, 2.62, -4.52), v3(0.012, 0.08, 0.26), srgb(0.78, 0.08, 0.06));
+    // Switch box of the ramp
+    b.rbox(v3(1.67, 2.95, -4.30), v3(0.10, 0.34, 0.26), 0.02, trim);
+    b.mat(MAT_GLOW);
+    b.bx(v3(1.61, 3.02, -4.30), v3(0.02, 0.07, 0.07), [0.2, 1.0, 0.35]);
+    b.bx(v3(1.61, 2.88, -4.30), v3(0.02, 0.07, 0.07), [1.0, 0.18, 0.08]);
+
+    // Bulkhead with the doorway to the cockpit
+    b.mat(MAT_PAINT);
+    for s in [-1.0f32, 1.0] {
+        b.rbox(v3(s * (DOORWAY + 1.78) * 0.5, 2.62, BULKHEAD), v3(1.78 - DOORWAY, 2.32, 0.10), 0.02, mul_rgb(wall, 0.82));
+        b.rbox(v3(s * (DOORWAY + 0.04), 2.48, BULKHEAD), v3(0.10, 2.06, 0.18), 0.03, stripe);
+        b.mat(MAT_PLAIN);
+        b.rbox(v3(s * 1.12, 2.95, BULKHEAD - 0.06), v3(0.62, 0.42, 0.05), 0.02, [0.012, 0.016, 0.02]);
+        b.mat(MAT_GLOW);
+        for k in 0..5 {
+            b.bx(v3(s * (0.98 + 0.05 * hash2(k, 3)), 3.09 - 0.07 * k as f32, BULKHEAD - 0.09), v3(0.16 + 0.24 * hash2(k, 7), 0.018, 0.01), if s > 0.0 { cyan } else { amber });
+        }
+        b.mat(MAT_PAINT);
+    }
+    b.rbox(v3(0.0, 3.80, BULKHEAD), v3(2.70, 0.54, 0.10), 0.02, mul_rgb(wall, 0.82));
+    b.rbox(v3(0.0, 3.55, BULKHEAD), v3(1.14, 0.10, 0.18), 0.03, stripe);
+    b.mat(MAT_GLOW);
+    b.bx(v3(0.0, 3.72, BULKHEAD - 0.07), v3(0.70, 0.07, 0.02), [0.2, 1.0, 0.45]);
+
+    // Two seats
+    for s in [-1.0f32, 1.0] {
+        let p = PILOT * v3(s, 1.0, 1.0);
+        b.mat(MAT_GUNMETAL);
+        b.rbox(v3(p.x, FLOOR + 0.17, p.z - 0.05), v3(0.36, 0.34, 0.44), 0.04, trim);
+        b.mat(MAT_CLOTH);
+        b.rbox(v3(p.x, p.y - 0.05, p.z), v3(0.54, 0.14, 0.56), 0.05, mul_rgb(seat, 0.55));
+        b.rbox_rot(v3(p.x, p.y + 0.42, p.z - 0.34), v3(0.54, 0.86, 0.13), Quat::from_rotation_x(-0.12), 0.05, mul_rgb(seat, 0.55));
+        b.rbox_rot(v3(p.x, p.y + 0.94, p.z - 0.42), v3(0.30, 0.22, 0.12), Quat::from_rotation_x(-0.12), 0.05, mul_rgb(seat, 0.45));
+        b.mat(MAT_PAINT);
+        for d in [-0.33f32, 0.33] {
+            b.rbox(v3(p.x + d, p.y + 0.20, p.z + 0.02), v3(0.07, 0.06, 0.42), 0.02, trim);
+        }
+        // Stick and throttle
+        b.mat(MAT_GUNMETAL);
+        b.cyl(v3(p.x, FLOOR + 0.02, p.z + 0.62), v3(p.x, FLOOR + 0.62, p.z + 0.50), 0.028, 0.022, 8, trim);
+        b.blob(v3(p.x, FLOOR + 0.68, p.z + 0.49), v3(0.045, 0.085, 0.05), 2.4, Quat::IDENTITY, 10, [0.02; 3]);
+    }
+
+    // Dashboard under the windshield: screens, buttons and a hooded top
+    b.mat(MAT_PAINT);
+    b.rbox_rot(v3(0.0, 2.10, 4.42), v3(2.10, 0.62, 0.10), Quat::from_rotation_x(0.42), 0.03, trim);
+    b.rbox(v3(0.0, 2.39, 4.62), v3(2.16, 0.07, 0.62), 0.03, [0.035, 0.037, 0.04]);
+    b.rbox(v3(0.0, FLOOR + 0.30, 3.45), v3(0.40, 0.60, 1.60), 0.04, trim);
+    let face = |x: f32, y: f32| v3(x, 2.10, 4.42) + Quat::from_rotation_x(0.42) * v3(0.0, y, -0.062);
+    let q = Quat::from_rotation_x(0.42);
+    for (x, w, col, seed) in [(-0.80f32, 0.38f32, amber, 1), (-0.36, 0.38, cyan, 2), (0.36, 0.38, cyan, 3), (0.80, 0.38, [0.3, 1.0, 0.45], 4)] {
+        b.mat(MAT_PLAIN);
+        b.bx_rot(face(x, 0.04), v3(w, 0.34, 0.012), q, [0.006, 0.012, 0.016]);
+        b.mat(MAT_GLOW);
+        for k in 0..6 {
+            let long = w * (0.25 + 0.55 * hash2(k, seed));
+            b.bx_rot(face(x + (w - 0.05 - long) * 0.5, 0.17 - 0.05 * k as f32) + v3(0.0, 0.0, -0.008), v3(long, 0.013, 0.006), q, mul_rgb(col, 0.8));
+        }
+    }
+    b.mat(MAT_GLOW);
+    for k in 0..16 {
+        let x = -0.93 + k as f32 * 0.124;
+        b.bx_rot(face(x, -0.22) + v3(0.0, 0.0, -0.004), v3(0.045, 0.030, 0.012), q, [amber, cyan, [0.9, 0.15, 0.1], [0.2, 0.9, 0.3]][(hash2(k, 21) * 3.99) as usize]);
+        b.bx(v3(-0.12 + (k % 4) as f32 * 0.08, FLOOR + 0.605, 3.0 + (k / 4) as f32 * 0.22), v3(0.035, 0.014, 0.05), [cyan, amber][k as usize % 2]);
+    }
+    // Overhead panel and the frame of the windshield
+    b.mat(MAT_PAINT);
+    b.rbox(v3(0.0, 3.90, 2.60), v3(1.10, 0.16, 1.10), 0.04, trim);
+    b.mat(MAT_GLOW);
+    for k in 0..24 {
+        b.bx(v3(-0.42 + (k % 8) as f32 * 0.12, 3.815, 2.26 + (k / 8) as f32 * 0.30), v3(0.035, 0.014, 0.05), [amber, cyan, [0.2, 0.9, 0.3]][k as usize % 3]);
+    }
+    b.mat(MAT_PAINT);
+    let brow = section(3.40);
+    for s in [-1.0f32, 1.0] {
+        let m = v3(s, 1.0, 1.0);
+        b.tube(&[brow[3] * m, v3(1.17, 2.44, 4.88) * m], 0.055, 0.055, 7, trim);
+        b.tube(&[brow[5] * m, v3(0.42, 2.44, 4.92) * m], 0.045, 0.045, 7, trim);
+        b.tube(&[brow[2] * m, section(4.90)[2] * m], 0.05, 0.05, 7, trim);
+    }
+    let bar: Vec<Vec3> = brow[2..].iter().copied().chain(brow[2..].iter().rev().map(|p| *p * v3(-1.0, 1.0, 1.0))).collect();
+    b.tube(&bar, 0.06, 0.06, 7, trim);
+    b.finish_raw()
 }
