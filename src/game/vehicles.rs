@@ -10,6 +10,14 @@ use wiel_engine::math::Ray;
 use crate::game::models::carrier::{off_shore, DECK, DECK_H, HELI_SPOTS, TOWER, TOWER_H};
 use crate::game::models::terrain_height;
 use crate::game::models::vehicles::*;
+use crate::game::models::desert::STRIP;
+use crate::game::models::machines::{APC_GUN, APC_REACH};
+use crate::game::models::planet::{COLONY, REFINERY};
+use crate::game::touchdown::{APC_POST, ESCORTS, ROVER_POST};
+use crate::game::allies::AllyShot;
+use crate::game::weapons::WeaponKind;
+use crate::game::zombie::ZombieManager;
+use crate::game::ballistics::Zone;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
@@ -29,6 +37,8 @@ pub enum VehicleKind {
     BlackHawk,
     LittleBird,
     Osprey,
+    /// The lander of the marines, with four seats in its bay.
+    Dropship,
     Boat,
     Motorcycle,
     Car,
@@ -39,6 +49,10 @@ pub enum VehicleKind {
     /// Bulldozer.
     Dozer,
     SchoolBus,
+    /// Bulldozer that helps to build.
+    Earthmover,
+    Rover,
+    Apc,
 }
 
 /// What sets one kind apart from another. Speeds in m/s, sizes in meters.
@@ -76,6 +90,14 @@ const OSPREY: Spec = Spec {
     name: "V-22 OSPREY", speed: 56.0, back: 11.0, strafe: 10.0, turn: 0.75, climb: 9.5, agility: 0.55, room: 12.5, clearance: 8.0,
     body: (1.95, -6.4, 8.6), pick: (2.6, 5.6), seats: &OSPREY_SEATS, helm: OSPREY_EYE, ride: Ride::Inside,
 };
+const DROPSHIP_SEATS: [Vec3; 8] = [
+    Vec3::new(-0.7, 1.0, 1.6), Vec3::new(0.7, 1.0, 1.6), Vec3::new(-0.7, 1.0, 0.4), Vec3::new(0.7, 1.0, 0.4),
+    Vec3::new(-0.7, 1.0, -0.8), Vec3::new(0.7, 1.0, -0.8), Vec3::new(-0.7, 1.0, -2.0), Vec3::new(0.7, 1.0, -2.0),
+];
+const DROPSHIP: Spec = Spec {
+    name: "NAVE DE DESCENSO", speed: 62.0, back: 16.0, strafe: 17.0, turn: 0.95, climb: 13.0, agility: 0.80, room: 10.0, clearance: 6.5,
+    body: (2.1, -5.6, 7.6), pick: (2.4, 5.6), seats: &DROPSHIP_SEATS, helm: Vec3::new(0.0, 3.1, 5.2), ride: Ride::Inside,
+};
 const BOAT: Spec = Spec {
     name: "LANCHA", speed: 19.0, back: 5.0, strafe: 0.0, turn: 0.95, climb: 0.0, agility: 0.75, room: 6.0, clearance: 2.4,
     body: (1.6, -5.0, 5.0), pick: (0.9, 3.8), seats: &BOAT_SEATS, helm: BOAT_HELM, ride: Ride::Standing,
@@ -87,6 +109,10 @@ impl VehicleKind {
             Self::BlackHawk => &BLACK_HAWK,
             Self::LittleBird => &LITTLE_BIRD,
             Self::Osprey => &OSPREY,
+            Self::Dropship => &DROPSHIP,
+            Self::Earthmover => &wheels::EARTHMOVER,
+            Self::Rover => &wheels::ROVER,
+            Self::Apc => &wheels::APC,
             Self::Boat => &BOAT,
             Self::Motorcycle => &wheels::MOTORCYCLE,
             Self::Car => &wheels::CAR,
@@ -100,7 +126,7 @@ impl VehicleKind {
     }
 
     pub fn flies(self) -> bool {
-        matches!(self, Self::BlackHawk | Self::LittleBird | Self::Osprey)
+        matches!(self, Self::BlackHawk | Self::LittleBird | Self::Osprey | Self::Dropship)
     }
 }
 
@@ -168,6 +194,8 @@ pub struct Vehicle {
     tries: u8,
     /// Side it turns to on the way to its goal: 1 is left.
     side: f32,
+    /// Turret of the carrier: where it points and seconds until its next shot.
+    gun: (f32, f32),
 }
 
 impl Vehicle {
@@ -176,7 +204,7 @@ impl Vehicle {
         Self {
             kind, pos: Vec3::new(at.x, y, at.y), vel: Vec3::ZERO, yaw, pitch: 0.0, roll: 0.0, power: 0.0, spin: 0.6, tilt: 0.0,
             selected: false, order: None, route: sea_route::Route::default(),
-            fuel: 1.0, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0,
+            fuel: 1.0, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0),
         }
     }
 
@@ -261,6 +289,7 @@ impl Vehicle {
             VehicleKind::BlackHawk => self.at(Vec2::new(side * 2.6, 0.2)),
             VehicleKind::LittleBird => self.at(Vec2::new(side * 2.0, 0.3)),
             VehicleKind::Osprey => self.at(Vec2::new(side * 0.5, -9.2)),
+            VehicleKind::Dropship => self.at(Vec2::new(side * 0.5, -7.4)),
             VehicleKind::Boat => self.shore(world),
             _ => self.at(Vec2::new(side * (self.spec().body.0 + 0.8), 0.0)),
         }
@@ -308,10 +337,13 @@ impl Vehicle {
             self.pos = Vec3::new(clear.x, self.pos.y, clear.y);
         }
         let y = self.pos.y;
-        for solid in world.props.iter().filter_map(|p| p.collider.as_ref()).filter(|c| y < c.max.y + 0.3 && y + 4.0 > c.min.y) {
-            let p = solid.resolve_circle_xz(self.xz(), spec.clearance);
-            self.pos = Vec3::new(p.x, self.pos.y, p.y);
-        }
+        let mut at = self.xz();
+        world.near(at, spec.clearance, |c| {
+            if y < c.max.y + 0.3 && y + 4.0 > c.min.y {
+                at = c.resolve_circle_xz(at, spec.clearance);
+            }
+        });
+        self.pos = Vec3::new(at.x, y, at.y);
         let limit = world.arena_half_size;
         self.pos.x = self.pos.x.clamp(-limit, limit);
         self.pos.z = self.pos.z.clamp(-limit, limit);
@@ -469,8 +501,28 @@ impl Vehicles {
     pub fn reset(&mut self, map: MapId, allies: &mut AllyManager) {
         self.list.clear();
         self.driving = None;
-        if map != MapId::Carrier {
-            return;
+        match map {
+            MapId::Carrier => {}
+            MapId::Desert => {
+                for (at, yaw) in [(Vec2::new(-13.0, 4.0), 0.4), (Vec2::new(14.0, 4.0), -0.3)] {
+                    self.leave(MeshId::Dozer, at, yaw);
+                }
+                self.list.push(Vehicle::new(VehicleKind::BlackHawk, STRIP, 0.0));
+                self.list.push(Vehicle::new(VehicleKind::LittleBird, STRIP + Vec2::new(34.0, 0.0), 0.0));
+                return;
+            }
+            MapId::Terraformation => {
+                for (at, yaw) in ESCORTS {
+                    self.list.push(Vehicle::new(VehicleKind::Dropship, at, yaw));
+                }
+                self.leave(MeshId::Apc, APC_POST.0, APC_POST.1);
+                self.leave(MeshId::Rover, ROVER_POST.0, ROVER_POST.1);
+                self.leave(MeshId::Dozer, Vec2::new(-24.0, -8.0), 0.3);
+                self.leave(MeshId::Rover, COLONY + Vec2::new(4.0, 9.0), 1.57);
+                self.leave(MeshId::Rover, REFINERY + Vec2::new(-24.0, 24.0), 0.0);
+                return;
+            }
+            _ => return,
         }
         for (kind, (spot, _)) in [VehicleKind::BlackHawk, VehicleKind::LittleBird, VehicleKind::Osprey].into_iter().zip(HELI_SPOTS) {
             self.list.push(Vehicle::new(kind, spot, 0.0));
@@ -542,6 +594,7 @@ impl Vehicles {
         let p = match car.kind {
             VehicleKind::BlackHawk => car.pos + Quat::from_rotation_y(car.yaw) * Vec3::new(side * 3.0, 0.0, 2.2 - (k / 2) as f32 * 1.2),
             VehicleKind::LittleBird => car.pos + Quat::from_rotation_y(car.yaw) * Vec3::new(side * 2.4, 0.0, 1.2 - (k / 2) as f32 * 1.3),
+            VehicleKind::Dropship => car.pos + Quat::from_rotation_y(car.yaw) * Vec3::new(((k % 4) as f32 - 1.5) * 1.3, 0.0, -8.0 - (k / 4) as f32 * 1.4),
             VehicleKind::Osprey => car.pos + Quat::from_rotation_y(car.yaw) * Vec3::new(((k % 4) as f32 - 1.5) * 1.3, 0.0, -10.2 - (k / 4) as f32 * 1.4),
             VehicleKind::Boat => {
                 let shore = car.shore(world);
@@ -601,7 +654,7 @@ impl Vehicles {
         let level = [(3.0, 0.0), (-3.0, 0.0), (0.0, 3.0), (0.0, -3.0)].iter().all(|&(x, z)| (h(x, z) - h(0.0, 0.0)).abs() < 0.9);
         level
             && world.foothold(p, 3.5).distance(p) < 1e-2
-            && world.props.iter().filter_map(|q| q.collider.as_ref()).all(|c| p.clamp(Vec2::new(c.min.x, c.min.z), Vec2::new(c.max.x, c.max.z)).distance(p) > room)
+            && world.colliders().all(|c| p.clamp(Vec2::new(c.min.x, c.min.z), Vec2::new(c.max.x, c.max.z)).distance(p) > room)
             && self.list.iter().enumerate().all(|(k, v)| {
                 let taken = v.order.map_or(v.xz(), |o| o.goal);
                 k == i || !v.kind.flies() || taken.distance(p) > (room + v.spec().room) * 0.9
@@ -634,7 +687,7 @@ impl Vehicles {
         // for each aircraft, so their paths never meet.
         let room = self.list[i].spec().room;
         let tower = sea_route::crosses_box(from, goal, Vec2::new(TOWER[0], TOWER[2]) - room, Vec2::new(TOWER[1], TOWER[3]) + room);
-        let cruise = if from.distance(goal) > 70.0 || tower { DECK_H + TOWER_H + 20.0 } else { ground(from).max(ground(goal)) + 12.0 } + 8.0 * i as f32;
+        let cruise = if world.map_id.is_open() { 48.0 } else if from.distance(goal) > 70.0 || tower { DECK_H + TOWER_H + 20.0 } else { ground(from).max(ground(goal)) + 12.0 } + 8.0 * i as f32;
         self.list[i].order = Some(Order { goal, land: spot.is_some(), cruise, down: false, wait: PATIENCE });
     }
 
@@ -764,7 +817,7 @@ impl Vehicles {
             a.order(goal, goal);
             let reach = if car.kind == VehicleKind::Boat { BOARD_REACH } else { 1.9 };
             // The tiltrotor only opens at the back.
-            let there = if car.kind == VehicleKind::Osprey { a.pos.distance(goal) < 1.5 } else { car.gap(a.pos) < reach };
+            let there = if matches!(car.kind, VehicleKind::Osprey | VehicleKind::Dropship) { a.pos.distance(goal) < 1.5 } else { car.gap(a.pos) < reach };
             if there {
                 a.boarding = None;
                 a.order_pos = None;
@@ -777,6 +830,37 @@ impl Vehicles {
         self.carry(allies);
         for a in allies.allies.iter_mut().filter(|a| a.seat.is_none()) {
             a.pos = self.push_out(a.pos, 0.42, world);
+        }
+    }
+
+    /// The turret of a carrier with somebody inside fires on its own at what comes close.
+    pub fn guns(&mut self, dt: f32, zombies: &ZombieManager, world: &World, allies: &AllyManager, out: &mut Vec<AllyShot>) {
+        for i in 0..self.list.len() {
+            let manned = self.driving == Some(i) || self.list[i].kind == VehicleKind::Apc && self.aboard(i, allies) > 0;
+            let v = &mut self.list[i];
+            if v.kind != VehicleKind::Apc {
+                continue;
+            }
+            v.gun.1 -= dt;
+            let target = zombies.find_nearest_alive(v.xz(), 46.0).filter(|_| manned);
+            let Some(k) = target else {
+                v.gun.0 += wrap(v.yaw - v.gun.0).clamp(-1.5 * dt, 1.5 * dt);
+                continue;
+            };
+            let hinge = v.pos + v.rotation() * APC_GUN;
+            let to = zombies.aim_point(k, Zone::Torso) - hinge;
+            let off = wrap(to.x.atan2(to.z) - v.gun.0);
+            v.gun.0 += off.clamp(-3.6 * dt, 3.6 * dt);
+            let d = to.length().max(0.1);
+            let muzzle = hinge + to / d * APC_REACH;
+            if v.gun.1 > 0.0 || off.abs() > 0.12 {
+                continue;
+            }
+            let hidden = matches!(world.trace(muzzle, to / d, (d - APC_REACH - 0.8).max(0.0)), Some((_, crate::game::world::Surface::Wall)));
+            v.gun.1 = if hidden { 0.3 } else { 0.11 };
+            if !hidden {
+                out.push(AllyShot { weapon: WeaponKind::M249, muzzle, dir: to / d, range: 60.0, damage: 24.0 });
+            }
         }
     }
 
@@ -848,6 +932,12 @@ impl Vehicles {
                     renderer.submit(MeshId::LittleRotor, plain(tail), at(&tail), 0.8);
                 }
                 VehicleKind::Osprey => draw_osprey(renderer, v.pos, rot, v.tilt, spin),
+                VehicleKind::Dropship => crate::game::cinematic::draw_dropship(renderer, v.pos, rot, v.power),
+                VehicleKind::Apc => {
+                    v.render_wheels(renderer);
+                    let gun = Mat4::from_rotation_translation(rot * Quat::from_rotation_y(v.gun.0 - v.yaw), v.pos + rot * APC_GUN);
+                    renderer.submit(MeshId::ApcTurret, plain(gun), at(&gun), 2.8);
+                }
                 VehicleKind::Boat => renderer.submit(MeshId::AssaultBoat, plain(model), v.pos + Vec3::Y, 6.4),
                 _ => v.render_wheels(renderer),
             }

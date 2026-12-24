@@ -12,7 +12,7 @@ cargo build --release
 ```
 Hace falta [Rust](https://www.rust-lang.org/), un compilador de C++ (en Windows, las Build Tools de Visual Studio) y una GPU con DX12, Vulkan u OpenGL.
 
-Mapas: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet` y `bigcity`. También se eligen desde `Esc` → `MAP`. `lab` y `waterlab` abren los laboratorios de física y de agua (`Esc` → `LABS`).
+Mapas: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (la misma ciudad, desierta), `town`, `desert` (RED MESA) y `terraformation`. También se eligen desde `Esc` → `MAP`. `lab` y `waterlab` abren los laboratorios de física y de agua (`Esc` → `LABS`).
 
 ## Controles
 | Acción | Control |

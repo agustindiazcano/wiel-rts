@@ -177,6 +177,58 @@ fn animate_walker(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32) -> Po
     return ps;
 }
 
+// Insects (scarab, mantis, queen): parts 80..=90, in two tripods that take turns
+fn animate_insect(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32) -> Posed {
+    var ps = ps_in;
+    if (part >= 82 && part <= 87) {
+        let k = part - 82;
+        let pair = k / 2;
+        let s = side_of(k % 2 == 1);
+        let ph = phase + f32((pair + k) % 2) * PI;
+        let hip = vec3<f32>(s * 0.30, 0.62, 0.42 - 0.40 * f32(pair));
+        ps = about_y(ps, hip, -s * sin(ph) * 0.34 * alive);
+        ps = about_z(ps, hip, s * max(0.0, cos(ph)) * 0.24 * alive);
+        // The legs fold over the body of a dead one
+        ps = about_z(ps, hip, s * d * 1.1);
+    } else if (part == 88 || part == 89) {
+        let s = side_of(part == 89);
+        ps = turn(ps, vec3<f32>(s * 0.26, 0.86, 0.55), (sin(phase * 1.3 + s) * 0.24 - 0.10) * alive);
+    } else if (part == 90) {
+        ps = about_y(ps, vec3<f32>(0.0, 0.70, -0.40), sin(phase) * 0.09 * alive);
+        ps = turn(ps, vec3<f32>(0.0, 0.70, -0.40), sin(time * 1.9 + phase * 0.5) * 0.05 * alive);
+    } else if (part == 81) {
+        ps = about_y(ps, vec3<f32>(0.0, 0.80, 0.62), sin(time * 1.3 + phase * 0.4) * 0.16 * alive);
+        ps = turn(ps, vec3<f32>(0.0, 0.80, 0.62), sin(phase * 2.0) * 0.07 * alive);
+    }
+    ps.p.y = ps.p.y + abs(sin(phase)) * 0.04 * alive;
+    if (d > 0.001) {
+        ps = about_z(ps, vec3<f32>(0.0, 0.45, 0.0), d * 2.9);
+    }
+    return ps;
+}
+
+// Worm: parts 96..=98. The body sways from the ground up; the soil stays
+fn animate_worm(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32) -> Posed {
+    var ps = ps_in;
+    if (part == 98) {
+        return ps;
+    }
+    let top = vec3<f32>(0.0, 2.50, 0.95);
+    if (part == 97) {
+        let bite = 1.0 + (0.5 + 0.5 * sin(time * 5.0 + phase)) * 0.45 * alive;
+        ps.p.x = ps.p.x * bite;
+    }
+    let t = clamp(ps_in.p.y / top.y, 0.0, 1.15);
+    let wave = phase * 0.6 + time * 1.7;
+    ps.p.x = ps.p.x + (sin(wave - t * 2.4) * 0.34 * t * t) * alive;
+    ps.p.z = ps.p.z + (cos(wave * 0.8 - t * 2.0) * 0.26 * t * t) * alive;
+    ps.p.y = ps.p.y + sin(wave * 1.4) * 0.12 * t * alive;
+    if (d > 0.001) {
+        ps = turn(ps, vec3<f32>(0.0, 0.25, 0.0), d * 1.32 * min(t * 2.2, 1.0));
+    }
+    return ps;
+}
+
 fn animate_beast(part: i32, pos: vec3<f32>, nrm: vec3<f32>, anim: vec3<f32>, time: f32) -> Posed {
     let phase = anim.y;
     let d = anim.z;
@@ -190,6 +242,10 @@ fn animate_beast(part: i32, pos: vec3<f32>, nrm: vec3<f32>, anim: vec3<f32>, tim
         return animate_humanoid(part, ps, phase, d, alive, time);
     } else if (part < 64) {
         return animate_sentinel(part, ps, phase, d, alive, time);
+    } else if (part >= 96) {
+        return animate_worm(part, ps, phase, d, alive, time);
+    } else if (part >= 80) {
+        return animate_insect(part, ps, phase, d, alive, time);
     }
     return animate_walker(part, ps, phase, d, alive);
 }

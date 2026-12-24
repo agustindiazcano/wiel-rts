@@ -48,6 +48,11 @@ pub fn body(map: MapId, kind: ZombieKind) -> Body {
         Android => ([1.72, 0.07, 0.18], [1.05, 0.00, 1.38, 0.04, 0.28], [0.92, 0.20]),
         Juggernaut => ([1.70, 0.07, 0.17], [1.05, 0.00, 1.35, 0.04, 0.44], [0.90, 0.24]),
         Sentinel => ([1.72, 0.85, 0.38], [1.70, -0.45, 1.70, 0.50, 0.46], [1.15, 0.30]),
+        Scarab => ([0.70, 0.76, 0.24], [0.76, -0.80, 0.76, 0.30, 0.38], [0.45, 0.45]),
+        Mantis => ([1.02, 0.85, 0.25], [0.76, -0.90, 0.80, 0.45, 0.28], [0.55, 0.45]),
+        Worm => ([2.45, 0.95, 0.46], [0.60, 0.00, 1.95, 0.35, 0.46], [0.30, 0.50]),
+        Tyrant => ([1.46, 1.10, 0.32], [1.10, -0.55, 1.18, 0.62, 0.42], [0.72, 0.34]),
+        Queen => ([1.20, 0.98, 0.40], [0.90, -1.80, 0.86, 0.40, 0.46], [0.55, 0.50]),
         Walker => ([2.60, 1.95, 0.60], [2.62, -0.90, 2.62, 1.20, 0.85], [2.00, 1.40]),
     };
     Body { head, torso, legs }
@@ -106,9 +111,10 @@ pub fn aim_point(body: &Body, ground: Vec3, yaw: f32, scale: f32, zone: Zone) ->
 mod tests {
     use super::*;
 
-    const KINDS: [ZombieKind; 11] = [
+    const KINDS: [ZombieKind; 16] = [
         ZombieKind::Shambler, ZombieKind::Runner, ZombieKind::Brute, ZombieKind::Warrior, ZombieKind::Raptor, ZombieKind::Rex,
         ZombieKind::Squid, ZombieKind::Android, ZombieKind::Juggernaut, ZombieKind::Sentinel, ZombieKind::Walker,
+        ZombieKind::Scarab, ZombieKind::Mantis, ZombieKind::Worm, ZombieKind::Tyrant, ZombieKind::Queen,
     ];
 
     #[test]

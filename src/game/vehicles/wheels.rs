@@ -31,6 +31,10 @@ pub const BUS: Spec = Spec { name: "COLECTIVO", speed: 21.0, back: 5.0, turn: 0.
 /// On tracks: slow, and it turns almost on the spot.
 pub const DOZER: Spec = Spec { name: "BULLDOZER", speed: 8.0, back: 4.5, turn: 1.12, agility: 3.0, room: 4.4, body: (1.66, -2.45, 2.70), pick: (1.4, 2.8), seats: &[], helm: Vec3::new(0.0, 2.35, -0.32), ..WHEELS };
 
+pub const EARTHMOVER: Spec = Spec { name: "TOPADORA", speed: 10.0, back: 5.5, turn: 0.85, agility: 3.4, room: 6.0, body: (1.72, -2.6, 3.0), pick: (1.6, 3.2), helm: Vec3::new(0.0, 2.6, -0.4), ..WHEELS };
+pub const ROVER: Spec = Spec { name: "ROVER", speed: 29.0, agility: 7.0, body: (1.48, -2.5, 2.45), pick: (1.25, 2.8), helm: Vec3::new(0.4, 2.1, 0.6), ..WHEELS };
+pub const APC: Spec = Spec { name: "BLINDADO APC", speed: 21.0, back: 7.0, turn: 0.60, agility: 4.2, room: 6.6, body: (1.56, -4.0, 3.95), pick: (1.4, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.0, 2.45, 2.6), ..WHEELS };
+
 /// Fuel burnt per second at full throttle, as a part of the tank. Nobody runs out for now.
 pub(super) const BURN: f32 = 0.0;
 /// Vehicles taken from the street that stay where they were left. Then the farthest one goes.
@@ -46,6 +50,9 @@ impl VehicleKind {
             MeshId::Humvee => Self::Humvee,
             MeshId::CargoTruck | MeshId::BoxTruck => Self::Truck,
             MeshId::SchoolBus => Self::SchoolBus,
+            MeshId::Dozer => Self::Earthmover,
+            MeshId::Rover => Self::Rover,
+            MeshId::Apc => Self::Apc,
             MeshId::Bus | MeshId::FireTruck => Self::Bus,
             MeshId::Bulldozer => Self::Dozer,
             _ => return None,
@@ -102,6 +109,9 @@ fn tail_lamps(mesh: MeshId) -> (Vec3, Vec3) {
         MeshId::Sedan | MeshId::Taxi => (Vec3::new(0.70, 0.76, -2.28), Vec3::new(0.32, 0.12, 0.02)),
         MeshId::Ambulance => (Vec3::new(0.92, 0.75, -3.02), Vec3::new(0.20, 0.32, 0.02)),
         MeshId::Humvee => (Vec3::new(0.80, 0.80, -2.24), Vec3::new(0.19, 0.11, 0.02)),
+        MeshId::Dozer => (Vec3::new(0.95, 1.50, -2.70), Vec3::new(0.20, 0.12, 0.02)),
+        MeshId::Rover => (Vec3::new(0.62, 1.12, -2.50), Vec3::new(0.24, 0.10, 0.02)),
+        MeshId::Apc => (Vec3::new(1.02, 1.90, -3.98), Vec3::new(0.20, 0.14, 0.02)),
         MeshId::CargoTruck => (Vec3::new(1.00, 1.38, -3.92), Vec3::new(0.26, 0.14, 0.03)),
         MeshId::SchoolBus => (Vec3::new(0.98, 1.05, -4.84), Vec3::new(0.24, 0.24, 0.02)),
         MeshId::BoxTruck => (Vec3::new(0.92, 0.84, -3.92), Vec3::new(0.24, 0.24, 0.02)),
@@ -426,6 +436,15 @@ impl Vehicles {
         self.list.push(v);
     }
 
+    /// Leaves something with wheels standing at `at`.
+    pub fn leave(&mut self, mesh: MeshId, at: Vec2, yaw: f32) {
+        if let Some(kind) = VehicleKind::of(mesh) {
+            let mut v = Vehicle::new(kind, at, yaw);
+            v.look = (mesh, 1.0, [1.0; 4]);
+            self.list.push(v);
+        }
+    }
+
     pub fn has_wheels(&self) -> bool {
         self.list.iter().any(|v| v.kind.rolls())
     }
@@ -515,7 +534,9 @@ impl Vehicles {
             let hull = Aabb { min: Vec3::new(-half, 0.1, back), max: Vec3::new(half, v.roof(), front) };
             hull.enter_ray(turn * (origin - v.pos), turn * dir).filter(|&t| t < range)
         };
-        self.list.iter().filter(|v| v.kind.rolls()).filter_map(hit).min_by(f32::total_cmp)
+        // The guns on the roof of the carrier do not hit it.
+        let own = |v: &Vehicle| v.kind == VehicleKind::Apc && origin.y > v.pos.y + 2.3 && v.xz().distance_squared(Vec2::new(origin.x, origin.z)) < 12.0;
+        self.list.iter().filter(|v| v.kind.rolls() && !own(v)).filter_map(hit).min_by(f32::total_cmp)
     }
 }
 

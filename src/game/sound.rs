@@ -56,6 +56,7 @@ impl Sfx {
             Self::BeastAttack | Self::BeastDeath => (CREATURES, 0.55, 16.0, 0.10),
             Self::Boom => (BIG, 0.85, 45.0, 0.05),
             Self::Thunder => (BIG, 0.80, 70.0, 0.12),
+            Self::Plasma => (SHOTS, 0.50, 26.0, 0.05),
             Self::Click => (BIG, 0.25, 10.0, 0.0),
             Self::Blip => (BIG, 0.13, 10.0, 0.0),
         }
@@ -71,7 +72,7 @@ fn weapon_sound(weapon: WeaponKind) -> Option<Sfx> {
         // Continuous, see `Loop::Flame`.
         WeaponKind::Flamethrower => None,
         // See `gunshot`.
-        WeaponKind::Shotgun | WeaponKind::GrenadeLauncher | WeaponKind::MissileLauncher | WeaponKind::Revolver | WeaponKind::Sniper => None,
+        WeaponKind::Shotgun | WeaponKind::GrenadeLauncher | WeaponKind::MissileLauncher | WeaponKind::Revolver | WeaponKind::Sniper | WeaponKind::Gatling | WeaponKind::Plasma | WeaponKind::SmartGun => None,
     }
 }
 
@@ -90,8 +91,11 @@ fn voices(kind: ZombieKind, map: MapId) -> [Sfx; 3] {
 fn body_pitch(kind: ZombieKind) -> f32 {
     match kind {
         ZombieKind::Runner | ZombieKind::Raptor | ZombieKind::Sentinel => 1.25,
+        ZombieKind::Scarab => 1.6,
+        ZombieKind::Mantis => 1.15,
         ZombieKind::Brute | ZombieKind::Juggernaut | ZombieKind::Squid => 0.75,
-        ZombieKind::Rex | ZombieKind::Walker => 0.6,
+        ZombieKind::Rex | ZombieKind::Walker | ZombieKind::Worm | ZombieKind::Tyrant => 0.6,
+        ZombieKind::Queen => 0.45,
         _ => 1.0,
     }
 }
@@ -203,6 +207,9 @@ impl Soundscape {
             WeaponKind::Sniper => return self.play_as(Sfx::Rifle, muzzle, 1.9, 0.45),
             WeaponKind::GrenadeLauncher => return self.play_as(Sfx::Rifle, muzzle, 0.8, 0.38),
             WeaponKind::MissileLauncher => return self.play_as(Sfx::Dash, muzzle, 3.0, 0.45),
+            WeaponKind::Gatling => return self.play_as(Sfx::Smg, muzzle, 1.35, 0.72),
+            WeaponKind::SmartGun => return self.play_as(Sfx::M249, muzzle, 0.85, 1.22),
+            WeaponKind::Plasma => return self.play_as(Sfx::Plasma, muzzle, 1.0, 1.0),
             _ => {}
         }
         match weapon_sound(weapon) {
@@ -253,8 +260,8 @@ impl Game {
         let level = if paused { PAUSED } else { 1.0 };
         let map = self.world.map_id;
         for (l, on, gain) in [
-            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::WaterLab | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
-            (Loop::Hive, map == MapId::AlienHive, 0.45),
+            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::WaterLab | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Desert) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
+            (Loop::Hive, matches!(map, MapId::AlienHive | MapId::Terraformation), if map == MapId::AlienHive { 0.45 } else { 0.28 }),
             (Loop::City, map == MapId::NeonCity, 0.35),
             (Loop::Storm, map == MapId::Blackstorm, 0.15 + 0.30 * self.storm.storm),
         ] {
@@ -272,7 +279,9 @@ impl Game {
         // Dropship in its landing, bombers in the opening of BLACKSTORM.
         let lv2 = self.arrival.active;
         let (ship, thrust) = if lv2 { self.arrival.engine() } else { self.cinematic.engine() };
-        if let Some((ship, power)) = self.insertion.engine(sound.listener) {
+        if let Some((ship, power)) = self.touchdown.engine() {
+            sound.set_loop_at(Loop::Engine, ship, 1.6 * power * level, 55.0, 0.50);
+        } else if let Some((ship, power)) = self.insertion.engine(sound.listener) {
             // The chop of the blades: the same engine, slower.
             sound.set_loop_at(Loop::Engine, ship, 1.2 * power * level, 26.0, 0.62);
         } else if let Some((at, power, pitch)) = self.assault.engine(sound.listener) {

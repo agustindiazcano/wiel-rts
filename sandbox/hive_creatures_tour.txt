@@ -1,0 +1,26 @@
+# Creatures of TERRAFORMATION, each in its chamber.
+map terraformation
+gfx photoreal
+god on
+hud off
+skip
+wait 0.3
+hive a
+wait 0.6
+cam hostile scarab
+screenshot sandbox/out/hive_scarab.png
+cam hostile mantis
+screenshot sandbox/out/hive_mantis.png
+hive c
+wait 0.6
+cam hostile worm
+screenshot sandbox/out/hive_worm.png
+hive e
+wait 0.6
+cam hostile tyrant
+screenshot sandbox/out/hive_tyrant.png
+hive Q
+wait 0.6
+cam hostile queen
+screenshot sandbox/out/hive_queen.png
+quit

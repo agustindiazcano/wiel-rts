@@ -2,6 +2,25 @@
 
 > **Última actualización**: 2026-12-24 (ART)
 
+## RED MESA y TERRAFORMATION (2026-12-24, rama `feat/terraformation`)
+- `world/open.rs` arma los dos mapas. La vegetación se carga por bloques de 64 m alrededor de la cámara, hasta dos por cuadro; los objetos fijos están siempre en memoria y se dibujan según la distancia. `PLAN` es la planta de la colmena, en celdas de 8 m.
+- Lo construido vive en `World::built`, aparte de `World::props`. Los muebles de una sala se crean cuando el jugador entra y se borran cuando sale.
+- `build.rs` guarda las obras (`Works::list`). `Works::settle` rehace los choques y avisa a `Nav::touch`. Paredes y empalizadas frenan balas solo hasta 1,8 m, para que las torretas tiren por encima.
+- Enemigos: en estos mapas la primera oleada tarda 80 s y las demás 45 s. Quien no puede pasar golpea la estructura que lo frena (`ZombieManager::batter`). Los habitantes de la colmena no cuentan para las oleadas, y su cámara se vacía al alejarse y recuerda sus muertos (`nests.rs`).
+- Al morir la reina terminan las oleadas.
+- La nave grande queda apoyada y no se maneja: así se interpretó "la nave grande no la podemos cambiar".
+- Rendimiento, UHD 620, `--release`, 1280x720, `--novsync`, una corrida de 6 s por caso (`sandbox/bench_open_maps.txt`):
+
+| Mapa | TOASTER | PHOTOREAL | Otro caso en PHOTOREAL |
+|---|---|---|---|
+| WALL STREET (referencia) | 61,8 FPS | 52,1 FPS | |
+| RED MESA | 93,8 FPS | 57,1 FPS | 58,0 FPS con hasta 100 hostiles |
+| TERRAFORMATION | 77,5 FPS | 51,0 FPS | 44,3 FPS dentro de la colmena |
+
+- Pruebas: 171 pasan y falla por azar una de BIG CITY que ya fallaba antes (ver `PENDING.md`).
+- Al unir con `main` quedaron dos topadoras: la de TOWN (`VehicleKind::Dozer`) y la de los mapas con construcción (`VehicleKind::Earthmover`).
+- Siguiente paso: que el autor lo pruebe a mano.
+
 ## TOWN: edificios por dentro (2026-12-24, rama `feat/town`)
 - Mapa nuevo (`map town`), en la rama `feat/town`, que sale de `feat/reload-sniper` (921889c). Se trabajó en otra carpeta (`../wiel-rts-town`, `git worktree`) porque había otra sesión en esta.
 - 36 edificios donde se entra: 30 casas de 2 pisos, supermercado, comisaría y hospital de 2, un edificio de 4, el local de la estación de servicio y la hamburguesería (de 1 piso estos dos), más el techo de los surtidores. Todos con escalera a la azotea. Las marcas son inventadas.
