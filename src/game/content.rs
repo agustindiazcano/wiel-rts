@@ -30,6 +30,12 @@ pub enum CreatureId {
     Walker,
     Infected,
     Xenomorph,
+    Scarab,
+    Mantis,
+    HiveQueen,
+    SandWorm,
+    Tyrant,
+    BuilderDroid,
 }
 
 impl From<CreatureId> for CreatureIndex {
@@ -42,7 +48,7 @@ const fn creature(label: &'static str, rig: usize, near: MeshId, far: MeshId) ->
     Creature { label, rig, near: MeshIndex(near as usize), far: MeshIndex(far as usize) }
 }
 
-const CREATURES: [Creature; 9] = [
+const CREATURES: [Creature; 15] = [
     creature("raptor", BEAST, MeshId::Raptor, MeshId::Raptor),
     creature("rex", BEAST, MeshId::Rex, MeshId::Rex),
     creature("squid", BEAST, MeshId::Squid, MeshId::Squid),
@@ -52,6 +58,12 @@ const CREATURES: [Creature; 9] = [
     creature("walker", BEAST, MeshId::Walker, MeshId::Walker),
     creature("infected", INFECTED, MeshId::ZombieUnified, MeshId::ZombieLod),
     creature("xenomorph", XENO, MeshId::XenomorphUnified, MeshId::XenomorphLod),
+    creature("scarab", BEAST, MeshId::Scarab, MeshId::Scarab),
+    creature("mantis", BEAST, MeshId::Mantis, MeshId::Mantis),
+    creature("queen", BEAST, MeshId::HiveQueen, MeshId::HiveQueen),
+    creature("worm", BEAST, MeshId::SandWorm, MeshId::SandWorm),
+    creature("tyrant", BEAST, MeshId::Tyrant, MeshId::Tyrant),
+    creature("builder", BEAST, MeshId::BuilderDroid, MeshId::BuilderDroid),
 ];
 
 /// Textured characters, in the order of `CHARACTERS`.

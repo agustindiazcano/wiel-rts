@@ -3,8 +3,10 @@ pub mod arrival;
 pub mod assault;
 pub mod ballistics;
 pub mod blackstorm;
+pub mod build;
 pub mod cinematic;
 pub mod civilians;
+pub mod crew;
 pub mod crowd;
 pub mod traffic;
 pub mod console;
@@ -24,7 +26,9 @@ pub mod menu;
 pub mod models;
 pub mod munitions;
 pub mod nav;
+pub mod nests;
 pub mod ordnance;
+mod outpost;
 pub mod player;
 pub mod shop;
 pub mod soldier;
@@ -33,6 +37,7 @@ pub mod sound;
 mod terrain_tests;
 pub mod sea_route;
 pub mod targeting;
+pub mod touchdown;
 pub mod track;
 pub mod vehicles;
 pub mod weapons;
@@ -87,6 +92,7 @@ enum Victim {
     Ally(usize),
     Civilian(usize),
     Passerby(usize),
+    Hand(usize),
 }
 
 /// How far people run from a shot.
@@ -154,6 +160,18 @@ pub struct Game {
     /// Aircraft that the anti-aircraft guns see.
     air_targets: Vec<Vec3>,
     pub vehicles: Vehicles,
+    /// Construction, its workers and the hive of the open maps.
+    pub works: build::Works,
+    pub crew: crew::Crew,
+    pub nests: nests::Nests,
+    /// Opening of TERRAFORMATION.
+    pub touchdown: touchdown::Touchdown,
+    /// Left button, held back from the weapon while something is being placed.
+    build_hold: Option<bool>,
+    /// Bulldozers of the map, and seconds until the idle ones look for work again.
+    dozers: Vec<Vec2>,
+    dozer_timer: f32,
+    service_timer: f32,
     pub gear: Gear,
     pub targeting: targeting::Targeting,
     /// Opening of LV-2, from the mothership to the refinery.
@@ -264,6 +282,14 @@ impl Game {
             cinematic: DropshipCinematic::new(),
             insertion: Insertion::new(),
             vehicles: Vehicles::default(),
+            works: build::Works::default(),
+            crew: crew::Crew::default(),
+            nests: nests::Nests::default(),
+            touchdown: touchdown::Touchdown::default(),
+            build_hold: None,
+            dozers: Vec::with_capacity(8),
+            dozer_timer: 0.0,
+            service_timer: 0.0,
             gear: Gear::default(),
             targeting: targeting::Targeting::default(),
             jets: Jets::default(),
@@ -310,7 +336,7 @@ impl Game {
 
     /// Any scripted sequence (dropship insertion or Operation Blackstorm) is playing.
     pub fn cinematic_active(&self) -> bool {
-        self.cinematic.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active
+        self.cinematic.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.touchdown.active
     }
 
     pub fn map_id(&self) -> MapId {
@@ -330,6 +356,8 @@ impl Game {
             MapId::WaterLab => crate::game::models::GroundProfile::WaterLab,
             MapId::WallStreet => crate::game::models::GroundProfile::WallStreet,
             MapId::BigCity => crate::game::models::GroundProfile::BigCity,
+            MapId::Desert => crate::game::models::GroundProfile::Desert,
+            MapId::Terraformation => crate::game::models::GroundProfile::Planet,
             _ => crate::game::models::GroundProfile::Rolling,
         });
         let nocturnal = |m: MapId| matches!(m, MapId::NeonCity | MapId::Fortress);
@@ -354,6 +382,8 @@ impl Game {
             // The skyline over the roofs
             MapId::WallStreet => 400.0,
             MapId::BigCity => 1300.0,
+            MapId::Desert => 1000.0,
+            MapId::Terraformation => 760.0,
             _ => 220.0,
         };
         self.camera.command_reach = match map {
@@ -372,6 +402,10 @@ impl Game {
         if Insertion::serves(map) {
             self.allies.reset();
             self.insertion.start(map);
+        }
+        if map == MapId::Terraformation {
+            self.allies.reset();
+            self.touchdown.start();
         }
         if map == MapId::Blackstorm {
             self.storm.start();
@@ -452,7 +486,7 @@ impl Game {
     /// Stops the battle and opens the map editor. Returns `false` during a cinematic and in BIG
     /// CITY, whose objects come and go and have no fixed number to save their changes under.
     pub fn enter_editor(&mut self) -> bool {
-        if self.cinematic_active() || self.world.city.is_some() {
+        if self.cinematic_active() || self.world.city.is_some() || self.world.open.is_some() {
             return false;
         }
         if !self.editor.active {
@@ -631,6 +665,7 @@ impl Game {
             self.player.position = if self.lab.wet() { Vec2::new(0.0, 6.0) } else { Vec2::new(0.0, 25.0) };
             self.player.yaw = std::f32::consts::PI;
         }
+        self.begin_outpost();
         self.last_wave = self.zombies.wave;
         self.muzzle_light_timer = 0.0;
         self.camera.follow_target(self.player.world_pos(), 1.0);
@@ -656,6 +691,11 @@ impl Game {
             ZombieKind::Sentinel => (30, 24),
             ZombieKind::Walker => (260, 200),
             ZombieKind::Soldier => (20, 16),
+            ZombieKind::Scarab => (12, 10),
+            ZombieKind::Mantis => (42, 34),
+            ZombieKind::Worm => (90, 70),
+            ZombieKind::Tyrant => (230, 180),
+            ZombieKind::Queen => (1500, 1200),
         }
     }
 
@@ -716,7 +756,7 @@ impl Game {
                     if self.enter_editor() {
                         self.menu.open = false;
                     } else {
-                        self.menu.warning = if self.world.city.is_some() { "THE EDITOR DOES NOT WORK IN BIG CITY: ITS BLOCKS LOAD AS YOU MOVE" } else { "SKIP THE CINEMATIC BEFORE EDITING" };
+                        self.menu.warning = if self.world.city.is_some() { "THE EDITOR DOES NOT WORK IN BIG CITY: ITS BLOCKS LOAD AS YOU MOVE" } else if self.world.open.is_some() { "HERE YOU BUILD DURING THE BATTLE: PRESS K" } else { "SKIP THE CINEMATIC BEFORE EDITING" };
                     }
                 }
                 MenuAction::Restart if self.editor.active => self.leave_editor(),
@@ -840,12 +880,15 @@ impl Game {
         }
 
         // Dropship insertion cinematic (SPACE / ENTER skips)
-        if self.cinematic.active || self.arrival.active || self.insertion.active {
+        if self.cinematic.active || self.arrival.active || self.insertion.active || self.touchdown.active {
             let skip = self.input.is_key_just_pressed(KeyCode::Space)
                 || self.input.is_key_just_pressed(KeyCode::Enter)
                 || std::mem::take(&mut self.pending_skip);
             self.elapsed += dt;
-            let event = if self.arrival.active {
+            let big = self.touchdown.active;
+            let event = if big {
+                self.touchdown.update(dt, skip, &mut self.camera, &mut self.effects, &mut self.ordnance)
+            } else if self.arrival.active {
                 self.civilians.update(dt, &self.world, &mut self.nav, self.player.position);
                 self.arrival.update(dt, skip, &mut self.camera, &mut self.effects)
             } else if self.insertion.active {
@@ -855,11 +898,12 @@ impl Game {
             };
             let by_air = Insertion::serves(self.world.map_id);
             match event {
+                CinematicEvent::Deploy if big => self.disembark(),
                 CinematicEvent::Deploy if by_air => self.deploy_from_helicopters(),
                 CinematicEvent::Deploy => self.deploy_marines(),
                 CinematicEvent::Finished => {
                     if self.allies.count() == 0 {
-                        if by_air { self.deploy_from_helicopters() } else { self.deploy_marines() }
+                        if big { self.disembark() } else if by_air { self.deploy_from_helicopters() } else { self.deploy_marines() }
                     }
                     for ally in &mut self.allies.allies {
                         ally.order_pos = None;
@@ -898,6 +942,7 @@ impl Game {
         self.elapsed += dt;
         self.muzzle_light_timer = (self.muzzle_light_timer - dt).max(0.0);
 
+        self.update_building(dt);
         // Camera controls depending on active CameraMode
         if self.camera.is_fps() {
             let look = if self.input.raw_mouse_delta.length_squared() > 1e-6 {
@@ -1083,6 +1128,7 @@ impl Game {
         }
         self.drones.update(dt, self.player.world_pos(), self.player.yaw, &self.zombies, &self.world, &mut self.nav, &mut self.ally_shots_buf, &mut self.effects);
         self.assault.support(dt, &self.zombies, &self.world, &mut self.ally_shots_buf);
+        self.update_outpost(dt);
         for i in 0..self.drones.launched.len() {
             self.sound.play(Sfx::Dash, self.drones.launched[i]);
         }
@@ -1125,6 +1171,19 @@ impl Game {
                     self.effects.spawn_human_blood(at, Vec2::Y, died);
                     if died {
                         self.sound.play(Sfx::Hurt, at);
+                    }
+                }
+                Victim::Hand(k) => {
+                    let (p, droid) = (self.crew.list[k].pos, self.crew.list[k].job == crew::Job::Android);
+                    let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 1.1, p.y);
+                    let died = self.crew.hurt(k, bite.damage);
+                    if droid {
+                        self.effects.spawn_sparks(at, Vec2::Y, 6);
+                    } else {
+                        self.effects.spawn_human_blood(at, Vec2::Y, died);
+                    }
+                    if died {
+                        self.sound.play(if droid { Sfx::HitMetal } else { Sfx::Hurt }, at);
                     }
                 }
                 Victim::Passerby(k) => {
@@ -1196,6 +1255,9 @@ impl Game {
         self.camera.sight_fov = self.player.sight_fov();
         self.camera.update(dt);
         self.place_body_camera();
+        if let Some(held) = self.build_hold.take() {
+            self.input.left_down = held;
+        }
 
         self.input.end_frame();
     }
@@ -1206,13 +1268,14 @@ impl Game {
         self.friends.clear();
         self.zombies.for_each_alive(|p, moving| self.contacts.push((p - at, moving)));
         self.friends.extend(self.allies.allies.iter().filter(|a| a.is_up()).map(|a| a.pos - at));
+        self.friends.extend(self.crew.list.iter().filter(|h| h.alive() && h.pos.distance_squared(at) < 6400.0).map(|h| h.pos - at));
         self.friends.extend(self.civilians.list.iter().filter(|c| c.exposed()).map(|c| c.pos - at));
         self.friends.extend(self.drones.positions().map(|p| Vec2::new(p.x, p.z) - at));
     }
 
     pub fn render(&mut self, renderer: &mut Renderer) -> RenderStats {
         // Shadows and light follow what the opening shows, far from the player.
-        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.arrival.active || self.assault.active || self.gear.camera.is_some()) {
+        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.arrival.active || self.assault.active || self.touchdown.active || self.gear.camera.is_some()) {
             look
         } else if self.camera.is_command() { self.camera.target } else { self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0) };
         let eye = self.camera.eye_position();
@@ -1241,6 +1304,7 @@ impl Game {
             let night = self.menu.time_of_day == TimeOfDay::Night;
             self.world_changed |= city.stream(&bigcity::View { eye, focus: target, player: self.player.position, push: push + 110.0 * (1.0 - lens), lens, frustum, night });
         }
+        self.grow_plants(eye);
         if std::mem::take(&mut self.world_changed) | std::mem::take(&mut self.editor.redraw) {
             renderer.invalidate_static_shadows();
         }
@@ -1266,7 +1330,9 @@ impl Game {
             muzzle_intensity,
         );
         // From above, the warehouse opens like a doll's house when the view is inside it.
-        self.world.roof_hidden = self.world.map_id == MapId::Refinery && self.camera.cinematic.is_none() && !self.camera.is_fps() && refinery::inside(Vec2::new(target.x, target.z));
+        let over = Vec2::new(target.x, target.z);
+        let covered = refinery::inside(over) && self.world.map_id == MapId::Refinery || self.world.in_hive(over) || self.world.built.inside.is_some();
+        self.world.roof_hidden = covered && self.camera.cinematic.is_none() && !self.camera.is_fps();
         self.world.render(renderer, self.elapsed);
         if self.world.map_id == MapId::AlienHive {
             self.cinematic.render(renderer);
@@ -1276,7 +1342,7 @@ impl Game {
         }
         self.lab.render(renderer);
         self.insertion.render(renderer);
-        self.vehicles.render(renderer);
+        self.render_outpost(renderer);
         self.traffic.render(renderer, self.camera.eye_position());
         self.crowd.render(renderer);
         if !self.assault.active {
@@ -1292,7 +1358,7 @@ impl Game {
         self.drones.render(renderer);
         self.civilians.render(renderer);
         self.render_lights(renderer, lit);
-        if !self.assault.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && !self.insertion.player_hidden() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+        if !self.assault.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && !self.insertion.player_hidden() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             self.player.render(renderer, &self.camera);
         }
         if self.camera.is_command() && self.player_selected && self.player.alive {
@@ -1315,7 +1381,7 @@ impl Game {
             if self.player.scoped() && self.player.alive && self.camera.is_fps() && self.gear.camera.is_none() && !(self.menu.open || self.shop.open || self.cinematic_active()) {
                 hud::scope(renderer, (self.screen_w / self.screen_h).max(0.5), self.player.far_zoom);
             }
-            if !self.arrival.active && !self.assault.active {
+            if !self.arrival.active && !self.assault.active && !self.touchdown.active {
                 self.effects.submit_hud(
                     renderer,
                     &self.camera,
@@ -1344,6 +1410,7 @@ impl Game {
             }
             if !(self.menu.open || self.shop.open || self.cinematic_active()) {
                 self.render_targets(renderer);
+                self.render_outpost_hud(renderer);
                 self.render_gear_hud(renderer);
             }
             if !(self.menu.open || self.shop.open || self.cinematic_active()) {
@@ -1650,6 +1717,10 @@ impl Game {
         for (i, c) in self.civilians.list.iter().enumerate().filter(|(_, c)| c.exposed()) {
             self.prey.push(Prey { pos: c.pos, radius: civilians::RADIUS, exposure: 1.0 });
             self.victims.push(Victim::Civilian(i));
+        }
+        for (i, h) in self.crew.list.iter().enumerate().filter(|(_, h)| h.alive() && h.pos.distance_squared(self.player.position) < 140.0 * 140.0) {
+            self.prey.push(Prey { pos: h.pos, radius: crew::RADIUS, exposure: 1.0 });
+            self.victims.push(Victim::Hand(i));
         }
         // Only a few: each one costs a field of paths.
         for (i, pos) in self.crowd.exposed(self.player.position, 30.0).take(8) {
@@ -2433,6 +2504,13 @@ impl Game {
             draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8 * lb]);
             return;
         }
+        if self.touchdown.active {
+            renderer.submit_hud_rect(0.0, 0.0, 1.0, 0.11, [0.0, 0.0, 0.0, 1.0]);
+            renderer.submit_hud_rect(0.0, 0.89, 1.0, 0.11, [0.0, 0.0, 0.0, 1.0]);
+            draw_text_centered(renderer, "TERRAFORMATION - THE LANDING", 0.5, 0.92, 0.0105, 0.026, [0.62, 0.90, 1.0, 1.0]);
+            draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8]);
+            return;
+        }
         let lb = self.arrival.letterbox();
         if self.arrival.active {
             renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.0, 0.0, 0.0, self.arrival.fade()]);
@@ -2516,7 +2594,7 @@ impl Game {
                 0.016,
                 [0.62, 0.84, 0.98, 0.9],
             );
-        } else if self.allies.count() > 0 && self.vehicles.driving.is_none() {
+        } else if self.allies.count() > 0 && self.vehicles.driving.is_none() && !self.works.active {
             draw_text_centered(
                 renderer,
                 "CTRL+DRAG SELECT   ENTER CONTROL   RMB MOVE   F1 ALL   F2 NONE   G REGROUP",

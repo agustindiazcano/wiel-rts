@@ -91,8 +91,11 @@ fn voices(kind: ZombieKind, map: MapId) -> [Sfx; 3] {
 fn body_pitch(kind: ZombieKind) -> f32 {
     match kind {
         ZombieKind::Runner | ZombieKind::Raptor | ZombieKind::Sentinel => 1.25,
+        ZombieKind::Scarab => 1.6,
+        ZombieKind::Mantis => 1.15,
         ZombieKind::Brute | ZombieKind::Juggernaut | ZombieKind::Squid => 0.75,
-        ZombieKind::Rex | ZombieKind::Walker => 0.6,
+        ZombieKind::Rex | ZombieKind::Walker | ZombieKind::Worm | ZombieKind::Tyrant => 0.6,
+        ZombieKind::Queen => 0.45,
         _ => 1.0,
     }
 }
@@ -257,8 +260,8 @@ impl Game {
         let level = if paused { PAUSED } else { 1.0 };
         let map = self.world.map_id;
         for (l, on, gain) in [
-            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::WaterLab | MapId::WallStreet | MapId::BigCity) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
-            (Loop::Hive, map == MapId::AlienHive, 0.45),
+            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::WaterLab | MapId::WallStreet | MapId::BigCity | MapId::Desert) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
+            (Loop::Hive, matches!(map, MapId::AlienHive | MapId::Terraformation), if map == MapId::AlienHive { 0.45 } else { 0.28 }),
             (Loop::City, map == MapId::NeonCity, 0.35),
             (Loop::Storm, map == MapId::Blackstorm, 0.15 + 0.30 * self.storm.storm),
         ] {
@@ -275,7 +278,9 @@ impl Game {
         // Dropship in its landing, bombers in the opening of BLACKSTORM.
         let lv2 = self.arrival.active;
         let (ship, thrust) = if lv2 { self.arrival.engine() } else { self.cinematic.engine() };
-        if let Some((ship, power)) = self.insertion.engine(sound.listener) {
+        if let Some((ship, power)) = self.touchdown.engine() {
+            sound.set_loop_at(Loop::Engine, ship, 1.6 * power * level, 55.0, 0.50);
+        } else if let Some((ship, power)) = self.insertion.engine(sound.listener) {
             // The chop of the blades: the same engine, slower.
             sound.set_loop_at(Loop::Engine, ship, 1.2 * power * level, 26.0, 0.62);
         } else if let Some((at, power, pitch)) = self.assault.engine(sound.listener) {

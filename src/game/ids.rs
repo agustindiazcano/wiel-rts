@@ -29,6 +29,10 @@ pub enum MapId {
     WallStreet = 11,
     /// Large city that is put together by blocks around the player.
     BigCity = 12,
+    /// Large desert with a camp to build up, a ghost town and waves.
+    Desert = 13,
+    /// Alien planet: a colony, a refinery and the hive.
+    Terraformation = 14,
 }
 
 impl MapId {
@@ -45,8 +49,15 @@ impl MapId {
             Self::Antarctica => Self::Fortress,
             Self::Fortress => Self::WallStreet,
             Self::WallStreet => Self::BigCity,
-            Self::BigCity | Self::PhysicsLab | Self::WaterLab => Self::EarthOutpost,
+            Self::BigCity => Self::Desert,
+            Self::Desert => Self::Terraformation,
+            Self::Terraformation | Self::PhysicsLab | Self::WaterLab => Self::EarthOutpost,
         }
+    }
+
+    /// Large maps with construction, that draw and fill in what is around the player.
+    pub fn is_open(self) -> bool {
+        matches!(self, Self::Desert | Self::Terraformation)
     }
 
     pub fn label(self) -> &'static str {
@@ -64,6 +75,8 @@ impl MapId {
             Self::WaterLab => "WATER LAB",
             Self::WallStreet => "WALL STREET",
             Self::BigCity => "BIG CITY",
+            Self::Desert => "RED MESA",
+            Self::Terraformation => "TERRAFORMATION",
         }
     }
 }
@@ -324,7 +337,81 @@ pub enum MeshId {
     GatlingBarrels = 230,
     WeaponPlasma = 231,
     WeaponSmart = 232,
-    COUNT = 233,
+    // What can be built, machines, desert, planet and its creatures.
+    ConcreteWall = 233,
+    AlloyWall = 234,
+    Palisade = 235,
+    EnergyFence = 236,
+    LaserWire = 237,
+    GateFrame = 238,
+    GateFrameAlloy = 239,
+    GateLeaf = 240,
+    GateLeafAlloy = 241,
+    MastTower = 242,
+    TurretBase = 243,
+    TurretBaseAlloy = 244,
+    GunHead = 245,
+    GunHeadAlloy = 246,
+    CannonHead = 247,
+    RailHead = 248,
+    FlameHead = 249,
+    TeslaHead = 250,
+    MissileHead = 251,
+    MissileHeadAlloy = 252,
+    FloodLamp = 253,
+    FloodLampAlloy = 254,
+    Mines = 255,
+    MinesAlloy = 256,
+    Generator = 257,
+    Reactor = 258,
+    BunkerSmall = 259,
+    BunkerLarge = 260,
+    BunkerRoofSmall = 261,
+    BunkerRoofLarge = 262,
+    ModuleSmall = 263,
+    ModuleLarge = 264,
+    ModuleRoofSmall = 265,
+    ModuleRoofLarge = 266,
+    AdobeSmall = 267,
+    AdobeLarge = 268,
+    AdobeRoofSmall = 269,
+    AdobeRoofLarge = 270,
+    Bunk = 271,
+    Shelf = 272,
+    MapTable = 273,
+    ScreenDesk = 274,
+    MedBed = 275,
+    GunRack = 276,
+    Dozer = 277,
+    Rover = 278,
+    Apc = 279,
+    ApcTurret = 280,
+    Lander = 281,
+    LanderRamp = 282,
+    Mesa = 283,
+    Butte = 284,
+    RockArch = 285,
+    Boulder = 286,
+    Saguaro = 287,
+    Sagebrush = 288,
+    Yucca = 289,
+    Highway = 290,
+    WaterTower = 291,
+    Windmill = 292,
+    GasStation = 293,
+    CapTree = 294,
+    Frond = 295,
+    Crystal = 296,
+    HiveBlock = 297,
+    HiveRoof = 298,
+    HiveMouth = 299,
+    Scarab = 300,
+    Mantis = 301,
+    HiveQueen = 302,
+    SandWorm = 303,
+    Tyrant = 304,
+    BuilderDroid = 305,
+    COUNT = 306,
 }
 
 impl MeshId {

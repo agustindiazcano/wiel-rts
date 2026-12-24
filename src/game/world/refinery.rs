@@ -33,13 +33,26 @@ pub fn inside(p: Vec2) -> bool {
     d.x < HALL.0 && d.y < HALL.1
 }
 
-struct Set {
-    props: Vec<StaticProp>,
+pub(super) struct Set {
+    pub(super) props: Vec<StaticProp>,
 }
 
 impl Set {
+    pub(super) fn with_capacity(most: usize) -> Self {
+        Self { props: Vec::with_capacity(most) }
+    }
+
+    /// Something that can be driven away: the box goes with it.
+    pub(super) fn vehicle(&mut self, mesh: MeshId, p: Vec2, yaw: f32, tint: [f32; 3], size: Vec3) {
+        let half = if yaw.sin().abs() > 0.7 { Vec3::new(size.z, 0.0, size.x) } else { Vec3::new(size.x, 0.0, size.z) } * 0.5;
+        let prop = self.at(mesh, p, yaw, tint, size.y * 0.5, size.length() * 0.55);
+        let at = prop.transform.position;
+        prop.collider = Some(Aabb { min: at - half, max: at + half + Vec3::Y * size.y });
+        prop.blocks_bullets = true;
+    }
+
     /// Model standing at `pos`, culled by a sphere of `radius` around its middle at `mid` meters.
-    fn put(&mut self, mesh: MeshId, pos: Vec3, yaw: f32, tint: [f32; 3], mid: f32, radius: f32) -> &mut StaticProp {
+    pub(super) fn put(&mut self, mesh: MeshId, pos: Vec3, yaw: f32, tint: [f32; 3], mid: f32, radius: f32) -> &mut StaticProp {
         let rotation = Quat::from_rotation_y(yaw);
         let color = [tint[0], tint[1], tint[2], 1.0];
         self.props.push(StaticProp {
@@ -57,28 +70,28 @@ impl Set {
         self.props.last_mut().expect("just pushed")
     }
 
-    fn at(&mut self, mesh: MeshId, p: Vec2, yaw: f32, tint: [f32; 3], mid: f32, radius: f32) -> &mut StaticProp {
+    pub(super) fn at(&mut self, mesh: MeshId, p: Vec2, yaw: f32, tint: [f32; 3], mid: f32, radius: f32) -> &mut StaticProp {
         self.put(mesh, Vec3::new(p.x, terrain_height(p.x, p.y), p.y), yaw, tint, mid, radius)
     }
 
     /// Obstacle without a model: `size` is (x, height, z).
-    fn block(&mut self, p: Vec2, size: Vec3) {
+    pub(super) fn block(&mut self, p: Vec2, size: Vec3) {
         let half = Vec3::new(size.x * 0.5, 0.0, size.z * 0.5);
-        let c = Vec3::new(p.x, 0.0, p.y);
+        let c = Vec3::new(p.x, terrain_height(p.x, p.y), p.y);
         let prop = self.at(MeshId::Box, p, 0.0, [1.0; 3], 0.0, 0.0);
         prop.transform.scale = Vec3::ZERO;
         prop.blocks_bullets = true;
         prop.collider = Some(Aabb { min: c - half, max: c + half + Vec3::Y * size.y });
     }
 
-    fn solid(&mut self, mesh: MeshId, p: Vec2, yaw: f32, tint: [f32; 3], size: Vec3) {
+    pub(super) fn solid(&mut self, mesh: MeshId, p: Vec2, yaw: f32, tint: [f32; 3], size: Vec3) {
         let turned = yaw.sin().abs() > 0.7;
         let size = if turned { Vec3::new(size.z, size.y, size.x) } else { size };
         self.at(mesh, p, yaw, tint, size.y * 0.5, size.length() * 0.55 + 0.4);
         self.block(p, size);
     }
 
-    fn container(&mut self, p: Vec2, yaw: f32, tint: [f32; 3], levels: usize) {
+    pub(super) fn container(&mut self, p: Vec2, yaw: f32, tint: [f32; 3], levels: usize) {
         for k in 0..levels {
             let y = terrain_height(p.x, p.y) + 2.6 * k as f32;
             self.put(MeshId::Container, Vec3::new(p.x, y, p.y), yaw + if k % 2 == 1 { std::f32::consts::PI } else { 0.0 }, if k == 0 { tint } else { [0.80, 0.83, 0.84] }, 1.3, 3.7);
@@ -91,7 +104,7 @@ impl Set {
 
 pub(super) fn generate() -> World {
     let mut rng = StdRng::seed_from_u64(0x0150_7EF1);
-    let mut s = Set { props: Vec::with_capacity(420) };
+    let mut s = Set::with_capacity(420);
     let quarter = std::f32::consts::FRAC_PI_2;
     let half = std::f32::consts::PI;
     let (red, blue, green, sand, gray) = ([0.95, 0.30, 0.20], [0.26, 0.50, 0.85], [0.36, 0.66, 0.42], [1.0, 0.78, 0.45], [0.85, 0.88, 0.90]);

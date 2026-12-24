@@ -33,7 +33,7 @@ use crate::game::Game;
 pub const HELP: &str = "\
 commands (one per line, '#' comments):
   help                         this list
-  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|lab|waterlab  switch map (lv426/blackstorm play a cinematic)
+  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|desert|terraformation|lab|waterlab  switch map (some play a cinematic)
   lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | info   labs
   lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
   gfx toaster|photoreal        graphics mode
@@ -41,7 +41,7 @@ commands (one per line, '#' comments):
   cam tactical|fps             camera mode
   cam prop crate|spire|egg|tree|sandbag|barrel|ruinwall N   frame map prop N (zero-based)
   cam person N                 frame somebody of BIG CITY
-  cam hostile N                frame live hostile N (zero-based)
+  cam hostile N|KIND           frame live hostile N (zero-based), or the first scarab|mantis|worm|tyrant|queen
   cam pose EX EY EZ TX TY TZ   lock camera at eye E looking at T
   cam lens FOV_DEG NEAR        field of view and near plane (default 45 0.5)
   cam orbit YAW PITCH DIST     tactical orbit (radians, meters)
@@ -67,6 +67,10 @@ commands (one per line, '#' comments):
   tp X Z                       teleport the player
   cross X Z                    the player runs to a point through the streets
   city [detail 0-2|auto]       BIG CITY: blocks and memory in use, longest time spent loading; force one version of the buildings
+  build on|off                 construction mode of the open maps
+  build ROLE X Z [Q] [done]    place a structure turned Q quarters, finished with done
+  hive M|a..g|Q                teleport to the mouth, a nest or the queen of TERRAFORMATION
+  wave | outpost               call the next wave | state of the camp and the hive
   gold N | weapon 1-13         economy / unlock + equip weapon
   outfit marine|officer|scientist|scientist2|worker   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
@@ -413,9 +417,11 @@ impl DebugConsole {
                 Some("fortress" | "island") => game.switch_map(MapId::Fortress),
                 Some("wallstreet" | "wall") => game.switch_map(MapId::WallStreet),
                 Some("bigcity") => game.switch_map(MapId::BigCity),
+                Some("desert" | "redmesa") => game.switch_map(MapId::Desert),
+                Some("terraformation" | "planet") => game.switch_map(MapId::Terraformation),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|lab|waterlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|desert|terraformation|lab|waterlab"),
             },
             "gfx" => match parts.get(1).copied() {
                 Some("toaster") => game.menu.graphics_mode = GraphicsMode::Toaster,
@@ -468,7 +474,7 @@ impl DebugConsole {
                     None => println!("[console] nobody there"),
                 },
                 Some("hostile") => {
-                    match parts.get(2).and_then(|v| v.parse().ok()).and_then(|i| game.zombies.portrait(i)) {
+                    match parts.get(2).and_then(|v| v.parse().ok().or_else(|| game.zombies.living_of(v))).and_then(|i| game.zombies.portrait(i)) {
                         Some(pose) => game.camera.cinematic = Some(pose),
                         None => println!("[console] no such hostile"),
                     }
@@ -735,6 +741,34 @@ impl DebugConsole {
                     game.allies.spawn_near(role.unwrap_or(Role::ALL[game.allies.allies.len() % 4]), game.player.position, &game.world);
                 }
             }
+            "build" => {
+                // build ROLE X Z [QUARTER] [done] | build on|off
+                let role = crate::game::build::Role::ALL.into_iter().find(|r| parts.get(1).is_some_and(|p| format!("{r:?}").eq_ignore_ascii_case(p)));
+                match (parts.get(1).copied(), role, num(2), num(3)) {
+                    (Some("on" | "off"), ..) => game.works.active = game.works.allowed && parts[1] == "on",
+                    (_, Some(role), Some(x), Some(z)) => {
+                        let done = parts.last() == Some(&"done");
+                        if !game.build_at(role, Vec2::new(x, z), num(4).unwrap_or(0.0) as u8, done) {
+                            println!("[console] nothing can be built on this map");
+                        }
+                    }
+                    _ => println!("[console] build on|off | build wall|fence|wire|gate|tower|gun|cannon|flame|missile|lamp|mine|bunker|barracks|armory|infirmary|power X Z [QUARTER] [done]"),
+                }
+            }
+            "hive" => {
+                // The player walks into a chamber of the hive: M mouth, a-g nests, Q queen.
+                let mark = parts.get(1).and_then(|p| p.bytes().next()).unwrap_or(b'M');
+                game.player.position = crate::game::world::open::hive_mark(mark);
+                println!("[console] at {:?}", game.player.position);
+            }
+            "wave" => {
+                let called = game.zombies.call_wave();
+                println!("[console] wave {}: {}", game.zombies.wave + 1, if called { "called" } else { "not now" });
+            }
+            "outpost" => println!(
+                "[console] structures={} unfinished={} workers={} hive={} countdown={:?}",
+                game.works.list.len(), game.works.list.iter().filter(|s| !s.done()).count(), game.crew.workers(), game.nests.left(&game.zombies), game.zombies.countdown()
+            ),
             "mouse" => {
                 // Cursor in 0..1 of the screen, and which button is held.
                 if let (Some(x), Some(y)) = (num(1), num(2)) {
