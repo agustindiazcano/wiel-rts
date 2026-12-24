@@ -40,7 +40,8 @@
 | Recargar | `R` |
 | Granada de mano | `G` (sin soldados elegidos) |
 | Golpe con cuchillo, que empuja | `F` (en primera persona, sin soldados elegidos) |
-| Elegir arma | `1` a `8` |
+| Elegir arma | `1` a `9` y `0` |
+| Cambiar entre los dos zooms (fusil de francotirador, con la mira puesta) | Rueda del mouse o `E` |
 | Tienda | `B` o `Tab` |
 | Volver a empezar al morir | `R` o `Enter` |
 
@@ -54,6 +55,8 @@
 | `6` | Escopeta (9 perdigones, de cerca) | 160 |
 | `7` | Lanzagranadas (6 tiros, explota al tocar) | 420 |
 | `8` | Lanzamisiles (1 tiro, sigue al enemigo que tiene delante) | 650 |
+| `9` | Revólver (6 tiros, pega fuerte) | 140 |
+| `0` | Fusil de francotirador (5 tiros, mira de 4x y 10x) | 480 |
 
 Se empieza con 3 granadas de mano, se lleva un máximo de 6, cada oleada da una y la tienda vende 3 por 60 de oro. Los soldados de la escuadra acuchillan y empujan solos a quien se les acerca, y después siguen disparando. En la vista de comando, tu personaje también se defiende solo.
 

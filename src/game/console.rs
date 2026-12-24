@@ -66,7 +66,7 @@ commands (one per line, '#' comments):
   tp X Z                       teleport the player
   cross X Z                    the player runs to a point through the streets
   city [detail 0-2|auto]       BIG CITY: blocks and memory in use, longest time spent loading; force one version of the buildings
-  gold N | weapon 1-8          economy / unlock + equip weapon
+  gold N | weapon 1-10         economy / unlock + equip weapon
   outfit marine|officer|scientist|scientist2|worker   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose

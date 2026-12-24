@@ -255,6 +255,8 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::Dumpster as usize => bigcity::dumpster(),
         i if i == MeshId::CornerShop as usize => bigcity::corner_shop(),
         i if i == MeshId::Bay as usize => bigcity::bay(),
+        i if i == MeshId::WeaponRevolver as usize => arms::revolver(),
+        i if i == MeshId::WeaponSniper as usize => arms::sniper(),
         i if i == MeshId::Podium as usize => bigcity::podium(),
         i if i == MeshId::Outskirts as usize => bigcity::outskirts(),
         _ => unreachable!("mesh id {id} has no builder"),

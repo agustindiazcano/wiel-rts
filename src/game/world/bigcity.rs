@@ -185,6 +185,8 @@ pub struct View {
     pub focus: Vec3,
     pub player: Vec2,
     pub push: f32,
+    /// How much a telescopic sight shrinks distances; 1 without it.
+    pub lens: f32,
     pub frustum: Frustum,
     pub night: bool,
 }
@@ -928,7 +930,7 @@ impl City {
             }
         }
         self.fresh = false;
-        self.pick_versions(view.eye);
+        self.pick_versions(view.eye, view.lens);
         self.redraws += shadows as u32;
         self.loading = Loading { busy, shadows, ms: start.elapsed().as_secs_f32() * 1e3 };
         self.worst_ms = self.worst_ms.max(self.loading.ms);
@@ -937,10 +939,10 @@ impl City {
 
     /// Chooses the version of every building. Going back takes a little more than changing did, so
     /// nothing flickers at the limit.
-    fn pick_versions(&mut self, eye: Vec3) {
+    fn pick_versions(&mut self, eye: Vec3, lens: f32) {
         for b in &mut self.blocks {
             let whole = b.slot != NO_SLOT && self.slots[b.slot as usize].stage == STAGES;
-            let far = |c: Vec3, above: f32| Vec3::new(c.x - eye.x, (eye.y - above).max(0.0), c.z - eye.z).length();
+            let far = |c: Vec3, above: f32| Vec3::new(c.x - eye.x, (eye.y - above).max(0.0), c.z - eye.z).length() * lens;
             let paint = far(middle(b.ix, b.iz), 0.0);
             b.painted = paint < PAINT * if b.painted { 1.08 } else { 1.0 };
             for m in &mut self.landmarks[b.landmarks.start as usize..b.landmarks.end as usize] {
@@ -1049,7 +1051,7 @@ mod tests {
     fn view(p: Vec2, height: f32) -> View {
         let focus = Vec3::new(p.x, 1.0, p.y);
         let eye = focus + Vec3::new(0.0, height, height * 0.7 + 4.0);
-        View { eye, focus, player: p, push: (height - 40.0).max(0.0), frustum: Frustum::from_view_proj(Mat4::IDENTITY), night: false }
+        View { eye, focus, player: p, push: (height - 40.0).max(0.0), lens: 1.0, frustum: Frustum::from_view_proj(Mat4::IDENTITY), night: false }
     }
 
     fn describe(pieces: &[Piece]) -> String {

@@ -21,15 +21,16 @@ pub fn drone_cost(kind: DroneKind) -> u32 {
     }
 }
 
-/// Left column: weapons 0..8. Right column: soldiers 8..12, drones 12..14 and support 14..17.
-const ITEM_COUNT: usize = 18;
+/// Left column: weapons. Right column: soldiers, drones and support.
+const ITEM_COUNT: usize = CLOSE + 1;
 const WEAPONS: usize = WeaponKind::ALL.len();
-const SOLDIERS: usize = 8;
-const DRONES: usize = 12;
-const XP: usize = 14;
-const MEDKIT: usize = 15;
-const GRENADES: usize = 16;
-const CLOSE: usize = 17;
+const SOLDIERS: usize = WEAPONS;
+const DRONES: usize = SOLDIERS + 4;
+const MISSILE_DRONE: usize = DRONES + 1;
+const XP: usize = DRONES + 2;
+const MEDKIT: usize = XP + 1;
+const GRENADES: usize = XP + 2;
+const CLOSE: usize = XP + 3;
 
 const PANEL_W: f32 = 0.86;
 const PANEL_H: f32 = 0.84;
@@ -108,7 +109,7 @@ impl ShopMenu {
             GRENADES => ShopAction::BuyGrenades,
             SOLDIERS..DRONES => ShopAction::Hire(Role::ALL[index - SOLDIERS]),
             DRONES => ShopAction::BuyDrone(DroneKind::Gun),
-            13 => ShopAction::BuyDrone(DroneKind::Missile),
+            MISSILE_DRONE => ShopAction::BuyDrone(DroneKind::Missile),
             CLOSE => {
                 self.open = false;
                 ShopAction::Close
@@ -333,7 +334,7 @@ impl ShopMenu {
             draw_bracket(renderer, cursor_x, text_y, label_cw, label_ch, accent, true);
             cursor_x += label_cw * 1.2;
             buf.clear();
-            let _ = write!(&mut buf, "{}", i + 1);
+            let _ = write!(&mut buf, "{}", (i + 1) % 10);
             draw_text(renderer, buf.as_str(), cursor_x, text_y, label_cw, label_ch, accent);
             cursor_x += label_cw * 1.2;
             draw_bracket(renderer, cursor_x, text_y, label_cw, label_ch, accent, false);

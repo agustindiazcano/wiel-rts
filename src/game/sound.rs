@@ -71,7 +71,7 @@ fn weapon_sound(weapon: WeaponKind) -> Option<Sfx> {
         // Continuous, see `Loop::Flame`.
         WeaponKind::Flamethrower => None,
         // See `gunshot`.
-        WeaponKind::Shotgun | WeaponKind::GrenadeLauncher | WeaponKind::MissileLauncher => None,
+        WeaponKind::Shotgun | WeaponKind::GrenadeLauncher | WeaponKind::MissileLauncher | WeaponKind::Revolver | WeaponKind::Sniper => None,
     }
 }
 
@@ -199,6 +199,8 @@ impl Soundscape {
         // Deeper and louder versions of the same sounds
         match weapon {
             WeaponKind::Shotgun => return self.play_as(Sfx::Rifle, muzzle, 1.5, 0.55),
+            WeaponKind::Revolver => return self.play_as(Sfx::Pistol, muzzle, 1.6, 0.66),
+            WeaponKind::Sniper => return self.play_as(Sfx::Rifle, muzzle, 1.9, 0.45),
             WeaponKind::GrenadeLauncher => return self.play_as(Sfx::Rifle, muzzle, 0.8, 0.38),
             WeaponKind::MissileLauncher => return self.play_as(Sfx::Dash, muzzle, 3.0, 0.45),
             _ => {}

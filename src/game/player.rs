@@ -97,6 +97,9 @@ pub struct Player {
     pub recoil: f32,
     /// 0 from the hip, 1 aiming down the sights.
     pub sights: f32,
+    /// Second zoom of a telescopic sight, and how far it has turned.
+    pub far_zoom: bool,
+    zoom: f32,
     recoil_kick: f32,
     pub death_progress: f32,
     pub gold: u32,
@@ -172,6 +175,8 @@ impl Player {
             is_sprinting: false,
             recoil: 0.0,
             sights: 0.0,
+            far_zoom: false,
+            zoom: 0.0,
             recoil_kick: 0.0,
             death_progress: 0.0,
             gold: 120,
@@ -215,6 +220,7 @@ impl Player {
         self.is_sprinting = false;
         self.recoil = 0.0;
         self.sights = 0.0;
+        (self.far_zoom, self.zoom) = (false, 0.0);
         self.recoil_kick = 0.0;
         self.death_progress = 0.0;
         self.gold = 120;
@@ -224,10 +230,21 @@ impl Player {
     }
 
     /// Weapon that this soldier uses when nobody controls it: the squad only fires bullets.
+    /// Looking through a telescopic sight.
+    pub fn scoped(&self) -> bool {
+        self.sights > 0.8 && self.inventory.active_stats().zoom_fov.is_some()
+    }
+
+    /// Vertical field of view in degrees with the sights up.
+    pub fn sight_fov(&self) -> f32 {
+        let stats = self.inventory.active_stats();
+        stats.zoom_fov.map_or(stats.sight_fov, |far| stats.sight_fov * (far / stats.sight_fov).powf(self.zoom))
+    }
+
     fn own_weapon(&self) -> WeaponKind {
         use WeaponKind::*;
         let bullets = |w: WeaponKind| w.stats().round.is_none() && !w.stats().is_flame;
-        let best = [M249, AssaultRifle, Smg, Shotgun, Pistol].into_iter().find(|&w| self.inventory.is_owned(w)).unwrap_or(Pistol);
+        let best = [M249, AssaultRifle, Smg, Shotgun, Sniper, Revolver, Pistol].into_iter().find(|&w| self.inventory.is_owned(w)).unwrap_or(Pistol);
         if bullets(self.inventory.active) { self.inventory.active } else { best }
     }
 
@@ -461,8 +478,18 @@ impl Player {
         let raise = input.right_down && camera.is_fps() && self.reload_timer <= 0.0 && self.dash_timer <= 0.0;
         self.sights = if raise { (self.sights + dt * 7.0).min(1.0) } else { (self.sights - dt * 9.0).max(0.0) };
 
-        // Quick-equip weapons with Digit1..Digit8
-        const WEAPON_KEYS: [KeyCode; 8] = [
+        // The wheel or E changes the zoom of a telescopic sight
+        if self.scoped() {
+            if input.scroll_delta.abs() > 1e-4 {
+                self.far_zoom = input.scroll_delta > 0.0;
+            } else if input.is_key_just_pressed(KeyCode::KeyE) {
+                self.far_zoom = !self.far_zoom;
+            }
+        }
+        self.zoom += (self.far_zoom as u32 as f32 - self.zoom) * (1.0 - (-14.0 * dt).exp());
+
+        // Quick-equip weapons with Digit1..Digit9 and Digit0
+        const WEAPON_KEYS: [KeyCode; WeaponKind::COUNT] = [
             KeyCode::Digit1,
             KeyCode::Digit2,
             KeyCode::Digit3,
@@ -471,6 +498,8 @@ impl Player {
             KeyCode::Digit6,
             KeyCode::Digit7,
             KeyCode::Digit8,
+            KeyCode::Digit9,
+            KeyCode::Digit0,
         ];
         for (i, &key) in WEAPON_KEYS.iter().enumerate() {
             if input.is_key_just_pressed(key) {
@@ -635,7 +664,9 @@ impl Player {
             } else {
                 1.0
             };
-            let max_spread = stats.spread * move_mult * (0.55 + self.recoil * 1.25) * (1.0 - 0.82 * self.sights) * self.steadiness();
+            // Through a telescopic sight the bullet goes where the cross points.
+            let steady = if stats.zoom_fov.is_some() { 0.985 } else { 0.82 };
+            let max_spread = stats.spread * move_mult * (0.55 + self.recoil * 1.25) * (1.0 - steady * self.sights) * self.steadiness();
             let damage = stats.damage * self.damage_multiplier();
 
             let (muzzle, origin, base) = if camera.is_fps() {
@@ -643,7 +674,9 @@ impl Player {
                 let right = camera.fps_right().normalize_or(Vec3::X);
                 let hip = 1.0 - self.sights;
                 let eye = camera.eye_position();
-                (eye + fwd * 0.65 + right * 0.14 * hip - Vec3::Y * (0.05 + 0.07 * hip), eye, fwd)
+                // Under the view of a telescopic sight, so its flash does not cover the target
+                let drop = if self.scoped() { 0.40 } else { 0.05 };
+                (eye + fwd * 0.65 + right * 0.14 * hip - Vec3::Y * (drop + 0.07 * hip), eye, fwd)
             } else {
                 let muzzle = soldier::low_muzzle(self.world_pos(), self.yaw, self.inventory.active, self.crouch, self.prone);
                 let forward = self.forward_xz();
@@ -692,6 +725,9 @@ impl Player {
             if !self.alive {
                 return;
             }
+            if self.scoped() {
+                return;
+            }
             let fwd = camera.fps_forward().normalize_or(Vec3::Z);
             let right = camera.fps_right().normalize_or(Vec3::X);
             let up = right.cross(fwd).normalize_or(Vec3::Y);
@@ -703,14 +739,14 @@ impl Player {
             let hip = 1.0 - 0.85 * self.sights;
             let dip = (self.reload_progress() * std::f32::consts::PI).sin().max(0.0);
             let base = match weapon {
-                WeaponKind::Pistol => Vec3::new(-0.105, -0.155, 0.42),
+                WeaponKind::Pistol | WeaponKind::Revolver => Vec3::new(-0.105, -0.155, 0.42),
                 WeaponKind::Flamethrower | WeaponKind::M249 => Vec3::new(-0.150, -0.225, 0.34),
                 WeaponKind::MissileLauncher => Vec3::new(-0.200, -0.300, 0.36),
                 _ => Vec3::new(-0.125, -0.190, 0.34),
             };
             let sight_y = if self.outfit.weapon(weapon) == MeshId::WeaponCarbine { 0.139 } else { weapon.sight_height() };
             let k = self.sights * self.sights * (3.0 - 2.0 * self.sights);
-            let base = base.lerp(Vec3::new(0.0, -sight_y, if weapon == WeaponKind::Pistol { 0.44 } else { 0.26 }), k);
+            let base = base.lerp(Vec3::new(0.0, -sight_y, if weapon.is_handgun() { 0.44 } else { 0.26 }), k);
             let local = Mat4::from_translation(base + Vec3::new(sway * hip, -bob * hip - dip * 0.07, -self.recoil_kick * 0.045))
                 * Mat4::from_rotation_x(-self.recoil_kick * 0.05 * hip - dip * 0.35)
                 * Mat4::from_rotation_z(dip * 0.45);

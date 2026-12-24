@@ -138,7 +138,7 @@ pub struct SoldierPose {
 /// Weapon grip position relative to the soldier's ground point, before yaw.
 fn grip_local(weapon: WeaponKind) -> Vec3 {
     match weapon {
-        WeaponKind::Pistol => Vec3::new(-0.055, 1.445, 0.45),
+        WeaponKind::Pistol | WeaponKind::Revolver => Vec3::new(-0.055, 1.445, 0.45),
         WeaponKind::Flamethrower | WeaponKind::M249 => Vec3::new(-0.135, 1.265, 0.26),
         // The tube rests on the shoulder
         WeaponKind::MissileLauncher => Vec3::new(-0.185, 1.335, 0.23),
@@ -202,14 +202,14 @@ fn arms(weapon_mat: &Mat4, weapon: WeaponKind, reload: f32, offhand: Option<(Off
     // Right palm presses the grip from -X; the left cups the handguard from below.
     let [ru, rf, rh] = arm(right_shoulder, at(Vec3::new(-0.012, -0.040, -0.026)), dir(Vec3::X), dir(Vec3::new(-0.75, -1.0, -0.15)));
     let hold = Vec3::from_array(weapon.support_local());
-    let mag = Vec3::new(0.0, -0.13, 0.09);
+    let mag = Vec3::from_array(weapon.reload_local());
     // While reloading the support hand travels to the magazine and back.
     let k = (reload * std::f32::consts::PI).sin().max(0.0).powf(0.6);
     let mut left = hold.lerp(mag, k);
     if let Some((what, t)) = offhand {
         left = left.lerp(what.path(t), (t * std::f32::consts::PI).sin().max(0.0).sqrt());
     }
-    let palm = if weapon == WeaponKind::Pistol { Vec3::new(-1.0, 0.25, 0.0) } else { Vec3::new(-0.35, 1.0, 0.0) };
+    let palm = if weapon.is_handgun() { Vec3::new(-1.0, 0.25, 0.0) } else { Vec3::new(-0.35, 1.0, 0.0) };
     let [lu, lf, lh] = arm(left_shoulder, at(left), dir(palm.normalize()), dir(Vec3::new(0.70, -1.0, 0.0)));
     ([ru, rf, lu, lf], [rh, lh])
 }
@@ -307,7 +307,7 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
     let sway = phase.sin() * 0.05 * stride;
     let body = hips * Mat4::from_rotation_y((torso_yaw + sway) * (1.0 - prone)) * Mat4::from_rotation_x(lean * 0.9);
     let neck = body.transform_point3(frame.neck);
-    let long_gun = p.weapon != WeaponKind::Pistol && p.unarmed.is_none();
+    let long_gun = !p.weapon.is_handgun() && p.unarmed.is_none();
     let head_rot = Quat::from_rotation_y(p.yaw) * Quat::from_rotation_x(-p.death * std::f32::consts::FRAC_PI_2 + 0.06 + p.lean * 0.3) * Quat::from_rotation_z(if long_gun { 0.10 } else { 0.0 });
     let head = Mat4::from_rotation_translation(head_rot, neck);
 

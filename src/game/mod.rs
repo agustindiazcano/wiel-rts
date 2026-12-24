@@ -1116,7 +1116,7 @@ impl Game {
         self.camera.set_fps_eye(self.player.eye_world_pos());
         self.camera.far = self.far + self.haze_push();
         self.camera.sights = self.player.sights;
-        self.camera.sight_fov = self.player.inventory.active_stats().sight_fov;
+        self.camera.sight_fov = self.player.sight_fov();
         self.camera.update(dt);
 
         self.input.end_frame();
@@ -1154,9 +1154,11 @@ impl Game {
         let muzzle_intensity = (self.muzzle_light_timer / 0.085).clamp(0.0, 1.0);
 
         let push = self.haze_push();
+        // A telescopic sight needs the detail of what it brings close.
+        let lens = if self.player.scoped() && self.camera.is_fps() { (self.player.sight_fov() / 45.0).min(1.0) } else { 1.0 };
         if let Some(city) = &mut self.world.city {
             let night = self.menu.time_of_day == TimeOfDay::Night;
-            self.world_changed |= city.stream(&bigcity::View { eye, focus: target, player: self.player.position, push, frustum, night });
+            self.world_changed |= city.stream(&bigcity::View { eye, focus: target, player: self.player.position, push: push + 110.0 * (1.0 - lens), lens, frustum, night });
         }
         if std::mem::take(&mut self.world_changed) | std::mem::take(&mut self.editor.redraw) {
             renderer.invalidate_static_shadows();
@@ -1220,6 +1222,9 @@ impl Game {
                 self.editor.render_note(renderer);
             }
         } else if !self.hide_hud {
+            if self.player.scoped() && self.player.alive && self.camera.is_fps() && !(self.menu.open || self.shop.open || self.cinematic_active()) {
+                hud::scope(renderer, (self.screen_w / self.screen_h).max(0.5), self.player.far_zoom);
+            }
             if !self.arrival.active && !self.assault.active {
                 self.effects.submit_hud(
                     renderer,

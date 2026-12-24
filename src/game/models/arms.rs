@@ -123,6 +123,91 @@ pub fn missile_launcher() -> MeshData {
     b.finish()
 }
 
+/// Six-shot magnum revolver (muzzle z = 0.21).
+pub fn revolver() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_GUNMETAL);
+    let (s, sd, sb) = (steel(), steel_dark(), steel_bright());
+    // Frame: a bridge over the cylinder, the post behind it and the bottom strap
+    b.rbox(v3(0.0, 0.061, 0.038), v3(0.018, 0.010, 0.106), 0.002, s);
+    b.rbox(v3(0.0, 0.034, -0.012), v3(0.024, 0.056, 0.024), 0.004, s);
+    b.rbox(v3(0.0, 0.004, 0.036), v3(0.022, 0.012, 0.104), 0.003, s);
+    b.rbox(v3(0.0, 0.032, 0.080), v3(0.022, 0.060, 0.014), 0.003, s);
+    // Fluted cylinder with the rims of its rounds
+    b.cyl(v3(0.0, 0.033, 0.006), v3(0.0, 0.033, 0.066), 0.0225, 0.0225, 24, sb);
+    for k in 0..6 {
+        let a = (k as f32 + 0.5) / 6.0 * std::f32::consts::TAU;
+        b.rbox_rot(v3(a.sin() * 0.0222, 0.033 + a.cos() * 0.0222, 0.046), v3(0.0075, 0.0030, 0.040), Quat::from_rotation_z(-a), 0.001, sd);
+        let a = k as f32 / 6.0 * std::f32::consts::TAU;
+        let c = v3(a.sin() * 0.0145, 0.033 + a.cos() * 0.0145, 0.0);
+        b.cyl(c + v3(0.0, 0.0, 0.002), c + v3(0.0, 0.0, 0.007), 0.0062, 0.0062, 10, srgb(0.72, 0.56, 0.28));
+    }
+    // Heavy barrel with a full underlug and a rib
+    b.cyl(v3(0.0, 0.048, 0.084), v3(0.0, 0.048, 0.206), 0.0105, 0.0100, 16, s);
+    b.loft(&[rz(0.0, 0.030, 0.084, 0.0080, 0.0095, s).p(3.0), rz(0.0, 0.030, 0.190, 0.0080, 0.0095, s).p(3.0), rz(0.0, 0.034, 0.202, 0.0060, 0.0060, s).p(3.0)], 12, true, true);
+    b.rbox(v3(0.0, 0.0605, 0.144), v3(0.0080, 0.006, 0.120), 0.001, sd);
+    bore(&mut b, 0.048, 0.210, 0.0100, 0.0058, sd);
+    // Sights and hammer
+    b.rbox(v3(0.0, 0.067, 0.194), v3(0.003, 0.010, 0.016), 0.001, srgb(0.80, 0.22, 0.10));
+    for x in [-0.006f32, 0.006] {
+        b.rbox(v3(x, 0.069, -0.010), v3(0.006, 0.007, 0.010), 0.001, sd);
+    }
+    b.rbox_rot(v3(0.0, 0.054, -0.030), v3(0.007, 0.028, 0.010), Quat::from_rotation_x(-0.55), 0.002, sd);
+    b.rbox_rot(v3(0.0, 0.064, -0.041), v3(0.009, 0.005, 0.014), Quat::from_rotation_x(-0.25), 0.001, sd);
+    trigger_guard(&mut b, 0.000, 0.008, 0.066, s);
+    grip(&mut b, 0.012, 0.104, 0.0145, 0.0235, srgb(0.36, 0.19, 0.10));
+    b.finish()
+}
+
+/// Bolt-action sniper rifle with a telescopic sight (muzzle z = 0.86).
+pub fn sniper() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_GUNMETAL);
+    let (s, sd, sb, p) = (steel(), steel_dark(), steel_bright(), poly());
+    let stock = srgb(0.34, 0.35, 0.25);
+    // Receiver, bolt and its handle on the right side
+    b.loft(&[rz(0.0, 0.055, -0.090, 0.016, 0.018, s), rz(0.0, 0.055, -0.080, 0.019, 0.021, s), rz(0.0, 0.055, 0.170, 0.019, 0.021, s), rz(0.0, 0.055, 0.180, 0.016, 0.018, s)], 18, true, true);
+    b.rbox(v3(-0.0170, 0.060, 0.075), v3(0.006, 0.018, 0.080), 0.0015, void());
+    b.rbox(v3(-0.0185, 0.060, 0.070), v3(0.004, 0.012, 0.066), 0.0015, sb);
+    b.cyl(v3(0.0, 0.058, -0.116), v3(0.0, 0.058, -0.086), 0.0125, 0.0140, 14, sb);
+    b.tube(&[v3(-0.014, 0.056, -0.062), v3(-0.036, 0.046, -0.064), v3(-0.052, 0.026, -0.068)], 0.0052, 0.0046, 8, sb);
+    b.blob(v3(-0.055, 0.022, -0.069), v3(0.0105, 0.0105, 0.0105), 2.0, Quat::IDENTITY, 12, sd);
+    // Fluted heavy barrel and muzzle brake
+    b.cyl(v3(0.0, 0.055, 0.170), v3(0.0, 0.055, 0.790), 0.0140, 0.0105, 16, sd);
+    b.rbox(v3(0.0, 0.055, 0.820), v3(0.036, 0.028, 0.066), 0.005, sd);
+    for z in [0.806f32, 0.828] {
+        b.rbox(v3(0.0, 0.055, z), v3(0.0372, 0.016, 0.010), 0.001, void());
+    }
+    bore(&mut b, 0.055, 0.860, 0.0130, 0.0062, sd);
+    // Stock: forend, chassis, cheek rest and butt
+    b.mat(MAT_PLAIN);
+    b.loft(&[rz(0.0, 0.026, -0.070, 0.019, 0.024, stock).p(3.2), rz(0.0, 0.022, 0.060, 0.022, 0.026, stock).p(3.2), rz(0.0, 0.026, 0.200, 0.024, 0.024, stock).p(3.2), rz(0.0, 0.030, 0.430, 0.021, 0.019, stock).p(3.2), rz(0.0, 0.032, 0.445, 0.017, 0.015, stock).p(3.2)], 16, true, true);
+    b.loft(&[rz(0.0, 0.034, -0.060, 0.017, 0.022, stock).p(3.2), rz(0.0, 0.030, -0.140, 0.016, 0.022, stock).p(3.2), rz(0.0, 0.016, -0.250, 0.019, 0.050, stock).p(3.2), rz(0.0, 0.010, -0.330, 0.020, 0.062, stock).p(3.2)], 16, true, true);
+    b.rbox(v3(0.0, 0.072, -0.235), v3(0.030, 0.026, 0.120), 0.009, mul_rgb(stock, 0.8));
+    b.rbox(v3(0.0, 0.010, -0.340), v3(0.040, 0.128, 0.022), 0.007, srgb(0.10, 0.10, 0.10));
+    grip(&mut b, 0.006, 0.100, 0.0160, 0.0245, p);
+    trigger_guard(&mut b, 0.000, 0.010, 0.070, sd);
+    curved_mag(&mut b, v3(0.0, 0.002, 0.105), 0.075, 0.0125, 0.0300, 0.05, sd);
+    // Folded bipod under the forend
+    b.mat(MAT_GUNMETAL);
+    b.rbox(v3(0.0, 0.006, 0.415), v3(0.034, 0.014, 0.024), 0.003, sd);
+    for x in [-0.015f32, 0.015] {
+        b.tube(&[v3(x, 0.002, 0.412), v3(x * 1.1, -0.006, 0.300), v3(x * 1.1, -0.004, 0.250)], 0.0050, 0.0042, 8, sd);
+    }
+    // Telescopic sight on its rings
+    let y = 0.118;
+    rail(&mut b, 0.079, -0.060, 0.160, sd);
+    for z in [-0.010f32, 0.105] {
+        b.rbox(v3(0.0, 0.094, z), v3(0.022, 0.022, 0.018), 0.003, sd);
+        b.cyl(v3(0.0, y, z - 0.009), v3(0.0, y, z + 0.009), 0.0185, 0.0185, 20, sd);
+    }
+    let r = |z: f32, r: f32| rz(0.0, y, z, r, r, p);
+    b.loft(&[r(-0.115, 0.0190), r(-0.112, 0.0215), r(-0.065, 0.0215), r(-0.040, 0.0150), r(0.150, 0.0150), r(0.190, 0.0265), r(0.258, 0.0275), r(0.262, 0.0250)], 24, true, true);
+    b.cyl(v3(0.0, y, 0.262), v3(0.0, y, 0.2635), 0.0235, 0.0235, 24, srgb(0.16, 0.22, 0.36));
+    b.cyl(v3(0.0, y, -0.1165), v3(0.0, y, -0.115), 0.0165, 0.0165, 20, srgb(0.10, 0.14, 0.20));
+    b.cyl(v3(0.0, y, 0.048), v3(0.0, y + 0.034, 0.048), 0.0110, 0.0110, 14, sd);
+    b.cyl(v3(0.0, y, 0.048), v3(-0.034, y, 0.048), 0.0110, 0.0110, 14, sd);
+    b.finish()
+}
+
 /// Combat knife: blade along +Z, out of the closed hand.
 pub fn knife() -> MeshData {
     let mut b = MeshBuilder::new(MAT_PLAIN);
