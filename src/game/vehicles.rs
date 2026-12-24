@@ -19,6 +19,7 @@ use crate::game::insertion::{draw_helicopter, rotor_wash};
 use crate::game::sea_route;
 use crate::game::world::World;
 
+mod streets;
 mod wheels;
 pub use wheels::{parked, Parked};
 
@@ -159,6 +160,8 @@ pub struct Vehicle {
     heading: Vec2,
     stuck: f32,
     tries: u8,
+    /// Side it turns to on the way to its goal: 1 is left.
+    side: f32,
 }
 
 impl Vehicle {
@@ -167,7 +170,7 @@ impl Vehicle {
         Self {
             kind, pos: Vec3::new(at.x, y, at.y), vel: Vec3::ZERO, yaw, pitch: 0.0, roll: 0.0, power: 0.0, spin: 0.6, tilt: 0.0,
             selected: false, order: None, route: sea_route::Route::default(),
-            fuel: 1.0, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0,
+            fuel: 1.0, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0,
         }
     }
 
@@ -605,7 +608,7 @@ impl Vehicles {
         let from = self.list[i].xz();
         if self.list[i].kind.rolls() {
             let goal = world.resolve_circle(goal, 1.3);
-            (self.list[i].stuck, self.list[i].tries) = (0.0, 0);
+            (self.list[i].stuck, self.list[i].tries, self.list[i].side) = (0.0, 0, 0.0);
             self.list[i].order = Some(Order { goal, land: false, cruise: 0.0, down: false, wait: PATIENCE });
             return;
         }
@@ -703,7 +706,7 @@ impl Vehicles {
                 o.wait -= dt;
             }
             let driven = if v.order.is_some() && !held {
-                Some(if v.kind.rolls() { v.chauffeur(dt) } else if v.kind.flies() { v.autopilot(world) } else { v.helmsman() })
+                Some(if v.kind.rolls() { v.chauffeur(dt, world) } else if v.kind.flies() { v.autopilot(world) } else { v.helmsman() })
             } else {
                 mine.then_some(controls)
             };

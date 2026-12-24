@@ -1363,7 +1363,7 @@ impl Game {
             }
         };
         let nav = &mut self.nav;
-        self.vehicles.find_way(|from, goal| nav.steer(from, goal));
+        self.vehicles.find_way(self.world.city.is_some(), |from, goal| nav.steer(from, goal));
         let heading = |g: &Self| g.vehicles.driving.map(|v| g.vehicles.list[v].yaw);
         let before = heading(self);
         self.vehicles.update(dt, controls, &self.world, &mut self.allies, &mut self.effects);

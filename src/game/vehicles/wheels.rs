@@ -193,30 +193,76 @@ impl Vehicle {
         (at + push, along * (1.0 + against))
     }
 
-    /// Controls to follow `heading`, the way that the paths give to the goal.
-    pub(super) fn chauffeur(&mut self, dt: f32) -> Controls {
+    /// Angle to turn to follow `heading`. The paths are made for people: between them and the nose it
+    /// picks the closest direction where the whole width fits.
+    fn open_way(&self, left: f32, world: &World) -> f32 {
+        let want = wrap(self.heading.x.atan2(self.heading.y) - self.yaw);
+        if want.abs() > 1.6 {
+            return want;
+        }
+        let (half, _, front) = self.spec().body;
+        let far = (front + 9.0).min(left);
+        let mut best = (f32::MAX, want);
+        for k in -6..=6 {
+            let off = want + k as f32 * 0.17;
+            let dir = Vec2::from_angle(-off).rotate(Vec2::new(self.yaw.sin(), self.yaw.cos()));
+            // How far it gets before touching something
+            let mut free = half;
+            while free < far && world.resolve_circle(self.xz() + dir * free, half + 0.25).distance_squared(self.xz() + dir * free) < 1e-4 {
+                free += half + 0.4;
+            }
+            let cost = (k as f32 * 0.17).abs() + 0.2 * off.abs() + 2.5 * (1.0 - (free / far).min(1.0));
+            if cost < best.0 {
+                best = (cost, off);
+            }
+        }
+        best.1
+    }
+
+    /// Controls to follow `heading`, the way that the paths give to the goal. It always travels nose
+    /// first: to turn around it drives in a circle, and backs up a few meters only when something is
+    /// in the way or the goal is too close to turn toward it.
+    pub(super) fn chauffeur(&mut self, dt: f32, world: &World) -> Controls {
         let Some(o) = self.order else { return Controls::default() };
         let left = self.xz().distance(o.goal);
         // Blocked for too long: that is as far as it gets.
-        if left < 2.5 || self.tries > 6 || left < 9.0 && self.tries > 1 {
+        if left < 2.5 || self.tries > 14 || left < 9.0 && self.tries > 3 {
             (self.order, self.tries, self.stuck) = (None, 0, 0.0);
             return Controls::default();
         }
-        let off = wrap(self.heading.x.atan2(self.heading.y) - self.yaw);
+        let ahead = Vec2::new(self.yaw.sin(), self.yaw.cos());
+        let along = Vec2::new(self.vel.x, self.vel.z).dot(ahead);
+        let off = self.open_way(left, world);
+        // With the goal behind, either side is as good: it keeps the one it began with.
+        if off.abs() < 2.4 || self.side == 0.0 {
+            self.side = 1f32.copysign(off);
+        }
         if self.stuck < 0.0 {
             // Backing off with the nose toward the way out
-            self.stuck = (self.stuck + dt).min(0.0);
-            return Controls { forward: -0.8, turn: -off.signum(), ..Default::default() };
+            let aligned = off.abs() < 0.35;
+            self.stuck = if aligned && self.stuck > -0.7 { 0.0 } else { (self.stuck + dt).min(0.0) };
+            // Caught by a corner of the body: loose to one side, and then to the other
+            let turn = if !aligned { -self.side } else if self.tries % 2 == 0 { 0.8 } else { -0.8 };
+            return Controls { forward: if along > -2.6 { -0.7 } else { 0.0 }, turn, ..Default::default() };
         }
-        self.stuck = if self.speed() < 0.6 { self.stuck + dt } else { 0.0 };
-        if self.stuck > 1.3 || off.abs() > 2.0 && self.speed() < 3.0 {
-            self.tries += (self.stuck > 1.3) as u8;
-            self.stuck = -1.5;
+        self.stuck = if along < 0.6 { self.stuck + dt } else { 0.0 };
+        if along > 5.0 {
+            self.tries = 0;
+        }
+        // Inside its turning circle there is no way to reach the goal going forward.
+        let (_, back, front) = self.spec().body;
+        let radius = (front - back) * 0.62 / self.spec().turn.tan();
+        let middle = self.xz() + Vec2::new(ahead.y, -ahead.x) * radius * self.side;
+        let inside = off.abs() > 0.5 && middle.distance(o.goal) < radius - 1.0;
+        if self.stuck > if off.abs() > 0.8 { 0.7 } else { 1.3 } || inside && along < 3.0 {
+            self.tries += 1;
+            self.stuck = -1.8;
         }
         // Slow enough to stop at the goal and to make the turn.
         let want = (left * 0.7).min(13.0) * (1.15 - off.abs()).clamp(0.22, 1.0);
-        let forward = ((want.max(2.0) - self.speed()) * 0.5).clamp(-0.6, 1.0);
-        Controls { forward, turn: (off * 2.2).clamp(-1.0, 1.0), ..Default::default() }
+        let forward = ((want.max(2.0) - along) * 0.5).clamp(-0.6, 1.0);
+        let turn = if off.abs() > 1.0 { self.side } else { (off * 2.2).clamp(-1.0, 1.0) };
+        Controls { forward, turn, ..Default::default() }
     }
 
     /// Where the hull pushes somebody at `p`, on the ground plane.
@@ -303,10 +349,16 @@ impl Vehicles {
         self.list.iter().any(|v| v.kind.rolls())
     }
 
-    /// Asks the paths of the soldiers which way each vehicle under orders has to go.
-    pub fn find_way(&mut self, mut steer: impl FnMut(Vec2, Vec2) -> Vec2) {
+    /// Which way each vehicle under orders has to go: by the streets of BIG CITY, and elsewhere and
+    /// for the last meters by the paths of the soldiers.
+    pub fn find_way(&mut self, streets: bool, mut steer: impl FnMut(Vec2, Vec2) -> Vec2) {
         for v in self.list.iter_mut().filter(|v| v.kind.rolls()) {
             if let Some(o) = v.order {
+                let nose = Vec2::new(v.yaw.sin(), v.yaw.cos());
+                if let Some(to) = streets.then(|| streets::aim(v.xz(), nose, v.spec().body.2 - v.spec().body.1, o.goal)).flatten() {
+                    v.heading = to - v.xz();
+                    continue;
+                }
                 let way = steer(v.xz(), o.goal);
                 v.heading = if way == Vec2::ZERO { o.goal - v.xz() } else { way };
             }
@@ -442,10 +494,70 @@ mod tests {
         cars.send(v, goal, &world);
         for _ in 0..60 * 60 {
             nav.begin_frame();
-            cars.find_way(|a, b| nav.steer(a, b));
+            cars.find_way(true, |a, b| nav.steer(a, b));
             cars.update(DT, Controls::default(), &world, &mut squad, &mut fx);
         }
         let end = cars.list[v].xz();
         assert!(!cars.list[v].ordered() && end.distance(goal) < 12.0, "stopped at {end} instead of {goal}");
+    }
+
+    /// Sends it and returns where it ended and the longest stretch it covered in reverse.
+    fn errand(cars: &mut Vehicles, world: &World, goal: Vec2, seconds: usize, mut way: impl FnMut(Vec2, Vec2) -> Vec2) -> (Vec2, f32) {
+        let (mut squad, mut fx) = (AllyManager::new(), Effects::new());
+        cars.send(0, goal, world);
+        let (mut back, mut worst) = (0.0f32, 0.0f32);
+        for _ in 0..seconds * 60 {
+            cars.find_way(world.city.is_some(), &mut way);
+            cars.update(DT, Controls::default(), world, &mut squad, &mut fx);
+            let car = &cars.list[0];
+            let along = car.vel.dot(Vec3::new(car.yaw.sin(), 0.0, car.yaw.cos()));
+            back = if along < -0.05 { back - along * DT } else { 0.0 };
+            worst = worst.max(back);
+        }
+        assert!(!cars.list[0].ordered(), "{} still on its way to {goal}, at {}", cars.list[0].name(), cars.list[0].xz());
+        (cars.list[0].xz(), worst)
+    }
+
+    #[test]
+    fn an_ordered_car_goes_nose_first() {
+        set_ground_profile(GroundProfile::Lab);
+        let mut world = World::generate(MapId::PhysicsLab);
+        world.props.clear();
+        world.index_colliders();
+        // Room to manoeuvre: about its own length
+        let reverse = |cars: &Vehicles| (cars.list[0].spec().body.2 - cars.list[0].spec().body.1) * 1.15 + 2.5;
+        let kinds = [MeshId::Motorcycle, MeshId::Saloon, MeshId::Ambulance, MeshId::Humvee, MeshId::CargoTruck, MeshId::Bus];
+        for mesh in kinds {
+            for k in 0..12 {
+                for far in [7.0, 15.0, 30.0] {
+                    let mut cars = Vehicles::default();
+                    put(&mut cars, mesh, Vec2::ZERO, 0.0);
+                    let goal = Vec2::from_angle(k as f32 * TAU / 12.0) * far;
+                    let (end, back) = errand(&mut cars, &world, goal, 40, |a, b| b - a);
+                    let name = cars.list[0].name();
+                    println!("{name} {k} {far}: missed {:.1} back {back:.1}", end.distance(goal));
+                    assert!(end.distance(goal) < if far < 10.0 { 9.0 } else { 3.0 }, "{name} stopped at {end} instead of {goal}");
+                    assert!(back < reverse(&cars), "{name} went {back} m in reverse to {goal}");
+                }
+            }
+        }
+        // Turning around in a street, with the goal right behind
+        set_ground_profile(GroundProfile::BigCity);
+        let world = World::generate(MapId::BigCity);
+        let mut nav = crate::game::nav::Nav::new(&world);
+        for mesh in kinds {
+            for (yaw, goal) in [(0.0, Vec2::new(32.0, 20.0)), (PI, Vec2::new(32.0, 170.0)), (0.0, Vec2::new(100.0, 32.0))] {
+                let mut cars = Vehicles::default();
+                put(&mut cars, mesh, Vec2::new(32.0, 80.0), yaw);
+                let (end, back) = errand(&mut cars, &world, goal, 150, |a, b| {
+                    nav.begin_frame();
+                    nav.steer(a, b)
+                });
+                let name = cars.list[0].name();
+                println!("street {name} {goal}: missed {:.1} back {back:.1}", end.distance(goal));
+                assert!(end.distance(goal) < 12.0, "{name} stopped at {end} instead of {goal}");
+                assert!(back < reverse(&cars), "{name} went {back} m in reverse to {goal}");
+            }
+        }
     }
 }
