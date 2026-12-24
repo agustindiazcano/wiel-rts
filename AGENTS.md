@@ -22,7 +22,7 @@ La ruta es la carpeta donde está clonado el motor; en la PC del autor es `../en
 2. **Al cerrar un hito o sesión**: actualizar los dos.
 
 ## Contexto
-**Wiel RTS** es un juego táctico 3D estilo *Men of War*: se maneja a un soldado en tercera o primera persona, o a toda la escuadra desde la vista de comando. Tiene once mapas, dos laboratorios, de física y de agua (`Esc` → `LABS`), vehículos, drones y cinemáticas. Tiene que correr bien en PCs de bajos recursos. El ejecutable (`target/release/wiel_rts.exe`) es autocontenido: modelos, texturas y sonidos van adentro.
+**Wiel RTS** es un juego táctico 3D estilo *Men of War*: se maneja a un soldado en tercera o primera persona, o a toda la escuadra desde la vista de comando. Tiene trece mapas, dos laboratorios, de física y de agua (`Esc` → `LABS`), vehículos, drones y cinemáticas. Tiene que correr bien en PCs de bajos recursos. El ejecutable (`target/release/wiel_rts.exe`) es autocontenido: modelos, texturas y sonidos van adentro.
 
 `TOASTER` y `PHOTOREAL` son los dos modos gráficos del motor: el rápido y el detallado.
 
@@ -38,9 +38,10 @@ src/game/
 │                        #   vehicles, carrier, jungle, antarctica, city, beasts, refinery, drones, fortress, flak, jets, landing,
 │                        #   downtown (edificios de WALL STREET), traffic (autos, Humvee, camión), checkpoint (fortín y control), lettering (letras y carteles),
 │                        #   bigcity (casas, puerto, parque, trazado de barrios), far (versiones simples de edificios), city_meshes (mallas derivadas, después de MeshId)
+│                        #   town (planos y mallas de los edificios de TOWN, autobús escolar, topadora)
 ├── shaders/             # anim_zombie, anim_xeno, anim_beast (animate() de cada rig)
 ├── mod.rs               # Orquestación de juego, controles y loop
-├── world.rs             # Mapas: EARTH OUTPOST, LV-426, NEON SQUARE, BLACKSTORM, LV-2, OPEN SEA, LOST VALLEY, ANTARCTICA, FORTRESS ISLAND, WALL STREET y BIG CITY (world/city.rs, blackstorm.rs, refinery.rs, carrier.rs, jungle.rs, antarctica.rs, fortress.rs, wallstreet.rs, bigcity.rs); world/hull.rs: cajas de todo lo que rueda, para pisarlo, treparlo y esquivarlo; world/edit.rs: cambios del editor sobre los objetos
+├── world.rs             # Mapas: EARTH OUTPOST, LV-426, NEON SQUARE, BLACKSTORM, LV-2, OPEN SEA, LOST VALLEY, ANTARCTICA, FORTRESS ISLAND, WALL STREET, BIG CITY (con gente o desierta) y TOWN (world/town.rs: pisos, escaleras, ventanas y qué interiores se dibujan; world/city.rs, blackstorm.rs, refinery.rs, carrier.rs, jungle.rs, antarctica.rs, fortress.rs, wallstreet.rs, bigcity.rs); world/hull.rs: cajas de todo lo que rueda, para pisarlo, treparlo y esquivarlo; world/edit.rs: cambios del editor sobre los objetos
 ├── cinematic.rs         # Cinemática de aterrizaje del dropship en LV-426
 ├── arrival.rs           # Cinemática de LV-2: nave nodriza, colonia, refinería
 ├── assault.rs           # Asalto nocturno a FORTRESS ISLAND (182 s): tomas, actores, AC-130, visión nocturna y térmica, paracaidistas; después, blindados de apoyo
@@ -58,7 +59,7 @@ src/game/
 ├── crowd.rs             # Peatones de BIG CITY: veredas, sendas peatonales, huida y aspecto al azar (models/passerby.rs)
 ├── civilians.rs         # Civiles de LV-2 y evento de contaminación
 ├── ballistics.rs        # Zonas de impacto (cabeza, torso, piernas)
-├── nav.rs               # Búsqueda de caminos con campos de flujo compartidos; en BIG CITY, ventanas de 288 m y rutas de esquina a esquina
+├── nav.rs               # Búsqueda de caminos con campos de flujo compartidos; en TOWN, por pisos y escaleras (nav/floors.rs); en BIG CITY, ventanas de 288 m y rutas de esquina a esquina
 ├── lab.rs               # PHYSICS LAB y WATER LAB: experimentos, teclas y HUD (lab/solver.rs: solver experimental con flotación; lab/water.rs: olas, corriente y remolino; models/lab.rs, models/water_lab.rs, world/lab.rs, world/water_lab.rs). El resto del juego no los usa
 ├── editor.rs            # Editor de mapas: selección, transformaciones, deshacer y HUD (editor/palette.rs: modelos; editor/file.rs: archivo guardado)
 ├── drones.rs            # Drones artillado y de misiles
@@ -83,7 +84,7 @@ bench/realmap/          # Compara el juego con Three.js sobre el mismo cuadro
 El ejecutable acepta comandos entre frames. Correrlo desde la raíz del repo: las rutas `sandbox/...` son relativas a ella. Toda respuesta sale por stdout con prefijo `[console]`.
 - `wiel_rts.exe --script sandbox/gfx_tour.txt` ejecuta un script (una orden por línea, `#` comenta).
 - `--console` lee órdenes de stdin en vivo; `--exit-after-script` cierra al terminar; `--novsync` destapa FPS para medir.
-- Órdenes clave: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
+- Órdenes clave: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
   `cam fps|tactical|free`, `wait S`, `frames N`, `screenshot ruta.png` (lectura directa de la GPU),
   `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-10`, `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lista todo.
 - Modelos: `outfit marine|officer`, `tpose on|off`, `inspect on|off` (solo el arma), `yaw R`, `hud on|off`, `cam lens FOV NEAR`. `sandbox/officer_tour.txt` captura al oficial en T-pose, primeros planos y armado; `sandbox/carbine_tour.txt` captura su carabina.
@@ -101,6 +102,8 @@ El ejecutable acepta comandos entre frames. Correrlo desde la raíz del repo: la
 - `sandbox/wallstreet_tour.txt` recorre WALL STREET y `sandbox/bench_wallstreet.txt` lo mide contra NEON SQUARE. Las medidas de calles y edificios salen de `models/downtown.rs`; autos en llamas y humo, de `World::fires`.
 - BIG CITY (`map bigcity`): `cross X Z` hace correr al jugador por las calles hasta un punto (en cualquier mapa a pie), `city` informa bloques, memoria y demora de carga, y `city detail 0-2|auto` fuerza una versión de los edificios. `sandbox/bigcity_tour.txt` lo captura y `sandbox/bench_bigcity.txt` lo cruza de punta a punta y lo compara con WALL STREET (unos 4 minutos; usar `--maps` con una carpeta vacía). `bench` informa aparte los cuadros que cargan bloques.
 - En BIG CITY `World::props` está vacío: los choques se recorren con `World::colliders` y `World::near`, nunca por `props`. El editor de mapas no abre ahí.
+- TOWN (`map town`): `town` lista los edificios e informa cuántos interiores se dibujan, `garrison EDIFICIO PISO [windows]` manda a los elegidos (la azotea es un piso más), `storey N|all` corta los pisos en la vista de comando y `tp X Z Y` pone al jugador en un piso. `sandbox/town_tour.txt` lo captura.
+- En TOWN la altura de los pies es `Player::height`, `Ally::lift` y `ZombieManager::lift` (0 en los demás mapas). Para mover a alguien se usan `World::settle` y `World::tread`; para los caminos, `Nav::steer_to`. Los edificios se describen por piezas en `models/town.rs::plan`: de ahí salen la malla, los choques, las balas y los caminos.
 - Tránsito y peatones de BIG CITY: `traffic N|off`, `crowd N|off` y `cam person N`. `sandbox/traffic_tour.txt` y `sandbox/people_tour.txt` los capturan; `sandbox/climb_tour.txt` captura cómo se trepa.
 - PHYSICS LAB (`map lab`): `lab balls N [X Z]|crates N [X Z]|blast X Y Z|gravity G|ice on|off|sleep on|off|info`. `sandbox/lab_tour.txt` lo captura y `sandbox/lab_bench.txt` mide el solver. Si se mueven objetos con el editor, `T` rehace los choques del laboratorio.
 - WATER LAB (`map waterlab`): los mismos comandos y `lab waves H|current X Z|whirl on|off [X Z]|style standard|golden|sapito`. `sandbox/water_lab_tour.txt` lo captura y `sandbox/water_styles_tour.txt` compara las fórmulas estándar con las del autor. En textos públicos se las llama "la fórmula del autor", nunca "inventada" ni "novedosa".
