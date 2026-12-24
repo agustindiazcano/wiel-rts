@@ -33,6 +33,40 @@ fn tracker_offset(offset: Vec2, heading: f32) -> Vec2 {
     Vec2::from_angle(std::f32::consts::FRAC_PI_2 - wrap(bearing(offset) - heading)) * offset.length()
 }
 
+/// View through a telescopic sight: black around a circle, and the cross with its marks.
+pub fn scope(renderer: &mut Renderer, aspect: f32, far: bool) {
+    const R: f32 = 0.46;
+    const ROWS: usize = 90;
+    let black = [0.0, 0.0, 0.0, 1.0];
+    renderer.submit_hud_rect(0.0, 0.0, 1.0, 0.5 - R, black);
+    renderer.submit_hud_rect(0.0, 0.5 + R, 1.0, 0.5 - R, black);
+    let h = 2.0 * R / ROWS as f32;
+    for k in 0..ROWS {
+        let y = (k as f32 + 0.5) * h - R;
+        let half = (R * R - y * y).max(0.0).sqrt() / aspect;
+        let top = 0.5 - R + k as f32 * h;
+        renderer.submit_hud_rect(0.0, top, 0.5 - half, h + 0.0005, black);
+        renderer.submit_hud_rect(0.5 + half, top, 0.5 - half, h + 0.0005, black);
+    }
+    // Thick arms from the rim, thin ones to the center
+    let line = [0.02, 0.02, 0.02, 0.95];
+    for (from, to, w) in [(0.20, R, 0.0060), (0.012, 0.20, 0.0016)] {
+        let (len, x) = ((to - from) / aspect, w / aspect);
+        renderer.submit_hud_rect(0.5 - to / aspect, 0.5 - w * 0.5, len, w, line);
+        renderer.submit_hud_rect(0.5 + from / aspect, 0.5 - w * 0.5, len, w, line);
+        renderer.submit_hud_rect(0.5 - x * 0.5, 0.5 - to, x, to - from, line);
+        renderer.submit_hud_rect(0.5 - x * 0.5, 0.5 + from, x, to - from, line);
+    }
+    for k in 1..=4 {
+        let (d, s) = (k as f32 * 0.04, 0.010);
+        renderer.submit_hud_rect(0.5 - s * 0.5 / aspect, 0.5 + d, s / aspect, 0.0016, line);
+        for side in [-1.0, 1.0] {
+            renderer.submit_hud_rect(0.5 + side * d / aspect, 0.5 - s * 0.5, 0.0016 / aspect, s, line);
+        }
+    }
+    draw_text_centered(renderer, if far { "10X" } else { "4X" }, 0.5 + 0.24 / aspect, 0.5 + 0.24, 0.0070, 0.018, [0.95, 0.72, 0.24, 0.95]);
+}
+
 /// What the instruments show, relative to the player.
 pub struct Contacts<'a> {
     pub heading: f32,

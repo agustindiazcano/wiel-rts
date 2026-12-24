@@ -33,13 +33,15 @@ use crate::game::Game;
 pub const HELP: &str = "\
 commands (one per line, '#' comments):
   help                         this list
-  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|lab|waterlab  switch map (lv426/blackstorm play a cinematic)
+  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|lab|waterlab  switch map (lv426/blackstorm play a cinematic)
   lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | info   labs
   lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
   gfx toaster|photoreal        graphics mode
   tod day|sunset|night         time of day
   cam tactical|fps             camera mode
   cam prop crate|spire|egg|tree|sandbag|barrel|ruinwall N   frame map prop N (zero-based)
+  cam car bus|school|truck|police|ambulance|fire  frame one of the traffic
+  cam person N                 frame somebody of BIG CITY
   cam hostile N                frame live hostile N (zero-based)
   cam pose EX EY EZ TX TY TZ   lock camera at eye E looking at T
   cam lens FOV_DEG NEAR        field of view and near plane (default 45 0.5)
@@ -66,12 +68,17 @@ commands (one per line, '#' comments):
   tp X Z                       teleport the player
   cross X Z                    the player runs to a point through the streets
   city [detail 0-2|auto]       BIG CITY: blocks and memory in use, longest time spent loading; force one version of the buildings
-  gold N | weapon 1-8          economy / unlock + equip weapon
+  gold N | weapon 1-10         economy / unlock + equip weapon
   outfit marine|officer|scientist|scientist2|worker   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
+  squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
+  traffic N|off | crowd N|off  cars and people of BIG CITY
+  drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
+  light on|off [squad] | goggles off|night|thermal | bodycam next|off
+  zoom 1|2                     zoom of the sniper rifle
   orbit YAW PITCH              third-person camera; a negative pitch looks up
   wheel NOTCHES                mouse wheel; positive closes in
   yaw RADIANS                  turn the player (use with freeze on)
@@ -84,7 +91,7 @@ commands (one per line, '#' comments):
   wound N | drone gun|missile | shop on|off   wound ally N, get a drone, open the shop
   lineup                       spawn four seeded hostile variants near player
   spawn N                      spawn N hostiles at the arena edge
-  select all|none | order X Z | follow   RTS squad commands
+  select all|none | order X Z [run] | follow   RTS squad commands
   editor on|off|undo|redo|save|delete|copy   map editor (`--maps DIR` sets the folder of saved maps)
   editor add NAME X Z [TURN] [SCALE]   place a model of the palette and select it
   editor select N | move X Z | turn RADIANS | scale K | info   change prop N
@@ -407,9 +414,10 @@ impl DebugConsole {
                 Some("fortress" | "island") => game.switch_map(MapId::Fortress),
                 Some("wallstreet" | "wall") => game.switch_map(MapId::WallStreet),
                 Some("bigcity") => game.switch_map(MapId::BigCity),
+                Some("emptycity") => game.switch_map(MapId::EmptyCity),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|lab|waterlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|lab|waterlab"),
             },
             "gfx" => match parts.get(1).copied() {
                 Some("toaster") => game.menu.graphics_mode = GraphicsMode::Toaster,
@@ -457,6 +465,14 @@ impl DebugConsole {
                         println!("[console] no such prop");
                     }
                 }
+                Some("car") => match parts.get(2).and_then(|n| game.traffic.portrait(n)) {
+                    Some(pose) => game.camera.cinematic = Some(pose),
+                    None => println!("[console] nobody there"),
+                },
+                Some("person") => match parts.get(2).and_then(|v| v.parse().ok()).and_then(|k| game.crowd.portrait(k)) {
+                    Some(pose) => game.camera.cinematic = Some(pose),
+                    None => println!("[console] nobody there"),
+                },
                 Some("hostile") => {
                     match parts.get(2).and_then(|v| v.parse().ok()).and_then(|i| game.zombies.portrait(i)) {
                         Some(pose) => game.camera.cinematic = Some(pose),
@@ -611,6 +627,41 @@ impl DebugConsole {
                     game.player.position = game.world.resolve_circle(Vec2::new(x, z), 0.4);
                 }
             }
+            "squad" => match parts.get(1).copied() {
+                Some("crouch") => game.allies.command_stance_selected(Stance::Crouched),
+                Some("prone") => game.allies.command_stance_selected(Stance::Prone),
+                Some("empty") => game.allies.allies.iter_mut().for_each(|a| a.ammo = 0),
+                _ => game.allies.command_stance_selected(Stance::Standing),
+            },
+            "drive" => {
+                if !game.take_wheels(40.0) {
+                    println!("[console] nothing to drive");
+                }
+            }
+            "ride" => {
+                let at = game.player.position + Vec2::X * 1.4;
+                game.vehicles.leave_motorcycle(at, 0.0);
+                game.take_wheels(3.0);
+            }
+            "light" => {
+                let on = parts.get(1) != Some(&"off");
+                if parts.get(2) == Some(&"squad") {
+                    game.allies.allies.iter_mut().for_each(|a| a.light = on);
+                } else {
+                    game.player.light = Some(on);
+                }
+            }
+            "goggles" => {
+                use wiel_engine::lighting::View;
+                game.gear.view = match parts.get(1).copied() {
+                    Some("night") => View::NightVision,
+                    Some("thermal") => View::Thermal,
+                    _ => View::Eye,
+                };
+            }
+            "bodycam" if parts.get(1) == Some(&"off") => (game.gear.camera, game.camera.cinematic) = (None, None),
+            "bodycam" => game.next_camera(),
+            "zoom" => game.player.far_zoom = num(1) == Some(2.0),
             "stance" => {
                 game.player.stance = match parts.get(1).copied() {
                     Some("crouch") => Stance::Crouched,
@@ -621,6 +672,14 @@ impl DebugConsole {
             "orbit" => {
                 game.camera.yaw = num(1).unwrap_or(0.0);
                 game.camera.pitch = num(2).unwrap_or(0.88);
+            }
+            "traffic" => {
+                game.traffic.wanted = num(1).map_or(0, |n| n as usize).min(crate::game::traffic::CARS * 2);
+                println!("[console] traffic {}", game.traffic.wanted);
+            }
+            "crowd" => {
+                game.crowd.wanted = num(1).map_or(0, |n| n as usize).min(crate::game::crowd::PEOPLE * 2);
+                println!("[console] crowd {}", game.crowd.wanted);
             }
             "gold" => game.player.gold = num(1).unwrap_or(1000.0) as u32,
             "weapon" => {
@@ -710,6 +769,9 @@ impl DebugConsole {
             "order" => {
                 if let (Some(x), Some(z)) = (num(1), num(2)) {
                     game.allies.command_move_selected(Vec2::new(x, z));
+                    if parts.get(3) == Some(&"run") {
+                        game.allies.command_run_selected();
+                    }
                 }
             }
             "follow" => game.allies.command_follow_selected(),

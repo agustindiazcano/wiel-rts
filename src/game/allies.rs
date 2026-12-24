@@ -8,6 +8,7 @@ use wiel_engine::types::InstanceRaw;
 use crate::game::ids::MeshId;
 use crate::game::soldier::{self, Offhand, Outfit, SoldierPose};
 use crate::game::nav::Nav;
+use crate::game::player::Stance;
 use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::ballistics::Zone;
 use crate::game::world::{Surface, World};
@@ -37,6 +38,12 @@ const MEDIC_HEAL_PER_SEC: f32 = 20.0;
 const REVIVE_AT: f32 = 32.0;
 const ALLY_WALK_SPEED: f32 = 5.8;
 const ALLY_CATCHUP_SPEED: f32 = 8.4;
+const ALLY_CROUCH_SPEED: f32 = 3.0;
+const ALLY_CRAWL_SPEED: f32 = 1.3;
+/// Whoever follows the player gets up when left this far behind.
+const LEFT_BEHIND: f32 = 12.0;
+/// Seconds without a target after which a half-empty magazine is changed.
+const QUIET: f32 = 1.5;
 const ALLY_MUZZLE_FLASH_DUR: f32 = 0.075;
 /// A hostile this close gets a blow instead of a bullet; it bites from a little nearer.
 pub const MELEE_ALARM: f32 = 1.25;
@@ -114,6 +121,8 @@ pub enum Ride {
 #[derive(Copy, Clone, Debug)]
 pub struct Ally {
     pub pos: Vec2,
+    /// Where it was a frame ago.
+    pub was: Vec2,
     pub yaw: f32,
     pub hp: f32,
     pub max_hp: f32,
@@ -129,6 +138,20 @@ pub struct Ally {
     pub healing: f32,
     /// Bullets left in the current burst.
     burst: u32,
+    /// Bullets in the magazine. There is always another one: only the change takes time.
+    pub ammo: u32,
+    /// Seconds left of the change of magazine.
+    pub reload: f32,
+    /// Seconds without anybody to shoot at.
+    quiet: f32,
+    pub stance: Stance,
+    /// The pose on its way to `stance`.
+    pub crouch: f32,
+    pub prone: f32,
+    /// Flashlight on.
+    pub light: bool,
+    /// Told to hurry to its order.
+    pub run: bool,
     pub fire_cooldown: f32,
     pub muzzle_timer: f32,
     /// Seconds until it can strike again in close combat, and how far along the last strike is.
@@ -180,6 +203,7 @@ impl Ally {
     pub fn new(role: Role, pos: Vec2, yaw: f32, angle: f32) -> Self {
         let max_hp = if role == Role::Gunner { ALLY_MAX_HP * 1.3 } else { ALLY_MAX_HP };
         Self {
+            was: pos,
             pos,
             yaw,
             hp: max_hp,
@@ -192,6 +216,14 @@ impl Ally {
             unhurt: REST_AFTER,
             healing: 0.0,
             burst: 0,
+            ammo: role.weapon().stats().mag,
+            reload: 0.0,
+            quiet: 0.0,
+            stance: Stance::Standing,
+            crouch: 0.0,
+            prone: 0.0,
+            light: false,
+            run: false,
             fire_cooldown: 0.2 + 0.1 * angle.sin().abs(),
             muzzle_timer: 0.0,
             melee_cooldown: 0.0,
@@ -213,6 +245,17 @@ impl Ally {
     pub fn order(&mut self, goal: Vec2, center: Vec2) {
         self.order_pos = Some(goal);
         self.order_center = center;
+        self.run = false;
+    }
+
+    /// Share of the body that a bullet can reach.
+    pub fn exposure(&self) -> f32 {
+        1.0 - 0.35 * self.crouch - 0.65 * self.prone
+    }
+
+    /// 0 when not reloading, else progress in (0, 1).
+    pub fn reload_progress(&self) -> f32 {
+        if self.reload > 0.0 { 1.0 - (self.reload / self.weapon.stats().reload_time).clamp(0.0, 1.0) } else { 0.0 }
     }
 }
 
@@ -239,6 +282,8 @@ pub struct AllyManager {
     sep_buf: Vec<Vec2>,
     /// Blows of the last update: where from and toward where.
     pub strikes: Vec<(Vec2, Vec2)>,
+    /// Where somebody began to reload, until it is heard.
+    pub reloads: Vec<Vec2>,
     spawn_counter: u32,
 }
 
@@ -255,6 +300,7 @@ impl AllyManager {
             velocities: Vec::with_capacity(16),
             sep_buf: Vec::with_capacity(16),
             strikes: Vec::with_capacity(32),
+            reloads: Vec::with_capacity(64),
             spawn_counter: 0,
         }
     }
@@ -431,6 +477,24 @@ impl AllyManager {
     }
 
     /// Selected allies stay where they are.
+    /// The selected soldiers get up and run to their order.
+    pub fn command_run_selected(&mut self) {
+        for ally in self.allies.iter_mut().filter(|a| a.selected) {
+            (ally.stance, ally.run) = (Stance::Standing, true);
+        }
+    }
+
+    pub fn command_stance_selected(&mut self, stance: Stance) {
+        for ally in self.allies.iter_mut().filter(|a| a.selected) {
+            ally.stance = stance;
+            // From now on it keeps that posture where it is or on its way.
+            if ally.order_pos.is_none() && stance != Stance::Standing {
+                let at = ally.pos;
+                ally.order(at, at);
+            }
+        }
+    }
+
     pub fn command_hold_selected(&mut self) {
         for ally in self.allies.iter_mut().filter(|a| a.selected) {
             let at = ally.pos;
@@ -459,6 +523,7 @@ impl AllyManager {
     pub fn command_follow_selected(&mut self) {
         for ally in &mut self.allies {
             if ally.selected {
+                ally.stance = Stance::Standing;
                 ally.order_pos = None;
             }
         }
@@ -644,6 +709,28 @@ impl AllyManager {
             ally.melee_cooldown = (ally.melee_cooldown - dt).max(0.0);
             ally.strike = (ally.strike + dt / STRIKE_TIME).min(1.0);
             ally.hit_flash = (ally.hit_flash - dt * 4.5).max(0.0);
+            if lying || ally.seat.is_some() || ally.boarding.is_some() || patient_pos.is_some() || ally.order_pos.is_none() && ally.pos.distance(player_pos) > LEFT_BEHIND {
+                ally.stance = Stance::Standing;
+            }
+            let ease = 1.0 - (-9.0 * dt).exp();
+            ally.crouch += ((ally.stance == Stance::Crouched) as u32 as f32 - ally.crouch) * ease;
+            ally.prone += ((ally.stance == Stance::Prone) as u32 as f32 - ally.prone) * ease;
+            if lying {
+                ally.reload = 0.0;
+            } else if ally.reload > 0.0 {
+                ally.reload -= dt;
+                if ally.reload <= 0.0 {
+                    (ally.reload, ally.ammo) = (0.0, ally.weapon.stats().mag);
+                }
+            } else if ally.ammo == 0 || ally.quiet > QUIET && ally.ammo * 2 < ally.weapon.stats().mag {
+                (ally.reload, ally.burst) = (ally.weapon.stats().reload_time, 0);
+                self.reloads.push(ally.pos);
+            }
+            let top_speed = match ally.stance {
+                Stance::Standing => ALLY_CATCHUP_SPEED,
+                Stance::Crouched => ALLY_CROUCH_SPEED,
+                Stance::Prone => ALLY_CRAWL_SPEED,
+            };
             if lying || ally.seat.is_some() {
                 self.velocities[i] = Vec2::ZERO;
                 continue;
@@ -659,7 +746,7 @@ impl AllyManager {
                 let to_goal = goal - ally.pos;
                 let goal_dist = to_goal.length();
                 if goal_dist > 0.35 {
-                    let max_speed = if goal_dist > 4.5 {
+                    let max_speed = if goal_dist > 4.5 || ally.run {
                         ALLY_CATCHUP_SPEED
                     } else {
                         ALLY_WALK_SPEED
@@ -698,7 +785,7 @@ impl AllyManager {
 
             let desired_vel = seek_vel + sep;
             let vel = self.velocities[i].lerp(desired_vel, accel);
-            let max_vel = ALLY_CATCHUP_SPEED;
+            let max_vel = top_speed;
             let vel_sq = vel.length_squared();
             let clamped_vel = if vel_sq > max_vel * max_vel {
                 vel * (max_vel / vel_sq.sqrt())
@@ -719,6 +806,7 @@ impl AllyManager {
             // A medic at work only defends against what is on top of them.
             let range = if treating { 7.0 } else { ALLY_ACQUIRE_RANGE };
             let target = zombies.find_nearest_alive(ally.pos, range);
+            ally.quiet = if target.is_some() { 0.0 } else { ally.quiet + dt };
             if let Some(target) = target {
                 let target_pos = zombies.position(target);
                 let to_target = target_pos - ally.pos;
@@ -737,9 +825,9 @@ impl AllyManager {
                     }
 
                     let angle_err = angle_diff(ally.yaw, target_yaw).abs();
-                    if ally.fire_cooldown <= 0.0 && angle_err < 0.45 {
+                    if ally.fire_cooldown <= 0.0 && ally.reload <= 0.0 && ally.ammo > 0 && angle_err < 0.45 {
                         let ground = Vec3::new(ally.pos.x, terrain_height(ally.pos.x, ally.pos.y), ally.pos.y);
-                        let muzzle = soldier::muzzle_world(ground, ally.yaw, ally.weapon);
+                        let muzzle = soldier::low_muzzle(ground, ally.yaw, ally.weapon, ally.crouch, ally.prone);
                         let stats = ally.weapon.stats();
                         let (rounds, pause) = ally.weapon.burst();
                         let zone = if rng.gen_bool(0.1) { Zone::Head } else { Zone::Torso };
@@ -753,7 +841,7 @@ impl AllyManager {
                                 ally.burst = rng.gen_range(rounds.div_ceil(2)..=rounds + 1);
                             }
                             let fired = rounds.saturating_sub(ally.burst) as f32;
-                            let error = ALLY_AIM_ERROR + ALLY_CLIMB * fired.min(6.0);
+                            let error = (ALLY_AIM_ERROR + ALLY_CLIMB * fired.min(6.0)) * (1.0 - 0.30 * ally.crouch - 0.50 * ally.prone);
                             // Two uniform samples: most bullets go near the center, a few go wide.
                             let mut off = || (rng.gen_range(-1.0..1.0_f32) + rng.gen_range(-1.0..1.0)) * error;
                             let side = dir.cross(Vec3::Y).normalize_or(Vec3::X);
@@ -766,6 +854,7 @@ impl AllyManager {
                                 weapon: ally.weapon,
                             });
 
+                            ally.ammo -= 1;
                             ally.burst -= 1;
                             ally.fire_cooldown = if ally.burst == 0 { pause * rng.gen_range(0.7..1.4) } else { stats.fire_interval };
                             ally.muzzle_timer = ALLY_MUZZLE_FLASH_DUR;
@@ -839,13 +928,13 @@ impl AllyManager {
                     move_angle: vel.x.atan2(vel.y) - ally.yaw,
                     lean: 0.09 * stride,
                     recoil,
-                    reload: 0.0,
+                    reload: ally.reload_progress(),
                     death: ally.fall,
                     weapon,
                     unarmed: None,
                     seated: ally.seat.is_some() && ally.ride == Ride::Sitting,
-                    crouch: 0.0,
-                    prone: 0.0,
+                    crouch: ally.crouch,
+                    prone: ally.prone,
                     offhand: (ally.strike < 1.0).then_some((Offhand::Knife, ally.strike)),
                     outfit: ally.outfit,
                     tint: lerp_col(squad_tint(ally.outfit), flash_col, ally.hit_flash),
@@ -854,7 +943,7 @@ impl AllyManager {
 
             if ally.role == Role::Medic && ally.fall < 0.05 {
                 // White kit with a red cross on the back.
-                let back = Mat4::from_translation(ground) * Mat4::from_rotation_y(ally.yaw + 0.25) * Mat4::from_translation(Vec3::new(0.0, 1.22, -0.27 + 0.10 * stride));
+                let back = Mat4::from_translation(ground) * Mat4::from_rotation_y(ally.yaw + 0.25) * Mat4::from_translation(Vec3::new(0.0, 1.22 - 0.39 * ally.crouch, -0.27 + 0.10 * stride).lerp(Vec3::new(0.0, 0.44, -0.12), ally.prone)) * Mat4::from_rotation_x(1.46 * ally.prone);
                 let kit = |at: Vec3, size: Vec3| back * Mat4::from_translation(at) * Mat4::from_scale(size);
                 submit_part(renderer, MeshId::Box, kit(Vec3::ZERO, Vec3::new(0.30, 0.36, 0.13)), [0.92, 0.92, 0.88, 1.0], ground);
                 for size in [Vec3::new(0.20, 0.06, 0.02), Vec3::new(0.06, 0.20, 0.02)] {

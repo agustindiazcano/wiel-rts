@@ -1,0 +1,68 @@
+# Revolver and sniper rifle, its two zooms, soldiers reloading and postures of the squad.
+fixeddt 0.0166
+god on
+map bigcity
+gold 9000
+hud off
+weapon 9
+inspect on
+yaw 1.5708
+cam pose 32 1.45 96.9 32 1.42 96
+frames 10
+screenshot sandbox/out/rs_01_revolver.png
+weapon 10
+cam pose 32.25 1.5 97.3 32.25 1.42 96
+frames 10
+screenshot sandbox/out/rs_02_sniper.png
+inspect off
+yaw 0.6
+cam pose 33.6 1.7 98.4 32 1.2 96
+frames 10
+screenshot sandbox/out/rs_03_hold.png
+weapon 9
+frames 10
+screenshot sandbox/out/rs_04_hold_revolver.png
+cam free
+hud on
+cam fps
+frames 20
+screenshot sandbox/out/rs_05_fps_revolver.png
+weapon 10
+frames 20
+screenshot sandbox/out/rs_06_fps_sniper.png
+sights on
+wait 1
+screenshot sandbox/out/rs_07_zoom1.png
+zoom 2
+wait 1
+screenshot sandbox/out/rs_08_zoom2.png
+sights off
+zoom 1
+wait 1
+cam tactical
+hud off
+select all
+squad empty
+wait 0.7
+cam pose 32 2.6 104 32 1.0 96
+frames 2
+screenshot sandbox/out/rs_09_reload.png
+cam free
+squad prone
+wait 1
+cam pose 32 2.6 104 32 1.0 96
+frames 2
+screenshot sandbox/out/rs_10_prone.png
+cam free
+squad crouch
+order 32 60
+wait 2
+cam pose 40 5 90 33 0.6 82
+frames 2
+screenshot sandbox/out/rs_11_crouch.png
+cam free
+hud on
+shop on
+frames 5
+screenshot sandbox/out/rs_12_shop.png
+quit

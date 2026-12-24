@@ -54,19 +54,30 @@
 - [x] **WATER LAB** (`game/lab/water.rs`, `Esc` → `LABS`): olas, corriente, remolino y flotación según densidad. `L` alterna las fórmulas estándar y las del autor (`area` y `sapito`).
 - [x] **WALL STREET** (`map wallstreet`): cruce de Manhattan con fortín de bolsas de arena, puesto de control, tráfico abandonado e infectados. 35 modelos nuevos, 22 de ellos también en la paleta del editor (`STREET`, `ARMY`, `DEFENSE`).
 - [x] **Combate y movimiento**: salto, agacharse, cuerpo a tierra, vista hasta el cielo, escopeta, lanzagranadas, lanzamisiles, granada de mano y cuerpo a cuerpo (jugador y escuadra). Controles en `CONTROLES.md`.
+- [x] **Recarga de los soldados** (escuadra y enemigos con fusil), **revólver y fusil de francotirador** con dos zooms, y **posturas en la vista de comando** (`X`, `Z`, doble click derecho para correr).
+- [x] **Equipo** (`game/gear.rs`): linterna para cada unidad (`L`), visor nocturno y térmico comprables (`N`) y bodycam a pantalla completa de soldados, vehículos y drones (`P`).
+- [x] **Vehículos con ruedas** (`game/vehicles/wheels.rs`): se maneja cualquier auto, camión, colectivo o moto estacionado; tanque de combustible que por ahora no baja (`BURN`). Motos en BIG CITY.
+- [x] **Trepar** (`player.rs`, `world/hull.rs`): `Espacio` sostenido sube a cajas y vehículos, que llevan a quien tienen encima.
+- [x] **Tránsito y peatones de BIG CITY** (`traffic.rs`, `crowd.rs`): 30 autos y motos y 36 personas alrededor del jugador; los vehículos con orden frenan y esquivan.
 - [x] **Repositorio propio**, con el motor como dependencia fijada a una versión.
 
 ## Pendiente (Siguiente Iteración)
+- [ ] 🔴 **Pantallitas de bodycam**: necesita un cambio en el motor. Hoy `Renderer::render` dibuja una sola vista por cuadro y el HUD solo acepta rectángulos de color. Hace falta dibujar una segunda escena, chica, en una textura y poder mostrarla en el HUD.
+- [ ] 🟡 **Vehículos y equipo a gusto del autor**: probar a mano velocidad, frenos, daño al atropellar, alcance de las linternas y precios de los visores.
+- [ ] 🟢 **Lo que todavía no se maneja**: los cazas y los blindados de FORTRESS ISLAND, y las naves de LV-426 y LV-2.
 - [ ] 🟡 **Armas nuevas y cuerpo a cuerpo a gusto del autor**: probar a mano daño, precios, empujón y velocidad de cada postura.
 - [ ] 🔴 **LV-2 a gusto del autor**: probar a mano dificultad (10 marines y un dron pueden resultar demasiado), duración de la cinemática (56 s) y de la calma (11 s, `CALM` en `civilians.rs`).
 - [ ] 🔴 **Mapas grandes a gusto del autor**: probar a mano el manejo de las tres aeronaves y la lancha (también desde `V`), y la dificultad de selva y Antártida con 16 soldados.
 - [ ] 🔴 **FORTRESS ISLAND a gusto del autor**: tomas y ritmo de la cinemática, y dificultad de la batalla con soldados que disparan.
 - [ ] 🔴 **BIG CITY a gusto del autor**: probar a mano recorrido, cámara entre edificios, vista de comando y luz.
 - [ ] 🟡 **BIG CITY, cámara en tercera persona**: corriendo pegado a una fachada, las cornisas y molduras (que sobresalen del choque del edificio) pueden tapar al jugador.
-- [ ] 🟡 **BIG CITY, contenido**: oleadas y misiones por zona, autos manejables, tránsito y peatones. Hoy arranca sin enemigos.
+- [ ] 🟡 **BIG CITY, contenido**: oleadas y misiones por zona. Hoy arranca sin enemigos.
+- [ ] 🔴 **Tránsito y peatones a gusto del autor**: probar a mano cantidad, velocidad, duración de los semáforos y aspecto de la gente.
+- [ ] 🟢 **Medir BIG CITY con 96 vehículos y 72 personas** en `--release` y con la máquina libre. Si no alcanza, bajar `CARS` y `PEOPLE` o simplificar a la gente lejana.
+- [ ] 🟢 **Peatones y soldados**: que las balas y los autos lastimen a los peatones (decidirlo antes) y que los soldados trepen.
 - [ ] 🟡 **Cuadros sueltos de 100 ms o más esperando a la GPU**: aparecen también en WALL STREET y sin cargar bloques; falta encontrar la causa.
 - [ ] ⚪ **Editor en BIG CITY**: necesita guardar por bloque y objeto, no por índice.
-- [ ] 🟢 **Prueba inestable**: `a_soldier_pushes_away_whoever_comes_close` falla cada tanto por azar (3 de 40 corridas antes de BIG CITY).
+- [ ] 🟢 **Prueba inestable**: `a_soldier_pushes_away_whoever_comes_close` falla cada tanto por azar (28 de 300 corridas; 26 de 300 antes de los vehículos).
 - [ ] 🔴 **WALL STREET a gusto del autor**: probar a mano dificultad, luz y recorrido de las hordas.
 - [ ] 🟢 **WALL STREET**: las ametralladoras fijas, los blindados y los Humvee son decorado; nadie los maneja.
 - [ ] 🔴 **Editor a gusto del autor**: probar a mano velocidad de giro y escala, controles y modelos de la paleta.

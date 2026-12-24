@@ -9,6 +9,7 @@ use wiel_engine::spatial::SpatialGrid;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
 use crate::game::ordnance::Ordnance;
+use crate::game::vehicles::{Parked, VehicleKind};
 
 pub mod bigcity;
 mod blackstorm;
@@ -21,6 +22,7 @@ mod water_lab;
 mod city;
 mod wallstreet;
 mod edit;
+pub mod hull;
 pub mod refinery;
 
 pub use blackstorm::MACHINE_CITY_Z;
@@ -40,6 +42,16 @@ pub struct StaticProp {
     pub blocks_bullets: bool,
     /// Re-submitted every frame with an animated colour (neon signs); skipped by the static loop.
     pub dynamic: bool,
+}
+
+/// Where a parked vehicle comes from.
+#[derive(Copy, Clone, Debug)]
+pub enum Spot {
+    Prop(usize),
+    /// Block of BIG CITY and center of the piece.
+    Street(u16, Vec3),
+    /// Car of the traffic.
+    Traffic(usize),
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -130,10 +142,18 @@ pub struct World {
     pub generated: usize,
     /// Generated props that the editor leaves alone.
     fixed: Vec<bool>,
+    /// Vehicles that somebody drove away, with the lights on their roofs.
+    taken: Vec<(usize, StaticProp)>,
+    taken_sirens: Vec<Siren>,
     /// Prop that the editor is moving: drawn without the cached shadows.
     pub held: Option<usize>,
     /// BIG CITY keeps its buildings and streets here instead of in `props`.
     pub city: Option<Box<bigcity::City>>,
+    /// What drives around, this frame and the one before.
+    pub hulls: Vec<hull::Hull>,
+    old_hulls: Vec<hull::Hull>,
+    /// Whoever is on foot, for those who drive.
+    pub people: Vec<Vec2>,
 }
 
 /// Landing pad of the dropship on LV-426 (ship nose points to -Z, ramp opens toward +Z / the hive).
@@ -159,7 +179,7 @@ impl World {
             MapId::PhysicsLab => lab::generate(),
             MapId::WaterLab => water_lab::generate(),
             MapId::WallStreet => wallstreet::generate(),
-            MapId::BigCity => bigcity::generate(),
+            MapId::BigCity | MapId::EmptyCity => bigcity::generate(map),
         };
         world.fixed = (0..world.props.len()).map(|i| world.is_fixed(i)).collect();
         world
@@ -673,8 +693,13 @@ impl World {
             collider_grid: SpatialGrid::new(cell_for(arena_half_size, 2.0)),
             generated,
             fixed: Vec::new(),
+            taken: Vec::new(),
+            taken_sirens: Vec::new(),
             held: None,
             city: None,
+            hulls: Vec::with_capacity(hull::MOST),
+            old_hulls: Vec::with_capacity(hull::MOST),
+            people: Vec::with_capacity(192),
         };
         world.index_colliders();
         world
@@ -695,6 +720,71 @@ impl World {
         self.collider_grid.finalize();
         if self.map_id == MapId::EarthOutpost {
             self.grass = scatter_grass(&self.props);
+        }
+    }
+
+    /// Vehicles that can be driven, up to `reach` meters from `p`.
+    pub fn for_each_parked(&self, p: Vec2, reach: f32, mut f: impl FnMut(Parked)) {
+        if let Some(city) = &self.city {
+            return city.for_each_parked(p, reach, f);
+        }
+        for (i, prop) in self.props.iter().enumerate() {
+            let t = &prop.transform;
+            let near = Vec2::new(t.position.x, t.position.z).distance_squared(p) < reach * reach;
+            // Neither the ones that drove away nor those that lie on their side
+            if near && t.scale != Vec3::ZERO && VehicleKind::of(prop.mesh).is_some() && (t.rotation * Vec3::Y).y > 0.95 {
+                let ahead = t.rotation * Vec3::Z;
+                f(Parked { mesh: prop.mesh, pos: t.position, yaw: ahead.x.atan2(ahead.z), scale: t.scale.x, tint: prop.color, spot: Spot::Prop(i) });
+            }
+        }
+    }
+
+    /// Takes a parked vehicle off the map: whoever drives it draws it from now on.
+    pub fn take(&mut self, spot: &Spot) {
+        match *spot {
+            Spot::Prop(i) => {
+                let prop = &mut self.props[i];
+                self.taken.push((i, prop.clone()));
+                (prop.transform.scale, prop.collider) = (Vec3::ZERO, None);
+                let at = prop.transform.position;
+                let mut k = 0;
+                while k < self.sirens.len() {
+                    let s = self.sirens[k].pos;
+                    if Vec2::new(s.x - at.x, s.z - at.z).length() < 3.0 {
+                        self.taken_sirens.push(self.sirens.remove(k));
+                    } else {
+                        k += 1;
+                    }
+                }
+            }
+            // The traffic lets go of it.
+            Spot::Traffic(_) => {}
+            Spot::Street(block, center) => {
+                if let Some(city) = &mut self.city {
+                    city.take(block, center);
+                }
+            }
+        }
+    }
+
+    /// Every vehicle back where the map had it.
+    pub fn put_back(&mut self) {
+        for (i, prop) in self.taken.drain(..) {
+            self.props[i] = prop;
+        }
+        self.sirens.append(&mut self.taken_sirens);
+        if let Some(city) = &mut self.city {
+            city.put_back();
+        }
+    }
+
+    /// Loads the blocks around `p` at once.
+    #[cfg(test)]
+    pub fn stream_all(&mut self, p: Vec2) {
+        let eye = Vec3::new(p.x, 2.0, p.y);
+        let view = bigcity::View { eye, focus: eye, player: p, push: 0.0, lens: 1.0, frustum: wiel_engine::math::Frustum::from_view_proj(glam::Mat4::IDENTITY), night: false };
+        for _ in 0..4000 {
+            self.city.as_mut().expect("BIG CITY").stream(&view);
         }
     }
 
@@ -861,7 +951,7 @@ impl World {
             MapId::AlienHive => MeshId::TerrainAlien,
             MapId::NeonCity => MeshId::TerrainCity,
             MapId::WallStreet => MeshId::TerrainWall,
-            MapId::BigCity => return,
+            MapId::BigCity | MapId::EmptyCity => return,
             MapId::Blackstorm => MeshId::TerrainWaste,
             MapId::Refinery => MeshId::TerrainRefinery,
             MapId::Carrier | MapId::Fortress => MeshId::Sea,
@@ -931,31 +1021,36 @@ impl World {
                 self.render_beacon(renderer, siren, time, i % 3 != 2);
                 continue;
             }
-            let cycle = (time * 1.6 + siren.phase).fract();
-            // Double strobe per half cycle: left lamp in the first half, right lamp in the second.
-            let strobe = ((cycle * 2.0).fract() * 4.0).fract() < 0.55;
-            let left_on = cycle < 0.5 && strobe;
-            let right_on = cycle >= 0.5 && strobe;
-            let (lc, rc) = match siren.kind {
-                SirenKind::Police => ([1.0, 0.05, 0.04], [0.08, 0.25, 1.0]),
-                _ => ([1.0, 0.06, 0.04], [1.0, 0.92, 0.85]),
-            };
-            for (side, on, c) in [(-1.0_f32, left_on, lc), (1.0, right_on, rc)] {
-                let p = siren.pos + siren.rot * Vec3::new(side * 0.38, 0.0, 0.0);
-                let m = glam::Mat4::from_scale_rotation_translation(Vec3::new(0.42, 0.16, 0.30), siren.rot, p);
-                let (k, a) = if on { (1.0, 3.6) } else { (0.25, 1.02) };
-                renderer.submit(
-                    MeshId::Box,
-                    InstanceRaw::new(m, [c[0] * k, c[1] * k, c[2] * k, a]),
-                    p,
-                    0.5,
-                );
-            }
-            if left_on || right_on {
-                let c = if left_on { lc } else { rc };
-                renderer.push_point_light(siren.pos + Vec3::Y * 0.6, 11.0, c, 3.2);
-            }
+            draw_siren(renderer, siren, time, true);
         }
+    }
+}
+
+/// Lamps of a light bar, flashing when it is `on`, and what they light.
+pub fn draw_siren(renderer: &mut Renderer, siren: &Siren, time: f32, on: bool) {
+    let cycle = (time * 1.6 + siren.phase).fract();
+    // Double strobe per half cycle: left lamp in the first half, right lamp in the second.
+    let strobe = ((cycle * 2.0).fract() * 4.0).fract() < 0.55;
+    let left_on = on && cycle < 0.5 && strobe;
+    let right_on = on && cycle >= 0.5 && strobe;
+    let (lc, rc) = match siren.kind {
+        SirenKind::Police => ([1.0, 0.05, 0.04], [0.08, 0.25, 1.0]),
+        _ => ([1.0, 0.06, 0.04], [1.0, 0.92, 0.85]),
+    };
+    for (side, lit, c) in [(-1.0_f32, left_on, lc), (1.0, right_on, rc)] {
+        let p = siren.pos + siren.rot * Vec3::new(side * 0.38, 0.0, 0.0);
+        let m = glam::Mat4::from_scale_rotation_translation(Vec3::new(0.42, 0.16, 0.30), siren.rot, p);
+        let (k, a) = if lit { (1.0, 3.6) } else { (0.25, 1.02) };
+        renderer.submit(
+            MeshId::Box,
+            InstanceRaw::new(m, [c[0] * k, c[1] * k, c[2] * k, a]),
+            p,
+            0.5,
+        );
+    }
+    if left_on || right_on {
+        let c = if left_on { lc } else { rc };
+        renderer.push_point_light(siren.pos + Vec3::Y * 0.6, 11.0, c, 3.2);
     }
 }
 
@@ -980,7 +1075,7 @@ pub fn cell_for(arena_half_size: f32, min: f32) -> f32 {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn push_prop(
+pub(crate) fn push_prop(
     props: &mut Vec<StaticProp>,
     mesh: MeshId,
     xz: Vec2,

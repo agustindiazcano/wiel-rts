@@ -1,0 +1,60 @@
+# Motorcycles, cars parked in the streets, their lights and the camera of a vehicle.
+fixeddt 0.0166
+god on
+map bigcity
+tod day
+hud off
+ride
+wait 0.5
+cam pose 31.0 1.5 98.6 33.3 0.7 96
+frames 10
+screenshot sandbox/out/wheels_01_rider.png
+cam pose 35.6 1.3 95.2 33.4 0.7 96
+frames 5
+screenshot sandbox/out/wheels_02_side.png
+cam free
+key enter on
+key enter off
+wait 0.5
+cam pose 31.4 1.3 96.6 33.4 0.6 96
+frames 5
+screenshot sandbox/out/wheels_03_motorcycle.png
+cam free
+hud on
+frames 5
+screenshot sandbox/out/wheels_04_prompt.png
+key enter on
+key enter off
+key w on
+wait 1.6
+key a on
+wait 0.6
+screenshot sandbox/out/wheels_05_lean.png
+key a off
+key w off
+key space on
+wait 2
+key space off
+cam fps
+frames 5
+screenshot sandbox/out/wheels_06_handlebar.png
+cam tactical
+key enter on
+key enter off
+wait 0.2
+drive
+wait 0.5
+key enter on
+key enter off
+wait 0.2
+tod night
+frames 5
+key enter on
+key enter off
+wait 0.5
+screenshot sandbox/out/wheels_07_headlight.png
+tod day
+cam command
+wait 0.5
+screenshot sandbox/out/wheels_08_command.png
+quit

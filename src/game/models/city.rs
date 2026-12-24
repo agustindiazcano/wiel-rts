@@ -524,6 +524,21 @@ pub(super) fn traffic_light() -> MeshData {
     b.finish()
 }
 
+/// The same post with its lamps off, facing the cars that come from the right side of the arm.
+pub(super) fn traffic_post() -> MeshData {
+    let mut b = MeshBuilder::new();
+    let olive = [0.10, 0.11, 0.08];
+    b.add_frustum((0., 0.), 0., 6.0, 0.14, 0.11, 8, 0., olive, olive, true, true);
+    b.add_tapered_segment(v(0., 5.8, 0.), v(0., 5.8, 6.0), 0.08, 0.06, 6, olive, olive, false, true);
+    b.add_box(v(0., 5.1, 5.2), v(0.42, 1.2, 0.42), [0.03, 0.03, 0.03]);
+    for k in 0..3 {
+        for s in [-1.0_f32, 1.0] {
+            b.add_box(v(s * 0.215, 5.48 - k as f32 * 0.38, 5.2), v(0.03, 0.26, 0.26), [0.012, 0.012, 0.014]);
+        }
+    }
+    b.finish()
+}
+
 /// Red glass grandstand (9 m wide, 8 m deep, 3.2 m tall) rising toward +Z, risers glowing.
 pub(super) fn city_stairs() -> MeshData {
     let mut b = MeshBuilder::new();

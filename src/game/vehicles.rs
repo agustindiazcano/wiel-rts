@@ -17,7 +17,12 @@ use crate::game::allies::{AllyManager, Ride};
 use crate::game::effects::Effects;
 use crate::game::insertion::{draw_helicopter, rotor_wash};
 use crate::game::sea_route;
+use crate::game::world::hull::{Hull, Owner};
 use crate::game::world::World;
+
+pub mod streets;
+mod wheels;
+pub use wheels::{draw_tail_lamps, parked, profile, Parked};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum VehicleKind {
@@ -25,6 +30,13 @@ pub enum VehicleKind {
     LittleBird,
     Osprey,
     Boat,
+    Motorcycle,
+    Car,
+    Van,
+    Humvee,
+    Truck,
+    Bus,
+    SchoolBus,
 }
 
 /// What sets one kind apart from another. Speeds in m/s, sizes in meters.
@@ -74,11 +86,18 @@ impl VehicleKind {
             Self::LittleBird => &LITTLE_BIRD,
             Self::Osprey => &OSPREY,
             Self::Boat => &BOAT,
+            Self::Motorcycle => &wheels::MOTORCYCLE,
+            Self::Car => &wheels::CAR,
+            Self::Van => &wheels::VAN,
+            Self::Humvee => &wheels::HUMVEE,
+            Self::Truck => &wheels::TRUCK,
+            Self::Bus => &wheels::BUS,
+            Self::SchoolBus => &wheels::SCHOOL_BUS,
         }
     }
 
     pub fn flies(self) -> bool {
-        self != Self::Boat
+        matches!(self, Self::BlackHawk | Self::LittleBird | Self::Osprey)
     }
 }
 
@@ -132,19 +151,38 @@ pub struct Vehicle {
     pub selected: bool,
     order: Option<Order>,
     route: sea_route::Route,
+    /// What is left in the tank, from 0 to 1.
+    pub fuel: f32,
+    /// Model, size and color of what has wheels.
+    look: (MeshId, f32, [f32; 4]),
+    /// Red lights on, for the brake and for the reverse.
+    braking: bool,
+    /// Angle of the front wheels.
+    steer: f32,
+    /// Way to its goal, seconds without moving (negative while it backs off) and times it got stuck.
+    heading: Vec2,
+    stuck: f32,
+    tries: u8,
+    /// Side it turns to on the way to its goal: 1 is left.
+    side: f32,
 }
 
 impl Vehicle {
     fn new(kind: VehicleKind, at: Vec2, yaw: f32) -> Self {
-        let y = if kind.flies() { terrain_height(at.x, at.y) } else { 0.0 };
+        let y = if kind != VehicleKind::Boat { terrain_height(at.x, at.y) } else { 0.0 };
         Self {
             kind, pos: Vec3::new(at.x, y, at.y), vel: Vec3::ZERO, yaw, pitch: 0.0, roll: 0.0, power: 0.0, spin: 0.6, tilt: 0.0,
             selected: false, order: None, route: sea_route::Route::default(),
+            fuel: 1.0, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0,
         }
     }
 
     pub fn spec(&self) -> &'static Spec {
         self.kind.spec()
+    }
+
+    pub fn name(&self) -> &'static str {
+        if self.kind.rolls() { self.wheels_name() } else { self.spec().name }
     }
 
     /// Going somewhere by itself.
@@ -175,11 +213,19 @@ impl Vehicle {
     /// Where the driver's feet are.
     pub fn helm(&self) -> Vec3 {
         let eye = self.spec().helm;
-        self.pos + self.rotation() * if self.kind.flies() { eye - Vec3::Y * 1.52 } else { eye }
+        self.pos + self.rotation() * if self.kind.shows_driver() { eye } else { eye - Vec3::Y * 1.52 }
+    }
+
+    /// What the driver sees from.
+    pub fn eye(&self) -> Vec3 {
+        self.helm() + self.rotation() * if self.kind == VehicleKind::Motorcycle { Vec3::new(0.0, 0.55, 0.65) } else { Vec3::Y * 1.52 }
     }
 
     /// People can get in and out: standing on something solid, or next to it for a boat.
     pub fn docked(&self, world: &World) -> bool {
+        if self.kind.rolls() {
+            return self.speed() < 2.0;
+        }
         if self.kind.flies() { self.grounded(world) } else { self.speed() < 4.0 && self.shore(world).distance(self.xz()) < BOARD_REACH }
     }
 
@@ -213,6 +259,7 @@ impl Vehicle {
             VehicleKind::LittleBird => self.at(Vec2::new(side * 2.0, 0.3)),
             VehicleKind::Osprey => self.at(Vec2::new(side * 0.5, -9.2)),
             VehicleKind::Boat => self.shore(world),
+            _ => self.at(Vec2::new(side * (self.spec().body.0 + 0.8), 0.0)),
         }
     }
 
@@ -411,6 +458,8 @@ pub struct Vehicles {
     pub driving: Option<usize>,
     time: f32,
     wash: f32,
+    /// Cars of the traffic that they ran into in this frame, and how hard they were pushed.
+    pub hits: Vec<(usize, Vec2)>,
 }
 
 impl Vehicles {
@@ -438,7 +487,7 @@ impl Vehicles {
     /// The vehicle at hand for somebody at `p`.
     pub fn near(&self, p: Vec2, world: &World) -> Option<usize> {
         let reach = |v: &Vehicle| if v.kind.flies() { 3.2 } else { BOARD_REACH };
-        (0..self.list.len()).filter(|&i| self.list[i].gap(p) < reach(&self.list[i]) && self.list[i].docked(world)).min_by(|&a, &b| self.list[a].gap(p).total_cmp(&self.list[b].gap(p)))
+        (0..self.list.len()).filter(|&i| !self.list[i].kind.rolls() && self.list[i].gap(p) < reach(&self.list[i]) && self.list[i].docked(world)).min_by(|&a, &b| self.list[a].gap(p).total_cmp(&self.list[b].gap(p)))
     }
 
     pub fn aboard(&self, v: usize, allies: &AllyManager) -> usize {
@@ -495,6 +544,11 @@ impl Vehicles {
                 let shore = car.shore(world);
                 let inland = (shore - car.xz()).normalize_or(Vec2::X);
                 let q = shore + inland * (1.0 + (k / 4) as f32 * 1.5) + inland.perp() * ((k % 4) as f32 - 1.5) * 1.5;
+                Vec3::new(q.x, 0.0, q.y)
+            }
+            _ => {
+                let (half, _, front) = car.spec().body;
+                let q = car.at(Vec2::new(-side * (half + 0.7), front * 0.3 - (k / 2) as f32 * 1.1));
                 Vec3::new(q.x, 0.0, q.y)
             }
         };
@@ -557,6 +611,12 @@ impl Vehicles {
         let limit = world.arena_half_size - 6.0;
         let goal = goal.clamp(Vec2::splat(-limit), Vec2::splat(limit));
         let from = self.list[i].xz();
+        if self.list[i].kind.rolls() {
+            let goal = world.resolve_circle(goal, 1.3);
+            (self.list[i].stuck, self.list[i].tries, self.list[i].side) = (0.0, 0, 0.0);
+            self.list[i].order = Some(Order { goal, land: false, cruise: 0.0, down: false, wait: PATIENCE });
+            return;
+        }
         if !self.list[i].kind.flies() {
             let goal = keep_out(goal, 3.4);
             self.list[i].route = sea_route::find(from, goal);
@@ -581,7 +641,7 @@ impl Vehicles {
         for i in 0..self.list.len() {
             if self.list[i].selected {
                 // Side by side, far enough for the largest rotors.
-                let shift = (k as f32 - (count as f32 - 1.0) * 0.5) * 24.0;
+                let shift = (k as f32 - (count as f32 - 1.0) * 0.5) * if self.list[i].kind.rolls() { 5.0 } else { 24.0 };
                 self.send(i, goal + Vec2::new(shift, 0.0), world);
                 k += 1;
             }
@@ -620,6 +680,7 @@ impl Vehicles {
                 a.yaw = car.yaw + out * match car.kind {
                     VehicleKind::LittleBird => FRAC_PI_2,
                     VehicleKind::Boat => 0.6,
+                    VehicleKind::Motorcycle => 0.0,
                     _ => 1.1,
                 };
             }
@@ -628,6 +689,7 @@ impl Vehicles {
 
     /// Moves the vehicles and boards whoever reached the one that called them.
     pub fn update(&mut self, dt: f32, controls: Controls, world: &World, allies: &mut AllyManager, effects: &mut Effects) {
+        self.hits.clear();
         if self.list.is_empty() {
             return;
         }
@@ -650,11 +712,16 @@ impl Vehicles {
                 o.wait -= dt;
             }
             let driven = if v.order.is_some() && !held {
-                Some(if v.kind.flies() { v.autopilot(world) } else { v.helmsman() })
+                Some(if v.kind.rolls() { v.chauffeur(dt, world, i) } else if v.kind.flies() { v.autopilot(world) } else { v.helmsman() })
             } else {
                 mine.then_some(controls)
             };
-            if v.kind.flies() {
+            let effort = driven.map_or(0.0, |c| c.forward.abs().max(c.lift.abs()));
+            v.fuel = (v.fuel - wheels::BURN * effort * dt).max(0.0);
+            let driven = driven.filter(|_| v.fuel > 0.0);
+            if v.kind.rolls() {
+                v.roll_on(dt, driven, world);
+            } else if v.kind.flies() {
                 v.fly(dt, driven, world);
                 let height = v.pos.y - terrain_height(v.pos.x, v.pos.z);
                 if puff && v.power > 0.7 && height < 12.0 {
@@ -679,6 +746,8 @@ impl Vehicles {
             }
         }
         self.keep_apart(dt, world);
+        self.crash();
+        self.ram_traffic(world);
         for i in 0..allies.allies.len() {
             let Some(v) = allies.allies[i].boarding.map(usize::from) else { continue };
             let car = self.list[v];
@@ -690,7 +759,7 @@ impl Vehicles {
             }
             let goal = car.door(i, world);
             a.order(goal, goal);
-            let reach = if car.kind.flies() { 1.9 } else { BOARD_REACH };
+            let reach = if car.kind == VehicleKind::Boat { BOARD_REACH } else { 1.9 };
             // The tiltrotor only opens at the back.
             let there = if car.kind == VehicleKind::Osprey { a.pos.distance(goal) < 1.5 } else { car.gap(a.pos) < reach };
             if there {
@@ -728,31 +797,35 @@ impl Vehicles {
         }
     }
 
-    /// Parked aircraft block the way.
+    /// Parked aircraft and cars block the way.
     pub fn push_out(&self, p: Vec2, radius: f32, world: &World) -> Vec2 {
         let floor = terrain_height(p.x, p.y);
         let mut p = p;
-        for v in self.list.iter().filter(|v| v.kind.flies() && v.pos.y - floor < 1.5) {
-            let d = v.local(p);
-            let (half, back, front) = v.spec().body;
-            let (half, back, front) = (half + radius, back - radius, front + radius);
-            if d.x.abs() < half && d.y > back && d.y < front {
-                let side = half - d.x.abs();
-                let out = if side < front - d.y && side < d.y - back {
-                    Vec2::new(half.copysign(d.x), d.y)
-                } else {
-                    // Sideways too, or somebody who walks straight at the nose would never get around.
-                    Vec2::new(d.x + 0.05f32.copysign(d.x), if front - d.y < d.y - back { front } else { back })
-                };
-                p = world.resolve_circle(v.at(out), radius);
+        for v in self.list.iter().filter(|v| v.kind != VehicleKind::Boat && v.pos.y - floor < 1.5) {
+            if let Some(out) = v.hull(p, radius) {
+                p = world.resolve_circle(out, radius);
             }
         }
         p
     }
 
-    /// Position and power of the running engine closest to `ear`, and whether it is a boat's.
-    pub fn engine(&self, ear: Vec3) -> Option<(Vec3, f32, bool)> {
-        self.list.iter().filter(|v| v.power > 0.05).min_by(|a, b| a.pos.distance_squared(ear).total_cmp(&b.pos.distance_squared(ear))).map(|v| (v.pos, v.power, !v.kind.flies()))
+    /// Boxes of all of them, for who walks around or stands on top.
+    pub fn list_hulls(&self, world: &mut World) {
+        for (i, v) in self.list.iter().enumerate().filter(|(_, v)| v.kind != VehicleKind::Boat) {
+            world.add_hull(Hull::new(Owner::Vehicle(i), v.pos, v.yaw, v.spec().body, v.roof(), Vec2::new(v.vel.x, v.vel.z)).shaped(v.model()));
+        }
+    }
+
+    /// Position, loudness and pitch of the running engine closest to `ear`.
+    pub fn engine(&self, ear: Vec3) -> Option<(Vec3, f32, f32)> {
+        let v = self.list.iter().filter(|v| v.power > 0.05).min_by(|a, b| a.pos.distance_squared(ear).total_cmp(&b.pos.distance_squared(ear)))?;
+        let (gain, pitch) = match v.kind {
+            VehicleKind::Boat => (0.75, 1.0 + 0.55 * v.power),
+            VehicleKind::Motorcycle => (0.60, 1.1 + 1.3 * v.power),
+            _ if v.kind.rolls() => (0.55, 0.60 + 0.80 * v.power),
+            _ => (1.2, 0.35 + 0.27 * v.power),
+        };
+        Some((v.pos, gain * v.power, pitch))
     }
 
     pub fn render(&self, renderer: &mut Renderer) {
@@ -773,6 +846,7 @@ impl Vehicles {
                 }
                 VehicleKind::Osprey => draw_osprey(renderer, v.pos, rot, v.tilt, spin),
                 VehicleKind::Boat => renderer.submit(MeshId::AssaultBoat, plain(model), v.pos + Vec3::Y, 6.4),
+                _ => v.render_wheels(renderer),
             }
             if v.selected {
                 let ring = |p: Vec3, r: f32| (Mat4::from_scale_rotation_translation(Vec3::new(r, 1.0, r), Quat::IDENTITY, p), p, r);

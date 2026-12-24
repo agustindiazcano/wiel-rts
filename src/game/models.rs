@@ -26,6 +26,7 @@ mod far;
 #[cfg(test)]
 mod lod_tests;
 mod officer;
+mod passerby;
 mod props;
 pub mod refinery;
 pub mod soldier;
@@ -113,6 +114,19 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::Ambulance as usize => tag_material(city::ambulance(), MAT_PAINT),
         i if i == MeshId::StreetLamp as usize => tag_material(city::street_lamp(), MAT_PAINT),
         i if i == MeshId::TrafficLight as usize => tag_material(city::traffic_light(), MAT_PAINT),
+        i if i == MeshId::CivicTorso as usize => passerby::torso(),
+        i if i == MeshId::CivicCoat as usize => passerby::coat(),
+        i if i == MeshId::CivicHips as usize => passerby::hips(),
+        i if i == MeshId::CivicHead as usize => passerby::head(),
+        i if i == MeshId::CivicHairShort as usize => passerby::hair_short(),
+        i if i == MeshId::CivicHairLong as usize => passerby::hair_long(),
+        i if i == MeshId::CivicCap as usize => passerby::cap(),
+        i if i == MeshId::CivicUpperArm as usize => passerby::upper_arm(),
+        i if i == MeshId::CivicForearm as usize => passerby::forearm(),
+        i if i == MeshId::CivicHand as usize => passerby::hand(),
+        i if i == MeshId::CivicThigh as usize => passerby::thigh(),
+        i if i == MeshId::CivicShin as usize => passerby::shin(),
+        i if i == MeshId::TrafficPost as usize => tag_material(city::traffic_post(), MAT_PAINT),
         i if i == MeshId::CityStairs as usize => tag_material(city::city_stairs(), MAT_PLAIN),
         i if i == MeshId::Barrier as usize => tag_material(city::barrier(), MAT_PAINT),
         i if i == MeshId::TankWreck as usize => tag_material(city::tank_wreck(), MAT_PAINT),
@@ -212,6 +226,9 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::TowerCrane as usize => downtown::crane(),
         i if i == MeshId::RoofBillboard as usize => downtown::roof_billboard(),
         i if i == MeshId::PoliceCruiser as usize => traffic::car(traffic::Body::Police),
+        i if i == MeshId::PatrolCar as usize => traffic::car(traffic::Body::Patrol),
+        i if i == MeshId::SchoolBus as usize => traffic::school_bus(),
+        i if i == MeshId::BoxTruck as usize => traffic::box_truck(),
         i if i == MeshId::Cab as usize => traffic::car(traffic::Body::Cab),
         i if i == MeshId::Saloon as usize => traffic::car(traffic::Body::Saloon),
         i if i == MeshId::Pickup as usize => traffic::car(traffic::Body::Pickup),
@@ -255,6 +272,10 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::Dumpster as usize => bigcity::dumpster(),
         i if i == MeshId::CornerShop as usize => bigcity::corner_shop(),
         i if i == MeshId::Bay as usize => bigcity::bay(),
+        i if i == MeshId::WeaponRevolver as usize => arms::revolver(),
+        i if i == MeshId::WeaponSniper as usize => arms::sniper(),
+        i if i == MeshId::Motorcycle as usize => traffic::motorcycle([0.42, 0.025, 0.02]),
+        i if i == MeshId::MotorcycleBlack as usize => traffic::motorcycle([0.022, 0.023, 0.028]),
         i if i == MeshId::Podium as usize => bigcity::podium(),
         i if i == MeshId::Outskirts as usize => bigcity::outskirts(),
         _ => unreachable!("mesh id {id} has no builder"),

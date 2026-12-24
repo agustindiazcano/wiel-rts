@@ -1,6 +1,44 @@
 # LASTCONTEXT.md — Último Contexto (Wiel RTS, el juego)
 
-> **Última actualización**: 2026-12-23 (ART)
+> **Última actualización**: 2026-12-24 (ART)
+
+## Ciudad vacía y flota (2026-12-24, rama `feat/reload-sniper`, sin subir)
+- `MapId::EmptyCity` (`emptycity`, en el menú después de BIG CITY): el mismo mapa sin tránsito ni peatones. Los autos estacionados quedan y los semáforos están apagados.
+- BIG CITY pasa a 96 vehículos y 72 personas. Los porcentajes de cada modelo están en `FLEET` (`traffic.rs`); nadie aparece a menos de 108 m (70 m la gente) delante de la cámara.
+- Modelos nuevos en `models/traffic.rs`: `PatrolCar` (puerta cerrada), `SchoolBus` y `BoxTruck`. Los largos prefieren avenidas, evitan doblar a la derecha y pivotan sobre el eje trasero.
+- Cuatro de cada diez patrulleros, ambulancias y autobombas van con sirena: más rápido y sin esperar el semáforo si el cruce está libre.
+- `streets.rs` guarda el plano de las calles en una tabla (`PLAN`); antes se recalculaba miles de veces por cuadro.
+- Los vehículos con orden hacen la cola detrás de los que esperan un semáforo (`Hull::queued`).
+- Soldados y enemigos rodean al vehículo que los frena por el lado donde hay lugar (`World::go_around`): antes quedaban trabados frente a frente con el auto.
+- Garras y dientes no alcanzan a quien tiene los pies a más de 1,3 m del suelo (`CLAW_REACH`): el capó sí, el techo no. Los fusiles sí.
+- Rendimiento SIN medir en la versión final. Antes de la tabla, en TOASTER, 1280x720: 70 FPS con todo y 128 en la ciudad vacía, con 4,9 ms de CPU. Después de la tabla el test del tránsito tardó 9 s en vez de 31.
+- Capturas de los otros mapas: no se repitieron en esta tanda.
+
+## Trepar, tránsito y peatones (2026-12-24, rama `feat/reload-sniper`, sin subir)
+- `World::hulls` es la lista de cajas de todo lo que rueda, rehecha en cada cuadro. La usan el jugador (choque, techo, trepar), los vehículos con orden, el tránsito y los peatones. `World::people` es quien está a pie, para que los que manejan frenen.
+- Tránsito (`traffic.rs`): los autos van de cruce en cruce por el carril derecho. En cada cruce pasa una calle por vez (6 s de verde cada 8). Aparecen de 62 a 135 m y se van a los 160.
+- Peatones (`crowd.rs`): caminan de esquina a esquina y cruzan si el semáforo de esa calle les da tiempo. Huyen de tiros, explosiones y criaturas.
+- Las calles ya no tienen autos abandonados sobre los carriles; los estacionados siguen.
+- Las calles del borde de la ciudad están cerradas con vallas: ni el tránsito ni `streets::aim` las usan.
+- Límites: las balas y los autos del jugador no lastiman a los peatones; los soldados no trepan; si la escuadra tapa un cruce entero, los autos esperan.
+- Rendimiento sin cambio medible en FPS (`--release`, 1280x720, `--novsync`, 7 s por caso, intercalados). PHOTOREAL: 66,6 y 64,8 FPS con tránsito y gente, 65,3 sin. TOASTER: 145,4 y 122,4 con, 148,9 sin. La lógica cuesta de 1 a 1,5 ms de CPU por cuadro. Los cuadros sueltos de 100 ms aparecen con y sin tránsito (ver `PENDING.md`).
+- Los otros 12 mapas y laboratorios dan capturas idénticas (24 de 24).
+- Siguiente paso: que el autor lo pruebe a mano.
+
+## Recarga, equipo y vehículos (2026-12-24, rama `feat/reload-sniper`, sin subir)
+- Recarga: `Ally::ammo` y `Ally::reload`; los enemigos con fusil, en `ZombieManager`. Cargadores sin límite.
+- Francotirador: `WeaponStats::zoom_fov` y `Player::sight_fov`. En BIG CITY, `View::lens` acerca las distancias para que lo que muestra la mira tenga detalle.
+- Posturas: `Ally::stance`; `Game::order_walk` detecta el doble click (0,4 s y 3 m) y los hace correr.
+- Linternas: el motor tiene un solo haz, que usa el jugador o el vehículo que maneja. Las de la escuadra son luces puntuales delante de cada uno; el motor admite 12 por cuadro y se queda con las más cercanas.
+- Bodycam (`Game::place_body_camera`): usa `camera.cinematic`. Las pantallitas esperan un cambio del motor (ver `PENDING.md`).
+- Autos: el vehículo estacionado sale del mapa (`World::take`) y pasa a `Vehicles::list`; `World::put_back` lo devuelve al reiniciar o al abrir el editor. Se conservan hasta 32; después se reemplaza el más lejano.
+- Piloto automático (`chauffeur`): va siempre de frente. Retrocede solo para acomodarse, a lo sumo cerca de su propio largo. En BIG CITY sigue la calzada (`streets::aim`) y los vehículos largos prefieren rodear la manzana; en los demás mapas usa los caminos de los soldados y `open_way` elige por dónde cabe.
+- Cámara al volante: arranca detrás del vehículo y queda donde la deja el jugador; vuelve a los 2 s (`LOOK_HOLD`) solo en marcha.
+- Los enemigos con fusil disparan a través de los autos manejados; las balas propias sí se frenan en ellos. Los caminos siguen tratando como ocupado el lugar de un auto que se fue.
+- Rendimiento sin cambio medible: BIG CITY quieto, 1280x720, `--novsync`, dos corridas de 10 s por versión. TOASTER 136 y 117 FPS antes, 145 y 107 después; PHOTOREAL 60 y 80 antes, 73 y 92 después.
+- Los otros 12 mapas y laboratorios dan capturas idénticas (24 de 24).
+- Los tests con `cargo test --profile iter` tardan 20 s en vez de 2 minutos.
+- Siguiente paso: que el autor lo pruebe a mano.
 
 ## BIG CITY (2026-12-23, rama `feat/big-city`, unida a `main` junto con `feat/wall-street`)
 - Mapa nuevo (`map bigcity`) de 832 x 832 m: 13 x 13 bloques de 64 m con centro, viviendas (hileras y casas con jardín), puerto y parque. Alrededor hay 3 anillos de decorado. Trazado en `models/bigcity.rs` (`district`, `sides`); armado en `world/bigcity.rs`. El motor no cambió.

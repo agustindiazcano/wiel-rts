@@ -72,6 +72,11 @@ impl Drones {
         self.units.iter().filter(|d| d.kind == kind).count()
     }
 
+    /// Where the camera of drone `i` is, and its heading.
+    pub fn eye(&self, i: usize) -> Option<(Vec3, f32)> {
+        self.units.get(i).map(|d| (d.pos + Vec3::new(d.yaw.sin(), 0.0, d.yaw.cos()) * 0.7 - Vec3::Y * 0.2, d.yaw))
+    }
+
     pub fn positions(&self) -> impl Iterator<Item = Vec3> + '_ {
         self.units.iter().map(|d| d.pos)
     }

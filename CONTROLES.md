@@ -8,6 +8,7 @@
 | Moverse (relativo a la cámara) | `W` `A` `S` `D` o flechas |
 | Correr (gasta stamina) | `Shift` |
 | Saltar, también sobre barreras y bolsas de arena | `Espacio` |
+| Trepar a cajas, autos y techos bajos | Mantener `Espacio` frente a algo de hasta 2,9 m (3,4 m si ya venís saltando) |
 | Agacharse | `X` (otra vez para pararse) |
 | Cuerpo a tierra | `Z` (otra vez para pararse) |
 | Pararse estando agachado o en el piso | `Espacio`, `Shift` o la misma tecla |
@@ -40,7 +41,8 @@
 | Recargar | `R` |
 | Granada de mano | `G` (sin soldados elegidos) |
 | Golpe con cuchillo, que empuja | `F` (en primera persona, sin soldados elegidos) |
-| Elegir arma | `1` a `8` |
+| Elegir arma | `1` a `9` y `0` |
+| Cambiar entre los dos zooms (fusil de francotirador, con la mira puesta) | Rueda del mouse o `E` |
 | Tienda | `B` o `Tab` |
 | Volver a empezar al morir | `R` o `Enter` |
 
@@ -54,8 +56,20 @@
 | `6` | Escopeta (9 perdigones, de cerca) | 160 |
 | `7` | Lanzagranadas (6 tiros, explota al tocar) | 420 |
 | `8` | Lanzamisiles (1 tiro, sigue al enemigo que tiene delante) | 650 |
+| `9` | Revólver (6 tiros, pega fuerte) | 140 |
+| `0` | Fusil de francotirador (5 tiros, mira de 4x y 10x) | 480 |
 
-Se empieza con 3 granadas de mano, se lleva un máximo de 6, cada oleada da una y la tienda vende 3 por 60 de oro. Los soldados de la escuadra acuchillan y empujan solos a quien se les acerca, y después siguen disparando. En la vista de comando, tu personaje también se defiende solo.
+Se empieza con 3 granadas de mano, se lleva un máximo de 6, cada oleada da una y la tienda vende 3 por 60 de oro. Los soldados de la escuadra acuchillan y empujan solos a quien se les acerca, y después siguen disparando. Recargan solos y nunca se quedan sin balas; los soldados enemigos también tienen que recargar. En la vista de comando, tu personaje también se defiende solo.
+
+## Linterna, visores y bodycam
+| Acción | Control |
+|---|---|
+| Prender o apagar la linterna: la tuya y las de los soldados elegidos | `L` |
+| Pasar por los visores comprados (nocturno, térmico, ninguno) | `N` |
+| Ver por la bodycam del elegido o de la primera unidad; otra vez, la siguiente | `P` |
+| Salir de la bodycam | `V`, `C` o `Enter` |
+
+Tu linterna se prende sola en los mapas oscuros; las de la escuadra empiezan apagadas. En la vista de comando, `L` es solo para los elegidos. El visor nocturno cuesta 180 de oro y el térmico 320, y sirven para todos los soldados que manejes. Mientras mirás por una bodycam tu personaje se queda quieto. En los laboratorios estas teclas son de los experimentos.
 
 ## Escuadra
 | Acción | Control |
@@ -74,6 +88,9 @@ Con varios elegidos, `Enter` te da el control de uno y los demás van con vos; l
 |---|---|
 | Elegir soldados, tu personaje o vehículos | Click o arrastrar |
 | Mandar, o subir a un vehículo | Click derecho sin arrastrar |
+| Que avancen parados y corriendo | Doble click derecho en el lugar |
+| Agachar a los soldados elegidos | `X` (otra vez para pararlos) |
+| Cuerpo a tierra a los elegidos | `Z` (otra vez para pararlos) |
 | Controlar vos la unidad elegida, también un vehículo | `Enter` |
 | Que la cámara siga a lo elegido | `F` (otra vez, o mover la cámara, la suelta) |
 | Quedarse en el lugar | `H` |
@@ -82,7 +99,23 @@ Con varios elegidos, `Enter` te da el control de uno y los demás van con vos; l
 | Girar la cámara | `Q` / `E` |
 | Acercar hacia el cursor / alejar | Rueda del mouse |
 | Volver a tu personaje | `Espacio` |
-| Cargar o descargar el vehículo | `Z` |
+| Cargar o descargar el vehículo elegido | `Z` |
+
+Con un click derecho, los soldados agachados o cuerpo a tierra avanzan en esa postura. Se paran solos si se los llama de vuelta (`G`), si suben a un vehículo o si van a curar a alguien.
+
+## Autos, camiones y motos (BIG CITY, WALL STREET y NEON SQUARE)
+| Acción | Control |
+|---|---|
+| Subir a un vehículo estacionado o a uno del tránsito casi detenido, o bajar cuando está parado | `Enter` (sin soldados elegidos) |
+| Acelerar / frenar y retroceder | `W` / `S` o flechas |
+| Doblar | `A` / `D` o flechas |
+| Freno a fondo | `Espacio` |
+| Luces | `L` |
+| Embarcar o desembarcar la escuadra | `Z` |
+| Mirar alrededor y hacia arriba, hasta el cielo | Click derecho + arrastrar |
+| Cámara sobre el capó o el manubrio | `C` |
+
+Después de mirar alrededor, la cámara vuelve sola detrás del vehículo a los 2 segundos, solo si está en marcha. Las luces rojas de atrás se prenden al frenar y en reversa. En la vista de comando, un vehículo enviado con click derecho va por la calle, de frente, y solo retrocede para acomodarse; frena o esquiva lo que se le cruza. Atropellar lastima, según la velocidad. Adentro de un auto te siguen pudiendo pegar, pero menos que en una moto. No se puede disparar mientras manejás. El combustible se ve arriba y por ahora no baja. Al reiniciar la partida, cada vehículo vuelve a su lugar.
 
 ## Vehículos (OPEN SEA)
 | Acción | Control |

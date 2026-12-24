@@ -1,0 +1,43 @@
+# Flashlights, goggles, body cameras and the shop.
+fixeddt 0.0166
+god on
+map bigcity
+tod night
+frames 20
+screenshot sandbox/out/gear_01_night.png
+light off
+frames 5
+screenshot sandbox/out/gear_02_light_off.png
+light on squad
+frames 5
+screenshot sandbox/out/gear_03_squad_lights.png
+light on
+cam fps
+frames 20
+screenshot sandbox/out/gear_04_fps_light.png
+light off
+light off squad
+spawn 6
+wait 3
+goggles night
+frames 5
+screenshot sandbox/out/gear_05_night_vision.png
+goggles thermal
+frames 5
+screenshot sandbox/out/gear_06_thermal.png
+goggles off
+tod day
+bodycam next
+wait 1
+screenshot sandbox/out/gear_07_bodycam.png
+bodycam next
+bodycam next
+wait 1
+screenshot sandbox/out/gear_08_bodycam3.png
+bodycam off
+cam tactical
+gold 900
+shop on
+frames 5
+screenshot sandbox/out/gear_09_shop.png
+quit

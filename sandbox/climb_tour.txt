@@ -1,0 +1,38 @@
+# Climbs onto a car of BIG CITY, stands on it and jumps off.
+fixeddt 0.0166
+god on
+map bigcity
+skip
+tod day
+wait 1
+tp 33 74
+drive
+wait 1
+key enter on
+key enter off
+wait 0.5
+orbit -1.5708 0.25
+wait 0.3
+screenshot sandbox/out/climb_1_prompt.png
+key w on
+key space on
+wait 0.35
+screenshot sandbox/out/climb_2_reach.png
+wait 0.2
+screenshot sandbox/out/climb_3_over.png
+wait 0.2
+key w off
+key space off
+wait 0.8
+screenshot sandbox/out/climb_4_top.png
+key d on
+wait 0.22
+key d off
+wait 0.4
+screenshot sandbox/out/climb_4b_side.png
+key w on
+wait 0.7
+key w off
+wait 0.6
+screenshot sandbox/out/climb_5_down.png
+quit

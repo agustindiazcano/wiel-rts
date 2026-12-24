@@ -71,7 +71,7 @@ fn weapon_sound(weapon: WeaponKind) -> Option<Sfx> {
         // Continuous, see `Loop::Flame`.
         WeaponKind::Flamethrower => None,
         // See `gunshot`.
-        WeaponKind::Shotgun | WeaponKind::GrenadeLauncher | WeaponKind::MissileLauncher => None,
+        WeaponKind::Shotgun | WeaponKind::GrenadeLauncher | WeaponKind::MissileLauncher | WeaponKind::Revolver | WeaponKind::Sniper => None,
     }
 }
 
@@ -97,7 +97,7 @@ fn body_pitch(kind: ZombieKind) -> f32 {
 }
 
 fn step_on(map: MapId) -> Sfx {
-    if matches!(map, MapId::NeonCity | MapId::WallStreet | MapId::BigCity | MapId::Carrier) { Sfx::StepHard } else { Sfx::StepDirt }
+    if matches!(map, MapId::NeonCity | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Carrier) { Sfx::StepHard } else { Sfx::StepDirt }
 }
 
 fn on_ground(p: Vec2) -> Vec3 {
@@ -199,6 +199,8 @@ impl Soundscape {
         // Deeper and louder versions of the same sounds
         match weapon {
             WeaponKind::Shotgun => return self.play_as(Sfx::Rifle, muzzle, 1.5, 0.55),
+            WeaponKind::Revolver => return self.play_as(Sfx::Pistol, muzzle, 1.6, 0.66),
+            WeaponKind::Sniper => return self.play_as(Sfx::Rifle, muzzle, 1.9, 0.45),
             WeaponKind::GrenadeLauncher => return self.play_as(Sfx::Rifle, muzzle, 0.8, 0.38),
             WeaponKind::MissileLauncher => return self.play_as(Sfx::Dash, muzzle, 3.0, 0.45),
             _ => {}
@@ -251,7 +253,7 @@ impl Game {
         let level = if paused { PAUSED } else { 1.0 };
         let map = self.world.map_id;
         for (l, on, gain) in [
-            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::WaterLab | MapId::WallStreet | MapId::BigCity) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
+            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::WaterLab | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity) && !scripted, if map == MapId::Antarctica { 0.45 } else { 0.22 }),
             (Loop::Hive, map == MapId::AlienHive, 0.45),
             (Loop::City, map == MapId::NeonCity, 0.35),
             (Loop::Storm, map == MapId::Blackstorm, 0.15 + 0.30 * self.storm.storm),
@@ -261,6 +263,7 @@ impl Game {
 
         let listener = sound.listener;
         let siren = self.world.sirens.iter().filter(|s| self.world.alarm || matches!(s.kind, SirenKind::Police | SirenKind::Ambulance)).map(|s| s.pos).min_by(|a, b| a.distance_squared(listener).total_cmp(&b.distance_squared(listener)));
+        let siren = siren.or_else(|| self.traffic.siren(listener));
         match siren {
             Some(pos) => sound.set_loop_at(Loop::Siren, pos, self.outbreak.siren_gain() * level, 14.0, if self.world.alarm { 0.72 } else { 1.0 }),
             None => sound.set_loop(Loop::Siren, 0.0),
@@ -277,9 +280,10 @@ impl Game {
         } else if let Some((at, thrust)) = self.jets.engine(sound.listener).filter(|j| self.vehicles.engine(sound.listener).map_or(true, |v| j.0.distance(sound.listener) < v.0.distance(sound.listener) * 2.0)) {
             // Jets carry much farther than rotors.
             sound.set_loop_at(Loop::Engine, at, 1.3 * thrust * level, 85.0, 1.55);
-        } else if let Some((at, power, boat)) = self.vehicles.engine(sound.listener) {
-            let (gain, pitch) = if boat { (0.75, 1.0 + 0.55 * power) } else { (1.2, 0.35 + 0.27 * power) };
-            sound.set_loop_at(Loop::Engine, at, gain * power * level, 24.0, pitch);
+        } else if let Some((at, gain, pitch)) = self.vehicles.engine(sound.listener) {
+            sound.set_loop_at(Loop::Engine, at, gain * level, 24.0, pitch);
+        } else if let Some((at, gain, pitch)) = self.traffic.engine(sound.listener) {
+            sound.set_loop_at(Loop::Engine, at, gain * level, 9.0, pitch);
         } else if self.cinematic.active || lv2 {
             sound.set_loop_at(Loop::Engine, ship, 1.1 * thrust * level, 30.0, 0.8 + 0.3 * thrust);
         } else {
@@ -332,6 +336,9 @@ impl Game {
             sound.play(Sfx::Reload, self.player.eye_world_pos());
         }
         sound.reloading = reloading;
+        for at in self.allies.reloads.drain(..).chain(self.zombies.reloads.drain(..)) {
+            sound.play_as(Sfx::Reload, on_ground(at) + Vec3::Y * 1.3, 0.8, 1.0);
+        }
 
         if let Some((kind, pos)) = self.zombies.last_attack.take() {
             sound.play_as(voices(kind, map)[1], on_ground(pos), 1.0, body_pitch(kind));

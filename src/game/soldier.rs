@@ -123,7 +123,7 @@ pub struct SoldierPose {
     pub weapon: WeaponKind,
     /// Empty hands: 0 relaxed at the sides, 1 raised in panic.
     pub unarmed: Option<f32>,
-    /// On a bench at `ground`, legs hanging.
+    /// On a bench at `ground`, legs hanging. With empty hands, astride a motorcycle and holding its bar.
     pub seated: bool,
     /// 0 standing, 1 on one knee.
     pub crouch: f32,
@@ -138,7 +138,7 @@ pub struct SoldierPose {
 /// Weapon grip position relative to the soldier's ground point, before yaw.
 fn grip_local(weapon: WeaponKind) -> Vec3 {
     match weapon {
-        WeaponKind::Pistol => Vec3::new(-0.055, 1.445, 0.45),
+        WeaponKind::Pistol | WeaponKind::Revolver => Vec3::new(-0.055, 1.445, 0.45),
         WeaponKind::Flamethrower | WeaponKind::M249 => Vec3::new(-0.135, 1.265, 0.26),
         // The tube rests on the shoulder
         WeaponKind::MissileLauncher => Vec3::new(-0.185, 1.335, 0.23),
@@ -202,14 +202,14 @@ fn arms(weapon_mat: &Mat4, weapon: WeaponKind, reload: f32, offhand: Option<(Off
     // Right palm presses the grip from -X; the left cups the handguard from below.
     let [ru, rf, rh] = arm(right_shoulder, at(Vec3::new(-0.012, -0.040, -0.026)), dir(Vec3::X), dir(Vec3::new(-0.75, -1.0, -0.15)));
     let hold = Vec3::from_array(weapon.support_local());
-    let mag = Vec3::new(0.0, -0.13, 0.09);
+    let mag = Vec3::from_array(weapon.reload_local());
     // While reloading the support hand travels to the magazine and back.
     let k = (reload * std::f32::consts::PI).sin().max(0.0).powf(0.6);
     let mut left = hold.lerp(mag, k);
     if let Some((what, t)) = offhand {
         left = left.lerp(what.path(t), (t * std::f32::consts::PI).sin().max(0.0).sqrt());
     }
-    let palm = if weapon == WeaponKind::Pistol { Vec3::new(-1.0, 0.25, 0.0) } else { Vec3::new(-0.35, 1.0, 0.0) };
+    let palm = if weapon.is_handgun() { Vec3::new(-1.0, 0.25, 0.0) } else { Vec3::new(-0.35, 1.0, 0.0) };
     let [lu, lf, lh] = arm(left_shoulder, at(left), dir(palm.normalize()), dir(Vec3::new(0.70, -1.0, 0.0)));
     ([ru, rf, lu, lf], [rh, lh])
 }
@@ -307,7 +307,7 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
     let sway = phase.sin() * 0.05 * stride;
     let body = hips * Mat4::from_rotation_y((torso_yaw + sway) * (1.0 - prone)) * Mat4::from_rotation_x(lean * 0.9);
     let neck = body.transform_point3(frame.neck);
-    let long_gun = p.weapon != WeaponKind::Pistol && p.unarmed.is_none();
+    let long_gun = !p.weapon.is_handgun() && p.unarmed.is_none();
     let head_rot = Quat::from_rotation_y(p.yaw) * Quat::from_rotation_x(-p.death * std::f32::consts::FRAC_PI_2 + 0.06 + p.lean * 0.3) * Quat::from_rotation_z(if long_gun { 0.10 } else { 0.0 });
     let head = Mat4::from_rotation_translation(head_rot, neck);
 
@@ -318,6 +318,13 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
     let weapon = root * Mat4::from_translation(grip) * Mat4::from_rotation_x(-p.recoil * 0.035 - k * 0.38 + p.death * 0.7) * Mat4::from_rotation_z(k * 0.30);
     let shoulder = |s: f32| body.transform_point3(Vec3::new(s * frame.shoulder.x, frame.shoulder.y, frame.shoulder.z));
     let (arms, hinges) = match p.unarmed {
+        Some(_) if p.seated => {
+            let grip = |s: f32| root.transform_point3(Vec3::new(s * 0.33, 0.24, 0.50));
+            let dir = |d: Vec3| root.transform_vector3(d).normalize_or(d);
+            let side = |s: f32| arm(shoulder(s), grip(s), dir(Vec3::NEG_Y), dir(Vec3::new(s, -0.6, -0.3)));
+            let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0), side(1.0));
+            ([ru, rf, lu, lf], [rh, lh])
+        }
         Some(panic) => empty_arms(&body, panic * alive, phase, stride, shoulder(-1.0), shoulder(1.0)),
         None => arms(&weapon, p.weapon, p.reload, p.offhand, shoulder(-1.0), shoulder(1.0)),
     };
@@ -398,6 +405,53 @@ pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
         part(p.outfit.weapon(p.weapon), s.weapon);
     }
     s.weapon
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Hair {
+    None,
+    Short,
+    Long,
+    Cap,
+}
+
+/// Looks of somebody of the city: the colors of each part and what it wears.
+#[derive(Copy, Clone, Debug)]
+pub struct Look {
+    pub shirt: [f32; 4],
+    pub trousers: [f32; 4],
+    pub skin: [f32; 4],
+    pub hair: [f32; 4],
+    pub cut: Hair,
+    pub coat: bool,
+    pub sleeves: bool,
+    /// 1 is as tall as a marine.
+    pub height: f32,
+}
+
+/// Somebody in plain clothes, with the skeleton of a soldier.
+pub fn submit_passerby(renderer: &mut Renderer, p: &SoldierPose, look: &Look) {
+    // Without a vest the arms hang closer
+    let s = pose(p, &Frame { shoulder: Vec3::new(0.176, 0.430, -0.005), ..FRAME });
+    let size = Mat4::from_translation(p.ground) * Mat4::from_scale(Vec3::splat(look.height)) * Mat4::from_translation(-p.ground);
+    let center = p.ground + Vec3::new(0.0, 0.9, 0.0);
+    let mut part = |mesh: MeshId, m: Mat4, tint: [f32; 4]| renderer.submit(mesh, InstanceRaw::new(size * m, tint), center, CULL_RADIUS);
+    part(if look.coat { MeshId::CivicCoat } else { MeshId::CivicTorso }, s.body, look.shirt);
+    part(MeshId::CivicHips, s.pelvis, look.trousers);
+    part(MeshId::CivicHead, s.head, look.skin);
+    match look.cut {
+        Hair::None => {}
+        Hair::Short => part(MeshId::CivicHairShort, s.head, look.hair),
+        Hair::Long => part(MeshId::CivicHairLong, s.head, look.hair),
+        Hair::Cap => part(MeshId::CivicCap, s.head, look.trousers),
+    }
+    for k in 0..2 {
+        part(MeshId::CivicUpperArm, s.arms[2 * k], look.shirt);
+        part(MeshId::CivicForearm, s.arms[2 * k + 1], if look.sleeves { look.shirt } else { look.skin });
+        part(MeshId::CivicHand, s.arms[2 * k + 1], look.skin);
+        part(MeshId::CivicThigh, s.legs[2 * k], look.trousers);
+        part(MeshId::CivicShin, s.legs[2 * k + 1], look.trousers);
+    }
 }
 
 /// First-person arms and weapon. `view` maps (-right, up, forward) eye space to world space and
