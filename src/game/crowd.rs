@@ -18,9 +18,11 @@ use crate::game::world::World;
 use wiel_engine::renderer::Renderer;
 
 /// People at once, and how far from the player they appear and leave.
-pub const PEOPLE: usize = 36;
+pub const PEOPLE: usize = 72;
 const NEAR: f32 = 38.0;
 const FAR: f32 = 88.0;
+/// Nobody appears closer than this in front of the camera.
+const IN_SIGHT: f32 = 70.0;
 const LEAVE: f32 = 105.0;
 pub const RADIUS: f32 = 0.34;
 const HEALTH: f32 = 45.0;
@@ -203,7 +205,7 @@ impl Crowd {
         }
     }
 
-    fn appear(&mut self, focus: Vec2, world: &World) {
+    fn appear(&mut self, focus: Vec2, look: Vec2, world: &World) {
         let near = if self.fresh { 7.0 } else { NEAR };
         let r = &mut self.rng;
         let at = focus + Vec2::from_angle(r.gen_range(0.0..std::f32::consts::TAU)) * r.gen_range(near..FAR);
@@ -218,7 +220,8 @@ impl Crowd {
         let pos = a.lerp(b, t);
         let away = pos.distance(focus);
         let free = world.resolve_circle(pos, RADIUS).distance_squared(pos) < 1e-4 && self.list.iter().all(|c| c.pos.distance_squared(pos) > 2.0);
-        if (near..FAR).contains(&away) && free {
+        let seen = !self.fresh && away < IN_SIGHT && (pos - focus).dot(look) > 0.35 * away;
+        if (near..FAR).contains(&away) && !seen && free {
             let mut c = self.person(pos, last, goal, off);
             c.yaw = (b - a).x.atan2((b - a).y);
             self.list.push(c);
@@ -246,15 +249,15 @@ impl Crowd {
         (c.waits, c.waited) = (light.is_some() && c.scared <= 0.0, 0.0);
     }
 
-    /// Moves everybody. `focus` is what the player looks at and `time` the clock of the lights.
-    pub fn update(&mut self, dt: f32, focus: Vec2, player: Vec2, time: f32, world: &World) {
+    /// Moves everybody. `focus` is what the player looks at, `look` the way of the camera and `time` the clock of the lights.
+    pub fn update(&mut self, dt: f32, focus: Vec2, look: Vec2, player: Vec2, time: f32, world: &World) {
         if !self.on {
             return;
         }
         self.list.retain(|c| c.pos.distance_squared(focus) < LEAVE * LEAVE && c.gone < BODY && c.stuck < 12.0);
-        for _ in 0..if self.fresh { 900 } else { 2 } {
+        for _ in 0..if self.fresh { 2500 } else { 4 } {
             if self.list.len() < self.wanted {
-                self.appear(focus, world);
+                self.appear(focus, look, world);
             }
         }
         if self.wanted == 0 {
@@ -307,6 +310,9 @@ impl Crowd {
                 want = (Vec2::new(-dir.y, dir.x) * c.detour.1 + dir * 0.15).normalize_or_zero() * speed;
             }
             for h in &world.hulls {
+                if h.xz().distance_squared(c.pos) > 900.0 {
+                    continue;
+                }
                 let fast = h.vel.length();
                 if fast < 1.2 {
                     continue;
@@ -409,11 +415,11 @@ mod tests {
         for k in 0..(150.0 / DT) as usize {
             world.people.clear();
             world.people.extend(crowd.list.iter().map(|c| c.pos));
-            traffic.update(DT, START, &world);
+            traffic.update(DT, START, Vec2::ZERO, &world);
             world.clear_hulls();
             traffic.list_hulls(&mut world);
             let before = crowd.list.iter().filter(|c| c.light.is_some() && !c.waits).count();
-            crowd.update(DT, START, Vec2::splat(9999.0), traffic.time, &world);
+            crowd.update(DT, START, Vec2::ZERO, Vec2::splat(9999.0), traffic.time, &world);
             crossed += (crowd.list.iter().filter(|c| c.light.is_some() && !c.waits).count() > before) as u32;
             walked += crowd.list.iter().map(|c| c.vel.length() * DT).sum::<f32>();
             driven += traffic.cars.iter().map(|c| c.speed * DT).sum::<f32>();
@@ -443,7 +449,7 @@ mod tests {
         let world = World::generate(MapId::BigCity);
         let mut crowd = Crowd::default();
         crowd.reset(true);
-        crowd.update(DT, START, START, 0.0, &world);
+        crowd.update(DT, START, Vec2::ZERO, START, 0.0, &world);
         let close = |c: &Crowd| c.exposed(START, 28.0).map(|e| e.0).collect::<Vec<_>>();
         let there = close(&crowd);
         assert!(there.len() >= 3, "only {} people close", there.len());
@@ -451,7 +457,7 @@ mod tests {
         let before = mean(&crowd);
         crowd.alarm(START, 30.0);
         for _ in 0..180 {
-            crowd.update(DT, START, START, 0.0, &world);
+            crowd.update(DT, START, Vec2::ZERO, START, 0.0, &world);
         }
         let after = mean(&crowd);
         println!("{} people, from {before:.0} m to {after:.0} m", there.len());

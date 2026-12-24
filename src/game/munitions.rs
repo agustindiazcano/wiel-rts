@@ -151,12 +151,15 @@ impl Munitions {
             let wall = world.trace(m.pos, dir, step).filter(|(_, s)| matches!(s, Surface::Wall)).map(|(t, _)| t);
             let mut done = m.fuse <= 0.0;
             if m.round == Round::Hand {
-                if wall.is_some() {
+                // A floor inside a building is no wall: it bounces on it.
+                let floor = world.rest(m.pos) + 0.04;
+                let lands = m.vel.y < 0.0 && m.pos.y + m.vel.y * dt <= floor;
+                if wall.is_some() && !(lands && floor > 0.1) {
                     m.vel = Vec3::new(m.vel.x * -0.35, m.vel.y * 0.6, m.vel.z * -0.35);
                 } else {
                     m.pos += m.vel * dt;
                 }
-                let floor = terrain_height(m.pos.x, m.pos.z) + 0.04;
+                let floor = if world.town.is_some() { floor } else { terrain_height(m.pos.x, m.pos.z) + 0.04 };
                 if m.pos.y <= floor {
                     m.pos.y = floor;
                     m.vel = Vec3::new(m.vel.x * 0.55, m.vel.y.abs() * 0.32, m.vel.z * 0.55);

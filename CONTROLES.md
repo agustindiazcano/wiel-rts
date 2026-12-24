@@ -116,11 +116,21 @@ Con varios elegidos, `Enter` te da el control de uno y los demás van con vos; l
 | Girar la cámara | `Q` / `E` |
 | Acercar hacia el cursor / alejar | Rueda del mouse |
 | Volver a tu personaje | `Espacio` |
+| Mostrar un piso menos / uno más de los edificios (TOWN) | `Av Pág` / `Re Pág` |
 | Cargar o descargar el vehículo elegido | `Z` |
 
 Con un click derecho, los soldados agachados o cuerpo a tierra avanzan en esa postura. Se paran solos si se los llama de vuelta (`G`), si suben a un vehículo o si van a curar a alguien.
 
-## Autos, camiones y motos (BIG CITY, WALL STREET y NEON SQUARE)
+## Edificios (TOWN)
+| Acción | Control |
+|---|---|
+| Entrar, subir la escalera y salir a la azotea | Caminando |
+| Mandar a los elegidos a una azotea o a un piso | Click derecho en la azotea o el piso |
+| Mandar a los elegidos a las ventanas de un piso, uno en cada una | Click derecho en una ventana de ese piso |
+
+En tercera persona, los pisos que están arriba tuyo no se dibujan mientras estás adentro. En la vista de comando se ocultan con `Av Pág`, y así se puede elegir y mandar soldados a un piso de adentro. Desde el primer piso para arriba los soldados ven un 30 % más lejos. Los enemigos también suben las escaleras.
+
+## Autos, camiones y motos (BIG CITY, WALL STREET, NEON SQUARE y TOWN)
 | Acción | Control |
 |---|---|
 | Subir a un vehículo estacionado o a uno del tránsito casi detenido, o bajar cuando está parado | `Enter` (sin soldados elegidos) |

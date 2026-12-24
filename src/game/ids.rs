@@ -29,8 +29,12 @@ pub enum MapId {
     WallStreet = 11,
     /// Large city that is put together by blocks around the player.
     BigCity = 12,
+    /// The same city with nobody in it: no traffic and no people.
+    EmptyCity = 13,
+    /// Small town whose buildings can be entered, up to their roofs.
+    Town = 14,
     /// Landing of 6 June 1944, with the Allies.
-    Normandy = 13,
+    Normandy = 15,
 }
 
 impl MapId {
@@ -48,8 +52,15 @@ impl MapId {
             Self::Fortress => Self::Normandy,
             Self::Normandy => Self::WallStreet,
             Self::WallStreet => Self::BigCity,
-            Self::BigCity | Self::PhysicsLab | Self::WaterLab => Self::EarthOutpost,
+            Self::BigCity => Self::EmptyCity,
+            Self::EmptyCity => Self::Town,
+            Self::Town | Self::PhysicsLab | Self::WaterLab => Self::EarthOutpost,
         }
+    }
+
+    /// BIG CITY, with or without its people.
+    pub fn is_big_city(self) -> bool {
+        matches!(self, Self::BigCity | Self::EmptyCity)
     }
 
     pub fn label(self) -> &'static str {
@@ -68,6 +79,8 @@ impl MapId {
             Self::WallStreet => "WALL STREET",
             Self::BigCity => "BIG CITY",
             Self::Normandy => "OMAHA BEACH",
+            Self::EmptyCity => "BIG CITY (DESERTED)",
+            Self::Town => "TOWN",
         }
     }
 }
@@ -324,37 +337,44 @@ pub enum MeshId {
     CivicHand = 226,
     CivicThigh = 227,
     CivicShin = 228,
+    /// Police car with its doors closed.
+    PatrolCar = 229,
+    SchoolBus = 230,
+    BoxTruck = 231,
+    // TOWN; its buildings are in `models/town.rs`, after the meshes of BIG CITY.
+    Bulldozer = 232,
+    TerrainTown = 233,
     // Small arms, helmets and webbing of 1944.
-    WeaponColt = 229,
-    WeaponThompson = 230,
-    WeaponGarand = 231,
-    WeaponCarbineM1 = 232,
-    WeaponBar = 233,
-    WeaponTrenchGun = 234,
-    WeaponBazooka = 235,
-    WeaponMg42 = 236,
-    WeaponSpringfield = 237,
-    WeaponKar98 = 238,
-    WeaponKar98Scope = 239,
-    WeaponMp40 = 240,
-    WeaponLuger = 241,
-    HelmetM1 = 242,
-    HelmetStahl = 243,
-    KitGi = 244,
-    KitWehrmacht = 245,
+    WeaponColt = 234,
+    WeaponThompson = 235,
+    WeaponGarand = 236,
+    WeaponCarbineM1 = 237,
+    WeaponBar = 238,
+    WeaponTrenchGun = 239,
+    WeaponBazooka = 240,
+    WeaponMg42 = 241,
+    WeaponSpringfield = 242,
+    WeaponKar98 = 243,
+    WeaponKar98Scope = 244,
+    WeaponMp40 = 245,
+    WeaponLuger = 246,
+    HelmetM1 = 247,
+    HelmetStahl = 248,
+    KitGi = 249,
+    KitWehrmacht = 250,
     // OMAHA BEACH.
-    TerrainNormandy = 246,
-    Higgins = 247,
-    HigginsRamp = 248,
-    BoatLoad = 249,
-    Pillbox = 250,
-    Casemate = 251,
-    Gun88 = 252,
-    BelgianGate = 253,
-    MinedStake = 254,
-    Destroyer = 255,
-    Balloon = 256,
-    COUNT = 257,
+    TerrainNormandy = 251,
+    Higgins = 252,
+    HigginsRamp = 253,
+    BoatLoad = 254,
+    Pillbox = 255,
+    Casemate = 256,
+    Gun88 = 257,
+    BelgianGate = 258,
+    MinedStake = 259,
+    Destroyer = 260,
+    Balloon = 261,
+    COUNT = 262,
 }
 
 impl MeshId {

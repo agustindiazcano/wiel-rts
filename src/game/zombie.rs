@@ -130,8 +130,17 @@ pub struct Prey {
     pub radius: f32,
     /// Share of the body that a bullet can reach: 1 standing.
     pub exposure: f32,
+    /// How far over the ground its feet are: on a roof, out of reach.
+    pub height: f32,
 }
 
+/// Feet higher than this are out of reach of claws and teeth: the roof of a car, not its hood.
+const CLAW_REACH: f32 = 1.3;
+/// Meters farther that a hostile goes for somebody it can reach.
+const PREFER_REACH: f32 = 15.0;
+
+/// Closer in height than this, two bodies are on the same floor.
+const BODY: f32 = 1.6;
 /// How far a soldier shoots, and how many of them fight at once.
 const RIFLE_RANGE: f32 = 36.0;
 const MAX_SOLDIERS: u32 = 32;
@@ -216,6 +225,8 @@ pub struct ZombieManager {
     // Hot physics/steering arrays
     pos_x: Vec<f32>,
     pos_z: Vec<f32>,
+    /// Height of the feet over the ground: only TOWN has floors.
+    lift: Vec<f32>,
     vel_x: Vec<f32>,
     vel_z: Vec<f32>,
     radius: Vec<f32>,
@@ -255,6 +266,8 @@ pub struct ZombieManager {
     /// Middle of the grid: it moves with the player in BIG CITY and stays at 0 elsewhere.
     grid_at: Vec2,
     roams: bool,
+    /// The map has buildings with floors.
+    storeys: bool,
     /// Set when entries were added or removed outside `update`'s own rebuild.
     grid_stale: bool,
     pub wave: u32,
@@ -288,6 +301,7 @@ impl ZombieManager {
         let mut mgr = Self {
             pos_x: Vec::with_capacity(cap),
             pos_z: Vec::with_capacity(cap),
+            lift: Vec::with_capacity(cap),
             vel_x: Vec::with_capacity(cap),
             vel_z: Vec::with_capacity(cap),
             radius: Vec::with_capacity(cap),
@@ -321,6 +335,7 @@ impl ZombieManager {
             grid: SpatialGrid::new(2.5),
             grid_at: Vec2::ZERO,
             roams: false,
+            storeys: false,
             grid_stale: true,
             wave: 0,
             kills: 0,
@@ -339,6 +354,7 @@ impl ZombieManager {
     pub fn set_map(&mut self, world: &World) {
         self.map_id = world.map_id;
         self.roams = world.city.is_some();
+        self.storeys = world.town.is_some();
         self.grid_at = Vec2::ZERO;
         self.grid = SpatialGrid::new(if self.roams { 2.5 } else { cell_for(world.arena_half_size, 2.5) });
         self.reset();
@@ -347,6 +363,7 @@ impl ZombieManager {
     pub fn reset(&mut self) {
         self.pos_x.clear();
         self.pos_z.clear();
+        self.lift.clear();
         self.vel_x.clear();
         self.vel_z.clear();
         self.radius.clear();
@@ -396,6 +413,7 @@ impl ZombieManager {
         }
         self.pos_x.swap_remove(idx);
         self.pos_z.swap_remove(idx);
+        self.lift.swap_remove(idx);
         self.vel_x.swap_remove(idx);
         self.vel_z.swap_remove(idx);
         self.radius.swap_remove(idx);
@@ -444,10 +462,8 @@ impl ZombieManager {
             if hp >= max_hp - 0.1 {
                 continue;
             }
-            let x = self.pos_x[i];
-            let z = self.pos_z[i];
             let h = profile(self.map_id, self.kind[i]).head_h;
-            let head_pos = Vec3::new(x, terrain_height(x, z) + h, z);
+            let head_pos = self.feet(i) + Vec3::Y * h;
             let hp_ratio = (hp / max_hp.max(0.001)).clamp(0.0, 1.0);
             f(head_pos, hp_ratio);
         }
@@ -485,7 +501,6 @@ impl ZombieManager {
     /// Frame a live hostile in its own forward/right basis, even on sloping terrain.
     pub fn portrait(&self, index: usize) -> Option<(Vec3, Vec3)> {
         let i = self.death_timer.iter().enumerate().filter(|(_, t)| **t < 0.0).nth(index)?.0;
-        let (x, z) = (self.pos_x[i], self.pos_z[i]);
         let (sin, cos) = self.yaw[i].sin_cos();
         let fwd = Vec3::new(sin, 0.0, cos);
         let right = Vec3::new(cos, 0.0, -sin);
@@ -495,7 +510,7 @@ impl ZombieManager {
         let head = profile(self.map_id, self.kind[i]).head_h;
         let height = if runner { 0.61 } else if beast { head * 0.55 } else { 1.04 };
         let reach = if beast { (head / 1.9).max(1.0) } else { 1.0 };
-        let target = Vec3::new(x, terrain_height(x, z) + height * scale, z);
+        let target = self.feet(i) + Vec3::Y * height * scale;
         Some((target + (fwd * 2.05 + right * 1.16 + Vec3::Y * 0.38) * scale * reach, target))
     }
 
@@ -664,7 +679,7 @@ impl ZombieManager {
                 }
             }
             MapId::Fortress | MapId::Normandy => ZombieKind::Soldier,
-            MapId::EarthOutpost | MapId::WallStreet | MapId::BigCity | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab => match self.wave {
+            MapId::EarthOutpost | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab => match self.wave {
                 1 => ZombieKind::Shambler,
                 2 => {
                     if rng.gen_bool(0.28) {
@@ -740,6 +755,7 @@ impl ZombieManager {
         let to_player = (player_pos - pos).normalize_or(Vec2::Y);
         self.pos_x.push(pos.x);
         self.pos_z.push(pos.y);
+        self.lift.push(0.0);
         self.vel_x.push(0.0);
         self.vel_z.push(0.0);
         self.radius.push(radius);
@@ -892,7 +908,12 @@ impl ZombieManager {
             if self.stagger[i] > 0.0 {
                 self.stagger[i] -= dt;
                 let vel = Vec2::new(self.vel_x[i], self.vel_z[i]) * (-4.0 * dt).exp();
-                let at = if self.post[i] == Post::Free { world.resolve_circle(pos + vel * dt, radius) } else { pos };
+                let mut at = pos;
+                if self.post[i] == Post::Free {
+                    let feet = self.feet(i).y;
+                    at = world.settle(pos + vel * dt, radius, feet);
+                    self.tread(i, at, feet, world, dt);
+                }
                 (self.vel_x[i], self.vel_z[i]) = (vel.x, vel.y);
                 (self.pos_x[i], self.pos_z[i]) = (at.x, at.y);
                 continue;
@@ -903,7 +924,7 @@ impl ZombieManager {
             let mut sep_x = 0.0_f32;
             let mut sep_z = 0.0_f32;
             self.grid.for_each_in_radius(pos - self.grid_at, sep_radius, |j| {
-                if j == i || j >= len || self.death_timer[j] >= 0.0 {
+                if j == i || j >= len || self.death_timer[j] >= 0.0 || (self.lift[i] - self.lift[j]).abs() > BODY {
                     return;
                 }
                 let dx = px - self.pos_x[j];
@@ -924,17 +945,22 @@ impl ZombieManager {
 
             let (mut target, mut best) = (None, f32::INFINITY);
             let post = self.post[i];
-            // An embrasure only looks to the sea.
             let nest = matches!(post, Post::Nest(_));
             for (k, p) in prey.iter().enumerate() {
-                let d = p.pos - pos;
-                let d2 = d.length_squared();
-                if d2 < best && !(nest && -d.y < 0.55 * d.x.abs()) {
-                    (target, best) = (Some(k), d2);
+                // Whoever is on another floor is farther than it looks.
+                let rise = p.height - self.lift[i];
+                let floors = if self.storeys { (rise.abs() - BODY).max(0.0) * 6.0 } else { 0.0 };
+                let away = !self.storeys && rise > CLAW_REACH && kind != ZombieKind::Soldier;
+                // An embrasure only looks to the sea.
+                let to = p.pos - pos;
+                let hidden = nest && -to.y < 0.55 * to.x.abs();
+                let d = to.length().hypot(floors) + if away { PREFER_REACH } else { 0.0 };
+                if d < best && !hidden {
+                    (target, best) = (Some(k), d);
                 }
             }
             let target_pos = target.map_or(pos, |k| prey[k].pos);
-            let dist_to_target = best.sqrt();
+            let dist_to_target = target_pos.distance(pos);
             let dir_to_target = (target_pos - pos).normalize_or(Vec2::Y);
 
             let mut aiming = false;
@@ -950,7 +976,7 @@ impl ZombieManager {
                     self.reloads.push(pos);
                 }
                 if let Some(k) = target.filter(|_| self.reload[i] <= 0.0 && dist_to_target < drill(self.arm[i]).range && self.attack_cooldown[i] <= 0.0) {
-                    self.shoot_rifle(i, pos, k, target_pos, prey[k].exposure, world, bites);
+                    self.shoot_rifle(i, pos, k, target_pos, &prey[k], world, bites);
                 }
                 aiming = self.hold_fire[i] > 0.0 || self.reload[i] > 0.0;
             }
@@ -969,7 +995,7 @@ impl ZombieManager {
                 let goal = prey[..self.hunted].iter().map(|p| p.pos).min_by(|a, b| a.distance_squared(pos).total_cmp(&b.distance_squared(pos)));
                 goal.map_or(Vec2::ZERO, |g| nav.hunt(pos, g) * speed)
             } else if target.is_some() {
-                nav.hunt(pos, target_pos) * speed
+                nav.hunt_to(self.feet(i), Vec3::new(target_pos.x, target.map_or(0.0, |k| prey[k].height), target_pos.y)) * speed
             } else {
                 // Slow dramatic milling when nobody is left
                 let wander = (self.walk_phase[i] * 0.25).sin();
@@ -987,7 +1013,9 @@ impl ZombieManager {
                 vel
             };
 
-            let new_pos = world.resolve_circle(pos + clamped_vel * dt, radius);
+            let feet = self.feet(i).y;
+            let new_pos = world.settle(pos + clamped_vel * dt, radius, feet);
+            self.tread(i, new_pos, feet, world, dt);
             self.vel_x[i] = clamped_vel.x;
             self.vel_z[i] = clamped_vel.y;
             self.pos_x[i] = new_pos.x;
@@ -1009,7 +1037,7 @@ impl ZombieManager {
             self.yaw[i] = lerp_angle(self.yaw[i], target_yaw, yaw_blend);
 
             // Melee attack check
-            if let Some(k) = target.filter(|&k| kind != ZombieKind::Soldier && dist_to_target <= radius + prey[k].radius + 0.42 && self.attack_cooldown[i] <= 0.0) {
+            if let Some(k) = target.filter(|&k| kind != ZombieKind::Soldier && prey[k].height - self.lift[i] <= CLAW_REACH && self.level_with(i, prey[k].height) && dist_to_target <= radius + prey[k].radius + 0.42 && self.attack_cooldown[i] <= 0.0) {
                 bites.push(Bite { prey: k, damage });
                 self.attack_cooldown[i] = pr.cooldown;
                 self.last_attack = Some((kind, new_pos));
@@ -1032,14 +1060,15 @@ impl ZombieManager {
 
     /// Soldier `i` fires at prey `k` if no wall is in between.
     #[allow(clippy::too_many_arguments)]
-    fn shoot_rifle(&mut self, i: usize, pos: Vec2, k: usize, target: Vec2, exposure: f32, world: &World, bites: &mut Vec<Bite>) {
+    fn shoot_rifle(&mut self, i: usize, pos: Vec2, k: usize, target: Vec2, prey: &Prey, world: &World, bites: &mut Vec<Bite>) {
         let mut rng = rand::thread_rng();
         let on_ground = |p: Vec2| Vec3::new(p.x, terrain_height(p.x, p.y), p.y);
         let d = target - pos;
         let arm = self.arm[i];
         let how = drill(arm);
         let muzzle = soldier::muzzle_world(on_ground(pos), d.x.atan2(d.y), arm);
-        let chest = on_ground(target) + Vec3::Y * (0.2 + exposure);
+        let exposure = prey.exposure;
+        let chest = on_ground(target) + Vec3::Y * (0.2 + exposure + prey.height);
         let to = chest - muzzle;
         let range = to.length().max(0.1);
         if matches!(world.trace(muzzle, to / range, range - 0.6), Some((_, Surface::Wall))) {
@@ -1094,8 +1123,27 @@ impl ZombieManager {
     }
 
     fn volumes(&self, i: usize) -> (ballistics::Body, Vec3) {
+        (ballistics::body(self.map_id, self.kind[i]), self.feet(i))
+    }
+
+    /// World position of the feet of hostile `i`.
+    #[inline]
+    pub fn feet(&self, i: usize) -> Vec3 {
         let (x, z) = (self.pos_x[i], self.pos_z[i]);
-        (ballistics::body(self.map_id, self.kind[i]), Vec3::new(x, terrain_height(x, z), z))
+        Vec3::new(x, terrain_height(x, z) + self.lift[i], z)
+    }
+
+    /// Whether hostile `i` is on the floor where somebody has the feet at `y`.
+    pub fn level_with(&self, i: usize, y: f32) -> bool {
+        !self.storeys || (self.lift[i] - y).abs() < BODY
+    }
+
+    /// Steps on whatever holds hostile `i` at `p`.
+    #[inline]
+    fn tread(&mut self, i: usize, p: Vec2, feet: f32, world: &World, dt: f32) {
+        if self.storeys {
+            self.lift[i] = world.tread(p, feet, dt);
+        }
     }
 
     /// Where to aim to hit a zone of hostile `i`.
@@ -1134,7 +1182,12 @@ impl ZombieManager {
         out_hits.clear();
         let c = Vec2::new(center.x, center.z);
         for i in 0..self.death_timer.len() {
-            let d = self.position(i).distance(c) - self.radius[i];
+            let mut d = self.position(i).distance(c) - self.radius[i];
+            if self.storeys {
+                // The floors in between take most of it.
+                let rise = (self.lift[i] + 0.9 - center.y).abs() - 0.9;
+                d += 2.0 * rise.max(0.0);
+            }
             if self.death_timer[i] >= 0.0 || d > radius {
                 continue;
             }
@@ -1153,11 +1206,12 @@ impl ZombieManager {
         (profile(self.map_id, self.kind[i]).knockback / 3.8).clamp(0.08, 1.15)
     }
 
-    /// Moves whoever is alive out of something solid that is not part of the map.
-    pub fn keep_out(&mut self, push: impl Fn(Vec2, f32) -> Vec2) {
+    /// Moves whoever is alive out of something solid that is not part of the map. `push` gets the
+    /// position, the radius and the velocity.
+    pub fn keep_out(&mut self, push: impl Fn(Vec2, f32, Vec2) -> Vec2) {
         for i in 0..self.death_timer.len() {
             if self.death_timer[i] < 0.0 && self.post[i] == Post::Free {
-                let p = push(self.position(i), self.radius[i]);
+                let p = push(self.position(i), self.radius[i], Vec2::new(self.vel_x[i], self.vel_z[i]));
                 (self.pos_x[i], self.pos_z[i]) = (p.x, p.y);
             }
         }
@@ -1169,11 +1223,11 @@ impl ZombieManager {
     }
 
     /// Close combat at `from` toward `dir`: hurts whoever is within `reach` and throws them back.
-    pub fn shove(&mut self, from: Vec2, dir: Vec2, reach: f32, damage: f32, out_hits: &mut Vec<BulletHit>) {
+    pub fn shove(&mut self, from: Vec2, y: f32, dir: Vec2, reach: f32, damage: f32, out_hits: &mut Vec<BulletHit>) {
         const SPEED: f32 = 10.0;
         out_hits.clear();
         for i in 0..self.death_timer.len() {
-            if self.death_timer[i] >= 0.0 || self.gap(i, from) > reach {
+            if self.death_timer[i] >= 0.0 || self.gap(i, from) > reach || !self.level_with(i, y) {
                 continue;
             }
             let away = (self.position(i) - from).normalize_or(dir);
@@ -1194,6 +1248,7 @@ impl ZombieManager {
     pub fn damage_in_cone(
         &mut self,
         origin: Vec2,
+        y: f32,
         dir_xz: Vec2,
         range: f32,
         cos_half_angle: f32,
@@ -1206,7 +1261,7 @@ impl ZombieManager {
         let len = self.death_timer.len();
         let range_sq = range * range;
         self.grid.for_each_in_radius(center - self.grid_at, range * 0.65 + 1.5, |idx| {
-            if idx >= len || self.death_timer[idx] >= 0.0 {
+            if idx >= len || self.death_timer[idx] >= 0.0 || self.storeys && (self.lift[idx] - y).abs() > BODY {
                 return;
             }
             let z_pos = Vec2::new(self.pos_x[idx], self.pos_z[idx]);
@@ -1233,7 +1288,7 @@ impl ZombieManager {
                 self.kills += 1;
             }
             out_hits.push(BulletHit {
-                pos: Vec3::new(z_pos.x, terrain_height(z_pos.x, z_pos.y) + 1.05, z_pos.y),
+                pos: Vec3::new(z_pos.x, terrain_height(z_pos.x, z_pos.y) + self.lift[idx] + 1.05, z_pos.y),
                 killed,
                 kind,
                 zone: Zone::Torso,
@@ -1288,12 +1343,35 @@ impl ZombieManager {
         best
     }
 
-    pub fn render(&self, renderer: &mut Renderer) {
+    /// The closest living hostile that somebody with the eyes at `eye` sees. `seen` says whether
+    /// nothing is in the way of a point; only the closest few are tried.
+    pub fn find_in_sight(&self, eye: Vec3, max_range: f32, seen: impl Fn(Vec3) -> bool) -> Option<usize> {
+        const TRIED: usize = 6;
+        let mut near = [(max_range * max_range, usize::MAX); TRIED];
+        let len = self.death_timer.len();
+        self.grid.for_each_in_radius(Vec2::new(eye.x, eye.z) - self.grid_at, max_range, |i| {
+            if i >= len || self.death_timer[i] >= 0.0 {
+                return;
+            }
+            let d = self.feet(i).distance_squared(eye);
+            if d < near[TRIED - 1].0 {
+                let at = near.partition_point(|n| n.0 <= d);
+                near.copy_within(at..TRIED - 1, at + 1);
+                near[at] = (d, i);
+            }
+        });
+        near.iter().map(|n| n.1).filter(|&i| i != usize::MAX).find(|&i| seen(self.aim_point(i, Zone::Torso)))
+    }
+
+    pub fn render(&self, renderer: &mut Renderer, world: &World) {
         let len = self.death_timer.len();
         for i in 0..len {
             let px = self.pos_x[i];
             let pz = self.pos_z[i];
-            let base_y = terrain_height(px, pz);
+            let base_y = terrain_height(px, pz) + self.lift[i];
+            if world.veiled(Vec3::new(px, base_y, pz)) {
+                continue;
+            }
             let scale = self.scale[i];
             let death_timer = self.death_timer[i];
             let death_t = if death_timer >= 0.0 {
@@ -1439,7 +1517,7 @@ mod tests {
         let world = World::generate(MapId::EarthOutpost);
         let player = Vec2::ZERO;
         let (mut nav, mut bites) = (Nav::new(&world), Vec::new());
-        let prey = [Prey { pos: player, radius: 0.5, exposure: 1.0 }];
+        let prey = [Prey { pos: player, radius: 0.5, exposure: 1.0, height: 0.0 }];
         let mut mgr = ZombieManager::new();
         mgr.to_spawn = 0;
         mgr.debug_spawn(60, &world, player);
@@ -1449,7 +1527,7 @@ mod tests {
         assert_grid_matches(&mgr);
 
         let mut hits = Vec::new();
-        mgr.damage_in_cone(player, Vec2::Y, 100.0, 0.0, 1e6, &mut hits);
+        mgr.damage_in_cone(player, 0.0, Vec2::Y, 100.0, 0.0, 1e6, &mut hits);
         assert!(!hits.is_empty() && mgr.alive_count() > 0);
 
         // Run past the corpse lifetime so the dead are swap-removed.
@@ -1466,19 +1544,48 @@ mod tests {
     }
 
     #[test]
+    fn claws_do_not_reach_a_roof() {
+        let world = World::generate(MapId::EarthOutpost);
+        let (mut nav, mut bites) = (Nav::new(&world), Vec::new());
+        let mut mgr = ZombieManager::new();
+        mgr.to_spawn = 0;
+        mgr.debug_spawn(1, &world, Vec2::ZERO);
+        (mgr.pos_x[0], mgr.pos_z[0]) = (0.0, 0.9);
+        mgr.hp[0] = 1000.0;
+        // On the hood of a car they still bite; on its roof they do not, whatever the time.
+        for (height, reached) in [(1.67, false), (3.0, false), (1.1, true), (0.0, true)] {
+            let prey = [Prey { pos: Vec2::ZERO, radius: 0.5, exposure: 1.0, height }];
+            let mut hits = 0;
+            for _ in 0..240 {
+                mgr.update(1.0 / 60.0, Vec2::ZERO, &prey, &world, &mut nav, &mut bites);
+                hits += bites.len();
+            }
+            assert_eq!(hits > 0, reached, "{hits} bites at {height} m");
+        }
+        // It leaves whoever it cannot reach for somebody on the ground close by.
+        let prey = [Prey { pos: Vec2::ZERO, radius: 0.5, exposure: 1.0, height: 1.67 }, Prey { pos: Vec2::new(0.0, 6.0), radius: 0.4, exposure: 1.0, height: 0.0 }];
+        let mut who = Vec::new();
+        for _ in 0..600 {
+            mgr.update(1.0 / 60.0, Vec2::ZERO, &prey, &world, &mut nav, &mut bites);
+            who.extend(bites.iter().map(|b| b.prey));
+        }
+        assert!(!who.is_empty() && who.iter().all(|&k| k == 1));
+    }
+
+    #[test]
     fn a_blow_throws_back_and_leaves_them_reeling() {
         let world = World::generate(MapId::EarthOutpost);
         let player = Vec2::ZERO;
         let (mut nav, mut bites, mut hits) = (Nav::new(&world), Vec::new(), Vec::new());
-        let prey = [Prey { pos: player, radius: 0.5, exposure: 1.0 }];
+        let prey = [Prey { pos: player, radius: 0.5, exposure: 1.0, height: 0.0 }];
         let mut mgr = ZombieManager::new();
         mgr.to_spawn = 0;
         mgr.debug_spawn(1, &world, player);
         (mgr.pos_x[0], mgr.pos_z[0]) = (0.0, 1.2);
         mgr.hp[0] = 1000.0;
-        mgr.shove(player, Vec2::NEG_Y, 1.7, 10.0, &mut hits);
+        mgr.shove(player, 0.0, Vec2::NEG_Y, 1.7, 10.0, &mut hits);
         assert!(hits.is_empty(), "hit behind the back");
-        mgr.shove(player, Vec2::Y, 1.7, 10.0, &mut hits);
+        mgr.shove(player, 0.0, Vec2::Y, 1.7, 10.0, &mut hits);
         assert!(hits.len() == 1 && !hits[0].killed);
         for _ in 0..30 {
             mgr.update(1.0 / 60.0, player, &prey, &world, &mut nav, &mut bites);

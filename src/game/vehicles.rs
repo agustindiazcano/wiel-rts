@@ -36,6 +36,9 @@ pub enum VehicleKind {
     Humvee,
     Truck,
     Bus,
+    /// Bulldozer.
+    Dozer,
+    SchoolBus,
 }
 
 /// What sets one kind apart from another. Speeds in m/s, sizes in meters.
@@ -91,6 +94,8 @@ impl VehicleKind {
             Self::Humvee => &wheels::HUMVEE,
             Self::Truck => &wheels::TRUCK,
             Self::Bus => &wheels::BUS,
+            Self::Dozer => &wheels::DOZER,
+            Self::SchoolBus => &wheels::SCHOOL_BUS,
         }
     }
 

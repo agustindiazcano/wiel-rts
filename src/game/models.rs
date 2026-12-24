@@ -32,6 +32,7 @@ mod props;
 pub mod refinery;
 pub mod soldier;
 mod terrain;
+pub mod town;
 mod weapons;
 mod ww2;
 pub mod vehicles;
@@ -228,6 +229,9 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::TowerCrane as usize => downtown::crane(),
         i if i == MeshId::RoofBillboard as usize => downtown::roof_billboard(),
         i if i == MeshId::PoliceCruiser as usize => traffic::car(traffic::Body::Police),
+        i if i == MeshId::PatrolCar as usize => traffic::car(traffic::Body::Patrol),
+        i if i == MeshId::SchoolBus as usize => traffic::school_bus(),
+        i if i == MeshId::BoxTruck as usize => traffic::box_truck(),
         i if i == MeshId::Cab as usize => traffic::car(traffic::Body::Cab),
         i if i == MeshId::Saloon as usize => traffic::car(traffic::Body::Saloon),
         i if i == MeshId::Pickup as usize => traffic::car(traffic::Body::Pickup),
@@ -305,6 +309,8 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::MinedStake as usize => normandy::mined_stake(),
         i if i == MeshId::Destroyer as usize => normandy::destroyer(),
         i if i == MeshId::Balloon as usize => normandy::balloon(),
+        i if i == MeshId::Bulldozer as usize => town::bulldozer(),
+        i if i == MeshId::TerrainTown as usize => town::ground(&crate::game::world::town::LOTS.map(|(a, b)| (a.into(), b.into()))),
         _ => unreachable!("mesh id {id} has no builder"),
     }
 }
@@ -316,7 +322,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker]) {
         MeshKind::Creature
-    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts]) {
+    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
@@ -325,7 +331,7 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         MeshKind::Static
     };
-    let flat = any(&[TerrainCity, TerrainWall, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop, Bay, Outskirts]);
+    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop, Bay, Outskirts]);
     MeshTraits {
         kind,
         organic: any(&[AlienHiveSpire, HiveArch, ResinWall, HiveTendrils]),
@@ -336,10 +342,12 @@ fn traits(id: usize) -> MeshTraits {
     }
 }
 
-/// Builds every mesh in `MeshId` order, then those of `city_meshes`, and prepares them for the GPU.
+/// Builds every mesh in `MeshId` order, then those of `city_meshes` and of `town`, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
-    build_parallel(MeshId::ALL_COUNT + city_meshes::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+    let first = city_meshes::count();
+    build_parallel(MeshId::ALL_COUNT + first + town::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+        Some(k) if k >= first => optimize(town::build(k - first), town::traits(k - first)),
         Some(k) => optimize(city_meshes::build(k), city_meshes::traits(k)),
         None => optimize(imported[id].clone().unwrap_or_else(|| build(id)), traits(id)),
     })

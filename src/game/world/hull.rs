@@ -9,7 +9,7 @@ use crate::game::ids::MeshId;
 use crate::game::vehicles::profile;
 
 /// Room for the ones of a frame.
-pub const MOST: usize = 128;
+pub const MOST: usize = 256;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Owner {
@@ -32,11 +32,15 @@ pub struct Hull {
     look: Option<(MeshId, f32)>,
     /// Where it was a frame ago, for whoever stands on it.
     was: (Vec3, f32),
+    /// Where the nose points.
+    dir: Vec2,
+    /// In line for a light: it will move, nobody has to go around it.
+    pub queued: bool,
 }
 
 impl Hull {
     pub fn new(owner: Owner, pos: Vec3, yaw: f32, (half, back, front): (f32, f32, f32), top: f32, vel: Vec2) -> Self {
-        Self { owner, pos, yaw, half, back, front, top, vel, look: None, was: (pos, yaw) }
+        Self { owner, pos, yaw, half, back, front, top, vel, look: None, was: (pos, yaw), dir: Vec2::new(yaw.sin(), yaw.cos()), queued: false }
     }
 
     pub fn shaped(self, look: (MeshId, f32)) -> Self {
@@ -44,7 +48,7 @@ impl Hull {
     }
 
     pub fn ahead(&self) -> Vec2 {
-        Vec2::new(self.yaw.sin(), self.yaw.cos())
+        self.dir
     }
 
     pub fn xz(&self) -> Vec2 {
@@ -112,6 +116,37 @@ impl World {
             }
         }
         p
+    }
+
+    /// Like `leave_hulls` for somebody on foot who has to get past and has just moved by `moved`:
+    /// whoever touches a vehicle walks `step` meters around it instead, by the side where there is
+    /// room. Otherwise it waits for them and they for it.
+    pub fn go_around(&self, p: Vec2, radius: f32, reach: f32, moved: Vec2, step: f32) -> Vec2 {
+        let out = self.leave_hulls(p, radius, reach);
+        if out == p {
+            return p;
+        }
+        let Some(h) = self.hulls.iter().find(|h| h.push(p, radius).is_some()) else { return out };
+        let (l, middle) = (h.local(p - moved), (h.front + h.back) * 0.5);
+        let open = |side: f32| {
+            [h.back, middle, h.front].into_iter().all(|l| {
+                let way = h.at(Vec2::new(side * (h.half + radius + 0.1), l));
+                self.resolve_circle(way, radius).distance_squared(way) < 1e-4
+            })
+        };
+        let near = 1.0f32.copysign(l.x);
+        let past = l.x.abs() > h.half + radius - 0.01 && open(near);
+        let to = if (l.y > h.front || l.y < h.back) && !past {
+            // Across the nose or the tail, until it is past the corner
+            let side = if !open(near) && open(-near) { -near } else { near };
+            Vec2::new(l.x + side * step, if l.y > middle { h.front + radius } else { h.back - radius })
+        } else {
+            // Along its side; to the closest end if it is a dead end or they walk straight against it
+            let along = moved.dot(h.ahead());
+            let to = if along.abs() > 0.2 * moved.length() && open(near) { along } else { l.y - middle };
+            Vec2::new(near * (h.half + radius), l.y + step.copysign(to))
+        };
+        self.resolve_circle(h.at(to), radius)
     }
 
     /// Hull that holds somebody at `p`, and the height of its roof.

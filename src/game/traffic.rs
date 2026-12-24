@@ -11,17 +11,20 @@ use crate::game::ids::MeshId;
 use crate::game::models::bigcity::BLOCK;
 use crate::game::models::terrain_height;
 use crate::game::soldier::{submit_passerby, Look, SoldierPose};
-use crate::game::vehicles::streets::{neighbours, point, road_half, Node};
+use crate::game::vehicles::streets::{neighbours, point, road_half, width, Node};
 use crate::game::vehicles::{Parked, VehicleKind};
 use crate::game::world::hull::{Hull, Owner};
-use crate::game::world::{Spot, World};
+use crate::game::models::traffic::LIGHT_BAR;
+use crate::game::world::{draw_siren, Siren, SirenKind, Spot, World};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 
 /// Cars at once, and how far from the player they appear and leave.
-pub const CARS: usize = 30;
+pub const CARS: usize = 96;
 const NEAR: f32 = 62.0;
 const FAR: f32 = 135.0;
+/// Nobody appears closer than this in front of the camera.
+pub const IN_SIGHT: f32 = 108.0;
 const LEAVE: f32 = 160.0;
 const CRUISE: f32 = 10.0;
 /// Seconds of green of each way into a crossing, and until the next one starts.
@@ -32,6 +35,26 @@ const LINE: f32 = 6.4;
 /// Steady brakes, and pull of the engine.
 const BRAKES: f32 = 5.0;
 const PULL: f32 = 3.4;
+
+/// What drives around, and how many of each in a hundred.
+const FLEET: [(MeshId, f32, u32); 12] = [
+    (MeshId::Saloon, 1.10, 33),
+    (MeshId::Cab, 1.10, 14),
+    (MeshId::Pickup, 1.10, 11),
+    (MeshId::PatrolCar, 1.10, 8),
+    (MeshId::BoxTruck, 1.05, 9),
+    (MeshId::Bus, 1.0, 6),
+    (MeshId::SchoolBus, 1.0, 5),
+    (MeshId::Ambulance, 1.10, 5),
+    (MeshId::FireTruck, 1.0, 2),
+    (MeshId::CargoTruck, 1.05, 1),
+    (MeshId::Motorcycle, 1.0, 3),
+    (MeshId::MotorcycleBlack, 1.0, 3),
+];
+/// Seconds without moving after which it is not the light: it takes two whole turns of them.
+const JAM: f32 = 60.0;
+/// Speed over the others of whoever goes with its siren on.
+const HURRY: f32 = 4.0;
 
 /// Where the lane is, from the middle of the street.
 pub fn lane(half: f32) -> f32 {
@@ -103,6 +126,8 @@ pub struct Car {
     pub pos: Vec2,
     pub yaw: f32,
     braking: bool,
+    /// With its lights and siren on.
+    duty: bool,
     /// Who rides it, when it is a motorcycle.
     rider: Look,
     /// Seconds behind something that does not move, and seconds that it stays stopped after a crash.
@@ -110,6 +135,8 @@ pub struct Car {
     /// Stopped for a light, or behind somebody who is.
     queued: bool,
     /// Seconds at the line of a light that is green.
+    /// Seconds without moving, for whatever reason.
+    idle: f32,
     held: f32,
     hurt: f32,
     /// Pushed off its way by a crash.
@@ -133,13 +160,13 @@ impl Car {
     }
 
     /// Point `far` meters ahead on its way.
-    fn ahead(&self, far: f32) -> Vec2 {
+    fn ahead(&self, far: f32, end: f32, through: &Option<Bend>) -> Vec2 {
         match self.bend {
             None => {
-                let (end, ease) = (self.line(), (far / 9.0).min(1.0));
+                let ease = (far / 9.0).min(1.0);
                 let over = self.s + far - end;
                 let shift = self.shift + (self.aside - self.shift) * ease;
-                if over <= 0.0 { self.on_lane(self.s + far, shift) } else { self.way_through().map_or_else(|| self.on_lane(end, shift), |b| along(&b, over)) }
+                if over <= 0.0 { self.on_lane(self.s + far, shift) } else { through.map_or_else(|| self.on_lane(end, shift), |b| along(&b, over)) }
             }
             Some(b) => along(&b, far),
         }
@@ -180,9 +207,33 @@ impl Car {
         Parked { mesh: self.mesh, pos: Vec3::new(self.pos.x, terrain_height(self.pos.x, self.pos.y), self.pos.y), yaw: self.yaw, scale: self.scale, tint: self.tint, spot: Spot::Traffic(k) }
     }
 
+    /// Too long for a tight corner.
+    fn is_long(&self) -> bool {
+        self.body.2 > 4.0
+    }
+
+    /// Light bar of the ones that have one.
+    fn siren(&self) -> Option<Siren> {
+        let (at, kind) = match self.mesh {
+            MeshId::PatrolCar => (LIGHT_BAR, SirenKind::Police),
+            MeshId::Ambulance => (Vec3::new(0.0, 2.86, 2.0), SirenKind::Ambulance),
+            MeshId::FireTruck => (Vec3::new(0.0, 3.10, 4.5), SirenKind::Ambulance),
+            _ => return None,
+        };
+        let rot = glam::Quat::from_rotation_y(self.yaw);
+        let base = Vec3::new(self.pos.x, terrain_height(self.pos.x, self.pos.y), self.pos.y);
+        Some(Siren { pos: base + rot * at * self.scale, rot, kind, phase: (self.id as f32 * 0.37).fract() })
+    }
+
     pub fn is_motorcycle(&self) -> bool {
         VehicleKind::of(self.mesh) == Some(VehicleKind::Motorcycle)
     }
+}
+
+/// In front of the camera and close enough to notice who comes and goes.
+fn seen(p: Vec2, focus: Vec2, look: Vec2) -> bool {
+    let away = p.distance(focus);
+    away < IN_SIGHT && (p - focus).dot(look) > 0.35 * away
 }
 
 /// Point `far` meters after `b.t`, straight on once the curve ends.
@@ -228,22 +279,37 @@ impl Traffic {
         self.rng = StdRng::seed_from_u64(0x7AF1C);
     }
 
-    fn choose(rng: &mut StdRng, from: Node, to: Node) -> Node {
+    /// Next crossing after `to`. Long vehicles look for avenues and stay away from tight right turns.
+    fn choose(rng: &mut StdRng, from: Node, to: Node, long: bool) -> Node {
+        // Streets that end at the border of the city are the last choice
+        let goes_on = |n: &Node| *n != from && neighbours(*n).count() > 1;
+        if long {
+            let d = (point(to) - point(from)) / BLOCK;
+            let worth = |n: &Node| {
+                let e = (point(*n) - point(to)) / BLOCK;
+                let turn = right_of(d).dot(e);
+                (if width(to, *n) > 8.0 { 3.0 } else { 0.0 }) + if turn > 0.5 { 0.0 } else if turn < -0.5 { 1.0 } else { 2.5 }
+            };
+            let best = neighbours(to).filter(goes_on).map(|n| (worth(&n) + rng.gen_range(0.0..1.6f32), n)).max_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((_, n)) = best {
+                return n;
+            }
+        }
         // Straight on more often than not
         let straight = (2 * to.0 as i32 - from.0 as i32, 2 * to.1 as i32 - from.1 as i32);
         let on = neighbours(to).find(|n| (n.0 as i32, n.1 as i32) == straight);
-        if let Some(n) = on.filter(|_| rng.gen_bool(0.55)) {
+        if let Some(n) = on.filter(|n| goes_on(n) && rng.gen_bool(0.55)) {
             return n;
         }
-        let count = neighbours(to).filter(|&n| n != from).count();
+        let count = neighbours(to).filter(goes_on).count();
         if count == 0 {
-            return from;
+            return neighbours(to).find(|&n| n != from).unwrap_or(from);
         }
         let k = rng.gen_range(0..count);
-        neighbours(to).filter(|&n| n != from).nth(k).unwrap_or(from)
+        neighbours(to).filter(goes_on).nth(k).unwrap_or(from)
     }
 
-    fn appear(&mut self, focus: Vec2, world: &World) {
+    fn appear(&mut self, focus: Vec2, look: Vec2, world: &World) {
         let near = if self.fresh { 14.0 } else { NEAR };
         let r = &mut self.rng;
         let at = focus + Vec2::from_angle(r.gen_range(0.0..std::f32::consts::TAU)) * r.gen_range(near..FAR);
@@ -255,50 +321,67 @@ impl Traffic {
             return;
         }
         let to = neighbours(from).nth(r.gen_range(0..count)).unwrap_or(from);
-        let next = Self::choose(r, from, to);
-        // Nowhere to go but back
-        if next == from {
+        // Something that is not already all over the place
+        let mut roll = r.gen_range(0..FLEET.iter().map(|f| f.2).sum::<u32>());
+        // The rare ones too: there is always one of each around
+        let missing = FLEET.iter().find(|f| self.cars.len() * 2 > self.wanted && self.cars.iter().all(|c| c.mesh != f.0));
+        let missing = missing.filter(|_| r.gen_bool(0.5));
+        let (mesh, scale, share) = *missing.or_else(|| FLEET.iter().find(|f| { let hit = roll < f.2; roll = roll.saturating_sub(f.2); hit })).unwrap_or(&FLEET[0]);
+        let have = self.cars.iter().filter(|c| c.mesh == mesh).count();
+        if have * 100 >= share as usize * self.wanted + 99 {
+            return;
+        }
+        let Some((body, top)) = VehicleKind::of(mesh).map(|k| k.shape()) else { return };
+        let next = Self::choose(r, from, to, body.2 > 4.0);
+        // Nowhere to go but back, or a bus that starts in a narrow street
+        if next == from || (body.2 > 5.5 && width(from, to) < 8.0 && r.gen_bool(0.8)) {
             return;
         }
         let paint = [[0.62, 0.08, 0.05], [0.13, 0.24, 0.22], [0.52, 0.53, 0.52], [0.07, 0.10, 0.26], [0.68, 0.68, 0.66], [0.36, 0.29, 0.20], [0.05, 0.05, 0.055], [0.20, 0.34, 0.52]][r.gen_range(0..8)];
         let paint = [paint[0], paint[1], paint[2], 1.0];
-        let white = [1.0; 4];
-        let (mesh, scale, tint) = match r.gen_range(0..100) {
-            0..=49 => (MeshId::Saloon, 1.10, paint),
-            50..=69 => (MeshId::Cab, 1.10, white),
-            70..=85 => (MeshId::Pickup, 1.10, paint),
-            86..=92 => (MeshId::Motorcycle, 1.0, white),
-            _ => (MeshId::MotorcycleBlack, 1.0, white),
+        let tint = match mesh {
+            MeshId::Saloon | MeshId::Pickup => paint,
+            MeshId::Bus => [[0.16, 0.34, 0.75, 1.0], [0.85, 0.85, 0.86, 1.0], [0.70, 0.12, 0.10, 1.0], [0.10, 0.42, 0.26, 1.0]][r.gen_range(0..4)],
+            MeshId::BoxTruck => [[0.95, 0.95, 0.95, 1.0], [0.75, 0.62, 0.35, 1.0], [0.45, 0.62, 0.80, 1.0], [0.70, 0.25, 0.18, 1.0]][r.gen_range(0..4)],
+            _ => [1.0; 4],
         };
-        let Some((body, top)) = VehicleKind::of(mesh).map(|k| k.shape()) else { return };
+        let duty = matches!(mesh, MeshId::PatrolCar | MeshId::Ambulance | MeshId::FireTruck) && r.gen_bool(0.4);
         self.count += 1;
         let rider = dress(&mut self.rng);
         let mut car = Car {
             id: self.count, mesh, scale, tint, body, top, from, to, next, s: 0.0, bend: None, speed: CRUISE * 0.7, shift: 0.0, aside: 0.0,
-            pos: Vec2::ZERO, yaw: 0.0, braking: false, rider, waiting: 0.0, queued: false, held: 0.0, hurt: 0.0, slip: Vec2::ZERO,
+            pos: Vec2::ZERO, yaw: 0.0, braking: false, duty, rider, waiting: 0.0, queued: false, idle: 0.0, held: 0.0, hurt: 0.0, slip: Vec2::ZERO,
         };
-        let start = road_half(from, from, to) + 2.0;
-        car.s = self.rng.gen_range(start..car.line() - 1.0);
+        let start = road_half(from, from, to) + 2.0 - body.1.min(-2.0) - 2.0;
+        car.s = self.rng.gen_range(start..(car.line() - body.2).max(start + 0.5));
         car.pos = car.on_lane(car.s, 0.0);
         let d = car.dir();
         car.yaw = d.x.atan2(d.y);
         let away = car.pos.distance(focus);
-        let free = |p: Vec2| world.hulls.iter().all(|h| h.gap(p) > 9.0) && world.people.iter().all(|q| q.distance_squared(p) > 49.0) && self.cars.iter().all(|c| c.pos.distance_squared(p) > 144.0);
-        if (near..FAR).contains(&away) && free(car.pos) {
+        let room = body.2 + 5.0;
+        let free = |p: Vec2| {
+            world.hulls.iter().all(|h| h.gap(p) > room)
+                && world.people.iter().all(|q| q.distance_squared(p) > (room - 1.0) * (room - 1.0))
+                && self.cars.iter().all(|c| c.pos.distance_squared(p) > (room + c.body.2) * (room + c.body.2))
+        };
+        let seen = !self.fresh && seen(car.pos, focus, look);
+        if (near..FAR).contains(&away) && !seen && free(car.pos) {
             self.cars.push(car);
         }
     }
 
-    /// Moves everybody. `focus` is what the player looks at.
-    pub fn update(&mut self, dt: f32, focus: Vec2, world: &World) {
+    /// Moves everybody. `focus` is where the player is, or what it looks at from above, and `look` the way of the camera.
+    pub fn update(&mut self, dt: f32, focus: Vec2, look: Vec2, world: &World) {
         if !self.on {
             return;
         }
         self.time += dt;
+        // Whoever is in a jam that does not clear goes away, when nobody looks
+        self.cars.retain(|c| c.idle < JAM || seen(c.pos, focus, look));
         self.cars.retain(|c| c.pos.distance_squared(focus) < LEAVE * LEAVE);
-        for _ in 0..if self.fresh { 900 } else { 3 } {
+        for _ in 0..if self.fresh { 3000 } else { 4 } {
             if self.cars.len() < self.wanted {
-                self.appear(focus, world);
+                self.appear(focus, look, world);
             }
         }
         self.cars.truncate(self.wanted);
@@ -311,14 +394,28 @@ impl Traffic {
     /// The light is green and nobody is in the way through the crossing.
     fn may_enter(&self, i: usize) -> bool {
         let c = &self.cars[i];
-        let clear = self.cars.iter().enumerate().all(|(k, o)| k == i || o.bend.is_none() || o.to != c.to || o.from == c.from);
+        let clear = self.cars.iter().enumerate().all(|(k, o)| k == i || o.bend.is_none() || o.to != c.to || o.from == c.from && c.shift.abs().max(o.shift.abs()) < 0.3);
+        // A siren that is about to go through has the way.
+        let siren = self.cars.iter().enumerate().any(|(k, o)| {
+            k != i && o.duty && o.bend.is_none() && o.to == c.to && o.from != c.from && o.speed > 2.0 && o.line() - o.s < 18.0 && (!c.duty || k < i)
+        });
+        // And whoever has the siren on waits for those who cannot brake any more.
+        let late = c.duty && self.cars.iter().any(|o| {
+            let left = o.line() - o.s - o.body.2;
+            o.bend.is_none() && o.to == c.to && o.from != c.from && o.speed > 2.0 && green(self.time, o.from, o.to) > 0.0 && left < o.speed * o.speed / (1.4 * BRAKES) + 2.0
+        });
         // Nobody waits in the middle of a crossing for the street behind it to move.
         let entry = c.entry();
         let ahead = (point(c.next) - point(c.to)) / BLOCK;
-        let full = self.close.iter().any(|h| h.vel.length_squared() < 2.0 && h.gap(entry + ahead * 3.0) < 3.4);
+        let length = c.body.2 - c.body.1;
+        let full = (0..=(length / 3.0) as usize).any(|k| {
+            let p = entry + ahead * (k as f32 * 3.0);
+            self.close.iter().any(|h| h.vel.length_squared() < 2.0 && h.gap(p) < c.body.0 + 0.6)
+        });
         // Nor in the middle of people who stand on the crossing.
         let folk = c.way_through().is_some_and(|b| (0..=8).any(|k| self.folk.iter().any(|q| q.distance_squared(b.at(k as f32 / 8.0)) < 3.0)));
-        green(self.time, c.from, c.to) > 0.6 && clear && !full && !folk
+        // With the siren on the light does not count, only that the crossing is free.
+        (c.duty || green(self.time, c.from, c.to) > 0.6) && clear && !siren && !late && !full && !folk
     }
 
     /// Distance to the first thing on the way of a car, and how fast it goes the same way.
@@ -326,14 +423,17 @@ impl Traffic {
         let (half, _, front) = c.body;
         let mut s = front;
         let mut last = c.pos;
+        let (end, through) = (c.line(), if c.bend.is_none() { c.way_through() } else { None });
         while s < far {
-            let p = c.ahead(s) + c.slip;
+            let p = c.ahead(s, end, &through) + c.slip;
             let way = (p - last).normalize_or(c.dir());
             last = p;
             for h in &self.close {
-                if h.gap(p) < half + 0.30 {
+                let near = half + 0.30 + h.front.max(-h.back) + h.half;
+                if h.xz().distance_squared(p) < near * near && h.gap(p) < half + 0.30 {
                     let standing = h.vel.length_squared() < 0.09 && !matches!(h.owner, Owner::Traffic(k) if self.cars.get(k).is_some_and(|o| o.hurt <= 0.0 && (o.queued || o.waiting < 4.0)));
-                    let queued = matches!(h.owner, Owner::Traffic(k) if self.cars.get(k).is_some_and(|o| o.queued));
+                    // Two face to face are not in line, each one behind the other
+                    let queued = h.queued && h.ahead().dot(way) > 0.5;
                     return (s - front, h.vel.dot(way).max(0.0), standing, queued);
                 }
             }
@@ -350,7 +450,7 @@ impl Traffic {
         let mut s = s0;
         while s < s1 {
             let p = c.on_lane(c.s + s, shift);
-            if self.close.iter().any(|h| h.gap(p) < c.body.0 + 0.25) || self.folk.iter().any(|q| q.distance_squared(p) < 2.6) {
+            if self.close.iter().any(|h| h.xz().distance_squared(p) < 100.0 && h.gap(p) < c.body.0 + 0.25) || self.folk.iter().any(|q| q.distance_squared(p) < 2.6) {
                 return false;
             }
             s += 1.6;
@@ -387,8 +487,9 @@ impl Traffic {
         let mut c = self.cars[i].clone();
         let me = Owner::Traffic(i);
         let reach = 12.0 + c.speed * 2.4;
+        let around = (reach + 10.0).max(40.0);
         self.close.clear();
-        self.close.extend(world.hulls.iter().filter(|h| h.owner != me && h.xz().distance_squared(c.pos) < (reach + 34.0) * (reach + 34.0)).copied());
+        self.close.extend(world.hulls.iter().filter(|h| h.owner != me && h.xz().distance_squared(c.pos) < around * around).copied());
         self.folk.clear();
         self.folk.extend(world.people.iter().filter(|p| p.distance_squared(c.pos) < reach * reach));
 
@@ -400,8 +501,8 @@ impl Traffic {
         if c.bend.is_none() {
             let room = line - c.s;
             if c.aside == 0.0 && standing && gap < 16.0 && room > gap + 20.0 {
-                let step = [1.9f32, 3.0, 5.2].into_iter().find(|&k| {
-                    let oncoming = self.close.iter().any(|h| {
+                let step = [1.9f32, 3.0, 5.2].into_iter().filter(|&k| k < 4.0 || !c.is_long()).find(|&k| {
+                    let oncoming = world.hulls.iter().any(|h| {
                         let (d, rel) = (c.dir(), h.xz() - c.pos);
                         let side = (h.xz() - point(c.from)).dot(right_of(d));
                         h.vel.dot(d) < -0.5 && rel.dot(d) > 0.0 && rel.dot(d) < 45.0 && side < 1.0 && side > -8.0
@@ -413,13 +514,25 @@ impl Traffic {
                 c.aside = 0.0;
             }
         }
-        let turn = c.speed.max(0.4) * 0.42 * dt;
-        c.shift += (c.aside - c.shift).clamp(-turn, turn);
+        // Standing still it only moves aside to get out from behind something
+        let least = if c.aside != 0.0 { 0.4 } else { 0.0 };
+        let turn = if c.is_long() { c.speed.max(least * 0.5) * 0.26 } else { c.speed.max(least) * 0.42 } * dt;
+        let shift = c.shift + (c.aside - c.shift).clamp(-turn, turn);
+        // Not over somebody who is alongside
+        let (half, back, front) = c.body;
+        let beside = shift != c.shift && c.bend.is_none() && (0..=4).any(|k| {
+            let s = c.s + back + (front - back) * k as f32 / 4.0;
+            let (now, then) = (c.on_lane(s, c.shift), c.on_lane(s, shift + (shift - c.shift).signum() * 0.25));
+            self.close.iter().any(|h| h.gap(then) < half + 0.1 && h.gap(then) < h.gap(now))
+        });
+        if !beside {
+            c.shift = shift;
+        }
 
         // The slowest of: its street, the curve, the light and who goes ahead
-        let mut want = CRUISE + (c.id % 5) as f32 * 0.6;
+        let mut want = CRUISE + (c.id % 5) as f32 * 0.6 + if c.duty { HURRY } else if c.is_long() { -1.5 } else { 0.0 };
         let slow = |limit: f32, far: f32| (limit * limit + 2.0 * BRAKES * 0.7 * far.max(0.0)).sqrt();
-        let bend_speed = if c.turning() { 5.0 } else { 9.0 };
+        let bend_speed = if c.turning() { if c.is_long() { 3.8 } else { 5.0 } } else { 9.0 };
         let mut stop = f32::MAX;
         match c.bend {
             Some(_) => {
@@ -441,7 +554,7 @@ impl Traffic {
                         // Somebody stays in the way: another way out of the crossing
                         if c.held > 3.0 {
                             c.held = 0.0;
-                            c.next = Self::choose(&mut self.rng, c.from, c.to);
+                            c.next = Self::choose(&mut self.rng, c.from, c.to, c.is_long());
                         }
                     }
                 }
@@ -455,9 +568,10 @@ impl Traffic {
             want = want.min(if stop < 0.4 { 0.0 } else { slow(0.0, stop - 0.3) });
         }
         if gap < f32::MAX {
-            let keep = 1.6 + 0.35 * c.speed;
+            let keep = if c.is_long() { 2.8 } else { 1.6 } + 0.35 * c.speed;
             want = want.min(if gap < 1.0 { 0.0 } else { slow(lead, gap - keep) });
         }
+        c.idle = if c.speed < 0.2 { c.idle + dt } else { 0.0 };
         c.hurt = (c.hurt - dt).max(0.0);
         if c.hurt > 0.0 {
             want = 0.0;
@@ -476,7 +590,7 @@ impl Traffic {
                 b.t += step / b.slope(b.t).length().max(1.0);
                 p = b.at(b.t.min(1.0));
                 if b.t >= 1.0 {
-                    let next = Self::choose(&mut self.rng, c.to, c.next);
+                    let next = Self::choose(&mut self.rng, c.to, c.next, c.is_long());
                     c.s = c.entry_s();
                     (c.from, c.to, c.next) = (c.to, c.next, next);
                     (c.bend, c.shift, c.aside) = (None, 0.0, 0.0);
@@ -491,18 +605,24 @@ impl Traffic {
                     if c.bend.is_none() {
                         // A street without an exit: back on the other lane
                         (c.from, c.to) = (c.to, c.from);
-                        c.next = Self::choose(&mut self.rng, c.from, c.to);
+                        c.next = Self::choose(&mut self.rng, c.from, c.to, c.is_long());
                         (c.s, c.shift, c.aside) = (BLOCK - c.s, 0.0, 0.0);
                         p = c.on_lane(c.s, 0.0);
                     }
                 }
             }
         }
-        let went = p - old;
+        let mut went = p - old;
+        if c.bend.is_none() {
+            // Moving aside it never ends across the street
+            let d = c.dir();
+            went += d * (went.dot(right_of(d)).abs() * 2.5 - went.dot(d)).max(0.0);
+        }
         if went.length_squared() > 1e-6 {
             let yaw = went.x.atan2(went.y);
             let off = (yaw - c.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
-            c.yaw += off * (1.0 - (-14.0 * dt).exp());
+            // A long one pivots on its rear axle: the back comes around later
+            c.yaw += if c.is_long() { off.sin() * (went.length() / (c.body.2 * 0.6)).min(0.5) } else { off * (1.0 - (-14.0 * dt).exp()) };
         }
         c.pos = p + c.slip;
         self.cars[i] = c;
@@ -532,13 +652,38 @@ impl Traffic {
     }
 
     fn hull(&self, k: usize, c: &Car) -> Hull {
-        Hull::new(Owner::Traffic(k), Vec3::new(c.pos.x, terrain_height(c.pos.x, c.pos.y), c.pos.y), c.yaw, c.body, c.top, c.velocity()).shaped((c.mesh, c.scale))
+        let mut hull = Hull::new(Owner::Traffic(k), Vec3::new(c.pos.x, terrain_height(c.pos.x, c.pos.y), c.pos.y), c.yaw, c.body, c.top, c.velocity()).shaped((c.mesh, c.scale));
+        hull.queued = c.queued;
+        hull
     }
 
     pub fn list_hulls(&self, world: &mut World) {
         for (k, c) in self.cars.iter().enumerate() {
             world.add_hull(self.hull(k, c));
         }
+    }
+
+    /// Camera beside the first one of a kind.
+    pub fn portrait(&self, name: &str) -> Option<(Vec3, Vec3)> {
+        let mesh = match name {
+            "bus" => MeshId::Bus,
+            "school" => MeshId::SchoolBus,
+            "truck" => MeshId::BoxTruck,
+            "police" => MeshId::PatrolCar,
+            "ambulance" => MeshId::Ambulance,
+            "fire" => MeshId::FireTruck,
+            _ => return None,
+        };
+        let c = self.cars.iter().find(|c| c.mesh == mesh)?;
+        let at = Vec3::new(c.pos.x, 0.0, c.pos.y);
+        // From the middle of the street, ahead of it
+        let away = glam::Quat::from_rotation_y(c.yaw) * Vec3::new(0.75, 0.0, 1.0) * (c.body.2 + 2.6);
+        Some((at + away + Vec3::Y * 2.3, at + Vec3::Y * 1.2))
+    }
+
+    /// The closest siren that sounds.
+    pub fn siren(&self, ear: Vec3) -> Option<Vec3> {
+        self.cars.iter().filter(|c| c.duty).filter_map(|c| c.siren()).map(|s| s.pos).min_by(|a, b| a.distance_squared(ear).total_cmp(&b.distance_squared(ear)))
     }
 
     /// Position and pitch of the closest running engine.
@@ -558,6 +703,9 @@ impl Traffic {
             if c.is_motorcycle() {
                 let seat = glam::Quat::from_rotation_y(c.yaw) * Vec3::new(0.0, 0.80, -0.14);
                 submit_passerby(renderer, &SoldierPose { ground: p.pos + seat, seated: true, ..empty_handed(c.yaw, 0.0) }, &c.rider);
+            }
+            if let Some(s) = c.siren() {
+                draw_siren(renderer, &s, self.time, c.duty);
             }
             if c.braking {
                 crate::game::vehicles::draw_tail_lamps(renderer, c.mesh, &m);
@@ -599,7 +747,6 @@ mod tests {
     use super::*;
     use crate::game::ids::MapId;
     use crate::game::models::{set_ground_profile, GroundProfile};
-    use crate::game::vehicles::streets::width;
 
     const DT: f32 = 1.0 / 30.0;
     const START: Vec2 = Vec2::new(32.0, 96.0);
@@ -612,7 +759,7 @@ mod tests {
     }
 
     fn step(t: &mut Traffic, world: &mut World, more: &[Hull]) {
-        t.update(DT, START, world);
+        t.update(DT, START, Vec2::ZERO, world);
         world.clear_hulls();
         more.iter().for_each(|h| world.add_hull(*h));
         t.list_hulls(world);
@@ -642,9 +789,16 @@ mod tests {
 
     #[test]
     fn cars_flow_without_crashing_or_leaving_the_road() {
+        // Several traffics at once: what fails is rare
+        std::thread::scope(|s| (0..5).for_each(|seed| drop(s.spawn(move || flow(seed)))));
+    }
+
+    fn flow(seed: u64) {
         let (mut world, mut t) = city();
+        t.rng = StdRng::seed_from_u64(seed);
         let (mut crashes, mut moved, mut turns) = (0, 0.0, 0);
-        let mut longest = 0.0f32;
+        let (mut longest, mut idle) = (0.0f32, 0.0f32);
+        let mut scraped = std::collections::BTreeMap::<String, usize>::new();
         for k in 0..(240.0 / DT) as usize {
             let before = t.cars.iter().filter(|c| c.bend.is_some()).count();
             step(&mut t, &mut world, &[]);
@@ -652,15 +806,23 @@ mod tests {
             moved += t.cars.iter().map(|c| c.speed * DT).sum::<f32>();
             for c in &t.cars {
                 longest = longest.max(c.waiting);
-                let solid = world.resolve_circle(c.pos, 0.95).distance(c.pos);
+                idle = idle.max(c.idle);
+                let solid = world.resolve_circle(c.pos, c.body.0.min(0.95)).distance(c.pos);
+                // Nose and tail too: nobody cuts a corner over a post or a parked car
+                for z in [c.body.1 + c.body.0, c.body.2 - c.body.0] {
+                    let p = c.pos + Vec2::new(c.yaw.sin(), c.yaw.cos()) * z;
+                    if world.resolve_circle(p, c.body.0 - 0.1).distance(p) > 0.05 {
+                        *scraped.entry(format!("{:?} turning {}", c.mesh, c.bend.is_some())).or_insert(0) += 1;
+                    }
+                }
                 assert!(solid < 0.05, "car {} in something solid at {} ({:?} to {:?})", c.id, c.pos, c.from, c.to);
             }
             for a in 0..world.hulls.len() {
                 for b in a + 1..world.hulls.len() {
-                    if overlap(&world.hulls[a], &world.hulls[b], 0.15) {
+                    if world.hulls[a].xz().distance_squared(world.hulls[b].xz()) < 169.0 && overlap(&world.hulls[a], &world.hulls[b], 0.15) {
                         crashes += 1;
                         if crashes < 6 {
-                            let show = |c: &Car| println!("  {:?}>{:?}>{:?} s {:.1} shift {:.1}/{:.1} v {:.1} wait {:.1} q {} bend {}", c.from, c.to, c.next, c.s, c.shift, c.aside, c.speed, c.waiting, c.queued, c.bend.is_some());
+                            let show = |c: &Car| println!("  {:?} yaw {:.2} id {} duty {} {:?}>{:?}>{:?} s {:.1} shift {:.1}/{:.1} v {:.1} wait {:.1} q {} bend {}", c.mesh, c.yaw, c.id, c.duty, c.from, c.to, c.next, c.s, c.shift, c.aside, c.speed, c.waiting, c.queued, c.bend.is_some());
                             println!("crash at {:.1} s: {:.1} {:.1}", k as f32 * DT, world.hulls[a].xz(), world.hulls[b].xz());
                             show(&t.cars[a]);
                             show(&t.cars[b]);
@@ -669,9 +831,11 @@ mod tests {
                 }
             }
         }
-        println!("{} cars, {moved:.0} m, {turns} turns, longest wait {longest:.0} s", t.cars.len());
+        println!("seed {seed} scraped {scraped:?}");
+        println!("{} cars, {moved:.0} m, {turns} turns, longest wait {longest:.0} s, longest stop {idle:.0} s", t.cars.len());
         assert!(t.cars.len() >= CARS - 3, "only {} cars", t.cars.len());
-        assert_eq!(crashes, 0);
+        assert_eq!(crashes, 0, "seed {seed}");
+        assert!(scraped.values().sum::<usize>() < 30, "{scraped:?}");
         assert!(moved > 240.0 * CARS as f32 * 2.0, "they went {moved} m");
         assert!(turns > 40);
     }
@@ -687,11 +851,12 @@ mod tests {
             (t.fresh, t.time) = (true, 0.0);
             for _ in 0..4000 {
                 if t.cars.is_empty() {
-                    t.appear(START, &world);
+                    t.appear(START, Vec2::ZERO, &world);
                 }
             }
             let c = &mut t.cars[0];
             // From one crossing to the next, close to the start
+            (c.mesh, (c.body, c.top)) = (MeshId::Saloon, VehicleKind::Car.shape());
             (c.from, c.to, c.next, c.bend) = ((7, 8), (7, 7), (7, 6), None);
             (c.s, c.speed, c.shift, c.aside) = (12.0, 8.0, 0.0, 0.0);
             c.pos = c.on_lane(12.0, 0.0);

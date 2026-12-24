@@ -22,6 +22,7 @@ mod water_lab;
 mod city;
 mod wallstreet;
 pub mod normandy;
+pub mod town;
 mod edit;
 pub mod hull;
 pub mod refinery;
@@ -150,6 +151,8 @@ pub struct World {
     pub held: Option<usize>,
     /// BIG CITY keeps its buildings and streets here instead of in `props`.
     pub city: Option<Box<bigcity::City>>,
+    /// Buildings of TOWN, with their floors.
+    pub town: Option<Box<town::Town>>,
     /// What drives around, this frame and the one before.
     pub hulls: Vec<hull::Hull>,
     old_hulls: Vec<hull::Hull>,
@@ -181,7 +184,8 @@ impl World {
             MapId::PhysicsLab => lab::generate(),
             MapId::WaterLab => water_lab::generate(),
             MapId::WallStreet => wallstreet::generate(),
-            MapId::BigCity => bigcity::generate(),
+            MapId::BigCity | MapId::EmptyCity => bigcity::generate(map),
+            MapId::Town => town::generate(),
         };
         world.fixed = (0..world.props.len()).map(|i| world.is_fixed(i)).collect();
         world
@@ -699,9 +703,10 @@ impl World {
             taken_sirens: Vec::new(),
             held: None,
             city: None,
+            town: None,
             hulls: Vec::with_capacity(hull::MOST),
             old_hulls: Vec::with_capacity(hull::MOST),
-            people: Vec::with_capacity(128),
+            people: Vec::with_capacity(192),
         };
         world.index_colliders();
         world
@@ -854,6 +859,10 @@ impl World {
                     pos = c.resolve_circle_xz(pos, radius);
                 }
             });
+            if let Some(town) = &self.town {
+                let cur = pos;
+                town.street(cur, radius, |c| pos = c.resolve_circle_xz(pos, radius));
+            }
         }
 
         let limit = if self.city.is_some() { self.walk_half } else { self.arena_half_size } - radius;
@@ -879,6 +888,9 @@ impl World {
         let mut best = range;
         let mut surface = None;
         if let Some(t) = self.city.as_ref().and_then(|c| c.trace(origin, dir, range)) {
+            (best, surface) = (t, Some(Surface::Wall));
+        }
+        if let Some(t) = self.town.as_ref().and_then(|c| c.trace(origin, dir, range)) {
             (best, surface) = (t, Some(Surface::Wall));
         }
         self.collider_grid.for_each_in_aabb(Vec2::new(origin.x, origin.z), Vec2::new(end.x, end.z), |idx| {
@@ -954,7 +966,8 @@ impl World {
             MapId::AlienHive => MeshId::TerrainAlien,
             MapId::NeonCity => MeshId::TerrainCity,
             MapId::WallStreet => MeshId::TerrainWall,
-            MapId::BigCity => return,
+            MapId::BigCity | MapId::EmptyCity => return,
+            MapId::Town => MeshId::TerrainTown,
             MapId::Blackstorm => MeshId::TerrainWaste,
             MapId::Refinery => MeshId::TerrainRefinery,
             MapId::Carrier | MapId::Fortress | MapId::Normandy => MeshId::Sea,
@@ -964,6 +977,9 @@ impl World {
             MapId::WaterLab => MeshId::TerrainWaterLab,
         };
         renderer.submit_uncullable(terrain, identity);
+        if let Some(town) = &self.town {
+            town.render(renderer);
+        }
 
         let eye = renderer.camera_pos();
         let tree_lod = renderer.by_mode([26.0, 42.0]);
@@ -1024,31 +1040,36 @@ impl World {
                 self.render_beacon(renderer, siren, time, i % 3 != 2);
                 continue;
             }
-            let cycle = (time * 1.6 + siren.phase).fract();
-            // Double strobe per half cycle: left lamp in the first half, right lamp in the second.
-            let strobe = ((cycle * 2.0).fract() * 4.0).fract() < 0.55;
-            let left_on = cycle < 0.5 && strobe;
-            let right_on = cycle >= 0.5 && strobe;
-            let (lc, rc) = match siren.kind {
-                SirenKind::Police => ([1.0, 0.05, 0.04], [0.08, 0.25, 1.0]),
-                _ => ([1.0, 0.06, 0.04], [1.0, 0.92, 0.85]),
-            };
-            for (side, on, c) in [(-1.0_f32, left_on, lc), (1.0, right_on, rc)] {
-                let p = siren.pos + siren.rot * Vec3::new(side * 0.38, 0.0, 0.0);
-                let m = glam::Mat4::from_scale_rotation_translation(Vec3::new(0.42, 0.16, 0.30), siren.rot, p);
-                let (k, a) = if on { (1.0, 3.6) } else { (0.25, 1.02) };
-                renderer.submit(
-                    MeshId::Box,
-                    InstanceRaw::new(m, [c[0] * k, c[1] * k, c[2] * k, a]),
-                    p,
-                    0.5,
-                );
-            }
-            if left_on || right_on {
-                let c = if left_on { lc } else { rc };
-                renderer.push_point_light(siren.pos + Vec3::Y * 0.6, 11.0, c, 3.2);
-            }
+            draw_siren(renderer, siren, time, true);
         }
+    }
+}
+
+/// Lamps of a light bar, flashing when it is `on`, and what they light.
+pub fn draw_siren(renderer: &mut Renderer, siren: &Siren, time: f32, on: bool) {
+    let cycle = (time * 1.6 + siren.phase).fract();
+    // Double strobe per half cycle: left lamp in the first half, right lamp in the second.
+    let strobe = ((cycle * 2.0).fract() * 4.0).fract() < 0.55;
+    let left_on = on && cycle < 0.5 && strobe;
+    let right_on = on && cycle >= 0.5 && strobe;
+    let (lc, rc) = match siren.kind {
+        SirenKind::Police => ([1.0, 0.05, 0.04], [0.08, 0.25, 1.0]),
+        _ => ([1.0, 0.06, 0.04], [1.0, 0.92, 0.85]),
+    };
+    for (side, lit, c) in [(-1.0_f32, left_on, lc), (1.0, right_on, rc)] {
+        let p = siren.pos + siren.rot * Vec3::new(side * 0.38, 0.0, 0.0);
+        let m = glam::Mat4::from_scale_rotation_translation(Vec3::new(0.42, 0.16, 0.30), siren.rot, p);
+        let (k, a) = if lit { (1.0, 3.6) } else { (0.25, 1.02) };
+        renderer.submit(
+            MeshId::Box,
+            InstanceRaw::new(m, [c[0] * k, c[1] * k, c[2] * k, a]),
+            p,
+            0.5,
+        );
+    }
+    if left_on || right_on {
+        let c = if left_on { lc } else { rc };
+        renderer.push_point_light(siren.pos + Vec3::Y * 0.6, 11.0, c, 3.2);
     }
 }
 
