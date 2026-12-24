@@ -55,8 +55,10 @@ struct Field {
 pub struct Nav {
     /// Cells per side; the grid covers `World::walk_half` around the origin.
     size: usize,
-    /// Side of the fields: the whole grid, except in BIG CITY.
+    /// Side of the fields: the whole grid, except in BIG CITY and the open maps.
     span: usize,
+    /// Open country: long ways go by points on the line to the goal instead of street corners.
+    open: bool,
     blocked: Vec<bool>,
     fields: Vec<Field>,
     /// Distance to the closest prey of the hostiles.
@@ -122,6 +124,7 @@ impl Nav {
         let mut nav = Self {
             size: 0,
             span: 0,
+            open: false,
             blocked: Vec::new(),
             fields: Vec::with_capacity(FIELDS),
             prey: Vec::new(),
@@ -140,10 +143,12 @@ impl Nav {
         let size = world.walk_half.ceil() as usize * 2;
         let cells = size * size;
         self.size = size;
-        self.span = if world.city.is_some() { SPAN } else { size };
+        self.open = world.map_id.is_open();
+        let large = world.city.is_some() || self.open;
+        self.span = if large { SPAN } else { size };
         let field = self.span * self.span;
         self.fields.clear();
-        if world.city.is_some() {
+        if large {
             // Reserved now: nothing is allocated while playing.
             self.fields.extend((0..CITY_FIELDS).map(|_| Field { goal: usize::MAX, used: 0, area: Window::default(), dist: vec![FAR; field] }));
         }
@@ -153,23 +158,29 @@ impl Nav {
         self.blocked.clear();
         self.blocked.extend((0..cells).map(|i| !world.walkable(center(size, i))));
         self.queue.reserve(cells);
-        let half = size as f32 * 0.5;
         for c in world.colliders().chain(world.town.iter().flat_map(|t| t.grounded())) {
-            let lo = Vec2::new(c.min.x, c.min.z) - CLEARANCE;
-            let hi = Vec2::new(c.max.x, c.max.z) + CLEARANCE;
-            let range = |a: f32, b: f32| {
-                // Cells whose center lies inside the inflated box.
-                let first = (a + half - 0.5).ceil().max(0.0) as usize;
-                let last = (b + half - 0.5).floor();
-                first..if last < 0.0 { 0 } else { (last as usize + 1).min(size) }
-            };
-            for y in range(lo.y, hi.y) {
-                for x in range(lo.x, hi.x) {
-                    self.blocked[y * size + x] = true;
-                }
-            }
+            self.block(c, Vec2::NEG_INFINITY, Vec2::INFINITY);
         }
         self.floors = world.town.as_ref().map(|t| Box::new(Floors::new(t, size, &self.blocked)));
+    }
+
+    /// Cells whose center lies between `a` and `b` on one axis.
+    fn range(&self, a: f32, b: f32) -> std::ops::Range<usize> {
+        let half = self.size as f32 * 0.5;
+        let first = (a + half - 0.5).ceil().max(0.0) as usize;
+        let last = (b + half - 0.5).floor();
+        first..if last < 0.0 { 0 } else { (last as usize + 1).min(self.size) }
+    }
+
+    /// Blocks the cells that `c` covers, without leaving the box from `lo` to `hi`.
+    fn block(&mut self, c: &wiel_engine::math::Aabb, lo: Vec2, hi: Vec2) {
+        let lo = (Vec2::new(c.min.x, c.min.z) - CLEARANCE).max(lo);
+        let hi = (Vec2::new(c.max.x, c.max.z) + CLEARANCE).min(hi);
+        for y in self.range(lo.y, hi.y) {
+            for x in self.range(lo.x, hi.x) {
+                self.blocked[y * self.size + x] = true;
+            }
+        }
     }
 
     /// `steer` for somebody with the feet at a height: in TOWN the way may go through the stairs.
@@ -192,6 +203,28 @@ impl Nav {
             Some(f) => f.hunt(from, goal),
             None => self.hunt(Vec2::new(from.x, from.z), Vec2::new(goal.x, goal.z)),
         }
+    }
+
+    /// Something was built or torn down between `lo` and `hi`: looks at that part again.
+    pub fn touch(&mut self, world: &World, lo: Vec2, hi: Vec2) {
+        let (lo, hi) = (lo - 1.0, hi + 1.0);
+        for y in self.range(lo.y, hi.y) {
+            for x in self.range(lo.x, hi.x) {
+                let i = y * self.size + x;
+                self.blocked[i] = !world.walkable(center(self.size, i));
+            }
+        }
+        for c in world.colliders().filter(|c| c.max.x > lo.x - 1.0 && c.min.x < hi.x + 1.0 && c.max.z > lo.y - 1.0 && c.min.z < hi.y + 1.0) {
+            self.block(c, lo, hi);
+        }
+        let (xs, ys) = (self.range(lo.x, hi.x), self.range(lo.y, hi.y));
+        for f in &mut self.fields {
+            let a = f.area;
+            if a.x < xs.end && a.x + a.span > xs.start && a.y < ys.end && a.y + a.span > ys.start {
+                (f.goal, f.used) = (usize::MAX, 0);
+            }
+        }
+        self.prey_timer = 0.0;
     }
 
     /// How many of `starts` have no way to `goal`. Meant for the editor: it floods the whole map.
@@ -256,6 +289,11 @@ impl Nav {
             if let Some(c) = best {
                 return c;
             }
+        }
+        if self.open {
+            // The middle of a mesa, or of the walls of the hive
+            let far = (4..34).flat_map(|r| (0..24).map(move |k| Vec2::from_angle(k as f32 / 24.0 * std::f32::consts::TAU) * r as f32 * 2.0));
+            return far.map(|d| cell(self.size, p + d)).find(|&c| !self.blocked[c]).unwrap_or(i);
         }
         i
     }
@@ -347,9 +385,16 @@ impl Nav {
                 return direct;
             }
         }
-        let corner = Self::corner(from, goal);
+        let corner = if self.open { self.milestone(from, goal) } else { Self::corner(from, goal) };
         let Some(slot) = self.field(self.free_near(corner)) else { return Vec2::ZERO };
         self.follow(slot, from).unwrap_or(direct)
+    }
+
+    /// Point some 84 m ahead on the line to a far goal, on a coarse grid so that a group shares it.
+    fn milestone(&self, from: Vec2, goal: Vec2) -> Vec2 {
+        const GRID: f32 = 24.0;
+        let edge = self.size as f32 * 0.5 - 6.0;
+        (((from + (goal - from).normalize_or_zero() * 84.0) / GRID).round() * GRID).clamp(Vec2::splat(-edge), Vec2::splat(edge))
     }
 
     /// Street corner on the way to a far goal: up to two blocks ahead of the block of `from`. It is

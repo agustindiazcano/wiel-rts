@@ -24,13 +24,26 @@ pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: O
     }
     SceneLook {
         lighting,
-        sky: Sky { time_of_day, alien: map == MapId::AlienHive, scorched: storm, space },
+        sky: Sky { time_of_day, alien: matches!(map, MapId::AlienHive | MapId::Terraformation), scorched: storm, space },
         clear_water: matches!(map, MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::WaterLab),
         waves: 0.0,
         sea,
         view,
         scene: map as u32,
     }
+}
+
+/// Picture of the combat visor: the light that there is, lifted to a cold and even twilight.
+pub fn lift_dark(l: &mut Lighting) {
+    let up = |c: &mut [f32; 3], floor: [f32; 3]| (0..3).for_each(|k| c[k] = c[k].max(floor[k]));
+    up(&mut l.sun_color, [0.52, 0.60, 0.70]);
+    up(&mut l.sky_color, [0.42, 0.52, 0.62]);
+    up(&mut l.ground_color, [0.24, 0.25, 0.27]);
+    up(&mut l.fog_color, [0.13, 0.18, 0.23]);
+    l.ambient = l.ambient.max(0.66);
+    l.fog_start = l.fog_start.max(70.0);
+    l.fog_end = l.fog_end.max(260.0);
+    l.flashlight = 0.0;
 }
 
 fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
@@ -402,6 +415,78 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
                 fog_color: [0.05, 0.055, 0.09],
                 fog_start: 32.0,
                 fog_end: 130.0,
+                flashlight: 1.0,
+            },
+        },
+        // Dry air: the mesas show from one end to the other.
+        MapId::Desert => match time_of_day {
+            TimeOfDay::Day => Lighting {
+                sun_dir: Vec3::new(0.5, 0.66, 0.42).normalize(),
+                sun_color: [1.42, 1.2, 0.92],
+                ambient: 0.5,
+                sky_color: [0.5, 0.62, 0.82],
+                ground_color: [0.36, 0.23, 0.15],
+                fog_color: [0.72, 0.68, 0.64],
+                fog_start: 150.0,
+                fog_end: 980.0,
+                flashlight: 0.0,
+            },
+            TimeOfDay::Sunset => Lighting {
+                sun_dir: Vec3::new(0.8, 0.24, -0.5).normalize(),
+                sun_color: [1.6, 0.72, 0.34],
+                ambient: 0.36,
+                sky_color: [0.52, 0.36, 0.46],
+                ground_color: [0.26, 0.14, 0.09],
+                fog_color: [0.74, 0.42, 0.28],
+                fog_start: 120.0,
+                fog_end: 900.0,
+                flashlight: 0.35,
+            },
+            TimeOfDay::Night => Lighting {
+                sun_dir: Vec3::new(-0.4, 0.7, -0.56).normalize(),
+                sun_color: [0.26, 0.34, 0.56],
+                ambient: 0.24,
+                sky_color: [0.09, 0.13, 0.24],
+                ground_color: [0.06, 0.05, 0.06],
+                fog_color: [0.035, 0.045, 0.085],
+                fog_start: 80.0,
+                fog_end: 620.0,
+                flashlight: 1.0,
+            },
+        },
+        // A cold sun over violet haze.
+        MapId::Terraformation => match time_of_day {
+            TimeOfDay::Day => Lighting {
+                sun_dir: Vec3::new(0.42, 0.62, -0.48).normalize(),
+                sun_color: [1.06, 0.98, 0.92],
+                ambient: 0.46,
+                sky_color: [0.36, 0.46, 0.58],
+                ground_color: [0.16, 0.14, 0.18],
+                fog_color: [0.33, 0.36, 0.44],
+                fog_start: 90.0,
+                fog_end: 720.0,
+                flashlight: 0.2,
+            },
+            TimeOfDay::Sunset => Lighting {
+                sun_dir: Vec3::new(-0.78, 0.26, -0.5).normalize(),
+                sun_color: [1.4, 0.56, 0.46],
+                ambient: 0.34,
+                sky_color: [0.42, 0.26, 0.46],
+                ground_color: [0.16, 0.09, 0.13],
+                fog_color: [0.44, 0.24, 0.34],
+                fog_start: 80.0,
+                fog_end: 620.0,
+                flashlight: 0.5,
+            },
+            TimeOfDay::Night => Lighting {
+                sun_dir: Vec3::new(-0.38, 0.7, -0.58).normalize(),
+                sun_color: [0.2, 0.34, 0.44],
+                ambient: 0.22,
+                sky_color: [0.07, 0.14, 0.22],
+                ground_color: [0.04, 0.05, 0.07],
+                fog_color: [0.028, 0.05, 0.075],
+                fog_start: 50.0,
+                fog_end: 430.0,
                 flashlight: 1.0,
             },
         },

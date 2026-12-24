@@ -156,7 +156,7 @@ pub struct SoldierPose {
 fn grip_local(weapon: WeaponKind) -> Vec3 {
     match weapon {
         w if w.is_handgun() => Vec3::new(-0.055, 1.445, 0.45),
-        WeaponKind::Flamethrower | WeaponKind::M249 | WeaponKind::Bar | WeaponKind::Mg42 => Vec3::new(-0.135, 1.265, 0.26),
+        WeaponKind::Flamethrower | WeaponKind::M249 | WeaponKind::Gatling | WeaponKind::SmartGun | WeaponKind::Bar | WeaponKind::Mg42 => Vec3::new(-0.135, 1.265, 0.26),
         // The tube rests on the shoulder
         WeaponKind::MissileLauncher | WeaponKind::Bazooka => Vec3::new(-0.185, 1.335, 0.23),
         _ => Vec3::new(-0.105, 1.385, 0.285),
@@ -497,6 +497,17 @@ pub fn submit_viewmodel(renderer: &mut Renderer, view: Mat4, weapon_local: Mat4,
     let world = view * weapon_local;
     renderer.submit_uncullable(outfit.weapon(weapon), InstanceRaw::new(world, tint));
     world
+}
+
+/// Barrels of the rotary gun held at `weapon_mat`, turned by `angle`.
+pub fn submit_barrels(renderer: &mut Renderer, weapon_mat: Mat4, angle: f32, fps: bool) {
+    let m = weapon_mat * Mat4::from_translation(Vec3::Y * crate::game::models::heavy::BARREL_AXIS) * Mat4::from_rotation_z(angle);
+    let instance = InstanceRaw::new(m, [1.0; 4]);
+    if fps {
+        renderer.submit_uncullable(MeshId::GatlingBarrels, instance);
+    } else {
+        renderer.submit(MeshId::GatlingBarrels, instance, m.w_axis.truncate(), 1.2);
+    }
 }
 
 /// Emissive muzzle flash matrix at the weapon's muzzle.

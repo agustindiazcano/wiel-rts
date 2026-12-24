@@ -7,6 +7,7 @@
 //! - 32..=47 humanoid machines (android, juggernaut)
 //! - 48..=63 tentacled hunter-seeker
 //! - 64..=79 six-legged siege walker
+//! - 80..=98 insects and worm (`insects.rs`)
 //!
 //! Pivot coordinates used here are mirrored in `anim_beast.wgsl`; keep them in sync.
 use wiel_engine::mesh::flat::*;
@@ -21,22 +22,22 @@ fn sphere(b: &mut MeshBuilder, c: Vec3, r: f32, col: [f32; 3]) {
 // (0, 1.0, -1.25); neck pivot (0, 1.3, 0.72).
 // ---------------------------------------------------------------------------
 
-struct Thero {
-    body_c: Vec3,
-    body_r: Vec3,
-    head_c: Vec3,
-    head_r: Vec3,
-    thigh_r: f32,
-    tail_r: f32,
-    arm_len: f32,
-    hide: [f32; 3],
-    belly: [f32; 3],
-    stripe: [f32; 3],
-    eye: [f32; 3],
-    sickle: bool,
+pub struct Thero {
+    pub body_c: Vec3,
+    pub body_r: Vec3,
+    pub head_c: Vec3,
+    pub head_r: Vec3,
+    pub thigh_r: f32,
+    pub tail_r: f32,
+    pub arm_len: f32,
+    pub hide: [f32; 3],
+    pub belly: [f32; 3],
+    pub stripe: [f32; 3],
+    pub eye: [f32; 3],
+    pub sickle: bool,
 }
 
-fn theropod(t: Thero) -> MeshData {
+pub fn theropod(t: Thero) -> MeshData {
     let mut b = MeshBuilder::new();
     let Thero { hide, belly, stripe, .. } = t;
     let skin = move |u: Vec3| {
@@ -242,16 +243,16 @@ pub(super) fn squid() -> MeshData {
 // shoulders (+-0.25, 1.48, 0), elbows y = 1.20.
 // ---------------------------------------------------------------------------
 
-struct Frame {
-    chest: Vec3,
-    limb: f32,
-    metal: [f32; 3],
-    joint: [f32; 3],
-    eye: [f32; 3],
-    armored: bool,
+pub struct Frame {
+    pub chest: Vec3,
+    pub limb: f32,
+    pub metal: [f32; 3],
+    pub joint: [f32; 3],
+    pub eye: [f32; 3],
+    pub armored: bool,
 }
 
-fn machine_humanoid(f: Frame) -> MeshData {
+pub fn machine_humanoid(f: Frame) -> MeshData {
     let mut b = MeshBuilder::new();
     let Frame { metal, joint, eye, .. } = f;
     let k = f.limb;

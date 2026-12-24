@@ -52,6 +52,8 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
         MapId::EmptyCity => "emptycity.txt",
         // Only its props: the buildings are not in a list either.
         MapId::Town => "town.txt",
+        MapId::Desert => "desert.txt",
+        MapId::Terraformation => "terraformation.txt",
     })
 }
 

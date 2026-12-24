@@ -1,0 +1,66 @@
+# RED MESA: camp, construction, rooms, ghost town and a wave.
+# wiel_rts.exe --headless --script sandbox/desert_tour.txt --exit-after-script
+map desert
+gfx photoreal
+tod day
+god on
+hud off
+wait 1.0
+cam pose -34 20 -48 6 1 10
+wait 0.6
+screenshot sandbox/out/desert_camp.png
+build wall -34 44 0
+build bunker -34 30 1
+build cannon 28 28 0
+build missile 34 20 0
+wait 7
+cam pose -56 9 22 -30 1 36
+wait 0.4
+screenshot sandbox/out/desert_works.png
+build flame -4 46 0 done
+build tower 30 40 0 done
+build lamp 4 28 0 done
+build mine 0 48 0 done
+cam pose -20 6 52 2 2 30
+wait 0.6
+screenshot sandbox/out/desert_front.png
+cam free
+tp 14 -17
+hud on
+wait 1.0
+cam tactical
+screenshot sandbox/out/desert_room_above.png
+cam fps
+wait 0.4
+screenshot sandbox/out/desert_room_inside.png
+tp 0 14
+cam tactical
+build on
+frames 3
+mouse 0.5 0.35
+wait 0.3
+screenshot sandbox/out/desert_build_mode.png
+build off
+hud off
+tp 110 -174
+wait 1.5
+cam pose 74 9 -196 130 2 -172
+wait 0.6
+screenshot sandbox/out/desert_town.png
+cam pose 92 3 -60 86 14 260
+wait 0.6
+screenshot sandbox/out/desert_road.png
+tp -190 -196
+cam pose -252 16 -176 -190 2 -216
+wait 1.5
+screenshot sandbox/out/desert_strip.png
+tp 0 6
+cam free
+hud on
+wave
+wait 24
+cam tactical
+screenshot sandbox/out/desert_wave.png
+outpost
+stats
+quit

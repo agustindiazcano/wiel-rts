@@ -14,20 +14,25 @@ pub enum WeaponKind {
     MissileLauncher = 7,
     Revolver = 8,
     Sniper = 9,
+    /// Rotary machine gun: it has to spin up before it fires.
+    Gatling = 10,
+    Plasma = 11,
+    /// Aims by itself at the hostile closest to where the player looks.
+    SmartGun = 12,
     // Small arms of 1944.
-    Colt = 10,
-    Thompson = 11,
-    Garand = 12,
-    CarbineM1 = 13,
-    Bar = 14,
-    TrenchGun = 15,
-    Bazooka = 16,
-    Mg42 = 17,
-    Springfield = 18,
-    Kar98 = 19,
-    Kar98Scope = 20,
-    Mp40 = 21,
-    Luger = 22,
+    Colt = 13,
+    Thompson = 14,
+    Garand = 15,
+    CarbineM1 = 16,
+    Bar = 17,
+    TrenchGun = 18,
+    Bazooka = 19,
+    Mg42 = 20,
+    Springfield = 21,
+    Kar98 = 22,
+    Kar98Scope = 23,
+    Mp40 = 24,
+    Luger = 25,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -57,9 +62,9 @@ pub struct WeaponStats {
 }
 
 impl WeaponKind {
-    pub const COUNT: usize = 23;
-    /// Weapons of the armory of a map, one per number key.
-    pub const SLOTS: usize = 10;
+    pub const COUNT: usize = 26;
+    /// Weapons that the shop of a map sells.
+    pub const SLOTS: usize = 13;
 
     pub const ALL: [WeaponKind; Self::COUNT] = [
         Self::Pistol,
@@ -72,6 +77,9 @@ impl WeaponKind {
         Self::MissileLauncher,
         Self::Revolver,
         Self::Sniper,
+        Self::Gatling,
+        Self::Plasma,
+        Self::SmartGun,
         Self::Colt,
         Self::Thompson,
         Self::Garand,
@@ -98,24 +106,39 @@ impl WeaponKind {
         Self::Bazooka,
         Self::Mg42,
         Self::Springfield,
+        Self::Kar98,
+        Self::Mp40,
+        Self::Luger,
     ];
 
-    /// What the keys 1 to 0 and the shop offer on `map`.
+    /// What the shop offers on `map`.
     pub fn arsenal(map: MapId) -> [WeaponKind; Self::SLOTS] {
         if map == MapId::Normandy { Self::OF_1944 } else { std::array::from_fn(|i| Self::ALL[i]) }
     }
 
-    /// German weapon that shares the key of an American one.
-    pub fn captured(self) -> Option<WeaponKind> {
-        match self {
-            Self::Thompson => Some(Self::Mp40),
-            Self::Garand => Some(Self::Kar98),
-            _ => None,
-        }
-    }
-
     pub fn is_1944(self) -> bool {
         self as usize >= Self::Colt as usize
+    }
+
+
+    /// Number of the keyboard that takes this weapon out. The special ones share the key of the one
+    /// they grew from: pressing it again changes between both.
+    pub fn digit(self) -> usize {
+        match self {
+            Self::SmartGun => 3,
+            Self::Plasma => 4,
+            Self::Gatling => 5,
+            Self::Colt | Self::Luger => 1,
+            Self::Thompson | Self::Mp40 => 2,
+            Self::Garand | Self::Kar98 => 3,
+            Self::Bar => 5,
+            Self::TrenchGun => 6,
+            Self::CarbineM1 => 7,
+            Self::Bazooka => 8,
+            Self::Mg42 => 9,
+            Self::Springfield | Self::Kar98Scope => 0,
+            _ => (self.index() + 1) % 10,
+        }
     }
 
     pub fn index(self) -> usize {
@@ -132,6 +155,8 @@ impl WeaponKind {
         match self {
             Self::Revolver => [0.030, 0.010, 0.040],
             Self::Sniper => [0.0, -0.100, 0.110],
+            Self::Gatling => [0.050, -0.128, 0.090],
+            Self::SmartGun => [0.026, -0.100, 0.110],
             _ => [0.0, -0.130, 0.090],
         }
     }
@@ -149,6 +174,9 @@ impl WeaponKind {
             Self::MissileLauncher => MeshId::WeaponMissile,
             Self::Revolver => MeshId::WeaponRevolver,
             Self::Sniper => MeshId::WeaponSniper,
+            Self::Gatling => MeshId::WeaponGatling,
+            Self::Plasma => MeshId::WeaponPlasma,
+            Self::SmartGun => MeshId::WeaponSmart,
             Self::Colt => MeshId::WeaponColt,
             Self::Thompson => MeshId::WeaponThompson,
             Self::Garand => MeshId::WeaponGarand,
@@ -178,6 +206,9 @@ impl WeaponKind {
             Self::MissileLauncher => [0.150, 0.56],
             Self::Revolver => [0.048, 0.21],
             Self::Sniper => [0.055, 0.86],
+            Self::Gatling => [0.030, 0.86],
+            Self::Plasma => [0.050, 0.70],
+            Self::SmartGun => [0.045, 0.80],
             Self::Colt => [0.035, 0.17],
             Self::Thompson => [0.052, 0.50],
             Self::Garand => [0.055, 0.76],
@@ -207,6 +238,9 @@ impl WeaponKind {
             Self::MissileLauncher => 0.247,
             Self::Revolver => 0.076,
             Self::Sniper => 0.118,
+            Self::Gatling => 0.190,
+            Self::Plasma => 0.150,
+            Self::SmartGun => 0.185,
             Self::Colt => 0.062,
             Self::Thompson => 0.098,
             Self::Garand => 0.088,
@@ -236,6 +270,9 @@ impl WeaponKind {
             Self::MissileLauncher => (1, 4.0),
             Self::Revolver => (2, 0.80),
             Self::Sniper => (1, 1.60),
+            Self::Gatling => (30, 0.90),
+            Self::Plasma => (3, 0.80),
+            Self::SmartGun => (12, 0.55),
             Self::Colt => (2, 0.55),
             Self::Thompson => (6, 0.60),
             Self::Garand => (2, 0.70),
@@ -265,6 +302,9 @@ impl WeaponKind {
             Self::MissileLauncher => [0.0, -0.010, 0.17],
             Self::Revolver => [0.022, -0.060, 0.0],
             Self::Sniper => [0.0, 0.004, 0.26],
+            Self::Gatling => [0.0, -0.070, 0.24],
+            Self::Plasma => [0.0, 0.008, 0.25],
+            Self::SmartGun => [0.0, -0.050, 0.29],
             Self::Colt => [0.022, -0.060, 0.00],
             Self::Thompson => [0.000, 0.000, 0.22],
             Self::Garand => [0.000, 0.012, 0.26],
@@ -467,6 +507,63 @@ impl WeaponKind {
                 kick: [0.055, 0.01],
                 sight_fov: 17.5,
                 zoom_fov: Some(7.0),
+                is_flame: false,
+                pellets: 1,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::Gatling => WeaponStats {
+                name: "GATLING",
+                cost: 900,
+                mag: 400,
+                fire_interval: 0.032,
+                damage: 24.0,
+                spread: 0.05,
+                reload_time: 4.0,
+                range: 58.0,
+                shake: 0.1,
+                kick: [0.0050, 0.0050],
+                sight_fov: 54.0,
+                zoom_fov: None,
+                is_flame: false,
+                pellets: 1,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::Plasma => WeaponStats {
+                name: "PLASMA RIFLE",
+                cost: 780,
+                mag: 24,
+                fire_interval: 0.24,
+                damage: 80.0,
+                spread: 0.008,
+                reload_time: 1.9,
+                range: 110.0,
+                shake: 0.16,
+                kick: [0.0220, 0.0060],
+                sight_fov: 44.0,
+                zoom_fov: None,
+                is_flame: false,
+                pellets: 1,
+                round: Some(Round::Plasma),
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::SmartGun => WeaponStats {
+                name: "SMART GUN",
+                cost: 850,
+                mag: 150,
+                fire_interval: 0.062,
+                damage: 27.0,
+                spread: 0.014,
+                reload_time: 2.8,
+                range: 72.0,
+                shake: 0.07,
+                kick: [0.0035, 0.0030],
+                sight_fov: 50.0,
+                zoom_fov: None,
                 is_flame: false,
                 pellets: 1,
                 round: None,
@@ -781,6 +878,16 @@ impl Inventory {
         } else {
             false
         }
+    }
+
+    /// Takes out a weapon of key `digit`; the next one of that key if one is already in hand.
+    pub fn choose(&self, digit: usize) -> Option<WeaponKind> {
+        let mut mine = WeaponKind::ALL.into_iter().filter(|w| w.digit() == digit && self.is_owned(*w));
+        if self.active.digit() == digit && self.is_owned(self.active) {
+            let next = mine.clone().find(|w| w.index() > self.active.index());
+            return next.or_else(|| mine.next());
+        }
+        mine.next()
     }
 
     pub fn active_stats(&self) -> WeaponStats {

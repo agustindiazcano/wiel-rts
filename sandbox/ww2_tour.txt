@@ -8,74 +8,74 @@ yaw 0
 outfit gi
 inspect on
 cam lens 28 0.1
-weapon 11
+weapon 14
 cam pose -0.8 1.50 0.05 0 1.43 0.05
 frames 2
 screenshot sandbox/out/ww2_colt.png
-weapon 12
-cam pose -2.6 1.50 0.22 0 1.43 0.22
-frames 2
-screenshot sandbox/out/ww2_thompson.png
-weapon 13
-cam pose -2.6 1.50 0.22 0 1.43 0.22
-frames 2
-screenshot sandbox/out/ww2_garand.png
-weapon 14
-cam pose -2.6 1.50 0.22 0 1.43 0.22
-frames 2
-screenshot sandbox/out/ww2_carbine.png
 weapon 15
 cam pose -2.6 1.50 0.22 0 1.43 0.22
 frames 2
-screenshot sandbox/out/ww2_bar.png
+screenshot sandbox/out/ww2_thompson.png
 weapon 16
 cam pose -2.6 1.50 0.22 0 1.43 0.22
 frames 2
-screenshot sandbox/out/ww2_trenchgun.png
+screenshot sandbox/out/ww2_garand.png
 weapon 17
 cam pose -2.6 1.50 0.22 0 1.43 0.22
 frames 2
-screenshot sandbox/out/ww2_bazooka.png
+screenshot sandbox/out/ww2_carbine.png
 weapon 18
 cam pose -2.6 1.50 0.22 0 1.43 0.22
 frames 2
-screenshot sandbox/out/ww2_mg42.png
+screenshot sandbox/out/ww2_bar.png
 weapon 19
 cam pose -2.6 1.50 0.22 0 1.43 0.22
 frames 2
-screenshot sandbox/out/ww2_springfield.png
+screenshot sandbox/out/ww2_trenchgun.png
 weapon 20
 cam pose -2.6 1.50 0.22 0 1.43 0.22
 frames 2
-screenshot sandbox/out/ww2_kar98.png
+screenshot sandbox/out/ww2_bazooka.png
 weapon 21
 cam pose -2.6 1.50 0.22 0 1.43 0.22
 frames 2
-screenshot sandbox/out/ww2_kar98scope.png
+screenshot sandbox/out/ww2_mg42.png
 weapon 22
 cam pose -2.6 1.50 0.22 0 1.43 0.22
 frames 2
-screenshot sandbox/out/ww2_mp40.png
+screenshot sandbox/out/ww2_springfield.png
 weapon 23
+cam pose -2.6 1.50 0.22 0 1.43 0.22
+frames 2
+screenshot sandbox/out/ww2_kar98.png
+weapon 24
+cam pose -2.6 1.50 0.22 0 1.43 0.22
+frames 2
+screenshot sandbox/out/ww2_kar98scope.png
+weapon 25
+cam pose -2.6 1.50 0.22 0 1.43 0.22
+frames 2
+screenshot sandbox/out/ww2_mp40.png
+weapon 26
 cam pose -0.8 1.50 0.05 0 1.43 0.05
 frames 2
 screenshot sandbox/out/ww2_luger.png
 inspect off
 cam lens 40 0.1
 outfit gi
-weapon 13
+weapon 16
 cam pose -1.35 1.55 1.90 0 1.10 0.15
 frames 2
 screenshot sandbox/out/ww2_gi_garand.png
-weapon 12
-cam pose -1.35 1.55 1.90 0 1.10 0.15
-frames 2
-screenshot sandbox/out/ww2_gi_thompson.png
 weapon 15
 cam pose -1.35 1.55 1.90 0 1.10 0.15
 frames 2
+screenshot sandbox/out/ww2_gi_thompson.png
+weapon 18
+cam pose -1.35 1.55 1.90 0 1.10 0.15
+frames 2
 screenshot sandbox/out/ww2_gi_bar.png
-weapon 17
+weapon 20
 cam pose -1.35 1.55 1.90 0 1.10 0.15
 frames 2
 screenshot sandbox/out/ww2_gi_bazooka.png
@@ -83,15 +83,15 @@ cam pose 1.2 1.75 -1.0 0 1.45 0
 frames 2
 screenshot sandbox/out/ww2_gi_back.png
 outfit wehrmacht
-weapon 20
+weapon 23
 cam pose -1.35 1.55 1.90 0 1.10 0.15
 frames 2
 screenshot sandbox/out/ww2_wehrmacht_kar98.png
-weapon 22
+weapon 25
 cam pose -1.35 1.55 1.90 0 1.10 0.15
 frames 2
 screenshot sandbox/out/ww2_wehrmacht_mp40.png
-weapon 18
+weapon 21
 cam pose -1.35 1.55 1.90 0 1.10 0.15
 frames 2
 screenshot sandbox/out/ww2_wehrmacht_mg42.png

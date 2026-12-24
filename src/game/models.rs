@@ -10,6 +10,9 @@ mod arms;
 pub mod checkpoint;
 pub mod downtown;
 mod lettering;
+pub mod machines;
+pub mod planet;
+pub mod works;
 pub mod traffic;
 pub mod carrier;
 pub mod city;
@@ -21,8 +24,12 @@ pub mod jungle;
 pub mod lab;
 pub mod landing;
 pub mod drones;
+pub mod desert;
 mod dropship;
 mod far;
+pub mod ground_tiles;
+pub mod heavy;
+mod insects;
 #[cfg(test)]
 mod lod_tests;
 pub mod normandy;
@@ -44,7 +51,7 @@ pub use terrain::{grass_cover, raycast_ground, set_ground_profile, terrain_ceili
 
 use wiel_engine::mesh::flat::tag_material;
 use wiel_engine::mesh::{build_parallel, optimize, MeshKind, MeshTraits, OptimizedMesh};
-use wiel_engine::types::{MeshData, MAT_CONCRETE, MAT_GUNMETAL, MAT_PAINT, MAT_PLAIN, MAT_SKIN};
+use wiel_engine::types::{MeshData, MAT_CHITIN, MAT_CONCRETE, MAT_GUNMETAL, MAT_PAINT, MAT_PLAIN, MAT_SKIN};
 use crate::game::ids::MeshId;
 
 fn build(id: usize) -> MeshData {
@@ -311,6 +318,83 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::Balloon as usize => normandy::balloon(),
         i if i == MeshId::Bulldozer as usize => town::bulldozer(),
         i if i == MeshId::TerrainTown as usize => town::ground(&crate::game::world::town::LOTS.map(|(a, b)| (a.into(), b.into()))),
+        i if i == MeshId::WeaponGatling as usize => heavy::gatling(),
+        i if i == MeshId::GatlingBarrels as usize => heavy::gatling_barrels(),
+        i if i == MeshId::WeaponPlasma as usize => heavy::plasma(),
+        i if i == MeshId::WeaponSmart as usize => heavy::smart_gun(),
+        i if i == MeshId::ConcreteWall as usize => works::wall(works::Style::Army),
+        i if i == MeshId::AlloyWall as usize => works::wall(works::Style::Colony),
+        i if i == MeshId::Palisade as usize => works::palisade(works::Style::Army),
+        i if i == MeshId::EnergyFence as usize => works::palisade(works::Style::Colony),
+        i if i == MeshId::LaserWire as usize => works::laser_wire(),
+        i if i == MeshId::GateFrame as usize => works::gate_frame(works::Style::Army),
+        i if i == MeshId::GateFrameAlloy as usize => works::gate_frame(works::Style::Colony),
+        i if i == MeshId::GateLeaf as usize => works::gate_leaf(works::Style::Army),
+        i if i == MeshId::GateLeafAlloy as usize => works::gate_leaf(works::Style::Colony),
+        i if i == MeshId::MastTower as usize => works::colony_tower(),
+        i if i == MeshId::TurretBase as usize => works::turret_base(works::Style::Army),
+        i if i == MeshId::TurretBaseAlloy as usize => works::turret_base(works::Style::Colony),
+        i if i == MeshId::GunHead as usize => works::turret_head(works::Head::Gun, works::Style::Army),
+        i if i == MeshId::GunHeadAlloy as usize => works::turret_head(works::Head::Gun, works::Style::Colony),
+        i if i == MeshId::CannonHead as usize => works::turret_head(works::Head::Cannon, works::Style::Army),
+        i if i == MeshId::RailHead as usize => works::turret_head(works::Head::Cannon, works::Style::Colony),
+        i if i == MeshId::FlameHead as usize => works::turret_head(works::Head::Flame, works::Style::Army),
+        i if i == MeshId::TeslaHead as usize => works::turret_head(works::Head::Flame, works::Style::Colony),
+        i if i == MeshId::MissileHead as usize => works::turret_head(works::Head::Missile, works::Style::Army),
+        i if i == MeshId::MissileHeadAlloy as usize => works::turret_head(works::Head::Missile, works::Style::Colony),
+        i if i == MeshId::FloodLamp as usize => works::flood_lamp(works::Style::Army),
+        i if i == MeshId::FloodLampAlloy as usize => works::flood_lamp(works::Style::Colony),
+        i if i == MeshId::Mines as usize => works::mines(works::Style::Army),
+        i if i == MeshId::MinesAlloy as usize => works::mines(works::Style::Colony),
+        i if i == MeshId::Generator as usize => works::generator(works::Style::Army),
+        i if i == MeshId::Reactor as usize => works::generator(works::Style::Colony),
+        i if i == MeshId::BunkerSmall as usize => works::shell(works::Style::Army, false),
+        i if i == MeshId::BunkerLarge as usize => works::shell(works::Style::Army, true),
+        i if i == MeshId::BunkerRoofSmall as usize => works::roof(works::Style::Army, false),
+        i if i == MeshId::BunkerRoofLarge as usize => works::roof(works::Style::Army, true),
+        i if i == MeshId::ModuleSmall as usize => works::shell(works::Style::Colony, false),
+        i if i == MeshId::ModuleLarge as usize => works::shell(works::Style::Colony, true),
+        i if i == MeshId::ModuleRoofSmall as usize => works::roof(works::Style::Colony, false),
+        i if i == MeshId::ModuleRoofLarge as usize => works::roof(works::Style::Colony, true),
+        i if i == MeshId::AdobeSmall as usize => works::shell(works::Style::Adobe, false),
+        i if i == MeshId::AdobeLarge as usize => works::shell(works::Style::Adobe, true),
+        i if i == MeshId::AdobeRoofSmall as usize => works::roof(works::Style::Adobe, false),
+        i if i == MeshId::AdobeRoofLarge as usize => works::roof(works::Style::Adobe, true),
+        i if i == MeshId::Bunk as usize => works::bunk(),
+        i if i == MeshId::Shelf as usize => works::shelf(),
+        i if i == MeshId::MapTable as usize => works::table(),
+        i if i == MeshId::ScreenDesk as usize => works::console(),
+        i if i == MeshId::MedBed as usize => works::med_bed(),
+        i if i == MeshId::GunRack as usize => works::gun_rack(),
+        i if i == MeshId::Dozer as usize => machines::dozer(),
+        i if i == MeshId::Rover as usize => machines::rover(),
+        i if i == MeshId::Apc as usize => machines::apc(),
+        i if i == MeshId::ApcTurret as usize => machines::apc_turret(),
+        i if i == MeshId::Lander as usize => machines::lander(),
+        i if i == MeshId::LanderRamp as usize => machines::lander_ramp(),
+        i if i == MeshId::Mesa as usize => desert::mesa(),
+        i if i == MeshId::Butte as usize => desert::butte(),
+        i if i == MeshId::RockArch as usize => desert::rock_arch(),
+        i if i == MeshId::Boulder as usize => desert::boulder(),
+        i if i == MeshId::Saguaro as usize => desert::saguaro(),
+        i if i == MeshId::Sagebrush as usize => desert::sagebrush(),
+        i if i == MeshId::Yucca as usize => desert::yucca(),
+        i if i == MeshId::Highway as usize => desert::highway(),
+        i if i == MeshId::WaterTower as usize => desert::water_tower(),
+        i if i == MeshId::Windmill as usize => desert::windmill(),
+        i if i == MeshId::GasStation as usize => desert::gas_station(),
+        i if i == MeshId::CapTree as usize => planet::cap_tree(),
+        i if i == MeshId::Frond as usize => planet::frond(),
+        i if i == MeshId::Crystal as usize => planet::crystal(),
+        i if i == MeshId::HiveBlock as usize => planet::hive_block(),
+        i if i == MeshId::HiveRoof as usize => planet::hive_roof(),
+        i if i == MeshId::HiveMouth as usize => planet::hive_mouth(),
+        i if i == MeshId::Scarab as usize => tag_material(insects::rounded(insects::scarab()), MAT_CHITIN),
+        i if i == MeshId::Mantis as usize => tag_material(insects::rounded(insects::mantis()), MAT_CHITIN),
+        i if i == MeshId::HiveQueen as usize => tag_material(insects::rounded(insects::queen()), MAT_CHITIN),
+        i if i == MeshId::SandWorm as usize => tag_material(insects::rounded(insects::worm()), MAT_SKIN),
+        i if i == MeshId::Tyrant as usize => tag_material(insects::rounded(insects::tyrant()), MAT_SKIN),
+        i if i == MeshId::BuilderDroid as usize => tag_material(insects::builder(), MAT_PAINT),
         _ => unreachable!("mesh id {id} has no builder"),
     }
 }
@@ -320,21 +404,21 @@ fn traits(id: usize) -> MeshTraits {
     let any = |list: &[MeshId]| list.iter().any(|&m| m as usize == id);
     let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, TerrainWaterLab]) {
         MeshKind::Terrain
-    } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker]) {
+    } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid]) {
         MeshKind::Creature
-    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts]) {
+    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
-    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium]) {
+    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, LaserWire, Windmill, WaterTower]) {
         MeshKind::Thin
     } else {
         MeshKind::Static
     };
-    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop, Bay, Outskirts]);
+    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy]);
     MeshTraits {
         kind,
-        organic: any(&[AlienHiveSpire, HiveArch, ResinWall, HiveTendrils]),
+        organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils]),
         casts_shadow: !flat && !matches!(kind, MeshKind::Terrain | MeshKind::Grass),
         water: any(&[Sea, WaterLabSea, RiverWater, Bay]),
         // Conifer shadows are soft blobs at 8 cm per texel: the LOD tree is enough.
@@ -342,11 +426,13 @@ fn traits(id: usize) -> MeshTraits {
     }
 }
 
-/// Builds every mesh in `MeshId` order, then those of `city_meshes` and of `town`, and prepares them for the GPU.
+/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town` and the ground tiles, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
     let first = city_meshes::count();
-    build_parallel(MeshId::ALL_COUNT + first + town::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+    let tiles = first + town::count();
+    build_parallel(MeshId::ALL_COUNT + tiles + ground_tiles::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+        Some(k) if k >= tiles => optimize(ground_tiles::build(k - tiles), ground_tiles::traits()),
         Some(k) if k >= first => optimize(town::build(k - first), town::traits(k - first)),
         Some(k) => optimize(city_meshes::build(k), city_meshes::traits(k)),
         None => optimize(imported[id].clone().unwrap_or_else(|| build(id)), traits(id)),
@@ -383,6 +469,12 @@ mod tests {
             (MeshId::Juggernaut, 32, 37),
             (MeshId::Sentinel, 48, 57),
             (MeshId::Walker, 64, 70),
+            (MeshId::Scarab, 80, 90),
+            (MeshId::Mantis, 80, 90),
+            (MeshId::HiveQueen, 80, 90),
+            (MeshId::SandWorm, 96, 98),
+            (MeshId::Tyrant, 0, 6),
+            (MeshId::BuilderDroid, 32, 37),
         ] {
             let verts = &meshes[id as usize].vertices;
             assert!(verts.iter().all(|v| (lo..=hi).contains(&v.normal[3])), "{id:?} part out of range");

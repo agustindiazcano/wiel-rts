@@ -309,6 +309,24 @@ impl Effects {
         self.spawn_sparks(pos, Vec2::ZERO, 12);
     }
 
+    /// Where a bolt of plasma lands.
+    pub fn spawn_plasma(&mut self, pos: Vec3) {
+        let mut rng = rand::thread_rng();
+        for _ in 0..14 {
+            let life = rng.gen_range(0.14..0.36);
+            self.push_particle(Particle {
+                pos,
+                vel: Vec3::new(rng.gen_range(-6.0..6.0), rng.gen_range(-0.5..6.5), rng.gen_range(-6.0..6.0)),
+                size: rng.gen_range(0.05..0.13),
+                life,
+                max_life: life,
+                color: [0.20, rng.gen_range(0.65..0.95), 1.0, 2.8],
+                gravity: 7.0,
+                bounce: 0.3,
+            });
+        }
+    }
+
     /// A bullet that reached the ground.
     pub fn spawn_dirt(&mut self, pos: Vec3) {
         let mut rng = rand::thread_rng();

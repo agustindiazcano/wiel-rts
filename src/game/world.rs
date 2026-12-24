@@ -13,6 +13,8 @@ use crate::game::vehicles::{Parked, VehicleKind};
 
 pub mod bigcity;
 mod blackstorm;
+pub mod built;
+pub mod open;
 mod carrier;
 pub mod fortress;
 mod antarctica;
@@ -153,6 +155,10 @@ pub struct World {
     pub city: Option<Box<bigcity::City>>,
     /// Buildings of TOWN, with their floors.
     pub town: Option<Box<town::Town>>,
+    /// What was built on the open maps, and the buildings that can be entered.
+    pub built: built::Built,
+    /// Ground and undergrowth of the open maps.
+    pub open: Option<Box<open::Open>>,
     /// What drives around, this frame and the one before.
     pub hulls: Vec<hull::Hull>,
     old_hulls: Vec<hull::Hull>,
@@ -186,6 +192,7 @@ impl World {
             MapId::WallStreet => wallstreet::generate(),
             MapId::BigCity | MapId::EmptyCity => bigcity::generate(map),
             MapId::Town => town::generate(),
+            MapId::Desert | MapId::Terraformation => open::generate(map),
         };
         world.fixed = (0..world.props.len()).map(|i| world.is_fixed(i)).collect();
         world
@@ -704,6 +711,8 @@ impl World {
             held: None,
             city: None,
             town: None,
+            built: built::Built::new(cell_for(arena_half_size, 2.0), map_id.is_open()),
+            open: None,
             hulls: Vec::with_capacity(hull::MOST),
             old_hulls: Vec::with_capacity(hull::MOST),
             people: Vec::with_capacity(192),
@@ -813,11 +822,11 @@ impl World {
 
     /// Every solid box of the map.
     pub fn colliders(&self) -> impl Iterator<Item = &Aabb> {
-        self.props.iter().filter_map(|p| p.collider.as_ref()).chain(self.city.iter().flat_map(|c| c.solids()))
+        self.props.iter().filter_map(|p| p.collider.as_ref()).chain(self.city.iter().flat_map(|c| c.solids())).chain(self.built.blocks.iter().filter(|b| !b.gate).map(|b| &b.aabb))
     }
 
     /// Solid boxes around `p`. Some may come more than once.
-    fn near(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
+    pub fn near(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
         if let Some(city) = &self.city {
             return city.near(p, radius, f);
         }
@@ -826,6 +835,12 @@ impl World {
                 f(c);
             }
         });
+        self.built.near(p, radius, f);
+    }
+
+    /// Whether `p` is inside the hive of TERRAFORMATION.
+    pub fn in_hive(&self, p: Vec2) -> bool {
+        self.map_id == MapId::Terraformation && open::hive_cell(p).is_some()
     }
 
     /// Whether the ground at `p` can carry somebody on foot, props aside.
@@ -890,7 +905,10 @@ impl World {
         if let Some(t) = self.city.as_ref().and_then(|c| c.trace(origin, dir, range)) {
             (best, surface) = (t, Some(Surface::Wall));
         }
-        if let Some(t) = self.town.as_ref().and_then(|c| c.trace(origin, dir, range)) {
+        if let Some(t) = self.built.trace(origin, dir, best) {
+            (best, surface) = (t, Some(Surface::Wall));
+        }
+        if let Some(t) = self.town.as_ref().and_then(|c| c.trace(origin, dir, best)) {
             (best, surface) = (t, Some(Surface::Wall));
         }
         self.collider_grid.for_each_in_aabb(Vec2::new(origin.x, origin.z), Vec2::new(end.x, end.z), |idx| {
@@ -960,13 +978,41 @@ impl World {
         if let Some(city) = &self.city {
             return city.render(renderer);
         }
+        if let Some(open) = &self.open {
+            open.render(renderer);
+            self.built.render(renderer, !self.roof_hidden, renderer.by_mode([240.0, 330.0]));
+            self.render_far_apart(renderer);
+        } else {
+            self.render_whole(renderer);
+        }
+        self.render_lamps(renderer, time);
+    }
+
+    /// Props of the open maps: each one as far as its size deserves.
+    fn render_far_apart(&self, renderer: &mut Renderer) {
+        let eye = renderer.camera_pos();
+        let near = renderer.by_mode([55.0, 90.0]);
+        for prop in &self.props {
+            let reach = near + prop.radius * 20.0;
+            if prop.transform.scale == Vec3::ZERO || prop.center.distance_squared(eye) > reach * reach {
+                continue;
+            }
+            if self.roof_hidden && prop.mesh == MeshId::HiveRoof {
+                renderer.submit_static_shadow(prop.mesh, prop.instance, prop.center, prop.radius);
+            } else {
+                renderer.submit_static(prop.mesh, prop.instance, prop.center, prop.radius);
+            }
+        }
+    }
+
+    fn render_whole(&self, renderer: &mut Renderer) {
         let identity = InstanceRaw::new(glam::Mat4::IDENTITY, self.terrain_tint);
         let terrain = match self.map_id {
             MapId::EarthOutpost => MeshId::Terrain,
             MapId::AlienHive => MeshId::TerrainAlien,
             MapId::NeonCity => MeshId::TerrainCity,
             MapId::WallStreet => MeshId::TerrainWall,
-            MapId::BigCity | MapId::EmptyCity => return,
+            MapId::BigCity | MapId::EmptyCity | MapId::Desert | MapId::Terraformation => return,
             MapId::Town => MeshId::TerrainTown,
             MapId::Blackstorm => MeshId::TerrainWaste,
             MapId::Refinery => MeshId::TerrainRefinery,
@@ -1017,7 +1063,10 @@ impl World {
             inst.scale_local_y(k);
             renderer.submit_static(MeshId::GrassPatch, inst, c, 1.9);
         }
+    }
 
+    /// Everything that shines: signs, lamps and beacons.
+    fn render_lamps(&self, renderer: &mut Renderer, time: f32) {
         for sign in &self.signs {
             let prop = &self.props[sign.prop];
             if prop.transform.scale == Vec3::ZERO {
@@ -1032,6 +1081,10 @@ impl World {
 
         // The alarm cuts the lamps of the warehouse.
         for light in self.spill_lights.iter().filter(|l| !(self.alarm && refinery::inside(Vec2::new(l.pos.x, l.pos.z)))) {
+            // Only a few fit: on the open maps, those at hand.
+            if self.open.is_some() && light.pos.distance_squared(renderer.camera_pos()) > 70.0 * 70.0 {
+                continue;
+            }
             renderer.push_point_light(light.pos, light.radius, light.color, light.intensity);
         }
 
