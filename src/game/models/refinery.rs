@@ -455,6 +455,11 @@ pub const HANGAR: (f32, f32, f32, f32) = (24.0, 13.0, -24.0, 26.0);
 
 /// Launch bay of the mothership, open to space at +Z.
 pub fn hangar() -> MeshData {
+    bay(false)
+}
+
+/// The hangar. `open`: with a way through where the troop door is, and without its roof from above.
+pub fn bay(open: bool) -> MeshData {
     let mut b = MeshBuilder::new(MAT_GUNMETAL);
     let (hx, h, z0, z1) = HANGAR;
     let (wall, rib) = (srgb(0.40, 0.42, 0.43), srgb(0.27, 0.29, 0.31));
@@ -466,8 +471,17 @@ pub fn hangar() -> MeshData {
         }
     }
     b.bx(Vec3::new(0.0, -0.25, mid), Vec3::new(hx * 2.0, 0.2, len), DARK);
-    b.bx(Vec3::new(0.0, h + 0.2, mid), Vec3::new(hx * 2.0, 0.4, len), rib);
-    b.bx(Vec3::new(0.0, h * 0.5, z0 - 0.2), Vec3::new(hx * 2.0, h, 0.4), wall);
+    if open {
+        b.quad([Vec3::new(-hx, h, z0), Vec3::new(hx, h, z0), Vec3::new(hx, h, z1), Vec3::new(-hx, h, z1)], rib, -Vec3::Y);
+        let gate = 2.6;
+        for s in [-1.0f32, 1.0] {
+            b.bx(Vec3::new(s * (hx + gate) * 0.5, h * 0.5, z0 - 0.2), Vec3::new(hx - gate, h, 0.4), wall);
+        }
+        b.bx(Vec3::new(0.0, (h + 3.8) * 0.5, z0 - 0.2), Vec3::new(gate * 2.0, h - 3.8, 0.4), wall);
+    } else {
+        b.bx(Vec3::new(0.0, h + 0.2, mid), Vec3::new(hx * 2.0, 0.4, len), rib);
+        b.bx(Vec3::new(0.0, h * 0.5, z0 - 0.2), Vec3::new(hx * 2.0, h, 0.4), wall);
+    }
     for s in [-1.0f32, 1.0] {
         b.bx(Vec3::new(s * (hx + 0.2), h * 0.5, mid), Vec3::new(0.4, h, len), wall);
         for k in 0..9 {
@@ -494,8 +508,15 @@ pub fn hangar() -> MeshData {
     }
     // Troop door and mouth frame with lights
     b.mat(MAT_PAINT);
-    b.rbox(Vec3::new(0.0, 2.2, z0 + 0.1), Vec3::new(8.0, 4.4, 0.5), 0.1, rib);
-    b.bx(Vec3::new(0.0, 1.9, z0 + 0.38), Vec3::new(6.6, 3.8, 0.05), DARK);
+    if open {
+        for s in [-1.0f32, 1.0] {
+            b.rbox(Vec3::new(s * 3.3, 2.2, z0 + 0.1), Vec3::new(1.4, 4.4, 0.5), 0.1, rib);
+        }
+        b.rbox(Vec3::new(0.0, 4.1, z0 + 0.1), Vec3::new(8.0, 0.6, 0.5), 0.1, rib);
+    } else {
+        b.rbox(Vec3::new(0.0, 2.2, z0 + 0.1), Vec3::new(8.0, 4.4, 0.5), 0.1, rib);
+        b.bx(Vec3::new(0.0, 1.9, z0 + 0.38), Vec3::new(6.6, 3.8, 0.05), DARK);
+    }
     b.rbox(Vec3::new(0.0, h - 0.5, z1), Vec3::new(hx * 2.0, 1.2, 1.2), 0.1, YELLOW);
     for s in [-1.0f32, 1.0] {
         b.rbox(Vec3::new(s * (hx - 0.4), h * 0.5, z1), Vec3::new(1.0, h, 1.2), 0.1, YELLOW);

@@ -9,7 +9,8 @@ use wiel_engine::camera::TacticalCamera;
 use wiel_engine::math::Ray;
 use crate::game::models::carrier::{off_shore, DECK, DECK_H, HELI_SPOTS, TOWER, TOWER_H};
 use crate::game::models::dropship::{ramp_height, BENCH_X, BENCH_Y, BENCH_Z, FLOOR, PILOT};
-use crate::game::models::terrain_height;
+use crate::game::models::{hive_world, starship, terrain_height};
+use crate::game::voyage::{self, in_space};
 use crate::game::models::vehicles::*;
 use crate::game::models::desert::STRIP;
 use crate::game::models::machines::{APC_GUN, APC_REACH};
@@ -240,7 +241,8 @@ impl Vehicle {
     }
 
     fn grounded(&self, world: &World) -> bool {
-        self.pos.y - terrain_height(self.pos.x, self.pos.z) < 0.08 && world.walkable(self.xz())
+        // Under the decks of the big ship there is no ground either.
+        (-2.0..0.08).contains(&(self.pos.y - terrain_height(self.pos.x, self.pos.z))) && world.walkable(self.xz())
     }
 
     pub fn rotation(&self) -> Quat {
@@ -363,6 +365,20 @@ impl Vehicle {
         }
     }
 
+    /// Something else moves it, at `vel`.
+    pub fn push(&mut self, vel: Vec3, dt: f32) {
+        self.vel += (vel - self.vel) * (1.0 - (-3.0 * dt).exp());
+    }
+
+    /// Takes it to `at`, still on the ground or on its way in the air.
+    pub fn warp(&mut self, at: Vec3, yaw: f32) {
+        let aloft = at.y - terrain_height(at.x, at.z) > 0.1;
+        (self.pos, self.yaw, self.pitch, self.roll, self.order) = (at, yaw, 0.0, 0.0, None);
+        self.vel = if aloft { Quat::from_rotation_y(yaw) * Vec3::new(0.0, 0.0, 46.0) } else { Vec3::ZERO };
+        (self.power, self.landed) = (if aloft { 1.0 } else { self.power }, !aloft);
+        (self.ramp, self.ramp_down) = if aloft { (0.0, false) } else { (1.0, true) };
+    }
+
     fn fly(&mut self, dt: f32, driven: Option<Controls>, world: &World) {
         let spec = self.spec();
         let floor = terrain_height(self.pos.x, self.pos.z);
@@ -385,12 +401,13 @@ impl Vehicle {
         }
         self.yaw += c.turn * spec.turn * dt;
         let heading = Quat::from_rotation_y(self.yaw);
-        let want = heading * Vec3::new(c.strafe * spec.strafe, 0.0, c.forward * if c.forward > 0.0 { spec.speed } else { spec.back });
+        let fast = if in_space(self.pos) { voyage::boost(self.pos) } else { 1.0 };
+        let want = heading * Vec3::new(c.strafe * spec.strafe, 0.0, c.forward * if c.forward > 0.0 { spec.speed } else { spec.back }) * fast;
         let before = self.vel;
         let ease = 1.0 - (-spec.agility * dt).exp();
         self.vel.x += (want.x - self.vel.x) * ease;
         self.vel.z += (want.z - self.vel.z) * ease;
-        self.vel.y += (c.lift * spec.climb - self.vel.y) * (1.0 - (-2.2 * dt).exp());
+        self.vel.y += (c.lift * spec.climb * fast - self.vel.y) * (1.0 - (-2.2 * dt).exp());
         let accel = Quat::from_rotation_y(-self.yaw) * ((self.vel - before) / dt.max(1e-4));
         let local = Quat::from_rotation_y(-self.yaw) * self.vel;
         let lean = 1.0 - (-3.0 * dt).exp();
@@ -400,6 +417,16 @@ impl Vehicle {
 
         let from = self.pos;
         self.pos += self.vel * dt;
+        if in_space(from) {
+            let asked = self.pos;
+            self.pos = voyage::confine(starship::berth(from, asked));
+            if self.pos != asked {
+                // Slides along whatever it touched
+                let n = (self.pos - asked).normalize();
+                self.vel -= n * self.vel.dot(n).min(0.0);
+            }
+            return;
+        }
         // Under the level of the deck, its side is a wall.
         let clear = keep_off_hull(self.xz(), spec.clearance);
         if self.pos.y < DECK_H - 0.4 && from.y < DECK_H - 0.4 && clear != self.xz() && world.map_id == MapId::Carrier {
@@ -413,17 +440,18 @@ impl Vehicle {
             }
         });
         self.pos = Vec3::new(at.x, y, at.y);
-        let limit = world.arena_half_size;
+        let strange = world.map_id == MapId::HiveWorld;
+        let limit = if strange { hive_world::HALF - 10.0 } else { world.arena_half_size };
         self.pos.x = self.pos.x.clamp(-limit, limit);
         self.pos.z = self.pos.z.clamp(-limit, limit);
         let floor = terrain_height(self.pos.x, self.pos.z);
         // Over the sea it stops just above the waves.
-        let lowest = if world.walkable(self.xz()) { floor } else { floor + 1.6 };
+        let lowest = if strange { floor.max(hive_world::WATER + 0.4) } else if world.walkable(self.xz()) { floor } else { floor + 1.6 };
         if self.pos.y < lowest {
             self.pos.y = self.pos.y.max(lowest);
             self.vel.y = self.vel.y.max(0.0);
         }
-        self.pos.y = self.pos.y.min(CEILING);
+        self.pos.y = self.pos.y.min(if strange { voyage::TOP } else { CEILING });
     }
 
     fn sail(&mut self, dt: f32, driven: Option<Controls>, world: &World, time: f32) {
@@ -583,6 +611,12 @@ impl Vehicles {
                 }
                 self.list.push(Vehicle::new(VehicleKind::BlackHawk, STRIP, 0.0));
                 self.list.push(Vehicle::new(VehicleKind::LittleBird, STRIP + Vec2::new(34.0, 0.0), 0.0));
+                return;
+            }
+            MapId::HiveWorld => {
+                for side in [-11.0f32, 11.0] {
+                    self.list.push(Vehicle::new(VehicleKind::Dropship, starship::ORIGIN + Vec2::new(side, 3.0), 0.0));
+                }
                 return;
             }
             MapId::Terraformation => {
@@ -754,7 +788,12 @@ impl Vehicles {
     /// Sends vehicle `i` to `goal`: aircraft land if there is where, boats go around the ship and the
     /// islands and stop at the shore.
     pub fn send(&mut self, i: usize, goal: Vec2, world: &World) {
-        let limit = world.arena_half_size - 6.0;
+        let strange = world.map_id == MapId::HiveWorld;
+        if strange && in_space(self.list[i].pos) {
+            // Only a pilot takes a ship out of the hangar.
+            return;
+        }
+        let limit = if strange { hive_world::HALF - 60.0 } else { world.arena_half_size - 6.0 };
         let goal = goal.clamp(Vec2::splat(-limit), Vec2::splat(limit));
         let from = self.list[i].xz();
         if self.list[i].kind.rolls() {

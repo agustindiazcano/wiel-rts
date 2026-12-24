@@ -16,6 +16,7 @@ pub mod content;
 pub mod drones;
 pub mod editor;
 pub mod effects;
+pub mod fauna;
 pub mod flak;
 pub mod gear;
 pub mod hud;
@@ -42,6 +43,7 @@ pub mod targeting;
 pub mod touchdown;
 pub mod track;
 pub mod vehicles;
+pub mod voyage;
 pub mod weapons;
 pub mod world;
 pub mod zombie;
@@ -177,6 +179,7 @@ pub struct Game {
     pub cinematic: DropshipCinematic,
     /// Set while the player is on foot, or on a bench, inside a dropship.
     pub cabin: Option<cabin::Cabin>,
+    pub voyage: voyage::Voyage,
     /// Helicopters that bring the squad to the maps on Earth.
     pub insertion: Insertion,
     pub jets: Jets,
@@ -316,6 +319,7 @@ impl Game {
             screen_h: height.max(1.0),
             cinematic: DropshipCinematic::new(),
             cabin: None,
+            voyage: voyage::Voyage::default(),
             insertion: Insertion::new(),
             vehicles: Vehicles::default(),
             works: build::Works::default(),
@@ -400,6 +404,7 @@ impl Game {
             MapId::Town => crate::game::models::GroundProfile::Town,
             MapId::Desert => crate::game::models::GroundProfile::Desert,
             MapId::Terraformation => crate::game::models::GroundProfile::Planet,
+            MapId::HiveWorld => crate::game::models::GroundProfile::HiveWorld,
             _ => crate::game::models::GroundProfile::Rolling,
         });
         let nocturnal = |m: MapId| matches!(m, MapId::NeonCity | MapId::Fortress);
@@ -427,6 +432,8 @@ impl Game {
             MapId::Town => 300.0,
             MapId::Desert => 1000.0,
             MapId::Terraformation => 760.0,
+            // Up to the big ship from the edge of the air
+            MapId::HiveWorld => 3600.0,
             _ => 220.0,
         };
         self.camera.command_reach = match map {
@@ -832,6 +839,7 @@ impl Game {
             self.player.yaw = std::f32::consts::PI;
         }
         self.begin_outpost();
+        self.begin_voyage();
         self.last_wave = self.zombies.wave;
         self.muzzle_light_timer = 0.0;
         self.camera.follow_target(self.player.world_pos(), 1.0);
@@ -1395,6 +1403,7 @@ impl Game {
             self.rein_camera(up, dt);
         }
         self.camera.set_fps_eye(self.player.eye_world_pos());
+        self.keep_view_on_deck();
         self.camera.far = self.far + self.haze_push();
         self.camera.sights = self.player.sights;
         self.camera.sight_fov = self.player.sight_fov();
@@ -1540,7 +1549,8 @@ impl Game {
             renderer.invalidate_static_shadows();
         }
         let view = if self.cinematic_active() || self.editor.active { self.assault.view() } else { self.gear.on.view() };
-        let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space(), view, self.lab.sea());
+        let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space().or(self.voyage.space(eye)), view, self.lab.sea());
+        self.tint_voyage(eye, &mut look);
         look.lighting.flashlight = self.flashlight(look.lighting.flashlight);
         if self.gear.on == gear::Goggles::Combat && !self.cinematic_active() && !self.editor.active {
             lighting::lift_dark(&mut look.lighting);
@@ -1562,7 +1572,7 @@ impl Game {
         );
         // From above, the warehouse opens like a doll's house when the view is inside it.
         let over = Vec2::new(target.x, target.z);
-        let covered = refinery::inside(over) && self.world.map_id == MapId::Refinery || self.world.in_hive(over) || self.world.built.inside.is_some();
+        let covered = refinery::inside(over) && self.world.map_id == MapId::Refinery || self.world.in_hive(over) && !voyage::in_space(target) || self.world.built.inside.is_some() || voyage::on_deck(target);
         self.world.roof_hidden = covered && self.camera.cinematic.is_none() && !self.camera.is_fps();
         self.look_into_town();
         self.world.render(renderer, self.elapsed);
@@ -1573,6 +1583,7 @@ impl Game {
             self.arrival.render(renderer);
         }
         self.lab.render(renderer);
+        self.render_voyage(renderer);
         self.insertion.render(renderer);
         self.render_outpost(renderer);
         self.traffic.render(renderer, self.camera.eye_position());
@@ -1644,6 +1655,7 @@ impl Game {
             if !(self.menu.open || self.shop.open || self.cinematic_active()) {
                 self.render_targets(renderer);
                 self.render_outpost_hud(renderer);
+                self.render_voyage_hud(renderer);
                 self.render_gear_hud(renderer);
             }
             if !(self.menu.open || self.shop.open || self.cinematic_active()) {
@@ -1683,6 +1695,7 @@ impl Game {
     }
 
     fn drive_vehicles(&mut self, dt: f32) {
+        self.update_voyage(dt);
         if self.input.is_key_just_pressed(KeyCode::KeyX) && self.player.alive && !self.commands_postures() {
             self.board_or_leave();
         }
@@ -2300,7 +2313,7 @@ impl Game {
         let feet = self.player.world_pos();
         let outdoors = self.world.town.as_ref().is_some_and(|t| t.inside(feet).is_none());
         // Between the buildings of BIG CITY the walls are in the way from any height.
-        if (self.camera.pitch < LOW_VIEW || self.world.city.is_some() || outdoors) && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.rolls()) {
+        if (self.camera.pitch < LOW_VIEW || self.world.city.is_some() || outdoors || voyage::on_deck(self.camera.target)) && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.rolls()) {
             // The wheel still counts, on a shorter scale.
             goal += (goal.min(4.0 + 0.15 * goal) - goal) * up;
             let sin = self.camera.pitch.sin();

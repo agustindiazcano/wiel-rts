@@ -1,0 +1,33 @@
+# HIVE WORLD against TERRAFORMATION, about a minute. Use an empty folder of saved maps:
+# wiel_rts.exe --novsync --mute --size 1920x1009 --maps sandbox/out/maps --script sandbox/bench_hive_world.txt --exit-after-script
+gfx toaster
+map terraformation
+god on
+skip
+wait 2
+bench 5
+hive M
+wait 1
+bench 5
+map hiveworld
+wait 2
+bench 5
+voyage space 40
+wait 1
+bench 5
+voyage sky
+wait 1
+bench 5
+voyage site 0
+wait 1
+bench 5
+key x on
+wait 0.1
+key x off
+voyage river
+wait 1
+bench 5
+hive M
+wait 1
+bench 5
+quit

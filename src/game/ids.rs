@@ -39,6 +39,8 @@ pub enum MapId {
     Terraformation = 16,
     /// Landing of 6 June 1944, with the Allies.
     Normandy = 17,
+    /// A ship in orbit and, under it, a planet made from a seed.
+    HiveWorld = 18,
 }
 
 impl MapId {
@@ -60,7 +62,8 @@ impl MapId {
             Self::EmptyCity => Self::Town,
             Self::Town => Self::Desert,
             Self::Desert => Self::Terraformation,
-            Self::Terraformation => Self::PhysicsLab,
+            Self::Terraformation => Self::HiveWorld,
+            Self::HiveWorld => Self::PhysicsLab,
             Self::PhysicsLab => Self::WaterLab,
             Self::WaterLab => Self::EarthOutpost,
         }
@@ -86,8 +89,13 @@ impl MapId {
         all
     };
 
-    /// Large maps with construction, that draw and fill in what is around the player.
+    /// Large maps that draw and fill in only what is around the player.
     pub fn is_open(self) -> bool {
+        self.has_works() || self == Self::HiveWorld
+    }
+
+    /// Maps with construction.
+    pub fn has_works(self) -> bool {
         matches!(self, Self::Desert | Self::Terraformation)
     }
 
@@ -116,6 +124,7 @@ impl MapId {
             Self::Town => "TOWN",
             Self::Desert => "RED MESA",
             Self::Terraformation => "TERRAFORMATION",
+            Self::HiveWorld => "HIVE WORLD",
         }
     }
 }
@@ -491,7 +500,22 @@ pub enum MeshId {
     DropshipRamp = 339,
     DropshipCabin = 340,
     DropshipCanopy = 341,
-    COUNT = 342,
+    // HIVE WORLD: the ship, the planet and its animals.
+    ShipBay = 342,
+    ShipDeck = 343,
+    ShipHull = 344,
+    Asteroid = 345,
+    AlienRiver = 346,
+    HexComb = 347,
+    HiveTower = 348,
+    RibArch = 349,
+    SporePod = 350,
+    Drifter = 351,
+    Skimmer = 352,
+    SkimmerWing = 353,
+    Crawler = 354,
+    HiveMound = 355,
+    COUNT = 356,
 }
 
 impl MeshId {

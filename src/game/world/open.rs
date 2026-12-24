@@ -15,7 +15,8 @@ use super::{SpillLight, World};
 use crate::game::ids::{MapId, MeshId};
 use crate::game::models::planet::{CELL, COLONY, HIVE, HIVE_WALL, LANDING, REFINERY};
 use crate::game::models::works::Style;
-use crate::game::models::{desert, ground_tiles, planet, terrain_height};
+use crate::game::models::{desert, ground_tiles, hive_world, planet, terrain_height};
+use crate::game::voyage::in_space;
 
 const QUARTER: f32 = std::f32::consts::FRAC_PI_2;
 const HALF_TURN: f32 = std::f32::consts::PI;
@@ -44,7 +45,7 @@ pub struct Open {
 }
 
 impl Open {
-    fn new(map: MapId) -> Self {
+    pub(super) fn new(map: MapId) -> Self {
         let chunks = (0..RING * RING).map(|_| Chunk { key: (i32::MIN, 0), plants: Vec::with_capacity(PLANTS) }).collect();
         Self { map, chunks }
     }
@@ -77,7 +78,11 @@ impl Open {
 
     pub fn render(&self, renderer: &mut Renderer) {
         let eye = renderer.camera_pos();
-        ground_tiles::for_each_near(self.map, Vec2::new(eye.x, eye.z), GROUND_REACH, |tile| {
+        if in_space(eye) {
+            return;
+        }
+        // From high up the ground is seen as far as there is any.
+        ground_tiles::for_each_near(self.map, Vec2::new(eye.x, eye.z), GROUND_REACH + eye.y.max(0.0) * 4.0, |tile| {
             renderer.submit_uncullable(tile, InstanceRaw::new(glam::Mat4::IDENTITY, [1.0; 4]));
         });
         let reach = renderer.by_mode([60.0, 105.0]);
@@ -98,23 +103,33 @@ impl Open {
 fn grow(map: MapId, key: (i32, i32), plants: &mut Vec<(MeshId, InstanceRaw)>, solid: &impl Fn(Vec2) -> bool) {
     plants.clear();
     let mut rng = StdRng::seed_from_u64((key.0 as i64 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (key.1 as i64 as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F));
-    let half = if map == MapId::Desert { desert::HALF } else { planet::HALF };
+    let half = match map {
+        MapId::Desert => desert::HALF,
+        MapId::HiveWorld => hive_world::HALF,
+        _ => planet::HALF,
+    };
+    let strange = (map == MapId::HiveWorld).then(hive_world::world);
     for _ in 0..PLANTS {
         let p = (Vec2::new(key.0 as f32, key.1 as f32) + Vec2::new(rng.gen(), rng.gen())) * CHUNK;
         let (turn, size, roll, tint) = (rng.gen_range(0.0..6.28f32), rng.gen_range(0.75..1.5f32), rng.gen::<f32>(), rng.gen_range(0.85..1.12f32));
         // Trodden ground: fewer on the level sites
         let bare = terrain_height(p.x, p.y) < 0.02 && roll > 0.30;
-        if bare || p.abs().max_element() > half + 60.0 || map == MapId::Desert && desert::on_road(p.x) || solid(p) {
+        if bare || p.abs().max_element() > half + 60.0 || map == MapId::Desert && desert::on_road(p.x) || strange.is_some_and(|w| w.shore(p) < 0.6 || w.in_hive(p)) || solid(p) {
             continue;
         }
         let mesh = match map {
             MapId::Desert if roll < 0.82 => MeshId::Sagebrush,
             MapId::Desert => MeshId::Yucca,
+            // By the water, bladders full of light
+            MapId::HiveWorld if roll > 0.82 || strange.is_some_and(|w| w.shore(p) < 12.0) && roll > 0.45 => MeshId::SporePod,
             _ => MeshId::Frond,
         };
         let at = Vec3::new(p.x, terrain_height(p.x, p.y) - 0.03, p.y);
         let m = glam::Mat4::from_scale_rotation_translation(Vec3::splat(size), Quat::from_rotation_y(turn), at);
-        plants.push((mesh, InstanceRaw::new(m, [tint, tint, tint, 1.0])));
+        plants.push((mesh, InstanceRaw::new(m, {
+            let c = strange.map_or([1.0; 3], |w| w.palette.flora);
+            [tint * c[0], tint * c[1], tint * c[2], 1.0]
+        })));
     }
 }
 
@@ -126,7 +141,7 @@ pub(super) fn generate(map: MapId) -> World {
 
 impl Set {
     /// Changes the size of the last model.
-    fn stretch(&mut self, size: f32) {
+    pub(super) fn stretch(&mut self, size: f32) {
         if let Some(prop) = self.props.last_mut() {
             prop.transform.scale = Vec3::splat(size);
             prop.instance = prop.transform.to_instance(prop.color);
@@ -140,7 +155,7 @@ fn room(at: Vec2, quarter: u8, style: Style, large: bool, kind: RoomKind) -> Roo
 }
 
 /// Random places at more than `gap` meters from each other and from `keep` (middle and radius).
-fn scatter(rng: &mut StdRng, half: f32, count: usize, gap: f32, keep: &[(Vec2, f32)], taken: &mut Vec<(Vec2, f32)>) -> Vec<Vec2> {
+pub(super) fn scatter(rng: &mut StdRng, half: f32, count: usize, gap: f32, keep: &[(Vec2, f32)], taken: &mut Vec<(Vec2, f32)>) -> Vec<Vec2> {
     let mut out = Vec::with_capacity(count);
     for _ in 0..count * 12 {
         if out.len() == count {
@@ -156,7 +171,7 @@ fn scatter(rng: &mut StdRng, half: f32, count: usize, gap: f32, keep: &[(Vec2, f
 }
 
 /// Round rock: three boxes that fill its circle without corners that stick out.
-fn round_block(s: &mut Set, p: Vec2, radius: f32, height: f32) {
+pub(super) fn round_block(s: &mut Set, p: Vec2, radius: f32, height: f32) {
     for (x, z) in [(0.95, 0.40), (0.40, 0.95), (0.74, 0.74)] {
         s.block(p, Vec3::new(x * radius * 2.0, height, z * radius * 2.0));
     }
