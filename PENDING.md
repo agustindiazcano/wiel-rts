@@ -65,7 +65,6 @@
 - [ ] 🔴 **Pantallitas de bodycam**: necesita un cambio en el motor. Hoy `Renderer::render` dibuja una sola vista por cuadro y el HUD solo acepta rectángulos de color. Hace falta dibujar una segunda escena, chica, en una textura y poder mostrarla en el HUD.
 - [ ] 🟡 **Vehículos y equipo a gusto del autor**: probar a mano velocidad, frenos, daño al atropellar, alcance de las linternas y precios de los visores.
 - [ ] 🟢 **Lo que todavía no se maneja**: los cazas y los blindados de FORTRESS ISLAND, y las naves de LV-426 y LV-2.
-- [ ] 🟢 **Puerta del patrullero**: el modelo la tiene abierta y queda así al manejarlo.
 - [ ] 🟡 **Armas nuevas y cuerpo a cuerpo a gusto del autor**: probar a mano daño, precios, empujón y velocidad de cada postura.
 - [ ] 🔴 **LV-2 a gusto del autor**: probar a mano dificultad (10 marines y un dron pueden resultar demasiado), duración de la cinemática (56 s) y de la calma (11 s, `CALM` en `civilians.rs`).
 - [ ] 🔴 **Mapas grandes a gusto del autor**: probar a mano el manejo de las tres aeronaves y la lancha (también desde `V`), y la dificultad de selva y Antártida con 16 soldados.
@@ -74,7 +73,8 @@
 - [ ] 🟡 **BIG CITY, cámara en tercera persona**: corriendo pegado a una fachada, las cornisas y molduras (que sobresalen del choque del edificio) pueden tapar al jugador.
 - [ ] 🟡 **BIG CITY, contenido**: oleadas y misiones por zona. Hoy arranca sin enemigos.
 - [ ] 🔴 **Tránsito y peatones a gusto del autor**: probar a mano cantidad, velocidad, duración de los semáforos y aspecto de la gente.
-- [ ] 🟢 **Peatones y soldados**: que las balas y los autos lastimen a los peatones (decidirlo antes), que los soldados trepen y que el cuerpo a cuerpo tenga en cuenta la altura.
+- [ ] 🟢 **Medir BIG CITY con 96 vehículos y 72 personas** en `--release` y con la máquina libre. Si no alcanza, bajar `CARS` y `PEOPLE` o simplificar a la gente lejana.
+- [ ] 🟢 **Peatones y soldados**: que las balas y los autos lastimen a los peatones (decidirlo antes) y que los soldados trepen.
 - [ ] 🟡 **Cuadros sueltos de 100 ms o más esperando a la GPU**: aparecen también en WALL STREET y sin cargar bloques; falta encontrar la causa.
 - [ ] ⚪ **Editor en BIG CITY**: necesita guardar por bloque y objeto, no por índice.
 - [ ] 🟢 **Prueba inestable**: `a_soldier_pushes_away_whoever_comes_close` falla cada tanto por azar (28 de 300 corridas; 26 de 300 antes de los vehículos).

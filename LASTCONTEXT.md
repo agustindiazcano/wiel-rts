@@ -2,13 +2,25 @@
 
 > **Última actualización**: 2026-12-24 (ART)
 
+## Ciudad vacía y flota (2026-12-24, rama `feat/reload-sniper`, sin subir)
+- `MapId::EmptyCity` (`emptycity`, en el menú después de BIG CITY): el mismo mapa sin tránsito ni peatones. Los autos estacionados quedan y los semáforos están apagados.
+- BIG CITY pasa a 96 vehículos y 72 personas. Los porcentajes de cada modelo están en `FLEET` (`traffic.rs`); nadie aparece a menos de 108 m (70 m la gente) delante de la cámara.
+- Modelos nuevos en `models/traffic.rs`: `PatrolCar` (puerta cerrada), `SchoolBus` y `BoxTruck`. Los largos prefieren avenidas, evitan doblar a la derecha y pivotan sobre el eje trasero.
+- Cuatro de cada diez patrulleros, ambulancias y autobombas van con sirena: más rápido y sin esperar el semáforo si el cruce está libre.
+- `streets.rs` guarda el plano de las calles en una tabla (`PLAN`); antes se recalculaba miles de veces por cuadro.
+- Los vehículos con orden hacen la cola detrás de los que esperan un semáforo (`Hull::queued`).
+- Soldados y enemigos rodean al vehículo que los frena por el lado donde hay lugar (`World::go_around`): antes quedaban trabados frente a frente con el auto.
+- Garras y dientes no alcanzan a quien tiene los pies a más de 1,3 m del suelo (`CLAW_REACH`): el capó sí, el techo no. Los fusiles sí.
+- Rendimiento SIN medir en la versión final. Antes de la tabla, en TOASTER, 1280x720: 70 FPS con todo y 128 en la ciudad vacía, con 4,9 ms de CPU. Después de la tabla el test del tránsito tardó 9 s en vez de 31.
+- Capturas de los otros mapas: no se repitieron en esta tanda.
+
 ## Trepar, tránsito y peatones (2026-12-24, rama `feat/reload-sniper`, sin subir)
 - `World::hulls` es la lista de cajas de todo lo que rueda, rehecha en cada cuadro. La usan el jugador (choque, techo, trepar), los vehículos con orden, el tránsito y los peatones. `World::people` es quien está a pie, para que los que manejan frenen.
 - Tránsito (`traffic.rs`): los autos van de cruce en cruce por el carril derecho. En cada cruce pasa una calle por vez (6 s de verde cada 8). Aparecen de 62 a 135 m y se van a los 160.
 - Peatones (`crowd.rs`): caminan de esquina a esquina y cruzan si el semáforo de esa calle les da tiempo. Huyen de tiros, explosiones y criaturas.
 - Las calles ya no tienen autos abandonados sobre los carriles; los estacionados siguen.
 - Las calles del borde de la ciudad están cerradas con vallas: ni el tránsito ni `streets::aim` las usan.
-- Límites: las balas y los autos del jugador no lastiman a los peatones; los soldados no trepan; el cuerpo a cuerpo de los enemigos no mira la altura, así que alcanzan a quien está sobre un techo; si la escuadra tapa un cruce entero, los autos esperan.
+- Límites: las balas y los autos del jugador no lastiman a los peatones; los soldados no trepan; si la escuadra tapa un cruce entero, los autos esperan.
 - Rendimiento sin cambio medible en FPS (`--release`, 1280x720, `--novsync`, 7 s por caso, intercalados). PHOTOREAL: 66,6 y 64,8 FPS con tránsito y gente, 65,3 sin. TOASTER: 145,4 y 122,4 con, 148,9 sin. La lógica cuesta de 1 a 1,5 ms de CPU por cuadro. Los cuadros sueltos de 100 ms aparecen con y sin tránsito (ver `PENDING.md`).
 - Los otros 12 mapas y laboratorios dan capturas idénticas (24 de 24).
 - Siguiente paso: que el autor lo pruebe a mano.
