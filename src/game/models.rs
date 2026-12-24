@@ -32,6 +32,7 @@ pub mod heavy;
 mod insects;
 #[cfg(test)]
 mod lod_tests;
+pub mod normandy;
 mod officer;
 mod passerby;
 mod props;
@@ -40,6 +41,7 @@ pub mod soldier;
 mod terrain;
 pub mod town;
 mod weapons;
+mod ww2;
 pub mod vehicles;
 pub mod water_lab;
 mod xeno;
@@ -286,6 +288,34 @@ fn build(id: usize) -> MeshData {
         i if i == MeshId::MotorcycleBlack as usize => traffic::motorcycle([0.022, 0.023, 0.028]),
         i if i == MeshId::Podium as usize => bigcity::podium(),
         i if i == MeshId::Outskirts as usize => bigcity::outskirts(),
+        i if i == MeshId::WeaponColt as usize => ww2::colt(),
+        i if i == MeshId::WeaponThompson as usize => ww2::thompson(),
+        i if i == MeshId::WeaponGarand as usize => ww2::garand(),
+        i if i == MeshId::WeaponCarbineM1 as usize => ww2::carbine_m1(),
+        i if i == MeshId::WeaponBar as usize => ww2::bar(),
+        i if i == MeshId::WeaponTrenchGun as usize => ww2::trench_gun(),
+        i if i == MeshId::WeaponBazooka as usize => ww2::bazooka(),
+        i if i == MeshId::WeaponMg42 as usize => ww2::mg42(),
+        i if i == MeshId::WeaponSpringfield as usize => ww2::springfield(),
+        i if i == MeshId::WeaponKar98 as usize => ww2::kar98(false),
+        i if i == MeshId::WeaponKar98Scope as usize => ww2::kar98(true),
+        i if i == MeshId::WeaponMp40 as usize => ww2::mp40(),
+        i if i == MeshId::WeaponLuger as usize => ww2::luger(),
+        i if i == MeshId::HelmetM1 as usize => ww2::helmet_m1(),
+        i if i == MeshId::HelmetStahl as usize => ww2::helmet_stahl(),
+        i if i == MeshId::KitGi as usize => ww2::kit_gi(),
+        i if i == MeshId::KitWehrmacht as usize => ww2::kit_wehrmacht(),
+        i if i == MeshId::TerrainNormandy as usize => normandy::terrain(),
+        i if i == MeshId::Higgins as usize => normandy::higgins(),
+        i if i == MeshId::HigginsRamp as usize => normandy::higgins_ramp(),
+        i if i == MeshId::BoatLoad as usize => normandy::boat_load(),
+        i if i == MeshId::Pillbox as usize => normandy::pillbox(),
+        i if i == MeshId::Casemate as usize => normandy::casemate(),
+        i if i == MeshId::Gun88 as usize => normandy::gun_88(),
+        i if i == MeshId::BelgianGate as usize => normandy::belgian_gate(),
+        i if i == MeshId::MinedStake as usize => normandy::mined_stake(),
+        i if i == MeshId::Destroyer as usize => normandy::destroyer(),
+        i if i == MeshId::Balloon as usize => normandy::balloon(),
         i if i == MeshId::Bulldozer as usize => town::bulldozer(),
         i if i == MeshId::TerrainTown as usize => town::ground(&crate::game::world::town::LOTS.map(|(a, b)| (a.into(), b.into()))),
         i if i == MeshId::WeaponGatling as usize => heavy::gatling(),
@@ -372,7 +402,7 @@ fn build(id: usize) -> MeshData {
 fn traits(id: usize) -> MeshTraits {
     use MeshId::*;
     let any = |list: &[MeshId]| list.iter().any(|&m| m as usize == id);
-    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainLab, TerrainWaterLab]) {
+    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, TerrainWaterLab]) {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid]) {
         MeshKind::Creature

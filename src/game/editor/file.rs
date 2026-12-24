@@ -43,6 +43,7 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
         MapId::Jungle => "jungle.txt",
         MapId::Antarctica => "antarctica.txt",
         MapId::Fortress => "fortress.txt",
+        MapId::Normandy => "dday.txt",
         MapId::PhysicsLab => "lab.txt",
         MapId::WaterLab => "waterlab.txt",
         MapId::WallStreet => "wallstreet.txt",
@@ -190,7 +191,7 @@ mod tests {
     use crate::game::editor::Editor;
     use crate::game::models::{set_ground_profile, GroundProfile};
 
-    const MAPS: [(MapId, GroundProfile); 13] = [
+    const MAPS: [(MapId, GroundProfile); 14] = [
         (MapId::EarthOutpost, GroundProfile::Rolling),
         (MapId::AlienHive, GroundProfile::Rolling),
         (MapId::NeonCity, GroundProfile::City),
@@ -200,6 +201,7 @@ mod tests {
         (MapId::Jungle, GroundProfile::Jungle),
         (MapId::Antarctica, GroundProfile::Antarctica),
         (MapId::Fortress, GroundProfile::Fortress),
+        (MapId::Normandy, GroundProfile::Normandy),
         (MapId::PhysicsLab, GroundProfile::Lab),
         (MapId::WaterLab, GroundProfile::WaterLab),
         (MapId::WallStreet, GroundProfile::WallStreet),

@@ -24,6 +24,8 @@ pub enum Round {
     Shell,
     /// Turns toward a hostile close to its path.
     Missile,
+    /// Bazooka: almost straight, and only as good as the aim.
+    Rocket,
     /// Bolt of plasma: straight, and it burns what is close to where it lands.
     Plasma,
 }
@@ -34,6 +36,7 @@ impl Round {
             Self::Hand => 17.0,
             Self::Shell => 38.0,
             Self::Missile => 24.0,
+            Self::Rocket => 78.0,
             Self::Plasma => 82.0,
         }
     }
@@ -43,6 +46,7 @@ impl Round {
             Self::Hand => 1.9,
             Self::Shell => 5.0,
             Self::Missile => 4.0,
+            Self::Rocket => 3.5,
             Self::Plasma => 1.6,
         }
     }
@@ -53,6 +57,7 @@ impl Round {
             Self::Hand => (5.0, 130.0, 0.6),
             Self::Shell => (4.2, 115.0, 0.5),
             Self::Missile => (6.2, 280.0, 1.0),
+            Self::Rocket => (4.6, 260.0, 0.8),
             Self::Plasma => (1.9, 80.0, 0.0),
         }
     }
@@ -62,7 +67,7 @@ impl Round {
         let flat = Vec2::new(to.x - from.x, to.z - from.z);
         let (d, h, dir) = (flat.length().max(0.5), to.y - from.y, flat.normalize_or(Vec2::Y));
         let (speed, angle) = match self {
-            Self::Missile | Self::Plasma => return (to - from).normalize_or(Vec3::Z) * self.speed(),
+            Self::Missile | Self::Rocket | Self::Plasma => return (to - from).normalize_or(Vec3::Z) * self.speed(),
             // An arm throws at one angle, harder or softer.
             Self::Hand => {
                 let a = 0.70f32;
@@ -135,6 +140,14 @@ impl Munitions {
                     m.trail = 0.03;
                     ordnance.smoke(m.pos - dir * 0.4, -dir * 3.0, 0.30, 1.3, 0.70);
                 }
+            } else if m.round == Round::Rocket {
+                m.vel.y -= G * 0.12 * dt;
+                m.trail -= dt;
+                if m.trail <= 0.0 {
+                    m.trail = 0.02;
+                    let back = -m.vel.normalize_or(Vec3::Z);
+                    ordnance.smoke(m.pos + back * 0.5, back * 2.0, 0.22, 0.9, 0.62);
+                }
             } else if m.round != Round::Plasma {
                 m.vel.y -= G * dt;
             }
@@ -184,10 +197,10 @@ impl Munitions {
             let (mesh, scale, rot) = match m.round {
                 Round::Hand => (MeshId::HandGrenade, 1.3, Quat::from_rotation_y(m.fuse * 5.0) * Quat::from_rotation_x(m.fuse * 11.0)),
                 Round::Shell => (MeshId::HandGrenade, 1.0, Quat::from_rotation_arc(Vec3::Z, dir)),
-                Round::Missile | Round::Plasma => (MeshId::GuidedMissile, 1.0, Quat::from_rotation_arc(Vec3::Z, dir)),
+                Round::Missile | Round::Rocket | Round::Plasma => (MeshId::GuidedMissile, if m.round == Round::Rocket { 0.6 } else { 1.0 }, Quat::from_rotation_arc(Vec3::Z, dir)),
             };
             renderer.submit(mesh, InstanceRaw::new(Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, m.pos), [1.0; 4]), m.pos, 0.5);
-            if m.round == Round::Missile {
+            if matches!(m.round, Round::Missile | Round::Rocket) {
                 let tail = m.pos - dir * 0.35;
                 glow(renderer, tail, 0.8, [255, 170, 80], 2.0);
                 renderer.push_point_light(tail, 9.0, [1.0, 0.62, 0.28], 2.2);

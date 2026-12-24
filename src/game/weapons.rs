@@ -1,4 +1,4 @@
-use crate::game::ids::MeshId;
+use crate::game::ids::{MapId, MeshId};
 use crate::game::munitions::Round;
 
 #[repr(usize)]
@@ -19,6 +19,20 @@ pub enum WeaponKind {
     Plasma = 11,
     /// Aims by itself at the hostile closest to where the player looks.
     SmartGun = 12,
+    // Small arms of 1944.
+    Colt = 13,
+    Thompson = 14,
+    Garand = 15,
+    CarbineM1 = 16,
+    Bar = 17,
+    TrenchGun = 18,
+    Bazooka = 19,
+    Mg42 = 20,
+    Springfield = 21,
+    Kar98 = 22,
+    Kar98Scope = 23,
+    Mp40 = 24,
+    Luger = 25,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -48,7 +62,9 @@ pub struct WeaponStats {
 }
 
 impl WeaponKind {
-    pub const COUNT: usize = 13;
+    pub const COUNT: usize = 26;
+    /// Weapons that the shop of a map sells.
+    pub const SLOTS: usize = 13;
 
     pub const ALL: [WeaponKind; Self::COUNT] = [
         Self::Pistol,
@@ -64,7 +80,46 @@ impl WeaponKind {
         Self::Gatling,
         Self::Plasma,
         Self::SmartGun,
+        Self::Colt,
+        Self::Thompson,
+        Self::Garand,
+        Self::CarbineM1,
+        Self::Bar,
+        Self::TrenchGun,
+        Self::Bazooka,
+        Self::Mg42,
+        Self::Springfield,
+        Self::Kar98,
+        Self::Kar98Scope,
+        Self::Mp40,
+        Self::Luger,
     ];
+
+    const OF_1944: [WeaponKind; Self::SLOTS] = [
+        Self::Colt,
+        Self::Thompson,
+        Self::Garand,
+        Self::Flamethrower,
+        Self::Bar,
+        Self::TrenchGun,
+        Self::CarbineM1,
+        Self::Bazooka,
+        Self::Mg42,
+        Self::Springfield,
+        Self::Kar98,
+        Self::Mp40,
+        Self::Luger,
+    ];
+
+    /// What the shop offers on `map`.
+    pub fn arsenal(map: MapId) -> [WeaponKind; Self::SLOTS] {
+        if map == MapId::Normandy { Self::OF_1944 } else { std::array::from_fn(|i| Self::ALL[i]) }
+    }
+
+    pub fn is_1944(self) -> bool {
+        self as usize >= Self::Colt as usize
+    }
+
 
     /// Number of the keyboard that takes this weapon out. The special ones share the key of the one
     /// they grew from: pressing it again changes between both.
@@ -73,6 +128,15 @@ impl WeaponKind {
             Self::SmartGun => 3,
             Self::Plasma => 4,
             Self::Gatling => 5,
+            Self::Colt | Self::Luger => 1,
+            Self::Thompson | Self::Mp40 => 2,
+            Self::Garand | Self::Kar98 => 3,
+            Self::Bar => 5,
+            Self::TrenchGun => 6,
+            Self::CarbineM1 => 7,
+            Self::Bazooka => 8,
+            Self::Mg42 => 9,
+            Self::Springfield | Self::Kar98Scope => 0,
             _ => (self.index() + 1) % 10,
         }
     }
@@ -83,7 +147,7 @@ impl WeaponKind {
 
     /// Held with both hands on the grip instead of against the shoulder.
     pub fn is_handgun(self) -> bool {
-        matches!(self, Self::Pistol | Self::Revolver)
+        matches!(self, Self::Pistol | Self::Revolver | Self::Colt | Self::Luger)
     }
 
     /// Where the support hand goes to put in new rounds.
@@ -113,6 +177,19 @@ impl WeaponKind {
             Self::Gatling => MeshId::WeaponGatling,
             Self::Plasma => MeshId::WeaponPlasma,
             Self::SmartGun => MeshId::WeaponSmart,
+            Self::Colt => MeshId::WeaponColt,
+            Self::Thompson => MeshId::WeaponThompson,
+            Self::Garand => MeshId::WeaponGarand,
+            Self::CarbineM1 => MeshId::WeaponCarbineM1,
+            Self::Bar => MeshId::WeaponBar,
+            Self::TrenchGun => MeshId::WeaponTrenchGun,
+            Self::Bazooka => MeshId::WeaponBazooka,
+            Self::Mg42 => MeshId::WeaponMg42,
+            Self::Springfield => MeshId::WeaponSpringfield,
+            Self::Kar98 => MeshId::WeaponKar98,
+            Self::Kar98Scope => MeshId::WeaponKar98Scope,
+            Self::Mp40 => MeshId::WeaponMp40,
+            Self::Luger => MeshId::WeaponLuger,
         }
     }
 
@@ -132,6 +209,19 @@ impl WeaponKind {
             Self::Gatling => [0.030, 0.86],
             Self::Plasma => [0.050, 0.70],
             Self::SmartGun => [0.045, 0.80],
+            Self::Colt => [0.035, 0.17],
+            Self::Thompson => [0.052, 0.50],
+            Self::Garand => [0.055, 0.76],
+            Self::CarbineM1 => [0.053, 0.62],
+            Self::Bar => [0.058, 0.84],
+            Self::TrenchGun => [0.058, 0.70],
+            Self::Bazooka => [0.140, 0.70],
+            Self::Mg42 => [0.060, 0.88],
+            Self::Springfield => [0.055, 0.80],
+            Self::Kar98 => [0.055, 0.76],
+            Self::Kar98Scope => [0.055, 0.76],
+            Self::Mp40 => [0.056, 0.48],
+            Self::Luger => [0.038, 0.19],
         }
     }
 
@@ -151,6 +241,19 @@ impl WeaponKind {
             Self::Gatling => 0.190,
             Self::Plasma => 0.150,
             Self::SmartGun => 0.185,
+            Self::Colt => 0.062,
+            Self::Thompson => 0.098,
+            Self::Garand => 0.088,
+            Self::CarbineM1 => 0.084,
+            Self::Bar => 0.098,
+            Self::TrenchGun => 0.092,
+            Self::Bazooka => 0.195,
+            Self::Mg42 => 0.122,
+            Self::Springfield => 0.108,
+            Self::Kar98 => 0.082,
+            Self::Kar98Scope => 0.108,
+            Self::Mp40 => 0.094,
+            Self::Luger => 0.060,
         }
     }
 
@@ -170,6 +273,19 @@ impl WeaponKind {
             Self::Gatling => (30, 0.90),
             Self::Plasma => (3, 0.80),
             Self::SmartGun => (12, 0.55),
+            Self::Colt => (2, 0.55),
+            Self::Thompson => (6, 0.60),
+            Self::Garand => (2, 0.70),
+            Self::CarbineM1 => (3, 0.60),
+            Self::Bar => (6, 0.75),
+            Self::TrenchGun => (1, 0.95),
+            Self::Bazooka => (1, 5.00),
+            Self::Mg42 => (14, 0.80),
+            Self::Springfield => (1, 1.70),
+            Self::Kar98 => (1, 1.60),
+            Self::Kar98Scope => (1, 1.80),
+            Self::Mp40 => (6, 0.60),
+            Self::Luger => (2, 0.55),
         }
     }
 
@@ -189,6 +305,19 @@ impl WeaponKind {
             Self::Gatling => [0.0, -0.070, 0.24],
             Self::Plasma => [0.0, 0.008, 0.25],
             Self::SmartGun => [0.0, -0.050, 0.29],
+            Self::Colt => [0.022, -0.060, 0.00],
+            Self::Thompson => [0.000, 0.000, 0.22],
+            Self::Garand => [0.000, 0.012, 0.26],
+            Self::CarbineM1 => [0.000, 0.012, 0.24],
+            Self::Bar => [0.000, 0.005, 0.28],
+            Self::TrenchGun => [0.000, 0.002, 0.27],
+            Self::Bazooka => [0.000, -0.010, 0.17],
+            Self::Mg42 => [0.000, 0.000, 0.24],
+            Self::Springfield => [0.000, 0.008, 0.26],
+            Self::Kar98 => [0.000, 0.008, 0.26],
+            Self::Kar98Scope => [0.000, 0.008, 0.26],
+            Self::Mp40 => [0.000, -0.010, 0.18],
+            Self::Luger => [0.022, -0.060, 0.00],
         }
     }
 
@@ -441,6 +570,253 @@ impl WeaponKind {
                 visual_scale: [1.0, 1.0, 1.0],
                 visual_color: [1.0, 1.0, 1.0, 1.0],
             },
+            Self::Colt => WeaponStats {
+                name: "M1911 COLT",
+                cost: 0,
+                mag: 7,
+                fire_interval: 0.19,
+                damage: 40.0,
+                spread: 0.021,
+                reload_time: 1.05,
+                range: 38.0,
+                shake: 0.11,
+                kick: [0.026, 0.007],
+                sight_fov: 52.0,
+                zoom_fov: None,
+                is_flame: false,
+                pellets: 1,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::Thompson => WeaponStats {
+                name: "M1A1 THOMPSON",
+                cost: 120,
+                mag: 30,
+                fire_interval: 0.086,
+                damage: 26.0,
+                spread: 0.04,
+                reload_time: 1.45,
+                range: 42.0,
+                shake: 0.1,
+                kick: [0.012, 0.0065],
+                sight_fov: 50.0,
+                zoom_fov: None,
+                is_flame: false,
+                pellets: 1,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::Garand => WeaponStats {
+                name: "M1 GARAND",
+                cost: 0,
+                mag: 8,
+                fire_interval: 0.24,
+                damage: 68.0,
+                spread: 0.016,
+                reload_time: 1.35,
+                range: 130.0,
+                shake: 0.18,
+                kick: [0.03, 0.007],
+                sight_fov: 36.0,
+                zoom_fov: None,
+                is_flame: false,
+                pellets: 1,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::CarbineM1 => WeaponStats {
+                name: "M1 CARBINE",
+                cost: 140,
+                mag: 15,
+                fire_interval: 0.15,
+                damage: 42.0,
+                spread: 0.02,
+                reload_time: 1.25,
+                range: 90.0,
+                shake: 0.11,
+                kick: [0.017, 0.006],
+                sight_fov: 42.0,
+                zoom_fov: None,
+                is_flame: false,
+                pellets: 1,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::Bar => WeaponStats {
+                name: "BAR M1918",
+                cost: 320,
+                mag: 20,
+                fire_interval: 0.115,
+                damage: 56.0,
+                spread: 0.026,
+                reload_time: 1.9,
+                range: 120.0,
+                shake: 0.17,
+                kick: [0.02, 0.0085],
+                sight_fov: 42.0,
+                zoom_fov: None,
+                is_flame: false,
+                pellets: 1,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::TrenchGun => WeaponStats {
+                name: "M1897 TRENCH GUN",
+                cost: 180,
+                mag: 6,
+                fire_interval: 0.62,
+                damage: 17.0,
+                spread: 0.07,
+                reload_time: 2.1,
+                range: 28.0,
+                shake: 0.27,
+                kick: [0.06, 0.012],
+                sight_fov: 56.0,
+                zoom_fov: None,
+                is_flame: false,
+                pellets: 9,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::Bazooka => WeaponStats {
+                name: "M1A1 BAZOOKA",
+                cost: 480,
+                mag: 1,
+                fire_interval: 0.6,
+                damage: 260.0,
+                spread: 0.005,
+                reload_time: 2.8,
+                range: 160.0,
+                shake: 0.4,
+                kick: [0.045, 0.01],
+                sight_fov: 42.0,
+                zoom_fov: None,
+                is_flame: false,
+                pellets: 1,
+                round: Some(Round::Rocket),
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::Mg42 => WeaponStats {
+                name: "MG 42 (CAPTURED)",
+                cost: 600,
+                mag: 75,
+                fire_interval: 0.05,
+                damage: 42.0,
+                spread: 0.04,
+                reload_time: 3.0,
+                range: 130.0,
+                shake: 0.17,
+                kick: [0.0135, 0.009],
+                sight_fov: 48.0,
+                zoom_fov: None,
+                is_flame: false,
+                pellets: 1,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::Springfield => WeaponStats {
+                name: "M1903 SPRINGFIELD",
+                cost: 420,
+                mag: 5,
+                fire_interval: 1.2,
+                damage: 230.0,
+                spread: 0.045,
+                reload_time: 2.5,
+                range: 240.0,
+                shake: 0.33,
+                kick: [0.052, 0.01],
+                sight_fov: 17.5,
+                zoom_fov: Some(7.0),
+                is_flame: false,
+                pellets: 1,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::Kar98 => WeaponStats {
+                name: "KAR98K (CAPTURED)",
+                cost: 90,
+                mag: 5,
+                fire_interval: 1.05,
+                damage: 130.0,
+                spread: 0.014,
+                reload_time: 2.2,
+                range: 170.0,
+                shake: 0.28,
+                kick: [0.045, 0.009],
+                sight_fov: 34.0,
+                zoom_fov: None,
+                is_flame: false,
+                pellets: 1,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::Kar98Scope => WeaponStats {
+                name: "KAR98K ZF39",
+                cost: 420,
+                mag: 5,
+                fire_interval: 1.2,
+                damage: 230.0,
+                spread: 0.045,
+                reload_time: 2.5,
+                range: 240.0,
+                shake: 0.33,
+                kick: [0.052, 0.01],
+                sight_fov: 17.5,
+                zoom_fov: Some(7.0),
+                is_flame: false,
+                pellets: 1,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::Mp40 => WeaponStats {
+                name: "MP 40 (CAPTURED)",
+                cost: 110,
+                mag: 32,
+                fire_interval: 0.115,
+                damage: 27.0,
+                spread: 0.034,
+                reload_time: 1.35,
+                range: 40.0,
+                shake: 0.09,
+                kick: [0.0095, 0.005],
+                sight_fov: 50.0,
+                zoom_fov: None,
+                is_flame: false,
+                pellets: 1,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
+            Self::Luger => WeaponStats {
+                name: "LUGER P08",
+                cost: 60,
+                mag: 8,
+                fire_interval: 0.18,
+                damage: 34.0,
+                spread: 0.018,
+                reload_time: 1.0,
+                range: 38.0,
+                shake: 0.09,
+                kick: [0.021, 0.006],
+                sight_fov: 52.0,
+                zoom_fov: None,
+                is_flame: false,
+                pellets: 1,
+                round: None,
+                visual_scale: [1.0, 1.0, 1.0],
+                visual_color: [1.0, 1.0, 1.0, 1.0],
+            },
         }
     }
 }
@@ -471,6 +847,17 @@ impl Inventory {
 
     pub fn reset(&mut self) {
         *self = Self::new();
+    }
+
+    /// `weapon` in the hands, with the handgun of its time on the belt.
+    pub fn with(weapon: WeaponKind) -> Self {
+        let mut inv = Self::new();
+        if weapon.is_1944() {
+            inv.owned[WeaponKind::Pistol.index()] = false;
+            inv.owned[WeaponKind::Colt.index()] = true;
+        }
+        inv.unlock_and_equip(weapon);
+        inv
     }
 
     pub fn is_owned(&self, w: WeaponKind) -> bool {

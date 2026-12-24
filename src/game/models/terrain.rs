@@ -6,7 +6,7 @@ use glam::Vec3;
 
 use wiel_engine::mesh::builder::*;
 use wiel_engine::mesh::grid::grid;
-use super::{antarctica, bigcity, carrier, city, desert, downtown, fortress, jungle, lab, planet, water_lab};
+use super::{antarctica, bigcity, carrier, city, desert, downtown, fortress, jungle, lab, normandy, planet, water_lab};
 use wiel_engine::math::Ray;
 use wiel_engine::types::*;
 
@@ -29,6 +29,7 @@ pub enum GroundProfile {
     Town = 11,
     Desert = 12,
     Planet = 13,
+    Normandy = 14,
 }
 
 #[cfg(not(test))]
@@ -77,6 +78,7 @@ pub fn terrain_ceiling() -> f32 {
         p if p == GroundProfile::Antarctica as u8 => antarctica::MAX_HEIGHT,
         p if p == GroundProfile::Fortress as u8 => fortress::MAX_HEIGHT,
         p if p == GroundProfile::Lab as u8 => lab::MAX_HEIGHT,
+        p if p == GroundProfile::Normandy as u8 => normandy::MAX_HEIGHT,
         p if p == GroundProfile::WaterLab as u8 => water_lab::MAX_HEIGHT,
         p if p == GroundProfile::Desert as u8 => desert::MAX_HEIGHT,
         p if p == GroundProfile::Planet as u8 => planet::MAX_HEIGHT,
@@ -128,6 +130,7 @@ pub fn terrain_height(x: f32, z: f32) -> f32 {
         p if p == GroundProfile::Antarctica as u8 => antarctica::height(x, z),
         p if p == GroundProfile::Fortress as u8 => fortress::height(x, z),
         p if p == GroundProfile::Lab as u8 => lab::height(x, z),
+        p if p == GroundProfile::Normandy as u8 => normandy::height(x, z),
         p if p == GroundProfile::WaterLab as u8 => water_lab::height(x, z),
         p if p == GroundProfile::Desert as u8 => desert::height(x, z),
         p if p == GroundProfile::Planet as u8 => planet::height(x, z),

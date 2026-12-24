@@ -8,6 +8,7 @@ pub mod cinematic;
 pub mod civilians;
 pub mod crew;
 pub mod crowd;
+pub mod dday;
 pub mod traffic;
 pub mod console;
 pub mod content;
@@ -92,6 +93,10 @@ enum Victim {
     Ally(usize),
     Civilian(usize),
     Passerby(usize),
+    /// Infantry of the other boats on OMAHA BEACH.
+    Trooper(usize),
+    /// A landing craft: bullets only ring on it.
+    Hull,
     Hand(usize),
 }
 
@@ -157,6 +162,7 @@ pub struct Game {
     pub ordnance: Ordnance,
     pub flak: Flak,
     pub assault: Assault,
+    pub dday: dday::Dday,
     /// Aircraft that the anti-aircraft guns see.
     air_targets: Vec<Vec3>,
     pub vehicles: Vehicles,
@@ -305,6 +311,7 @@ impl Game {
             air_targets: Vec::with_capacity(8),
             arrival: Arrival::new(),
             assault: Assault::new(),
+            dday: dday::Dday::default(),
             storm: StormDirector::new(),
             sound: Soundscape::new(),
             god_mode: false,
@@ -345,7 +352,7 @@ impl Game {
 
     /// Any scripted sequence (dropship insertion or Operation Blackstorm) is playing.
     pub fn cinematic_active(&self) -> bool {
-        self.cinematic.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.touchdown.active
+        self.cinematic.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.dday.active || self.touchdown.active
     }
 
     pub fn map_id(&self) -> MapId {
@@ -361,6 +368,7 @@ impl Game {
             MapId::Antarctica => crate::game::models::GroundProfile::Antarctica,
             MapId::Jungle => crate::game::models::GroundProfile::Jungle,
             MapId::Fortress => crate::game::models::GroundProfile::Fortress,
+            MapId::Normandy => crate::game::models::GroundProfile::Normandy,
             MapId::PhysicsLab => crate::game::models::GroundProfile::Lab,
             MapId::WaterLab => crate::game::models::GroundProfile::WaterLab,
             MapId::WallStreet => crate::game::models::GroundProfile::WallStreet,
@@ -388,7 +396,7 @@ impl Game {
         self.zombies.set_map(&self.world);
         self.camera.reach = self.world.arena_half_size + 2.0;
         self.far = match map {
-            MapId::Carrier | MapId::Fortress | MapId::WaterLab => 1400.0,
+            MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::WaterLab => 1400.0,
             // The skyline over the roofs
             MapId::WallStreet => 400.0,
             MapId::BigCity | MapId::EmptyCity => 1300.0,
@@ -399,11 +407,11 @@ impl Game {
         };
         self.camera.command_reach = match map {
             MapId::Carrier => 320.0,
-            MapId::Fortress => 240.0,
+            MapId::Fortress | MapId::Normandy => 240.0,
             _ => 150.0,
         };
         self.menu.map_id = map;
-        self.restart();
+        self.deploy(true);
         if map == MapId::AlienHive {
             // Fresh insertion: replace the instant deploy with the full cinematic.
             self.allies.reset();
@@ -430,6 +438,108 @@ impl Game {
             self.allies.reset();
             self.flak.reset(map);
             self.assault.start();
+        }
+        if map == MapId::Normandy {
+            self.allies.reset();
+            self.dday.reset(map, &mut self.zombies);
+            self.dday.start();
+        }
+    }
+
+    /// The ramp of the second wave falls: the player and the platoon wade ashore.
+    fn land_second_wave(&mut self) {
+        let foot = dday::Dday::landing();
+        self.player.position = foot;
+        self.player.yaw = 0.0;
+        self.allies.spawn_platoon(foot);
+        self.zombies.hold = false;
+    }
+
+    /// Sandbox: goes forward to second `t` of the cinematic, or back to its beginning first.
+    pub fn seek_landing(&mut self, t: f32) {
+        if !self.dday.active || t < self.dday.t {
+            self.switch_map(MapId::Normandy);
+        }
+        while self.dday.t < t.min(dday::END - 0.1) {
+            self.update_dday(0.05);
+            self.update_hostiles(0.05);
+            self.ordnance.update(0.05);
+            self.effects.update(0.05);
+        }
+    }
+
+    /// Plays the battle in an instant up to the moment the player lands.
+    fn skip_first_wave(&mut self) {
+        self.dday.active = true;
+        while self.dday.t < dday::END {
+            self.update_dday(0.1);
+            self.update_hostiles(0.1);
+        }
+        self.dday.active = false;
+        self.effects.reset();
+        self.ordnance.clear();
+        self.sound.quiet();
+    }
+
+    /// Boats, infantry and cannons of OMAHA BEACH.
+    fn update_dday(&mut self, dt: f32) {
+        if !self.dday.on {
+            return;
+        }
+        self.dday.update(dt, &self.world, &mut self.zombies, self.player.position, &mut self.effects, &mut self.ordnance);
+        for i in 0..self.dday.noises.len() {
+            let (sfx, at) = self.dday.noises[i];
+            self.sound.play(sfx, at);
+        }
+        for i in 0..self.dday.gunfire.len() {
+            let (weapon, at) = self.dday.gunfire[i];
+            self.sound.gunshot(weapon, at);
+        }
+        for i in 0..self.dday.blasts.len() {
+            let b = self.dday.blasts[i];
+            if b.ours {
+                self.detonate(b.pos, b.radius, b.damage);
+            }
+            self.shell_shock(b.pos, b.radius, if b.ours { b.damage * 0.4 } else { b.damage });
+        }
+        match self.dday.fresh {
+            Some(dday::News::Nest | dday::News::Cannon) => {
+                self.player.add_reward(150, 90);
+            }
+            Some(dday::News::Secured) => {
+                self.player.add_reward(600, 400);
+            }
+            None => {}
+        }
+        if !self.dday.active && self.player.aboard.is_none() {
+            self.player.position = self.dday.push_out(self.player.position, self.player.radius);
+        }
+    }
+
+    /// A shell on the beach hurts whoever is on it.
+    fn shell_shock(&mut self, at: Vec3, radius: f32, damage: f32) {
+        let c = Vec2::new(at.x, at.z);
+        let share = |p: Vec2| (1.0 - 0.7 * p.distance(c) / radius).max(0.0) * (p.distance(c) < radius) as u32 as f32;
+        for k in 0..self.dday.crowd() {
+            let p = self.dday.place(k);
+            if share(p) > 0.0 && self.dday.hurt(k, damage * share(p)) {
+                self.effects.spawn_human_blood(Vec3::new(p.x, terrain_height(p.x, p.y) + 1.0, p.y), (p - c).normalize_or(Vec2::Y), true);
+            }
+        }
+        if self.dday.active {
+            return;
+        }
+        for k in 0..self.allies.allies.len() {
+            let hurt = damage * share(self.allies.allies[k].pos) * self.allies.allies[k].exposure();
+            if hurt > 0.0 && self.allies.allies[k].seat.is_none() {
+                self.allies.hurt(k, hurt);
+            }
+        }
+        let hurt = damage * share(self.player.position) * self.player.exposure();
+        if hurt > 0.0 && self.player.alive && !self.god_mode {
+            self.player.take_damage(hurt);
+            self.effects.trigger_damage(0.7);
+            self.sound.play(Sfx::Hurt, self.player.eye_world_pos());
         }
     }
 
@@ -555,7 +665,7 @@ impl Game {
     fn guards_changes(&mut self, action: MenuAction) -> bool {
         let reloads = match action {
             MenuAction::ChangeMap(_) | MenuAction::Exit => true,
-            MenuAction::Restart => self.world.map_id == MapId::Fortress && !self.editor.active,
+            MenuAction::Restart => matches!(self.world.map_id, MapId::Fortress | MapId::Normandy) && !self.editor.active,
             _ => false,
         };
         if !reloads || !self.editor.dirty || self.editor.warned {
@@ -592,16 +702,25 @@ impl Game {
     /// Restart of the pause menu: on the fortress island it plays the assault again. After a death,
     /// `restart` goes straight back to the battle.
     pub fn restart_mission(&mut self) {
-        if self.world.map_id == MapId::Fortress {
-            self.switch_map(MapId::Fortress);
+        if matches!(self.world.map_id, MapId::Fortress | MapId::Normandy) {
+            self.switch_map(self.world.map_id);
         } else {
             self.restart();
         }
     }
 
     pub fn restart(&mut self) {
+        self.deploy(false);
+    }
+
+    /// Everything back to the start of the battle. `opening`: a cinematic follows, which on OMAHA
+    /// BEACH is the beginning of the battle itself.
+    fn deploy(&mut self, opening: bool) {
         self.world_changed = true;
         self.player.reset();
+        self.player.dress(self.world.map_id);
+        self.allies.of_1944 = self.world.map_id == MapId::Normandy;
+        self.shop.of_1944 = self.allies.of_1944;
         self.allies.reset();
         self.drones.reset();
         self.vehicles.reset(self.world.map_id, &mut self.allies);
@@ -663,6 +782,11 @@ impl Game {
         }
         if self.world.map_id == MapId::Fortress {
             self.land_on_beach();
+        }
+        self.dday.reset(self.world.map_id, &mut self.zombies);
+        if self.dday.on && !opening {
+            self.skip_first_wave();
+            self.land_second_wave();
         }
         if !self.allies.allies.is_empty() {
             for ally in &mut self.allies.allies {
@@ -847,6 +971,22 @@ impl Game {
                         (self.gear.owned[k], self.gear.on) = (true, gear::GOGGLES[k].0);
                     }
                 }
+                ShopAction::Barrage => {
+                    let near = self.dday.nearest_target(self.player.position);
+                    if let Some(at) = near.filter(|_| self.player.gold >= shop::BARRAGE_COST) {
+                        self.player.gold -= shop::BARRAGE_COST;
+                        self.dday.call_barrage(at);
+                        self.shop.open = false;
+                    }
+                }
+                ShopAction::Smoke => {
+                    if self.player.gold >= shop::SMOKE_COST {
+                        self.player.gold -= shop::SMOKE_COST;
+                        let fwd = self.player.forward_xz();
+                        self.dday.smoke_screen(self.player.position + fwd * 15.0, Vec2::new(fwd.y, -fwd.x));
+                        self.shop.open = false;
+                    }
+                }
                 ShopAction::Close => {
                     self.shop.open = false;
                 }
@@ -888,6 +1028,38 @@ impl Game {
             if event == CinematicEvent::Finished {
                 self.land_on_beach();
                 self.camera.target = self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0);
+            }
+            self.effects.update(dt);
+            self.camera.update(dt);
+            self.input.end_frame();
+            return;
+        }
+
+        // The first wave on OMAHA BEACH (SPACE / ENTER skips)
+        if self.dday.active {
+            let skip = self.input.is_key_just_pressed(KeyCode::Space)
+                || self.input.is_key_just_pressed(KeyCode::Enter)
+                || std::mem::take(&mut self.pending_skip);
+            self.elapsed += dt;
+            if skip {
+                self.skip_first_wave();
+            } else {
+                self.update_dday(dt);
+                self.update_hostiles(dt);
+                self.update_barrage(dt);
+            }
+            if self.dday.t >= dday::END {
+                self.dday.active = false;
+                self.camera.cinematic = None;
+                self.land_second_wave();
+                self.camera.target = self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0);
+                // Behind the platoon, toward the bluff
+                (self.camera.yaw, self.camera.pitch, self.camera.distance) = (std::f32::consts::PI, 0.42, 11.0);
+                self.zoom = 11.0;
+                self.camera.fps_yaw = 0.0;
+            } else {
+                self.camera.far = self.far;
+                self.camera.cinematic = Some(self.dday.shot());
             }
             self.effects.update(dt);
             self.camera.update(dt);
@@ -1162,23 +1334,81 @@ impl Game {
             self.update_outbreak(dt);
         }
 
-        // Zombie AI, crowd separation, obstacle collisions, and melee damage
+        self.update_dday(dt);
+        self.update_hostiles(dt);
+
+        // Wave-clear bonus
+        if self.zombies.wave > self.last_wave {
+            self.last_wave = self.zombies.wave;
+            self.player.add_reward(100, 50);
+            self.player.grenades = (self.player.grenades + 1).min(Player::MAX_GRENADES);
+        }
+        self.storm.on_wave(self.zombies.wave);
+        self.storm.update(dt, false, self.player.position, &mut self.camera);
+
+        if self.world.map_id == MapId::Antarctica && dt > 0.0 {
+            self.effects.blow_snow(if self.camera.is_command() { self.camera.target } else { self.player.world_pos() });
+        }
+
+        self.update_assault(dt, false);
+        // Particles & tracers physics
+        self.effects.update(dt);
+
+        // Sync camera position
+        let follow_pos = self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0);
+        // Looking up, the view turns around a point over the head.
+        let up = ((LOW_VIEW - self.camera.pitch) / 0.6).clamp(0.0, 1.0);
+        let lift = 1.3 * up;
+        if self.camera.is_command() {
+            self.place_command_view(dt);
+        } else if let Some(v) = self.vehicles.driving {
+            self.follow_vehicle(v, dt);
+        } else {
+            self.camera.follow_target(follow_pos + Vec3::Y * lift, dt);
+            self.rein_camera(up, dt);
+        }
+        self.camera.set_fps_eye(self.player.eye_world_pos());
+        self.camera.far = self.far + self.haze_push();
+        self.camera.sights = self.player.sights;
+        self.camera.sight_fov = self.player.sight_fov();
+        self.camera.update(dt);
+        self.place_body_camera();
+        if let Some(held) = self.build_hold.take() {
+            self.input.left_down = held;
+        }
+
+        self.input.end_frame();
+    }
+
+    /// Hostile AI, crowd separation, obstacle collisions, and the damage they do.
+    fn update_hostiles(&mut self, dt: f32) {
         self.list_prey();
-        if self.zombies.alive_count() > 0 {
-            self.nav.update_prey(dt, self.prey.iter().map(|p| Vec3::new(p.pos.x, p.height, p.pos.y)));
+        let hunted = self.prey.len().min(self.zombies.hunted);
+        if self.zombies.alive_count() > 0 && hunted > 0 {
+            self.nav.update_prey(dt, self.prey[..hunted].iter().map(|p| Vec3::new(p.pos.x, p.height, p.pos.y)));
         }
         self.zombies.update(dt, self.player.position, &self.prey, &self.world, &mut self.nav, &mut self.bites);
         for i in 0..self.zombies.shots.len() {
             let s = self.zombies.shots[i];
             self.effects.spawn_enemy_tracer(s.muzzle, s.end);
             self.effects.spawn_muzzle_flash(s.muzzle, Vec2::new(s.end.x - s.muzzle.x, s.end.z - s.muzzle.z).normalize_or(Vec2::Y));
-            self.sound.gunshot(WeaponKind::AssaultRifle, s.muzzle);
+            self.sound.gunshot(s.arm, s.muzzle);
             self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
         }
         let mut dmg_taken = 0.0;
         for i in 0..self.bites.len() {
             let bite = self.bites[i];
             match self.victims[bite.prey] {
+                Victim::Hull => self.sound.play(Sfx::HitMetal, Vec3::new(self.prey[bite.prey].pos.x, 1.4, self.prey[bite.prey].pos.y)),
+                Victim::Trooper(k) => {
+                    let p = self.dday.place(k);
+                    let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 1.1, p.y);
+                    let fell = self.dday.hurt(k, bite.damage);
+                    self.effects.spawn_human_blood(at, Vec2::NEG_Y, fell);
+                    if fell {
+                        self.sound.play(Sfx::Hurt, at);
+                    }
+                }
                 Victim::Player => dmg_taken += bite.damage,
                 Victim::Civilian(k) => {
                     let p = self.civilians.list[k].pos;
@@ -1234,48 +1464,6 @@ impl Game {
             self.effects
                 .spawn_human_blood(p_world, -self.player.forward_xz(), died);
         }
-
-        // Wave-clear bonus
-        if self.zombies.wave > self.last_wave {
-            self.last_wave = self.zombies.wave;
-            self.player.add_reward(100, 50);
-            self.player.grenades = (self.player.grenades + 1).min(Player::MAX_GRENADES);
-        }
-        self.storm.on_wave(self.zombies.wave);
-        self.storm.update(dt, false, self.player.position, &mut self.camera);
-
-        if self.world.map_id == MapId::Antarctica && dt > 0.0 {
-            self.effects.blow_snow(if self.camera.is_command() { self.camera.target } else { self.player.world_pos() });
-        }
-
-        self.update_assault(dt, false);
-        // Particles & tracers physics
-        self.effects.update(dt);
-
-        // Sync camera position
-        let follow_pos = self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0);
-        // Looking up, the view turns around a point over the head.
-        let up = ((LOW_VIEW - self.camera.pitch) / 0.6).clamp(0.0, 1.0);
-        let lift = 1.3 * up;
-        if self.camera.is_command() {
-            self.place_command_view(dt);
-        } else if let Some(v) = self.vehicles.driving {
-            self.follow_vehicle(v, dt);
-        } else {
-            self.camera.follow_target(follow_pos + Vec3::Y * lift, dt);
-            self.rein_camera(up, dt);
-        }
-        self.camera.set_fps_eye(self.player.eye_world_pos());
-        self.camera.far = self.far + self.haze_push();
-        self.camera.sights = self.player.sights;
-        self.camera.sight_fov = self.player.sight_fov();
-        self.camera.update(dt);
-        self.place_body_camera();
-        if let Some(held) = self.build_hold.take() {
-            self.input.left_down = held;
-        }
-
-        self.input.end_frame();
     }
 
     fn collect_contacts(&mut self) {
@@ -1291,7 +1479,7 @@ impl Game {
 
     pub fn render(&mut self, renderer: &mut Renderer) -> RenderStats {
         // Shadows and light follow what the opening shows, far from the player.
-        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.arrival.active || self.assault.active || self.touchdown.active || self.gear.camera.is_some()) {
+        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.arrival.active || self.assault.active || self.dday.active || self.touchdown.active || self.gear.camera.is_some()) {
             look
         } else if self.camera.is_command() { self.camera.target } else { self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0) };
         let eye = self.camera.eye_position();
@@ -1366,6 +1554,7 @@ impl Game {
             self.jets.render(renderer);
         }
         self.assault.render(renderer);
+        self.dday.render(renderer);
         self.flak.render(renderer);
         self.ordnance.render(renderer, self.assault.thermal());
         self.munitions.render(renderer);
@@ -1375,7 +1564,7 @@ impl Game {
         self.drones.render(renderer);
         self.civilians.render(renderer);
         self.render_lights(renderer, lit);
-        if !self.world.veiled(self.player.world_pos()) && !self.assault.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && !self.insertion.player_hidden() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+        if !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && !self.insertion.player_hidden() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             self.player.render(renderer, &self.camera);
         }
         if self.camera.is_command() && self.player_selected && self.player.alive && !self.world.veiled(self.player.world_pos()) {
@@ -1398,7 +1587,7 @@ impl Game {
             if self.player.scoped() && self.player.alive && self.camera.is_fps() && self.gear.camera.is_none() && !(self.menu.open || self.shop.open || self.cinematic_active()) {
                 hud::scope(renderer, (self.screen_w / self.screen_h).max(0.5), self.player.far_zoom);
             }
-            if !self.arrival.active && !self.assault.active && !self.touchdown.active {
+            if !self.arrival.active && !self.assault.active && !self.dday.active && !self.touchdown.active {
                 self.effects.submit_hud(
                     renderer,
                     &self.camera,
@@ -1728,7 +1917,7 @@ impl Game {
         self.victims.clear();
         // At the wheel it is still in reach, half covered unless it rides a motorcycle.
         let wheels = self.vehicles.driving.map(|v| &self.vehicles.list[v]).filter(|v| v.kind.rolls());
-        if self.player.alive && (self.player.aboard.is_none() || wheels.is_some()) {
+        if self.player.alive && !self.dday.active && (self.player.aboard.is_none() || wheels.is_some()) {
             let (radius, exposure) = wheels.map_or((self.player.radius, self.player.exposure()), |v| (v.half_width() + 0.3, if v.kind.shows_driver() { 1.0 } else { 0.45 }));
             let feet = self.player.world_pos().y - terrain_height(self.player.position.x, self.player.position.y);
             let height = if wheels.is_some() { 0.0 } else { feet };
@@ -1751,6 +1940,17 @@ impl Game {
         for (i, pos) in self.crowd.exposed(self.player.position, 30.0).take(8) {
             self.prey.push(Prey { pos, radius: crowd::RADIUS, exposure: 1.0, height: 0.0 });
             self.victims.push(Victim::Passerby(i));
+        }
+        if self.dday.on {
+            self.zombies.hunted = self.prey.len();
+            for (i, pos, exposure) in self.dday.exposed() {
+                self.prey.push(Prey { pos, radius: 0.42, exposure, height: 0.0 });
+                self.victims.push(Victim::Trooper(i));
+            }
+            for pos in self.dday.hulls() {
+                self.prey.push(Prey { pos, radius: 1.6, exposure: 1.0, height: 0.0 });
+                self.victims.push(Victim::Hull);
+            }
         }
     }
 
@@ -1845,6 +2045,7 @@ impl Game {
     fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.lab.blast(at);
         self.crowd.alarm(Vec2::new(at.x, at.z), SHOT_ALARM * 1.5);
+        self.dday.blast(at, radius);
         if self.flak.blast(at, radius + 1.5) > 0 {
             self.ordnance.explosion(at, 1.4);
             self.player.add_reward(80, 60);
@@ -2679,6 +2880,16 @@ impl Game {
             draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8 * lb]);
             return;
         }
+        if self.dday.active {
+            let lb = self.dday.letterbox();
+            renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.0, 0.0, 0.0, self.dday.fade()]);
+            let h = 0.11 * lb;
+            renderer.submit_hud_rect(0.0, 0.0, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
+            renderer.submit_hud_rect(0.0, 1.0 - h, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
+            draw_text_centered(renderer, self.dday.caption(), 0.5, 1.0 - h + 0.03, 0.0105, 0.026, [0.90, 0.88, 0.78, lb]);
+            draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8 * lb]);
+            return;
+        }
         let lb = self.storm.letterbox();
         if lb > 0.0 {
             let h = 0.11 * lb;
@@ -2699,6 +2910,9 @@ impl Game {
 
         if self.world.map_id == MapId::Refinery {
             self.render_mission_hud(renderer);
+        }
+        if self.dday.on && !self.editor.active {
+            self.render_beach_hud(renderer);
         }
         if self.lab.active && !self.camera.is_command() {
             self.lab.render_hud(renderer);
@@ -2749,6 +2963,21 @@ impl Game {
                 0.016,
                 [0.62, 0.86, 0.66, 0.85],
             );
+        }
+    }
+
+    fn render_beach_hud(&self, renderer: &mut Renderer) {
+        use std::fmt::Write;
+        let (nests, guns) = self.dday.left();
+        let mut text = wiel_engine::font::StackText::<64>::new();
+        let _ = if self.dday.secured {
+            write!(text, "HOLD THE BEACH AGAINST THE RESERVES")
+        } else {
+            write!(text, "SILENCE THE BLUFF:  NESTS {nests}  CANNONS {guns}")
+        };
+        draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0070, 0.018, [0.95, 0.88, 0.62, 0.92]);
+        if let Some((what, a)) = self.dday.banner() {
+            draw_text_centered(renderer, what, 0.5, 0.20, 0.0120, 0.030, [1.0, 0.86, 0.42, a]);
         }
     }
 
@@ -3035,10 +3264,10 @@ mod editor_tests {
     use super::*;
     use crate::game::editor::palette::kit;
 
-    const ALL: [MapId; 13] = [
+    const ALL: [MapId; 14] = [
         MapId::EarthOutpost, MapId::AlienHive, MapId::NeonCity, MapId::Blackstorm, MapId::Refinery,
         MapId::Carrier, MapId::Jungle, MapId::Antarctica, MapId::Fortress, MapId::PhysicsLab, MapId::WaterLab,
-        MapId::WallStreet, MapId::Town,
+        MapId::WallStreet, MapId::Town, MapId::Normandy,
     ];
 
     fn press(game: &mut Game, key: KeyCode) {

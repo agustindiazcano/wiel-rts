@@ -30,6 +30,10 @@ pub enum Outfit {
     Worker,
     /// Enemy soldier in olive drab.
     Garrison,
+    /// American infantry of 1944.
+    Gi,
+    /// German infantry of 1944.
+    Wehrmacht,
 }
 
 impl Outfit {
@@ -42,12 +46,25 @@ impl Outfit {
             Self::ScientistF => CharacterId::ScientistF,
             Self::Worker => CharacterId::Worker,
             Self::Garrison => CharacterId::Garrison,
+            Self::Gi => CharacterId::Gi,
+            Self::Wehrmacht => CharacterId::Wehrmacht,
+        }
+    }
+
+    /// Helmet and webbing worn over the uniform.
+    fn kit(self) -> Option<[MeshId; 2]> {
+        match self {
+            Self::Gi => Some([MeshId::HelmetM1, MeshId::KitGi]),
+            Self::Wehrmacht => Some([MeshId::HelmetStahl, MeshId::KitWehrmacht]),
+            _ => None,
         }
     }
 
     /// Body, face and helmet.
     fn torso(self) -> [MeshId; 3] {
         match self {
+            // Their helmet comes with the rest of the kit.
+            Self::Gi | Self::Wehrmacht => [MeshId::HumanoidBody, MeshId::HumanoidFace, MeshId::HumanoidFace],
             Self::Officer => [MeshId::OfficerBody, MeshId::OfficerFace, MeshId::OfficerHelmet],
             // Civilians only have textured models: without BC textures they borrow the marine.
             _ => [MeshId::HumanoidBody, MeshId::HumanoidFace, MeshId::HumanoidHead],
@@ -138,10 +155,10 @@ pub struct SoldierPose {
 /// Weapon grip position relative to the soldier's ground point, before yaw.
 fn grip_local(weapon: WeaponKind) -> Vec3 {
     match weapon {
-        WeaponKind::Pistol | WeaponKind::Revolver => Vec3::new(-0.055, 1.445, 0.45),
-        WeaponKind::Flamethrower | WeaponKind::M249 | WeaponKind::Gatling | WeaponKind::SmartGun => Vec3::new(-0.135, 1.265, 0.26),
+        w if w.is_handgun() => Vec3::new(-0.055, 1.445, 0.45),
+        WeaponKind::Flamethrower | WeaponKind::M249 | WeaponKind::Gatling | WeaponKind::SmartGun | WeaponKind::Bar | WeaponKind::Mg42 => Vec3::new(-0.135, 1.265, 0.26),
         // The tube rests on the shoulder
-        WeaponKind::MissileLauncher => Vec3::new(-0.185, 1.335, 0.23),
+        WeaponKind::MissileLauncher | WeaponKind::Bazooka => Vec3::new(-0.185, 1.335, 0.23),
         _ => Vec3::new(-0.105, 1.385, 0.285),
     }
 }
@@ -380,6 +397,10 @@ pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
     let center = p.ground + Vec3::new(0.0, 0.9, 0.0);
     if let Some((mesh, m)) = held(p.offhand, s.arms[3]) {
         renderer.submit(mesh, InstanceRaw::new(m, [1.0; 4]), center, CULL_RADIUS);
+    }
+    if let Some([helmet, webbing]) = p.outfit.kit() {
+        renderer.submit(helmet, InstanceRaw::new(s.head, p.tint), center, CULL_RADIUS);
+        renderer.submit(webbing, InstanceRaw::new(s.body, p.tint), center, CULL_RADIUS);
     }
     if textured.is_some() {
         renderer.submit_character(id, &s.palette(), p.tint, center, CULL_RADIUS);
