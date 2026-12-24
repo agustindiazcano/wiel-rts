@@ -105,6 +105,9 @@ impl Editor {
         (self.done, self.undone, self.sources) = (Vec::new(), Vec::new(), Vec::new());
         (self.gesture, self.grab, self.brush, self.selected) = (None, None, None, None);
         (self.active, self.dirty, self.warned, self.keep_old) = (false, false, false, false);
+        if world.city.is_some() {
+            return;
+        }
         let Some(path) = self.dir.as_ref().map(|d| file::path(d, world.map_id)) else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {

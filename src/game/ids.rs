@@ -27,6 +27,8 @@ pub enum MapId {
     WaterLab = 10,
     /// Crossing of Manhattan with an army outpost and hordes of infected.
     WallStreet = 11,
+    /// Large city that is put together by blocks around the player.
+    BigCity = 12,
 }
 
 impl MapId {
@@ -42,7 +44,8 @@ impl MapId {
             Self::Jungle => Self::Antarctica,
             Self::Antarctica => Self::Fortress,
             Self::Fortress => Self::WallStreet,
-            Self::WallStreet | Self::PhysicsLab | Self::WaterLab => Self::EarthOutpost,
+            Self::WallStreet => Self::BigCity,
+            Self::BigCity | Self::PhysicsLab | Self::WaterLab => Self::EarthOutpost,
         }
     }
 
@@ -60,6 +63,7 @@ impl MapId {
             Self::PhysicsLab => "PHYSICS LAB",
             Self::WaterLab => "WATER LAB",
             Self::WallStreet => "WALL STREET",
+            Self::BigCity => "BIG CITY",
         }
     }
 }

@@ -46,6 +46,8 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
         MapId::PhysicsLab => "lab.txt",
         MapId::WaterLab => "waterlab.txt",
         MapId::WallStreet => "wallstreet.txt",
+        // The editor does not open there: its objects are not in a list.
+        MapId::BigCity => "bigcity.txt",
     })
 }
 

@@ -222,7 +222,7 @@ mod tests {
         let mut zombies = ZombieManager::new();
         zombies.to_spawn = 0;
         zombies.lineup(Vec2::new(0.0, 6.0));
-        zombies.update(0.0, Vec2::ZERO, &[], &world, &nav, &mut Vec::new());
+        zombies.update(0.0, Vec2::ZERO, &[], &world, &mut nav, &mut Vec::new());
         let mut drones = Drones::default();
         for _ in 0..MAX_EACH {
             assert!(drones.spawn(DroneKind::Gun, Vec3::ZERO) && drones.spawn(DroneKind::Missile, Vec3::ZERO));

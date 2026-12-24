@@ -10,6 +10,7 @@ use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
 use crate::game::ordnance::Ordnance;
 
+pub mod bigcity;
 mod blackstorm;
 mod carrier;
 pub mod fortress;
@@ -131,6 +132,8 @@ pub struct World {
     fixed: Vec<bool>,
     /// Prop that the editor is moving: drawn without the cached shadows.
     pub held: Option<usize>,
+    /// BIG CITY keeps its buildings and streets here instead of in `props`.
+    pub city: Option<Box<bigcity::City>>,
 }
 
 /// Landing pad of the dropship on LV-426 (ship nose points to -Z, ramp opens toward +Z / the hive).
@@ -156,6 +159,7 @@ impl World {
             MapId::PhysicsLab => lab::generate(),
             MapId::WaterLab => water_lab::generate(),
             MapId::WallStreet => wallstreet::generate(),
+            MapId::BigCity => bigcity::generate(),
         };
         world.fixed = (0..world.props.len()).map(|i| world.is_fixed(i)).collect();
         world
@@ -670,6 +674,7 @@ impl World {
             generated,
             fixed: Vec::new(),
             held: None,
+            city: None,
         };
         world.index_colliders();
         world
@@ -709,6 +714,23 @@ impl World {
         }
     }
 
+    /// Every solid box of the map.
+    pub fn colliders(&self) -> impl Iterator<Item = &Aabb> {
+        self.props.iter().filter_map(|p| p.collider.as_ref()).chain(self.city.iter().flat_map(|c| c.solids()))
+    }
+
+    /// Solid boxes around `p`. Some may come more than once.
+    fn near(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
+        if let Some(city) = &self.city {
+            return city.near(p, radius, f);
+        }
+        self.collider_grid.for_each_in_radius(p, radius, |idx| {
+            if let Some(c) = &self.props[idx].collider {
+                f(c);
+            }
+        });
+    }
+
     /// Whether the ground at `p` can carry somebody on foot, props aside.
     pub fn walkable(&self, p: Vec2) -> bool {
         self.foothold(p, 0.3).distance_squared(p) < 1e-4
@@ -734,14 +756,14 @@ impl World {
         // Two relaxation passes keep corner sliding silky smooth.
         for _ in 0..2 {
             let cur = pos;
-            self.collider_grid.for_each_in_radius(cur, radius, |idx| {
-                if let Some(aabb) = self.props[idx].collider.as_ref().filter(|c| c.max.y > reach) {
-                    pos = aabb.resolve_circle_xz(pos, radius);
+            self.near(cur, radius, |c| {
+                if c.max.y > reach {
+                    pos = c.resolve_circle_xz(pos, radius);
                 }
             });
         }
 
-        let limit = self.arena_half_size - radius;
+        let limit = if self.city.is_some() { self.walk_half } else { self.arena_half_size } - radius;
         pos.x = pos.x.clamp(-limit, limit);
         pos.y = pos.y.clamp(-limit, limit);
         self.foothold(pos, 0.3)
@@ -750,11 +772,9 @@ impl World {
     /// Height of what holds somebody at `p`: the ground, or the top of a prop that ends below `reach`.
     pub fn support(&self, p: Vec2, reach: f32) -> f32 {
         let mut top = terrain_height(p.x, p.y);
-        self.collider_grid.for_each_in_radius(p, 0.0, |idx| {
-            if let Some(c) = &self.props[idx].collider {
-                if c.max.y <= reach && p.x >= c.min.x && p.x <= c.max.x && p.y >= c.min.z && p.y <= c.max.z {
-                    top = top.max(c.max.y);
-                }
+        self.near(p, 0.0, |c| {
+            if c.max.y <= reach && p.x >= c.min.x && p.x <= c.max.x && p.y >= c.min.z && p.y <= c.max.z {
+                top = top.max(c.max.y);
             }
         });
         top
@@ -765,6 +785,9 @@ impl World {
         let end = origin + dir * range;
         let mut best = range;
         let mut surface = None;
+        if let Some(t) = self.city.as_ref().and_then(|c| c.trace(origin, dir, range)) {
+            (best, surface) = (t, Some(Surface::Wall));
+        }
         self.collider_grid.for_each_in_aabb(Vec2::new(origin.x, origin.z), Vec2::new(end.x, end.z), |idx| {
             let prop = &self.props[idx];
             if !prop.blocks_bullets {
@@ -829,12 +852,16 @@ impl World {
     /// Submits terrain and all frustum-culled props to the instanced renderer using precomputed
     /// matrices, then the animated neon signs, siren lamps and their point lights.
     pub fn render(&self, renderer: &mut Renderer, time: f32) {
+        if let Some(city) = &self.city {
+            return city.render(renderer);
+        }
         let identity = InstanceRaw::new(glam::Mat4::IDENTITY, self.terrain_tint);
         let terrain = match self.map_id {
             MapId::EarthOutpost => MeshId::Terrain,
             MapId::AlienHive => MeshId::TerrainAlien,
             MapId::NeonCity => MeshId::TerrainCity,
             MapId::WallStreet => MeshId::TerrainWall,
+            MapId::BigCity => return,
             MapId::Blackstorm => MeshId::TerrainWaste,
             MapId::Refinery => MeshId::TerrainRefinery,
             MapId::Carrier | MapId::Fortress => MeshId::Sea,

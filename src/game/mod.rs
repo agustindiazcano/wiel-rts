@@ -71,7 +71,7 @@ use crate::game::sound::bank::Sfx;
 use crate::game::sound::Soundscape;
 use crate::game::vehicles::{Controls, Vehicles};
 use crate::game::weapons::WeaponKind;
-use crate::game::world::{fortress, refinery, Surface, World};
+use crate::game::world::{bigcity, fortress, refinery, Surface, World};
 
 use crate::game::zombie::{Bite, BulletHit, Prey, ZombieKind, ZombieManager};
 
@@ -156,6 +156,8 @@ pub struct Game {
     /// The player's own soldier in the command view.
     player_selected: bool,
     player_order: Option<Vec2>,
+    /// Where the sandbox makes the player run.
+    pub crossing: Option<Vec2>,
     right_press_pos: Vec2,
     order_marker: Vec3,
     order_marker_timer: f32,
@@ -246,6 +248,7 @@ impl Game {
             select_drag_start: None,
             player_selected: false,
             player_order: None,
+            crossing: None,
             right_press_pos: Vec2::ZERO,
             order_marker: Vec3::ZERO,
             order_marker_timer: 0.0,
@@ -288,6 +291,7 @@ impl Game {
             MapId::PhysicsLab => crate::game::models::GroundProfile::Lab,
             MapId::WaterLab => crate::game::models::GroundProfile::WaterLab,
             MapId::WallStreet => crate::game::models::GroundProfile::WallStreet,
+            MapId::BigCity => crate::game::models::GroundProfile::BigCity,
             _ => crate::game::models::GroundProfile::Rolling,
         });
         let nocturnal = |m: MapId| matches!(m, MapId::NeonCity | MapId::Fortress);
@@ -311,6 +315,7 @@ impl Game {
             MapId::Carrier | MapId::Fortress | MapId::WaterLab => 1400.0,
             // The skyline over the roofs
             MapId::WallStreet => 400.0,
+            MapId::BigCity => 1300.0,
             _ => 220.0,
         };
         self.camera.command_reach = match map {
@@ -406,9 +411,10 @@ impl Game {
         self.world_changed = true;
     }
 
-    /// Stops the battle and opens the map editor. Returns `false` during a cinematic.
+    /// Stops the battle and opens the map editor. Returns `false` during a cinematic and in BIG
+    /// CITY, whose objects come and go and have no fixed number to save their changes under.
     pub fn enter_editor(&mut self) -> bool {
-        if self.cinematic_active() {
+        if self.cinematic_active() || self.world.city.is_some() {
             return false;
         }
         if !self.editor.active {
@@ -532,6 +538,7 @@ impl Game {
         self.camera.cinematic = None;
         self.select_drag_start = None;
         self.player_order = None;
+        self.crossing = None;
         self.order_marker_timer = 0.0;
         if Insertion::serves(self.world.map_id) {
             self.deploy_from_helicopters();
@@ -548,6 +555,13 @@ impl Game {
             for k in 0..8 {
                 self.allies.enlist(k, Vec2::new(6.5 + (k % 4) as f32 * 1.5, -29.0 - (k / 4) as f32 * 1.6), 0.0);
             }
+        }
+        if self.world.map_id == MapId::BigCity {
+            // Nobody attacks yet: the squad starts at a crossing of the center.
+            self.zombies.hold = true;
+            self.player.position = bigcity::START;
+            self.player.yaw = std::f32::consts::PI;
+            self.allies.spawn_platoon(bigcity::START);
         }
         if self.world.map_id == MapId::Fortress {
             self.land_on_beach();
@@ -610,6 +624,7 @@ impl Game {
 
     fn step(&mut self, raw_dt: f32, screen_w: f32, screen_h: f32) {
         let dt = raw_dt.clamp(0.0, 0.05);
+        self.nav.begin_frame();
         self.screen_w = screen_w.max(1.0);
         self.screen_h = screen_h.max(1.0);
 
@@ -652,7 +667,7 @@ impl Game {
                     if self.enter_editor() {
                         self.menu.open = false;
                     } else {
-                        self.menu.warning = "SKIP THE CINEMATIC BEFORE EDITING";
+                        self.menu.warning = if self.world.city.is_some() { "THE EDITOR DOES NOT WORK IN BIG CITY: ITS BLOCKS LOAD AS YOU MOVE" } else { "SKIP THE CINEMATIC BEFORE EDITING" };
                     }
                 }
                 MenuAction::Restart if self.editor.active => self.leave_editor(),
@@ -902,7 +917,7 @@ impl Game {
         let was_airborne = self.player.airborne;
 
         // Player update (movement, aiming, weapons, firing)
-        let drive = self.camera.is_command().then(|| self.drive_player());
+        let drive = if self.camera.is_command() { Some(self.drive_player()) } else { self.run_across(dt) };
         let aim = if self.camera.is_fps() || drive.is_some() { None } else { self.cursor_aim() };
         let shot = if self.vehicles.driving.is_some() { None } else { self.player.update(dt, &self.input, &self.camera, &self.world, aim, drive) };
         self.input.left_down = saved_left.0;
@@ -1025,7 +1040,7 @@ impl Game {
         if self.zombies.alive_count() > 0 {
             self.nav.update_prey(dt, self.prey.iter().map(|p| p.pos));
         }
-        self.zombies.update(dt, self.player.position, &self.prey, &self.world, &self.nav, &mut self.bites);
+        self.zombies.update(dt, self.player.position, &self.prey, &self.world, &mut self.nav, &mut self.bites);
         for i in 0..self.zombies.shots.len() {
             let s = self.zombies.shots[i];
             self.effects.spawn_enemy_tracer(s.muzzle, s.end);
@@ -1138,11 +1153,15 @@ impl Game {
         };
         let muzzle_intensity = (self.muzzle_light_timer / 0.085).clamp(0.0, 1.0);
 
+        let push = self.haze_push();
+        if let Some(city) = &mut self.world.city {
+            let night = self.menu.time_of_day == TimeOfDay::Night;
+            self.world_changed |= city.stream(&bigcity::View { eye, focus: target, player: self.player.position, push, frustum, night });
+        }
         if std::mem::take(&mut self.world_changed) | std::mem::take(&mut self.editor.redraw) {
             renderer.invalidate_static_shadows();
         }
         let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space(), self.assault.view(), self.lab.sea());
-        let push = self.haze_push();
         look.lighting.fog_start += push;
         look.lighting.fog_end += push;
         renderer.begin_frame(
@@ -1653,7 +1672,8 @@ impl Game {
         }
         self.zoom = self.zoom.clamp(CHASE_ZOOM.0, CHASE_ZOOM.1);
         let (mut goal, mut limit) = (self.zoom, f32::MAX);
-        if self.camera.pitch < LOW_VIEW && self.vehicles.driving.is_none() {
+        // Between the buildings of BIG CITY the walls are in the way from any height.
+        if (self.camera.pitch < LOW_VIEW || self.world.city.is_some()) && self.vehicles.driving.is_none() {
             // The wheel still counts, on a shorter scale.
             goal += (goal.min(4.0 + 0.15 * goal) - goal) * up;
             let sin = self.camera.pitch.sin();
@@ -1812,6 +1832,25 @@ impl Game {
             self.zoom_to = None;
             self.tracking = false;
         }
+    }
+
+    /// What the last frame spent on the blocks of BIG CITY.
+    pub fn loading(&self) -> bigcity::Loading {
+        self.world.city.as_ref().map_or(Default::default(), |c| c.loading)
+    }
+
+    /// Sandbox: the player runs to a point on foot, through the streets, with the camera behind.
+    fn run_across(&mut self, dt: f32) -> Option<Drive> {
+        let goal = self.crossing?;
+        if self.player.position.distance(goal) < 1.5 {
+            self.crossing = None;
+            println!("[console] crossed: at ({:.1},{:.1})", goal.x, goal.y);
+            return None;
+        }
+        let dir = self.nav.steer(self.player.position, goal);
+        self.player.stamina = self.player.max_stamina;
+        self.camera.chase(self.player.yaw, dt);
+        Some(Drive { dir, run: true, aim: None, fire: false })
     }
 
     /// In the command view the player's soldier walks to its order and fires at what it sees.
@@ -2469,6 +2508,74 @@ mod editor_tests {
             assert!(!game.camera.is_command() && !game.cinematic_active());
             assert_eq!(game.cut_off_entries(), 0, "{map:?}");
         }
+    }
+
+    fn big_city() -> Game {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::BigCity);
+        game
+    }
+
+    /// Nobody may be inside a wall, under the ground or out of the city.
+    fn everybody_is_in_place(game: &Game) {
+        let all = game.allies.allies.iter().map(|a| a.pos).chain([game.player.position]).chain((0..game.zombies.alive_count() as usize).map(|i| game.zombies.position(i)));
+        for p in all {
+            assert!(p.is_finite() && p.abs().max_element() <= game.world.walk_half, "out of the city at {p}");
+            assert!(game.world.resolve_circle(p, 0.1).distance(p) < 0.1, "inside a wall at {p}");
+        }
+    }
+
+    #[test]
+    fn a_squad_crosses_the_big_city_without_the_player() {
+        let mut game = big_city();
+        assert!(game.allies.allies.len() > 4 && game.zombies.alive_count() == 0);
+        game.allies.select_all();
+        // The player stays: the way goes far out of what is loaded around it
+        let goal = Vec2::new(-352.0, -330.0);
+        game.allies.command_move_selected(game.world.resolve_circle(goal, 0.5));
+        let mut steps = 0;
+        while game.allies.allies.iter().any(|a| a.pos.distance(goal) > 14.0) {
+            game.step(0.05, 1280.0, 720.0);
+            steps += 1;
+            if steps % 20 == 0 {
+                everybody_is_in_place(&game);
+            }
+            let late = || game.allies.allies.iter().map(|a| a.pos).filter(|p| p.distance(goal) > 14.0).collect::<Vec<_>>();
+            assert!(steps < 6000, "still on the way: {:?}", late());
+        }
+        println!("{:.0} s", steps as f32 * 0.05);
+    }
+
+    #[test]
+    fn hostiles_reach_the_player_anywhere_in_the_big_city() {
+        for at in [Vec2::new(32.0, 96.0), Vec2::new(-352.0, -330.0), Vec2::new(300.0, 390.0)] {
+            let mut game = big_city();
+            game.god_mode = true;
+            game.allies.reset();
+            game.player.position = game.world.resolve_circle(at, 0.42);
+            game.zombies.debug_spawn(30, &game.world, game.player.position);
+            let mut close = 0;
+            for k in 0..1400 {
+                game.step(0.05, 1280.0, 720.0);
+                if k % 20 == 0 {
+                    everybody_is_in_place(&game);
+                }
+                close = (0..game.zombies.alive_count() as usize).filter(|&i| game.zombies.position(i).distance(game.player.position) < 9.0).count();
+                if close == game.zombies.alive_count() as usize {
+                    break;
+                }
+            }
+            assert!(close as u32 == game.zombies.alive_count(), "{close} of {} got to {at}", game.zombies.alive_count());
+        }
+    }
+
+    #[test]
+    fn the_editor_stays_closed_in_the_big_city() {
+        let mut game = big_city();
+        assert!(!game.enter_editor() && !game.editor.active);
+        game.menu.open = true;
+        game.switch_map(MapId::EarthOutpost);
+        assert!(game.enter_editor());
     }
 
     #[test]

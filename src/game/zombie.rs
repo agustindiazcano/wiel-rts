@@ -194,6 +194,9 @@ pub struct ZombieManager {
 
     pub map_id: MapId,
     pub grid: SpatialGrid,
+    /// Middle of the grid: it moves with the player in BIG CITY and stays at 0 elsewhere.
+    grid_at: Vec2,
+    roams: bool,
     /// Set when entries were added or removed outside `update`'s own rebuild.
     grid_stale: bool,
     pub wave: u32,
@@ -248,6 +251,8 @@ impl ZombieManager {
 
             map_id: MapId::EarthOutpost,
             grid: SpatialGrid::new(2.5),
+            grid_at: Vec2::ZERO,
+            roams: false,
             grid_stale: true,
             wave: 0,
             kills: 0,
@@ -265,7 +270,9 @@ impl ZombieManager {
 
     pub fn set_map(&mut self, world: &World) {
         self.map_id = world.map_id;
-        self.grid = SpatialGrid::new(cell_for(world.arena_half_size, 2.5));
+        self.roams = world.city.is_some();
+        self.grid_at = Vec2::ZERO;
+        self.grid = SpatialGrid::new(if self.roams { 2.5 } else { cell_for(world.arena_half_size, 2.5) });
         self.reset();
     }
 
@@ -418,6 +425,10 @@ impl ZombieManager {
             // The first wave comes out of the containers; later ones also over the crater rim.
             let n = if self.wave == 1 { crate::game::world::refinery::BREACHES } else { world.spawn_points.len() };
             world.spawn_points[rng.gen_range(0..n)] + Vec2::new(rng.gen_range(-0.7..0.7), rng.gen_range(-0.7..0.7))
+        } else if self.roams {
+            // A couple of blocks away, wherever the player is, on the nearest street
+            let away = Vec2::from_angle(rng.gen_range(0.0..std::f32::consts::TAU)) * rng.gen_range(45.0..70.0);
+            crate::game::world::bigcity::to_street(player_pos + away) + Vec2::new(rng.gen_range(-2.0..2.0), rng.gen_range(-2.0..2.0))
         } else if world.spawn_points.is_empty() {
             let angle = rng.gen_range(0.0..std::f32::consts::TAU);
             let dist = world.arena_half_size * rng.gen_range(0.77..0.93);
@@ -573,7 +584,7 @@ impl ZombieManager {
                 }
             }
             MapId::Fortress => ZombieKind::Soldier,
-            MapId::EarthOutpost | MapId::WallStreet | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab => match self.wave {
+            MapId::EarthOutpost | MapId::WallStreet | MapId::BigCity | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab => match self.wave {
                 1 => ZombieKind::Shambler,
                 2 => {
                     if rng.gen_bool(0.28) {
@@ -677,7 +688,7 @@ impl ZombieManager {
         self.grid.clear();
         for i in 0..self.death_timer.len() {
             if self.death_timer[i] < 0.0 {
-                self.grid.insert(i, Vec2::new(self.pos_x[i], self.pos_z[i]));
+                self.grid.insert(i, Vec2::new(self.pos_x[i], self.pos_z[i]) - self.grid_at);
             }
         }
         self.grid.finalize();
@@ -692,7 +703,7 @@ impl ZombieManager {
         player_pos: Vec2,
         prey: &[Prey],
         world: &World,
-        nav: &Nav,
+        nav: &mut Nav,
         bites: &mut Vec<Bite>,
     ) {
         self.last_attack = None;
@@ -729,6 +740,10 @@ impl ZombieManager {
 
         // The grid from the end of the previous tick stays valid unless zombies were added since.
         // Zombies killed since then are skipped by their `death_timer`.
+        if self.roams && self.grid_at.distance_squared(player_pos) > 16.0 * 16.0 {
+            self.grid_at = player_pos;
+            self.grid_stale = true;
+        }
         if self.grid_stale {
             self.rebuild_grid();
         }
@@ -769,7 +784,7 @@ impl ZombieManager {
             let sep_radius = radius * 2.35;
             let mut sep_x = 0.0_f32;
             let mut sep_z = 0.0_f32;
-            self.grid.for_each_in_radius(pos, sep_radius, |j| {
+            self.grid.for_each_in_radius(pos - self.grid_at, sep_radius, |j| {
                 if j == i || j >= len || self.death_timer[j] >= 0.0 {
                     return;
                 }
@@ -916,7 +931,7 @@ impl ZombieManager {
                 break;
             }
             let p = origin + dir * s;
-            self.grid.for_each_in_radius(Vec2::new(p.x, p.z), REACH, |i| {
+            self.grid.for_each_in_radius(Vec2::new(p.x, p.z) - self.grid_at, REACH, |i| {
                 if i >= len || self.death_timer[i] >= 0.0 {
                     return;
                 }
@@ -1033,7 +1048,7 @@ impl ZombieManager {
         let center = origin + fwd * (range * 0.5);
         let len = self.death_timer.len();
         let range_sq = range * range;
-        self.grid.for_each_in_radius(center, range * 0.65 + 1.5, |idx| {
+        self.grid.for_each_in_radius(center - self.grid_at, range * 0.65 + 1.5, |idx| {
             if idx >= len || self.death_timer[idx] >= 0.0 {
                 return;
             }
@@ -1102,7 +1117,7 @@ impl ZombieManager {
         let len = self.death_timer.len();
         let mut best_dist_sq = max_range * max_range;
         let mut best = None;
-        self.grid.for_each_in_radius(pos, max_range, |idx| {
+        self.grid.for_each_in_radius(pos - self.grid_at, max_range, |idx| {
             if idx >= len || self.death_timer[idx] >= 0.0 {
                 return;
             }
@@ -1266,13 +1281,13 @@ mod tests {
     fn grid_follows_spawns_kills_and_removals() {
         let world = World::generate(MapId::EarthOutpost);
         let player = Vec2::ZERO;
-        let (nav, mut bites) = (Nav::new(&world), Vec::new());
+        let (mut nav, mut bites) = (Nav::new(&world), Vec::new());
         let prey = [Prey { pos: player, radius: 0.5, exposure: 1.0 }];
         let mut mgr = ZombieManager::new();
         mgr.to_spawn = 0;
         mgr.debug_spawn(60, &world, player);
         assert!(mgr.grid_stale);
-        mgr.update(0.016, player, &prey, &world, &nav, &mut bites);
+        mgr.update(0.016, player, &prey, &world, &mut nav, &mut bites);
         assert!(!mgr.grid_stale);
         assert_grid_matches(&mgr);
 
@@ -1282,14 +1297,14 @@ mod tests {
 
         // Run past the corpse lifetime so the dead are swap-removed.
         for _ in 0..200 {
-            mgr.update(0.016, player, &prey, &world, &nav, &mut bites);
+            mgr.update(0.016, player, &prey, &world, &mut nav, &mut bites);
             assert_grid_matches(&mgr);
         }
         assert_eq!(mgr.death_timer.len() as u32, mgr.alive_count());
 
         mgr.reset();
         mgr.to_spawn = 0;
-        mgr.update(0.016, player, &prey, &world, &nav, &mut bites);
+        mgr.update(0.016, player, &prey, &world, &mut nav, &mut bites);
         assert_grid_matches(&mgr);
     }
 
@@ -1297,7 +1312,7 @@ mod tests {
     fn a_blow_throws_back_and_leaves_them_reeling() {
         let world = World::generate(MapId::EarthOutpost);
         let player = Vec2::ZERO;
-        let (nav, mut bites, mut hits) = (Nav::new(&world), Vec::new(), Vec::new());
+        let (mut nav, mut bites, mut hits) = (Nav::new(&world), Vec::new(), Vec::new());
         let prey = [Prey { pos: player, radius: 0.5, exposure: 1.0 }];
         let mut mgr = ZombieManager::new();
         mgr.to_spawn = 0;
@@ -1309,13 +1324,13 @@ mod tests {
         mgr.shove(player, Vec2::Y, 1.7, 10.0, &mut hits);
         assert!(hits.len() == 1 && !hits[0].killed);
         for _ in 0..30 {
-            mgr.update(1.0 / 60.0, player, &prey, &world, &nav, &mut bites);
+            mgr.update(1.0 / 60.0, player, &prey, &world, &mut nav, &mut bites);
             assert!(bites.is_empty(), "bites while reeling");
         }
         let far = mgr.position(0).y;
         assert!(far > 2.2, "pushed to {far}");
         for _ in 0..120 {
-            mgr.update(1.0 / 60.0, player, &prey, &world, &nav, &mut bites);
+            mgr.update(1.0 / 60.0, player, &prey, &world, &mut nav, &mut bites);
         }
         assert!(mgr.position(0).y < far, "never comes back");
     }

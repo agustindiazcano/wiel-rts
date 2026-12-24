@@ -141,6 +141,42 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
                 flashlight: 1.0,
             },
         },
+        // Clear air: the skyline has to show from one end to the other.
+        MapId::BigCity => match time_of_day {
+            TimeOfDay::Day => Lighting {
+                sun_dir: Vec3::new(0.46, 0.68, -0.57).normalize(),
+                sun_color: [1.30, 1.14, 0.90],
+                ambient: 0.62,
+                sky_color: [0.46, 0.55, 0.68],
+                ground_color: [0.21, 0.20, 0.18],
+                fog_color: [0.47, 0.54, 0.62],
+                fog_start: 140.0,
+                fog_end: 1250.0,
+                flashlight: 0.0,
+            },
+            TimeOfDay::Sunset => Lighting {
+                sun_dir: Vec3::new(0.60, 0.34, -0.72).normalize(),
+                sun_color: [1.50, 0.82, 0.42],
+                ambient: 0.36,
+                sky_color: [0.42, 0.38, 0.46],
+                ground_color: [0.17, 0.13, 0.11],
+                fog_color: [0.52, 0.37, 0.30],
+                fog_start: 120.0,
+                fog_end: 1100.0,
+                flashlight: 0.4,
+            },
+            TimeOfDay::Night => Lighting {
+                sun_dir: Vec3::new(0.40, 0.76, -0.50).normalize(),
+                sun_color: [0.24, 0.30, 0.44],
+                ambient: 0.28,
+                sky_color: [0.15, 0.19, 0.28],
+                ground_color: [0.07, 0.07, 0.08],
+                fog_color: [0.050, 0.060, 0.086],
+                fog_start: 90.0,
+                fog_end: 950.0,
+                flashlight: 1.0,
+            },
+        },
         // Clear pre-strike sky; `look` blends toward `storm_preset()`.
         MapId::Blackstorm => Lighting {
             sun_dir: Vec3::new(0.30, 0.80, 0.52).normalize(),
