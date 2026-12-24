@@ -3,6 +3,8 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
 ## Completed
+- [x] **Buildings of BIG CITY** (`highrise.rs`, `world/bigcity/inside.rs`, `models/rooms.rs`): soldiers on the flat roofs, insides made from a seed only while the player is there, stairs, lifts and doors to the roof.
+- [x] **Windows with rooms** (`models/panes.rs`): the game marks the glass. They show with the engine branch `feat/window-rooms`; with v0.1.5 the glass looks as before.
 - [x] Enable CPU Assist on every map and both labs with static geometry support in Wiel Engine v0.1.5.
 - [x] Measure CPU Assist on two moving routes with active simulation. Reduce duplicate wall projection and sphere tests in the engine. See [live results](docs/CPU_ASSIST.md).
 - [x] **Experimental CPU Assist** in both BIG CITY variants with Wiel Engine v0.1.4. The standard build includes the menu and console controls. OFF by default.
@@ -71,6 +73,9 @@
 - [x] **Everything in English**: in-game text and documentation translated; rule in `AGENTS.md`.
 
 ## Pending (Next Iteration)
+- [ ] 🔴 **Publish the engine with the window rooms** (branch `feat/window-rooms` of `wiel-engine`, not pushed) as v0.1.6 and update `tag` in `Cargo.toml`. Until then the windows are flat.
+- [ ] 🔴 **Buildings of BIG CITY to the author's taste**: try by hand the doors, lifts, third-person camera in the halls and the time that soldiers take to climb.
+- [ ] 🟡 **Enemies in the buildings of BIG CITY**: they do not go in or climb. Orders to a floor or a window do not exist there either.
 - [ ] Profile city panel selection and the effect of AUTO on frame pacing across adapters before considering wider support.
 - [ ] 🔴 **Build and look at the English texts**: they were changed on a PC without Rust, so `cargo check`, `cargo test` and the tours still have to be run. Look at the HUD of vehicles and construction, and the signs of TOWN (`sandbox/town_tour.txt`).
 - [ ] 🔴 **OMAHA BEACH to the author's taste**: try by hand the difficulty, pace of the cinematic, prices and damage of the 1944 weapons.
