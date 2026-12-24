@@ -21,6 +21,7 @@ mod lab;
 mod water_lab;
 mod city;
 mod wallstreet;
+pub mod normandy;
 mod edit;
 pub mod hull;
 pub mod refinery;
@@ -176,6 +177,7 @@ impl World {
             MapId::Antarctica => antarctica::generate(),
             MapId::Jungle => jungle::generate(),
             MapId::Fortress => fortress::generate(),
+            MapId::Normandy => normandy::generate(),
             MapId::PhysicsLab => lab::generate(),
             MapId::WaterLab => water_lab::generate(),
             MapId::WallStreet => wallstreet::generate(),
@@ -831,6 +833,7 @@ impl World {
         match self.map_id {
             MapId::Carrier => crate::game::models::carrier::footing(p, margin),
             MapId::Fortress => crate::game::models::fortress::footing(p, margin),
+            MapId::Normandy => crate::game::models::normandy::footing(p, margin),
             MapId::WaterLab => crate::game::models::water_lab::footing(p, margin),
             _ => p,
         }
@@ -954,7 +957,7 @@ impl World {
             MapId::BigCity => return,
             MapId::Blackstorm => MeshId::TerrainWaste,
             MapId::Refinery => MeshId::TerrainRefinery,
-            MapId::Carrier | MapId::Fortress => MeshId::Sea,
+            MapId::Carrier | MapId::Fortress | MapId::Normandy => MeshId::Sea,
             MapId::Antarctica => MeshId::TerrainIce,
             MapId::Jungle => MeshId::TerrainJungle,
             MapId::PhysicsLab => MeshId::TerrainLab,

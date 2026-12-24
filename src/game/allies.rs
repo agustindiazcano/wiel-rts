@@ -19,6 +19,8 @@ const ALLY_MAX_HP: f32 = 90.0;
 const ALLY_SPAWN_OFFSET: f32 = 3.2;
 const ALLY_ACQUIRE_RANGE: f32 = 26.0;
 const ALLY_SHOT_RANGE: f32 = 40.0;
+/// Both on the open beach of 1944.
+const ALLY_BEACH_RANGE: f32 = 78.0;
 /// Share of the weapon's damage: a squad fires many bullets.
 const ALLY_DAMAGE: f32 = 0.55;
 /// Aim error in radians of the first bullet of a burst, and how much each bullet adds.
@@ -282,6 +284,8 @@ pub struct AllyManager {
     /// Where somebody began to reload, until it is heard.
     pub reloads: Vec<Vec2>,
     spawn_counter: u32,
+    /// The squad wears and carries what it would in 1944, and sees further over the open beach.
+    pub of_1944: bool,
 }
 
 impl Default for AllyManager {
@@ -299,6 +303,7 @@ impl AllyManager {
             strikes: Vec::with_capacity(32),
             reloads: Vec::with_capacity(64),
             spawn_counter: 0,
+            of_1944: false,
         }
     }
 
@@ -325,6 +330,22 @@ impl AllyManager {
 
         self.allies.push(Ally::new(role, pos, away.x.atan2(away.y), angle));
         self.velocities.push(Vec2::ZERO);
+        self.refit();
+    }
+
+    /// Weapon and uniform of 1944 for the last one, if that is the time of the map.
+    fn refit(&mut self) {
+        let k = self.spawn_counter;
+        if let Some(a) = self.allies.last_mut().filter(|_| self.of_1944) {
+            a.weapon = match a.role {
+                Role::Rifleman if k % 5 == 4 => WeaponKind::Springfield,
+                Role::Rifleman => WeaponKind::Garand,
+                Role::Smg => WeaponKind::Thompson,
+                Role::Gunner => WeaponKind::Bar,
+                Role::Medic => WeaponKind::CarbineM1,
+            };
+            (a.ammo, a.outfit) = (a.weapon.stats().mag, Outfit::Gi);
+        }
     }
 
     /// Spawns a platoon of ten in two ranks per side in front of `origin`.
@@ -343,6 +364,7 @@ impl AllyManager {
         self.spawn_counter = self.spawn_counter.wrapping_add(1);
         self.allies.push(Ally::new(ROLES[k % ROLES.len()], pos, yaw, angle));
         self.velocities.push(Vec2::ZERO);
+        self.refit();
     }
 
     /// Spawns a 4-soldier Colonial Marine squad in a crisp tactical arc in front of the Dropship ramp.
@@ -801,7 +823,7 @@ impl AllyManager {
 
             // Target nearest living zombie within 26m.
             // A medic at work only defends against what is on top of them.
-            let range = if treating { 7.0 } else { ALLY_ACQUIRE_RANGE };
+            let range = if treating { 7.0 } else if self.of_1944 { ALLY_BEACH_RANGE } else { ALLY_ACQUIRE_RANGE };
             let target = zombies.find_nearest_alive(ally.pos, range);
             ally.quiet = if target.is_some() { 0.0 } else { ally.quiet + dt };
             if let Some(target) = target {
@@ -828,12 +850,21 @@ impl AllyManager {
                         let stats = ally.weapon.stats();
                         let (rounds, pause) = ally.weapon.burst();
                         let zone = if rng.gen_bool(0.1) { Zone::Head } else { Zone::Torso };
-                        let to = zombies.aim_point(target, zone) - muzzle;
-                        let dist = to.length().max(0.01);
-                        let dir = to / dist;
+                        let toward = |zone| {
+                            let to = zombies.aim_point(target, zone) - muzzle;
+                            let dist = to.length().max(0.01);
+                            (to / dist, dist)
+                        };
+                        let walled = |(dir, dist): (Vec3, f32)| matches!(world.trace(muzzle, dir, dist - 0.6), Some((_, Surface::Wall)));
+                        let mut line = toward(zone);
+                        // Behind an embrasure only the head shows.
+                        if self.of_1944 && walled(line) {
+                            line = toward(Zone::Head);
+                        }
+                        let (dir, _) = line;
 
                         // Do not fire into walls.
-                        if !matches!(world.trace(muzzle, dir, dist - 0.6), Some((_, Surface::Wall))) {
+                        if !walled(line) {
                             if ally.burst == 0 {
                                 ally.burst = rng.gen_range(rounds.div_ceil(2)..=rounds + 1);
                             }
@@ -846,7 +877,7 @@ impl AllyManager {
                             out_shots.push(AllyShot {
                                 muzzle,
                                 dir,
-                                range: stats.range.min(ALLY_SHOT_RANGE),
+                                range: stats.range.min(if self.of_1944 { ALLY_BEACH_RANGE + 12.0 } else { ALLY_SHOT_RANGE }),
                                 damage: stats.damage * ALLY_DAMAGE,
                                 weapon: ally.weapon,
                             });

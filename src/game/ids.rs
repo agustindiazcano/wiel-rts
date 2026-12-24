@@ -29,6 +29,8 @@ pub enum MapId {
     WallStreet = 11,
     /// Large city that is put together by blocks around the player.
     BigCity = 12,
+    /// Landing of 6 June 1944, with the Allies.
+    Normandy = 13,
 }
 
 impl MapId {
@@ -43,7 +45,8 @@ impl MapId {
             Self::Carrier => Self::Jungle,
             Self::Jungle => Self::Antarctica,
             Self::Antarctica => Self::Fortress,
-            Self::Fortress => Self::WallStreet,
+            Self::Fortress => Self::Normandy,
+            Self::Normandy => Self::WallStreet,
             Self::WallStreet => Self::BigCity,
             Self::BigCity | Self::PhysicsLab | Self::WaterLab => Self::EarthOutpost,
         }
@@ -64,6 +67,7 @@ impl MapId {
             Self::WaterLab => "WATER LAB",
             Self::WallStreet => "WALL STREET",
             Self::BigCity => "BIG CITY",
+            Self::Normandy => "OMAHA BEACH",
         }
     }
 }
@@ -320,7 +324,37 @@ pub enum MeshId {
     CivicHand = 226,
     CivicThigh = 227,
     CivicShin = 228,
-    COUNT = 229,
+    // Small arms, helmets and webbing of 1944.
+    WeaponColt = 229,
+    WeaponThompson = 230,
+    WeaponGarand = 231,
+    WeaponCarbineM1 = 232,
+    WeaponBar = 233,
+    WeaponTrenchGun = 234,
+    WeaponBazooka = 235,
+    WeaponMg42 = 236,
+    WeaponSpringfield = 237,
+    WeaponKar98 = 238,
+    WeaponKar98Scope = 239,
+    WeaponMp40 = 240,
+    WeaponLuger = 241,
+    HelmetM1 = 242,
+    HelmetStahl = 243,
+    KitGi = 244,
+    KitWehrmacht = 245,
+    // OMAHA BEACH.
+    TerrainNormandy = 246,
+    Higgins = 247,
+    HigginsRamp = 248,
+    BoatLoad = 249,
+    Pillbox = 250,
+    Casemate = 251,
+    Gun88 = 252,
+    BelgianGate = 253,
+    MinedStake = 254,
+    Destroyer = 255,
+    Balloon = 256,
+    COUNT = 257,
 }
 
 impl MeshId {

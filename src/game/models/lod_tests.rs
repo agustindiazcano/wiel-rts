@@ -50,7 +50,7 @@ fn creature_triangles_stay_within_one_part() {
 #[test]
 fn terrain_chunk_borders_survive_every_level() {
     let meshes = build_all_meshes();
-    for id in [MeshId::Terrain, MeshId::TerrainAlien, MeshId::TerrainWaste, MeshId::TerrainRefinery, MeshId::TerrainJungle, MeshId::TerrainIce, MeshId::FortressIsle] {
+    for id in [MeshId::Terrain, MeshId::TerrainAlien, MeshId::TerrainWaste, MeshId::TerrainRefinery, MeshId::TerrainJungle, MeshId::TerrainIce, MeshId::FortressIsle, MeshId::TerrainNormandy] {
         let m = &meshes[id as usize];
         assert_eq!(m.chunks.len(), CHUNKS * CHUNKS);
         for chunk in &m.chunks {

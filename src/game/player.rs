@@ -283,7 +283,8 @@ impl Player {
     fn own_weapon(&self) -> WeaponKind {
         use WeaponKind::*;
         let bullets = |w: WeaponKind| w.stats().round.is_none() && !w.stats().is_flame;
-        let best = [M249, AssaultRifle, Smg, Shotgun, Sniper, Revolver, Pistol].into_iter().find(|&w| self.inventory.is_owned(w)).unwrap_or(Pistol);
+        let best = [M249, AssaultRifle, Smg, Shotgun, Sniper, Revolver, Pistol, Mg42, Bar, Garand, Thompson, CarbineM1, Springfield, TrenchGun, Kar98, Mp40, Colt];
+        let best = best.into_iter().find(|&w| self.inventory.is_owned(w)).unwrap_or(Pistol);
         if bullets(self.inventory.active) { self.inventory.active } else { best }
     }
 
@@ -300,9 +301,7 @@ impl Player {
         let took = std::mem::replace(a, left);
 
         let mut kit = took.kit.unwrap_or_else(|| {
-            let mut inventory = Inventory::new();
-            inventory.unlock_and_equip(took.weapon);
-            Kit { inventory, grenades: Self::START_GRENADES, role: Some(took.role) }
+            Kit { inventory: Inventory::with(took.weapon), grenades: Self::START_GRENADES, role: Some(took.role) }
         });
         kit.inventory.ammo[took.weapon.index()] = took.ammo;
         (self.position, self.yaw, self.hp, self.max_hp, self.outfit) = (took.pos, took.yaw, took.hp, took.max_hp, took.outfit);
@@ -318,6 +317,17 @@ impl Player {
         self.stance = took.stance;
         self.light = took.light.then_some(true);
         (self.crouch, self.prone, self.height) = (took.crouch, took.prone, 0.0);
+    }
+
+    /// Uniform and weapons to start with on `map`.
+    pub fn dress(&mut self, map: MapId) {
+        if map == MapId::Normandy {
+            self.outfit = Outfit::Gi;
+            self.inventory = Inventory::with(WeaponKind::Garand);
+            self.equip_weapon(WeaponKind::Garand);
+        } else if self.outfit == Outfit::Gi {
+            self.outfit = Outfit::Officer;
+        }
     }
 
     pub fn world_pos(&self) -> Vec3 {
@@ -623,7 +633,7 @@ impl Player {
         self.zoom += (self.far_zoom as u32 as f32 - self.zoom) * (1.0 - (-14.0 * dt).exp());
 
         // Quick-equip weapons with Digit1..Digit9 and Digit0
-        const WEAPON_KEYS: [KeyCode; WeaponKind::COUNT] = [
+        const WEAPON_KEYS: [KeyCode; WeaponKind::SLOTS] = [
             KeyCode::Digit1,
             KeyCode::Digit2,
             KeyCode::Digit3,
@@ -637,7 +647,12 @@ impl Player {
         ];
         for (i, &key) in WEAPON_KEYS.iter().enumerate() {
             if input.is_key_just_pressed(key) {
-                self.equip_weapon(WeaponKind::ALL[i]);
+                let w = WeaponKind::arsenal(world.map_id)[i];
+                // Again on the same key: the captured one.
+                match w.captured().filter(|c| self.inventory.is_owned(*c) && (self.inventory.active == w || !self.inventory.is_owned(w))) {
+                    Some(c) => self.equip_weapon(c),
+                    None => self.equip_weapon(w),
+                };
             }
         }
 
@@ -883,9 +898,9 @@ impl Player {
             let hip = 1.0 - 0.85 * self.sights;
             let dip = (self.reload_progress() * std::f32::consts::PI).sin().max(0.0);
             let base = match weapon {
-                WeaponKind::Pistol | WeaponKind::Revolver => Vec3::new(-0.105, -0.155, 0.42),
-                WeaponKind::Flamethrower | WeaponKind::M249 => Vec3::new(-0.150, -0.225, 0.34),
-                WeaponKind::MissileLauncher => Vec3::new(-0.200, -0.300, 0.36),
+                w if w.is_handgun() => Vec3::new(-0.105, -0.155, 0.42),
+                WeaponKind::Flamethrower | WeaponKind::M249 | WeaponKind::Bar | WeaponKind::Mg42 => Vec3::new(-0.150, -0.225, 0.34),
+                WeaponKind::MissileLauncher | WeaponKind::Bazooka => Vec3::new(-0.200, -0.300, 0.36),
                 _ => Vec3::new(-0.125, -0.190, 0.34),
             };
             let sight_y = if self.outfit.weapon(weapon) == MeshId::WeaponCarbine { 0.139 } else { weapon.sight_height() };

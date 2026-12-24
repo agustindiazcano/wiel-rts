@@ -65,6 +65,9 @@ pub enum CharacterId {
     Worker,
     /// The marine with an olive drab uniform, made at start-up.
     Garrison,
+    /// The same in the colors of 1944.
+    Gi,
+    Wehrmacht,
 }
 
 impl From<CharacterId> for CharacterIndex {
@@ -85,8 +88,21 @@ macro_rules! character {
 const CHARACTERS: [CharacterFiles; 5] =
     [character!("officer"), character!("marine"), character!("scientist_m"), character!("scientist_f"), character!("worker")];
 
-/// Olive drab instead of camouflage; skin keeps its color.
-fn olive([r, g, b]: [f32; 3]) -> [f32; 3] {
+/// Olive drab instead of camouflage.
+fn olive(c: [f32; 3]) -> [f32; 3] {
+    dyed(c, [1.02, 1.03, 0.66])
+}
+
+fn khaki(c: [f32; 3]) -> [f32; 3] {
+    dyed(c, [1.16, 1.03, 0.68])
+}
+
+fn field_gray(c: [f32; 3]) -> [f32; 3] {
+    dyed(c, [0.80, 0.90, 0.80])
+}
+
+/// Cloth of one color; skin keeps its own.
+fn dyed([r, g, b]: [f32; 3], cloth: [f32; 3]) -> [f32; 3] {
     let (hi, lo) = (r.max(g).max(b), r.min(g).min(b));
     let saturation = (hi - lo) / hi.max(1e-3);
     if r > g && g > b && (0.28..0.75).contains(&saturation) && hi > 0.22 && (g - b) < (r - b) * 0.72 {
@@ -94,15 +110,15 @@ fn olive([r, g, b]: [f32; 3]) -> [f32; 3] {
     }
     // Little contrast is left, so the camouflage reads as plain worn cloth.
     let l = 0.22 + 0.26 * (0.30 * r + 0.59 * g + 0.11 * b);
-    [l * 1.02, l * 1.03, l * 0.66]
+    cloth.map(|c| l * c)
 }
 
 fn characters() -> &'static [CharacterFiles] {
     static ALL: std::sync::OnceLock<Vec<CharacterFiles>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
         let marine = CHARACTERS[CharacterId::Marine as usize];
-        let garrison = CharacterFiles { textures: Vec::leak(marine.recolored(olive)), ..marine };
-        CHARACTERS.into_iter().chain([garrison]).collect()
+        let [garrison, gi, wehrmacht] = [olive as fn([f32; 3]) -> [f32; 3], khaki, field_gray].map(|dye| CharacterFiles { textures: Vec::leak(marine.recolored(dye)), ..marine });
+        CHARACTERS.into_iter().chain([garrison, gi, wehrmacht]).collect()
     })
 }
 

@@ -5,6 +5,7 @@ use wiel_engine::font::{draw_text, draw_text_centered, measure_width};
 use wiel_engine::input::InputState;
 use wiel_engine::renderer::Renderer;
 use crate::game::allies::Role;
+use crate::game::ids::MapId;
 use crate::game::drones::{DroneKind, MAX_EACH};
 use crate::game::gear::GOGGLES;
 use crate::game::player::Player;
@@ -14,6 +15,10 @@ pub const XP_COST: u32 = 80;
 pub const XP_AMOUNT: u32 = 100;
 pub const MEDKIT_COST: u32 = 60;
 pub const GRENADES_COST: u32 = 60;
+pub const BARRAGE_COST: u32 = 260;
+pub const SMOKE_COST: u32 = 90;
+/// Sold on OMAHA BEACH in place of the goggles.
+const CAPTURED: [WeaponKind; 2] = [WeaponKind::Kar98, WeaponKind::Mp40];
 
 pub fn drone_cost(kind: DroneKind) -> u32 {
     match kind {
@@ -24,7 +29,7 @@ pub fn drone_cost(kind: DroneKind) -> u32 {
 
 /// Left column: weapons and goggles. Right column: soldiers, drones and support.
 const ITEM_COUNT: usize = CLOSE + 1;
-const WEAPONS: usize = WeaponKind::ALL.len();
+const WEAPONS: usize = WeaponKind::SLOTS;
 const SOLDIERS: usize = WEAPONS;
 const DRONES: usize = SOLDIERS + 4;
 const MISSILE_DRONE: usize = DRONES + 1;
@@ -63,6 +68,9 @@ pub enum ShopAction {
     BuyGrenades,
     /// Night vision (0) or thermal (1).
     BuyGoggles(usize),
+    /// The fleet fires at the closest nest or cannon.
+    Barrage,
+    Smoke,
     Close,
 }
 
@@ -71,6 +79,8 @@ pub enum ShopAction {
 pub struct ShopMenu {
     pub open: bool,
     pub selected: usize,
+    /// Weapons and support of 1944.
+    pub of_1944: bool,
 }
 
 impl Default for ShopMenu {
@@ -84,6 +94,7 @@ impl ShopMenu {
         Self {
             open: false,
             selected: 0,
+            of_1944: false,
         }
     }
 
@@ -107,10 +118,17 @@ impl ShopMenu {
         (x, y, BTN_W, BTN_H)
     }
 
+    fn arsenal(&self) -> [WeaponKind; WEAPONS] {
+        WeaponKind::arsenal(if self.of_1944 { MapId::Normandy } else { MapId::EarthOutpost })
+    }
+
     #[inline]
     fn activate(&mut self, index: usize) -> ShopAction {
         match index {
-            0..WEAPONS => ShopAction::BuyOrEquipWeapon(WeaponKind::ALL[index]),
+            0..WEAPONS => ShopAction::BuyOrEquipWeapon(self.arsenal()[index]),
+            NIGHT_VISION..=THERMAL if self.of_1944 => ShopAction::BuyOrEquipWeapon(CAPTURED[index - NIGHT_VISION]),
+            DRONES if self.of_1944 => ShopAction::Barrage,
+            MISSILE_DRONE if self.of_1944 => ShopAction::Smoke,
             XP => ShopAction::BuyXp,
             MEDKIT => ShopAction::BuyMedkit,
             GRENADES => ShopAction::BuyGrenades,
@@ -285,8 +303,9 @@ impl ShopMenu {
         let status_ch = 0.0170;
 
         // Weapon rows
+        let arsenal = self.arsenal();
         for i in 0..WEAPONS {
-            let kind = WeaponKind::ALL[i];
+            let kind = arsenal[i];
             let stats = kind.stats();
             let owned = inv.is_owned(kind);
             let equipped = inv.active == kind;
@@ -377,15 +396,15 @@ impl ShopMenu {
 
         // Section divider for Squad & Support
         draw_text(renderer, "SQUAD", BTN_X2 + 0.004, 0.222, 0.0056, 0.013, col_muted);
-        draw_text(renderer, "DRONES", BTN_X2 + 0.004, 0.412, 0.0056, 0.013, col_muted);
+        draw_text(renderer, if self.of_1944 { "FLEET" } else { "DRONES" }, BTN_X2 + 0.004, 0.412, 0.0056, 0.013, col_muted);
         draw_text(renderer, "SUPPORT", BTN_X2 + 0.004, 0.517, 0.0056, 0.013, col_muted);
-        draw_text(renderer, "GOGGLES (N)", BTN_X + 0.004, 0.663, 0.0056, 0.013, col_muted);
+        draw_text(renderer, if self.of_1944 { "CAPTURED" } else { "GOGGLES (N)" }, BTN_X + 0.004, 0.663, 0.0056, 0.013, col_muted);
 
         // XP, medkit, soldiers and drones
         let full_hp = player_hp >= player_max_hp - 0.5;
         let hire = |label, k: usize| (label, Role::ALL[k].cost(), None);
         let drone = |label, kind: DroneKind| (label, drone_cost(kind), (drones[kind as usize] >= MAX_EACH).then_some("MAX"));
-        let support_items: [(&str, u32, Option<&str>); 11] = [
+        let mut support_items: [(&str, u32, Option<&str>); 11] = [
             hire("RIFLEMAN", 0),
             hire("SMG SOLDIER", 1),
             hire("HEAVY MG", 2),
@@ -398,6 +417,17 @@ impl ShopMenu {
             (GOGGLES[0].1, GOGGLES[0].2, goggles[0].then_some("OWNED")),
             (GOGGLES[1].1, GOGGLES[1].2, goggles[1].then_some("OWNED")),
         ];
+        if self.of_1944 {
+            support_items[2].0 = "BAR GUNNER";
+            support_items[1].0 = "THOMPSON SOLDIER";
+            support_items[3].0 = "MEDIC + CARBINE";
+            support_items[DRONES - SOLDIERS] = ("NAVAL BARRAGE", BARRAGE_COST, None);
+            support_items[MISSILE_DRONE - SOLDIERS] = ("SMOKE SCREEN", SMOKE_COST, None);
+            for (k, w) in CAPTURED.into_iter().enumerate() {
+                let (s, state) = (w.stats(), if inv.active == w { "EQUIPPED" } else { "OWNED (EQUIP)" });
+                support_items[NIGHT_VISION - SOLDIERS + k] = (s.name, s.cost, inv.is_owned(w).then_some(state));
+            }
+        }
 
         for (offset, &(label, cost, full)) in support_items.iter().enumerate() {
             let idx = SOLDIERS + offset;
