@@ -84,8 +84,10 @@
 - [x] **Food**: five kinds that recover stamina and some health, on the tables and tills of TOWN, in supplies and on the infected.
 
 ## Pending (Next Iteration)
-- [ ] 🔴 **Missing models** ([docs/ASSETS.md](docs/ASSETS.md)): phases 0 to 2 and 4 are done (catalog, interiors, food, vehicles). Next: phase 3, temperate nature, which needs levels of detail for plants in the engine, or phase 5, weapons, which does not.
-- [ ] 🔴 **Tanks to the author's taste**: try by hand their speed, the time between shells (5 s the battle tank, 4 s the one of 1944) and their damage (260 in 4.2 m and 170 in 3.4 m). They are in `MY MAPS` and in the editor; no map has one yet. The one of 1944 would fit OMAHA BEACH.
+- [ ] 🔴 **Missing models** ([docs/ASSETS.md](docs/ASSETS.md)): phases 0 to 2 and 4 are done (catalog, interiors, food, vehicles), and phase 5, weapons, except the attachments. Next: phase 3, temperate nature, which needs levels of detail for plants in the engine.
+- [ ] 🟡 **Attachments of the weapons**: the models of the list (red dot, scope, suppressor, foregrip, bipod) need the author to decide first what each one changes (spread, zoom, noise, recoil), on which weapons, and how it is put on. Today they are part of the four detailed models.
+- [ ] 🔴 **Smoke and stun grenades to the author's taste**: radius and time of the cloud (5 m, 16 s), and of the flash (9 m, up to 5 s); they start as one of each and come with the waves. The shop does not sell them yet.
+- [ ] 🔴 **Tanks to the author's taste**: try by hand their speed, the time between shells (5 s the battle tank, 4 s the one of 1944) and their damage (260 in 4.2 m and 170 in 3.4 m). They are in `MY MAPS` and in the editor, and the one of 1944 waits on OMAHA BEACH: try there how much it changes the difficulty. Its armor lets 10% of the shots through to whoever drives, and it cannot be destroyed.
 - [ ] 🟡 **Vehicles in pieces, measure on the UHD 620**: `sandbox/bench_wallstreet.txt` and `sandbox/bench_bigcity.txt` in PHOTOREAL. If it costs too much, lower `chassis::reach`. Measure BIG CITY in TOASTER too: the new cars add up to 9 draw calls there.
 - [ ] 🟡 **Traffic of BIG CITY**: cars still touch the one ahead at low speed in some runs (8 of 160 seeds of 240 s; before, 44, most of them crashes in the crossings).
 - [ ] 🟡 **Test that fails now and then**: `hostiles_reach_the_player_anywhere_in_the_big_city`, 7 of 299 runs in profile `iter`, the same on `main`. One hostile of about 30 is still on its way, 20 to 50 m off, when the 100 s of the test end.
