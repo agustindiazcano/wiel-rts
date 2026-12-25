@@ -544,6 +544,8 @@ impl Game {
         self.player.yaw = 0.0;
         self.allies.spawn_platoon(foot);
         self.zombies.hold = false;
+        let (at, yaw) = dday::Dday::tank();
+        self.vehicles.leave(MeshId::MediumTank, at, yaw);
     }
 
     /// Sandbox: goes forward to second `t` of the cinematic, or back to its beginning first.
@@ -1486,6 +1488,18 @@ impl Game {
         self.munitions.update(dt, &self.world, &self.zombies, &mut self.ordnance);
         for i in 0..self.munitions.blasts.len() {
             let b = self.munitions.blasts[i];
+            match b.round {
+                Round::Smoke => {
+                    self.munitions.smoke(b.pos);
+                    self.sound.play(Sfx::Click, b.pos);
+                    continue;
+                }
+                Round::Stun => {
+                    self.stun(b.pos);
+                    continue;
+                }
+                _ => {}
+            }
             let (radius, damage, fireball) = b.round.blast();
             if b.round == Round::Plasma {
                 self.burn(b.pos, radius, damage * self.player.damage_multiplier());
@@ -1530,6 +1544,7 @@ impl Game {
             self.last_wave = self.zombies.wave;
             self.player.add_reward(100, 50);
             self.player.inventory.add_grenades(1, Player::MAX_GRENADES);
+            self.player.inventory.add_special(Player::MAX_SPECIAL);
             self.player.inventory.resupply(2);
             self.allies.restock();
         }
@@ -1574,6 +1589,9 @@ impl Game {
 
     /// Hostile AI, crowd separation, obstacle collisions, and the damage they do.
     fn update_hostiles(&mut self, dt: f32) {
+        self.zombies.haze.clear();
+        self.dday.haze(&mut self.zombies.haze);
+        self.munitions.haze(&mut self.zombies.haze);
         self.list_prey();
         self.guide_hostiles(dt);
         // More bodies to draw only where the graphics are for that.
@@ -1587,6 +1605,13 @@ impl Game {
             self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
         }
         self.feel_fire(dt);
+        self.take_bites();
+        self.update_infection(dt);
+    }
+
+    /// What the hostiles did this frame, on whoever they did it.
+    fn take_bites(&mut self) {
+        let armor = self.vehicles.driving.map_or(1.0, |v| self.vehicles.list[v].kind.armor());
         let mut dmg_taken = 0.0;
         for i in 0..self.bites.len() {
             let bite = self.bites[i];
@@ -1603,8 +1628,10 @@ impl Game {
                     }
                 }
                 Victim::Player => {
-                    dmg_taken += bite.damage;
-                    if sick && !self.god_mode {
+                    dmg_taken += bite.damage * armor;
+                    if armor < 1.0 {
+                        self.sound.play(Sfx::HitMetal, self.player.world_pos() + Vec3::Y * 1.4);
+                    } else if sick && !self.god_mode {
                         self.player.load = infection::bitten(self.player.load, bite.damage);
                     }
                 }
@@ -1675,7 +1702,6 @@ impl Game {
             self.effects
                 .spawn_human_blood(p_world, -self.player.forward_xz(), died);
         }
-        self.update_infection(dt);
     }
 
     fn collect_contacts(&mut self) {
@@ -2319,6 +2345,25 @@ impl Game {
         }
     }
 
+    /// A stun grenade goes off: a flash and a bang that wound nobody.
+    fn stun(&mut self, at: Vec3) {
+        const RADIUS: f32 = 9.0;
+        const SECONDS: f32 = 5.0;
+        let at = at + Vec3::Y * 0.5;
+        self.noise(at, senses::EXPLOSION);
+        self.ordnance.flash(at + Vec3::Y, 30.0, 1.0);
+        self.effects.spawn_sparks(at, Vec2::Y, 10);
+        self.sound.play(Sfx::Boom, at);
+        self.zombies.daze(at, RADIUS, SECONDS, &self.world);
+        // Whoever threw it had better look away.
+        let eye = self.player.eye_world_pos();
+        let to = at - eye;
+        let d = to.length();
+        if self.player.alive && self.camera.is_fps() && d < RADIUS && to.normalize_or(Vec3::Y).dot(self.camera.fps_forward()) > 0.3 && self.world.seen(eye, at) {
+            self.effects.dazzle = 2.4 * (1.0 - 0.6 * d / RADIUS);
+        }
+    }
+
     /// A bolt of plasma lands: no fireball, and it only hurts what it touches.
     fn burn(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.effects.spawn_plasma(at);
@@ -2598,14 +2643,22 @@ impl Game {
                 self.camera.add_shake(0.12, 0.10);
             }
         }
-        if self.input.is_key_just_pressed(KeyCode::KeyG) && !squad && !self.recalled && !self.camera.is_command() && self.player.throw_grenade() {
+        if !self.input.is_key_just_pressed(KeyCode::KeyG) || squad || self.recalled || self.camera.is_command() {
+            return;
+        }
+        if self.input.is_key_down(KeyCode::ControlLeft) || self.input.is_key_down(KeyCode::ControlRight) {
+            self.player.next_grenade();
+            self.sound.play(Sfx::Click, self.player.eye_world_pos());
+            return;
+        }
+        if let Some(round) = self.player.throw_grenade().map(Round::of) {
             let ahead = self.player.forward_xz();
             let from = self.player.eye_world_pos() + Vec3::new(ahead.x, 0.0, ahead.y) * 0.35;
             let vel = match aim {
-                Some(p) if !self.camera.is_fps() => Round::Hand.lob(from, Vec3::new(p.x, terrain_height(p.x, p.z), p.z)),
-                _ => (self.camera.fps_forward() + Vec3::Y * 0.22).normalize() * Round::Hand.speed(),
+                Some(p) if !self.camera.is_fps() => round.lob(from, Vec3::new(p.x, terrain_height(p.x, p.z), p.z)),
+                _ => (self.camera.fps_forward() + Vec3::Y * 0.22).normalize() * round.speed(),
             };
-            self.munitions.launch(Round::Hand, from, vel);
+            self.munitions.launch(round, from, vel);
             self.sound.swing(from);
         }
     }
@@ -3640,6 +3693,79 @@ mod editor_tests {
             }
             assert!(close as u32 == game.zombies.alive_count(), "{close} of {} got to {at}", game.zombies.alive_count());
         }
+    }
+
+    #[test]
+    fn a_stun_grenade_stops_whoever_sees_it() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.zombies.reset();
+        (game.zombies.to_spawn, game.zombies.hold) = (0, true);
+        game.allies.allies.clear();
+        let at = game.player.position;
+        let run = |game: &mut Game| {
+            for _ in 0..60 {
+                game.step(1.0 / 60.0, 1280.0, 720.0);
+            }
+        };
+        game.zombies.settle(at + Vec2::new(0.0, 14.0), ZombieKind::Shambler, 0);
+        run(&mut game);
+        let start = game.zombies.position(0);
+        assert!(start.distance(at + Vec2::new(0.0, 14.0)) > 0.2, "it does not come");
+        let feet = game.zombies.feet(0);
+        game.stun(feet + Vec3::X * 2.0);
+        run(&mut game);
+        assert!(game.zombies.position(0).distance(start) < 0.8, "it goes on");
+        for _ in 0..5 {
+            run(&mut game);
+        }
+        assert!(game.zombies.position(0).distance(start) > 1.0, "it never recovers");
+        // Ctrl+G chooses, G throws.
+        game.input.handle_key(KeyCode::ControlLeft, true);
+        game.input.handle_key(KeyCode::KeyG, true);
+        game.step(1.0 / 60.0, 1280.0, 720.0);
+        assert_eq!(game.player.ready, items::ItemKind::Smoke);
+        game.input.handle_key(KeyCode::ControlLeft, false);
+        game.input.handle_key(KeyCode::KeyG, false);
+        game.input.handle_key(KeyCode::KeyG, true);
+        for _ in 0..4 {
+            run(&mut game);
+        }
+        assert!(!game.zombies.haze.is_empty() && game.player.inventory.pack.count(items::ItemKind::Smoke) == 0);
+    }
+
+    #[test]
+    fn a_tank_waits_on_omaha_beach_and_can_reach_the_top() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::Normandy);
+        assert!(game.vehicles.list.is_empty(), "the tank is there before the landing");
+        for _ in 0..2 {
+            game.restart();
+            assert!(game.vehicles.list.len() == 1 && game.vehicles.list[0].name() == "MEDIUM TANK");
+        }
+        let foot = game.player.position;
+        assert!(game.vehicles.list[0].xz().distance(foot) < 80.0);
+        assert!(game.world.resolve_circle(dday::Dday::tank().0, 2.8).distance(dday::Dday::tank().0) < 1e-3, "something stands where the tank is");
+        game.god_mode = true;
+        let goal = Vec2::new(-39.0, 84.0);
+        game.vehicles.send(0, goal, &game.world);
+        let mut near = f32::INFINITY;
+        for _ in 0..(120.0 / 0.05) as usize {
+            game.step(0.05, 1280.0, 720.0);
+            near = near.min(game.vehicles.list[0].xz().distance(goal));
+        }
+        assert!(near < 9.0, "it stays {near} m away, at {}", game.vehicles.list[0].xz());
+        // Its armor stops almost everything that hits whoever drives it.
+        game.god_mode = false;
+        let left = |game: &mut Game, drives: bool| {
+            (game.vehicles.driving, game.player.hp) = (drives.then_some(0), game.player.max_hp);
+            game.list_prey();
+            let prey = game.victims.iter().position(|v| matches!(v, Victim::Player)).unwrap();
+            game.bites.clear();
+            game.bites.push(zombie::Bite { prey, damage: 40.0, infected: false });
+            game.take_bites();
+            game.player.max_hp - game.player.hp
+        };
+        assert!(left(&mut game, true) < 5.0 && left(&mut game, false) > 30.0);
     }
 
     #[test]

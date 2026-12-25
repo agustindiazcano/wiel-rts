@@ -9,6 +9,7 @@ use crate::game::models::{terrain_ceiling, terrain_height};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
+use crate::game::items::ItemKind;
 use crate::game::allies::{AllyManager, Vital};
 use crate::game::player::Player;
 use crate::game::zombie::ZombieManager;
@@ -44,6 +45,8 @@ pub struct Effects {
     pub tracers: Vec<Tracer>,
     pub particles: Vec<Particle>,
     pub damage_vignette: f32,
+    /// Seconds of sight that a flash took from the player.
+    pub dazzle: f32,
     pub hit_marker: f32,
     pub kill_marker: f32,
     pub head_marker: f32,
@@ -68,6 +71,7 @@ impl Effects {
             tracers: Vec::with_capacity(Self::MAX_TRACERS),
             particles: Vec::with_capacity(Self::MAX_PARTICLES),
             damage_vignette: 0.0,
+            dazzle: 0.0,
             hit_marker: 0.0,
             kill_marker: 0.0,
             head_marker: 0.0,
@@ -80,6 +84,7 @@ impl Effects {
         self.tracers.clear();
         self.particles.clear();
         self.damage_vignette = 0.0;
+        self.dazzle = 0.0;
         self.hit_marker = 0.0;
         self.kill_marker = 0.0;
         self.head_marker = 0.0;
@@ -408,6 +413,7 @@ impl Effects {
         let ceiling = terrain_ceiling();
         self.blast.1 = (self.blast.1 - dt * 3.2).max(0.0);
         self.damage_vignette = (self.damage_vignette - dt * 1.9).max(0.0);
+        self.dazzle = (self.dazzle - dt).max(0.0);
         self.hit_marker = (self.hit_marker - dt * 7.0).max(0.0);
         self.kill_marker = (self.kill_marker - dt * 4.5).max(0.0);
         self.head_marker = (self.head_marker - dt * 1.8).max(0.0);
@@ -756,7 +762,12 @@ impl Effects {
             );
 
             let mut squad_line = StackText::<48>::new();
-            let _ = write!(squad_line, "SQUAD: {}   GRENADES: {}", allies.count(), player.inventory.grenades());
+            let ready = match player.ready {
+                ItemKind::Smoke => "SMOKE",
+                ItemKind::Stun => "STUN",
+                _ => "GRENADES",
+            };
+            let _ = write!(squad_line, "SQUAD: {}   {ready}: {}", allies.count(), player.inventory.pack.count(player.ready));
             draw_text(
                 renderer,
                 squad_line.as_str(),
@@ -840,6 +851,9 @@ impl Effects {
         } else {
             0.0
         };
+        if self.dazzle > 0.0 {
+            renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [1.0, 1.0, 0.97, (self.dazzle / 1.2).min(1.0)]);
+        }
         let vig = self.damage_vignette.max(low_hp_pulse);
         if vig > 0.01 {
             let thick = 0.045 + vig * 0.085;

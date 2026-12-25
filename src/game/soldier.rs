@@ -9,7 +9,7 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::MeshId;
 use crate::game::content::CharacterId;
-use crate::game::weapons::WeaponKind;
+use crate::game::weapons::{Detail, WeaponKind};
 
 const HIP_HEIGHT: f32 = THIGH + SHIN + BOOT;
 /// Bladed stance: the support (left, +X) shoulder leads.
@@ -109,8 +109,8 @@ impl Outfit {
 pub enum Offhand {
     /// Slash that ends in a push.
     Knife,
-    /// Throws a grenade.
-    Grenade,
+    /// Throws a grenade, whatever its model.
+    Throw(MeshId),
 }
 
 impl Offhand {
@@ -118,7 +118,7 @@ impl Offhand {
     fn path(self, t: f32) -> Vec3 {
         match self {
             Self::Knife => Vec3::new(0.36, 0.12, 0.26).lerp(Vec3::new(-0.04, 0.10, 0.62), t * t * (3.0 - 2.0 * t)),
-            Self::Grenade => Vec3::new(0.30, 0.34, -0.12).lerp(Vec3::new(0.06, 0.20, 0.56), t * t),
+            Self::Throw(_) => Vec3::new(0.30, 0.34, -0.12).lerp(Vec3::new(0.06, 0.20, 0.56), t * t),
         }
     }
 }
@@ -449,7 +449,7 @@ pub fn submit_bind_pose(renderer: &mut Renderer, ground: Vec3, yaw: f32, outfit:
 fn held(offhand: Option<(Offhand, f32)>, fore: Mat4) -> Option<(MeshId, Mat4)> {
     let mesh = match offhand? {
         (Offhand::Knife, _) => MeshId::CombatKnife,
-        (Offhand::Grenade, t) if t < 0.4 => MeshId::HandGrenade,
+        (Offhand::Throw(mesh), t) if t < 0.4 => mesh,
         _ => return None,
     };
     let hand = Mat4::from_translation(Vec3::new(0.0, -(FOREARM + PALM), 0.035)) * Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);
@@ -460,6 +460,7 @@ fn held(offhand: Option<(Offhand, f32)>, fore: Mat4) -> Option<(MeshId, Mat4)> {
 pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
     let id = p.outfit.character();
     let textured = renderer.character_frame(id);
+    let gun = Detail::of(renderer).pick(p.outfit.weapon(p.weapon));
     let s = pose(p, &textured.unwrap_or(FRAME));
     let center = p.ground + Vec3::new(0.0, 0.9, 0.0);
     if let Some((mesh, m)) = held(p.offhand, s.arms[3]) {
@@ -473,7 +474,7 @@ pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
         renderer.submit_character(id, &s.palette(), p.tint, center, CULL_RADIUS);
         if p.shows_weapon() {
             let instance = InstanceRaw::new(s.weapon, p.tint);
-            renderer.submit(p.outfit.weapon(p.weapon), instance, center, CULL_RADIUS);
+            renderer.submit(gun, instance, center, CULL_RADIUS);
         }
         return s.weapon;
     }
@@ -490,7 +491,7 @@ pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
         part(mesh, m);
     }
     if p.shows_weapon() {
-        part(p.outfit.weapon(p.weapon), s.weapon);
+        part(gun, s.weapon);
     }
     s.weapon
 }
@@ -562,7 +563,8 @@ pub fn submit_viewmodel(renderer: &mut Renderer, view: Mat4, weapon_local: Mat4,
         renderer.submit_uncullable(mesh, InstanceRaw::new(view * m, tint));
     }
     let world = view * weapon_local;
-    renderer.submit_uncullable(outfit.weapon(weapon), InstanceRaw::new(world, tint));
+    let gun = Detail::of(renderer).pick(outfit.weapon(weapon));
+    renderer.submit_uncullable(gun, InstanceRaw::new(world, tint));
     world
 }
 

@@ -21,6 +21,10 @@ pub enum ItemKind {
     /// Magazine, belt or shells of a weapon.
     Mag(WeaponKind),
     Grenade,
+    /// Hides whoever is behind its cloud.
+    Smoke,
+    /// Leaves those who are close without sight for a while.
+    Stun,
     Bandage,
     Medkit,
     /// Starts a heart again. It is not used up.
@@ -61,6 +65,9 @@ pub struct Item {
 pub type Spot = (u8, u8, bool);
 
 impl ItemKind {
+    /// What a hand throws, in the order in which it is chosen.
+    pub const THROWN: [Self; 3] = [Self::Grenade, Self::Smoke, Self::Stun];
+
     /// Magazine that `w` takes. The rifle with a scope uses the same one as without it.
     pub fn mag_of(w: WeaponKind) -> Self {
         Self::Mag(if w == WeaponKind::Kar98Scope { WeaponKind::Kar98 } else { w })
@@ -99,7 +106,7 @@ impl ItemKind {
             Self::Food(Food::Water) => (1, 2),
             Self::Food(Food::Bread) => (2, 1),
             Self::JerryCan => (2, 3),
-            Self::Grenade | Self::Bandage | Self::Ration | Self::Adrenaline | Self::Food(_) => (1, 1),
+            Self::Grenade | Self::Smoke | Self::Stun | Self::Bandage | Self::Ration | Self::Adrenaline | Self::Food(_) => (1, 1),
         }
     }
 
@@ -135,6 +142,8 @@ impl ItemKind {
             ),
             Self::Mag(w) => (0.1, rounds(w)),
             Self::Grenade => (0.4, 0.0),
+            Self::Smoke => (0.55, 0.0),
+            Self::Stun => (0.25, 0.0),
             Self::Bandage => (0.1, 0.0),
             Self::Medkit => (1.5, 0.0),
             Self::Defibrillator => (3.0, 0.0),
@@ -184,6 +193,8 @@ impl ItemKind {
                 Luger => "LUGER MAGAZINE",
             },
             Self::Grenade => "HAND GRENADE",
+            Self::Smoke => "SMOKE GRENADE",
+            Self::Stun => "STUN GRENADE",
             Self::Bandage => "BANDAGE",
             Self::Defibrillator => "DEFIBRILLATOR",
             Self::Adrenaline => "ADRENALINE",

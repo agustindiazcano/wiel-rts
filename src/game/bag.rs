@@ -452,7 +452,9 @@ fn describe(i: &Item, out: &mut StackText<128>) -> std::fmt::Result {
         }
         ItemKind::Mag(_) => write!(out, "{} OF {} ROUNDS", i.count, i.kind.full()),
         ItemKind::JerryCan => write!(out, "{} OF {} LITERS   USE IT NEXT TO A VEHICLE", i.count, i.kind.full()),
-        ItemKind::Grenade => out.write_str("G THROWS IT"),
+        ItemKind::Grenade => out.write_str("G THROWS IT   CTRL+G: ANOTHER KIND"),
+        ItemKind::Smoke => out.write_str("NOBODY SEES THROUGH ITS CLOUD   USED: G THROWS IT"),
+        ItemKind::Stun => out.write_str("BLINDS WHOEVER SEES IT GO OFF   USED: G THROWS IT"),
         ItemKind::Food(_) => {
             let (heal, rest) = i.kind.relief().unwrap_or_default();
             write!(out, "RECOVERS {:.0}% OF THE STAMINA AND HEALS {heal:.0}", rest * 100.0)
@@ -507,6 +509,8 @@ fn drawing(kind: ItemKind) -> (Strokes, [f32; 3]) {
             _ => (MAG, [0.52, 0.52, 0.48]),
         },
         ItemKind::Grenade => (&[[0.32, 0.36, 0.36, 0.44, 1.0], [0.38, 0.30, 0.24, 0.56, 1.0], [0.42, 0.16, 0.16, 0.14, 1.6], [0.56, 0.18, 0.10, 0.34, 1.6]], [0.32, 0.42, 0.24]),
+        ItemKind::Smoke => (&[[0.34, 0.30, 0.32, 0.56, 1.0], [0.34, 0.42, 0.32, 0.07, 1.8], [0.42, 0.16, 0.16, 0.14, 1.5], [0.56, 0.18, 0.09, 0.34, 1.5]], [0.50, 0.54, 0.50]),
+        ItemKind::Stun => (&[[0.38, 0.26, 0.24, 0.60, 1.0], [0.34, 0.26, 0.32, 0.08, 1.4], [0.34, 0.78, 0.32, 0.08, 1.4], [0.44, 0.40, 0.12, 0.07, 0.4], [0.44, 0.56, 0.12, 0.07, 0.4], [0.42, 0.12, 0.16, 0.14, 1.8], [0.56, 0.14, 0.09, 0.32, 1.8]], [0.40, 0.43, 0.46]),
         ItemKind::Bandage => (&[[0.18, 0.30, 0.64, 0.40, 1.0], [0.44, 0.36, 0.12, 0.28, 0.0], [0.36, 0.44, 0.28, 0.12, 0.0]], [0.88, 0.86, 0.78]),
         ItemKind::Medkit => (&[[0.12, 0.26, 0.76, 0.56, 1.0], [0.38, 0.17, 0.24, 0.09, 0.6], [0.44, 0.36, 0.12, 0.36, 0.0], [0.32, 0.48, 0.36, 0.12, 0.0]], [0.88, 0.88, 0.84]),
         ItemKind::Defibrillator => (&[[0.12, 0.24, 0.76, 0.60, 1.0], [0.38, 0.15, 0.24, 0.09, 0.6], [0.20, 0.34, 0.60, 0.20, 0.25], [0.28, 0.43, 0.14, 0.03, 2.4], [0.42, 0.37, 0.05, 0.14, 2.4], [0.47, 0.43, 0.25, 0.03, 2.4], [0.20, 0.62, 0.18, 0.14, 1.8], [0.62, 0.62, 0.18, 0.14, 1.8]], [0.78, 0.40, 0.10]),

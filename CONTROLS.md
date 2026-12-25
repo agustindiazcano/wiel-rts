@@ -76,7 +76,8 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 | Reload, if you have a magazine left for that weapon | `R` |
 | Take what is on the ground, or search a body | `H` |
 | Inventory | `I` |
-| Hand grenade | `G` (with no soldiers selected; the `G` that calls them back also deselects them) |
+| Throw a grenade | `G` (with no soldiers selected; the `G` that calls them back also deselects them) |
+| Choose what `G` throws: hand grenade, smoke or stun | `Ctrl` + `G`, or use it in the inventory |
 | Knife strike, which pushes back | `F` (in first person, only with no soldiers selected: with them it is an order) |
 | Choose a weapon | `1` to `9` and `0` |
 | Switch between the two zooms (sniper rifle, while aiming through the scope) | Mouse wheel or `E` |
@@ -118,7 +119,7 @@ On OMAHA BEACH the same keys carry weapons from 1944:
 
 The shop on that map also has naval fire on the nearest nest or cannon (260) and a smoke screen (90), instead of drones and goggles.
 
-You start with 3 hand grenades and carry 6 at most; each wave gives you one and the shop sells 3 for 60 gold. The soldiers of the squad stab and push back whoever gets close to them on their own, and then keep firing. While nobody controls them, they reload by themselves and never run out of ammo; enemy soldiers have to reload too. In the command view, your character also defends itself.
+You start with 3 hand grenades and carry 6 at most; each wave gives you one and the shop sells 3 for 60 gold. You also start with one smoke grenade and one stun grenade (on OMAHA BEACH, two of smoke), and each wave gives you one of them, up to 3 of each. Nobody sees through the smoke, neither the enemy nor your squad: it lasts about 16 seconds. The stun grenade stops for up to 5 seconds the enemies that see it go off within 9 meters, and they forget who they were after; it does nothing to machines, and in first person it blinds you too if you look at it. The soldiers of the squad stab and push back whoever gets close to them on their own, and then keep firing. While nobody controls them, they reload by themselves and never run out of ammo; enemy soldiers have to reload too. In the command view, your character also defends itself.
 
 ## Inventory (`I`)
 Every unit has a backpack of 10 by 7 cells: yours, those of the squad, and those that enemy soldiers and some of the infected leave when they die. Each thing takes up cells and weighs. With more than 40 kg on, a unit cannot run or dash and walks slower. The battle stops while the screen is open.
@@ -235,7 +236,7 @@ After looking around, the camera goes back behind the vehicle by itself after 2 
 
 You start with 1500 gold. The engineers (on TERRAFORMATION, the androids) go on their own to build and repair what you marked, and the bulldozers without a driver help them. The gates open for your side. Enemies that find no way through break what is in front of them. You can walk into the bunkers, barracks, armories and infirmaries: the armory gives ammo and grenades, the infirmary heals, and each new barracks adds two workers and three soldiers. The editor does not open on these maps.
 
-On RED MESA and TERRAFORMATION you can also drive the bulldozer, the rover and the APC (`Enter`, like the cars) and fly the helicopters or the dropships (`X`, like on OPEN SEA). The turret of the APC and of the two tanks (in `MY MAPS` and the editor) fires by itself at the closest enemy in sight when there is somebody inside; the tanks also fire a shell every 4 or 5 seconds, unless a friend is near the target. The big ship that brings the marines stays on the ground and cannot be flown.
+On RED MESA and TERRAFORMATION you can also drive the bulldozer, the rover and the APC (`Enter`, like the cars) and fly the helicopters or the dropships (`X`, like on OPEN SEA). The turret of the APC and of the two tanks (the 1944 one waits on OMAHA BEACH; both are in `MY MAPS` and the editor) fires by itself at the closest enemy in sight when there is somebody inside; the tanks also fire a shell every 4 or 5 seconds, unless a friend is near the target. The big ship that brings the marines stays on the ground and cannot be flown.
 
 ## Vehicles (OPEN SEA)
 | Action | Control |

@@ -1,6 +1,7 @@
 use crate::game::ids::{MapId, MeshId};
 use crate::game::items::{Item, ItemKind, Pack};
 use crate::game::munitions::Round;
+use wiel_engine::renderer::Renderer;
 
 #[repr(u8)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -236,6 +237,23 @@ impl WeaponKind {
             Self::Kar98Scope => [0.055, 0.76],
             Self::Mp40 => [0.056, 0.48],
             Self::Luger => [0.038, 0.19],
+        }
+    }
+
+    /// Its magazine, belt or rounds on the ground.
+    pub fn mag_mesh(self) -> MeshId {
+        match self {
+            Self::Pistol | Self::Colt | Self::Luger => MeshId::MagPistol,
+            Self::Smg | Self::Thompson | Self::Mp40 | Self::CarbineM1 => MeshId::MagSmg,
+            Self::AssaultRifle | Self::Bar | Self::Sniper => MeshId::MagRifle,
+            Self::M249 | Self::SmartGun => MeshId::MagBelt,
+            Self::Gatling | Self::Mg42 => MeshId::AmmoCan,
+            Self::Shotgun | Self::TrenchGun => MeshId::MagShells,
+            Self::GrenadeLauncher => MeshId::MagGrenades,
+            Self::MissileLauncher | Self::Bazooka => MeshId::GuidedMissile,
+            Self::Revolver | Self::Garand | Self::Springfield | Self::Kar98 | Self::Kar98Scope => MeshId::MagClip,
+            Self::Plasma => MeshId::MagCell,
+            Self::Flamethrower => MeshId::MagTank,
         }
     }
 
@@ -866,6 +884,27 @@ impl WeaponKind {
     }
 }
 
+/// Which model of a weapon the graphics in use draw.
+#[derive(Copy, Clone, Debug)]
+pub struct Detail(bool);
+
+impl Detail {
+    pub fn of(renderer: &Renderer) -> Self {
+        Self(renderer.by_mode([0.0, 1.0]) > 0.5)
+    }
+
+    /// Four weapons have a detailed model for PHOTOREAL; the others are the same in both modes.
+    pub fn pick(self, mesh: MeshId) -> MeshId {
+        match mesh {
+            MeshId::WeaponPistol if self.0 => MeshId::WeaponPistolFine,
+            MeshId::WeaponSmg if self.0 => MeshId::WeaponSmgFine,
+            MeshId::WeaponRifle if self.0 => MeshId::WeaponRifleFine,
+            MeshId::WeaponM249 if self.0 => MeshId::WeaponM249Fine,
+            _ => mesh,
+        }
+    }
+}
+
 /// What a unit carries and which of its weapons is in its hands.
 #[derive(Copy, Clone, Debug)]
 pub struct Inventory {
@@ -909,6 +948,9 @@ impl Inventory {
         for kind in [ItemKind::Grenade, ItemKind::Grenade, ItemKind::Grenade, ItemKind::Bandage, ItemKind::Bandage] {
             self.pack.add(Item::new(kind));
         }
+        // Nobody had stun grenades in 1944.
+        self.pack.add(Item::new(if self.active.is_1944() { ItemKind::Smoke } else { ItemKind::Stun }));
+        self.pack.add(Item::new(ItemKind::Smoke));
     }
 
     pub fn is_owned(&self, w: WeaponKind) -> bool {
@@ -1041,14 +1083,24 @@ impl Inventory {
         self.pack.count(ItemKind::Grenade)
     }
 
+    /// Adds a grenade that does not wound, of the kind it has fewer of, up to `most` of each.
+    pub fn add_special(&mut self, most: u32) {
+        let count = |k| self.pack.count(k);
+        let kind = if count(ItemKind::Smoke) <= count(ItemKind::Stun) || self.active.is_1944() { ItemKind::Smoke } else { ItemKind::Stun };
+        if count(kind) < most {
+            self.pack.add(Item::new(kind));
+        }
+    }
+
     /// Adds up to `n` grenades without going over `most`. Returns how many it added.
     pub fn add_grenades(&mut self, n: u32, most: u32) -> u32 {
         let n = n.min(most.saturating_sub(self.grenades()));
         (0..n).take_while(|_| self.pack.add(Item::new(ItemKind::Grenade))).count() as u32
     }
 
-    pub fn use_grenade(&mut self) -> bool {
-        let k = self.pack.find(ItemKind::Grenade);
+    /// Takes out one thrown item of that kind.
+    pub fn use_grenade(&mut self, kind: ItemKind) -> bool {
+        let k = self.pack.find(kind);
         if let Some(k) = k {
             self.pack.remove(k);
         }

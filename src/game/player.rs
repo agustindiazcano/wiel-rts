@@ -8,12 +8,12 @@ use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
-use crate::game::items;
+use crate::game::items::{self, ItemKind};
 use crate::game::allies::{squad_tint, Ally, Kit, Role, STRIKE_TIME};
 use crate::game::munitions::Round;
 use crate::game::allies::rescue::RUSH_SPEED;
 use crate::game::soldier::{self, Hauling, Offhand, Outfit, SoldierPose};
-use crate::game::weapons::{Inventory, WeaponKind};
+use crate::game::weapons::{Detail, Inventory, WeaponKind};
 use crate::game::world::hull::Owner;
 use crate::game::world::World;
 
@@ -125,6 +125,8 @@ pub struct Player {
     pub dry: bool,
     /// Move of the left hand and how far along it is.
     offhand: Option<(Offhand, f32)>,
+    /// What the next throw takes from the belt.
+    pub ready: ItemKind,
     offhand_cooldown: f32,
     pub alive: bool,
     pub radius: f32,
@@ -176,6 +178,8 @@ impl Player {
     const GRAB_HOLD: f32 = 0.16;
     const CLIMB_COST: f32 = 6.0;
     pub const MAX_GRENADES: u32 = 6;
+    /// Of smoke, and of stun, that the waves fill up to.
+    pub const MAX_SPECIAL: u32 = 3;
     pub const MELEE_DAMAGE: f32 = 40.0;
     const THROW_TIME: f32 = 0.45;
     /// Seconds with the trigger down until the rotary gun fires.
@@ -230,6 +234,7 @@ impl Player {
             load: 0.0,
             dry: false,
             offhand: None,
+            ready: ItemKind::Grenade,
             offhand_cooldown: 0.0,
             alive: true,
             radius: 0.46,
@@ -259,6 +264,7 @@ impl Player {
             self.outfit = Outfit::Officer;
         }
         self.inventory.reset();
+        self.ready = ItemKind::Grenade;
         let stats = self.inventory.active_stats();
         self.position = Vec2::ZERO;
         self.velocity = Vec2::ZERO;
@@ -507,10 +513,32 @@ impl Player {
         self.use_offhand(Offhand::Knife, STRIKE_TIME, 0.2)
     }
 
-    /// Takes a grenade out of the belt, if any is left.
-    pub fn throw_grenade(&mut self) -> bool {
-        let thrown = self.inventory.grenades() > 0 && self.use_offhand(Offhand::Grenade, Self::THROW_TIME, 0.3);
-        thrown && self.inventory.use_grenade()
+    /// Throws a grenade of the kind that is ready, or of the next one that is left.
+    pub fn throw_grenade(&mut self) -> Option<ItemKind> {
+        if self.inventory.pack.count(self.ready) == 0 {
+            self.next_grenade();
+        }
+        let kind = self.ready;
+        let held = match kind {
+            ItemKind::Smoke => MeshId::SmokeGrenade,
+            ItemKind::Stun => MeshId::StunGrenade,
+            _ => MeshId::HandGrenade,
+        };
+        let thrown = self.inventory.pack.count(kind) > 0 && self.use_offhand(Offhand::Throw(held), Self::THROW_TIME, 0.3);
+        let thrown = thrown && self.inventory.use_grenade(kind);
+        if thrown && self.inventory.pack.count(kind) == 0 {
+            self.next_grenade();
+        }
+        thrown.then_some(kind)
+    }
+
+    /// Changes what G throws to the next kind that is on the belt.
+    pub fn next_grenade(&mut self) {
+        let all = ItemKind::THROWN;
+        let now = all.iter().position(|&k| k == self.ready).unwrap_or(0);
+        if let Some(next) = (1..=all.len()).map(|k| all[(now + k) % all.len()]).find(|&k| self.inventory.pack.count(k) > 0) {
+            self.ready = next;
+        }
     }
 
     fn jump(&mut self) {
@@ -1038,7 +1066,8 @@ impl Player {
             if self.inspect_weapon {
                 let at = self.world_pos() + Vec3::Y * 1.4;
                 let model = Mat4::from_translation(at) * Mat4::from_rotation_y(self.yaw);
-                return renderer.submit(self.outfit.weapon(weapon), InstanceRaw::new(model, tint), at, 1.0);
+                let gun = Detail::of(renderer).pick(self.outfit.weapon(weapon));
+                return renderer.submit(gun, InstanceRaw::new(model, tint), at, 1.0);
             }
             if self.bind_pose {
                 return soldier::submit_bind_pose(renderer, self.world_pos(), self.yaw, self.outfit, tint);
@@ -1257,14 +1286,29 @@ mod tests {
     }
 
     #[test]
+    fn the_next_grenade_is_one_that_is_left() {
+        let (_, _, mut p) = street();
+        assert_eq!(p.ready, ItemKind::Grenade);
+        p.next_grenade();
+        assert_eq!(p.ready, ItemKind::Smoke);
+        assert_eq!(p.throw_grenade(), Some(ItemKind::Smoke));
+        // That was the last one of smoke.
+        for next in [ItemKind::Stun, ItemKind::Grenade, ItemKind::Stun] {
+            assert_eq!(p.ready, next);
+            p.next_grenade();
+        }
+    }
+
+    #[test]
     fn grenades_run_out() {
         let (world, camera, mut p) = street();
         let mut thrown = 0;
         for _ in 0..600 {
-            thrown += p.throw_grenade() as u32;
+            thrown += p.throw_grenade().is_some() as u32;
             walk(&mut p, &world, &camera, Vec2::ZERO);
         }
-        assert_eq!((thrown, p.inventory.grenades()), (3, 0));
+        // Then what is left on the belt: one of smoke and one of stun.
+        assert_eq!((thrown, p.inventory.grenades()), (5, 0));
         assert!(p.melee());
     }
 

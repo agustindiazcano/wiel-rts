@@ -2,6 +2,15 @@
 
 > **Last updated**: 2026-12-25
 
+## Weapons and the tank of OMAHA BEACH (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
+- Phase 5 of [docs/ASSETS.md](docs/ASSETS.md), without the attachments. `models/firearms.rs` has the pistol, SMG, rifle and M249 for PHOTOREAL; `weapons::Detail` picks the model. TOASTER draws the previous ones. A test compares both: muzzle, support hand and outline.
+- Each magazine on the ground has its model (`WeaponKind::mag_mesh`), the same in both modes.
+- `ItemKind::Smoke` and `Stun`: `Ctrl` + `G` chooses (`Player::ready`), `G` throws. `Munitions::haze` and `Dday::haze` fill `ZombieManager::haze` once per frame, and the squad does not see through it either. `ZombieManager::daze` is the stun: machines, and what flies or swims by its own rules (`instinct`), are not stopped.
+- The medium tank waits on OMAHA BEACH after the landing (`Dday::tank`), past the obstacles. `VehicleKind::armor` is the share of a shot that reaches the driver.
+- The test of the gun of the tank failed 12 of 60 runs because its target had a random height. With a lower target, 0 of 300.
+- Against `main`: in TOASTER, BIG CITY, WALL STREET, BLACKSTORM and EARTH give the same triangles and draw calls. In PHOTOREAL, EARTH with 8 allies up close goes from 597,710 to 663,331 triangles. On OMAHA BEACH the battle is random: TOASTER gave 236,967 and 242,466 triangles before, 215,516 and 238,169 after; `cpu_update_ms` 0.228 and 0.235 before, 0.255 and 0.254 after.
+- Seen in headless captures with a software renderer. Not tried by hand, and not measured on a real GPU.
+
 ## Review of controls and tactics (2026-12-25, branch `claude/kind-dijkstra-vaphur`)
 - Orders to cover keep the posture of the player (`squad::man_cover`), `R` does not reload while building (`Player::building`), and `Q`/`E` turn the command view while driving.
 - `Brain::hold` only lasts while there is an order. Before, `H` and then `G` left the squad without cover.

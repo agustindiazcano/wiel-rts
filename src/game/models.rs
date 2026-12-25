@@ -6,6 +6,7 @@ mod beasts;
 pub mod bigcity;
 pub mod city_meshes;
 mod carbine;
+mod firearms;
 pub mod catalog;
 pub mod chassis;
 pub mod fleet;
@@ -346,6 +347,21 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::MediumLink as usize => sherman::track_link(),
         i if i == MeshId::MediumWheel as usize => sherman::wheel(),
         i if i == MeshId::MediumSprocket as usize => sherman::drive_wheel(),
+        i if i == MeshId::SmokeGrenade as usize => arms::smoke_grenade(),
+        i if i == MeshId::StunGrenade as usize => arms::stun_grenade(),
+        i if i == MeshId::WeaponPistolFine as usize => firearms::pistol(),
+        i if i == MeshId::WeaponSmgFine as usize => firearms::smg(),
+        i if i == MeshId::WeaponRifleFine as usize => firearms::rifle(),
+        i if i == MeshId::WeaponM249Fine as usize => firearms::machine_gun(),
+        i if i == MeshId::MagPistol as usize => firearms::mag_pistol(),
+        i if i == MeshId::MagSmg as usize => firearms::mag_smg(),
+        i if i == MeshId::MagRifle as usize => firearms::mag_rifle(),
+        i if i == MeshId::MagBelt as usize => firearms::mag_belt(),
+        i if i == MeshId::MagShells as usize => firearms::mag_shells(),
+        i if i == MeshId::MagGrenades as usize => firearms::mag_grenades(),
+        i if i == MeshId::MagClip as usize => firearms::mag_clip(),
+        i if i == MeshId::MagCell as usize => firearms::mag_cell(),
+        i if i == MeshId::MagTank as usize => firearms::mag_tank(),
         i if i == MeshId::WheelCar as usize => chassis::car(),
         i if i == MeshId::WheelTruck as usize => chassis::truck(),
         i if i == MeshId::WheelTwin as usize => chassis::twin(),

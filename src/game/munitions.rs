@@ -2,16 +2,18 @@
 //! `blasts` tells the game where they blew up.
 
 use glam::{Mat4, Quat, Vec2, Vec3};
+use rand::Rng;
 
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 
 use crate::game::ballistics::Zone;
 use crate::game::ids::MeshId;
+use crate::game::items::ItemKind;
 use crate::game::models::terrain_height;
 use crate::game::ordnance::{glow, Ordnance};
 use crate::game::world::{Surface, World};
-use crate::game::zombie::ZombieManager;
+use crate::game::zombie::{Haze, ZombieManager};
 
 const MAX_LIVE: usize = 48;
 const G: f32 = 14.0;
@@ -20,6 +22,10 @@ const G: f32 = 14.0;
 pub enum Round {
     /// Bounces until its fuse burns out.
     Hand,
+    /// Thrown like the one before: a cloud that nobody sees through.
+    Smoke,
+    /// Thrown too: a flash that leaves whoever sees it without sight.
+    Stun,
     /// 40 mm: bursts on what it touches.
     Shell,
     /// Turns toward a hostile close to its path.
@@ -31,9 +37,22 @@ pub enum Round {
 }
 
 impl Round {
+    pub fn of(kind: ItemKind) -> Self {
+        match kind {
+            ItemKind::Smoke => Self::Smoke,
+            ItemKind::Stun => Self::Stun,
+            _ => Self::Hand,
+        }
+    }
+
+    /// It leaves a hand and bounces.
+    fn thrown(self) -> bool {
+        matches!(self, Self::Hand | Self::Smoke | Self::Stun)
+    }
+
     pub fn speed(self) -> f32 {
         match self {
-            Self::Hand => 17.0,
+            Self::Hand | Self::Smoke | Self::Stun => 17.0,
             Self::Shell => 38.0,
             Self::Missile => 24.0,
             Self::Rocket => 78.0,
@@ -44,6 +63,8 @@ impl Round {
     fn fuse(self) -> f32 {
         match self {
             Self::Hand => 1.9,
+            Self::Smoke => 1.7,
+            Self::Stun => 1.5,
             Self::Shell => 5.0,
             Self::Missile => 4.0,
             Self::Rocket => 3.5,
@@ -59,6 +80,7 @@ impl Round {
             Self::Missile => (6.2, 280.0, 1.0),
             Self::Rocket => (4.6, 260.0, 0.8),
             Self::Plasma => (1.9, 80.0, 0.0),
+            Self::Smoke | Self::Stun => (0.0, 0.0, 0.0),
         }
     }
 
@@ -69,7 +91,7 @@ impl Round {
         let (speed, angle) = match self {
             Self::Missile | Self::Rocket | Self::Plasma => return (to - from).normalize_or(Vec3::Z) * self.speed(),
             // An arm throws at one angle, harder or softer.
-            Self::Hand => {
+            Self::Hand | Self::Smoke | Self::Stun => {
                 let a = 0.70f32;
                 let v2 = G * d * d / (2.0 * a.cos().powi(2) * (d * a.tan() - h).max(0.05));
                 (v2.sqrt().min(self.speed()), a)
@@ -99,21 +121,37 @@ pub struct Blast {
     pub round: Round,
 }
 
+/// Smoke that hides whoever is behind it.
+#[derive(Copy, Clone, Debug)]
+struct Cloud {
+    at: Vec3,
+    left: f32,
+    puff: f32,
+}
+
+const CLOUD_RADIUS: f32 = 5.0;
+const CLOUD_TIME: f32 = 18.0;
+/// The last puffs thin out: by then it hides nobody.
+const CLOUD_FADE: f32 = 4.0;
+const MAX_CLOUDS: usize = 8;
+
 pub struct Munitions {
     live: Vec<Munition>,
+    clouds: Vec<Cloud>,
     /// What blew up in the last update.
     pub blasts: Vec<Blast>,
 }
 
 impl Default for Munitions {
     fn default() -> Self {
-        Self { live: Vec::with_capacity(MAX_LIVE), blasts: Vec::with_capacity(MAX_LIVE) }
+        Self { live: Vec::with_capacity(MAX_LIVE), clouds: Vec::with_capacity(MAX_CLOUDS), blasts: Vec::with_capacity(MAX_LIVE) }
     }
 }
 
 impl Munitions {
     pub fn clear(&mut self) {
         self.live.clear();
+        self.clouds.clear();
         self.blasts.clear();
     }
 
@@ -125,6 +163,7 @@ impl Munitions {
 
     pub fn update(&mut self, dt: f32, world: &World, zombies: &ZombieManager, ordnance: &mut Ordnance) {
         self.blasts.clear();
+        self.drift(dt, ordnance);
         let blasts = &mut self.blasts;
         self.live.retain_mut(|m| {
             m.fuse -= dt;
@@ -155,7 +194,7 @@ impl Munitions {
             let dir = m.vel.normalize_or(Vec3::Y);
             let wall = world.trace(m.pos, dir, step).filter(|(_, s)| matches!(s, Surface::Wall)).map(|(t, _)| t);
             let mut done = m.fuse <= 0.0;
-            if m.round == Round::Hand {
+            if m.round.thrown() {
                 // A floor inside a building is no wall: it bounces on it.
                 let floor = world.rest(m.pos) + 0.04;
                 let lands = m.vel.y < 0.0 && m.pos.y + m.vel.y * dt <= floor;
@@ -184,6 +223,38 @@ impl Munitions {
         });
     }
 
+    /// A smoke grenade starts to burn. With too many of them, the oldest goes out.
+    pub fn smoke(&mut self, at: Vec3) {
+        if self.clouds.len() == MAX_CLOUDS {
+            self.clouds.remove(0);
+        }
+        self.clouds.push(Cloud { at, left: CLOUD_TIME, puff: 0.0 });
+    }
+
+    fn drift(&mut self, dt: f32, ordnance: &mut Ordnance) {
+        let mut rng = rand::thread_rng();
+        self.clouds.retain_mut(|c| {
+            c.left -= dt;
+            c.puff -= dt;
+            if c.puff <= 0.0 && c.left > CLOUD_FADE {
+                let young = CLOUD_TIME - c.left < 1.5;
+                c.puff = if young { 0.10 } else { 0.26 };
+                let off = Vec2::from_angle(rng.gen_range(0.0..std::f32::consts::TAU)) * rng.gen_range(0.0..CLOUD_RADIUS * 0.75);
+                ordnance.smoke(c.at + Vec3::new(off.x, rng.gen_range(0.6..1.6), off.y), Vec3::new(off.x * 0.12, 0.25, off.y * 0.12), 1.9, 5.5, 0.82);
+            }
+            c.left > 0.0
+        });
+    }
+
+    /// Where the smoke is thick enough to hide somebody.
+    pub fn haze(&self, out: &mut Vec<Haze>) {
+        for c in self.clouds.iter().filter(|c| c.left > CLOUD_FADE * 0.5) {
+            // It takes a moment to grow.
+            let grown = ((CLOUD_TIME - c.left) / 1.5).min(1.0);
+            out.push(Haze { at: Vec2::new(c.at.x, c.at.z), radius: CLOUD_RADIUS * grown });
+        }
+    }
+
     pub fn render(&self, renderer: &mut Renderer) {
         for m in &self.live {
             let dir = m.vel.normalize_or(Vec3::Z);
@@ -195,7 +266,11 @@ impl Munitions {
                 continue;
             }
             let (mesh, scale, rot) = match m.round {
-                Round::Hand => (MeshId::HandGrenade, 1.3, Quat::from_rotation_y(m.fuse * 5.0) * Quat::from_rotation_x(m.fuse * 11.0)),
+                Round::Hand | Round::Smoke | Round::Stun => (match m.round {
+                    Round::Smoke => MeshId::SmokeGrenade,
+                    Round::Stun => MeshId::StunGrenade,
+                    _ => MeshId::HandGrenade,
+                }, 1.3, Quat::from_rotation_y(m.fuse * 5.0) * Quat::from_rotation_x(m.fuse * 11.0)),
                 Round::Shell => (MeshId::HandGrenade, 1.0, Quat::from_rotation_arc(Vec3::Z, dir)),
                 Round::Missile | Round::Rocket | Round::Plasma => (MeshId::GuidedMissile, if m.round == Round::Rocket { 0.6 } else { 1.0 }, Quat::from_rotation_arc(Vec3::Z, dir)),
             };
@@ -214,6 +289,28 @@ mod tests {
     use super::*;
     use crate::game::ids::MapId;
     use crate::game::models::{set_ground_profile, GroundProfile};
+
+    #[test]
+    fn smoke_hides_and_then_clears() {
+        set_ground_profile(GroundProfile::WallStreet);
+        let world = World::generate(MapId::WallStreet);
+        let (foes, mut smoke) = (ZombieManager::new(), Ordnance::default());
+        let mut m = Munitions::default();
+        m.smoke(Vec3::new(1.0, 0.0, -24.0));
+        let mut haze = Vec::new();
+        let mut thick = 0;
+        for _ in 0..(CLOUD_TIME * 60.0) as usize + 2 {
+            m.update(1.0 / 60.0, &world, &foes, &mut smoke);
+            haze.clear();
+            m.haze(&mut haze);
+            thick += haze.iter().any(|h| h.radius > 4.0) as u32;
+        }
+        assert!(thick > 60 * 12 && haze.is_empty(), "{thick}");
+        for _ in 0..20 {
+            m.smoke(Vec3::ZERO);
+        }
+        assert_eq!(m.clouds.len(), MAX_CLOUDS);
+    }
 
     #[test]
     fn rounds_land_where_they_are_aimed() {
