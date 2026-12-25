@@ -18,6 +18,8 @@ in either graphics mode. AUTO periodically compares frame times with and without
 | Stand up when crouched or prone | `Space`, `Shift` or the same key |
 | Dash | `T` (not in the labs) |
 | Lift a crate or a drum, and set it down | `E` in first person, `Y` in any view (not in the labs) |
+| Drag a body by the vest, and let it go | `E` / `Y` (tap) |
+| Carry a body over the shoulder, and set it down | Hold `E` / `Y`, then tap |
 | Throw what you carry | Left click |
 
 | Stance | Speed | Spread and recoil | Target for enemy rifles |
@@ -30,7 +32,7 @@ Standing still, crouched or prone, also raises damage: a little with rifles and 
 
 Behind sandbags, crates or walls the HUD shows `COVER` and how much of you they hide from the closest enemy; crouch to hide more. Low cover also stops bullets, and you can shoot over it.
 
-What you carry weighs: up to 45 kg, and the heavier it is, the slower you walk and the shorter it flies. The HUD shows the weight of what is in front of you. With something in your hands you cannot shoot, run or dash. A thrown crate or drum hurts whoever it hits, and wherever it stops it is as solid as before: it gives cover and blocks the way.
+What you carry weighs: up to 45 kg, and the heavier it is, the slower you walk and the shorter it flies. The HUD shows the weight of what is in front of you. With something in your hands you cannot shoot, run or dash. Bodies up to 125 kg go over the shoulder and up to 175 kg can be dragged; dragging is slower, but it leaves one hand for a pistol. A thrown crate, drum or body hurts whoever it hits, and wherever a crate or a drum stops it is as solid as before: it gives cover and blocks the way.
 
 `X` and `Z` are vehicle keys when there is one next to you or you are driving it.
 

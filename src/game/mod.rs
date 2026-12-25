@@ -1337,6 +1337,7 @@ impl Game {
         let shot = if self.vehicles.driving.is_some() || self.cabin.is_some() { None } else { self.player.update(dt, &self.input, &self.camera, &self.world, aim, drive) };
         self.input.left_down = saved_left.0;
         self.input.left_just_pressed = saved_left.1;
+        self.bring_body();
 
         if !was_dashing && self.player.dash_timer > 0.0 {
             self.effects

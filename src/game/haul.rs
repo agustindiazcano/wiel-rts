@@ -1,6 +1,7 @@
-//! What the player lifts, carries, throws and drags: crates and drums, by weight.
+//! What the player lifts, carries, throws and drags, by weight: crates, drums and bodies.
 //!
-//! E in first person, or Y in any view. The hands are busy meanwhile: nobody shoots with a crate in them.
+//! E in first person, or Y in any view. A tap lifts a thing or drags a body by the vest, which leaves
+//! a hand for the pistol; holding the key slings the body over a shoulder.
 
 use std::fmt::Write;
 
@@ -14,20 +15,36 @@ use crate::game::player::Player;
 use crate::game::soldier::Hauling;
 use crate::game::sound::bank::Sfx;
 use crate::game::world::loose::{Grip, Loose};
+use crate::game::zombie::bodies::Held;
 use crate::game::Game;
 
 /// Kilograms that two arms lift off the ground.
 pub const LIFT: f32 = 45.0;
+/// Kilograms that fit over a shoulder, and that can be dragged.
+pub const SLING: f32 = 125.0;
+pub const DRAG: f32 = 175.0;
+/// Seconds with the key down that tell slinging from dragging.
+const TAP: f32 = 0.35;
+const HEAVE: f32 = 0.80;
+/// Reach to a body on the ground.
+const STOOP: f32 = 1.5;
 /// How far from the body something is within reach.
 const REACH: f32 = 1.5;
 /// Push of a throw, in newtons per second: a light thing leaves faster than a heavy one.
 const IMPULSE: f32 = 230.0;
-const THROW: (f32, f32) = (2.5, 11.0);
+const THROW: (f32, f32) = (2.8, 11.0);
 /// Joules of a blow for each point of damage.
 const PER_DAMAGE: f32 = 20.0;
 /// Slower than this, what flies only pushes.
 const HARMLESS: f32 = 3.0;
 const NOTE: f32 = 1.8;
+
+/// A body at hand, or in the hands.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum Body {
+    /// Entry of the list of hostiles.
+    Foe(usize),
+}
 
 #[derive(Default)]
 pub struct Haul {
@@ -36,6 +53,10 @@ pub struct Haul {
     /// Something left the place that the map gave it, and the paths know.
     pub moved: bool,
     was_down: bool,
+    /// Seconds that the key has been down for a body. `None`: this press already did something.
+    press: Option<f32>,
+    /// The body in the hands is over a shoulder.
+    slung: bool,
     /// The trigger waits until the button goes up: the click that throws does not shoot.
     spent: bool,
     note: &'static str,
@@ -58,6 +79,11 @@ fn load_factor(mass: f32) -> f32 {
     1.0 - 0.45 * (mass / LIFT).min(1.0)
 }
 
+/// The same with a body: dragging friction takes more than carrying.
+fn body_factor(mass: f32, slung: bool) -> f32 {
+    if slung { (0.62 * 85.0 / mass).clamp(0.40, 0.75) } else { (0.42 * 85.0 / mass).clamp(0.22, 0.55) }
+}
+
 impl Game {
     /// Whether the hands of the player are free to take things.
     fn can_haul(&self) -> bool {
@@ -78,31 +104,122 @@ impl Game {
         self.world.grip(self.player.world_pos(), self.haul_ahead(), self.player.radius + REACH)
     }
 
+    /// The body in the hands of the player.
+    fn body_held(&self) -> Option<Body> {
+        self.zombies.held.map(|h| Body::Foe(h.index))
+    }
+
+    fn body_at_hand(&self) -> Option<(Body, f32)> {
+        self.zombies.body_near(self.player.world_pos(), STOOP).map(|(i, d)| (Body::Foe(i), d))
+    }
+
+    fn mass_of(&self, b: Body) -> f32 {
+        match b {
+            Body::Foe(i) => self.zombies.body_mass(i).unwrap_or(f32::INFINITY),
+        }
+    }
+
+    fn body_name(&self, b: Body) -> &'static str {
+        match b {
+            Body::Foe(_) => "BODY",
+        }
+    }
+
     /// Takes, sets down and throws. Returns whether the hands are too busy to shoot.
     pub(super) fn update_haul(&mut self, dt: f32, may_throw: bool) -> bool {
         self.haul.note_left -= dt;
         self.haul.spent &= self.input.left_down;
         let down = self.haul_key();
         let was = std::mem::replace(&mut self.haul.was_down, down);
-        let pressed = down && !was;
         if !self.can_haul() {
             self.set_down();
-        } else if pressed {
-            if self.haul.thing.is_some() {
-                self.set_down();
-            } else {
-                self.take_thing();
+            self.haul.press = None;
+        } else {
+            self.work_key(dt, down, down && !was);
+            if may_throw && self.input.left_just_pressed && (self.haul.thing.is_some() || self.haul.slung && self.body_held().is_some()) {
+                self.throw();
             }
-        } else if may_throw && self.input.left_just_pressed && self.haul.thing.is_some() {
-            self.throw();
         }
         let feet = self.player.world_pos().y;
-        (self.player.load, self.player.haul) = match &self.haul.thing {
-            Some(t) => (load_factor(t.mass), Some(Hauling::Load(self.held_place(t).y + t.half().y - feet))),
-            None => (1.0, None),
+        (self.player.load, self.player.haul) = if let Some(t) = &self.haul.thing {
+            (load_factor(t.mass), Some(Hauling::Load(self.held_place(t).y + t.half().y - feet)))
+        } else if let Some(b) = self.body_held() {
+            (body_factor(self.mass_of(b), self.haul.slung), Some(if self.haul.slung { Hauling::Shoulder } else { Hauling::Drag }))
+        } else {
+            (1.0, None)
         };
         self.fly_loose(dt);
-        self.haul.thing.is_some() || self.haul.spent
+        self.fly_body();
+        // The hand that drags leaves the other one for a sidearm.
+        let busy = match self.player.haul {
+            Some(Hauling::Drag) => !self.player.inventory.active.is_handgun(),
+            other => other.is_some(),
+        };
+        if busy && self.input.left_just_pressed && self.player.haul == Some(Hauling::Drag) {
+            self.haul.say("ONLY THE PISTOL FIRES WITH ONE HAND");
+        }
+        busy || self.haul.spent
+    }
+
+    fn work_key(&mut self, dt: f32, down: bool, pressed: bool) {
+        let held = self.body_held();
+        if pressed {
+            if self.haul.thing.is_some() {
+                return self.set_down();
+            }
+            let body = self.body_at_hand();
+            let thing = self.thing_at_hand();
+            let feet = self.player.world_pos();
+            let closer = |g: &Grip| body.is_none_or(|b| Vec2::new(g.at.x - feet.x, g.at.z - feet.z).length() - 0.8 < b.1);
+            if held.is_none() && thing.as_ref().is_some_and(closer) {
+                return self.take_thing();
+            }
+            self.haul.press = (held.is_some() || body.is_some()).then_some(0.0);
+        }
+        let Some(t) = self.haul.press else { return };
+        if down {
+            self.haul.press = Some(t + dt);
+            if t + dt >= HEAVE {
+                self.haul.press = None;
+                if !(held.is_some() && self.haul.slung) {
+                    self.take_body(true);
+                }
+            }
+        } else {
+            self.haul.press = None;
+            if t > TAP && !(held.is_some() && self.haul.slung) {
+                self.haul.say("HOLD THE KEY TO CARRY IT");
+            } else if held.is_some() {
+                self.set_down();
+            } else {
+                self.take_body(false);
+            }
+        }
+    }
+
+    /// Takes hold of the body at hand, or puts the one it drags over the shoulder.
+    fn take_body(&mut self, sling: bool) {
+        let Some(b) = self.body_held().or_else(|| self.body_at_hand().map(|b| b.0)) else { return };
+        let mass = self.mass_of(b);
+        if mass > if sling { SLING } else { DRAG } {
+            return self.haul.say(if sling { "TOO HEAVY TO CARRY" } else { "TOO HEAVY TO DRAG" });
+        }
+        match b {
+            Body::Foe(index) => self.zombies.held = Some(Held { index, slung: None, unseen: false }),
+        }
+        self.haul.slung = sling;
+        self.player.reload_timer = 0.0;
+        self.sound.play(Sfx::StepDirt, self.player.world_pos());
+    }
+
+    /// Keeps the body in the hands with the player, once they have moved.
+    pub(super) fn bring_body(&mut self) {
+        let Some(b) = self.body_held() else { return };
+        let (feet, yaw) = (self.player.world_pos(), self.player.yaw);
+        match b {
+            Body::Foe(_) if self.haul.slung => self.zombies.sling_body(feet, yaw, self.camera.is_fps()),
+            Body::Foe(_) => self.zombies.drag_body(feet, &self.world),
+        }
     }
 
     fn take_thing(&mut self) {
@@ -142,6 +259,9 @@ impl Game {
 
     /// Sets down what the hands hold.
     pub(super) fn set_down(&mut self) {
+        if self.body_held().is_some() {
+            return self.leave_body(Vec3::ZERO);
+        }
         let Some(mut t) = self.haul.thing.take() else { return };
         (t.pos, t.yaw) = (self.held_place(&t), self.player.yaw);
         let v = self.player.velocity * 0.5;
@@ -149,7 +269,23 @@ impl Game {
         self.world.release(t);
     }
 
+    /// Lets go of a body, which leaves the shoulder at `vel`.
+    fn leave_body(&mut self, vel: Vec3) {
+        self.haul.slung = false;
+        match self.body_held() {
+            Some(Body::Foe(_)) => self.zombies.release_body(vel),
+            None => {}
+        }
+    }
+
     fn throw(&mut self) {
+        if let Some(b) = self.body_held() {
+            let v = self.player.velocity;
+            self.leave_body(self.throw_dir() * throw_speed(self.mass_of(b)) + Vec3::new(v.x, 0.0, v.y));
+            self.haul.spent = true;
+            self.sound.swing(self.player.eye_world_pos());
+            return;
+        }
         let Some(mut t) = self.haul.thing.take() else { return };
         (t.pos, t.yaw) = (self.held_place(&t), self.player.yaw);
         let speed = throw_speed(t.mass);
@@ -211,6 +347,17 @@ impl Game {
         }
     }
 
+    /// The body in the air knocks down whoever it meets.
+    fn fly_body(&mut self) {
+        let Some((at, vel, mass)) = self.zombies.body_in_flight() else { return };
+        let (v, p) = (Vec2::new(vel.x, vel.z), Vec2::new(at.x, at.z));
+        if v.length() < 2.0 || !self.zombies.find_nearest_alive(p, 3.5).is_some_and(|z| self.zombies.gap(z, p) < 0.8 && self.zombies.level_with(z, at.y)) {
+            return;
+        }
+        self.crush(at, v, 0.8, mass);
+        self.zombies.stop_body();
+    }
+
     /// Something of `mass` that goes at `v` hits whoever it meets, as hard as its energy says.
     pub(super) fn crush(&mut self, at: Vec3, v: Vec2, reach: f32, mass: f32) {
         let dir = v.normalize_or(Vec2::Y);
@@ -243,8 +390,20 @@ impl Game {
         let mut text = StackText::<80>::new();
         if let Some(t) = &self.haul.thing {
             let _ = write!(text, "CLICK: THROW THE {}   {key}: SET IT DOWN   {:.0} KG", t.name(), t.mass);
-        } else if let Some(g) = self.thing_at_hand().filter(|_| !self.camera.is_command()) {
-            let _ = if g.mass > LIFT { write!(text, "{}: {:.0} KG, TOO HEAVY", g.name, g.mass) } else { write!(text, "{key}: LIFT THE {}   {:.0} KG", g.name, g.mass) };
+        } else if self.body_held().is_some() {
+            let _ = if self.haul.slung { write!(text, "CLICK: THROW THE BODY   {key}: SET IT DOWN") } else { write!(text, "{key}: LET GO   HOLD {key}: CARRY") };
+        } else if !self.camera.is_command() {
+            let thing = self.thing_at_hand();
+            let body = self.body_at_hand().map(|b| b.0);
+            let _ = match (thing, body) {
+                (_, Some(b)) => {
+                    let (name, mass) = (self.body_name(b), self.mass_of(b));
+                    if mass > DRAG { write!(text, "{name}: {mass:.0} KG, TOO HEAVY") } else if mass > SLING { write!(text, "{key}: DRAG THE {name}   {mass:.0} KG") } else { write!(text, "{key}: DRAG THE {name}   HOLD: CARRY   {mass:.0} KG") }
+                }
+                (Some(g), _) if g.mass > LIFT => write!(text, "{}: {:.0} KG, TOO HEAVY", g.name, g.mass),
+                (Some(g), _) => write!(text, "{key}: LIFT THE {}   {:.0} KG", g.name, g.mass),
+                _ => Ok(()),
+            };
         }
         if !text.as_str().is_empty() {
             line(text.as_str(), 0.695, [0.70, 0.90, 1.0, 0.96]);

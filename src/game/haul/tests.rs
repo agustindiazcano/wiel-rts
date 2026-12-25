@@ -99,3 +99,77 @@ fn a_light_thing_flies_faster_and_weighs_less_on_the_legs() {
     assert!(throw_speed(21.0) > throw_speed(28.0) && throw_speed(28.0) > throw_speed(44.0));
     assert!(load_factor(21.0) > load_factor(44.0) && load_factor(44.0) > 0.5);
 }
+
+/// `yard` without the crate and with a dead hostile of `kind` ahead.
+fn morgue(kind: ZombieKind) -> Game {
+    let mut game = yard(1.0);
+    game.world.props.pop();
+    game.world.index_colliders();
+    game.nav.rebuild(&game.world);
+    game.zombies.settle(Vec2::new(0.0, 1.2), kind, 0);
+    let feet = game.zombies.feet(0);
+    game.zombies.blast(feet, 2.0, 1e6, &mut Vec::new());
+    steps(&mut game, 0.6);
+    game
+}
+
+#[test]
+fn a_tap_drags_a_body_and_holding_the_key_slings_it() {
+    let mut game = morgue(ZombieKind::Shambler);
+    press(&mut game, KeyCode::KeyE);
+    assert!(game.zombies.held.is_some() && !game.haul.slung);
+    let dragging = game.player.load;
+    game.input.handle_key(KeyCode::KeyS, true);
+    steps(&mut game, 2.0);
+    game.input.handle_key(KeyCode::KeyS, false);
+    let d = game.zombies.position(0).distance(game.player.position);
+    assert!(game.player.position.y < -3.0 && (d - 2.0).abs() < 0.1, "at {}, body {d} m away", game.player.position);
+    hold(&mut game, KeyCode::KeyE, 1.0);
+    assert!(game.haul.slung && game.zombies.held.is_some_and(|h| h.slung.is_some()));
+    assert!(game.player.load > dragging, "carrying is faster than dragging");
+    assert_eq!(game.zombies.position(0), game.player.position);
+    // It stays there for as long as it is carried.
+    steps(&mut game, 30.0);
+    assert!(game.zombies.held.is_some());
+    press(&mut game, KeyCode::KeyE);
+    steps(&mut game, 1.0);
+    assert!(game.zombies.held.is_none() && game.player.load == 1.0);
+}
+
+#[test]
+fn a_body_is_thrown_at_whoever_comes() {
+    let mut game = morgue(ZombieKind::Shambler);
+    hold(&mut game, KeyCode::KeyE, 1.0);
+    game.zombies.settle(Vec2::new(0.0, 2.6), ZombieKind::Shambler, 0);
+    let live = game.zombies.nth_alive(0).unwrap();
+    let hp = game.zombies.health(live);
+    let rounds = game.player.ammo;
+    click(&mut game);
+    steps(&mut game, 1.0);
+    assert!(game.zombies.held.is_none() && game.player.ammo == rounds);
+    let live = game.zombies.nth_alive(0).unwrap();
+    assert!(game.zombies.health(live) < hp, "it was not hit");
+}
+
+#[test]
+fn only_what_the_back_bears_is_carried() {
+    let mut game = morgue(ZombieKind::Brute);
+    hold(&mut game, KeyCode::KeyE, 1.0);
+    assert!(game.zombies.held.is_none() && game.haul.note == "TOO HEAVY TO CARRY");
+    press(&mut game, KeyCode::KeyE);
+    assert!(game.zombies.held.is_some(), "it can still be dragged");
+}
+
+#[test]
+fn a_pistol_fires_while_dragging_and_a_rifle_does_not() {
+    for (weapon, fires) in [(crate::game::weapons::WeaponKind::Pistol, true), (crate::game::weapons::WeaponKind::AssaultRifle, false)] {
+        let mut game = morgue(ZombieKind::Runner);
+        game.player.inventory.unlock_and_equip(weapon);
+        game.player.equip_weapon(weapon);
+        press(&mut game, KeyCode::KeyE);
+        steps(&mut game, 0.5);
+        let rounds = game.player.ammo;
+        click(&mut game);
+        assert_eq!(game.player.ammo < rounds, fires, "{weapon:?}");
+    }
+}
