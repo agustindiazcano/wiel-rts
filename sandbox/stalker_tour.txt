@@ -30,7 +30,7 @@ stalker info
 frames 600
 stalker info
 screenshot sandbox/out/stalker_3_prowl.png
-frames 600
+frames 100
 stalker info
 senses reset
 quit

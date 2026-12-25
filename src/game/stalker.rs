@@ -223,7 +223,7 @@ impl Game {
         let hunted = self.zombies.hunter().is_some_and(|i| self.zombies.watch(i).0 >= 1.0);
         if hunted && self.player.alive {
             let aspect = (self.screen_w / self.screen_h).max(0.5);
-            draw_text_centered(renderer, "THE STALKER HUNTS", 0.5, 0.785, 0.0130 / aspect, 0.0175, [1.0, 0.25, 0.18, 0.95]);
+            draw_text_centered(renderer, "THE STALKER HUNTS", 0.5, 0.710, 0.0130 / aspect, 0.0175, [1.0, 0.25, 0.18, 0.95]);
         }
     }
 
