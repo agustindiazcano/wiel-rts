@@ -240,6 +240,12 @@ On RED MESA and TERRAFORMATION you can also drive the bulldozer, the rover and t
 
 The ramp closes by itself before taking off. On HIVE WORLD you start in the hangar of the big ship with ten marines: board a dropship, fly out through the mouth of the hangar and towards the planet. The game takes the ship through the atmosphere. To go back to orbit, climb over 330 m. The planet is different every time the game starts; `--planet N` repeats one. The swarms wait until you land.
 
+## CHIMERA OUTBREAK
+There are no new keys. The colonists and the marines land, and nothing attacks until somebody explores the excavation to the south. Then:
+- The clouds of spores infect whoever stands in them. The bar over the bottom of the screen shows the infection of the player: past the middle it hurts. It goes down in clean air, and faster next to a medic. A soldier or a colonist whose infection fills up turns into a hostile, and the dead rise.
+- The heart cannot be hurt until its five brood sacs are destroyed. When the heart dies, the waves end.
+- Something lives in the lake: it comes out for whoever walks along the shore.
+
 ## Menu, shop and cinematics
 | Action | Control |
 |---|---|

@@ -331,7 +331,7 @@ fn main() {
     event_loop.run_app(&mut app).expect("event loop error");
 }
 
-/// Optional start map from the command line (`earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `antarctica`, `jungle`, `fortress`, `dday`, `wallstreet`, `bigcity`, `emptycity`, `town`, `desert`, `terraformation`, `hiveworld`, `lab`).
+/// Optional start map from the command line (`earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `antarctica`, `jungle`, `fortress`, `dday`, `wallstreet`, `bigcity`, `emptycity`, `town`, `desert`, `terraformation`, `hiveworld`, `chimera`, `lab`).
 fn map_from_args() -> Option<crate::game::ids::MapId> {
     use crate::game::ids::MapId;
     std::env::args().find_map(|a| match a.to_ascii_lowercase().as_str() {
@@ -350,6 +350,7 @@ fn map_from_args() -> Option<crate::game::ids::MapId> {
         "town" => Some(MapId::Town),
         "desert" | "redmesa" => Some(MapId::Desert),
         "terraformation" => Some(MapId::Terraformation),
+        "chimera" => Some(MapId::Chimera),
         "hiveworld" => Some(MapId::HiveWorld),
         "carrier" | "sea" => Some(MapId::Carrier),
         "lab" => Some(MapId::PhysicsLab),
