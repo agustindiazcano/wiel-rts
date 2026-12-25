@@ -8,6 +8,7 @@ use wiel_engine::camera::TacticalCamera;
 use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
+use crate::game::dodge::Dodge;
 use crate::game::gait::{self, Breath};
 use crate::game::ids::MeshId;
 use crate::game::infection;
@@ -299,6 +300,20 @@ pub struct Ally {
     /// Jumping over something, and seconds until it looks for the next one.
     pub leap: Option<Leap>,
     leap_look: f32,
+    /// Active lateral combat dodge / sidestep and its cooldown.
+    pub dodge: Dodge,
+    /// Hostile currently pinning this soldier on the ground, and 0..1 pose blend.
+    pub pinned_by: Option<usize>,
+    pub pinned: f32,
+    /// Seconds left in a quick weapon swap, ground scavenge reach, or ammo handoff animation.
+    pub swap: f32,
+    pub scavenge_anim: f32,
+    pub handoff: f32,
+    /// Ground stash or dry teammate this soldier is walking to in order to scavenge/share supplies.
+    pub scavenge_go: Option<Vec2>,
+    /// Hostile currently dragging this wounded soldier away, and whether they are cocooned in a hive.
+    pub abducted_by: Option<usize>,
+    pub cocooned: bool,
     /// Where it is throwing a grenade, and how far along the move is.
     pub toss: Option<(Vec3, f32)>,
     /// The same with a stun grenade, which leaves the hand by itself.
@@ -392,7 +407,7 @@ impl Ally {
 
     /// On its feet and free to fight.
     pub fn ready(&self) -> bool {
-        self.is_up() && self.seat.is_none() && self.boarding.is_none() && self.climbing.is_none() && self.errand.is_none()
+        self.is_up() && self.pinned_by.is_none() && self.seat.is_none() && self.boarding.is_none() && self.climbing.is_none() && self.errand.is_none()
     }
 
     pub fn velocity(&self) -> Vec2 {
@@ -467,6 +482,15 @@ impl Ally {
             stretcher: false,
             leap: None,
             leap_look: 0.0,
+            dodge: Dodge::default(),
+            pinned_by: None,
+            pinned: 0.0,
+            swap: 0.0,
+            scavenge_anim: 0.0,
+            handoff: 0.0,
+            scavenge_go: None,
+            abducted_by: None,
+            cocooned: false,
             toss: None,
             stun: None,
             watch: None,
@@ -992,23 +1016,34 @@ impl AllyManager {
     }
 
     /// Damages unit `i`. Returns true when it falls wounded.
+    /// Already-downed soldiers stay wounded until finished off by further attacks (e.g., being eaten).
     pub fn hurt(&mut self, i: usize, damage: f32) -> bool {
         let a = &mut self.allies[i];
-        if !a.is_up() {
-            return false;
+        match &mut a.vital {
+            Vital::Up => {
+                let damage = a.kit.inventory.loadout.absorb_damage(damage);
+                a.hp = (a.hp - damage).max(0.0);
+                a.hit_flash = 1.0;
+                a.unhurt = 0.0;
+                if a.hp > 0.0 {
+                    return false;
+                }
+                a.vital = Vital::Down(BLEED_OUT);
+                a.selected = false;
+                a.burst = 0;
+                self.squad.mourn(&self.allies, i);
+                true
+            }
+            Vital::Down(t) => {
+                *t -= damage * 0.65;
+                a.hit_flash = 1.0;
+                if *t <= 0.0 {
+                    a.vital = Vital::Arrest(rescue::ARREST);
+                }
+                false
+            }
+            _ => false,
         }
-        let damage = a.kit.inventory.loadout.absorb_damage(damage);
-        a.hp = (a.hp - damage).max(0.0);
-        a.hit_flash = 1.0;
-        a.unhurt = 0.0;
-        if a.hp > 0.0 {
-            return false;
-        }
-        a.vital = Vital::Down(BLEED_OUT);
-        a.selected = false;
-        a.burst = 0;
-        self.squad.mourn(&self.allies, i);
-        true
     }
 
     /// Who medic `m` should treat: the wounded on the ground first, then the most hurt.
@@ -1172,6 +1207,8 @@ impl AllyManager {
             }
             ally.healing = (ally.healing - dt).max(0.0);
             ally.unhurt += dt;
+            let pinned = ally.pinned_by.is_some();
+            ally.pinned = if pinned { (ally.pinned + dt * 6.0).min(1.0) } else { (ally.pinned - dt * 4.5).max(0.0) };
             let lying = !ally.is_up();
             ally.fall = if lying { (ally.fall + dt * 2.6).min(1.0) } else { (ally.fall - dt * 1.8).max(0.0) };
             ally.bleed(dt);
@@ -1197,22 +1234,38 @@ impl AllyManager {
             ally.melee_cooldown = (ally.melee_cooldown - dt).max(0.0);
             ally.strike = (ally.strike + dt / STRIKE_TIME).min(1.0);
             ally.hit_flash = (ally.hit_flash - dt * 4.5).max(0.0);
+            ally.swap = (ally.swap - dt).max(0.0);
+            ally.scavenge_anim = (ally.scavenge_anim - dt).max(0.0);
+            ally.handoff = (ally.handoff - dt).max(0.0);
+            // Smart tactical weapon selection (emergency sidearm draw, sniper CQB switch, dry fallback).
+            let foe_dist = ally.brain.target.filter(|&t| zombies.is_alive(t)).map_or(f32::INFINITY, |t| zombies.position(t).distance(ally.pos));
+            if let Some(next_w) = crate::game::squad::arsenal::choose_weapon(ally, foe_dist) {
+                crate::game::squad::arsenal::swap_to(ally, next_w);
+            }
             if lying || ally.seat.is_some() || ally.boarding.is_some() || errand.is_some() || patient_pos.is_some() || ally.order_pos.is_none() && ally.pos.distance(player_pos) > LEFT_BEHIND && !quiet {
                 ally.stance = if kneels { Stance::Crouched } else { Stance::Standing };
             }
             let ease = 1.0 - (-9.0 * dt).exp();
-            ally.crouch += ((ally.stance == Stance::Crouched) as u32 as f32 - ally.crouch) * ease;
+            ally.crouch += ((ally.stance == Stance::Crouched || ally.scavenge_anim > 0.0) as u32 as f32 - ally.crouch) * ease;
             ally.prone += ((ally.stance == Stance::Prone) as u32 as f32 - ally.prone) * ease;
-            if lying {
+            if lying || pinned {
                 ally.reload = 0.0;
             } else if ally.reload > 0.0 {
                 ally.reload -= dt;
                 if ally.reload <= 0.0 {
-                    (ally.reload, ally.ammo) = (0.0, ally.weapon.stats().mag);
+                    ally.reload = 0.0;
+                    ally.stow();
+                    if ally.kit.inventory.can_reload() {
+                        ally.kit.inventory.reload();
+                        ally.ammo = ally.kit.inventory.active_ammo();
+                    }
                 }
-            } else if ally.ammo == 0 || ally.quiet > QUIET && ally.ammo * 2 < ally.weapon.stats().mag && !(fighting && changing * 2 >= len.max(2)) {
-                (ally.reload, ally.burst) = (ally.weapon.stats().reload_time, 0);
-                self.reloads.push(ally.pos);
+            } else if ally.swap <= 0.0 && (ally.ammo == 0 || ally.quiet > QUIET && ally.ammo * 2 < ally.weapon.stats().mag && !(fighting && changing * 2 >= len.max(2))) {
+                ally.stow();
+                if ally.kit.inventory.can_reload() {
+                    (ally.reload, ally.burst) = (ally.weapon.stats().reload_time, 0);
+                    self.reloads.push(ally.pos);
+                }
             }
             let mut top_speed = match ally.stance {
                 Stance::Standing if ally.burdened => gait::RUN * BURDENED,
@@ -1266,7 +1319,7 @@ impl AllyManager {
             if (lying || ally.seat.is_some()) && ally.leap.take().is_some() && ally.lift < CLEARED {
                 ally.lift = 0.0;
             }
-            if lying || ally.seat.is_some() {
+            if lying || pinned || ally.seat.is_some() {
                 ally.breath.go(dt, 0.0, gait::FULL);
                 (self.velocities[i], ally.vel) = (Vec2::ZERO, Vec2::ZERO);
                 continue;
@@ -1310,6 +1363,10 @@ impl AllyManager {
                 let most = if ally.brain.goal == Goal::Evade && !ally.brain.flees { BACKPEDAL } else { gait::SPRINT };
                 wanted = Some(at);
                 if d > 0.12 { nav.steer_to(ally.feet(), up(at, ally.lift)) * (d * 5.0).min(most) } else { Vec2::ZERO }
+            } else if let Some(at) = ally.scavenge_go {
+                let d = at.distance(ally.pos);
+                wanted = Some(at);
+                if d > 1.2 { nav.steer_to(ally.feet(), up(at, ally.lift)) * (d * 4.0).min(gait::RUN) } else { Vec2::ZERO }
             } else if let Some(goal) = ally.order_pos {
                 let to_goal = goal - ally.pos;
                 // From another floor the way is longer than it looks.
@@ -1380,11 +1437,30 @@ impl AllyManager {
                 }
             }
 
+            // Lateral combat dodge: trigger on grenade danger, sudden close-range melee flee, or heavy open-ground fire.
+            if ally.stance == Stance::Standing && ally.leap.is_none() && ally.lift == 0.0 && !ally.burdened {
+                let sign = if (i + (ally.walk_phase as usize)) % 2 == 0 { 1.0 } else { -1.0 };
+                if let Some(g) = self.squad.grenade.filter(|g| g.distance_squared(ally.pos) < 5.5 * 5.5) {
+                    ally.dodge.trigger(ally.pos, g - ally.pos, sign, -0.35, 8.2, 0.38, 3.2, Some(&mut ally.breath), nav);
+                } else if ally.brain.goal == Goal::Evade && ally.brain.flees {
+                    if let Some(t) = ally.brain.target.filter(|&t| zombies.is_alive(t)) {
+                        let to_foe = zombies.position(t) - ally.pos;
+                        ally.dodge.trigger(ally.pos, to_foe, sign, -0.30, 8.0, 0.36, 3.8, Some(&mut ally.breath), nav);
+                    }
+                } else if ally.brain.spot.is_none() && ally.brain.pressure > 0.45 && ally.hit_flash > 0.5 {
+                    if let Some(threat) = self.squad.threat {
+                        ally.dodge.trigger(ally.pos, threat - ally.pos, sign, -0.10, 7.6, 0.34, 4.5, Some(&mut ally.breath), nav);
+                    }
+                }
+            }
+            let dodge_vel = ally.dodge.step(dt);
+
             // Behind cover nobody gets pushed out of it.
             let sep = if ally.brain.goal == Goal::Cover { sep * 0.15 } else { sep };
-            let desired_vel = seek_vel + sep;
-            let vel = self.velocities[i].lerp(desired_vel, accel);
-            let max_vel = top_speed;
+            let desired_vel = dodge_vel.unwrap_or(seek_vel + sep);
+            let blend = if dodge_vel.is_some() { 1.0 - (-22.0 * dt).exp() } else { accel };
+            let vel = self.velocities[i].lerp(desired_vel, blend);
+            let max_vel = dodge_vel.map_or(top_speed, |v| top_speed.max(v.length()));
             let vel_sq = vel.length_squared();
             let clamped_vel = if vel_sq > max_vel * max_vel {
                 vel * (max_vel / vel_sq.sqrt())
@@ -1608,6 +1684,15 @@ impl AllyManager {
 
             let weapon = ally.weapon;
             let (tuck, hands) = ally.leap.map_or((0.0, false), |l| l.tuck());
+            let dodge_tuck = if ally.dodge.active() { (ally.dodge.progress() * std::f32::consts::PI).sin() * 0.38 } else { 0.0 };
+            let offhand = ally
+                .toss
+                .or(ally.stun)
+                .map(|t| (Offhand::Throw(MeshId::HandGrenade), t.1))
+                .or((ally.strike < 1.0).then_some((Offhand::Knife, ally.strike)))
+                .or((ally.swap > 0.0).then_some((Offhand::Swap, 1.0 - ally.swap / crate::game::squad::arsenal::SWAP_TIME)))
+                .or((ally.scavenge_anim > 0.0).then_some((Offhand::Reach, 1.0 - ally.scavenge_anim / 0.48)))
+                .or((ally.handoff > 0.0).then_some((Offhand::Reach, 1.0 - ally.handoff / 0.42)));
             let weapon_mat = soldier::submit_soldier(
                 renderer,
                 &SoldierPose {
@@ -1623,14 +1708,15 @@ impl AllyManager {
                     weapon,
                     unarmed: hands.then_some(0.8),
                     seated: ally.seat.is_some() && ally.ride == Ride::Sitting,
-                    crouch: ally.crouch.max(tuck),
+                    crouch: ally.crouch.max(tuck).max(dodge_tuck),
                     prone: ally.prone,
                     sights: ally.sights,
-                    tilt: ally.tilt,
-                    offhand: ally.toss.or(ally.stun).map(|t| (Offhand::Throw(MeshId::HandGrenade), t.1)).or((ally.strike < 1.0).then_some((Offhand::Knife, ally.strike))),
-                    haul: match (ally.carried, ally.errand) {
-                        (Some(Carried { slung: Some(_), .. }), _) => Some(Hauling::Slung),
-                        (_, Some(Errand { to: Some(_), slung, .. })) => Some(if slung { Hauling::Shoulder } else { Hauling::Drag }),
+                    tilt: (ally.tilt + ally.dodge.bank(ally.yaw) * 0.85).clamp(-1.0, 1.0),
+                    offhand,
+                    haul: match (ally.pinned > 0.05, ally.carried, ally.errand) {
+                        (true, _, _) => Some(Hauling::Pinned(ally.pinned)),
+                        (_, Some(Carried { slung: Some(_), .. }), _) => Some(Hauling::Slung),
+                        (_, _, Some(Errand { to: Some(_), slung, .. })) => Some(if slung { Hauling::Shoulder } else { Hauling::Drag }),
                         _ => None,
                     },
                     outfit: ally.outfit,
@@ -1725,7 +1811,7 @@ mod tests {
     }
 
     #[test]
-    fn nobody_survives_without_a_medic() {
+    fn wounded_soldier_stays_down_until_rescued_or_finished_off() {
         let world = World::generate(MapId::EarthOutpost);
         let mut nav = Nav::new(&world);
         let mut zombies = ZombieManager::new();
@@ -1733,7 +1819,15 @@ mod tests {
         let mut squad = AllyManager::new();
         squad.spawn_near(Role::Gunner, Vec2::ZERO, &world);
         assert!(squad.hurt(0, 500.0));
-        for _ in 0..((BLEED_OUT * 3.0 + rescue::ARREST + CORPSE_TIME + 1.0) / 0.05) as usize {
+        // Stays wounded (rescuable) instead of dying from a countdown timer alone.
+        for _ in 0..400 {
+            squad.update(0.05, Leader { pos: Vec2::ZERO, y: 0.0, health: 1.0, load: 0.0 }, &world, &zombies, &mut nav, &mut Vec::new());
+        }
+        assert!(matches!(squad.allies[0].vital, Vital::Down(_)));
+        // Further lethal trauma while downed sends them to Arrest -> Dead.
+        squad.hurt(0, 100.0);
+        assert!(matches!(squad.allies[0].vital, Vital::Arrest(_)));
+        for _ in 0..((rescue::ARREST + CORPSE_TIME + 1.0) / 0.05) as usize {
             squad.update(0.05, Leader { pos: Vec2::ZERO, y: 0.0, health: 1.0, load: 0.0 }, &world, &zombies, &mut nav, &mut Vec::new());
         }
         assert_eq!(squad.count(), 0);

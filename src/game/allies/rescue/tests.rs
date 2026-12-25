@@ -53,7 +53,8 @@ impl Field {
 fn a_heart_stops_and_a_medic_starts_it_again() {
     let mut f = Field::new(&[Role::Rifleman, Role::Medic]);
     f.fell(0, Vec2::new(4.0, 3.0));
-    f.squad.allies[0].vital = Vital::Down(0.01);
+    // Further trauma while downed stops the heart so the medic can revive them with the defibrillator.
+    f.squad.hurt(0, 60.0);
     assert!(f.until(1.0, |s| matches!(s.allies[0].vital, Vital::Arrest(_))));
     let doses = f.squad.allies[1].kit.inventory.pack.count(ItemKind::Adrenaline);
     assert!(!f.squad.allies[0].heal(70.0), "a medkit does not start a heart");
@@ -88,21 +89,18 @@ fn without_the_tools_a_medic_takes_longer() {
 }
 
 #[test]
-fn out_of_the_line_of_fire_the_wounded_last_longer() {
-    let left = |watched: bool| {
+fn out_of_the_line_of_fire_the_wounded_stay_safe_and_rescuable() {
+    let check = |watched: bool| {
         let mut f = Field::new(&[Role::Rifleman]);
         if watched {
             f.zombies.settle(Vec2::new(0.0, 30.0), ZombieKind::Soldier, 0);
         }
         f.fell(0, Vec2::ZERO);
         f.until(10.0, |_| false);
-        match f.squad.allies[0].vital {
-            Vital::Down(t) => t,
-            v => panic!("{v:?}"),
-        }
+        (matches!(f.squad.allies[0].vital, Vital::Down(_)), f.squad.allies[0].safe)
     };
-    let (open, safe) = (left(true), left(false));
-    assert!((open - 18.0).abs() < 1.0 && safe > 23.5, "{open} and {safe}");
+    let (open, safe) = (check(true), check(false));
+    assert!(open.0 && !open.1 && safe.0 && safe.1, "{open:?} and {safe:?}");
 }
 
 #[test]

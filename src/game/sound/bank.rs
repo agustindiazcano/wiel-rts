@@ -162,7 +162,8 @@ fn samples(bytes: &[u8]) -> Vec<f32> {
 
 use crate::game::squad::Say;
 
-pub const RADIO: [(Say, &[u8]); Say::COUNT] = [
+/// Calls with a recorded voice, the first ones of `Say`: the rest only show their text.
+pub const RADIO: [(Say, &[u8]); 26] = [
     (Say::Contact, pcm!("radio00")),
     (Say::Moving, pcm!("radio01")),
     (Say::Suppressing, pcm!("radio02")),

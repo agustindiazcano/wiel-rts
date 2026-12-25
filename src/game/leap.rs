@@ -9,9 +9,11 @@ use crate::game::models::terrain_height;
 use crate::game::nav::Nav;
 use crate::game::world::World;
 
-/// Under this height it is one jump; over it, hands first. Nobody climbs more than the second one.
+/// Under this height it is one jump; over it, hands first. Nobody climbs more than the second one,
+/// except xenomorphs which can scale taller walls and vehicles.
 pub const VAULT: f32 = 1.35;
 pub const CLIMB: f32 = 2.4;
+pub const XENO_CLIMB: f32 = 3.0;
 /// How far ahead somebody notices something to jump over, and the thickest that they cross.
 const AHEAD: f32 = 5.0;
 const THICK: f32 = 3.4;

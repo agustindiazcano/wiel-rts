@@ -13,10 +13,12 @@ pub mod cabin;
 pub mod cinematic;
 pub mod chimera;
 pub mod civilians;
+pub mod cocoon;
 pub mod crew;
 pub mod crowd;
 pub mod custom;
 pub mod dday;
+pub mod dodge;
 pub mod traffic;
 pub mod console;
 pub mod cover;
@@ -52,6 +54,7 @@ pub mod nests;
 pub mod ordnance;
 mod outpost;
 pub mod player;
+pub mod pounce;
 pub mod senses;
 pub mod shop;
 pub mod siege;
@@ -187,6 +190,7 @@ pub struct Game {
     pub engineer: engineer::EngineerState,
     pub npcs: npc::Npcs,
     pub loot: loot::Loot,
+    pub cocoons: cocoon::CocoonManager,
     pub munitions: Munitions,
     /// What the player has in its hands.
     pub haul: haul::Haul,
@@ -372,6 +376,7 @@ impl Game {
             engineer: engineer::EngineerState::default(),
             npcs: npc::Npcs::default(),
             loot: loot::Loot::default(),
+            cocoons: cocoon::CocoonManager::default(),
             munitions: Munitions::default(),
             haul: Default::default(),
             medevac: Default::default(),
@@ -946,6 +951,7 @@ impl Game {
         self.vehicles.reset(self.world.map_id, &mut self.allies);
         self.gear = Gear::default();
         self.loot.reset();
+        self.cocoons.reset();
         self.close_bag();
         let moved = std::mem::take(&mut self.haul).moved;
         self.world.put_back();
@@ -1785,6 +1791,29 @@ impl Game {
         // More bodies to draw only where the graphics are for that.
         self.zombies.keep = if self.menu.graphics_mode == GraphicsMode::Photoreal { zombie::bodies::MOST } else { zombie::bodies::FEW };
         self.zombies.update(dt, self.player.position, &self.prey, &self.world, &mut self.nav, &mut self.bites);
+        // Sync active predator pins onto allies and the player.
+        for a in &mut self.allies.allies {
+            a.pinned_by = None;
+        }
+        self.player.pinned = (self.player.pinned - dt * 4.0).max(0.0);
+        for &(hostile, prey_idx) in &self.zombies.pins {
+            if let Some(v) = self.victims.get(prey_idx).copied() {
+                match v {
+                    Victim::Ally(a) => {
+                        if let Some(ally) = self.allies.allies.get_mut(a) {
+                            ally.pinned_by = Some(hostile);
+                            let role = ally.role;
+                            self.allies.squad.say(role, squad::Say::Pinned);
+                        }
+                    }
+                    Victim::Player => {
+                        self.player.pinned = 1.0;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        self.cocoons.update(dt, self.player.position, &mut self.allies, &mut self.zombies, &self.world);
         self.feel_blasts();
         for i in 0..self.zombies.throws.len() {
             let (from, to) = self.zombies.throws[i];
@@ -2020,6 +2049,7 @@ impl Game {
         self.storm.render(renderer);
         self.zombies.render(renderer, &self.world);
         self.allies.render(renderer, &self.world);
+        self.cocoons.render(renderer);
         self.render_loot(renderer);
         self.render_haul(renderer);
         self.drones.render(renderer);

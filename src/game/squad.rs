@@ -7,6 +7,7 @@
 
 use glam::{Vec2, Vec3};
 
+pub mod arsenal;
 pub mod evade;
 mod grenades;
 
@@ -30,7 +31,7 @@ const THINK: f32 = 0.35;
 const SEARCHES: u32 = 2;
 /// How far from the player soldiers take cover: from bullets, and from what comes to bite.
 const LEASH: f32 = 13.0;
-const SHORT_LEASH: f32 = 7.0;
+const SHORT_LEASH: f32 = 10.0;
 /// The same around a place they were ordered to.
 const POST_LEASH: f32 = 4.0;
 /// Whoever holds a position only leans on what is at hand.
@@ -46,8 +47,6 @@ const YIELD: f32 = 16.0;
 const POST_YIELD: f32 = 7.0;
 /// Whoever stands between the player and a chaser lets it come this close.
 const GUARD_COMFORT: f32 = 3.0;
-/// Hostiles without guns farther than this are only shot at.
-const BITERS: f32 = 22.0;
 /// Seconds without hostiles after which the squad leaves its cover.
 const CALM: f32 = 4.0;
 /// Hostiles this close to the player that go after them are the first to be shot.
@@ -180,10 +179,16 @@ pub enum Say {
     Aboard,
     Shock,
     Raised,
+    Pinned,
+    NeedAmmo,
+    HereAmmo,
+    Resupplied,
+    Abducted,
+    Cocooned,
 }
 
 impl Say {
-    pub(super) const COUNT: usize = 26;
+    const COUNT: usize = 32;
 
     /// The font of the HUD has no apostrophe.
     pub fn text(self) -> &'static str {
@@ -214,6 +219,12 @@ impl Say {
             Say::Aboard => "WOUNDED ABOARD!",
             Say::Shock => "STAND CLEAR! WE HAVE A PULSE!",
             Say::Raised => "ON YOUR FEET MARINE!",
+            Say::Pinned => "GET IT OFF ME! HELP!",
+            Say::NeedAmmo => "LOW ON AMMO! NEED A MAG!",
+            Say::HereAmmo => "CATCH! MAG OUT!",
+            Say::Resupplied => "GRABBED SUPPLIES!",
+            Say::Abducted => "THEY ARE DRAGGING HIM AWAY! STOP THEM!",
+            Say::Cocooned => "MARINE COCOONED! GET HIM OUT!",
         }
     }
 
@@ -221,7 +232,8 @@ impl Say {
     fn rest(self) -> f32 {
         match self {
             Say::Contact | Say::Clear => 14.0,
-            Say::Reloading | Say::CoveringYou => 9.0,
+            Say::Reloading | Say::CoveringYou | Say::NeedAmmo | Say::HereAmmo | Say::Resupplied => 9.0,
+            Say::Pinned | Say::Abducted | Say::Cocooned => 2.5,
             Say::Quiet | Say::ManDown | Say::Dragging | Say::Carrying | Say::Aboard | Say::Shock | Say::Stacking | Say::Stacked | Say::Breaching | Say::RoomClear => 1.0,
             _ => 7.0,
         }
@@ -427,6 +439,10 @@ impl Squad {
                 if d < CLOSE {
                     score -= 12.0;
                 }
+                if zombies.is_pinning(h) || zombies.is_abducting(h) {
+                    // Highest priority: rescue a pinned or abducted teammate immediately!
+                    score -= 32.0;
+                }
                 if zombies.kind_of(h) == ZombieKind::Soldier {
                     score -= 4.0;
                 }
@@ -502,9 +518,10 @@ impl Squad {
         let was = b.goal;
         let comfort = if b.goal == Goal::Guard { GUARD_COMFORT } else { evade::comfort(a.weapon) };
         let biters = Biters::around(zombies, a.feet(), a.lift, comfort + 4.0);
-        // Somebody on its heels does not wait for the next decision.
+        // Somebody on its heels (or closing in while we sit in cover) does not wait for the next decision.
         let blast = self.grenade.is_some_and(|g| g.distance_squared(a.pos) < grenades::NEAR * grenades::NEAR);
-        if (blast || biters.is_some_and(|c| evade::breaks(&c, false))) && !matches!(b.goal, Goal::Evade | Goal::Melee) {
+        let rush_cover = matches!(b.goal, Goal::Cover | Goal::Dash | Goal::Advance) && biters.is_some_and(|c| evade::wants(&c, comfort, false));
+        if (blast || rush_cover || biters.is_some_and(|c| evade::breaks(&c, false))) && !matches!(b.goal, Goal::Evade | Goal::Melee) {
             b.think = 0.0;
         }
         if b.think <= 0.0 {
@@ -596,8 +613,8 @@ impl Squad {
             let leash = if ordered { POST_YIELD } else { YIELD };
             b.go = if b.hold { None } else { evade::way_out(&c, a.feet(), anchor, leash, nav) };
             if b.go.is_some() || c.nearest < CLOSE * 0.65 {
-                if !b.posted {
-                    b.spot = None;
+                if !b.hold {
+                    (b.spot, b.posted) = (None, false);
                 }
                 if b.go.is_some() && b.goal != Goal::Evade {
                     self.say(a.role, Say::FallingBack);
@@ -652,10 +669,6 @@ impl Squad {
         let room = movers < (up / 2).max(1);
         if b.spot.is_none() {
             let close = threat.distance(a.pos) < CLOSE + 1.0;
-            // What only bites is no reason to stop until it is near.
-            if !self.armed && threat.distance(leader.pos) > BITERS {
-                return;
-            }
             let settled = !ordered || a.pos.distance(anchor) < 2.0;
             if close || !settled || !(room || b.pressure > 0.6) {
                 return;

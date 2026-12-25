@@ -259,11 +259,12 @@ impl Soundscape {
         }
         let Some(call) = squad.calls[0].filter(|c| c.age < 0.5) else { return };
         let i = call.say as usize;
+        let Some((_, voice)) = bank::RADIO.get(i) else { return };
         self.audio.play(Play {
             sound: Sfx::ALL.len() + i, bus: BIG, gain: [0.47; 2],
             pitch: 1.0, cutoff: 4200.0, delay: 0.0,
         });
-        self.radio_rest = bank::RADIO[i].1.len() as f32 / RATE + 0.35;
+        self.radio_rest = voice.len() as f32 / RATE + 0.35;
     }
 
     /// Feedback of the menus: no position.
