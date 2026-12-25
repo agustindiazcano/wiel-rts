@@ -57,7 +57,7 @@ pub struct Civilian {
     home: Vec2,
     range: Vec2,
     /// Share of the infection that it takes to turn.
-    pub dose: f32,
+    pub load: f32,
 }
 
 impl Civilian {
@@ -151,7 +151,7 @@ impl Civilians {
             tint: [shade, shade, shade, 1.0],
             home,
             range,
-            dose: 0.0,
+            load: 0.0,
         });
     }
 
@@ -188,6 +188,12 @@ impl Civilians {
             c.state = State::Dead;
         }
         c.hp <= 0.0
+    }
+
+    /// The body at `at` gets up. Returns whether there was one.
+    pub fn take_body(&mut self, at: Vec2) -> bool {
+        let body = self.list.iter_mut().find(|c| c.state == State::Dead && c.pos.distance_squared(at) < 1.0);
+        body.map(|c| c.state = State::Turned).is_some()
     }
 
     /// People still exposed, in a shelter and dead.

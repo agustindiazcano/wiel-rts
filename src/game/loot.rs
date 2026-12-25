@@ -1,6 +1,7 @@
 //! What lies on the ground and what the dead leave: where it is, how it is drawn, and the rules for
 //! passing things between units, bodies and the floor. The screen is in `bag.rs`.
 
+use crate::game::infection;
 use glam::{Mat4, Vec2, Vec3};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
@@ -437,21 +438,35 @@ impl Game {
             _ => {}
         }
         let (heal, rest) = item.kind.relief().ok_or("NOT NEEDED NOW")?;
+        let clears = match item.kind {
+            ItemKind::Medkit => infection::MEDKIT,
+            ItemKind::Bandage => infection::BANDAGE,
+            _ => 1.0,
+        };
         let useful = match who {
             Side::Player if !self.player.alive => false,
             Side::Player => {
                 let p = &mut self.player;
                 let tired = rest > 0.0 && p.stamina < p.max_stamina - 1.0;
                 let hurt = p.hp < p.max_hp - 0.5;
+                let ill = p.load > 0.0 && clears < 1.0;
+                p.load *= clears;
                 if tired {
                     p.stamina = (p.stamina + p.max_stamina * rest).min(p.max_stamina);
                 }
                 if hurt {
                     p.hp = (p.hp + heal).min(p.max_hp);
                 }
-                tired || hurt
+                tired || hurt || ill
             }
-            Side::Ally(i) => self.allies.allies[i].heal(heal),
+            Side::Ally(i) => {
+                let a = &mut self.allies.allies[i];
+                let ill = a.load > 0.0 && clears < 1.0 && !matches!(a.vital, Vital::Dead(_));
+                if ill {
+                    a.load *= clears;
+                }
+                a.heal(heal) || ill
+            }
             Side::Stash(_) => return Err("PICK IT UP FIRST"),
         };
         if !useful {

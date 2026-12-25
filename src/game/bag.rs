@@ -457,8 +457,8 @@ fn describe(i: &Item, out: &mut StackText<128>) -> std::fmt::Result {
             let (heal, rest) = i.kind.relief().unwrap_or_default();
             write!(out, "RECOVERS {:.0}% OF THE STAMINA AND HEALS {heal:.0}", rest * 100.0)
         }
-        ItemKind::Bandage => out.write_str("HEALS 25"),
-        ItemKind::Medkit => out.write_str("HEALS 70 AND RAISES THE WOUNDED"),
+        ItemKind::Bandage => out.write_str("HEALS 25 AND CLEANS A BITE"),
+        ItemKind::Medkit => out.write_str("HEALS 70, RAISES THE WOUNDED, FIGHTS INFECTION"),
         ItemKind::Ration => out.write_str("RECOVERS THE STAMINA AND HEALS 10"),
     }
 }

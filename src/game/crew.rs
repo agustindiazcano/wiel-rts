@@ -105,6 +105,12 @@ impl Crew {
         self.list.iter().filter(|h| h.alive() && h.builds()).count()
     }
 
+    /// The body at `at` gets up. Returns whether there was one.
+    pub fn take_body(&mut self, at: Vec2) -> bool {
+        let body = self.list.iter().position(|h| !h.alive() && h.job != Job::Android && h.pos.distance_squared(at) < 1.0);
+        body.map(|k| self.list.swap_remove(k)).is_some()
+    }
+
     /// Returns whether it died.
     pub fn hurt(&mut self, i: usize, damage: f32) -> bool {
         let h = &mut self.list[i];

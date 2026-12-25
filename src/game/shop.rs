@@ -85,6 +85,8 @@ pub struct ShopMenu {
     pub selected: usize,
     /// Weapons and support of 1944.
     pub of_1944: bool,
+    /// The player is infected: a medkit is of use with full health.
+    pub ill: bool,
 }
 
 impl Default for ShopMenu {
@@ -99,6 +101,7 @@ impl ShopMenu {
             open: false,
             selected: 0,
             of_1944: false,
+            ill: false,
         }
     }
 
@@ -424,7 +427,7 @@ impl ShopMenu {
         }
 
         // XP, medkit, soldiers and drones
-        let full_hp = player_hp >= player_max_hp - 0.5;
+        let full_hp = player_hp >= player_max_hp - 0.5 && !self.ill;
         let hire = |label, k: usize| (label, Role::ALL[k].cost(), None);
         let drone = |label, kind: DroneKind| (label, drone_cost(kind), (drones[kind as usize] >= MAX_EACH).then_some("MAX"));
         let mut support_items: [(&str, u32, Option<&str>); 12] = [

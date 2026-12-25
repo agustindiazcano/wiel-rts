@@ -1,0 +1,18 @@
+# Bites, fever, a soldier that turns and a medic, on EARTH OUTPOST.
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/infection_tour.txt
+map earth
+skip
+fixeddt 0.033
+allies 2 rifle
+infect 25
+infect 93 0
+frames 20
+infection info
+screenshot sandbox/out/infection_1_bitten.png
+infect 70
+frames 60
+screenshot sandbox/out/infection_2_fever.png
+frames 420
+infection info
+screenshot sandbox/out/infection_3_risen.png
+quit

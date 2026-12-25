@@ -36,7 +36,11 @@ Behind sandbags, crates or walls the HUD shows `COVER` and how much of you they 
 | Stealth for you and the squad, on or off | `U` |
 | Show what you and the selected soldiers see, and how far your steps are heard | `M` |
 
-Unseen, the squad crouches and holds its fire until somebody is found. The ground shows the cone of view of each enemy: pale, orange if it suspects and red if it has seen you. Darkness, crouching and moving slowly help; the flashlight, running and shooting give you away. Leaving stealth reveals you. These keys do nothing in the labs, where `U` belongs to the experiments.
+Unseen, the squad crouches and holds its fire until somebody is found. The ground shows the cone of view of each enemy: pale, orange if it suspects and red if it has seen you. Darkness, crouching and moving slowly help; the flashlight, running and shooting give you away. Leaving stealth reveals you. A hit on somebody who suspects nothing does double damage, and triple up close. These keys do nothing in the labs, where `U` belongs to the experiments.
+
+`Esc` → `ENEMIES` regulates what they see and hear, and turns on or off the stalker (a creature that hunts you by its senses, off at first) and the infection by bites (on at first). Left and right change a value. See [docs/ENEMIES.md](docs/ENEMIES.md).
+
+If an infected bites you, use a medkit from the inventory (`I`) or stay close to a medic: early it cures, late it only buys time.
 
 ## Camera
 | Action | Control |

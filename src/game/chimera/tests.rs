@@ -72,7 +72,7 @@ fn spores_turn_colonists_and_soldiers_but_a_medic_cleans_them() {
 
     let mut g = landed();
     let k = g.allies.allies.iter().position(|a| a.role != crate::game::allies::Role::Medic).unwrap();
-    g.allies.allies[k].dose = 0.999;
+    g.allies.allies[k].load = 0.999;
     let (at, n) = (g.allies.allies[k].pos, g.allies.count());
     g.chimera.spread(at, 0.6);
     step(&mut g, 0.2);
@@ -82,9 +82,9 @@ fn spores_turn_colonists_and_soldiers_but_a_medic_cleans_them() {
     let mut g = landed();
     let medic = g.allies.allies.iter().find(|a| a.role == crate::game::allies::Role::Medic).unwrap().pos;
     g.player.position = medic + Vec2::Y;
-    g.chimera.dose = 0.5;
+    g.player.load = 0.5;
     step(&mut g, 1.0);
-    assert!(g.chimera.dose < 0.4, "{}", g.chimera.dose);
+    assert!(g.player.load < 0.4, "{}", g.player.load);
 }
 
 #[test]
