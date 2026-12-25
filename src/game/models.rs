@@ -423,6 +423,13 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::Crawler as usize => hive_world::crawler(),
         i if i == MeshId::TerrainChimera as usize => chimera::terrain(),
         i if i == MeshId::ChimeraLake as usize => chimera::water(),
+        i if i == MeshId::Amalgam as usize => tag_material(insects::rounded(chimera::flesh::amalgam()), MAT_SKIN),
+        i if i == MeshId::Sower as usize => tag_material(insects::rounded(chimera::flesh::sower()), MAT_SKIN),
+        i if i == MeshId::Harpy as usize => tag_material(insects::rounded(chimera::flesh::harpy()), MAT_SKIN),
+        i if i == MeshId::Lurker as usize => tag_material(insects::rounded(chimera::flesh::lurker()), MAT_SKIN),
+        i if i == MeshId::BroodSac as usize => tag_material(insects::rounded(chimera::flesh::brood_sac()), MAT_SKIN),
+        i if i == MeshId::ChimeraHeart as usize => tag_material(insects::rounded(chimera::flesh::heart()), MAT_SKIN),
+        i if i == MeshId::Creep as usize => chimera::flesh::creep(),
         i if i == MeshId::Scarab as usize => tag_material(insects::rounded(insects::scarab()), MAT_CHITIN),
         i if i == MeshId::Mantis as usize => tag_material(insects::rounded(insects::mantis()), MAT_CHITIN),
         i if i == MeshId::HiveQueen as usize => tag_material(insects::rounded(insects::queen()), MAT_CHITIN),
@@ -442,7 +449,7 @@ fn traits(id: usize) -> MeshTraits {
     let any = |list: &[MeshId]| list.iter().any(|&m| m as usize == id);
     let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, TerrainWaterLab, TerrainChimera]) {
         MeshKind::Terrain
-    } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid]) {
+    } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature
     } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
         MeshKind::Full
@@ -518,6 +525,12 @@ mod tests {
             (MeshId::Mantis, 80, 90),
             (MeshId::HiveQueen, 80, 90),
             (MeshId::SandWorm, 96, 98),
+            (MeshId::Amalgam, 32, 37),
+            (MeshId::Sower, 16, 27),
+            (MeshId::Harpy, 100, 103),
+            (MeshId::Lurker, 104, 110),
+            (MeshId::BroodSac, 112, 114),
+            (MeshId::ChimeraHeart, 112, 114),
             (MeshId::Tyrant, 0, 6),
             (MeshId::BuilderDroid, 32, 37),
         ] {

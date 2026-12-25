@@ -1,4 +1,8 @@
 use glam::{Vec2, Vec3};
+
+mod instinct;
+pub use instinct::{Sign, DEPTH};
+use instinct::Act;
 use rand::Rng;
 
 use crate::game::models::terrain_height;
@@ -40,6 +44,18 @@ pub enum ZombieKind {
     Worm,
     Tyrant,
     Queen,
+    /// Several people that the chimera grew into one.
+    Amalgam,
+    /// Launches spores from afar.
+    Sower,
+    /// Flies in circles and dives.
+    Harpy,
+    /// Lives in the water and comes out for whoever walks along the shore.
+    Lurker,
+    /// Rooted to the ground: it brews what the chimera sends out.
+    Sac,
+    /// The chimera itself. Nothing hurts it while it has sacs.
+    Heart,
 }
 
 impl ZombieKind {
@@ -58,6 +74,12 @@ impl ZombieKind {
             Self::Worm => Some(CreatureId::SandWorm),
             Self::Tyrant => Some(CreatureId::Tyrant),
             Self::Queen => Some(CreatureId::HiveQueen),
+            Self::Amalgam => Some(CreatureId::Amalgam),
+            Self::Sower => Some(CreatureId::Sower),
+            Self::Harpy => Some(CreatureId::Harpy),
+            Self::Lurker => Some(CreatureId::Lurker),
+            Self::Sac => Some(CreatureId::BroodSac),
+            Self::Heart => Some(CreatureId::ChimeraHeart),
             _ => None,
         }
     }
@@ -75,7 +97,7 @@ impl ZombieKind {
 
     /// Large hostiles that shake the camera on death.
     pub fn is_heavy(self) -> bool {
-        matches!(self, Self::Brute | Self::Rex | Self::Squid | Self::Juggernaut | Self::Walker | Self::Worm | Self::Tyrant | Self::Queen)
+        matches!(self, Self::Brute | Self::Rex | Self::Squid | Self::Juggernaut | Self::Walker | Self::Worm | Self::Tyrant | Self::Queen | Self::Sac | Self::Heart)
     }
 }
 
@@ -125,6 +147,12 @@ fn profile(map: MapId, kind: ZombieKind) -> Profile {
         (_, Worm) => (330.0, (1.7, 2.1), 1.05, 30.0, (1.35, 1.60), 2.95),
         (_, Tyrant) => (780.0, (3.0, 3.5), 1.50, 42.0, (2.35, 2.55), 1.85),
         (_, Queen) => (3400.0, (2.0, 2.2), 2.40, 58.0, (2.85, 2.90), 2.10),
+        (_, Amalgam) => (125.0, (2.7, 3.5), 0.62, 18.0, (1.08, 1.32), 2.05),
+        (_, Sower) => (165.0, (1.9, 2.3), 0.95, 14.0, (0.95, 1.12), 2.60),
+        (_, Harpy) => (52.0, (8.0, 9.6), 0.55, 11.0, (0.90, 1.12), 1.60),
+        (_, Lurker) => (145.0, (5.6, 6.6), 0.85, 20.0, (1.00, 1.25), 1.25),
+        (_, Sac) => (620.0, (0.1, 0.2), 1.25, 16.0, (0.95, 1.12), 3.20),
+        (_, Heart) => (4200.0, (0.1, 0.2), 3.10, 30.0, (1.00, 1.01), 7.10),
         (_, Walker) => (900.0, (1.7, 2.0), 2.40, 45.0, (1.00, 1.10), 4.20),
     };
     let (anim_rate, cooldown, knockback) = match kind {
@@ -145,6 +173,11 @@ fn profile(map: MapId, kind: ZombieKind) -> Profile {
         Worm => (1.2, 1.30, 0.3),
         Tyrant => (1.05, 1.20, 0.4),
         Queen => (0.9, 1.45, 0.05),
+        Amalgam => (2.2, 0.95, 2.0),
+        Sower => (1.9, 1.10, 1.2),
+        Harpy => (1.0, 0.80, 3.5),
+        Lurker => (1.5, 0.85, 1.6),
+        Sac | Heart => (1.0, 1.30, 0.0),
     };
     Profile { hp, speed, radius, damage, scale, anim_rate, cooldown, knockback, head_h }
 }
@@ -328,6 +361,12 @@ pub struct ZombieManager {
     reload: Vec<f32>,
     /// Nest that a resident of the hive guards, or `ROAMER`.
     home: Vec<u8>,
+    /// What those of the chimera are doing.
+    act: Vec<Act>,
+    /// What they did in the last update that shows.
+    pub signs: Vec<Sign>,
+    /// The heart has sacs left.
+    shielded: bool,
     /// Of the species of LV-426, whatever the map.
     alien: Vec<bool>,
     /// The next one to be born is.
@@ -449,6 +488,9 @@ impl ZombieManager {
             ammo: Vec::with_capacity(cap),
             reload: Vec::with_capacity(cap),
             home: Vec::with_capacity(cap),
+            act: Vec::with_capacity(cap),
+            signs: Vec::with_capacity(64),
+            shielded: false,
             alien: Vec::with_capacity(cap),
             hatch: false,
             reloads: Vec::with_capacity(64),
@@ -529,6 +571,9 @@ impl ZombieManager {
         self.ammo.clear();
         self.reload.clear();
         self.home.clear();
+        self.act.clear();
+        self.signs.clear();
+        self.shielded = false;
         self.alien.clear();
         self.residents = 0;
         self.batter.clear();
@@ -668,6 +713,7 @@ impl ZombieManager {
             self.residents -= (self.home[idx] != ROAMER) as u32;
         }
         self.home.swap_remove(idx);
+        self.act.swap_remove(idx);
         self.alien.swap_remove(idx);
         self.pos_x.swap_remove(idx);
         self.pos_z.swap_remove(idx);
@@ -744,7 +790,14 @@ impl ZombieManager {
     fn start_next_wave(&mut self) {
         self.wave += 1;
         // Fewer on the open maps, where there are heavier ones among them.
-        let count = if self.open { (6 + self.wave * 8).min(MAX_OPEN_WAVE) } else { Self::wave_size(self.wave) };
+        let count = if self.open {
+            (6 + self.wave * 8).min(MAX_OPEN_WAVE)
+        } else if self.map_id == MapId::Chimera {
+            // The biomass that the chimera has absorbed adds more: `chimera.rs`.
+            (9 + self.wave * 6).min(66)
+        } else {
+            Self::wave_size(self.wave)
+        };
         self.wave_from = rand::thread_rng().gen_range(0.0..std::f32::consts::TAU);
         self.to_spawn = count;
         self.total_wave_zombies = count;
@@ -973,7 +1026,15 @@ impl ZombieManager {
                 }
             }
             MapId::Fortress | MapId::Normandy => ZombieKind::Soldier,
-            MapId::Chimera | MapId::EarthOutpost | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::Custom => match self.wave {
+            // Infected people first, then what the chimera makes with them.
+            MapId::Chimera => {
+                let w = self.wave as f32;
+                let worm = if self.wave >= 2 { (0.02 + 0.012 * w).min(0.08) } else { 0.0 };
+                let sower = (0.04 + 0.02 * w).min(0.13);
+                let harpy = (0.06 + 0.04 * w).min(0.22);
+                pick(rng.gen(), &[(worm, ZombieKind::Worm), (sower, ZombieKind::Sower), (harpy, ZombieKind::Harpy), (0.28, ZombieKind::Amalgam), (0.18, ZombieKind::Runner)], ZombieKind::Shambler)
+            }
+            MapId::EarthOutpost | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::Custom => match self.wave {
                 1 => ZombieKind::Shambler,
                 2 => {
                     if rng.gen_bool(0.28) {
@@ -1022,12 +1083,14 @@ impl ZombieManager {
             MapId::Fortress | MapId::Normandy => &[ZombieKind::Soldier; 4],
             MapId::Desert => &[ZombieKind::Shambler, ZombieKind::Scarab, ZombieKind::Worm, ZombieKind::Soldier],
             MapId::Terraformation | MapId::HiveWorld => &[ZombieKind::Scarab, ZombieKind::Mantis, ZombieKind::Worm, ZombieKind::Tyrant, ZombieKind::Queen],
+            MapId::Chimera => &[ZombieKind::Amalgam, ZombieKind::Sower, ZombieKind::Harpy, ZombieKind::Lurker, ZombieKind::Sac, ZombieKind::Heart],
             _ => &[ZombieKind::Shambler, ZombieKind::Runner, ZombieKind::Brute, ZombieKind::Warrior],
         };
         let spacing = match self.map_id {
             MapId::NeonCity => 5.0,
             MapId::Jungle => 4.5,
             MapId::Antarctica => 4.0,
+            MapId::Chimera => 5.0,
             MapId::Blackstorm => 6.0,
             MapId::Terraformation | MapId::HiveWorld => 5.5,
             _ => 3.0,
@@ -1066,7 +1129,7 @@ impl ZombieManager {
         let to_player = (player_pos - pos).normalize_or(Vec2::Y);
         self.pos_x.push(pos.x);
         self.pos_z.push(pos.y);
-        self.lift.push(0.0);
+        self.lift.push(self.first_lift(kind, pos, scale));
         self.vel_x.push(0.0);
         self.vel_z.push(0.0);
         self.radius.push(radius);
@@ -1097,6 +1160,7 @@ impl ZombieManager {
         self.ammo.push(rng.gen_range(mag.div_ceil(3)..=mag));
         self.reload.push(0.0);
         self.home.push(ROAMER);
+        self.act.push(Act::default());
         self.alien.push(self.hatch);
         self.arm.push(arm);
         self.post.push(Post::Free);
@@ -1140,7 +1204,7 @@ impl ZombieManager {
     fn rebuild_grid(&mut self) {
         self.grid.clear();
         for i in 0..self.death_timer.len() {
-            if self.death_timer[i] < 0.0 {
+            if self.death_timer[i] < 0.0 && !self.hidden(i) {
                 self.grid.insert(i, Vec2::new(self.pos_x[i], self.pos_z[i]) - self.grid_at);
             }
         }
@@ -1164,7 +1228,9 @@ impl ZombieManager {
         self.shots.clear();
         self.fallen.clear();
         self.batter.clear();
+        self.signs.clear();
         bites.clear();
+        self.shielded = self.shielded && self.any_alive(ZombieKind::Sac);
         // Wave spawning cadence scales up so huge hordes flood in smoothly.
         if self.hold {
             // Nothing comes yet.
@@ -1185,7 +1251,7 @@ impl ZombieManager {
             }
         } else if self.alive_count() <= self.guards + self.residents && !prey.is_empty() {
             if self.wave_pause <= 0.0 {
-                self.wave_pause = if self.open { NEXT_WAVE } else { 2.6 };
+                self.wave_pause = if self.open { NEXT_WAVE } else if self.map_id == MapId::Chimera { 9.0 } else { 2.6 };
             } else {
                 self.wave_pause -= dt;
                 if self.wave_pause <= 0.0 {
@@ -1219,6 +1285,7 @@ impl ZombieManager {
                 }
                 self.death_timer[i] = death_t + dt;
                 self.hit_flash[i] = (self.hit_flash[i] - dt * 5.0).max(0.0);
+                self.drop_body(i, dt);
                 continue;
             }
 
@@ -1232,6 +1299,10 @@ impl ZombieManager {
 
             self.hit_flash[i] = (self.hit_flash[i] - dt * 5.5).max(0.0);
             self.attack_cooldown[i] = (self.attack_cooldown[i] - dt).max(0.0);
+
+            if self.instinct(i, dt, prey, world, bites) {
+                continue;
+            }
 
             if self.stagger[i] > 0.0 {
                 self.stagger[i] -= dt;
@@ -1322,6 +1393,9 @@ impl ZombieManager {
                     self.shoot_rifle(i, pos, k, target_pos, &prey[k], world, bites);
                 }
                 aiming = self.hold_fire[i] > 0.0 || self.reload[i] > 0.0;
+            }
+            if kind == ZombieKind::Sower {
+                aiming = self.sow(i, dt, target.map(|_| target_pos));
             }
             // Between bursts the infantry looks for something to shoot from behind.
             let shelter = if kind == ZombieKind::Soldier && post == Post::Free {
@@ -1720,7 +1794,7 @@ impl ZombieManager {
     /// Whether hostile `i` is on the floor where somebody has the feet at `y`.
     pub fn level_with(&self, i: usize, y: f32) -> bool {
         // Where nobody else is on floors, somebody on a roof is still out of reach.
-        if self.storeys { (self.lift[i] - y).abs() < BODY } else { y - self.lift[i] < 2.0 * BODY }
+        if self.storeys { (self.lift[i] - y).abs() < BODY } else { y - self.lift[i] < 2.0 * BODY && (self.lift[i] <= 0.0 || self.lift[i] - y < 2.0 * BODY) }
     }
 
     /// Steps on whatever holds hostile `i` at `p`.
@@ -1756,6 +1830,9 @@ impl ZombieManager {
 
     /// Returns true if the damage killed hostile `i`.
     fn hurt(&mut self, i: usize, damage: f32) -> bool {
+        if self.proof(i) {
+            return false;
+        }
         self.hp[i] -= damage;
         self.hit_flash[i] = 1.0;
         let killed = self.hp[i] <= 0.0;
@@ -1779,8 +1856,10 @@ impl ZombieManager {
                 // The floors in between take most of it.
                 let rise = (self.lift[i] + 0.9 - center.y).abs() - 0.9;
                 d += 2.0 * rise.max(0.0);
+            } else if self.lift[i] > BODY {
+                d = d.max(0.0).hypot((self.feet(i).y + 0.9 - center.y).abs());
             }
-            if self.death_timer[i] >= 0.0 || d > radius {
+            if self.death_timer[i] >= 0.0 || d > radius || self.hidden(i) {
                 continue;
             }
             let push = (self.position(i) - c).normalize_or(Vec2::Y) * profile(self.kin(i), self.kind[i]).knockback * 1.6;
@@ -1819,7 +1898,7 @@ impl ZombieManager {
         const SPEED: f32 = 10.0;
         out_hits.clear();
         for i in 0..self.death_timer.len() {
-            if self.death_timer[i] >= 0.0 || self.gap(i, from) > reach || !self.level_with(i, y) {
+            if self.death_timer[i] >= 0.0 || self.gap(i, from) > reach || !self.level_with(i, y) || self.hidden(i) {
                 continue;
             }
             let away = (self.position(i) - from).normalize_or(dir);
@@ -1853,7 +1932,7 @@ impl ZombieManager {
         let len = self.death_timer.len();
         let range_sq = range * range;
         self.grid.for_each_in_radius(center - self.grid_at, range * 0.65 + 1.5, |idx| {
-            if idx >= len || self.death_timer[idx] >= 0.0 || self.storeys && (self.lift[idx] - y).abs() > BODY {
+            if idx >= len || self.death_timer[idx] >= 0.0 || self.storeys && (self.lift[idx] - y).abs() > BODY || self.lift[idx] > y + 4.0 || self.shielded && self.kind[idx] == ZombieKind::Heart {
                 return;
             }
             let z_pos = Vec2::new(self.pos_x[idx], self.pos_z[idx]);
@@ -1895,7 +1974,7 @@ impl ZombieManager {
         let start = (pick * len as f32) as usize;
         (0..len).map(|k| (start + k) % len).find_map(|i| {
             let p = Vec2::new(self.pos_x[i], self.pos_z[i]);
-            (self.death_timer[i] < 0.0 && p.distance_squared(pos) < range * range).then_some((self.kind[i], p))
+            (self.death_timer[i] < 0.0 && !self.hidden(i) && p.distance_squared(pos) < range * range).then_some((self.kind[i], p))
         })
     }
 
@@ -1914,10 +1993,10 @@ impl ZombieManager {
         for i in 0..self.death_timer.len() {
             let at = self.position(i);
             let d2 = at.distance_squared(p);
-            if self.death_timer[i] >= 0.0 || d2 > range * range {
+            if self.death_timer[i] >= 0.0 || d2 > range * range || self.hidden(i) {
                 continue;
             }
-            let feet = Vec3::new(at.x, terrain_height(at.x, at.y), at.y);
+            let feet = self.feet(i);
             let height = profile(self.kin(i), self.kind[i]).head_h * self.scale[i] * 0.98;
             f(Mark { index: i, feet, height, half: self.radius[i] * 1.15, range: d2.sqrt(), health: (self.hp[i] / self.max_hp[i].max(0.01)).clamp(0.0, 1.0) });
         }
@@ -2021,6 +2100,7 @@ impl ZombieManager {
                     ZombieKind::Android | ZombieKind::Juggernaut => (0.95, 0.96, 1.0),
                     ZombieKind::Sentinel | ZombieKind::Walker => (0.90, 0.92, 0.96),
                     ZombieKind::Scarab | ZombieKind::Mantis | ZombieKind::Worm | ZombieKind::Tyrant | ZombieKind::Queen => (0.98, 0.98, 0.98),
+                    ZombieKind::Lurker | ZombieKind::Sac | ZombieKind::Heart => (0.98, 0.98, 0.98),
                     _ => (0.96, 0.90, 0.94),
                 };
                 let reach = match self.kind[i] {
@@ -2028,7 +2108,8 @@ impl ZombieManager {
                     ZombieKind::Sentinel => 2.6,
                     ZombieKind::Rex => 2.8,
                     ZombieKind::Squid | ZombieKind::Tyrant => 2.2,
-                    ZombieKind::Worm | ZombieKind::Queen => 2.6,
+                    ZombieKind::Worm | ZombieKind::Queen | ZombieKind::Lurker | ZombieKind::Sac => 2.6,
+                    ZombieKind::Heart => 6.4,
                     _ => 2.0,
                 };
                 let inst = CreatureInstance {

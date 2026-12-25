@@ -169,7 +169,7 @@ impl World {
             p.mesh,
             Dropship | DropshipRamp | DropshipCabin | DropshipCanopy | ShipBay | PoliceCruiser | BurntCar | Armor | ArmorTurret | GatePortal | RoofBillboard | Carrier | Seabed | WaterLabSea | Islet | FortressIsle | RiverWater | HallBase | HallTop | ColonyGround | Hangar | Mothership
                 | PoliceCar | Ambulance | FireTruck | TankWreck | Particle | TwinBase | HeavyBase | RocketTruck
-                | TerrainNormandy | TerrainChimera | ChimeraLake | Pillbox | Casemate | Destroyer | Balloon
+                | TerrainNormandy | TerrainChimera | ChimeraLake | BroodSac | ChimeraHeart | Creep | Pillbox | Casemate | Destroyer | Balloon
         );
         let at = p.transform.position;
         let far = at.abs().max_element() > self.arena_half_size * 2.0 + 20.0;

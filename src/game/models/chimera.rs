@@ -7,6 +7,8 @@ use wiel_engine::mesh::builder::*;
 use wiel_engine::mesh::grid::grid;
 use wiel_engine::types::*;
 
+pub mod flesh;
+
 
 /// Side of the ground, in meters.
 pub const SIZE: f32 = 240.0;

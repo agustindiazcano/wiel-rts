@@ -914,6 +914,12 @@ impl Game {
             ZombieKind::Worm => (90, 70),
             ZombieKind::Tyrant => (230, 180),
             ZombieKind::Queen => (1500, 1200),
+            ZombieKind::Amalgam => (36, 30),
+            ZombieKind::Sower => (60, 50),
+            ZombieKind::Harpy => (34, 28),
+            ZombieKind::Lurker => (55, 44),
+            ZombieKind::Sac => (180, 140),
+            ZombieKind::Heart => (1500, 1200),
         }
     }
 

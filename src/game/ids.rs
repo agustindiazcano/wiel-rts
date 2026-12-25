@@ -536,7 +536,14 @@ pub enum MeshId {
     // CHIMERA.
     TerrainChimera = 364,
     ChimeraLake = 365,
-    COUNT = 366,
+    Amalgam = 366,
+    Sower = 367,
+    Harpy = 368,
+    Lurker = 369,
+    BroodSac = 370,
+    ChimeraHeart = 371,
+    Creep = 372,
+    COUNT = 373,
 }
 
 impl MeshId {

@@ -964,6 +964,14 @@ impl World {
         self.foothold(pos, 0.3)
     }
 
+    /// `resolve_circle` for whoever swims or flies: walls stop it, water does not.
+    pub fn clear_of_walls(&self, mut pos: Vec2, radius: f32) -> Vec2 {
+        let cur = pos;
+        self.near(cur, radius, |c| pos = c.resolve_circle_xz(pos, radius));
+        let limit = Vec2::splat(self.arena_half_size - radius);
+        pos.clamp(-limit, limit)
+    }
+
     /// Height of what holds somebody at `p`: the ground, or the top of a prop that ends below `reach`.
     pub fn support(&self, p: Vec2, reach: f32) -> f32 {
         let mut top = terrain_height(p.x, p.y);

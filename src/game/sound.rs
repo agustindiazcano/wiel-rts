@@ -96,7 +96,10 @@ fn body_pitch(kind: ZombieKind) -> f32 {
         ZombieKind::Mantis => 1.15,
         ZombieKind::Brute | ZombieKind::Juggernaut | ZombieKind::Squid => 0.75,
         ZombieKind::Rex | ZombieKind::Walker | ZombieKind::Worm | ZombieKind::Tyrant => 0.6,
-        ZombieKind::Queen => 0.45,
+        ZombieKind::Queen | ZombieKind::Heart => 0.45,
+        ZombieKind::Harpy => 1.45,
+        ZombieKind::Amalgam | ZombieKind::Lurker => 0.85,
+        ZombieKind::Sower | ZombieKind::Sac => 0.65,
         _ => 1.0,
     }
 }
