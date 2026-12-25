@@ -1,4 +1,4 @@
-//! CHIMERA: a colony that is just being founded, a lake and, to the north, an excavation.
+//! CHIMERA: a colony that is just being founded, a lake and, to the south, an excavation.
 use glam::{Vec2, Vec3};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
@@ -71,7 +71,7 @@ pub(super) fn generate() -> World {
         s.at(MeshId::StreetLamp, p, if k % 2 == 0 { QUARTER } else { -QUARTER }, white, 3.0, 4.5);
         s.block(p, Vec3::new(0.3, 5.0, 0.3));
     }
-    // A thin line of sandbags on the north side
+    // A thin line of sandbags toward the excavation
     for x in [-15.0f32, -7.0, 3.0, 22.0] {
         s.solid(MeshId::Sandbag, Vec2::new(x, 13.0), 0.0, [0.92, 0.86, 0.90], Vec3::new(2.2, 1.0, 0.8));
     }

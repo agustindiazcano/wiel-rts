@@ -168,6 +168,8 @@ pub struct Ally {
     melee_cooldown: f32,
     strike: f32,
     pub hit_flash: f32,
+    /// Share of the infection of CHIMERA that it takes to turn; negative once its body has been taken.
+    pub dose: f32,
     pub formation_angle: f32,
     pub selected: bool,
     pub order_pos: Option<Vec2>,
@@ -309,6 +311,7 @@ impl Ally {
             melee_cooldown: 0.0,
             strike: 1.0,
             hit_flash: 0.0,
+            dose: 0.0,
             formation_angle: angle,
             selected: false,
             order_pos: None,

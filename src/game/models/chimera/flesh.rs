@@ -334,7 +334,7 @@ pub fn brood_sac() -> MeshData {
     b.finish()
 }
 
-/// The organism: 7 m of everything that it has absorbed, with a mouth to the south.
+/// The organism: 7 m of everything that it has absorbed, with a mouth to the colony.
 pub fn heart() -> MeshData {
     let mut b = MeshBuilder::new();
     roots(&mut b, 14, 2.6, 6.6, 0.42);

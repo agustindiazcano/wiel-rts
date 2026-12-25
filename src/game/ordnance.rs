@@ -220,6 +220,13 @@ impl Ordnance {
         }
     }
 
+    /// Cloud of spores.
+    pub fn spores(&mut self, pos: Vec3, vel: Vec3, size: f32, life: f32) {
+        let mut rng = rand::thread_rng();
+        let k = rng.gen_range(0.75..1.1);
+        self.puff(Puff { pos, vel, size, grow: size * 0.5 / life.max(0.5), age: 0.0, life, color: [0.44 * k, 0.50 * k, 0.12 * k], fire: 0.0, turn: rng.gen_range(0.0..6.28), dense: 0.42 });
+    }
+
     /// Column of water.
     pub fn splash(&mut self, pos: Vec3, size: f32) {
         let mut rng = rand::thread_rng();

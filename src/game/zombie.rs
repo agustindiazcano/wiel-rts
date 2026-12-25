@@ -429,6 +429,8 @@ pub struct ZombieManager {
     pub reloads: Vec<Vec2>,
 }
 
+/// Those left of a wave of the chimera that the next one does not wait for: its sacs go on brewing.
+const STRAGGLERS: u32 = 3;
 /// Mark of those who do not live in a nest.
 const ROAMER: u8 = u8::MAX;
 /// Seconds to build before the first wave of an open map, and between the others.
@@ -675,6 +677,25 @@ impl ZombieManager {
         self.kind.iter().zip(&self.death_timer).any(|(k, d)| *k == kind && *d < 0.0)
     }
 
+    pub fn count_of(&self, kind: ZombieKind) -> usize {
+        self.kind.iter().zip(&self.death_timer).filter(|(k, d)| **k == kind && **d < 0.0).count()
+    }
+
+    /// Kills everyone of a kind.
+    pub fn slay(&mut self, kind: ZombieKind) {
+        self.shielded &= kind != ZombieKind::Sac;
+        for i in 0..self.kind.len() {
+            if self.kind[i] == kind && self.death_timer[i] < 0.0 {
+                self.hurt(i, f32::MAX);
+            }
+        }
+    }
+
+    /// Where the living number `n` of a kind is.
+    pub fn place_of(&self, kind: ZombieKind, n: usize) -> Option<Vec2> {
+        (0..self.kind.len()).filter(|&i| self.kind[i] == kind && self.death_timer[i] < 0.0).nth(n).map(|i| self.position(i))
+    }
+
     /// Removes whoever has no nest, and what was left of their wave.
     pub fn clear_wild(&mut self) {
         self.retire(ROAMER, |_| {});
@@ -759,7 +780,7 @@ impl ZombieManager {
     pub fn for_each_damaged(&self, mut f: impl FnMut(Vec3, f32)) {
         let len = self.death_timer.len();
         for i in 0..len {
-            if self.death_timer[i] >= 0.0 {
+            if self.death_timer[i] >= 0.0 || self.hidden(i) {
                 continue;
             }
             let max_hp = self.max_hp[i];
@@ -1249,7 +1270,7 @@ impl ZombieManager {
                 self.spawn_timer += spawn_interval;
                 spawned += 1;
             }
-        } else if self.alive_count() <= self.guards + self.residents && !prey.is_empty() {
+        } else if self.alive_count() <= self.guards + self.residents + if self.map_id == MapId::Chimera { STRAGGLERS } else { 0 } && !prey.is_empty() {
             if self.wave_pause <= 0.0 {
                 self.wave_pause = if self.open { NEXT_WAVE } else if self.map_id == MapId::Chimera { 9.0 } else { 2.6 };
             } else {

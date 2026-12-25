@@ -1179,7 +1179,7 @@ impl World {
         }
 
         // The alarm cuts the lamps of the warehouse.
-        for light in self.spill_lights.iter().filter(|l| !(self.alarm && refinery::inside(Vec2::new(l.pos.x, l.pos.z)))) {
+        for light in self.spill_lights.iter().filter(|l| !(self.alarm && self.map_id == MapId::Refinery && refinery::inside(Vec2::new(l.pos.x, l.pos.z)))) {
             // Only a few fit: on the open maps, those at hand.
             if self.open.is_some() && light.pos.distance_squared(renderer.camera_pos()) > 70.0 * 70.0 {
                 continue;

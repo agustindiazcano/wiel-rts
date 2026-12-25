@@ -300,7 +300,7 @@ impl Game {
         // Dropship in its landing, bombers in the opening of BLACKSTORM.
         let lv2 = self.arrival.active;
         let (ship, thrust) = if lv2 { self.arrival.engine() } else { self.cinematic.engine() };
-        if let Some((ship, power)) = self.touchdown.engine() {
+        if let Some((ship, power)) = self.touchdown.engine().or(self.chimera.landing.engine()) {
             sound.set_loop_at(Loop::Engine, ship, 1.6 * power * level, 55.0, 0.50);
         } else if let Some((ship, power)) = self.insertion.engine(sound.listener) {
             // The chop of the blades: the same engine, slower.
