@@ -2,11 +2,15 @@
 
 > **Last updated**: 2026-12-25 (UTC)
 
-## List of missing models and plan (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
-- [docs/ASSETS.md](docs/ASSETS.md): what is missing by category, with sizes, triangle budgets and priorities, and the plan in phases. Only documentation: no model was made and no code changed.
-- The interiors are the weakest area: their furniture and goods are boxes. The proposal starts there.
-- The budgets are proposals. No frame times were measured: the captures came from a software Vulkan device.
-- Next step: the author reviews the list, and then phase 0.
+## Furniture and food (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
+- Plan and state: [docs/ASSETS.md](docs/ASSETS.md). Phases 0 to 2 are done.
+- A new model is a line in `models/catalog.rs` and a builder: its `MeshId` goes at the end, in the same order and without a number. Tests check size, middle, budget and levels of detail.
+- `Placed` is a model in its place inside a building. Its solid box is a piece that is not drawn: `Stuff::Void` in `rooms.rs` and `Part::Hidden` in `town.rs`. Chairs have none, so nobody gets stuck.
+- Goods on shelves are rows of one mesh, without shadow, and are not submitted when seen from behind.
+- Food is `ItemKind::Food`; what each thing gives back is in `ItemKind::relief`. The tables of TOWN come from `Plan::tables` and are set by `Game::set_tables` in the first step of the map, so with `freeze on` they stay empty.
+- Checked only with llvmpipe: there are no frame times of a real GPU.
+- `an_ordered_car_makes_its_way_through_the_traffic` fails in profile `iter`, before this work too.
+- Next step: measure the market of TOWN on the UHD 620, and choose between phases 3 and 4.
 
 ## CHIMERA OUTBREAK (2026-12-25, branch `claude/determined-einstein-4cpkjb`)
 - `map chimera`: `MapId::Chimera` is 19 (the maps of the menu have no gaps, so `Custom` moved to 20), its ground profile 17 and its meshes 364 to 372.
