@@ -2,6 +2,17 @@
 
 > **Last updated**: 2026-12-25
 
+## Environment, torn bodies, gadgets and PROVING GROUND (2026-12-25, branch `feat/environment`)
+- How it works, with its numbers and limits: [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
+- `Harm` (`harm.rs`) is the same for the player, `Ally` and the hostiles; `Nature` says what harms each one. New sources of damage go through it.
+- `MapId::ProvingGround` is 20 and `Custom` moved to 21. The fort is closed on purpose, so `cut_off_entries` skips that map.
+- Fixed on the way: since soldiers give ground to creatures, whoever ran away no longer shoved who was on top of them, and `a_soldier_pushes_away_whoever_comes_close` always failed. `feat/swat-tactics` has the same fix.
+- `feat/swat-tactics` also adds maps with the numbers 20 and 22 and touches the same files: whoever merges has to number them again and join its changes to `allies.rs`, `mod.rs`, `zombie.rs` and `console.rs`.
+- Tests: 405 pass, one ignored. `sandbox/environment_tour.txt` was looked at.
+- EARTH, TOASTER, 1280x720, profile `iter`, `--headless --novsync`, 300 extra hostiles, three alternating runs of 6 s against `af23d6f`, with other builds running: 169, 196 and 205 FPS before; 175, 207 and 142 after. `cpu_update_ms` 2.17, 1.88 and 1.88 before; 2.74, 2.11 and 2.18 after. The runs vary too much to tell the frame rates apart; the logic costs 0.2 to 0.6 ms more.
+- PROVING GROUND in the same conditions, one run of `sandbox/bench_environment.txt`: 160 FPS with 250 hostiles, 143 with fires and four sentry guns.
+- Next step: the author tries it by hand.
+
 ## Review of controls and tactics (2026-12-25, branch `claude/kind-dijkstra-vaphur`)
 - Orders to cover keep the posture of the player (`squad::man_cover`), `R` does not reload while building (`Player::building`), and `Q`/`E` turn the command view while driving.
 - `Brain::hold` only lasts while there is an order. Before, `H` and then `G` left the squad without cover.

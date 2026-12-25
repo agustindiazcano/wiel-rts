@@ -30,7 +30,7 @@ The path is the folder where the engine is cloned; on the author's PC it is `../
 2. **When closing a milestone or session**: update both.
 
 ## Context
-**Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has eighteen maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
+**Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has nineteen maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
 
 `TOASTER` and `PHOTOREAL` are the engine's two graphics modes: the fast one and the detailed one.
 
@@ -51,7 +51,7 @@ src/game/
 │                        #   town (plans and meshes of the TOWN buildings, bulldozer)
 ├── shaders/             # anim_zombie, anim_xeno, anim_beast (animate() of each rig)
 ├── mod.rs               # Game orchestration, controls and loop
-├── world.rs             # Maps: EARTH OUTPOST, LV-426, NEON SQUARE, BLACKSTORM, LV-2, OPEN SEA, LOST VALLEY, ANTARCTICA, FORTRESS ISLAND, WALL STREET, BIG CITY (with people or deserted), TOWN, RED MESA, TERRAFORMATION and OMAHA BEACH (world/normandy.rs) (world/town.rs: floors, stairs, windows and which insides are drawn; world/city.rs, blackstorm.rs, refinery.rs, carrier.rs, jungle.rs, antarctica.rs, fortress.rs, wallstreet.rs, bigcity.rs); world/hull.rs: boxes of everything on wheels, to stand on, climb and dodge it; world/edit.rs: the editor's changes to objects
+├── world.rs             # Maps: EARTH OUTPOST, LV-426, NEON SQUARE, BLACKSTORM, LV-2, OPEN SEA, LOST VALLEY, ANTARCTICA, FORTRESS ISLAND, WALL STREET, BIG CITY (with people or deserted), TOWN, RED MESA, TERRAFORMATION, PROVING GROUND (world/proving.rs) and OMAHA BEACH (world/normandy.rs) (world/town.rs: floors, stairs, windows and which insides are drawn; world/city.rs, blackstorm.rs, refinery.rs, carrier.rs, jungle.rs, antarctica.rs, fortress.rs, wallstreet.rs, bigcity.rs); world/hull.rs: boxes of everything on wheels, to stand on, climb and dodge it; world/edit.rs: the editor's changes to objects
 │                        #   world/open.rs: the two open maps, their vegetation by blocks and the floor plan of the hive; world/built.rs: what has been built, with doors and interiors
 ├── build.rs             # Construction mode: structures, building sites, turrets, mines and gates
 ├── crew.rs              # Workers: engineers, androids and colony staff
@@ -71,6 +71,10 @@ src/game/
 │                        #   models in models/normandy.rs (terrain, boats, bunkers, obstacles) and models/ww2.rs (1944 weapons, helmets and webbing)
 ├── jets.rs              # Vertical takeoff fighters and their circuit (OPEN SEA and FORTRESS ISLAND)
 ├── flak.rs              # Anti-aircraft batteries
+├── harm.rs              # Conditions of a body (wet, fuel, fire, poison, toxins, radiation) and wounds of the legs (docs/ENVIRONMENT.md)
+├── hazards.rs           # Surfaces on the ground, drums with something inside and thrown cans
+├── gore.rs              # Bodies torn apart: pieces and blood (zombie/flesh.rs: wounds of the hostiles; zombie/climb.rs: climbing and heaps)
+├── gadgets.rs           # C4, incendiary and gas charges, claymores and sentry guns (world/proving.rs: the map to try them)
 ├── munitions.rs         # The player's hand grenades, 40 mm grenades and guided missiles
 ├── ordnance.rs          # Tracers, rockets, missiles, countermeasures, explosions and smoke
 ├── track.rs             # Smooth paths through timed points
@@ -127,7 +131,7 @@ bench/realmap/           # Compares the game with Three.js on the same frame
 The executable accepts commands between frames. Run it from the root of the repo: the `sandbox/...` paths are relative to it. Every answer goes to stdout with the prefix `[console]`.
 - `wiel_rts.exe --script sandbox/gfx_tour.txt` runs a script (one command per line, `#` comments).
 - `--console` reads commands live from stdin; `--exit-after-script` closes at the end; `--novsync` uncaps FPS for measuring.
-- Key commands: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|chimera|dday`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
+- Key commands: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|chimera|proving|dday`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
   `cam fps|tactical|free`, `wait S`, `frames N`, `screenshot path.png` (read directly from the GPU),
   `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-26` (14 to 26: the 1944 ones), `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lists everything.
 - Models: `outfit marine|officer|gi|wehrmacht`, `tpose on|off`, `inspect on|off` (only the weapon), `yaw R`, `hud on|off`, `cam lens FOV NEAR`. `sandbox/officer_tour.txt` captures the officer in T-pose, close-ups and armed; `sandbox/carbine_tour.txt` captures their carbine.
@@ -157,6 +161,8 @@ The executable accepts commands between frames. Run it from the root of the repo
 - HIVE WORLD (`map hiveworld`): `--planet N` chooses the planet (random at each launch, 1 with `--script`). `voyage hangar|space PCT|sky|site 0-2|river|info` jumps along the trip and `hive M|a..g|Q` works here too. The ship is at 1500 m over the same map: `voyage::in_space` and `voyage::on_deck` say where something is. `sandbox/hive_world_tour.txt` and `dropship_tour.txt` capture it; `sandbox/bench_hive_world.txt` measures it against TERRAFORMATION.
 - CHIMERA OUTBREAK (`map chimera`): `chimera wake|open|kill|dose N|info` wakes up the organism, opens its sacs, kills it, sets the infection of the player and reports. `sandbox/chimera_tour.txt` captures the landing, the creatures and the outbreak. `cam hostile amalgam|sower|harpy|lurker|sac|heart` frames a creature.
 - What flies, swims or digs uses `ZombieManager::lift` too (over 0 in the air, under it below) and moves in `zombie/instinct.rs`. Whoever is under the water or the ground is `hidden`: it is not in the grid, so nobody aims at it nor hits it.
+- Environment (`docs/ENVIRONMENT.md`): `spill STUFF X Z [R]`, `torch X Z`, `explode X Z [R DAMAGE]`, `cripple REACH|player|squad`, `plant KIND X Z [YAW]`, `deploy KIND X Z`, `pack any X Z`, `detonate`, `hazards`, `gadgets`, `horde infected|aliens N X Z` and `quiet` (no hostiles nor waves). `sandbox/environment_tour.txt` captures them on PROVING GROUND (`map proving`); `sandbox/bench_environment.txt` measures them.
+- A drum holds something according to its color (`hazards::inside`): give an empty one a tint without a clear color. A torn body (`Ally::torn`) is `hidden` and cannot be carried nor raised. Damage to a hostile goes through `ZombieManager::hurt`, and to legs through `hurt_legs`.
 - PHYSICS LAB (`map lab`): `lab balls N [X Z]|crates N [X Z]|blast X Y Z|gravity G|ice on|off|sleep on|off|info`. `sandbox/lab_tour.txt` captures it and `sandbox/lab_bench.txt` measures the solver. If objects are moved with the editor, `T` rebuilds the lab's colliders.
 - WATER LAB (`map waterlab`): the same commands and `lab waves H|current X Z|whirl on|off [X Z]|style standard|golden|sapito`. `sandbox/water_lab_tour.txt` captures it and `sandbox/water_styles_tour.txt` compares the standard formulas with the author's. In public texts they are called "the author's formula", never "invented" or "novel".
 - Tactics (`docs/TACTICS.md`): `stealth on|off`, `cones on|off`, `soldiers N DIST` (enemy riflemen in front of the player) and `tactics` (what each soldier does, who is aware, radio). `order X Z` also sends to cover. `sandbox/cover_tour.txt` and `stealth_tour.txt` capture them; `sandbox/bench_tactics.txt` measures them.
