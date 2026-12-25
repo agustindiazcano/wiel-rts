@@ -82,6 +82,7 @@ commands (one per line, '#' comments):
   build ROLE X Z [Q] [done]    place a structure turned Q quarters, finished with done
   hive M|a..g|Q                teleport to the mouth, a nest or the queen of TERRAFORMATION or HIVE WORLD
   voyage hangar|space PCT|sky|site 0-2|river|info   takes the dropship of HIVE WORLD along its trip
+  chimera wake|open|kill|dose N|info   wakes up the organism of CHIMERA, opens its sacs, kills it
   wave | outpost               call the next wave | state of the camp and the hive
   gold N | weapon 1-26         economy / unlock + equip weapon (14-26: those of 1944)
   outfit marine|officer|scientist|scientist2|worker|gi|wehrmacht   player character model
@@ -446,12 +447,13 @@ impl DebugConsole {
                 Some("town") => game.switch_map(MapId::Town),
                 Some("desert" | "redmesa") => game.switch_map(MapId::Desert),
                 Some("terraformation" | "planet") => game.switch_map(MapId::Terraformation),
+                Some("chimera") => game.switch_map(MapId::Chimera),
                 Some("hiveworld") => game.switch_map(MapId::HiveWorld),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|lab|waterlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|chimera|lab|waterlab"),
             },
             "assist" if !cfg!(feature = "cpu-assist") => println!("[console] requires a CPU Assist build"),
             "assist" => match parts.get(1).copied() {
@@ -955,6 +957,7 @@ impl DebugConsole {
                 "[console] structures={} unfinished={} workers={} hive={} countdown={:?}",
                 game.works.list.len(), game.works.list.iter().filter(|s| !s.done()).count(), game.crew.workers(), game.nests.left(&game.zombies), game.zombies.countdown()
             ),
+            "chimera" => game.chimera_command(parts.get(1).copied(), num(2)),
             "mouse" => {
                 // Cursor in 0..1 of the screen, and which button is held.
                 if let (Some(x), Some(y)) = (num(1), num(2)) {

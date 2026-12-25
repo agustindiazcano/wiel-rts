@@ -96,7 +96,10 @@ fn body_pitch(kind: ZombieKind) -> f32 {
         ZombieKind::Mantis => 1.15,
         ZombieKind::Brute | ZombieKind::Juggernaut | ZombieKind::Squid => 0.75,
         ZombieKind::Rex | ZombieKind::Walker | ZombieKind::Worm | ZombieKind::Tyrant => 0.6,
-        ZombieKind::Queen => 0.45,
+        ZombieKind::Queen | ZombieKind::Heart => 0.45,
+        ZombieKind::Harpy => 1.45,
+        ZombieKind::Amalgam | ZombieKind::Lurker => 0.85,
+        ZombieKind::Sower | ZombieKind::Sac => 0.65,
         _ => 1.0,
     }
 }
@@ -279,7 +282,7 @@ impl Game {
         let sound = &mut self.sound;
         for (l, on, gain) in [
             (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::Normandy | MapId::WaterLab | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Desert | MapId::Custom) && !scripted, if let Some((wind, _)) = made { wind } else if map == MapId::Antarctica { 0.45 } else { 0.22 }),
-            (Loop::Hive, matches!(map, MapId::AlienHive | MapId::Terraformation) || map == MapId::HiveWorld && !super::voyage::in_space(sound.listener), if map == MapId::AlienHive { 0.45 } else { 0.28 }),
+            (Loop::Hive, matches!(map, MapId::AlienHive | MapId::Terraformation | MapId::Chimera) || map == MapId::HiveWorld && !super::voyage::in_space(sound.listener), if map == MapId::AlienHive { 0.45 } else { 0.28 }),
             (Loop::City, map == MapId::NeonCity, 0.35),
             (Loop::Storm, map == MapId::Blackstorm || made.is_some(), made.map_or(0.15 + 0.30 * self.storm.storm, |m| m.1)),
         ] {
@@ -297,7 +300,7 @@ impl Game {
         // Dropship in its landing, bombers in the opening of BLACKSTORM.
         let lv2 = self.arrival.active;
         let (ship, thrust) = if lv2 { self.arrival.engine() } else { self.cinematic.engine() };
-        if let Some((ship, power)) = self.touchdown.engine() {
+        if let Some((ship, power)) = self.touchdown.engine().or(self.chimera.landing.engine()) {
             sound.set_loop_at(Loop::Engine, ship, 1.6 * power * level, 55.0, 0.50);
         } else if let Some((ship, power)) = self.insertion.engine(sound.listener) {
             // The chop of the blades: the same engine, slower.

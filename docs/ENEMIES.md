@@ -28,8 +28,8 @@ The senses say how far each hostile perceives; its level says what it does with 
 
 | Level | Who | Closing in | When it loses somebody | Warns its level at |
 |---|---|---|---|---|
-| Drone | Infected, scarabs, worms | Straight | Goes to the last place and stays there | 8 m |
-| Beast | Xenomorphs, raptors, rex, squid, mantis, tyrant, queen | From the sides, 34° off the straight way, over open ground | Follows their way for 0.6 s and looks around up to 5 m | 14 m |
+| Drone | Infected, scarabs, worms, amalgams, sowers | Straight | Goes to the last place and stays there | 8 m |
+| Beast | Xenomorphs, raptors, rex, squid, mantis, tyrant, queen, harpies, lurkers | From the sides, 34° off the straight way, over open ground | Follows their way for 0.6 s and looks around up to 5 m | 14 m |
 | Tactical | Riflemen, androids, juggernauts, sentinels, walkers | Riflemen, from cover to cover | Works out 1.5 s of their way and splits the search up to 12 m | 20 m |
 | Hunter | The stalker | Straight, and paced by the director | Works out 1.5 s and searches up to 9 m | Nobody |
 
@@ -63,6 +63,12 @@ There are no separate rules for several bites or for deep ones: they start farth
 - **Treatment**: a medkit leaves 4% of the load, a bandage 60%. Below a load of 0.25 a medkit cures; later it only buys time. Medics and the infirmary lower it by 40% per second.
 - **Turning**: soldiers get up as Runners 6 s after falling, and leave their backpack. Civilians of LV-2, workers and pedestrians killed by an infected get up as Shamblers. They count for the wave. The player dies.
 - Xenomorphs, beasts, machines and soldiers do not infect.
+
+**On CHIMERA OUTBREAK** the spores feed the same load, so the same things cure it and the same bar shows it. What changes there:
+
+- The body clears it on its own below 0.55. From there on it needs a medic (within 30 m), a medkit or the infirmary, and it hurts the player.
+- The amalgams infect too. Whoever turns becomes an amalgam at once, and the organism raises every body, bitten or not.
+- `infection off` stops the bites, and the load always recedes in clean air. The spores go on, since they are the map itself.
 
 ## Where it comes from
 The pages themselves could not be opened from the machine where this was written: only what a search engine quotes from them. Check them before relying on a detail.

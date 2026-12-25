@@ -3,7 +3,8 @@
 //!
 //! The load `v` is the share of the body that the infection has taken. It grows with what is already
 //! infected and with what is left to infect, `dv/dt = GROWTH * v * (1 - v)`, and below `CLEAR` the body
-//! wins on its own. More bites, or a deeper one, only mean starting further along the same curve.
+//! wins on its own. The spores of CHIMERA feed the same load, but the body clears them up to a higher one
+//! (`clears`). More bites, or a deeper one, only mean starting further along the same curve.
 
 use glam::{Vec2, Vec3};
 use std::fmt::Write as _;
@@ -11,6 +12,7 @@ use wiel_engine::font::{draw_text_centered, StackText};
 use wiel_engine::renderer::Renderer;
 
 use super::allies::Vital;
+use super::ids::MapId;
 use super::models::terrain_height;
 use super::sound::bank::Sfx;
 use super::Game;
@@ -19,6 +21,7 @@ use super::Game;
 const DOSE: f32 = 0.005;
 /// Per second. One bite of a common infected takes about two minutes.
 const GROWTH: f32 = 0.045;
+/// Below this load the body wins.
 const CLEAR: f32 = 0.01;
 /// The host turns.
 pub const TURN: f32 = 0.95;
@@ -35,10 +38,10 @@ pub const RISE: f32 = 6.0;
 const RISERS: usize = 32;
 
 /// The load after `dt` seconds: the exact solution, so that the step does not matter.
-pub fn grow(v: f32, dt: f32) -> f32 {
+pub fn grow(v: f32, dt: f32, clear: f32) -> f32 {
     if v <= 0.0 {
         0.0
-    } else if v < CLEAR {
+    } else if v < clear {
         let left = v * (-GROWTH * dt).exp();
         if left < CLEAR * 0.2 { 0.0 } else { left }
     } else {
@@ -48,8 +51,8 @@ pub fn grow(v: f32, dt: f32) -> f32 {
 }
 
 /// Seconds until a host with load `v` turns, if nobody treats it.
-pub fn left(v: f32) -> Option<f32> {
-    (v >= CLEAR).then(|| if v >= TURN { 0.0 } else { (TURN * (1.0 - v) / (v * (1.0 - TURN))).ln() / GROWTH })
+pub fn left(v: f32, clear: f32) -> Option<f32> {
+    (v >= clear).then(|| if v >= TURN { 0.0 } else { (TURN * (1.0 - v) / (v * (1.0 - TURN))).ln() / GROWTH })
 }
 
 pub fn bitten(v: f32, damage: f32) -> f32 {
@@ -115,16 +118,27 @@ impl Infection {
 }
 
 impl Game {
+    /// Load that the body still clears on its own.
+    fn clears(&self) -> f32 {
+        match (self.world.map_id, self.menu.threat.infection) {
+            (MapId::Chimera, true) => super::chimera::FEVER,
+            (MapId::Chimera, false) => f32::INFINITY,
+            _ => CLEAR,
+        }
+    }
+
     /// After the bites: loads grow, hosts turn and bodies get up.
     pub(super) fn update_infection(&mut self, dt: f32) {
-        if !self.menu.threat.infection {
+        // On CHIMERA the spores are the map itself: switching the infection off only stops the bites.
+        if !self.menu.threat.infection && self.world.map_id != MapId::Chimera {
             self.infection.risers.clear();
             self.player.load = 0.0;
             self.allies.allies.iter_mut().for_each(|a| a.load = 0.0);
             return;
         }
+        let (clear, fed, own) = (self.clears(), self.chimera_feeds(), self.world.map_id != MapId::Chimera);
         if self.player.alive {
-            self.player.load = if self.god_mode { 0.0 } else { grow(self.player.load, dt) };
+            self.player.load = if self.god_mode { 0.0 } else { grow(self.player.load, dt, clear) };
             if self.player.load >= TURN {
                 self.player.take_damage(f32::INFINITY);
                 self.sound.play(Sfx::ZombieDeath, self.player.eye_world_pos());
@@ -133,7 +147,8 @@ impl Game {
         }
         for i in 0..self.allies.allies.len() {
             let a = &mut self.allies.allies[i];
-            if a.load <= 0.0 {
+            // What the chimera takes, it raises itself.
+            if a.load <= 0.0 || fed && matches!(a.vital, Vital::Dead(_)) {
                 continue;
             }
             match a.vital {
@@ -145,9 +160,10 @@ impl Game {
                 }
                 Vital::Dead(_) => {}
                 _ => {
-                    a.load = grow(a.load, dt);
+                    a.load = grow(a.load, dt, clear);
                     // On board of a vehicle it holds on until it gets off.
-                    if a.load >= TURN && a.seat.is_none() && a.climbing.is_none() {
+                    // On CHIMERA it becomes part of the organism: `Game::infect`.
+                    if a.load >= TURN && own && a.seat.is_none() && a.climbing.is_none() {
                         a.succumb();
                         let at = a.feet() + Vec3::Y * 1.1;
                         self.sound.play(Sfx::Hurt, at);
@@ -193,9 +209,11 @@ impl Game {
         let sick = v >= FEVER;
         let color = if sick { [1.0, 0.42, 0.16, 0.96] } else { [0.78, 0.92, 0.30, 0.94] };
         let mut text = StackText::<64>::new();
-        let _ = match left(v) {
+        let spores = self.world.map_id == MapId::Chimera && self.chimera.thick(self.player.position) > 0.0;
+        let _ = match left(v, self.clears()) {
             _ if !self.player.alive => write!(text, "THE INFECTION TOOK YOU"),
             Some(s) => write!(text, "{} {:.0}%   {:.0} S   USE A MEDKIT", if sick { "FEVER" } else { "INFECTED" }, v * 100.0, s),
+            None if spores => write!(text, "INFECTED {:.0}%   LEAVE THE SPORES", v * 100.0),
             None => write!(text, "INFECTION RECEDING"),
         };
         draw_text_centered(renderer, text.as_str(), 0.5, 0.735, w, h, color);

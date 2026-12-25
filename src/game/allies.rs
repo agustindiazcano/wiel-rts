@@ -171,6 +171,8 @@ pub struct Ally {
     melee_cooldown: f32,
     strike: f32,
     pub hit_flash: f32,
+    /// The chimera has taken its body.
+    pub taken: bool,
     pub formation_angle: f32,
     pub selected: bool,
     pub order_pos: Option<Vec2>,
@@ -315,6 +317,7 @@ impl Ally {
             melee_cooldown: 0.0,
             strike: 1.0,
             hit_flash: 0.0,
+            taken: false,
             formation_angle: angle,
             selected: false,
             order_pos: None,

@@ -25,8 +25,8 @@ impl Wits {
         use ZombieKind::*;
         match kind {
             Shambler | Runner | Brute | Warrior if xeno => Wits::Beast,
-            Shambler | Runner | Brute | Warrior | Scarab | Worm => Wits::Drone,
-            Raptor | Rex | Squid | Mantis | Tyrant | Queen => Wits::Beast,
+            Shambler | Runner | Brute | Warrior | Scarab | Worm | Amalgam | Sower | Sac | Heart => Wits::Drone,
+            Raptor | Rex | Squid | Mantis | Tyrant | Queen | Harpy | Lurker => Wits::Beast,
             Soldier | Android | Juggernaut | Sentinel | Walker => Wits::Tactical,
         }
     }
@@ -87,10 +87,12 @@ mod tests {
             (Queen, true, Wits::Beast),
             (Soldier, false, Wits::Tactical),
             (Android, false, Wits::Tactical),
+            (Amalgam, false, Wits::Drone),
+            (Lurker, false, Wits::Beast),
         ] {
             assert_eq!(Wits::of(kind, xeno), wits, "{kind:?}");
         }
-        for k in [Shambler, Runner, Brute, Warrior, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Soldier, Scarab, Mantis, Worm, Tyrant, Queen] {
+        for k in [Shambler, Runner, Brute, Warrior, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Soldier, Scarab, Mantis, Worm, Tyrant, Queen, Amalgam, Sower, Harpy, Lurker, Sac, Heart] {
             assert!([false, true].iter().all(|&x| Wits::of(k, x) < Wits::Hunter), "{k:?}");
         }
     }
