@@ -523,3 +523,19 @@ fn q_and_e_turn_the_command_view_while_driving() {
         assert!((game.camera.yaw - yaw) * sign > 0.3, "{key:?} turned {}", game.camera.yaw - yaw);
     }
 }
+
+#[test]
+fn r_turns_a_structure_without_reloading() {
+    let mut game = Game::new(1280.0, 720.0);
+    game.switch_map(MapId::Desert);
+    game.skip_cinematic();
+    let weapon = game.player.inventory.active;
+    game.player.inventory.load(weapon, 1);
+    tap(&mut game, KeyCode::KeyK);
+    assert!(game.works.active);
+    tap(&mut game, KeyCode::KeyR);
+    assert!(!game.player.is_reloading(), "it reloads while it builds");
+    tap(&mut game, KeyCode::KeyK);
+    tap(&mut game, KeyCode::KeyR);
+    assert!(!game.works.active && game.player.is_reloading());
+}
