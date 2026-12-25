@@ -11,7 +11,14 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     let part = i32(round(vert.normal.w * 127.0));
     let is_quad = inst.pos_scale.w < 0.0;
     let walk_phase = inst.anim_params.y;
-    let death_t = inst.anim_params.z;
+    let packed = inst.anim_params.z;
+    // Under zero, a pose of combat of somebody alive in 0..-4, and over it, by eights, the same state.
+    let posed = packed < 0.0;
+    let state = i32(select(floor(packed * 0.5), floor(-packed / 8.0), posed));
+    let death_t = select(fract(packed * 0.5) * 2.0, packed + 8.0 * floor(-packed / 8.0), posed);
+    // Crawl in 0..7 and, over it, the limbs that are gone: ids of flesh.rs.
+    let crawl = f32(state & 7) / 7.0;
+    let lost = state >> 3u;
 
     let is_dying = death_t > 0.001;
     let alive_mult = select(1.0, 0.0, is_dying);
@@ -24,10 +31,20 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     let tail_root = vec3<f32>(0.0, 0.78, -0.18);
     let tail_mid = vec3<f32>(0.0, 0.86, -1.15);
 
-    let lean = select(0.24, 1.18, is_quad);
-    let body_drop = select(0.0, 0.28, is_quad);
+    // Crawling, all of them lie on the belly and pull with the arms.
+    let lean = mix(select(0.24, 1.18, is_quad), 1.36, crawl);
+    let body_drop = mix(select(0.0, 0.28, is_quad), 0.50, crawl);
 
     var q = Posed(vert.pos, vert.normal.xyz);
+
+    // Here the odd parts are on the +X side.
+    if (part >= 4 && part <= 5 && (lost & select(2, 1, part == 5)) != 0) {
+        q.p.y = max(q.p.y, 0.42);
+    } else if (part >= 2 && part <= 3 && (lost & select(8, 4, part == 3)) != 0) {
+        q.p.y = max(q.p.y, 1.02);
+    } else if (part == 1 && (lost & 16) != 0) {
+        q.p = vec3<f32>(q.p.x * 0.6, min(q.p.y, 1.46), min(q.p.z, 0.10));
+    }
 
     if (part == 4 || part == 5) {
         let side = select(-0.16, 0.16, part == 5);
@@ -37,10 +54,11 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
             let gallop_leg = -sin(walk_phase + select(0.0, 0.16, part == 5)) * 0.85 * alive_mult;
             // Crouch: compress the leg below the hip before rotating it.
             q.p.y = pivot.y + (q.p.y - pivot.y) * 0.72;
-            q = turn(q, pivot, 0.42 + gallop_leg);
+            q = turn(q, pivot, mix(0.42 + gallop_leg, 1.40 + gallop_leg * 0.15, crawl));
             q.p.y = q.p.y - body_drop + bob * 0.5;
         } else {
-            q = turn(q, pivot, sign_s * swing * 0.62);
+            q = turn(q, pivot, mix(sign_s * swing * 0.62, 1.40 + sign_s * swing * 0.10, crawl));
+            q.p.y = q.p.y - body_drop;
         }
     } else if (part == 2 || part == 3) {
         let side = select(-0.30, 0.30, part == 3);
@@ -50,7 +68,7 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
             let gallop_arm = sin(walk_phase + 0.6 + select(0.0, 0.15, part == 3)) * 0.75 * alive_mult;
             q = turn(q, pivot, -lean + gallop_arm);
         } else {
-            q = turn(q, pivot, -0.85 + sign_s * swing * 0.35);
+            q = turn(q, pivot, mix(-0.85 + sign_s * swing * 0.35, -2.2 + sign_s * swing * 0.6, crawl));
         }
         q = turn(q, hip_pivot, lean);
         q.p.y = q.p.y - body_drop + bob;
@@ -74,7 +92,7 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
         q.p.y = q.p.y - body_drop + bob * 0.8;
     } else {
         if (part == 1) {
-            q = turn(q, neck_pivot, select(-0.14, -0.82, is_quad));
+            q = turn(q, neck_pivot, mix(select(-0.14, -0.82, is_quad), -0.95, crawl));
         }
         q = turn(q, hip_pivot, lean);
         q.p.y = q.p.y - body_drop + bob;

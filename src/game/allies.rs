@@ -9,7 +9,9 @@ use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::dodge::Dodge;
+use crate::game::gadgets::Task;
 use crate::game::gait::{self, Breath};
+use crate::game::harm::Harm;
 use crate::game::ids::MeshId;
 use crate::game::infection;
 use crate::game::items::{Item, ItemKind, Pack, BURDENED, CARRY};
@@ -109,6 +111,12 @@ pub enum Vital {
     Arrest(f32),
     /// Seconds until the body is removed.
     Dead(f32),
+}
+
+impl Vital {
+    pub fn is_dead(self) -> bool {
+        matches!(self, Self::Dead(_))
+    }
 }
 
 /// The player, as the squad sees them.
@@ -281,12 +289,18 @@ pub struct Ally {
     pub burdened: bool,
     /// How far the infection has gone, from 0 to 1.
     pub load: f32,
+    /// Wounds of the legs, and what is on its body or in its blood.
+    pub harm: Harm,
+    /// An explosion left nothing of it.
+    pub torn: bool,
     /// What it is doing and why.
     pub brain: Brain,
     /// Who has it in their hands while it cannot walk.
     pub carried: Option<Carried>,
     /// Going for a wounded, or taking them to safety.
     pub errand: Option<Errand>,
+    /// Going to plant something, or for something planted.
+    pub task: Option<Task>,
     /// Part of the treatment under way that is done, and seconds until its defibrillator is ready.
     care: f32,
     recharge: f32,
@@ -416,7 +430,7 @@ impl Ally {
 
     /// Nobody can see it, touch it or shoot at it.
     pub fn hidden(&self) -> bool {
-        self.climbing.is_some() || self.seat.is_some() && self.ride == Ride::Inside
+        self.torn || self.climbing.is_some() || self.seat.is_some() && self.ride == Ride::Inside
     }
 
     pub fn new(role: Role, pos: Vec2, yaw: f32, angle: f32) -> Self {
@@ -439,6 +453,8 @@ impl Ally {
             reload: 0.0,
             quiet: 0.0,
             load: 0.0,
+            harm: Harm::default(),
+            torn: false,
             stance: Stance::Standing,
             crouch: 0.0,
             prone: 0.0,
@@ -474,6 +490,7 @@ impl Ally {
             brain: Brain::default(),
             carried: None,
             errand: None,
+            task: None,
             care: 0.0,
             recharge: 0.0,
             rush: 0.0,
@@ -525,15 +542,30 @@ impl Ally {
 
     /// First aid, also for the wounded on the ground whose heart beats. Returns whether it was any use.
     pub fn heal(&mut self, amount: f32) -> bool {
-        if matches!(self.vital, Vital::Dead(_) | Vital::Arrest(_)) || self.hp > self.max_hp - 0.5 {
+        if matches!(self.vital, Vital::Dead(_) | Vital::Arrest(_)) || self.hp > self.max_hp - 0.5 && !self.harm.needs_care() {
             return false;
         }
+        self.treat(amount / 70.0);
         self.hp = (self.hp + amount).min(self.max_hp);
         if self.hp >= REVIVE_AT {
             self.vital = Vital::Up;
         }
         self.unhurt = 0.0;
         true
+    }
+
+    /// Splints for the legs and something for the blood. `share` from 0 to 1.
+    pub(super) fn treat(&mut self, share: f32) {
+        self.harm.mend(share * 1.6);
+        self.harm.status.cure(share);
+    }
+
+    /// Nobody will raise it, bury it nor carry it: there is no body.
+    pub fn tear(&mut self) {
+        self.succumb();
+        // Its belongings fall to the ground before it goes off the list.
+        self.vital = Vital::Dead(0.2);
+        (self.torn, self.load, self.fall) = (true, 0.0, 1.0);
     }
 
     /// Comes out of a building at `to`.
@@ -601,6 +633,8 @@ pub struct AllyManager {
     pub loads: Vec<(usize, Bed)>,
     /// What the medics did in the last update, until it is heard.
     pub cues: Vec<(Vec3, Cue)>,
+    /// Places that harm, which nobody walks into without an order.
+    pub dangers: Vec<(Vec2, f32)>,
     /// The dead soldier that somebody threw, and its speed.
     flying: Option<(usize, Vec3)>,
     /// Seconds until somebody looks for wounded to rescue.
@@ -631,6 +665,7 @@ impl AllyManager {
             beds: Vec::with_capacity(32),
             loads: Vec::with_capacity(8),
             cues: Vec::with_capacity(16),
+            dangers: Vec::with_capacity(48),
             flying: None,
             look: 0.0,
             spawn_counter: 0,
@@ -647,6 +682,7 @@ impl AllyManager {
         self.beds.clear();
         self.loads.clear();
         self.cues.clear();
+        self.dangers.clear();
         self.flying = None;
         self.squad = Squad::default();
         self.spawn_counter = 0;
@@ -1046,6 +1082,15 @@ impl AllyManager {
         }
     }
 
+    /// A wound in the legs of unit `i`: it does not kill nor knock out, but it may leave it crawling.
+    pub fn hurt_legs(&mut self, i: usize, damage: f32) {
+        let a = &mut self.allies[i];
+        if a.is_up() {
+            a.hp = a.harm.hit_legs(a.hp, a.max_hp, damage);
+            (a.hit_flash, a.unhurt) = (1.0, 0.0);
+        }
+    }
+
     /// Who medic `m` should treat: the wounded on the ground first, then the most hurt.
     /// `None` inside the option means the player.
     fn patient(&self, m: usize, leader: Leader) -> Option<Option<usize>> {
@@ -1072,7 +1117,7 @@ impl AllyManager {
             match a.vital {
                 Vital::Arrest(_) => consider(d * 0.02 - 0.5, Some(i)),
                 Vital::Down(_) => consider(d * 0.02, Some(i)),
-                Vital::Up if health < 0.8 || a.load > 0.0 => consider(1.0 + health.min(1.0 - a.load) + d * 0.02, Some(i)),
+                Vital::Up if health < 0.8 || a.load > 0.0 || a.harm.needs_care() => consider(1.0 + health.min(1.0 - a.load) + d * 0.02, Some(i)),
                 _ => {}
             }
         }
@@ -1245,6 +1290,9 @@ impl AllyManager {
             if lying || ally.seat.is_some() || ally.boarding.is_some() || errand.is_some() || patient_pos.is_some() || ally.order_pos.is_none() && ally.pos.distance(player_pos) > LEFT_BEHIND && !quiet {
                 ally.stance = if kneels { Stance::Crouched } else { Stance::Standing };
             }
+            if ally.harm.crippled() && !lying && ally.seat.is_none() {
+                ally.stance = Stance::Prone;
+            }
             let ease = 1.0 - (-9.0 * dt).exp();
             ally.crouch += ((ally.stance == Stance::Crouched || ally.scavenge_anim > 0.0) as u32 as f32 - ally.crouch) * ease;
             ally.prone += ((ally.stance == Stance::Prone) as u32 as f32 - ally.prone) * ease;
@@ -1273,7 +1321,7 @@ impl AllyManager {
                 Stance::Standing => gait::RUN * ally.breath.legs(),
                 Stance::Crouched => gait::CROUCH,
                 Stance::Prone => gait::CRAWL,
-            } * infection::pace(ally.load) * if ally.rush > 0.0 { RUSH_SPEED } else { 1.0 };
+            } * infection::pace(ally.load) * ally.harm.status.pace() * if ally.rush > 0.0 { RUSH_SPEED } else { 1.0 };
             top_speed = errand.map_or(top_speed, |e| top_speed.min(e.2));
             // Decide whether this soldier wants to aim down sights (stationary or walking only) or hip-fire.
             let target_dist = ally.brain.target.map(|t| zombies.position(t).distance(ally.pos));
@@ -1325,6 +1373,10 @@ impl AllyManager {
                 ally.breath.go(dt, 0.0, gait::FULL);
                 (self.velocities[i], ally.vel) = (Vec2::ZERO, Vec2::ZERO);
                 continue;
+            }
+            if ally.unhurt > REST_AFTER {
+                // A tight bandage and patience
+                ally.harm.mend(dt / 70.0);
             }
             if ally.unhurt > REST_AFTER && ally.hp < ally.max_hp * REST_HEAL {
                 ally.hp += REST_HEAL_PER_SEC * dt;
@@ -1413,6 +1465,7 @@ impl AllyManager {
                 }
             };
 
+            let seek_vel = skirt(ally.pos, seek_vel, ally.order_pos, &self.dangers);
             // Over what is in the way, when it is shorter than around it
             ally.leap_look -= dt;
             if ally.leap.is_none() && ally.leap_look <= 0.0 && ally.stance == Stance::Standing && ally.lift == 0.0 && !ally.burdened {
@@ -1746,6 +1799,31 @@ impl AllyManager {
             }
         }
     }
+}
+
+/// Keeps `vel` out of the places that harm: around them, or the shortest way out.
+/// Whoever was told to go into one goes.
+fn skirt(pos: Vec2, mut vel: Vec2, order: Option<Vec2>, dangers: &[(Vec2, f32)]) -> Vec2 {
+    const MARGIN: f32 = 0.8;
+    for &(c, r) in dangers {
+        let (off, reach) = (pos - c, r + MARGIN);
+        let d = off.length();
+        if d > reach + 0.6 || order.is_some_and(|o| o.distance(c) < r) {
+            continue;
+        }
+        let out = off.try_normalize().unwrap_or(Vec2::X);
+        if d < reach {
+            vel += out * gait::SPRINT * (1.0 - 0.7 * d / reach);
+        }
+        let inward = -vel.dot(out);
+        if inward > 0.0 {
+            // Along the edge, by the side it was already going to
+            let side = out.perp();
+            let way = if vel.dot(side) < 0.0 { -side } else { side };
+            vel += out * inward + way * inward;
+        }
+    }
+    vel
 }
 
 #[inline]

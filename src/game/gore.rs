@@ -1,0 +1,287 @@
+//! Bodies torn apart by an explosion: the pieces that fly, bounce and stay a while, and the blood they
+//! leave. A fixed number of each: the oldest ones give way.
+
+use glam::{Mat4, Quat, Vec2, Vec3};
+use rand::Rng;
+
+use wiel_engine::renderer::Renderer;
+use wiel_engine::types::InstanceRaw;
+
+use super::effects::Effects;
+use super::ids::{MapId, MeshId};
+use super::soldier::Outfit;
+use super::world::World;
+use super::zombie::flesh::{Torn, HEAD, LEFT_ARM, LEFT_LEG, LIMBS, RIGHT_LEG};
+use super::zombie::ZombieKind;
+use super::Game;
+
+const MOST: usize = 180;
+const MOST_STAINS: usize = 72;
+/// Seconds that they stay.
+const STAYS: f32 = 26.0;
+const STAIN_STAYS: f32 = 45.0;
+const GRAVITY: f32 = 13.0;
+const RED: [f32; 3] = [0.16, 0.012, 0.010];
+const ACID: [f32; 3] = [0.17, 0.26, 0.02];
+const OIL: [f32; 3] = [0.018, 0.018, 0.022];
+
+#[derive(Copy, Clone, Debug)]
+struct Gib {
+    mesh: MeshId,
+    pos: Vec3,
+    vel: Vec3,
+    rot: Quat,
+    spin: Vec3,
+    scale: f32,
+    tint: [f32; 4],
+    blood: [f32; 3],
+    /// How far its middle is from the ground when it lies.
+    half: f32,
+    age: f32,
+    /// Seconds until the next drop.
+    drip: f32,
+    still: bool,
+}
+
+#[derive(Copy, Clone, Debug)]
+struct Stain {
+    at: Vec3,
+    size: f32,
+    color: [f32; 3],
+    age: f32,
+}
+
+#[derive(Default)]
+pub struct Gore {
+    gibs: Vec<Gib>,
+    stains: Vec<Stain>,
+}
+
+impl Gore {
+    pub fn new() -> Self {
+        Self { gibs: Vec::with_capacity(MOST), stains: Vec::with_capacity(MOST_STAINS) }
+    }
+
+    pub fn clear(&mut self) {
+        self.gibs.clear();
+        self.stains.clear();
+    }
+
+    pub fn count(&self) -> usize {
+        self.gibs.len()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn throw(&mut self, mesh: MeshId, pos: Vec3, yaw: f32, from: Vec3, scale: f32, tint: [f32; 4], blood: [f32; 3], half: f32) {
+        let mut rng = rand::thread_rng();
+        let mut any = |k: f32| Vec3::new(rng.gen_range(-k..k), rng.gen_range(-k..k), rng.gen_range(-k..k));
+        // The closer, the harder.
+        let away = pos - from;
+        let push = 9.0 / (0.8 + away.length()).max(1.0);
+        let vel = away.normalize_or(Vec3::Y) * push + any(1.8) + Vec3::Y * (3.0 + 0.35 * push);
+        let gib = Gib { mesh, pos, vel, rot: Quat::from_rotation_y(yaw), spin: any(11.0), scale, tint, blood, half: half * scale, age: 0.0, drip: 0.0, still: false };
+        if self.gibs.len() < MOST {
+            self.gibs.push(gib);
+        } else if let Some(old) = self.gibs.iter_mut().max_by(|a, b| a.age.total_cmp(&b.age)) {
+            *old = gib;
+        }
+    }
+
+    pub fn stain(&mut self, at: Vec3, size: f32, color: [f32; 3]) {
+        if self.stains.iter().any(|s| s.at.distance_squared(at) < 0.12 && s.size >= size) {
+            return;
+        }
+        let stain = Stain { at, size, color, age: 0.0 };
+        if self.stains.len() < MOST_STAINS {
+            self.stains.push(stain);
+        } else if let Some(old) = self.stains.iter_mut().max_by(|a, b| a.age.total_cmp(&b.age)) {
+            *old = stain;
+        }
+    }
+
+    /// Somebody in uniform, whole.
+    pub fn soldier(&mut self, feet: Vec3, yaw: f32, from: Vec3, outfit: Outfit) {
+        let turn = Quat::from_rotation_y(yaw);
+        let at = |x: f32, y: f32| feet + turn * Vec3::new(x, y, 0.0);
+        let white = [0.82, 0.74, 0.72, 1.0];
+        let [torso, head, face] = outfit.torso();
+        let legs = outfit.legs();
+        let arms = outfit.arms();
+        self.throw(torso, at(0.0, 1.0), yaw, from, 1.0, white, RED, 0.14);
+        for mesh in [head, face] {
+            self.throw(mesh, at(0.0, 1.6), yaw, from, 1.0, white, RED, 0.11);
+        }
+        for k in 0..2 {
+            let s = if k == 0 { 1.0 } else { -1.0 };
+            self.throw(legs[2 * k], at(s * 0.1, 0.9), yaw, from, 1.0, white, RED, 0.08);
+            self.throw(legs[2 * k + 1], at(s * 0.1, 0.5), yaw, from, 1.0, white, RED, 0.08);
+            self.throw(arms[2 * k], at(-s * 0.25, 1.4), yaw, from, 1.0, white, RED, 0.06);
+            self.throw(arms[2 * k + 1], at(-s * 0.3, 1.1), yaw, from, 1.0, white, RED, 0.06);
+        }
+        self.guts(feet, yaw, from, 1.0, 4, RED);
+    }
+
+    fn guts(&mut self, feet: Vec3, yaw: f32, from: Vec3, scale: f32, n: usize, blood: [f32; 3]) {
+        let mut rng = rand::thread_rng();
+        let [r, g, b] = blood.map(|c| c * 2.6);
+        for _ in 0..n {
+            let at = feet + Vec3::new(rng.gen_range(-0.25..0.25), rng.gen_range(0.7..1.4), rng.gen_range(-0.25..0.25)) * scale;
+            self.throw(MeshId::Meat, at, yaw + rng.gen_range(0.0..6.0), from, scale * rng.gen_range(0.6..1.2), [r, g, b, 1.0], blood, 0.05);
+        }
+        self.stain(feet, 1.1 * scale, blood);
+    }
+
+    /// What is left of a machine.
+    pub fn wreck(&mut self, feet: Vec3, yaw: f32) {
+        for k in 0..7 {
+            let at = feet + Vec3::new((k % 3) as f32 * 0.2 - 0.2, 0.3 + 0.12 * k as f32, 0.1);
+            self.throw(MeshId::Shrapnel, at, yaw + k as f32, feet, 0.8 + 0.1 * (k % 4) as f32, [0.55, 0.60, 0.45, 1.0], OIL, 0.05);
+        }
+    }
+
+    /// Whatever an explosion took from a hostile.
+    pub fn hostile(&mut self, t: &Torn, map: MapId) {
+        use ZombieKind::*;
+        let turn = Quat::from_rotation_y(t.yaw);
+        let at = |x: f32, y: f32| t.feet + turn * Vec3::new(x, y, 0.0) * t.scale;
+        if t.kind == Soldier {
+            let outfit = if map == MapId::Normandy { Outfit::Wehrmacht } else { Outfit::Garrison };
+            if t.whole {
+                return self.soldier(t.feet, t.yaw, t.from, outfit);
+            }
+            for bit in LIMBS.into_iter().filter(|b| t.limbs & b != 0) {
+                let left = bit == LEFT_LEG || bit == LEFT_ARM;
+                let s = if left { 1.0 } else { -1.0 };
+                let (mesh, y) = match bit {
+                    HEAD => (outfit.torso()[1], 1.6),
+                    b if b & (LEFT_LEG | RIGHT_LEG) != 0 => (outfit.legs()[1], 0.45),
+                    _ => (outfit.arms()[1], 1.1),
+                };
+                self.throw(mesh, at(if bit == HEAD { 0.0 } else { s * 0.15 }, y), t.yaw, t.from, 1.0, [0.85, 0.78, 0.76, 1.0], RED, 0.07);
+            }
+            return self.stain(t.feet, 0.7, RED);
+        }
+        if t.kind.is_machine() {
+            for k in 0..if t.whole { 9 } else { 3 } {
+                self.throw(MeshId::Shrapnel, at((k % 3) as f32 * 0.2 - 0.2, 0.5 + 0.15 * k as f32), t.yaw + k as f32, t.from, t.scale * (0.8 + 0.1 * (k % 4) as f32), [0.9, 0.92, 0.96, 1.0], OIL, 0.05);
+            }
+            return;
+        }
+        let human = t.kind.beast().is_none() && !t.xeno;
+        let blood = if t.xeno || matches!(t.kind, Scarab | Mantis | Tyrant | Queen) { ACID } else { RED };
+        if t.kind.beast().is_some() {
+            // Nothing of theirs comes apart in whole pieces.
+            return self.guts(t.feet, t.yaw, t.from, t.scale.clamp(0.8, 2.2), if t.whole { 12 } else { 3 }, blood);
+        }
+        let tint = if t.xeno { [0.13, 0.15, 0.17, 1.0] } else { [0.78, 0.76, 0.64, 1.0] };
+        for bit in LIMBS.into_iter().filter(|b| t.whole || t.limbs & b != 0) {
+            let s = if bit == LEFT_LEG || bit == LEFT_ARM { 1.0 } else { -1.0 };
+            let limb: &[(MeshId, f32, f32)] = match (bit, human) {
+                (HEAD, true) => &[(MeshId::DeadHead, 0.0, 1.6)],
+                (HEAD, false) => &[(MeshId::XenoHead, 0.0, 1.5)],
+                (b, true) if b & (LEFT_LEG | RIGHT_LEG) != 0 => &[(MeshId::DeadShin, 0.1, 0.45), (MeshId::DeadThigh, 0.1, 0.9)],
+                (b, false) if b & (LEFT_LEG | RIGHT_LEG) != 0 => &[(MeshId::XenoLeg, 0.16, 0.5)],
+                (_, true) => &[(MeshId::DeadForearm, 0.2, 1.1), (MeshId::DeadArm, 0.2, 1.4)],
+                (_, false) => &[(MeshId::XenoArm, 0.3, 1.2)],
+            };
+            // On a living one only the end of the limb is gone.
+            for &(mesh, x, y) in limb.iter().take(if t.whole { 2 } else { 1 }) {
+                self.throw(mesh, at(s * x, y), t.yaw, t.from, t.scale, tint, blood, 0.07);
+            }
+        }
+        if t.whole {
+            self.throw(if human { MeshId::DeadTorso } else { MeshId::XenoTorso }, at(0.0, 1.0), t.yaw, t.from, t.scale, tint, blood, 0.15);
+            if !human {
+                self.throw(MeshId::XenoTail, at(0.0, 0.8), t.yaw, t.from, t.scale, tint, blood, 0.06);
+            }
+            self.guts(t.feet, t.yaw, t.from, t.scale, 4, blood);
+        } else {
+            self.stain(t.feet, 0.7 * t.scale, blood);
+        }
+    }
+
+    pub fn update(&mut self, dt: f32, world: &World, effects: &mut Effects) {
+        for s in &mut self.stains {
+            s.age += dt;
+        }
+        self.stains.retain(|s| s.age < STAIN_STAYS);
+        let mut marks = [(Vec3::ZERO, 0.0, RED); 6];
+        let mut n = 0;
+        for g in &mut self.gibs {
+            g.age += dt;
+            if g.still {
+                continue;
+            }
+            g.vel.y -= GRAVITY * dt;
+            let mut to = g.pos + g.vel * dt;
+            // Walls stop them; what is low enough they fly over.
+            let flat = Vec2::new(to.x, to.z);
+            let free = world.resolve_circle_above(flat, 0.08, to.y - g.half);
+            if free.distance_squared(flat) > 1e-6 {
+                (to.x, to.z) = free.into();
+                (g.vel.x, g.vel.z) = (-g.vel.x * 0.3, -g.vel.z * 0.3);
+            }
+            let floor = world.support(Vec2::new(to.x, to.z), g.pos.y + 0.1);
+            if to.y - g.half < floor {
+                to.y = floor + g.half;
+                if g.vel.y < -3.0 && n < marks.len() && g.blood != OIL {
+                    marks[n] = (Vec3::new(to.x, floor, to.z), 0.22 + 0.5 * g.half, g.blood);
+                    n += 1;
+                }
+                g.vel = Vec3::new(g.vel.x * 0.55, -g.vel.y * 0.28, g.vel.z * 0.55);
+                g.spin *= 0.5;
+                if g.vel.length_squared() < 0.5 {
+                    g.still = true;
+                }
+            }
+            g.pos = to;
+            g.rot = (Quat::from_scaled_axis(g.spin * dt) * g.rot).normalize();
+            g.drip -= dt;
+            if g.drip <= 0.0 && g.age < 1.2 {
+                g.drip = 0.07;
+                if g.blood == OIL {
+                    effects.spawn_smoke(g.pos, 0.12);
+                } else {
+                    effects.spawn_drop(g.pos, g.vel * 0.3, g.blood);
+                }
+            }
+        }
+        for &(at, size, color) in &marks[..n] {
+            self.stain(at, size, color);
+        }
+        self.gibs.retain(|g| g.age < STAYS);
+    }
+
+    pub fn render(&self, renderer: &mut Renderer) {
+        let eye = renderer.camera_pos();
+        for (k, s) in self.stains.iter().enumerate() {
+            if s.at.distance_squared(eye) > 90.0 * 90.0 {
+                continue;
+            }
+            let r = s.size * (0.4 + s.age * 1.5).min(1.0) * ((STAIN_STAYS - s.age) / 4.0).clamp(0.0, 1.0);
+            let at = s.at + Vec3::Y * (0.006 + 0.0005 * (k % 12) as f32);
+            let m = Mat4::from_scale_rotation_translation(Vec3::new(r, 1.0, r), Quat::from_rotation_y(s.at.x * 5.0), at);
+            renderer.submit(MeshId::Puddle, InstanceRaw::new(m, [s.color[0], s.color[1], s.color[2], 1.0]), at, r + 0.1);
+        }
+        for g in &self.gibs {
+            if g.pos.distance_squared(eye) > 110.0 * 110.0 {
+                continue;
+            }
+            // At the end they sink.
+            let sink = (g.age - STAYS + 2.0).max(0.0) * 0.12;
+            let m = Mat4::from_scale_rotation_translation(Vec3::splat(g.scale), g.rot, g.pos - Vec3::Y * sink);
+            renderer.submit(g.mesh, InstanceRaw::new(m, g.tint), g.pos, 1.1 * g.scale);
+        }
+    }
+}
+
+impl Game {
+    /// Shows what the last explosion did to the bodies of the hostiles.
+    pub(super) fn show_torn(&mut self) {
+        for k in 0..self.zombies.torn.len() {
+            let t = self.zombies.torn[k];
+            self.gore.hostile(&t, self.world.map_id);
+        }
+        self.zombies.torn.clear();
+    }
+}

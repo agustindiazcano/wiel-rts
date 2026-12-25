@@ -244,7 +244,7 @@ mod tests {
         for (k, m) in MODELS.iter().enumerate() {
             assert_eq!(m.mesh as usize, FIRST + k, "{}", m.name);
         }
-        assert_eq!(FIRST + MODELS.len(), MeshId::ALL_COUNT);
+        assert_eq!(FIRST + MODELS.len(), MeshId::Puddle as usize, "a new model goes right before `Puddle`");
         assert_eq!((0..PAGE_COUNT).map(|k| page(k).1.len()).sum::<usize>(), MODELS.len(), "a page is missing in PAGE_NAMES");
     }
 

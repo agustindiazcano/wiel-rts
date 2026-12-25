@@ -101,7 +101,7 @@ pub(super) fn levels(game: &Game, listener: Vec3) -> [f32; 3] {
         MapId::Jungle => (0.0, 0.30, 0.18),
         MapId::WaterLab => (0.0, 0.20, 0.25),
         MapId::EarthOutpost | MapId::Refinery | MapId::WallStreet | MapId::BigCity
-        | MapId::EmptyCity | MapId::Town | MapId::Desert => (0.0, 0.20, 0.0),
+        | MapId::EmptyCity | MapId::Town | MapId::Desert | MapId::ProvingGround => (0.0, 0.20, 0.0),
         MapId::Terraformation | MapId::Chimera => (0.0, 0.12, 0.0),
         _ => (0.0, 0.0, 0.0),
     };

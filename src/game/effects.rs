@@ -263,6 +263,12 @@ impl Effects {
         }
     }
 
+    /// A drop that falls from something in the air.
+    pub fn spawn_drop(&mut self, pos: Vec3, vel: Vec3, blood: [f32; 3]) {
+        let color = blood.map(|c| (c * 3.2).min(1.0));
+        self.push_particle(Particle { pos, vel, size: 0.07, life: 0.5, max_life: 0.5, color: [color[0], color[1], color[2], 1.0], gravity: 14.0, bounce: 0.1 });
+    }
+
     /// Impact feedback: oil-and-sparks for machines, blood for organics.
     pub fn spawn_hit(&mut self, pos: Vec3, dir_xz: Vec2, is_kill: bool, machine: bool) {
         if machine {

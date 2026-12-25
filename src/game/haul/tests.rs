@@ -108,8 +108,7 @@ fn morgue(kind: ZombieKind) -> Game {
     game.world.index_colliders();
     game.nav.rebuild(&game.world);
     game.zombies.settle(Vec2::new(0.0, 1.2), kind, 0);
-    let feet = game.zombies.feet(0);
-    game.zombies.blast(feet, 2.0, 1e6, &mut Vec::new());
+    game.zombies.drop_dead(0);
     steps(&mut game, 0.6);
     game
 }

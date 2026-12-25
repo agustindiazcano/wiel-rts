@@ -13,7 +13,7 @@ cargo build --release
 ```
 You need [Rust](https://www.rust-lang.org/), a C++ compiler (on Windows, the Visual Studio Build Tools) and a GPU with DX12, Vulkan or OpenGL.
 
-Maps: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (the same city, deserted), `town`, `desert` (RED MESA), `terraformation`, `hiveworld` (from the hangar of a spaceship to a procedural alien planet), `chimera` (CHIMERA OUTBREAK: a colony next to an organism that infects people) and `dday` (OMAHA BEACH). You can also choose them from `Esc` → `SELECT MAP`. `lab` and `waterlab` open the physics and water labs (`Esc` → `LABS`).
+Maps: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (the same city, deserted), `town`, `desert` (RED MESA), `terraformation`, `hiveworld` (from the hangar of a spaceship to a procedural alien planet), `chimera` (CHIMERA OUTBREAK: a colony next to an organism that infects people), `proving` (PROVING GROUND: a fort to try fire, poison, explosives and sentry guns) and `dday` (OMAHA BEACH). You can also choose them from `Esc` → `SELECT MAP`. `lab` and `waterlab` open the physics and water labs (`Esc` → `LABS`).
 
 You can also make your own: `Esc` → `MY MAPS` creates a map with the size, terrain and ground you choose, and the editor changes its relief, water, textures, sky, light, weather, season and units.
 
@@ -56,5 +56,6 @@ Everything in this repository is written in English: in-game text, code, comment
 - [docs/ASSETS.md](docs/ASSETS.md): models that are missing and the plan to build them.
 - [docs/TACTICS.md](docs/TACTICS.md): cover, sight and hearing, stealth and the AI of the squad.
 - [docs/ENEMIES.md](docs/ENEMIES.md): how to regulate what the enemies perceive, the stalker and the infection.
+- [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md): surfaces, conditions, torn bodies, climbing, explosives and sentry guns.
 - [tools/models/README.md](tools/models/README.md): model generator. References in [assets/models/REFERENCES.md](assets/models/REFERENCES.md).
 - The characters derive from Microsoft Rocketbox (MIT): [assets/characters/LICENSE.md](assets/characters/LICENSE.md).
