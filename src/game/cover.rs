@@ -14,7 +14,7 @@ use crate::game::world::World;
 const BODY: f32 = 0.42;
 const GAP: f32 = 0.06;
 /// Whoever is closer than this to a box makes use of it.
-const HUG: f32 = 1.5;
+pub const HUG: f32 = 1.5;
 /// Heights that separate what hides nobody, somebody lying, somebody kneeling and somebody standing.
 const LOW: f32 = 0.55;
 const KNEE: f32 = 0.80;

@@ -130,6 +130,10 @@
 - [ ] 🟡 **Light by place in stealth**: a lamp or a shadow does not change how much somebody shows; darkness is one value per map.
 - [ ] 🟡 **`an_ordered_car_makes_its_way_through_the_traffic`** fails on the Linux cloud machine with 6 bumps, also before this branch.
 - [ ] 🟢 **Tactics, second version**: hearing through walls, cover inside the buildings of TOWN, grenades thrown by the squad and alarms because of bodies.
+- [ ] 🟡 **Enemy riflemen that are flanked** stay in the open place: they only check their cover when its time runs out. `cover::shelter`, which the squad already uses, would tell them.
+- [ ] 🟢 **Medics under fire** leave their cover for somebody who still has 79% of health.
+- [ ] 🟢 **Turrets in stealth** were not reviewed: they may shoot before anybody is found.
+- [ ] 🟢 **Keys left to decide**: `Enter` does not take control of a selected soldier while driving, `B` opens the shop during a cinematic, and `X` in the command view with nothing selected gets in or out of the vehicle at hand.
 - [ ] 🟢 **Tactics in `--release`**: the cost was measured with the `iter` profile and other programs running.
 - [ ] 🔴 **Traffic and pedestrians to the author's taste**: try by hand the amount, speed, length of the traffic lights and look of the people.
 - [ ] 🟡 **`town_tour.txt` sometimes gives black captures or does not finish**: it happened with the squad in the 4-story building (captures 17 to 19). It also happens on the `feat/town` branch; repeating those steps separately works. The cause is still unknown.

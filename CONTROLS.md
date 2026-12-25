@@ -76,8 +76,8 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 | Reload, if you have a magazine left for that weapon | `R` |
 | Take what is on the ground, or search a body | `H` |
 | Inventory | `I` |
-| Hand grenade | `G` (with no soldiers selected) |
-| Knife strike, which pushes back | `F` (in first person, with no soldiers selected) |
+| Hand grenade | `G` (with no soldiers selected; the `G` that calls them back also deselects them) |
+| Knife strike, which pushes back | `F` (in first person, only with no soldiers selected: with them it is an order) |
 | Choose a weapon | `1` to `9` and `0` |
 | Switch between the two zooms (sniper rifle, while aiming through the scope) | Mouse wheel or `E` |
 | Shop | `B` or `Tab` |

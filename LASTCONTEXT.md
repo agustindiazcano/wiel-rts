@@ -2,6 +2,14 @@
 
 > **Last updated**: 2026-12-25
 
+## Review of controls and tactics (2026-12-25, branch `claude/kind-dijkstra-vaphur`)
+- Orders to cover keep the posture of the player (`squad::man_cover`), `R` does not reload while building (`Player::building`), and `Q`/`E` turn the command view while driving.
+- `Brain::hold` only lasts while there is an order. Before, `H` and then `G` left the squad without cover.
+- In stealth the drones hold their fire, and low walls halfway stop enemy bullets too (`ZombieManager::shoot_rifle`).
+- `G` calls the soldiers back and deselects them, so the next `G` is a grenade (`Game::recalled`).
+- Three runs of 40 s per map, before and after the low walls: OMAHA BEACH 497 and 496 hits on the player's side, FORTRESS ISLAND 29 and 19. The battles are random, so the second difference may be luck.
+- What was found and not changed is in `PENDING.md`. Not tried by hand.
+
 ## Trees and palms of PHOTOREAL (2026-12-25, branch `claude/confident-knuth-1yunal`)
 - `models/foliage.rs` holds the geometry of pull request #18 at three levels (tree 784, 604 and 496 triangles; palm 336, 218 and 154), after the ground tiles in the list of meshes. TOASTER keeps the ones of `jungle.rs`: its captures of LOST VALLEY are identical to those of `main`.
 - The levels start at 32 and 60 m. The last one casts the shadow of all of them. Colliders did not change.
