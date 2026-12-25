@@ -3,12 +3,13 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
 ## Completed
+- [x] **Wiel Engine v0.1.6**: window rooms (#17) and the leaves and sky of PHOTOREAL (#27), tagged on `6cfaa5a` and pinned in `Cargo.toml`.
 - [x] **Lifting and rescue** (`haul.rs`, `medevac.rs`, `allies/rescue.rs`, `world/loose.rs`, `zombie/bodies.rs`): crates, drums and bodies lifted and thrown by weight, wounded dragged or carried by the player and the squad, medical vehicles, defibrillator and adrenaline.
 - [x] **Tactics** (`cover.rs`, `senses.rs`, `squad.rs`, `tactics.rs`): cover from the objects of the map, sight and hearing by unit and weapon, stealth (`U`), squad AI with turns to move and radio, and postures that raise precision and damage. See [docs/TACTICS.md](docs/TACTICS.md).
 - [x] **Enemies** (`senses.rs`, `stalker.rs`, `infection.rs`): senses regulated from the menu, corner of the eye, sneak attacks, a stalker with a director and an infection by bites. See [docs/ENEMIES.md](docs/ENEMIES.md).
 - [x] **Inventory** (`items.rs`, `loot.rs`, `bag.rs`, `I`): backpacks with weight and space for every unit, magazines, jerry cans, things on the ground and bodies to search.
 - [x] **Buildings of BIG CITY** (`highrise.rs`, `world/bigcity/inside.rs`, `models/rooms.rs`): soldiers on the flat roofs, insides made from a seed only while the player is there, stairs, lifts and doors to the roof.
-- [x] **Windows with rooms** (`models/panes.rs`): the game marks the glass. They show with the engine branch `feat/window-rooms`; with v0.1.5 the glass looks as before.
+- [x] **Windows with rooms** (`models/panes.rs`): the game marks the glass. They show since Wiel Engine v0.1.6.
 - [x] **Maps made in the editor** (`Esc` → `MY MAPS`, `custom.rs`, `workshop.rs`): four sizes, relief, ground textures, water, sky, light, weather, seasons, wind, lightning, units, fires and lamps, saved in `maps/custom1.txt` to `custom8.txt`.
 - [x] Enable CPU Assist on every map and both labs with static geometry support in Wiel Engine v0.1.5.
 - [x] Measure CPU Assist on two moving routes with active simulation. Reduce duplicate wall projection and sphere tests in the engine. See [live results](docs/CPU_ASSIST.md).
@@ -99,7 +100,6 @@
 - [ ] 🟡 **Missing models, limit of cost**: at most 5% of the frame rate per phase, a proposal to validate on the UHD 620. Measure `sandbox/bench_interiors.txt` and the market of TOWN first: it went from 188,000 to 563,000 triangles per frame. If it is too much, the goods can change to fewer triangles closer to the camera.
 - [ ] 🟢 **Food inside BIG CITY**: its insides are made when the player arrives and forgotten later, so nothing there can be taken yet.
 - [ ] 🟢 **Unstable test**: `any_selected_soldier_can_be_controlled_and_the_group_goes_along` failed 1 of 80 runs. It was not checked whether it already failed before the dropship.
-- [ ] 🔴 **Create the tag `v0.1.6` of the engine** on `6cfaa5a` and update `tag` in `Cargo.toml`. It brings the window rooms (#17) and the leaves and sky of PHOTOREAL (#27), already in its `main`. Until then the windows are flat.
 - [ ] 🔴 **Buildings of BIG CITY to the author's taste**: try by hand the doors, lifts, third-person camera in the halls and the time that soldiers take to climb.
 - [ ] 🟡 **Enemies in the buildings of BIG CITY**: they do not go in or climb. Orders to a floor or a window do not exist there either.
 - [ ] Profile city panel selection and the effect of AUTO on frame pacing across adapters before considering wider support.

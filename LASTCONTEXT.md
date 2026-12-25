@@ -24,7 +24,7 @@
 - The levels start at 32 and 60 m. The last one casts the shadow of all of them. Colliders did not change.
 - LOST VALLEY by the river, PHOTOREAL: 129,542 triangles against 174,298 (`plants detailed` against `plants simple`).
 - Software rasterizer (llvmpipe, 640x360, three blocks in turns): main pass 43.6, 41.3 and 41.7 ms against 52.0, 50.1 and 43.4 ms. There are no real GPU figures.
-- The leaves and the sky of engine pull requests #20 and #22, corrected and only for PHOTOREAL, are in `main` of the engine (pull request #27, version 0.1.6) and wait for the tag `v0.1.6`. The plants do not need them.
+- The leaves and the sky of engine pull requests #20 and #22, corrected and only for PHOTOREAL, are in `main` of the engine (pull request #27) and here since the tag `v0.1.6`. The plants do not need them.
 - Next step: run `sandbox/bench_foliage.txt` and `sandbox/bench_art_shaders.txt` on the UHD 620.
 
 ## Lifting, throwing and rescue (2026-12-25, branch `claude/great-darwin-ch3squ`)
@@ -119,13 +119,12 @@
 ## Insides, windows and roofs of BIG CITY (2026-12-24, branch `feat/bigcity-interiors`, worktree `bigcity-interiors`)
 - Buildings have an inside only while the player is in them (`City::visit`): the floor, the one below and the one above, made from the seed of the building in buffers reserved once. Outside there is nothing but the door.
 - `Enter` uses the lift and the door to the roof. Right click or `F` on a flat roof sends the soldiers up; they are out of sight while they climb.
-- Windows: the game marks the glass with a negative part id and the engine branch `feat/window-rooms` draws a room behind each pane, without geometry. With v0.1.5 the glass is flat, as before.
-- The engine branch is in pull request #17 of `wiel-engine`, without a tag yet. To see the rooms, build with the `--config "patch..."` line of `AGENTS.md` and the path of that branch.
+- Windows: the game marks the glass with a negative part id and the engine, since v0.1.6, draws a room behind each pane, without geometry.
 - The room meshes have the lowest ids and `render_inside` sends the closest pieces first: in TOASTER, which has no depth prepass, this took a flat from 17 to 23 ms of GPU to 10 ms and an office from 16 to 8 ms (UHD 620, 1280x720; the street costs 7 ms). These are different runs, so take them as approximate.
 - The windows cost nothing that can be measured: `abshaders` in TOASTER gave 7.42 against 7.46 ms, and 7.67 against 7.46 ms, old against new.
 - The model of a tower starts at the ground, inside its podium: `City::tower_overhead` hides it, except for its shadow, while the lobby is on view.
 - Enemies do not go into these buildings and there are no orders to a floor or a window.
-- Next step: publish the engine as v0.1.6, pin it here, and have the author try it by hand.
+- Next step: the author tries it by hand. The engine v0.1.6 is pinned.
 
 ## Maps made in the editor (2026-12-24, branch `feat/map-creator`)
 - `MapId::Custom` is outside `MapId::next` and `ALL`: it is opened from `Esc` → `MY MAPS`, or with `map made N`. `World::made` holds the recipe, the settings (`Plan`) and the ground (`Land`).
