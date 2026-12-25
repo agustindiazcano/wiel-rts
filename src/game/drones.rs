@@ -89,9 +89,9 @@ impl Drones {
         true
     }
 
-    /// Follows the player at `player`, facing `yaw`. Gunfire goes to `shots`; the caller applies `blasts`.
+    /// Follows the player at `player`, facing `yaw`; if `quiet`, without shooting. Gunfire goes to `shots`; the caller applies `blasts`.
     #[allow(clippy::too_many_arguments)]
-    pub fn update(&mut self, dt: f32, player: Vec3, yaw: f32, zombies: &ZombieManager, world: &World, nav: &mut Nav, shots: &mut Vec<AllyShot>, effects: &mut Effects) {
+    pub fn update(&mut self, dt: f32, player: Vec3, yaw: f32, quiet: bool, zombies: &ZombieManager, world: &World, nav: &mut Nav, shots: &mut Vec<AllyShot>, effects: &mut Effects) {
         self.time += dt;
         self.launched.clear();
         self.blasts.clear();
@@ -118,7 +118,7 @@ impl Drones {
                 d.pos = Vec3::new(slot.x, player.y + HOVER, slot.y);
             }
 
-            let target = zombies.find_nearest_alive(Vec2::new(d.pos.x, d.pos.z), RANGE);
+            let target = zombies.find_nearest_alive(Vec2::new(d.pos.x, d.pos.z), RANGE).filter(|_| !quiet);
             let aim = target.map(|t| zombies.aim_point(t, Zone::Torso));
             let (want_yaw, want_pitch) = match aim {
                 Some(a) => {
@@ -235,7 +235,7 @@ mod tests {
         assert!(!drones.spawn(DroneKind::Gun, Vec3::ZERO));
         let (mut shots, mut effects, mut blasts) = (Vec::new(), Effects::new(), 0);
         for _ in 0..400 {
-            drones.update(0.016, Vec3::new(0.0, 0.0, 4.0), 0.0, &zombies, &world, &mut nav, &mut shots, &mut effects);
+            drones.update(0.016, Vec3::new(0.0, 0.0, 4.0), 0.0, false, &zombies, &world, &mut nav, &mut shots, &mut effects);
             blasts += drones.blasts.len();
         }
         assert!(shots.len() > 30 && blasts > 1, "{} shots, {blasts} blasts", shots.len());

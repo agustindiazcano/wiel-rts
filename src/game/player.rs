@@ -85,6 +85,8 @@ pub struct Player {
     pub ammo: u32,
     pub max_ammo: u32,
     pub reload_timer: f32,
+    /// It is placing a structure, and R turns it.
+    pub building: bool,
     pub reload_duration: f32,
     pub fire_cooldown: f32,
     pub walk_phase: f32,
@@ -201,6 +203,7 @@ impl Player {
             ammo,
             max_ammo: stats.mag,
             reload_timer: 0.0,
+            building: false,
             reload_duration: stats.reload_time,
             fire_cooldown: 0.0,
             walk_phase: 0.0,
@@ -754,6 +757,7 @@ impl Player {
 
         // Manual reload trigger
         if input.is_key_just_pressed(KeyCode::KeyR)
+            && !self.building
             && self.reload_timer <= 0.0
             && self.inventory.can_reload()
         {
