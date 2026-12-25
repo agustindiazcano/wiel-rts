@@ -7,6 +7,7 @@ How soldiers of both sides use cover, what each unit sees and hears, and how the
 |---|---|
 | `src/game/cover.rs` | Finds places behind objects and measures how much of a body they hide |
 | `src/game/senses.rs` | Range, angle and hearing of each unit; noise of each weapon; how much somebody shows |
+| `src/game/gait.rs` | Walk, run and sprint of everybody on foot, and the breath |
 | `src/game/squad.rs` | What each allied soldier does, the targets, the turns to move and the radio |
 | `src/game/tactics.rs` | Joins all that with the game: keys, orders to cover, cones and HUD |
 | `src/game/zombie.rs` | Perception of the hostiles and cover of the enemy riflemen |
@@ -46,7 +47,7 @@ Range in daylight of somebody standing still in the open is 85% of the first col
 The other creatures are in `senses::hostile`. The player can regulate all of this, and a corner of the eye, sneak attacks, a stalker and an infection came later: see [ENEMIES.md](ENEMIES.md).
 
 - **Showing less**: crouched -30%, prone -60%, dark map up to -45%. Moving fast shows more. The flashlight at night and the flash of a shot give you away.
-- **Noise**: steps reach up to about 17 m running, and much less crouched. Shots go from 34 m (pistol) to 76 m (sniper rifle), and an explosion reaches 95 m. Hearing is the share of that distance at which a unit hears it.
+- **Noise**: steps reach 3 m at a walk, 8 m at a run and 13 m at a sprint, and less crouched. Shots go from 34 m (pistol) to 76 m (sniper rifle), and an explosion reaches 95 m. Hearing is the share of that distance at which a unit hears it.
 - The squad always uses these ranges to choose targets. In a fight, or when a bullet passes close, everybody looks in all directions.
 
 ## Stealth (`U`)

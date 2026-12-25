@@ -7,6 +7,7 @@ use wiel_engine::input::InputState;
 use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
+use crate::game::gait::{self, Breath};
 use crate::game::ids::{MapId, MeshId};
 use crate::game::items;
 use crate::game::allies::{squad_tint, Ally, Kit, Role, STRIKE_TIME};
@@ -72,8 +73,10 @@ pub struct Player {
     pub yaw: f32,
     pub hp: f32,
     pub max_hp: f32,
-    pub stamina: f32,
+    pub breath: Breath,
     pub max_stamina: f32,
+    /// Goes at a walk instead of a run (Caps Lock).
+    pub walking: bool,
     pub inventory: Inventory,
     pub outfit: Outfit,
     /// Trade of the soldier under control; `None` for the officer the game starts with.
@@ -158,9 +161,7 @@ impl Default for Player {
 }
 
 impl Player {
-    pub const WALK_SPEED: f32 = 6.2;
-    pub const SPRINT_SPEED: f32 = 9.8;
-    pub const DASH_SPEED: f32 = 21.0;
+    pub const DASH_SPEED: f32 = 14.0;
     pub const DASH_DURATION: f32 = 0.16;
     pub const DASH_COOLDOWN: f32 = 0.85;
     pub const DASH_COST: f32 = 26.0;
@@ -193,8 +194,9 @@ impl Player {
             yaw: 0.0,
             hp: 100.0,
             max_hp: 100.0,
-            stamina: 100.0,
-            max_stamina: 100.0,
+            breath: Breath::default(),
+            max_stamina: gait::FULL,
+            walking: false,
             inventory,
             outfit: Outfit::Officer,
             role: None,
@@ -266,8 +268,9 @@ impl Player {
         self.load = 0.0;
         self.hp = 100.0;
         self.max_hp = 100.0;
-        self.stamina = 100.0;
-        self.max_stamina = 100.0;
+        self.breath = Breath::default();
+        self.max_stamina = gait::FULL;
+        self.walking = false;
         self.ammo = self.inventory.active_ammo();
         self.max_ammo = stats.mag;
         self.reload_timer = 0.0;
@@ -323,6 +326,7 @@ impl Player {
         (left.hp, left.max_hp, left.weapon, left.outfit) = (self.hp, self.max_hp, self.own_weapon(), self.outfit);
         left.ammo = self.inventory.rounds(left.weapon);
         left.reload = if left.weapon == self.inventory.active { self.reload_timer } else { 0.0 };
+        (left.breath, left.walk) = (self.breath, self.walking);
         left.stance = self.stance;
         left.load = self.load;
         left.light = self.light == Some(true);
@@ -341,7 +345,7 @@ impl Player {
         self.reload_timer = if self.inventory.active == took.weapon { took.reload } else { 0.0 };
         (self.fire_cooldown, self.dash_timer) = (0.2, 0.0);
         (self.velocity, self.offhand, self.walk_phase) = (Vec2::ZERO, None, took.walk_phase);
-        self.stamina = self.max_stamina;
+        (self.breath, self.walking) = (took.breath, took.walk);
         self.land();
         self.stance = took.stance;
         self.light = took.light.then_some(true);
@@ -518,8 +522,7 @@ impl Player {
             self.stance = Stance::Standing;
             return;
         }
-        if !self.airborne && self.stamina >= Self::JUMP_COST {
-            self.stamina -= Self::JUMP_COST;
+        if !self.airborne && self.breath.pay(Self::JUMP_COST) {
             self.takeoff = self.feet().y;
             self.climb = Self::JUMP_SPEED;
             self.airborne = true;
@@ -543,12 +546,11 @@ impl Player {
     }
 
     fn start_climb(&mut self, dir: Vec2, world: &World) {
-        if self.stamina < Self::CLIMB_COST {
+        let Some((to, owner)) = self.ledge(dir, world) else { return };
+        if !self.breath.pay(Self::CLIMB_COST) {
             return;
         }
-        let Some((to, owner)) = self.ledge(dir, world) else { return };
         let from = self.feet();
-        self.stamina -= Self::CLIMB_COST;
         self.grab = Some(Grab { from, to, owner, t: 0.0, time: 0.22 + 0.26 * (to.y - from.y) });
         self.yaw = dir.x.atan2(dir.y);
         (self.stance, self.velocity, self.climb, self.airborne) = (Stance::Standing, Vec2::ZERO, 0.0, true);
@@ -810,19 +812,23 @@ impl Player {
             && drive.is_none()
             && !matches!(world.map_id, MapId::PhysicsLab | MapId::WaterLab)
             && self.dash_cooldown <= 0.0
-            && self.stamina >= Self::DASH_COST
+            && self.breath.left >= Self::DASH_COST
             && !self.burdened
             && self.haul_pace >= 1.0
         {
             self.stance = Stance::Standing;
             self.dash_timer = Self::DASH_DURATION;
             self.dash_cooldown = Self::DASH_COOLDOWN;
-            self.stamina -= Self::DASH_COST;
+            self.breath.pay(Self::DASH_COST);
             self.dash_dir = if has_move {
                 move_input
             } else {
                 self.forward_xz()
             };
+        }
+
+        if input.is_key_just_pressed(KeyCode::CapsLock) && drive.is_none() {
+            self.walking = !self.walking;
         }
 
         // Sprint logic (Shift)
@@ -837,27 +843,25 @@ impl Player {
             self.is_sprinting = false;
             self.velocity = self.dash_dir * Self::DASH_SPEED;
         } else {
-            let can_sprint = wants_sprint && self.stamina > 2.0 && self.sights < 0.5 && !self.burdened && self.haul_pace >= 1.0;
+            // Whoever shoots slows down to a run.
+            let shooting = trigger && drive.is_none();
+            let can_sprint = wants_sprint && self.breath.can_sprint() && self.sights < 0.5 && !shooting && !self.burdened && self.haul_pace >= 1.0;
             self.is_sprinting = can_sprint;
-            let target_speed = if can_sprint {
-                self.stamina = (self.stamina - 24.0 * dt).max(0.0);
-                Self::SPRINT_SPEED
-            } else {
-                let regen = if has_move { 14.0 } else { 22.0 };
-                self.stamina = (self.stamina + regen * dt).min(self.max_stamina);
-                match self.stance {
-                    Stance::Standing => Self::WALK_SPEED,
-                    Stance::Crouched => 3.0,
-                    Stance::Prone => 1.3,
-                }
+            let target_speed = match self.stance {
+                Stance::Standing if can_sprint => gait::SPRINT,
+                Stance::Standing if self.walking && !wants_sprint => gait::WALK,
+                Stance::Standing => gait::RUN * self.breath.legs(),
+                Stance::Crouched => gait::CROUCH,
+                Stance::Prone => gait::CRAWL,
             };
+            self.breath.go(dt, if has_move { target_speed } else { 0.0 }, self.max_stamina);
             // The rotary gun weighs, and more while it turns
             let load = if self.inventory.active == WeaponKind::Gatling { 0.84 - 0.30 * self.spin } else { 1.0 };
             let load = if self.burdened { load * items::BURDENED } else { load } * super::infection::pace(self.load);
             self.rush = (self.rush - dt).max(0.0);
             let load = load * self.haul_pace * if self.rush > 0.0 { RUSH_SPEED } else { 1.0 };
             let target_vel = move_input * target_speed * load * (1.0 - 0.45 * self.sights);
-            let accel = 1.0 - (if self.airborne { -5.0 } else { -18.0 } * dt).exp();
+            let accel = 1.0 - (if self.airborne { -4.0 } else { -11.0 } * dt).exp();
             self.velocity = self.velocity.lerp(target_vel, accel);
         }
 
@@ -868,7 +872,7 @@ impl Player {
         if self.airborne {
             // The legs hold the stride until the landing
         } else if speed > 0.35 {
-            self.walk_phase += dt * speed * 1.9;
+            self.walk_phase += dt * speed * gait::cadence(speed);
         } else {
             // Gently settle legs back toward neutral
             self.walk_phase += dt * 1.5;
@@ -981,7 +985,7 @@ impl Player {
         let speed = velocity.length();
         self.is_moving = speed > 0.3;
         if self.is_moving {
-            self.walk_phase += dt * speed * 1.9;
+            self.walk_phase += dt * speed * gait::cadence(speed);
         }
     }
 
@@ -990,7 +994,7 @@ impl Player {
         let weapon = self.inventory.active;
         let flash_col = [1.65, 0.35, 0.25, 1.0];
         let fps = camera.is_fps();
-        let run = (self.velocity.length() / Self::WALK_SPEED).clamp(0.0, 1.35);
+        let run = gait::stride(self.velocity.length());
         // In the air one knee stays up
         let stride = if self.climbing() { 0.5 } else if self.airborne && !fps { 0.9 } else { run };
 
@@ -1133,7 +1137,7 @@ mod tests {
         }
         assert!((1.0..1.35).contains(&top), "{top}");
         assert_eq!(p.height, 0.0);
-        assert!(p.stamina > 90.0);
+        assert!(p.breath.left > 90.0);
     }
 
     #[test]
@@ -1143,13 +1147,13 @@ mod tests {
         let z = (lane.min.z + lane.max.z) * 0.5;
         let start = Vec2::new(lane.max.x + 2.0, z);
         p.position = start;
-        for _ in 0..90 {
+        for _ in 0..120 {
             walk(&mut p, &world, &camera, Vec2::NEG_X);
         }
         assert!(p.position.x > lane.max.x, "walked through");
         p.position = start;
         let mut jumped = false;
-        for _ in 0..90 {
+        for _ in 0..140 {
             if !jumped && p.position.x < lane.max.x + 1.2 {
                 p.jump();
                 jumped = true;
@@ -1190,7 +1194,7 @@ mod tests {
         world.index_colliders();
         for (k, h) in heights.into_iter().enumerate() {
             p.land();
-            (p.position, p.stamina) = (Vec2::new(k as f32 * 10.0, -3.0), 100.0);
+            (p.position, p.breath) = (Vec2::new(k as f32 * 10.0, -3.0), Breath::default());
             let top = scale(&mut p, &world, Vec2::Y);
             assert!((top - if h > 3.5 { 0.0 } else { h }).abs() < 0.02, "{h} m: it stands at {top}");
         }
@@ -1254,6 +1258,31 @@ mod tests {
         assert!(p.stance == Stance::Standing && !p.airborne);
         p.jump();
         assert!(p.airborne);
+    }
+
+    #[test]
+    fn three_paces_and_a_sprint_that_ends() {
+        let (world, camera, mut p) = street();
+        let mut pace = |p: &mut Player, shift: bool, caps: bool, seconds: f32| {
+            let mut input = InputState::new();
+            input.handle_key(KeyCode::KeyW, true);
+            input.handle_key(KeyCode::ShiftLeft, shift);
+            input.handle_key(KeyCode::CapsLock, caps);
+            for _ in 0..(seconds * 60.0) as usize {
+                p.position = Vec2::new(0.0, -20.0);
+                p.update(DT, &input, &camera, &world, None, None);
+                input.end_frame();
+            }
+            p.velocity.length()
+        };
+        let run = pace(&mut p, false, false, 1.0);
+        let sprint = pace(&mut p, true, false, 1.0);
+        let walk = pace(&mut p, false, true, 1.0);
+        assert!((walk - gait::WALK).abs() < 0.1 && (run - gait::RUN).abs() < 0.1 && (sprint - gait::SPRINT).abs() < 0.1, "{walk} {run} {sprint}");
+        let tired = pace(&mut p, true, false, 9.0);
+        assert!(tired < gait::RUN && p.breath.spent, "{tired} with {:?}", p.breath);
+        pace(&mut p, false, false, 6.0);
+        assert!(p.breath.can_sprint());
     }
 
     #[test]

@@ -8,6 +8,7 @@ use wiel_engine::camera::TacticalCamera;
 use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
+use crate::game::gait::{self, Breath};
 use crate::game::ids::MeshId;
 use crate::game::infection;
 use crate::game::items::{Item, ItemKind, Pack, BURDENED, CARRY};
@@ -44,10 +45,10 @@ const MEDIC_REACH: f32 = 1.7;
 const MEDIC_HEAL_PER_SEC: f32 = 20.0;
 /// Health at which a wounded soldier stands up again.
 const REVIVE_AT: f32 = 32.0;
-const ALLY_WALK_SPEED: f32 = 5.8;
-const ALLY_CATCHUP_SPEED: f32 = 8.4;
-const ALLY_CROUCH_SPEED: f32 = 3.0;
-const ALLY_CRAWL_SPEED: f32 = 1.3;
+/// Next to a player who walks, a little faster than them to keep the place.
+const ALLY_STROLL: f32 = gait::WALK * 1.3;
+/// Farther than this from the player they sprint to catch up.
+const CATCH_UP: f32 = 9.0;
 /// Whoever follows the player gets up when left this far behind.
 pub const LEFT_BEHIND: f32 = 12.0;
 /// Seconds without a target after which a half-empty magazine is changed.
@@ -170,6 +171,9 @@ pub struct Ally {
     pub light: bool,
     /// Told to hurry to its order.
     pub run: bool,
+    /// Told to go at a walk.
+    pub walk: bool,
+    pub breath: Breath,
     pub fire_cooldown: f32,
     pub muzzle_timer: f32,
     /// Seconds until it can strike again in close combat, and how far along the last strike is.
@@ -341,6 +345,8 @@ impl Ally {
             prone: 0.0,
             light: false,
             run: false,
+            walk: false,
+            breath: Breath::default(),
             fire_cooldown: 0.2 + 0.1 * angle.sin().abs(),
             muzzle_timer: 0.0,
             melee_cooldown: 0.0,
@@ -737,7 +743,7 @@ impl AllyManager {
     /// The selected soldiers get up and run to their order.
     pub fn command_run_selected(&mut self) {
         for ally in self.allies.iter_mut().filter(|a| a.selected) {
-            (ally.stance, ally.run, ally.brain.manual) = (Stance::Standing, true, false);
+            (ally.stance, ally.run, ally.walk, ally.brain.manual) = (Stance::Standing, true, false, false);
         }
     }
 
@@ -1001,10 +1007,11 @@ impl AllyManager {
                 self.reloads.push(ally.pos);
             }
             let top_speed = match ally.stance {
-                Stance::Standing if ally.burdened => ALLY_CATCHUP_SPEED * BURDENED,
-                Stance::Standing => ALLY_CATCHUP_SPEED,
-                Stance::Crouched => ALLY_CROUCH_SPEED,
-                Stance::Prone => ALLY_CRAWL_SPEED,
+                Stance::Standing if ally.burdened => gait::RUN * BURDENED,
+                Stance::Standing if ally.breath.can_sprint() => gait::SPRINT,
+                Stance::Standing => gait::RUN * ally.breath.legs(),
+                Stance::Crouched => gait::CROUCH,
+                Stance::Prone => gait::CRAWL,
             } * infection::pace(ally.load) * if ally.rush > 0.0 { RUSH_SPEED } else { 1.0 };
             let top_speed = errand.map_or(top_speed, |e| top_speed.min(e.2));
             if let Some((to, left)) = &mut ally.climbing {
@@ -1020,7 +1027,10 @@ impl AllyManager {
                 ally.climbing = Some((out, 1.0));
                 continue;
             }
+            // What an order without hurry asks for
+            let steady = if ally.walk { gait::WALK } else { gait::RUN };
             if lying || ally.seat.is_some() {
+                ally.breath.go(dt, 0.0, gait::FULL);
                 (self.velocities[i], ally.vel) = (Vec2::ZERO, Vec2::ZERO);
                 continue;
             }
@@ -1044,8 +1054,8 @@ impl AllyManager {
             let seek_vel = if let Some(way) = apart {
                 match way {
                     Way::Stay => Vec2::ZERO,
-                    Way::Toward(dir) => dir * if ally.run || ally.order_pos.is_none() { ALLY_CATCHUP_SPEED * 0.8 } else { ALLY_WALK_SPEED },
-                    Way::Street(p) => nav.steer(ally.pos, p) * ALLY_CATCHUP_SPEED,
+                    Way::Toward(dir) => dir * if ally.run || ally.order_pos.is_none() { gait::SPRINT * 0.85 } else { steady },
+                    Way::Street(p) => nav.steer(ally.pos, p) * gait::SPRINT,
                     Way::Climb(to, time) => {
                         ally.climbing = Some((to, time));
                         self.velocities[i] = Vec2::ZERO;
@@ -1055,21 +1065,17 @@ impl AllyManager {
             } else if let Some((goal, y, speed)) = errand {
                 nav.steer_to(ally.feet(), up(goal, y)) * (goal.distance(ally.pos) * 4.0).clamp(1.2, speed)
             } else if let Some(goal) = patient_pos {
-                if treating { Vec2::ZERO } else { nav.steer_to(ally.feet(), up(goal, patient_y)) * ALLY_CATCHUP_SPEED }
+                if treating { Vec2::ZERO } else { nav.steer_to(ally.feet(), up(goal, patient_y)) * gait::SPRINT }
             } else if let Some(at) = ally.brain.go {
                 // To cover, out of it to shoot, or between the player and whoever chases them.
                 let d = at.distance(ally.pos);
-                if d > 0.12 { nav.steer_to(ally.feet(), up(at, ally.lift)) * (d * 5.0).min(ALLY_CATCHUP_SPEED) } else { Vec2::ZERO }
+                if d > 0.12 { nav.steer_to(ally.feet(), up(at, ally.lift)) * (d * 5.0).min(gait::SPRINT) } else { Vec2::ZERO }
             } else if let Some(goal) = ally.order_pos {
                 let to_goal = goal - ally.pos;
                 // From another floor the way is longer than it looks.
                 let goal_dist = to_goal.length().max(if world.town.is_some() { (ally.lift - ally.order_y).abs() * 2.0 } else { 0.0 });
                 if goal_dist > 0.35 {
-                    let max_speed = if goal_dist > 4.5 || ally.run {
-                        ALLY_CATCHUP_SPEED
-                    } else {
-                        ALLY_WALK_SPEED
-                    };
+                    let max_speed = if ally.run { gait::SPRINT } else { steady };
                     let desired_speed = (goal_dist * 3.0).min(max_speed);
                     let (feet, y) = (ally.feet(), ally.order_y);
                     let way = if nav.clear_to(feet, up(goal, y)) { goal } else { ally.order_center };
@@ -1091,10 +1097,12 @@ impl AllyManager {
                 let open = nav.clear_to(feet, up(slot_pos, leader.y));
                 // A place inside a wall: stay close to the player instead of on top of them.
                 if slot_dist > 0.35 && (open || player_dist > 2.4) {
-                    let max_speed = if player_dist > 9.0 {
-                        ALLY_CATCHUP_SPEED
+                    let max_speed = if player_dist > CATCH_UP {
+                        gait::SPRINT
+                    } else if slot_dist < 3.5 && self.squad.leader_strolls() {
+                        ALLY_STROLL
                     } else {
-                        ALLY_WALK_SPEED
+                        gait::RUN
                     };
                     let desired_speed = (slot_dist * 2.6).min(max_speed);
                     let way = if open { slot_pos } else { player_pos };
@@ -1143,8 +1151,9 @@ impl AllyManager {
             ally.vel = clamped_vel;
 
             let speed = clamped_vel.length();
+            ally.breath.go(dt, speed, gait::FULL);
             if speed > 0.30 {
-                ally.walk_phase += dt * speed * 1.9;
+                ally.walk_phase += dt * speed * gait::cadence(speed);
             }
 
             // The squad gave each one a target. A medic at work only defends against what is on top
@@ -1262,7 +1271,7 @@ impl AllyManager {
                 continue;
             }
             let vel = self.velocities.get(i).copied().unwrap_or(Vec2::ZERO);
-            let stride = if ally.seat.is_some() { ally.gait } else { (vel.length() / ALLY_WALK_SPEED).clamp(0.0, 1.25) };
+            let stride = if ally.seat.is_some() { ally.gait } else { gait::stride(vel.length()) };
             let recoil = (ally.muzzle_timer / ALLY_MUZZLE_FLASH_DUR).clamp(0.0, 1.0);
 
             // Crisp glowing RTS selection ring under selected soldiers

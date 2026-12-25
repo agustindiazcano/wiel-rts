@@ -10,7 +10,8 @@ in either graphics mode. AUTO periodically compares frame times with and without
 | Action | Control |
 |---|---|
 | Move (relative to the camera) | `W` `A` `S` `D` or arrows |
-| Run (uses stamina) | `Shift` |
+| Sprint, for about 8 s | Hold `Shift` |
+| Walk instead of running, on or off | `Caps Lock` (in the command view, for the selected soldiers) |
 | Jump, also over barriers and sandbags | `Space` |
 | Climb onto crates, cars and low roofs | Hold `Space` in front of something up to 2.9 m tall (3.4 m if you are already jumping) |
 | Crouch | `X` (again to stand up) |
@@ -30,6 +31,14 @@ in either graphics mode. AUTO periodically compares frame times with and without
 | Standing | Normal | Normal | Full |
 | Crouched | Slow | 30% less moving, 35% still | 35% less |
 | Prone | Very slow | 50% less moving, 58% still | 65% less |
+
+| Pace | Speed | What it does to the breath |
+|---|---|---|
+| Walk | 1.8 m/s | Comes back quickly. Heard up to 3 m |
+| Run | 4.3 m/s | Comes back slowly. Heard up to 8 m |
+| Sprint | 6.9 m/s | Runs out in about 8 s. Heard up to 13 m |
+
+Without breath the blue bar turns red: nobody sprints until it is back to 30%, and they run slower. It works the same for the squad and for enemy riflemen. Firing drops a sprint to a run.
 
 Standing still, crouched or prone, also raises damage: a little with rifles and much more with scoped rifles and machine guns (up to 85% less spread and 25% more damage lying down with a sniper rifle). See [docs/TACTICS.md](docs/TACTICS.md).
 

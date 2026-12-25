@@ -723,6 +723,7 @@ impl DebugConsole {
             "squad" => match parts.get(1).copied() {
                 Some("crouch") => game.allies.command_stance_selected(Stance::Crouched),
                 Some("prone") => game.allies.command_stance_selected(Stance::Prone),
+                Some("walk") => game.walk_selected(),
                 Some("empty") => game.allies.allies.iter_mut().for_each(|a| a.ammo = 0),
                 _ => game.allies.command_stance_selected(Stance::Standing),
             },
@@ -1248,6 +1249,9 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "j" => KeyCode::KeyJ,
         "z" => KeyCode::KeyZ,
         "t" => KeyCode::KeyT,
+        "caps" => KeyCode::CapsLock,
+        "o" => KeyCode::KeyO,
+        "b" => KeyCode::KeyB,
         "space" => KeyCode::Space,
         "shift" => KeyCode::ShiftLeft,
         "ctrl" => KeyCode::ControlLeft,

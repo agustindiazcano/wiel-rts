@@ -9,6 +9,7 @@ use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::spatial::SpatialGrid;
 use wiel_engine::types::CreatureInstance;
+use crate::game::gait::{self, Breath};
 use crate::game::ids::MapId;
 use crate::game::content::CreatureId;
 use crate::game::cover::{self, Search, Spot};
@@ -230,6 +231,7 @@ struct Mind {
     nook: Option<Spot>,
     nook_time: f32,
     crouch: f32,
+    breath: Breath,
 }
 
 /// Seconds between two looks of a hostile.
@@ -470,8 +472,12 @@ pub struct Stalk {
 /// Mark of the stalker, in place of a nest. The waves do not count it.
 const HUNTER: u8 = 253;
 const HUNTER_HP: f32 = 1500.0;
-/// Slower than a player who runs, faster than one who walks.
-const HUNTER_SPEED: f32 = 7.4;
+/// Slower than a player who sprints, faster than one who runs.
+const HUNTER_SPEED: f32 = 5.6;
+/// Share of the speeds of `profile` that is left, so that a run stays ahead of what it did before.
+const PACE: f32 = 0.76;
+/// A rifleman on the way to cover sprints this much faster than it runs.
+const HURRY: f32 = 1.55;
 const HUNTER_DAMAGE: f32 = 36.0;
 /// Seconds to heal completely while it is away.
 const HUNTER_HEALS: f32 = 40.0;
@@ -1237,7 +1243,7 @@ impl ZombieManager {
         let pr = profile(if self.hatch { MapId::AlienHive } else { self.map_id }, kind);
         let (hp, speed, radius, damage, scale) = (
             pr.hp * hp_scale,
-            rng.gen_range(pr.speed.0..pr.speed.1),
+            rng.gen_range(pr.speed.0..pr.speed.1) * if kind == ZombieKind::Soldier { 1.0 } else { PACE },
             pr.radius,
             pr.damage,
             rng.gen_range(pr.scale.0..pr.scale.1),
@@ -1555,7 +1561,8 @@ impl ZombieManager {
             let seek_vel = if aiming || on_it {
                 Vec2::ZERO
             } else if let Some(at) = shelter {
-                (at - pos).normalize_or_zero() * speed.min(at.distance(pos) * 6.0)
+                let most = if self.mind[i].breath.can_sprint() { speed * HURRY } else { speed };
+                (at - pos).normalize_or_zero() * most.min(at.distance(pos) * 6.0)
             } else if target.is_none() && hunter {
                 self.prowl(i, pos, nav) * speed
             } else if target.is_none() && self.sly && !resident {
@@ -1575,7 +1582,7 @@ impl ZombieManager {
             let desired_vel = seek_vel + Vec2::new(sep_x, sep_z) * (speed * 0.55);
             let cur_vel = Vec2::new(self.vel_x[i], self.vel_z[i]);
             let vel = cur_vel.lerp(desired_vel, blend);
-            let max_speed = speed * 1.3;
+            let max_speed = speed * if kind == ZombieKind::Soldier { HURRY } else { 1.3 };
             let vel_len_sq = vel.length_squared();
             let clamped_vel = if vel_len_sq > max_speed * max_speed {
                 vel * (max_speed / vel_len_sq.sqrt())
@@ -1593,7 +1600,12 @@ impl ZombieManager {
 
             let move_speed = clamped_vel.length();
             let pr = profile(self.kin(i), kind);
-            let anim_rate = pr.anim_rate;
+            let anim_rate = if kind == ZombieKind::Soldier {
+                self.mind[i].breath.go(dt, move_speed, gait::FULL);
+                gait::cadence(move_speed)
+            } else {
+                pr.anim_rate
+            };
             self.walk_phase[i] += dt * move_speed.max(0.5) * anim_rate;
 
             let face_dir = if target.is_none() && (self.sly || hunter) {
@@ -2324,7 +2336,7 @@ impl ZombieManager {
 
             if self.kind[i] == ZombieKind::Soldier {
                 let vel = Vec2::new(self.vel_x[i], self.vel_z[i]);
-                let stride = if death_timer >= 0.0 { 0.0 } else { (vel.length() / 5.0).clamp(0.0, 1.2) };
+                let stride = if death_timer >= 0.0 { 0.0 } else { gait::stride(vel.length()) };
                 let hurt = self.hit_flash[i];
                 soldier::submit_soldier(renderer, &SoldierPose {
                     ground: slung.map_or(Vec3::new(px, base_y, pz), |(feet, yaw)| soldier::shoulder_of(feet, yaw)),

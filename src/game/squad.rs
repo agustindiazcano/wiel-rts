@@ -254,6 +254,11 @@ impl Squad {
         true
     }
 
+    /// The player goes at a walk, or stands.
+    pub fn leader_strolls(&self) -> bool {
+        self.pace < crate::game::gait::WALK * 1.25
+    }
+
     /// Whether the squad keeps its fire.
     pub fn holds_fire(&self) -> bool {
         self.stealth && !self.found

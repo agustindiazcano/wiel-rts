@@ -77,6 +77,7 @@ src/game/
 ├── insertion.rs         # Arrival of the squad in two helicopters (`plan` per map)
 ├── vehicles.rs          # Black Hawk, Little Bird, V-22 and boat: handling, autopilot and squad on board (OPEN SEA)
 │                        #   vehicles/wheels.rs: cars, trucks and motorcycles, and how a parked one is taken; vehicles/streets.rs: route along the streets of BIG CITY
+├── gait.rs              # Walk, run and sprint of everybody on foot, and the breath that a sprint takes
 ├── gear.rs              # Flashlights, goggles and bodycam
 ├── sea_route.rs         # Routes of the boat around the carrier and the islands
 ├── traffic.rs           # BIG CITY traffic: lanes, traffic lights, braking and overtaking
@@ -162,7 +163,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - A new `ZombieKind` needs its level in `Wits::of` besides its senses. Only the stalker is `Hunter`.
 - The senses of a hostile are read with `ZombieManager::senses`, never with `senses::hostile`, which skips what the player regulated. The stalker is the resident of nest 253 (`HUNTER`); 254 are the units of made maps.
 - `cover::find` and `cover::shelter` walk the colliders through `World::shields`, so new objects give cover without marking them. Whoever perceives goes through `Prey`: a prey with `stealth: false` is known to everybody.
-- Gear and vehicles: `light on|off [squad]`, `goggles off|night|thermal`, `bodycam next|off`, `zoom 1|2`, `squad stand|crouch|prone|empty`, `order X Z run`, `drive` (gets into the nearest wheeled vehicle) and `ride` (places a motorcycle and gets on). `sandbox/reload_sniper_tour.txt`, `gear_tour.txt` and `wheels_tour.txt` capture them.
+- Gear and vehicles: `light on|off [squad]`, `goggles off|night|thermal`, `bodycam next|off`, `zoom 1|2`, `squad stand|crouch|prone|walk|empty`, `order X Z run`, `drive` (gets into the nearest wheeled vehicle) and `ride` (places a motorcycle and gets on). `sandbox/reload_sniper_tour.txt`, `gear_tour.txt` and `wheels_tour.txt` capture them.
 - `cargo test --profile iter` runs the suite in ~20 s; in `dev` it takes ~2 min.
 - `sandbox/fortress_tour.txt` captures each shot of the assault; `seek S` jumps to any second of that cinematic. `J` sends the fighters to fly or to land. `Esc` → `RESTART` repeats the cinematic; `R` after dying goes straight back to the battle.
 - OMAHA BEACH (`map dday`): `sandbox/dday_tour.txt` captures each shot, the landing and the shop; `sandbox/ww2_tour.txt`, the weapons and uniforms; `sandbox/bench_dday.txt` measures it against FORTRESS ISLAND. `seek S` jumps within the cinematic, `skip` simulates all of it in an instant, and `barrage` and `smoke` test the support. The Germans are `ZombieManager` soldiers with a post (`Post`): they do not move and the waves do not wait for them.

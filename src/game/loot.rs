@@ -1,6 +1,7 @@
 //! What lies on the ground and what the dead leave: where it is, how it is drawn, and the rules for
 //! passing things between units, bodies and the floor. The screen is in `bag.rs`.
 
+use crate::game::gait::Breath;
 use crate::game::infection;
 use glam::{Mat4, Vec2, Vec3};
 use rand::rngs::StdRng;
@@ -449,18 +450,18 @@ impl Game {
             Side::Player if !self.player.alive => false,
             Side::Player if item.kind == ItemKind::Adrenaline => {
                 let p = &mut self.player;
-                (p.stamina, p.hp, p.rush) = (p.max_stamina, (p.hp + heal).min(p.max_hp), RUSH);
+                (p.breath, p.hp, p.rush) = (Breath { left: p.max_stamina, spent: false }, (p.hp + heal).min(p.max_hp), RUSH);
                 true
             }
             Side::Ally(i) if item.kind == ItemKind::Adrenaline => self.allies.allies[i].jab(),
             Side::Player => {
                 let p = &mut self.player;
-                let tired = rest > 0.0 && p.stamina < p.max_stamina - 1.0;
+                let tired = rest > 0.0 && p.breath.left < p.max_stamina - 1.0;
                 let hurt = p.hp < p.max_hp - 0.5;
                 let ill = p.load > 0.0 && clears < 1.0;
                 p.load *= clears;
                 if tired {
-                    p.stamina = (p.stamina + p.max_stamina * rest).min(p.max_stamina);
+                    p.breath.left = (p.breath.left + p.max_stamina * rest).min(p.max_stamina);
                 }
                 if hurt {
                     p.hp = (p.hp + heal).min(p.max_hp);
@@ -739,9 +740,9 @@ mod tests {
             game.player.inventory.pack.add(Item::new(kind));
             let k = game.player.inventory.pack.find(kind).unwrap();
             assert_eq!(game.use_item(Side::Player, k), Err("NOT NEEDED NOW"));
-            (game.player.hp, game.player.stamina) = (50.0, 0.0);
+            (game.player.hp, game.player.breath.left) = (50.0, 0.0);
             game.use_item(Side::Player, k).unwrap();
-            assert!((game.player.hp - 50.0 - heal).abs() < 1e-3 && (game.player.stamina - game.player.max_stamina * rest).abs() < 1e-3, "{f:?}");
+            assert!((game.player.hp - 50.0 - heal).abs() < 1e-3 && (game.player.breath.left - game.player.max_stamina * rest).abs() < 1e-3, "{f:?}");
             assert!(game.player.inventory.pack.find(kind).is_none());
         }
     }

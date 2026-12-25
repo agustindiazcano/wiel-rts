@@ -111,7 +111,7 @@ pub struct Errand {
 impl Errand {
     pub(super) fn speed(&self) -> f32 {
         match (self.to, self.slung) {
-            (None, _) => super::ALLY_CATCHUP_SPEED,
+            (None, _) => crate::game::gait::SPRINT,
             (_, true) => SLING_SPEED,
             (_, false) => DRAG_SPEED,
         }

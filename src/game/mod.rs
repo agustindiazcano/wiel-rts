@@ -22,6 +22,7 @@ pub mod editor;
 pub mod effects;
 pub mod fauna;
 pub mod flak;
+pub mod gait;
 pub mod gear;
 pub mod haul;
 mod highrise;
@@ -92,6 +93,7 @@ use crate::game::lab::Lab;
 use crate::game::ordnance::Ordnance;
 use crate::game::menu::{MenuAction, PauseMenu};
 use crate::game::nav::Nav;
+use crate::game::gait::Breath;
 use crate::game::gear::Gear;
 use crate::game::player::{Drive, Player};
 use crate::game::allies::{MELEE_ALARM, MELEE_REACH};
@@ -2554,6 +2556,16 @@ impl Game {
         }
     }
 
+    /// The selected soldiers go at a walk, or at a run again if all of them walked.
+    pub fn walk_selected(&mut self) {
+        let lead = self.player_selected && self.player.alive && self.player.aboard.is_none();
+        let all = self.allies.allies.iter().filter(|a| a.selected).all(|a| a.walk) && (!lead || self.player.walking);
+        self.allies.allies.iter_mut().filter(|a| a.selected).for_each(|a| (a.walk, a.run) = (!all, false));
+        if lead {
+            (self.player.walking, self.player_run) = (!all, false);
+        }
+    }
+
     /// X kneels and Z lies down, unless a vehicle at hand uses those keys.
     fn update_stance(&mut self) {
         if self.commands_postures() {
@@ -2561,6 +2573,9 @@ impl Game {
                 if self.input.is_key_just_pressed(key) {
                     self.posture_selected(stance);
                 }
+            }
+            if self.input.is_key_just_pressed(KeyCode::CapsLock) {
+                self.walk_selected();
             }
             return;
         }
@@ -2723,7 +2738,7 @@ impl Game {
             return None;
         }
         let dir = self.nav.steer(self.player.position, goal);
-        self.player.stamina = self.player.max_stamina;
+        self.player.breath = Breath::default();
         self.camera.chase(self.player.yaw, dt);
         Some(Drive { dir, run: true, aim: None, fire: false })
     }
@@ -2748,7 +2763,7 @@ impl Game {
             !matches!(self.world.trace(muzzle, to / d, d - 0.6), Some((_, Surface::Wall)))
         });
         // On its knees or on the ground it goes on like that, unless it was told to run.
-        let run = left > 0.35 && self.player_run || left > 5.0 && aim.is_none() && self.player.stance == Stance::Standing;
+        let run = left > 0.35 && self.player_run;
         // Unseen it holds its fire, like the squad.
         Drive { dir, run, aim, fire: aim.is_some() && !(self.tactics.stealth && !self.zombies.alarmed) }
     }

@@ -616,14 +616,15 @@ impl Effects {
 
         // Stamina bar (cyan)
         let stam_y = panel_y + 0.030;
-        let stam_ratio = (player.stamina / player.max_stamina).clamp(0.0, 1.0);
+        let stam_ratio = (player.breath.left / player.max_stamina).clamp(0.0, 1.0);
         renderer.submit_hud_rect(panel_x, stam_y, bar_w, 0.012, [0.08, 0.10, 0.12, 0.85]);
         renderer.submit_hud_rect(
             panel_x + 0.0015,
             stam_y + 0.002,
             (bar_w - 0.003) * stam_ratio,
             0.008,
-            [0.24, 0.80, 0.94, 0.92],
+            // Red until there is enough breath to sprint again
+            if player.breath.spent { [0.96, 0.36, 0.20, 0.92] } else { [0.24, 0.80, 0.94, 0.92] },
         );
 
         // Ammo pips (<= 32 rounds) or continuous gauge (> 32 rounds, e.g. M249/Flamethrower)
