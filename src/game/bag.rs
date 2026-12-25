@@ -453,8 +453,8 @@ fn describe(i: &Item, out: &mut StackText<128>) -> std::fmt::Result {
         ItemKind::Mag(_) => write!(out, "{} OF {} ROUNDS", i.count, i.kind.full()),
         ItemKind::JerryCan => write!(out, "{} OF {} LITERS   USE IT NEXT TO A VEHICLE", i.count, i.kind.full()),
         ItemKind::Grenade => out.write_str("G THROWS IT"),
-        ItemKind::Bandage => out.write_str("HEALS 25"),
-        ItemKind::Medkit => out.write_str("HEALS 70 AND RAISES THE WOUNDED"),
+        ItemKind::Bandage => out.write_str("HEALS 25 AND CLEANS A BITE"),
+        ItemKind::Medkit => out.write_str("HEALS 70, RAISES THE WOUNDED, FIGHTS INFECTION"),
         ItemKind::Ration => out.write_str("RECOVERS THE STAMINA AND HEALS 10"),
     }
 }

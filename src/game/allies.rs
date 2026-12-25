@@ -6,6 +6,7 @@ use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::MeshId;
+use crate::game::infection;
 use crate::game::items::{Item, ItemKind, BURDENED, CARRY};
 use crate::game::soldier::{self, Offhand, Outfit, SoldierPose};
 use crate::game::nav::Nav;
@@ -34,7 +35,7 @@ const REST_HEAL_PER_SEC: f32 = 1.5;
 const REST_AFTER: f32 = 6.0;
 /// Seconds a soldier lies wounded before dying.
 pub const BLEED_OUT: f32 = 28.0;
-const CORPSE_TIME: f32 = 12.0;
+pub const CORPSE_TIME: f32 = 12.0;
 const MEDIC_RANGE: f32 = 32.0;
 const MEDIC_REACH: f32 = 1.7;
 const MEDIC_HEAL_PER_SEC: f32 = 20.0;
@@ -106,6 +107,8 @@ pub struct Leader {
     pub y: f32,
     /// Share of the health, 0 when dead.
     pub health: f32,
+    /// How far the infection has gone.
+    pub load: f32,
 }
 
 /// Shot emitted by an allied squad soldier for the game loop to trace and resolve.
@@ -168,8 +171,8 @@ pub struct Ally {
     melee_cooldown: f32,
     strike: f32,
     pub hit_flash: f32,
-    /// Share of the infection of CHIMERA that it takes to turn; negative once its body has been taken.
-    pub dose: f32,
+    /// The chimera has taken its body.
+    pub taken: bool,
     pub formation_angle: f32,
     pub selected: bool,
     pub order_pos: Option<Vec2>,
@@ -203,6 +206,8 @@ pub struct Ally {
     pub kit: Kit,
     /// Carries too much to run.
     pub burdened: bool,
+    /// How far the infection has gone, from 0 to 1.
+    pub load: f32,
     /// What it is doing and why.
     pub brain: Brain,
     /// How it moved in the last update.
@@ -301,6 +306,7 @@ impl Ally {
             ammo: role.weapon().stats().mag,
             reload: 0.0,
             quiet: 0.0,
+            load: 0.0,
             stance: Stance::Standing,
             crouch: 0.0,
             prone: 0.0,
@@ -311,7 +317,7 @@ impl Ally {
             melee_cooldown: 0.0,
             strike: 1.0,
             hit_flash: 0.0,
-            dose: 0.0,
+            taken: false,
             formation_angle: angle,
             selected: false,
             order_pos: None,
@@ -369,6 +375,12 @@ impl Ally {
         self.climbing = None;
         (self.pos, self.was) = (Vec2::new(to.x, to.z), Vec2::new(to.x, to.z));
         self.lift = to.y - terrain_height(to.x, to.z);
+    }
+
+    /// The infection takes it: nobody can raise it any more.
+    pub fn succumb(&mut self) {
+        self.vital = Vital::Dead(CORPSE_TIME);
+        (self.hp, self.selected, self.burst) = (0.0, false, 0);
     }
 
     /// Share of the body that a bullet can reach.
@@ -764,13 +776,13 @@ impl AllyManager {
             }
             match a.vital {
                 Vital::Down(_) => consider(d * 0.02, Some(i)),
-                Vital::Up if health < 0.8 => consider(1.0 + health + d * 0.02, Some(i)),
+                Vital::Up if health < 0.8 || a.load > 0.0 => consider(1.0 + health.min(1.0 - a.load) + d * 0.02, Some(i)),
                 _ => {}
             }
         }
         let d = medic.apart(leader.pos, leader.y);
-        if leader.health > 0.0 && leader.health < 0.75 && d < range {
-            consider(0.8 + leader.health + d * 0.02, None);
+        if leader.health > 0.0 && (leader.health < 0.75 || leader.load > 0.0) && d < range {
+            consider(0.8 + leader.health.min(1.0 - leader.load) + d * 0.02, None);
         }
         best.map(|b| b.1)
     }
@@ -878,6 +890,7 @@ impl AllyManager {
                         let p = &mut self.allies[k];
                         p.hp = (p.hp + amount).min(p.max_hp);
                         p.healing = 0.25;
+                        p.load = infection::cared(p.load, dt);
                         if matches!(p.vital, Vital::Down(_)) && p.hp >= REVIVE_AT {
                             p.vital = Vital::Up;
                             p.unhurt = 0.0;
@@ -889,6 +902,10 @@ impl AllyManager {
                 self.allies[i].healing = 0.25;
             }
             let ally = &mut self.allies[i];
+            if ally.role == Role::Medic && ally.is_up() && patient.is_none() {
+                // With nobody else to look after
+                ally.load = infection::cared(ally.load, dt);
+            }
             ally.healing = (ally.healing - dt).max(0.0);
             ally.unhurt += dt;
             let lying = !ally.is_up();
@@ -935,7 +952,7 @@ impl AllyManager {
                 Stance::Standing => ALLY_CATCHUP_SPEED,
                 Stance::Crouched => ALLY_CROUCH_SPEED,
                 Stance::Prone => ALLY_CRAWL_SPEED,
-            };
+            } * infection::pace(ally.load);
             if let Some((to, left)) = &mut ally.climbing {
                 *left -= dt;
                 (self.velocities[i], ally.vel) = (Vec2::ZERO, Vec2::ZERO);
@@ -1308,7 +1325,7 @@ mod tests {
         squad.spawn_near(Role::Medic, Vec2::ZERO, &world);
         squad.allies[0].pos = Vec2::new(9.0, 2.0);
         assert!(!squad.hurt(0, 50.0) && squad.hurt(0, 50.0) && !squad.hurt(0, 50.0));
-        let leader = |health| Leader { pos: Vec2::ZERO, y: 0.0, health };
+        let leader = |health| Leader { pos: Vec2::ZERO, y: 0.0, health, load: 0.0 };
         let mut shots = Vec::new();
         for _ in 0..400 {
             squad.update(0.016, leader(1.0), &world, &zombies, &mut nav, &mut shots);
@@ -1328,7 +1345,7 @@ mod tests {
         squad.spawn_near(Role::Gunner, Vec2::ZERO, &world);
         assert!(squad.hurt(0, 500.0));
         for _ in 0..((BLEED_OUT + CORPSE_TIME + 1.0) / 0.05) as usize {
-            squad.update(0.05, Leader { pos: Vec2::ZERO, y: 0.0, health: 1.0 }, &world, &zombies, &mut nav, &mut Vec::new());
+            squad.update(0.05, Leader { pos: Vec2::ZERO, y: 0.0, health: 1.0, load: 0.0 }, &world, &zombies, &mut nav, &mut Vec::new());
         }
         assert_eq!(squad.count(), 0);
         assert!(squad.allies.is_empty());

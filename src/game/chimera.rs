@@ -13,6 +13,7 @@ use wiel_engine::types::{CreatureInstance, InstanceRaw};
 
 use super::allies::Vital;
 use super::cinematic::CinematicEvent;
+use super::infection::TURN;
 use super::content::CreatureId;
 use super::models::chimera::{CAMP, DIG, HEART, LAKE, LANDER};
 use super::world::chimera::{DOORS, SACS};
@@ -33,11 +34,11 @@ const CLOUD_LIFE: f32 = 9.0;
 const DOSE_PLAYER: f32 = 0.12;
 const DOSE_ALLY: f32 = 0.085;
 const DOSE_COLONIST: f32 = 0.32;
-/// How fast it goes away in clean air, and with a medic at hand.
+/// How fast it goes away for a colonist in clean air, and for a soldier with a medic at hand.
 const CLEAN: f32 = 0.035;
 const CLEAN_MEDIC: f32 = 0.16;
-/// Over this the infection hurts the player.
-const FEVER: f32 = 0.55;
+/// Over this the infection hurts the player and no longer goes away on its own.
+pub const FEVER: f32 = 0.55;
 /// Seconds until a body rises.
 const RISE: f32 = 6.0;
 /// Biomass for each growth, and how many growths there are.
@@ -104,8 +105,6 @@ pub struct Chimera {
     pub stage: Stage,
     /// What it has absorbed.
     pub biomass: f32,
-    /// Infection of the player, up to 1.
-    pub dose: f32,
     grown: u32,
     spores: Vec<Spore>,
     clouds: Vec<Cloud>,
@@ -124,7 +123,6 @@ impl Default for Chimera {
             landing: Landing::default(),
             stage: Stage::Explore,
             biomass: 0.0,
-            dose: 0.0,
             grown: 0,
             spores: Vec::with_capacity(MAX_SPORES),
             clouds: Vec::with_capacity(MAX_CLOUDS),
@@ -147,7 +145,7 @@ impl Chimera {
     fn reset(&mut self) {
         self.landing.settle();
         self.stage = Stage::Explore;
-        (self.biomass, self.dose, self.grown) = (0.0, 0.0, 0);
+        (self.biomass, self.grown) = (0.0, 0);
         (self.brew, self.tide, self.fever, self.puff) = (12.0, 20.0, 0.0, 0.0);
         self.spores.clear();
         self.clouds.clear();
@@ -175,7 +173,7 @@ impl Chimera {
     }
 
     /// How thick the spores are at `p`, from 0 to 1.
-    fn thick(&self, p: Vec2) -> f32 {
+    pub fn thick(&self, p: Vec2) -> f32 {
         self.clouds
             .iter()
             .filter(|c| c.pos.distance_squared(p) < c.size * c.size)
@@ -356,13 +354,13 @@ impl Game {
                     self.zombies.slay(kind);
                 }
             }
-            Some("dose") => self.chimera.dose = value.unwrap_or(0.0).clamp(0.0, 1.0),
+            Some("dose") => self.player.load = value.unwrap_or(0.0).clamp(0.0, 1.0),
             _ => {}
         }
         let c = &self.chimera;
         println!(
             "[console] chimera stage={:?} biomass={:.1} patches={} spores={} clouds={} bodies={} dose={:.2} sacs={} people={:?}",
-            c.stage, c.biomass, c.patches.len(), c.spores.len(), c.clouds.len(), c.bodies.len(), c.dose, self.zombies.count_of(ZombieKind::Sac), self.civilians.tally()
+            c.stage, c.biomass, c.patches.len(), c.spores.len(), c.clouds.len(), c.bodies.len(), self.player.load, self.zombies.count_of(ZombieKind::Sac), self.civilians.tally()
         );
     }
 
@@ -385,7 +383,7 @@ impl Game {
         }
         // Nobody of the survey team gets away
         for c in self.civilians.list.iter_mut().filter(|c| c.exposed() && c.pos.distance_squared(HEART) < WAKE * WAKE) {
-            c.dose = c.dose.max(0.45);
+            c.load = c.load.max(0.45);
         }
     }
 
@@ -471,8 +469,8 @@ impl Game {
         }
         // The dead soldiers; those of the colony are noted in `infect`.
         for a in &mut self.allies.allies {
-            if matches!(a.vital, Vital::Dead(_)) && a.dose >= 0.0 {
-                a.dose = -1.0;
+            if matches!(a.vital, Vital::Dead(_)) && !a.taken {
+                (a.taken, a.load) = (true, 0.0);
                 self.chimera.claim(a.pos, None);
             }
         }
@@ -530,36 +528,48 @@ impl Game {
         }
     }
 
-    /// The spores contaminate whoever breathes them.
+    /// Whether the bodies belong to the chimera, and not to the common infection.
+    pub(super) fn chimera_feeds(&self) -> bool {
+        self.world.map_id == MapId::Chimera && matches!(self.chimera.stage, Stage::Stir(_) | Stage::Loose(_))
+    }
+
+    /// The spores contaminate whoever breathes them. How the load goes on from there, and what cures
+    /// it, is in `infection.rs`.
     fn infect(&mut self, dt: f32) {
         let mut rng = rand::thread_rng();
         let doctor = |p: Vec2, list: &[super::allies::Ally]| list.iter().any(|a| a.role == super::allies::Role::Medic && a.is_up() && a.pos.distance_squared(p) < 30.0);
         // Player
         let thick = self.chimera.thick(self.player.position);
         if self.player.alive && self.player.aboard.is_none() && !self.god_mode && thick > 0.0 {
-            self.chimera.dose = (self.chimera.dose + DOSE_PLAYER * thick * dt).min(1.0);
-        } else {
-            let clean = if doctor(self.player.position, &self.allies.allies) { CLEAN_MEDIC } else { CLEAN };
-            self.chimera.dose = (self.chimera.dose - clean * dt).max(0.0);
+            self.player.load = (self.player.load + DOSE_PLAYER * thick * dt).min(1.0);
+        } else if doctor(self.player.position, &self.allies.allies) {
+            self.player.load = (self.player.load - CLEAN_MEDIC * dt).max(0.0);
         }
         self.chimera.fever -= dt;
-        if self.chimera.dose > FEVER && self.chimera.fever <= 0.0 && self.player.alive && !self.god_mode {
+        let load = self.player.load;
+        if load > FEVER && self.chimera.fever <= 0.0 && self.player.alive && !self.god_mode {
             self.chimera.fever = 0.8;
-            self.player.take_damage(1.5 + 8.0 * (self.chimera.dose - FEVER));
-            self.effects.trigger_damage(0.25 + 0.4 * self.chimera.dose);
+            self.player.take_damage(1.5 + 8.0 * (load - FEVER));
+            self.effects.trigger_damage(0.25 + 0.4 * load);
         }
         // Squad
         for i in 0..self.allies.allies.len() {
             let a = &self.allies.allies[i];
-            if a.dose < 0.0 || matches!(a.vital, Vital::Dead(_)) {
+            if a.taken || matches!(a.vital, Vital::Dead(_)) {
                 continue;
             }
-            let (at, thick, treated) = (a.pos, self.chimera.thick(a.pos), a.healing > 0.0);
-            let dose = if thick > 0.0 && a.seat.is_none() { a.dose + DOSE_ALLY * thick * dt } else if treated || a.dose > 0.0 && doctor(at, &self.allies.allies) { a.dose - CLEAN_MEDIC * dt } else { a.dose - CLEAN * dt };
+            let (at, thick) = (a.pos, self.chimera.thick(a.pos));
+            let load = if thick > 0.0 && a.seat.is_none() {
+                a.load + DOSE_ALLY * thick * dt
+            } else if a.load > 0.0 && (a.healing > 0.0 || doctor(at, &self.allies.allies)) {
+                a.load - CLEAN_MEDIC * dt
+            } else {
+                a.load
+            };
             let a = &mut self.allies.allies[i];
-            a.dose = dose.max(0.0);
-            if a.dose >= 1.0 {
-                (a.vital, a.dose, a.selected) = (Vital::Dead(0.0), -1.0, false);
+            a.load = load.clamp(0.0, 1.0);
+            if a.load >= TURN && a.seat.is_none() && a.climbing.is_none() {
+                (a.vital, a.load, a.taken, a.selected) = (Vital::Dead(0.0), 0.0, true, false);
                 self.turn_into(at, ZombieKind::Amalgam);
             }
         }
@@ -569,12 +579,12 @@ impl Game {
             let (at, thick) = (c.pos, self.chimera.thick(c.pos));
             if c.exposed() {
                 let c = &mut self.civilians.list[i];
-                c.dose = (c.dose + if thick > 0.0 { DOSE_COLONIST * thick } else { -CLEAN } * dt).max(0.0);
-                if c.dose >= 1.0 && self.civilians.turn(i).is_some() {
+                c.load = (c.load + if thick > 0.0 { DOSE_COLONIST * thick } else { -CLEAN } * dt).max(0.0);
+                if c.load >= 1.0 && self.civilians.turn(i).is_some() {
                     self.turn_into(at, risen(&mut rng));
                 }
-            } else if c.dead() && c.dose >= 0.0 {
-                self.civilians.list[i].dose = -1.0;
+            } else if c.dead() && c.load >= 0.0 {
+                self.civilians.list[i].load = -1.0;
                 self.chimera.claim(at, Some(i));
             }
         }
@@ -706,13 +716,6 @@ impl Game {
                 let _ = write!(text, "SACS {sacs}   BIOMASS {:.0}   COLONISTS {out}   SAFE {safe}   LOST {lost}", c.biomass);
                 draw_text_centered(renderer, text.as_str(), 0.5, 0.142, 0.0062, 0.016, [0.84, 0.88, 0.86, 0.9]);
             }
-        }
-        if c.dose > 0.01 {
-            let hot = c.dose > FEVER;
-            let color = if hot { [1.0, 0.35, 0.12, 0.95] } else { [0.72, 0.92, 0.18, 0.9] };
-            renderer.submit_hud_rect(0.40, 0.845, 0.20, 0.014, [0.02, 0.03, 0.02, 0.7]);
-            renderer.submit_hud_rect(0.402, 0.848, 0.196 * c.dose, 0.008, color);
-            draw_text_centered(renderer, if hot { "INFECTION - GET TO A MEDIC" } else { "INFECTION - LEAVE THE SPORES" }, 0.5, 0.822, 0.0062, 0.016, color);
         }
     }
 }

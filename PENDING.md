@@ -4,6 +4,7 @@
 
 ## Completed
 - [x] **Tactics** (`cover.rs`, `senses.rs`, `squad.rs`, `tactics.rs`): cover from the objects of the map, sight and hearing by unit and weapon, stealth (`U`), squad AI with turns to move and radio, and postures that raise precision and damage. See [docs/TACTICS.md](docs/TACTICS.md).
+- [x] **Enemies** (`senses.rs`, `stalker.rs`, `infection.rs`): senses regulated from the menu, corner of the eye, sneak attacks, a stalker with a director and an infection by bites. See [docs/ENEMIES.md](docs/ENEMIES.md).
 - [x] **Inventory** (`items.rs`, `loot.rs`, `bag.rs`, `I`): backpacks with weight and space for every unit, magazines, jerry cans, things on the ground and bodies to search.
 - [x] **Buildings of BIG CITY** (`highrise.rs`, `world/bigcity/inside.rs`, `models/rooms.rs`): soldiers on the flat roofs, insides made from a seed only while the player is there, stairs, lifts and doors to the roof.
 - [x] **Windows with rooms** (`models/panes.rs`): the game marks the glass. They show with the engine branch `feat/window-rooms`; with v0.1.5 the glass looks as before.
@@ -116,6 +117,9 @@
 - [ ] 🔴 **Inventory to the author's taste**: try it by hand, above all how scarce the ammunition feels now that the soldier under control spends magazines.
 - [ ] 🟡 **Inventory, performance**: frame time was not measured in pull request #15. Compare before and after it with the PC idle.
 - [ ] 🔴 **Tactics to the author's taste**: try by hand the difficulty of stealth, the ranges of sight, the damage bonus of the postures and how often the squad moves and talks.
+- [ ] 🔴 **Enemies to the author's taste**: try by hand the stalker (pace, damage, 1500 HP), how fast the infection goes, whether it should be on by default, and measure both on the UHD 620.
+- [ ] 🟡 **Light by place in stealth**: a lamp or a shadow does not change how much somebody shows; darkness is one value per map.
+- [ ] 🟡 **`an_ordered_car_makes_its_way_through_the_traffic`** fails on the Linux cloud machine with 6 bumps, also before this branch.
 - [ ] 🟢 **Tactics, second version**: hearing through walls, cover inside the buildings of TOWN, grenades thrown by the squad and alarms because of bodies.
 - [ ] 🟢 **Tactics in `--release`**: the cost was measured with the `iter` profile and other programs running.
 - [ ] 🔴 **Traffic and pedestrians to the author's taste**: try by hand the amount, speed, length of the traffic lights and look of the people.
@@ -143,7 +147,7 @@
 - [ ] 🟢 **Wind does not move grass or trees**, and the sky of the engine has no cloud cover setting: clouds are objects. Both need the engine.
 - [ ] ⚪ **Lights and enemies on the maps that already existed**: their editor still only has objects.
 - [ ] 🟢 **Flyable fighters**: today they fly by themselves; `J` only sends them to fly or to land.
-- [ ] 🟢 **Civilians**: they do not talk or turn into infected when they die.
+- [ ] 🟢 **Civilians**: they do not talk.
 - [ ] 🟢 **City with time of day**: NEON SQUARE forces `NIGHT`; the `DAY`/`SUNSET` presets exist but were not adjusted visually.
 - [ ] 🟢 **BLACKSTORM clouds**: 200 opaque instances; evaluate impostors or cheap volumetric fog.
 - [ ] 🟡 **Dropship in the cinematic with VTOL flames more visible in TOASTER** (the HDR glow only shows in PHOTOREAL).

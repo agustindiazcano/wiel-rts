@@ -456,6 +456,13 @@ impl World {
         !matches!(self.trace(from, way / d, d - 0.6), Some((_, super::Surface::Wall)))
     }
 
+    /// `in_sight` for somebody who looks for another: hills hide too.
+    pub fn seen(&self, from: Vec3, to: Vec3) -> bool {
+        let way = to - from;
+        let d = way.length().max(0.01);
+        self.trace(from, way / d, d - 0.6).is_none()
+    }
+
     /// Height of the feet of somebody at `p` who had them at `feet`: up a step or a flight at once,
     /// down at the speed of a fall. Outside of a town, the ground.
     pub fn tread(&self, p: Vec2, feet: f32, dt: f32) -> f32 {

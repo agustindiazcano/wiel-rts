@@ -139,7 +139,7 @@ impl ZombieManager {
     }
 
     fn strike(&mut self, i: usize, k: usize, bites: &mut Vec<Bite>) {
-        bites.push(Bite { prey: k, damage: self.damage[i] });
+        bites.push(Bite { prey: k, damage: self.damage[i], infected: false });
         self.attack_cooldown[i] = profile(self.kin(i), self.kind[i]).cooldown;
         self.last_attack = Some((self.kind[i], self.position(i)));
     }
@@ -322,7 +322,7 @@ impl ZombieManager {
                     (self.vel_x[i], self.vel_z[i]) = (0.0, 0.0);
                     // Whoever stood there
                     for (k, _) in prey.iter().enumerate().filter(|(_, p)| p.height < CLAW_REACH && p.pos.distance(next) < 3.0) {
-                        bites.push(Bite { prey: k, damage: self.damage[i] * 0.7 });
+                        bites.push(Bite { prey: k, damage: self.damage[i] * 0.7, infected: false });
                     }
                     self.last_attack = Some((ZombieKind::Worm, next));
                 }

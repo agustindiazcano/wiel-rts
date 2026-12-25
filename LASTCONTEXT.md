@@ -1,6 +1,16 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-25 (UTC)
+> **Last updated**: 2026-12-25
+
+## Enemies: senses, stalker and infection (2026-12-25, branch `claude/gallant-faraday-6sfqkd`)
+- How it works, sources, numbers and limits: [docs/ENEMIES.md](docs/ENEMIES.md). It starts from the tactics of PR #17.
+- `Esc` → `ENEMIES` holds `menu.threat` (`Threat`): the dials, the stalker (off) and the infection (on). It lasts through restarts and changes of map, not after closing the game.
+- `Wits` (`wits.rs`) gives each kind a level: drone, beast, tactical or hunter (only the stalker). It decides closing in from the sides, foreseeing, how wide it searches and whom it warns.
+- One infection for the whole game: bites and the spores of CHIMERA add to `load`, and `infection.rs` decides how it goes on, what cures it and what the HUD shows. On CHIMERA the body clears it below the fever (55%), and the organism raises the bodies.
+- The infection raises the difficulty of the waves with infected. It is on because it was asked for as a feature; `Threat::default` changes it.
+- Fixed on the way: the flamethrower did not discount dead residents of a nest, and in the command view the player shot on their own in stealth.
+- `skip_cinematic` takes more than one step on LV-426: a test that clears the map has to wait for `cinematic_active` to end, or the marines land later.
+- Tests: 314 pass, one fails (`an_ordered_car_makes_its_way_through_the_traffic`, the same as before on that machine) and one is ignored. The tours were seen with a software GPU.
 
 ## List of missing models and plan (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
 - [docs/ASSETS.md](docs/ASSETS.md): what is missing by category, with sizes, triangle budgets and priorities, and the plan in phases. Only documentation: no model was made and no code changed.
@@ -11,7 +21,7 @@
 ## CHIMERA OUTBREAK (2026-12-25, branch `claude/determined-einstein-4cpkjb`)
 - `map chimera`: `MapId::Chimera` is 19 (the maps of the menu have no gaps, so `Custom` moved to 20), its ground profile 17 and its meshes 364 to 372.
 - Course of a game: landing (26 s, `chimera/landing.rs`), calm until somebody gets within 20 m of the heart, 4 s of tremors, then waves plus what the sacs brew, until the sacs and the heart are dead. All the numbers are constants at the top of `chimera.rs`.
-- Infection is a `dose` from 0 to 1 in the player, `Ally` and `Civilian`. A negative one marks a body already taken.
+- Infection is the same `load` as that of the bites, in the player, `Ally` and `Civilian`; `Ally::taken` marks a body already taken.
 - Biomass comes from people, from dead creatures (five times more over the living tissue) and slowly from the roots of the sacs. Every 4 units it grows two patches and sends out a worm or an amalgam.
 - The new creatures reuse the rigs of the humanoid and the squid, or have new ranges of parts in `anim_beast.wgsl` (100 to 114).
 - `Civilians` now takes its shelters, places of work and ship as data. LV-2 behaves as before.
