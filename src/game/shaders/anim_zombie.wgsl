@@ -45,6 +45,15 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     if (death_t > 0.001) {
         q = turn(q, vec3<f32>(0.0, 0.12, 0.0), death_t * 1.48);
         q.p.y = q.p.y - death_t * 0.05;
+    } else if (death_t < -0.01) {
+        if (death_t > -3.05) {
+            // Vault/climb crouch tuck.
+            q.p.y = q.p.y * 0.82;
+            q = turn(q, hip, 0.25);
+        } else {
+            // Lateral dodge bank.
+            q.p.x = q.p.x + (q.p.y - 0.5) * 0.25;
+        }
     }
     return q;
 }

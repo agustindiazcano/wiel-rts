@@ -8,11 +8,11 @@ use crate::game::models::terrain_height;
 use crate::game::soldier;
 use crate::game::world::World;
 
-/// Seconds that a body small enough to be moved stays, and how many of them at most in PHOTOREAL and
-/// in TOASTER.
-const LINGER: f32 = 25.0;
-pub const MOST: usize = 24;
-pub const FEW: usize = 6;
+/// Seconds that a body small enough to be moved stays (long enough for zombies and aliens to feed on it),
+/// and how many of them at most in PHOTOREAL and in TOASTER.
+const LINGER: f32 = 55.0;
+pub const MOST: usize = 36;
+pub const FEW: usize = 12;
 /// From the feet to where the hands take hold, and from the hands to who pulls.
 pub const TO_VEST: f32 = 1.45;
 pub const ARM: f32 = 0.55;

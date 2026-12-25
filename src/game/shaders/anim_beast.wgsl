@@ -298,29 +298,48 @@ fn animate_growth(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time:
 
 fn animate_beast(part: i32, pos: vec3<f32>, nrm: vec3<f32>, anim: vec3<f32>, time: f32) -> Posed {
     let phase = anim.y;
-    let d = anim.z;
-    let alive = select(1.0, 0.0, d > 0.001);
+    let raw_d = anim.z;
+    let d = max(raw_d, 0.0);
+    let alive = select(1.0, 0.0, raw_d > 0.001);
     let ps = Posed(pos, nrm);
+    var out: Posed;
     if (part < 16) {
-        return animate_theropod(part, ps, phase, d, alive);
+        out = animate_theropod(part, ps, phase, d, alive);
     } else if (part < 32) {
-        return animate_squid(part, ps, phase, d, alive, time);
+        out = animate_squid(part, ps, phase, d, alive, time);
     } else if (part < 48) {
-        return animate_humanoid(part, ps, phase, d, alive, time);
+        out = animate_humanoid(part, ps, phase, d, alive, time);
     } else if (part < 64) {
-        return animate_sentinel(part, ps, phase, d, alive, time);
+        out = animate_sentinel(part, ps, phase, d, alive, time);
     } else if (part >= 112) {
-        return animate_growth(part, ps, phase, d, alive, time);
+        out = animate_growth(part, ps, phase, d, alive, time);
     } else if (part >= 104) {
-        return animate_lurker(part, ps, phase, d, alive, time);
+        out = animate_lurker(part, ps, phase, d, alive, time);
     } else if (part >= 100) {
-        return animate_harpy(part, ps, phase, d, alive, time);
+        out = animate_harpy(part, ps, phase, d, alive, time);
     } else if (part >= 96) {
-        return animate_worm(part, ps, phase, d, alive, time);
+        out = animate_worm(part, ps, phase, d, alive, time);
     } else if (part >= 80) {
-        return animate_insect(part, ps, phase, d, alive, time);
+        out = animate_insect(part, ps, phase, d, alive, time);
+    } else {
+        out = animate_walker(part, ps, phase, d, alive);
     }
-    return animate_walker(part, ps, phase, d, alive);
+    if (raw_d < -0.01) {
+        let pivot = vec3<f32>(0.0, 0.85, 0.0);
+        if (raw_d > -1.05) {
+            out = turn(out, pivot, 0.48);
+        } else if (raw_d > -2.05) {
+            let pulse = (-raw_d - 1.5);
+            out = turn(out, pivot, 0.68 + pulse * 0.30);
+            out.p.y = out.p.y - 0.25;
+        } else if (raw_d > -3.05) {
+            out.p.y = out.p.y * 0.80;
+            out = turn(out, pivot, 0.24);
+        } else {
+            out = about_z(out, pivot, 0.30);
+        }
+    }
+    return out;
 }
 
 fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {

@@ -35,6 +35,15 @@ The senses say how far each hostile perceives; its level says what it does with 
 
 Closing in from the sides also happens outside stealth. Searching only matters in stealth, and to the stalker. `tactics` counts the hostiles of each level.
 
+## Combat AI behaviors (`dodge.rs`, `pounce.rs`, `zombie.rs`)
+- **Zig-zag approach and lateral dodges**: agile creatures (xenomorphs, runners, raptors, mantises and scarabs) weave in a dynamic serpentine zig-zag over open ground (4.5 to 28 m), burst-sprint under 12 m, and juke laterally when taking fire. Advancing enemy riflemen angle diagonally and sidestep or backpedal if rushed within 5.5 m.
+- **Alien climbing** (`leap.rs`): xenomorphs scale walls and vehicles up to 3.0 m (`XENO_CLIMB`), mantises up to 2.4 m, and xenomorphs and raptors reach up to 2.5 m onto elevated targets.
+- **Pounce and pin** (`pounce.rs`): xenomorph runners and warriors, raptors, mantises and the stalker coil for 0.28 s, leap on a ballistic arc from 4.5 to 10.8 m, knock the victim flat on their back, and maul every 0.55 s until killed, shoved, or shot mid-air (which cancels the leap and staggers them). Squadmates prioritize pinning predators first.
+- **Hide and ambush**: wounded agile beasts (below 78% HP) briefly break line of sight behind nearby cover before flanking back out.
+- **Heavy meat-shielding**: fragile, agile and ranged hostiles (runners, sowers, scarabs and riflemen) advance behind nearby Brutes, Juggernauts and Walkers within 7.5 m along the threat axis.
+- **Flanked riflemen**: enemy riflemen seek cover immediately on contact and relocate right away when `cover::shelter` drops below 25%.
+- **Shader combat poses** (`anim_xeno.wgsl`, `anim_beast.wgsl`, `anim_zombie.wgsl`): while alive, negative `anim_params.z` encodes mid-air pounce lunge, pinning maul frenzy, coil/climb/ambush crouch, and lateral dodge bank without adding instance fields.
+
 ## The stalker (`stalker.rs`), off by default
 One creature with 1500 HP that hunts by its senses alone, in stealth or not. Two parts:
 
@@ -89,6 +98,8 @@ Taken from them: the split between director and creature, the menace, vision by 
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/sneak_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/stalker_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/infection_tour.txt
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/combat_ai_tour.txt
+wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_combat_ai.txt
 ```
 Console: `senses info|reset`, `senses sight|angle|hearing|memory|reaction PERCENT`, `stalker on|off|info`, `infection on|off|info` and `infect PERCENT [ALLY]`.
 

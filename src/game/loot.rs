@@ -67,11 +67,12 @@ pub struct Loot {
     scattered: bool,
     note: String,
     note_left: f32,
+    ai_scan: f32,
 }
 
 impl Default for Loot {
     fn default() -> Self {
-        Self { list: Vec::with_capacity(MOST), next: 0, scattered: false, note: String::with_capacity(64), note_left: 0.0 }
+        Self { list: Vec::with_capacity(MOST), next: 0, scattered: false, note: String::with_capacity(64), note_left: 0.0, ai_scan: 0.0 }
     }
 }
 
@@ -199,6 +200,11 @@ impl Game {
     pub(super) fn update_loot(&mut self, dt: f32) {
         let mut rng = rand::thread_rng();
         self.loot.note_left -= dt;
+        self.loot.ai_scan -= dt;
+        if self.loot.ai_scan <= 0.0 {
+            self.loot.ai_scan = 0.55;
+            crate::game::squad::arsenal::update_logistics(&mut self.allies.allies, &mut self.allies.squad, &mut self.loot);
+        }
         self.loot.list.retain(|s| !s.pack.is_empty());
         if !std::mem::replace(&mut self.loot.scattered, true) {
             self.scatter();

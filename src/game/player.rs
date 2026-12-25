@@ -124,6 +124,8 @@ pub struct Player {
     pub burdened: bool,
     /// Part of its speed left with what it carries in its hands, or drags. Below 1 it cannot run.
     pub haul_pace: f32,
+    /// Pinned to the ground by a pouncing predator (0 free, 1 pinned).
+    pub pinned: f32,
     /// Seconds of adrenaline left.
     pub rush: f32,
     /// How it holds that.
@@ -259,6 +261,7 @@ impl Player {
             prone: 0.0,
             burdened: false,
             haul_pace: 1.0,
+            pinned: 0.0,
             rush: 0.0,
             haul: None,
             load: 0.0,
@@ -331,6 +334,7 @@ impl Player {
         self.land();
         (self.burdened, self.dry) = (false, false);
         (self.haul_pace, self.haul, self.rush) = (1.0, None, 0.0);
+        self.pinned = 0.0;
         self.offhand = None;
         self.offhand_cooldown = 0.0;
         self.alive = true;
@@ -1145,7 +1149,7 @@ impl Player {
             let load = if self.inventory.active == WeaponKind::Gatling { 0.84 - 0.30 * self.spin } else { 1.0 };
             let load = if self.burdened { load * items::BURDENED } else { load } * super::infection::pace(self.load);
             self.rush = (self.rush - dt).max(0.0);
-            let load = load * self.haul_pace * if self.rush > 0.0 { RUSH_SPEED } else { 1.0 };
+            let load = load * self.haul_pace * if self.rush > 0.0 { RUSH_SPEED } else { 1.0 } * (1.0 - 0.85 * self.pinned);
             let mut target_vel = move_input * target_speed * load * (1.0 - 0.45 * self.sights);
             if drive.is_some() && self.sights > 0.4 {
                 target_vel = target_vel.clamp_length_max(gait::WALK);

@@ -8,9 +8,12 @@ How soldiers of both sides use cover, what each unit sees and hears, and how the
 | `src/game/cover.rs` | Finds places behind objects and measures how much of a body they hide |
 | `src/game/senses.rs` | Range, angle and hearing of each unit; noise of each weapon; how much somebody shows |
 | `src/game/gait.rs` | Walk, run and sprint of everybody on foot, and the breath |
+| `src/game/dodge.rs` | Lateral combat sidesteps and torso bank for soldiers and agile creatures |
+| `src/game/pounce.rs` | Predator pounce-and-pin leap, maul cycle and rescue rules |
 | `src/game/squad.rs` | What each allied soldier does, the targets, the turns to move and the radio |
+| `src/game/squad/arsenal.rs` | Autonomous weapon switching, emergency sidearm draw, scavenging and ammo sharing |
 | `src/game/tactics.rs` | Joins all that with the game: keys, orders to cover, cones and HUD |
-| `src/game/zombie.rs` | Perception of the hostiles and cover of the enemy riflemen |
+| `src/game/zombie.rs` | Perception, cover, flanking, meat-shielding and ambush behavior of hostiles |
 
 ## Cover
 - Nothing is marked by hand. `cover::find` walks the colliders of the map (sandbags, crates, walls, cars and whatever was built) and looks at the side away from the enemy.
@@ -68,13 +71,19 @@ Each soldier takes the most urgent goal of this list:
 
 Creatures and riflemen are fought differently: distance is what protects from claws, and cover from bullets. Nobody backs away from a rifleman, and nobody waits behind a wall for something that bites. The soldier of the player does the same in the command view when it has no order.
 
-At most half of the squad runs at once, so somebody always keeps firing. Targets are shared out. Against enemies without guns, soldiers take cover only when they are close, and near the player. When the player leaves, they leave.
+At most half of the squad runs at once, so somebody always keeps firing. Targets are shared out, with top priority on predators pinning a teammate or the player. Soldiers now take cover on contact against melee hostiles as well (within a 10 m leash) and abandon cover immediately to evade if melee creatures rush inside comfort range. When the player leaves, they leave.
 
-They say what they do on the radio (bottom left): contact, moving, covering, reloading, man down.
+They say what they do on the radio (bottom left): contact, moving, covering, reloading, man down, pinned, low ammo, mag handoff and resupplied.
 
 **Orders**: a move order next to cover places each soldier behind it; the command view marks the places at the cursor before you click. A posture given by the player (`X`, `Z`) is kept in combat, and on the way to cover.
 
-Enemy riflemen that are not at a fixed post also take low cover between bursts, and kneel to reload.
+Enemy riflemen that are not at a fixed post seek cover immediately on contact, kneel between bursts and to reload, check `cover::shelter` to relocate right away when flanked, and abandon cover to evade or sidestep if rushed inside 5.5 m.
+
+## Lateral dodges, weapon switching and logistics
+- **Lateral dodges** (`dodge.rs`): soldiers sidestep perpendicular to incoming fire or close rushes (angled slightly back), spending breath (`12.0`) and banking their torso (`Dodge::bank`). Enemy riflemen and agile creatures use the same system.
+- **Autonomous weapon switching** (`squad/arsenal.rs`): when a primary runs dry with a threat under 13.5 m, or runs out of spare magazines, a soldier draws a loaded sidearm or backup weapon (`0.36 s` swap) instead of stalling on a long reload. Snipers and heavy gunners switch to a close-quarters weapon below 12 m and back to their primary above 16.5 m.
+- **Ammo sharing and scavenging** (`squad/arsenal.rs`): a soldier with 0 spare magazines for their primary receives one from a nearby teammate (`<= 12 m` scan, `<= 3.2 m` handoff) who holds at least 2. Out of immediate danger (`pressure <= 0.35`), allies scavenge nearby ground stashes (`<= 12 m`) for needed magazines, grenades, medkits/bandages or loaded weapons.
+- **Procedural combat poses** (`soldier.rs`): `Offhand::Swap` dips the weapon during swaps, `Offhand::Reach` reaches out for scavenging and mag handoffs, `Hauling::Pinned` puts a pinned soldier flat on their back pushing defensively upward, and dodges bank the upper body.
 
 ### Where it comes from
 The split between a coordinator and individual goals follows the AI of F.E.A.R.: Jeff Orkin, [*Three States and a Plan: The A.I. of F.E.A.R.*](https://gdcvault.com/play/1013394/Three-States-and-a-Plan), GDC 2006. Its squads only had simple orders (get to cover, advance from cover to cover, advance in line, search), and flanks came out of them. The spoken lines are there so that the player notices the coordination.
@@ -104,7 +113,9 @@ There is **no planner** (GOAP) here: with a list of goals this short, a fixed or
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/cover_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/stealth_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/lean_tour.txt
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/combat_ai_tour.txt
 wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_tactics.txt
+wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_combat_ai.txt
 ```
 Console: `stealth on|off`, `cones on|off`, `soldiers N DIST` and `tactics`, which prints what every soldier is doing.
 
