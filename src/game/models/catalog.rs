@@ -22,6 +22,8 @@ pub struct Model {
     pub label: &'static str,
     /// Real width, height and depth in meters. It is also the solid box of what does not lie on something.
     pub size: Vec3,
+    /// Kilograms.
+    pub mass: f32,
     /// Triangles at full detail, at most.
     pub budget: u32,
     /// Legs and bars that must not disappear with distance.
@@ -38,58 +40,63 @@ const GOODS: &str = "GOODS";
 const FOOD: &str = "FOOD";
 
 #[allow(clippy::too_many_arguments)]
-const fn m(mesh: MeshId, page: &'static str, name: &'static str, label: &'static str, (w, h, d): (f32, f32, f32), budget: u32, thin: bool, build: fn() -> MeshData) -> Model {
-    Model { mesh, page, name, label, size: Vec3::new(w, h, d), budget, thin, build }
+const fn m(mesh: MeshId, page: &'static str, name: &'static str, label: &'static str, (w, h, d): (f32, f32, f32), mass: f32, budget: u32, thin: bool, build: fn() -> MeshData) -> Model {
+    Model { mesh, page, name, label, size: Vec3::new(w, h, d), mass, budget, thin, build }
 }
 
 /// In the order of `MeshId`, from its first one. Models of a page go together.
 pub const MODELS: [Model; 40] = [
-    m(MeshId::Sofa, LIVING, "sofa", "SOFA", (1.6, 0.85, 0.90), 1800, false, f::sofa),
-    m(MeshId::BedDouble, BEDROOM, "bed_double", "DOUBLE BED", (1.60, 0.95, 2.10), 1800, false, || f::bed(1.60)),
-    m(MeshId::BedSingle, BEDROOM, "bed_single", "SINGLE BED", (1.0, 0.95, 2.10), 1800, false, || f::bed(1.0)),
-    m(MeshId::DiningTable, LIVING, "table", "TABLE", (1.40, 0.75, 0.90), 700, true, f::dining_table),
-    m(MeshId::WoodChair, LIVING, "chair", "CHAIR", (0.45, 0.90, 0.50), 800, true, f::wood_chair),
-    m(MeshId::SwivelChair, WORK, "swivel_chair", "OFFICE CHAIR", (0.66, 1.10, 0.66), 1700, true, f::swivel_chair),
-    m(MeshId::Wardrobe, BEDROOM, "wardrobe", "WARDROBE", (1.0, 2.0, 0.60), 1100, false, f::wardrobe),
-    m(MeshId::Drawers, BEDROOM, "drawers", "DRAWERS", (0.90, 0.80, 0.45), 1100, false, f::drawers),
-    m(MeshId::Bookcase, LIVING, "bookcase", "BOOKCASE", (1.0, 1.90, 0.32), 1500, false, f::bookcase),
-    m(MeshId::KitchenCounter, ROOMS, "counter", "SINK", (1.20, 1.16, 0.62), 1400, false, f::kitchen_counter),
-    m(MeshId::Stove, ROOMS, "stove", "STOVE", (0.60, 0.95, 0.62), 1400, false, f::stove),
-    m(MeshId::Fridge, ROOMS, "fridge", "FRIDGE", (0.70, 1.85, 0.70), 700, false, f::fridge),
-    m(MeshId::Toilet, ROOMS, "toilet", "TOILET", (0.40, 0.80, 0.68), 1500, false, f::toilet),
-    m(MeshId::Washbasin, ROOMS, "washbasin", "WASHBASIN", (0.55, 1.02, 0.46), 1200, false, f::washbasin),
-    m(MeshId::Television, LIVING, "television", "TELEVISION", (1.20, 1.15, 0.40), 800, false, f::television),
-    m(MeshId::PottedPlant, LIVING, "potted_plant", "PLANT", (0.70, 1.15, 0.70), 950, true, f::potted_plant),
-    m(MeshId::OfficeDesk, WORK, "desk", "DESK", (1.50, 0.74, 0.75), 900, false, f::office_desk),
-    m(MeshId::Computer, WORK, "computer", "COMPUTER", (0.72, 0.48, 0.52), 900, false, f::computer),
-    m(MeshId::FilingCabinet, WORK, "filing", "FILES", (0.46, 1.32, 0.62), 600, false, f::filing_cabinet),
-    m(MeshId::Locker, WORK, "locker", "LOCKER", (0.60, 1.90, 0.55), 700, false, f::locker),
-    m(MeshId::ShopShelf, SHOP, "shop_shelf", "SHELF", (1.0, 1.75, 0.80), 750, false, f::shop_shelf),
-    m(MeshId::DrinksFridge, SHOP, "drinks", "DRINKS", (1.25, 2.0, 0.75), 4000, false, f::drinks_fridge),
-    m(MeshId::Checkout, SHOP, "checkout", "CHECKOUT", (0.80, 1.30, 2.20), 1300, false, f::checkout),
-    m(MeshId::FruitStand, SHOP, "fruit_stand", "FRUIT STAND", (0.90, 0.90, 1.30), 750, false, f::fruit_stand),
-    m(MeshId::FruitPile, GOODS, "fruit_pile", "FRUIT", (0.80, 0.27, 1.16), 3400, false, f::fruit_pile),
-    m(MeshId::GoodsCans, GOODS, "goods_cans", "CANS", (0.92, 0.22, 0.23), 1850, false, f::goods_cans),
-    m(MeshId::GoodsBoxes, GOODS, "goods_boxes", "BOXES", (0.92, 0.32, 0.20), 600, false, f::goods_boxes),
-    m(MeshId::GoodsBottles, GOODS, "goods_bottles", "BOTTLES", (0.92, 0.31, 0.20), 1600, false, f::goods_bottles),
-    m(MeshId::Booth, SHOP, "booth", "BOOTH", (1.20, 1.0, 0.60), 600, false, f::booth),
-    m(MeshId::Grill, ROOMS, "grill", "GRILL", (1.40, 1.05, 0.75), 1500, false, f::grill),
-    m(MeshId::HospitalBed, WORK, "hospital_bed", "HOSPITAL BED", (0.95, 1.05, 2.10), 2200, true, f::hospital_bed),
-    m(MeshId::DripStand, WORK, "drip", "DRIP STAND", (0.48, 1.90, 0.47), 900, true, f::drip_stand),
-    m(MeshId::PalletLoad, SHOP, "pallet", "PALLET", (1.20, 1.15, 1.0), 1500, false, f::pallet_load),
-    m(MeshId::TinCan, FOOD, "tin_can", "CAN", (0.075, 0.110, 0.075), 500, false, food::tin_can),
-    m(MeshId::WaterBottle, FOOD, "water", "WATER", (0.066, 0.220, 0.066), 700, false, food::water_bottle),
-    m(MeshId::Bread, FOOD, "bread", "BREAD", (0.260, 0.090, 0.110), 600, false, food::bread),
-    m(MeshId::Apple, FOOD, "apple", "APPLE", (0.078, 0.075, 0.080), 350, false, food::apple),
-    m(MeshId::Bananas, FOOD, "bananas", "BANANAS", (0.175, 0.042, 0.098), 500, false, food::bananas),
-    m(MeshId::FieldRation, FOOD, "field_ration", "RATION", (0.209, 0.048, 0.124), 400, false, food::field_ration),
-    m(MeshId::BandageRoll, FOOD, "bandage", "BANDAGE", (0.082, 0.061, 0.092), 550, false, food::bandage),
+    m(MeshId::Sofa, LIVING, "sofa", "SOFA", (1.6, 0.85, 0.90), 48.0, 1800, false, f::sofa),
+    m(MeshId::BedDouble, BEDROOM, "bed_double", "DOUBLE BED", (1.60, 0.95, 2.10), 60.0, 1800, false, || f::bed(1.60)),
+    m(MeshId::BedSingle, BEDROOM, "bed_single", "SINGLE BED", (1.0, 0.95, 2.10), 36.0, 1800, false, || f::bed(1.0)),
+    m(MeshId::DiningTable, LIVING, "table", "TABLE", (1.40, 0.75, 0.90), 28.0, 700, true, f::dining_table),
+    m(MeshId::WoodChair, LIVING, "chair", "CHAIR", (0.45, 0.90, 0.50), 5.0, 800, true, f::wood_chair),
+    m(MeshId::SwivelChair, WORK, "swivel_chair", "OFFICE CHAIR", (0.66, 1.10, 0.66), 12.0, 1700, true, f::swivel_chair),
+    m(MeshId::Wardrobe, BEDROOM, "wardrobe", "WARDROBE", (1.0, 2.0, 0.60), 65.0, 1100, false, f::wardrobe),
+    m(MeshId::Drawers, BEDROOM, "drawers", "DRAWERS", (0.90, 0.80, 0.45), 32.0, 1100, false, f::drawers),
+    m(MeshId::Bookcase, LIVING, "bookcase", "BOOKCASE", (1.0, 1.90, 0.32), 38.0, 1500, false, f::bookcase),
+    m(MeshId::KitchenCounter, ROOMS, "counter", "SINK", (1.20, 1.16, 0.62), 60.0, 1400, false, f::kitchen_counter),
+    m(MeshId::Stove, ROOMS, "stove", "STOVE", (0.60, 0.95, 0.62), 50.0, 1400, false, f::stove),
+    m(MeshId::Fridge, ROOMS, "fridge", "FRIDGE", (0.70, 1.85, 0.70), 70.0, 700, false, f::fridge),
+    m(MeshId::Toilet, ROOMS, "toilet", "TOILET", (0.40, 0.80, 0.68), 30.0, 1500, false, f::toilet),
+    m(MeshId::Washbasin, ROOMS, "washbasin", "WASHBASIN", (0.55, 1.02, 0.46), 18.0, 1200, false, f::washbasin),
+    m(MeshId::Television, LIVING, "television", "TELEVISION", (1.20, 1.15, 0.40), 30.0, 800, false, f::television),
+    m(MeshId::PottedPlant, LIVING, "potted_plant", "PLANT", (0.70, 1.15, 0.70), 12.0, 950, true, f::potted_plant),
+    m(MeshId::OfficeDesk, WORK, "desk", "DESK", (1.50, 0.74, 0.75), 35.0, 900, false, f::office_desk),
+    m(MeshId::Computer, WORK, "computer", "COMPUTER", (0.72, 0.48, 0.52), 9.0, 900, false, f::computer),
+    m(MeshId::FilingCabinet, WORK, "filing", "FILES", (0.46, 1.32, 0.62), 30.0, 600, false, f::filing_cabinet),
+    m(MeshId::Locker, WORK, "locker", "LOCKER", (0.60, 1.90, 0.55), 34.0, 700, false, f::locker),
+    m(MeshId::ShopShelf, SHOP, "shop_shelf", "SHELF", (1.0, 1.75, 0.80), 42.0, 750, false, f::shop_shelf),
+    m(MeshId::DrinksFridge, SHOP, "drinks", "DRINKS", (1.25, 2.0, 0.75), 120.0, 4000, false, f::drinks_fridge),
+    m(MeshId::Checkout, SHOP, "checkout", "CHECKOUT", (0.80, 1.30, 2.20), 90.0, 1300, false, f::checkout),
+    m(MeshId::FruitStand, SHOP, "fruit_stand", "FRUIT STAND", (0.90, 0.90, 1.30), 38.0, 750, false, f::fruit_stand),
+    m(MeshId::FruitPile, GOODS, "fruit_pile", "FRUIT", (0.80, 0.27, 1.16), 60.0, 3400, false, f::fruit_pile),
+    m(MeshId::GoodsCans, GOODS, "goods_cans", "CANS", (0.92, 0.22, 0.23), 16.0, 1850, false, f::goods_cans),
+    m(MeshId::GoodsBoxes, GOODS, "goods_boxes", "BOXES", (0.92, 0.32, 0.20), 6.0, 600, false, f::goods_boxes),
+    m(MeshId::GoodsBottles, GOODS, "goods_bottles", "BOTTLES", (0.92, 0.31, 0.20), 14.0, 1600, false, f::goods_bottles),
+    m(MeshId::Booth, SHOP, "booth", "BOOTH", (1.20, 1.0, 0.60), 40.0, 600, false, f::booth),
+    m(MeshId::Grill, ROOMS, "grill", "GRILL", (1.40, 1.05, 0.75), 55.0, 1500, false, f::grill),
+    m(MeshId::HospitalBed, WORK, "hospital_bed", "HOSPITAL BED", (0.95, 1.05, 2.10), 80.0, 2200, true, f::hospital_bed),
+    m(MeshId::DripStand, WORK, "drip", "DRIP STAND", (0.48, 1.90, 0.47), 5.0, 900, true, f::drip_stand),
+    m(MeshId::PalletLoad, SHOP, "pallet", "PALLET", (1.20, 1.15, 1.0), 350.0, 1500, false, f::pallet_load),
+    m(MeshId::TinCan, FOOD, "tin_can", "CAN", (0.075, 0.110, 0.075), 0.45, 500, false, food::tin_can),
+    m(MeshId::WaterBottle, FOOD, "water", "WATER", (0.066, 0.220, 0.066), 0.5, 700, false, food::water_bottle),
+    m(MeshId::Bread, FOOD, "bread", "BREAD", (0.260, 0.090, 0.110), 0.5, 600, false, food::bread),
+    m(MeshId::Apple, FOOD, "apple", "APPLE", (0.078, 0.075, 0.080), 0.2, 350, false, food::apple),
+    m(MeshId::Bananas, FOOD, "bananas", "BANANAS", (0.175, 0.042, 0.098), 0.35, 500, false, food::bananas),
+    m(MeshId::FieldRation, FOOD, "field_ration", "RATION", (0.209, 0.048, 0.124), 0.5, 400, false, food::field_ration),
+    m(MeshId::BandageRoll, FOOD, "bandage", "BANDAGE", (0.082, 0.061, 0.092), 0.1, 550, false, food::bandage),
 ];
 
 const FIRST: usize = MODELS[0].mesh as usize;
 
 fn find(id: usize) -> Option<&'static Model> {
     MODELS.get(id.checked_sub(FIRST)?)
+}
+
+/// Name and kilograms per cubic meter of the box of a model, for whoever wants to lift it.
+pub fn weight(mesh: MeshId) -> Option<(&'static str, f32)> {
+    find(mesh as usize).map(|m| (m.label, m.mass / (m.size.x * m.size.y * m.size.z)))
 }
 
 pub fn build(id: usize) -> Option<MeshData> {

@@ -10,6 +10,7 @@ use wiel_engine::types::InstanceRaw;
 
 use super::{is_low_wall, StaticProp, World};
 use crate::game::ids::MeshId;
+use crate::game::models::catalog;
 
 /// Things out of their place at the same time.
 pub const MOST: usize = 48;
@@ -30,7 +31,7 @@ fn density(mesh: MeshId) -> Option<f32> {
     match mesh {
         MeshId::Crate => Some(12.0),
         MeshId::Barrel => Some(46.0),
-        _ => None,
+        _ => catalog::weight(mesh).map(|w| w.1),
     }
 }
 
@@ -118,7 +119,7 @@ impl Loose {
 }
 
 fn name(mesh: MeshId) -> &'static str {
-    if mesh == MeshId::Barrel { "DRUM" } else { "CRATE" }
+    if mesh == MeshId::Barrel { "DRUM" } else { catalog::weight(mesh).map_or("CRATE", |w| w.0) }
 }
 
 /// Something that hands can take.
@@ -362,6 +363,18 @@ mod tests {
         assert_eq!((crate_.name, drum.name), ("CRATE", "DRUM"));
         assert!(world.grip(Vec3::ZERO, Vec2::NEG_Y, 1.8).is_none(), "it was behind");
         assert!(world.grip(Vec3::new(0.0, 0.0, -6.0), Vec2::Y, 1.8).is_none(), "it was far");
+    }
+
+    #[test]
+    fn furniture_weighs_what_the_catalog_says() {
+        let (mut world, _) = yard();
+        for (k, mesh) in [MeshId::WoodChair, MeshId::Fridge].into_iter().enumerate() {
+            let m = catalog::MODELS.iter().find(|m| m.mesh == mesh).unwrap();
+            super::super::push_prop(&mut world.props, mesh, Vec2::new(-8.0 - k as f32 * 5.0, 1.5), 0.0, Vec3::ONE, [1.0; 4], Some(m.size), true);
+            world.index_colliders();
+            let g = world.grip(Vec3::new(-8.0 - k as f32 * 5.0, 0.0, 0.0), Vec2::Y, 1.8).unwrap();
+            assert!((g.mass - m.mass).abs() < 0.01 && g.name == m.label, "{g:?}");
+        }
     }
 
     #[test]
