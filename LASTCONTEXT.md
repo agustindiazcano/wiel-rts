@@ -2,7 +2,12 @@
 
 > **Last updated**: 2026-12-25
 
-<<<<<<< HEAD
+## Optional HD Texture Pack (2026-12-25, branch `feat/optional-textures`, worktree `../wiel-rts-textures`)
+- **Analysis & Inventory**: [docs/TEXTURES.md](docs/TEXTURES.md) documents the 3-phase texture inventory across maps, vehicles, buildings, weapons, interiors, and creatures, plus the Poly Haven CC0 + Nano Banana Pro hybrid pipeline.
+- **Engine (`wiel-engine` `v0.1.7`, PR #35)**: added dependency-free `WTX1` `TexturePack` (DXT5/BC3 4x4 block decoder in pure Rust), `ProceduralTextures::apply_pack`, and `Renderer::set_texture_pack(Option<&TexturePack>)`. Reuses the existing `512x512` `D2Array` (`mat_albedo_rough` + `mat_normal_height`) with zero extra draw calls, shader instructions, or VRAM.
+- **Game (`src/game/textures.rs`, `menu.rs`, `console.rs`, `mod.rs`)**: embedded `assets/textures/hd_pack.wtx` (~9.0 MB, 18 CC0 PBR layers from Poly Haven; `tools/textures/raw/banana/` supported as Nano Banana Pro overrides once HTTP 503 clears). **OFF by default** (`TEXTURES: DEFAULT (PROCEDURAL)`): zero decode cost, RAM, or VRAM until enabled live via `Esc` menu, `textures default|hd`, or `--hd-textures`.
+- **Verified**: built and played interactively on Intel UHD Graphics 620 (Vulkan), and passed engine + game texture unit tests (`bc3_decode_roundtrips_solid_block`, `embedded_hd_pack_is_valid`).
+
 ## Soundscape and music (2026-12-25)
 - The 141 embedded Sound samples use mono PCM16 little-endian at 24 kHz (20,860,488 bytes). The startup thread converts them to the mixer rate. The bank also synthesizes or layers effects, including pitch changes for wood in game.
 - The score crossfades between exploration, combat and horror within the existing eight-loop limit. Music follows master volume. Press `M` in the main pause menu to toggle it. The sandbox accepts `music 0-100`.
@@ -20,7 +25,7 @@
 - The test of the gun of the tank failed 12 of 60 runs because its target had a random height. With a lower target, 0 of 300.
 - Against `main`: in TOASTER, BIG CITY, WALL STREET, BLACKSTORM and EARTH give the same triangles and draw calls. In PHOTOREAL, EARTH with 8 allies up close goes from 597,710 to 663,331 triangles. On OMAHA BEACH the battle is random: TOASTER gave 236,967 and 242,466 triangles before, 215,516 and 238,169 after; `cpu_update_ms` 0.228 and 0.235 before, 0.255 and 0.254 after.
 - Seen in headless captures with a software renderer. Not tried by hand, and not measured on a real GPU.
-=======
+
 ## AI hip-fire vs ADS, FPS weapon realism and RTS command upgrades (2026-12-25)
 - **AI hip-fire vs ADS**: `Ally` now has `sights: f32`, `fire_posture: FirePosture` (`Auto`, `Aimed`, `Hip`), and `roe: Roe` (`Free`, `Return`, `Hold`). Uncontrolled soldiers aim down sights only while stationary or walking (`speed <= gait::WALK * 1.25`; wanting to aim clamps standing speed to `gait::WALK`), tightening spread (`0.45x` vs `1.85x+` hip-fire), reducing burst climb and raising headshot probability. Running, dashing, fleeing, or point-blank targets use hip-fire. Same rule applied to `drive_player` in Command view (`V`, also removing its hardcoded 28 m range cap) and to enemy riflemen (`ZombieManager::shoot_rifle` / `Mind::sights`).
 - **3rd-person aiming pose**: `SoldierPose::sights` lowers and widens the weapon for hip-fire (`0.0`) and pulls it into the shoulder with head cheek-weld when aiming (`1.0`).
@@ -45,7 +50,6 @@
 - New map `MapId::Siege`: `models/town.rs::mercy` is the hospital, `world/siege.rs` the streets and `siege.rs` the cinematic, the 17 gunmen and the mission. The convoy draws itself; the map only has its boxes.
 - The gunmen must not see the team behind the police line: a test checks it.
 - Suite: 397 passed. Not measured: frame time before and after. Not tried by hand.
->>>>>>> feat/swat-tactics
 
 ## Review of controls and tactics (2026-12-25, branch `claude/kind-dijkstra-vaphur`)
 - Orders to cover keep the posture of the player (`squad::man_cover`), `R` does not reload while building (`Player::building`), and `Q`/`E` turn the command view while driving.

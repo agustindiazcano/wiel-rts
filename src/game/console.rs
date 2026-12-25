@@ -478,6 +478,11 @@ impl DebugConsole {
                 Some("photoreal") => game.menu.graphics_mode = GraphicsMode::Photoreal,
                 _ => println!("[console] usage: gfx toaster|photoreal"),
             },
+            "textures" => match parts.get(1).copied() {
+                Some("default" | "off" | "procedural") => game.menu.hd_textures = false,
+                Some("hd" | "on") => game.menu.hd_textures = true,
+                _ => println!("[console] usage: textures default|hd"),
+            },
             "tod" => match parts.get(1).copied() {
                 Some("day") => game.menu.time_of_day = TimeOfDay::Day,
                 Some("sunset") => game.menu.time_of_day = TimeOfDay::Sunset,
