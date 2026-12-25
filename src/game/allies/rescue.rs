@@ -240,11 +240,13 @@ impl Ally {
                 spend(k);
                 let (amount, clears) = if k == ItemKind::Medkit { (70.0, infection::MEDKIT) } else { (25.0, infection::BANDAGE) };
                 self.load *= clears;
+                self.treat(amount / 70.0);
                 self.hp = (self.hp + amount).min(self.max_hp);
                 self.rise()
             }
             Step::ByHand => {
                 let rate = if self.is_up() { STANDING } else { BY_HAND };
+                self.treat(dt * 0.16);
                 self.hp = (self.hp + rate * dt).min(self.max_hp);
                 self.rise()
             }
@@ -282,6 +284,7 @@ impl Ally {
             }
             return false;
         }
+        self.treat(dt * 0.25);
         self.hp = (self.hp + ABOARD * dt).min(self.max_hp);
         self.rise();
         self.is_up() && self.hp >= self.max_hp * FIT

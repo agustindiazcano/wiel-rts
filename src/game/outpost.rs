@@ -232,7 +232,7 @@ impl Game {
     }
 
     /// Gold for whoever died among the last area hits.
-    fn reward_hits(&mut self) {
+    pub(super) fn reward_hits(&mut self) {
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];
             if hit.killed {

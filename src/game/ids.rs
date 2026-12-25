@@ -39,10 +39,12 @@ pub enum MapId {
     Terraformation = 16,
     /// Landing of 6 June 1944, with the Allies.
     Normandy = 17,
+    /// A fort and a bay for each hazard: surfaces, heaps, climbers and what the squad plants.
+    ProvingGround = 20,
     /// Colony on a planet with an organism that infects people.
     Chimera = 19,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 20,
+    Custom = 21,
     /// A ship in orbit and, under it, a planet made from a seed.
     HiveWorld = 18,
 }
@@ -68,7 +70,8 @@ impl MapId {
             Self::Desert => Self::Terraformation,
             Self::Terraformation => Self::HiveWorld,
             Self::HiveWorld => Self::Chimera,
-            Self::Chimera => Self::PhysicsLab,
+            Self::Chimera => Self::ProvingGround,
+            Self::ProvingGround => Self::PhysicsLab,
             Self::PhysicsLab => Self::WaterLab,
             Self::WaterLab | Self::Custom => Self::EarthOutpost,
         }
@@ -131,6 +134,7 @@ impl MapId {
             Self::Terraformation => "TERRAFORMATION",
             Self::HiveWorld => "HIVE WORLD",
             Self::Chimera => "CHIMERA OUTBREAK",
+            Self::ProvingGround => "PROVING GROUND",
             Self::Custom => "MY MAP",
         }
     }
@@ -629,6 +633,31 @@ pub enum MeshId {
     Bananas,
     FieldRation,
     BandageRoll,
+    /// Stains, pieces of bodies and what the squad plants: the catalog ends right before them.
+    Puddle,
+    PuddleGlow,
+    Meat,
+    Shrapnel,
+    DeadHead,
+    DeadTorso,
+    DeadArm,
+    DeadForearm,
+    DeadThigh,
+    DeadShin,
+    XenoHead,
+    XenoTorso,
+    XenoArm,
+    XenoLeg,
+    XenoTail,
+    PlasticCharge,
+    FireCharge,
+    GasCharge,
+    Claymore,
+    SentryBase,
+    SentryHead,
+    SentryCase,
+    TerrainProving,
+    ProvingSigns,
     COUNT,
 }
 

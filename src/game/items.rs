@@ -30,7 +30,41 @@ pub enum ItemKind {
     Ration,
     Food(Food),
     JerryCan,
+    Gadget(Gadget),
 }
+
+/// What a unit plants (`gadgets.rs`).
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Gadget {
+    C4,
+    /// Remote charges too: one of burning fuel, one of poison gas.
+    Fire,
+    Gas,
+    Claymore,
+    Sentry,
+}
+
+impl Gadget {
+    pub const ALL: [Self; 5] = [Self::C4, Self::Fire, Self::Gas, Self::Claymore, Self::Sentry];
+
+    /// Waits for the radio.
+    pub fn is_remote(self) -> bool {
+        matches!(self, Self::C4 | Self::Fire | Self::Gas)
+    }
+
+    pub const fn price(self) -> u32 {
+        match self {
+            Self::C4 => 90,
+            Self::Fire => 80,
+            Self::Gas => 85,
+            Self::Claymore => 70,
+            Self::Sentry => 380,
+        }
+    }
+}
+
+/// Rounds of a sentry gun with its box full.
+pub const SENTRY_ROUNDS: u16 = 250;
 
 /// Things to eat and drink.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -46,7 +80,7 @@ impl Food {
     pub const ALL: [Self; 5] = [Self::Can, Self::Water, Self::Bread, Self::Apple, Self::Bananas];
 }
 
-/// `count` is rounds in a weapon or magazine, and liters in a jerry can.
+/// `count` is rounds in a weapon, a magazine or a sentry gun, and liters in a jerry can.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Item {
     pub kind: ItemKind,
@@ -71,6 +105,7 @@ impl ItemKind {
         match self {
             Self::Weapon(w) | Self::Mag(w) => w.stats().mag as u16,
             Self::JerryCan => CAN_LITERS,
+            Self::Gadget(Gadget::Sentry) => SENTRY_ROUNDS,
             _ => 1,
         }
     }
@@ -99,6 +134,8 @@ impl ItemKind {
             Self::Food(Food::Water) => (1, 2),
             Self::Food(Food::Bread) => (2, 1),
             Self::JerryCan => (2, 3),
+            Self::Gadget(Gadget::Sentry) => (4, 3),
+            Self::Gadget(_) => (2, 1),
             Self::Grenade | Self::Bandage | Self::Ration | Self::Adrenaline | Self::Food(_) => (1, 1),
         }
     }
@@ -150,6 +187,11 @@ impl ItemKind {
                 0.0,
             ),
             Self::JerryCan => (4.0, 16.0),
+            Self::Gadget(g) => match g {
+                Gadget::C4 => (1.2, 0.0),
+                Gadget::Fire | Gadget::Gas | Gadget::Claymore => (1.6, 0.0),
+                Gadget::Sentry => (11.0, 4.0),
+            },
         }
     }
 
@@ -197,6 +239,13 @@ impl ItemKind {
                 Food::Bananas => "BANANAS",
             },
             Self::JerryCan => "JERRY CAN",
+            Self::Gadget(g) => match g {
+                Gadget::C4 => "C4 CHARGE",
+                Gadget::Fire => "INCENDIARY CHARGE",
+                Gadget::Gas => "GAS CHARGE",
+                Gadget::Claymore => "CLAYMORE",
+                Gadget::Sentry => "SENTRY GUN",
+            },
         }
     }
 

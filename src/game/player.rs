@@ -8,6 +8,7 @@ use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::gait::{self, Breath};
+use crate::game::harm::Harm;
 use crate::game::ids::{MapId, MeshId};
 use crate::game::items;
 use crate::game::allies::{squad_tint, Ally, Kit, Role, STRIKE_TIME};
@@ -124,6 +125,10 @@ pub struct Player {
     pub haul: Option<Hauling>,
     /// How far the infection has gone, from 0 to 1.
     pub load: f32,
+    /// Wounds of the legs, and what is on its body or in its blood.
+    pub harm: Harm,
+    /// An explosion left nothing to draw.
+    pub torn: bool,
     /// The trigger was pulled in the last update without anything left to fire.
     pub dry: bool,
     /// Move of the left hand and how far along it is.
@@ -230,6 +235,8 @@ impl Player {
             rush: 0.0,
             haul: None,
             load: 0.0,
+            harm: Harm::default(),
+            torn: false,
             dry: false,
             offhand: None,
             offhand_cooldown: 0.0,
@@ -266,6 +273,7 @@ impl Player {
         self.velocity = Vec2::ZERO;
         self.yaw = 0.0;
         self.load = 0.0;
+        (self.harm, self.torn) = (Harm::default(), false);
         self.hp = 100.0;
         self.max_hp = 100.0;
         self.breath = Breath::default();
@@ -328,7 +336,7 @@ impl Player {
         left.reload = if left.weapon == self.inventory.active { self.reload_timer } else { 0.0 };
         (left.breath, left.walk) = (self.breath, self.walking);
         left.stance = self.stance;
-        left.load = self.load;
+        (left.load, left.harm) = (self.load, self.harm);
         left.light = self.light == Some(true);
         left.lift = self.height;
         left.kit = Kit { inventory: self.inventory, role: self.role };
@@ -349,7 +357,7 @@ impl Player {
         self.land();
         self.stance = took.stance;
         self.light = took.light.then_some(true);
-        self.load = took.load;
+        (self.load, self.harm, self.torn) = (took.load, took.harm, false);
         (self.crouch, self.prone, self.height) = (took.crouch, took.prone, took.lift);
     }
 
@@ -447,6 +455,26 @@ impl Player {
         false
     }
 
+    /// A wound in the legs: it hurts, but it does not kill.
+    pub fn hurt_legs(&mut self, amount: f32) {
+        if self.alive {
+            self.hp = self.harm.hit_legs(self.hp, self.max_hp, amount);
+            self.hit_flash = 1.0;
+        }
+    }
+
+    /// Medicine: health, legs and blood. `share` from 0 to 1.
+    pub fn treat(&mut self, health: f32, share: f32) {
+        self.hp = (self.hp + health).min(self.max_hp);
+        self.harm.mend(share * 1.6);
+        self.harm.status.cure(share);
+    }
+
+    /// Has something that medicine can do something about.
+    pub fn needs_care(&self) -> bool {
+        self.hp < self.max_hp - 0.5 || self.load > 0.0 || self.harm.needs_care()
+    }
+
     /// Puts the player on some floor.
     pub fn stand_at(&mut self, feet: Vec3) {
         self.land();
@@ -472,7 +500,9 @@ impl Player {
 
     /// Takes a stance, or stands up again if it is already in it.
     pub fn toggle_stance(&mut self, stance: Stance) {
-        if self.alive && !self.airborne {
+        if self.harm.crippled() {
+            self.stance = Stance::Prone;
+        } else if self.alive && !self.airborne {
             self.stance = if self.stance == stance { Stance::Standing } else { stance };
         }
     }
@@ -690,6 +720,10 @@ impl Player {
             let t = t + dt / if what == Offhand::Knife { STRIKE_TIME } else { Self::THROW_TIME };
             (t < 1.0).then_some((what, t))
         });
+        let crawls = self.harm.crippled() && self.aboard.is_none();
+        if crawls {
+            self.stance = Stance::Prone;
+        }
         let ease = 1.0 - (-9.0 * dt).exp();
         self.crouch += ((self.stance == Stance::Crouched) as u32 as f32 - self.crouch) * ease;
         self.prone += ((self.stance == Stance::Prone) as u32 as f32 - self.prone) * ease;
@@ -794,10 +828,10 @@ impl Player {
         }
         self.is_moving = has_move;
 
-        if input.is_key_just_pressed(KeyCode::Space) && drive.is_none() {
+        if input.is_key_just_pressed(KeyCode::Space) && drive.is_none() && !crawls {
             self.jump();
         }
-        self.hold = if input.is_key_down(KeyCode::Space) && drive.is_none() { self.hold + dt } else { 0.0 };
+        self.hold = if input.is_key_down(KeyCode::Space) && drive.is_none() && !crawls { self.hold + dt } else { 0.0 };
         if self.hold > Self::GRAB_HOLD && self.grab.is_none() {
             self.start_climb(if has_move { move_input } else { self.forward_xz() }, world);
         }
@@ -815,6 +849,7 @@ impl Player {
             && self.breath.left >= Self::DASH_COST
             && !self.burdened
             && self.haul_pace >= 1.0
+            && !crawls
         {
             self.stance = Stance::Standing;
             self.dash_timer = Self::DASH_DURATION;
@@ -833,6 +868,7 @@ impl Player {
 
         // Sprint logic (Shift)
         let wants_sprint = has_move
+            && !crawls
             && drive.map_or(input.is_key_down(KeyCode::ShiftLeft) || input.is_key_down(KeyCode::ShiftRight), |d| d.run);
         // Nobody runs on their knees.
         if wants_sprint {
@@ -857,7 +893,7 @@ impl Player {
             self.breath.go(dt, if has_move { target_speed } else { 0.0 }, self.max_stamina);
             // The rotary gun weighs, and more while it turns
             let load = if self.inventory.active == WeaponKind::Gatling { 0.84 - 0.30 * self.spin } else { 1.0 };
-            let load = if self.burdened { load * items::BURDENED } else { load } * super::infection::pace(self.load);
+            let load = if self.burdened { load * items::BURDENED } else { load } * super::infection::pace(self.load) * self.harm.status.pace();
             self.rush = (self.rush - dt).max(0.0);
             let load = load * self.haul_pace * if self.rush > 0.0 { RUSH_SPEED } else { 1.0 };
             let target_vel = move_input * target_speed * load * (1.0 - 0.45 * self.sights);

@@ -30,6 +30,22 @@ pub struct Body {
     torso: [f32; 5],
     /// Height of the hips and radius.
     legs: [f32; 2],
+    /// The legs trail behind it on the ground.
+    trails: bool,
+}
+
+impl Body {
+    /// The same body when its legs do not hold it: face down, or with the belly on the ground.
+    pub fn lying(self, flat: bool) -> Self {
+        let Self { head: [hy, hz, hr], torso: [y0, z0, y1, z1, tr], legs: [hip, lr], .. } = self;
+        if flat {
+            // What was up points forward from the hips.
+            let turned = |y: f32| y - hip;
+            return Self { head: [0.42, turned(hy), hr], torso: [0.24, turned(y0), 0.30, turned(y1), tr], legs: [hip, lr.min(0.2)], trails: true };
+        }
+        let drop = (y0.min(y1) - tr - 0.05).max(0.0);
+        Self { head: [(hy - drop).max(hr), hz, hr], torso: [y0 - drop, z0, y1 - drop, z1, tr], legs: [hip, lr], trails: true }
+    }
 }
 
 /// Measured on the meshes after the shader poses them (`mesh/*.rs`, `anim_*.wgsl`).
@@ -61,7 +77,7 @@ pub fn body(map: MapId, kind: ZombieKind) -> Body {
         Heart => ([5.20, 0.00, 1.60], [2.30, 0.00, 3.60, 0.00, 2.60], [1.40, 2.60]),
         Walker => ([2.60, 1.95, 0.60], [2.62, -0.90, 2.62, 1.20, 0.85], [2.00, 1.40]),
     };
-    Body { head, torso, legs }
+    Body { head, torso, legs, trails: false }
 }
 
 /// Distance along the ray (`dir` is a unit vector) where it enters a capsule, if it does.
@@ -93,7 +109,8 @@ pub fn hit(body: &Body, ground: Vec3, yaw: f32, scale: f32, origin: Vec3, dir: V
     let [hip, lr] = body.legs;
     let head = enter_capsule(origin, dir, at(hy, hz), at(hy, hz), hr * scale).map(|t| (Zone::Head, t));
     let torso = enter_capsule(origin, dir, at(y0, z0), at(y1, z1), tr * scale).map(|t| (Zone::Torso, t));
-    let legs = enter_capsule(origin, dir, at(lr.min(hip * 0.5), 0.0), at(hip - lr * 0.5, 0.0), lr * scale).map(|t| (Zone::Legs, t));
+    let (heel, thigh) = if body.trails { (at(lr, -hip), at(lr, -0.15)) } else { (at(lr.min(hip * 0.5), 0.0), at(hip - lr * 0.5, 0.0)) };
+    let legs = enter_capsule(origin, dir, heel, thigh, lr * scale).map(|t| (Zone::Legs, t));
     let nearest = [torso, legs].into_iter().flatten().min_by(|a, b| a.1.total_cmp(&b.1));
     match (head, nearest) {
         // The volumes overlap at the neck: the head wins unless the body is clearly in front.
@@ -108,6 +125,7 @@ pub fn aim_point(body: &Body, ground: Vec3, yaw: f32, scale: f32, zone: Zone) ->
     let (y, z) = match zone {
         Zone::Head => (body.head[0], body.head[1]),
         Zone::Torso => ((body.torso[0] + body.torso[2]) * 0.5, (body.torso[1] + body.torso[3]) * 0.5),
+        Zone::Legs if body.trails => (body.legs[1], -body.legs[0] * 0.6),
         Zone::Legs => (body.legs[0] * 0.5, 0.0),
     };
     ground + Vec3::new(yaw.sin() * z, y, yaw.cos() * z) * scale

@@ -22,9 +22,13 @@ pub mod editor;
 pub mod effects;
 pub mod fauna;
 pub mod flak;
+pub mod gadgets;
 pub mod gait;
 pub mod gear;
+pub mod gore;
+pub mod harm;
 pub mod haul;
+pub mod hazards;
 mod highrise;
 pub mod hud;
 pub mod ids;
@@ -122,8 +126,14 @@ enum Victim {
     /// A landing craft: bullets only ring on it.
     Hull,
     Hand(usize),
+    Sentry(usize),
 }
 
+/// Share of a blast of the player that reaches the squad and themselves.
+const OWN_BLAST: f32 = 0.6;
+/// Share of the bullets that hit in the legs, and of the bites.
+const LEG_SHOTS: f64 = 0.20;
+const LEG_BITES: f64 = 0.10;
 /// How far people run from a shot.
 const SHOT_ALARM: f32 = 32.0;
 
@@ -155,6 +165,9 @@ pub struct Game {
     pub traffic: traffic::Traffic,
     pub crowd: crowd::Crowd,
     pub outbreak: Outbreak,
+    pub hazards: hazards::Hazards,
+    pub gore: gore::Gore,
+    pub gadgets: gadgets::Gadgets,
     nav: Nav,
     pub zombies: ZombieManager,
     pub effects: Effects,
@@ -324,6 +337,9 @@ impl Game {
             traffic: traffic::Traffic::default(),
             crowd: crowd::Crowd::default(),
             outbreak: Outbreak::new(),
+            hazards: hazards::Hazards::default(),
+            gore: gore::Gore::new(),
+            gadgets: gadgets::Gadgets::default(),
             zombies,
             effects: Effects::new(),
             camera: TacticalCamera::new(aspect),
@@ -456,6 +472,7 @@ impl Game {
             MapId::Terraformation => crate::game::models::GroundProfile::Planet,
             MapId::HiveWorld => crate::game::models::GroundProfile::HiveWorld,
             MapId::Chimera => crate::game::models::GroundProfile::Chimera,
+            MapId::ProvingGround => crate::game::models::GroundProfile::Proving,
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
         });
@@ -661,6 +678,36 @@ impl Game {
         }
     }
 
+    /// PROVING GROUND: the squad inside its fort, with charges, claymores and sentry guns.
+    fn man_fort(&mut self) {
+        use items::{Gadget, Item, ItemKind};
+        let start = crate::game::world::proving::START;
+        (self.player.position, self.player.yaw) = (start, 0.0);
+        for g in [Gadget::C4, Gadget::C4, Gadget::C4, Gadget::Fire, Gadget::Gas, Gadget::Claymore, Gadget::Claymore] {
+            self.player.inventory.pack.add(Item::new(ItemKind::Gadget(g)));
+        }
+        self.settle(loot::Side::Player);
+        for k in 0..6 {
+            let x = (k % 3) as f32 * 4.0 - 4.0;
+            self.allies.enlist(k, start + Vec2::new(x, if k < 3 { 2.2 } else { -6.0 }), if k < 3 { 0.0 } else { std::f32::consts::PI });
+            let Some(ally) = self.allies.allies.last_mut() else { continue };
+            ally.stow();
+            ally.kit.inventory.pack.add(Item::new(ItemKind::Gadget(if k % 3 == 1 { Gadget::Sentry } else { Gadget::Claymore })));
+            ally.repack();
+        }
+        for (at, things) in [
+            (Vec2::new(-9.0, 0.0), &[Gadget::Sentry, Gadget::Sentry, Gadget::C4, Gadget::C4][..]),
+            (Vec2::new(9.0, 0.0), &[Gadget::Fire, Gadget::Fire, Gadget::Gas, Gadget::Gas, Gadget::Claymore, Gadget::Claymore, Gadget::Claymore][..]),
+        ] {
+            let mut pack = items::Pack::default();
+            for &g in things {
+                pack.add(Item::new(ItemKind::Gadget(g)));
+            }
+            pack.add(Item::new(ItemKind::JerryCan));
+            self.loot.push(Vec3::new(at.x, terrain_height(at.x, at.y), at.y), "SUPPLIES", false, pack);
+        }
+    }
+
     fn land_on_beach(&mut self) {
         self.player.position = fortress::BEACH;
         self.player.yaw = 0.0;
@@ -751,7 +798,8 @@ impl Game {
 
     /// Places where hostiles come from without a way to the player.
     fn cut_off_entries(&mut self) -> usize {
-        if self.world.map_id == MapId::Carrier || self.lab.active {
+        // The fort of PROVING GROUND is closed on purpose: hostiles go over its wall.
+        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || self.lab.active {
             return 0;
         }
         // Without entries, the waves of these maps only come from places that reach the player.
@@ -833,11 +881,14 @@ impl Game {
         self.gear = Gear::default();
         self.loot.reset();
         self.close_bag();
-        let moved = std::mem::take(&mut self.haul).moved;
+        let moved = std::mem::take(&mut self.haul).moved | self.world.is_missing_props();
         self.world.put_back();
         if moved {
             self.nav.rebuild(&self.world);
         }
+        self.hazards.reset(&self.world);
+        self.gore.clear();
+        self.gadgets.reset();
         self.jets.reset(self.world.map_id);
         self.ordnance.clear();
         self.munitions.clear();
@@ -892,6 +943,9 @@ impl Game {
             self.player.position = town::START;
             self.player.yaw = 0.0;
             self.allies.spawn_platoon(town::START);
+        }
+        if self.world.map_id == MapId::ProvingGround {
+            self.man_fort();
         }
         if self.world.map_id == MapId::Fortress {
             self.land_on_beach();
@@ -1105,16 +1159,31 @@ impl Game {
                     }
                 }
                 ShopAction::BuyMedkit => {
-                    if self.player.gold >= MEDKIT_COST && (self.player.hp < self.player.max_hp - 0.5 || self.player.load > 0.0)
+                    if self.player.gold >= MEDKIT_COST && self.player.needs_care()
                     {
                         self.player.gold -= MEDKIT_COST;
-                        self.player.hp = (self.player.hp + 50.0).min(self.player.max_hp);
+                        self.player.treat(50.0, 1.0);
                         self.player.load *= infection::MEDKIT;
                     }
                 }
                 ShopAction::BuyGrenades => {
                     if self.player.gold >= shop::GRENADES_COST && self.player.inventory.add_grenades(3, Player::MAX_GRENADES) > 0 {
                         self.player.gold -= shop::GRENADES_COST;
+                    }
+                }
+                ShopAction::BuyItem(kind, cost) => {
+                    if self.player.gold >= cost && self.player.inventory.pack.add(items::Item::new(kind)) {
+                        self.player.gold -= cost;
+                        self.settle(loot::Side::Player);
+                    }
+                }
+                ShopAction::SentryRounds(cost) => {
+                    let pack = &mut self.player.inventory.pack;
+                    let kind = items::ItemKind::Gadget(items::Gadget::Sentry);
+                    let empty = (0..pack.items().len()).filter(|&k| pack.items()[k].kind == kind && pack.items()[k].count < kind.full()).min_by_key(|&k| pack.items()[k].count);
+                    if let Some(k) = empty.filter(|_| self.player.gold >= cost) {
+                        self.player.gold -= cost;
+                        pack.item_mut(k).count = kind.full();
                     }
                 }
                 ShopAction::BuyGoggles(k) => {
@@ -1428,6 +1497,12 @@ impl Game {
                 self.munitions.launch(round, shot.muzzle, vel);
             } else if shot.is_flame {
                 self.effects.spawn_flame_jet(shot.muzzle, shot.dir);
+                for k in 1..=4 {
+                    let p = shot.muzzle + shot.dir * shot.range * 0.25 * k as f32;
+                    if self.world.in_sight(shot.muzzle, p) {
+                        self.hazards.torch(Vec2::new(p.x, p.z), 0.7, &self.world);
+                    }
+                }
                 let dir_xz = Vec2::new(shot.dir.x, shot.dir.z).normalize_or(Vec2::Y);
                 let start = Vec2::new(shot.muzzle.x, shot.muzzle.z);
                 self.zombies.damage_in_cone(start, self.player.world_pos().y, dir_xz, shot.range, 0.82, shot.damage, &mut self.flame_hits_buf);
@@ -1479,6 +1554,7 @@ impl Game {
             self.player.hp = (self.player.hp + healed).min(self.player.max_hp);
             if healed > 0.0 {
                 self.player.load = infection::cared(self.player.load, dt);
+                self.player.treat(0.0, dt * 0.16);
             }
         }
         self.update_medevac(dt);
@@ -1496,6 +1572,7 @@ impl Game {
             }
             self.ordnance.explosion(b.pos, fireball);
             self.detonate(b.pos, radius, damage);
+            self.hurt_friends(b.pos, radius, damage, OWN_BLAST);
         }
         // Unseen they hold their fire, like the squad.
         let quiet = self.tactics.stealth && !self.zombies.alarmed;
@@ -1503,6 +1580,7 @@ impl Game {
         self.assault.support(dt, &self.zombies, &self.world, &mut self.ally_shots_buf);
         self.update_outpost(dt);
         self.fire_turrets(dt);
+        self.update_gadgets(dt);
         for i in 0..self.drones.launched.len() {
             self.sound.play(Sfx::Dash, self.drones.launched[i]);
         }
@@ -1524,7 +1602,10 @@ impl Game {
             self.update_chimera(dt);
         }
 
+        self.update_hazards(dt);
         self.update_dday(dt);
+        self.show_torn();
+        self.gore.update(dt, &self.world, &mut self.effects);
         self.update_hostiles(dt);
         self.update_loot(dt);
 
@@ -1585,16 +1666,26 @@ impl Game {
         for i in 0..self.zombies.shots.len() {
             let s = self.zombies.shots[i];
             self.effects.spawn_enemy_tracer(s.muzzle, s.end);
+            self.hazards.pierce(s.end, 9.0, &self.world);
             self.effects.spawn_muzzle_flash(s.muzzle, Vec2::new(s.end.x - s.muzzle.x, s.end.z - s.muzzle.z).normalize_or(Vec2::Y));
             self.sound.gunshot(s.arm, s.muzzle);
             self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
         }
         self.feel_fire(dt);
-        let mut dmg_taken = 0.0;
+        let (mut dmg_taken, mut legs_taken) = (0.0, 0.0);
+        let armed = !self.zombies.shots.is_empty();
         for i in 0..self.bites.len() {
             let bite = self.bites[i];
+            let low = rand::Rng::gen_bool(&mut rand::thread_rng(), if armed { LEG_SHOTS } else { LEG_BITES });
             let sick = bite.infected && self.menu.threat.infection;
             match self.victims[bite.prey] {
+                Victim::Sentry(k) => {
+                    self.gadgets.hurt(k, bite.damage);
+                    let p = self.prey[bite.prey].pos;
+                    let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 0.8, p.y);
+                    self.effects.spawn_sparks(at, Vec2::Y, 5);
+                    self.sound.play(Sfx::HitMetal, at);
+                }
                 Victim::Hull => self.sound.play(Sfx::HitMetal, Vec3::new(self.prey[bite.prey].pos.x, 1.4, self.prey[bite.prey].pos.y)),
                 Victim::Trooper(k) => {
                     let p = self.dday.place(k);
@@ -1606,7 +1697,7 @@ impl Game {
                     }
                 }
                 Victim::Player => {
-                    dmg_taken += bite.damage;
+                    *(if low { &mut legs_taken } else { &mut dmg_taken }) += bite.damage;
                     if sick && !self.god_mode {
                         self.player.load = infection::bitten(self.player.load, bite.damage);
                     }
@@ -1659,7 +1750,12 @@ impl Game {
                         if sick {
                             self.allies.allies[k].load = infection::bitten(self.allies.allies[k].load, bite.damage);
                         }
-                        let fell = self.allies.hurt(k, bite.damage);
+                        let fell = if low {
+                            self.allies.hurt_legs(k, bite.damage);
+                            false
+                        } else {
+                            self.allies.hurt(k, bite.damage)
+                        };
                         self.effects.spawn_human_blood(at, back, fell);
                         if fell {
                             self.sound.play(Sfx::Hurt, at);
@@ -1668,8 +1764,12 @@ impl Game {
                 }
             }
         }
-        if dmg_taken > 0.0 && !self.god_mode {
-            let died = self.player.take_damage(dmg_taken);
+        if dmg_taken + legs_taken > 0.0 && !self.god_mode {
+            if legs_taken > 0.0 {
+                self.player.hurt_legs(legs_taken);
+            }
+            let died = dmg_taken > 0.0 && self.player.take_damage(dmg_taken);
+            let dmg_taken = dmg_taken + legs_taken;
             self.effects
                 .trigger_damage((dmg_taken / 28.0).clamp(0.28, 0.95));
             self.sound.play(Sfx::Hurt, self.player.eye_world_pos());
@@ -1780,6 +1880,9 @@ impl Game {
         self.assault.render(renderer);
         self.dday.render(renderer);
         self.flak.render(renderer);
+        self.hazards.render(renderer, self.elapsed);
+        self.gore.render(renderer);
+        self.gadgets.render(renderer, &self.world);
         self.ordnance.render(renderer, self.assault.thermal());
         self.munitions.render(renderer);
         self.storm.render(renderer);
@@ -1791,7 +1894,7 @@ impl Game {
         self.civilians.render(renderer);
         self.render_chimera(renderer);
         self.render_lights(renderer, lit);
-        if self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+        if !self.player.torn && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             self.player.render(renderer, &self.camera);
         }
         if self.camera.is_command() && self.player_selected && self.player.alive && !self.world.veiled(self.player.world_pos()) {
@@ -1842,6 +1945,7 @@ impl Game {
                 if !self.editor.active && !self.lab.active && self.gear.camera.is_none() {
                     self.render_tactics_hud(renderer);
                     self.render_infection_hud(renderer);
+                    self.render_status_hud(renderer);
                 }
             }
             if self.gear.camera.is_none() {
@@ -1853,6 +1957,7 @@ impl Game {
                 self.render_voyage_hud(renderer);
                 self.render_gear_hud(renderer);
                 self.render_loot_hud(renderer);
+                self.render_gadget_hud(renderer);
                 self.render_haul_hud(renderer);
                 self.render_medevac_hud(renderer);
             }
@@ -1860,7 +1965,7 @@ impl Game {
                 self.editor.render_note(renderer);
             }
         }
-        self.shop.ill = self.player.load > 0.0;
+        self.shop.ill = self.player.load > 0.0 || self.player.harm.needs_care();
         self.shop.render(
             renderer,
             self.player.gold,
@@ -1882,7 +1987,9 @@ impl Game {
 
     fn leader(&self) -> Leader {
         let health = if self.player.alive { self.player.hp / self.player.max_hp } else { 0.0 };
-        Leader { pos: self.player.position, y: self.player.world_pos().y, health, load: self.player.load }
+        // For a medic, bad legs or poison are as much of a reason as an infection.
+        let load = self.player.load.max(if self.player.harm.needs_care() { 0.2 } else { 0.0 });
+        Leader { pos: self.player.position, y: self.player.world_pos().y, health, load }
     }
 
     /// X gets in and out of a vehicle, Z calls the squad aboard or sends it out, and the movement
@@ -2192,6 +2299,12 @@ impl Game {
             self.prey.push(Prey { pos: h.pos, radius: crew::RADIUS, exposure: 1.0, height: 0.0, ..Prey::default() });
             self.victims.push(Victim::Hand(i));
         }
+        for (i, s) in self.gadgets.sentries.iter().enumerate() {
+            let pos = Vec2::new(s.at.x, s.at.z);
+            let height = s.at.y - terrain_height(pos.x, pos.y);
+            self.prey.push(Prey { pos, radius: 0.45, exposure: 0.6, height, tall: 1.0, stealth: self.tactics.stealth, shows: 0.5, steps: 0.0 });
+            self.victims.push(Victim::Sentry(i));
+        }
         // Only a few: each one costs a field of paths.
         for (i, pos) in self.crowd.exposed(self.player.position, 30.0).take(8) {
             self.prey.push(Prey { pos, radius: crowd::RADIUS, exposure: 1.0, height: 0.0, ..Prey::default() });
@@ -2301,6 +2414,8 @@ impl Game {
     fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.noise(at, senses::EXPLOSION);
         self.lab.blast(at);
+        self.hazards.jolt(at, radius, &self.world);
+        self.gadgets.jolt(at, radius, damage);
         self.crowd.alarm(Vec2::new(at.x, at.z), SHOT_ALARM * 1.5);
         self.dday.blast(at, radius);
         if self.flak.blast(at, radius + 1.5) > 0 {
@@ -2325,6 +2440,7 @@ impl Game {
     /// A bolt of plasma lands: no fireball, and it only hurts what it touches.
     fn burn(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.effects.spawn_plasma(at);
+        self.hazards.torch(Vec2::new(at.x, at.z), radius, &self.world);
         self.sound.play(Sfx::HitMetal, at);
         self.zombies.blast(at, radius, damage, &mut self.flame_hits_buf);
         let mut killed = false;
@@ -2677,7 +2793,8 @@ impl Game {
         match stop {
             Some((_, Surface::Wall)) => {
                 self.effects.spawn_sparks(end, -dir_xz, 7);
-                self.sound.play(Sfx::HitWall, end);
+                let drum = self.hazards.pierce(end, damage, &self.world);
+                self.sound.play(if drum { Sfx::HitMetal } else { Sfx::HitWall }, end);
             }
             Some((_, Surface::Ground)) => self.effects.spawn_dirt(end),
             None => {}
@@ -3576,10 +3693,10 @@ mod editor_tests {
     use super::*;
     use crate::game::editor::palette::kit;
 
-    const ALL: [MapId; 15] = [
+    const ALL: [MapId; 16] = [
         MapId::EarthOutpost, MapId::AlienHive, MapId::NeonCity, MapId::Blackstorm, MapId::Refinery,
         MapId::Carrier, MapId::Jungle, MapId::Antarctica, MapId::Fortress, MapId::PhysicsLab, MapId::WaterLab,
-        MapId::WallStreet, MapId::Town, MapId::Normandy, MapId::Chimera,
+        MapId::WallStreet, MapId::Town, MapId::Normandy, MapId::Chimera, MapId::ProvingGround,
     ];
 
     fn press(game: &mut Game, key: KeyCode) {

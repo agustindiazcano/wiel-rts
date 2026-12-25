@@ -10,7 +10,7 @@ use wiel_engine::font::{draw_text, draw_text_centered, measure_width, StackText}
 use wiel_engine::renderer::Renderer;
 
 use crate::game::allies::Vital;
-use crate::game::items::{Food, Item, ItemKind, Spot, CARRY, COLS, ROWS};
+use crate::game::items::{Food, Item, ItemKind, Spot, CARRY, COLS, ROWS, Gadget};
 use crate::game::loot::{ally_name, Refusal, Side};
 use crate::game::weapons::WeaponKind;
 use crate::game::Game;
@@ -451,7 +451,10 @@ fn describe(i: &Item, out: &mut StackText<128>) -> std::fmt::Result {
             write!(out, "LOADED {}/{}   DAMAGE {:.0}   RANGE {:.0} M   USES: {}", i.count, s.mag, s.damage * s.pellets as f32, s.range, ItemKind::mag_of(w).name())
         }
         ItemKind::Mag(_) => write!(out, "{} OF {} ROUNDS", i.count, i.kind.full()),
-        ItemKind::JerryCan => write!(out, "{} OF {} LITERS   USE IT NEXT TO A VEHICLE", i.count, i.kind.full()),
+        ItemKind::JerryCan => write!(out, "{}/{} LITERS   FILLS A VEHICLE OR POURS   . THROWS IT", i.count, i.kind.full()),
+        ItemKind::Gadget(Gadget::Sentry) => write!(out, "{} OF {} ROUNDS   USE: SETS IT UP   H PACKS IT", i.count, i.kind.full()),
+        ItemKind::Gadget(Gadget::Claymore) => out.write_str("USE: PLANTS IT LOOKING AHEAD   GOES OFF BY ITSELF"),
+        ItemKind::Gadget(_) => out.write_str("USE: PLANTS IT   BACKSPACE SETS IT OFF"),
         ItemKind::Grenade => out.write_str("G THROWS IT"),
         ItemKind::Food(_) => {
             let (heal, rest) = i.kind.relief().unwrap_or_default();
@@ -519,6 +522,13 @@ fn drawing(kind: ItemKind) -> (Strokes, [f32; 3]) {
             Food::Apple => (&[[0.24, 0.36, 0.52, 0.38, 1.0], [0.32, 0.30, 0.36, 0.52, 1.0], [0.48, 0.16, 0.05, 0.16, 0.4], [0.34, 0.38, 0.08, 0.14, 1.5]], [0.72, 0.16, 0.12]),
             Food::Bananas => (&[[0.18, 0.20, 0.14, 0.34, 1.0], [0.26, 0.44, 0.18, 0.24, 1.0], [0.40, 0.58, 0.34, 0.18, 0.92], [0.74, 0.56, 0.08, 0.10, 0.4], [0.20, 0.12, 0.08, 0.09, 0.4]], [0.92, 0.76, 0.22]),
         },
+        ItemKind::Gadget(g) => match g {
+            Gadget::C4 => (&[[0.10, 0.28, 0.80, 0.46, 1.0], [0.30, 0.26, 0.06, 0.50, 0.3], [0.64, 0.26, 0.06, 0.50, 0.3], [0.42, 0.36, 0.16, 0.24, 0.4], [0.56, 0.10, 0.02, 0.28, 0.5]], [0.76, 0.70, 0.54]),
+            Gadget::Fire => (&[[0.10, 0.28, 0.80, 0.46, 1.0], [0.10, 0.44, 0.80, 0.10, 1.6], [0.42, 0.34, 0.16, 0.30, 0.3], [0.56, 0.10, 0.02, 0.28, 0.5]], [0.74, 0.27, 0.10]),
+            Gadget::Gas => (&[[0.10, 0.28, 0.80, 0.46, 1.0], [0.10, 0.44, 0.80, 0.10, 1.7], [0.42, 0.34, 0.16, 0.30, 0.3], [0.56, 0.10, 0.02, 0.28, 0.5]], [0.40, 0.55, 0.16]),
+            Gadget::Claymore => (&[[0.14, 0.24, 0.72, 0.40, 1.0], [0.10, 0.28, 0.06, 0.32, 0.8], [0.84, 0.28, 0.06, 0.32, 0.8], [0.26, 0.64, 0.04, 0.20, 0.6], [0.70, 0.64, 0.04, 0.20, 0.6], [0.24, 0.40, 0.52, 0.05, 1.7]], [0.36, 0.44, 0.24]),
+            Gadget::Sentry => (&[[0.22, 0.22, 0.42, 0.24, 1.0], [0.64, 0.28, 0.30, 0.05, 0.8], [0.64, 0.37, 0.30, 0.05, 0.8], [0.12, 0.28, 0.12, 0.22, 0.7], [0.40, 0.46, 0.08, 0.20, 0.7], [0.28, 0.64, 0.10, 0.24, 0.7], [0.50, 0.64, 0.10, 0.24, 0.7], [0.42, 0.66, 0.05, 0.24, 0.6], [0.52, 0.14, 0.10, 0.08, 1.8]], [0.42, 0.48, 0.30]),
+        },
         ItemKind::JerryCan => (&[[0.16, 0.24, 0.68, 0.64, 1.0], [0.20, 0.12, 0.44, 0.05, 0.8], [0.20, 0.12, 0.06, 0.12, 0.8], [0.58, 0.12, 0.06, 0.12, 0.8], [0.70, 0.10, 0.12, 0.14, 1.4], [0.26, 0.54, 0.48, 0.03, 0.6], [0.48, 0.32, 0.03, 0.48, 0.6]], [0.62, 0.22, 0.14]),
     }
 }
@@ -537,7 +547,7 @@ fn draw_item(renderer: &mut Renderer, item: &Item, at: Vec2, cell: Vec2, edge: [
         let c = if shade == 0.0 { [0.80, 0.08, 0.07, 1.0] } else { [(color[0] * shade).min(1.0), (color[1] * shade).min(1.0), (color[2] * shade).min(1.0), 1.0] };
         renderer.submit_hud_rect(at.x + x * size.x, at.y + y * size.y, sw * size.x, sh * size.y, c);
     }
-    if matches!(item.kind, ItemKind::Weapon(_) | ItemKind::Mag(_) | ItemKind::JerryCan) {
+    if matches!(item.kind, ItemKind::Weapon(_) | ItemKind::Mag(_) | ItemKind::JerryCan | ItemKind::Gadget(Gadget::Sentry)) {
         let mut text = StackText::<8>::new();
         let _ = write!(text, "{}", item.count);
         let (cw, ch) = (cell.x * 0.17, cell.y * 0.23);

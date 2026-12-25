@@ -296,12 +296,85 @@ fn animate_growth(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time:
     return ps;
 }
 
+// Takes the limbs that an explosion tore off: what is under the joint folds into it.
+fn maim(part: i32, ps_in: Posed, lost: i32) -> Posed {
+    var ps = ps_in;
+    if (lost == 0) {
+        return ps;
+    }
+    if (part < 16) {
+        if ((part == 2 && (lost & 2) != 0) || (part == 3 && (lost & 1) != 0)) {
+            ps.p.y = max(ps.p.y, 0.56);
+        }
+    } else if (part >= 32 && part < 48) {
+        if ((part == 36 && (lost & 2) != 0) || (part == 37 && (lost & 1) != 0)) {
+            ps.p.y = max(ps.p.y, 0.48);
+        } else if ((part == 34 && (lost & 8) != 0) || (part == 35 && (lost & 4) != 0)) {
+            ps.p.y = max(ps.p.y, 1.18);
+        } else if (part == 33 && (lost & 16) != 0) {
+            ps.p = vec3<f32>(ps.p.x * 0.7, min(ps.p.y, 1.56), ps.p.z * 0.7);
+        }
+    } else if (part >= 82 && part <= 85) {
+        let bit = select(select(2, 1, part % 2 == 1), select(8, 4, part % 2 == 1), part < 84);
+        if ((lost & bit) != 0) {
+            ps.p.x = clamp(ps.p.x, -0.42, 0.42);
+        }
+    }
+    return ps;
+}
+
+// Without legs: people and machines lie face down, the rest drag the belly.
+fn crawl_beast(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32, crawl: f32) -> Posed {
+    var ps = ps_in;
+    if (part < 16) {
+        if (part == 2 || part == 3) {
+            let s = side_of(part == 3);
+            ps = turn(ps, vec3<f32>(s * 0.20, 0.98, 0.0), 1.30 * crawl);
+            ps.p.y = ps.p.y - 0.62 * crawl;
+        } else {
+            ps = animate_theropod(part, ps, phase, 0.0, alive);
+            ps.p.y = ps.p.y - 0.62 * crawl;
+        }
+        if (d > 0.001) {
+            ps = about_z(ps, vec3<f32>(0.0, 0.0, 0.0), d * 0.7);
+        }
+        return ps;
+    } else if (part >= 32 && part < 48) {
+        if (part == 34 || part == 35) {
+            let s = side_of(part == 35);
+            ps = turn(ps, vec3<f32>(s * 0.27, 1.48, 0.0), (-2.35 + sin(phase) * s * 0.55 * alive) * crawl);
+        } else if (part == 33) {
+            ps = turn(ps, vec3<f32>(0.0, 1.52, 0.0), -0.95 * crawl * alive);
+        }
+        ps = turn(ps, vec3<f32>(0.0, 0.95, 0.0), 1.44 * crawl);
+        ps.p.y = ps.p.y - 0.74 * crawl;
+        return ps;
+    } else if (part >= 80) {
+        ps = animate_insect(part, ps, phase, 0.0, alive, time);
+        if (part >= 82 && part <= 87) {
+            let s = side_of(part % 2 == 1);
+            ps = about_z(ps, vec3<f32>(s * 0.30, 0.62, 0.0), s * 0.45 * crawl);
+        }
+        ps.p.y = max(ps.p.y - 0.32 * crawl, 0.02);
+        if (d > 0.001) {
+            ps = about_z(ps, vec3<f32>(0.0, 0.45, 0.0), d * 2.9);
+        }
+        return ps;
+    }
+    return ps;
+}
+
 fn animate_beast(part: i32, pos: vec3<f32>, nrm: vec3<f32>, anim: vec3<f32>, time: f32) -> Posed {
     let phase = anim.y;
-    let d = anim.z;
+    let d = fract(anim.z * 0.5) * 2.0;
+    // Crawl in 0..7 and, over it, the limbs that are gone: ids of flesh.rs.
+    let state = i32(floor(anim.z * 0.5));
+    let crawl = f32(state & 7) / 7.0;
     let alive = select(1.0, 0.0, d > 0.001);
-    let ps = Posed(pos, nrm);
-    if (part < 16) {
+    let ps = maim(part, Posed(pos, nrm), state >> 3u);
+    if (crawl > 0.0 && part < 96) {
+        return crawl_beast(part, ps, phase, d, alive, time, crawl);
+    } else if (part < 16) {
         return animate_theropod(part, ps, phase, d, alive);
     } else if (part < 32) {
         return animate_squid(part, ps, phase, d, alive, time);
