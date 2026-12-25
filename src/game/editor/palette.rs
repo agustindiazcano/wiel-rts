@@ -56,6 +56,8 @@ const PAGES: [(&str, &[Kit]); 7] = [
         solid("taxi", "TAXI", MeshId::Taxi, CAR, [1.0, 0.70, 0.06, 1.0], CAR_SIZE, true),
         solid("police_car", "POLICE CAR", MeshId::PoliceCar, CAR, WHITE, CAR_SIZE, true),
         solid("bus", "BUS", MeshId::Bus, Vec3::ONE, [0.16, 0.34, 0.75, 1.0], v(3.0, 3.6, 12.5), true),
+        solid("ambulance", "AMBULANCE", MeshId::Ambulance, Vec3::ONE, WHITE, v(2.2, 2.8, 6.2), true),
+        solid("fire_truck", "FIRE ENGINE", MeshId::FireTruck, Vec3::ONE, WHITE, v(2.9, 3.3, 10.5), true),
         solid("truck", "BURNT TRUCK", MeshId::Truck, Vec3::ONE, WHITE, v(2.3, 2.8, 6.0), true),
         solid("tank_wreck", "TANK WRECK", MeshId::TankWreck, Vec3::ONE, [0.85, 0.85, 0.82, 1.0], v(3.6, 2.2, 7.0), true),
     ]),

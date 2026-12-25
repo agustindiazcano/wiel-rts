@@ -560,6 +560,12 @@ pub enum MeshId {
     SchoolBody,
     MotorcycleBody,
     MotorcycleBlackBody,
+    SedanBody,
+    TaxiBody,
+    PoliceBody,
+    BusBody,
+    AmbulanceBody,
+    FireTruckBody,
     // Models of `models/catalog.rs`, in the same order: they need no number.
     Sofa,
     BedDouble,

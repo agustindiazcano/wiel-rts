@@ -40,6 +40,8 @@ const fn axle(mesh: MeshId, x: f32, z: f32, radius: f32, steers: bool) -> Axle {
 const CHROME: Rgb = [0.86, 0.86, 0.86];
 const STREET: [Axle; 2] = [axle(MeshId::WheelCar, 0.885, 1.62, 0.35, true), axle(MeshId::WheelCar, 0.885, -1.52, 0.35, false)];
 
+const SEDAN: [Axle; 2] = [axle(MeshId::WheelCar, 0.795, 1.42, 0.36, true), axle(MeshId::WheelCar, 0.795, -1.42, 0.36, false)];
+
 macro_rules! chassis {
     ($body:ident, $axles:expr, $hub:expr) => {{
         static C: Chassis = Chassis { body: MeshId::$body, axles: &$axles, hub: $hub };
@@ -49,9 +51,9 @@ macro_rules! chassis {
 
 /// Every vehicle with pieces.
 #[cfg(test)]
-const WHOLE: [MeshId; 11] = {
+const WHOLE: [MeshId; 17] = {
     use MeshId::*;
-    [Saloon, Cab, PatrolCar, PoliceCruiser, Pickup, Humvee, CargoTruck, BoxTruck, SchoolBus, Motorcycle, MotorcycleBlack]
+    [Saloon, Cab, PatrolCar, PoliceCruiser, Pickup, Humvee, CargoTruck, BoxTruck, SchoolBus, Motorcycle, MotorcycleBlack, Sedan, Taxi, PoliceCar, Bus, Ambulance, FireTruck]
 };
 
 /// The pieces of a vehicle, if it has them.
@@ -69,6 +71,12 @@ pub fn of(mesh: MeshId) -> Option<&'static Chassis> {
         SchoolBus => chassis!(SchoolBody, [axle(WheelTruck, 1.10, 3.86, 0.50, true), axle(WheelTruck, 1.10, -2.90, 0.50, false)], [0.35, 0.35, 0.35]),
         Motorcycle => chassis!(MotorcycleBody, BIKE, [1.0; 3]),
         MotorcycleBlack => chassis!(MotorcycleBlackBody, BIKE, [1.0; 3]),
+        Sedan => chassis!(SedanBody, SEDAN, CHROME),
+        Taxi => chassis!(TaxiBody, SEDAN, CHROME),
+        PoliceCar => chassis!(PoliceBody, SEDAN, CHROME),
+        Bus => chassis!(BusBody, [axle(WheelTruck, 1.33, 3.9, 0.52, true), axle(WheelTwin, 1.20, -3.9, 0.52, false)], [0.72, 0.72, 0.74]),
+        Ambulance => chassis!(AmbulanceBody, [axle(WheelTruck, 0.85, 2.25, 0.42, true), axle(WheelTwin, 0.82, -1.9, 0.42, false)], CHROME),
+        FireTruck => chassis!(FireTruckBody, [axle(WheelTruck, 1.28, 3.6, 0.55, true), axle(WheelTwin, 1.14, -2.4, 0.55, false), axle(WheelTwin, 1.14, -3.7, 0.55, false)], CHROME),
         _ => None,
     }
 }

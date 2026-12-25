@@ -8,6 +8,7 @@ pub mod city_meshes;
 mod carbine;
 pub mod catalog;
 pub mod chassis;
+pub mod fleet;
 mod food;
 mod furniture;
 mod arms;
@@ -313,6 +314,12 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::SchoolBody as usize => traffic::school_bus(false),
         i if i == MeshId::MotorcycleBody as usize => traffic::motorcycle([0.42, 0.025, 0.02], false),
         i if i == MeshId::MotorcycleBlackBody as usize => traffic::motorcycle([0.022, 0.023, 0.028], false),
+        i if i == MeshId::SedanBody as usize => fleet::sedan(fleet::Livery::Civilian),
+        i if i == MeshId::TaxiBody as usize => fleet::sedan(fleet::Livery::Taxi),
+        i if i == MeshId::PoliceBody as usize => fleet::sedan(fleet::Livery::Police),
+        i if i == MeshId::BusBody as usize => fleet::bus(),
+        i if i == MeshId::AmbulanceBody as usize => fleet::ambulance(),
+        i if i == MeshId::FireTruckBody as usize => fleet::fire_truck(),
         i if i == MeshId::WheelCar as usize => chassis::car(),
         i if i == MeshId::WheelTruck as usize => chassis::truck(),
         i if i == MeshId::WheelTwin as usize => chassis::twin(),
