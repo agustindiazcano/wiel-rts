@@ -73,5 +73,23 @@ wait 1.2
 cam pose -6 4.0 -24 -20 1.6 -26
 frames 20
 screenshot sandbox/out/vehicles_13_turret.png
+# Hatchback, SUV, van and the medium tank of 1944
+drive
+tp 40 -10
+editor on
+editor add hatchback 20 -12 0.7
+editor add suv 24.5 -12 0.7
+editor add van 29.3 -12 0.7
+editor add medium_tank 36 -13 0.6
+editor off
+cam pose 25.5 2.4 -4 25.5 0.7 -13
+frames 10
+screenshot sandbox/out/vehicles_14_family.png
+cam pose 20.5 2.6 -19.5 25.5 0.6 -12
+frames 5
+screenshot sandbox/out/vehicles_15_family_back.png
+cam pose 39.5 2.4 -5.5 36.4 1.2 -13
+frames 5
+screenshot sandbox/out/vehicles_16_medium_tank.png
 stats
 quit
