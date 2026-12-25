@@ -85,7 +85,7 @@ impl Open {
         ground_tiles::for_each_near(self.map, Vec2::new(eye.x, eye.z), GROUND_REACH + eye.y.max(0.0) * 4.0, |tile| {
             renderer.submit_uncullable(tile, InstanceRaw::new(glam::Mat4::IDENTITY, [1.0; 4]));
         });
-        let reach = renderer.by_mode([60.0, 105.0]);
+        let reach = crate::game::graphics::plant_reach(renderer, [60.0, 105.0]);
         for (mesh, plant) in self.chunks.iter().flat_map(|c| &c.plants) {
             let c = plant.translation();
             let d2 = c.distance_squared(eye);

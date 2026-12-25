@@ -143,7 +143,7 @@ impl World {
             Season::Autumn => [1.55, 1.02, 0.52],
             _ => [1.0, 1.0, 0.92],
         };
-        let reach = renderer.by_mode([34.0, 52.0]);
+        let reach = crate::game::graphics::plant_reach(renderer, [34.0, 52.0]);
         let eye = renderer.camera_pos();
         let (cx, cz, r) = ((eye.x / STEP) as i32, (eye.z / STEP) as i32, (reach / STEP) as i32);
         let (nodes, half, step) = (land.size.nodes(), land.size.side() * 0.5, land.size.step());

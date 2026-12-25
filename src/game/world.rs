@@ -1083,7 +1083,7 @@ impl World {
         }
         if let Some(open) = &self.open {
             open.render(renderer);
-            self.built.render(renderer, !self.roof_hidden, renderer.by_mode([240.0, 330.0]));
+            self.built.render(renderer, !self.roof_hidden, crate::game::graphics::object_reach(renderer, [240.0, 330.0]));
             self.render_far_apart(renderer);
         } else {
             self.render_whole(renderer);
@@ -1097,7 +1097,7 @@ impl World {
         let eye = renderer.camera_pos();
         // From the air there is much more in sight, and less in front of it.
         let high = if self.map_id == MapId::HiveWorld && !crate::game::voyage::in_space(eye) { ((eye.y - 20.0) / 70.0).clamp(0.0, 2.2) } else { 0.0 };
-        let near = renderer.by_mode([55.0, 90.0]) * (1.0 + high);
+        let near = crate::game::graphics::object_reach(renderer, [55.0, 90.0]) * (1.0 + high);
         for prop in &self.props {
             let reach = near + prop.radius * 20.0;
             if prop.transform.scale == Vec3::ZERO || prop.center.distance_squared(eye) > reach * reach {
@@ -1152,8 +1152,8 @@ impl World {
         }
 
         let eye = renderer.camera_pos();
-        let tree_lod = renderer.by_mode([26.0, 42.0]);
-        let grass_dist = renderer.by_mode([34.0, 52.0]);
+        let tree_lod = crate::game::graphics::object_reach(renderer, [26.0, 42.0]);
+        let grass_dist = crate::game::graphics::plant_reach(renderer, [34.0, 52.0]);
         let rich = !self.plain_plants && renderer.by_mode([0.0, 1.0]) > 0.5;
         for (i, prop) in self.props.iter().enumerate() {
             if self.roof_hidden && self.roof == Some(i) {

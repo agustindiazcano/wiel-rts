@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-25
 
+## Graphics settings (2026-12-25, branch `feat/ultra-graphics`, needs the engine branch of the same name)
+- `graphics.rs` has the presets, the page and the file; the renderer is `Quality`, `post.rs` and `post.wgsl` in the engine. `Graphics::apply` hands them over once per frame, with how wet each map is.
+- Against `main` with the same script: EARTH and RED MESA give the same picture in TOASTER and PHOTOREAL except for a spot of 200 pixels, and the same GPU time. Costs in [docs/GRAPHICS.md](docs/GRAPHICS.md).
+- The Intel Vulkan driver crashed in 3 of 18 exits after using the advanced renderer. `leave` in `main.rs` waits for the GPU and ends the process without destroying its objects: 25 of 25 clean.
+- Headless runs now stay one frame ahead of the GPU, as with a window. Older headless benchmarks mixed the times of consecutive tests.
+- 386 tests pass. Seen in headless captures; not played by hand.
+
 ## Weapons and the tank of OMAHA BEACH (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
 - Phase 5 of [docs/ASSETS.md](docs/ASSETS.md), without the attachments. `models/firearms.rs` has the pistol, SMG, rifle and M249 for PHOTOREAL; `weapons::Detail` picks the model. TOASTER draws the previous ones. A test compares both: muzzle, support hand and outline.
 - Each magazine on the ground has its model (`WeaponKind::mag_mesh`), the same in both modes.

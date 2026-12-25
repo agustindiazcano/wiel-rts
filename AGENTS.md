@@ -32,7 +32,7 @@ The path is the folder where the engine is cloned; on the author's PC it is `../
 ## Context
 **Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has eighteen maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
 
-`TOASTER` and `PHOTOREAL` are the engine's two graphics modes: the fast one and the detailed one.
+`TOASTER` and `PHOTOREAL` are the engine's two graphics modes: the fast one and the detailed one. The presets from `LOW` to `MAXIMUM` are PHOTOREAL with the advanced renderer (`Quality` in the engine, [docs/GRAPHICS.md](docs/GRAPHICS.md)); without it, both modes must keep looking the same.
 
 ## Architecture
 ```text
@@ -77,6 +77,7 @@ src/game/
 ├── insertion.rs         # Arrival of the squad in two helicopters (`plan` per map)
 ├── vehicles.rs          # Black Hawk, Little Bird, V-22 and boat: handling, autopilot and squad on board (OPEN SEA)
 │                        #   vehicles/wheels.rs: cars, trucks and motorcycles, and how a parked one is taken; vehicles/streets.rs: route along the streets of BIG CITY
+├── graphics.rs          # Graphics presets, the page of the menu with every setting and `graphics.txt`
 ├── gear.rs              # Flashlights, goggles and bodycam
 ├── sea_route.rs         # Routes of the boat around the carrier and the islands
 ├── traffic.rs           # BIG CITY traffic: lanes, traffic lights, braking and overtaking
@@ -125,9 +126,10 @@ bench/realmap/           # Compares the game with Three.js on the same frame
 The executable accepts commands between frames. Run it from the root of the repo: the `sandbox/...` paths are relative to it. Every answer goes to stdout with the prefix `[console]`.
 - `wiel_rts.exe --script sandbox/gfx_tour.txt` runs a script (one command per line, `#` comments).
 - `--console` reads commands live from stdin; `--exit-after-script` closes at the end; `--novsync` uncaps FPS for measuring.
-- Key commands: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|chimera|dday`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
+- Key commands: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|chimera|dday`, `gfx toaster|photoreal|low|medium|high|ultra|maximum`, `gfx set NAME VALUE`, `gfx info`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
   `cam fps|tactical|free`, `wait S`, `frames N`, `screenshot path.png` (read directly from the GPU),
   `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-26` (14 to 26: the 1944 ones), `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lists everything.
+- Graphics (`docs/GRAPHICS.md`): `menu graphics` opens the page, `sandbox/graphics_shots.py` writes a script with the same places in several presets and `sandbox/bench_graphics.txt` measures them. A new setting is a row of `SETTINGS`, with every preset among its values.
 - Models: `outfit marine|officer|gi|wehrmacht`, `tpose on|off`, `inspect on|off` (only the weapon), `yaw R`, `hud on|off`, `cam lens FOV NEAR`. `sandbox/officer_tour.txt` captures the officer in T-pose, close-ups and armed; `sandbox/carbine_tour.txt` captures their carbine.
 - `models textured|procedural` switches the soldiers; `sandbox/characters_tour.txt` captures the textured ones.
 - `--headless --script X` captures without a window; `lineup`, `cam hostile N` and `cam prop crate|spire|egg|tree|sandbag|barrel|ruinwall N` frame models.

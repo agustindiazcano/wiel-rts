@@ -55,6 +55,7 @@ Everything in this repository is written in English: in-game text, code, comment
 - [AGENTS.md](AGENTS.md): what belongs in the game and what in the engine, architecture, sandbox and rules.
 - [docs/ASSETS.md](docs/ASSETS.md): models that are missing and the plan to build them.
 - [docs/TACTICS.md](docs/TACTICS.md): cover, sight and hearing, stealth and the AI of the squad.
+- [docs/GRAPHICS.md](docs/GRAPHICS.md): graphics presets, every setting and what they cost.
 - [docs/ENEMIES.md](docs/ENEMIES.md): how to regulate what the enemies perceive, the stalker and the infection.
 - [tools/models/README.md](tools/models/README.md): model generator. References in [assets/models/REFERENCES.md](assets/models/REFERENCES.md).
 - The characters derive from Microsoft Rocketbox (MIT): [assets/characters/LICENSE.md](assets/characters/LICENSE.md).
