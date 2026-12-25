@@ -102,6 +102,11 @@ impl ZombieManager {
         best
     }
 
+    /// In the hands of somebody, or thrown by them.
+    pub(super) fn is_moved(&self, i: usize) -> bool {
+        self.held.is_some_and(|h| h.index == i) || self.flying.is_some_and(|f| f.0 == i)
+    }
+
     /// Whoever pulls it is at `hand`.
     pub fn drag_body(&mut self, hand: Vec3, world: &World) {
         let Some(Held { index: i, .. }) = self.held else { return };

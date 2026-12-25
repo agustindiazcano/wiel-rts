@@ -8,7 +8,7 @@ use crate::game::allies::Role;
 use crate::game::ids::MapId;
 use crate::game::drones::{DroneKind, MAX_EACH};
 use crate::game::gear::GOGGLES;
-use crate::game::items::ItemKind;
+use crate::game::items::{Gadget, ItemKind};
 use crate::game::player::Player;
 use crate::game::weapons::{Inventory, WeaponKind};
 
@@ -42,7 +42,38 @@ const MEDKIT: usize = XP + 1;
 const GRENADES: usize = XP + 2;
 const NIGHT_VISION: usize = XP + 3;
 const VISOR: usize = NIGHT_VISION + GOGGLES.len() - 1;
-const CLOSE: usize = VISOR + 1;
+/// Turns to the page of `GEAR`.
+const TURN: usize = VISOR + 1;
+const CLOSE: usize = VISOR + 2;
+
+/// Second page: what is planted, thrown or used. The last one fills up a sentry gun.
+const GEAR: [(&str, u32, &str); 9] = [
+    ("C4 CHARGE", Gadget::C4.price(), "BACKSPACE SETS IT OFF. STICKS TO WALLS IN FIRST PERSON"),
+    ("INCENDIARY CHARGE", Gadget::Fire.price(), "BACKSPACE SETS IT OFF. LEAVES BURNING FUEL"),
+    ("GAS CHARGE", Gadget::Gas.price(), "BACKSPACE SETS IT OFF. TOXIC. A FLAME BLOWS IT UP"),
+    ("CLAYMORE", Gadget::Claymore.price(), "GOES OFF WHEN A HOSTILE PASSES IN FRONT"),
+    ("SENTRY GUN", Gadget::Sentry.price(), "FIRES BY ITSELF. H PACKS IT UP AGAIN"),
+    ("250 ROUNDS FOR A SENTRY", 60, "FOR ONE THAT IS IN YOUR BACKPACK"),
+    ("JERRY CAN", 45, "THROW IT - OR USE IT TO POUR FUEL OR FILL A VEHICLE"),
+    ("BANDAGE", 15, "HEALS 25. HELPS THE LEGS"),
+    ("MEDKIT", 70, "HEALS 70. MENDS LEGS. CLEANS POISON AND RADIATION"),
+];
+const GEAR_ROUNDS: usize = 5;
+const GEAR_TURN: usize = GEAR.len();
+const GEAR_CLOSE: usize = GEAR.len() + 1;
+const GEAR_START_Y: f32 = 0.252;
+const GEAR_STEP_Y: f32 = 0.0560;
+
+/// What row `k` of `GEAR` puts in the backpack.
+fn gear_item(k: usize) -> ItemKind {
+    match k {
+        0..=4 => ItemKind::Gadget(Gadget::ALL[k]),
+        GEAR_ROUNDS => ItemKind::Gadget(Gadget::Sentry),
+        6 => ItemKind::JerryCan,
+        7 => ItemKind::Bandage,
+        _ => ItemKind::Medkit,
+    }
+}
 
 const PANEL_W: f32 = 0.86;
 const PANEL_H: f32 = 0.84;
@@ -72,6 +103,9 @@ pub enum ShopAction {
     BuyGrenades,
     /// Place in `GOGGLES`.
     BuyGoggles(usize),
+    /// A thing for the backpack, and what it costs.
+    BuyItem(ItemKind, u32),
+    SentryRounds(u32),
     /// The fleet fires at the closest nest or cannon.
     Barrage,
     Smoke,
@@ -83,6 +117,8 @@ pub enum ShopAction {
 pub struct ShopMenu {
     pub open: bool,
     pub selected: usize,
+    /// Showing the page of `GEAR`.
+    pub gear: bool,
     /// Weapons and support of 1944.
     pub of_1944: bool,
     /// The player is infected: a medkit is of use with full health.
@@ -100,6 +136,7 @@ impl ShopMenu {
         Self {
             open: false,
             selected: 0,
+            gear: false,
             of_1944: false,
             ill: false,
         }
@@ -108,7 +145,7 @@ impl ShopMenu {
     /// Toggles the Armory & Squad Shop open or closed and resets cursor selection.
     pub fn toggle(&mut self) {
         self.open = !self.open;
-        self.selected = 0;
+        (self.selected, self.gear) = (0, false);
     }
 
     #[inline]
@@ -120,14 +157,15 @@ impl ShopMenu {
             XP..=GRENADES => (BTN_X2, row(SUPPORT_START_Y, index - XP)),
             SOLDIERS..DRONES => (BTN_X2, row(WEAPONS_START_Y, index - SOLDIERS)),
             DRONES..XP => (BTN_X2, row(DRONES_START_Y, index - DRONES)),
-            _ => (0.5 - BTN_W * 0.5, CLOSE_BTN_Y),
+            TURN => (BTN_X, CLOSE_BTN_Y),
+            _ => (BTN_X2, CLOSE_BTN_Y),
         };
         (x, y, BTN_W, BTN_H)
     }
 
-    /// There were no goggles in 1944.
+    /// There were no goggles in 1944, nor sentry guns.
     fn hidden(&self, index: usize) -> bool {
-        self.of_1944 && (NIGHT_VISION..=VISOR).contains(&index)
+        self.of_1944 && (NIGHT_VISION..=TURN).contains(&index)
     }
 
     fn arsenal(&self) -> [WeaponKind; WEAPONS] {
@@ -148,6 +186,10 @@ impl ShopMenu {
             SOLDIERS..DRONES => ShopAction::Hire(Role::ALL[index - SOLDIERS]),
             DRONES => ShopAction::BuyDrone(DroneKind::Gun),
             MISSILE_DRONE => ShopAction::BuyDrone(DroneKind::Missile),
+            TURN => {
+                (self.gear, self.selected) = (true, 0);
+                ShopAction::None
+            }
             CLOSE => {
                 self.open = false;
                 ShopAction::Close
@@ -159,6 +201,9 @@ impl ShopMenu {
     pub fn update(&mut self, input: &InputState, screen_w: f32, screen_h: f32) -> ShopAction {
         if !self.open {
             return ShopAction::None;
+        }
+        if self.gear {
+            return self.update_gear(input, screen_w, screen_h);
         }
 
         // Keyboard navigation
@@ -315,6 +360,9 @@ impl ShopMenu {
 
         // Header divider & section caption
         renderer.submit_hud_rect(PANEL_X + 0.03, 0.212, PANEL_W - 0.06, 0.003, divider);
+        if self.gear {
+            return self.render_gear(renderer, gold, inv);
+        }
         draw_text(renderer, "WEAPONS", BTN_X + 0.004, 0.222, 0.0056, 0.013, col_muted);
 
         let label_cw = 0.0074;
@@ -535,13 +583,18 @@ impl ShopMenu {
                 renderer.submit_hud_rect(bx, by, 0.004, bh, col_exit);
             }
             let text_y = by + (bh - label_ch) * 0.5;
-            draw_text_centered(renderer, "CLOSE SHOP", 0.5, text_y, label_cw, label_ch, text_col);
+            let middle = bx + bw * 0.5;
+            draw_text_centered(renderer, "CLOSE SHOP", middle, text_y, label_cw, label_ch, text_col);
             if is_selected {
                 let hw = measure_width("CLOSE SHOP", label_cw) * 0.5;
                 let pad = label_cw * 1.5;
-                draw_text_centered(renderer, ">", 0.5 - hw - pad, text_y, label_cw, label_ch, edge);
-                draw_text_centered(renderer, "<", 0.5 + hw + pad, text_y, label_cw, label_ch, edge);
+                draw_text_centered(renderer, ">", middle - hw - pad, text_y, label_cw, label_ch, edge);
+                draw_text_centered(renderer, "<", middle + hw + pad, text_y, label_cw, label_ch, edge);
             }
+        }
+
+        if !self.of_1944 {
+            Self::turn_button(renderer, "EXPLOSIVES + SENTRY GUNS + GEAR", self.selected == TURN);
         }
 
         // Footer divider, live HP readout, and key hints
@@ -574,6 +627,96 @@ impl ShopMenu {
             0.015,
             [0.62, 0.64, 0.56, 0.92],
         );
+    }
+}
+
+impl ShopMenu {
+    fn gear_rect(k: usize) -> (f32, f32, f32, f32) {
+        match k {
+            GEAR_TURN => Self::button_rect(TURN),
+            GEAR_CLOSE => Self::button_rect(CLOSE),
+            _ => (BTN_X, GEAR_START_Y + k as f32 * GEAR_STEP_Y, BTN_X2 + BTN_W - BTN_X, 0.046),
+        }
+    }
+
+    fn update_gear(&mut self, input: &InputState, screen_w: f32, screen_h: f32) -> ShopAction {
+        let pressed = |keys: &[KeyCode]| keys.iter().any(|&k| input.is_key_just_pressed(k));
+        let n = GEAR.len() + 2;
+        if pressed(&[KeyCode::ArrowUp, KeyCode::KeyW]) {
+            self.selected = (self.selected + n - 1) % n;
+        }
+        if pressed(&[KeyCode::ArrowDown, KeyCode::KeyS]) {
+            self.selected = (self.selected + 1) % n;
+        }
+        let mut chosen = pressed(&[KeyCode::Enter, KeyCode::Space]).then_some(self.selected);
+        let at = (input.mouse_pos.x / screen_w.max(1.0), input.mouse_pos.y / screen_h.max(1.0));
+        let under = (0..n).find(|&k| {
+            let (x, y, w, h) = Self::gear_rect(k);
+            (x..=x + w).contains(&at.0) && (y..=y + h).contains(&at.1)
+        });
+        if let Some(k) = under {
+            if input.mouse_delta.length_squared() > 0.0 || input.left_just_pressed {
+                self.selected = k;
+            }
+            chosen = chosen.or(input.left_just_pressed.then_some(k));
+        }
+        match chosen {
+            None => ShopAction::None,
+            Some(GEAR_TURN) => {
+                (self.gear, self.selected) = (false, TURN);
+                ShopAction::None
+            }
+            Some(GEAR_CLOSE) => {
+                self.open = false;
+                ShopAction::Close
+            }
+            Some(GEAR_ROUNDS) => ShopAction::SentryRounds(GEAR[GEAR_ROUNDS].1),
+            Some(k) => ShopAction::BuyItem(gear_item(k), GEAR[k].1),
+        }
+    }
+
+    fn turn_button(renderer: &mut Renderer, text: &str, selected: bool) {
+        let (x, y, w, h) = Self::button_rect(TURN);
+        let (bg, edge) = if selected { ([0.22, 0.22, 0.12, 0.96], [0.95, 0.72, 0.24, 1.0]) } else { ([0.10, 0.11, 0.10, 0.86], [0.46, 0.48, 0.30, 0.95]) };
+        draw_row_frame(renderer, x, y, w, h, bg, edge, selected);
+        draw_text_centered(renderer, text, x + w * 0.5, y + (h - 0.0185) * 0.5, 0.0074, 0.0185, [0.98, 0.90, 0.62, 1.0]);
+    }
+
+    fn render_gear(&self, renderer: &mut Renderer, gold: u32, inv: &Inventory) {
+        for (k, &(name, cost, what)) in GEAR.iter().enumerate() {
+            let (x, y, w, h) = Self::gear_rect(k);
+            let kind = gear_item(k);
+            let selected = self.selected == k;
+            let mut buf = StackBuf::<96>::new();
+            let have = inv.pack.count(kind);
+            let (note, color) = if k == GEAR_ROUNDS && !inv.pack.items().iter().any(|i| i.kind == kind && i.count < kind.full()) {
+                (Some("NONE NEEDS THEM"), [0.48, 0.82, 0.68, 0.95])
+            } else if k != GEAR_ROUNDS && inv.pack.spot_for(kind).is_none() {
+                (Some("NO ROOM"), [0.78, 0.30, 0.28, 0.95])
+            } else if gold < cost {
+                (None, [0.78, 0.30, 0.28, 0.95])
+            } else {
+                (None, [1.0, 0.82, 0.26, 1.0])
+            };
+            let edge = if selected { [0.95, 0.72, 0.24, 1.0] } else { [0.32, 0.35, 0.24, 0.70] };
+            draw_row_frame(renderer, x, y, w, h, if selected { [0.20, 0.21, 0.13, 0.96] } else { [0.10, 0.11, 0.10, 0.86] }, edge, selected);
+            draw_text(renderer, name, x + 0.020, y + 0.0135, 0.0074, 0.0185, if selected { [0.98, 0.96, 0.88, 1.0] } else { [0.82, 0.84, 0.76, 0.94] });
+            draw_text(renderer, what, x + 0.235, y + 0.0155, 0.0054, 0.0140, [0.64, 0.67, 0.58, 0.92]);
+            let _ = match note {
+                Some(t) => buf.write_str(t),
+                None if gold < cost => write!(&mut buf, "NEED {}G", cost - gold),
+                None if have > 0 && k != GEAR_ROUNDS => write!(&mut buf, "HAVE {have}   {cost}G"),
+                None => write!(&mut buf, "{cost}G"),
+            };
+            draw_text(renderer, buf.as_str(), x + w - measure_width(buf.as_str(), 0.0068) - 0.020, y + 0.0145, 0.0068, 0.0170, color);
+        }
+        Self::turn_button(renderer, "BACK TO WEAPONS AND SQUAD", self.selected == GEAR_TURN);
+        let (x, y, w, h) = Self::gear_rect(GEAR_CLOSE);
+        let selected = self.selected == GEAR_CLOSE;
+        draw_row_frame(renderer, x, y, w, h, if selected { [0.34, 0.11, 0.10, 0.96] } else { [0.14, 0.08, 0.08, 0.86] }, [0.88, 0.28, 0.24, 1.0], selected);
+        draw_text_centered(renderer, "CLOSE SHOP", x + w * 0.5, y + (h - 0.0185) * 0.5, 0.0074, 0.0185, [0.98, 0.80, 0.76, 1.0]);
+        renderer.submit_hud_rect(PANEL_X + 0.03, 0.822, PANEL_W - 0.06, 0.003, [0.36, 0.39, 0.26, 0.65]);
+        draw_text_centered(renderer, "SHIFT+COMMA CHOOSES WHAT TO PLANT   COMMA PLANTS IT   BACKSPACE SETS OFF THE CHARGES   H PICKS UP", 0.5, 0.848, 0.0059, 0.015, [0.74, 0.78, 0.66, 0.94]);
     }
 }
 

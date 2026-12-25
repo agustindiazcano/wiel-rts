@@ -35,6 +35,7 @@ pub mod fortress;
 pub mod jets;
 pub mod jungle;
 pub mod lab;
+pub mod proving;
 pub mod landing;
 pub mod drones;
 pub mod custom;
@@ -59,6 +60,8 @@ mod terrain;
 pub mod town;
 mod weapons;
 mod ww2;
+pub mod gadgets;
+mod gore;
 pub mod vehicles;
 pub mod water_lab;
 mod xeno;
@@ -501,6 +504,30 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::Lurker as usize => tag_material(insects::rounded(chimera::flesh::lurker()), MAT_SKIN),
         i if i == MeshId::BroodSac as usize => tag_material(insects::rounded(chimera::flesh::brood_sac()), MAT_SKIN),
         i if i == MeshId::ChimeraHeart as usize => tag_material(insects::rounded(chimera::flesh::heart()), MAT_SKIN),
+        i if i == MeshId::Puddle as usize => gore::puddle(wiel_engine::types::MAT_RESIN),
+        i if i == MeshId::PuddleGlow as usize => gore::puddle(wiel_engine::types::MAT_GLOW),
+        i if i == MeshId::Meat as usize => gore::meat(),
+        i if i == MeshId::Shrapnel as usize => gore::shrapnel(),
+        i if i == MeshId::DeadHead as usize => gore::dead(&[1], [0.0, 1.60, 0.03]),
+        i if i == MeshId::DeadTorso as usize => gore::dead(&[0], [0.0, 1.18, 0.0]),
+        i if i == MeshId::DeadArm as usize => gore::dead(&[2], [0.20, 1.27, 0.0]),
+        i if i == MeshId::DeadForearm as usize => gore::dead(&[8], [0.205, 0.98, 0.0]),
+        i if i == MeshId::DeadThigh as usize => gore::dead(&[4], [0.10, 0.70, 0.0]),
+        i if i == MeshId::DeadShin as usize => gore::dead(&[6], [0.105, 0.28, 0.0]),
+        i if i == MeshId::XenoHead as usize => gore::xeno(&[1], [0.0, 1.50, 0.20]),
+        i if i == MeshId::XenoTorso as usize => gore::xeno(&[0], [0.0, 1.10, 0.0]),
+        i if i == MeshId::XenoArm as usize => gore::xeno(&[3], [0.30, 1.05, 0.04]),
+        i if i == MeshId::XenoLeg as usize => gore::xeno(&[5], [0.16, 0.40, 0.0]),
+        i if i == MeshId::XenoTail as usize => gore::xeno(&[6, 7], [0.0, 0.85, -1.10]),
+        i if i == MeshId::PlasticCharge as usize => gadgets::c4(),
+        i if i == MeshId::FireCharge as usize => gadgets::fire_charge(),
+        i if i == MeshId::GasCharge as usize => gadgets::gas_charge(),
+        i if i == MeshId::Claymore as usize => gadgets::claymore(),
+        i if i == MeshId::SentryBase as usize => gadgets::sentry_base(),
+        i if i == MeshId::SentryHead as usize => gadgets::sentry_head(),
+        i if i == MeshId::SentryCase as usize => gadgets::sentry_case(),
+        i if i == MeshId::TerrainProving as usize => proving::floor(),
+        i if i == MeshId::ProvingSigns as usize => proving::signs(),
         i if i == MeshId::Creep as usize => chimera::flesh::creep(),
         i if i == MeshId::Scarab as usize => tag_material(insects::rounded(insects::scarab()), MAT_CHITIN),
         i if i == MeshId::Mantis as usize => tag_material(insects::rounded(insects::mantis()), MAT_CHITIN),
@@ -519,7 +546,7 @@ fn raw(id: usize) -> MeshData {
 fn traits(id: usize) -> MeshTraits {
     use MeshId::*;
     let any = |list: &[MeshId]| list.iter().any(|&m| m as usize == id);
-    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, TerrainWaterLab, TerrainChimera]) {
+    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, TerrainProving, TerrainWaterLab, TerrainChimera]) {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature
@@ -532,7 +559,7 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)
     };
-    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, TerrainSiege, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
+    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, TerrainSiege, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils, HexComb, HiveTower, HiveMound, RibArch, SporePod, Crawler, Asteroid]),

@@ -34,6 +34,7 @@ pub mod town;
 mod edit;
 pub mod hull;
 pub mod loose;
+pub mod proving;
 pub mod refinery;
 
 pub use blackstorm::MACHINE_CITY_Z;
@@ -159,6 +160,8 @@ pub struct World {
     /// Map-specific hostile entry points (empty = ring around the arena).
     pub spawn_points: Vec<Vec2>,
     pub sirens: Vec<Siren>,
+    /// What harms on the ground of this map: kind, place and radius.
+    pub stains: Vec<(crate::game::hazards::Stuff, Vec2, f32)>,
     pub signs: Vec<NeonSign>,
     pub spill_lights: Vec<SpillLight>,
     pub fires: Vec<Fire>,
@@ -233,6 +236,7 @@ impl World {
             MapId::Desert | MapId::Terraformation => open::generate(map),
             MapId::HiveWorld => hive_world::generate(),
             MapId::Chimera => chimera::generate(),
+            MapId::ProvingGround => proving::generate(),
             // Bare: `World::made` has the ones with something in them.
             MapId::Custom => Self::finalize(Vec::new(), 52.0, map, [1.0; 4]),
         };
@@ -738,6 +742,7 @@ impl World {
             terrain_tint,
             spawn_points: Vec::new(),
             sirens: Vec::new(),
+            stains: Vec::new(),
             signs: Vec::new(),
             spill_lights: Vec::new(),
             fires: Vec::new(),
@@ -830,6 +835,11 @@ impl World {
     }
 
     /// Every vehicle, crate and drum back where the map had it.
+    /// Something that was part of the map is no longer in its place.
+    pub fn is_missing_props(&self) -> bool {
+        !self.taken.is_empty()
+    }
+
     pub fn put_back(&mut self) {
         self.loose.clear();
         for (i, prop) in self.taken.drain(..) {
@@ -1194,6 +1204,7 @@ impl World {
             MapId::Antarctica => MeshId::TerrainIce,
             MapId::Jungle => MeshId::TerrainJungle,
             MapId::Chimera => MeshId::TerrainChimera,
+            MapId::ProvingGround => MeshId::TerrainProving,
             MapId::PhysicsLab => MeshId::TerrainLab,
             MapId::WaterLab => MeshId::TerrainWaterLab,
             MapId::Custom => MeshId::Sea,

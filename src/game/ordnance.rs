@@ -232,6 +232,21 @@ impl Ordnance {
         }
     }
 
+    /// A flame low on the ground, without the heavy smoke of a wreck.
+    pub fn lick(&mut self, pos: Vec3, size: f32) {
+        let mut rng = rand::thread_rng();
+        let shade = rng.gen_range(0.05..0.10);
+        let life = rng.gen_range(0.55..0.95);
+        self.puff(Puff { pos, vel: Vec3::new(rng.gen_range(-0.2..0.5), rng.gen_range(1.4..2.6), rng.gen_range(-0.2..0.4)), size: size * rng.gen_range(0.5..0.8), grow: 0.25 * size, age: 0.0, life, color: [shade; 3], fire: life * 0.8, turn: rng.gen_range(0.0..6.28), dense: 0.75 });
+    }
+
+    /// Heavy gas that hangs over the ground.
+    pub fn fume(&mut self, pos: Vec3, size: f32, color: [f32; 3]) {
+        let mut rng = rand::thread_rng();
+        let k = rng.gen_range(0.8..1.1);
+        self.puff(Puff { pos, vel: Vec3::new(rng.gen_range(-0.3..0.3), rng.gen_range(0.05..0.35), rng.gen_range(-0.3..0.3)), size, grow: size * 0.18, age: 0.0, life: rng.gen_range(1.6..2.6), color: color.map(|c| c * k), fire: 0.0, turn: rng.gen_range(0.0..6.28), dense: 0.30 });
+    }
+
     /// Cloud of spores.
     pub fn spores(&mut self, pos: Vec3, vel: Vec3, size: f32, life: f32) {
         let mut rng = rand::thread_rng();

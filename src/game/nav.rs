@@ -473,6 +473,12 @@ impl Nav {
         }
     }
 
+    /// Whether no path leads from `p` to any of the prey: walls close every way.
+    pub fn is_shut(&self, p: Vec2) -> bool {
+        // Whoever stands against a wall is on one of its cells.
+        !self.is_city() && Self::descend(self.size, &self.blocked, self.prey_area, &self.prey, p).is_none()
+    }
+
     /// Direction of a hostile at `from` that wants to reach `goal`, the prey it chose.
     pub fn hunt(&mut self, from: Vec2, goal: Vec2) -> Vec2 {
         let direct = (goal - from).normalize_or_zero();
