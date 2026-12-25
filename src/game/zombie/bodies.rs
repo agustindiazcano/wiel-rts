@@ -8,9 +8,11 @@ use crate::game::models::terrain_height;
 use crate::game::soldier;
 use crate::game::world::World;
 
-/// Seconds that a body small enough to be moved stays, and how many of them at most.
+/// Seconds that a body small enough to be moved stays, and how many of them at most in PHOTOREAL and
+/// in TOASTER.
 const LINGER: f32 = 25.0;
-const MOST: usize = 24;
+pub const MOST: usize = 24;
+pub const FEW: usize = 6;
 /// From the feet to where the hands take hold, and from the hands to who pulls.
 pub const TO_VEST: f32 = 1.45;
 pub const ARM: f32 = 0.55;
@@ -175,7 +177,7 @@ impl ZombieManager {
             old += 1;
             i += 1;
         }
-        while old > MOST {
+        while old > self.keep {
             let free = |i: &usize| self.death_timer[*i] >= Self::CORPSE_LIFETIME && self.held.is_none_or(|h| h.index != *i);
             let Some(first) = (0..self.death_timer.len()).filter(free).max_by(|&a, &b| self.death_timer[a].total_cmp(&self.death_timer[b])) else { break };
             self.swap_remove_zombie(first);
@@ -234,6 +236,9 @@ mod tests {
         assert_eq!(mgr.death_timer.len(), 40);
         run(&mut mgr, &world, &mut nav, 3.0);
         assert_eq!(mgr.death_timer.len(), MOST);
+        mgr.keep = FEW;
+        run(&mut mgr, &world, &mut nav, 0.1);
+        assert_eq!(mgr.death_timer.len(), FEW);
         run(&mut mgr, &world, &mut nav, LINGER);
         assert_eq!(mgr.death_timer.len(), 0);
     }

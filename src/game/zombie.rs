@@ -421,6 +421,8 @@ pub struct ZombieManager {
     /// Body that the player drags or carries, and the one in the air with its speed.
     pub held: Option<bodies::Held>,
     flying: Option<(usize, Vec3)>,
+    /// Old bodies that stay at once.
+    pub keep: usize,
 
     /// Alive ones with a post: waves do not wait for them.
     guards: u32,
@@ -563,6 +565,7 @@ impl ZombieManager {
             alarms: Vec::with_capacity(32),
             held: None,
             flying: None,
+            keep: bodies::MOST,
 
             guards: 0,
             hunted: usize::MAX,

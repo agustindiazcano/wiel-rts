@@ -1565,6 +1565,8 @@ impl Game {
     fn update_hostiles(&mut self, dt: f32) {
         self.list_prey();
         self.guide_hostiles(dt);
+        // More bodies to draw only where the graphics are for that.
+        self.zombies.keep = if self.menu.graphics_mode == GraphicsMode::Photoreal { zombie::bodies::MOST } else { zombie::bodies::FEW };
         self.zombies.update(dt, self.player.position, &self.prey, &self.world, &mut self.nav, &mut self.bites);
         for i in 0..self.zombies.shots.len() {
             let s = self.zombies.shots[i];
