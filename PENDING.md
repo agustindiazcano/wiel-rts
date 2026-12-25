@@ -110,6 +110,7 @@
 - [ ] 🟡 **New weapons and melee to the author's taste**: try by hand the damage, prices, push and speed of each stance.
 - [ ] 🔴 **LV-2 to the author's taste**: try by hand the difficulty (10 marines and a drone may turn out to be too much), length of the cinematic (56 s) and of the calm (11 s, `CALM` in `civilians.rs`).
 - [ ] 🔴 **Big maps to the author's taste**: try by hand the handling of the three aircraft and the boat (also from `V`), and the difficulty of jungle and Antarctica with 16 soldiers.
+- [ ] 🔴 **Trees and palms of PHOTOREAL**: measure `sandbox/bench_foliage.txt` and `sandbox/bench_art_shaders.txt` on the UHD 620 and look at the change of level at 32 and 60 m while walking.
 - [ ] 🔴 **FORTRESS ISLAND to the author's taste**: shots and pace of the cinematic, and difficulty of the battle with soldiers who shoot.
 - [ ] 🔴 **TOWN to the author's taste**: try by hand entering and climbing, orders to windows and roofs, difficulty of the waves and handling of the bulldozer.
 - [ ] 🟡 **TOWN, measure with the PC idle**: `sandbox/bench_town.txt`; the figures in `LASTCONTEXT.md` were taken with another session compiling.

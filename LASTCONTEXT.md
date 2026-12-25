@@ -2,6 +2,14 @@
 
 > **Last updated**: 2026-12-25
 
+## Trees and palms of PHOTOREAL (2026-12-25, branch `claude/confident-knuth-1yunal`)
+- `models/foliage.rs` holds the geometry of pull request #18 at three levels (tree 784, 604 and 496 triangles; palm 336, 218 and 154), after the ground tiles in the list of meshes. TOASTER keeps the ones of `jungle.rs`: its captures of LOST VALLEY are identical to those of `main`.
+- The levels start at 32 and 60 m. The last one casts the shadow of all of them. Colliders did not change.
+- LOST VALLEY by the river, PHOTOREAL: 129,542 triangles against 174,298 (`plants detailed` against `plants simple`).
+- Software rasterizer (llvmpipe, 640x360, three blocks in turns): main pass 43.6, 41.3 and 41.7 ms against 52.0, 50.1 and 43.4 ms. There are no real GPU figures.
+- The leaves and the sky of engine pull requests #20 and #22, corrected and only for PHOTOREAL, are in the engine branch of the same name, without a tag. This branch does not need them.
+- Next step: run `sandbox/bench_foliage.txt` and `sandbox/bench_art_shaders.txt` on the UHD 620.
+
 ## Enemies: senses, stalker and infection (2026-12-25, branch `claude/gallant-faraday-6sfqkd`)
 - How it works, sources, numbers and limits: [docs/ENEMIES.md](docs/ENEMIES.md). It starts from the tactics of PR #17.
 - `Esc` → `ENEMIES` holds `menu.threat` (`Threat`): the dials, the stalker (off) and the infection (on). It lasts through restarts and changes of map, not after closing the game.
