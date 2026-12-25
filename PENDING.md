@@ -88,6 +88,7 @@
 - [ ] 🔴 **Tanks to the author's taste**: try by hand their speed, the time between shells (5 s the battle tank, 4 s the one of 1944) and their damage (260 in 4.2 m and 170 in 3.4 m). They are in `MY MAPS` and in the editor; no map has one yet. The one of 1944 would fit OMAHA BEACH.
 - [ ] 🟡 **Vehicles in pieces, measure on the UHD 620**: `sandbox/bench_wallstreet.txt` and `sandbox/bench_bigcity.txt` in PHOTOREAL. If it costs too much, lower `chassis::reach`. Measure BIG CITY in TOASTER too: the new cars add up to 9 draw calls there.
 - [ ] 🟡 **Traffic of BIG CITY**: cars still touch the one ahead at low speed in some runs (8 of 160 seeds of 240 s; before, 44, most of them crashes in the crossings).
+- [ ] 🟡 **Test that fails now and then**: `hostiles_reach_the_player_anywhere_in_the_big_city`, 7 of 299 runs in profile `iter`, the same on `main`. One hostile of about 30 is still on its way, 20 to 50 m off, when the 100 s of the test end.
 - [ ] 🟡 **For the missing models, in the engine**: levels of detail for plants, fine wood and other materials, and more materials in the glTF importer.
 - [ ] 🔴 **CHIMERA OUTBREAK to the author's taste**: try by hand the difficulty, how fast the infection goes, the dives of the harpies and the reach of the lurkers.
 - [ ] 🟡 **CHIMERA OUTBREAK, measure on a real GPU**: it was only drawn with a software renderer (llvmpipe).
