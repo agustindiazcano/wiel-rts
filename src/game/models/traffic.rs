@@ -21,11 +21,11 @@ const TRIM: Rgb = [0.055, 0.055, 0.058];
 
 /// Upper body with sloped sides: z of the rear base, rear top, front top and front base.
 #[derive(Copy, Clone)]
-struct Cabin {
-    z: [f32; 4],
-    y: [f32; 2],
+pub(super) struct Cabin {
+    pub(super) z: [f32; 4],
+    pub(super) y: [f32; 2],
     /// Half width at the base and at the roof.
-    half: [f32; 2],
+    pub(super) half: [f32; 2],
 }
 
 /// Point of a quad given as bottom left, bottom right, top right, top left.
@@ -46,7 +46,7 @@ impl Cabin {
     }
 
     /// Walls and roof; `glass` is `None` when the windows are gone.
-    fn build(&self, b: &mut MeshBuilder, paint: Rgb, roof: Rgb, glass: Option<Rgb>, pillars: &[[f32; 2]]) {
+    pub(super) fn build(&self, b: &mut MeshBuilder, paint: Rgb, roof: Rgb, glass: Option<Rgb>, pillars: &[[f32; 2]]) {
         let pane = glass.unwrap_or([0.006; 3]);
         let (l, r) = (self.side(-1.0), self.side(1.0));
         let front = [l[1], r[1], r[2], l[2]];
@@ -73,7 +73,7 @@ impl Cabin {
 }
 
 /// Wheel with its dark arch, on the side `s`; `x` is the outer face.
-fn wheel(b: &mut MeshBuilder, s: f32, x: f32, z: f32, r: f32, w: f32, hub: Rgb) {
+pub(super) fn wheel(b: &mut MeshBuilder, s: f32, x: f32, z: f32, r: f32, w: f32, hub: Rgb) {
     let at = |d: f32| v3(s * (x + d), r, z);
     b.mat(MAT_PLAIN);
     b.cyl(at(-w), at(-w * 0.12), r, r, 18, RUBBER);
@@ -87,7 +87,7 @@ fn wheel(b: &mut MeshBuilder, s: f32, x: f32, z: f32, r: f32, w: f32, hub: Rgb) 
     }
 }
 
-fn arch(b: &mut MeshBuilder, s: f32, x: f32, y: f32, z: f32, r: f32) {
+pub(super) fn arch(b: &mut MeshBuilder, s: f32, x: f32, y: f32, z: f32, r: f32) {
     b.mat(MAT_PLAIN);
     for k in 0..12 {
         let p = |i: usize| {

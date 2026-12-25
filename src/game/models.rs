@@ -10,6 +10,7 @@ pub mod catalog;
 pub mod chassis;
 pub mod fleet;
 pub mod tank;
+pub mod family;
 mod food;
 mod furniture;
 mod arms;
@@ -326,6 +327,12 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::TankHull as usize => tank::hull(),
         i if i == MeshId::TankTurret as usize => tank::turret(),
         i if i == MeshId::TankRuin as usize => tank::wreck(),
+        i if i == MeshId::Hatchback as usize => family::whole(family::Kind::Hatchback),
+        i if i == MeshId::HatchbackBody as usize => family::body(family::Kind::Hatchback),
+        i if i == MeshId::Suv as usize => family::whole(family::Kind::Suv),
+        i if i == MeshId::SuvBody as usize => family::body(family::Kind::Suv),
+        i if i == MeshId::PanelVan as usize => family::whole(family::Kind::Van),
+        i if i == MeshId::PanelVanBody as usize => family::body(family::Kind::Van),
         i if i == MeshId::WheelCar as usize => chassis::car(),
         i if i == MeshId::WheelTruck as usize => chassis::truck(),
         i if i == MeshId::WheelTwin as usize => chassis::twin(),

@@ -38,8 +38,11 @@ const BRAKES: f32 = 5.0;
 const PULL: f32 = 3.4;
 
 /// What drives around, and how many of each in a hundred.
-const FLEET: [(MeshId, f32, u32); 12] = [
-    (MeshId::Saloon, 1.10, 33),
+const FLEET: [(MeshId, f32, u32); 15] = [
+    (MeshId::Saloon, 1.10, 14),
+    (MeshId::Hatchback, 1.10, 8),
+    (MeshId::Suv, 1.10, 7),
+    (MeshId::PanelVan, 1.10, 4),
     (MeshId::Cab, 1.10, 14),
     (MeshId::Pickup, 1.10, 11),
     (MeshId::PatrolCar, 1.10, 8),
@@ -287,6 +290,11 @@ impl Traffic {
     }
 
     /// Next crossing after `to`. Long vehicles look for avenues and stay away from tight right turns.
+    #[cfg(test)]
+    pub(super) fn reseed(&mut self, seed: u64) {
+        self.rng = StdRng::seed_from_u64(seed);
+    }
+
     fn choose(rng: &mut StdRng, from: Node, to: Node, long: bool) -> Node {
         // Streets that end at the border of the city are the last choice
         let goes_on = |n: &Node| *n != from && neighbours(*n).count() > 1;
@@ -347,9 +355,9 @@ impl Traffic {
         let paint = [[0.62, 0.08, 0.05], [0.13, 0.24, 0.22], [0.52, 0.53, 0.52], [0.07, 0.10, 0.26], [0.68, 0.68, 0.66], [0.36, 0.29, 0.20], [0.05, 0.05, 0.055], [0.20, 0.34, 0.52]][r.gen_range(0..8)];
         let paint = [paint[0], paint[1], paint[2], 1.0];
         let tint = match mesh {
-            MeshId::Saloon | MeshId::Pickup => paint,
+            MeshId::Saloon | MeshId::Pickup | MeshId::Hatchback | MeshId::Suv => paint,
             MeshId::Bus => [[0.16, 0.34, 0.75, 1.0], [0.85, 0.85, 0.86, 1.0], [0.70, 0.12, 0.10, 1.0], [0.10, 0.42, 0.26, 1.0]][r.gen_range(0..4)],
-            MeshId::BoxTruck => [[0.95, 0.95, 0.95, 1.0], [0.75, 0.62, 0.35, 1.0], [0.45, 0.62, 0.80, 1.0], [0.70, 0.25, 0.18, 1.0]][r.gen_range(0..4)],
+            MeshId::BoxTruck | MeshId::PanelVan => [[0.95, 0.95, 0.95, 1.0], [0.75, 0.62, 0.35, 1.0], [0.45, 0.62, 0.80, 1.0], [0.70, 0.25, 0.18, 1.0]][r.gen_range(0..4)],
             _ => [1.0; 4],
         };
         let duty = matches!(mesh, MeshId::PatrolCar | MeshId::Ambulance | MeshId::FireTruck) && r.gen_bool(0.4);

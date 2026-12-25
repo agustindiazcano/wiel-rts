@@ -40,6 +40,11 @@ const fn axle(mesh: MeshId, x: f32, z: f32, radius: f32, steers: bool) -> Axle {
 const CHROME: Rgb = [0.86, 0.86, 0.86];
 const STREET: [Axle; 2] = [axle(MeshId::WheelCar, 0.885, 1.62, 0.35, true), axle(MeshId::WheelCar, 0.885, -1.52, 0.35, false)];
 
+/// Both axles of `models/family.rs`.
+const fn pair(s: super::family::Stance) -> [Axle; 2] {
+    [axle(MeshId::WheelCar, s.x, s.z[0], s.r, true), axle(MeshId::WheelCar, s.x, s.z[1], s.r, false)]
+}
+
 const SEDAN: [Axle; 2] = [axle(MeshId::WheelCar, 0.795, 1.42, 0.36, true), axle(MeshId::WheelCar, 0.795, -1.42, 0.36, false)];
 
 macro_rules! chassis {
@@ -51,9 +56,9 @@ macro_rules! chassis {
 
 /// Every vehicle with pieces.
 #[cfg(test)]
-const WHOLE: [MeshId; 18] = {
+const WHOLE: [MeshId; 21] = {
     use MeshId::*;
-    [Saloon, Cab, PatrolCar, PoliceCruiser, Pickup, Humvee, CargoTruck, BoxTruck, SchoolBus, Motorcycle, MotorcycleBlack, Sedan, Taxi, PoliceCar, Bus, Ambulance, FireTruck, TankWreck]
+    [Saloon, Cab, PatrolCar, PoliceCruiser, Pickup, Humvee, CargoTruck, BoxTruck, SchoolBus, Motorcycle, MotorcycleBlack, Sedan, Taxi, PoliceCar, Bus, Ambulance, FireTruck, TankWreck, Hatchback, Suv, PanelVan]
 };
 
 /// The pieces of a vehicle, if it has them.
@@ -77,6 +82,9 @@ pub fn of(mesh: MeshId) -> Option<&'static Chassis> {
         Bus => chassis!(BusBody, [axle(WheelTruck, 1.33, 3.9, 0.52, true), axle(WheelTwin, 1.20, -3.9, 0.52, false)], [0.72, 0.72, 0.74]),
         Ambulance => chassis!(AmbulanceBody, [axle(WheelTruck, 0.85, 2.25, 0.42, true), axle(WheelTwin, 0.82, -1.9, 0.42, false)], CHROME),
         FireTruck => chassis!(FireTruckBody, [axle(WheelTruck, 1.28, 3.6, 0.55, true), axle(WheelTwin, 1.14, -2.4, 0.55, false), axle(WheelTwin, 1.14, -3.7, 0.55, false)], CHROME),
+        Hatchback => chassis!(HatchbackBody, pair(super::family::HATCHBACK), CHROME),
+        Suv => chassis!(SuvBody, pair(super::family::SUV), CHROME),
+        PanelVan => chassis!(PanelVanBody, pair(super::family::VAN), [0.60, 0.60, 0.60]),
         // Burnt out, it is only another model
         TankWreck => chassis!(TankRuin, [], METAL),
         _ => None,

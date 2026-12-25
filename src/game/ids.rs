@@ -570,6 +570,12 @@ pub enum MeshId {
     TankHull,
     TankTurret,
     TankRuin,
+    Hatchback,
+    HatchbackBody,
+    Suv,
+    SuvBody,
+    PanelVan,
+    PanelVanBody,
     // Models of `models/catalog.rs`, in the same order: they need no number.
     Sofa,
     BedDouble,

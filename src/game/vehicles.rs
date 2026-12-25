@@ -57,6 +57,9 @@ pub enum VehicleKind {
     Rover,
     Apc,
     Tank,
+    Hatchback,
+    Suv,
+    PanelVan,
 }
 
 /// Turret of an armored vehicle.
@@ -149,6 +152,9 @@ impl VehicleKind {
             Self::Rover => &wheels::ROVER,
             Self::Apc => &wheels::APC,
             Self::Tank => &wheels::TANK,
+            Self::Hatchback => &wheels::HATCHBACK,
+            Self::Suv => &wheels::SUV,
+            Self::PanelVan => &wheels::PANEL_VAN,
             Self::Boat => &BOAT,
             Self::Motorcycle => &wheels::MOTORCYCLE,
             Self::Car => &wheels::CAR,
