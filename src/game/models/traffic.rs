@@ -2,6 +2,7 @@
 
 use glam::{Quat, Vec3};
 
+use super::chassis::Shell;
 use super::lettering::text;
 use wiel_engine::mesh::builder::*;
 use wiel_engine::types::*;
@@ -109,8 +110,8 @@ pub enum Body {
     Burnt,
 }
 
-/// Full-size american car of the nineties.
-pub fn car(kind: Body) -> MeshData {
+/// Full-size american car of the nineties. Without its wheels it has open arches for the ones that turn.
+pub fn car(kind: Body, wheels: bool) -> MeshData {
     let mut b = MeshBuilder::new(MAT_PAINT);
     let burnt = kind == Body::Burnt;
     let police = matches!(kind, Body::Police | Body::Patrol);
@@ -124,8 +125,12 @@ pub fn car(kind: Body) -> MeshData {
     let chrome = if burnt { TRIM } else { [0.36, 0.36, 0.36] };
     let ring = |z: f32, cy: f32, hw: f32, hh: f32| rz(0.0, cy, z, hw, hh, paint).p(5.5);
     let m = b.mark();
-    b.loft(
-        &[
+    if !wheels {
+        let stations = [(-2.62, 0.78, 0.84), (-2.56, 0.88, 0.94), (-2.30, 0.93, 0.985), (-1.40, 0.955, 1.010), (0.0, 0.965, 1.000), (1.15, 0.955, 0.980), (2.15, 0.92, 0.905), (2.52, 0.88, 0.845), (2.62, 0.80, 0.76)];
+        Shell { stations: &stations, sill: 0.325, round: 0.09, arches: &[v3(-1.52, 0.36, 0.42), v3(1.62, 0.36, 0.42)], deep: 0.34, paint }.build(&mut b);
+    } else {
+        b.loft(
+            &[
             ring(-2.62, 0.66, 0.78, 0.18),
             ring(-2.56, 0.67, 0.88, 0.27),
             ring(-2.30, 0.67, 0.93, 0.32),
@@ -135,11 +140,12 @@ pub fn car(kind: Body) -> MeshData {
             ring(2.15, 0.62, 0.92, 0.29),
             ring(2.52, 0.60, 0.88, 0.25),
             ring(2.62, 0.59, 0.80, 0.17),
-        ],
-        28,
-        true,
-        true,
-    );
+            ],
+            28,
+            true,
+            true,
+        );
+    }
     if burnt {
         b.sculpt(m, |p, n| p + n * (fbm3(p * 3.1, 2) - 0.5) * 0.10);
         b.paint(m, |p, _, _| lerp_rgb([0.018, 0.016, 0.015], srgb(0.42, 0.24, 0.15), smooth(0.45, 0.70, fbm3(p * 2.3 + Vec3::splat(9.0), 3))));
@@ -155,7 +161,8 @@ pub fn car(kind: Body) -> MeshData {
 
     // Wheels, or bare rims on the ground
     for s in [-1.0f32, 1.0] {
-        for z in [-1.52f32, 1.62] {
+        for z in if wheels { &[-1.52f32, 1.62][..] } else { &[] } {
+            let z = *z;
             arch(&mut b, s, 0.968, 0.36, z, 0.42);
             if burnt {
                 b.cyl(v3(s * 0.72, 0.24, z), v3(s * 0.94, 0.24, z), 0.22, 0.22, 12, [0.05, 0.035, 0.028]);
@@ -287,12 +294,12 @@ pub fn car(kind: Body) -> MeshData {
 }
 
 /// Naked street motorcycle with its tank and fenders in `paint`.
-pub fn motorcycle(paint: Rgb) -> MeshData {
+pub fn motorcycle(paint: Rgb, wheels: bool) -> MeshData {
     const R: f32 = 0.32;
     let mut b = MeshBuilder::new(MAT_PLAIN);
     let chrome = [0.40, 0.40, 0.41];
     let axles = [v3(0.0, R, -0.70), v3(0.0, R, 0.72)];
-    for c in axles {
+    for c in axles.into_iter().filter(|_| wheels) {
         let round = |r: f32, k: usize| {
             let a = k as f32 / 28.0 * std::f32::consts::TAU;
             c + v3(0.0, a.sin(), a.cos()) * r
@@ -363,7 +370,7 @@ pub fn motorcycle(paint: Rgb) -> MeshData {
 }
 
 /// Four-seat utility truck with a hatch and a heavy machine gun on the roof.
-pub fn humvee() -> MeshData {
+pub fn humvee(wheels: bool) -> MeshData {
     let mut b = MeshBuilder::new(MAT_PAINT);
     let tan = srgb(0.64, 0.58, 0.45);
     let low = mul_rgb(tan, 0.72);
@@ -399,7 +406,9 @@ pub fn humvee() -> MeshData {
     for s in [-1.0f32, 1.0] {
         for z in [-1.62f32, 1.62] {
             arch(&mut b, s, 1.084, 0.52, z, 0.58);
-            wheel(&mut b, s, 1.12, z, 0.48, 0.32, low);
+            if wheels {
+                wheel(&mut b, s, 1.12, z, 0.48, 0.32, low);
+            }
         }
         // Doors with the X of the armor, mirrors, lamps
         for z in [-0.62f32, 0.36] {
@@ -436,7 +445,7 @@ pub fn humvee() -> MeshData {
 }
 
 /// Six-wheel army truck with a canvas top.
-pub fn cargo() -> MeshData {
+pub fn cargo(wheels: bool) -> MeshData {
     let mut b = MeshBuilder::new(MAT_CAMO);
     let olive = srgb(0.38, 0.40, 0.29);
     let low = mul_rgb(olive, 0.75);
@@ -475,9 +484,11 @@ pub fn cargo() -> MeshData {
         b.cyl(v3(s * 1.05, 1.9, 2.05), v3(s * 1.36, 2.10, 2.12), 0.016, 0.016, 5, TRIM);
         b.rbox(v3(s * 1.36, 2.08, 2.12), v3(0.20, 0.36, 0.05), 0.02, TRIM);
         // Front wheel and the double rear ones
-        wheel(&mut b, s, 1.20, 2.70, 0.56, 0.30, low);
-        for z in [-1.30f32, -2.58] {
-            wheel(&mut b, s, 1.20, z, 0.56, 0.62, low);
+        if wheels {
+            wheel(&mut b, s, 1.20, 2.70, 0.56, 0.30, low);
+            for z in [-1.30f32, -2.58] {
+                wheel(&mut b, s, 1.20, z, 0.56, 0.62, low);
+            }
         }
         b.cyl(v3(s * 0.98, 0.98, 0.15), v3(s * 0.98, 0.98, -0.55), 0.26, 0.26, 14, low);
     }
@@ -532,7 +543,7 @@ fn ends(b: &mut MeshBuilder, half: f32, front: f32, back: f32, y: f32) {
 }
 
 /// Yellow school bus with its engine in front.
-pub fn school_bus() -> MeshData {
+pub fn school_bus(wheels: bool) -> MeshData {
     let mut b = MeshBuilder::new(MAT_PAINT);
     let yellow = srgb(0.96, 0.66, 0.07);
     let black = [0.022, 0.022, 0.023];
@@ -577,7 +588,9 @@ pub fn school_bus() -> MeshData {
         b.blob(v3(s * 1.04, 2.02, 4.71), v3(0.12, 0.13, 0.06), 2.0, Quat::IDENTITY, 10, black);
         for (z, w) in [(-2.90f32, 0.52), (3.86, 0.30)] {
             arch(&mut b, s, 1.236, 0.50, z, 0.60);
-            wheel(&mut b, s, 1.20, z, 0.50, w, [0.12, 0.12, 0.12]);
+            if wheels {
+                wheel(&mut b, s, 1.20, z, 0.50, w, [0.12, 0.12, 0.12]);
+            }
         }
         // Warning lamps over the glass, front and back
         b.mat(MAT_PLAIN);
@@ -596,7 +609,7 @@ pub fn school_bus() -> MeshData {
 }
 
 /// Delivery truck: white, so that the tint paints it.
-pub fn box_truck() -> MeshData {
+pub fn box_truck(wheels: bool) -> MeshData {
     let mut b = MeshBuilder::new(MAT_PAINT);
     let white = srgb(0.90, 0.90, 0.90);
     let gray = mul_rgb(white, 0.45);
@@ -627,8 +640,10 @@ pub fn box_truck() -> MeshData {
         }
         b.quad([v3(s * 1.224, 1.24, -3.75), v3(s * 1.224, 1.24, 1.65), v3(s * 1.224, 1.42, 1.65), v3(s * 1.224, 1.42, -3.75)], [0.03, 0.05, 0.12], v3(s, 0.0, 0.0));
         text(&mut b, "HARBOR FREIGHT LINES", v3(s * 1.232, 2.15, -1.05), v3(0.0, 0.0, -s), Vec3::Y, 0.24, [0.03, 0.05, 0.12]);
-        wheel(&mut b, s, 1.12, 2.86, 0.48, 0.28, gray);
-        wheel(&mut b, s, 1.14, -2.35, 0.48, 0.56, gray);
+        if wheels {
+            wheel(&mut b, s, 1.12, 2.86, 0.48, 0.28, gray);
+            wheel(&mut b, s, 1.14, -2.35, 0.48, 0.56, gray);
+        }
     }
     for k in 0..8 {
         b.bx(v3(0.0, 1.10 + k as f32 * 0.25, -3.905), v3(2.12, 0.225, 0.02), mul_rgb(white, 0.75));
@@ -643,7 +658,7 @@ mod tests {
 
     #[test]
     fn vehicles_match_their_declared_size() {
-        for (mesh, size) in [(car(Body::Cab), CAR), (car(Body::Saloon), CAR), (humvee(), HUMVEE), (cargo(), CARGO), (box_truck(), CARGO), (school_bus(), SCHOOL), (car(Body::Patrol), CAR)] {
+        for (mesh, size) in [(car(Body::Cab, true), CAR), (car(Body::Saloon, true), CAR), (humvee(true), HUMVEE), (cargo(true), CARGO), (box_truck(true), CARGO), (school_bus(true), SCHOOL), (car(Body::Patrol, true), CAR)] {
             let hi = mesh.vertices.iter().fold(Vec3::splat(f32::MIN), |m, v| m.max(Vec3::from_array(v.position)));
             let lo = mesh.vertices.iter().fold(Vec3::splat(f32::MAX), |m, v| m.min(Vec3::from_array(v.position)));
             let d = hi - lo;

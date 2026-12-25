@@ -1,0 +1,29 @@
+# Vehicles in pieces (models/chassis.rs), in the lab and with an empty folder of maps, in both modes:
+# wiel_rts --headless --size 1600x800 --maps sandbox/out/maps --script sandbox/vehicles_tour.txt --exit-after-script
+map lab
+gfx photoreal
+tod day
+hud off
+god on
+tp 40 -10
+editor on
+editor add saloon -6 -12 0.7
+editor add cab -2.6 -12 0.7
+editor add pickup 0.8 -12 0.7
+editor add humvee 4.4 -12 0.7
+editor add cargo_truck 9 -12 0.7
+editor off
+cam pose 1 3.0 -3.5 1 0.6 -13
+frames 10
+screenshot sandbox/out/vehicles_01_street.png
+cam pose -4.4 1.1 -7.6 -5.6 0.6 -11
+frames 5
+screenshot sandbox/out/vehicles_02_wheel.png
+cam pose 6.2 1.3 -7.4 4.6 0.7 -11
+frames 5
+screenshot sandbox/out/vehicles_03_humvee.png
+gfx toaster
+cam pose 1 3.0 -3.5 1 0.6 -13
+frames 10
+screenshot sandbox/out/vehicles_04_toaster.png
+quit

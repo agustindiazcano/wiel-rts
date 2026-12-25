@@ -2,6 +2,7 @@
 //! street, and how they drive themselves along the paths of the soldiers.
 
 use super::*;
+use crate::game::models::chassis::{self, Motion};
 use crate::game::world::Spot;
 use wiel_engine::math::Aabb;
 
@@ -219,6 +220,7 @@ impl Vehicle {
             }
         }
         self.vel = Vec3::new(ahead.x, 0.0, ahead.y) * along;
+        self.spin = chassis::rolled(self.look.0, self.look.1, self.spin, far);
 
         let ground = |z: f32| terrain_height(at.x + ahead.x * z, at.y + ahead.y * z);
         let (rear, nose) = (ground(back * 0.6), ground(front * 0.6));
@@ -379,7 +381,8 @@ impl Vehicle {
         let (mesh, scale, tint) = self.look;
         let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), self.rotation(), self.pos);
         let (height, _) = self.spec().pick;
-        renderer.submit(mesh, InstanceRaw::new(m, tint), self.pos + Vec3::Y * height, self.spec().body.2 + 1.3);
+        let motion = Motion { roll: self.spin, steer: self.steer };
+        chassis::draw(renderer, mesh, &m, tint, self.pos + Vec3::Y * height, self.spec().body.2 + 1.3, motion, false);
         if !self.braking {
             return;
         }
@@ -573,6 +576,7 @@ mod tests {
             let mut run = |cars: &mut Vehicles, steps: usize, c: Controls| (0..steps).for_each(|_| cars.update(DT, c, &world, &mut squad, &mut fx));
             run(&mut cars, 90, Controls { forward: 1.0, ..Default::default() });
             let car = cars.list[v];
+            assert!(car.spin != Vehicle::new(car.kind, Vec2::ZERO, 0.0).spin || chassis::of(mesh).is_none(), "the wheels of {} do not turn", car.name());
             assert!(car.pos.z > 2.0 && car.pos.x.abs() < 0.1 && car.speed() > 3.0, "{} did not start: {}", car.name(), car.pos);
             run(&mut cars, 30, Controls { turn: 1.0, ..Default::default() });
             assert!(cars.list[v].yaw > 0.05, "{} did not turn left", car.name());

@@ -17,6 +17,7 @@ use inside::{Inside, Site};
 use crate::game::vehicles::{Parked, VehicleKind};
 use crate::game::ids::{MapId, MeshId};
 use crate::game::models::bigcity::{district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, RING, WALK, WATER_Y};
+use crate::game::models::chassis::{self, Motion};
 use crate::game::models::checkpoint::BARRIER_LEN;
 use crate::game::models::city_meshes::{self, MODELS};
 use crate::game::models::traffic::{CAR, CARGO};
@@ -1167,6 +1168,9 @@ impl City {
                     let mut inst = p.inst;
                     inst.scale_local_y(k);
                     renderer.submit_static(p.mesh, inst, p.center, p.radius);
+                } else if chassis::of(p.mesh).is_some() {
+                    let m = Mat4::from_scale_rotation_translation(Vec3::splat(p.inst.max_scale()), Quat::from_rotation_y(p.yaw), p.inst.translation());
+                    chassis::draw(renderer, p.mesh, &m, p.tint, p.center, p.radius, Motion::default(), true);
                 } else {
                     renderer.submit_static(p.mesh, p.inst, p.center, p.radius);
                 }
