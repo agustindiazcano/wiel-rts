@@ -1,0 +1,14 @@
+[package]
+name = "ornamental-vegetation-study"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "ornamental-vegetation-study"
+path = "main.rs"
+
+[dependencies]
+wiel_engine = { git = "https://github.com/agustindiazcano/wiel-engine", rev = "3b2b47f750632a0d112b96b17097dae6dbab5aa0" }
+
+[workspace]
