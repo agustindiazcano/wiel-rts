@@ -421,6 +421,8 @@ impl Squad {
     #[allow(clippy::too_many_arguments)]
     fn decide(&mut self, i: usize, dt: f32, allies: &mut [Ally], leader: Leader, world: &World, zombies: &ZombieManager, nav: &Nav) {
         let mut b = allies[i].brain;
+        // Only an order keeps somebody in a place.
+        b.hold &= allies[i].order_pos.is_some();
         b.pressure = (b.pressure - dt * 0.35).max(0.0);
         b.since += dt;
         b.beat += dt;

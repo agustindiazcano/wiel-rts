@@ -539,3 +539,25 @@ fn r_turns_a_structure_without_reloading() {
     tap(&mut game, KeyCode::KeyR);
     assert!(!game.works.active && game.player.is_reloading());
 }
+
+#[test]
+fn soldiers_called_back_after_holding_take_cover_again() {
+    let mut game = camp(5);
+    game.allies.select_all();
+    game.allies.command_hold_selected();
+    game.step(0.02, 1280.0, 720.0);
+    assert!(game.allies.allies.iter().all(|a| a.brain.hold));
+    game.allies.command_follow_selected();
+    let mut covered = 0;
+    for t in 0..500 {
+        if t % 25 == 0 && game.zombies.alive_count() < 4 {
+            game.zombies.add_soldier(game.world.resolve_circle(Vec2::new((t % 7) as f32 * 2.0 - 6.0, -30.0), 0.5), Vec2::ZERO);
+        }
+        game.allies.allies.iter_mut().for_each(|a| a.hp = a.max_hp);
+        game.god_mode = true;
+        game.step(0.02, 1280.0, 720.0);
+        assert!(game.allies.allies.iter().all(|a| !a.brain.hold));
+        covered = covered.max(game.allies.allies.iter().filter(|a| a.brain.goal == Goal::Cover).count());
+    }
+    assert!(covered >= 3, "only {covered} in cover");
+}
