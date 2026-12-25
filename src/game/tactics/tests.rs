@@ -561,3 +561,22 @@ fn soldiers_called_back_after_holding_take_cover_again() {
     }
     assert!(covered >= 3, "only {covered} in cover");
 }
+
+#[test]
+fn drones_hold_their_fire_until_somebody_is_found() {
+    for stealth in [true, false] {
+        let mut game = camp(0);
+        game.spawn_drone(crate::game::drones::DroneKind::Gun);
+        game.set_stealth(stealth);
+        // It looks away from the player.
+        game.zombies.add_soldier(Vec2::new(0.0, -18.0), Vec2::new(0.0, -60.0));
+        let mut early = false;
+        for _ in 0..250 {
+            let known = game.zombies.alarmed;
+            game.god_mode = true;
+            game.step(0.02, 1280.0, 720.0);
+            early |= !known && !game.zombies.alarmed && game.ally_shots_buf.iter().next().is_some();
+        }
+        assert_eq!(early, !stealth, "stealth {stealth}");
+    }
+}

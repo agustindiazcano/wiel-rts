@@ -1491,7 +1491,9 @@ impl Game {
             self.ordnance.explosion(b.pos, fireball);
             self.detonate(b.pos, radius, damage);
         }
-        self.drones.update(dt, self.player.world_pos(), self.player.yaw, &self.zombies, &self.world, &mut self.nav, &mut self.ally_shots_buf, &mut self.effects);
+        // Unseen they hold their fire, like the squad.
+        let quiet = self.tactics.stealth && !self.zombies.alarmed;
+        self.drones.update(dt, self.player.world_pos(), self.player.yaw, quiet, &self.zombies, &self.world, &mut self.nav, &mut self.ally_shots_buf, &mut self.effects);
         self.assault.support(dt, &self.zombies, &self.world, &mut self.ally_shots_buf);
         self.update_outpost(dt);
         for i in 0..self.drones.launched.len() {
