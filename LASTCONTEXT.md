@@ -2,6 +2,12 @@
 
 > **Last updated**: 2026-12-25 (UTC)
 
+## List of missing models and plan (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
+- [docs/ASSETS.md](docs/ASSETS.md): what is missing by category, with sizes, triangle budgets and priorities, and the plan in phases. Only documentation: no model was made and no code changed.
+- The interiors are the weakest area: their furniture and goods are boxes. The proposal starts there.
+- The budgets are proposals. No frame times were measured: the captures came from a software Vulkan device.
+- Next step: the author reviews the list, and then phase 0.
+
 ## CHIMERA OUTBREAK (2026-12-25, branch `claude/determined-einstein-4cpkjb`)
 - `map chimera`: `MapId::Chimera` is 19 (the maps of the menu have no gaps, so `Custom` moved to 20), its ground profile 17 and its meshes 364 to 372.
 - Course of a game: landing (26 s, `chimera/landing.rs`), calm until somebody gets within 20 m of the heart, 4 s of tremors, then waves plus what the sacs brew, until the sacs and the heart are dead. All the numbers are constants at the top of `chimera.rs`.
