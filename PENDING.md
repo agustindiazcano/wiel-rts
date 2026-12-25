@@ -2,7 +2,12 @@
 
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
+## Graphics
+- [ ] Try the presets by hand and on a dedicated GPU. Only an Intel UHD 620 was measured.
+- [ ] Velocity of each object, for TAA and motion blur.
+
 ## Completed
+- [x] **Graphics settings** (`graphics.rs`, `Esc` → `GRAPHICS`): seven presets, thirty settings, live GPU time and a saved file. See [docs/GRAPHICS.md](docs/GRAPHICS.md).
 - [x] **Environment** (`harm.rs`, `hazards.rs`, `gore.rs`, `zombie/climb.rs`, `gadgets.rs`, map PROVING GROUND): surfaces and conditions, drums by color, torn bodies, crawling, climbing aliens, heaps of infected, C4, incendiary and gas charges, claymores and sentry guns. See [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 - [x] **Combat AI overhaul** (`dodge.rs`, `pounce.rs`, `cocoon.rs`, `squad/arsenal.rs`, `squad.rs`, `zombie.rs`, `soldier.rs`, `shaders/anim_*.wgsl`): contact cover and melee abandonment, lateral combat dodges, zig-zag approach, xenomorph climbing up to 3 m, pounce-and-pin attacks, hide-and-ambush, heavy meat-shielding, pack regrouping and pincer flanking, corpse feasting, downed-marine rescue, marine abduction and alien cocooning with hatching eggs, autonomous weapon switching/scavenging/ammo sharing, and procedural/shader combat poses. See [docs/TACTICS.md](docs/TACTICS.md) and [docs/ENEMIES.md](docs/ENEMIES.md).
 - [x] **New map editor** (`editor/ui.rs`, `panel.rs`, `pointer.rs`, `custom/dials.rs`, `custom/rules.rs`): bar and tabs, selection of several things, copy and paste, search, trying the map with `F5`, roads, structures, nests, equipment of each unit, own waves with bosses, missions, export and import.

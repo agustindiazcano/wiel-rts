@@ -3,8 +3,9 @@ use winit::keyboard::KeyCode;
 use wiel_engine::font::{draw_text, draw_text_centered, measure_width, StackText};
 use wiel_engine::input::InputState;
 use wiel_engine::renderer::Renderer;
-use wiel_engine::types::{GraphicsMode, TimeOfDay};
+use wiel_engine::types::TimeOfDay;
 use crate::game::custom::{Recipe, SLOTS};
+use crate::game::graphics::{Graphics, Level, Page};
 use crate::game::ids::MapId;
 use crate::game::senses::Tuning;
 use crate::game::CpuAssist;
@@ -214,7 +215,8 @@ pub enum MenuAction {
 pub struct PauseMenu {
     pub open: bool,
     pub selected: usize,
-    pub graphics_mode: GraphicsMode,
+    /// Settings of the image, and their page.
+    pub graphics: Graphics,
     /// Optional HD material texture pack. Off by default (uses procedural textures).
     pub hd_textures: bool,
     pub time_of_day: TimeOfDay,
@@ -253,7 +255,7 @@ impl PauseMenu {
         Self {
             open: false,
             selected: 0,
-            graphics_mode: GraphicsMode::Toaster,
+            graphics: Graphics::default(),
             hd_textures: std::env::args().any(|a| a == "--hd-textures"),
             time_of_day: TimeOfDay::Day,
             map_id: MapId::EarthOutpost,
@@ -291,7 +293,7 @@ impl PauseMenu {
             self.workshop = Self::step_back(w);
             return;
         }
-        if (self.maps.take().is_some() | self.enemies.take().is_some()) && self.open {
+        if (self.maps.take().is_some() | self.enemies.take().is_some() | self.graphics.page.take().is_some()) && self.open {
             return;
         }
         self.open = !self.open;
@@ -299,8 +301,8 @@ impl PauseMenu {
     }
 
     /// What changes when the player moves around the menu, for the click.
-    pub fn focus(&self) -> (usize, u8, bool, Option<usize>, Threat) {
-        (self.selected, self.volume, self.muted, self.maps.map(|m| m.selected).or(self.workshop.map(|w| w.selected)).or(self.enemies), self.threat)
+    pub fn focus(&self) -> (usize, u8, bool, Option<usize>, Threat, u32, Option<usize>) {
+        (self.selected, self.volume, self.muted, self.maps.map(|m| m.selected).or(self.workshop.map(|w| w.selected)).or(self.enemies), self.threat, self.graphics.changes, self.graphics.page.map(|p| p.selected))
     }
 
     /// Out of a page of the maps made here: to their list, or to the menu.
@@ -460,7 +462,8 @@ impl PauseMenu {
                 MenuAction::Resume
             }
             1 => {
-                self.graphics_mode = self.graphics_mode.toggle();
+                self.graphics.page = Some(Page::default());
+                self.warning = "";
                 MenuAction::None
             }
             TEXTURES_INDEX => {
@@ -509,9 +512,15 @@ impl PauseMenu {
     fn item_label(&self, index: usize, cpu_assist: CpuAssist) -> &'static str {
         match index {
             0 => "RESUME GAME",
-            1 => match self.graphics_mode {
-                GraphicsMode::Toaster => "GRAPHICS: TOASTER (OPTIMAL)",
-                GraphicsMode::Photoreal => "GRAPHICS: PHOTOREAL (EXPERIMENTAL)",
+            1 => match self.graphics.level() {
+                Level::Toaster => "GRAPHICS: TOASTER  (ENTER: ALL)",
+                Level::Classic => "GRAPHICS: PHOTOREAL  (ENTER: ALL)",
+                Level::Low => "GRAPHICS: LOW  (ENTER: ALL)",
+                Level::Medium => "GRAPHICS: MEDIUM  (ENTER: ALL)",
+                Level::High => "GRAPHICS: HIGH  (ENTER: ALL)",
+                Level::Ultra => "GRAPHICS: ULTRA  (ENTER: ALL)",
+                Level::Maximum => "GRAPHICS: MAXIMUM  (ENTER: ALL)",
+                Level::Custom => "GRAPHICS: CUSTOM  (ENTER: ALL)",
             },
             TEXTURES_INDEX => {
                 if self.hd_textures {
@@ -576,6 +585,10 @@ impl PauseMenu {
         if let Some(w) = self.workshop {
             return self.update_made(w, input, mouse);
         }
+        if self.graphics.page.is_some() {
+            self.graphics.update(input, mouse);
+            return MenuAction::None;
+        }
         if let Some(row) = self.enemies {
             self.update_enemies(row, input, mouse);
             return MenuAction::None;
@@ -599,7 +612,7 @@ impl PauseMenu {
             || input.is_key_just_pressed(KeyCode::KeyD);
         if left || right {
             match self.selected {
-                1 => self.graphics_mode = self.graphics_mode.toggle(),
+                1 => self.graphics.step(right),
                 TEXTURES_INDEX => self.hd_textures = !self.hd_textures,
                 ASSIST_INDEX => return MenuAction::CycleAssist { forward: right },
                 TIME_INDEX => {
@@ -641,6 +654,12 @@ impl PauseMenu {
 
     pub fn render(&self, renderer: &mut Renderer, cpu_assist: CpuAssist) {
         if !self.open {
+            return;
+        }
+
+        // This page leaves part of the scene in sight.
+        if self.graphics.page.is_some() {
+            self.graphics.render(renderer);
             return;
         }
 
@@ -827,15 +846,10 @@ impl PauseMenu {
         renderer.submit_hud_rect(PANEL_X + 0.03, 0.772, PANEL_W - 0.06, 0.003, divider);
 
         // Live hint explaining active graphics mode
-        let (mode_hint, mode_color) = match self.graphics_mode {
-            GraphicsMode::Toaster => (
-                "OPTIMAL BARE-METAL FORWARD RENDERER",
-                [0.64, 0.88, 0.44, 0.96],
-            ),
-            GraphicsMode::Photoreal => (
-                "EXPERIMENTAL PBR + PARALLAX + HDR BLOOM",
-                [0.96, 0.68, 0.28, 0.96],
-            ),
+        let (mode_hint, mode_color) = match self.graphics.level() {
+            Level::Toaster => ("OPTIMAL BARE-METAL FORWARD RENDERER", [0.64, 0.88, 0.44, 0.96]),
+            Level::Classic => ("PBR + PARALLAX + HDR BLOOM", [0.96, 0.68, 0.28, 0.96]),
+            _ => ("NEW LIGHT + OCCLUSION + REFLECTIONS", [0.96, 0.68, 0.28, 0.96]),
         };
         let (mode_hint, mode_color) = if self.enemies.is_some() { ("SENSES MATTER IN STEALTH (U) AND TO THE STALKER", [0.64, 0.88, 0.44, 0.96]) } else { (mode_hint, mode_color) };
         let mode_hint = if self.selected == SOUND_INDEX && !page && self.maps.is_none() {

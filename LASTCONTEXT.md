@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-25
 
+## Graphics settings (2026-12-25, branch `feat/ultra-graphics`, engine `v0.1.8`)
+- `graphics.rs` has the presets, the page and the file; the renderer is `Quality`, `post.rs` and `post.wgsl` in the engine. `Graphics::apply` hands them over once per frame, with how wet each map is.
+- Against `main` with the same script: EARTH and RED MESA give the same picture in TOASTER and PHOTOREAL except for a spot of 200 pixels, and the same GPU time. Costs in [docs/GRAPHICS.md](docs/GRAPHICS.md).
+- The Intel Vulkan driver crashed in 3 of 18 exits after using the advanced renderer. `leave` in `main.rs` waits for the GPU and ends the process without destroying its objects: 25 of 25 clean.
+- Headless runs now stay one frame ahead of the GPU, as with a window. Older headless benchmarks mixed the times of consecutive tests.
+- Seen in headless captures; not played by hand.
+
 ## Environment, torn bodies, gadgets and PROVING GROUND (2026-12-25, branch `feat/environment`)
 - How it works, with its numbers and limits: [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 - `Harm` (`harm.rs`) is the same for the player, `Ally` and the hostiles; `Nature` says what harms each one. New sources of damage go through it.

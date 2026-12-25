@@ -32,6 +32,7 @@ pub mod flak;
 pub mod gadgets;
 pub mod gait;
 pub mod gear;
+pub mod graphics;
 pub mod gore;
 pub mod harm;
 pub mod haul;
@@ -1196,6 +1197,9 @@ impl Game {
         if self.menu.open {
             let before = self.menu.focus();
             let action = self.menu.update(&self.input, self.screen_w, self.screen_h);
+            if self.menu.graphics.page.is_none() {
+                self.menu.graphics.save();
+            }
             if before != self.menu.focus() || action != MenuAction::None {
                 self.sound.click();
             }
@@ -1870,7 +1874,7 @@ impl Game {
         self.list_prey();
         self.guide_hostiles(dt);
         // More bodies to draw only where the graphics are for that.
-        self.zombies.keep = if self.menu.graphics_mode == GraphicsMode::Photoreal { zombie::bodies::MOST } else { zombie::bodies::FEW };
+        self.zombies.keep = if self.menu.graphics.mode() == GraphicsMode::Photoreal { zombie::bodies::MOST } else { zombie::bodies::FEW };
         self.zombies.update(dt, self.player.position, &self.prey, &self.world, &mut self.nav, &mut self.bites);
         // Sync active predator pins onto allies and the player.
         for a in &mut self.allies.allies {
@@ -2079,9 +2083,11 @@ impl Game {
             let night = self.menu.time_of_day == TimeOfDay::Night;
             self.world_changed |= city.stream(&bigcity::View { eye, focus: target, player: self.player.position, push: push + 110.0 * (1.0 - lens), lens, frustum, night });
         }
+        let rain = self.world.made.as_ref().map_or(0.0, |m| (m.plan.dial(custom::dials::Dial::Rain) * 2.0).min(0.95));
+        let mode = self.menu.graphics.apply(renderer, self.world.map_id, rain);
         self.grow_plants(eye);
         self.refresh_ground(renderer);
-        let rich = self.menu.graphics_mode == GraphicsMode::Photoreal && !self.world.plain_plants;
+        let rich = mode == GraphicsMode::Photoreal && !self.world.plain_plants;
         self.world_changed |= std::mem::replace(&mut self.drawn_rich, rich) != rich;
         if self.drawn_hd_textures != self.menu.hd_textures {
             self.drawn_hd_textures = self.menu.hd_textures;
@@ -2108,7 +2114,7 @@ impl Game {
             target,
             vp,
             frustum,
-            self.menu.graphics_mode,
+            mode,
             &look,
             self.elapsed,
             flash_pos,
@@ -4032,7 +4038,7 @@ impl Game {
     }
 
     pub fn graphics_mode(&self) -> GraphicsMode {
-        self.menu.graphics_mode
+        self.menu.graphics.mode()
     }
 
     pub fn time_of_day(&self) -> TimeOfDay {

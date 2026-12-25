@@ -29,7 +29,8 @@ use wiel_engine::gpu_timer::{PASSES, PASS_NAMES};
 use wiel_engine::renderer::{FrameTimings, Renderer, SKIP_NAMES};
 use crate::game::ballistics::Zone;
 use crate::game::soldier::Outfit;
-use wiel_engine::types::{GraphicsMode, RenderStats, TimeOfDay};
+use wiel_engine::types::{RenderStats, TimeOfDay};
+use crate::game::graphics;
 use crate::game::ids::{MapId, MeshId};
 use crate::game::player::Stance;
 use crate::game::weapons::WeaponKind;
@@ -146,7 +147,7 @@ commands (one per line, '#' comments):
   make paint GROUND [X Z ...]  |  make set NAME VALUE  |  make unit NAME X Z [YAW]  |  make info
   editor add NAME X Z [TURN] [SCALE]   place a model of the palette and select it
   editor select N | move X Z | turn RADIANS | scale K | info   change prop N
-  menu open|close | restart | quit";
+  menu open|graphics|close | restart | quit";
 
 /// One benchmarked frame, in milliseconds.
 #[derive(Copy, Clone)]
@@ -489,9 +490,18 @@ impl DebugConsole {
                 _ => println!("[console] usage: assist off|auto|on"),
             },
             "gfx" => match parts.get(1).copied() {
-                Some("toaster") => game.menu.graphics_mode = GraphicsMode::Toaster,
-                Some("photoreal") => game.menu.graphics_mode = GraphicsMode::Photoreal,
-                _ => println!("[console] usage: gfx toaster|photoreal"),
+                Some("set") => match (parts.get(2), num(3)) {
+                    (Some(key), Some(value)) if game.menu.graphics.set(key, value) => {}
+                    _ => println!("[console] usage: gfx set NAME VALUE   (names: gfx info)"),
+                },
+                Some("info") => {
+                    let (w, h) = renderer.drawn_size();
+                    println!("[console] gfx {:?} drawn={w}x{h}\n{}", game.menu.graphics.level(), game.menu.graphics.text());
+                }
+                Some(name) if graphics::Level::from_name(name).is_some_and(|l| l != graphics::Level::Custom) => {
+                    game.menu.graphics.choose(graphics::Level::from_name(name).unwrap());
+                }
+                _ => println!("[console] usage: gfx toaster|photoreal|low|medium|high|ultra|maximum | gfx set NAME VALUE | gfx info"),
             },
             "textures" => match parts.get(1).copied() {
                 Some("default" | "off" | "procedural") => game.menu.hd_textures = false,
@@ -682,7 +692,7 @@ impl DebugConsole {
                     stats.total_instances,
                     stats.culled_instances,
                     game.map_id(),
-                    game.menu.graphics_mode,
+                    game.menu.graphics.level(),
                     game.cpu_assist,
                     game.menu.time_of_day,
                     game.wave(),
@@ -1143,7 +1153,10 @@ impl DebugConsole {
                 }
             }
             "follow" => game.allies.command_follow_selected(),
-            "menu" => game.menu.open = matches!(parts.get(1).copied(), Some("open")),
+            "menu" => {
+                game.menu.open = matches!(parts.get(1).copied(), Some("open" | "graphics"));
+                game.menu.graphics.page = (parts.get(1) == Some(&"graphics")).then(Default::default);
+            }
             "editor" => editor_command(&parts[1..], game),
             "make" => make_command(&parts[1..], game),
             "lab" => {

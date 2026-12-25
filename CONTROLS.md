@@ -330,6 +330,7 @@ In first person, C4 sticks to the wall you look at. A claymore goes off by itsel
 | Open or close the menu | `Esc` |
 | Move around the menu or the shop | `W` `A` `S` `D`, arrows or mouse |
 | Choose a map | `Esc` → `SELECT MAP`: a list with all the maps. Wheel, the bar on the right or arrows to scroll it; `Esc` goes back to the menu |
+| Graphics settings | `Esc` → `GRAPHICS`: left and right change a value, hold `C` to compare with the classic PHOTOREAL. See [docs/GRAPHICS.md](docs/GRAPHICS.md) |
 | Accept or buy | `Enter`, `Space` or click |
 | Skip a cinematic | `Space` or `Enter` |
 
