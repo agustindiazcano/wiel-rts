@@ -563,7 +563,13 @@ impl Game {
                             ItemKind::Grenade => submit(MeshId::HandGrenade, at * Mat4::from_translation(Vec3::Y * 0.05), [1.0; 4]),
                             // Standing
                             ItemKind::Smoke | ItemKind::Stun => submit(if kind == ItemKind::Smoke { MeshId::SmokeGrenade } else { MeshId::StunGrenade }, at * Mat4::from_translation(Vec3::Y * 0.075) * Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2), [1.0; 4]),
-                            _ => submit(MeshId::AmmoCan, at, [1.0; 4]),
+                            ItemKind::Mag(w) => {
+                                let mesh = w.mag_mesh();
+                                // The missile is modelled around its axis.
+                                let up = if mesh == MeshId::GuidedMissile { 0.07 } else { 0.0 };
+                                submit(mesh, at * Mat4::from_translation(Vec3::Y * up), [1.0; 4]);
+                            }
+                            ItemKind::Weapon(_) => {}
                         }
                     }
                 }

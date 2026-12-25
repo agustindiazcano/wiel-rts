@@ -1,5 +1,5 @@
-# The four detailed weapons beside the simple ones that TOASTER keeps, both in PHOTOREAL light, and in first
-# person. Run with --maps and an empty folder.
+# The four detailed weapons beside the simple ones that TOASTER keeps, both in PHOTOREAL light, in first
+# person and with the magazines on the ground. Run with --maps and an empty folder.
 map earth
 tod day
 god on
@@ -68,6 +68,21 @@ frames 2
 screenshot sandbox/out/weapon_m249_toaster.png
 inspect off
 gfx photoreal
+cam tactical
+lay mag1 0.36 3.0
+lay mag2 0.71 3.0
+lay mag3 1.06 3.0
+lay mag5 1.41 3.0
+lay mag6 1.76 3.0
+lay mag7 0.36 3.4
+lay mag9 0.71 3.4
+lay mag12 1.06 3.4
+lay mag4 1.41 3.4
+lay mag8 1.76 3.4
+frames 4
+cam pose 1.05 2.0 1.0 1.05 0.05 3.2
+frames 4
+screenshot sandbox/out/weapon_magazines.png
 freeze off
 cam free
 cam fps

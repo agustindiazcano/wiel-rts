@@ -240,6 +240,22 @@ impl WeaponKind {
         }
     }
 
+    /// Its magazine, belt or rounds on the ground.
+    pub fn mag_mesh(self) -> MeshId {
+        match self {
+            Self::Pistol | Self::Colt | Self::Luger => MeshId::MagPistol,
+            Self::Smg | Self::Thompson | Self::Mp40 | Self::CarbineM1 => MeshId::MagSmg,
+            Self::AssaultRifle | Self::Bar | Self::Sniper => MeshId::MagRifle,
+            Self::M249 | Self::SmartGun | Self::Gatling | Self::Mg42 => MeshId::MagBelt,
+            Self::Shotgun | Self::TrenchGun => MeshId::MagShells,
+            Self::GrenadeLauncher => MeshId::MagGrenades,
+            Self::MissileLauncher | Self::Bazooka => MeshId::GuidedMissile,
+            Self::Revolver | Self::Garand | Self::Springfield | Self::Kar98 | Self::Kar98Scope => MeshId::MagClip,
+            Self::Plasma => MeshId::MagCell,
+            Self::Flamethrower => MeshId::MagTank,
+        }
+    }
+
     /// Height of the sight line above the grip.
     pub fn sight_height(self) -> f32 {
         match self {
