@@ -479,3 +479,23 @@ fn a_beast_closes_in_from_the_side_and_an_infected_comes_straight() {
     assert!(infected.0 < 1.5 && raptor.0 > 4.0, "infected {infected:?}, raptor {raptor:?}");
     assert!(raptor.1 < 3.0, "the raptor never arrived: {raptor:?}");
 }
+
+#[test]
+fn a_posture_from_the_player_lasts_on_the_way_to_cover() {
+    for stance in [Stance::Prone, Stance::Crouched] {
+        let mut game = camp(2);
+        game.allies.select_all();
+        game.posture_selected(stance);
+        game.order_walk(Vec2::new(7.5, 7.5), false);
+        assert!(game.allies.allies.iter().all(|a| a.brain.posted), "nobody got a place");
+        for _ in 0..100 {
+            game.step(0.02, 1280.0, 720.0);
+            assert!(game.allies.allies.iter().all(|a| a.stance == stance), "somebody left {stance:?}");
+        }
+        // A second click at once still gets them up to run.
+        game.order_walk(Vec2::new(-7.5, 7.5), false);
+        game.order_walk(Vec2::new(-7.5, 7.5), false);
+        game.step(0.02, 1280.0, 720.0);
+        assert!(game.allies.allies.iter().all(|a| a.stance == Stance::Standing));
+    }
+}

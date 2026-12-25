@@ -705,7 +705,8 @@ pub fn man_cover(allies: &mut [Ally], world: &World, goal: Vec2, threat: Vec2) -
         let run = a.run;
         a.order(spot.at, goal);
         a.run = run;
-        (a.brain.spot, a.brain.posted, a.brain.goal, a.brain.manual) = (Some(spot), true, Goal::Dash, false);
+        // The posture that the player gave them lasts on the way and behind the cover.
+        (a.brain.spot, a.brain.posted, a.brain.goal) = (Some(spot), true, Goal::Dash);
     }
     got
 }
