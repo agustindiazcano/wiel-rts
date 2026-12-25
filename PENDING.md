@@ -3,6 +3,7 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
 ## Completed
+- [x] **New map editor** (`editor/ui.rs`, `panel.rs`, `pointer.rs`, `custom/dials.rs`, `custom/rules.rs`): bar and tabs, selection of several things, copy and paste, search, trying the map with `F5`, roads, structures, nests, equipment of each unit, own waves with bosses, missions, export and import.
 - [x] **Wiel Engine v0.1.6**: window rooms (#17) and the leaves and sky of PHOTOREAL (#27), tagged on `6cfaa5a` and pinned in `Cargo.toml`.
 - [x] **Lifting and rescue** (`haul.rs`, `medevac.rs`, `allies/rescue.rs`, `world/loose.rs`, `zombie/bodies.rs`): crates, drums and bodies lifted and thrown by weight, wounded dragged or carried by the player and the squad, medical vehicles, defibrillator and adrenaline.
 - [x] **Tactics** (`cover.rs`, `senses.rs`, `squad.rs`, `tactics.rs`): cover from the objects of the map, sight and hearing by unit and weapon, stealth (`U`), squad AI with turns to move and radio, and postures that raise precision and damage. See [docs/TACTICS.md](docs/TACTICS.md).
@@ -147,7 +148,8 @@
 - [ ] 🟢 **Unstable test**: `a_soldier_pushes_away_whoever_comes_close` fails at random every so often (28 of 300 runs; 26 of 300 before the vehicles).
 - [ ] 🔴 **WALL STREET to the author's taste**: try by hand the difficulty, light and route of the hordes.
 - [ ] 🟢 **WALL STREET**: the mounted machine guns, the armored vehicles and the Humvees are scenery; nobody operates them.
-- [ ] 🔴 **Editor to the author's taste**: try by hand the turning and scaling speed, controls and palette models.
+- [ ] 🔴 **Editor to the author's taste**: try by hand the new panel, the mouse and the keys. It was only tried with tests and captures.
+- [ ] 🟢 **Editor, compared with zombie-horde-survivors**: several players, locks and links of doors, physical parameters of floating things and fog with a height are missing.
 - [ ] 🔴 **PHYSICS LAB to the author's taste**: try by hand the keys, force of explosions and bullets, and compare with and without sleep (`I`).
 - [ ] 🔴 **WATER LAB to the author's taste**: try by hand the waves, force of the whirlpool and explosions in the water.
 - [ ] 🟢 **The author's formulas in WATER LAB**: still missing are the parallax of the small waves, the neon orbs, the flat mirror and the ice of their demo.

@@ -279,39 +279,45 @@ There are no new keys. The colonists and the marines land, and nothing attacks u
 
 ## Map editor (`Esc` → `MAP EDITOR`)
 
-It does not work on BIG CITY, RED MESA or TERRAFORMATION.
+It does not work on BIG CITY, RED MESA or TERRAFORMATION. The bar at the top has the menu, `PLAY`, `NEW`, `OPEN`, `SAVE`, `EXPORT`, `IMPORT` and what can be done with the selection; the panel on the right has a tab for each thing to edit. The line at the bottom says what the mouse does at each moment.
 | Action | Control |
 |---|---|
-| Select an object / move it | Click / drag |
-| Place an object | Click on the bottom bar and click on the map (right click drops it) |
-| Next page of models | `Tab` |
-| Turn | `Q` / `E` |
-| Enlarge / shrink | `+` / `-` |
+| Change tab | `1` to `5`, `Tab` |
+| Try the map / come back to the editor | `F5` |
+| Select / add to the selection | Click / `Shift` + click |
+| Select several | Drag a box on the ground |
+| Select everything | `Ctrl` + `A` |
+| Move | Drag |
+| Place | Click on the panel and click on the map, as many times as you want |
+| Drop the tool, release the selection, menu | Right click or `Esc`, one step each time |
+| Turn 45 degrees / the other way | `R` / `Shift` + `R` |
+| Turn freely | `Q` / `E`, or `R` held and right drag |
+| Enlarge / shrink (an object or the brush) | `+` / `-` |
+| Snap to half a meter | `G` |
+| Look at the selection | `F` |
+| Copy, paste, duplicate | `Ctrl` + `C`, `V`, `D` |
 | Delete | `Del` or `Backspace` |
-| Copy | `Ctrl` + `D` |
-| Undo / redo | `Ctrl` + `Z` / `Ctrl` + `Y` |
-| Save | `Ctrl` + `S` |
-| Camera | `W` `A` `S` `D`, wheel and middle button |
+| Undo / redo | `Ctrl` + `Z` / `Ctrl` + `Y` or `Ctrl` + `Shift` + `Z` |
+| New, open, save | `Ctrl` + `N`, `O`, `S` |
+| Camera | Right drag turns, middle drag or `W` `A` `S` `D` moves, wheel zooms |
 
 ## Your own maps (`Esc` → `MY MAPS`)
 
-There are eight places. An empty one asks for size, terrain, ground and variant (`Left`/`Right` change them) and opens the editor on the new map. A saved one offers `PLAY`, `EDIT` and `START OVER WITH A NEW MAP`, which keeps the previous file as `.bak`.
+There are eight places. An empty one asks for size, terrain, ground and variant (`Left`/`Right` change them) and opens the editor on the new map. A saved one offers `PLAY`, `EDIT` and `START OVER WITH A NEW MAP`, which keeps the previous file as `.bak`. `NEW` and `OPEN` do the same without leaving the editor. The box at the top is the name of the map.
 
-On these maps the editor also has tabs above the bar: `TERRAIN`, `WATER`, `TEXTURE`, `SKY`, `LIGHT`, `WEATHER`, `UNITS` and `FX`.
-| Action | Control |
+| Tab | What it has |
 |---|---|
-| Raise, lower, smooth, level or roughen the ground | `TERRAIN`: choose a tool, hold the click and drag |
-| Lakes, rivers and dry land | `WATER`: hold the click and drag |
-| Sea | `WATER` → `SEA`: a click makes sea from there to the closest side of the map |
-| Raise or lower all the water | `WATER` → `WATER UP` / `WATER DOWN` |
-| Paint the ground / the whole map | `TEXTURE`: drag / `F` |
-| Size / strength of the brush | `+` `-` / `Shift` with `+` `-` |
-| Change a setting (sky, light, weather, season, wind, waves...) | Click on it; right click goes back |
-| Place a unit, a fire or a lamp | Click on the bar and click on the map |
-| Move, turn or delete a unit | Drag, `Q` / `E`, `Del` |
-| Drop the tool | Right click on the map |
+| `OBJECTS` | Structures that work (walls, gates, turrets, mines, barracks...), items to pick up, fire, smoke, lamps and every model, with a search |
+| `UNITS` | Where you start, your squad, vehicles, enemies, nests that keep sending enemies, entries of the waves and spots to reach. With a unit selected: health, weapon, magazines, grenades and medkits |
+| `TERRAIN` | Relief, textures, roads, lakes, rivers, sea, water level, waves and whirlpools. `F` paints the whole map |
+| `SKY` | Weather in one click, time of day and how fast it goes by, sun, moon, light, clouds, fog, rain, snow, sand, ash, leaves, wind, lightning and season |
+| `RULES` | Survival or mission, difficulty, building, text at the start, waves with their own mix of enemies, bosses and goals |
 
-In `UNITS`, `YOU START` is where you begin (one per map: placing it again moves it) and `WAVE ENTRY` where the waves come from. Without entries they come from any place that can reach you; without a squad you get four soldiers.
+Sliders are dragged. In the rows with arrows, the left half goes back and the right half goes on.
+
+`EXPORT` leaves a copy in `maps/shared`, to send it to somebody; `IMPORT` lists what is in that folder and opens it in a free place.
+
+`YOU START` is one per map: placing it again moves it. Without `WAVE ENTRY` the waves come from any place that can reach you; without a squad you get four soldiers.
 
 ## Labs (`Esc` → `LABS`)
 | Key | PHYSICS LAB | WATER LAB |

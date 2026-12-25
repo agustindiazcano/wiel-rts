@@ -2,6 +2,16 @@
 
 > **Last updated**: 2026-12-25
 
+## New map editor (2026-12-25, branch `feat/map-editor-ui`)
+- Modelled on the editor of `zombie-horde-survivors`: bar at the top and a panel with five tabs. `editor/panel.rs` lists the widgets of each tab once and both the drawing and the mouse use that list, so a new option is one line there.
+- Continuous settings are `Dial` (`custom/dials.rs`) and lists are `Set`. `dials::from_old` reads the names of the maps saved before.
+- `custom/rules.rs` has the waves of a made map: their size and rhythm, the own mix of enemies and the bosses. `workshop.rs` has the mission and its goals.
+- Structures of a made map are those of `build.rs` (`Works`), already finished. Who comes out of a nest of the editor has the home `STRAY` in `zombie.rs`.
+- `F5` plays a map without saving it and comes back to the editor as it was (`Game::try_map`, `end_trial`).
+- Differences with the reference are in `PENDING.md`.
+- Seen in headless captures (`sandbox/editor_ui_tour.txt`). Not tried by hand.
+- One headless run on the UHD 620 (`iter`, 1280x720, 6 s each, same view): 9.8 ms per frame playing, 9.8 with the editor open, 12.2 with the RULES tab and 12.1 with fog. There were stalls of 0.2 to 0.7 s in all four, also without the editor, so the differences are not reliable. Measure in a window with `--release`.
+
 ## Weapons and the tank of OMAHA BEACH (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
 - Phase 5 of [docs/ASSETS.md](docs/ASSETS.md), without the attachments. `models/firearms.rs` has the pistol, SMG, rifle and M249 for PHOTOREAL; `weapons::Detail` picks the model. TOASTER draws the previous ones. A test compares both: muzzle, support hand and outline.
 - Each magazine on the ground has its model (`WeaponKind::mag_mesh`), the same in both modes.
