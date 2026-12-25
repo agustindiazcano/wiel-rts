@@ -11,6 +11,7 @@ use wiel_engine::font::{draw_text_centered, measure_width};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 
+use crate::game::allies::rescue::RUSH;
 use crate::game::allies::{Ally, Role, Vital};
 use crate::game::ids::{MapId, MeshId};
 use crate::game::items::{Food, Item, ItemKind, Pack, Spot, CAN_FILLS, CAN_LITERS, CARRY};
@@ -176,7 +177,7 @@ fn supplies(k: usize, of_1944: bool) -> [Option<ItemKind>; 4] {
         3 => [Some(Grenade), Some(Grenade), None, None],
         4 => armed(arms[1]),
         5 => [Some(JerryCan), Some(Ration), Some(Food(F::Apple)), None],
-        6 => [Some(Ration), Some(Bandage), Some(Bandage), Some(Food(F::Can))],
+        6 => [Some(Ration), Some(Bandage), Some(Adrenaline), Some(Food(F::Can))],
         7 => armed(arms[2]),
         _ => [Some(Medkit), Some(ItemKind::mag_of(if of_1944 { W::Garand } else { W::AssaultRifle })), None, None],
     }
@@ -215,7 +216,7 @@ impl Game {
                 self.loot.push(a.feet(), ally_name(a), true, pack);
             }
         }
-        if self.input.is_key_just_pressed(KeyCode::KeyH) && self.can_pick_up() {
+        if self.input.is_key_just_pressed(KeyCode::KeyH) && self.can_pick_up() && self.patient_at_hand().is_none() {
             self.pick_up();
         }
         if self.player.dry {
@@ -435,6 +436,7 @@ impl Game {
             ItemKind::JerryCan => return self.refuel(who, k),
             ItemKind::Mag(_) => return Err("RELOAD TO USE IT"),
             ItemKind::Grenade => return Err("G THROWS IT"),
+            ItemKind::Defibrillator => return Err("HOLD H BY SOMEBODY WITHOUT PULSE"),
             _ => {}
         }
         let (heal, rest) = item.kind.relief().ok_or("NOT NEEDED NOW")?;
@@ -445,6 +447,12 @@ impl Game {
         };
         let useful = match who {
             Side::Player if !self.player.alive => false,
+            Side::Player if item.kind == ItemKind::Adrenaline => {
+                let p = &mut self.player;
+                (p.stamina, p.hp, p.rush) = (p.max_stamina, (p.hp + heal).min(p.max_hp), RUSH);
+                true
+            }
+            Side::Ally(i) if item.kind == ItemKind::Adrenaline => self.allies.allies[i].jab(),
             Side::Player => {
                 let p = &mut self.player;
                 let tired = rest > 0.0 && p.stamina < p.max_stamina - 1.0;
@@ -530,9 +538,12 @@ impl Game {
                         let (n, z) = if kind == ItemKind::JerryCan { (&mut cans, -0.62) } else { let row = small / 3; (&mut small, -0.02 - row as f32 * 0.28) };
                         let at = Mat4::from_translation(Vec3::new(-0.36 + (*n % 3) as f32 * 0.36, 0.0, z)) * Mat4::from_rotation_y(*n as f32 * 0.5);
                         *n += 1;
+                        let boxed = |size: Vec3| at * Mat4::from_translation(Vec3::Y * size.y * 0.5) * Mat4::from_scale(size);
                         match kind {
                             ItemKind::JerryCan => submit(MeshId::JerryCan, at, [1.0; 4]),
                             ItemKind::Medkit => submit(MeshId::MedCase, at, [1.0; 4]),
+                            ItemKind::Defibrillator => submit(MeshId::Box, boxed(Vec3::new(0.30, 0.14, 0.24)), [0.80, 0.36, 0.08, 1.0]),
+                            ItemKind::Adrenaline => submit(MeshId::Box, boxed(Vec3::new(0.05, 0.04, 0.15)), [0.88, 0.74, 0.16, 1.0]),
                             ItemKind::Bandage => submit(MeshId::BandageRoll, at, [1.0; 4]),
                             ItemKind::Ration => submit(MeshId::FieldRation, at, [1.0; 4]),
                             ItemKind::Food(f) => match f {

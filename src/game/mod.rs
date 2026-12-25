@@ -23,6 +23,7 @@ pub mod effects;
 pub mod fauna;
 pub mod flak;
 pub mod gear;
+pub mod haul;
 mod highrise;
 pub mod hud;
 pub mod ids;
@@ -33,6 +34,7 @@ pub mod jets;
 pub mod lab;
 pub mod lighting;
 pub mod loot;
+pub mod medevac;
 pub mod menu;
 pub mod models;
 pub mod munitions;
@@ -163,6 +165,9 @@ pub struct Game {
     pub bag: bag::Bag,
     pub loot: loot::Loot,
     pub munitions: Munitions,
+    /// What the player has in its hands.
+    pub haul: haul::Haul,
+    pub medevac: medevac::Medevac,
     /// Distance the player chose for the third-person camera, and the last one `rein_camera` set.
     zoom: f32,
     /// Point over the vehicle that the camera follows behind it.
@@ -323,6 +328,8 @@ impl Game {
             bag: bag::Bag::default(),
             loot: loot::Loot::default(),
             munitions: Munitions::default(),
+            haul: Default::default(),
+            medevac: Default::default(),
             zoom: 22.0,
             chase: Vec3::ZERO,
             looked: f32::MAX,
@@ -700,6 +707,7 @@ impl Game {
             // The editor works on the map as it was made.
             self.leave_vehicle();
             self.vehicles.list.retain(|v| !v.kind.rolls());
+            self.haul = Default::default();
             self.world.put_back();
             self.world_changed = true;
             self.editor.active = true;
@@ -816,7 +824,11 @@ impl Game {
         self.gear = Gear::default();
         self.loot.reset();
         self.close_bag();
+        let moved = std::mem::take(&mut self.haul).moved;
         self.world.put_back();
+        if moved {
+            self.nav.rebuild(&self.world);
+        }
         self.jets.reset(self.world.map_id);
         self.ordnance.clear();
         self.munitions.clear();
@@ -1337,6 +1349,11 @@ impl Game {
             self.input.left_just_pressed = false;
         }
 
+        if self.update_haul(dt, !rts_consumed_fire && !watching) {
+            self.input.left_down = false;
+            self.input.left_just_pressed = false;
+        }
+
         self.update_lab(dt);
         self.visit_buildings(dt);
         if !self.use_passage() && !self.update_wheels() {
@@ -1363,6 +1380,7 @@ impl Game {
         let shot = if self.vehicles.driving.is_some() || self.cabin.is_some() { None } else { self.player.update(dt, &self.input, &self.camera, &self.world, aim, drive) };
         self.input.left_down = saved_left.0;
         self.input.left_just_pressed = saved_left.1;
+        self.bring_body();
 
         if !was_dashing && self.player.dash_timer > 0.0 {
             self.effects
@@ -1452,6 +1470,7 @@ impl Game {
                 self.player.load = infection::cared(self.player.load, dt);
             }
         }
+        self.update_medevac(dt);
         for i in 0..self.allies.strikes.len() {
             let (from, dir) = self.allies.strikes[i];
             self.strike(from, dir, MELEE_REACH, ALLY_MELEE_DAMAGE);
@@ -1501,6 +1520,7 @@ impl Game {
             self.player.add_reward(100, 50);
             self.player.inventory.add_grenades(1, Player::MAX_GRENADES);
             self.player.inventory.resupply(2);
+            self.allies.restock();
         }
         self.storm.on_wave(self.zombies.wave);
         self.storm.update(dt, false, self.player.position, &mut self.camera);
@@ -1545,6 +1565,8 @@ impl Game {
     fn update_hostiles(&mut self, dt: f32) {
         self.list_prey();
         self.guide_hostiles(dt);
+        // More bodies to draw only where the graphics are for that.
+        self.zombies.keep = if self.menu.graphics_mode == GraphicsMode::Photoreal { zombie::bodies::MOST } else { zombie::bodies::FEW };
         self.zombies.update(dt, self.player.position, &self.prey, &self.world, &mut self.nav, &mut self.bites);
         for i in 0..self.zombies.shots.len() {
             let s = self.zombies.shots[i];
@@ -1748,6 +1770,7 @@ impl Game {
         self.zombies.render(renderer, &self.world);
         self.allies.render(renderer, &self.world);
         self.render_loot(renderer);
+        self.render_haul(renderer);
         self.drones.render(renderer);
         self.civilians.render(renderer);
         self.render_chimera(renderer);
@@ -1814,6 +1837,8 @@ impl Game {
                 self.render_voyage_hud(renderer);
                 self.render_gear_hud(renderer);
                 self.render_loot_hud(renderer);
+                self.render_haul_hud(renderer);
+                self.render_medevac_hud(renderer);
             }
             if !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 self.editor.render_note(renderer);
@@ -2369,7 +2394,8 @@ impl Game {
             let near = |a: &allies::Ally| a.pos.distance_squared(center);
             let list = &mut self.allies.allies;
             let Some(i) = (0..list.len()).filter(|&i| list[i].selected && list[i].is_up() && list[i].seat.is_none() && list[i].climbing.is_none() && list[i].boarding.is_none()).min_by(|&a, &b| near(&list[a]).total_cmp(&near(&list[b]))) else { return };
-            self.player.trade_places(&mut list[i]);
+            self.set_down();
+            self.player.trade_places(&mut self.allies.allies[i]);
         }
         self.allies.split_group();
         self.player_order = None;
@@ -2539,7 +2565,7 @@ impl Game {
     /// Blows and hand grenades of the player. With soldiers selected F and G are orders to them.
     fn update_close_combat(&mut self, aim: Option<Vec3>) {
         let at = self.player.position;
-        if self.vehicles.driving.is_some() || self.cabin.is_some() {
+        if self.vehicles.driving.is_some() || self.cabin.is_some() || self.player.hands_full() {
             return;
         }
         let squad = self.allies.selected_count() > 0;
@@ -3005,8 +3031,11 @@ impl Game {
             self.order_roof(target, lead);
         } else if ordered && !boarded && (lead || troops) {
             if let Some(g) = self.order_target() {
+                let rescue = troops && self.order_rescue_at(g);
                 let g = self.world.resolve_circle(g, 0.5);
-                self.order_walk(g, lead);
+                if !rescue {
+                    self.order_walk(g, lead);
+                }
                 self.order_marker = Vec3::new(g.x, terrain_height(g.x, g.y), g.y);
                 self.order_marker_timer = 1.0;
             }

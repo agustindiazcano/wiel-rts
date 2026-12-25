@@ -459,6 +459,8 @@ fn describe(i: &Item, out: &mut StackText<128>) -> std::fmt::Result {
         }
         ItemKind::Bandage => out.write_str("HEALS 25 AND CLEANS A BITE"),
         ItemKind::Medkit => out.write_str("HEALS 70, RAISES THE WOUNDED, FIGHTS INFECTION"),
+        ItemKind::Defibrillator => out.write_str("HOLD H BY A WOUNDED WITHOUT PULSE"),
+        ItemKind::Adrenaline => out.write_str("HOLD H BY A WOUNDED: RAISES THEM   USED: SPEED FOR A WHILE"),
         ItemKind::Ration => out.write_str("RECOVERS THE STAMINA AND HEALS 10"),
     }
 }
@@ -507,6 +509,8 @@ fn drawing(kind: ItemKind) -> (Strokes, [f32; 3]) {
         ItemKind::Grenade => (&[[0.32, 0.36, 0.36, 0.44, 1.0], [0.38, 0.30, 0.24, 0.56, 1.0], [0.42, 0.16, 0.16, 0.14, 1.6], [0.56, 0.18, 0.10, 0.34, 1.6]], [0.32, 0.42, 0.24]),
         ItemKind::Bandage => (&[[0.18, 0.30, 0.64, 0.40, 1.0], [0.44, 0.36, 0.12, 0.28, 0.0], [0.36, 0.44, 0.28, 0.12, 0.0]], [0.88, 0.86, 0.78]),
         ItemKind::Medkit => (&[[0.12, 0.26, 0.76, 0.56, 1.0], [0.38, 0.17, 0.24, 0.09, 0.6], [0.44, 0.36, 0.12, 0.36, 0.0], [0.32, 0.48, 0.36, 0.12, 0.0]], [0.88, 0.88, 0.84]),
+        ItemKind::Defibrillator => (&[[0.12, 0.24, 0.76, 0.60, 1.0], [0.38, 0.15, 0.24, 0.09, 0.6], [0.20, 0.34, 0.60, 0.20, 0.25], [0.28, 0.43, 0.14, 0.03, 2.4], [0.42, 0.37, 0.05, 0.14, 2.4], [0.47, 0.43, 0.25, 0.03, 2.4], [0.20, 0.62, 0.18, 0.14, 1.8], [0.62, 0.62, 0.18, 0.14, 1.8]], [0.78, 0.40, 0.10]),
+        ItemKind::Adrenaline => (&[[0.40, 0.22, 0.20, 0.48, 1.0], [0.32, 0.16, 0.36, 0.06, 0.6], [0.44, 0.34, 0.12, 0.28, 1.6], [0.48, 0.70, 0.04, 0.20, 1.8]], [0.86, 0.72, 0.18]),
         ItemKind::Ration => (&[[0.16, 0.26, 0.68, 0.48, 1.0], [0.16, 0.44, 0.68, 0.10, 1.6]], [0.46, 0.37, 0.22]),
         ItemKind::Food(f) => match f {
             Food::Can => (&[[0.28, 0.16, 0.44, 0.68, 1.0], [0.28, 0.36, 0.44, 0.26, 2.2], [0.26, 0.13, 0.48, 0.05, 1.6], [0.26, 0.82, 0.48, 0.05, 1.6]], [0.62, 0.17, 0.13]),

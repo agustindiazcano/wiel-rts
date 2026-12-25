@@ -23,6 +23,10 @@ pub enum ItemKind {
     Grenade,
     Bandage,
     Medkit,
+    /// Starts a heart again. It is not used up.
+    Defibrillator,
+    /// Raises a wounded, or gives a while of speed.
+    Adrenaline,
     Ration,
     Food(Food),
     JerryCan,
@@ -91,11 +95,11 @@ impl ItemKind {
                 GrenadeLauncher => (2, 1),
                 _ => (1, 1),
             },
-            Self::Medkit => (2, 2),
+            Self::Medkit | Self::Defibrillator => (2, 2),
             Self::Food(Food::Water) => (1, 2),
             Self::Food(Food::Bread) => (2, 1),
             Self::JerryCan => (2, 3),
-            Self::Grenade | Self::Bandage | Self::Ration | Self::Food(_) => (1, 1),
+            Self::Grenade | Self::Bandage | Self::Ration | Self::Adrenaline | Self::Food(_) => (1, 1),
         }
     }
 
@@ -133,6 +137,8 @@ impl ItemKind {
             Self::Grenade => (0.4, 0.0),
             Self::Bandage => (0.1, 0.0),
             Self::Medkit => (1.5, 0.0),
+            Self::Defibrillator => (3.0, 0.0),
+            Self::Adrenaline => (0.1, 0.0),
             Self::Ration => (0.5, 0.0),
             Self::Food(f) => (
                 match f {
@@ -179,6 +185,8 @@ impl ItemKind {
             },
             Self::Grenade => "HAND GRENADE",
             Self::Bandage => "BANDAGE",
+            Self::Defibrillator => "DEFIBRILLATOR",
+            Self::Adrenaline => "ADRENALINE",
             Self::Medkit => "MEDKIT",
             Self::Ration => "RATION",
             Self::Food(f) => match f {
@@ -198,6 +206,7 @@ impl ItemKind {
             Self::Bandage => (25.0, 0.0),
             Self::Medkit => (70.0, 0.0),
             Self::Ration => (10.0, 1.0),
+            Self::Adrenaline => (15.0, 1.0),
             Self::Food(f) => match f {
                 Food::Can => (8.0, 0.6),
                 Food::Water => (2.0, 1.0),

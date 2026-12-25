@@ -17,7 +17,7 @@ use winit::keyboard::KeyCode;
 
 use wiel_engine::audio::write_wav;
 use crate::game::world::bigcity::Loading;
-use crate::game::allies::Role;
+use crate::game::allies::{Role, Vital};
 use crate::game::drones::DroneKind;
 use crate::game::items::{Food, Item, ItemKind};
 use crate::game::loot::Side;
@@ -97,7 +97,7 @@ commands (one per line, '#' comments):
   tactics                      what every soldier is doing, who found them, and the radio
   soldiers N DIST              N riflemen of the enemy in front of the player
   bag on|off|info | bag at left|right N   inventory screen; puts the mouse over item N of a grid
-  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage ration tin water bread apple bananas grenade can, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
+  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage defibrillator adrenaline ration tin water bread apple bananas grenade can, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
   traffic N|off | crowd N|off  cars and people of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
@@ -109,10 +109,12 @@ commands (one per line, '#' comments):
   look YAW PITCH               first-person view direction (radians)
   aim N head|torso|legs        point the view or the cursor at live hostile N
   sights on|off | fire on|off  hold the right / left mouse button
-  key NAME on|off              hold a key (w a s d space shift ctrl c v g h i r f j m u q e x z tab esc enter delete plus minus)
+  key NAME on|off              hold a key (w a s d space shift ctrl c v g h i r f j m u q e x y z tab esc enter delete plus minus)
   allies N [ROLE]              hire N soldiers: rifle|smg|gunner|medic, or one of each in turn
   mouse X Y [left|right]       move the cursor (0..1) and hold a button
-  wound N | drone gun|missile | shop on|off   wound ally N, get a drone, open the shop
+  wound N | arrest N | rescue N   wounds ally N, stops their heart, sends the closest selected soldier for them
+  haul [near N|crate]          what the player holds, the wounded, and who carries them; or goes next to ally N or a crate
+  drone gun|missile | shop on|off   get a drone, open the shop
   lineup                       spawn four seeded hostile variants near player
   spawn N                      spawn N hostiles at the arena edge
   select all|none | order X Z [run] | follow   RTS squad commands
@@ -971,6 +973,36 @@ impl DebugConsole {
             "wound" => {
                 game.allies.hurt(num(1).unwrap_or(0.0) as usize, 1e4);
             }
+            "arrest" => {
+                let i = num(1).unwrap_or(0.0) as usize;
+                if i < game.allies.allies.len() {
+                    game.allies.hurt(i, 1e4);
+                    game.allies.allies[i].vital = Vital::Arrest(crate::game::allies::rescue::ARREST);
+                }
+            }
+            "rescue" => {
+                let at = game.allies.allies.get(num(1).unwrap_or(0.0) as usize).map(|a| a.pos);
+                println!("[console] rescue: {}", if at.is_some_and(|p| game.order_rescue_at(p)) { "on the way" } else { "nobody can go" });
+            }
+            // Puts the player next to somebody, or to the closest crate, facing them.
+            "haul" => match parts.get(1).copied() {
+                Some("near") => {
+                    let i = num(2).unwrap_or(0.0) as usize;
+                    if let Some(p) = game.allies.allies.get(i).map(|a| a.pos) {
+                        game.face_closely(p, 0.9);
+                    }
+                }
+                Some("crate") => {
+                    let at = game.player.position;
+                    let far = |p: &crate::game::world::StaticProp| Vec2::new(p.center.x, p.center.z).distance(at);
+                    // Not the ones that hold others, nor the big ones.
+                    let crates = game.world.props.iter().filter(|p| p.mesh == MeshId::Crate && p.collider.is_some_and(|c| c.max.y - c.min.y < 1.35));
+                    if let Some(p) = crates.min_by(|a, b| far(a).total_cmp(&far(b))).map(|p| Vec2::new(p.center.x, p.center.z)) {
+                        game.face_closely(p, 1.5);
+                    }
+                }
+                _ => game.report_haul(),
+            },
             "drone" => {
                 game.spawn_drone(if parts.get(1).copied() == Some("missile") { DroneKind::Missile } else { DroneKind::Gun });
             }
@@ -1089,6 +1121,8 @@ fn item_kind(name: &str) -> Option<ItemKind> {
     Some(match name {
         "medkit" => ItemKind::Medkit,
         "bandage" => ItemKind::Bandage,
+        "defibrillator" => ItemKind::Defibrillator,
+        "adrenaline" => ItemKind::Adrenaline,
         "ration" => ItemKind::Ration,
         "tin" => ItemKind::Food(Food::Can),
         "water" => ItemKind::Food(Food::Water),
@@ -1205,6 +1239,7 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "q" => KeyCode::KeyQ,
         "e" => KeyCode::KeyE,
         "x" => KeyCode::KeyX,
+        "y" => KeyCode::KeyY,
         "j" => KeyCode::KeyJ,
         "z" => KeyCode::KeyZ,
         "t" => KeyCode::KeyT,
