@@ -135,6 +135,7 @@ The executable accepts commands between frames. Run it from the root of the repo
   `--shader-dir DIR` reads the shaders from disk. `sandbox/bench_squad.txt` imitates a real game. Do not compare GPU times between runs: the clock frequency varies.
 - Sound: `volume 0-100`, `soundcheck` (level and cost), `dumpsounds DIR` (exports the WAVs) and `--mute`. `--headless` does not open audio.
 - `dumpscene DIR` exports the current frame (geometry, textures, instances) and `bench/realmap` compares it with Three.js on the real GPU; method and limits in its README.
+- `plants simple|detailed` swaps the trees and palms of PHOTOREAL (`models/foliage.rs`) for those of TOASTER (`models/jungle.rs`) until the map changes. `sandbox/bench_foliage.txt` measures them in turns and `sandbox/bench_art_shaders.txt` measures the leaves and the sky of the engine.
 - `cargo build --profile iter` builds in ~15 s for iterating; final figures come from `--release`.
 - `sandbox/lv2_tour.txt` tours LV-2. `aim N head|torso|legs`, `sights on|off`, `fire`, `key`, `mouse X Y [left|right]`, `cam command`, `allies N [rifle|smg|gunner|medic]`, `wound N` and `drone gun|missile` test combat and squad.
 - Without arguments the game opens on LV-2; `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (the same city without traffic or people), `town`, `dday`, `desert` or `terraformation` choose another map. With `--script` or any other argument it starts on EARTH.
