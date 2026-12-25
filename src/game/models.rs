@@ -7,6 +7,7 @@ pub mod bigcity;
 pub mod city_meshes;
 mod carbine;
 pub mod catalog;
+mod food;
 mod furniture;
 mod arms;
 pub mod checkpoint;

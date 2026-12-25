@@ -122,6 +122,8 @@ pub struct Plan {
     pub well: Option<Well>,
     /// Furniture that is drawn with the inside of its floor.
     pub models: Vec<(u8, Placed)>,
+    /// Tops of the tables where there may be food.
+    pub tables: Vec<Vec3>,
     /// Ceiling lamps.
     pub lamps: Vec<(u8, Vec3)>,
     wall: (Rgb, u8),
@@ -156,7 +158,7 @@ const NONE: Rgb = [1.0; 3];
 
 impl Plan {
     fn new(half: (f32, f32), storeys: u8, wall: Rgb, mat: u8, paint: Rgb, trim: Rgb) -> Self {
-        Self { half: Vec2::new(half.0, half.1), storeys, pieces: Vec::new(), words: Vec::new(), openings: Vec::new(), well: None, models: Vec::new(), lamps: Vec::new(), wall: (wall, mat), paint, trim }
+        Self { half: Vec2::new(half.0, half.1), storeys, pieces: Vec::new(), words: Vec::new(), openings: Vec::new(), well: None, models: Vec::new(), tables: Vec::new(), lamps: Vec::new(), wall: (wall, mat), paint, trim }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -332,6 +334,12 @@ impl Plan {
         self.put(k, mesh, (x, y, z), quarter, tint);
     }
 
+    /// Table to eat at.
+    fn table(&mut self, k: u8, (x, z): (f32, f32), quarter: u8) {
+        self.stand(k, MeshId::DiningTable, (x, z), quarter);
+        self.tables.push(v3(x, k as f32 * STOREY + 0.75, z));
+    }
+
     fn stand(&mut self, k: u8, mesh: MeshId, (x, z): (f32, f32), quarter: u8) {
         self.stack(k, mesh, (x, 0.0, z), quarter, NONE);
     }
@@ -387,7 +395,7 @@ fn house(wide: bool) -> Plan {
     p.stand(0, MeshId::KitchenCounter, (x - 0.50, -3.9), 3);
     p.stand(0, MeshId::Stove, (x - 0.50, -2.99), 3);
     p.stand(0, MeshId::Fridge, (x - 0.55, -1.0), 3);
-    p.stand(0, MeshId::DiningTable, (x - 3.0, -2.5), 1);
+    p.table(0, (x - 3.0, -2.5), 1);
     p.chair(0, (x - 3.0, -3.4), 0);
     p.chair(0, (x - 3.0, -1.6), 2);
     p.lamp(0, x - 3.0, 2.5);
@@ -435,6 +443,7 @@ fn market() -> Plan {
     // Tills
     for x in [2.5f32, 5.5, 8.5] {
         p.stand(0, MeshId::Checkout, (x, 5.5), 0);
+        p.tables.push(v3(x + 0.05, 0.85, 5.9));
     }
     // Fruit
     for (x, c) in [(-7.5f32, srgb(0.85, 0.45, 0.08)), (-5.5, srgb(0.70, 0.10, 0.08)), (-3.5, srgb(0.35, 0.60, 0.12))] {
@@ -612,7 +621,7 @@ fn flats() -> Plan {
         p.stack(k, MeshId::Sofa, (4.5, 0.0, 1.5), 0, c);
         p.stand(k, MeshId::BedSingle, (7.6, 1.75), 0);
         p.stand(k, MeshId::Bookcase, (3.0, 0.78), 0);
-        p.stand(k, MeshId::DiningTable, (5.5, -3.0), 0);
+        p.table(k, (5.5, -3.0), 0);
         p.chair(k, (5.5, -3.7), 0);
         p.chair(k, (5.5, -2.3), 2);
         p.stand(k, MeshId::KitchenCounter, (1.8, 0.05), 2);
@@ -648,6 +657,7 @@ fn station() -> Plan {
         p.stand(0, MeshId::DrinksFridge, (-0.6 + i as f32 * 1.27, -4.92), 0);
     }
     p.stand(0, MeshId::Checkout, (5.35, 4.0), 2);
+    p.tables.push(v3(5.30, 0.85, 3.6));
     p.lamp(0, 2.0, 2.0);
     p.lamp(0, 2.0, -2.5);
     p.roof([0.32, 0.32, 0.32]);
@@ -722,7 +732,7 @@ fn burger() -> Plan {
     p.deco(0, (2.6, 2.1, -5.8), (1.8, 0.6, 0.9), MAT_GUNMETAL, STEEL);
     // Tables with benches
     for x in [2.5f32, 5.5] {
-        p.stand(0, MeshId::DiningTable, (x, 3.5), 1);
+        p.table(0, (x, 3.5), 1);
         p.put(0, MeshId::Booth, (x - 0.80, 0.0, 3.5), 1, NONE);
         p.put(0, MeshId::Booth, (x + 0.80, 0.0, 3.5), 3, NONE);
     }

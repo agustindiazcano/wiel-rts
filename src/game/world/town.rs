@@ -200,6 +200,11 @@ impl Town {
         self.crowd.push(0);
     }
 
+    /// Tops of the tables where there may be food.
+    pub fn tables(&self) -> impl Iterator<Item = Vec3> + '_ {
+        self.buildings.iter().flat_map(|b| plan(b.kind).tables.iter().map(|&t| b.place(t)))
+    }
+
     /// Building over the point `p`.
     pub fn at(&self, p: Vec2) -> Option<usize> {
         self.buildings.iter().position(|b| b.storeys > 0 && b.holds(p, 0.0))

@@ -13,6 +13,11 @@ lay mag3 0 0
 lay grenade 0 0
 lay bandage 0 0
 lay ration 0 0
+lay tin 1.6 0
+lay water 1.6 0
+lay bread 1.6 0
+lay apple 1.6 0
+lay bananas 1.6 0
 lay gun6 0 0
 cam pose 1.0 1.5 1.6 0 0.1 0
 frames 4

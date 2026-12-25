@@ -577,6 +577,13 @@ pub enum MeshId {
     HospitalBed,
     DripStand,
     PalletLoad,
+    TinCan,
+    WaterBottle,
+    Bread,
+    Apple,
+    Bananas,
+    FieldRation,
+    BandageRoll,
     COUNT,
 }
 

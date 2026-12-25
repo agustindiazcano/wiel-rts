@@ -19,7 +19,7 @@ use wiel_engine::audio::write_wav;
 use crate::game::world::bigcity::Loading;
 use crate::game::allies::Role;
 use crate::game::drones::DroneKind;
-use crate::game::items::{Item, ItemKind};
+use crate::game::items::{Food, Item, ItemKind};
 use crate::game::loot::Side;
 use crate::game::sound::bank::{self, Loop, Sfx};
 use wiel_engine::gpu_timer::{PASSES, PASS_NAMES};
@@ -94,7 +94,7 @@ commands (one per line, '#' comments):
   tactics                      what every soldier is doing, who found them, and the radio
   soldiers N DIST              N riflemen of the enemy in front of the player
   bag on|off|info | bag at left|right N   inventory screen; puts the mouse over item N of a grid
-  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage ration grenade can, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
+  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage ration tin water bread apple bananas grenade can, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
   traffic N|off | crowd N|off  cars and people of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
@@ -1051,6 +1051,11 @@ fn item_kind(name: &str) -> Option<ItemKind> {
         "medkit" => ItemKind::Medkit,
         "bandage" => ItemKind::Bandage,
         "ration" => ItemKind::Ration,
+        "tin" => ItemKind::Food(Food::Can),
+        "water" => ItemKind::Food(Food::Water),
+        "bread" => ItemKind::Food(Food::Bread),
+        "apple" => ItemKind::Food(Food::Apple),
+        "bananas" => ItemKind::Food(Food::Bananas),
         "grenade" => ItemKind::Grenade,
         "can" => ItemKind::JerryCan,
         _ => match (name.strip_prefix("gun"), name.strip_prefix("mag")) {
