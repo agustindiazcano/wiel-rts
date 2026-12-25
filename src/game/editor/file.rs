@@ -271,7 +271,7 @@ mod tests {
                 }
                 ed.commit(&mut world);
             }
-            for (k, kit) in crate::game::editor::palette::PAGES.iter().flat_map(|p| p.1).enumerate() {
+            for (k, kit) in crate::game::editor::palette::all().enumerate() {
                 ed.add(&mut world, kit, Vec2::new(k as f32 - 12.0, 9.0), k as f32 * 0.4, 1.2);
                 if k % 5 == 0 {
                     ed.delete(&mut world);

@@ -6,6 +6,8 @@ mod beasts;
 pub mod bigcity;
 pub mod city_meshes;
 mod carbine;
+pub mod catalog;
+mod furniture;
 mod arms;
 pub mod checkpoint;
 pub mod downtown;
@@ -440,7 +442,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::JerryCan as usize => loot::jerry_can(),
         i if i == MeshId::MedCase as usize => loot::med_case(),
         i if i == MeshId::AmmoCan as usize => loot::ammo_can(),
-        _ => unreachable!("mesh id {id} has no builder"),
+        _ => catalog::build(id).unwrap_or_else(|| unreachable!("mesh id {id} has no builder")),
     }
 }
 
@@ -455,7 +457,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
-    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, LaserWire, Windmill, WaterTower]) {
+    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, LaserWire, Windmill, WaterTower]) || catalog::is_thin(id) {
         MeshKind::Thin
     } else {
         MeshKind::Static
@@ -464,7 +466,7 @@ fn traits(id: usize) -> MeshTraits {
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils, HexComb, HiveTower, HiveMound, RibArch, SporePod, Crawler, Asteroid]),
-        casts_shadow: !flat && !matches!(kind, MeshKind::Terrain | MeshKind::Grass),
+        casts_shadow: !flat && catalog::casts_shadow(id) && !matches!(kind, MeshKind::Terrain | MeshKind::Grass),
         water: any(&[Sea, WaterLabSea, RiverWater, AlienRiver, ChimeraLake, Bay]),
         // Conifer shadows are soft blobs at 8 cm per texel: the LOD tree is enough.
         shadow_mesh: any(&[Tree]).then_some(TreeLod.into()),

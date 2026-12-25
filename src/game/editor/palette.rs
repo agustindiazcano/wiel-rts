@@ -2,6 +2,7 @@
 use glam::Vec3;
 
 use crate::game::ids::MeshId;
+use crate::game::models::catalog;
 use crate::game::world::Kit;
 
 const WHITE: [f32; 4] = [1.0; 4];
@@ -24,7 +25,7 @@ const CAR_SIZE: Vec3 = v(2.26, 1.83, 5.49);
 const STREET: Vec3 = v(1.10, 1.10, 1.10);
 const STREET_SIZE: Vec3 = v(2.145, 1.705, 5.83);
 
-pub const PAGES: [(&str, &[Kit]); 7] = [
+const PAGES: [(&str, &[Kit]); 7] = [
     ("COVER", &[
         solid("sandbag", "SANDBAGS", MeshId::Sandbag, Vec3::ONE, WHITE, v(2.3, 1.0, 0.82), false),
         solid("crate", "CRATE", MeshId::Crate, Vec3::ONE, [0.80, 0.84, 0.66, 1.0], v(1.4, 1.2, 1.4), true),
@@ -88,8 +89,19 @@ pub const PAGES: [(&str, &[Kit]); 7] = [
     ]),
 ];
 
+/// The pages above and those of the catalog.
+pub const PAGE_COUNT: usize = PAGES.len() + catalog::PAGE_COUNT;
+
+pub fn page(k: usize) -> (&'static str, &'static [Kit]) {
+    PAGES.get(k).copied().unwrap_or_else(|| catalog::page(k - PAGES.len()))
+}
+
+pub fn all() -> impl Iterator<Item = &'static Kit> {
+    (0..PAGE_COUNT).flat_map(|k| page(k).1)
+}
+
 pub fn kit(name: &str) -> Option<&'static Kit> {
-    PAGES.iter().flat_map(|p| p.1).find(|k| k.name == name)
+    all().find(|k| k.name == name)
 }
 
 #[cfg(test)]
@@ -98,11 +110,11 @@ mod tests {
 
     #[test]
     fn names_are_unique_and_labels_fit_their_button() {
-        let all: Vec<&Kit> = PAGES.iter().flat_map(|p| p.1).collect();
+        let all: Vec<&Kit> = all().collect();
         for (i, k) in all.iter().enumerate() {
             assert!(all[..i].iter().all(|o| o.name != k.name), "{}", k.name);
             assert!(k.label.len() <= 12 && !k.name.contains(' '), "{}", k.name);
         }
-        assert!(PAGES.iter().all(|p| p.1.len() <= super::super::SLOTS));
+        assert!((0..PAGE_COUNT).all(|k| page(k).1.len() <= super::super::SLOTS));
     }
 }
