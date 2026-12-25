@@ -94,7 +94,7 @@ impl Outfit {
     }
 
     /// Body, face and helmet.
-    fn torso(self) -> [MeshId; 3] {
+    pub fn torso(self) -> [MeshId; 3] {
         match self {
             // Their helmet comes with the rest of the kit.
             Self::Gi | Self::Wehrmacht => [MeshId::HumanoidBody, MeshId::HumanoidFace, MeshId::HumanoidFace],
@@ -105,7 +105,7 @@ impl Outfit {
     }
 
     /// Left thigh, left shin, right thigh, right shin.
-    fn legs(self) -> [MeshId; 4] {
+    pub fn legs(self) -> [MeshId; 4] {
         match self {
             Self::Officer => [MeshId::OfficerThighL, MeshId::OfficerShin, MeshId::OfficerThighR, MeshId::OfficerShin],
             _ => [MeshId::HumanoidThigh, MeshId::HumanoidShin, MeshId::HumanoidThigh, MeshId::HumanoidShin],
@@ -113,7 +113,7 @@ impl Outfit {
     }
 
     /// Right upper arm, right forearm, left upper arm, left forearm.
-    fn arms(self) -> [MeshId; 4] {
+    pub fn arms(self) -> [MeshId; 4] {
         match self {
             Self::Officer => [MeshId::OfficerUpperArmR, MeshId::OfficerForearmR, MeshId::OfficerUpperArmL, MeshId::OfficerForearmL],
             _ => [MeshId::HumanoidUpperArm, MeshId::HumanoidForearmR, MeshId::HumanoidUpperArm, MeshId::HumanoidForearm],
@@ -553,10 +553,24 @@ fn held(offhand: Option<(Offhand, f32)>, fore: Mat4) -> Option<(MeshId, Mat4)> {
 
 /// Poses and submits a full third-person soldier. Returns the weapon matrix for muzzle effects.
 pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
+    submit_maimed(renderer, p, 0)
+}
+
+/// Same, without the limbs of `lost` (bits of `zombie::flesh`): each one shrinks into its joint.
+pub fn submit_maimed(renderer: &mut Renderer, p: &SoldierPose, lost: u8) -> Mat4 {
+    use crate::game::zombie::flesh::{HEAD, LEFT_ARM, LEFT_LEG, RIGHT_ARM, RIGHT_LEG};
     let id = p.outfit.character();
     let textured = renderer.character_frame(id);
     let gun = Detail::of(renderer).pick(p.outfit.weapon(p.weapon));
-    let s = pose(p, &textured.unwrap_or(FRAME));
+    let mut s = pose(p, &textured.unwrap_or(FRAME));
+    if lost != 0 {
+        let ([_, left_shin, _, right_shin], [_, right_fore, _, left_fore]) = (&mut s.legs, &mut s.arms);
+        for (bit, m) in [(LEFT_LEG, left_shin), (RIGHT_LEG, right_shin), (RIGHT_ARM, right_fore), (LEFT_ARM, left_fore), (HEAD, &mut s.head)] {
+            if lost & bit != 0 {
+                *m *= Mat4::from_scale(Vec3::splat(1e-3));
+            }
+        }
+    }
     let center = p.ground + Vec3::new(0.0, 0.9, 0.0);
     if let Some((mesh, m)) = held(p.offhand, s.arms[3]) {
         renderer.submit(mesh, InstanceRaw::new(m, [1.0; 4]), center, CULL_RADIUS);

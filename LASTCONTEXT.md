@@ -7,7 +7,19 @@
 - Against `main` with the same script: EARTH and RED MESA give the same picture in TOASTER and PHOTOREAL except for a spot of 200 pixels, and the same GPU time. Costs in [docs/GRAPHICS.md](docs/GRAPHICS.md).
 - The Intel Vulkan driver crashed in 3 of 18 exits after using the advanced renderer. `leave` in `main.rs` waits for the GPU and ends the process without destroying its objects: 25 of 25 clean.
 - Headless runs now stay one frame ahead of the GPU, as with a window. Older headless benchmarks mixed the times of consecutive tests.
-- 386 tests pass. Seen in headless captures; not played by hand.
+- Seen in headless captures; not played by hand.
+
+## Environment, torn bodies, gadgets and PROVING GROUND (2026-12-25, branch `feat/environment`)
+- How it works, with its numbers and limits: [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
+- `Harm` (`harm.rs`) is the same for the player, `Ally` and the hostiles; `Nature` says what harms each one. New sources of damage go through it.
+- `MapId::ProvingGround` is 22 and `Custom` moved to 23. PROVING STATION is another map (`map station`; `map proving` is PROVING GROUND). The fort is closed on purpose, so `cut_off_entries` skips that map.
+- Fixed on the way: since soldiers give ground to creatures, whoever ran away no longer shoved who was on top of them, and `a_soldier_pushes_away_whoever_comes_close` always failed.
+- Joined with the combat AI: `anim_params.z` is negative for a pose of combat, and the limbs lost go over it by eights (`flesh.rs::state`, decoded in the three `anim_*.wgsl`). Whoever crawls does not pounce, dodge nor jump. Aliens jump what `leap.rs` can plan and climb the rest with `climb.rs`.
+- A drum that is shot does what its content does (`Hazards::pierce`): not every one explodes. `,` plants and `Shift` + `,` chooses, because `.` changes the fire mode.
+- After joining main: 457 tests pass, one ignored. Two fail now and then, and did in main too: `any_selected_soldier_can_be_controlled_and_the_group_goes_along` and `the_squad_and_the_riflemen_lean_out_of_corners` (11 of 120 runs here, 19 of 120 on `c1a24ba`). `sandbox/environment_tour.txt` was looked at.
+- Measured before joining main, not after: EARTH, TOASTER, 1280x720, profile `iter`, `--headless --novsync`, 300 extra hostiles, three alternating runs of 6 s against `af23d6f`, with other builds running: 169, 196 and 205 FPS before; 175, 207 and 142 after. `cpu_update_ms` 2.17, 1.88 and 1.88 before; 2.74, 2.11 and 2.18 after. The runs vary too much to tell the frame rates apart; the logic costs 0.2 to 0.6 ms more.
+- PROVING GROUND in the same conditions, one run of `sandbox/bench_environment.txt`: 160 FPS with 250 hostiles, 143 with fires and four sentry guns.
+- Next step: the author tries it by hand.
 
 ## Combat AI overhaul (2026-12-25, branch `feat/combat-ai`)
 - Squad tactics (`squad.rs`, `squad/arsenal.rs`, `dodge.rs`, `allies/rescue.rs`): soldiers take cover on contact even against melee hostiles (10 m leash) and abandon cover immediately to evade when rushed; sidestep laterally under fire (`dodge.rs`, spending breath); switch autonomously to sidearms or CQB backups (`0.36 s` swap) when dry or at close range; share spare magazines with teammates and scavenge ground loot when calm; prioritize rescuing pinned or abducted allies. Downed marines stay wounded (`Vital::Down`) instead of dying from a countdown timer unless finished off/eaten or overcome by infection; squadmates proactively drag/carry wounded to cover, a medic, or a medical vehicle.

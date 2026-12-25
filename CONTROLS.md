@@ -167,7 +167,7 @@ In the command view, `I` opens the backpack of the selected soldier, or shows th
 - **Defibrillator** and **adrenaline**: see [On foot](#on-foot). Using adrenaline on yourself fills the stamina, heals 15 HP and gives 12 s of extra speed.
 - **Bandage** (25 HP), **medkit** (70 HP) and **ration** (stamina and 10 HP). A medkit in the backpack of a wounded soldier raises them.
 - **Food**: water, canned food, bread, bananas and apples recover part of the stamina (100, 60, 50, 40 and 25%, in that order) and 2 to 8 HP. On TOWN there is some on the tables and the tills.
-- **Jerry can**: 20 liters, half a tank. Use it next to a vehicle.
+- **Jerry can**: 20 liters, half a tank. Used next to a vehicle it fills it; anywhere else it pours fuel on the ground. It can also be thrown (see [Explosives](#explosives-sentry-guns-and-fuel)).
 
 There are weapons, supplies and jerry cans around the start of every map, except on OPEN SEA and in the labs.
 
@@ -309,6 +309,20 @@ There are no new keys. The colonists and the marines land, and nothing attacks u
 | Order selected soldiers to weld, unweld, barricade or repair | Right click the door, window, vehicle or construction in Command view (`V`) |
 | Talk to an NPC and recruit them (free, persuade, gold or item trade) | `E` near the NPC (`1` recruit, `2` intel, `3`/`Esc` leave) |
 | Launch a test wave on `PROVING STATION` | `O` |
+
+## Explosives, sentry guns and fuel
+The shop sells them on its second page, and on PROVING GROUND you start with some.
+
+| Action | Control |
+|---|---|
+| Choose among what you carry | `Shift` + `,` |
+| Plant it, set up the sentry gun or throw the jerry can | `,` (or use it from the inventory) |
+| Set off every C4, incendiary and gas charge | `Backspace` |
+| Pick up a charge or a claymore, or pack up a sentry gun | `H` next to it, with nothing to loot and nobody to treat there |
+| Send the closest selected soldier that carries it to plant it (command view) | `,` with the cursor on the place |
+| Send a selected soldier to pick up what is under the cursor (command view) | `H` over it |
+
+In first person, C4 sticks to the wall you look at. A claymore goes off by itself when a hostile passes in front. Legs that give way leave you crawling until a medic, a medkit, bandages or rest mend them. What each surface and drum does is in [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 
 ## Menu, shop and cinematics
 | Action | Control |

@@ -11,7 +11,7 @@ use std::io::BufRead;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
 
-use glam::{Vec2, Vec3};
+use glam::{Quat, Vec2, Vec3};
 use winit::event::MouseButton;
 use winit::keyboard::KeyCode;
 
@@ -19,7 +19,10 @@ use wiel_engine::audio::write_wav;
 use crate::game::world::bigcity::Loading;
 use crate::game::allies::{Role, Vital};
 use crate::game::drones::DroneKind;
-use crate::game::items::{Food, Item, ItemKind};
+use crate::game::gadgets::Task;
+use crate::game::hazards::Stuff;
+use crate::game::items::{Food, Gadget, Item, ItemKind};
+use crate::game::models::terrain_height;
 use crate::game::loot::Side;
 use crate::game::sound::bank::{self, Loop, Sfx};
 use wiel_engine::gpu_timer::{PASSES, PASS_NAMES};
@@ -31,12 +34,13 @@ use crate::game::graphics;
 use crate::game::ids::{MapId, MeshId};
 use crate::game::player::Stance;
 use crate::game::weapons::WeaponKind;
+use crate::game::zombie::ZombieKind;
 use crate::game::{CpuAssist, Game};
 
 pub const HELP: &str = "\
 commands (one per line, '#' comments):
   help                         this list
-  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|lab|waterlab  switch map (some play a cinematic)
+  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|proving|lab|waterlab  switch map (some play a cinematic)
   lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | info   labs
   lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
   town                         TOWN: list of buildings and how many insides are drawn
@@ -91,6 +95,14 @@ commands (one per line, '#' comments):
   voyage hangar|space PCT|sky|site 0-2|river|info   takes the dropship of HIVE WORLD along its trip
   chimera wake|open|kill|dose N|info   wakes up the organism of CHIMERA, opens its sacs, kills it
   wave | outpost               call the next wave | state of the camp and the hive
+  spill STUFF X Z [RADIUS]     fuel|fire|water|poison|toxin|radiation|biomass on the ground
+  torch X Z [REACH]            sets fire to the fuel and drums there
+  explode X Z [RADIUS DAMAGE]  an explosion that hurts everybody
+  cripple REACH | player | squad   takes the legs of the hostiles around, or of the player or the squad
+  hazards                      stains on the ground, and the conditions of everybody
+  plant KIND X Z [YAW]         c4|firebomb|gasbomb|claymore|sentry, on the ground
+  deploy KIND X Z | pack any X Z   a selected soldier goes and sets it up, or packs it
+  detonate | gadgets           sets off the charges; reports what is planted
   gold N | weapon 1-26         economy / unlock + equip weapon (14-26: those of 1944)
   outfit marine|officer|scientist|scientist2|worker|gi|wehrmacht   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
@@ -105,7 +117,7 @@ commands (one per line, '#' comments):
   tactics                      what every soldier is doing, who found them, and the radio
   soldiers N DIST              N riflemen of the enemy in front of the player
   bag on|off|info | bag at left|right N   inventory screen; puts the mouse over item N of a grid
-  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage defibrillator adrenaline ration tin water bread apple bananas grenade smoke stun can, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
+  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage defibrillator adrenaline ration tin water bread apple bananas grenade smoke stun can c4 firebomb gasbomb claymore sentry, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
   traffic N|off | crowd N|off  cars and people of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
@@ -117,7 +129,7 @@ commands (one per line, '#' comments):
   look YAW PITCH               first-person view direction (radians)
   aim N head|torso|legs        point the view or the cursor at live hostile N
   sights on|off | fire on|off  hold the right / left mouse button
-  key NAME on|off              hold a key (w a s d space shift ctrl c v g h i r f j m u q e x y z tab esc enter delete plus minus)
+  key NAME on|off              hold a key (w a s d space shift ctrl c v g h i r f j m u q e x y z tab esc enter delete plus minus comma period backspace)
   allies N [ROLE]              hire N soldiers: rifle|smg|gunner|medic, or one of each in turn
   mouse X Y [left|right]       move the cursor (0..1) and hold a button
   wound N | arrest N | rescue N   wounds ally N, stops their heart, sends the closest selected soldier for them
@@ -125,6 +137,8 @@ commands (one per line, '#' comments):
   drone gun|missile | shop on|off   get a drone, open the shop
   lineup                       spawn four seeded hostile variants near player
   spawn N                      spawn N hostiles at the arena edge
+  quiet                        removes the hostiles, and no more waves come
+  horde infected|aliens N X Z  N of them in rows from that point
   select all|none | order X Z [run] | follow   RTS squad commands
   editor on|off|undo|redo|save|delete|copy   map editor (`--maps DIR` sets the folder of saved maps)
   map made N                        opens map N of those made in the editor
@@ -456,10 +470,11 @@ impl DebugConsole {
                 Some("emptycity") => game.switch_map(MapId::EmptyCity),
                 Some("town") => game.switch_map(MapId::Town),
                 Some("siege" | "hospital") => game.switch_map(MapId::Siege),
-                Some("station" | "testbase" | "proving") => game.switch_map(MapId::StationTest),
+                Some("station" | "testbase") => game.switch_map(MapId::StationTest),
                 Some("desert" | "redmesa") => game.switch_map(MapId::Desert),
                 Some("terraformation" | "planet") => game.switch_map(MapId::Terraformation),
                 Some("chimera") => game.switch_map(MapId::Chimera),
+                Some("proving") => game.switch_map(MapId::ProvingGround),
                 Some("hiveworld") => game.switch_map(MapId::HiveWorld),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
@@ -1011,6 +1026,50 @@ impl DebugConsole {
                 "[console] structures={} unfinished={} workers={} hive={} countdown={:?}",
                 game.works.list.len(), game.works.list.iter().filter(|s| !s.done()).count(), game.crew.workers(), game.nests.left(&game.zombies), game.zombies.countdown()
             ),
+            "spill" => {
+                let stuff = parts.get(1).and_then(|n| Stuff::ALL.into_iter().find(|s| s.name() == *n));
+                match (stuff, num(2), num(3)) {
+                    (Some(s), Some(x), Some(z)) => game.hazards.spill(s, Vec3::new(x, terrain_height(x, z), z), num(4).unwrap_or(2.5)),
+                    _ => println!("[console] usage: spill fuel|fire|water|poison|toxin|radiation|biomass X Z [RADIUS]"),
+                }
+            }
+            "hazards" => game.report_hazards(),
+            "torch" => {
+                if let (Some(x), Some(z)) = (num(1), num(2)) {
+                    game.hazards.torch(Vec2::new(x, z), num(3).unwrap_or(1.0), &game.world);
+                }
+            }
+            "cripple" => {
+                let p = game.player.position;
+                match parts.get(1).copied() {
+                    Some("player") => game.player.harm.legs = 1.6,
+                    Some("squad") => game.allies.allies.iter_mut().for_each(|a| a.harm.legs = 1.6),
+                    _ => game.zombies.cripple_around(p, num(1).unwrap_or(30.0)),
+                }
+            }
+            "plant" => {
+                match (parts.get(1).and_then(|n| gadget(n)), num(2), num(3)) {
+                    (Some(g), Some(x), Some(z)) => {
+                        let yaw = num(4).unwrap_or(0.0);
+                        let at = Vec3::new(x, game.world.support(Vec2::new(x, z), 60.0), z);
+                        game.gadgets.plant(g, at, Quat::from_rotation_y(yaw), yaw, crate::game::items::SENTRY_ROUNDS);
+                    }
+                    _ => println!("[console] usage: plant c4|firebomb|gasbomb|claymore|sentry X Z [YAW]"),
+                }
+            }
+            "deploy" | "pack" => {
+                if let (g, Some(x), Some(z)) = (parts.get(1).and_then(|n| gadget(n)), num(2), num(3)) {
+                    let at = Vec2::new(x, z);
+                    game.assign(if parts[0] == "pack" { Task::Pack(at) } else { Task::Deploy(g.unwrap_or(Gadget::Sentry), at) });
+                }
+            }
+            "detonate" => println!("[console] set off {}", game.gadgets.trigger()),
+            "gadgets" => game.report_gadgets(),
+            "explode" => {
+                if let (Some(x), Some(z)) = (num(1), num(2)) {
+                    game.blow_up(Vec3::new(x, terrain_height(x, z) + 0.4, z), num(3).unwrap_or(5.0), num(4).unwrap_or(200.0));
+                }
+            }
             "chimera" => game.chimera_command(parts.get(1).copied(), num(2)),
             "mouse" => {
                 // Cursor in 0..1 of the screen, and which button is held.
@@ -1063,6 +1122,21 @@ impl DebugConsole {
             "spawn" => {
                 let n = num(1).unwrap_or(5.0) as u32;
                 game.zombies.debug_spawn(n, &game.world, game.player.position);
+            }
+            "quiet" => {
+                game.zombies.reset();
+                (game.zombies.to_spawn, game.zombies.hold) = (0, true);
+            }
+            "horde" => {
+                let xeno = parts.get(1) == Some(&"aliens");
+                match (num(2), num(3), num(4)) {
+                    (Some(n), Some(x), Some(z)) => (0..n as u32).for_each(|k| {
+                        let at = Vec2::new(x + (k % 8) as f32 * 0.9 - 3.2, z + (k / 8) as f32 * 0.9 * z.signum());
+                        let kind = if k % 3 == 2 { ZombieKind::Runner } else { ZombieKind::Shambler };
+                        if xeno { game.zombies.settle_xeno(at, kind, 0) } else { game.zombies.settle(at, kind, 0) }
+                    }),
+                    _ => println!("[console] usage: horde infected|aliens N X Z"),
+                }
             }
             "select" => match parts.get(1).copied() {
                 Some("none") => game.allies.deselect_all(),
@@ -1176,6 +1250,17 @@ fn editor_command(parts: &[&str], game: &mut Game) {
     }
 }
 
+fn gadget(name: &str) -> Option<Gadget> {
+    Some(match name {
+        "c4" => Gadget::C4,
+        "firebomb" => Gadget::Fire,
+        "gasbomb" => Gadget::Gas,
+        "claymore" => Gadget::Claymore,
+        "sentry" => Gadget::Sentry,
+        _ => return None,
+    })
+}
+
 fn item_kind(name: &str) -> Option<ItemKind> {
     let weapon = |n: &str| n.parse::<usize>().ok().and_then(|n| WeaponKind::ALL.get(n.checked_sub(1)?).copied());
     Some(match name {
@@ -1202,6 +1287,7 @@ fn item_kind(name: &str) -> Option<ItemKind> {
         "hammer" => ItemKind::Hammer,
         "planks" => ItemKind::Planks,
         "can" => ItemKind::JerryCan,
+        _ if gadget(name).is_some() => ItemKind::Gadget(gadget(name)?),
         _ => match (name.strip_prefix("gun"), name.strip_prefix("mag")) {
             (Some(n), _) => ItemKind::Weapon(weapon(n)?),
             (_, Some(n)) => ItemKind::mag_of(weapon(n)?),
@@ -1342,6 +1428,9 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "shift" => KeyCode::ShiftLeft,
         "ctrl" => KeyCode::ControlLeft,
         "tab" => KeyCode::Tab,
+        "comma" => KeyCode::Comma,
+        "period" => KeyCode::Period,
+        "backspace" => KeyCode::Backspace,
         "esc" => KeyCode::Escape,
         "enter" => KeyCode::Enter,
         "delete" => KeyCode::Delete,

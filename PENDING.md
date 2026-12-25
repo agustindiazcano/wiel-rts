@@ -8,6 +8,7 @@
 
 ## Completed
 - [x] **Graphics settings** (`graphics.rs`, `Esc` → `GRAPHICS`): seven presets, thirty settings, live GPU time and a saved file. See [docs/GRAPHICS.md](docs/GRAPHICS.md).
+- [x] **Environment** (`harm.rs`, `hazards.rs`, `gore.rs`, `zombie/climb.rs`, `gadgets.rs`, map PROVING GROUND): surfaces and conditions, drums by color, torn bodies, crawling, climbing aliens, heaps of infected, C4, incendiary and gas charges, claymores and sentry guns. See [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 - [x] **Combat AI overhaul** (`dodge.rs`, `pounce.rs`, `cocoon.rs`, `squad/arsenal.rs`, `squad.rs`, `zombie.rs`, `soldier.rs`, `shaders/anim_*.wgsl`): contact cover and melee abandonment, lateral combat dodges, zig-zag approach, xenomorph climbing up to 3 m, pounce-and-pin attacks, hide-and-ambush, heavy meat-shielding, pack regrouping and pincer flanking, corpse feasting, downed-marine rescue, marine abduction and alien cocooning with hatching eggs, autonomous weapon switching/scavenging/ammo sharing, and procedural/shader combat poses. See [docs/TACTICS.md](docs/TACTICS.md) and [docs/ENEMIES.md](docs/ENEMIES.md).
 - [x] **New map editor** (`editor/ui.rs`, `panel.rs`, `pointer.rs`, `custom/dials.rs`, `custom/rules.rs`): bar and tabs, selection of several things, copy and paste, search, trying the map with `F5`, roads, structures, nests, equipment of each unit, own waves with bosses, missions, export and import.
 - [x] **Optional HD Texture Pack (OFF by default)** (`textures.rs`, `tools/textures/`, `assets/textures/hd_pack.wtx`, `docs/TEXTURES.md`): 18 CC0 PBR material layers (512x512 BC3-packed `WTX1`), toggleable live via `Esc` → `TEXTURES: DEFAULT (PROCEDURAL)` / `HD PACK (CC0)`, sandbox `textures default|hd`, and `--hd-textures`. Uses `wiel_engine` `v0.1.7` (`Renderer::set_texture_pack`).
@@ -97,6 +98,9 @@
 - [x] **Food**: five kinds that recover stamina and some health, on the tables and tills of TOWN, in supplies and on the infected.
 
 ## Pending (Next Iteration)
+- [ ] 🔴 **Environment to the author's taste**: try by hand PROVING GROUND, the damage of fire, poison and radiation, how often legs give way, and the prices.
+- [ ] 🟢 **Drums in somebody's hands** stop having something inside until the map starts again.
+- [ ] 🟢 **Climbing** does not work on TOWN, BIG CITY, HIVE WORLD nor the maps with construction.
 - [ ] 🔴 **Combat AI overhaul to the author's taste**: try by hand the dodges, zig-zag, xenomorph climbing, pounce-and-pin, pack regrouping, corpse feasting, alien cocooning, squad weapon switching/scavenging/ammo sharing, and measure `sandbox/bench_combat_ai.txt`.
 - [ ] 🟡 **Voices of the new radio calls**: `Pinned`, `NeedAmmo`, `HereAmmo`, `Resupplied`, `Abducted` and `Cocooned` only show their text (`RADIO` in `sound/bank.rs`).
 - [ ] 🟢 **Close-quarters hostage body-shielding**: deferred from the combat AI overhaul.
@@ -191,5 +195,5 @@
 - [ ] 🟢 **Warning cleanup** (`dead_code` / re-exports in `src/engine/mod.rs`, legacy `HumanoidLimb`).
 - [ ] 🟢 **Phase 3.3**: parallelize the SoA zombie loop for >2,000 entities.
 - [ ] **Audio follow-up**. Check live levels and frame times on the UHD 620. Connect the two crash cues when aircraft destruction events exist. Replace the pitch-shifted wood effects with dedicated recordings.
-- [ ] ⚪ **Explosions**: the `Sfx::Boom` sound already exists (the dropship landing uses it); barrels do not explode yet.
+- [ ] ⚪ **Explosions**: the `Sfx::Boom` sound already exists (the dropship landing uses it) and drums of fuel explode.
 - [ ] ⚪ **Final name of the game**: Wiel RTS is a code name.

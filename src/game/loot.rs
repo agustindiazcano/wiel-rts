@@ -15,7 +15,7 @@ use wiel_engine::types::InstanceRaw;
 use crate::game::allies::rescue::RUSH;
 use crate::game::allies::{Ally, Role, Vital};
 use crate::game::ids::{MapId, MeshId};
-use crate::game::items::{Food, Item, ItemKind, Pack, Spot, CAN_FILLS, CAN_LITERS, CARRY};
+use crate::game::items::{Food, Item, ItemKind, Pack, Spot, CAN_FILLS, CAN_LITERS, CARRY, Gadget};
 use crate::game::models::terrain_height;
 use crate::game::sound::bank::Sfx;
 use crate::game::weapons::{Detail, Inventory, WeaponKind};
@@ -122,7 +122,7 @@ impl Loot {
     }
 
     /// Message over the game.
-    fn say(&mut self, text: std::fmt::Arguments) {
+    pub(super) fn say(&mut self, text: std::fmt::Arguments) {
         self.note.clear();
         let _ = std::fmt::Write::write_fmt(&mut self.note, text);
         self.note_left = 2.6;
@@ -301,7 +301,7 @@ impl Game {
         }
     }
 
-    fn pack_mut(&mut self, side: Side) -> Option<&mut Pack> {
+    pub(super) fn pack_mut(&mut self, side: Side) -> Option<&mut Pack> {
         match side {
             Side::Player => Some(&mut self.player.inventory.pack),
             Side::Ally(i) => self.allies.allies.get_mut(i).map(|a| &mut a.kit.inventory.pack),
@@ -329,7 +329,7 @@ impl Game {
     }
 
     /// The hands and the weight of a unit after its backpack changed.
-    fn settle(&mut self, side: Side) {
+    pub(super) fn settle(&mut self, side: Side) {
         match side {
             Side::Player => {
                 let p = &mut self.player;
@@ -475,6 +475,7 @@ impl Game {
             }
             ItemKind::Planks => return Err("USE WITH HAMMER AT A WINDOW OR WOOD DOOR"),
             ItemKind::JerryCan => return self.refuel(who, k),
+            ItemKind::Gadget(g) => return self.plant_from(who, k, g),
             ItemKind::Mag(_) => return Err("RELOAD TO USE IT"),
             ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun | ItemKind::Flashbang | ItemKind::BreachCharge if who == Side::Player => {
                 self.player.ready = item.kind;
@@ -504,6 +505,10 @@ impl Game {
                 let tired = rest > 0.0 && p.breath.left < p.max_stamina - 1.0;
                 let hurt = p.hp < p.max_hp - 0.5;
                 let ill = p.load > 0.0 && clears < 1.0;
+                let sore = p.harm.needs_care() && clears < 1.0;
+                if clears < 1.0 {
+                    p.treat(0.0, heal / 70.0);
+                }
                 p.load *= clears;
                 if tired {
                     p.breath.left = (p.breath.left + p.max_stamina * rest).min(p.max_stamina);
@@ -511,7 +516,7 @@ impl Game {
                 if hurt {
                     p.hp = (p.hp + heal).min(p.max_hp);
                 }
-                tired || hurt || ill
+                tired || hurt || ill || sore
             }
             Side::Ally(i) => {
                 let a = &mut self.allies.allies[i];
@@ -534,7 +539,7 @@ impl Game {
         Ok(())
     }
 
-    /// Pours a jerry can in the closest vehicle that is not full.
+    /// Pours a jerry can in the closest vehicle that is not full, or else some of it on the ground.
     fn refuel(&mut self, who: Side, k: usize) -> Result<(), Refusal> {
         let liters = self.pack_of(who).map_or(0, |p| p.items()[k].count);
         if liters == 0 {
@@ -543,7 +548,10 @@ impl Game {
         let at = flat(self.feet_of(who).ok_or("NOTHING THERE")?);
         let list = &mut self.vehicles.list;
         let near = (0..list.len()).filter(|&v| list[v].gap(at) < TO_TANK && list[v].fuel < 0.99).min_by(|&a, &b| list[a].gap(at).total_cmp(&list[b].gap(at)));
-        let v = near.ok_or("NO VEHICLE HERE NEEDS FUEL")?;
+        let Some(v) = near else {
+            self.pour_fuel(who, k);
+            return Ok(());
+        };
         let per_liter = CAN_FILLS / CAN_LITERS as f32;
         let poured = (((1.0 - list[v].fuel) / per_liter).ceil() as u16).min(liters);
         list[v].fuel = (list[v].fuel + poured as f32 * per_liter).min(1.0);
@@ -582,12 +590,13 @@ impl Game {
                     _ if s.body || small >= 6 || cans >= 3 => {}
                     kind => {
                         // The cans, taller, behind the rest
-                        let (n, z) = if kind == ItemKind::JerryCan { (&mut cans, -0.62) } else { let row = small / 3; (&mut small, -0.02 - row as f32 * 0.28) };
+                        let (n, z) = if matches!(kind, ItemKind::JerryCan | ItemKind::Gadget(Gadget::Sentry)) { (&mut cans, -0.62) } else { let row = small / 3; (&mut small, -0.02 - row as f32 * 0.28) };
                         let at = Mat4::from_translation(Vec3::new(-0.36 + (*n % 3) as f32 * 0.36, 0.0, z)) * Mat4::from_rotation_y(*n as f32 * 0.5);
                         *n += 1;
                         let boxed = |size: Vec3| at * Mat4::from_translation(Vec3::Y * size.y * 0.5) * Mat4::from_scale(size);
                         match kind {
                             ItemKind::JerryCan => submit(MeshId::JerryCan, at, [1.0; 4]),
+                            ItemKind::Gadget(g) => submit(super::gadgets::mesh_of(g), at, [1.0; 4]),
                             ItemKind::Medkit => submit(MeshId::MedCase, at, [1.0; 4]),
                             ItemKind::Defibrillator => submit(MeshId::Box, boxed(Vec3::new(0.30, 0.14, 0.24)), [0.80, 0.36, 0.08, 1.0]),
                             ItemKind::Adrenaline => submit(MeshId::Box, boxed(Vec3::new(0.05, 0.04, 0.15)), [0.88, 0.74, 0.16, 1.0]),
