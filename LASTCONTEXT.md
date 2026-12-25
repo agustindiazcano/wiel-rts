@@ -14,6 +14,12 @@
 - `an_ordered_car_makes_its_way_through_the_traffic` failed before this branch too, in a full run of the tests.
 - Next step: the author tries it by hand.
 
+## List of missing models and plan (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
+- [docs/ASSETS.md](docs/ASSETS.md): what is missing by category, with sizes, triangle budgets and priorities, and the plan in phases. Only documentation: no model was made and no code changed.
+- The interiors are the weakest area: their furniture and goods are boxes. The proposal starts there.
+- The budgets are proposals. No frame times were measured: the captures came from a software Vulkan device.
+- Next step: the author reviews the list, and then phase 0.
+
 ## Tactics: cover, senses, stealth and squad AI (2026-12-24, branch `feat/cover-stealth`)
 - How it works, with its numbers and limits: [docs/TACTICS.md](docs/TACTICS.md). Code in `cover.rs`, `senses.rs`, `squad.rs` and `tactics.rs`.
 - Stealth is a mode (`U`). Outside it the hostiles know where everybody is, as before, so the waves keep their difficulty; but the squad now shoots from farther and enemy riflemen take cover.

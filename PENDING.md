@@ -81,6 +81,8 @@
 ## Pending (Next Iteration)
 - [ ] 🔴 **CHIMERA OUTBREAK to the author's taste**: try by hand the difficulty, how fast the infection goes, the dives of the harpies and the reach of the lurkers.
 - [ ] 🟡 **CHIMERA OUTBREAK, measure on a real GPU**: it was only drawn with a software renderer (llvmpipe).
+- [ ] 🔴 **Missing models** ([docs/ASSETS.md](docs/ASSETS.md)): the author reviews the list, the priorities and the triangle budgets. Then phase 0: catalog of models, pages of the editor and `sandbox/assets_tour.txt`.
+- [ ] 🟡 **For the missing models, in the engine**: levels of detail for plants, fine wood and other materials, and more materials in the glTF importer.
 - [ ] 🔴 **HIVE WORLD to the author's taste**: try by hand the length and speed of the space flight, handling, difficulty of the swarms and the hive.
 - [ ] 🟡 **HIVE WORLD, measure with the PC idle**: `sandbox/bench_hive_world.txt`; the figures in `LASTCONTEXT.md` were taken with other sessions running.
 - [ ] 🟢 **Unstable test**: `any_selected_soldier_can_be_controlled_and_the_group_goes_along` failed 1 of 80 runs. It was not checked whether it already failed before the dropship.
