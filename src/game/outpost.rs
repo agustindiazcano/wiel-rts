@@ -280,6 +280,7 @@ impl Game {
         match room.kind {
             RoomKind::Infirmary if self.player.alive => {
                 self.player.hp = (self.player.hp + 14.0 * dt).min(self.player.max_hp);
+                self.player.load = super::infection::cared(self.player.load, dt);
             }
             RoomKind::Armory if self.service_timer > 2.5 => {
                 self.service_timer = 0.0;

@@ -68,6 +68,11 @@ impl ZombieKind {
         matches!(map, MapId::AlienHive | MapId::Refinery | MapId::Terraformation | MapId::HiveWorld) && !infected && self.beast().is_none()
     }
 
+    /// Its bite spreads the infection.
+    pub fn infects(self, map: MapId) -> bool {
+        matches!(self, Self::Shambler | Self::Runner | Self::Brute | Self::Warrior) && !self.is_xeno(map)
+    }
+
     /// Machines spark instead of bleeding.
     pub fn is_machine(self) -> bool {
         matches!(self, Self::Android | Self::Juggernaut | Self::Sentinel | Self::Walker)
@@ -282,6 +287,8 @@ pub struct Fallen {
 pub struct Bite {
     pub prey: usize,
     pub damage: f32,
+    /// By one of the infected, which leaves something behind.
+    pub infected: bool,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -1185,6 +1192,14 @@ impl ZombieManager {
         self.spawn_kind(pos, facing, ZombieKind::Soldier, &mut rand::thread_rng());
     }
 
+    /// A body gets up as one of the infected. Whoever was `trained` runs.
+    pub fn rise(&mut self, at: Vec2, lift: f32, trained: bool) {
+        let kind = if trained && ZombieKind::Runner.infects(self.map_id) { ZombieKind::Runner } else { ZombieKind::Shambler };
+        self.spawn_kind(at, at + Vec2::Y, kind, &mut rand::thread_rng());
+        let i = self.kind.len() - 1;
+        (self.lift[i], self.stagger[i]) = (if self.storeys { lift } else { 0.0 }, 1.1);
+    }
+
     /// Puts a soldier at its post.
     pub fn station(&mut self, pos: Vec2, yaw: f32, arm: WeaponKind, post: Post) {
         let mut rng = rand::thread_rng();
@@ -1490,7 +1505,7 @@ impl ZombieManager {
 
             // Melee attack check
             if let Some(k) = target.filter(|&k| kind != ZombieKind::Soldier && prey[k].height - self.lift[i] <= CLAW_REACH && self.level_with(i, prey[k].height) && dist_to_target <= radius + prey[k].radius + 0.42 && self.attack_cooldown[i] <= 0.0) {
-                bites.push(Bite { prey: k, damage });
+                bites.push(Bite { prey: k, damage, infected: kind.infects(self.kin(i)) });
                 self.attack_cooldown[i] = pr.cooldown;
                 self.last_attack = Some((kind, new_pos));
             }
@@ -1545,7 +1560,7 @@ impl ZombieManager {
         let blind = if self.hazy(pos, target) { 0.12 } else { 1.0 };
         let hit = rng.gen::<f32>() < how.luck * exposure * (1.0 - 0.95 * hid) * blind * (1.0 - range / how.falloff).max(0.1);
         let end = if hit {
-            bites.push(Bite { prey: k, damage: how.damage });
+            bites.push(Bite { prey: k, damage: how.damage, infected: false });
             chest
         } else {
             let wide = 2.3 * (range / RIFLE_RANGE).clamp(1.0, 1.8);

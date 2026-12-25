@@ -87,18 +87,27 @@ pub struct Workshop {
 }
 
 /// How the hostiles behave: the page ENEMIES.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Threat {
     pub senses: Tuning,
     /// One creature hunts the player by its senses.
     pub stalker: bool,
+    /// Bites infect, and the dead get up.
+    pub infection: bool,
+}
+
+impl Default for Threat {
+    fn default() -> Self {
+        Self { senses: Tuning::default(), stalker: false, infection: true }
+    }
 }
 
 impl Threat {
     /// Dials of the senses, switches, the defaults and BACK.
     const DIALS: usize = 5;
     const STALKER: usize = Self::DIALS;
-    const RESET: usize = Self::STALKER + 1;
+    const INFECTION: usize = Self::STALKER + 1;
+    const RESET: usize = Self::INFECTION + 1;
     const ROWS: usize = Self::RESET + 2;
 
     /// Changes row `k`. `false` if there is nothing to change there.
@@ -106,6 +115,7 @@ impl Threat {
         match k {
             _ if k < Self::DIALS => self.senses.step(k, up),
             Self::STALKER => self.stalker = !self.stalker,
+            Self::INFECTION => self.infection = !self.infection,
             _ => return false,
         }
         true
@@ -128,6 +138,7 @@ impl Threat {
         let _ = match k {
             _ if k < Self::DIALS => write!(out, "{}: {}%", NAMES[k], self.senses.dials()[k]),
             Self::STALKER => write!(out, "STALKER: {}", if self.stalker { "ON" } else { "OFF" }),
+            Self::INFECTION => write!(out, "INFECTION BY BITES: {}", if self.infection { "ON" } else { "OFF" }),
             Self::RESET => write!(out, "DEFAULTS"),
             _ => write!(out, "BACK"),
         };
@@ -512,7 +523,7 @@ impl PauseMenu {
                 "SOUND: 90%  (ENTER: OFF)",
                 "SOUND: 100%  (ENTER: OFF)",
             ][self.volume.min(MAX_VOLUME) as usize],
-            THREAT_INDEX => "ENEMIES: SENSES AND STALKER",
+            THREAT_INDEX => "ENEMIES: SENSES, STALKER, INFECTION",
             MAP_INDEX => "SELECT MAP",
             MADE_INDEX => "MY MAPS: CREATE AND PLAY",
             LABS_INDEX => match self.map_id {

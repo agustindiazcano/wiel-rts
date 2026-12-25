@@ -25,6 +25,7 @@ pub mod gear;
 mod highrise;
 pub mod hud;
 pub mod ids;
+pub mod infection;
 pub mod insertion;
 pub mod items;
 pub mod jets;
@@ -92,6 +93,7 @@ use crate::game::player::{Drive, Player};
 use crate::game::allies::{MELEE_ALARM, MELEE_REACH};
 use crate::game::munitions::{Munitions, Round};
 use crate::game::player::Stance;
+use crate::game::infection::Body;
 use crate::game::shop::{ShopAction, ShopMenu, MEDKIT_COST, XP_AMOUNT, XP_COST};
 use crate::game::sound::bank::Sfx;
 use crate::game::sound::Soundscape;
@@ -223,6 +225,7 @@ pub struct Game {
     pub targeting: targeting::Targeting,
     pub tactics: tactics::Tactics,
     pub stalker: stalker::Director,
+    pub infection: infection::Infection,
     /// Opening of LV-2, from the mothership to the refinery.
     pub arrival: Arrival,
     /// OPERATION BLACKSTORM opening, storm ceiling and lightning.
@@ -357,6 +360,7 @@ impl Game {
             targeting: targeting::Targeting::default(),
             tactics: tactics::Tactics::default(),
             stalker: Default::default(),
+            infection: Default::default(),
             jets: Jets::default(),
             lab: Lab::default(),
             ordnance: Ordnance::default(),
@@ -814,6 +818,7 @@ impl Game {
         self.civilians.list.clear();
         self.traffic.reset(self.world.map_id == MapId::BigCity);
         self.crowd.reset(self.world.map_id == MapId::BigCity);
+        self.infection.reset();
         self.world.hulls.clear();
         self.outbreak = Outbreak::new();
         self.cinematic.settle();
@@ -1063,10 +1068,11 @@ impl Game {
                     }
                 }
                 ShopAction::BuyMedkit => {
-                    if self.player.gold >= MEDKIT_COST && self.player.hp < self.player.max_hp - 0.5
+                    if self.player.gold >= MEDKIT_COST && (self.player.hp < self.player.max_hp - 0.5 || self.player.load > 0.0)
                     {
                         self.player.gold -= MEDKIT_COST;
                         self.player.hp = (self.player.hp + 50.0).min(self.player.max_hp);
+                        self.player.load *= infection::MEDKIT;
                     }
                 }
                 ShopAction::BuyGrenades => {
@@ -1412,6 +1418,9 @@ impl Game {
         let healed = self.allies.update(dt, leader, &self.world, &self.zombies, &mut self.nav, &mut self.ally_shots_buf);
         if self.player.alive {
             self.player.hp = (self.player.hp + healed).min(self.player.max_hp);
+            if healed > 0.0 {
+                self.player.load = infection::cared(self.player.load, dt);
+            }
         }
         for i in 0..self.allies.strikes.len() {
             let (from, dir) = self.allies.strikes[i];
@@ -1515,6 +1524,7 @@ impl Game {
         let mut dmg_taken = 0.0;
         for i in 0..self.bites.len() {
             let bite = self.bites[i];
+            let sick = bite.infected && self.menu.threat.infection;
             match self.victims[bite.prey] {
                 Victim::Hull => self.sound.play(Sfx::HitMetal, Vec3::new(self.prey[bite.prey].pos.x, 1.4, self.prey[bite.prey].pos.y)),
                 Victim::Trooper(k) => {
@@ -1526,11 +1536,19 @@ impl Game {
                         self.sound.play(Sfx::Hurt, at);
                     }
                 }
-                Victim::Player => dmg_taken += bite.damage,
+                Victim::Player => {
+                    dmg_taken += bite.damage;
+                    if sick && !self.god_mode {
+                        self.player.load = infection::bitten(self.player.load, bite.damage);
+                    }
+                }
                 Victim::Civilian(k) => {
                     let p = self.civilians.list[k].pos;
                     let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 1.1, p.y);
                     let died = self.civilians.hurt(k, bite.damage);
+                    if died && sick {
+                        self.infection.claim(p, Body::Civilian);
+                    }
                     self.effects.spawn_human_blood(at, Vec2::Y, died);
                     if died {
                         self.sound.play(Sfx::Hurt, at);
@@ -1540,6 +1558,9 @@ impl Game {
                     let (p, droid) = (self.crew.list[k].pos, self.crew.list[k].job == crew::Job::Android);
                     let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 1.1, p.y);
                     let died = self.crew.hurt(k, bite.damage);
+                    if died && sick && !droid {
+                        self.infection.claim(p, Body::Hand);
+                    }
                     if droid {
                         self.effects.spawn_sparks(at, Vec2::Y, 6);
                     } else {
@@ -1553,6 +1574,9 @@ impl Game {
                     let p = self.crowd.list[k].pos;
                     let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 1.1, p.y);
                     let died = self.crowd.hurt(k, bite.damage);
+                    if died && sick {
+                        self.infection.claim(p, Body::Passerby);
+                    }
                     self.effects.spawn_human_blood(at, Vec2::Y, died);
                     if died {
                         self.sound.play(Sfx::Hurt, at);
@@ -1562,6 +1586,9 @@ impl Game {
                     let ally = &self.allies.allies[k];
                     let (at, back) = (ally.feet() + Vec3::Y * 1.1, -ally.forward_xz());
                     if ally.is_up() {
+                        if sick {
+                            self.allies.allies[k].load = infection::bitten(self.allies.allies[k].load, bite.damage);
+                        }
                         let fell = self.allies.hurt(k, bite.damage);
                         self.effects.spawn_human_blood(at, back, fell);
                         if fell {
@@ -1581,6 +1608,7 @@ impl Game {
             self.effects
                 .spawn_human_blood(p_world, -self.player.forward_xz(), died);
         }
+        self.update_infection(dt);
     }
 
     fn collect_contacts(&mut self) {
@@ -1739,6 +1767,7 @@ impl Game {
                 hud::motion_tracker(renderer, &contacts);
                 if !self.editor.active && !self.lab.active && self.gear.camera.is_none() {
                     self.render_tactics_hud(renderer);
+                    self.render_infection_hud(renderer);
                 }
             }
             if self.gear.camera.is_none() {
@@ -1755,6 +1784,7 @@ impl Game {
                 self.editor.render_note(renderer);
             }
         }
+        self.shop.ill = self.player.load > 0.0;
         self.shop.render(
             renderer,
             self.player.gold,
@@ -1776,7 +1806,7 @@ impl Game {
 
     fn leader(&self) -> Leader {
         let health = if self.player.alive { self.player.hp / self.player.max_hp } else { 0.0 };
-        Leader { pos: self.player.position, y: self.player.world_pos().y, health }
+        Leader { pos: self.player.position, y: self.player.world_pos().y, health, load: self.player.load }
     }
 
     /// X gets in and out of a vehicle, Z calls the squad aboard or sends it out, and the movement

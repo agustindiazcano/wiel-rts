@@ -45,6 +45,8 @@ pub struct Civilian {
     state: State,
     outfit: Outfit,
     tint: [f32; 4],
+    /// Its body got up as something else.
+    risen: bool,
 }
 
 impl Civilian {
@@ -88,6 +90,7 @@ impl Civilians {
                 state: State::Busy(self.rng.gen_range(0.5..7.0)),
                 outfit: OUTFITS[k % OUTFITS.len()],
                 tint: [shade, shade, shade, 1.0],
+                risen: false,
             });
         }
     }
@@ -115,6 +118,12 @@ impl Civilians {
             c.state = State::Dead;
         }
         c.hp <= 0.0
+    }
+
+    /// The body at `at` gets up. Returns whether there was one.
+    pub fn take_body(&mut self, at: Vec2) -> bool {
+        let body = self.list.iter_mut().find(|c| c.state == State::Dead && !c.risen && c.pos.distance_squared(at) < 1.0);
+        body.map(|c| c.risen = true).is_some()
     }
 
     /// People still exposed, in a shelter and dead.
@@ -197,7 +206,7 @@ impl Civilians {
 
     pub fn render(&self, renderer: &mut Renderer) {
         for c in &self.list {
-            if c.state == State::Safe {
+            if c.state == State::Safe || c.risen {
                 continue;
             }
             let stride = (c.vel.length() / 5.0).clamp(0.0, 1.0).sqrt();
