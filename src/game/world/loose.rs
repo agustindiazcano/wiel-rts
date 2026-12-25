@@ -86,6 +86,12 @@ impl Loose {
         self.still
     }
 
+    /// Whether a point is touching this loose prop, and whether its shell is wood.
+    pub fn impact_at(&self, at: Vec3) -> Option<(f32, bool)> {
+        let gap = (at - at.clamp(self.solid.min, self.solid.max)).length_squared();
+        (gap <= 0.35 * 0.35).then_some((gap, self.prop.mesh != MeshId::Barrel))
+    }
+
     /// Lets it go with speed `vel`, turning forward as it flies.
     pub fn launch(&mut self, vel: Vec3) {
         let flat = Vec3::new(vel.x, 0.0, vel.z);

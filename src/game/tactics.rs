@@ -108,6 +108,7 @@ impl Game {
             stealth: self.tactics.stealth && on_foot,
             shows: senses::visibility(crouch, prone, speed, self.tactics.dark, lit, self.muzzle_light_timer > 0.0),
             steps: senses::footsteps(speed, crouch, prone),
+            lean: if on_foot { self.player.lean_out() } else { Vec2::ZERO },
         }
     }
 
@@ -123,6 +124,7 @@ impl Game {
             stealth: self.tactics.stealth,
             shows: senses::visibility(a.crouch, a.prone, speed, self.tactics.dark, a.light, a.muzzle_timer > 0.0),
             steps: senses::footsteps(speed, a.crouch, a.prone),
+            lean: super::lean::right_of(a.yaw) * a.tilt * super::lean::OUT,
         }
     }
 
@@ -257,6 +259,7 @@ impl Game {
     pub(super) fn render_tactics_hud(&self, renderer: &mut Renderer) {
         let aspect = (self.screen_w / self.screen_h).max(0.5);
         let (h, w) = (0.0155, 0.0155 * 0.72 / aspect);
+        let line = h;
         // Radio: the newest at the bottom
         let calls = self.allies.squad.calls.iter().flatten();
         for (k, c) in calls.enumerate() {
@@ -281,6 +284,10 @@ impl Game {
             renderer.submit_hud_rect(0.5 - bar * 0.5, GAUGE.0, bar, GAUGE.1, [0.04, 0.05, 0.05, 0.7]);
             renderer.submit_hud_rect(0.5 - bar * 0.5, GAUGE.0, bar * most.clamp(0.0, 1.0), GAUGE.1, color);
             eye(renderer, 0.5, EYE.0, EYE.1, aspect, self.tactics.eye, color);
+        }
+        if let Some(h) = self.player.wall.filter(|_| !self.camera.is_command()) {
+            let text = if h.is_low() { "IN COVER   AIM TO RISE   CTRL TO LEAVE" } else { "IN COVER   AIM AT A CORNER TO LEAN OUT   CTRL TO LEAVE" };
+            draw_text_centered(renderer, text, 0.5, 0.912, w * 0.85, line * 0.85, [0.62, 0.92, 1.0, 0.85]);
         }
         self.render_stalker_hud(renderer);
         if self.tactics.ambush > 0.0 {

@@ -94,7 +94,8 @@ impl Game {
     }
 
     fn haul_key(&self) -> bool {
-        let e = self.camera.is_fps() && !self.player.scoped() && self.input.is_key_down(KeyCode::KeyE);
+        // With the sights up, or against a wall, E leans.
+        let e = self.camera.is_fps() && !self.player.leans(&self.input) && self.input.is_key_down(KeyCode::KeyE);
         e || self.input.is_key_down(KeyCode::KeyY)
     }
 
@@ -349,7 +350,7 @@ impl Game {
             dt,
             |k| {
                 if k.speed > 1.6 {
-                    sound.play(if k.wood { Sfx::HitWall } else { Sfx::HitMetal }, k.at);
+                    sound.play(if k.wood { Sfx::HitWood } else { Sfx::HitMetal }, k.at);
                 }
             },
             |lo, hi| {

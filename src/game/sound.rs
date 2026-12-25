@@ -1,6 +1,10 @@
 //! Turns game events into sounds: who is heard, from where and how loud.
 
 pub mod bank;
+mod air;
+mod environment;
+mod people;
+mod director;
 
 use glam::{Vec2, Vec3};
 
@@ -36,6 +40,22 @@ impl Sfx {
     /// Bus, gain, distance in meters where it falls to half, and random pitch spread.
     fn mix(self) -> (usize, f32, f32, f32) {
         match self {
+            Self::StepSnow | Self::StepWater | Self::StepSand | Self::StepMetal => (STEPS, 0.19, 8.0, 0.12),
+            Self::Shotgun => (SHOTS, 0.79, 26.0, 0.05),
+            Self::Sniper => (SHOTS, 0.85, 40.0, 0.03),
+            Self::Rocket => (SHOTS, 0.75, 28.0, 0.04),
+            Self::Rotor => (CREATURES, 0.56, 40.0, 0.0),
+            Self::Jet => (CREATURES, 0.48, 100.0, 0.0),
+            Self::Ambulance => (CREATURES, 0.14, 18.0, 0.0),
+            Self::HitWood => (IMPACTS, 0.35, 12.0, 0.08),
+            Self::StepWood => (STEPS, 0.21, 8.0, 0.09),
+            Self::Colt | Self::BattleRifle | Self::Revolver => (SHOTS, 0.62, 26.0, 0.05),
+            Self::Missile | Self::Heavy | Self::Launcher => (SHOTS, 0.68, 36.0, 0.04),
+            Self::Ignition => (SHOTS, 0.54, 16.0, 0.05),
+            Self::RotorTakeoff | Self::JetTakeoff => (BIG, 0.60, 72.0, 0.04),
+            Self::RotorCrash | Self::JetCrash => (BIG, 0.89, 100.0, 0.03),
+            Self::City | Self::Hive | Self::Underwater => (CREATURES, 1.0, 1.0, 0.0),
+            Self::Police => (CREATURES, 1.0, 14.0, 0.0),
             Self::Pistol => (SHOTS, 0.50, 20.0, 0.04),
             Self::Smg => (SHOTS, 0.38, 20.0, 0.05),
             Self::Rifle => (SHOTS, 0.52, 24.0, 0.05),
@@ -104,9 +124,6 @@ fn body_pitch(kind: ZombieKind) -> f32 {
     }
 }
 
-fn step_on(map: MapId) -> Sfx {
-    if matches!(map, MapId::NeonCity | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier) { Sfx::StepHard } else { Sfx::StepDirt }
-}
 
 fn on_ground(p: Vec2) -> Vec3 {
     Vec3::new(p.x, terrain_height(p.x, p.y), p.y)
@@ -134,6 +151,12 @@ pub struct Soundscape {
     strikes: u32,
     sweep: u32,
     airborne: bool,
+    layers: [f32; 7],
+    direction: director::Direction,
+    pub music: f32,
+    aircraft_check: f32,
+    radio_rest: f32,
+    last_call: u32,
 }
 
 impl Soundscape {
@@ -152,6 +175,12 @@ impl Soundscape {
             strikes: 0,
             sweep: 0,
             airborne: false,
+            layers: [0.0; 7],
+            direction: director::Direction::default(),
+            music: 0.32,
+            aircraft_check: 0.0,
+            radio_rest: 0.0,
+            last_call: 0,
         }
     }
 
@@ -177,13 +206,19 @@ impl Soundscape {
         }
         self.started[sfx as usize] += 1;
         let [l, r] = pan(offset, self.right);
+        let pitch = pitch * match sfx {
+            Sfx::StepWood => 0.69,
+            Sfx::HitWood => 0.62,
+            _ => 1.0,
+        };
         let pitch = pitch * (1.0 + (self.rand01() * 2.0 - 1.0) * spread);
+        let sound = self.variant(sfx);
         self.audio.play(Play {
-            sound: sfx as usize,
+            sound,
             bus,
             gain: [l * gain, r * gain],
             pitch,
-            cutoff: RATE * 0.5 * near.max(0.04),
+            cutoff: if self.direction.wet { 620.0 } else { RATE * 0.5 * near.max(0.04) },
             delay: distance / SPEED_OF_SOUND,
         });
     }
@@ -198,9 +233,37 @@ impl Soundscape {
         self.play_as(Sfx::Dash, pos, 1.0, 1.35);
     }
 
-    /// Feet leaving or meeting the ground in a jump.
-    pub fn footfall(&mut self, map: MapId, pos: Vec3) {
-        self.play_as(step_on(map), pos, 1.6, 0.85);
+    /// Short positional layers follow the closest source.
+    fn layer(&mut self, slot: usize, sfx: Sfx, pos: Option<Vec3>, gain: f32, dt: f32) {
+        // Start the next window during the previous fade-out.
+        self.layers[slot] = (self.layers[slot] - dt).max(0.0);
+        if let Some(p) = pos.filter(|_| self.layers[slot] == 0.0) {
+            self.play_as(sfx, p, gain, 1.0);
+            if self.started[sfx as usize] != 0 {
+                self.layers[slot] = match sfx {
+                    Sfx::City => 9.0,
+                    Sfx::Hive => 10.0,
+                    Sfx::Police => 2.0,
+                    Sfx::Underwater => 1.25,
+                    Sfx::Ambulance => 1.25,
+                    _ => 1.20,
+                };
+            }
+        }
+    }
+
+    fn radio(&mut self, squad: &super::squad::Squad, dt: f32) {
+        self.radio_rest = (self.radio_rest - dt).max(0.0);
+        if std::mem::replace(&mut self.last_call, squad.sequence) == squad.sequence || self.radio_rest > 0.0 {
+            return;
+        }
+        let Some(call) = squad.calls[0].filter(|c| c.age < 0.5) else { return };
+        let i = call.say as usize;
+        self.audio.play(Play {
+            sound: Sfx::ALL.len() + i, bus: BIG, gain: [0.47; 2],
+            pitch: 1.0, cutoff: 4200.0, delay: 0.0,
+        });
+        self.radio_rest = bank::RADIO[i].1.len() as f32 / RATE + 0.35;
     }
 
     /// Feedback of the menus: no position.
@@ -209,31 +272,35 @@ impl Soundscape {
     }
 
     pub fn gunshot(&mut self, weapon: WeaponKind, muzzle: Vec3) {
-        // Deeper and louder versions of the same sounds
+        self.direction.combat = 7.0;
         match weapon {
-            WeaponKind::Shotgun => return self.play_as(Sfx::Rifle, muzzle, 1.5, 0.55),
-            WeaponKind::Revolver => return self.play_as(Sfx::Pistol, muzzle, 1.6, 0.66),
-            WeaponKind::Sniper => return self.play_as(Sfx::Rifle, muzzle, 1.9, 0.45),
-            WeaponKind::GrenadeLauncher => return self.play_as(Sfx::Rifle, muzzle, 0.8, 0.38),
-            WeaponKind::MissileLauncher | WeaponKind::Bazooka => return self.play_as(Sfx::Dash, muzzle, 3.0, 0.45),
-            WeaponKind::Colt => return self.play_as(Sfx::Pistol, muzzle, 1.2, 0.84),
+            WeaponKind::Shotgun => return self.play(Sfx::Shotgun, muzzle),
+            WeaponKind::Revolver => return self.play(Sfx::Revolver, muzzle),
+            WeaponKind::Sniper => return self.play(Sfx::Sniper, muzzle),
+            WeaponKind::GrenadeLauncher => return self.play(Sfx::Launcher, muzzle),
+            WeaponKind::MissileLauncher => return self.play(Sfx::Missile, muzzle),
+            WeaponKind::Bazooka => return self.play(Sfx::Rocket, muzzle),
+            WeaponKind::Colt => return self.play(Sfx::Colt, muzzle),
             WeaponKind::Luger => return self.play_as(Sfx::Pistol, muzzle, 1.0, 1.10),
             WeaponKind::Thompson => return self.play_as(Sfx::Smg, muzzle, 1.25, 0.78),
             WeaponKind::Mp40 => return self.play_as(Sfx::Smg, muzzle, 1.1, 0.88),
             WeaponKind::CarbineM1 => return self.play_as(Sfx::Rifle, muzzle, 1.1, 0.95),
-            WeaponKind::Garand => return self.play_as(Sfx::Rifle, muzzle, 1.35, 0.72),
-            WeaponKind::Springfield | WeaponKind::Kar98 | WeaponKind::Kar98Scope => return self.play_as(Sfx::Rifle, muzzle, 1.6, 0.56),
-            WeaponKind::Bar => return self.play_as(Sfx::M249, muzzle, 1.2, 0.80),
+            WeaponKind::Garand => return self.play(Sfx::BattleRifle, muzzle),
+            WeaponKind::Springfield | WeaponKind::Kar98 | WeaponKind::Kar98Scope => return self.play_as(Sfx::Sniper, muzzle, 0.92, 0.89),
+            WeaponKind::Bar => return self.play_as(Sfx::BattleRifle, muzzle, 1.12, 0.92),
             WeaponKind::Mg42 => return self.play_as(Sfx::M249, muzzle, 1.25, 1.22),
-            WeaponKind::TrenchGun => return self.play_as(Sfx::Rifle, muzzle, 1.5, 0.58),
-            WeaponKind::Gatling => return self.play_as(Sfx::Smg, muzzle, 1.35, 0.72),
+            WeaponKind::TrenchGun => return self.play_as(Sfx::Shotgun, muzzle, 1.0, 0.89),
+            WeaponKind::Gatling => return self.play_as(Sfx::Heavy, muzzle, 1.0, 1.12),
             WeaponKind::SmartGun => return self.play_as(Sfx::M249, muzzle, 0.85, 1.22),
             WeaponKind::Plasma => return self.play_as(Sfx::Plasma, muzzle, 1.0, 1.0),
             _ => {}
         }
         match weapon_sound(weapon) {
             Some(sfx) => self.play(sfx, muzzle),
-            None => self.flame_timer = 0.12,
+            None => {
+                if self.flame_timer <= 0.0 { self.play(Sfx::Ignition, muzzle); }
+                self.flame_timer = 0.12;
+            }
         }
     }
 
@@ -260,6 +327,11 @@ impl Soundscape {
 }
 
 impl Game {
+    pub(super) fn footfall(&mut self) {
+        let step = environment::step(self, self.player.world_pos());
+        self.sound.play_as(step, self.player.world_pos(), 1.6, 0.85);
+    }
+
     /// Follows the state of the game after each update: steps, idle voices, weather and engines.
     pub(super) fn update_sound(&mut self, dt: f32) {
         let paused = self.menu.open || self.shop.open;
@@ -276,26 +348,55 @@ impl Game {
         } else { self.player.eye_world_pos() };
         sound.right = self.camera.view_matrix().row(0).truncate();
 
-        let level = if paused { PAUSED } else { 1.0 };
+        self.direct_sound(dt, paused);
+        let level = if paused { PAUSED } else if self.sound.direction.wet { 0.12 } else { 1.0 };
         let map = self.world.map_id;
-        let made = self.weather_noise();
+        let [rain, wind, surf] = environment::levels(self, self.sound.listener);
+        self.sound.aircraft_check -= dt;
+        let [rotor, jet] = if self.sound.aircraft_check <= 0.0 {
+            self.sound.aircraft_check = 0.12;
+            air::aircraft(self)
+        } else {
+            [None; 2]
+        };
         let sound = &mut self.sound;
         for (l, on, gain) in [
-            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::Normandy | MapId::WaterLab | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Desert | MapId::Custom) && !scripted, if let Some((wind, _)) = made { wind } else if map == MapId::Antarctica { 0.45 } else { 0.22 }),
-            (Loop::Hive, matches!(map, MapId::AlienHive | MapId::Terraformation | MapId::Chimera) || map == MapId::HiveWorld && !super::voyage::in_space(sound.listener), if map == MapId::AlienHive { 0.45 } else { 0.28 }),
-            (Loop::City, map == MapId::NeonCity, 0.35),
-            (Loop::Storm, map == MapId::Blackstorm || made.is_some(), made.map_or(0.15 + 0.30 * self.storm.storm, |m| m.1)),
+            (Loop::Wind, !scripted, wind),
+            (Loop::Surf, true, 0.55 * surf),
+            (Loop::Storm, true, rain),
         ] {
             sound.set_loop(l, if on { gain * level } else { 0.0 });
         }
 
         let listener = sound.listener;
-        let siren = self.world.sirens.iter().filter(|s| self.world.alarm || matches!(s.kind, SirenKind::Police | SirenKind::Ambulance)).map(|s| s.pos).min_by(|a, b| a.distance_squared(listener).total_cmp(&b.distance_squared(listener)));
-        let siren = siren.or_else(|| self.traffic.siren(listener));
-        match siren {
-            Some(pos) => sound.set_loop_at(Loop::Siren, pos, self.outbreak.siren_gain() * level, 14.0, if self.world.alarm { 0.72 } else { 1.0 }),
-            None => sound.set_loop(Loop::Siren, 0.0),
+        let mut sirens = [None::<Vec3>; 2];
+        for s in self.world.sirens.iter().copied().chain(self.traffic.active_sirens()) {
+            let index = match s.kind {
+                SirenKind::Ambulance => 1,
+                SirenKind::Police => 0,
+                _ if self.world.alarm => 0,
+                _ => continue,
+            };
+            let slot = &mut sirens[index];
+            if slot.is_none_or(|p| s.pos.distance_squared(listener) < p.distance_squared(listener)) {
+                *slot = Some(s.pos);
+            }
         }
+        if let Some(pos) = self.siege.siren() {
+            if sirens[0].is_none_or(|p| pos.distance_squared(listener) < p.distance_squared(listener)) {
+                sirens[0] = Some(pos);
+            }
+        }
+        sound.layer(0, Sfx::Rotor, rotor, level, dt);
+        sound.layer(1, Sfx::Jet, jet, level, dt);
+        sound.layer(2, Sfx::Ambulance, sirens[1], level, dt);
+        let police = sirens[0].filter(|_| !self.world.alarm);
+        sound.layer(3, Sfx::Police, police, self.outbreak.siren_gain() * level, dt);
+        let hive = matches!(map, MapId::AlienHive | MapId::Terraformation | MapId::Chimera)
+            || map == MapId::HiveWorld && !super::voyage::in_space(listener);
+        sound.layer(4, Sfx::Hive, hive.then_some(listener), 0.23 * level, dt);
+        sound.layer(5, Sfx::City, (map == MapId::NeonCity).then_some(listener), 0.27 * level, dt);
+        sound.layer(6, Sfx::Underwater, sound.direction.wet.then_some(listener), if paused { 0.12 } else { 0.46 }, dt);
 
         // Dropship in its landing, bombers in the opening of BLACKSTORM.
         let lv2 = self.arrival.active;
@@ -305,6 +406,8 @@ impl Game {
         } else if let Some((ship, power)) = self.insertion.engine(sound.listener) {
             // The chop of the blades: the same engine, slower.
             sound.set_loop_at(Loop::Engine, ship, 1.2 * power * level, 26.0, 0.62);
+        } else if let Some((truck, power)) = self.siege.engine() {
+            sound.set_loop_at(Loop::Engine, truck, 1.1 * power * level, 16.0, 0.75 + 0.35 * power);
         } else if let Some((at, power, pitch)) = self.assault.engine(sound.listener) {
             sound.set_loop_at(Loop::Engine, at, power * level, 60.0, pitch);
         } else if let Some((at, thrust)) = self.jets.engine(sound.listener).filter(|j| self.vehicles.engine(sound.listener).map_or(true, |v| j.0.distance(sound.listener) < v.0.distance(sound.listener) * 2.0)) {
@@ -345,22 +448,25 @@ impl Game {
             }
         }
 
-        let step = if super::voyage::in_space(self.player.world_pos()) { Sfx::StepHard } else { step_on(map) };
+        sound.radio(&self.allies.squad, dt);
         // Each half turn of the gait puts one foot down.
         let foot_down = |before: f32, now: f32| (before / std::f32::consts::PI).floor() != (now / std::f32::consts::PI).floor();
         let phase = self.player.walk_phase;
         let before = std::mem::replace(&mut sound.player_phase, phase);
         if self.player.alive && self.player.is_moving && self.player.dash_timer <= 0.0 && !self.player.airborne && self.player.stance != Stance::Prone && foot_down(before, phase) {
-            sound.play(step, self.player.world_pos());
+            let step = environment::step(self, self.player.world_pos());
+            self.sound.play(step, self.player.world_pos());
         }
-        sound.ally_phases.resize(self.allies.allies.len(), 0.0);
+        self.sound.ally_phases.resize(self.allies.allies.len(), 0.0);
         for (i, ally) in self.allies.allies.iter().enumerate() {
-            let before = std::mem::replace(&mut sound.ally_phases[i], ally.walk_phase);
+            let before = std::mem::replace(&mut self.sound.ally_phases[i], ally.walk_phase);
             if foot_down(before, ally.walk_phase) {
-                sound.play_as(step, on_ground(ally.pos), 0.7, 1.0);
+                let feet = on_ground(ally.pos) + Vec3::Y * ally.lift;
+                self.sound.play_as(environment::step(self, feet), feet, 0.7, 1.0);
             }
         }
 
+        let sound = &mut self.sound;
         let reloading = self.player.is_reloading();
         if reloading && !sound.reloading {
             sound.play(Sfx::Reload, self.player.eye_world_pos());
@@ -389,6 +495,36 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn radio_skips_overlapping_calls_and_never_replays_a_stale_one() {
+        use crate::game::{allies::Role, squad::{Say, Squad}};
+        let mut sound = Soundscape::new();
+        let mut squad = Squad::default();
+        assert!(squad.say(Role::Rifleman, Say::Contact));
+        sound.radio(&squad, 0.01);
+        let remaining = sound.radio_rest;
+        assert!(remaining > 0.5);
+        assert!(squad.say(Role::Medic, Say::OnMyWay));
+        sound.radio(&squad, 0.01);
+        assert!(sound.radio_rest < remaining);
+        sound.radio(&squad, 4.0);
+        assert_eq!(sound.radio_rest, 0.0);
+        assert!(squad.say(Role::Medic, Say::Clear));
+        sound.radio(&squad, 0.01);
+        assert!(sound.radio_rest > 0.5);
+    }
+
+    #[test]
+    fn positional_layers_wait_for_an_audible_source_and_crossfade() {
+        let mut sound = Soundscape::new();
+        sound.layer(0, Sfx::Rotor, Some(Vec3::X * 5000.0), 1.0, 0.02);
+        assert_eq!(sound.layers[0], 0.0);
+        sound.layer(0, Sfx::Rotor, Some(Vec3::ZERO), 1.0, 0.02);
+        assert!((1.0..1.5).contains(&sound.layers[0]));
+        sound.layer(0, Sfx::Rotor, Some(Vec3::ZERO), 1.0, 0.02);
+        assert_eq!(sound.started[Sfx::Rotor as usize], 1);
+    }
 
     #[test]
     fn pan_follows_the_side_with_constant_power() {

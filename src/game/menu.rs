@@ -9,9 +9,10 @@ use crate::game::ids::MapId;
 use crate::game::senses::Tuning;
 use crate::game::CpuAssist;
 
-const ITEM_COUNT: usize = 11 + cfg!(feature = "cpu-assist") as usize;
+const ITEM_COUNT: usize = 12 + cfg!(feature = "cpu-assist") as usize;
 const EXIT_INDEX: usize = ITEM_COUNT - 1;
-const ASSIST_INDEX: usize = if cfg!(feature = "cpu-assist") { 2 } else { usize::MAX };
+const TEXTURES_INDEX: usize = 2;
+const ASSIST_INDEX: usize = if cfg!(feature = "cpu-assist") { 3 } else { usize::MAX };
 const TIME_INDEX: usize = ITEM_COUNT - 9;
 const SOUND_INDEX: usize = ITEM_COUNT - 8;
 const THREAT_INDEX: usize = ITEM_COUNT - 7;
@@ -28,10 +29,10 @@ const PANEL_X: f32 = 0.5 - PANEL_W * 0.5;
 const PANEL_Y: f32 = 0.094;
 
 const BTN_W: f32 = 0.46;
-const BTN_H: f32 = if ITEM_COUNT == 12 { 0.039 } else { 0.042 };
+const BTN_H: f32 = if ITEM_COUNT == 13 { 0.0365 } else { 0.039 };
 const BTN_X: f32 = 0.5 - BTN_W * 0.5;
-const BTN_START_Y: f32 = if ITEM_COUNT == 12 { 0.210 } else { 0.212 };
-const BTN_STEP_Y: f32 = if ITEM_COUNT == 12 { 0.0462 } else { 0.050 };
+const BTN_START_Y: f32 = if ITEM_COUNT == 13 { 0.205 } else { 0.210 };
+const BTN_STEP_Y: f32 = if ITEM_COUNT == 13 { 0.0430 } else { 0.0462 };
 
 /// Maps on screen at once; the button to go back takes the last row.
 const MAP_ROWS: usize = ITEM_COUNT - 1;
@@ -214,10 +215,13 @@ pub struct PauseMenu {
     pub open: bool,
     pub selected: usize,
     pub graphics_mode: GraphicsMode,
+    /// Optional HD material texture pack. Off by default (uses procedural textures).
+    pub hd_textures: bool,
     pub time_of_day: TimeOfDay,
     pub map_id: MapId,
     /// 0..=MAX_VOLUME.
     pub volume: u8,
+    pub music_on: bool,
     pub muted: bool,
     /// The map editor is open.
     pub editing: bool,
@@ -250,9 +254,11 @@ impl PauseMenu {
             open: false,
             selected: 0,
             graphics_mode: GraphicsMode::Toaster,
+            hd_textures: std::env::args().any(|a| a == "--hd-textures"),
             time_of_day: TimeOfDay::Day,
             map_id: MapId::EarthOutpost,
             volume: 7,
+            music_on: true,
             muted: std::env::args().any(|a| a == "--mute"),
             editing: false,
             maps: None,
@@ -457,6 +463,10 @@ impl PauseMenu {
                 self.graphics_mode = self.graphics_mode.toggle();
                 MenuAction::None
             }
+            TEXTURES_INDEX => {
+                self.hd_textures = !self.hd_textures;
+                MenuAction::None
+            }
             ASSIST_INDEX => MenuAction::CycleAssist { forward: true },
             TIME_INDEX => {
                 self.time_of_day = self.time_of_day.next();
@@ -503,6 +513,13 @@ impl PauseMenu {
                 GraphicsMode::Toaster => "GRAPHICS: TOASTER (OPTIMAL)",
                 GraphicsMode::Photoreal => "GRAPHICS: PHOTOREAL (EXPERIMENTAL)",
             },
+            TEXTURES_INDEX => {
+                if self.hd_textures {
+                    "TEXTURES: HD PACK (CC0)"
+                } else {
+                    "TEXTURES: DEFAULT (PROCEDURAL)"
+                }
+            }
             ASSIST_INDEX => match cpu_assist {
                 CpuAssist::Off => "CPU ASSIST: OFF",
                 CpuAssist::Auto => "CPU ASSIST: AUTO",
@@ -564,6 +581,8 @@ impl PauseMenu {
             return MenuAction::None;
         }
 
+        if input.is_key_just_pressed(KeyCode::KeyM) { self.music_on = !self.music_on; }
+
         // Keyboard vertical navigation
         if input.is_key_just_pressed(KeyCode::ArrowUp) || input.is_key_just_pressed(KeyCode::KeyW) {
             self.selected = (self.selected + ITEM_COUNT - 1) % ITEM_COUNT;
@@ -581,6 +600,7 @@ impl PauseMenu {
         if left || right {
             match self.selected {
                 1 => self.graphics_mode = self.graphics_mode.toggle(),
+                TEXTURES_INDEX => self.hd_textures = !self.hd_textures,
                 ASSIST_INDEX => return MenuAction::CycleAssist { forward: right },
                 TIME_INDEX => {
                     self.time_of_day = if left {
@@ -818,6 +838,9 @@ impl PauseMenu {
             ),
         };
         let (mode_hint, mode_color) = if self.enemies.is_some() { ("SENSES MATTER IN STEALTH (U) AND TO THE STALKER", [0.64, 0.88, 0.44, 0.96]) } else { (mode_hint, mode_color) };
+        let mode_hint = if self.selected == SOUND_INDEX && !page && self.maps.is_none() {
+            if self.music_on { "MUSIC ON    M TO MUTE MUSIC" } else { "MUSIC OFF    M TO PLAY MUSIC" }
+        } else { mode_hint };
         let (mode_hint, mode_color) = if self.warning.is_empty() { (mode_hint, mode_color) } else { (self.warning, accent_red) };
         draw_text_centered(renderer, mode_hint, 0.5, 0.810, 0.0074, 0.0185, mode_color);
 

@@ -10,12 +10,16 @@ use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::spatial::SpatialGrid;
 use wiel_engine::types::CreatureInstance;
+use crate::game::gait::{self, Breath};
 use crate::game::ids::MapId;
 use crate::game::content::CreatureId;
 use crate::game::cover::{self, Search, Spot};
 use crate::game::senses::{self, Noise, Senses, Tuning};
 use crate::game::wits::{self, Wits};
 use crate::game::ballistics::{self, Zone};
+use crate::game::lean;
+use crate::game::leap::{self, Leap};
+use crate::game::munitions;
 use crate::game::nav::Nav;
 use crate::game::targeting::Mark;
 use crate::game::soldier::{self, Hauling, Outfit, SoldierPose};
@@ -207,11 +211,13 @@ pub struct Prey {
     /// How much it shows, against somebody standing in daylight, and how far its steps are heard.
     pub shows: f32,
     pub steps: f32,
+    /// How far to a side the head goes when it leans out of a corner.
+    pub lean: Vec2,
 }
 
 impl Default for Prey {
     fn default() -> Self {
-        Self { pos: Vec2::ZERO, radius: 0.42, exposure: 1.0, height: 0.0, tall: 1.75, stealth: false, shows: 1.0, steps: 0.0 }
+        Self { pos: Vec2::ZERO, radius: 0.42, exposure: 1.0, height: 0.0, tall: 1.75, stealth: false, shows: 1.0, steps: 0.0, lean: Vec2::ZERO }
     }
 }
 
@@ -231,6 +237,21 @@ struct Mind {
     nook: Option<Spot>,
     nook_time: f32,
     crouch: f32,
+    breath: Breath,
+    /// Jumping over something, and seconds until it looks for the next one.
+    leap: Option<Leap>,
+    leap_look: f32,
+    /// Prey that a guard sees, and seconds until it looks again.
+    seen: Option<u8>,
+    glance: f32,
+    /// Seconds until a rifleman may throw a grenade.
+    toss: f32,
+    /// Leaning out of a corner: 1 to the right, -1 to the left.
+    tilt: f32,
+    /// 0 hip-fire, 1 aiming down sights (when stationary or walking).
+    sights: f32,
+    /// Suppression pressure from nearby friendly gunfire (0 to 1).
+    suppressed: f32,
 }
 
 /// Seconds between two looks of a hostile.
@@ -240,6 +261,13 @@ const FLANK: std::ops::Range<f32> = 6.0..32.0;
 const FLANK_ROOM: f32 = 3.0;
 /// Searches for cover of all the soldiers in one frame.
 const NOOKS: u32 = 2;
+/// Looks for something to jump over of all the hostiles in one frame.
+const LEAPS: u32 = 4;
+/// Distances at which a rifleman throws a grenade, and seconds between two of them.
+const TOSS: std::ops::Range<f32> = 9.0..18.5;
+const TOSS_REST: f32 = 7.0;
+/// How far a guard sees.
+const GUARD_SIGHT: f32 = 45.0;
 /// How much lower the body of a kneeling soldier is.
 const KNEEL: f32 = 0.39;
 
@@ -266,6 +294,8 @@ pub enum Post {
     Free,
     /// Stays in a trench.
     Trench,
+    /// Watches a room, and only knows of whoever it sees.
+    Guard,
     /// Mans machine gun `k`.
     Nest(u8),
     /// Serves cannon `k`.
@@ -464,6 +494,9 @@ pub struct ZombieManager {
     pub fallen: Vec<Fallen>,
     /// Where a soldier began to reload, until it is heard.
     pub reloads: Vec<Vec2>,
+    /// Grenades thrown in the last update, and seconds until anybody may throw the next one.
+    pub throws: Vec<(Vec3, Vec3)>,
+    toss: f32,
 }
 
 /// What the director of the stalker orders.
@@ -479,8 +512,12 @@ pub struct Stalk {
 /// Mark of the stalker, in place of a nest. The waves do not count it.
 const HUNTER: u8 = 253;
 const HUNTER_HP: f32 = 1500.0;
-/// Slower than a player who runs, faster than one who walks.
-const HUNTER_SPEED: f32 = 7.4;
+/// Slower than a player who sprints, faster than one who runs.
+const HUNTER_SPEED: f32 = 5.6;
+/// Share of the speeds of `profile` that is left, so that a run stays ahead of what it did before.
+const PACE: f32 = 0.76;
+/// A rifleman on the way to cover sprints this much faster than it runs.
+const HURRY: f32 = 1.55;
 const HUNTER_DAMAGE: f32 = 36.0;
 /// Seconds to heal completely while it is away.
 const HUNTER_HEALS: f32 = 40.0;
@@ -561,6 +598,8 @@ impl ZombieManager {
             alien: Vec::with_capacity(cap),
             hatch: false,
             reloads: Vec::with_capacity(64),
+            throws: Vec::with_capacity(8),
+            toss: 5.0,
 
             alive_cached: 0,
             residents: 0,
@@ -1213,7 +1252,7 @@ impl ZombieManager {
                     ZombieKind::Shambler
                 }
             }
-            MapId::Fortress | MapId::Normandy => ZombieKind::Soldier,
+            MapId::Fortress | MapId::Normandy | MapId::Siege => ZombieKind::Soldier,
             // Infected people first, then what the chimera makes with them.
             MapId::Chimera => {
                 let w = self.wave as f32;
@@ -1222,7 +1261,7 @@ impl ZombieManager {
                 let harpy = (0.06 + 0.04 * w).min(0.22);
                 pick(rng.gen(), &[(worm, ZombieKind::Worm), (sower, ZombieKind::Sower), (harpy, ZombieKind::Harpy), (0.28, ZombieKind::Amalgam), (0.18, ZombieKind::Runner)], ZombieKind::Shambler)
             }
-            MapId::EarthOutpost | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::Custom => match self.wave {
+            MapId::EarthOutpost | MapId::StationTest | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::Custom => match self.wave {
                 1 => ZombieKind::Shambler,
                 2 => {
                     if rng.gen_bool(0.28) {
@@ -1309,7 +1348,7 @@ impl ZombieManager {
         let pr = profile(if self.hatch { MapId::AlienHive } else { self.map_id }, kind);
         let (hp, speed, radius, damage, scale) = (
             pr.hp * hp_scale,
-            rng.gen_range(pr.speed.0..pr.speed.1),
+            rng.gen_range(pr.speed.0..pr.speed.1) * if kind == ZombieKind::Soldier { 1.0 } else { PACE },
             pr.radius,
             pr.damage * fierce,
             rng.gen_range(pr.scale.0..pr.scale.1),
@@ -1355,7 +1394,7 @@ impl ZombieManager {
         self.arm.push(arm);
         self.post.push(Post::Free);
         // Out of step, so that they do not all look in the same frame.
-        self.mind.push(Mind { look: rng.gen_range(0.0..LOOK), nook_time: rng.gen_range(0.5..3.0), ..Mind::default() });
+        self.mind.push(Mind { look: rng.gen_range(0.0..LOOK), nook_time: rng.gen_range(0.5..3.0), leap_look: rng.gen_range(0.0..0.6), toss: rng.gen_range(6.0..18.0), ..Mind::default() });
 
         self.alive_cached += 1;
         self.grid_stale = true;
@@ -1382,6 +1421,37 @@ impl ZombieManager {
         (self.arm[i], self.post[i], self.ammo[i]) = (arm, post, drill(arm).mag);
         self.attack_cooldown[i] = rng.gen_range(0.0..1.6);
         self.guards += 1;
+    }
+
+    /// Puts a soldier in a room with the feet at `at`.
+    pub fn guard(&mut self, at: Vec3, yaw: f32, arm: WeaponKind) {
+        self.station(Vec2::new(at.x, at.z), yaw, arm, Post::Guard);
+        let i = self.kind.len() - 1;
+        self.lift[i] = at.y;
+        self.mind[i].heading = Vec2::new(yaw.sin(), yaw.cos());
+    }
+
+    /// The closest prey that guard `i` sees. It takes a moment to raise the gun.
+    fn watch_room(&mut self, i: usize, dt: f32, prey: &[Prey], world: &World) -> Option<usize> {
+        self.mind[i].glance -= dt;
+        if self.mind[i].glance <= 0.0 {
+            self.mind[i].glance = 0.15;
+            let feet = self.feet(i);
+            let eye = feet + Vec3::Y * 1.45;
+            let mut best = (GUARD_SIGHT, None);
+            for (k, p) in prey.iter().enumerate() {
+                let at = Vec3::new(p.pos.x, terrain_height(p.pos.x, p.pos.y) + p.height, p.pos.y);
+                let d = at.distance(feet);
+                if d < best.0 && (world.in_sight(eye, at + Vec3::Y * p.tall * 0.7) || p.lean != Vec2::ZERO && world.in_sight(eye, at + Vec3::new(p.lean.x, p.tall * 0.88, p.lean.y))) {
+                    best = (d, Some(k as u8));
+                }
+            }
+            if best.1.is_some() && self.mind[i].seen.is_none() {
+                self.attack_cooldown[i] = self.attack_cooldown[i].max(rand::thread_rng().gen_range(0.35..0.8));
+            }
+            self.mind[i].seen = best.1;
+        }
+        self.mind[i].seen.map(|k| k as usize).filter(|k| *k < prey.len())
     }
 
     /// How many live soldiers have `post`.
@@ -1423,6 +1493,8 @@ impl ZombieManager {
         bites: &mut Vec<Bite>,
     ) {
         self.last_attack = None;
+        self.throws.clear();
+        self.toss -= dt;
         self.shots.clear();
         self.fallen.clear();
         self.batter.clear();
@@ -1475,7 +1547,7 @@ impl ZombieManager {
         let len = self.death_timer.len();
         self.clock += dt;
         self.perceive(dt, player_pos, prey, world);
-        let mut nooks = NOOKS;
+        let (mut nooks, mut leaps) = (NOOKS, LEAPS);
 
         // Compute steering & separation forces over tightly packed SoA slices.
         let blend = 1.0 - (-8.0 * dt).exp();
@@ -1506,6 +1578,16 @@ impl ZombieManager {
             self.attack_cooldown[i] = (self.attack_cooldown[i] - dt).max(0.0);
 
             if self.instinct(i, dt, prey, world, bites) {
+                continue;
+            }
+
+            if let Some(mut l) = self.mind[i].leap.filter(|l| l.run_up().is_none()) {
+                let (feet, done) = l.fly(dt);
+                (self.vel_x[i], self.vel_z[i]) = ((feet.x - px) / dt.max(1e-3), (feet.z - pz) / dt.max(1e-3));
+                (self.pos_x[i], self.pos_z[i]) = (feet.x, feet.z);
+                self.lift[i] = if done { 0.0 } else { feet.y - terrain_height(feet.x, feet.z) };
+                self.yaw[i] = lerp_angle(self.yaw[i], l.yaw(), yaw_blend);
+                self.mind[i].leap = (!done).then_some(l);
                 continue;
             }
 
@@ -1571,6 +1653,9 @@ impl ZombieManager {
                     (target, best) = (Some(k), d);
                 }
             }
+            if post == Post::Guard {
+                target = self.watch_room(i, dt, prey, world);
+            }
             let resident = self.home[i] != ROAMER && self.home[i] != STRAY;
             // At home they wait until somebody gets close or shoots them.
             if resident && !hunter && best > WAKE && self.hp[i] >= self.max_hp[i] {
@@ -1601,6 +1686,9 @@ impl ZombieManager {
                 if let Some(k) = target.filter(|_| self.reload[i] <= 0.0 && dist_to_target < drill(self.arm[i]).range && self.attack_cooldown[i] <= 0.0) {
                     self.shoot_rifle(i, pos, k, target_pos, &prey[k], world, bites);
                 }
+                if let Some(k) = target {
+                    self.consider_grenade(i, dt, target_pos, &prey[k], world);
+                }
                 aiming = self.hold_fire[i] > 0.0 || self.reload[i] > 0.0;
             }
             if kind == ZombieKind::Sower {
@@ -1620,7 +1708,13 @@ impl ZombieManager {
 
             if post != Post::Free {
                 (self.vel_x[i], self.vel_z[i]) = (0.0, 0.0);
-                let face = if target.is_some() && dist_to_target < drill(self.arm[i]).range { dir_to_target } else { Vec2::NEG_Y };
+                let face = if target.is_some() && dist_to_target < drill(self.arm[i]).range { dir_to_target } else if post == Post::Guard { mind.heading } else { Vec2::NEG_Y };
+                if post == Post::Guard {
+                    // On one knee to reload, and now and then to be a smaller target
+                    let low = self.reload[i] > 0.0 || target.is_some() && self.tint_var[i] < 0.9;
+                    let m = &mut self.mind[i];
+                    m.crouch += (low as u32 as f32 - m.crouch) * (1.0 - (-7.0 * dt).exp());
+                }
                 self.yaw[i] = lerp_angle(self.yaw[i], face.x.atan2(face.y), yaw_blend * 0.5);
                 continue;
             }
@@ -1633,7 +1727,8 @@ impl ZombieManager {
             let seek_vel = if aiming || on_it {
                 Vec2::ZERO
             } else if let Some(at) = shelter {
-                (at - pos).normalize_or_zero() * speed.min(at.distance(pos) * 6.0)
+                let most = if self.mind[i].breath.can_sprint() { speed * HURRY } else { speed };
+                (at - pos).normalize_or_zero() * most.min(at.distance(pos) * 6.0)
             } else if target.is_none() && hunter {
                 self.prowl(i, pos, nav) * speed
             } else if target.is_none() && self.sly && !resident {
@@ -1650,10 +1745,11 @@ impl ZombieManager {
                 Vec2::new(wander.cos(), wander.sin()) * (speed * 0.28)
             };
 
+            let seek_vel = self.jump(i, dt, shelter.or(target.map(|_| target_pos)).filter(|_| !aiming && !on_it), target.map_or(0.0, |k| prey[k].height), seek_vel, world, nav, &mut leaps);
             let desired_vel = seek_vel + Vec2::new(sep_x, sep_z) * (speed * 0.55);
             let cur_vel = Vec2::new(self.vel_x[i], self.vel_z[i]);
             let vel = cur_vel.lerp(desired_vel, blend);
-            let max_speed = speed * 1.3;
+            let max_speed = speed * if kind == ZombieKind::Soldier { HURRY } else { 1.3 };
             let vel_len_sq = vel.length_squared();
             let clamped_vel = if vel_len_sq > max_speed * max_speed {
                 vel * (max_speed / vel_len_sq.sqrt())
@@ -1671,7 +1767,12 @@ impl ZombieManager {
 
             let move_speed = clamped_vel.length();
             let pr = profile(self.kin(i), kind);
-            let anim_rate = pr.anim_rate;
+            let anim_rate = if kind == ZombieKind::Soldier {
+                self.mind[i].breath.go(dt, move_speed, gait::FULL);
+                gait::cadence(move_speed)
+            } else {
+                pr.anim_rate
+            };
             self.walk_phase[i] += dt * move_speed.max(0.5) * anim_rate;
 
             let face_dir = if target.is_none() && (self.sly || hunter) {
@@ -1715,6 +1816,85 @@ impl ZombieManager {
         self.rebuild_grid();
     }
 
+    /// Whether this kind jumps over low walls, and how high.
+    fn spring(&self, i: usize) -> f32 {
+        match self.kind[i] {
+            ZombieKind::Soldier => leap::CLIMB,
+            ZombieKind::Runner | ZombieKind::Raptor => leap::VAULT,
+            _ => 0.0,
+        }
+    }
+
+    /// The way of hostile `i`, by the run-up of a jump when that is shorter than going around.
+    #[allow(clippy::too_many_arguments)]
+    fn jump(&mut self, i: usize, dt: f32, goal: Option<Vec2>, height: f32, way: Vec2, world: &World, nav: &Nav, budget: &mut u32) -> Vec2 {
+        let spring = self.spring(i);
+        if spring == 0.0 || self.lift[i] != 0.0 {
+            return way;
+        }
+        let pos = self.position(i);
+        let mut m = self.mind[i];
+        m.leap_look -= dt;
+        if m.leap.is_none() && m.leap_look <= 0.0 && *budget > 0 && height.abs() < 1.0 {
+            if let Some(goal) = goal {
+                *budget -= 1;
+                m.leap_look = 0.5;
+                m.leap = leap::plan(world, nav, pos, goal, spring);
+            }
+        }
+        let mut way = way;
+        if let Some(mut l) = m.leap {
+            if let Some(at) = l.run_up() {
+                m.leap = l.approach(dt, pos, &mut m.breath).then_some(l);
+                let to = at - pos;
+                way = to.normalize_or_zero() * (to.length() * 8.0).clamp(0.8, self.speed[i]);
+            }
+        }
+        self.mind[i] = m;
+        way
+    }
+
+    /// Soldier `i` throws a grenade at somebody behind cover, now and then.
+    fn consider_grenade(&mut self, i: usize, dt: f32, target: Vec2, prey: &Prey, world: &World) {
+        self.mind[i].toss -= dt;
+        let pos = self.position(i);
+        if self.toss > 0.0 || self.mind[i].toss > 0.0 || !TOSS.contains(&pos.distance(target)) || self.map_id == MapId::Normandy {
+            return;
+        }
+        self.mind[i].toss = 1.5;
+        if self.lift[i] != 0.0 || prey.height > 0.5 || prey.stealth {
+            return;
+        }
+        let (feet, at) = (self.feet(i), up_from(target, prey.height));
+        // Bullets are enough for somebody in the open.
+        if cover::shelter(world, feet + Vec3::Y * 1.45, at, prey.tall) < 0.4 {
+            return;
+        }
+        // Not next to one of their own
+        let mut near = false;
+        self.grid.for_each_in_radius(target - self.grid_at, 6.5, |j| near |= j < self.kind.len() && self.death_timer[j] < 0.0 && self.kind[j] == ZombieKind::Soldier);
+        let from = feet + Vec3::Y * 1.6;
+        if near || !munitions::lob_clears(world, from, at) {
+            return;
+        }
+        self.throws.push((from, at));
+        self.toss = TOSS_REST;
+        self.mind[i].toss = 20.0;
+        (self.hold_fire[i], self.attack_cooldown[i]) = (1.0, 1.2);
+    }
+
+    /// Everybody in sight of `center` reels for up to `seconds`.
+    pub fn stun(&mut self, center: Vec3, radius: f32, seconds: f32, world: &World) {
+        for i in 0..self.death_timer.len() {
+            let d = self.feet(i).distance(center);
+            if self.death_timer[i] >= 0.0 || d > radius || self.kind[i].is_heavy() || !world.seen(center + Vec3::Y * 0.3, self.feet(i) + Vec3::Y * 1.2) {
+                continue;
+            }
+            self.stagger[i] = self.stagger[i].max(seconds * (1.0 - 0.5 * d / radius));
+            self.hold_fire[i] = 0.0;
+        }
+    }
+
     /// Soldier `i` fires at prey `k` if no wall is in between.
     #[allow(clippy::too_many_arguments)]
     fn shoot_rifle(&mut self, i: usize, pos: Vec2, k: usize, target: Vec2, prey: &Prey, world: &World, bites: &mut Vec<Bite>) {
@@ -1723,11 +1903,11 @@ impl ZombieManager {
         let d = target - pos;
         let arm = self.arm[i];
         let how = drill(arm);
-        let muzzle = soldier::low_muzzle(on_ground(pos), d.x.atan2(d.y), arm, self.mind[i].crouch, 0.0);
-        let exposure = prey.exposure;
+        let muzzle = soldier::leaning_muzzle(self.feet(i), d.x.atan2(d.y), arm, self.mind[i].crouch, 0.0, self.mind[i].tilt);
+        let mut exposure = prey.exposure;
         let feet = on_ground(target) + Vec3::Y * prey.height;
         // What stands next to the prey takes the bullets for the part of the body it hides.
-        let hid = cover::shelter(world, muzzle, feet, prey.tall);
+        let mut hid = cover::shelter(world, muzzle, feet, prey.tall);
         let walled = |at: Vec3| {
             let to = at - muzzle;
             let range = to.length().max(0.1);
@@ -1741,6 +1921,14 @@ impl ZombieManager {
             chest = feet + Vec3::Y * prey.tall * 0.94;
             closed = walled(chest);
         }
+        if prey.lean != Vec2::ZERO && (closed || hid >= 1.0) {
+            // Around a corner, the part that comes out.
+            let head = feet + Vec3::new(prey.lean.x, prey.tall * 0.88, prey.lean.y);
+            if !walled(head) {
+                (chest, closed, hid) = (head, false, 0.0);
+                exposure *= lean::SHOWS;
+            }
+        }
         let to = chest - muzzle;
         let range = to.length().max(0.1);
         if closed {
@@ -1749,7 +1937,17 @@ impl ZombieManager {
             return;
         }
         let blind = if self.hazy(pos, target) { 0.12 } else { 1.0 };
-        let hit = rng.gen::<f32>() < how.luck * exposure * (1.0 - 0.95 * hid) * blind * (1.0 - range / how.falloff).max(0.1);
+        let speed = Vec2::new(self.vel_x[i], self.vel_z[i]).length();
+        // Enemy riflemen aim when still or walking; running or close-range shots are from the hip.
+        let aim = if speed <= gait::WALK * 1.25 && range > arm.hip_range() && self.mind[i].suppressed < 0.55 {
+            1.0
+        } else {
+            0.0
+        };
+        self.mind[i].sights = aim;
+        let aim_mult = 0.62 + 0.53 * aim;
+        let suppress_mult = 1.0 - 0.55 * self.mind[i].suppressed;
+        let hit = rng.gen::<f32>() < how.luck * aim_mult * suppress_mult * exposure * (1.0 - 0.95 * hid) * blind * (1.0 - range / how.falloff).max(0.1);
         let end = if hit {
             bites.push(Bite { prey: k, damage: how.damage, infected: false });
             chest
@@ -1795,7 +1993,8 @@ impl ZombieManager {
     }
 
     fn volumes(&self, i: usize) -> (ballistics::Body, Vec3) {
-        (ballistics::body(self.kin(i), self.kind[i]), self.feet(i) - Vec3::Y * KNEEL * self.mind[i].crouch)
+        let side = lean::right_of(self.yaw[i]) * self.mind[i].tilt * lean::OUT * 0.6;
+        (ballistics::body(self.kin(i), self.kind[i]), self.feet(i) + Vec3::new(side.x, -KNEEL * self.mind[i].crouch, side.y))
     }
 
     /// Senses of hostile `i`, as the player set them.
@@ -1993,7 +2192,7 @@ impl ZombieManager {
             }
         } else if let Some(threat) = threat.filter(|_| m.nook.is_none() && m.nook_time <= 0.0 && *budget > 0 && !self.storeys) {
             *budget -= 1;
-            let s = Search { from: pos, threat, anchor: pos, leash: NEAR, gap: 7.0, low_only: true, advance: 0.0 };
+            let s = Search { from: pos, threat, anchor: pos, leash: NEAR, gap: 7.0, low_only: false, advance: 0.0 };
             let mut others = [Vec2::INFINITY; 8];
             let near = self.mind.iter().enumerate().filter(|(j, _)| *j != i).filter_map(|(_, m)| m.nook).filter(|n| n.at.distance_squared(pos) < 144.0);
             others.iter_mut().zip(near).for_each(|(o, n)| *o = n.at);
@@ -2001,13 +2200,40 @@ impl ZombieManager {
             // It leaves at its own time, so that others go on shooting.
             m.nook_time = if m.nook.is_some() { 6.0 + 4.0 * self.tint_var[i] } else { 3.0 };
         }
-        let there = m.nook.is_some_and(|n| n.at.distance_squared(pos) < 0.3);
+        let there = m.nook.is_some_and(|n| n.at.distance_squared(pos) < 0.3 || n.peek.distance_squared(pos) < 0.3);
         let down = there && (self.reload[i] > 0.0 || self.attack_cooldown[i] > 0.45 || m.nook.is_some_and(|n| n.fire() == crate::game::player::Stance::Crouched));
         // Without cover it kneels to reload.
         let down = down || m.nook.is_none() && self.reload[i] > 0.0 && threat.is_some_and(|t| t.distance(pos) > 14.0);
+        // Behind a wall it steps to the corner and leans out, and goes back in between bursts.
+        let out = m.nook.filter(|n| there && !n.is_low() && self.reload[i] <= 0.0 && self.attack_cooldown[i] <= 0.45);
+        let down = down || m.suppressed > 0.50;
+        let down = down && !out.is_some();
+        m.suppressed = (m.suppressed - dt * 0.22).max(0.0);
+        if self.hold_fire[i] <= 0.0 {
+            m.sights = (m.sights - dt * 2.5).max(0.0);
+        }
+        m.tilt += (out.map_or(0.0, |n| n.side(self.yaw[i])) - m.tilt) * (1.0 - (-8.0 * dt).exp());
         m.crouch += (down as u32 as f32 - m.crouch) * (1.0 - (-9.0 * dt).exp());
         self.mind[i] = m;
-        m.nook.map(|n| n.at)
+        m.nook.map(|n| if out.is_some() { n.peek } else { n.at })
+    }
+
+    /// Suppresses enemy riflemen near a bullet path from `muzzle` to `end`.
+    pub fn suppress_near(&mut self, muzzle: Vec3, end: Vec3, strength: f32) {
+        let (a, b) = (Vec2::new(muzzle.x, muzzle.z), Vec2::new(end.x, end.z));
+        let d = b - a;
+        let d_len2 = d.length_squared().max(1e-3);
+        let len = self.death_timer.len();
+        for i in 0..len {
+            if self.death_timer[i] >= 0.0 || self.kind[i] != ZombieKind::Soldier {
+                continue;
+            }
+            let p = Vec2::new(self.pos_x[i], self.pos_z[i]);
+            let t = ((p - a).dot(d) / d_len2).clamp(0.0, 1.0);
+            if (a + d * t).distance_squared(p) < 2.6 * 2.6 {
+                self.mind[i].suppressed = (self.mind[i].suppressed + strength).min(1.0);
+            }
+        }
     }
 
     #[cfg(test)]
@@ -2039,6 +2265,11 @@ impl ZombieManager {
                 }
             }
         });
+    }
+
+    #[cfg(test)]
+    pub fn toughen(&mut self) {
+        self.hp.fill(1e6);
     }
 
     #[cfg(test)]
@@ -2079,7 +2310,12 @@ impl ZombieManager {
 
     /// Whether hostile `i` fights from behind something.
     pub fn in_nook(&self, i: usize) -> bool {
-        self.mind[i].nook.is_some_and(|n| n.at.distance_squared(self.position(i)) < 0.3)
+        self.mind[i].nook.is_some_and(|n| n.at.distance_squared(self.position(i)) < 0.3 || n.peek.distance_squared(self.position(i)) < 0.3)
+    }
+
+    #[cfg(test)]
+    pub fn tilt(&self, i: usize) -> f32 {
+        self.mind.get(i).map_or(0.0, |m| m.tilt)
     }
 
     /// World position of the feet of hostile `i`.
@@ -2427,7 +2663,7 @@ impl ZombieManager {
 
             if self.kind[i] == ZombieKind::Soldier {
                 let vel = Vec2::new(self.vel_x[i], self.vel_z[i]);
-                let stride = if death_timer >= 0.0 { 0.0 } else { (vel.length() / 5.0).clamp(0.0, 1.2) };
+                let stride = if death_timer >= 0.0 { 0.0 } else { gait::stride(vel.length()) };
                 let hurt = self.hit_flash[i];
                 soldier::submit_soldier(renderer, &SoldierPose {
                     ground: slung.map_or(Vec3::new(px, base_y, pz), |(feet, yaw)| soldier::shoulder_of(feet, yaw)),
@@ -2441,7 +2677,7 @@ impl ZombieManager {
                     death: death_t,
                     weapon: self.arm[i],
                     unarmed: None,
-                    seated: false, crouch: self.mind[i].crouch * (1.0 - death_t), prone: 0.0, offhand: None,
+                    seated: false, crouch: self.mind[i].crouch.max(self.mind[i].leap.map_or(0.0, |l| l.tuck().0)) * (1.0 - death_t), prone: 0.0, sights: self.mind[i].sights * (1.0 - death_t), tilt: self.mind[i].tilt, offhand: None,
                     haul: slung.map(|_| Hauling::Slung),
                     outfit: if self.map_id == MapId::Normandy { Outfit::Wehrmacht } else { Outfit::Garrison },
                     tint: [1.0 + 0.6 * hurt, 1.0 - 0.6 * hurt, 1.0 - 0.7 * hurt, 1.0],

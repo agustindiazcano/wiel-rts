@@ -88,6 +88,8 @@ pub struct Ordnance {
     flashes: [(Vec3, f32, f32); FLASHES],
     next_flash: usize,
     pub bursts: Vec<Burst>,
+    /// Visual rockets and missiles launched since the last sound update. `true` marks missiles.
+    pub launches: Vec<(bool, Vec3)>,
 }
 
 impl Default for Ordnance {
@@ -100,6 +102,7 @@ impl Default for Ordnance {
             flashes: [(Vec3::ZERO, 0.0, 0.0); FLASHES],
             next_flash: 0,
             bursts: Vec::with_capacity(32),
+            launches: Vec::with_capacity(MAX_ROCKETS),
         }
     }
 }
@@ -111,6 +114,7 @@ impl Ordnance {
         self.puffs.clear();
         self.decoys.clear();
         self.bursts.clear();
+        self.launches.clear();
         self.flashes = [(Vec3::ZERO, 0.0, 0.0); FLASHES];
     }
 
@@ -123,12 +127,20 @@ impl Ordnance {
 
     /// Unguided rocket: its time over, it bursts in the air.
     pub fn rocket(&mut self, pos: Vec3, vel: Vec3, life: f32) {
+        let before = self.rockets.len();
         self.launch(Rocket { pos, vel, life, trail: 0.0, guide: Guide::Free, size: 4.5 });
+        if self.rockets.len() > before {
+            self.launches.push((false, pos));
+        }
     }
 
     /// Missile that flies to `target`.
     pub fn missile(&mut self, pos: Vec3, vel: Vec3, target: Vec3) {
+        let before = self.rockets.len();
         self.launch(Rocket { pos, vel, life: 12.0, trail: 0.0, guide: Guide::Target(target), size: 6.0 });
+        if self.rockets.len() > before {
+            self.launches.push((true, pos));
+        }
     }
 
     fn launch(&mut self, r: Rocket) {

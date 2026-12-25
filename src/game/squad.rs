@@ -7,6 +7,11 @@
 
 use glam::{Vec2, Vec3};
 
+pub mod evade;
+mod grenades;
+
+use evade::Biters;
+
 use crate::game::allies::{ALLY_ROOF, ALLY_ROOF_RANGE, Ally, Leader, Role, Vital};
 use crate::game::ballistics::Zone;
 use crate::game::cover::{self, Search, Spot};
@@ -36,6 +41,11 @@ const PACE: f32 = 2.4;
 const AROUND: f32 = 5.0;
 /// Whoever is this close is fought standing, on the spot.
 const CLOSE: f32 = 7.0;
+/// How far a soldier gives ground from the player, and from a place they were ordered to.
+const YIELD: f32 = 16.0;
+const POST_YIELD: f32 = 7.0;
+/// Whoever stands between the player and a chaser lets it come this close.
+const GUARD_COMFORT: f32 = 3.0;
 /// Hostiles without guns farther than this are only shot at.
 const BITERS: f32 = 22.0;
 /// Seconds without hostiles after which the squad leaves its cover.
@@ -58,7 +68,9 @@ pub enum Goal {
     Dash,
     /// Between the player and whoever chases them.
     Guard,
-    /// Too close: it fights standing and steps back while it reloads.
+    /// Giving ground to what only bites, without letting it out of its sights.
+    Evade,
+    /// Too close and with nowhere to go: it fights standing.
     Melee,
 }
 
@@ -70,11 +82,12 @@ impl Goal {
             Goal::Advance => "advance",
             Goal::Dash => "dash",
             Goal::Guard => "guard",
+            Goal::Evade => "evade",
             Goal::Melee => "melee",
         }
     }
 
-    fn moves(self) -> bool {
+    pub(crate) fn moves(self) -> bool {
         matches!(self, Goal::Advance | Goal::Dash)
     }
 }
@@ -87,6 +100,9 @@ pub struct Brain {
     /// Hostile it shoots at, and where that one was: entries of the list change places.
     pub target: Option<usize>,
     target_at: Vec2,
+    /// Player-designated priority target (focus fire order in RTS).
+    pub focus: Option<usize>,
+    pub focus_at: Vec2,
     look: f32,
     think: f32,
     /// How much fire it takes, from 0 to 1.
@@ -105,13 +121,19 @@ pub struct Brain {
     /// Where it wants to be, when it is not where the order or the formation say.
     pub go: Option<Vec2>,
     pub up: bool,
+    /// Leans to a side without a spot of cover, as at the edge of a door.
+    pub lean: f32,
+    /// Seconds until it may throw another grenade.
+    toss: f32,
+    /// Turned around and running from somebody on its heels.
+    pub flees: bool,
 }
 
 impl Default for Brain {
     fn default() -> Self {
         Self {
-            goal: Goal::Escort, spot: None, target: None, target_at: Vec2::ZERO, look: 0.0, think: 0.0, pressure: 0.0, since: 0.0, beat: 0.0,
-            rise: 0.0, manual: false, posted: false, hold: false, go: None, up: false,
+            goal: Goal::Escort, spot: None, target: None, target_at: Vec2::ZERO, focus: None, focus_at: Vec2::ZERO, look: 0.0, think: 0.0, pressure: 0.0, since: 0.0, beat: 0.0,
+            rise: 0.0, manual: false, posted: false, hold: false, go: None, up: false, lean: 0.0, toss: 3.0, flees: false,
         }
     }
 }
@@ -139,6 +161,13 @@ pub enum Say {
     CoveringYou,
     BehindYou,
     TakingFire,
+    FallingBack,
+    FragOut,
+    Grenade,
+    Stacking,
+    Stacked,
+    Breaching,
+    RoomClear,
     NoCover,
     Advancing,
     ManDown,
@@ -154,7 +183,7 @@ pub enum Say {
 }
 
 impl Say {
-    const COUNT: usize = 19;
+    pub(super) const COUNT: usize = 26;
 
     /// The font of the HUD has no apostrophe.
     pub fn text(self) -> &'static str {
@@ -166,6 +195,13 @@ impl Say {
             Say::CoveringYou => "GOT YOU COVERED!",
             Say::BehindYou => "BEHIND YOU! KEEP MOVING, WE HOLD THEM!",
             Say::TakingFire => "TAKING FIRE!",
+            Say::FallingBack => "TOO CLOSE! FALLING BACK!",
+            Say::FragOut => "FRAG OUT!",
+            Say::Grenade => "GRENADE! GET AWAY!",
+            Say::Stacking => "STACK UP ON THAT DOOR!",
+            Say::Stacked => "IN POSITION, READY TO GO",
+            Say::Breaching => "FLASHBANG OUT! GO, GO, GO!",
+            Say::RoomClear => "ROOM CLEAR!",
             Say::NoCover => "NOWHERE TO GO!",
             Say::Advancing => "MOVING UP!",
             Say::ManDown => "MAN DOWN! MEDIC!",
@@ -186,7 +222,7 @@ impl Say {
         match self {
             Say::Contact | Say::Clear => 14.0,
             Say::Reloading | Say::CoveringYou => 9.0,
-            Say::Quiet | Say::ManDown | Say::Dragging | Say::Carrying | Say::Aboard | Say::Shock => 1.0,
+            Say::Quiet | Say::ManDown | Say::Dragging | Say::Carrying | Say::Aboard | Say::Shock | Say::Stacking | Say::Stacked | Say::Breaching | Say::RoomClear => 1.0,
             _ => 7.0,
         }
     }
@@ -206,6 +242,7 @@ pub struct Squad {
     pub calls: [Option<Call>; 4],
     /// Messages of this update, until they are heard.
     pub fresh: u32,
+    pub sequence: u32,
     rest: [f32; Say::COUNT],
     /// Seconds since somebody last had a target.
     pub calm: f32,
@@ -217,6 +254,9 @@ pub struct Squad {
     chase_look: f32,
     /// Seconds until somebody else moves up.
     advance: f32,
+    /// Seconds until anybody throws another grenade, and where one of the enemy is about to blow up.
+    toss: f32,
+    pub grenade: Option<Vec2>,
     searches: u32,
     starved: bool,
     /// Where the player was, and how fast they go.
@@ -231,8 +271,8 @@ pub struct Squad {
 impl Default for Squad {
     fn default() -> Self {
         Self {
-            calls: [None; 4], fresh: 0, rest: [0.0; Say::COUNT], calm: 60.0, threat: None, armed: false, chased: None, chase_look: 0.0,
-            advance: 6.0, searches: 0, starved: false, leader_was: Vec2::ZERO, pace: 0.0, stealth: false, found: false, taken: [Vec2::INFINITY; 32],
+            calls: [None; 4], fresh: 0, sequence: 0, rest: [0.0; Say::COUNT], calm: 60.0, threat: None, armed: false, chased: None, chase_look: 0.0,
+            advance: 6.0, toss: 4.0, grenade: None, searches: 0, starved: false, leader_was: Vec2::ZERO, pace: 0.0, stealth: false, found: false, taken: [Vec2::INFINITY; 32],
         }
     }
 }
@@ -251,7 +291,13 @@ impl Squad {
         self.calls.rotate_right(1);
         self.calls[0] = Some(Call { who, say, age: 0.0 });
         self.fresh += 1;
+        self.sequence = self.sequence.wrapping_add(1);
         true
+    }
+
+    /// The player goes at a walk, or stands.
+    pub fn leader_strolls(&self) -> bool {
+        self.pace < crate::game::gait::WALK * 1.25
     }
 
     /// Whether the squad keeps its fire.
@@ -265,6 +311,7 @@ impl Squad {
         self.searches = SEARCHES;
         self.calm += dt;
         self.advance -= dt;
+        self.toss -= dt;
         let pace = leader.pos.distance(self.leader_was) / dt.max(1e-3);
         self.leader_was = leader.pos;
         // A jump is not a run: maps and tests move the player at once.
@@ -296,6 +343,7 @@ impl Squad {
         self.weigh_threat(allies, leader, zombies);
         for i in 0..allies.len() {
             self.decide(i, dt, allies, leader, world, zombies, nav);
+            self.consider_grenade(i, dt, allies, leader, world, zombies);
         }
     }
 
@@ -323,6 +371,14 @@ impl Squad {
         let a = &allies[i];
         let mut b = a.brain;
         b.look -= dt;
+        // Clear stale focus-fire target if dead or moved away from its slot.
+        if let Some(f) = b.focus {
+            if !zombies.is_alive(f) || zombies.position(f).distance_squared(b.focus_at) > 9.0 {
+                b.focus = None;
+            } else {
+                b.focus_at = zombies.position(f);
+            }
+        }
         // Bodies move little in a frame: farther than that, somebody else took its place in the list.
         let same = b.target.filter(|&t| zombies.is_alive(t) && zombies.position(t).distance_squared(b.target_at) < 1.0);
         if b.target.is_some() && same.is_none() {
@@ -376,6 +432,9 @@ impl Squad {
                 }
                 if Some(h) == same {
                     score -= 3.0;
+                }
+                if Some(h) == b.focus {
+                    score -= 60.0;
                 }
                 if score < best[TRIED - 1].0 {
                     let at = best.partition_point(|n| n.0 <= score);
@@ -439,13 +498,20 @@ impl Squad {
             return;
         }
         let anchor = a.order_pos.unwrap_or(leader.pos);
-        let foe = b.target.map(|t| (zombies.position(t), zombies.kind_of(t) != ZombieKind::Soldier));
-        let foe_dist = foe.map_or(f32::INFINITY, |f| f.0.distance(a.pos));
+        let foe_dist = b.target.map_or(f32::INFINITY, |t| zombies.position(t).distance(a.pos));
         let was = b.goal;
+        let comfort = if b.goal == Goal::Guard { GUARD_COMFORT } else { evade::comfort(a.weapon) };
+        let biters = Biters::around(zombies, a.feet(), a.lift, comfort + 4.0);
+        // Somebody on its heels does not wait for the next decision.
+        let blast = self.grenade.is_some_and(|g| g.distance_squared(a.pos) < grenades::NEAR * grenades::NEAR);
+        if (blast || biters.is_some_and(|c| evade::breaks(&c, false))) && !matches!(b.goal, Goal::Evade | Goal::Melee) {
+            b.think = 0.0;
+        }
         if b.think <= 0.0 {
             b.think = THINK;
             self.starved = false;
-            self.choose(i, &mut b, allies, leader, anchor, foe, foe_dist, world, nav);
+            let close = biters.filter(|c| evade::wants(c, comfort, b.goal == Goal::Evade));
+            self.choose(i, &mut b, allies, leader, anchor, close, world, nav);
             // No search left in this frame: the first ones do not take the turn of the rest.
             if self.starved {
                 b.think = 0.0;
@@ -465,9 +531,11 @@ impl Squad {
                 let side = out.perp() * 1.7 * 1f32.copysign(out.perp().dot(a.pos - leader.pos));
                 leader.pos + out * 2.2 + side
             }),
-            Goal::Melee if a.reload > 0.0 && !b.hold && foe_dist < 5.0 => foe.map(|f| a.pos + (a.pos - f.0).normalize_or(Vec2::Y) * 2.5),
+            // Chosen with the goal, and walked until the next decision
+            Goal::Evade => b.go,
             _ => None,
         };
+        b.flees = b.goal == Goal::Evade && (blast || a.breath.can_sprint() && biters.is_some_and(|c| evade::breaks(&c, b.flees)));
         if b.goal.moves() && b.spot.is_some_and(|s| s.at.distance_squared(a.pos) < 0.3) {
             (b.goal, b.since, b.beat) = (Goal::Cover, 0.0, 0.0);
         }
@@ -511,18 +579,34 @@ impl Squad {
 
     /// The most urgent goal that applies to soldier `i`.
     #[allow(clippy::too_many_arguments)]
-    fn choose(&mut self, i: usize, b: &mut Brain, allies: &[Ally], leader: Leader, anchor: Vec2, foe: Option<(Vec2, bool)>, foe_dist: f32, world: &World, nav: &Nav) {
+    fn choose(&mut self, i: usize, b: &mut Brain, allies: &[Ally], leader: Leader, anchor: Vec2, biters: Option<Biters>, world: &World, nav: &Nav) {
         let a = &allies[i];
         let ordered = a.order_pos.is_some();
-        // 1. Somebody on top of it.
-        if foe.is_some_and(|f| f.1) && foe_dist < CLOSE * 0.65 {
-            if !b.posted {
-                b.spot = None;
-            }
-            b.goal = Goal::Melee;
+        // 0. A grenade of the enemy at its feet.
+        if let Some(at) = self.grenade.filter(|g| g.distance_squared(a.pos) < grenades::NEAR * grenades::NEAR) {
+            let away = Biters { nearest: 0.5, away: (a.pos - at).normalize_or(Vec2::Y) };
+            b.go = evade::way_out(&away, a.feet(), a.pos, YIELD, nav);
+            (b.goal, b.spot) = (Goal::Evade, None);
+            self.say(a.role, Say::Grenade);
             return;
         }
-        if b.goal == Goal::Melee {
+        // 1. Something that only bites is coming: it gives ground and goes on shooting, and only stands
+        // to fight when it was told to stay or has nowhere to go.
+        if let Some(c) = biters.filter(|_| !self.holds_fire()) {
+            let leash = if ordered { POST_YIELD } else { YIELD };
+            b.go = if b.hold { None } else { evade::way_out(&c, a.feet(), anchor, leash, nav) };
+            if b.go.is_some() || c.nearest < CLOSE * 0.65 {
+                if !b.posted {
+                    b.spot = None;
+                }
+                if b.go.is_some() && b.goal != Goal::Evade {
+                    self.say(a.role, Say::FallingBack);
+                }
+                b.goal = if b.go.is_some() { Goal::Evade } else { Goal::Melee };
+                return;
+            }
+        }
+        if matches!(b.goal, Goal::Melee | Goal::Evade) {
             b.goal = if b.spot.is_some() { Goal::Dash } else { Goal::Escort };
         }
         // 2. The player is being chased: the two that are closest go.
@@ -633,7 +717,7 @@ impl Squad {
             return if a.run || late { Stance::Standing } else { Stance::Crouched };
         }
         match b.goal {
-            Goal::Melee | Goal::Guard | Goal::Dash | Goal::Advance => Stance::Standing,
+            Goal::Melee | Goal::Evade | Goal::Guard | Goal::Dash | Goal::Advance => Stance::Standing,
             Goal::Cover => match b.spot {
                 Some(s) if b.up => lower(s.fire()),
                 // Nothing to hide from yet: ready to shoot

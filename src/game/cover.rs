@@ -21,6 +21,8 @@ const KNEE: f32 = 0.80;
 const CHEST: f32 = 1.35;
 /// Under this top a kneeling soldier shoots over it.
 const OVER: f32 = 0.92;
+/// How far past the end of a wall somebody steps to lean out of it.
+const OFF: f32 = 0.30;
 /// Parts of the body, from the feet to the head, that are looked at one by one.
 const PARTS: usize = 4;
 
@@ -42,6 +44,12 @@ pub struct Spot {
 impl Spot {
     pub fn is_low(&self) -> bool {
         self.top <= CHEST
+    }
+
+    /// Which way to lean at `peek` for somebody who looks along `yaw`: 1 to the right, -1 to the left.
+    pub fn side(&self, yaw: f32) -> f32 {
+        let out = self.peek - self.at;
+        if out.length_squared() < 0.01 { 0.0 } else { out.dot(crate::game::lean::right_of(yaw)).signum() }
     }
 
     /// Posture that hides whoever is there.
@@ -142,7 +150,7 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                 if world.resolve_circle(at, BODY).distance_squared(at) > 0.02 {
                     continue;
                 }
-                let peek = if top <= CHEST { at } else { at + along * t.signum() * (half - t.abs() + BODY + 0.35) };
+                let peek = if top <= CHEST { at } else { at + along * t.signum() * (half - t.abs() + OFF) };
                 if peek != at && world.resolve_circle(peek, BODY).distance_squared(peek) > 0.04 {
                     continue;
                 }

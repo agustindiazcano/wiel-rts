@@ -1,6 +1,7 @@
 //! What lies on the ground and what the dead leave: where it is, how it is drawn, and the rules for
 //! passing things between units, bodies and the floor. The screen is in `bag.rs`.
 
+use crate::game::gait::Breath;
 use crate::game::infection;
 use glam::{Mat4, Vec2, Vec3};
 use rand::rngs::StdRng;
@@ -326,6 +327,7 @@ impl Game {
         match side {
             Side::Player => {
                 let p = &mut self.player;
+                p.inventory.loadout.clean(&p.inventory.pack);
                 if !p.inventory.is_owned(p.inventory.active) {
                     let any = |inv: &Inventory| WeaponKind::ALL.into_iter().find(|&w| inv.is_owned(w));
                     if let Some(w) = p.inventory.loaded_weapon().or_else(|| any(&p.inventory)) {
@@ -333,9 +335,13 @@ impl Game {
                     }
                 }
                 p.ammo = p.inventory.active_ammo();
-                p.burdened = p.inventory.pack.weight() > CARRY;
+                p.burdened = p.inventory.total_weight() > CARRY;
             }
-            Side::Ally(i) => self.allies.allies[i].repack(),
+            Side::Ally(i) => {
+                let a = &mut self.allies.allies[i];
+                a.kit.inventory.loadout.clean(&a.kit.inventory.pack);
+                a.repack();
+            }
             Side::Stash(_) => {}
         }
     }
@@ -434,14 +440,42 @@ impl Game {
                 self.sound.play(Sfx::Reload, self.feet_of(who).unwrap_or_default());
                 return Ok(());
             }
+            ItemKind::Armor(_) => {
+                let ok = match who {
+                    Side::Player => self.player.inventory.equip_armor_from_pack(k),
+                    Side::Ally(i) => self.allies.allies[i].kit.inventory.equip_armor_from_pack(k),
+                    Side::Stash(_) => return Err("PICK IT UP FIRST"),
+                };
+                if !ok {
+                    return Err("CANNOT EQUIP ARMOR");
+                }
+                self.settle(who);
+                self.sound.click();
+                return Ok(());
+            }
+            ItemKind::Welder | ItemKind::RepairKit | ItemKind::Hammer => {
+                let tool = item.kind.tool_kind().unwrap();
+                match who {
+                    Side::Player => {
+                        self.player.inventory.equip_tool(tool);
+                    }
+                    Side::Ally(i) => {
+                        self.allies.allies[i].kit.inventory.equip_tool(tool);
+                    }
+                    Side::Stash(_) => return Err("PICK IT UP FIRST"),
+                }
+                self.sound.click();
+                return Ok(());
+            }
+            ItemKind::Planks => return Err("USE WITH HAMMER AT A WINDOW OR WOOD DOOR"),
             ItemKind::JerryCan => return self.refuel(who, k),
             ItemKind::Mag(_) => return Err("RELOAD TO USE IT"),
-            ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun if who == Side::Player => {
+            ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun | ItemKind::Flashbang | ItemKind::BreachCharge if who == Side::Player => {
                 self.player.ready = item.kind;
                 self.sound.play(Sfx::Click, self.feet_of(who).unwrap_or_default());
                 return Ok(());
             }
-            ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun => return Err("ONLY THE ONE YOU CONTROL CAN THROW THAT"),
+            ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun | ItemKind::Flashbang | ItemKind::BreachCharge => return Err("ONLY THE ONE YOU CONTROL CAN THROW THAT"),
             ItemKind::Defibrillator => return Err("HOLD H BY SOMEBODY WITHOUT PULSE"),
             _ => {}
         }
@@ -455,18 +489,18 @@ impl Game {
             Side::Player if !self.player.alive => false,
             Side::Player if item.kind == ItemKind::Adrenaline => {
                 let p = &mut self.player;
-                (p.stamina, p.hp, p.rush) = (p.max_stamina, (p.hp + heal).min(p.max_hp), RUSH);
+                (p.breath, p.hp, p.rush) = (Breath { left: p.max_stamina, spent: false }, (p.hp + heal).min(p.max_hp), RUSH);
                 true
             }
             Side::Ally(i) if item.kind == ItemKind::Adrenaline => self.allies.allies[i].jab(),
             Side::Player => {
                 let p = &mut self.player;
-                let tired = rest > 0.0 && p.stamina < p.max_stamina - 1.0;
+                let tired = rest > 0.0 && p.breath.left < p.max_stamina - 1.0;
                 let hurt = p.hp < p.max_hp - 0.5;
                 let ill = p.load > 0.0 && clears < 1.0;
                 p.load *= clears;
                 if tired {
-                    p.stamina = (p.stamina + p.max_stamina * rest).min(p.max_stamina);
+                    p.breath.left = (p.breath.left + p.max_stamina * rest).min(p.max_stamina);
                 }
                 if hurt {
                     p.hp = (p.hp + heal).min(p.max_hp);
@@ -562,7 +596,13 @@ impl Game {
                             },
                             ItemKind::Grenade => submit(MeshId::HandGrenade, at * Mat4::from_translation(Vec3::Y * 0.05), [1.0; 4]),
                             // Standing
-                            ItemKind::Smoke | ItemKind::Stun => submit(if kind == ItemKind::Smoke { MeshId::SmokeGrenade } else { MeshId::StunGrenade }, at * Mat4::from_translation(Vec3::Y * 0.075) * Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2), [1.0; 4]),
+                            ItemKind::Smoke | ItemKind::Stun | ItemKind::Flashbang => submit(if kind == ItemKind::Smoke { MeshId::SmokeGrenade } else { MeshId::StunGrenade }, at * Mat4::from_translation(Vec3::Y * 0.075) * Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2), [1.0; 4]),
+                            ItemKind::BreachCharge => submit(MeshId::Box, boxed(Vec3::new(0.24, 0.08, 0.14)), [0.75, 0.22, 0.16, 1.0]),
+                            ItemKind::Armor(_) => submit(MeshId::Box, boxed(Vec3::new(0.36, 0.14, 0.40)), [0.24, 0.34, 0.46, 1.0]),
+                            ItemKind::Welder => submit(MeshId::Box, boxed(Vec3::new(0.30, 0.12, 0.14)), [0.85, 0.45, 0.12, 1.0]),
+                            ItemKind::RepairKit => submit(MeshId::Box, boxed(Vec3::new(0.34, 0.18, 0.22)), [0.68, 0.18, 0.14, 1.0]),
+                            ItemKind::Hammer => submit(MeshId::Box, boxed(Vec3::new(0.28, 0.06, 0.10)), [0.55, 0.38, 0.22, 1.0]),
+                            ItemKind::Planks => submit(MeshId::Box, boxed(Vec3::new(0.65, 0.08, 0.22)), [0.62, 0.44, 0.24, 1.0]),
                             ItemKind::Mag(w) => {
                                 let mesh = w.mag_mesh();
                                 // The missile is modelled around its axis.
@@ -754,9 +794,9 @@ mod tests {
             game.player.inventory.pack.add(Item::new(kind));
             let k = game.player.inventory.pack.find(kind).unwrap();
             assert_eq!(game.use_item(Side::Player, k), Err("NOT NEEDED NOW"));
-            (game.player.hp, game.player.stamina) = (50.0, 0.0);
+            (game.player.hp, game.player.breath.left) = (50.0, 0.0);
             game.use_item(Side::Player, k).unwrap();
-            assert!((game.player.hp - 50.0 - heal).abs() < 1e-3 && (game.player.stamina - game.player.max_stamina * rest).abs() < 1e-3, "{f:?}");
+            assert!((game.player.hp - 50.0 - heal).abs() < 1e-3 && (game.player.breath.left - game.player.max_stamina * rest).abs() < 1e-3, "{f:?}");
             assert!(game.player.inventory.pack.find(kind).is_none());
         }
     }

@@ -70,6 +70,16 @@ impl Civilian {
     pub fn exposed(&self) -> bool {
         !matches!(self.state, State::Safe | State::Dead | State::Turned)
     }
+
+    /// Identity and fear for nearby dialogue. People still aboard or in a shelter cannot be heard.
+    pub fn voice(&self) -> Option<(Vec2, bool, bool, bool)> {
+        if self.hp <= 0.0 || matches!(self.state, State::Aboard(_) | State::Arriving | State::Safe | State::Dead | State::Turned) {
+            return None;
+        }
+        let female = self.outfit == Outfit::ScientistF;
+        let scientist = matches!(self.outfit, Outfit::ScientistM | Outfit::ScientistF);
+        Some((self.pos, female, self.fear > 0.35, scientist))
+    }
 }
 
 pub struct Civilians {
@@ -314,7 +324,7 @@ impl Civilians {
                     death: c.fall,
                     weapon: WeaponKind::Pistol,
                     unarmed: Some(c.fear),
-                    seated: false, crouch: 0.0, prone: 0.0, offhand: None,
+                    seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None,
                     haul: None,
                     outfit: c.outfit,
                     tint: c.tint,

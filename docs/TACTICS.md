@@ -7,6 +7,7 @@ How soldiers of both sides use cover, what each unit sees and hears, and how the
 |---|---|
 | `src/game/cover.rs` | Finds places behind objects and measures how much of a body they hide |
 | `src/game/senses.rs` | Range, angle and hearing of each unit; noise of each weapon; how much somebody shows |
+| `src/game/gait.rs` | Walk, run and sprint of everybody on foot, and the breath |
 | `src/game/squad.rs` | What each allied soldier does, the targets, the turns to move and the radio |
 | `src/game/tactics.rs` | Joins all that with the game: keys, orders to cover, cones and HUD |
 | `src/game/zombie.rs` | Perception of the hostiles and cover of the enemy riflemen |
@@ -46,7 +47,7 @@ Range in daylight of somebody standing still in the open is 85% of the first col
 The other creatures are in `senses::hostile`. The player can regulate all of this, and a corner of the eye, sneak attacks, a stalker and an infection came later: see [ENEMIES.md](ENEMIES.md).
 
 - **Showing less**: crouched -30%, prone -60%, dark map up to -45%. Moving fast shows more. The flashlight at night and the flash of a shot give you away.
-- **Noise**: steps reach up to about 17 m running, and much less crouched. Shots go from 34 m (pistol) to 76 m (sniper rifle), and an explosion reaches 95 m. Hearing is the share of that distance at which a unit hears it.
+- **Noise**: steps reach 3 m at a walk, 8 m at a run and 13 m at a sprint, and less crouched. Shots go from 34 m (pistol) to 76 m (sniper rifle), and an explosion reaches 95 m. Hearing is the share of that distance at which a unit hears it.
 - The squad always uses these ranges to choose targets. In a fight, or when a bullet passes close, everybody looks in all directions.
 
 ## Stealth (`U`)
@@ -59,11 +60,13 @@ Leaving stealth reveals you: outside it every hostile knows where you are, as be
 ## The squad
 Each soldier takes the most urgent goal of this list:
 
-1. **Melee**: somebody is on top of it. It fights standing and steps back while it reloads.
+1. **Evade**: something that only bites comes closer than 5 to 9 m, depending on the weapon. The soldier steps back and goes on shooting; under 3 m it turns around and sprints, and then fires again. It stays within 16 m of the player, or 7 m of the place of its order. **Melee**: told to hold (`H`), or cornered, it fights on the spot.
 2. **Guard**: an enemy chases the player. The two closest soldiers stand between them; the rest shoot the chaser first.
 3. **Dash / Cover**: runs to cover, then alternates between shooting and hiding. The more fire it takes, the longer it hides. If it is flanked, it looks for another place.
 4. **Advance**: with nobody else on the move, one goes up to a closer cover while the rest fire.
 5. **Escort**: next to the player, or where it was sent. It crouches to shoot, and lies down with a heavy or scoped weapon or under heavy fire.
+
+Creatures and riflemen are fought differently: distance is what protects from claws, and cover from bullets. Nobody backs away from a rifleman, and nobody waits behind a wall for something that bites. The soldier of the player does the same in the command view when it has no order.
 
 At most half of the squad runs at once, so somebody always keeps firing. Targets are shared out. Against enemies without guns, soldiers take cover only when they are close, and near the player. When the player leaves, they leave.
 
@@ -78,16 +81,29 @@ The split between a coordinator and individual goals follows the AI of F.E.A.R.:
 
 There is **no planner** (GOAP) here: with a list of goals this short, a fixed order gives the same result and costs less.
 
+## Leaning, jumping and grenades
+- **Leaning** (`lean.rs`): behind something too tall to shoot over, the squad and the riflemen step to its end and lean out only to fire; reloading and between bursts they are back behind it. What shows is 45% of the body. The player does the same by hand, stuck to a wall with `Left Ctrl`.
+- **Jumping** (`leap.rs`): when the straight way is closed by something thin and wide, soldiers of both sides jump it (up to 1.35 m) or climb over it (up to 2.4 m) instead of going around. The infected that run and the raptors only clear the low ones. It takes breath.
+- **Grenades** (`squad/grenades.rs`): a soldier throws one at four hostiles together or at a rifleman behind cover, between 9 and 18 m, with a clear arc and nobody of the squad within 8 m; one every 6 s at most. Riflemen do the same to whoever is behind cover. Whoever has a grenade of the enemy at their feet runs from it and warns the rest.
+
+## Entering a room (`O`, `entry.rs`)
+- Up to six soldiers line up at both sides of a door, against the wall. Where something is in the way they form a second row.
+- `O` again: one throws a stun grenade and they go in by turns. The first two take the sides, the next two go deeper along the walls, the fifth covers the front and the last one stays at the door looking back.
+- With no enemy left in the room it is marked as clear. It works on the maps whose buildings are entered floor by floor: TOWN and HOSPITAL SIEGE.
+- The gunmen of HOSPITAL SIEGE (`Post::Guard`) stay in their rooms and only know of whoever they see.
+
 ## Limits
 - Inside the buildings of TOWN soldiers do not look for cover: orders to floors and windows (`garrison`) still apply.
 - Soldiers at a fixed post (OMAHA BEACH) do not change places.
-- Nobody uses grenades on their own, and bodies left behind do not raise the alarm.
+- Bodies left behind do not raise the alarm.
+- Nobody climbs or throws grenades inside the buildings, nor jumps from one floor to another.
 - `U` and `M` do nothing in the labs.
 
 ## Try it
 ```sh
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/cover_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/stealth_tour.txt
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/lean_tour.txt
 wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_tactics.txt
 ```
 Console: `stealth on|off`, `cones on|off`, `soldiers N DIST` and `tactics`, which prints what every soldier is doing.

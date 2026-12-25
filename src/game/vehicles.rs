@@ -248,6 +248,9 @@ pub struct Vehicle {
     route: sea_route::Route,
     /// What is left in the tank, from 0 to 1.
     pub fuel: f32,
+    /// Structural health of the vehicle (repaired with Repair Kit or Welder).
+    pub hp: f32,
+    pub max_hp: f32,
     /// Model, size and color of what has wheels.
     look: (MeshId, f32, [f32; 4]),
     /// Red lights on, for the brake and for the reverse.
@@ -279,14 +282,37 @@ pub struct Vehicle {
 }
 
 impl Vehicle {
-    fn new(kind: VehicleKind, at: Vec2, yaw: f32) -> Self {
+    pub fn new(kind: VehicleKind, at: Vec2, yaw: f32) -> Self {
         let y = if kind != VehicleKind::Boat { terrain_height(at.x, at.y) } else { 0.0 };
+        let max_hp = match kind {
+            VehicleKind::Tank | VehicleKind::MediumTank => 900.0,
+            VehicleKind::Apc | VehicleKind::Dropship | VehicleKind::Osprey | VehicleKind::BlackHawk => 500.0,
+            VehicleKind::Truck | VehicleKind::Bus | VehicleKind::SchoolBus | VehicleKind::Dozer | VehicleKind::Earthmover | VehicleKind::Humvee => 360.0,
+            VehicleKind::Motorcycle => 120.0,
+            _ => 240.0,
+        };
         Self {
             kind, pos: Vec3::new(at.x, y, at.y), vel: Vec3::ZERO, yaw, pitch: 0.0, roll: 0.0, power: 0.0, spin: 0.6, tilt: 0.0,
             selected: false, order: None, route: sea_route::Route::default(),
-            fuel: 1.0, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
+            fuel: 1.0, hp: max_hp, max_hp, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
             ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, steady: false,
         }
+    }
+
+    pub fn damage(&mut self, amount: f32) {
+        self.hp = (self.hp - amount).max(0.0);
+    }
+
+    pub fn repair(&mut self, amount: f32) -> bool {
+        if self.hp >= self.max_hp - 0.5 || amount <= 0.0 {
+            return false;
+        }
+        self.hp = (self.hp + amount).min(self.max_hp);
+        true
+    }
+
+    pub fn needs_repair(&self) -> bool {
+        self.hp < self.max_hp - 0.5
     }
 
     pub fn spec(&self) -> &'static Spec {
@@ -671,6 +697,8 @@ pub struct Vehicles {
     pub stepping: Option<usize>,
     /// Shells that the tanks fire in this frame.
     pub shells: Vec<Shell>,
+    /// Aircraft lift-offs since the last sound update.
+    pub takeoffs: Vec<Vec3>,
 }
 
 /// Shell of a tank: muzzle, where it hits, and radius and damage there.
@@ -697,6 +725,8 @@ impl Vehicles {
 
     pub fn reset(&mut self, map: MapId, allies: &mut AllyManager) {
         self.list.clear();
+        self.takeoffs.clear();
+        self.takeoffs.reserve(4);
         (self.driving, self.taken, self.inside, self.stepping) = (None, None, None, None);
         match map {
             MapId::Carrier => {}
@@ -1059,6 +1089,7 @@ impl Vehicles {
         if puff {
             self.wash = 0.05;
         }
+        let takeoffs = &mut self.takeoffs;
         for i in 0..self.list.len() {
             let boarding = allies.allies.iter().any(|a| a.boarding == Some(i as u8));
             let mine = self.driving == Some(i);
@@ -1090,7 +1121,11 @@ impl Vehicles {
             if v.kind.rolls() {
                 v.roll_on(dt, driven, world);
             } else if v.kind.flies() {
+                let was_grounded = v.grounded(world);
                 v.fly(dt, driven, world);
+                if was_grounded && !v.grounded(world) && takeoffs.len() < 4 && v.kind != VehicleKind::Dropship {
+                    takeoffs.push(v.pos);
+                }
                 let height = v.pos.y - terrain_height(v.pos.x, v.pos.z);
                 if puff && v.power > 0.7 && height < 12.0 {
                     if world.walkable(v.xz()) {
@@ -1254,6 +1289,13 @@ impl Vehicles {
             _ => (1.2, 0.35 + 0.27 * v.power),
         };
         Some((v.pos, gain * v.power, pitch))
+    }
+
+    pub fn nearest_rotor(&self, ear: Vec3) -> Option<Vec3> {
+        self.list.iter()
+            .filter(|v| v.power > 0.05 && matches!(v.kind, VehicleKind::BlackHawk | VehicleKind::LittleBird | VehicleKind::Osprey))
+            .map(|v| v.pos)
+            .min_by(|a, b| a.distance_squared(ear).total_cmp(&b.distance_squared(ear)))
     }
 
     pub fn render(&self, renderer: &mut Renderer) {
