@@ -34,6 +34,8 @@ pub const BANDAGE: f32 = 0.60;
 const CARE: f32 = 0.50;
 /// Seconds on the ground before a body gets up.
 pub const RISE: f32 = 6.0;
+/// Bar of the load on the screen: top and height.
+pub(super) const BAR: (f32, f32) = (0.762, 0.005);
 /// Bodies waiting to get up at once.
 const RISERS: usize = 32;
 
@@ -218,8 +220,8 @@ impl Game {
         };
         draw_text_centered(renderer, text.as_str(), 0.5, 0.735, w, h, color);
         let bar = 0.12;
-        renderer.submit_hud_rect(0.5 - bar * 0.5, 0.762, bar, 0.005, [0.04, 0.05, 0.05, 0.7]);
-        renderer.submit_hud_rect(0.5 - bar * 0.5, 0.762, bar * v.min(1.0), 0.005, color);
+        renderer.submit_hud_rect(0.5 - bar * 0.5, BAR.0, bar, BAR.1, [0.04, 0.05, 0.05, 0.7]);
+        renderer.submit_hud_rect(0.5 - bar * 0.5, BAR.0, bar * v.min(1.0), BAR.1, color);
         // Feverish edges of the view
         let edge = (v - FEVER).max(0.0) * 0.45;
         if edge > 0.0 {
