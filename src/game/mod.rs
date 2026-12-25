@@ -58,6 +58,7 @@ pub mod voyage;
 pub mod weapons;
 pub mod weather;
 pub mod workshop;
+pub mod wits;
 pub mod world;
 pub mod zombie;
 

@@ -5,10 +5,11 @@
 ## Enemies: senses, stalker and infection (2026-12-25, branch `claude/gallant-faraday-6sfqkd`)
 - How it works, sources, numbers and limits: [docs/ENEMIES.md](docs/ENEMIES.md). It starts from the tactics of PR #17.
 - `Esc` → `ENEMIES` holds `menu.threat` (`Threat`): the dials, the stalker (off) and the infection (on). It lasts through restarts and changes of map, not after closing the game.
+- `Wits` (`wits.rs`) gives each kind a level: drone, beast, tactical or hunter (only the stalker). It decides closing in from the sides, foreseeing, how wide it searches and whom it warns.
 - The infection raises the difficulty of the waves with infected. It is on because it was asked for as a feature; `Threat::default` changes it.
 - Fixed on the way: the flamethrower did not discount dead residents of a nest, and in the command view the player shot on their own in stealth.
 - `skip_cinematic` takes more than one step on LV-426: a test that clears the map has to wait for `cinematic_active` to end, or the marines land later.
-- Tests: 288 pass, one fails (`an_ordered_car_makes_its_way_through_the_traffic`, the same as before on that machine) and one is ignored. The tours were seen with a software GPU.
+- Tests: 294 pass, one fails (`an_ordered_car_makes_its_way_through_the_traffic`, the same as before on that machine) and one is ignored. The tours were seen with a software GPU.
 - Next step: the author tries it by hand.
 
 ## Tactics: cover, senses, stealth and squad AI (2026-12-24, branch `feat/cover-stealth`)

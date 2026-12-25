@@ -1,6 +1,7 @@
 //! Joins cover, senses and the squad with the game: stealth, noises, orders to cover, and what the
 //! player sees of all that.
 
+use crate::game::wits::Wits;
 use std::fmt::Write as _;
 
 use glam::{Mat4, Quat, Vec2, Vec3};
@@ -303,13 +304,17 @@ impl Game {
                 a.role, a.pos.x, a.pos.y, b.goal.name(), a.stance, b.spot.map_or("no", |s| if s.is_low() { "low" } else { "high" }), b.target, b.pressure, a.hp
             );
         }
-        let (mut n, mut aware, mut nooks) = (0, 0, 0);
+        let (mut n, mut aware, mut nooks, mut wits) = (0, 0, 0, [0; 4]);
         self.zombies.for_each_within(self.player.position, 200.0, |i, _| {
             n += 1;
+            wits[self.zombies.wits(i) as usize] += 1;
             aware += (self.zombies.watch(i).0 >= 1.0) as u32;
             nooks += self.zombies.in_nook(i) as u32;
         });
         println!("[console]   hostiles {n} aware={aware} in_cover={nooks}");
+        for (level, n) in Wits::ALL.iter().zip(wits).filter(|(_, n)| *n > 0) {
+            println!("[console]   {} {n}", level.name());
+        }
         for c in q.calls.iter().flatten() {
             println!("[console]   radio {:.1}s {:?}: {}", c.age, c.who, c.say.text());
         }

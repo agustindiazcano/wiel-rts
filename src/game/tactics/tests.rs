@@ -1,4 +1,5 @@
 use super::*;
+use crate::game::nav::Nav;
 use crate::game::ids::MapId;
 use crate::game::squad::Goal;
 use crate::game::zombie::ZombieKind;
@@ -411,4 +412,70 @@ fn unseen_the_player_does_not_shoot_on_their_own_in_the_command_view() {
     game.set_stealth(false);
     run(&mut game, 1.5);
     assert!(rounds(&game) < full || game.zombies.kills > 0, "in the open it does shoot");
+}
+
+/// Hostiles of `kind` 8 m north of the player, who has just run east out of their sight.
+/// How far each one gets from the last place where it saw them, and where it looks.
+fn lost(kind: ZombieKind, n: usize) -> (Vec<f32>, f32) {
+    let mut game = camp(0);
+    game.tactics.stealth = true;
+    let seen = game.player.position;
+    for k in 0..n {
+        game.zombies.add(seen + Vec2::new(k as f32 * 2.0, 8.0), seen, kind);
+    }
+    run(&mut game, 0.1);
+    (0..n).for_each(|i| game.zombies.lose(i, seen, Vec2::X * 5.0));
+    game.player.position = game.world.resolve_circle(seen - Vec2::Y * 60.0, 0.5);
+    let mut away = vec![0.0f32; n];
+    let mut lead = 0.0;
+    let mut there = vec![false; n];
+    for t in 0..700 {
+        game.god_mode = true;
+        game.step(0.02, 1280.0, 720.0);
+        if t == 20 {
+            lead = game.zombies.lead(0).x - seen.x;
+        }
+        for i in 0..n {
+            let d = game.zombies.position(i).distance(game.zombies.lead(i));
+            there[i] |= d < 2.5;
+            if there[i] && game.zombies.searching(i) {
+                away[i] = away[i].max(d);
+            }
+        }
+    }
+    (away, lead)
+}
+
+#[test]
+fn the_cleverer_foresee_where_somebody_went_and_search_wider() {
+    let (drone, stays) = lost(ZombieKind::Runner, 1);
+    let (soldier, ahead) = lost(ZombieKind::Soldier, 1);
+    assert!(stays.abs() < 0.1 && ahead > 6.0, "drone {stays}, soldier {ahead}");
+    assert!(drone[0] < 3.0 && soldier[0] > 4.0, "drone {drone:?}, soldier {soldier:?}");
+}
+
+#[test]
+fn a_beast_closes_in_from_the_side_and_an_infected_comes_straight() {
+    let aside = |kind| {
+        let mut game = camp(0);
+        game.world.props.clear();
+        game.world.index_colliders();
+        game.nav = Nav::new(&game.world);
+        let p = game.player.position;
+        game.zombies.add(p + Vec2::Y * 24.0, p, kind);
+        let (mut most, mut close) = (0.0f32, f32::MAX);
+        for _ in 0..900 {
+            game.god_mode = true;
+            game.step(0.02, 1280.0, 720.0);
+            if game.zombies.alive_count() == 0 {
+                break;
+            }
+            let at = game.zombies.position(0) - game.player.position;
+            (most, close) = (most.max(at.x.abs()), close.min(at.length()));
+        }
+        (most, close)
+    };
+    let (infected, raptor) = (aside(ZombieKind::Runner), aside(ZombieKind::Raptor));
+    assert!(infected.0 < 1.5 && raptor.0 > 4.0, "infected {infected:?}, raptor {raptor:?}");
+    assert!(raptor.1 < 3.0, "the raptor never arrived: {raptor:?}");
 }

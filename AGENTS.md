@@ -98,6 +98,7 @@ src/game/
 ├── senses.rs            # Sight, angle and hearing of each unit; noises; how much somebody shows
 ├── squad.rs             # What each allied soldier decides, targets, turns to move and radio (docs/TACTICS.md)
 ├── tactics.rs           # Joins the three above with the game: stealth, orders to cover, cones and HUD
+├── wits.rs              # Levels of intelligence of the hostiles: how each kind chases, searches and warns (docs/ENEMIES.md)
 ├── stalker.rs           # The creature that hunts by its senses and its director (docs/ENEMIES.md)
 ├── infection.rs         # Bites that infect, fever, treatment and the dead that get up
 ├── allies.rs            # AI allied squad + RTS selection and orders
@@ -149,6 +150,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - WATER LAB (`map waterlab`): the same commands and `lab waves H|current X Z|whirl on|off [X Z]|style standard|golden|sapito`. `sandbox/water_lab_tour.txt` captures it and `sandbox/water_styles_tour.txt` compares the standard formulas with the author's. In public texts they are called "the author's formula", never "invented" or "novel".
 - Tactics (`docs/TACTICS.md`): `stealth on|off`, `cones on|off`, `soldiers N DIST` (enemy riflemen in front of the player) and `tactics` (what each soldier does, who is aware, radio). `order X Z` also sends to cover. `sandbox/cover_tour.txt` and `stealth_tour.txt` capture them; `sandbox/bench_tactics.txt` measures them.
 - Enemies (`docs/ENEMIES.md`): `senses sight|angle|hearing|memory|reaction PERCENT`, `senses info|reset`, `stalker on|off|info`, `infection on|off|info` and `infect PERCENT [ALLY]`. `sandbox/sneak_tour.txt`, `stalker_tour.txt` and `infection_tour.txt` capture them. The infection is on by default: turn it off to compare battles with older versions.
+- A new `ZombieKind` needs its level in `Wits::of` besides its senses. Only the stalker is `Hunter`.
 - The senses of a hostile are read with `ZombieManager::senses`, never with `senses::hostile`, which skips what the player regulated. The stalker is the resident of nest 253 (`HUNTER`); 254 are the units of made maps.
 - `cover::find` and `cover::shelter` walk the colliders through `World::shields`, so new objects give cover without marking them. Whoever perceives goes through `Prey`: a prey with `stealth: false` is known to everybody.
 - Gear and vehicles: `light on|off [squad]`, `goggles off|night|thermal`, `bodycam next|off`, `zoom 1|2`, `squad stand|crouch|prone|empty`, `order X Z run`, `drive` (gets into the nearest wheeled vehicle) and `ride` (places a motorcycle and gets on). `sandbox/reload_sniper_tour.txt`, `gear_tour.txt` and `wheels_tour.txt` capture them.

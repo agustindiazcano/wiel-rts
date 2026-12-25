@@ -23,6 +23,18 @@ Sight range, angle of view, hearing (down to 0%, deaf), memory and reaction spee
 - The eye over the `STEALTH` bar opens with the highest suspicion within 70 m.
 - **Sneak attack**: a hit on somebody below the suspicion threshold does double damage with a bullet and triple up close.
 
+## Levels of intelligence (`wits.rs`)
+The senses say how far each hostile perceives; its level says what it does with that. Only the stalker hunts like the alien of *Alien: Isolation*.
+
+| Level | Who | Closing in | When it loses somebody | Warns its level at |
+|---|---|---|---|---|
+| Drone | Infected, scarabs, worms | Straight | Goes to the last place and stays there | 8 m |
+| Beast | Xenomorphs, raptors, rex, squid, mantis, tyrant, queen | From the sides, 34° off the straight way, over open ground | Follows their way for 0.6 s and looks around up to 5 m | 14 m |
+| Tactical | Riflemen, androids, juggernauts, sentinels, walkers | Riflemen, from cover to cover | Works out 1.5 s of their way and splits the search up to 12 m | 20 m |
+| Hunter | The stalker | Straight, and paced by the director | Works out 1.5 s and searches up to 9 m | Nobody |
+
+Closing in from the sides also happens outside stealth. Searching only matters in stealth, and to the stalker. `tactics` counts the hostiles of each level.
+
 ## The stalker (`stalker.rs`), off by default
 One creature with 1500 HP that hunts by its senses alone, in stealth or not. Two parts:
 
