@@ -1162,7 +1162,9 @@ impl AllyManager {
             // The squad gave each one a target. A medic at work only defends against what is on top
             // of them, and whoever goes unseen only against what is about to bump into them.
             let range = if treating { 7.0 } else if quiet { 2.6 } else { f32::INFINITY };
-            let target = ally.brain.target.filter(|_| errand.is_none() && !ally.brain.flees).filter(|&t| zombies.position(t).distance(ally.pos) < range);
+            // Running away it still shoves whoever is on top of it.
+            let shoves = |t: usize| ally.melee_cooldown <= 0.0 && zombies.level_with(t, ally.lift) && zombies.gap(t, ally.pos) < MELEE_ALARM;
+            let target = ally.brain.target.filter(|&t| errand.is_none() && (!ally.brain.flees || shoves(t))).filter(|&t| zombies.position(t).distance(ally.pos) < range);
             ally.quiet = if target.is_some() { 0.0 } else { ally.quiet + dt };
             if let Some(target) = target {
                 let target_pos = zombies.position(target);
