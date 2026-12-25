@@ -2,6 +2,10 @@ pub mod allies;
 pub mod arrival;
 pub mod assault;
 pub mod bag;
+pub mod barriers;
+pub mod engineer;
+pub mod npc;
+pub mod quickslot;
 pub mod ballistics;
 pub mod blackstorm;
 pub mod build;
@@ -9,16 +13,19 @@ pub mod cabin;
 pub mod cinematic;
 pub mod chimera;
 pub mod civilians;
+pub mod cocoon;
 pub mod crew;
 pub mod crowd;
 pub mod custom;
 pub mod dday;
+pub mod dodge;
 pub mod traffic;
 pub mod console;
 pub mod cover;
 pub mod content;
 pub mod drones;
 pub mod editor;
+pub mod entry;
 pub mod effects;
 pub mod fauna;
 pub mod flak;
@@ -37,10 +44,13 @@ pub mod insertion;
 pub mod items;
 pub mod jets;
 pub mod lab;
+pub mod lean;
+pub mod leap;
 pub mod lighting;
 pub mod loot;
 pub mod medevac;
 pub mod menu;
+pub mod textures;
 pub mod models;
 pub mod munitions;
 pub mod nav;
@@ -48,8 +58,10 @@ pub mod nests;
 pub mod ordnance;
 mod outpost;
 pub mod player;
+pub mod pounce;
 pub mod senses;
 pub mod shop;
+pub mod siege;
 pub mod soldier;
 pub mod sound;
 #[cfg(test)]
@@ -69,6 +81,14 @@ pub mod workshop;
 pub mod wits;
 pub mod world;
 pub mod zombie;
+
+fn impact_sfx(material: ImpactMaterial) -> Sfx {
+    match material {
+        ImpactMaterial::Wood => Sfx::HitWood,
+        ImpactMaterial::Metal => Sfx::HitMetal,
+        ImpactMaterial::Wall => Sfx::HitWall,
+    }
+}
 
 use glam::{Mat4, Quat, Vec2, Vec3};
 use winit::keyboard::KeyCode;
@@ -110,7 +130,7 @@ use crate::game::sound::bank::Sfx;
 use crate::game::sound::Soundscape;
 use crate::game::vehicles::{Controls, VehicleKind, Vehicles};
 use crate::game::weapons::{Inventory, WeaponKind};
-use crate::game::world::{bigcity, fortress, refinery, town, Surface, World};
+use crate::game::world::{bigcity, fortress, refinery, town, ImpactMaterial, Surface, World};
 
 use crate::game::zombie::{Bite, BulletHit, Prey, ZombieKind, ZombieManager};
 
@@ -179,7 +199,11 @@ pub struct Game {
     pub shop: ShopMenu,
     /// Inventory screen, and what lies on the map.
     pub bag: bag::Bag,
+    pub quickslot: quickslot::QuickSlot,
+    pub engineer: engineer::EngineerState,
+    pub npcs: npc::Npcs,
     pub loot: loot::Loot,
+    pub cocoons: cocoon::CocoonManager,
     pub munitions: Munitions,
     /// What the player has in its hands.
     pub haul: haul::Haul,
@@ -204,11 +228,17 @@ pub struct Game {
     pub should_exit: bool,
     pub elapsed: f32,
     muzzle_light_timer: f32,
+    /// Doors that the squad enters by as a team.
+    pub entry: entry::Entries,
+    /// Light of a stun grenade that has just gone off, from 1 to 0.
+    flash: Option<(Vec3, f32)>,
     last_wave: u32,
     /// Props changed since the last rendered frame.
     world_changed: bool,
     /// Whether the last frame drew the plants of PHOTOREAL: their cached shadows change with them.
     drawn_rich: bool,
+    /// Whether the optional HD texture pack is currently uploaded to the GPU.
+    drawn_hd_textures: bool,
     ally_shots_buf: Vec<AllyShot>,
     flame_hits_buf: Vec<BulletHit>,
     prey: Vec<Prey>,
@@ -225,6 +255,7 @@ pub struct Game {
     pub voyage: voyage::Voyage,
     /// Helicopters that bring the squad to the maps on Earth.
     pub insertion: Insertion,
+    pub siege: siege::Siege,
     pub jets: Jets,
     pub lab: Lab,
     pub ordnance: Ordnance,
@@ -288,6 +319,11 @@ pub struct Game {
     right_press_pos: Vec2,
     order_marker: Vec3,
     order_marker_timer: f32,
+    order_marker_hostile: bool,
+    /// RTS control groups 1..5 in Command view (bitmask of ally indices 0..31).
+    control_groups: [u32; 5],
+    /// Seconds since last control-group tap and which group was tapped (for double-tap centering).
+    group_tap: (f32, usize),
     /// The G of this frame called soldiers back.
     recalled: bool,
 }
@@ -309,6 +345,9 @@ const LOOK_HOLD: f32 = 2.0;
 const CHASE_ZOOM: (f32, f32) = (3.0, 90.0);
 const COMMAND_NEAR: f32 = 3.5;
 const ALLY_MELEE_DAMAGE: f32 = 24.0;
+/// Share of the damage of a grenade that one of the enemy does, and seconds that a stun grenade lasts.
+const FOE_BLAST: f32 = 0.55;
+const FLASH_TIME: f32 = 4.5;
 
 /// From what the camera looks at toward the camera.
 fn view_back(yaw: f32, pitch: f32) -> Vec3 {
@@ -349,7 +388,11 @@ impl Game {
             editor: Editor::default(),
             shop: ShopMenu::new(),
             bag: bag::Bag::default(),
+            quickslot: quickslot::QuickSlot::default(),
+            engineer: engineer::EngineerState::default(),
+            npcs: npc::Npcs::default(),
             loot: loot::Loot::default(),
+            cocoons: cocoon::CocoonManager::default(),
             munitions: Munitions::default(),
             haul: Default::default(),
             medevac: Default::default(),
@@ -365,8 +408,11 @@ impl Game {
             should_exit: false,
             elapsed: 0.0,
             muzzle_light_timer: 0.0,
+            entry: Default::default(),
+            flash: None,
             world_changed: false,
             drawn_rich: false,
+            drawn_hd_textures: false,
             last_wave,
             ally_shots_buf: Vec::with_capacity(16),
             flame_hits_buf: Vec::with_capacity(32),
@@ -381,6 +427,7 @@ impl Game {
             cabin: None,
             voyage: voyage::Voyage::default(),
             insertion: Insertion::new(),
+            siege: siege::Siege::new(),
             vehicles: Vehicles::default(),
             works: build::Works::default(),
             crew: crew::Crew::default(),
@@ -425,6 +472,9 @@ impl Game {
             right_press_pos: Vec2::ZERO,
             order_marker: Vec3::ZERO,
             order_marker_timer: 0.0,
+            order_marker_hostile: false,
+            control_groups: [0; 5],
+            group_tap: (f32::MAX, 0),
             recalled: false,
         }
     }
@@ -446,7 +496,7 @@ impl Game {
 
     /// Any scripted sequence (dropship insertion or Operation Blackstorm) is playing.
     pub fn cinematic_active(&self) -> bool {
-        self.cinematic.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active
+        self.cinematic.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.siege.active
     }
 
     pub fn map_id(&self) -> MapId {
@@ -467,7 +517,7 @@ impl Game {
             MapId::WaterLab => crate::game::models::GroundProfile::WaterLab,
             MapId::WallStreet => crate::game::models::GroundProfile::WallStreet,
             MapId::BigCity => crate::game::models::GroundProfile::BigCity,
-            MapId::Town => crate::game::models::GroundProfile::Town,
+            MapId::Town | MapId::Siege => crate::game::models::GroundProfile::Town,
             MapId::Desert => crate::game::models::GroundProfile::Desert,
             MapId::Terraformation => crate::game::models::GroundProfile::Planet,
             MapId::HiveWorld => crate::game::models::GroundProfile::HiveWorld,
@@ -476,7 +526,7 @@ impl Game {
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
         });
-        let nocturnal = |m: MapId| matches!(m, MapId::NeonCity | MapId::Fortress);
+        let nocturnal = |m: MapId| matches!(m, MapId::NeonCity | MapId::Fortress | MapId::Siege);
         if nocturnal(map) {
             // Built for the night: neon and sirens, or tracers and fires.
             self.menu.time_of_day = TimeOfDay::Night;
@@ -499,7 +549,7 @@ impl Game {
         self.far = match map {
             MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::WaterLab => 1400.0,
             // The skyline over the roofs
-            MapId::WallStreet => 400.0,
+            MapId::WallStreet | MapId::Siege => 400.0,
             MapId::BigCity | MapId::EmptyCity => 1300.0,
             MapId::Town => 300.0,
             MapId::Desert => 1000.0,
@@ -534,6 +584,13 @@ impl Game {
             self.allies.reset();
             self.touchdown.start();
         }
+        if map == MapId::Siege {
+            self.allies.reset();
+            self.siege.start();
+        }
+        if map == MapId::StationTest {
+            self.setup_station_test();
+        }
         if map == MapId::Chimera {
             self.start_landing();
         }
@@ -564,6 +621,8 @@ impl Game {
         self.player.yaw = 0.0;
         self.allies.spawn_platoon(foot);
         self.zombies.hold = false;
+        let (at, yaw) = dday::Dday::tank();
+        self.vehicles.leave(MeshId::MediumTank, at, yaw);
     }
 
     /// Sandbox: goes forward to second `t` of the cinematic, or back to its beginning first.
@@ -767,6 +826,7 @@ impl Game {
             self.world.put_back();
             self.world_changed = true;
             self.editor.active = true;
+            self.editor.testing = None;
             self.editor.replant = true;
             self.menu.editing = true;
         }
@@ -831,24 +891,79 @@ impl Game {
 
     fn update_editor(&mut self, dt: f32) {
         self.elapsed += dt;
-        if !self.input.is_key_down(KeyCode::ControlLeft) && !self.input.is_key_down(KeyCode::ControlRight) {
+        let screen = self.screen_size();
+        let (ctrl, over) = (self.input.is_key_down(KeyCode::ControlLeft) || self.input.is_key_down(KeyCode::ControlRight), editor::ui::covers(self.input.mouse_pos / screen));
+        if !ctrl && !self.editor.is_typing() {
             self.pan_command_view(dt);
         }
-        if self.input.middle_down {
+        if self.input.middle_down && !over {
+            self.drag_command_view();
+        }
+        if self.editor.orbits(&self.input) {
             self.camera.orbit(-self.input.mouse_delta.x * 0.0065, -self.input.mouse_delta.y * 0.0045);
         }
-        if self.input.scroll_delta.abs() > 1e-4 {
+        if self.input.scroll_delta.abs() > 1e-4 && !over {
             self.turn_wheel();
         }
         self.place_command_view(dt);
-        let (ray, mouse) = self.editor_cursor();
-        self.editor.update(&mut self.world, &self.input, &ray, mouse, dt);
+        self.editor.update(&mut self.world, &self.input, &self.camera, screen, dt);
         self.update_made_in_editor(dt);
+        if let Some(request) = self.editor.request.take() {
+            self.sound.click();
+            self.serve_editor(request);
+        }
     }
 
-    fn editor_cursor(&self) -> (wiel_engine::math::Ray, Vec2) {
-        let m = self.input.mouse_pos;
-        (self.camera.screen_to_ray(m.x, m.y, self.screen_w, self.screen_h), m / self.screen_size())
+    fn serve_editor(&mut self, request: editor::Request) {
+        use editor::Request;
+        match request {
+            Request::Menu => {
+                self.menu.toggle();
+                self.list_made();
+            }
+            Request::Play => self.try_map(),
+            Request::Open(slot) => {
+                self.open_made(slot);
+                self.enter_editor();
+            }
+            Request::Create(slot, recipe) => self.create_made(slot, recipe),
+            Request::Look(at) => {
+                self.sync_command_view();
+                self.focus = Vec3::new(at.x, terrain_height(at.x, at.y), at.y);
+                (self.zoom, self.zoom_to, self.tracking) = (self.zoom.min(40.0), None, false);
+            }
+        }
+    }
+
+    /// Plays the map as it is now; `F5` comes back to the same view with everything that can be undone.
+    fn try_map(&mut self) {
+        let c = &self.camera;
+        let view = editor::Testing { focus: self.focus, yaw: c.yaw, pitch: c.pitch, zoom: self.zoom };
+        self.leave_editor();
+        self.editor.testing = Some(view);
+    }
+
+    /// Back from trying the map. `false` if it was not being tried.
+    fn end_trial(&mut self) -> bool {
+        let Some(view) = self.editor.testing.filter(|_| !self.editor.active) else { return false };
+        if !self.enter_editor() {
+            return false;
+        }
+        self.sync_command_view();
+        (self.camera.yaw, self.camera.pitch) = (view.yaw, view.pitch);
+        (self.focus, self.zoom, self.zoom_to, self.tracking) = (view.focus, view.zoom, None, false);
+        true
+    }
+
+    /// The ground follows the mouse.
+    fn drag_command_view(&mut self) {
+        self.sync_command_view();
+        let d = self.input.mouse_delta * self.camera.distance.max(8.0) * 1.1 / self.screen_h;
+        let (sin, cos) = self.camera.yaw.sin_cos();
+        let reach = self.camera.reach;
+        self.focus.x = (self.focus.x - cos * d.x - sin * d.y).clamp(-reach, reach);
+        self.focus.z = (self.focus.z + sin * d.x - cos * d.y).clamp(-reach, reach);
+        (self.zoom_to, self.tracking) = (None, false);
     }
 
     /// Restart of the pause menu: on the fortress island it plays the assault again. After a death,
@@ -868,18 +983,23 @@ impl Game {
     /// Everything back to the start of the battle. `opening`: a cinematic follows, which on OMAHA
     /// BEACH is the beginning of the battle itself.
     fn deploy(&mut self, opening: bool) {
+        self.sound.reset_scene();
         self.world_changed = true;
         self.cabin = None;
         self.player.reset();
         self.player.dress(self.world.map_id);
         self.allies.of_1944 = self.world.map_id == MapId::Normandy;
+        self.allies.police = self.world.map_id == MapId::Siege;
         self.shop.of_1944 = self.allies.of_1944;
         self.allies.reset();
+        self.engineer.reset();
+        self.npcs.clear();
         self.reset_tactics();
         self.drones.reset();
         self.vehicles.reset(self.world.map_id, &mut self.allies);
         self.gear = Gear::default();
         self.loot.reset();
+        self.cocoons.reset();
         self.close_bag();
         let moved = std::mem::take(&mut self.haul).moved | self.world.is_missing_props();
         self.world.put_back();
@@ -916,6 +1036,8 @@ impl Game {
         self.player_order = None;
         self.crossing = None;
         self.order_marker_timer = 0.0;
+        self.order_marker_hostile = false;
+        self.control_groups = [0; 5];
         if Insertion::serves(self.world.map_id) {
             self.deploy_from_helicopters();
         }
@@ -947,6 +1069,7 @@ impl Game {
         if self.world.map_id == MapId::ProvingGround {
             self.man_fort();
         }
+        self.begin_siege();
         if self.world.map_id == MapId::Fortress {
             self.land_on_beach();
         }
@@ -978,6 +1101,8 @@ impl Game {
         self.begin_chimera();
         self.last_wave = self.zombies.wave;
         self.muzzle_light_timer = 0.0;
+        self.flash = None;
+        self.entry.reset(&self.world);
         self.camera.follow_target(self.player.world_pos(), 1.0);
         self.camera.set_fps_eye(self.player.eye_world_pos());
     }
@@ -1039,6 +1164,8 @@ impl Game {
                 self.close_bag();
             } else if self.shop.open {
                 self.shop.open = false;
+            } else if !self.menu.open && self.editor.active && self.editor.step_back(&mut self.world) {
+                // It left a text, a list, a tool or the selection
             } else {
                 self.menu.toggle();
                 self.list_made();
@@ -1055,6 +1182,12 @@ impl Game {
         {
             self.close_bag();
             self.shop.toggle();
+            self.input.end_frame();
+            return;
+        }
+
+        if self.input.is_key_just_pressed(KeyCode::F5) && !self.menu.open && self.end_trial() {
+            self.sound.click();
             self.input.end_frame();
             return;
         }
@@ -1120,6 +1253,12 @@ impl Game {
             self.input.end_frame();
             return;
         }
+        if self.npc_dialog_open() {
+            self.update_npc_dialog();
+            self.input.end_frame();
+            return;
+        }
+        self.update_quickslot(raw_dt.clamp(0.0, 0.1));
 
         // Shop Menu handling (pauses simulation while shopping)
         if self.shop.open {
@@ -1304,6 +1443,11 @@ impl Game {
             return;
         }
 
+        if self.siege.active {
+            self.update_siege_opening(dt);
+            return;
+        }
+
         if self.cinematic.active || self.arrival.active || self.insertion.active || self.touchdown.active {
             let skip = self.input.is_key_just_pressed(KeyCode::Space)
                 || self.input.is_key_just_pressed(KeyCode::Enter)
@@ -1351,6 +1495,8 @@ impl Game {
         self.watch_camera();
         self.update_gear();
         self.update_tactics();
+        self.update_entry(dt);
+        self.update_siege(dt);
 
         // Toggle 3rd-Person <-> First-Person camera with C
         if self.input.is_key_just_pressed(KeyCode::KeyC) {
@@ -1380,12 +1526,12 @@ impl Game {
             }
         } else {
             let mut dyaw = 0.0_f32;
-            // In the command view nobody steers by hand, and Q and E turn it.
+            // In the command view Q and E turn the camera; on foot Q is the quick-select wheel.
             let driving = self.vehicles.driving.is_some() && !self.camera.is_command();
-            if self.input.is_key_down(KeyCode::KeyQ) && !driving {
+            if self.input.is_key_down(KeyCode::KeyQ) && !driving && self.camera.is_command() {
                 dyaw += 2.1 * dt;
             }
-            if self.input.is_key_down(KeyCode::KeyE) && !driving {
+            if self.input.is_key_down(KeyCode::KeyE) && !driving && self.camera.is_command() {
                 dyaw -= 2.1 * dt;
             }
             let mut dpitch = 0.0_f32;
@@ -1469,7 +1615,7 @@ impl Game {
         }
 
         if self.player.airborne != was_airborne {
-            self.sound.footfall(self.world.map_id, self.player.world_pos());
+            self.footfall();
         }
 
         // Resolve player shot (Flamethrower cone OR ballistic raycast)
@@ -1483,6 +1629,14 @@ impl Game {
                 self.camera.fps_pitch = (self.camera.fps_pitch + pitch).min(FPS_LOOK_UP);
             }
             let weapon = self.player.inventory.active;
+            if weapon.fires_bullets() && weapon != WeaponKind::Revolver {
+                let right = if self.camera.is_fps() {
+                    self.camera.fps_right().normalize_or(Vec3::X)
+                } else {
+                    shot.dir.cross(Vec3::Y).normalize_or(Vec3::X)
+                };
+                self.effects.spawn_shell_casing(shot.muzzle - shot.dir * 0.25 + right * 0.06, right);
+            }
             self.sound.gunshot(weapon, shot.muzzle);
             self.shot_noise(weapon, shot.muzzle);
             self.crowd.alarm(Vec2::new(shot.muzzle.x, shot.muzzle.z), SHOT_ALARM);
@@ -1531,7 +1685,7 @@ impl Game {
                         let off = || rand::Rng::gen_range(&mut rand::thread_rng(), -1.0..1.0f32) * shot.spread;
                         dir = (dir + side * off() + up * off()).normalize();
                     }
-                    if let Some(hit) = self.fire_bullet(shot.muzzle, shot.origin, dir, shot.range, shot.damage) {
+                    if let Some(hit) = self.fire_bullet(shot.muzzle, shot.origin, dir, shot.range, shot.damage, Some(weapon)) {
                         let (killed, head) = best.unwrap_or_default();
                         best = Some((killed || hit.killed, head || hit.zone == Zone::Head));
                         heavy |= hit.killed && hit.kind.is_heavy();
@@ -1544,10 +1698,16 @@ impl Game {
                     }
                 }
             }
+        } else if self.camera.is_fps() && !self.input.left_down && self.player.recoil_recover_pitch > 1e-4 {
+            // Elastic vertical recoil recovery when the trigger is released in FPS.
+            let step = (self.player.recoil_recover_pitch * dt * 6.5).min(self.player.recoil_recover_pitch);
+            self.player.recoil_recover_pitch -= step;
+            self.camera.fps_pitch = (self.camera.fps_pitch - step).max(-1.45);
         }
         self.update_close_combat(aim);
 
         // Allied squad AI & gunfire
+        self.allies.squad.grenade = self.munitions.danger(self.player.position);
         let leader = self.leader();
         let healed = self.allies.update(dt, leader, &self.world, &self.zombies, &mut self.nav, &mut self.ally_shots_buf);
         if self.player.alive {
@@ -1562,10 +1722,42 @@ impl Game {
             let (from, dir) = self.allies.strikes[i];
             self.strike(from, dir, MELEE_REACH, ALLY_MELEE_DAMAGE);
         }
+        for i in 0..self.allies.throws.len() {
+            let (from, to) = self.allies.throws[i];
+            self.munitions.launch(Round::Hand, from, Round::Hand.lob(from, to));
+            self.sound.swing(from);
+        }
         self.munitions.update(dt, &self.world, &self.zombies, &mut self.ordnance);
+        self.flash = self.flash.map(|(at, k)| (at, k - dt * 5.0)).filter(|f| f.1 > 0.0);
         for i in 0..self.munitions.blasts.len() {
             let b = self.munitions.blasts[i];
+            match b.round {
+                Round::Smoke => {
+                    self.munitions.smoke(b.pos);
+                    self.sound.play(Sfx::Click, b.pos);
+                    continue;
+                }
+                Round::Stun => {
+                    self.stun(b.pos);
+                    continue;
+                }
+                _ => {}
+            }
             let (radius, damage, fireball) = b.round.blast();
+            if b.round == Round::Flash {
+                self.bang(b.pos, radius);
+                continue;
+            }
+            if b.foe {
+                // Who it hurts is seen to with the rest of the hits of the enemy.
+                self.ordnance.explosion(b.pos, fireball);
+                self.effects.spawn_explosion(b.pos);
+                self.sound.play(Sfx::Boom, b.pos);
+                self.noise(b.pos, senses::EXPLOSION);
+                let near = 1.0 - (b.pos.distance(self.player.world_pos()) / 25.0).min(1.0);
+                self.camera.add_shake(0.5 * near, 0.25);
+                continue;
+            }
             if b.round == Round::Plasma {
                 self.burn(b.pos, radius, damage * self.player.damage_multiplier());
                 continue;
@@ -1582,7 +1774,7 @@ impl Game {
         self.fire_turrets(dt);
         self.update_gadgets(dt);
         for i in 0..self.drones.launched.len() {
-            self.sound.play(Sfx::Dash, self.drones.launched[i]);
+            self.sound.play(Sfx::Missile, self.drones.launched[i]);
         }
         for i in 0..self.drones.blasts.len() {
             self.explode(self.drones.blasts[i]);
@@ -1592,7 +1784,7 @@ impl Game {
             self.sound.gunshot(s.weapon, s.muzzle);
             self.shot_noise(s.weapon, s.muzzle);
             self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
-            self.fire_bullet(s.muzzle, s.muzzle, s.dir, s.range, s.damage);
+            self.fire_bullet(s.muzzle, s.muzzle, s.dir, s.range, s.damage, Some(s.weapon));
         }
 
         if self.world.map_id == MapId::Refinery {
@@ -1608,12 +1800,25 @@ impl Game {
         self.gore.update(dt, &self.world, &mut self.effects);
         self.update_hostiles(dt);
         self.update_loot(dt);
+        self.check_npc_interact();
+        self.update_engineering(dt);
+        if self.world.map_id == MapId::StationTest
+            && self.input.is_key_just_pressed(KeyCode::KeyO)
+            && !self.menu.open
+            && !self.shop.open
+            && !self.bag.open
+        {
+            self.zombies.hold = false;
+            self.zombies.to_spawn = self.zombies.to_spawn.max(12);
+            self.engineer.say("TEST WAVE INCOMING!");
+        }
 
         // Wave-clear bonus
         if self.zombies.wave > self.last_wave {
             self.last_wave = self.zombies.wave;
             self.player.add_reward(100, 50);
             self.player.inventory.add_grenades(1, Player::MAX_GRENADES);
+            self.player.inventory.add_special(Player::MAX_SPECIAL);
             self.player.inventory.resupply(2);
             self.allies.restock();
         }
@@ -1624,6 +1829,7 @@ impl Game {
             self.effects.blow_snow(if self.camera.is_command() { self.camera.target } else { self.player.world_pos() });
         }
 
+        self.update_rules(dt);
         self.update_weather(dt);
         self.update_assault(dt, false);
         // Particles & tracers physics
@@ -1658,11 +1864,43 @@ impl Game {
 
     /// Hostile AI, crowd separation, obstacle collisions, and the damage they do.
     fn update_hostiles(&mut self, dt: f32) {
+        self.zombies.haze.clear();
+        self.dday.haze(&mut self.zombies.haze);
+        self.munitions.haze(&mut self.zombies.haze);
         self.list_prey();
         self.guide_hostiles(dt);
         // More bodies to draw only where the graphics are for that.
         self.zombies.keep = if self.menu.graphics_mode == GraphicsMode::Photoreal { zombie::bodies::MOST } else { zombie::bodies::FEW };
         self.zombies.update(dt, self.player.position, &self.prey, &self.world, &mut self.nav, &mut self.bites);
+        // Sync active predator pins onto allies and the player.
+        for a in &mut self.allies.allies {
+            a.pinned_by = None;
+        }
+        self.player.pinned = (self.player.pinned - dt * 4.0).max(0.0);
+        for &(hostile, prey_idx) in &self.zombies.pins {
+            if let Some(v) = self.victims.get(prey_idx).copied() {
+                match v {
+                    Victim::Ally(a) => {
+                        if let Some(ally) = self.allies.allies.get_mut(a) {
+                            ally.pinned_by = Some(hostile);
+                            let role = ally.role;
+                            self.allies.squad.say(role, squad::Say::Pinned);
+                        }
+                    }
+                    Victim::Player => {
+                        self.player.pinned = 1.0;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        self.cocoons.update(dt, self.player.position, &mut self.allies, &mut self.zombies, &self.world);
+        self.feel_blasts();
+        for i in 0..self.zombies.throws.len() {
+            let (from, to) = self.zombies.throws[i];
+            self.munitions.launch_foe(Round::Hand, from, Round::Hand.lob(from, to));
+            self.sound.swing(from);
+        }
         for i in 0..self.zombies.shots.len() {
             let s = self.zombies.shots[i];
             self.effects.spawn_enemy_tracer(s.muzzle, s.end);
@@ -1672,6 +1910,13 @@ impl Game {
             self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
         }
         self.feel_fire(dt);
+        self.take_bites();
+        self.update_infection(dt);
+    }
+
+    /// What the hostiles did this frame, on whoever they did it.
+    fn take_bites(&mut self) {
+        let armor = self.vehicles.driving.map_or(1.0, |v| self.vehicles.list[v].kind.armor());
         let (mut dmg_taken, mut legs_taken) = (0.0, 0.0);
         let armed = !self.zombies.shots.is_empty();
         for i in 0..self.bites.len() {
@@ -1697,8 +1942,10 @@ impl Game {
                     }
                 }
                 Victim::Player => {
-                    *(if low { &mut legs_taken } else { &mut dmg_taken }) += bite.damage;
-                    if sick && !self.god_mode {
+                    *(if low { &mut legs_taken } else { &mut dmg_taken }) += bite.damage * armor;
+                    if armor < 1.0 {
+                        self.sound.play(Sfx::HitMetal, self.player.world_pos() + Vec3::Y * 1.4);
+                    } else if sick && !self.god_mode {
                         self.player.load = infection::bitten(self.player.load, bite.damage);
                     }
                 }
@@ -1770,15 +2017,24 @@ impl Game {
             }
             let died = dmg_taken > 0.0 && self.player.take_damage(dmg_taken);
             let dmg_taken = dmg_taken + legs_taken;
-            self.effects
-                .trigger_damage((dmg_taken / 28.0).clamp(0.28, 0.95));
+            let strength = (dmg_taken / 28.0).clamp(0.28, 0.95);
+            let src = self
+                .zombies
+                .shots
+                .last()
+                .map(|s| Vec2::new(s.muzzle.x, s.muzzle.z))
+                .or_else(|| self.zombies.find_nearest_alive(self.player.position, 45.0).map(|i| self.zombies.position(i)));
+            if let Some(at) = src {
+                self.effects.trigger_damage_from(strength, at - self.player.position);
+            } else {
+                self.effects.trigger_damage(strength);
+            }
             self.sound.play(Sfx::Hurt, self.player.eye_world_pos());
             self.camera.add_shake(if died { 0.85 } else { 0.34 }, 0.22);
             let p_world = self.player.world_pos() + Vec3::new(0.0, 1.0, 0.0);
             self.effects
                 .spawn_human_blood(p_world, -self.player.forward_xz(), died);
         }
-        self.update_infection(dt);
     }
 
     fn collect_contacts(&mut self) {
@@ -1827,6 +2083,10 @@ impl Game {
         self.refresh_ground(renderer);
         let rich = self.menu.graphics_mode == GraphicsMode::Photoreal && !self.world.plain_plants;
         self.world_changed |= std::mem::replace(&mut self.drawn_rich, rich) != rich;
+        if self.drawn_hd_textures != self.menu.hd_textures {
+            self.drawn_hd_textures = self.menu.hd_textures;
+            renderer.set_texture_pack(self.drawn_hd_textures.then(textures::hd_pack));
+        }
         if std::mem::take(&mut self.world_changed) | std::mem::take(&mut self.editor.redraw) {
             renderer.invalidate_static_shadows();
         }
@@ -1834,7 +2094,7 @@ impl Game {
         let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space().or(self.voyage.space(eye)), view, self.lab.sea());
         self.tint_voyage(eye, &mut look);
         if let Some(made) = self.world.made.as_ref().filter(|_| view != wiel_engine::lighting::View::Thermal) {
-            look = wiel_engine::lighting::SceneLook { view, ..made.plan.look(self.menu.time_of_day, self.storm.flash, !crate::game::models::custom::wet()) };
+            look = wiel_engine::lighting::SceneLook { view, ..made.plan.look(self.made_hour(), self.storm.flash, !crate::game::models::custom::wet(), self.elapsed) };
         }
         look.lighting.flashlight = self.flashlight(look.lighting.flashlight);
         if self.gear.on == gear::Goggles::Combat && !self.cinematic_active() && !self.editor.active {
@@ -1871,6 +2131,7 @@ impl Game {
         self.lab.render(renderer);
         self.render_voyage(renderer);
         self.insertion.render(renderer);
+        self.siege.render(renderer, self.elapsed);
         self.render_outpost(renderer);
         self.traffic.render(renderer, self.camera.eye_position());
         self.crowd.render(renderer);
@@ -1885,16 +2146,21 @@ impl Game {
         self.gadgets.render(renderer, &self.world);
         self.ordnance.render(renderer, self.assault.thermal());
         self.munitions.render(renderer);
+        if let Some((at, k)) = self.flash {
+            renderer.push_point_light(at, 16.0, [1.0, 0.98, 0.92], 9.0 * k);
+        }
         self.storm.render(renderer);
         self.zombies.render(renderer, &self.world);
         self.allies.render(renderer, &self.world);
+        self.cocoons.render(renderer);
         self.render_loot(renderer);
         self.render_haul(renderer);
         self.drones.render(renderer);
         self.civilians.render(renderer);
+        self.render_npcs(renderer);
         self.render_chimera(renderer);
         self.render_lights(renderer, lit);
-        if !self.player.torn && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+        if !self.player.torn && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             self.player.render(renderer, &self.camera);
         }
         if self.camera.is_command() && self.player_selected && self.player.alive && !self.world.veiled(self.player.world_pos()) {
@@ -1905,14 +2171,14 @@ impl Game {
         self.effects.render(renderer);
         self.render_order_marker(renderer);
         self.render_cover(renderer);
+        self.render_entry(renderer);
         self.render_cones(renderer);
         if self.editor.active && !self.menu.open {
-            let (ray, mouse) = self.editor_cursor();
-            self.editor.render(renderer, &self.world, &ray, mouse);
+            self.editor.render(renderer, &self.world, &self.camera, self.input.mouse_pos, self.screen_size());
         }
         if !self.hide_hud && self.editor.active {
             if !self.menu.open {
-                self.editor.render_hud(renderer, &self.world);
+                self.editor.render_hud(renderer, self.input.mouse_pos, self.screen_size());
                 self.editor.render_note(renderer);
             }
         } else if !self.hide_hud {
@@ -1944,6 +2210,8 @@ impl Game {
                 hud::motion_tracker(renderer, &contacts);
                 if !self.editor.active && !self.lab.active && self.gear.camera.is_none() {
                     self.render_tactics_hud(renderer);
+                    self.render_entry_hud(renderer);
+                    self.render_siege_hud(renderer);
                     self.render_infection_hud(renderer);
                     self.render_status_hud(renderer);
                 }
@@ -1954,6 +2222,7 @@ impl Game {
             if !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 self.render_targets(renderer);
                 self.render_outpost_hud(renderer);
+                self.render_made_hud(renderer);
                 self.render_voyage_hud(renderer);
                 self.render_gear_hud(renderer);
                 self.render_loot_hud(renderer);
@@ -1981,6 +2250,9 @@ impl Game {
             self.gear.owned,
         );
         self.render_bag(renderer);
+        self.render_quickslot(renderer);
+        self.render_engineering_hud(renderer);
+        self.render_npc_hud(renderer);
         self.menu.render(renderer, self.cpu_assist);
         renderer.render()
     }
@@ -2302,7 +2574,7 @@ impl Game {
         for (i, s) in self.gadgets.sentries.iter().enumerate() {
             let pos = Vec2::new(s.at.x, s.at.z);
             let height = s.at.y - terrain_height(pos.x, pos.y);
-            self.prey.push(Prey { pos, radius: 0.45, exposure: 0.6, height, tall: 1.0, stealth: self.tactics.stealth, shows: 0.5, steps: 0.0 });
+            self.prey.push(Prey { pos, radius: 0.45, exposure: 0.6, height, tall: 1.0, stealth: self.tactics.stealth, shows: 0.5, ..Prey::default() });
             self.victims.push(Victim::Sentry(i));
         }
         // Only a few: each one costs a field of paths.
@@ -2437,11 +2709,57 @@ impl Game {
         }
     }
 
+    /// A stun grenade goes off: a flash and a bang that wound nobody.
+    fn stun(&mut self, at: Vec3) {
+        const RADIUS: f32 = 9.0;
+        const SECONDS: f32 = 5.0;
+        let at = at + Vec3::Y * 0.5;
+        self.noise(at, senses::EXPLOSION);
+        self.ordnance.flash(at + Vec3::Y, 30.0, 1.0);
+        self.effects.spawn_sparks(at, Vec2::Y, 10);
+        self.sound.play(Sfx::Boom, at);
+        self.zombies.daze(at, RADIUS, SECONDS, &self.world);
+        // Whoever threw it had better look away.
+        let eye = self.player.eye_world_pos();
+        let to = at - eye;
+        let d = to.length();
+        if self.player.alive && self.camera.is_fps() && d < RADIUS && to.normalize_or(Vec3::Y).dot(self.camera.fps_forward()) > 0.3 && self.world.seen(eye, at) {
+            self.effects.dazzle = 2.4 * (1.0 - 0.6 * d / RADIUS);
+        }
+    }
+
+    /// A flash and a bang: whoever sees it reels for a while.
+    fn bang(&mut self, at: Vec3, radius: f32) {
+        self.zombies.stun(at, radius, FLASH_TIME, &self.world);
+        self.ordnance.explosion(at + Vec3::Y * 0.4, 0.25);
+        self.sound.play(Sfx::Boom, at);
+        self.noise(at, senses::EXPLOSION * 0.6);
+        self.flash = Some((at + Vec3::Y * 0.8, 1.0));
+        let near = 1.0 - (at.distance(self.player.world_pos()) / 14.0).min(1.0);
+        self.camera.add_shake(0.30 * near, 0.2);
+    }
+
+    /// Hits of the grenades of the enemy that went off in this frame.
+    fn feel_blasts(&mut self) {
+        for b in self.munitions.blasts.iter().filter(|b| b.foe) {
+            let (radius, damage, _) = b.round.blast();
+            for (k, p) in self.prey.iter().enumerate() {
+                let feet = Vec3::new(p.pos.x, terrain_height(p.pos.x, p.pos.y) + p.height, p.pos.y);
+                let d = (feet + Vec3::Y * 0.8).distance(b.pos) - p.radius;
+                if d > radius || !self.world.in_sight(b.pos + Vec3::Y * 0.25, feet + Vec3::Y * p.tall * 0.7) {
+                    continue;
+                }
+                let kept = 1.0 - (d / radius).clamp(0.0, 1.0);
+                self.bites.push(Bite { prey: k, damage: damage * FOE_BLAST * kept, infected: false });
+            }
+        }
+    }
+
     /// A bolt of plasma lands: no fireball, and it only hurts what it touches.
     fn burn(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.effects.spawn_plasma(at);
         self.hazards.torch(Vec2::new(at.x, at.z), radius, &self.world);
-        self.sound.play(Sfx::HitMetal, at);
+        self.sound.play(impact_sfx(self.world.impact_material(at)), at);
         self.zombies.blast(at, radius, damage, &mut self.flame_hits_buf);
         let mut killed = false;
         for i in 0..self.flame_hits_buf.len() {
@@ -2730,14 +3048,22 @@ impl Game {
                 self.camera.add_shake(0.12, 0.10);
             }
         }
-        if self.input.is_key_just_pressed(KeyCode::KeyG) && !squad && !self.recalled && !self.camera.is_command() && self.player.throw_grenade() {
+        if !self.input.is_key_just_pressed(KeyCode::KeyG) || squad || self.recalled || self.camera.is_command() {
+            return;
+        }
+        if self.input.is_key_down(KeyCode::ControlLeft) || self.input.is_key_down(KeyCode::ControlRight) {
+            self.player.next_grenade();
+            self.sound.play(Sfx::Click, self.player.eye_world_pos());
+            return;
+        }
+        if let Some(round) = self.player.throw_grenade().map(Round::of) {
             let ahead = self.player.forward_xz();
             let from = self.player.eye_world_pos() + Vec3::new(ahead.x, 0.0, ahead.y) * 0.35;
             let vel = match aim {
-                Some(p) if !self.camera.is_fps() => Round::Hand.lob(from, Vec3::new(p.x, terrain_height(p.x, p.z), p.z)),
-                _ => (self.camera.fps_forward() + Vec3::Y * 0.22).normalize() * Round::Hand.speed(),
+                Some(p) if !self.camera.is_fps() => round.lob(from, Vec3::new(p.x, terrain_height(p.x, p.z), p.z)),
+                _ => (self.camera.fps_forward() + Vec3::Y * 0.22).normalize() * round.speed(),
             };
-            self.munitions.launch(Round::Hand, from, vel);
+            self.munitions.launch(round, from, vel);
             self.sound.swing(from);
         }
     }
@@ -2759,7 +3085,7 @@ impl Game {
     }
 
     /// Traces a bullet, applies its damage, effects and reward. `muzzle` is where the tracer starts.
-    fn fire_bullet(&mut self, muzzle: Vec3, origin: Vec3, dir: Vec3, range: f32, damage: f32) -> Option<BulletHit> {
+    fn fire_bullet(&mut self, muzzle: Vec3, origin: Vec3, dir: Vec3, range: f32, damage: f32, weapon: Option<WeaponKind>) -> Option<BulletHit> {
         let dir_xz = Vec2::new(dir.x, dir.z).normalize_or(Vec2::Y);
         self.effects.spawn_muzzle_flash(muzzle, dir_xz);
         let stop = self.world.trace(origin, dir, range);
@@ -2767,17 +3093,20 @@ impl Game {
         // Low walls take the bullets that come under their top.
         let stop = self.world.trace_low(origin, dir, near).map(|t| (t, Surface::Wall)).or(stop);
         let near = stop.map_or(range, |s| s.0);
-        let stop = self.vehicles.trace(origin, dir, near).map(|t| (t, Surface::Wall)).or(stop);
+        let stop = self.vehicles.trace(origin, dir, near).map(|t| (t, Surface::Metal)).or(stop);
         let near = stop.map_or(range, |s| s.0);
-        let stop = self.world.trace_traffic(origin, dir, near).map(|t| (t, Surface::Wall)).or(stop);
+        let stop = self.world.trace_traffic(origin, dir, near).map(|t| (t, Surface::Metal)).or(stop);
         let reach = stop.map_or(range, |(t, _)| t);
         if let Some(at) = self.lab.shoot(origin, dir, reach, damage) {
             self.effects.spawn_tracer(muzzle, at, false);
             self.effects.spawn_sparks(at, -dir_xz, 5);
-            self.sound.play(Sfx::HitWall, at);
+            self.sound.play(impact_sfx(self.world.impact_material(at)), at);
             return None;
         }
-        if let Some(hit) = self.zombies.shoot(origin, dir, reach, damage) {
+        // Apply realistic distance falloff if weapon is known.
+        let dmg = weapon.map_or(damage, |w| damage * w.falloff_damage(reach.min(range) * 0.5));
+        if let Some(hit) = self.zombies.shoot(origin, dir, reach, dmg) {
+            self.zombies.suppress_near(muzzle, hit.pos, 0.16);
             self.effects.spawn_tracer(muzzle, hit.pos, true);
             self.effects.acid_blood = hit.kind.is_xeno(self.world.map_id);
             self.effects.spawn_hit(hit.pos, dir_xz, hit.killed, hit.kind.is_machine());
@@ -2789,12 +3118,18 @@ impl Game {
             return Some(hit);
         }
         let end = origin + dir * reach;
+        self.zombies.suppress_near(muzzle, end, 0.14);
         self.effects.spawn_tracer(muzzle, end, false);
         match stop {
             Some((_, Surface::Wall)) => {
                 self.effects.spawn_sparks(end, -dir_xz, 7);
+                // What a drum does when it is hit depends on what it holds.
                 let drum = self.hazards.pierce(end, damage, &self.world);
-                self.sound.play(if drum { Sfx::HitMetal } else { Sfx::HitWall }, end);
+                self.sound.play(if drum { Sfx::HitMetal } else { impact_sfx(self.world.impact_material(end)) }, end);
+            }
+            Some((_, Surface::Metal)) => {
+                self.effects.spawn_sparks(end, -dir_xz, 7);
+                self.sound.play(Sfx::HitMetal, end);
             }
             Some((_, Surface::Ground)) => self.effects.spawn_dirt(end),
             None => {}
@@ -2818,7 +3153,7 @@ impl Game {
         let key = |a, b| self.input.is_key_down(a) || self.input.is_key_down(b);
         let m = self.input.mouse_pos;
         // A cursor that never moved sits at the corner.
-        let edges = m != Vec2::ZERO && self.select_drag_start.is_none() && !self.input.right_down && !self.input.middle_down;
+        let edges = m != Vec2::ZERO && !self.editor.active && self.select_drag_start.is_none() && !self.input.right_down && !self.input.middle_down;
         let axis = |plus: bool, minus: bool| plus as i32 as f32 - minus as i32 as f32;
         let step = Vec2::new(
             axis(key(KeyCode::KeyD, KeyCode::ArrowRight) || edges && m.x >= self.screen_w - EDGE, key(KeyCode::KeyA, KeyCode::ArrowLeft) || edges && m.x <= EDGE),
@@ -2858,7 +3193,7 @@ impl Game {
         let dir = self.nav.steer(self.player.position, goal);
         self.player.breath = Breath::default();
         self.camera.chase(self.player.yaw, dt);
-        Some(Drive { dir, run: true, aim: None, fire: false })
+        Some(Drive { dir, run: true, aim: None, fire: false, aim_sights: false })
     }
 
     /// In the command view the player's soldier walks to its order and fires at what it sees.
@@ -2872,8 +3207,9 @@ impl Game {
         }
         let through = self.climb_to_order();
         let dir = through.or(self.player_order.map(|g| self.nav.steer_to(feet, Vec3::new(g.x, self.player_order_y, g.y)))).unwrap_or_default();
+        let weapon = self.player.inventory.active;
         let muzzle = self.player.world_pos() + Vec3::Y * 1.35;
-        let range = self.player.inventory.active_stats().range.min(28.0);
+        let range = weapon.stats().range.min(senses::soldier(weapon).sight.max(28.0));
         let near = if self.world.town.is_some() || self.world.indoors(feet) { self.zombies.find_in_sight(muzzle, range.hypot((feet.y - terrain_height(at.x, at.y)) * 1.5).min(80.0), |p| self.world.in_sight(muzzle, p)) } else { self.zombies.find_nearest_alive(at, range) };
         let aim = near.map(|i| self.zombies.aim_point(i, Zone::Torso)).filter(|&p| {
             let to = p - muzzle;
@@ -2882,18 +3218,22 @@ impl Game {
         });
         // On its knees or on the ground it goes on like that, unless it was told to run.
         let run = left > 0.35 && self.player_run;
+        // Aim down sights when still or walking and target is beyond close hip-fire range.
+        let aim_sights = !run
+            && weapon.fires_bullets()
+            && aim.is_some_and(|p| Vec2::new(p.x, p.z).distance(at) > weapon.hip_range() || self.player.stance != Stance::Standing);
         // With nothing to do it gives ground to what comes to bite, like the squad.
-        let comfort = evade::comfort(self.player.inventory.active);
+        let comfort = evade::comfort(weapon);
         let biters = evade::Biters::around(&self.zombies, feet, feet.y - terrain_height(at.x, at.y), comfort).filter(|_| self.player_order.is_none() && self.player.alive);
         if let Some(b) = biters {
             if let Some(out) = evade::way_out(&b, feet, at, 6.0, &self.nav) {
                 let flees = evade::breaks(&b, self.player.is_sprinting) && self.player.breath.can_sprint();
                 let dir = (out - at).normalize_or_zero();
-                return Drive { dir, run: flees, aim: aim.filter(|_| !flees), fire: aim.is_some() && !flees && !(self.tactics.stealth && !self.zombies.alarmed) };
+                return Drive { dir, run: flees, aim: aim.filter(|_| !flees), fire: aim.is_some() && !flees && !(self.tactics.stealth && !self.zombies.alarmed), aim_sights: false };
             }
         }
         // Unseen it holds its fire, like the squad.
-        Drive { dir, run, aim, fire: aim.is_some() && !(self.tactics.stealth && !self.zombies.alarmed) }
+        Drive { dir, run, aim, fire: aim.is_some() && !(self.tactics.stealth && !self.zombies.alarmed), aim_sights }
     }
 
     /// What the cursor points at in the tactical view: the exact spot of a hostile (so its head and
@@ -3107,6 +3447,51 @@ impl Game {
         }
         self.choose_storey();
         let command = self.camera.is_command();
+        self.group_tap.0 = (self.group_tap.0 + dt).min(10.0);
+        if command {
+            // Control groups 1..5: Ctrl+1..5 saves selected squad, 1..5 selects (double-tap centers camera).
+            const GROUP_KEYS: [KeyCode; 5] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5];
+            for (slot, &key) in GROUP_KEYS.iter().enumerate() {
+                if self.input.is_key_just_pressed(key) {
+                    if ctrl {
+                        let mut mask = 0u32;
+                        for (i, a) in self.allies.allies.iter().enumerate().take(32) {
+                            if a.selected {
+                                mask |= 1 << i;
+                            }
+                        }
+                        self.control_groups[slot] = mask;
+                        self.sound.click();
+                    } else if self.control_groups[slot] != 0 {
+                        let mask = self.control_groups[slot];
+                        if !shift {
+                            self.allies.deselect_all();
+                            self.player_selected = false;
+                        }
+                        for (i, a) in self.allies.allies.iter_mut().enumerate().take(32) {
+                            if (mask & (1 << i)) != 0 && a.is_up() {
+                                a.selected = true;
+                            }
+                        }
+                        if self.group_tap.1 == slot && self.group_tap.0 < 0.45 {
+                            let (sum, n) = self.allies.selected_center();
+                            if n > 0.0 {
+                                let c = sum / n;
+                                self.focus = Vec3::new(c.x, terrain_height(c.x, c.y) + 0.9, c.y);
+                            }
+                        }
+                        self.group_tap = (0.0, slot);
+                        self.sound.click();
+                    }
+                }
+            }
+            if self.input.is_key_just_pressed(KeyCode::KeyT) && self.allies.cycle_fire_posture_selected().is_some() {
+                self.sound.click();
+            }
+            if self.input.is_key_just_pressed(KeyCode::KeyR) && self.allies.cycle_roe_selected().is_some() {
+                self.sound.click();
+            }
+        }
         if command && self.input.is_key_just_pressed(KeyCode::KeyH) {
             self.allies.command_hold_selected();
             self.vehicles.halt_selected();
@@ -3118,6 +3503,32 @@ impl Game {
         self.last_order.0 += dt;
         let mut consumed = false;
         if !self.camera.is_fps() {
+            // Clicking a squad roster card at the bottom in Command view selects that soldier.
+            if command && left && !self.prev_left_down && !self.allies.allies.is_empty() {
+                let shown = self.allies.allies.len().min(12);
+                let uv = Vec2::new(mouse.x / self.screen_w.max(1.0), mouse.y / self.screen_h.max(1.0));
+                let card_w = 0.068;
+                let gap = 0.005;
+                let total_w = shown as f32 * card_w + (shown.saturating_sub(1)) as f32 * gap;
+                let start_x = 0.5 - total_w * 0.5;
+                if uv.y >= 0.885 && uv.y <= 0.941 && uv.x >= start_x && uv.x <= start_x + total_w {
+                    let idx = ((uv.x - start_x) / (card_w + gap)) as usize;
+                    if idx < shown {
+                        if !shift {
+                            self.allies.deselect_all();
+                            self.player_selected = false;
+                        }
+                        if self.allies.allies[idx].is_up() {
+                            self.allies.allies[idx].selected = true;
+                            let p = self.allies.allies[idx].pos;
+                            self.focus = Vec3::new(p.x, terrain_height(p.x, p.y) + 0.9, p.y);
+                        }
+                        self.prev_left_down = left;
+                        self.prev_right_down = right;
+                        return true;
+                    }
+                }
+            }
             if left && !self.prev_left_down && (ctrl || command) {
                 self.select_drag_start = Some(mouse);
             }
@@ -3182,22 +3593,43 @@ impl Game {
                 self.order_marker_timer = 1.0;
             }
         }
-        let hostile = || { let r = self.cursor_ray(); command && self.zombies.trace(r.origin, r.dir, 140.0).is_some() };
-        let inside = if ordered && !boarded && (lead || troops) && !hostile() { self.pick_inside() } else { None };
-        let roof = if ordered && !boarded && (lead || troops) && !hostile() { self.pick_roof() } else { None };
-        if let Some(target) = inside {
+        let hostile_hit = if ordered && !boarded && troops && command {
+            let r = self.cursor_ray();
+            self.zombies.trace(r.origin, r.dir, 140.0).map(|(h, _, _)| (h, self.zombies.position(h)))
+        } else {
+            None
+        };
+        let inside = if ordered && !boarded && (lead || troops) && hostile_hit.is_none() { self.pick_inside() } else { None };
+        let roof = if ordered && !boarded && (lead || troops) && hostile_hit.is_none() { self.pick_roof() } else { None };
+        if let Some((h, h_pos)) = hostile_hit {
+            self.allies.command_focus_selected(h, h_pos);
+            self.order_marker = Vec3::new(h_pos.x, terrain_height(h_pos.x, h_pos.y), h_pos.y);
+            self.order_marker_timer = 1.0;
+            self.order_marker_hostile = true;
+            self.sound.click();
+        } else if let Some(target) = inside {
             self.order_inside(target, lead);
+            self.order_marker_hostile = false;
         } else if let Some(target) = roof {
             self.order_roof(target, lead);
+            self.order_marker_hostile = false;
         } else if ordered && !boarded && (lead || troops) {
             if let Some(g) = self.order_target() {
                 let rescue = troops && self.order_rescue_at(g);
                 let g = self.world.resolve_circle(g, 0.5);
+                let alt = self.input.is_key_down(KeyCode::AltLeft) || self.input.is_key_down(KeyCode::AltRight);
                 if !rescue {
-                    self.order_walk(g, lead);
+                    if shift && troops {
+                        self.allies.command_queue_waypoint(g);
+                    } else if alt && troops {
+                        self.allies.command_attack_move_selected(g);
+                    } else {
+                        self.order_walk(g, lead);
+                    }
                 }
                 self.order_marker = Vec3::new(g.x, terrain_height(g.x, g.y), g.y);
                 self.order_marker_timer = 1.0;
+                self.order_marker_hostile = false;
             }
         }
 
@@ -3206,9 +3638,168 @@ impl Game {
         consumed
     }
 
+    /// Populates the PROVING STATION test map with mixed-gender squad, tools, armor, damaged APC,
+    /// loot stashes, and 4 interactive recruitable NPCs.
+    fn setup_station_test(&mut self) {
+        use crate::game::allies::Role;
+        use crate::game::items::{ArmorKind, Item, ItemKind, Pack, ToolKind};
+        use crate::game::npc::{Npc, NpcRole, RecruitRule};
+        use crate::game::soldier::{Gender, Outfit};
+        use crate::game::vehicles::{Vehicle, VehicleKind};
+
+        self.allies.reset();
+        self.engineer.reset();
+        self.npcs.clear();
+        self.vehicles.list.clear();
+        self.zombies.reset();
+        (self.zombies.hold, self.zombies.to_spawn) = (true, 0);
+
+        // Player starting kit: gold, rifle + pistol, armor, grenades (frag/flash/breach), tools + planks
+        self.player.gold = 400;
+        self.player.inventory.unlock_and_equip(WeaponKind::AssaultRifle);
+        self.player.inventory.wear_armor(ArmorKind::LightVest);
+        for kind in [
+            ItemKind::Flashbang,
+            ItemKind::Flashbang,
+            ItemKind::BreachCharge,
+            ItemKind::Welder,
+            ItemKind::RepairKit,
+            ItemKind::Hammer,
+            ItemKind::Planks,
+            ItemKind::Planks,
+            ItemKind::Medkit,
+        ] {
+            self.player.inventory.pack.add(Item::new(kind));
+        }
+
+        // 4 mixed-gender starting soldiers equipped with engineering tools for immediate RTS orders
+        let roles = [Role::Rifleman, Role::Smg, Role::Medic, Role::Gunner];
+        for (i, role) in roles.into_iter().enumerate() {
+            self.allies.spawn_near(role, self.player.position, &self.world);
+            if let Some(a) = self.allies.allies.last_mut() {
+                a.kit.inventory.wear_armor(ArmorKind::LightVest);
+                match i {
+                    0 => {
+                        a.kit.inventory.pack.add(Item::new(ItemKind::Welder));
+                        a.kit.inventory.pack.add(Item::new(ItemKind::RepairKit));
+                    }
+                    1 => {
+                        a.kit.inventory.pack.add(Item::new(ItemKind::Hammer));
+                        a.kit.inventory.pack.add(Item::new(ItemKind::Planks));
+                        a.kit.inventory.pack.add(Item::new(ItemKind::Planks));
+                    }
+                    2 => {
+                        a.kit.inventory.pack.add(Item::new(ItemKind::Welder));
+                    }
+                    _ => {
+                        a.kit.inventory.pack.add(Item::new(ItemKind::RepairKit));
+                    }
+                }
+            }
+        }
+
+        // Damaged APC in the central yard ready for Repair Kit / Welder (player or RTS)
+        let mut apc = Vehicle::new(VehicleKind::Apc, Vec2::new(12.0, 2.0), -0.6);
+        apc.hp = 200.0;
+        self.vehicles.list.push(apc);
+
+        // Two rich supply stashes in the yard (armors, weapons, grenades, tools, planks)
+        let mut gear = Pack::default();
+        for kind in [
+            ItemKind::Armor(ArmorKind::TacticalPlate),
+            ItemKind::Armor(ArmorKind::ExoRig),
+            ItemKind::Weapon(WeaponKind::Shotgun),
+            ItemKind::mag_of(WeaponKind::Shotgun),
+            ItemKind::Flashbang,
+            ItemKind::BreachCharge,
+            ItemKind::Welder,
+            ItemKind::RepairKit,
+            ItemKind::Hammer,
+            ItemKind::Planks,
+            ItemKind::Planks,
+        ] {
+            gear.add(Item::new(kind));
+        }
+        self.loot.push(Vec3::new(-4.5, 0.0, 2.5), "ARMORY CRATE", false, gear);
+
+        // 4 interactive NPCs with varied recruitment rules (persuade, gold, item)
+        self.npcs.push(Npc {
+            name: "DR. ELENA VANCE",
+            role: NpcRole::Scientist,
+            gender: Gender::Female,
+            outfit: Outfit::ScientistF,
+            pos: Vec2::new(-3.5, 6.5),
+            yaw: std::f32::consts::PI,
+            greeting: "THE NORTH BULKHEAD DOORS CAN BE WELDED SHUT BEFORE A WAVE HITS.",
+            intel: "I HAVE MEDICAL TRAINING. IF YOU NEED A MEDIC, I WILL FOLLOW YOUR SQUAD.",
+            recruit: RecruitRule::Persuade,
+            join_role: Role::Medic,
+            join_weapon: WeaponKind::Smg,
+            join_armor: Some(ArmorKind::LightVest),
+            join_tool: None,
+            recruited: false,
+            talked: false,
+        });
+        self.npcs.push(Npc {
+            name: "MARCUS COLE",
+            role: NpcRole::Engineer,
+            gender: Gender::Male,
+            outfit: Outfit::Worker,
+            pos: Vec2::new(7.0, 4.5),
+            yaw: -1.8,
+            greeting: "THAT APC TOOK A BEATING. GOT 120 GOLD FOR A FIELD ENGINEER?",
+            intel: "I CARRY A WELDER AND REPAIR KIT. RIGHT CLICK VEHICLES OR DOORS IN V MODE.",
+            recruit: RecruitRule::Gold(120),
+            join_role: Role::Rifleman,
+            join_weapon: WeaponKind::Shotgun,
+            join_armor: Some(ArmorKind::LightVest),
+            join_tool: Some(ToolKind::Welder),
+            recruited: false,
+            talked: false,
+        });
+        self.npcs.push(Npc {
+            name: "SGT. SARAH REYES",
+            role: NpcRole::Officer,
+            gender: Gender::Female,
+            outfit: Outfit::OfficerF,
+            pos: Vec2::new(4.5, -5.0),
+            yaw: -0.6,
+            greeting: "OFFICER ON STATION. PAY 150 GOLD FOR GEAR AND I AM ON YOUR SIX.",
+            intel: "USE Q TO SWITCH LOADOUT SLOTS AND CONFIGURE THEM IN INVENTORY (I).",
+            recruit: RecruitRule::Gold(150),
+            join_role: Role::Rifleman,
+            join_weapon: WeaponKind::AssaultRifle,
+            join_armor: Some(ArmorKind::TacticalPlate),
+            join_tool: None,
+            recruited: false,
+            talked: false,
+        });
+        self.npcs.push(Npc {
+            name: "TOMAS RIVERA",
+            role: NpcRole::Civilian,
+            gender: Gender::Male,
+            outfit: Outfit::ScientistM,
+            pos: Vec2::new(-5.0, -6.5),
+            yaw: 0.7,
+            greeting: "SPARE A MEDKIT? I CAN BOARD UP THE CABIN WINDOWS WITH MY HAMMER.",
+            intel: "WOODEN DOORS AND WINDOWS TAKE UP TO 4 PLANKS EACH TO HOLD BACK ZOMBIES.",
+            recruit: RecruitRule::Item(ItemKind::Medkit),
+            join_role: Role::Smg,
+            join_weapon: WeaponKind::Smg,
+            join_armor: None,
+            join_tool: Some(ToolKind::Hammer),
+            recruited: false,
+            talked: false,
+        });
+        self.engineer.say("PROVING STATION READY — PRESS O TO LAUNCH TEST WAVE");
+    }
+
     /// Sends the selected soldiers, and the player's if `lead`, to a point in the posture they have.
     /// A second order at once on the same place gets them up to run.
     fn order_walk(&mut self, g: Vec2, lead: bool) {
+        if self.try_order_engineering(g) {
+            return;
+        }
         let again = self.last_order.0 < DOUBLE_CLICK && self.last_order.1.distance(g) < 3.0;
         self.last_order = (if again { f32::MAX } else { 0.0 }, g);
         self.allies.command_move_selected(g);
@@ -3235,9 +3826,14 @@ impl Game {
             Quat::IDENTITY,
             self.order_marker + Vec3::Y * 0.05,
         );
+        let col = if self.order_marker_hostile {
+            [1.4, 0.22, 0.16, 1.0 + 1.2 * k]
+        } else {
+            [0.2, 1.2, 0.35, 1.0 + 1.2 * k]
+        };
         renderer.submit(
             MeshId::Cylinder,
-            InstanceRaw::new(m, [0.2, 1.2, 0.35, 1.0 + 1.2 * k]),
+            InstanceRaw::new(m, col),
             self.order_marker,
             r + 0.5,
         );
@@ -3253,6 +3849,9 @@ impl Game {
             let a = lb.min(1.0);
             draw_text_centered(renderer, "LV-426  -  COLONIAL MARINES INSERTION", 0.5, 1.0 - h + 0.03, 0.0105, 0.026, [0.62, 0.95, 0.70, a]);
             draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8 * a]);
+            return;
+        }
+        if self.siege.render_titles(renderer) {
             return;
         }
         let lb = self.insertion.letterbox();
@@ -3597,8 +4196,9 @@ mod mission_tests {
         for (k, a) in game.allies.allies.iter().enumerate() {
             let moved = a.pos.distance(still[k]);
             // The player looks where that soldier was looking, and may walk into a wall: then they stay close.
+            // Whoever aims at somebody on the way only walks.
             let near = a.pos.distance(game.player.position);
-            assert!(if follows[k] { moved > 6.0 || near < 6.5 } else { moved < 2.0 }, "soldier {k} moved {moved} and is {near} m from the player");
+            assert!(if follows[k] { moved > 3.0 || near < 6.5 } else { moved < 2.0 }, "soldier {k} moved {moved} and is {near} m from the player");
         }
 
         // And back to the officer, with what it carried.
@@ -3693,10 +4293,10 @@ mod editor_tests {
     use super::*;
     use crate::game::editor::palette::kit;
 
-    const ALL: [MapId; 16] = [
+    const ALL: [MapId; 18] = [
         MapId::EarthOutpost, MapId::AlienHive, MapId::NeonCity, MapId::Blackstorm, MapId::Refinery,
         MapId::Carrier, MapId::Jungle, MapId::Antarctica, MapId::Fortress, MapId::PhysicsLab, MapId::WaterLab,
-        MapId::WallStreet, MapId::Town, MapId::Normandy, MapId::Chimera, MapId::ProvingGround,
+        MapId::WallStreet, MapId::Town, MapId::Siege, MapId::StationTest, MapId::Normandy, MapId::Chimera, MapId::ProvingGround,
     ];
 
     fn press(game: &mut Game, key: KeyCode) {
@@ -3731,9 +4331,9 @@ mod editor_tests {
         game
     }
 
-    /// Nobody may be inside a wall, under the ground or out of the city.
+    /// Nobody, but for whoever is jumping over something, may be inside a wall, under the ground or out of the city.
     fn everybody_is_in_place(game: &Game) {
-        let all = game.allies.allies.iter().map(|a| a.pos).chain([game.player.position]).chain((0..game.zombies.alive_count() as usize).map(|i| game.zombies.position(i)));
+        let all = game.allies.allies.iter().filter(|a| a.leap.is_none()).map(|a| a.pos).chain([game.player.position]).chain((0..game.zombies.alive_count() as usize).filter(|&i| game.zombies.lift[i] == 0.0).map(|i| game.zombies.position(i)));
         for p in all {
             assert!(p.is_finite() && p.abs().max_element() <= game.world.walk_half, "out of the city at {p}");
             assert!(game.world.resolve_circle(p, 0.1).distance(p) < 0.1, "inside a wall at {p}");
@@ -3783,6 +4383,79 @@ mod editor_tests {
             }
             assert!(close as u32 == game.zombies.alive_count(), "{close} of {} got to {at}", game.zombies.alive_count());
         }
+    }
+
+    #[test]
+    fn a_stun_grenade_stops_whoever_sees_it() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.zombies.reset();
+        (game.zombies.to_spawn, game.zombies.hold) = (0, true);
+        game.allies.allies.clear();
+        let at = game.player.position;
+        let run = |game: &mut Game| {
+            for _ in 0..60 {
+                game.step(1.0 / 60.0, 1280.0, 720.0);
+            }
+        };
+        game.zombies.settle(at + Vec2::new(0.0, 14.0), ZombieKind::Shambler, 0);
+        run(&mut game);
+        let start = game.zombies.position(0);
+        assert!(start.distance(at + Vec2::new(0.0, 14.0)) > 0.2, "it does not come");
+        let feet = game.zombies.feet(0);
+        game.stun(feet + Vec3::X * 2.0);
+        run(&mut game);
+        assert!(game.zombies.position(0).distance(start) < 0.8, "it goes on");
+        for _ in 0..5 {
+            run(&mut game);
+        }
+        assert!(game.zombies.position(0).distance(start) > 1.0, "it never recovers");
+        // Ctrl+G chooses, G throws.
+        game.input.handle_key(KeyCode::ControlLeft, true);
+        game.input.handle_key(KeyCode::KeyG, true);
+        game.step(1.0 / 60.0, 1280.0, 720.0);
+        assert_eq!(game.player.ready, items::ItemKind::Smoke);
+        game.input.handle_key(KeyCode::ControlLeft, false);
+        game.input.handle_key(KeyCode::KeyG, false);
+        game.input.handle_key(KeyCode::KeyG, true);
+        for _ in 0..4 {
+            run(&mut game);
+        }
+        assert!(!game.zombies.haze.is_empty() && game.player.inventory.pack.count(items::ItemKind::Smoke) == 0);
+    }
+
+    #[test]
+    fn a_tank_waits_on_omaha_beach_and_can_reach_the_top() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::Normandy);
+        assert!(game.vehicles.list.is_empty(), "the tank is there before the landing");
+        for _ in 0..2 {
+            game.restart();
+            assert!(game.vehicles.list.len() == 1 && game.vehicles.list[0].name() == "MEDIUM TANK");
+        }
+        let foot = game.player.position;
+        assert!(game.vehicles.list[0].xz().distance(foot) < 80.0);
+        assert!(game.world.resolve_circle(dday::Dday::tank().0, 2.8).distance(dday::Dday::tank().0) < 1e-3, "something stands where the tank is");
+        game.god_mode = true;
+        let goal = Vec2::new(-39.0, 84.0);
+        game.vehicles.send(0, goal, &game.world);
+        let mut near = f32::INFINITY;
+        for _ in 0..(120.0 / 0.05) as usize {
+            game.step(0.05, 1280.0, 720.0);
+            near = near.min(game.vehicles.list[0].xz().distance(goal));
+        }
+        assert!(near < 9.0, "it stays {near} m away, at {}", game.vehicles.list[0].xz());
+        // Its armor stops almost everything that hits whoever drives it.
+        game.god_mode = false;
+        let left = |game: &mut Game, drives: bool| {
+            (game.vehicles.driving, game.player.hp) = (drives.then_some(0), game.player.max_hp);
+            game.list_prey();
+            let prey = game.victims.iter().position(|v| matches!(v, Victim::Player)).unwrap();
+            game.bites.clear();
+            game.bites.push(zombie::Bite { prey, damage: 40.0, infected: false });
+            game.take_bites();
+            game.player.max_hp - game.player.hp
+        };
+        assert!(left(&mut game, true) < 5.0 && left(&mut game, false) > 30.0);
     }
 
     #[test]
@@ -4141,6 +4814,8 @@ mod editor_tests {
         let mut game = Game::new(1280.0, 720.0);
         assert!(game.enter_editor());
         game.editor.add(&mut game.world, kit("crate").unwrap(), Vec2::new(5.0, 5.0), 0.0, 1.0);
+        // The first one only releases what is selected
+        press(&mut game, KeyCode::Escape);
         press(&mut game, KeyCode::Escape);
         assert!(game.menu.open && game.menu.editing);
         game.menu.selected = crate::game::menu::MAP_INDEX;
@@ -4153,6 +4828,52 @@ mod editor_tests {
     }
 
     #[test]
+    fn proving_station_has_all_mechanics_and_mixed_gender_squad() {
+        use crate::game::barriers::OpeningKind;
+        use crate::game::soldier::Gender;
+
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::StationTest);
+        assert_eq!(game.world.barriers.list.len(), 9);
+        assert_eq!(game.world.barriers.list.iter().filter(|o| o.kind == OpeningKind::SciFiDoor).count(), 3);
+        assert_eq!(game.world.barriers.list.iter().filter(|o| o.kind == OpeningKind::Window).count(), 4);
+        assert_eq!(game.npcs.list.len(), 4);
+        assert!(game.allies.allies.iter().any(|a| a.gender == Gender::Female));
+        assert!(game.allies.allies.iter().any(|a| a.gender == Gender::Male));
+        assert!(game.vehicles.list.iter().any(|v| v.needs_repair()));
+        assert!(game.player.inventory.loadout.armor.is_some());
+    }
+
+    #[test]
+    fn armor_mitigates_damage_and_npc_recruitment_works() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::StationTest);
+        let hp0 = game.player.hp;
+        let arm0 = game.player.inventory.loadout.armor_hp().0;
+        game.player.take_damage(40.0);
+        assert!(game.player.hp > hp0 - 40.0, "armor should absorb part of the damage");
+        assert!(game.player.inventory.loadout.armor_hp().0 < arm0, "armor durability should drop");
+
+        // Recruit Marcus Cole (index 1, 120 Gold)
+        let allies0 = game.allies.allies.len();
+        let gold0 = game.player.gold;
+        assert!(game.try_recruit_npc(1).is_ok());
+        assert_eq!(game.allies.allies.len(), allies0 + 1);
+        assert_eq!(game.player.gold, gold0 - 120);
+
+        // Persuade Dr. Elena Vance (index 0): requires talking first
+        assert!(game.try_recruit_npc(0).is_err());
+        game.npcs.list[0].talked = true;
+        assert!(game.try_recruit_npc(0).is_ok());
+        assert_eq!(game.allies.allies.len(), allies0 + 2);
+
+        // RTS engineering order on damaged APC and sci-fi door
+        game.allies.select_all();
+        assert!(game.try_order_engineering(Vec2::new(12.0, 2.0)));
+        assert!(game.try_order_engineering(Vec2::new(0.0, 10.0)));
+    }
+
+    #[test]
     fn the_mouse_places_drags_and_deletes() {
         let mut game = Game::new(1280.0, 720.0);
         assert!(game.enter_editor());
@@ -4162,27 +4883,63 @@ mod editor_tests {
             g.input.handle_mouse_button(winit::event::MouseButton::Left, down);
             g.step(0.016, 1280.0, 720.0);
         };
-        // First model of the bar, then the ground
-        mouse(&mut game, 0.08, 0.95, true);
-        mouse(&mut game, 0.08, 0.95, false);
+        // First model of the panel, then the ground
+        g_step(&mut game);
+        let first = editor_button(&game, "SANDBAGS");
+        mouse(&mut game, first.x, first.y, true);
+        mouse(&mut game, first.x, first.y, false);
         assert_eq!(game.world.props.len(), n);
         mouse(&mut game, 0.5, 0.5, true);
         mouse(&mut game, 0.5, 0.5, false);
         assert_eq!((game.world.props.len(), game.world.props[n].mesh), (n + 1, MeshId::Sandbag));
         game.input.handle_mouse_button(winit::event::MouseButton::Right, true);
-        game.step(0.016, 1280.0, 720.0);
+        g_step(&mut game);
         game.input.handle_mouse_button(winit::event::MouseButton::Right, false);
+        g_step(&mut game);
         let before = game.world.props[n].xz();
         mouse(&mut game, 0.5, 0.5, true);
-        assert_eq!(game.editor.selected, Some(n));
+        assert_eq!(game.editor.selected(), Some(n));
         mouse(&mut game, 0.6, 0.5, true);
         mouse(&mut game, 0.6, 0.5, false);
-        assert!(game.world.props[n].xz().distance(before) > 1.0 && game.world.held.is_none());
+        g_step(&mut game);
+        assert!(game.world.props[n].xz().distance(before) > 1.0 && game.world.held.is_empty());
         press(&mut game, KeyCode::Delete);
         assert!(game.world.props[n].is_removed());
         game.editor.undo(&mut game.world);
         game.editor.undo(&mut game.world);
         assert!(game.world.props[n].xz().distance(before) < 1e-4);
+        // A box around it from an empty corner, and nothing else happens under the panel
+        press(&mut game, KeyCode::Escape);
+        assert!(game.editor.picks.is_empty() && !game.menu.open);
+        press(&mut game, KeyCode::Escape);
+        assert!(game.menu.open);
+    }
+
+    fn g_step(game: &mut Game) {
+        game.step(0.016, 1280.0, 720.0);
+    }
+
+    fn editor_button(game: &Game, label: &str) -> Vec2 {
+        game.editor.button(label).unwrap_or_else(|| panic!("no button {label}"))
+    }
+
+    /// F5 goes to the battle and comes back to the same view, with everything that can be undone.
+    #[test]
+    fn a_map_is_tried_and_edited_again() {
+        let mut game = Game::new(1280.0, 720.0);
+        assert!(game.enter_editor());
+        game.editor.add(&mut game.world, kit("crate").unwrap(), Vec2::new(9.0, 9.0), 0.0, 1.0);
+        let n = game.world.props.len();
+        (0..3).for_each(|_| g_step(&mut game));
+        let yaw = game.camera.yaw;
+        press(&mut game, KeyCode::F5);
+        assert!(!game.editor.active && !game.camera.is_command());
+        (0..30).for_each(|_| g_step(&mut game));
+        press(&mut game, KeyCode::F5);
+        assert!(game.editor.active && game.camera.is_command() && (game.camera.yaw - yaw).abs() < 1e-4 && game.editor.dirty);
+        game.editor.undo(&mut game.world);
+        assert_eq!(game.world.props.len(), n - 1);
+        assert!(!game.end_trial());
     }
 
     fn town() -> Game {

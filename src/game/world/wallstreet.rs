@@ -46,7 +46,7 @@ fn building(props: &mut Vec<StaticProp>, mesh: MeshId, at: Vec2, yaw: f32, tint:
 }
 
 /// Buildings side by side from `from` along `dir`, all looking to `yaw`.
-fn row(props: &mut Vec<StaticProp>, rng: &mut StdRng, from: Vec2, dir: Vec2, yaw: f32, list: &[MeshId]) {
+pub(super) fn row(props: &mut Vec<StaticProp>, rng: &mut StdRng, from: Vec2, dir: Vec2, yaw: f32, list: &[MeshId]) {
     let mut u = 0.0;
     for &mesh in list {
         let w = size_of(mesh).x;
@@ -56,7 +56,7 @@ fn row(props: &mut Vec<StaticProp>, rng: &mut StdRng, from: Vec2, dir: Vec2, yaw
     }
 }
 
-fn far(props: &mut Vec<StaticProp>, mesh: MeshId, at: Vec2, scale: Vec3, yaw: f32, tint: [f32; 4]) {
+pub(super) fn far(props: &mut Vec<StaticProp>, mesh: MeshId, at: Vec2, scale: Vec3, yaw: f32, tint: [f32; 4]) {
     let s = size_of(mesh) * scale;
     push_raw(props, mesh, Vec3::new(at.x, 0.0, at.y), Quat::from_rotation_y(yaw), scale, tint, None, false, s.length() * 0.5 + 10.0, Vec3::new(at.x, s.y * 0.5, at.y));
 }

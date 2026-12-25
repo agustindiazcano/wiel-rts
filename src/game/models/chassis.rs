@@ -84,7 +84,7 @@ pub struct Chassis {
     pub hub: Rgb,
 }
 
-const fn axle(mesh: MeshId, x: f32, z: f32, radius: f32, steers: bool) -> Axle {
+pub const fn axle(mesh: MeshId, x: f32, z: f32, radius: f32, steers: bool) -> Axle {
     Axle { mesh, x, z, y: radius, radius, steers }
 }
 
@@ -116,9 +116,9 @@ macro_rules! chassis {
 
 /// Every vehicle with pieces.
 #[cfg(test)]
-const WHOLE: [MeshId; 23] = {
+const WHOLE: [MeshId; 24] = {
     use MeshId::*;
-    [Saloon, Cab, PatrolCar, PoliceCruiser, Pickup, Humvee, CargoTruck, BoxTruck, SchoolBus, Motorcycle, MotorcycleBlack, Sedan, Taxi, PoliceCar, Bus, Ambulance, FireTruck, TankWreck, Hatchback, Suv, PanelVan, TankHull, MediumHull]
+    [Saloon, Cab, PatrolCar, PoliceCruiser, Pickup, Humvee, CargoTruck, BoxTruck, SchoolBus, Motorcycle, MotorcycleBlack, Sedan, Taxi, PoliceCar, Bus, Ambulance, FireTruck, TankWreck, Hatchback, Suv, PanelVan, SwatTruck, TankHull, MediumHull]
 };
 
 /// The pieces of a vehicle, if it has them.
@@ -142,6 +142,7 @@ pub fn of(mesh: MeshId) -> Option<&'static Chassis> {
         Bus => chassis!(BusBody, [axle(WheelTruck, 1.33, 3.9, 0.52, true), axle(WheelTwin, 1.20, -3.9, 0.52, false)], [0.72, 0.72, 0.74]),
         Ambulance => chassis!(AmbulanceBody, [axle(WheelTruck, 0.85, 2.25, 0.42, true), axle(WheelTwin, 0.82, -1.9, 0.42, false)], CHROME),
         FireTruck => chassis!(FireTruckBody, [axle(WheelTruck, 1.28, 3.6, 0.55, true), axle(WheelTwin, 1.14, -2.4, 0.55, false), axle(WheelTwin, 1.14, -3.7, 0.55, false)], CHROME),
+        SwatTruck => chassis!(SwatBody, super::fleet::SWAT_AXLES, [0.10, 0.10, 0.11]),
         Hatchback => chassis!(HatchbackBody, pair(super::family::HATCHBACK), CHROME),
         Suv => chassis!(SuvBody, pair(super::family::SUV), CHROME),
         PanelVan => chassis!(PanelVanBody, pair(super::family::VAN), [0.60, 0.60, 0.60]),

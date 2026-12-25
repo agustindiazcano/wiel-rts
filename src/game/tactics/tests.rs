@@ -668,3 +668,179 @@ fn soldiers_give_ground_to_creatures_and_not_to_riflemen() {
         assert!(game.allies.allies.iter().all(|a| a.brain.goal != Goal::Evade));
     }
 }
+
+/// A bare street with a wall of a height across it, 30 m long.
+fn fenced(high: f32) -> Game {
+    let mut game = camp(0);
+    game.world.props.clear();
+    crate::game::world::push_prop(&mut game.world.props, crate::game::ids::MeshId::Crate, Vec2::new(0.0, 0.0), 0.0, Vec3::ONE, [1.0; 4], Some(Vec3::new(30.0, high, 0.8)), true);
+    game.world.index_colliders();
+    game.nav = Nav::new(&game.world);
+    game.player.position = Vec2::new(12.0, -14.0);
+    game
+}
+
+#[test]
+fn soldiers_of_both_sides_jump_a_wall_that_is_long_to_go_around() {
+    for high in [1.0, 2.0] {
+        let mut game = fenced(high);
+        game.allies.spawn_near(Role::Rifleman, Vec2::new(0.0, -8.0), &game.world);
+        let (goal, mut top) = (Vec2::new(0.0, 8.0), 0.0f32);
+        game.allies.allies[0].order(goal, goal);
+        let mut t = 0.0;
+        while game.allies.allies[0].pos.distance(goal) > 1.0 {
+            run(&mut game, 0.02);
+            top = top.max(game.allies.allies[0].lift);
+            t += 0.02;
+            assert!(t < 12.0, "still at {} after {t} s", game.allies.allies[0].pos);
+        }
+        assert!(top > high * 0.8 && game.allies.allies[0].lift == 0.0, "{top}");
+
+        // An infected that runs clears the low one only.
+        let mut game = fenced(high);
+        game.player.position = Vec2::new(0.0, -9.0);
+        game.zombies.add(Vec2::new(0.0, 7.0), Vec2::ZERO, ZombieKind::Runner);
+        let mut lifted = false;
+        for _ in 0..200 {
+            game.god_mode = true;
+            game.step(0.02, 1280.0, 720.0);
+            lifted |= game.zombies.lift.first().is_some_and(|y| *y > 0.5);
+        }
+        assert_eq!(lifted, high < 1.35);
+    }
+}
+
+#[test]
+fn a_grenade_goes_to_a_rifleman_behind_cover_and_never_close_to_a_friend() {
+    let throws = |friend: bool| {
+        let mut game = fenced(1.0);
+        game.allies.spawn_near(Role::Rifleman, Vec2::new(0.0, -13.0), &game.world);
+        let at = Vec2::new(0.0, 0.95);
+        let post = game.allies.allies[0].pos;
+        game.allies.allies[0].order(post, post);
+        if friend {
+            game.player.position = Vec2::new(0.0, 5.0);
+        }
+        let mut thrown = 0;
+        for t in 0..2400 {
+            game.god_mode = true;
+            if game.zombies.alive_count() == 0 || game.zombies.position(0).y < 0.6 {
+                // Always one behind the wall, also after it jumps over it
+                game.zombies.reset();
+                (game.zombies.to_spawn, game.zombies.hold) = (0, true);
+                game.zombies.add_soldier(at, Vec2::NEG_Y);
+            }
+            game.zombies.toughen();
+            game.step(0.02, 1280.0, 720.0);
+            game.allies.allies[0].hp = 90.0;
+            thrown += game.allies.throws.len();
+            if thrown > 0 || friend && t > 900 {
+                break;
+            }
+        }
+        thrown
+    };
+    assert!(throws(false) > 0, "nobody threw");
+    assert_eq!(throws(true), 0);
+}
+
+#[test]
+fn riflemen_throw_grenades_that_hurt_and_the_squad_gets_away() {
+    let mut game = camp(1);
+    let at = game.allies.allies[0].pos;
+    game.munitions.launch_foe(crate::game::munitions::Round::Hand, Vec3::new(at.x + 1.0, 1.0, at.y), Vec3::ZERO);
+    let mut fled = false;
+    for _ in 0..100 {
+        game.god_mode = true;
+        game.step(0.02, 1280.0, 720.0);
+        fled |= game.allies.allies[0].brain.goal == Goal::Evade;
+    }
+    assert!(fled && game.allies.allies[0].pos.distance(at) > 3.0);
+    // Whoever stays gets hurt.
+    let mut game = camp(0);
+    let (p, hp) = (game.player.position, game.player.hp);
+    game.munitions.launch_foe(crate::game::munitions::Round::Hand, Vec3::new(p.x + 1.5, 1.0, p.y), Vec3::ZERO);
+    (0..130).for_each(|_| game.step(0.02, 1280.0, 720.0));
+    assert!(game.player.hp < hp - 15.0, "{} of {hp}", game.player.hp);
+}
+
+#[test]
+fn the_player_sticks_to_a_wall_and_leans_out_of_its_corner_only_to_aim() {
+    let mut game = fenced(3.0);
+    game.camera.fps_yaw = std::f32::consts::PI;
+    if !game.camera.is_fps() {
+        game.camera.toggle_mode(game.player.eye_world_pos(), std::f32::consts::PI);
+    }
+    game.player.position = Vec2::new(12.8, 1.2);
+    run(&mut game, 0.1);
+    tap(&mut game, KeyCode::ControlLeft);
+    run(&mut game, 0.5);
+    let hold = game.player.wall.expect("no wall");
+    assert_eq!(hold.out, Vec2::Y);
+    // A shot is aimed at what is on the other side.
+    let sees = |game: &Game| {
+        let eye = game.player.eye_world_pos();
+        game.world.trace(eye, Vec3::NEG_Z, 8.0).is_none()
+    };
+    assert!(!sees(&game) && game.player.tilt == 0.0);
+    game.input.right_down = true;
+    run(&mut game, 0.8);
+    assert!(sees(&game), "tilt {} at {}", game.player.tilt, game.player.position);
+    let ammo = game.player.ammo;
+    game.input.left_down = true;
+    run(&mut game, 0.3);
+    assert!(game.player.ammo < ammo);
+    (game.input.right_down, game.input.left_down) = (false, false);
+    run(&mut game, 0.8);
+    assert!(!sees(&game) && game.player.wall.is_some() && game.player.tilt.abs() < 0.05, "{:?} {} at {}", game.player.wall, game.player.tilt, game.player.position);
+    tap(&mut game, KeyCode::ControlLeft);
+    run(&mut game, 0.1);
+    assert!(game.player.wall.is_none());
+}
+
+#[test]
+fn behind_low_cover_the_player_rises_to_shoot_and_ducks_again() {
+    let mut game = fenced(1.1);
+    if !game.camera.is_fps() {
+        game.camera.toggle_mode(game.player.eye_world_pos(), std::f32::consts::PI);
+    }
+    game.camera.fps_yaw = std::f32::consts::PI;
+    game.player.position = Vec2::new(2.0, 1.2);
+    run(&mut game, 0.1);
+    tap(&mut game, KeyCode::ControlLeft);
+    run(&mut game, 0.8);
+    assert!(game.player.pose().0 > 0.9);
+    game.input.right_down = true;
+    run(&mut game, 0.8);
+    assert!(game.player.pose().0 < 0.1);
+    game.input.right_down = false;
+    run(&mut game, 0.8);
+    assert!(game.player.pose().0 > 0.9);
+}
+
+#[test]
+fn the_squad_and_the_riflemen_lean_out_of_corners() {
+    // One wall of 5 m between both sides
+    let mut game = fenced(3.0);
+    game.world.props.clear();
+    for z in [-9.0, 9.0] {
+        crate::game::world::push_prop(&mut game.world.props, crate::game::ids::MeshId::Crate, Vec2::new(0.0, z), 0.0, Vec3::ONE, [1.0; 4], Some(Vec3::new(3.0, 3.0, 0.6)), true);
+    }
+    game.world.index_colliders();
+    game.nav = Nav::new(&game.world);
+    game.player.position = Vec2::new(0.0, -14.0);
+    game.allies.spawn_near(Role::Rifleman, Vec2::new(0.4, -11.0), &game.world);
+    let (mut ours, mut theirs) = (0.0f32, 0.0f32);
+    for _ in 0..1200 {
+        game.god_mode = true;
+        if game.zombies.alive_count() == 0 {
+            game.zombies.add_soldier(Vec2::new(0.4, 11.0), Vec2::NEG_Y);
+        }
+        game.zombies.toughen();
+        game.step(0.016, 1280.0, 720.0);
+        game.allies.allies[0].hp = 90.0;
+        ours = ours.max(game.allies.allies[0].tilt.abs());
+        theirs = theirs.max(game.zombies.tilt(0).abs());
+    }
+    assert!(ours > 0.8 && theirs > 0.8, "{ours} {theirs}");
+}

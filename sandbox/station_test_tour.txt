@@ -1,0 +1,20 @@
+# Tour of PROVING STATION (Q quick-select, armor, male/female units, weldable doors, wood barricades, repair, NPCs)
+map station
+frames 4
+cam pose 0.0 10.0 -18.0 0.0 1.2 4.0
+screenshot sandbox/out/station_overview.png
+# North Sci-Fi wing with 3 weldable bulkhead doors
+cam pose 0.0 4.2 3.0 0.0 1.5 14.0
+screenshot sandbox/out/station_scifi_doors.png
+# South Human Outpost cabin with wooden doors and windows
+cam pose 0.0 4.0 -3.0 0.0 1.4 -14.0
+screenshot sandbox/out/station_wood_cabin.png
+# Central yard: damaged APC, mixed-gender squad and interactive NPCs
+cam pose 16.0 4.5 -5.0 6.0 1.2 3.0
+screenshot sandbox/out/station_apc_npcs.png
+# Inventory screen showing Loadout & Armor bar
+bag on
+frames 2
+screenshot sandbox/out/station_inventory.png
+bag off
+quit

@@ -419,7 +419,8 @@ impl Game {
 
     fn gadget_keys(&mut self) {
         let pressed = |k| self.input.is_key_just_pressed(k);
-        let (next, place, radio, pick) = (pressed(KeyCode::Comma), pressed(KeyCode::Period), pressed(KeyCode::Backspace), pressed(KeyCode::KeyH));
+        let (shift, comma) = (self.input.is_key_down(KeyCode::ShiftLeft) || self.input.is_key_down(KeyCode::ShiftRight), pressed(KeyCode::Comma));
+        let (next, place, radio, pick) = (comma && shift, comma && !shift, pressed(KeyCode::Backspace), pressed(KeyCode::KeyH));
         if !(next || place || radio || pick) || self.works.active || self.lab.active || self.gear.camera.is_some() {
             return;
         }
@@ -668,11 +669,11 @@ impl Game {
         if have > 0 {
             let verb = match (kind, command) {
                 (ItemKind::JerryCan, true) => "",
-                (ItemKind::JerryCan, _) => "   .: THROW",
-                (_, true) => "   .: SEND TO THE CURSOR",
-                _ => "   .: PLANT",
+                (ItemKind::JerryCan, _) => "   COMMA: THROW",
+                (_, true) => "   COMMA: SEND TO THE CURSOR",
+                _ => "   COMMA: PLANT",
             };
-            let _ = write!(text, "{} X{have}{verb}   COMMA: NEXT", kind.name());
+            let _ = write!(text, "{} X{have}{verb}   SHIFT+COMMA: NEXT", kind.name());
             line(0.660, text.as_str(), [0.92, 0.90, 0.74, 0.95]);
         }
         let waiting = self.gadgets.waiting();

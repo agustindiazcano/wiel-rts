@@ -169,17 +169,25 @@ impl Jet {
     }
 }
 
-#[derive(Default)]
 pub struct Jets {
     list: Vec<Jet>,
     /// They keep flying one sortie after another.
     pub active: bool,
     time: f32,
+    /// Fighter lift-offs since the last sound update.
+    pub takeoffs: Vec<Vec3>,
+}
+
+impl Default for Jets {
+    fn default() -> Self {
+        Self { list: Vec::new(), active: false, time: 0.0, takeoffs: Vec::with_capacity(3) }
+    }
 }
 
 impl Jets {
     pub fn reset(&mut self, map: MapId) {
         self.list.clear();
+        self.takeoffs.clear();
         self.active = true;
         let (ship, circuit) = match map {
             MapId::Carrier => (Vec2::ZERO, Circuit { center: Vec2::new(20.0, 40.0), half: Vec2::new(330.0, 350.0), alt: 78.0 }),
@@ -219,12 +227,17 @@ impl Jets {
     pub fn update(&mut self, dt: f32, effects: &mut Effects) {
         let puff = (self.time * 14.0) as u32 != ((self.time + dt) * 14.0) as u32;
         self.time += dt;
+        let takeoffs = &mut self.takeoffs;
         for j in &mut self.list {
             if j.t <= 0.0 && !self.active {
                 j.t = -REST;
                 continue;
             }
+            let on_deck = j.t <= 0.0;
             j.t += dt;
+            if on_deck && j.t > 0.0 && self.active {
+                takeoffs.push(j.home);
+            }
             let end = j.path[j.path.len() - 1].t;
             if j.t > end {
                 // Next sortie after a rest

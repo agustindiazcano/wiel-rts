@@ -8,13 +8,16 @@ use wiel_engine::camera::TacticalCamera;
 use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
+use crate::game::dodge::Dodge;
 use crate::game::gadgets::Task;
 use crate::game::gait::{self, Breath};
 use crate::game::harm::Harm;
 use crate::game::ids::MeshId;
 use crate::game::infection;
 use crate::game::items::{Item, ItemKind, Pack, BURDENED, CARRY};
-use crate::game::soldier::{self, Hauling, Offhand, Outfit, SoldierPose};
+use crate::game::soldier::{self, Gender, Hauling, Offhand, Outfit, SoldierPose};
+use crate::game::lean;
+use crate::game::leap::{self, Leap};
 use crate::game::nav::Nav;
 use crate::game::player::Stance;
 use crate::game::weapons::{Inventory, WeaponKind};
@@ -62,6 +65,7 @@ const ALLY_MUZZLE_FLASH_DUR: f32 = 0.075;
 pub const MELEE_ALARM: f32 = 1.25;
 pub const MELEE_REACH: f32 = 1.7;
 pub const STRIKE_TIME: f32 = 0.42;
+const TOSS_TIME: f32 = 0.8;
 /// Height from which somebody of the squad is on a floor or roof of BIG CITY, and how far they
 /// shoot from there.
 pub const ALLY_ROOF: f32 = 2.0;
@@ -146,6 +150,63 @@ pub enum Ride {
     Inside,
 }
 
+/// How an AI soldier chooses between hip-fire and aiming down sights.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+pub enum FirePosture {
+    /// Aims when stationary or walking at medium/long range; hip-fires when running or at point-blank.
+    #[default]
+    Auto,
+    /// Prefers slowing to a walk or stopping to aim down sights.
+    Aimed,
+    /// Fires from the hip without slowing down.
+    Hip,
+}
+
+impl FirePosture {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Auto => Self::Aimed,
+            Self::Aimed => Self::Hip,
+            Self::Hip => Self::Auto,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "AUTO AIM",
+            Self::Aimed => "AIM",
+            Self::Hip => "HIP",
+        }
+    }
+}
+
+/// Rules of engagement for a squad soldier.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+pub enum Roe {
+    #[default]
+    Free,
+    Return,
+    Hold,
+}
+
+impl Roe {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Free => Self::Return,
+            Self::Return => Self::Hold,
+            Self::Hold => Self::Free,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Free => "FREE",
+            Self::Return => "RETURN",
+            Self::Hold => "HOLD FIRE",
+        }
+    }
+}
+
 /// Friendly AI tactical soldier that escorts the player in formation and lays down rifle fire.
 #[derive(Copy, Clone, Debug)]
 pub struct Ally {
@@ -220,6 +281,7 @@ pub struct Ally {
     pub climbing: Option<(Vec3, f32)>,
     /// Where its feet are when that is not the ground.
     pub stand: Option<Vec3>,
+    pub gender: Gender,
     pub outfit: Outfit,
     /// What it carries. `weapon` and `ammo` are ahead of it until `stow`.
     pub kit: Kit,
@@ -249,6 +311,41 @@ pub struct Ally {
     moved: f32,
     /// Taken aboard a medical vehicle to be looked after.
     pub stretcher: bool,
+    /// Jumping over something, and seconds until it looks for the next one.
+    pub leap: Option<Leap>,
+    leap_look: f32,
+    /// Active lateral combat dodge / sidestep and its cooldown.
+    pub dodge: Dodge,
+    /// Hostile currently pinning this soldier on the ground, and 0..1 pose blend.
+    pub pinned_by: Option<usize>,
+    pub pinned: f32,
+    /// Seconds left in a quick weapon swap, ground scavenge reach, or ammo handoff animation.
+    pub swap: f32,
+    pub scavenge_anim: f32,
+    pub handoff: f32,
+    /// Ground stash or dry teammate this soldier is walking to in order to scavenge/share supplies.
+    pub scavenge_go: Option<Vec2>,
+    /// Hostile currently dragging this wounded soldier away, and whether they are cocooned in a hive.
+    pub abducted_by: Option<usize>,
+    pub cocooned: bool,
+    /// Where it is throwing a grenade, and how far along the move is.
+    pub toss: Option<(Vec3, f32)>,
+    /// The same with a stun grenade, which leaves the hand by itself.
+    pub stun: Option<(Vec3, f32)>,
+    /// Which way it looks at the place it was sent to.
+    pub watch: Option<Vec2>,
+    /// Leaning out of a corner: 1 to the right, -1 to the left.
+    pub tilt: f32,
+    /// 0 firing from the hip, 1 aiming down the sights (only while standing still or walking).
+    pub sights: f32,
+    /// Preferred firing posture (auto, aimed, hip).
+    pub fire_posture: FirePosture,
+    /// Rules of engagement for this soldier.
+    pub roe: Roe,
+    /// Queued RTS waypoints (up to 4).
+    pub waypoints: [Option<Vec2>; 4],
+    /// Attack-move mode: slows to aim and engage contacts along the way.
+    pub attack_move: bool,
     /// How it moved in the last update.
     vel: Vec2,
 }
@@ -267,7 +364,7 @@ fn stock_doses(pack: &mut Pack) {
 }
 
 impl Kit {
-    fn of(role: Role, weapon: WeaponKind) -> Self {
+    pub fn of(role: Role, weapon: WeaponKind) -> Self {
         let mut inventory = Inventory::with(weapon);
         if role == Role::Medic {
             for _ in 0..2 {
@@ -324,7 +421,7 @@ impl Ally {
 
     /// On its feet and free to fight.
     pub fn ready(&self) -> bool {
-        self.is_up() && self.seat.is_none() && self.boarding.is_none() && self.climbing.is_none() && self.errand.is_none()
+        self.is_up() && self.pinned_by.is_none() && self.seat.is_none() && self.boarding.is_none() && self.climbing.is_none() && self.errand.is_none()
     }
 
     pub fn velocity(&self) -> Vec2 {
@@ -386,6 +483,7 @@ impl Ally {
             stowed: false,
             climbing: None,
             stand: None,
+            gender: Gender::Male,
             outfit: Outfit::Marine,
             kit: Kit::of(role, role.weapon()),
             burdened: false,
@@ -399,6 +497,26 @@ impl Ally {
             safe: false,
             moved: 0.0,
             stretcher: false,
+            leap: None,
+            leap_look: 0.0,
+            dodge: Dodge::default(),
+            pinned_by: None,
+            pinned: 0.0,
+            swap: 0.0,
+            scavenge_anim: 0.0,
+            handoff: 0.0,
+            scavenge_go: None,
+            abducted_by: None,
+            cocooned: false,
+            toss: None,
+            stun: None,
+            watch: None,
+            tilt: 0.0,
+            sights: 0.0,
+            fire_posture: FirePosture::Auto,
+            roe: Roe::Free,
+            waypoints: [None; 4],
+            attack_move: false,
             vel: Vec2::ZERO,
         }
     }
@@ -408,7 +526,9 @@ impl Ally {
         self.order_center = center;
         // To stay is to stay on this floor; anything else is down on the ground.
         self.order_y = if goal == self.pos { self.lift } else { 0.0 };
-        self.run = false;
+        (self.run, self.watch) = (false, None);
+        self.waypoints = [None; 4];
+        self.attack_move = false;
         self.errand = None;
         self.brain.leave_cover();
         self.brain.hold = goal == self.pos;
@@ -463,7 +583,7 @@ impl Ally {
 
     /// Share of the body that a bullet can reach.
     pub fn exposure(&self) -> f32 {
-        1.0 - 0.35 * self.crouch - 0.65 * self.prone
+        (1.0 - 0.35 * self.crouch - 0.65 * self.prone) * (1.0 - (1.0 - lean::SHOWS) * self.tilt.abs())
     }
 
     /// 0 when not reloading, else progress in (0, 1).
@@ -477,6 +597,8 @@ pub fn squad_tint(outfit: Outfit) -> [f32; 4] {
     if outfit == Outfit::Marine { [0.72, 0.92, 1.18, 1.0] } else { [1.0; 4] }
 }
 
+/// Highest that somebody can be in the middle of a jump.
+const CLEARED: f32 = 2.6;
 /// Closer in height than this, two soldiers are on the same floor.
 const SAME_FLOOR: f32 = 1.6;
 
@@ -504,6 +626,8 @@ pub struct AllyManager {
     pub strikes: Vec<(Vec3, Vec2)>,
     /// Where somebody began to reload, until it is heard.
     pub reloads: Vec<Vec2>,
+    /// Grenades that left a hand in the last update: from where and to where.
+    pub throws: Vec<(Vec3, Vec3)>,
     /// Medical vehicles around, and who was just loaded in one.
     pub beds: Vec<Bed>,
     pub loads: Vec<(usize, Bed)>,
@@ -518,6 +642,8 @@ pub struct AllyManager {
     spawn_counter: u32,
     /// The squad wears and carries what it would in 1944, and sees further over the open beach.
     pub of_1944: bool,
+    /// The squad is a S.W.A.T. team.
+    pub police: bool,
     pub squad: Squad,
 }
 
@@ -535,6 +661,7 @@ impl AllyManager {
             sep_buf: Vec::with_capacity(16),
             strikes: Vec::with_capacity(32),
             reloads: Vec::with_capacity(64),
+            throws: Vec::with_capacity(8),
             beds: Vec::with_capacity(32),
             loads: Vec::with_capacity(8),
             cues: Vec::with_capacity(16),
@@ -543,6 +670,7 @@ impl AllyManager {
             look: 0.0,
             spawn_counter: 0,
             of_1944: false,
+            police: false,
             squad: Squad::default(),
         }
     }
@@ -574,7 +702,19 @@ impl AllyManager {
         let pos = world.resolve_circle(raw_pos, ALLY_RADIUS);
         let away = (pos - player_pos).normalize_or(Vec2::new(angle.cos(), angle.sin()));
 
-        self.allies.push(Ally::new(role, pos, away.x.atan2(away.y), angle));
+        let is_female = self.spawn_counter % 2 == 1 && !self.of_1944;
+        let mut ally = Ally::new(role, pos, away.x.atan2(away.y), angle);
+        if is_female {
+            ally.gender = Gender::Female;
+            ally.outfit = if self.police {
+                Outfit::OfficerF
+            } else if role == Role::Medic {
+                Outfit::MedicF
+            } else {
+                Outfit::MarineF
+            };
+        }
+        self.allies.push(ally);
         self.velocities.push(Vec2::ZERO);
         self.refit();
     }
@@ -582,6 +722,9 @@ impl AllyManager {
     /// Weapon and uniform of 1944 for the last one, if that is the time of the map.
     fn refit(&mut self) {
         let k = self.spawn_counter;
+        if let Some(a) = self.allies.last_mut().filter(|_| self.police) {
+            a.outfit = if a.gender == Gender::Female { Outfit::OfficerF } else { Outfit::Officer };
+        }
         if let Some(a) = self.allies.last_mut().filter(|_| self.of_1944) {
             a.weapon = match a.role {
                 Role::Rifleman if k % 5 == 4 => WeaponKind::Springfield,
@@ -777,6 +920,79 @@ impl AllyManager {
         }
     }
 
+    /// Queues a waypoint for all selected allies (up to 4 queued waypoints).
+    pub fn command_queue_waypoint(&mut self, target_xz: Vec2) {
+        let sel_count = self.selected_count() as usize;
+        if sel_count == 0 {
+            return;
+        }
+        let cols = (sel_count as f32).sqrt().ceil().max(1.0) as usize;
+        let rows = (sel_count + cols - 1) / cols;
+        let spacing = 1.75_f32;
+        let mut k = 0usize;
+        for ally in &mut self.allies {
+            if !ally.selected {
+                continue;
+            }
+            let offset = if sel_count == 1 {
+                Vec2::ZERO
+            } else {
+                let col = k % cols;
+                let row = k / cols;
+                Vec2::new(
+                    (col as f32 - (cols.saturating_sub(1) as f32) * 0.5) * spacing,
+                    (row as f32 - (rows.saturating_sub(1) as f32) * 0.5) * spacing,
+                )
+            };
+            let pt = target_xz + offset;
+            if ally.order_pos.is_none() {
+                ally.order(pt, target_xz);
+            } else if let Some(slot) = ally.waypoints.iter_mut().find(|w| w.is_none()) {
+                *slot = Some(pt);
+            }
+            k += 1;
+        }
+    }
+
+    /// Issues an Attack-Move order: selected soldiers advance at a walk, aiming and engaging contacts.
+    pub fn command_attack_move_selected(&mut self, target_xz: Vec2) {
+        self.command_move_selected(target_xz);
+        for ally in self.allies.iter_mut().filter(|a| a.selected) {
+            ally.walk = true;
+            ally.run = false;
+            ally.attack_move = true;
+            ally.fire_posture = FirePosture::Aimed;
+        }
+    }
+
+    /// Orders selected allies to focus fire on a specific hostile.
+    pub fn command_focus_selected(&mut self, hostile_idx: usize, hostile_pos: Vec2) {
+        for ally in self.allies.iter_mut().filter(|a| a.selected) {
+            ally.brain.focus = Some(hostile_idx);
+            ally.brain.focus_at = hostile_pos;
+            ally.brain.target = Some(hostile_idx);
+            ally.watch = Some((hostile_pos - ally.pos).normalize_or(Vec2::Y));
+        }
+    }
+
+    /// Cycles firing posture (Auto / Aimed / Hip) for selected allies. Returns the new posture.
+    pub fn cycle_fire_posture_selected(&mut self) -> Option<FirePosture> {
+        let next = self.allies.iter().find(|a| a.selected)?.fire_posture.next();
+        for ally in self.allies.iter_mut().filter(|a| a.selected) {
+            ally.fire_posture = next;
+        }
+        Some(next)
+    }
+
+    /// Cycles rules of engagement (Free / Return / Hold Fire) for selected allies.
+    pub fn cycle_roe_selected(&mut self) -> Option<Roe> {
+        let next = self.allies.iter().find(|a| a.selected)?.roe.next();
+        for ally in self.allies.iter_mut().filter(|a| a.selected) {
+            ally.roe = next;
+        }
+        Some(next)
+    }
+
     /// Selected allies stay where they are.
     /// The selected soldiers get up and run to their order.
     pub fn command_run_selected(&mut self) {
@@ -836,22 +1052,34 @@ impl AllyManager {
     }
 
     /// Damages unit `i`. Returns true when it falls wounded.
+    /// Already-downed soldiers stay wounded until finished off by further attacks (e.g., being eaten).
     pub fn hurt(&mut self, i: usize, damage: f32) -> bool {
         let a = &mut self.allies[i];
-        if !a.is_up() {
-            return false;
+        match &mut a.vital {
+            Vital::Up => {
+                let damage = a.kit.inventory.loadout.absorb_damage(damage);
+                a.hp = (a.hp - damage).max(0.0);
+                a.hit_flash = 1.0;
+                a.unhurt = 0.0;
+                if a.hp > 0.0 {
+                    return false;
+                }
+                a.vital = Vital::Down(BLEED_OUT);
+                a.selected = false;
+                a.burst = 0;
+                self.squad.mourn(&self.allies, i);
+                true
+            }
+            Vital::Down(t) => {
+                *t -= damage * 0.65;
+                a.hit_flash = 1.0;
+                if *t <= 0.0 {
+                    a.vital = Vital::Arrest(rescue::ARREST);
+                }
+                false
+            }
+            _ => false,
         }
-        a.hp = (a.hp - damage).max(0.0);
-        a.hit_flash = 1.0;
-        a.unhurt = 0.0;
-        if a.hp > 0.0 {
-            return false;
-        }
-        a.vital = Vital::Down(BLEED_OUT);
-        a.selected = false;
-        a.burst = 0;
-        self.squad.mourn(&self.allies, i);
-        true
     }
 
     /// A wound in the legs of unit `i`: it does not kill nor knock out, but it may leave it crawling.
@@ -913,6 +1141,7 @@ impl AllyManager {
         out_shots: &mut Vec<AllyShot>,
     ) -> f32 {
         out_shots.clear();
+        self.throws.clear();
         self.strikes.clear();
         let player_pos = leader.pos;
         let mut healed = 0.0;
@@ -1023,6 +1252,8 @@ impl AllyManager {
             }
             ally.healing = (ally.healing - dt).max(0.0);
             ally.unhurt += dt;
+            let pinned = ally.pinned_by.is_some();
+            ally.pinned = if pinned { (ally.pinned + dt * 6.0).min(1.0) } else { (ally.pinned - dt * 4.5).max(0.0) };
             let lying = !ally.is_up();
             ally.fall = if lying { (ally.fall + dt * 2.6).min(1.0) } else { (ally.fall - dt * 1.8).max(0.0) };
             ally.bleed(dt);
@@ -1030,12 +1261,32 @@ impl AllyManager {
             ally.rush = (ally.rush - dt).max(0.0);
             ally.moved = (ally.moved - dt).max(0.0);
 
+            ally.stun = ally.stun.map(|(to, t)| (to, t + dt / TOSS_TIME)).filter(|s| s.1 < 1.0);
+            if let Some((to, t)) = ally.toss {
+                let now = t + dt / TOSS_TIME;
+                if t < 0.4 && now >= 0.4 {
+                    let ahead = ally.forward_xz() * 0.35;
+                    self.throws.push((ally.feet() + Vec3::new(ahead.x, 1.55 - 0.40 * ally.crouch, ahead.y), to));
+                    ally.kit.inventory.use_grenade(ItemKind::Grenade);
+                }
+                ally.toss = (now < 1.0 && ally.is_up()).then_some((to, now));
+                ally.fire_cooldown = ally.fire_cooldown.max(0.25);
+            }
+
             // Decay timers & apply slow passive regeneration.
             ally.fire_cooldown = (ally.fire_cooldown - dt).max(0.0);
             ally.muzzle_timer = (ally.muzzle_timer - dt).max(0.0);
             ally.melee_cooldown = (ally.melee_cooldown - dt).max(0.0);
             ally.strike = (ally.strike + dt / STRIKE_TIME).min(1.0);
             ally.hit_flash = (ally.hit_flash - dt * 4.5).max(0.0);
+            ally.swap = (ally.swap - dt).max(0.0);
+            ally.scavenge_anim = (ally.scavenge_anim - dt).max(0.0);
+            ally.handoff = (ally.handoff - dt).max(0.0);
+            // Smart tactical weapon selection (emergency sidearm draw, sniper CQB switch, dry fallback).
+            let foe_dist = ally.brain.target.filter(|&t| zombies.is_alive(t)).map_or(f32::INFINITY, |t| zombies.position(t).distance(ally.pos));
+            if let Some(next_w) = crate::game::squad::arsenal::choose_weapon(ally, foe_dist) {
+                crate::game::squad::arsenal::swap_to(ally, next_w);
+            }
             if lying || ally.seat.is_some() || ally.boarding.is_some() || errand.is_some() || patient_pos.is_some() || ally.order_pos.is_none() && ally.pos.distance(player_pos) > LEFT_BEHIND && !quiet {
                 ally.stance = if kneels { Stance::Crouched } else { Stance::Standing };
             }
@@ -1043,27 +1294,61 @@ impl AllyManager {
                 ally.stance = Stance::Prone;
             }
             let ease = 1.0 - (-9.0 * dt).exp();
-            ally.crouch += ((ally.stance == Stance::Crouched) as u32 as f32 - ally.crouch) * ease;
+            ally.crouch += ((ally.stance == Stance::Crouched || ally.scavenge_anim > 0.0) as u32 as f32 - ally.crouch) * ease;
             ally.prone += ((ally.stance == Stance::Prone) as u32 as f32 - ally.prone) * ease;
-            if lying {
+            if lying || pinned {
                 ally.reload = 0.0;
             } else if ally.reload > 0.0 {
                 ally.reload -= dt;
                 if ally.reload <= 0.0 {
-                    (ally.reload, ally.ammo) = (0.0, ally.weapon.stats().mag);
+                    ally.reload = 0.0;
+                    ally.stow();
+                    if ally.kit.inventory.can_reload() {
+                        ally.kit.inventory.reload();
+                        ally.ammo = ally.kit.inventory.active_ammo();
+                    }
                 }
-            } else if ally.ammo == 0 || ally.quiet > QUIET && ally.ammo * 2 < ally.weapon.stats().mag && !(fighting && changing * 2 >= len.max(2)) {
-                (ally.reload, ally.burst) = (ally.weapon.stats().reload_time, 0);
-                self.reloads.push(ally.pos);
+            } else if ally.swap <= 0.0 && (ally.ammo == 0 || ally.quiet > QUIET && ally.ammo * 2 < ally.weapon.stats().mag && !(fighting && changing * 2 >= len.max(2))) {
+                ally.stow();
+                if ally.kit.inventory.can_reload() {
+                    (ally.reload, ally.burst) = (ally.weapon.stats().reload_time, 0);
+                    self.reloads.push(ally.pos);
+                }
             }
-            let top_speed = match ally.stance {
+            let mut top_speed = match ally.stance {
                 Stance::Standing if ally.burdened => gait::RUN * BURDENED,
                 Stance::Standing if ally.breath.can_sprint() => gait::SPRINT,
                 Stance::Standing => gait::RUN * ally.breath.legs(),
                 Stance::Crouched => gait::CROUCH,
                 Stance::Prone => gait::CRAWL,
             } * infection::pace(ally.load) * ally.harm.status.pace() * if ally.rush > 0.0 { RUSH_SPEED } else { 1.0 };
-            let top_speed = errand.map_or(top_speed, |e| top_speed.min(e.2));
+            top_speed = errand.map_or(top_speed, |e| top_speed.min(e.2));
+            // Decide whether this soldier wants to aim down sights (stationary or walking only) or hip-fire.
+            let target_dist = ally.brain.target.map(|t| zombies.position(t).distance(ally.pos));
+            let busy_moving = ally.run || ally.brain.flees || ally.brain.goal.moves() || errand.is_some() || patient_pos.is_some();
+            let can_engage = !quiet && ally.roe != Roe::Hold && (ally.roe != Roe::Return || ally.unhurt < 6.0 || ally.brain.pressure > 0.08);
+            let wants_aim = can_engage
+                && !busy_moving
+                && ally.reload <= 0.0
+                && ally.toss.is_none()
+                && ally.stun.is_none()
+                && ally.strike >= 1.0
+                && ally.leap.is_none()
+                && ally.weapon.fires_bullets()
+                && target_dist.is_some_and(|d| match ally.fire_posture {
+                    FirePosture::Hip => false,
+                    FirePosture::Aimed => true,
+                    FirePosture::Auto => {
+                        d > ally.weapon.hip_range()
+                            || ally.stance != Stance::Standing
+                            || ally.brain.goal == Goal::Cover
+                            || ally.walk
+                    }
+                });
+            // Aiming is only possible while stationary or walking; slow down to walk when choosing to aim.
+            if wants_aim && ally.stance == Stance::Standing {
+                top_speed = top_speed.min(gait::WALK);
+            }
             if let Some((to, left)) = &mut ally.climbing {
                 *left -= dt;
                 (self.velocities[i], ally.vel) = (Vec2::ZERO, Vec2::ZERO);
@@ -1079,7 +1364,10 @@ impl AllyManager {
             }
             // What an order without hurry asks for
             let steady = if ally.walk { gait::WALK } else { gait::RUN };
-            if lying || ally.seat.is_some() {
+            if (lying || ally.seat.is_some()) && ally.leap.take().is_some() && ally.lift < CLEARED {
+                ally.lift = 0.0;
+            }
+            if lying || pinned || ally.seat.is_some() {
                 ally.breath.go(dt, 0.0, gait::FULL);
                 (self.velocities[i], ally.vel) = (Vec2::ZERO, Vec2::ZERO);
                 continue;
@@ -1105,6 +1393,7 @@ impl AllyManager {
                 c.way(ally.feet(), goal, rank)
             });
             // Medics go to their patient; the rest hold an RTS order or follow the player in a ring.
+            let mut wanted = None;
             let seek_vel = if let Some(way) = apart {
                 match way {
                     Way::Stay => Vec2::ZERO,
@@ -1124,7 +1413,12 @@ impl AllyManager {
                 // To cover, out of it to shoot, or between the player and whoever chases them.
                 let d = at.distance(ally.pos);
                 let most = if ally.brain.goal == Goal::Evade && !ally.brain.flees { BACKPEDAL } else { gait::SPRINT };
+                wanted = Some(at);
                 if d > 0.12 { nav.steer_to(ally.feet(), up(at, ally.lift)) * (d * 5.0).min(most) } else { Vec2::ZERO }
+            } else if let Some(at) = ally.scavenge_go {
+                let d = at.distance(ally.pos);
+                wanted = Some(at);
+                if d > 1.2 { nav.steer_to(ally.feet(), up(at, ally.lift)) * (d * 4.0).min(gait::RUN) } else { Vec2::ZERO }
             } else if let Some(goal) = ally.order_pos {
                 let to_goal = goal - ally.pos;
                 // From another floor the way is longer than it looks.
@@ -1133,6 +1427,7 @@ impl AllyManager {
                     let max_speed = if ally.run { gait::SPRINT } else { steady };
                     let desired_speed = (goal_dist * 3.0).min(max_speed);
                     let (feet, y) = (ally.feet(), ally.order_y);
+                    wanted = Some(goal);
                     let way = if nav.clear_to(feet, up(goal, y)) { goal } else { ally.order_center };
                     nav.steer_to(feet, up(way, y)) * desired_speed
                 } else {
@@ -1161,6 +1456,7 @@ impl AllyManager {
                     };
                     let desired_speed = (slot_dist * 2.6).min(max_speed);
                     let way = if open { slot_pos } else { player_pos };
+                    wanted = Some(way);
                     nav.steer_to(feet, up(way, leader.y)) * desired_speed
                 } else {
                     Vec2::ZERO
@@ -1168,11 +1464,56 @@ impl AllyManager {
             };
 
             let seek_vel = skirt(ally.pos, seek_vel, ally.order_pos, &self.dangers);
+            // Over what is in the way, when it is shorter than around it
+            ally.leap_look -= dt;
+            if ally.leap.is_none() && ally.leap_look <= 0.0 && ally.stance == Stance::Standing && ally.lift == 0.0 && !ally.burdened {
+                ally.leap_look = 0.35 + 0.02 * (i % 8) as f32;
+                let level = ally.order_pos.map_or(leader.y - terrain_height(player_pos.x, player_pos.y), |_| ally.order_y).abs() < 1.0;
+                ally.leap = wanted.filter(|_| level).and_then(|goal| leap::plan(world, nav, ally.pos, goal, leap::CLIMB));
+            }
+            let mut seek_vel = seek_vel;
+            if let Some(mut l) = ally.leap {
+                if let Some(at) = l.run_up() {
+                    ally.leap = l.approach(dt, ally.pos, &mut ally.breath).then_some(l);
+                    let to = at - ally.pos;
+                    seek_vel = to.normalize_or_zero() * (to.length() * 8.0).clamp(1.0, gait::RUN);
+                } else {
+                    let (feet, done) = l.fly(dt);
+                    let next = Vec2::new(feet.x, feet.z);
+                    ally.vel = (next - ally.pos) / dt.max(1e-3);
+                    ally.pos = next;
+                    ally.lift = if done { 0.0 } else { feet.y - terrain_height(next.x, next.y) };
+                    ally.yaw = lerp_angle(ally.yaw, l.yaw(), yaw_blend);
+                    ally.leap = (!done).then_some(l);
+                    self.velocities[i] = if done { ally.vel.clamp_length_max(gait::RUN) } else { ally.vel };
+                    continue;
+                }
+            }
+
+            // Lateral combat dodge: trigger on grenade danger, sudden close-range melee flee, or heavy open-ground fire.
+            if ally.stance == Stance::Standing && ally.leap.is_none() && ally.lift == 0.0 && !ally.burdened {
+                let sign = if (i + (ally.walk_phase as usize)) % 2 == 0 { 1.0 } else { -1.0 };
+                if let Some(g) = self.squad.grenade.filter(|g| g.distance_squared(ally.pos) < 5.5 * 5.5) {
+                    ally.dodge.trigger(ally.pos, g - ally.pos, sign, -0.35, 8.2, 0.38, 3.2, Some(&mut ally.breath), nav);
+                } else if ally.brain.goal == Goal::Evade && ally.brain.flees {
+                    if let Some(t) = ally.brain.target.filter(|&t| zombies.is_alive(t)) {
+                        let to_foe = zombies.position(t) - ally.pos;
+                        ally.dodge.trigger(ally.pos, to_foe, sign, -0.30, 8.0, 0.36, 3.8, Some(&mut ally.breath), nav);
+                    }
+                } else if ally.brain.spot.is_none() && ally.brain.pressure > 0.45 && ally.hit_flash > 0.5 {
+                    if let Some(threat) = self.squad.threat {
+                        ally.dodge.trigger(ally.pos, threat - ally.pos, sign, -0.10, 7.6, 0.34, 4.5, Some(&mut ally.breath), nav);
+                    }
+                }
+            }
+            let dodge_vel = ally.dodge.step(dt);
+
             // Behind cover nobody gets pushed out of it.
             let sep = if ally.brain.goal == Goal::Cover { sep * 0.15 } else { sep };
-            let desired_vel = seek_vel + sep;
-            let vel = self.velocities[i].lerp(desired_vel, accel);
-            let max_vel = top_speed;
+            let desired_vel = dodge_vel.unwrap_or(seek_vel + sep);
+            let blend = if dodge_vel.is_some() { 1.0 - (-22.0 * dt).exp() } else { accel };
+            let vel = self.velocities[i].lerp(desired_vel, blend);
+            let max_vel = dodge_vel.map_or(top_speed, |v| top_speed.max(v.length()));
             let vel_sq = vel.length_squared();
             let clamped_vel = if vel_sq > max_vel * max_vel {
                 vel * (max_vel / vel_sq.sqrt())
@@ -1211,15 +1552,41 @@ impl AllyManager {
             if speed > 0.30 {
                 ally.walk_phase += dt * speed * gait::cadence(speed);
             }
+            // Advance queued waypoints when the current order is reached.
+            if let Some(goal) = ally.order_pos {
+                if goal.distance(ally.pos) < 0.7 && ally.waypoints[0].is_some() {
+                    let next_wp = ally.waypoints[0].unwrap();
+                    ally.waypoints.rotate_left(1);
+                    ally.waypoints[3] = None;
+                    ally.order_pos = Some(next_wp);
+                    ally.order_center = next_wp;
+                    ally.brain.hold = false;
+                }
+            }
+            // Update hip-fire vs aimed sights: aiming requires stationary or walking speed.
+            let steady_pace = speed <= gait::WALK * 1.25;
+            let aiming_now = wants_aim && steady_pace;
+            let ads_rate = ally.weapon.ads_speed();
+            ally.sights = if aiming_now {
+                (ally.sights + dt * ads_rate).min(1.0)
+            } else {
+                (ally.sights - dt * (ads_rate * 1.35)).max(0.0)
+            };
 
             // The squad gave each one a target. A medic at work only defends against what is on top
             // of them, and whoever goes unseen only against what is about to bump into them.
             let range = if treating { 7.0 } else if quiet { 2.6 } else { f32::INFINITY };
+            let out = ally.brain.spot.filter(|s| ally.brain.up && ally.brain.goal == Goal::Cover && !s.is_low() && s.peek.distance_squared(ally.pos) < 0.5 * 0.5);
+            let tilt = out.map_or(ally.brain.lean, |s| s.side(ally.yaw));
+            ally.tilt += (tilt - ally.tilt) * (1.0 - (-9.0 * dt).exp());
             // Running away it still shoves whoever is on top of it.
             let shoves = |t: usize| ally.melee_cooldown <= 0.0 && zombies.level_with(t, ally.lift) && zombies.gap(t, ally.pos) < MELEE_ALARM;
             let target = ally.brain.target.filter(|&t| errand.is_none() && (!ally.brain.flees || shoves(t))).filter(|&t| zombies.position(t).distance(ally.pos) < range);
             ally.quiet = if target.is_some() { 0.0 } else { ally.quiet + dt };
-            if let Some(target) = target {
+            if let Some((to, _)) = ally.toss.or(ally.stun) {
+                let d = Vec2::new(to.x, to.z) - ally.pos;
+                ally.yaw = lerp_angle(ally.yaw, d.x.atan2(d.y), yaw_blend);
+            } else if let Some(target) = target {
                 let target_pos = zombies.position(target);
                 let to_target = target_pos - ally.pos;
                 let dist_sq = to_target.length_squared();
@@ -1238,13 +1605,26 @@ impl AllyManager {
 
                     let angle_err = angle_diff(ally.yaw, target_yaw).abs();
                     let shown = ally.brain.goal != Goal::Cover || ally.brain.up;
-                    if shown && !quiet && ally.fire_cooldown <= 0.0 && ally.reload <= 0.0 && ally.ammo > 0 && angle_err < 0.45 && ally.weapon.fires_bullets() {
+                    let roe_ok = match ally.roe {
+                        Roe::Free => true,
+                        Roe::Return => ally.unhurt < 6.0 || ally.brain.pressure > 0.08,
+                        Roe::Hold => false,
+                    };
+                    if shown && !quiet && roe_ok && ally.fire_cooldown <= 0.0 && ally.reload <= 0.0 && ally.ammo > 0 && angle_err < 0.45 && ally.weapon.fires_bullets() {
                         let ground = ally.feet();
-                        let muzzle = soldier::low_muzzle(ground, ally.yaw, ally.weapon, ally.crouch, ally.prone);
+                        let muzzle = soldier::leaning_muzzle(ground, ally.yaw, ally.weapon, ally.crouch, ally.prone, ally.tilt);
                         let stats = ally.weapon.stats();
                         let hold = ally.weapon.brace(ally.crouch, ally.prone, speed);
                         let (rounds, pause) = ally.weapon.burst();
-                        let zone = if rng.gen_bool(0.1) { Zone::Head } else { Zone::Torso };
+                        let aim = ally.sights.clamp(0.0, 1.0);
+                        let head_chance = if ally.weapon.is_scoped() {
+                            0.05 + 0.35 * aim
+                        } else if !ally.weapon.is_handgun() && !ally.weapon.is_heavy() {
+                            0.04 + 0.22 * aim
+                        } else {
+                            0.04 + 0.14 * aim
+                        };
+                        let zone = if rng.gen_bool(head_chance as f64) { Zone::Head } else { Zone::Torso };
                         let toward = |zone| {
                             let to = zombies.aim_point(target, zone) - muzzle;
                             let dist = to.length().max(0.01);
@@ -1256,7 +1636,7 @@ impl AllyManager {
                         if walled(line) {
                             line = toward(Zone::Head);
                         }
-                        let (dir, _) = line;
+                        let (dir, dist) = line;
 
                         // Do not fire into walls: from higher up it may be clear.
                         if walled(line) {
@@ -1266,22 +1646,27 @@ impl AllyManager {
                                 ally.burst = rng.gen_range(rounds.div_ceil(2)..=rounds + 1);
                             }
                             let fired = rounds.saturating_sub(ally.burst) as f32;
-                            let error = (ALLY_AIM_ERROR + ALLY_CLIMB * fired.min(6.0)) * hold.spread;
+                            // Hip-fire has wider spread (especially on the run); aiming down sights while still or walking tightens it sharply.
+                            let hip_mult = 1.85 + (speed / gait::RUN).clamp(0.0, 1.4) * 0.75;
+                            let aim_mult = 0.45 + (speed / gait::WALK).clamp(0.0, 1.0) * 0.12;
+                            let aim_spread = hip_mult + (aim_mult - hip_mult) * aim;
+                            let climb = ALLY_CLIMB * (1.15 - 0.55 * aim);
+                            let error = (ALLY_AIM_ERROR * aim_spread + climb * fired.min(6.0)) * hold.spread;
                             // Two uniform samples: most bullets go near the center, a few go wide.
                             let mut off = || (rng.gen_range(-1.0..1.0_f32) + rng.gen_range(-1.0..1.0)) * error;
                             let side = dir.cross(Vec3::Y).normalize_or(Vec3::X);
-                            let dir = (dir + side * off() + Vec3::Y * (off() + ALLY_CLIMB * fired.min(4.0) * 0.5)).normalize();
+                            let dir = (dir + side * off() + Vec3::Y * (off() + climb * fired.min(4.0) * 0.5)).normalize();
                             out_shots.push(AllyShot {
                                 muzzle,
                                 dir,
                                 range: stats.range.min(if self.of_1944 { ALLY_BEACH_RANGE + 12.0 } else if ally.lift > ALLY_ROOF { ALLY_ROOF_RANGE + 12.0 } else { ALLY_SHOT_RANGE.max(crate::game::senses::soldier(ally.weapon).sight * 1.3 + 4.0) }),
-                                damage: stats.damage * ALLY_DAMAGE * hold.damage,
+                                damage: stats.damage * ALLY_DAMAGE * hold.damage * ally.weapon.falloff_damage(dist),
                                 weapon: ally.weapon,
                             });
 
                             ally.ammo -= 1;
                             ally.burst -= 1;
-                            ally.fire_cooldown = if ally.burst == 0 { pause * rng.gen_range(0.7..1.4) } else { stats.fire_interval };
+                            ally.fire_cooldown = if ally.burst == 0 { pause * (0.82 + 0.18 * aim) * rng.gen_range(0.7..1.4) } else { stats.fire_interval };
                             ally.muzzle_timer = ALLY_MUZZLE_FLASH_DUR;
                         }
                     }
@@ -1289,6 +1674,8 @@ impl AllyManager {
             } else if let Some(p) = patient_pos.filter(|_| treating) {
                 let d = p - ally.pos;
                 ally.yaw = lerp_angle(ally.yaw, d.x.atan2(d.y), yaw_blend);
+            } else if let Some(w) = ally.watch.filter(|_| ally.order_pos.is_some_and(|p| p.distance_squared(ally.pos) < 1.0)) {
+                ally.yaw = lerp_angle(ally.yaw, w.x.atan2(w.y), (9.0 * dt).min(1.0));
             } else if speed > 0.45 {
                 let move_yaw = clamped_vel.x.atan2(clamped_vel.y);
                 ally.yaw = lerp_angle(ally.yaw, move_yaw, (8.0 * dt).min(1.0));
@@ -1349,6 +1736,16 @@ impl AllyManager {
             }
 
             let weapon = ally.weapon;
+            let (tuck, hands) = ally.leap.map_or((0.0, false), |l| l.tuck());
+            let dodge_tuck = if ally.dodge.active() { (ally.dodge.progress() * std::f32::consts::PI).sin() * 0.38 } else { 0.0 };
+            let offhand = ally
+                .toss
+                .or(ally.stun)
+                .map(|t| (Offhand::Throw(MeshId::HandGrenade), t.1))
+                .or((ally.strike < 1.0).then_some((Offhand::Knife, ally.strike)))
+                .or((ally.swap > 0.0).then_some((Offhand::Swap, 1.0 - ally.swap / crate::game::squad::arsenal::SWAP_TIME)))
+                .or((ally.scavenge_anim > 0.0).then_some((Offhand::Reach, 1.0 - ally.scavenge_anim / 0.48)))
+                .or((ally.handoff > 0.0).then_some((Offhand::Reach, 1.0 - ally.handoff / 0.42)));
             let weapon_mat = soldier::submit_soldier(
                 renderer,
                 &SoldierPose {
@@ -1362,14 +1759,17 @@ impl AllyManager {
                     reload: ally.reload_progress(),
                     death: ally.fall,
                     weapon,
-                    unarmed: None,
+                    unarmed: hands.then_some(0.8),
                     seated: ally.seat.is_some() && ally.ride == Ride::Sitting,
-                    crouch: ally.crouch,
+                    crouch: ally.crouch.max(tuck).max(dodge_tuck),
                     prone: ally.prone,
-                    offhand: (ally.strike < 1.0).then_some((Offhand::Knife, ally.strike)),
-                    haul: match (ally.carried, ally.errand) {
-                        (Some(Carried { slung: Some(_), .. }), _) => Some(Hauling::Slung),
-                        (_, Some(Errand { to: Some(_), slung, .. })) => Some(if slung { Hauling::Shoulder } else { Hauling::Drag }),
+                    sights: ally.sights,
+                    tilt: (ally.tilt + ally.dodge.bank(ally.yaw) * 0.85).clamp(-1.0, 1.0),
+                    offhand,
+                    haul: match (ally.pinned > 0.05, ally.carried, ally.errand) {
+                        (true, _, _) => Some(Hauling::Pinned(ally.pinned)),
+                        (_, Some(Carried { slung: Some(_), .. }), _) => Some(Hauling::Slung),
+                        (_, _, Some(Errand { to: Some(_), slung, .. })) => Some(if slung { Hauling::Shoulder } else { Hauling::Drag }),
                         _ => None,
                     },
                     outfit: ally.outfit,
@@ -1489,7 +1889,7 @@ mod tests {
     }
 
     #[test]
-    fn nobody_survives_without_a_medic() {
+    fn wounded_soldier_stays_down_until_rescued_or_finished_off() {
         let world = World::generate(MapId::EarthOutpost);
         let mut nav = Nav::new(&world);
         let mut zombies = ZombieManager::new();
@@ -1497,10 +1897,85 @@ mod tests {
         let mut squad = AllyManager::new();
         squad.spawn_near(Role::Gunner, Vec2::ZERO, &world);
         assert!(squad.hurt(0, 500.0));
-        for _ in 0..((BLEED_OUT * 3.0 + rescue::ARREST + CORPSE_TIME + 1.0) / 0.05) as usize {
+        // Stays wounded (rescuable) instead of dying from a countdown timer alone.
+        for _ in 0..400 {
+            squad.update(0.05, Leader { pos: Vec2::ZERO, y: 0.0, health: 1.0, load: 0.0 }, &world, &zombies, &mut nav, &mut Vec::new());
+        }
+        assert!(matches!(squad.allies[0].vital, Vital::Down(_)));
+        // Further lethal trauma while downed sends them to Arrest -> Dead.
+        squad.hurt(0, 100.0);
+        assert!(matches!(squad.allies[0].vital, Vital::Arrest(_)));
+        for _ in 0..((rescue::ARREST + CORPSE_TIME + 1.0) / 0.05) as usize {
             squad.update(0.05, Leader { pos: Vec2::ZERO, y: 0.0, health: 1.0, load: 0.0 }, &world, &zombies, &mut nav, &mut Vec::new());
         }
         assert_eq!(squad.count(), 0);
         assert!(squad.allies.is_empty());
+    }
+
+    #[test]
+    fn ai_soldier_aims_when_still_or_walking_and_hip_fires_when_running() {
+        let world = World::generate(MapId::EarthOutpost);
+        let mut nav = Nav::new(&world);
+        let mut zombies = ZombieManager::new();
+        zombies.to_spawn = 0;
+        zombies.add(Vec2::new(0.0, 20.0), Vec2::ZERO, crate::game::zombie::ZombieKind::Shambler);
+        zombies.update(0.016, Vec2::ZERO, &[], &world, &mut nav, &mut Vec::new());
+        let mut squad = AllyManager::new();
+        squad.spawn_near(Role::Rifleman, Vec2::ZERO, &world);
+        squad.allies[0].pos = Vec2::ZERO;
+        squad.allies[0].yaw = 0.0;
+        squad.allies[0].order(Vec2::new(8.0, 0.0), Vec2::new(8.0, 0.0));
+        let leader = Leader { pos: Vec2::new(-5.0, 0.0), y: 0.0, health: 1.0, load: 0.0 };
+        let mut shots = Vec::new();
+        // Walking / engaging at medium range: soldier raises sights and stays at or below walk speed.
+        for _ in 0..40 {
+            squad.update(0.025, leader, &world, &zombies, &mut nav, &mut shots);
+        }
+        assert!(squad.allies[0].sights > 0.7, "expected ADS while walking at medium range, got {}", squad.allies[0].sights);
+        assert!(squad.allies[0].velocity().length() <= gait::WALK * 1.15, "aiming speed too fast: {}", squad.allies[0].velocity().length());
+
+        // Forced run order drops sights back to hip-fire.
+        squad.allies[0].selected = true;
+        squad.command_move_selected(Vec2::new(25.0, 0.0));
+        squad.command_run_selected();
+        for _ in 0..25 {
+            squad.update(0.025, leader, &world, &zombies, &mut nav, &mut shots);
+        }
+        assert!(squad.allies[0].sights < 0.15, "expected hip-fire while running, got {}", squad.allies[0].sights);
+    }
+
+    #[test]
+    fn aimed_shots_are_tighter_than_hip_fire_shots() {
+        let world = World::generate(MapId::EarthOutpost);
+        let mut nav = Nav::new(&world);
+        let mut zombies = ZombieManager::new();
+        zombies.to_spawn = 0;
+        zombies.add(Vec2::new(0.0, 22.0), Vec2::ZERO, crate::game::zombie::ZombieKind::Brute);
+        zombies.update(0.016, Vec2::ZERO, &[], &world, &mut nav, &mut Vec::new());
+        let leader = Leader { pos: Vec2::new(-8.0, 0.0), y: 0.0, health: 1.0, load: 0.0 };
+        let mut measure = |posture: FirePosture| {
+            let mut squad = AllyManager::new();
+            squad.spawn_near(Role::Rifleman, Vec2::ZERO, &world);
+            squad.allies[0].pos = Vec2::ZERO;
+            squad.allies[0].yaw = 0.0;
+            squad.allies[0].fire_posture = posture;
+            squad.allies[0].order(Vec2::ZERO, Vec2::ZERO);
+            let mut shots = Vec::new();
+            let mut errs = Vec::new();
+            for _ in 0..250 {
+                squad.allies[0].ammo = 30;
+                squad.update(0.02, leader, &world, &zombies, &mut nav, &mut shots);
+                for s in &shots {
+                    // Whoever aims goes for the head more often: that is not a mistake.
+                    let off = |zone| s.dir.normalize().dot((zombies.aim_point(0, zone) - s.muzzle).normalize()).clamp(-1.0, 1.0).acos();
+                    errs.push(off(Zone::Torso).min(off(Zone::Head)));
+                }
+            }
+            assert!(!errs.is_empty(), "no shots fired for {posture:?}");
+            errs.iter().sum::<f32>() / errs.len() as f32
+        };
+        let aimed = measure(FirePosture::Aimed);
+        let hip = measure(FirePosture::Hip);
+        assert!(aimed < hip * 0.75, "expected aimed error ({aimed:.4}) << hip error ({hip:.4})");
     }
 }

@@ -77,11 +77,13 @@ pub struct Insertion {
     t: f32,
     map: MapId,
     deployed: bool,
+    /// Helicopter lift-offs since the last sound update.
+    pub takeoffs: Vec<Vec3>,
 }
 
 impl Insertion {
     pub fn new() -> Self {
-        Self { active: false, t: T_GONE, map: MapId::EarthOutpost, deployed: true }
+        Self { active: false, t: T_GONE, map: MapId::EarthOutpost, deployed: true, takeoffs: Vec::with_capacity(2) }
     }
 
     /// Whether the squad of `map` arrives by helicopter.
@@ -90,13 +92,14 @@ impl Insertion {
     }
 
     pub fn start(&mut self, map: MapId) {
-        *self = Self { active: true, t: 0.0, map, deployed: false };
+        *self = Self { active: true, t: 0.0, map, deployed: false, takeoffs: Vec::with_capacity(2) };
     }
 
     /// Removes the ships.
     pub fn settle(&mut self) {
         self.active = false;
         self.t = T_GONE;
+        self.takeoffs.clear();
     }
 
     /// Landing points of `map`.
@@ -152,6 +155,12 @@ impl Insertion {
         };
         let before = self.t;
         self.t = if skip && self.active { T_END.max(self.t) } else { self.t + dt };
+
+        if !skip && before < T_LEAVE && self.t >= T_LEAVE {
+            for k in 0..plan.pads.len() {
+                self.takeoffs.push(Self::flight(&plan, k, self.t).pos);
+            }
+        }
 
         for k in 0..plan.pads.len() {
             let f = Self::flight(&plan, k, self.t);
@@ -236,7 +245,7 @@ fn draw_passenger(renderer: &mut Renderer, ground: Vec3, yaw: f32, seat: usize, 
         death: 0.0,
         weapon: if seat % 3 == 0 { WeaponKind::Smg } else { WeaponKind::AssaultRifle },
         unarmed: None,
-        seated: false, crouch: 0.0, prone: 0.0, offhand: None,
+        seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None,
         haul: None,
         outfit: Outfit::Marine,
         tint,

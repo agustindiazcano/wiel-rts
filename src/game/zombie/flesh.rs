@@ -212,12 +212,17 @@ impl ZombieManager {
     }
 
     /// Third animation parameter: how dead it is, and over it, by twos, how much it crawls (three
-    /// bits) and the limbs it lost (five).
-    pub(super) fn state(&self, i: usize, death: f32) -> f32 {
+    /// bits) and the limbs it lost (five). Under zero, a pose of combat (see `render`) in 0..-4, and
+    /// the same over it, by eights. Whoever crawls takes no pose.
+    pub(super) fn state(&self, i: usize, pose: f32) -> f32 {
         let f = &self.flesh[i];
         let crawl = (f.crawl * 7.0).round() as u32;
         // The shader takes the scale of a dead one from here: exactly 2 would be the next state.
-        death.min(0.999) + 2.0 * (crawl + 8 * f.lost as u32) as f32
+        let state = (crawl + 8 * f.lost as u32) as f32;
+        if pose < 0.0 && crawl == 0 {
+            return pose - 8.0 * state;
+        }
+        pose.clamp(0.0, 0.999) + 2.0 * state
     }
 
     pub fn report_harm(&self) {

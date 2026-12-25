@@ -716,7 +716,7 @@ impl ShopMenu {
         draw_row_frame(renderer, x, y, w, h, if selected { [0.34, 0.11, 0.10, 0.96] } else { [0.14, 0.08, 0.08, 0.86] }, [0.88, 0.28, 0.24, 1.0], selected);
         draw_text_centered(renderer, "CLOSE SHOP", x + w * 0.5, y + (h - 0.0185) * 0.5, 0.0074, 0.0185, [0.98, 0.80, 0.76, 1.0]);
         renderer.submit_hud_rect(PANEL_X + 0.03, 0.822, PANEL_W - 0.06, 0.003, [0.36, 0.39, 0.26, 0.65]);
-        draw_text_centered(renderer, "COMMA CHOOSES WHAT TO PLANT   PERIOD PLANTS IT   BACKSPACE SETS OFF THE CHARGES   H PICKS UP", 0.5, 0.848, 0.0059, 0.015, [0.74, 0.78, 0.66, 0.94]);
+        draw_text_centered(renderer, "SHIFT+COMMA CHOOSES WHAT TO PLANT   COMMA PLANTS IT   BACKSPACE SETS OFF THE CHARGES   H PICKS UP", 0.5, 0.848, 0.0059, 0.015, [0.74, 0.78, 0.66, 0.94]);
     }
 }
 

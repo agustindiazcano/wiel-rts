@@ -34,6 +34,9 @@ impl Game {
         });
         (self.build_hold, self.dozer_timer, self.service_timer) = (None, 0.0, 0.0);
         self.dozers.clear();
+        if self.world.made.is_some() {
+            return self.raise_structures();
+        }
         if !map.has_works() {
             return;
         }
@@ -83,9 +86,24 @@ impl Game {
         hit.or_else(|| Some(self.player.position + Vec2::new(ray.dir.x, ray.dir.z).normalize_or(Vec2::Y) * 20.0))
     }
 
+    /// Structures of a map made in the editor.
+    pub(super) fn raise_structures(&mut self) {
+        let Some(made) = &self.world.made else { return };
+        let building = made.plan.building();
+        let sites: Vec<_> = made.plan.marks.iter().filter_map(|m| if let custom::What::Structure(r) = m.kind.what { Some((r, m.pos, m.quarter())) } else { None }).collect();
+        self.works.raise(sites.into_iter(), building, &mut self.world);
+        if self.editor.active {
+            return;
+        }
+        self.works.settle(&mut self.world, &mut self.nav);
+        if building {
+            self.player.gold += PURSE;
+        }
+    }
+
     /// `K` starts and ends the construction; meanwhile the wheel and the left button are its own.
     pub(super) fn update_building(&mut self, dt: f32) {
-        if !self.works.allowed {
+        if !self.works.hired {
             return;
         }
         if self.input.is_key_just_pressed(KeyCode::KeyK) && self.player.alive {
@@ -115,6 +133,10 @@ impl Game {
             Outcome::Nothing => {}
             Outcome::Placed => {
                 self.sound.click();
+                // There are no workers on the maps made in the editor.
+                if self.world.made.is_some() {
+                    self.works.labor(self.works.list.len() - 1, 1.0e4);
+                }
                 if let (Some(at), Some(open)) = (self.works.list.last().map(|s| s.at), &mut self.world.open) {
                     open.regrow(at);
                 }
@@ -300,6 +322,7 @@ impl Game {
                 self.service_timer = 0.0;
                 self.player.inventory.refill_active();
                 self.player.inventory.add_grenades(1, Player::MAX_GRENADES);
+                self.player.inventory.add_special(Player::MAX_SPECIAL);
                 self.player.inventory.resupply(1);
             }
             RoomKind::Quarters | RoomKind::Home if self.player.alive => {
@@ -353,6 +376,9 @@ impl Game {
         }
         if self.works.active {
             self.works.render_hud(renderer, self.player.gold);
+        }
+        if self.world.made.is_some() {
+            return;
         }
         let mut text = StackText::<96>::new();
         let color = if self.nests.cleansed {

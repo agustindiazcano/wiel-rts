@@ -43,7 +43,7 @@ fn have(game: &Game, g: Gadget) -> u32 {
 fn c4_waits_for_the_radio_and_leaves_no_body() {
     let mut game = yard();
     give(&mut game, ItemKind::Gadget(Gadget::C4));
-    press(&mut game, KeyCode::Period);
+    press(&mut game, KeyCode::Comma);
     assert_eq!((game.gadgets.planted.len(), have(&game, Gadget::C4)), (1, 0));
     let at = game.gadgets.planted[0].at;
     game.zombies.settle(Vec2::new(at.x + 1.0, at.z), ZombieKind::Shambler, 0);
@@ -61,7 +61,7 @@ fn what_is_planted_goes_back_into_the_backpack() {
     let mut game = yard();
     for g in [Gadget::Claymore, Gadget::Sentry] {
         give(&mut game, ItemKind::Gadget(g));
-        press(&mut game, KeyCode::Period);
+        press(&mut game, KeyCode::Comma);
         assert_eq!(have(&game, g), 0);
         if g == Gadget::Sentry {
             game.gadgets.sentries[0].rounds = 77;

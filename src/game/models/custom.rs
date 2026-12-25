@@ -295,7 +295,7 @@ impl Land {
     }
 
     /// Mesh of tile `k`. `draft` skips the simpler levels, which take most of the time.
-    pub fn mesh(&self, k: usize, season: Season, draft: bool) -> OptimizedMesh {
+    pub fn mesh(&self, k: usize, season: Season, snow: f32, draft: bool) -> OptimizedMesh {
         let (tiles, nodes, step) = (self.size.tiles(), self.size.nodes(), self.size.step());
         let (ox, oz) = (k % tiles * QUADS, k / tiles * QUADS);
         let h = |x: usize, z: usize| self.heights[z.min(nodes - 1) * nodes + x.min(nodes - 1)];
@@ -306,7 +306,7 @@ impl Land {
                 let (p, y) = (self.spot(i), self.heights[i]);
                 let normal = Vec3::new(h(x.saturating_sub(1), z) - h(x + 1, z), 2.0 * step, h(x, z.saturating_sub(1)) - h(x, z + 1)).normalize();
                 let ground = self.paint[i];
-                vertices.push(Vertex::pack_full([p.x, y, p.y], normal.to_array(), color(ground, season, Vec3::new(p.x, y, p.y), normal), 0, ground.material()));
+                vertices.push(Vertex::pack_full([p.x, y, p.y], normal.to_array(), color(ground, season, snow, Vec3::new(p.x, y, p.y), normal), 0, ground.material()));
             }
         }
         let mut indices = Vec::with_capacity(QUADS * QUADS * 6);
@@ -435,7 +435,7 @@ impl Ground {
     }
 }
 
-fn color(ground: Ground, season: Season, p: Vec3, n: Vec3) -> Rgb {
+fn color(ground: Ground, season: Season, snow_cover: f32, p: Vec3, n: Vec3) -> Rgb {
     let flat = Vec3::new(p.x, 0.0, p.z);
     let n1 = fbm3(flat * 0.11 + Vec3::splat(5.0), 4);
     let n2 = fbm3(flat * 0.6, 3);
@@ -455,9 +455,11 @@ fn color(ground: Ground, season: Season, p: Vec3, n: Vec3) -> Rgb {
         }
         let [rock, _] = Ground::Rock.tones();
         c = lerp_rgb(c, rock, smooth(0.86, 0.72, n.y) * 0.9);
-        if season == Season::Winter {
+        if snow_cover > 0.0 {
             let [snow, blue] = Ground::Snow.tones();
-            let cover = smooth(0.68, 0.86, n.y) * smooth(0.20, 0.40, n2 + 0.10) * smooth(-0.1, 0.5, p.y);
+            // The less there is, the more it keeps to patches.
+            let bare = 0.45 * (1.0 - snow_cover);
+            let cover = smooth(0.68, 0.86, n.y) * smooth(0.20 + bare, 0.40 + bare, n2 + 0.10) * (snow_cover * 3.0).min(1.0) * smooth(-0.1, 0.5, p.y);
             c = lerp_rgb(c, lerp_rgb(snow, blue, smooth(0.45, 0.68, n1) * 0.6), cover * 0.94);
         }
     }
@@ -480,7 +482,7 @@ mod tests {
         for size in [Size::Small, Size::Large] {
             let land = Land::new(size, Shape::Mountains, Ground::Grass, 3);
             land.publish_all();
-            let mesh = land.mesh(0, Season::Summer, true);
+            let mesh = land.mesh(0, Season::Summer, 0.0, true);
             assert_eq!(mesh.chunks.len(), CHUNKS * CHUNKS);
             for t in mesh.indices.chunks_exact(3).step_by(37) {
                 let c = t.iter().map(|&i| Vec3::from(mesh.vertices[i as usize].position)).sum::<Vec3>() / 3.0;

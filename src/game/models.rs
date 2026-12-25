@@ -6,6 +6,7 @@ mod beasts;
 pub mod bigcity;
 pub mod city_meshes;
 mod carbine;
+mod firearms;
 pub mod catalog;
 pub mod chassis;
 pub mod fleet;
@@ -349,6 +350,21 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::MediumLink as usize => sherman::track_link(),
         i if i == MeshId::MediumWheel as usize => sherman::wheel(),
         i if i == MeshId::MediumSprocket as usize => sherman::drive_wheel(),
+        i if i == MeshId::SmokeGrenade as usize => arms::smoke_grenade(),
+        i if i == MeshId::StunGrenade as usize => arms::stun_grenade(),
+        i if i == MeshId::WeaponPistolFine as usize => firearms::pistol(),
+        i if i == MeshId::WeaponSmgFine as usize => firearms::smg(),
+        i if i == MeshId::WeaponRifleFine as usize => firearms::rifle(),
+        i if i == MeshId::WeaponM249Fine as usize => firearms::machine_gun(),
+        i if i == MeshId::MagPistol as usize => firearms::mag_pistol(),
+        i if i == MeshId::MagSmg as usize => firearms::mag_smg(),
+        i if i == MeshId::MagRifle as usize => firearms::mag_rifle(),
+        i if i == MeshId::MagBelt as usize => firearms::mag_belt(),
+        i if i == MeshId::MagShells as usize => firearms::mag_shells(),
+        i if i == MeshId::MagGrenades as usize => firearms::mag_grenades(),
+        i if i == MeshId::MagClip as usize => firearms::mag_clip(),
+        i if i == MeshId::MagCell as usize => firearms::mag_cell(),
+        i if i == MeshId::MagTank as usize => firearms::mag_tank(),
         i if i == MeshId::WheelCar as usize => chassis::car(),
         i if i == MeshId::WheelTruck as usize => chassis::truck(),
         i if i == MeshId::WheelTwin as usize => chassis::twin(),
@@ -391,7 +407,10 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::RoomStone as usize => rooms::cube(rooms::Stuff::Stone),
         i if i == MeshId::RoomCloth as usize => rooms::cube(rooms::Stuff::Cloth),
         i if i == MeshId::Bulldozer as usize => town::bulldozer(),
-        i if i == MeshId::TerrainTown as usize => town::ground(&crate::game::world::town::LOTS.map(|(a, b)| (a.into(), b.into()))),
+        i if i == MeshId::TerrainTown as usize => town::ground(&town::ROADS, false, &crate::game::world::town::LOTS.map(|(a, b)| (a.into(), b.into()))),
+        i if i == MeshId::TerrainSiege as usize => town::ground(&town::SIEGE_ROADS, true, &crate::game::world::siege::LOTS.map(|(a, b)| (a.into(), b.into()))),
+        i if i == MeshId::SwatTruck as usize => fleet::swat(true),
+        i if i == MeshId::SwatBody as usize => fleet::swat(false),
         i if i == MeshId::WeaponGatling as usize => heavy::gatling(),
         i if i == MeshId::GatlingBarrels as usize => heavy::gatling_barrels(),
         i if i == MeshId::WeaponPlasma as usize => heavy::plasma(),
@@ -531,7 +550,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature
-    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
+    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
@@ -540,7 +559,7 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)
     };
-    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth, Puddle, PuddleGlow]);
+    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, TerrainSiege, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils, HexComb, HiveTower, HiveMound, RibArch, SporePod, Crawler, Asteroid]),

@@ -10,9 +10,12 @@ struct CreatureInstance {
 fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     let part = i32(round(vert.normal.w * 127.0));
     let phase = inst.anim_params.y;
-    let death_t = fract(inst.anim_params.z * 0.5) * 2.0;
+    let packed = inst.anim_params.z;
+    // Under zero, a pose of combat of somebody alive in 0..-4, and over it, by eights, the same state.
+    let posed = packed < 0.0;
+    let state = i32(select(floor(packed * 0.5), floor(-packed / 8.0), posed));
+    let death_t = select(fract(packed * 0.5) * 2.0, packed + 8.0 * floor(-packed / 8.0), posed);
     // Crawl in 0..7 and, over it, the limbs that are gone: ids of flesh.rs.
-    let state = i32(floor(inst.anim_params.z * 0.5));
     let crawl = f32(state & 7) / 7.0;
     let lost = state >> 3u;
     let alive = select(1.0, 0.0, death_t > 0.001);
@@ -64,6 +67,15 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     if (death_t > 0.001) {
         q = turn(q, vec3<f32>(0.0, 0.12, 0.0), death_t * 1.48 * (1.0 - crawl));
         q.p.y = q.p.y - death_t * 0.05 * (1.0 - crawl);
+    } else if (death_t < -0.01) {
+        if (death_t > -3.05) {
+            // Vault/climb crouch tuck.
+            q.p.y = q.p.y * 0.82;
+            q = turn(q, hip, 0.25);
+        } else {
+            // Lateral dodge bank.
+            q.p.x = q.p.x + (q.p.y - 0.5) * 0.25;
+        }
     }
     return q;
 }

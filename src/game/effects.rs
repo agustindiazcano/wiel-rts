@@ -9,6 +9,7 @@ use crate::game::models::{terrain_ceiling, terrain_height};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
+use crate::game::items::ItemKind;
 use crate::game::allies::{AllyManager, Vital};
 use crate::game::player::Player;
 use crate::game::zombie::ZombieManager;
@@ -44,6 +45,11 @@ pub struct Effects {
     pub tracers: Vec<Tracer>,
     pub particles: Vec<Particle>,
     pub damage_vignette: f32,
+    /// Seconds of sight that a flash took from the player.
+    pub dazzle: f32,
+    /// World XZ direction from the player toward the latest incoming hit, and its fade timer (0..1).
+    pub damage_dir: Vec2,
+    pub damage_dir_timer: f32,
     pub hit_marker: f32,
     pub kill_marker: f32,
     pub head_marker: f32,
@@ -68,6 +74,9 @@ impl Effects {
             tracers: Vec::with_capacity(Self::MAX_TRACERS),
             particles: Vec::with_capacity(Self::MAX_PARTICLES),
             damage_vignette: 0.0,
+            dazzle: 0.0,
+            damage_dir: Vec2::ZERO,
+            damage_dir_timer: 0.0,
             hit_marker: 0.0,
             kill_marker: 0.0,
             head_marker: 0.0,
@@ -80,6 +89,9 @@ impl Effects {
         self.tracers.clear();
         self.particles.clear();
         self.damage_vignette = 0.0;
+        self.dazzle = 0.0;
+        self.damage_dir = Vec2::ZERO;
+        self.damage_dir_timer = 0.0;
         self.hit_marker = 0.0;
         self.kill_marker = 0.0;
         self.head_marker = 0.0;
@@ -87,6 +99,31 @@ impl Effects {
 
     pub fn trigger_damage(&mut self, strength: f32) {
         self.damage_vignette = (self.damage_vignette + strength).min(1.0);
+    }
+
+    pub fn trigger_damage_from(&mut self, strength: f32, toward_source_xz: Vec2) {
+        self.trigger_damage(strength);
+        if toward_source_xz.length_squared() > 1e-4 {
+            self.damage_dir = toward_source_xz.normalize();
+            self.damage_dir_timer = 1.0;
+        }
+    }
+
+    /// Ejects a small spinning brass casing particle to the right of the weapon.
+    pub fn spawn_shell_casing(&mut self, origin: Vec3, right: Vec3) {
+        let mut rng = rand::thread_rng();
+        let vel = right * rng.gen_range(1.6..3.0)
+            + Vec3::new(rng.gen_range(-0.4..0.4), rng.gen_range(1.2..2.2), rng.gen_range(-0.4..0.4));
+        self.push_particle(Particle {
+            pos: origin,
+            vel,
+            size: 0.028,
+            life: 0.75,
+            max_life: 0.75,
+            color: [0.92, 0.74, 0.28, 1.0],
+            gravity: 14.5,
+            bounce: 0.42,
+        });
     }
 
     pub fn trigger_hit_marker(&mut self, killed: bool, head: bool) {
@@ -414,6 +451,8 @@ impl Effects {
         let ceiling = terrain_ceiling();
         self.blast.1 = (self.blast.1 - dt * 3.2).max(0.0);
         self.damage_vignette = (self.damage_vignette - dt * 1.9).max(0.0);
+        self.dazzle = (self.dazzle - dt).max(0.0);
+        self.damage_dir_timer = (self.damage_dir_timer - dt * 1.4).max(0.0);
         self.hit_marker = (self.hit_marker - dt * 7.0).max(0.0);
         self.kill_marker = (self.kill_marker - dt * 4.5).max(0.0);
         self.head_marker = (self.head_marker - dt * 1.8).max(0.0);
@@ -620,6 +659,23 @@ impl Effects {
             hp_col,
         );
 
+        // Armor bar (steel blue, right above HP bar when equipped)
+        if let Some((armor_kind, armor_dur)) = player.inventory.loadout.armor {
+            let armor_ratio = player.inventory.loadout.armor_ratio();
+            let arm_y = panel_y - 0.010;
+            renderer.submit_hud_rect(panel_x, arm_y, bar_w, 0.008, [0.06, 0.10, 0.16, 0.88]);
+            renderer.submit_hud_rect(panel_x + 0.0015, arm_y + 0.0015, (bar_w - 0.003) * armor_ratio, 0.005, [0.34, 0.72, 0.98, 0.96]);
+            let mut atxt = StackText::<32>::new();
+            let _ = write!(atxt, "{} {:.0}", armor_kind.name(), armor_dur);
+            draw_text(renderer, atxt.as_str(), panel_x, arm_y - 0.015, 0.0046, 0.012, [0.55, 0.84, 1.0, 0.95]);
+        }
+        // Active tool badge when a tool is held
+        if let Some(tool) = player.inventory.loadout.active_tool {
+            let mut ttxt = StackText::<32>::new();
+            let _ = write!(ttxt, "TOOL: {} (LMB/E)", tool.short());
+            draw_text(renderer, ttxt.as_str(), panel_x, panel_y - 0.032, 0.0050, 0.013, [0.36, 0.88, 0.98, 0.96]);
+        }
+
         // Stamina bar (cyan)
         let stam_y = panel_y + 0.030;
         let stam_ratio = (player.breath.left / player.max_stamina).clamp(0.0, 1.0);
@@ -705,7 +761,7 @@ impl Effects {
             let text_y = panel_y + 0.094;
             let stats = player.inventory.active_stats();
 
-            let mut line = StackText::<48>::new();
+                let mut line = StackText::<64>::new();
             if player.is_reloading() {
                 let _ = write!(line, "{}  RELOADING", stats.name);
                 draw_text(
@@ -718,11 +774,14 @@ impl Effects {
                     [0.98, 0.80, 0.28, 0.96],
                 );
             } else {
-                let _ = write!(line, "{}  {}/{}", stats.name, player.ammo, player.max_ammo);
+                let _ = write!(line, "{} [{}]  {}/{}", stats.name, player.fire_mode.label(), player.ammo, player.max_ammo);
                 let _ = match player.inventory.mags() {
                     0 => write!(line, "  NO MAGS"),
-                    n => write!(line, "  +{n} MAGS"),
+                    n => write!(line, "  +{n}"),
                 };
+                if player.holding_breath {
+                    let _ = write!(line, "  STEADY");
+                }
                 draw_text(
                     renderer,
                     line.as_str(),
@@ -763,7 +822,12 @@ impl Effects {
             );
 
             let mut squad_line = StackText::<48>::new();
-            let _ = write!(squad_line, "SQUAD: {}   GRENADES: {}", allies.count(), player.inventory.grenades());
+            let ready = match player.ready {
+                ItemKind::Smoke => "SMOKE",
+                ItemKind::Stun => "STUN",
+                _ => "GRENADES",
+            };
+            let _ = write!(squad_line, "SQUAD: {}   {ready}: {}", allies.count(), player.inventory.pack.count(player.ready));
             draw_text(
                 renderer,
                 squad_line.as_str(),
@@ -774,16 +838,80 @@ impl Effects {
                 [0.56, 0.92, 0.56, 0.95],
             );
 
+            // Command view RTS squad roster strip (bottom, above key hints)
+            if camera.is_command() && !allies.allies.is_empty() {
+                let shown = allies.allies.len().min(12);
+                let card_w = 0.068;
+                let gap = 0.005;
+                let total_w = shown as f32 * card_w + (shown.saturating_sub(1)) as f32 * gap;
+                let start_x = 0.5 - total_w * 0.5;
+                let card_y = 0.885;
+                let card_h = 0.056;
+                let ch = 0.0095;
+                let cw = (ch * 5.2 / 7.0) / aspect;
+                for (k, a) in allies.allies.iter().take(shown).enumerate() {
+                    let x = start_x + k as f32 * (card_w + gap);
+                    let bg = if a.selected {
+                        [0.10, 0.26, 0.14, 0.84]
+                    } else if !a.is_up() {
+                        [0.32, 0.08, 0.08, 0.84]
+                    } else {
+                        [0.05, 0.06, 0.05, 0.72]
+                    };
+                    renderer.submit_hud_rect(x, card_y, card_w, card_h, bg);
+                    if a.selected {
+                        renderer.submit_hud_rect(x, card_y, card_w, 0.0025, [0.35, 1.0, 0.45, 0.95]);
+                    }
+                    let role = match a.role {
+                        crate::game::allies::Role::Rifleman => "RFL",
+                        crate::game::allies::Role::Smg => "SMG",
+                        crate::game::allies::Role::Gunner => "MG",
+                        crate::game::allies::Role::Medic => "MED",
+                    };
+                    let state = if !a.is_up() {
+                        "DWN"
+                    } else if a.reload > 0.0 {
+                        "RLD"
+                    } else if a.sights > 0.5 {
+                        "AIM"
+                    } else if a.brain.goal == crate::game::squad::Goal::Cover {
+                        "COV"
+                    } else {
+                        "HIP"
+                    };
+                    let mut tag = StackText::<16>::new();
+                    let _ = write!(tag, "{role} {state}");
+                    draw_text(renderer, tag.as_str(), x + 0.003, card_y + 0.006, cw, ch, [0.92, 0.95, 0.88, 0.95]);
+                    let mut sub = StackText::<16>::new();
+                    let _ = write!(sub, "{} {}", a.fire_posture.label().get(..3).unwrap_or("AUT"), a.roe.label().get(..3).unwrap_or("FRE"));
+                    draw_text(renderer, sub.as_str(), x + 0.003, card_y + 0.022, cw * 0.88, ch * 0.88, [0.68, 0.84, 0.78, 0.9]);
+                    let hp = (a.hp / a.max_hp.max(1.0)).clamp(0.0, 1.0);
+                    renderer.submit_hud_rect(x + 0.003, card_y + card_h - 0.011, card_w - 0.006, 0.006, [0.10, 0.10, 0.10, 0.85]);
+                    renderer.submit_hud_rect(
+                        x + 0.003,
+                        card_y + card_h - 0.011,
+                        (card_w - 0.006) * hp,
+                        0.006,
+                        if !a.is_up() { [0.98, 0.45, 0.15, 0.95] } else if hp > 0.5 { [0.28, 0.86, 0.38, 0.95] } else { [0.95, 0.72, 0.18, 0.95] },
+                    );
+                }
+            }
+
             // Bottom-center subtle key hint strip
             let hint_h = 0.0125;
             let hint_w = (hint_h * 5.2 / 7.0) / aspect;
-            let strip_w = 0.80;
+            let strip_w = 0.86;
             let strip_x = 0.5 - strip_w * 0.5;
             let strip_y = 0.950;
             renderer.submit_hud_rect(strip_x, strip_y, strip_w, 0.028, [0.04, 0.05, 0.04, 0.44]);
+            let hint_text = if camera.is_command() {
+                "V: EXIT CMD   LMB: SELECT   RMB: MOVE/FOCUS   SHIFT+RMB: WAYPOINT   ALT+RMB: ATK-MOVE   CTRL+1-5: GROUPS   T: AIM/HIP   R: ROE   X/Z: STANCE"
+            } else {
+                "C: FPS/3RD   V: COMMAND   B: SHOP   1-0: GUNS   .: FIRE MODE   F: MELEE   G: GRENADE   I: INV   X/Z: STANCE   U: STEALTH   ESC: MENU"
+            };
             draw_text_centered(
                 renderer,
-                "C: FPS/3RD   V: COMMAND   B: SHOP   1-0: GUNS   F: MELEE   G: GRENADE   I: INVENTORY   X: CROUCH   Z: PRONE   U: STEALTH   ESC: MENU",
+                hint_text,
                 0.5,
                 strip_y + 0.008,
                 hint_w,
@@ -847,6 +975,9 @@ impl Effects {
         } else {
             0.0
         };
+        if self.dazzle > 0.0 {
+            renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [1.0, 1.0, 0.97, (self.dazzle / 1.2).min(1.0)]);
+        }
         let vig = self.damage_vignette.max(low_hp_pulse);
         if vig > 0.01 {
             let thick = 0.045 + vig * 0.085;
@@ -862,6 +993,21 @@ impl Effects {
                 1.0 - thick * 2.0,
                 col,
             );
+        }
+
+        // 4b. Directional damage arc around center showing where the last hit came from
+        if self.damage_dir_timer > 0.02 && player.alive {
+            let cam_fwd = camera.forward_xz().normalize_or(Vec2::Y);
+            let cam_right = camera.right_xz().normalize_or(Vec2::X);
+            let local_x = self.damage_dir.dot(cam_right);
+            let local_y = self.damage_dir.dot(cam_fwd);
+            let angle = local_x.atan2(local_y);
+            let r = 0.095;
+            let cx = 0.5 + angle.sin() * r / aspect;
+            let cy = 0.5 - angle.cos() * r;
+            let a = (self.damage_dir_timer * 0.85).clamp(0.0, 0.85);
+            let sz = 0.018;
+            renderer.submit_hud_rect(cx - sz * 0.5 / aspect, cy - sz * 0.5, sz / aspect, sz, [1.0, 0.16, 0.12, a]);
         }
 
         // 5. Game Over dark overlay + subtle red center stripe
@@ -880,15 +1026,7 @@ impl Effects {
                     (mouse_pos.y / screen_h.max(1.0)).clamp(0.0, 1.0),
                 )
             };
-            let spread = 0.0075
-                + player.recoil * 0.016
-                + if player.is_sprinting {
-                    0.006
-                } else if player.is_moving {
-                    0.0025
-                } else {
-                    0.0
-                };
+            let spread = (0.005 + player.last_spread * 0.48).clamp(0.004, 0.065);
             let len_y = 0.011;
             let len_x = len_y / aspect;
             let gap_x = spread / aspect;

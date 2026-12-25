@@ -43,6 +43,9 @@ commands (one per line, '#' comments):
   lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | info   labs
   lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
   town                         TOWN: list of buildings and how many insides are drawn
+  stack [DOOR] | breach | entry       lines the squad up at a door (the closest one), sends it in, reports
+  siege                        HOSPITAL SIEGE: gunmen left; `seek S` jumps within its cinematic
+  tilt AMOUNT|off              leans the player, from -1 to 1
   garrison BUILDING FLOOR [windows]   TOWN: sends the selected soldiers there; the roof is one floor more
   storey N|all                 TOWN: last floor shown in the command view
   sites [N]                    BIG CITY: the closest buildings, what is open and where the squad is
@@ -76,8 +79,10 @@ commands (one per line, '#' comments):
   god on|off                   ignore player damage
   hud on|off                   show or hide the HUD (clean captures)
   volume 0-100                 sound level (0 = mute)
+  music 0-100                  music volume, independent of the master level
+  cue NAME                     audition an effect or clip by its exported name
   soundcheck                   output level and mixing cost since the last call
-  dumpsounds DIR               write every synthesized sound as WAV
+  dumpsounds DIR               export effects, radio and ambience as WAV
   freeze on|off                pause simulation (rendering continues)
   timescale F                  simulation speed multiplier
   fixeddt SECONDS|off          fixed simulation step (deterministic runs)
@@ -103,6 +108,7 @@ commands (one per line, '#' comments):
   tpose on|off                 show the player unarmed in T-pose
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
+  tilt AMOUNT|off               leans the player: 1 right, -1 left
   stealth on|off | cones on|off   go unseen; show what the player and the selected soldiers see
   senses info|reset | senses sight|angle|hearing|memory|reaction PERCENT   what the hostiles perceive, 25 to 200 (hearing from 0)
   infection on|off|info | infect PERCENT [N]   what bites leave behind; gives that load to the player or to ally N
@@ -110,7 +116,7 @@ commands (one per line, '#' comments):
   tactics                      what every soldier is doing, who found them, and the radio
   soldiers N DIST              N riflemen of the enemy in front of the player
   bag on|off|info | bag at left|right N   inventory screen; puts the mouse over item N of a grid
-  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage defibrillator adrenaline ration tin water bread apple bananas grenade can c4 firebomb gasbomb claymore sentry, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
+  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage defibrillator adrenaline ration tin water bread apple bananas grenade smoke stun can c4 firebomb gasbomb claymore sentry, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
   traffic N|off | crowd N|off  cars and people of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
@@ -462,6 +468,8 @@ impl DebugConsole {
                 Some("bigcity") => game.switch_map(MapId::BigCity),
                 Some("emptycity") => game.switch_map(MapId::EmptyCity),
                 Some("town") => game.switch_map(MapId::Town),
+                Some("siege" | "hospital") => game.switch_map(MapId::Siege),
+                Some("station" | "testbase") => game.switch_map(MapId::StationTest),
                 Some("desert" | "redmesa") => game.switch_map(MapId::Desert),
                 Some("terraformation" | "planet") => game.switch_map(MapId::Terraformation),
                 Some("chimera") => game.switch_map(MapId::Chimera),
@@ -471,7 +479,7 @@ impl DebugConsole {
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|chimera|lab|waterlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|desert|terraformation|hiveworld|chimera|lab|waterlab"),
             },
             "assist" if !cfg!(feature = "cpu-assist") => println!("[console] requires a CPU Assist build"),
             "assist" => match parts.get(1).copied() {
@@ -484,6 +492,11 @@ impl DebugConsole {
                 Some("toaster") => game.menu.graphics_mode = GraphicsMode::Toaster,
                 Some("photoreal") => game.menu.graphics_mode = GraphicsMode::Photoreal,
                 _ => println!("[console] usage: gfx toaster|photoreal"),
+            },
+            "textures" => match parts.get(1).copied() {
+                Some("default" | "off" | "procedural") => game.menu.hd_textures = false,
+                Some("hd" | "on") => game.menu.hd_textures = true,
+                _ => println!("[console] usage: textures default|hd"),
             },
             "tod" => match parts.get(1).copied() {
                 Some("day") => game.menu.time_of_day = TimeOfDay::Day,
@@ -569,6 +582,8 @@ impl DebugConsole {
             "skip" => game.skip_cinematic(),
             // Any moment of the assault on the island
             "seek" if game.dday.on => game.seek_landing(num(1).unwrap_or(0.0)),
+            "seek" if game.siege.on => game.seek_siege(num(1).unwrap_or(0.0)),
+            "siege" => game.report_siege(),
             "seek" => game.assault.seek(num(1).unwrap_or(0.0), &mut game.flak),
             "barrage" => {
                 if let Some(at) = game.dday.nearest_target(game.player.position) {
@@ -603,6 +618,12 @@ impl DebugConsole {
                 game.menu.volume = (v / 10.0).round() as u8;
                 game.menu.muted = v <= 0.0;
             }
+            "music" => game.sound.music = num(1).unwrap_or(32.0).clamp(0.0, 100.0) / 100.0,
+            "cue" => {
+                if !game.sound.cue(parts.get(1).copied().unwrap_or("")) {
+                    println!("[console] unknown sound. Use an exported effect or clip name without .wav");
+                }
+            }
             "soundcheck" => {
                 let (peak, load) = game.sound.audio.meter();
                 println!("[console] sound peak={peak:.3} mix_load={:.2}%", load * 100.0);
@@ -614,9 +635,11 @@ impl DebugConsole {
                 };
                 let bank = bank::build();
                 let shots = bank.shots.iter().zip(Sfx::ALL).map(|(v, s)| (format!("{s:?}"), v));
+                let radio = bank.shots.iter().skip(Sfx::ALL.len()).zip(bank::RADIO).map(|(v, (say, _))| (format!("Radio{say:?}"), v));
+                let clips = bank.shots.iter().skip(bank::PEOPLE).zip(bank::CLIPS).map(|(v, (name, _))| (name.to_string(), v));
                 let loops = bank.loops.iter().zip(Loop::ALL).map(|(v, l)| (format!("Loop{l:?}"), v));
                 let result = std::fs::create_dir_all(dir)
-                    .and_then(|_| shots.chain(loops).try_for_each(|(name, v)| write_wav(&dir.join(name + ".wav"), v)));
+                    .and_then(|_| shots.chain(radio).chain(clips).chain(loops).try_for_each(|(name, v)| write_wav(&dir.join(name + ".wav"), v)));
                 match result {
                     Ok(()) => println!("[console] sounds written to {}", dir.display()),
                     Err(e) => println!("[console] cannot write sounds: {e}"),
@@ -819,6 +842,19 @@ impl DebugConsole {
                 }
             }
             "zoom" => game.player.far_zoom = num(1) == Some(2.0),
+            // Leans the player to a side, whatever they do
+            // stack [DOOR], breach and entry: the team at a door
+            "stack" => {
+                let near = num(1).map(|k| k as usize).or_else(|| {
+                    let at = game.player.world_pos();
+                    let doors = game.world.town.as_ref()?.doors.iter().enumerate().filter(|(_, d)| (d.at.y - at.y).abs() < 1.6);
+                    doors.min_by(|a, b| a.1.at.distance(at).total_cmp(&b.1.at.distance(at))).map(|d| d.0)
+                });
+                println!("[console] stack: {} soldiers", near.map_or(0, |k| game.stack_up(k)));
+            }
+            "breach" => println!("[console] breach: {}", game.breach()),
+            "entry" => game.report_entry(),
+            "tilt" => game.player.posed = num(1),
             "stance" => {
                 game.player.stance = match parts.get(1).copied() {
                     Some("crouch") => Stance::Crouched,
@@ -1170,29 +1206,34 @@ fn editor_command(parts: &[&str], game: &mut Game) {
             None => println!("[console] unknown model"),
         },
         ("select", Some(i), _) => {
-            editor.commit(world);
-            editor.selected = Some(i as usize).filter(|&i| i < world.props.len() && !world.locked(i));
-            println!("[console] selected={:?}", editor.selected);
+            editor.select(world, i as usize);
+            println!("[console] selected={:?}", editor.selected());
         }
         ("move", Some(x), Some(z)) => {
-            editor.change(world, |p| p.slide(Vec2::new(x, z)));
+            editor.change(world, |_, p| p.slide(Vec2::new(x, z)));
             editor.commit(world);
         }
         ("turn", Some(a), _) => {
-            editor.change(world, |p| p.turn(a));
+            editor.turn(world, a);
             editor.commit(world);
         }
         ("scale", Some(k), _) => {
-            editor.change(world, |p| {
+            editor.change(world, |_, p| {
                 p.resize(k);
             });
             editor.commit(world);
         }
+        ("press", ..) => {
+            let label = parts[1..].join(" ").to_uppercase();
+            if !editor.press(world, &label) {
+                println!("[console] no button '{label}' that can be pressed here");
+            }
+        }
         ("info", ..) => {
-            let at = editor.selected.map(|i| (i, world.props[i].mesh, world.props[i].transform.position));
+            let at = editor.selected().map(|i| (i, world.props[i].mesh, world.props[i].transform.position));
             println!("[console] editor props={} generated={} dirty={} selected={at:?}", world.props.len(), world.generated, editor.dirty);
         }
-        _ => println!("[console] usage: editor on|off|undo|redo|save|delete|copy|info|add NAME X Z|select N|move X Z|turn R|scale K"),
+        _ => println!("[console] usage: editor on|off|undo|redo|save|delete|copy|info|press LABEL|add NAME X Z|select N|move X Z|turn R|scale K"),
     }
 }
 
@@ -1221,6 +1262,17 @@ fn item_kind(name: &str) -> Option<ItemKind> {
         "apple" => ItemKind::Food(Food::Apple),
         "bananas" => ItemKind::Food(Food::Bananas),
         "grenade" => ItemKind::Grenade,
+        "smoke" => ItemKind::Smoke,
+        "stun" => ItemKind::Stun,
+        "flash" | "flashbang" => ItemKind::Flashbang,
+        "breach" => ItemKind::BreachCharge,
+        "vest" | "armor" => ItemKind::Armor(crate::game::items::ArmorKind::LightVest),
+        "plate" => ItemKind::Armor(crate::game::items::ArmorKind::TacticalPlate),
+        "exo" => ItemKind::Armor(crate::game::items::ArmorKind::ExoRig),
+        "welder" => ItemKind::Welder,
+        "repair" | "repairkit" => ItemKind::RepairKit,
+        "hammer" => ItemKind::Hammer,
+        "planks" => ItemKind::Planks,
         "can" => ItemKind::JerryCan,
         _ if gadget(name).is_some() => ItemKind::Gadget(gadget(name)?),
         _ => match (name.strip_prefix("gun"), name.strip_prefix("mag")) {
@@ -1233,7 +1285,7 @@ fn item_kind(name: &str) -> Option<ItemKind> {
 
 /// Maps made in the editor: `make` creates one, and changes its ground, settings and units.
 fn make_command(parts: &[&str], game: &mut Game) {
-    use crate::game::custom::{kind_named, Ground, Recipe, Shape, Size};
+    use crate::game::custom::{dials::PRESETS, kind_named, plain, Ground, Recipe, Shape, Size, BRIEF, NAME};
     use crate::game::editor::tools::Tool;
     let num = |i: usize| parts.get(i).and_then(|s| s.parse::<f32>().ok()).filter(|v| v.is_finite());
     let word = |i: usize| parts.get(i).copied().unwrap_or("");
@@ -1268,17 +1320,26 @@ fn make_command(parts: &[&str], game: &mut Game) {
         "rough" => Some(Tool::Rough),
         "lake" => Some(Tool::Lake),
         "river" => Some(Tool::River),
-        "dry" => Some(Tool::Dry),
+        "dry" => Some(if word(1) == "all" { Tool::DryAll } else { Tool::Dry }),
+        "road" => Ground::named(word(1)).map(Tool::Road),
         "sea" => Some(Tool::Sea),
         "water" => Some(if word(1) == "down" { Tool::WaterDown } else { Tool::WaterUp }),
         "paint" => Ground::named(word(1)).map(Tool::Paint),
         _ => None,
     };
     // `paint` has the texture before the place
-    let at = if matches!(tool, Some(Tool::Paint(_))) { 2 } else { 1 };
+    let at = if matches!(tool, Some(Tool::Paint(_) | Tool::Road(_))) { 2 } else { 1 };
     match (tool, num(at), num(at + 1)) {
         (Some(t), ..) if t.at_once() => editor.stamp(world, t, Vec2::ZERO),
         (Some(t @ Tool::Paint(_)), None, _) => editor.stamp(world, t, Vec2::ZERO),
+        // SURFACE X Z X2 Z2 [WIDTH]
+        (Some(t @ Tool::Road(_)), Some(x), Some(z)) => {
+            let to = num(4).zip(num(5)).map_or(Vec2::new(x, z), |(x, z)| Vec2::new(x, z));
+            let was = std::mem::replace(&mut editor.radius, (num(6).unwrap_or(8.0) * 0.5).clamp(1.5, 60.0));
+            editor.pave(world, t, Vec2::new(x, z), to);
+            editor.end_stroke(world);
+            editor.radius = was;
+        }
         (Some(Tool::Sea), Some(x), Some(z)) => editor.stamp(world, Tool::Sea, Vec2::new(x, z)),
         // X Z RADIUS SECONDS [X2 Z2]: holds the brush there, or drags it to the second point
         (Some(t), Some(x), Some(z)) => {
@@ -1297,18 +1358,30 @@ fn make_command(parts: &[&str], game: &mut Game) {
             ("set", ..) => {
                 let mut known = false;
                 editor.plan(world, |p| known = p.put_named(word(1), word(2)));
-                editor.commit_plan(world);
+                editor.commit(world);
                 if !known {
                     println!("[console] unknown setting or value");
                 }
             }
+            ("name" | "brief", ..) => {
+                let text = parts[1..].join(" ");
+                editor.plan(world, |p| if word(0) == "name" { p.name = plain(&text, NAME) } else { p.brief = plain(&text, BRIEF) });
+                editor.commit(world);
+            }
+            ("preset", ..) => match PRESETS.iter().position(|p| p.0.eq_ignore_ascii_case(word(1))) {
+                Some(k) => {
+                    editor.plan(world, |p| p.weather_preset(k));
+                    editor.commit(world);
+                }
+                None => println!("[console] unknown weather"),
+            },
             ("unit", Some(x), Some(z)) => match kind_named(word(1)) {
                 Some(kind) => {
                     editor.place(world, kind, Vec2::new(x, z), num(4).unwrap_or(0.0));
                 }
                 None => println!("[console] unknown unit"),
             },
-            _ => println!("[console] usage: make new N SIZE TERRAIN GROUND [SEED]|info|raise|lower|smooth|level|rough|lake|river|dry X Z [RADIUS SECONDS X2 Z2]|sea X Z|water up|down|paint GROUND [X Z ...]|set NAME VALUE|unit NAME X Z [YAW]"),
+            _ => println!("[console] usage: make new N SIZE TERRAIN GROUND [SEED]|info|raise|lower|smooth|level|rough|lake|river|dry X Z [RADIUS SECONDS X2 Z2]|sea X Z|water up|down|paint GROUND [X Z ...]|set NAME VALUE|unit NAME X Z [YAW]|road SURFACE X Z X2 Z2 [WIDTH]|dry all|preset WEATHER|name TEXT|brief TEXT"),
         },
     }
 }

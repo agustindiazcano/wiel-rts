@@ -18,7 +18,7 @@ use crate::game::ids::{MapId, MeshId};
 use crate::game::items::{Food, Item, ItemKind, Pack, Spot, CAN_FILLS, CAN_LITERS, CARRY, Gadget};
 use crate::game::models::terrain_height;
 use crate::game::sound::bank::Sfx;
-use crate::game::weapons::{Inventory, WeaponKind};
+use crate::game::weapons::{Detail, Inventory, WeaponKind};
 use crate::game::zombie::ZombieKind;
 use crate::game::Game;
 
@@ -67,11 +67,12 @@ pub struct Loot {
     scattered: bool,
     note: String,
     note_left: f32,
+    ai_scan: f32,
 }
 
 impl Default for Loot {
     fn default() -> Self {
-        Self { list: Vec::with_capacity(MOST), next: 0, scattered: false, note: String::with_capacity(64), note_left: 0.0 }
+        Self { list: Vec::with_capacity(MOST), next: 0, scattered: false, note: String::with_capacity(64), note_left: 0.0, ai_scan: 0.0 }
     }
 }
 
@@ -140,7 +141,7 @@ fn belongings(kind: ZombieKind, xeno: bool, arm: WeaponKind, ammo: u32, hint: We
         for _ in 0..rng.gen_range(1..=3) {
             pack.add(Item::new(ItemKind::mag_of(arm)));
         }
-        for (chance, extra) in [(0.35, ItemKind::Grenade), (0.45, ItemKind::Bandage), (0.30, ItemKind::Ration)] {
+        for (chance, extra) in [(0.35, ItemKind::Grenade), (0.15, if arm.is_1944() { ItemKind::Smoke } else { ItemKind::Stun }), (0.45, ItemKind::Bandage), (0.30, ItemKind::Ration)] {
             if rng.gen_bool(chance) {
                 pack.add(Item::new(extra));
             }
@@ -157,7 +158,8 @@ fn belongings(kind: ZombieKind, xeno: bool, arm: WeaponKind, ammo: u32, hint: We
             45..=64 => ItemKind::Bandage,
             65..=73 => ItemKind::Ration,
             74..=84 => ItemKind::Food(Food::ALL[rng.gen_range(0..Food::ALL.len())]),
-            85..=92 => ItemKind::Grenade,
+            85..=90 => ItemKind::Grenade,
+            91..=92 => ItemKind::Smoke,
             _ => ItemKind::Medkit,
         }));
     }
@@ -175,7 +177,7 @@ fn supplies(k: usize, of_1944: bool) -> [Option<ItemKind>; 4] {
         0 => [Some(JerryCan), None, None, None],
         1 => armed(arms[0]),
         2 => [Some(Medkit), Some(Bandage), Some(Food(F::Water)), None],
-        3 => [Some(Grenade), Some(Grenade), None, None],
+        3 => [Some(Grenade), Some(Grenade), Some(Smoke), Some(if of_1944 { Smoke } else { Stun })],
         4 => armed(arms[1]),
         5 => [Some(JerryCan), Some(Ration), Some(Food(F::Apple)), None],
         6 => [Some(Ration), Some(Bandage), Some(Adrenaline), Some(Food(F::Can))],
@@ -198,6 +200,11 @@ impl Game {
     pub(super) fn update_loot(&mut self, dt: f32) {
         let mut rng = rand::thread_rng();
         self.loot.note_left -= dt;
+        self.loot.ai_scan -= dt;
+        if self.loot.ai_scan <= 0.0 {
+            self.loot.ai_scan = 0.55;
+            crate::game::squad::arsenal::update_logistics(&mut self.allies.allies, &mut self.allies.squad, &mut self.loot);
+        }
         self.loot.list.retain(|s| !s.pack.is_empty());
         if !std::mem::replace(&mut self.loot.scattered, true) {
             self.scatter();
@@ -326,6 +333,7 @@ impl Game {
         match side {
             Side::Player => {
                 let p = &mut self.player;
+                p.inventory.loadout.clean(&p.inventory.pack);
                 if !p.inventory.is_owned(p.inventory.active) {
                     let any = |inv: &Inventory| WeaponKind::ALL.into_iter().find(|&w| inv.is_owned(w));
                     if let Some(w) = p.inventory.loaded_weapon().or_else(|| any(&p.inventory)) {
@@ -333,9 +341,13 @@ impl Game {
                     }
                 }
                 p.ammo = p.inventory.active_ammo();
-                p.burdened = p.inventory.pack.weight() > CARRY;
+                p.burdened = p.inventory.total_weight() > CARRY;
             }
-            Side::Ally(i) => self.allies.allies[i].repack(),
+            Side::Ally(i) => {
+                let a = &mut self.allies.allies[i];
+                a.kit.inventory.loadout.clean(&a.kit.inventory.pack);
+                a.repack();
+            }
             Side::Stash(_) => {}
         }
     }
@@ -434,10 +446,43 @@ impl Game {
                 self.sound.play(Sfx::Reload, self.feet_of(who).unwrap_or_default());
                 return Ok(());
             }
+            ItemKind::Armor(_) => {
+                let ok = match who {
+                    Side::Player => self.player.inventory.equip_armor_from_pack(k),
+                    Side::Ally(i) => self.allies.allies[i].kit.inventory.equip_armor_from_pack(k),
+                    Side::Stash(_) => return Err("PICK IT UP FIRST"),
+                };
+                if !ok {
+                    return Err("CANNOT EQUIP ARMOR");
+                }
+                self.settle(who);
+                self.sound.click();
+                return Ok(());
+            }
+            ItemKind::Welder | ItemKind::RepairKit | ItemKind::Hammer => {
+                let tool = item.kind.tool_kind().unwrap();
+                match who {
+                    Side::Player => {
+                        self.player.inventory.equip_tool(tool);
+                    }
+                    Side::Ally(i) => {
+                        self.allies.allies[i].kit.inventory.equip_tool(tool);
+                    }
+                    Side::Stash(_) => return Err("PICK IT UP FIRST"),
+                }
+                self.sound.click();
+                return Ok(());
+            }
+            ItemKind::Planks => return Err("USE WITH HAMMER AT A WINDOW OR WOOD DOOR"),
             ItemKind::JerryCan => return self.refuel(who, k),
             ItemKind::Gadget(g) => return self.plant_from(who, k, g),
             ItemKind::Mag(_) => return Err("RELOAD TO USE IT"),
-            ItemKind::Grenade => return Err("G THROWS IT"),
+            ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun | ItemKind::Flashbang | ItemKind::BreachCharge if who == Side::Player => {
+                self.player.ready = item.kind;
+                self.sound.play(Sfx::Click, self.feet_of(who).unwrap_or_default());
+                return Ok(());
+            }
+            ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun | ItemKind::Flashbang | ItemKind::BreachCharge => return Err("ONLY THE ONE YOU CONTROL CAN THROW THAT"),
             ItemKind::Defibrillator => return Err("HOLD H BY SOMEBODY WITHOUT PULSE"),
             _ => {}
         }
@@ -525,6 +570,7 @@ impl Game {
                 continue;
             }
             let base = Mat4::from_translation(s.pos) * Mat4::from_rotation_y(s.yaw);
+            let detail = Detail::of(renderer);
             let mut submit = |mesh: MeshId, local: Mat4, tint: [f32; 4]| renderer.submit(mesh, InstanceRaw::new(base * local, tint), s.pos, 1.2);
             let (mut small, mut cans) = (0, 0);
             if s.body {
@@ -537,7 +583,7 @@ impl Game {
                         // On its side
                         let at = Vec3::new(guns as f32 * 0.24 - 0.12, 0.035, 0.45 - guns as f32 * 0.2);
                         guns += 1;
-                        submit(w.mesh(), Mat4::from_translation(at) * Mat4::from_rotation_y(guns as f32 * 0.5) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2), [1.0; 4]);
+                        submit(detail.pick(w.mesh()), Mat4::from_translation(at) * Mat4::from_rotation_y(guns as f32 * 0.5) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2), [1.0; 4]);
                     }
                     ItemKind::Weapon(_) => {}
                     // The rest of a body stays in the backpack.
@@ -564,7 +610,21 @@ impl Game {
                                 Food::Bananas => submit(MeshId::Bananas, at, [1.0; 4]),
                             },
                             ItemKind::Grenade => submit(MeshId::HandGrenade, at * Mat4::from_translation(Vec3::Y * 0.05), [1.0; 4]),
-                            _ => submit(MeshId::AmmoCan, at, [1.0; 4]),
+                            // Standing
+                            ItemKind::Smoke | ItemKind::Stun | ItemKind::Flashbang => submit(if kind == ItemKind::Smoke { MeshId::SmokeGrenade } else { MeshId::StunGrenade }, at * Mat4::from_translation(Vec3::Y * 0.075) * Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2), [1.0; 4]),
+                            ItemKind::BreachCharge => submit(MeshId::Box, boxed(Vec3::new(0.24, 0.08, 0.14)), [0.75, 0.22, 0.16, 1.0]),
+                            ItemKind::Armor(_) => submit(MeshId::Box, boxed(Vec3::new(0.36, 0.14, 0.40)), [0.24, 0.34, 0.46, 1.0]),
+                            ItemKind::Welder => submit(MeshId::Box, boxed(Vec3::new(0.30, 0.12, 0.14)), [0.85, 0.45, 0.12, 1.0]),
+                            ItemKind::RepairKit => submit(MeshId::Box, boxed(Vec3::new(0.34, 0.18, 0.22)), [0.68, 0.18, 0.14, 1.0]),
+                            ItemKind::Hammer => submit(MeshId::Box, boxed(Vec3::new(0.28, 0.06, 0.10)), [0.55, 0.38, 0.22, 1.0]),
+                            ItemKind::Planks => submit(MeshId::Box, boxed(Vec3::new(0.65, 0.08, 0.22)), [0.62, 0.44, 0.24, 1.0]),
+                            ItemKind::Mag(w) => {
+                                let mesh = w.mag_mesh();
+                                // The missile is modelled around its axis.
+                                let up = if mesh == MeshId::GuidedMissile { 0.07 } else { 0.0 };
+                                submit(mesh, at * Mat4::from_translation(Vec3::Y * up), [1.0; 4]);
+                            }
+                            ItemKind::Weapon(_) => {}
                         }
                     }
                 }

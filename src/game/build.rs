@@ -243,6 +243,8 @@ pub struct Works {
     pub list: Vec<Site>,
     /// The map lets the player build, with the models of the planet.
     pub allowed: bool,
+    /// The player may build here, and does not only find what stands from the start.
+    pub hired: bool,
     pub future: bool,
     /// The player is placing something.
     pub active: bool,
@@ -266,7 +268,7 @@ pub struct Works {
 impl Default for Works {
     fn default() -> Self {
         Self {
-            list: Vec::with_capacity(MOST), allowed: false, future: false, active: false, role: Role::Wall, quarter: 0, ghost: None,
+            list: Vec::with_capacity(MOST), allowed: false, hired: false, future: false, active: false, role: Role::Wall, quarter: 0, ghost: None,
             last: Vec2::ZERO, wheel: 0.0, note: ("", 0.0), volleys: Vec::with_capacity(64), finished: Vec::with_capacity(16),
             blasts: Vec::with_capacity(16), ruins: Vec::with_capacity(16), dirty: None,
         }
@@ -281,6 +283,7 @@ impl Works {
         self.volleys.clear();
         self.finished.clear();
         (self.allowed, self.future, self.active, self.ghost) = (map.has_works(), map == MapId::Terraformation, false, None);
+        self.hired = self.allowed;
         (self.role, self.quarter, self.note) = (Role::Wall, 0, ("", 0.0));
         let base: &[(Role, f32, f32, u8)] = match map {
             MapId::Desert => &[
@@ -303,6 +306,18 @@ impl Works {
             nav.rebuild(world);
         }
         self.dirty = None;
+    }
+
+    /// What stands from the start on a map made in the editor. `building`: more can be built.
+    pub fn raise(&mut self, sites: impl Iterator<Item = (Role, Vec2, u8)>, building: bool, world: &mut World) {
+        self.list.clear();
+        for (role, at, quarter) in sites.take(MOST) {
+            let site = Site { role, at, quarter, progress: 1.0, hp: role.plan().hp, heading: yaw_of(quarter), wait: 0.0, lift: 0.0 };
+            self.soil(&site);
+            self.list.push(site);
+        }
+        (self.allowed, self.hired) = (building || !self.list.is_empty(), building);
+        self.lay(world);
     }
 
     /// Writes the solid boxes of the whole list again.

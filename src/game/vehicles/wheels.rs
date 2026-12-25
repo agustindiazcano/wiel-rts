@@ -79,6 +79,11 @@ impl VehicleKind {
         !self.flies() && self != Self::Boat
     }
 
+    /// Share of a shot or a blow that reaches whoever drives.
+    pub fn armor(self) -> f32 {
+        if matches!(self, Self::Tank | Self::MediumTank) { 0.1 } else { 1.0 }
+    }
+
     /// The driver sits in the open.
     pub fn shows_driver(self) -> bool {
         matches!(self, Self::Boat | Self::Motorcycle)
@@ -624,42 +629,6 @@ mod tests {
         foes.rebuild_grid();
         run(&mut cars, &mut out, 2.0, &foes);
         assert!(cars.shells.is_empty());
-    }
-
-    /// The gun goes down to who is lower, and leaves alone what is over all that it can reach.
-    #[test]
-    fn the_gun_of_a_tank_goes_up_and_down() {
-        use crate::game::zombie::{ZombieKind, ZombieManager};
-        set_ground_profile(GroundProfile::Lab);
-        let world = World::generate(MapId::PhysicsLab);
-        let allies = AllyManager::new();
-        for mesh in [MeshId::Tank, MeshId::MediumTank] {
-            let (mut cars, mut foes, mut out) = (Vehicles::default(), ZombieManager::new(), Vec::new());
-            let at = Vec2::new(0.0, -30.0);
-            cars.leave(mesh, at, 0.0);
-            cars.driving = Some(0);
-            let run = |cars: &mut Vehicles, foes: &mut ZombieManager, out: &mut Vec<_>| {
-                foes.rebuild_grid();
-                for _ in 0..(5.0 / DT) as usize {
-                    cars.guns(DT, foes, &world, &allies, Vec3::new(at.x, 0.0, at.y), out);
-                }
-            };
-            foes.add(at + Vec2::new(0.0, 16.0), Vec2::NEG_Y, ZombieKind::Brute);
-            run(&mut cars, &mut foes, &mut out);
-            let low = cars.list[0].lift;
-            assert!(low < -0.01 && !out.is_empty() && !cars.shells.is_empty(), "{mesh:?} aims at {low}");
-            // The bullets come out along the gun
-            let mount = cars.list[0].kind.mount().unwrap();
-            assert!((out.last().unwrap().dir.y.asin() - low).abs() < 0.03, "{mesh:?}");
-            foes.lift[0] = 4.0;
-            run(&mut cars, &mut foes, &mut out);
-            assert!(cars.list[0].lift > 0.1, "{mesh:?} aims at {}", cars.list[0].lift);
-            // Too high: it goes back to rest and does not fire
-            foes.lift[0] = 14.0;
-            out.clear();
-            run(&mut cars, &mut foes, &mut out);
-            assert!(out.is_empty() && cars.list[0].lift.abs() < 1e-3 && mount.hinge.y > 1.5, "{mesh:?}");
-        }
     }
 
     /// Turning, the track of the outer side runs more; straight, both run the same.

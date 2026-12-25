@@ -6,6 +6,9 @@ In [CPU Assist builds](docs/CPU_ASSIST.md), use `Esc` → `CPU ASSIST` and the l
 arrow to choose OFF (default), AUTO or ON. This applies to every map and both labs
 in either graphics mode. AUTO periodically compares frame times with and without CPU culling.
 
+## Audio
+In the main pause menu, press `M` to toggle the music. Select `SOUND` and use the left and right arrows to change master volume, or press `Enter` to mute or restore all sound.
+
 ## On foot
 | Action | Control |
 |---|---|
@@ -17,6 +20,8 @@ in either graphics mode. AUTO periodically compares frame times with and without
 | Crouch | `X` (again to stand up) |
 | Prone | `Z` (again to stand up) |
 | Stand up when crouched or prone | `Space`, `Shift` or the same key |
+| Line up the squad at the closest door (or the one under the cursor), and again to breach and clear the room (TOWN and HOSPITAL SIEGE) | `O` |
+| Stick to the wall or the low cover in front of you, and leave it | `Left Ctrl` (walking away, sprinting or jumping also leaves it) |
 | Dash | `T` (not in the labs) |
 | Lift a crate, a drum or a piece of furniture placed with the editor, and set it down | `E` in first person, `Y` in any view (not in the labs) |
 | Drag a wounded or a body by the vest, and let it go | `E` / `Y` (tap) |
@@ -43,6 +48,13 @@ Without breath the blue bar turns red: nobody sprints until it is back to 30%, a
 Standing still, crouched or prone, also raises damage: a little with rifles and much more with scoped rifles and machine guns (up to 85% less spread and 25% more damage lying down with a sniper rifle). See [docs/TACTICS.md](docs/TACTICS.md).
 
 Behind sandbags, crates or walls the HUD shows `COVER` and how much of you they hide from the closest enemy; crouch to hide more. Low cover also stops bullets, and you can shoot over it.
+
+### Leaning and cover
+Stuck to cover you stay hidden and slide along it with the movement keys. Aim (right button, or the left one to fire at once) to come out, and let go to hide again:
+- **Low cover** (sandbags, barriers, crates): you crouch behind it, rise to shoot over it and duck back.
+- **A tall wall**: you keep your back to it. Near one of its ends you step to the corner and lean out of it.
+
+In first person `Q` and `E` lean to the left and to the right, with the sights up or stuck to a wall. Only what comes out of the wall can be hit: less than half of the body.
 
 What you carry weighs: up to 45 kg, and the heavier it is, the slower you walk and the shorter it flies. The HUD shows the weight of what is in front of you. With something in your hands you cannot shoot, run or dash. Bodies up to 125 kg go over the shoulder and up to 175 kg can be dragged; dragging is slower, but it leaves one hand for a pistol. A thrown crate, drum or body hurts whoever it hits, and wherever a crate or a drum stops it is as solid as before: it gives cover and blocks the way.
 
@@ -81,14 +93,17 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 |---|---|
 | Aim | Mouse |
 | Fire | Left click |
-| Sights (first person) | Right click |
+| Sights (first person) | Right click (hold `Shift` while aiming to steady breath) |
+| Cycle fire mode (Auto / Burst / Semi) | `.` (or `K` outside construction maps) |
 | Reload, if you have a magazine left for that weapon | `R` |
 | Take what is on the ground, or search a body | `H` |
 | Inventory | `I` |
-| Hand grenade | `G` (with no soldiers selected; the `G` that calls them back also deselects them) |
+| Throw a grenade | `G` (with no soldiers selected; the `G` that calls them back also deselects them) |
+| Choose what `G` throws: hand grenade, smoke or stun | `Ctrl` + `G`, or use it in the inventory |
 | Knife strike, which pushes back | `F` (in first person, only with no soldiers selected: with them it is an order) |
+| Quick-select wheel (weapons, grenades, tools) / quick-swap weapon | Hold `Q` / tap `Q` (on foot, not aiming/leaning) |
 | Choose a weapon | `1` to `9` and `0` |
-| Switch between the two zooms (sniper rifle, while aiming through the scope) | Mouse wheel or `E` |
+| Switch between the two zooms (sniper rifle, while aiming through the scope) | Mouse wheel |
 | Shop | `B` or `Tab` |
 | Start again after dying | `R` or `Enter` |
 
@@ -127,7 +142,7 @@ On OMAHA BEACH the same keys carry weapons from 1944:
 
 The shop on that map also has naval fire on the nearest nest or cannon (260) and a smoke screen (90), instead of drones and goggles.
 
-You start with 3 hand grenades and carry 6 at most; each wave gives you one and the shop sells 3 for 60 gold. The soldiers of the squad stab and push back whoever gets close to them on their own, and then keep firing. While nobody controls them, they reload by themselves and never run out of ammo; enemy soldiers have to reload too. In the command view, your character also defends itself.
+You start with 3 hand grenades and carry 6 at most; each wave gives you one and the shop sells 3 for 60 gold. You also start with one smoke grenade and one stun grenade (on OMAHA BEACH, two of smoke), and each wave gives you one of them, up to 3 of each. Nobody sees through the smoke, neither the enemy nor your squad: it lasts about 16 seconds. The stun grenade stops for up to 5 seconds the enemies that see it go off within 9 meters, and they forget who they were after; it does nothing to machines, and in first person it blinds you too if you look at it. The soldiers of the squad stab and push back whoever gets close to them on their own, and then keep firing. While nobody controls them, they reload by themselves and never run out of ammo; enemy soldiers have to reload too. In the command view, your character also defends itself.
 
 ## Inventory (`I`)
 Every unit has a backpack of 10 by 7 cells: yours, those of the squad, and those that enemy soldiers and some of the infected leave when they die. Each thing takes up cells and weighs. With more than 40 kg on, a unit cannot run or dash and walks slower. The battle stops while the screen is open.
@@ -135,6 +150,8 @@ Every unit has a backpack of 10 by 7 cells: yours, those of the squad, and those
 | Action | Control |
 |---|---|
 | Open or close | `I` (`Esc` also closes) |
+| Assign weapon/tool to `Q` slots 1–4 / grenade to `Q` slots 1–2 | `1`–`4` / `5`–`6` (or click the Loadout bar) |
+| Equip or swap armor | Double click armor (click `AR` box to unequip) |
 | Move something inside a backpack, or to the other one | Drag |
 | Turn it while you drag | `R` |
 | Pass it to the other side | Right click, or `F` |
@@ -181,6 +198,12 @@ With several selected, `Enter` gives you control of one and the others go with y
 |---|---|
 | Select soldiers, your character or vehicles | Click or drag |
 | Send, or board a vehicle | Right click without dragging |
+| Focus fire on an enemy | Right click on the enemy |
+| Queue waypoints (up to 4) | `Shift` + right click |
+| Attack-Move (walk and aim at contacts) | `Alt` + right click |
+| Save / select control groups 1–5 (double-tap to center) | `Ctrl` + `1`–`5` / `1`–`5` |
+| Cycle firing posture (Auto / Aim / Hip) for selected | `T` |
+| Cycle rules of engagement (Free / Return / Hold Fire) | `R` |
 | Have them advance standing and running | Double right click on the place |
 | Crouch the selected soldiers | `X` (again to stand them up) |
 | Selected soldiers prone | `Z` (again to stand them up) |
@@ -244,7 +267,7 @@ After looking around, the camera goes back behind the vehicle by itself after 2 
 
 You start with 1500 gold. The engineers (on TERRAFORMATION, the androids) go on their own to build and repair what you marked, and the bulldozers without a driver help them. The gates open for your side. Enemies that find no way through break what is in front of them. You can walk into the bunkers, barracks, armories and infirmaries: the armory gives ammo and grenades, the infirmary heals, and each new barracks adds two workers and three soldiers. The editor does not open on these maps.
 
-On RED MESA and TERRAFORMATION you can also drive the bulldozer, the rover and the APC (`Enter`, like the cars) and fly the helicopters or the dropships (`X`, like on OPEN SEA). The turret of the APC and of the two tanks (in `MY MAPS` and the editor) fires by itself at the closest enemy in sight when there is somebody inside; the tanks also fire a shell every 4 or 5 seconds, unless a friend is near the target. The big ship that brings the marines stays on the ground and cannot be flown.
+On RED MESA and TERRAFORMATION you can also drive the bulldozer, the rover and the APC (`Enter`, like the cars) and fly the helicopters or the dropships (`X`, like on OPEN SEA). The turret of the APC and of the two tanks (the 1944 one waits on OMAHA BEACH; both are in `MY MAPS` and the editor) fires by itself at the closest enemy in sight when there is somebody inside; the tanks also fire a shell every 4 or 5 seconds, unless a friend is near the target. The big ship that brings the marines stays on the ground and cannot be flown.
 
 ## Vehicles (OPEN SEA)
 | Action | Control |
@@ -276,16 +299,27 @@ There are no new keys. The colonists and the marines land, and nothing attacks u
 - The heart cannot be hurt until its five brood sacs are destroyed. When the heart dies, the waves end.
 - Something lives in the lake: it comes out for whoever walks along the shore.
 
+## Engineering, Doors, Barricades and NPCs (`PROVING STATION`)
+| Action | Control |
+|---|---|
+| Open or close an unwelded door | `E` (with no tool active) |
+| Weld / unweld a sci-fi door (`Shift` to unweld) | Equip **Welding Torch** (`Q`) and hold Left Click or `E` |
+| Repair a damaged vehicle or construction | Equip **Repair Kit** or **Welding Torch** (`Q`) and hold Left Click or `E` |
+| Barricade a window or wooden door (up to 4 planks) | Equip **Hammer** (`Q`, with **Wood Planks** in backpack) and hold Left Click or `E` |
+| Order selected soldiers to weld, unweld, barricade or repair | Right click the door, window, vehicle or construction in Command view (`V`) |
+| Talk to an NPC and recruit them (free, persuade, gold or item trade) | `E` near the NPC (`1` recruit, `2` intel, `3`/`Esc` leave) |
+| Launch a test wave on `PROVING STATION` | `O` |
+
 ## Explosives, sentry guns and fuel
 The shop sells them on its second page, and on PROVING GROUND you start with some.
 
 | Action | Control |
 |---|---|
-| Choose among what you carry | `,` |
-| Plant it, set up the sentry gun or throw the jerry can | `.` (or use it from the inventory) |
+| Choose among what you carry | `Shift` + `,` |
+| Plant it, set up the sentry gun or throw the jerry can | `,` (or use it from the inventory) |
 | Set off every C4, incendiary and gas charge | `Backspace` |
 | Pick up a charge or a claymore, or pack up a sentry gun | `H` next to it, with nothing to loot and nobody to treat there |
-| Send the closest selected soldier that carries it to plant it (command view) | `.` with the cursor on the place |
+| Send the closest selected soldier that carries it to plant it (command view) | `,` with the cursor on the place |
 | Send a selected soldier to pick up what is under the cursor (command view) | `H` over it |
 
 In first person, C4 sticks to the wall you look at. A claymore goes off by itself when a hostile passes in front. Legs that give way leave you crawling until a medic, a medkit, bandages or rest mend them. What each surface and drum does is in [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
@@ -301,39 +335,45 @@ In first person, C4 sticks to the wall you look at. A claymore goes off by itsel
 
 ## Map editor (`Esc` → `MAP EDITOR`)
 
-It does not work on BIG CITY, RED MESA or TERRAFORMATION.
+It does not work on BIG CITY, RED MESA or TERRAFORMATION. The bar at the top has the menu, `PLAY`, `NEW`, `OPEN`, `SAVE`, `EXPORT`, `IMPORT` and what can be done with the selection; the panel on the right has a tab for each thing to edit. The line at the bottom says what the mouse does at each moment.
 | Action | Control |
 |---|---|
-| Select an object / move it | Click / drag |
-| Place an object | Click on the bottom bar and click on the map (right click drops it) |
-| Next page of models | `Tab` |
-| Turn | `Q` / `E` |
-| Enlarge / shrink | `+` / `-` |
+| Change tab | `1` to `5`, `Tab` |
+| Try the map / come back to the editor | `F5` |
+| Select / add to the selection | Click / `Shift` + click |
+| Select several | Drag a box on the ground |
+| Select everything | `Ctrl` + `A` |
+| Move | Drag |
+| Place | Click on the panel and click on the map, as many times as you want |
+| Drop the tool, release the selection, menu | Right click or `Esc`, one step each time |
+| Turn 45 degrees / the other way | `R` / `Shift` + `R` |
+| Turn freely | `Q` / `E`, or `R` held and right drag |
+| Enlarge / shrink (an object or the brush) | `+` / `-` |
+| Snap to half a meter | `G` |
+| Look at the selection | `F` |
+| Copy, paste, duplicate | `Ctrl` + `C`, `V`, `D` |
 | Delete | `Del` or `Backspace` |
-| Copy | `Ctrl` + `D` |
-| Undo / redo | `Ctrl` + `Z` / `Ctrl` + `Y` |
-| Save | `Ctrl` + `S` |
-| Camera | `W` `A` `S` `D`, wheel and middle button |
+| Undo / redo | `Ctrl` + `Z` / `Ctrl` + `Y` or `Ctrl` + `Shift` + `Z` |
+| New, open, save | `Ctrl` + `N`, `O`, `S` |
+| Camera | Right drag turns, middle drag or `W` `A` `S` `D` moves, wheel zooms |
 
 ## Your own maps (`Esc` → `MY MAPS`)
 
-There are eight places. An empty one asks for size, terrain, ground and variant (`Left`/`Right` change them) and opens the editor on the new map. A saved one offers `PLAY`, `EDIT` and `START OVER WITH A NEW MAP`, which keeps the previous file as `.bak`.
+There are eight places. An empty one asks for size, terrain, ground and variant (`Left`/`Right` change them) and opens the editor on the new map. A saved one offers `PLAY`, `EDIT` and `START OVER WITH A NEW MAP`, which keeps the previous file as `.bak`. `NEW` and `OPEN` do the same without leaving the editor. The box at the top is the name of the map.
 
-On these maps the editor also has tabs above the bar: `TERRAIN`, `WATER`, `TEXTURE`, `SKY`, `LIGHT`, `WEATHER`, `UNITS` and `FX`.
-| Action | Control |
+| Tab | What it has |
 |---|---|
-| Raise, lower, smooth, level or roughen the ground | `TERRAIN`: choose a tool, hold the click and drag |
-| Lakes, rivers and dry land | `WATER`: hold the click and drag |
-| Sea | `WATER` → `SEA`: a click makes sea from there to the closest side of the map |
-| Raise or lower all the water | `WATER` → `WATER UP` / `WATER DOWN` |
-| Paint the ground / the whole map | `TEXTURE`: drag / `F` |
-| Size / strength of the brush | `+` `-` / `Shift` with `+` `-` |
-| Change a setting (sky, light, weather, season, wind, waves...) | Click on it; right click goes back |
-| Place a unit, a fire or a lamp | Click on the bar and click on the map |
-| Move, turn or delete a unit | Drag, `Q` / `E`, `Del` |
-| Drop the tool | Right click on the map |
+| `OBJECTS` | Structures that work (walls, gates, turrets, mines, barracks...), items to pick up, fire, smoke, lamps and every model, with a search |
+| `UNITS` | Where you start, your squad, vehicles, enemies, nests that keep sending enemies, entries of the waves and spots to reach. With a unit selected: health, weapon, magazines, grenades and medkits |
+| `TERRAIN` | Relief, textures, roads, lakes, rivers, sea, water level, waves and whirlpools. `F` paints the whole map |
+| `SKY` | Weather in one click, time of day and how fast it goes by, sun, moon, light, clouds, fog, rain, snow, sand, ash, leaves, wind, lightning and season |
+| `RULES` | Survival or mission, difficulty, building, text at the start, waves with their own mix of enemies, bosses and goals |
 
-In `UNITS`, `YOU START` is where you begin (one per map: placing it again moves it) and `WAVE ENTRY` where the waves come from. Without entries they come from any place that can reach you; without a squad you get four soldiers.
+Sliders are dragged. In the rows with arrows, the left half goes back and the right half goes on.
+
+`EXPORT` leaves a copy in `maps/shared`, to send it to somebody; `IMPORT` lists what is in that folder and opens it in a free place.
+
+`YOU START` is one per map: placing it again moves it. Without `WAVE ENTRY` the waves come from any place that can reach you; without a squad you get four soldiers.
 
 ## Labs (`Esc` → `LABS`)
 | Key | PHYSICS LAB | WATER LAB |
