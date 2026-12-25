@@ -10,6 +10,7 @@
 - A soldier now goes through `Vital::Arrest` before dying. One marine out of three at most goes for the wounded, without orders and only for those in the line of fire.
 - The death of the player did not change: nobody rescues them.
 - Seen in headless captures with a software Vulkan driver (`sandbox/rescue_tour.txt`). Not tried by hand, and not measured on a real GPU.
+- Against `main` in a firefight on EARTH (llvmpipe, 320x180, `iter`, two runs of 7 s each): TOASTER 22.3 and 23.5 ms before, 24.3 and 23.2 after; PHOTOREAL 46.9 and 47.9 before, 48.3 and 46.9 after. `cpu_update_ms` 0.23 to 0.26 before, 0.25 to 0.27 after. The runs are not identical, so this only rules out a large cost.
 - `an_ordered_car_makes_its_way_through_the_traffic` failed in every run of this session, also before these changes (6 bumps, limit 4).
 - Next step: the author tries it by hand, above all the weights and the time to raise somebody.
 
