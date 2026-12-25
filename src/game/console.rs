@@ -39,6 +39,9 @@ commands (one per line, '#' comments):
   lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | info   labs
   lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
   town                         TOWN: list of buildings and how many insides are drawn
+  stack [DOOR] | breach | entry       lines the squad up at a door (the closest one), sends it in, reports
+  siege                        HOSPITAL SIEGE: gunmen left; `seek S` jumps within its cinematic
+  tilt AMOUNT|off              leans the player, from -1 to 1
   garrison BUILDING FLOOR [windows]   TOWN: sends the selected soldiers there; the roof is one floor more
   storey N|all                 TOWN: last floor shown in the command view
   sites [N]                    BIG CITY: the closest buildings, what is open and where the squad is
@@ -72,8 +75,10 @@ commands (one per line, '#' comments):
   god on|off                   ignore player damage
   hud on|off                   show or hide the HUD (clean captures)
   volume 0-100                 sound level (0 = mute)
+  music 0-100                  music volume, independent of the master level
+  cue NAME                     audition an effect or clip by its exported name
   soundcheck                   output level and mixing cost since the last call
-  dumpsounds DIR               write every synthesized sound as WAV
+  dumpsounds DIR               export effects, radio and ambience as WAV
   freeze on|off                pause simulation (rendering continues)
   timescale F                  simulation speed multiplier
   fixeddt SECONDS|off          fixed simulation step (deterministic runs)
@@ -91,6 +96,7 @@ commands (one per line, '#' comments):
   tpose on|off                 show the player unarmed in T-pose
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
+  tilt AMOUNT|off               leans the player: 1 right, -1 left
   stealth on|off | cones on|off   go unseen; show what the player and the selected soldiers see
   senses info|reset | senses sight|angle|hearing|memory|reaction PERCENT   what the hostiles perceive, 25 to 200 (hearing from 0)
   infection on|off|info | infect PERCENT [N]   what bites leave behind; gives that load to the player or to ally N
@@ -98,7 +104,7 @@ commands (one per line, '#' comments):
   tactics                      what every soldier is doing, who found them, and the radio
   soldiers N DIST              N riflemen of the enemy in front of the player
   bag on|off|info | bag at left|right N   inventory screen; puts the mouse over item N of a grid
-  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage defibrillator adrenaline ration tin water bread apple bananas grenade can, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
+  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage defibrillator adrenaline ration tin water bread apple bananas grenade smoke stun can, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
   traffic N|off | crowd N|off  cars and people of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
@@ -448,6 +454,8 @@ impl DebugConsole {
                 Some("bigcity") => game.switch_map(MapId::BigCity),
                 Some("emptycity") => game.switch_map(MapId::EmptyCity),
                 Some("town") => game.switch_map(MapId::Town),
+                Some("siege" | "hospital") => game.switch_map(MapId::Siege),
+                Some("station" | "testbase" | "proving") => game.switch_map(MapId::StationTest),
                 Some("desert" | "redmesa") => game.switch_map(MapId::Desert),
                 Some("terraformation" | "planet") => game.switch_map(MapId::Terraformation),
                 Some("chimera") => game.switch_map(MapId::Chimera),
@@ -456,7 +464,7 @@ impl DebugConsole {
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|chimera|lab|waterlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|desert|terraformation|hiveworld|chimera|lab|waterlab"),
             },
             "assist" if !cfg!(feature = "cpu-assist") => println!("[console] requires a CPU Assist build"),
             "assist" => match parts.get(1).copied() {
@@ -559,6 +567,8 @@ impl DebugConsole {
             "skip" => game.skip_cinematic(),
             // Any moment of the assault on the island
             "seek" if game.dday.on => game.seek_landing(num(1).unwrap_or(0.0)),
+            "seek" if game.siege.on => game.seek_siege(num(1).unwrap_or(0.0)),
+            "siege" => game.report_siege(),
             "seek" => game.assault.seek(num(1).unwrap_or(0.0), &mut game.flak),
             "barrage" => {
                 if let Some(at) = game.dday.nearest_target(game.player.position) {
@@ -593,6 +603,12 @@ impl DebugConsole {
                 game.menu.volume = (v / 10.0).round() as u8;
                 game.menu.muted = v <= 0.0;
             }
+            "music" => game.sound.music = num(1).unwrap_or(32.0).clamp(0.0, 100.0) / 100.0,
+            "cue" => {
+                if !game.sound.cue(parts.get(1).copied().unwrap_or("")) {
+                    println!("[console] unknown sound. Use an exported effect or clip name without .wav");
+                }
+            }
             "soundcheck" => {
                 let (peak, load) = game.sound.audio.meter();
                 println!("[console] sound peak={peak:.3} mix_load={:.2}%", load * 100.0);
@@ -604,9 +620,11 @@ impl DebugConsole {
                 };
                 let bank = bank::build();
                 let shots = bank.shots.iter().zip(Sfx::ALL).map(|(v, s)| (format!("{s:?}"), v));
+                let radio = bank.shots.iter().skip(Sfx::ALL.len()).zip(bank::RADIO).map(|(v, (say, _))| (format!("Radio{say:?}"), v));
+                let clips = bank.shots.iter().skip(bank::PEOPLE).zip(bank::CLIPS).map(|(v, (name, _))| (name.to_string(), v));
                 let loops = bank.loops.iter().zip(Loop::ALL).map(|(v, l)| (format!("Loop{l:?}"), v));
                 let result = std::fs::create_dir_all(dir)
-                    .and_then(|_| shots.chain(loops).try_for_each(|(name, v)| write_wav(&dir.join(name + ".wav"), v)));
+                    .and_then(|_| shots.chain(radio).chain(clips).chain(loops).try_for_each(|(name, v)| write_wav(&dir.join(name + ".wav"), v)));
                 match result {
                     Ok(()) => println!("[console] sounds written to {}", dir.display()),
                     Err(e) => println!("[console] cannot write sounds: {e}"),
@@ -728,6 +746,7 @@ impl DebugConsole {
             "squad" => match parts.get(1).copied() {
                 Some("crouch") => game.allies.command_stance_selected(Stance::Crouched),
                 Some("prone") => game.allies.command_stance_selected(Stance::Prone),
+                Some("walk") => game.walk_selected(),
                 Some("empty") => game.allies.allies.iter_mut().for_each(|a| a.ammo = 0),
                 _ => game.allies.command_stance_selected(Stance::Standing),
             },
@@ -808,6 +827,19 @@ impl DebugConsole {
                 }
             }
             "zoom" => game.player.far_zoom = num(1) == Some(2.0),
+            // Leans the player to a side, whatever they do
+            // stack [DOOR], breach and entry: the team at a door
+            "stack" => {
+                let near = num(1).map(|k| k as usize).or_else(|| {
+                    let at = game.player.world_pos();
+                    let doors = game.world.town.as_ref()?.doors.iter().enumerate().filter(|(_, d)| (d.at.y - at.y).abs() < 1.6);
+                    doors.min_by(|a, b| a.1.at.distance(at).total_cmp(&b.1.at.distance(at))).map(|d| d.0)
+                });
+                println!("[console] stack: {} soldiers", near.map_or(0, |k| game.stack_up(k)));
+            }
+            "breach" => println!("[console] breach: {}", game.breach()),
+            "entry" => game.report_entry(),
+            "tilt" => game.player.posed = num(1),
             "stance" => {
                 game.player.stance = match parts.get(1).copied() {
                     Some("crouch") => Stance::Crouched,
@@ -1140,6 +1172,20 @@ fn item_kind(name: &str) -> Option<ItemKind> {
         "apple" => ItemKind::Food(Food::Apple),
         "bananas" => ItemKind::Food(Food::Bananas),
         "grenade" => ItemKind::Grenade,
+<<<<<<< HEAD
+        "smoke" => ItemKind::Smoke,
+        "stun" => ItemKind::Stun,
+=======
+        "flash" | "flashbang" => ItemKind::Flashbang,
+        "breach" => ItemKind::BreachCharge,
+        "vest" | "armor" => ItemKind::Armor(crate::game::items::ArmorKind::LightVest),
+        "plate" => ItemKind::Armor(crate::game::items::ArmorKind::TacticalPlate),
+        "exo" => ItemKind::Armor(crate::game::items::ArmorKind::ExoRig),
+        "welder" => ItemKind::Welder,
+        "repair" | "repairkit" => ItemKind::RepairKit,
+        "hammer" => ItemKind::Hammer,
+        "planks" => ItemKind::Planks,
+>>>>>>> feat/swat-tactics
         "can" => ItemKind::JerryCan,
         _ => match (name.strip_prefix("gun"), name.strip_prefix("mag")) {
             (Some(n), _) => ItemKind::Weapon(weapon(n)?),
@@ -1253,6 +1299,9 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "j" => KeyCode::KeyJ,
         "z" => KeyCode::KeyZ,
         "t" => KeyCode::KeyT,
+        "caps" => KeyCode::CapsLock,
+        "o" => KeyCode::KeyO,
+        "b" => KeyCode::KeyB,
         "space" => KeyCode::Space,
         "shift" => KeyCode::ShiftLeft,
         "ctrl" => KeyCode::ControlLeft,

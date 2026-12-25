@@ -314,6 +314,11 @@ impl Dday {
         Vec2::new(x, waterline(x) - SHALLOW + 1.6)
     }
 
+    /// The tank that came ashore ahead of the player: past the obstacles, by the gap in the wire.
+    pub fn tank() -> (Vec2, f32) {
+        (Vec2::new(LANES[OURS] + 6.0, SHORE + 58.0), -0.25)
+    }
+
     fn launch(&mut self, x: f32, lands: f32, doom: Option<f32>) {
         self.boats.push(Boat { doom, ..Boat::new(self.next_id, x, lands) });
         self.next_id += 1;
@@ -415,7 +420,7 @@ impl Dday {
         self.fire_cannons(dt, zombies, ord);
         self.relieve(dt, zombies, player);
         self.rain(dt, player, ord);
-        self.lay_smoke(dt, zombies, ord);
+        self.lay_smoke(dt, ord);
 
         if !self.secured && self.left() == (0, 0) {
             self.secured = true;
@@ -712,9 +717,8 @@ impl Dday {
         }
     }
 
-    fn lay_smoke(&mut self, dt: f32, zombies: &mut ZombieManager, ord: &mut Ordnance) {
+    fn lay_smoke(&mut self, dt: f32, ord: &mut Ordnance) {
         let mut rng = rand::thread_rng();
-        zombies.haze.clear();
         self.screens.retain_mut(|(at, left, puff)| {
             *left -= dt;
             *puff -= dt;
@@ -723,9 +727,12 @@ impl Dday {
                 let off = Vec2::from_angle(rng.gen_range(0.0..std::f32::consts::TAU)) * rng.gen_range(0.0..SMOKE_RADIUS * 0.7);
                 ord.smoke(on_ground(*at + off) + Vec3::Y * 0.9, Vec3::new(0.5, 0.5, 0.2), 2.6, 7.0, 0.80);
             }
-            zombies.haze.push(Haze { at: *at, radius: SMOKE_RADIUS });
             *left > 0.0
         });
+    }
+
+    pub fn haze(&self, out: &mut Vec<Haze>) {
+        out.extend(self.screens.iter().map(|&(at, ..)| Haze { at, radius: SMOKE_RADIUS }));
     }
 
     // ---------------------------------------------------------------- cinematic
@@ -910,7 +917,7 @@ fn kit(k: usize) -> WeaponKind {
 fn standing() -> SoldierPose {
     SoldierPose {
         ground: Vec3::ZERO, yaw: 0.0, stride: 0.0, phase: 0.0, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon: WeaponKind::Garand,
-        unarmed: None, seated: false, crouch: 0.0, prone: 0.0, offhand: None, haul: None, outfit: Outfit::Gi, tint: [1.0; 4],
+        unarmed: None, seated: false, crouch: 0.0, prone: 0.0, tilt: 0.0, offhand: None, haul: None, outfit: Outfit::Gi, tint: [1.0; 4],
     }
 }
 

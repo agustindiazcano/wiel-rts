@@ -6,7 +6,8 @@ use glam::{Quat, Vec3};
 use wiel_engine::mesh::builder::*;
 use wiel_engine::types::*;
 
-use super::chassis::Shell;
+use super::chassis::{axle, Axle, Shell};
+use crate::game::ids::MeshId;
 use super::lettering::text;
 
 pub(super) const GLASS: Rgb = [0.030, 0.042, 0.055];
@@ -513,6 +514,79 @@ pub fn ambulance() -> MeshData {
     b.rbox(v3(0.0, 2.72, 2.0), v3(1.60, 0.10, 0.30), 0.03, TRIM);
     // On the roof: fan and lamps at the back
     b.rbox(v3(0.35, 2.74, -1.6), v3(0.46, 0.08, 0.46), 0.03, TRIM);
+    b.finish_grounded()
+}
+
+pub const SWAT_AXLES: [Axle; 2] = [axle(MeshId::WheelRough, 0.93, 2.15, 0.50, true), axle(MeshId::WheelRough, 0.93, -1.85, 0.50, false)];
+/// Middle of the light bar of the armored truck.
+pub const SWAT_BAR: Vec3 = Vec3::new(0.0, 2.80, 1.05);
+/// Hinge of the left rear door, on the ground side of its middle, and the size of a door.
+pub const SWAT_HINGE: Vec3 = Vec3::new(0.86, 1.62, -3.05);
+pub const SWAT_DOOR: Vec3 = Vec3::new(0.85, 1.86, 0.06);
+
+/// Armored truck of the S.W.A.T. team, with its wheels if it is `whole`. The rear doors are drawn apart, to open.
+pub fn swat(whole: bool) -> MeshData {
+    let mut b = MeshBuilder::new(MAT_PAINT);
+    let (black, white, plate) = ([0.022, 0.025, 0.032], [0.80, 0.81, 0.82], [0.040, 0.044, 0.054]);
+    let arches = |z: f32| [v3(z, 0.52, 0.60)];
+    let (front, rear) = (arches(2.15), arches(-1.85));
+    let hood = Shell { stations: &[(1.20, 1.04, 1.62), (2.00, 1.04, 1.56), (2.90, 1.00, 1.46), (3.20, 0.94, 1.34)], sill: 0.56, round: 0.07, arches: &front, deep: 0.34, paint: black };
+    hood.build(&mut b);
+    lips(&mut b, &hood, TRIM);
+    let top = Top { y: [1.58, 2.56], rear: [1.10, 1.10], front: [2.10, 1.62], half: [1.01, 0.90], bow: 0.03, dome: 0.03, corner: 0.06 };
+    top.build(&mut b, black, black);
+    let body = Shell { stations: &[(-3.00, 1.05, 2.66), (-2.96, 1.09, 2.68), (1.18, 1.09, 2.68), (1.22, 1.05, 2.66)], sill: 0.56, round: 0.10, arches: &rear, deep: 0.40, paint: black };
+    body.build(&mut b);
+    lips(&mut b, &body, TRIM);
+    b.mat(MAT_PLAIN);
+    top.end_window(&mut b, 1.0, 0.90, [0.14, 0.84], GLASS);
+    for s in [-1.0f32, 1.0] {
+        top.side_window(&mut b, s, [0.20, 0.90], [0.14, 0.82], GLASS);
+        gap(&mut b, &hood, 1.30, [0.66, 1.52]);
+        // Names, and small windows with a port under each one
+        text(&mut b, "POLICE", v3(s * 1.105, 1.36, -0.90), v3(0.0, 0.0, -s), Vec3::Y, 0.26, white);
+        text(&mut b, "SWAT", v3(s * 1.105, 1.74, -0.90), v3(0.0, 0.0, -s), Vec3::Y, 0.30, white);
+        for z in [-2.35f32, -0.90, 0.55] {
+            b.rbox(v3(s * 1.090, 2.32, z), v3(0.05, 0.30, 0.62), 0.012, SEAL);
+            decal(&mut b, s * 1.118, z, 2.32, 0.50, 0.20, GLASS);
+        }
+        b.mat(MAT_GUNMETAL);
+        // Running board, rail to hold on to and bolts of the armor
+        b.rbox(v3(s * 1.12, 0.58, 0.15), v3(0.24, 0.05, 2.30), 0.015, plate);
+        b.cyl(v3(s * 1.15, 2.05, -2.60), v3(s * 1.15, 2.05, 0.90), 0.020, 0.020, 6, STEEL);
+        for z in [-2.60f32, -0.85, 0.90] {
+            b.cyl(v3(s * 1.07, 2.05, z), v3(s * 1.15, 2.05, z), 0.016, 0.016, 6, STEEL);
+        }
+        lamp(&mut b, v3(s * 0.76, 1.08, 3.195), v3(0.24, 0.17, 0.05), 1.0, LAMP);
+        lamp(&mut b, v3(s * 0.90, 0.92, -3.015), v3(0.16, 0.24, 0.04), -1.0, TAIL);
+        mirror(&mut b, v3(s * 1.0, 1.62, 1.98), v3(s * 1.24, 1.82, 2.02), v3(0.16, 0.30, 0.08), TRIM);
+    }
+    // Dark inside and the step
+    b.bx(v3(0.0, 1.62, -3.012), v3(1.66, 1.84, 0.02), [0.008; 3]);
+    b.mat(MAT_GUNMETAL);
+    b.rbox(v3(0.0, 0.52, -3.18), v3(1.70, 0.07, 0.38), 0.015, plate);
+    // Hatch, light bar and push bar
+    b.rbox(v3(0.0, 2.74, -1.10), v3(1.00, 0.10, 1.00), 0.03, plate);
+    b.cyl(v3(0.0, 2.72, -1.10), v3(0.0, 2.88, -1.10), 0.42, 0.38, 16, plate);
+    b.rbox(SWAT_BAR - Vec3::Y * 0.09, v3(1.40, 0.07, 0.34), 0.02, TRIM);
+    b.rbox(v3(0.0, 0.70, 3.26), v3(1.96, 0.26, 0.16), 0.04, plate);
+    for s in [-1.0f32, 1.0] {
+        b.rbox(v3(s * 0.40, 0.96, 3.40), v3(0.08, 0.74, 0.10), 0.02, plate);
+    }
+    for y in [0.78f32, 1.02, 1.26] {
+        b.rbox(v3(0.0, y, 3.42), v3(1.18, 0.06, 0.06), 0.02, plate);
+    }
+    b.mat(MAT_PLAIN);
+    b.rbox(v3(0.0, 1.10, 3.20), v3(1.04, 0.30, 0.04), 0.012, SEAL);
+    text(&mut b, "SWAT", v3(0.0, 1.62, 2.60), Vec3::NEG_X, Vec3::NEG_Z, 0.26, white);
+    wipers(&mut b, &top);
+    if whole {
+        for a in &SWAT_AXLES {
+            for s in [-1.0f32, 1.0] {
+                super::traffic::wheel(&mut b, s, a.x + 0.14, a.z, a.radius, 0.28, [0.10, 0.10, 0.11]);
+            }
+        }
+    }
     b.finish_grounded()
 }
 

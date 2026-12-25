@@ -1,0 +1,41 @@
+# Smoke and stun grenades: on the ground, in the hand and going off. Run with --maps and an empty folder.
+map earth
+gfx photoreal
+tod day
+god on
+freeze on
+frames 4
+hud off
+lay smoke 0.6 3.0
+lay stun 0.9 3.0
+lay grenade 1.4 3.0
+frames 4
+cam pose 0.9 0.6 1.9 0.9 0.05 3.0
+frames 6
+screenshot sandbox/out/grenades_ground.png
+hud on
+freeze off
+skip
+cam free
+cam fps
+look 0 -0.05
+key ctrl on
+key g on
+frames 2
+key g off
+key ctrl off
+frames 2
+key g on
+frames 2
+key g off
+screenshot sandbox/out/grenades_hand.png
+wait 5
+screenshot sandbox/out/grenades_smoke.png
+cam tactical
+frames 6
+screenshot sandbox/out/grenades_smoke_above.png
+bag on
+frames 4
+screenshot sandbox/out/grenades_bag.png
+bag off
+quit

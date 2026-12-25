@@ -26,7 +26,7 @@ Phases 0 to 2 and 4, on 2026-12-25. The tables below keep the state before them.
 | Ground cover | One grass patch for every biome. No flowers, reeds, leaf litter, roots, logs or stones by size | `props.rs::grass_patch` |
 | Vehicles | The first generation has 396 to 786 triangles, against 2,300 to 3,600 for the cars and trucks of WALL STREET. Wheels are part of the body, so they neither spin nor steer | `city.rs`, `traffic.rs::wheel` |
 | Wildlife | Dinosaurs, squid and alien fauna. No ordinary animal, and `anim_beast.wgsl` has no gait for a four-legged mammal (the only four-legged run belongs to one xenomorph) | `anim_beast.wgsl`, `anim_xeno.wgsl` |
-| Weapons | 26 usable weapons, but no attachments, no magazines (all look like `AmmoCan`) and only one throwable | `loot.rs`, `items.rs` |
+| Weapons | 26 usable weapons, but no attachments. Four have a detailed model for PHOTOREAL (`firearms.rs`), besides the carbine of the officer | `loot.rs`, `items.rs` |
 
 ## Biomes
 The maps made in the editor offer 16 grounds, but most have no objects of their own.
@@ -205,15 +205,15 @@ Dimensions of real weapons follow published lengths; no brand or marking is copi
 
 | Model | State | Size | Tris | Way | P |
 |---|---|---|---|---|---|
-| Pistol | Redo, 1,242 | 0.20 long | 8,000 | R | 1 |
-| Submachine gun | Redo, 2,896 | 0.68 long | 12,000 | R | 1 |
-| Assault rifle of the marines | Redo, 4,204 | 0.84 long | 16,000 | R | 1 |
-| M249 with belt | Redo, 3,792 | 1.04 long | 16,000 | R | 1 |
+| Pistol | Done, 4,336 (TOASTER keeps 1,242) | 0.20 long | 8,000 | R | 1 |
+| Submachine gun | Done, 11,170 (TOASTER keeps 2,896) | 0.68 long | 12,000 | R | 1 |
+| Assault rifle of the marines | Done, 15,954 (TOASTER keeps 4,204) | 0.84 long | 16,000 | R | 1 |
+| M249 with belt | Done, 15,100 (TOASTER keeps 3,792) | 1.04 long | 16,000 | R | 1 |
 | Shotgun, revolver and sniper rifle | Redo, 1,746 to 3,386 | 0.25 to 1.2 | 12,000 | R | 2 |
 | The 13 weapons of 1944 | Redo, 1,074 to 2,672 | Per weapon | 8,000 to 12,000 | R | 2 |
-| Magazines by weapon and loose shells | New | 0.05 to 0.25 | 400 | R | 1 |
-| Red dot, scope, suppressor, foregrip, bipod | New | 0.06 to 0.30 | 900 | R | 1 |
-| Smoke grenade and stun grenade | New | 0.06 x 0.14 | 800 | R | 1 |
+| Magazines by weapon and loose shells | Done: nine models, 224 to 600 | 0.05 to 0.25 | 400; 600 those with several loose pieces | R | 1 |
+| Red dot, scope, suppressor, foregrip, bipod | New. Needs a design first: what each one changes and how it is put on | 0.06 to 0.30 | 900 | R | 1 |
+| Smoke grenade and stun grenade | Done | 0.06 x 0.14 | 800 | R | 1 |
 | Stick grenade of 1944 | New | 0.36 long | 600 | R | 2 |
 | Incendiary bottle | New | 0.08 x 0.30 | 500 | R | 2 |
 | Demolition charge with timer | New | 0.25 x 0.08 x 0.18 | 900 | R | 2 |
@@ -332,7 +332,7 @@ Each row is a series of branches, one per set of models, each with its tests, ca
 | 2. Food | Food of priority 1 on shelves, tables and fridges. New items in the inventory if the author wants them | The market of TOWN has no colored boxes |
 | 3. Temperate nature | Levels for plants in the engine; oak, birch, bushes, fern, grass, rocks, logs | The new forest costs no more than the agreed limit on the UHD 620 |
 | 4. Vehicles | Separate wheels; sedan, taxi, bus, ambulance, fire truck, tank | They are driven with wheels that turn, and the wreck comes from the whole tank |
-| 5. Weapons | Attachments, magazines and throwables; pistol, SMG, rifle and M249 redone | Same anchors and `muzzle_local` as today, checked by a test |
+| 5. Weapons | Magazines, smoke and stun, and pistol, SMG, rifle and M249 redone: done. Attachments are left | Same anchors and `muzzle_local` as today, checked by a test |
 | 6. Biomes | One branch per biome: jungle, desert, ice, savanna, farmland, volcanic, coast, caves | A map made in the editor can be filled with objects of its biome |
 | 7. Wildlife | Gait, deer, dog, wolf, birds | They walk without their feet sliding |
 | 8. The rest | Priorities 2 and 3 | By decision of the author |

@@ -1,0 +1,37 @@
+# The S.W.A.T. team lines up at the entrance of the hospital, breaches and clears the lobby.
+# wiel_rts.exe --headless --size 1280x720 --maps sandbox/out/empty --script sandbox/entry_tour.txt --exit-after-script
+gfx photoreal
+fixeddt 0.016
+map siege
+skip
+god on
+frames 5
+tp -2 13 0
+yaw 180
+stack
+frames 460
+entry
+hud off
+cam pose -9 2.6 14 -2 1 6.6
+frames 5
+screenshot sandbox/out/entry_1.png
+hud on
+breach
+frames 60
+cam pose -2 2.4 -2.1 -2 1.0 6
+hud off
+frames 60
+screenshot sandbox/out/entry_2.png
+frames 60
+screenshot sandbox/out/entry_3.png
+frames 90
+screenshot sandbox/out/entry_4.png
+entry
+frames 150
+entry
+screenshot sandbox/out/entry_5.png
+hud on
+cam tactical
+frames 40
+screenshot sandbox/out/entry_6.png
+siege

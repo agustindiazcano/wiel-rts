@@ -195,6 +195,7 @@ impl Game {
             starship::Room::Armory if (self.elapsed / 2.5) as u32 != ((self.elapsed - dt) / 2.5) as u32 => {
                 self.player.inventory.refill_active();
                 self.player.inventory.add_grenades(1, Player::MAX_GRENADES);
+                self.player.inventory.add_special(Player::MAX_SPECIAL);
                 self.player.inventory.resupply(1);
             }
             _ => {}

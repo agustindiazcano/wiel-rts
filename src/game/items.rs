@@ -16,11 +16,140 @@ pub const CAN_LITERS: u16 = 20;
 pub const CAN_FILLS: f32 = 0.5;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ArmorKind {
+    LightVest,
+    TacticalPlate,
+    ExoRig,
+}
+
+impl ArmorKind {
+    pub const ALL: [Self; 3] = [Self::LightVest, Self::TacticalPlate, Self::ExoRig];
+
+    pub fn max_durability(self) -> u16 {
+        match self {
+            Self::LightVest => 80,
+            Self::TacticalPlate => 140,
+            Self::ExoRig => 220,
+        }
+    }
+
+    /// Fraction of incoming damage absorbed by this armor.
+    pub fn mitigation(self) -> f32 {
+        match self {
+            Self::LightVest => 0.30,
+            Self::TacticalPlate => 0.50,
+            Self::ExoRig => 0.70,
+        }
+    }
+
+    pub fn weight(self) -> f32 {
+        match self {
+            Self::LightVest => 3.5,
+            Self::TacticalPlate => 7.0,
+            Self::ExoRig => 11.0,
+        }
+    }
+
+    pub fn cost(self) -> u32 {
+        match self {
+            Self::LightVest => 120,
+            Self::TacticalPlate => 240,
+            Self::ExoRig => 420,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::LightVest => "KEVLAR VEST",
+            Self::TacticalPlate => "TACTICAL PLATE",
+            Self::ExoRig => "EXO ARMOR RIG",
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum GrenadeKind {
+    Frag,
+    Flash,
+    Breach,
+}
+
+impl GrenadeKind {
+    pub const ALL: [Self; 3] = [Self::Frag, Self::Flash, Self::Breach];
+
+    pub fn item_kind(self) -> ItemKind {
+        match self {
+            Self::Frag => ItemKind::Grenade,
+            Self::Flash => ItemKind::Flashbang,
+            Self::Breach => ItemKind::BreachCharge,
+        }
+    }
+
+    pub fn short(self) -> &'static str {
+        match self {
+            Self::Frag => "FRAG",
+            Self::Flash => "FLASH",
+            Self::Breach => "BREACH",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        self.item_kind().name()
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ToolKind {
+    Welder,
+    RepairKit,
+    Hammer,
+}
+
+impl ToolKind {
+    pub const ALL: [Self; 3] = [Self::Welder, Self::RepairKit, Self::Hammer];
+
+    pub fn item_kind(self) -> ItemKind {
+        match self {
+            Self::Welder => ItemKind::Welder,
+            Self::RepairKit => ItemKind::RepairKit,
+            Self::Hammer => ItemKind::Hammer,
+        }
+    }
+
+    pub fn short(self) -> &'static str {
+        match self {
+            Self::Welder => "WELDER",
+            Self::RepairKit => "REPAIR",
+            Self::Hammer => "HAMMER",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        self.item_kind().name()
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ItemKind {
     Weapon(WeaponKind),
     /// Magazine, belt or shells of a weapon.
     Mag(WeaponKind),
     Grenade,
+<<<<<<< HEAD
+    /// Hides whoever is behind its cloud.
+    Smoke,
+    /// Leaves those who are close without sight for a while.
+    Stun,
+=======
+    Flashbang,
+    BreachCharge,
+    Armor(ArmorKind),
+    Welder,
+    RepairKit,
+    Hammer,
+    /// Wooden planks for barricading windows and wooden doors.
+    Planks,
+>>>>>>> feat/swat-tactics
     Bandage,
     Medkit,
     /// Starts a heart again. It is not used up.
@@ -61,6 +190,9 @@ pub struct Item {
 pub type Spot = (u8, u8, bool);
 
 impl ItemKind {
+    /// What a hand throws, in the order in which it is chosen.
+    pub const THROWN: [Self; 3] = [Self::Grenade, Self::Smoke, Self::Stun];
+
     /// Magazine that `w` takes. The rifle with a scope uses the same one as without it.
     pub fn mag_of(w: WeaponKind) -> Self {
         Self::Mag(if w == WeaponKind::Kar98Scope { WeaponKind::Kar98 } else { w })
@@ -70,6 +202,9 @@ impl ItemKind {
     pub fn full(self) -> u16 {
         match self {
             Self::Weapon(w) | Self::Mag(w) => w.stats().mag as u16,
+            Self::Armor(a) => a.max_durability(),
+            Self::Welder | Self::RepairKit => 100,
+            Self::Planks => 4,
             Self::JerryCan => CAN_LITERS,
             _ => 1,
         }
@@ -95,11 +230,19 @@ impl ItemKind {
                 GrenadeLauncher => (2, 1),
                 _ => (1, 1),
             },
+            Self::Armor(ArmorKind::ExoRig) => (2, 3),
+            Self::Armor(_) | Self::RepairKit => (2, 2),
+            Self::Welder | Self::Hammer | Self::BreachCharge => (2, 1),
+            Self::Planks => (3, 1),
             Self::Medkit | Self::Defibrillator => (2, 2),
             Self::Food(Food::Water) => (1, 2),
             Self::Food(Food::Bread) => (2, 1),
             Self::JerryCan => (2, 3),
-            Self::Grenade | Self::Bandage | Self::Ration | Self::Adrenaline | Self::Food(_) => (1, 1),
+<<<<<<< HEAD
+            Self::Grenade | Self::Smoke | Self::Stun | Self::Bandage | Self::Ration | Self::Adrenaline | Self::Food(_) => (1, 1),
+=======
+            Self::Grenade | Self::Flashbang | Self::Bandage | Self::Ration | Self::Adrenaline | Self::Food(_) => (1, 1),
+>>>>>>> feat/swat-tactics
         }
     }
 
@@ -135,6 +278,18 @@ impl ItemKind {
             ),
             Self::Mag(w) => (0.1, rounds(w)),
             Self::Grenade => (0.4, 0.0),
+<<<<<<< HEAD
+            Self::Smoke => (0.55, 0.0),
+            Self::Stun => (0.25, 0.0),
+=======
+            Self::Flashbang => (0.35, 0.0),
+            Self::BreachCharge => (1.2, 0.0),
+            Self::Armor(a) => (a.weight(), 0.0),
+            Self::Welder => (1.5, 0.5),
+            Self::RepairKit => (2.0, 1.5),
+            Self::Hammer => (1.2, 0.0),
+            Self::Planks => (0.0, 4.0),
+>>>>>>> feat/swat-tactics
             Self::Bandage => (0.1, 0.0),
             Self::Medkit => (1.5, 0.0),
             Self::Defibrillator => (3.0, 0.0),
@@ -184,6 +339,18 @@ impl ItemKind {
                 Luger => "LUGER MAGAZINE",
             },
             Self::Grenade => "HAND GRENADE",
+<<<<<<< HEAD
+            Self::Smoke => "SMOKE GRENADE",
+            Self::Stun => "STUN GRENADE",
+=======
+            Self::Flashbang => "FLASHBANG",
+            Self::BreachCharge => "BREACH CHARGE",
+            Self::Armor(a) => a.name(),
+            Self::Welder => "WELDING TORCH",
+            Self::RepairKit => "REPAIR KIT",
+            Self::Hammer => "HAMMER",
+            Self::Planks => "WOOD PLANKS",
+>>>>>>> feat/swat-tactics
             Self::Bandage => "BANDAGE",
             Self::Defibrillator => "DEFIBRILLATOR",
             Self::Adrenaline => "ADRENALINE",
@@ -220,6 +387,147 @@ impl ItemKind {
 
     pub fn is_weapon(self) -> bool {
         matches!(self, Self::Weapon(_))
+    }
+
+    pub fn grenade_kind(self) -> Option<GrenadeKind> {
+        match self {
+            Self::Grenade => Some(GrenadeKind::Frag),
+            Self::Flashbang => Some(GrenadeKind::Flash),
+            Self::BreachCharge => Some(GrenadeKind::Breach),
+            _ => None,
+        }
+    }
+
+    pub fn tool_kind(self) -> Option<ToolKind> {
+        match self {
+            Self::Welder => Some(ToolKind::Welder),
+            Self::RepairKit => Some(ToolKind::RepairKit),
+            Self::Hammer => Some(ToolKind::Hammer),
+            _ => None,
+        }
+    }
+}
+
+/// Quick-select slots and equipped armor configured from the inventory screen (`I`) and accessed with `Q`.
+#[derive(Copy, Clone, Debug)]
+pub struct Loadout {
+    pub weapons: [Option<WeaponKind>; 4],
+    pub grenades: [Option<GrenadeKind>; 2],
+    pub active_grenade: u8,
+    pub tools: [Option<ToolKind>; 3],
+    pub active_tool: Option<ToolKind>,
+    pub armor: Option<(ArmorKind, f32)>,
+    pub last_weapon: Option<WeaponKind>,
+}
+
+impl Default for Loadout {
+    fn default() -> Self {
+        Self {
+            weapons: [None; 4],
+            grenades: [Some(GrenadeKind::Frag), Some(GrenadeKind::Flash)],
+            active_grenade: 0,
+            tools: [Some(ToolKind::Welder), Some(ToolKind::RepairKit), Some(ToolKind::Hammer)],
+            active_tool: None,
+            armor: None,
+            last_weapon: None,
+        }
+    }
+}
+
+impl Loadout {
+    /// Absorbs a share of incoming damage using equipped armor. Returns remaining damage to health.
+    pub fn absorb_damage(&mut self, amount: f32) -> f32 {
+        let Some((kind, dur)) = &mut self.armor else {
+            return amount;
+        };
+        if *dur <= 0.0 || amount <= 0.0 {
+            self.armor = None;
+            return amount;
+        }
+        let absorbed = (amount * kind.mitigation()).min(*dur);
+        *dur -= absorbed;
+        if *dur <= 0.01 {
+            self.armor = None;
+        }
+        (amount - absorbed).max(0.0)
+    }
+
+    pub fn armor_hp(&self) -> (f32, f32) {
+        self.armor.map_or((0.0, 0.0), |(k, d)| (d, k.max_durability() as f32))
+    }
+
+    pub fn armor_ratio(&self) -> f32 {
+        let (d, m) = self.armor_hp();
+        if m > 0.0 { (d / m).clamp(0.0, 1.0) } else { 0.0 }
+    }
+
+    pub fn armor_weight(&self) -> f32 {
+        self.armor.map_or(0.0, |(k, _)| k.weight())
+    }
+
+    pub fn active_grenade_kind(&self) -> GrenadeKind {
+        let idx = (self.active_grenade as usize).min(self.grenades.len() - 1);
+        self.grenades[idx].unwrap_or(GrenadeKind::Frag)
+    }
+
+    pub fn assign_weapon(&mut self, slot: usize, w: WeaponKind) {
+        if slot >= self.weapons.len() {
+            return;
+        }
+        for s in &mut self.weapons {
+            if *s == Some(w) {
+                *s = None;
+            }
+        }
+        self.weapons[slot] = Some(w);
+    }
+
+    pub fn auto_slot_weapon(&mut self, w: WeaponKind) {
+        if self.weapons.contains(&Some(w)) {
+            return;
+        }
+        if let Some(empty) = self.weapons.iter_mut().find(|s| s.is_none()) {
+            *empty = Some(w);
+        }
+    }
+
+    pub fn assign_grenade(&mut self, slot: usize, g: GrenadeKind) {
+        if slot < self.grenades.len() {
+            self.grenades[slot] = Some(g);
+        }
+    }
+
+    pub fn assign_tool(&mut self, slot: usize, t: ToolKind) {
+        if slot >= self.tools.len() {
+            return;
+        }
+        for s in &mut self.tools {
+            if *s == Some(t) {
+                *s = None;
+            }
+        }
+        self.tools[slot] = Some(t);
+    }
+
+    /// Removes references to weapons or tools that are no longer in `pack`.
+    pub fn clean(&mut self, pack: &Pack) {
+        for s in &mut self.weapons {
+            if let Some(w) = *s {
+                if pack.find(ItemKind::Weapon(w)).is_none() {
+                    *s = None;
+                }
+            }
+        }
+        if let Some(w) = self.last_weapon {
+            if pack.find(ItemKind::Weapon(w)).is_none() {
+                self.last_weapon = None;
+            }
+        }
+        if let Some(t) = self.active_tool {
+            if pack.find(t.item_kind()).is_none() {
+                self.active_tool = None;
+            }
+        }
     }
 }
 

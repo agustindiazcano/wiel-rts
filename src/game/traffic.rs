@@ -705,9 +705,9 @@ impl Traffic {
         Some((at + away + Vec3::Y * 2.3, at + Vec3::Y * 1.2))
     }
 
-    /// The closest siren that sounds.
-    pub fn siren(&self, ear: Vec3) -> Option<Vec3> {
-        self.cars.iter().filter(|c| c.duty).filter_map(|c| c.siren()).map(|s| s.pos).min_by(|a, b| a.distance_squared(ear).total_cmp(&b.distance_squared(ear)))
+    /// Emergency vehicles currently on duty, including the type of siren.
+    pub fn active_sirens(&self) -> impl Iterator<Item = Siren> + '_ {
+        self.cars.iter().filter(|c| c.duty).filter_map(Car::siren)
     }
 
     /// Position and pitch of the closest running engine.

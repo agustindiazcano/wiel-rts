@@ -41,8 +41,12 @@ pub enum MapId {
     Normandy = 17,
     /// Colony on a planet with an organism that infects people.
     Chimera = 19,
+    /// A hospital held by gunmen, a police line around it and a S.W.A.T. team that goes in.
+    Siege = 20,
+    /// Proving station test map with weldable doors, barricades, armor, tools and interactive NPCs.
+    StationTest = 22,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 20,
+    Custom = 21,
     /// A ship in orbit and, under it, a planet made from a seed.
     HiveWorld = 18,
 }
@@ -64,7 +68,9 @@ impl MapId {
             Self::WallStreet => Self::BigCity,
             Self::BigCity => Self::EmptyCity,
             Self::EmptyCity => Self::Town,
-            Self::Town => Self::Desert,
+            Self::Town => Self::Siege,
+            Self::Siege => Self::StationTest,
+            Self::StationTest => Self::Desert,
             Self::Desert => Self::Terraformation,
             Self::Terraformation => Self::HiveWorld,
             Self::HiveWorld => Self::Chimera,
@@ -127,6 +133,8 @@ impl MapId {
             Self::Normandy => "OMAHA BEACH",
             Self::EmptyCity => "BIG CITY (DESERTED)",
             Self::Town => "TOWN",
+            Self::Siege => "HOSPITAL SIEGE",
+            Self::StationTest => "PROVING STATION",
             Self::Desert => "RED MESA",
             Self::Terraformation => "TERRAFORMATION",
             Self::HiveWorld => "HIVE WORLD",
@@ -588,6 +596,28 @@ pub enum MeshId {
     MediumLink,
     MediumWheel,
     MediumSprocket,
+<<<<<<< HEAD
+    SmokeGrenade,
+    StunGrenade,
+    // Detailed weapons of PHOTOREAL, and magazines (`models/firearms.rs`)
+    WeaponPistolFine,
+    WeaponSmgFine,
+    WeaponRifleFine,
+    WeaponM249Fine,
+    MagPistol,
+    MagSmg,
+    MagRifle,
+    MagBelt,
+    MagShells,
+    MagGrenades,
+    MagClip,
+    MagCell,
+    MagTank,
+=======
+    TerrainSiege,
+    SwatTruck,
+    SwatBody,
+>>>>>>> feat/swat-tactics
     // Models of `models/catalog.rs`, in the same order: they need no number.
     Sofa,
     BedDouble,

@@ -161,6 +161,11 @@ impl Nav {
         for c in world.colliders().chain(world.town.iter().flat_map(|t| t.grounded())) {
             self.block(c, Vec2::NEG_INFINITY, Vec2::INFINITY);
         }
+        for o in &world.barriers.list {
+            if let Some(c) = o.blocking_aabb() {
+                self.block(&c, Vec2::NEG_INFINITY, Vec2::INFINITY);
+            }
+        }
         self.floors = world.town.as_ref().map(|t| Box::new(Floors::new(t, size, &self.blocked)));
     }
 
@@ -217,6 +222,11 @@ impl Nav {
         for c in world.colliders().filter(|c| c.max.x > lo.x - 1.0 && c.min.x < hi.x + 1.0 && c.max.z > lo.y - 1.0 && c.min.z < hi.y + 1.0) {
             self.block(c, lo, hi);
         }
+        for o in &world.barriers.list {
+            if let Some(c) = o.blocking_aabb() {
+                self.block(&c, lo, hi);
+            }
+        }
         let (xs, ys) = (self.range(lo.x, hi.x), self.range(lo.y, hi.y));
         for f in &mut self.fields {
             let a = f.area;
@@ -256,6 +266,14 @@ impl Nav {
 
     pub fn is_blocked(&self, p: Vec2) -> bool {
         self.blocked[cell(self.size, p)]
+    }
+
+    /// Whether somebody can stand at `p`, on the floor at that height.
+    pub fn is_free_at(&self, p: Vec3) -> bool {
+        match &self.floors {
+            Some(f) => f.is_free(p),
+            None => !self.is_blocked(Vec2::new(p.x, p.z)),
+        }
     }
 
     /// Whether a unit can walk straight from `a` to `b`.

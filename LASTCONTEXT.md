@@ -8,6 +8,49 @@
 - **Game (`src/game/textures.rs`, `menu.rs`, `console.rs`, `mod.rs`)**: embedded `assets/textures/hd_pack.wtx` (~9.0 MB, 18 CC0 PBR layers from Poly Haven; `tools/textures/raw/banana/` supported as Nano Banana Pro overrides once HTTP 503 clears). **OFF by default** (`TEXTURES: DEFAULT (PROCEDURAL)`): zero decode cost, RAM, or VRAM until enabled live via `Esc` menu, `textures default|hd`, or `--hd-textures`.
 - **Verified**: built and played interactively on Intel UHD Graphics 620 (Vulkan), and passed engine + game texture unit tests (`bc3_decode_roundtrips_solid_block`, `embedded_hd_pack_is_valid`).
 
+## Soundscape and music (2026-12-25)
+- The 141 embedded Sound samples use mono PCM16 little-endian at 24 kHz (20,860,488 bytes). The startup thread converts them to the mixer rate. The bank also synthesizes or layers effects, including pitch changes for wood in game.
+- The score crossfades between exploration, combat and horror within the existing eight-loop limit. Music follows master volume. Press `M` in the main pause menu to toggle it. The sandbox accepts `music 0-100`.
+- Nearby civilians and scientists have 64 English lines across four voices, split between casual conversation and panic. The station has 14 spoken announcements and six separate alarm sounds. Some lines are available for scripted playback only.
+- `dumpsounds DIR` exports the bank. Try `cue system01`, `cue facility02`, `cue woman06`, `cue RotorCrash` or `cue JetCrash`. There is no aircraft destruction event yet. Takeoffs and missile launches have gameplay triggers. Short positional layers can be displaced by louder effects.
+- Use `soundcheck` in a windowed run to measure mixing load. Headless export tests do not open the audio device.
+- On main, 19 squad calls follow the HUD automatically. Seven more are available as `cue RadioFallingBack`, `RadioFragOut`, `RadioGrenade`, `RadioStacking`, `RadioStacked`, `RadioBreaching` and `RadioRoomClear`.
+- Validation on `3835774` passed all 12 audio tests and the full suite (390 passed, one ignored). The headless Intel UHD 620 run exported 189 WAVs. All decoded successfully.
+
+## Weapons and the tank of OMAHA BEACH (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
+- Phase 5 of [docs/ASSETS.md](docs/ASSETS.md), without the attachments. `models/firearms.rs` has the pistol, SMG, rifle and M249 for PHOTOREAL; `weapons::Detail` picks the model. TOASTER draws the previous ones. A test compares both: muzzle, support hand and outline.
+- Each magazine on the ground has its model (`WeaponKind::mag_mesh`), the same in both modes.
+- `ItemKind::Smoke` and `Stun`: `Ctrl` + `G` chooses (`Player::ready`), `G` throws. `Munitions::haze` and `Dday::haze` fill `ZombieManager::haze` once per frame, and the squad does not see through it either. `ZombieManager::daze` is the stun: machines, and what flies or swims by its own rules (`instinct`), are not stopped.
+- The medium tank waits on OMAHA BEACH after the landing (`Dday::tank`), past the obstacles. `VehicleKind::armor` is the share of a shot that reaches the driver.
+- The test of the gun of the tank failed 12 of 60 runs because its target had a random height. With a lower target, 0 of 300.
+- Against `main`: in TOASTER, BIG CITY, WALL STREET, BLACKSTORM and EARTH give the same triangles and draw calls. In PHOTOREAL, EARTH with 8 allies up close goes from 597,710 to 663,331 triangles. On OMAHA BEACH the battle is random: TOASTER gave 236,967 and 242,466 triangles before, 215,516 and 238,169 after; `cpu_update_ms` 0.228 and 0.235 before, 0.255 and 0.254 after.
+- Seen in headless captures with a software renderer. Not tried by hand, and not measured on a real GPU.
+
+## AI hip-fire vs ADS, FPS weapon realism and RTS command upgrades (2026-12-25)
+- **AI hip-fire vs ADS**: `Ally` now has `sights: f32`, `fire_posture: FirePosture` (`Auto`, `Aimed`, `Hip`), and `roe: Roe` (`Free`, `Return`, `Hold`). Uncontrolled soldiers aim down sights only while stationary or walking (`speed <= gait::WALK * 1.25`; wanting to aim clamps standing speed to `gait::WALK`), tightening spread (`0.45x` vs `1.85x+` hip-fire), reducing burst climb and raising headshot probability. Running, dashing, fleeing, or point-blank targets use hip-fire. Same rule applied to `drive_player` in Command view (`V`, also removing its hardcoded 28 m range cap) and to enemy riflemen (`ZombieManager::shoot_rifle` / `Mind::sights`).
+- **3rd-person aiming pose**: `SoldierPose::sights` lowers and widens the weapon for hip-fire (`0.0`) and pulls it into the shoulder with head cheek-weld when aiming (`1.0`).
+- **FPS weapon realism**: `WeaponKind` adds `FireMode` (`Auto`/`Burst`/`Semi`, toggled with `.` or `K` outside construction maps), per-weapon `recoil_profile`, `ads_speed`, `hip_range`, `falloff_damage`, `is_shell_fed` (interruptible shell-by-shell shotgun reload via `Inventory::load_one_shell`), and `has_chamber` (20% faster tactical reload when ammo > 0). Added FPS ADS breathing sway + hold breath (`Shift` while ADS), elastic vertical recoil recovery, ejected brass shell casings, and real-spread dynamic crosshair in `effects.rs`.
+- **RTS Command view (`V`)**: right-click on a hostile issues Focus Fire (`Brain::focus`, red marker); `Shift`+right-click queues up to 4 waypoints; `Alt`+right-click issues Attack-Move (walk + aimed); `Ctrl+1..5` / `1..5` saves and recalls control groups (double-tap centers camera); `T` cycles `FirePosture` and `R` cycles `Roe` for selected soldiers; clickable squad roster strip at the bottom of the HUD.
+- **Combat feedback**: `ZombieManager::suppress_near` suppresses enemy riflemen near friendly gunfire (they duck and lose accuracy); directional damage indicator in `Effects`; gunfire on `MeshId::Barrel` props detonates them via `Game::detonate`.
+- **Not compiled or tested**: this PC does not have Rust/`cargo` installed; added unit tests in `allies.rs` (`ai_soldier_aims_when_still_or_walking_and_hip_fires_when_running` and `aimed_shots_are_tighter_than_hip_fire_shots`) to run with `cargo test --profile iter`.
+
+## Loadout `Q`, armor, M/F units, welding/barricades, NPCs & PROVING STATION (2026-12-25)
+- **Inventory Loadout & Armor** (`items.rs`, `weapons.rs`, `bag.rs`, `loot.rs`): added `Loadout` (4 weapon slots, 2 grenade slots, 3 tool slots, armor slot, `last_weapon`) inside `Inventory` (zero heap, auto-swapped in `trade_places`). Added `ArmorKind` (`LightVest`, `TacticalPlate`, `ExoRig`) mitigating damage in `Player::take_damage` and `AllyManager::hurt` with HUD bar (`effects.rs`), plus `Flashbang`, `BreachCharge` (`Round::Breach`), `Welder`, `RepairKit`, `Hammer`, and `Planks`.
+- **Quick-Select (`Q`)** (`quickslot.rs`): hold `Q` on foot (when not aiming/leaning) opens the 3-row quick-select panel for weapons, grenades and tools; short tap quick-swaps weapons. `G` throws the grenade kind selected in `Loadout`.
+- **Male & Female Units + Voice Plan** (`content.rs`, `soldier.rs`, `allies.rs`, `docs/VOICES.md`, `PENDING.md`): added `Gender`, `Outfit::MarineF`/`OfficerF`/`MedicF` (recolored from `ScientistF` at startup), mixed-gender squad spawning, and documented the pending voice generation, dialogue scriptwriting, and sci-fi AI alarm voice backlog.
+- **Destructible Doors, Welding, Repair & Barricades** (`barriers.rs`, `engineer.rs`, `vehicles.rs`, `nav.rs`): `World::barriers` holds sci-fi doors (open/close/weld/unweld, HP + weld reinforcement), wooden doors and windows (barricade up to 4 planks with Hammer + Planks). Hostiles batter blocked openings and explosives break them down, updating `Nav`. Vehicles now have `hp`/`max_hp` repairable with Repair Kit or Welder.
+- **RTS Engineering Orders** (`engineer.rs`, `mod.rs`): right-clicking a damaged vehicle, damaged construction, door or window in Command view dispatches a capable selected soldier to repair, weld/unweld, or barricade.
+- **Interactive NPCs & Recruitment** (`npc.rs`): talk with `E` to ask for intel or recruit via `Free`, `Gold(u32)`, `Item(ItemKind)`, or `Persuade`, converting the NPC into an `Ally` preserving gender, outfit, armor and tools.
+- **Test Map** (`MapId::StationTest`, `world/station_test.rs`, `map station`, `sandbox/station_test_tour.txt`): north sci-fi wing (3 weldable doors), south wooden cabin (2 doors, 4 windows), central yard with damaged APC, loot crate, 4 recruitable NPCs, mixed-gender squad, and `O` to trigger a test wave.
+- **Verified**: `cargo check --all-targets` passes with 0 errors; `cargo test --profile iter` passes all 7 targeted unit & integration tests (barriers, armor, NPC recruitment, RTS engineering orders, Proving Station, embedded female characters & shared skeleton). Next step: playtest by hand and run `sandbox/station_test_tour.txt`.
+
+## S.W.A.T. tactics and HOSPITAL SIEGE (2026-12-25, branch `feat/swat-tactics`)
+- Units walk, run and sprint with breath, jump, climb, throw grenades, lean out of cover and give ground to creatures (`gait.rs`, `leap.rs`, `lean.rs`, `squad/evade.rs`, `squad/grenades.rs`).
+- `entry.rs`: `O` lines the squad up at a door and `O` again sends it in. `Town::doors` holds every doorway, inside and outside.
+- New map `MapId::Siege`: `models/town.rs::mercy` is the hospital, `world/siege.rs` the streets and `siege.rs` the cinematic, the 17 gunmen and the mission. The convoy draws itself; the map only has its boxes.
+- The gunmen must not see the team behind the police line: a test checks it.
+- Suite: 397 passed. Not measured: frame time before and after. Not tried by hand.
+
 ## Review of controls and tactics (2026-12-25, branch `claude/kind-dijkstra-vaphur`)
 - Orders to cover keep the posture of the player (`squad::man_cover`), `R` does not reload while building (`Player::building`), and `Q`/`E` turn the command view while driving.
 - `Brain::hold` only lasts while there is an order. Before, `H` and then `G` left the squad without cover.
@@ -21,7 +64,7 @@
 - The levels start at 32 and 60 m. The last one casts the shadow of all of them. Colliders did not change.
 - LOST VALLEY by the river, PHOTOREAL: 129,542 triangles against 174,298 (`plants detailed` against `plants simple`).
 - Software rasterizer (llvmpipe, 640x360, three blocks in turns): main pass 43.6, 41.3 and 41.7 ms against 52.0, 50.1 and 43.4 ms. There are no real GPU figures.
-- The leaves and the sky of engine pull requests #20 and #22, corrected and only for PHOTOREAL, are in `main` of the engine (pull request #27, version 0.1.6) and wait for the tag `v0.1.6`. The plants do not need them.
+- The leaves and the sky of engine pull requests #20 and #22, corrected and only for PHOTOREAL, are in `main` of the engine (pull request #27) and here since the tag `v0.1.6`. The plants do not need them.
 - Next step: run `sandbox/bench_foliage.txt` and `sandbox/bench_art_shaders.txt` on the UHD 620.
 
 ## Lifting, throwing and rescue (2026-12-25, branch `claude/great-darwin-ch3squ`)
@@ -116,13 +159,12 @@
 ## Insides, windows and roofs of BIG CITY (2026-12-24, branch `feat/bigcity-interiors`, worktree `bigcity-interiors`)
 - Buildings have an inside only while the player is in them (`City::visit`): the floor, the one below and the one above, made from the seed of the building in buffers reserved once. Outside there is nothing but the door.
 - `Enter` uses the lift and the door to the roof. Right click or `F` on a flat roof sends the soldiers up; they are out of sight while they climb.
-- Windows: the game marks the glass with a negative part id and the engine branch `feat/window-rooms` draws a room behind each pane, without geometry. With v0.1.5 the glass is flat, as before.
-- The engine branch is in pull request #17 of `wiel-engine`, without a tag yet. To see the rooms, build with the `--config "patch..."` line of `AGENTS.md` and the path of that branch.
+- Windows: the game marks the glass with a negative part id and the engine, since v0.1.6, draws a room behind each pane, without geometry.
 - The room meshes have the lowest ids and `render_inside` sends the closest pieces first: in TOASTER, which has no depth prepass, this took a flat from 17 to 23 ms of GPU to 10 ms and an office from 16 to 8 ms (UHD 620, 1280x720; the street costs 7 ms). These are different runs, so take them as approximate.
 - The windows cost nothing that can be measured: `abshaders` in TOASTER gave 7.42 against 7.46 ms, and 7.67 against 7.46 ms, old against new.
 - The model of a tower starts at the ground, inside its podium: `City::tower_overhead` hides it, except for its shadow, while the lobby is on view.
 - Enemies do not go into these buildings and there are no orders to a floor or a window.
-- Next step: publish the engine as v0.1.6, pin it here, and have the author try it by hand.
+- Next step: the author tries it by hand. The engine v0.1.6 is pinned.
 
 ## Maps made in the editor (2026-12-24, branch `feat/map-creator`)
 - `MapId::Custom` is outside `MapId::next` and `ALL`: it is opened from `Esc` → `MY MAPS`, or with `map made N`. `World::made` holds the recipe, the settings (`Plan`) and the ground (`Land`).
