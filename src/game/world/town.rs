@@ -200,6 +200,11 @@ impl Town {
         self.crowd.push(0);
     }
 
+    /// Tops of the tables where there may be food.
+    pub fn tables(&self) -> impl Iterator<Item = Vec3> + '_ {
+        self.buildings.iter().flat_map(|b| plan(b.kind).tables.iter().map(|&t| b.place(t)))
+    }
+
     /// Building over the point `p`.
     pub fn at(&self, p: Vec2) -> Option<usize> {
         self.buildings.iter().position(|b| b.storeys > 0 && b.holds(p, 0.0))
@@ -373,6 +378,10 @@ impl Town {
                     if let Some(rooms) = look[1] {
                         renderer.submit_static(rooms, b.instance.with_color([1.0; 4]), center, radius);
                         floors += 1;
+                    }
+                    let at = Vec3::new(b.at.x, 0.0, b.at.y);
+                    for (_, m) in plan(b.kind).models.iter().filter(|m| m.0 as usize == k) {
+                        m.moved(at, b.turn).submit(renderer);
                     }
                     for (_, lamp) in plan(b.kind).lamps.iter().filter(|l| l.0 as usize == k) {
                         renderer.push_point_light(b.place(*lamp), 7.5, [1.0, 0.92, 0.76], if self.night { 1.5 } else { 0.8 });

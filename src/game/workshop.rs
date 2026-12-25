@@ -230,12 +230,12 @@ pub fn describe(made: &Made) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::editor::palette::PAGES;
+    use crate::game::editor::palette;
 
     #[test]
     fn what_the_editor_places_stays_in_the_list_of_meshes() {
         let out: Vec<usize> = only_elsewhere().collect();
-        for kit in PAGES.iter().flat_map(|p| p.1) {
+        for kit in palette::all() {
             let prop = kit.build(Vec2::ZERO);
             assert!(!out.contains(&(prop.mesh as usize)), "{:?}", prop.mesh);
         }

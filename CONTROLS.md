@@ -124,6 +124,7 @@ In the command view, `I` opens the backpack of the selected soldier, or shows th
 - **Magazines**: what you control spends them. `R` puts in the fullest one and keeps the rounds left in the old one. Pressing `Enter` in the shop on the weapon you have in hand buys 3 more; each wave gives you 2.
 - **Weapons**: a new one needs room. Nobody alive can be left without a weapon, and the soldiers you do not control only fire weapons with bullets.
 - **Bandage** (25 HP), **medkit** (70 HP) and **ration** (stamina and 10 HP). A medkit in the backpack of a wounded soldier raises them.
+- **Food**: water, canned food, bread, bananas and apples recover part of the stamina (100, 60, 50, 40 and 25%, in that order) and 2 to 8 HP. On TOWN there is some on the tables and the tills.
 - **Jerry can**: 20 liters, half a tank. Use it next to a vehicle.
 
 There are weapons, supplies and jerry cans around the start of every map, except on OPEN SEA and in the labs.

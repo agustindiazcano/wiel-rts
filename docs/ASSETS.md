@@ -4,6 +4,13 @@ Inventory of the 3D models that the game lacks, those that need a second version
 
 How it was measured: triangles come from `cargo test --profile iter lod_table -- --nocapture`. Shapes were checked on captures of the editor's palette, BIG CITY and TOWN made with `--headless` in PHOTOREAL. No frame times were taken.
 
+## Done so far
+Phases 0 to 2, on 2026-12-25. The tables below keep the state before them.
+- **0, base**: `models/catalog.rs` holds the size, budget and builder of each new model, and the pages of the editor come from it. `sandbox/assets_tour.txt` captures them. The starting figures of the benchmarks are missing: they need the real GPU.
+- **1, interiors**: 33 pieces of furniture and goods in `models/furniture.rs`, placed in BIG CITY and TOWN. Still made of boxes: the front desks of the police and the hospital, the bunks of the cells, the operating table, the gun rack and the counter of the burger joint. Fine wood waits for a material in the engine; meanwhile each board has its own plain shade.
+- **2, food**: can, water, bread, apple and bananas in `models/food.rs`, as things on tables and as inventory items, plus the field ration and the bandage. The rest of the food of the list is missing.
+- **Triangles per frame**, PHOTOREAL at 1280x640, before and after: shop of BIG CITY 590,000 and 761,000; flat 631,000 and 670,000; office 582,000 and 686,000; market of TOWN 188,000 and 563,000; hospital 124,000 and 146,000. The market is the first thing to measure on the UHD 620.
+
 ## Where the game stands
 - `MeshId` has 364 meshes with 1.33 million triangles at full detail. The lists after it (BIG CITY, TOWN and ground tiles) add 230 meshes and 1.59 million, almost all of them ground.
 - This list has 177 rows: 127 new and 50 to redo. 58 of them have priority 1. Some rows hold several variants.
@@ -303,7 +310,7 @@ Without these, the models above cannot be used or do not look right.
 | Change | Where | Needed for |
 |---|---|---|
 | Catalog: one table with mesh, builder, size, LOD type and palette entry, after `MeshId` like the lists of TOWN. Today each mesh touches `ids.rs`, `models.rs` twice and `palette.rs`, and branches collide on the numbers | Game | Everything |
-| Pages of more than 8 models in the editor's bar (`SLOTS`), and pages for furniture, food and biomes | Game | Everything |
+| Pages of the editor for furniture, food and biomes, with 8 models at most each (`SLOTS`); `TAB` already goes through them | Game | Everything |
 | `sandbox/assets_tour.txt`: every new model captured in both modes | Game | Everything |
 | Floors that hold models as well as boxes: `rooms.rs::Floor` and `town.rs::Plan`. The collider stays a box, so paths do not change | Game | Interiors, food |
 | Wheels as separate instances that spin and steer | Game | Vehicles |

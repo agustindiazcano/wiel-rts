@@ -8,7 +8,9 @@ use std::sync::LazyLock;
 
 use glam::{Vec2, Vec3};
 
+use super::catalog::{stock, Placed};
 use super::lettering::text;
+use crate::game::ids::MeshId;
 use wiel_engine::mesh::builder::*;
 use wiel_engine::mesh::{MeshKind, MeshTraits};
 use wiel_engine::types::*;
@@ -48,6 +50,8 @@ pub enum Part {
     Inside,
     /// Dark glass and closed doors, in place of the inside.
     Pane,
+    /// Never: the solid box of a model.
+    Hidden,
 }
 
 const PARTS: [Part; 3] = [Part::Shell, Part::Inside, Part::Pane];
@@ -116,6 +120,10 @@ pub struct Plan {
     words: Vec<Word>,
     pub openings: Vec<Opening>,
     pub well: Option<Well>,
+    /// Furniture that is drawn with the inside of its floor.
+    pub models: Vec<(u8, Placed)>,
+    /// Tops of the tables where there may be food.
+    pub tables: Vec<Vec3>,
     /// Ceiling lamps.
     pub lamps: Vec<(u8, Vec3)>,
     wall: (Rgb, u8),
@@ -146,10 +154,11 @@ const DARK: Rgb = [0.045, 0.046, 0.050];
 const OAK: Rgb = [0.34, 0.20, 0.10];
 const PINE: Rgb = [0.50, 0.34, 0.19];
 const PANE: Rgb = [0.030, 0.042, 0.052];
+const NONE: Rgb = [1.0; 3];
 
 impl Plan {
     fn new(half: (f32, f32), storeys: u8, wall: Rgb, mat: u8, paint: Rgb, trim: Rgb) -> Self {
-        Self { half: Vec2::new(half.0, half.1), storeys, pieces: Vec::new(), words: Vec::new(), openings: Vec::new(), well: None, lamps: Vec::new(), wall: (wall, mat), paint, trim }
+        Self { half: Vec2::new(half.0, half.1), storeys, pieces: Vec::new(), words: Vec::new(), openings: Vec::new(), well: None, models: Vec::new(), tables: Vec::new(), lamps: Vec::new(), wall: (wall, mat), paint, trim }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -313,86 +322,60 @@ impl Plan {
 
     // ------------------------------------------------------------------------- furniture
 
-    fn table(&mut self, k: u8, at: (f32, f32), w: f32, d: f32, col: Rgb) {
-        self.item(k, at, (w, 0.74, d), MAT_WOOD, col);
-        // Dark below, so it reads as legs in the shade
-        self.deco(k, (at.0, 0.05, at.1 + d * 0.5), (w - 0.16, 0.60, 0.02), MAT_PLAIN, DARK);
-        self.deco(k, (at.0, 0.05, at.1 - d * 0.5), (w - 0.16, 0.60, 0.02), MAT_PLAIN, DARK);
+    /// Model at `y` over floor `k` that stops nobody. It looks to +Z, and to +X after one quarter.
+    fn put(&mut self, k: u8, mesh: MeshId, (x, y, z): (f32, f32, f32), quarter: u8, tint: Rgb) {
+        self.models.push((k, Placed { mesh, at: v3(x, y + k as f32 * STOREY, z), quarter: quarter % 4, tint }));
     }
 
-    fn chair(&mut self, k: u8, (x, z): (f32, f32), back: (f32, f32), col: Rgb) {
-        self.deco(k, (x, 0.42, z), (0.44, 0.06, 0.44), MAT_PLAIN, col);
-        let (w, d) = if back.0 != 0.0 { (0.05, 0.44) } else { (0.44, 0.05) };
-        self.deco(k, (x + back.0 * 0.2, 0.48, z + back.1 * 0.2), (w, 0.45, d), MAT_PLAIN, col);
-        for (a, b) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-            self.deco(k, (x + a * 0.18, 0.0, z + b * 0.18), (0.04, 0.42, 0.04), MAT_PLAIN, DARK);
+    /// Model with its solid box.
+    fn stack(&mut self, k: u8, mesh: MeshId, (x, y, z): (f32, f32, f32), quarter: u8, tint: Rgb) {
+        let (lo, hi) = Placed { mesh, at: v3(x, y, z), quarter, tint }.bounds();
+        self.add(k, Part::Hidden, Solid::Body, MAT_PLAIN, lo, hi, tint);
+        self.put(k, mesh, (x, y, z), quarter, tint);
+    }
+
+    /// Table to eat at.
+    fn table(&mut self, k: u8, (x, z): (f32, f32), quarter: u8) {
+        self.stand(k, MeshId::DiningTable, (x, z), quarter);
+        self.tables.push(v3(x, k as f32 * STOREY + 0.75, z));
+    }
+
+    fn stand(&mut self, k: u8, mesh: MeshId, (x, z): (f32, f32), quarter: u8) {
+        self.stack(k, mesh, (x, 0.0, z), quarter, NONE);
+    }
+
+    /// Chairs are walked through, so nobody gets stuck among them.
+    fn chair(&mut self, k: u8, (x, z): (f32, f32), quarter: u8) {
+        self.put(k, MeshId::WoodChair, (x, 0.0, z), quarter, NONE);
+    }
+
+    /// Double-sided shelves along Z, full of goods.
+    fn shelves(&mut self, k: u8, (x, z): (f32, f32), n: i32, seed: i32) {
+        for i in 0..n {
+            let z = z + i as f32 + 0.5 - n as f32 * 0.5;
+            self.stand(k, MeshId::ShopShelf, (x, z), 1);
+            stock(v3(x, k as f32 * STOREY, z), 1, seed * 31 + i, |g| self.models.push((k, g)));
         }
     }
 
-    /// Bed with its head toward `head` in Z.
-    fn bed(&mut self, k: u8, (x, z): (f32, f32), w: f32, head: f32, cover: Rgb) {
-        self.item(k, (x, z), (w, 0.50, 2.0), MAT_CLOTH, WHITE);
-        self.deco(k, (x, 0.50, z - head * 0.3), (w + 0.04, 0.05, 1.42), MAT_CLOTH, cover);
-        self.deco(k, (x, 0.50, z + head * 0.72), (w * 0.75, 0.12, 0.36), MAT_CLOTH, [0.80, 0.80, 0.78]);
-        self.deco(k, (x, 0.0, z + head * 1.02), (w + 0.1, 0.95, 0.07), MAT_WOOD, OAK);
-    }
-
-    /// Double-sided shelves along Z, full of boxes.
-    fn shelves(&mut self, k: u8, (x, z): (f32, f32), len: f32, high: f32, seed: i32) {
-        self.item(k, (x, z), (0.5, high, len), MAT_PLAIN, STEEL);
-        let rows = (high / 0.45) as i32;
-        for s in [-1.0f32, 1.0] {
-            for r in 0..rows {
-                let y = 0.08 + r as f32 * 0.45;
-                self.deco(k, (x + s * 0.34, y - 0.03, z), (0.20, 0.03, len), MAT_PLAIN, WHITE);
-                let mut u = -len * 0.5 + 0.05;
-                let mut n = 0;
-                while u < len * 0.5 - 0.3 {
-                    let h = hash2(seed * 31 + n + r * 57, s as i32 * 7 + r);
-                    let w = 0.35 + h * 0.5;
-                    let c = [srgb(0.75, 0.20, 0.15), srgb(0.90, 0.72, 0.18), srgb(0.20, 0.45, 0.70), srgb(0.28, 0.56, 0.28), srgb(0.85, 0.84, 0.80), srgb(0.80, 0.45, 0.15)][(h * 5.99) as usize];
-                    let end = (u + w).min(len * 0.5 - 0.05);
-                    self.deco(k, (x + s * 0.34, y, z + (u + end) * 0.5), (0.17, 0.22 + 0.12 * (h * 7.0).fract(), end - u - 0.03), MAT_PLAIN, c);
-                    u += w;
-                    n += 1;
-                }
+    /// Piles of boxes along Z.
+    fn pallets(&mut self, k: u8, (x, z): (f32, f32), n: i32, seed: i32) {
+        for i in 0..n {
+            let h = hash2(seed, i);
+            for level in 0..(h * 2.7) as i32 {
+                self.stack(k, MeshId::PalletLoad, (x, level as f32 * 1.152, z + (i as f32 + 0.5 - n as f32 * 0.5) * 1.06), 0, [0.85 + h * 0.25; 3]);
             }
         }
     }
 
-    /// Fridge with a lit glass front that looks to `face` in Z.
-    fn cooler(&mut self, k: u8, (x, z): (f32, f32), w: f32, face: f32) {
-        self.item(k, (x, z), (w, 2.0, 0.7), MAT_PLAIN, WHITE);
-        self.add(k, Part::Inside, Solid::No, MAT_GLOW, v3(x - w * 0.5 + 0.06, 0.25, z + face * 0.35), v3(x + w * 0.5 - 0.06, 1.75, z + face * 0.37), [0.20, 0.27, 0.32]);
-        for r in 0..4 {
-            for c in 0..(w / 0.3) as i32 {
-                let h = hash2(c * 3 + r, (x * 2.0) as i32);
-                let col = [srgb(0.75, 0.15, 0.12), srgb(0.20, 0.55, 0.25), srgb(0.85, 0.60, 0.12), srgb(0.15, 0.30, 0.65)][(h * 3.99) as usize];
-                self.deco(k, (x - w * 0.5 + 0.2 + c as f32 * 0.3, 0.32 + r as f32 * 0.36, z + face * 0.385), (0.13, 0.24, 0.02), MAT_PLAIN, col);
-            }
-        }
-    }
-
-    fn desk(&mut self, k: u8, at: (f32, f32), face: f32) {
-        self.table(k, at, 1.6, 0.8, OAK);
-        self.deco(k, (at.0, 0.78, at.1 - face * 0.12), (0.52, 0.34, 0.05), MAT_PLAIN, DARK);
-        self.add(k, Part::Inside, Solid::No, MAT_GLOW, v3(at.0 - 0.23, 0.83, at.1 - face * 0.09), v3(at.0 + 0.23, 1.08, at.1 - face * 0.085), [0.10, 0.17, 0.24]);
-        self.deco(k, (at.0 + 0.5, 0.74, at.1), (0.28, 0.05, 0.36), MAT_PLAIN, [0.70, 0.69, 0.64]);
-        self.chair(k, (at.0, at.1 + face * 0.85), (0.0, face), DARK);
-    }
-
-    fn sofa(&mut self, k: u8, (x, z): (f32, f32), w: f32, back: f32, col: Rgb) {
-        self.item(k, (x, z), (w, 0.50, 0.85), MAT_CLOTH, col);
-        self.deco(k, (x, 0.50, z + back * 0.32), (w, 0.40, 0.21), MAT_CLOTH, mul_rgb(col, 0.9));
-        for s in [-1.0f32, 1.0] {
-            self.deco(k, (x + s * (w * 0.5 - 0.1), 0.50, z), (0.2, 0.18, 0.85), MAT_CLOTH, mul_rgb(col, 0.8));
-        }
+    /// Whoever works at it sits on the +Z side.
+    fn desk(&mut self, k: u8, (x, z): (f32, f32)) {
+        self.stand(k, MeshId::OfficeDesk, (x, z), 0);
+        self.put(k, MeshId::Computer, (x - 0.12, 0.74, z - 0.05), 0, NONE);
+        self.put(k, MeshId::SwivelChair, (x - 0.08, 0.0, z + 0.80), 2, NONE);
     }
 }
 
-// ----------------------------------------------------------------------------------- plans
-
-/// Two floors: living room and kitchen below, two bedrooms above.
 fn house(wide: bool) -> Plan {
     let x = if wide { 6.5 } else { 5.5 };
     let paint = if wide { srgb(0.80, 0.82, 0.78) } else { srgb(0.86, 0.80, 0.70) };
@@ -405,16 +388,16 @@ fn house(wide: bool) -> Plan {
     p.wall(0, true, -0.5, (-x + 3.0, x - OUT), false, &[Op(hall + 1.0, 2.6, 0.0, 2.35)]);
     // Living room
     p.deco(0, (x - 2.6, 0.02, 2.6), (3.0, 0.015, 2.4), MAT_CLOTH, srgb(0.52, 0.20, 0.18));
-    p.sofa(0, (x - 1.9, 0.5), 1.9, -1.0, srgb(0.34, 0.42, 0.48));
-    p.item(0, (x - 3.9, 4.75), (0.9, 0.5, 0.45), MAT_WOOD, OAK);
-    p.deco(0, (x - 3.9, 0.5, 4.8), (0.85, 0.5, 0.06), MAT_PLAIN, DARK);
+    p.stack(0, MeshId::Sofa, (x - 1.9, 0.0, 0.5), 0, [0.42, 0.55, 0.66]);
+    p.stand(0, MeshId::Television, (x - 3.9, 5.1), 2);
+    p.stand(0, MeshId::PottedPlant, (x - 0.6, 0.45), 0);
     // Kitchen
-    p.item(0, (x - 0.55, -3.9), (0.65, 0.92, 1.4), MAT_PLAIN, WHITE);
-    p.deco(0, (x - 0.55, 0.92, -3.9), (0.68, 0.04, 1.4), MAT_STONE, [0.12, 0.12, 0.13]);
-    p.item(0, (x - 0.55, -1.0), (0.7, 1.85, 0.62), MAT_PLAIN, [0.60, 0.61, 0.62]);
-    p.table(0, (x - 3.0, -2.5), 0.9, 1.1, PINE);
-    p.chair(0, (x - 3.0, -3.4), (0.0, -1.0), OAK);
-    p.chair(0, (x - 3.0, -1.6), (0.0, 1.0), OAK);
+    p.stand(0, MeshId::KitchenCounter, (x - 0.50, -3.9), 3);
+    p.stand(0, MeshId::Stove, (x - 0.50, -2.99), 3);
+    p.stand(0, MeshId::Fridge, (x - 0.55, -1.0), 3);
+    p.table(0, (x - 3.0, -2.5), 1);
+    p.chair(0, (x - 3.0, -3.4), 0);
+    p.chair(0, (x - 3.0, -1.6), 2);
     p.lamp(0, x - 3.0, 2.5);
     p.lamp(0, x - 3.0, -2.5);
 
@@ -422,12 +405,10 @@ fn house(wide: bool) -> Plan {
     p.floor(1, OAK, MAT_WOOD);
     p.wall(1, false, hall + 1.0, (-5.5 + OUT, 5.5 - OUT), false, &[door(-2.5), door(2.5)]);
     p.wall(1, true, -0.5, (hall + 1.0 + IN, x - OUT), false, &[]);
-    for (z, head, c) in [(1.0f32, -1.0f32, srgb(0.25, 0.36, 0.55)), (-1.6, 1.0, srgb(0.62, 0.45, 0.30))] {
-        let z = z + if head > 0.0 { 0.0 } else { 0.1 };
-        p.bed(1, (x - 1.0, z), 1.0, head, c);
-    }
-    p.item(1, (x - 0.55, -4.9), (0.7, 1.9, 0.7), MAT_WOOD, OAK);
-    p.item(1, (x - 0.55, 4.85), (0.7, 1.9, 0.75), MAT_WOOD, PINE);
+    p.stand(1, MeshId::BedDouble, (x - 1.0, 0.68), 0);
+    p.stand(1, MeshId::BedSingle, (x - 0.75, -1.70), 2);
+    p.stand(1, MeshId::Wardrobe, (x - 0.55, -4.75), 3);
+    p.stand(1, MeshId::Wardrobe, (x - 0.55, 4.75), 3);
     p.lamp(1, x - 2.0, 2.5);
     p.lamp(1, x - 2.0, -2.5);
     p.lamp(1, hall, 0.0);
@@ -453,26 +434,21 @@ fn market() -> Plan {
     );
     p.floor(0, [0.50, 0.50, 0.48], MAT_STONE);
     for (n, x) in [-7.5f32, -4.5, -1.5, 1.5, 4.5, 7.5].into_iter().enumerate() {
-        p.shelves(0, (x, -1.0), 7.0, 1.75, n as i32);
+        p.shelves(0, (x, -1.0), 7, n as i32);
         p.lamp(0, x + 1.5, -1.0);
     }
-    for k in 0..7 {
-        p.cooler(0, (-9.0 + k as f32 * 2.9, -8.85), 2.7, 1.0);
+    for k in 0..15 {
+        p.stand(0, MeshId::DrinksFridge, (-9.6 + k as f32 * 1.35, -8.92), 0);
     }
     // Tills
     for x in [2.5f32, 5.5, 8.5] {
-        p.item(0, (x, 5.5), (0.8, 0.9, 2.2), MAT_PLAIN, srgb(0.80, 0.22, 0.14));
-        p.deco(0, (x, 0.9, 5.7), (0.6, 0.03, 1.5), MAT_PLAIN, DARK);
-        p.deco(0, (x, 0.9, 4.7), (0.35, 0.35, 0.3), MAT_PLAIN, DARK);
+        p.stand(0, MeshId::Checkout, (x, 5.5), 0);
+        p.tables.push(v3(x + 0.05, 0.85, 5.9));
     }
     // Fruit
     for (x, c) in [(-7.5f32, srgb(0.85, 0.45, 0.08)), (-5.5, srgb(0.70, 0.10, 0.08)), (-3.5, srgb(0.35, 0.60, 0.12))] {
-        p.item(0, (x, 5.5), (0.9, 0.75, 1.3), MAT_WOOD, PINE);
-        for i in 0..4 {
-            for j in 0..6 {
-                p.deco(0, (x - 0.3 + i as f32 * 0.2, 0.75, 5.0 + j as f32 * 0.2), (0.15, 0.13, 0.15), MAT_PLAIN, mul_rgb(c, 0.8 + 0.4 * hash2(i, j)));
-            }
-        }
+        p.stand(0, MeshId::FruitStand, (x, 5.5), 0);
+        p.put(0, MeshId::FruitPile, (x, 0.555, 5.5), 0, mul_rgb(c, 1.4));
     }
     // Stock and offices above
     p.around(1, &[window(-12.5), window(-8.5), window(-4.5), window(0.5), window(4.5), window(8.5), window(12.5)], &[window(-8.5), window(-1.5), window(4.5), window(10.5)], &[window(6.5), window(-6.5)], &[window(5.5), window(-5.5)]);
@@ -480,11 +456,11 @@ fn market() -> Plan {
     p.wall(1, false, 3.5, (-9.5 + OUT, 9.5 - OUT), false, &[door(-4.5), door(5.5)]);
     p.wall(1, true, 0.5, (3.5 + IN, 14.5 - OUT), false, &[door(8.5)]);
     for (n, x) in [-6.5f32, -3.5, -0.5].into_iter().enumerate() {
-        p.shelves(1, (x, 0.5), 8.0, 2.2, 20 + n as i32);
+        p.pallets(1, (x, 0.5), 7, 20 + n as i32);
         p.lamp(1, x + 1.5, 1.0);
     }
     for (x, z) in [(6.5f32, 4.0f32), (10.5, 4.0), (6.5, -5.0), (11.5, -5.0)] {
-        p.desk(1, (x, z), 1.0);
+        p.desk(1, (x, z));
         p.lamp(1, x, z + 0.8);
     }
     p.roof([0.30, 0.30, 0.30]);
@@ -509,10 +485,10 @@ fn police() -> Plan {
     // Counter of the front desk
     p.item(0, (-1.5, 2.5), (5.0, 1.05, 0.6), MAT_WOOD, OAK);
     p.deco(0, (-1.5, 1.05, 2.5), (5.1, 0.05, 0.75), MAT_WOOD, PINE);
-    p.desk(0, (-3.0, -1.5), 1.0);
-    p.desk(0, (0.5, -1.5), 1.0);
+    p.desk(0, (-3.0, -1.5));
+    p.desk(0, (0.5, -1.5));
     for z in 0..2 {
-        p.chair(0, (6.5 + z as f32 * 0.7, 5.6), (0.0, 1.0), blue);
+        p.chair(0, (6.5 + z as f32 * 0.7, 5.6), 2);
     }
     // Two cells with bars
     p.wall(0, true, -0.5, (3.5, 10.5 - OUT), false, &[]);
@@ -527,7 +503,7 @@ fn police() -> Plan {
         p.item(0, (9.6, z), (0.8, 0.48, 1.7), MAT_PLAIN, [0.30, 0.31, 0.33]);
     }
     for i in 0..3 {
-        p.item(0, (-2.4 + i as f32 * 0.62, -6.95), (0.6, 1.9, 0.55), MAT_PLAIN, mul_rgb(blue, 1.4));
+        p.stand(0, MeshId::Locker, (-2.4 + i as f32 * 0.62, -7.05), 0);
     }
     p.lamp(0, -1.5, 4.5);
     p.lamp(0, -1.5, -2.5);
@@ -539,15 +515,18 @@ fn police() -> Plan {
     p.floor(1, [0.26, 0.29, 0.34], MAT_CLOTH);
     p.wall(1, false, 1.5, (-7.5 + OUT, 7.5 - OUT), false, &[door(-4.5), door(4.5)]);
     p.wall(1, true, 0.5, (1.5 + IN, 10.5 - OUT), false, &[door(8.5)]);
-    p.table(1, (5.5, 4.0), 3.6, 1.4, OAK);
     for i in 0..4 {
-        p.chair(1, (4.2 + i as f32 * 0.9, 5.1), (0.0, 1.0), DARK);
-        p.chair(1, (4.2 + i as f32 * 0.9, 2.9), (0.0, -1.0), DARK);
+        p.stand(1, MeshId::DiningTable, (4.15 + i as f32 * 0.902, 4.0), 1);
+        p.put(1, MeshId::SwivelChair, (4.2 + i as f32 * 0.9, 0.0, 5.1), 2, NONE);
+        p.put(1, MeshId::SwivelChair, (4.2 + i as f32 * 0.9, 0.0, 2.9), 0, NONE);
     }
+    p.stand(1, MeshId::FilingCabinet, (-1.2, -6.95), 0);
+    p.stand(1, MeshId::FilingCabinet, (-0.7, -6.95), 0);
+    p.stand(1, MeshId::PottedPlant, (0.8, 6.8), 0);
     p.deco(1, (5.5, 1.0, 0.62), (2.6, 1.2, 0.04), MAT_PLAIN, [0.80, 0.81, 0.80]);
-    p.desk(1, (-3.5, -3.0), 1.0);
-    p.desk(1, (-3.5, 2.0), 1.0);
-    p.desk(1, (5.5, -3.5), 1.0);
+    p.desk(1, (-3.5, -3.0));
+    p.desk(1, (-3.5, 2.0));
+    p.desk(1, (5.5, -3.5));
     // Gun rack
     p.item(1, (9.9, -6.2), (0.6, 1.9, 1.4), MAT_PLAIN, [0.10, 0.11, 0.12]);
     p.lamp(1, -3.5, 3.0);
@@ -573,19 +552,20 @@ fn hospital() -> Plan {
     p.item(0, (-4.5, 0.5), (3.4, 1.0, 0.6), MAT_PLAIN, WHITE);
     p.deco(0, (-4.5, 1.0, 0.5), (3.5, 0.05, 0.75), MAT_PLAIN, srgb(0.30, 0.55, 0.55));
     for i in 0..5 {
-        p.chair(0, (-6.4 + i as f32 * 0.65, 5.4), (0.0, 1.0), srgb(0.25, 0.50, 0.55));
+        p.chair(0, (-6.4 + i as f32 * 0.65, 5.4), 2);
     }
     p.wall(0, false, 2.5, (-7.5 + OUT, 7.5 - OUT), false, &[door(-4.5), door(4.5)]);
     p.wall(0, true, 0.5, (2.5 + IN, 12.5 - OUT), false, &[door(10.5)]);
-    let blanket = srgb(0.45, 0.65, 0.72);
     for (x, z) in [(5.0f32, 2.0f32), (8.0, 2.0), (5.5, -1.0), (8.5, -1.0)] {
-        p.bed(0, (x, z), 0.95, if z > 0.0 { -1.0 } else { 1.0 }, blanket);
+        p.stand(0, MeshId::HospitalBed, (x, z), if z > 0.0 { 0 } else { 2 });
         // Curtain and drip
         p.deco(0, (x + 1.2, 0.35, z), (0.03, 1.75, 1.9), MAT_CLOTH, srgb(0.72, 0.84, 0.82));
-        p.deco(0, (x - 0.7, 0.0, z - 0.8), (0.03, 1.8, 0.03), MAT_GUNMETAL, STEEL);
-        p.deco(0, (x - 0.7, 1.55, z - 0.8), (0.14, 0.22, 0.05), MAT_PLAIN, [0.75, 0.80, 0.82]);
+        p.put(0, MeshId::DripStand, (x - 0.75, 0.0, z - z.signum() * 0.75), 0, NONE);
     }
-    p.item(0, (0.0, -6.95), (1.8, 1.8, 0.5), MAT_PLAIN, WHITE);
+    for i in 0..3 {
+        p.stand(0, MeshId::Locker, (-0.62 + i as f32 * 0.62, -7.05), 0);
+    }
+    p.stand(0, MeshId::PottedPlant, (-7.2, 5.4), 0);
     p.lamp(0, -4.5, 3.5);
     p.lamp(0, -4.5, -3.5);
     p.lamp(0, 7.0, 4.0);
@@ -597,14 +577,18 @@ fn hospital() -> Plan {
     p.wall(1, true, 0.5, (3.5 + IN, 12.5 - OUT), false, &[door(11.5)]);
     for i in 0..4 {
         let x = -6.5 + i as f32 * 2.6;
-        p.bed(1, (x, 1.5), 0.95, -1.0, blanket);
-        p.bed(1, (x, -1.5), 0.95, 1.0, blanket);
+        p.stand(1, MeshId::HospitalBed, (x, 1.5), 0);
+        p.stand(1, MeshId::HospitalBed, (x, -1.5), 2);
+        p.put(1, MeshId::DripStand, (x + 0.75, 0.0, 0.75), 0, NONE);
+        p.put(1, MeshId::DripStand, (x + 0.75, 0.0, -0.75), 0, NONE);
     }
     p.item(1, (8.0, -3.5), (0.8, 0.95, 2.0), MAT_PLAIN, srgb(0.35, 0.60, 0.58));
     p.deco(1, (8.0, 2.2, -3.5), (1.0, 0.12, 1.0), MAT_PLAIN, WHITE);
     p.add(1, Part::Inside, Solid::No, MAT_GLOW, v3(7.6, 2.17, -3.9), v3(8.4, 2.20, -3.1), [1.0, 0.98, 0.92]);
-    p.item(1, (11.9, -6.0), (0.6, 1.3, 0.8), MAT_PLAIN, WHITE);
-    p.desk(1, (7.5, 3.5), 1.0);
+    p.stand(1, MeshId::FilingCabinet, (11.95, -6.0), 3);
+    p.stand(1, MeshId::Washbasin, (11.95, -2.0), 3);
+    p.put(1, MeshId::DripStand, (7.3, 0.0, -4.6), 0, NONE);
+    p.desk(1, (7.5, 3.5));
     p.lamp(1, -4.0, 4.0);
     p.lamp(1, -4.0, -4.0);
     p.lamp(1, 0.0, 0.0);
@@ -633,14 +617,16 @@ fn flats() -> Plan {
         p.floor(k, if k == 0 { [0.40, 0.38, 0.35] } else { OAK }, if k == 0 { MAT_STONE } else { MAT_WOOD });
         p.wall(k, false, 0.5, (-6.5 + OUT, 6.5 - OUT), false, &[door(-3.5), door(3.5)]);
         p.wall(k, true, 0.5, (0.5 + IN, 8.5 - OUT), false, &[]);
-        let c = [srgb(0.30, 0.44, 0.36), srgb(0.50, 0.28, 0.24), srgb(0.28, 0.34, 0.52), srgb(0.55, 0.48, 0.30)][k as usize];
-        p.sofa(k, (4.5, 1.5), 2.0, -1.0, c);
-        p.bed(k, (7.3, 1.75), 1.0, -1.0, mul_rgb(c, 1.3));
-        p.table(k, (5.5, -3.0), 1.4, 0.9, PINE);
-        p.chair(k, (5.5, -3.8), (0.0, -1.0), OAK);
-        p.chair(k, (5.5, -2.2), (0.0, 1.0), OAK);
-        p.item(k, (2.0, -0.1), (1.8, 0.92, 0.65), MAT_PLAIN, WHITE);
-        p.item(k, (7.9, -0.1), (0.7, 1.85, 0.62), MAT_PLAIN, [0.60, 0.61, 0.62]);
+        let c = [[0.36, 0.60, 0.48], [0.85, 0.42, 0.34], [0.38, 0.50, 0.90], [0.95, 0.78, 0.42]][k as usize];
+        p.stack(k, MeshId::Sofa, (4.5, 0.0, 1.5), 0, c);
+        p.stand(k, MeshId::BedSingle, (7.6, 1.75), 0);
+        p.stand(k, MeshId::Bookcase, (3.0, 0.78), 0);
+        p.table(k, (5.5, -3.0), 0);
+        p.chair(k, (5.5, -3.7), 0);
+        p.chair(k, (5.5, -2.3), 2);
+        p.stand(k, MeshId::KitchenCounter, (1.8, 0.05), 2);
+        p.stand(k, MeshId::Stove, (2.72, 0.05), 2);
+        p.stand(k, MeshId::Fridge, (7.9, 0.02), 2);
         p.lamp(k, 4.5, 3.5);
         p.lamp(k, 4.5, -3.0);
         p.lamp(k, -2.0, 0.0);
@@ -665,11 +651,13 @@ fn station() -> Plan {
     p.stairs();
     p.around(0, &[window(-4.5), door(-0.5), front(3.5, 3.6)], &[door(3.5)], &[], &[window(1.5)]);
     p.floor(0, [0.52, 0.52, 0.50], MAT_STONE);
-    p.shelves(0, (0.5, -0.5), 3.0, 1.5, 41);
-    p.shelves(0, (3.5, -0.5), 3.0, 1.5, 42);
-    p.cooler(0, (0.4, -4.85), 2.8, 1.0);
-    p.item(0, (5.75, 4.0), (0.7, 1.0, 1.6), MAT_PLAIN, BRAND);
-    p.deco(0, (5.75, 1.0, 4.0), (0.35, 0.35, 0.35), MAT_PLAIN, DARK);
+    p.shelves(0, (0.5, -0.5), 3, 41);
+    p.shelves(0, (3.5, -0.5), 3, 42);
+    for i in 0..3 {
+        p.stand(0, MeshId::DrinksFridge, (-0.6 + i as f32 * 1.27, -4.92), 0);
+    }
+    p.stand(0, MeshId::Checkout, (5.35, 4.0), 2);
+    p.tables.push(v3(5.30, 0.85, 3.6));
     p.lamp(0, 2.0, 2.0);
     p.lamp(0, 2.0, -2.5);
     p.roof([0.32, 0.32, 0.32]);
@@ -733,20 +721,20 @@ fn burger() -> Plan {
         p.sign(0, s, v3(x, 2.32, -1.05), Vec3::X, 0.24, yellow, true);
     }
     for x in [2.5f32, 5.0] {
-        p.deco(0, (x, 1.1, -0.5), (0.36, 0.30, 0.30), MAT_PLAIN, DARK);
+        p.put(0, MeshId::Computer, (x, 1.1, -0.55), 2, NONE);
     }
     // Kitchen
-    for (x, c) in [(1.0f32, STEEL), (2.6, [0.12, 0.12, 0.13]), (7.6, STEEL)] {
-        p.item(0, (x, -5.0 - 0.75), (1.4, 0.95, 0.75), MAT_GUNMETAL, c);
+    for x in [1.0f32, 2.45] {
+        p.stand(0, MeshId::Grill, (x, -5.9), 0);
     }
+    p.stand(0, MeshId::KitchenCounter, (7.6, -5.9), 0);
+    p.stand(0, MeshId::Fridge, (6.6, -5.9), 0);
     p.deco(0, (2.6, 2.1, -5.8), (1.8, 0.6, 0.9), MAT_GUNMETAL, STEEL);
     // Tables with benches
     for x in [2.5f32, 5.5] {
-        p.table(0, (x, 3.5), 0.8, 1.2, WHITE);
-        for s in [-1.0f32, 1.0] {
-            p.deco(0, (x + s * 0.85, 0.0, 3.5), (0.45, 0.45, 1.2), MAT_PLAIN, red);
-            p.deco(0, (x + s * 1.04, 0.45, 3.5), (0.10, 0.55, 1.2), MAT_PLAIN, yellow);
-        }
+        p.table(0, (x, 3.5), 1);
+        p.put(0, MeshId::Booth, (x - 0.80, 0.0, 3.5), 1, NONE);
+        p.put(0, MeshId::Booth, (x + 0.80, 0.0, 3.5), 3, NONE);
     }
     p.lamp(0, -2.0, 3.5);
     p.lamp(0, 4.0, 2.0);
@@ -1031,6 +1019,28 @@ mod tests {
         for kind in KINDS {
             for p in &plan(kind).pieces {
                 assert!((p.hi - p.lo).min_element() > 0.0, "{kind:?}: {p:?}");
+            }
+        }
+    }
+
+    /// Models keep within the walls and under the ceiling, out of partitions, stairs and each other.
+    #[test]
+    fn furniture_stands_inside_and_apart() {
+        for kind in KINDS {
+            let p = plan(kind);
+            println!("{kind:?}: {} models", p.models.len());
+            assert_eq!(p.models.is_empty(), p.storeys == 0, "{kind:?}");
+            for (k, m) in &p.models {
+                let (lo, hi) = m.bounds();
+                let (floor, e) = (*k as f32 * STOREY, p.half - OUT + 0.01);
+                assert!(lo.x > -e.x && hi.x < e.x && lo.z > -e.y && hi.z < e.y && lo.y > floor - 0.01 && hi.y < floor + STOREY - SLAB, "{kind:?} {k}: {m:?}");
+            }
+            let bodies: Vec<_> = p.pieces.iter().filter(|q| q.solid != Solid::No).collect();
+            for (i, a) in bodies.iter().enumerate().filter(|a| a.1.part == Part::Hidden) {
+                for (_, b) in bodies.iter().enumerate().filter(|b| b.0 < i || b.1.part != Part::Hidden) {
+                    let deep = (a.hi.min(b.hi) - a.lo.max(b.lo)).min_element();
+                    assert!(deep < 0.05, "{kind:?} {}: {a:?} runs {deep} into {b:?}", a.storey);
+                }
             }
         }
     }

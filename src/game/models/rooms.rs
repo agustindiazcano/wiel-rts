@@ -1,4 +1,4 @@
-//! Insides and roofs of the buildings of BIG CITY. Nothing here is a mesh: a floor is a list of boxes
+//! Insides and roofs of the buildings of BIG CITY. A floor is a list of boxes and of models of the catalog
 //! made from a seed when somebody goes in, and forgotten afterwards. Floors and windows are those
 //! of the facade. Local axes: the front looks to +Z, `x` runs along it and `y` = 0 is the ground.
 
@@ -8,6 +8,7 @@ use rand::{Rng, SeedableRng};
 use wiel_engine::mesh::builder::{hash2, mul_rgb, Rgb};
 
 use super::city_meshes::{model, MODELS};
+use super::catalog::{stock, Placed};
 use super::{bigcity, downtown};
 use crate::game::ids::MeshId;
 
@@ -22,6 +23,8 @@ const HALL: f32 = 1.8;
 /// Boxes of a floor, at most.
 pub const PIECES: usize = 1200;
 const LAMPS: usize = 8;
+/// Models of a floor, at most.
+pub const MODELS_MAX: usize = 768;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Usage {
@@ -221,6 +224,8 @@ pub enum Stuff {
     Cloth,
     /// Shines by itself.
     Light,
+    /// Not drawn: the solid box of a model.
+    Void,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -235,22 +240,22 @@ pub struct Piece {
     pub frame: bool,
 }
 
-/// One floor: its boxes and lamps.
+/// One floor: its boxes, models and lamps.
 pub struct Floor {
     pub level: usize,
     pub pieces: Vec<Piece>,
+    pub models: Vec<Placed>,
     pub lamps: Vec<Vec3>,
 }
 
 impl Floor {
     pub fn new() -> Self {
-        Self { level: usize::MAX, pieces: Vec::with_capacity(PIECES), lamps: Vec::with_capacity(LAMPS) }
+        Self { level: usize::MAX, pieces: Vec::with_capacity(PIECES), models: Vec::with_capacity(MODELS_MAX), lamps: Vec::with_capacity(LAMPS) }
     }
 }
 
 const WHITE: Rgb = [0.68, 0.67, 0.64];
 const STEEL: Rgb = [0.34, 0.35, 0.37];
-const DARK: Rgb = [0.040, 0.042, 0.048];
 const OAK: Rgb = [0.30, 0.18, 0.09];
 const PINE: Rgb = [0.46, 0.31, 0.17];
 
@@ -264,6 +269,11 @@ struct Maker<'a> {
 }
 
 type Rect = (Vec2, Vec2);
+const PLAIN: Rgb = [1.0; 3];
+
+fn flat(p: Vec3) -> Vec2 {
+    Vec2::new(p.x, p.z)
+}
 
 impl Maker<'_> {
     #[allow(clippy::too_many_arguments)]
@@ -273,11 +283,6 @@ impl Maker<'_> {
         if self.out.pieces.len() < PIECES && (hi - lo).min_element() > 0.005 && y.1 - y.0 > 0.005 {
             self.out.pieces.push(Piece { lo: Vec3::new(lo.x, self.y + y.0, lo.y), hi: Vec3::new(hi.x, self.y + y.1, hi.y), col, stuff, solid, frame });
         }
-    }
-
-    fn item(&mut self, at: Vec2, size: (f32, f32, f32), stuff: Stuff, col: Rgb) {
-        let h = Vec2::new(size.0, size.2) * 0.5;
-        self.add(at - h, at + h, (0.0, size.1), stuff, col, true, false);
     }
 
     fn deco(&mut self, at: Vec2, y: f32, size: (f32, f32, f32), stuff: Stuff, col: Rgb) {
@@ -439,91 +444,108 @@ impl Maker<'_> {
 
     // ------------------------------------------------------------------------- furniture
 
-    fn desk(&mut self, at: Vec2, face: f32) {
-        let half = Vec2::new(0.75, 0.40);
-        let chair = at + Vec2::Y * face * 0.75;
-        if !self.free(at - half, at + half) {
-            return;
+    /// Model at `y` over the floor that stops nobody.
+    fn put(&mut self, mesh: MeshId, at: Vec2, y: f32, quarter: u8, tint: Rgb) {
+        if self.out.models.len() < MODELS_MAX {
+            self.out.models.push(Placed { mesh, at: Vec3::new(at.x, self.y + y, at.y), quarter: quarter % 4, tint });
         }
-        self.item(at, (1.5, 0.74, 0.75), Stuff::Wood, PINE);
-        self.deco(at - Vec2::Y * face * 0.12, 0.80, (0.55, 0.34, 0.05), Stuff::Plain, DARK);
-        self.deco(at - Vec2::Y * face * 0.085, 0.84, (0.47, 0.25, 0.03), Stuff::Light, [0.10, 0.18, 0.26]);
-        self.deco(chair, 0.42, (0.46, 0.08, 0.46), Stuff::Cloth, DARK);
-        self.deco(chair + Vec2::Y * face * 0.21, 0.50, (0.44, 0.48, 0.06), Stuff::Cloth, DARK);
     }
 
-    fn bed(&mut self, corner: Vec2, dir: Vec2, cover: Rgb) {
-        let at = corner + dir * Vec2::new(0.80, 1.08);
-        self.item(at, (1.5, 0.48, 2.0), Stuff::Cloth, WHITE);
-        self.deco(at + Vec2::Y * dir.y * 0.3, 0.48, (1.54, 0.05, 1.4), Stuff::Cloth, cover);
-        self.deco(at - Vec2::Y * dir.y * 0.75, 0.48, (1.1, 0.12, 0.36), Stuff::Cloth, [0.78, 0.78, 0.76]);
-        self.deco(at - Vec2::Y * dir.y * 1.02, 0.0, (1.6, 0.95, 0.07), Stuff::Wood, OAK);
+    /// Model on the floor, with its solid box.
+    fn stand(&mut self, mesh: MeshId, at: Vec2, quarter: u8, tint: Rgb) {
+        self.stack(mesh, at, 0.0, quarter, tint);
     }
 
-    fn shelves(&mut self, at: Vec2, along_z: bool, len: f32, r: &mut StdRng) {
-        // `less`: the ends of the goods stay inside the ends of the shelves
-        let size = |w: f32, h: f32, less: f32| if along_z { (w, h, len - less) } else { (len - less, h, w) };
-        let (sx, _, sz) = size(0.8, 1.0, 0.0);
-        if !self.free(at - Vec2::new(sx, sz) * 0.5, at + Vec2::new(sx, sz) * 0.5) {
+    fn stack(&mut self, mesh: MeshId, at: Vec2, y: f32, quarter: u8, tint: Rgb) {
+        let (lo, hi) = Placed { mesh, at: Vec3::new(at.x, y, at.y), quarter, tint }.bounds();
+        self.add(flat(lo), flat(hi), (lo.y, hi.y), Stuff::Void, tint, true, false);
+        self.put(mesh, at, y, quarter, tint);
+    }
+
+    fn fits(&self, mesh: MeshId, at: Vec2, quarter: u8) -> bool {
+        let (lo, hi) = Placed { mesh, at: Vec3::new(at.x, 0.0, at.y), quarter, tint: PLAIN }.bounds();
+        self.free(flat(lo), flat(hi))
+    }
+
+    /// Whoever works at it sits on the +Z side.
+    fn desk(&mut self, at: Vec2, r: &mut StdRng) {
+        if !self.fits(MeshId::OfficeDesk, at, 0) {
             return;
         }
-        self.item(at, size(0.45, 1.75, 0.0), Stuff::Plain, STEEL);
-        for row in 0..4 {
-            let y = 0.12 + row as f32 * 0.42;
-            self.deco(at, y - 0.03, size(0.78, 0.03, 0.04), Stuff::Plain, WHITE);
-            let c = [[0.52, 0.05, 0.03], [0.75, 0.46, 0.04], [0.05, 0.16, 0.45], [0.07, 0.27, 0.07], [0.60, 0.58, 0.52]][r.gen_range(0..5)];
-            self.deco(at, y, size(0.68, r.gen_range(0.18..0.32), 0.12), Stuff::Plain, c);
+        self.stand(MeshId::OfficeDesk, at, 0, PLAIN);
+        self.put(MeshId::Computer, at + Vec2::new(-0.12, -0.05), 0.74, 0, PLAIN);
+        self.put(MeshId::SwivelChair, at + Vec2::new(r.gen_range(-0.25..0.15), r.gen_range(0.62..0.95)), 0.0, 2, PLAIN);
+    }
+
+    /// Double shelves in a row along Z, full of goods.
+    fn shelves(&mut self, at: Vec2, len: f32, r: &mut StdRng) {
+        let n = len as i32;
+        for k in 0..n {
+            let p = at + Vec2::Y * (k as f32 + 0.5 - n as f32 * 0.5);
+            if self.fits(MeshId::ShopShelf, p, 1) {
+                self.stand(MeshId::ShopShelf, p, 1, PLAIN);
+                let base = Vec3::new(p.x, self.y, p.y);
+                let models = &mut self.out.models;
+                stock(base, 1, r.gen_range(0..10_000), |g| {
+                    if models.len() < MODELS_MAX {
+                        models.push(g);
+                    }
+                });
+            }
         }
     }
 
     /// Room with walls all around and doors in the middle of them: furniture stays in the corners.
     fn furnish(&mut self, room: Rect, r: &mut StdRng) {
-        let (lo, hi) = (room.0 + 0.12, room.1 - 0.12);
+        let (lo, hi) = (room.0 + 0.10, room.1 - 0.10);
         let size = hi - lo;
         if size.min_element() < 2.6 {
             return;
         }
-        let colors = [[0.05, 0.14, 0.11], [0.22, 0.05, 0.04], [0.05, 0.08, 0.22], [0.26, 0.19, 0.06], [0.14, 0.14, 0.15]];
+        let colors = [[0.32, 0.60, 0.50], [0.85, 0.36, 0.30], [0.36, 0.48, 0.90], [0.95, 0.76, 0.36], [0.55, 0.55, 0.58]];
         let c: Rgb = colors[r.gen_range(0..colors.len())];
-        let corner = |sx: f32, sy: f32| Vec2::new(if sx < 0.0 { lo.x } else { hi.x }, if sy < 0.0 { lo.y } else { hi.y });
         let flip = if r.gen_bool(0.5) { 1.0 } else { -1.0 };
         let deep = size.y > 5.4;
-        match r.gen_range(0..4) {
+        // Middle of something of `w` by `d` meters, `u` along X from the corner (sx, sz)
+        let corner = |sx: f32, sz: f32, u: f32, w: f32, d: f32| Vec2::new(if sx < 0.0 { lo.x + u + w * 0.5 } else { hi.x - u - w * 0.5 }, if sz < 0.0 { lo.y + d * 0.5 } else { hi.y - d * 0.5 });
+        // Looking away from the wall at that side of X
+        let (from_flip, from_other) = if flip > 0.0 { (3, 1) } else { (1, 3) };
+        match r.gen_range(0..9) {
             // Bedroom
-            0 | 1 if size.x > 4.0 && deep => {
-                self.bed(corner(flip, -1.0), Vec2::new(-flip, 1.0), mul_rgb(c, 1.6));
-                self.item(corner(-flip, -1.0) + Vec2::new(flip * 0.55, 0.32), (1.0, 2.0, 0.6), Stuff::Wood, OAK);
-                self.item(corner(flip, 1.0) + Vec2::new(-flip * 0.5, -0.25), (0.9, 0.8, 0.45), Stuff::Wood, PINE);
+            0..=2 if size.x > 4.0 && deep => {
+                let double = r.gen_bool(0.6);
+                let (bed, w) = if double { (MeshId::BedDouble, 1.60) } else { (MeshId::BedSingle, 1.0) };
+                self.stand(bed, corner(flip, -1.0, 0.0, w, 2.10), 0, PLAIN);
+                self.stand(MeshId::Wardrobe, corner(-flip, -1.0, 0.0, 1.0, 0.60), 0, PLAIN);
+                self.stand(MeshId::Drawers, corner(flip, 1.0, 0.0, 0.90, 0.45), 2, PLAIN);
+            }
+            // Bathroom
+            3 if self.k > 0 || self.s.style().usage != Usage::House => {
+                self.stand(MeshId::Toilet, corner(flip, -1.0, 0.12, 0.40, 0.68), 0, PLAIN);
+                self.stand(MeshId::Washbasin, corner(flip, -1.0, 0.75, 0.55, 0.46), 0, PLAIN);
+                self.stand(MeshId::Drawers, corner(-flip, -1.0, 0.0, 0.90, 0.45), 0, [1.3, 1.45, 1.6]);
+                self.stand(MeshId::PottedPlant, corner(flip, 1.0, 0.0, 0.70, 0.70), 0, PLAIN);
             }
             // Kitchen
-            2 => {
-                let at = corner(flip, -1.0);
-                self.item(at + Vec2::new(-flip * 0.32, 0.62), (0.62, 0.92, 1.2), Stuff::Plain, WHITE);
-                self.deco(at + Vec2::new(-flip * 0.32, 0.62), 0.92, (0.66, 0.04, 1.24), Stuff::Stone, DARK);
-                self.item(corner(-flip, -1.0) + Vec2::new(flip * 0.36, 0.36), (0.7, 1.85, 0.7), Stuff::Plain, [0.58, 0.59, 0.60]);
-                self.item(corner(flip, 1.0) + Vec2::new(-flip * 0.55, -0.5), (0.9, 0.74, 0.9), Stuff::Wood, PINE);
+            4 | 5 => {
+                self.stand(MeshId::KitchenCounter, corner(flip, -1.0, 0.0, 1.20, 0.62), 0, PLAIN);
+                self.stand(MeshId::Fridge, corner(-flip, -1.0, 0.0, 0.70, 0.70), 0, PLAIN);
+                self.stand(MeshId::Stove, corner(-flip, -1.0, 0.70, 0.60, 0.62), 0, PLAIN);
+                let table = corner(flip, 1.0, 0.25, 1.40, 0.90);
+                self.stand(MeshId::DiningTable, table, 0, PLAIN);
+                for x in [-0.33f32, 0.33] {
+                    self.put(MeshId::WoodChair, table + Vec2::new(x, r.gen_range(-0.62..-0.45)), 0.0, 0, PLAIN);
+                }
             }
             // Living room
             _ => {
-                let at = corner(flip, 1.0) + Vec2::new(-flip * 0.45, -0.62);
-                self.item(at, (0.85, 0.46, 1.2), Stuff::Cloth, c);
-                self.deco(at + Vec2::X * flip * 0.32, 0.46, (0.2, 0.40, 1.2), Stuff::Cloth, mul_rgb(c, 0.85));
-                let tv = corner(-flip, 1.0) + Vec2::new(flip * 0.24, -0.62);
-                self.item(tv, (0.45, 0.5, 1.2), Stuff::Wood, OAK);
-                self.deco(tv, 0.55, (0.06, 0.62, 1.05), Stuff::Plain, DARK);
-                self.shelf(corner(-flip, -1.0) + Vec2::new(flip * 0.6, 0.18), r);
+                self.stand(MeshId::Sofa, corner(flip, 1.0, 0.0, 0.90, 1.60), from_flip, c);
+                self.stand(MeshId::Television, corner(-flip, 1.0, 0.0, 0.40, 1.20), from_other, PLAIN);
+                self.stand(MeshId::Bookcase, corner(-flip, -1.0, 0.1, 1.0, 0.32), 0, PLAIN);
+                self.stand(MeshId::PottedPlant, corner(flip, -1.0, 0.0, 0.70, 0.70), 0, PLAIN);
             }
         }
         self.lamp((lo + hi) * 0.5);
-    }
-
-    /// Bookcase against a wall.
-    fn shelf(&mut self, at: Vec2, r: &mut StdRng) {
-        self.item(at, (1.1, 1.9, 0.32), Stuff::Wood, OAK);
-        for row in 0..4 {
-            let c: Rgb = [r.gen_range(0.05..0.5), r.gen_range(0.05..0.3), r.gen_range(0.04..0.3)];
-            self.deco(at, 0.15 + row as f32 * 0.45, (1.0, 0.28, 0.36), Stuff::Plain, c);
-        }
     }
 
     /// Homes: a hall by the stairs and rooms in rows, each with a way to the hall.
@@ -581,12 +603,15 @@ impl Maker<'_> {
             let mut x = lo.x + WELL + HALL + 1.2;
             while x < hi.x - 1.0 {
                 if r.gen_bool(0.8) {
-                    self.desk(Vec2::new(x, z), 1.0);
-                } else if r.gen_bool(0.4) {
+                    self.desk(Vec2::new(x, z), r);
+                } else if r.gen_bool(0.5) {
                     let at = Vec2::new(x, z);
                     if self.free(at - 0.6, at + 0.6) {
-                        self.item(at, (0.9, 1.3, 0.5), Stuff::Plain, STEEL);
+                        self.stand(MeshId::FilingCabinet, at - Vec2::X * 0.24, 0, PLAIN);
+                        self.stand(MeshId::FilingCabinet, at + Vec2::X * 0.24, 0, PLAIN);
                     }
+                } else if self.fits(MeshId::PottedPlant, Vec2::new(x, z), 0) {
+                    self.stand(MeshId::PottedPlant, Vec2::new(x, z), 0, PLAIN);
                 }
                 x += dx;
             }
@@ -603,23 +628,31 @@ impl Maker<'_> {
         while x < hi.x - 1.2 {
             let len = (hi.y - lo.y - 5.6).min(5.0);
             if len > 1.0 {
-                self.shelves(Vec2::new(x, lo.y + 1.8 + len * 0.5), true, len, r);
+                self.shelves(Vec2::new(x, lo.y + 1.8 + len * 0.5), len, r);
             }
             x += 2.4;
         }
         // Counter with its till, on the side away from the door
         let side = if self.s.door > (x0 + hi.x) * 0.5 { x0 + 1.6 } else { hi.x - 1.8 };
         let at = Vec2::new(side, hi.y - 1.6);
-        if self.free(at - Vec2::new(1.2, 0.4), at + Vec2::new(1.2, 0.4)) {
-            self.item(at, (2.2, 1.0, 0.6), Stuff::Wood, OAK);
-            self.deco(at, 1.0, (0.4, 0.3, 0.35), Stuff::Plain, DARK);
+        if self.fits(MeshId::Checkout, at, 1) {
+            self.stand(MeshId::Checkout, at, 1, PLAIN);
+        }
+        // Drinks along the back wall, away from the door to the roof
+        let mut x = (x0 + 0.75).max(self.s.roof_door().x + 1.5);
+        while x < hi.x - 0.65 {
+            let at = Vec2::new(x, lo.y + 0.38);
+            if self.fits(MeshId::DrinksFridge, at, 0) {
+                self.stand(MeshId::DrinksFridge, at, 0, PLAIN);
+            }
+            x += 1.27;
         }
         self.lamps();
     }
 
     fn lobby(&mut self, r: &mut StdRng) {
         let (lo, hi) = (self.s.lo, self.s.hi);
-        let sofa = [[0.20, 0.05, 0.04], [0.05, 0.10, 0.20], [0.12, 0.12, 0.13]][r.gen_range(0..3)];
+        let sofa = [[0.72, 0.26, 0.22], [0.30, 0.44, 0.78], [0.34, 0.34, 0.37]][r.gen_range(0..3)];
         for k in 0..12 {
             // Around the walls
             let u = (k % 3) as f32 * 0.28 + 0.22;
@@ -629,11 +662,10 @@ impl Maker<'_> {
                 2 => Vec2::new(hi.x - 0.7, lo.y + (hi.y - lo.y) * u),
                 _ => continue,
             };
-            let size = if k / 3 == 2 { (0.85, 0.46, 2.0) } else { (2.0, 0.46, 0.85) };
-            let half = Vec2::new(size.0, size.2) * 0.5;
-            if self.free(at - half, at + half) {
-                self.item(at, size, Stuff::Cloth, sofa);
-                self.item(at + if k / 3 == 2 { Vec2::Y * 1.5 } else { Vec2::X * 1.5 }, (0.45, 0.9, 0.45), Stuff::Stone, [0.10, 0.22, 0.08]);
+            let q = [2, 0, 3][k / 3];
+            if self.fits(MeshId::Sofa, at, q) {
+                self.stand(MeshId::Sofa, at, q, sofa);
+                self.stand(MeshId::PottedPlant, at + if q == 3 { Vec2::Y * 1.3 } else { Vec2::X * 1.3 }, 0, PLAIN);
             }
         }
         self.lamps();
@@ -648,10 +680,12 @@ impl Maker<'_> {
                 if (x - self.s.door).abs() < 2.0 || !self.free(at - Vec2::new(0.7, 2.2), at + Vec2::new(0.7, 2.2)) {
                     continue;
                 }
-                for level in 0..r.gen_range(1..4) {
-                    let c = mul_rgb([0.42, 0.29, 0.15], r.gen_range(0.7..1.2));
-                    let h = Vec2::new(0.6, 2.0) * r.gen_range(0.85..1.0);
-                    self.add(at - h, at + h, (level as f32 * 1.25, level as f32 * 1.25 + 1.15), Stuff::Wood, c, true, false);
+                for k in 0..4 {
+                    let p = at + Vec2::Y * (k as f32 - 1.5) * 1.04;
+                    for level in 0..r.gen_range(0..4) {
+                        let shade = r.gen_range(0.85..1.12);
+                        self.stack(MeshId::PalletLoad, p, level as f32 * 1.152, 0, [shade; 3]);
+                    }
                 }
             }
             x += 3.4;
@@ -664,6 +698,7 @@ impl Maker<'_> {
 pub fn build(s: &Shape, k: usize, out: &mut Floor) {
     out.level = k;
     out.pieces.clear();
+    out.models.clear();
     out.lamps.clear();
     let mut r = StdRng::seed_from_u64(s.seed ^ (k as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
     let y = s.level(k);
@@ -710,7 +745,7 @@ pub fn build(s: &Shape, k: usize, out: &mut Floor) {
 pub fn cube(stuff: Stuff) -> wiel_engine::types::MeshData {
     use wiel_engine::types::{MAT_CLOTH, MAT_CONCRETE, MAT_PLAIN, MAT_WOOD};
     let mat = match stuff {
-        Stuff::Plain | Stuff::Light => MAT_PLAIN,
+        Stuff::Plain | Stuff::Light | Stuff::Void => MAT_PLAIN,
         Stuff::Wood => MAT_WOOD,
         Stuff::Stone => MAT_CONCRETE,
         Stuff::Cloth => MAT_CLOTH,
@@ -734,7 +769,8 @@ mod tests {
                 let (mut a, mut b) = (Floor::new(), Floor::new());
                 build(&s, k, &mut a);
                 build(&s, k, &mut b);
-                assert_eq!(a.pieces, b.pieces);
+                assert_eq!((&a.pieces, &a.models), (&b.pieces, &b.models));
+                assert!(a.models.len() < MODELS_MAX, "{:?} floor {k}: {} models", st.mesh, a.models.len());
                 assert!(a.pieces.len() < PIECES, "{:?} floor {k}: {}", st.mesh, a.pieces.len());
                 assert_eq!(s.storey_at(s.level(k) + 0.1), k);
                 for p in &a.pieces {
@@ -742,6 +778,35 @@ mod tests {
                     assert!(p.lo.x > s.outer.0.x - slack && p.hi.x < s.outer.1.x + slack && p.lo.z > s.outer.0.y - slack && p.hi.z < s.outer.1.y + slack, "{:?}: {p:?} sticks out", st.mesh);
                 }
             }
+        }
+    }
+
+    /// Every usage has its furniture, within the walls and under the ceiling, and no two pieces that stand
+    /// on the floor are in the same place.
+    #[test]
+    fn furniture_stands_inside_and_apart() {
+        for (i, st) in STYLES.iter().enumerate() {
+            let mut most = (0, 0);
+            for seed in 0..6 {
+                let s = Shape::new(i, Vec3::new(1.1, 1.0, 1.05), seed);
+                for k in 0..s.levels() {
+                    let mut f = Floor::new();
+                    build(&s, k, &mut f);
+                    most = most.max((f.models.len(), f.pieces.len()));
+                    for m in &f.models {
+                        let (lo, hi) = m.bounds();
+                        assert!(flat(lo).cmpge(s.lo - 0.02).all() && flat(hi).cmple(s.hi + 0.02).all(), "{:?} {k}: {m:?}", st.mesh);
+                        assert!(lo.y > s.level(k) - 0.01 && hi.y < s.level(k + 1) - SLAB, "{:?} {k}: {m:?}", st.mesh);
+                    }
+                    let solid: Vec<_> = f.pieces.iter().filter(|p| p.stuff == Stuff::Void).collect();
+                    for (n, p) in solid.iter().enumerate() {
+                        let over = |q: &Piece| (p.hi.min(q.hi) - p.lo.max(q.lo)).min_element() > 0.03;
+                        assert!(!solid[..n].iter().any(|q| over(q)), "{:?} {k}: {p:?}", st.mesh);
+                    }
+                }
+            }
+            println!("{:?}: {} models and {} boxes on the fullest floor", st.mesh, most.0, most.1);
+            assert!(most.0 > 0, "{:?} is empty", st.mesh);
         }
     }
 

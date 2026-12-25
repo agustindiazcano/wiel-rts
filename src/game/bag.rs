@@ -10,7 +10,7 @@ use wiel_engine::font::{draw_text, draw_text_centered, measure_width, StackText}
 use wiel_engine::renderer::Renderer;
 
 use crate::game::allies::Vital;
-use crate::game::items::{Item, ItemKind, Spot, CARRY, COLS, ROWS};
+use crate::game::items::{Food, Item, ItemKind, Spot, CARRY, COLS, ROWS};
 use crate::game::loot::{ally_name, Refusal, Side};
 use crate::game::weapons::WeaponKind;
 use crate::game::Game;
@@ -453,6 +453,10 @@ fn describe(i: &Item, out: &mut StackText<128>) -> std::fmt::Result {
         ItemKind::Mag(_) => write!(out, "{} OF {} ROUNDS", i.count, i.kind.full()),
         ItemKind::JerryCan => write!(out, "{} OF {} LITERS   USE IT NEXT TO A VEHICLE", i.count, i.kind.full()),
         ItemKind::Grenade => out.write_str("G THROWS IT"),
+        ItemKind::Food(_) => {
+            let (heal, rest) = i.kind.relief().unwrap_or_default();
+            write!(out, "RECOVERS {:.0}% OF THE STAMINA AND HEALS {heal:.0}", rest * 100.0)
+        }
         ItemKind::Bandage => out.write_str("HEALS 25 AND CLEANS A BITE"),
         ItemKind::Medkit => out.write_str("HEALS 70, RAISES THE WOUNDED, FIGHTS INFECTION"),
         ItemKind::Ration => out.write_str("RECOVERS THE STAMINA AND HEALS 10"),
@@ -504,6 +508,13 @@ fn drawing(kind: ItemKind) -> (Strokes, [f32; 3]) {
         ItemKind::Bandage => (&[[0.18, 0.30, 0.64, 0.40, 1.0], [0.44, 0.36, 0.12, 0.28, 0.0], [0.36, 0.44, 0.28, 0.12, 0.0]], [0.88, 0.86, 0.78]),
         ItemKind::Medkit => (&[[0.12, 0.26, 0.76, 0.56, 1.0], [0.38, 0.17, 0.24, 0.09, 0.6], [0.44, 0.36, 0.12, 0.36, 0.0], [0.32, 0.48, 0.36, 0.12, 0.0]], [0.88, 0.88, 0.84]),
         ItemKind::Ration => (&[[0.16, 0.26, 0.68, 0.48, 1.0], [0.16, 0.44, 0.68, 0.10, 1.6]], [0.46, 0.37, 0.22]),
+        ItemKind::Food(f) => match f {
+            Food::Can => (&[[0.28, 0.16, 0.44, 0.68, 1.0], [0.28, 0.36, 0.44, 0.26, 2.2], [0.26, 0.13, 0.48, 0.05, 1.6], [0.26, 0.82, 0.48, 0.05, 1.6]], [0.62, 0.17, 0.13]),
+            Food::Water => (&[[0.30, 0.24, 0.40, 0.68, 1.0], [0.38, 0.15, 0.24, 0.09, 0.9], [0.40, 0.08, 0.20, 0.07, 0.5], [0.30, 0.44, 0.40, 0.22, 0.45]], [0.56, 0.76, 0.88]),
+            Food::Bread => (&[[0.12, 0.36, 0.76, 0.40, 1.0], [0.20, 0.27, 0.60, 0.09, 1.1], [0.30, 0.30, 0.05, 0.22, 1.5], [0.48, 0.30, 0.05, 0.22, 1.5], [0.66, 0.30, 0.05, 0.22, 1.5]], [0.64, 0.42, 0.20]),
+            Food::Apple => (&[[0.24, 0.36, 0.52, 0.38, 1.0], [0.32, 0.30, 0.36, 0.52, 1.0], [0.48, 0.16, 0.05, 0.16, 0.4], [0.34, 0.38, 0.08, 0.14, 1.5]], [0.72, 0.16, 0.12]),
+            Food::Bananas => (&[[0.18, 0.20, 0.14, 0.34, 1.0], [0.26, 0.44, 0.18, 0.24, 1.0], [0.40, 0.58, 0.34, 0.18, 0.92], [0.74, 0.56, 0.08, 0.10, 0.4], [0.20, 0.12, 0.08, 0.09, 0.4]], [0.92, 0.76, 0.22]),
+        },
         ItemKind::JerryCan => (&[[0.16, 0.24, 0.68, 0.64, 1.0], [0.20, 0.12, 0.44, 0.05, 0.8], [0.20, 0.12, 0.06, 0.12, 0.8], [0.58, 0.12, 0.06, 0.12, 0.8], [0.70, 0.10, 0.12, 0.14, 1.4], [0.26, 0.54, 0.48, 0.03, 0.6], [0.48, 0.32, 0.03, 0.48, 0.6]], [0.62, 0.22, 0.14]),
     }
 }
