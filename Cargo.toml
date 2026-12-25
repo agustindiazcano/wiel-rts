@@ -11,6 +11,8 @@ publish = false
 # Include the menu option. The runtime setting starts at OFF.
 default = ["cpu-assist"]
 cpu-assist = []
+# Optional close-view botanical art evaluation; default builds stay unchanged.
+art-foliage-preview = []
 
 [dependencies]
 # The engine is another repository. To try local changes to it, see AGENTS.md.
