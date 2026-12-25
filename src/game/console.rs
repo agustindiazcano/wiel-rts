@@ -66,6 +66,7 @@ commands (one per line, '#' comments):
   stats                        print telemetry
   dumpscene DIR                export the frame for bench/realmap
   bench SECONDS [FILE.csv]     frame pacing, CPU and (with --gpu-timing) GPU pass times
+  plants simple|detailed       trees and palms of PHOTOREAL: those of TOASTER or their own (default)
   abshaders ROUNDS DIR..       GPU time of shader folders, interleaved (use --gpu-timing --novsync)
   omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels
   god on|off                   ignore player damage
@@ -561,6 +562,10 @@ impl DebugConsole {
                 let fwd = game.player.forward_xz();
                 game.dday.smoke_screen(game.player.position + fwd * 15.0, Vec2::new(fwd.y, -fwd.x));
             }
+            "plants" => match parts.get(1).copied() {
+                Some(kind @ ("simple" | "detailed")) => game.world.plain_plants = kind == "simple",
+                _ => println!("[console] usage: plants simple|detailed"),
+            },
             "abshaders" => {
                 let Some(rounds) = num(1) else {
                     println!("[console] usage: abshaders ROUNDS DIR DIR..");

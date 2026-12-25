@@ -208,7 +208,7 @@ fn only_elsewhere() -> impl Iterator<Item = usize> {
         Terrain, TerrainAlien, TerrainCity, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, TerrainLab, TerrainWaterLab, TerrainWall,
         TerrainTown, TerrainNormandy, TerrainChimera, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership,
     ];
-    named.into_iter().map(|m| m as usize).chain(super::ids::MeshId::ALL_COUNT..custom_tile(0).0)
+    named.into_iter().map(|m| m as usize).chain(super::ids::MeshId::ALL_COUNT..super::models::foliage::first())
 }
 
 /// Where each hostile placed by hand looks, in the order they were placed.
