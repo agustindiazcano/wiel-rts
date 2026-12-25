@@ -604,3 +604,16 @@ fn a_low_wall_halfway_stops_the_bullets_of_the_enemy_too() {
     assert!(shots > 0, "it never found a clear line");
     assert_eq!(through, 0, "of {shots} shots");
 }
+
+#[test]
+fn calling_the_squad_back_frees_g_for_grenades() {
+    let mut game = camp(3);
+    let had = game.player.inventory.grenades();
+    tap(&mut game, KeyCode::F1);
+    tap(&mut game, KeyCode::KeyG);
+    assert_eq!(game.allies.selected_count(), 0);
+    assert!(game.allies.allies.iter().all(|a| a.order_pos.is_none()));
+    assert_eq!(game.player.inventory.grenades(), had, "the order threw a grenade");
+    tap(&mut game, KeyCode::KeyG);
+    assert_eq!(game.player.inventory.grenades(), had - 1);
+}

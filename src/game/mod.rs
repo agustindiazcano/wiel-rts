@@ -272,6 +272,8 @@ pub struct Game {
     right_press_pos: Vec2,
     order_marker: Vec3,
     order_marker_timer: f32,
+    /// The G of this frame called soldiers back.
+    recalled: bool,
 }
 
 /// Pixels the mouse may travel and still count as a click (vs. a drag).
@@ -404,6 +406,7 @@ impl Game {
             right_press_pos: Vec2::ZERO,
             order_marker: Vec3::ZERO,
             order_marker_timer: 0.0,
+            recalled: false,
         }
     }
 
@@ -2594,7 +2597,7 @@ impl Game {
                 self.camera.add_shake(0.12, 0.10);
             }
         }
-        if self.input.is_key_just_pressed(KeyCode::KeyG) && !squad && !self.camera.is_command() && self.player.throw_grenade() {
+        if self.input.is_key_just_pressed(KeyCode::KeyG) && !squad && !self.recalled && !self.camera.is_command() && self.player.throw_grenade() {
             let ahead = self.player.forward_xz();
             let from = self.player.eye_world_pos() + Vec3::new(ahead.x, 0.0, ahead.y) * 0.35;
             let vel = match aim {
@@ -2951,8 +2954,12 @@ impl Game {
             self.vehicles.select(None, false);
             self.player_selected = false;
         }
+        self.recalled = false;
         if self.input.is_key_just_pressed(KeyCode::KeyG) {
+            self.recalled = self.allies.selected_count() > 0;
             self.allies.command_follow_selected();
+            // Nobody is left selected, so that the next G is a grenade.
+            self.allies.deselect_all();
         }
         self.choose_storey();
         let command = self.camera.is_command();
