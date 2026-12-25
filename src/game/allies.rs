@@ -1325,7 +1325,9 @@ impl AllyManager {
             top_speed = errand.map_or(top_speed, |e| top_speed.min(e.2));
             // Decide whether this soldier wants to aim down sights (stationary or walking only) or hip-fire.
             let target_dist = ally.brain.target.map(|t| zombies.position(t).distance(ally.pos));
-            let busy_moving = ally.run || ally.brain.flees || ally.brain.goal.moves() || errand.is_some() || patient_pos.is_some();
+            // Whoever follows the player does not stay behind to aim.
+            let behind = ally.order_pos.is_none() && ally.pos.distance(player_pos) > CATCH_UP;
+            let busy_moving = behind || ally.run || ally.brain.flees || ally.brain.goal.moves() || errand.is_some() || patient_pos.is_some();
             let can_engage = !quiet && ally.roe != Roe::Hold && (ally.roe != Roe::Return || ally.unhurt < 6.0 || ally.brain.pressure > 0.08);
             let wants_aim = can_engage
                 && !busy_moving

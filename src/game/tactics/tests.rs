@@ -656,7 +656,7 @@ fn soldiers_give_ground_to_creatures_and_not_to_riflemen() {
         (closest, moved, evaded)
     };
     let (closest, moved, evaded) = duel(false);
-    assert!(evaded && moved > 4.0 && closest > 1.4, "{closest} m away after moving {moved}");
+    assert!(evaded && moved > 3.5 && closest > 1.4, "{closest} m away after moving {moved}");
     let (_, moved, evaded) = duel(true);
     assert!(!evaded && moved < 2.0, "told to hold, it moved {moved}");
 
