@@ -275,12 +275,12 @@ impl Game {
             } else {
                 ("HIDDEN", [0.55, 0.95, 0.75, 0.92])
             };
-            draw_text_centered(renderer, "STEALTH", 0.5, 0.835, w * 0.85, h * 0.85, [0.80, 0.86, 0.82, 0.8]);
-            draw_text_centered(renderer, text, 0.5, 0.852, w * 1.15, h * 1.15, color);
+            draw_text_centered(renderer, "STEALTH", 0.5, LABEL.0, w * LABEL.1 / h, LABEL.1, [0.80, 0.86, 0.82, 0.8]);
+            draw_text_centered(renderer, text, 0.5, STATE.0, w * STATE.1 / h, STATE.1, color);
             let bar = 0.12;
-            renderer.submit_hud_rect(0.5 - bar * 0.5, 0.875, bar, 0.005, [0.04, 0.05, 0.05, 0.7]);
-            renderer.submit_hud_rect(0.5 - bar * 0.5, 0.875, bar * most.clamp(0.0, 1.0), 0.005, color);
-            eye(renderer, 0.5, 0.808, 0.034, aspect, self.tactics.eye, color);
+            renderer.submit_hud_rect(0.5 - bar * 0.5, GAUGE.0, bar, GAUGE.1, [0.04, 0.05, 0.05, 0.7]);
+            renderer.submit_hud_rect(0.5 - bar * 0.5, GAUGE.0, bar * most.clamp(0.0, 1.0), GAUGE.1, color);
+            eye(renderer, 0.5, EYE.0, EYE.1, aspect, self.tactics.eye, color);
         }
         self.render_stalker_hud(renderer);
         if self.tactics.ambush > 0.0 {
@@ -289,7 +289,7 @@ impl Game {
         if self.tactics.sheltered > 0.2 {
             let mut text = StackText::<24>::new();
             let _ = write!(text, "COVER {:.0}%", self.tactics.sheltered * 100.0);
-            draw_text_centered(renderer, text.as_str(), 0.5, 0.890, w, h, [0.62, 0.92, 1.0, 0.9]);
+            draw_text_centered(renderer, text.as_str(), 0.5, COVERED.0, w, COVERED.1, [0.62, 0.92, 1.0, 0.9]);
         }
     }
 
@@ -327,11 +327,22 @@ impl Game {
     }
 }
 
+/// What stealth shows, from top to bottom: the eye (middle and half of its width) and, with their
+/// top and height, the label, what the hostiles know, its gauge and the cover. As shares of the screen.
+const EYE: (f32, f32) = (0.794, 0.034);
+const LABEL: (f32, f32) = (0.824, 0.0132);
+const STATE: (f32, f32) = (0.8455, 0.0178);
+const GAUGE: (f32, f32) = (0.8715, 0.005);
+const COVERED: (f32, f32) = (0.890, 0.0155);
+/// Height of the open eye against its width, and thickness of its lids.
+const EYE_OPEN: f32 = 0.55;
+const EYE_LINE: f32 = 0.0032;
+
 /// The eye of whoever goes unseen: shut while nobody suspects, wide open once they are found.
 fn eye(renderer: &mut Renderer, x: f32, y: f32, half: f32, aspect: f32, open: f32, color: [f32; 4]) {
     const COLUMNS: usize = 17;
-    let (step, line) = (2.0 * half / COLUMNS as f32 / aspect, 0.0032);
-    let lid = |u: f32| (1.0 - u * u).max(0.0) * half * 0.55 * open.clamp(0.0, 1.0);
+    let (step, line) = (2.0 * half / COLUMNS as f32 / aspect, EYE_LINE);
+    let lid = |u: f32| (1.0 - u * u).max(0.0) * half * EYE_OPEN * open.clamp(0.0, 1.0);
     for k in 0..COLUMNS {
         let u = (k as f32 + 0.5) / COLUMNS as f32 * 2.0 - 1.0;
         let left = x + u * half / aspect - step * 0.5;

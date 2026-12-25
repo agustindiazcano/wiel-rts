@@ -481,6 +481,17 @@ fn a_beast_closes_in_from_the_side_and_an_infected_comes_straight() {
 }
 
 #[test]
+fn the_rows_of_the_stealth_hud_keep_apart() {
+    let lid = EYE.1 * EYE_OPEN + EYE_LINE * 0.5;
+    let rows = [crate::game::infection::BAR, (EYE.0 - lid, 2.0 * lid), LABEL, STATE, GAUGE, COVERED];
+    for pair in rows.windows(2) {
+        let gap = pair[1].0 - (pair[0].0 + pair[0].1);
+        // Four pixels on a screen of 720 lines
+        assert!(gap >= 4.0 / 720.0, "{pair:?} are {gap} apart");
+    }
+}
+
+#[test]
 fn a_posture_from_the_player_lasts_on_the_way_to_cover() {
     for stance in [Stance::Prone, Stance::Crouched] {
         let mut game = camp(2);
