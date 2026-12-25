@@ -90,20 +90,25 @@ pub struct Workshop {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
 pub struct Threat {
     pub senses: Tuning,
+    /// One creature hunts the player by its senses.
+    pub stalker: bool,
 }
 
 impl Threat {
-    /// Dials of the senses, then the defaults and BACK.
+    /// Dials of the senses, switches, the defaults and BACK.
     const DIALS: usize = 5;
-    const RESET: usize = Self::DIALS;
+    const STALKER: usize = Self::DIALS;
+    const RESET: usize = Self::STALKER + 1;
     const ROWS: usize = Self::RESET + 2;
 
     /// Changes row `k`. `false` if there is nothing to change there.
     fn turn(&mut self, k: usize, up: bool) -> bool {
-        if k < Self::DIALS {
-            self.senses.step(k, up);
+        match k {
+            _ if k < Self::DIALS => self.senses.step(k, up),
+            Self::STALKER => self.stalker = !self.stalker,
+            _ => return false,
         }
-        k < Self::DIALS
+        true
     }
 
     /// Enter: the dials go around.
@@ -122,6 +127,7 @@ impl Threat {
         const NAMES: [&str; Threat::DIALS] = ["SIGHT RANGE", "ANGLE OF VIEW", "HEARING", "MEMORY", "REACTION SPEED"];
         let _ = match k {
             _ if k < Self::DIALS => write!(out, "{}: {}%", NAMES[k], self.senses.dials()[k]),
+            Self::STALKER => write!(out, "STALKER: {}", if self.stalker { "ON" } else { "OFF" }),
             Self::RESET => write!(out, "DEFAULTS"),
             _ => write!(out, "BACK"),
         };
@@ -506,7 +512,7 @@ impl PauseMenu {
                 "SOUND: 90%  (ENTER: OFF)",
                 "SOUND: 100%  (ENTER: OFF)",
             ][self.volume.min(MAX_VOLUME) as usize],
-            THREAT_INDEX => "ENEMIES: SENSES",
+            THREAT_INDEX => "ENEMIES: SENSES AND STALKER",
             MAP_INDEX => "SELECT MAP",
             MADE_INDEX => "MY MAPS: CREATE AND PLAY",
             LABS_INDEX => match self.map_id {
@@ -796,7 +802,7 @@ impl PauseMenu {
                 [0.96, 0.68, 0.28, 0.96],
             ),
         };
-        let (mode_hint, mode_color) = if self.enemies.is_some() { ("SENSES MATTER IN STEALTH (U)", [0.64, 0.88, 0.44, 0.96]) } else { (mode_hint, mode_color) };
+        let (mode_hint, mode_color) = if self.enemies.is_some() { ("SENSES MATTER IN STEALTH (U) AND TO THE STALKER", [0.64, 0.88, 0.44, 0.96]) } else { (mode_hint, mode_color) };
         let (mode_hint, mode_color) = if self.warning.is_empty() { (mode_hint, mode_color) } else { (self.warning, accent_red) };
         draw_text_centered(renderer, mode_hint, 0.5, 0.810, 0.0074, 0.0185, mode_color);
 

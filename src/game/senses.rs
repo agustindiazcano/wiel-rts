@@ -110,6 +110,9 @@ pub fn soldier(weapon: WeaponKind) -> Senses {
     senses(sight, degrees, 1.0, 14.0)
 }
 
+/// The stalker hears like nobody else and does not forget soon.
+pub const STALKER: Senses = senses(26.0, 130.0, 1.2, 18.0);
+
 pub fn hostile(map: MapId, kind: ZombieKind, arm: WeaponKind) -> Senses {
     use ZombieKind::*;
     match kind {

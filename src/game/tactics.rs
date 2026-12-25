@@ -84,7 +84,7 @@ impl Game {
 
     /// Something that the hostiles can hear.
     pub(super) fn noise(&mut self, at: Vec3, reach: f32) {
-        if self.tactics.stealth && self.zombies.noises.len() < NOISES {
+        if (self.tactics.stealth || self.zombies.hunter().is_some()) && self.zombies.noises.len() < NOISES {
             self.zombies.noises.push(Noise { at: Vec2::new(at.x, at.z), reach });
         }
     }
@@ -128,6 +128,7 @@ impl Game {
     /// Goals of the field of paths of the hostiles: those they know of, and the places where they look.
     pub(super) fn guide_hostiles(&mut self, dt: f32) {
         self.zombies.tuning = self.menu.threat.senses;
+        self.direct_stalker(dt);
         let hunted = self.prey.len().min(self.zombies.hunted);
         let mut leads = [Vec2::ZERO; 8];
         let n = if self.tactics.stealth { self.zombies.leads(&mut leads) } else { 0 };
@@ -280,6 +281,7 @@ impl Game {
             renderer.submit_hud_rect(0.5 - bar * 0.5, 0.875, bar * most.clamp(0.0, 1.0), 0.005, color);
             eye(renderer, 0.5, 0.808, 0.034, aspect, self.tactics.eye, color);
         }
+        self.render_stalker_hud(renderer);
         if self.tactics.ambush > 0.0 {
             draw_text_centered(renderer, "SNEAK ATTACK", 0.5, 0.560, w * 1.3, h * 1.3, [1.0, 0.86, 0.45, self.tactics.ambush.min(1.0)]);
         }
@@ -316,6 +318,7 @@ impl Game {
     /// Every battle starts in the open; the cones stay as the player left them.
     pub(super) fn reset_tactics(&mut self) {
         self.tactics = Tactics { cones: self.tactics.cones, ..Tactics::default() };
+        self.stalker = Default::default();
     }
 }
 

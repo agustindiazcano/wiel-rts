@@ -91,6 +91,7 @@ commands (one per line, '#' comments):
   stance stand|crouch|prone    posture of the player
   stealth on|off | cones on|off   go unseen; show what the player and the selected soldiers see
   senses info|reset | senses sight|angle|hearing|memory|reaction PERCENT   what the hostiles perceive, 25 to 200 (hearing from 0)
+  stalker on|off|info          the creature that hunts by its senses, and its director
   tactics                      what every soldier is doing, who found them, and the radio
   soldiers N DIST              N riflemen of the enemy in front of the player
   bag on|off|info | bag at left|right N   inventory screen; puts the mouse over item N of a grid
@@ -759,6 +760,13 @@ impl DebugConsole {
                     None => {}
                 }
                 println!("[console] senses {:?}", game.menu.threat.senses);
+            }
+            "stalker" => {
+                match parts.get(1) {
+                    Some(&"info") | None => {}
+                    _ => game.menu.threat.stalker = on(1),
+                }
+                game.report_stalker();
             }
             "tactics" => game.report_tactics(),
             "soldiers" => {

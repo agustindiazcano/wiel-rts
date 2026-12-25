@@ -47,6 +47,7 @@ pub mod sound;
 mod terrain_tests;
 pub mod sea_route;
 pub mod squad;
+pub mod stalker;
 pub mod tactics;
 pub mod targeting;
 pub mod touchdown;
@@ -221,6 +222,7 @@ pub struct Game {
     pub gear: Gear,
     pub targeting: targeting::Targeting,
     pub tactics: tactics::Tactics,
+    pub stalker: stalker::Director,
     /// Opening of LV-2, from the mothership to the refinery.
     pub arrival: Arrival,
     /// OPERATION BLACKSTORM opening, storm ceiling and lightning.
@@ -354,6 +356,7 @@ impl Game {
             gear: Gear::default(),
             targeting: targeting::Targeting::default(),
             tactics: tactics::Tactics::default(),
+            stalker: Default::default(),
             jets: Jets::default(),
             lab: Lab::default(),
             ordnance: Ordnance::default(),
