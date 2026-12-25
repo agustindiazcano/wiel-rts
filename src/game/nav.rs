@@ -258,6 +258,14 @@ impl Nav {
         self.blocked[cell(self.size, p)]
     }
 
+    /// Whether somebody can stand at `p`, on the floor at that height.
+    pub fn is_free_at(&self, p: Vec3) -> bool {
+        match &self.floors {
+            Some(f) => f.is_free(p),
+            None => !self.is_blocked(Vec2::new(p.x, p.z)),
+        }
+    }
+
     /// Whether a unit can walk straight from `a` to `b`.
     pub fn clear(&self, a: Vec2, b: Vec2) -> bool {
         let d = b - a;

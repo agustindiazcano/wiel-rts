@@ -60,11 +60,13 @@ Leaving stealth reveals you: outside it every hostile knows where you are, as be
 ## The squad
 Each soldier takes the most urgent goal of this list:
 
-1. **Melee**: somebody is on top of it. It fights standing and steps back while it reloads.
+1. **Evade**: something that only bites comes closer than 5 to 9 m, depending on the weapon. The soldier steps back and goes on shooting; under 3 m it turns around and sprints, and then fires again. It stays within 16 m of the player, or 7 m of the place of its order. **Melee**: told to hold (`H`), or cornered, it fights on the spot.
 2. **Guard**: an enemy chases the player. The two closest soldiers stand between them; the rest shoot the chaser first.
 3. **Dash / Cover**: runs to cover, then alternates between shooting and hiding. The more fire it takes, the longer it hides. If it is flanked, it looks for another place.
 4. **Advance**: with nobody else on the move, one goes up to a closer cover while the rest fire.
 5. **Escort**: next to the player, or where it was sent. It crouches to shoot, and lies down with a heavy or scoped weapon or under heavy fire.
+
+Creatures and riflemen are fought differently: distance is what protects from claws, and cover from bullets. Nobody backs away from a rifleman, and nobody waits behind a wall for something that bites. The soldier of the player does the same in the command view when it has no order.
 
 At most half of the squad runs at once, so somebody always keeps firing. Targets are shared out. Against enemies without guns, soldiers take cover only when they are close, and near the player. When the player leaves, they leave.
 

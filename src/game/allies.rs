@@ -47,6 +47,8 @@ const MEDIC_HEAL_PER_SEC: f32 = 20.0;
 const REVIVE_AT: f32 = 32.0;
 /// Next to a player who walks, a little faster than them to keep the place.
 const ALLY_STROLL: f32 = gait::WALK * 1.3;
+/// Stepping back with the weapon up.
+const BACKPEDAL: f32 = 3.0;
 /// Farther than this from the player they sprint to catch up.
 const CATCH_UP: f32 = 9.0;
 /// Whoever follows the player gets up when left this far behind.
@@ -1069,7 +1071,8 @@ impl AllyManager {
             } else if let Some(at) = ally.brain.go {
                 // To cover, out of it to shoot, or between the player and whoever chases them.
                 let d = at.distance(ally.pos);
-                if d > 0.12 { nav.steer_to(ally.feet(), up(at, ally.lift)) * (d * 5.0).min(gait::SPRINT) } else { Vec2::ZERO }
+                let most = if ally.brain.goal == Goal::Evade && !ally.brain.flees { BACKPEDAL } else { gait::SPRINT };
+                if d > 0.12 { nav.steer_to(ally.feet(), up(at, ally.lift)) * (d * 5.0).min(most) } else { Vec2::ZERO }
             } else if let Some(goal) = ally.order_pos {
                 let to_goal = goal - ally.pos;
                 // From another floor the way is longer than it looks.
@@ -1159,7 +1162,7 @@ impl AllyManager {
             // The squad gave each one a target. A medic at work only defends against what is on top
             // of them, and whoever goes unseen only against what is about to bump into them.
             let range = if treating { 7.0 } else if quiet { 2.6 } else { f32::INFINITY };
-            let target = ally.brain.target.filter(|_| errand.is_none()).filter(|&t| zombies.position(t).distance(ally.pos) < range);
+            let target = ally.brain.target.filter(|_| errand.is_none() && !ally.brain.flees).filter(|&t| zombies.position(t).distance(ally.pos) < range);
             ally.quiet = if target.is_some() { 0.0 } else { ally.quiet + dt };
             if let Some(target) = target {
                 let target_pos = zombies.position(target);

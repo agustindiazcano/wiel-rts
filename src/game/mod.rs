@@ -101,6 +101,7 @@ use crate::game::munitions::{Munitions, Round};
 use crate::game::player::Stance;
 use crate::game::infection::Body;
 use crate::game::shop::{ShopAction, ShopMenu, MEDKIT_COST, XP_AMOUNT, XP_COST};
+use crate::game::squad::evade;
 use crate::game::sound::bank::Sfx;
 use crate::game::sound::Soundscape;
 use crate::game::vehicles::{Controls, VehicleKind, Vehicles};
@@ -2764,6 +2765,16 @@ impl Game {
         });
         // On its knees or on the ground it goes on like that, unless it was told to run.
         let run = left > 0.35 && self.player_run;
+        // With nothing to do it gives ground to what comes to bite, like the squad.
+        let comfort = evade::comfort(self.player.inventory.active);
+        let biters = evade::Biters::around(&self.zombies, feet, feet.y - terrain_height(at.x, at.y), comfort).filter(|_| self.player_order.is_none() && self.player.alive);
+        if let Some(b) = biters {
+            if let Some(out) = evade::way_out(&b, feet, at, 6.0, &self.nav) {
+                let flees = evade::breaks(&b, self.player.is_sprinting) && self.player.breath.can_sprint();
+                let dir = (out - at).normalize_or_zero();
+                return Drive { dir, run: flees, aim: aim.filter(|_| !flees), fire: aim.is_some() && !flees && !(self.tactics.stealth && !self.zombies.alarmed) };
+            }
+        }
         // Unseen it holds its fire, like the squad.
         Drive { dir, run, aim, fire: aim.is_some() && !(self.tactics.stealth && !self.zombies.alarmed) }
     }

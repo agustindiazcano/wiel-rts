@@ -104,6 +104,7 @@ src/game/
 ├── cover.rs             # Places behind objects, from the colliders of the map, and how much of a body they hide
 ├── senses.rs            # Sight, angle and hearing of each unit; noises; how much somebody shows
 ├── squad.rs             # What each allied soldier decides, targets, turns to move and radio (docs/TACTICS.md)
+│                        #   squad/evade.rs: giving ground to what only bites
 ├── tactics.rs           # Joins the three above with the game: stealth, orders to cover, cones and HUD
 ├── wits.rs              # Levels of intelligence of the hostiles: how each kind chases, searches and warns (docs/ENEMIES.md)
 ├── stalker.rs           # The creature that hunts by its senses and its director (docs/ENEMIES.md)

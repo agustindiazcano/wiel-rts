@@ -628,3 +628,43 @@ fn calling_the_squad_back_frees_g_for_grenades() {
     tap(&mut game, KeyCode::KeyG);
     assert_eq!(game.player.inventory.grenades(), had - 1);
 }
+
+#[test]
+fn soldiers_give_ground_to_creatures_and_not_to_riflemen() {
+    // Three infected that come straight at one soldier, who may move or was told to hold
+    let duel = |hold: bool| {
+        let mut game = camp(1);
+        let at = game.player.position + Vec2::new(0.0, 5.0);
+        game.allies.allies[0].pos = at;
+        if hold {
+            game.allies.allies[0].order(at, at);
+        }
+        for k in 0..3 {
+            game.zombies.add(at + Vec2::new(k as f32 - 1.0, 9.0), at, ZombieKind::Shambler);
+        }
+        let (mut closest, mut moved, mut evaded) = (f32::MAX, 0.0f32, false);
+        for _ in 0..400 {
+            game.god_mode = true;
+            // They do not die.
+            game.zombies.toughen();
+            game.step(0.02, 1280.0, 720.0);
+            let a = &game.allies.allies[0];
+            closest = closest.min((0..3).map(|i| game.zombies.gap(i, a.pos)).fold(f32::MAX, f32::min));
+            moved = moved.max(a.pos.distance(at));
+            evaded |= a.brain.goal == Goal::Evade;
+        }
+        (closest, moved, evaded)
+    };
+    let (closest, moved, evaded) = duel(false);
+    assert!(evaded && moved > 4.0 && closest > 1.4, "{closest} m away after moving {moved}");
+    let (_, moved, evaded) = duel(true);
+    assert!(!evaded && moved < 2.0, "told to hold, it moved {moved}");
+
+    let mut game = camp(2);
+    game.zombies.add_soldier(game.world.resolve_circle(game.player.position + Vec2::new(0.0, 6.0), 0.5), Vec2::ZERO);
+    for _ in 0..150 {
+        game.god_mode = true;
+        game.step(0.02, 1280.0, 720.0);
+        assert!(game.allies.allies.iter().all(|a| a.brain.goal != Goal::Evade));
+    }
+}

@@ -1976,6 +1976,11 @@ impl ZombieManager {
     }
 
     #[cfg(test)]
+    pub fn toughen(&mut self) {
+        self.hp.fill(1e6);
+    }
+
+    #[cfg(test)]
     pub fn add(&mut self, pos: Vec2, facing: Vec2, kind: ZombieKind) {
         self.spawn_kind(pos, facing, kind, &mut rand::thread_rng());
     }
