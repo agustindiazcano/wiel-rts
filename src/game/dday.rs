@@ -910,7 +910,7 @@ fn kit(k: usize) -> WeaponKind {
 fn standing() -> SoldierPose {
     SoldierPose {
         ground: Vec3::ZERO, yaw: 0.0, stride: 0.0, phase: 0.0, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon: WeaponKind::Garand,
-        unarmed: None, seated: false, crouch: 0.0, prone: 0.0, offhand: None, outfit: Outfit::Gi, tint: [1.0; 4],
+        unarmed: None, seated: false, crouch: 0.0, prone: 0.0, offhand: None, haul: None, outfit: Outfit::Gi, tint: [1.0; 4],
     }
 }
 

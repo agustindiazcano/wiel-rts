@@ -2,6 +2,18 @@
 
 > **Last updated**: 2026-12-25
 
+## Lifting, throwing and rescue (2026-12-25, branch `claude/great-darwin-ch3squ`)
+- Weights and limits are constants in `haul.rs`: 45 kg in the arms, 125 kg over the shoulder, 175 kg dragged. Damage of what is thrown is its kinetic energy divided by `PER_DAMAGE`.
+- Crates, drums and the solid models of `models/catalog.rs` that the editor places are lifted (`Model::mass`), and not what holds something on top. The furniture inside the buildings of TOWN and BIG CITY is not: it is `Placed`, with a separate solid box. On BIG CITY, whose objects are not in `World::props`, only people and bodies.
+- Bodies of hostiles stay up to 25 s (before, 2.6 s): 24 at most in PHOTOREAL and 6 in TOASTER.
+- The infection also goes on in the wounded; medics, medical vehicles, medkits and bandages fight it. A dead soldier in somebody's hands does not get up.
+- A soldier now goes through `Vital::Arrest` before dying. One marine out of three at most goes for the wounded, without orders and only for those in the line of fire.
+- The death of the player did not change: nobody rescues them.
+- Seen in headless captures with a software Vulkan driver (`sandbox/rescue_tour.txt`). Not tried by hand, and not measured on a real GPU.
+- Against `main` in a firefight on EARTH (llvmpipe, 320x180, `iter`, two runs of 7 s each): TOASTER 22.3 and 23.5 ms before, 24.3 and 23.2 after; PHOTOREAL 46.9 and 47.9 before, 48.3 and 46.9 after. `cpu_update_ms` 0.23 to 0.26 before, 0.25 to 0.27 after. The runs are not identical, so this only rules out a large cost.
+- `an_ordered_car_makes_its_way_through_the_traffic` failed in every run of this session, also before these changes (6 bumps, limit 4).
+- Next step: the author tries it by hand, above all the weights and the time to raise somebody.
+
 ## Enemies: senses, stalker and infection (2026-12-25, branch `claude/gallant-faraday-6sfqkd`)
 - How it works, sources, numbers and limits: [docs/ENEMIES.md](docs/ENEMIES.md). It starts from the tactics of PR #17.
 - `Esc` → `ENEMIES` holds `menu.threat` (`Threat`): the dials, the stalker (off) and the infection (on). It lasts through restarts and changes of map, not after closing the game.

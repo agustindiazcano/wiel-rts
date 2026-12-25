@@ -562,11 +562,12 @@ impl Effects {
                 h,
                 if vital == Vital::Up { [0.26, 0.88, 0.36, 0.94] } else { [0.98, 0.66, 0.16, 0.96] },
             );
-            if let Vital::Down(left) = vital {
-                // Red cross and the seconds left.
+            if let Vital::Down(left) | Vital::Arrest(left) = vital {
+                // Red cross, white when the heart stopped, and the seconds left.
+                let cross = if matches!(vital, Vital::Arrest(_)) { [0.96, 0.96, 1.0, 0.95] } else { [1.0, 0.16, 0.12, 0.95] };
                 let (s, y) = (0.020, uv.y - 0.026);
-                renderer.submit_hud_rect(uv.x - s * 0.5 / aspect, y - s * 0.17, s / aspect, s * 0.34, [1.0, 0.16, 0.12, 0.95]);
-                renderer.submit_hud_rect(uv.x - s * 0.17 / aspect, y - s * 0.5, s * 0.34 / aspect, s, [1.0, 0.16, 0.12, 0.95]);
+                renderer.submit_hud_rect(uv.x - s * 0.5 / aspect, y - s * 0.17, s / aspect, s * 0.34, cross);
+                renderer.submit_hud_rect(uv.x - s * 0.17 / aspect, y - s * 0.5, s * 0.34 / aspect, s, cross);
                 let mut t = StackText::<8>::new();
                 let _ = write!(t, "{left:.0}");
                 draw_text(renderer, t.as_str(), uv.x + s * 0.8 / aspect, y - 0.007, 0.010 / aspect, 0.014, [1.0, 0.86, 0.62, 0.95]);

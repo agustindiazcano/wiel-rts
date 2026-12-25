@@ -32,7 +32,7 @@ use crate::game::world::hull::{Hull, Owner};
 use crate::game::world::World;
 
 pub mod streets;
-mod wheels;
+pub mod wheels;
 pub use wheels::{draw_tail_lamps, parked, profile, Parked};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -385,6 +385,16 @@ impl Vehicle {
         Vec2::new((d.x.abs() - half).max(0.0), (d.y - front).max(back - d.y).max(0.0)).length()
     }
 
+    /// Takes in the wounded and looks after them: ambulances, and the big aircraft with a cabin.
+    pub fn medical(&self) -> bool {
+        matches!(self.kind, VehicleKind::BlackHawk | VehicleKind::Osprey | VehicleKind::Dropship) || self.kind == VehicleKind::Van && self.look.0 == MeshId::Ambulance
+    }
+
+    /// Where to stand on each side to load somebody.
+    pub(super) fn doors(&self, world: &World) -> [Vec2; 2] {
+        [0, 1].map(|i| self.door(i, world))
+    }
+
     /// Where soldier `i` waits to get on.
     fn door(&self, i: usize, world: &World) -> Vec2 {
         let side = if i % 2 == 0 { -1.0 } else { 1.0 };
@@ -706,8 +716,34 @@ impl Vehicles {
     }
 
     /// Lowest seat of `v` that nobody has.
-    fn free_seat(&self, v: usize, allies: &AllyManager) -> Option<u8> {
+    pub(super) fn free_seat(&self, v: usize, allies: &AllyManager) -> Option<u8> {
         (0..self.list[v].seats().len() as u8).find(|&k| self.taken != Some((v as u8, k)) && allies.allies.iter().all(|a| a.seat != Some((v as u8, k))))
+    }
+
+    /// Lays wounded `i` on a free seat of `v`.
+    pub(super) fn admit(&mut self, v: usize, i: usize, allies: &mut AllyManager) -> bool {
+        let Some(seat) = self.free_seat(v, allies) else { return false };
+        let whole = Vehicle::way(self.list[v].seats()[seat as usize]);
+        let a = &mut allies.allies[i];
+        (a.seat, a.stretcher, a.carried, a.selected) = (Some((v as u8, seat)), true, None, false);
+        // Straight to its place: whoever brought it does not wait in the aisle.
+        (a.aisle, a.leaving, a.order_pos, a.lift) = (whole, false, None, 0.0);
+        self.carry(allies);
+        true
+    }
+
+    /// Soldier `i` is fit again and gets off.
+    pub(super) fn discharge(&mut self, i: usize, allies: &mut AllyManager, world: &World) {
+        let Some((v, k)) = allies.allies[i].seat else { return };
+        let out = self.exit(v as usize, k as usize, world);
+        let car = &mut self.list[v as usize];
+        let a = &mut allies.allies[i];
+        a.stretcher = false;
+        if car.has_ramp() {
+            (car.ramp_down, a.leaving) = (true, true);
+            return;
+        }
+        (a.seat, a.stand, a.pos, a.was, a.order_pos) = (None, None, out, out, None);
     }
 
     /// Sends the selected units, or everybody around, to vehicle `v`. Returns how many go.

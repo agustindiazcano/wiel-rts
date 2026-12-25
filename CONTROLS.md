@@ -17,6 +17,13 @@ in either graphics mode. AUTO periodically compares frame times with and without
 | Prone | `Z` (again to stand up) |
 | Stand up when crouched or prone | `Space`, `Shift` or the same key |
 | Dash | `T` (not in the labs) |
+| Lift a crate, a drum or a piece of furniture placed with the editor, and set it down | `E` in first person, `Y` in any view (not in the labs) |
+| Drag a wounded or a body by the vest, and let it go | `E` / `Y` (tap) |
+| Carry a wounded or a body over the shoulder, and set it down | Hold `E` / `Y`, then tap |
+| Load the wounded you carry in a medical vehicle | Tap `E` / `Y` next to it |
+| Treat a wounded soldier | Hold `H` |
+| Send a selected soldier for a wounded | Right click on the wounded (`F` in first person) |
+| Throw what you carry | Left click |
 
 | Stance | Speed | Spread and recoil | Target for enemy rifles |
 |---|---|---|---|
@@ -27,6 +34,14 @@ in either graphics mode. AUTO periodically compares frame times with and without
 Standing still, crouched or prone, also raises damage: a little with rifles and much more with scoped rifles and machine guns (up to 85% less spread and 25% more damage lying down with a sniper rifle). See [docs/TACTICS.md](docs/TACTICS.md).
 
 Behind sandbags, crates or walls the HUD shows `COVER` and how much of you they hide from the closest enemy; crouch to hide more. Low cover also stops bullets, and you can shoot over it.
+
+What you carry weighs: up to 45 kg, and the heavier it is, the slower you walk and the shorter it flies. The HUD shows the weight of what is in front of you. With something in your hands you cannot shoot, run or dash. Bodies up to 125 kg go over the shoulder and up to 175 kg can be dragged; dragging is slower, but it leaves one hand for a pistol. A thrown crate, drum or body hurts whoever it hits, and wherever a crate or a drum stops it is as solid as before: it gives cover and blocks the way.
+
+The wounded are never thrown. They bleed for 28 s, about three times slower out of the line of fire; then the heart stops (white cross) and there are 20 s left to start it again. What `H` does depends on them and on your backpack:
+- **No pulse**: the **defibrillator** starts the heart in 2.5 s and needs 8 s to charge again. A medic without one needs 9 s of chest compressions. Anybody else only wins time.
+- **Wounded**: **adrenaline** raises them in 1.2 s and gives them 12 s of extra speed. Without it, a medkit or bandages, or the hands of a medic.
+
+Medics carry a defibrillator (not in 1944) and 3 doses of adrenaline, which they get back after each wave. Medical vehicles are the ambulances, also the ones parked in the street, the Black Hawk, the V-22 and the dropship: they treat whoever is inside, who gets off when fit.
 
 `X` and `Z` are vehicle keys when there is one next to you or you are driving it.
 
@@ -123,6 +138,7 @@ In the command view, `I` opens the backpack of the selected soldier, or shows th
 
 - **Magazines**: what you control spends them. `R` puts in the fullest one and keeps the rounds left in the old one. Pressing `Enter` in the shop on the weapon you have in hand buys 3 more; each wave gives you 2.
 - **Weapons**: a new one needs room. Nobody alive can be left without a weapon, and the soldiers you do not control only fire weapons with bullets.
+- **Defibrillator** and **adrenaline**: see [On foot](#on-foot). Using adrenaline on yourself fills the stamina, heals 15 HP and gives 12 s of extra speed.
 - **Bandage** (25 HP), **medkit** (70 HP) and **ration** (stamina and 10 HP). A medkit in the backpack of a wounded soldier raises them.
 - **Food**: water, canned food, bread, bananas and apples recover part of the stamina (100, 60, 50, 40 and 25%, in that order) and 2 to 8 HP. On TOWN there is some on the tables and the tills.
 - **Jerry can**: 20 liters, half a tank. Use it next to a vehicle.

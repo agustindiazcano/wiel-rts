@@ -17,9 +17,11 @@ use crate::game::wits::{self, Wits};
 use crate::game::ballistics::{self, Zone};
 use crate::game::nav::Nav;
 use crate::game::targeting::Mark;
-use crate::game::soldier::{self, Outfit, SoldierPose};
+use crate::game::soldier::{self, Hauling, Outfit, SoldierPose};
 use crate::game::weapons::WeaponKind;
 use crate::game::world::{cell_for, Surface, World};
+
+pub mod bodies;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -416,6 +418,12 @@ pub struct ZombieManager {
     /// Those who found somebody in this update.
     alarms: Vec<usize>,
 
+    /// Body that the player drags or carries, and the one in the air with its speed.
+    pub held: Option<bodies::Held>,
+    flying: Option<(usize, Vec3)>,
+    /// Old bodies that stay at once.
+    pub keep: usize,
+
     /// Alive ones with a post: waves do not wait for them.
     guards: u32,
     /// Only the first of the prey are hunted; the rest are shot at when in range.
@@ -555,6 +563,9 @@ impl ZombieManager {
             rumor: Vec2::ZERO,
             clock: 0.0,
             alarms: Vec::with_capacity(32),
+            held: None,
+            flying: None,
+            keep: bodies::MOST,
 
             guards: 0,
             hunted: usize::MAX,
@@ -633,6 +644,7 @@ impl ZombieManager {
         self.shots.clear();
         self.fallen.clear();
         self.haze.clear();
+        (self.held, self.flying) = (None, None);
 
         self.alive_cached = 0;
         self.guards = 0;
@@ -816,6 +828,7 @@ impl ZombieManager {
             self.alive_cached = self.alive_cached.saturating_sub(1);
             self.residents -= (self.home[idx] != ROAMER) as u32;
         }
+        self.follow_bodies(idx);
         self.home.swap_remove(idx);
         self.act.swap_remove(idx);
         self.alien.swap_remove(idx);
@@ -1395,7 +1408,9 @@ impl ZombieManager {
                 if death_t == 0.0 {
                     self.fallen.push(Fallen { pos: self.feet(i), kind: self.kind[i], xeno: self.kind[i].is_xeno(self.kin(i)), arm: self.arm[i], ammo: self.ammo[i] });
                 }
-                self.death_timer[i] = death_t + dt;
+                // In somebody's hands it does not decay.
+                let most = if self.held.is_some_and(|h| h.index == i) { 1.0 } else { f32::MAX };
+                self.death_timer[i] = (death_t + dt).min(most);
                 self.hit_flash[i] = (self.hit_flash[i] - dt * 5.0).max(0.0);
                 self.drop_body(i, dt);
                 continue;
@@ -1614,15 +1629,9 @@ impl ZombieManager {
             }
         }
 
-        // Despawn fully decayed corpses in O(1) each via swap_remove
-        let mut i = 0;
-        while i < self.death_timer.len() {
-            if self.death_timer[i] >= Self::CORPSE_LIFETIME {
-                self.swap_remove_zombie(i);
-            } else {
-                i += 1;
-            }
-        }
+        self.fly_body(dt, world);
+        // O(1) each, via swap_remove
+        self.clear_bodies();
 
         // Re-sync grid after movement & removals so bullet raycasts right after update stay exact.
         self.rebuild_grid();
@@ -2292,6 +2301,13 @@ impl ZombieManager {
             if world.veiled(Vec3::new(px, base_y, pz)) {
                 continue;
             }
+            let held = self.held.filter(|h| h.index == i);
+            let slung = held.and_then(|h| h.slung);
+            if slung.is_some() && held.is_some_and(|h| h.unseen) {
+                continue;
+            }
+            // Over a shoulder, a creature is drawn away from its place.
+            let Vec3 { x: px, y: base_y, z: pz } = slung.filter(|_| self.kind[i] != ZombieKind::Soldier).map_or(Vec3::new(px, base_y, pz), |(feet, yaw)| self.plank(i, feet, yaw));
             let scale = self.scale[i];
             let death_timer = self.death_timer[i];
             let death_t = if death_timer >= 0.0 {
@@ -2310,7 +2326,7 @@ impl ZombieManager {
                 let stride = if death_timer >= 0.0 { 0.0 } else { (vel.length() / 5.0).clamp(0.0, 1.2) };
                 let hurt = self.hit_flash[i];
                 soldier::submit_soldier(renderer, &SoldierPose {
-                    ground: Vec3::new(px, base_y, pz),
+                    ground: slung.map_or(Vec3::new(px, base_y, pz), |(feet, yaw)| soldier::shoulder_of(feet, yaw)),
                     yaw: self.yaw[i],
                     stride,
                     phase: self.walk_phase[i],
@@ -2322,6 +2338,7 @@ impl ZombieManager {
                     weapon: self.arm[i],
                     unarmed: None,
                     seated: false, crouch: self.mind[i].crouch * (1.0 - death_t), prone: 0.0, offhand: None,
+                    haul: slung.map(|_| Hauling::Slung),
                     outfit: if self.map_id == MapId::Normandy { Outfit::Wehrmacht } else { Outfit::Garrison },
                     tint: [1.0 + 0.6 * hurt, 1.0 - 0.6 * hurt, 1.0 - 0.7 * hurt, 1.0],
                 });
@@ -2469,8 +2486,8 @@ mod tests {
         mgr.damage_in_cone(player, 0.0, Vec2::Y, 100.0, 0.0, 1e6, &mut hits);
         assert!(!hits.is_empty() && mgr.alive_count() > 0);
 
-        // Run past the corpse lifetime so the dead are swap-removed.
-        for _ in 0..200 {
+        // Run until the dead are swap-removed.
+        for _ in 0..1700 {
             mgr.update(0.016, player, &prey, &world, &mut nav, &mut bites);
             assert_grid_matches(&mgr);
         }

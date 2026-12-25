@@ -1,0 +1,295 @@
+//! What is left of the hostiles: how long it stays, what it weighs, and how somebody drags it,
+//! slings it over a shoulder or throws it.
+
+use glam::{Vec2, Vec3};
+
+use super::{ZombieKind, ZombieManager};
+use crate::game::models::terrain_height;
+use crate::game::soldier;
+use crate::game::world::World;
+
+/// Seconds that a body small enough to be moved stays, and how many of them at most in PHOTOREAL and
+/// in TOASTER.
+const LINGER: f32 = 25.0;
+pub const MOST: usize = 24;
+pub const FEW: usize = 6;
+/// From the feet to where the hands take hold, and from the hands to who pulls.
+pub const TO_VEST: f32 = 1.45;
+pub const ARM: f32 = 0.55;
+const GRAVITY: f32 = 9.81;
+/// Radius of a body against the walls.
+const THIN: f32 = 0.25;
+
+/// The body that the player holds. Its index follows the entries that change places.
+#[derive(Copy, Clone, Debug)]
+pub struct Held {
+    pub index: usize,
+    /// Feet and heading of the carrier, with the body over the shoulder. `None`: it drags it.
+    pub slung: Option<(Vec3, f32)>,
+    /// Too close to the camera to draw it.
+    pub unseen: bool,
+}
+
+/// Follows what pulls from `hand`: the feet stay `len` meters behind, wherever they were.
+pub fn trail(hand: Vec2, feet: Vec2, len: f32) -> Vec2 {
+    hand + (feet - hand).normalize_or(Vec2::Y) * len
+}
+
+impl ZombieManager {
+    /// Kilograms of hostile `i`, if hands can move it at all.
+    pub fn body_mass(&self, i: usize) -> Option<f32> {
+        let xeno = self.kind[i].is_xeno(self.kin(i));
+        let mass = match self.kind[i] {
+            ZombieKind::Shambler => if xeno { 85.0 } else { 72.0 },
+            ZombieKind::Runner => 62.0,
+            ZombieKind::Soldier => 88.0,
+            ZombieKind::Warrior => 115.0,
+            ZombieKind::Brute => if xeno { 210.0 } else { 150.0 },
+            ZombieKind::Android => 130.0,
+            _ => return None,
+        };
+        Some(mass)
+    }
+
+    /// People fall on their backs and creatures on their faces: which way the head points.
+    fn head_ahead(&self, i: usize) -> f32 {
+        if self.kind[i] == ZombieKind::Soldier { -1.0 } else { 1.0 }
+    }
+
+    /// Whether somebody lying at `at` is in the line of fire, or about to be stepped on.
+    pub fn threatens(&self, at: Vec3, world: &World) -> bool {
+        const CLOSE: f32 = 14.0;
+        const SEEN: f32 = 45.0;
+        let (p, mut looks) = (Vec2::new(at.x, at.z), 8);
+        for i in 0..self.death_timer.len() {
+            let d = self.position(i).distance(p);
+            if self.death_timer[i] >= 0.0 || d > SEEN {
+                continue;
+            }
+            if d < CLOSE {
+                return true;
+            }
+            if looks > 0 {
+                looks -= 1;
+                let (eye, low) = (self.feet(i) + Vec3::Y * 1.5, at + Vec3::Y * 0.4);
+                let to = low - eye;
+                let d = to.length();
+                if world.trace(eye, to / d, d - 0.3).is_none() && world.trace_low(eye, to / d, d - 0.3).is_none() {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// The closest body to `feet` that hands could move.
+    pub fn body_near(&self, feet: Vec3, reach: f32) -> Option<(usize, f32)> {
+        let p = Vec2::new(feet.x, feet.z);
+        let mut best = None;
+        let mut close = reach;
+        for i in 0..self.death_timer.len() {
+            if self.death_timer[i] < 0.45 || self.flying.is_some_and(|f| f.0 == i) || (self.feet(i).y - feet.y).abs() > 1.2 || self.body_mass(i).is_none() {
+                continue;
+            }
+            let a = self.position(i);
+            let along = Vec2::new(self.yaw[i].sin(), self.yaw[i].cos()) * self.head_ahead(i);
+            let t = (p - a).dot(along).clamp(0.0, 1.7);
+            let d = (a + along * t).distance(p);
+            if d < close {
+                (best, close) = (Some((i, d)), d);
+            }
+        }
+        best
+    }
+
+    /// Whoever pulls it is at `hand`.
+    pub fn drag_body(&mut self, hand: Vec3, world: &World) {
+        let Some(Held { index: i, .. }) = self.held else { return };
+        let at = Vec2::new(hand.x, hand.z);
+        let feet = world.settle(trail(at, self.position(i), ARM + TO_VEST), THIN, hand.y);
+        let head = (at - feet).normalize_or(Vec2::Y) * self.head_ahead(i);
+        (self.pos_x[i], self.pos_z[i], self.yaw[i]) = (feet.x, feet.y, head.x.atan2(head.y));
+        self.lift[i] = world.rest(Vec3::new(feet.x, hand.y + 0.3, feet.y)) - terrain_height(feet.x, feet.y);
+        if let Some(h) = &mut self.held {
+            h.slung = None;
+        }
+    }
+
+    /// Whoever carries it stands at `feet`.
+    pub fn sling_body(&mut self, feet: Vec3, yaw: f32, unseen: bool) {
+        let Some(h) = &mut self.held else { return };
+        (h.slung, h.unseen) = (Some((feet, yaw)), unseen);
+        let i = h.index;
+        (self.pos_x[i], self.pos_z[i], self.yaw[i]) = (feet.x, feet.z, yaw);
+        self.lift[i] = feet.y - terrain_height(feet.x, feet.z);
+    }
+
+    /// Lets go of the body, which leaves the hands at `vel`.
+    pub fn release_body(&mut self, vel: Vec3) {
+        let Some(h) = self.held.take() else { return };
+        if let Some((feet, _)) = h.slung {
+            self.flying = Some((h.index, vel));
+            self.lift[h.index] = feet.y + 1.2 - terrain_height(feet.x, feet.z);
+        }
+    }
+
+    /// The body in the air: where it is, its speed and its weight.
+    pub fn body_in_flight(&self) -> Option<(Vec3, Vec3, f32)> {
+        self.flying.map(|(i, v)| (self.feet(i), v, self.body_mass(i).unwrap_or(80.0)))
+    }
+
+    /// It hit somebody.
+    pub fn stop_body(&mut self) {
+        if let Some((_, v)) = &mut self.flying {
+            (v.x, v.z) = (v.x * 0.1, v.z * 0.1);
+        }
+    }
+
+    pub(super) fn fly_body(&mut self, dt: f32, world: &World) {
+        let Some((i, mut v)) = self.flying else { return };
+        v.y -= GRAVITY * dt;
+        let at = self.feet(i) + v * dt;
+        let wish = Vec2::new(at.x, at.z);
+        let p = world.settle(wish, THIN, at.y);
+        if p.distance_squared(wish) > 1e-6 {
+            (v.x, v.z) = (0.0, 0.0);
+        }
+        let ground = terrain_height(p.x, p.y);
+        let floor = world.rest(Vec3::new(p.x, at.y + 0.3, p.y));
+        (self.pos_x[i], self.pos_z[i], self.lift[i]) = (p.x, p.y, at.y.max(floor) - ground);
+        self.flying = (at.y > floor).then_some((i, v));
+    }
+
+    /// Removes the bodies whose time is over. The one in the hands of somebody stays.
+    pub(super) fn clear_bodies(&mut self) {
+        let mut old = 0;
+        let mut i = 0;
+        while i < self.death_timer.len() {
+            let t = self.death_timer[i];
+            if t < Self::CORPSE_LIFETIME || self.held.is_some_and(|h| h.index == i) {
+                i += 1;
+                continue;
+            }
+            if t >= LINGER || self.body_mass(i).is_none() {
+                self.swap_remove_zombie(i);
+                continue;
+            }
+            old += 1;
+            i += 1;
+        }
+        while old > self.keep {
+            let free = |i: &usize| self.death_timer[*i] >= Self::CORPSE_LIFETIME && self.held.is_none_or(|h| h.index != *i);
+            let Some(first) = (0..self.death_timer.len()).filter(free).max_by(|&a, &b| self.death_timer[a].total_cmp(&self.death_timer[b])) else { break };
+            self.swap_remove_zombie(first);
+            old -= 1;
+        }
+    }
+
+    /// The last entry is about to take the place of `idx`.
+    pub(super) fn follow_bodies(&mut self, idx: usize) {
+        let last = self.death_timer.len() - 1;
+        let now = |i: usize| if i == idx { None } else if i == last { Some(idx) } else { Some(i) };
+        self.held = self.held.and_then(|h| now(h.index).map(|index| Held { index, ..h }));
+        self.flying = self.flying.and_then(|(i, v)| now(i).map(|i| (i, v)));
+    }
+
+    /// Where a body over a shoulder is drawn, stiff as a plank: only people bend.
+    pub(super) fn plank(&self, i: usize, feet: Vec3, yaw: f32) -> Vec3 {
+        let back = Vec3::new(yaw.sin(), 0.0, yaw.cos()) * -0.95 * self.scale[i];
+        soldier::shoulder_of(feet, yaw) + back
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::ids::MapId;
+    use crate::game::nav::Nav;
+
+    const DT: f32 = 1.0 / 60.0;
+
+    fn field(n: usize) -> (World, Nav, ZombieManager) {
+        let world = World::generate(MapId::EarthOutpost);
+        let nav = Nav::new(&world);
+        let mut mgr = ZombieManager::new();
+        mgr.reset();
+        (mgr.to_spawn, mgr.hold) = (0, true);
+        for k in 0..n {
+            mgr.settle(Vec2::new(k as f32 * 0.7 - n as f32 * 0.35, 6.0), ZombieKind::Shambler, 0);
+        }
+        (world, nav, mgr)
+    }
+
+    fn run(mgr: &mut ZombieManager, world: &World, nav: &mut Nav, seconds: f32) {
+        for _ in 0..(seconds / DT) as usize {
+            mgr.update(DT, Vec2::ZERO, &[], world, nav, &mut Vec::new());
+        }
+    }
+
+    #[test]
+    fn bodies_stay_a_while_and_only_so_many() {
+        let (world, mut nav, mut mgr) = field(40);
+        for i in 0..40 {
+            mgr.hurt(i, 1e6);
+        }
+        run(&mut mgr, &world, &mut nav, 1.0);
+        assert_eq!(mgr.death_timer.len(), 40);
+        run(&mut mgr, &world, &mut nav, 3.0);
+        assert_eq!(mgr.death_timer.len(), MOST);
+        mgr.keep = FEW;
+        run(&mut mgr, &world, &mut nav, 0.1);
+        assert_eq!(mgr.death_timer.len(), FEW);
+        run(&mut mgr, &world, &mut nav, LINGER);
+        assert_eq!(mgr.death_timer.len(), 0);
+    }
+
+    #[test]
+    fn the_one_in_the_hands_stays_and_keeps_its_place_in_the_list() {
+        let (world, mut nav, mut mgr) = field(6);
+        for i in 0..6 {
+            mgr.hurt(i, 1e6);
+        }
+        mgr.scale[5] = 1.234;
+        mgr.held = Some(Held { index: 5, slung: None, unseen: false });
+        run(&mut mgr, &world, &mut nav, LINGER + 2.0);
+        assert_eq!((mgr.death_timer.len(), mgr.held.map(|h| h.index)), (1, Some(0)));
+        assert_eq!(mgr.scale[0], 1.234);
+    }
+
+    #[test]
+    fn a_dragged_body_follows_by_the_shoulders() {
+        for soldier in [false, true] {
+            let (world, mut nav, mut mgr) = field(1);
+            if soldier {
+                mgr.kind[0] = ZombieKind::Soldier;
+            }
+            mgr.hurt(0, 1e6);
+            run(&mut mgr, &world, &mut nav, 0.5);
+            let (i, _) = mgr.body_near(mgr.feet(0), 1.0).unwrap();
+            mgr.held = Some(Held { index: i, slung: None, unseen: false });
+            for k in 0..200 {
+                let x = k as f32 * 0.03;
+                mgr.drag_body(Vec3::new(x, terrain_height(x, 4.0), 4.0), &world);
+            }
+            let hand = Vec2::new(5.97, 4.0);
+            let along = Vec2::new(mgr.yaw[0].sin(), mgr.yaw[0].cos()) * mgr.head_ahead(0);
+            let vest = mgr.position(0) + along * TO_VEST;
+            assert!((vest.distance(hand) - ARM).abs() < 0.05, "vest at {vest}, hand at {hand}");
+            assert!(mgr.position(0).x < hand.x - 1.5, "it does not trail behind");
+        }
+    }
+
+    #[test]
+    fn a_thrown_body_comes_down() {
+        let (world, mut nav, mut mgr) = field(1);
+        mgr.hurt(0, 1e6);
+        run(&mut mgr, &world, &mut nav, 0.5);
+        mgr.held = Some(Held { index: 0, slung: None, unseen: false });
+        mgr.sling_body(Vec3::new(0.0, terrain_height(0.0, 0.0), 0.0), 0.0, false);
+        mgr.release_body(Vec3::new(0.0, 1.0, 3.0));
+        assert!(mgr.body_in_flight().is_some());
+        run(&mut mgr, &world, &mut nav, 2.0);
+        let p = mgr.position(0);
+        assert!(mgr.body_in_flight().is_none() && p.y > 1.0 && mgr.lift[0].abs() < 0.01, "{p}");
+    }
+}

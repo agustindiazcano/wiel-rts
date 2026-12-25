@@ -149,7 +149,7 @@ impl Vehicle {
         (self.look.0, self.look.1)
     }
 
-    fn from_parked(p: &Parked) -> Option<Self> {
+    pub(in crate::game) fn from_parked(p: &Parked) -> Option<Self> {
         let mut v = Self::new(VehicleKind::of(p.mesh)?, Vec2::new(p.pos.x, p.pos.z), p.yaw);
         // Nobody drives with the door open.
         let mesh = if p.mesh == MeshId::PoliceCruiser { MeshId::PatrolCar } else { p.mesh };

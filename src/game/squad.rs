@@ -146,10 +146,15 @@ pub enum Say {
     Clear,
     Quiet,
     Spotted,
+    Dragging,
+    Carrying,
+    Aboard,
+    Shock,
+    Raised,
 }
 
 impl Say {
-    const COUNT: usize = 14;
+    const COUNT: usize = 19;
 
     /// The font of the HUD has no apostrophe.
     pub fn text(self) -> &'static str {
@@ -168,6 +173,11 @@ impl Say {
             Say::Clear => "ALL CLEAR.",
             Say::Quiet => "GOING QUIET.",
             Say::Spotted => "THEY SAW US! WEAPONS FREE!",
+            Say::Dragging => "I GOT YOU! HANG ON!",
+            Say::Carrying => "WOUNDED ON MY BACK! COVER US!",
+            Say::Aboard => "WOUNDED ABOARD!",
+            Say::Shock => "STAND CLEAR! WE HAVE A PULSE!",
+            Say::Raised => "ON YOUR FEET MARINE!",
         }
     }
 
@@ -176,7 +186,7 @@ impl Say {
         match self {
             Say::Contact | Say::Clear => 14.0,
             Say::Reloading | Say::CoveringYou => 9.0,
-            Say::Quiet | Say::ManDown => 1.0,
+            Say::Quiet | Say::ManDown | Say::Dragging | Say::Carrying | Say::Aboard | Say::Shock => 1.0,
             _ => 7.0,
         }
     }
