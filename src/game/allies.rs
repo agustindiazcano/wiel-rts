@@ -1790,13 +1790,13 @@ mod tests {
             squad.allies[0].order(Vec2::ZERO, Vec2::ZERO);
             let mut shots = Vec::new();
             let mut errs = Vec::new();
-            let target_dir = (zombies.aim_point(0, Zone::Torso) - (squad.allies[0].feet() + Vec3::Y * 1.4)).normalize();
             for _ in 0..250 {
                 squad.allies[0].ammo = 30;
                 squad.update(0.02, leader, &world, &zombies, &mut nav, &mut shots);
                 for s in &shots {
-                    let dot = s.dir.normalize().dot(target_dir).clamp(-1.0, 1.0);
-                    errs.push(dot.acos());
+                    // Whoever aims goes for the head more often: that is not a mistake.
+                    let off = |zone| s.dir.normalize().dot((zombies.aim_point(0, zone) - s.muzzle).normalize()).clamp(-1.0, 1.0).acos();
+                    errs.push(off(Zone::Torso).min(off(Zone::Head)));
                 }
             }
             assert!(!errs.is_empty(), "no shots fired for {posture:?}");
