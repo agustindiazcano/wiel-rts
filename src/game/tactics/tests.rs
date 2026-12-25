@@ -2,6 +2,7 @@ use super::*;
 use crate::game::ids::MapId;
 use crate::game::squad::Goal;
 use crate::game::zombie::ZombieKind;
+use crate::game::world::World;
 
 /// EARTH OUTPOST without waves, with `n` riflemen around the player.
 fn camp(n: usize) -> Game {
@@ -277,4 +278,116 @@ fn the_infected_are_still_a_wave_in_the_open() {
     run(&mut game, 22.0);
     let near = (0..12).filter(|&i| game.zombies.is_alive(i) && game.zombies.kind_of(i) != ZombieKind::Soldier && game.zombies.position(i).distance(game.player.position) < 12.0).count();
     assert!(near >= 8, "{near}");
+}
+
+/// An infected 5 m away that looks `degrees` away from the player, who stands still: how much it suspects.
+fn watched(degrees: f32, seconds: f32, set: impl Fn(&mut Game)) -> f32 {
+    let mut game = camp(0);
+    game.set_stealth(true);
+    game.player.stance = Stance::Standing;
+    set(&mut game);
+    game.zombies.debug_spawn(1, &game.world, game.player.position);
+    let at = game.player.position + Vec2::new(0.0, 5.0);
+    let away = at + Vec2::from_angle(degrees.to_radians()).rotate(Vec2::NEG_Y) * 10.0;
+    let mut most = 0.0f32;
+    for _ in 0..(seconds / 0.02) as usize {
+        game.god_mode = true;
+        game.zombies.keep_out(|_, _, _| at);
+        game.zombies.face(0, away);
+        game.step(0.02, 1280.0, 720.0);
+        most = most.max(game.zombies.watch(0).0);
+    }
+    most
+}
+
+#[test]
+fn the_corner_of_the_eye_notices_later_and_the_back_never() {
+    let (front, side, back) = (watched(0.0, 0.6, |_| ()), watched(65.0, 0.6, |_| ()), watched(180.0, 3.0, |_| ()));
+    assert!(front > side && side > 0.0, "front {front} side {side}");
+    assert_eq!(back, 0.0);
+}
+
+#[test]
+fn the_player_regulates_what_the_hostiles_see() {
+    let sight = |p: u8| watched(0.0, 2.0, move |g| g.menu.threat.senses.sight = p);
+    assert!(sight(100) >= 1.0);
+    assert_eq!(sight(25), 0.0);
+    // A slower reaction needs more time for the same look.
+    let slow = watched(0.0, 0.6, |g| g.menu.threat.senses.reaction = 25);
+    assert!(slow > 0.0 && slow < watched(0.0, 0.6, |_| ()));
+}
+
+#[test]
+fn a_shot_at_somebody_who_suspects_nothing_hurts_twice() {
+    let hit = |stealth: bool| {
+        let mut game = camp(0);
+        game.set_stealth(stealth);
+        let at = game.player.position + Vec2::new(0.0, 14.0);
+        game.zombies.add_soldier(at, at * 2.0);
+        game.zombies.face(0, at * 2.0);
+        game.step(0.02, 1280.0, 720.0);
+        let aim = game.zombies.aim_point(0, crate::game::ballistics::Zone::Torso);
+        let from = Vec3::new(aim.x, aim.y, aim.z - 6.0);
+        game.zombies.shoot(from, Vec3::Z, 20.0, 10.0).expect("missed");
+        let mut left = 0.0;
+        game.zombies.for_each_damaged(|_, hp| left = hp);
+        (1.0 - left, game.zombies.ambush, game.zombies.watch(0).0)
+    };
+    let (known, sneak) = (hit(false), hit(true));
+    assert!((sneak.0 / known.0 - senses::AMBUSH_SHOT).abs() < 0.05, "{known:?} {sneak:?}");
+    assert!(sneak.1 && !known.1 && sneak.2 >= 1.0);
+}
+
+#[test]
+fn a_wall_muffles_a_noise() {
+    let heard = |distance: f32, wall: bool| {
+        let mut game = camp(0);
+        game.set_stealth(true);
+        game.world.props.clear();
+        let at = game.player.position + Vec2::new(0.0, distance);
+        game.zombies.add_soldier(at, at * 2.0);
+        if wall {
+            let mid = game.player.position + Vec2::new(0.0, distance * 0.5);
+            let mut p = World::generate(MapId::EarthOutpost).props.into_iter().find(|p| p.collider.is_some()).unwrap();
+            p.blocks_bullets = true;
+            let c = p.collider.as_mut().unwrap();
+            (c.min, c.max) = (Vec3::new(mid.x - 12.0, -5.0, mid.y - 0.5), Vec3::new(mid.x + 12.0, 12.0, mid.y + 0.5));
+            game.world.props.push(p);
+        }
+        game.zombies.face(0, at * 2.0);
+        game.world.index_colliders();
+        let from = game.player.world_pos() + Vec3::Y;
+        game.noise(from, 30.0);
+        game.step(0.02, 1280.0, 720.0);
+        game.zombies.watch(0).0 > 0.0
+    };
+    assert!(heard(22.0, false) && !heard(22.0, true));
+    assert!(heard(12.0, true), "close enough, a wall does not stop it");
+}
+
+#[test]
+fn a_hill_hides_and_open_ground_does_not() {
+    use crate::game::models::terrain_height;
+    // The relief of a map is in force once it is the one being played.
+    let mut game = camp(0);
+    let (mut hidden, mut open) = (0, 0);
+    for map in [MapId::Refinery, MapId::Desert, MapId::Fortress] {
+        game.switch_map(map);
+        let (world, limit) = (&game.world, game.world.arena_half_size - 2.0);
+        for k in 0..600 {
+            let a = Vec2::from_angle(k as f32 * 2.4) * (k as f32 / 600.0 * limit);
+            let b = (a + Vec2::from_angle(k as f32 * 1.7) * 45.0).clamp(Vec2::splat(-limit), Vec2::splat(limit));
+            let (from, to) = (over(a, 1.6), over(b, 1.6));
+            let crest = (1..90).map(|s| from.lerp(to, s as f32 / 90.0)).map(|p| terrain_height(p.x, p.z) - p.y).fold(f32::MIN, f32::max);
+            if crest > 0.3 {
+                assert!(!world.seen(from, to), "{map:?}: through a hill of {crest} m");
+                hidden += 1;
+            } else if crest < -0.3 {
+                assert_eq!(world.seen(from, to), world.in_sight(from, to), "{map:?}");
+                open += 1;
+            }
+        }
+    }
+    println!("{hidden} behind hills, {open} in the open");
+    assert!(hidden >= 10 && open > 100);
 }

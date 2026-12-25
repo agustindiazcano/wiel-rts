@@ -6,13 +6,15 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::types::{GraphicsMode, TimeOfDay};
 use crate::game::custom::{Recipe, SLOTS};
 use crate::game::ids::MapId;
+use crate::game::senses::Tuning;
 use crate::game::CpuAssist;
 
-const ITEM_COUNT: usize = 10 + cfg!(feature = "cpu-assist") as usize;
+const ITEM_COUNT: usize = 11 + cfg!(feature = "cpu-assist") as usize;
 const EXIT_INDEX: usize = ITEM_COUNT - 1;
 const ASSIST_INDEX: usize = if cfg!(feature = "cpu-assist") { 2 } else { usize::MAX };
-const TIME_INDEX: usize = ITEM_COUNT - 8;
-const SOUND_INDEX: usize = ITEM_COUNT - 7;
+const TIME_INDEX: usize = ITEM_COUNT - 9;
+const SOUND_INDEX: usize = ITEM_COUNT - 8;
+const THREAT_INDEX: usize = ITEM_COUNT - 7;
 pub(super) const MAP_INDEX: usize = ITEM_COUNT - 6;
 const MADE_INDEX: usize = ITEM_COUNT - 5;
 const LABS_INDEX: usize = ITEM_COUNT - 4;
@@ -26,10 +28,10 @@ const PANEL_X: f32 = 0.5 - PANEL_W * 0.5;
 const PANEL_Y: f32 = 0.094;
 
 const BTN_W: f32 = 0.46;
-const BTN_H: f32 = if ITEM_COUNT == 11 { 0.042 } else { 0.045 };
+const BTN_H: f32 = if ITEM_COUNT == 12 { 0.039 } else { 0.042 };
 const BTN_X: f32 = 0.5 - BTN_W * 0.5;
-const BTN_START_Y: f32 = if ITEM_COUNT == 11 { 0.212 } else { 0.215 };
-const BTN_STEP_Y: f32 = if ITEM_COUNT == 11 { 0.050 } else { 0.054 };
+const BTN_START_Y: f32 = if ITEM_COUNT == 12 { 0.210 } else { 0.212 };
+const BTN_STEP_Y: f32 = if ITEM_COUNT == 12 { 0.0462 } else { 0.050 };
 
 /// Maps on screen at once; the button to go back takes the last row.
 const MAP_ROWS: usize = ITEM_COUNT - 1;
@@ -82,6 +84,48 @@ pub struct Workshop {
     slot: Option<usize>,
     /// The new map, while it is being chosen.
     draft: Option<Recipe>,
+}
+
+/// How the hostiles behave: the page ENEMIES.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+pub struct Threat {
+    pub senses: Tuning,
+}
+
+impl Threat {
+    /// Dials of the senses, then the defaults and BACK.
+    const DIALS: usize = 5;
+    const RESET: usize = Self::DIALS;
+    const ROWS: usize = Self::RESET + 2;
+
+    /// Changes row `k`. `false` if there is nothing to change there.
+    fn turn(&mut self, k: usize, up: bool) -> bool {
+        if k < Self::DIALS {
+            self.senses.step(k, up);
+        }
+        k < Self::DIALS
+    }
+
+    /// Enter: the dials go around.
+    fn press(&mut self, k: usize) {
+        if k < Self::DIALS && self.senses.dials()[k] >= Tuning::MOST {
+            self.senses.set(k, 0);
+        } else if k == Self::RESET {
+            *self = Self::default();
+        } else {
+            self.turn(k, true);
+        }
+    }
+
+    fn label(&self, k: usize, out: &mut StackText<64>) {
+        use std::fmt::Write;
+        const NAMES: [&str; Threat::DIALS] = ["SIGHT RANGE", "ANGLE OF VIEW", "HEARING", "MEMORY", "REACTION SPEED"];
+        let _ = match k {
+            _ if k < Self::DIALS => write!(out, "{}: {}%", NAMES[k], self.senses.dials()[k]),
+            Self::RESET => write!(out, "DEFAULTS"),
+            _ => write!(out, "BACK"),
+        };
+    }
 }
 
 /// Rows of a new map before CREATE.
@@ -163,6 +207,9 @@ pub struct PauseMenu {
     pub maps: Option<MapList>,
     /// The maps made in the editor, while their list is open.
     pub workshop: Option<Workshop>,
+    /// Row of the page ENEMIES, while it is open.
+    pub enemies: Option<usize>,
+    pub threat: Threat,
     /// What is saved in each place.
     pub made: [Option<Recipe>; SLOTS],
     /// The one that is loaded.
@@ -190,6 +237,8 @@ impl PauseMenu {
             editing: false,
             maps: None,
             workshop: None,
+            enemies: None,
+            threat: Threat::default(),
             made: [None; SLOTS],
             made_here: None,
             warning: "",
@@ -215,7 +264,7 @@ impl PauseMenu {
             self.workshop = Self::step_back(w);
             return;
         }
-        if self.maps.take().is_some() && self.open {
+        if (self.maps.take().is_some() | self.enemies.take().is_some()) && self.open {
             return;
         }
         self.open = !self.open;
@@ -223,8 +272,8 @@ impl PauseMenu {
     }
 
     /// What changes when the player moves around the menu, for the click.
-    pub fn focus(&self) -> (usize, u8, bool, Option<usize>) {
-        (self.selected, self.volume, self.muted, self.maps.map(|m| m.selected).or(self.workshop.map(|w| w.selected)))
+    pub fn focus(&self) -> (usize, u8, bool, Option<usize>, Threat) {
+        (self.selected, self.volume, self.muted, self.maps.map(|m| m.selected).or(self.workshop.map(|w| w.selected)).or(self.enemies), self.threat)
     }
 
     /// Out of a page of the maps made here: to their list, or to the menu.
@@ -287,6 +336,33 @@ impl PauseMenu {
         }
         self.workshop = Some(w);
         if confirmed { self.choose_made(w) } else { MenuAction::None }
+    }
+
+    fn update_enemies(&mut self, mut row: usize, input: &InputState, mouse: (f32, f32)) {
+        let pressed = |a: KeyCode, b: KeyCode| input.is_key_just_pressed(a) || input.is_key_just_pressed(b);
+        if pressed(KeyCode::ArrowUp, KeyCode::KeyW) {
+            row = (row + Threat::ROWS - 1) % Threat::ROWS;
+        }
+        if pressed(KeyCode::ArrowDown, KeyCode::KeyS) {
+            row = (row + 1) % Threat::ROWS;
+        }
+        let (left, right) = (pressed(KeyCode::ArrowLeft, KeyCode::KeyA), pressed(KeyCode::ArrowRight, KeyCode::KeyD));
+        if left || right {
+            self.threat.turn(row, right);
+        }
+        let mut confirmed = pressed(KeyCode::Enter, KeyCode::Space);
+        let over = (0..Threat::ROWS).find(|&i| {
+            let (x, y, w, h) = Self::button_rect(i);
+            mouse.0 >= x && mouse.0 <= x + w && mouse.1 >= y && mouse.1 <= y + h
+        });
+        if let Some(k) = over.filter(|_| input.mouse_delta.length_squared() > 0.0 || input.left_just_pressed) {
+            row = k;
+            confirmed |= input.left_just_pressed;
+        }
+        self.enemies = Some(row).filter(|_| !(confirmed && row + 1 == Threat::ROWS));
+        if confirmed && self.enemies.is_some() {
+            self.threat.press(row);
+        }
     }
 
     fn choose_map(&mut self, list: MapList) -> MenuAction {
@@ -369,6 +445,11 @@ impl PauseMenu {
                 self.muted = !self.muted;
                 MenuAction::None
             }
+            THREAT_INDEX => {
+                self.enemies = Some(0);
+                self.warning = "";
+                MenuAction::None
+            }
             MAP_INDEX => {
                 self.maps = Some(MapList::new(self.map_id));
                 self.warning = "";
@@ -425,6 +506,7 @@ impl PauseMenu {
                 "SOUND: 90%  (ENTER: OFF)",
                 "SOUND: 100%  (ENTER: OFF)",
             ][self.volume.min(MAX_VOLUME) as usize],
+            THREAT_INDEX => "ENEMIES: SENSES",
             MAP_INDEX => "SELECT MAP",
             MADE_INDEX => "MY MAPS: CREATE AND PLAY",
             LABS_INDEX => match self.map_id {
@@ -455,6 +537,10 @@ impl PauseMenu {
         }
         if let Some(w) = self.workshop {
             return self.update_made(w, input, mouse);
+        }
+        if let Some(row) = self.enemies {
+            self.update_enemies(row, input, mouse);
+            return MenuAction::None;
         }
 
         // Keyboard vertical navigation
@@ -577,7 +663,7 @@ impl PauseMenu {
         );
         draw_text_centered(
             renderer,
-            if self.maps.is_some() { "SELECT MAP" } else if self.workshop.is_some() { "MY MAPS" } else { "PAUSE & GRAPHICS SETTINGS" },
+            if self.maps.is_some() { "SELECT MAP" } else if self.workshop.is_some() { "MY MAPS" } else if self.enemies.is_some() { "ENEMIES" } else { "PAUSE & GRAPHICS SETTINGS" },
             0.5,
             0.162,
             0.0080,
@@ -591,11 +677,12 @@ impl PauseMenu {
         // Interactive tactical buttons
         let btn_char_w = 0.0080;
         let btn_char_h = 0.0205;
-        for i in 0..self.workshop.map_or(ITEM_COUNT, |w| w.rows()) {
+        let page = self.workshop.is_some() || self.enemies.is_some();
+        for i in 0..self.workshop.map_or(if self.enemies.is_some() { Threat::ROWS } else { ITEM_COUNT }, |w| w.rows()) {
             let (bx, by, bw, bh) = Self::button_rect(i);
             let place = self.maps.map(|m| (m, m.at_row(i)));
-            let is_selected = self.workshop.map_or(place.map_or(i == self.selected, |(m, k)| k == m.selected), |w| w.selected == i);
-            let is_exit = i == EXIT_INDEX && place.is_none() && self.workshop.is_none();
+            let is_selected = self.workshop.map(|w| w.selected).or(self.enemies).map_or(place.map_or(i == self.selected, |(m, k)| k == m.selected), |k| k == i);
+            let is_exit = i == EXIT_INDEX && place.is_none() && !page;
 
             let bg = if is_selected {
                 if is_exit {
@@ -641,9 +728,11 @@ impl PauseMenu {
             let mut text = StackText::<64>::new();
             if let Some(w) = self.workshop {
                 w.label(i, &self.made, &mut text);
+            } else if self.enemies.is_some() {
+                self.threat.label(i, &mut text);
             }
             let label = match (place, map) {
-                _ if self.workshop.is_some() => text.as_str(),
+                _ if page => text.as_str(),
                 (_, Some(m)) => m.label(),
                 (Some(_), None) => "BACK",
                 _ => self.item_label(i, cpu_assist),
@@ -654,7 +743,7 @@ impl PauseMenu {
                 _ if listed == Some(true) => "HERE",
                 _ if listed.is_some() => "",
                 Some(&m) if m == self.map_id => "HERE",
-                None if i == MAP_INDEX => self.map_id.label(),
+                None if i == MAP_INDEX && !page => self.map_id.label(),
                 _ => "",
             };
             let tag_w = measure_width(tag, 0.0062);
@@ -707,13 +796,14 @@ impl PauseMenu {
                 [0.96, 0.68, 0.28, 0.96],
             ),
         };
+        let (mode_hint, mode_color) = if self.enemies.is_some() { ("SENSES MATTER IN STEALTH (U)", [0.64, 0.88, 0.44, 0.96]) } else { (mode_hint, mode_color) };
         let (mode_hint, mode_color) = if self.warning.is_empty() { (mode_hint, mode_color) } else { (self.warning, accent_red) };
         draw_text_centered(renderer, mode_hint, 0.5, 0.810, 0.0074, 0.0185, mode_color);
 
         // Bottom control hint
         draw_text_centered(
             renderer,
-            if self.maps.is_some() { "ESC BACK  -  WHEEL/ARROWS SCROLL  -  ENTER PLAY" } else if self.workshop.is_some() { "ESC BACK  -  LEFT/RIGHT CHANGE  -  ENTER CONFIRM" } else { "ESC RESUME  -  ARROWS/MOUSE SELECT  -  ENTER CONFIRM" },
+            if self.maps.is_some() { "ESC BACK  -  WHEEL/ARROWS SCROLL  -  ENTER PLAY" } else if page { "ESC BACK  -  LEFT/RIGHT CHANGE  -  ENTER CONFIRM" } else { "ESC RESUME  -  ARROWS/MOUSE SELECT  -  ENTER CONFIRM" },
             0.5,
             0.858,
             0.0068,
@@ -848,6 +938,32 @@ mod tests {
         for w in [Workshop::default(), Workshop { slot: Some(0), ..Default::default() }, Workshop { slot: Some(0), draft: Some(first), selected: 0 }] {
             assert!(w.rows() <= ITEM_COUNT);
         }
+    }
+
+    #[test]
+    fn the_senses_of_the_enemies_are_set_from_their_page() {
+        let mut menu = PauseMenu::new();
+        menu.toggle();
+        menu.selected = THREAT_INDEX;
+        key(&mut menu, KeyCode::Enter);
+        assert_eq!(menu.enemies, Some(0));
+        key(&mut menu, KeyCode::ArrowRight);
+        key(&mut menu, KeyCode::ArrowDown);
+        key(&mut menu, KeyCode::ArrowLeft);
+        assert_eq!(menu.threat.senses, Tuning { sight: 125, angle: 75, ..Tuning::default() });
+        // Enter goes up, and from the top around to the least
+        menu.threat.senses.angle = Tuning::MOST;
+        key(&mut menu, KeyCode::Enter);
+        assert_eq!(menu.threat.senses.angle, Tuning::LEAST[1]);
+        menu.enemies = Some(Threat::RESET);
+        key(&mut menu, KeyCode::Enter);
+        assert_eq!(menu.threat, Threat::default());
+        key(&mut menu, KeyCode::ArrowDown);
+        key(&mut menu, KeyCode::Enter);
+        assert!(menu.open && menu.enemies.is_none());
+        menu.enemies = Some(2);
+        menu.toggle();
+        assert!(menu.open && menu.enemies.is_none());
     }
 
     #[test]

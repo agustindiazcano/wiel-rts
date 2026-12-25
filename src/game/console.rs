@@ -90,6 +90,7 @@ commands (one per line, '#' comments):
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
   stealth on|off | cones on|off   go unseen; show what the player and the selected soldiers see
+  senses info|reset | senses sight|angle|hearing|memory|reaction PERCENT   what the hostiles perceive, 25 to 200 (hearing from 0)
   tactics                      what every soldier is doing, who found them, and the radio
   soldiers N DIST              N riflemen of the enemy in front of the player
   bag on|off|info | bag at left|right N   inventory screen; puts the mouse over item N of a grid
@@ -745,6 +746,20 @@ impl DebugConsole {
             "bodycam" => game.next_camera(),
             "stealth" => game.set_stealth(on(1)),
             "cones" => game.tactics.cones = on(1),
+            "senses" => {
+                use crate::game::senses::Tuning;
+                let dials = &mut game.menu.threat.senses;
+                match parts.get(1).copied() {
+                    Some("reset") => *dials = Tuning::default(),
+                    Some(name) => match (Tuning::NAMES.iter().position(|n| *n == name), num(2)) {
+                        (Some(k), Some(p)) => dials.set(k, p.clamp(0.0, 255.0) as u8),
+                        _ if name != "info" => println!("[console] unknown sense: {name}"),
+                        _ => {}
+                    },
+                    None => {}
+                }
+                println!("[console] senses {:?}", game.menu.threat.senses);
+            }
             "tactics" => game.report_tactics(),
             "soldiers" => {
                 let (n, d) = (num(1).unwrap_or(4.0) as usize, num(2).unwrap_or(28.0));

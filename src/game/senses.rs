@@ -23,6 +23,77 @@ const fn senses(sight: f32, degrees: f32, hearing: f32, memory: f32) -> Senses {
     Senses { sight, half: degrees * 0.5 * std::f32::consts::PI / 180.0, hearing, memory }
 }
 
+/// What the player can regulate, in percent of the table below. It only changes the hostiles: the
+/// squad keeps its own eyes.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Tuning {
+    pub sight: u8,
+    pub angle: u8,
+    pub hearing: u8,
+    pub memory: u8,
+    /// How fast they realize what they see.
+    pub reaction: u8,
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Self { sight: 100, angle: 100, hearing: 100, memory: 100, reaction: 100 }
+    }
+}
+
+impl Tuning {
+    pub const NAMES: [&'static str; 5] = ["sight", "angle", "hearing", "memory", "reaction"];
+    pub const STEP: u8 = 25;
+    /// Zero hearing means deaf; the others need something to work with.
+    pub const LEAST: [u8; 5] = [25, 25, 0, 25, 25];
+    pub const MOST: u8 = 200;
+
+    pub fn dials(&self) -> [u8; 5] {
+        [self.sight, self.angle, self.hearing, self.memory, self.reaction]
+    }
+
+    pub fn set(&mut self, k: usize, percent: u8) {
+        let dial = match k {
+            0 => &mut self.sight,
+            1 => &mut self.angle,
+            2 => &mut self.hearing,
+            3 => &mut self.memory,
+            _ => &mut self.reaction,
+        };
+        *dial = percent.clamp(Self::LEAST[k.min(4)], Self::MOST);
+    }
+
+    pub fn step(&mut self, k: usize, up: bool) {
+        let now = self.dials()[k];
+        self.set(k, if up { now.saturating_add(Self::STEP) } else { now.saturating_sub(Self::STEP) });
+    }
+
+    pub fn apply(&self, s: Senses) -> Senses {
+        let part = |p: u8| p as f32 / 100.0;
+        Senses {
+            sight: s.sight * part(self.sight),
+            half: (s.half * part(self.angle)).min(std::f32::consts::PI),
+            hearing: s.hearing * part(self.hearing),
+            memory: s.memory * part(self.memory),
+        }
+    }
+
+    pub fn pace(&self) -> f32 {
+        self.reaction as f32 / 100.0
+    }
+}
+
+/// From this awareness on, a hostile suspects and goes to look.
+pub const SUSPECT: f32 = 0.35;
+/// Damage of a hit on somebody who suspects nothing: a bullet, and a blow.
+pub const AMBUSH_SHOT: f32 = 2.0;
+pub const AMBUSH_BLOW: f32 = 3.0;
+/// The corner of the eye: radians beyond each side of the angle of view, and share of the range.
+pub const CORNER: f32 = 0.61;
+pub const CORNER_SIGHT: f32 = 0.45;
+/// Share of the reach of a noise that is left behind a wall.
+pub const MUFFLED: f32 = 0.5;
+
 /// Closer than this, anybody is noticed.
 pub const TOUCH: f32 = 1.9;
 
@@ -106,6 +177,19 @@ pub fn in_view(s: &Senses, ahead: Vec2, to: Vec2, d: f32) -> bool {
     d < TOUCH || ahead.dot(to) >= d * s.half.min(std::f32::consts::PI).cos()
 }
 
+/// Share of the range of sight that is left toward `to`, `d` meters away: all of it inside the angle
+/// of view, less out of the corner of the eye and nothing behind.
+pub fn glance(s: &Senses, ahead: Vec2, to: Vec2, d: f32) -> f32 {
+    let along = ahead.dot(to);
+    if along >= d * s.half.min(std::f32::consts::PI).cos() {
+        1.0
+    } else if along >= d * (s.half + CORNER).min(std::f32::consts::PI).cos() {
+        CORNER_SIGHT
+    } else {
+        0.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,6 +215,34 @@ mod tests {
         assert!(visibility(0.0, 1.0, 0.0, 1.0, false, true) >= 1.0);
         assert!(footsteps(9.0, 0.0, 0.0) > footsteps(3.0, 1.0, 0.0) && footsteps(3.0, 1.0, 0.0) > footsteps(1.3, 0.0, 1.0));
         assert_eq!(footsteps(0.0, 0.0, 0.0), 0.0);
+    }
+
+    #[test]
+    fn the_corner_of_the_eye_sees_less_and_the_back_nothing() {
+        let s = hostile(MapId::EarthOutpost, ZombieKind::Shambler, WeaponKind::AssaultRifle);
+        let at = |degrees: f32| {
+            let a = degrees.to_radians();
+            glance(&s, Vec2::Y, Vec2::new(a.sin(), a.cos()) * 8.0, 8.0)
+        };
+        assert_eq!((at(0.0), at(-46.0), at(60.0), at(-80.0)), (1.0, 1.0, CORNER_SIGHT, CORNER_SIGHT));
+        assert_eq!((at(90.0), at(180.0)), (0.0, 0.0));
+    }
+
+    #[test]
+    fn the_dials_scale_the_senses_and_stay_in_range() {
+        let base = soldier(WeaponKind::AssaultRifle);
+        assert_eq!(Tuning::default().apply(base), base);
+        let mut t = Tuning::default();
+        (0..5).for_each(|k| t.set(k, 200));
+        let s = t.apply(base);
+        assert_eq!((s.sight, s.hearing, s.memory, t.pace()), (72.0, 2.0, 28.0, 2.0));
+        assert!(s.half > base.half && s.half <= std::f32::consts::PI);
+        for k in 0..5 {
+            (0..20).for_each(|_| t.step(k, false));
+            assert_eq!(t.dials()[k], Tuning::LEAST[k]);
+            (0..20).for_each(|_| t.step(k, true));
+            assert_eq!(t.dials()[k], Tuning::MOST);
+        }
     }
 
     #[test]

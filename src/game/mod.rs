@@ -472,6 +472,7 @@ impl Game {
         self.menu.map_id = map;
         self.menu.maps = None;
         self.menu.workshop = None;
+        self.menu.enemies = None;
         self.deploy(true);
         if map == MapId::AlienHive {
             // Fresh insertion: replace the instant deploy with the full cinematic.
@@ -1507,7 +1508,7 @@ impl Game {
             self.sound.gunshot(s.arm, s.muzzle);
             self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
         }
-        self.feel_fire();
+        self.feel_fire(dt);
         let mut dmg_taken = 0.0;
         for i in 0..self.bites.len() {
             let bite = self.bites[i];

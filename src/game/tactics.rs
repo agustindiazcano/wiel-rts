@@ -37,6 +37,10 @@ pub struct Tactics {
     dark: f32,
     /// Share of the player that is behind something, from the closest hostile.
     pub sheltered: f32,
+    /// Seconds left of the note about a hit on somebody who suspected nothing.
+    ambush: f32,
+    /// How open the eye of the HUD is, from 0 to 1.
+    eye: f32,
 }
 
 fn over(p: Vec2, y: f32) -> Vec3 {
@@ -123,6 +127,7 @@ impl Game {
 
     /// Goals of the field of paths of the hostiles: those they know of, and the places where they look.
     pub(super) fn guide_hostiles(&mut self, dt: f32) {
+        self.zombies.tuning = self.menu.threat.senses;
         let hunted = self.prey.len().min(self.zombies.hunted);
         let mut leads = [Vec2::ZERO; 8];
         let n = if self.tactics.stealth { self.zombies.leads(&mut leads) } else { 0 };
@@ -133,7 +138,10 @@ impl Game {
     }
 
     /// After the hostiles: what passed close to the squad, and how covered the player is.
-    pub(super) fn feel_fire(&mut self) {
+    pub(super) fn feel_fire(&mut self, dt: f32) {
+        self.tactics.ambush = if std::mem::take(&mut self.zombies.ambush) { 1.4 } else { (self.tactics.ambush - dt).max(0.0) };
+        let seen = if self.tactics.stealth { self.zombies.suspicion(self.player.position, 70.0) } else { 0.0 };
+        self.tactics.eye += (seen - self.tactics.eye) * (1.0 - (-7.0 * dt).exp());
         for s in &self.zombies.shots {
             self.allies.squad.feel(&mut self.allies.allies, s.muzzle, s.end);
         }
@@ -210,11 +218,19 @@ impl Game {
                 }
                 left -= 1;
                 let (aware, ahead, s) = self.zombies.watch(i);
-                let color = if aware >= 1.0 { [1.5, 0.15, 0.10, 1.9] } else if aware >= 0.35 { [1.4, 0.75, 0.10, 1.9] } else { [0.55, 0.85, 0.75, 1.5] };
+                let color = if aware >= 1.0 { [1.5, 0.15, 0.10, 1.9] } else if aware >= senses::SUSPECT { [1.4, 0.75, 0.10, 1.9] } else { [0.55, 0.85, 0.75, 1.5] };
                 // As far as it would see the player as they are now.
                 let (crouch, prone) = self.player.pose();
                 let shows = senses::visibility(crouch, prone, self.player.velocity.length(), self.tactics.dark, false, false);
                 cone(renderer, self.zombies.position(i), ahead, &s, s.sight * shows, color);
+                // Out of the corner of the eye
+                let yaw = ahead.x.atan2(ahead.y);
+                let wide = senses::CORNER.min(std::f32::consts::PI - s.half) * 0.5;
+                if wide > 0.02 {
+                    for side in [-1.0, 1.0] {
+                        arc(renderer, self.zombies.position(i), yaw + side * (s.half + wide), wide, s.sight * shows * senses::CORNER_SIGHT, 4, color);
+                    }
+                }
             });
         }
         if self.tactics.cones {
@@ -252,7 +268,7 @@ impl Game {
             let most = self.zombies.suspicion(self.player.position, 70.0);
             let (text, color) = if self.zombies.alarmed {
                 ("SPOTTED", [1.0, 0.25, 0.18, 0.98])
-            } else if most >= 0.35 {
+            } else if most >= senses::SUSPECT {
                 ("THEY SUSPECT", [1.0, 0.74, 0.22, 0.95])
             } else {
                 ("HIDDEN", [0.55, 0.95, 0.75, 0.92])
@@ -262,6 +278,10 @@ impl Game {
             let bar = 0.12;
             renderer.submit_hud_rect(0.5 - bar * 0.5, 0.875, bar, 0.005, [0.04, 0.05, 0.05, 0.7]);
             renderer.submit_hud_rect(0.5 - bar * 0.5, 0.875, bar * most.clamp(0.0, 1.0), 0.005, color);
+            eye(renderer, 0.5, 0.808, 0.034, aspect, self.tactics.eye, color);
+        }
+        if self.tactics.ambush > 0.0 {
+            draw_text_centered(renderer, "SNEAK ATTACK", 0.5, 0.560, w * 1.3, h * 1.3, [1.0, 0.86, 0.45, self.tactics.ambush.min(1.0)]);
         }
         if self.tactics.sheltered > 0.2 {
             let mut text = StackText::<24>::new();
@@ -296,6 +316,26 @@ impl Game {
     /// Every battle starts in the open; the cones stay as the player left them.
     pub(super) fn reset_tactics(&mut self) {
         self.tactics = Tactics { cones: self.tactics.cones, ..Tactics::default() };
+    }
+}
+
+/// The eye of whoever goes unseen: shut while nobody suspects, wide open once they are found.
+fn eye(renderer: &mut Renderer, x: f32, y: f32, half: f32, aspect: f32, open: f32, color: [f32; 4]) {
+    const COLUMNS: usize = 17;
+    let (step, line) = (2.0 * half / COLUMNS as f32 / aspect, 0.0032);
+    let lid = |u: f32| (1.0 - u * u).max(0.0) * half * 0.55 * open.clamp(0.0, 1.0);
+    for k in 0..COLUMNS {
+        let u = (k as f32 + 0.5) / COLUMNS as f32 * 2.0 - 1.0;
+        let left = x + u * half / aspect - step * 0.5;
+        for side in [-1.0, 1.0] {
+            renderer.submit_hud_rect(left, y + side * lid(u) - line * 0.5, step * 1.05, line, color);
+        }
+        // What the lids leave of the iris
+        let iris = ((0.30f32).powi(2) - u * u).max(0.0).sqrt() * half;
+        let tall = iris.min(lid(u));
+        if tall > 0.001 {
+            renderer.submit_hud_rect(left, y - tall, step * 1.05, tall * 2.0, color);
+        }
     }
 }
 
