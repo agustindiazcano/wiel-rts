@@ -1,0 +1,27 @@
+# Leaves and sky of the engine, old against new shaders, in one process. Needs three folders:
+#   git -C ../wiel-engine worktree add ../engine-old v0.1.5
+#   sandbox/out/sh/old, sandbox/out/sh/control (both copies of ../engine-old/src/shaders) and sandbox/out/sh/new (those of the branch)
+# Run a build made with the engine of the branch:
+#   --novsync --gpu-timing --size 1920x1009 --maps EMPTY_DIR --script sandbox/bench_art_shaders.txt
+# A difference no larger than that between old and control is noise.
+god on
+hud off
+map jungle
+skip
+frames 10
+freeze on
+gfx photoreal
+tod day
+# Leaves
+cam pose 8 3 -6 32 0 22
+frames 10
+abshaders 20 sandbox/out/sh/old sandbox/out/sh/control sandbox/out/sh/new
+# Sky
+cam pose 8 3 -6 20 12 10
+frames 10
+abshaders 20 sandbox/out/sh/old sandbox/out/sh/control sandbox/out/sh/new
+gfx toaster
+cam pose 8 3 -6 32 0 22
+frames 10
+abshaders 20 sandbox/out/sh/old sandbox/out/sh/control sandbox/out/sh/new
+quit
