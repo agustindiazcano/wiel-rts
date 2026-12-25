@@ -155,6 +155,11 @@ impl Car {
         BLOCK - road_half(self.to, self.from, self.to) - LINE
     }
 
+    /// Too fast to stop before the crossing, braking all it can.
+    fn cannot_stop(&self) -> bool {
+        self.speed > 2.0 && self.line() - self.s - self.body.2 < self.speed * self.speed / (2.0 * BRAKES)
+    }
+
     fn on_lane(&self, s: f32, shift: f32) -> Vec2 {
         let d = self.dir();
         let half = crate::game::vehicles::streets::width(self.from, self.to);
@@ -356,6 +361,8 @@ impl Traffic {
         };
         let start = road_half(from, from, to) + 2.0 - body.1.min(-2.0) - 2.0;
         car.s = self.rng.gen_range(start..(car.line() - body.2).max(start + 0.5));
+        // Slow enough to stop at the light
+        car.speed = car.speed.min((1.4 * BRAKES * (car.line() - body.2 - car.s - 0.3).max(0.0)).sqrt());
         car.pos = car.on_lane(car.s, 0.0);
         let d = car.dir();
         car.yaw = d.x.atan2(d.y);
@@ -406,6 +413,8 @@ impl Traffic {
             let left = o.line() - o.s - o.body.2;
             o.bend.is_none() && o.to == c.to && o.from != c.from && o.speed > 2.0 && green(self.time, o.from, o.to) > 0.0 && left < o.speed * o.speed / (1.4 * BRAKES) + 2.0
         });
+        // Nobody enters in front of one that comes from another street and has no room left to stop.
+        let runs = self.cars.iter().enumerate().any(|(k, o)| k != i && o.bend.is_none() && o.to == c.to && o.from != c.from && o.cannot_stop() && !c.cannot_stop());
         // Nobody waits in the middle of a crossing for the street behind it to move.
         let entry = c.entry();
         let ahead = (point(c.next) - point(c.to)) / BLOCK;
@@ -417,7 +426,7 @@ impl Traffic {
         // Nor in the middle of people who stand on the crossing.
         let folk = c.way_through().is_some_and(|b| (0..=8).any(|k| self.folk.iter().any(|q| q.distance_squared(b.at(k as f32 / 8.0)) < 3.0)));
         // With the siren on the light does not count, only that the crossing is free.
-        (c.duty || green(self.time, c.from, c.to) > 0.6) && clear && !siren && !late && !full && !folk
+        (c.duty || green(self.time, c.from, c.to) > 0.6) && clear && !siren && !late && !runs && !full && !folk
     }
 
     /// Distance to the first thing on the way of a car, and how fast it goes the same way.
@@ -845,6 +854,28 @@ mod tests {
         assert!(scraped.values().sum::<usize>() < 30, "{scraped:?}");
         assert!(moved > 240.0 * CARS as f32 * 2.0, "they went {moved} m");
         assert!(turns > 40);
+    }
+
+    /// The light has just changed: who has it waits for the one that comes too fast to stop.
+    #[test]
+    fn nobody_enters_a_crossing_in_front_of_one_that_cannot_stop() {
+        let (mut world, mut t) = city();
+        t.wanted = 2;
+        (0..4000).for_each(|_| if t.cars.len() < 2 { t.appear(START, Vec2::ZERO, &world) });
+        assert_eq!(t.cars.len(), 2);
+        let place = |c: &mut Car, from: Node, next: Node, left: f32, speed: f32| {
+            (c.mesh, (c.body, c.top)) = (MeshId::Saloon, VehicleKind::Car.shape());
+            (c.from, c.to, c.next, c.bend, c.duty, c.shift, c.speed) = (from, (7, 7), next, None, false, 0.0, speed);
+            c.s = c.line() - c.body.2 - left;
+            c.pos = c.on_lane(c.s, 0.0);
+        };
+        place(&mut t.cars[0], (7, 8), (7, 6), 0.5, 0.0);
+        t.time = (0..400).map(|k| k as f32 * 0.25).find(|&s| green(s, (7, 8), (7, 7)) > 3.0).unwrap();
+        world.clear_hulls();
+        for (left, speed, enters) in [(5.0, 9.0, false), (12.0, 9.0, true), (0.2, 0.0, true)] {
+            place(&mut t.cars[1], (8, 7), (6, 7), left, speed);
+            assert_eq!(t.may_enter(0), enters, "one at {left} m and {speed} m/s");
+        }
     }
 
     #[test]

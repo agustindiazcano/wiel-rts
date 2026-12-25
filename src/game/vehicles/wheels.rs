@@ -308,6 +308,14 @@ impl Vehicle {
         None
     }
 
+    /// Another vehicle is right behind, where this one would back off to.
+    fn behind(&self, world: &World, me: usize) -> bool {
+        let (half, back, _) = self.spec().body;
+        let ahead = Vec2::new(self.yaw.sin(), self.yaw.cos());
+        let tail = self.xz() + ahead * (back + half - 0.9);
+        world.hulls.iter().any(|h| h.owner != Owner::Vehicle(me) && (h.xz() - self.xz()).dot(ahead) < 0.0 && h.gap(tail) < half)
+    }
+
     /// Controls to follow `heading`, the way that the paths give to the goal. It always travels nose
     /// first: to turn around it drives in a circle, and backs up a few meters only when something is
     /// in the way or the goal is too close to turn toward it.
@@ -325,6 +333,11 @@ impl Vehicle {
         // With the goal behind, either side is as good: it keeps the one it began with.
         if off.abs() < 2.4 || self.side == 0.0 {
             self.side = 1f32.copysign(off);
+        }
+        if self.stuck < 0.0 && self.behind(world, me) {
+            // Somebody came close behind: it goes no further back
+            self.stuck = 0.0;
+            return Controls { lift: 1.0, ..Default::default() };
         }
         if self.stuck < 0.0 {
             // Backing off with the nose toward the way out
