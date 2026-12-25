@@ -14,7 +14,7 @@ use crate::game::voyage::{self, in_space};
 use crate::game::models::vehicles::*;
 use crate::game::models::desert::STRIP;
 use crate::game::models::machines::{APC_GUN, APC_REACH};
-use crate::game::models::tank::{BORE, REACH, RING};
+use crate::game::models::tank;
 use crate::game::models::planet::{COLONY, REFINERY};
 use crate::game::touchdown::{APC_POST, ESCORTS, ROVER_POST};
 use crate::game::allies::AllyShot;
@@ -65,20 +65,32 @@ pub enum VehicleKind {
 /// Turret of an armored vehicle.
 pub struct Mount {
     pub mesh: MeshId,
-    /// Where it turns, on the vehicle, and distance to its muzzle.
+    /// Gun that goes up and down on its own, how high it is over the origin of the turret and how far ahead.
+    gun: Option<(MeshId, f32, f32)>,
+    /// Where it turns, on the vehicle, at the height of the gun, and distance to its muzzle.
     pub hinge: Vec3,
     pub reach: f32,
+    /// How far the gun goes down and up.
+    lift: (f32, f32),
     /// Radians per second.
     turn: f32,
     range: f32,
-    cannon: bool,
+    cannon: Option<Cannon>,
 }
 
-static APC_MOUNT: Mount = Mount { mesh: MeshId::ApcTurret, hinge: APC_GUN, reach: APC_REACH, turn: 3.6, range: 46.0, cannon: false };
-static TANK_MOUNT: Mount = Mount { mesh: MeshId::TankTurret, hinge: Vec3::new(RING.x, RING.y + BORE, RING.z), reach: REACH, turn: 1.1, range: 90.0, cannon: true };
+/// Gun of a tank: seconds between shells, and radius and damage of each one.
+struct Cannon {
+    reload: f32,
+    blast: (f32, f32),
+}
 
-/// Seconds between two shells of the tank, how close it fires them, and distance that it leaves to its own side.
-const RELOAD: f32 = 5.0;
+static APC_MOUNT: Mount = Mount { mesh: MeshId::ApcTurret, gun: None, hinge: APC_GUN, reach: APC_REACH, lift: (-1.6, 1.6), turn: 3.6, range: 46.0, cannon: None };
+static TANK_MOUNT: Mount = Mount {
+    mesh: MeshId::TankTurret, gun: Some((MeshId::TankGun, tank::BORE, tank::TRUNNION)), hinge: Vec3::new(tank::RING.x, tank::RING.y + tank::BORE, tank::RING.z), reach: tank::REACH,
+    lift: (-0.17, 0.35), turn: 1.1, range: 90.0, cannon: Some(Cannon { reload: 5.0, blast: (4.2, 260.0) }),
+};
+
+/// How close a tank fires its shells, and distance that it leaves to its own side.
 const SHELL_NEAR: f32 = 14.0;
 const SHELL_CLEAR: f32 = 7.0;
 
@@ -242,6 +254,9 @@ pub struct Vehicle {
     side: f32,
     /// Turret of the carrier: where it points and seconds until its next shot.
     gun: (f32, f32),
+    /// How high its gun aims, and meters that its tracks have run, the right one first.
+    lift: f32,
+    belts: [f32; 2],
     /// Seconds until the next shell of a tank.
     reload: f32,
     /// Ramp of the dropship, from 0, closed, to 1, down, and whether it should be down.
@@ -261,7 +276,7 @@ impl Vehicle {
         Self {
             kind, pos: Vec3::new(at.x, y, at.y), vel: Vec3::ZERO, yaw, pitch: 0.0, roll: 0.0, power: 0.0, spin: 0.6, tilt: 0.0,
             selected: false, order: None, route: sea_route::Route::default(),
-            fuel: 1.0, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), reload: 0.0,
+            fuel: 1.0, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
             ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, steady: false,
         }
     }
@@ -646,8 +661,15 @@ pub struct Vehicles {
     /// Ship that is seen from inside, and the one on whose ramp the player stands.
     pub inside: Option<usize>,
     pub stepping: Option<usize>,
-    /// Shells that the tanks fire in this frame: muzzle and where they hit.
-    pub shells: Vec<(Vec3, Vec3)>,
+    /// Shells that the tanks fire in this frame.
+    pub shells: Vec<Shell>,
+}
+
+/// Shell of a tank: muzzle, where it hits, and radius and damage there.
+pub struct Shell {
+    pub from: Vec3,
+    pub to: Vec3,
+    pub blast: (f32, f32),
 }
 
 impl Vehicles {
@@ -1126,12 +1148,19 @@ impl Vehicles {
             let v = &mut self.list[i];
             v.gun.1 -= dt;
             v.reload = (v.reload - dt).max(0.0);
-            let hinge = v.pos + v.rotation() * mount.hinge * v.look.1;
+            let rot = v.rotation();
+            let hinge = v.pos + rot * mount.hinge * v.look.1;
             let wall = |from: Vec3, dir: Vec3, far: f32| matches!(world.trace(from, dir, far.max(0.0)), Some((_, crate::game::world::Surface::Wall)));
-            let seen = |p: Vec3| !wall(hinge, (p - hinge).normalize_or(Vec3::Z), p.distance(hinge) - 0.8);
+            // Neither over nor under what the gun can reach
+            let within = |p: Vec3| {
+                let d = rot.inverse() * (p - hinge);
+                (mount.lift.0..=mount.lift.1).contains(&d.y.atan2(d.x.hypot(d.z)))
+            };
+            let seen = |p: Vec3| within(p) && !wall(hinge, (p - hinge).normalize_or(Vec3::Z), p.distance(hinge) - 0.8);
             let target = if manned { zombies.find_in_sight(hinge, mount.range, seen) } else { None };
             let Some(k) = target else {
                 v.gun.0 += wrap(v.yaw - v.gun.0).clamp(-0.5 * mount.turn * dt, 0.5 * mount.turn * dt);
+                v.lift -= v.lift.clamp(-0.3 * dt, 0.3 * dt);
                 continue;
             };
             let aim = zombies.aim_point(k, Zone::Torso);
@@ -1139,22 +1168,31 @@ impl Vehicles {
             let off = wrap(to.x.atan2(to.z) - v.gun.0);
             v.gun.0 += off.clamp(-mount.turn * dt, mount.turn * dt);
             let d = to.length().max(0.1);
-            let muzzle = hinge + to / d * mount.reach;
-            if v.gun.1 > 0.0 || off.abs() > 0.12 || d < mount.reach {
+            // The gun goes up and down ahead of the ring
+            let turret = rot * Quat::from_rotation_y(v.gun.0 - v.yaw);
+            let ahead = mount.gun.map_or(0.0, |g| g.2);
+            let pivot = hinge + turret * Vec3::Z * ahead * v.look.1;
+            let up = turret.inverse() * (aim - pivot);
+            let high = up.y.atan2(up.z).clamp(mount.lift.0, mount.lift.1) - v.lift;
+            v.lift += high.clamp(-mount.turn * 0.6 * dt, mount.turn * 0.6 * dt);
+            let line = (aim - pivot).normalize_or(Vec3::Z);
+            let muzzle = pivot + line * (mount.reach - ahead) * v.look.1;
+            if v.gun.1 > 0.0 || off.abs() > 0.12 || mount.gun.is_some() && high.abs() > 0.06 || d < mount.reach {
                 continue;
             }
-            let hidden = wall(muzzle, to / d, d - mount.reach - 0.8);
+            let hidden = wall(muzzle, line, muzzle.distance(aim) - 0.8);
             v.gun.1 = if hidden { 0.3 } else { 0.11 };
             if hidden {
                 continue;
             }
             // The shell, where it cannot hurt its own side
             let safe = |p: Vec3| p.distance_squared(aim) > SHELL_CLEAR * SHELL_CLEAR;
-            if mount.cannon && v.reload == 0.0 && off.abs() < 0.03 && d > SHELL_NEAR && safe(leader) && allies.allies.iter().all(|a| !a.is_up() || a.seat.is_some() || safe(a.feet())) {
-                v.reload = RELOAD;
-                self.shells.push((muzzle, aim));
+            let ready = v.reload == 0.0 && off.abs() < 0.03 && (mount.gun.is_none() || high.abs() < 0.02);
+            if let Some(c) = mount.cannon.as_ref().filter(|_| ready && d > SHELL_NEAR && safe(leader) && allies.allies.iter().all(|a| !a.is_up() || a.seat.is_some() || safe(a.feet()))) {
+                v.reload = c.reload;
+                self.shells.push(Shell { from: muzzle, to: aim, blast: c.blast });
             }
-            out.push(AllyShot { weapon: WeaponKind::M249, muzzle, dir: to / d, range: mount.range + 14.0, damage: 24.0 });
+            out.push(AllyShot { weapon: WeaponKind::M249, muzzle, dir: line, range: mount.range + 14.0, damage: 24.0 });
         }
     }
 
@@ -1230,11 +1268,15 @@ impl Vehicles {
                 VehicleKind::Apc | VehicleKind::Tank => {
                     v.render_wheels(renderer);
                     if let Some(mount) = v.kind.mount() {
-                        // The model of the turret of the tank starts at its ring, under the gun.
-                        let base = mount.hinge - Vec3::Y * if mount.cannon { BORE } else { 0.0 };
+                        // The model of the turret of a tank starts at its ring, under the gun.
+                        let base = mount.hinge - Vec3::Y * mount.gun.map_or(0.0, |g| g.1);
                         let turn = rot * Quat::from_rotation_y(v.gun.0 - v.yaw);
                         let gun = Mat4::from_scale_rotation_translation(Vec3::splat(v.look.1), turn, v.pos + rot * base * v.look.1);
                         renderer.submit(mount.mesh, InstanceRaw::new(gun, v.look.2), at(&gun), mount.reach + 0.6);
+                        if let Some((mesh, y, z)) = mount.gun {
+                            let gun = gun * Mat4::from_translation(Vec3::new(0.0, y, z)) * Mat4::from_rotation_x(-v.lift);
+                            renderer.submit(mesh, InstanceRaw::new(gun, v.look.2), at(&gun), mount.reach);
+                        }
                     }
                 }
                 VehicleKind::Boat => renderer.submit(MeshId::AssaultBoat, plain(model), v.pos + Vec3::Y, 6.4),

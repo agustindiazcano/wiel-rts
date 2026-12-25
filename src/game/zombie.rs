@@ -346,7 +346,7 @@ pub struct ZombieManager {
     pos_x: Vec<f32>,
     pos_z: Vec<f32>,
     /// Height of the feet over the ground: only TOWN has floors.
-    lift: Vec<f32>,
+    pub(super) lift: Vec<f32>,
     vel_x: Vec<f32>,
     vel_z: Vec<f32>,
     radius: Vec<f32>,

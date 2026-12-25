@@ -237,6 +237,9 @@ impl Vehicle {
         }
         self.vel = Vec3::new(ahead.x, 0.0, ahead.y) * along;
         self.spin = chassis::rolled(self.look.0, self.look.1, self.spin, far);
+        // In a turn the track of the inner side runs less
+        let apart = half * 0.8 * turn * dt;
+        self.belts = [self.belts[0] + far + apart, self.belts[1] + far - apart];
 
         let ground = |z: f32| terrain_height(at.x + ahead.x * z, at.y + ahead.y * z);
         let (rear, nose) = (ground(back * 0.6), ground(front * 0.6));
@@ -408,10 +411,13 @@ impl Vehicle {
 
     pub fn render_wheels(&self, renderer: &mut Renderer) {
         let (mesh, scale, tint) = self.look;
-        let mesh = if mesh == MeshId::Tank { MeshId::TankHull } else { mesh };
+        let mesh = match mesh {
+            MeshId::Tank => MeshId::TankHull,
+            _ => mesh,
+        };
         let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), self.rotation(), self.pos);
         let (height, _) = self.spec().pick;
-        let motion = Motion { roll: self.spin, steer: self.steer };
+        let motion = Motion { roll: self.spin, steer: self.steer, belts: self.belts };
         chassis::draw(renderer, mesh, &m, tint, self.pos + Vec3::Y * height, self.spec().body.2 + 1.3, motion, false);
         if !self.braking {
             return;
@@ -614,6 +620,60 @@ mod tests {
         foes.rebuild_grid();
         run(&mut cars, &mut out, 2.0, &foes);
         assert!(cars.shells.is_empty());
+    }
+
+    /// The gun goes down to who is lower, and leaves alone what is over all that it can reach.
+    #[test]
+    fn the_gun_of_a_tank_goes_up_and_down() {
+        use crate::game::zombie::{ZombieKind, ZombieManager};
+        set_ground_profile(GroundProfile::Lab);
+        let world = World::generate(MapId::PhysicsLab);
+        let allies = AllyManager::new();
+        for mesh in [MeshId::Tank] {
+            let (mut cars, mut foes, mut out) = (Vehicles::default(), ZombieManager::new(), Vec::new());
+            let at = Vec2::new(0.0, -30.0);
+            cars.leave(mesh, at, 0.0);
+            cars.driving = Some(0);
+            let run = |cars: &mut Vehicles, foes: &mut ZombieManager, out: &mut Vec<_>| {
+                foes.rebuild_grid();
+                for _ in 0..(5.0 / DT) as usize {
+                    cars.guns(DT, foes, &world, &allies, Vec3::new(at.x, 0.0, at.y), out);
+                }
+            };
+            foes.add(at + Vec2::new(0.0, 16.0), Vec2::NEG_Y, ZombieKind::Brute);
+            run(&mut cars, &mut foes, &mut out);
+            let low = cars.list[0].lift;
+            assert!(low < -0.01 && !out.is_empty() && !cars.shells.is_empty(), "{mesh:?} aims at {low}");
+            // The bullets come out along the gun
+            let mount = cars.list[0].kind.mount().unwrap();
+            assert!((out.last().unwrap().dir.y.asin() - low).abs() < 0.03, "{mesh:?}");
+            foes.lift[0] = 4.0;
+            run(&mut cars, &mut foes, &mut out);
+            assert!(cars.list[0].lift > 0.1, "{mesh:?} aims at {}", cars.list[0].lift);
+            // Too high: it goes back to rest and does not fire
+            foes.lift[0] = 14.0;
+            out.clear();
+            run(&mut cars, &mut foes, &mut out);
+            assert!(out.is_empty() && cars.list[0].lift.abs() < 1e-3 && mount.hinge.y > 1.5, "{mesh:?}");
+        }
+    }
+
+    /// Turning, the track of the outer side runs more; straight, both run the same.
+    #[test]
+    fn the_tracks_run_with_the_tank() {
+        set_ground_profile(GroundProfile::Lab);
+        let world = World::generate(MapId::PhysicsLab);
+        let mut cars = Vehicles::default();
+        let v = put(&mut cars, MeshId::Tank, Vec2::new(0.0, -34.0), 0.0);
+        let car = &mut cars.list[v];
+        let start = car.xz();
+        (0..90).for_each(|_| car.roll_on(DT, Some(Controls { forward: 1.0, ..Default::default() }), &world));
+        let far = car.xz().distance(start);
+        assert!(far > 1.0 && (car.belts[0] - far).abs() < 0.05 && car.belts[0] == car.belts[1], "{:?} in {far} m", car.belts);
+        let was = car.belts;
+        (0..90).for_each(|_| car.roll_on(DT, Some(Controls { forward: 1.0, turn: 1.0, ..Default::default() }), &world));
+        // To the left, which is the second one
+        assert!(car.belts[0] - was[0] > car.belts[1] - was[1] + 0.2, "{:?}", car.belts);
     }
 
     fn city() -> (World, Vehicles, AllyManager, Effects) {

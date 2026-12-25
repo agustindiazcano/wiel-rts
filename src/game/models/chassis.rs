@@ -3,7 +3,7 @@
 
 use std::f32::consts::{PI, TAU};
 
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3};
 use wiel_engine::mesh::builder::*;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::*;
@@ -22,19 +22,75 @@ pub struct Axle {
     /// Distance from the middle of the vehicle to the middle of the wheel, and along it.
     pub x: f32,
     pub z: f32,
+    /// Height of the hub: its radius, unless something else touches the ground.
+    pub y: f32,
     pub radius: f32,
     pub steers: bool,
+}
+
+/// Links of a track around its wheels.
+pub struct Belt {
+    pub mesh: MeshId,
+    /// Middle of the track across.
+    pub x: f32,
+    /// Wheels that it goes around, (z, y, radius to the middle of the links): the front one on the
+    /// ground, the front one, the rear one, and the rear one on the ground.
+    pub wheels: [(f32, f32, f32); 4],
+    pub links: usize,
+}
+
+impl Belt {
+    /// Every link in its place, after the belt has gone `far` meters forward along the ground.
+    pub fn each(&self, far: f32, mut put: impl FnMut(Mat4)) {
+        const ARC: usize = 8;
+        let c = |k: usize| Vec2::new(self.wheels[k % 4].0, self.wheels[k % 4].1);
+        // Direction out of the belt on the stretch from the wheel `k` to the next one
+        let out = |k: usize| {
+            let (d, r) = (c(k + 1) - c(k), self.wheels[k % 4].2 - self.wheels[(k + 1) % 4].2);
+            let (u, t) = (d.normalize(), r / d.length());
+            u * t + Vec2::new(u.y, -u.x) * (1.0 - t * t).sqrt()
+        };
+        let mut path = [Vec2::ZERO; 4 * (ARC + 1) + 1];
+        for k in 0..4 {
+            let (a, b) = (out(k + 3), out(k));
+            let (from, turn) = (a.y.atan2(a.x), a.angle_to(b).rem_euclid(TAU));
+            for i in 0..=ARC {
+                path[k * (ARC + 1) + i] = c(k) + Vec2::from_angle(from + turn * i as f32 / ARC as f32) * self.wheels[k].2;
+            }
+        }
+        path[4 * (ARC + 1)] = path[0];
+        let total: f32 = path.windows(2).map(|w| w[0].distance(w[1])).sum();
+        let step = total / self.links as f32;
+        // On the ground the links stand still, so along the hull they go back.
+        let (mut seg, mut left) = (0, (-far).rem_euclid(step));
+        for _ in 0..self.links {
+            while seg + 2 < path.len() && left > path[seg].distance(path[seg + 1]) {
+                left -= path[seg].distance(path[seg + 1]);
+                seg += 1;
+            }
+            let d = (path[seg + 1] - path[seg]).normalize_or(Vec2::X);
+            let p = path[seg] + d * left;
+            put(Mat4::from_rotation_translation(Quat::from_rotation_x(-d.y.atan2(d.x)), v3(0.0, p.y, p.x)));
+            left += step;
+        }
+    }
 }
 
 pub struct Chassis {
     pub body: MeshId,
     pub axles: &'static [Axle],
+    pub belt: Option<&'static Belt>,
     /// Color of the metal of the wheels.
     pub hub: Rgb,
 }
 
 const fn axle(mesh: MeshId, x: f32, z: f32, radius: f32, steers: bool) -> Axle {
-    Axle { mesh, x, z, radius, steers }
+    Axle { mesh, x, z, y: radius, radius, steers }
+}
+
+/// Wheel of a track, at the height `y`.
+pub const fn sprocket(mesh: MeshId, x: f32, (z, y): (f32, f32), radius: f32) -> Axle {
+    Axle { mesh, x, z, y, radius, steers: false }
 }
 
 const CHROME: Rgb = [0.86, 0.86, 0.86];
@@ -49,16 +105,20 @@ const SEDAN: [Axle; 2] = [axle(MeshId::WheelCar, 0.795, 1.42, 0.36, true), axle(
 
 macro_rules! chassis {
     ($body:ident, $axles:expr, $hub:expr) => {{
-        static C: Chassis = Chassis { body: MeshId::$body, axles: &$axles, hub: $hub };
+        static C: Chassis = Chassis { body: MeshId::$body, axles: &$axles, belt: None, hub: $hub };
+        Some(&C)
+    }};
+    ($body:ident, $axles:expr, $hub:expr, $belt:expr) => {{
+        static C: Chassis = Chassis { body: MeshId::$body, axles: &$axles, belt: Some(&$belt), hub: $hub };
         Some(&C)
     }};
 }
 
 /// Every vehicle with pieces.
 #[cfg(test)]
-const WHOLE: [MeshId; 21] = {
+const WHOLE: [MeshId; 22] = {
     use MeshId::*;
-    [Saloon, Cab, PatrolCar, PoliceCruiser, Pickup, Humvee, CargoTruck, BoxTruck, SchoolBus, Motorcycle, MotorcycleBlack, Sedan, Taxi, PoliceCar, Bus, Ambulance, FireTruck, TankWreck, Hatchback, Suv, PanelVan]
+    [Saloon, Cab, PatrolCar, PoliceCruiser, Pickup, Humvee, CargoTruck, BoxTruck, SchoolBus, Motorcycle, MotorcycleBlack, Sedan, Taxi, PoliceCar, Bus, Ambulance, FireTruck, TankWreck, Hatchback, Suv, PanelVan, TankHull]
 };
 
 /// The pieces of a vehicle, if it has them.
@@ -85,6 +145,7 @@ pub fn of(mesh: MeshId) -> Option<&'static Chassis> {
         Hatchback => chassis!(HatchbackBody, pair(super::family::HATCHBACK), CHROME),
         Suv => chassis!(SuvBody, pair(super::family::SUV), CHROME),
         PanelVan => chassis!(PanelVanBody, pair(super::family::VAN), [0.60, 0.60, 0.60]),
+        TankHull => chassis!(TankRolling, super::tank::AXLES, [1.0; 3], super::tank::BELT),
         // Burnt out, it is only another model
         TankWreck => chassis!(TankRuin, [], METAL),
         _ => None,
@@ -104,13 +165,15 @@ pub fn rolled(mesh: MeshId, scale: f32, turn: f32, far: f32) -> f32 {
 pub struct Motion {
     pub roll: f32,
     pub steer: f32,
+    /// Meters that the tracks have run, the right one first.
+    pub belts: [f32; 2],
 }
 
 /// Place of a wheel in its vehicle. The left one has the same face outside.
 fn place(a: &Axle, side: f32, m: Motion) -> Mat4 {
     let lead = if a.steers { m.steer.clamp(-0.5, 0.5) } else { 0.0 };
     // Wheels of another size turn at another pace, but nobody can tell.
-    Mat4::from_translation(Vec3::new(side * a.x, a.radius, a.z))
+    Mat4::from_translation(Vec3::new(side * a.x, a.y, a.z))
         * Mat4::from_rotation_y(lead)
         * Mat4::from_rotation_x(m.roll)
         * Mat4::from_rotation_y(if side < 0.0 { PI } else { 0.0 })
@@ -136,9 +199,23 @@ pub fn draw(renderer: &mut Renderer, mesh: MeshId, m: &Mat4, tint: [f32; 4], cen
     };
     let Some(c) = of(mesh).filter(|_| !far) else { return put(mesh, *m, tint, center, radius) };
     put(c.body, *m, tint, center, radius);
+    // The wheels of a track turn with it
+    let turning = |a: &Axle, side: f32| match c.belt {
+        Some(_) => Motion { roll: (motion.belts[(side > 0.0) as usize] / a.radius) % TAU, ..motion },
+        None => motion,
+    };
+    if let Some(belt) = c.belt {
+        for (k, side) in [-1.0f32, 1.0].into_iter().enumerate() {
+            let at = *m * Mat4::from_translation(Vec3::X * side * belt.x);
+            belt.each(motion.belts[k], |l| {
+                let l = at * l;
+                put(belt.mesh, l, tint, l.w_axis.truncate(), 0.4);
+            });
+        }
+    }
     for a in c.axles {
         for side in if a.x == 0.0 { &[1.0f32][..] } else { &[-1.0, 1.0] } {
-            let w = *m * place(a, *side, motion);
+            let w = *m * place(a, *side, turning(a, *side));
             put(a.mesh, w, [c.hub[0], c.hub[1], c.hub[2], 1.0], w.w_axis.truncate(), a.radius * 1.4);
         }
     }
@@ -405,6 +482,13 @@ mod tests {
                     }
                 }
             }
+            if let Some(belt) = c.belt {
+                let link = raw(belt.mesh as usize);
+                belt.each(0.3, |l| link.vertices.iter().for_each(|v| {
+                    let p = l.transform_point3(Vec3::from_array(v.position));
+                    (lo, hi) = (lo.min(p + Vec3::NEG_X * belt.x), hi.max(p + Vec3::X * belt.x));
+                }));
+            }
             println!("{mesh:?}: {lo:.2} {hi:.2}, whole {:.2} {:.2}", whole.0, whole.1);
             // The gun of the wreck does not hang as in the simple model
             assert!(c.axles.is_empty() || (lo - whole.0).abs().max_element() < 0.16 && (hi - whole.1).abs().max_element() < 0.16, "{mesh:?}");
@@ -419,9 +503,9 @@ mod tests {
         for side in [-1.0f32, 1.0] {
             let rest = place(&a, side, Motion::default());
             let top = rest.inverse().transform_point3(Vec3::new(side * 0.9, 0.70, 1.5));
-            assert!(place(&a, side, Motion { roll: 0.3, steer: 0.0 }).transform_point3(top).z > 1.55);
+            assert!(place(&a, side, Motion { roll: 0.3, ..Default::default() }).transform_point3(top).z > 1.55);
             let nose = rest.inverse().transform_point3(Vec3::new(side * 0.9, 0.35, 1.85));
-            assert!(place(&a, side, Motion { roll: 0.0, steer: 0.3 }).transform_point3(nose).x > side * 0.9 + 0.05);
+            assert!(place(&a, side, Motion { steer: 0.3, ..Default::default() }).transform_point3(nose).x > side * 0.9 + 0.05);
             // The face looks out
             assert!((rest.transform_vector3(Vec3::X).x * side) > 0.5);
         }
@@ -430,6 +514,29 @@ mod tests {
         assert!((rolled(MeshId::Saloon, 1.0, 0.0, round * 1.25) - TAU * 0.25).abs() < 1e-3);
         assert!((rolled(MeshId::Saloon, 2.0, 0.0, round) - PI).abs() < 1e-3);
         assert_eq!(rolled(MeshId::Crate, 1.0, 0.5, 3.0), 0.5);
+    }
+
+    /// The links touch the ground without sliding, at the same distance from one to the next.
+    #[test]
+    fn the_links_stay_on_the_ground_while_the_tank_moves() {
+        for belt in [&super::super::tank::BELT] {
+            let at = |far: f32| {
+                let mut out = Vec::new();
+                belt.each(far, |m| out.push(m.w_axis.truncate()));
+                out
+            };
+            let rest = at(0.0);
+            assert_eq!(rest.len(), belt.links);
+            let gaps: Vec<f32> = (0..belt.links).map(|k| rest[k].distance(rest[(k + 1) % belt.links])).collect();
+            let (least, most) = gaps.iter().fold((f32::MAX, 0.0f32), |(l, h), g| (l.min(*g), h.max(*g)));
+            assert!(most < 0.22 && least > most * 0.93, "{least} to {most}");
+            // One in the middle of the lower stretch, seen from the ground
+            let far = most * 0.4;
+            let low = |v: &[Vec3]| *v.iter().filter(|p| p.y < 0.1).min_by(|a, b| a.z.abs().total_cmp(&b.z.abs())).unwrap();
+            let was = low(&rest);
+            assert!(at(far).iter().any(|p| (p.z + far - was.z).abs() < 1e-3 && (p.y - was.y).abs() < 1e-3));
+            assert!(was.y > 0.0 && was.y < 0.06, "{was}");
+        }
     }
 
     /// The panels face outside, or one would see through them.
