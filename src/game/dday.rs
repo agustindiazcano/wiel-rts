@@ -314,6 +314,11 @@ impl Dday {
         Vec2::new(x, waterline(x) - SHALLOW + 1.6)
     }
 
+    /// The tank that came ashore ahead of the player: past the obstacles, by the gap in the wire.
+    pub fn tank() -> (Vec2, f32) {
+        (Vec2::new(LANES[OURS] + 6.0, SHORE + 58.0), -0.25)
+    }
+
     fn launch(&mut self, x: f32, lands: f32, doom: Option<f32>) {
         self.boats.push(Boat { doom, ..Boat::new(self.next_id, x, lands) });
         self.next_id += 1;

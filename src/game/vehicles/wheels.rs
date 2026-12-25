@@ -79,6 +79,11 @@ impl VehicleKind {
         !self.flies() && self != Self::Boat
     }
 
+    /// Share of a shot or a blow that reaches whoever drives.
+    pub fn armor(self) -> f32 {
+        if matches!(self, Self::Tank | Self::MediumTank) { 0.1 } else { 1.0 }
+    }
+
     /// The driver sits in the open.
     pub fn shows_driver(self) -> bool {
         matches!(self, Self::Boat | Self::Motorcycle)

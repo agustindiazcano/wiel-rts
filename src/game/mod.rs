@@ -544,6 +544,8 @@ impl Game {
         self.player.yaw = 0.0;
         self.allies.spawn_platoon(foot);
         self.zombies.hold = false;
+        let (at, yaw) = dday::Dday::tank();
+        self.vehicles.leave(MeshId::MediumTank, at, yaw);
     }
 
     /// Sandbox: goes forward to second `t` of the cinematic, or back to its beginning first.
@@ -1587,6 +1589,13 @@ impl Game {
             self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
         }
         self.feel_fire(dt);
+        self.take_bites();
+        self.update_infection(dt);
+    }
+
+    /// What the hostiles did this frame, on whoever they did it.
+    fn take_bites(&mut self) {
+        let armor = self.vehicles.driving.map_or(1.0, |v| self.vehicles.list[v].kind.armor());
         let mut dmg_taken = 0.0;
         for i in 0..self.bites.len() {
             let bite = self.bites[i];
@@ -1603,8 +1612,10 @@ impl Game {
                     }
                 }
                 Victim::Player => {
-                    dmg_taken += bite.damage;
-                    if sick && !self.god_mode {
+                    dmg_taken += bite.damage * armor;
+                    if armor < 1.0 {
+                        self.sound.play(Sfx::HitMetal, self.player.world_pos() + Vec3::Y * 1.4);
+                    } else if sick && !self.god_mode {
                         self.player.load = infection::bitten(self.player.load, bite.damage);
                     }
                 }
@@ -1675,7 +1686,6 @@ impl Game {
             self.effects
                 .spawn_human_blood(p_world, -self.player.forward_xz(), died);
         }
-        self.update_infection(dt);
     }
 
     fn collect_contacts(&mut self) {
@@ -3640,6 +3650,41 @@ mod editor_tests {
             }
             assert!(close as u32 == game.zombies.alive_count(), "{close} of {} got to {at}", game.zombies.alive_count());
         }
+    }
+
+    #[test]
+    fn a_tank_waits_on_omaha_beach_and_can_reach_the_top() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::Normandy);
+        assert!(game.vehicles.list.is_empty(), "the tank is there before the landing");
+        for _ in 0..2 {
+            game.restart();
+            assert!(game.vehicles.list.len() == 1 && game.vehicles.list[0].name() == "MEDIUM TANK");
+        }
+        let foot = game.player.position;
+        assert!(game.vehicles.list[0].xz().distance(foot) < 80.0);
+        assert!(game.world.resolve_circle(dday::Dday::tank().0, 2.8).distance(dday::Dday::tank().0) < 1e-3, "something stands where the tank is");
+        game.god_mode = true;
+        let goal = Vec2::new(-39.0, 84.0);
+        game.vehicles.send(0, goal, &game.world);
+        let mut near = f32::INFINITY;
+        for _ in 0..(120.0 / 0.05) as usize {
+            game.step(0.05, 1280.0, 720.0);
+            near = near.min(game.vehicles.list[0].xz().distance(goal));
+        }
+        assert!(near < 9.0, "it stays {near} m away, at {}", game.vehicles.list[0].xz());
+        // Its armor stops almost everything that hits whoever drives it.
+        game.god_mode = false;
+        let left = |game: &mut Game, drives: bool| {
+            (game.vehicles.driving, game.player.hp) = (drives.then_some(0), game.player.max_hp);
+            game.list_prey();
+            let prey = game.victims.iter().position(|v| matches!(v, Victim::Player)).unwrap();
+            game.bites.clear();
+            game.bites.push(zombie::Bite { prey, damage: 40.0, infected: false });
+            game.take_bites();
+            game.player.max_hp - game.player.hp
+        };
+        assert!(left(&mut game, true) < 5.0 && left(&mut game, false) > 30.0);
     }
 
     #[test]
