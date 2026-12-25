@@ -4149,6 +4149,8 @@ mod mission_tests {
         game.skip_cinematic();
         game.zombies.reset();
         game.zombies.to_spawn = 0;
+        // No wave either: whoever sees an enemy stops to fight instead of following.
+        game.zombies.hold = true;
         game.allies.reset();
         for _ in 0..6 {
             game.allies.spawn_near(allies::Role::Gunner, game.player.position, &game.world);
