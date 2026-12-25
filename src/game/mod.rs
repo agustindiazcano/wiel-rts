@@ -2675,7 +2675,8 @@ impl Game {
         });
         // On its knees or on the ground it goes on like that, unless it was told to run.
         let run = left > 0.35 && self.player_run || left > 5.0 && aim.is_none() && self.player.stance == Stance::Standing;
-        Drive { dir, run, aim, fire: aim.is_some() }
+        // Unseen it holds its fire, like the squad.
+        Drive { dir, run, aim, fire: aim.is_some() && !(self.tactics.stealth && !self.zombies.alarmed) }
     }
 
     /// What the cursor points at in the tactical view: the exact spot of a hostile (so its head and

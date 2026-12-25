@@ -391,3 +391,24 @@ fn a_hill_hides_and_open_ground_does_not() {
     println!("{hidden} behind hills, {open} in the open");
     assert!(hidden >= 10 && open > 100);
 }
+
+#[test]
+fn unseen_the_player_does_not_shoot_on_their_own_in_the_command_view() {
+    let mut game = camp(0);
+    game.toggle_command();
+    game.set_stealth(true);
+    let at = game.player.position + Vec2::new(0.0, 18.0);
+    game.zombies.add_soldier(at, at * 2.0);
+    let rounds = |g: &Game| g.player.inventory.active_ammo();
+    let full = rounds(&game);
+    for _ in 0..60 {
+        game.god_mode = true;
+        game.zombies.keep_out(|_, _, _| at);
+        game.zombies.face(0, at * 2.0);
+        game.step(0.02, 1280.0, 720.0);
+    }
+    assert_eq!((rounds(&game), game.zombies.alarmed), (full, false));
+    game.set_stealth(false);
+    run(&mut game, 1.5);
+    assert!(rounds(&game) < full || game.zombies.kills > 0, "in the open it does shoot");
+}
