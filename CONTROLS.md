@@ -13,12 +13,15 @@ In the main pause menu, press `M` to toggle the music. Select `SOUND` and use th
 | Action | Control |
 |---|---|
 | Move (relative to the camera) | `W` `A` `S` `D` or arrows |
-| Run (uses stamina) | `Shift` |
+| Sprint, for about 8 s | Hold `Shift` |
+| Walk instead of running, on or off | `Caps Lock` (in the command view, for the selected soldiers) |
 | Jump, also over barriers and sandbags | `Space` |
 | Climb onto crates, cars and low roofs | Hold `Space` in front of something up to 2.9 m tall (3.4 m if you are already jumping) |
 | Crouch | `X` (again to stand up) |
 | Prone | `Z` (again to stand up) |
 | Stand up when crouched or prone | `Space`, `Shift` or the same key |
+| Line up the squad at the closest door (or the one under the cursor), and again to breach and clear the room (TOWN and HOSPITAL SIEGE) | `O` |
+| Stick to the wall or the low cover in front of you, and leave it | `Left Ctrl` (walking away, sprinting or jumping also leaves it) |
 | Dash | `T` (not in the labs) |
 | Lift a crate, a drum or a piece of furniture placed with the editor, and set it down | `E` in first person, `Y` in any view (not in the labs) |
 | Drag a wounded or a body by the vest, and let it go | `E` / `Y` (tap) |
@@ -34,9 +37,24 @@ In the main pause menu, press `M` to toggle the music. Select `SOUND` and use th
 | Crouched | Slow | 30% less moving, 35% still | 35% less |
 | Prone | Very slow | 50% less moving, 58% still | 65% less |
 
+| Pace | Speed | What it does to the breath |
+|---|---|---|
+| Walk | 1.8 m/s | Comes back quickly. Heard up to 3 m |
+| Run | 4.3 m/s | Comes back slowly. Heard up to 8 m |
+| Sprint | 6.9 m/s | Runs out in about 8 s. Heard up to 13 m |
+
+Without breath the blue bar turns red: nobody sprints until it is back to 30%, and they run slower. It works the same for the squad and for enemy riflemen. Firing drops a sprint to a run.
+
 Standing still, crouched or prone, also raises damage: a little with rifles and much more with scoped rifles and machine guns (up to 85% less spread and 25% more damage lying down with a sniper rifle). See [docs/TACTICS.md](docs/TACTICS.md).
 
 Behind sandbags, crates or walls the HUD shows `COVER` and how much of you they hide from the closest enemy; crouch to hide more. Low cover also stops bullets, and you can shoot over it.
+
+### Leaning and cover
+Stuck to cover you stay hidden and slide along it with the movement keys. Aim (right button, or the left one to fire at once) to come out, and let go to hide again:
+- **Low cover** (sandbags, barriers, crates): you crouch behind it, rise to shoot over it and duck back.
+- **A tall wall**: you keep your back to it. Near one of its ends you step to the corner and lean out of it.
+
+In first person `Q` and `E` lean to the left and to the right, with the sights up or stuck to a wall. Only what comes out of the wall can be hit: less than half of the body.
 
 What you carry weighs: up to 45 kg, and the heavier it is, the slower you walk and the shorter it flies. The HUD shows the weight of what is in front of you. With something in your hands you cannot shoot, run or dash. Bodies up to 125 kg go over the shoulder and up to 175 kg can be dragged; dragging is slower, but it leaves one hand for a pistol. A thrown crate, drum or body hurts whoever it hits, and wherever a crate or a drum stops it is as solid as before: it gives cover and blocks the way.
 
@@ -75,15 +93,17 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 |---|---|
 | Aim | Mouse |
 | Fire | Left click |
-| Sights (first person) | Right click |
+| Sights (first person) | Right click (hold `Shift` while aiming to steady breath) |
+| Cycle fire mode (Auto / Burst / Semi) | `.` (or `K` outside construction maps) |
 | Reload, if you have a magazine left for that weapon | `R` |
 | Take what is on the ground, or search a body | `H` |
 | Inventory | `I` |
 | Throw a grenade | `G` (with no soldiers selected; the `G` that calls them back also deselects them) |
 | Choose what `G` throws: hand grenade, smoke or stun | `Ctrl` + `G`, or use it in the inventory |
 | Knife strike, which pushes back | `F` (in first person, only with no soldiers selected: with them it is an order) |
+| Quick-select wheel (weapons, grenades, tools) / quick-swap weapon | Hold `Q` / tap `Q` (on foot, not aiming/leaning) |
 | Choose a weapon | `1` to `9` and `0` |
-| Switch between the two zooms (sniper rifle, while aiming through the scope) | Mouse wheel or `E` |
+| Switch between the two zooms (sniper rifle, while aiming through the scope) | Mouse wheel |
 | Shop | `B` or `Tab` |
 | Start again after dying | `R` or `Enter` |
 
@@ -130,6 +150,8 @@ Every unit has a backpack of 10 by 7 cells: yours, those of the squad, and those
 | Action | Control |
 |---|---|
 | Open or close | `I` (`Esc` also closes) |
+| Assign weapon/tool to `Q` slots 1–4 / grenade to `Q` slots 1–2 | `1`–`4` / `5`–`6` (or click the Loadout bar) |
+| Equip or swap armor | Double click armor (click `AR` box to unequip) |
 | Move something inside a backpack, or to the other one | Drag |
 | Turn it while you drag | `R` |
 | Pass it to the other side | Right click, or `F` |
@@ -176,6 +198,12 @@ With several selected, `Enter` gives you control of one and the others go with y
 |---|---|
 | Select soldiers, your character or vehicles | Click or drag |
 | Send, or board a vehicle | Right click without dragging |
+| Focus fire on an enemy | Right click on the enemy |
+| Queue waypoints (up to 4) | `Shift` + right click |
+| Attack-Move (walk and aim at contacts) | `Alt` + right click |
+| Save / select control groups 1–5 (double-tap to center) | `Ctrl` + `1`–`5` / `1`–`5` |
+| Cycle firing posture (Auto / Aim / Hip) for selected | `T` |
+| Cycle rules of engagement (Free / Return / Hold Fire) | `R` |
 | Have them advance standing and running | Double right click on the place |
 | Crouch the selected soldiers | `X` (again to stand them up) |
 | Selected soldiers prone | `Z` (again to stand them up) |
@@ -270,6 +298,17 @@ There are no new keys. The colonists and the marines land, and nothing attacks u
 - The clouds of spores infect whoever stands in them. The bar over the bottom of the screen shows the infection of the player: past the middle it hurts. It goes down in clean air, and faster next to a medic. A soldier or a colonist whose infection fills up turns into a hostile, and the dead rise.
 - The heart cannot be hurt until its five brood sacs are destroyed. When the heart dies, the waves end.
 - Something lives in the lake: it comes out for whoever walks along the shore.
+
+## Engineering, Doors, Barricades and NPCs (`PROVING STATION`)
+| Action | Control |
+|---|---|
+| Open or close an unwelded door | `E` (with no tool active) |
+| Weld / unweld a sci-fi door (`Shift` to unweld) | Equip **Welding Torch** (`Q`) and hold Left Click or `E` |
+| Repair a damaged vehicle or construction | Equip **Repair Kit** or **Welding Torch** (`Q`) and hold Left Click or `E` |
+| Barricade a window or wooden door (up to 4 planks) | Equip **Hammer** (`Q`, with **Wood Planks** in backpack) and hold Left Click or `E` |
+| Order selected soldiers to weld, unweld, barricade or repair | Right click the door, window, vehicle or construction in Command view (`V`) |
+| Talk to an NPC and recruit them (free, persuade, gold or item trade) | `E` near the NPC (`1` recruit, `2` intel, `3`/`Esc` leave) |
+| Launch a test wave on `PROVING STATION` | `O` |
 
 ## Menu, shop and cinematics
 | Action | Control |

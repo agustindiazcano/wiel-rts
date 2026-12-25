@@ -53,6 +53,8 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
         MapId::EmptyCity => "emptycity.txt",
         // Only its props: the buildings are not in a list either.
         MapId::Town => "town.txt",
+        MapId::Siege => "siege.txt",
+        MapId::StationTest => "station_test.txt",
         MapId::Desert => "desert.txt",
         MapId::Terraformation => "terraformation.txt",
         MapId::HiveWorld => "hiveworld.txt",
@@ -214,7 +216,7 @@ mod tests {
     use crate::game::editor::Editor;
     use crate::game::models::{set_ground_profile, GroundProfile};
 
-    const MAPS: [(MapId, GroundProfile); 15] = [
+    const MAPS: [(MapId, GroundProfile); 17] = [
         (MapId::EarthOutpost, GroundProfile::Rolling),
         (MapId::AlienHive, GroundProfile::Rolling),
         (MapId::NeonCity, GroundProfile::City),
@@ -229,6 +231,8 @@ mod tests {
         (MapId::WaterLab, GroundProfile::WaterLab),
         (MapId::WallStreet, GroundProfile::WallStreet),
         (MapId::Town, GroundProfile::Town),
+        (MapId::Siege, GroundProfile::Town),
+        (MapId::StationTest, GroundProfile::Rolling),
         (MapId::Chimera, GroundProfile::Chimera),
     ];
 

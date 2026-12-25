@@ -43,6 +43,9 @@ pub const RUSH_SPEED: f32 = 1.25;
 /// Adrenaline that a medic starts with, and gets back after each wave.
 pub const DOSES: u32 = 3;
 
+/// Grenades that a soldier fills up to, one after each wave.
+const GRENADES: u32 = 3;
+
 /// Speeds of somebody who drags, and who carries.
 const DRAG_SPEED: f32 = 2.4;
 const SLING_SPEED: f32 = 3.6;
@@ -111,7 +114,7 @@ pub struct Errand {
 impl Errand {
     pub(super) fn speed(&self) -> f32 {
         match (self.to, self.slung) {
-            (None, _) => super::ALLY_CATCHUP_SPEED,
+            (None, _) => crate::game::gait::SPRINT,
             (_, true) => SLING_SPEED,
             (_, false) => DRAG_SPEED,
         }
@@ -446,6 +449,9 @@ impl AllyManager {
     pub fn restock(&mut self) {
         for a in self.allies.iter_mut().filter(|a| a.role == Role::Medic && a.is_up()) {
             super::stock_doses(&mut a.kit.inventory.pack);
+        }
+        for a in self.allies.iter_mut().filter(|a| a.is_up()) {
+            a.kit.inventory.add_grenades(1, GRENADES);
         }
     }
 

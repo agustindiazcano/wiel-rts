@@ -2,6 +2,7 @@
 
 > **Last updated**: 2026-12-25
 
+<<<<<<< HEAD
 ## Soundscape and music (2026-12-25)
 - The 141 embedded Sound samples use mono PCM16 little-endian at 24 kHz (20,860,488 bytes). The startup thread converts them to the mixer rate. The bank also synthesizes or layers effects, including pitch changes for wood in game.
 - The score crossfades between exploration, combat and horror within the existing eight-loop limit. Music follows master volume. Press `M` in the main pause menu to toggle it. The sandbox accepts `music 0-100`.
@@ -19,6 +20,32 @@
 - The test of the gun of the tank failed 12 of 60 runs because its target had a random height. With a lower target, 0 of 300.
 - Against `main`: in TOASTER, BIG CITY, WALL STREET, BLACKSTORM and EARTH give the same triangles and draw calls. In PHOTOREAL, EARTH with 8 allies up close goes from 597,710 to 663,331 triangles. On OMAHA BEACH the battle is random: TOASTER gave 236,967 and 242,466 triangles before, 215,516 and 238,169 after; `cpu_update_ms` 0.228 and 0.235 before, 0.255 and 0.254 after.
 - Seen in headless captures with a software renderer. Not tried by hand, and not measured on a real GPU.
+=======
+## AI hip-fire vs ADS, FPS weapon realism and RTS command upgrades (2026-12-25)
+- **AI hip-fire vs ADS**: `Ally` now has `sights: f32`, `fire_posture: FirePosture` (`Auto`, `Aimed`, `Hip`), and `roe: Roe` (`Free`, `Return`, `Hold`). Uncontrolled soldiers aim down sights only while stationary or walking (`speed <= gait::WALK * 1.25`; wanting to aim clamps standing speed to `gait::WALK`), tightening spread (`0.45x` vs `1.85x+` hip-fire), reducing burst climb and raising headshot probability. Running, dashing, fleeing, or point-blank targets use hip-fire. Same rule applied to `drive_player` in Command view (`V`, also removing its hardcoded 28 m range cap) and to enemy riflemen (`ZombieManager::shoot_rifle` / `Mind::sights`).
+- **3rd-person aiming pose**: `SoldierPose::sights` lowers and widens the weapon for hip-fire (`0.0`) and pulls it into the shoulder with head cheek-weld when aiming (`1.0`).
+- **FPS weapon realism**: `WeaponKind` adds `FireMode` (`Auto`/`Burst`/`Semi`, toggled with `.` or `K` outside construction maps), per-weapon `recoil_profile`, `ads_speed`, `hip_range`, `falloff_damage`, `is_shell_fed` (interruptible shell-by-shell shotgun reload via `Inventory::load_one_shell`), and `has_chamber` (20% faster tactical reload when ammo > 0). Added FPS ADS breathing sway + hold breath (`Shift` while ADS), elastic vertical recoil recovery, ejected brass shell casings, and real-spread dynamic crosshair in `effects.rs`.
+- **RTS Command view (`V`)**: right-click on a hostile issues Focus Fire (`Brain::focus`, red marker); `Shift`+right-click queues up to 4 waypoints; `Alt`+right-click issues Attack-Move (walk + aimed); `Ctrl+1..5` / `1..5` saves and recalls control groups (double-tap centers camera); `T` cycles `FirePosture` and `R` cycles `Roe` for selected soldiers; clickable squad roster strip at the bottom of the HUD.
+- **Combat feedback**: `ZombieManager::suppress_near` suppresses enemy riflemen near friendly gunfire (they duck and lose accuracy); directional damage indicator in `Effects`; gunfire on `MeshId::Barrel` props detonates them via `Game::detonate`.
+- **Not compiled or tested**: this PC does not have Rust/`cargo` installed; added unit tests in `allies.rs` (`ai_soldier_aims_when_still_or_walking_and_hip_fires_when_running` and `aimed_shots_are_tighter_than_hip_fire_shots`) to run with `cargo test --profile iter`.
+
+## Loadout `Q`, armor, M/F units, welding/barricades, NPCs & PROVING STATION (2026-12-25)
+- **Inventory Loadout & Armor** (`items.rs`, `weapons.rs`, `bag.rs`, `loot.rs`): added `Loadout` (4 weapon slots, 2 grenade slots, 3 tool slots, armor slot, `last_weapon`) inside `Inventory` (zero heap, auto-swapped in `trade_places`). Added `ArmorKind` (`LightVest`, `TacticalPlate`, `ExoRig`) mitigating damage in `Player::take_damage` and `AllyManager::hurt` with HUD bar (`effects.rs`), plus `Flashbang`, `BreachCharge` (`Round::Breach`), `Welder`, `RepairKit`, `Hammer`, and `Planks`.
+- **Quick-Select (`Q`)** (`quickslot.rs`): hold `Q` on foot (when not aiming/leaning) opens the 3-row quick-select panel for weapons, grenades and tools; short tap quick-swaps weapons. `G` throws the grenade kind selected in `Loadout`.
+- **Male & Female Units + Voice Plan** (`content.rs`, `soldier.rs`, `allies.rs`, `docs/VOICES.md`, `PENDING.md`): added `Gender`, `Outfit::MarineF`/`OfficerF`/`MedicF` (recolored from `ScientistF` at startup), mixed-gender squad spawning, and documented the pending voice generation, dialogue scriptwriting, and sci-fi AI alarm voice backlog.
+- **Destructible Doors, Welding, Repair & Barricades** (`barriers.rs`, `engineer.rs`, `vehicles.rs`, `nav.rs`): `World::barriers` holds sci-fi doors (open/close/weld/unweld, HP + weld reinforcement), wooden doors and windows (barricade up to 4 planks with Hammer + Planks). Hostiles batter blocked openings and explosives break them down, updating `Nav`. Vehicles now have `hp`/`max_hp` repairable with Repair Kit or Welder.
+- **RTS Engineering Orders** (`engineer.rs`, `mod.rs`): right-clicking a damaged vehicle, damaged construction, door or window in Command view dispatches a capable selected soldier to repair, weld/unweld, or barricade.
+- **Interactive NPCs & Recruitment** (`npc.rs`): talk with `E` to ask for intel or recruit via `Free`, `Gold(u32)`, `Item(ItemKind)`, or `Persuade`, converting the NPC into an `Ally` preserving gender, outfit, armor and tools.
+- **Test Map** (`MapId::StationTest`, `world/station_test.rs`, `map station`, `sandbox/station_test_tour.txt`): north sci-fi wing (3 weldable doors), south wooden cabin (2 doors, 4 windows), central yard with damaged APC, loot crate, 4 recruitable NPCs, mixed-gender squad, and `O` to trigger a test wave.
+- **Verified**: `cargo check --all-targets` passes with 0 errors; `cargo test --profile iter` passes all 7 targeted unit & integration tests (barriers, armor, NPC recruitment, RTS engineering orders, Proving Station, embedded female characters & shared skeleton). Next step: playtest by hand and run `sandbox/station_test_tour.txt`.
+
+## S.W.A.T. tactics and HOSPITAL SIEGE (2026-12-25, branch `feat/swat-tactics`)
+- Units walk, run and sprint with breath, jump, climb, throw grenades, lean out of cover and give ground to creatures (`gait.rs`, `leap.rs`, `lean.rs`, `squad/evade.rs`, `squad/grenades.rs`).
+- `entry.rs`: `O` lines the squad up at a door and `O` again sends it in. `Town::doors` holds every doorway, inside and outside.
+- New map `MapId::Siege`: `models/town.rs::mercy` is the hospital, `world/siege.rs` the streets and `siege.rs` the cinematic, the 17 gunmen and the mission. The convoy draws itself; the map only has its boxes.
+- The gunmen must not see the team behind the police line: a test checks it.
+- Suite: 397 passed. Not measured: frame time before and after. Not tried by hand.
+>>>>>>> feat/swat-tactics
 
 ## Review of controls and tactics (2026-12-25, branch `claude/kind-dijkstra-vaphur`)
 - Orders to cover keep the posture of the player (`squad::man_cover`), `R` does not reload while building (`Player::building`), and `Q`/`E` turn the command view while driving.

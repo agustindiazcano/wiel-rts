@@ -28,6 +28,8 @@ mod water_lab;
 mod city;
 mod wallstreet;
 pub mod normandy;
+pub mod siege;
+pub mod station_test;
 pub mod town;
 mod edit;
 pub mod hull;
@@ -187,6 +189,8 @@ pub struct World {
     pub town: Option<Box<town::Town>>,
     /// What was built on the open maps, and the buildings that can be entered.
     pub built: built::Built,
+    /// Destructible / weldable doors and barricadable windows.
+    pub barriers: crate::game::barriers::Barriers,
     /// Ground and undergrowth of the open maps.
     pub open: Option<Box<open::Open>>,
     /// Settings and ground of a map made in the editor.
@@ -224,6 +228,8 @@ impl World {
             MapId::WallStreet => wallstreet::generate(),
             MapId::BigCity | MapId::EmptyCity => bigcity::generate(map),
             MapId::Town => town::generate(),
+            MapId::Siege => siege::generate(),
+            MapId::StationTest => station_test::generate(),
             MapId::Desert | MapId::Terraformation => open::generate(map),
             MapId::HiveWorld => hive_world::generate(),
             MapId::Chimera => chimera::generate(),
@@ -750,6 +756,7 @@ impl World {
             city: None,
             town: None,
             built: built::Built::new(cell_for(arena_half_size, 2.0), map_id.is_open()),
+            barriers: crate::game::barriers::Barriers::default(),
             open: None,
             made: None,
             hulls: Vec::with_capacity(hull::MOST),
@@ -1012,6 +1019,7 @@ impl World {
                 let cur = pos;
                 town.street(cur, radius, |c| pos = c.resolve_circle_xz(pos, radius));
             }
+            pos = self.barriers.resolve_circle(pos, radius);
         }
 
         let limit = if self.city.is_some() { self.walk_half } else { self.arena_half_size } - radius;
@@ -1051,6 +1059,9 @@ impl World {
             (best, surface) = (t, Some(Surface::Wall));
         }
         if let Some(t) = self.town.as_ref().and_then(|c| c.trace(origin, dir, best)) {
+            (best, surface) = (t, Some(Surface::Wall));
+        }
+        if let Some((t, _)) = self.barriers.trace(origin, dir, best) {
             (best, surface) = (t, Some(Surface::Wall));
         }
         self.collider_grid.for_each_in_aabb(Vec2::new(origin.x, origin.z), Vec2::new(end.x, end.z), |idx| {
@@ -1126,8 +1137,10 @@ impl World {
         if let Some(open) = &self.open {
             open.render(renderer);
             self.built.render(renderer, !self.roof_hidden, renderer.by_mode([240.0, 330.0]));
+            self.barriers.render(renderer);
             self.render_far_apart(renderer);
         } else {
+            self.barriers.render(renderer);
             self.render_whole(renderer);
         }
         self.render_loose(renderer);
@@ -1168,12 +1181,13 @@ impl World {
     fn render_whole(&self, renderer: &mut Renderer) {
         let identity = InstanceRaw::new(glam::Mat4::IDENTITY, self.terrain_tint);
         let terrain = match self.map_id {
-            MapId::EarthOutpost => MeshId::Terrain,
+            MapId::EarthOutpost | MapId::StationTest => MeshId::Terrain,
             MapId::AlienHive => MeshId::TerrainAlien,
             MapId::NeonCity => MeshId::TerrainCity,
             MapId::WallStreet => MeshId::TerrainWall,
             MapId::BigCity | MapId::EmptyCity | MapId::Desert | MapId::Terraformation | MapId::HiveWorld => return,
             MapId::Town => MeshId::TerrainTown,
+            MapId::Siege => MeshId::TerrainSiege,
             MapId::Blackstorm => MeshId::TerrainWaste,
             MapId::Refinery => MeshId::TerrainRefinery,
             MapId::Carrier | MapId::Fortress | MapId::Normandy => MeshId::Sea,

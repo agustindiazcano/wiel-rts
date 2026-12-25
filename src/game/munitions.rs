@@ -34,6 +34,10 @@ pub enum Round {
     Rocket,
     /// Bolt of plasma: straight, and it burns what is close to where it lands.
     Plasma,
+    /// Bounces like `Hand`; a flash and a bang that hurt nobody and leave everybody reeling.
+    Flash,
+    /// Heavy breaching charge: short lob, massive damage to doors and barricades.
+    Breach,
 }
 
 impl Round {
@@ -52,7 +56,12 @@ impl Round {
 
     pub fn speed(self) -> f32 {
         match self {
+<<<<<<< HEAD
             Self::Hand | Self::Smoke | Self::Stun => 17.0,
+=======
+            Self::Hand | Self::Flash => 17.0,
+            Self::Breach => 11.0,
+>>>>>>> feat/swat-tactics
             Self::Shell => 38.0,
             Self::Missile => 24.0,
             Self::Rocket => 78.0,
@@ -63,8 +72,13 @@ impl Round {
     fn fuse(self) -> f32 {
         match self {
             Self::Hand => 1.9,
+<<<<<<< HEAD
             Self::Smoke => 1.7,
             Self::Stun => 1.5,
+=======
+            Self::Flash => 1.0,
+            Self::Breach => 2.2,
+>>>>>>> feat/swat-tactics
             Self::Shell => 5.0,
             Self::Missile => 4.0,
             Self::Rocket => 3.5,
@@ -76,6 +90,8 @@ impl Round {
     pub fn blast(self) -> (f32, f32, f32) {
         match self {
             Self::Hand => (5.0, 130.0, 0.6),
+            Self::Flash => (8.0, 0.0, 0.0),
+            Self::Breach => (4.5, 220.0, 0.85),
             Self::Shell => (4.2, 115.0, 0.5),
             Self::Missile => (6.2, 280.0, 1.0),
             Self::Rocket => (4.6, 260.0, 0.8),
@@ -91,7 +107,11 @@ impl Round {
         let (speed, angle) = match self {
             Self::Missile | Self::Rocket | Self::Plasma => return (to - from).normalize_or(Vec3::Z) * self.speed(),
             // An arm throws at one angle, harder or softer.
+<<<<<<< HEAD
             Self::Hand | Self::Smoke | Self::Stun => {
+=======
+            Self::Hand | Self::Flash | Self::Breach => {
+>>>>>>> feat/swat-tactics
                 let a = 0.70f32;
                 let v2 = G * d * d / (2.0 * a.cos().powi(2) * (d * a.tan() - h).max(0.05));
                 (v2.sqrt().min(self.speed()), a)
@@ -106,6 +126,26 @@ impl Round {
     }
 }
 
+/// Whether a hand grenade gets from `from` to `to` without hitting a wall on the way.
+pub fn lob_clears(world: &World, from: Vec3, to: Vec3) -> bool {
+    let mut vel = Round::Hand.lob(from, to);
+    let mut at = from;
+    let flat = Vec2::new(to.x - from.x, to.z - from.z).length();
+    let steps = 12;
+    let dt = flat / Vec2::new(vel.x, vel.z).length().max(0.1) / steps as f32;
+    // The last bit does not matter: it lands there.
+    for _ in 0..steps - 1 {
+        let step = vel * dt;
+        let d = step.length().max(1e-3);
+        if world.trace(at, step / d, d).is_some() {
+            return false;
+        }
+        at += step;
+        vel.y -= G * dt;
+    }
+    true
+}
+
 #[derive(Copy, Clone, Debug)]
 struct Munition {
     pos: Vec3,
@@ -113,12 +153,15 @@ struct Munition {
     round: Round,
     fuse: f32,
     trail: f32,
+    /// Thrown by the enemy.
+    foe: bool,
 }
 
 #[derive(Copy, Clone, Debug)]
 pub struct Blast {
     pub pos: Vec3,
     pub round: Round,
+    pub foe: bool,
 }
 
 /// Smoke that hides whoever is behind it.
@@ -157,8 +200,21 @@ impl Munitions {
 
     pub fn launch(&mut self, round: Round, pos: Vec3, vel: Vec3) {
         if self.live.len() < MAX_LIVE {
-            self.live.push(Munition { pos, vel, round, fuse: round.fuse(), trail: 0.0 });
+            self.live.push(Munition { pos, vel, round, fuse: round.fuse(), trail: 0.0, foe: false });
         }
+    }
+
+    /// The same, thrown by the enemy.
+    pub fn launch_foe(&mut self, round: Round, pos: Vec3, vel: Vec3) {
+        if self.live.len() < MAX_LIVE {
+            self.live.push(Munition { pos, vel, round, fuse: round.fuse(), trail: 0.0, foe: true });
+        }
+    }
+
+    /// The grenade of the enemy that is closest to `p`.
+    pub fn danger(&self, p: Vec2) -> Option<Vec2> {
+        let live = self.live.iter().filter(|m| m.foe && m.round == Round::Hand).map(|m| Vec2::new(m.pos.x, m.pos.z));
+        live.min_by(|a, b| a.distance_squared(p).total_cmp(&b.distance_squared(p)))
     }
 
     pub fn update(&mut self, dt: f32, world: &World, zombies: &ZombieManager, ordnance: &mut Ordnance) {
@@ -194,7 +250,11 @@ impl Munitions {
             let dir = m.vel.normalize_or(Vec3::Y);
             let wall = world.trace(m.pos, dir, step).filter(|(_, s)| matches!(s, Surface::Wall)).map(|(t, _)| t);
             let mut done = m.fuse <= 0.0;
+<<<<<<< HEAD
             if m.round.thrown() {
+=======
+            if matches!(m.round, Round::Hand | Round::Flash | Round::Breach) {
+>>>>>>> feat/swat-tactics
                 // A floor inside a building is no wall: it bounces on it.
                 let floor = world.rest(m.pos) + 0.04;
                 let lands = m.vel.y < 0.0 && m.pos.y + m.vel.y * dt <= floor;
@@ -217,7 +277,7 @@ impl Munitions {
                 m.pos.y = m.pos.y.max(floor + 0.05);
             }
             if done {
-                blasts.push(Blast { pos: m.pos, round: m.round });
+                blasts.push(Blast { pos: m.pos, round: m.round, foe: m.foe });
             }
             !done
         });
@@ -266,11 +326,15 @@ impl Munitions {
                 continue;
             }
             let (mesh, scale, rot) = match m.round {
+<<<<<<< HEAD
                 Round::Hand | Round::Smoke | Round::Stun => (match m.round {
                     Round::Smoke => MeshId::SmokeGrenade,
                     Round::Stun => MeshId::StunGrenade,
                     _ => MeshId::HandGrenade,
                 }, 1.3, Quat::from_rotation_y(m.fuse * 5.0) * Quat::from_rotation_x(m.fuse * 11.0)),
+=======
+                Round::Hand | Round::Flash | Round::Breach => (MeshId::HandGrenade, if m.round == Round::Breach { 1.6 } else { 1.3 }, Quat::from_rotation_y(m.fuse * 5.0) * Quat::from_rotation_x(m.fuse * 11.0)),
+>>>>>>> feat/swat-tactics
                 Round::Shell => (MeshId::HandGrenade, 1.0, Quat::from_rotation_arc(Vec3::Z, dir)),
                 Round::Missile | Round::Rocket | Round::Plasma => (MeshId::GuidedMissile, if m.round == Round::Rocket { 0.6 } else { 1.0 }, Quat::from_rotation_arc(Vec3::Z, dir)),
             };
