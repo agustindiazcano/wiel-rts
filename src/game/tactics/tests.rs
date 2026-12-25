@@ -499,3 +499,27 @@ fn a_posture_from_the_player_lasts_on_the_way_to_cover() {
         assert!(game.allies.allies.iter().all(|a| a.stance == Stance::Standing));
     }
 }
+
+fn tap(game: &mut Game, key: KeyCode) {
+    game.input.handle_key(key, true);
+    game.step(0.016, 1280.0, 720.0);
+    game.input.handle_key(key, false);
+    game.step(0.016, 1280.0, 720.0);
+}
+
+#[test]
+fn q_and_e_turn_the_command_view_while_driving() {
+    let mut game = Game::new(1280.0, 720.0);
+    game.switch_map(MapId::Carrier);
+    game.skip_cinematic();
+    game.drive_vehicle(0);
+    tap(&mut game, KeyCode::KeyV);
+    assert!(game.camera.is_command() && game.vehicles.driving.is_some());
+    for (key, sign) in [(KeyCode::KeyQ, 1.0), (KeyCode::KeyE, -1.0)] {
+        let yaw = game.camera.yaw;
+        game.input.handle_key(key, true);
+        (0..20).for_each(|_| game.step(0.016, 1280.0, 720.0));
+        game.input.handle_key(key, false);
+        assert!((game.camera.yaw - yaw) * sign > 0.3, "{key:?} turned {}", game.camera.yaw - yaw);
+    }
+}

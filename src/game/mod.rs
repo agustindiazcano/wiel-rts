@@ -1305,7 +1305,8 @@ impl Game {
             }
         } else {
             let mut dyaw = 0.0_f32;
-            let driving = self.vehicles.driving.is_some();
+            // In the command view nobody steers by hand, and Q and E turn it.
+            let driving = self.vehicles.driving.is_some() && !self.camera.is_command();
             if self.input.is_key_down(KeyCode::KeyQ) && !driving {
                 dyaw += 2.1 * dt;
             }
