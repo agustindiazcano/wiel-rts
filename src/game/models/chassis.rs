@@ -116,9 +116,9 @@ macro_rules! chassis {
 
 /// Every vehicle with pieces.
 #[cfg(test)]
-const WHOLE: [MeshId; 22] = {
+const WHOLE: [MeshId; 23] = {
     use MeshId::*;
-    [Saloon, Cab, PatrolCar, PoliceCruiser, Pickup, Humvee, CargoTruck, BoxTruck, SchoolBus, Motorcycle, MotorcycleBlack, Sedan, Taxi, PoliceCar, Bus, Ambulance, FireTruck, TankWreck, Hatchback, Suv, PanelVan, TankHull]
+    [Saloon, Cab, PatrolCar, PoliceCruiser, Pickup, Humvee, CargoTruck, BoxTruck, SchoolBus, Motorcycle, MotorcycleBlack, Sedan, Taxi, PoliceCar, Bus, Ambulance, FireTruck, TankWreck, Hatchback, Suv, PanelVan, TankHull, MediumHull]
 };
 
 /// The pieces of a vehicle, if it has them.
@@ -146,6 +146,7 @@ pub fn of(mesh: MeshId) -> Option<&'static Chassis> {
         Suv => chassis!(SuvBody, pair(super::family::SUV), CHROME),
         PanelVan => chassis!(PanelVanBody, pair(super::family::VAN), [0.60, 0.60, 0.60]),
         TankHull => chassis!(TankRolling, super::tank::AXLES, [1.0; 3], super::tank::BELT),
+        MediumHull => chassis!(MediumRolling, super::sherman::AXLES, [1.0; 3], super::sherman::BELT),
         // Burnt out, it is only another model
         TankWreck => chassis!(TankRuin, [], METAL),
         _ => None,
@@ -519,7 +520,7 @@ mod tests {
     /// The links touch the ground without sliding, at the same distance from one to the next.
     #[test]
     fn the_links_stay_on_the_ground_while_the_tank_moves() {
-        for belt in [&super::super::tank::BELT] {
+        for belt in [&super::super::tank::BELT, &super::super::sherman::BELT] {
             let at = |far: f32| {
                 let mut out = Vec::new();
                 belt.each(far, |m| out.push(m.w_axis.truncate()));

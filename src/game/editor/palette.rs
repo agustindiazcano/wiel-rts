@@ -87,6 +87,7 @@ const PAGES: [(&str, &[Kit]); 9] = [
     ]),
     ("ARMOR", &[
         solid("tank", "BATTLE TANK", MeshId::Tank, Vec3::ONE, WHITE, v(3.7, 2.4, 7.6), true),
+        solid("medium_tank", "MEDIUM TANK", MeshId::MediumTank, Vec3::ONE, WHITE, v(2.7, 2.6, 5.9), true),
     ]),
     ("DEFENSE", &[
         solid("bag_wall", "BAG WALL", MeshId::BagWall, Vec3::ONE, WHITE, v(3.2, 1.35, 1.0), false),

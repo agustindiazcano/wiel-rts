@@ -14,7 +14,7 @@ use crate::game::voyage::{self, in_space};
 use crate::game::models::vehicles::*;
 use crate::game::models::desert::STRIP;
 use crate::game::models::machines::{APC_GUN, APC_REACH};
-use crate::game::models::tank;
+use crate::game::models::{sherman, tank};
 use crate::game::models::planet::{COLONY, REFINERY};
 use crate::game::touchdown::{APC_POST, ESCORTS, ROVER_POST};
 use crate::game::allies::AllyShot;
@@ -57,6 +57,8 @@ pub enum VehicleKind {
     Rover,
     Apc,
     Tank,
+    /// The one of 1944.
+    MediumTank,
     Hatchback,
     Suv,
     PanelVan,
@@ -88,6 +90,10 @@ static APC_MOUNT: Mount = Mount { mesh: MeshId::ApcTurret, gun: None, hinge: APC
 static TANK_MOUNT: Mount = Mount {
     mesh: MeshId::TankTurret, gun: Some((MeshId::TankGun, tank::BORE, tank::TRUNNION)), hinge: Vec3::new(tank::RING.x, tank::RING.y + tank::BORE, tank::RING.z), reach: tank::REACH,
     lift: (-0.17, 0.35), turn: 1.1, range: 90.0, cannon: Some(Cannon { reload: 5.0, blast: (4.2, 260.0) }),
+};
+static MEDIUM_MOUNT: Mount = Mount {
+    mesh: MeshId::MediumTurret, gun: Some((MeshId::MediumGun, sherman::BORE, sherman::TRUNNION)), hinge: Vec3::new(sherman::RING.x, sherman::RING.y + sherman::BORE, sherman::RING.z), reach: sherman::REACH,
+    lift: (-0.17, 0.43), turn: 0.45, range: 75.0, cannon: Some(Cannon { reload: 4.0, blast: (3.4, 170.0) }),
 };
 
 /// How close a tank fires its shells, and distance that it leaves to its own side.
@@ -150,6 +156,7 @@ impl VehicleKind {
         match self {
             Self::Apc => Some(&APC_MOUNT),
             Self::Tank => Some(&TANK_MOUNT),
+            Self::MediumTank => Some(&MEDIUM_MOUNT),
             _ => None,
         }
     }
@@ -164,6 +171,7 @@ impl VehicleKind {
             Self::Rover => &wheels::ROVER,
             Self::Apc => &wheels::APC,
             Self::Tank => &wheels::TANK,
+            Self::MediumTank => &wheels::MEDIUM_TANK,
             Self::Hatchback => &wheels::HATCHBACK,
             Self::Suv => &wheels::SUV,
             Self::PanelVan => &wheels::PANEL_VAN,
@@ -682,6 +690,7 @@ impl Vehicles {
             VehicleKind::Rover => self.leave(MeshId::Rover, at, yaw),
             VehicleKind::Apc => self.leave(MeshId::Apc, at, yaw),
             VehicleKind::Tank => self.leave(MeshId::Tank, at, yaw),
+            VehicleKind::MediumTank => self.leave(MeshId::MediumTank, at, yaw),
             _ => self.list.push(Vehicle::new(kind, at, yaw)),
         }
     }
@@ -1265,7 +1274,7 @@ impl Vehicles {
                 }
                 VehicleKind::Osprey => draw_osprey(renderer, v.pos, rot, v.tilt, spin),
                 VehicleKind::Dropship => crate::game::cinematic::draw_dropship(renderer, v.pos, rot, v.power, v.ramp * v.ramp * (3.0 - 2.0 * v.ramp)),
-                VehicleKind::Apc | VehicleKind::Tank => {
+                VehicleKind::Apc | VehicleKind::Tank | VehicleKind::MediumTank => {
                     v.render_wheels(renderer);
                     if let Some(mount) = v.kind.mount() {
                         // The model of the turret of a tank starts at its ring, under the gun.

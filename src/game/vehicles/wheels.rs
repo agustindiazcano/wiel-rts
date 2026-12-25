@@ -39,6 +39,7 @@ pub const EARTHMOVER: Spec = Spec { name: "BULLDOZER", speed: 10.0, back: 5.5, t
 pub const ROVER: Spec = Spec { name: "ROVER", speed: 29.0, agility: 7.0, body: (1.48, -2.5, 2.45), pick: (1.25, 2.8), helm: Vec3::new(0.4, 2.1, 0.6), ..WHEELS };
 pub const APC: Spec = Spec { name: "ARMORED APC", speed: 21.0, back: 7.0, turn: 0.60, agility: 4.2, room: 6.6, body: (1.56, -4.0, 3.95), pick: (1.4, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.0, 2.45, 2.6), ..WHEELS };
 pub const TANK: Spec = Spec { name: "BATTLE TANK", speed: 17.0, back: 7.0, turn: 0.60, agility: 3.2, room: 7.0, body: (1.84, -3.8, 3.8), pick: (1.25, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.0, 2.75, -0.4), ..WHEELS };
+pub const MEDIUM_TANK: Spec = Spec { name: "MEDIUM TANK", speed: 12.0, back: 4.0, turn: 0.60, agility: 2.8, room: 6.0, body: (1.32, -2.95, 2.95), pick: (1.35, 3.3), seats: &TRUCK_SEATS, helm: Vec3::new(-0.36, 2.95, -0.05), ..WHEELS };
 
 /// Fuel burnt per second at full throttle, as a part of the tank: ten minutes. Jerry cans fill it.
 pub(super) const BURN: f32 = 1.0 / 600.0;
@@ -62,6 +63,7 @@ impl VehicleKind {
             MeshId::Rover => Self::Rover,
             MeshId::Apc => Self::Apc,
             MeshId::Tank => Self::Tank,
+            MeshId::MediumTank => Self::MediumTank,
             MeshId::Bus | MeshId::FireTruck => Self::Bus,
             MeshId::Bulldozer => Self::Dozer,
             _ => return None,
@@ -129,6 +131,7 @@ fn tail_lamps(mesh: MeshId) -> (Vec3, Vec3) {
         MeshId::Rover => (Vec3::new(0.62, 1.12, -2.50), Vec3::new(0.24, 0.10, 0.02)),
         MeshId::Apc => (Vec3::new(1.02, 1.90, -3.98), Vec3::new(0.20, 0.14, 0.02)),
         MeshId::Tank => (Vec3::new(0.95, 1.22, -3.83), Vec3::new(0.19, 0.11, 0.02)),
+        MeshId::MediumTank => (Vec3::new(0.98, 1.46, -2.83), Vec3::new(0.15, 0.09, 0.02)),
         MeshId::CargoTruck => (Vec3::new(1.00, 1.38, -3.92), Vec3::new(0.26, 0.14, 0.03)),
         MeshId::SchoolBus => (Vec3::new(0.98, 1.05, -4.84), Vec3::new(0.24, 0.24, 0.02)),
         MeshId::BoxTruck => (Vec3::new(0.92, 0.84, -3.92), Vec3::new(0.24, 0.24, 0.02)),
@@ -413,6 +416,7 @@ impl Vehicle {
         let (mesh, scale, tint) = self.look;
         let mesh = match mesh {
             MeshId::Tank => MeshId::TankHull,
+            MeshId::MediumTank => MeshId::MediumHull,
             _ => mesh,
         };
         let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), self.rotation(), self.pos);
@@ -629,7 +633,7 @@ mod tests {
         set_ground_profile(GroundProfile::Lab);
         let world = World::generate(MapId::PhysicsLab);
         let allies = AllyManager::new();
-        for mesh in [MeshId::Tank] {
+        for mesh in [MeshId::Tank, MeshId::MediumTank] {
             let (mut cars, mut foes, mut out) = (Vehicles::default(), ZombieManager::new(), Vec::new());
             let at = Vec2::new(0.0, -30.0);
             cars.leave(mesh, at, 0.0);

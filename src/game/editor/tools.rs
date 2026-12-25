@@ -182,7 +182,7 @@ const TOOLS: [Page; 15] = [
     page("WEATHER", "WEATHER", &[S(Set::Weather), S(Set::Force), S(Set::Lightning), S(Set::Wind), S(Set::WindFrom), S(Set::Season)]),
     page("UNITS", "YOUR SQUAD", &[M("start"), M("rifleman"), M("smg"), M("gunner"), M("medic")]),
     page("UNITS", "VEHICLES", &[M("black_hawk"), M("little_bird"), M("boat"), M("humvee"), M("motorcycle"), M("rover")]),
-    page("UNITS", "ARMOR", &[M("apc"), M("tank")]),
+    page("UNITS", "ARMOR", &[M("apc"), M("tank"), M("medium_tank")]),
     page("UNITS", "ENEMIES", &[M("shambler"), M("runner"), M("brute"), M("soldier"), M("guard"), M("raptor"), M("rex"), M("squid")]),
     page("UNITS", "MACHINES AND ALIENS", &[M("android"), M("juggernaut"), M("sentinel"), M("walker"), M("drone"), M("warrior"), M("scarab"), M("mantis")]),
     page("UNITS", "GIANTS AND WAVES", &[M("worm"), M("tyrant"), M("queen"), M("entry"), S(Set::Waves)]),
