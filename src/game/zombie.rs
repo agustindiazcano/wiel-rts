@@ -1926,6 +1926,11 @@ impl ZombieManager {
         self.death_timer.iter().enumerate().filter(|(_, t)| **t < 0.0).nth(n).map(|(i, _)| i)
     }
 
+    #[cfg(test)]
+    pub fn health(&self, i: usize) -> f32 {
+        self.hp[i]
+    }
+
     pub fn position(&self, i: usize) -> Vec2 {
         Vec2::new(self.pos_x[i], self.pos_z[i])
     }
@@ -2008,6 +2013,7 @@ impl ZombieManager {
                     weapon: self.arm[i],
                     unarmed: None,
                     seated: false, crouch: self.mind[i].crouch * (1.0 - death_t), prone: 0.0, offhand: None,
+                    haul: None,
                     outfit: if self.map_id == MapId::Normandy { Outfit::Wehrmacht } else { Outfit::Garrison },
                     tint: [1.0 + 0.6 * hurt, 1.0 - 0.6 * hurt, 1.0 - 0.7 * hurt, 1.0],
                 });

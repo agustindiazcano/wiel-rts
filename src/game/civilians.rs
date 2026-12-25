@@ -216,6 +216,7 @@ impl Civilians {
                     weapon: WeaponKind::Pistol,
                     unarmed: Some(c.fear),
                     seated: false, crouch: 0.0, prone: 0.0, offhand: None,
+                    haul: None,
                     outfit: c.outfit,
                     tint: c.tint,
                 },

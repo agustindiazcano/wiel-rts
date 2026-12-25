@@ -384,7 +384,7 @@ impl Crowd {
 pub fn empty_handed(yaw: f32, fear: f32) -> SoldierPose {
     SoldierPose {
         ground: Vec3::ZERO, yaw, stride: 0.0, phase: 0.0, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon: WeaponKind::Pistol,
-        unarmed: Some(fear), seated: false, crouch: 0.0, prone: 0.0, offhand: None, outfit: Outfit::Marine, tint: [1.0; 4],
+        unarmed: Some(fear), seated: false, crouch: 0.0, prone: 0.0, offhand: None, haul: None, outfit: Outfit::Marine, tint: [1.0; 4],
     }
 }
 

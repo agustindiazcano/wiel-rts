@@ -22,6 +22,7 @@ pub mod effects;
 pub mod fauna;
 pub mod flak;
 pub mod gear;
+pub mod haul;
 mod highrise;
 pub mod hud;
 pub mod ids;
@@ -158,6 +159,8 @@ pub struct Game {
     pub bag: bag::Bag,
     pub loot: loot::Loot,
     pub munitions: Munitions,
+    /// What the player has in its hands.
+    pub haul: haul::Haul,
     /// Distance the player chose for the third-person camera, and the last one `rein_camera` set.
     zoom: f32,
     /// Point over the vehicle that the camera follows behind it.
@@ -315,6 +318,7 @@ impl Game {
             bag: bag::Bag::default(),
             loot: loot::Loot::default(),
             munitions: Munitions::default(),
+            haul: Default::default(),
             zoom: 22.0,
             chase: Vec3::ZERO,
             looked: f32::MAX,
@@ -683,6 +687,7 @@ impl Game {
             // The editor works on the map as it was made.
             self.leave_vehicle();
             self.vehicles.list.retain(|v| !v.kind.rolls());
+            self.haul = Default::default();
             self.world.put_back();
             self.world_changed = true;
             self.editor.active = true;
@@ -799,7 +804,11 @@ impl Game {
         self.gear = Gear::default();
         self.loot.reset();
         self.close_bag();
+        let moved = std::mem::take(&mut self.haul).moved;
         self.world.put_back();
+        if moved {
+            self.nav.rebuild(&self.world);
+        }
         self.jets.reset(self.world.map_id);
         self.ordnance.clear();
         self.munitions.clear();
@@ -1297,6 +1306,11 @@ impl Game {
             self.input.left_just_pressed = false;
         }
 
+        if self.update_haul(dt, !rts_consumed_fire && !watching) {
+            self.input.left_down = false;
+            self.input.left_just_pressed = false;
+        }
+
         self.update_lab(dt);
         self.visit_buildings(dt);
         if !self.use_passage() && !self.update_wheels() {
@@ -1682,6 +1696,7 @@ impl Game {
         self.zombies.render(renderer, &self.world);
         self.allies.render(renderer, &self.world);
         self.render_loot(renderer);
+        self.render_haul(renderer);
         self.drones.render(renderer);
         self.civilians.render(renderer);
         self.render_lights(renderer, lit);
@@ -1746,6 +1761,7 @@ impl Game {
                 self.render_voyage_hud(renderer);
                 self.render_gear_hud(renderer);
                 self.render_loot_hud(renderer);
+                self.render_haul_hud(renderer);
             }
             if !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 self.editor.render_note(renderer);
@@ -2470,7 +2486,7 @@ impl Game {
     /// Blows and hand grenades of the player. With soldiers selected F and G are orders to them.
     fn update_close_combat(&mut self, aim: Option<Vec3>) {
         let at = self.player.position;
-        if self.vehicles.driving.is_some() || self.cabin.is_some() {
+        if self.vehicles.driving.is_some() || self.cabin.is_some() || self.player.hands_full() {
             return;
         }
         let squad = self.allies.selected_count() > 0;

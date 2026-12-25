@@ -1224,6 +1224,7 @@ impl AllyManager {
                     crouch: ally.crouch,
                     prone: ally.prone,
                     offhand: (ally.strike < 1.0).then_some((Offhand::Knife, ally.strike)),
+                    haul: None,
                     outfit: ally.outfit,
                     tint: lerp_col(squad_tint(ally.outfit), flash_col, ally.hit_flash),
                 },
