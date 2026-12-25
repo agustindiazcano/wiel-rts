@@ -580,3 +580,27 @@ fn drones_hold_their_fire_until_somebody_is_found() {
         assert_eq!(early, !stealth, "stealth {stealth}");
     }
 }
+
+#[test]
+fn a_low_wall_halfway_stops_the_bullets_of_the_enemy_too() {
+    let mut game = camp(0);
+    let bags = game.world.props.iter().filter(|p| p.mesh == MeshId::Sandbag).filter_map(|p| p.collider);
+    let bag = bags.min_by(|a, b| (a.min.x - 15.5).abs().total_cmp(&(b.min.x - 15.5).abs())).unwrap();
+    let z = (bag.min.z + bag.max.z) * 0.5;
+    let me = Vec2::new(bag.min.x - 2.5, z);
+    game.zombies.add_soldier(Vec2::new(bag.max.x + 9.0, z), me);
+    let (mut shots, mut through) = (0, 0);
+    for _ in 0..4000 {
+        (game.player.position, game.player.stance) = (me, Stance::Prone);
+        game.god_mode = true;
+        game.step(0.02, 1280.0, 720.0);
+        let hit = !game.bites.is_empty();
+        for s in &game.zombies.shots {
+            shots += 1;
+            let to = s.end - s.muzzle;
+            through += (hit && game.world.trace_low(s.muzzle, to.normalize(), to.length() - 1.6).is_some()) as u32;
+        }
+    }
+    assert!(shots > 0, "it never found a clear line");
+    assert_eq!(through, 0, "of {shots} shots");
+}
