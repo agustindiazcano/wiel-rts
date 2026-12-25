@@ -32,7 +32,7 @@ The path is the folder where the engine is cloned; on the author's PC it is `../
 ## Context
 **Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has twenty-two maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
 
-`TOASTER` and `PHOTOREAL` are the engine's two graphics modes: the fast one and the detailed one.
+`TOASTER` and `PHOTOREAL` are the engine's two graphics modes: the fast one and the detailed one. The presets from `LOW` to `MAXIMUM` are PHOTOREAL with the advanced renderer (`Quality` in the engine, [docs/GRAPHICS.md](docs/GRAPHICS.md)); without it, both modes must keep looking the same.
 
 ## Architecture
 ```text
@@ -81,6 +81,7 @@ src/game/
 ├── insertion.rs         # Arrival of the squad in two helicopters (`plan` per map)
 ├── vehicles.rs          # Black Hawk, Little Bird, V-22 and boat: handling, autopilot and squad on board (OPEN SEA)
 │                        #   vehicles/wheels.rs: cars, trucks and motorcycles, and how a parked one is taken; vehicles/streets.rs: route along the streets of BIG CITY
+├── graphics.rs          # Graphics presets, the page of the menu with every setting and `graphics.txt`
 ├── gait.rs              # Walk, run and sprint of everybody on foot, and the breath that a sprint takes
 ├── leap.rs / lean.rs    # Jumps and climbs of the units; sticking to a wall and leaning out of it
 ├── entry.rs             # The squad lines up at a door, breaches and clears the room by sectors
@@ -134,9 +135,10 @@ bench/realmap/           # Compares the game with Three.js on the same frame
 The executable accepts commands between frames. Run it from the root of the repo: the `sandbox/...` paths are relative to it. Every answer goes to stdout with the prefix `[console]`.
 - `wiel_rts.exe --script sandbox/gfx_tour.txt` runs a script (one command per line, `#` comments).
 - `--console` reads commands live from stdin; `--exit-after-script` closes at the end; `--novsync` uncaps FPS for measuring.
-- Key commands: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|chimera|proving|dday`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
+- Key commands: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|chimera|proving|dday`, `gfx toaster|photoreal|low|medium|high|ultra|maximum`, `gfx set NAME VALUE`, `gfx info`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
   `cam fps|tactical|free`, `wait S`, `frames N`, `screenshot path.png` (read directly from the GPU),
   `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-26` (14 to 26: the 1944 ones), `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lists everything.
+- Graphics (`docs/GRAPHICS.md`): `menu graphics` opens the page, `sandbox/graphics_shots.py` writes a script with the same places in several presets and `sandbox/bench_graphics.txt` measures them. A new setting is a row of `SETTINGS`, with every preset among its values.
 - Models: `outfit marine|officer|gi|wehrmacht`, `tpose on|off`, `inspect on|off` (only the weapon), `yaw R`, `hud on|off`, `cam lens FOV NEAR`. `sandbox/officer_tour.txt` captures the officer in T-pose, close-ups and armed; `sandbox/carbine_tour.txt` captures their carbine.
 - `models textured|procedural` switches the soldiers; `sandbox/characters_tour.txt` captures the textured ones.
 - `--headless --script X` captures without a window; `lineup`, `cam hostile N` and `cam prop crate|spire|egg|tree|sandbag|barrel|ruinwall N` frame models.
@@ -175,7 +177,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - The senses of a hostile are read with `ZombieManager::senses`, never with `senses::hostile`, which skips what the player regulated. The stalker is the resident of nest 253 (`HUNTER`); 254 are the units of made maps.
 - `cover::find` and `cover::shelter` walk the colliders through `World::shields`, so new objects give cover without marking them. Whoever perceives goes through `Prey`: a prey with `stealth: false` is known to everybody.
 - Gear and vehicles: `light on|off [squad]`, `goggles off|night|thermal`, `bodycam next|off`, `zoom 1|2`, `squad stand|crouch|prone|walk|empty`, `order X Z run`, `drive` (gets into the nearest wheeled vehicle) and `ride` (places a motorcycle and gets on). `sandbox/reload_sniper_tour.txt`, `gear_tour.txt` and `wheels_tour.txt` capture them.
-- `cargo test --profile iter` runs the suite in ~20 s; in `dev` it takes ~2 min.
+- The whole suite runs on GitHub, never on the local PC (see "Git Workflow"). Locally, only the tests of what changed: `cargo test --profile iter NAME`.
 - `sandbox/fortress_tour.txt` captures each shot of the assault; `seek S` jumps to any second of that cinematic. `J` sends the fighters to fly or to land. `Esc` → `RESTART` repeats the cinematic; `R` after dying goes straight back to the battle.
 - OMAHA BEACH (`map dday`): `sandbox/dday_tour.txt` captures each shot, the landing and the shop; `sandbox/ww2_tour.txt`, the weapons and uniforms; `sandbox/bench_dday.txt` measures it against FORTRESS ISLAND. `seek S` jumps within the cinematic, `skip` simulates all of it in an instant, and `barrage` and `smoke` test the support. The tank of 1944 waits at `Dday::tank` after the landing. The Germans are `ZombieManager` soldiers with a post (`Post`): they do not move and the waves do not wait for them.
 - Lifting and the wounded: `haul` reports, `haul near N|crate` goes next to somebody or something to lift, `key y on|off` is the key, `wound N`, `arrest N` and `rescue N`. `sandbox/rescue_tour.txt` captures it. A lifted prop leaves `World::props` for `World::loose` and comes back with `put_back`. Links between soldiers (`Ally::errand`, `Ally::carried`) are indices: remove soldiers only with `AllyManager::forget`.
@@ -225,7 +227,8 @@ Every agent or developer working in this repo must respect these rules:
 We work **strictly with local atomic commits**:
 1. **One commit = one complete logical change that compiles**: never mix refactor, new feature and docs in the same commit.
 2. **Mandatory validation before committing**:
-   - Run `cargo check --all-targets` (and `cargo test` when there are tests) before each commit.
+   - Run `cargo check --all-targets` before each commit, and only the few tests of what changed.
+   - **Long or heavy test suites always run in the GitHub cloud, never locally**: push the branch and open a pull request, and GitHub Actions (`.github/workflows/ci.yml`) runs them. Follow them with `gh pr checks N --watch`. Merge only when they pass. What needs a real GPU (captures and benchmarks of `sandbox/`) is not a test suite and stays local.
    - Committed code must always compile without errors.
 3. **Message convention (Conventional Commits)**, in English:
    - `feat(scope): ...` — new functionality

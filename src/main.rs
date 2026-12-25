@@ -74,6 +74,12 @@ impl ApplicationHandler for App {
         let renderer = pollster::block_on(Renderer::new(Some(window.clone()), &content(&meshes), &options()));
         let mut game = Game::new(size.width.max(1) as f32, size.height.max(1) as f32);
         prepare_editor(&mut game, meshes);
+        // Scripts always start from the same settings.
+        if !std::env::args().any(|a| a == "--script" || a == "--console") {
+            if let Some(file) = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("graphics.txt"))) {
+                game.menu.graphics.load(file);
+            }
+        }
         // `lv426`, `city`... start on that map. A game without arguments opens with LV-2.
         let playing = std::env::args().len() == 1;
         if let Some(map) = map_from_args().or(playing.then_some(crate::game::ids::MapId::Refinery)) {
@@ -223,10 +229,7 @@ impl ApplicationHandler for App {
                     let fps = (1.0 / avg_dt).round() as u32;
                     let ms = avg_dt * 1000.0;
                     let s = state.last_stats;
-                    let mode_tag = match state.game.graphics_mode() {
-                        wiel_engine::types::GraphicsMode::Toaster => "TOASTER",
-                        wiel_engine::types::GraphicsMode::Photoreal => "PHOTOREAL",
-                    };
+                    let mode_tag = state.game.menu.graphics.level().name().to_ascii_uppercase();
                     let tod_tag = state.game.time_of_day().label();
                     let cam_tag = if state.game.camera.is_fps() {
                         "FPS"
@@ -308,6 +311,14 @@ fn run_headless() {
         stats = game.render(&mut renderer);
         console.record_frame(dt, dt, update as f32, start.elapsed().as_secs_f32() * 1000.0, &renderer, game.loading());
     }
+    leave(&renderer);
+}
+
+/// Ends the program without taking the graphics driver apart piece by piece: the one of some Intel
+/// chips crashes there now and then, once everything is done.
+fn leave(renderer: &Renderer) -> ! {
+    renderer.finish();
+    std::process::exit(0)
 }
 
 /// World of HIVE WORLD: `--planet N`, or a different one each time. Scripts always get the same.
@@ -329,6 +340,10 @@ fn main() {
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut app = App::default();
     event_loop.run_app(&mut app).expect("event loop error");
+    if let Some(state) = &mut app.state {
+        state.game.menu.graphics.save();
+        leave(&state.renderer);
+    }
 }
 
 /// Optional start map from the command line (`earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `antarctica`, `jungle`, `fortress`, `dday`, `wallstreet`, `bigcity`, `emptycity`, `town`, `desert`, `terraformation`, `hiveworld`, `chimera`, `lab`).
