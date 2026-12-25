@@ -1172,10 +1172,8 @@ fn item_kind(name: &str) -> Option<ItemKind> {
         "apple" => ItemKind::Food(Food::Apple),
         "bananas" => ItemKind::Food(Food::Bananas),
         "grenade" => ItemKind::Grenade,
-<<<<<<< HEAD
         "smoke" => ItemKind::Smoke,
         "stun" => ItemKind::Stun,
-=======
         "flash" | "flashbang" => ItemKind::Flashbang,
         "breach" => ItemKind::BreachCharge,
         "vest" | "armor" => ItemKind::Armor(crate::game::items::ArmorKind::LightVest),
@@ -1185,7 +1183,6 @@ fn item_kind(name: &str) -> Option<ItemKind> {
         "repair" | "repairkit" => ItemKind::RepairKit,
         "hammer" => ItemKind::Hammer,
         "planks" => ItemKind::Planks,
->>>>>>> feat/swat-tactics
         "can" => ItemKind::JerryCan,
         _ => match (name.strip_prefix("gun"), name.strip_prefix("mag")) {
             (Some(n), _) => ItemKind::Weapon(weapon(n)?),

@@ -44,9 +44,9 @@ pub enum MapId {
     /// A hospital held by gunmen, a police line around it and a S.W.A.T. team that goes in.
     Siege = 20,
     /// Proving station test map with weldable doors, barricades, armor, tools and interactive NPCs.
-    StationTest = 22,
+    StationTest = 21,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 21,
+    Custom = 22,
     /// A ship in orbit and, under it, a planet made from a seed.
     HiveWorld = 18,
 }
@@ -596,7 +596,6 @@ pub enum MeshId {
     MediumLink,
     MediumWheel,
     MediumSprocket,
-<<<<<<< HEAD
     SmokeGrenade,
     StunGrenade,
     // Detailed weapons of PHOTOREAL, and magazines (`models/firearms.rs`)
@@ -613,11 +612,9 @@ pub enum MeshId {
     MagClip,
     MagCell,
     MagTank,
-=======
     TerrainSiege,
     SwatTruck,
     SwatBody,
->>>>>>> feat/swat-tactics
     // Models of `models/catalog.rs`, in the same order: they need no number.
     Sofa,
     BedDouble,

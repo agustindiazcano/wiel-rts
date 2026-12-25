@@ -2499,7 +2499,6 @@ impl Game {
         }
     }
 
-<<<<<<< HEAD
     /// A stun grenade goes off: a flash and a bang that wound nobody.
     fn stun(&mut self, at: Vec3) {
         const RADIUS: f32 = 9.0;
@@ -2516,7 +2515,9 @@ impl Game {
         let d = to.length();
         if self.player.alive && self.camera.is_fps() && d < RADIUS && to.normalize_or(Vec3::Y).dot(self.camera.fps_forward()) > 0.3 && self.world.seen(eye, at) {
             self.effects.dazzle = 2.4 * (1.0 - 0.6 * d / RADIUS);
-=======
+        }
+    }
+
     /// A flash and a bang: whoever sees it reels for a while.
     fn bang(&mut self, at: Vec3, radius: f32) {
         self.zombies.stun(at, radius, FLASH_TIME, &self.world);
@@ -2541,7 +2542,6 @@ impl Game {
                 let kept = 1.0 - (d / radius).clamp(0.0, 1.0);
                 self.bites.push(Bite { prey: k, damage: damage * FOE_BLAST * kept, infected: false });
             }
->>>>>>> feat/swat-tactics
         }
     }
 
@@ -2837,7 +2837,6 @@ impl Game {
                 self.camera.add_shake(0.12, 0.10);
             }
         }
-<<<<<<< HEAD
         if !self.input.is_key_just_pressed(KeyCode::KeyG) || squad || self.recalled || self.camera.is_command() {
             return;
         }
@@ -2855,24 +2854,6 @@ impl Game {
             };
             self.munitions.launch(round, from, vel);
             self.sound.swing(from);
-=======
-        if self.input.is_key_just_pressed(KeyCode::KeyG) && !squad && !self.recalled && !self.camera.is_command() {
-            if let Some(gkind) = self.player.throw_grenade() {
-                let round = match gkind {
-                    crate::game::items::GrenadeKind::Frag => Round::Hand,
-                    crate::game::items::GrenadeKind::Flash => Round::Flash,
-                    crate::game::items::GrenadeKind::Breach => Round::Breach,
-                };
-                let ahead = self.player.forward_xz();
-                let from = self.player.eye_world_pos() + Vec3::new(ahead.x, 0.0, ahead.y) * 0.35;
-                let vel = match aim {
-                    Some(p) if !self.camera.is_fps() => round.lob(from, Vec3::new(p.x, terrain_height(p.x, p.z), p.z)),
-                    _ => (self.camera.fps_forward() + Vec3::Y * 0.22).normalize() * round.speed(),
-                };
-                self.munitions.launch(round, from, vel);
-                self.sound.swing(from);
-            }
->>>>>>> feat/swat-tactics
         }
     }
 
@@ -2931,14 +2912,7 @@ impl Game {
         match stop {
             Some((_, Surface::Wall)) => {
                 self.effects.spawn_sparks(end, -dir_xz, 7);
-<<<<<<< HEAD
                 self.sound.play(impact_sfx(self.world.impact_material(end)), end);
-            }
-            Some((_, Surface::Metal)) => {
-                self.effects.spawn_sparks(end, -dir_xz, 7);
-                self.sound.play(Sfx::HitMetal, end);
-=======
-                self.sound.play(Sfx::HitWall, end);
                 // Detonate explosive barrels when struck by gunfire.
                 if let Some(idx) = self.world.props.iter().position(|p| p.mesh == MeshId::Barrel && p.radius > 0.0 && p.center.distance_squared(end) < 0.95 * 0.95) {
                     let at = self.world.props[idx].center;
@@ -2951,7 +2925,10 @@ impl Game {
                     self.ordnance.explosion(at, 1.8);
                     self.detonate(at, 5.2, 165.0);
                 }
->>>>>>> feat/swat-tactics
+            }
+            Some((_, Surface::Metal)) => {
+                self.effects.spawn_sparks(end, -dir_xz, 7);
+                self.sound.play(Sfx::HitMetal, end);
             }
             Some((_, Surface::Ground)) => self.effects.spawn_dirt(end),
             None => {}
@@ -4018,8 +3995,9 @@ mod mission_tests {
         for (k, a) in game.allies.allies.iter().enumerate() {
             let moved = a.pos.distance(still[k]);
             // The player looks where that soldier was looking, and may walk into a wall: then they stay close.
+            // Whoever aims at somebody on the way only walks.
             let near = a.pos.distance(game.player.position);
-            assert!(if follows[k] { moved > 6.0 || near < 6.5 } else { moved < 2.0 }, "soldier {k} moved {moved} and is {near} m from the player");
+            assert!(if follows[k] { moved > 3.0 || near < 6.5 } else { moved < 2.0 }, "soldier {k} moved {moved} and is {near} m from the player");
         }
 
         // And back to the officer, with what it carried.

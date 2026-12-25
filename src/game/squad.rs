@@ -183,11 +183,7 @@ pub enum Say {
 }
 
 impl Say {
-<<<<<<< HEAD
-    pub(super) const COUNT: usize = 19;
-=======
-    const COUNT: usize = 26;
->>>>>>> feat/swat-tactics
+    pub(super) const COUNT: usize = 26;
 
     /// The font of the HUD has no apostrophe.
     pub fn text(self) -> &'static str {
@@ -275,13 +271,8 @@ pub struct Squad {
 impl Default for Squad {
     fn default() -> Self {
         Self {
-<<<<<<< HEAD
             calls: [None; 4], fresh: 0, sequence: 0, rest: [0.0; Say::COUNT], calm: 60.0, threat: None, armed: false, chased: None, chase_look: 0.0,
-            advance: 6.0, searches: 0, starved: false, leader_was: Vec2::ZERO, pace: 0.0, stealth: false, found: false, taken: [Vec2::INFINITY; 32],
-=======
-            calls: [None; 4], fresh: 0, rest: [0.0; Say::COUNT], calm: 60.0, threat: None, armed: false, chased: None, chase_look: 0.0,
             advance: 6.0, toss: 4.0, grenade: None, searches: 0, starved: false, leader_was: Vec2::ZERO, pace: 0.0, stealth: false, found: false, taken: [Vec2::INFINITY; 32],
->>>>>>> feat/swat-tactics
         }
     }
 }

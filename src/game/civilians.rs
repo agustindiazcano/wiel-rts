@@ -324,7 +324,7 @@ impl Civilians {
                     death: c.fall,
                     weapon: WeaponKind::Pistol,
                     unarmed: Some(c.fear),
-                    seated: false, crouch: 0.0, prone: 0.0, tilt: 0.0, offhand: None,
+                    seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None,
                     haul: None,
                     outfit: c.outfit,
                     tint: c.tint,

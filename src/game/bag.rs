@@ -595,12 +595,9 @@ fn describe(i: &Item, out: &mut StackText<128>) -> std::fmt::Result {
         }
         ItemKind::Mag(_) => write!(out, "{} OF {} ROUNDS", i.count, i.kind.full()),
         ItemKind::JerryCan => write!(out, "{} OF {} LITERS   USE IT NEXT TO A VEHICLE", i.count, i.kind.full()),
-<<<<<<< HEAD
-        ItemKind::Grenade => out.write_str("G THROWS IT   CTRL+G: ANOTHER KIND"),
+        ItemKind::Grenade => out.write_str("G THROWS IT   CTRL+G: NEXT   5/6: ASSIGN TO Q GRENADE SLOT"),
         ItemKind::Smoke => out.write_str("NOBODY SEES THROUGH ITS CLOUD   USED: G THROWS IT"),
         ItemKind::Stun => out.write_str("BLINDS WHOEVER SEES IT GO OFF   USED: G THROWS IT"),
-=======
-        ItemKind::Grenade => out.write_str("G THROWS IT   5/6: ASSIGN TO Q GRENADE SLOT"),
         ItemKind::Flashbang => out.write_str("STUNS ENEMIES IN A BLAST   G THROWS IT   5/6: Q SLOT"),
         ItemKind::BreachCharge => out.write_str("HEAVY EXPLOSIVE FOR DOORS AND BARRICADES   5/6: Q SLOT"),
         ItemKind::Armor(a) => write!(out, "DURABILITY {}/{}   ABSORBS {:.0}% DAMAGE   DOUBLE CLICK TO WEAR", i.count, a.max_durability(), a.mitigation() * 100.0),
@@ -608,7 +605,6 @@ fn describe(i: &Item, out: &mut StackText<128>) -> std::fmt::Result {
         ItemKind::RepairKit => write!(out, "PARTS {}/100   REPAIRS VEHICLES AND CONSTRUCTIONS", i.count),
         ItemKind::Hammer => out.write_str("BARRICADE WINDOWS AND WOOD DOORS WITH PLANKS"),
         ItemKind::Planks => write!(out, "{} PLANKS   USED BY HAMMER TO BARRICADE OPENINGS", i.count),
->>>>>>> feat/swat-tactics
         ItemKind::Food(_) => {
             let (heal, rest) = i.kind.relief().unwrap_or_default();
             write!(out, "RECOVERS {:.0}% OF THE STAMINA AND HEALS {heal:.0}", rest * 100.0)
@@ -663,10 +659,8 @@ fn drawing(kind: ItemKind) -> (Strokes, [f32; 3]) {
             _ => (MAG, [0.52, 0.52, 0.48]),
         },
         ItemKind::Grenade => (&[[0.32, 0.36, 0.36, 0.44, 1.0], [0.38, 0.30, 0.24, 0.56, 1.0], [0.42, 0.16, 0.16, 0.14, 1.6], [0.56, 0.18, 0.10, 0.34, 1.6]], [0.32, 0.42, 0.24]),
-<<<<<<< HEAD
         ItemKind::Smoke => (&[[0.34, 0.30, 0.32, 0.56, 1.0], [0.34, 0.42, 0.32, 0.07, 1.8], [0.42, 0.16, 0.16, 0.14, 1.5], [0.56, 0.18, 0.09, 0.34, 1.5]], [0.50, 0.54, 0.50]),
         ItemKind::Stun => (&[[0.38, 0.26, 0.24, 0.60, 1.0], [0.34, 0.26, 0.32, 0.08, 1.4], [0.34, 0.78, 0.32, 0.08, 1.4], [0.44, 0.40, 0.12, 0.07, 0.4], [0.44, 0.56, 0.12, 0.07, 0.4], [0.42, 0.12, 0.16, 0.14, 1.8], [0.56, 0.14, 0.09, 0.32, 1.8]], [0.40, 0.43, 0.46]),
-=======
         ItemKind::Flashbang => (&[[0.34, 0.26, 0.32, 0.56, 1.0], [0.34, 0.42, 0.32, 0.12, 1.6], [0.42, 0.14, 0.16, 0.12, 1.4]], [0.35, 0.58, 0.78]),
         ItemKind::BreachCharge => (&[[0.14, 0.30, 0.72, 0.42, 1.0], [0.22, 0.38, 0.20, 0.24, 1.5], [0.58, 0.38, 0.20, 0.24, 0.5], [0.46, 0.22, 0.08, 0.08, 0.0]], [0.68, 0.22, 0.18]),
         ItemKind::Armor(a) => (
@@ -681,7 +675,6 @@ fn drawing(kind: ItemKind) -> (Strokes, [f32; 3]) {
         ItemKind::RepairKit => (&[[0.12, 0.28, 0.76, 0.54, 1.0], [0.36, 0.16, 0.28, 0.12, 0.7], [0.24, 0.48, 0.52, 0.10, 1.6], [0.44, 0.36, 0.12, 0.34, 1.4]], [0.72, 0.22, 0.18]),
         ItemKind::Hammer => (&[[0.16, 0.48, 0.54, 0.14, 1.0], [0.66, 0.22, 0.20, 0.56, 1.4]], [0.58, 0.40, 0.22]),
         ItemKind::Planks => (&[[0.08, 0.22, 0.84, 0.18, 1.0], [0.08, 0.44, 0.84, 0.18, 0.85], [0.08, 0.66, 0.84, 0.18, 1.1]], [0.64, 0.46, 0.24]),
->>>>>>> feat/swat-tactics
         ItemKind::Bandage => (&[[0.18, 0.30, 0.64, 0.40, 1.0], [0.44, 0.36, 0.12, 0.28, 0.0], [0.36, 0.44, 0.28, 0.12, 0.0]], [0.88, 0.86, 0.78]),
         ItemKind::Medkit => (&[[0.12, 0.26, 0.76, 0.56, 1.0], [0.38, 0.17, 0.24, 0.09, 0.6], [0.44, 0.36, 0.12, 0.36, 0.0], [0.32, 0.48, 0.36, 0.12, 0.0]], [0.88, 0.88, 0.84]),
         ItemKind::Defibrillator => (&[[0.12, 0.24, 0.76, 0.60, 1.0], [0.38, 0.15, 0.24, 0.09, 0.6], [0.20, 0.34, 0.60, 0.20, 0.25], [0.28, 0.43, 0.14, 0.03, 2.4], [0.42, 0.37, 0.05, 0.14, 2.4], [0.47, 0.43, 0.25, 0.03, 2.4], [0.20, 0.62, 0.18, 0.14, 1.8], [0.62, 0.62, 0.18, 0.14, 1.8]], [0.78, 0.40, 0.10]),
