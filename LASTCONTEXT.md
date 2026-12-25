@@ -40,6 +40,15 @@
 - `skip_cinematic` takes more than one step on LV-426: a test that clears the map has to wait for `cinematic_active` to end, or the marines land later.
 - Tests: 314 pass, one fails (`an_ordered_car_makes_its_way_through_the_traffic`, the same as before on that machine) and one is ignored. The tours were seen with a software GPU.
 
+## The rest of the vehicles (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
+- `models/family.rs`: hatchback, SUV and van. One table gives the shape, and from it come the simple model and the detailed body. In BIG CITY they take the place of some saloons, in the traffic and parked.
+- `chassis::Belt`: the links of a track, one instance each, go around its wheels. `Vehicle::belts` holds the meters that each side has run. TOASTER keeps the tracks in one piece, still.
+- `Mount::gun`: the gun of a tank is a mesh apart that goes up and down within `Mount::lift`. A target out of that reach is left alone.
+- `models/sherman.rs`: medium tank of 1944, with the same pieces as `models/tank.rs`.
+- Traffic: with the light just changed, two cars could enter a crossing at once. It happened on `main` in 44 of 160 seeds; the test only tries 5. Now who has the light waits for the one that cannot stop.
+- The test of a car under orders through the traffic measured one traffic, and passed or not depending on it (16 of 32 seeds on `main`). Now it measures three, with the same limit for each, and passes in profile `iter` too.
+- Next step: measure on the UHD 620, and choose between phases 3 and 5.
+
 ## Vehicles in pieces and battle tank (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
 - Phase 4 of [docs/ASSETS.md](docs/ASSETS.md). `chassis::of(mesh)` gives the body and the axles of a vehicle, and `chassis::draw` draws it: all the places that draw vehicles go through it. A test checks that the pieces take the same room as the whole model.
 - The model in one piece is still the one of TOASTER, of the distance and of the saved maps. The new `MeshId`s go before those of the catalog, which has to stay at the end.
@@ -47,7 +56,6 @@
 - `VehicleKind::mount` describes the turret of the APC and of the tank. `Vehicles::guns` now runs on every map (before, only on RED MESA, TERRAFORMATION and HIVE WORLD, so an APC of `MY MAPS` did not fire) and aims at the closest hostile in sight.
 - The tank fires no shell within 7 m of its own side nor at less than 14 m.
 - Checked only with llvmpipe: there are no frame times of a real GPU.
-- Next step: measure it on the UHD 620, and choose between phases 3 and 5.
 
 ## Furniture and food (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
 - Plan and state: [docs/ASSETS.md](docs/ASSETS.md). Phases 0 to 2 are done.

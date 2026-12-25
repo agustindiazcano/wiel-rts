@@ -45,7 +45,7 @@ src/game/
 ├── models/              # assets (embedded glTF), soldier, officer, carbine, weapons, arms (shotgun, launchers, revolver, sniper rifle, knife, grenade), zombie, xeno, props, dropship, terrain,
 │                        #   vehicles, carrier, jungle, antarctica, city, beasts, refinery, drones, fortress, flak, jets, landing,
 │                        #   downtown (WALL STREET buildings), traffic (cars, Humvee, truck),
-│                        #   chassis (vehicles as a body and its wheels), fleet (detailed sedan, taxi, bus, ambulance, fire engine), tank, checkpoint (small fort and checkpoint), lettering (letters and signs),
+│                        #   chassis (vehicles as a body and its wheels), fleet (detailed sedan, taxi, bus, ambulance, fire engine), family (hatchback, SUV, van), tank, sherman (medium tank of 1944), checkpoint (small fort and checkpoint), lettering (letters and signs),
 │                        #   bigcity (houses, harbor, park, district layout), far (simple versions of buildings), city_meshes (derived meshes, after MeshId)
 │                        #   catalog (size, budget and builder of furniture, goods and food; `Placed`), furniture, food
 │                        #   town (plans and meshes of the TOWN buildings, bulldozer)
@@ -175,7 +175,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - Those maps are saved whole in `maps/custom1.txt` to `custom8.txt`. `terrain_height` reads their relief from a global grid: after changing `Land` by hand, call `publish_all`. The engine only replaces the whole list of meshes, so while editing the large meshes of other maps leave it (`workshop.rs::only_elsewhere`): never draw those on a made map.
 - Saved changes point to objects by index. If a generator adds, removes or reorders objects, the game ignores the saved `move`, `delete` and `copy` entries of that map and says so.
 - Player controls: [CONTROLS.md](CONTROLS.md). If a key changes, update it there.
-- Vehicles are drawn with `chassis::draw`, never with `submit`: near the camera in PHOTOREAL it uses the body and the wheels that `chassis::of` gives. If a vehicle changes its size, change both models. `sandbox/vehicles_tour.txt` captures them (with `--maps` and an empty folder).
+- Vehicles are drawn with `chassis::draw`, never with `submit`: near the camera in PHOTOREAL it uses the body and the wheels that `chassis::of` gives. If a vehicle changes its size, change both models. The links of a track are a `Belt`. `sandbox/vehicles_tour.txt` captures them (with `--maps` and an empty folder).
 - Vehicles in command mode (`V`): click selects, right click sends (or makes the soldiers board if it points at a vehicle), `Z` loads or unloads, `H` stops.
 - Vehicles on OPEN SEA: `X` gets in or out, `Z` loads or unloads the squad, `W/S` moves forward, `A/D` turns, `Q/E` strafes, `Space` goes up and `Shift` goes down.
 - Included scripts: `sandbox/gfx_tour.txt` (visual regression of both maps and modes), `sandbox/models_tour.txt`

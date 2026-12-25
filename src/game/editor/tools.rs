@@ -166,7 +166,7 @@ const fn page(group: &'static str, name: &'static str, slots: &'static [Slot]) -
 
 use Slot::{Mark as M, Set as S, Tool as T};
 
-const TOOLS: [Page; 14] = [
+const TOOLS: [Page; 15] = [
     page("TERRAIN", "TERRAIN", &[T(Tool::Raise), T(Tool::Lower), T(Tool::Smooth), T(Tool::Level), T(Tool::Rough)]),
     page("WATER", "WATER", &[T(Tool::Lake), T(Tool::River), T(Tool::Sea), T(Tool::Dry), T(Tool::WaterUp), T(Tool::WaterDown), S(Set::WaterWaves)]),
     page("TEXTURE", "TEXTURE", &[
@@ -181,7 +181,8 @@ const TOOLS: [Page; 14] = [
     page("LIGHT", "LIGHT", &[S(Set::Time), S(Set::LightColor), S(Set::LightPower), S(Set::SunSide), S(Set::SunHeight), S(Set::Ambient)]),
     page("WEATHER", "WEATHER", &[S(Set::Weather), S(Set::Force), S(Set::Lightning), S(Set::Wind), S(Set::WindFrom), S(Set::Season)]),
     page("UNITS", "YOUR SQUAD", &[M("start"), M("rifleman"), M("smg"), M("gunner"), M("medic")]),
-    page("UNITS", "VEHICLES", &[M("black_hawk"), M("little_bird"), M("boat"), M("humvee"), M("motorcycle"), M("rover"), M("apc"), M("tank")]),
+    page("UNITS", "VEHICLES", &[M("black_hawk"), M("little_bird"), M("boat"), M("humvee"), M("motorcycle"), M("rover")]),
+    page("UNITS", "ARMOR", &[M("apc"), M("tank"), M("medium_tank")]),
     page("UNITS", "ENEMIES", &[M("shambler"), M("runner"), M("brute"), M("soldier"), M("guard"), M("raptor"), M("rex"), M("squid")]),
     page("UNITS", "MACHINES AND ALIENS", &[M("android"), M("juggernaut"), M("sentinel"), M("walker"), M("drone"), M("warrior"), M("scarab"), M("mantis")]),
     page("UNITS", "GIANTS AND WAVES", &[M("worm"), M("tyrant"), M("queen"), M("entry"), S(Set::Waves)]),

@@ -9,7 +9,9 @@ mod carbine;
 pub mod catalog;
 pub mod chassis;
 pub mod fleet;
+pub mod sherman;
 pub mod tank;
+pub mod family;
 mod food;
 mod furniture;
 mod arms;
@@ -326,6 +328,24 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::TankHull as usize => tank::hull(),
         i if i == MeshId::TankTurret as usize => tank::turret(),
         i if i == MeshId::TankRuin as usize => tank::wreck(),
+        i if i == MeshId::Hatchback as usize => family::whole(family::Kind::Hatchback),
+        i if i == MeshId::HatchbackBody as usize => family::body(family::Kind::Hatchback),
+        i if i == MeshId::Suv as usize => family::whole(family::Kind::Suv),
+        i if i == MeshId::SuvBody as usize => family::body(family::Kind::Suv),
+        i if i == MeshId::PanelVan as usize => family::whole(family::Kind::Van),
+        i if i == MeshId::PanelVanBody as usize => family::body(family::Kind::Van),
+        i if i == MeshId::TankRolling as usize => tank::rolling(),
+        i if i == MeshId::TankGun as usize => tank::gun(),
+        i if i == MeshId::TankLink as usize => tank::track_link(),
+        i if i == MeshId::TankSprocket as usize => tank::drive_wheel(),
+        i if i == MeshId::MediumTank as usize => sherman::whole(),
+        i if i == MeshId::MediumHull as usize => sherman::hull(),
+        i if i == MeshId::MediumRolling as usize => sherman::rolling(),
+        i if i == MeshId::MediumTurret as usize => sherman::turret(),
+        i if i == MeshId::MediumGun as usize => sherman::gun(),
+        i if i == MeshId::MediumLink as usize => sherman::track_link(),
+        i if i == MeshId::MediumWheel as usize => sherman::wheel(),
+        i if i == MeshId::MediumSprocket as usize => sherman::drive_wheel(),
         i if i == MeshId::WheelCar as usize => chassis::car(),
         i if i == MeshId::WheelTruck as usize => chassis::truck(),
         i if i == MeshId::WheelTwin as usize => chassis::twin(),

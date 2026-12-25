@@ -9,25 +9,25 @@ use wiel_engine::types::*;
 use super::chassis::Shell;
 use super::lettering::text;
 
-const GLASS: Rgb = [0.030, 0.042, 0.055];
-const TRIM: Rgb = [0.055, 0.055, 0.058];
-const SEAL: Rgb = [0.012; 3];
+pub(super) const GLASS: Rgb = [0.030, 0.042, 0.055];
+pub(super) const TRIM: Rgb = [0.055, 0.055, 0.058];
+pub(super) const SEAL: Rgb = [0.012; 3];
 const STEEL: Rgb = [0.42, 0.43, 0.45];
-const LAMP: Rgb = [1.0, 0.95, 0.80];
-const TAIL: Rgb = [1.0, 0.04, 0.02];
+pub(super) const LAMP: Rgb = [1.0, 0.95, 0.80];
+pub(super) const TAIL: Rgb = [1.0, 0.04, 0.02];
 
 /// Upper body with windows. The heights go from 0 at its base to 1 at the edge of the roof.
-struct Top {
+pub(super) struct Top {
     /// Height of the base and of the edge of the roof.
-    y: [f32; 2],
+    pub(super) y: [f32; 2],
     /// Rear and front, at the base and at the roof.
-    rear: [f32; 2],
-    front: [f32; 2],
-    half: [f32; 2],
+    pub(super) rear: [f32; 2],
+    pub(super) front: [f32; 2],
+    pub(super) half: [f32; 2],
     /// How far the windshield bows out, and the rise of the roof.
-    bow: f32,
-    dome: f32,
-    corner: f32,
+    pub(super) bow: f32,
+    pub(super) dome: f32,
+    pub(super) corner: f32,
 }
 
 fn mix(a: [f32; 2], t: f32) -> f32 {
@@ -40,14 +40,14 @@ impl Top {
     }
 
     /// Point of the front (`s` = 1) or of the back (-1) at `x`, from -1 to 1 across the flat part.
-    fn end(&self, s: f32, x: f32, h: f32) -> Vec3 {
+    pub(super) fn end(&self, s: f32, x: f32, h: f32) -> Vec3 {
         let z = if s > 0.0 { mix(self.front, h) } else { mix(self.rear, h) };
         let bow = if s > 0.0 { self.bow } else { self.bow * 0.6 };
         v3(x * (self.half(h) - self.corner), mix(self.y, h), z + s * bow * (1.0 - x * x))
     }
 
     /// Point of the side `s`; `u` goes from 0 at the back to 1 at the front.
-    fn side(&self, s: f32, u: f32, h: f32) -> Vec3 {
+    pub(super) fn side(&self, s: f32, u: f32, h: f32) -> Vec3 {
         v3(s * self.half(h), mix(self.y, h), mix([mix(self.rear, h) + self.corner, mix(self.front, h) - self.corner], u))
     }
 
@@ -69,7 +69,7 @@ impl Top {
         out
     }
 
-    fn build(&self, b: &mut MeshBuilder, paint: Rgb, roof: Rgb) {
+    pub(super) fn build(&self, b: &mut MeshBuilder, paint: Rgb, roof: Rgb) {
         let walls: Vec<Vec<Vec3>> = [0.0, 0.5, 1.0].map(|h| self.outline(h)).to_vec();
         b.skin(&walls, true, false, paint);
         let edge = self.outline(1.0);
@@ -79,7 +79,7 @@ impl Top {
     }
 
     /// Window of a side with its seal.
-    fn side_window(&self, b: &mut MeshBuilder, s: f32, u: [f32; 2], h: [f32; 2], glass: Rgb) {
+    pub(super) fn side_window(&self, b: &mut MeshBuilder, s: f32, u: [f32; 2], h: [f32; 2], glass: Rgb) {
         let long = self.side(s, 1.0, 0.5).z - self.side(s, 0.0, 0.5).z;
         let (e, k) = (0.018 / long, 0.018 / (self.y[1] - self.y[0]));
         let out = v3(s, 0.0, 0.0);
@@ -88,7 +88,7 @@ impl Top {
     }
 
     /// Windshield (`s` = 1) or rear window (-1).
-    fn end_window(&self, b: &mut MeshBuilder, s: f32, x: f32, h: [f32; 2], glass: Rgb) {
+    pub(super) fn end_window(&self, b: &mut MeshBuilder, s: f32, x: f32, h: [f32; 2], glass: Rgb) {
         let up = v3(0.0, 0.3, s).normalize();
         sheet(b, [6, 2], SEAL, up, |u, v| self.end(s, mix([-x - 0.02, x + 0.02], u), mix([h[0] - 0.03, h[1] + 0.03], v)) + up * 0.006);
         sheet(b, [6, 2], glass, up, |u, v| self.end(s, mix([-x, x], u), mix(h, v)) + up * 0.011);
@@ -96,7 +96,7 @@ impl Top {
 }
 
 /// Grid of quads over a surface.
-fn sheet(b: &mut MeshBuilder, n: [usize; 2], col: Rgb, out: Vec3, at: impl Fn(f32, f32) -> Vec3) {
+pub(super) fn sheet(b: &mut MeshBuilder, n: [usize; 2], col: Rgb, out: Vec3, at: impl Fn(f32, f32) -> Vec3) {
     let p = |i: usize, k: usize| at(i as f32 / n[0] as f32, k as f32 / n[1] as f32);
     for i in 0..n[0] {
         for k in 0..n[1] {
@@ -106,13 +106,13 @@ fn sheet(b: &mut MeshBuilder, n: [usize; 2], col: Rgb, out: Vec3, at: impl Fn(f3
 }
 
 /// Thin panel on a side: middle and size along Z and Y.
-fn decal(b: &mut MeshBuilder, x: f32, z: f32, y: f32, long: f32, tall: f32, col: Rgb) {
+pub(super) fn decal(b: &mut MeshBuilder, x: f32, z: f32, y: f32, long: f32, tall: f32, col: Rgb) {
     let (l, h) = (long * 0.5, tall * 0.5);
     b.quad([v3(x, y - h, z - l), v3(x, y - h, z + l), v3(x, y + h, z + l), v3(x, y + h, z - l)], col, v3(x, 0.0, 0.0));
 }
 
 /// Raised lips around the wheel arches.
-fn lips(b: &mut MeshBuilder, shell: &Shell, col: Rgb) {
+pub(super) fn lips(b: &mut MeshBuilder, shell: &Shell, col: Rgb) {
     for a in shell.arches {
         let from = ((shell.sill - a.y) / a.z).asin();
         for s in [-1.0f32, 1.0] {
@@ -132,14 +132,14 @@ fn lips(b: &mut MeshBuilder, shell: &Shell, col: Rgb) {
 }
 
 /// Vertical shut line on both sides.
-fn gap(b: &mut MeshBuilder, shell: &Shell, z: f32, y: [f32; 2]) {
+pub(super) fn gap(b: &mut MeshBuilder, shell: &Shell, z: f32, y: [f32; 2]) {
     for s in [-1.0f32, 1.0] {
         decal(b, s * (shell.at(z).0 + 0.003), z, (y[0] + y[1]) * 0.5, 0.012, y[1] - y[0], SEAL);
     }
 }
 
 /// Lamp with its housing: `out` is where it looks along Z.
-fn lamp(b: &mut MeshBuilder, c: Vec3, size: Vec3, out: f32, col: Rgb) {
+pub(super) fn lamp(b: &mut MeshBuilder, c: Vec3, size: Vec3, out: f32, col: Rgb) {
     b.mat(MAT_PLAIN);
     b.rbox(c - Vec3::Z * out * 0.012, size + v3(0.05, 0.05, 0.02), 0.012, TRIM);
     b.mat(MAT_GLOW);
@@ -147,7 +147,7 @@ fn lamp(b: &mut MeshBuilder, c: Vec3, size: Vec3, out: f32, col: Rgb) {
     b.mat(MAT_PAINT);
 }
 
-fn mirror(b: &mut MeshBuilder, from: Vec3, to: Vec3, size: Vec3, col: Rgb) {
+pub(super) fn mirror(b: &mut MeshBuilder, from: Vec3, to: Vec3, size: Vec3, col: Rgb) {
     b.mat(MAT_PLAIN);
     b.cyl(from, to, 0.016, 0.016, 6, TRIM);
     b.rbox(to, size, 0.025, col);
@@ -156,7 +156,7 @@ fn mirror(b: &mut MeshBuilder, from: Vec3, to: Vec3, size: Vec3, col: Rgb) {
 }
 
 /// Pair of wipers on a windshield.
-fn wipers(b: &mut MeshBuilder, top: &Top) {
+pub(super) fn wipers(b: &mut MeshBuilder, top: &Top) {
     b.mat(MAT_PLAIN);
     let out = v3(0.0, 0.012, 0.018);
     for x in [-0.62f32, 0.10] {

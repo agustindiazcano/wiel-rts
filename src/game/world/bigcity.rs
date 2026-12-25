@@ -658,6 +658,11 @@ const fn car(mesh: MeshId) -> Kind {
     kind(mesh, 1.10, Some(v(CAR.x * 1.10, CAR.y * 1.10, CAR.z * 1.10)), true, 3.6, 125.0)
 }
 
+/// The rest of the cars, with their own size.
+const fn sized(mesh: MeshId, size: Vec3) -> Kind {
+    kind(mesh, 1.10, Some(v(size.x * 1.10, size.y * 1.10, size.z * 1.10)), true, 3.6, 125.0)
+}
+
 const fn bike(mesh: MeshId) -> Kind {
     kind(mesh, 1.0, Some(v(0.8, 1.1, 2.1)), false, 1.4, 90.0)
 }
@@ -689,7 +694,10 @@ fn any_car(r: &mut StdRng) -> (Kind, [f32; 4]) {
     let paint = [c(0.62, 0.08, 0.05), c(0.13, 0.24, 0.22), c(0.52, 0.53, 0.52), c(0.07, 0.10, 0.26), c(0.68, 0.68, 0.66), c(0.36, 0.29, 0.20), c(0.05, 0.05, 0.055), c(0.20, 0.34, 0.52)];
     let paint = paint[r.gen_range(0..paint.len())];
     match r.gen_range(0..10) {
-        0..=5 => (car(MeshId::Saloon), paint),
+        0..=2 => (car(MeshId::Saloon), paint),
+        3 => (sized(MeshId::Hatchback, v(1.80, 1.46, 4.2)), paint),
+        4 => (sized(MeshId::Suv, v(1.96, 1.76, 4.9)), paint),
+        5 => (sized(MeshId::PanelVan, v(1.97, 2.06, 5.3)), WHITE),
         6..=7 => (car(MeshId::Cab), WHITE),
         _ => (car(MeshId::Pickup), paint),
     }

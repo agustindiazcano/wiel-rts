@@ -208,7 +208,7 @@ const fn kind(name: &'static str, label: &'static str, what: What) -> Kind {
     Kind { name, label, what }
 }
 
-pub const KINDS: [Kind; 43] = [
+pub const KINDS: [Kind; 44] = [
     kind("start", "YOU START", What::Start),
     kind("rifleman", "RIFLEMAN", What::Squad(Role::Rifleman)),
     kind("smg", "SMG", What::Squad(Role::Smg)),
@@ -222,6 +222,7 @@ pub const KINDS: [Kind; 43] = [
     kind("rover", "ROVER", What::Ride(VehicleKind::Rover)),
     kind("apc", "APC", What::Ride(VehicleKind::Apc)),
     kind("tank", "BATTLE TANK", What::Ride(VehicleKind::Tank)),
+    kind("medium_tank", "MEDIUM TANK", What::Ride(VehicleKind::MediumTank)),
     kind("shambler", "INFECTED", What::Foe(ZombieKind::Shambler)),
     kind("runner", "RUNNER", What::Foe(ZombieKind::Runner)),
     kind("brute", "BRUTE", What::Foe(ZombieKind::Brute)),

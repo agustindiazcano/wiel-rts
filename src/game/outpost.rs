@@ -191,13 +191,13 @@ impl Game {
     pub(super) fn fire_turrets(&mut self, dt: f32) {
         self.vehicles.guns(dt, &self.zombies, &self.world, &self.allies, self.player.world_pos(), &mut self.ally_shots_buf);
         for i in 0..self.vehicles.shells.len() {
-            let (muzzle, hit) = self.vehicles.shells[i];
+            let crate::game::vehicles::Shell { from: muzzle, to: hit, blast } = self.vehicles.shells[i];
             let d = (hit - muzzle).normalize_or(Vec3::Z);
             self.effects.spawn_muzzle_flash(muzzle, Vec2::new(d.x, d.z).normalize_or(Vec2::Y));
             self.effects.spawn_tracer(muzzle, hit, true);
             self.sound.play(Sfx::Boom, muzzle);
             self.ordnance.explosion(hit, 0.6);
-            self.detonate(hit, 4.2, 260.0);
+            self.detonate(hit, blast.0, blast.1);
         }
         self.vehicles.shells.clear();
     }

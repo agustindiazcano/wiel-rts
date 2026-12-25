@@ -24,6 +24,9 @@ pub const MOTORCYCLE: Spec = Spec {
     name: "MOTORCYCLE", speed: 40.0, back: 2.0, turn: 0.70, agility: 11.0, room: 2.6,
     body: (0.36, -1.05, 1.05), pick: (0.6, 1.3), seats: &PILLION, helm: Vec3::new(0.0, 0.80, -0.14), ride: Ride::Sitting, ..WHEELS
 };
+pub const HATCHBACK: Spec = Spec { name: "HATCHBACK", speed: 29.0, agility: 7.0, room: 4.0, body: (0.99, -2.3, 2.3), pick: (0.82, 2.3), helm: Vec3::new(0.35, 1.66, 0.45), ..WHEELS };
+pub const SUV: Spec = Spec { name: "SUV", speed: 30.0, agility: 6.8, body: (1.08, -2.68, 2.68), pick: (1.0, 2.6), helm: Vec3::new(0.38, 1.98, 0.65), ..WHEELS };
+pub const PANEL_VAN: Spec = Spec { name: "VAN", speed: 26.0, agility: 5.2, room: 5.0, body: (1.09, -2.9, 2.9), pick: (1.18, 2.9), seats: &VAN_SEATS, helm: Vec3::new(0.40, 2.05, 1.45), ..WHEELS };
 pub const VAN: Spec = Spec { name: "AMBULANCE", speed: 27.0, agility: 5.5, room: 5.2, body: (1.22, -3.4, 3.4), pick: (1.5, 3.2), seats: &VAN_SEATS, helm: Vec3::new(0.4, 2.15, 2.3), ..WHEELS };
 pub const HUMVEE: Spec = Spec { name: "HUMVEE", speed: 26.0, agility: 6.0, body: (1.24, -2.64, 2.64), pick: (1.1, 2.7), helm: Vec3::new(0.45, 1.95, 1.0), ..WHEELS };
 pub const TRUCK: Spec = Spec { name: "TRUCK", speed: 21.0, back: 5.0, turn: 0.55, agility: 3.2, room: 6.6, body: (1.33, -4.15, 4.15), pick: (1.7, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.75, 3.6), ..WHEELS };
@@ -36,6 +39,7 @@ pub const EARTHMOVER: Spec = Spec { name: "BULLDOZER", speed: 10.0, back: 5.5, t
 pub const ROVER: Spec = Spec { name: "ROVER", speed: 29.0, agility: 7.0, body: (1.48, -2.5, 2.45), pick: (1.25, 2.8), helm: Vec3::new(0.4, 2.1, 0.6), ..WHEELS };
 pub const APC: Spec = Spec { name: "ARMORED APC", speed: 21.0, back: 7.0, turn: 0.60, agility: 4.2, room: 6.6, body: (1.56, -4.0, 3.95), pick: (1.4, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.0, 2.45, 2.6), ..WHEELS };
 pub const TANK: Spec = Spec { name: "BATTLE TANK", speed: 17.0, back: 7.0, turn: 0.60, agility: 3.2, room: 7.0, body: (1.84, -3.8, 3.8), pick: (1.25, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.0, 2.75, -0.4), ..WHEELS };
+pub const MEDIUM_TANK: Spec = Spec { name: "MEDIUM TANK", speed: 12.0, back: 4.0, turn: 0.60, agility: 2.8, room: 6.0, body: (1.32, -2.95, 2.95), pick: (1.35, 3.3), seats: &TRUCK_SEATS, helm: Vec3::new(-0.36, 2.95, -0.05), ..WHEELS };
 
 /// Fuel burnt per second at full throttle, as a part of the tank: ten minutes. Jerry cans fill it.
 pub(super) const BURN: f32 = 1.0 / 600.0;
@@ -48,6 +52,9 @@ impl VehicleKind {
         Some(match mesh {
             MeshId::Motorcycle | MeshId::MotorcycleBlack => Self::Motorcycle,
             MeshId::Sedan | MeshId::Taxi | MeshId::Saloon | MeshId::Cab | MeshId::Pickup | MeshId::PoliceCruiser | MeshId::PatrolCar => Self::Car,
+            MeshId::Hatchback => Self::Hatchback,
+            MeshId::Suv => Self::Suv,
+            MeshId::PanelVan => Self::PanelVan,
             MeshId::Ambulance => Self::Van,
             MeshId::Humvee => Self::Humvee,
             MeshId::CargoTruck | MeshId::BoxTruck => Self::Truck,
@@ -56,6 +63,7 @@ impl VehicleKind {
             MeshId::Rover => Self::Rover,
             MeshId::Apc => Self::Apc,
             MeshId::Tank => Self::Tank,
+            MeshId::MediumTank => Self::MediumTank,
             MeshId::Bus | MeshId::FireTruck => Self::Bus,
             MeshId::Bulldozer => Self::Dozer,
             _ => return None,
@@ -79,14 +87,18 @@ impl VehicleKind {
 
 /// Height of a car along its length: trunk, roof and hood. None for what is as flat as its box.
 pub fn profile(mesh: MeshId, scale: f32, z: f32) -> Option<f32> {
-    let [back, rear, front, base] = match mesh {
-        MeshId::Pickup => [-0.42f32, -0.28, 0.50, 1.22],
-        MeshId::Saloon | MeshId::Cab | MeshId::PoliceCruiser | MeshId::PatrolCar | MeshId::Sedan | MeshId::Taxi => [-1.95, -1.15, 0.42, 1.28],
+    // Where the cabin starts and ends, below and above; height of the hood, and of the roof over it
+    let ([back, rear, front, base], low, rise) = match mesh {
+        MeshId::Hatchback => ([-1.95f32, -1.62, 0.22, 1.05], 0.97, 0.48),
+        MeshId::Suv => ([-2.30, -2.04, 0.42, 1.18], 1.11, 0.63),
+        MeshId::PanelVan => ([-2.60, -2.50, 1.10, 2.02], 1.10, 0.94),
+        MeshId::Pickup => ([-0.42, -0.28, 0.50, 1.22], 0.99, 0.53),
+        MeshId::Saloon | MeshId::Cab | MeshId::PoliceCruiser | MeshId::PatrolCar | MeshId::Sedan | MeshId::Taxi => ([-1.95, -1.15, 0.42, 1.28], 0.99, 0.53),
         _ => return None,
     };
     let z = z / scale;
     let up = ((z - back) / (rear - back)).min((base - z) / (base - front)).clamp(0.0, 1.0);
-    Some((0.99 + 0.53 * up) * scale)
+    Some((low + rise * up) * scale)
 }
 
 /// Something with wheels that stands in the street, ready to be driven.
@@ -110,12 +122,16 @@ fn tail_lamps(mesh: MeshId) -> (Vec3, Vec3) {
     match mesh {
         MeshId::Motorcycle | MeshId::MotorcycleBlack => (Vec3::new(0.0, 0.76, -0.86), Vec3::new(0.12, 0.055, 0.02)),
         MeshId::Sedan | MeshId::Taxi => (Vec3::new(0.70, 0.76, -2.28), Vec3::new(0.32, 0.12, 0.02)),
+        MeshId::Hatchback => (Vec3::new(0.655, 0.80, -2.065), Vec3::new(0.17, 0.27, 0.02)),
+        MeshId::Suv => (Vec3::new(0.75, 0.90, -2.395), Vec3::new(0.14, 0.36, 0.02)),
+        MeshId::PanelVan => (Vec3::new(0.84, 1.02, -2.615), Vec3::new(0.12, 0.40, 0.02)),
         MeshId::Ambulance => (Vec3::new(0.92, 0.75, -3.02), Vec3::new(0.20, 0.32, 0.02)),
         MeshId::Humvee => (Vec3::new(0.80, 0.80, -2.24), Vec3::new(0.19, 0.11, 0.02)),
         MeshId::Dozer => (Vec3::new(0.95, 1.50, -2.70), Vec3::new(0.20, 0.12, 0.02)),
         MeshId::Rover => (Vec3::new(0.62, 1.12, -2.50), Vec3::new(0.24, 0.10, 0.02)),
         MeshId::Apc => (Vec3::new(1.02, 1.90, -3.98), Vec3::new(0.20, 0.14, 0.02)),
         MeshId::Tank => (Vec3::new(0.95, 1.22, -3.83), Vec3::new(0.19, 0.11, 0.02)),
+        MeshId::MediumTank => (Vec3::new(0.98, 1.46, -2.83), Vec3::new(0.15, 0.09, 0.02)),
         MeshId::CargoTruck => (Vec3::new(1.00, 1.38, -3.92), Vec3::new(0.26, 0.14, 0.03)),
         MeshId::SchoolBus => (Vec3::new(0.98, 1.05, -4.84), Vec3::new(0.24, 0.24, 0.02)),
         MeshId::BoxTruck => (Vec3::new(0.92, 0.84, -3.92), Vec3::new(0.24, 0.24, 0.02)),
@@ -224,6 +240,9 @@ impl Vehicle {
         }
         self.vel = Vec3::new(ahead.x, 0.0, ahead.y) * along;
         self.spin = chassis::rolled(self.look.0, self.look.1, self.spin, far);
+        // In a turn the track of the inner side runs less
+        let apart = half * 0.8 * turn * dt;
+        self.belts = [self.belts[0] + far + apart, self.belts[1] + far - apart];
 
         let ground = |z: f32| terrain_height(at.x + ahead.x * z, at.y + ahead.y * z);
         let (rear, nose) = (ground(back * 0.6), ground(front * 0.6));
@@ -308,6 +327,14 @@ impl Vehicle {
         None
     }
 
+    /// Another vehicle is right behind, where this one would back off to.
+    fn behind(&self, world: &World, me: usize) -> bool {
+        let (half, back, _) = self.spec().body;
+        let ahead = Vec2::new(self.yaw.sin(), self.yaw.cos());
+        let tail = self.xz() + ahead * (back + half - 0.9);
+        world.hulls.iter().any(|h| h.owner != Owner::Vehicle(me) && (h.xz() - self.xz()).dot(ahead) < 0.0 && h.gap(tail) < half)
+    }
+
     /// Controls to follow `heading`, the way that the paths give to the goal. It always travels nose
     /// first: to turn around it drives in a circle, and backs up a few meters only when something is
     /// in the way or the goal is too close to turn toward it.
@@ -325,6 +352,11 @@ impl Vehicle {
         // With the goal behind, either side is as good: it keeps the one it began with.
         if off.abs() < 2.4 || self.side == 0.0 {
             self.side = 1f32.copysign(off);
+        }
+        if self.stuck < 0.0 && self.behind(world, me) {
+            // Somebody came close behind: it goes no further back
+            self.stuck = 0.0;
+            return Controls { lift: 1.0, ..Default::default() };
         }
         if self.stuck < 0.0 {
             // Backing off with the nose toward the way out
@@ -382,10 +414,14 @@ impl Vehicle {
 
     pub fn render_wheels(&self, renderer: &mut Renderer) {
         let (mesh, scale, tint) = self.look;
-        let mesh = if mesh == MeshId::Tank { MeshId::TankHull } else { mesh };
+        let mesh = match mesh {
+            MeshId::Tank => MeshId::TankHull,
+            MeshId::MediumTank => MeshId::MediumHull,
+            _ => mesh,
+        };
         let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), self.rotation(), self.pos);
         let (height, _) = self.spec().pick;
-        let motion = Motion { roll: self.spin, steer: self.steer };
+        let motion = Motion { roll: self.spin, steer: self.steer, belts: self.belts };
         chassis::draw(renderer, mesh, &m, tint, self.pos + Vec3::Y * height, self.spec().body.2 + 1.3, motion, false);
         if !self.braking {
             return;
@@ -590,6 +626,60 @@ mod tests {
         assert!(cars.shells.is_empty());
     }
 
+    /// The gun goes down to who is lower, and leaves alone what is over all that it can reach.
+    #[test]
+    fn the_gun_of_a_tank_goes_up_and_down() {
+        use crate::game::zombie::{ZombieKind, ZombieManager};
+        set_ground_profile(GroundProfile::Lab);
+        let world = World::generate(MapId::PhysicsLab);
+        let allies = AllyManager::new();
+        for mesh in [MeshId::Tank, MeshId::MediumTank] {
+            let (mut cars, mut foes, mut out) = (Vehicles::default(), ZombieManager::new(), Vec::new());
+            let at = Vec2::new(0.0, -30.0);
+            cars.leave(mesh, at, 0.0);
+            cars.driving = Some(0);
+            let run = |cars: &mut Vehicles, foes: &mut ZombieManager, out: &mut Vec<_>| {
+                foes.rebuild_grid();
+                for _ in 0..(5.0 / DT) as usize {
+                    cars.guns(DT, foes, &world, &allies, Vec3::new(at.x, 0.0, at.y), out);
+                }
+            };
+            foes.add(at + Vec2::new(0.0, 16.0), Vec2::NEG_Y, ZombieKind::Brute);
+            run(&mut cars, &mut foes, &mut out);
+            let low = cars.list[0].lift;
+            assert!(low < -0.01 && !out.is_empty() && !cars.shells.is_empty(), "{mesh:?} aims at {low}");
+            // The bullets come out along the gun
+            let mount = cars.list[0].kind.mount().unwrap();
+            assert!((out.last().unwrap().dir.y.asin() - low).abs() < 0.03, "{mesh:?}");
+            foes.lift[0] = 4.0;
+            run(&mut cars, &mut foes, &mut out);
+            assert!(cars.list[0].lift > 0.1, "{mesh:?} aims at {}", cars.list[0].lift);
+            // Too high: it goes back to rest and does not fire
+            foes.lift[0] = 14.0;
+            out.clear();
+            run(&mut cars, &mut foes, &mut out);
+            assert!(out.is_empty() && cars.list[0].lift.abs() < 1e-3 && mount.hinge.y > 1.5, "{mesh:?}");
+        }
+    }
+
+    /// Turning, the track of the outer side runs more; straight, both run the same.
+    #[test]
+    fn the_tracks_run_with_the_tank() {
+        set_ground_profile(GroundProfile::Lab);
+        let world = World::generate(MapId::PhysicsLab);
+        let mut cars = Vehicles::default();
+        let v = put(&mut cars, MeshId::Tank, Vec2::new(0.0, -34.0), 0.0);
+        let car = &mut cars.list[v];
+        let start = car.xz();
+        (0..90).for_each(|_| car.roll_on(DT, Some(Controls { forward: 1.0, ..Default::default() }), &world));
+        let far = car.xz().distance(start);
+        assert!(far > 1.0 && (car.belts[0] - far).abs() < 0.05 && car.belts[0] == car.belts[1], "{:?} in {far} m", car.belts);
+        let was = car.belts;
+        (0..90).for_each(|_| car.roll_on(DT, Some(Controls { forward: 1.0, turn: 1.0, ..Default::default() }), &world));
+        // To the left, which is the second one
+        assert!(car.belts[0] - was[0] > car.belts[1] - was[1] + 0.2, "{:?}", car.belts);
+    }
+
     fn city() -> (World, Vehicles, AllyManager, Effects) {
         set_ground_profile(GroundProfile::BigCity);
         (World::generate(MapId::BigCity), Vehicles::default(), AllyManager::new(), Effects::new())
@@ -609,7 +699,7 @@ mod tests {
         world.props.clear();
         world.index_colliders();
         let (mut squad, mut fx) = (AllyManager::new(), Effects::new());
-        for mesh in [MeshId::Motorcycle, MeshId::Saloon, MeshId::Ambulance, MeshId::Humvee, MeshId::CargoTruck, MeshId::Bus] {
+        for mesh in [MeshId::Motorcycle, MeshId::Saloon, MeshId::Hatchback, MeshId::Suv, MeshId::PanelVan, MeshId::Ambulance, MeshId::Humvee, MeshId::CargoTruck, MeshId::Bus] {
             let mut cars = Vehicles::default();
             let v = put(&mut cars, mesh, Vec2::ZERO, 0.0);
             cars.driving = Some(v);
@@ -684,11 +774,12 @@ mod tests {
     #[test]
     fn an_ordered_car_makes_its_way_through_the_traffic() {
         // Each one in its own city, all at once
-        let trip = |k: usize, mesh: MeshId| {
+        let trip = |k: usize, mesh: MeshId, seed: u64| {
             let (mut world, mut cars, mut squad, mut fx) = city();
             let mut nav = crate::game::nav::Nav::new(&world);
             let mut traffic = crate::game::traffic::Traffic::default();
             traffic.reset(true);
+            traffic.reseed(seed);
             put(&mut cars, mesh, Vec2::new(34.7, 80.0), PI);
             let goal = [Vec2::new(226.0, -130.0), Vec2::new(-160.0, -100.0), Vec2::new(226.0, 170.0), Vec2::new(-98.0, 130.0)][k];
             cars.send(0, goal, &world);
@@ -715,12 +806,15 @@ mod tests {
             (hits, (end.distance(goal) > 12.0) as u32)
         };
         let fleet = [MeshId::Saloon, MeshId::Motorcycle, MeshId::Humvee, MeshId::CargoTruck];
-        let (total, late) = std::thread::scope(|s| {
-            let runs: Vec<_> = fleet.into_iter().enumerate().map(|(k, mesh)| s.spawn(move || trip(k, mesh))).collect();
+        // One traffic says little: from one to another the bumps go from 0 to 10, with 4 on average.
+        const ROUNDS: u64 = 3;
+        let (total, late) = (0..ROUNDS).map(|seed| std::thread::scope(|s| {
+            let trip = &trip;
+            let runs: Vec<_> = fleet.into_iter().enumerate().map(|(k, mesh)| s.spawn(move || trip(k, mesh, seed))).collect();
             runs.into_iter().map(|r| r.join().unwrap()).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
-        });
+        })).fold((0, 0), |a: (u32, u32), b| (a.0 + b.0, a.1 + b.1));
         assert_eq!(late, 0);
-        assert!(total <= 4, "{total} bumps");
+        assert!(total <= 4 * ROUNDS as u32, "{total} bumps");
     }
 
     /// Sends it and returns where it ended and the longest stretch it covered in reverse.

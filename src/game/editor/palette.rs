@@ -25,7 +25,7 @@ const CAR_SIZE: Vec3 = v(2.26, 1.83, 5.49);
 const STREET: Vec3 = v(1.10, 1.10, 1.10);
 const STREET_SIZE: Vec3 = v(2.145, 1.705, 5.83);
 
-const PAGES: [(&str, &[Kit]); 7] = [
+const PAGES: [(&str, &[Kit]); 9] = [
     ("COVER", &[
         solid("sandbag", "SANDBAGS", MeshId::Sandbag, Vec3::ONE, WHITE, v(2.3, 1.0, 0.82), false),
         solid("crate", "CRATE", MeshId::Crate, Vec3::ONE, [0.80, 0.84, 0.66, 1.0], v(1.4, 1.2, 1.4), true),
@@ -61,6 +61,11 @@ const PAGES: [(&str, &[Kit]); 7] = [
         solid("truck", "BURNT TRUCK", MeshId::Truck, Vec3::ONE, WHITE, v(2.3, 2.8, 6.0), true),
         solid("tank_wreck", "TANK WRECK", MeshId::TankWreck, Vec3::ONE, [0.85, 0.85, 0.82, 1.0], v(3.6, 2.2, 7.0), true),
     ]),
+    ("CARS", &[
+        solid("hatchback", "HATCHBACK", MeshId::Hatchback, STREET, [0.52, 0.53, 0.52, 1.0], v(1.98, 1.60, 4.62), true),
+        solid("suv", "SUV", MeshId::Suv, STREET, [0.07, 0.10, 0.26, 1.0], v(2.16, 1.94, 5.40), true),
+        solid("van", "VAN", MeshId::PanelVan, STREET, WHITE, v(2.17, 2.27, 5.83), true),
+    ]),
     ("STREET", &[
         solid("cruiser", "CRUISER", MeshId::PoliceCruiser, STREET, WHITE, STREET_SIZE, true),
         solid("cab", "CAB", MeshId::Cab, STREET, WHITE, STREET_SIZE, true),
@@ -73,13 +78,16 @@ const PAGES: [(&str, &[Kit]); 7] = [
     ]),
     ("ARMY", &[
         solid("humvee", "HUMVEE", MeshId::Humvee, STREET, WHITE, v(2.48, 2.2, 5.28), true),
-        solid("tank", "BATTLE TANK", MeshId::Tank, Vec3::ONE, WHITE, v(3.7, 2.4, 7.6), true),
         solid("cargo_truck", "CARGO TRUCK", MeshId::CargoTruck, v(1.05, 1.05, 1.05), WHITE, v(2.62, 3.25, 8.3), true),
         solid("med_container", "MED UNIT", MeshId::MedContainer, Vec3::ONE, WHITE, v(6.1, 2.6, 2.44), true),
         solid("comm_shelter", "COMMS", MeshId::CommShelter, Vec3::ONE, WHITE, v(2.5, 3.0, 5.2), true),
         tall(solid("guard_tower", "GUARD TOWER", MeshId::GuardTower, Vec3::ONE, WHITE, v(3.6, 6.0, 3.6), true), 3.0, 5.0),
         solid("ammo_stack", "AMMO", MeshId::AmmoStack, Vec3::ONE, WHITE, v(2.4, 1.3, 1.5), false),
         solid("tripod_gun", "HEAVY GUN", MeshId::TripodGun, Vec3::ONE, WHITE, v(1.5, 1.2, 0.9), false),
+    ]),
+    ("ARMOR", &[
+        solid("tank", "BATTLE TANK", MeshId::Tank, Vec3::ONE, WHITE, v(3.7, 2.4, 7.6), true),
+        solid("medium_tank", "MEDIUM TANK", MeshId::MediumTank, Vec3::ONE, WHITE, v(2.7, 2.6, 5.9), true),
     ]),
     ("DEFENSE", &[
         solid("bag_wall", "BAG WALL", MeshId::BagWall, Vec3::ONE, WHITE, v(3.2, 1.35, 1.0), false),

@@ -2086,7 +2086,7 @@ impl Game {
         self.player.mount(kind == VehicleKind::Motorcycle);
         self.camera.distance = match kind {
             VehicleKind::Motorcycle => 6.5,
-            VehicleKind::Truck | VehicleKind::Bus | VehicleKind::SchoolBus | VehicleKind::Tank => 15.0,
+            VehicleKind::Truck | VehicleKind::Bus | VehicleKind::SchoolBus | VehicleKind::Tank | VehicleKind::MediumTank => 15.0,
             VehicleKind::Dozer => 11.0,
             _ if kind.rolls() => 9.5,
             _ => self.camera.distance.max(30.0),
