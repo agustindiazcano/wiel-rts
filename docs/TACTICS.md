@@ -43,7 +43,7 @@ Range in daylight of somebody standing still in the open is 85% of the first col
 | Shambler / Runner / Brute | 15 / 18 / 12 m | 95° / 100° / 85° | 50 / 60 / 40% | 5 to 6 s |
 | Xenomorphs | 23 m | 140° | 85% | 8 s |
 
-The other creatures are in `senses::hostile`.
+The other creatures are in `senses::hostile`. The player can regulate all of this, and a corner of the eye, sneak attacks, a stalker and an infection came later: see [ENEMIES.md](ENEMIES.md).
 
 - **Showing less**: crouched -30%, prone -60%, dark map up to -45%. Moving fast shows more. The flashlight at night and the flash of a shot give you away.
 - **Noise**: steps reach up to about 17 m running, and much less crouched. Shots go from 34 m (pistol) to 76 m (sniper rifle), and an explosion reaches 95 m. Hearing is the share of that distance at which a unit hears it.
@@ -79,7 +79,6 @@ The split between a coordinator and individual goals follows the AI of F.E.A.R.:
 There is **no planner** (GOAP) here: with a list of goals this short, a fixed order gives the same result and costs less.
 
 ## Limits
-- Hearing ignores walls.
 - Inside the buildings of TOWN soldiers do not look for cover: orders to floors and windows (`garrison`) still apply.
 - Soldiers at a fixed post (OMAHA BEACH) do not change places.
 - Nobody uses grenades on their own, and bodies left behind do not raise the alarm.

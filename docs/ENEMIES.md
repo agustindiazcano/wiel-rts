@@ -1,0 +1,85 @@
+# Enemies: regulated senses, the stalker and the infection
+
+Continues [TACTICS.md](TACTICS.md), which has the table of senses and the rules of stealth. Everything here is in `Esc` → `ENEMIES` and in the console.
+
+## What was wrong with the vision
+Review of the perception that came with stealth, and what changed:
+
+| Found | Now |
+|---|---|
+| The angle of view had a hard edge: at 48° an infected saw at full range, at 49° nothing | Corner of the eye: 35° more on each side, at 45% of the range |
+| Hills did not hide anybody, only walls did | `World::seen` stops at the ground too |
+| A noise crossed walls without loss | Behind a wall it reaches half as far (`MUFFLED`) |
+| Burning somebody, or hitting them up close, did not warn them | Any wound tells them where it came from |
+| The ranges were constants in the code | Five dials, from 25% to 200% |
+| In the command view the player shot on their own and gave the squad away | They hold their fire, like the squad |
+
+Outside stealth the hostiles still know where everybody is, so the dials do nothing there, except to the stalker. That keeps the difficulty of the waves.
+
+## Dials (`senses.rs`, `Tuning`)
+Sight range, angle of view, hearing (down to 0%, deaf), memory and reaction speed. They multiply the table of each unit, so a sniper goes on seeing farther than an infected. The squad keeps its own eyes. The cones on the ground show the regulated values. They last until the game closes.
+
+## Stealth
+- The eye over the `STEALTH` bar opens with the highest suspicion within 70 m.
+- **Sneak attack**: a hit on somebody below the suspicion threshold does double damage with a bullet and triple up close.
+
+## The stalker (`stalker.rs`), off by default
+One creature with 1500 HP that hunts by its senses alone, in stealth or not. Two parts:
+
+- **Director**. Knows where the player is and measures the *menace*: it rises with the creature closer than 24 m and while it chases, and falls otherwise. At the top the creature leaves, unless it sees somebody. Below 25%, and after a pause, it comes back.
+- **Creature**. Sees 26 m, 130°, hears more than anybody and searches for 18 s. While it notices nothing it goes to a place the director picks.
+
+The director never gives the place of the player: only a point between 40% and 100% of a radius that closes from 30 to 13 m while nobody is found. A test checks it.
+
+Fire drives it off for 26 s, and each time for 38% less, down to 5 s. Losing 35% of its health in a visit also makes it leave, and it heals while it is away. It can be killed, and does not come back until the battle restarts. The waves do not count it. It does not appear on OMAHA BEACH, in the labs, in space or during cinematics.
+
+## The infection (`infection.rs`), on by default
+A bite of an infected leaves a load `v`, the share of the body it has taken: 0.005 per point of damage. From there it grows with what is infected and with what is left to infect:
+
+    dv/dt = 0.045 v (1 - v)        below v = 0.01 the body wins and it recedes
+
+There are no separate rules for several bites or for deep ones: they start farther along the same curve.
+
+| Case | Load | Fever (0.40) | Turns (0.95) |
+|---|---|---|---|
+| One bite of a Runner (8.5) | 0.043 | 60 s | 135 s |
+| One bite of a Shambler (11) | 0.055 | 54 s | 129 s |
+| One bite of a Brute (22) | 0.110 | 37 s | 112 s |
+| Three bites of a Shambler | 0.165 | 27 s | 101 s |
+
+- **Fever** takes up to 35% of the speed.
+- **Treatment**: a medkit leaves 4% of the load, a bandage 60%. Below a load of 0.25 a medkit cures; later it only buys time. Medics and the infirmary lower it by 40% per second.
+- **Turning**: soldiers get up as Runners 6 s after falling, and leave their backpack. Civilians of LV-2, workers and pedestrians killed by an infected get up as Shamblers. They count for the wave. The player dies.
+- Xenomorphs, beasts, machines and soldiers do not infect.
+
+## Where it comes from
+The pages themselves could not be opened from the machine where this was written: only what a search engine quotes from them. Check them before relying on a detail.
+
+- *Alien: Isolation*: a director that follows the player and the alien, a menace gauge that sends the alien away at its peak, and an alien with its own senses and several kinds of vision. Tommy Thompson, [The Perfect Organism](https://www.gamedeveloper.com/design/the-perfect-organism-the-ai-of-alien-isolation) and [Revisiting the AI of Alien: Isolation](https://www.gamedeveloper.com/design/revisiting-the-ai-of-alien-isolation).
+- *Skyrim*: detection adds sound, sight and skill, each reduced by distance, and sound is worth 0.3 without a line of sight. [Detection](https://ck.uesp.net/wiki/Detection) and [Sneak](https://en.uesp.net/wiki/Skyrim:Sneak), UESP.
+
+Taken from them: the split between director and creature, the menace, vision by zones, muffled sound and the eye. Our own: every number, the fear of fire that wears out as a formula, and the infection. Left out: vents, a behavior tree (a fixed order of priorities is enough for one creature) and a sneak skill, because the game has no character skills.
+
+## Limits
+- Light is one value per map: standing under a lamp does not show more.
+- A soldier that turns looks like any infected, without its uniform.
+- Soldiers on board of a vehicle turn when they get off.
+- The numbers were chosen by calculation and tests, not by playing.
+
+## Try it
+```sh
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/sneak_tour.txt
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/stalker_tour.txt
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/infection_tour.txt
+```
+Console: `senses info|reset`, `senses sight|angle|hearing|memory|reaction PERCENT`, `stalker on|off|info`, `infection on|off|info` and `infect PERCENT [ALLY]`.
+
+## Cost
+Simulation per frame (`cpu_update_ms`), median of three alternating runs of 4 s, `iter` profile, on a cloud machine with a software GPU, with the stalker and the infection off:
+
+| | Before | After |
+|---|---|---|
+| 18 soldiers against 60 riflemen | 0.240 ms | 0.226 ms |
+| Stealth, 80 hostiles | 0.162 ms | 0.171 ms |
+
+The second one is about 5% more; with runs that differ by up to 14%, it is within the noise. The frame rate was not measured, since there was no real GPU.
