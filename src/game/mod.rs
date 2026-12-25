@@ -428,6 +428,7 @@ impl Game {
             MapId::Desert => crate::game::models::GroundProfile::Desert,
             MapId::Terraformation => crate::game::models::GroundProfile::Planet,
             MapId::HiveWorld => crate::game::models::GroundProfile::HiveWorld,
+            MapId::Chimera => crate::game::models::GroundProfile::Chimera,
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
         });
@@ -461,6 +462,7 @@ impl Game {
             MapId::Terraformation => 760.0,
             // Up to the big ship from the edge of the air
             MapId::HiveWorld => 3600.0,
+            MapId::Chimera => 330.0,
             MapId::Custom => 1500.0,
             _ => 220.0,
         };
@@ -3424,10 +3426,10 @@ mod editor_tests {
     use super::*;
     use crate::game::editor::palette::kit;
 
-    const ALL: [MapId; 14] = [
+    const ALL: [MapId; 15] = [
         MapId::EarthOutpost, MapId::AlienHive, MapId::NeonCity, MapId::Blackstorm, MapId::Refinery,
         MapId::Carrier, MapId::Jungle, MapId::Antarctica, MapId::Fortress, MapId::PhysicsLab, MapId::WaterLab,
-        MapId::WallStreet, MapId::Town, MapId::Normandy,
+        MapId::WallStreet, MapId::Town, MapId::Normandy, MapId::Chimera,
     ];
 
     fn press(game: &mut Game, key: KeyCode) {

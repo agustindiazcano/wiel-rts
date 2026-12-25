@@ -39,8 +39,10 @@ pub enum MapId {
     Terraformation = 16,
     /// Landing of 6 June 1944, with the Allies.
     Normandy = 17,
+    /// Colony on a planet with an organism that infects people.
+    Chimera = 19,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 19,
+    Custom = 20,
     /// A ship in orbit and, under it, a planet made from a seed.
     HiveWorld = 18,
 }
@@ -65,7 +67,8 @@ impl MapId {
             Self::Town => Self::Desert,
             Self::Desert => Self::Terraformation,
             Self::Terraformation => Self::HiveWorld,
-            Self::HiveWorld => Self::PhysicsLab,
+            Self::HiveWorld => Self::Chimera,
+            Self::Chimera => Self::PhysicsLab,
             Self::PhysicsLab => Self::WaterLab,
             Self::WaterLab | Self::Custom => Self::EarthOutpost,
         }
@@ -127,6 +130,7 @@ impl MapId {
             Self::Desert => "RED MESA",
             Self::Terraformation => "TERRAFORMATION",
             Self::HiveWorld => "HIVE WORLD",
+            Self::Chimera => "CHIMERA OUTBREAK",
             Self::Custom => "MY MAP",
         }
     }
@@ -529,7 +533,10 @@ pub enum MeshId {
     SkimmerWing = 361,
     Crawler = 362,
     HiveMound = 363,
-    COUNT = 364,
+    // CHIMERA.
+    TerrainChimera = 364,
+    ChimeraLake = 365,
+    COUNT = 366,
 }
 
 impl MeshId {

@@ -17,6 +17,7 @@ pub mod built;
 pub mod hive_world;
 pub mod open;
 mod carrier;
+pub mod chimera;
 pub mod fortress;
 mod antarctica;
 mod jungle;
@@ -210,6 +211,7 @@ impl World {
             MapId::Town => town::generate(),
             MapId::Desert | MapId::Terraformation => open::generate(map),
             MapId::HiveWorld => hive_world::generate(),
+            MapId::Chimera => chimera::generate(),
             // Bare: `World::made` has the ones with something in them.
             MapId::Custom => Self::finalize(Vec::new(), 52.0, map, [1.0; 4]),
         };
@@ -929,6 +931,7 @@ impl World {
             MapId::Normandy => crate::game::models::normandy::footing(p, margin),
             MapId::WaterLab => crate::game::models::water_lab::footing(p, margin),
             MapId::HiveWorld => hive_world::footing(p, margin),
+            MapId::Chimera => crate::game::models::chimera::footing(p, margin),
             MapId::Custom if self.made.is_some() => crate::game::models::custom::footing(p),
             _ => p,
         }
@@ -1097,6 +1100,7 @@ impl World {
             MapId::Carrier | MapId::Fortress | MapId::Normandy => MeshId::Sea,
             MapId::Antarctica => MeshId::TerrainIce,
             MapId::Jungle => MeshId::TerrainJungle,
+            MapId::Chimera => MeshId::TerrainChimera,
             MapId::PhysicsLab => MeshId::TerrainLab,
             MapId::WaterLab => MeshId::TerrainWaterLab,
             MapId::Custom => MeshId::Sea,

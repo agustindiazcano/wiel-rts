@@ -279,7 +279,7 @@ impl Game {
         let sound = &mut self.sound;
         for (l, on, gain) in [
             (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::Normandy | MapId::WaterLab | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Desert | MapId::Custom) && !scripted, if let Some((wind, _)) = made { wind } else if map == MapId::Antarctica { 0.45 } else { 0.22 }),
-            (Loop::Hive, matches!(map, MapId::AlienHive | MapId::Terraformation) || map == MapId::HiveWorld && !super::voyage::in_space(sound.listener), if map == MapId::AlienHive { 0.45 } else { 0.28 }),
+            (Loop::Hive, matches!(map, MapId::AlienHive | MapId::Terraformation | MapId::Chimera) || map == MapId::HiveWorld && !super::voyage::in_space(sound.listener), if map == MapId::AlienHive { 0.45 } else { 0.28 }),
             (Loop::City, map == MapId::NeonCity, 0.35),
             (Loop::Storm, map == MapId::Blackstorm || made.is_some(), made.map_or(0.15 + 0.30 * self.storm.storm, |m| m.1)),
         ] {
