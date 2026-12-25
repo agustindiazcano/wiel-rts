@@ -73,6 +73,7 @@ const PAGES: [(&str, &[Kit]); 7] = [
     ]),
     ("ARMY", &[
         solid("humvee", "HUMVEE", MeshId::Humvee, STREET, WHITE, v(2.48, 2.2, 5.28), true),
+        solid("tank", "BATTLE TANK", MeshId::Tank, Vec3::ONE, WHITE, v(3.7, 2.4, 7.6), true),
         solid("cargo_truck", "CARGO TRUCK", MeshId::CargoTruck, v(1.05, 1.05, 1.05), WHITE, v(2.62, 3.25, 8.3), true),
         solid("med_container", "MED UNIT", MeshId::MedContainer, Vec3::ONE, WHITE, v(6.1, 2.6, 2.44), true),
         solid("comm_shelter", "COMMS", MeshId::CommShelter, Vec3::ONE, WHITE, v(2.5, 3.0, 5.2), true),

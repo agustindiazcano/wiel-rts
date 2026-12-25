@@ -1470,6 +1470,7 @@ impl Game {
         self.drones.update(dt, self.player.world_pos(), self.player.yaw, &self.zombies, &self.world, &mut self.nav, &mut self.ally_shots_buf, &mut self.effects);
         self.assault.support(dt, &self.zombies, &self.world, &mut self.ally_shots_buf);
         self.update_outpost(dt);
+        self.fire_turrets(dt);
         for i in 0..self.drones.launched.len() {
             self.sound.play(Sfx::Dash, self.drones.launched[i]);
         }
@@ -2048,7 +2049,7 @@ impl Game {
         self.player.mount(kind == VehicleKind::Motorcycle);
         self.camera.distance = match kind {
             VehicleKind::Motorcycle => 6.5,
-            VehicleKind::Truck | VehicleKind::Bus | VehicleKind::SchoolBus => 15.0,
+            VehicleKind::Truck | VehicleKind::Bus | VehicleKind::SchoolBus | VehicleKind::Tank => 15.0,
             VehicleKind::Dozer => 11.0,
             _ if kind.rolls() => 9.5,
             _ => self.camera.distance.max(30.0),

@@ -42,8 +42,36 @@ screenshot sandbox/out/vehicles_07_back.png
 cam pose 4 4.0 -39 9 1.2 -26
 frames 5
 screenshot sandbox/out/vehicles_08_big_back.png
+editor on
+editor add tank -18 -28 0.6
+editor add tank_wreck -26 -26 0.4
+editor off
+cam pose -14 2.6 -19 -20 1.0 -28
+frames 10
+screenshot sandbox/out/vehicles_09_tank.png
+cam pose -22 3.6 -35 -20 1.2 -27
+frames 5
+screenshot sandbox/out/vehicles_10_tank_back.png
+cam pose -23.5 2.4 -19.5 -26 1.0 -26
+frames 5
+screenshot sandbox/out/vehicles_11_wreck.png
 gfx toaster
+cam pose -20 3.2 -17 -21 1.0 -27
+frames 10
+screenshot sandbox/out/vehicles_12_toaster_tank.png
 cam pose 1 3.0 -3.5 1 0.6 -13
 frames 10
 screenshot sandbox/out/vehicles_04_toaster.png
+# Driving the tank: its turret fires on its own
+gfx photoreal
+tp -16 -22
+cam free
+drive
+frames 5
+soldiers 4 34
+wait 1.2
+cam pose -6 4.0 -24 -20 1.6 -26
+frames 20
+screenshot sandbox/out/vehicles_13_turret.png
+stats
 quit

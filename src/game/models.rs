@@ -9,6 +9,7 @@ mod carbine;
 pub mod catalog;
 pub mod chassis;
 pub mod fleet;
+pub mod tank;
 mod food;
 mod furniture;
 mod arms;
@@ -320,6 +321,10 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::BusBody as usize => fleet::bus(),
         i if i == MeshId::AmbulanceBody as usize => fleet::ambulance(),
         i if i == MeshId::FireTruckBody as usize => fleet::fire_truck(),
+        i if i == MeshId::Tank as usize => tank::whole(),
+        i if i == MeshId::TankHull as usize => tank::hull(),
+        i if i == MeshId::TankTurret as usize => tank::turret(),
+        i if i == MeshId::TankRuin as usize => tank::wreck(),
         i if i == MeshId::WheelCar as usize => chassis::car(),
         i if i == MeshId::WheelTruck as usize => chassis::truck(),
         i if i == MeshId::WheelTwin as usize => chassis::twin(),

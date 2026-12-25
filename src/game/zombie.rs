@@ -1313,7 +1313,7 @@ impl ZombieManager {
     }
 
     /// Indexes the alive zombies at their current positions.
-    fn rebuild_grid(&mut self) {
+    pub(super) fn rebuild_grid(&mut self) {
         self.grid.clear();
         for i in 0..self.death_timer.len() {
             if self.death_timer[i] < 0.0 && !self.hidden(i) {

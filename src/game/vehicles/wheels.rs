@@ -35,6 +35,7 @@ pub const DOZER: Spec = Spec { name: "BULLDOZER", speed: 8.0, back: 4.5, turn: 1
 pub const EARTHMOVER: Spec = Spec { name: "BULLDOZER", speed: 10.0, back: 5.5, turn: 0.85, agility: 3.4, room: 6.0, body: (1.72, -2.6, 3.0), pick: (1.6, 3.2), helm: Vec3::new(0.0, 2.6, -0.4), ..WHEELS };
 pub const ROVER: Spec = Spec { name: "ROVER", speed: 29.0, agility: 7.0, body: (1.48, -2.5, 2.45), pick: (1.25, 2.8), helm: Vec3::new(0.4, 2.1, 0.6), ..WHEELS };
 pub const APC: Spec = Spec { name: "ARMORED APC", speed: 21.0, back: 7.0, turn: 0.60, agility: 4.2, room: 6.6, body: (1.56, -4.0, 3.95), pick: (1.4, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.0, 2.45, 2.6), ..WHEELS };
+pub const TANK: Spec = Spec { name: "BATTLE TANK", speed: 17.0, back: 7.0, turn: 0.60, agility: 3.2, room: 7.0, body: (1.84, -3.8, 3.8), pick: (1.25, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.0, 2.75, -0.4), ..WHEELS };
 
 /// Fuel burnt per second at full throttle, as a part of the tank: ten minutes. Jerry cans fill it.
 pub(super) const BURN: f32 = 1.0 / 600.0;
@@ -54,6 +55,7 @@ impl VehicleKind {
             MeshId::Dozer => Self::Earthmover,
             MeshId::Rover => Self::Rover,
             MeshId::Apc => Self::Apc,
+            MeshId::Tank => Self::Tank,
             MeshId::Bus | MeshId::FireTruck => Self::Bus,
             MeshId::Bulldozer => Self::Dozer,
             _ => return None,
@@ -113,6 +115,7 @@ fn tail_lamps(mesh: MeshId) -> (Vec3, Vec3) {
         MeshId::Dozer => (Vec3::new(0.95, 1.50, -2.70), Vec3::new(0.20, 0.12, 0.02)),
         MeshId::Rover => (Vec3::new(0.62, 1.12, -2.50), Vec3::new(0.24, 0.10, 0.02)),
         MeshId::Apc => (Vec3::new(1.02, 1.90, -3.98), Vec3::new(0.20, 0.14, 0.02)),
+        MeshId::Tank => (Vec3::new(0.95, 1.22, -3.83), Vec3::new(0.19, 0.11, 0.02)),
         MeshId::CargoTruck => (Vec3::new(1.00, 1.38, -3.92), Vec3::new(0.26, 0.14, 0.03)),
         MeshId::SchoolBus => (Vec3::new(0.98, 1.05, -4.84), Vec3::new(0.24, 0.24, 0.02)),
         MeshId::BoxTruck => (Vec3::new(0.92, 0.84, -3.92), Vec3::new(0.24, 0.24, 0.02)),
@@ -379,6 +382,7 @@ impl Vehicle {
 
     pub fn render_wheels(&self, renderer: &mut Renderer) {
         let (mesh, scale, tint) = self.look;
+        let mesh = if mesh == MeshId::Tank { MeshId::TankHull } else { mesh };
         let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), self.rotation(), self.pos);
         let (height, _) = self.spec().pick;
         let motion = Motion { roll: self.spin, steer: self.steer };
@@ -386,8 +390,8 @@ impl Vehicle {
         if !self.braking {
             return;
         }
-        draw_tail_lamps(renderer, mesh, &m);
-        let at = tail_lamps(mesh).0;
+        draw_tail_lamps(renderer, self.look.0, &m);
+        let at = tail_lamps(self.look.0).0;
         let glow = m.transform_point3(Vec3::new(0.0, at.y, at.z - 0.7));
         renderer.push_point_light(glow, 6.0, [1.0, 0.08, 0.04], 2.2);
     }
@@ -537,8 +541,8 @@ impl Vehicles {
             let hull = Aabb { min: Vec3::new(-half, 0.1, back), max: Vec3::new(half, v.roof(), front) };
             hull.enter_ray(turn * (origin - v.pos), turn * dir).filter(|&t| t < range)
         };
-        // The guns on the roof of the carrier do not hit it.
-        let own = |v: &Vehicle| v.kind == VehicleKind::Apc && origin.y > v.pos.y + 2.3 && v.xz().distance_squared(Vec2::new(origin.x, origin.z)) < 12.0;
+        // The guns of a turret do not hit their own vehicle.
+        let own = |v: &Vehicle| v.kind.mount().is_some_and(|m| origin.y > v.pos.y + m.hinge.y - 0.62 && v.xz().distance(Vec2::new(origin.x, origin.z)) < m.reach + 1.2);
         self.list.iter().filter(|v| v.kind.rolls() && !own(v)).filter_map(hit).min_by(f32::total_cmp)
     }
 }
@@ -549,6 +553,42 @@ mod tests {
     use crate::game::models::{set_ground_profile, GroundProfile};
 
     const DT: f32 = 1.0 / 60.0;
+
+    /// A tank with its driver turns the turret, fires the machine gun, and one shell for each reload.
+    #[test]
+    fn a_tank_fires_its_guns() {
+        set_ground_profile(GroundProfile::Lab);
+        let world = World::generate(MapId::PhysicsLab);
+        let (mut cars, allies, mut foes) = (Vehicles::default(), AllyManager::new(), crate::game::zombie::ZombieManager::new());
+        let at = Vec2::new(0.0, -30.0);
+        cars.leave(MeshId::Tank, at, 0.0);
+        foes.add(at + Vec2::new(28.0, 0.0), Vec2::NEG_X, crate::game::zombie::ZombieKind::Brute);
+        foes.rebuild_grid();
+        let mut out = Vec::new();
+        let run = |cars: &mut Vehicles, out: &mut Vec<_>, s: f32, foes: &crate::game::zombie::ZombieManager| {
+            for _ in 0..(s / DT) as usize {
+                cars.guns(DT, foes, &world, &allies, Vec3::new(at.x, 0.0, at.y), out);
+            }
+        };
+        run(&mut cars, &mut out, 3.0, &foes);
+        assert!(out.is_empty() && cars.shells.is_empty(), "nobody is inside");
+        cars.driving = Some(0);
+        run(&mut cars, &mut out, 0.5, &foes);
+        assert!(out.is_empty(), "the turret needs time to turn");
+        run(&mut cars, &mut out, 6.0, &foes);
+        assert!(out.len() > 20 && cars.shells.len() == 2, "{} shots, {} shells", out.len(), cars.shells.len());
+        assert!((cars.list[0].gun.0 - std::f32::consts::FRAC_PI_2).abs() < 0.1);
+        // Its own hull does not stop them
+        for s in &out {
+            assert!(cars.trace(s.muzzle, s.dir, 50.0).is_none(), "from {}", s.muzzle);
+        }
+        // Nor does it fire a shell at what is on top of it
+        (cars.shells.clear(), cars.list[0].reload = 0.0);
+        foes.add(at + Vec2::new(9.0, 0.0), Vec2::NEG_X, crate::game::zombie::ZombieKind::Brute);
+        foes.rebuild_grid();
+        run(&mut cars, &mut out, 2.0, &foes);
+        assert!(cars.shells.is_empty());
+    }
 
     fn city() -> (World, Vehicles, AllyManager, Effects) {
         set_ground_profile(GroundProfile::BigCity);

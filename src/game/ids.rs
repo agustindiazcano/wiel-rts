@@ -566,6 +566,10 @@ pub enum MeshId {
     BusBody,
     AmbulanceBody,
     FireTruckBody,
+    Tank,
+    TankHull,
+    TankTurret,
+    TankRuin,
     // Models of `models/catalog.rs`, in the same order: they need no number.
     Sofa,
     BedDouble,
