@@ -1,7 +1,7 @@
 # Leaves and sky of the engine, old against new shaders, in one process. Needs three folders:
 #   git -C ../wiel-engine worktree add ../engine-old v0.1.5
-#   sandbox/out/sh/old, sandbox/out/sh/control (both copies of ../engine-old/src/shaders) and sandbox/out/sh/new (those of the branch)
-# Run a build made with the engine of the branch:
+#   sandbox/out/sh/old, sandbox/out/sh/control (both copies of ../engine-old/src/shaders) and sandbox/out/sh/new (those of v0.1.6)
+# Run a build made with engine v0.1.6:
 #   --novsync --gpu-timing --size 1920x1009 --maps EMPTY_DIR --script sandbox/bench_art_shaders.txt
 # A difference no larger than that between old and control is noise.
 god on
