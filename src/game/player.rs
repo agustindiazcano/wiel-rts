@@ -112,11 +112,13 @@ pub struct Player {
     /// Carries too much to run, and how much it slows down.
     pub burdened: bool,
     /// Part of its speed left with what it carries in its hands, or drags. Below 1 it cannot run.
-    pub load: f32,
+    pub haul_pace: f32,
     /// Seconds of adrenaline left.
     pub rush: f32,
     /// How it holds that.
     pub haul: Option<Hauling>,
+    /// How far the infection has gone, from 0 to 1.
+    pub load: f32,
     /// The trigger was pulled in the last update without anything left to fire.
     pub dry: bool,
     /// Move of the left hand and how far along it is.
@@ -219,9 +221,10 @@ impl Player {
             crouch: 0.0,
             prone: 0.0,
             burdened: false,
-            load: 1.0,
+            haul_pace: 1.0,
             rush: 0.0,
             haul: None,
+            load: 0.0,
             dry: false,
             offhand: None,
             offhand_cooldown: 0.0,
@@ -257,6 +260,7 @@ impl Player {
         self.position = Vec2::ZERO;
         self.velocity = Vec2::ZERO;
         self.yaw = 0.0;
+        self.load = 0.0;
         self.hp = 100.0;
         self.max_hp = 100.0;
         self.stamina = 100.0;
@@ -274,7 +278,7 @@ impl Player {
         self.dash_dir = Vec2::Y;
         self.land();
         (self.burdened, self.dry) = (false, false);
-        (self.load, self.haul, self.rush) = (1.0, None, 0.0);
+        (self.haul_pace, self.haul, self.rush) = (1.0, None, 0.0);
         self.offhand = None;
         self.offhand_cooldown = 0.0;
         self.alive = true;
@@ -317,6 +321,7 @@ impl Player {
         left.ammo = self.inventory.rounds(left.weapon);
         left.reload = if left.weapon == self.inventory.active { self.reload_timer } else { 0.0 };
         left.stance = self.stance;
+        left.load = self.load;
         left.light = self.light == Some(true);
         left.lift = self.height;
         left.kit = Kit { inventory: self.inventory, role: self.role };
@@ -337,6 +342,7 @@ impl Player {
         self.land();
         self.stance = took.stance;
         self.light = took.light.then_some(true);
+        self.load = took.load;
         (self.crouch, self.prone, self.height) = (took.crouch, took.prone, took.lift);
     }
 
@@ -802,7 +808,7 @@ impl Player {
             && self.dash_cooldown <= 0.0
             && self.stamina >= Self::DASH_COST
             && !self.burdened
-            && self.load >= 1.0
+            && self.haul_pace >= 1.0
         {
             self.stance = Stance::Standing;
             self.dash_timer = Self::DASH_DURATION;
@@ -827,7 +833,7 @@ impl Player {
             self.is_sprinting = false;
             self.velocity = self.dash_dir * Self::DASH_SPEED;
         } else {
-            let can_sprint = wants_sprint && self.stamina > 2.0 && self.sights < 0.5 && !self.burdened && self.load >= 1.0;
+            let can_sprint = wants_sprint && self.stamina > 2.0 && self.sights < 0.5 && !self.burdened && self.haul_pace >= 1.0;
             self.is_sprinting = can_sprint;
             let target_speed = if can_sprint {
                 self.stamina = (self.stamina - 24.0 * dt).max(0.0);
@@ -843,9 +849,9 @@ impl Player {
             };
             // The rotary gun weighs, and more while it turns
             let load = if self.inventory.active == WeaponKind::Gatling { 0.84 - 0.30 * self.spin } else { 1.0 };
-            let load = if self.burdened { load * items::BURDENED } else { load };
+            let load = if self.burdened { load * items::BURDENED } else { load } * super::infection::pace(self.load);
             self.rush = (self.rush - dt).max(0.0);
-            let load = load * self.load * if self.rush > 0.0 { RUSH_SPEED } else { 1.0 };
+            let load = load * self.haul_pace * if self.rush > 0.0 { RUSH_SPEED } else { 1.0 };
             let target_vel = move_input * target_speed * load * (1.0 - 0.45 * self.sights);
             let accel = 1.0 - (if self.airborne { -5.0 } else { -18.0 } * dt).exp();
             self.velocity = self.velocity.lerp(target_vel, accel);

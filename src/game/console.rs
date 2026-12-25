@@ -19,7 +19,7 @@ use wiel_engine::audio::write_wav;
 use crate::game::world::bigcity::Loading;
 use crate::game::allies::{Role, Vital};
 use crate::game::drones::DroneKind;
-use crate::game::items::{Item, ItemKind};
+use crate::game::items::{Food, Item, ItemKind};
 use crate::game::loot::Side;
 use crate::game::sound::bank::{self, Loop, Sfx};
 use wiel_engine::gpu_timer::{PASSES, PASS_NAMES};
@@ -82,6 +82,7 @@ commands (one per line, '#' comments):
   build ROLE X Z [Q] [done]    place a structure turned Q quarters, finished with done
   hive M|a..g|Q                teleport to the mouth, a nest or the queen of TERRAFORMATION or HIVE WORLD
   voyage hangar|space PCT|sky|site 0-2|river|info   takes the dropship of HIVE WORLD along its trip
+  chimera wake|open|kill|dose N|info   wakes up the organism of CHIMERA, opens its sacs, kills it
   wave | outpost               call the next wave | state of the camp and the hive
   gold N | weapon 1-26         economy / unlock + equip weapon (14-26: those of 1944)
   outfit marine|officer|scientist|scientist2|worker|gi|wehrmacht   player character model
@@ -90,10 +91,13 @@ commands (one per line, '#' comments):
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
   stealth on|off | cones on|off   go unseen; show what the player and the selected soldiers see
+  senses info|reset | senses sight|angle|hearing|memory|reaction PERCENT   what the hostiles perceive, 25 to 200 (hearing from 0)
+  infection on|off|info | infect PERCENT [N]   what bites leave behind; gives that load to the player or to ally N
+  stalker on|off|info          the creature that hunts by its senses, and its director
   tactics                      what every soldier is doing, who found them, and the radio
   soldiers N DIST              N riflemen of the enemy in front of the player
   bag on|off|info | bag at left|right N   inventory screen; puts the mouse over item N of a grid
-  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage defibrillator adrenaline ration grenade can, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
+  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage defibrillator adrenaline ration tin water bread apple bananas grenade can, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
   traffic N|off | crowd N|off  cars and people of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
@@ -445,12 +449,13 @@ impl DebugConsole {
                 Some("town") => game.switch_map(MapId::Town),
                 Some("desert" | "redmesa") => game.switch_map(MapId::Desert),
                 Some("terraformation" | "planet") => game.switch_map(MapId::Terraformation),
+                Some("chimera") => game.switch_map(MapId::Chimera),
                 Some("hiveworld") => game.switch_map(MapId::HiveWorld),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|lab|waterlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|chimera|lab|waterlab"),
             },
             "assist" if !cfg!(feature = "cpu-assist") => println!("[console] requires a CPU Assist build"),
             "assist" => match parts.get(1).copied() {
@@ -747,6 +752,42 @@ impl DebugConsole {
             "bodycam" => game.next_camera(),
             "stealth" => game.set_stealth(on(1)),
             "cones" => game.tactics.cones = on(1),
+            "senses" => {
+                use crate::game::senses::Tuning;
+                let dials = &mut game.menu.threat.senses;
+                match parts.get(1).copied() {
+                    Some("reset") => *dials = Tuning::default(),
+                    Some(name) => match (Tuning::NAMES.iter().position(|n| *n == name), num(2)) {
+                        (Some(k), Some(p)) => dials.set(k, p.clamp(0.0, 255.0) as u8),
+                        _ if name != "info" => println!("[console] unknown sense: {name}"),
+                        _ => {}
+                    },
+                    None => {}
+                }
+                println!("[console] senses {:?}", game.menu.threat.senses);
+            }
+            "infection" => {
+                if !matches!(parts.get(1), Some(&"info") | None) {
+                    game.menu.threat.infection = on(1);
+                }
+                game.report_infection();
+            }
+            "infect" => {
+                let v = num(1).unwrap_or(5.0).clamp(0.0, 100.0) / 100.0;
+                match num(2).map(|k| k as usize) {
+                    Some(k) if k < game.allies.allies.len() => game.allies.allies[k].load = v,
+                    Some(k) => println!("[console] no ally {k}"),
+                    None => game.player.load = v,
+                }
+                game.report_infection();
+            }
+            "stalker" => {
+                match parts.get(1) {
+                    Some(&"info") | None => {}
+                    _ => game.menu.threat.stalker = on(1),
+                }
+                game.report_stalker();
+            }
             "tactics" => game.report_tactics(),
             "soldiers" => {
                 let (n, d) = (num(1).unwrap_or(4.0) as usize, num(2).unwrap_or(28.0));
@@ -918,6 +959,7 @@ impl DebugConsole {
                 "[console] structures={} unfinished={} workers={} hive={} countdown={:?}",
                 game.works.list.len(), game.works.list.iter().filter(|s| !s.done()).count(), game.crew.workers(), game.nests.left(&game.zombies), game.zombies.countdown()
             ),
+            "chimera" => game.chimera_command(parts.get(1).copied(), num(2)),
             "mouse" => {
                 // Cursor in 0..1 of the screen, and which button is held.
                 if let (Some(x), Some(y)) = (num(1), num(2)) {
@@ -1082,6 +1124,11 @@ fn item_kind(name: &str) -> Option<ItemKind> {
         "defibrillator" => ItemKind::Defibrillator,
         "adrenaline" => ItemKind::Adrenaline,
         "ration" => ItemKind::Ration,
+        "tin" => ItemKind::Food(Food::Can),
+        "water" => ItemKind::Food(Food::Water),
+        "bread" => ItemKind::Food(Food::Bread),
+        "apple" => ItemKind::Food(Food::Apple),
+        "bananas" => ItemKind::Food(Food::Bananas),
         "grenade" => ItemKind::Grenade,
         "can" => ItemKind::JerryCan,
         _ => match (name.strip_prefix("gun"), name.strip_prefix("mag")) {

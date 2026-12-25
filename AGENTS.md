@@ -30,7 +30,7 @@ The path is the folder where the engine is cloned; on the author's PC it is `../
 2. **When closing a milestone or session**: update both.
 
 ## Context
-**Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has seventeen maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
+**Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has eighteen maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
 
 `TOASTER` and `PHOTOREAL` are the engine's two graphics modes: the fast one and the detailed one.
 
@@ -46,6 +46,7 @@ src/game/
 │                        #   vehicles, carrier, jungle, antarctica, city, beasts, refinery, drones, fortress, flak, jets, landing,
 │                        #   downtown (WALL STREET buildings), traffic (cars, Humvee, truck), checkpoint (small fort and checkpoint), lettering (letters and signs),
 │                        #   bigcity (houses, harbor, park, district layout), far (simple versions of buildings), city_meshes (derived meshes, after MeshId)
+│                        #   catalog (size, budget and builder of furniture, goods and food; `Placed`), furniture, food
 │                        #   town (plans and meshes of the TOWN buildings, bulldozer)
 ├── shaders/             # anim_zombie, anim_xeno, anim_beast (animate() of each rig)
 ├── mod.rs               # Game orchestration, controls and loop
@@ -57,6 +58,8 @@ src/game/
 ├── voyage.rs            # HIVE WORLD: hangar, space flight, crossing of the atmosphere, landing and HUD
 ├── fauna.rs             # HIVE WORLD fauna, a function of time: drifters, flocks and crawlers
 │                        #   models/starship.rs (big ship, rooms by seed), models/hive_world.rs (planet by seed: relief, rivers, hive, palette, fauna), world/hive_world.rs
+├── chimera.rs           # CHIMERA OUTBREAK: infection, spores, biomass, brood sacs, heart and HUD (chimera/landing.rs: the two ships that bring colonists and marines)
+│                        #   ground and lake in models/chimera.rs, creatures in models/chimera/flesh.rs, colony in world/chimera.rs, how they move in zombie/instinct.rs
 ├── nests.rs             # Chambers of the TERRAFORMATION and HIVE WORLD hives: who lives in each one
 ├── outpost.rs           # Joins the above with the game: keys, turret fire, rooms and HUD
 ├── touchdown.rs         # TERRAFORMATION cinematic: the big ship and its two escorts
@@ -100,6 +103,9 @@ src/game/
 ├── senses.rs            # Sight, angle and hearing of each unit; noises; how much somebody shows
 ├── squad.rs             # What each allied soldier decides, targets, turns to move and radio (docs/TACTICS.md)
 ├── tactics.rs           # Joins the three above with the game: stealth, orders to cover, cones and HUD
+├── wits.rs              # Levels of intelligence of the hostiles: how each kind chases, searches and warns (docs/ENEMIES.md)
+├── stalker.rs           # The creature that hunts by its senses and its director (docs/ENEMIES.md)
+├── infection.rs         # Bites that infect, fever, treatment and the dead that get up
 ├── allies.rs            # AI allied squad + RTS selection and orders
 ├── weapons.rs / shop.rs / menu.rs
 ├── soldier.rs           # Shared marine pose (arm IK, feet on the ground) + FPS arms
@@ -118,7 +124,7 @@ bench/realmap/           # Compares the game with Three.js on the same frame
 The executable accepts commands between frames. Run it from the root of the repo: the `sandbox/...` paths are relative to it. Every answer goes to stdout with the prefix `[console]`.
 - `wiel_rts.exe --script sandbox/gfx_tour.txt` runs a script (one command per line, `#` comments).
 - `--console` reads commands live from stdin; `--exit-after-script` closes at the end; `--novsync` uncaps FPS for measuring.
-- Key commands: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|dday`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
+- Key commands: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|chimera|dday`, `gfx toaster|photoreal`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
   `cam fps|tactical|free`, `wait S`, `frames N`, `screenshot path.png` (read directly from the GPU),
   `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-26` (14 to 26: the 1944 ones), `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lists everything.
 - Models: `outfit marine|officer|gi|wehrmacht`, `tpose on|off`, `inspect on|off` (only the weapon), `yaw R`, `hud on|off`, `cam lens FOV NEAR`. `sandbox/officer_tour.txt` captures the officer in T-pose, close-ups and armed; `sandbox/carbine_tour.txt` captures their carbine.
@@ -145,15 +151,21 @@ The executable accepts commands between frames. Run it from the root of the repo
 - RED MESA and TERRAFORMATION (`map desert|terraformation`): `build ROLE X Z [QUARTER] [done]` places a structure (with `done`, finished), `build on|off` opens the mode, `wave` calls the wave, `outpost` reports and `hive M|a..g|Q` takes you to a chamber of the hive. `cam hostile scarab|mantis|worm|tyrant|queen` frames a creature. `sandbox/desert_tour.txt`, `terraformation_tour.txt` and `hive_creatures_tour.txt` capture them; `sandbox/bench_open_maps.txt` measures them.
 - On those two maps what has been built is not in `World::props` but in `World::built`: walk the colliders with `World::colliders` and `World::near`. `Nav::touch` rebuilds the paths of an area.
 - HIVE WORLD (`map hiveworld`): `--planet N` chooses the planet (random at each launch, 1 with `--script`). `voyage hangar|space PCT|sky|site 0-2|river|info` jumps along the trip and `hive M|a..g|Q` works here too. The ship is at 1500 m over the same map: `voyage::in_space` and `voyage::on_deck` say where something is. `sandbox/hive_world_tour.txt` and `dropship_tour.txt` capture it; `sandbox/bench_hive_world.txt` measures it against TERRAFORMATION.
+- CHIMERA OUTBREAK (`map chimera`): `chimera wake|open|kill|dose N|info` wakes up the organism, opens its sacs, kills it, sets the infection of the player and reports. `sandbox/chimera_tour.txt` captures the landing, the creatures and the outbreak. `cam hostile amalgam|sower|harpy|lurker|sac|heart` frames a creature.
+- What flies, swims or digs uses `ZombieManager::lift` too (over 0 in the air, under it below) and moves in `zombie/instinct.rs`. Whoever is under the water or the ground is `hidden`: it is not in the grid, so nobody aims at it nor hits it.
 - PHYSICS LAB (`map lab`): `lab balls N [X Z]|crates N [X Z]|blast X Y Z|gravity G|ice on|off|sleep on|off|info`. `sandbox/lab_tour.txt` captures it and `sandbox/lab_bench.txt` measures the solver. If objects are moved with the editor, `T` rebuilds the lab's colliders.
 - WATER LAB (`map waterlab`): the same commands and `lab waves H|current X Z|whirl on|off [X Z]|style standard|golden|sapito`. `sandbox/water_lab_tour.txt` captures it and `sandbox/water_styles_tour.txt` compares the standard formulas with the author's. In public texts they are called "the author's formula", never "invented" or "novel".
 - Tactics (`docs/TACTICS.md`): `stealth on|off`, `cones on|off`, `soldiers N DIST` (enemy riflemen in front of the player) and `tactics` (what each soldier does, who is aware, radio). `order X Z` also sends to cover. `sandbox/cover_tour.txt` and `stealth_tour.txt` capture them; `sandbox/bench_tactics.txt` measures them.
+- Enemies (`docs/ENEMIES.md`): `senses sight|angle|hearing|memory|reaction PERCENT`, `senses info|reset`, `stalker on|off|info`, `infection on|off|info` and `infect PERCENT [ALLY]`. `sandbox/sneak_tour.txt`, `stalker_tour.txt` and `infection_tour.txt` capture them. The infection is on by default: turn it off to compare battles with older versions.
+- A new `ZombieKind` needs its level in `Wits::of` besides its senses. Only the stalker is `Hunter`.
+- The senses of a hostile are read with `ZombieManager::senses`, never with `senses::hostile`, which skips what the player regulated. The stalker is the resident of nest 253 (`HUNTER`); 254 are the units of made maps.
 - `cover::find` and `cover::shelter` walk the colliders through `World::shields`, so new objects give cover without marking them. Whoever perceives goes through `Prey`: a prey with `stealth: false` is known to everybody.
 - Gear and vehicles: `light on|off [squad]`, `goggles off|night|thermal`, `bodycam next|off`, `zoom 1|2`, `squad stand|crouch|prone|empty`, `order X Z run`, `drive` (gets into the nearest wheeled vehicle) and `ride` (places a motorcycle and gets on). `sandbox/reload_sniper_tour.txt`, `gear_tour.txt` and `wheels_tour.txt` capture them.
 - `cargo test --profile iter` runs the suite in ~20 s; in `dev` it takes ~2 min.
 - `sandbox/fortress_tour.txt` captures each shot of the assault; `seek S` jumps to any second of that cinematic. `J` sends the fighters to fly or to land. `Esc` → `RESTART` repeats the cinematic; `R` after dying goes straight back to the battle.
 - OMAHA BEACH (`map dday`): `sandbox/dday_tour.txt` captures each shot, the landing and the shop; `sandbox/ww2_tour.txt`, the weapons and uniforms; `sandbox/bench_dday.txt` measures it against FORTRESS ISLAND. `seek S` jumps within the cinematic, `skip` simulates all of it in an instant, and `barrage` and `smoke` test the support. The Germans are `ZombieManager` soldiers with a post (`Post`): they do not move and the waves do not wait for them.
 - Lifting and the wounded: `haul` reports, `haul near N|crate` goes next to somebody or something to lift, `key y on|off` is the key, `wound N`, `arrest N` and `rescue N`. `sandbox/rescue_tour.txt` captures it. A lifted prop leaves `World::props` for `World::loose` and comes back with `put_back`. Links between soldiers (`Ally::errand`, `Ally::carried`) are indices: remove soldiers only with `AllyManager::forget`.
+- Catalog of models (`models/catalog.rs`): `sandbox/assets_tour.txt` captures it page by page (with `--maps` and an empty folder). A new model goes at the end of `MeshId` and of `MODELS`; no names of saved maps change.
 - Inventory: `bag on|off|info`, `bag at left|right N` (mouse over an item), `give ITEM [N]` and `lay ITEM X Z`. `sandbox/inventory_tour.txt` captures it. Weapons, magazines and grenades live only in `Inventory::pack`; whoever changes the pack of an `Ally` calls `stow` before and `repack` after.
 - Map editor: `Esc` → `MAP EDITOR`. It saves in `maps/<map>.txt`, next to the executable (`--maps DIR` uses another folder), only the changes over the generated map, and they are always applied when that map opens. **To measure or compare captures, use `--maps` with an empty folder.** `cargo clean` deletes `target/` and the maps saved there.
 - `editor on|off|add NAME X Z|select N|move X Z|turn R|scale K|copy|delete|undo|redo|save|info` drives it without a mouse; `sandbox/editor_tour.txt` tours it (run it with `--maps sandbox/out/maps`).

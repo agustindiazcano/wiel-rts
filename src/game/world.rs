@@ -17,6 +17,7 @@ pub mod built;
 pub mod hive_world;
 pub mod open;
 mod carrier;
+pub mod chimera;
 pub mod fortress;
 mod antarctica;
 mod jungle;
@@ -213,6 +214,7 @@ impl World {
             MapId::Town => town::generate(),
             MapId::Desert | MapId::Terraformation => open::generate(map),
             MapId::HiveWorld => hive_world::generate(),
+            MapId::Chimera => chimera::generate(),
             // Bare: `World::made` has the ones with something in them.
             MapId::Custom => Self::finalize(Vec::new(), 52.0, map, [1.0; 4]),
         };
@@ -939,6 +941,7 @@ impl World {
             MapId::Normandy => crate::game::models::normandy::footing(p, margin),
             MapId::WaterLab => crate::game::models::water_lab::footing(p, margin),
             MapId::HiveWorld => hive_world::footing(p, margin),
+            MapId::Chimera => crate::game::models::chimera::footing(p, margin),
             MapId::Custom if self.made.is_some() => crate::game::models::custom::footing(p),
             _ => p,
         }
@@ -969,6 +972,14 @@ impl World {
         pos.x = pos.x.clamp(-limit, limit);
         pos.y = pos.y.clamp(-limit, limit);
         self.foothold(pos, 0.3)
+    }
+
+    /// `resolve_circle` for whoever swims or flies: walls stop it, water does not.
+    pub fn clear_of_walls(&self, mut pos: Vec2, radius: f32) -> Vec2 {
+        let cur = pos;
+        self.near(cur, radius, |c| pos = c.resolve_circle_xz(pos, radius));
+        let limit = Vec2::splat(self.arena_half_size - radius);
+        pos.clamp(-limit, limit)
     }
 
     /// Height of what holds somebody at `p`: the ground, or the top of a prop that ends below `reach`.
@@ -1111,6 +1122,7 @@ impl World {
             MapId::Carrier | MapId::Fortress | MapId::Normandy => MeshId::Sea,
             MapId::Antarctica => MeshId::TerrainIce,
             MapId::Jungle => MeshId::TerrainJungle,
+            MapId::Chimera => MeshId::TerrainChimera,
             MapId::PhysicsLab => MeshId::TerrainLab,
             MapId::WaterLab => MeshId::TerrainWaterLab,
             MapId::Custom => MeshId::Sea,
@@ -1181,7 +1193,7 @@ impl World {
         }
 
         // The alarm cuts the lamps of the warehouse.
-        for light in self.spill_lights.iter().filter(|l| !(self.alarm && refinery::inside(Vec2::new(l.pos.x, l.pos.z)))) {
+        for light in self.spill_lights.iter().filter(|l| !(self.alarm && self.map_id == MapId::Refinery && refinery::inside(Vec2::new(l.pos.x, l.pos.z)))) {
             // Only a few fit: on the open maps, those at hand.
             if self.open.is_some() && light.pos.distance_squared(renderer.camera_pos()) > 70.0 * 70.0 {
                 continue;

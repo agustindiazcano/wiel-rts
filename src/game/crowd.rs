@@ -170,6 +170,12 @@ impl Crowd {
         before && !c.alive()
     }
 
+    /// The body at `at` gets up. Returns whether there was one.
+    pub fn take_body(&mut self, at: Vec2) -> bool {
+        let body = self.list.iter().position(|c| !c.alive() && c.pos.distance_squared(at) < 1.0);
+        body.map(|k| self.list.swap_remove(k)).is_some()
+    }
+
     /// Everybody within `reach` of `at` runs away from it.
     pub fn alarm(&mut self, at: Vec2, reach: f32) {
         for c in &mut self.list {

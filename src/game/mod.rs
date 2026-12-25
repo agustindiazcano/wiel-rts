@@ -7,6 +7,7 @@ pub mod blackstorm;
 pub mod build;
 pub mod cabin;
 pub mod cinematic;
+pub mod chimera;
 pub mod civilians;
 pub mod crew;
 pub mod crowd;
@@ -26,6 +27,7 @@ pub mod haul;
 mod highrise;
 pub mod hud;
 pub mod ids;
+pub mod infection;
 pub mod insertion;
 pub mod items;
 pub mod jets;
@@ -49,6 +51,7 @@ pub mod sound;
 mod terrain_tests;
 pub mod sea_route;
 pub mod squad;
+pub mod stalker;
 pub mod tactics;
 pub mod targeting;
 pub mod touchdown;
@@ -58,6 +61,7 @@ pub mod voyage;
 pub mod weapons;
 pub mod weather;
 pub mod workshop;
+pub mod wits;
 pub mod world;
 pub mod zombie;
 
@@ -93,6 +97,7 @@ use crate::game::player::{Drive, Player};
 use crate::game::allies::{MELEE_ALARM, MELEE_REACH};
 use crate::game::munitions::{Munitions, Round};
 use crate::game::player::Stance;
+use crate::game::infection::Body;
 use crate::game::shop::{ShopAction, ShopMenu, MEDKIT_COST, XP_AMOUNT, XP_COST};
 use crate::game::sound::bank::Sfx;
 use crate::game::sound::Soundscape;
@@ -217,6 +222,7 @@ pub struct Game {
     pub nests: nests::Nests,
     /// Opening of TERRAFORMATION.
     pub touchdown: touchdown::Touchdown,
+    pub chimera: chimera::Chimera,
     /// Left button, held back from the weapon while something is being placed.
     build_hold: Option<bool>,
     /// Bulldozers of the map, and seconds until the idle ones look for work again.
@@ -226,6 +232,8 @@ pub struct Game {
     pub gear: Gear,
     pub targeting: targeting::Targeting,
     pub tactics: tactics::Tactics,
+    pub stalker: stalker::Director,
+    pub infection: infection::Infection,
     /// Opening of LV-2, from the mothership to the refinery.
     pub arrival: Arrival,
     /// OPERATION BLACKSTORM opening, storm ceiling and lightning.
@@ -354,6 +362,7 @@ impl Game {
             crew: crew::Crew::default(),
             nests: nests::Nests::default(),
             touchdown: touchdown::Touchdown::default(),
+            chimera: chimera::Chimera::default(),
             build_hold: None,
             dozers: Vec::with_capacity(8),
             dozer_timer: 0.0,
@@ -361,6 +370,8 @@ impl Game {
             gear: Gear::default(),
             targeting: targeting::Targeting::default(),
             tactics: tactics::Tactics::default(),
+            stalker: Default::default(),
+            infection: Default::default(),
             jets: Jets::default(),
             lab: Lab::default(),
             ordnance: Ordnance::default(),
@@ -410,7 +421,7 @@ impl Game {
 
     /// Any scripted sequence (dropship insertion or Operation Blackstorm) is playing.
     pub fn cinematic_active(&self) -> bool {
-        self.cinematic.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.dday.active || self.touchdown.active
+        self.cinematic.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active
     }
 
     pub fn map_id(&self) -> MapId {
@@ -435,6 +446,7 @@ impl Game {
             MapId::Desert => crate::game::models::GroundProfile::Desert,
             MapId::Terraformation => crate::game::models::GroundProfile::Planet,
             MapId::HiveWorld => crate::game::models::GroundProfile::HiveWorld,
+            MapId::Chimera => crate::game::models::GroundProfile::Chimera,
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
         });
@@ -468,6 +480,7 @@ impl Game {
             MapId::Terraformation => 760.0,
             // Up to the big ship from the edge of the air
             MapId::HiveWorld => 3600.0,
+            MapId::Chimera => 330.0,
             MapId::Custom => 1500.0,
             _ => 220.0,
         };
@@ -479,6 +492,7 @@ impl Game {
         self.menu.map_id = map;
         self.menu.maps = None;
         self.menu.workshop = None;
+        self.menu.enemies = None;
         self.deploy(true);
         if map == MapId::AlienHive {
             // Fresh insertion: replace the instant deploy with the full cinematic.
@@ -493,6 +507,9 @@ impl Game {
         if map == MapId::Terraformation {
             self.allies.reset();
             self.touchdown.start();
+        }
+        if map == MapId::Chimera {
+            self.start_landing();
         }
         if map == MapId::Blackstorm {
             self.storm.start();
@@ -822,6 +839,7 @@ impl Game {
         self.civilians.list.clear();
         self.traffic.reset(self.world.map_id == MapId::BigCity);
         self.crowd.reset(self.world.map_id == MapId::BigCity);
+        self.infection.reset();
         self.world.hulls.clear();
         self.outbreak = Outbreak::new();
         self.cinematic.settle();
@@ -894,6 +912,7 @@ impl Game {
         self.populate();
         self.begin_outpost();
         self.begin_voyage();
+        self.begin_chimera();
         self.last_wave = self.zombies.wave;
         self.muzzle_light_timer = 0.0;
         self.camera.follow_target(self.player.world_pos(), 1.0);
@@ -924,6 +943,12 @@ impl Game {
             ZombieKind::Worm => (90, 70),
             ZombieKind::Tyrant => (230, 180),
             ZombieKind::Queen => (1500, 1200),
+            ZombieKind::Amalgam => (36, 30),
+            ZombieKind::Sower => (60, 50),
+            ZombieKind::Harpy => (34, 28),
+            ZombieKind::Lurker => (55, 44),
+            ZombieKind::Sac => (180, 140),
+            ZombieKind::Heart => (1500, 1200),
         }
     }
 
@@ -1071,10 +1096,11 @@ impl Game {
                     }
                 }
                 ShopAction::BuyMedkit => {
-                    if self.player.gold >= MEDKIT_COST && self.player.hp < self.player.max_hp - 0.5
+                    if self.player.gold >= MEDKIT_COST && (self.player.hp < self.player.max_hp - 0.5 || self.player.load > 0.0)
                     {
                         self.player.gold -= MEDKIT_COST;
                         self.player.hp = (self.player.hp + 50.0).min(self.player.max_hp);
+                        self.player.load *= infection::MEDKIT;
                     }
                 }
                 ShopAction::BuyGrenades => {
@@ -1186,6 +1212,20 @@ impl Game {
         }
 
         // Dropship insertion cinematic (SPACE / ENTER skips)
+        if self.chimera.landing.active {
+            let skip = self.input.is_key_just_pressed(KeyCode::Space)
+                || self.input.is_key_just_pressed(KeyCode::Enter)
+                || std::mem::take(&mut self.pending_skip);
+            self.elapsed += dt;
+            self.update_landing(dt, skip);
+            let leader = self.leader();
+            self.allies.update(dt, leader, &self.world, &self.zombies, &mut self.nav, &mut self.ally_shots_buf);
+            self.effects.update(dt);
+            self.camera.update(dt);
+            self.input.end_frame();
+            return;
+        }
+
         if self.cinematic.active || self.arrival.active || self.insertion.active || self.touchdown.active {
             let skip = self.input.is_key_just_pressed(KeyCode::Space)
                 || self.input.is_key_just_pressed(KeyCode::Enter)
@@ -1426,6 +1466,9 @@ impl Game {
         let healed = self.allies.update(dt, leader, &self.world, &self.zombies, &mut self.nav, &mut self.ally_shots_buf);
         if self.player.alive {
             self.player.hp = (self.player.hp + healed).min(self.player.max_hp);
+            if healed > 0.0 {
+                self.player.load = infection::cared(self.player.load, dt);
+            }
         }
         self.update_medevac(dt);
         for i in 0..self.allies.strikes.len() {
@@ -1462,6 +1505,9 @@ impl Game {
 
         if self.world.map_id == MapId::Refinery {
             self.update_outbreak(dt);
+        }
+        if self.world.map_id == MapId::Chimera {
+            self.update_chimera(dt);
         }
 
         self.update_dday(dt);
@@ -1527,10 +1573,11 @@ impl Game {
             self.sound.gunshot(s.arm, s.muzzle);
             self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
         }
-        self.feel_fire();
+        self.feel_fire(dt);
         let mut dmg_taken = 0.0;
         for i in 0..self.bites.len() {
             let bite = self.bites[i];
+            let sick = bite.infected && self.menu.threat.infection;
             match self.victims[bite.prey] {
                 Victim::Hull => self.sound.play(Sfx::HitMetal, Vec3::new(self.prey[bite.prey].pos.x, 1.4, self.prey[bite.prey].pos.y)),
                 Victim::Trooper(k) => {
@@ -1542,11 +1589,20 @@ impl Game {
                         self.sound.play(Sfx::Hurt, at);
                     }
                 }
-                Victim::Player => dmg_taken += bite.damage,
+                Victim::Player => {
+                    dmg_taken += bite.damage;
+                    if sick && !self.god_mode {
+                        self.player.load = infection::bitten(self.player.load, bite.damage);
+                    }
+                }
                 Victim::Civilian(k) => {
                     let p = self.civilians.list[k].pos;
                     let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 1.1, p.y);
                     let died = self.civilians.hurt(k, bite.damage);
+                    // On CHIMERA the organism takes every body.
+                    if died && sick && self.world.map_id != MapId::Chimera {
+                        self.infection.claim(p, Body::Civilian);
+                    }
                     self.effects.spawn_human_blood(at, Vec2::Y, died);
                     if died {
                         self.sound.play(Sfx::Hurt, at);
@@ -1556,6 +1612,9 @@ impl Game {
                     let (p, droid) = (self.crew.list[k].pos, self.crew.list[k].job == crew::Job::Android);
                     let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 1.1, p.y);
                     let died = self.crew.hurt(k, bite.damage);
+                    if died && sick && !droid {
+                        self.infection.claim(p, Body::Hand);
+                    }
                     if droid {
                         self.effects.spawn_sparks(at, Vec2::Y, 6);
                     } else {
@@ -1569,6 +1628,9 @@ impl Game {
                     let p = self.crowd.list[k].pos;
                     let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 1.1, p.y);
                     let died = self.crowd.hurt(k, bite.damage);
+                    if died && sick {
+                        self.infection.claim(p, Body::Passerby);
+                    }
                     self.effects.spawn_human_blood(at, Vec2::Y, died);
                     if died {
                         self.sound.play(Sfx::Hurt, at);
@@ -1578,6 +1640,9 @@ impl Game {
                     let ally = &self.allies.allies[k];
                     let (at, back) = (ally.feet() + Vec3::Y * 1.1, -ally.forward_xz());
                     if ally.is_up() {
+                        if sick {
+                            self.allies.allies[k].load = infection::bitten(self.allies.allies[k].load, bite.damage);
+                        }
                         let fell = self.allies.hurt(k, bite.damage);
                         self.effects.spawn_human_blood(at, back, fell);
                         if fell {
@@ -1597,6 +1662,7 @@ impl Game {
             self.effects
                 .spawn_human_blood(p_world, -self.player.forward_xz(), died);
         }
+        self.update_infection(dt);
     }
 
     fn collect_contacts(&mut self) {
@@ -1612,7 +1678,7 @@ impl Game {
 
     pub fn render(&mut self, renderer: &mut Renderer) -> RenderStats {
         // Shadows and light follow what the opening shows, far from the player.
-        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.arrival.active || self.assault.active || self.dday.active || self.touchdown.active || self.gear.camera.is_some()) {
+        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.arrival.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.gear.camera.is_some()) {
             look
         } else if self.camera.is_command() { self.camera.target } else { self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0) };
         let eye = self.camera.eye_position();
@@ -1705,8 +1771,9 @@ impl Game {
         self.render_haul(renderer);
         self.drones.render(renderer);
         self.civilians.render(renderer);
+        self.render_chimera(renderer);
         self.render_lights(renderer, lit);
-        if self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && !self.insertion.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+        if self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             self.player.render(renderer, &self.camera);
         }
         if self.camera.is_command() && self.player_selected && self.player.alive && !self.world.veiled(self.player.world_pos()) {
@@ -1731,7 +1798,7 @@ impl Game {
             if self.player.scoped() && self.player.alive && self.camera.is_fps() && self.gear.camera.is_none() && !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 hud::scope(renderer, (self.screen_w / self.screen_h).max(0.5), self.player.far_zoom);
             }
-            if !self.arrival.active && !self.assault.active && !self.dday.active && !self.touchdown.active {
+            if !self.arrival.active && !self.assault.active && !self.dday.active && !self.touchdown.active && !self.chimera.landing.active {
                 self.effects.submit_hud(
                     renderer,
                     &self.camera,
@@ -1756,6 +1823,7 @@ impl Game {
                 hud::motion_tracker(renderer, &contacts);
                 if !self.editor.active && !self.lab.active && self.gear.camera.is_none() {
                     self.render_tactics_hud(renderer);
+                    self.render_infection_hud(renderer);
                 }
             }
             if self.gear.camera.is_none() {
@@ -1774,6 +1842,7 @@ impl Game {
                 self.editor.render_note(renderer);
             }
         }
+        self.shop.ill = self.player.load > 0.0;
         self.shop.render(
             renderer,
             self.player.gold,
@@ -1795,7 +1864,7 @@ impl Game {
 
     fn leader(&self) -> Leader {
         let health = if self.player.alive { self.player.hp / self.player.max_hp } else { 0.0 };
-        Leader { pos: self.player.position, y: self.player.world_pos().y, health }
+        Leader { pos: self.player.position, y: self.player.world_pos().y, health, load: self.player.load }
     }
 
     /// X gets in and out of a vehicle, Z calls the squad aboard or sends it out, and the movement
@@ -2665,7 +2734,8 @@ impl Game {
         });
         // On its knees or on the ground it goes on like that, unless it was told to run.
         let run = left > 0.35 && self.player_run || left > 5.0 && aim.is_none() && self.player.stance == Stance::Standing;
-        Drive { dir, run, aim, fire: aim.is_some() }
+        // Unseen it holds its fire, like the squad.
+        Drive { dir, run, aim, fire: aim.is_some() && !(self.tactics.stealth && !self.zombies.alarmed) }
     }
 
     /// What the cursor points at in the tactical view: the exact spot of a hostile (so its head and
@@ -3039,6 +3109,13 @@ impl Game {
             draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8]);
             return;
         }
+        if self.chimera.landing.active {
+            renderer.submit_hud_rect(0.0, 0.0, 1.0, 0.11, [0.0, 0.0, 0.0, 1.0]);
+            renderer.submit_hud_rect(0.0, 0.89, 1.0, 0.11, [0.0, 0.0, 0.0, 1.0]);
+            draw_text_centered(renderer, "CHIMERA - THE COLONISTS LAND", 0.5, 0.92, 0.0105, 0.026, [0.86, 0.95, 0.46, 1.0]);
+            draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8]);
+            return;
+        }
         let lb = self.arrival.letterbox();
         if self.arrival.active {
             renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.0, 0.0, 0.0, self.arrival.fade()]);
@@ -3092,6 +3169,9 @@ impl Game {
 
         if self.world.map_id == MapId::Refinery {
             self.render_mission_hud(renderer);
+        }
+        if self.world.map_id == MapId::Chimera && !self.editor.active {
+            self.render_chimera_hud(renderer);
         }
         if self.dday.on && !self.editor.active {
             self.render_beach_hud(renderer);
@@ -3451,10 +3531,10 @@ mod editor_tests {
     use super::*;
     use crate::game::editor::palette::kit;
 
-    const ALL: [MapId; 14] = [
+    const ALL: [MapId; 15] = [
         MapId::EarthOutpost, MapId::AlienHive, MapId::NeonCity, MapId::Blackstorm, MapId::Refinery,
         MapId::Carrier, MapId::Jungle, MapId::Antarctica, MapId::Fortress, MapId::PhysicsLab, MapId::WaterLab,
-        MapId::WallStreet, MapId::Town, MapId::Normandy,
+        MapId::WallStreet, MapId::Town, MapId::Normandy, MapId::Chimera,
     ];
 
     fn press(game: &mut Game, key: KeyCode) {

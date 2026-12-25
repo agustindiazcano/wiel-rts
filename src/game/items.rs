@@ -28,7 +28,22 @@ pub enum ItemKind {
     /// Raises a wounded, or gives a while of speed.
     Adrenaline,
     Ration,
+    Food(Food),
     JerryCan,
+}
+
+/// Things to eat and drink.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Food {
+    Can,
+    Water,
+    Bread,
+    Apple,
+    Bananas,
+}
+
+impl Food {
+    pub const ALL: [Self; 5] = [Self::Can, Self::Water, Self::Bread, Self::Apple, Self::Bananas];
 }
 
 /// `count` is rounds in a weapon or magazine, and liters in a jerry can.
@@ -81,8 +96,10 @@ impl ItemKind {
                 _ => (1, 1),
             },
             Self::Medkit | Self::Defibrillator => (2, 2),
+            Self::Food(Food::Water) => (1, 2),
+            Self::Food(Food::Bread) => (2, 1),
             Self::JerryCan => (2, 3),
-            Self::Grenade | Self::Bandage | Self::Ration | Self::Adrenaline => (1, 1),
+            Self::Grenade | Self::Bandage | Self::Ration | Self::Adrenaline | Self::Food(_) => (1, 1),
         }
     }
 
@@ -123,6 +140,15 @@ impl ItemKind {
             Self::Defibrillator => (3.0, 0.0),
             Self::Adrenaline => (0.1, 0.0),
             Self::Ration => (0.5, 0.0),
+            Self::Food(f) => (
+                match f {
+                    Food::Can => 0.45,
+                    Food::Water | Food::Bread => 0.5,
+                    Food::Apple => 0.2,
+                    Food::Bananas => 0.35,
+                },
+                0.0,
+            ),
             Self::JerryCan => (4.0, 16.0),
         }
     }
@@ -163,8 +189,33 @@ impl ItemKind {
             Self::Adrenaline => "ADRENALINE",
             Self::Medkit => "MEDKIT",
             Self::Ration => "RATION",
+            Self::Food(f) => match f {
+                Food::Can => "CANNED FOOD",
+                Food::Water => "BOTTLE OF WATER",
+                Food::Bread => "LOAF OF BREAD",
+                Food::Apple => "APPLE",
+                Food::Bananas => "BANANAS",
+            },
             Self::JerryCan => "JERRY CAN",
         }
+    }
+
+    /// Health that it gives back, and part of the stamina. `None` for what is not used on oneself.
+    pub fn relief(self) -> Option<(f32, f32)> {
+        Some(match self {
+            Self::Bandage => (25.0, 0.0),
+            Self::Medkit => (70.0, 0.0),
+            Self::Ration => (10.0, 1.0),
+            Self::Adrenaline => (15.0, 1.0),
+            Self::Food(f) => match f {
+                Food::Can => (8.0, 0.6),
+                Food::Water => (2.0, 1.0),
+                Food::Bread => (6.0, 0.5),
+                Food::Apple => (3.0, 0.25),
+                Food::Bananas => (4.0, 0.4),
+            },
+            _ => return None,
+        })
     }
 
     pub fn is_weapon(self) -> bool {

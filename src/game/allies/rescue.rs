@@ -7,6 +7,7 @@ use glam::{Vec2, Vec3};
 
 use super::{up, Ally, AllyManager, Leader, Role, Vital, BLEED_OUT, CORPSE_TIME, REVIVE_AT, SAME_FLOOR};
 use crate::game::cover::{self, Search};
+use crate::game::infection;
 use crate::game::items::{ItemKind, Pack};
 use crate::game::models::terrain_height;
 use crate::game::nav::Nav;
@@ -207,6 +208,9 @@ impl Ally {
     pub fn tend(&mut self, dt: f32, pack: &mut Pack, trained: bool, recharge: &mut f32) -> Option<Cue> {
         let step = next_step(self, pack, trained, *recharge <= 0.0);
         self.healing = 0.25;
+        if trained {
+            self.load = infection::cared(self.load, dt);
+        }
         if let Some(time) = step.time() {
             self.care += dt / time;
             if self.care < 1.0 {
@@ -234,7 +238,8 @@ impl Ally {
             }
             Step::Dress(k) => {
                 spend(k);
-                let amount = if k == ItemKind::Medkit { 70.0 } else { 25.0 };
+                let (amount, clears) = if k == ItemKind::Medkit { (70.0, infection::MEDKIT) } else { (25.0, infection::BANDAGE) };
+                self.load *= clears;
                 self.hp = (self.hp + amount).min(self.max_hp);
                 self.rise()
             }
@@ -269,6 +274,7 @@ impl Ally {
     /// The crew of a medical vehicle looks after it. Returns whether it is fit to get off.
     pub fn nurse(&mut self, dt: f32) -> bool {
         self.healing = 0.25;
+        self.load = infection::cared(self.load, dt);
         if let Vital::Arrest(_) = self.vital {
             self.care += dt / CHARGE;
             if self.care >= 1.0 {

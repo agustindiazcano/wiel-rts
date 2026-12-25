@@ -56,6 +56,7 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
         MapId::Desert => "desert.txt",
         MapId::Terraformation => "terraformation.txt",
         MapId::HiveWorld => "hiveworld.txt",
+        MapId::Chimera => "chimera.txt",
         MapId::Custom => "custom.txt",
     })
 }
@@ -213,7 +214,7 @@ mod tests {
     use crate::game::editor::Editor;
     use crate::game::models::{set_ground_profile, GroundProfile};
 
-    const MAPS: [(MapId, GroundProfile); 14] = [
+    const MAPS: [(MapId, GroundProfile); 15] = [
         (MapId::EarthOutpost, GroundProfile::Rolling),
         (MapId::AlienHive, GroundProfile::Rolling),
         (MapId::NeonCity, GroundProfile::City),
@@ -228,6 +229,7 @@ mod tests {
         (MapId::WaterLab, GroundProfile::WaterLab),
         (MapId::WallStreet, GroundProfile::WallStreet),
         (MapId::Town, GroundProfile::Town),
+        (MapId::Chimera, GroundProfile::Chimera),
     ];
 
     fn same(a: &World, b: &World) {
@@ -269,7 +271,7 @@ mod tests {
                 }
                 ed.commit(&mut world);
             }
-            for (k, kit) in crate::game::editor::palette::PAGES.iter().flat_map(|p| p.1).enumerate() {
+            for (k, kit) in crate::game::editor::palette::all().enumerate() {
                 ed.add(&mut world, kit, Vec2::new(k as f32 - 12.0, 9.0), k as f32 * 0.4, 1.2);
                 if k % 5 == 0 {
                     ed.delete(&mut world);

@@ -45,7 +45,7 @@ fn an_aircraft_takes_the_wounded_heals_them_and_lets_them_go() {
     game.player.position = if door[0].x > door[1].x { door[0] } else { door[1] } + Vec2::X * 0.6;
     steps(&mut game, 0.6);
     press(&mut game, KeyCode::KeyE);
-    assert!(game.allies.allies[0].seat.is_some() && game.player.load == 1.0, "not loaded");
+    assert!(game.allies.allies[0].seat.is_some() && game.player.haul_pace == 1.0, "not loaded");
     steps(&mut game, 12.0);
     let a = &game.allies.allies[0];
     assert!(a.is_up() && a.seat.is_none() && !a.stretcher && a.hp >= a.max_hp * 0.55, "{:?} {} {:?}", a.vital, a.hp, a.seat);

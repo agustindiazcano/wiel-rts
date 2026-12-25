@@ -32,7 +32,7 @@ impl Field {
 
     /// Lets `seconds` go by, with the hostiles still, or until `done`.
     fn until(&mut self, seconds: f32, done: impl Fn(&AllyManager) -> bool) -> bool {
-        let leader = Leader { pos: Vec2::new(0.0, -4.0), y: 0.0, health: 1.0 };
+        let leader = Leader { pos: Vec2::new(0.0, -4.0), y: 0.0, health: 1.0, load: 0.0 };
         self.zombies.rebuild_grid();
         for _ in 0..(seconds / DT) as usize {
             self.squad.update(DT, leader, &self.world, &self.zombies, &mut self.nav, &mut self.shots);

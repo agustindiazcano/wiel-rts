@@ -9,6 +9,7 @@ use wiel_engine::types::InstanceRaw;
 
 use super::{gap, City, NO_SLOT};
 use crate::game::ids::MeshId;
+use crate::game::models::catalog::Placed;
 use crate::game::models::rooms::{self, Floor, Piece, Shape, Stuff, DOOR};
 use crate::game::models::terrain_height;
 
@@ -533,6 +534,7 @@ impl City {
         for f in &mut self.inside.floors {
             f.level = usize::MAX;
             f.pieces.clear();
+            f.models.clear();
             f.lamps.clear();
         }
     }
@@ -551,6 +553,9 @@ impl City {
                 let (lo, hi) = s.area((flat(p.lo), flat(p.hi)));
                 (p.lo, p.hi) = (up(lo, p.lo.y + s.at.y), up(hi, p.hi.y + s.at.y));
             }
+            for m in &mut f.models {
+                *m = m.moved(s.at, s.turn);
+            }
             for l in &mut f.lamps {
                 *l = up(s.place(flat(*l)), l.y + s.at.y);
             }
@@ -558,6 +563,7 @@ impl City {
         for f in self.inside.floors.iter_mut().filter(|f| !wanted.contains(&f.level)) {
             f.level = usize::MAX;
             f.pieces.clear();
+            f.models.clear();
             f.lamps.clear();
         }
     }
@@ -565,7 +571,7 @@ impl City {
     /// Memory of the buildings, their roofs and the only inside.
     pub(super) fn building_bytes(&self) -> usize {
         let roofs: usize = self.sites.iter().filter_map(|s| s.deck.as_ref()).map(|d| d.blocks.capacity() * size_of::<(Vec2, Vec2)>()).sum();
-        let floors: usize = self.inside.floors.iter().map(|f| f.pieces.capacity() * size_of::<Piece>() + f.lamps.capacity() * size_of::<Vec3>()).sum();
+        let floors: usize = self.inside.floors.iter().map(|f| f.pieces.capacity() * size_of::<Piece>() + f.models.capacity() * size_of::<Placed>() + f.lamps.capacity() * size_of::<Vec3>()).sum();
         self.sites.capacity() * size_of::<Site>() + roofs + floors + self.inside.trail.capacity() * size_of::<Vec3>()
     }
 
@@ -772,6 +778,7 @@ impl City {
             for f in self.inside.floors.iter().filter(|f| f.level != usize::MAX) {
                 if f.level == here {
                     f.lamps.iter().for_each(|&l| renderer.push_point_light(l, 9.0, [1.0, 0.90, 0.72], 1.5));
+                    f.models.iter().for_each(|m| m.submit(renderer));
                 }
             }
             // The closest walls first: in TOASTER they save shading what they hide.
@@ -806,6 +813,7 @@ fn submit(renderer: &mut Renderer, p: &Piece) {
         Stuff::Wood => MeshId::RoomWood,
         Stuff::Stone => MeshId::RoomStone,
         Stuff::Cloth => MeshId::RoomCloth,
+        Stuff::Void => return,
     };
     let [r, g, b] = p.col;
     let glow = if p.stuff == Stuff::Light { 1.8 } else { 1.0 };

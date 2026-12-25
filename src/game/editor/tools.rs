@@ -2,7 +2,7 @@
 //! maps only have the pages of objects.
 use glam::Vec2;
 
-use super::palette::PAGES;
+use super::palette::{self, PAGE_COUNT};
 use crate::game::custom::{Ground, Set};
 use crate::game::models::custom::{Land, DEEPEST, LEVEL};
 use crate::game::models::terrain_height;
@@ -193,21 +193,21 @@ pub const TABS: [&str; 9] = ["OBJECTS", "TERRAIN", "WATER", "TEXTURE", "SKY", "L
 
 /// Pages of the bar. `made`: the map was created in the editor.
 pub fn pages(made: bool) -> usize {
-    PAGES.len() + if made { TOOLS.len() } else { 0 }
+    PAGE_COUNT + if made { TOOLS.len() } else { 0 }
 }
 
 /// Group and name of page `k`.
 pub fn heading(k: usize) -> (&'static str, &'static str) {
-    match k.checked_sub(PAGES.len()) {
+    match k.checked_sub(PAGE_COUNT) {
         Some(t) => (TOOLS[t].group, TOOLS[t].name),
-        None => (TABS[0], PAGES[k].0),
+        None => (TABS[0], palette::page(k).0),
     }
 }
 
 pub fn slot(page: usize, k: usize) -> Option<Slot> {
-    match page.checked_sub(PAGES.len()) {
+    match page.checked_sub(PAGE_COUNT) {
         Some(t) => TOOLS[t].slots.get(k).copied(),
-        None => PAGES[page].1.get(k).map(Slot::Kit),
+        None => palette::page(page).1.get(k).map(Slot::Kit),
     }
 }
 

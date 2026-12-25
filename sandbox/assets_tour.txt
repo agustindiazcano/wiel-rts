@@ -1,0 +1,73 @@
+# Models of models/catalog.rs, one capture for each page of the editor. In the lab, with an empty folder of maps:
+# wiel_rts --headless --size 1600x800 --maps sandbox/out/maps --script sandbox/assets_tour.txt --exit-after-script
+map lab
+gfx photoreal
+tod day
+hud off
+god on
+freeze on
+tp 40 -10
+editor on
+editor add sofa -3.25 -12
+editor add table -1.40 -12
+editor add chair -0.12 -12
+editor add bookcase 0.95 -12
+editor add television 2.40 -12
+editor add potted_plant 3.70 -12
+editor add bed_double -1.98 -19
+editor add bed_single -0.33 -19
+editor add wardrobe 1.03 -19
+editor add drawers 2.33 -19
+editor add swivel_chair -3.40 -26
+editor add desk -1.97 -26
+editor add computer -0.51 -26
+editor add filing 0.43 -26
+editor add locker 1.31 -26
+editor add hospital_bed 2.43 -26
+editor add drip 3.50 -26
+editor add counter -2.70 -33
+editor add stove -1.45 -33
+editor add fridge -0.45 -33
+editor add toilet 0.45 -33
+editor add washbasin 1.28 -33
+editor add grill 2.60 -33
+editor add shop_shelf -3.55 -40
+editor add drinks -2.07 -40
+editor add checkout -0.70 -40
+editor add fruit_stand 0.50 -40
+editor add booth 1.90 -40
+editor add pallet 3.45 -40
+editor add fruit_pile -1.91 -47
+editor add goods_cans -0.70 -47
+editor add goods_boxes 0.57 -47
+editor add goods_bottles 1.84 -47
+editor add tin_can -0.67 -54
+editor add water -0.52 -54
+editor add bread -0.28 -54
+editor add apple -0.03 -54
+editor add bananas 0.17 -54
+editor add field_ration 0.45 -54
+editor add bandage 0.67 -54
+editor off
+cam pose 1.0 1.8 -7.4 0 0.7 -12
+frames 4
+screenshot sandbox/out/assets_living.png
+cam pose 0.7 1.6 -15.8 0 0.7 -19
+frames 4
+screenshot sandbox/out/assets_bedroom.png
+cam pose 0.9 1.7 -21.7 0 0.7 -26
+frames 4
+screenshot sandbox/out/assets_work.png
+cam pose 0.8 1.7 -29.2 0 0.7 -33
+frames 4
+screenshot sandbox/out/assets_rooms.png
+cam pose 1.0 1.8 -35.4 0 0.7 -40
+frames 4
+screenshot sandbox/out/assets_shop.png
+cam pose 0.6 1.5 -44.3 0 0.7 -47
+frames 4
+screenshot sandbox/out/assets_goods.png
+cam pose 0.2 0.9 -52.9 0 0 -54
+frames 4
+screenshot sandbox/out/assets_food.png
+quit

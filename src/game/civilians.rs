@@ -1,4 +1,5 @@
 //! Scientists and workers of LV-2, and the containment alarm that turns their shift into a rout.
+//! The colonists of CHIMERA are the same people: they come out of a ship and work at several places.
 
 use glam::{Vec2, Vec3};
 use rand::rngs::StdRng;
@@ -12,6 +13,7 @@ use crate::game::soldier::{self, Outfit, SoldierPose};
 use crate::game::weapons::WeaponKind;
 use crate::game::world::refinery::{HABITAT_DOORS, WAREHOUSE};
 use crate::game::world::World;
+use crate::game::models::machines::{HOLD_Y, HOLD_Z, RAMP};
 
 const COUNT: usize = 30;
 pub const RADIUS: f32 = 0.38;
@@ -21,6 +23,10 @@ const RUN: f32 = 4.6;
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 enum State {
+    /// In the hold of the ship, until the timer ends: then down the ramp.
+    Aboard(f32),
+    /// From the ramp to its place of work.
+    Arriving,
     /// At work until the timer ends.
     Busy(f32),
     Walking(Vec2),
@@ -31,6 +37,8 @@ enum State {
     /// Behind the door of a shelter.
     Safe,
     Dead,
+    /// The infection has taken the body: it walks among the hostiles.
+    Turned,
 }
 
 pub struct Civilian {
@@ -45,55 +53,120 @@ pub struct Civilian {
     state: State,
     outfit: Outfit,
     tint: [f32; 4],
+    /// Middle of the place where it works, and how far it strolls.
+    home: Vec2,
+    range: Vec2,
+    /// Share of the infection that it takes to turn.
+    pub load: f32,
 }
 
 impl Civilian {
+    /// Its body is on the ground.
+    pub fn dead(&self) -> bool {
+        self.state == State::Dead
+    }
+
     /// Still out there: a target for the creatures.
     pub fn exposed(&self) -> bool {
-        !matches!(self.state, State::Safe | State::Dead)
+        !matches!(self.state, State::Safe | State::Dead | State::Turned)
     }
 }
 
 pub struct Civilians {
     pub list: Vec<Civilian>,
     rng: StdRng,
+    /// Shelters.
+    doors: &'static [Vec2],
+    /// Ship that they come out of, with its ramp to +Z.
+    ship: Option<Vec2>,
 }
 
 impl Default for Civilians {
     fn default() -> Self {
-        Self { list: Vec::with_capacity(COUNT), rng: StdRng::seed_from_u64(0x0C1) }
+        Self { list: Vec::with_capacity(COUNT), rng: StdRng::seed_from_u64(0x0C1), doors: &HABITAT_DOORS, ship: None }
     }
 }
 
 impl Civilians {
     /// Spreads the shift over the warehouse.
     pub fn spawn(&mut self, nav: &Nav) {
-        const OUTFITS: [Outfit; 5] = [Outfit::ScientistM, Outfit::Worker, Outfit::ScientistF, Outfit::Worker, Outfit::ScientistM];
+        self.clear(&HABITAT_DOORS, None);
+        self.post(COUNT, WAREHOUSE, Vec2::new(18.5, 12.5), nav);
+    }
+
+    /// Nobody left, and where those who come next take shelter and arrive from.
+    pub fn clear(&mut self, doors: &'static [Vec2], ship: Option<Vec2>) {
         self.list.clear();
-        while self.list.len() < COUNT {
-            let pos = self.spot();
+        (self.doors, self.ship) = (doors, ship);
+    }
+
+    /// `n` people already at work around `home`.
+    pub fn post(&mut self, n: usize, home: Vec2, range: Vec2, nav: &Nav) {
+        let goal = self.list.len() + n;
+        while self.list.len() < goal {
+            let pos = self.spot(home, range);
             if nav.is_blocked(pos) || self.list.iter().any(|c| c.pos.distance_squared(pos) < 1.6) {
                 continue;
             }
-            let k = self.list.len();
-            let shade = self.rng.gen_range(0.86..1.08);
-            self.list.push(Civilian {
-                pos,
-                vel: Vec2::ZERO,
-                yaw: self.rng.gen_range(0.0..6.28),
-                phase: self.rng.gen_range(0.0..6.28),
-                fear: 0.0,
-                fall: 0.0,
-                hp: HEALTH,
-                state: State::Busy(self.rng.gen_range(0.5..7.0)),
-                outfit: OUTFITS[k % OUTFITS.len()],
-                tint: [shade, shade, shade, 1.0],
-            });
+            let state = State::Busy(self.rng.gen_range(0.5..7.0));
+            let yaw = self.rng.gen_range(0.0..6.28);
+            self.push(pos, yaw, state, home, range);
         }
     }
 
-    fn spot(&mut self) -> Vec2 {
-        WAREHOUSE + Vec2::new(self.rng.gen_range(-18.5..18.5), self.rng.gen_range(-12.5..12.5))
+    /// One more in the hold of the ship, behind the previous ones, bound for `home`.
+    pub fn board(&mut self, home: Vec2, range: Vec2) {
+        let Some(ship) = self.ship else { return };
+        let k = self.list.iter().filter(|c| matches!(c.state, State::Aboard(_))).count();
+        let pos = ship + Vec2::new(if k % 2 == 0 { -0.8 } else { 0.8 }, 12.5 - (k / 2) as f32 * 1.4);
+        self.push(pos, 0.0, State::Aboard(2.6 + 0.45 * k as f32), home, range);
+    }
+
+    /// Whoever is still on the way appears at its place of work.
+    pub fn hurry(&mut self, nav: &Nav) {
+        for i in 0..self.list.len() {
+            let c = &self.list[i];
+            if matches!(c.state, State::Aboard(_) | State::Arriving) {
+                let (home, range) = (c.home, c.range);
+                let spot = (0..40).map(|_| self.spot(home, range)).find(|&p| !nav.is_blocked(p)).unwrap_or(home);
+                (self.list[i].pos, self.list[i].state) = (spot, State::Busy(1.0));
+            }
+        }
+    }
+
+    fn push(&mut self, pos: Vec2, yaw: f32, state: State, home: Vec2, range: Vec2) {
+        const OUTFITS: [Outfit; 5] = [Outfit::ScientistM, Outfit::Worker, Outfit::ScientistF, Outfit::Worker, Outfit::ScientistM];
+        let k = self.list.len();
+        let shade = self.rng.gen_range(0.86..1.08);
+        self.list.push(Civilian {
+            pos,
+            vel: Vec2::ZERO,
+            yaw,
+            phase: self.rng.gen_range(0.0..6.28),
+            fear: 0.0,
+            fall: 0.0,
+            hp: HEALTH,
+            state,
+            outfit: OUTFITS[k % OUTFITS.len()],
+            tint: [shade, shade, shade, 1.0],
+            home,
+            range,
+            load: 0.0,
+        });
+    }
+
+    fn spot(&mut self, home: Vec2, range: Vec2) -> Vec2 {
+        home + Vec2::new(self.rng.gen_range(-range.x..range.x), self.rng.gen_range(-range.y..range.y))
+    }
+
+    /// The infection takes the body, alive or dead. `None` if it is no longer there.
+    pub fn turn(&mut self, i: usize) -> Option<Vec2> {
+        let c = &mut self.list[i];
+        if matches!(c.state, State::Safe | State::Turned) {
+            return None;
+        }
+        c.state = State::Turned;
+        Some(c.pos)
     }
 
     pub fn panic(&mut self) {
@@ -117,10 +190,16 @@ impl Civilians {
         c.hp <= 0.0
     }
 
+    /// The body at `at` gets up. Returns whether there was one.
+    pub fn take_body(&mut self, at: Vec2) -> bool {
+        let body = self.list.iter_mut().find(|c| c.state == State::Dead && c.pos.distance_squared(at) < 1.0);
+        body.map(|c| c.state = State::Turned).is_some()
+    }
+
     /// People still exposed, in a shelter and dead.
     pub fn tally(&self) -> [u32; 3] {
         let count = |f: fn(&Civilian) -> bool| self.list.iter().filter(|c| f(c)).count() as u32;
-        [count(Civilian::exposed), count(|c| c.state == State::Safe), count(|c| c.state == State::Dead)]
+        [count(Civilian::exposed), count(|c| c.state == State::Safe), count(|c| matches!(c.state, State::Dead | State::Turned))]
     }
 
     /// Moves everybody. Returns how many reached a shelter in this step.
@@ -137,11 +216,31 @@ impl Civilians {
                 }
             }
             // A stroll only goes where the way is clear, so it never needs a path of its own.
-            let next = self.spot();
+            let next = self.spot(self.list[i].home, self.list[i].range);
             let pause = self.rng.gen_range(2.5..9.0);
             let c = &mut self.list[i];
             let mut want = Vec2::ZERO;
             match c.state {
+                State::Turned => continue,
+                State::Aboard(t) => {
+                    c.state = State::Aboard(t - dt);
+                    if t <= 0.0 {
+                        // Straight down the ramp: the walls of the ship are on both sides.
+                        c.vel += (Vec2::Y * STROLL * 1.7 - c.vel) * (6.0 * dt).min(1.0);
+                        c.pos += c.vel * dt;
+                        c.phase += (2.2 + 1.7 * c.vel.length()) * dt;
+                        if self.ship.map_or(true, |s| c.pos.y > s.y + HOLD_Z + RAMP + 0.5) {
+                            c.state = State::Arriving;
+                        }
+                    }
+                    continue;
+                }
+                State::Arriving => {
+                    want = nav.steer(c.pos, c.home) * STROLL * 2.0;
+                    if (c.pos - c.home).abs().cmplt(c.range.max(Vec2::splat(2.0))).all() {
+                        c.state = State::Busy(pause * 0.3);
+                    }
+                }
                 State::Dead => {
                     c.fall = (c.fall + dt * 2.6).min(1.0);
                     continue;
@@ -171,9 +270,9 @@ impl Civilians {
                     c.state = State::Startled(t - dt);
                     c.yaw += (t * 9.0).sin() * 2.5 * dt;
                 }
-                State::Startled(_) => c.state = State::Fleeing(i % HABITAT_DOORS.len()),
+                State::Startled(_) => c.state = State::Fleeing(if self.doors.len() > 2 { closest(self.doors, c.pos) } else { i % self.doors.len() }),
                 State::Fleeing(k) => {
-                    let door = HABITAT_DOORS[k];
+                    let door = self.doors[k];
                     want = nav.steer(c.pos, door) * RUN;
                     if c.pos.distance_squared(door) < 1.4 {
                         c.state = State::Safe;
@@ -197,14 +296,14 @@ impl Civilians {
 
     pub fn render(&self, renderer: &mut Renderer) {
         for c in &self.list {
-            if c.state == State::Safe {
+            if matches!(c.state, State::Safe | State::Turned) {
                 continue;
             }
             let stride = (c.vel.length() / 5.0).clamp(0.0, 1.0).sqrt();
             soldier::submit_soldier(
                 renderer,
                 &SoldierPose {
-                    ground: Vec3::new(c.pos.x, terrain_height(c.pos.x, c.pos.y), c.pos.y),
+                    ground: Vec3::new(c.pos.x, terrain_height(c.pos.x, c.pos.y) + self.ship.map_or(0.0, |s| on_ramp(c.pos - s)), c.pos.y),
                     yaw: c.yaw,
                     stride: if c.vel.length_squared() < 0.02 { 0.0 } else { stride },
                     phase: c.phase,
@@ -223,6 +322,15 @@ impl Civilians {
             );
         }
     }
+}
+
+/// Height over the ground of somebody at `p` from the middle of the ship, in its hold or on its ramp.
+fn on_ramp(p: Vec2) -> f32 {
+    if p.x.abs() > 4.0 || p.y < -4.0 { 0.0 } else { HOLD_Y * (1.0 - (p.y - HOLD_Z) / (RAMP * 0.95)).clamp(0.0, 1.0) }
+}
+
+fn closest(doors: &[Vec2], p: Vec2) -> usize {
+    (0..doors.len()).min_by(|&a, &b| doors[a].distance_squared(p).total_cmp(&doors[b].distance_squared(p))).unwrap_or(0)
 }
 
 fn turn(from: f32, to: f32, step: f32) -> f32 {
@@ -336,5 +444,29 @@ mod tests {
             rescued += people.update(0.05, &world, &mut nav, Vec2::ZERO);
         }
         assert_eq!((rescued, people.tally()), (30, [0, 30, 0]));
+    }
+
+    #[test]
+    fn colonists_go_down_the_ramp_to_work_and_the_infection_takes_some() {
+        use crate::game::models::chimera::{CAMP, LANDER};
+        use crate::game::world::chimera::DOORS;
+        crate::game::models::set_ground_profile(crate::game::models::GroundProfile::Chimera);
+        let world = World::generate(MapId::Chimera);
+        let mut nav = Nav::new(&world);
+        let mut people = Civilians::default();
+        people.clear(&DOORS, Some(LANDER));
+        for _ in 0..12 {
+            people.board(CAMP, Vec2::new(9.0, 6.0));
+        }
+        for _ in 0..1000 {
+            people.update(0.05, &world, &mut nav, Vec2::ZERO);
+        }
+        assert!(people.list.iter().all(|c| c.pos.distance(CAMP) < 14.0), "somebody got lost");
+        assert!(people.turn(0).is_some() && people.turn(0).is_none());
+        people.panic();
+        for _ in 0..800 {
+            people.update(0.05, &world, &mut nav, Vec2::ZERO);
+        }
+        assert_eq!(people.tally(), [0, 11, 1]);
     }
 }

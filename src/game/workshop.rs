@@ -206,7 +206,7 @@ fn only_elsewhere() -> impl Iterator<Item = usize> {
     use super::ids::MeshId::*;
     let named = [
         Terrain, TerrainAlien, TerrainCity, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, TerrainLab, TerrainWaterLab, TerrainWall,
-        TerrainTown, TerrainNormandy, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership,
+        TerrainTown, TerrainNormandy, TerrainChimera, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership,
     ];
     named.into_iter().map(|m| m as usize).chain(super::ids::MeshId::ALL_COUNT..custom_tile(0).0)
 }
@@ -230,12 +230,12 @@ pub fn describe(made: &Made) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::editor::palette::PAGES;
+    use crate::game::editor::palette;
 
     #[test]
     fn what_the_editor_places_stays_in_the_list_of_meshes() {
         let out: Vec<usize> = only_elsewhere().collect();
-        for kit in PAGES.iter().flat_map(|p| p.1) {
+        for kit in palette::all() {
             let prop = kit.build(Vec2::ZERO);
             assert!(!out.contains(&(prop.mesh as usize)), "{:?}", prop.mesh);
         }

@@ -158,7 +158,7 @@ impl Game {
             }
         }
         let feet = self.player.world_pos().y;
-        (self.player.load, self.player.haul) = if let Some(t) = &self.haul.thing {
+        (self.player.haul_pace, self.player.haul) = if let Some(t) = &self.haul.thing {
             (load_factor(t.mass), Some(Hauling::Load(self.held_place(t).y + t.half().y - feet)))
         } else if let Some(b) = self.body_held() {
             (body_factor(self.mass_of(b), self.haul.slung), Some(if self.haul.slung { Hauling::Shoulder } else { Hauling::Drag }))

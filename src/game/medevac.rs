@@ -175,11 +175,11 @@ impl Game {
         let (step, done) = self.medevac.working.unwrap_or((next_step(a, &self.player.inventory.pack, trained, self.medevac.recharge <= 0.0), 0.0));
         let _ = if self.medevac.working.is_some() { write!(text, "{}", step.text()) } else { write!(text, "{state}   HOLD H: {}", step.text()) };
         let w = measure_width(text.as_str(), 0.0072) + 0.03;
-        renderer.submit_hud_rect(0.5 - w * 0.5, 0.735, w, 0.034, [0.03, 0.05, 0.05, 0.62]);
+        renderer.submit_hud_rect(0.5 - w * 0.5, 0.615, w, 0.034, [0.03, 0.05, 0.05, 0.62]);
         if done > 0.0 {
-            renderer.submit_hud_rect(0.5 - w * 0.5, 0.766, w * done.min(1.0), 0.004, [0.98, 0.30, 0.24, 0.95]);
+            renderer.submit_hud_rect(0.5 - w * 0.5, 0.646, w * done.min(1.0), 0.004, [0.98, 0.30, 0.24, 0.95]);
         }
-        draw_text_centered(renderer, text.as_str(), 0.5, 0.7435, 0.0072, 0.018, [1.0, 0.80, 0.74, 0.96]);
+        draw_text_centered(renderer, text.as_str(), 0.5, 0.6235, 0.0072, 0.018, [1.0, 0.80, 0.74, 0.96]);
     }
 
     /// Console: the player stands `gap` meters from `p`, looking at it.
@@ -193,7 +193,7 @@ impl Game {
     /// Console: what the player holds, and how the wounded are.
     pub fn report_haul(&self) {
         let thing = self.haul.thing.as_ref().map_or("nothing", |t| t.name());
-        println!("[console] haul: holds {thing}, {:?}, load {:.2}, {} loose, {} beds", self.player.haul, self.player.load, self.world.loose.len(), self.allies.beds.len());
+        println!("[console] haul: holds {thing}, {:?}, load {:.2}, {} loose, {} beds", self.player.haul, self.player.haul_pace, self.world.loose.len(), self.allies.beds.len());
         for (i, a) in self.allies.allies.iter().enumerate().filter(|(_, a)| !a.is_up() || a.errand.is_some() || a.stretcher) {
             println!("[console]   {i} {:?} at {:.1} {:.1}: {:?}, safe {}, seat {:?}, carried by {:?}, errand for {:?}", a.role, a.pos.x, a.pos.y, a.vital, a.safe, a.seat, a.carried.map(|c| c.by), a.errand.map(|e| e.patient));
         }

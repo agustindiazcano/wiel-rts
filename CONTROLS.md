@@ -17,7 +17,7 @@ in either graphics mode. AUTO periodically compares frame times with and without
 | Prone | `Z` (again to stand up) |
 | Stand up when crouched or prone | `Space`, `Shift` or the same key |
 | Dash | `T` (not in the labs) |
-| Lift a crate or a drum, and set it down | `E` in first person, `Y` in any view (not in the labs) |
+| Lift a crate, a drum or a piece of furniture placed with the editor, and set it down | `E` in first person, `Y` in any view (not in the labs) |
 | Drag a wounded or a body by the vest, and let it go | `E` / `Y` (tap) |
 | Carry a wounded or a body over the shoulder, and set it down | Hold `E` / `Y`, then tap |
 | Load the wounded you carry in a medical vehicle | Tap `E` / `Y` next to it |
@@ -51,7 +51,11 @@ Medics carry a defibrillator (not in 1944) and 3 doses of adrenaline, which they
 | Stealth for you and the squad, on or off | `U` |
 | Show what you and the selected soldiers see, and how far your steps are heard | `M` |
 
-Unseen, the squad crouches and holds its fire until somebody is found. The ground shows the cone of view of each enemy: pale, orange if it suspects and red if it has seen you. Darkness, crouching and moving slowly help; the flashlight, running and shooting give you away. Leaving stealth reveals you. These keys do nothing in the labs, where `U` belongs to the experiments.
+Unseen, the squad crouches and holds its fire until somebody is found. The ground shows the cone of view of each enemy: pale, orange if it suspects and red if it has seen you. Darkness, crouching and moving slowly help; the flashlight, running and shooting give you away. Leaving stealth reveals you. A hit on somebody who suspects nothing does double damage, and triple up close. These keys do nothing in the labs, where `U` belongs to the experiments.
+
+`Esc` → `ENEMIES` regulates what they see and hear, and turns on or off the stalker (a creature that hunts you by its senses, off at first) and the infection by bites (on at first). Left and right change a value. See [docs/ENEMIES.md](docs/ENEMIES.md).
+
+If an infected bites you, use a medkit from the inventory (`I`) or stay close to a medic: early it cures, late it only buys time.
 
 ## Camera
 | Action | Control |
@@ -136,6 +140,7 @@ In the command view, `I` opens the backpack of the selected soldier, or shows th
 - **Weapons**: a new one needs room. Nobody alive can be left without a weapon, and the soldiers you do not control only fire weapons with bullets.
 - **Defibrillator** and **adrenaline**: see [On foot](#on-foot). Using adrenaline on yourself fills the stamina, heals 15 HP and gives 12 s of extra speed.
 - **Bandage** (25 HP), **medkit** (70 HP) and **ration** (stamina and 10 HP). A medkit in the backpack of a wounded soldier raises them.
+- **Food**: water, canned food, bread, bananas and apples recover part of the stamina (100, 60, 50, 40 and 25%, in that order) and 2 to 8 HP. On TOWN there is some on the tables and the tills.
 - **Jerry can**: 20 liters, half a tank. Use it next to a vehicle.
 
 There are weapons, supplies and jerry cans around the start of every map, except on OPEN SEA and in the labs.
@@ -255,6 +260,12 @@ On RED MESA and TERRAFORMATION you can also drive the bulldozer, the rover and t
 | Leave the controls and walk around the cabin in flight | `F` |
 
 The ramp closes by itself before taking off. On HIVE WORLD you start in the hangar of the big ship with ten marines: board a dropship, fly out through the mouth of the hangar and towards the planet. The game takes the ship through the atmosphere. To go back to orbit, climb over 330 m. The planet is different every time the game starts; `--planet N` repeats one. The swarms wait until you land.
+
+## CHIMERA OUTBREAK
+There are no new keys. The colonists and the marines land, and nothing attacks until somebody explores the excavation to the south. Then:
+- The clouds of spores infect whoever stands in them. The bar over the bottom of the screen shows the infection of the player: past the middle it hurts. It goes down in clean air, and faster next to a medic. A soldier or a colonist whose infection fills up turns into a hostile, and the dead rise.
+- The heart cannot be hurt until its five brood sacs are destroyed. When the heart dies, the waves end.
+- Something lives in the lake: it comes out for whoever walks along the shore.
 
 ## Menu, shop and cinematics
 | Action | Control |

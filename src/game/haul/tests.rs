@@ -62,7 +62,7 @@ fn a_crate_is_lifted_carried_and_set_down() {
     steps(&mut game, 0.5);
     press(&mut game, KeyCode::KeyE);
     steps(&mut game, 3.0);
-    assert!(game.haul.thing.is_none() && game.player.load == 1.0);
+    assert!(game.haul.thing.is_none() && game.player.haul_pace == 1.0);
     let at = game.world.loose[0].pos;
     assert!(game.world.loose[0].is_still() && game.nav.is_blocked(Vec2::new(at.x, at.z)), "{at}");
     assert!(game.player.position.distance(Vec2::new(at.x, at.z)) < 2.2);
@@ -91,7 +91,7 @@ fn a_click_throws_the_crate_and_not_a_bullet() {
     // With the button still down nothing is fired either.
     steps(&mut game, 1.5);
     assert_eq!(game.player.ammo, rounds);
-    assert!(game.zombies.health(0) < hp - 15.0, "from {hp} to {}", game.zombies.health(0));
+    assert!(game.zombies.health(0) < hp - 0.15, "from {hp} to {}", game.zombies.health(0));
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn a_tap_drags_a_body_and_holding_the_key_slings_it() {
     let mut game = morgue(ZombieKind::Shambler);
     press(&mut game, KeyCode::KeyE);
     assert!(game.zombies.held.is_some() && !game.haul.slung);
-    let dragging = game.player.load;
+    let dragging = game.player.haul_pace;
     game.input.handle_key(KeyCode::KeyS, true);
     steps(&mut game, 2.0);
     game.input.handle_key(KeyCode::KeyS, false);
@@ -126,14 +126,14 @@ fn a_tap_drags_a_body_and_holding_the_key_slings_it() {
     assert!(game.player.position.y < -3.0 && (d - 2.0).abs() < 0.1, "at {}, body {d} m away", game.player.position);
     hold(&mut game, KeyCode::KeyE, 1.0);
     assert!(game.haul.slung && game.zombies.held.is_some_and(|h| h.slung.is_some()));
-    assert!(game.player.load > dragging, "carrying is faster than dragging");
+    assert!(game.player.haul_pace > dragging, "carrying is faster than dragging");
     assert_eq!(game.zombies.position(0), game.player.position);
     // It stays there for as long as it is carried.
     steps(&mut game, 30.0);
     assert!(game.zombies.held.is_some());
     press(&mut game, KeyCode::KeyE);
     steps(&mut game, 1.0);
-    assert!(game.zombies.held.is_none() && game.player.load == 1.0);
+    assert!(game.zombies.held.is_none() && game.player.haul_pace == 1.0);
 }
 
 #[test]
