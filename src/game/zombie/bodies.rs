@@ -10,7 +10,7 @@ use crate::game::world::World;
 
 /// Seconds that a body small enough to be moved stays (long enough for zombies and aliens to feed on it),
 /// and how many of them at most in PHOTOREAL and in TOASTER.
-const LINGER: f32 = 55.0;
+pub(super) const LINGER: f32 = 55.0;
 pub const MOST: usize = 36;
 pub const FEW: usize = 12;
 /// From the feet to where the hands take hold, and from the hands to who pulls.

@@ -1617,7 +1617,13 @@ impl ZombieManager {
             // Active pounce-and-pin stages (Coil -> Fly -> Pin).
             if self.mind[i].pounce.active() {
                 let k = self.mind[i].pounce.target as usize;
-                let valid = k < prey.len() && self.stagger[i] <= 0.0;
+                // The list of prey changes when somebody falls: the same place may be somebody far away.
+                let reach = match self.mind[i].pounce.stage {
+                    PounceStage::Pin => pounce::HOLD,
+                    PounceStage::Coil => pounce::SIGHT,
+                    _ => f32::MAX,
+                };
+                let valid = self.stagger[i] <= 0.0 && prey.get(k).is_some_and(|p| p.pos.distance(pos) <= reach);
                 if !valid {
                     self.mind[i].pounce.cancel(pounce::COOLDOWN * 0.5);
                     if self.lift[i] > 0.0 {
@@ -2608,6 +2614,11 @@ impl ZombieManager {
         self.is_alive(i) && self.mind.get(i).is_some_and(|m| m.pounce.is_pinning())
     }
 
+    #[cfg(test)]
+    pub fn is_pouncing(&self, i: usize) -> bool {
+        self.mind[i].pounce.active()
+    }
+
     /// True while hostile `i` is dragging away a wounded marine.
     pub fn is_abducting(&self, i: usize) -> bool {
         self.is_alive(i) && self.mind.get(i).is_some_and(|m| m.abduct.is_some())
@@ -3281,6 +3292,29 @@ mod tests {
     }
 
     #[test]
+    fn a_predator_lets_go_when_its_victim_leaves_the_list() {
+        let world = World::generate(MapId::EarthOutpost);
+        let (mut nav, mut bites) = (Nav::new(&world), Vec::new());
+        let at = |pos| Prey { pos, radius: 0.5, exposure: 1.0, height: 0.0, ..Prey::default() };
+        let (near, far) = (at(Vec2::ZERO), at(Vec2::new(0.0, -30.0)));
+        let mut mgr = ZombieManager::new();
+        mgr.to_spawn = 0;
+        mgr.settle(Vec2::Y * 7.0, ZombieKind::Raptor, 0);
+        mgr.mind[0].pounce.start(Vec2::Y * 7.0, 0, near.pos, &nav);
+        for _ in 0..90 {
+            mgr.update(0.016, near.pos, &[near, far], &world, &mut nav, &mut bites);
+        }
+        assert!(mgr.is_pinning(0) && mgr.pins == [(0, 0)]);
+        // The victim falls: the first of the list is now somebody 30 m away.
+        let was = mgr.position(0);
+        for _ in 0..10 {
+            mgr.update(0.016, near.pos, &[far], &world, &mut nav, &mut bites);
+        }
+        assert!(!mgr.is_pinning(0) && mgr.pins.is_empty());
+        assert!(mgr.position(0).distance(was) < 3.0, "slid {} m", mgr.position(0).distance(was));
+    }
+
+    #[test]
     fn grid_follows_spawns_kills_and_removals() {
         let world = World::generate(MapId::EarthOutpost);
         let player = Vec2::ZERO;
@@ -3299,7 +3333,7 @@ mod tests {
         assert!(!hits.is_empty() && mgr.alive_count() > 0);
 
         // Run until the dead are swap-removed.
-        for _ in 0..1700 {
+        for _ in 0..(bodies::LINGER / 0.016) as usize + 200 {
             mgr.update(0.016, player, &prey, &world, &mut nav, &mut bites);
             assert_grid_matches(&mgr);
         }

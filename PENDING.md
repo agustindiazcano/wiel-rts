@@ -93,6 +93,7 @@
 
 ## Pending (Next Iteration)
 - [ ] 🔴 **Combat AI overhaul to the author's taste**: try by hand the dodges, zig-zag, xenomorph climbing, pounce-and-pin, pack regrouping, corpse feasting, alien cocooning, squad weapon switching/scavenging/ammo sharing, and measure `sandbox/bench_combat_ai.txt`.
+- [ ] 🟡 **Voices of the new radio calls**: `Pinned`, `NeedAmmo`, `HereAmmo`, `Resupplied`, `Abducted` and `Cocooned` only show their text (`RADIO` in `sound/bank.rs`).
 - [ ] 🟢 **Close-quarters hostage body-shielding**: deferred from the combat AI overhaul.
 - [ ] 🟡 **Nano Banana Pro overrides for alien/military layers** (`MAT_RESIN`, `MAT_CHITIN`, `MAT_CAMO`, `MAT_SKIN`, `MAT_MOLDED`): `gemini-nano-banana-3` returned HTTP 503 capacity errors; drop PNGs into `tools/textures/raw/banana/` and re-run `pack_textures.py` when available.
 - [ ] 🔴 **Playtest `PROVING STATION` and new mechanics by hand**: `cargo check --all-targets` and 7 unit/integration tests pass; run `sandbox/station_test_tour.txt` and tune balance (armor mitigation, weld/barricade timings, NPC prices).

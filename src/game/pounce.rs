@@ -14,6 +14,9 @@ pub const RANGE: std::ops::Range<f32> = 4.5..10.8;
 pub const COIL: f32 = 0.28;
 /// Landing hit radius (meters) to successfully pin the target.
 pub const CATCH: f32 = 1.65;
+/// How far (meters) a pinned victim can be from its attacker, and one it coils at.
+pub const HOLD: f32 = CATCH + 0.5;
+pub const SIGHT: f32 = RANGE.end + 2.0;
 /// Seconds between maul bites while pinning a victim.
 pub const MAUL_BEAT: f32 = 0.55;
 /// Seconds before the same predator can pounce again.
