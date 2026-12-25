@@ -4,6 +4,7 @@
 
 ## Completed
 - [x] **Combat AI overhaul** (`dodge.rs`, `pounce.rs`, `cocoon.rs`, `squad/arsenal.rs`, `squad.rs`, `zombie.rs`, `soldier.rs`, `shaders/anim_*.wgsl`): contact cover and melee abandonment, lateral combat dodges, zig-zag approach, xenomorph climbing up to 3 m, pounce-and-pin attacks, hide-and-ambush, heavy meat-shielding, pack regrouping and pincer flanking, corpse feasting, downed-marine rescue, marine abduction and alien cocooning with hatching eggs, autonomous weapon switching/scavenging/ammo sharing, and procedural/shader combat poses. See [docs/TACTICS.md](docs/TACTICS.md) and [docs/ENEMIES.md](docs/ENEMIES.md).
+- [x] **New map editor** (`editor/ui.rs`, `panel.rs`, `pointer.rs`, `custom/dials.rs`, `custom/rules.rs`): bar and tabs, selection of several things, copy and paste, search, trying the map with `F5`, roads, structures, nests, equipment of each unit, own waves with bosses, missions, export and import.
 - [x] **Optional HD Texture Pack (OFF by default)** (`textures.rs`, `tools/textures/`, `assets/textures/hd_pack.wtx`, `docs/TEXTURES.md`): 18 CC0 PBR material layers (512x512 BC3-packed `WTX1`), toggleable live via `Esc` → `TEXTURES: DEFAULT (PROCEDURAL)` / `HD PACK (CC0)`, sandbox `textures default|hd`, and `--hd-textures`. Uses `wiel_engine` `v0.1.7` (`Renderer::set_texture_pack`).
 - [x] **Soundscape and music**. Embedded original music, spoken radio, civilian and scientist dialogue, colony warnings, alarms, creature variations, weapon and surface cues. See the audio section in [LASTCONTEXT.md](LASTCONTEXT.md).
 - [x] **Wiel Engine v0.1.6**: window rooms (#17) and the leaves and sky of PHOTOREAL (#27), tagged on `6cfaa5a` and pinned in `Cargo.toml`.
@@ -95,7 +96,6 @@
 - [ ] 🟢 **Close-quarters hostage body-shielding**: deferred from the combat AI overhaul.
 - [ ] 🟡 **Nano Banana Pro overrides for alien/military layers** (`MAT_RESIN`, `MAT_CHITIN`, `MAT_CAMO`, `MAT_SKIN`, `MAT_MOLDED`): `gemini-nano-banana-3` returned HTTP 503 capacity errors; drop PNGs into `tools/textures/raw/banana/` and re-run `pack_textures.py` when available.
 - [ ] 🔴 **Playtest `PROVING STATION` and new mechanics by hand**: `cargo check --all-targets` and 7 unit/integration tests pass; run `sandbox/station_test_tour.txt` and tune balance (armor mitigation, weld/barricade timings, NPC prices).
-- [ ] 🔴 **Build and verify gameplay upgrades (AI ADS/hip-fire, FPS realism, RTS command)**: run `cargo test --profile iter` and test by hand (ADS/hip-fire feel, recoil recovery, sway, control groups, focus fire, suppression and explosive barrels).
 - [ ] 🔴 **Voices and dialogue scripts ([docs/VOICES.md](docs/VOICES.md))**: generate varied **female voices** and additional **male voices**, write expanded dialogue scripts/barks for **civilians, sci-fi crew, military, police/S.W.A.T., scientists and officers**, and create **sci-fi AI alarm / station PA voices** (containment breach, door welded/breached, biohazard, hull integrity).
 - [ ] 🟡 **Additional female Rocketbox avatars**: `MarineF`, `OfficerF` and `MedicF` currently reuse `ScientistF` with uniform dyes; convert dedicated female tactical/marine avatars when available.
 - [ ] 🔴 **HOSPITAL SIEGE to the author's taste**: try by hand the entries, the aim of the gunmen, the night light and the pace of the cinematic. The frame time of the map and of the new squad AI has not been measured.
@@ -161,7 +161,8 @@
 - [ ] 🟢 **Unstable test**: `a_soldier_pushes_away_whoever_comes_close` fails at random every so often (28 of 300 runs; 26 of 300 before the vehicles).
 - [ ] 🔴 **WALL STREET to the author's taste**: try by hand the difficulty, light and route of the hordes.
 - [ ] 🟢 **WALL STREET**: the mounted machine guns, the armored vehicles and the Humvees are scenery; nobody operates them.
-- [ ] 🔴 **Editor to the author's taste**: try by hand the turning and scaling speed, controls and palette models.
+- [ ] 🔴 **Editor to the author's taste**: try by hand the new panel, the mouse and the keys. It was only tried with tests and captures.
+- [ ] 🟢 **Editor, compared with zombie-horde-survivors**: several players, locks and links of doors, physical parameters of floating things and fog with a height are missing.
 - [ ] 🔴 **PHYSICS LAB to the author's taste**: try by hand the keys, force of explosions and bullets, and compare with and without sleep (`I`).
 - [ ] 🔴 **WATER LAB to the author's taste**: try by hand the waves, force of the whirlpool and explosions in the water.
 - [ ] 🟢 **The author's formulas in WATER LAB**: still missing are the parallax of the small waves, the neon orbs, the flat mirror and the ice of their demo.

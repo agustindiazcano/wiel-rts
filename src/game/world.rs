@@ -182,7 +182,7 @@ pub struct World {
     pub loose: Vec<loose::Loose>,
     taken_sirens: Vec<Siren>,
     /// Prop that the editor is moving: drawn without the cached shadows.
-    pub held: Option<usize>,
+    pub held: Vec<usize>,
     /// BIG CITY keeps its buildings and streets here instead of in `props`.
     pub city: Option<Box<bigcity::City>>,
     /// Buildings of TOWN, with their floors.
@@ -752,10 +752,10 @@ impl World {
             taken: Vec::new(),
             loose: Vec::with_capacity(loose::MOST),
             taken_sirens: Vec::new(),
-            held: None,
+            held: Vec::new(),
             city: None,
             town: None,
-            built: built::Built::new(cell_for(arena_half_size, 2.0), map_id.is_open()),
+            built: built::Built::new(cell_for(arena_half_size, 2.0), map_id.is_open() || map_id == MapId::Custom),
             barriers: crate::game::barriers::Barriers::default(),
             open: None,
             made: None,
@@ -1231,9 +1231,9 @@ impl World {
             };
             let detailed = if rich { foliage::detailed(mesh, prop.center.distance_squared(eye)) } else { None };
             match detailed {
-                Some(plant) if self.held == Some(i) => renderer.submit(plant, instance, prop.center, prop.radius),
+                Some(plant) if self.held.contains(&i) => renderer.submit(plant, instance, prop.center, prop.radius),
                 Some(plant) => renderer.submit_static(plant, instance, prop.center, prop.radius),
-                None => self.submit_prop(renderer, prop, mesh, instance, self.held != Some(i)),
+                None => self.submit_prop(renderer, prop, mesh, instance, !self.held.contains(&i)),
             }
         }
 

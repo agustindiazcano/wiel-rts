@@ -779,6 +779,7 @@ impl Game {
             self.world.put_back();
             self.world_changed = true;
             self.editor.active = true;
+            self.editor.testing = None;
             self.editor.replant = true;
             self.menu.editing = true;
         }
@@ -842,24 +843,79 @@ impl Game {
 
     fn update_editor(&mut self, dt: f32) {
         self.elapsed += dt;
-        if !self.input.is_key_down(KeyCode::ControlLeft) && !self.input.is_key_down(KeyCode::ControlRight) {
+        let screen = self.screen_size();
+        let (ctrl, over) = (self.input.is_key_down(KeyCode::ControlLeft) || self.input.is_key_down(KeyCode::ControlRight), editor::ui::covers(self.input.mouse_pos / screen));
+        if !ctrl && !self.editor.is_typing() {
             self.pan_command_view(dt);
         }
-        if self.input.middle_down {
+        if self.input.middle_down && !over {
+            self.drag_command_view();
+        }
+        if self.editor.orbits(&self.input) {
             self.camera.orbit(-self.input.mouse_delta.x * 0.0065, -self.input.mouse_delta.y * 0.0045);
         }
-        if self.input.scroll_delta.abs() > 1e-4 {
+        if self.input.scroll_delta.abs() > 1e-4 && !over {
             self.turn_wheel();
         }
         self.place_command_view(dt);
-        let (ray, mouse) = self.editor_cursor();
-        self.editor.update(&mut self.world, &self.input, &ray, mouse, dt);
+        self.editor.update(&mut self.world, &self.input, &self.camera, screen, dt);
         self.update_made_in_editor(dt);
+        if let Some(request) = self.editor.request.take() {
+            self.sound.click();
+            self.serve_editor(request);
+        }
     }
 
-    fn editor_cursor(&self) -> (wiel_engine::math::Ray, Vec2) {
-        let m = self.input.mouse_pos;
-        (self.camera.screen_to_ray(m.x, m.y, self.screen_w, self.screen_h), m / self.screen_size())
+    fn serve_editor(&mut self, request: editor::Request) {
+        use editor::Request;
+        match request {
+            Request::Menu => {
+                self.menu.toggle();
+                self.list_made();
+            }
+            Request::Play => self.try_map(),
+            Request::Open(slot) => {
+                self.open_made(slot);
+                self.enter_editor();
+            }
+            Request::Create(slot, recipe) => self.create_made(slot, recipe),
+            Request::Look(at) => {
+                self.sync_command_view();
+                self.focus = Vec3::new(at.x, terrain_height(at.x, at.y), at.y);
+                (self.zoom, self.zoom_to, self.tracking) = (self.zoom.min(40.0), None, false);
+            }
+        }
+    }
+
+    /// Plays the map as it is now; `F5` comes back to the same view with everything that can be undone.
+    fn try_map(&mut self) {
+        let c = &self.camera;
+        let view = editor::Testing { focus: self.focus, yaw: c.yaw, pitch: c.pitch, zoom: self.zoom };
+        self.leave_editor();
+        self.editor.testing = Some(view);
+    }
+
+    /// Back from trying the map. `false` if it was not being tried.
+    fn end_trial(&mut self) -> bool {
+        let Some(view) = self.editor.testing.filter(|_| !self.editor.active) else { return false };
+        if !self.enter_editor() {
+            return false;
+        }
+        self.sync_command_view();
+        (self.camera.yaw, self.camera.pitch) = (view.yaw, view.pitch);
+        (self.focus, self.zoom, self.zoom_to, self.tracking) = (view.focus, view.zoom, None, false);
+        true
+    }
+
+    /// The ground follows the mouse.
+    fn drag_command_view(&mut self) {
+        self.sync_command_view();
+        let d = self.input.mouse_delta * self.camera.distance.max(8.0) * 1.1 / self.screen_h;
+        let (sin, cos) = self.camera.yaw.sin_cos();
+        let reach = self.camera.reach;
+        self.focus.x = (self.focus.x - cos * d.x - sin * d.y).clamp(-reach, reach);
+        self.focus.z = (self.focus.z + sin * d.x - cos * d.y).clamp(-reach, reach);
+        (self.zoom_to, self.tracking) = (None, false);
     }
 
     /// Restart of the pause menu: on the fortress island it plays the assault again. After a death,
@@ -1054,6 +1110,8 @@ impl Game {
                 self.close_bag();
             } else if self.shop.open {
                 self.shop.open = false;
+            } else if !self.menu.open && self.editor.active && self.editor.step_back(&mut self.world) {
+                // It left a text, a list, a tool or the selection
             } else {
                 self.menu.toggle();
                 self.list_made();
@@ -1070,6 +1128,12 @@ impl Game {
         {
             self.close_bag();
             self.shop.toggle();
+            self.input.end_frame();
+            return;
+        }
+
+        if self.input.is_key_just_pressed(KeyCode::F5) && !self.menu.open && self.end_trial() {
+            self.sound.click();
             self.input.end_frame();
             return;
         }
@@ -1684,6 +1748,7 @@ impl Game {
             self.effects.blow_snow(if self.camera.is_command() { self.camera.target } else { self.player.world_pos() });
         }
 
+        self.update_rules(dt);
         self.update_weather(dt);
         self.update_assault(dt, false);
         // Particles & tracers physics
@@ -1929,7 +1994,7 @@ impl Game {
         let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space().or(self.voyage.space(eye)), view, self.lab.sea());
         self.tint_voyage(eye, &mut look);
         if let Some(made) = self.world.made.as_ref().filter(|_| view != wiel_engine::lighting::View::Thermal) {
-            look = wiel_engine::lighting::SceneLook { view, ..made.plan.look(self.menu.time_of_day, self.storm.flash, !crate::game::models::custom::wet()) };
+            look = wiel_engine::lighting::SceneLook { view, ..made.plan.look(self.made_hour(), self.storm.flash, !crate::game::models::custom::wet(), self.elapsed) };
         }
         look.lighting.flashlight = self.flashlight(look.lighting.flashlight);
         if self.gear.on == gear::Goggles::Combat && !self.cinematic_active() && !self.editor.active {
@@ -2006,12 +2071,11 @@ impl Game {
         self.render_entry(renderer);
         self.render_cones(renderer);
         if self.editor.active && !self.menu.open {
-            let (ray, mouse) = self.editor_cursor();
-            self.editor.render(renderer, &self.world, &ray, mouse);
+            self.editor.render(renderer, &self.world, &self.camera, self.input.mouse_pos, self.screen_size());
         }
         if !self.hide_hud && self.editor.active {
             if !self.menu.open {
-                self.editor.render_hud(renderer, &self.world);
+                self.editor.render_hud(renderer, self.input.mouse_pos, self.screen_size());
                 self.editor.render_note(renderer);
             }
         } else if !self.hide_hud {
@@ -2054,6 +2118,7 @@ impl Game {
             if !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 self.render_targets(renderer);
                 self.render_outpost_hud(renderer);
+                self.render_made_hud(renderer);
                 self.render_voyage_hud(renderer);
                 self.render_gear_hud(renderer);
                 self.render_loot_hud(renderer);
@@ -2982,7 +3047,7 @@ impl Game {
         let key = |a, b| self.input.is_key_down(a) || self.input.is_key_down(b);
         let m = self.input.mouse_pos;
         // A cursor that never moved sits at the corner.
-        let edges = m != Vec2::ZERO && self.select_drag_start.is_none() && !self.input.right_down && !self.input.middle_down;
+        let edges = m != Vec2::ZERO && !self.editor.active && self.select_drag_start.is_none() && !self.input.right_down && !self.input.middle_down;
         let axis = |plus: bool, minus: bool| plus as i32 as f32 - minus as i32 as f32;
         let step = Vec2::new(
             axis(key(KeyCode::KeyD, KeyCode::ArrowRight) || edges && m.x >= self.screen_w - EDGE, key(KeyCode::KeyA, KeyCode::ArrowLeft) || edges && m.x <= EDGE),
@@ -4643,6 +4708,8 @@ mod editor_tests {
         let mut game = Game::new(1280.0, 720.0);
         assert!(game.enter_editor());
         game.editor.add(&mut game.world, kit("crate").unwrap(), Vec2::new(5.0, 5.0), 0.0, 1.0);
+        // The first one only releases what is selected
+        press(&mut game, KeyCode::Escape);
         press(&mut game, KeyCode::Escape);
         assert!(game.menu.open && game.menu.editing);
         game.menu.selected = crate::game::menu::MAP_INDEX;
@@ -4710,27 +4777,63 @@ mod editor_tests {
             g.input.handle_mouse_button(winit::event::MouseButton::Left, down);
             g.step(0.016, 1280.0, 720.0);
         };
-        // First model of the bar, then the ground
-        mouse(&mut game, 0.08, 0.95, true);
-        mouse(&mut game, 0.08, 0.95, false);
+        // First model of the panel, then the ground
+        g_step(&mut game);
+        let first = editor_button(&game, "SANDBAGS");
+        mouse(&mut game, first.x, first.y, true);
+        mouse(&mut game, first.x, first.y, false);
         assert_eq!(game.world.props.len(), n);
         mouse(&mut game, 0.5, 0.5, true);
         mouse(&mut game, 0.5, 0.5, false);
         assert_eq!((game.world.props.len(), game.world.props[n].mesh), (n + 1, MeshId::Sandbag));
         game.input.handle_mouse_button(winit::event::MouseButton::Right, true);
-        game.step(0.016, 1280.0, 720.0);
+        g_step(&mut game);
         game.input.handle_mouse_button(winit::event::MouseButton::Right, false);
+        g_step(&mut game);
         let before = game.world.props[n].xz();
         mouse(&mut game, 0.5, 0.5, true);
-        assert_eq!(game.editor.selected, Some(n));
+        assert_eq!(game.editor.selected(), Some(n));
         mouse(&mut game, 0.6, 0.5, true);
         mouse(&mut game, 0.6, 0.5, false);
-        assert!(game.world.props[n].xz().distance(before) > 1.0 && game.world.held.is_none());
+        g_step(&mut game);
+        assert!(game.world.props[n].xz().distance(before) > 1.0 && game.world.held.is_empty());
         press(&mut game, KeyCode::Delete);
         assert!(game.world.props[n].is_removed());
         game.editor.undo(&mut game.world);
         game.editor.undo(&mut game.world);
         assert!(game.world.props[n].xz().distance(before) < 1e-4);
+        // A box around it from an empty corner, and nothing else happens under the panel
+        press(&mut game, KeyCode::Escape);
+        assert!(game.editor.picks.is_empty() && !game.menu.open);
+        press(&mut game, KeyCode::Escape);
+        assert!(game.menu.open);
+    }
+
+    fn g_step(game: &mut Game) {
+        game.step(0.016, 1280.0, 720.0);
+    }
+
+    fn editor_button(game: &Game, label: &str) -> Vec2 {
+        game.editor.button(label).unwrap_or_else(|| panic!("no button {label}"))
+    }
+
+    /// F5 goes to the battle and comes back to the same view, with everything that can be undone.
+    #[test]
+    fn a_map_is_tried_and_edited_again() {
+        let mut game = Game::new(1280.0, 720.0);
+        assert!(game.enter_editor());
+        game.editor.add(&mut game.world, kit("crate").unwrap(), Vec2::new(9.0, 9.0), 0.0, 1.0);
+        let n = game.world.props.len();
+        (0..3).for_each(|_| g_step(&mut game));
+        let yaw = game.camera.yaw;
+        press(&mut game, KeyCode::F5);
+        assert!(!game.editor.active && !game.camera.is_command());
+        (0..30).for_each(|_| g_step(&mut game));
+        press(&mut game, KeyCode::F5);
+        assert!(game.editor.active && game.camera.is_command() && (game.camera.yaw - yaw).abs() < 1e-4 && game.editor.dirty);
+        game.editor.undo(&mut game.world);
+        assert_eq!(game.world.props.len(), n - 1);
+        assert!(!game.end_trial());
     }
 
     fn town() -> Game {

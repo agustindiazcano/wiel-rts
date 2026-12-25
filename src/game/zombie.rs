@@ -1,3 +1,4 @@
+use crate::game::custom::rules::{Rules, FOES};
 use glam::{Vec2, Vec3};
 
 mod instinct;
@@ -421,6 +422,14 @@ pub struct ZombieManager {
     reload: Vec<f32>,
     /// Nest that a resident of the hive guards, or `ROAMER`.
     home: Vec<u8>,
+    boss: Vec<bool>,
+    /// Rules of a map made in the editor.
+    pub rules: Option<Rules>,
+    /// Bosses that this wave still has to bring, and those killed so far.
+    bosses: u32,
+    pub bosses_down: u32,
+    /// Hostiles strike what was built in their way.
+    sieges: bool,
     /// What those of the chimera are doing.
     act: Vec<Act>,
     /// What they did in the last update that shows.
@@ -537,6 +546,10 @@ const HUNTER_HEALS: f32 = 40.0;
 const STRAGGLERS: u32 = 3;
 /// Mark of those who do not live in a nest.
 const ROAMER: u8 = u8::MAX;
+/// Out of a nest placed in the map editor: it hunts like a roamer, but no wave waits for it.
+const STRAY: u8 = 252;
+/// How much more a boss has than its kind: size, health and damage.
+const BOSS: (f32, f32, f32) = (1.45, 6.0, 1.6);
 /// Seconds to build before the first wave of an open map, and between the others.
 const FIRST_WAVE: f32 = 80.0;
 const NEXT_WAVE: f32 = 45.0;
@@ -594,6 +607,11 @@ impl ZombieManager {
             ammo: Vec::with_capacity(cap),
             reload: Vec::with_capacity(cap),
             home: Vec::with_capacity(cap),
+            boss: Vec::with_capacity(cap),
+            rules: None,
+            bosses: 0,
+            bosses_down: 0,
+            sieges: false,
             act: Vec::with_capacity(cap),
             signs: Vec::with_capacity(64),
             shielded: false,
@@ -655,7 +673,9 @@ impl ZombieManager {
     pub fn set_map(&mut self, world: &World) {
         // The maps made in the editor borrow the hostiles of another one.
         self.map_id = world.made.as_ref().map_or(world.map_id, |m| m.plan.horde());
+        self.rules = world.made.as_ref().map(|m| m.plan.rules());
         self.open = world.map_id.is_open();
+        self.sieges = self.open || world.made.is_some();
         self.roams = world.city.is_some() || world.wide();
         self.storeys = world.town.is_some();
         self.grid_at = Vec2::ZERO;
@@ -688,6 +708,8 @@ impl ZombieManager {
         self.ammo.clear();
         self.reload.clear();
         self.home.clear();
+        self.boss.clear();
+        (self.bosses, self.bosses_down) = (0, 0);
         self.act.clear();
         self.signs.clear();
         self.shielded = false;
@@ -891,6 +913,7 @@ impl ZombieManager {
         }
         self.follow_bodies(idx);
         self.home.swap_remove(idx);
+        self.boss.swap_remove(idx);
         self.act.swap_remove(idx);
         self.alien.swap_remove(idx);
         self.pos_x.swap_remove(idx);
@@ -968,7 +991,10 @@ impl ZombieManager {
     fn start_next_wave(&mut self) {
         self.wave += 1;
         // Fewer on the open maps, where there are heavier ones among them.
-        let count = if self.open {
+        let count = if let Some(rules) = &self.rules {
+            self.bosses = rules.boss_in(self.wave) as u32;
+            rules.count(self.wave) + self.bosses
+        } else if self.open {
             (6 + self.wave * 8).min(MAX_OPEN_WAVE)
         } else if self.map_id == MapId::Chimera {
             // The biomass that the chimera has absorbed adds more: `chimera.rs`.
@@ -1020,6 +1046,45 @@ impl ZombieManager {
         Some((target + (fwd * 2.05 + right * 1.16 + Vec3::Y * 0.38) * scale * reach, target))
     }
 
+    /// One of the enemies of `custom::rules`, at `pos`.
+    fn spawn_foe(&mut self, k: usize, boss: bool, pos: Vec2, player_pos: Vec2) {
+        let foe = &FOES[k];
+        self.hatch = foe.xeno;
+        self.spawn_kind(pos, player_pos, foe.kind, &mut rand::thread_rng());
+        self.hatch = false;
+        if boss {
+            let i = self.kind.len() - 1;
+            self.boss[i] = true;
+            self.scale[i] *= BOSS.0;
+            self.radius[i] *= BOSS.0;
+            self.max_hp[i] *= BOSS.1;
+            self.hp[i] = self.max_hp[i];
+            self.damage[i] *= BOSS.2;
+        }
+    }
+
+    /// One more out of a nest of the map editor.
+    pub fn hatch_stray(&mut self, pos: Vec2, player_pos: Vec2, kind: ZombieKind) {
+        self.spawn_kind(pos, player_pos, kind, &mut rand::thread_rng());
+        if let Some(h) = self.home.last_mut() {
+            *h = STRAY;
+        }
+        self.residents += 1;
+    }
+
+    /// The last one that was placed has `share` of its health.
+    pub fn toughen_last(&mut self, share: f32) {
+        if let Some((hp, most)) = self.hp.last_mut().zip(self.max_hp.last_mut()) {
+            *most *= share;
+            *hp = *most;
+        }
+    }
+
+    /// Whether nobody of wave `wave` is left.
+    pub fn cleared(&self, wave: u32) -> bool {
+        self.wave > wave || self.wave == wave && self.to_spawn == 0 && self.alive_cached <= self.guards + self.residents
+    }
+
     fn spawn_one(&mut self, world: &World, player_pos: Vec2) {
         let mut rng = rand::thread_rng();
         let mut pos = if self.map_id == MapId::Refinery {
@@ -1061,6 +1126,12 @@ impl ZombieManager {
             pos = player_pos + away * 32.0;
         }
         pos = world.resolve_circle(pos, 0.75);
+        if let Some(rules) = self.rules.filter(|r| r.own_mix || self.bosses > 0) {
+            let boss = self.bosses > 0;
+            self.bosses -= boss as u32;
+            let k = if boss { rules.boss(rng.gen()) } else { rules.pick(self.wave, rng.gen()) };
+            return self.spawn_foe(k, boss, pos, player_pos);
+        }
 
         let kind = match self.map_id {
             // The dead of the ghost town, raiders with rifles, and what lives under the sand.
@@ -1294,13 +1365,14 @@ impl ZombieManager {
     }
 
     fn spawn_kind(&mut self, pos: Vec2, player_pos: Vec2, kind: ZombieKind, rng: &mut impl Rng) {
-        let hp_scale = 1.0 + (self.wave.saturating_sub(1) as f32) * 0.08;
+        let (tough, fierce) = self.rules.map_or((1.0, 1.0), |r| (r.health, r.damage));
+        let hp_scale = (1.0 + (self.wave.saturating_sub(1) as f32) * 0.08) * tough;
         let pr = profile(if self.hatch { MapId::AlienHive } else { self.map_id }, kind);
         let (hp, speed, radius, damage, scale) = (
             pr.hp * hp_scale,
             rng.gen_range(pr.speed.0..pr.speed.1) * if kind == ZombieKind::Soldier { 1.0 } else { PACE },
             pr.radius,
-            pr.damage,
+            pr.damage * fierce,
             rng.gen_range(pr.scale.0..pr.scale.1),
         );
 
@@ -1338,6 +1410,7 @@ impl ZombieManager {
         self.ammo.push(rng.gen_range(mag.div_ceil(3)..=mag));
         self.reload.push(0.0);
         self.home.push(ROAMER);
+        self.boss.push(false);
         self.act.push(Act::default());
         self.alien.push(self.hatch);
         self.arm.push(arm);
@@ -1457,11 +1530,16 @@ impl ZombieManager {
         } else if self.to_spawn > 0 {
             self.spawn_timer -= dt;
             let spawn_interval = (0.55 / (1.0 + (self.wave as f32 - 1.0) * 0.65)).max(0.055);
+            let (spawn_interval, most) = self.rules.map_or((spawn_interval, u32::MAX), |r| (r.gap, r.most));
             let max_per_frame = 4;
             let mut spawned = 0;
             while self.spawn_timer <= 0.0 && self.to_spawn > 0 && spawned < max_per_frame {
                 if matches!(self.map_id, MapId::Fortress | MapId::Normandy) && self.alive_cached - self.guards.min(self.alive_cached) >= MAX_SOLDIERS {
                     self.spawn_timer = 0.5;
+                    break;
+                }
+                if self.alive_cached >= most {
+                    self.spawn_timer = 0.3;
                     break;
                 }
                 self.spawn_one(world, player_pos);
@@ -1471,7 +1549,7 @@ impl ZombieManager {
             }
         } else if self.alive_count() <= self.guards + self.residents + if self.map_id == MapId::Chimera { STRAGGLERS } else { 0 } && !prey.is_empty() {
             if self.wave_pause <= 0.0 {
-                self.wave_pause = if self.open { NEXT_WAVE } else if self.map_id == MapId::Chimera { 9.0 } else { 2.6 };
+                self.wave_pause = if let Some(rules) = &self.rules { rules.rest } else if self.open { NEXT_WAVE } else if self.map_id == MapId::Chimera { 9.0 } else { 2.6 };
             } else {
                 self.wave_pause -= dt;
                 if self.wave_pause <= 0.0 {
@@ -1674,7 +1752,7 @@ impl ZombieManager {
             if post == Post::Guard {
                 target = self.watch_room(i, dt, prey, world);
             }
-            let resident = self.home[i] != ROAMER;
+            let resident = self.home[i] != ROAMER && self.home[i] != STRAY;
             // At home they wait until somebody gets close or shoots them.
             if resident && !hunter && best > WAKE && self.hp[i] >= self.max_hp[i] {
                 target = None;
@@ -2013,7 +2091,7 @@ impl ZombieManager {
             self.yaw[i] = lerp_angle(self.yaw[i], target_yaw, yaw_blend);
 
             // Stopped by something that was built: it goes for it.
-            if self.open && self.attack_cooldown[i] <= 0.0 && target.is_some() && !aiming && dist_to_target > radius + 1.2 {
+            if self.sieges && self.attack_cooldown[i] <= 0.0 && target.is_some() && !aiming && dist_to_target > radius + 1.2 {
                 let gone = (new_pos - pos).dot(dir_to_target);
                 if gone < speed * dt * 0.45 {
                     if let Some(owner) = world.built.owner_near(new_pos, radius + 0.45) {
@@ -2763,6 +2841,7 @@ impl ZombieManager {
             self.alive_cached = self.alive_cached.saturating_sub(1);
             self.residents -= (self.home[i] != ROAMER) as u32;
             self.slain |= self.home[i] == HUNTER;
+            self.bosses_down += self.boss[i] as u32;
             self.kills += 1;
         }
         killed
@@ -2913,6 +2992,7 @@ impl ZombieManager {
                 self.alive_cached = self.alive_cached.saturating_sub(1);
                 self.residents -= (self.home[idx] != ROAMER) as u32;
                 self.slain |= self.home[idx] == HUNTER;
+                self.bosses_down += self.boss[idx] as u32;
                 self.kills += 1;
             } else if self.sly {
                 let m = &mut self.mind[idx];

@@ -9,6 +9,16 @@
 - Close-quarters hostage body-shielding was deferred (noted in `PENDING.md`). Tours and benchmarks added in `sandbox/combat_ai_tour.txt` and `sandbox/bench_combat_ai.txt`; docs updated in `docs/TACTICS.md` and `docs/ENEMIES.md`.
 - Built with `--profile iter` using the local toolchain (`target/toolchain`): 0 new warnings; targeted tests pass (`dodge` 1/1, `pounce` 1/1, `arsenal` 3/3, `tactics` 35/35). Next step: try by hand and measure `sandbox/bench_combat_ai.txt`.
 
+## New map editor (2026-12-25, branch `feat/map-editor-ui`)
+- Modelled on the editor of `zombie-horde-survivors`: bar at the top and a panel with five tabs. `editor/panel.rs` lists the widgets of each tab once and both the drawing and the mouse use that list, so a new option is one line there.
+- Continuous settings are `Dial` (`custom/dials.rs`) and lists are `Set`. `dials::from_old` reads the names of the maps saved before.
+- `custom/rules.rs` has the waves of a made map: their size and rhythm, the own mix of enemies and the bosses. `workshop.rs` has the mission and its goals.
+- Structures of a made map are those of `build.rs` (`Works`), already finished. Who comes out of a nest of the editor has the home `STRAY` in `zombie.rs`.
+- `F5` plays a map without saving it and comes back to the editor as it was (`Game::try_map`, `end_trial`).
+- Differences with the reference are in `PENDING.md`.
+- Seen in headless captures (`sandbox/editor_ui_tour.txt`). Not tried by hand.
+- One headless run on the UHD 620 (`iter`, 1280x720, 6 s each, same view): 9.8 ms per frame playing, 9.8 with the editor open, 12.2 with the RULES tab and 12.1 with fog. There were stalls of 0.2 to 0.7 s in all four, also without the editor, so the differences are not reliable. Measure in a window with `--release`.
+
 ## Optional HD Texture Pack (2026-12-25, branch `feat/optional-textures`, worktree `../wiel-rts-textures`)
 - **Analysis & Inventory**: [docs/TEXTURES.md](docs/TEXTURES.md) documents the 3-phase texture inventory across maps, vehicles, buildings, weapons, interiors, and creatures, plus the Poly Haven CC0 + Nano Banana Pro hybrid pipeline.
 - **Engine (`wiel-engine` `v0.1.7`, PR #35)**: added dependency-free `WTX1` `TexturePack` (DXT5/BC3 4x4 block decoder in pure Rust), `ProceduralTextures::apply_pack`, and `Renderer::set_texture_pack(Option<&TexturePack>)`. Reuses the existing `512x512` `D2Array` (`mat_albedo_rough` + `mat_normal_height`) with zero extra draw calls, shader instructions, or VRAM.

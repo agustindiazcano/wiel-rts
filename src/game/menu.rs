@@ -171,11 +171,12 @@ impl Workshop {
         true
     }
 
-    fn label(&self, row: usize, made: &[Option<Recipe>; SLOTS], out: &mut StackText<64>) {
+    fn label(&self, row: usize, made: &[Option<Recipe>; SLOTS], names: &[String; SLOTS], out: &mut StackText<64>) {
         use std::fmt::Write;
         let _ = match (self.slot, self.draft) {
             _ if row + 1 == self.rows() => write!(out, "BACK"),
             (None, _) => match made[row] {
+                Some(_) if !names[row].is_empty() => write!(out, "{}  {}", row + 1, names[row]),
                 Some(r) => write!(out, "{}  {} {}, {}", row + 1, r.size.label(), r.shape.label(), r.ground.label()),
                 None => write!(out, "{}  NEW MAP", row + 1),
             },
@@ -233,6 +234,8 @@ pub struct PauseMenu {
     pub threat: Threat,
     /// What is saved in each place.
     pub made: [Option<Recipe>; SLOTS],
+    /// Their names, empty for those without one.
+    pub names: [String; SLOTS],
     /// The one that is loaded.
     pub made_here: Option<usize>,
     /// Shown in place of the hint until the menu opens again.
@@ -263,6 +266,7 @@ impl PauseMenu {
             enemies: None,
             threat: Threat::default(),
             made: [None; SLOTS],
+            names: Default::default(),
             made_here: None,
             warning: "",
         }
@@ -764,7 +768,7 @@ impl PauseMenu {
             let map = place.and_then(|(_, k)| MapId::ALL.get(k));
             let mut text = StackText::<64>::new();
             if let Some(w) = self.workshop {
-                w.label(i, &self.made, &mut text);
+                w.label(i, &self.made, &self.names, &mut text);
             } else if self.enemies.is_some() {
                 self.threat.label(i, &mut text);
             }
