@@ -3,8 +3,14 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
 ## Completed
+<<<<<<< HEAD
 - [x] **Soundscape and music**. Embedded original music, spoken radio, civilian and scientist dialogue, colony warnings, alarms, creature variations, weapon and surface cues. See the audio section in [LASTCONTEXT.md](LASTCONTEXT.md).
 - [x] **Wiel Engine v0.1.6**: window rooms (#17) and the leaves and sky of PHOTOREAL (#27), tagged on `6cfaa5a` and pinned in `Cargo.toml`.
+=======
+- [x] **AI hip-fire vs ADS, FPS weapon realism and RTS command upgrades** (`allies.rs`, `squad.rs`, `soldier.rs`, `weapons.rs`, `player.rs`, `zombie.rs`, `effects.rs`, `mod.rs`): uncontrolled soldiers (allied squad, command-view player, enemy riflemen) now aim down sights only while stationary or walking (capped at `gait::WALK`) with higher accuracy and headshot chance, and hip-fire on the run or at close range with distinct 3rd-person weapon pose (`SoldierPose::sights`); FPS fire modes (Auto/Burst/Semi), per-weapon recoil and elastic pitch recovery, ADS sway + hold breath (`Shift`), tactical and shell-by-shell shotgun reloads, distance falloff, shell casings, real spread crosshair, directional damage indicator, enemy suppression, explosive barrels, and Command-view (`V`) focus fire, queued waypoints (`Shift`+RMB), Attack-Move (`Alt`+RMB), control groups (`Ctrl+1..5` / `1..5`), posture/ROE toggles (`T`/`R`), and clickable squad roster strip.
+- [x] **Loadout `Q` quick-select, armor, male/female units, welding/repair/barricades, RTS engineering orders, interactive NPCs & `PROVING STATION`** (`quickslot.rs`, `barriers.rs`, `engineer.rs`, `npc.rs`, `world/station_test.rs`, `docs/VOICES.md`): configurable weapon/grenade/tool slots and armor in `I`, hold/tap `Q` selector, mixed-gender squads (`MarineF`/`OfficerF`/`MedicF`), weldable & destructible sci-fi doors, wooden door/window barricading with hammer & planks, vehicle/structure repair, RTS squad engineering orders, interactive NPC dialogue & recruitment, and `map station` test map.
+- [x] **S.W.A.T. tactics and HOSPITAL SIEGE** (`gait.rs`, `leap.rs`, `lean.rs`, `entry.rs`, `siege.rs`): walk, run and sprint with breath, jumps, climbs and grenades on both sides, leaning, entries by sectors, giving ground to creatures, and a map to try it all.
+>>>>>>> feat/swat-tactics
 - [x] **Lifting and rescue** (`haul.rs`, `medevac.rs`, `allies/rescue.rs`, `world/loose.rs`, `zombie/bodies.rs`): crates, drums and bodies lifted and thrown by weight, wounded dragged or carried by the player and the squad, medical vehicles, defibrillator and adrenaline.
 - [x] **Tactics** (`cover.rs`, `senses.rs`, `squad.rs`, `tactics.rs`): cover from the objects of the map, sight and hearing by unit and weapon, stealth (`U`), squad AI with turns to move and radio, and postures that raise precision and damage. See [docs/TACTICS.md](docs/TACTICS.md).
 - [x] **Enemies** (`senses.rs`, `stalker.rs`, `infection.rs`): senses regulated from the menu, corner of the eye, sneak attacks, a stalker with a director and an infection by bites. See [docs/ENEMIES.md](docs/ENEMIES.md).
@@ -86,10 +92,20 @@
 - [x] **Food**: five kinds that recover stamina and some health, on the tables and tills of TOWN, in supplies and on the infected.
 
 ## Pending (Next Iteration)
+<<<<<<< HEAD
 - [ ] 🔴 **Missing models** ([docs/ASSETS.md](docs/ASSETS.md)): phases 0 to 2 and 4 are done (catalog, interiors, food, vehicles), and phase 5, weapons, except the attachments. Next: phase 3, temperate nature, which needs levels of detail for plants in the engine.
 - [ ] 🟡 **Attachments of the weapons**: the models of the list (red dot, scope, suppressor, foregrip, bipod) need the author to decide first what each one changes (spread, zoom, noise, recoil), on which weapons, and how it is put on. Today they are part of the four detailed models.
 - [ ] 🔴 **Smoke and stun grenades to the author's taste**: radius and time of the cloud (5 m, 16 s), and of the flash (9 m, up to 5 s); they start as one of each and come with the waves. The shop does not sell them yet.
 - [ ] 🔴 **Tanks to the author's taste**: try by hand their speed, the time between shells (5 s the battle tank, 4 s the one of 1944) and their damage (260 in 4.2 m and 170 in 3.4 m). They are in `MY MAPS` and in the editor, and the one of 1944 waits on OMAHA BEACH: try there how much it changes the difficulty. Its armor lets 10% of the shots through to whoever drives, and it cannot be destroyed.
+=======
+- [ ] 🔴 **Playtest `PROVING STATION` and new mechanics by hand**: `cargo check --all-targets` and 7 unit/integration tests pass; run `sandbox/station_test_tour.txt` and tune balance (armor mitigation, weld/barricade timings, NPC prices).
+- [ ] 🔴 **Build and verify gameplay upgrades (AI ADS/hip-fire, FPS realism, RTS command)**: written on a PC without Rust (`cargo`); run `cargo test --profile iter` and test by hand (ADS/hip-fire feel, recoil recovery, sway, control groups, focus fire, suppression and explosive barrels).
+- [ ] 🔴 **Voices and dialogue scripts ([docs/VOICES.md](docs/VOICES.md))**: generate varied **female voices** and additional **male voices**, write expanded dialogue scripts/barks for **civilians, sci-fi crew, military, police/S.W.A.T., scientists and officers**, and create **sci-fi AI alarm / station PA voices** (containment breach, door welded/breached, biohazard, hull integrity).
+- [ ] 🟡 **Additional female Rocketbox avatars**: `MarineF`, `OfficerF` and `MedicF` currently reuse `ScientistF` with uniform dyes; convert dedicated female tactical/marine avatars when available.
+- [ ] 🔴 **HOSPITAL SIEGE to the author's taste**: try by hand the entries, the aim of the gunmen, the night light and the pace of the cinematic. The frame time of the map and of the new squad AI has not been measured.
+- [ ] 🔴 **Missing models** ([docs/ASSETS.md](docs/ASSETS.md)): phases 0 to 2 and 4 are done (catalog, interiors, food, vehicles). Next: phase 3, temperate nature, which needs levels of detail for plants in the engine, or phase 5, weapons, which does not.
+- [ ] 🔴 **Tanks to the author's taste**: try by hand their speed, the time between shells (5 s the battle tank, 4 s the one of 1944) and their damage (260 in 4.2 m and 170 in 3.4 m). They are in `MY MAPS` and in the editor; no map has one yet. The one of 1944 would fit OMAHA BEACH.
+>>>>>>> feat/swat-tactics
 - [ ] 🟡 **Vehicles in pieces, measure on the UHD 620**: `sandbox/bench_wallstreet.txt` and `sandbox/bench_bigcity.txt` in PHOTOREAL. If it costs too much, lower `chassis::reach`. Measure BIG CITY in TOASTER too: the new cars add up to 9 draw calls there.
 - [ ] 🟡 **Traffic of BIG CITY**: cars still touch the one ahead at low speed in some runs (8 of 160 seeds of 240 s; before, 44, most of them crashes in the crossings).
 - [ ] 🟡 **Test that fails now and then**: `hostiles_reach_the_player_anywhere_in_the_big_city`, 7 of 299 runs in profile `iter`, the same on `main`. One hostile of about 30 is still on its way, 20 to 50 m off, when the 100 s of the test end.

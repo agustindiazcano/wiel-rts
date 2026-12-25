@@ -124,6 +124,13 @@ fn body_pitch(kind: ZombieKind) -> f32 {
     }
 }
 
+<<<<<<< HEAD
+=======
+fn step_on(map: MapId) -> Sfx {
+    if matches!(map, MapId::NeonCity | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Siege | MapId::Carrier) { Sfx::StepHard } else { Sfx::StepDirt }
+}
+
+>>>>>>> feat/swat-tactics
 fn on_ground(p: Vec2) -> Vec3 {
     Vec3::new(p.x, terrain_height(p.x, p.y), p.y)
 }
@@ -360,14 +367,22 @@ impl Game {
         };
         let sound = &mut self.sound;
         for (l, on, gain) in [
+<<<<<<< HEAD
             (Loop::Wind, !scripted, wind),
             (Loop::Surf, true, 0.55 * surf),
             (Loop::Storm, true, rain),
+=======
+            (Loop::Wind, matches!(map, MapId::EarthOutpost | MapId::Refinery | MapId::Carrier | MapId::Jungle | MapId::Antarctica | MapId::Fortress | MapId::Normandy | MapId::WaterLab | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Siege | MapId::Desert | MapId::Custom) && !scripted, if let Some((wind, _)) = made { wind } else if map == MapId::Antarctica { 0.45 } else { 0.22 }),
+            (Loop::Hive, matches!(map, MapId::AlienHive | MapId::Terraformation | MapId::Chimera) || map == MapId::HiveWorld && !super::voyage::in_space(sound.listener), if map == MapId::AlienHive { 0.45 } else { 0.28 }),
+            (Loop::City, map == MapId::NeonCity, 0.35),
+            (Loop::Storm, map == MapId::Blackstorm || made.is_some(), made.map_or(0.15 + 0.30 * self.storm.storm, |m| m.1)),
+>>>>>>> feat/swat-tactics
         ] {
             sound.set_loop(l, if on { gain * level } else { 0.0 });
         }
 
         let listener = sound.listener;
+<<<<<<< HEAD
         let mut sirens = [None::<Vec3>; 2];
         for s in self.world.sirens.iter().copied().chain(self.traffic.active_sirens()) {
             let index = match s.kind {
@@ -380,6 +395,13 @@ impl Game {
             if slot.is_none_or(|p| s.pos.distance_squared(listener) < p.distance_squared(listener)) {
                 *slot = Some(s.pos);
             }
+=======
+        let siren = self.world.sirens.iter().filter(|s| self.world.alarm || matches!(s.kind, SirenKind::Police | SirenKind::Ambulance)).map(|s| s.pos).min_by(|a, b| a.distance_squared(listener).total_cmp(&b.distance_squared(listener)));
+        let siren = self.siege.siren().or(siren).or_else(|| self.traffic.siren(listener));
+        match siren {
+            Some(pos) => sound.set_loop_at(Loop::Siren, pos, self.outbreak.siren_gain() * level, 14.0, if self.world.alarm { 0.72 } else { 1.0 }),
+            None => sound.set_loop(Loop::Siren, 0.0),
+>>>>>>> feat/swat-tactics
         }
         sound.layer(0, Sfx::Rotor, rotor, level, dt);
         sound.layer(1, Sfx::Jet, jet, level, dt);
@@ -400,6 +422,8 @@ impl Game {
         } else if let Some((ship, power)) = self.insertion.engine(sound.listener) {
             // The chop of the blades: the same engine, slower.
             sound.set_loop_at(Loop::Engine, ship, 1.2 * power * level, 26.0, 0.62);
+        } else if let Some((truck, power)) = self.siege.engine() {
+            sound.set_loop_at(Loop::Engine, truck, 1.1 * power * level, 16.0, 0.75 + 0.35 * power);
         } else if let Some((at, power, pitch)) = self.assault.engine(sound.listener) {
             sound.set_loop_at(Loop::Engine, at, power * level, 60.0, pitch);
         } else if let Some((at, thrust)) = self.jets.engine(sound.listener).filter(|j| self.vehicles.engine(sound.listener).map_or(true, |v| j.0.distance(sound.listener) < v.0.distance(sound.listener) * 2.0)) {

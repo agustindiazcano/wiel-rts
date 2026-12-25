@@ -7,13 +7,19 @@ use wiel_engine::input::InputState;
 use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
+use crate::game::lean::{self, Hold};
+use crate::game::gait::{self, Breath};
 use crate::game::ids::{MapId, MeshId};
 use crate::game::items::{self, ItemKind};
 use crate::game::allies::{squad_tint, Ally, Kit, Role, STRIKE_TIME};
 use crate::game::munitions::Round;
 use crate::game::allies::rescue::RUSH_SPEED;
 use crate::game::soldier::{self, Hauling, Offhand, Outfit, SoldierPose};
+<<<<<<< HEAD
 use crate::game::weapons::{Detail, Inventory, WeaponKind};
+=======
+use crate::game::weapons::{FireMode, Inventory, WeaponKind};
+>>>>>>> feat/swat-tactics
 use crate::game::world::hull::Owner;
 use crate::game::world::World;
 
@@ -42,6 +48,8 @@ pub struct Drive {
     pub run: bool,
     pub aim: Option<Vec3>,
     pub fire: bool,
+    /// True when the AI driver wants to walk/stop and aim down sights for accuracy.
+    pub aim_sights: bool,
 }
 
 /// On the way up an edge.
@@ -62,6 +70,9 @@ pub enum Stance {
     Prone,
 }
 
+/// Meters that somebody hidden behind a tall wall keeps to the end of it.
+const INSIDE: f32 = 0.36;
+
 pub struct Player {
     /// Where the feet are while driving a vehicle.
     pub aboard: Option<Vec3>,
@@ -72,8 +83,10 @@ pub struct Player {
     pub yaw: f32,
     pub hp: f32,
     pub max_hp: f32,
-    pub stamina: f32,
+    pub breath: Breath,
     pub max_stamina: f32,
+    /// Goes at a walk instead of a run (Caps Lock).
+    pub walking: bool,
     pub inventory: Inventory,
     pub outfit: Outfit,
     /// Trade of the soldier under control; `None` for the officer the game starts with.
@@ -138,8 +151,30 @@ pub struct Player {
     barrel: f32,
     /// Where the smart gun aims by itself.
     pub lock: Option<Vec3>,
+    /// Wall it is stuck to, how far it is along its normal, and how much it has come out to shoot.
+    pub wall: Option<Hold>,
+    plane: f32,
+    pub out: f32,
+    /// Leaning to a side: 1 all the way to the right, -1 to the left.
+    pub tilt: f32,
+    /// Lean set from the sandbox.
+    pub posed: Option<f32>,
     /// 0 from the hip, 1 aiming down the sights.
     pub sights: f32,
+    /// Active fire selector mode (Auto / Burst / Semi).
+    pub fire_mode: FireMode,
+    /// Remaining shots in an active burst.
+    burst_left: u32,
+    /// Whether the trigger was held on the previous frame (for Semi / Burst).
+    trigger_held: bool,
+    /// Holding breath while aiming down sights in FPS (uses `breath` to steady sway).
+    pub holding_breath: bool,
+    /// Breathing sway phase in radians.
+    sway_phase: f32,
+    /// Last computed spread angle (radians), used by the HUD crosshair.
+    pub last_spread: f32,
+    /// Pending vertical recoil pitch to elastically recover in FPS.
+    pub recoil_recover_pitch: f32,
     /// Flashlight, once L was pressed; until then it depends on how dark the map is.
     pub light: Option<bool>,
     /// Second zoom of a telescopic sight, and how far it has turned.
@@ -160,9 +195,7 @@ impl Default for Player {
 }
 
 impl Player {
-    pub const WALK_SPEED: f32 = 6.2;
-    pub const SPRINT_SPEED: f32 = 9.8;
-    pub const DASH_SPEED: f32 = 21.0;
+    pub const DASH_SPEED: f32 = 14.0;
     pub const DASH_DURATION: f32 = 0.16;
     pub const DASH_COOLDOWN: f32 = 0.85;
     pub const DASH_COST: f32 = 26.0;
@@ -197,8 +230,9 @@ impl Player {
             yaw: 0.0,
             hp: 100.0,
             max_hp: 100.0,
-            stamina: 100.0,
-            max_stamina: 100.0,
+            breath: Breath::default(),
+            max_stamina: gait::FULL,
+            walking: false,
             inventory,
             outfit: Outfit::Officer,
             role: None,
@@ -245,7 +279,19 @@ impl Player {
             barrel: 0.0,
             lock: None,
             sights: 0.0,
+            fire_mode: FireMode::Semi,
+            burst_left: 0,
+            trigger_held: false,
+            holding_breath: false,
+            sway_phase: 0.0,
+            last_spread: 0.022,
+            recoil_recover_pitch: 0.0,
             light: None,
+            wall: None,
+            plane: 0.0,
+            out: 0.0,
+            tilt: 0.0,
+            posed: None,
             far_zoom: false,
             zoom: 0.0,
             recoil_kick: 0.0,
@@ -272,8 +318,9 @@ impl Player {
         self.load = 0.0;
         self.hp = 100.0;
         self.max_hp = 100.0;
-        self.stamina = 100.0;
-        self.max_stamina = 100.0;
+        self.breath = Breath::default();
+        self.max_stamina = gait::FULL;
+        self.walking = false;
         self.ammo = self.inventory.active_ammo();
         self.max_ammo = stats.mag;
         self.reload_timer = 0.0;
@@ -296,6 +343,13 @@ impl Player {
         self.recoil = 0.0;
         (self.spin, self.lock) = (0.0, None);
         self.sights = 0.0;
+        self.fire_mode = self.inventory.active.fire_modes()[0];
+        self.burst_left = 0;
+        self.trigger_held = false;
+        self.holding_breath = false;
+        self.sway_phase = 0.0;
+        self.last_spread = self.inventory.active_stats().spread;
+        self.recoil_recover_pitch = 0.0;
         (self.far_zoom, self.zoom) = (false, 0.0);
         self.light = None;
         self.recoil_kick = 0.0;
@@ -326,9 +380,10 @@ impl Player {
     /// level belong to whoever commands.
     pub fn trade_places(&mut self, a: &mut Ally) {
         let mut left = Ally::new(self.role.unwrap_or(Role::Rifleman), self.position, self.yaw, a.formation_angle);
-        (left.hp, left.max_hp, left.weapon, left.outfit) = (self.hp, self.max_hp, self.own_weapon(), self.outfit);
+        (left.hp, left.max_hp, left.weapon, left.outfit, left.gender) = (self.hp, self.max_hp, self.own_weapon(), self.outfit, self.outfit.gender());
         left.ammo = self.inventory.rounds(left.weapon);
         left.reload = if left.weapon == self.inventory.active { self.reload_timer } else { 0.0 };
+        (left.breath, left.walk) = (self.breath, self.walking);
         left.stance = self.stance;
         left.load = self.load;
         left.light = self.light == Some(true);
@@ -347,7 +402,7 @@ impl Player {
         self.reload_timer = if self.inventory.active == took.weapon { took.reload } else { 0.0 };
         (self.fire_cooldown, self.dash_timer) = (0.2, 0.0);
         (self.velocity, self.offhand, self.walk_phase) = (Vec2::ZERO, None, took.walk_phase);
-        self.stamina = self.max_stamina;
+        (self.breath, self.walking) = (took.breath, took.walk);
         self.land();
         self.stance = took.stance;
         self.light = took.light.then_some(true);
@@ -364,6 +419,10 @@ impl Player {
         } else if self.outfit == Outfit::Gi {
             self.outfit = Outfit::Officer;
         }
+        if map == MapId::Siege {
+            self.inventory = Inventory::with(WeaponKind::Smg);
+            self.equip_weapon(WeaponKind::Smg);
+        }
     }
 
     pub fn world_pos(&self) -> Vec3 {
@@ -379,7 +438,98 @@ impl Player {
         if self.riding {
             return self.world_pos() + Vec3::Y * 0.80;
         }
-        self.world_pos() + Vec3::Y * (1.52 - 0.40 * self.crouch - 1.08 * self.prone)
+        let side = self.lean_out();
+        self.world_pos() + Vec3::new(side.x, 1.52 - 0.40 * self.crouch - 1.08 * self.prone - 0.07 * self.tilt.abs(), side.y)
+    }
+
+    /// How far to a side the head is, leaning.
+    pub fn lean_out(&self) -> Vec2 {
+        lean::right_of(self.yaw) * (self.tilt * lean::OUT * (1.0 - 0.25 * self.crouch) * (1.0 - self.prone))
+    }
+
+    /// In first person, with the sights up or against a wall, Q and E lean.
+    pub fn leans(&self, input: &InputState) -> bool {
+        input.right_down || self.wall.is_some() || self.scoped()
+    }
+
+    fn leave_wall(&mut self) {
+        if self.wall.take().is_some_and(|w| w.is_low()) && self.stance == Stance::Crouched {
+            self.stance = Stance::Standing;
+        }
+    }
+
+    /// Stuck to a wall it hides, and comes out of it only while it aims: up over a low one, and to the
+    /// side at the corner of a tall one. Returns the way it slides along it, and whether it can shoot.
+    fn take_cover(&mut self, dt: f32, input: &InputState, fps: bool, aims: bool, ahead: Vec2, way: Vec2, driven: bool, world: &World) -> (Option<Vec2>, bool) {
+        let ctrl = input.is_key_just_pressed(KeyCode::ControlLeft) && !driven;
+        if ctrl && self.wall.is_some() {
+            self.leave_wall();
+        } else if ctrl && !self.airborne && self.stance != Stance::Prone && self.haul.is_none() {
+            if let Some((hold, at)) = Hold::find(world, self.feet(), self.radius) {
+                (self.wall, self.plane) = (Some(hold), at.dot(hold.out));
+            }
+        }
+        // Against the wall, although it may still be on the way
+        let feet = self.feet() + self.wall.map_or(Vec3::ZERO, |w| Vec3::new(w.out.x, 0.0, w.out.y) * (self.plane - self.position.dot(w.out)));
+        self.wall = self.wall.and_then(|w| w.at(world, feet, self.radius).or_else(|| {
+            // Past the end, or it is gone
+            self.stance = if w.is_low() { Stance::Standing } else { self.stance };
+            None
+        }));
+        let off = driven || self.airborne || self.dash_timer > 0.0 || self.stance == Stance::Prone || self.wall.is_some_and(|w| way.dot(w.out) > 0.8);
+        if off {
+            self.leave_wall();
+        }
+        let mut tilt = 0.0;
+        let (mut slide, mut clear) = (None, true);
+        if let Some(w) = self.wall {
+            let aims = aims && self.reload_timer <= 0.0 && w.faces(ahead);
+            let along = w.out.perp();
+            let mut go = along * way.dot(along);
+            let corner = w.corner(ahead).filter(|_| !w.is_low());
+            if w.is_low() {
+                let over = if w.top < 0.92 { Stance::Crouched } else { Stance::Standing };
+                self.stance = if aims || !w.faces(ahead) && input.left_down { over } else { Stance::Crouched };
+            } else if let Some((side, far)) = corner.filter(|_| aims) {
+                // To the very end, and then the trunk out of it
+                go = side * (far * 5.0).min(1.4) * (far > 0.06) as u32 as f32 / gait::WALK;
+                if far < 0.30 {
+                    tilt = side.dot(lean::right_of(self.yaw)).signum();
+                }
+            }
+            for (k, end) in w.ends.iter().enumerate() {
+                // Nobody walks past the end of the wall, and whoever leaned out of it goes back in.
+                let toward = along * if k == 0 { 1.0 } else { -1.0 };
+                let coming_out = tilt != 0.0 || aims && corner.is_some();
+                if !coming_out && *end < INSIDE && go.dot(toward) > -0.1 && !w.is_low() {
+                    go = -toward * ((INSIDE - end) * 6.0).min(1.0);
+                } else if *end <= 0.06 && go.dot(toward) > 0.0 {
+                    go = Vec2::ZERO;
+                }
+            }
+            let ready = aims && (w.is_low() || corner.is_some());
+            self.out = (self.out + if ready { dt * 5.0 } else { -dt * 5.0 }).clamp(0.0, 1.0);
+            clear = !w.faces(ahead) || self.out > 0.7 && (w.is_low() || self.tilt.abs() > 0.6);
+            slide = Some(go);
+        } else {
+            self.out = 0.0;
+        }
+        if fps && self.leans(input) && !driven && self.stance != Stance::Prone && !self.is_sprinting {
+            let hand = input.is_key_down(KeyCode::KeyE) as i32 - input.is_key_down(KeyCode::KeyQ) as i32;
+            if hand != 0 {
+                tilt = hand as f32;
+            }
+        }
+        if tilt != 0.0 {
+            let eye = self.world_pos() + Vec3::Y * (1.45 - 0.40 * self.crouch);
+            tilt = lean::room(world, eye, self.yaw, tilt);
+        }
+        let tilt = self.posed.unwrap_or(tilt);
+        self.tilt += (tilt - self.tilt) * (1.0 - (-10.0 * dt).exp());
+        if self.tilt.abs() < 1e-3 {
+            self.tilt = 0.0;
+        }
+        (slide, clear)
     }
 
     pub fn damage_multiplier(&self) -> f32 {
@@ -408,10 +558,50 @@ impl Player {
             self.max_ammo = stats.mag;
             self.reload_duration = stats.reload_time;
             self.ammo = self.inventory.active_ammo();
+            self.fire_mode = w.fire_modes()[0];
+            self.burst_left = 0;
             true
         } else {
             false
         }
+    }
+
+    /// Cycles the fire selector mode of the active weapon (Auto / Burst / Semi).
+    pub fn cycle_fire_mode(&mut self) -> bool {
+        let modes = self.inventory.active.fire_modes();
+        if modes.len() <= 1 {
+            return false;
+        }
+        let pos = modes.iter().position(|&m| m == self.fire_mode).unwrap_or(0);
+        self.fire_mode = modes[(pos + 1) % modes.len()];
+        self.burst_left = 0;
+        true
+    }
+
+    /// Begins reloading the active weapon, applying tactical-reload speed or per-shell timing.
+    fn start_reload(&mut self) {
+        let w = self.inventory.active;
+        let stats = self.inventory.active_stats();
+        self.reload_duration = if w.is_shell_fed() {
+            (stats.reload_time / stats.mag.max(1) as f32).max(0.28)
+        } else if self.ammo > 0 && w.has_chamber() {
+            // Tactical reload: round already chambered, no slide/bolt rack needed.
+            stats.reload_time * 0.80
+        } else {
+            stats.reload_time
+        };
+        self.reload_timer = self.reload_duration;
+    }
+
+    /// Current FPS weapon sway offset `(yaw_rad, pitch_rad)` while aiming down sights.
+    pub fn aim_sway(&self) -> Vec2 {
+        if self.sights < 0.05 || self.holding_breath {
+            return Vec2::ZERO;
+        }
+        let fatigue = 1.0 + (1.0 - (self.breath.left / self.max_stamina.max(1.0)).clamp(0.0, 1.0)) * 1.1;
+        let posture = 1.0 - 0.45 * self.crouch - 0.78 * self.prone;
+        let amp = if self.inventory.active.is_scoped() { 0.0042 } else { 0.0018 } * self.sights * fatigue * posture;
+        Vec2::new(self.sway_phase.sin() * amp, (self.sway_phase * 2.0).sin() * amp * 0.65)
     }
 
     pub fn forward_xz(&self) -> Vec2 {
@@ -434,13 +624,14 @@ impl Player {
         if !self.alive {
             return false;
         }
-        // Brief damage reduction while mid-dash.
+        // Brief damage reduction while mid-dash, then equipped armor absorbs its share.
         let scaled = if self.dash_timer > 0.0 {
             amount * 0.25
         } else {
             amount
         };
-        self.hp = (self.hp - scaled).max(0.0);
+        let after_armor = self.inventory.loadout.absorb_damage(scaled);
+        self.hp = (self.hp - after_armor).max(0.0);
         self.hit_flash = 1.0;
         if self.hp <= 0.0 {
             self.alive = false;
@@ -461,6 +652,7 @@ impl Player {
         self.climb = 0.0;
         self.airborne = false;
         (self.grab, self.perch) = (None, None);
+        (self.wall, self.out, self.tilt) = (None, 0.0, 0.0);
         self.stance = Stance::Standing;
     }
 
@@ -474,6 +666,9 @@ impl Player {
 
     /// Takes a stance, or stands up again if it is already in it.
     pub fn toggle_stance(&mut self, stance: Stance) {
+        if self.wall.is_some_and(|w| w.is_low() || stance == Stance::Prone) {
+            self.leave_wall();
+        }
         if self.alive && !self.airborne {
             self.stance = if self.stance == stance { Stance::Standing } else { stance };
         }
@@ -513,6 +708,7 @@ impl Player {
         self.use_offhand(Offhand::Knife, STRIKE_TIME, 0.2)
     }
 
+<<<<<<< HEAD
     /// Throws a grenade of the kind that is ready, or of the next one that is left.
     pub fn throw_grenade(&mut self) -> Option<ItemKind> {
         if self.inventory.pack.count(self.ready) == 0 {
@@ -538,6 +734,32 @@ impl Player {
         let now = all.iter().position(|&k| k == self.ready).unwrap_or(0);
         if let Some(next) = (1..=all.len()).map(|k| all[(now + k) % all.len()]).find(|&k| self.inventory.pack.count(k) > 0) {
             self.ready = next;
+=======
+    /// Quick-swaps to the last weapon or next weapon in the configured Q loadout.
+    pub fn quick_swap(&mut self) -> bool {
+        if let Some(w) = self.inventory.quick_swap() {
+            let stats = w.stats();
+            self.ammo = self.inventory.active_ammo();
+            self.max_ammo = stats.mag;
+            self.reload_timer = 0.0;
+            self.reload_duration = 0.0;
+            self.zoom = 0.0;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Takes a grenade of the selected Q-slot kind out of the backpack, if any is left.
+    pub fn throw_grenade(&mut self) -> Option<items::GrenadeKind> {
+        let has_any = self.inventory.grenades() > 0
+            || self.inventory.grenades_of(items::GrenadeKind::Flash) > 0
+            || self.inventory.grenades_of(items::GrenadeKind::Breach) > 0;
+        if has_any && self.use_offhand(Offhand::Grenade, Self::THROW_TIME, 0.3) {
+            self.inventory.use_active_grenade()
+        } else {
+            None
+>>>>>>> feat/swat-tactics
         }
     }
 
@@ -546,8 +768,7 @@ impl Player {
             self.stance = Stance::Standing;
             return;
         }
-        if !self.airborne && self.stamina >= Self::JUMP_COST {
-            self.stamina -= Self::JUMP_COST;
+        if !self.airborne && self.breath.pay(Self::JUMP_COST) {
             self.takeoff = self.feet().y;
             self.climb = Self::JUMP_SPEED;
             self.airborne = true;
@@ -571,12 +792,11 @@ impl Player {
     }
 
     fn start_climb(&mut self, dir: Vec2, world: &World) {
-        if self.stamina < Self::CLIMB_COST {
+        let Some((to, owner)) = self.ledge(dir, world) else { return };
+        if !self.breath.pay(Self::CLIMB_COST) {
             return;
         }
-        let Some((to, owner)) = self.ledge(dir, world) else { return };
         let from = self.feet();
-        self.stamina -= Self::CLIMB_COST;
         self.grab = Some(Grab { from, to, owner, t: 0.0, time: 0.22 + 0.26 * (to.y - from.y) });
         self.yaw = dir.x.atan2(dir.y);
         (self.stance, self.velocity, self.climb, self.airborne) = (Stance::Standing, Vec2::ZERO, 0.0, true);
@@ -704,12 +924,14 @@ impl Player {
         let trigger = drive.map_or(input.left_down, |d| d.fire);
         self.dry = false;
         self.burdened = self.inventory.pack.weight() > items::CARRY;
+        let (_, recoil_recover) = self.inventory.active.recoil_profile();
         self.hit_flash = (self.hit_flash - dt * 4.5).max(0.0);
         self.muzzle_flash = (self.muzzle_flash - dt * 16.0).max(0.0);
-        self.recoil = (self.recoil - dt * 2.6).max(0.0);
+        self.recoil = (self.recoil - dt * recoil_recover).max(0.0);
         self.recoil_kick = (self.recoil_kick - dt * 11.0).max(0.0);
         self.fire_cooldown = (self.fire_cooldown - dt).max(0.0);
         self.dash_cooldown = (self.dash_cooldown - dt).max(0.0);
+        self.sway_phase = (self.sway_phase + dt * 1.65) % std::f32::consts::TAU;
 
         self.offhand_cooldown = (self.offhand_cooldown - dt).max(0.0);
         self.offhand = self.offhand.and_then(|(what, t)| {
@@ -727,16 +949,38 @@ impl Player {
             return None;
         }
 
-        // Aim down the sights while the right button is held (first person).
-        let raise = input.right_down && camera.is_fps() && self.reload_timer <= 0.0 && self.dash_timer <= 0.0;
-        self.sights = if raise { (self.sights + dt * 7.0).min(1.0) } else { (self.sights - dt * 9.0).max(0.0) };
+        // Aim down the sights: RMB in first person, or AI driver in command view (while stationary/walking).
+        let ads_rate = self.inventory.active.ads_speed();
+        let raise = if let Some(d) = drive {
+            d.aim_sights && self.velocity.length() <= gait::WALK * 1.25 && self.reload_timer <= 0.0
+        } else {
+            input.right_down && camera.is_fps() && self.reload_timer <= 0.0 && self.dash_timer <= 0.0
+        };
+        self.sights = if raise { (self.sights + dt * ads_rate).min(1.0) } else { (self.sights - dt * (ads_rate * 1.35)).max(0.0) };
 
-        // The wheel or E changes the zoom of a telescopic sight
+        // Hold breath (Shift while ADS in FPS) to eliminate sight sway at the cost of breath.
+        let shift_down = input.is_key_down(KeyCode::ShiftLeft) || input.is_key_down(KeyCode::ShiftRight);
+        if camera.is_fps() && drive.is_none() && self.sights > 0.7 && shift_down && self.breath.can_sprint() {
+            self.holding_breath = true;
+            self.breath.pay(14.0 * dt);
+            if self.breath.left <= 0.5 {
+                self.breath.spent = true;
+                self.holding_breath = false;
+            }
+        } else {
+            self.holding_breath = false;
+        }
+
+        // Fire mode selector (Period on all maps; K outside construction maps).
+        let build_map = matches!(world.map_id, MapId::Desert | MapId::Terraformation);
+        if drive.is_none() && (input.is_key_just_pressed(KeyCode::Period) || (!build_map && input.is_key_just_pressed(KeyCode::KeyK))) {
+            self.cycle_fire_mode();
+        }
+
+        // The wheel changes the zoom of a telescopic sight
         if self.scoped() {
             if input.scroll_delta.abs() > 1e-4 {
                 self.far_zoom = input.scroll_delta > 0.0;
-            } else if input.is_key_just_pressed(KeyCode::KeyE) {
-                self.far_zoom = !self.far_zoom;
             }
         }
         self.zoom += (self.far_zoom as u32 as f32 - self.zoom) * (1.0 - (-14.0 * dt).exp());
@@ -754,10 +998,12 @@ impl Player {
             KeyCode::Digit9,
             KeyCode::Digit0,
         ];
-        for (i, &key) in WEAPON_KEYS.iter().enumerate() {
-            if input.is_key_just_pressed(key) {
-                if let Some(w) = self.inventory.choose((i + 1) % 10) {
-                    self.equip_weapon(w);
+        if drive.is_none() {
+            for (i, &key) in WEAPON_KEYS.iter().enumerate() {
+                if input.is_key_just_pressed(key) {
+                    if let Some(w) = self.inventory.choose((i + 1) % 10) {
+                        self.equip_weapon(w);
+                    }
                 }
             }
         }
@@ -765,7 +1011,9 @@ impl Player {
         // Keep cached ammo/reload stats synced in case inventory changed externally (e.g. shop)
         let stats = self.inventory.active_stats();
         self.max_ammo = stats.mag;
-        self.reload_duration = stats.reload_time;
+        if self.reload_timer <= 0.0 {
+            self.reload_duration = stats.reload_time;
+        }
         self.ammo = self.inventory.active_ammo();
 
         // The barrels need a moment to turn before the first round, and to stop.
@@ -773,23 +1021,37 @@ impl Player {
         self.spin = if turning { (self.spin + dt / Self::SPIN_UP).min(1.0) } else { (self.spin - dt * 1.1).max(0.0) };
         self.barrel = (self.barrel + self.spin * 34.0 * dt) % std::f32::consts::TAU;
 
-        // Handle reload timer
+        // Handle reload timer (shell-by-shell for tube shotguns, full mag swap for magazine guns).
         if self.reload_timer > 0.0 {
-            self.reload_timer -= dt;
-            if self.reload_timer <= 0.0 {
+            // Pulling the trigger with a shell already chambered interrupts a shotgun shell-by-shell reload.
+            if trigger && self.inventory.active.is_shell_fed() && self.ammo > 0 {
                 self.reload_timer = 0.0;
-                self.inventory.reload();
-                self.ammo = self.inventory.active_ammo();
+            } else {
+                self.reload_timer -= dt;
+                if self.reload_timer <= 0.0 {
+                    if self.inventory.active.is_shell_fed() {
+                        if self.inventory.load_one_shell() && self.inventory.active_ammo() < stats.mag && self.inventory.can_reload() {
+                            self.reload_timer = self.reload_duration;
+                        } else {
+                            self.reload_timer = 0.0;
+                        }
+                    } else {
+                        self.reload_timer = 0.0;
+                        self.inventory.reload();
+                    }
+                    self.ammo = self.inventory.active_ammo();
+                }
             }
         }
 
         // Manual reload trigger
-        if input.is_key_just_pressed(KeyCode::KeyR)
+        if drive.is_none()
+            && input.is_key_just_pressed(KeyCode::KeyR)
             && !self.building
             && self.reload_timer <= 0.0
             && self.inventory.can_reload()
         {
-            self.reload_timer = self.reload_duration;
+            self.start_reload();
         }
 
         // Camera-relative movement direction on XZ plane
@@ -812,6 +1074,20 @@ impl Player {
 
         if let Some(d) = drive {
             move_input = d.dir;
+        }
+
+        // Against a wall
+        let ahead = if camera.is_fps() {
+            Vec2::new(camera.fps_yaw.sin(), camera.fps_yaw.cos())
+        } else {
+            aim.map_or(self.forward_xz(), |a| Vec2::new(a.x - self.position.x, a.z - self.position.y).normalize_or(self.forward_xz()))
+        };
+        let run = input.is_key_down(KeyCode::ShiftLeft) || input.is_key_down(KeyCode::ShiftRight);
+        let aims = input.right_down || trigger;
+        let (slide, clear) = self.take_cover(dt, input, camera.is_fps(), aims, ahead, move_input.normalize_or_zero(), drive.is_some() || run && move_input != Vec2::ZERO, world);
+        let trigger = trigger && clear;
+        if let Some(w) = self.wall {
+            self.position += w.out * (self.plane - self.position.dot(w.out)) * (1.0 - (-14.0 * dt).exp());
         }
 
         let has_move = move_input.length_squared() > 0.001;
@@ -838,19 +1114,23 @@ impl Player {
             && drive.is_none()
             && !matches!(world.map_id, MapId::PhysicsLab | MapId::WaterLab)
             && self.dash_cooldown <= 0.0
-            && self.stamina >= Self::DASH_COST
+            && self.breath.left >= Self::DASH_COST
             && !self.burdened
             && self.haul_pace >= 1.0
         {
             self.stance = Stance::Standing;
             self.dash_timer = Self::DASH_DURATION;
             self.dash_cooldown = Self::DASH_COOLDOWN;
-            self.stamina -= Self::DASH_COST;
+            self.breath.pay(Self::DASH_COST);
             self.dash_dir = if has_move {
                 move_input
             } else {
                 self.forward_xz()
             };
+        }
+
+        if input.is_key_just_pressed(KeyCode::CapsLock) && drive.is_none() {
+            self.walking = !self.walking;
         }
 
         // Sprint logic (Shift)
@@ -865,28 +1145,30 @@ impl Player {
             self.is_sprinting = false;
             self.velocity = self.dash_dir * Self::DASH_SPEED;
         } else {
-            let can_sprint = wants_sprint && self.stamina > 2.0 && self.sights < 0.5 && !self.burdened && self.haul_pace >= 1.0;
+            // Whoever shoots slows down to a run.
+            let shooting = trigger && drive.is_none();
+            let can_sprint = wants_sprint && self.breath.can_sprint() && self.sights < 0.5 && !shooting && !self.burdened && self.haul_pace >= 1.0;
             self.is_sprinting = can_sprint;
-            let target_speed = if can_sprint {
-                self.stamina = (self.stamina - 24.0 * dt).max(0.0);
-                Self::SPRINT_SPEED
-            } else {
-                let regen = if has_move { 14.0 } else { 22.0 };
-                self.stamina = (self.stamina + regen * dt).min(self.max_stamina);
-                match self.stance {
-                    Stance::Standing => Self::WALK_SPEED,
-                    Stance::Crouched => 3.0,
-                    Stance::Prone => 1.3,
-                }
+            let target_speed = match self.stance {
+                Stance::Standing if can_sprint => gait::SPRINT,
+                Stance::Standing if self.walking && !wants_sprint => gait::WALK,
+                Stance::Standing => gait::RUN * self.breath.legs(),
+                Stance::Crouched => gait::CROUCH,
+                Stance::Prone => gait::CRAWL,
             };
+            self.breath.go(dt, if has_move { target_speed } else { 0.0 }, self.max_stamina);
             // The rotary gun weighs, and more while it turns
             let load = if self.inventory.active == WeaponKind::Gatling { 0.84 - 0.30 * self.spin } else { 1.0 };
             let load = if self.burdened { load * items::BURDENED } else { load } * super::infection::pace(self.load);
             self.rush = (self.rush - dt).max(0.0);
             let load = load * self.haul_pace * if self.rush > 0.0 { RUSH_SPEED } else { 1.0 };
-            let target_vel = move_input * target_speed * load * (1.0 - 0.45 * self.sights);
-            let accel = 1.0 - (if self.airborne { -5.0 } else { -18.0 } * dt).exp();
-            self.velocity = self.velocity.lerp(target_vel, accel);
+            let mut target_vel = move_input * target_speed * load * (1.0 - 0.45 * self.sights);
+            if drive.is_some() && self.sights > 0.4 {
+                target_vel = target_vel.clamp_length_max(gait::WALK);
+            }
+            let accel = 1.0 - (if self.airborne { -4.0 } else { -11.0 } * dt).exp();
+            // Along a wall there is no momentum that takes anybody past its end.
+            self.velocity = slide.map_or(self.velocity.lerp(target_vel, accel), |s| s * gait::WALK);
         }
 
         self.travel(dt, self.position + self.velocity * dt, world);
@@ -896,7 +1178,7 @@ impl Player {
         if self.airborne {
             // The legs hold the stride until the landing
         } else if speed > 0.35 {
-            self.walk_phase += dt * speed * 1.9;
+            self.walk_phase += dt * speed * gait::cadence(speed);
         } else {
             // Gently settle legs back toward neutral
             self.walk_phase += dt * 1.5;
@@ -906,6 +1188,10 @@ impl Player {
         let aim = if camera.is_fps() { aim } else { self.lock.or(aim) };
         if camera.is_fps() {
             self.yaw = camera.fps_yaw;
+        } else if let Some(w) = self.wall.filter(|w| !aims && w.faces(ahead)) {
+            // Its back against the wall
+            let turn = (w.out.x.atan2(w.out.y) - self.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+            self.yaw += turn * (1.0 - (-12.0 * dt).exp());
         } else {
             if let Some(aim) = aim {
                 let to_aim = Vec2::new(aim.x - self.position.x, aim.z - self.position.y);
@@ -917,13 +1203,40 @@ impl Player {
             }
         }
 
-        // Shooting (LMB)
+        // Shooting (LMB) with fire mode selector (Auto / Burst / Semi)
+        let just_pulled = trigger && !self.trigger_held;
+        self.trigger_held = trigger;
+        if just_pulled && self.fire_mode == FireMode::Burst && drive.is_none() {
+            self.burst_left = 3;
+        }
+        let wants_fire = if drive.is_some() {
+            trigger
+        } else {
+            match self.fire_mode {
+                FireMode::Auto => trigger,
+                FireMode::Semi => just_pulled,
+                FireMode::Burst => self.burst_left > 0,
+            }
+        };
+        let move_mult = if self.is_sprinting {
+            1.65
+        } else if self.is_moving {
+            1.28
+        } else {
+            1.0
+        };
+        // Through a telescopic sight the bullet goes where the cross points.
+        let steady = if stats.zoom_fov.is_some() { 0.985 } else { 0.82 };
+        let max_spread = stats.spread * move_mult * (0.55 + self.recoil * 1.25) * (1.0 - steady * self.sights) * self.steadiness();
+        self.last_spread = max_spread;
+
         let ready = self.inventory.active != WeaponKind::Gatling || self.spin >= 1.0;
-        if trigger && ready && self.fire_cooldown <= 0.0 && self.reload_timer <= 0.0 {
+        if wants_fire && ready && self.fire_cooldown <= 0.0 && self.reload_timer <= 0.0 {
             if !self.inventory.consume_ammo() {
                 self.ammo = 0;
+                self.burst_left = 0;
                 if self.inventory.can_reload() {
-                    self.reload_timer = self.reload_duration;
+                    self.start_reload();
                 } else {
                     (self.dry, self.fire_cooldown) = (true, 0.45);
                     // Nobody chooses for it in the command view.
@@ -935,38 +1248,33 @@ impl Player {
             }
 
             self.ammo = self.inventory.active_ammo();
+            self.burst_left = self.burst_left.saturating_sub(1);
             self.fire_cooldown = stats.fire_interval;
             self.muzzle_flash = 1.0;
-            self.recoil = (self.recoil + 0.24).min(1.0);
+            let (recoil_step, _) = self.inventory.active.recoil_profile();
+            self.recoil = (self.recoil + recoil_step).min(1.0);
             self.recoil_kick = 1.0;
 
             if self.ammo == 0 && self.inventory.can_reload() {
-                self.reload_timer = self.reload_duration;
+                self.start_reload();
             }
 
             let mut rng = rand::thread_rng();
-            let move_mult = if self.is_sprinting {
-                1.65
-            } else if self.is_moving {
-                1.28
-            } else {
-                1.0
-            };
-            // Through a telescopic sight the bullet goes where the cross points.
-            let steady = if stats.zoom_fov.is_some() { 0.985 } else { 0.82 };
-            let max_spread = stats.spread * move_mult * (0.55 + self.recoil * 1.25) * (1.0 - steady * self.sights) * self.steadiness();
             let damage = stats.damage * self.damage_multiplier() * self.brace().damage;
 
             let (muzzle, origin, base) = if camera.is_fps() {
                 let fwd = camera.fps_forward().normalize_or(Vec3::Z);
                 let right = camera.fps_right().normalize_or(Vec3::X);
+                let up = right.cross(fwd).normalize_or(Vec3::Y);
+                let sway = self.aim_sway();
+                let swayed = (fwd + right * sway.x + up * sway.y).normalize_or(fwd);
                 let hip = 1.0 - self.sights;
                 let eye = camera.eye_position();
                 // Under the view of a telescopic sight, so its flash does not cover the target
                 let drop = if self.scoped() { 0.40 } else { 0.05 };
-                (eye + fwd * 0.65 + right * 0.14 * hip - Vec3::Y * (drop + 0.07 * hip), eye, self.lock.map_or(fwd, |at| (at - eye).normalize_or(fwd)))
+                (eye + swayed * 0.65 + right * 0.14 * hip - Vec3::Y * (drop + 0.07 * hip), eye, self.lock.map_or(swayed, |at| (at - eye).normalize_or(swayed)))
             } else {
-                let muzzle = soldier::low_muzzle(self.world_pos(), self.yaw, self.inventory.active, self.crouch, self.prone);
+                let muzzle = soldier::leaning_muzzle(self.world_pos(), self.yaw, self.inventory.active, self.crouch, self.prone, self.tilt);
                 let forward = self.forward_xz();
                 let mut dir = Vec3::new(forward.x, 0.0, forward.y);
                 if let Some(aim) = aim {
@@ -984,6 +1292,7 @@ impl Player {
             let dir = (base + side * off() + side.cross(base) * off()).normalize_or(base);
             let grip = (1.0 - 0.45 * self.sights) * self.steadiness();
             let kick = Vec2::new(rng.gen_range(-1.0..1.0) * stats.kick[1], rng.gen_range(0.75..1.25) * stats.kick[0]) * grip;
+            self.recoil_recover_pitch = (self.recoil_recover_pitch + kick.y * 0.55).min(0.14);
 
             return Some(ShotFired {
                 muzzle,
@@ -1009,7 +1318,7 @@ impl Player {
         let speed = velocity.length();
         self.is_moving = speed > 0.3;
         if self.is_moving {
-            self.walk_phase += dt * speed * 1.9;
+            self.walk_phase += dt * speed * gait::cadence(speed);
         }
     }
 
@@ -1018,7 +1327,7 @@ impl Player {
         let weapon = self.inventory.active;
         let flash_col = [1.65, 0.35, 0.25, 1.0];
         let fps = camera.is_fps();
-        let run = (self.velocity.length() / Self::WALK_SPEED).clamp(0.0, 1.35);
+        let run = gait::stride(self.velocity.length());
         // In the air one knee stays up
         let stride = if self.climbing() { 0.5 } else if self.airborne && !fps { 0.9 } else { run };
 
@@ -1090,6 +1399,8 @@ impl Player {
                     seated: self.riding,
                     crouch: self.crouch,
                     prone: self.prone,
+                    sights: self.sights,
+                    tilt: self.tilt,
                     offhand: self.offhand,
                     haul: self.haul,
                     outfit: self.outfit,
@@ -1162,7 +1473,7 @@ mod tests {
         }
         assert!((1.0..1.35).contains(&top), "{top}");
         assert_eq!(p.height, 0.0);
-        assert!(p.stamina > 90.0);
+        assert!(p.breath.left > 90.0);
     }
 
     #[test]
@@ -1172,13 +1483,13 @@ mod tests {
         let z = (lane.min.z + lane.max.z) * 0.5;
         let start = Vec2::new(lane.max.x + 2.0, z);
         p.position = start;
-        for _ in 0..90 {
+        for _ in 0..120 {
             walk(&mut p, &world, &camera, Vec2::NEG_X);
         }
         assert!(p.position.x > lane.max.x, "walked through");
         p.position = start;
         let mut jumped = false;
-        for _ in 0..90 {
+        for _ in 0..140 {
             if !jumped && p.position.x < lane.max.x + 1.2 {
                 p.jump();
                 jumped = true;
@@ -1219,7 +1530,7 @@ mod tests {
         world.index_colliders();
         for (k, h) in heights.into_iter().enumerate() {
             p.land();
-            (p.position, p.stamina) = (Vec2::new(k as f32 * 10.0, -3.0), 100.0);
+            (p.position, p.breath) = (Vec2::new(k as f32 * 10.0, -3.0), Breath::default());
             let top = scale(&mut p, &world, Vec2::Y);
             assert!((top - if h > 3.5 { 0.0 } else { h }).abs() < 0.02, "{h} m: it stands at {top}");
         }
@@ -1286,6 +1597,7 @@ mod tests {
     }
 
     #[test]
+<<<<<<< HEAD
     fn the_next_grenade_is_one_that_is_left() {
         let (_, _, mut p) = street();
         assert_eq!(p.ready, ItemKind::Grenade);
@@ -1297,6 +1609,30 @@ mod tests {
             assert_eq!(p.ready, next);
             p.next_grenade();
         }
+=======
+    fn three_paces_and_a_sprint_that_ends() {
+        let (world, camera, mut p) = street();
+        let pace = |p: &mut Player, shift: bool, caps: bool, seconds: f32| {
+            let mut input = InputState::new();
+            input.handle_key(KeyCode::KeyW, true);
+            input.handle_key(KeyCode::ShiftLeft, shift);
+            input.handle_key(KeyCode::CapsLock, caps);
+            for _ in 0..(seconds * 60.0) as usize {
+                p.position = Vec2::new(0.0, -20.0);
+                p.update(DT, &input, &camera, &world, None, None);
+                input.end_frame();
+            }
+            p.velocity.length()
+        };
+        let run = pace(&mut p, false, false, 1.0);
+        let sprint = pace(&mut p, true, false, 1.0);
+        let walk = pace(&mut p, false, true, 1.0);
+        assert!((walk - gait::WALK).abs() < 0.1 && (run - gait::RUN).abs() < 0.1 && (sprint - gait::SPRINT).abs() < 0.1, "{walk} {run} {sprint}");
+        let tired = pace(&mut p, true, false, 9.0);
+        assert!(tired < gait::RUN && p.breath.spent, "{tired} with {:?}", p.breath);
+        pace(&mut p, false, false, 6.0);
+        assert!(p.breath.can_sprint());
+>>>>>>> feat/swat-tactics
     }
 
     #[test]

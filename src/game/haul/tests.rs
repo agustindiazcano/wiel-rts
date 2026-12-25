@@ -1,4 +1,5 @@
 use super::*;
+use crate::game::gait;
 use crate::game::ids::MeshId;
 use crate::game::zombie::ZombieKind;
 
@@ -56,7 +57,7 @@ fn a_crate_is_lifted_carried_and_set_down() {
     game.input.handle_key(KeyCode::ShiftLeft, true);
     steps(&mut game, 1.0);
     let v = game.player.velocity.length();
-    assert!(v > 3.0 && v < Player::WALK_SPEED * 0.85, "{v} m/s");
+    assert!(v > 2.0 && v < gait::RUN * 0.85, "{v} m/s");
     game.input.handle_key(KeyCode::KeyW, false);
     game.input.handle_key(KeyCode::ShiftLeft, false);
     steps(&mut game, 0.5);

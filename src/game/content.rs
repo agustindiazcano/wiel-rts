@@ -92,6 +92,10 @@ pub enum CharacterId {
     /// The same in the colors of 1944.
     Gi,
     Wehrmacht,
+    /// Female tactical variants derived from ScientistF with uniform dyes.
+    MarineF,
+    OfficerF,
+    MedicF,
 }
 
 impl From<CharacterId> for CharacterIndex {
@@ -125,6 +129,14 @@ fn field_gray(c: [f32; 3]) -> [f32; 3] {
     dyed(c, [0.80, 0.90, 0.80])
 }
 
+fn navy_blue(c: [f32; 3]) -> [f32; 3] {
+    dyed(c, [0.42, 0.56, 0.86])
+}
+
+fn medic_teal(c: [f32; 3]) -> [f32; 3] {
+    dyed(c, [0.68, 0.96, 0.90])
+}
+
 /// Cloth of one color; skin keeps its own.
 fn dyed([r, g, b]: [f32; 3], cloth: [f32; 3]) -> [f32; 3] {
     let (hi, lo) = (r.max(g).max(b), r.min(g).min(b));
@@ -142,7 +154,9 @@ fn characters() -> &'static [CharacterFiles] {
     ALL.get_or_init(|| {
         let marine = CHARACTERS[CharacterId::Marine as usize];
         let [garrison, gi, wehrmacht] = [olive as fn([f32; 3]) -> [f32; 3], khaki, field_gray].map(|dye| CharacterFiles { textures: Vec::leak(marine.recolored(dye)), ..marine });
-        CHARACTERS.into_iter().chain([garrison, gi, wehrmacht]).collect()
+        let female = CHARACTERS[CharacterId::ScientistF as usize];
+        let [marine_f, officer_f, medic_f] = [olive as fn([f32; 3]) -> [f32; 3], navy_blue, medic_teal].map(|dye| CharacterFiles { textures: Vec::leak(female.recolored(dye)), ..female });
+        CHARACTERS.into_iter().chain([garrison, gi, wehrmacht, marine_f, officer_f, medic_f]).collect()
     })
 }
 

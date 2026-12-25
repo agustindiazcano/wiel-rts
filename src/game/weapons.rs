@@ -1,5 +1,5 @@
 use crate::game::ids::{MapId, MeshId};
-use crate::game::items::{Item, ItemKind, Pack};
+use crate::game::items::{ArmorKind, GrenadeKind, Item, ItemKind, Loadout, Pack, ToolKind};
 use crate::game::munitions::Round;
 use wiel_engine::renderer::Renderer;
 
@@ -35,6 +35,24 @@ pub enum WeaponKind {
     Kar98Scope = 23,
     Mp40 = 24,
     Luger = 25,
+}
+
+/// Fire selector mode for a weapon.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum FireMode {
+    Auto,
+    Burst,
+    Semi,
+}
+
+impl FireMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "AUTO",
+            Self::Burst => "BURST",
+            Self::Semi => "SEMI",
+        }
+    }
 }
 
 /// Spread and damage in a posture, against standing.
@@ -328,6 +346,97 @@ impl WeaponKind {
 
     pub fn is_scoped(self) -> bool {
         matches!(self, Self::Sniper | Self::Springfield | Self::Kar98Scope)
+    }
+
+    /// True for tube-fed shotguns that reload one shell at a time.
+    pub fn is_shell_fed(self) -> bool {
+        matches!(self, Self::Shotgun | Self::TrenchGun)
+    }
+
+    /// True for magazine-fed closed-bolt firearms that can keep one round chambered on a tactical reload.
+    pub fn has_chamber(self) -> bool {
+        self.fires_bullets()
+            && !self.is_shell_fed()
+            && !matches!(
+                self,
+                Self::Revolver | Self::M249 | Self::Mg42 | Self::Gatling | Self::SmartGun | Self::Garand | Self::Kar98 | Self::Kar98Scope | Self::Springfield
+            )
+    }
+
+    /// Available fire modes for the weapon (first entry is the default).
+    pub fn fire_modes(self) -> &'static [FireMode] {
+        match self {
+            Self::AssaultRifle => &[FireMode::Auto, FireMode::Burst, FireMode::Semi],
+            Self::Smg | Self::Thompson | Self::Mp40 => &[FireMode::Auto, FireMode::Semi],
+            Self::Bar | Self::M249 | Self::Mg42 | Self::Gatling | Self::SmartGun | Self::Flamethrower => &[FireMode::Auto],
+            _ => &[FireMode::Semi],
+        }
+    }
+
+    /// Speed (1/s) at which a soldier raises this weapon to the sights.
+    pub fn ads_speed(self) -> f32 {
+        if self.is_handgun() {
+            8.5
+        } else if matches!(self, Self::Smg | Self::Thompson | Self::Mp40 | Self::CarbineM1) {
+            6.8
+        } else if self.is_heavy() || self.is_scoped() || self.stats().round.is_some() {
+            3.4
+        } else {
+            5.5
+        }
+    }
+
+    /// Distance in meters below which AI soldiers prefer fast hip-fire instead of slowing to aim.
+    pub fn hip_range(self) -> f32 {
+        if self.is_scoped() {
+            4.5
+        } else if self.is_handgun() || matches!(self, Self::Shotgun | Self::TrenchGun) {
+            8.0
+        } else if matches!(self, Self::Smg | Self::Thompson | Self::Mp40) {
+            7.0
+        } else if self.is_heavy() {
+            6.5
+        } else {
+            5.5
+        }
+    }
+
+    /// `(step_per_shot, recovery_per_sec)` for player recoil bloom.
+    pub fn recoil_profile(self) -> (f32, f32) {
+        if self.is_handgun() {
+            (0.22, 3.6)
+        } else if matches!(self, Self::Smg | Self::Thompson | Self::Mp40) {
+            (0.14, 3.4)
+        } else if matches!(self, Self::Shotgun | Self::TrenchGun) {
+            (0.55, 2.2)
+        } else if self.is_scoped() || matches!(self, Self::Kar98 | Self::Garand) {
+            (0.45, 2.5)
+        } else if self.is_heavy() {
+            (0.16, 2.1)
+        } else {
+            (0.20, 3.0)
+        }
+    }
+
+    /// Damage multiplier at `dist` meters: full damage up to effective range, tapering at the edge.
+    pub fn falloff_damage(self, dist: f32) -> f32 {
+        if self.is_scoped() || matches!(self, Self::Plasma | Self::GrenadeLauncher | Self::MissileLauncher | Self::Bazooka | Self::Flamethrower) {
+            return 1.0;
+        }
+        let max_r = self.stats().range.max(1.0);
+        let start = if self.stats().pellets > 1 {
+            max_r * 0.35
+        } else if self.is_handgun() || matches!(self, Self::Smg | Self::Thompson | Self::Mp40) {
+            max_r * 0.48
+        } else {
+            max_r * 0.62
+        };
+        if dist <= start {
+            1.0
+        } else {
+            let t = ((dist - start) / (max_r - start).max(1.0)).clamp(0.0, 1.0);
+            1.0 - 0.42 * t
+        }
     }
 
     /// What a posture does for whoever shoots this weapon. The full gain needs the body still:
@@ -910,6 +1019,7 @@ impl Detail {
 pub struct Inventory {
     pub pack: Pack,
     pub active: WeaponKind,
+    pub loadout: Loadout,
 }
 
 impl Inventory {
@@ -919,7 +1029,7 @@ impl Inventory {
 
     /// A pistol and what everybody carries.
     pub fn new() -> Self {
-        let mut inv = Self { pack: Pack::default(), active: WeaponKind::Pistol };
+        let mut inv = Self { pack: Pack::default(), active: WeaponKind::Pistol, loadout: Loadout::default() };
         inv.unlock_and_equip(WeaponKind::Pistol);
         inv.stock(WeaponKind::Pistol, 3);
         inv.add_common();
@@ -933,11 +1043,12 @@ impl Inventory {
     /// `weapon` in the hands, with the handgun of its time on the belt.
     pub fn with(weapon: WeaponKind) -> Self {
         let handgun = if weapon.is_1944() { WeaponKind::Colt } else { WeaponKind::Pistol };
-        let mut inv = Self { pack: Pack::default(), active: handgun };
+        let mut inv = Self { pack: Pack::default(), active: handgun, loadout: Loadout::default() };
         inv.unlock_and_equip(weapon);
         inv.stock(weapon, 2);
         if weapon != handgun {
             inv.pack.add(Item::new(ItemKind::Weapon(handgun)));
+            inv.loadout.auto_slot_weapon(handgun);
             inv.stock(handgun, 2);
         }
         inv.add_common();
@@ -971,16 +1082,120 @@ impl Inventory {
             }
             self.stock(w, Self::SPARE_MAGS);
         }
+        if self.active != w && self.is_owned(self.active) {
+            self.loadout.last_weapon = Some(self.active);
+        }
         self.active = w;
+        self.loadout.active_tool = None;
+        self.loadout.auto_slot_weapon(w);
         self.refill_active();
     }
 
     pub fn equip(&mut self, w: WeaponKind) -> bool {
         let owned = self.is_owned(w);
         if owned {
+            if self.active != w {
+                self.loadout.last_weapon = Some(self.active);
+            }
             self.active = w;
+            self.loadout.active_tool = None;
         }
         owned
+    }
+
+    /// Equips a tool from the backpack (clears active firing until a weapon is selected).
+    pub fn equip_tool(&mut self, t: ToolKind) -> bool {
+        if self.pack.find(t.item_kind()).is_some() {
+            self.loadout.active_tool = Some(t);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Quick-swaps to `last_weapon` or the next configured weapon in the loadout.
+    pub fn quick_swap(&mut self) -> Option<WeaponKind> {
+        if self.loadout.active_tool.take().is_some() {
+            return Some(self.active);
+        }
+        if let Some(prev) = self.loadout.last_weapon {
+            if prev != self.active && self.is_owned(prev) {
+                self.equip(prev);
+                return Some(prev);
+            }
+        }
+        // Cycle through configured weapon slots
+        let slots = self.loadout.weapons;
+        let pos = slots.iter().position(|&s| s == Some(self.active)).unwrap_or(0);
+        for offset in 1..=slots.len() {
+            if let Some(w) = slots[(pos + offset) % slots.len()] {
+                if w != self.active && self.is_owned(w) {
+                    self.equip(w);
+                    return Some(w);
+                }
+            }
+        }
+        None
+    }
+
+    /// Equips armor from backpack item index `k`, returning any previous armor to the backpack.
+    pub fn equip_armor_from_pack(&mut self, k: usize) -> bool {
+        let Some(item) = self.pack.items().get(k).copied() else { return false };
+        let ItemKind::Armor(kind) = item.kind else { return false };
+        self.pack.remove(k);
+        if let Some((old_kind, old_dur)) = self.loadout.armor.take() {
+            if old_dur > 0.5 {
+                let _ = self.pack.add(Item::with(ItemKind::Armor(old_kind), old_dur.round() as u16));
+            }
+        }
+        self.loadout.armor = Some((kind, item.count as f32));
+        true
+    }
+
+    /// Unequips current armor back into the backpack if there is room.
+    pub fn unequip_armor(&mut self) -> bool {
+        let Some((kind, dur)) = self.loadout.armor else { return false };
+        let item = Item::with(ItemKind::Armor(kind), (dur.round() as u16).max(1));
+        if self.pack.add(item) {
+            self.loadout.armor = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Equips a fresh armor piece directly (used by shop / test setups).
+    pub fn wear_armor(&mut self, kind: ArmorKind) {
+        self.loadout.armor = Some((kind, kind.max_durability() as f32));
+    }
+
+    /// Total weight including worn armor.
+    pub fn total_weight(&self) -> f32 {
+        self.pack.weight() + self.loadout.armor_weight()
+    }
+
+    /// Consumes one grenade of the currently selected quick-slot grenade kind (falling back to Frag).
+    pub fn use_active_grenade(&mut self) -> Option<GrenadeKind> {
+        let preferred = self.loadout.active_grenade_kind();
+        if let Some(k) = self.pack.find(preferred.item_kind()) {
+            self.pack.remove(k);
+            return Some(preferred);
+        }
+        for slot in self.loadout.grenades.into_iter().flatten() {
+            if let Some(k) = self.pack.find(slot.item_kind()) {
+                self.pack.remove(k);
+                return Some(slot);
+            }
+        }
+        if let Some(k) = self.pack.find(ItemKind::Grenade) {
+            self.pack.remove(k);
+            return Some(GrenadeKind::Frag);
+        }
+        None
+    }
+
+    pub fn grenades_of(&self, g: GrenadeKind) -> u32 {
+        self.pack.count(g.item_kind())
     }
 
     /// Takes out a weapon of key `digit`; the next one of that key if one is already in hand.
@@ -1067,6 +1282,24 @@ impl Inventory {
             }
             self.load(self.active, fresh as u32);
         }
+    }
+
+    /// Transfers a single shell from a spare box into a tube-fed shotgun. Returns true if a shell was loaded.
+    pub fn load_one_shell(&mut self) -> bool {
+        let cap = self.active.stats().mag;
+        let cur = self.active_ammo();
+        if cur >= cap {
+            return false;
+        }
+        let Some(k) = self.pack.best_mag(self.active) else { return false };
+        let spare = self.pack.items()[k].count;
+        if spare <= 1 {
+            self.pack.remove(k);
+        } else {
+            self.pack.item_mut(k).count = spare - 1;
+        }
+        self.load(self.active, cur + 1);
+        true
     }
 
     /// Adds up to `n` full magazines for `w`. Returns how many fit.

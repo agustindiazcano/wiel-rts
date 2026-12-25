@@ -10,7 +10,7 @@ use wiel_engine::font::{draw_text, draw_text_centered, measure_width, StackText}
 use wiel_engine::renderer::Renderer;
 
 use crate::game::allies::Vital;
-use crate::game::items::{Food, Item, ItemKind, Spot, CARRY, COLS, ROWS};
+use crate::game::items::{ArmorKind, Food, Item, ItemKind, Loadout, Spot, CARRY, COLS, ROWS};
 use crate::game::loot::{ally_name, Refusal, Side};
 use crate::game::weapons::WeaponKind;
 use crate::game::Game;
@@ -213,6 +213,50 @@ impl Game {
         }
     }
 
+    fn loadout_of(&self, side: Side) -> Option<&Loadout> {
+        match side {
+            Side::Player => Some(&self.player.inventory.loadout),
+            Side::Ally(i) => self.allies.allies.get(i).map(|a| &a.kit.inventory.loadout),
+            Side::Stash(_) => None,
+        }
+    }
+
+    fn loadout_mut(&mut self, side: Side) -> Option<&mut Loadout> {
+        match side {
+            Side::Player => Some(&mut self.player.inventory.loadout),
+            Side::Ally(i) => self.allies.allies.get_mut(i).map(|a| &mut a.kit.inventory.loadout),
+            Side::Stash(_) => None,
+        }
+    }
+
+    /// Assigns the picked/hovered item to a Q-wheel quick slot (digits 1-4 for weapons, 5-6 for grenades).
+    fn assign_quick_slot(&mut self, slot: usize, is_grenade: bool) -> Result<(), Refusal> {
+        let (side, k) = self.bag.picked.ok_or("CHOOSE AN ITEM FIRST")?;
+        if side != self.bag.who {
+            return Err("TAKE IT INTO YOUR BACKPACK FIRST");
+        }
+        let kind = self.pack_of(side).and_then(|p| p.items().get(k)).map(|i| i.kind).ok_or("NOTHING THERE")?;
+        if is_grenade {
+            let g = kind.grenade_kind().ok_or("NOT A GRENADE")?;
+            if let Some(lo) = self.loadout_mut(side) {
+                lo.assign_grenade(slot, g);
+                lo.active_grenade = slot as u8;
+            }
+        } else if let ItemKind::Weapon(w) = kind {
+            if let Some(lo) = self.loadout_mut(side) {
+                lo.assign_weapon(slot, w);
+            }
+        } else if let Some(t) = kind.tool_kind() {
+            if let Some(lo) = self.loadout_mut(side) {
+                lo.assign_tool(slot.min(2), t);
+            }
+        } else {
+            return Err("ONLY WEAPONS OR TOOLS FIT HERE");
+        }
+        self.sound.click();
+        Ok(())
+    }
+
     /// One frame of the screen, with the battle stopped.
     pub(super) fn update_bag(&mut self, dt: f32) {
         self.bag.clock += dt;
@@ -243,6 +287,71 @@ impl Game {
         let under = self.pointed_cell(at).and_then(|(side, cell)| self.pack_of(side)?.at(cell.x as u8, cell.y as u8).map(|k| (side, k, cell)));
         let mut order = ORDERS.iter().map(|o| o.1).find(|&k| k != KeyCode::KeyI && pressed(self, k));
         let mut result = Ok(());
+
+        // Digit keys 1..4 assign weapon/tool quick slots; 5..6 assign grenade quick slots.
+        for (key, slot, is_g) in [
+            (KeyCode::Digit1, 0, false),
+            (KeyCode::Digit2, 1, false),
+            (KeyCode::Digit3, 2, false),
+            (KeyCode::Digit4, 3, false),
+            (KeyCode::Digit5, 0, true),
+            (KeyCode::Digit6, 1, true),
+        ] {
+            if pressed(self, key) {
+                if let Some((s, k, _)) = under {
+                    self.bag.picked = Some((s, k));
+                }
+                result = self.assign_quick_slot(slot, is_g);
+            }
+        }
+
+        // Clicking the loadout bar (right below the weight bar, above the left grid: y in 0.226..0.252)
+        if left && !was.0 && under.is_none() {
+            let l = Layout::new(self.aspect());
+            let width = l.cell.x * COLS as f32;
+            if at.x >= l.left.x && at.x <= l.left.x + width && at.y >= 0.226 && at.y <= 0.253 {
+                let idx = (((at.x - l.left.x) / width) * 7.0).floor() as usize;
+                match idx {
+                    0..=3 => {
+                        if self.bag.picked.is_some() {
+                            result = self.assign_quick_slot(idx, false);
+                        }
+                    }
+                    4..=5 => {
+                        let gslot = idx - 4;
+                        if self.bag.picked.is_some() {
+                            result = self.assign_quick_slot(gslot, true);
+                        } else if let Some(lo) = self.loadout_mut(self.bag.who) {
+                            lo.active_grenade = gslot as u8;
+                            self.sound.click();
+                        }
+                    }
+                    6 => {
+                        // Armor slot: unequip worn armor if nothing is picked, or equip picked armor
+                        if let Some((s, k)) = self.bag.picked.filter(|&(s, _)| s == self.bag.who) {
+                            if matches!(self.pack_of(s).and_then(|p| p.items().get(k)).map(|i| i.kind), Some(ItemKind::Armor(_))) {
+                                result = self.use_item(s, k);
+                                if result.is_ok() {
+                                    self.bag.picked = None;
+                                }
+                            }
+                        } else {
+                            let ok = match self.bag.who {
+                                Side::Player => self.player.inventory.unequip_armor(),
+                                Side::Ally(i) => self.allies.allies[i].kit.inventory.unequip_armor(),
+                                Side::Stash(_) => false,
+                            };
+                            if ok {
+                                self.sound.click();
+                            } else if self.loadout_of(self.bag.who).is_some_and(|lo| lo.armor.is_some()) {
+                                result = Err("NO ROOM IN BACKPACK FOR ARMOR");
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
 
         if left && !was.0 {
             self.bag.picked = under.map(|(s, k, _)| (s, k));
@@ -361,17 +470,51 @@ impl Game {
 
             // Weight, against what can be carried
             let mut text = StackText::<64>::new();
-            let kilos = pack.weight();
+            let kilos = pack.weight() + self.loadout_of(side).map_or(0.0, Loadout::armor_weight);
             if matches!(side, Side::Stash(_)) {
                 let _ = write!(text, "{kilos:.1} KG{}", if far { "   TOO FAR: ONLY LOOKING" } else { "" });
             } else {
                 let share = (kilos / CARRY).min(1.0);
                 let color = if kilos > CARRY { [0.95, 0.30, 0.20, 1.0] } else if share > 0.8 { amber } else { [0.40, 0.72, 0.40, 1.0] };
-                renderer.submit_hud_rect(corner.x, 0.214, width, 0.010, [0.12, 0.13, 0.12, 1.0]);
-                renderer.submit_hud_rect(corner.x, 0.214, width * share, 0.010, color);
+                renderer.submit_hud_rect(corner.x, 0.214, width, 0.008, [0.12, 0.13, 0.12, 1.0]);
+                renderer.submit_hud_rect(corner.x, 0.214, width * share, 0.008, color);
                 let _ = write!(text, "{kilos:.1} / {CARRY:.0} KG{}", if kilos > CARRY { "   TOO HEAVY TO RUN" } else { "" });
             }
             draw_text(renderer, text.as_str(), corner.x, 0.190, 0.0060, 0.0155, if far || kilos > CARRY { [0.98, 0.48, 0.30, 1.0] } else { muted });
+
+            // Loadout & Armor bar for the active unit (Q-wheel slots + equipped armor)
+            if side == self.bag.who {
+                if let Some(lo) = self.loadout_of(side) {
+                    let sw = width / 7.0;
+                    for slot in 0..7usize {
+                        let sx = corner.x + slot as f32 * sw;
+                        let hover = mouse.x >= sx && mouse.x < sx + sw && mouse.y >= 0.226 && mouse.y <= 0.252;
+                        let is_active_g = (slot == 4 && lo.active_grenade == 0) || (slot == 5 && lo.active_grenade == 1);
+                        let bg = if hover { [0.26, 0.28, 0.18, 1.0] } else if slot == 6 && lo.armor.is_some() { [0.14, 0.24, 0.34, 1.0] } else if is_active_g { [0.22, 0.24, 0.14, 1.0] } else { [0.12, 0.13, 0.12, 1.0] };
+                        renderer.submit_hud_rect(sx + 0.001, 0.226, sw - 0.002, 0.025, bg);
+                        let mut lbl = StackText::<16>::new();
+                        match slot {
+                            0..=3 => {
+                                let w = lo.weapons[slot].map_or("---", |w| &w.stats().name[..w.stats().name.len().min(4)]);
+                                let _ = write!(lbl, "W{}:{}", slot + 1, w);
+                            }
+                            4..=5 => {
+                                let g = lo.grenades[slot - 4].map_or("---", |g| g.short());
+                                let _ = write!(lbl, "G{}:{}", slot - 3, g);
+                            }
+                            _ => {
+                                if let Some((_, dur)) = lo.armor {
+                                    let _ = write!(lbl, "AR:{:.0}", dur);
+                                } else {
+                                    let _ = write!(lbl, "AR:NONE");
+                                }
+                            }
+                        }
+                        let col = if slot == 6 && lo.armor.is_some() { [0.45, 0.80, 1.0, 1.0] } else if hover { amber } else { pale };
+                        draw_text_centered(renderer, lbl.as_str(), sx + sw * 0.5, 0.233, 0.0044, 0.012, col);
+                    }
+                }
+            }
 
             for y in 0..ROWS {
                 for x in 0..COLS {
@@ -426,7 +569,7 @@ impl Game {
             renderer.submit_hud_rect(x, ORDERS_Y, ORDER_W - 0.008, 0.040, if over { [0.26, 0.27, 0.15, 1.0] } else { [0.13, 0.14, 0.12, 1.0] });
             draw_text_centered(renderer, label, x + ORDER_W * 0.5 - 0.004, ORDERS_Y + 0.012, 0.0064, 0.0165, if over { amber } else { pale });
         }
-        draw_text_centered(renderer, "DRAG TO MOVE   R: TURN WHILE DRAGGING   RIGHT CLICK: PASS   DOUBLE CLICK: USE   DRAG OUT: DROP", 0.5, 0.897, 0.0052, 0.0135, muted);
+        draw_text_centered(renderer, "DRAG: MOVE   R: TURN   1-4: Q WEAPON SLOT   5-6: Q GRENADE SLOT   DOUBLE CLICK: USE/EQUIP", 0.5, 0.897, 0.0050, 0.0130, muted);
 
         if let Some((h, item)) = held.and_then(|h| Some((h, *self.pack_of(h.from)?.items().get(h.item)?))) {
             draw_item(renderer, &Item { turned: h.turned, ..item }, mouse - h.grip * l.cell, l.cell, amber);
@@ -452,9 +595,20 @@ fn describe(i: &Item, out: &mut StackText<128>) -> std::fmt::Result {
         }
         ItemKind::Mag(_) => write!(out, "{} OF {} ROUNDS", i.count, i.kind.full()),
         ItemKind::JerryCan => write!(out, "{} OF {} LITERS   USE IT NEXT TO A VEHICLE", i.count, i.kind.full()),
+<<<<<<< HEAD
         ItemKind::Grenade => out.write_str("G THROWS IT   CTRL+G: ANOTHER KIND"),
         ItemKind::Smoke => out.write_str("NOBODY SEES THROUGH ITS CLOUD   USED: G THROWS IT"),
         ItemKind::Stun => out.write_str("BLINDS WHOEVER SEES IT GO OFF   USED: G THROWS IT"),
+=======
+        ItemKind::Grenade => out.write_str("G THROWS IT   5/6: ASSIGN TO Q GRENADE SLOT"),
+        ItemKind::Flashbang => out.write_str("STUNS ENEMIES IN A BLAST   G THROWS IT   5/6: Q SLOT"),
+        ItemKind::BreachCharge => out.write_str("HEAVY EXPLOSIVE FOR DOORS AND BARRICADES   5/6: Q SLOT"),
+        ItemKind::Armor(a) => write!(out, "DURABILITY {}/{}   ABSORBS {:.0}% DAMAGE   DOUBLE CLICK TO WEAR", i.count, a.max_durability(), a.mitigation() * 100.0),
+        ItemKind::Welder => write!(out, "FUEL {}/100   WELD/UNWELD DOORS AND REPAIR METAL", i.count),
+        ItemKind::RepairKit => write!(out, "PARTS {}/100   REPAIRS VEHICLES AND CONSTRUCTIONS", i.count),
+        ItemKind::Hammer => out.write_str("BARRICADE WINDOWS AND WOOD DOORS WITH PLANKS"),
+        ItemKind::Planks => write!(out, "{} PLANKS   USED BY HAMMER TO BARRICADE OPENINGS", i.count),
+>>>>>>> feat/swat-tactics
         ItemKind::Food(_) => {
             let (heal, rest) = i.kind.relief().unwrap_or_default();
             write!(out, "RECOVERS {:.0}% OF THE STAMINA AND HEALS {heal:.0}", rest * 100.0)
@@ -509,8 +663,25 @@ fn drawing(kind: ItemKind) -> (Strokes, [f32; 3]) {
             _ => (MAG, [0.52, 0.52, 0.48]),
         },
         ItemKind::Grenade => (&[[0.32, 0.36, 0.36, 0.44, 1.0], [0.38, 0.30, 0.24, 0.56, 1.0], [0.42, 0.16, 0.16, 0.14, 1.6], [0.56, 0.18, 0.10, 0.34, 1.6]], [0.32, 0.42, 0.24]),
+<<<<<<< HEAD
         ItemKind::Smoke => (&[[0.34, 0.30, 0.32, 0.56, 1.0], [0.34, 0.42, 0.32, 0.07, 1.8], [0.42, 0.16, 0.16, 0.14, 1.5], [0.56, 0.18, 0.09, 0.34, 1.5]], [0.50, 0.54, 0.50]),
         ItemKind::Stun => (&[[0.38, 0.26, 0.24, 0.60, 1.0], [0.34, 0.26, 0.32, 0.08, 1.4], [0.34, 0.78, 0.32, 0.08, 1.4], [0.44, 0.40, 0.12, 0.07, 0.4], [0.44, 0.56, 0.12, 0.07, 0.4], [0.42, 0.12, 0.16, 0.14, 1.8], [0.56, 0.14, 0.09, 0.32, 1.8]], [0.40, 0.43, 0.46]),
+=======
+        ItemKind::Flashbang => (&[[0.34, 0.26, 0.32, 0.56, 1.0], [0.34, 0.42, 0.32, 0.12, 1.6], [0.42, 0.14, 0.16, 0.12, 1.4]], [0.35, 0.58, 0.78]),
+        ItemKind::BreachCharge => (&[[0.14, 0.30, 0.72, 0.42, 1.0], [0.22, 0.38, 0.20, 0.24, 1.5], [0.58, 0.38, 0.20, 0.24, 0.5], [0.46, 0.22, 0.08, 0.08, 0.0]], [0.68, 0.22, 0.18]),
+        ItemKind::Armor(a) => (
+            &[[0.22, 0.16, 0.56, 0.68, 1.0], [0.14, 0.24, 0.12, 0.48, 0.8], [0.74, 0.24, 0.12, 0.48, 0.8], [0.32, 0.28, 0.36, 0.24, 1.35], [0.32, 0.56, 0.36, 0.14, 0.75]],
+            match a {
+                ArmorKind::LightVest => [0.28, 0.42, 0.58],
+                ArmorKind::TacticalPlate => [0.24, 0.34, 0.28],
+                ArmorKind::ExoRig => [0.36, 0.52, 0.68],
+            },
+        ),
+        ItemKind::Welder => (&[[0.14, 0.42, 0.52, 0.22, 1.0], [0.66, 0.46, 0.24, 0.10, 1.5], [0.26, 0.64, 0.14, 0.24, 0.7], [0.84, 0.42, 0.10, 0.18, 2.0]], [0.86, 0.46, 0.14]),
+        ItemKind::RepairKit => (&[[0.12, 0.28, 0.76, 0.54, 1.0], [0.36, 0.16, 0.28, 0.12, 0.7], [0.24, 0.48, 0.52, 0.10, 1.6], [0.44, 0.36, 0.12, 0.34, 1.4]], [0.72, 0.22, 0.18]),
+        ItemKind::Hammer => (&[[0.16, 0.48, 0.54, 0.14, 1.0], [0.66, 0.22, 0.20, 0.56, 1.4]], [0.58, 0.40, 0.22]),
+        ItemKind::Planks => (&[[0.08, 0.22, 0.84, 0.18, 1.0], [0.08, 0.44, 0.84, 0.18, 0.85], [0.08, 0.66, 0.84, 0.18, 1.1]], [0.64, 0.46, 0.24]),
+>>>>>>> feat/swat-tactics
         ItemKind::Bandage => (&[[0.18, 0.30, 0.64, 0.40, 1.0], [0.44, 0.36, 0.12, 0.28, 0.0], [0.36, 0.44, 0.28, 0.12, 0.0]], [0.88, 0.86, 0.78]),
         ItemKind::Medkit => (&[[0.12, 0.26, 0.76, 0.56, 1.0], [0.38, 0.17, 0.24, 0.09, 0.6], [0.44, 0.36, 0.12, 0.36, 0.0], [0.32, 0.48, 0.36, 0.12, 0.0]], [0.88, 0.88, 0.84]),
         ItemKind::Defibrillator => (&[[0.12, 0.24, 0.76, 0.60, 1.0], [0.38, 0.15, 0.24, 0.09, 0.6], [0.20, 0.34, 0.60, 0.20, 0.25], [0.28, 0.43, 0.14, 0.03, 2.4], [0.42, 0.37, 0.05, 0.14, 2.4], [0.47, 0.43, 0.25, 0.03, 2.4], [0.20, 0.62, 0.18, 0.14, 1.8], [0.62, 0.62, 0.18, 0.14, 1.8]], [0.78, 0.40, 0.10]),
@@ -541,7 +712,7 @@ fn draw_item(renderer: &mut Renderer, item: &Item, at: Vec2, cell: Vec2, edge: [
         let c = if shade == 0.0 { [0.80, 0.08, 0.07, 1.0] } else { [(color[0] * shade).min(1.0), (color[1] * shade).min(1.0), (color[2] * shade).min(1.0), 1.0] };
         renderer.submit_hud_rect(at.x + x * size.x, at.y + y * size.y, sw * size.x, sh * size.y, c);
     }
-    if matches!(item.kind, ItemKind::Weapon(_) | ItemKind::Mag(_) | ItemKind::JerryCan) {
+    if matches!(item.kind, ItemKind::Weapon(_) | ItemKind::Mag(_) | ItemKind::JerryCan | ItemKind::Armor(_) | ItemKind::Welder | ItemKind::RepairKit | ItemKind::Planks) {
         let mut text = StackText::<8>::new();
         let _ = write!(text, "{}", item.count);
         let (cw, ch) = (cell.x * 0.17, cell.y * 0.23);

@@ -37,9 +37,11 @@ pub enum Kind {
     Station,
     Canopy,
     Burger,
+    /// The large hospital of SIEGE.
+    Mercy,
 }
 
-pub const KINDS: [Kind; 9] = [Kind::HouseA, Kind::HouseB, Kind::Market, Kind::Police, Kind::Hospital, Kind::Flats, Kind::Station, Kind::Canopy, Kind::Burger];
+pub const KINDS: [Kind; 10] = [Kind::HouseA, Kind::HouseB, Kind::Market, Kind::Police, Kind::Hospital, Kind::Flats, Kind::Station, Kind::Canopy, Kind::Burger, Kind::Mercy];
 
 /// What is drawn together.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -119,6 +121,8 @@ pub struct Plan {
     pub pieces: Vec<Piece>,
     words: Vec<Word>,
     pub openings: Vec<Opening>,
+    /// Every doorway, inside and outside: floor, middle, a normal (outward in the outer walls) and half width.
+    pub doors: Vec<(u8, Vec2, Vec2, f32)>,
     pub well: Option<Well>,
     /// Furniture that is drawn with the inside of its floor.
     pub models: Vec<(u8, Placed)>,
@@ -158,7 +162,7 @@ const NONE: Rgb = [1.0; 3];
 
 impl Plan {
     fn new(half: (f32, f32), storeys: u8, wall: Rgb, mat: u8, paint: Rgb, trim: Rgb) -> Self {
-        Self { half: Vec2::new(half.0, half.1), storeys, pieces: Vec::new(), words: Vec::new(), openings: Vec::new(), well: None, models: Vec::new(), tables: Vec::new(), lamps: Vec::new(), wall: (wall, mat), paint, trim }
+        Self { half: Vec2::new(half.0, half.1), storeys, pieces: Vec::new(), words: Vec::new(), openings: Vec::new(), doors: Vec::new(), well: None, models: Vec::new(), tables: Vec::new(), lamps: Vec::new(), wall: (wall, mat), paint, trim }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -217,6 +221,10 @@ impl Plan {
             put(self, l, r, 0.0, sill);
             put(self, l, r, head, top);
             u = r;
+            if sill == 0.0 && w < 5.0 {
+                let (middle, out) = if along_x { (Vec2::new(c, line), Vec2::new(0.0, side)) } else { (Vec2::new(line, c), Vec2::new(side, 0.0)) };
+                self.doors.push((k, middle, out, w * 0.5));
+            }
             if !outer {
                 continue;
             }
@@ -606,6 +614,134 @@ fn hospital() -> Plan {
     p
 }
 
+/// Large hospital: a corridor from side to side on each floor, with rooms at both sides, three ways
+/// in and doors between the rooms, so there is always another way around.
+fn mercy() -> Plan {
+    let red = srgb(0.78, 0.10, 0.10);
+    let teal = srgb(0.30, 0.55, 0.55);
+    let sheet = srgb(0.72, 0.84, 0.82);
+    let mut p = Plan::new((17.5, 10.5), 2, srgb(0.90, 0.90, 0.88), MAT_CONCRETE, srgb(0.80, 0.88, 0.87), srgb(0.42, 0.55, 0.60));
+    p.stairs();
+    let (x, z) = (17.5 - OUT, 10.5 - OUT);
+    p.around(
+        0,
+        &[window(-15.5), window(-11.5), window(-5.5), Op(-2.0, 3.6, 0.0, 2.6), window(1.5), window(5.5), window(8.5), window(12.5), window(15.5)],
+        &[window(-14.5), window(-10.5), door(-3.5), window(2.5), window(6.5), window(10.5), window(14.5)],
+        &[window(6.5), window(-6.5)],
+        &[window(5.5), Op(0.0, 2.0, 0.0, 2.35), window(-5.5)],
+    );
+    p.floor(0, [0.56, 0.60, 0.59], MAT_STONE);
+    p.wall(0, true, 1.5, (-14.5 + IN, x), false, &[door(-10.5), Op(-2.0, 3.6, 0.0, 2.6), door(6.5), door(13.5)]);
+    p.wall(0, true, -1.5, (-14.5 + IN, x), false, &[door(-10.5), door(-3.5), door(4.5), door(12.5)]);
+    p.wall(0, false, -7.5, (1.5 + IN, z), false, &[]);
+    p.wall(0, false, 3.5, (1.5 + IN, z), false, &[door(7.5)]);
+    p.wall(0, false, 10.5, (1.5 + IN, z), false, &[]);
+    p.wall(0, false, -7.5, (-z, -1.5 - IN), false, &[door(-6.5)]);
+    p.wall(0, false, 0.5, (-z, -1.5 - IN), false, &[]);
+    p.wall(0, false, 8.5, (-z, -1.5 - IN), false, &[door(-7.5)]);
+    // Lobby: front desk, chairs and the way to the corridor
+    p.item(0, (-5.5, 4.0), (2.6, 1.0, 0.6), MAT_PLAIN, WHITE);
+    p.deco(0, (-5.5, 1.0, 4.0), (2.7, 0.05, 0.75), MAT_PLAIN, teal);
+    p.put(0, MeshId::Computer, (-5.6, 1.05, 4.0), 2, NONE);
+    p.deco(0, (-2.0, 0.021, 6.0), (3.4, 0.006, 8.0), MAT_PLAIN, mul_rgb(teal, 0.8));
+    for i in 0..4 {
+        p.chair(0, (2.9, 3.2 + i as f32 * 0.7), 3);
+    }
+    p.stand(0, MeshId::PottedPlant, (-6.9, 9.8), 0);
+    p.stand(0, MeshId::PottedPlant, (2.9, 9.8), 0);
+    // First aid, an office, the ward and a small operating room
+    for x in [4.9f32, 8.8] {
+        p.stand(0, MeshId::HospitalBed, (x, 3.0), 0);
+        p.deco(0, (x + 0.8, 0.35, 3.0), (0.03, 1.75, 1.9), MAT_CLOTH, sheet);
+        p.put(0, MeshId::DripStand, (x - 0.7, 0.0, 2.2), 0, NONE);
+    }
+    p.desk(0, (13.5, 6.5));
+    p.stand(0, MeshId::FilingCabinet, (11.2, 9.95), 2);
+    p.stand(0, MeshId::Bookcase, (16.2, 1.78), 0);
+    for x in [1.9f32, 7.2] {
+        p.stand(0, MeshId::HospitalBed, (x, -3.0), 2);
+        p.put(0, MeshId::DripStand, (x + 0.7, 0.0, -2.2), 0, NONE);
+    }
+    p.deco(0, (3.0, 0.35, -3.0), (0.03, 1.75, 1.9), MAT_CLOTH, sheet);
+    p.item(0, (13.0, -6.0), (0.8, 0.95, 2.0), MAT_PLAIN, srgb(0.35, 0.60, 0.58));
+    p.deco(0, (13.0, 2.2, -6.0), (1.0, 0.12, 1.0), MAT_PLAIN, WHITE);
+    p.add(0, Part::Inside, Solid::No, MAT_GLOW, v3(12.6, 2.17, -6.4), v3(13.4, 2.20, -5.6), [1.0, 0.98, 0.92]);
+    p.stand(0, MeshId::Washbasin, (16.95, -3.0), 3);
+    for i in 0..3 {
+        p.stand(0, MeshId::Locker, (-13.4 + i as f32 * 0.62, -10.05), 0);
+    }
+    for i in 0..2 {
+        p.stand(0, MeshId::FilingCabinet, (-0.1 - i as f32 * 0.5, -10.0), 0);
+    }
+    // Beds left in the corridors
+    p.stand(0, MeshId::HospitalBed, (10.0, 0.88), 1);
+    p.stand(0, MeshId::HospitalBed, (-7.0, -0.88), 1);
+    for (x, z) in [(-12.0f32, 6.0f32), (-2.0, 6.0), (7.0, 6.0), (14.0, 5.0), (-11.5, -6.0), (-3.5, -6.0), (4.5, -6.5), (13.0, -4.0), (-10.0, 0.0), (0.0, 0.0), (9.0, 0.0)] {
+        p.lamp(0, x, z);
+    }
+
+    p.around(
+        1,
+        &[window(-15.5), window(-11.5), window(-5.5), window(-2.5), window(0.5), window(5.5), window(8.5), window(12.5), window(15.5)],
+        &[window(-14.5), window(-10.5), window(-5.5), window(-2.5), window(0.5), window(5.5), window(9.5), window(14.5)],
+        &[window(6.5), window(-6.5)],
+        &[window(5.5), window(0.5), window(-5.5)],
+    );
+    p.floor(1, [0.50, 0.58, 0.57], MAT_STONE);
+    p.wall(1, true, 1.5, (-14.5 + IN, x), false, &[door(-10.5), door(-2.5), door(6.5), door(13.5)]);
+    p.wall(1, true, -1.5, (-14.5 + IN, x), false, &[door(-10.5), door(-2.5), door(9.5)]);
+    p.wall(1, false, -7.5, (1.5 + IN, z), false, &[door(7.5)]);
+    p.wall(1, false, 3.5, (1.5 + IN, z), false, &[]);
+    p.wall(1, false, 10.5, (1.5 + IN, z), false, &[door(7.5)]);
+    p.wall(1, false, -7.5, (-z, -1.5 - IN), false, &[]);
+    p.wall(1, false, 3.5, (-z, -1.5 - IN), false, &[door(-7.5)]);
+    // Two wards, one at each side of the corridor
+    for (z, head) in [(3.0f32, 0u8), (-3.0, 2)] {
+        for x in [-6.4f32, -4.5, -0.4, 1.7] {
+            p.stand(1, MeshId::HospitalBed, (x, z), head);
+            p.put(1, MeshId::DripStand, (x + 0.72, 0.0, z - z.signum() * 0.75), 0, NONE);
+        }
+    }
+    p.desk(1, (7.0, 6.5));
+    p.stand(1, MeshId::FilingCabinet, (3.95, 3.0), 1);
+    p.stand(1, MeshId::HospitalBed, (16.2, 3.0), 0);
+    p.stand(1, MeshId::HospitalBed, (11.6, 3.0), 0);
+    // Operating theater
+    p.item(1, (7.0, -6.0), (0.8, 0.95, 2.0), MAT_PLAIN, srgb(0.35, 0.60, 0.58));
+    p.item(1, (13.0, -6.0), (0.8, 0.95, 2.0), MAT_PLAIN, srgb(0.35, 0.60, 0.58));
+    for x in [7.0f32, 13.0] {
+        p.deco(1, (x, 2.2, -6.0), (1.0, 0.12, 1.0), MAT_PLAIN, WHITE);
+        p.add(1, Part::Inside, Solid::No, MAT_GLOW, v3(x - 0.4, 2.17, -6.4), v3(x + 0.4, 2.20, -5.6), [1.0, 0.98, 0.92]);
+        p.put(1, MeshId::DripStand, (x - 0.8, 0.0, -7.0), 0, NONE);
+    }
+    p.stand(1, MeshId::Washbasin, (16.95, -3.0), 3);
+    p.stand(1, MeshId::FilingCabinet, (16.95, -8.5), 3);
+    p.stand(1, MeshId::HospitalBed, (3.0, 0.88), 1);
+    for (x, z) in [(-12.0f32, 6.0f32), (-2.5, 6.0), (7.0, 6.0), (14.0, 6.0), (-11.5, -6.0), (-2.5, -6.0), (7.0, -3.5), (13.0, -3.5), (-10.0, 0.0), (0.0, 0.0), (10.0, 0.0)] {
+        p.lamp(1, x, z);
+    }
+    p.roof([0.36, 0.36, 0.36]);
+    for (x, z) in [(-7.0f32, -6.0f32), (-3.5, -6.0), (14.0, -7.0)] {
+        p.add(2, Part::Shell, Solid::Body, MAT_PLAIN, v3(x - 0.9, 0.0, z - 0.7), v3(x + 0.9, 1.2, z + 0.7), [0.42, 0.43, 0.43]);
+        p.trim(2, (x, 1.2, z), (1.1, 0.06, 1.1), MAT_PLAIN, DARK);
+    }
+    // Canopy over the entrance, names and crosses
+    p.trim(0, (-2.0, 2.78, 12.3), (8.4, 0.34, 3.4), MAT_PLAIN, red);
+    p.sign(0, "EMERGENCY", v3(-2.0, 2.83, 14.02), Vec3::X, 0.24, [0.92, 0.92, 0.90], false);
+    for x in [-5.7f32, 1.7] {
+        // Solid as props of the map: the building ends at its walls
+        p.trim(0, (x, 0.0, 13.64), (0.28, 2.78, 0.28), MAT_PLAIN, WHITE);
+    }
+    p.trim(0, (0.0, 3.05, 10.67), (35.3, 0.16, 0.10), MAT_PLAIN, teal);
+    p.trim(1, (-2.0, 2.55, 10.70), (18.0, 1.5, 0.14), MAT_PLAIN, WHITE);
+    p.sign(1, "MERCY HOSPITAL", v3(-2.0, 2.84, 10.79), Vec3::X, 0.95, red, false);
+    for (w, h) in [(2.1f32, 0.66f32), (0.66, 2.1)] {
+        p.trim(1, (12.5, 3.3 - h * 0.5, 10.72), (w, h, 0.18), MAT_PLAIN, red);
+        p.trim(2, (6.5, 0.01, 0.0), (w * 2.6, 0.015, h * 2.6), MAT_PLAIN, red);
+    }
+    p
+}
+
 /// Four floors of flats.
 fn flats() -> Plan {
     let mut p = Plan::new((8.5, 6.5), 4, srgb(0.60, 0.33, 0.25), MAT_STONE, srgb(0.84, 0.80, 0.72), srgb(0.80, 0.78, 0.72));
@@ -765,6 +901,7 @@ static PLANS: LazyLock<[Plan; KINDS.len()]> = LazyLock::new(|| {
         Kind::Station => station(),
         Kind::Canopy => canopy(),
         Kind::Burger => burger(),
+        Kind::Mercy => mercy(),
     })
 });
 
@@ -827,14 +964,25 @@ pub const RING_Z: f32 = 60.0;
 pub const SIDEWALK: f32 = 3.0;
 const HALF: f32 = 150.0;
 
-/// Roads as (runs along Z, center, half width, from, to).
-pub const ROADS: [(bool, f32, f32, f32, f32); 6] = [
+/// Road as (runs along Z, center, half width, from, to).
+pub type Road = (bool, f32, f32, f32, f32);
+
+pub const ROADS: [Road; 6] = [
     (true, 0.0, MAIN, -HALF, HALF),
     (false, 0.0, MAIN, -HALF, HALF),
     (true, RING_X, RING, -RING_Z - RING, RING_Z + RING),
     (true, -RING_X, RING, -RING_Z - RING, RING_Z + RING),
     (false, RING_Z, RING, -RING_X - RING, RING_X + RING),
     (false, -RING_Z, RING, -RING_X - RING, RING_X + RING),
+];
+
+/// Streets of SIEGE: the avenue ends in front of the hospital, and four streets go around it.
+pub const SIEGE_ROADS: [Road; 5] = [
+    (true, 0.0, MAIN, 24.0, HALF),
+    (false, 30.0, 6.0, -HALF, HALF),
+    (false, -30.0, 6.0, -HALF, HALF),
+    (true, 42.0, 6.0, -HALF, HALF),
+    (true, -42.0, 6.0, -HALF, HALF),
 ];
 
 /// Distance to the edge of the closest road, negative on the asphalt.
@@ -845,8 +993,8 @@ pub fn road_gap(x: f32, z: f32) -> f32 {
     }).fold(f32::MAX, f32::min)
 }
 
-/// Lawns, roads with their paint and sidewalks, and the paved lots: (min, max) in XZ.
-pub fn ground(lots: &[(Vec2, Vec2)]) -> MeshData {
+/// Lawns, or slabs in a `city`, roads with their paint and sidewalks, and the paved lots: (min, max) in XZ.
+pub fn ground(roads: &[Road], city: bool, lots: &[(Vec2, Vec2)]) -> MeshData {
     let mut b = MeshBuilder::new(MAT_TERRAIN);
     let flat = |b: &mut MeshBuilder, x0: f32, z0: f32, x1: f32, z1: f32, y: f32, c: Rgb| {
         b.quad([v3(x0, y, z0), v3(x0, y, z1), v3(x1, y, z1), v3(x1, y, z0)], c, Vec3::Y);
@@ -860,7 +1008,7 @@ pub fn ground(lots: &[(Vec2, Vec2)]) -> MeshData {
             flat(&mut b, x, z, x + step, z + step, 0.0, WHITE);
         }
     }
-    let (grass, dry) = (srgb(0.33, 0.42, 0.20), srgb(0.50, 0.47, 0.28));
+    let (grass, dry) = if city { ([0.20, 0.20, 0.195], [0.26, 0.255, 0.24]) } else { (srgb(0.33, 0.42, 0.20), srgb(0.50, 0.47, 0.28)) };
     b.paint(m, |p, _, _| mul_rgb(lerp_rgb(grass, dry, smooth(0.40, 0.68, fbm3(p * 0.05 + Vec3::splat(4.0), 4))), 0.75 + 0.5 * fbm3(p * 0.3, 2)));
 
     b.mat(MAT_CONCRETE);
@@ -874,12 +1022,12 @@ pub fn ground(lots: &[(Vec2, Vec2)]) -> MeshData {
             u = e;
         }
     };
-    for (z, c, half, from, to) in ROADS {
+    for (z, c, half, from, to) in roads.iter().copied() {
         tile(&mut b, z, c, half + SIDEWALK, from, to, 0.012, paving, 2.0);
         // Curb
         tile(&mut b, z, c, half + 0.18, from, to, 0.018, mul_rgb(paving, 1.35), 6.0);
     }
-    for (z, c, half, from, to) in ROADS {
+    for (z, c, half, from, to) in roads.iter().copied() {
         tile(&mut b, z, c, half, from, to, 0.024, asphalt, 10.0);
     }
     for &(lo, hi) in lots {
@@ -892,9 +1040,13 @@ pub fn ground(lots: &[(Vec2, Vec2)]) -> MeshData {
     }
     // Lane paint and crosswalks
     let (yellow, white) = ([0.55, 0.40, 0.06], [0.55, 0.55, 0.52]);
-    let crossings: Vec<(f32, f32, f32, f32)> = vec![(0.0, 0.0, MAIN, MAIN), (RING_X, 0.0, RING, MAIN), (-RING_X, 0.0, RING, MAIN), (0.0, RING_Z, MAIN, RING), (0.0, -RING_Z, MAIN, RING),
-        (RING_X, RING_Z, RING, RING), (-RING_X, RING_Z, RING, RING), (RING_X, -RING_Z, RING, RING), (-RING_X, -RING_Z, RING, RING)];
-    for (along_z, c, half, from, to) in ROADS {
+    let mut crossings: Vec<(f32, f32, f32, f32)> = Vec::new();
+    for v in roads.iter().filter(|r| r.0) {
+        for h in roads.iter().filter(|r| !r.0 && (v.3..=v.4).contains(&r.1) && (r.3..=r.4).contains(&v.1)) {
+            crossings.push((v.1, h.1, v.2, h.2));
+        }
+    }
+    for (along_z, c, half, from, to) in roads.iter().copied() {
         let mut u = from + 1.0;
         while u < to {
             let (x, z) = if along_z { (c, u + 1.2) } else { (u + 1.2, c) };
