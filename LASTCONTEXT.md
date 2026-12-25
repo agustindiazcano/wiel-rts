@@ -2,6 +2,14 @@
 
 > **Last updated**: 2026-12-25
 
+## Trees and palms of PHOTOREAL (2026-12-25, branch `claude/confident-knuth-1yunal`)
+- `models/foliage.rs` holds the geometry of pull request #18 at three levels (tree 784, 604 and 496 triangles; palm 336, 218 and 154), after the ground tiles in the list of meshes. TOASTER keeps the ones of `jungle.rs`: its captures of LOST VALLEY are identical to those of `main`.
+- The levels start at 32 and 60 m. The last one casts the shadow of all of them. Colliders did not change.
+- LOST VALLEY by the river, PHOTOREAL: 129,542 triangles against 174,298 (`plants detailed` against `plants simple`).
+- Software rasterizer (llvmpipe, 640x360, three blocks in turns): main pass 43.6, 41.3 and 41.7 ms against 52.0, 50.1 and 43.4 ms. There are no real GPU figures.
+- The leaves and the sky of engine pull requests #20 and #22, corrected and only for PHOTOREAL, are in `main` of the engine (pull request #27, version 0.1.6) and wait for the tag `v0.1.6`. The plants do not need them.
+- Next step: run `sandbox/bench_foliage.txt` and `sandbox/bench_art_shaders.txt` on the UHD 620.
+
 ## Lifting, throwing and rescue (2026-12-25, branch `claude/great-darwin-ch3squ`)
 - Weights and limits are constants in `haul.rs`: 45 kg in the arms, 125 kg over the shoulder, 175 kg dragged. Damage of what is thrown is its kinetic energy divided by `PER_DAMAGE`.
 - Crates, drums and the solid models of `models/catalog.rs` that the editor places are lifted (`Model::mass`), and not what holds something on top. The furniture inside the buildings of TOWN and BIG CITY is not: it is `Placed`, with a separate solid box. On BIG CITY, whose objects are not in `World::props`, only people and bodies.

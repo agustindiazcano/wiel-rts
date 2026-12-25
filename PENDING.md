@@ -97,7 +97,7 @@
 - [ ] 🟡 **Missing models, limit of cost**: at most 5% of the frame rate per phase, a proposal to validate on the UHD 620. Measure `sandbox/bench_interiors.txt` and the market of TOWN first: it went from 188,000 to 563,000 triangles per frame. If it is too much, the goods can change to fewer triangles closer to the camera.
 - [ ] 🟢 **Food inside BIG CITY**: its insides are made when the player arrives and forgotten later, so nothing there can be taken yet.
 - [ ] 🟢 **Unstable test**: `any_selected_soldier_can_be_controlled_and_the_group_goes_along` failed 1 of 80 runs. It was not checked whether it already failed before the dropship.
-- [ ] 🔴 **Publish the engine with the window rooms** (pull request #17 of `wiel-engine`) as v0.1.6 and update `tag` in `Cargo.toml`. Until then the windows are flat.
+- [ ] 🔴 **Create the tag `v0.1.6` of the engine** on `6cfaa5a` and update `tag` in `Cargo.toml`. It brings the window rooms (#17) and the leaves and sky of PHOTOREAL (#27), already in its `main`. Until then the windows are flat.
 - [ ] 🔴 **Buildings of BIG CITY to the author's taste**: try by hand the doors, lifts, third-person camera in the halls and the time that soldiers take to climb.
 - [ ] 🟡 **Enemies in the buildings of BIG CITY**: they do not go in or climb. Orders to a floor or a window do not exist there either.
 - [ ] Profile city panel selection and the effect of AUTO on frame pacing across adapters before considering wider support.
@@ -115,6 +115,7 @@
 - [ ] 🟡 **New weapons and melee to the author's taste**: try by hand the damage, prices, push and speed of each stance.
 - [ ] 🔴 **LV-2 to the author's taste**: try by hand the difficulty (10 marines and a drone may turn out to be too much), length of the cinematic (56 s) and of the calm (11 s, `CALM` in `civilians.rs`).
 - [ ] 🔴 **Big maps to the author's taste**: try by hand the handling of the three aircraft and the boat (also from `V`), and the difficulty of jungle and Antarctica with 16 soldiers.
+- [ ] 🔴 **Trees and palms of PHOTOREAL**: measure `sandbox/bench_foliage.txt` and `sandbox/bench_art_shaders.txt` on the UHD 620 and look at the change of level at 32 and 60 m while walking.
 - [ ] 🔴 **FORTRESS ISLAND to the author's taste**: shots and pace of the cinematic, and difficulty of the battle with soldiers who shoot.
 - [ ] 🔴 **TOWN to the author's taste**: try by hand entering and climbing, orders to windows and roofs, difficulty of the waves and handling of the bulldozer.
 - [ ] 🟡 **TOWN, measure with the PC idle**: `sandbox/bench_town.txt`; the figures in `LASTCONTEXT.md` were taken with another session compiling.

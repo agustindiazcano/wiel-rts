@@ -1,0 +1,36 @@
+# Trees and palms of PHOTOREAL against the simple ones, in one process and in turns, and the frame of TOASTER.
+# --novsync --gpu-timing --size 1920x1009 --maps EMPTY_DIR --script sandbox/bench_foliage.txt
+# Compare each block with its neighbors: the clock of the GPU varies.
+god on
+hud off
+map jungle
+skip
+frames 10
+freeze on
+cam pose 8 3 -6 32 0 22
+gfx toaster
+bench 4
+stats
+gfx photoreal
+tod day
+plants simple
+frames 10
+bench 4
+stats
+plants detailed
+frames 10
+bench 4
+stats
+plants simple
+frames 10
+bench 4
+plants detailed
+frames 10
+bench 4
+plants simple
+frames 10
+bench 4
+plants detailed
+frames 10
+bench 4
+quit

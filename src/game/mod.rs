@@ -191,6 +191,8 @@ pub struct Game {
     last_wave: u32,
     /// Props changed since the last rendered frame.
     world_changed: bool,
+    /// Whether the last frame drew the plants of PHOTOREAL: their cached shadows change with them.
+    drawn_rich: bool,
     ally_shots_buf: Vec<AllyShot>,
     flame_hits_buf: Vec<BulletHit>,
     prey: Vec<Prey>,
@@ -343,6 +345,7 @@ impl Game {
             elapsed: 0.0,
             muzzle_light_timer: 0.0,
             world_changed: false,
+            drawn_rich: false,
             last_wave,
             ally_shots_buf: Vec::with_capacity(16),
             flame_hits_buf: Vec::with_capacity(32),
@@ -1712,6 +1715,8 @@ impl Game {
         }
         self.grow_plants(eye);
         self.refresh_ground(renderer);
+        let rich = self.menu.graphics_mode == GraphicsMode::Photoreal && !self.world.plain_plants;
+        self.world_changed |= std::mem::replace(&mut self.drawn_rich, rich) != rich;
         if std::mem::take(&mut self.world_changed) | std::mem::take(&mut self.editor.redraw) {
             renderer.invalidate_static_shadows();
         }

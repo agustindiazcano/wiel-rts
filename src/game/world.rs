@@ -4,7 +4,7 @@ use rand::{Rng, SeedableRng};
 
 use wiel_engine::math::{Aabb, Transform};
 use crate::game::models::chassis::{self, Motion};
-use crate::game::models::{grass_cover, terrain_height};
+use crate::game::models::{foliage, grass_cover, terrain_height};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::spatial::SpatialGrid;
 use wiel_engine::types::InstanceRaw;
@@ -158,6 +158,8 @@ pub struct World {
     /// Roof and upper walls, hidden when the camera looks inside from above.
     roof: Option<usize>,
     pub roof_hidden: bool,
+    /// Draws the plants of TOASTER in PHOTOREAL too, to compare them.
+    pub plain_plants: bool,
     collider_grid: SpatialGrid,
     /// Props of the map as generated; the editor adds its own after them.
     pub generated: usize,
@@ -728,6 +730,7 @@ impl World {
             breaches: Vec::new(),
             roof: None,
             roof_hidden: false,
+            plain_plants: false,
             collider_grid: SpatialGrid::new(cell_for(arena_half_size, 2.0)),
             generated,
             fixed: Vec::new(),
@@ -1151,6 +1154,7 @@ impl World {
         let eye = renderer.camera_pos();
         let tree_lod = renderer.by_mode([26.0, 42.0]);
         let grass_dist = renderer.by_mode([34.0, 52.0]);
+        let rich = !self.plain_plants && renderer.by_mode([0.0, 1.0]) > 0.5;
         for (i, prop) in self.props.iter().enumerate() {
             if self.roof_hidden && self.roof == Some(i) {
                 renderer.submit_static_shadow(prop.mesh, prop.instance, prop.center, prop.radius);
@@ -1169,7 +1173,12 @@ impl World {
                 Some(t) => prop.instance.with_color([prop.color[0] * t[0], prop.color[1] * t[1], prop.color[2] * t[2], prop.color[3]]),
                 None => prop.instance,
             };
-            self.submit_prop(renderer, prop, mesh, instance, self.held != Some(i));
+            let detailed = if rich { foliage::detailed(mesh, prop.center.distance_squared(eye)) } else { None };
+            match detailed {
+                Some(plant) if self.held == Some(i) => renderer.submit(plant, instance, prop.center, prop.radius),
+                Some(plant) => renderer.submit_static(plant, instance, prop.center, prop.radius),
+                None => self.submit_prop(renderer, prop, mesh, instance, self.held != Some(i)),
+            }
         }
 
         // Grass shrinks into the ground over the last 30% of its radius instead of popping.
