@@ -88,6 +88,8 @@ src/game/
 ├── weather.rs           # Rain, snow, ash, leaves, sandstorm and clouds of those maps
 │                        #   ground in models/custom.rs, world in world/made.rs, brushes and tabs in editor/tools.rs
 ├── drones.rs            # Gun and missile drones
+├── haul.rs              # What the player lifts, throws, drags and carries (world/loose.rs: loose crates and drums; zombie/bodies.rs: bodies of the hostiles)
+├── medevac.rs           # Medical vehicles, infirmary and first aid of the player (allies/rescue.rs: bleeding, rescues by the squad and what a medic does)
 ├── items.rs             # What units carry: weight, size and the grid of a backpack (`Pack`, without heap)
 ├── loot.rs              # Things on the ground and belongings of the dead: places, drawing and rules to pass them
 ├── bag.rs               # Inventory screen (`I`)
@@ -151,6 +153,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - `cargo test --profile iter` runs the suite in ~20 s; in `dev` it takes ~2 min.
 - `sandbox/fortress_tour.txt` captures each shot of the assault; `seek S` jumps to any second of that cinematic. `J` sends the fighters to fly or to land. `Esc` → `RESTART` repeats the cinematic; `R` after dying goes straight back to the battle.
 - OMAHA BEACH (`map dday`): `sandbox/dday_tour.txt` captures each shot, the landing and the shop; `sandbox/ww2_tour.txt`, the weapons and uniforms; `sandbox/bench_dday.txt` measures it against FORTRESS ISLAND. `seek S` jumps within the cinematic, `skip` simulates all of it in an instant, and `barrage` and `smoke` test the support. The Germans are `ZombieManager` soldiers with a post (`Post`): they do not move and the waves do not wait for them.
+- Lifting and the wounded: `haul` reports, `haul near N|crate` goes next to somebody or something to lift, `key y on|off` is the key, `wound N`, `arrest N` and `rescue N`. `sandbox/rescue_tour.txt` captures it. A lifted prop leaves `World::props` for `World::loose` and comes back with `put_back`. Links between soldiers (`Ally::errand`, `Ally::carried`) are indices: remove soldiers only with `AllyManager::forget`.
 - Inventory: `bag on|off|info`, `bag at left|right N` (mouse over an item), `give ITEM [N]` and `lay ITEM X Z`. `sandbox/inventory_tour.txt` captures it. Weapons, magazines and grenades live only in `Inventory::pack`; whoever changes the pack of an `Ally` calls `stow` before and `repack` after.
 - Map editor: `Esc` → `MAP EDITOR`. It saves in `maps/<map>.txt`, next to the executable (`--maps DIR` uses another folder), only the changes over the generated map, and they are always applied when that map opens. **To measure or compare captures, use `--maps` with an empty folder.** `cargo clean` deletes `target/` and the maps saved there.
 - `editor on|off|add NAME X Z|select N|move X Z|turn R|scale K|copy|delete|undo|redo|save|info` drives it without a mouse; `sandbox/editor_tour.txt` tours it (run it with `--maps sandbox/out/maps`).

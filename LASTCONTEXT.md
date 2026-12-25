@@ -1,6 +1,16 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-24 (ART)
+> **Last updated**: 2026-12-25 (ART)
+
+## Lifting, throwing and rescue (2026-12-25, branch `claude/great-darwin-ch3squ`)
+- Weights and limits are constants in `haul.rs`: 45 kg in the arms, 125 kg over the shoulder, 175 kg dragged. Damage of what is thrown is its kinetic energy divided by `PER_DAMAGE`.
+- Only crates and drums are lifted, and not the ones that hold something on top. On BIG CITY, whose objects are not in `World::props`, only people and bodies.
+- Bodies of hostiles stay up to 25 s and 24 at most (before, 2.6 s). The frame cost of that was not measured.
+- A soldier now goes through `Vital::Arrest` before dying. One marine out of three at most goes for the wounded, without orders and only for those in the line of fire.
+- The death of the player did not change: nobody rescues them.
+- Seen in headless captures with a software Vulkan driver (`sandbox/rescue_tour.txt`). Not tried by hand, and not measured on a real GPU.
+- `an_ordered_car_makes_its_way_through_the_traffic` failed in every run of this session, also before these changes (6 bumps, limit 4).
+- Next step: the author tries it by hand, above all the weights and the time to raise somebody.
 
 ## Tactics: cover, senses, stealth and squad AI (2026-12-24, branch `feat/cover-stealth`)
 - How it works, with its numbers and limits: [docs/TACTICS.md](docs/TACTICS.md). Code in `cover.rs`, `senses.rs`, `squad.rs` and `tactics.rs`.
