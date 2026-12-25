@@ -649,7 +649,8 @@ mod tests {
                     cars.guns(DT, foes, &world, &allies, Vec3::new(at.x, 0.0, at.y), out);
                 }
             };
-            foes.add(at + Vec2::new(0.0, 16.0), Vec2::NEG_Y, ZombieKind::Brute);
+            // The chest of a brute, whose height varies, can be level with the gun: this one is lower.
+            foes.add(at + Vec2::new(0.0, 16.0), Vec2::NEG_Y, ZombieKind::Shambler);
             run(&mut cars, &mut foes, &mut out);
             let low = cars.list[0].lift;
             assert!(low < -0.01 && !out.is_empty() && !cars.shells.is_empty(), "{mesh:?} aims at {low}");
