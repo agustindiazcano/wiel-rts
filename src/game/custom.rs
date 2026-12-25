@@ -2,30 +2,46 @@
 //!
 //! ```text
 //! made medium hills grass 7       size, shape, ground and seed it was created with
-//! set weather snow
-//! mark sentinel X Z YAW
+//! name First landing
+//! set season winter
+//! dial rain 0.6                   a number, see `custom/dials.rs`
+//! foe runner 4 2 boss             weight in the waves, first wave, and whether it can be a boss
+//! brief Hold the bridge.
+//! mark sentinel X Z YAW [hp=150]  a unit, and what it does not share with the others of its kind
 //! heights 12 4a10*40 4a22 ...     row 12: heights in 16 bits, with how many times each one comes
 //! paint 12 a40b3 ...              row 12: one letter per texture
 //! ```
 //! The objects are saved like the changes of any other map, see `editor/file.rs`.
+
+pub mod dials;
+pub mod rules;
 
 use std::fmt::Write;
 
 use glam::{Vec2, Vec3};
 
 use wiel_engine::lighting::{Lighting, SceneLook, Sky as SkyLook, View};
+use wiel_engine::sea::Optics;
 use wiel_engine::types::TimeOfDay;
 
 use crate::game::allies::Role;
+use crate::game::build::Role as Works;
 use crate::game::ids::MapId;
+use crate::game::items::ItemKind;
 use crate::game::models::custom::{Land, DEEPEST, HIGHEST};
 use crate::game::vehicles::VehicleKind;
+use crate::game::weapons::WeaponKind;
 use crate::game::zombie::ZombieKind;
+use dials::Dial;
+use rules::{Mix, Rules, FOES};
 
 /// Maps that can be saved.
 pub const SLOTS: usize = 8;
 /// Most units and effects on one map.
-pub const MOST_MARKS: usize = 160;
+pub const MOST_MARKS: usize = 320;
+/// Longest name of a map and longest text of a mission.
+pub const NAME: usize = 24;
+pub const BRIEF: usize = 180;
 
 /// List of choices with a label each. The name in the file is the label in lower case with `_`.
 macro_rules! choices {
@@ -83,15 +99,13 @@ choices!(Ground {
     Rock = "ROCK", Snow = "SNOW", Ice = "ICE", Concrete = "CONCRETE", Asphalt = "ASPHALT", Ash = "ASH", Lava = "LAVA", Alien = "ALIEN",
 });
 choices!(Sky { Fair = "FAIR", Overcast = "OVERCAST", Storm = "STORM", Alien = "ALIEN", Space = "SPACE" });
-choices!(Clouds { None = "NONE", Few = "FEW", Many = "MANY", Covered = "COVERED" });
 choices!(Season { Spring = "SPRING", Summer = "SUMMER", Autumn = "AUTUMN", Winter = "WINTER" });
-choices!(Weather { Dry = "DRY", Rain = "RAIN", Snow = "SNOW", Sand = "SANDSTORM", Ash = "ASH", Leaves = "LEAVES" });
 choices!(
     /// Who comes in waves.
-    Waves { Off = "OFF", Infected = "INFECTED", Aliens = "ALIENS", Machines = "MACHINES", Dinosaurs = "DINOSAURS", Frozen = "FROZEN", Insects = "INSECTS", Soldiers = "SOLDIERS", Germans = "WEHRMACHT" }
+    Waves { Off = "OFF", Infected = "INFECTED", Aliens = "ALIENS", Machines = "MACHINES", Dinosaurs = "DINOSAURS", Frozen = "FROZEN", Insects = "INSECTS", Soldiers = "SOLDIERS", Germans = "WEHRMACHT", Mix = "OWN MIX" }
 );
 
-const TINTS: [(&str, [f32; 3]); 10] = [
+pub const TINTS: [(&str, [f32; 3]); 10] = [
     ("NATURAL", [1.0, 1.0, 1.0]),
     ("WARM", [1.18, 0.98, 0.74]),
     ("GOLD", [1.35, 0.95, 0.42]),
@@ -112,30 +126,24 @@ const TINT_NAMES: [&str; TINTS.len()] = {
     }
     names
 };
-const SIDES: [&str; 8] = ["NORTH", "NORTHEAST", "EAST", "SOUTHEAST", "SOUTH", "SOUTHWEST", "WEST", "NORTHWEST"];
 
 /// What can be chosen for a map besides its ground.
 #[repr(u8)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Set {
     Sky,
-    Clouds,
-    Fog,
     FogColor,
-    Time,
-    SunSide,
     SunHeight,
+    Sun,
+    Moon,
     LightColor,
-    LightPower,
-    Ambient,
-    Weather,
-    Force,
-    Lightning,
-    Wind,
-    WindFrom,
     Season,
-    WaterWaves,
+    WavePattern,
+    WaterLook,
     Waves,
+    Mode,
+    Difficulty,
+    Building,
 }
 
 pub struct Setting {
@@ -150,26 +158,23 @@ const fn setting(label: &'static str, values: &'static [&'static str], start: u8
 }
 
 /// In the order of `Set`.
-pub const SETTINGS: [Setting; 18] = [
+pub const SETTINGS: [Setting; 13] = [
     setting("SKY", Sky::LABELS, 0),
-    setting("CLOUDS", Clouds::LABELS, 1),
-    setting("FOG", &["CLEAR", "LIGHT", "HAZE", "THICK"], 1),
     setting("FOG COLOR", &TINT_NAMES, 0),
-    setting("TIME", &["DAY", "SUNSET", "NIGHT"], 0),
-    setting("SUN SIDE", &SIDES, 1),
-    setting("SUN HEIGHT", &["AUTO", "LOW", "MEDIUM", "HIGH", "OVERHEAD"], 0),
+    setting("SUN HEIGHT", &["BY THE HOUR", "LOW", "MEDIUM", "HIGH", "OVERHEAD"], 0),
+    setting("SUN", &["OFF", "ON"], 1),
+    setting("MOON", &["OFF", "ON"], 1),
     setting("LIGHT COLOR", &TINT_NAMES, 0),
-    setting("LIGHT POWER", &["25%", "50%", "75%", "100%", "125%", "150%", "200%"], 3),
-    setting("SHADOWS", &["DARK", "SOFT", "BRIGHT"], 1),
-    setting("WEATHER", Weather::LABELS, 0),
-    setting("FORCE", &["LIGHT", "MEDIUM", "HEAVY"], 1),
-    setting("LIGHTNING", &["OFF", "RARE", "OFTEN"], 0),
-    setting("WIND", &["CALM", "BREEZE", "STRONG", "GALE"], 1),
-    setting("WIND FROM", &SIDES, 6),
     setting("SEASON", Season::LABELS, 1),
-    setting("WAVES", &["CALM", "LOW", "HIGH"], 1),
+    setting("PATTERN", dials::PATTERNS, 0),
+    setting("WATER LOOK", dials::LOOKS, 0),
     setting("ENEMY WAVES", Waves::LABELS, 0),
+    setting("MODE", &["SURVIVAL", "MISSION"], 0),
+    setting("DIFFICULTY", &["EASY", "NORMAL", "HARD"], 1),
+    setting("BUILDING", &["OFF", "ON"], 0),
 ];
+
+const KIND_COUNT: usize = 89;
 
 /// Something placed on the map that is not an object.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -186,6 +191,15 @@ pub enum What {
     Ride(VehicleKind),
     Blaze(Blaze),
     Lamp([f32; 3]),
+    /// Structure that stands from the start.
+    Structure(Works),
+    /// Thing on the ground to pick up.
+    Loose(ItemKind),
+    /// Where this enemy keeps coming from, one by one.
+    Nest(ZombieKind),
+    /// Spot that has to be reached.
+    Goal,
+    Whirlpool,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -208,7 +222,7 @@ const fn kind(name: &'static str, label: &'static str, what: What) -> Kind {
     Kind { name, label, what }
 }
 
-pub const KINDS: [Kind; 44] = [
+pub const KINDS: [Kind; KIND_COUNT] = [
     kind("start", "YOU START", What::Start),
     kind("rifleman", "RIFLEMAN", What::Squad(Role::Rifleman)),
     kind("smg", "SMG", What::Squad(Role::Smg)),
@@ -253,16 +267,61 @@ pub const KINDS: [Kind; 44] = [
     kind("lamp_green", "GREEN LIGHT", What::Lamp([0.20, 1.0, 0.30])),
     kind("lamp_blue", "BLUE LIGHT", What::Lamp([0.16, 0.42, 1.0])),
     kind("lamp_purple", "PURPLE LIGHT", What::Lamp([0.70, 0.22, 1.0])),
+    kind("build_wall", "WALL", What::Structure(Works::Wall)),
+    kind("build_fence", "PALISADE", What::Structure(Works::Fence)),
+    kind("build_wire", "BARBED WIRE", What::Structure(Works::Wire)),
+    kind("build_gate", "GATE", What::Structure(Works::Gate)),
+    kind("build_tower", "WATCHTOWER", What::Structure(Works::Tower)),
+    kind("build_gun", "GUN TURRET", What::Structure(Works::Gun)),
+    kind("build_cannon", "CANNON", What::Structure(Works::Cannon)),
+    kind("build_flame", "FLAME TURRET", What::Structure(Works::Flame)),
+    kind("build_missile", "MISSILES", What::Structure(Works::Missile)),
+    kind("build_floodlight", "FLOODLIGHT", What::Structure(Works::Lamp)),
+    kind("build_mine", "MINES", What::Structure(Works::Mine)),
+    kind("build_bunker", "BUNKER", What::Structure(Works::Bunker)),
+    kind("build_barracks", "BARRACKS", What::Structure(Works::Barracks)),
+    kind("build_armory", "ARMORY", What::Structure(Works::Armory)),
+    kind("build_infirmary", "INFIRMARY", What::Structure(Works::Infirmary)),
+    kind("build_power", "GENERATOR", What::Structure(Works::Power)),
+    kind("item_medkit", "MEDKIT", What::Loose(ItemKind::Medkit)),
+    kind("item_bandage", "BANDAGE", What::Loose(ItemKind::Bandage)),
+    kind("item_adrenaline", "ADRENALINE", What::Loose(ItemKind::Adrenaline)),
+    kind("item_defibrillator", "DEFIBRILLAT.", What::Loose(ItemKind::Defibrillator)),
+    kind("item_ration", "RATION", What::Loose(ItemKind::Ration)),
+    kind("item_grenade", "GRENADE", What::Loose(ItemKind::Grenade)),
+    kind("item_smoke", "SMOKE GREN.", What::Loose(ItemKind::Smoke)),
+    kind("item_stun", "STUN GREN.", What::Loose(ItemKind::Stun)),
+    kind("item_can", "JERRY CAN", What::Loose(ItemKind::JerryCan)),
+    kind("item_mag", "RIFLE MAG.", What::Loose(ItemKind::Mag(WeaponKind::AssaultRifle))),
+    kind("item_rifle", "RIFLE", What::Loose(ItemKind::Weapon(WeaponKind::AssaultRifle))),
+    kind("item_shotgun", "SHOTGUN", What::Loose(ItemKind::Weapon(WeaponKind::Shotgun))),
+    kind("item_sniper", "SNIPER RIFLE", What::Loose(ItemKind::Weapon(WeaponKind::Sniper))),
+    kind("item_m249", "M249", What::Loose(ItemKind::Weapon(WeaponKind::M249))),
+    kind("item_launcher", "GREN. LAUNCH", What::Loose(ItemKind::Weapon(WeaponKind::GrenadeLauncher))),
+    kind("item_missiles", "MISSILE L.", What::Loose(ItemKind::Weapon(WeaponKind::MissileLauncher))),
+    kind("nest_shambler", "INFECTED", What::Nest(ZombieKind::Shambler)),
+    kind("nest_runner", "RUNNER", What::Nest(ZombieKind::Runner)),
+    kind("nest_brute", "BRUTE", What::Nest(ZombieKind::Brute)),
+    kind("nest_soldier", "SOLDIER", What::Nest(ZombieKind::Soldier)),
+    kind("nest_raptor", "RAPTOR", What::Nest(ZombieKind::Raptor)),
+    kind("nest_squid", "SQUID", What::Nest(ZombieKind::Squid)),
+    kind("nest_android", "ANDROID", What::Nest(ZombieKind::Android)),
+    kind("nest_sentinel", "SENTINEL", What::Nest(ZombieKind::Sentinel)),
+    kind("nest_scarab", "SCARAB", What::Nest(ZombieKind::Scarab)),
+    kind("nest_mantis", "MANTIS", What::Nest(ZombieKind::Mantis)),
+    kind("nest_worm", "WORM", What::Nest(ZombieKind::Worm)),
+    kind("goal", "REACH SPOT", What::Goal),
+    kind("whirlpool", "WHIRLPOOL", What::Whirlpool),
 ];
 
 impl Kind {
     pub fn hostile(&self) -> bool {
-        matches!(self.what, What::Foe(_) | What::Xeno(_) | What::Guard | What::Entry)
+        matches!(self.what, What::Foe(_) | What::Xeno(_) | What::Guard | What::Entry | What::Nest(_))
     }
 
     /// Something of the game stands there; the others are marked with a flag.
     pub fn shows(&self) -> bool {
-        !matches!(self.what, What::Entry | What::Blaze(Blaze::Smoke | Blaze::Steam))
+        !matches!(self.what, What::Entry | What::Nest(_) | What::Goal | What::Blaze(Blaze::Smoke | Blaze::Steam))
     }
 
     /// Radius of its circle in the editor.
@@ -272,7 +331,10 @@ impl Kind {
             What::Ride(VehicleKind::Motorcycle) => 1.2,
             What::Ride(_) => 3.0,
             What::Foe(ZombieKind::Walker | ZombieKind::Queen | ZombieKind::Tyrant | ZombieKind::Rex) => 2.6,
-            What::Entry | What::Blaze(Blaze::Big) => 2.0,
+            What::Entry | What::Nest(_) | What::Goal | What::Blaze(Blaze::Big) => 2.0,
+            What::Whirlpool => 5.0,
+            What::Structure(r) => (r.plan().size.x.max(r.plan().size.z) * 0.5).max(1.0),
+            What::Loose(_) => 0.6,
             _ => 0.9,
         }
     }
@@ -283,6 +345,10 @@ impl Kind {
             What::Squad(_) | What::Ride(_) => [0.20, 0.75, 1.0, 1.8],
             What::Lamp(c) => [c[0], c[1], c[2], 1.6],
             What::Blaze(_) => [1.0, 0.55, 0.15, 1.8],
+            What::Structure(_) => [0.55, 0.62, 0.70, 1.8],
+            What::Loose(_) => [0.40, 1.0, 0.45, 1.8],
+            What::Goal => [1.0, 0.85, 0.20, 2.2],
+            What::Whirlpool => [0.20, 0.55, 1.0, 1.8],
             _ => [1.0, 0.16, 0.10, 1.8],
         }
     }
@@ -292,16 +358,67 @@ pub fn kind_named(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|k| k.name == name)
 }
 
+/// What one unit does not share with the others of its kind.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Gear {
+    /// Percentage of the usual health.
+    pub health: u16,
+    /// Weapon of a soldier of the squad: its number in `WeaponKind::ALL` plus 1, or 0 for the usual one.
+    pub gun: u8,
+    /// More than what they carry anyway.
+    pub mags: u8,
+    pub grenades: u8,
+    pub medkits: u8,
+}
+
+impl Default for Gear {
+    fn default() -> Self {
+        Self { health: 100, gun: 0, mags: 0, grenades: 0, medkits: 0 }
+    }
+}
+
+impl Gear {
+    pub const HEALTH: std::ops::RangeInclusive<u16> = 25..=1000;
+    pub const MOST: u8 = 9;
+
+    pub fn weapon(&self) -> Option<WeaponKind> {
+        WeaponKind::ALL.get((self.gun as usize).checked_sub(1)?).copied()
+    }
+
+    /// The next weapon that the squad can fire.
+    pub fn turn_gun(&mut self, back: bool) {
+        let n = WeaponKind::ALL.len() + 1;
+        loop {
+            self.gun = ((self.gun as usize + if back { n - 1 } else { 1 }) % n) as u8;
+            if self.weapon().is_none_or(|w| w.fires_bullets()) {
+                return;
+            }
+        }
+    }
+}
+
 #[derive(Copy, Clone)]
 pub struct Mark {
     pub kind: &'static Kind,
     pub pos: Vec2,
     pub yaw: f32,
+    pub gear: Gear,
+}
+
+impl Mark {
+    pub fn new(kind: &'static Kind, pos: Vec2, yaw: f32) -> Self {
+        Self { kind, pos, yaw, gear: Gear::default() }
+    }
+
+    /// Structures only stand in quarter turns.
+    pub fn quarter(&self) -> u8 {
+        (self.yaw / std::f32::consts::FRAC_PI_2).round().rem_euclid(4.0) as u8
+    }
 }
 
 impl PartialEq for Mark {
     fn eq(&self, o: &Self) -> bool {
-        self.kind.name == o.kind.name && self.pos == o.pos && self.yaw == o.yaw
+        self.kind.name == o.kind.name && self.pos == o.pos && self.yaw == o.yaw && self.gear == o.gear
     }
 }
 
@@ -309,16 +426,88 @@ impl PartialEq for Mark {
 #[derive(Clone, PartialEq)]
 pub struct Plan {
     values: [u8; SETTINGS.len()],
+    dials: [f32; dials::COUNT],
+    pub mix: Mix,
+    /// Letters, digits and spaces that the screen can show.
+    pub name: String,
+    /// What the player reads when the battle begins.
+    pub brief: String,
     pub marks: Vec<Mark>,
 }
 
 impl Default for Plan {
     fn default() -> Self {
-        Self { values: std::array::from_fn(|k| SETTINGS[k].start), marks: Vec::new() }
+        Self {
+            values: std::array::from_fn(|k| SETTINGS[k].start),
+            dials: std::array::from_fn(|k| dials::GAUGES[k].start),
+            mix: rules::new_mix(),
+            name: String::new(),
+            brief: String::new(),
+            marks: Vec::new(),
+        }
     }
 }
 
 impl Plan {
+    pub fn dial(&self, d: Dial) -> f32 {
+        self.dials[d as usize]
+    }
+
+    pub fn set_dial(&mut self, d: Dial, v: f32) {
+        self.dials[d as usize] = d.snap(v);
+    }
+
+    /// Weather of `dials::PRESETS`.
+    pub fn weather_preset(&mut self, k: usize) {
+        dials::PRESET_ZERO.iter().for_each(|&d| self.set_dial(d, 0.0));
+        dials::PRESETS[k].1.iter().for_each(|&(d, v)| self.set_dial(d, v));
+    }
+
+    /// The sky and the weather of a new map, or its rules. What was written and placed stays.
+    pub fn restore(&mut self, rules: bool) {
+        let new = Self::default();
+        for &d in Dial::ALL.iter().filter(|&&d| dials::is_rule(d) == rules) {
+            self.dials[d as usize] = new.dials[d as usize];
+        }
+        for k in (0..SETTINGS.len()).filter(|&k| (k >= Set::Waves as usize) == rules) {
+            self.values[k] = new.values[k];
+        }
+        if rules {
+            self.mix = new.mix;
+        }
+    }
+
+    pub fn rules(&self) -> Rules {
+        let (health, damage) = [(0.7, 0.6), (1.0, 1.0), (1.45, 1.5)][self.get(Set::Difficulty)];
+        Rules {
+            first: self.dial(Dial::FirstWave) as u32,
+            extra: self.dial(Dial::ExtraWave) as u32,
+            gap: self.dial(Dial::SpawnGap),
+            rest: self.dial(Dial::Break),
+            most: self.dial(Dial::MostAlive) as u32,
+            health,
+            damage,
+            boss_every: self.dial(Dial::BossEvery) as u32,
+            mix: self.mix,
+            own_mix: self.waves() == Waves::Mix,
+        }
+    }
+
+    pub fn mission(&self) -> bool {
+        self.get(Set::Mode) == 1
+    }
+
+    pub fn building(&self) -> bool {
+        self.get(Set::Building) == 1
+    }
+
+    /// Shape of the water at second `time`, or `None` if it is still.
+    pub fn sea(&self, time: f32) -> Option<wiel_engine::sea::Sea> {
+        let style = dials::SeaStyle { pattern: self.get(Set::WavePattern), optics: [Optics::Standard, Optics::Golden, Optics::Sapito][self.get(Set::WaterLook)] };
+        let mut whirls = self.marks.iter().filter(|m| m.kind.what == What::Whirlpool).map(|m| m.pos).peekable();
+        (self.dial(Dial::WaveHeight) > 0.0 || style.optics != Optics::Standard || whirls.peek().is_some()).then(|| dials::sea(|d| self.dial(d), style, whirls, time))
+    }
+
     pub fn get(&self, set: Set) -> usize {
         self.values[set as usize] as usize
     }
@@ -338,6 +527,14 @@ impl Plan {
 
     /// Changes a setting by the names of the files. `false` if there is no such thing.
     pub fn put_named(&mut self, name: &str, value: &str) -> bool {
+        let old = self.dials;
+        if dials::from_old(name, value, |d| old[d as usize], |d, v| self.set_dial(d, v)) {
+            return true;
+        }
+        if let Some((d, v)) = dials::named(name).zip(value.parse::<f32>().ok().filter(|v| v.is_finite())) {
+            self.set_dial(d, v);
+            return true;
+        }
         let Some(k) = SETTINGS.iter().position(|s| find(&[s.label], name).is_some()) else { return false };
         let Some(v) = find(SETTINGS[k].values, value) else { return false };
         self.values[k] = v as u8;
@@ -346,10 +543,6 @@ impl Plan {
 
     pub fn season(&self) -> Season {
         Season::ALL[self.get(Set::Season)]
-    }
-
-    pub fn weather(&self) -> Weather {
-        Weather::ALL[self.get(Set::Weather)]
     }
 
     pub fn sky(&self) -> Sky {
@@ -361,35 +554,31 @@ impl Plan {
     }
 
     pub fn time(&self) -> TimeOfDay {
-        [TimeOfDay::Day, TimeOfDay::Sunset, TimeOfDay::Night][self.get(Set::Time)]
-    }
-
-    /// How hard it rains, snows or blows, from 0 to 1.
-    pub fn force(&self) -> f32 {
-        if self.weather() == Weather::Dry { 0.0 } else { [0.3, 0.6, 1.0][self.get(Set::Force)] }
+        dials::phase(self.dial(Dial::Hour))
     }
 
     /// Velocity of the wind over the ground, in m/s.
     pub fn wind(&self) -> Vec3 {
-        let speed = [0.4, 3.0, 8.0, 15.0][self.get(Set::Wind)];
-        let d = side(self.get(Set::WindFrom));
+        let speed = 0.4 + 14.6 * self.dial(Dial::Wind).powf(1.2);
+        let d = dials::heading(self.dial(Dial::WindFrom));
         Vec3::new(-d.x, 0.0, -d.y) * speed
-    }
-
-    /// Height of the waves in meters.
-    pub fn swell(&self) -> f32 {
-        [0.0, 0.10, 0.45][self.get(Set::WaterWaves)]
     }
 
     /// Mean seconds between two bolts, if there are any.
     pub fn bolts(&self) -> Option<f32> {
-        [None, Some(14.0), Some(4.0)][self.get(Set::Lightning)]
+        let k = self.dial(Dial::Lightning);
+        (k > 0.0).then(|| 20.0 - 17.5 * k)
+    }
+
+    /// How much of the ground is under snow.
+    pub fn snow_cover(&self) -> f32 {
+        self.dial(Dial::SnowCover).max((self.season() == Season::Winter) as u8 as f32)
     }
 
     /// Map whose hostiles come in the waves.
     pub fn horde(&self) -> MapId {
         match self.waves() {
-            Waves::Off | Waves::Infected => MapId::EarthOutpost,
+            Waves::Off | Waves::Infected | Waves::Mix => MapId::EarthOutpost,
             Waves::Aliens => MapId::AlienHive,
             Waves::Machines => MapId::Blackstorm,
             Waves::Dinosaurs => MapId::Jungle,
@@ -400,25 +589,20 @@ impl Plan {
         }
     }
 
-    /// Light, fog and sky. `flash` is that of the lightning.
-    pub fn look(&self, time: TimeOfDay, flash: f32, dry: bool) -> SceneLook {
-        let (sky, clouds, weather, force) = (self.sky(), Clouds::ALL[self.get(Set::Clouds)], self.weather(), self.force());
-        let mut l = daylight(time);
+    /// Light, fog and sky at `hour`, with the water at second `clock`. `flash` is that of the lightning.
+    pub fn look(&self, hour: f32, flash: f32, dry: bool, clock: f32) -> SceneLook {
+        let (sky, clouds) = (self.sky(), self.dial(Dial::Clouds));
+        let [rain, snow, sand, ash] = [Dial::Rain, Dial::Snow, Dial::Sand, Dial::Ash].map(|d| self.dial(d));
+        let time = dials::phase(hour);
+        let mut l = daylight(hour);
         // How much of the sky is hidden, and how dark what hides it is.
         let mut cover: f32 = match sky {
             Sky::Overcast => 0.62,
             Sky::Storm => 0.93,
             _ => 0.0,
         };
-        cover = cover.max(match weather {
-            Weather::Sand => 0.55 + 0.45 * force,
-            Weather::Ash => 0.35 + 0.35 * force,
-            Weather::Rain | Weather::Snow => 0.25 + 0.40 * force,
-            _ => 0.0,
-        });
-        if clouds == Clouds::Covered {
-            cover = cover.max(0.45);
-        }
+        let some = |k: f32, base: f32, more: f32| if k > 0.0 { base * (k * 4.0).min(1.0) + more * k } else { 0.0 };
+        cover = cover.max(some(sand, 0.55, 0.45)).max(some(ash, 0.35, 0.35)).max(some(rain.max(snow), 0.25, 0.40)).max((clouds - 0.5).max(0.0) * 0.9);
         let night = time == TimeOfDay::Night;
         if sky == Sky::Alien {
             l.sky_color = [0.30, 0.42, 0.40];
@@ -432,54 +616,57 @@ impl Plan {
         l.sun_color = gray(l.sun_color, cover).map(|v| v * (1.0 - 0.72 * cover));
         l.sky_color = gray(l.sky_color, cover * 0.7).map(|v| v * (1.0 - if sky == Sky::Storm { 0.5 } else { 0.12 } * cover));
         l.fog_color = gray(l.fog_color, cover * 0.8).map(|v| v * if sky == Sky::Storm { 0.42 } else { 1.0 - 0.15 * cover });
-        (l.fog_start, l.fog_end) = [(260.0, 1500.0), (90.0, 620.0), (30.0, 260.0), (6.0, 85.0)][self.get(Set::Fog)];
+        (l.fog_start, l.fog_end) = reach_of_fog(self.dial(Dial::Fog));
         let near = |l: &mut Lighting, start: f32, end: f32| {
             (l.fog_start, l.fog_end) = (l.fog_start.min(start), l.fog_end.min(end));
         };
         let dim = if night { 0.10 } else if time == TimeOfDay::Sunset { 0.62 } else { 1.0 };
         let veil = |l: &mut Lighting, c: [f32; 3], k: f32| {
             for i in 0..3 {
-                l.fog_color[i] += (c[i] * dim - l.fog_color[i]) * k;
+                l.fog_color[i] += (c[i] * dim - l.fog_color[i]) * k.min(1.0);
             }
         };
-        match weather {
-            Weather::Sand => {
-                near(&mut l, 14.0 - 10.0 * force, 240.0 - 150.0 * force);
-                veil(&mut l, [0.56, 0.38, 0.20], 0.55 + 0.45 * force);
-                l.sun_color = [l.sun_color[0] * 1.1, l.sun_color[1] * 0.8, l.sun_color[2] * 0.5];
-                l.sky_color = [l.sky_color[0] * 1.1, l.sky_color[1] * 0.85, l.sky_color[2] * 0.6];
-            }
-            Weather::Snow => {
-                near(&mut l, 45.0 - 30.0 * force, 420.0 - 230.0 * force);
-                veil(&mut l, [0.56, 0.61, 0.69], 0.35 + 0.5 * force);
-            }
-            Weather::Rain => near(&mut l, 60.0 - 40.0 * force, 420.0 - 260.0 * force),
-            Weather::Ash => {
-                near(&mut l, 30.0, 300.0 - 160.0 * force);
-                veil(&mut l, [0.20, 0.18, 0.17], 0.7);
-            }
-            Weather::Dry | Weather::Leaves => {}
+        if rain > 0.0 {
+            near(&mut l, 60.0 - 40.0 * rain, 420.0 - 260.0 * rain);
+        }
+        if ash > 0.0 {
+            near(&mut l, 30.0, 300.0 - 160.0 * ash);
+            veil(&mut l, [0.20, 0.18, 0.17], (ash * 2.0).min(0.7));
+        }
+        if snow > 0.0 {
+            near(&mut l, 45.0 - 30.0 * snow, 420.0 - 230.0 * snow);
+            veil(&mut l, [0.56, 0.61, 0.69], some(snow, 0.35, 0.5));
+        }
+        if sand > 0.0 {
+            near(&mut l, 14.0 - 10.0 * sand, 240.0 - 150.0 * sand);
+            veil(&mut l, [0.56, 0.38, 0.20], some(sand, 0.55, 0.45));
+            l.sun_color = [l.sun_color[0] * 1.1, l.sun_color[1] * 0.8, l.sun_color[2] * 0.5];
+            l.sky_color = [l.sky_color[0] * 1.1, l.sky_color[1] * 0.85, l.sky_color[2] * 0.6];
         }
         let tint = TINTS[self.get(Set::FogColor)].1;
         if self.get(Set::FogColor) > 0 {
             let m = l.fog_color.iter().sum::<f32>() / 3.0;
             l.fog_color = tint.map(|t| (m * t * t).min(1.0));
         }
-        if self.get(Set::SunHeight) > 0 || self.get(Set::SunSide) != SETTINGS[Set::SunSide as usize].start as usize {
-            let from = side(self.get(Set::SunSide));
-            let up = match self.get(Set::SunHeight) {
-                0 => l.sun_dir.y,
-                k => [0.24, 0.55, 0.80, 0.97][k - 1],
-            };
-            let flat = (1.0 - up * up).sqrt();
-            l.sun_dir = Vec3::new(from.x * flat, up, from.y * flat);
+        // The sun goes around with the hours, and the moon after it.
+        let up = match self.get(Set::SunHeight) {
+            0 => l.sun_dir.y,
+            k => [0.24, 0.55, 0.80, 0.97][k - 1],
+        };
+        let since = if night { (hour - 1.0 + 12.0).rem_euclid(24.0) - 12.0 } else { hour - 13.0 };
+        let from = dials::heading(self.dial(Dial::SunHeading) + since * 12.0) * (1.0 - up * up).sqrt();
+        l.sun_dir = Vec3::new(from.x, up, from.y);
+        let shines = self.get(if night { Set::Moon } else { Set::Sun }) == 1;
+        let dark = if night { (self.dial(Dial::NightLight) * 2.0).max(0.03) } else { 1.0 };
+        let (color, power) = (TINTS[self.get(Set::LightColor)].1, self.dial(Dial::LightPower));
+        for (i, own) in [Dial::Red, Dial::Green, Dial::Blue].into_iter().enumerate() {
+            let own = self.dial(own);
+            l.sun_color[i] *= if shines { color[i] * power * own * dark } else { 0.0 };
+            l.sky_color[i] *= (0.5 + 0.5 * color[i]) * (0.6 + 0.4 * power) * (0.4 + 0.6 * own) * dark;
+            l.fog_color[i] *= dark.min(1.0);
+            l.ground_color[i] *= dark.min(1.0);
         }
-        let (color, power) = (TINTS[self.get(Set::LightColor)].1, [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0][self.get(Set::LightPower)]);
-        for i in 0..3 {
-            l.sun_color[i] *= color[i] * power;
-            l.sky_color[i] *= (0.5 + 0.5 * color[i]) * (0.6 + 0.4 * power);
-        }
-        l.ambient *= [0.62, 1.0, 1.45][self.get(Set::Ambient)];
+        l.ambient *= self.dial(Dial::Shade) * dark.clamp(0.1, 1.4);
         if sky == Sky::Space {
             l.fog_color = [0.0; 3];
             (l.fog_start, l.fog_end) = (4000.0, 5000.0);
@@ -488,41 +675,52 @@ impl Plan {
             l.flashlight = 1.0;
         }
         let lit = l;
+        let sea = if dry { None } else { self.sea(clock) };
         SceneLook {
             lighting: lit.blend(lit, 0.0, flash.clamp(0.0, 1.5)),
             sky: SkyLook { time_of_day: time, alien: sky == Sky::Alien, scorched: cover, space: (sky == Sky::Space).then_some(0.30) },
             clear_water: !dry,
-            waves: self.swell(),
-            sea: None,
+            waves: 0.0,
+            sea,
             view: View::Eye,
             scene: MapId::Custom as u32,
         }
     }
 }
 
-/// Direction of a side of the map: north is -Z, as in the compass.
-fn side(k: usize) -> Vec2 {
-    let a = k as f32 * std::f32::consts::FRAC_PI_4;
-    Vec2::new(a.sin(), -a.cos())
+/// Meters where the fog begins and where it hides everything.
+fn reach_of_fog(k: f32) -> (f32, f32) {
+    const STEPS: [(f32, f32, f32); 4] = [(0.0, 260.0, 1500.0), (0.35, 90.0, 620.0), (0.65, 30.0, 260.0), (1.0, 6.0, 85.0)];
+    let i = STEPS.iter().skip(1).take(2).filter(|s| k > s.0).count();
+    let (a, b) = (STEPS[i], STEPS[i + 1]);
+    let t = ((k - a.0) / (b.0 - a.0)).clamp(0.0, 1.0);
+    (a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
 }
 
-fn daylight(time: TimeOfDay) -> Lighting {
-    let base = Lighting {
-        sun_dir: Vec3::new(0.52, 0.72, -0.46).normalize(),
+/// Clear light at an hour: night, sunrise, day and sunset, with what is in between.
+fn daylight(hour: f32) -> Lighting {
+    let day = Lighting {
+        sun_dir: Vec3::Y,
         sun_color: [1.18, 1.06, 0.88],
         ambient: 0.50,
         sky_color: [0.50, 0.62, 0.80],
         ground_color: [0.22, 0.20, 0.15],
         fog_color: [0.60, 0.69, 0.79],
         fog_start: 0.0,
-        fog_end: 0.0,
+        fog_end: 1.0,
         flashlight: 0.0,
     };
-    match time {
-        TimeOfDay::Day => base,
-        TimeOfDay::Sunset => Lighting { sun_dir: Vec3::new(0.68, 0.27, -0.68).normalize(), sun_color: [1.38, 0.72, 0.38], ambient: 0.36, sky_color: [0.52, 0.38, 0.48], ground_color: [0.18, 0.12, 0.10], fog_color: [0.60, 0.38, 0.30], flashlight: 0.45, ..base },
-        TimeOfDay::Night => Lighting { sun_dir: Vec3::new(0.50, 0.70, -0.51).normalize(), sun_color: [0.23, 0.33, 0.55], ambient: 0.22, sky_color: [0.10, 0.15, 0.26], ground_color: [0.03, 0.04, 0.06], fog_color: [0.040, 0.058, 0.10], flashlight: 1.0, ..base },
-    }
+    let low = Lighting { sun_color: [1.38, 0.72, 0.38], ambient: 0.36, sky_color: [0.52, 0.38, 0.48], ground_color: [0.18, 0.12, 0.10], fog_color: [0.60, 0.38, 0.30], flashlight: 0.45, ..day };
+    let night = Lighting { sun_color: [0.23, 0.33, 0.55], ambient: 0.22, sky_color: [0.10, 0.15, 0.26], ground_color: [0.03, 0.04, 0.06], fog_color: [0.040, 0.058, 0.10], flashlight: 1.0, ..day };
+    let h = hour.rem_euclid(24.0);
+    let keys = [(0.0, night), (4.5, night), (6.0, low), (8.0, day), (16.0, day), (18.25, low), (20.0, night), (24.0, night)];
+    let i = keys.iter().skip(1).take(keys.len() - 2).filter(|k| h > k.0).count();
+    let ((a, from), (b, to)) = (keys[i], keys[i + 1]);
+    let mut l = from.blend(to, ((h - a) / (b - a)).clamp(0.0, 1.0), 0.0);
+    // Never at the level of the ground: shadows would have no end.
+    let arc = if dials::phase(h) == TimeOfDay::Night { ((h + 4.0).rem_euclid(24.0) / 8.75).clamp(0.0, 1.0) } else { ((h - 4.75) / 15.25).clamp(0.0, 1.0) };
+    l.sun_dir.y = 0.24 + 0.50 * (arc * std::f32::consts::PI).sin().powf(0.8);
+    l
 }
 
 /// How a map was created.
@@ -568,11 +766,30 @@ impl Made {
     pub fn write(&self, out: &mut String) {
         let r = &self.recipe;
         let _ = writeln!(out, "made {} {} {} {}", Code(r.size.label()), Code(r.shape.label()), Code(r.ground.label()), r.seed);
+        if !self.plan.name.is_empty() {
+            let _ = writeln!(out, "name {}", self.plan.name);
+        }
         for (s, &v) in SETTINGS.iter().zip(&self.plan.values) {
             let _ = writeln!(out, "set {} {}", Code(s.label), Code(s.values[v as usize]));
         }
+        for (g, v) in dials::GAUGES.iter().zip(&self.plan.dials) {
+            let _ = writeln!(out, "dial {} {v}", g.name);
+        }
+        for (f, p) in FOES.iter().zip(&self.plan.mix) {
+            let _ = writeln!(out, "foe {} {} {}{}", f.name, p.weight, p.from, if p.boss { " boss" } else { "" });
+        }
+        if !self.plan.brief.is_empty() {
+            let _ = writeln!(out, "brief {}", self.plan.brief);
+        }
         for m in &self.plan.marks {
-            let _ = writeln!(out, "mark {} {} {} {}", m.kind.name, m.pos.x, m.pos.y, m.yaw);
+            let _ = write!(out, "mark {} {} {} {}", m.kind.name, m.pos.x, m.pos.y, m.yaw);
+            let (g, usual) = (m.gear, Gear::default());
+            for (key, v, was) in [("hp", g.health, usual.health), ("gun", g.gun as u16, 0), ("mags", g.mags as u16, 0), ("grenades", g.grenades as u16, 0), ("medkits", g.medkits as u16, 0)] {
+                if v != was {
+                    let _ = write!(out, " {key}={v}");
+                }
+            }
+            out.push('\n');
         }
         let nodes = self.land.size.nodes();
         for (z, (heights, paint)) in self.land.heights.chunks(nodes).zip(self.land.paint.chunks(nodes)).enumerate() {
@@ -591,7 +808,7 @@ impl Made {
     /// Reads a map and how many of its lines made no sense. `None` if it is not one of these maps.
     pub fn read(slot: usize, text: &str) -> Option<(Self, usize)> {
         let recipe = recipe_of(text)?;
-        let mut made = Self { slot, recipe, plan: Plan::default(), land: Land::blank(recipe.size, recipe.ground) };
+        let mut made = Self { slot, recipe, plan: Plan { name: name_of(text), ..Plan::default() }, land: Land::blank(recipe.size, recipe.ground) };
         let nodes = recipe.size.nodes();
         let (mut bad, mut rows) = (0, 0);
         for line in text.lines().map(str::trim) {
@@ -599,6 +816,12 @@ impl Made {
             let row = || words.get(1).and_then(|w| w.parse::<usize>().ok()).filter(|&z| z < nodes);
             let fine = match words.first().copied() {
                 Some("set") => words.len() == 3 && made.plan.put_named(words[1], words[2]),
+                Some("dial") => words.len() == 3 && dials::named(words[1]).zip(words[2].parse::<f32>().ok().filter(|v| v.is_finite())).map(|(d, v)| made.plan.set_dial(d, v)).is_some(),
+                Some("foe") => part_of(&words).map(|(k, p)| made.plan.mix[k] = p).is_some(),
+                Some("brief") => {
+                    made.plan.brief = plain(&line[5..], BRIEF);
+                    true
+                }
                 Some("mark") => mark_of(&words).filter(|_| made.plan.marks.len() < MOST_MARKS).map(|m| made.plan.marks.push(m)).is_some(),
                 Some("heights") => row().is_some_and(|z| {
                     rows += 1;
@@ -628,15 +851,47 @@ pub fn recipe_of(text: &str) -> Option<Recipe> {
     Some(Recipe { size: Size::named(w.next()?)?, shape: Shape::named(w.next()?)?, ground: Ground::named(w.next()?)?, seed: w.next()?.parse().ok()? })
 }
 
+/// Name in a file, or nothing.
+pub fn name_of(text: &str) -> String {
+    text.lines().take(40).find_map(|l| l.trim().strip_prefix("name ")).map_or(String::new(), |n| plain(n, NAME))
+}
+
+/// Only what the letters of the screen can show, up to `most` of them.
+pub fn plain(text: &str, most: usize) -> String {
+    let shown = |c: &char| c.is_ascii_alphanumeric() || " -.:!()/%+&".contains(*c);
+    text.trim().chars().filter(shown).map(|c| c.to_ascii_uppercase()).take(most).collect()
+}
+
+fn part_of(words: &[&str]) -> Option<(usize, rules::Part)> {
+    let (k, boss) = (rules::foe_named(words.get(1)?)?, words.get(4) == Some(&"boss"));
+    let number = |i: usize, most: u8| words.get(i)?.parse::<u8>().ok().filter(|v| *v <= most);
+    Some((k, rules::Part { weight: number(2, rules::MOST_WEIGHT)?, from: number(3, rules::LAST_FROM)?.max(1), boss }))
+}
+
 /// Whether a line of a file is read by `Made::read` and not by `editor/file.rs`.
 pub fn owns(word: &str) -> bool {
-    matches!(word, "made" | "set" | "mark" | "heights" | "paint")
+    matches!(word, "made" | "name" | "set" | "dial" | "foe" | "brief" | "mark" | "heights" | "paint")
 }
 
 fn mark_of(words: &[&str]) -> Option<Mark> {
-    let &[_, name, x, z, yaw] = words else { return None };
+    let &[_, name, x, z, yaw, ref rest @ ..] = words else { return None };
     let number = |w: &str| w.parse::<f32>().ok().filter(|v| v.is_finite() && v.abs() < 5000.0);
-    Some(Mark { kind: kind_named(name)?, pos: Vec2::new(number(x)?, number(z)?), yaw: number(yaw)? })
+    let mut mark = Mark::new(kind_named(name)?, Vec2::new(number(x)?, number(z)?), number(yaw)?);
+    for word in rest {
+        let (key, v) = word.split_once('=')?;
+        let v: u16 = v.parse().ok()?;
+        let few = v.min(Gear::MOST as u16) as u8;
+        let g = &mut mark.gear;
+        match key {
+            "hp" => g.health = v.clamp(*Gear::HEALTH.start(), *Gear::HEALTH.end()),
+            "gun" => g.gun = if v as usize <= WeaponKind::ALL.len() { v as u8 } else { 0 },
+            "mags" => g.mags = few,
+            "grenades" => g.grenades = few,
+            "medkits" => g.medkits = few,
+            _ => return None,
+        }
+    }
+    Some(mark)
 }
 
 fn pack(h: f32) -> u16 {
@@ -692,10 +947,13 @@ mod tests {
     fn a_made_map_reads_back_the_same() {
         let recipe = Recipe { size: Size::Small, shape: Shape::Valley, ground: Ground::DryGrass, seed: 9 };
         let mut made = Made::new(3, recipe);
-        made.plan.put(Set::Weather, Weather::Sand as usize);
+        made.plan.set_dial(Dial::Sand, 0.6);
+        made.plan.name = "FIRST LANDING".into();
+        made.plan.brief = "HOLD THE BRIDGE.".into();
+        made.plan.mix[3] = rules::Part { weight: 7, from: 4, boss: true };
         made.plan.put(Set::FogColor, 4);
         for k in &KINDS {
-            made.plan.marks.push(Mark { kind: k, pos: Vec2::new(3.25, -7.5), yaw: 0.5 });
+            made.plan.marks.push(Mark { gear: Gear { health: 150, gun: 5, grenades: 2, ..Gear::default() }, ..Mark::new(k, Vec2::new(3.25, -7.5), 0.5) });
         }
         let area = made.land.around(Vec2::new(9.0, 9.0), 6.0).unwrap();
         made.land.alter(area, |_, h, _| (h - 4.0, Ground::Lava));
@@ -709,6 +967,15 @@ mod tests {
         let mut again = String::new();
         back.write(&mut again);
         assert!(again == text);
+    }
+
+    /// Maps saved before the dials keep their look.
+    #[test]
+    fn older_files_turn_their_lists_into_dials() {
+        let (made, bad) = Made::read(0, "made small flat sand 1\nset weather snow\nset force heavy\nset time night\nset wind_from north\nset light_power 75%\nset waves high\nmark rex 1 2 3").unwrap();
+        let d = |d| made.plan.dial(d);
+        assert_eq!((bad, d(Dial::Snow), d(Dial::Rain), d(Dial::Hour), d(Dial::WindFrom), d(Dial::LightPower)), (0, 1.0, 0.0, 0.0, 0.0, 0.75));
+        assert!(made.plan.time() == TimeOfDay::Night && d(Dial::WaveHeight) == 0.45 && made.plan.marks[0].gear == Gear::default());
     }
 
     #[test]
@@ -730,15 +997,23 @@ mod tests {
         for (k, a) in KINDS.iter().enumerate() {
             assert!(a.label.len() <= 12 && std::ptr::eq(kind_named(a.name).unwrap(), &KINDS[k]) || kind_named(a.name).unwrap().label == a.label);
         }
+        let sane = |plan: &Plan, hour: f32, what: &str| {
+            let l = plan.look(hour, 0.0, false, 1.0).lighting;
+            assert!(l.fog_start < l.fog_end && l.fog_start >= 0.0 && l.sun_dir.is_normalized() && l.sun_dir.y > 0.2, "{what} at {hour}");
+            assert!(l.fog_color.iter().chain(&l.sun_color).chain(&l.sky_color).all(|c| (0.0..=6.0).contains(c)), "{what} at {hour}");
+        };
+        for &d in Dial::ALL {
+            for end in [d.gauge().min, d.gauge().max] {
+                let mut plan = Plan::default();
+                plan.set_dial(d, end);
+                (0..96).for_each(|q| sane(&plan, q as f32 * 0.25, d.gauge().name));
+            }
+        }
         let mut plan = Plan::default();
         for (k, s) in SETTINGS.iter().enumerate() {
             for v in 0..s.values.len() {
                 plan.values[k] = v as u8;
-                for time in [TimeOfDay::Day, TimeOfDay::Sunset, TimeOfDay::Night] {
-                    let l = plan.look(time, 0.0, false).lighting;
-                    assert!(l.fog_start < l.fog_end && l.fog_start >= 0.0 && l.sun_dir.is_normalized() && l.sun_dir.y > 0.2, "{} {}", s.label, s.values[v]);
-                    assert!(l.fog_color.iter().chain(&l.sun_color).chain(&l.sky_color).all(|c| (0.0..=5.0).contains(c)));
-                }
+                (0..96).for_each(|q| sane(&plan, q as f32 * 0.25, s.values[v]));
             }
         }
     }

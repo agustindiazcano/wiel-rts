@@ -263,11 +263,11 @@ mod tests {
             let free: Vec<usize> = (0..world.props.len()).filter(|&i| !world.locked(i)).step_by(if world.props.len() < 30 { 1 } else { 3 }).take(60).collect();
             assert!(free.len() > 5, "{map:?}");
             for (k, &i) in free.iter().enumerate() {
-                ed.selected = Some(i);
+                ed.select(&mut world, i);
                 match k % 4 {
                     0 => ed.delete(&mut world),
-                    1 => ed.change(&mut world, |p| p.slide(Vec2::new(3.0 + k as f32, -7.0))),
-                    2 => ed.change(&mut world, |p| {
+                    1 => ed.change(&mut world, |_, p| p.slide(Vec2::new(3.0 + k as f32, -7.0))),
+                    2 => ed.change(&mut world, |_, p| {
                         p.turn(0.7 + k as f32);
                         p.resize(1.3);
                     }),
