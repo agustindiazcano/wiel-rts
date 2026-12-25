@@ -15,7 +15,7 @@ How soldiers of both sides use cover, what each unit sees and hears, and how the
 - Nothing is marked by hand. `cover::find` walks the colliders of the map (sandbags, crates, walls, cars and whatever was built) and looks at the side away from the enemy.
 - **Low cover** (up to 1.35 m): the soldier hides kneeling, or lying down if it is very low, and rises to shoot. **High cover**: it hides next to an end and steps out to shoot.
 - `cover::shelter` gives the share of the body, from 0 to 1, that is hidden from a shooter. Enemy rifles hit less in that proportion. It applies to the player too, and the HUD shows it as `COVER 60%`.
-- Low walls also stop the bullets that come under their top (`World::trace_low`). Whoever leans on one shoots over it.
+- Low walls also stop the bullets that come under their top (`World::trace_low`). Whoever leans on one shoots over it. This is the same for both sides: an enemy rifleman with a low wall halfway looks for a clear line.
 - In a test with six riflemen, kneeling behind sandbags took 36% of the hits of standing in the same place (average of 600 runs).
 
 ## Postures
@@ -52,7 +52,7 @@ The other creatures are in `senses::hostile`. The player can regulate all of thi
 ## Stealth (`U`)
 1. The player and the squad crouch and hold their fire. The cones of view of the hostiles around are drawn on the ground: pale while they suspect nothing, orange when they suspect, red when they have seen somebody.
 2. Suspicion grows with time in view, faster the closer you are. Halfway, the hostile walks to where it saw or heard something. At the top it attacks and warns its companions nearby.
-3. When somebody is found, the squad opens fire. If the hostiles lose you, they search the last place and give up when their memory ends.
+3. When somebody is found, the squad and the drones open fire. If the hostiles lose you, they search the last place and give up when their memory ends.
 
 Leaving stealth reveals you: outside it every hostile knows where you are, as before, so the waves did not change.
 
@@ -69,7 +69,7 @@ At most half of the squad runs at once, so somebody always keeps firing. Targets
 
 They say what they do on the radio (bottom left): contact, moving, covering, reloading, man down.
 
-**Orders**: a move order next to cover places each soldier behind it; the command view marks the places at the cursor before you click. A posture given by the player (`X`, `Z`) is kept in combat.
+**Orders**: a move order next to cover places each soldier behind it; the command view marks the places at the cursor before you click. A posture given by the player (`X`, `Z`) is kept in combat, and on the way to cover.
 
 Enemy riflemen that are not at a fixed post also take low cover between bursts, and kneel to reload.
 

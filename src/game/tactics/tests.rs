@@ -490,3 +490,141 @@ fn the_rows_of_the_stealth_hud_keep_apart() {
         assert!(gap >= 4.0 / 720.0, "{pair:?} are {gap} apart");
     }
 }
+
+#[test]
+fn a_posture_from_the_player_lasts_on_the_way_to_cover() {
+    for stance in [Stance::Prone, Stance::Crouched] {
+        let mut game = camp(2);
+        game.allies.select_all();
+        game.posture_selected(stance);
+        game.order_walk(Vec2::new(7.5, 7.5), false);
+        assert!(game.allies.allies.iter().all(|a| a.brain.posted), "nobody got a place");
+        for _ in 0..100 {
+            game.step(0.02, 1280.0, 720.0);
+            assert!(game.allies.allies.iter().all(|a| a.stance == stance), "somebody left {stance:?}");
+        }
+        // A second click at once still gets them up to run.
+        game.order_walk(Vec2::new(-7.5, 7.5), false);
+        game.order_walk(Vec2::new(-7.5, 7.5), false);
+        game.step(0.02, 1280.0, 720.0);
+        assert!(game.allies.allies.iter().all(|a| a.stance == Stance::Standing));
+    }
+}
+
+fn tap(game: &mut Game, key: KeyCode) {
+    game.input.handle_key(key, true);
+    game.step(0.016, 1280.0, 720.0);
+    game.input.handle_key(key, false);
+    game.step(0.016, 1280.0, 720.0);
+}
+
+#[test]
+fn q_and_e_turn_the_command_view_while_driving() {
+    let mut game = Game::new(1280.0, 720.0);
+    game.switch_map(MapId::Carrier);
+    game.skip_cinematic();
+    game.drive_vehicle(0);
+    tap(&mut game, KeyCode::KeyV);
+    assert!(game.camera.is_command() && game.vehicles.driving.is_some());
+    for (key, sign) in [(KeyCode::KeyQ, 1.0), (KeyCode::KeyE, -1.0)] {
+        let yaw = game.camera.yaw;
+        game.input.handle_key(key, true);
+        (0..20).for_each(|_| game.step(0.016, 1280.0, 720.0));
+        game.input.handle_key(key, false);
+        assert!((game.camera.yaw - yaw) * sign > 0.3, "{key:?} turned {}", game.camera.yaw - yaw);
+    }
+}
+
+#[test]
+fn r_turns_a_structure_without_reloading() {
+    let mut game = Game::new(1280.0, 720.0);
+    game.switch_map(MapId::Desert);
+    game.skip_cinematic();
+    let weapon = game.player.inventory.active;
+    game.player.inventory.load(weapon, 1);
+    tap(&mut game, KeyCode::KeyK);
+    assert!(game.works.active);
+    tap(&mut game, KeyCode::KeyR);
+    assert!(!game.player.is_reloading(), "it reloads while it builds");
+    tap(&mut game, KeyCode::KeyK);
+    tap(&mut game, KeyCode::KeyR);
+    assert!(!game.works.active && game.player.is_reloading());
+}
+
+#[test]
+fn soldiers_called_back_after_holding_take_cover_again() {
+    let mut game = camp(5);
+    game.allies.select_all();
+    game.allies.command_hold_selected();
+    game.step(0.02, 1280.0, 720.0);
+    assert!(game.allies.allies.iter().all(|a| a.brain.hold));
+    game.allies.command_follow_selected();
+    let mut covered = 0;
+    for t in 0..500 {
+        if t % 25 == 0 && game.zombies.alive_count() < 4 {
+            game.zombies.add_soldier(game.world.resolve_circle(Vec2::new((t % 7) as f32 * 2.0 - 6.0, -30.0), 0.5), Vec2::ZERO);
+        }
+        game.allies.allies.iter_mut().for_each(|a| a.hp = a.max_hp);
+        game.god_mode = true;
+        game.step(0.02, 1280.0, 720.0);
+        assert!(game.allies.allies.iter().all(|a| !a.brain.hold));
+        covered = covered.max(game.allies.allies.iter().filter(|a| a.brain.goal == Goal::Cover).count());
+    }
+    assert!(covered >= 3, "only {covered} in cover");
+}
+
+#[test]
+fn drones_hold_their_fire_until_somebody_is_found() {
+    for stealth in [true, false] {
+        let mut game = camp(0);
+        game.spawn_drone(crate::game::drones::DroneKind::Gun);
+        game.set_stealth(stealth);
+        // It looks away from the player.
+        game.zombies.add_soldier(Vec2::new(0.0, -18.0), Vec2::new(0.0, -60.0));
+        let mut early = false;
+        for _ in 0..250 {
+            let known = game.zombies.alarmed;
+            game.god_mode = true;
+            game.step(0.02, 1280.0, 720.0);
+            early |= !known && !game.zombies.alarmed && game.ally_shots_buf.iter().next().is_some();
+        }
+        assert_eq!(early, !stealth, "stealth {stealth}");
+    }
+}
+
+#[test]
+fn a_low_wall_halfway_stops_the_bullets_of_the_enemy_too() {
+    let mut game = camp(0);
+    let bags = game.world.props.iter().filter(|p| p.mesh == MeshId::Sandbag).filter_map(|p| p.collider);
+    let bag = bags.min_by(|a, b| (a.min.x - 15.5).abs().total_cmp(&(b.min.x - 15.5).abs())).unwrap();
+    let z = (bag.min.z + bag.max.z) * 0.5;
+    let me = Vec2::new(bag.min.x - 2.5, z);
+    game.zombies.add_soldier(Vec2::new(bag.max.x + 9.0, z), me);
+    let (mut shots, mut through) = (0, 0);
+    for _ in 0..4000 {
+        (game.player.position, game.player.stance) = (me, Stance::Prone);
+        game.god_mode = true;
+        game.step(0.02, 1280.0, 720.0);
+        let hit = !game.bites.is_empty();
+        for s in &game.zombies.shots {
+            shots += 1;
+            let to = s.end - s.muzzle;
+            through += (hit && game.world.trace_low(s.muzzle, to.normalize(), to.length() - 1.6).is_some()) as u32;
+        }
+    }
+    assert!(shots > 0, "it never found a clear line");
+    assert_eq!(through, 0, "of {shots} shots");
+}
+
+#[test]
+fn calling_the_squad_back_frees_g_for_grenades() {
+    let mut game = camp(3);
+    let had = game.player.inventory.grenades();
+    tap(&mut game, KeyCode::F1);
+    tap(&mut game, KeyCode::KeyG);
+    assert_eq!(game.allies.selected_count(), 0);
+    assert!(game.allies.allies.iter().all(|a| a.order_pos.is_none()));
+    assert_eq!(game.player.inventory.grenades(), had, "the order threw a grenade");
+    tap(&mut game, KeyCode::KeyG);
+    assert_eq!(game.player.inventory.grenades(), had - 1);
+}
