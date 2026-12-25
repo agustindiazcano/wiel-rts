@@ -17,7 +17,7 @@ use crate::game::ids::{MapId, MeshId};
 use crate::game::items::{Food, Item, ItemKind, Pack, Spot, CAN_FILLS, CAN_LITERS, CARRY};
 use crate::game::models::terrain_height;
 use crate::game::sound::bank::Sfx;
-use crate::game::weapons::{Inventory, WeaponKind};
+use crate::game::weapons::{Detail, Inventory, WeaponKind};
 use crate::game::zombie::ZombieKind;
 use crate::game::Game;
 
@@ -522,6 +522,7 @@ impl Game {
                 continue;
             }
             let base = Mat4::from_translation(s.pos) * Mat4::from_rotation_y(s.yaw);
+            let detail = Detail::of(renderer);
             let mut submit = |mesh: MeshId, local: Mat4, tint: [f32; 4]| renderer.submit(mesh, InstanceRaw::new(base * local, tint), s.pos, 1.2);
             let (mut small, mut cans) = (0, 0);
             if s.body {
@@ -534,7 +535,7 @@ impl Game {
                         // On its side
                         let at = Vec3::new(guns as f32 * 0.24 - 0.12, 0.035, 0.45 - guns as f32 * 0.2);
                         guns += 1;
-                        submit(w.mesh(), Mat4::from_translation(at) * Mat4::from_rotation_y(guns as f32 * 0.5) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2), [1.0; 4]);
+                        submit(detail.pick(w.mesh()), Mat4::from_translation(at) * Mat4::from_rotation_y(guns as f32 * 0.5) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2), [1.0; 4]);
                     }
                     ItemKind::Weapon(_) => {}
                     // The rest of a body stays in the backpack.

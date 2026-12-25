@@ -13,7 +13,7 @@ use crate::game::allies::{squad_tint, Ally, Kit, Role, STRIKE_TIME};
 use crate::game::munitions::Round;
 use crate::game::allies::rescue::RUSH_SPEED;
 use crate::game::soldier::{self, Hauling, Offhand, Outfit, SoldierPose};
-use crate::game::weapons::{Inventory, WeaponKind};
+use crate::game::weapons::{Detail, Inventory, WeaponKind};
 use crate::game::world::hull::Owner;
 use crate::game::world::World;
 
@@ -1066,7 +1066,8 @@ impl Player {
             if self.inspect_weapon {
                 let at = self.world_pos() + Vec3::Y * 1.4;
                 let model = Mat4::from_translation(at) * Mat4::from_rotation_y(self.yaw);
-                return renderer.submit(self.outfit.weapon(weapon), InstanceRaw::new(model, tint), at, 1.0);
+                let gun = Detail::of(renderer).pick(self.outfit.weapon(weapon));
+                return renderer.submit(gun, InstanceRaw::new(model, tint), at, 1.0);
             }
             if self.bind_pose {
                 return soldier::submit_bind_pose(renderer, self.world_pos(), self.yaw, self.outfit, tint);

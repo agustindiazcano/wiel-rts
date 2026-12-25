@@ -9,7 +9,7 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::MeshId;
 use crate::game::content::CharacterId;
-use crate::game::weapons::WeaponKind;
+use crate::game::weapons::{Detail, WeaponKind};
 
 const HIP_HEIGHT: f32 = THIGH + SHIN + BOOT;
 /// Bladed stance: the support (left, +X) shoulder leads.
@@ -460,6 +460,7 @@ fn held(offhand: Option<(Offhand, f32)>, fore: Mat4) -> Option<(MeshId, Mat4)> {
 pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
     let id = p.outfit.character();
     let textured = renderer.character_frame(id);
+    let gun = Detail::of(renderer).pick(p.outfit.weapon(p.weapon));
     let s = pose(p, &textured.unwrap_or(FRAME));
     let center = p.ground + Vec3::new(0.0, 0.9, 0.0);
     if let Some((mesh, m)) = held(p.offhand, s.arms[3]) {
@@ -473,7 +474,7 @@ pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
         renderer.submit_character(id, &s.palette(), p.tint, center, CULL_RADIUS);
         if p.shows_weapon() {
             let instance = InstanceRaw::new(s.weapon, p.tint);
-            renderer.submit(p.outfit.weapon(p.weapon), instance, center, CULL_RADIUS);
+            renderer.submit(gun, instance, center, CULL_RADIUS);
         }
         return s.weapon;
     }
@@ -490,7 +491,7 @@ pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
         part(mesh, m);
     }
     if p.shows_weapon() {
-        part(p.outfit.weapon(p.weapon), s.weapon);
+        part(gun, s.weapon);
     }
     s.weapon
 }
@@ -562,7 +563,8 @@ pub fn submit_viewmodel(renderer: &mut Renderer, view: Mat4, weapon_local: Mat4,
         renderer.submit_uncullable(mesh, InstanceRaw::new(view * m, tint));
     }
     let world = view * weapon_local;
-    renderer.submit_uncullable(outfit.weapon(weapon), InstanceRaw::new(world, tint));
+    let gun = Detail::of(renderer).pick(outfit.weapon(weapon));
+    renderer.submit_uncullable(gun, InstanceRaw::new(world, tint));
     world
 }
 

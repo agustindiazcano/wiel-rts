@@ -590,6 +590,11 @@ pub enum MeshId {
     MediumSprocket,
     SmokeGrenade,
     StunGrenade,
+    // Detailed weapons of PHOTOREAL (`models/firearms.rs`)
+    WeaponPistolFine,
+    WeaponSmgFine,
+    WeaponRifleFine,
+    WeaponM249Fine,
     // Models of `models/catalog.rs`, in the same order: they need no number.
     Sofa,
     BedDouble,

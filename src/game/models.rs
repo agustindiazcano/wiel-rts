@@ -6,6 +6,7 @@ mod beasts;
 pub mod bigcity;
 pub mod city_meshes;
 mod carbine;
+mod firearms;
 pub mod catalog;
 pub mod chassis;
 pub mod fleet;
@@ -348,6 +349,10 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::MediumSprocket as usize => sherman::drive_wheel(),
         i if i == MeshId::SmokeGrenade as usize => arms::smoke_grenade(),
         i if i == MeshId::StunGrenade as usize => arms::stun_grenade(),
+        i if i == MeshId::WeaponPistolFine as usize => firearms::pistol(),
+        i if i == MeshId::WeaponSmgFine as usize => firearms::smg(),
+        i if i == MeshId::WeaponRifleFine as usize => firearms::rifle(),
+        i if i == MeshId::WeaponM249Fine as usize => firearms::machine_gun(),
         i if i == MeshId::WheelCar as usize => chassis::car(),
         i if i == MeshId::WheelTruck as usize => chassis::truck(),
         i if i == MeshId::WheelTwin as usize => chassis::twin(),

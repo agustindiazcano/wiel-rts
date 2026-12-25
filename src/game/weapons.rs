@@ -1,6 +1,7 @@
 use crate::game::ids::{MapId, MeshId};
 use crate::game::items::{Item, ItemKind, Pack};
 use crate::game::munitions::Round;
+use wiel_engine::renderer::Renderer;
 
 #[repr(u8)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -862,6 +863,27 @@ impl WeaponKind {
                 visual_scale: [1.0, 1.0, 1.0],
                 visual_color: [1.0, 1.0, 1.0, 1.0],
             },
+        }
+    }
+}
+
+/// Which model of a weapon the graphics in use draw.
+#[derive(Copy, Clone, Debug)]
+pub struct Detail(bool);
+
+impl Detail {
+    pub fn of(renderer: &Renderer) -> Self {
+        Self(renderer.by_mode([0.0, 1.0]) > 0.5)
+    }
+
+    /// Four weapons have a detailed model for PHOTOREAL; the others are the same in both modes.
+    pub fn pick(self, mesh: MeshId) -> MeshId {
+        match mesh {
+            MeshId::WeaponPistol if self.0 => MeshId::WeaponPistolFine,
+            MeshId::WeaponSmg if self.0 => MeshId::WeaponSmgFine,
+            MeshId::WeaponRifle if self.0 => MeshId::WeaponRifleFine,
+            MeshId::WeaponM249 if self.0 => MeshId::WeaponM249Fine,
+            _ => mesh,
         }
     }
 }
