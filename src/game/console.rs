@@ -1095,29 +1095,34 @@ fn editor_command(parts: &[&str], game: &mut Game) {
             None => println!("[console] unknown model"),
         },
         ("select", Some(i), _) => {
-            editor.commit(world);
-            editor.selected = Some(i as usize).filter(|&i| i < world.props.len() && !world.locked(i));
-            println!("[console] selected={:?}", editor.selected);
+            editor.select(world, i as usize);
+            println!("[console] selected={:?}", editor.selected());
         }
         ("move", Some(x), Some(z)) => {
-            editor.change(world, |p| p.slide(Vec2::new(x, z)));
+            editor.change(world, |_, p| p.slide(Vec2::new(x, z)));
             editor.commit(world);
         }
         ("turn", Some(a), _) => {
-            editor.change(world, |p| p.turn(a));
+            editor.turn(world, a);
             editor.commit(world);
         }
         ("scale", Some(k), _) => {
-            editor.change(world, |p| {
+            editor.change(world, |_, p| {
                 p.resize(k);
             });
             editor.commit(world);
         }
+        ("press", ..) => {
+            let label = parts[1..].join(" ").to_uppercase();
+            if !editor.press(world, &label) {
+                println!("[console] no button '{label}' that can be pressed here");
+            }
+        }
         ("info", ..) => {
-            let at = editor.selected.map(|i| (i, world.props[i].mesh, world.props[i].transform.position));
+            let at = editor.selected().map(|i| (i, world.props[i].mesh, world.props[i].transform.position));
             println!("[console] editor props={} generated={} dirty={} selected={at:?}", world.props.len(), world.generated, editor.dirty);
         }
-        _ => println!("[console] usage: editor on|off|undo|redo|save|delete|copy|info|add NAME X Z|select N|move X Z|turn R|scale K"),
+        _ => println!("[console] usage: editor on|off|undo|redo|save|delete|copy|info|press LABEL|add NAME X Z|select N|move X Z|turn R|scale K"),
     }
 }
 
@@ -1148,7 +1153,7 @@ fn item_kind(name: &str) -> Option<ItemKind> {
 
 /// Maps made in the editor: `make` creates one, and changes its ground, settings and units.
 fn make_command(parts: &[&str], game: &mut Game) {
-    use crate::game::custom::{kind_named, Ground, Recipe, Shape, Size};
+    use crate::game::custom::{dials::PRESETS, kind_named, plain, Ground, Recipe, Shape, Size, BRIEF, NAME};
     use crate::game::editor::tools::Tool;
     let num = |i: usize| parts.get(i).and_then(|s| s.parse::<f32>().ok()).filter(|v| v.is_finite());
     let word = |i: usize| parts.get(i).copied().unwrap_or("");
@@ -1183,17 +1188,26 @@ fn make_command(parts: &[&str], game: &mut Game) {
         "rough" => Some(Tool::Rough),
         "lake" => Some(Tool::Lake),
         "river" => Some(Tool::River),
-        "dry" => Some(Tool::Dry),
+        "dry" => Some(if word(1) == "all" { Tool::DryAll } else { Tool::Dry }),
+        "road" => Ground::named(word(1)).map(Tool::Road),
         "sea" => Some(Tool::Sea),
         "water" => Some(if word(1) == "down" { Tool::WaterDown } else { Tool::WaterUp }),
         "paint" => Ground::named(word(1)).map(Tool::Paint),
         _ => None,
     };
     // `paint` has the texture before the place
-    let at = if matches!(tool, Some(Tool::Paint(_))) { 2 } else { 1 };
+    let at = if matches!(tool, Some(Tool::Paint(_) | Tool::Road(_))) { 2 } else { 1 };
     match (tool, num(at), num(at + 1)) {
         (Some(t), ..) if t.at_once() => editor.stamp(world, t, Vec2::ZERO),
         (Some(t @ Tool::Paint(_)), None, _) => editor.stamp(world, t, Vec2::ZERO),
+        // SURFACE X Z X2 Z2 [WIDTH]
+        (Some(t @ Tool::Road(_)), Some(x), Some(z)) => {
+            let to = num(4).zip(num(5)).map_or(Vec2::new(x, z), |(x, z)| Vec2::new(x, z));
+            let was = std::mem::replace(&mut editor.radius, (num(6).unwrap_or(8.0) * 0.5).clamp(1.5, 60.0));
+            editor.pave(world, t, Vec2::new(x, z), to);
+            editor.end_stroke(world);
+            editor.radius = was;
+        }
         (Some(Tool::Sea), Some(x), Some(z)) => editor.stamp(world, Tool::Sea, Vec2::new(x, z)),
         // X Z RADIUS SECONDS [X2 Z2]: holds the brush there, or drags it to the second point
         (Some(t), Some(x), Some(z)) => {
@@ -1212,18 +1226,30 @@ fn make_command(parts: &[&str], game: &mut Game) {
             ("set", ..) => {
                 let mut known = false;
                 editor.plan(world, |p| known = p.put_named(word(1), word(2)));
-                editor.commit_plan(world);
+                editor.commit(world);
                 if !known {
                     println!("[console] unknown setting or value");
                 }
             }
+            ("name" | "brief", ..) => {
+                let text = parts[1..].join(" ");
+                editor.plan(world, |p| if word(0) == "name" { p.name = plain(&text, NAME) } else { p.brief = plain(&text, BRIEF) });
+                editor.commit(world);
+            }
+            ("preset", ..) => match PRESETS.iter().position(|p| p.0.eq_ignore_ascii_case(word(1))) {
+                Some(k) => {
+                    editor.plan(world, |p| p.weather_preset(k));
+                    editor.commit(world);
+                }
+                None => println!("[console] unknown weather"),
+            },
             ("unit", Some(x), Some(z)) => match kind_named(word(1)) {
                 Some(kind) => {
                     editor.place(world, kind, Vec2::new(x, z), num(4).unwrap_or(0.0));
                 }
                 None => println!("[console] unknown unit"),
             },
-            _ => println!("[console] usage: make new N SIZE TERRAIN GROUND [SEED]|info|raise|lower|smooth|level|rough|lake|river|dry X Z [RADIUS SECONDS X2 Z2]|sea X Z|water up|down|paint GROUND [X Z ...]|set NAME VALUE|unit NAME X Z [YAW]"),
+            _ => println!("[console] usage: make new N SIZE TERRAIN GROUND [SEED]|info|raise|lower|smooth|level|rough|lake|river|dry X Z [RADIUS SECONDS X2 Z2]|sea X Z|water up|down|paint GROUND [X Z ...]|set NAME VALUE|unit NAME X Z [YAW]|road SURFACE X Z X2 Z2 [WIDTH]|dry all|preset WEATHER|name TEXT|brief TEXT"),
         },
     }
 }

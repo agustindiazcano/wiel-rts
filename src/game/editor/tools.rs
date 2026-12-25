@@ -1,12 +1,9 @@
-//! Tools for the maps made in the editor: ground, water, textures, settings and units. The other
-//! maps only have the pages of objects.
+//! Tools for the ground of the maps made in the editor: shape, water, textures and roads.
 use glam::Vec2;
 
-use super::palette::{self, PAGE_COUNT};
-use crate::game::custom::{Ground, Set};
+use crate::game::custom::Ground;
 use crate::game::models::custom::{Land, DEEPEST, LEVEL};
 use crate::game::models::terrain_height;
-use crate::game::world::Kit;
 
 /// Height of the ground at the edge of a lake, and how far its banks may reach.
 const SHORE: f32 = 0.5;
@@ -26,10 +23,19 @@ pub enum Tool {
     Sea,
     /// Lifts the bottom out of the water.
     Dry,
+    /// The same for the whole map.
+    DryAll,
     WaterUp,
     WaterDown,
     Paint(Ground),
+    /// Even from side to side, with this surface.
+    Road(Ground),
+    /// The surface of that road goes back to the ground of the map, which comes second.
+    NoRoads(Ground, Ground),
 }
+
+/// Surfaces of a road.
+pub const ROADS: [Ground; 4] = [Ground::Asphalt, Ground::Concrete, Ground::Gravel, Ground::Dirt];
 
 impl Tool {
     pub fn label(self) -> &'static str {
@@ -43,26 +49,37 @@ impl Tool {
             Self::River => "RIVER",
             Self::Sea => "SEA",
             Self::Dry => "DRY LAND",
+            Self::DryAll => "NO WATER",
             Self::WaterUp => "WATER UP",
             Self::WaterDown => "WATER DOWN",
-            Self::Paint(g) => g.label(),
+            Self::Paint(g) | Self::Road(g) => g.label(),
+            Self::NoRoads(..) => "REMOVE ROADS",
         }
     }
 
     pub fn hint(self) -> &'static str {
         match self {
+            Self::Raise => "HOLD AND DRAG TO RAISE THE GROUND",
+            Self::Lower => "HOLD AND DRAG TO LOWER THE GROUND: UNDER WATER LEVEL IT FILLS UP",
+            Self::Smooth => "HOLD AND DRAG TO MAKE THE GROUND SOFTER",
+            Self::Rough => "HOLD AND DRAG TO MAKE THE GROUND UNEVEN",
             Self::Level => "DRAG: THE GROUND TAKES THE HEIGHT WHERE YOU STARTED",
             Self::Lake => "HOLD TO DIG A LAKE",
             Self::River => "DRAG ALONG THE COURSE OF THE RIVER",
             Self::Sea => "CLICK: SEA FROM THERE TO THE CLOSEST SIDE OF THE MAP",
-            Self::Paint(_) => "DRAG TO PAINT   F: PAINT THE WHOLE MAP",
-            _ => "HOLD AND DRAG",
+            Self::Dry => "HOLD AND DRAG TO LIFT THE BOTTOM OUT OF THE WATER",
+            Self::DryAll => "LIFTS EVERY BOTTOM OUT OF THE WATER",
+            Self::WaterUp => "THE WATER RISES HALF A METER ON THE WHOLE MAP",
+            Self::WaterDown => "THE WATER FALLS HALF A METER ON THE WHOLE MAP",
+            Self::Paint(_) => "HOLD AND DRAG TO PAINT",
+            Self::Road(_) => "DRAG TO DRAW A ROAD, OR SHIFT+CLICK FOR STRAIGHT STRETCHES",
+            Self::NoRoads(..) => "THIS SURFACE GOES BACK TO THE GROUND OF THE MAP",
         }
     }
 
     /// Applied to the whole map as soon as it is chosen.
     pub fn at_once(self) -> bool {
-        matches!(self, Self::WaterUp | Self::WaterDown)
+        matches!(self, Self::WaterUp | Self::WaterDown | Self::DryAll | Self::NoRoads(..))
     }
 
     /// How far from the brush the ground may change.
@@ -111,7 +128,9 @@ impl Tool {
                 Self::River => (dig(-2.2, 0.30), g),
                 Self::Dry => (if h < LEVEL { h + (LEVEL - h) * ease(k).max(0.0) } else { h }, g),
                 Self::Paint(new) => (h, if far < 0.86 { new } else { g }),
-                Self::Sea | Self::WaterUp | Self::WaterDown => (h, g),
+                // Across, it is as high as in the middle; along, it follows the land.
+                Self::Road(new) => (h + (terrain_height(p.x, p.y) - h) * if far < 0.7 { 0.5 } else { 0.5 * (1.0 - far) / 0.3 }, if far < 0.80 { new } else { g }),
+                Self::Sea | Self::WaterUp | Self::WaterDown | Self::DryAll | Self::NoRoads(..) => (h, g),
             }
         });
         Some(area)
@@ -139,107 +158,10 @@ impl Tool {
                     (h.min(bed), if out > -12.0 { Ground::Sand } else { g })
                 });
             }
+            Self::DryAll => land.alter(land.whole(), |_, h, g| (h.max(LEVEL), g)),
+            Self::NoRoads(road, ground) => land.alter(land.whole(), |_, h, g| (h, if g == road { ground } else { g })),
             Self::Paint(new) => land.alter(land.whole(), |_, h, _| (h, new)),
             _ => {}
         }
-    }
-}
-
-/// What one button of the bar does.
-#[derive(Copy, Clone)]
-pub enum Slot {
-    Kit(&'static Kit),
-    Tool(Tool),
-    Set(Set),
-    Mark(&'static str),
-}
-
-pub struct Page {
-    pub group: &'static str,
-    pub name: &'static str,
-    slots: &'static [Slot],
-}
-
-const fn page(group: &'static str, name: &'static str, slots: &'static [Slot]) -> Page {
-    Page { group, name, slots }
-}
-
-use Slot::{Mark as M, Set as S, Tool as T};
-
-const TOOLS: [Page; 15] = [
-    page("TERRAIN", "TERRAIN", &[T(Tool::Raise), T(Tool::Lower), T(Tool::Smooth), T(Tool::Level), T(Tool::Rough)]),
-    page("WATER", "WATER", &[T(Tool::Lake), T(Tool::River), T(Tool::Sea), T(Tool::Dry), T(Tool::WaterUp), T(Tool::WaterDown), S(Set::WaterWaves)]),
-    page("TEXTURE", "TEXTURE", &[
-        T(Tool::Paint(Ground::Grass)), T(Tool::Paint(Ground::DryGrass)), T(Tool::Paint(Ground::Forest)), T(Tool::Paint(Ground::Dirt)),
-        T(Tool::Paint(Ground::Mud)), T(Tool::Paint(Ground::Sand)), T(Tool::Paint(Ground::RedSand)), T(Tool::Paint(Ground::Gravel)),
-    ]),
-    page("TEXTURE", "TEXTURE", &[
-        T(Tool::Paint(Ground::Rock)), T(Tool::Paint(Ground::Snow)), T(Tool::Paint(Ground::Ice)), T(Tool::Paint(Ground::Concrete)),
-        T(Tool::Paint(Ground::Asphalt)), T(Tool::Paint(Ground::Ash)), T(Tool::Paint(Ground::Lava)), T(Tool::Paint(Ground::Alien)),
-    ]),
-    page("SKY", "SKY", &[S(Set::Sky), S(Set::Clouds), S(Set::Fog), S(Set::FogColor)]),
-    page("LIGHT", "LIGHT", &[S(Set::Time), S(Set::LightColor), S(Set::LightPower), S(Set::SunSide), S(Set::SunHeight), S(Set::Ambient)]),
-    page("WEATHER", "WEATHER", &[S(Set::Weather), S(Set::Force), S(Set::Lightning), S(Set::Wind), S(Set::WindFrom), S(Set::Season)]),
-    page("UNITS", "YOUR SQUAD", &[M("start"), M("rifleman"), M("smg"), M("gunner"), M("medic")]),
-    page("UNITS", "VEHICLES", &[M("black_hawk"), M("little_bird"), M("boat"), M("humvee"), M("motorcycle"), M("rover")]),
-    page("UNITS", "ARMOR", &[M("apc"), M("tank"), M("medium_tank")]),
-    page("UNITS", "ENEMIES", &[M("shambler"), M("runner"), M("brute"), M("soldier"), M("guard"), M("raptor"), M("rex"), M("squid")]),
-    page("UNITS", "MACHINES AND ALIENS", &[M("android"), M("juggernaut"), M("sentinel"), M("walker"), M("drone"), M("warrior"), M("scarab"), M("mantis")]),
-    page("UNITS", "GIANTS AND WAVES", &[M("worm"), M("tyrant"), M("queen"), M("entry"), S(Set::Waves)]),
-    page("FX", "FIRE AND SMOKE", &[M("fire"), M("big_fire"), M("smoke"), M("steam")]),
-    page("FX", "LIGHTS", &[M("lamp_white"), M("lamp_warm"), M("lamp_red"), M("lamp_green"), M("lamp_blue"), M("lamp_purple")]),
-];
-
-pub const TABS: [&str; 9] = ["OBJECTS", "TERRAIN", "WATER", "TEXTURE", "SKY", "LIGHT", "WEATHER", "UNITS", "FX"];
-
-/// Pages of the bar. `made`: the map was created in the editor.
-pub fn pages(made: bool) -> usize {
-    PAGE_COUNT + if made { TOOLS.len() } else { 0 }
-}
-
-/// Group and name of page `k`.
-pub fn heading(k: usize) -> (&'static str, &'static str) {
-    match k.checked_sub(PAGE_COUNT) {
-        Some(t) => (TOOLS[t].group, TOOLS[t].name),
-        None => (TABS[0], palette::page(k).0),
-    }
-}
-
-pub fn slot(page: usize, k: usize) -> Option<Slot> {
-    match page.checked_sub(PAGE_COUNT) {
-        Some(t) => TOOLS[t].slots.get(k).copied(),
-        None => palette::page(page).1.get(k).map(Slot::Kit),
-    }
-}
-
-/// First page of a group.
-pub fn first_of(group: &str) -> usize {
-    (0..pages(true)).find(|&k| heading(k).0 == group).unwrap_or(0)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::game::custom::{kind_named, KINDS, SETTINGS};
-
-    #[test]
-    fn everything_has_a_button_and_every_button_does_something() {
-        let (mut kinds, mut sets, mut grounds) = (0, 0, 0);
-        for p in 0..pages(true) {
-            assert!(TABS.contains(&heading(p).0) && slot(p, super::super::SLOTS).is_none());
-            for s in (0..super::super::SLOTS).filter_map(|k| slot(p, k)) {
-                match s {
-                    Slot::Mark(name) => {
-                        assert!(kind_named(name).is_some(), "{name}");
-                        kinds += 1;
-                    }
-                    Slot::Set(_) => sets += 1,
-                    Slot::Tool(Tool::Paint(_)) => grounds += 1,
-                    _ => {}
-                }
-            }
-        }
-        assert_eq!((kinds, sets, grounds), (KINDS.len(), SETTINGS.len(), Ground::ALL.len()));
-        assert!(TABS.iter().all(|t| heading(first_of(t)).0 == *t));
     }
 }
