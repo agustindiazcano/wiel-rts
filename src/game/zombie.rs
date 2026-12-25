@@ -1877,6 +1877,7 @@ impl ZombieManager {
                 self.hp[idx] = 0.0;
                 self.death_timer[idx] = 0.0;
                 self.alive_cached = self.alive_cached.saturating_sub(1);
+                self.residents -= (self.home[idx] != ROAMER) as u32;
                 self.kills += 1;
             }
             out_hits.push(BulletHit {
@@ -2123,6 +2124,16 @@ mod tests {
                 assert!(found, "zombie {i} not in its cell");
             }
         }
+    }
+
+    #[test]
+    fn a_resident_that_burns_is_no_longer_counted_as_one() {
+        let mut z = ZombieManager::new();
+        z.reset();
+        z.settle(Vec2::Y * 3.0, ZombieKind::Shambler, 0);
+        z.rebuild_grid();
+        z.damage_in_cone(Vec2::ZERO, 0.0, Vec2::Y, 10.0, 0.5, 1e4, &mut Vec::new());
+        assert_eq!((z.alive_count(), z.residents), (0, 0));
     }
 
     #[test]
