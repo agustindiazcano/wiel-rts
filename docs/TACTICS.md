@@ -7,9 +7,13 @@ How soldiers of both sides use cover, what each unit sees and hears, and how the
 |---|---|
 | `src/game/cover.rs` | Finds places behind objects and measures how much of a body they hide |
 | `src/game/senses.rs` | Range, angle and hearing of each unit; noise of each weapon; how much somebody shows |
+| `src/game/gait.rs` | Walk, run and sprint of everybody on foot, and the breath |
+| `src/game/dodge.rs` | Lateral combat sidesteps and torso bank for soldiers and agile creatures |
+| `src/game/pounce.rs` | Predator pounce-and-pin leap, maul cycle and rescue rules |
 | `src/game/squad.rs` | What each allied soldier does, the targets, the turns to move and the radio |
+| `src/game/squad/arsenal.rs` | Autonomous weapon switching, emergency sidearm draw, scavenging and ammo sharing |
 | `src/game/tactics.rs` | Joins all that with the game: keys, orders to cover, cones and HUD |
-| `src/game/zombie.rs` | Perception of the hostiles and cover of the enemy riflemen |
+| `src/game/zombie.rs` | Perception, cover, flanking, meat-shielding and ambush behavior of hostiles |
 
 ## Cover
 - Nothing is marked by hand. `cover::find` walks the colliders of the map (sandbags, crates, walls, cars and whatever was built) and looks at the side away from the enemy.
@@ -46,7 +50,7 @@ Range in daylight of somebody standing still in the open is 85% of the first col
 The other creatures are in `senses::hostile`. The player can regulate all of this, and a corner of the eye, sneak attacks, a stalker and an infection came later: see [ENEMIES.md](ENEMIES.md).
 
 - **Showing less**: crouched -30%, prone -60%, dark map up to -45%. Moving fast shows more. The flashlight at night and the flash of a shot give you away.
-- **Noise**: steps reach up to about 17 m running, and much less crouched. Shots go from 34 m (pistol) to 76 m (sniper rifle), and an explosion reaches 95 m. Hearing is the share of that distance at which a unit hears it.
+- **Noise**: steps reach 3 m at a walk, 8 m at a run and 13 m at a sprint, and less crouched. Shots go from 34 m (pistol) to 76 m (sniper rifle), and an explosion reaches 95 m. Hearing is the share of that distance at which a unit hears it.
 - The squad always uses these ranges to choose targets. In a fight, or when a bullet passes close, everybody looks in all directions.
 
 ## Stealth (`U`)
@@ -59,36 +63,59 @@ Leaving stealth reveals you: outside it every hostile knows where you are, as be
 ## The squad
 Each soldier takes the most urgent goal of this list:
 
-1. **Melee**: somebody is on top of it. It fights standing and steps back while it reloads.
+1. **Evade**: something that only bites comes closer than 5 to 9 m, depending on the weapon. The soldier steps back and goes on shooting; under 3 m it turns around and sprints, and then fires again. It stays within 16 m of the player, or 7 m of the place of its order. **Melee**: told to hold (`H`), or cornered, it fights on the spot.
 2. **Guard**: an enemy chases the player. The two closest soldiers stand between them; the rest shoot the chaser first.
 3. **Dash / Cover**: runs to cover, then alternates between shooting and hiding. The more fire it takes, the longer it hides. If it is flanked, it looks for another place.
 4. **Advance**: with nobody else on the move, one goes up to a closer cover while the rest fire.
 5. **Escort**: next to the player, or where it was sent. It crouches to shoot, and lies down with a heavy or scoped weapon or under heavy fire.
 
-At most half of the squad runs at once, so somebody always keeps firing. Targets are shared out. Against enemies without guns, soldiers take cover only when they are close, and near the player. When the player leaves, they leave.
+Creatures and riflemen are fought differently: distance is what protects from claws, and cover from bullets. Nobody backs away from a rifleman, and nobody waits behind a wall for something that bites. The soldier of the player does the same in the command view when it has no order.
 
-They say what they do on the radio (bottom left): contact, moving, covering, reloading, man down.
+At most half of the squad runs at once, so somebody always keeps firing. Targets are shared out, with top priority on predators pinning a teammate or the player. Soldiers now take cover on contact against melee hostiles as well (within a 10 m leash) and abandon cover immediately to evade if melee creatures rush inside comfort range. When the player leaves, they leave.
+
+They say what they do on the radio (bottom left): contact, moving, covering, reloading, man down, pinned, low ammo, mag handoff and resupplied.
 
 **Orders**: a move order next to cover places each soldier behind it; the command view marks the places at the cursor before you click. A posture given by the player (`X`, `Z`) is kept in combat, and on the way to cover.
 
-Enemy riflemen that are not at a fixed post also take low cover between bursts, and kneel to reload.
+Enemy riflemen that are not at a fixed post seek cover immediately on contact, kneel between bursts and to reload, check `cover::shelter` to relocate right away when flanked, and abandon cover to evade or sidestep if rushed inside 5.5 m.
+
+## Lateral dodges, weapon switching and logistics
+- **Lateral dodges** (`dodge.rs`): soldiers sidestep perpendicular to incoming fire or close rushes (angled slightly back), spending breath (`12.0`) and banking their torso (`Dodge::bank`). Enemy riflemen and agile creatures use the same system.
+- **Autonomous weapon switching** (`squad/arsenal.rs`): when a primary runs dry with a threat under 13.5 m, or runs out of spare magazines, a soldier draws a loaded sidearm or backup weapon (`0.36 s` swap) instead of stalling on a long reload. Snipers and heavy gunners switch to a close-quarters weapon below 12 m and back to their primary above 16.5 m.
+- **Ammo sharing and scavenging** (`squad/arsenal.rs`): a soldier with 0 spare magazines for their primary receives one from a nearby teammate (`<= 12 m` scan, `<= 3.2 m` handoff) who holds at least 2. Out of immediate danger (`pressure <= 0.35`), allies scavenge nearby ground stashes (`<= 12 m`) for needed magazines, grenades, medkits/bandages or loaded weapons.
+- **Procedural combat poses** (`soldier.rs`): `Offhand::Swap` dips the weapon during swaps, `Offhand::Reach` reaches out for scavenging and mag handoffs, `Hauling::Pinned` puts a pinned soldier flat on their back pushing defensively upward, and dodges bank the upper body.
 
 ### Where it comes from
 The split between a coordinator and individual goals follows the AI of F.E.A.R.: Jeff Orkin, [*Three States and a Plan: The A.I. of F.E.A.R.*](https://gdcvault.com/play/1013394/Three-States-and-a-Plan), GDC 2006. Its squads only had simple orders (get to cover, advance from cover to cover, advance in line, search), and flanks came out of them. The spoken lines are there so that the player notices the coordination.
 
 There is **no planner** (GOAP) here: with a list of goals this short, a fixed order gives the same result and costs less.
 
+## Leaning, jumping and grenades
+- **Leaning** (`lean.rs`): behind something too tall to shoot over, the squad and the riflemen step to its end and lean out only to fire; reloading and between bursts they are back behind it. What shows is 45% of the body. The player does the same by hand, stuck to a wall with `Left Ctrl`.
+- **Jumping** (`leap.rs`): when the straight way is closed by something thin and wide, soldiers of both sides jump it (up to 1.35 m) or climb over it (up to 2.4 m) instead of going around. The infected that run and the raptors only clear the low ones. It takes breath.
+- **Grenades** (`squad/grenades.rs`): a soldier throws one at four hostiles together or at a rifleman behind cover, between 9 and 18 m, with a clear arc and nobody of the squad within 8 m; one every 6 s at most. Riflemen do the same to whoever is behind cover. Whoever has a grenade of the enemy at their feet runs from it and warns the rest.
+
+## Entering a room (`O`, `entry.rs`)
+- Up to six soldiers line up at both sides of a door, against the wall. Where something is in the way they form a second row.
+- `O` again: one throws a stun grenade and they go in by turns. The first two take the sides, the next two go deeper along the walls, the fifth covers the front and the last one stays at the door looking back.
+- With no enemy left in the room it is marked as clear. It works on the maps whose buildings are entered floor by floor: TOWN and HOSPITAL SIEGE.
+- The gunmen of HOSPITAL SIEGE (`Post::Guard`) stay in their rooms and only know of whoever they see.
+
 ## Limits
 - Inside the buildings of TOWN soldiers do not look for cover: orders to floors and windows (`garrison`) still apply.
 - Soldiers at a fixed post (OMAHA BEACH) do not change places.
-- Nobody uses grenades on their own, and bodies left behind do not raise the alarm.
+- Bodies left behind do not raise the alarm.
+- Nobody climbs or throws grenades inside the buildings, nor jumps from one floor to another.
 - `U` and `M` do nothing in the labs.
 
 ## Try it
 ```sh
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/cover_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/stealth_tour.txt
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/lean_tour.txt
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/combat_ai_tour.txt
 wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_tactics.txt
+wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_combat_ai.txt
 ```
 Console: `stealth on|off`, `cones on|off`, `soldiers N DIST` and `tactics`, which prints what every soldier is doing.
 

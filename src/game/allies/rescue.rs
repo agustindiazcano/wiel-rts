@@ -21,8 +21,6 @@ use crate::game::zombie::ZombieManager;
 pub const MASS: f32 = 85.0;
 /// Seconds without a heartbeat before nothing can be done.
 pub const ARREST: f32 = 20.0;
-/// Share of the bleeding of whoever lies out of the line of fire.
-const SHELTERED: f32 = 0.35;
 
 /// The defibrillator: seconds to charge it, and until it can be used again.
 const CHARGE: f32 = 2.5;
@@ -42,6 +40,9 @@ pub const RUSH: f32 = 12.0;
 pub const RUSH_SPEED: f32 = 1.25;
 /// Adrenaline that a medic starts with, and gets back after each wave.
 pub const DOSES: u32 = 3;
+
+/// Grenades that a soldier fills up to, one after each wave.
+const GRENADES: u32 = 3;
 
 /// Speeds of somebody who drags, and who carries.
 const DRAG_SPEED: f32 = 2.4;
@@ -111,7 +112,7 @@ pub struct Errand {
 impl Errand {
     pub(super) fn speed(&self) -> f32 {
         match (self.to, self.slung) {
-            (None, _) => super::ALLY_CATCHUP_SPEED,
+            (None, _) => crate::game::gait::SPRINT,
             (_, true) => SLING_SPEED,
             (_, false) => DRAG_SPEED,
         }
@@ -190,7 +191,7 @@ impl Ally {
 
     /// Lies there for whoever wants to treat them.
     pub fn treatable(&self) -> bool {
-        self.wounded() && self.seat.is_none() && self.carried.is_none()
+        self.wounded() && self.seat.is_none() && self.carried.is_none() && !self.cocooned && self.abducted_by.is_none()
     }
 
     /// Part of the treatment under way that is done.
@@ -295,14 +296,9 @@ impl Ally {
         let treated = self.healing > 0.0;
         match &mut self.vital {
             Vital::Up => {}
-            Vital::Down(t) => {
-                if !treated {
-                    *t -= dt * if self.safe { SHELTERED } else { 1.0 };
-                }
-                if *t <= 0.0 {
-                    (self.vital, self.hp) = (Vital::Arrest(ARREST), 0.0);
-                }
-            }
+            // Gradual wounds leave the soldier downed and rescuable instead of dying from a countdown;
+            // they only enter Arrest/Dead if attacked/eaten while downed or overcome by infection.
+            Vital::Down(_) => {}
             Vital::Arrest(t) => {
                 if !treated {
                     *t -= dt;
@@ -447,6 +443,21 @@ impl AllyManager {
         for a in self.allies.iter_mut().filter(|a| a.role == Role::Medic && a.is_up()) {
             super::stock_doses(&mut a.kit.inventory.pack);
         }
+        for a in self.allies.iter_mut().filter(|a| a.is_up()) {
+            a.kit.inventory.add_grenades(1, GRENADES);
+            a.stow();
+            a.kit.inventory.resupply(2);
+            // Also top up primary weapon magazines between waves.
+            if let Some(primary) = crate::game::weapons::WeaponKind::ALL
+                .into_iter()
+                .find(|&w| !w.is_handgun() && w.fires_bullets() && a.kit.inventory.is_owned(w))
+            {
+                let cur = a.kit.inventory.pack.count(crate::game::items::ItemKind::mag_of(primary));
+                if cur < 3 {
+                    a.kit.inventory.stock(primary, 3 - cur);
+                }
+            }
+        }
     }
 
     /// Who goes for the wounded, and how those who already did are getting on.
@@ -536,8 +547,12 @@ impl AllyManager {
             if busy >= (up / 3).max(1) || self.squad.holds_fire() {
                 return;
             }
-            let medic = self.allies.iter().any(|a| a.role == Role::Medic && a.is_up() && a.pos.distance(p.pos) < 3.0);
-            if !p.treatable() || p.safe || p.moved > 0.0 || p.healing > 0.0 || medic || self.allies.iter().any(|a| a.errand.is_some_and(|e| e.patient == i)) {
+            let medic_near = self.allies.iter().any(|a| a.role == Role::Medic && a.is_up() && a.pos.distance(p.pos) < 3.5);
+            let has_bed = self.beds.iter().any(|b| b.door.distance(p.pos) < BED_REACH && (b.y - p.feet().y).abs() < 3.0);
+            let has_medic = self.allies.iter().any(|a| a.role == Role::Medic && a.is_up() && a.pos.distance(p.pos) >= 3.5 && a.pos.distance(p.pos) < CALL_REACH);
+            // Rescue anyone in the line of fire, or anyone safe who can be brought to a medical vehicle or medic.
+            let needs_move = !p.safe || has_bed || has_medic;
+            if !p.treatable() || !needs_move || p.moved > 0.0 || p.healing > 0.0 || medic_near || self.allies.iter().any(|a| a.errand.is_some_and(|e| e.patient == i)) {
                 continue;
             }
             // Nobody walks into the claws of whoever stands over the wounded.
@@ -562,12 +577,24 @@ impl AllyManager {
             return Haven { at: b.door, bed: Some(*b) };
         }
         let near = |at: Vec2| Haven { at, bed: None };
+        let medic_pos = self
+            .allies
+            .iter()
+            .enumerate()
+            .filter(|(k, a)| *k != i && a.role == Role::Medic && a.is_up() && threat.is_none_or(|t| t.distance(a.pos) > 8.0))
+            .map(|(_, a)| a.pos)
+            .min_by(|a, b| a.distance_squared(p).total_cmp(&b.distance_squared(p)));
         let Some(threat) = threat else {
             // Nobody around: to a medic, or to the player.
-            let medic = self.allies.iter().enumerate().filter(|(k, a)| *k != i && a.role == Role::Medic && a.is_up());
-            let to = medic.map(|(_, a)| a.pos).min_by(|a, b| a.distance_squared(p).total_cmp(&b.distance_squared(p))).unwrap_or(leader.pos);
+            let to = medic_pos.unwrap_or(leader.pos);
             return near(world.resolve_circle(to + (p - to).normalize_or(Vec2::X) * 1.5, 0.45));
         };
+        // If already safe and a medic is nearby, bring the wounded right to the medic.
+        if self.allies[i].safe {
+            if let Some(m) = medic_pos {
+                return near(world.resolve_circle(m + (p - m).normalize_or(Vec2::X) * 1.4, 0.45));
+            }
+        }
         let search = Search { from: p, threat, anchor: p, leash: 16.0, gap: 9.0, low_only: false, advance: 0.0 };
         if let Some(s) = cover::find(world, &search, &[], |at| if nav.clear(p, at) { 0.0 } else { 6.0 }) {
             // The end of a wall is a place to shoot from: farther in, away from the corner.

@@ -1,0 +1,61 @@
+# Combat AI overhaul: contact cover, lateral dodges, weapon swap, xenomorph pounce & climb, and flanked riflemen.
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/combat_ai_tour.txt
+
+# 1. EARTH OUTPOST: squad contact cover on melee contact, lateral dodge, and weapon swap
+map earth
+skip
+god on
+tod day
+fixeddt 0.016
+allies 6 rifle
+frames 20
+cam command
+spawn 14
+frames 60
+tactics
+screenshot sandbox/out/combat_ai_1_earth_contact.png
+frames 90
+tactics
+screenshot sandbox/out/combat_ai_2_earth_evade.png
+cam tactical
+frames 60
+tactics
+screenshot sandbox/out/combat_ai_3_earth_close.png
+
+# 2. LV-426: xenomorph climbing, zig-zag approach, and pounce & pin
+map lv426
+skip
+god on
+fixeddt 0.016
+allies 6 rifle
+frames 30
+cam command
+spawn 16
+frames 80
+tactics
+screenshot sandbox/out/combat_ai_4_lv426_zigzag.png
+frames 100
+tactics
+screenshot sandbox/out/combat_ai_5_lv426_pounce.png
+cam tactical
+frames 60
+screenshot sandbox/out/combat_ai_6_lv426_close.png
+
+# 3. FORTRESS ISLAND: flanked enemy riflemen relocating from cover
+map fortress
+skip
+god on
+fixeddt 0.016
+allies 6 rifle
+frames 30
+cam command
+soldiers 10 26
+frames 70
+tactics
+screenshot sandbox/out/combat_ai_7_fortress_cover.png
+select all
+order 14 10
+frames 140
+tactics
+screenshot sandbox/out/combat_ai_8_fortress_flank.png
+quit

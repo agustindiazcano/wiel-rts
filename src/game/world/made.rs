@@ -120,7 +120,7 @@ impl World {
             }
         }
         let [a, b] = ground.tones();
-        let winter = made.plan.season() == Season::Winter && low > 0.0;
+        let winter = made.plan.snow_cover() > 0.6 && low > 0.0;
         let tone = if winter { Ground::Snow.tones()[1] } else { [0, 1, 2].map(|k| (a[k] + b[k]) * 0.5) };
         let tint = [tone[0], tone[1], tone[2], 1.0];
         let wide = (BEYOND - half) * 0.5;
@@ -135,7 +135,7 @@ impl World {
         const STEP: f32 = 1.9;
         let Some(made) = &self.made else { return };
         let (land, season) = (&made.land, made.plan.season());
-        if season == Season::Winter {
+        if made.plan.snow_cover() > 0.6 {
             return;
         }
         let tint = match season {

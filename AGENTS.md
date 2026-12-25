@@ -30,7 +30,7 @@ The path is the folder where the engine is cloned; on the author's PC it is `../
 2. **When closing a milestone or session**: update both.
 
 ## Context
-**Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has eighteen maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
+**Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has nineteen maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
 
 `TOASTER` and `PHOTOREAL` are the engine's two graphics modes: the fast one and the detailed one. The presets from `LOW` to `MAXIMUM` are PHOTOREAL with the advanced renderer (`Quality` in the engine, [docs/GRAPHICS.md](docs/GRAPHICS.md)); without it, both modes must keep looking the same.
 
@@ -78,6 +78,10 @@ src/game/
 ├── vehicles.rs          # Black Hawk, Little Bird, V-22 and boat: handling, autopilot and squad on board (OPEN SEA)
 │                        #   vehicles/wheels.rs: cars, trucks and motorcycles, and how a parked one is taken; vehicles/streets.rs: route along the streets of BIG CITY
 ├── graphics.rs          # Graphics presets, the page of the menu with every setting and `graphics.txt`
+├── gait.rs              # Walk, run and sprint of everybody on foot, and the breath that a sprint takes
+├── leap.rs / lean.rs    # Jumps and climbs of the units; sticking to a wall and leaning out of it
+├── entry.rs             # The squad lines up at a door, breaches and clears the room by sectors
+├── siege.rs             # HOSPITAL SIEGE: convoy cinematic, police line, gunmen and mission (world/siege.rs: the map; `mercy` in models/town.rs: the hospital)
 ├── gear.rs              # Flashlights, goggles and bodycam
 ├── sea_route.rs         # Routes of the boat around the carrier and the islands
 ├── traffic.rs           # BIG CITY traffic: lanes, traffic lights, braking and overtaking
@@ -86,12 +90,12 @@ src/game/
 ├── ballistics.rs        # Hit zones (head, torso, legs)
 ├── nav.rs               # Pathfinding with shared flow fields; on TOWN, by floors and stairs (nav/floors.rs); on BIG CITY, 288 m windows and corner-to-corner routes
 ├── lab.rs               # PHYSICS LAB and WATER LAB: experiments, keys and HUD (lab/solver.rs: experimental solver with buoyancy; lab/water.rs: waves, current and whirlpool; models/lab.rs, models/water_lab.rs, world/lab.rs, world/water_lab.rs). The rest of the game does not use them
-├── editor.rs            # Map editor: selection, transforms, undo and HUD (editor/palette.rs: models; editor/file.rs: saved file)
+├── editor.rs            # Map editor: selection, transforms, undo, clipboard, export (editor/ui.rs: widgets; panel.rs: bar and tabs; pointer.rs: mouse and keys; scene.rs: outlines and help; tools.rs: brushes; palette.rs: models; file.rs: saved file)
 ├── highrise.rs          # The buildings of BIG CITY for the player and the squad: orders to a roof, doors, lifts and HUD (world/bigcity/inside.rs: doors, roofs and the only inside; models/rooms.rs: floors and roofs of each model; models/panes.rs: windows with a room behind)
-├── custom.rs            # Maps made in the editor: settings (`Set`), units and effects (`KINDS`), light of each map and saved text
-├── workshop.rs          # Joins those maps with the game: creating, opening, units in place, sending the sculpted ground
+├── custom.rs            # Maps made in the editor: settings (`Set`), what is placed (`KINDS`), light of each map and saved text (custom/dials.rs: sliders; custom/rules.rs: waves, mix of enemies and bosses)
+├── workshop.rs          # Joins those maps with the game: creating, opening, units in place, goals of a mission, sending the sculpted ground
 ├── weather.rs           # Rain, snow, ash, leaves, sandstorm and clouds of those maps
-│                        #   ground in models/custom.rs, world in world/made.rs, brushes and tabs in editor/tools.rs
+│                        #   ground in models/custom.rs, world in world/made.rs, brushes in editor/tools.rs
 ├── drones.rs            # Gun and missile drones
 ├── haul.rs              # What the player lifts, throws, drags and carries (world/loose.rs: loose crates and drums; zombie/bodies.rs: bodies of the hostiles)
 ├── medevac.rs           # Medical vehicles, infirmary and first aid of the player (allies/rescue.rs: bleeding, rescues by the squad and what a medic does)
@@ -104,6 +108,7 @@ src/game/
 ├── cover.rs             # Places behind objects, from the colliders of the map, and how much of a body they hide
 ├── senses.rs            # Sight, angle and hearing of each unit; noises; how much somebody shows
 ├── squad.rs             # What each allied soldier decides, targets, turns to move and radio (docs/TACTICS.md)
+│                        #   squad/evade.rs: giving ground to what only bites
 ├── tactics.rs           # Joins the three above with the game: stealth, orders to cover, cones and HUD
 ├── wits.rs              # Levels of intelligence of the hostiles: how each kind chases, searches and warns (docs/ENEMIES.md)
 ├── stalker.rs           # The creature that hunts by its senses and its director (docs/ENEMIES.md)
@@ -152,6 +157,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - TOWN (`map town`): `town` lists the buildings and reports how many insides are drawn, `garrison BUILDING FLOOR [windows]` sends the selected soldiers (the roof is one floor more), `storey N|all` cuts the floors in the command view and `tp X Z Y` puts the player on a floor. `sandbox/town_tour.txt` captures it.
 - On TOWN the height of the feet is `Player::height`, `Ally::lift` and `ZombieManager::lift` (0 on the other maps). To move somebody use `World::settle` and `World::tread`; for paths, `Nav::steer_to`. Buildings are described by pieces in `models/town.rs::plan`: the mesh, the colliders, the bullets and the paths come from there.
 - BIG CITY traffic and pedestrians: `traffic N|off`, `crowd N|off`, `cam person N` and `cam car bus|school|truck|police|ambulance|fire`. `sandbox/fleet_tour.txt`, `sandbox/traffic_tour.txt` and `sandbox/people_tour.txt` capture them; `sandbox/climb_tour.txt` captures climbing.
+- HOSPITAL SIEGE (`map siege`): `siege` reports the gunmen left, `seek S` jumps within the cinematic. `stack [DOOR]`, `breach` and `entry` drive an entry on any map with doors. `sandbox/siege_tour.txt` and `entry_tour.txt` capture them; `lean_tour.txt` captures leaning (`tilt AMOUNT|off`).
 - RED MESA and TERRAFORMATION (`map desert|terraformation`): `build ROLE X Z [QUARTER] [done]` places a structure (with `done`, finished), `build on|off` opens the mode, `wave` calls the wave, `outpost` reports and `hive M|a..g|Q` takes you to a chamber of the hive. `cam hostile scarab|mantis|worm|tyrant|queen` frames a creature. `sandbox/desert_tour.txt`, `terraformation_tour.txt` and `hive_creatures_tour.txt` capture them; `sandbox/bench_open_maps.txt` measures them.
 - On those two maps what has been built is not in `World::props` but in `World::built`: walk the colliders with `World::colliders` and `World::near`. `Nav::touch` rebuilds the paths of an area.
 - HIVE WORLD (`map hiveworld`): `--planet N` chooses the planet (random at each launch, 1 with `--script`). `voyage hangar|space PCT|sky|site 0-2|river|info` jumps along the trip and `hive M|a..g|Q` works here too. The ship is at 1500 m over the same map: `voyage::in_space` and `voyage::on_deck` say where something is. `sandbox/hive_world_tour.txt` and `dropship_tour.txt` capture it; `sandbox/bench_hive_world.txt` measures it against TERRAFORMATION.
@@ -164,7 +170,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - A new `ZombieKind` needs its level in `Wits::of` besides its senses. Only the stalker is `Hunter`.
 - The senses of a hostile are read with `ZombieManager::senses`, never with `senses::hostile`, which skips what the player regulated. The stalker is the resident of nest 253 (`HUNTER`); 254 are the units of made maps.
 - `cover::find` and `cover::shelter` walk the colliders through `World::shields`, so new objects give cover without marking them. Whoever perceives goes through `Prey`: a prey with `stealth: false` is known to everybody.
-- Gear and vehicles: `light on|off [squad]`, `goggles off|night|thermal`, `bodycam next|off`, `zoom 1|2`, `squad stand|crouch|prone|empty`, `order X Z run`, `drive` (gets into the nearest wheeled vehicle) and `ride` (places a motorcycle and gets on). `sandbox/reload_sniper_tour.txt`, `gear_tour.txt` and `wheels_tour.txt` capture them.
+- Gear and vehicles: `light on|off [squad]`, `goggles off|night|thermal`, `bodycam next|off`, `zoom 1|2`, `squad stand|crouch|prone|walk|empty`, `order X Z run`, `drive` (gets into the nearest wheeled vehicle) and `ride` (places a motorcycle and gets on). `sandbox/reload_sniper_tour.txt`, `gear_tour.txt` and `wheels_tour.txt` capture them.
 - `cargo test --profile iter` runs the suite in ~20 s; in `dev` it takes ~2 min.
 - `sandbox/fortress_tour.txt` captures each shot of the assault; `seek S` jumps to any second of that cinematic. `J` sends the fighters to fly or to land. `Esc` → `RESTART` repeats the cinematic; `R` after dying goes straight back to the battle.
 - OMAHA BEACH (`map dday`): `sandbox/dday_tour.txt` captures each shot, the landing and the shop; `sandbox/ww2_tour.txt`, the weapons and uniforms; `sandbox/bench_dday.txt` measures it against FORTRESS ISLAND. `seek S` jumps within the cinematic, `skip` simulates all of it in an instant, and `barrage` and `smoke` test the support. The tank of 1944 waits at `Dday::tank` after the landing. The Germans are `ZombieManager` soldiers with a post (`Post`): they do not move and the waves do not wait for them.
@@ -174,8 +180,9 @@ The executable accepts commands between frames. Run it from the root of the repo
 - Smoke: whoever makes it adds its circles in `Game::update_hostiles`, which clears `ZombieManager::haze` once per frame.
 - Inventory: `bag on|off|info`, `bag at left|right N` (mouse over an item), `give ITEM [N]` and `lay ITEM X Z`. `sandbox/inventory_tour.txt` captures it. Weapons, magazines and grenades live only in `Inventory::pack`; whoever changes the pack of an `Ally` calls `stow` before and `repack` after.
 - Map editor: `Esc` → `MAP EDITOR`. It saves in `maps/<map>.txt`, next to the executable (`--maps DIR` uses another folder), only the changes over the generated map, and they are always applied when that map opens. **To measure or compare captures, use `--maps` with an empty folder.** `cargo clean` deletes `target/` and the maps saved there.
-- `editor on|off|add NAME X Z|select N|move X Z|turn R|scale K|copy|delete|undo|redo|save|info` drives it without a mouse; `sandbox/editor_tour.txt` tours it (run it with `--maps sandbox/out/maps`).
-- Maps made in the editor (`MapId::Custom`, `Esc` → `MY MAPS`): `make new 1-8 small|medium|large|huge TERRAIN GROUND [SEED]` creates one and opens the editor, `map made N` opens it; `make raise|lower|smooth|level|rough|lake|river|dry X Z [RADIUS SECONDS X2 Z2]`, `make sea X Z`, `make water up|down`, `make paint GROUND [X Z ...]`, `make set NAME VALUE`, `make unit NAME X Z [YAW]` and `make info`. `sandbox/make_map_tour.txt` and `make_map_ui_tour.txt` capture them and `bench_made_map.txt` measures them. **Run them with `--maps sandbox/out/maps`, or they replace the saved maps.**
+- `editor on|off|add NAME X Z|select N|move X Z|turn R|scale K|copy|delete|undo|redo|save|info` drives it without a mouse; `editor press LABEL` clicks on a button, tab or section of the panel by its text. `sandbox/editor_tour.txt` and `editor_ui_tour.txt` tour it (run them with `--maps sandbox/out/maps`).
+- Maps made in the editor (`MapId::Custom`, `Esc` → `MY MAPS`): `make new 1-8 small|medium|large|huge TERRAIN GROUND [SEED]` creates one and opens the editor, `map made N` opens it; `make raise|lower|smooth|level|rough|lake|river|dry X Z [RADIUS SECONDS X2 Z2]`, `make sea X Z`, `make water up|down`, `make paint GROUND [X Z ...]`, `make set NAME VALUE`, `make unit NAME X Z [YAW]`, `make road GROUND X Z X2 Z2 [WIDTH]`, `make dry all`, `make preset clear|storm|blizzard|sandstorm|fog|ashfall`, `make name|brief TEXT` and `make info`. `sandbox/make_map_tour.txt` and `make_map_ui_tour.txt` capture them and `bench_made_map.txt` measures them. **Run them with `--maps sandbox/out/maps`, or they replace the saved maps.**
+- A setting of those maps is a `Set` (a list) or a `Dial` (a slider): both are named in the file, and the names of older files keep working (`dials::from_old`). The font of the HUD only has A-Z, 0-9 and `: - ( ) / . % < > + ! &`.
 - Those maps are saved whole in `maps/custom1.txt` to `custom8.txt`. `terrain_height` reads their relief from a global grid: after changing `Land` by hand, call `publish_all`. The engine only replaces the whole list of meshes, so while editing the large meshes of other maps leave it (`workshop.rs::only_elsewhere`): never draw those on a made map.
 - Saved changes point to objects by index. If a generator adds, removes or reorders objects, the game ignores the saved `move`, `delete` and `copy` entries of that map and says so.
 - Player controls: [CONTROLS.md](CONTROLS.md). If a key changes, update it there.

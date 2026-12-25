@@ -18,12 +18,35 @@ const TORSO_YAW: f32 = -0.42;
 const FRAME: Frame = Frame { shoulder: Vec3::new(0.200, 0.435, -0.005), neck: Vec3::new(0.0, 0.565, 0.010) };
 const CULL_RADIUS: f32 = 1.35;
 
+/// Biological/voice gender of a human unit (used for outfits, names and voice pitch).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+pub enum Gender {
+    #[default]
+    Male,
+    Female,
+}
+
+impl Gender {
+    pub fn pitch(self) -> f32 {
+        match self {
+            Self::Male => 1.0,
+            Self::Female => 1.24,
+        }
+    }
+}
+
 /// Which set of body meshes a soldier wears. All outfits share one skeleton.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Outfit {
     Marine,
+    /// Female marine in olive/camo uniform.
+    MarineF,
     /// Police tactical officer in navy uniform.
     Officer,
+    /// Female tactical police officer.
+    OfficerF,
+    /// Female combat medic.
+    MedicF,
     // Civilians of the refinery.
     ScientistM,
     ScientistF,
@@ -37,11 +60,21 @@ pub enum Outfit {
 }
 
 impl Outfit {
+    pub fn gender(self) -> Gender {
+        match self {
+            Self::MarineF | Self::OfficerF | Self::MedicF | Self::ScientistF => Gender::Female,
+            _ => Gender::Male,
+        }
+    }
+
     /// Textured model of this outfit.
     fn character(self) -> CharacterId {
         match self {
             Self::Marine => CharacterId::Marine,
+            Self::MarineF => CharacterId::MarineF,
             Self::Officer => CharacterId::Officer,
+            Self::OfficerF => CharacterId::OfficerF,
+            Self::MedicF => CharacterId::MedicF,
             Self::ScientistM => CharacterId::ScientistM,
             Self::ScientistF => CharacterId::ScientistF,
             Self::Worker => CharacterId::Worker,
@@ -90,7 +123,7 @@ impl Outfit {
     /// Weapon model: the officer carries a black carbine as the assault rifle.
     pub fn weapon(self, weapon: WeaponKind) -> MeshId {
         match (self, weapon) {
-            (Self::Officer, WeaponKind::AssaultRifle) => MeshId::WeaponCarbine,
+            (Self::Officer | Self::OfficerF, WeaponKind::AssaultRifle) => MeshId::WeaponCarbine,
             _ => weapon.mesh(),
         }
     }
@@ -111,14 +144,23 @@ pub enum Offhand {
     Knife,
     /// Throws a grenade, whatever its model.
     Throw(MeshId),
+    /// Throws a standard hand grenade.
+    Grenade,
+    /// Reaching down to scavenge supplies or handing a magazine to a teammate.
+    Reach,
+    /// Quick weapon swap transition.
+    Swap,
 }
 
 impl Offhand {
     /// Hand position in weapon space at time `t`.
     fn path(self, t: f32) -> Vec3 {
+        let s = t * t * (3.0 - 2.0 * t);
         match self {
-            Self::Knife => Vec3::new(0.36, 0.12, 0.26).lerp(Vec3::new(-0.04, 0.10, 0.62), t * t * (3.0 - 2.0 * t)),
-            Self::Throw(_) => Vec3::new(0.30, 0.34, -0.12).lerp(Vec3::new(0.06, 0.20, 0.56), t * t),
+            Self::Knife => Vec3::new(0.36, 0.12, 0.26).lerp(Vec3::new(-0.04, 0.10, 0.62), s),
+            Self::Throw(_) | Self::Grenade => Vec3::new(0.30, 0.34, -0.12).lerp(Vec3::new(0.06, 0.20, 0.56), t * t),
+            Self::Reach => Vec3::new(0.24, -0.05, 0.12).lerp(Vec3::new(0.08, -0.28, 0.58), (t * std::f32::consts::PI).sin().max(0.0)),
+            Self::Swap => Vec3::new(0.18, -0.18, 0.05).lerp(Vec3::new(0.02, -0.04, 0.24), s),
         }
     }
 }
@@ -134,6 +176,8 @@ pub enum Hauling {
     Shoulder,
     /// Limp over a shoulder: `ground` is the point that holds the hips, and `yaw` that of the carrier.
     Slung,
+    /// Knocked flat on their back by a pouncing predator (0..1 blend), pushing upward defensively.
+    Pinned(f32),
 }
 
 /// Where the hips of somebody slung rest, seen from the feet of the carrier.
@@ -167,6 +211,10 @@ pub struct SoldierPose {
     pub crouch: f32,
     /// 0 standing, 1 lying on the belly.
     pub prone: f32,
+    /// 0 from the hip, 1 aiming down the sights.
+    pub sights: f32,
+    /// Leaning out to a side: 1 all the way to the right, -1 to the left.
+    pub tilt: f32,
     /// What the left hand does away from the weapon, and how far along it is (0 to 1).
     pub offhand: Option<(Offhand, f32)>,
     pub haul: Option<Hauling>,
@@ -176,7 +224,7 @@ pub struct SoldierPose {
 
 impl SoldierPose {
     fn shows_weapon(&self) -> bool {
-        self.unarmed.is_none() && !matches!(self.haul, Some(Hauling::Load(_) | Hauling::Slung))
+        self.unarmed.is_none() && !matches!(self.haul, Some(Hauling::Load(_) | Hauling::Slung | Hauling::Pinned(_)))
     }
 }
 
@@ -206,6 +254,19 @@ pub fn low_muzzle(ground: Vec3, yaw: f32, weapon: WeaponKind, crouch: f32, prone
     let mut grip = grip_local(weapon) - Vec3::Y * KNEEL_DROP * crouch;
     grip.y += (PRONE_GRIP - grip.y) * prone;
     ground + Quat::from_rotation_y(yaw) * (grip + Vec3::new(0.0, y, z))
+}
+
+/// Radians that the legs and the trunk tip when leaning all the way.
+const LEGS_TIP: f32 = 0.13;
+const TRUNK_TIP: f32 = 0.40;
+
+/// `low_muzzle` of somebody who leans to a side.
+pub fn leaning_muzzle(ground: Vec3, yaw: f32, weapon: WeaponKind, crouch: f32, prone: f32, tilt: f32) -> Vec3 {
+    let tilt = tilt * (1.0 - prone);
+    let at = Quat::from_rotation_y(yaw).inverse() * (low_muzzle(ground, yaw, weapon, crouch, prone) - ground);
+    let waist = Vec3::Y * (HIP_HEIGHT - 0.43 * crouch);
+    let at = waist + Quat::from_rotation_z(TRUNK_TIP * tilt) * (at - waist);
+    ground + Quat::from_rotation_y(yaw) * Quat::from_rotation_z(LEGS_TIP * tilt) * at
 }
 
 /// Two-bone IK: elbow position for a chain `a -> elbow -> target`, bending toward `pole`.
@@ -329,6 +390,9 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
         Quat::from_rotation_y(p.yaw) * Quat::from_rotation_x(-p.death * std::f32::consts::FRAC_PI_2),
         p.ground + Vec3::new(0.0, p.death * 0.26, 0.0),
     );
+    // Leaning, the whole body tips a little from the feet, and the trunk much more from the hips.
+    let tilt = p.tilt * alive * (1.0 - p.prone);
+    let root = root * Mat4::from_rotation_z(LEGS_TIP * tilt);
 
     // Hips turn toward the travel direction; past 90 degrees the gait plays backwards instead.
     let mut travel = (p.move_angle + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
@@ -364,24 +428,47 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
         hip_y = 0.13;
     }
     let drop = hip_y - HIP_HEIGHT;
-    // Lying down the body reaches forward from the hips, belly on the ground.
-    hip_y += (0.17 - hip_y) * prone;
-    let hips = root * Mat4::from_translation(Vec3::new(0.0, hip_y, -0.55 * prone)) * Mat4::from_rotation_x(1.46 * prone);
+    // Lying down the body reaches forward from the hips, belly on the ground;
+    // if pinned by a predator, knocked supine onto the back struggling upward.
+    let pinned = match p.haul {
+        Some(Hauling::Pinned(k)) => k.clamp(0.0, 1.0),
+        _ => 0.0,
+    };
+    hip_y += (0.17 - hip_y) * prone.max(pinned);
+    let hips = root
+        * Mat4::from_translation(Vec3::new(0.0, hip_y, -0.55 * prone + 0.35 * pinned))
+        * Mat4::from_rotation_x(1.46 * prone - 1.48 * pinned);
 
     let jab = p.offhand.map_or(0.0, |(_, t)| (t * std::f32::consts::PI).sin().max(0.0));
+    let swap_dip = match p.offhand {
+        Some((Offhand::Swap, t)) => (t * std::f32::consts::PI).sin().max(0.0),
+        _ => 0.0,
+    };
     let lean = p.lean + 0.07 + 0.22 * jab + 0.10 * crouch - 0.34 * prone;
     let sway = phase.sin() * 0.05 * stride;
-    let body = hips * Mat4::from_rotation_y((torso_yaw + sway) * (1.0 - prone)) * Mat4::from_rotation_x(lean * 0.9);
+    let waist = Vec3::Y * hip_y;
+    let bend = Mat4::from_translation(waist) * Mat4::from_rotation_z(TRUNK_TIP * tilt) * Mat4::from_translation(-waist);
+    let body = hips * Mat4::from_rotation_z(TRUNK_TIP * tilt) * Mat4::from_rotation_y((torso_yaw + sway) * (1.0 - prone) * (1.0 - pinned)) * Mat4::from_rotation_x(lean * 0.9 * (1.0 - pinned));
     let neck = body.transform_point3(frame.neck);
     let long_gun = !p.weapon.is_handgun() && p.unarmed.is_none();
-    let head_rot = Quat::from_rotation_y(p.yaw) * Quat::from_rotation_x(-p.death * std::f32::consts::FRAC_PI_2 + 0.06 + p.lean * 0.3) * Quat::from_rotation_z(if long_gun { 0.10 } else { 0.0 });
+    let aim = if p.unarmed.is_some() { 0.0 } else { p.sights.clamp(0.0, 1.0) * alive };
+    let hip = 1.0 - aim;
+    let head_rot = Quat::from_rotation_y(p.yaw) * Quat::from_rotation_x(-p.death * std::f32::consts::FRAC_PI_2 - pinned * 1.1 + 0.06 + p.lean * 0.3 + 0.04 * aim) * Quat::from_rotation_z(if long_gun { 0.02 + 0.10 * aim } else { 0.0 } + 0.6 * (LEGS_TIP + TRUNK_TIP) * tilt);
     let head = Mat4::from_rotation_translation(head_rot, neck);
 
     let k = (p.reload * std::f32::consts::PI).sin().max(0.0);
     let fall = p.death * 0.35;
-    let grip = grip_local(p.weapon) + Vec3::new(0.0, drop * 0.85 - p.lean * 0.10 - k * 0.06 - fall, p.lean * 0.38 - p.recoil * 0.055 - fall * 0.2);
+    // Hip-fire carries the gun slightly lower and wider; aiming pulls it into the shoulder and sightline.
+    let hip_off = if p.weapon.is_handgun() {
+        Vec3::new(-0.018, -0.055, 0.020) * hip
+    } else if p.weapon.is_heavy() {
+        Vec3::new(-0.022, -0.045, 0.020) * hip
+    } else {
+        Vec3::new(-0.026, -0.068, 0.026) * hip
+    };
+    let grip = grip_local(p.weapon) + hip_off + Vec3::new(0.0, drop * 0.85 - p.lean * 0.10 - k * 0.06 - swap_dip * 0.24 - fall, p.lean * 0.38 - p.recoil * 0.055 - swap_dip * 0.10 - fall * 0.2);
     let grip = grip + Vec3::Y * (PRONE_GRIP - grip.y) * prone;
-    let weapon = root * Mat4::from_translation(grip) * Mat4::from_rotation_x(-p.recoil * 0.035 - k * 0.38 + p.death * 0.7) * Mat4::from_rotation_z(k * 0.30);
+    let weapon = root * bend * Mat4::from_translation(grip) * Mat4::from_rotation_x(-p.recoil * 0.035 - k * 0.38 + swap_dip * 0.55 + p.death * 0.7 + 0.05 * hip * (1.0 - prone)) * Mat4::from_rotation_z(k * 0.30 - swap_dip * 0.25);
     let shoulder = |s: f32| body.transform_point3(Vec3::new(s * frame.shoulder.x, frame.shoulder.y, frame.shoulder.z));
     let (mut arms, mut hinges) = match p.unarmed {
         Some(_) if p.seated => {
@@ -410,6 +497,14 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
             Hauling::Drag => hand(1.0, Vec3::new(0.24, 0.66, -0.44), Vec3::NEG_Y, Vec3::new(0.6, 0.0, -1.0)),
             Hauling::Shoulder => hand(1.0, Vec3::new(0.20, 1.20, 0.30), Vec3::NEG_Z, Vec3::new(1.0, -0.5, 0.0)),
             Hauling::Slung => {}
+            Hauling::Pinned(k) if k > 0.1 => {
+                // Both hands raised upward pushing defensively against the predator on top.
+                let push = (p.phase * 2.5).sin() * 0.08 * k;
+                for s in [-1.0, 1.0] {
+                    hand(s, Vec3::new(s * 0.22, 0.62 + push * s, 0.15), Vec3::Y, Vec3::new(s, 0.2, 0.8));
+                }
+            }
+            Hauling::Pinned(_) => {}
         }
     }
     Skeleton { weapon, body, head, legs: [hips * lt, hips * ls, hips * rt, hips * rs], arms, pelvis: hips * Mat4::from_rotation_y(hip_yaw), hinges }
@@ -590,7 +685,7 @@ mod tests {
     use super::*;
 
     fn test_pose(weapon: WeaponKind, stride: f32, phase: f32) -> SoldierPose {
-        SoldierPose { ground: Vec3::ZERO, yaw: 0.0, stride, phase, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon, unarmed: None, seated: false, crouch: 0.0, prone: 0.0, offhand: None, haul: None, outfit: Outfit::Officer, tint: [1.0; 4] }
+        SoldierPose { ground: Vec3::ZERO, yaw: 0.0, stride, phase, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon, unarmed: None, seated: false, crouch: 0.0, prone: 0.0, sights: 1.0, tilt: 0.0, offhand: None, haul: None, outfit: Outfit::Officer, tint: [1.0; 4] }
     }
 
     #[test]

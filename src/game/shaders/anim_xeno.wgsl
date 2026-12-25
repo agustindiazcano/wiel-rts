@@ -57,7 +57,7 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     } else if (part == 6 || part == 7) {
         let yaw1 = sin_cos(sin(walk_phase * 1.65) * 0.48 * alive_mult);
         // Dying: cancel the body fall so the tail drops flat behind the corpse.
-        let pitch1 = sin_cos(cos(walk_phase * 1.3) * 0.22 * alive_mult - death_t * 1.42);
+        let pitch1 = sin_cos(cos(walk_phase * 1.3) * 0.22 * alive_mult - max(death_t, 0.0) * 1.42);
 
         if (part == 7) {
             let yaw2 = sin_cos(sin(walk_phase * 1.65 - 1.1) * 0.72 * alive_mult);
@@ -83,6 +83,25 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     if (is_dying) {
         q = turn(q, vec3<f32>(0.0, 0.14, 0.0), death_t * 1.48);
         q.p.y = q.p.y - death_t * 0.05;
+    } else if (death_t < -0.01) {
+        // Negative anim_params.z encodes alive combat poses: pounce, pin-maul, coil/climb, lateral dodge.
+        if (death_t > -1.05) {
+            // Mid-air pounce lunge: body stretches horizontally forward.
+            q = turn(q, hip_pivot, 0.65);
+            q.p.z = q.p.z + 0.12;
+        } else if (death_t > -2.05) {
+            // Pinning maul frenzy: low over victim, lunging downward with rapid strikes.
+            let pulse = (-death_t - 1.5);
+            q = turn(q, hip_pivot, 0.95 + pulse * 0.35);
+            q.p.y = q.p.y - 0.38;
+        } else if (death_t > -3.05) {
+            // Coiled ambush / wall-climb crouch.
+            q.p.y = q.p.y * 0.78;
+            q = turn(q, hip_pivot, 0.32);
+        } else {
+            // Lateral dodge bank.
+            q.p.x = q.p.x + (q.p.y - 0.5) * 0.28;
+        }
     }
     return q;
 }

@@ -95,14 +95,18 @@ fn it_hunts_by_its_senses_even_outside_stealth() {
         assert!(game.zombies.watch(i).0 < 1.0);
     }
     // Face to face it finds them, and strikes.
-    let (mut bitten, mut closest) = (false, f32::MAX);
+    let (mut bitten, mut pounced, mut closest) = (false, false, f32::MAX);
     for k in 0..400 {
         if k < 40 {
             game.zombies.face(i, game.player.position);
         }
         step(&mut game);
         bitten |= !game.bites.is_empty();
-        closest = closest.min(game.zombies.position(i).distance(game.player.position));
+        // Only a pounce puts it on top of them.
+        pounced |= game.zombies.is_pouncing(i);
+        if !pounced {
+            closest = closest.min(game.zombies.position(i).distance(game.player.position));
+        }
     }
     assert!(bitten && closest > 0.5, "bitten: {bitten}, {closest} m");
 }

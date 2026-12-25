@@ -117,6 +117,17 @@ pub struct Port {
     pub door: bool,
 }
 
+/// Doorway in its place, inside or outside.
+#[derive(Copy, Clone, Debug)]
+pub struct Door {
+    pub building: u16,
+    /// Middle of it, on the floor.
+    pub at: Vec3,
+    /// One of its two sides; in an outer wall, the street.
+    pub out: Vec2,
+    pub half: f32,
+}
+
 #[derive(Copy, Clone)]
 struct Body {
     aabb: Aabb,
@@ -139,6 +150,7 @@ pub struct Town {
     solids: Vec<Body>,
     pub ramps: Vec<Ramp>,
     pub ports: Vec<Port>,
+    pub doors: Vec<Door>,
     /// Floors with somebody of the squad, one bit each.
     crowd: Vec<u8>,
     /// Building of the player seen from above, and its last visible floor.
@@ -158,11 +170,11 @@ pub fn layer(y: f32) -> usize {
 }
 
 impl Town {
-    fn new() -> Self {
-        Self { buildings: Vec::new(), solids: Vec::new(), ramps: Vec::new(), ports: Vec::new(), crowd: Vec::new(), cut: None, level: None, night: false, view: Frustum::from_view_proj(Mat4::IDENTITY), shown: Default::default() }
+    pub(super) fn new() -> Self {
+        Self { buildings: Vec::new(), solids: Vec::new(), ramps: Vec::new(), ports: Vec::new(), doors: Vec::new(), crowd: Vec::new(), cut: None, level: None, night: false, view: Frustum::from_view_proj(Mat4::IDENTITY), shown: Default::default() }
     }
 
-    fn build(&mut self, kind: Kind, at: (f32, f32), turn: u8, tint: [f32; 3]) {
+    pub(super) fn build(&mut self, kind: Kind, at: (f32, f32), turn: u8, tint: [f32; 3]) {
         let p = plan(kind);
         let id = self.buildings.len() as u16;
         let at = Vec2::from(at);
@@ -191,6 +203,10 @@ impl Town {
             for storey in 0..p.storeys {
                 self.ramps.push(Ramp { building: id, storey, lo: Vec2::new(q.min.x, q.min.z), hi: Vec2::new(q.max.x, q.max.z), up: b.turned(Vec2::new(0.0, w.up)) });
             }
+        }
+        for &(storey, middle, out, half) in &p.doors {
+            let q = b.at + b.turned(middle);
+            self.doors.push(Door { building: id, at: Vec3::new(q.x, storey as f32 * STOREY, q.y), out: b.turned(out), half });
         }
         for o in &p.openings {
             let post = b.at + b.turned(o.post);
@@ -542,17 +558,17 @@ fn buildings(town: &mut Town) {
     }
 }
 
-struct Yard {
-    props: Vec<StaticProp>,
-    sirens: Vec<Siren>,
+pub(super) struct Yard {
+    pub(super) props: Vec<StaticProp>,
+    pub(super) sirens: Vec<Siren>,
 }
 
 impl Yard {
-    fn put(&mut self, mesh: MeshId, x: f32, z: f32, yaw: f32, size: Option<Vec3>, blocks: bool) {
+    pub(super) fn put(&mut self, mesh: MeshId, x: f32, z: f32, yaw: f32, size: Option<Vec3>, blocks: bool) {
         push_prop(&mut self.props, mesh, Vec2::new(x, z), yaw, Vec3::ONE, WHITE, size, blocks);
     }
 
-    fn vehicle(&mut self, mesh: MeshId, x: f32, z: f32, yaw: f32, color: [f32; 4]) {
+    pub(super) fn vehicle(&mut self, mesh: MeshId, x: f32, z: f32, yaw: f32, color: [f32; 4]) {
         let (size, scale) = match mesh {
             MeshId::SchoolBus => (Vec3::new(2.54, 3.1, 9.9), 1.0),
             MeshId::Bulldozer => (Vec3::new(3.3, 2.7, 5.4), 1.0),

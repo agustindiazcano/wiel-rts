@@ -28,6 +28,8 @@ mod water_lab;
 mod city;
 mod wallstreet;
 pub mod normandy;
+pub mod siege;
+pub mod station_test;
 pub mod town;
 mod edit;
 pub mod hull;
@@ -133,6 +135,15 @@ impl Fire {
 pub enum Surface {
     Wall,
     Ground,
+    Metal,
+}
+
+/// Material at a bullet impact, when it can be tied to a prop collider.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ImpactMaterial {
+    Wall,
+    Wood,
+    Metal,
 }
 
 pub struct World {
@@ -171,13 +182,15 @@ pub struct World {
     pub loose: Vec<loose::Loose>,
     taken_sirens: Vec<Siren>,
     /// Prop that the editor is moving: drawn without the cached shadows.
-    pub held: Option<usize>,
+    pub held: Vec<usize>,
     /// BIG CITY keeps its buildings and streets here instead of in `props`.
     pub city: Option<Box<bigcity::City>>,
     /// Buildings of TOWN, with their floors.
     pub town: Option<Box<town::Town>>,
     /// What was built on the open maps, and the buildings that can be entered.
     pub built: built::Built,
+    /// Destructible / weldable doors and barricadable windows.
+    pub barriers: crate::game::barriers::Barriers,
     /// Ground and undergrowth of the open maps.
     pub open: Option<Box<open::Open>>,
     /// Settings and ground of a map made in the editor.
@@ -215,6 +228,8 @@ impl World {
             MapId::WallStreet => wallstreet::generate(),
             MapId::BigCity | MapId::EmptyCity => bigcity::generate(map),
             MapId::Town => town::generate(),
+            MapId::Siege => siege::generate(),
+            MapId::StationTest => station_test::generate(),
             MapId::Desert | MapId::Terraformation => open::generate(map),
             MapId::HiveWorld => hive_world::generate(),
             MapId::Chimera => chimera::generate(),
@@ -737,10 +752,11 @@ impl World {
             taken: Vec::new(),
             loose: Vec::with_capacity(loose::MOST),
             taken_sirens: Vec::new(),
-            held: None,
+            held: Vec::new(),
             city: None,
             town: None,
-            built: built::Built::new(cell_for(arena_half_size, 2.0), map_id.is_open()),
+            built: built::Built::new(cell_for(arena_half_size, 2.0), map_id.is_open() || map_id == MapId::Custom),
+            barriers: crate::game::barriers::Barriers::default(),
             open: None,
             made: None,
             hulls: Vec::with_capacity(hull::MOST),
@@ -860,6 +876,39 @@ impl World {
         self.props.iter().filter_map(|p| p.collider.as_ref()).chain(self.loose_solids()).chain(self.city.iter().flat_map(|c| c.solids())).chain(self.built.blocks.iter().filter(|b| !b.gate).map(|b| &b.aabb))
     }
 
+    /// Finds the material of a prop box touching `at`; unknown structural colliders stay stone.
+    pub fn impact_material(&self, at: Vec3) -> ImpactMaterial {
+        let mut nearest = (0.35f32 * 0.35, ImpactMaterial::Wall);
+        let p = Vec2::new(at.x, at.z);
+        self.collider_grid.for_each_in_aabb(p - 0.35, p + 0.35, |idx| {
+            let prop = &self.props[idx];
+            let Some(box_) = &prop.collider else { return };
+            let gap = (at - at.clamp(box_.min, box_.max)).length_squared();
+            if gap > nearest.0 { return; }
+            let material = match prop.mesh {
+                MeshId::Crate | MeshId::LabCrate | MeshId::Tree | MeshId::TreeLod
+                | MeshId::DeadTree | MeshId::JungleTree | MeshId::Fence | MeshId::StreetTree
+                | MeshId::Bench | MeshId::Watchtower | MeshId::Palisade | MeshId::RoomWood => ImpactMaterial::Wood,
+                MeshId::Barrel | MeshId::Container | MeshId::ContainerBurst | MeshId::StorageTank
+                | MeshId::PipeRack | MeshId::Truck | MeshId::Sedan | MeshId::Taxi | MeshId::PoliceCar
+                | MeshId::Ambulance | MeshId::Bus | MeshId::FireTruck | MeshId::Carrier
+                | MeshId::Jet | MeshId::Hovercraft | MeshId::Armor | MeshId::TankWreck
+                | MeshId::Humvee | MeshId::CargoTruck | MeshId::PatrolCar | MeshId::SchoolBus
+                | MeshId::BoxTruck | MeshId::Motorcycle | MeshId::MotorcycleBlack => ImpactMaterial::Metal,
+                _ => ImpactMaterial::Wall,
+            };
+            nearest = (gap, material);
+        });
+        for loose in &self.loose {
+            if let Some((gap, wood)) = loose.impact_at(at) {
+                if gap <= nearest.0 {
+                    nearest = (gap, if wood { ImpactMaterial::Wood } else { ImpactMaterial::Metal });
+                }
+            }
+        }
+        nearest.1
+    }
+
     /// Solid boxes around `p`. Some may come more than once.
     pub fn near(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
         if let Some(city) = &self.city {
@@ -970,6 +1019,7 @@ impl World {
                 let cur = pos;
                 town.street(cur, radius, |c| pos = c.resolve_circle_xz(pos, radius));
             }
+            pos = self.barriers.resolve_circle(pos, radius);
         }
 
         let limit = if self.city.is_some() { self.walk_half } else { self.arena_half_size } - radius;
@@ -1009,6 +1059,9 @@ impl World {
             (best, surface) = (t, Some(Surface::Wall));
         }
         if let Some(t) = self.town.as_ref().and_then(|c| c.trace(origin, dir, best)) {
+            (best, surface) = (t, Some(Surface::Wall));
+        }
+        if let Some((t, _)) = self.barriers.trace(origin, dir, best) {
             (best, surface) = (t, Some(Surface::Wall));
         }
         self.collider_grid.for_each_in_aabb(Vec2::new(origin.x, origin.z), Vec2::new(end.x, end.z), |idx| {
@@ -1084,8 +1137,10 @@ impl World {
         if let Some(open) = &self.open {
             open.render(renderer);
             self.built.render(renderer, !self.roof_hidden, crate::game::graphics::object_reach(renderer, [240.0, 330.0]));
+            self.barriers.render(renderer);
             self.render_far_apart(renderer);
         } else {
+            self.barriers.render(renderer);
             self.render_whole(renderer);
         }
         self.render_loose(renderer);
@@ -1126,12 +1181,13 @@ impl World {
     fn render_whole(&self, renderer: &mut Renderer) {
         let identity = InstanceRaw::new(glam::Mat4::IDENTITY, self.terrain_tint);
         let terrain = match self.map_id {
-            MapId::EarthOutpost => MeshId::Terrain,
+            MapId::EarthOutpost | MapId::StationTest => MeshId::Terrain,
             MapId::AlienHive => MeshId::TerrainAlien,
             MapId::NeonCity => MeshId::TerrainCity,
             MapId::WallStreet => MeshId::TerrainWall,
             MapId::BigCity | MapId::EmptyCity | MapId::Desert | MapId::Terraformation | MapId::HiveWorld => return,
             MapId::Town => MeshId::TerrainTown,
+            MapId::Siege => MeshId::TerrainSiege,
             MapId::Blackstorm => MeshId::TerrainWaste,
             MapId::Refinery => MeshId::TerrainRefinery,
             MapId::Carrier | MapId::Fortress | MapId::Normandy => MeshId::Sea,
@@ -1175,9 +1231,9 @@ impl World {
             };
             let detailed = if rich { foliage::detailed(mesh, prop.center.distance_squared(eye)) } else { None };
             match detailed {
-                Some(plant) if self.held == Some(i) => renderer.submit(plant, instance, prop.center, prop.radius),
+                Some(plant) if self.held.contains(&i) => renderer.submit(plant, instance, prop.center, prop.radius),
                 Some(plant) => renderer.submit_static(plant, instance, prop.center, prop.radius),
-                None => self.submit_prop(renderer, prop, mesh, instance, self.held != Some(i)),
+                None => self.submit_prop(renderer, prop, mesh, instance, !self.held.contains(&i)),
             }
         }
 

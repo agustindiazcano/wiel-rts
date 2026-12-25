@@ -20,15 +20,10 @@ frames 3
 screenshot sandbox/out/editor_02_selected.png
 editor undo
 editor redo
-# First model of the bar, then the preview on the ground
-mouse 0.31 0.95 left
-frames 1
-mouse 0.31 0.95
-frames 1
+# A model of the panel, then the preview on the ground
+editor press CRATE
 mouse 0.42 0.62
-key tab on
 frames 2
-key tab off
 screenshot sandbox/out/editor_03_preview.png
 mouse 0.42 0.62 left
 frames 1

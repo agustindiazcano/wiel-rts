@@ -3,13 +3,19 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
 ## Graphics
-- [ ] **Publish the engine branch `feat/ultra-graphics` with a new tag** and pin it in `Cargo.toml`: until then the game only builds with `--config` and the local engine.
 - [ ] Try the presets by hand and on a dedicated GPU. Only an Intel UHD 620 was measured.
 - [ ] Velocity of each object, for TAA and motion blur.
 
 ## Completed
 - [x] **Graphics settings** (`graphics.rs`, `Esc` → `GRAPHICS`): seven presets, thirty settings, live GPU time and a saved file. See [docs/GRAPHICS.md](docs/GRAPHICS.md).
+- [x] **Combat AI overhaul** (`dodge.rs`, `pounce.rs`, `cocoon.rs`, `squad/arsenal.rs`, `squad.rs`, `zombie.rs`, `soldier.rs`, `shaders/anim_*.wgsl`): contact cover and melee abandonment, lateral combat dodges, zig-zag approach, xenomorph climbing up to 3 m, pounce-and-pin attacks, hide-and-ambush, heavy meat-shielding, pack regrouping and pincer flanking, corpse feasting, downed-marine rescue, marine abduction and alien cocooning with hatching eggs, autonomous weapon switching/scavenging/ammo sharing, and procedural/shader combat poses. See [docs/TACTICS.md](docs/TACTICS.md) and [docs/ENEMIES.md](docs/ENEMIES.md).
+- [x] **New map editor** (`editor/ui.rs`, `panel.rs`, `pointer.rs`, `custom/dials.rs`, `custom/rules.rs`): bar and tabs, selection of several things, copy and paste, search, trying the map with `F5`, roads, structures, nests, equipment of each unit, own waves with bosses, missions, export and import.
+- [x] **Optional HD Texture Pack (OFF by default)** (`textures.rs`, `tools/textures/`, `assets/textures/hd_pack.wtx`, `docs/TEXTURES.md`): 18 CC0 PBR material layers (512x512 BC3-packed `WTX1`), toggleable live via `Esc` → `TEXTURES: DEFAULT (PROCEDURAL)` / `HD PACK (CC0)`, sandbox `textures default|hd`, and `--hd-textures`. Uses `wiel_engine` `v0.1.7` (`Renderer::set_texture_pack`).
+- [x] **Soundscape and music**. Embedded original music, spoken radio, civilian and scientist dialogue, colony warnings, alarms, creature variations, weapon and surface cues. See the audio section in [LASTCONTEXT.md](LASTCONTEXT.md).
 - [x] **Wiel Engine v0.1.6**: window rooms (#17) and the leaves and sky of PHOTOREAL (#27), tagged on `6cfaa5a` and pinned in `Cargo.toml`.
+- [x] **AI hip-fire vs ADS, FPS weapon realism and RTS command upgrades** (`allies.rs`, `squad.rs`, `soldier.rs`, `weapons.rs`, `player.rs`, `zombie.rs`, `effects.rs`, `mod.rs`): uncontrolled soldiers (allied squad, command-view player, enemy riflemen) now aim down sights only while stationary or walking (capped at `gait::WALK`) with higher accuracy and headshot chance, and hip-fire on the run or at close range with distinct 3rd-person weapon pose (`SoldierPose::sights`); FPS fire modes (Auto/Burst/Semi), per-weapon recoil and elastic pitch recovery, ADS sway + hold breath (`Shift`), tactical and shell-by-shell shotgun reloads, distance falloff, shell casings, real spread crosshair, directional damage indicator, enemy suppression, explosive barrels, and Command-view (`V`) focus fire, queued waypoints (`Shift`+RMB), Attack-Move (`Alt`+RMB), control groups (`Ctrl+1..5` / `1..5`), posture/ROE toggles (`T`/`R`), and clickable squad roster strip.
+- [x] **Loadout `Q` quick-select, armor, male/female units, welding/repair/barricades, RTS engineering orders, interactive NPCs & `PROVING STATION`** (`quickslot.rs`, `barriers.rs`, `engineer.rs`, `npc.rs`, `world/station_test.rs`, `docs/VOICES.md`): configurable weapon/grenade/tool slots and armor in `I`, hold/tap `Q` selector, mixed-gender squads (`MarineF`/`OfficerF`/`MedicF`), weldable & destructible sci-fi doors, wooden door/window barricading with hammer & planks, vehicle/structure repair, RTS squad engineering orders, interactive NPC dialogue & recruitment, and `map station` test map.
+- [x] **S.W.A.T. tactics and HOSPITAL SIEGE** (`gait.rs`, `leap.rs`, `lean.rs`, `entry.rs`, `siege.rs`): walk, run and sprint with breath, jumps, climbs and grenades on both sides, leaning, entries by sectors, giving ground to creatures, and a map to try it all.
 - [x] **Lifting and rescue** (`haul.rs`, `medevac.rs`, `allies/rescue.rs`, `world/loose.rs`, `zombie/bodies.rs`): crates, drums and bodies lifted and thrown by weight, wounded dragged or carried by the player and the squad, medical vehicles, defibrillator and adrenaline.
 - [x] **Tactics** (`cover.rs`, `senses.rs`, `squad.rs`, `tactics.rs`): cover from the objects of the map, sight and hearing by unit and weapon, stealth (`U`), squad AI with turns to move and radio, and postures that raise precision and damage. See [docs/TACTICS.md](docs/TACTICS.md).
 - [x] **Enemies** (`senses.rs`, `stalker.rs`, `infection.rs`): senses regulated from the menu, corner of the eye, sneak attacks, a stalker with a director and an infection by bites. See [docs/ENEMIES.md](docs/ENEMIES.md).
@@ -91,6 +97,14 @@
 - [x] **Food**: five kinds that recover stamina and some health, on the tables and tills of TOWN, in supplies and on the infected.
 
 ## Pending (Next Iteration)
+- [ ] 🔴 **Combat AI overhaul to the author's taste**: try by hand the dodges, zig-zag, xenomorph climbing, pounce-and-pin, pack regrouping, corpse feasting, alien cocooning, squad weapon switching/scavenging/ammo sharing, and measure `sandbox/bench_combat_ai.txt`.
+- [ ] 🟡 **Voices of the new radio calls**: `Pinned`, `NeedAmmo`, `HereAmmo`, `Resupplied`, `Abducted` and `Cocooned` only show their text (`RADIO` in `sound/bank.rs`).
+- [ ] 🟢 **Close-quarters hostage body-shielding**: deferred from the combat AI overhaul.
+- [ ] 🟡 **Nano Banana Pro overrides for alien/military layers** (`MAT_RESIN`, `MAT_CHITIN`, `MAT_CAMO`, `MAT_SKIN`, `MAT_MOLDED`): `gemini-nano-banana-3` returned HTTP 503 capacity errors; drop PNGs into `tools/textures/raw/banana/` and re-run `pack_textures.py` when available.
+- [ ] 🔴 **Playtest `PROVING STATION` and new mechanics by hand**: `cargo check --all-targets` and 7 unit/integration tests pass; run `sandbox/station_test_tour.txt` and tune balance (armor mitigation, weld/barricade timings, NPC prices).
+- [ ] 🔴 **Voices and dialogue scripts ([docs/VOICES.md](docs/VOICES.md))**: generate varied **female voices** and additional **male voices**, write expanded dialogue scripts/barks for **civilians, sci-fi crew, military, police/S.W.A.T., scientists and officers**, and create **sci-fi AI alarm / station PA voices** (containment breach, door welded/breached, biohazard, hull integrity).
+- [ ] 🟡 **Additional female Rocketbox avatars**: `MarineF`, `OfficerF` and `MedicF` currently reuse `ScientistF` with uniform dyes; convert dedicated female tactical/marine avatars when available.
+- [ ] 🔴 **HOSPITAL SIEGE to the author's taste**: try by hand the entries, the aim of the gunmen, the night light and the pace of the cinematic. The frame time of the map and of the new squad AI has not been measured.
 - [ ] 🔴 **Missing models** ([docs/ASSETS.md](docs/ASSETS.md)): phases 0 to 2 and 4 are done (catalog, interiors, food, vehicles), and phase 5, weapons, except the attachments. Next: phase 3, temperate nature, which needs levels of detail for plants in the engine.
 - [ ] 🟡 **Attachments of the weapons**: the models of the list (red dot, scope, suppressor, foregrip, bipod) need the author to decide first what each one changes (spread, zoom, noise, recoil), on which weapons, and how it is put on. Today they are part of the four detailed models.
 - [ ] 🔴 **Smoke and stun grenades to the author's taste**: radius and time of the cloud (5 m, 16 s), and of the flash (9 m, up to 5 s); they start as one of each and come with the waves. The shop does not sell them yet.
@@ -153,7 +167,8 @@
 - [ ] 🟢 **Unstable test**: `a_soldier_pushes_away_whoever_comes_close` fails at random every so often (28 of 300 runs; 26 of 300 before the vehicles).
 - [ ] 🔴 **WALL STREET to the author's taste**: try by hand the difficulty, light and route of the hordes.
 - [ ] 🟢 **WALL STREET**: the mounted machine guns, the armored vehicles and the Humvees are scenery; nobody operates them.
-- [ ] 🔴 **Editor to the author's taste**: try by hand the turning and scaling speed, controls and palette models.
+- [ ] 🔴 **Editor to the author's taste**: try by hand the new panel, the mouse and the keys. It was only tried with tests and captures.
+- [ ] 🟢 **Editor, compared with zombie-horde-survivors**: several players, locks and links of doors, physical parameters of floating things and fog with a height are missing.
 - [ ] 🔴 **PHYSICS LAB to the author's taste**: try by hand the keys, force of explosions and bullets, and compare with and without sleep (`I`).
 - [ ] 🔴 **WATER LAB to the author's taste**: try by hand the waves, force of the whirlpool and explosions in the water.
 - [ ] 🟢 **The author's formulas in WATER LAB**: still missing are the parallax of the small waves, the neon orbs, the flat mirror and the ice of their demo.
@@ -175,6 +190,6 @@
 - [ ] 🟢 **Hitbox of quadruped runners** (approximate hit height `1.18`).
 - [ ] 🟢 **Warning cleanup** (`dead_code` / re-exports in `src/engine/mod.rs`, legacy `HumanoidLimb`).
 - [ ] 🟢 **Phase 3.3**: parallelize the SoA zombie loop for >2,000 entities.
-- [ ] 🟡 **Adjust the sound by the author's ear**: levels and timbre were verified only with measurements. The gains are in `Sfx::mix` (`game/sound.rs`) and the timbres in `game/sound/bank.rs`; `dumpsounds DIR` exports them to WAV. If the creature voices are not convincing, switch to free recordings.
+- [ ] **Audio follow-up**. Check live levels and frame times on the UHD 620. Connect the two crash cues when aircraft destruction events exist. Replace the pitch-shifted wood effects with dedicated recordings.
 - [ ] ⚪ **Explosions**: the `Sfx::Boom` sound already exists (the dropship landing uses it); barrels do not explode yet.
 - [ ] ⚪ **Final name of the game**: Wiel RTS is a code name.

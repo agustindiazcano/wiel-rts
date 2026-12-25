@@ -253,6 +253,11 @@ impl Floors {
         i
     }
 
+    /// Whether somebody can stand at `p`: neither in a wall nor on the stairs.
+    pub fn is_free(&self, p: Vec3) -> bool {
+        self.node_on(Vec2::new(p.x, p.z), layer(p.y)).is_some_and(|i| !self.blocked[i] && self.stair[i] == 0)
+    }
+
     pub fn begin_frame(&mut self) {
         self.floods = 0;
     }
