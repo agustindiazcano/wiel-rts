@@ -11,7 +11,8 @@ use crate::game::ids::{MapId, MeshId};
 use crate::game::items;
 use crate::game::allies::{squad_tint, Ally, Kit, Role, STRIKE_TIME};
 use crate::game::munitions::Round;
-use crate::game::soldier::{self, Offhand, Outfit, SoldierPose};
+use crate::game::allies::rescue::RUSH_SPEED;
+use crate::game::soldier::{self, Hauling, Offhand, Outfit, SoldierPose};
 use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::world::hull::Owner;
 use crate::game::world::World;
@@ -110,6 +111,12 @@ pub struct Player {
     prone: f32,
     /// Carries too much to run, and how much it slows down.
     pub burdened: bool,
+    /// Part of its speed left with what it carries in its hands, or drags. Below 1 it cannot run.
+    pub haul_pace: f32,
+    /// Seconds of adrenaline left.
+    pub rush: f32,
+    /// How it holds that.
+    pub haul: Option<Hauling>,
     /// How far the infection has gone, from 0 to 1.
     pub load: f32,
     /// The trigger was pulled in the last update without anything left to fire.
@@ -214,6 +221,9 @@ impl Player {
             crouch: 0.0,
             prone: 0.0,
             burdened: false,
+            haul_pace: 1.0,
+            rush: 0.0,
+            haul: None,
             load: 0.0,
             dry: false,
             offhand: None,
@@ -268,6 +278,7 @@ impl Player {
         self.dash_dir = Vec2::Y;
         self.land();
         (self.burdened, self.dry) = (false, false);
+        (self.haul_pace, self.haul, self.rush) = (1.0, None, 0.0);
         self.offhand = None;
         self.offhand_cooldown = 0.0;
         self.alive = true;
@@ -797,6 +808,7 @@ impl Player {
             && self.dash_cooldown <= 0.0
             && self.stamina >= Self::DASH_COST
             && !self.burdened
+            && self.haul_pace >= 1.0
         {
             self.stance = Stance::Standing;
             self.dash_timer = Self::DASH_DURATION;
@@ -821,7 +833,7 @@ impl Player {
             self.is_sprinting = false;
             self.velocity = self.dash_dir * Self::DASH_SPEED;
         } else {
-            let can_sprint = wants_sprint && self.stamina > 2.0 && self.sights < 0.5 && !self.burdened;
+            let can_sprint = wants_sprint && self.stamina > 2.0 && self.sights < 0.5 && !self.burdened && self.haul_pace >= 1.0;
             self.is_sprinting = can_sprint;
             let target_speed = if can_sprint {
                 self.stamina = (self.stamina - 24.0 * dt).max(0.0);
@@ -838,6 +850,8 @@ impl Player {
             // The rotary gun weighs, and more while it turns
             let load = if self.inventory.active == WeaponKind::Gatling { 0.84 - 0.30 * self.spin } else { 1.0 };
             let load = if self.burdened { load * items::BURDENED } else { load } * super::infection::pace(self.load);
+            self.rush = (self.rush - dt).max(0.0);
+            let load = load * self.haul_pace * if self.rush > 0.0 { RUSH_SPEED } else { 1.0 };
             let target_vel = move_input * target_speed * load * (1.0 - 0.45 * self.sights);
             let accel = 1.0 - (if self.airborne { -5.0 } else { -18.0 } * dt).exp();
             self.velocity = self.velocity.lerp(target_vel, accel);
@@ -980,7 +994,7 @@ impl Player {
             if !self.alive {
                 return;
             }
-            if self.scoped() {
+            if self.scoped() || matches!(self.haul, Some(Hauling::Load(_) | Hauling::Shoulder)) {
                 return;
             }
             let fwd = camera.fps_forward().normalize_or(Vec3::Z);
@@ -1044,6 +1058,7 @@ impl Player {
                     crouch: self.crouch,
                     prone: self.prone,
                     offhand: self.offhand,
+                    haul: self.haul,
                     outfit: self.outfit,
                     tint,
                 },

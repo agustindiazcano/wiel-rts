@@ -282,7 +282,7 @@ impl Flak {
 fn guard(ground: Vec3, yaw: f32, unarmed: Option<f32>) -> SoldierPose {
     SoldierPose {
         ground, yaw, stride: 0.0, phase: 0.0, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0,
-        weapon: WeaponKind::AssaultRifle, unarmed, seated: false, crouch: 0.0, prone: 0.0, offhand: None, outfit: Outfit::Garrison, tint: [1.0; 4],
+        weapon: WeaponKind::AssaultRifle, unarmed, seated: false, crouch: 0.0, prone: 0.0, offhand: None, haul: None, outfit: Outfit::Garrison, tint: [1.0; 4],
     }
 }
 

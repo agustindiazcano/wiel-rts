@@ -30,6 +30,7 @@ pub mod normandy;
 pub mod town;
 mod edit;
 pub mod hull;
+pub mod loose;
 pub mod refinery;
 
 pub use blackstorm::MACHINE_CITY_Z;
@@ -165,6 +166,8 @@ pub struct World {
     fixed: Vec<bool>,
     /// Vehicles that somebody drove away, with the lights on their roofs.
     taken: Vec<(usize, StaticProp)>,
+    /// Crates and drums that somebody moved.
+    pub loose: Vec<loose::Loose>,
     taken_sirens: Vec<Siren>,
     /// Prop that the editor is moving: drawn without the cached shadows.
     pub held: Option<usize>,
@@ -731,6 +734,7 @@ impl World {
             generated,
             fixed: Vec::new(),
             taken: Vec::new(),
+            loose: Vec::with_capacity(loose::MOST),
             taken_sirens: Vec::new(),
             held: None,
             city: None,
@@ -808,8 +812,9 @@ impl World {
         }
     }
 
-    /// Every vehicle back where the map had it.
+    /// Every vehicle, crate and drum back where the map had it.
     pub fn put_back(&mut self) {
+        self.loose.clear();
         for (i, prop) in self.taken.drain(..) {
             self.props[i] = prop;
         }
@@ -851,7 +856,7 @@ impl World {
 
     /// Every solid box of the map.
     pub fn colliders(&self) -> impl Iterator<Item = &Aabb> {
-        self.props.iter().filter_map(|p| p.collider.as_ref()).chain(self.city.iter().flat_map(|c| c.solids())).chain(self.built.blocks.iter().filter(|b| !b.gate).map(|b| &b.aabb))
+        self.props.iter().filter_map(|p| p.collider.as_ref()).chain(self.loose_solids()).chain(self.city.iter().flat_map(|c| c.solids())).chain(self.built.blocks.iter().filter(|b| !b.gate).map(|b| &b.aabb))
     }
 
     /// Solid boxes around `p`. Some may come more than once.
@@ -864,6 +869,7 @@ impl World {
                 f(c);
             }
         });
+        self.loose_solids().filter(|c| c.intersects_circle_xz(p, radius)).for_each(&mut f);
         self.built.near(p, radius, f);
     }
 
@@ -885,6 +891,7 @@ impl World {
                 close(c);
             }
         });
+        self.loose_solids().for_each(&mut close);
         self.built.near(p, radius, close);
     }
 
@@ -905,6 +912,9 @@ impl World {
                 }
             }
         });
+        if let Some(t) = self.trace_loose(origin, dir, true).filter(|&t| t > LEAN && t < best) {
+            best = t;
+        }
         (best < range).then_some(best)
     }
 
@@ -1012,6 +1022,9 @@ impl World {
                 }
             }
         });
+        if let Some(t) = self.trace_loose(origin, dir, false).filter(|&t| t < best) {
+            (best, surface) = (t, Some(Surface::Wall));
+        }
         // Only a falling bullet, or one that starts low, can reach the ground.
         let mut s = 0.0_f32;
         while s < best {
@@ -1074,6 +1087,7 @@ impl World {
         } else {
             self.render_whole(renderer);
         }
+        self.render_loose(renderer);
         self.render_lamps(renderer, time);
     }
 

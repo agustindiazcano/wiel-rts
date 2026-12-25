@@ -123,6 +123,27 @@ impl Offhand {
     }
 }
 
+/// What the arms are busy with, or who is carried.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Hauling {
+    /// Both hands on a box in front, at this height over the feet. No weapon in sight.
+    Load(f32),
+    /// The left hand behind, on the vest of somebody that it drags.
+    Drag,
+    /// Somebody over the left shoulder, held by the legs.
+    Shoulder,
+    /// Limp over a shoulder: `ground` is the point that holds the hips, and `yaw` that of the carrier.
+    Slung,
+}
+
+/// Where the hips of somebody slung rest, seen from the feet of the carrier.
+const SHOULDER: Vec3 = Vec3::new(0.21, 1.56, -0.04);
+
+/// The point that holds somebody over the shoulder of a carrier.
+pub fn shoulder_of(feet: Vec3, yaw: f32) -> Vec3 {
+    feet + Quat::from_rotation_y(yaw) * SHOULDER
+}
+
 /// Everything needed to pose one soldier for one frame (all angles in radians).
 pub struct SoldierPose {
     pub ground: Vec3,
@@ -148,8 +169,15 @@ pub struct SoldierPose {
     pub prone: f32,
     /// What the left hand does away from the weapon, and how far along it is (0 to 1).
     pub offhand: Option<(Offhand, f32)>,
+    pub haul: Option<Hauling>,
     pub outfit: Outfit,
     pub tint: [f32; 4],
+}
+
+impl SoldierPose {
+    fn shows_weapon(&self) -> bool {
+        self.unarmed.is_none() && !matches!(self.haul, Some(Hauling::Load(_) | Hauling::Slung))
+    }
 }
 
 /// Weapon grip position relative to the soldier's ground point, before yaw.
@@ -273,7 +301,28 @@ impl Skeleton {
     }
 }
 
+/// Hips on a shoulder, legs down in front of the carrier and the trunk and the arms down its back.
+fn slung(p: &SoldierPose, frame: &Frame) -> Skeleton {
+    let hips = Mat4::from_rotation_translation(Quat::from_rotation_y(p.yaw + std::f32::consts::PI) * Quat::from_rotation_x(1.52), p.ground);
+    // The walk of the carrier shakes what hangs.
+    let sway = p.phase.sin() * 0.06 * p.stride;
+    let body = hips * Mat4::from_rotation_x(0.88 + sway);
+    let (lt, ls, _) = leg(1.0, 0.0, 1.12 - sway, 0.38);
+    let (rt, rs, _) = leg(-1.0, 0.0, 1.02 - sway, 0.30);
+    let side = |s: f32| {
+        let shoulder = body.transform_point3(Vec3::new(s * frame.shoulder.x, frame.shoulder.y, frame.shoulder.z));
+        let out = body.transform_vector3(Vec3::X * s);
+        arm(shoulder, shoulder + Vec3::new(0.0, -0.58, 0.0) + out * 0.05, -out, body.transform_vector3(Vec3::NEG_Z))
+    };
+    let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0), side(1.0));
+    let head = body * Mat4::from_translation(frame.neck) * Mat4::from_rotation_x(0.35);
+    Skeleton { weapon: body, body, head, legs: [hips * lt, hips * ls, hips * rt, hips * rs], arms: [ru, rf, lu, lf], pelvis: hips, hinges: [rh, lh] }
+}
+
 pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
+    if p.haul == Some(Hauling::Slung) {
+        return slung(p, frame);
+    }
     let alive = 1.0 - p.death;
     let stride = p.stride * alive;
     let root = Mat4::from_rotation_translation(
@@ -334,7 +383,7 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
     let grip = grip + Vec3::Y * (PRONE_GRIP - grip.y) * prone;
     let weapon = root * Mat4::from_translation(grip) * Mat4::from_rotation_x(-p.recoil * 0.035 - k * 0.38 + p.death * 0.7) * Mat4::from_rotation_z(k * 0.30);
     let shoulder = |s: f32| body.transform_point3(Vec3::new(s * frame.shoulder.x, frame.shoulder.y, frame.shoulder.z));
-    let (arms, hinges) = match p.unarmed {
+    let (mut arms, mut hinges) = match p.unarmed {
         Some(_) if p.seated => {
             let grip = |s: f32| root.transform_point3(Vec3::new(s * 0.33, 0.24, 0.50));
             let dir = |d: Vec3| root.transform_vector3(d).normalize_or(d);
@@ -345,6 +394,24 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
         Some(panic) => empty_arms(&body, panic * alive, phase, stride, shoulder(-1.0), shoulder(1.0)),
         None => arms(&weapon, p.weapon, p.reload, p.offhand, shoulder(-1.0), shoulder(1.0)),
     };
+    if let Some(busy) = p.haul {
+        let mut hand = |s: f32, at: Vec3, palm: Vec3, pole: Vec3| {
+            let dir = |d: Vec3| root.transform_vector3(d).normalize_or(d);
+            let [upper, fore, hinge] = arm(shoulder(s), root.transform_point3(at), dir(palm), dir(pole));
+            let k = if s < 0.0 { 0 } else { 1 };
+            (arms[2 * k], arms[2 * k + 1], hinges[k]) = (upper, fore, hinge);
+        };
+        match busy {
+            Hauling::Load(y) => {
+                for s in [-1.0, 1.0] {
+                    hand(s, Vec3::new(s * 0.34, y, 0.58), Vec3::Z, Vec3::new(s, -0.6, 0.0));
+                }
+            }
+            Hauling::Drag => hand(1.0, Vec3::new(0.24, 0.66, -0.44), Vec3::NEG_Y, Vec3::new(0.6, 0.0, -1.0)),
+            Hauling::Shoulder => hand(1.0, Vec3::new(0.20, 1.20, 0.30), Vec3::NEG_Z, Vec3::new(1.0, -0.5, 0.0)),
+            Hauling::Slung => {}
+        }
+    }
     Skeleton { weapon, body, head, legs: [hips * lt, hips * ls, hips * rt, hips * rs], arms, pelvis: hips * Mat4::from_rotation_y(hip_yaw), hinges }
 }
 
@@ -404,7 +471,7 @@ pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
     }
     if textured.is_some() {
         renderer.submit_character(id, &s.palette(), p.tint, center, CULL_RADIUS);
-        if p.unarmed.is_none() {
+        if p.shows_weapon() {
             let instance = InstanceRaw::new(s.weapon, p.tint);
             renderer.submit(p.outfit.weapon(p.weapon), instance, center, CULL_RADIUS);
         }
@@ -422,7 +489,7 @@ pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
     for (mesh, m) in p.outfit.arms().into_iter().zip(s.arms) {
         part(mesh, m);
     }
-    if p.unarmed.is_none() {
+    if p.shows_weapon() {
         part(p.outfit.weapon(p.weapon), s.weapon);
     }
     s.weapon
@@ -521,7 +588,7 @@ mod tests {
     use super::*;
 
     fn test_pose(weapon: WeaponKind, stride: f32, phase: f32) -> SoldierPose {
-        SoldierPose { ground: Vec3::ZERO, yaw: 0.0, stride, phase, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon, unarmed: None, seated: false, crouch: 0.0, prone: 0.0, offhand: None, outfit: Outfit::Officer, tint: [1.0; 4] }
+        SoldierPose { ground: Vec3::ZERO, yaw: 0.0, stride, phase, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon, unarmed: None, seated: false, crouch: 0.0, prone: 0.0, offhand: None, haul: None, outfit: Outfit::Officer, tint: [1.0; 4] }
     }
 
     #[test]
@@ -579,6 +646,37 @@ mod tests {
             let [y, z] = w.muzzle_local();
             assert!(s.weapon.transform_point3(Vec3::new(0.0, y, z)).distance(muzzle_world(Vec3::ZERO, 0.0, w)) < 0.08);
         }
+    }
+
+    #[test]
+    fn somebody_slung_hangs_on_both_sides_of_the_shoulder() {
+        for yaw in [0.0f32, 1.3] {
+            let at = shoulder_of(Vec3::ZERO, yaw);
+            let s = pose(&SoldierPose { ground: at, yaw, haul: Some(Hauling::Slung), ..test_pose(WeaponKind::Smg, 0.0, 0.0) }, &FRAME);
+            // Seen from the carrier
+            let local = |m: Mat4, p: Vec3| Quat::from_rotation_y(-yaw) * m.transform_point3(p);
+            let head = local(s.head, Vec3::Y * 0.15);
+            assert!(head.z < -0.3 && head.y < 1.35 && head.y > 0.5, "head at {head}");
+            for shin in [s.legs[1], s.legs[3]] {
+                let foot = local(shin, Vec3::new(0.0, -(SHIN + BOOT), 0.0));
+                assert!(foot.z > 0.2 && foot.y < 1.1 && foot.y > 0.3, "foot at {foot}");
+            }
+            for fore in [s.arms[1], s.arms[3]] {
+                assert!(local(fore, Vec3::new(0.0, -(FOREARM + PALM), 0.0)).y > 0.05);
+            }
+        }
+    }
+
+    #[test]
+    fn busy_hands_reach_what_they_hold() {
+        let hand = |haul, k: usize| pose(&SoldierPose { haul: Some(haul), ..test_pose(WeaponKind::AssaultRifle, 0.0, 0.0) }, &FRAME).arms[k].transform_point3(Vec3::new(0.0, -(FOREARM + PALM), 0.0));
+        for k in [1, 3] {
+            let at = hand(Hauling::Load(1.0), k);
+            assert!(at.z > 0.4 && (at.y - 1.0).abs() < 0.12, "{at}");
+        }
+        assert!(hand(Hauling::Drag, 3).z < -0.2);
+        let legs = hand(Hauling::Shoulder, 3);
+        assert!(legs.z > 0.2 && legs.y > 1.0, "{legs}");
     }
 
     #[test]
