@@ -322,7 +322,7 @@ The shop sells them on its second page, and on PROVING GROUND you start with som
 | Send the closest selected soldier that carries it to plant it (command view) | `,` with the cursor on the place |
 | Send a selected soldier to pick up what is under the cursor (command view) | `H` over it |
 
-In first person, C4 sticks to the wall you look at. A claymore goes off by itself when a hostile passes in front. Legs that give way leave you crawling until a medic, a medkit, bandages or rest mend them. What each surface and drum does is in [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
+In first person, C4 sticks to the wall you look at. A claymore goes off by itself when a hostile passes in front. Legs that give way leave you crawling: `X` or `Space` kneels, `Z` lies down, and you can stand again after some seconds without being hit there, or at once with a medic, a medkit or bandages. What each surface and drum does is in [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 
 ## Menu, shop and cinematics
 | Action | Control |

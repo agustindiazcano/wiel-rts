@@ -713,7 +713,7 @@ impl Game {
                 y -= 0.028;
             }
         };
-        line(self.player.harm.crippled(), [1.0, 0.50, 0.40, 0.95], format_args!("LEGS HIT: CRAWLING   USE A MEDKIT"));
+        line(self.player.harm.crippled(), [1.0, 0.50, 0.40, 0.95], format_args!("LEGS HIT: UP IN {:.0} S   X KNEELS", self.player.harm.until_up().ceil()));
         line(s.burning(), [1.0, 0.55, 0.16, 0.98], format_args!("ON FIRE   GET INTO WATER"));
         line(s.fuel > 0.05, [0.86, 0.70, 0.46, 0.95], format_args!("SOAKED IN FUEL {:.0}%", s.fuel * 100.0));
         line(s.wet > 0.05, [0.50, 0.78, 1.0, 0.95], format_args!("WET {:.0}%", s.wet * 100.0));
