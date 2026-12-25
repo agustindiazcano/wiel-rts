@@ -165,7 +165,6 @@ impl Game {
             self.ordnance.explosion(at, 0.7);
             self.detonate(at, 4.4, 190.0);
         }
-        self.vehicles.guns(dt, &self.zombies, &self.world, &self.allies, &mut self.ally_shots_buf);
 
         self.dozers.clear();
         self.dozers.extend(self.vehicles.list.iter().filter(|v| v.kind == VehicleKind::Earthmover).map(|v| v.xz()));
@@ -186,6 +185,21 @@ impl Game {
             self.zombies.hold = true;
             self.camera.add_shake(0.7, 0.8);
         }
+    }
+
+    /// Turrets of the armored vehicles, on every map.
+    pub(super) fn fire_turrets(&mut self, dt: f32) {
+        self.vehicles.guns(dt, &self.zombies, &self.world, &self.allies, self.player.world_pos(), &mut self.ally_shots_buf);
+        for i in 0..self.vehicles.shells.len() {
+            let (muzzle, hit) = self.vehicles.shells[i];
+            let d = (hit - muzzle).normalize_or(Vec3::Z);
+            self.effects.spawn_muzzle_flash(muzzle, Vec2::new(d.x, d.z).normalize_or(Vec2::Y));
+            self.effects.spawn_tracer(muzzle, hit, true);
+            self.sound.play(Sfx::Boom, muzzle);
+            self.ordnance.explosion(hit, 0.6);
+            self.detonate(hit, 4.2, 260.0);
+        }
+        self.vehicles.shells.clear();
     }
 
     fn fire_volley(&mut self, v: build::Volley) {

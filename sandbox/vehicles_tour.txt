@@ -1,0 +1,77 @@
+# Vehicles in pieces (models/chassis.rs), in the lab and with an empty folder of maps, in both modes:
+# wiel_rts --headless --size 1600x800 --maps sandbox/out/maps --script sandbox/vehicles_tour.txt --exit-after-script
+map lab
+gfx photoreal
+tod day
+hud off
+god on
+tp 40 -10
+editor on
+editor add saloon -6 -12 0.7
+editor add cab -2.6 -12 0.7
+editor add pickup 0.8 -12 0.7
+editor add humvee 4.4 -12 0.7
+editor add cargo_truck 9 -12 0.7
+editor off
+cam pose 1 3.0 -3.5 1 0.6 -13
+frames 10
+screenshot sandbox/out/vehicles_01_street.png
+cam pose -4.4 1.1 -7.6 -5.6 0.6 -11
+frames 5
+screenshot sandbox/out/vehicles_02_wheel.png
+cam pose 6.2 1.3 -7.4 4.6 0.7 -11
+frames 5
+screenshot sandbox/out/vehicles_03_humvee.png
+editor on
+editor add sedan -6 -24 0.7
+editor add taxi -2.6 -24 0.7
+editor add police_car 0.8 -24 0.7
+editor add bus 9 -26 0.7
+editor add ambulance 4.6 -24 0.7
+editor add fire_truck 16 -26 0.7
+editor off
+cam pose -2 2.6 -16 -2 0.5 -25
+frames 10
+screenshot sandbox/out/vehicles_05_sedans.png
+cam pose 13 4.0 -13 9.5 1.0 -26
+frames 5
+screenshot sandbox/out/vehicles_06_big.png
+cam pose -10 2.6 -31 -3 0.5 -24
+frames 5
+screenshot sandbox/out/vehicles_07_back.png
+cam pose 4 4.0 -39 9 1.2 -26
+frames 5
+screenshot sandbox/out/vehicles_08_big_back.png
+editor on
+editor add tank -18 -28 0.6
+editor add tank_wreck -26 -26 0.4
+editor off
+cam pose -14 2.6 -19 -20 1.0 -28
+frames 10
+screenshot sandbox/out/vehicles_09_tank.png
+cam pose -22 3.6 -35 -20 1.2 -27
+frames 5
+screenshot sandbox/out/vehicles_10_tank_back.png
+cam pose -23.5 2.4 -19.5 -26 1.0 -26
+frames 5
+screenshot sandbox/out/vehicles_11_wreck.png
+gfx toaster
+cam pose -20 3.2 -17 -21 1.0 -27
+frames 10
+screenshot sandbox/out/vehicles_12_toaster_tank.png
+cam pose 1 3.0 -3.5 1 0.6 -13
+frames 10
+screenshot sandbox/out/vehicles_04_toaster.png
+# Driving the tank: its turret fires on its own
+gfx photoreal
+tp -16 -22
+cam free
+drive
+frames 5
+soldiers 4 34
+wait 1.2
+cam pose -6 4.0 -24 -20 1.6 -26
+frames 20
+screenshot sandbox/out/vehicles_13_turret.png
+stats
+quit

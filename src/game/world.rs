@@ -3,6 +3,7 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
 use wiel_engine::math::{Aabb, Transform};
+use crate::game::models::chassis::{self, Motion};
 use crate::game::models::{foliage, grass_cover, terrain_height};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::spatial::SpatialGrid;
@@ -1106,8 +1107,19 @@ impl World {
             if self.roof_hidden && (prop.mesh == MeshId::HiveRoof || over) {
                 renderer.submit_static_shadow(prop.mesh, prop.instance, prop.center, prop.radius);
             } else {
-                renderer.submit_static(prop.mesh, prop.instance, prop.center, prop.radius);
+                self.submit_prop(renderer, prop, prop.mesh, prop.instance, true);
             }
+        }
+    }
+
+    /// Draws a prop. Vehicles that stand near are drawn in pieces.
+    fn submit_prop(&self, renderer: &mut Renderer, prop: &StaticProp, mesh: MeshId, instance: InstanceRaw, still: bool) {
+        if chassis::of(mesh).is_some() {
+            chassis::draw(renderer, mesh, &prop.transform.to_matrix(), prop.color, prop.center, prop.radius, Motion::default(), still);
+        } else if still {
+            renderer.submit_static(mesh, instance, prop.center, prop.radius);
+        } else {
+            renderer.submit(mesh, instance, prop.center, prop.radius);
         }
     }
 
@@ -1162,11 +1174,10 @@ impl World {
                 None => prop.instance,
             };
             let detailed = if rich { foliage::detailed(mesh, prop.center.distance_squared(eye)) } else { None };
-            let mesh = detailed.unwrap_or(mesh.into());
-            if self.held == Some(i) {
-                renderer.submit(mesh, instance, prop.center, prop.radius);
-            } else {
-                renderer.submit_static(mesh, instance, prop.center, prop.radius);
+            match detailed {
+                Some(plant) if self.held == Some(i) => renderer.submit(plant, instance, prop.center, prop.radius),
+                Some(plant) => renderer.submit_static(plant, instance, prop.center, prop.radius),
+                None => self.submit_prop(renderer, prop, mesh, instance, self.held != Some(i)),
             }
         }
 

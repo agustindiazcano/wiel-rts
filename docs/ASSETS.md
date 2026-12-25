@@ -5,11 +5,13 @@ Inventory of the 3D models that the game lacks, those that need a second version
 How it was measured: triangles come from `cargo test --profile iter lod_table -- --nocapture`. Shapes were checked on captures of the editor's palette, BIG CITY and TOWN made with `--headless` in PHOTOREAL. No frame times were taken.
 
 ## Done so far
-Phases 0 to 2, on 2026-12-25. The tables below keep the state before them.
+Phases 0 to 2 and most of phase 4, on 2026-12-25. The tables below keep the state before them.
 - **0, base**: `models/catalog.rs` holds the size, budget and builder of each new model, and the pages of the editor come from it. `sandbox/assets_tour.txt` captures them. The starting figures of the benchmarks are missing: they need the real GPU.
 - **1, interiors**: 33 pieces of furniture and goods in `models/furniture.rs`, placed in BIG CITY and TOWN. Still made of boxes: the front desks of the police and the hospital, the bunks of the cells, the operating table, the gun rack and the counter of the burger joint. Fine wood waits for a material in the engine; meanwhile each board has its own plain shade.
 - **2, food**: can, water, bread, apple and bananas in `models/food.rs`, as things on tables and as inventory items, plus the field ration and the bandage. The rest of the food of the list is missing.
 - **Triangles per frame**, PHOTOREAL at 1280x640, before and after: shop of BIG CITY 590,000 and 761,000; flat 631,000 and 670,000; office 582,000 and 686,000; market of TOWN 188,000 and 563,000; hospital 124,000 and 146,000. The market is the first thing to measure on the UHD 620.
+- **4, vehicles**: 17 vehicles are drawn as a body plus wheels that roll and steer (`models/chassis.rs`), in PHOTOREAL and near the camera; TOASTER and the distance keep the model in one piece. New bodies for the sedan, taxi, police car, bus, ambulance and fire engine (`models/fleet.rs`, 3,900 to 8,800 triangles), and a battle tank with its turret and its wreck (`models/tank.rs`, 12,000 and 8,800). The tracks of the tank do not move. Missing: hatchback, SUV, van and the tank of 1944.
+- **Triangles per frame of phase 4**, at 1280x640, before and after, on one view of each map: PHOTOREAL, BIG CITY 476,000 and 531,000, WALL STREET 777,000 and 818,000, BLACKSTORM 251,000 and 268,000. In TOASTER the three are the same as before.
 
 ## Where the game stands
 - `MeshId` has 364 meshes with 1.33 million triangles at full detail. The lists after it (BIG CITY, TOWN and ground tiles) add 230 meshes and 1.59 million, almost all of them ground.

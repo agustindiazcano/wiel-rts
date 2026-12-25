@@ -40,6 +40,15 @@
 - `skip_cinematic` takes more than one step on LV-426: a test that clears the map has to wait for `cinematic_active` to end, or the marines land later.
 - Tests: 314 pass, one fails (`an_ordered_car_makes_its_way_through_the_traffic`, the same as before on that machine) and one is ignored. The tours were seen with a software GPU.
 
+## Vehicles in pieces and battle tank (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
+- Phase 4 of [docs/ASSETS.md](docs/ASSETS.md). `chassis::of(mesh)` gives the body and the axles of a vehicle, and `chassis::draw` draws it: all the places that draw vehicles go through it. A test checks that the pieces take the same room as the whole model.
+- The model in one piece is still the one of TOASTER, of the distance and of the saved maps. The new `MeshId`s go before those of the catalog, which has to stay at the end.
+- `Vehicle::spin` and `Car::motion` hold the turn of the wheels, from the meters run and the radius.
+- `VehicleKind::mount` describes the turret of the APC and of the tank. `Vehicles::guns` now runs on every map (before, only on RED MESA, TERRAFORMATION and HIVE WORLD, so an APC of `MY MAPS` did not fire) and aims at the closest hostile in sight.
+- The tank fires no shell within 7 m of its own side nor at less than 14 m.
+- Checked only with llvmpipe: there are no frame times of a real GPU.
+- Next step: measure it on the UHD 620, and choose between phases 3 and 5.
+
 ## Furniture and food (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
 - Plan and state: [docs/ASSETS.md](docs/ASSETS.md). Phases 0 to 2 are done.
 - A new model is a line in `models/catalog.rs` and a builder: its `MeshId` goes at the end, in the same order and without a number. Tests check size, middle, budget and levels of detail.

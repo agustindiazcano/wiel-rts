@@ -9,6 +9,7 @@ use rand::{Rng, SeedableRng};
 use crate::game::crowd::{dress, empty_handed};
 use crate::game::ids::MeshId;
 use crate::game::models::bigcity::BLOCK;
+use crate::game::models::chassis::{self, Motion};
 use crate::game::models::terrain_height;
 use crate::game::soldier::{submit_passerby, Look, SoldierPose};
 use crate::game::vehicles::streets::{neighbours, point, road_half, width, Node};
@@ -126,6 +127,7 @@ pub struct Car {
     pub pos: Vec2,
     pub yaw: f32,
     braking: bool,
+    motion: Motion,
     /// With its lights and siren on.
     duty: bool,
     /// Who rides it, when it is a motorcycle.
@@ -350,7 +352,7 @@ impl Traffic {
         let rider = dress(&mut self.rng);
         let mut car = Car {
             id: self.count, mesh, scale, tint, body, top, from, to, next, s: 0.0, bend: None, speed: CRUISE * 0.7, shift: 0.0, aside: 0.0,
-            pos: Vec2::ZERO, yaw: 0.0, braking: false, duty, rider, waiting: 0.0, queued: false, idle: 0.0, held: 0.0, hurt: 0.0, slip: Vec2::ZERO,
+            pos: Vec2::ZERO, yaw: 0.0, braking: false, motion: Motion::default(), duty, rider, waiting: 0.0, queued: false, idle: 0.0, held: 0.0, hurt: 0.0, slip: Vec2::ZERO,
         };
         let start = road_half(from, from, to) + 2.0 - body.1.min(-2.0) - 2.0;
         car.s = self.rng.gen_range(start..(car.line() - body.2).max(start + 0.5));
@@ -618,11 +620,16 @@ impl Traffic {
             let d = c.dir();
             went += d * (went.dot(right_of(d)).abs() * 2.5 - went.dot(d)).max(0.0);
         }
+        c.motion.roll = chassis::rolled(c.mesh, c.scale, c.motion.roll, step);
         if went.length_squared() > 1e-6 {
+            let was = c.yaw;
             let yaw = went.x.atan2(went.y);
             let off = (yaw - c.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
             // A long one pivots on its rear axle: the back comes around later
             c.yaw += if c.is_long() { off.sin() * (went.length() / (c.body.2 * 0.6)).min(0.5) } else { off * (1.0 - (-14.0 * dt).exp()) };
+            // The front wheels point where the turn takes the nose
+            let lead = ((c.yaw - was) * (c.body.2 - c.body.1) * 0.6 / went.length()).atan();
+            c.motion.steer += (lead - c.motion.steer) * (1.0 - (-6.0 * dt).exp());
         }
         c.pos = p + c.slip;
         self.cars[i] = c;
@@ -699,7 +706,7 @@ impl Traffic {
         for c in &self.cars {
             let p = c.parked(0);
             let m = Mat4::from_scale_rotation_translation(Vec3::splat(c.scale), glam::Quat::from_rotation_y(c.yaw), p.pos);
-            renderer.submit(c.mesh, InstanceRaw::new(m, c.tint), p.pos + Vec3::Y * 0.8, c.body.2 + 1.0);
+            chassis::draw(renderer, c.mesh, &m, c.tint, p.pos + Vec3::Y * 0.8, c.body.2 + 1.0, c.motion, false);
             if c.is_motorcycle() {
                 let seat = glam::Quat::from_rotation_y(c.yaw) * Vec3::new(0.0, 0.80, -0.14);
                 submit_passerby(renderer, &SoldierPose { ground: p.pos + seat, seated: true, ..empty_handed(c.yaw, 0.0) }, &c.rider);

@@ -56,6 +56,8 @@ const PAGES: [(&str, &[Kit]); 7] = [
         solid("taxi", "TAXI", MeshId::Taxi, CAR, [1.0, 0.70, 0.06, 1.0], CAR_SIZE, true),
         solid("police_car", "POLICE CAR", MeshId::PoliceCar, CAR, WHITE, CAR_SIZE, true),
         solid("bus", "BUS", MeshId::Bus, Vec3::ONE, [0.16, 0.34, 0.75, 1.0], v(3.0, 3.6, 12.5), true),
+        solid("ambulance", "AMBULANCE", MeshId::Ambulance, Vec3::ONE, WHITE, v(2.2, 2.8, 6.2), true),
+        solid("fire_truck", "FIRE ENGINE", MeshId::FireTruck, Vec3::ONE, WHITE, v(2.9, 3.3, 10.5), true),
         solid("truck", "BURNT TRUCK", MeshId::Truck, Vec3::ONE, WHITE, v(2.3, 2.8, 6.0), true),
         solid("tank_wreck", "TANK WRECK", MeshId::TankWreck, Vec3::ONE, [0.85, 0.85, 0.82, 1.0], v(3.6, 2.2, 7.0), true),
     ]),
@@ -71,6 +73,7 @@ const PAGES: [(&str, &[Kit]); 7] = [
     ]),
     ("ARMY", &[
         solid("humvee", "HUMVEE", MeshId::Humvee, STREET, WHITE, v(2.48, 2.2, 5.28), true),
+        solid("tank", "BATTLE TANK", MeshId::Tank, Vec3::ONE, WHITE, v(3.7, 2.4, 7.6), true),
         solid("cargo_truck", "CARGO TRUCK", MeshId::CargoTruck, v(1.05, 1.05, 1.05), WHITE, v(2.62, 3.25, 8.3), true),
         solid("med_container", "MED UNIT", MeshId::MedContainer, Vec3::ONE, WHITE, v(6.1, 2.6, 2.44), true),
         solid("comm_shelter", "COMMS", MeshId::CommShelter, Vec3::ONE, WHITE, v(2.5, 3.0, 5.2), true),

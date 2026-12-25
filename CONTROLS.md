@@ -235,7 +235,7 @@ After looking around, the camera goes back behind the vehicle by itself after 2 
 
 You start with 1500 gold. The engineers (on TERRAFORMATION, the androids) go on their own to build and repair what you marked, and the bulldozers without a driver help them. The gates open for your side. Enemies that find no way through break what is in front of them. You can walk into the bunkers, barracks, armories and infirmaries: the armory gives ammo and grenades, the infirmary heals, and each new barracks adds two workers and three soldiers. The editor does not open on these maps.
 
-On RED MESA and TERRAFORMATION you can also drive the bulldozer, the rover and the APC (`Enter`, like the cars) and fly the helicopters or the dropships (`X`, like on OPEN SEA). The APC's turret fires by itself when there is somebody inside. The big ship that brings the marines stays on the ground and cannot be flown.
+On RED MESA and TERRAFORMATION you can also drive the bulldozer, the rover and the APC (`Enter`, like the cars) and fly the helicopters or the dropships (`X`, like on OPEN SEA). The turret of the APC and of the battle tank (in `MY MAPS` and the editor) fires by itself at the closest enemy in sight when there is somebody inside; the tank also fires a shell every 5 seconds, unless a friend is near the target. The big ship that brings the marines stays on the ground and cannot be flown.
 
 ## Vehicles (OPEN SEA)
 | Action | Control |
