@@ -4,17 +4,17 @@ use crate::game::zombie::ZombieKind;
 
 const DT: f32 = 1.0 / 60.0;
 
-pub(super) fn steps(game: &mut Game, seconds: f32) {
+pub(in crate::game) fn steps(game: &mut Game, seconds: f32) {
     for _ in 0..(seconds / DT).round() as usize {
         game.step(DT, 1280.0, 720.0);
     }
 }
 
-pub(super) fn press(game: &mut Game, key: KeyCode) {
+pub(in crate::game) fn press(game: &mut Game, key: KeyCode) {
     hold(game, key, DT);
 }
 
-pub(super) fn hold(game: &mut Game, key: KeyCode, seconds: f32) {
+pub(in crate::game) fn hold(game: &mut Game, key: KeyCode, seconds: f32) {
     game.input.handle_key(key, true);
     steps(game, seconds);
     game.input.handle_key(key, false);
@@ -22,7 +22,7 @@ pub(super) fn hold(game: &mut Game, key: KeyCode, seconds: f32) {
 }
 
 /// An empty outpost in first person, looking to +Z, with a crate of size `scale` ahead.
-pub(super) fn yard(scale: f32) -> Game {
+pub(in crate::game) fn yard(scale: f32) -> Game {
     let mut game = Game::new(1280.0, 720.0);
     game.zombies.reset();
     (game.zombies.to_spawn, game.zombies.hold) = (0, true);

@@ -54,6 +54,32 @@ impl ZombieManager {
         if self.kind[i] == ZombieKind::Soldier { -1.0 } else { 1.0 }
     }
 
+    /// Whether somebody lying at `at` is in the line of fire, or about to be stepped on.
+    pub fn threatens(&self, at: Vec3, world: &World) -> bool {
+        const CLOSE: f32 = 14.0;
+        const SEEN: f32 = 45.0;
+        let (p, mut looks) = (Vec2::new(at.x, at.z), 8);
+        for i in 0..self.death_timer.len() {
+            let d = self.position(i).distance(p);
+            if self.death_timer[i] >= 0.0 || d > SEEN {
+                continue;
+            }
+            if d < CLOSE {
+                return true;
+            }
+            if looks > 0 {
+                looks -= 1;
+                let (eye, low) = (self.feet(i) + Vec3::Y * 1.5, at + Vec3::Y * 0.4);
+                let to = low - eye;
+                let d = to.length();
+                if world.trace(eye, to / d, d - 0.3).is_none() && world.trace_low(eye, to / d, d - 0.3).is_none() {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// The closest body to `feet` that hands could move.
     pub fn body_near(&self, feet: Vec3, reach: f32) -> Option<(usize, f32)> {
         let p = Vec2::new(feet.x, feet.z);

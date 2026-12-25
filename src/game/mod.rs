@@ -32,6 +32,7 @@ pub mod jets;
 pub mod lab;
 pub mod lighting;
 pub mod loot;
+pub mod medevac;
 pub mod menu;
 pub mod models;
 pub mod munitions;
@@ -161,6 +162,7 @@ pub struct Game {
     pub munitions: Munitions,
     /// What the player has in its hands.
     pub haul: haul::Haul,
+    pub medevac: medevac::Medevac,
     /// Distance the player chose for the third-person camera, and the last one `rein_camera` set.
     zoom: f32,
     /// Point over the vehicle that the camera follows behind it.
@@ -319,6 +321,7 @@ impl Game {
             loot: loot::Loot::default(),
             munitions: Munitions::default(),
             haul: Default::default(),
+            medevac: Default::default(),
             zoom: 22.0,
             chase: Vec3::ZERO,
             looked: f32::MAX,
@@ -1424,6 +1427,7 @@ impl Game {
         if self.player.alive {
             self.player.hp = (self.player.hp + healed).min(self.player.max_hp);
         }
+        self.update_medevac(dt);
         for i in 0..self.allies.strikes.len() {
             let (from, dir) = self.allies.strikes[i];
             self.strike(from, dir, MELEE_REACH, ALLY_MELEE_DAMAGE);
@@ -1470,6 +1474,7 @@ impl Game {
             self.player.add_reward(100, 50);
             self.player.inventory.add_grenades(1, Player::MAX_GRENADES);
             self.player.inventory.resupply(2);
+            self.allies.restock();
         }
         self.storm.on_wave(self.zombies.wave);
         self.storm.update(dt, false, self.player.position, &mut self.camera);
@@ -1763,6 +1768,7 @@ impl Game {
                 self.render_gear_hud(renderer);
                 self.render_loot_hud(renderer);
                 self.render_haul_hud(renderer);
+                self.render_medevac_hud(renderer);
             }
             if !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 self.editor.render_note(renderer);
@@ -2317,7 +2323,8 @@ impl Game {
             let near = |a: &allies::Ally| a.pos.distance_squared(center);
             let list = &mut self.allies.allies;
             let Some(i) = (0..list.len()).filter(|&i| list[i].selected && list[i].is_up() && list[i].seat.is_none() && list[i].climbing.is_none() && list[i].boarding.is_none()).min_by(|&a, &b| near(&list[a]).total_cmp(&near(&list[b]))) else { return };
-            self.player.trade_places(&mut list[i]);
+            self.set_down();
+            self.player.trade_places(&mut self.allies.allies[i]);
         }
         self.allies.split_group();
         self.player_order = None;
@@ -2952,8 +2959,11 @@ impl Game {
             self.order_roof(target, lead);
         } else if ordered && !boarded && (lead || troops) {
             if let Some(g) = self.order_target() {
+                let rescue = troops && self.order_rescue_at(g);
                 let g = self.world.resolve_circle(g, 0.5);
-                self.order_walk(g, lead);
+                if !rescue {
+                    self.order_walk(g, lead);
+                }
                 self.order_marker = Vec3::new(g.x, terrain_height(g.x, g.y), g.y);
                 self.order_marker_timer = 1.0;
             }

@@ -1,18 +1,21 @@
 use glam::{Mat4, Quat, Vec2, Vec3};
 use rand::Rng;
 
+pub mod rescue;
+
+use rescue::{Bed, Carried, Cue, Errand, DOSES, RUSH_SPEED};
 use wiel_engine::camera::TacticalCamera;
 use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::MeshId;
-use crate::game::items::{Item, ItemKind, BURDENED, CARRY};
-use crate::game::soldier::{self, Offhand, Outfit, SoldierPose};
+use crate::game::items::{Item, ItemKind, Pack, BURDENED, CARRY};
+use crate::game::soldier::{self, Hauling, Offhand, Outfit, SoldierPose};
 use crate::game::nav::Nav;
 use crate::game::player::Stance;
 use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::ballistics::Zone;
-use crate::game::squad::{Brain, Goal, Squad};
+use crate::game::squad::{Brain, Goal, Say, Squad};
 use crate::game::world::bigcity::inside::Way;
 use crate::game::world::{Surface, World};
 use crate::game::zombie::ZombieManager;
@@ -32,7 +35,7 @@ const ALLY_CLIMB: f32 = 0.0045;
 const REST_HEAL: f32 = 0.45;
 const REST_HEAL_PER_SEC: f32 = 1.5;
 const REST_AFTER: f32 = 6.0;
-/// Seconds a soldier lies wounded before dying.
+/// Seconds a soldier lies wounded before the heart stops.
 pub const BLEED_OUT: f32 = 28.0;
 const CORPSE_TIME: f32 = 12.0;
 const MEDIC_RANGE: f32 = 32.0;
@@ -94,6 +97,8 @@ pub enum Vital {
     Up,
     /// Wounded on the ground, with the seconds left to live.
     Down(f32),
+    /// The heart stopped, with the seconds left to start it again.
+    Arrest(f32),
     /// Seconds until the body is removed.
     Dead(f32),
 }
@@ -203,6 +208,20 @@ pub struct Ally {
     pub burdened: bool,
     /// What it is doing and why.
     pub brain: Brain,
+    /// Who has it in their hands while it cannot walk.
+    pub carried: Option<Carried>,
+    /// Going for a wounded, or taking them to safety.
+    pub errand: Option<Errand>,
+    /// Part of the treatment under way that is done, and seconds until its defibrillator is ready.
+    care: f32,
+    recharge: f32,
+    /// Seconds of adrenaline left.
+    pub rush: f32,
+    /// Lying out of the line of fire, and seconds that it stays where somebody left it.
+    pub safe: bool,
+    moved: f32,
+    /// Taken aboard a medical vehicle to be looked after.
+    pub stretcher: bool,
     /// How it moved in the last update.
     vel: Vec2,
 }
@@ -215,6 +234,11 @@ pub struct Kit {
     pub role: Option<Role>,
 }
 
+/// Fills up the adrenaline of a medic.
+fn stock_doses(pack: &mut Pack) {
+    while pack.count(ItemKind::Adrenaline) < DOSES && pack.add(Item::new(ItemKind::Adrenaline)) {}
+}
+
 impl Kit {
     fn of(role: Role, weapon: WeaponKind) -> Self {
         let mut inventory = Inventory::with(weapon);
@@ -222,6 +246,11 @@ impl Kit {
             for _ in 0..2 {
                 inventory.pack.add(Item::new(ItemKind::Medkit));
             }
+            // In 1944 there was nothing like it: only two hands.
+            if !weapon.is_1944() {
+                inventory.pack.add(Item::new(ItemKind::Defibrillator));
+            }
+            stock_doses(&mut inventory.pack);
         }
         Self { inventory, role: Some(role) }
     }
@@ -268,7 +297,7 @@ impl Ally {
 
     /// On its feet and free to fight.
     pub fn ready(&self) -> bool {
-        self.is_up() && self.seat.is_none() && self.boarding.is_none() && self.climbing.is_none()
+        self.is_up() && self.seat.is_none() && self.boarding.is_none() && self.climbing.is_none() && self.errand.is_none()
     }
 
     pub fn velocity(&self) -> Vec2 {
@@ -328,6 +357,14 @@ impl Ally {
             kit: Kit::of(role, role.weapon()),
             burdened: false,
             brain: Brain::default(),
+            carried: None,
+            errand: None,
+            care: 0.0,
+            recharge: 0.0,
+            rush: 0.0,
+            safe: false,
+            moved: 0.0,
+            stretcher: false,
             vel: Vec2::ZERO,
         }
     }
@@ -338,6 +375,7 @@ impl Ally {
         // To stay is to stay on this floor; anything else is down on the ground.
         self.order_y = if goal == self.pos { self.lift } else { 0.0 };
         self.run = false;
+        self.errand = None;
         self.brain.leave_cover();
         self.brain.hold = goal == self.pos;
     }
@@ -348,9 +386,9 @@ impl Ally {
         self.order_y = goal.y;
     }
 
-    /// First aid, also for the wounded on the ground. Returns whether it was any use.
+    /// First aid, also for the wounded on the ground whose heart beats. Returns whether it was any use.
     pub fn heal(&mut self, amount: f32) -> bool {
-        if matches!(self.vital, Vital::Dead(_)) || self.hp > self.max_hp - 0.5 {
+        if matches!(self.vital, Vital::Dead(_) | Vital::Arrest(_)) || self.hp > self.max_hp - 0.5 {
             return false;
         }
         self.hp = (self.hp + amount).min(self.max_hp);
@@ -411,6 +449,15 @@ pub struct AllyManager {
     pub strikes: Vec<(Vec3, Vec2)>,
     /// Where somebody began to reload, until it is heard.
     pub reloads: Vec<Vec2>,
+    /// Medical vehicles around, and who was just loaded in one.
+    pub beds: Vec<Bed>,
+    pub loads: Vec<(usize, Bed)>,
+    /// What the medics did in the last update, until it is heard.
+    pub cues: Vec<(Vec3, Cue)>,
+    /// The dead soldier that somebody threw, and its speed.
+    flying: Option<(usize, Vec3)>,
+    /// Seconds until somebody looks for wounded to rescue.
+    look: f32,
     spawn_counter: u32,
     /// The squad wears and carries what it would in 1944, and sees further over the open beach.
     pub of_1944: bool,
@@ -431,6 +478,11 @@ impl AllyManager {
             sep_buf: Vec::with_capacity(16),
             strikes: Vec::with_capacity(32),
             reloads: Vec::with_capacity(64),
+            beds: Vec::with_capacity(32),
+            loads: Vec::with_capacity(8),
+            cues: Vec::with_capacity(16),
+            flying: None,
+            look: 0.0,
             spawn_counter: 0,
             of_1944: false,
             squad: Squad::default(),
@@ -441,6 +493,10 @@ impl AllyManager {
         self.allies.clear();
         self.velocities.clear();
         self.sep_buf.clear();
+        self.beds.clear();
+        self.loads.clear();
+        self.cues.clear();
+        self.flying = None;
         self.squad = Squad::default();
         self.spawn_counter = 0;
     }
@@ -759,7 +815,11 @@ impl AllyManager {
             if i == m || d > range || taken {
                 continue;
             }
+            if a.carried.is_some() || a.seat.is_some() {
+                continue;
+            }
             match a.vital {
+                Vital::Arrest(_) => consider(d * 0.02 - 0.5, Some(i)),
                 Vital::Down(_) => consider(d * 0.02, Some(i)),
                 Vital::Up if health < 0.8 => consider(1.0 + health + d * 0.02, Some(i)),
                 _ => {}
@@ -791,8 +851,7 @@ impl AllyManager {
         let mut i = 0;
         while i < self.allies.len() {
             if matches!(self.allies[i].vital, Vital::Dead(t) if t <= 0.0) {
-                self.allies.swap_remove(i);
-                self.velocities.swap_remove(i);
+                self.forget(i);
             } else {
                 i += 1;
             }
@@ -812,6 +871,7 @@ impl AllyManager {
         self.sep_buf.clear();
         self.sep_buf.resize(len, Vec2::ZERO);
 
+        self.rescues(dt, leader, world, zombies, nav);
         let beach = self.of_1944.then_some(ALLY_BEACH_RANGE);
         self.squad.plan(dt, &mut self.allies, leader, world, zombies, nav, beach);
         // Only so many change magazines at once, if they can wait.
@@ -864,45 +924,39 @@ impl AllyManager {
 
         for i in 0..len {
             let sep = self.sep_buf[i];
-            let patient = if self.allies[i].role == Role::Medic && self.allies[i].is_up() && self.allies[i].seat.is_none() { self.patient(i, leader) } else { None };
+            let patient = if self.allies[i].role == Role::Medic && self.allies[i].is_up() && self.allies[i].seat.is_none() && self.allies[i].errand.is_none() { self.patient(i, leader) } else { None };
             let patient_pos = patient.map(|p| p.map_or(player_pos, |k| self.allies[k].pos));
             let patient_y = patient.map_or(0.0, |p| p.map_or(leader.y, |k| self.allies[k].feet().y));
             let treating = patient_pos.is_some_and(|p| self.allies[i].apart(p, patient_y) < MEDIC_REACH);
+            let mut kneels = false;
             if treating {
-                let amount = MEDIC_HEAL_PER_SEC * dt;
                 match patient {
                     Some(Some(k)) => {
+                        // Out of the list for a moment: the medic and the patient are in the same one.
+                        let (mut pack, mut recharge) = (std::mem::take(&mut self.allies[i].kit.inventory.pack), self.allies[i].recharge);
                         let p = &mut self.allies[k];
-                        p.hp = (p.hp + amount).min(p.max_hp);
-                        p.healing = 0.25;
-                        if matches!(p.vital, Vital::Down(_)) && p.hp >= REVIVE_AT {
-                            p.vital = Vital::Up;
-                            p.unhurt = 0.0;
+                        kneels = !p.is_up();
+                        if let Some(cue) = p.tend(dt, &mut pack, true, &mut recharge) {
+                            self.cues.push((p.feet(), cue));
+                            self.squad.say(Role::Medic, if cue == Cue::Shock { Say::Shock } else { Say::Raised });
                         }
+                        (self.allies[i].kit.inventory.pack, self.allies[i].recharge) = (pack, recharge);
                     }
-                    Some(None) => healed += amount,
+                    Some(None) => healed += MEDIC_HEAL_PER_SEC * dt,
                     None => {}
                 }
                 self.allies[i].healing = 0.25;
             }
+            let errand = self.allies[i].errand.map(|e| (e.to.map_or(self.allies[e.patient].pos, |t| t.at), e.to.map_or(self.allies[e.patient].feet().y, |t| t.bed.map_or(self.allies[i].feet().y, |b| b.y)), e.speed()));
             let ally = &mut self.allies[i];
             ally.healing = (ally.healing - dt).max(0.0);
             ally.unhurt += dt;
             let lying = !ally.is_up();
             ally.fall = if lying { (ally.fall + dt * 2.6).min(1.0) } else { (ally.fall - dt * 1.8).max(0.0) };
-            match &mut ally.vital {
-                Vital::Up => {}
-                Vital::Down(t) => {
-                    // Treatment stops the bleeding.
-                    if ally.healing <= 0.0 {
-                        *t -= dt;
-                    }
-                    if *t <= 0.0 {
-                        ally.vital = Vital::Dead(CORPSE_TIME);
-                    }
-                }
-                Vital::Dead(t) => *t -= dt,
-            }
+            ally.bleed(dt);
+            ally.recharge = (ally.recharge - dt).max(0.0);
+            ally.rush = (ally.rush - dt).max(0.0);
+            ally.moved = (ally.moved - dt).max(0.0);
 
             // Decay timers & apply slow passive regeneration.
             ally.fire_cooldown = (ally.fire_cooldown - dt).max(0.0);
@@ -910,8 +964,8 @@ impl AllyManager {
             ally.melee_cooldown = (ally.melee_cooldown - dt).max(0.0);
             ally.strike = (ally.strike + dt / STRIKE_TIME).min(1.0);
             ally.hit_flash = (ally.hit_flash - dt * 4.5).max(0.0);
-            if lying || ally.seat.is_some() || ally.boarding.is_some() || patient_pos.is_some() || ally.order_pos.is_none() && ally.pos.distance(player_pos) > LEFT_BEHIND && !quiet {
-                ally.stance = Stance::Standing;
+            if lying || ally.seat.is_some() || ally.boarding.is_some() || errand.is_some() || patient_pos.is_some() || ally.order_pos.is_none() && ally.pos.distance(player_pos) > LEFT_BEHIND && !quiet {
+                ally.stance = if kneels { Stance::Crouched } else { Stance::Standing };
             }
             let ease = 1.0 - (-9.0 * dt).exp();
             ally.crouch += ((ally.stance == Stance::Crouched) as u32 as f32 - ally.crouch) * ease;
@@ -932,7 +986,8 @@ impl AllyManager {
                 Stance::Standing => ALLY_CATCHUP_SPEED,
                 Stance::Crouched => ALLY_CROUCH_SPEED,
                 Stance::Prone => ALLY_CRAWL_SPEED,
-            };
+            } * if ally.rush > 0.0 { RUSH_SPEED } else { 1.0 };
+            let top_speed = errand.map_or(top_speed, |e| top_speed.min(e.2));
             if let Some((to, left)) = &mut ally.climbing {
                 *left -= dt;
                 (self.velocities[i], ally.vel) = (Vec2::ZERO, Vec2::ZERO);
@@ -956,8 +1011,8 @@ impl AllyManager {
 
             // Through the buildings of BIG CITY, toward the patient, the order or the player
             let apart = world.city.as_ref().filter(|_| !treating).and_then(|c| {
-                let (goal, rank) = match (patient_pos, ally.order_pos) {
-                    (Some(p), _) => (up(p, patient_y), None),
+                let (goal, rank) = match (errand.map(|e| e.0).or(patient_pos), ally.order_pos) {
+                    (Some(p), _) => (up(p, errand.map_or(patient_y, |e| e.1)), None),
                     (None, Some(p)) => (up(p, ally.order_y), None),
                     (None, None) => {
                         let around = Vec2::from_angle(ally.formation_angle) * 3.0;
@@ -978,6 +1033,8 @@ impl AllyManager {
                         continue;
                     }
                 }
+            } else if let Some((goal, y, speed)) = errand {
+                nav.steer_to(ally.feet(), up(goal, y)) * (goal.distance(ally.pos) * 4.0).clamp(1.2, speed)
             } else if let Some(goal) = patient_pos {
                 if treating { Vec2::ZERO } else { nav.steer_to(ally.feet(), up(goal, patient_y)) * ALLY_CATCHUP_SPEED }
             } else if let Some(at) = ally.brain.go {
@@ -1074,7 +1131,7 @@ impl AllyManager {
             // The squad gave each one a target. A medic at work only defends against what is on top
             // of them, and whoever goes unseen only against what is about to bump into them.
             let range = if treating { 7.0 } else if quiet { 2.6 } else { f32::INFINITY };
-            let target = ally.brain.target.filter(|&t| zombies.position(t).distance(ally.pos) < range);
+            let target = ally.brain.target.filter(|_| errand.is_none()).filter(|&t| zombies.position(t).distance(ally.pos) < range);
             ally.quiet = if target.is_some() { 0.0 } else { ally.quiet + dt };
             if let Some(target) = target {
                 let target_pos = zombies.position(target);
@@ -1178,10 +1235,10 @@ impl AllyManager {
         let flash_col = [1.60, 0.35, 0.25, 1.0];
 
         for (i, ally) in self.allies.iter().enumerate() {
-            if ally.hidden() {
+            if ally.hidden() || ally.carried.is_some_and(|c| c.unseen) {
                 continue;
             }
-            let ground = ally.feet();
+            let ground = Self::ground_of(ally);
             if world.veiled(ground) {
                 continue;
             }
@@ -1224,7 +1281,11 @@ impl AllyManager {
                     crouch: ally.crouch,
                     prone: ally.prone,
                     offhand: (ally.strike < 1.0).then_some((Offhand::Knife, ally.strike)),
-                    haul: None,
+                    haul: match (ally.carried, ally.errand) {
+                        (Some(Carried { slung: Some(_), .. }), _) => Some(Hauling::Slung),
+                        (_, Some(Errand { to: Some(_), slung, .. })) => Some(if slung { Hauling::Shoulder } else { Hauling::Drag }),
+                        _ => None,
+                    },
                     outfit: ally.outfit,
                     tint: lerp_col(squad_tint(ally.outfit), flash_col, ally.hit_flash),
                 },
@@ -1325,7 +1386,7 @@ mod tests {
         let mut squad = AllyManager::new();
         squad.spawn_near(Role::Gunner, Vec2::ZERO, &world);
         assert!(squad.hurt(0, 500.0));
-        for _ in 0..((BLEED_OUT + CORPSE_TIME + 1.0) / 0.05) as usize {
+        for _ in 0..((BLEED_OUT * 3.0 + rescue::ARREST + CORPSE_TIME + 1.0) / 0.05) as usize {
             squad.update(0.05, Leader { pos: Vec2::ZERO, y: 0.0, health: 1.0 }, &world, &zombies, &mut nav, &mut Vec::new());
         }
         assert_eq!(squad.count(), 0);

@@ -11,6 +11,7 @@ use crate::game::ids::{MapId, MeshId};
 use crate::game::items;
 use crate::game::allies::{squad_tint, Ally, Kit, Role, STRIKE_TIME};
 use crate::game::munitions::Round;
+use crate::game::allies::rescue::RUSH_SPEED;
 use crate::game::soldier::{self, Hauling, Offhand, Outfit, SoldierPose};
 use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::world::hull::Owner;
@@ -112,6 +113,8 @@ pub struct Player {
     pub burdened: bool,
     /// Part of its speed left with what it carries in its hands, or drags. Below 1 it cannot run.
     pub load: f32,
+    /// Seconds of adrenaline left.
+    pub rush: f32,
     /// How it holds that.
     pub haul: Option<Hauling>,
     /// The trigger was pulled in the last update without anything left to fire.
@@ -217,6 +220,7 @@ impl Player {
             prone: 0.0,
             burdened: false,
             load: 1.0,
+            rush: 0.0,
             haul: None,
             dry: false,
             offhand: None,
@@ -270,7 +274,7 @@ impl Player {
         self.dash_dir = Vec2::Y;
         self.land();
         (self.burdened, self.dry) = (false, false);
-        (self.load, self.haul) = (1.0, None);
+        (self.load, self.haul, self.rush) = (1.0, None, 0.0);
         self.offhand = None;
         self.offhand_cooldown = 0.0;
         self.alive = true;
@@ -840,7 +844,8 @@ impl Player {
             // The rotary gun weighs, and more while it turns
             let load = if self.inventory.active == WeaponKind::Gatling { 0.84 - 0.30 * self.spin } else { 1.0 };
             let load = if self.burdened { load * items::BURDENED } else { load };
-            let load = load * self.load;
+            self.rush = (self.rush - dt).max(0.0);
+            let load = load * self.load * if self.rush > 0.0 { RUSH_SPEED } else { 1.0 };
             let target_vel = move_input * target_speed * load * (1.0 - 0.45 * self.sights);
             let accel = 1.0 - (if self.airborne { -5.0 } else { -18.0 } * dt).exp();
             self.velocity = self.velocity.lerp(target_vel, accel);

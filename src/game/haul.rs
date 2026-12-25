@@ -11,6 +11,7 @@ use winit::keyboard::KeyCode;
 use wiel_engine::font::{draw_text_centered, measure_width, StackText};
 use wiel_engine::renderer::Renderer;
 
+use crate::game::allies::rescue::{self, Carrier};
 use crate::game::player::Player;
 use crate::game::soldier::Hauling;
 use crate::game::sound::bank::Sfx;
@@ -44,6 +45,8 @@ const NOTE: f32 = 1.8;
 enum Body {
     /// Entry of the list of hostiles.
     Foe(usize),
+    /// Entry of the squad, alive or dead.
+    Friend(usize),
 }
 
 #[derive(Default)]
@@ -106,22 +109,35 @@ impl Game {
 
     /// The body in the hands of the player.
     fn body_held(&self) -> Option<Body> {
-        self.zombies.held.map(|h| Body::Foe(h.index))
+        self.zombies.held.map(|h| Body::Foe(h.index)).or_else(|| self.allies.in_hands().map(Body::Friend))
     }
 
     fn body_at_hand(&self) -> Option<(Body, f32)> {
-        self.zombies.body_near(self.player.world_pos(), STOOP).map(|(i, d)| (Body::Foe(i), d))
+        let feet = self.player.world_pos();
+        let friend = self.allies.fallen_near(feet, STOOP).map(|(i, d)| (Body::Friend(i), d));
+        let foe = self.zombies.body_near(feet, STOOP).map(|(i, d)| (Body::Foe(i), d));
+        // The wounded come before the dead.
+        friend.filter(|f| self.is_wounded(f.0)).or(match (friend, foe) {
+            (Some(a), Some(b)) => Some(if a.1 < b.1 { a } else { b }),
+            (a, b) => a.or(b),
+        })
+    }
+
+    fn is_wounded(&self, b: Body) -> bool {
+        matches!(b, Body::Friend(i) if self.allies.allies[i].wounded())
     }
 
     fn mass_of(&self, b: Body) -> f32 {
         match b {
             Body::Foe(i) => self.zombies.body_mass(i).unwrap_or(f32::INFINITY),
+            Body::Friend(_) => rescue::MASS,
         }
     }
 
     fn body_name(&self, b: Body) -> &'static str {
         match b {
-            Body::Foe(_) => "BODY",
+            Body::Friend(_) if self.is_wounded(b) => "WOUNDED",
+            _ => "BODY",
         }
     }
 
@@ -129,6 +145,7 @@ impl Game {
     pub(super) fn update_haul(&mut self, dt: f32, may_throw: bool) -> bool {
         self.haul.note_left -= dt;
         self.haul.spent &= self.input.left_down;
+        let treating = self.update_first_aid(dt);
         let down = self.haul_key();
         let was = std::mem::replace(&mut self.haul.was_down, down);
         if !self.can_haul() {
@@ -136,7 +153,7 @@ impl Game {
             self.haul.press = None;
         } else {
             self.work_key(dt, down, down && !was);
-            if may_throw && self.input.left_just_pressed && (self.haul.thing.is_some() || self.haul.slung && self.body_held().is_some()) {
+            if may_throw && self.input.left_just_pressed && (self.haul.thing.is_some() || self.haul.slung && self.body_held().is_some_and(|b| !self.is_wounded(b))) {
                 self.throw();
             }
         }
@@ -158,7 +175,7 @@ impl Game {
         if busy && self.input.left_just_pressed && self.player.haul == Some(Hauling::Drag) {
             self.haul.say("ONLY THE PISTOL FIRES WITH ONE HAND");
         }
-        busy || self.haul.spent
+        busy || treating || self.haul.spent
     }
 
     fn work_key(&mut self, dt: f32, down: bool, pressed: bool) {
@@ -171,7 +188,7 @@ impl Game {
             let thing = self.thing_at_hand();
             let feet = self.player.world_pos();
             let closer = |g: &Grip| body.is_none_or(|b| Vec2::new(g.at.x - feet.x, g.at.z - feet.z).length() - 0.8 < b.1);
-            if held.is_none() && thing.as_ref().is_some_and(closer) {
+            if held.is_none() && !body.is_some_and(|b| self.is_wounded(b.0)) && thing.as_ref().is_some_and(closer) {
                 return self.take_thing();
             }
             self.haul.press = (held.is_some() || body.is_some()).then_some(0.0);
@@ -190,7 +207,7 @@ impl Game {
             if t > TAP && !(held.is_some() && self.haul.slung) {
                 self.haul.say("HOLD THE KEY TO CARRY IT");
             } else if held.is_some() {
-                self.set_down();
+                self.hand_over();
             } else {
                 self.take_body(false);
             }
@@ -205,6 +222,7 @@ impl Game {
             return self.haul.say(if sling { "TOO HEAVY TO CARRY" } else { "TOO HEAVY TO DRAG" });
         }
         match b {
+            Body::Friend(i) => self.allies.hold(i, Carrier::Player),
             Body::Foe(index) => self.zombies.held = Some(Held { index, slung: None, unseen: false }),
         }
         self.haul.slung = sling;
@@ -217,6 +235,7 @@ impl Game {
         let Some(b) = self.body_held() else { return };
         let (feet, yaw) = (self.player.world_pos(), self.player.yaw);
         match b {
+            Body::Friend(i) => self.allies.bring(i, feet, yaw, self.haul.slung, self.haul.slung && self.camera.is_fps(), &self.world),
             Body::Foe(_) if self.haul.slung => self.zombies.sling_body(feet, yaw, self.camera.is_fps()),
             Body::Foe(_) => self.zombies.drag_body(feet, &self.world),
         }
@@ -269,11 +288,24 @@ impl Game {
         self.world.release(t);
     }
 
+    /// Loads a wounded in the medical vehicle at hand, or lays them down.
+    fn hand_over(&mut self) {
+        if let (Some(b @ Body::Friend(i)), Some(bed)) = (self.body_held(), self.bed_at_hand()) {
+            if self.is_wounded(b) && self.load_wounded(i, bed) {
+                self.haul.slung = false;
+                self.cheer_load();
+                return;
+            }
+        }
+        self.set_down();
+    }
+
     /// Lets go of a body, which leaves the shoulder at `vel`.
     fn leave_body(&mut self, vel: Vec3) {
         self.haul.slung = false;
         match self.body_held() {
             Some(Body::Foe(_)) => self.zombies.release_body(vel),
+            Some(Body::Friend(i)) => self.allies.release(i, vel),
             None => {}
         }
     }
@@ -349,13 +381,15 @@ impl Game {
 
     /// The body in the air knocks down whoever it meets.
     fn fly_body(&mut self) {
-        let Some((at, vel, mass)) = self.zombies.body_in_flight() else { return };
+        let friend = self.allies.body_in_flight().map(|(at, v)| (at, v, rescue::MASS));
+        let Some((at, vel, mass)) = self.zombies.body_in_flight().or(friend) else { return };
         let (v, p) = (Vec2::new(vel.x, vel.z), Vec2::new(at.x, at.z));
         if v.length() < 2.0 || !self.zombies.find_nearest_alive(p, 3.5).is_some_and(|z| self.zombies.gap(z, p) < 0.8 && self.zombies.level_with(z, at.y)) {
             return;
         }
         self.crush(at, v, 0.8, mass);
         self.zombies.stop_body();
+        self.allies.stop_body();
     }
 
     /// Something of `mass` that goes at `v` hits whoever it meets, as hard as its energy says.
@@ -390,6 +424,12 @@ impl Game {
         let mut text = StackText::<80>::new();
         if let Some(t) = &self.haul.thing {
             let _ = write!(text, "CLICK: THROW THE {}   {key}: SET IT DOWN   {:.0} KG", t.name(), t.mass);
+        } else if let Some(b) = self.body_held().filter(|b| self.is_wounded(*b)) {
+            let _ = match (self.bed_at_hand(), self.haul.slung) {
+                (Some(_), _) => write!(text, "{key}: LOAD THE {} IN THE VEHICLE", self.body_name(b)),
+                (_, true) => write!(text, "{key}: LAY THE WOUNDED DOWN"),
+                _ => write!(text, "{key}: LET GO   HOLD {key}: CARRY"),
+            };
         } else if self.body_held().is_some() {
             let _ = if self.haul.slung { write!(text, "CLICK: THROW THE BODY   {key}: SET IT DOWN") } else { write!(text, "{key}: LET GO   HOLD {key}: CARRY") };
         } else if !self.camera.is_command() {
@@ -398,9 +438,9 @@ impl Game {
             let _ = match (thing, body) {
                 (_, Some(b)) => {
                     let (name, mass) = (self.body_name(b), self.mass_of(b));
-                    if mass > DRAG { write!(text, "{name}: {mass:.0} KG, TOO HEAVY") } else if mass > SLING { write!(text, "{key}: DRAG THE {name}   {mass:.0} KG") } else { write!(text, "{key}: DRAG THE {name}   HOLD: CARRY   {mass:.0} KG") }
+                    if mass > DRAG { write!(text, "{name}: {mass:.0} KG   TOO HEAVY") } else if mass > SLING { write!(text, "{key}: DRAG THE {name}   {mass:.0} KG") } else { write!(text, "{key}: DRAG THE {name}   HOLD: CARRY   {mass:.0} KG") }
                 }
-                (Some(g), _) if g.mass > LIFT => write!(text, "{}: {:.0} KG, TOO HEAVY", g.name, g.mass),
+                (Some(g), _) if g.mass > LIFT => write!(text, "{}: {:.0} KG   TOO HEAVY", g.name, g.mass),
                 (Some(g), _) => write!(text, "{key}: LIFT THE {}   {:.0} KG", g.name, g.mass),
                 _ => Ok(()),
             };
@@ -419,4 +459,4 @@ impl Player {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

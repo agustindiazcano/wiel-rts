@@ -23,6 +23,10 @@ pub enum ItemKind {
     Grenade,
     Bandage,
     Medkit,
+    /// Starts a heart again. It is not used up.
+    Defibrillator,
+    /// Raises a wounded, or gives a while of speed.
+    Adrenaline,
     Ration,
     JerryCan,
 }
@@ -76,9 +80,9 @@ impl ItemKind {
                 GrenadeLauncher => (2, 1),
                 _ => (1, 1),
             },
-            Self::Medkit => (2, 2),
+            Self::Medkit | Self::Defibrillator => (2, 2),
             Self::JerryCan => (2, 3),
-            Self::Grenade | Self::Bandage | Self::Ration => (1, 1),
+            Self::Grenade | Self::Bandage | Self::Ration | Self::Adrenaline => (1, 1),
         }
     }
 
@@ -116,6 +120,8 @@ impl ItemKind {
             Self::Grenade => (0.4, 0.0),
             Self::Bandage => (0.1, 0.0),
             Self::Medkit => (1.5, 0.0),
+            Self::Defibrillator => (3.0, 0.0),
+            Self::Adrenaline => (0.1, 0.0),
             Self::Ration => (0.5, 0.0),
             Self::JerryCan => (4.0, 16.0),
         }
@@ -153,6 +159,8 @@ impl ItemKind {
             },
             Self::Grenade => "HAND GRENADE",
             Self::Bandage => "BANDAGE",
+            Self::Defibrillator => "DEFIBRILLATOR",
+            Self::Adrenaline => "ADRENALINE",
             Self::Medkit => "MEDKIT",
             Self::Ration => "RATION",
             Self::JerryCan => "JERRY CAN",
