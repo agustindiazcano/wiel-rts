@@ -3,8 +3,11 @@
 //!
 //! Every model stands on y = 0, centered, with its front toward +Z.
 
-use glam::Vec3;
-use wiel_engine::types::MeshData;
+use glam::{Mat4, Quat, Vec2, Vec3};
+use wiel_engine::mesh::builder::{hash2, Rgb};
+use wiel_engine::mesh::MeshKind;
+use wiel_engine::renderer::Renderer;
+use wiel_engine::types::{InstanceRaw, MeshData};
 
 use super::furniture as f;
 use crate::game::ids::MeshId;
@@ -85,8 +88,9 @@ pub fn build(id: usize) -> Option<MeshData> {
     find(id).map(|m| (m.build)())
 }
 
-pub fn is_thin(id: usize) -> bool {
-    find(id).is_some_and(|m| m.thin)
+/// Levels of detail of a model. Leaves would be the first thing to go, so plants keep them all.
+pub fn kind(id: usize) -> Option<MeshKind> {
+    find(id).map(|m| if m.mesh == MeshId::PottedPlant { MeshKind::Full } else if m.thin { MeshKind::Thin } else { MeshKind::Static })
 }
 
 /// Goods stand on shelves indoors: their shadow is not seen.
@@ -96,6 +100,84 @@ pub fn casts_shadow(id: usize) -> bool {
 
 const fn kit(m: &Model) -> Kit {
     Kit { name: m.name, label: m.label, mesh: m.mesh, scale: Vec3::ONE, color: [1.0; 4], solid: Some(m.size), stops_bullets: m.size.y > 1.0, bounds: None }
+}
+
+/// Goods are not drawn from behind, where the shelf hides them.
+fn one_sided(mesh: MeshId) -> bool {
+    matches!(mesh, MeshId::GoodsCans | MeshId::GoodsBoxes | MeshId::GoodsBottles)
+}
+
+/// Direction that looks to +Z after some quarter turns: +X after one.
+pub fn quarter_turn(q: u8, v: Vec2) -> Vec2 {
+    match q % 4 {
+        0 => v,
+        1 => Vec2::new(v.y, -v.x),
+        2 => -v,
+        _ => Vec2::new(-v.y, v.x),
+    }
+}
+
+/// A model in its place inside a building.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Placed {
+    pub mesh: MeshId,
+    pub at: Vec3,
+    /// Quarter turns from +Z toward +X.
+    pub quarter: u8,
+    pub tint: Rgb,
+}
+
+impl Placed {
+    pub fn size(&self) -> Vec3 {
+        find(self.mesh as usize).map_or(Vec3::ONE, |m| m.size)
+    }
+
+    /// Box of the model as it is turned.
+    pub fn bounds(&self) -> (Vec3, Vec3) {
+        let s = self.size();
+        let half = if self.quarter % 2 == 1 { Vec3::new(s.z, 0.0, s.x) } else { Vec3::new(s.x, 0.0, s.z) } * 0.5;
+        (self.at - half, self.at + half + Vec3::Y * s.y)
+    }
+
+    /// The same model in a building at `at` with some quarter turns.
+    pub fn moved(&self, at: Vec3, turn: u8) -> Self {
+        let p = quarter_turn(turn, Vec2::new(self.at.x, self.at.z));
+        Self { at: at + Vec3::new(p.x, self.at.y, p.y), quarter: (self.quarter + turn) % 4, ..*self }
+    }
+
+    pub fn submit(&self, renderer: &mut Renderer) {
+        let eye = renderer.camera_pos();
+        if one_sided(self.mesh) && quarter_turn(self.quarter, Vec2::Y).dot(Vec2::new(eye.x - self.at.x, eye.z - self.at.z)) < 0.0 {
+            return;
+        }
+        let size = self.size();
+        let m = Mat4::from_rotation_translation(Quat::from_rotation_y(self.quarter as f32 * std::f32::consts::FRAC_PI_2), self.at);
+        let [r, g, b] = self.tint;
+        renderer.submit_static(self.mesh, InstanceRaw::new(m, [r, g, b, 1.0]), self.at + Vec3::Y * size.y * 0.5, size.length() * 0.5);
+    }
+}
+
+/// What stands on the shelf `at` and `quarter`: one row of goods for each of its boards, some of them
+/// empty. The same `seed` gives the same goods.
+pub fn stock(at: Vec3, quarter: u8, seed: i32, mut put: impl FnMut(Placed)) {
+    const COLORS: [Rgb; 6] = [[0.95, 0.42, 0.34], [1.05, 0.80, 0.36], [0.46, 0.66, 1.0], [0.50, 0.85, 0.44], [1.05, 1.05, 1.0], [1.0, 0.62, 0.38]];
+    for side in 0..2u8 {
+        for (row, y) in f::SHELF_ROWS.into_iter().enumerate() {
+            let r = hash2(seed * 13 + row as i32 * 5, side as i32 + 3);
+            if r > 0.90 {
+                continue;
+            }
+            let mesh = match (r * 30.0) as usize {
+                0..=8 => MeshId::GoodsCans,
+                9..=19 => MeshId::GoodsBoxes,
+                _ => MeshId::GoodsBottles,
+            };
+            let tint = if mesh == MeshId::GoodsBoxes { [1.0; 3] } else { COLORS[(r * 173.0) as usize % COLORS.len()] };
+            let q = (quarter + side * 2) % 4;
+            let out = quarter_turn(q, Vec2::Y * if row == 0 { 0.22 } else { 0.18 });
+            put(Placed { mesh, at: at + Vec3::new(out.x, y, out.y), quarter: q, tint });
+        }
+    }
 }
 
 const PAGE_NAMES: [&str; 6] = [LIVING, BEDROOM, ROOMS, WORK, SHOP, GOODS];
@@ -140,7 +222,7 @@ pub fn page(k: usize) -> (&'static str, &'static [Kit]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiel_engine::mesh::{optimize, MeshKind, MeshTraits};
+    use wiel_engine::mesh::{optimize, MeshTraits};
 
     #[test]
     fn the_list_follows_the_mesh_ids() {
@@ -170,11 +252,44 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
+    #[test]
+    fn a_placed_model_turns_with_its_building() {
+        let sofa = Placed { mesh: MeshId::Sofa, at: Vec3::new(2.0, 1.0, 3.0), quarter: 0, tint: [1.0; 3] };
+        let p = sofa.moved(Vec3::new(10.0, 0.0, 0.0), 1);
+        assert_eq!((p.at, p.quarter), (Vec3::new(13.0, 1.0, -2.0), 1));
+        let turned = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * Vec3::Z;
+        assert!((turned - Vec3::X).length() < 1e-5 && quarter_turn(1, Vec2::Y) == Vec2::X);
+        let (lo, hi) = p.bounds();
+        assert!(((hi - lo) - Vec3::new(0.90, 0.85, 1.6)).length() < 1e-4);
+    }
+
+    /// Goods stay on their shelf and do not run into the board over them.
+    #[test]
+    fn goods_fit_on_the_shelves() {
+        let shelf = Placed { mesh: MeshId::ShopShelf, at: Vec3::ZERO, quarter: 1, tint: [1.0; 3] };
+        let (lo, hi) = shelf.bounds();
+        for seed in 0..40 {
+            let mut n = 0;
+            stock(shelf.at, shelf.quarter, seed, |p| {
+                let (a, b) = p.bounds();
+                assert!(a.cmpge(lo - 0.01).all() && b.cmple(hi + 0.01).all(), "{p:?}");
+                let over = f::SHELF_ROWS.into_iter().find(|y| *y > a.y + 0.1).unwrap_or(hi.y);
+                assert!(b.y < over - 0.01, "{p:?} under {over}");
+                n += 1;
+            });
+            assert!((4..=8).contains(&n));
+        }
+    }
+
     /// Far away nobody pays for a chair.
     #[test]
     fn models_get_cheap_with_distance() {
         for m in &MODELS {
-            let kind = if m.thin { MeshKind::Thin } else { MeshKind::Static };
+            let kind = kind(m.mesh as usize).unwrap();
+            if kind == MeshKind::Full {
+                assert!(m.budget < 1000, "{} is always drawn whole", m.name);
+                continue;
+            }
             let o = optimize((m.build)(), MeshTraits { kind, ..Default::default() });
             let (full, last) = (o.lods[0].range.len() / 3, o.lods[o.lods.len() - 1].range.len() / 3);
             println!("{:14} {:?}", m.name, o.lods.iter().map(|l| l.range.len() / 3).collect::<Vec<_>>());
