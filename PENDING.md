@@ -106,6 +106,8 @@
 - [ ] 🔴 **BIG CITY to the author's taste**: try by hand the route, camera between buildings, command view and light.
 - [ ] 🟡 **BIG CITY, third-person camera**: when running right next to a facade, the cornices and moldings (which stick out of the building's collider) can hide the player.
 - [ ] 🟡 **BIG CITY, content**: waves and missions by area. Today it starts without enemies.
+- [ ] 🔴 **Inventory to the author's taste**: try it by hand, above all how scarce the ammunition feels now that the soldier under control spends magazines.
+- [ ] 🟡 **Inventory, performance**: frame time was not measured in pull request #15. Compare before and after it with the PC idle.
 - [ ] 🔴 **Tactics to the author's taste**: try by hand the difficulty of stealth, the ranges of sight, the damage bonus of the postures and how often the squad moves and talks.
 - [ ] 🟢 **Tactics, second version**: hearing through walls, cover inside the buildings of TOWN, grenades thrown by the squad and alarms because of bodies.
 - [ ] 🟢 **Tactics in `--release`**: the cost was measured with the `iter` profile and other programs running.
