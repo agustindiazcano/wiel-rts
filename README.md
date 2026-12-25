@@ -53,6 +53,7 @@ All rights reserved: the code can be viewed, but not used or distributed without
 Everything in this repository is written in English: in-game text, code, comments, documentation and commits.
 
 - [AGENTS.md](AGENTS.md): what belongs in the game and what in the engine, architecture, sandbox and rules.
+- [docs/ASSETS.md](docs/ASSETS.md): models that are missing and the plan to build them.
 - [docs/TACTICS.md](docs/TACTICS.md): cover, sight and hearing, stealth and the AI of the squad.
 - [docs/ENEMIES.md](docs/ENEMIES.md): how to regulate what the enemies perceive, the stalker and the infection.
 - [tools/models/README.md](tools/models/README.md): model generator. References in [assets/models/REFERENCES.md](assets/models/REFERENCES.md).

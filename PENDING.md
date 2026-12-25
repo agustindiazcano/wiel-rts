@@ -80,10 +80,14 @@
 - [x] **CHIMERA OUTBREAK map** (`map chimera`): landing of colonists and marines, an excavation that wakes up an organism, spores that turn people into hostiles, biomass, five brood sacs and a heart, and four new creatures that walk, fly or swim, plus worms that dig.
 
 ## Pending (Next Iteration)
+- [ ] 🔴 **Missing models** ([docs/ASSETS.md](docs/ASSETS.md)): the author reviews the list, the priorities and the triangle budgets. Then phase 0: catalog of models, pages of the editor and `sandbox/assets_tour.txt`.
+- [ ] 🟡 **For the missing models, in the engine**: levels of detail for plants, fine wood and other materials, and more materials in the glTF importer.
 - [ ] 🔴 **CHIMERA OUTBREAK to the author's taste**: try by hand the difficulty, how fast the infection goes, the dives of the harpies and the reach of the lurkers.
 - [ ] 🟡 **CHIMERA OUTBREAK, measure on a real GPU**: it was only drawn with a software renderer (llvmpipe).
 - [ ] 🔴 **HIVE WORLD to the author's taste**: try by hand the length and speed of the space flight, handling, difficulty of the swarms and the hive.
 - [ ] 🟡 **HIVE WORLD, measure with the PC idle**: `sandbox/bench_hive_world.txt`; the figures in `LASTCONTEXT.md` were taken with other sessions running.
+- [ ] 🟡 **Test that fails in profile `iter`**: `an_ordered_car_makes_its_way_through_the_traffic` counts 6 bumps for the CAR (limit 4) in every local run, also on `main`; in CI (profile `dev`) it passes. The cause was not looked for.
+- [ ] 🟡 **Missing models, limit of cost**: at most 5% of the frame rate per phase, a proposal to validate on the UHD 620.
 - [ ] 🟢 **Unstable test**: `any_selected_soldier_can_be_controlled_and_the_group_goes_along` failed 1 of 80 runs. It was not checked whether it already failed before the dropship.
 - [ ] 🔴 **Publish the engine with the window rooms** (pull request #17 of `wiel-engine`) as v0.1.6 and update `tag` in `Cargo.toml`. Until then the windows are flat.
 - [ ] 🔴 **Buildings of BIG CITY to the author's taste**: try by hand the doors, lifts, third-person camera in the halls and the time that soldiers take to climb.
