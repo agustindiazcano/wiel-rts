@@ -1,6 +1,12 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-24 (ART)
+> **Last updated**: 2026-12-25 (UTC)
+
+## List of missing models and plan (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
+- [docs/ASSETS.md](docs/ASSETS.md): what is missing by category, with sizes, triangle budgets and priorities, and the plan in phases. Only documentation: no model was made and no code changed.
+- The interiors are the weakest area: their furniture and goods are boxes. The proposal starts there.
+- The budgets are proposals. No frame times were measured: the captures came from a software Vulkan device.
+- Next step: the author reviews the list, and then phase 0.
 
 ## Tactics: cover, senses, stealth and squad AI (2026-12-24, branch `feat/cover-stealth`)
 - How it works, with its numbers and limits: [docs/TACTICS.md](docs/TACTICS.md). Code in `cover.rs`, `senses.rs`, `squad.rs` and `tactics.rs`.
