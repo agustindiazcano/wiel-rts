@@ -108,6 +108,11 @@ impl Person {
         self.hp > 0.0
     }
 
+    /// Pick a consistent voice from a stable part of the pedestrian appearance.
+    pub fn voice(&self) -> Option<(Vec2, bool, bool, bool)> {
+        (self.alive() && self.gone <= 0.0).then_some((self.pos, self.look.shirt[0].to_bits().count_ones() % 2 == 0, self.fear > 0.35, false))
+    }
+
     fn target(&self) -> Vec2 {
         self.goal.at(self.off).unwrap_or(self.pos)
     }

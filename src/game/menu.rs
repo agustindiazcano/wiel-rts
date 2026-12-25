@@ -217,6 +217,7 @@ pub struct PauseMenu {
     pub map_id: MapId,
     /// 0..=MAX_VOLUME.
     pub volume: u8,
+    pub music_on: bool,
     pub muted: bool,
     /// The map editor is open.
     pub editing: bool,
@@ -250,6 +251,7 @@ impl PauseMenu {
             time_of_day: TimeOfDay::Day,
             map_id: MapId::EarthOutpost,
             volume: 7,
+            music_on: true,
             muted: std::env::args().any(|a| a == "--mute"),
             editing: false,
             maps: None,
@@ -560,6 +562,8 @@ impl PauseMenu {
             return MenuAction::None;
         }
 
+        if input.is_key_just_pressed(KeyCode::KeyM) { self.music_on = !self.music_on; }
+
         // Keyboard vertical navigation
         if input.is_key_just_pressed(KeyCode::ArrowUp) || input.is_key_just_pressed(KeyCode::KeyW) {
             self.selected = (self.selected + ITEM_COUNT - 1) % ITEM_COUNT;
@@ -814,6 +818,9 @@ impl PauseMenu {
             ),
         };
         let (mode_hint, mode_color) = if self.enemies.is_some() { ("SENSES MATTER IN STEALTH (U) AND TO THE STALKER", [0.64, 0.88, 0.44, 0.96]) } else { (mode_hint, mode_color) };
+        let mode_hint = if self.selected == SOUND_INDEX && !page && self.maps.is_none() {
+            if self.music_on { "MUSIC ON    M TO MUTE MUSIC" } else { "MUSIC OFF    M TO PLAY MUSIC" }
+        } else { mode_hint };
         let (mode_hint, mode_color) = if self.warning.is_empty() { (mode_hint, mode_color) } else { (self.warning, accent_red) };
         draw_text_centered(renderer, mode_hint, 0.5, 0.810, 0.0074, 0.0185, mode_color);
 

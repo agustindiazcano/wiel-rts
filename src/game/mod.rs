@@ -65,6 +65,14 @@ pub mod wits;
 pub mod world;
 pub mod zombie;
 
+fn impact_sfx(material: ImpactMaterial) -> Sfx {
+    match material {
+        ImpactMaterial::Wood => Sfx::HitWood,
+        ImpactMaterial::Metal => Sfx::HitMetal,
+        ImpactMaterial::Wall => Sfx::HitWall,
+    }
+}
+
 use glam::{Mat4, Quat, Vec2, Vec3};
 use winit::keyboard::KeyCode;
 
@@ -103,7 +111,7 @@ use crate::game::sound::bank::Sfx;
 use crate::game::sound::Soundscape;
 use crate::game::vehicles::{Controls, VehicleKind, Vehicles};
 use crate::game::weapons::{Inventory, WeaponKind};
-use crate::game::world::{bigcity, fortress, refinery, town, Surface, World};
+use crate::game::world::{bigcity, fortress, refinery, town, ImpactMaterial, Surface, World};
 
 use crate::game::zombie::{Bite, BulletHit, Prey, ZombieKind, ZombieManager};
 
@@ -819,6 +827,7 @@ impl Game {
     /// Everything back to the start of the battle. `opening`: a cinematic follows, which on OMAHA
     /// BEACH is the beginning of the battle itself.
     fn deploy(&mut self, opening: bool) {
+        self.sound.reset_scene();
         self.world_changed = true;
         self.cabin = None;
         self.player.reset();
@@ -1399,7 +1408,7 @@ impl Game {
         }
 
         if self.player.airborne != was_airborne {
-            self.sound.footfall(self.world.map_id, self.player.world_pos());
+            self.footfall();
         }
 
         // Resolve player shot (Flamethrower cone OR ballistic raycast)
@@ -1515,7 +1524,7 @@ impl Game {
         self.update_outpost(dt);
         self.fire_turrets(dt);
         for i in 0..self.drones.launched.len() {
-            self.sound.play(Sfx::Dash, self.drones.launched[i]);
+            self.sound.play(Sfx::Missile, self.drones.launched[i]);
         }
         for i in 0..self.drones.blasts.len() {
             self.explode(self.drones.blasts[i]);
@@ -2367,7 +2376,7 @@ impl Game {
     /// A bolt of plasma lands: no fireball, and it only hurts what it touches.
     fn burn(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.effects.spawn_plasma(at);
-        self.sound.play(Sfx::HitMetal, at);
+        self.sound.play(impact_sfx(self.world.impact_material(at)), at);
         self.zombies.blast(at, radius, damage, &mut self.flame_hits_buf);
         let mut killed = false;
         for i in 0..self.flame_hits_buf.len() {
@@ -2688,14 +2697,14 @@ impl Game {
         // Low walls take the bullets that come under their top.
         let stop = self.world.trace_low(origin, dir, near).map(|t| (t, Surface::Wall)).or(stop);
         let near = stop.map_or(range, |s| s.0);
-        let stop = self.vehicles.trace(origin, dir, near).map(|t| (t, Surface::Wall)).or(stop);
+        let stop = self.vehicles.trace(origin, dir, near).map(|t| (t, Surface::Metal)).or(stop);
         let near = stop.map_or(range, |s| s.0);
-        let stop = self.world.trace_traffic(origin, dir, near).map(|t| (t, Surface::Wall)).or(stop);
+        let stop = self.world.trace_traffic(origin, dir, near).map(|t| (t, Surface::Metal)).or(stop);
         let reach = stop.map_or(range, |(t, _)| t);
         if let Some(at) = self.lab.shoot(origin, dir, reach, damage) {
             self.effects.spawn_tracer(muzzle, at, false);
             self.effects.spawn_sparks(at, -dir_xz, 5);
-            self.sound.play(Sfx::HitWall, at);
+            self.sound.play(impact_sfx(self.world.impact_material(at)), at);
             return None;
         }
         if let Some(hit) = self.zombies.shoot(origin, dir, reach, damage) {
@@ -2714,7 +2723,11 @@ impl Game {
         match stop {
             Some((_, Surface::Wall)) => {
                 self.effects.spawn_sparks(end, -dir_xz, 7);
-                self.sound.play(Sfx::HitWall, end);
+                self.sound.play(impact_sfx(self.world.impact_material(end)), end);
+            }
+            Some((_, Surface::Metal)) => {
+                self.effects.spawn_sparks(end, -dir_xz, 7);
+                self.sound.play(Sfx::HitMetal, end);
             }
             Some((_, Surface::Ground)) => self.effects.spawn_dirt(end),
             None => {}

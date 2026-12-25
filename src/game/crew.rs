@@ -60,6 +60,15 @@ impl Hand {
         self.hp > 0.0
     }
 
+    /// Identity and fear for nearby dialogue. Androids and construction engineers do not speak civilian lines.
+    pub fn voice(&self) -> Option<(Vec2, bool, bool, bool)> {
+        let Job::Staff(outfit) = self.job else { return None };
+        if !self.alive() { return None; }
+        let female = outfit == Outfit::ScientistF;
+        let scientist = matches!(outfit, Outfit::ScientistM | Outfit::ScientistF);
+        Some((self.pos, female, self.fear > 0.35, scientist))
+    }
+
     fn builds(&self) -> bool {
         !matches!(self.job, Job::Staff(_))
     }
