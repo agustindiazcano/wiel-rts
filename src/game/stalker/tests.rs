@@ -6,6 +6,10 @@ fn hunt() -> Game {
     let mut game = Game::new(1280.0, 720.0);
     game.switch_map(MapId::EarthOutpost);
     game.skip_cinematic();
+    // The squad lands while the cinematic is being skipped.
+    while game.cinematic_active() {
+        game.step(0.02, 1280.0, 720.0);
+    }
     game.zombies.reset();
     (game.zombies.to_spawn, game.zombies.hold) = (0, true);
     game.allies.reset();
@@ -91,15 +95,16 @@ fn it_hunts_by_its_senses_even_outside_stealth() {
         assert!(game.zombies.watch(i).0 < 1.0);
     }
     // Face to face it finds them, and strikes.
-    let mut bitten = false;
+    let (mut bitten, mut closest) = (false, f32::MAX);
     for k in 0..400 {
         if k < 40 {
             game.zombies.face(i, game.player.position);
         }
         step(&mut game);
         bitten |= !game.bites.is_empty();
+        closest = closest.min(game.zombies.position(i).distance(game.player.position));
     }
-    assert!(bitten, "it did not attack");
+    assert!(bitten && closest > 0.5, "bitten: {bitten}, {closest} m");
 }
 
 #[test]

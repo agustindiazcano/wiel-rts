@@ -523,7 +523,7 @@ impl PauseMenu {
                 "SOUND: 90%  (ENTER: OFF)",
                 "SOUND: 100%  (ENTER: OFF)",
             ][self.volume.min(MAX_VOLUME) as usize],
-            THREAT_INDEX => "ENEMIES: SENSES, STALKER, INFECTION",
+            THREAT_INDEX => "ENEMIES: SENSES AND INFECTION",
             MAP_INDEX => "SELECT MAP",
             MADE_INDEX => "MY MAPS: CREATE AND PLAY",
             LABS_INDEX => match self.map_id {

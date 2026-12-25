@@ -1434,7 +1434,12 @@ impl ZombieManager {
                 continue;
             }
 
-            let seek_vel = if aiming {
+            // It stops in front of whoever it strikes, not inside them.
+            let on_it = hunter && target.is_some_and(|k| dist_to_target < radius + prey[k].radius + 0.1);
+            if on_it {
+                (self.vel_x[i], self.vel_z[i]) = (0.0, 0.0);
+            }
+            let seek_vel = if aiming || on_it {
                 Vec2::ZERO
             } else if let Some(at) = shelter {
                 (at - pos).normalize_or_zero() * speed.min(at.distance(pos) * 6.0)

@@ -9,6 +9,10 @@ fn quiet(map: MapId) -> Game {
     let mut game = Game::new(1280.0, 720.0);
     game.switch_map(map);
     game.skip_cinematic();
+    // The squad lands while the cinematic is being skipped.
+    while game.cinematic_active() {
+        game.step(0.02, 1280.0, 720.0);
+    }
     game.zombies.reset();
     (game.zombies.to_spawn, game.zombies.hold) = (0, true);
     game.allies.reset();
@@ -54,7 +58,7 @@ fn the_bite_of_an_infected_leaves_a_load_and_that_of_a_xenomorph_does_not() {
                 break;
             }
         }
-        assert!(game.player.hp < game.player.max_hp, "nobody bit");
+        assert!(game.player.hp < game.player.max_hp, "{map:?}: nobody bit, alive {} at {:?}, player {:?}", game.zombies.alive_count(), (game.zombies.alive_count() > 0).then(|| game.zombies.position(0)), game.player.position);
         assert_eq!(game.player.load > 0.0, sick, "{map:?}");
     }
 }
