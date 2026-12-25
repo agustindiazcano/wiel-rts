@@ -54,6 +54,9 @@ pub fn hostile(map: MapId, kind: ZombieKind, arm: WeaponKind) -> Senses {
         Android | Juggernaut => senses(30.0, 110.0, 0.8, 12.0),
         Sentinel | Walker => senses(42.0, 100.0, 0.8, 12.0),
         Scarab | Mantis | Worm => senses(17.0, 160.0, 0.9, 6.0),
+        Amalgam | Sower => senses(18.0, 130.0, 0.7, 6.0),
+        // The organism feels through everything it has grown.
+        Harpy | Lurker | Sac | Heart => senses(34.0, 360.0, 1.0, 9.0),
         Tyrant | Queen => senses(28.0, 120.0, 0.9, 10.0),
     }
 }

@@ -229,6 +229,73 @@ fn animate_worm(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f
     return ps;
 }
 
+// Harpy: parts 100..=103 (body, wings, tail). The wings bend more toward the tip
+fn animate_harpy(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32) -> Posed {
+    var ps = ps_in;
+    if (part == 101 || part == 102) {
+        let s = side_of(part == 102);
+        let out = clamp((abs(ps_in.p.x) - 0.20) * 0.5, 0.0, 1.0);
+        let beat = sin(phase) * 0.55 + 0.12 + sin(phase - 1.0) * 0.50 * out;
+        ps = about_z(ps, vec3<f32>(s * 0.20, 1.12, 0.12), s * (beat * alive - d * 1.0));
+    } else if (part == 103) {
+        ps = about_y(ps, vec3<f32>(0.0, 1.0, -0.55), sin(time * 2.1 + phase * 0.3) * 0.20 * alive);
+        ps = turn(ps, vec3<f32>(0.0, 1.0, -0.55), sin(phase - 1.4) * 0.14 * alive);
+    }
+    ps.p.y = ps.p.y - sin(phase) * 0.11 * alive;
+    if (d > 0.001) {
+        ps = about_z(ps, vec3<f32>(0.0, 0.9, 0.0), d * 2.6);
+        ps.p.y = ps.p.y - 0.45 * d;
+    }
+    return ps;
+}
+
+// Lurker: parts 104..=110 (body, jaw, four legs in a trot, tail)
+fn animate_lurker(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32) -> Posed {
+    var ps = ps_in;
+    if (part >= 106 && part <= 109) {
+        let k = part - 106;
+        let s = side_of(k % 2 == 1);
+        let front = k < 2;
+        let ph = phase + select(0.0, PI, (k == 0) || (k == 3));
+        let hip = vec3<f32>(s * 0.34, 0.46, select(-0.55, 0.62, front));
+        ps = about_y(ps, hip, -s * sin(ph) * 0.46 * alive);
+        ps = about_z(ps, hip, s * max(0.0, cos(ph)) * 0.32 * alive);
+    } else if (part == 105) {
+        ps = turn(ps, vec3<f32>(0.0, 0.48, 0.80), (0.14 + 0.14 * sin(time * 3.2 + phase)) * alive + 0.3 * d);
+    } else if (part == 110) {
+        let t = clamp((-0.78 - ps_in.p.z) / 1.8, 0.0, 1.0);
+        ps.p.x = ps.p.x + sin(phase * 0.9 + time * 1.2 - t * 2.6) * 0.62 * t * alive;
+    }
+    ps = about_y(ps, vec3<f32>(0.0, 0.0, 0.0), sin(phase) * 0.07 * alive);
+    if (d > 0.001) {
+        ps = about_z(ps, vec3<f32>(0.0, 0.40, 0.0), d * 2.8);
+    }
+    return ps;
+}
+
+// Brood sac and heart: 112 beats, 113 holds to the ground, 114 are tentacles
+fn animate_growth(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32) -> Posed {
+    var ps = ps_in;
+    if (part == 112) {
+        let beat = pow(max(sin(time * 2.6 + phase - ps_in.p.y * 0.5), 0.0), 3.0);
+        let grow = 1.0 + (0.055 * beat + 0.012 * sin(time * 1.1 + ps_in.p.x * 2.0)) * alive;
+        ps.p.x = ps.p.x * grow;
+        ps.p.z = ps.p.z * grow;
+        ps.p.y = ps.p.y * (1.0 + 0.02 * beat * alive);
+    } else if (part == 114) {
+        let t = clamp(ps_in.p.y / 3.2, 0.0, 2.2);
+        let turn_at = atan2(ps_in.p.z, ps_in.p.x) * 3.0;
+        ps.p.x = ps.p.x + sin(time * 1.5 + turn_at - t * 1.6) * 0.26 * t * t * alive;
+        ps.p.z = ps.p.z + cos(time * 1.2 + turn_at * 1.7 - t * 1.4) * 0.26 * t * t * alive;
+    }
+    if (d > 0.001) {
+        ps.p.y = ps.p.y * (1.0 - 0.82 * d);
+        ps.p.x = ps.p.x * (1.0 + 0.22 * d);
+        ps.p.z = ps.p.z * (1.0 + 0.22 * d);
+    }
+    return ps;
+}
+
 fn animate_beast(part: i32, pos: vec3<f32>, nrm: vec3<f32>, anim: vec3<f32>, time: f32) -> Posed {
     let phase = anim.y;
     let d = anim.z;
@@ -242,6 +309,12 @@ fn animate_beast(part: i32, pos: vec3<f32>, nrm: vec3<f32>, anim: vec3<f32>, tim
         return animate_humanoid(part, ps, phase, d, alive, time);
     } else if (part < 64) {
         return animate_sentinel(part, ps, phase, d, alive, time);
+    } else if (part >= 112) {
+        return animate_growth(part, ps, phase, d, alive, time);
+    } else if (part >= 104) {
+        return animate_lurker(part, ps, phase, d, alive, time);
+    } else if (part >= 100) {
+        return animate_harpy(part, ps, phase, d, alive, time);
     } else if (part >= 96) {
         return animate_worm(part, ps, phase, d, alive, time);
     } else if (part >= 80) {

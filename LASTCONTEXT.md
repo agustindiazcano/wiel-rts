@@ -8,6 +8,18 @@
 - The budgets are proposals. No frame times were measured: the captures came from a software Vulkan device.
 - Next step: the author reviews the list, and then phase 0.
 
+## CHIMERA OUTBREAK (2026-12-25, branch `claude/determined-einstein-4cpkjb`)
+- `map chimera`: `MapId::Chimera` is 19 (the maps of the menu have no gaps, so `Custom` moved to 20), its ground profile 17 and its meshes 364 to 372.
+- Course of a game: landing (26 s, `chimera/landing.rs`), calm until somebody gets within 20 m of the heart, 4 s of tremors, then waves plus what the sacs brew, until the sacs and the heart are dead. All the numbers are constants at the top of `chimera.rs`.
+- Infection is a `dose` from 0 to 1 in the player, `Ally` and `Civilian`. A negative one marks a body already taken.
+- Biomass comes from people, from dead creatures (five times more over the living tissue) and slowly from the roots of the sacs. Every 4 units it grows two patches and sends out a worm or an amalgam.
+- The new creatures reuse the rigs of the humanoid and the squid, or have new ranges of parts in `anim_beast.wgsl` (100 to 114).
+- `Civilians` now takes its shelters, places of work and ship as data. LV-2 behaves as before.
+- Fixed on the way: `damage_in_cone` did not discount the residents of a nest that burned to death, so a wave could wait for them.
+- In a simulated game of 240 s without drawing, with the player immortal at the colony, the step took 0.05 to 0.08 ms on the container and got to wave 7. Drawing was only checked with llvmpipe: there are no real GPU figures.
+- `an_ordered_car_makes_its_way_through_the_traffic` failed before this branch too, in a full run of the tests.
+- Next step: the author tries it by hand.
+
 ## Tactics: cover, senses, stealth and squad AI (2026-12-24, branch `feat/cover-stealth`)
 - How it works, with its numbers and limits: [docs/TACTICS.md](docs/TACTICS.md). Code in `cover.rs`, `senses.rs`, `squad.rs` and `tactics.rs`.
 - Stealth is a mode (`U`). Outside it the hostiles know where everybody is, as before, so the waves keep their difficulty; but the squad now shoots from farther and enemy riflemen take cover.

@@ -56,6 +56,7 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
         MapId::Desert => "desert.txt",
         MapId::Terraformation => "terraformation.txt",
         MapId::HiveWorld => "hiveworld.txt",
+        MapId::Chimera => "chimera.txt",
         MapId::Custom => "custom.txt",
     })
 }
@@ -213,7 +214,7 @@ mod tests {
     use crate::game::editor::Editor;
     use crate::game::models::{set_ground_profile, GroundProfile};
 
-    const MAPS: [(MapId, GroundProfile); 14] = [
+    const MAPS: [(MapId, GroundProfile); 15] = [
         (MapId::EarthOutpost, GroundProfile::Rolling),
         (MapId::AlienHive, GroundProfile::Rolling),
         (MapId::NeonCity, GroundProfile::City),
@@ -228,6 +229,7 @@ mod tests {
         (MapId::WaterLab, GroundProfile::WaterLab),
         (MapId::WallStreet, GroundProfile::WallStreet),
         (MapId::Town, GroundProfile::Town),
+        (MapId::Chimera, GroundProfile::Chimera),
     ];
 
     fn same(a: &World, b: &World) {
