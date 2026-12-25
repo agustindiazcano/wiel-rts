@@ -36,6 +36,7 @@ pub mod lighting;
 pub mod loot;
 pub mod medevac;
 pub mod menu;
+pub mod textures;
 pub mod models;
 pub mod munitions;
 pub mod nav;
@@ -193,6 +194,8 @@ pub struct Game {
     world_changed: bool,
     /// Whether the last frame drew the plants of PHOTOREAL: their cached shadows change with them.
     drawn_rich: bool,
+    /// Whether the optional HD texture pack is currently uploaded to the GPU.
+    drawn_hd_textures: bool,
     ally_shots_buf: Vec<AllyShot>,
     flame_hits_buf: Vec<BulletHit>,
     prey: Vec<Prey>,
@@ -348,6 +351,7 @@ impl Game {
             muzzle_light_timer: 0.0,
             world_changed: false,
             drawn_rich: false,
+            drawn_hd_textures: false,
             last_wave,
             ally_shots_buf: Vec::with_capacity(16),
             flame_hits_buf: Vec::with_capacity(32),
@@ -1724,6 +1728,10 @@ impl Game {
         self.refresh_ground(renderer);
         let rich = self.menu.graphics_mode == GraphicsMode::Photoreal && !self.world.plain_plants;
         self.world_changed |= std::mem::replace(&mut self.drawn_rich, rich) != rich;
+        if self.drawn_hd_textures != self.menu.hd_textures {
+            self.drawn_hd_textures = self.menu.hd_textures;
+            renderer.set_texture_pack(self.drawn_hd_textures.then(textures::hd_pack));
+        }
         if std::mem::take(&mut self.world_changed) | std::mem::take(&mut self.editor.redraw) {
             renderer.invalidate_static_shadows();
         }

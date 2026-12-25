@@ -3,6 +3,7 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
 ## Completed
+- [x] **Optional HD Texture Pack (OFF by default)** (`textures.rs`, `tools/textures/`, `assets/textures/hd_pack.wtx`, `docs/TEXTURES.md`): 18 CC0 PBR material layers (512x512 BC3-packed `WTX1`), toggleable live via `Esc` → `TEXTURES: DEFAULT (PROCEDURAL)` / `HD PACK (CC0)`, sandbox `textures default|hd`, and `--hd-textures`. Uses `wiel_engine` `v0.1.7` (`Renderer::set_texture_pack`).
 - [x] **Lifting and rescue** (`haul.rs`, `medevac.rs`, `allies/rescue.rs`, `world/loose.rs`, `zombie/bodies.rs`): crates, drums and bodies lifted and thrown by weight, wounded dragged or carried by the player and the squad, medical vehicles, defibrillator and adrenaline.
 - [x] **Tactics** (`cover.rs`, `senses.rs`, `squad.rs`, `tactics.rs`): cover from the objects of the map, sight and hearing by unit and weapon, stealth (`U`), squad AI with turns to move and radio, and postures that raise precision and damage. See [docs/TACTICS.md](docs/TACTICS.md).
 - [x] **Enemies** (`senses.rs`, `stalker.rs`, `infection.rs`): senses regulated from the menu, corner of the eye, sneak attacks, a stalker with a director and an infection by bites. See [docs/ENEMIES.md](docs/ENEMIES.md).
@@ -84,6 +85,7 @@
 - [x] **Food**: five kinds that recover stamina and some health, on the tables and tills of TOWN, in supplies and on the infected.
 
 ## Pending (Next Iteration)
+- [ ] 🟡 **Nano Banana Pro overrides for alien/military layers** (`MAT_RESIN`, `MAT_CHITIN`, `MAT_CAMO`, `MAT_SKIN`, `MAT_MOLDED`): `gemini-nano-banana-3` returned HTTP 503 capacity errors; drop PNGs into `tools/textures/raw/banana/` and re-run `pack_textures.py` when available.
 - [ ] 🔴 **Missing models** ([docs/ASSETS.md](docs/ASSETS.md)): phases 0 to 2 and 4 are done (catalog, interiors, food, vehicles). Next: phase 3, temperate nature, which needs levels of detail for plants in the engine, or phase 5, weapons, which does not.
 - [ ] 🔴 **Tanks to the author's taste**: try by hand their speed, the time between shells (5 s the battle tank, 4 s the one of 1944) and their damage (260 in 4.2 m and 170 in 3.4 m). They are in `MY MAPS` and in the editor; no map has one yet. The one of 1944 would fit OMAHA BEACH.
 - [ ] 🟡 **Vehicles in pieces, measure on the UHD 620**: `sandbox/bench_wallstreet.txt` and `sandbox/bench_bigcity.txt` in PHOTOREAL. If it costs too much, lower `chassis::reach`. Measure BIG CITY in TOASTER too: the new cars add up to 9 draw calls there.

@@ -2,6 +2,12 @@
 
 > **Last updated**: 2026-12-25
 
+## Optional HD Texture Pack (2026-12-25, branch `feat/optional-textures`, worktree `../wiel-rts-textures`)
+- **Analysis & Inventory**: [docs/TEXTURES.md](docs/TEXTURES.md) documents the 3-phase texture inventory across maps, vehicles, buildings, weapons, interiors, and creatures, plus the Poly Haven CC0 + Nano Banana Pro hybrid pipeline.
+- **Engine (`wiel-engine` `v0.1.7`, PR #35)**: added dependency-free `WTX1` `TexturePack` (DXT5/BC3 4x4 block decoder in pure Rust), `ProceduralTextures::apply_pack`, and `Renderer::set_texture_pack(Option<&TexturePack>)`. Reuses the existing `512x512` `D2Array` (`mat_albedo_rough` + `mat_normal_height`) with zero extra draw calls, shader instructions, or VRAM.
+- **Game (`src/game/textures.rs`, `menu.rs`, `console.rs`, `mod.rs`)**: embedded `assets/textures/hd_pack.wtx` (~9.0 MB, 18 CC0 PBR layers from Poly Haven; `tools/textures/raw/banana/` supported as Nano Banana Pro overrides once HTTP 503 clears). **OFF by default** (`TEXTURES: DEFAULT (PROCEDURAL)`): zero decode cost, RAM, or VRAM until enabled live via `Esc` menu, `textures default|hd`, or `--hd-textures`.
+- **Verified**: built and played interactively on Intel UHD Graphics 620 (Vulkan), and passed engine + game texture unit tests (`bc3_decode_roundtrips_solid_block`, `embedded_hd_pack_is_valid`).
+
 ## Review of controls and tactics (2026-12-25, branch `claude/kind-dijkstra-vaphur`)
 - Orders to cover keep the posture of the player (`squad::man_cover`), `R` does not reload while building (`Player::building`), and `Q`/`E` turn the command view while driving.
 - `Brain::hold` only lasts while there is an order. Before, `H` and then `G` left the squad without cover.
