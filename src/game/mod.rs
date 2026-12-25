@@ -4043,6 +4043,8 @@ mod mission_tests {
         game.skip_cinematic();
         game.zombies.reset();
         game.zombies.to_spawn = 0;
+        // Without waves: whoever fights does not only follow.
+        game.zombies.hold = true;
         game.allies.reset();
         for _ in 0..6 {
             game.allies.spawn_near(allies::Role::Gunner, game.player.position, &game.world);
@@ -4090,9 +4092,8 @@ mod mission_tests {
         for (k, a) in game.allies.allies.iter().enumerate() {
             let moved = a.pos.distance(still[k]);
             // The player looks where that soldier was looking, and may walk into a wall: then they stay close.
-            // Whoever aims at somebody on the way only walks.
             let near = a.pos.distance(game.player.position);
-            assert!(if follows[k] { moved > 3.0 || near < 6.5 } else { moved < 2.0 }, "soldier {k} moved {moved} and is {near} m from the player");
+            assert!(if follows[k] { moved > 4.0 || near < 6.5 } else { moved < 2.0 }, "soldier {k} moved {moved} and is {near} m from the player");
         }
 
         // And back to the officer, with what it carried.
@@ -4102,6 +4103,33 @@ mod mission_tests {
         assert!(game.player.role.is_none() && game.player.outfit == soldier::Outfit::Officer);
         assert_eq!(game.player.inventory.active, weapons::WeaponKind::Pistol);
         assert_eq!(game.allies.allies.len(), 6);
+    }
+
+    #[test]
+    fn who_follows_the_player_does_not_stay_behind_to_aim() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::EarthOutpost);
+        game.skip_cinematic();
+        game.zombies.reset();
+        game.zombies.to_spawn = 0;
+        game.zombies.hold = true;
+        game.allies.reset();
+        for _ in 0..3 {
+            game.allies.spawn_near(allies::Role::Gunner, game.player.position, &game.world);
+        }
+        let start = game.player.position;
+        for k in 0..4 {
+            game.zombies.add(start + Vec2::new(k as f32 * 3.0 - 4.5, 12.0), start, zombie::ZombieKind::Runner);
+        }
+        // The player backs away from somebody in sight, faster than a walk.
+        let mut most = 0.0f32;
+        for k in 0..360 {
+            game.player.position = start - Vec2::Y * (k as f32 * 0.016 * gait::RUN);
+            game.zombies.toughen();
+            game.step(0.016, 1280.0, 720.0);
+            most = most.max(game.allies.allies.iter().map(|a| a.pos.distance(game.player.position)).fold(0.0, f32::max));
+        }
+        assert!(most < 10.5, "somebody was {most} m behind");
     }
 
     #[test]
