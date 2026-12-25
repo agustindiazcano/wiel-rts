@@ -6,6 +6,9 @@ In [CPU Assist builds](docs/CPU_ASSIST.md), use `Esc` → `CPU ASSIST` and the l
 arrow to choose OFF (default), AUTO or ON. This applies to every map and both labs
 in either graphics mode. AUTO periodically compares frame times with and without CPU culling.
 
+## Audio
+In the main pause menu, press `M` to toggle the music. Select `SOUND` and use the left and right arrows to change master volume, or press `Enter` to mute or restore all sound.
+
 ## On foot
 | Action | Control |
 |---|---|

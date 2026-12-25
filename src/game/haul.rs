@@ -349,7 +349,7 @@ impl Game {
             dt,
             |k| {
                 if k.speed > 1.6 {
-                    sound.play(if k.wood { Sfx::HitWall } else { Sfx::HitMetal }, k.at);
+                    sound.play(if k.wood { Sfx::HitWood } else { Sfx::HitMetal }, k.at);
                 }
             },
             |lo, hi| {

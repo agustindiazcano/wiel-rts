@@ -2,6 +2,15 @@
 
 > **Last updated**: 2026-12-25
 
+## Soundscape and music (2026-12-25)
+- The 141 embedded Sound samples use mono PCM16 little-endian at 24 kHz (20,860,488 bytes). The startup thread converts them to the mixer rate. The bank also synthesizes or layers effects, including pitch changes for wood in game.
+- The score crossfades between exploration, combat and horror within the existing eight-loop limit. Music follows master volume. Press `M` in the main pause menu to toggle it. The sandbox accepts `music 0-100`.
+- Nearby civilians and scientists have 64 English lines across four voices, split between casual conversation and panic. The station has 14 spoken announcements and six separate alarm sounds. Some lines are available for scripted playback only.
+- `dumpsounds DIR` exports the bank. Try `cue system01`, `cue facility02`, `cue woman06`, `cue RotorCrash` or `cue JetCrash`. There is no aircraft destruction event yet. Takeoffs and missile launches have gameplay triggers. Short positional layers can be displaced by louder effects.
+- Use `soundcheck` in a windowed run to measure mixing load. Headless export tests do not open the audio device.
+- On main, 19 squad calls follow the HUD automatically. Seven more are available as `cue RadioFallingBack`, `RadioFragOut`, `RadioGrenade`, `RadioStacking`, `RadioStacked`, `RadioBreaching` and `RadioRoomClear`.
+- Validation on `3835774` passed all 12 audio tests and the full suite (390 passed, one ignored). The headless Intel UHD 620 run exported 189 WAVs. All decoded successfully.
+
 ## Weapons and the tank of OMAHA BEACH (2026-12-25, branch `claude/sharp-fermi-78s8dc`)
 - Phase 5 of [docs/ASSETS.md](docs/ASSETS.md), without the attachments. `models/firearms.rs` has the pistol, SMG, rifle and M249 for PHOTOREAL; `weapons::Detail` picks the model. TOASTER draws the previous ones. A test compares both: muzzle, support hand and outline.
 - Each magazine on the ground has its model (`WeaponKind::mag_mesh`), the same in both modes.

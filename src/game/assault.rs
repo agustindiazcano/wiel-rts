@@ -179,6 +179,8 @@ pub struct Assault {
     lens: Option<(f32, f32)>,
     /// Sounds of the last update.
     pub noises: Vec<(Sfx, Vec3)>,
+    /// Aircraft lift-offs since the last sound update. `true` marks a rotorcraft.
+    pub takeoffs: Vec<(bool, Vec3)>,
 }
 
 fn on_ground(p: Vec2) -> Vec3 {
@@ -595,7 +597,7 @@ fn cast() -> Vec<Actor> {
 
 impl Assault {
     pub fn new() -> Self {
-        Self { active: false, landed: false, t: 0.0, cast: Vec::new(), tanks: [Tank::default(); 2], lens: None, noises: Vec::with_capacity(32) }
+        Self { active: false, landed: false, t: 0.0, cast: Vec::new(), tanks: [Tank::default(); 2], lens: None, noises: Vec::with_capacity(32), takeoffs: Vec::with_capacity(4) }
     }
 
     pub fn start(&mut self) {
@@ -648,6 +650,18 @@ impl Assault {
         jets.chain(rotors).chain(crafts).chain(drops).min_by(|a, b| a.0.distance_squared(ear).total_cmp(&b.0.distance_squared(ear)))
     }
 
+    /// Closest helicopter and fighter positions in the ongoing assault sequence.
+    pub fn aircraft(&self, ear: Vec3) -> [Option<Vec3>; 2] {
+        if !self.landed || self.t >= GONE {
+            return [None, None];
+        }
+        let t = self.t;
+        [
+            (0..3).filter_map(|k| osprey(t, k)).map(|o| o.0).chain((0..DROP_LANES.len()).filter(|_| self.active).filter_map(|k| dropper(t, k)).map(|d| d.0)).min_by(|a, b| a.distance_squared(ear).total_cmp(&b.distance_squared(ear))),
+            (0..3).filter_map(|k| jet(t, k)).filter(|j| j.thrust > 0.1).map(|j| j.pos).min_by(|a, b| a.distance_squared(ear).total_cmp(&b.distance_squared(ear))),
+        ]
+    }
+
     /// Runs the sequence, and what is left of it afterwards.
     pub fn update(&mut self, dt: f32, skip: bool, camera: &mut TacticalCamera, effects: &mut Effects, ord: &mut Ordnance, flak: &mut Flak) -> CinematicEvent {
         self.noises.clear();
@@ -665,10 +679,23 @@ impl Assault {
         }
         let t = self.t;
         self.wind(before, effects, ord);
+        if !skip && before < LIFT_OFF && t >= LIFT_OFF {
+            if let Some((pos, _, _)) = osprey(t, 0) {
+                self.takeoffs.push((true, pos));
+            }
+        }
         if !self.active {
             return CinematicEvent::None;
         }
         if !skip {
+            for k in 0..3 {
+                let launch = LAUNCH[1].t + LAUNCH_GAP * k as f32;
+                if before < launch && t >= launch {
+                    if let Some(j) = jet(t, k) {
+                        self.takeoffs.push((false, j.pos));
+                    }
+                }
+            }
             // The truck fires in its own shot.
             if before < SHOTS[6] - 0.5 && t >= SHOTS[6] - 0.5 {
                 flak.salvo(8);

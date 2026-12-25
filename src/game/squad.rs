@@ -154,7 +154,7 @@ pub enum Say {
 }
 
 impl Say {
-    const COUNT: usize = 19;
+    pub(super) const COUNT: usize = 19;
 
     /// The font of the HUD has no apostrophe.
     pub fn text(self) -> &'static str {
@@ -206,6 +206,7 @@ pub struct Squad {
     pub calls: [Option<Call>; 4],
     /// Messages of this update, until they are heard.
     pub fresh: u32,
+    pub sequence: u32,
     rest: [f32; Say::COUNT],
     /// Seconds since somebody last had a target.
     pub calm: f32,
@@ -231,7 +232,7 @@ pub struct Squad {
 impl Default for Squad {
     fn default() -> Self {
         Self {
-            calls: [None; 4], fresh: 0, rest: [0.0; Say::COUNT], calm: 60.0, threat: None, armed: false, chased: None, chase_look: 0.0,
+            calls: [None; 4], fresh: 0, sequence: 0, rest: [0.0; Say::COUNT], calm: 60.0, threat: None, armed: false, chased: None, chase_look: 0.0,
             advance: 6.0, searches: 0, starved: false, leader_was: Vec2::ZERO, pace: 0.0, stealth: false, found: false, taken: [Vec2::INFINITY; 32],
         }
     }
@@ -251,6 +252,7 @@ impl Squad {
         self.calls.rotate_right(1);
         self.calls[0] = Some(Call { who, say, age: 0.0 });
         self.fresh += 1;
+        self.sequence = self.sequence.wrapping_add(1);
         true
     }
 

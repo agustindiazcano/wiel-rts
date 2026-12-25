@@ -72,8 +72,10 @@ commands (one per line, '#' comments):
   god on|off                   ignore player damage
   hud on|off                   show or hide the HUD (clean captures)
   volume 0-100                 sound level (0 = mute)
+  music 0-100                  music volume, independent of the master level
+  cue NAME                     audition an effect or clip by its exported name
   soundcheck                   output level and mixing cost since the last call
-  dumpsounds DIR               write every synthesized sound as WAV
+  dumpsounds DIR               export effects, radio and ambience as WAV
   freeze on|off                pause simulation (rendering continues)
   timescale F                  simulation speed multiplier
   fixeddt SECONDS|off          fixed simulation step (deterministic runs)
@@ -588,6 +590,12 @@ impl DebugConsole {
                 game.menu.volume = (v / 10.0).round() as u8;
                 game.menu.muted = v <= 0.0;
             }
+            "music" => game.sound.music = num(1).unwrap_or(32.0).clamp(0.0, 100.0) / 100.0,
+            "cue" => {
+                if !game.sound.cue(parts.get(1).copied().unwrap_or("")) {
+                    println!("[console] unknown sound. Use an exported effect or clip name without .wav");
+                }
+            }
             "soundcheck" => {
                 let (peak, load) = game.sound.audio.meter();
                 println!("[console] sound peak={peak:.3} mix_load={:.2}%", load * 100.0);
@@ -599,9 +607,11 @@ impl DebugConsole {
                 };
                 let bank = bank::build();
                 let shots = bank.shots.iter().zip(Sfx::ALL).map(|(v, s)| (format!("{s:?}"), v));
+                let radio = bank.shots.iter().skip(Sfx::ALL.len()).zip(bank::RADIO).map(|(v, (say, _))| (format!("Radio{say:?}"), v));
+                let clips = bank.shots.iter().skip(bank::PEOPLE).zip(bank::CLIPS).map(|(v, (name, _))| (name.to_string(), v));
                 let loops = bank.loops.iter().zip(Loop::ALL).map(|(v, l)| (format!("Loop{l:?}"), v));
                 let result = std::fs::create_dir_all(dir)
-                    .and_then(|_| shots.chain(loops).try_for_each(|(name, v)| write_wav(&dir.join(name + ".wav"), v)));
+                    .and_then(|_| shots.chain(radio).chain(clips).chain(loops).try_for_each(|(name, v)| write_wav(&dir.join(name + ".wav"), v)));
                 match result {
                     Ok(()) => println!("[console] sounds written to {}", dir.display()),
                     Err(e) => println!("[console] cannot write sounds: {e}"),

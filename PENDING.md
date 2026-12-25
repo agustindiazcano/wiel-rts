@@ -3,6 +3,7 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
 ## Completed
+- [x] **Soundscape and music**. Embedded original music, spoken radio, civilian and scientist dialogue, colony warnings, alarms, creature variations, weapon and surface cues. See the audio section in [LASTCONTEXT.md](LASTCONTEXT.md).
 - [x] **Wiel Engine v0.1.6**: window rooms (#17) and the leaves and sky of PHOTOREAL (#27), tagged on `6cfaa5a` and pinned in `Cargo.toml`.
 - [x] **Lifting and rescue** (`haul.rs`, `medevac.rs`, `allies/rescue.rs`, `world/loose.rs`, `zombie/bodies.rs`): crates, drums and bodies lifted and thrown by weight, wounded dragged or carried by the player and the squad, medical vehicles, defibrillator and adrenaline.
 - [x] **Tactics** (`cover.rs`, `senses.rs`, `squad.rs`, `tactics.rs`): cover from the objects of the map, sight and hearing by unit and weapon, stealth (`U`), squad AI with turns to move and radio, and postures that raise precision and damage. See [docs/TACTICS.md](docs/TACTICS.md).
@@ -169,6 +170,6 @@
 - [ ] 🟢 **Hitbox of quadruped runners** (approximate hit height `1.18`).
 - [ ] 🟢 **Warning cleanup** (`dead_code` / re-exports in `src/engine/mod.rs`, legacy `HumanoidLimb`).
 - [ ] 🟢 **Phase 3.3**: parallelize the SoA zombie loop for >2,000 entities.
-- [ ] 🟡 **Adjust the sound by the author's ear**: levels and timbre were verified only with measurements. The gains are in `Sfx::mix` (`game/sound.rs`) and the timbres in `game/sound/bank.rs`; `dumpsounds DIR` exports them to WAV. If the creature voices are not convincing, switch to free recordings.
+- [ ] **Audio follow-up**. Check live levels and frame times on the UHD 620. Connect the two crash cues when aircraft destruction events exist. Replace the pitch-shifted wood effects with dedicated recordings.
 - [ ] ⚪ **Explosions**: the `Sfx::Boom` sound already exists (the dropship landing uses it); barrels do not explode yet.
 - [ ] ⚪ **Final name of the game**: Wiel RTS is a code name.

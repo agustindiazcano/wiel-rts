@@ -671,6 +671,8 @@ pub struct Vehicles {
     pub stepping: Option<usize>,
     /// Shells that the tanks fire in this frame.
     pub shells: Vec<Shell>,
+    /// Aircraft lift-offs since the last sound update.
+    pub takeoffs: Vec<Vec3>,
 }
 
 /// Shell of a tank: muzzle, where it hits, and radius and damage there.
@@ -697,6 +699,8 @@ impl Vehicles {
 
     pub fn reset(&mut self, map: MapId, allies: &mut AllyManager) {
         self.list.clear();
+        self.takeoffs.clear();
+        self.takeoffs.reserve(4);
         (self.driving, self.taken, self.inside, self.stepping) = (None, None, None, None);
         match map {
             MapId::Carrier => {}
@@ -1059,6 +1063,7 @@ impl Vehicles {
         if puff {
             self.wash = 0.05;
         }
+        let takeoffs = &mut self.takeoffs;
         for i in 0..self.list.len() {
             let boarding = allies.allies.iter().any(|a| a.boarding == Some(i as u8));
             let mine = self.driving == Some(i);
@@ -1090,7 +1095,11 @@ impl Vehicles {
             if v.kind.rolls() {
                 v.roll_on(dt, driven, world);
             } else if v.kind.flies() {
+                let was_grounded = v.grounded(world);
                 v.fly(dt, driven, world);
+                if was_grounded && !v.grounded(world) && takeoffs.len() < 4 && v.kind != VehicleKind::Dropship {
+                    takeoffs.push(v.pos);
+                }
                 let height = v.pos.y - terrain_height(v.pos.x, v.pos.z);
                 if puff && v.power > 0.7 && height < 12.0 {
                     if world.walkable(v.xz()) {
@@ -1254,6 +1263,13 @@ impl Vehicles {
             _ => (1.2, 0.35 + 0.27 * v.power),
         };
         Some((v.pos, gain * v.power, pitch))
+    }
+
+    pub fn nearest_rotor(&self, ear: Vec3) -> Option<Vec3> {
+        self.list.iter()
+            .filter(|v| v.power > 0.05 && matches!(v.kind, VehicleKind::BlackHawk | VehicleKind::LittleBird | VehicleKind::Osprey))
+            .map(|v| v.pos)
+            .min_by(|a, b| a.distance_squared(ear).total_cmp(&b.distance_squared(ear)))
     }
 
     pub fn render(&self, renderer: &mut Renderer) {
