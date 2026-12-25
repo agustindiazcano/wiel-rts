@@ -272,6 +272,7 @@ fn submit(renderer: &mut Renderer, h: &Hand, ground: Vec3, outfit: Outfit, swing
             seated: false,
             crouch: if h.busy { 0.35 } else { 0.0 },
             prone: 0.0,
+            sights: 0.0,
             tilt: 0.0, offhand: None,
             haul: None,
             outfit,

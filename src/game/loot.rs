@@ -470,16 +470,12 @@ impl Game {
             ItemKind::Planks => return Err("USE WITH HAMMER AT A WINDOW OR WOOD DOOR"),
             ItemKind::JerryCan => return self.refuel(who, k),
             ItemKind::Mag(_) => return Err("RELOAD TO USE IT"),
-<<<<<<< HEAD
-            ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun if who == Side::Player => {
+            ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun | ItemKind::Flashbang | ItemKind::BreachCharge if who == Side::Player => {
                 self.player.ready = item.kind;
                 self.sound.play(Sfx::Click, self.feet_of(who).unwrap_or_default());
                 return Ok(());
             }
-            ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun => return Err("ONLY THE ONE YOU CONTROL CAN THROW THAT"),
-=======
-            ItemKind::Grenade | ItemKind::Flashbang | ItemKind::BreachCharge => return Err("G THROWS IT (OR ASSIGN TO Q SLOT)"),
->>>>>>> feat/swat-tactics
+            ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun | ItemKind::Flashbang | ItemKind::BreachCharge => return Err("ONLY THE ONE YOU CONTROL CAN THROW THAT"),
             ItemKind::Defibrillator => return Err("HOLD H BY SOMEBODY WITHOUT PULSE"),
             _ => {}
         }
@@ -598,10 +594,15 @@ impl Game {
                                 Food::Apple => submit(MeshId::Apple, at, [1.0; 4]),
                                 Food::Bananas => submit(MeshId::Bananas, at, [1.0; 4]),
                             },
-<<<<<<< HEAD
                             ItemKind::Grenade => submit(MeshId::HandGrenade, at * Mat4::from_translation(Vec3::Y * 0.05), [1.0; 4]),
                             // Standing
-                            ItemKind::Smoke | ItemKind::Stun => submit(if kind == ItemKind::Smoke { MeshId::SmokeGrenade } else { MeshId::StunGrenade }, at * Mat4::from_translation(Vec3::Y * 0.075) * Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2), [1.0; 4]),
+                            ItemKind::Smoke | ItemKind::Stun | ItemKind::Flashbang => submit(if kind == ItemKind::Smoke { MeshId::SmokeGrenade } else { MeshId::StunGrenade }, at * Mat4::from_translation(Vec3::Y * 0.075) * Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2), [1.0; 4]),
+                            ItemKind::BreachCharge => submit(MeshId::Box, boxed(Vec3::new(0.24, 0.08, 0.14)), [0.75, 0.22, 0.16, 1.0]),
+                            ItemKind::Armor(_) => submit(MeshId::Box, boxed(Vec3::new(0.36, 0.14, 0.40)), [0.24, 0.34, 0.46, 1.0]),
+                            ItemKind::Welder => submit(MeshId::Box, boxed(Vec3::new(0.30, 0.12, 0.14)), [0.85, 0.45, 0.12, 1.0]),
+                            ItemKind::RepairKit => submit(MeshId::Box, boxed(Vec3::new(0.34, 0.18, 0.22)), [0.68, 0.18, 0.14, 1.0]),
+                            ItemKind::Hammer => submit(MeshId::Box, boxed(Vec3::new(0.28, 0.06, 0.10)), [0.55, 0.38, 0.22, 1.0]),
+                            ItemKind::Planks => submit(MeshId::Box, boxed(Vec3::new(0.65, 0.08, 0.22)), [0.62, 0.44, 0.24, 1.0]),
                             ItemKind::Mag(w) => {
                                 let mesh = w.mag_mesh();
                                 // The missile is modelled around its axis.
@@ -609,16 +610,6 @@ impl Game {
                                 submit(mesh, at * Mat4::from_translation(Vec3::Y * up), [1.0; 4]);
                             }
                             ItemKind::Weapon(_) => {}
-=======
-                            ItemKind::Grenade | ItemKind::Flashbang => submit(MeshId::HandGrenade, at * Mat4::from_translation(Vec3::Y * 0.05), [1.0; 4]),
-                            ItemKind::BreachCharge => submit(MeshId::Box, boxed(Vec3::new(0.24, 0.08, 0.14)), [0.75, 0.22, 0.16, 1.0]),
-                            ItemKind::Armor(_) => submit(MeshId::Box, boxed(Vec3::new(0.36, 0.14, 0.40)), [0.24, 0.34, 0.46, 1.0]),
-                            ItemKind::Welder => submit(MeshId::Box, boxed(Vec3::new(0.30, 0.12, 0.14)), [0.85, 0.45, 0.12, 1.0]),
-                            ItemKind::RepairKit => submit(MeshId::Box, boxed(Vec3::new(0.34, 0.18, 0.22)), [0.68, 0.18, 0.14, 1.0]),
-                            ItemKind::Hammer => submit(MeshId::Box, boxed(Vec3::new(0.28, 0.06, 0.10)), [0.55, 0.38, 0.22, 1.0]),
-                            ItemKind::Planks => submit(MeshId::Box, boxed(Vec3::new(0.65, 0.08, 0.22)), [0.62, 0.44, 0.24, 1.0]),
-                            _ => submit(MeshId::AmmoCan, at, [1.0; 4]),
->>>>>>> feat/swat-tactics
                         }
                     }
                 }

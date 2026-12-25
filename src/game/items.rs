@@ -135,12 +135,10 @@ pub enum ItemKind {
     /// Magazine, belt or shells of a weapon.
     Mag(WeaponKind),
     Grenade,
-<<<<<<< HEAD
     /// Hides whoever is behind its cloud.
     Smoke,
     /// Leaves those who are close without sight for a while.
     Stun,
-=======
     Flashbang,
     BreachCharge,
     Armor(ArmorKind),
@@ -149,7 +147,6 @@ pub enum ItemKind {
     Hammer,
     /// Wooden planks for barricading windows and wooden doors.
     Planks,
->>>>>>> feat/swat-tactics
     Bandage,
     Medkit,
     /// Starts a heart again. It is not used up.
@@ -238,11 +235,7 @@ impl ItemKind {
             Self::Food(Food::Water) => (1, 2),
             Self::Food(Food::Bread) => (2, 1),
             Self::JerryCan => (2, 3),
-<<<<<<< HEAD
-            Self::Grenade | Self::Smoke | Self::Stun | Self::Bandage | Self::Ration | Self::Adrenaline | Self::Food(_) => (1, 1),
-=======
-            Self::Grenade | Self::Flashbang | Self::Bandage | Self::Ration | Self::Adrenaline | Self::Food(_) => (1, 1),
->>>>>>> feat/swat-tactics
+            Self::Grenade | Self::Smoke | Self::Stun | Self::Flashbang | Self::Bandage | Self::Ration | Self::Adrenaline | Self::Food(_) => (1, 1),
         }
     }
 
@@ -278,10 +271,8 @@ impl ItemKind {
             ),
             Self::Mag(w) => (0.1, rounds(w)),
             Self::Grenade => (0.4, 0.0),
-<<<<<<< HEAD
             Self::Smoke => (0.55, 0.0),
             Self::Stun => (0.25, 0.0),
-=======
             Self::Flashbang => (0.35, 0.0),
             Self::BreachCharge => (1.2, 0.0),
             Self::Armor(a) => (a.weight(), 0.0),
@@ -289,7 +280,6 @@ impl ItemKind {
             Self::RepairKit => (2.0, 1.5),
             Self::Hammer => (1.2, 0.0),
             Self::Planks => (0.0, 4.0),
->>>>>>> feat/swat-tactics
             Self::Bandage => (0.1, 0.0),
             Self::Medkit => (1.5, 0.0),
             Self::Defibrillator => (3.0, 0.0),
@@ -339,10 +329,8 @@ impl ItemKind {
                 Luger => "LUGER MAGAZINE",
             },
             Self::Grenade => "HAND GRENADE",
-<<<<<<< HEAD
             Self::Smoke => "SMOKE GRENADE",
             Self::Stun => "STUN GRENADE",
-=======
             Self::Flashbang => "FLASHBANG",
             Self::BreachCharge => "BREACH CHARGE",
             Self::Armor(a) => a.name(),
@@ -350,7 +338,6 @@ impl ItemKind {
             Self::RepairKit => "REPAIR KIT",
             Self::Hammer => "HAMMER",
             Self::Planks => "WOOD PLANKS",
->>>>>>> feat/swat-tactics
             Self::Bandage => "BANDAGE",
             Self::Defibrillator => "DEFIBRILLATOR",
             Self::Adrenaline => "ADRENALINE",

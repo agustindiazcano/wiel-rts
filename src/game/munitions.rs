@@ -45,23 +45,21 @@ impl Round {
         match kind {
             ItemKind::Smoke => Self::Smoke,
             ItemKind::Stun => Self::Stun,
+            ItemKind::Flashbang => Self::Flash,
+            ItemKind::BreachCharge => Self::Breach,
             _ => Self::Hand,
         }
     }
 
     /// It leaves a hand and bounces.
     fn thrown(self) -> bool {
-        matches!(self, Self::Hand | Self::Smoke | Self::Stun)
+        matches!(self, Self::Hand | Self::Smoke | Self::Stun | Self::Flash | Self::Breach)
     }
 
     pub fn speed(self) -> f32 {
         match self {
-<<<<<<< HEAD
-            Self::Hand | Self::Smoke | Self::Stun => 17.0,
-=======
-            Self::Hand | Self::Flash => 17.0,
+            Self::Hand | Self::Smoke | Self::Stun | Self::Flash => 17.0,
             Self::Breach => 11.0,
->>>>>>> feat/swat-tactics
             Self::Shell => 38.0,
             Self::Missile => 24.0,
             Self::Rocket => 78.0,
@@ -72,13 +70,10 @@ impl Round {
     fn fuse(self) -> f32 {
         match self {
             Self::Hand => 1.9,
-<<<<<<< HEAD
             Self::Smoke => 1.7,
             Self::Stun => 1.5,
-=======
             Self::Flash => 1.0,
             Self::Breach => 2.2,
->>>>>>> feat/swat-tactics
             Self::Shell => 5.0,
             Self::Missile => 4.0,
             Self::Rocket => 3.5,
@@ -107,11 +102,7 @@ impl Round {
         let (speed, angle) = match self {
             Self::Missile | Self::Rocket | Self::Plasma => return (to - from).normalize_or(Vec3::Z) * self.speed(),
             // An arm throws at one angle, harder or softer.
-<<<<<<< HEAD
-            Self::Hand | Self::Smoke | Self::Stun => {
-=======
-            Self::Hand | Self::Flash | Self::Breach => {
->>>>>>> feat/swat-tactics
+            Self::Hand | Self::Smoke | Self::Stun | Self::Flash | Self::Breach => {
                 let a = 0.70f32;
                 let v2 = G * d * d / (2.0 * a.cos().powi(2) * (d * a.tan() - h).max(0.05));
                 (v2.sqrt().min(self.speed()), a)
@@ -250,11 +241,7 @@ impl Munitions {
             let dir = m.vel.normalize_or(Vec3::Y);
             let wall = world.trace(m.pos, dir, step).filter(|(_, s)| matches!(s, Surface::Wall)).map(|(t, _)| t);
             let mut done = m.fuse <= 0.0;
-<<<<<<< HEAD
             if m.round.thrown() {
-=======
-            if matches!(m.round, Round::Hand | Round::Flash | Round::Breach) {
->>>>>>> feat/swat-tactics
                 // A floor inside a building is no wall: it bounces on it.
                 let floor = world.rest(m.pos) + 0.04;
                 let lands = m.vel.y < 0.0 && m.pos.y + m.vel.y * dt <= floor;
@@ -326,15 +313,11 @@ impl Munitions {
                 continue;
             }
             let (mesh, scale, rot) = match m.round {
-<<<<<<< HEAD
-                Round::Hand | Round::Smoke | Round::Stun => (match m.round {
+                Round::Hand | Round::Smoke | Round::Stun | Round::Flash | Round::Breach => (match m.round {
                     Round::Smoke => MeshId::SmokeGrenade,
-                    Round::Stun => MeshId::StunGrenade,
+                    Round::Stun | Round::Flash => MeshId::StunGrenade,
                     _ => MeshId::HandGrenade,
-                }, 1.3, Quat::from_rotation_y(m.fuse * 5.0) * Quat::from_rotation_x(m.fuse * 11.0)),
-=======
-                Round::Hand | Round::Flash | Round::Breach => (MeshId::HandGrenade, if m.round == Round::Breach { 1.6 } else { 1.3 }, Quat::from_rotation_y(m.fuse * 5.0) * Quat::from_rotation_x(m.fuse * 11.0)),
->>>>>>> feat/swat-tactics
+                }, if m.round == Round::Breach { 1.6 } else { 1.3 }, Quat::from_rotation_y(m.fuse * 5.0) * Quat::from_rotation_x(m.fuse * 11.0)),
                 Round::Shell => (MeshId::HandGrenade, 1.0, Quat::from_rotation_arc(Vec3::Z, dir)),
                 Round::Missile | Round::Rocket | Round::Plasma => (MeshId::GuidedMissile, if m.round == Round::Rocket { 0.6 } else { 1.0 }, Quat::from_rotation_arc(Vec3::Z, dir)),
             };

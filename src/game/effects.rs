@@ -45,14 +45,11 @@ pub struct Effects {
     pub tracers: Vec<Tracer>,
     pub particles: Vec<Particle>,
     pub damage_vignette: f32,
-<<<<<<< HEAD
     /// Seconds of sight that a flash took from the player.
     pub dazzle: f32,
-=======
     /// World XZ direction from the player toward the latest incoming hit, and its fade timer (0..1).
     pub damage_dir: Vec2,
     pub damage_dir_timer: f32,
->>>>>>> feat/swat-tactics
     pub hit_marker: f32,
     pub kill_marker: f32,
     pub head_marker: f32,
@@ -77,12 +74,9 @@ impl Effects {
             tracers: Vec::with_capacity(Self::MAX_TRACERS),
             particles: Vec::with_capacity(Self::MAX_PARTICLES),
             damage_vignette: 0.0,
-<<<<<<< HEAD
             dazzle: 0.0,
-=======
             damage_dir: Vec2::ZERO,
             damage_dir_timer: 0.0,
->>>>>>> feat/swat-tactics
             hit_marker: 0.0,
             kill_marker: 0.0,
             head_marker: 0.0,
@@ -95,12 +89,9 @@ impl Effects {
         self.tracers.clear();
         self.particles.clear();
         self.damage_vignette = 0.0;
-<<<<<<< HEAD
         self.dazzle = 0.0;
-=======
         self.damage_dir = Vec2::ZERO;
         self.damage_dir_timer = 0.0;
->>>>>>> feat/swat-tactics
         self.hit_marker = 0.0;
         self.kill_marker = 0.0;
         self.head_marker = 0.0;
@@ -454,11 +445,8 @@ impl Effects {
         let ceiling = terrain_ceiling();
         self.blast.1 = (self.blast.1 - dt * 3.2).max(0.0);
         self.damage_vignette = (self.damage_vignette - dt * 1.9).max(0.0);
-<<<<<<< HEAD
         self.dazzle = (self.dazzle - dt).max(0.0);
-=======
         self.damage_dir_timer = (self.damage_dir_timer - dt * 1.4).max(0.0);
->>>>>>> feat/swat-tactics
         self.hit_marker = (self.hit_marker - dt * 7.0).max(0.0);
         self.kill_marker = (self.kill_marker - dt * 4.5).max(0.0);
         self.head_marker = (self.head_marker - dt * 1.8).max(0.0);

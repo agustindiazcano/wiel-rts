@@ -15,11 +15,7 @@ use crate::game::allies::{squad_tint, Ally, Kit, Role, STRIKE_TIME};
 use crate::game::munitions::Round;
 use crate::game::allies::rescue::RUSH_SPEED;
 use crate::game::soldier::{self, Hauling, Offhand, Outfit, SoldierPose};
-<<<<<<< HEAD
-use crate::game::weapons::{Detail, Inventory, WeaponKind};
-=======
-use crate::game::weapons::{FireMode, Inventory, WeaponKind};
->>>>>>> feat/swat-tactics
+use crate::game::weapons::{Detail, FireMode, Inventory, WeaponKind};
 use crate::game::world::hull::Owner;
 use crate::game::world::World;
 
@@ -708,8 +704,22 @@ impl Player {
         self.use_offhand(Offhand::Knife, STRIKE_TIME, 0.2)
     }
 
-<<<<<<< HEAD
-    /// Throws a grenade of the kind that is ready, or of the next one that is left.
+    /// Quick-swaps to the last weapon or next weapon in the configured Q loadout.
+    pub fn quick_swap(&mut self) -> bool {
+        if let Some(w) = self.inventory.quick_swap() {
+            let stats = w.stats();
+            self.ammo = self.inventory.active_ammo();
+            self.max_ammo = stats.mag;
+            self.reload_timer = 0.0;
+            self.reload_duration = 0.0;
+            self.zoom = 0.0;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Throws a grenade of the kind that is ready (or selected in Q loadout), or of the next one that is left.
     pub fn throw_grenade(&mut self) -> Option<ItemKind> {
         if self.inventory.pack.count(self.ready) == 0 {
             self.next_grenade();
@@ -717,7 +727,7 @@ impl Player {
         let kind = self.ready;
         let held = match kind {
             ItemKind::Smoke => MeshId::SmokeGrenade,
-            ItemKind::Stun => MeshId::StunGrenade,
+            ItemKind::Stun | ItemKind::Flashbang => MeshId::StunGrenade,
             _ => MeshId::HandGrenade,
         };
         let thrown = self.inventory.pack.count(kind) > 0 && self.use_offhand(Offhand::Throw(held), Self::THROW_TIME, 0.3);
@@ -734,32 +744,6 @@ impl Player {
         let now = all.iter().position(|&k| k == self.ready).unwrap_or(0);
         if let Some(next) = (1..=all.len()).map(|k| all[(now + k) % all.len()]).find(|&k| self.inventory.pack.count(k) > 0) {
             self.ready = next;
-=======
-    /// Quick-swaps to the last weapon or next weapon in the configured Q loadout.
-    pub fn quick_swap(&mut self) -> bool {
-        if let Some(w) = self.inventory.quick_swap() {
-            let stats = w.stats();
-            self.ammo = self.inventory.active_ammo();
-            self.max_ammo = stats.mag;
-            self.reload_timer = 0.0;
-            self.reload_duration = 0.0;
-            self.zoom = 0.0;
-            true
-        } else {
-            false
-        }
-    }
-
-    /// Takes a grenade of the selected Q-slot kind out of the backpack, if any is left.
-    pub fn throw_grenade(&mut self) -> Option<items::GrenadeKind> {
-        let has_any = self.inventory.grenades() > 0
-            || self.inventory.grenades_of(items::GrenadeKind::Flash) > 0
-            || self.inventory.grenades_of(items::GrenadeKind::Breach) > 0;
-        if has_any && self.use_offhand(Offhand::Grenade, Self::THROW_TIME, 0.3) {
-            self.inventory.use_active_grenade()
-        } else {
-            None
->>>>>>> feat/swat-tactics
         }
     }
 
@@ -1597,7 +1581,6 @@ mod tests {
     }
 
     #[test]
-<<<<<<< HEAD
     fn the_next_grenade_is_one_that_is_left() {
         let (_, _, mut p) = street();
         assert_eq!(p.ready, ItemKind::Grenade);
@@ -1609,7 +1592,9 @@ mod tests {
             assert_eq!(p.ready, next);
             p.next_grenade();
         }
-=======
+    }
+
+    #[test]
     fn three_paces_and_a_sprint_that_ends() {
         let (world, camera, mut p) = street();
         let pace = |p: &mut Player, shift: bool, caps: bool, seconds: f32| {
@@ -1632,7 +1617,6 @@ mod tests {
         assert!(tired < gait::RUN && p.breath.spent, "{tired} with {:?}", p.breath);
         pace(&mut p, false, false, 6.0);
         assert!(p.breath.can_sprint());
->>>>>>> feat/swat-tactics
     }
 
     #[test]

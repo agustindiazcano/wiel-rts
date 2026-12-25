@@ -596,7 +596,6 @@ pub enum MeshId {
     MediumLink,
     MediumWheel,
     MediumSprocket,
-<<<<<<< HEAD
     SmokeGrenade,
     StunGrenade,
     // Detailed weapons of PHOTOREAL, and magazines (`models/firearms.rs`)
@@ -613,11 +612,9 @@ pub enum MeshId {
     MagClip,
     MagCell,
     MagTank,
-=======
     TerrainSiege,
     SwatTruck,
     SwatBody,
->>>>>>> feat/swat-tactics
     // Models of `models/catalog.rs`, in the same order: they need no number.
     Sofa,
     BedDouble,

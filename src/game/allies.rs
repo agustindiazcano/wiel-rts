@@ -1185,7 +1185,7 @@ impl AllyManager {
                 if t < 0.4 && now >= 0.4 {
                     let ahead = ally.forward_xz() * 0.35;
                     self.throws.push((ally.feet() + Vec3::new(ahead.x, 1.55 - 0.40 * ally.crouch, ahead.y), to));
-                    ally.kit.inventory.use_grenade();
+                    ally.kit.inventory.use_grenade(ItemKind::Grenade);
                 }
                 ally.toss = (now < 1.0 && ally.is_up()).then_some((to, now));
                 ally.fire_cooldown = ally.fire_cooldown.max(0.25);
@@ -1627,7 +1627,7 @@ impl AllyManager {
                     prone: ally.prone,
                     sights: ally.sights,
                     tilt: ally.tilt,
-                    offhand: ally.toss.or(ally.stun).map(|t| (Offhand::Grenade, t.1)).or((ally.strike < 1.0).then_some((Offhand::Knife, ally.strike))),
+                    offhand: ally.toss.or(ally.stun).map(|t| (Offhand::Throw(MeshId::HandGrenade), t.1)).or((ally.strike < 1.0).then_some((Offhand::Knife, ally.strike))),
                     haul: match (ally.carried, ally.errand) {
                         (Some(Carried { slung: Some(_), .. }), _) => Some(Hauling::Slung),
                         (_, Some(Errand { to: Some(_), slung, .. })) => Some(if slung { Hauling::Shoulder } else { Hauling::Drag }),

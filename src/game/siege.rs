@@ -199,7 +199,7 @@ impl Siege {
                 stride: 0.0, phase: 0.0, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0,
                 weapon,
                 unarmed: None,
-                seated: false, crouch, prone: 0.0, tilt: 0.0, offhand: None, haul: None,
+                seated: false, crouch, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None, haul: None,
                 outfit: Outfit::Officer,
                 tint: [1.0; 4],
             };

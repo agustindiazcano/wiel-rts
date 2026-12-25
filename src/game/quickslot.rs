@@ -169,6 +169,7 @@ impl Game {
             SlotPick::Grenade(i) => {
                 if i < self.player.inventory.loadout.grenades.len() {
                     self.player.inventory.loadout.active_grenade = i as u8;
+                    self.player.ready = self.player.inventory.loadout.active_grenade_kind().item_kind();
                     self.sound.click();
                 }
             }
