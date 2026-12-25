@@ -98,7 +98,7 @@ commands (one per line, '#' comments):
   tactics                      what every soldier is doing, who found them, and the radio
   soldiers N DIST              N riflemen of the enemy in front of the player
   bag on|off|info | bag at left|right N   inventory screen; puts the mouse over item N of a grid
-  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage defibrillator adrenaline ration tin water bread apple bananas grenade can, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
+  give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage defibrillator adrenaline ration tin water bread apple bananas grenade smoke stun can, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
   traffic N|off | crowd N|off  cars and people of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player

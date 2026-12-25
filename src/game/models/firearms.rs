@@ -620,7 +620,7 @@ mod tests {
         for (name, m) in [("pistol", mag_pistol()), ("smg", mag_smg()), ("rifle", mag_rifle()), ("belt", mag_belt()), ("shells", mag_shells()), ("grenades", mag_grenades()), ("clip", mag_clip()), ("cell", mag_cell()), ("tank", mag_tank())] {
             let tris = m.indices.len() / 3;
             println!("{name}: {tris} tris");
-            assert!(tris <= 800, "{name} {tris}");
+            assert!(tris <= 600, "{name} {tris}");
             let low = m.vertices.iter().fold(f32::MAX, |a, v| a.min(v.position[1]));
             assert!(low.abs() < 0.006, "{name} floats or sinks: {low}");
         }
