@@ -420,7 +420,7 @@ impl Dday {
         self.fire_cannons(dt, zombies, ord);
         self.relieve(dt, zombies, player);
         self.rain(dt, player, ord);
-        self.lay_smoke(dt, zombies, ord);
+        self.lay_smoke(dt, ord);
 
         if !self.secured && self.left() == (0, 0) {
             self.secured = true;
@@ -717,9 +717,8 @@ impl Dday {
         }
     }
 
-    fn lay_smoke(&mut self, dt: f32, zombies: &mut ZombieManager, ord: &mut Ordnance) {
+    fn lay_smoke(&mut self, dt: f32, ord: &mut Ordnance) {
         let mut rng = rand::thread_rng();
-        zombies.haze.clear();
         self.screens.retain_mut(|(at, left, puff)| {
             *left -= dt;
             *puff -= dt;
@@ -728,9 +727,12 @@ impl Dday {
                 let off = Vec2::from_angle(rng.gen_range(0.0..std::f32::consts::TAU)) * rng.gen_range(0.0..SMOKE_RADIUS * 0.7);
                 ord.smoke(on_ground(*at + off) + Vec3::Y * 0.9, Vec3::new(0.5, 0.5, 0.2), 2.6, 7.0, 0.80);
             }
-            zombies.haze.push(Haze { at: *at, radius: SMOKE_RADIUS });
             *left > 0.0
         });
+    }
+
+    pub fn haze(&self, out: &mut Vec<Haze>) {
+        out.extend(self.screens.iter().map(|&(at, ..)| Haze { at, radius: SMOKE_RADIUS }));
     }
 
     // ---------------------------------------------------------------- cinematic

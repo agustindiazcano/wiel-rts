@@ -909,6 +909,9 @@ impl Inventory {
         for kind in [ItemKind::Grenade, ItemKind::Grenade, ItemKind::Grenade, ItemKind::Bandage, ItemKind::Bandage] {
             self.pack.add(Item::new(kind));
         }
+        // Nobody had stun grenades in 1944.
+        self.pack.add(Item::new(if self.active.is_1944() { ItemKind::Smoke } else { ItemKind::Stun }));
+        self.pack.add(Item::new(ItemKind::Smoke));
     }
 
     pub fn is_owned(&self, w: WeaponKind) -> bool {
@@ -1041,14 +1044,24 @@ impl Inventory {
         self.pack.count(ItemKind::Grenade)
     }
 
+    /// Adds a grenade that does not wound, of the kind it has fewer of, up to `most` of each.
+    pub fn add_special(&mut self, most: u32) {
+        let count = |k| self.pack.count(k);
+        let kind = if count(ItemKind::Smoke) <= count(ItemKind::Stun) || self.active.is_1944() { ItemKind::Smoke } else { ItemKind::Stun };
+        if count(kind) < most {
+            self.pack.add(Item::new(kind));
+        }
+    }
+
     /// Adds up to `n` grenades without going over `most`. Returns how many it added.
     pub fn add_grenades(&mut self, n: u32, most: u32) -> u32 {
         let n = n.min(most.saturating_sub(self.grenades()));
         (0..n).take_while(|_| self.pack.add(Item::new(ItemKind::Grenade))).count() as u32
     }
 
-    pub fn use_grenade(&mut self) -> bool {
-        let k = self.pack.find(ItemKind::Grenade);
+    /// Takes out one thrown item of that kind.
+    pub fn use_grenade(&mut self, kind: ItemKind) -> bool {
+        let k = self.pack.find(kind);
         if let Some(k) = k {
             self.pack.remove(k);
         }

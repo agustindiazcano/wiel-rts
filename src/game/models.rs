@@ -346,6 +346,8 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::MediumLink as usize => sherman::track_link(),
         i if i == MeshId::MediumWheel as usize => sherman::wheel(),
         i if i == MeshId::MediumSprocket as usize => sherman::drive_wheel(),
+        i if i == MeshId::SmokeGrenade as usize => arms::smoke_grenade(),
+        i if i == MeshId::StunGrenade as usize => arms::stun_grenade(),
         i if i == MeshId::WheelCar as usize => chassis::car(),
         i if i == MeshId::WheelTruck as usize => chassis::truck(),
         i if i == MeshId::WheelTwin as usize => chassis::twin(),

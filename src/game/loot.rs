@@ -139,7 +139,7 @@ fn belongings(kind: ZombieKind, xeno: bool, arm: WeaponKind, ammo: u32, hint: We
         for _ in 0..rng.gen_range(1..=3) {
             pack.add(Item::new(ItemKind::mag_of(arm)));
         }
-        for (chance, extra) in [(0.35, ItemKind::Grenade), (0.45, ItemKind::Bandage), (0.30, ItemKind::Ration)] {
+        for (chance, extra) in [(0.35, ItemKind::Grenade), (0.15, if arm.is_1944() { ItemKind::Smoke } else { ItemKind::Stun }), (0.45, ItemKind::Bandage), (0.30, ItemKind::Ration)] {
             if rng.gen_bool(chance) {
                 pack.add(Item::new(extra));
             }
@@ -156,7 +156,8 @@ fn belongings(kind: ZombieKind, xeno: bool, arm: WeaponKind, ammo: u32, hint: We
             45..=64 => ItemKind::Bandage,
             65..=73 => ItemKind::Ration,
             74..=84 => ItemKind::Food(Food::ALL[rng.gen_range(0..Food::ALL.len())]),
-            85..=92 => ItemKind::Grenade,
+            85..=90 => ItemKind::Grenade,
+            91..=92 => ItemKind::Smoke,
             _ => ItemKind::Medkit,
         }));
     }
@@ -174,7 +175,7 @@ fn supplies(k: usize, of_1944: bool) -> [Option<ItemKind>; 4] {
         0 => [Some(JerryCan), None, None, None],
         1 => armed(arms[0]),
         2 => [Some(Medkit), Some(Bandage), Some(Food(F::Water)), None],
-        3 => [Some(Grenade), Some(Grenade), None, None],
+        3 => [Some(Grenade), Some(Grenade), Some(Smoke), Some(if of_1944 { Smoke } else { Stun })],
         4 => armed(arms[1]),
         5 => [Some(JerryCan), Some(Ration), Some(Food(F::Apple)), None],
         6 => [Some(Ration), Some(Bandage), Some(Adrenaline), Some(Food(F::Can))],
@@ -435,7 +436,12 @@ impl Game {
             }
             ItemKind::JerryCan => return self.refuel(who, k),
             ItemKind::Mag(_) => return Err("RELOAD TO USE IT"),
-            ItemKind::Grenade => return Err("G THROWS IT"),
+            ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun if who == Side::Player => {
+                self.player.ready = item.kind;
+                self.sound.play(Sfx::Click, self.feet_of(who).unwrap_or_default());
+                return Ok(());
+            }
+            ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun => return Err("ONLY THE ONE YOU CONTROL CAN THROW THAT"),
             ItemKind::Defibrillator => return Err("HOLD H BY SOMEBODY WITHOUT PULSE"),
             _ => {}
         }
@@ -554,6 +560,8 @@ impl Game {
                                 Food::Bananas => submit(MeshId::Bananas, at, [1.0; 4]),
                             },
                             ItemKind::Grenade => submit(MeshId::HandGrenade, at * Mat4::from_translation(Vec3::Y * 0.05), [1.0; 4]),
+                            // Standing
+                            ItemKind::Smoke | ItemKind::Stun => submit(if kind == ItemKind::Smoke { MeshId::SmokeGrenade } else { MeshId::StunGrenade }, at * Mat4::from_translation(Vec3::Y * 0.075) * Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2), [1.0; 4]),
                             _ => submit(MeshId::AmmoCan, at, [1.0; 4]),
                         }
                     }

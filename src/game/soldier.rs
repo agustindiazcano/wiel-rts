@@ -109,8 +109,8 @@ impl Outfit {
 pub enum Offhand {
     /// Slash that ends in a push.
     Knife,
-    /// Throws a grenade.
-    Grenade,
+    /// Throws a grenade, whatever its model.
+    Throw(MeshId),
 }
 
 impl Offhand {
@@ -118,7 +118,7 @@ impl Offhand {
     fn path(self, t: f32) -> Vec3 {
         match self {
             Self::Knife => Vec3::new(0.36, 0.12, 0.26).lerp(Vec3::new(-0.04, 0.10, 0.62), t * t * (3.0 - 2.0 * t)),
-            Self::Grenade => Vec3::new(0.30, 0.34, -0.12).lerp(Vec3::new(0.06, 0.20, 0.56), t * t),
+            Self::Throw(_) => Vec3::new(0.30, 0.34, -0.12).lerp(Vec3::new(0.06, 0.20, 0.56), t * t),
         }
     }
 }
@@ -449,7 +449,7 @@ pub fn submit_bind_pose(renderer: &mut Renderer, ground: Vec3, yaw: f32, outfit:
 fn held(offhand: Option<(Offhand, f32)>, fore: Mat4) -> Option<(MeshId, Mat4)> {
     let mesh = match offhand? {
         (Offhand::Knife, _) => MeshId::CombatKnife,
-        (Offhand::Grenade, t) if t < 0.4 => MeshId::HandGrenade,
+        (Offhand::Throw(mesh), t) if t < 0.4 => mesh,
         _ => return None,
     };
     let hand = Mat4::from_translation(Vec3::new(0.0, -(FOREARM + PALM), 0.035)) * Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);

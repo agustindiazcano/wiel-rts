@@ -588,6 +588,8 @@ pub enum MeshId {
     MediumLink,
     MediumWheel,
     MediumSprocket,
+    SmokeGrenade,
+    StunGrenade,
     // Models of `models/catalog.rs`, in the same order: they need no number.
     Sofa,
     BedDouble,

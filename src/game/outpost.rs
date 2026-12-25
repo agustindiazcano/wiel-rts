@@ -300,6 +300,7 @@ impl Game {
                 self.service_timer = 0.0;
                 self.player.inventory.refill_active();
                 self.player.inventory.add_grenades(1, Player::MAX_GRENADES);
+                self.player.inventory.add_special(Player::MAX_SPECIAL);
                 self.player.inventory.resupply(1);
             }
             RoomKind::Quarters | RoomKind::Home if self.player.alive => {

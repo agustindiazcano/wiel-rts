@@ -352,6 +352,10 @@ impl Squad {
             let mut best = [(f32::INFINITY, usize::MAX); TRIED];
             zombies.for_each_within(a.pos, sight, |h, d| {
                 let at = zombies.position(h);
+                // Behind the smoke of a grenade there is nobody, unless they touch.
+                if d > 3.0 && zombies.hazy(a.pos, at) {
+                    return;
+                }
                 let heard = d < 11.0 && zombies.velocity(h).length_squared() > 0.5;
                 if !(warned || heard || above || beach.is_some() || senses::in_view(&s, ahead, at - a.pos, d)) {
                     return;

@@ -1135,6 +1135,8 @@ fn item_kind(name: &str) -> Option<ItemKind> {
         "apple" => ItemKind::Food(Food::Apple),
         "bananas" => ItemKind::Food(Food::Bananas),
         "grenade" => ItemKind::Grenade,
+        "smoke" => ItemKind::Smoke,
+        "stun" => ItemKind::Stun,
         "can" => ItemKind::JerryCan,
         _ => match (name.strip_prefix("gun"), name.strip_prefix("mag")) {
             (Some(n), _) => ItemKind::Weapon(weapon(n)?),

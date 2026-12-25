@@ -1317,7 +1317,7 @@ impl ZombieManager {
     }
 
     /// Smoke between `a` and `b`.
-    fn hazy(&self, a: Vec2, b: Vec2) -> bool {
+    pub fn hazy(&self, a: Vec2, b: Vec2) -> bool {
         self.haze.iter().any(|h| {
             let d = b - a;
             let t = ((h.at - a).dot(d) / d.length_squared().max(1e-3)).clamp(0.0, 1.0);
@@ -2110,6 +2110,29 @@ impl ZombieManager {
     /// How easily hostile `i` is thrown back: 1 for a common infected, near 0 for the giants.
     fn weight(&self, i: usize) -> f32 {
         (profile(self.kin(i), self.kind[i]).knockback / 3.8).clamp(0.08, 1.15)
+    }
+
+    /// A flash at `at`: whoever is within `radius` and sees it stays still for up to `seconds`, and
+    /// loses whoever it was after. The big ones shake it off sooner and machines do not notice it.
+    /// Returns how many it stopped.
+    pub fn daze(&mut self, at: Vec3, radius: f32, seconds: f32, world: &World) -> usize {
+        let mut hit = 0;
+        for i in 0..self.death_timer.len() {
+            if self.death_timer[i] >= 0.0 || self.kind[i].is_machine() || self.hidden(i) {
+                continue;
+            }
+            let eyes = self.aim_point(i, Zone::Head);
+            let d = eyes.distance(at);
+            if d > radius || !world.seen(at, eyes) {
+                continue;
+            }
+            let time = seconds * (1.0 - 0.5 * d / radius) * (0.35 + 0.65 * self.weight(i).min(1.0));
+            self.stagger[i] = self.stagger[i].max(time);
+            (self.mind[i].aware, self.mind[i].trail) = (0.0, 0.0);
+            self.hold_fire[i] = 0.0;
+            hit += 1;
+        }
+        hit
     }
 
     /// Moves whoever is alive out of something solid that is not part of the map. `push` gets the
