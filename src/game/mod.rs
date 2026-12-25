@@ -4060,8 +4060,9 @@ mod mission_tests {
         for (k, a) in game.allies.allies.iter().enumerate() {
             let moved = a.pos.distance(still[k]);
             // The player looks where that soldier was looking, and may walk into a wall: then they stay close.
+            // Whoever aims at somebody on the way only walks.
             let near = a.pos.distance(game.player.position);
-            assert!(if follows[k] { moved > 6.0 || near < 6.5 } else { moved < 2.0 }, "soldier {k} moved {moved} and is {near} m from the player");
+            assert!(if follows[k] { moved > 3.0 || near < 6.5 } else { moved < 2.0 }, "soldier {k} moved {moved} and is {near} m from the player");
         }
 
         // And back to the officer, with what it carried.
