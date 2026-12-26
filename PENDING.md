@@ -244,3 +244,6 @@
 - [ ] **Audio follow-up**. Check live levels and frame times on the UHD 620. Connect the two crash cues when aircraft destruction events exist. Replace the pitch-shifted wood effects with dedicated recordings.
 - [ ] ⚪ **Explosions**: the `Sfx::Boom` sound already exists (the dropship landing uses it) and drums of fuel explode.
 - [ ] ⚪ **Final name of the game**: Wiel RTS is a code name.
+
+- [x] Neutral bookcase art: defined page edges, beveled hardback spines and physically supported mixed arrangements inside the 1,500-triangle catalog budget. See docs/ART_BOOKCASE.md.
+- [ ] Inspect the neutral bookcase under representative interior lighting on physical hardware before making any performance claims.
