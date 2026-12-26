@@ -1,0 +1,12 @@
+[package]
+name = "neutral_plaster_witness"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+wiel_engine = { git = "https://github.com/agustindiazcano/wiel-engine", rev = "a2923ec4c7769e7ee411a768462d4da8d4811a72" }
+glam = "0.29"
+pollster = "0.4"

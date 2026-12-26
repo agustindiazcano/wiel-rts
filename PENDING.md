@@ -244,3 +244,27 @@
 - [ ] **Audio follow-up**. Check live levels and frame times on the UHD 620. Connect the two crash cues when aircraft destruction events exist. Replace the pitch-shifted wood effects with dedicated recordings.
 - [ ] ⚪ **Explosions**: the `Sfx::Boom` sound already exists (the dropship landing uses it) and drums of fuel explode.
 - [ ] ⚪ **Final name of the game**: Wiel RTS is a code name.
+
+
+### Decorative upholstery review
+- [ ] Confirm revised sofa appearance and frame cost on the author's physical GPU before merging. The standalone v0.1.9 preview stays within the existing 1,800-triangle catalogue budget (1,764), with no texture pack, engine API or catalogue change.
+
+- [x] Optional photographed oak/parquet interior floor variants: same WTX1 budget, isolated native renderer proof; no defaults changed. See assets/textures/variants/README.md.
+- [ ] Review optional floor variants under representative indoor lighting on real hardware before selecting any default.
+
+- [x] Optional broadleaf decorative scan GLB with reproducible mesh/vertex-color witness and engine importer validation. See assets/models/variants/README.md.
+- [ ] Review true alpha/leaf optical support and hardware budget before registering any broadleaf asset.
+
+- [x] Neutral bookcase art: defined page edges, beveled hardback spines and physically supported mixed arrangements inside the 1,500-triangle catalog budget. See docs/ART_BOOKCASE.md.
+- [ ] Inspect the neutral bookcase under representative interior lighting on physical hardware before making any performance claims.
+
+- [x] Optional metric-scale white plaster wall witness: source-aware seam conditioning and bounded BC3 endpoint refinement, native five-view comparison. See assets/textures/variants/PLASTER.md.
+- [ ] Review dedicated architectural wall material mapping and physical GPU cost before any production usage; never override shared MAT_PLAIN globally for walls.
+
+- [x] Neutral washbasin profile, separate inset decorative drain and curved fixture, within existing 1,200-triangle budget. See docs/ART_WASHBASIN.md.
+- [ ] Adopt a dedicated dielectric glaze after the compatible engine version is available; keep the current material until then.
+
+- [x] Neutral bedding witness: fitted drape, shaped pillows and existing fine twill scoped to the single/double bed; native comparison and catalogue budget verified. See docs/NEUTRAL_BEDDING.md.
+- [ ] Future bedding study: validate an offline cloth solver with bounded strain and no self-intersection before replacing the fitted mesh; no runtime simulation required.
+
+- [x] Aggregate verified neutral graphical changes on the independent integration branch and recheck their scoped contracts; maintain current upstream main as base. See docs/ART_INTEGRATION.md.
