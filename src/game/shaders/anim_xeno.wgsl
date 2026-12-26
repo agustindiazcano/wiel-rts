@@ -121,5 +121,13 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
             q.p.x = q.p.x + (q.p.y - 0.5) * 0.28;
         }
     }
+    // Marks of lurk.rs. Up a wall that it has in front, and hanging from a ceiling 1.35 over its place.
+    if ((state & 256) != 0) {
+        q.p = vec3<f32>(q.p.x, q.p.z + 0.8, 0.5 - q.p.y);
+        q.n = vec3<f32>(q.n.x, q.n.z, -q.n.y);
+    } else if ((state & 512) != 0) {
+        q.p = vec3<f32>(-q.p.x, 1.35 - q.p.y, q.p.z);
+        q.n = vec3<f32>(-q.n.x, -q.n.y, q.n.z);
+    }
     return q;
 }

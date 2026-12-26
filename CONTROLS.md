@@ -81,7 +81,7 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 ## Camera
 | Action | Control |
 |---|---|
-| First or third person | `C` |
+| First person, over the shoulder (mouse and right click work as in first person) and free third person, on every map | `C` |
 | Look in first person, up to the sky | Mouse |
 | Turn and look up in third person | Right click + drag |
 | Turn in third person | `Q` / `E` |
@@ -103,6 +103,7 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 | Knife strike, which pushes back | `F` (in first person, only with no soldiers selected: with them it is an order) |
 | Quick-select wheel (weapons, grenades, tools) / quick-swap weapon | Hold `Q` / tap `Q` (on foot, not aiming/leaning) |
 | Choose a weapon | `1` to `9` and `0` |
+| Bring the eye closer to the sights, or back, with any weapon without a scope (while aiming; over the shoulder it goes to look through them) | Mouse wheel |
 | Switch between the two zooms (sniper rifle, while aiming through the scope) | Mouse wheel |
 | Shop | `B` or `Tab` |
 | Start again after dying | `R` or `Enter` |
@@ -193,6 +194,29 @@ Your flashlight turns on by itself on dark maps; the squad's start off. In the c
 
 With several selected, `Enter` gives you control of one and the others go with you; the ones you did not select stay where they are (`F3` calls them back). Each soldier has their own health, weapons and grenades. Gold and experience are shared by all. To go back to the officer, select them and press `Enter`. If the soldier you control dies, you lose.
 
+### Orders without leaving your view (`J`)
+Works in first person, over the shoulder and in the free third person, and the game does not stop. While it is on, the left button is for orders and not for shooting.
+
+| Action | Control |
+|---|---|
+| Start or end | `J` (in first person and over the shoulder, the right button also ends it and raises the weapon) |
+| Select a marine, or let them go | Left click on them |
+| Give the order that is marked | Left click on a place, a door, a console, something on the ground, a wounded, an enemy or a vehicle |
+| Choose another order for the same thing | Mouse wheel |
+| Crouch / lie down the selected ones | `X` / `Z` (again to stand up) |
+
+| Pointing at | Orders |
+|---|---|
+| The ground | Go, run, go crouched, go prone, follow me |
+| A selected marine | Let go, stand up, crouch, lie down, stay, follow me |
+| A door | Open, close, weld shut, cut the weld, hack the lock, barricade |
+| A console | Use it |
+| Things on the ground, or a body | Take ammo, take the weapon (and use it), take everything |
+
+With nobody selected, whoever can do the job and is closest goes. Welding needs a welder: in HOLLOW STATION the SMG marine has one, and there is another in the barracks. Locks can be hacked once there is power, in 7 s; those that the command sealed cannot. After a job they go back to where they were.
+
+By themselves, soldiers short of ammo (one spare magazine or less, or two and the one in the weapon under 40%) take the magazines that they see on the ground when it is calm. Without a single round they also take a weapon.
+
 ## Command view (`V`)
 | Action | Control |
 |---|---|
@@ -233,6 +257,16 @@ On OMAHA BEACH, right click the sand just behind the stopped Sherman to use its 
 With soldiers selected, the marks on the ground next to the cursor are the places behind cover that they would take there: green to shoot over it, blue behind a wall. They crouch, stand up and lie down by themselves in combat; a posture that you give them is kept until you stand them up.
 
 With one right click, crouched or prone soldiers advance in that stance. They stand up by themselves if they are called back (`F3`), if they board a vehicle or if they go to heal somebody.
+
+## HOLLOW STATION
+| Action | Key |
+|---|---|
+| Open or close a door (green lamp: open, amber: shut, red: locked) | `E` |
+| Work a panel or take the core | Hold `E` |
+
+Nobody sees through the walls here: creatures only know what they see and hear, and shots bring the closest ones. While nobody has seen them they stalk, travel between rooms through the holes in the walls and hang from the ceilings. The motion detector still shows what moves behind a wall.
+
+Start the generator, lift the quarantine from the control room, take the core from the dig and reach the lift before the station burns. Each marine who gets to the lift with you is worth 250 gold.
 
 ## Buildings (TOWN)
 | Action | Control |
@@ -290,7 +324,7 @@ On RED MESA and TERRAFORMATION you can also drive the bulldozer, the rover and t
 | Turn | `A` / `D` or arrows |
 | Move sideways (aircraft) | `Q` / `E` |
 | Go up / down (aircraft) | `Space` / `Shift` |
-| Fighters: take off or land (also on FORTRESS ISLAND) | `J` |
+| Fighters: take off or land (also on FORTRESS ISLAND) | `Shift` + `J` |
 
 ## Dropship and HIVE WORLD
 | Action | Control |

@@ -916,7 +916,7 @@ impl Effects {
             let hint_text = if camera.is_command() {
                 "V: EXIT  LMB: SELECT  RMB: MOVE/FOCUS  SHIFT+RMB: QUEUE  ALT+RMB: ADVANCE  T: AIM/HIP  R: FREE/RETURN/HOLD FIRE  H: STAY  X/Z: STANCE"
             } else {
-                "C: FPS/3RD   V: COMMAND   B: SHOP   1-0: GUNS   .: FIRE MODE   F: MELEE   G: GRENADE   I: INV   X/Z: STANCE   U: STEALTH   ESC: MENU"
+                "C: VIEW   V: COMMAND   B: SHOP   1-0: GUNS   .: FIRE MODE   F: MELEE   G: GRENADE   I: INV   X/Z: STANCE   U: STEALTH   ESC: MENU"
             };
             draw_text_centered(
                 renderer,

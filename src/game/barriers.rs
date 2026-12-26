@@ -27,9 +27,24 @@ pub enum OpeningKind {
 pub enum OpeningState {
     Open,
     Closed,
+    /// By the station: no hand opens it and nothing breaks it.
+    Locked,
     Welded,
     Barricaded,
     Broken,
+}
+
+impl OpeningState {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Open => "OPEN",
+            Self::Closed => "CLOSED",
+            Self::Locked => "LOCKED",
+            Self::Welded => "WELDED",
+            Self::Broken => "BROKEN",
+            Self::Barricaded => "BARRICADED",
+        }
+    }
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -51,7 +66,12 @@ pub struct Opening {
     pub max_planks: u8,
     /// Partial progress toward nailing the next plank (0.0..=1.0).
     pub plank_work: f32,
+    /// How far a sliding door has gone into the wall, from 0 to 1.
+    pub slid: f32,
 }
+
+/// Width and height that the frame of a sliding door adds to its leaves.
+const FRAME: Vec2 = Vec2::new(0.29, 0.34);
 
 impl Opening {
     pub fn scifi_door(pos: Vec3, yaw: f32) -> Self {
@@ -69,6 +89,7 @@ impl Opening {
             planks: 0,
             max_planks: 0,
             plank_work: 0.0,
+            slid: 0.0,
         }
     }
 
@@ -87,6 +108,7 @@ impl Opening {
             planks: 0,
             max_planks: 4,
             plank_work: 0.0,
+            slid: 0.0,
         }
     }
 
@@ -105,6 +127,7 @@ impl Opening {
             planks: 0,
             max_planks: 4,
             plank_work: 0.0,
+            slid: 0.0,
         }
     }
 
@@ -120,12 +143,12 @@ impl Opening {
 
     /// True if this opening blocks enemy passage or bullets right now.
     pub fn blocks_enemies(&self) -> bool {
-        matches!(self.state, OpeningState::Closed | OpeningState::Welded | OpeningState::Barricaded)
+        matches!(self.state, OpeningState::Closed | OpeningState::Locked | OpeningState::Welded | OpeningState::Barricaded)
     }
 
     /// True if this opening can be welded or unwelded.
     pub fn is_weldable(&self) -> bool {
-        self.kind == OpeningKind::SciFiDoor && self.state != OpeningState::Broken
+        self.kind == OpeningKind::SciFiDoor && !matches!(self.state, OpeningState::Broken | OpeningState::Locked)
     }
 
     /// True if wooden planks can be nailed onto this opening.
@@ -227,7 +250,7 @@ impl Opening {
     /// Deals damage to this opening (bullets, melee battering, or explosives).
     /// Returns true if the opening broke or lost a barrier layer (caller should touch Nav).
     pub fn damage(&mut self, amount: f32) -> bool {
-        if !self.blocks_enemies() || amount <= 0.0 {
+        if !self.blocks_enemies() || self.state == OpeningState::Locked || amount <= 0.0 {
             return false;
         }
         let was_passable = self.passable();
@@ -282,7 +305,10 @@ impl Opening {
 
     /// Ray test against a solid closed/welded/barricaded opening.
     pub fn trace(&self, origin: Vec3, dir: Vec3, max_t: f32) -> Option<f32> {
-        if !self.blocks_enemies() {
+        // The frame of a sliding door is there even with the door open.
+        let frame = if self.kind == OpeningKind::SciFiDoor { FRAME } else { Vec2::ZERO };
+        let shut = self.blocks_enemies();
+        if !shut && frame == Vec2::ZERO {
             return None;
         }
         let n = self.normal();
@@ -298,11 +324,12 @@ impl Opening {
         let hit = origin + dir * t;
         let y_lo = self.pos.y + self.sill_y;
         let y_hi = y_lo + self.height;
-        if hit.y < y_lo || hit.y > y_hi {
+        if hit.y < y_lo || hit.y > y_hi + frame.y {
             return None;
         }
         let rel = Vec2::new(hit.x - self.pos.x, hit.z - self.pos.z);
-        if rel.dot(self.right()).abs() <= self.half_w {
+        let side = rel.dot(self.right()).abs();
+        if side <= self.half_w + frame.x && (shut || side > self.half_w || hit.y > y_hi) {
             Some(t)
         } else {
             None
@@ -332,6 +359,19 @@ impl Barriers {
             self.list.push(opening);
         }
         idx
+    }
+
+    /// Moves the leaves of the sliding doors toward where their state puts them.
+    pub fn slide(&mut self, dt: f32) {
+        for o in &mut self.list {
+            let goal = match o.state {
+                OpeningState::Open => 1.0,
+                OpeningState::Broken => 0.72,
+                _ => 0.0,
+            };
+            let step = dt * 2.4;
+            o.slid += (goal - o.slid).clamp(-step, step);
+        }
     }
 
     pub fn resolve_circle(&self, mut p: Vec2, radius: f32) -> Vec2 {
@@ -384,50 +424,38 @@ impl Barriers {
 
             match o.kind {
                 OpeningKind::SciFiDoor => {
-                    // Frame pillars + header
-                    let frame_col = [0.34, 0.38, 0.44, 1.0];
-                    for side in [-1.0_f32, 1.0] {
-                        let p = center + rot * Vec3::new(side * (o.half_w + 0.14), o.height * 0.5, 0.0);
-                        let m = Mat4::from_scale_rotation_translation(Vec3::new(0.26, o.height, 0.36), rot, p);
-                        renderer.submit(MeshId::Box, InstanceRaw::new(m, frame_col), p, 2.0);
+                    let at = Mat4::from_rotation_translation(rot, center);
+                    let mid = center + Vec3::Y * 1.3;
+                    renderer.submit(MeshId::DoorFrame, InstanceRaw::new(at, [1.0; 4]), mid, 2.3);
+                    // Both leaves go into the walls; a broken door hangs from its frame.
+                    let k = o.slid * o.slid * (3.0 - 2.0 * o.slid);
+                    let worn = 0.55 + 0.45 * (o.hp / o.max_hp.max(1.0)).clamp(0.0, 1.0);
+                    for side in 0..2 {
+                        let turn = Mat4::from_rotation_y(side as f32 * std::f32::consts::PI);
+                        let bent = if o.state == OpeningState::Broken { Mat4::from_rotation_z(0.10) * Mat4::from_rotation_x(0.12 - 0.3 * side as f32) } else { Mat4::IDENTITY };
+                        let m = at * turn * Mat4::from_translation(Vec3::X * (k * (o.half_w - 0.08))) * bent;
+                        renderer.submit(MeshId::DoorLeaf, InstanceRaw::new(m, [worn, worn, worn, 1.0]), mid, 1.9);
                     }
-                    let top = center + Vec3::Y * (o.height + 0.16);
-                    let m = Mat4::from_scale_rotation_translation(Vec3::new(o.half_w * 2.0 + 0.56, 0.32, 0.40), rot, top);
-                    renderer.submit(MeshId::Box, InstanceRaw::new(m, frame_col), top, 2.5);
-
-                    // Door leaf
-                    match o.state {
-                        OpeningState::Closed | OpeningState::Welded => {
-                            let dmg = (o.hp / o.max_hp.max(1.0)).clamp(0.2, 1.0);
-                            let leaf_col = [0.46 * dmg, 0.52 * dmg, 0.58 * dmg, 1.0];
-                            let p = center + Vec3::Y * (o.height * 0.5);
-                            let m = Mat4::from_scale_rotation_translation(Vec3::new(o.half_w * 1.96, o.height - 0.06, 0.16), rot, p);
-                            renderer.submit(MeshId::Box, InstanceRaw::new(m, leaf_col), p, 2.2);
-                            // Glowing weld seam bars
-                            if o.weld > 0.05 {
-                                let weld_col = if o.state == OpeningState::Welded {
-                                    [1.0, 0.58, 0.16, 1.0]
-                                } else {
-                                    [1.0, 0.80, 0.30, 1.0]
-                                };
-                                for h_frac in [0.28_f32, 0.55, 0.80] {
-                                    let wp = center + rot * Vec3::new(0.0, o.height * h_frac, 0.11);
-                                    let wm = Mat4::from_scale_rotation_translation(
-                                        Vec3::new(o.half_w * 1.8 * o.weld, 0.09, 0.06),
-                                        rot,
-                                        wp,
-                                    );
-                                    renderer.submit(MeshId::Box, InstanceRaw::new(wm, weld_col), wp, 1.5);
-                                }
-                            }
+                    // Lamps: red locked, amber shut, green open
+                    let lamp = match o.state {
+                        OpeningState::Locked | OpeningState::Welded => [1.0, 0.08, 0.04, 3.0],
+                        OpeningState::Open => [0.15, 1.0, 0.35, 2.6],
+                        OpeningState::Broken => [0.10, 0.02, 0.01, 1.0],
+                        _ => [1.0, 0.62, 0.12, 2.8],
+                    };
+                    for z in [-1.0_f32, 1.0] {
+                        let p = center + rot * Vec3::new(0.0, o.height + 0.16, z * 0.285);
+                        let m = Mat4::from_scale_rotation_translation(Vec3::new(0.62, 0.075, 0.03), rot, p);
+                        renderer.submit(MeshId::Box, InstanceRaw::new(m, lamp), p, 0.6);
+                    }
+                    // Glowing weld seam bars
+                    if o.weld > 0.05 {
+                        let weld_col = if o.state == OpeningState::Welded { [1.0, 0.58, 0.16, 1.0] } else { [1.0, 0.80, 0.30, 1.0] };
+                        for h_frac in [0.28_f32, 0.55, 0.80] {
+                            let p = center + rot * Vec3::new(0.0, o.height * h_frac, 0.11);
+                            let m = Mat4::from_scale_rotation_translation(Vec3::new(o.half_w * 1.8 * o.weld, 0.09, 0.06), rot, p);
+                            renderer.submit(MeshId::Box, InstanceRaw::new(m, weld_col), p, 1.5);
                         }
-                        OpeningState::Open => {
-                            // Retracted edge visible inside frame
-                            let p = center + rot * Vec3::new(o.half_w - 0.12, o.height * 0.5, 0.0);
-                            let m = Mat4::from_scale_rotation_translation(Vec3::new(0.20, o.height - 0.06, 0.16), rot, p);
-                            renderer.submit(MeshId::Box, InstanceRaw::new(m, [0.36, 0.44, 0.50, 1.0]), p, 1.5);
-                        }
-                        OpeningState::Broken | OpeningState::Barricaded => {}
                     }
                 }
                 OpeningKind::WoodDoor => {

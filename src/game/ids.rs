@@ -47,8 +47,10 @@ pub enum MapId {
     Siege = 20,
     /// Proving station test map with weldable doors, barricades, armor, tools and interactive NPCs.
     StationTest = 21,
+    /// Buried research station without power: doors, alarms and something in the walls.
+    Hollow = 23,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 23,
+    Custom = 24,
     /// A ship in orbit and, under it, a planet made from a seed.
     HiveWorld = 18,
 }
@@ -61,7 +63,8 @@ impl MapId {
             Self::AlienHive => Self::NeonCity,
             Self::NeonCity => Self::Blackstorm,
             Self::Blackstorm => Self::Refinery,
-            Self::Refinery => Self::Carrier,
+            Self::Refinery => Self::Hollow,
+            Self::Hollow => Self::Carrier,
             Self::Carrier => Self::Jungle,
             Self::Jungle => Self::Antarctica,
             Self::Antarctica => Self::Fortress,
@@ -125,6 +128,7 @@ impl MapId {
             Self::NeonCity => "NEON SQUARE",
             Self::Blackstorm => "BLACKSTORM FRONT",
             Self::Refinery => "LV-2 REFINERY",
+            Self::Hollow => "HOLLOW STATION",
             Self::Carrier => "OPEN SEA CARRIER",
             Self::Jungle => "LOST VALLEY",
             Self::Antarctica => "ANTARCTICA",
@@ -685,6 +689,17 @@ pub enum MeshId {
     SentryCase,
     TerrainProving,
     ProvingSigns,
+    HollowFloor,
+    HollowWalls,
+    HollowCeiling,
+    HollowDig,
+    DoorLeaf,
+    DoorFrame,
+    HollowPanel,
+    HollowTank,
+    HollowTankBroken,
+    HollowPlinth,
+    HollowCore,
     COUNT,
 }
 

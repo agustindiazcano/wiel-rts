@@ -218,7 +218,7 @@ impl ZombieManager {
         let f = &self.flesh[i];
         let crawl = (f.crawl * 7.0).round() as u32;
         // The shader takes the scale of a dead one from here: exactly 2 would be the next state.
-        let state = (crawl + 8 * f.lost as u32) as f32;
+        let state = (crawl + 8 * f.lost as u32 + self.cling(i)) as f32;
         if pose < 0.0 && crawl == 0 {
             return pose - 8.0 * state;
         }
