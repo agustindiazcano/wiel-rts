@@ -82,29 +82,131 @@ pub fn bed(w: f32) -> MeshData {
         board(&mut b, v3(s * (h - 0.03), 0.20, 1.02), v3(0.06, 0.40, 0.06), wood);
         board(&mut b, v3(s * (h - 0.025), 0.26, 0.0), v3(0.03, 0.16, 2.0), wood);
     }
-    b.mat(MAT_CLOTH);
+    b.mat(MAT_TWILL);
     b.rbox(v3(0.0, 0.38, 0.0), v3(w - 0.17, 0.215, 1.98), 0.06, mul_rgb(cotton(), 0.95));
-    // Blanket: a skin over the mattress, with folds that are deeper where it hangs
-    let (rows, cols) = (15usize, 13usize);
-    let lay = |i: usize, j: usize, up: f32| {
-        let (u, v) = (j as f32 / (cols - 1) as f32 * 2.0 - 1.0, i as f32 / (rows - 1) as f32);
-        let reach = h + 0.16;
-        let x = u * reach;
-        let over = (x.abs() - (h - 0.060)).max(0.0);
-        let fold = 0.012 * (v * 23.0 + u * 2.0).sin() * (0.3 + over * 9.0) + 0.012 * (fbm3(v3(x * 5.0, 1.0, v * 9.0), 3) - 0.5);
-        Vec3::new((x - x.signum() * over).clamp(-h, h) + x.signum() * (over * 0.30).min(0.022) + fold * over.min(0.1) * 4.0, 0.507 - over * 0.95 + fold + up, -0.42 + v * 1.44)
+    // Duvet: fitted upper plateau, rounded shoulder and irregular hanging edge.
+    b.mat(MAT_TWILL);
+    let lay = |v: f32, j: usize| {
+        let k = j.abs_diff(8);
+        let side = if j < 8 { -1.0f32 } else { 1.0 };
+        let x0 = if k <= 4 { (h - 0.115) * k as f32 / 4.0 } else { h - [0.085, 0.058, 0.028, 0.006][k - 5] };
+        let bend: f32 = [0., 0., 0., 0., 0.08, 0.25, 0.54, 0.82, 1.][k];
+        let y0 = [0.545, 0.547, 0.546, 0.545, 0.547, 0.535, 0.507, 0.431, 0.365][k];
+        let u = (j as f32 - 8.0) / 8.0;
+        let phase = TAU * (2.1 * v + 0.19 * u + 0.08 * (TAU * v).sin());
+        // Three broad, nonparallel ridges in the padded cloth, not uniform noise.
+        let ridge = |a: f32, width: f32| (-a * a / (width * width)).exp();
+        let crease = 0.044 * ridge(v - (0.23 + 0.11 * u + 0.035 * (u * 2.8).sin()), 0.065)
+            + 0.051 * ridge(v - (0.50 - 0.13 * u + 0.040 * (u * 4.0).cos()), 0.095)
+            + 0.028 * ridge(v - (0.73 + 0.12 * u), 0.072)
+            - 0.017 * ridge(v - (0.36 + 0.08 * u), 0.075);
+        let wrinkle = 0.009 * (phase + 1.1 * u).sin() + 0.006 * (TAU * (3.3 * v - 0.24 * u) + 0.6).sin();
+        let top = 0.006 * (TAU * (0.8 * v + 0.43 * u)).cos() * (1.0 - bend);
+        let edge = 0.011 * (phase + 0.6).cos() * bend * bend;
+        // Lift hanging corners above the timber foot posts; stay within the bed width.
+        let foot = ((v - 0.83) / 0.17).clamp(0., 1.);
+        let foot = foot * foot * (3. - 2. * foot);
+        let head = (1.0 - v / 0.14).clamp(0., 1.);
+        let head = head * head * (3. - 2. * head);
+        let x = side * (x0 + edge * (1. - foot)).min(h - 0.001);
+        let shoulder = (1.0 - bend).powf(1.35);
+        let y = y0 + top + wrinkle * (0.45 + 0.55 * bend) + crease * shoulder * (0.70 + 0.30 * (u * 1.4 + 0.5).cos())
+            + foot * (0.07 * bend - 0.039 * (1. - bend)) - 0.025 * head * (1. - bend);
+        // The final row hangs just beyond the rounded foot of the mattress.
+        let end_fold = ((v - 0.98) / 0.02).clamp(0., 1.);
+        let z = -0.42 + 1.44 * v - 0.012 * end_fold + 0.018 * (u * 3.2 + v * 4.7).sin() * (1. - foot);
+        let y = y - 0.094 * end_fold * (1. - bend);
+        v3(x, y.max(if end_fold > 0.9 { 0.411 } else if bend > 0.95 { 0.348 } else { 0.0 }), z)
     };
-    let sheet: Vec<Vec<Vec3>> = (0..rows).map(|i| (0..cols).map(|j| lay(i, j, 0.0)).collect()).collect();
+    let sheet: Vec<Vec<Vec3>> = (0..17).map(|i| { let v = if i <= 14 { 0.94 * i as f32 / 14. } else if i == 15 { 0.98 } else { 1.0 }; (0..17).map(|j| lay(v, j)).collect() }).collect();
     let cover = srgb(0.52, 0.60, 0.68);
     b.skin(&sheet, false, true, cover);
-    // Turned back at the top
-    b.rbox(v3(0.0, 0.512, -0.40), v3(w - 0.11, 0.035, 0.22), 0.016, cotton());
+    // Continuous perimeter thickness, with the hidden underside left open.
+    let boundary = |rows: &[Vec<Vec3>]| -> Vec<Vec3> {
+        let nr = rows.len();
+        let nc = rows[0].len();
+        let mut p = Vec::with_capacity(2 * (nr + nc - 2));
+        p.extend(rows[0].iter().copied());
+        for row in rows.iter().skip(1) { p.push(row[nc - 1]); }
+        for j in (0..nc - 1).rev() { p.push(rows[nr - 1][j]); }
+        for i in (1..nr - 1).rev() { p.push(rows[i][0]); }
+        p
+    };
+    let rim = boundary(&sheet);
+    let underside: Vec<Vec3> = rim.iter().map(|p| *p - Vec3::Y * (p.y - 0.4875).max(0.012)).collect();
+    b.skin(&[rim, underside], true, false, cover);
+    // Turned-back cotton lining follows the same surface as the duvet.
+    let vf = [0.0f32, 0.07, 0.14];
+    let lift = [0.012f32, 0.028, 0.012];
+    let low: Vec<Vec<Vec3>> = vf.iter().map(|&v| (0..17).map(|j| lay(v, j)).collect()).collect();
+    let cuff: Vec<Vec<Vec3>> = low.iter().enumerate().map(|(i, row)| row.iter().map(|p| *p + Vec3::Y * lift[i]).collect()).collect();
+    b.skin(&cuff, false, true, cotton());
+    b.skin(&[boundary(&cuff), boundary(&low)], true, false, cotton());
+    // Padded pillow with a continuous rounded seam profile.
     let n = if w > 1.3 { 2 } else { 1 };
+    let profile: [(f32, f32, f32, f32); 8] = [
+        (-0.066, 0.08, 0.045, 2.8), (-0.060, 0.205, 0.120, 3.0),
+        (-0.039, 0.284, 0.168, 3.6), (-0.012, 0.316, 0.196, 4.0),
+        (0.0, 0.320, 0.200, 4.2), (0.032, 0.290, 0.174, 3.6),
+        (0.066, 0.200, 0.118, 3.0), (0.074, 0.070, 0.039, 2.7),
+    ];
     for k in 0..n {
         let x = (k as f32 - (n - 1) as f32 * 0.5) * 0.72;
-        pillow(&mut b, v3(x, 0.555, -0.76), v3(0.32, 0.075, 0.20), Quat::from_rotation_x(0.12));
+        let c = v3(x, 0.555, -0.76);
+        let q = Quat::from_rotation_y(if k == 0 { -0.095 } else { 0.115 }) * Quat::from_rotation_x(0.12);
+        let rings: Vec<Ring> = profile.iter().map(|&(y, rx, rz, p)| {
+            let ctr = c + q * (Vec3::Y * y);
+            ry(ctr.x, ctr.y, ctr.z, rx, rz, cotton()).p(p).tilt(q)
+        }).collect();
+        b.loft(&rings, 16, true, true);
     }
     b.finish_grounded()
+}
+
+#[cfg(test)]
+mod neutral_bedding_tests {
+    use super::*;
+
+    #[test]
+    fn fitted_bedding_preserves_catalog_bounds_and_budget() {
+        for (w, triangles) in [(1.0f32, 1516usize), (1.6, 1772)] {
+            let mesh = bed(w);
+            assert_eq!(mesh.indices.len() / 3, triangles);
+            assert!(triangles <= 1800);
+            let mut lo = Vec3::splat(f32::INFINITY);
+            let mut hi = Vec3::splat(f32::NEG_INFINITY);
+            for v in &mesh.vertices {
+                let p = Vec3::from(v.position);
+                assert!(p.is_finite());
+                lo = lo.min(p);
+                hi = hi.max(p);
+                let normal = Vec3::new(v.normal[0] as f32, v.normal[1] as f32, v.normal[2] as f32) / 127.;
+                assert!((normal.length() - 1.).abs() < 0.015);
+                assert!(matches!(v.color[3], MAT_PLAIN | MAT_TWILL));
+            }
+            assert!(lo.abs_diff_eq(v3(-w / 2., 0., -1.05), 1e-5));
+            assert!(hi.abs_diff_eq(v3(w / 2., 0.95, 1.05), 1e-5));
+            for i in mesh.indices.chunks_exact(3) {
+                let p = |j: usize| Vec3::from(mesh.vertices[i[j] as usize].position);
+                assert!((p(1) - p(0)).cross(p(2) - p(0)).length_squared() > 1e-16);
+            }
+        }
+    }
+
+    #[test]
+    fn fitted_bedding_is_deterministic() {
+        for w in [1.0, 1.6] {
+            let a = bed(w);
+            let b = bed(w);
+            assert_eq!(a.indices, b.indices);
+            assert_eq!(a.vertices.len(), b.vertices.len());
+            for (a, b) in a.vertices.iter().zip(&b.vertices) {
+                assert_eq!(a.position, b.position);
+                assert_eq!(a.normal, b.normal);
+                assert_eq!(a.color, b.color);
+            }
+        }
+    }
 }
 
 fn leg(b: &mut MeshBuilder, x: f32, z: f32, top: f32, thick: f32, col: Rgb) {

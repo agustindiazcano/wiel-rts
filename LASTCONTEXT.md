@@ -586,3 +586,7 @@
 
 ## Immediate Next Step
 - The author watches the FORTRESS ISLAND cinematic with sound and tries the battle; also the big maps and LV-2. Adjust whatever they say (see `PENDING.md`).
+
+## Neutral bedding visual witness (2026-12-26)
+- Change limited to the two bed assets in furniture.rs. The frame and mattress support geometry are unchanged; fitted duvet, continuous hem/turned lining and pillow profiles stay within the existing 1,800-triangle budget. Existing fine twill avoids coarse burlap interference in these two assets only.
+- Exact pinned engine v0.1.9 standalone native matched stills, two scoped Rust tests and convex triangle-contact checks. No full game or hardware-GPU measurement; no gameplay changes. See docs/NEUTRAL_BEDDING.md.
