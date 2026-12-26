@@ -49,14 +49,39 @@ pub fn body() -> MeshData {
     // Spine behind the cockpit and the canopy
     b.loft(&[rz(0.0, 2.85, -3.6, 0.35, 0.15, grey), rz(0.0, 2.92, -1.6, 0.72, 0.34, grey).p(2.6), rz(0.0, 2.92, 1.2, 0.74, 0.36, grey).p(2.6), rz(0.0, 2.86, 2.2, 0.56, 0.34, grey)], 16, true, true);
     b.mat(MAT_GUNMETAL);
-    b.blob(v3(0.0, 2.72, 3.55), v3(0.50, 0.58, 1.65), 2.0, Quat::from_rotation_x(0.09), 18, srgb(0.16, 0.15, 0.10));
+    b.blob(v3(0.0, 2.72, 3.55), v3(0.50, 0.58, 1.65), 2.0, Quat::from_rotation_x(0.09), 18, srgb(0.115, 0.17, 0.21));
     b.mat(MAT_PLAIN);
+    // Cockpit bows follow the inclined canopy.
+    for z in [-0.95f32, 0.90] {
+        let radius = (1.0 - (z / 1.65).powi(2)).sqrt();
+        let bow = std::array::from_fn::<_, 13, _>(|i| {
+            let a = i as f32 * std::f32::consts::PI / 12.0;
+            v3(0.0, 2.72, 3.55) + Quat::from_rotation_x(0.09) * v3(0.50 * radius * a.cos(), 0.58 * radius * a.sin(), z)
+        });
+        b.tube(&bow, 0.035, 0.035, 6, dark);
+    }
+    b.loft(&[rz(0.0, 1.98, 6.00, 0.63, 0.57, dark).p(2.3), rz(0.0, 1.975, 6.10, 0.61, 0.55, dark).p(2.3)], 26, false, false);
     // Hole of the lift fan, seen when its door opens
     b.cyl(v3(0.0, 3.24, 1.0), v3(0.0, 3.29, 1.0), 0.60, 0.60, 18, srgb(0.03, 0.03, 0.03));
+    for i in 0..16 {
+        let q = Quat::from_rotation_y(i as f32 * std::f32::consts::TAU / 16.0);
+        b.bx_rot(v3(0.0, 3.30, 1.0) + q * v3(0.0, 0.0, 0.35), v3(0.083, 0.018, 0.45), q * Quat::from_rotation_y(0.21), dark);
+    }
+    b.cyl(v3(0.0, 3.29, 1.0), v3(0.0, 3.34, 1.0), 0.18, 0.13, 16, grey);
     for s in [-1.0f32, 1.0] {
-        // Diverterless intakes
-        b.rbox_rot(v3(s * 1.42, 2.10, 2.35), v3(0.78, 1.25, 1.9), Quat::from_rotation_y(-s * 0.10), 0.16, grey);
-        b.bx_rot(v3(s * 1.50, 2.12, 3.32), v3(0.58, 1.02, 0.06), Quat::from_rotation_y(-s * 0.30), srgb(0.03, 0.03, 0.03));
+        // Control surface seams and identification bands on the fins.
+        b.cyl(v3(s * 1.82, 2.235, -2.88), v3(s * 5.31, 2.103, -2.46), 0.018, 0.018, 5, dark);
+        panel(&mut b, [v3(s * 1.94, 4.50, -5.08), v3(s * 1.94, 4.50, -6.44)],
+            [v3(s * 2.05, 4.75, -5.30), v3(s * 2.05, 4.75, -6.50)], v3(s * 0.14, -0.06, 0.0), dark);
+        // The cheek ducts taper into the wing roots behind the inlet lips.
+        b.loft(&[
+            rz(s * 1.39, 2.10, -0.75, 0.30, 0.35, grey),
+            rz(s * 1.55, 2.09, 1.40, 0.47, 0.59, grey).p(3.0),
+            rz(s * 1.42, 2.10, 3.31, 0.40, 0.62, grey).p(3.4),
+            rz(s * 1.42, 2.10, 3.36, 0.34, 0.55, light).p(3.4),
+            rz(s * 1.42, 2.10, 3.16, 0.29, 0.49, srgb(0.03, 0.04, 0.05)).p(3.4),
+        ], 16, true, true);
+        super::aircraft::number(&mut b, s, v3(s * 1.934, 1.98, 2.00), "08", 0.23, dark);
         // Wing, tailplane and canted fin
         panel(&mut b, [v3(s * 1.4, 2.15, 1.5), v3(s * 1.4, 2.15, -3.7)], [v3(s * 5.35, 2.05, -1.35), v3(s * 5.35, 2.05, -2.75)], v3(0.0, 0.20, 0.0), light);
         panel(&mut b, [v3(s * 1.1, 2.10, -4.3), v3(s * 1.1, 2.10, -6.6)], [v3(s * 3.35, 2.05, -5.9), v3(s * 3.35, 2.05, -7.2)], v3(0.0, 0.12, 0.0), light);
@@ -98,6 +123,9 @@ pub fn gear() -> MeshData {
         b.cyl(v3(s * 1.25, 1.5, -1.9), v3(s * 1.75, 0.38, -2.0), 0.09, 0.08, 8, leg);
         b.cyl(v3(s * 1.68, 0.38, -2.0), v3(s * 1.98, 0.38, -2.0), 0.38, 0.38, 16, tire);
         b.bx_rot(v3(s * 1.55, 1.05, -1.4), v3(0.05, 0.75, 1.0), Quat::from_rotation_z(s * 0.35), srgb(0.50, 0.53, 0.56));
+        super::aircraft::hub(&mut b, v3(s * 1.981, 0.38, -2.0), s, 0.38);
+        super::aircraft::hub(&mut b, v3(s * 0.201, 0.28, 4.6), s, 0.28);
+        b.mat(MAT_GUNMETAL);
         b.cyl(v3(s * 0.06, 0.28, 4.6), v3(s * 0.20, 0.28, 4.6), 0.28, 0.28, 14, tire);
     }
     b.cyl(v3(0.0, 1.4, 4.4), v3(0.0, 0.28, 4.6), 0.08, 0.06, 8, leg);
