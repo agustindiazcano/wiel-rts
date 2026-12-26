@@ -194,3 +194,35 @@ fn a_marine_takes_the_weapon_or_the_ammo_it_is_told_to() {
     // The medkit stays there: nobody asked for it.
     assert_eq!(game.loot.list.len(), 1);
 }
+
+#[test]
+fn short_of_ammo_they_take_what_they_see_by_themselves() {
+    let mut game = station();
+    game.loot.list.clear();
+    game.allies.allies.truncate(1);
+    let mag = ItemKind::Mag(WeaponKind::AssaultRifle);
+    let bag = |game: &mut Game, at: Vec2| {
+        let mut pack = Pack::default();
+        pack.add(Item::new(mag));
+        game.loot.push(Vec3::new(at.x, 0.0, at.y), "ON THE GROUND", false, pack)
+    };
+    let me = game.player.position;
+    let near = bag(&mut game, me + Vec2::new(-3.6, 2.0));
+    // On the other side of the wall of the watch room
+    let hidden = bag(&mut game, Vec2::new(3.5, 34.8));
+    run(&mut game, 4.0);
+    assert!(game.loot.get(near).is_some(), "it had enough");
+    let pack = &mut game.allies.allies[0].kit.inventory.pack;
+    while pack.count(mag) > 1 {
+        let k = pack.find(mag).unwrap();
+        pack.remove(k);
+    }
+    run(&mut game, 6.0);
+    assert!(game.loot.get(near).is_none(), "it did not take the magazine");
+    let pack = &mut game.allies.allies[0].kit.inventory.pack;
+    while let Some(k) = pack.find(mag) {
+        pack.remove(k);
+    }
+    run(&mut game, 4.0);
+    assert!(game.loot.get(hidden).is_some(), "it took it through the wall");
+}
