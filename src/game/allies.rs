@@ -1533,9 +1533,8 @@ impl AllyManager {
 
             let feet = ally.feet().y;
             let next = ally.pos + clamped_vel * dt;
-            let next = if world.town.is_none() && (world.city.is_none() || (feet - leader.y).abs() < SAME_FLOOR) {
-                make_room(next, player_pos)
-            } else if (ally.lift - leader.y).abs() < SAME_FLOOR {
+            let flat = world.town.is_none() && (world.city.is_none() || (feet - leader.y).abs() < SAME_FLOOR);
+            let next = if flat || (ally.lift - leader.y).abs() < SAME_FLOOR {
                 // In a corridor the player may stand right in the way: around, always by the same side.
                 let round = make_room(next, player_pos);
                 let ahead = clamped_vel.dot(player_pos - ally.pos) > 0.0;
