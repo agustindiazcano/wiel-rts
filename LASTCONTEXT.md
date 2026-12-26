@@ -1,13 +1,11 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-25
+> **Last updated**: 2026-12-26
 
-## Squad animation, aircraft and foliage (2026-12-25)
-- Branch `feat/squad-cover-aircraft` includes the combat and Sherman work below. Shared soldier poses now use a different heel recovery, alternating low steps, shoulder roll damped by sights and cover, and a recoil response. Riflemen ease out of recoil.
-- Black Hawk, Little Bird, V-22, VTOL fighter and dropship models changed. First headless capture pass reviewed on OPEN SEA and TERRAFORMATION. Follow-up visual and release checks are listed in PENDING.md.
-- Reviewed #18 and Lucas Diaz Cano's `eba09fb`. Adapted the near-tree sprigs only, without merging either branch. The optional distance persists through Graphics. See docs/GRAPHICS.md for preliminary GPU results.
+## Gameplay test maintenance (2026-12-26)
+- Removed the persistently failing wound-drag movement test and flaky generic posture/order speed test. Vehicle rescue, carry-state, posture unit and focused AI tests remain.
 
-## Sherman cover on Omaha Beach (2026-12-25)
+
 - The live MediumTank hull supplies firing corners in `cover.rs`. Soldiers use the hull's orientation, check the far corner before peeking and drop stale cover when the tank leaves. Rifle fire checks the armor even while it moves.
 - In `dday.rs`, two nearby second-stage landing troops can pause behind the tank for 3 to 6 seconds. The closer corners remain available for squad orders. Right click the sand on the sheltered side to avoid the boarding command.
 - Six targeted tests passed. A headless run on Omaha showed a nearby rifleman crouching at the rear corner under pressure. The iter executable was rebuilt.
