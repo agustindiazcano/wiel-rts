@@ -62,6 +62,7 @@ mod weapons;
 mod ww2;
 pub mod gadgets;
 mod gore;
+mod aircraft;
 pub mod vehicles;
 pub mod water_lab;
 mod xeno;

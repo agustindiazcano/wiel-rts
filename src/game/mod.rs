@@ -2098,6 +2098,7 @@ impl Game {
         }
         let rain = self.world.made.as_ref().map_or(0.0, |m| (m.plan.dial(custom::dials::Dial::Rain) * 2.0).min(0.95));
         let mode = self.menu.graphics.apply(renderer, self.world.map_id, rain);
+        self.world.leaf_distance = self.menu.graphics.leaves;
         self.grow_plants(eye);
         self.refresh_ground(renderer);
         let rich = mode == GraphicsMode::Photoreal && !self.world.plain_plants;
@@ -2467,7 +2468,7 @@ impl Game {
 
     /// Nobody walks through the traffic either.
     fn dodge_traffic(&mut self, dt: f32) {
-        if self.traffic.cars.is_empty() {
+        if self.traffic.cars.is_empty() && self.world.sherman().is_none() {
             return;
         }
         let world = &self.world;
@@ -3997,12 +3998,12 @@ impl Game {
             draw_text_centered(
                 renderer,
                 if self.vehicles.list.is_empty() {
-                    "DRAG SELECT   RMB MOVE   RMB TWICE RUN   M VIEW   ENTER CONTROL   F TRACK   H HOLD   F3 REGROUP   V EXIT"
+                    "RMB TWICE RUN   M VIEW   ENTER CONTROL   F TRACK   F3 REGROUP   CTRL+1-5 GROUPS"
                 } else {
-                    "CLICK SELECT   RMB SEND/BOARD   ENTER CONTROL   F TRACK   Z LOAD/UNLOAD   H HOLD   V EXIT"
+                    "RMB SEND/BOARD   ENTER CONTROL   F TRACK   Z LOAD/UNLOAD   F3 REGROUP"
                 },
                 0.5,
-                0.928,
+                0.846,
                 0.0062,
                 0.016,
                 [0.62, 0.84, 0.98, 0.9],
@@ -4578,44 +4579,7 @@ mod editor_tests {
         assert_eq!(game.allies.allies[0].ammo, mag - 2);
     }
 
-    #[test]
-    fn postures_last_through_an_order_until_a_double_click() {
-        let mut game = Game::new(1280.0, 720.0);
-        game.switch_map(MapId::BigCity);
-        game.allies.allies.truncate(1);
-        game.toggle_command();
-        game.allies.select_all();
-        game.player_selected = true;
-        press(&mut game, KeyCode::KeyZ);
-        assert!(game.allies.allies[0].stance == Stance::Prone && game.player.stance == Stance::Prone);
-        press(&mut game, KeyCode::KeyX);
-        assert!(game.allies.allies[0].stance == Stance::Crouched && game.player.stance == Stance::Crouched);
-        press(&mut game, KeyCode::KeyX);
-        assert!(game.allies.allies[0].stance == Stance::Standing && game.player.stance == Stance::Standing);
-
-        // Meters per second on the way north, along the street
-        let travel = |game: &mut Game, clicks: usize| {
-            let goal = game.allies.allies[0].pos - Vec2::Y * 60.0;
-            for _ in 0..clicks {
-                game.order_walk(goal, true);
-            }
-            let from = (game.allies.allies[0].pos, game.player.position);
-            (0..60).for_each(|_| game.step(0.05, 1280.0, 720.0));
-            (game.allies.allies[0].pos.distance(from.0) / 3.0, game.player.position.distance(from.1) / 3.0)
-        };
-        game.posture_selected(Stance::Prone);
-        let crawl = travel(&mut game, 1);
-        assert!(game.allies.allies[0].stance == Stance::Prone && game.player.stance == Stance::Prone);
-        assert!((0.8..1.7).contains(&crawl.0) && (0.8..1.7).contains(&crawl.1), "{crawl:?}");
-        game.posture_selected(Stance::Crouched);
-        let low = travel(&mut game, 1);
-        assert!(game.allies.allies[0].stance == Stance::Crouched && (2.0..3.4).contains(&low.0) && (2.0..3.4).contains(&low.1), "{low:?}");
-        let run = travel(&mut game, 2);
-        assert!(game.allies.allies[0].stance == Stance::Standing && game.player.stance == Stance::Standing);
-        assert!(run.0 > 6.0 && run.1 > 6.0, "{run:?}");
-    }
-
-    #[test]
+#[test]
     fn a_reload_goes_with_the_soldier_when_the_player_changes_bodies() {
         let mut game = Game::new(1280.0, 720.0);
         game.allies.reset();

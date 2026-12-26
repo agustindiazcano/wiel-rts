@@ -4,11 +4,27 @@
 use std::f32::consts::TAU;
 
 /// Meters per second of each pace. A run is a jog with the gear on; a sprint lasts what the breath does.
-pub const WALK: f32 = 1.8;
-pub const RUN: f32 = 4.3;
-pub const SPRINT: f32 = 6.9;
-pub const CROUCH: f32 = 2.1;
+pub const WALK: f32 = 1.5;
+pub const RUN: f32 = 3.55;
+pub const SPRINT: f32 = 5.45;
+pub const CROUCH: f32 = 1.45;
 pub const CRAWL: f32 = 0.9;
+
+/// AI turns the weapon along the shortest arc. Manual mouse input stays direct.
+pub fn track(yaw: f32, goal: f32, sights: f32, dt: f32) -> f32 {
+    let limit = (4.6 - 1.9 * sights) * dt;
+    yaw + bearing_error(yaw, goal).clamp(-limit, limit)
+}
+
+fn bearing_error(yaw: f32, goal: f32) -> f32 {
+    (goal - yaw + TAU * 0.5).rem_euclid(TAU) - TAU * 0.5
+}
+
+pub fn lined_up(yaw: f32, goal: f32, speed: f32, sights: f32, aimed: bool) -> bool {
+    speed <= RUN * 1.08
+        && (!aimed || sights >= 0.8 && speed <= WALK * 1.25)
+        && bearing_error(yaw, goal).abs() < if aimed { 0.04 } else { 0.15 }
+}
 
 /// Breath goes from 0 to this.
 pub const FULL: f32 = 100.0;
@@ -78,6 +94,16 @@ pub fn cadence(speed: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn combat_tracking_wraps_and_requires_a_settled_weapon() {
+        let yaw = track(3.1, -3.1, 1.0, 0.05);
+        assert!(lined_up(yaw, -3.1, WALK, 1.0, true));
+        assert!(!lined_up(track(0.0, 1.0, 0.0, 0.05), 1.0, WALK, 0.0, false));
+        assert!(!lined_up(yaw, yaw, WALK, 0.5, true));
+        assert!(!lined_up(yaw, yaw, SPRINT, 0.0, false));
+        assert!(lined_up(yaw, yaw, RUN, 0.0, false));
+    }
 
     #[test]
     fn a_sprint_runs_out_and_comes_back_with_rest() {

@@ -174,6 +174,7 @@ pub struct World {
     pub roof_hidden: bool,
     /// Draws the plants of TOASTER in PHOTOREAL too, to compare them.
     pub plain_plants: bool,
+    pub leaf_distance: f32,
     collider_grid: SpatialGrid,
     /// Props of the map as generated; the editor adds its own after them.
     pub generated: usize,
@@ -751,6 +752,7 @@ impl World {
             roof: None,
             roof_hidden: false,
             plain_plants: false,
+            leaf_distance: 0.0,
             collider_grid: SpatialGrid::new(cell_for(arena_half_size, 2.0)),
             generated,
             fixed: Vec::new(),
@@ -1240,7 +1242,7 @@ impl World {
                 Some(t) => prop.instance.with_color([prop.color[0] * t[0], prop.color[1] * t[1], prop.color[2] * t[2], prop.color[3]]),
                 None => prop.instance,
             };
-            let detailed = if rich { foliage::detailed(mesh, prop.center.distance_squared(eye)) } else { None };
+            let detailed = if rich { foliage::detailed(mesh, prop.center.distance_squared(eye), self.leaf_distance) } else { None };
             match detailed {
                 Some(plant) if self.held.contains(&i) => renderer.submit(plant, instance, prop.center, prop.radius),
                 Some(plant) => renderer.submit_static(plant, instance, prop.center, prop.radius),
