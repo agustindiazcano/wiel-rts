@@ -244,3 +244,6 @@
 - [ ] **Audio follow-up**. Check live levels and frame times on the UHD 620. Connect the two crash cues when aircraft destruction events exist. Replace the pitch-shifted wood effects with dedicated recordings.
 - [ ] ⚪ **Explosions**: the `Sfx::Boom` sound already exists (the dropship landing uses it) and drums of fuel explode.
 - [ ] ⚪ **Final name of the game**: Wiel RTS is a code name.
+
+- [x] Optional broadleaf decorative scan GLB with reproducible mesh/vertex-color witness and engine importer validation. See assets/models/variants/README.md.
+- [ ] Review true alpha/leaf optical support and hardware budget before registering any broadleaf asset.
