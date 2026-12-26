@@ -847,7 +847,7 @@ impl Effects {
                 let start_x = 0.5 - total_w * 0.5;
                 let card_y = 0.885;
                 let card_h = 0.056;
-                let ch = 0.0095;
+                let ch = 0.0125;
                 let cw = (ch * 5.2 / 7.0) / aspect;
                 for (k, a) in allies.allies.iter().take(shown).enumerate() {
                     let x = start_x + k as f32 * (card_w + gap);
@@ -872,6 +872,12 @@ impl Effects {
                         "DWN"
                     } else if a.reload > 0.0 {
                         "RLD"
+                    } else if a.brain.supporting {
+                        "SUP"
+                    } else if a.brain.hold {
+                        "STAY"
+                    } else if a.brain.goal == crate::game::squad::Goal::Advance {
+                        "ADV"
                     } else if a.sights > 0.5 {
                         "AIM"
                     } else if a.brain.goal == crate::game::squad::Goal::Cover {
@@ -883,8 +889,11 @@ impl Effects {
                     let _ = write!(tag, "{role} {state}");
                     draw_text(renderer, tag.as_str(), x + 0.003, card_y + 0.006, cw, ch, [0.92, 0.95, 0.88, 0.95]);
                     let mut sub = StackText::<16>::new();
-                    let _ = write!(sub, "{} {}", a.fire_posture.label().get(..3).unwrap_or("AUT"), a.roe.label().get(..3).unwrap_or("FRE"));
-                    draw_text(renderer, sub.as_str(), x + 0.003, card_y + 0.022, cw * 0.88, ch * 0.88, [0.68, 0.84, 0.78, 0.9]);
+                    if a.roe != crate::game::allies::Roe::Hold {
+                        let _ = write!(sub, "{} ", a.fire_posture.label().get(..3).unwrap_or("AUT"));
+                    }
+                    let _ = write!(sub, "{}", a.roe.label());
+                    draw_text(renderer, sub.as_str(), x + 0.003, card_y + 0.025, (cw * 0.94).min(0.0048), ch * 0.94, [0.68, 0.84, 0.78, 0.9]);
                     let hp = (a.hp / a.max_hp.max(1.0)).clamp(0.0, 1.0);
                     renderer.submit_hud_rect(x + 0.003, card_y + card_h - 0.011, card_w - 0.006, 0.006, [0.10, 0.10, 0.10, 0.85]);
                     renderer.submit_hud_rect(
@@ -905,7 +914,7 @@ impl Effects {
             let strip_y = 0.950;
             renderer.submit_hud_rect(strip_x, strip_y, strip_w, 0.028, [0.04, 0.05, 0.04, 0.44]);
             let hint_text = if camera.is_command() {
-                "V: EXIT CMD   LMB: SELECT   RMB: MOVE/FOCUS   SHIFT+RMB: WAYPOINT   ALT+RMB: ATK-MOVE   CTRL+1-5: GROUPS   T: AIM/HIP   R: ROE   X/Z: STANCE"
+                "V: EXIT  LMB: SELECT  RMB: MOVE/FOCUS  SHIFT+RMB: QUEUE  ALT+RMB: ADVANCE  T: AIM/HIP  R: FREE/RETURN/HOLD FIRE  H: STAY  X/Z: STANCE"
             } else {
                 "C: FPS/3RD   V: COMMAND   B: SHOP   1-0: GUNS   .: FIRE MODE   F: MELEE   G: GRENADE   I: INV   X/Z: STANCE   U: STEALTH   ESC: MENU"
             };

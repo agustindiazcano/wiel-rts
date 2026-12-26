@@ -405,14 +405,26 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
     let torso_yaw = if p.unarmed.is_some() { 0.0 } else { TORSO_YAW };
     let hip_yaw = torso_yaw * 0.55 * (1.0 - gait) + travel.clamp(-1.1, 1.1) * gait;
 
-    let swing = |ph: f32| (ph.sin() * 0.62 + 0.10) * stride;
-    let knee = |ph: f32| (0.22 + 0.95 * ph.cos().max(0.0).powf(1.4)) * stride;
+    // Recover the heel early in the swing, then extend the shin before contact.
+    let run = ((stride - 0.52) * 1.65).clamp(0.0, 1.0);
+    let swing = |ph: f32| (ph.sin() * 0.56 + 0.12 + 0.15 * ph.cos().max(0.0)) * stride;
+    let knee = |ph: f32| {
+        let recovery = (0.95 * ph.cos() - 0.31 * ph.sin()).max(0.0);
+        (0.24 + (0.64 + 0.39 * run) * recovery * recovery) * stride
+    };
     // Idle: staggered fighting stance with soft knees.
     let idle = 1.0 - gait;
     let (crouch, prone) = (p.crouch * alive, p.prone);
     // Kneeling folds the left leg in front and the right one behind; crawling keeps both straight.
     let fold = |swing: f32, knee: f32, thigh: f32, bend: f32, ph: f32| {
-        let (s, k) = (swing + (thigh - swing * 0.5) * crouch, knee + (bend - knee * 0.5) * crouch);
+        // Leave the one-knee pose as soon as the soldier starts a low walk.
+        let step = (gait * 2.4).min(1.0);
+        let low_thigh = 0.82 + ph.sin() * 0.43 * gait + ph.cos().max(0.0) * 0.24 * gait;
+        let low_knee = 1.48 + ph.cos().max(0.0) * 0.48 * gait;
+        let rest = thigh + 0.5 * swing;
+        let s = swing + (rest + step * (low_thigh - rest) - swing) * crouch;
+        let rest = bend + 0.5 * knee;
+        let k = knee + (rest + step * (low_knee - rest) - knee) * crouch;
         (s + (ph.sin() * 0.20 * stride - s) * prone, k + (0.08 + 0.25 * ph.cos().max(0.0) * stride - k) * prone)
     };
     let other = phase + std::f32::consts::PI;
@@ -445,10 +457,15 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
         _ => 0.0,
     };
     let lean = p.lean + 0.07 + 0.22 * jab + 0.10 * crouch - 0.34 * prone;
-    let sway = phase.sin() * 0.05 * stride;
+    // Shoulder rotation follows the opposite leg. Brace the stock when sighted or leaning out.
+    let motion = stride * (1.0 - prone) * (1.0 - pinned) * (1.0 - 0.67 * p.sights) * (1.0 - 0.55 * tilt.abs());
+    let sway = phase.sin() * 0.093 * motion;
+    let roll = -phase.cos() * 0.048 * motion;
+    let kick = p.recoil * alive * (1.0 - 0.26 * crouch - 0.45 * prone);
+    let lean = lean - 0.037 * kick + 0.025 * run * motion + tilt.abs() * 0.045;
     let waist = Vec3::Y * hip_y;
     let bend = Mat4::from_translation(waist) * Mat4::from_rotation_z(TRUNK_TIP * tilt) * Mat4::from_translation(-waist);
-    let body = hips * Mat4::from_rotation_z(TRUNK_TIP * tilt) * Mat4::from_rotation_y((torso_yaw + sway) * (1.0 - prone) * (1.0 - pinned)) * Mat4::from_rotation_x(lean * 0.9 * (1.0 - pinned));
+    let body = hips * Mat4::from_rotation_z(TRUNK_TIP * tilt + roll) * Mat4::from_rotation_y((torso_yaw + sway) * (1.0 - prone) * (1.0 - pinned)) * Mat4::from_rotation_x(lean * 0.9 * (1.0 - pinned));
     let neck = body.transform_point3(frame.neck);
     let long_gun = !p.weapon.is_handgun() && p.unarmed.is_none();
     let aim = if p.unarmed.is_some() { 0.0 } else { p.sights.clamp(0.0, 1.0) * alive };
@@ -467,8 +484,11 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
         Vec3::new(-0.026, -0.068, 0.026) * hip
     };
     let grip = grip_local(p.weapon) + hip_off + Vec3::new(0.0, drop * 0.85 - p.lean * 0.10 - k * 0.06 - swap_dip * 0.24 - fall, p.lean * 0.38 - p.recoil * 0.055 - swap_dip * 0.10 - fall * 0.2);
+    let grip = grip + Vec3::new(-roll * 0.36, 0.016 * phase.sin() * phase.cos() * motion, -0.022 * tilt.abs());
     let grip = grip + Vec3::Y * (PRONE_GRIP - grip.y) * prone;
-    let weapon = root * bend * Mat4::from_translation(grip) * Mat4::from_rotation_x(-p.recoil * 0.035 - k * 0.38 + swap_dip * 0.55 + p.death * 0.7 + 0.05 * hip * (1.0 - prone)) * Mat4::from_rotation_z(k * 0.30 - swap_dip * 0.25);
+    let carry = ((stride - 0.58) * 1.4).clamp(0.0, 1.0) * hip * (1.0 - prone) * (1.0 - k) * alive;
+    let weapon = root * bend * Mat4::from_translation(grip)
+        * Mat4::from_rotation_x(carry * (0.24 + phase.sin() * 0.045)) * Mat4::from_rotation_x(-p.recoil * 0.035 - k * 0.38 + swap_dip * 0.55 + p.death * 0.7 + 0.05 * hip * (1.0 - prone)) * Mat4::from_rotation_z(k * 0.30 - swap_dip * 0.25 + roll * 0.65 - kick * 0.018);
     let shoulder = |s: f32| body.transform_point3(Vec3::new(s * frame.shoulder.x, frame.shoulder.y, frame.shoulder.z));
     let (mut arms, mut hinges) = match p.unarmed {
         Some(_) if p.seated => {
@@ -748,6 +768,22 @@ mod tests {
                 assert!(low.abs() < 0.02, "stride {stride} step {i}: sole at {low}");
             }
         }
+    }
+
+    #[test]
+    fn low_walk_alternates_support_and_recoil_moves_the_stock() {
+        let mut p = test_pose(WeaponKind::AssaultRifle, 0.55, 0.0);
+        p.crouch = 1.0;
+        let first = pose(&p, &FRAME);
+        p.phase = std::f32::consts::PI;
+        let second = pose(&p, &FRAME);
+        let ankle = |m: Mat4| m.transform_point3(-Vec3::Y * SHIN).y;
+        assert!(ankle(first.legs[1]) > ankle(first.legs[3]) + 0.03);
+        assert!(ankle(second.legs[3]) > ankle(second.legs[1]) + 0.03);
+        p.recoil = 1.0;
+        let fired = pose(&p, &FRAME);
+        assert!(fired.weapon.w_axis.z < second.weapon.w_axis.z - 0.04);
+        assert!(fired.body.z_axis.y > second.body.z_axis.y);
     }
 
     #[test]

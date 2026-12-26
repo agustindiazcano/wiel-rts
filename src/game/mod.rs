@@ -2082,6 +2082,7 @@ impl Game {
         }
         let rain = self.world.made.as_ref().map_or(0.0, |m| (m.plan.dial(custom::dials::Dial::Rain) * 2.0).min(0.95));
         let mode = self.menu.graphics.apply(renderer, self.world.map_id, rain);
+        self.world.leaf_distance = self.menu.graphics.leaves;
         self.grow_plants(eye);
         self.refresh_ground(renderer);
         let rich = mode == GraphicsMode::Photoreal && !self.world.plain_plants;
@@ -2450,7 +2451,7 @@ impl Game {
 
     /// Nobody walks through the traffic either.
     fn dodge_traffic(&mut self, dt: f32) {
-        if self.traffic.cars.is_empty() {
+        if self.traffic.cars.is_empty() && self.world.sherman().is_none() {
             return;
         }
         let world = &self.world;
@@ -3970,12 +3971,12 @@ impl Game {
             draw_text_centered(
                 renderer,
                 if self.vehicles.list.is_empty() {
-                    "DRAG SELECT   RMB MOVE   RMB TWICE RUN   M VIEW   ENTER CONTROL   F TRACK   H HOLD   F3 REGROUP   V EXIT"
+                    "RMB TWICE RUN   M VIEW   ENTER CONTROL   F TRACK   F3 REGROUP   CTRL+1-5 GROUPS"
                 } else {
-                    "CLICK SELECT   RMB SEND/BOARD   ENTER CONTROL   F TRACK   Z LOAD/UNLOAD   H HOLD   V EXIT"
+                    "RMB SEND/BOARD   ENTER CONTROL   F TRACK   Z LOAD/UNLOAD   F3 REGROUP"
                 },
                 0.5,
-                0.928,
+                0.846,
                 0.0062,
                 0.016,
                 [0.62, 0.84, 0.98, 0.9],

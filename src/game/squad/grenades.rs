@@ -31,7 +31,7 @@ impl Squad {
     pub(super) fn consider_grenade(&mut self, i: usize, dt: f32, allies: &mut [Ally], leader: Leader, world: &World, zombies: &ZombieManager) {
         allies[i].brain.toss -= dt;
         let a = &allies[i];
-        if self.toss > 0.0 || a.brain.toss > 0.0 || self.holds_fire() || !a.ready() || a.toss.is_some() || a.leap.is_some() || a.brain.flees || a.stance == Stance::Prone {
+        if self.toss > 0.0 || a.brain.toss > 0.0 || self.holds_fire() || !a.may_fire() || !a.ready() || a.toss.is_some() || a.leap.is_some() || a.brain.flees || a.stance == Stance::Prone {
             return;
         }
         // Whoever has just hidden is still where everybody saw them.

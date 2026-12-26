@@ -1,0 +1,34 @@
+map carrier
+god on
+gfx photoreal
+hud off
+tod day
+fixeddt 0.016
+frames 8
+freeze on
+cam pose 16 17 33 4 15 22
+frames 4
+screenshot sandbox/out/air/hawk.png
+stats
+cam pose 7 15.5 53 2 14.5 48
+frames 4
+screenshot sandbox/out/air/little.png
+stats
+cam pose 19 19 2 4 15 -14
+frames 4
+screenshot sandbox/out/air/osprey.png
+stats
+cam pose 11 17 111 0 15 100
+frames 4
+screenshot sandbox/out/air/jet.png
+stats
+freeze off
+map terraformation
+skip
+frames 25
+freeze on
+cam pose -25 6 -30 -37 2.7 -42
+frames 4
+screenshot sandbox/out/air/drop.png
+stats
+quit

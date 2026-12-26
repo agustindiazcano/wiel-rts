@@ -18,7 +18,7 @@ const LEVELS: usize = 3;
 const SWITCH: [f32; 2] = [32.0, 60.0];
 
 pub fn count() -> usize {
-    2 * LEVELS
+    2 * LEVELS + 1
 }
 
 /// Position of the first one in the list of the renderer.
@@ -27,8 +27,9 @@ pub fn first() -> usize {
 }
 
 /// What PHOTOREAL draws instead of `mesh`, seen from the square root of `d2` meters.
-pub fn detailed(mesh: MeshId, d2: f32) -> Option<MeshIndex> {
+pub fn detailed(mesh: MeshId, d2: f32, leaves: f32) -> Option<MeshIndex> {
     let kind = match mesh {
+        MeshId::JungleTree if leaves > 0.0 && d2 <= leaves * leaves => return Some(MeshIndex(first() + LEVELS * 2)),
         MeshId::JungleTree => 0,
         MeshId::Palm => 1,
         _ => return None,
@@ -39,19 +40,67 @@ pub fn detailed(mesh: MeshId, d2: f32) -> Option<MeshIndex> {
 
 pub fn build(k: usize) -> MeshData {
     match k / LEVELS {
-        0 => tree(k % LEVELS),
+        0 => tree(k % LEVELS, false),
+        2 => tree(0, true),
         _ => palm(k % LEVELS),
     }
 }
 
 /// The last level casts the shadow of all of them: the cached shadow does not change with the distance.
 pub fn traits(k: usize) -> MeshTraits {
-    let last = first() + k / LEVELS * LEVELS + LEVELS - 1;
+    let last = first() + (k / LEVELS % 2) * LEVELS + LEVELS - 1;
     MeshTraits { kind: MeshKind::Full, shadow_mesh: Some(MeshIndex(last)), ..Default::default() }
 }
 
+// Close-up sprigs by Lucas Diaz Cano (eba09fb).
+// Cambered lanceolate blade: shoulder + widest chord + tapered tip.
+fn organic_leaf(b: &mut MeshBuilder, p: Vec3, d: Vec3, len: f32, width: f32, shade: Rgb, bend: i8) {
+    let side = d.cross(Vec3::Y).normalize_or(Vec3::X) * width * 0.5;
+    let a = p + d * len * 0.30 + Vec3::Y * len * 0.035;
+    let m = p + d * len * 0.64 + Vec3::Y * len * 0.025;
+    let end = p + d * len - Vec3::Y * len * 0.22;
+    let al = a - side * 0.74; let ar = a + side * 0.74;
+    let ml = m - side; let mr = m + side;
+    let n = (Vec3::Y + d * 0.35).normalize();
+    let deep = mul_rgb(shade, 0.78);
+    b.blade(p, al, ar, n, deep, shade, bend / 2);
+    b.blade(al, ml, ar, n, deep, shade, bend / 2);
+    b.blade(ar, ml, mr, n, shade, shade, bend);
+    b.blade(ml, end, mr, n, shade, mul_rgb(shade, 1.06), bend);
+}
+
+/// Close-view art experiment: replace each oversized blade with a connected sprig of smaller leaves.
+/// This is the optional near-only experiment; all normal and distant LOD geometry stays identical.
+fn sprig(b: &mut MeshBuilder, root: Vec3, axis: Vec3, length: f32, width: f32, seed: i32, shade: Rgb) {
+    let side = axis.cross(Vec3::Y).normalize_or(Vec3::X);
+    let tip = root + axis * length - Vec3::Y * length * 0.12;
+    let mid = root.lerp(tip, 0.49) + Vec3::Y * length * 0.07;
+    // Two thin two-sided segments of visible stem; avoid disconnected floating blades.
+    let stem_col = mul_rgb(shade, 0.62);
+    let radius = 0.012 * length;
+    let stem_normal = (Vec3::Y + axis * 0.15).normalize();
+    for (a, z, w) in [(root, mid, 8), (mid, tip, 18)] {
+        b.blade(a - side * radius, a + side * radius, z, stem_normal, stem_col, shade, w);
+    }
+    for i in 0..5 {
+        let g = hash2(seed * 13 + i, 171);
+        let t = 0.07 + i as f32 * 0.183;
+        let on_stem = if t < 0.49 { root.lerp(mid, t / 0.49) }
+                      else { mid.lerp(tip, (t - 0.49) / 0.51) };
+        let sign = if i % 2 == 0 { -1.0 } else { 1.0 };
+        let d = if i == 4 { axis } else {
+            (axis * (0.52 + 0.16 * g) + side * sign * (0.65 + g * 0.2)
+             + Vec3::Y * ((g - 0.5) * 0.65)).normalize()
+        };
+        let l = length * (if i == 4 { 0.37 } else { 0.43 + 0.10 * g });
+        let w = width * (0.57 + 0.12 * g);
+        let c = mul_rgb(shade, 0.78 + 0.24 * g);
+        organic_leaf(b, on_stem, d, l, w, c, (8.0 + t * 18.0) as i8);
+    }
+}
+
 /// Emergent tree, 13 m, at three levels: fewer and wider leaves with the distance.
-fn tree(level: usize) -> MeshData {
+fn tree(level: usize, dense: bool) -> MeshData {
     let leaves = [13, 8, 5][level];
     let coverage: f32 = [1.0, 1.18, 1.42][level];
     let mut b = MeshBuilder::new(MAT_BARK);
@@ -97,7 +146,11 @@ fn tree(level: usize) -> MeshData {
             // Shade inner leaves more deeply and upper/outer tips slightly
             // brighter. This is a baked artistic cue, not a dynamic AO pass.
             let shade = lerp_rgb(deep, lit, (0.15 + 0.55 * u + 0.15 * angle).clamp(0.0,1.0));
-            leaf(&mut b, stalk, direction, length, width, mul_rgb(shade, 0.73), shade, 22);
+            if dense {
+                sprig(&mut b, stalk, direction, length, width, k * 29 + j, shade);
+            } else {
+                leaf(&mut b, stalk, direction, length, width, mul_rgb(shade, 0.73), shade, 22);
+            }
         }
     }
     b.finish_raw()
@@ -225,6 +278,16 @@ mod tests {
     }
 
     #[test]
+    fn detailed_leaves_only_replace_nearby_trees() {
+        let dense = count() - 1;
+        assert_eq!(build(dense).indices.len() / 3, 5464);
+        assert_eq!(traits(dense).shadow_mesh, traits(0).shadow_mesh);
+        assert_eq!(detailed(MeshId::JungleTree, 121.0, 12.0), Some(MeshIndex(first() + dense)));
+        assert_eq!(detailed(MeshId::JungleTree, 169.0, 12.0), detailed(MeshId::JungleTree, 169.0, 0.0));
+        assert_eq!(detailed(MeshId::Palm, 1.0, 32.0), detailed(MeshId::Palm, 1.0, 0.0));
+    }
+
+    #[test]
     fn detailed_plants_stay_within_budget_and_size() {
         for (kind, old) in [jungle::tree(), jungle::palm()].iter().enumerate() {
             let tris: Vec<usize> = (0..LEVELS).map(|l| build(kind * LEVELS + l).indices.len() / 3).collect();
@@ -241,9 +304,9 @@ mod tests {
 
     #[test]
     fn the_level_goes_with_the_distance() {
-        let at = |d: f32| detailed(MeshId::Palm, d * d).unwrap().0 - first();
+        let at = |d: f32| detailed(MeshId::Palm, d * d, 0.0).unwrap().0 - first();
         assert_eq!([at(5.0), at(40.0), at(90.0)], [3, 4, 5]);
-        assert!(detailed(MeshId::Fern, 0.0).is_none());
+        assert!(detailed(MeshId::Fern, 0.0, 0.0).is_none());
         assert_eq!(first() + count(), crate::game::models::custom_tile(0).0);
     }
 }

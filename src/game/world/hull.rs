@@ -61,9 +61,16 @@ impl Hull {
         Vec2::new(d.x * a.y - d.y * a.x, d.dot(a))
     }
 
-    fn at(&self, l: Vec2) -> Vec2 {
+    pub(crate) fn at(&self, l: Vec2) -> Vec2 {
         let a = self.ahead();
         self.xz() + Vec2::new(a.y, -a.x) * l.x + a * l.y
+    }
+
+    /// Ray in the hull's own axes, using the same armor volume as vehicle shots.
+    pub fn hit(&self, origin: Vec3, dir: Vec3, range: f32) -> Option<f32> {
+        let turn = glam::Quat::from_rotation_y(-self.yaw);
+        let hull = Aabb { min: Vec3::new(-self.half, 0.1, self.back), max: Vec3::new(self.half, self.top, self.front) };
+        hull.enter_ray(turn * (origin - self.pos), turn * dir).filter(|&t| t < range)
     }
 
     /// Distance from `p` to the box, on the ground plane.
@@ -177,12 +184,15 @@ impl World {
 
     /// Distance to the first car of the traffic that stops a bullet.
     pub fn trace_traffic(&self, origin: Vec3, dir: Vec3, range: f32) -> Option<f32> {
-        let hit = |h: &Hull| {
-            let turn = glam::Quat::from_rotation_y(-h.yaw);
-            let hull = Aabb { min: Vec3::new(-h.half, 0.1, h.back), max: Vec3::new(h.half, h.top, h.front) };
-            hull.enter_ray(turn * (origin - h.pos), turn * dir).filter(|&t| t < range)
-        };
-        self.hulls.iter().filter(|h| matches!(h.owner, Owner::Traffic(_))).filter_map(hit).min_by(f32::total_cmp)
+        self.hulls.iter().filter(|h| matches!(h.owner, Owner::Traffic(_))).filter_map(|h| h.hit(origin, dir, range)).min_by(f32::total_cmp)
+    }
+
+    /// The live landing tank, including while it is being driven.
+    pub fn sherman(&self) -> Option<&Hull> {
+        if self.map_id != crate::game::ids::MapId::Normandy {
+            return None;
+        }
+        self.hulls.iter().find(|h| matches!(h.look, Some((MeshId::MediumTank, _))))
     }
 
     /// Edge that somebody at `p` can climb toward `dir`: where the feet end, on top of something

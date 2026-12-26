@@ -71,11 +71,17 @@ Each soldier takes the most urgent goal of this list:
 
 Creatures and riflemen are fought differently: distance is what protects from claws, and cover from bullets. Nobody backs away from a rifleman, and nobody waits behind a wall for something that bites. The soldier of the player does the same in the command view when it has no order.
 
-At most half of the squad runs at once, so somebody always keeps firing. Targets are shared out, with top priority on predators pinning a teammate or the player. Soldiers now take cover on contact against melee hostiles as well (within a 10 m leash) and abandon cover immediately to evade if melee creatures rush inside comfort range. When the player leaves, they leave.
+On escort duty the squad limits how many people run for cover at once. Targets are shared out, with top priority on predators pinning a teammate or the player. Soldiers now take cover on contact against melee hostiles as well (within a 10 m leash) and abandon cover immediately to evade if melee creatures rush inside comfort range. When the player leaves, they leave.
 
 They say what they do on the radio (bottom left): contact, moving, covering, reloading, man down, pinned, low ammo, mag handoff and resupplied.
 
-**Orders**: a move order next to cover places each soldier behind it; the command view marks the places at the cursor before you click. A posture given by the player (`X`, `Z`) is kept in combat, and on the way to cover.
+### Movement under fire
+
+For a shared ground order against riflemen, alternate ranks provide covering fire in 2.8 s turns. A soldier needs a target, ammunition and permission to fire. The covering soldier stops, crouches when possible and reduces the pause between bursts. The moving soldier looks for shelter up to 4 m around a point 6 m ahead, with at least 1.5 m of progress toward the goal. An exposed soldier under heavy fire searches within 8 m in any direction. Temporary cover preserves the destination and queued waypoints. A direct run skips these turns. Manual postures and indoor routing limit automatic cover searches.
+
+AI soldiers turn at up to 4.6 radians per second from the hip and 2.7 with sights raised. An aimed shot requires at least 80% sight alignment and near-walking speed. A full raise takes about 0.20 s for a pistol, 0.26 s for a compact weapon, 0.35 s for a rifle and 0.53 s for a heavy or scoped weapon. The player keeps direct mouse control.
+
+A move order next to cover places each soldier behind it; the command view marks the places at the cursor before you click. A posture given by the player (`X`, `Z`) is kept in combat, and on the way to cover.
 
 Enemy riflemen that are not at a fixed post seek cover immediately on contact, kneel between bursts and to reload, check `cover::shelter` to relocate right away when flanked, and abandon cover to evade or sidestep if rushed inside 5.5 m.
 

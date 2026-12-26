@@ -7,10 +7,10 @@ use wiel_engine::mesh::builder::*;
 use wiel_engine::types::*;
 
 pub fn build() -> MeshData {
-    let mut b = MeshBuilder::new(MAT_PAINT);
-    let hull = srgb(0.60, 0.62, 0.56);
-    let dark = srgb(0.40, 0.42, 0.39);
-    let panel = srgb(0.52, 0.54, 0.49);
+    let mut b = MeshBuilder::new(MAT_PLAIN);
+    let hull = srgb(0.38, 0.44, 0.48);
+    let dark = srgb(0.21, 0.25, 0.29);
+    let panel = srgb(0.31, 0.36, 0.40);
     let engine = srgb(0.36, 0.36, 0.37);
     let stripe = srgb(0.82, 0.64, 0.20);
     let soot = srgb(0.14, 0.13, 0.13);
@@ -34,7 +34,7 @@ pub fn build() -> MeshData {
         true,
     );
     // Door frame. The ramp and the cabin are meshes of their own.
-    b.mat(MAT_PAINT);
+    b.mat(MAT_PLAIN);
     for s in [-1.0f32, 1.0] {
         b.rbox(v3(s * 1.84, 2.75, -5.00), v3(0.22, 2.80, 0.22), 0.05, dark);
     }
@@ -49,7 +49,7 @@ pub fn build() -> MeshData {
             b.rbox_rot(v3(s * 0.55, 4.74, -2.60 + k as f32 * 0.34), v3(0.62, 0.05, 0.22), Quat::from_rotation_x(0.45), 0.01, soot);
         }
     }
-    b.mat(MAT_PAINT);
+    b.mat(MAT_PLAIN);
     b.cyl(v3(0.3, 4.70, -1.8), v3(0.3, 5.60, -2.0), 0.018, 0.010, 6, dark);
     b.cyl(v3(-0.4, 4.70, 0.2), v3(-0.4, 5.30, 0.1), 0.018, 0.010, 6, dark);
     b.blob(v3(0.0, 4.78, -0.7), v3(0.30, 0.20, 0.42), 2.2, Quat::IDENTITY, 14, hull);
@@ -69,7 +69,7 @@ pub fn build() -> MeshData {
         }
         b.mat(MAT_PLAIN);
         b.blob(v3(s * 1.98, 3.90, 2.20), v3(0.07, 0.07, 0.12), 2.0, Quat::IDENTITY, 8, if s > 0.0 { srgb(0.95, 0.20, 0.15) } else { srgb(0.20, 0.90, 0.35) });
-        b.mat(MAT_PAINT);
+        b.mat(MAT_PLAIN);
 
         // Anhedral stub wing with folded missile racks
         let wing = |x: f32, y: f32, z0: f32, z1: f32, t: f32| Ring { c: v3(s * x, y, (z0 + z1) * 0.5), u: Vec3::Z * ((z1 - z0) * 0.5), v: Vec3::Y * t, p: 3.0, col: hull };
@@ -77,9 +77,10 @@ pub fn build() -> MeshData {
         b.rbox(v3(s * 3.35, 3.02, 1.05), v3(0.9, 0.05, 0.30), 0.015, stripe);
 
         // VTOL nacelle: intake lip, fan disc, banded casing, exhaust petals
+        super::aircraft::number(&mut b, s, v3(s * 6.15, 2.80, -0.60), "27", 0.38, srgb(0.84, 0.86, 0.81));
         let c = v3(s * 5.1, 3.0, -0.6);
         let ring = |z: f32, r: f32, col: Rgb| rz(c.x, c.y, c.z + z, r, r, col);
-        b.loft(&[ring(2.15, 0.70, soot), ring(2.52, 0.76, engine), ring(2.62, 0.84, engine), ring(2.52, 0.95, engine), ring(1.60, 1.02, hull), ring(0.20, 1.04, hull), ring(-1.40, 0.98, hull), ring(-2.30, 0.84, engine), ring(-2.80, 0.72, engine), ring(-2.80, 0.62, soot), ring(-2.40, 0.52, glow)], 28, false, false);
+        b.loft(&[ring(2.15, 0.70, soot), ring(2.52, 0.76, engine), ring(2.62, 0.84, engine), ring(2.52, 0.95, engine), ring(1.72, 1.01, hull), ring(1.70, 1.012, stripe), ring(1.49, 1.024, stripe), ring(1.47, 1.025, hull), ring(0.20, 1.04, hull), ring(-1.40, 0.98, hull), ring(-2.30, 0.84, engine), ring(-2.80, 0.72, engine), ring(-2.80, 0.62, soot), ring(-2.40, 0.52, glow)], 28, false, false);
         b.mat(MAT_GUNMETAL);
         for k in 0..14 {
             let a = k as f32 / 14.0 * std::f32::consts::TAU;
@@ -89,7 +90,7 @@ pub fn build() -> MeshData {
         b.loft(&[ring(2.10, 0.24, engine), ring(2.36, 0.20, engine), ring(2.52, 0.03, stripe)], 14, false, true);
         b.cyl(c + v3(0.0, 0.0, 2.02), c + v3(0.0, 0.0, 2.06), 0.72, 0.72, 20, soot);
         b.cyl(c - v3(0.0, 0.0, 2.42), c - v3(0.0, 0.0, 2.38), 0.54, 0.54, 20, glow);
-        b.mat(MAT_PAINT);
+        b.mat(MAT_PLAIN);
         for z in [-1.0f32, 0.9] {
             b.cyl(c + v3(0.0, 0.0, z), c + v3(0.0, 0.0, z + 0.14), 1.06, 1.06, 28, panel);
         }
@@ -107,7 +108,7 @@ pub fn build() -> MeshData {
             b.cyl(p + o + v3(0.0, 0.0, 1.0), p + o + v3(0.0, 0.0, 1.015), 0.058, 0.058, 10, soot);
             b.cyl(p + o + v3(0.0, 0.0, 1.01), p + o + v3(0.0, 0.0, 1.06), 0.036, 0.004, 8, srgb(0.72, 0.20, 0.14));
         }
-        b.mat(MAT_PAINT);
+        b.mat(MAT_PLAIN);
 
         // Canted twin tails with rudder line
         let tail = |t: f32, z0: f32, z1: f32| Ring { c: v3(s * (1.25 + t * 0.62), 4.20 + t * 1.75, (z0 + z1) * 0.5), u: Vec3::Z * ((z1 - z0) * 0.5), v: Vec3::X * (0.11 - 0.05 * t), p: 2.6, col: hull };
@@ -120,7 +121,7 @@ pub fn build() -> MeshData {
             b.cyl(v3(s * x, 1.65, z), v3(s * x, 0.72, z), 0.130, 0.130, 12, engine);
             b.cyl(v3(s * x, 0.72, z), v3(s * x, 0.14, z), 0.080, 0.080, 12, srgb(0.74, 0.74, 0.75));
             b.cyl(v3(s * x, 0.60, z + 0.10), v3(s * x, 1.45, z + 0.80), 0.050, 0.050, 8, engine);
-            b.mat(MAT_PAINT);
+            b.mat(MAT_PLAIN);
             b.loft(&[ry(s * x, 0.18, z, 0.18, 0.24, dark).p(3.0), ry(s * x, 0.10, z, 0.40, 0.54, dark).p(3.0), ry(s * x, 0.0, z, 0.42, 0.56, dark).p(3.0)], 16, true, true);
             b.rbox_rot(v3(s * (x + 0.40), 1.20, z), v3(0.05, 0.70, 1.10), Quat::from_rotation_z(s * 0.35), 0.015, panel);
         }
@@ -139,7 +140,7 @@ pub fn build() -> MeshData {
         b.cyl(v3(0.0, 1.30 - (z - 6.6) * 0.04, z), v3(0.0, 1.30 - (z - 6.6) * 0.04, z + 0.06), 0.125, 0.125, 14, engine);
     }
     // Belly keel and exhaust-stained underside
-    b.mat(MAT_PAINT);
+    b.mat(MAT_PLAIN);
     b.loft(&[rz(0.0, 1.30, -4.70, 1.20, 0.18, dark).p(4.0), rz(0.0, 1.22, -3.20, 1.45, 0.28, dark).p(4.0), rz(0.0, 1.22, 2.60, 1.35, 0.28, dark).p(4.0), rz(0.0, 1.42, 4.40, 0.80, 0.18, dark).p(4.0)], 18, true, true);
     let m = Mark::start();
     b.paint(m, |p, _, c| {
@@ -155,20 +156,12 @@ pub const HINGE: Vec3 = Vec3::new(0.0, 1.42, -4.98);
 pub const RAMP: f32 = 2.95;
 /// Glass and frames over the cockpit. It is not drawn from inside, where it would cover the view.
 pub fn canopy() -> MeshData {
-    let mut b = MeshBuilder::new(MAT_PAINT);
-    let dark = srgb(0.40, 0.42, 0.39);
-    let glass = srgb(0.20, 0.26, 0.28);
-    for (z0, y0, z1, y1, w) in [(3.10f32, 4.22f32, 4.55f32, 3.82f32, 0.74f32), (4.70, 3.76, 6.15, 3.12, 0.58)] {
-        b.mat(MAT_GUNMETAL);
-        b.loft(&[rz(0.0, y0 - 0.34, z0, w * 0.86, 0.46, glass).p(3.2), rz(0.0, y0 - 0.28, z0 + 0.45, w, 0.60, glass).p(3.2), rz(0.0, y1 - 0.34, z1 - 0.20, w * 0.90, 0.46, glass).p(3.2), rz(0.0, y1 - 0.56, z1 + 0.12, w * 0.62, 0.22, glass).p(3.2)], 18, false, true);
-        b.mat(MAT_PAINT);
-        for t in [0.02f32, 0.38, 0.74] {
-            let z = z0 + (z1 - z0) * t;
-            let y = y0 - 0.32 + (y1 - y0) * t;
-            b.loft(&[rz(0.0, y, z - 0.035, w * 1.03, 0.60, dark).p(3.2), rz(0.0, y, z + 0.035, w * 1.03, 0.60, dark).p(3.2)], 18, false, false);
-        }
-        b.rbox_rot(v3(0.0, (y0 + y1) * 0.5 + 0.20, (z0 + z1) * 0.5), v3(0.07, 0.07, z1 - z0), Quat::from_rotation_x((y0 - y1).atan2(z1 - z0)), 0.02, dark);
-    }
+    let mut b = MeshBuilder::new(MAT_PLAIN);
+    super::aircraft::windshield(&mut b, &[
+        (2.82, 4.00, 1.05, 0.54), (3.40, 3.98, 1.22, 0.68),
+        (4.55, 3.77, 1.18, 0.61), (5.34, 3.42, 1.00, 0.60),
+        (6.14, 3.00, 0.78, 0.42), (6.48, 2.81, 0.60, 0.21),
+    ], srgb(0.16, 0.19, 0.21));
     b.finish()
 }
 

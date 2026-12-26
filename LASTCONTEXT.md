@@ -2,6 +2,21 @@
 
 > **Last updated**: 2026-12-25
 
+## Squad animation, aircraft and foliage (2026-12-25)
+- Branch `feat/squad-cover-aircraft` includes the combat and Sherman work below. Shared soldier poses now use a different heel recovery, alternating low steps, shoulder roll damped by sights and cover, and a recoil response. Riflemen ease out of recoil.
+- Black Hawk, Little Bird, V-22, VTOL fighter and dropship models changed. First headless capture pass reviewed on OPEN SEA and TERRAFORMATION. Follow-up visual and release checks are listed in PENDING.md.
+- Reviewed #18 and Lucas Diaz Cano's `eba09fb`. Adapted the near-tree sprigs only, without merging either branch. The optional distance persists through Graphics. See docs/GRAPHICS.md for preliminary GPU results.
+
+## Sherman cover on Omaha Beach (2026-12-25)
+- The live MediumTank hull supplies firing corners in `cover.rs`. Soldiers use the hull's orientation, check the far corner before peeking and drop stale cover when the tank leaves. Rifle fire checks the armor even while it moves.
+- In `dday.rs`, two nearby second-stage landing troops can pause behind the tank for 3 to 6 seconds. The closer corners remain available for squad orders. Right click the sand on the sheltered side to avoid the boarding command.
+- Six targeted tests passed. A headless run on Omaha showed a nearby rifleman crouching at the rear corner under pressure. The iter executable was rebuilt.
+
+## Combat movement and squad orders (2026-12-25)
+- Local commits `306d66c` and `f7c84a3` adjust soldier movement, sight transitions, firing angles, weapon carry, enemy approach and suppression. Ordered squads alternate moving and firing, with temporary shelter under heavy fire.
+- In command view use `H` to hold, `R` for FREE / RETURN / HOLD FIRE, right click to move and `Alt` + right click to advance at a walk. Covering soldiers show SUP. Fire rules apply to automatic fragmentation grenades too.
+- `cargo check --all-targets` and 18 focused tests passed, including order timing, paired advances, emergency shelter, leaning, pursuit, gait and aim. Verified the command HUD and a four-soldier advance against eight riflemen in headless EARTH OUTPOST at 1280x720 on Intel UHD 620. The updated executable is in `target/iter`. Manual playtesting remains open.
+
 ## Graphics settings (2026-12-25, branch `feat/ultra-graphics`, engine `v0.1.8`)
 - `graphics.rs` has the presets, the page and the file; the renderer is `Quality`, `post.rs` and `post.wgsl` in the engine. `Graphics::apply` hands them over once per frame, with how wet each map is.
 - Against `main` with the same script: EARTH and RED MESA give the same picture in TOASTER and PHOTOREAL except for a spot of 200 pixels, and the same GPU time. Costs in [docs/GRAPHICS.md](docs/GRAPHICS.md).

@@ -101,23 +101,23 @@ struct Setting {
     cost: u8,
     unit: Unit,
     values: &'static [f32],
-    get: fn(&Quality) -> f32,
-    set: fn(&mut Quality, f32),
+    get: fn(&Graphics) -> f32,
+    set: fn(&mut Graphics, f32),
 }
 
 macro_rules! setting {
     ($key:literal, $label:literal, $cost:literal, $unit:expr, $values:expr, $field:ident: $ty:ty, $hint:literal) => {
-        Setting { key: $key, label: $label, hint: $hint, cost: $cost, unit: $unit, values: &$values, get: |q| q.$field as f32, set: |q, v| q.$field = v as $ty }
+        Setting { key: $key, label: $label, hint: $hint, cost: $cost, unit: $unit, values: &$values, get: |q| q.quality.$field as f32, set: |q, v| q.quality.$field = v as $ty }
     };
     ($key:literal, $label:literal, $cost:literal, $field:ident, $hint:literal) => {
-        Setting { key: $key, label: $label, hint: $hint, cost: $cost, unit: Unit::Switch, values: &[0.0, 1.0], get: |q| q.$field as u32 as f32, set: |q, v| q.$field = v > 0.5 }
+        Setting { key: $key, label: $label, hint: $hint, cost: $cost, unit: Unit::Switch, values: &[0.0, 1.0], get: |q| q.quality.$field as u32 as f32, set: |q, v| q.quality.$field = v > 0.5 }
     };
 }
 
 const OFF_TO_MOST: Unit = Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH", "MAXIMUM"]);
 
 /// Rows of the page, after the preset.
-static SETTINGS: [Setting; 30] = [
+static SETTINGS: [Setting; 31] = [
     setting!("scale", "RENDER SCALE", 3, Unit::Percent, [0.5, 0.6, 0.7, 0.75, 0.85, 1.0], render_scale: f32, "PIXELS DRAWN. SMOOTH EDGES REBUILDS WHAT IS LEFT OUT"),
     setting!("fps", "HOLD FRAME RATE", 0, Unit::Rate, [0.0, 30.0, 45.0, 60.0, 90.0, 120.0], target_fps: f32, "LOWERS THE RESOLUTION BY ITSELF WHEN THE GPU FALLS BEHIND"),
     setting!("taa", "SMOOTH EDGES (TAA)", 1, taa, "JOINS SEVERAL FRAMES: NO JAGGED EDGES NOR FLICKER"),
@@ -140,6 +140,12 @@ static SETTINGS: [Setting; 30] = [
     setting!("full", "FULL QUALITY DISTANCE", 3, Unit::Meters, [10.0, 18.0, 28.0, 45.0, 80.0, 140.0, 1000.0], detail_distance: f32, "BEYOND IT AND FROM THE COMMAND VIEW A LIGHTER SHADER TAKES OVER"),
     setting!("draw", "DRAW DISTANCE", 2, Unit::Percent, [0.5, 0.8, 1.0, 1.25, 1.6, 2.0, 2.5], draw_distance: f32, "HOW FAR SMALL THINGS ARE DRAWN. ENEMIES ALWAYS ARE"),
     setting!("mesh", "MODEL DETAIL", 1, Unit::Percent, [0.5, 0.7, 0.85, 1.0, 1.4, 2.0], mesh_detail: f32, "TRIANGLES OF THE MODELS IN THE DISTANCE"),
+    Setting {
+        key: "leaves", label: "DETAILED TREE LEAVES", cost: 3,
+        unit: Unit::Names(&["OFF", "12 M", "20 M", "32 M"]), values: &[0.0, 12.0, 20.0, 32.0],
+        hint: "DENSE LEAF CLUSTERS ON NEARBY JUNGLE TREES. OFF SAVES GPU TIME",
+        get: |g| g.leaves, set: |g, v| g.leaves = if v < 6.0 { 0.0 } else if v < 16.0 { 12.0 } else if v < 26.0 { 20.0 } else { 32.0 },
+    },
     setting!("grass", "GRASS DISTANCE", 2, Unit::Percent, [0.5, 0.8, 1.0, 1.25, 1.6, 2.2], foliage: f32, "HOW FAR GRASS AND PLANTS ARE DRAWN"),
     setting!("blur", "MOTION BLUR", 1, Unit::Percent, [0.0, 0.25, 0.4, 0.5, 0.75], motion_blur: f32, "TRAIL OF THE IMAGE WHEN THE CAMERA MOVES"),
     Setting {
@@ -149,9 +155,9 @@ static SETTINGS: [Setting; 30] = [
         cost: 0,
         unit: Unit::Names(&["ACES", "FILM (AGX)", "NEUTRAL"]),
         values: &[0.0, 1.0, 2.0],
-        get: |q| q.tonemap as u32 as f32,
+        get: |q| q.quality.tonemap as u32 as f32,
         set: |q, v| {
-            q.tonemap = match v as u32 {
+            q.quality.tonemap = match v as u32 {
                 0 => Tonemap::Aces,
                 1 => Tonemap::Agx,
                 _ => Tonemap::Neutral,
@@ -167,13 +173,13 @@ static SETTINGS: [Setting; 30] = [
 
 impl Setting {
     /// Place of the value closest to the current one.
-    fn place(&self, q: &Quality) -> usize {
+    fn place(&self, q: &Graphics) -> usize {
         let now = (self.get)(q);
         let gap = |v: f32| (v - now).abs();
         (0..self.values.len()).min_by(|&a, &b| gap(self.values[a]).total_cmp(&gap(self.values[b]))).unwrap_or(0)
     }
 
-    fn write(&self, q: &Quality, out: &mut StackText<32>) {
+    fn write(&self, q: &Graphics, out: &mut StackText<32>) {
         let v = (self.get)(q);
         let _ = match self.unit {
             Unit::Percent => write!(out, "{:.0}%", v * 100.0),
@@ -225,6 +231,7 @@ impl Page {
 pub struct Graphics {
     level: Level,
     quality: Quality,
+    pub leaves: f32,
     /// Counts the changes, for the click and to know what is not saved.
     pub changes: u32,
     saved: u32,
@@ -238,7 +245,7 @@ pub struct Graphics {
 
 impl Default for Graphics {
     fn default() -> Self {
-        Self { level: Level::Toaster, quality: Quality::default(), changes: 0, saved: 0, page: None, file: None, frame_ms: 0.0, last: None }
+        Self { level: Level::Toaster, quality: Quality::default(), leaves: 0.0, changes: 0, saved: 0, page: None, file: None, frame_ms: 0.0, last: None }
     }
 }
 
@@ -260,6 +267,7 @@ impl Graphics {
             // The rate to hold belongs to the screen and not to the look.
             let target_fps = if q.advanced { self.quality.target_fps } else { 0.0 };
             self.quality = Quality { target_fps, ..q };
+            self.leaves = 0.0;
         }
         self.level = level;
         self.changes += 1;
@@ -287,13 +295,13 @@ impl Graphics {
     fn turn(&mut self, setting: usize, up: bool, around: bool) {
         self.touch();
         let s = &SETTINGS[setting];
-        let (i, n) = (s.place(&self.quality), s.values.len());
+        let (i, n) = (s.place(self), s.values.len());
         let next = match (up, around) {
             (true, true) => (i + 1) % n,
             (true, false) => (i + 1).min(n - 1),
             _ => i.saturating_sub(1),
         };
-        (s.set)(&mut self.quality, s.values[next]);
+        (s.set)(self, s.values[next]);
     }
 
     /// Sets one by its name in the file. `false` if there is no such setting.
@@ -301,7 +309,7 @@ impl Graphics {
         let Some(s) = SETTINGS.iter().find(|s| s.key == key).filter(|_| value.is_finite()) else { return false };
         self.touch();
         let (low, high) = (s.values[0], s.values[s.values.len() - 1]);
-        (s.set)(&mut self.quality, value.clamp(low, high));
+        (s.set)(self, value.clamp(low, high));
         true
     }
 
@@ -310,7 +318,7 @@ impl Graphics {
         let mut out = format!("level {}\n", self.level.name());
         if self.level == Level::Custom {
             for s in &SETTINGS {
-                let _ = writeln!(out, "{} {}", s.key, (s.get)(&self.quality));
+                let _ = writeln!(out, "{} {}", s.key, (s.get)(self));
             }
         } else if self.quality.target_fps > 0.0 {
             let _ = writeln!(out, "fps {}", self.quality.target_fps);
@@ -473,12 +481,12 @@ impl Graphics {
                     let _ = write!(value, "-");
                 }
                 Some(s) => {
-                    s.write(&self.quality, &mut value);
+                    s.write(self, &mut value);
                     // Where the value is among the possible ones
                     let n = s.values.len();
                     let step = VALUE_W / n as f32;
                     for k in 0..n {
-                        let on = k <= s.place(&self.quality);
+                        let on = k <= s.place(self);
                         renderer.submit_hud_rect(VALUE_X + k as f32 * step, y + ROW_H - 0.0065, step - 0.002, 0.0028, if on { AMBER } else { [0.30, 0.32, 0.24, 0.8] });
                     }
                 }
@@ -554,13 +562,14 @@ mod tests {
     #[test]
     fn every_preset_is_among_the_values_of_the_page() {
         for level in &Level::ALL[2..] {
-            let q = level.quality().unwrap();
+            let mut g = Graphics::default();
+            g.choose(*level);
             for s in &SETTINGS {
-                let v = (s.get)(&q);
+                let v = (s.get)(&g);
                 assert!(s.values.iter().any(|&x| (x - v).abs() < 1e-4), "{level:?}: {} = {v}", s.key);
-                let mut copy = q;
-                (s.set)(&mut copy, v);
-                assert_eq!(copy, q, "{}", s.key);
+                let before = (g.quality, g.leaves);
+                (s.set)(&mut g, v);
+                assert_eq!((g.quality, g.leaves), before, "{}", s.key);
             }
         }
         for (i, s) in SETTINGS.iter().enumerate() {
@@ -610,6 +619,11 @@ mod tests {
         let mut other = Graphics::default();
         other.read(&g.text());
         assert_eq!((other.level(), other.quality()), (g.level(), g.quality()));
+        assert!(g.set("leaves", 20.0));
+        other.read(&g.text());
+        assert_eq!(other.leaves, 20.0);
+        other.choose(Level::Low);
+        assert_eq!(other.leaves, 0.0);
         // Broken files do no harm
         other.read("level nothing\nscale NaN\nscale 90\ngarbage\n\nao x\n");
         assert_eq!(other.quality().render_scale, 1.0);
