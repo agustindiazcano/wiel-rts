@@ -153,6 +153,10 @@ impl Game {
         let treating = self.update_first_aid(dt);
         let down = self.haul_key();
         let was = std::mem::replace(&mut self.haul.was_down, down);
+        if self.hollow.near {
+            // The key that works at a panel has to come up before it takes something
+            self.haul.was_down = self.input.is_key_down(KeyCode::KeyE);
+        }
         if !self.can_haul() {
             self.set_down();
             self.haul.press = None;
