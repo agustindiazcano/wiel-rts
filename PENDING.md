@@ -9,6 +9,9 @@
 ## Combat playtesting
 - [ ] Check the feel of rifle tracking, movement, corner peeks and alternating fire on EARTH OUTPOST and crowded maps with a keyboard and mouse.
 
+## Omaha Beach
+- [x] Use the stationary Sherman as cover for squad orders and landing waves. Check the rotated hull against infantry shots and release the cover when the tank moves.
+
 ## Completed
 - [x] Combat pacing, infected crowd steering, alien flanks, fire rules, covering fire and intermediate shelter on ground orders. See [CONTROLS.md](CONTROLS.md) and [docs/TACTICS.md](docs/TACTICS.md).
 - [x] **Graphics settings** (`graphics.rs`, `Esc` → `GRAPHICS`): seven presets, thirty settings, live GPU time and a saved file. See [docs/GRAPHICS.md](docs/GRAPHICS.md).

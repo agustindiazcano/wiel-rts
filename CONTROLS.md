@@ -228,6 +228,8 @@ Select soldiers in command view and press `H` to hold their position. The `STAY`
 
 A single right click sends the group forward. Against riflemen they take turns moving and covering each other. `SUP` marks covering fire and `ADV` marks a move to intermediate cover. Heavy fire can divert a soldier to nearby shelter without cancelling the order. Use `Alt` + right click for a walking approach in the open, or double right click for a direct run.
 
+On OMAHA BEACH, right click the sand just behind the stopped Sherman to use its armor. The blue markers show where soldiers can shelter and step out to shoot. Clicking the vehicle itself orders boarding. When it drives away the old positions lose their protection.
+
 With soldiers selected, the marks on the ground next to the cursor are the places behind cover that they would take there: green to shoot over it, blue behind a wall. They crouch, stand up and lie down by themselves in combat; a posture that you give them is kept until you stand them up.
 
 With one right click, crouched or prone soldiers advance in that stance. They stand up by themselves if they are called back (`F3`), if they board a vehicle or if they go to heal somebody.

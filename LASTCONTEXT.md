@@ -2,6 +2,11 @@
 
 > **Last updated**: 2026-12-25
 
+## Sherman cover on Omaha Beach (2026-12-25)
+- The live MediumTank hull supplies firing corners in `cover.rs`. Soldiers use the hull's orientation, check the far corner before peeking and drop stale cover when the tank leaves. Rifle fire checks the armor even while it moves.
+- In `dday.rs`, two nearby second-stage landing troops can pause behind the tank for 3 to 6 seconds. The closer corners remain available for squad orders. Right click the sand on the sheltered side to avoid the boarding command.
+- Six targeted tests passed. A headless run on Omaha showed a nearby rifleman crouching at the rear corner under pressure. The iter executable was rebuilt.
+
 ## Combat movement and squad orders (2026-12-25)
 - Local commits `306d66c` and `f7c84a3` adjust soldier movement, sight transitions, firing angles, weapon carry, enemy approach and suppression. Ordered squads alternate moving and firing, with temporary shelter under heavy fire.
 - In command view use `H` to hold, `R` for FREE / RETURN / HOLD FIRE, right click to move and `Alt` + right click to advance at a walk. Covering soldiers show SUP. Fire rules apply to automatic fragmentation grenades too.
