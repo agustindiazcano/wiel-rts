@@ -13,7 +13,7 @@ A surface is a round stain on the ground. The same rules serve the player, the s
 | Poison | Poisons for as long as somebody stands in it, and a while after | |
 | Toxin (gas) | Hurts and slows down whoever breathes it | A flame makes it explode |
 | Radiation | Adds a dose that goes down very slowly | Medicine |
-| Biomass | Adds to the infection (see [ENEMIES.md](ENEMIES.md)) | |
+| Biomass | Infects the player and the squad, 2% per second (see [ENEMIES.md](ENEMIES.md)); it does nothing to the hostiles | |
 
 The squad walks around the surfaces that harm, unless the order is to go into one.
 
@@ -34,7 +34,7 @@ A drum in somebody's hands, or thrown, does not count as a drum with something i
 The dead and the aliens stand poison, toxins and radiation. Whoever is wet does not catch fire, unless they are also soaked in fuel. Medics, medkits and bandages cure what is in the blood.
 
 ## Legs
-Wounds in the legs never kill. Past 42% of the health in damage to them, the legs give way and the unit crawls: people, infected, aliens and beasts. The player and the squad get up again with first aid, or slowly by resting (`dt / 70` per second).
+Wounds in the legs never kill. Past 42% of the health in damage to them, the legs give way and the unit crawls: people, infected, aliens and beasts. First aid gets them up. Without it, the squad mends slowly by resting (`dt / 70` per second); the legs of the player start to mend 4 s after the last hit and hold again in 15 s at most. Meanwhile the player can kneel or lie (`X`, `Z`, `Space`), but not stand.
 
 ## Torn bodies
 An explosion that kills somebody close to it tears them apart, and hostiles can also lose limbs and go on. Nothing can be carried, raised or infected afterwards. A soldier's belongings stay on the ground.

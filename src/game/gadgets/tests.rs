@@ -173,6 +173,30 @@ fn wounded_legs_crawl_until_somebody_mends_them() {
     assert!(!game.allies.allies[0].harm.crippled());
 }
 
+/// With bad legs the player still chooses between kneeling and lying, and gets up after some rest.
+#[test]
+fn the_player_gets_up_from_wounded_legs_without_help() {
+    let mut game = yard();
+    (0..40).for_each(|_| game.player.hurt_legs(20.0));
+    steps(&mut game, 1.0);
+    assert!(game.player.pose().1 > 0.9);
+    press(&mut game, KeyCode::KeyX);
+    steps(&mut game, 1.0);
+    assert!(game.player.harm.crippled() && game.player.pose().0 > 0.9, "it kneels");
+    press(&mut game, KeyCode::KeyZ);
+    steps(&mut game, 1.0);
+    assert!(game.player.pose().1 > 0.9, "it lies down");
+    press(&mut game, KeyCode::Space);
+    steps(&mut game, 1.0);
+    assert!(game.player.harm.crippled() && game.player.pose().0 > 0.9, "it kneels again");
+    let left = game.player.harm.until_up();
+    assert!((1.0..16.0).contains(&left), "{left}");
+    steps(&mut game, left + 0.5);
+    press(&mut game, KeyCode::KeyX);
+    steps(&mut game, 1.0);
+    assert!(!game.player.harm.crippled() && game.player.pose().0 < 0.1 && game.player.pose().1 < 0.1);
+}
+
 /// A drum next to a soldier leaves nothing of them, but their things stay.
 #[test]
 fn an_explosion_tears_a_soldier_apart() {

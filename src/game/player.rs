@@ -484,7 +484,7 @@ impl Player {
             self.stance = if w.is_low() { Stance::Standing } else { self.stance };
             None
         }));
-        let off = driven || self.airborne || self.dash_timer > 0.0 || self.stance == Stance::Prone || self.wall.is_some_and(|w| way.dot(w.out) > 0.8);
+        let off = driven || self.airborne || self.harm.crippled() || self.dash_timer > 0.0 || self.stance == Stance::Prone || self.wall.is_some_and(|w| way.dot(w.out) > 0.8);
         if off {
             self.leave_wall();
         }
@@ -695,7 +695,8 @@ impl Player {
     /// Takes a stance, or stands up again if it is already in it.
     pub fn toggle_stance(&mut self, stance: Stance) {
         if self.harm.crippled() {
-            self.stance = Stance::Prone;
+            // On the knees at most
+            self.stance = if stance == Stance::Crouched && self.stance != Stance::Crouched { stance } else { Stance::Prone };
             return;
         }
         if self.wall.is_some_and(|w| w.is_low() || stance == Stance::Prone) {
@@ -959,7 +960,10 @@ impl Player {
             (t < 1.0).then_some((what, t))
         });
         let crawls = self.harm.crippled() && self.aboard.is_none();
-        if crawls {
+        if self.alive {
+            self.harm.rest(dt);
+        }
+        if crawls && self.stance == Stance::Standing {
             self.stance = Stance::Prone;
         }
         let ease = 1.0 - (-9.0 * dt).exp();
@@ -1120,8 +1124,12 @@ impl Player {
         }
         self.is_moving = has_move;
 
-        if input.is_key_just_pressed(KeyCode::Space) && drive.is_none() && !crawls {
-            self.jump();
+        if input.is_key_just_pressed(KeyCode::Space) && drive.is_none() {
+            if crawls {
+                self.stance = Stance::Crouched;
+            } else {
+                self.jump();
+            }
         }
         self.hold = if input.is_key_down(KeyCode::Space) && drive.is_none() && !crawls { self.hold + dt } else { 0.0 };
         if self.hold > Self::GRAB_HOLD && self.grab.is_none() {
@@ -1179,8 +1187,8 @@ impl Player {
                 Stance::Standing if can_sprint => gait::SPRINT,
                 Stance::Standing if self.walking && !wants_sprint => gait::WALK,
                 Stance::Standing => gait::RUN * self.breath.legs(),
-                Stance::Crouched => gait::CROUCH,
-                Stance::Prone => gait::CRAWL,
+                Stance::Crouched if !crawls => gait::CROUCH,
+                _ => gait::CRAWL,
             };
             self.breath.go(dt, if has_move { target_speed } else { 0.0 }, self.max_stamina);
             // The rotary gun weighs, and more while it turns

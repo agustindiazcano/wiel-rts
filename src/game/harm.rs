@@ -148,6 +148,10 @@ impl Status {
 const LEFT: f32 = 0.12;
 /// Share of the health that the legs stand before they give way.
 const LEGS: f32 = 0.42;
+/// Seconds after a hit in the legs until they start to mend by themselves, and seconds that the
+/// whole of `LEGS` takes.
+const SORE: f32 = 4.0;
+const REST: f32 = 18.0;
 
 /// What a body has gone through.
 #[derive(Copy, Clone, Debug, Default)]
@@ -155,6 +159,8 @@ pub struct Harm {
     pub status: Status,
     /// Damage to the legs: from 1 on they no longer hold the body.
     pub legs: f32,
+    /// Seconds until they start to mend by themselves.
+    sore: f32,
 }
 
 impl Harm {
@@ -165,12 +171,26 @@ impl Harm {
     /// A hit in the legs. Returns the health that is left: it never kills.
     pub fn hit_legs(&mut self, hp: f32, max: f32, damage: f32) -> f32 {
         self.legs = (self.legs + damage / (max * LEGS).max(0.01)).min(1.6);
+        self.sore = SORE;
         (hp - damage).max(hp.min(max * LEFT))
     }
 
     /// Wounds or poison that do not heal by themselves in a moment.
     pub fn needs_care(&self) -> bool {
         self.legs > 0.25 || self.status.poison > 0.1 || self.status.toxin > 0.3 || self.status.rads > SAFE_DOSE
+    }
+
+    /// The player has no patience for splints: out of trouble the legs hold again in seconds.
+    pub fn rest(&mut self, dt: f32) {
+        self.sore = (self.sore - dt).max(0.0);
+        if self.sore <= 0.0 {
+            self.mend(dt / REST);
+        }
+    }
+
+    /// Seconds of rest until the legs hold the body.
+    pub fn until_up(&self) -> f32 {
+        if self.crippled() { self.sore + (self.legs - 1.0) * REST } else { 0.0 }
     }
 
     /// Splints and rest.
