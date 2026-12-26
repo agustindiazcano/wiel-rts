@@ -36,6 +36,9 @@ The senses say how far each hostile perceives; its level says what it does with 
 Closing in from the sides also happens outside stealth. Searching only matters in stealth, and to the stalker. `tactics` counts the hostiles of each level.
 
 ## Combat AI behaviors (`dodge.rs`, `pounce.rs`, `zombie.rs`)
+- Infected shamblers and runners steer around a body blocking the front of the crowd when the side path is clear. A lone shambler keeps a direct route.
+- Social predators wait up to 2.5 seconds for nearby packmates. Heavy beasts press the center and alien runners take the widest flanks, turning inward as they approach.
+- Riflemen track their target and raise the weapon before firing at range. Heavy suppression keeps them behind cover until it eases.
 - **Zig-zag approach and lateral dodges**: agile creatures (xenomorphs, runners, raptors, mantises and scarabs) weave in a dynamic serpentine zig-zag over open ground (4.5 to 28 m), burst-sprint under 12 m, and juke laterally when taking fire. Advancing enemy riflemen angle diagonally and sidestep or backpedal if rushed within 5.5 m.
 - **Alien climbing** (`leap.rs`): xenomorphs scale walls and vehicles up to 3.0 m (`XENO_CLIMB`), mantises up to 2.4 m, and xenomorphs and raptors reach up to 2.5 m onto elevated targets.
 - **Pounce and pin** (`pounce.rs`): xenomorph runners and warriors, raptors, mantises and the stalker coil for 0.28 s, leap on a ballistic arc from 4.5 to 10.8 m, knock the victim flat on their back, and maul every 0.55 s until killed, shoved, or shot mid-air (which cancels the leap and staggers them). Squadmates prioritize pinning predators first.

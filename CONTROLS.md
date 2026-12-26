@@ -39,9 +39,9 @@ In the main pause menu, press `M` to toggle the music. Select `SOUND` and use th
 
 | Pace | Speed | What it does to the breath |
 |---|---|---|
-| Walk | 1.8 m/s | Comes back quickly. Heard up to 3 m |
-| Run | 4.3 m/s | Comes back slowly. Heard up to 8 m |
-| Sprint | 6.9 m/s | Runs out in about 8 s. Heard up to 13 m |
+| Walk | 1.5 m/s | Comes back quickly. Heard up to 3 m |
+| Run | 3.55 m/s | Comes back slowly. Heard up to 8 m |
+| Sprint | 5.45 m/s | Runs out in about 8 s. Heard up to 13 m |
 
 Without breath the blue bar turns red: nobody sprints until it is back to 30%, and they run slower. It works the same for the squad and for enemy riflemen. Firing drops a sprint to a run.
 
@@ -217,6 +217,16 @@ With several selected, `Enter` gives you control of one and the others go with y
 | Go back to your character | `Space` |
 | Show one floor less / one more of the buildings (TOWN) | `Page Down` / `Page Up` |
 | Load or unload the selected vehicle | `Z` |
+
+Select soldiers in command view and press `H` to hold their position. The `STAY` order keeps their current fire rule. Press `R` to cycle the selected soldiers together.
+
+| Rule | When the soldier fires |
+|---|---|
+| FREE | On a visible target, unless stealth requires silence |
+| RETURN | For four seconds after a near miss or six seconds after taking damage |
+| HOLD FIRE | Never. This also stops automatic fragmentation grenades. Soldiers can still shove an attacker. |
+
+A single right click sends the group forward. Against riflemen they take turns moving and covering each other. `SUP` marks covering fire and `ADV` marks a move to intermediate cover. Heavy fire can divert a soldier to nearby shelter without cancelling the order. Use `Alt` + right click for a walking approach in the open, or double right click for a direct run.
 
 With soldiers selected, the marks on the ground next to the cursor are the places behind cover that they would take there: green to shoot over it, blue behind a wall. They crouch, stand up and lie down by themselves in combat; a posture that you give them is kept until you stand them up.
 

@@ -2,6 +2,11 @@
 
 > **Last updated**: 2026-12-25
 
+## Combat movement and squad orders (2026-12-25)
+- Local commits `306d66c` and `f7c84a3` adjust soldier movement, sight transitions, firing angles, weapon carry, enemy approach and suppression. Ordered squads alternate moving and firing, with temporary shelter under heavy fire.
+- In command view use `H` to hold, `R` for FREE / RETURN / HOLD FIRE, right click to move and `Alt` + right click to advance at a walk. Covering soldiers show SUP. Fire rules apply to automatic fragmentation grenades too.
+- `cargo check --all-targets` and 18 focused tests passed, including order timing, paired advances, emergency shelter, leaning, pursuit, gait and aim. Verified the command HUD and a four-soldier advance against eight riflemen in headless EARTH OUTPOST at 1280x720 on Intel UHD 620. The updated executable is in `target/iter`. Manual playtesting remains open.
+
 ## Graphics settings (2026-12-25, branch `feat/ultra-graphics`, engine `v0.1.8`)
 - `graphics.rs` has the presets, the page and the file; the renderer is `Quality`, `post.rs` and `post.wgsl` in the engine. `Graphics::apply` hands them over once per frame, with how wet each map is.
 - Against `main` with the same script: EARTH and RED MESA give the same picture in TOASTER and PHOTOREAL except for a spot of 200 pixels, and the same GPU time. Costs in [docs/GRAPHICS.md](docs/GRAPHICS.md).
