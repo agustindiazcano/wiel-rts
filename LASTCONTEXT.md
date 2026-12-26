@@ -586,3 +586,6 @@
 
 ## Immediate Next Step
 - The author watches the FORTRESS ISLAND cinematic with sound and tries the battle; also the big maps and LV-2. Adjust whatever they say (see `PENDING.md`).
+
+## Bookcase decorative art witness
+The bookcase generator now has 58 upright and 10 horizontal volumes with distinct covers/page faces, restrained decorative bands and non-overlapping supported layout. Same cabinet bounds and 1,500-triangle catalog cap; actual standalone native renderer v0.1.9 reviewed in three camera views, two focused tests passed. No gameplay/hardware GPU measurement. See docs/ART_BOOKCASE.md.

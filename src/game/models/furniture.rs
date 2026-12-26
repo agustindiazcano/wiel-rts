@@ -220,6 +220,119 @@ pub fn drawers() -> MeshData {
     b.finish_grounded()
 }
 
+// A closed book made of its bound cover and paper-edge faces. The latter
+// share the outer rectangular envelope; hardback covers are represented as
+// 1.5–3 mm end strips on the head and fore-edge, not overlapping boxes.
+fn bound_volume(b: &mut MeshBuilder, center: Vec3, size: Vec3, q: Quat, cover: Rgb, paper: Rgb, hard: bool, band: u32) {
+    let (w,h,d)=(size.x*0.5,size.y*0.5,size.z*0.5);
+    let edge=if hard {0.0028f32.min(w*0.20)} else {0.0006};
+    let bevel=if hard {edge} else {0.0};
+    let front=|x:f32|d-(bevel-(w-x.abs())).max(0.0);
+    let face=|b:&mut MeshBuilder, pts:[Vec3;4], norm: Vec3, color:Rgb| b.quad(pts.map(|p| center+q*p),color,q*norm);
+    let p=|x,y,z|v3(x,y,z);
+    b.mat(MAT_PLAIN);
+    // Spine, covers, and three exposed paper edges. Paper is shaded slightly
+    // differently on the head/tail/fore-edge; cover wraps on the outside.
+    if hard {
+        // Three narrow spine faces give the book a small physical shoulder.
+        for (l,r) in [(-w,-w+bevel),(-w+bevel,w-bevel),(w-bevel,w)] {
+            let normal=v3(front(l)-front(r),0.0,r-l).normalize();
+            face(b,[p(l,-h,front(l)),p(r,-h,front(r)),p(r,h,front(r)),p(l,h,front(l))],normal,cover);
+        }
+    } else {
+        face(b,[p(-w,-h,d),p(w,-h,d),p(w,h,d),p(-w,h,d)],Vec3::Z,cover);
+    }
+    for x in [-w,w] {
+        face(b,[p(x,-h,-d),p(x,-h,front(x)),p(x,h,front(x)),p(x,h,-d)],Vec3::X*x.signum(),mul_rgb(cover,0.94));
+    }
+    for y in [-h,h] {
+        let n=Vec3::Y*y.signum();
+        if !hard || (y<0.0 && q==Quat::IDENTITY) {
+            // A paperback is flush cut; the tail of an upright volume is
+            // against the shelf. Keep their closed faces economical.
+            if hard {
+                // Close the six-sided beveled cross-section on the contact
+                // face as a four-triangle fan (no hidden gaps under the spine).
+                let poly=[p(-w,y,-d),p(w,y,-d),p(w,y,front(w)),p(w-bevel,y,d),
+                    p(-w+bevel,y,d),p(-w,y,front(-w))];
+                for k in 1..poly.len()-1 {
+                    b.tri(center+q*poly[0],center+q*poly[k],center+q*poly[k+1],
+                        mul_rgb(paper,0.81),q*n);
+                }
+            } else {
+                face(b,[p(-w,y,-d),p(w,y,-d),p(w,y,front(w)),p(-w,y,front(-w))],n,mul_rgb(paper,if y>0.0{1.0}else{0.81}));
+            }
+            continue;
+        }
+        for (l,r,c) in [(-w,-w+edge,cover),(-w+edge,w-edge,paper),(w-edge,w,cover)] {
+            face(b,[p(l,y,-d),p(r,y,-d),p(r,y,front(r)),p(l,y,front(l))],n,mul_rgb(c,if y>0.0{1.0}else{0.81}));
+        }
+    }
+    if hard && q!=Quat::IDENTITY {
+        for (l,r,c) in [(-w,-w+edge,cover),(-w+edge,w-edge,mul_rgb(paper,0.91)),(w-edge,w,cover)] {
+            face(b,[p(l,-h,-d),p(r,-h,-d),p(r,h,-d),p(l,h,-d)],-Vec3::Z,c);
+        }
+    } else {
+        face(b,[p(-w,-h,-d),p(w,-h,-d),p(w,h,-d),p(-w,h,-d)],-Vec3::Z,mul_rgb(paper,0.91));
+    }
+    // Sparse original foil rules or muted spine panels. These are decorative,
+    // not false text; the 0.2 mm offset represents printed/pressed ink.
+    if band != 0 {
+        let z=d+0.0002;
+        let gold=if band==1 {srgb(0.67,0.55,0.34)} else {mul_rgb(cover,1.28)};
+        let rw=(w-bevel)*0.82;
+        for f in [0.60f32,-0.64] {
+            let y=h*f;
+            face(b,[p(-rw,y-0.0018,z),p(rw,y-0.0018,z),p(rw,y+0.0018,z),p(-rw,y+0.0018,z)],Vec3::Z,gold);
+        }
+        if band==1 {
+            let y=h*0.23;
+            face(b,[p(-rw,y-0.016,z),p(rw,y-0.016,z),p(rw,y+0.016,z),p(-rw,y+0.016,z)],Vec3::Z,mul_rgb(cover,0.70));
+        }
+    }
+}
+
+/// Deterministic shelf layout, shared by the mesh builder and geometric
+/// support checks; no per-frame work or extra mesh resources.
+fn bookcase_shelf(k: i32, y: f32, mut emit: impl FnMut(Vec3, Vec3, Quat, Rgb, Rgb, bool, u32)) {
+    let spines = [srgb(0.45,0.16,0.13),srgb(0.16,0.28,0.39),srgb(0.22,0.34,0.23),srgb(0.66,0.52,0.32),srgb(0.33,0.24,0.31),srgb(0.76,0.72,0.57),srgb(0.21,0.20,0.19),srgb(0.44,0.38,0.28),srgb(0.23,0.42,0.42)];
+    let floor=y+0.012;
+    let mut x=if k==3 {-0.19}else if k==1 {-0.43}else{-0.459};
+    let n=[11,12,13,11,11][k as usize];
+    for j in 0..n {
+        let id=k*31+j;
+        let r=hash2(id,8);let t=hash2(id,19);let q=hash2(id,37);
+        let width=0.019+0.033*r;
+        let h=[0.203f32,0.216,0.229,0.252,0.285][(t*5.0)as usize%5];
+        let depth=0.127+0.068*q;
+        let front=0.109-0.036*hash2(id,71);
+        let cover=mul_rgb(spines[(hash2(id,89)*97.0)as usize%spines.len()],0.88+0.22*r);
+        let paper=srgb(0.80+0.08*t,0.76+0.10*t,0.65+0.13*t);
+        if x+width>0.465 {break;}
+        emit(v3(x+width/2.0,floor+h/2.0,front-depth/2.0),v3(width,h,depth),Quat::IDENTITY,cover,paper,j%4==0,if j%8==1{1}else if j%8==5{2}else{0});
+        x+=width+0.003+0.005*hash2(id,11);
+    }
+    // Horizontal stack in the intentionally empty space. Rotation about
+    // Z puts the former book width in the vertical direction; the real
+    // bottom face touches the shelf or previous volume.
+    {
+        let mut bottom=floor;
+        let bx=if k==3 {-0.335}else{(x+0.020+0.115).min(0.335)};
+        for j in 0..[2,2,1,3,2][k as usize] {
+            let id=50+k*13+j;let r=hash2(id,17);let t=hash2(id,21);
+            let thickness=0.023+0.016*r;
+            let len=0.197+0.036*t;
+            let depth=0.142+0.026*hash2(id,31);
+            let center_x=bx+(hash2(id,43)-0.5)*0.018;
+            if (k==3 && center_x+len/2.0 < -0.202 && center_x-len/2.0 > -0.469) || (k!=3 && center_x-len/2.0>x+0.006 && center_x+len/2.0<0.467) {
+                let cover=spines[(k as usize*3+j as usize+2)%spines.len()];
+                emit(v3(center_x,bottom+thickness/2.0,0.105-depth/2.0),v3(thickness,len,depth),Quat::from_rotation_z(PI/2.0),cover,srgb(0.86,0.83,0.74),j==0,0);
+                bottom+=thickness;
+            }
+        }
+    }
+}
+
 pub fn bookcase() -> MeshData {
     let mut b = MeshBuilder::new(MAT_PLAIN);
     let wood = mul_rgb(oak(), 0.75);
@@ -227,30 +340,74 @@ pub fn bookcase() -> MeshData {
         board(&mut b, v3(s * 0.488, 0.95, 0.0), v3(0.024, 1.90, 0.32), wood);
     }
     b.bx(v3(0.0, 0.95, -0.152), v3(0.96, 1.86, 0.012), mul_rgb(wood, 0.6));
-    let spines = [srgb(0.45, 0.12, 0.10), srgb(0.14, 0.24, 0.40), srgb(0.18, 0.32, 0.20), srgb(0.72, 0.62, 0.42), srgb(0.30, 0.20, 0.28), srgb(0.80, 0.78, 0.70), srgb(0.16, 0.15, 0.15)];
     for k in 0..6 {
         let y = 0.075 + k as f32 * 0.362;
-        board(&mut b, v3(0.0, y.min(1.888), 0.0), v3(0.952, 0.024, 0.312), wood);
-        if k == 5 {
-            break;
-        }
-        b.mat(MAT_PLAIN);
-        let mut x = -0.465;
-        let mut n = 0;
-        // Each shelf ends in a gap, and the last book leans on the others
-        let end = 0.10 + 0.34 * hash2(k, 5);
-        while x < end {
-            let (r, q) = (hash2(k * 17 + n, 3), hash2(n, k * 5 + 11));
-            let (w, h, d) = (0.022 + r * 0.034, 0.20 + q * 0.09, 0.15 + r * 0.06);
-            let col = mul_rgb(spines[(q * 97.0) as usize % spines.len()], 0.7 + 0.6 * r);
-            b.bx(v3(x + w * 0.5, y + 0.012 + h * 0.5, 0.08 - d * 0.5), v3(w - 0.002, h, d), col);
-            x += w;
-            n += 1;
-        }
-        b.bx_rot(v3(x + 0.045, y + 0.130, 0.0), v3(0.028, 0.235, 0.17), Quat::from_rotation_z(0.26), mul_rgb(spines[k as usize], 1.1));
+        board(&mut b,v3(0.0,y.min(1.888),0.0),v3(0.952,0.024,0.312),wood);
+        if k==5 {break;}
+        bookcase_shelf(k, y, |center, size, rot, cover, paper, hard, band| {
+            bound_volume(&mut b, center, size, rot, cover, paper, hard, band);
+        });
     }
     b.finish_grounded()
 }
+
+
+#[cfg(test)]
+mod bookcase_art_tests {
+    use super::*;
+
+    #[test]
+    fn shelf_books_fit_and_are_supported() {
+        let mut books=0;
+        for k in 0..5 {
+            let y=0.075+k as f32*0.362;
+            let floor=y+0.012;
+            let ceiling=(0.075+(k+1)as f32*0.362).min(1.888)-0.012;
+            let mut bounds: Vec<(Vec3,Vec3)> = Vec::new();
+            bookcase_shelf(k,y,|center,size,rot,_,_,_,_|{
+                let mut lo=Vec3::splat(f32::INFINITY);
+                let mut hi=Vec3::splat(f32::NEG_INFINITY);
+                for x in [-0.5f32,0.5] {for y in [-0.5f32,0.5] {for z in [-0.5f32,0.5] {
+                    let p=center+rot*(size*v3(x,y,z));lo=lo.min(p);hi=hi.max(p);
+                }}}
+                assert!(lo.x>=-0.476 && hi.x<=0.476);
+                assert!(lo.z>=-0.146 && hi.z<=0.156);
+                assert!(lo.y>=floor-1e-5 && hi.y<=ceiling+1e-5);
+                let supported=(lo.y-floor).abs()<1e-5 || bounds.iter().any(|(bl,bh)|{
+                    (lo.y-bh.y).abs()<1e-5 && center.x>=bl.x && center.x<=bh.x &&
+                    center.z>=bl.z && center.z<=bh.z
+                });
+                assert!(supported,"book has no support on shelf {k}");
+                for (bl,bh) in &bounds {
+                    let overlap=hi.min(*bh)-lo.max(*bl);
+                    assert!(!(overlap.x>1e-5 && overlap.y>1e-5 && overlap.z>1e-5),"books overlap");
+                }
+                bounds.push((lo,hi));books+=1;
+            });
+        }
+        assert!(books>=60 && books<=75);
+    }
+
+    #[test]
+    fn shelf_mesh_is_finite_deterministic_and_within_budget() {
+        let a=bookcase();let b=bookcase();
+        assert!(a.indices.len()/3<=1500);
+        assert_eq!(a.indices,b.indices);
+        assert_eq!(a.vertices.len(),b.vertices.len());
+        for (v,w) in a.vertices.iter().zip(&b.vertices) {
+            assert_eq!(v.position,w.position);assert_eq!(v.normal,w.normal);assert_eq!(v.color,w.color);
+            assert!(v.position.iter().all(|x|x.is_finite()));
+            assert!(v.position[0].abs()<=0.50001 && v.position[1]>=-1e-5 && v.position[1]<=1.90001 && v.position[2].abs()<=0.16001);
+        }
+        for t in a.indices.chunks_exact(3) {
+            let p=Vec3::from_array(a.vertices[t[0] as usize].position);
+            let q=Vec3::from_array(a.vertices[t[1] as usize].position);
+            let r=Vec3::from_array(a.vertices[t[2] as usize].position);
+            assert!((q-p).cross(r-p).length_squared()>1e-14);
+        }
+    }
+}
+
 
 /// Tap with a bent spout that starts at `c` and pours toward +Z.
 fn tap(b: &mut MeshBuilder, c: Vec3, high: f32, reach: f32) {
