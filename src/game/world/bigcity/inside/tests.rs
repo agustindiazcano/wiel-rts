@@ -288,3 +288,52 @@ fn walls_and_floors_stop_bullets_and_windows_do_not() {
     // From the street the facade stops everything.
     assert!(city.trace(at + out * 5.0, -out, 6.0).is_some());
 }
+
+fn find(world: &World, mesh: MeshId) -> usize {
+    world.city.as_ref().unwrap().sites.iter().position(|s| s.mesh == mesh).unwrap_or_else(|| panic!("no {mesh:?}"))
+}
+
+#[test]
+fn the_moving_stairs_of_the_mall_go_up_and_down() {
+    let mut world = world();
+    let k = find(&world, MeshId::CityMall);
+    let stop = world.city.as_ref().unwrap().lift_to(k, 0).unwrap();
+    world.city.as_mut().unwrap().pass(&stop);
+    let city = world.city.as_ref().unwrap();
+    let (low, high) = (city.sites[k].stand(Vec2::ZERO, 0).y, city.sites[k].stand(Vec2::ZERO, 1).y);
+    for x in [0.95f32, 2.55] {
+        let (a, b) = (city.sites[k].stand(Vec2::new(x, -13.2), 0), city.sites[k].stand(Vec2::new(x, -24.6), 1));
+        let p = stroll(&world, a, flat(b), 400);
+        assert!(p.distance(b) < 0.3, "going up at {x} ended at {p}, not at {b}");
+        let p = stroll(&world, b, flat(a), 400);
+        assert!(p.distance(a) < 0.3, "going down at {x} ended at {p}, not at {a}");
+    }
+    // Over the hole there is no floor, and nobody bumps the head on it either
+    let hole = city.sites[k].place(Vec2::new(-1.0, -20.0));
+    assert_eq!(city.floor(hole, high), Some(low));
+    assert!(city.ceiling(hole, low).unwrap() > high);
+    // The rail holds whoever walks into it
+    let edge = city.sites[k].stand(Vec2::new(-6.0, -20.0), 1);
+    let p = stroll(&world, edge, hole, 100);
+    assert!((p.y - high).abs() < 0.01 && flat(p).distance(hole) > 3.0, "through the rail: {p}");
+    // A shot goes from one floor to the other
+    assert!(city.trace_walls(up(hole, high + 1.4), Vec3::NEG_Y, 12.0).is_some_and(|t| t > 5.0));
+}
+
+#[test]
+fn public_buildings_look_to_the_same_street_and_every_floor_has_people() {
+    let mut world = world();
+    for (mesh, levels) in [(MeshId::CityPolice, 3), (MeshId::CityHospital, 4), (MeshId::CityMall, 2)] {
+        let k = find(&world, mesh);
+        let city = world.city.as_mut().unwrap();
+        assert_eq!((city.sites[k].levels(), city.sites[k].out), (levels, Vec2::NEG_Y));
+        assert!(city.sites[k].door.distance(START) < 160.0, "{mesh:?} is far");
+        for floor in 0..levels {
+            let way = city.lift_to(k, floor).unwrap();
+            city.pass(&way);
+            let (_, people, venue) = city.company(way.to.y).unwrap();
+            assert!(people.count() >= 8 && venue.is_none());
+        }
+        city.shut();
+    }
+}

@@ -690,6 +690,10 @@ pub enum MeshId {
     SentryCase,
     TerrainProving,
     ProvingSigns,
+    /// Public buildings of BIG CITY.
+    CityPolice,
+    CityHospital,
+    CityMall,
     COUNT,
 }
 

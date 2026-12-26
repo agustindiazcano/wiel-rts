@@ -1,4 +1,4 @@
-//! BIG CITY, 832 m across. What never changes and is cheap stays in memory for the whole city: the
+//! BIG CITY, 1984 m across. What never changes and is cheap stays in memory for the whole city: the
 //! solid boxes, so nobody falls or walks through a wall wherever they are, and one instance per
 //! building, drawn in one of three versions by distance. What fills the streets is put together by
 //! blocks around the camera and the player, a little per frame, in memory that is reserved once.
@@ -16,7 +16,7 @@ use super::{Spot, World};
 use inside::{Inside, Site};
 use crate::game::vehicles::{Parked, VehicleKind};
 use crate::game::ids::{MapId, MeshId};
-use crate::game::models::bigcity::{district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, OLD, BASE, BASE_SIDE, BALE, SIGN_POST, RING, WALK, WATER_Y};
+use crate::game::models::bigcity::{civic, Civic, district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, OLD, BASE, BASE_SIDE, BALE, SIGN_POST, RING, WALK, WATER_Y};
 use crate::game::models::chassis::{self, Motion};
 use crate::game::models::checkpoint::BARRIER_LEN;
 use crate::game::models::city_meshes::{self, MODELS};
@@ -673,11 +673,36 @@ fn base_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32) {
     }
 }
 
+/// Mesh of a public building, and the meters between the walk of the street behind it and its front:
+/// all of them look to -Z.
+fn civic_front(c: Civic) -> (MeshId, f32) {
+    match c {
+        Civic::Police => (MeshId::CityPolice, 14.5),
+        Civic::Hospital => (MeshId::CityHospital, 16.5),
+        Civic::Mall => (MeshId::CityMall, 1.6),
+    }
+}
+
+fn civic_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32, what: Civic) {
+    let (c, half) = lot(ix, iz);
+    let (mesh, front) = civic_front(what);
+    let k = (half.x * 2.0 / MODELS[city_meshes::model(mesh)].size.x).min(1.0);
+    debug_assert!(k == 1.0, "{what:?} does not fit in its lot");
+    l.put(mesh, Vec3::new(c.x, CURB_H, c.y - half.y + front), PI, Vec3::ONE, WHITE);
+    if what != Civic::Mall {
+        // A tree at each corner of the forecourt
+        for s in [-1.0f32, 1.0] {
+            tree(l, r, Vec3::new(c.x + s * (half.x - 1.6), CURB_H, c.y - half.y + 2.0));
+        }
+    }
+}
+
 /// Everything of a block that is always in memory.
 fn landmarks(ix: i32, iz: i32, l: &mut Lots) {
     let mut r = rng(ix, iz, 99);
     let d = district(ix, iz);
     match d {
+        _ if civic(ix, iz).is_some() => civic_block(l, &mut r, ix, iz, civic(ix, iz).expect("just seen")),
         District::Center => center_block(l, &mut r, ix, iz),
         District::Rows => row_block(l, &mut r, ix, iz),
         District::Homes => home_block(l, &mut r, ix, iz),
@@ -981,6 +1006,34 @@ fn side(r: &mut StdRng, ix: i32, iz: i32, k: usize, s: Side, d: District, out: &
 
 fn interior(r: &mut StdRng, ix: i32, iz: i32, d: District, out: &mut Vec<Piece>) {
     let (c, half) = lot(ix, iz);
+    if let Some(what) = civic(ix, iz) {
+        let top = c.y - half.y;
+        match what {
+            Civic::Police => {
+                // Patrol cars at both sides of the way in
+                for x in [-15.0f32, -11.6, -8.2, 8.2, 11.6, 15.0] {
+                    push(out, car(MeshId::PatrolCar), Vec2::new(c.x + x, top + 7.4), PI, WHITE);
+                }
+                for x in [-5.2f32, 5.2] {
+                    push(out, SEAT, Vec2::new(c.x + x, top + 11.8), PI, WHITE);
+                }
+                push(out, BIN, Vec2::new(c.x + 12.0, top + 34.4), 0.0, WHITE);
+            }
+            Civic::Hospital => {
+                // The front of the building looks to -Z: its left is at +X
+                let door = c.x + 5.7;
+                for (x, z, yaw) in [(door + 0.4, 8.4, FRAC_PI_2), (door + 9.6, 8.4, FRAC_PI_2), (c.x - 14.6, 8.0, PI)] {
+                    push(out, sized(MeshId::Ambulance, v(2.2, 2.8, 6.2)), Vec2::new(x, top + z), yaw, WHITE);
+                }
+                for x in [-9.0f32, -4.0] {
+                    push(out, SEAT, Vec2::new(c.x + x, top + 14.6), PI, WHITE);
+                }
+                push(out, LAMP, Vec2::new(c.x - 6.5, top + 3.0), PI, WHITE);
+            }
+            Civic::Mall => {}
+        }
+        return;
+    }
     match d {
         District::Homes => {
             // Fences between the gardens and along the backs

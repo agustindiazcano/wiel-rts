@@ -393,6 +393,14 @@ impl Game {
         true
     }
 
+    /// Sandbox: the public building with this name.
+    pub fn named_site(&self, name: &str) -> Option<usize> {
+        use super::ids::MeshId;
+        let mesh = [("police", MeshId::CityPolice), ("hospital", MeshId::CityHospital), ("mall", MeshId::CityMall)].into_iter().find(|n| n.0 == name)?.1;
+        let city = self.world.city.as_ref()?;
+        (0..city.site_count()).find(|&k| city.site(k).mesh == mesh)
+    }
+
     /// Sandbox: the player appears on a floor of a building.
     pub fn enter_site(&mut self, site: usize, floor: usize) -> bool {
         let Some(way) = self.world.city.as_ref().and_then(|c| c.lift_to(site, floor)) else { return false };

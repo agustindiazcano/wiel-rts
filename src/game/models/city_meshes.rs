@@ -8,7 +8,7 @@ use wiel_engine::mesh::{MeshKind, MeshTraits};
 use wiel_engine::types::{MeshData, MeshIndex};
 
 use super::bigcity::{self, Tile, BLOCKS, RING};
-use super::{checkpoint, city, downtown, far, fortress, props};
+use super::{checkpoint, city, civic, downtown, far, fortress, props};
 use crate::game::ids::MeshId;
 
 /// A model that is seen from far away. `size` is its solid box; `front` says that it goes back from
@@ -27,7 +27,7 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
 
-pub static MODELS: [Model; 25] = [
+pub static MODELS: [Model; 28] = [
     m(MeshId::Tenement, downtown::TENEMENT, true),
     m(MeshId::Brownstone, downtown::BROWNSTONE, true),
     m(MeshId::Masonry, downtown::MASONRY, true),
@@ -53,6 +53,9 @@ pub static MODELS: [Model; 25] = [
     m(MeshId::Tree, v(0.45, 6.6, 0.45), false),
     m(MeshId::FortBarracks, fortress::BARRACKS, false),
     m(MeshId::GateWall, checkpoint::WALL, false),
+    m(MeshId::CityPolice, civic::POLICE.size, true),
+    m(MeshId::CityHospital, civic::HOSPITAL.size, true),
+    m(MeshId::CityMall, civic::MALL.size, true),
 ];
 
 /// Position of `mesh` in `MODELS`.

@@ -90,6 +90,23 @@ pub fn district(ix: i32, iz: i32) -> District {
     }
 }
 
+/// The big public buildings, each one with a block of its own next to where the squad starts.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Civic {
+    Police,
+    Hospital,
+    Mall,
+}
+
+pub fn civic(ix: i32, iz: i32) -> Option<Civic> {
+    match (ix - OLD, iz - OLD) {
+        (8, 8) => Some(Civic::Mall),
+        (5, 9) => Some(Civic::Hospital),
+        (7, 9) => Some(Civic::Police),
+        _ => None,
+    }
+}
+
 /// What runs along one border of a block.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Side {

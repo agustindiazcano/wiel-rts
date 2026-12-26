@@ -5,6 +5,7 @@ mod assets;
 mod beasts;
 pub mod bigcity;
 pub mod city_meshes;
+pub mod civic;
 mod carbine;
 mod firearms;
 pub mod catalog;
@@ -533,6 +534,9 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::SentryCase as usize => gadgets::sentry_case(),
         i if i == MeshId::TerrainProving as usize => proving::floor(),
         i if i == MeshId::ProvingSigns as usize => proving::signs(),
+        i if i == MeshId::CityPolice as usize => civic::police(),
+        i if i == MeshId::CityHospital as usize => civic::hospital(),
+        i if i == MeshId::CityMall as usize => civic::mall(),
         i if i == MeshId::Creep as usize => chimera::flesh::creep(),
         i if i == MeshId::Scarab as usize => tag_material(insects::rounded(insects::scarab()), MAT_CHITIN),
         i if i == MeshId::Mantis as usize => tag_material(insects::rounded(insects::mantis()), MAT_CHITIN),
@@ -559,7 +563,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
-    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower]) {
+    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, CityPolice, CityHospital, CityMall, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower]) {
         MeshKind::Thin
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)

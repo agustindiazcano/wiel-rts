@@ -9,8 +9,10 @@ use wiel_engine::mesh::builder::{hash2, mul_rgb, Rgb};
 
 use super::city_meshes::{model, MODELS};
 use super::catalog::{stock, Placed};
-use super::{bigcity, downtown};
+use super::{bigcity, civic as facades, downtown};
 use crate::game::ids::MeshId;
+
+mod civic;
 
 /// Meters between the facade and the inner face of the walls: windows are set back into them.
 pub const WALL: f32 = 0.6;
@@ -22,12 +24,13 @@ const WELL: f32 = 1.7;
 const HALL: f32 = 1.8;
 /// Boxes of a floor, at most.
 pub const PIECES: usize = 1200;
-const LAMPS: usize = 8;
+const LAMPS: usize = 48;
 /// Models of a floor, at most.
 pub const MODELS_MAX: usize = 768;
 /// Doors and people of a floor, at most.
 pub const DOORS_MAX: usize = 64;
-pub const SPOTS_MAX: usize = 40;
+pub const SPOTS_MAX: usize = 48;
+const SIGNS_MAX: usize = 24;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Usage {
@@ -37,6 +40,16 @@ pub enum Usage {
     Store,
     Lobby,
     Depot,
+    Police,
+    Hospital,
+    Mall,
+}
+
+impl Usage {
+    /// With a plan of its own instead of one made from the seed.
+    pub fn is_civic(self) -> bool {
+        matches!(self, Self::Police | Self::Hospital | Self::Mall)
+    }
 }
 
 /// What takes the place of the shop on the street floor.
@@ -123,6 +136,18 @@ fn flat_roof(size: Vec3, y: f32, seed: i32, tank: Option<(f32, f32)>) -> Option<
     Some(Roof { y, lo: Vec2::new(-w * 0.5 + 0.34, -d + 0.34), hi: Vec2::new(w * 0.5 - 0.34, -0.34), blocks, hatch: Vec2::new(w * 0.24, -d * 0.62 + 2.4) })
 }
 
+/// Public building of `civic`, and its roof.
+fn public(mesh: MeshId, p: &facades::Plan, usage: Usage) -> Style {
+    let around = |x: f32, z: f32, s: Vec2| (Vec2::new(x, z) - s * 0.5, Vec2::new(x, z) + s * 0.5);
+    let mut blocks = vec![around(p.hut.x, p.hut.y, facades::HUT)];
+    blocks.extend(p.units.iter().map(|&(x, z, w, d)| around(x, z, Vec2::new(w, d))));
+    if usage == Usage::Mall {
+        blocks.push(facades::SKYLIGHT);
+    }
+    let roof = Roof { y: p.deck(), lo: Vec2::new(-p.size.x * 0.5 + 0.34, -p.size.z + 0.34), hi: Vec2::new(p.size.x * 0.5 - 0.34, -0.34), blocks, hatch: p.hut + Vec2::Y * (facades::HUT.y * 0.5 + 0.7) };
+    Style { mesh, first: p.storey, storey: p.storey, upper: p.floors - 1, street: Some(0.0), cols: p.cols, win: p.win, door: p.door, usage, top: p.top(), roof: Some(roof) }
+}
+
 /// Terrace around something of half size `core`.
 fn terrace(y: f32, half: Vec2, core: (Vec2, Vec2), hatch: Vec2) -> Option<Roof> {
     Some(Roof { y, lo: -half, hi: half, blocks: vec![core], hatch })
@@ -155,6 +180,9 @@ static STYLES: std::sync::LazyLock<Vec<Style>> = std::sync::LazyLock::new(|| {
         house(MeshId::HouseGable, -2.4),
         Style { mesh: MeshId::CornerShop, first: 0.0, storey: 0.0, upper: 0, street: Some(0.0), cols: [0; 4], win: (1.0, 1.0, 1.0), door: 1.0, usage: Usage::Store, top: 4.6, roof: Some(Roof { y: bigcity::CORNER.y - 0.25, lo: v(-6.9, -10.7), hi: v(6.9, -0.3), blocks: vec![(v(-4.1, -6.9), v(-1.9, -5.1))], hatch: v(-3.0, -4.4) }) },
         Style { mesh: MeshId::Warehouse, first: 0.0, storey: 0.0, upper: 0, street: Some(0.0), cols: [0; 4], win: (1.0, 1.0, 1.0), door: 0.0, usage: Usage::Depot, top: 7.8, roof: None },
+        public(MeshId::CityPolice, &facades::POLICE, Usage::Police),
+        public(MeshId::CityHospital, &facades::HOSPITAL, Usage::Hospital),
+        public(MeshId::CityMall, &facades::MALL, Usage::Mall),
     ]
 });
 
@@ -253,6 +281,22 @@ impl Shape {
         self.level(k) + (self.level(k + 1) - self.level(k)) * t
     }
 
+    /// Hole in the floor `k`, with the floor under it on view.
+    pub fn hole(&self, k: usize) -> Option<Rect> {
+        (self.style().usage == Usage::Mall && k == 1).then_some(facades::SKYLIGHT)
+    }
+
+    /// Whether floors are seen from one another.
+    pub fn is_open(&self) -> bool {
+        self.style().usage == Usage::Mall
+    }
+
+    /// Height at `p` of the moving stairs that leave the street floor.
+    pub fn ramp(&self, p: Vec2) -> Option<f32> {
+        let (a, b) = self.is_open().then(|| civic::RAMPS.into_iter().find(|r| p.cmpge(r.0).all() && p.cmple(r.1).all())).flatten()?;
+        Some(self.level(0) + (self.level(1) - self.level(0)) * (b.y - p.y) / (b.y - a.y))
+    }
+
     /// Where somebody calls the lift, on any floor.
     pub fn lift(&self) -> Vec2 {
         let (a, b) = self.well();
@@ -311,6 +355,8 @@ pub struct Door {
     pub tall: f32,
     /// The one of the street.
     pub front: bool,
+    /// Gate of a cell.
+    pub bars: bool,
     pub open: bool,
     /// 0 closed, 1 open: on its way to `open`.
     pub turn: f32,
@@ -339,6 +385,34 @@ pub enum Act {
     Sit,
     /// Plays the music.
     Mix,
+    /// Goes ahead for `span` meters and back.
+    Walk,
+    /// On a bed.
+    Lie,
+}
+
+/// What somebody wears.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Role {
+    Guest,
+    Officer,
+    Inmate,
+    Doctor,
+    Nurse,
+    Patient,
+}
+
+/// Letters of light on a wall.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Sign {
+    /// Middle of the lowest line.
+    pub at: Vec3,
+    /// The side it is read from.
+    pub out: Vec2,
+    pub name: &'static str,
+    /// Side of a dot; a letter has seven of them.
+    pub px: f32,
+    pub col: Rgb,
 }
 
 /// Where somebody is while the floor is on view. `seed` gives the looks.
@@ -348,6 +422,8 @@ pub struct Spot {
     pub yaw: f32,
     pub act: Act,
     pub seed: u32,
+    pub role: Role,
+    pub span: f32,
 }
 
 /// One floor: its boxes, models, lamps, doors and people.
@@ -358,6 +434,7 @@ pub struct Floor {
     pub lamps: Vec<Vec3>,
     pub doors: Vec<Door>,
     pub spots: Vec<Spot>,
+    pub signs: Vec<Sign>,
     pub venue: Option<Venue>,
 }
 
@@ -370,6 +447,7 @@ impl Floor {
             lamps: Vec::with_capacity(LAMPS),
             doors: Vec::with_capacity(DOORS_MAX),
             spots: Vec::with_capacity(SPOTS_MAX),
+            signs: Vec::with_capacity(SIGNS_MAX),
             venue: None,
         }
     }
@@ -381,6 +459,7 @@ impl Floor {
         self.lamps.clear();
         self.doors.clear();
         self.spots.clear();
+        self.signs.clear();
         self.venue = None;
     }
 }
@@ -399,7 +478,7 @@ struct Maker<'a> {
     out: &'a mut Floor,
 }
 
-type Rect = (Vec2, Vec2);
+pub type Rect = (Vec2, Vec2);
 const PLAIN: Rgb = [1.0; 3];
 
 fn flat(p: Vec3) -> Vec2 {
@@ -455,8 +534,10 @@ impl Maker<'_> {
         if street && side == 0 {
             let (half, head) = DOOR;
             let (l, r) = (s.door - half, s.door + half);
-            self.add(at(a, 0.0), at(l, deep), (0.0, tall), Stuff::Plain, paint, true, true);
-            self.add(at(r, 0.0), at(b, deep), (0.0, tall), Stuff::Plain, paint, true, true);
+            if !st.usage.is_civic() {
+                self.add(at(a, 0.0), at(l, deep), (0.0, tall), Stuff::Plain, paint, true, true);
+                self.add(at(r, 0.0), at(b, deep), (0.0, tall), Stuff::Plain, paint, true, true);
+            }
             self.add(at(l, 0.0), at(r, deep), (head, tall), Stuff::Plain, paint, true, true);
             // Reveal up to the facade
             for u in [(l - 0.1, l), (r, r + 0.1)] {
@@ -465,22 +546,37 @@ impl Maker<'_> {
             self.add(at(l, deep), at(r, WALL), (head, head + 0.1), Stuff::Wood, OAK, false, true);
             self.add(at(l, 0.0), at(r, WALL), (-0.06, 0.02), Stuff::Stone, STEEL, false, true);
             self.door(at(l, WALL - 0.03), Vec2::X, Vec2::Y, r - l, head, true);
-            return;
+            if !st.usage.is_civic() {
+                return;
+            }
         }
-        let n = if s.blind[side] || street && st.usage != Usage::House { 0 } else { st.cols[side] as usize };
+        let n = if s.blind[side] || street && st.usage != Usage::House && !st.usage.is_civic() { 0 } else { st.cols[side] as usize };
         let k = if side % 2 == 0 { s.scale.x } else { s.scale.z };
         let (half, sill, head) = (st.win.0 * k * 0.5, st.win.1 * s.scale.y, ((st.win.1 + st.win.2) * s.scale.y).min(tall - 0.05));
         if n == 0 {
             return self.add(at(a, 0.0), at(b, deep), (0.0, tall), Stuff::Plain, paint, true, true);
         }
-        self.add(at(a, 0.0), at(b, deep), (0.0, sill), Stuff::Plain, paint, true, true);
-        self.add(at(a, 0.0), at(b, deep), (head, tall), Stuff::Plain, paint, true, true);
+        // The front door of a public building stands between its windows
+        let gap = if street && side == 0 { (s.door - DOOR.0, s.door + DOOR.0) } else { (b, b) };
+        for (a, b) in [(a, gap.0), (gap.1, b)] {
+            self.add(at(a, 0.0), at(b, deep), (0.0, sill), Stuff::Plain, paint, true, true);
+            self.add(at(a, 0.0), at(b, deep), (head, tall), Stuff::Plain, paint, true, true);
+        }
         let mut u = a;
         for c in 0..n {
             let m = mid - len * 0.5 + (c as f32 + 0.5) * len / n as f32;
             let (l, r) = (m - half, m + half);
             if l < a + 0.05 || r > b - 0.05 {
                 continue;
+            }
+            if gap.0 < gap.1 {
+                if l < gap.1 + facades::PORTAL && r > gap.0 - facades::PORTAL {
+                    continue;
+                }
+                if u < gap.0 && l > gap.1 {
+                    self.add(at(u, 0.0), at(gap.0, deep), (sill, head), Stuff::Plain, paint, true, true);
+                    u = gap.1;
+                }
             }
             self.add(at(u, 0.0), at(l, deep), (sill, head), Stuff::Plain, paint, true, true);
             self.add(at(l, -0.10), at(r, deep), (sill - 0.05, sill), Stuff::Wood, WHITE, false, true);
@@ -491,7 +587,7 @@ impl Maker<'_> {
 
     fn door(&mut self, hinge: Vec2, along: Vec2, swing: Vec2, width: f32, tall: f32, front: bool) {
         if self.out.doors.len() < DOORS_MAX {
-            self.out.doors.push(Door { hinge: Vec3::new(hinge.x, self.y, hinge.y), along, swing, width, tall, front, open: false, turn: 0.0 });
+            self.out.doors.push(Door { hinge: Vec3::new(hinge.x, self.y, hinge.y), along, swing, width, tall, front, bars: false, open: false, turn: 0.0 });
         }
     }
 
@@ -513,7 +609,8 @@ impl Maker<'_> {
         self.door(at(l + 0.05, 0.0), along, swing, r - l - 0.10, head, false);
     }
 
-    fn slab(&mut self, y: f32, hole: Option<Rect>, stuff: Stuff, col: Rgb) {
+    /// Floor with its finish. Holes go from left to right.
+    fn slab(&mut self, y: f32, holes: [Option<Rect>; 2], stuff: Stuff, col: Rgb) {
         let (lo, hi) = (self.s.lo - 0.14, self.s.hi + 0.14);
         // The ground of the block is at the height of the street floor: stay over it
         let over = if self.k == 0 && y == 0.0 { 0.02 } else { 0.0 };
@@ -521,14 +618,14 @@ impl Maker<'_> {
             self.add(a, b, (y - SLAB, y - 0.03), Stuff::Plain, WHITE, true, true);
             self.add(a, b, (y - 0.03, y + over), stuff, col, false, true);
         };
-        match hole {
-            None => lay(lo, hi),
-            Some((a, b)) => {
-                lay(lo, Vec2::new(hi.x, a.y));
-                lay(Vec2::new(lo.x, b.y), hi);
-                lay(Vec2::new(b.x, a.y), Vec2::new(hi.x, b.y));
-            }
+        let mut from = lo.x;
+        for (a, b) in holes.into_iter().flatten() {
+            lay(Vec2::new(from, lo.y), Vec2::new(a.x, hi.y));
+            lay(Vec2::new(a.x, lo.y), Vec2::new(b.x, a.y));
+            lay(Vec2::new(a.x, b.y), Vec2::new(b.x, hi.y));
+            from = b.x;
         }
+        lay(Vec2::new(from, lo.y), hi);
     }
 
     fn stairs(&mut self, last: bool) {
@@ -710,7 +807,9 @@ impl Maker<'_> {
         for i in 0..(n.x * n.y) as i32 {
             let c = Vec2::new((i % n.x as i32) as f32 + 0.5, (i / n.x as i32) as f32 + 0.5);
             let at = lo + (hi - lo) * c / n;
-            if self.s.core.map_or(true, |k| at.cmplt(k.0).any() || at.cmpgt(k.1).any()) {
+            // Nothing hangs from a hole in the ceiling
+            let out = |r: Option<Rect>| r.map_or(true, |k| at.cmplt(k.0).any() || at.cmpgt(k.1).any());
+            if out(self.s.core) && out(self.s.hole(self.k + 1)) {
                 self.lamp(at);
             }
         }
@@ -788,7 +887,7 @@ impl Maker<'_> {
 
     fn spot(&mut self, at: Vec2, y: f32, yaw: f32, act: Act, r: &mut StdRng) {
         if self.out.spots.len() < SPOTS_MAX {
-            self.out.spots.push(Spot { at: Vec3::new(at.x, self.y + y, at.y), yaw, act, seed: r.gen() });
+            self.out.spots.push(Spot { at: Vec3::new(at.x, self.y + y, at.y), yaw, act, seed: r.gen(), role: Role::Guest, span: 0.0 });
         }
     }
 
@@ -1028,16 +1127,21 @@ pub fn build(s: &Shape, k: usize, out: &mut Floor) {
     let (stuff, col) = match usage {
         _ if venue == Some(Venue::Bar) => (Stuff::Wood, mul_rgb(OAK, 0.6)),
         _ if venue.is_some() => (Stuff::Stone, [0.055, 0.052, 0.065]),
+        u if u.is_civic() => {
+            let (stuff, col, wall) = civic::finish(u, k);
+            paint = wall;
+            (stuff, col)
+        }
         Usage::Depot | Usage::Lobby => (Stuff::Stone, [0.30, 0.29, 0.27]),
         Usage::Offices if !street => (Stuff::Cloth, [0.10, 0.12, 0.15]),
         _ if street && usage != Usage::House => (Stuff::Stone, [0.36, 0.33, 0.29]),
         _ => (Stuff::Wood, OAK),
     };
     let hole = (s.has_stairs() && k > 0).then(|| s.well());
-    m.slab(0.0, hole, stuff, col);
+    m.slab(0.0, [hole, s.hole(k)], stuff, col);
     if last {
         let tall = m.tall;
-        m.slab(tall + SLAB, None, Stuff::Stone, STEEL);
+        m.slab(tall + SLAB, [None; 2], Stuff::Stone, STEEL);
     }
     for side in 0..4 {
         m.outer(side, paint);
@@ -1050,6 +1154,9 @@ pub fn build(s: &Shape, k: usize, out: &mut Floor) {
     match usage {
         Usage::Depot => m.depot(&mut r),
         Usage::Lobby => m.lobby(&mut r),
+        Usage::Police => m.police(paint, &mut r),
+        Usage::Hospital => m.hospital(paint, &mut r),
+        Usage::Mall => m.mall(paint, &mut r),
         Usage::House if street => {
             let x0 = s.lo.x + WELL + HALL;
             m.furnish((Vec2::new(x0, s.lo.y), Vec2::new(s.hi.x, s.hi.y - 2.2)), &mut r);
@@ -1187,7 +1294,8 @@ mod tests {
                     let (a, b) = s.well();
                     let open = |p: Vec2| {
                         let hit = f.pieces.iter().any(|q| q.solid && q.hi.y > y + 0.45 && q.lo.y < y + 1.7 && Vec2::new(p.x.clamp(q.lo.x, q.hi.x), p.y.clamp(q.lo.z, q.hi.z)).distance(p) < 0.40);
-                        !hit && !(s.has_stairs() && p.cmpgt(a).all() && p.cmplt(b).all())
+                        let void = s.hole(k).is_some_and(|h| p.cmpgt(h.0).all() && p.cmplt(h.1).all());
+                        !hit && !void && !(s.has_stairs() && p.cmpgt(a).all() && p.cmplt(b).all())
                     };
                     let start = if s.has_street() && k == 0 { Vec2::new(s.door, s.hi.y - 0.7) } else { s.lift() };
                     let cell = |p: Vec2| ((p - s.lo) / STEP).floor().as_ivec2();
@@ -1215,7 +1323,9 @@ mod tests {
                     // Nothing is walled in: most of what is open can be reached
                     let free = (0..n.x * n.y).filter(|&c| open(at(c % n.x, c / n.x))).count();
                     let got = seen.iter().filter(|&&x| x).count();
-                    assert!(got * 100 > free * 93, "{name}: {got} of {free}");
+                    let lost = (0..n.x * n.y).filter(|&c| !seen[c as usize] && open(at(c % n.x, c / n.x))).map(|c| at(c % n.x, c / n.x));
+                    let (from, to) = lost.fold((Vec2::MAX, Vec2::MIN), |(a, b), p| (a.min(p), b.max(p)));
+                    assert!(got * 100 > free * 93, "{name}: {got} of {free}, what is left goes from {from} to {to}");
                 }
             }
         }

@@ -1,4 +1,4 @@
-//! The people of the bars and discos of BIG CITY. Where each one is comes with the floor
+//! The people inside the buildings of BIG CITY: bars, discos, police station, hospital and mall. Where each one is comes with the floor
 //! (`models/rooms.rs`); here they get their looks, dance to the beat and hide from shots.
 
 use std::f32::consts::{PI, TAU};
@@ -9,19 +9,40 @@ use rand::SeedableRng;
 use wiel_engine::renderer::Renderer;
 
 use super::crowd::{dress, empty_handed};
-use super::models::rooms::{Act, Spot, Venue, SPOTS_MAX};
-use super::soldier::{self, Look, SoldierPose};
+use super::models::rooms::{Act, Role, Spot, Venue, SPOTS_MAX};
+use super::soldier::{self, Hair, Look, SoldierPose};
 use super::Game;
 
 /// Seconds that a scare lasts, and how fast it comes.
 const SCARE: f32 = 9.0;
 const FRIGHT: f32 = 5.0;
+/// Meters per second of whoever walks around, and seconds they stop at each end.
+const PACE: f32 = 1.15;
+const REST: f32 = 2.5;
+
+/// Clothes of whoever works, or is kept, in a building.
+fn clothes(role: Role, seed: u32) -> Look {
+    let look = dress(&mut StdRng::seed_from_u64(seed as u64));
+    let c = |r: f32, g: f32, b: f32| [r, g, b, 1.0];
+    let teal = c(0.06, 0.30, 0.32);
+    let gown = c(0.42, 0.56, 0.60);
+    match role {
+        Role::Guest => look,
+        Role::Officer => Look { shirt: c(0.05, 0.09, 0.22), trousers: c(0.025, 0.035, 0.08), cut: if seed % 3 == 0 { look.cut } else { Hair::Cap }, coat: false, sleeves: seed % 2 == 0, ..look },
+        Role::Inmate => Look { shirt: c(0.78, 0.26, 0.03), trousers: c(0.74, 0.24, 0.03), coat: false, sleeves: false, cut: if look.cut == Hair::Cap { Hair::Short } else { look.cut }, ..look },
+        Role::Doctor => Look { shirt: c(0.80, 0.82, 0.82), trousers: teal, coat: true, sleeves: true, cut: if look.cut == Hair::Cap { Hair::Short } else { look.cut }, ..look },
+        Role::Nurse => Look { shirt: teal, trousers: teal, coat: false, sleeves: false, cut: if look.cut == Hair::Cap { Hair::Long } else { look.cut }, ..look },
+        Role::Patient => Look { shirt: gown, trousers: gown, coat: false, sleeves: false, cut: if look.cut == Hair::Cap { Hair::None } else { look.cut }, ..look },
+    }
+}
 
 struct Guest {
     spot: Spot,
     look: Look,
     /// 0 calm, 1 on the floor with the arms over the head.
     fear: f32,
+    /// Seconds of its walk so far.
+    walked: f32,
 }
 
 pub struct Company {
@@ -35,7 +56,7 @@ pub struct Company {
 
 impl Default for Company {
     fn default() -> Self {
-        Self { at: None, guests: Vec::with_capacity(SPOTS_MAX), tempo: Venue::Bar.tempo(), clock: 0.0, scared: 0.0 }
+        Self { at: None, guests: Vec::with_capacity(SPOTS_MAX * 3), tempo: Venue::Bar.tempo(), clock: 0.0, scared: 0.0 }
     }
 }
 
@@ -77,6 +98,25 @@ impl Company {
                 (p.yaw, p.unarmed) = (s.yaw + slow * 0.25, Some(0.16 + 0.10 * slow.max(0.0)));
             }
             Act::Sit => p.seated = true,
+            // On the back, with the feet at the spot
+            Act::Lie => (p.death, p.unarmed) = (1.0, Some(0.0)),
+            Act::Walk => {
+                // There, a stop, back and another stop
+                let go = s.span / PACE;
+                let t = (g.walked + late * 40.0) % ((go + REST) * 2.0);
+                let (t, back) = if t < go + REST { (t, false) } else { (t - go - REST, true) };
+                let k = (t / go).min(1.0);
+                let along = s.span * if back { 1.0 - k } else { k };
+                p.ground += glam::Vec3::new(s.yaw.sin(), 0.0, s.yaw.cos()) * along;
+                // Turns around slowly while it waits
+                let turned = ((t - go) / REST).clamp(0.0, 1.0);
+                p.yaw = s.yaw + PI * (back as u32 as f32 + turned);
+                (p.stride, p.unarmed) = (if k < 1.0 { (PACE / 5.0).sqrt() } else { 0.0 }, Some(0.0));
+                p.phase = g.walked * (2.2 + 1.7 * PACE);
+            }
+        }
+        if s.act == Act::Lie {
+            return p;
         }
         // Whoever is afraid crouches where they are
         p.stride *= calm;
@@ -108,7 +148,7 @@ impl Game {
         if c.at != Some(at) {
             (c.at, c.scared) = (Some(at), 0.0);
             c.guests.clear();
-            c.guests.extend(spots.iter().map(|&spot| Guest { spot, look: dress(&mut StdRng::seed_from_u64(spot.seed as u64)), fear: 0.0 }));
+            c.guests.extend(spots.map(|&spot| Guest { spot, look: clothes(spot.role, spot.seed), fear: 0.0, walked: 0.0 }));
         }
         c.clock = clock;
         c.tempo = venue.unwrap_or(Venue::Bar).tempo();
@@ -122,6 +162,7 @@ impl Game {
         let to = (c.scared > 0.0) as u32 as f32;
         for g in &mut c.guests {
             g.fear += (to - g.fear) * (FRIGHT * dt).min(1.0);
+            g.walked += dt * (1.0 - to);
         }
     }
 }
