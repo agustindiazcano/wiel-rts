@@ -98,8 +98,8 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 | Reload, if you have a magazine left for that weapon | `R` |
 | Take what is on the ground, or search a body | `H` |
 | Inventory | `I` |
-| Throw a grenade | `G` (with no soldiers selected; the `G` that calls them back also deselects them) |
-| Choose what `G` throws: hand grenade, smoke or stun | `Ctrl` + `G`, or use it in the inventory |
+| Throw a grenade | `G` |
+| Choose what `G` throws: hand grenade, smoke or stun (the flashbang and the breach charge, only with `Q` or the inventory) | `Ctrl` + `G`, `Q`, or use it in the inventory |
 | Knife strike, which pushes back | `F` (in first person, only with no soldiers selected: with them it is an order) |
 | Quick-select wheel (weapons, grenades, tools) / quick-swap weapon | Hold `Q` / tap `Q` (on foot, not aiming/leaning) |
 | Choose a weapon | `1` to `9` and `0` |
@@ -188,10 +188,10 @@ Your flashlight turns on by itself on dark maps; the squad's start off. In the c
 | Add to the selection | `Shift` with the above |
 | Select all / none | `F1` / `F2` |
 | Send them somewhere | Right click (in first person, `F`) |
-| Have them follow you again | `G` with soldiers selected |
+| Have them follow you again | `F3` (the selected ones, or everybody if nobody is selected) |
 | Take control of the selected soldier | `Enter` |
 
-With several selected, `Enter` gives you control of one and the others go with you; the ones you did not select stay where they are (`F1` and `G` call them back). Each soldier has their own health, weapons and grenades. Gold and experience are shared by all. To go back to the officer, select them and press `Enter`. If the soldier you control dies, you lose.
+With several selected, `Enter` gives you control of one and the others go with you; the ones you did not select stay where they are (`F3` calls them back). Each soldier has their own health, weapons and grenades. Gold and experience are shared by all. To go back to the officer, select them and press `Enter`. If the soldier you control dies, you lose.
 
 ## Command view (`V`)
 | Action | Control |
@@ -220,7 +220,7 @@ With several selected, `Enter` gives you control of one and the others go with y
 
 With soldiers selected, the marks on the ground next to the cursor are the places behind cover that they would take there: green to shoot over it, blue behind a wall. They crouch, stand up and lie down by themselves in combat; a posture that you give them is kept until you stand them up.
 
-With one right click, crouched or prone soldiers advance in that stance. They stand up by themselves if they are called back (`G`), if they board a vehicle or if they go to heal somebody.
+With one right click, crouched or prone soldiers advance in that stance. They stand up by themselves if they are called back (`F3`), if they board a vehicle or if they go to heal somebody.
 
 ## Buildings (TOWN)
 | Action | Control |
@@ -237,7 +237,7 @@ In third person, the floors above you are not drawn while you are inside. In the
 | Go in, and climb the stairs | Walking, through the door with a lamp over it |
 | Take the lift, or go out to the roof and back | `Enter` where the text says so |
 | Send the selected soldiers to a flat roof | Right click on the roof (in first person, `F`) |
-| Bring them down | Any order to the street, or `G` |
+| Bring them down | Any order to the street, or `F3` |
 
 Soldiers sent to a roof go in by the door, are out of sight while they climb and come out on top; the taller the building, the longer it takes. They spread along the closest edge, see and shoot much farther from there, and nothing bites them. With `Enter` you can take control of one of them. The squad follows you in, up the stairs and in the lift. Houses, warehouses, the exchange and the glass tower have no flat roof. Enemies do not go into these buildings, and no orders can be given to a floor or a window.
 
