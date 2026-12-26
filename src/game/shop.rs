@@ -1,7 +1,7 @@
 use core::fmt::{self, Write as _};
 use winit::keyboard::KeyCode;
 
-use wiel_engine::font::{draw_text, draw_text_centered, measure_width};
+use wiel_engine::hud::Color;
 use wiel_engine::input::InputState;
 use wiel_engine::renderer::Renderer;
 use crate::game::allies::Role;
@@ -10,6 +10,7 @@ use crate::game::drones::{DroneKind, MAX_EACH};
 use crate::game::gear::GOGGLES;
 use crate::game::items::{Gadget, ItemKind};
 use crate::game::player::Player;
+use crate::game::ui::{self, Tone, AMBER, CYAN, DIM, GREEN, INK, RED};
 use crate::game::weapons::{Inventory, WeaponKind};
 
 pub const XP_COST: u32 = 80;
@@ -275,203 +276,69 @@ impl ShopMenu {
             return;
         }
 
-        // Tactical dark Armory palette
-        let backdrop = [0.02, 0.03, 0.04, 0.72];
-        let panel_bg = [0.06, 0.07, 0.07, 0.95];
-        let header_bg = [0.09, 0.10, 0.09, 0.95];
-        let stats_bg = [0.04, 0.05, 0.05, 0.94];
-        let border_olive = [0.46, 0.48, 0.30, 0.95];
-        let accent_amber = [0.95, 0.72, 0.24, 1.0];
-        let divider = [0.36, 0.39, 0.26, 0.65];
+        ui::veil(renderer);
+        ui::panel(renderer, [PANEL_X, PANEL_Y, PANEL_W, PANEL_H]);
+        ui::text(renderer, if self.gear { "GEAR" } else { "ARMORY" }, BTN_X, 0.108, 0.040, INK);
+        ui::text(renderer, if self.gear { "EXPLOSIVES, SENTRY GUNS AND SUPPLIES" } else { "WEAPONS, SQUAD AND SUPPORT" }, BTN_X, 0.162, 0.0150, AMBER);
 
-        let col_equipped = [0.38, 0.95, 0.46, 1.0];
-        let col_owned = [0.36, 0.88, 0.96, 1.0];
-        let col_gold = [1.0, 0.82, 0.26, 1.0];
-        let col_cant_afford = [0.78, 0.30, 0.28, 0.95];
-        let col_full = [0.48, 0.82, 0.68, 0.95];
-        let col_exit = [0.88, 0.28, 0.24, 1.0];
-        let col_muted = [0.64, 0.67, 0.58, 0.92];
-
-        // Fullscreen translucent backdrop
-        renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, backdrop);
-
-        // Main panel frame + subtle border
-        let border_x = 0.0028;
-        let border_y = 0.0046;
-        renderer.submit_hud_rect(
-            PANEL_X - border_x,
-            PANEL_Y - border_y,
-            PANEL_W + border_x * 2.0,
-            PANEL_H + border_y * 2.0,
-            border_olive,
-        );
-        renderer.submit_hud_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, panel_bg);
-        renderer.submit_hud_rect(PANEL_X, PANEL_Y, PANEL_W, 0.132, header_bg);
-        renderer.submit_hud_rect(PANEL_X, PANEL_Y, PANEL_W, 0.006, accent_amber);
-
-        // Corner tactical brackets
-        let corner_w = 0.018;
-        let corner_h = 0.028;
-        let ct_x = 0.003;
-        let ct_y = 0.005;
-        let right = PANEL_X + PANEL_W;
-        let bottom = PANEL_Y + PANEL_H;
-        renderer.submit_hud_rect(PANEL_X - border_x, PANEL_Y - border_y, corner_w, ct_y, accent_amber);
-        renderer.submit_hud_rect(PANEL_X - border_x, PANEL_Y - border_y, ct_x, corner_h, accent_amber);
-        renderer.submit_hud_rect(right + border_x - corner_w, PANEL_Y - border_y, corner_w, ct_y, accent_amber);
-        renderer.submit_hud_rect(right + border_x - ct_x, PANEL_Y - border_y, ct_x, corner_h, accent_amber);
-        renderer.submit_hud_rect(PANEL_X - border_x, bottom + border_y - ct_y, corner_w, ct_y, accent_amber);
-        renderer.submit_hud_rect(PANEL_X - border_x, bottom + border_y - corner_h, ct_x, corner_h, accent_amber);
-        renderer.submit_hud_rect(right + border_x - corner_w, bottom + border_y - ct_y, corner_w, ct_y, accent_amber);
-        renderer.submit_hud_rect(right + border_x - ct_x, bottom + border_y - corner_h, ct_x, corner_h, accent_amber);
-
-        // Header title
-        draw_text_centered(
-            renderer,
-            "ARMORY & SQUAD SHOP",
-            0.5,
-            0.104,
-            0.0140,
-            0.034,
-            accent_amber,
-        );
-
-        // Live stats bar
-        let stats_x = PANEL_X + 0.03;
-        let stats_w = PANEL_W - 0.06;
-        renderer.submit_hud_rect(stats_x - 0.0015, 0.150, stats_w + 0.003, 0.048, [0.30, 0.34, 0.24, 0.80]);
-        renderer.submit_hud_rect(stats_x, 0.152, stats_w, 0.044, stats_bg);
-
+        // What the player has, from right to left
         let mut buf = StackBuf::<96>::new();
-        let _ = write!(
-            &mut buf,
-            "GOLD: {}   LVL: {}   XP: {}/{}   SQUAD: {}",
-            gold, level, xp, xp_next, allies
-        );
-        draw_text_centered(
-            renderer,
-            buf.as_str(),
-            0.5,
-            0.165,
-            0.0070,
-            0.018,
-            [0.92, 0.90, 0.78, 1.0],
-        );
-
-        // Header divider & section caption
-        renderer.submit_hud_rect(PANEL_X + 0.03, 0.212, PANEL_W - 0.06, 0.003, divider);
+        let mut x = BTN_X2 + BTN_W;
+        for k in 0..4 {
+            buf.clear();
+            let (value, name, color) = match k {
+                0 => (gold, "GOLD", AMBER),
+                1 => (allies, "SQUAD", GREEN),
+                2 => (level, "LEVEL", CYAN),
+                _ => (player_hp.ceil() as u32, "HEALTH", if player_hp < player_max_hp * 0.4 { RED } else { INK }),
+            };
+            let _ = write!(&mut buf, "{value}");
+            let w = ui::width(renderer, buf.as_str(), 0.026).max(ui::width(renderer, name, 0.0125)) + 0.024;
+            x -= w;
+            ui::well(renderer, [x, 0.106, w, 0.068]);
+            ui::center(renderer, name, x + w * 0.5, 0.115, 0.0125, DIM);
+            ui::center(renderer, buf.as_str(), x + w * 0.5, 0.138, 0.026, color);
+            if k == 2 {
+                ui::bar(renderer, [x + 0.006, 0.1685, w - 0.012, 0.0035], xp as f32 / xp_next.max(1) as f32, CYAN);
+            }
+            x -= 0.008;
+        }
+        ui::line(renderer, BTN_X, 0.196, PANEL_W - 0.06);
         if self.gear {
             return self.render_gear(renderer, gold, inv);
         }
-        draw_text(renderer, "WEAPONS", BTN_X + 0.004, 0.222, 0.0056, 0.013, col_muted);
 
-        let label_cw = 0.0074;
-        let label_ch = 0.0185;
-        let status_cw = 0.0068;
-        let status_ch = 0.0170;
-
-        // Weapon rows
-        let arsenal = self.arsenal();
-        for i in 0..WEAPONS {
-            let kind = arsenal[i];
-            let stats = kind.stats();
+        ui::section(renderer, "WEAPONS", BTN_X + 0.002, 0.219, BTN_W);
+        for (i, kind) in self.arsenal().into_iter().enumerate() {
+            let cost = kind.stats().cost;
             let owned = inv.is_owned(kind);
             let equipped = inv.active == kind;
-            let is_selected = self.selected == i;
-            let affordable = gold >= stats.cost;
             let room = owned || inv.pack.spot_for(ItemKind::Weapon(kind)).is_some();
-
-            let (bx, by, bw, bh) = Self::button_rect(i);
-            let accent = if is_selected {
-                if equipped {
-                    col_equipped
-                } else if owned {
-                    col_owned
-                } else {
-                    accent_amber
-                }
-            } else if equipped {
-                [0.24, 0.62, 0.30, 0.85]
-            } else if owned {
-                [0.22, 0.56, 0.64, 0.80]
-            } else {
-                [0.32, 0.35, 0.24, 0.70]
-            };
-
-            let bg = if is_selected {
-                if equipped {
-                    [0.12, 0.24, 0.14, 0.96]
-                } else if owned {
-                    [0.11, 0.20, 0.24, 0.96]
-                } else {
-                    [0.22, 0.22, 0.12, 0.96]
-                }
-            } else if equipped {
-                [0.09, 0.16, 0.10, 0.90]
-            } else {
-                [0.10, 0.11, 0.10, 0.86]
-            };
-
-            draw_row_frame(renderer, bx, by, bw, bh, bg, accent, is_selected);
-
-            let text_y = by + (bh - label_ch) * 0.5;
-            let text_col = if is_selected {
-                [0.98, 0.96, 0.88, 1.0]
-            } else if equipped {
-                [0.86, 0.98, 0.88, 0.98]
-            } else {
-                [0.82, 0.84, 0.76, 0.94]
-            };
-
-            // Crisp `[N] WEAPON NAME` on left (square brackets drawn cleanly on HUD grid)
-            let mut cursor_x = bx + 0.020;
-            if is_selected {
-                draw_text(renderer, ">", cursor_x - 0.011, text_y, label_cw, label_ch, accent);
-            }
-            draw_bracket(renderer, cursor_x, text_y, label_cw, label_ch, accent, true);
-            cursor_x += label_cw * 1.2;
             buf.clear();
-            let _ = write!(&mut buf, "{}", kind.digit());
-            draw_text(renderer, buf.as_str(), cursor_x, text_y, label_cw, label_ch, accent);
-            cursor_x += label_cw * 1.2;
-            draw_bracket(renderer, cursor_x, text_y, label_cw, label_ch, accent, false);
-            cursor_x += label_cw * 1.8;
-            draw_text(
-                renderer,
-                stats.name,
-                cursor_x,
-                text_y,
-                label_cw,
-                label_ch,
-                text_col,
-            );
-
-            // Status / cost badge on right
-            buf.clear();
-            let status_col = if equipped {
-                let _ = write!(&mut buf, "EQUIPPED   3 MAGS {}G", mags_cost(kind));
-                col_equipped
+            let color = if equipped {
+                let _ = write!(&mut buf, "IN HAND - 3 MAGS {}G", mags_cost(kind));
+                GREEN
             } else if owned {
-                let _ = buf.write_str("OWNED (EQUIP)");
-                col_owned
+                let _ = buf.write_str("OWNED");
+                CYAN
             } else if !room {
                 let _ = buf.write_str("NO ROOM");
-                col_cant_afford
+                RED
             } else {
-                let _ = write!(&mut buf, "{}G", stats.cost);
-                if affordable { col_gold } else { col_cant_afford }
+                let _ = write!(&mut buf, "{cost}G");
+                if gold >= cost { AMBER } else { RED }
             };
-            let sw = measure_width(buf.as_str(), status_cw);
-            let sy = by + (bh - status_ch) * 0.5;
-            draw_text(renderer, buf.as_str(), bx + bw - sw - 0.020, sy, status_cw, status_ch, status_col);
+            let mut key = StackBuf::<8>::new();
+            let _ = write!(&mut key, "{}", kind.digit());
+            let tone = if equipped { Tone::Active } else { Tone::Plain };
+            goods(renderer, Self::button_rect(i), key.as_str(), kind.stats().name, buf.as_str(), color, tone, self.selected == i);
         }
 
-        // Section divider for Squad & Support
-        draw_text(renderer, "SQUAD", BTN_X2 + 0.004, 0.222, 0.0056, 0.013, col_muted);
-        draw_text(renderer, if self.of_1944 { "FLEET" } else { "DRONES" }, BTN_X2 + 0.004, 0.4005, 0.0056, 0.013, col_muted);
-        draw_text(renderer, "SUPPORT", BTN_X2 + 0.004, 0.4975, 0.0056, 0.013, col_muted);
+        ui::section(renderer, "SQUAD", BTN_X2 + 0.002, 0.219, BTN_W);
+        ui::section(renderer, if self.of_1944 { "FLEET" } else { "DRONES" }, BTN_X2 + 0.002, 0.3960, BTN_W);
+        ui::section(renderer, "SUPPORT", BTN_X2 + 0.002, 0.4930, BTN_W);
         if !self.of_1944 {
-            draw_text(renderer, "GOGGLES (N)", BTN_X2 + 0.004, 0.6335, 0.0056, 0.013, col_muted);
+            ui::section(renderer, "GOGGLES (N)", BTN_X2 + 0.002, 0.6290, BTN_W);
         }
 
         // XP, medkit, soldiers and drones
@@ -499,135 +366,58 @@ impl ShopMenu {
             support_items[DRONES - SOLDIERS] = ("NAVAL BARRAGE", BARRAGE_COST, None);
             support_items[MISSILE_DRONE - SOLDIERS] = ("SMOKE SCREEN", SMOKE_COST, None);
         }
-
         for (offset, &(label, cost, full)) in support_items.iter().enumerate() {
             let idx = SOLDIERS + offset;
             if self.hidden(idx) {
                 continue;
             }
-            let is_full = full.is_some();
-            let is_selected = self.selected == idx;
-            let affordable = gold >= cost;
-            let (bx, by, bw, bh) = Self::button_rect(idx);
-
-            let accent = if is_selected {
-                if is_full {
-                    col_full
-                } else if affordable {
-                    accent_amber
-                } else {
-                    col_cant_afford
-                }
-            } else {
-                [0.32, 0.35, 0.24, 0.70]
-            };
-            let bg = if is_selected {
-                [0.20, 0.21, 0.13, 0.96]
-            } else {
-                [0.10, 0.11, 0.10, 0.86]
-            };
-
-            draw_row_frame(renderer, bx, by, bw, bh, bg, accent, is_selected);
-
-            let text_y = by + (bh - label_ch) * 0.5;
-            let text_col = if is_selected {
-                [0.98, 0.96, 0.88, 1.0]
-            } else {
-                [0.82, 0.84, 0.76, 0.94]
-            };
-
-            let tx = bx + 0.020;
-            if is_selected {
-                draw_text(renderer, ">", tx - 0.011, text_y, label_cw, label_ch, accent);
-            }
-            draw_text(renderer, label, tx, text_y, label_cw, label_ch, text_col);
-
             buf.clear();
-            let status_col = if let Some(text) = full {
-                let _ = buf.write_str(text);
-                col_full
-            } else if affordable {
-                let _ = write!(&mut buf, "{}G", cost);
-                col_gold
-            } else {
-                let _ = write!(&mut buf, "NEED {}G", cost - gold);
-                col_cant_afford
-            };
-            let sw = measure_width(buf.as_str(), status_cw);
-            let sy = by + (bh - status_ch) * 0.5;
-            draw_text(renderer, buf.as_str(), bx + bw - sw - 0.020, sy, status_cw, status_ch, status_col);
-        }
-
-        // Close Shop button
-        {
-            let is_selected = self.selected == CLOSE;
-            let (bx, by, bw, bh) = Self::button_rect(CLOSE);
-            let bg = if is_selected {
-                [0.34, 0.11, 0.10, 0.96]
-            } else {
-                [0.14, 0.08, 0.08, 0.86]
-            };
-            let edge = if is_selected {
-                col_exit
-            } else {
-                [0.52, 0.22, 0.18, 0.78]
-            };
-            let text_col = if is_selected {
-                [0.98, 0.95, 0.88, 1.0]
-            } else {
-                [0.92, 0.58, 0.54, 0.95]
-            };
-
-            draw_row_frame(renderer, bx, by, bw, bh, bg, edge, is_selected);
-            if !is_selected {
-                renderer.submit_hud_rect(bx, by, 0.004, bh, col_exit);
-            }
-            let text_y = by + (bh - label_ch) * 0.5;
-            let middle = bx + bw * 0.5;
-            draw_text_centered(renderer, "CLOSE SHOP", middle, text_y, label_cw, label_ch, text_col);
-            if is_selected {
-                let hw = measure_width("CLOSE SHOP", label_cw) * 0.5;
-                let pad = label_cw * 1.5;
-                draw_text_centered(renderer, ">", middle - hw - pad, text_y, label_cw, label_ch, edge);
-                draw_text_centered(renderer, "<", middle + hw + pad, text_y, label_cw, label_ch, edge);
-            }
+            let color = price(&mut buf, gold, cost, full);
+            goods(renderer, Self::button_rect(idx), "", label, buf.as_str(), color, Tone::Plain, self.selected == idx);
         }
 
         if !self.of_1944 {
             Self::turn_button(renderer, "EXPLOSIVES + SENTRY GUNS + GEAR", self.selected == TURN);
         }
-
-        // Footer divider, live HP readout, and key hints
-        renderer.submit_hud_rect(PANEL_X + 0.03, 0.822, PANEL_W - 0.06, 0.003, divider);
-
-        buf.clear();
-        let _ = write!(
-            &mut buf,
-            "HP: {}/{}   ACTIVE: {}",
-            player_hp.ceil() as u32,
-            player_max_hp.ceil() as u32,
-            inv.active_stats().name
-        );
-        draw_text_centered(
-            renderer,
-            buf.as_str(),
-            0.5,
-            0.838,
-            0.0062,
-            0.0155,
-            [0.74, 0.78, 0.66, 0.94],
-        );
-
-        draw_text_centered(
-            renderer,
-            "B/TAB/ESC CLOSE  -  WASD OR MOUSE SELECT  -  ENTER/CLICK BUY",
-            0.5,
-            0.868,
-            0.0059,
-            0.015,
-            [0.62, 0.64, 0.56, 0.92],
-        );
+        ui::button(renderer, rect_of(Self::button_rect(CLOSE)), "CLOSE", 0.0180, Tone::Danger, self.selected == CLOSE);
+        ui::keys_centered(renderer, &[("ENTER", "BUY"), ("WASD", "CHOOSE"), ("ESC", "CLOSE")], 0.5, 0.866, 0.0140);
     }
+}
+
+/// What it costs, or why it cannot be bought.
+fn price(buf: &mut StackBuf<96>, gold: u32, cost: u32, full: Option<&str>) -> Color {
+    if let Some(text) = full {
+        let _ = buf.write_str(text);
+        GREEN
+    } else if gold >= cost {
+        let _ = write!(buf, "{cost}G");
+        AMBER
+    } else {
+        let _ = write!(buf, "NEED {}G", cost - gold);
+        RED
+    }
+}
+
+fn rect_of((x, y, w, h): (f32, f32, f32, f32)) -> [f32; 4] {
+    [x, y, w, h]
+}
+
+/// Row with something to buy. `key` is the number that takes it in hand.
+#[allow(clippy::too_many_arguments)]
+fn goods(r: &mut Renderer, rect: (f32, f32, f32, f32), key: &str, name: &str, note: &str, color: Color, tone: Tone, selected: bool) {
+    let [x, y, w, h] = rect_of(rect);
+    let ink = ui::row(r, [x, y, w, h], tone, selected);
+    let (size, small) = (0.0180, 0.0155);
+    let mut at = x + 0.014;
+    if !key.is_empty() {
+        let cap = 0.0225;
+        ui::well(r, [at, y + (h - cap) * 0.5, 0.019, cap]);
+        ui::center(r, key, at + 0.0095, y + (h - 0.0140) * 0.5, 0.0140, if selected { AMBER } else { DIM });
+        at += 0.027;
+    }
+    let end = x + w - 0.014;
+    ui::text_in(r, name, at, y + (h - size) * 0.5, end - at - ui::width(r, note, small) - 0.010, size, ink);
+    ui::right(r, note, end, y + (h - small) * 0.5, small, color);
 }
 
 impl ShopMenu {
@@ -676,90 +466,39 @@ impl ShopMenu {
     }
 
     fn turn_button(renderer: &mut Renderer, text: &str, selected: bool) {
-        let (x, y, w, h) = Self::button_rect(TURN);
-        let (bg, edge) = if selected { ([0.22, 0.22, 0.12, 0.96], [0.95, 0.72, 0.24, 1.0]) } else { ([0.10, 0.11, 0.10, 0.86], [0.46, 0.48, 0.30, 0.95]) };
-        draw_row_frame(renderer, x, y, w, h, bg, edge, selected);
-        draw_text_centered(renderer, text, x + w * 0.5, y + (h - 0.0185) * 0.5, 0.0074, 0.0185, [0.98, 0.90, 0.62, 1.0]);
+        ui::button(renderer, rect_of(Self::button_rect(TURN)), text, 0.0180, Tone::Plain, selected);
     }
 
     fn render_gear(&self, renderer: &mut Renderer, gold: u32, inv: &Inventory) {
+        ui::section(renderer, "FOR THE BACKPACK", BTN_X + 0.002, 0.222, PANEL_W - 0.06);
         for (k, &(name, cost, what)) in GEAR.iter().enumerate() {
-            let (x, y, w, h) = Self::gear_rect(k);
+            let [x, y, w, h] = rect_of(Self::gear_rect(k));
             let kind = gear_item(k);
             let selected = self.selected == k;
-            let mut buf = StackBuf::<96>::new();
             let have = inv.pack.count(kind);
-            let (note, color) = if k == GEAR_ROUNDS && !inv.pack.items().iter().any(|i| i.kind == kind && i.count < kind.full()) {
-                (Some("NONE NEEDS THEM"), [0.48, 0.82, 0.68, 0.95])
+            let mut buf = StackBuf::<96>::new();
+            let color = if k == GEAR_ROUNDS && !inv.pack.items().iter().any(|i| i.kind == kind && i.count < kind.full()) {
+                let _ = buf.write_str("NONE NEEDS THEM");
+                DIM
             } else if k != GEAR_ROUNDS && inv.pack.spot_for(kind).is_none() {
-                (Some("NO ROOM"), [0.78, 0.30, 0.28, 0.95])
-            } else if gold < cost {
-                (None, [0.78, 0.30, 0.28, 0.95])
+                let _ = buf.write_str("NO ROOM");
+                RED
             } else {
-                (None, [1.0, 0.82, 0.26, 1.0])
+                if have > 0 && k != GEAR_ROUNDS && gold >= cost {
+                    let _ = write!(&mut buf, "HAVE {have}   ");
+                }
+                price(&mut buf, gold, cost, None)
             };
-            let edge = if selected { [0.95, 0.72, 0.24, 1.0] } else { [0.32, 0.35, 0.24, 0.70] };
-            draw_row_frame(renderer, x, y, w, h, if selected { [0.20, 0.21, 0.13, 0.96] } else { [0.10, 0.11, 0.10, 0.86] }, edge, selected);
-            draw_text(renderer, name, x + 0.020, y + 0.0135, 0.0074, 0.0185, if selected { [0.98, 0.96, 0.88, 1.0] } else { [0.82, 0.84, 0.76, 0.94] });
-            draw_text(renderer, what, x + 0.235, y + 0.0155, 0.0054, 0.0140, [0.64, 0.67, 0.58, 0.92]);
-            let _ = match note {
-                Some(t) => buf.write_str(t),
-                None if gold < cost => write!(&mut buf, "NEED {}G", cost - gold),
-                None if have > 0 && k != GEAR_ROUNDS => write!(&mut buf, "HAVE {have}   {cost}G"),
-                None => write!(&mut buf, "{cost}G"),
-            };
-            draw_text(renderer, buf.as_str(), x + w - measure_width(buf.as_str(), 0.0068) - 0.020, y + 0.0145, 0.0068, 0.0170, color);
+            let ink = ui::row(renderer, [x, y, w, h], Tone::Plain, selected);
+            let end = x + w - 0.016;
+            ui::text(renderer, name, x + 0.016, y + (h - 0.0185) * 0.5, 0.0185, ink);
+            ui::right(renderer, buf.as_str(), end, y + (h - 0.0165) * 0.5, 0.0165, color);
+            let from = x + 0.235;
+            ui::text_in(renderer, what, from, y + (h - 0.0145) * 0.5, end - ui::width(renderer, buf.as_str(), 0.0165) - 0.014 - from, 0.0145, DIM);
         }
         Self::turn_button(renderer, "BACK TO WEAPONS AND SQUAD", self.selected == GEAR_TURN);
-        let (x, y, w, h) = Self::gear_rect(GEAR_CLOSE);
-        let selected = self.selected == GEAR_CLOSE;
-        draw_row_frame(renderer, x, y, w, h, if selected { [0.34, 0.11, 0.10, 0.96] } else { [0.14, 0.08, 0.08, 0.86] }, [0.88, 0.28, 0.24, 1.0], selected);
-        draw_text_centered(renderer, "CLOSE SHOP", x + w * 0.5, y + (h - 0.0185) * 0.5, 0.0074, 0.0185, [0.98, 0.80, 0.76, 1.0]);
-        renderer.submit_hud_rect(PANEL_X + 0.03, 0.822, PANEL_W - 0.06, 0.003, [0.36, 0.39, 0.26, 0.65]);
-        draw_text_centered(renderer, "SHIFT+COMMA CHOOSES WHAT TO PLANT   COMMA PLANTS IT   BACKSPACE SETS OFF THE CHARGES   H PICKS UP", 0.5, 0.848, 0.0059, 0.015, [0.74, 0.78, 0.66, 0.94]);
-    }
-}
-
-#[inline]
-fn draw_row_frame(
-    renderer: &mut Renderer,
-    bx: f32,
-    by: f32,
-    bw: f32,
-    bh: f32,
-    bg: [f32; 4],
-    edge: [f32; 4],
-    selected: bool,
-) {
-    renderer.submit_hud_rect(bx - 0.0016, by - 0.0026, bw + 0.0032, bh + 0.0052, edge);
-    renderer.submit_hud_rect(bx, by, bw, bh, bg);
-    if selected {
-        renderer.submit_hud_rect(bx, by, 0.006, bh, edge);
-        renderer.submit_hud_rect(bx + bw - 0.006, by, 0.006, bh, edge);
-    }
-}
-
-/// Draws crisp `[` or `]` matching the 5x7 glyph proportions in `engine::font`.
-#[inline]
-fn draw_bracket(
-    renderer: &mut Renderer,
-    x01: f32,
-    y01: f32,
-    char_w: f32,
-    char_h: f32,
-    color: [f32; 4],
-    open: bool,
-) {
-    let px_w = char_w / 5.0;
-    let px_h = char_h / 7.0;
-    if open {
-        renderer.submit_hud_rect(x01 + px_w, y01, px_w, char_h, color);
-        renderer.submit_hud_rect(x01 + px_w * 2.0, y01, px_w * 2.0, px_h, color);
-        renderer.submit_hud_rect(x01 + px_w * 2.0, y01 + px_h * 6.0, px_w * 2.0, px_h, color);
-    } else {
-        renderer.submit_hud_rect(x01 + px_w * 3.0, y01, px_w, char_h, color);
-        renderer.submit_hud_rect(x01 + px_w, y01, px_w * 2.0, px_h, color);
-        renderer.submit_hud_rect(x01 + px_w, y01 + px_h * 6.0, px_w * 2.0, px_h, color);
+        ui::button(renderer, rect_of(Self::gear_rect(GEAR_CLOSE)), "CLOSE", 0.0180, Tone::Danger, self.selected == GEAR_CLOSE);
+        ui::keys_centered(renderer, &[("SHIFT + COMMA", "WHAT TO PLANT"), ("COMMA", "PLANT IT"), ("BACKSPACE", "SET OFF"), ("H", "PICK UP")], 0.5, 0.866, 0.0140);
     }
 }
 

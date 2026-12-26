@@ -1,6 +1,7 @@
 //! The buildings of BIG CITY for the player and the squad: orders to a roof, the way in, lifts and
 //! doors. Where everything is belongs to `world/bigcity/inside.rs`.
 
+use crate::game::ui;
 use glam::{Vec2, Vec3};
 use wiel_engine::font::{draw_text, draw_text_centered, StackText};
 use wiel_engine::renderer::Renderer;
@@ -224,7 +225,7 @@ impl Game {
     fn render_lift(&self, renderer: &mut Renderer, e: &Elevator) {
         use std::fmt::Write;
         let Some(city) = &self.world.city else { return };
-        let (steel, pale, amber, green) = ([0.10, 0.11, 0.12, 0.96], [0.86, 0.88, 0.86, 1.0], [1.0, 0.66, 0.16, 1.0], [0.16, 0.86, 0.38, 1.0]);
+        let (pale, amber, green) = ([0.86, 0.88, 0.86, 1.0], [1.0, 0.66, 0.16, 1.0], [0.16, 0.86, 0.38, 1.0]);
         if let Some((left, total)) = e.ride {
             // The doors close, the numbers go by and they open again
             let dark = ((total - left) / 0.35).min(left / 0.35).clamp(0.0, 1.0);
@@ -241,9 +242,8 @@ impl Game {
         }
         let count = city.stop_count(e.site);
         let top = (0..count).filter_map(|k| self.button(e.site, k)).map(|b| b[1]).fold(1.0, f32::min);
-        renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.02, 0.03, 0.04, 0.45]);
-        renderer.submit_hud_rect(0.350, top - 0.095, 0.300, 0.780 - top + 0.165, steel);
-        renderer.submit_hud_rect(0.350, top - 0.095, 0.300, 0.005, amber);
+        ui::veil(renderer);
+        ui::panel(renderer, [0.350, top - 0.095, 0.300, 0.780 - top + 0.165]);
         draw_text_centered(renderer, "LIFT - CHOOSE A FLOOR", 0.5, top - 0.068, 0.0085, 0.022, amber);
         for k in 0..count {
             let (Some([x, y, w, h]), Some((stop, _))) = (self.button(e.site, k), city.stop(e.site, k)) else { continue };
@@ -255,7 +255,7 @@ impl Game {
                 (false, true) => [0.05, 0.26, 0.13, 1.0],
                 _ => [0.20, 0.22, 0.24, 1.0],
             };
-            renderer.submit_hud_rect(x, y, w, h, back);
+            renderer.submit_hud_round([x, y, w, h], ui::R_SMALL, back, back);
             let ink = if chosen { [0.02, 0.02, 0.02, 1.0] } else if roof { green } else { pale };
             let mut text = StackText::<24>::new();
             write_stop(&mut text, stop);
@@ -359,7 +359,7 @@ impl Game {
         } else {
             return;
         }
-        renderer.submit_hud_rect(0.32, 0.105, 0.36, 0.040, [0.03, 0.05, 0.07, 0.55]);
+        ui::plate(renderer, [0.32, 0.105, 0.36, 0.040], 0.9);
         draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
     }
 

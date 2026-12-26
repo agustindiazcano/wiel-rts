@@ -11,6 +11,7 @@ use wiel_engine::types::InstanceRaw;
 use winit::keyboard::KeyCode;
 
 use super::{Scene, Stage, FALL, SPLASH};
+use crate::game::ui;
 use crate::game::cinematic::draw_dropship;
 use crate::game::exosuit::{self, standing, SuitPose};
 use crate::game::ids::MeshId;
@@ -342,11 +343,7 @@ impl Game {
     pub(in crate::game) fn render_vault_titles(&self, r: &mut Renderer) -> bool {
         let Some((scene, t)) = self.vault.scene else { return false };
         let bars = |r: &mut Renderer, line: &str, k: f32| {
-            let h = 0.11 * k;
-            r.submit_hud_rect(0.0, 0.0, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-            r.submit_hud_rect(0.0, 1.0 - h, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-            draw_text_centered(r, line, 0.5, 1.0 - h + 0.036, 0.0076, 0.0200, [0.72, 0.95, 0.82, k]);
-            draw_text_centered(r, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8 * k]);
+            ui::letterbox(r, k, line, [0.48, 0.90, 0.64, 1.0]);
         };
         let black = |r: &mut Renderer, a: f32| r.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.0, 0.0, 0.0, a.clamp(0.0, 1.0)]);
         // Around a cut, a moment of black

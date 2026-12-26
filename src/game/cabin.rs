@@ -255,16 +255,15 @@ impl Game {
             _ => "F: STAND UP",
         };
         if !hint.is_empty() {
-            renderer.submit_hud_rect(0.34, 0.60, 0.32, 0.036, [0.03, 0.05, 0.07, 0.55]);
+            crate::game::ui::plate(renderer, [0.34, 0.60, 0.32, 0.036], 0.9);
             draw_text_centered(renderer, hint, 0.5, 0.608, 0.0076, 0.019, [0.62, 0.92, 1.0, 0.95]);
         }
         let mut text = wiel_engine::font::StackText::<96>::new();
         let ramp = if car.ramp >= 1.0 { "OPEN" } else if car.ramp <= 0.0 { "CLOSED" } else { "MOVING" };
         let _ = std::fmt::Write::write_fmt(&mut text, format_args!("ABOARD {}/{}   RAMP {ramp}", self.vehicles.aboard(c.ship, &self.allies), car.seats().len()));
-        renderer.submit_hud_rect(0.30, 0.105, 0.40, 0.040, [0.03, 0.05, 0.07, 0.55]);
+        crate::game::ui::plate(renderer, [0.30, 0.105, 0.40, 0.040], 0.9);
         draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
-        renderer.submit_hud_rect(0.20, 0.922, 0.60, 0.028, [0.03, 0.05, 0.07, 0.55]);
-        draw_text_centered(renderer, "W/A/S/D WALK   F SEATS AND CONTROLS   R RAMP   Z SQUAD ON / OFF", 0.5, 0.928, 0.0062, 0.016, [0.92, 0.92, 0.84, 0.9]);
+        crate::game::ui::keys_over(renderer, &[("WASD", "WALK"), ("F", "SEATS AND CONTROLS"), ("R", "RAMP"), ("Z", "SQUAD ON / OFF")], 0.5, 0.928, 0.0140);
     }
 }
 

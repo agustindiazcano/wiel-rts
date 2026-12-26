@@ -697,12 +697,7 @@ impl Game {
         };
         if let Some((t, text)) = banner {
             let a = (0.72 + 0.28 * (t * 9.0).sin()) * (6.0 + STIR - t).clamp(0.0, 1.0);
-            renderer.submit_hud_rect(0.0, 0.17, 1.0, 0.125, [0.16, 0.20, 0.01, 0.62 * a]);
-            for y in [0.17, 0.289] {
-                renderer.submit_hud_rect(0.0, y, 1.0, 0.006, [0.75, 0.95, 0.15, a]);
-            }
-            draw_text_centered(renderer, "BIOHAZARD ALERT", 0.5, 0.188, 0.0190, 0.046, [0.85, 1.0, 0.25, a]);
-            draw_text_centered(renderer, text, 0.5, 0.249, 0.0115, 0.028, [1.0, 0.85, 0.40, a]);
+            crate::game::ui::alert(renderer, "BIOHAZARD ALERT", text, [0.75, 0.95, 0.15, a]);
         } else {
             let sacs = self.zombies.count_of(ZombieKind::Sac);
             let task = match c.stage {

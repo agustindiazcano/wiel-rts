@@ -429,7 +429,7 @@ impl Game {
         }
         // The command view has its own title there
         let y = if self.camera.is_command() { 0.112 } else { 0.066 };
-        renderer.submit_hud_rect(0.25, y, 0.50, 0.030, [0.03, 0.05, 0.07, 0.55]);
+        crate::game::ui::plate(renderer, [0.25, y, 0.50, 0.030], 0.9);
         draw_text_centered(renderer, text.as_str(), 0.5, y + 0.007, 0.0070, 0.018, color);
     }
 }

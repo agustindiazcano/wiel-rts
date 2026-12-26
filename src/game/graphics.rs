@@ -6,13 +6,14 @@ use std::path::PathBuf;
 
 use winit::keyboard::KeyCode;
 
-use wiel_engine::font::{draw_text, draw_text_centered, measure_width, StackText};
+use wiel_engine::font::StackText;
 use wiel_engine::input::InputState;
 use wiel_engine::quality::{Quality, Tonemap};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::GraphicsMode;
 
 use crate::game::ids::MapId;
+use crate::game::ui::{self, AMBER, DIM, FAINT, GREEN, INK};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Level {
@@ -437,40 +438,40 @@ impl Graphics {
 
     pub fn render(&self, renderer: &mut Renderer) {
         let Some(page) = self.page else { return };
-        const AMBER: [f32; 4] = [0.95, 0.68, 0.22, 1.0];
-        const GREEN: [f32; 4] = [0.64, 0.88, 0.44, 0.96];
-        const TEXT: [f32; 4] = [0.80, 0.82, 0.72, 0.95];
-        const DIM: [f32; 4] = [0.62, 0.64, 0.56, 0.90];
-        renderer.submit_hud_rect(X - 0.0028, Y - 0.0048, W + 0.0056, H + 0.0096, [0.46, 0.49, 0.30, 0.95]);
-        renderer.submit_hud_rect(X, Y, W, H, [0.07, 0.08, 0.07, 0.95]);
-        renderer.submit_hud_rect(X, Y, W, 0.006, AMBER);
-        draw_text_centered(renderer, "GRAPHICS", X + W * 0.5, Y + 0.022, 0.0125, 0.032, AMBER);
+        ui::panel(renderer, [X, Y, W, H]);
+        let left = X + 0.018;
+        ui::text(renderer, "GRAPHICS", left, Y + 0.022, 0.036, INK);
 
-        let mut line = StackText::<64>::new();
+        // Live FPS, resolution and time of the GPU
+        let end = X + W - 0.018;
+        let mut line = StackText::<96>::new();
+        let _ = write!(line, "{:.0} FPS", 1000.0 / self.frame_ms.max(0.01));
+        ui::right(renderer, line.as_str(), end, Y + 0.022, 0.0230, GREEN);
+        line.clear();
         let (w, h) = renderer.drawn_size();
-        let _ = write!(line, "{:.0} FPS  {:.1} MS", 1000.0 / self.frame_ms.max(0.01), self.frame_ms);
+        let _ = write!(line, "{:.1} MS   {w}X{h}", self.frame_ms);
+        ui::right(renderer, line.as_str(), end, Y + 0.054, 0.0140, DIM);
+        line.clear();
         if let Some(t) = renderer.gpu_timer.as_ref().filter(|t| t.total_ms() > 0.0) {
-            let _ = write!(line, "  GPU {:.1} MS", t.total_ms());
+            let _ = write!(line, "GPU {:.1} MS", t.total_ms());
         }
-        let _ = write!(line, "  {w}X{h}");
-        draw_text_centered(renderer, line.as_str(), X + W * 0.5, Y + 0.070, 0.0066, 0.0165, GREEN);
-        renderer.submit_hud_rect(X + 0.02, ROW_Y - 0.012, W - 0.04, 0.003, [0.38, 0.40, 0.28, 0.65]);
+        ui::text(renderer, line.as_str(), left, Y + 0.070, 0.0140, DIM);
+        ui::line(renderer, left, ROW_Y - 0.012, W - 0.036);
 
         for (i, row) in (page.top..page.top + SHOWN).enumerate() {
             let y = ROW_Y + i as f32 * ROW_H;
             let selected = row == page.selected;
             let ty = y + (ROW_H - 0.0165) * 0.5;
+            let mut color = if selected { INK } else { ui::hex(0xCBD5DD, 1.0) };
             if selected {
-                renderer.submit_hud_rect(X + 0.006, y + 0.002, W - 0.022, ROW_H - 0.004, [0.24, 0.25, 0.14, 0.96]);
-                renderer.submit_hud_rect(X + 0.006, y + 0.002, 0.004, ROW_H - 0.004, AMBER);
+                color = ui::row(renderer, [X + 0.008, y + 0.002, W - 0.026, ROW_H - 0.004], ui::Tone::Plain, true);
             }
-            let color = if selected { [0.98, 0.96, 0.88, 1.0] } else { TEXT };
             if row == BACK {
-                draw_text(renderer, "BACK", X + 0.018, ty, 0.0070, 0.0165, color);
+                ui::text(renderer, "BACK", left, ty, 0.0165, color);
                 continue;
             }
             let setting = row.checked_sub(1).map(|k| &SETTINGS[k]);
-            draw_text(renderer, setting.map_or("PRESET", |s| s.label), X + 0.018, ty, 0.0070, 0.0165, if row == 0 { AMBER } else { color });
+            ui::text_in(renderer, setting.map_or("PRESET", |s| s.label), left, ty, VALUE_X - left - 0.006, 0.0165, if row == 0 { AMBER } else { color });
             let mut value = StackText::<32>::new();
             match setting {
                 None => {
@@ -482,29 +483,30 @@ impl Graphics {
                 }
                 Some(s) => {
                     s.write(self, &mut value);
-                    // Where the value is among the possible ones
                     let n = s.values.len();
                     let step = VALUE_W / n as f32;
                     for k in 0..n {
                         let on = k <= s.place(self);
-                        renderer.submit_hud_rect(VALUE_X + k as f32 * step, y + ROW_H - 0.0065, step - 0.002, 0.0028, if on { AMBER } else { [0.30, 0.32, 0.24, 0.8] });
+                        renderer.submit_hud_rect(VALUE_X + k as f32 * step, y + ROW_H - 0.0068, step - 0.002, 0.0026, if on { AMBER } else { ui::fade(FAINT, 0.40) });
                     }
                 }
             }
-            draw_text_centered(renderer, value.as_str(), VALUE_X + VALUE_W * 0.5, ty - 0.002, 0.0066, 0.0160, color);
+            ui::center(renderer, value.as_str(), VALUE_X + VALUE_W * 0.5, ty - 0.002, 0.0155, if row == 0 { AMBER } else { color });
             if selected {
-                draw_text(renderer, "<", VALUE_X + 0.002, ty - 0.002, 0.0070, 0.0160, AMBER);
-                draw_text(renderer, ">", VALUE_X + VALUE_W - 0.009, ty - 0.002, 0.0070, 0.0160, AMBER);
+                ui::text(renderer, "<", VALUE_X + 0.002, ty - 0.002, 0.0160, AMBER);
+                ui::right(renderer, ">", VALUE_X + VALUE_W - 0.002, ty - 0.002, 0.0160, AMBER);
             }
             for k in 0..setting.map_or(0, |s| s.cost) {
-                renderer.submit_hud_rect(X + W - 0.036 + k as f32 * 0.006, y + ROW_H * 0.34, 0.0042, ROW_H * 0.32, [0.90, 0.62 - 0.18 * k as f32, 0.20, 0.95]);
+                let heat = [1.0, 0.42 - 0.14 * k as f32, 0.05, 0.95];
+                renderer.submit_hud_round([X + W - 0.038 + k as f32 * 0.006, y + ROW_H * 0.34, 0.0042, ROW_H * 0.32], 0.002, heat, heat);
             }
         }
         let bar = SHOWN as f32 * ROW_H;
-        renderer.submit_hud_rect(X + W - 0.011, ROW_Y, 0.005, bar, [0.16, 0.17, 0.14, 0.9]);
-        renderer.submit_hud_rect(X + W - 0.011, ROW_Y + bar * page.top as f32 / ROWS as f32, 0.005, bar * SHOWN as f32 / ROWS as f32, AMBER);
+        let thumb = [X + W - 0.011, ROW_Y + bar * page.top as f32 / ROWS as f32, 0.004, bar * SHOWN as f32 / ROWS as f32];
+        ui::well(renderer, [X + W - 0.011, ROW_Y, 0.004, bar]);
+        renderer.submit_hud_round(thumb, 0.003, AMBER, AMBER);
 
-        renderer.submit_hud_rect(X + 0.02, 0.793, W - 0.04, 0.003, [0.38, 0.40, 0.28, 0.65]);
+        ui::line(renderer, left, 0.793, W - 0.036);
         let hint = match page.selected {
             0 => match self.level {
                 Level::Toaster => "FOR VERY SLOW PCS",
@@ -519,12 +521,11 @@ impl Graphics {
             BACK => "THE SETTINGS ARE SAVED",
             k => SETTINGS[k - 1].hint,
         };
-        let size = 0.0062f32.min((W - 0.03) / measure_width(hint, 1.0).max(1.0));
-        draw_text_centered(renderer, hint, X + W * 0.5, 0.815, size, 0.0165, if page.comparing { AMBER } else { GREEN });
-        draw_text_centered(renderer, "BARS ON THE RIGHT: COST FOR THE GPU", X + W * 0.5, 0.855, 0.0058, 0.0150, DIM);
-        draw_text_centered(renderer, "HOLD C: COMPARE WITH CLASSIC  -  ARROWS CHANGE  -  ESC BACK", X + W * 0.5, 0.897, 0.0058, 0.0150, DIM);
+        ui::paragraph(renderer, hint, left, 0.808, W - 0.036, 0.0160, if page.comparing { AMBER } else { GREEN });
+        ui::text(renderer, "MARKS ON THE RIGHT: COST FOR THE GPU", left, 0.866, 0.0130, DIM);
+        ui::keys(renderer, &[("ARROWS", "CHANGE"), ("HOLD C", "COMPARE"), ("ESC", "BACK")], left, 0.908, 0.0135);
         if page.comparing {
-            draw_text_centered(renderer, "PHOTOREAL (CLASSIC)", 0.73, 0.06, 0.0110, 0.028, AMBER);
+            ui::notice(renderer, "PHOTOREAL (CLASSIC)", 0.060, 0.026, AMBER);
         }
     }
 }

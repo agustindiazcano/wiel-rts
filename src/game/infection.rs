@@ -220,8 +220,7 @@ impl Game {
         };
         draw_text_centered(renderer, text.as_str(), 0.5, 0.735, w, h, color);
         let bar = 0.12;
-        renderer.submit_hud_rect(0.5 - bar * 0.5, BAR.0, bar, BAR.1, [0.04, 0.05, 0.05, 0.7]);
-        renderer.submit_hud_rect(0.5 - bar * 0.5, BAR.0, bar * v.min(1.0), BAR.1, color);
+        crate::game::ui::bar(renderer, [0.5 - bar * 0.5, BAR.0, bar, BAR.1], v, color);
         // Feverish edges of the view
         let edge = (v - FEVER).max(0.0) * 0.45;
         if edge > 0.0 {

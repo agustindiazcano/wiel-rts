@@ -796,9 +796,7 @@ impl Game {
         }
         if v.line_left > 0.0 {
             // Under the goal, away from the arms of the suit and from its dash
-            let (a, wide) = (v.line_left.min(1.0), v.line.len() as f32 * 0.0060 + 0.02);
-            r.submit_hud_rect(0.5 - wide * 0.5, 0.214, wide, 0.030, [0.02, 0.04, 0.04, 0.62 * a]);
-            draw_text_centered(r, v.line, 0.5, 0.221, 0.0060, 0.0160, [0.62, 0.95, 0.72, a]);
+            crate::game::ui::notice(r, v.line, 0.214, 0.0160, [0.36, 0.89, 0.48, v.line_left.min(1.0)]);
         }
         // The eyes open after the fall
         if v.stage == Stage::Grotto && v.t < 2.6 {
@@ -812,8 +810,7 @@ impl Game {
         }
         if let (Stage::Queen, Some((share, _))) = (v.stage, self.zombies.health_of(ZombieKind::Queen)) {
             draw_text_centered(r, "HIVE QUEEN", 0.5, 0.088, 0.0095, 0.0230, [1.0, 0.42, 0.26, 0.96]);
-            r.submit_hud_rect(0.298, 0.121, 0.404, 0.018, [0.05, 0.03, 0.03, 0.80]);
-            r.submit_hud_rect(0.300, 0.124, 0.400 * share, 0.012, [0.90, 0.20, 0.12, 0.95]);
+            crate::game::ui::bar(r, [0.300, 0.122, 0.400, 0.014], share, crate::game::ui::RED);
         }
         let me = self.player.position;
         let Some((at, what)) = v.goal(me) else { return };
@@ -825,8 +822,7 @@ impl Game {
                 let color = if free { [0.40, 1.0, 0.55, 0.92] } else { [1.0, 0.42, 0.26, 0.92] };
                 let x = 0.5 + (k as f32 - 1.0) * 0.115;
                 draw_text_centered(r, PLUG_NAMES[k], x, y + 0.030, 0.0058, 0.0150, color);
-                r.submit_hud_rect(x - 0.045, y + 0.050, 0.090, 0.005, [0.05, 0.05, 0.05, 0.7]);
-                r.submit_hud_rect(x - 0.045, y + 0.050, 0.090 * if free { 1.0 } else { v.growth[k] / GROWTH }, 0.005, color);
+                crate::game::ui::bar(r, [x - 0.045, y + 0.050, 0.090, 0.006], if free { 1.0 } else { v.growth[k] / GROWTH }, color);
             }
         }
         if v.stage == Stage::Escape {
@@ -853,9 +849,8 @@ impl Game {
             }
         }
         if let Some((_, hint)) = v.job().filter(|_| v.near) {
-            draw_text_centered(r, hint, 0.5, 0.640, 0.0075, 0.019, [0.95, 0.95, 0.88, 0.98]);
-            r.submit_hud_rect(0.42, 0.672, 0.16, 0.012, [0.04, 0.05, 0.05, 0.8]);
-            r.submit_hud_rect(0.42, 0.672, 0.16 * v.work.min(1.0), 0.012, [0.95, 0.68, 0.22, 0.95]);
+            crate::game::ui::notice(r, hint, 0.632, 0.0175, crate::game::ui::INK);
+            crate::game::ui::bar(r, [0.42, 0.674, 0.16, 0.009], v.work, crate::game::ui::AMBER);
         }
     }
 
