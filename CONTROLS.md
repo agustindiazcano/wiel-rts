@@ -81,7 +81,7 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 ## Camera
 | Action | Control |
 |---|---|
-| First or third person. In HOLLOW STATION, and in every closed place with `Esc` → `VIEW INDOORS: OVER THE SHOULDER`, the third person is over the shoulder: mouse and right click work as in first person | `C` |
+| First person, over the shoulder (mouse and right click work as in first person) and free third person, on every map | `C` |
 | Look in first person, up to the sky | Mouse |
 | Turn and look up in third person | Right click + drag |
 | Turn in third person | `Q` / `E` |
@@ -103,6 +103,7 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 | Knife strike, which pushes back | `F` (in first person, only with no soldiers selected: with them it is an order) |
 | Quick-select wheel (weapons, grenades, tools) / quick-swap weapon | Hold `Q` / tap `Q` (on foot, not aiming/leaning) |
 | Choose a weapon | `1` to `9` and `0` |
+| Bring the eye closer to the sights, or back, with any weapon without a scope (while aiming; over the shoulder it goes to look through them) | Mouse wheel |
 | Switch between the two zooms (sniper rifle, while aiming through the scope) | Mouse wheel |
 | Shop | `B` or `Tab` |
 | Start again after dying | `R` or `Enter` |
@@ -239,6 +240,8 @@ With one right click, crouched or prone soldiers advance in that stance. They st
 |---|---|
 | Open or close a door (green lamp: open, amber: shut, red: locked) | `E` |
 | Work a panel or take the core | Hold `E` |
+
+Nobody sees through the walls here: creatures only know what they see and hear, and shots bring the closest ones. While nobody has seen them they stalk, travel between rooms through the holes in the walls and hang from the ceilings. The motion detector still shows what moves behind a wall.
 
 Start the generator, lift the quarantine from the control room, take the core from the dig and reach the lift before the station burns. Each marine who gets to the lift with you is worth 250 gold.
 

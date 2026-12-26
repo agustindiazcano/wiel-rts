@@ -4,10 +4,13 @@
 
 ## HOLLOW STATION and view over the shoulder (2026-12-26, branch `feat/hollow-station`)
 - New closed map, `MapId::Hollow` (23; `Custom` moved to 24), under the refinery of LV-2: 16 rooms with ceilings, sliding doors with locks, and a mission in four stages (generator, quarantine, core, escape with a countdown). Creatures come out of the hole closest to the player that is out of sight and has a way to them.
-- `shoulder.rs`: third person behind the shoulder in closed places. The engine did not change: it is its first person with the eye moved back, so aiming and shooting are those of first person. The command view still removes the ceilings.
+- After the author played it: shut doors left a slit of 27 cm at each side and 32 cm over them, by which both sides saw each other (`Opening::trace` now counts the frame); whoever leaned on the other side of a wall was in sight; aliens climbed over the walls through the ceiling. All three fixed, with tests.
+- `zombie/lurk.rs`: aliens stalk while unseen, use the ducts, climb to the ceiling to hide or drop on somebody, and go to the shots they hear. The posture is two more bits of the state in `anim_xeno.wgsl`.
+- `C` goes through first person, over the shoulder and free third person on every map; the wheel brings the eye closer to sights without a scope (`Player::peers`).
+- `shoulder.rs`: third person behind the shoulder. The engine did not change: it is its first person with the eye moved back, so aiming and shooting are those of first person. The command view still removes the ceilings.
 - Every sci-fi door of the game now slides, with a lamp for its state.
 - Tests walk the whole mission on foot through its doors (the escape takes 45 s of 110 with nobody in the way) and check that the view never ends inside a wall.
-- Measured on the author's PC, 1920x1009, PHOTOREAL, profile `iter`, one run of 5 s each: containment 61 FPS, dig 57, escape 50; TOASTER 58 in the escape. LV-2 gave 66 and CHIMERA OUTBREAK 59 in the same conditions. The GPU is the limit. Seen in headless captures; not played by hand.
+- Measured on the author's PC, 1920x1009, PHOTOREAL, profile `iter`, one run of 5 s each: containment 60 FPS, dig 60, escape 57; TOASTER 64 in the escape. LV-2 gave 66 and CHIMERA OUTBREAK 59 in the same conditions. The GPU is the limit. Seen in headless captures; not played by hand.
 
 ## Gameplay test maintenance (2026-12-26)
 - Removed the persistently failing wound-drag movement test and flaky generic posture/order speed test. Vehicle rescue, carry-state, posture unit and focused AI tests remain.

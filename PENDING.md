@@ -4,7 +4,8 @@
 
 ## HOLLOW STATION and view over the shoulder (2026-12-26)
 - [ ] Play the whole mission by hand: difficulty of each stage, the 110 s of the escape, whether the squad keeps up through the doors, and sounds.
-- [ ] The author decides whether `VIEW INDOORS` should start as OVER THE SHOULDER on every map. Now only HOLLOW STATION uses it by default.
+- [ ] Play against the aliens that stalk, hang and use the ducts: how often they do it, and whether it is fair in the dark.
+- [ ] The senses of closed places only work in HOLLOW STATION. On TOWN, BIG CITY and the hives the waves still know where everybody is.
 - [ ] Big creatures at close range cover the view over the shoulder (hives). See whether they should fade.
 - [ ] Measure it in release with `sandbox/bench_hollow.txt`.
 - [ ] `the_player_drags_and_carries_a_wounded_and_never_throws_them` fails every time since before this branch (also on `471decf`): the player drags less than 3 m in 2 s.
