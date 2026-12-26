@@ -586,3 +586,7 @@
 
 ## Immediate Next Step
 - The author watches the FORTRESS ISLAND cinematic with sound and tries the battle; also the big maps and LV-2. Adjust whatever they say (see `PENDING.md`).
+
+
+### Decorative sofa art candidate (separate review branch)
+Only `furniture.rs`'s sofa generator and its neutral mesh contract test changed: tailored pad rings with a perimeter seam, finer existing twill material, and one loose accent pillow with more angular samples around the visible outline. Existing pale/tintable palette, arms, feet, size and catalogue budget preserved. Raw vertices 808 → 1,044; raw triangles 1,328 → 1,764 (budget 1,800). Three matched views were rendered using the pinned Wiel Engine v0.1.9 in an isolated decorative-only studio; draw calls 14 → 14, submitted triangles 4,056 → 5,364. Local sofa contract test passes. No physical GPU frame-rate claim or gameplay validation; the remaining fabric is stylized. See `docs/sofa-art-preview.md` for methodology.
