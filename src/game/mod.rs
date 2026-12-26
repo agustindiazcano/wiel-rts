@@ -3970,12 +3970,12 @@ impl Game {
             draw_text_centered(
                 renderer,
                 if self.vehicles.list.is_empty() {
-                    "DRAG SELECT   RMB MOVE   RMB TWICE RUN   M VIEW   ENTER CONTROL   F TRACK   H HOLD   F3 REGROUP   V EXIT"
+                    "RMB TWICE RUN   M VIEW   ENTER CONTROL   F TRACK   F3 REGROUP   CTRL+1-5 GROUPS"
                 } else {
-                    "CLICK SELECT   RMB SEND/BOARD   ENTER CONTROL   F TRACK   Z LOAD/UNLOAD   H HOLD   V EXIT"
+                    "RMB SEND/BOARD   ENTER CONTROL   F TRACK   Z LOAD/UNLOAD   F3 REGROUP"
                 },
                 0.5,
-                0.928,
+                0.846,
                 0.0062,
                 0.016,
                 [0.62, 0.84, 0.98, 0.9],
