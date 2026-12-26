@@ -2,6 +2,14 @@
 
 > **Last updated**: 2026-12-26
 
+## BIG CITY of 2 x 2 km (2026-12-26, branch `feat/big-city-world`)
+- 31 x 31 blocks (1984 m a side) instead of 13 x 13. `district()` and `border()` in `models/bigcity.rs` are the whole plan: highways (`HIGHWAY`), beach, forest, farmland and military base (`BASE`) around the old town, which starts at block `OLD` and keeps its place, its buildings and their numbers. The port moved to the new coast.
+- Buildings are not loaded by areas: the whole city takes 7 MB (3.5 MB before) and only its last version is looked at from far away (`Block::resting`). Streets still load as before. There are no loading screens.
+- UHD 620, `iter`, TOASTER, 1280x720, no traffic, same street, runs in turns: GPU time swings from 10 to 23 ms in both versions with the clock of the GPU. The fastest runs were 9.6 ms before and 10.6 ms now; CPU 0.25 and 0.30 ms per frame.
+- The highway is at ground level, with crossings and lights. Cars go 6 m/s faster on it.
+- A dash with the longest frame can cross boxes under 1.36 m thick, such as the legs of the cranes. It was so before too.
+- Seen in headless captures (`sandbox/around_city_tour.txt`), not played by hand. The tests of the city, traffic, people, vehicles and meshes pass; the whole suite was not run after this change.
+
 ## Doors, lifts and night life of BIG CITY (2026-12-26, branch `feat/big-city-world`)
 - First part of a bigger BIG CITY. What is left, in order, is in `PENDING.md`: loading buildings and solids by areas comes before making the city bigger.
 - `models/rooms.rs`: a floor also has `doors` and `spots` (where people are and what they do). `Shape::venue` turns the shop of the street floor into a bar, a disco or a night club, from the seed of the building: 40, 26 and 21 of them.

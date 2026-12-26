@@ -124,10 +124,11 @@
 - [ ] 🟡 **Missing models, limit of cost**: at most 5% of the frame rate per phase, a proposal to validate on the UHD 620. Measure `sandbox/bench_interiors.txt` and the market of TOWN first: it went from 188,000 to 563,000 triangles per frame. If it is too much, the goods can change to fewer triangles closer to the camera.
 - [ ] 🟢 **Food inside BIG CITY**: its insides are made when the player arrives and forgotten later, so nothing there can be taken yet.
 - [ ] 🟢 **Unstable test**: `any_selected_soldier_can_be_controlled_and_the_group_goes_along` failed 1 of 80 runs. It was not checked whether it already failed before the dropship.
-- [ ] 🔴 **BIG CITY, areas**: load buildings, solids and paths by areas instead of keeping the whole city in memory. Then make it bigger, about 2 x 2 km.
+- [ ] 🔴 **BIG CITY of 2 x 2 km to the author's taste**: try by hand the highway, beach, forest, farmland and base, and driving from end to end.
 - [ ] 🔴 **Doors, lift panel and night life to the author's taste**: try them by hand and listen to the music, which was only checked by tests.
 - [ ] 🟡 **BIG CITY, main buildings**: police station, hospital and a big mall with their own insides, and better insides for the houses. TOWN already has a police station and a hospital to start from (`models/town.rs::plan`).
-- [ ] 🟢 **BIG CITY, around it**: highway, beach, forest and military base. They need the areas first.
+- [ ] 🟢 **BIG CITY, around it**: soldiers in the military base, people on the beach, an inside for the barracks and a highway over the streets instead of crossing them.
+- [ ] 🟢 **Thin solids and the dash**: with the longest frame a dash crosses boxes under 1.36 m thick.
 - [ ] 🟢 **Open doors of BIG CITY from the street**: a dark panel shows behind them, because the model of the facade has no hole.
 - [ ] 🔴 **Buildings of BIG CITY to the author's taste**: try by hand the lifts, third-person camera in the halls and the time that soldiers take to climb.
 - [ ] 🟡 **Enemies in the buildings of BIG CITY**: they do not go in or climb. Orders to a floor or a window do not exist there either.
