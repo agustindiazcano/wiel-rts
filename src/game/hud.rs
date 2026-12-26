@@ -80,8 +80,14 @@ pub struct Contacts<'a> {
 pub fn compass(r: &mut Renderer, c: &Contacts) {
     let (y, h) = (0.018, 0.030);
     let left = 0.5 - COMPASS_W * 0.5;
-    r.submit_hud_rect(left - 0.004, y - 0.006, COMPASS_W + 0.008, h + 0.026, [0.03, 0.05, 0.04, 0.55]);
-    r.submit_hud_rect(left, y + h, COMPASS_W, 0.0016, [0.66, 0.78, 0.60, 0.75]);
+    // It fades toward its ends, like the marks
+    let (dark, none) = ([0.004, 0.007, 0.010, 0.72], [0.004, 0.007, 0.010, 0.0]);
+    let (line, clear) = ([0.62, 0.72, 0.80, 0.75], [0.62, 0.72, 0.80, 0.0]);
+    let half = COMPASS_W * 0.5;
+    for (x, back, thin) in [(left, [none, dark, none, dark], [clear, line, clear, line]), (0.5, [dark, none, dark, none], [line, clear, line, clear])] {
+        r.submit_hud_gradient([x, y - 0.006, half, h + 0.026], back);
+        r.submit_hud_gradient([x, y + h, half, 0.0018], thin);
+    }
     let place = |rel: f32| 0.5 + rel / COMPASS_HALF * COMPASS_W * 0.5;
     // Marks fade toward the ends of the bar.
     let fade = |rel: f32| (1.0 - (rel.abs() / COMPASS_HALF).powi(4)).max(0.0);
@@ -95,10 +101,10 @@ pub fn compass(r: &mut Renderer, c: &Contacts) {
             let name = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][k / 3];
             let big = k % 6 == 0;
             let ch = if big { 0.0185 } else { 0.0125 };
-            let col = if k == 0 { [1.0, 0.62, 0.30, a] } else { [0.90, 0.96, 0.86, a * if big { 1.0 } else { 0.75 }] };
+            let col = if k == 0 { [1.0, 0.46, 0.05, a] } else { [0.90, 0.96, 0.86, a * if big { 1.0 } else { 0.75 }] };
             draw_text_centered(r, name, x, y + 0.003, ch * 0.72 / c.aspect, ch, col);
         } else {
-            r.submit_hud_rect(x - 0.0005, y + h - 0.008, 0.001, 0.008, [0.72, 0.80, 0.68, 0.6 * a]);
+            r.submit_hud_rect(x - 0.0005, y + h - 0.008, 0.001, 0.008, [0.62, 0.72, 0.80, 0.6 * a]);
         }
     }
     let mut dot = |offset: Vec2, col: [f32; 3], row: f32| {
@@ -107,7 +113,8 @@ pub fn compass(r: &mut Renderer, c: &Contacts) {
         if d < COMPASS_RANGE && rel.abs() < COMPASS_HALF {
             let s = 0.0095 - 0.005 * (d / COMPASS_RANGE);
             let a = fade(rel) * (1.0 - 0.55 * d / COMPASS_RANGE);
-            r.submit_hud_rect(place(rel) - s * 0.5 / c.aspect, y + h + row - s * 0.5, s / c.aspect, s, [col[0], col[1], col[2], a]);
+            let color = [col[0], col[1], col[2], a];
+            r.submit_hud_round([place(rel) - s * 0.5 / c.aspect, y + h + row - s * 0.5, s / c.aspect, s], s * 0.5, color, color);
         }
     };
     c.friends.iter().for_each(|&f| dot(f, FRIEND, 0.0125));
@@ -123,31 +130,28 @@ pub fn closest_motion(hostiles: &[(Vec2, bool)]) -> Option<f32> {
 pub fn motion_tracker(r: &mut Renderer, c: &Contacts) {
     let rad = 0.098;
     let center = Vec2::new(1.0 - 0.018 - rad / c.aspect, 1.0 - 0.075 - rad);
-    let mut rect = |x: f32, y: f32, w: f32, h: f32, col: [f32; 4]| {
-        r.submit_hud_rect(center.x + x / c.aspect, center.y + y, w / c.aspect, h, col);
-    };
-    const ROWS: usize = 26;
-    let step = 2.0 * rad / ROWS as f32;
-    for k in 0..ROWS {
-        let y = -rad + (k as f32 + 0.5) * step;
-        let w = (rad * rad - y * y).max(0.0).sqrt();
-        rect(-w, y - step * 0.5, 2.0 * w, step, [0.02, 0.09, 0.05, 0.66]);
-    }
+    let aspect = c.aspect;
+    let square = |radius: f32| [center.x - radius / aspect, center.y - radius, 2.0 * radius / aspect, 2.0 * radius];
+    r.submit_hud_glow(square(rad), 0.030, [0.0, 0.0, 0.0, 0.35]);
+    r.submit_hud_round(square(rad), rad, [0.006, 0.030, 0.018, 0.80], [0.002, 0.012, 0.008, 0.86]);
+    let line = [0.10, 0.62, 0.26, 0.42];
     let mut ring = |radius: f32, n: usize, s: f32, col: [f32; 4]| {
         for k in 0..n {
             let p = Vec2::from_angle(k as f32 / n as f32 * std::f32::consts::TAU) * radius;
-            rect(p.x - s * 0.5, p.y - s * 0.5, s, s, col);
+            r.submit_hud_round([center.x + (p.x - s * 0.5) / aspect, center.y + p.y - s * 0.5, s / aspect, s], s * 0.5, col, col);
         }
     };
-    let line = [0.30, 0.85, 0.45, 0.42];
-    ring(rad, 72, 0.0034, [0.42, 0.95, 0.55, 0.75]);
-    ring(rad * 0.66, 40, 0.0018, line);
-    ring(rad * 0.33, 22, 0.0018, line);
+    ring(rad, 90, 0.0036, [0.17, 0.75, 0.33, 0.75]);
+    ring(rad * 0.66, 40, 0.0022, line);
+    ring(rad * 0.33, 22, 0.0022, line);
     let sweep = (c.time / SWEEP).fract();
-    ring(rad * sweep, 56, 0.0030, [0.55, 1.0, 0.65, 0.55 * (1.0 - sweep * 0.6)]);
-    rect(-0.0007, -rad, 0.0014, 2.0 * rad, [0.30, 0.85, 0.45, 0.22]);
-    rect(-rad, -0.0007, 2.0 * rad, 0.0014, [0.30, 0.85, 0.45, 0.22]);
-    rect(-0.003, -0.003, 0.006, 0.006, [0.80, 1.0, 0.85, 0.95]);
+    ring(rad * sweep, 56, 0.0036, [0.28, 1.0, 0.45, 0.55 * (1.0 - sweep * 0.6)]);
+    let mut rect = |x: f32, y: f32, w: f32, h: f32, col: [f32; 4]| {
+        r.submit_hud_round([center.x + x / aspect, center.y + y, w / aspect, h], w.min(h) * 0.5, col, col);
+    };
+    rect(-0.0007, -rad, 0.0014, 2.0 * rad, [0.10, 0.62, 0.26, 0.22]);
+    rect(-rad, -0.0007, 2.0 * rad, 0.0014, [0.10, 0.62, 0.26, 0.22]);
+    rect(-0.004, -0.004, 0.008, 0.008, [0.80, 1.0, 0.85, 0.95]);
 
     for &(offset, moving) in c.hostiles {
         let d = offset.length() / TRACKER_RANGE;

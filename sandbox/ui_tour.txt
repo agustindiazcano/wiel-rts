@@ -1,0 +1,52 @@
+# Every screen of the interface: main menu, pages, dialogs, pause, shop, inventory, HUD and editor.
+# Run it with --maps and an empty folder, and with several --size to check wide and narrow screens.
+menu main
+frames 40
+screenshot sandbox/out/ui_main.png
+key enter on
+frames 2
+key enter off
+frames 2
+screenshot sandbox/out/ui_maps.png
+key esc on
+frames 2
+key esc off
+frames 2
+key esc on
+frames 2
+key esc off
+frames 2
+screenshot sandbox/out/ui_exit_dialog.png
+
+map earth
+menu close
+god on
+allies 4
+wait 1
+screenshot sandbox/out/ui_hud.png
+menu open
+frames 3
+screenshot sandbox/out/ui_pause.png
+menu graphics
+frames 3
+screenshot sandbox/out/ui_graphics.png
+menu close
+frames 2
+shop
+frames 3
+screenshot sandbox/out/ui_shop.png
+shop off
+bag on
+frames 3
+screenshot sandbox/out/ui_bag.png
+bag off
+frames 2
+key q on
+wait 0.6
+screenshot sandbox/out/ui_loadout.png
+key q off
+frames 2
+editor on
+frames 4
+screenshot sandbox/out/ui_editor.png
+quit

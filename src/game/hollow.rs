@@ -538,9 +538,8 @@ impl Game {
             }
         }
         if let Some((_, hint)) = h.job().filter(|_| h.near) {
-            draw_text_centered(r, hint, 0.5, 0.640, 0.0075, 0.019, [0.95, 0.95, 0.88, 0.98]);
-            r.submit_hud_rect(0.42, 0.672, 0.16, 0.012, [0.04, 0.05, 0.05, 0.8]);
-            r.submit_hud_rect(0.42, 0.672, 0.16 * h.work.min(1.0), 0.012, [0.95, 0.68, 0.22, 0.95]);
+            crate::game::ui::notice(r, hint, 0.632, 0.0175, crate::game::ui::INK);
+            crate::game::ui::bar(r, [0.42, 0.674, 0.16, 0.009], h.work, crate::game::ui::AMBER);
         }
     }
 

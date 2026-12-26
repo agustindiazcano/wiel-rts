@@ -1,6 +1,6 @@
 # Graphics settings
 
-`Esc` → `GRAPHICS`. The page leaves half of the screen free to see each change, and holding `C` shows the classic PHOTOREAL to compare. Any change turns the preset into `CUSTOM`. The settings are saved in `graphics.txt`, next to the executable; scripts and `--console` neither read nor write it.
+`Esc` → `SETTINGS` → `GRAPHICS`. The page leaves half of the screen free to see each change, and holding `C` shows the classic PHOTOREAL to compare. Any change turns the preset into `CUSTOM`. The settings are saved in `graphics.txt`, next to the executable; scripts and `--console` neither read nor write it.
 
 ### Detailed tree leaves
 

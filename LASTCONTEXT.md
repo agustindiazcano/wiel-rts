@@ -2,6 +2,14 @@
 
 > **Last updated**: 2026-12-26
 
+## New interface: main menu, pop-ups and style (2026-12-26, branch `feat/new-interface`)
+- The game opens on a main menu (`Game::open_front`): the squad in a wedge on WALL STREET at sunset, with the battle stopped. `MenuAction::Leave` comes back to it from the pause menu.
+- `ui.rs` is the style of everything. `menu.rs` was rewritten (pages for maps, own maps, labs, settings, enemies and graphics) and `mapcard.rs` draws a landscape for each map. GRAPHICS, TEXTURES, CPU ASSIST, SOUND and ENEMIES are now inside SETTINGS.
+- Dialogs ask before restarting, leaving, exiting or losing changes of the editor (that one starts on CANCEL).
+- Shop, inventory, `Q` selector, graphics page, editor, HUD, compass, tracker, cinematic bands, alerts, NPC dialogue and lift use the same style. The death screen has text.
+- Engine side (`v0.1.9`): `src/hud.rs` with rounded shapes, gradients, glows and 18 icons, and Rajdhani (OFL) in an atlas of distances baked by `tools/font/bake.py`. The whole HUD is still one draw call.
+- Seen in headless captures of several shapes of screen, not played by hand.
+
 ## THE VAULT (2026-12-26, branch `feat/vault-mission`)
 - New mission, `MapId::Vault` (24; `Custom` moved to 25), 51 hours after HOLLOW STATION: drop from a dropship in an exosuit, lift, three growths over the steam valves, a floor that gives way, a cave on foot with a pistol, the hall of hands with a queen, an 80 s escape over a bridge with steam jets, and an ending in orbit. The author asked for something like the last marine mission of an old game; names, places and models are our own.
 - After the author tried it: `X` gets in and out of the suit (`Exosuit::parked`), four marines come along (`Game::bring_squad` takes them into the lift and through the fall), and the shop opens inside the suit, with 600 gold from the start.

@@ -814,8 +814,8 @@ impl Editor {
         if a > 0.0 {
             // Over the map while editing; under the compass and the line of the trial while playing
             let (middle, y) = if self.active { (ui::PANEL * 0.5, 0.052) } else { (0.5, 0.132) };
-            let w = self.note.len() as f32 * 0.0078 + 0.02;
-            renderer.submit_hud_rect(middle - w * 0.5, y, w, 0.036, [0.05, 0.05, 0.04, 0.75 * a]);
+            let w = wiel_engine::font::measure_width(&self.note, 0.0066) + 0.03;
+            crate::game::ui::plate(renderer, [middle - w * 0.5, y, w, 0.036], a);
             draw_text_centered(renderer, &self.note, middle, y + 0.010, 0.0066, 0.0170, [1.0, 0.78, 0.30, a]);
         }
     }

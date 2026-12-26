@@ -1,6 +1,7 @@
 //! Interactive NPCs: talk to civilians, scientists, engineers and officers, ask for intel, and
 //! convince or pay/trade with them to join the player's squad as full allied units.
 
+use crate::game::ui;
 use std::fmt::Write as _;
 
 use glam::{Vec2, Vec3};
@@ -270,31 +271,28 @@ impl Game {
     pub(super) fn render_npc_hud(&self, renderer: &mut Renderer) {
         let amber = [0.96, 0.74, 0.24, 1.0];
         let pale = [0.92, 0.94, 0.88, 0.96];
-        let muted = [0.64, 0.68, 0.60, 0.92];
 
         if let Some(idx) = self.npcs.active {
             if let Some(npc) = self.npcs.list.get(idx) {
-                renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.02, 0.03, 0.04, 0.45]);
-                renderer.submit_hud_rect(0.18, 0.56, 0.64, 0.28, [0.06, 0.08, 0.08, 0.95]);
-                renderer.submit_hud_rect(0.18, 0.56, 0.64, 0.006, amber);
+                ui::panel(renderer, [0.18, 0.56, 0.64, 0.29]);
 
                 let mut header = StackText::<64>::new();
                 let g = if npc.gender == Gender::Female { "F" } else { "M" };
-                let _ = write!(header, "{} — {} ({})", npc.name, npc.role.label(), g);
+                let _ = write!(header, "{} - {} ({})", npc.name, npc.role.label(), g);
                 draw_text(renderer, header.as_str(), 0.205, 0.582, 0.0082, 0.022, amber);
                 draw_text(renderer, self.npcs.line, 0.205, 0.625, 0.0064, 0.017, pale);
 
                 let mut opt1 = StackText::<64>::new();
                 let _ = match npc.recruit {
-                    RecruitRule::Free => opt1.write_str("[1] RECRUIT TO SQUAD (FREE)"),
-                    RecruitRule::Gold(c) => write!(opt1, "[1] HIRE FOR {} GOLD (YOU HAVE {})", c, self.player.gold),
-                    RecruitRule::Item(k) => write!(opt1, "[1] GIVE {} TO RECRUIT", k.name()),
-                    RecruitRule::Persuade => opt1.write_str("[1] CONVINCE TO FOLLOW YOU"),
-                    RecruitRule::Refuse => opt1.write_str("[1] ASK TO JOIN (WILL REFUSE)"),
+                    RecruitRule::Free => opt1.write_str("RECRUIT TO SQUAD (FREE)"),
+                    RecruitRule::Gold(c) => write!(opt1, "HIRE FOR {} GOLD (YOU HAVE {})", c, self.player.gold),
+                    RecruitRule::Item(k) => write!(opt1, "GIVE {} TO RECRUIT", k.name()),
+                    RecruitRule::Persuade => opt1.write_str("CONVINCE TO FOLLOW YOU"),
+                    RecruitRule::Refuse => opt1.write_str("ASK TO JOIN (WILL REFUSE)"),
                 };
-                draw_text(renderer, opt1.as_str(), 0.205, 0.690, 0.0064, 0.017, [0.46, 0.90, 0.52, 0.98]);
-                draw_text(renderer, "[2] ASK FOR INTEL / TALK", 0.205, 0.728, 0.0064, 0.017, pale);
-                draw_text(renderer, "[3 / ESC] LEAVE", 0.205, 0.766, 0.0064, 0.017, muted);
+                for (k, option) in [("1", opt1.as_str()), ("2", "ASK FOR INTEL / TALK"), ("ESC", "LEAVE")].into_iter().enumerate() {
+                    ui::keys(renderer, &[option], 0.205, 0.692 + k as f32 * 0.037, 0.0165);
+                }
 
                 if !self.npcs.note.is_empty() {
                     draw_text_centered(renderer, self.npcs.note, 0.5, 0.810, 0.0064, 0.017, [0.98, 0.42, 0.26, 0.98]);
@@ -308,8 +306,8 @@ impl Game {
             if let Some(idx) = self.npcs.nearest_unrecruited(self.player.position, TALK_REACH) {
                 let npc = self.npcs.list[idx];
                 let mut prompt = StackText::<64>::new();
-                let _ = write!(prompt, "[E] TALK TO {} ({})", npc.name, npc.role.label());
-                draw_text_centered(renderer, prompt.as_str(), 0.5, 0.74, 0.0062, 0.017, amber);
+                let _ = write!(prompt, "E: TALK TO {} ({})", npc.name, npc.role.label());
+                ui::notice(renderer, prompt.as_str(), 0.732, 0.0170, amber);
             }
         }
     }

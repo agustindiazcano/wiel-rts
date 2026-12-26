@@ -6,12 +6,13 @@ use std::fmt::Write;
 use glam::{Vec2, Vec3};
 use winit::keyboard::KeyCode;
 
-use wiel_engine::font::{draw_text, draw_text_centered, measure_width, StackText};
+use wiel_engine::font::{draw_text, measure_width, StackText};
 use wiel_engine::renderer::Renderer;
 
 use crate::game::allies::Vital;
 use crate::game::items::{ArmorKind, Food, Gadget, Item, ItemKind, Loadout, Spot, CARRY, COLS, ROWS};
 use crate::game::loot::{ally_name, Refusal, Side};
+use crate::game::ui;
 use crate::game::weapons::WeaponKind;
 use crate::game::Game;
 
@@ -444,27 +445,24 @@ impl Game {
         let aspect = self.aspect();
         let l = Layout::new(aspect);
         let width = l.cell.x * COLS as f32;
-        let amber = [0.95, 0.72, 0.24, 1.0];
-        let pale = [0.92, 0.92, 0.84, 0.96];
-        let muted = [0.64, 0.67, 0.58, 0.92];
-        renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.02, 0.03, 0.04, 0.60]);
+        let (amber, pale, muted, warn) = (ui::AMBER, ui::INK, ui::DIM, ui::RED);
+        ui::veil(renderer);
         let (x0, x1) = (l.left.x - 0.02, l.right.x + width + 0.02);
-        renderer.submit_hud_rect(x0 - 0.0026, 0.0754, x1 - x0 + 0.0052, 0.8492, [0.46, 0.48, 0.30, 0.95]);
-        renderer.submit_hud_rect(x0, 0.08, x1 - x0, 0.84, [0.06, 0.07, 0.07, 0.95]);
-        renderer.submit_hud_rect(x0, 0.08, x1 - x0, 0.006, amber);
-        draw_text_centered(renderer, "INVENTORY", 0.5, 0.104, 0.0125, 0.030, amber);
+        ui::panel(renderer, [x0, 0.08, x1 - x0, 0.84]);
+        ui::text(renderer, "INVENTORY", l.left.x, 0.100, 0.034, pale);
 
         let mouse = self.input.mouse_pos / Vec2::new(self.screen_w, self.screen_h);
         let under = self.pointed_cell(mouse);
         let held = self.bag.held.filter(|h| h.moved);
-        for (side, corner, keys) in [(Some(self.bag.who), l.left, "A/D: NEXT UNIT"), (self.bag.other, l.right, "Q/E: NEXT AT HAND")] {
+        for (side, corner, keys) in [(Some(self.bag.who), l.left, ("A/D", "NEXT UNIT")), (self.bag.other, l.right, ("Q/E", "NEXT AT HAND"))] {
             let mut name = StackText::<64>::new();
             match side {
                 Some(s) => self.side_name(s, &mut name),
                 None => drop(name.write_str("NOTHING AT HAND")),
             }
-            draw_text(renderer, name.as_str(), corner.x, 0.158, 0.0076, 0.020, pale);
-            draw_text(renderer, keys, corner.x + width - measure_width(keys, 0.0052), 0.162, 0.0052, 0.013, muted);
+            let long: f32 = ui::width(renderer, keys.0, 0.0130) + ui::width(renderer, keys.1, 0.0130) + 0.017;
+            ui::text_in(renderer, name.as_str(), corner.x, 0.157, width - long - 0.010, 0.0210, amber);
+            ui::keys(renderer, &[keys], corner.x + width - long, 0.161, 0.0130);
             let Some((side, pack)) = side.and_then(|s| Some((s, self.pack_of(s)?))) else { continue };
             let far = !self.reaches(self.bag.who, side);
 
@@ -475,12 +473,11 @@ impl Game {
                 let _ = write!(text, "{kilos:.1} KG{}", if far { "   TOO FAR: ONLY LOOKING" } else { "" });
             } else {
                 let share = (kilos / CARRY).min(1.0);
-                let color = if kilos > CARRY { [0.95, 0.30, 0.20, 1.0] } else if share > 0.8 { amber } else { [0.40, 0.72, 0.40, 1.0] };
-                renderer.submit_hud_rect(corner.x, 0.214, width, 0.008, [0.12, 0.13, 0.12, 1.0]);
-                renderer.submit_hud_rect(corner.x, 0.214, width * share, 0.008, color);
+                let color = if kilos > CARRY { warn } else if share > 0.8 { amber } else { ui::GREEN };
+                ui::bar(renderer, [corner.x, 0.213, width, 0.008], share, color);
                 let _ = write!(text, "{kilos:.1} / {CARRY:.0} KG{}", if kilos > CARRY { "   TOO HEAVY TO RUN" } else { "" });
             }
-            draw_text(renderer, text.as_str(), corner.x, 0.190, 0.0060, 0.0155, if far || kilos > CARRY { [0.98, 0.48, 0.30, 1.0] } else { muted });
+            ui::text(renderer, text.as_str(), corner.x, 0.189, 0.0155, if far || kilos > CARRY { warn } else { muted });
 
             // Loadout & Armor bar for the active unit (Q-wheel slots + equipped armor)
             if side == self.bag.who {
@@ -490,8 +487,9 @@ impl Game {
                         let sx = corner.x + slot as f32 * sw;
                         let hover = mouse.x >= sx && mouse.x < sx + sw && mouse.y >= 0.226 && mouse.y <= 0.252;
                         let is_active_g = (slot == 4 && lo.active_grenade == 0) || (slot == 5 && lo.active_grenade == 1);
-                        let bg = if hover { [0.26, 0.28, 0.18, 1.0] } else if slot == 6 && lo.armor.is_some() { [0.14, 0.24, 0.34, 1.0] } else if is_active_g { [0.22, 0.24, 0.14, 1.0] } else { [0.12, 0.13, 0.12, 1.0] };
-                        renderer.submit_hud_rect(sx + 0.001, 0.226, sw - 0.002, 0.025, bg);
+                        let worn = slot == 6 && lo.armor.is_some();
+                        let rect = [sx + 0.001, 0.226, sw - 0.002, 0.026];
+                        ui::row(renderer, rect, ui::Tone::Plain, hover);
                         let mut lbl = StackText::<16>::new();
                         match slot {
                             0..=3 => {
@@ -510,8 +508,9 @@ impl Game {
                                 }
                             }
                         }
-                        let col = if slot == 6 && lo.armor.is_some() { [0.45, 0.80, 1.0, 1.0] } else if hover { amber } else { pale };
-                        draw_text_centered(renderer, lbl.as_str(), sx + sw * 0.5, 0.233, 0.0044, 0.012, col);
+                        let col = if worn { ui::CYAN } else if is_active_g { ui::GREEN } else if hover { amber } else { pale };
+                        let size = 0.0125f32.min(0.0125 * (sw - 0.007) / ui::width(renderer, lbl.as_str(), 0.0125).max(0.001));
+                        ui::center(renderer, lbl.as_str(), sx + sw * 0.5, 0.239 - size * 0.5, size, col);
                     }
                 }
             }
@@ -519,7 +518,7 @@ impl Game {
             for y in 0..ROWS {
                 for x in 0..COLS {
                     let at = corner + Vec2::new(x as f32, y as f32) * l.cell;
-                    renderer.submit_hud_rect(at.x + l.cell.x * 0.02, at.y + l.cell.y * 0.02, l.cell.x * 0.96, l.cell.y * 0.96, [0.11, 0.12, 0.11, 0.95]);
+                    ui::well(renderer, [at.x + l.cell.x * 0.025, at.y + l.cell.y * 0.025, l.cell.x * 0.95, l.cell.y * 0.95]);
                 }
             }
             // Where the held item would lie
@@ -529,7 +528,8 @@ impl Game {
                     let (w, t) = Item { turned, ..Item::new(kind) }.extent();
                     let (w, t) = (w.min(COLS.saturating_sub(x)), t.min(ROWS.saturating_sub(y)));
                     let at = corner + Vec2::new(x as f32, y as f32) * l.cell;
-                    renderer.submit_hud_rect(at.x, at.y, w as f32 * l.cell.x, t as f32 * l.cell.y, if fits { [0.20, 0.55, 0.26, 0.75] } else { [0.60, 0.16, 0.12, 0.75] });
+                    let color = ui::fade(if fits { ui::GREEN } else { warn }, 0.45);
+                    renderer.submit_hud_round([at.x, at.y, w as f32 * l.cell.x, t as f32 * l.cell.y], ui::R_SMALL, color, color);
                 }
             }
             let hands = match side {
@@ -543,7 +543,7 @@ impl Game {
                     continue;
                 }
                 let hover = under.is_some_and(|(s, c)| s == side && pack.at(c.x as u8, c.y as u8) == Some(k));
-                let edge = if self.bag.picked == Some((side, k)) { amber } else if hands == Some(k) { [0.38, 0.85, 0.46, 1.0] } else if hover { [0.70, 0.74, 0.60, 1.0] } else { [0.30, 0.33, 0.25, 1.0] };
+                let edge = if self.bag.picked == Some((side, k)) { amber } else if hands == Some(k) { ui::GREEN } else if hover { ui::DIM } else { ui::hex(0x465462, 1.0) };
                 draw_item(renderer, item, corner + Vec2::new(item.x as f32, item.y as f32) * l.cell, l.cell, edge);
             }
         }
@@ -554,22 +554,21 @@ impl Game {
         if let Some(i) = shown.and_then(|(s, k)| self.pack_of(s)?.items().get(k)) {
             let mut text = StackText::<128>::new();
             let _ = write!(text, "{}   {:.1} KG", i.kind.name(), i.weight());
-            draw_text(renderer, text.as_str(), l.left.x, below, 0.0080, 0.021, pale);
+            ui::text(renderer, text.as_str(), l.left.x, below, 0.0210, pale);
             let mut text = StackText::<128>::new();
             let _ = describe(i, &mut text);
-            draw_text(renderer, text.as_str(), l.left.x, below + 0.032, 0.0062, 0.016, muted);
+            ui::text_in(renderer, text.as_str(), l.left.x, below + 0.031, x1 - 0.02 - l.left.x, 0.0160, muted);
         }
         if !self.bag.note.is_empty() {
-            draw_text(renderer, self.bag.note, x1 - 0.02 - measure_width(self.bag.note, 0.0070), below, 0.0070, 0.018, [0.98, 0.48, 0.30, 1.0]);
+            ui::right(renderer, self.bag.note, x1 - 0.02, below, 0.0185, warn);
         }
 
         for (k, (label, _)) in ORDERS.iter().enumerate() {
             let x = 0.5 + (k as f32 - ORDERS.len() as f32 * 0.5) * ORDER_W + 0.004;
             let over = mouse.x > x && mouse.x < x + ORDER_W - 0.008 && mouse.y > ORDERS_Y && mouse.y < ORDERS_Y + 0.040;
-            renderer.submit_hud_rect(x, ORDERS_Y, ORDER_W - 0.008, 0.040, if over { [0.26, 0.27, 0.15, 1.0] } else { [0.13, 0.14, 0.12, 1.0] });
-            draw_text_centered(renderer, label, x + ORDER_W * 0.5 - 0.004, ORDERS_Y + 0.012, 0.0064, 0.0165, if over { amber } else { pale });
+            ui::button(renderer, [x, ORDERS_Y, ORDER_W - 0.008, 0.040], label, 0.0160, ui::Tone::Plain, over);
         }
-        draw_text_centered(renderer, "DRAG: MOVE   R: TURN   1-4: Q WEAPON SLOT   5-6: Q GRENADE SLOT   DOUBLE CLICK: USE/EQUIP", 0.5, 0.897, 0.0050, 0.0130, muted);
+        ui::keys_centered(renderer, &[("DRAG", "MOVE"), ("R", "TURN"), ("1-4", "WEAPON SLOT"), ("5-6", "GRENADE SLOT"), ("DOUBLE CLICK", "USE")], 0.5, 0.8975, 0.0125);
 
         if let Some((h, item)) = held.and_then(|h| Some((h, *self.pack_of(h.from)?.items().get(h.item)?))) {
             draw_item(renderer, &Item { turned: h.turned, ..item }, mouse - h.grip * l.cell, l.cell, amber);
@@ -705,8 +704,9 @@ fn draw_item(renderer: &mut Renderer, item: &Item, at: Vec2, cell: Vec2, edge: [
     let (w, h) = item.extent();
     let size = Vec2::new(w as f32, h as f32) * cell;
     let rim = cell * 0.04;
-    renderer.submit_hud_rect(at.x, at.y, size.x, size.y, edge);
-    renderer.submit_hud_rect(at.x + rim.x, at.y + rim.y, size.x - rim.x * 2.0, size.y - rim.y * 2.0, [0.17, 0.19, 0.16, 1.0]);
+    let rect = [at.x + rim.x * 0.5, at.y + rim.y * 0.5, size.x - rim.x, size.y - rim.y];
+    renderer.submit_hud_round(rect, ui::R_SMALL, ui::hex(0x2C3843, 1.0), ui::hex(0x1C252D, 1.0));
+    renderer.submit_hud_ring(rect, ui::R_SMALL, edge);
     let (strokes, color) = drawing(item.kind);
     for &[x, y, sw, sh, shade] in strokes {
         // Lying on its side it points down.

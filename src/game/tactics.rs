@@ -283,8 +283,7 @@ impl Game {
             draw_text_centered(renderer, "STEALTH", 0.5, LABEL.0, w * LABEL.1 / h, LABEL.1, [0.80, 0.86, 0.82, 0.8]);
             draw_text_centered(renderer, text, 0.5, STATE.0, w * STATE.1 / h, STATE.1, color);
             let bar = 0.12;
-            renderer.submit_hud_rect(0.5 - bar * 0.5, GAUGE.0, bar, GAUGE.1, [0.04, 0.05, 0.05, 0.7]);
-            renderer.submit_hud_rect(0.5 - bar * 0.5, GAUGE.0, bar * most.clamp(0.0, 1.0), GAUGE.1, color);
+            crate::game::ui::bar(renderer, [0.5 - bar * 0.5, GAUGE.0, bar, GAUGE.1], most, color);
             eye(renderer, 0.5, EYE.0, EYE.1, aspect, self.tactics.eye, color);
         }
         if let Some(h) = self.player.wall.filter(|_| !self.camera.is_command()) {

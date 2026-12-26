@@ -51,6 +51,7 @@ pub mod leap;
 pub mod lighting;
 pub mod loot;
 pub mod medevac;
+pub mod mapcard;
 pub mod menu;
 pub mod textures;
 pub mod models;
@@ -80,6 +81,7 @@ pub mod tactics;
 pub mod targeting;
 pub mod touchdown;
 pub mod track;
+pub mod ui;
 pub mod vehicles;
 pub mod voyage;
 pub mod weapons;
@@ -181,6 +183,13 @@ impl CpuAssist {
         }
     }
 }
+
+/// Camera of the main menu around the squad: angle, height and distance of the eye, and height and side of what it looks at.
+const FRONT_ANGLE: f32 = 0.30;
+const FRONT_EYE: (f32, f32) = (1.55, 6.8);
+const FRONT_LOOK: (f32, f32) = (1.55, 2.3);
+/// Where the squad stands there: right and ahead of the player, and how much each one turns.
+const FRONT_SQUAD: [(f32, f32, f32); 5] = [(-1.7, -1.0, 0.35), (1.8, -1.2, -0.40), (-3.3, -2.8, 0.70), (3.5, -3.0, -0.75), (0.5, -3.6, 0.10)];
 
 pub struct Game {
     pub world: World,
@@ -526,6 +535,7 @@ impl Game {
 
     /// Rebuilds the battlefield for `map` and (on LV-426) plays the dropship insertion.
     pub fn switch_map(&mut self, map: MapId) {
+        self.leave_front();
         crate::game::models::set_ground_profile(match map {
             MapId::NeonCity => crate::game::models::GroundProfile::City,
             MapId::Refinery => crate::game::models::GroundProfile::Refinery,
@@ -587,9 +597,7 @@ impl Game {
             _ => 150.0,
         };
         self.menu.map_id = map;
-        self.menu.maps = None;
-        self.menu.workshop = None;
-        self.menu.enemies = None;
+        self.menu.close_pages();
         self.deploy(true);
         if map == MapId::AlienHive {
             // Fresh insertion: replace the instant deploy with the full cinematic.
@@ -893,10 +901,52 @@ impl Game {
         self.nav.cut_off(self.world.spawn_points.iter().copied().chain(ring), self.player.position)
     }
 
+    /// Main menu, over a quiet street where the squad waits.
+    pub fn open_front(&mut self) {
+        self.switch_map(MapId::WallStreet);
+        // Already on the ground, without the flight that brings them
+        self.deploy(false);
+        // In a wedge that looks at the camera
+        let yaw = self.player.yaw;
+        self.allies.allies.truncate(FRONT_SQUAD.len());
+        for (ally, (x, z, turn)) in self.allies.allies.iter_mut().zip(FRONT_SQUAD) {
+            let at = Quat::from_rotation_y(yaw) * Vec3::new(x, 0.0, z);
+            (ally.pos, ally.yaw) = (self.player.position + Vec2::new(at.x, at.z), yaw + turn);
+        }
+        self.menu.close_pages();
+        (self.menu.open, self.menu.front, self.menu.selected, self.menu.time) = (true, true, 0, 0.0);
+        self.menu.warning = "";
+        self.menu.time_of_day = TimeOfDay::Sunset;
+        self.list_made();
+        self.frame_front(0.0);
+    }
+
+    /// Moves what is alive behind the main menu: the time, for the wind and the smoke, and the camera.
+    fn frame_front(&mut self, dt: f32) {
+        self.elapsed += dt;
+        let turn = (self.menu.time * 0.045).sin();
+        let at = self.player.world_pos();
+        let eye = at + Quat::from_rotation_y(self.player.yaw + FRONT_ANGLE + turn * 0.30) * Vec3::new(0.0, FRONT_EYE.0, FRONT_EYE.1);
+        // The squad stays on the right, free of the rows
+        let side = (at - eye).cross(Vec3::Y).normalize_or(Vec3::X);
+        self.camera.cinematic = Some((eye, at + Vec3::Y * FRONT_LOOK.0 - side * FRONT_LOOK.1));
+    }
+
+    /// From the main menu to a battle.
+    fn leave_front(&mut self) {
+        if std::mem::take(&mut self.menu.front) {
+            self.camera.cinematic = None;
+            // The sunset was of the menu, unless another light was chosen there
+            if self.menu.time_of_day == TimeOfDay::Sunset {
+                self.menu.time_of_day = TimeOfDay::Day;
+            }
+        }
+    }
+
     /// Whether a menu action would lose changes of the editor. The second time it goes ahead.
     fn guards_changes(&mut self, action: MenuAction) -> bool {
         let reloads = match action {
-            MenuAction::ChangeMap(_) | MenuAction::PlayMade(_) | MenuAction::EditMade(_) | MenuAction::CreateMade(..) | MenuAction::Exit => true,
+            MenuAction::ChangeMap(_) | MenuAction::PlayMade(_) | MenuAction::EditMade(_) | MenuAction::CreateMade(..) | MenuAction::Leave | MenuAction::Exit => true,
             MenuAction::Restart => matches!(self.world.map_id, MapId::Fortress | MapId::Normandy) && !self.editor.active,
             _ => false,
         };
@@ -904,9 +954,8 @@ impl Game {
             return false;
         }
         self.editor.warned = true;
-        self.menu.open = true;
         self.menu.map_id = self.world.map_id;
-        self.menu.warning = "UNSAVED MAP CHANGES: SELECT AGAIN TO DISCARD";
+        self.menu.ask(action, true);
         true
     }
 
@@ -1233,6 +1282,10 @@ impl Game {
 
         // Pause Menu handling
         if self.menu.open {
+            self.menu.time += dt;
+            if self.menu.front {
+                self.frame_front(dt);
+            }
             let before = self.menu.focus();
             let action = self.menu.update(&self.input, self.screen_w, self.screen_h);
             if self.menu.graphics.page.is_none() {
@@ -1265,12 +1318,20 @@ impl Game {
                 MenuAction::ChangeMap(map) => {
                     self.switch_map(map);
                 }
-                MenuAction::PlayMade(slot) => self.open_made(slot),
+                MenuAction::PlayMade(slot) => {
+                    self.leave_front();
+                    self.open_made(slot);
+                }
                 MenuAction::EditMade(slot) => {
+                    self.leave_front();
                     self.open_made(slot);
                     self.enter_editor();
                 }
-                MenuAction::CreateMade(slot, recipe) => self.create_made(slot, recipe),
+                MenuAction::CreateMade(slot, recipe) => {
+                    self.leave_front();
+                    self.create_made(slot, recipe);
+                }
+                MenuAction::Leave => self.open_front(),
                 MenuAction::Exit => {
                     self.should_exit = true;
                 }
@@ -2259,6 +2320,12 @@ impl Game {
             renderer.submit(MeshId::Cylinder, InstanceRaw::new(m, [0.25, 0.75, 1.5, 1.8]), at, 1.2);
         }
         self.effects.render(renderer);
+        if self.menu.front {
+            // A warm light beside the camera, and a cold one behind the squad
+            let (at, turn) = (self.player.world_pos(), Quat::from_rotation_y(self.player.yaw));
+            renderer.push_point_light(at + turn * Vec3::new(3.0, 3.2, 4.5), 13.0, [1.0, 0.66, 0.36], 2.4);
+            renderer.push_point_light(at + turn * Vec3::new(-3.5, 3.6, -5.5), 12.0, [0.34, 0.58, 1.0], 2.0);
+        }
         self.render_order_marker(renderer);
         self.render_pointing(renderer);
         self.render_cover(renderer);
@@ -2272,7 +2339,7 @@ impl Game {
                 self.editor.render_hud(renderer, self.input.mouse_pos, self.screen_size());
                 self.editor.render_note(renderer);
             }
-        } else if !self.hide_hud {
+        } else if !self.hide_hud && !self.menu.open {
             if self.player.scoped() && self.player.alive && self.camera.is_fps() && self.gear.camera.is_none() && !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 hud::scope(renderer, (self.screen_w / self.screen_h).max(0.5), self.player.far_zoom);
             }
@@ -3953,85 +4020,42 @@ impl Game {
     }
 
     fn render_rts_hud(&self, renderer: &mut Renderer) {
-        // Cinematic letterbox + caption
+        // Bands of the cinematic that is on, with its caption
         let lb = self.cinematic.letterbox();
         if lb > 0.0 {
-            let h = 0.11 * lb;
-            renderer.submit_hud_rect(0.0, 0.0, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-            renderer.submit_hud_rect(0.0, 1.0 - h, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-            let a = lb.min(1.0);
-            draw_text_centered(renderer, "LV-426  -  COLONIAL MARINES INSERTION", 0.5, 1.0 - h + 0.03, 0.0105, 0.026, [0.62, 0.95, 0.70, a]);
-            draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8 * a]);
-            return;
+            return ui::letterbox(renderer, lb, "LV-426  -  COLONIAL MARINES INSERTION", [0.36, 0.89, 0.45, 1.0]);
         }
         if self.siege.render_titles(renderer) || self.render_vault_titles(renderer) {
             return;
         }
         let lb = self.insertion.letterbox();
         if lb > 0.0 {
-            let h = 0.11 * lb;
-            renderer.submit_hud_rect(0.0, 0.0, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-            renderer.submit_hud_rect(0.0, 1.0 - h, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-            draw_text_centered(renderer, self.insertion.title(), 0.5, 1.0 - h + 0.03, 0.0105, 0.026, [0.70, 0.88, 1.0, lb]);
-            draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8 * lb]);
-            return;
+            return ui::letterbox(renderer, lb, self.insertion.title(), [0.45, 0.75, 1.0, 1.0]);
         }
         if self.touchdown.active {
-            renderer.submit_hud_rect(0.0, 0.0, 1.0, 0.11, [0.0, 0.0, 0.0, 1.0]);
-            renderer.submit_hud_rect(0.0, 0.89, 1.0, 0.11, [0.0, 0.0, 0.0, 1.0]);
-            draw_text_centered(renderer, "TERRAFORMATION - THE LANDING", 0.5, 0.92, 0.0105, 0.026, [0.62, 0.90, 1.0, 1.0]);
-            draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8]);
-            return;
+            return ui::letterbox(renderer, 1.0, "TERRAFORMATION - THE LANDING", [0.36, 0.78, 1.0, 1.0]);
         }
         if self.chimera.landing.active {
-            renderer.submit_hud_rect(0.0, 0.0, 1.0, 0.11, [0.0, 0.0, 0.0, 1.0]);
-            renderer.submit_hud_rect(0.0, 0.89, 1.0, 0.11, [0.0, 0.0, 0.0, 1.0]);
-            draw_text_centered(renderer, "CHIMERA - THE COLONISTS LAND", 0.5, 0.92, 0.0105, 0.026, [0.86, 0.95, 0.46, 1.0]);
-            draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8]);
-            return;
+            return ui::letterbox(renderer, 1.0, "CHIMERA - THE COLONISTS LAND", [0.70, 0.90, 0.18, 1.0]);
         }
-        let lb = self.arrival.letterbox();
         if self.arrival.active {
             renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.0, 0.0, 0.0, self.arrival.fade()]);
-            let h = 0.11 * lb;
-            renderer.submit_hud_rect(0.0, 0.0, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-            renderer.submit_hud_rect(0.0, 1.0 - h, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-            draw_text_centered(renderer, self.arrival.caption(), 0.5, 1.0 - h + 0.03, 0.0105, 0.026, [0.95, 0.78, 0.46, lb]);
-            draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8 * lb]);
-            return;
+            return ui::letterbox(renderer, self.arrival.letterbox(), self.arrival.caption(), [0.90, 0.57, 0.18, 1.0]);
         }
         if self.assault.active {
             if self.assault.optics_hud(renderer, self.screen_w / self.screen_h) {
                 return;
             }
-            let lb = self.assault.letterbox();
             renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.0, 0.0, 0.0, self.assault.fade()]);
-            let h = 0.11 * lb;
-            renderer.submit_hud_rect(0.0, 0.0, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-            renderer.submit_hud_rect(0.0, 1.0 - h, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-            draw_text_centered(renderer, self.assault.caption(), 0.5, 1.0 - h + 0.03, 0.0105, 0.026, [0.95, 0.84, 0.60, lb]);
-            draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8 * lb]);
-            return;
+            return ui::letterbox(renderer, self.assault.letterbox(), self.assault.caption(), [0.90, 0.68, 0.32, 1.0]);
         }
         if self.dday.active {
-            let lb = self.dday.letterbox();
             renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.0, 0.0, 0.0, self.dday.fade()]);
-            let h = 0.11 * lb;
-            renderer.submit_hud_rect(0.0, 0.0, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-            renderer.submit_hud_rect(0.0, 1.0 - h, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-            draw_text_centered(renderer, self.dday.caption(), 0.5, 1.0 - h + 0.03, 0.0105, 0.026, [0.90, 0.88, 0.78, lb]);
-            draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8 * lb]);
-            return;
+            return ui::letterbox(renderer, self.dday.letterbox(), self.dday.caption(), [0.80, 0.75, 0.57, 1.0]);
         }
         let lb = self.storm.letterbox();
         if lb > 0.0 {
-            let h = 0.11 * lb;
-            renderer.submit_hud_rect(0.0, 0.0, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-            renderer.submit_hud_rect(0.0, 1.0 - h, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-            let a = lb.min(1.0);
-            draw_text_centered(renderer, self.storm.caption(), 0.5, 1.0 - h + 0.03, 0.0105, 0.026, [0.95, 0.42, 0.30, a]);
-            draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8 * a]);
-            return;
+            return ui::letterbox(renderer, lb, self.storm.caption(), [0.90, 0.15, 0.08, 1.0]);
         }
         if self.menu.open || self.shop.open {
             return;
@@ -4077,29 +4101,14 @@ impl Game {
 
         if self.camera.is_command() {
             draw_text_centered(renderer, if self.tracking { "COMMAND VIEW - TRACKING" } else { "COMMAND VIEW" }, 0.5, 0.085, 0.0080, 0.020, [0.45, 0.85, 1.0, 0.9]);
-            draw_text_centered(
-                renderer,
-                if self.vehicles.list.is_empty() {
-                    "RMB TWICE RUN   M VIEW   ENTER CONTROL   F TRACK   F3 REGROUP   CTRL+1-5 GROUPS"
-                } else {
-                    "RMB SEND/BOARD   ENTER CONTROL   F TRACK   Z LOAD/UNLOAD   F3 REGROUP"
-                },
-                0.5,
-                0.846,
-                0.0062,
-                0.016,
-                [0.62, 0.84, 0.98, 0.9],
-            );
+            let list: &[(&str, &str)] = if self.vehicles.list.is_empty() {
+                &[("RMB TWICE", "RUN"), ("M", "VIEW"), ("ENTER", "CONTROL"), ("F", "TRACK"), ("F3", "REGROUP"), ("CTRL+1-5", "GROUPS")]
+            } else {
+                &[("RMB", "SEND/BOARD"), ("ENTER", "CONTROL"), ("F", "TRACK"), ("Z", "LOAD/UNLOAD"), ("F3", "REGROUP")]
+            };
+            ui::keys_over(renderer, list, 0.5, 0.846, 0.0125);
         } else if self.allies.count() > 0 && self.vehicles.driving.is_none() && self.cabin.is_none() && !self.works.active && !self.suit.on {
-            draw_text_centered(
-                renderer,
-                "J SQUAD ORDERS   CTRL+DRAG SELECT   ENTER CONTROL   F1 ALL   F2 NONE   F3 REGROUP",
-                0.5,
-                0.928,
-                0.0062,
-                0.016,
-                [0.62, 0.86, 0.66, 0.85],
-            );
+            ui::keys_over(renderer, &[("J", "SQUAD ORDERS"), ("CTRL+DRAG", "SELECT"), ("ENTER", "CONTROL"), ("F1", "ALL"), ("F2", "NONE"), ("F3", "REGROUP")], 0.5, 0.921, 0.0125);
         }
     }
 
@@ -4112,7 +4121,7 @@ impl Game {
         } else {
             write!(text, "SILENCE THE BLUFF:  NESTS {nests}  CANNONS {guns}")
         };
-        draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0070, 0.018, [0.95, 0.88, 0.62, 0.92]);
+        ui::notice(renderer, text.as_str(), 0.102, 0.0170, ui::AMBER);
         if let Some((what, a)) = self.dday.banner() {
             draw_text_centered(renderer, what, 0.5, 0.20, 0.0120, 0.030, [1.0, 0.86, 0.42, a]);
         }
@@ -4120,12 +4129,7 @@ impl Game {
 
     fn render_mission_hud(&self, renderer: &mut Renderer) {
         if let Some(a) = self.outbreak.banner() {
-            renderer.submit_hud_rect(0.0, 0.17, 1.0, 0.125, [0.30, 0.02, 0.01, 0.62 * a]);
-            for y in [0.17, 0.289] {
-                renderer.submit_hud_rect(0.0, y, 1.0, 0.006, [1.0, 0.45, 0.06, a]);
-            }
-            draw_text_centered(renderer, "CONTAMINATION ALERT", 0.5, 0.188, 0.0190, 0.046, [1.0, 0.20, 0.10, a]);
-            draw_text_centered(renderer, "CONTAINMENT ACTIVATED", 0.5, 0.249, 0.0115, 0.028, [1.0, 0.62, 0.16, a]);
+            ui::alert(renderer, "CONTAMINATION ALERT", "CONTAINMENT ACTIVATED", [1.0, 0.16, 0.05, a]);
         } else {
             let task = match self.outbreak.stage {
                 Stage::Approach => "OBJECTIVE: ENTER THE MAIN WAREHOUSE",
@@ -4133,14 +4137,14 @@ impl Game {
                 Stage::Alarm(_) if self.civilians.tally()[0] > 0 => "OBJECTIVE: COVER THE EVACUATION",
                 Stage::Alarm(_) => "OBJECTIVE: CONTAIN THE INFECTION",
             };
-            draw_text_centered(renderer, task, 0.5, 0.115, 0.0070, 0.018, [0.95, 0.80, 0.46, 0.92]);
+            ui::notice(renderer, task, 0.102, 0.0170, ui::AMBER);
         }
         if let Stage::Alarm(_) = self.outbreak.stage {
             use std::fmt::Write;
             let [out, safe, lost] = self.civilians.tally();
             let mut text = wiel_engine::font::StackText::<48>::new();
             let _ = write!(text, "CIVILIANS {out}   SAFE {safe}   LOST {lost}");
-            draw_text_centered(renderer, text.as_str(), 0.5, 0.142, 0.0062, 0.016, [0.84, 0.88, 0.86, 0.9]);
+            ui::notice(renderer, text.as_str(), 0.139, 0.0155, ui::INK);
         }
     }
 
@@ -4954,8 +4958,33 @@ mod editor_tests {
         press(&mut game, KeyCode::ArrowDown);
         press(&mut game, KeyCode::Enter);
         assert!(game.menu.open && game.editor.active && game.map_id() == MapId::EarthOutpost && game.menu.map_id == MapId::EarthOutpost);
+        // The answer at hand keeps them
+        press(&mut game, KeyCode::ArrowRight);
         press(&mut game, KeyCode::Enter);
-        assert!(!game.editor.active && game.map_id() == MapId::AlienHive);
+        assert!(!game.editor.active && !game.menu.open && game.map_id() == MapId::AlienHive);
+    }
+
+    #[test]
+    fn the_main_menu_waits_and_gives_way_to_the_chosen_map() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.open_front();
+        assert!(game.menu.open && game.menu.front && !game.cinematic_active() && game.camera.cinematic.is_some());
+        let wave = game.zombies.remaining_in_wave();
+        for _ in 0..30 {
+            game.step(0.05, 1280.0, 720.0);
+        }
+        assert!(game.menu.open && game.zombies.remaining_in_wave() == wave && game.player.alive);
+        // The first row is PLAY, and its list starts on LV-2
+        press(&mut game, KeyCode::Enter);
+        press(&mut game, KeyCode::Enter);
+        assert!(!game.menu.open && !game.menu.front && game.map_id() == MapId::Refinery);
+        assert!(game.menu.time_of_day == TimeOfDay::Day);
+        // And back to it from the pause menu
+        game.skip_cinematic();
+        press(&mut game, KeyCode::Escape);
+        game.menu.ask(MenuAction::Leave, false);
+        press(&mut game, KeyCode::Enter);
+        assert!(game.menu.open && game.menu.front && game.map_id() == MapId::WallStreet);
     }
 
     #[test]

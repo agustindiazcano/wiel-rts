@@ -385,8 +385,7 @@ impl Game {
 
     pub(super) fn render_suit_hud(&self, r: &mut Renderer) {
         if self.beside_suit() {
-            r.submit_hud_rect(0.5 - 0.100, 0.601, 0.200, 0.036, [0.01, 0.04, 0.03, 0.74]);
-            draw_text_centered(r, "X: GET INTO THE EXOSUIT", 0.5, 0.610, 0.0075, 0.019, [0.62, 1.0, 0.82, 0.98]);
+            crate::game::ui::notice(r, "X: GET INTO THE EXOSUIT", 0.601, 0.0185, [0.34, 1.0, 0.64, 0.98]);
         }
         if !self.suited() {
             return;
@@ -408,9 +407,9 @@ impl Game {
         let green = [0.36, 0.96, 0.66, 0.92];
         let color = if hull > 0.5 { green } else if hull > 0.25 { [0.98, 0.76, 0.24, 0.94] } else { [1.0, 0.26, 0.16, if blink { 1.0 } else { 0.55 }] };
         let (x, y) = (0.030, 0.800);
-        r.submit_hud_rect(x - 0.012, y - 0.036, 0.194, 0.108, [0.01, 0.04, 0.03, 0.72]);
-        r.submit_hud_rect(0.788, y - 0.066, 0.106, 0.096, [0.01, 0.04, 0.03, 0.72]);
-        r.submit_hud_rect(0.5 - 0.230, 0.950, 0.460, 0.028, [0.01, 0.04, 0.03, 0.66]);
+        crate::game::ui::plate(r, [x - 0.012, y - 0.036, 0.194, 0.108], 1.0);
+        crate::game::ui::plate(r, [0.788, y - 0.066, 0.106, 0.096], 1.0);
+        crate::game::ui::plate(r, [0.5 - 0.230, 0.950, 0.460, 0.028], 1.0);
         draw_text(r, "HULL", x, y - 0.026, w, h, color);
         bar(r, x, y, 0.17, hull, color);
         draw_text(r, "WELDING GAS", x, y + 0.026, w * 0.85, h * 0.85, [0.62, 0.86, 1.0, 0.9]);

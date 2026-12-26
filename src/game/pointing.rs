@@ -541,8 +541,7 @@ impl Game {
                 _ => a.work_done,
             };
             if done > 0.0 {
-                r.submit_hud_rect(p.x - 0.03, p.y - 0.002, 0.06, 0.005, [0.03, 0.05, 0.04, 0.8]);
-                r.submit_hud_rect(p.x - 0.03, p.y - 0.002, 0.06 * done.min(1.0), 0.005, [0.95, 0.68, 0.22, 0.95]);
+                crate::game::ui::bar(r, [p.x - 0.03, p.y - 0.002, 0.06, 0.006], done, crate::game::ui::AMBER);
             }
         }
         if !self.pointing.on {
@@ -552,7 +551,7 @@ impl Game {
         let mut text = StackText::<96>::new();
         let n = self.allies.selected_count();
         let _ = write!(text, "SQUAD ORDERS - {n} SELECTED");
-        r.submit_hud_rect(0.36, 0.118, 0.28, 0.050, [0.02, 0.06, 0.04, 0.55]);
+        crate::game::ui::plate(r, [0.36, 0.116, 0.28, 0.054], 1.0);
         draw_text_centered(r, text.as_str(), 0.5, 0.124, 0.0074, 0.019, green);
         draw_text_centered(r, "CLICK: ORDER   WHEEL: CHOOSE   F1: ALL   J: LEAVE", 0.5, 0.149, 0.0050, 0.013, [0.74, 0.86, 0.76, 0.9]);
         // Marks over the selected ones
@@ -591,7 +590,7 @@ impl Game {
         let (x, mut y) = ((at.x + 0.030).min(0.76), (at.y + 0.022).min(0.78));
         let rows = self.pointing.acts.n + !name.as_str().is_empty() as usize;
         if rows > 0 {
-            r.submit_hud_rect(x - 0.008, y - 0.008, 0.235, rows as f32 * 0.026 + 0.012, [0.01, 0.03, 0.02, 0.80]);
+            crate::game::ui::plate(r, [x - 0.008, y - 0.008, 0.235, rows as f32 * 0.026 + 0.012], 1.0);
         }
         if !name.as_str().is_empty() {
             draw_text(r, name.as_str(), x, y, 0.0060, 0.0160, [0.92, 0.94, 0.84, 0.96]);

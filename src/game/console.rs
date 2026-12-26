@@ -151,7 +151,7 @@ commands (one per line, '#' comments):
   make paint GROUND [X Z ...]  |  make set NAME VALUE  |  make unit NAME X Z [YAW]  |  make info
   editor add NAME X Z [TURN] [SCALE]   place a model of the palette and select it
   editor select N | move X Z | turn RADIANS | scale K | info   change prop N
-  menu open|graphics|close | restart | quit";
+  menu main|open|graphics|close | restart | quit";
 
 /// One benchmarked frame, in milliseconds.
 #[derive(Copy, Clone)]
@@ -1167,8 +1167,14 @@ impl DebugConsole {
             }
             "follow" => game.allies.command_follow_selected(),
             "menu" => {
-                game.menu.open = matches!(parts.get(1).copied(), Some("open" | "graphics"));
-                game.menu.graphics.page = (parts.get(1) == Some(&"graphics")).then(Default::default);
+                let page = parts.get(1).copied();
+                if page == Some("main") {
+                    game.open_front();
+                } else {
+                    game.menu.close_pages();
+                    game.menu.open = matches!(page, Some("open" | "graphics"));
+                    game.menu.graphics.page = (page == Some("graphics")).then(Default::default);
+                }
             }
             "editor" => editor_command(&parts[1..], game),
             "make" => make_command(&parts[1..], game),
@@ -1447,6 +1453,10 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "backspace" => KeyCode::Backspace,
         "esc" => KeyCode::Escape,
         "enter" => KeyCode::Enter,
+        "up" => KeyCode::ArrowUp,
+        "down" => KeyCode::ArrowDown,
+        "left" => KeyCode::ArrowLeft,
+        "right" => KeyCode::ArrowRight,
         "delete" => KeyCode::Delete,
         "plus" => KeyCode::NumpadAdd,
         "minus" => KeyCode::NumpadSubtract,
