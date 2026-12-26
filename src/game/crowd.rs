@@ -42,12 +42,13 @@ struct Corner {
 }
 
 impl Corner {
-    /// Where it is for somebody who walks `off` meters away from the curb. None beside the park paths and the quay.
+    /// Where it is for somebody who walks `off` meters away from the curb. None where one of them is missing: park paths, quay, highway and open country.
     fn at(self, off: f32) -> Option<Vec2> {
         let (ix, iz) = self.block;
         let s = sides(ix, iz);
-        let (a, b) = (s[self.far.0 as usize].road(), s[2 + self.far.1 as usize].road());
-        if a == 0.0 || b == 0.0 {
+        let (a, b) = (s[self.far.0 as usize], s[2 + self.far.1 as usize]);
+        let (walks, a, b) = (a.is_street() && b.is_street(), a.road(), b.road());
+        if !walks {
             return None;
         }
         let low = point((ix as usize, iz as usize));

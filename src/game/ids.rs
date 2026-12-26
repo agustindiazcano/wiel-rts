@@ -619,6 +619,11 @@ pub enum MeshId {
     TerrainSiege,
     SwatTruck,
     SwatBody,
+    // Around BIG CITY.
+    RoadSign,
+    Parasol,
+    Lifeguard,
+    HayBale,
     // Models of `models/catalog.rs`, in the same order: they need no number.
     Sofa,
     BedDouble,

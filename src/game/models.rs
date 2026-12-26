@@ -411,6 +411,10 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::TerrainSiege as usize => town::ground(&town::SIEGE_ROADS, true, &crate::game::world::siege::LOTS.map(|(a, b)| (a.into(), b.into()))),
         i if i == MeshId::SwatTruck as usize => fleet::swat(true),
         i if i == MeshId::SwatBody as usize => fleet::swat(false),
+        i if i == MeshId::RoadSign as usize => bigcity::road_sign(),
+        i if i == MeshId::Parasol as usize => bigcity::parasol(),
+        i if i == MeshId::Lifeguard as usize => bigcity::lifeguard(),
+        i if i == MeshId::HayBale as usize => bigcity::hay_bale(),
         i if i == MeshId::WeaponGatling as usize => heavy::gatling(),
         i if i == MeshId::GatlingBarrels as usize => heavy::gatling_barrels(),
         i if i == MeshId::WeaponPlasma as usize => heavy::plasma(),
@@ -554,7 +558,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
-    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, LaserWire, Windmill, WaterTower]) {
+    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower]) {
         MeshKind::Thin
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)

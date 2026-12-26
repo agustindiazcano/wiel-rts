@@ -13,8 +13,16 @@ const TAU: f32 = std::f32::consts::TAU;
 
 pub const BLOCK: f32 = 64.0;
 /// Blocks per side that somebody on foot can reach, and rows of scenery around them.
-pub const BLOCKS: i32 = 13;
+pub const BLOCKS: i32 = 31;
 pub const RING: i32 = 3;
+/// Blocks between the edge of the map and the old town, which counts its own from here. Its dice use
+/// that count, so it stays the same however big the map is.
+pub const OLD: i32 = 9;
+/// Lines of the two highways: the one along Z, up to the sea, and the one along X.
+pub const HIGHWAY: (i32, i32) = (25, 5);
+/// First block of the military base, and its blocks per side.
+pub const BASE: (i32, i32) = (25, 6);
+pub const BASE_SIDE: i32 = 4;
 /// Half side of the city, and of the square that units reach.
 pub const HALF: f32 = BLOCK * BLOCKS as f32 * 0.5;
 pub const WALK: f32 = HALF - 4.0;
@@ -22,6 +30,10 @@ pub const CURB_H: f32 = 0.15;
 pub const SIDEWALK: f32 = 4.5;
 const STREET_HALF: f32 = 7.0;
 const AVENUE_HALF: f32 = 10.0;
+const HIGHWAY_HALF: f32 = 14.0;
+/// Meters of sand that go down to the water, and how deep they end.
+const SHORE: f32 = 36.0;
+const SHORE_DEEP: f32 = -2.3;
 /// Half width of the footpaths of the park.
 pub const PATH_HALF: f32 = 2.2;
 pub const WATER_Y: f32 = -1.4;
@@ -35,20 +47,43 @@ pub enum District {
     Port,
     Park,
     Bay,
+    Beach,
+    Forest,
+    /// Farmland around the city.
+    Field,
+    /// Military base.
+    Base,
+}
+
+impl District {
+    /// Without streets nor walks of its own.
+    pub fn is_wild(self) -> bool {
+        matches!(self, District::Forest | District::Field | District::Base)
+    }
 }
 
 pub fn district(ix: i32, iz: i32) -> District {
+    let (u, w) = (ix - OLD, iz - OLD);
     let center = |i: i32| (4..=8).contains(&i);
     let ring = |i: i32| (2..=10).contains(&i);
+    let base = |i: i32, first: i32| (first..first + BASE_SIDE).contains(&i);
     if iz >= BLOCKS {
         District::Bay
-    } else if iz >= 11 {
+    } else if iz >= BLOCKS - 2 && (12..=23).contains(&ix) {
         District::Port
-    } else if (9..=11).contains(&ix) && (5..=7).contains(&iz) {
+    } else if iz == BLOCKS - 1 {
+        District::Beach
+    } else if base(ix, BASE.0) && base(iz, BASE.1) {
+        District::Base
+    } else if ix < 5 || iz < HIGHWAY.1 && ix < 14 || ix >= HIGHWAY.0 && (14..=20).contains(&iz) {
+        District::Forest
+    } else if ix >= HIGHWAY.0 || iz < HIGHWAY.1 {
+        District::Field
+    } else if (9..=11).contains(&u) && (5..=7).contains(&w) {
         District::Park
-    } else if center(ix) && center(iz) {
+    } else if center(u) && center(w) {
         District::Center
-    } else if ring(ix) && ring(iz) {
+    } else if ring(u) && ring(w) || (12..=18).contains(&ix) && (20..=23).contains(&iz) || (12..=23).contains(&ix) && iz >= BLOCKS - 4 {
         District::Rows
     } else {
         District::Homes
@@ -62,6 +97,9 @@ pub enum Side {
     Avenue,
     Path,
     Quay,
+    Highway,
+    /// Nothing: the ground goes on.
+    Open,
 }
 
 impl Side {
@@ -70,8 +108,14 @@ impl Side {
         match self {
             Side::Street => STREET_HALF,
             Side::Avenue => AVENUE_HALF,
-            Side::Path | Side::Quay => 0.0,
+            Side::Highway => HIGHWAY_HALF,
+            Side::Path | Side::Quay | Side::Open => 0.0,
         }
+    }
+
+    /// Whether it has a sidewalk, with people on it.
+    pub fn is_street(self) -> bool {
+        matches!(self, Side::Street | Side::Avenue)
     }
 
     /// Meters between the border and where a lot can start.
@@ -79,6 +123,7 @@ impl Side {
         match self {
             Side::Path => PATH_HALF + 0.6,
             Side::Quay => 7.0,
+            Side::Open => 0.0,
             _ => self.road() + SIDEWALK,
         }
     }
@@ -86,11 +131,21 @@ impl Side {
 
 /// The border between two neighbours: number `line` of its axis.
 fn border(a: District, b: District, along_x: bool, line: i32) -> Side {
+    let either = |d: District| a == d || b == d;
     if a == District::Park && b == District::Park {
         Side::Path
-    } else if (a == District::Bay) != (b == District::Bay) {
-        Side::Quay
-    } else if if along_x { [4, 8] } else { [4, 7] }.contains(&line) {
+    } else if either(District::Bay) {
+        if either(District::Beach) || a == b { Side::Open } else { Side::Quay }
+    } else if a == District::Beach && b == District::Beach {
+        Side::Open
+    } else if line == if along_x { HIGHWAY.1 } else { HIGHWAY.0 } {
+        Side::Highway
+    } else if a.is_wild() && b.is_wild() {
+        Side::Open
+    } else if either(District::Beach) {
+        // The seafront
+        if a.is_wild() || b.is_wild() { Side::Open } else { Side::Avenue }
+    } else if if along_x { [4, 8] } else { [4, 7] }.contains(&(line - OLD)) {
         Side::Avenue
     } else {
         Side::Street
@@ -120,15 +175,28 @@ pub fn middle(ix: i32, iz: i32) -> Vec3 {
 
 pub fn height(x: f32, z: f32) -> f32 {
     let (ix, iz) = block_at(x, z);
-    if district(ix, iz) == District::Bay {
-        return 0.0;
+    let d = district(ix, iz);
+    if d == District::Bay {
+        return if district(ix, BLOCKS - 1) == District::Beach { SHORE_DEEP } else { 0.0 };
     }
     let c = middle(ix, iz);
     let (u, w) = (x - c.x, z - c.z);
     let h = BLOCK * 0.5;
     let s = sides(ix, iz);
     let road = u < s[0].road() - h || u > h - s[1].road() || w < s[2].road() - h || w > h - s[3].road();
-    if road { 0.0 } else { CURB_H }
+    if road {
+        0.0
+    } else if d == District::Beach {
+        sand(w)
+    } else {
+        CURB_H
+    }
+}
+
+/// Height of the beach, by the place in its block along Z.
+fn sand(w: f32) -> f32 {
+    let t = ((w - BLOCK * 0.5) / SHORE + 1.0).clamp(0.0, 1.0);
+    CURB_H + (SHORE_DEEP - CURB_H) * t * t * (3.0 - 2.0 * t)
 }
 
 // ---------------------------------------------------------------------------------- ground
@@ -142,7 +210,13 @@ pub struct Tile {
 
 impl Tile {
     pub fn of(ix: i32, iz: i32) -> Self {
-        Self { floor: district(ix, iz), sides: sides(ix, iz) }
+        // The ones that look the same share their mesh
+        let floor = match district(ix, iz) {
+            District::Homes => District::Park,
+            District::Rows => District::Center,
+            d => d,
+        };
+        Self { floor, sides: sides(ix, iz) }
     }
 }
 
@@ -184,9 +258,9 @@ pub fn ground(tile: Tile, far: bool) -> MeshData {
     }
     // Walks along the roads and the quay, and what fills the lot
     let walk = |s: Side| match s {
-        Side::Path => 0.0,
         Side::Quay => 7.0,
-        _ => SIDEWALK,
+        Side::Street | Side::Avenue => SIDEWALK,
+        _ => 0.0,
     };
     let (a0, a1, c0, c1) = (x0 + walk(tile.sides[0]), x1 - walk(tile.sides[1]), z0 + walk(tile.sides[2]), z1 - walk(tile.sides[3]));
     let slab = if far { BLOCK } else { 2.6 };
@@ -195,12 +269,40 @@ pub fn ground(tile: Tile, far: bool) -> MeshData {
         mottled(&mut b, x, z, CURB_H, PAVING, slab, tone);
     }
     let (floor, mat) = match tile.floor {
+        District::Beach => (srgb(0.80, 0.72, 0.55), MAT_TERRAIN),
+        District::Forest => ([0.062, 0.070, 0.030], MAT_TERRAIN),
+        District::Field => ([0.150, 0.135, 0.055], MAT_TERRAIN),
+        District::Base => (mul_rgb(PAVING, 0.70), MAT_CONCRETE),
         District::Homes | District::Park => (LAWN, MAT_TERRAIN),
         District::Port => (mul_rgb(PAVING, 0.62), MAT_CONCRETE),
         _ => (mul_rgb(PAVING, 0.48), MAT_CONCRETE),
     };
     b.mat(mat);
-    mottled(&mut b, [a0, a1], [c0, c1], CURB_H, floor, if far { BLOCK } else { 5.0 }, if far { 0.0 } else { 0.30 });
+    if tile.floor == District::Beach {
+        // Strips that go down to the water
+        let (rows, columns) = if far { (8, 1) } else { (24, 12) };
+        for j in 0..rows {
+            let z = |j: i32| c0 + (c1 - c0) * j as f32 / rows as f32;
+            for i in 0..columns {
+                let x = |i: i32| a0 + (a1 - a0) * i as f32 / columns as f32;
+                let at = |i: i32, j: i32| v3(x(i), sand(z(j)), z(j));
+                // Dark where the waves reach
+                let wet = smooth(-0.7, -1.3, sand(z(j)));
+                let k = (1.0 - 0.45 * wet) * if far { 1.0 } else { 0.92 + 0.16 * hash2(i, j) };
+                b.quad([at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)], mul_rgb(floor, k), Vec3::Y);
+            }
+        }
+    } else {
+        mottled(&mut b, [a0, a1], [c0, c1], CURB_H, floor, if far { BLOCK } else { 5.0 }, if far { 0.0 } else { 0.30 });
+    }
+    if tile.floor == District::Field && !far {
+        // Furrows
+        let mut x = a0 + 4.0;
+        while x < a1 - 4.0 {
+            flat(&mut b, [x, x + 0.7], [c0 + 4.0, c1 - 4.0], CURB_H + 0.012, mul_rgb(floor, 0.62));
+            x += 1.9;
+        }
+    }
     b.mat(MAT_CONCRETE);
     for (k, s) in tile.sides.into_iter().enumerate() {
         // Half of a gravel path
@@ -221,6 +323,7 @@ pub fn ground(tile: Tile, far: bool) -> MeshData {
                 let (x, z) = strip(0.7);
                 flat(&mut b, x, z, CURB_H + 0.014, mul_rgb(YELLOW, 0.8));
             }
+            Side::Open => {}
             _ => {
                 let (p, q, n) = match k {
                     0 => (v3(x0, 0.0, z0), v3(x0, 0.0, z1), Vec3::NEG_X),
@@ -250,8 +353,12 @@ pub fn ground(tile: Tile, far: bool) -> MeshData {
         if half == 0.0 {
             continue;
         }
+        let highway = tile.sides[k] == Side::Highway;
         let curb = [half, half + 0.26];
         mark(k, inside, curb, CURB_H + 0.012, mul_rgb(PAVING, 1.3));
+        if highway {
+            mark(k, [-h, h], [half - 1.7, half - 1.5], 0.018, mul_rgb(WHITE, 0.9));
+        }
         // Room for the crosswalks at the crossings
         let cut = |e: f32| if e > 0.0 { e + 6.0 } else { 0.0 };
         let (from, to) = (-h + cut(ends[0]), h - cut(ends[1]));
@@ -260,7 +367,11 @@ pub fn ground(tile: Tile, far: bool) -> MeshData {
         while u < to - 0.5 {
             let end = (u + 3.0).min(to);
             mark(k, [u, end], [0.10, 0.24], 0.018, mul_rgb(YELLOW, 0.7 + 0.5 * hash2(n, k as i32)));
-            if half > 8.0 && n % 3 == 0 {
+            if highway && n % 3 == 0 {
+                for w in [4.6, 8.6] {
+                    mark(k, [u, end], [w, w + 0.18], 0.018, mul_rgb(WHITE, 0.8));
+                }
+            } else if half > 8.0 && n % 3 == 0 {
                 mark(k, [u, end], [half * 0.46, half * 0.46 + 0.15], 0.018, mul_rgb(WHITE, 0.6 + 0.5 * hash2(n, 9)));
             }
             u = end;
@@ -268,7 +379,7 @@ pub fn ground(tile: Tile, far: bool) -> MeshData {
         }
         // Bays of the parked cars
         let mut u = from + 4.0;
-        while u < to - 2.0 {
+        while u < to - 2.0 && !highway {
             mark(k, [u, u + 0.10], [half - 2.3, half - 0.2], 0.018, mul_rgb(WHITE, 0.6));
             u += 6.4;
         }
@@ -300,7 +411,7 @@ pub fn ground(tile: Tile, far: bool) -> MeshData {
     }
     // Joints of the walks
     for k in 0..4 {
-        if road[k] == 0.0 {
+        if !tile.sides[k].is_street() {
             continue;
         }
         let inside = if k < 2 { [z0, z1] } else { [x0, x1] };
@@ -317,9 +428,10 @@ pub fn ground(tile: Tile, far: bool) -> MeshData {
 /// Water of the bay, from the quay to the horizon, around (0, 0, HALF).
 pub fn bay() -> MeshData {
     let mut b = MeshBuilder::new(MAT_WATER);
-    for i in 0..32 {
+    for i in 0..52 {
         for j in 0..14 {
-            let (x, z) = (-1600.0 + i as f32 * 100.0, j as f32 * 100.0);
+            // It starts under the quay, where the sand goes down to it
+            let (x, z) = (-2600.0 + i as f32 * 100.0, j as f32 * 100.0 - 30.0);
             flat(&mut b, [x, x + 100.0], [z, z + 100.0], WATER_Y, srgb(0.13, 0.24, 0.27));
         }
     }
@@ -329,7 +441,7 @@ pub fn bay() -> MeshData {
 /// Land past the last block and the bed of the bay, so that nothing ends in the sky.
 pub fn outskirts() -> MeshData {
     let mut b = MeshBuilder::new(MAT_CONCRETE);
-    let (r, e) = (HALF + RING as f32 * BLOCK, 1600.0);
+    let (r, e) = (HALF + RING as f32 * BLOCK, 2600.0);
     let land = [0.10, 0.11, 0.09];
     for (x, z) in [([-e, e], [-e, -r]), ([-e, -r], [-r, HALF]), ([r, e], [-r, HALF])] {
         flat(&mut b, x, z, -0.02, land);
@@ -572,6 +684,100 @@ pub fn podium() -> MeshData {
 
 /// Picket fence along X, 4 m.
 pub const FENCE: Vec3 = v3c(4.0, 1.05, 0.10);
+/// Posts of the signs over the highway, from its middle.
+pub const SIGN_POST: f32 = HIGHWAY_HALF + 0.9;
+
+/// Signs over both ways of the highway, across X. Who drives to +Z reads the back.
+pub fn road_sign() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_GUNMETAL);
+    let steel = srgb(0.52, 0.54, 0.55);
+    for s in [-1.0f32, 1.0] {
+        b.cyl(v3(s * SIGN_POST, 0.0, 0.0), v3(s * SIGN_POST, 7.6, 0.0), 0.20, 0.16, 10, steel);
+    }
+    for y in [6.2f32, 7.4] {
+        b.bx(v3(0.0, y, 0.0), v3(SIGN_POST * 2.0, 0.14, 0.14), steel);
+    }
+    for k in 0..20 {
+        let x = |k: i32| -SIGN_POST + k as f32 * SIGN_POST * 0.1;
+        let (a, c) = if k % 2 == 0 { (6.2, 7.4) } else { (7.4, 6.2) };
+        b.cyl(v3(x(k), a, 0.0), v3(x(k + 1), c, 0.0), 0.05, 0.05, 5, steel);
+    }
+    b.mat(MAT_PAINT);
+    let green = srgb(0.03, 0.30, 0.17);
+    for (s, lines) in [(1.0f32, ["CITY CENTER", "FOREST"]), (-1.0, ["BEACH", "HARBOR"])] {
+        // Over the lanes of who reads it
+        let c = v3(s * 6.8, 6.8, s * 0.22);
+        b.rbox(c, v3(9.4, 2.9, 0.10), 0.04, green);
+        for (k, line) in lines.into_iter().enumerate() {
+            text(&mut b, line, c + v3(0.0, 0.25 - k as f32 * 1.15, s * 0.07), Vec3::X * s, Vec3::Y, 0.75, [0.72; 3]);
+        }
+    }
+    b.finish_raw()
+}
+
+/// Parasol with two loungers under it.
+pub fn parasol() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_WOOD);
+    let wood = srgb(0.72, 0.62, 0.46);
+    b.cyl(v3(0.0, -0.2, 0.0), v3(0.0, 2.35, 0.0), 0.03, 0.03, 8, wood);
+    for s in [-1.0f32, 1.0] {
+        b.bx(v3(s * 0.95, 0.30, 0.2), v3(0.62, 0.07, 1.30), wood);
+        b.bx_rot(v3(s * 0.95, 0.52, -0.72), v3(0.62, 0.07, 0.72), Quat::from_rotation_x(0.75), wood);
+        for (x, z) in [(-0.27f32, -0.35f32), (0.27, -0.35), (-0.27, 0.75), (0.27, 0.75)] {
+            b.bx(v3(s * 0.95 + x, 0.10, z), v3(0.05, 0.42, 0.05), wood);
+        }
+    }
+    b.mat(MAT_PLAIN);
+    // The tint paints one of every two pieces of the cloth
+    for k in 0..12 {
+        let p = |k: i32, r: f32, y: f32| v3((k as f32 * TAU / 12.0).cos() * r, y, (k as f32 * TAU / 12.0).sin() * r);
+        let c = if k % 2 == 0 { [0.72, 0.72, 0.70] } else { [0.70, 0.10, 0.07] };
+        let (top, a, z) = (v3(0.0, 2.45, 0.0), p(k, 1.55, 1.98), p(k + 1, 1.55, 1.98));
+        b.tri(top, a, z, c, Vec3::Y);
+        b.tri(top - Vec3::Y * 0.02, a - Vec3::Y * 0.02, z - Vec3::Y * 0.02, mul_rgb(c, 0.55), Vec3::NEG_Y);
+    }
+    b.finish_raw()
+}
+
+/// Hut of the lifeguard on its posts. Front to +Z.
+pub fn lifeguard() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_WOOD);
+    let (wood, red, white) = (srgb(0.62, 0.52, 0.38), srgb(0.72, 0.13, 0.09), srgb(0.88, 0.86, 0.80));
+    for (x, z) in [(-1.3f32, -1.3f32), (1.3, -1.3), (-1.3, 1.3), (1.3, 1.3)] {
+        b.cyl(v3(x * 1.15, -0.4, z * 1.15), v3(x, 1.7, z), 0.10, 0.09, 8, wood);
+        b.bx(v3(x, 2.95, z), v3(0.12, 2.4, 0.12), white);
+    }
+    b.bx(v3(0.0, 1.72, 0.35), v3(3.2, 0.14, 3.9), wood);
+    for k in 0..5 {
+        let y = 1.95 + k as f32 * 0.24;
+        let c = if k % 2 == 0 { red } else { white };
+        b.bx(v3(0.0, y, -1.3), v3(2.7, 0.22, 0.06), c);
+        for s in [-1.3f32, 1.3] {
+            b.bx(v3(s, y, 0.0), v3(0.06, 0.22, 2.6), c);
+        }
+    }
+    b.bx_rot(v3(0.0, 4.35, -0.75), v3(3.5, 0.10, 2.0), Quat::from_rotation_x(-0.30), red);
+    b.bx_rot(v3(0.0, 4.35, 0.98), v3(3.5, 0.10, 2.0), Quat::from_rotation_x(0.30), red);
+    // Ramp
+    b.bx_rot(v3(0.0, 0.80, 3.55), v3(1.1, 0.10, 3.2), Quat::from_rotation_x(0.58), wood);
+    b.finish_raw()
+}
+
+pub const BALE: Vec3 = v3c(1.5, 1.5, 1.3);
+
+/// Round bale of hay, lying on its side.
+pub fn hay_bale() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_CLOTH);
+    let hay = srgb(0.70, 0.58, 0.31);
+    b.cyl(v3(0.0, BALE.y * 0.5, -BALE.z * 0.5), v3(0.0, BALE.y * 0.5, BALE.z * 0.5), BALE.y * 0.5, BALE.y * 0.5, 16, hay);
+    for s in [-1.0f32, 1.0] {
+        for r in [0.6f32, 0.4, 0.2] {
+            b.cyl(v3(0.0, BALE.y * 0.5, s * BALE.z * 0.5), v3(0.0, BALE.y * 0.5, s * (BALE.z * 0.5 + 0.02 * (0.8 - r))), r, r, 14, mul_rgb(hay, 0.6 + r * 0.6));
+        }
+    }
+    b.finish_grounded()
+}
+
 
 pub fn fence() -> MeshData {
     let mut b = MeshBuilder::new(MAT_PLAIN);
