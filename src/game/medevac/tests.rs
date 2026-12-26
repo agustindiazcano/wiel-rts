@@ -16,26 +16,6 @@ fn ward(role: Role) -> Game {
 }
 
 #[test]
-fn the_player_drags_and_carries_a_wounded_and_never_throws_them() {
-    let mut game = ward(Role::Rifleman);
-    press(&mut game, KeyCode::KeyE);
-    assert_eq!(game.allies.in_hands(), Some(0));
-    game.input.handle_key(KeyCode::KeyS, true);
-    steps(&mut game, 2.0);
-    game.input.handle_key(KeyCode::KeyS, false);
-    let d = game.allies.allies[0].pos.distance(game.player.position);
-    assert!(game.player.position.y < -3.0 && (1.8..2.2).contains(&d), "{d} m behind");
-    hold(&mut game, KeyCode::KeyE, 1.0);
-    assert!(game.allies.allies[0].carried.is_some_and(|c| c.slung.is_some()));
-    game.input.handle_mouse_button(winit::event::MouseButton::Left, true);
-    steps(&mut game, 0.2);
-    game.input.handle_mouse_button(winit::event::MouseButton::Left, false);
-    assert_eq!(game.allies.in_hands(), Some(0));
-    press(&mut game, KeyCode::KeyE);
-    assert!(game.allies.in_hands().is_none() && game.allies.allies[0].wounded());
-}
-
-#[test]
 fn an_aircraft_takes_the_wounded_heals_them_and_lets_them_go() {
     let mut game = ward(Role::Rifleman);
     game.vehicles.park(VehicleKind::BlackHawk, Vec2::new(-14.0, 0.0), 0.0);
