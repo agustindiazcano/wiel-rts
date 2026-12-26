@@ -5,6 +5,7 @@ mod assets;
 mod beasts;
 pub mod bigcity;
 pub mod city_meshes;
+pub mod civic;
 mod carbine;
 mod firearms;
 pub mod catalog;
@@ -18,7 +19,7 @@ mod furniture;
 mod arms;
 pub mod checkpoint;
 pub mod downtown;
-mod lettering;
+pub mod lettering;
 mod loot;
 pub mod machines;
 pub mod hive_world;
@@ -413,6 +414,10 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::TerrainSiege as usize => town::ground(&town::SIEGE_ROADS, true, &crate::game::world::siege::LOTS.map(|(a, b)| (a.into(), b.into()))),
         i if i == MeshId::SwatTruck as usize => fleet::swat(true),
         i if i == MeshId::SwatBody as usize => fleet::swat(false),
+        i if i == MeshId::RoadSign as usize => bigcity::road_sign(),
+        i if i == MeshId::Parasol as usize => bigcity::parasol(),
+        i if i == MeshId::Lifeguard as usize => bigcity::lifeguard(),
+        i if i == MeshId::HayBale as usize => bigcity::hay_bale(),
         i if i == MeshId::WeaponGatling as usize => heavy::gatling(),
         i if i == MeshId::GatlingBarrels as usize => heavy::gatling_barrels(),
         i if i == MeshId::WeaponPlasma as usize => heavy::plasma(),
@@ -541,6 +546,9 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::HollowTankBroken as usize => hollow::tank(true),
         i if i == MeshId::HollowPlinth as usize => hollow::plinth(),
         i if i == MeshId::HollowCore as usize => hollow::core(),
+        i if i == MeshId::CityPolice as usize => civic::police(),
+        i if i == MeshId::CityHospital as usize => civic::hospital(),
+        i if i == MeshId::CityMall as usize => civic::mall(),
         i if i == MeshId::Creep as usize => chimera::flesh::creep(),
         i if i == MeshId::Scarab as usize => tag_material(insects::rounded(insects::scarab()), MAT_CHITIN),
         i if i == MeshId::Mantis as usize => tag_material(insects::rounded(insects::mantis()), MAT_CHITIN),
@@ -567,7 +575,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
-    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, LaserWire, Windmill, WaterTower]) {
+    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, CityPolice, CityHospital, CityMall, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower]) {
         MeshKind::Thin
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)

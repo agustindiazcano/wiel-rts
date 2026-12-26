@@ -2,6 +2,7 @@
 
 pub mod bank;
 mod air;
+mod club;
 mod environment;
 mod people;
 mod director;
@@ -77,6 +78,7 @@ impl Sfx {
             Self::Boom => (BIG, 0.85, 45.0, 0.05),
             Self::Thunder => (BIG, 0.80, 70.0, 0.12),
             Self::Plasma => (SHOTS, 0.50, 26.0, 0.05),
+            Self::Kick | Self::Hat | Self::Clap | Self::Bass | Self::Stab => (SHOTS, 0.6, 8.0, 0.0),
             Self::Click => (BIG, 0.25, 10.0, 0.0),
             Self::Blip => (BIG, 0.13, 10.0, 0.0),
         }
@@ -157,6 +159,7 @@ pub struct Soundscape {
     aircraft_check: f32,
     radio_rest: f32,
     last_call: u32,
+    club: club::Player,
 }
 
 impl Soundscape {
@@ -181,6 +184,7 @@ impl Soundscape {
             aircraft_check: 0.0,
             radio_rest: 0.0,
             last_call: 0,
+            club: club::Player::default(),
         }
     }
 
@@ -350,6 +354,9 @@ impl Game {
         sound.right = self.camera.view_matrix().row(0).truncate();
 
         self.direct_sound(dt, paused);
+        let music = self.world.city.as_ref().filter(|_| self.crowd.on && !scripted).and_then(|c| Some((c.music(self.sound.listener)?, c.clock())));
+        let loud = if !self.menu.music_on || paused { 0.0 } else { 1.0 };
+        self.sound.club(music.map(|m| m.0), music.map_or(0.0, |m| m.1), loud, dt);
         let level = if paused { PAUSED } else if self.sound.direction.wet { 0.12 } else { 1.0 };
         let map = self.world.map_id;
         let [rain, wind, surf] = environment::levels(self, self.sound.listener);
@@ -366,6 +373,8 @@ impl Game {
             (Loop::Surf, true, 0.55 * surf),
             (Loop::Storm, true, rain),
         ] {
+            // Walls and music keep the weather out
+            let level = level * (1.0 - 0.85 * sound.club.within);
             sound.set_loop(l, if on { gain * level } else { 0.0 });
         }
 

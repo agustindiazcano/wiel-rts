@@ -66,10 +66,16 @@ pub enum Sfx {
     Hive,
     Police,
     Underwater,
+    /// Instruments of the bars and discos, see `sound/club.rs`.
+    Kick,
+    Hat,
+    Clap,
+    Bass,
+    Stab,
 }
 
 impl Sfx {
-    pub const ALL: [Sfx; 56] = [
+    pub const ALL: [Sfx; 61] = [
         Self::Pistol,
         Self::Smg,
         Self::Rifle,
@@ -126,8 +132,11 @@ impl Sfx {
         Self::Hive,
         Self::Police,
         Self::Underwater,
-
-
+        Self::Kick,
+        Self::Hat,
+        Self::Clap,
+        Self::Bass,
+        Self::Stab,
     ];
 }
 
@@ -767,6 +776,32 @@ fn shot(sfx: Sfx) -> Vec<f32> {
                 let body = roll.low(w, 260.0 + 1100.0 * decay(t, 0.0, 0.35)) * waves * 2.6;
                 let sub = deep.low(w, 90.0) * waves * 2.5;
                 (rip + body + sub).tanh() * swell(t, 4.2, 0.002, 1.2)
+            }))
+        }
+        Sfx::Kick => {
+            let (mut o, mut n) = (Osc::default(), Noise(311));
+            finish(render(0.30, |t| o.sine(47.0 + 130.0 * decay(t, 0.0, 0.030)) * decay(t, 0.0, 0.11) + n.next() * decay(t, 0.0, 0.002) * 0.25))
+        }
+        Sfx::Hat => {
+            let (mut n, mut f) = (Noise(313), Filter::default());
+            finish(render(0.09, |t| f.high(n.next(), 7000.0) * decay(t, 0.0, 0.024)))
+        }
+        Sfx::Clap => {
+            let (mut n, mut f) = (Noise(317), Filter::default());
+            // Several hands, not quite together
+            finish(render(0.24, |t| f.band(n.next(), 1500.0, 1.1) * (decay(t, 0.0, 0.006) + decay(t, 0.011, 0.006) + decay(t, 0.023, 0.060))))
+        }
+        Sfx::Bass => {
+            let (mut a, mut b, mut f) = (Osc::default(), Osc::default(), Filter::default());
+            finish(render(0.24, |t| f.low(a.saw(55.0) + 0.6 * b.sine(55.0), 190.0 + 900.0 * decay(t, 0.0, 0.05)) * decay(t, 0.0, 0.13)))
+        }
+        Sfx::Stab => {
+            // Minor chord with two detuned voices per note
+            let mut o: [Osc; 6] = Default::default();
+            let mut f = Filter::default();
+            finish(render(0.42, |t| {
+                let chord: f32 = [220.0, 221.3, 261.6, 262.9, 329.6, 331.0].into_iter().zip(&mut o).map(|(hz, o)| o.saw(hz)).sum();
+                f.low(chord, 500.0 + 2600.0 * decay(t, 0.0, 0.07)) * decay(t, 0.0, 0.12)
             }))
         }
         Sfx::Click => {

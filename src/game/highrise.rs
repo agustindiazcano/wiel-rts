@@ -2,25 +2,53 @@
 //! doors. Where everything is belongs to `world/bigcity/inside.rs`.
 
 use glam::{Vec2, Vec3};
-use wiel_engine::font::{draw_text_centered, StackText};
+use wiel_engine::font::{draw_text, draw_text_centered, StackText};
 use wiel_engine::renderer::Renderer;
 use winit::keyboard::KeyCode;
 
-use super::world::bigcity::inside::{Passage, Way};
+use super::sound::bank::Sfx;
+use super::world::bigcity::inside::{Passage, Stop, Way};
 use super::{Drive, Game, DOUBLE_CLICK};
 
 /// Followers this close to the player get in the same lift.
 const RIDE_ALONG: f32 = 8.0;
 /// Seconds between two of them coming out of it.
 const LIFT_GAP: f32 = 0.7;
+/// Buttons per row of the panel of a lift.
+const ROW: usize = 4;
+
+/// The panel of a lift, and then the ride.
+pub struct Elevator {
+    site: usize,
+    /// Stops: where it is and the one chosen.
+    here: usize,
+    pick: usize,
+    /// Number being typed.
+    typed: Option<u32>,
+    /// Seconds left and in total once it goes.
+    ride: Option<(f32, f32)>,
+}
+
+/// Name of a stop.
+fn write_stop(text: &mut StackText<24>, stop: Stop) {
+    use std::fmt::Write;
+    let _ = match stop {
+        Stop::Floor(0) => text.write_str("STREET"),
+        Stop::Floor(n) => write!(text, "{n}"),
+        Stop::Terrace => text.write_str("TERRACE"),
+        Stop::Roof => text.write_str("ROOF"),
+    };
+}
 
 impl Game {
     /// Makes the inside of the building where the player is about to go in, and drops the last one.
     pub(super) fn visit_buildings(&mut self, dt: f32) {
         if self.world.city.is_none() {
             self.player_climb = None;
+            self.elevator = None;
             return;
         }
+        self.ride(dt);
         if let Some((to, left)) = &mut self.player_climb {
             *left -= dt;
             if *left <= 0.0 {
@@ -34,21 +62,214 @@ impl Game {
         if let Some(city) = self.world.city.as_mut().filter(|_| on_foot) {
             city.visit(feet);
         }
+        self.open_ahead(dt);
+        self.update_company(dt);
+    }
+
+    /// The leaves turn, and the squad opens the doors on its way.
+    fn open_ahead(&mut self, dt: f32) {
+        let feet = self.player.world_pos();
+        let Some(city) = self.world.city.as_mut() else { return };
+        city.tick(dt);
+        for (i, a) in self.allies.allies.iter().enumerate().filter(|(_, a)| a.is_up() && a.seat.is_none() && a.climbing.is_none()) {
+            if !city.shut_near(a.feet()) {
+                continue;
+            }
+            let way = match a.order_pos {
+                Some(p) => city.way(a.feet(), Vec3::new(p.x, 0.0, p.y), None),
+                None => city.way(a.feet(), feet, Some(i)),
+            };
+            if let Some(Way::Toward(dir)) = way {
+                if let Some(at) = city.push_door(a.feet(), dir) {
+                    self.sound.play(Sfx::HitWood, at);
+                }
+            }
+        }
     }
 
     fn passage(&self) -> Option<Passage> {
-        let free = self.player.alive && !self.player.airborne && self.player.aboard.is_none() && !self.camera.is_command() && self.player_climb.is_none();
-        self.world.city.as_ref().filter(|_| free)?.passage(self.player.world_pos())
+        self.world.city.as_ref().filter(|_| self.may_use())?.passage(self.player.world_pos())
     }
 
-    /// `Enter` at a lift or at the door of a roof.
+    /// Whether the player can use a door or a lift.
+    fn may_use(&self) -> bool {
+        self.player.alive && !self.player.airborne && self.player.aboard.is_none() && !self.camera.is_command() && self.player_climb.is_none() && self.elevator.is_none()
+    }
+
+    /// The door at hand, if the player looks at it more than at a lift: whether it is open.
+    fn door_at_hand(&self) -> Option<bool> {
+        let city = self.world.city.as_ref().filter(|_| self.may_use())?;
+        let (feet, ahead) = (self.player.world_pos(), self.haul_ahead());
+        let (far, open) = city.door(feet, ahead)?;
+        self.passage().map_or(true, |w| far < w.worth(feet, ahead)).then_some(open)
+    }
+
+    /// `E` or `Enter` at a lift or at the door of a roof, and `E` at any other door.
     pub(super) fn use_passage(&mut self) -> bool {
-        if !self.input.is_key_just_pressed(KeyCode::Enter) {
+        // With the sights up, or against a wall, E leans.
+        let e = self.input.is_key_just_pressed(KeyCode::KeyE) && !(self.camera.is_fps() && self.player.leans(&self.input));
+        if e && self.door_at_hand().is_some() {
+            let (feet, ahead) = (self.player.world_pos(), self.haul_ahead());
+            if let Some(at) = self.world.city.as_mut().and_then(|c| c.use_door(feet, ahead)) {
+                self.sound.play(Sfx::HitWood, at);
+            }
+            return true;
+        }
+        if !e && !self.input.is_key_just_pressed(KeyCode::Enter) {
             return false;
         }
         let Some(way) = self.passage() else { return false };
-        self.go_through(&way);
+        if way.lift {
+            self.call_lift(way.site);
+        } else {
+            self.go_through(&way);
+        }
         true
+    }
+
+    // ----------------------------------------------------------------- the lift
+
+    /// Opens the panel to choose a floor.
+    pub fn call_lift(&mut self, site: usize) {
+        let Some(city) = &self.world.city else { return };
+        let here = city.stop_at(site, self.player.world_pos());
+        self.elevator = Some(Elevator { site, here, pick: here, typed: None, ride: None });
+        self.sound.click();
+    }
+
+    pub(super) fn choosing_floor(&self) -> bool {
+        self.elevator.as_ref().is_some_and(|e| e.ride.is_none())
+    }
+
+    /// Rectangle of the button of a stop, in parts of the screen: numbers in rows from the bottom up,
+    /// and the terrace and the roof over them, as wide as the panel.
+    fn button(&self, site: usize, i: usize) -> Option<[f32; 4]> {
+        let city = self.world.city.as_ref()?;
+        let (w, h, x0, bottom) = (0.066, 0.050, 0.368, 0.780);
+        let count = city.stop_count(site);
+        let floors = (0..count).filter(|&k| matches!(city.stop(site, k), Some((Stop::Floor(_), _)))).count();
+        let top = bottom - floors.div_ceil(ROW) as f32 * (h + 0.008);
+        Some(match city.stop(site, i)?.0 {
+            Stop::Floor(n) => [x0 + (n as usize % ROW) as f32 * w, bottom - (n as usize / ROW + 1) as f32 * (h + 0.008), w - 0.006, h],
+            // The roof comes last, over the terrace
+            stop => {
+                let rows = if stop == Stop::Roof { count - floors } else { 1 };
+                [x0, top - rows as f32 * (h + 0.012), w * ROW as f32 - 0.006, h]
+            }
+        })
+    }
+
+    /// Keys and mouse on the panel. The game waits.
+    pub(super) fn choose_floor(&mut self) {
+        let Some(Elevator { site, here, mut pick, mut typed, .. }) = self.elevator else { return };
+        let Some(city) = &self.world.city else { return };
+        let count = city.stop_count(site);
+        let hit = |k: KeyCode| self.input.is_key_just_pressed(k);
+        let up = hit(KeyCode::KeyW) || hit(KeyCode::ArrowUp) || self.input.scroll_delta > 1e-4;
+        let down = hit(KeyCode::KeyS) || hit(KeyCode::ArrowDown) || self.input.scroll_delta < -1e-4;
+        let was = pick;
+        if up {
+            (pick, typed) = ((pick + 1).min(count - 1), None);
+        }
+        if down {
+            (pick, typed) = (pick.saturating_sub(1), None);
+        }
+        if hit(KeyCode::KeyR) {
+            // Straight to the roof
+            let roof = (0..count).find(|&k| matches!(city.stop(site, k), Some((Stop::Roof, _))));
+            (pick, typed) = (roof.unwrap_or(pick), None);
+        }
+        const DIGITS: [KeyCode; 10] = [KeyCode::Digit0, KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6, KeyCode::Digit7, KeyCode::Digit8, KeyCode::Digit9];
+        let find = |n: u32| (0..count).find(|&k| city.stop(site, k).is_some_and(|s| s.0 == Stop::Floor(n)));
+        for (d, _) in DIGITS.iter().enumerate().filter(|(_, k)| hit(**k)) {
+            // Second figure of a number, or a new one
+            let both = typed.filter(|&t| t > 0).map(|t| t * 10 + d as u32).filter(|&n| find(n).is_some());
+            let n = both.unwrap_or(d as u32);
+            if let Some(k) = find(n) {
+                (pick, typed) = (k, Some(n));
+            }
+        }
+        let mouse = self.input.mouse_pos / Vec2::new(self.screen_w, self.screen_h);
+        let over = (0..count).find(|&k| self.button(site, k).is_some_and(|[x, y, w, h]| mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h));
+        let click = over.filter(|_| self.input.left_just_pressed);
+        pick = click.unwrap_or(pick);
+        let go = click.is_some() || hit(KeyCode::KeyE) || hit(KeyCode::Enter);
+        let rise = city.stop(site, pick).zip(city.stop(site, here)).map_or(0.0, |(a, b)| (a.1.to.y - b.1.to.y).abs());
+        if go && pick == here {
+            self.elevator = None;
+        } else {
+            let time = (1.3 + rise * 0.035).min(4.0);
+            self.elevator = Some(Elevator { site, here, pick, typed, ride: go.then_some((time, time)) });
+        }
+        if go || pick != was {
+            self.sound.click();
+        }
+    }
+
+    /// Moves the lift, and lets everybody out where it stops.
+    fn ride(&mut self, dt: f32) {
+        let Some(e) = &mut self.elevator else { return };
+        let Some((left, _)) = &mut e.ride else { return };
+        *left -= dt;
+        if *left > 0.0 && self.player.alive {
+            return;
+        }
+        let (site, pick, alive) = (e.site, e.pick, self.player.alive);
+        self.elevator = None;
+        if let Some((_, way)) = self.world.city.as_ref().and_then(|c| c.stop(site, pick)).filter(|_| alive) {
+            self.go_through(&way);
+        }
+    }
+
+    fn render_lift(&self, renderer: &mut Renderer, e: &Elevator) {
+        use std::fmt::Write;
+        let Some(city) = &self.world.city else { return };
+        let (steel, pale, amber, green) = ([0.10, 0.11, 0.12, 0.96], [0.86, 0.88, 0.86, 1.0], [1.0, 0.66, 0.16, 1.0], [0.16, 0.86, 0.38, 1.0]);
+        if let Some((left, total)) = e.ride {
+            // The doors close, the numbers go by and they open again
+            let dark = ((total - left) / 0.35).min(left / 0.35).clamp(0.0, 1.0);
+            renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.015, 0.016, 0.018, dark * 0.97]);
+            let t = 1.0 - left / total;
+            let now = e.here as f32 + (e.pick as f32 - e.here as f32) * t * t * (3.0 - 2.0 * t);
+            let mut text = StackText::<24>::new();
+            if let Some((stop, _)) = city.stop(e.site, now.round() as usize) {
+                write_stop(&mut text, stop);
+            }
+            draw_text_centered(renderer, text.as_str(), 0.5, 0.42, 0.030, 0.075, amber);
+            draw_text_centered(renderer, if e.pick > e.here { "GOING UP" } else { "GOING DOWN" }, 0.5, 0.52, 0.0085, 0.021, [0.86, 0.88, 0.86, 0.8]);
+            return;
+        }
+        let count = city.stop_count(e.site);
+        let top = (0..count).filter_map(|k| self.button(e.site, k)).map(|b| b[1]).fold(1.0, f32::min);
+        renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.02, 0.03, 0.04, 0.45]);
+        renderer.submit_hud_rect(0.350, top - 0.095, 0.300, 0.780 - top + 0.165, steel);
+        renderer.submit_hud_rect(0.350, top - 0.095, 0.300, 0.005, amber);
+        draw_text_centered(renderer, "LIFT - CHOOSE A FLOOR", 0.5, top - 0.068, 0.0085, 0.022, amber);
+        for k in 0..count {
+            let (Some([x, y, w, h]), Some((stop, _))) = (self.button(e.site, k), city.stop(e.site, k)) else { continue };
+            let roof = !matches!(stop, Stop::Floor(_));
+            let chosen = k == e.pick;
+            let back = match (chosen, roof) {
+                (true, true) => green,
+                (true, false) => amber,
+                (false, true) => [0.05, 0.26, 0.13, 1.0],
+                _ => [0.20, 0.22, 0.24, 1.0],
+            };
+            renderer.submit_hud_rect(x, y, w, h, back);
+            let ink = if chosen { [0.02, 0.02, 0.02, 1.0] } else if roof { green } else { pale };
+            let mut text = StackText::<24>::new();
+            write_stop(&mut text, stop);
+            let size = if matches!(stop, Stop::Floor(n) if n > 0) { 0.011 } else if roof { 0.0125 } else { 0.0066 };
+            draw_text_centered(renderer, text.as_str(), x + w * 0.5, y + (h - size * 2.4) * 0.5, size, size * 2.4, ink);
+            if k == e.here {
+                // Where the player is
+                renderer.submit_hud_rect(x + 0.003, y + h - 0.007, w - 0.006, 0.004, [0.30, 0.75, 1.0, 1.0]);
+            }
+        }
+        draw_text(renderer, "W/S OR NUMBER: FLOOR   R: ROOF", 0.366, 0.800, 0.0056, 0.0145, pale);
+        let mut help = StackText::<64>::new();
+        let _ = help.write_str("E: GO   ESC: LEAVE");
+        draw_text(renderer, help.as_str(), 0.366, 0.822, 0.0056, 0.0145, pale);
     }
 
     fn go_through(&mut self, way: &Passage) {
@@ -117,14 +338,19 @@ impl Game {
 
     /// Nothing moves or fires while the player is on the way through a building.
     pub(super) fn held(&self) -> Option<Drive> {
-        self.player_climb.is_some().then(Drive::default)
+        (self.player_climb.is_some() || self.elevator.is_some()).then(Drive::default)
     }
 
     pub(super) fn render_passage_hud(&self, renderer: &mut Renderer) {
         use std::fmt::Write;
+        if let Some(e) = &self.elevator {
+            return self.render_lift(renderer, e);
+        }
         let mut text = StackText::<64>::new();
-        if let Some(way) = self.passage() {
-            let _ = write!(text, "ENTER: {}", way.label);
+        if let Some(open) = self.door_at_hand() {
+            let _ = write!(text, "E: {} THE DOOR", if open { "CLOSE" } else { "OPEN" });
+        } else if let Some(way) = self.passage() {
+            let _ = write!(text, "E: {}", way.label);
         } else if self.player_climb.is_some() {
             let _ = write!(text, "ON THE STAIRS");
         } else {
@@ -145,10 +371,10 @@ impl Game {
         for (d, k) in list.into_iter().take(most) {
             let s = city.site(k);
             let roof = s.deck.as_ref().map_or(-1.0, |d| d.y);
-            println!("[console] site {k} {:?} door=({:.1},{:.1}) entrance=({:.1},{:.1}) floors={} roof={roof:.1} away={d:.0}", s.mesh, s.door.x, s.door.y, s.entrance.x, s.entrance.y, s.levels());
+            println!("[console] site {k} {:?} {} door=({:.1},{:.1}) entrance=({:.1},{:.1}) floors={} roof={roof:.1} away={d:.0}", s.mesh, s.venue().map_or("-", |v| v.name()), s.door.x, s.door.y, s.entrance.x, s.entrance.y, s.levels());
         }
         match city.open_site() {
-            Some((k, pieces, floors)) => println!("[console] open: site {k} pieces={pieces} floors={floors}"),
+            Some((k, pieces, floors)) => println!("[console] open: site {k} pieces={pieces} floors={floors} people={}", self.company.count()),
             None => println!("[console] open: none"),
         }
         println!("[console] player {:?} at {:.1}", city.place_of(self.player.world_pos()), self.player.world_pos());
@@ -165,6 +391,14 @@ impl Game {
         let at = s.door;
         self.order_roof((site, Vec3::new(at.x, y, at.y)), false);
         true
+    }
+
+    /// Sandbox: the public building with this name.
+    pub fn named_site(&self, name: &str) -> Option<usize> {
+        use super::ids::MeshId;
+        let mesh = [("police", MeshId::CityPolice), ("hospital", MeshId::CityHospital), ("mall", MeshId::CityMall)].into_iter().find(|n| n.0 == name)?.1;
+        let city = self.world.city.as_ref()?;
+        (0..city.site_count()).find(|&k| city.site(k).mesh == mesh)
     }
 
     /// Sandbox: the player appears on a floor of a building.
@@ -188,6 +422,81 @@ mod tests {
         game.switch_map(MapId::BigCity);
         game.god_mode = true;
         game
+    }
+
+    fn press(game: &mut Game, key: KeyCode) {
+        game.input.handle_key(key, true);
+        game.step(DT, 1280.0, 720.0);
+        game.input.handle_key(key, false);
+        game.step(DT, 1280.0, 720.0);
+    }
+
+    #[test]
+    fn the_lift_asks_for_a_floor_and_goes_there() {
+        let mut game = big_city();
+        game.allies.allies.clear();
+        let site = closest(&game, MeshId::Masonry);
+        assert!(game.enter_site(site, 0));
+        step(&mut game, 0.2);
+        let height = |game: &Game, k: usize| game.world.city.as_ref().unwrap().stop(site, k).unwrap().1.to.y;
+        let lift = |game: &mut Game| {
+            // Toward the shaft
+            let way = game.passage().expect("a lift");
+            assert!(way.lift);
+            let to = way.mark - game.player.position;
+            game.player.yaw = to.x.atan2(to.y);
+            press(game, KeyCode::KeyE);
+            assert!(game.choosing_floor());
+        };
+        lift(&mut game);
+        // Nothing goes on until a floor is chosen, and Escape leaves
+        press(&mut game, KeyCode::Escape);
+        assert!(!game.choosing_floor() && !game.menu.open);
+        lift(&mut game);
+        press(&mut game, KeyCode::Digit6);
+        press(&mut game, KeyCode::KeyE);
+        assert!(!game.choosing_floor());
+        step(&mut game, 5.0);
+        assert!((game.player.world_pos().y - height(&game, 6)).abs() < 0.1, "at {}", game.player.world_pos());
+        // And to the roof with one key
+        let roof = game.world.city.as_ref().unwrap().stop_count(site) - 1;
+        assert_eq!(game.world.city.as_ref().unwrap().stop(site, roof).unwrap().0, Stop::Roof);
+        lift(&mut game);
+        press(&mut game, KeyCode::KeyR);
+        press(&mut game, KeyCode::Enter);
+        step(&mut game, 5.0);
+        assert_eq!(game.world.city.as_ref().unwrap().place_of(game.player.world_pos()), Place::Deck(site));
+        // The lift is there to go down too
+        press(&mut game, KeyCode::KeyE);
+        assert!(game.choosing_floor());
+        press(&mut game, KeyCode::Digit0);
+        press(&mut game, KeyCode::KeyE);
+        step(&mut game, 5.0);
+        assert!((game.player.world_pos().y - height(&game, 0)).abs() < 0.1);
+    }
+
+    #[test]
+    fn a_disco_is_full_until_somebody_shoots() {
+        use crate::game::models::rooms::Venue;
+        let mut game = big_city();
+        let city = game.world.city.as_ref().unwrap();
+        let count = |v: Venue| (0..city.site_count()).filter(|&k| city.site(k).venue() == Some(v)).count();
+        println!("bars {}, discos {}, clubs {}", count(Venue::Bar), count(Venue::Disco), count(Venue::Club));
+        assert!(Venue::ALL.iter().all(|&v| count(v) >= 3));
+        let site = (0..city.site_count()).find(|&k| city.site(k).venue() == Some(Venue::Disco)).unwrap();
+        game.enter_site(site, 0);
+        step(&mut game, 1.0);
+        assert!(game.company.count() >= 8, "{} people", game.company.count());
+        assert!(game.company.fear() < 0.01);
+        let at = game.player.position;
+        game.crowd.alarm(at, 40.0);
+        step(&mut game, 1.0);
+        assert!(game.company.fear() > 0.9);
+        step(&mut game, 14.0);
+        assert!(game.company.fear() < 0.1, "they go back to dancing");
+        game.enter_site(site, 1);
+        step(&mut game, 0.2);
+        assert_eq!(game.company.count(), 0, "they stay on their floor");
     }
 
     fn step(game: &mut Game, seconds: f32) {
@@ -281,8 +590,13 @@ mod tests {
             a.pos = game.world.resolve_circle(entrance + (entrance - door).normalize() * (1.5 + i as f32 * 0.9), 0.42);
         }
         step(&mut game, 0.5);
-        // Straight in, at a walk
+        // The door is closed: `E` opens it
         let ahead = (door - entrance).normalize();
+        game.player.position = door - ahead * 1.2;
+        game.player.yaw = ahead.x.atan2(ahead.y);
+        press(&mut game, KeyCode::KeyE);
+        assert_eq!(game.world.city.as_ref().unwrap().door(game.player.world_pos(), ahead).map(|d| d.1), Some(true));
+        // Straight in, at a walk
         for _ in 0..200 {
             let feet = game.player.world_pos();
             let p = game.world.settle(game.player.position + ahead * 0.15, 0.46, feet.y);

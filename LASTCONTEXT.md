@@ -2,6 +2,35 @@
 
 > **Last updated**: 2026-12-26
 
+## Police station, hospital and mall of BIG CITY (2026-12-26, branch `feat/big-city-world`)
+- Three buildings of their own, close to where the squad starts: `bigcity::civic` gives their blocks and `models/civic.rs` their facades. The numbers of the sites used by older scripts did not change.
+- `models/rooms/civic.rs` draws each floor by hand. Police: lobby, reports, evidence, interviews and four cells; detectives, briefing and captain; gym, lockers, armory and dispatch. Hospital: reception, emergency, X-ray, pharmacy and cafeteria; wards; surgery and intensive care; maternity, laboratory, records and chapel. Mall: seven shops, a supermarket, arcade, cinema, salon and food court around a hole with two flights of moving stairs.
+- `Shape::hole` and `Shape::ramp` are the hole of the mall and its stairs. Where a building is open (`Shape::is_open`) all its floors are drawn together, with the people of both.
+- People have a `Role` (clothes) and may walk (`Act::Walk`, back and forth) or lie down (`Act::Lie`). Bullets still do not hurt them.
+- An inside may have more lamps than the lights of a frame: `light_floors` takes the 8 closest.
+- Fixed for every building: with the camera over half the height of a floor (a jump, for instance) its furniture was not drawn (`Site::seen_from`).
+- UHD 620, `iter`, 1280x720, one run, with the GPU busy with something else: CPU to submit a frame in TOASTER, 5.1 ms in an office, 8.2 in the mall, 6.7 in the hospital and 7.0 in the police station; in PHOTOREAL, 6.6 in the office and 10.0 in the mall. Average frame 46 ms in the office and 58 in the mall: do not take them as absolute.
+- The affected tests pass (rooms, insides, city, meshes, traffic, people). The whole suite was not run. Seen in headless captures in both modes, not played by hand.
+- Draft PR #46 (squad, cover and aircraft) is already merged into `main`.
+
+## BIG CITY of 2 x 2 km (2026-12-26, branch `feat/big-city-world`)
+- 31 x 31 blocks (1984 m a side) instead of 13 x 13. `district()` and `border()` in `models/bigcity.rs` are the whole plan: highways (`HIGHWAY`), beach, forest, farmland and military base (`BASE`) around the old town, which starts at block `OLD` and keeps its place, its buildings and their numbers. The port moved to the new coast.
+- Buildings are not loaded by areas: the whole city takes 7 MB (3.5 MB before) and only its last version is looked at from far away (`Block::resting`). Streets still load as before. There are no loading screens.
+- UHD 620, `iter`, TOASTER, 1280x720, no traffic, same street, runs in turns: GPU time swings from 10 to 23 ms in both versions with the clock of the GPU. The fastest runs were 9.6 ms before and 10.6 ms now; CPU 0.25 and 0.30 ms per frame.
+- The highway is at ground level, with crossings and lights. Cars go 6 m/s faster on it.
+- A dash with the longest frame can cross boxes under 1.36 m thick, such as the legs of the cranes. It was so before too.
+- Seen in headless captures (`sandbox/around_city_tour.txt`), not played by hand. The tests of the city, traffic, people, vehicles and meshes pass; the whole suite was not run after this change.
+
+## Doors, lifts and night life of BIG CITY (2026-12-26, branch `feat/big-city-world`)
+- First part of a bigger BIG CITY. What is left, in order, is in `PENDING.md`: loading buildings and solids by areas comes before making the city bigger.
+- `models/rooms.rs`: a floor also has `doors` and `spots` (where people are and what they do). `Shape::venue` turns the shop of the street floor into a bar, a disco or a night club, from the seed of the building: 40, 26 and 21 of them.
+- Doors: `City::use_door`, `push_door` (the squad) and `Inside::ajar`, which remembers the open ones while the building is open. Closed ones stop people and bullets (`trace_room`); the squad looks for its way with `trace_walls`, without them.
+- Lift: `City::stop` lists the floors, the terrace and the roof of a building, a podium and its tower together. The panel and the ride are `Elevator` in `highrise.rs`.
+- `nightlife.rs` has the people of the floor on view, and `sound/club.rs` plays the music note by note with five synthesized instruments. Lights, dancers and music share `Inside::clock`.
+- Bullets do not hurt these people, the same as pedestrians.
+- 468 tests pass, one ignored. Two alternating headless runs against `b910044` (UHD 620, `iter`, TOASTER, 1280x720, 4 s each, with another copy of the game open): street 39 and 41 FPS before, 42 and 35 after; street floor of site 425, a shop before and a full club after, 31 and 32 before, 34 and 29 after. No difference that can be told from the noise. Measure again with the PC idle.
+- Seen in headless captures (`sandbox/nightlife_tour.txt`). The music has not been listened to, and nothing was tried by hand.
+
 ## HOLLOW STATION and view over the shoulder (2026-12-26, branch `feat/hollow-station`)
 - New closed map, `MapId::Hollow` (23; `Custom` moved to 24), under the refinery of LV-2: 16 rooms with ceilings, sliding doors with locks, and a mission in four stages (generator, quarantine, core, escape with a countdown). Creatures come out of the hole closest to the player that is out of sight and has a way to them.
 - `J` (`pointing.rs`): orders to the squad at the crosshair without leaving first or third person: places, postures, doors, welds, locks, consoles, ammo and weapons. The fighters of OPEN SEA and FORTRESS ISLAND went to `Shift` + `J`. Jobs live in `Ally::work`; before they were in a list by index that got mixed up when a soldier was removed.

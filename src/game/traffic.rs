@@ -59,10 +59,12 @@ const FLEET: [(MeshId, f32, u32); 15] = [
 const JAM: f32 = 60.0;
 /// Speed over the others of whoever goes with its siren on.
 const HURRY: f32 = 4.0;
+/// How much faster everybody goes on the highway.
+const HIGHWAY: f32 = 6.0;
 
 /// Where the lane is, from the middle of the street.
 pub fn lane(half: f32) -> f32 {
-    if half > 8.0 { 4.4 } else { 2.7 }
+    if half > 12.0 { 6.6 } else if half > 8.0 { 4.4 } else { 2.7 }
 }
 
 fn right_of(d: Vec2) -> Vec2 {
@@ -329,7 +331,7 @@ impl Traffic {
         let r = &mut self.rng;
         let at = focus + Vec2::from_angle(r.gen_range(0.0..std::f32::consts::TAU)) * r.gen_range(near..FAR);
         let half = crate::game::models::bigcity::HALF;
-        let line = |v: f32| ((v + half) / BLOCK).round().clamp(0.0, 13.0) as usize;
+        let line = |v: f32| ((v + half) / BLOCK).round().clamp(0.0, crate::game::models::bigcity::BLOCKS as f32) as usize;
         let from = (line(at.x), line(at.y));
         let count = neighbours(from).count();
         if count == 0 {
@@ -549,7 +551,7 @@ impl Traffic {
         }
 
         // The slowest of: its street, the curve, the light and who goes ahead
-        let mut want = CRUISE + (c.id % 5) as f32 * 0.6 + if c.duty { HURRY } else if c.is_long() { -1.5 } else { 0.0 };
+        let mut want = CRUISE + (c.id % 5) as f32 * 0.6 + if c.duty { HURRY } else if c.is_long() { -1.5 } else { 0.0 } + if width(c.from, c.to) > 12.0 { HIGHWAY } else { 0.0 };
         let slow = |limit: f32, far: f32| (limit * limit + 2.0 * BRAKES * 0.7 * far.max(0.0)).sqrt();
         let bend_speed = if c.turning() { if c.is_long() { 3.8 } else { 5.0 } } else { 9.0 };
         let mut stop = f32::MAX;
@@ -740,7 +742,7 @@ impl Traffic {
         let line = |v: f32| ((v + half) / BLOCK).round() as i32;
         for z in line(eye.z) - 2..=line(eye.z) + 2 {
             for x in line(eye.x) - 2..=line(eye.x) + 2 {
-                if x < 0 || z < 0 || x > 13 || z > 13 {
+                if x < 0 || z < 0 || x > crate::game::models::bigcity::BLOCKS || z > crate::game::models::bigcity::BLOCKS {
                     continue;
                 }
                 let to = (x as usize, z as usize);
@@ -802,7 +804,7 @@ mod tests {
 
     #[test]
     fn lights_give_way_to_one_arm_at_a_time() {
-        for to in [(7, 8), (4, 4), (9, 5), (1, 1)] {
+        for to in [(16, 17), (13, 13), (18, 14), (10, 10)] {
             for t in 0..400 {
                 let open = neighbours(to).filter(|&n| green(t as f32 * 0.25, n, to) > 0.0).count();
                 assert!(open <= 1);
@@ -873,15 +875,15 @@ mod tests {
         assert_eq!(t.cars.len(), 2);
         let place = |c: &mut Car, from: Node, next: Node, left: f32, speed: f32| {
             (c.mesh, (c.body, c.top)) = (MeshId::Saloon, VehicleKind::Car.shape());
-            (c.from, c.to, c.next, c.bend, c.duty, c.shift, c.speed) = (from, (7, 7), next, None, false, 0.0, speed);
+            (c.from, c.to, c.next, c.bend, c.duty, c.shift, c.speed) = (from, (16, 16), next, None, false, 0.0, speed);
             c.s = c.line() - c.body.2 - left;
             c.pos = c.on_lane(c.s, 0.0);
         };
-        place(&mut t.cars[0], (7, 8), (7, 6), 0.5, 0.0);
-        t.time = (0..400).map(|k| k as f32 * 0.25).find(|&s| green(s, (7, 8), (7, 7)) > 3.0).unwrap();
+        place(&mut t.cars[0], (16, 17), (16, 15), 0.5, 0.0);
+        t.time = (0..400).map(|k| k as f32 * 0.25).find(|&s| green(s, (16, 17), (16, 16)) > 3.0).unwrap();
         world.clear_hulls();
         for (left, speed, enters) in [(5.0, 9.0, false), (12.0, 9.0, true), (0.2, 0.0, true)] {
-            place(&mut t.cars[1], (8, 7), (6, 7), left, speed);
+            place(&mut t.cars[1], (17, 16), (15, 16), left, speed);
             assert_eq!(t.may_enter(0), enters, "one at {left} m and {speed} m/s");
         }
     }
@@ -903,7 +905,7 @@ mod tests {
             let c = &mut t.cars[0];
             // From one crossing to the next, close to the start
             (c.mesh, (c.body, c.top)) = (MeshId::Saloon, VehicleKind::Car.shape());
-            (c.from, c.to, c.next, c.bend) = ((7, 8), (7, 7), (7, 6), None);
+            (c.from, c.to, c.next, c.bend) = ((16, 17), (16, 16), (16, 15), None);
             (c.s, c.speed, c.shift, c.aside) = (12.0, 8.0, 0.0, 0.0);
             c.pos = c.on_lane(12.0, 0.0);
             t.fresh = false;
@@ -921,7 +923,7 @@ mod tests {
 
         let place = |t: &mut Traffic| {
             let c = &mut t.cars[0];
-            (c.from, c.to, c.next, c.bend) = ((7, 8), (7, 7), (7, 6), None);
+            (c.from, c.to, c.next, c.bend) = ((16, 17), (16, 16), (16, 15), None);
             (c.s, c.speed, c.waiting) = (11.0, 6.0, 0.0);
             c.pos = c.on_lane(11.0, 0.0);
         };
@@ -936,6 +938,6 @@ mod tests {
             least = least.min(t.cars[0].pos.y);
         }
         assert!(least < at.y - 6.0, "it stayed behind the wreck, at {least}");
-        assert!(width((7, 8), (7, 7)) > 5.0);
+        assert!(width((16, 17), (16, 16)) > 5.0);
     }
 }

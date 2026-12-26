@@ -8,7 +8,7 @@ use wiel_engine::mesh::{MeshKind, MeshTraits};
 use wiel_engine::types::{MeshData, MeshIndex};
 
 use super::bigcity::{self, Tile, BLOCKS, RING};
-use super::{checkpoint, city, downtown, far};
+use super::{checkpoint, city, civic, downtown, far, fortress, props};
 use crate::game::ids::MeshId;
 
 /// A model that is seen from far away. `size` is its solid box; `front` says that it goes back from
@@ -27,7 +27,7 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
 
-pub static MODELS: [Model; 22] = [
+pub static MODELS: [Model; 28] = [
     m(MeshId::Tenement, downtown::TENEMENT, true),
     m(MeshId::Brownstone, downtown::BROWNSTONE, true),
     m(MeshId::Masonry, downtown::MASONRY, true),
@@ -50,6 +50,12 @@ pub static MODELS: [Model; 22] = [
     m(MeshId::CargoShip, v(97.0, 22.0, 16.0), false),
     m(MeshId::GuardTower, v(3.6, 6.0, 3.6), false),
     m(MeshId::StreetTree, v(0.6, 6.5, 0.6), false),
+    m(MeshId::Tree, v(0.45, 6.6, 0.45), false),
+    m(MeshId::FortBarracks, fortress::BARRACKS, false),
+    m(MeshId::GateWall, checkpoint::WALL, false),
+    m(MeshId::CityPolice, civic::POLICE.size, true),
+    m(MeshId::CityHospital, civic::HOSPITAL.size, true),
+    m(MeshId::CityMall, civic::MALL.size, true),
 ];
 
 /// Position of `mesh` in `MODELS`.
@@ -113,6 +119,7 @@ pub fn build(k: usize) -> MeshData {
     match MODELS[item].mesh {
         // Leaves and a thin lattice are not walls.
         MeshId::StreetTree => bigcity::street_tree(1 + second as u8),
+        MeshId::Tree => props::conifer(1),
         // Neither is a sloped roof.
         MeshId::House => bigcity::house_far(0, second),
         MeshId::HouseGable => bigcity::house_far(1, second),
@@ -184,7 +191,7 @@ mod tests {
                 println!("{:?} level {level}: {} -> {tris} tris", m.mesh, full.indices.len() / 3);
                 assert!(tris > 0 && tris <= [1500, 420][level - 1], "{:?}: {tris}", m.mesh);
                 // Masts and poles may go, walls may not
-                let slack = if m.mesh == MeshId::StreetTree { 1.5 } else { 2.5 };
+                let slack = if matches!(m.mesh, MeshId::StreetTree | MeshId::Tree) { 1.5 } else { 2.5 };
                 let (dx, dz) = ((lo.x - a.x).abs().max((hi.x - b.x).abs()), (lo.z - a.z).abs().max((hi.z - b.z).abs()));
                 if !matches!(m.mesh, MeshId::TowerCrane | MeshId::Gantry) {
                     assert!(dx < slack && dz < slack + 1.0, "{:?} level {level}: {a} {b} against {lo} {hi}", m.mesh);
@@ -196,14 +203,17 @@ mod tests {
     #[test]
     fn tiles_cover_a_block_and_stay_few() {
         println!("{} tiles", TILES.len());
-        assert!(TILES.len() < 60);
+        assert!(TILES.len() < 110);
         for t in 0..TILES.len() {
+            let t0 = t;
             for far in [false, true] {
                 let d = build((MODELS.len() + t) * 2 + far as usize);
                 println!("{:?} far {far}: {} tris", TILES[t], d.indices.len() / 3);
                 let up: f32 = d.indices.chunks_exact(3).map(|t| {
                     let p = [0, 1, 2].map(|k| Vec3::from(d.vertices[t[k] as usize].position));
-                    if p.iter().all(|p| (p.y - bigcity::CURB_H).abs() < 1e-3 || p.y == 0.0) { (p[1] - p[0]).cross(p[2] - p[0]).y * 0.5 } else { 0.0 }
+                    let slope = TILES[t0].floor == bigcity::District::Beach;
+                    let paint = p.iter().all(|p| p.y > bigcity::CURB_H + 1e-3) || p.iter().all(|p| (0.005..0.05).contains(&p.y));
+                    if slope && !paint || p.iter().all(|p| (p.y - bigcity::CURB_H).abs() < 1e-3 || p.y == 0.0) { (p[1] - p[0]).cross(p[2] - p[0]).y * 0.5 } else { 0.0 }
                 }).sum();
                 assert!((up - 64.0 * 64.0).abs() < 1.0, "{:?}: {up} m2", TILES[t]);
             }

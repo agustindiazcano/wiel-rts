@@ -157,7 +157,8 @@ impl Nav {
         self.prey_timer = 0.0;
         self.blocked.clear();
         self.blocked.extend((0..cells).map(|i| !world.walkable(center(size, i))));
-        self.queue.reserve(cells);
+        // Whole floods of a large map are only for tests and the editor
+        self.queue.reserve(if large { field } else { cells });
         for c in world.colliders().chain(world.town.iter().flat_map(|t| t.grounded())) {
             self.block(c, Vec2::NEG_INFINITY, Vec2::INFINITY);
         }

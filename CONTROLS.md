@@ -280,10 +280,14 @@ In third person, the floors above you are not drawn while you are inside. In the
 ## Buildings (BIG CITY)
 | Action | Control |
 |---|---|
+| Open or close a door, of the street or of a room | `E`, looking at it |
 | Go in, and climb the stairs | Walking, through the door with a lamp over it |
-| Take the lift, or go out to the roof and back | `Enter` where the text says so |
+| Call the lift, or go out to the roof and back | `E` or `Enter` where the text says so |
+| Choose a floor in the lift | Type its number, `W` / `S`, the wheel or a click; `R` for the roof, which is the green button. `E` or `Enter` goes, `Esc` leaves |
 | Send the selected soldiers to a flat roof | Right click on the roof (in first person, `F`) |
 | Bring them down | Any order to the street, or `F3` |
+
+The game waits while you choose a floor. Doors start closed, stop bullets and stay as you leave them while you are in the building; your soldiers open the ones on their way. Buildings with a sign of light have a bar, a disco or a night club on the street floor, with music and people, who hide when there are shots close by.
 
 Soldiers sent to a roof go in by the door, are out of sight while they climb and come out on top; the taller the building, the longer it takes. They spread along the closest edge, see and shoot much farther from there, and nothing bites them. With `Enter` you can take control of one of them. The squad follows you in, up the stairs and in the lift. Houses, warehouses, the exchange and the glass tower have no flat roof. Enemies do not go into these buildings, and no orders can be given to a floor or a window.
 

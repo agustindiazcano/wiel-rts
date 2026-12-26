@@ -78,6 +78,7 @@ impl Soundscape {
     fn score(&mut self, danger: bool, paused: bool, dt: f32) {
         let theme = if self.direction.combat > 0.0 { 2 } else if danger { 1 } else { 0 };
         let duck = if paused || self.direction.wet { 0.2 } else if self.radio_rest > 0.0 { 0.45 } else { 1.0 };
+        let duck = duck * (1.0 - self.club.within);
         for (i, track) in [Loop::Watch, Loop::Dread, Loop::Siege].into_iter().enumerate() {
             let target = if i == theme { 1.0 } else { 0.0 };
             let fade = &mut self.direction.music[i];

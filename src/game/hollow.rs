@@ -634,6 +634,31 @@ mod tests {
         assert_eq!((game.hollow.stage, game.allies.count(), state(&game, "LIFT")), (Stage::Dark, 3, OpeningState::Locked));
     }
 
+    /// The key that finishes the work at a panel does not go on to pick up who died next to it.
+    #[test]
+    fn the_key_of_a_panel_does_not_take_a_body() {
+        let mut game = game();
+        let at = POWER_SWITCH.0 - Vec2::Y * 1.3;
+        game.zombies.settle(at + Vec2::X * 0.4, ZombieKind::Shambler, 0);
+        game.god_mode = true;
+        game.player.position = at;
+        run(&mut game, 0.1);
+        let k = game.zombies.find_nearest_alive(at, 2.0).unwrap();
+        game.zombies.drop_dead(k);
+        run(&mut game, 0.8);
+        assert!(game.zombies.body_near(game.player.world_pos(), 1.2).is_some(), "the body is not there");
+        game.input.handle_key(KeyCode::KeyE, true);
+        run(&mut game, WORK + 1.5);
+        assert_eq!((game.hollow.stage, game.player.haul.is_none()), (Stage::Powered, true), "it took the body");
+        game.input.handle_key(KeyCode::KeyE, false);
+        run(&mut game, 0.1);
+        assert!(game.player.haul.is_none());
+        // Pressed again, it does
+        game.input.handle_key(KeyCode::KeyE, true);
+        run(&mut game, 1.0);
+        assert!(game.player.haul.is_some());
+    }
+
     /// Goes on foot to `to`, opening the doors on the way with E. Returns the seconds it takes.
     fn walk(game: &mut Game, to: Vec2, most: f32) -> f32 {
         let mut t = 0.0;

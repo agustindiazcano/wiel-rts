@@ -46,7 +46,7 @@ const DIGITS: [[u8; 7]; 10] = [
     [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
 ];
 
-fn glyph(c: u8) -> [u8; 7] {
+pub fn glyph(c: u8) -> [u8; 7] {
     match c {
         b'A'..=b'Z' => LETTERS[(c - b'A') as usize],
         b'0'..=b'9' => DIGITS[(c - b'0') as usize],
