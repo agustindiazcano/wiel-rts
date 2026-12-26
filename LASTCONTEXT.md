@@ -586,3 +586,6 @@
 
 ## Immediate Next Step
 - The author watches the FORTRESS ISLAND cinematic with sound and tries the battle; also the big maps and LV-2. Adjust whatever they say (see `PENDING.md`).
+
+## Neutral washbasin art witness
+Remodeled ceramic shell and rounded lip, visually distinct inset decorative drain, curved tap art. 1,192 triangles under 1,200 cap, actual native matched views and 2 focused tests. Current engine material retained for compatibility, optional dielectric glaze investigated separately. See docs/ART_WASHBASIN.md.

@@ -244,3 +244,6 @@
 - [ ] **Audio follow-up**. Check live levels and frame times on the UHD 620. Connect the two crash cues when aircraft destruction events exist. Replace the pitch-shifted wood effects with dedicated recordings.
 - [ ] ⚪ **Explosions**: the `Sfx::Boom` sound already exists (the dropship landing uses it) and drums of fuel explode.
 - [ ] ⚪ **Final name of the game**: Wiel RTS is a code name.
+
+- [x] Neutral washbasin profile, separate inset decorative drain and curved fixture, within existing 1,200-triangle budget. See docs/ART_WASHBASIN.md.
+- [ ] Adopt a dedicated dielectric glaze after the compatible engine version is available; keep the current material until then.

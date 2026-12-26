@@ -397,25 +397,88 @@ pub fn toilet() -> MeshData {
 }
 
 pub fn washbasin() -> MeshData {
-    let mut b = MeshBuilder::new(MAT_ANODIZED);
-    let c = enamel();
-    b.loft(&[ry(0.0, 0.0, -0.06, 0.10, 0.085, c).p(3.0), ry(0.0, 0.05, -0.06, 0.082, 0.07, c).p(2.6), ry(0.0, 0.50, -0.06, 0.070, 0.062, c), ry(0.0, 0.70, -0.06, 0.095, 0.085, c)], 16, true, true);
-    b.loft(
-        &[
-            ry(0.0, 0.67, -0.04, 0.12, 0.10, c),
-            ry(0.0, 0.76, 0.0, 0.235, 0.19, c).p(2.6),
-            ry(0.0, 0.84, 0.0, 0.272, 0.227, c).p(3.4),
-            ry(0.0, 0.862, 0.0, 0.275, 0.230, c).p(3.4),
-            ry(0.0, 0.862, 0.025, 0.215, 0.150, c).p(2.6),
-            ry(0.0, 0.78, 0.025, 0.170, 0.115, mul_rgb(c, 0.92)),
-            ry(0.0, 0.745, 0.025, 0.020, 0.020, mul_rgb(STEEL, 0.7)),
-        ],
-        22,
-        true,
-        true,
-    );
-    tap(&mut b, v3(0.0, 0.858, -0.185), 0.165, 0.13);
+    let mut b=MeshBuilder::new(MAT_ANODIZED); let c=enamel();
+    b.loft(&[ry(0.,0.,-0.06,0.10,0.085,c).p(3.),ry(0.,0.05,-0.06,0.082,0.07,c).p(2.6),ry(0.,0.50,-0.06,0.070,0.062,c),ry(0.,0.70,-0.06,0.095,0.085,c)],16,true,true);
+    // One continuous profile turns around the rolled lip and into the bowl.
+    b.loft(&[
+        ry(0.,0.670,-0.040,0.120,0.100,c),
+        ry(0.,0.718,-0.025,0.170,0.135,c).p(2.2),
+        ry(0.,0.765,-0.008,0.233,0.190,c).p(2.6),
+        ry(0.,0.812,0.,0.268,0.223,c).p(3.),
+        ry(0.,0.844,0.,0.275,0.230,c).p(3.2),
+        ry(0.,0.856,0.,0.274,0.229,c).p(3.2),
+        ry(0.,0.862,0.,0.265,0.220,c).p(3.1),
+        ry(0.,0.862,0.018,0.226,0.160,c).p(2.8),
+        ry(0.,0.8605,0.022,0.217,0.153,c).p(2.75),
+        ry(0.,0.834,0.025,0.205,0.144,c).p(2.6),
+        ry(0.,0.790,0.025,0.170,0.117,c).p(2.4),
+        ry(0.,0.755,0.025,0.100,0.068,c).p(2.15),
+        ry(0.,0.748,0.025,0.026,0.026,c),
+    ],28,true,true);
+    // Decorative inset metal ring; not a functional plumbing model.
+    b.mat(MAT_GUNMETAL); let chrome=srgb(0.80,0.81,0.82);
+    b.loft(&[ry(0.,0.7475,0.025,0.024,0.024,chrome),ry(0.,0.7516,0.025,0.022,0.022,chrome),ry(0.,0.7516,0.025,0.014,0.014,chrome),ry(0.,0.7501,0.025,0.012,0.012,DARK)],12,false,true);
+    let base=v3(0.,0.858,-0.185);
+    b.cyl(base,base+Vec3::Y*0.026,0.025,0.021,10,chrome);
+    // The visible decorative spout bends in a continuous arc.
+    let mut path=vec![base+Vec3::Y*0.021];
+    for i in 0..=6 {let a=i as f32*PI/6.;path.push(v3(0.,0.945+0.058*a.sin(),-0.185+0.058*(1.-a.cos())));}
+    path.push(v3(0.,0.936,-0.069)); b.tube(&path,0.0115,0.010,10,chrome);
+    b.tube(&[base+v3(0.019,0.021,0.),base+v3(0.078,0.045,0.)],0.008,0.006,8,chrome);
     b.finish_grounded()
+}
+
+#[cfg(test)]
+mod washbasin_art_tests {
+    use super::*;
+
+    #[test]
+    fn decorative_basin_is_within_catalogue_and_deterministic() {
+        let a=washbasin();let b=washbasin();
+        assert!(a.indices.len()/3<=1200);
+        assert_eq!(a.indices,b.indices);
+        assert_eq!(a.vertices.len(),b.vertices.len());
+        let mut min_y=f32::INFINITY;let mut max_y=f32::NEG_INFINITY;
+        for (v,w) in a.vertices.iter().zip(&b.vertices) {
+            assert_eq!(v.position,w.position);assert_eq!(v.normal,w.normal);assert_eq!(v.color,w.color);
+            assert!(v.position.iter().all(|x|x.is_finite()));
+            assert!(v.position[0].abs()<=0.27501 && v.position[2].abs()<=0.23001);
+            assert!(v.color[3]==MAT_ANODIZED || v.color[3]==MAT_GUNMETAL);
+            min_y=min_y.min(v.position[1]);max_y=max_y.max(v.position[1]);
+        }
+        assert!(min_y.abs()<1e-5 && max_y>1.0 && max_y<=1.02);
+        for t in a.indices.chunks_exact(3) {
+            let p=Vec3::from_array(a.vertices[t[0]as usize].position);
+            let q=Vec3::from_array(a.vertices[t[1]as usize].position);
+            let r=Vec3::from_array(a.vertices[t[2]as usize].position);
+            assert!((q-p).cross(r-p).length_squared()>1e-14);
+        }
+    }
+
+    #[test]
+    fn bowl_has_a_recessed_open_ceramic_center() {
+        let mesh=washbasin();
+        // Highest ceramic surface at the bowl floor and on the rim, along
+        // vertical lines in the decorative mesh. Exclude the small metal insert.
+        let highest=|x:f32,z:f32| {
+            let mut top=f32::NEG_INFINITY;
+            for t in mesh.indices.chunks_exact(3) {
+                let [a,b,c]=[0,1,2].map(|j|mesh.vertices[t[j]as usize]);
+                if a.color[3]!=MAT_ANODIZED || b.color[3]!=MAT_ANODIZED || c.color[3]!=MAT_ANODIZED {continue;}
+                let [a,b,c]=[a,b,c].map(|v|Vec3::from_array(v.position));
+                let u=b-a;let v=c-a;let dx=x-a.x;let dz=z-a.z;
+                let det=u.x*v.z-u.z*v.x;
+                if det.abs()<1e-9 {continue;}
+                let i=(dx*v.z-dz*v.x)/det;let j=(u.x*dz-u.z*dx)/det;
+                if i>=-1e-5 && j>=-1e-5 && i+j<=1.00001 {top=top.max(a.y+i*u.y+j*v.y);}
+            }
+            top
+        };
+        let bottom=highest(0.003,0.025);let rim=highest(0.003,0.198);
+        assert!(bottom>=0.745 && bottom<0.765);
+        assert!(rim>=0.845 && rim<=0.863);
+        assert!(rim-bottom>0.085);
+    }
 }
 
 pub fn television() -> MeshData {
