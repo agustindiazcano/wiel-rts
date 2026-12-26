@@ -2,6 +2,17 @@
 
 > **Last updated**: 2026-12-26
 
+## Police station, hospital and mall of BIG CITY (2026-12-26, branch `feat/big-city-world`)
+- Three buildings of their own, close to where the squad starts: `bigcity::civic` gives their blocks and `models/civic.rs` their facades. The numbers of the sites used by older scripts did not change.
+- `models/rooms/civic.rs` draws each floor by hand. Police: lobby, reports, evidence, interviews and four cells; detectives, briefing and captain; gym, lockers, armory and dispatch. Hospital: reception, emergency, X-ray, pharmacy and cafeteria; wards; surgery and intensive care; maternity, laboratory, records and chapel. Mall: seven shops, a supermarket, arcade, cinema, salon and food court around a hole with two flights of moving stairs.
+- `Shape::hole` and `Shape::ramp` are the hole of the mall and its stairs. Where a building is open (`Shape::is_open`) all its floors are drawn together, with the people of both.
+- People have a `Role` (clothes) and may walk (`Act::Walk`, back and forth) or lie down (`Act::Lie`). Bullets still do not hurt them.
+- An inside may have more lamps than the lights of a frame: `light_floors` takes the 8 closest.
+- Fixed for every building: with the camera over half the height of a floor (a jump, for instance) its furniture was not drawn (`Site::seen_from`).
+- UHD 620, `iter`, 1280x720, one run, with the GPU busy with something else: CPU to submit a frame in TOASTER, 5.1 ms in an office, 8.2 in the mall, 6.7 in the hospital and 7.0 in the police station; in PHOTOREAL, 6.6 in the office and 10.0 in the mall. Average frame 46 ms in the office and 58 in the mall: do not take them as absolute.
+- The affected tests pass (rooms, insides, city, meshes, traffic, people). The whole suite was not run. Seen in headless captures in both modes, not played by hand.
+- Draft PR #46 (squad, cover and aircraft) is already merged into `main`.
+
 ## BIG CITY of 2 x 2 km (2026-12-26, branch `feat/big-city-world`)
 - 31 x 31 blocks (1984 m a side) instead of 13 x 13. `district()` and `border()` in `models/bigcity.rs` are the whole plan: highways (`HIGHWAY`), beach, forest, farmland and military base (`BASE`) around the old town, which starts at block `OLD` and keeps its place, its buildings and their numbers. The port moved to the new coast.
 - Buildings are not loaded by areas: the whole city takes 7 MB (3.5 MB before) and only its last version is looked at from far away (`Block::resting`). Streets still load as before. There are no loading screens.

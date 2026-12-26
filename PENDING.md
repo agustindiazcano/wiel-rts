@@ -141,7 +141,11 @@
 - [ ] 🟢 **Unstable test**: `any_selected_soldier_can_be_controlled_and_the_group_goes_along` failed 1 of 80 runs. It was not checked whether it already failed before the dropship.
 - [ ] 🔴 **BIG CITY of 2 x 2 km to the author's taste**: try by hand the highway, beach, forest, farmland and base, and driving from end to end.
 - [ ] 🔴 **Doors, lift panel and night life to the author's taste**: try them by hand and listen to the music, which was only checked by tests.
-- [ ] 🟡 **BIG CITY, main buildings**: police station, hospital and a big mall with their own insides, and better insides for the houses. TOWN already has a police station and a hospital to start from (`models/town.rs::plan`).
+- [x] **BIG CITY, public buildings**: police station, hospital and mall with their own insides (`models/civic.rs`, `models/rooms/civic.rs`).
+- [ ] 🔴 **Public buildings of BIG CITY to the author's taste**: walk them by hand, with the moving stairs of the mall (they do not move: they are climbed on foot) and the cells.
+- [ ] 🟡 **Public buildings of BIG CITY, measure with the PC idle**: `sandbox/bench_civic.txt`. The figures in `LASTCONTEXT.md` were taken while something else used the GPU.
+- [ ] 🟡 **BIG CITY, the rest of the buildings**: better insides for the houses and the other main buildings.
+- [ ] 🟢 **Light at the top of the inner walls of BIG CITY**: with the sun up, a thin saw-toothed line of light shows where some walls meet the ceiling.
 - [ ] 🟢 **BIG CITY, around it**: soldiers in the military base, people on the beach, an inside for the barracks and a highway over the streets instead of crossing them.
 - [ ] 🟢 **Thin solids and the dash**: with the longest frame a dash crosses boxes under 1.36 m thick.
 - [ ] 🟢 **Open doors of BIG CITY from the street**: a dark panel shows behind them, because the model of the facade has no hole.
