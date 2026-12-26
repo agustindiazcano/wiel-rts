@@ -419,7 +419,7 @@ fn only_elsewhere() -> impl Iterator<Item = usize> {
     use super::ids::MeshId::*;
     let named = [
         Terrain, TerrainAlien, TerrainCity, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, TerrainLab, TerrainWaterLab, TerrainWall,
-        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, HollowFloor, HollowWalls, HollowCeiling, HollowDig, VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall,
+        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, HollowFloor, HollowWalls, HollowCeiling, HollowDig, VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall, CityBarracks,
     ];
     named.into_iter().map(|m| m as usize).chain(super::ids::MeshId::ALL_COUNT..super::models::foliage::first())
 }

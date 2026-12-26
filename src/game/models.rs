@@ -551,6 +551,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::CityPolice as usize => civic::police(),
         i if i == MeshId::CityHospital as usize => civic::hospital(),
         i if i == MeshId::CityMall as usize => civic::mall(),
+        i if i == MeshId::CityBarracks as usize => civic::barracks(),
         i if i == MeshId::VaultFloor as usize => vault::floor(),
         i if i == MeshId::VaultUpper as usize => vault::upper(),
         i if i == MeshId::VaultLower as usize => vault::lower(),
@@ -598,7 +599,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
-    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, CityPolice, CityHospital, CityMall, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower]) {
+    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, CityPolice, CityHospital, CityMall, CityBarracks, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower]) {
         MeshKind::Thin
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)

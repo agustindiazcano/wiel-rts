@@ -124,6 +124,7 @@ commands (one per line, '#' comments):
   give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage defibrillator adrenaline ration tin water bread apple bananas grenade smoke stun can c4 firebomb gasbomb claymore sentry, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
   traffic N|off | crowd N|off  cars and people of BIG CITY
+  base [on|off]                soldiers of the military base of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
   light on|off [squad] | goggles off|night|thermal|combat | bodycam next|off
   zoom 1|2                     zoom of the sniper rifle
@@ -761,7 +762,7 @@ impl DebugConsole {
             },
             "enter" => match num(1).map(|k| k as usize).or_else(|| game.named_site(parts.get(1)?)) {
                 Some(k) if game.enter_site(k, num(2).unwrap_or(0.0) as usize) => {}
-                _ => println!("[console] usage: enter SITE|police|hospital|mall [FLOOR]   (BIG CITY: see sites)"),
+                _ => println!("[console] usage: enter SITE|police|hospital|mall|barracks|mess|command|armory [FLOOR]   (BIG CITY: see sites)"),
             },
             "storey" => game.show_storey(num(1).map(|k| k as u8)),
             "garrison" => {
@@ -892,6 +893,13 @@ impl DebugConsole {
             "traffic" => {
                 game.traffic.wanted = num(1).map_or(0, |n| n as usize).min(crate::game::traffic::CARS * 2);
                 println!("[console] traffic {}", game.traffic.wanted);
+            }
+            "base" => {
+                if let Some(on) = parts.get(1) {
+                    game.garrison.reset(*on == "on" && game.crowd.on);
+                }
+                let up = game.garrison.list.iter().filter(|t| t.alive()).count();
+                println!("[console] base: {up} soldiers of {}", game.garrison.list.len());
             }
             "crowd" => {
                 game.crowd.wanted = num(1).map_or(0, |n| n as usize).min(crate::game::crowd::PEOPLE * 2);

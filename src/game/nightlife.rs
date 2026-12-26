@@ -32,6 +32,13 @@ fn clothes(role: Role, seed: u32) -> Look {
         Role::Inmate => Look { shirt: c(0.78, 0.26, 0.03), trousers: c(0.74, 0.24, 0.03), coat: false, sleeves: false, cut: if look.cut == Hair::Cap { Hair::Short } else { look.cut }, ..look },
         Role::Doctor => Look { shirt: c(0.80, 0.82, 0.82), trousers: teal, coat: true, sleeves: true, cut: if look.cut == Hair::Cap { Hair::Short } else { look.cut }, ..look },
         Role::Nurse => Look { shirt: teal, trousers: teal, coat: false, sleeves: false, cut: if look.cut == Hair::Cap { Hair::Long } else { look.cut }, ..look },
+        Role::Soldier => {
+            // Some of them without the jacket
+            let green = c(0.115, 0.125, 0.065);
+            let shirt = if seed % 3 == 0 { c(0.30, 0.25, 0.15) } else { green };
+            Look { shirt, trousers: green, coat: false, sleeves: seed % 3 != 0, cut: if seed % 4 == 1 { Hair::Cap } else if look.cut == Hair::Long { Hair::Long } else { Hair::Short }, ..look }
+        }
+        Role::Cook => Look { shirt: c(0.78, 0.78, 0.75), trousers: c(0.10, 0.11, 0.07), coat: false, sleeves: true, cut: Hair::Short, ..look },
         Role::Patient => Look { shirt: gown, trousers: gown, coat: false, sleeves: false, cut: if look.cut == Hair::Cap { Hair::None } else { look.cut }, ..look },
     }
 }

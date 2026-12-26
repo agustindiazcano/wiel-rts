@@ -167,7 +167,11 @@
 - [ ] 🔴 **Houses, flats, offices and shops of BIG CITY to the author's taste**: walk some of them by hand.
 - [ ] 🟢 **Signs of the shops of BIG CITY**: the names on the facades are part of the model and do not match what each shop sells. Lobbies and warehouses keep their simple insides.
 - [ ] 🟢 **Light at the top of the inner walls of BIG CITY**: with the sun up, a thin saw-toothed line of light shows where some walls meet the ceiling.
-- [ ] 🟢 **BIG CITY, around it**: soldiers in the military base, people on the beach, an inside for the barracks and a highway over the streets instead of crossing them.
+- [x] **BIG CITY, military base**: soldiers (`garrison.rs`) and four kinds of barracks with their insides (`models/rooms/barracks.rs`).
+- [ ] 🔴 **Military base of BIG CITY to the author's taste**: walk it by hand, with a car too, and bring creatures to a gate.
+- [ ] 🟡 **Military base of BIG CITY, measure with the PC idle**: FPS with the platoon in sight, in both graphics modes.
+- [ ] 🟢 **Soldiers of the base**: nobody climbs the towers, they do not take cover, do not talk to the player, and do not mind when the player shoots.
+- [ ] 🟢 **BIG CITY, around it**: people on the beach and a highway over the streets instead of crossing them.
 - [ ] 🟢 **Thin solids and the dash**: with the longest frame a dash crosses boxes under 1.36 m thick.
 - [ ] 🟢 **Open doors of BIG CITY from the street**: a dark panel shows behind them, because the model of the facade has no hole.
 - [ ] 🔴 **Buildings of BIG CITY to the author's taste**: try by hand the lifts, third-person camera in the halls and the time that soldiers take to climb.

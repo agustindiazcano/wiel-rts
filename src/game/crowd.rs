@@ -128,11 +128,13 @@ pub struct Crowd {
     fresh: bool,
     /// Last scare, and how far it is heard: for whoever is in a building.
     pub noise: Option<(Vec2, f32)>,
+    /// The one that is heard farthest since the garrison listened.
+    pub heard: Option<(Vec2, f32)>,
 }
 
 impl Default for Crowd {
     fn default() -> Self {
-        Self { list: Vec::with_capacity(PEOPLE * 2 + 8), rng: StdRng::seed_from_u64(0xC20D), on: false, wanted: PEOPLE, fresh: true, noise: None }
+        Self { list: Vec::with_capacity(PEOPLE * 2 + 8), rng: StdRng::seed_from_u64(0xC20D), on: false, wanted: PEOPLE, fresh: true, noise: None, heard: None }
     }
 }
 
@@ -187,6 +189,7 @@ impl Crowd {
     /// Everybody within `reach` of `at` runs away from it.
     pub fn alarm(&mut self, at: Vec2, reach: f32) {
         self.noise = Some((at, reach));
+        self.heard = self.heard.filter(|h| h.1 > reach).or(self.noise);
         for c in &mut self.list {
             if c.alive() && c.pos.distance_squared(at) < reach * reach {
                 if c.scared <= 0.0 && !c.waits && c.light.is_none() && (c.target() - c.pos).dot(at - c.pos) > 0.0 {
