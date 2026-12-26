@@ -325,8 +325,6 @@ pub struct Game {
     control_groups: [u32; 5],
     /// Seconds since last control-group tap and which group was tapped (for double-tap centering).
     group_tap: (f32, usize),
-    /// The G of this frame called soldiers back.
-    recalled: bool,
 }
 
 /// Pixels the mouse may travel and still count as a click (vs. a drag).
@@ -476,7 +474,6 @@ impl Game {
             order_marker_hostile: false,
             control_groups: [0; 5],
             group_tap: (f32::MAX, 0),
-            recalled: false,
         }
     }
 
@@ -3031,7 +3028,7 @@ impl Game {
         }
     }
 
-    /// Blows and hand grenades of the player. With soldiers selected F and G are orders to them.
+    /// Blows and hand grenades of the player. With soldiers selected F is an order to them.
     fn update_close_combat(&mut self, aim: Option<Vec3>) {
         let at = self.player.position;
         if self.vehicles.driving.is_some() || self.cabin.is_some() || self.player.hands_full() {
@@ -3054,7 +3051,7 @@ impl Game {
                 self.camera.add_shake(0.12, 0.10);
             }
         }
-        if !self.input.is_key_just_pressed(KeyCode::KeyG) || squad || self.recalled || self.camera.is_command() {
+        if !self.input.is_key_just_pressed(KeyCode::KeyG) || self.camera.is_command() {
             return;
         }
         if self.input.is_key_down(KeyCode::ControlLeft) || self.input.is_key_down(KeyCode::ControlRight) {
@@ -3423,7 +3420,7 @@ impl Game {
     /// - V: command view. LMB selects without CTRL, the player included; H holds the position
     /// - CTRL + LMB click / drag: select soldier / box-select (SHIFT adds)
     /// - RMB click (F in first person): move selected soldiers there (RMB drag still orbits the camera)
-    /// - F1: select whole squad, F2: deselect, G: selected regroup on the player
+    /// - F1: select whole squad, F2: deselect, F3: the selected ones, or everybody, regroup on the player
     /// Returns `true` when the left mouse button is being used for selection.
     fn update_rts(&mut self, dt: f32) -> bool {
         self.order_marker_timer = (self.order_marker_timer - dt).max(0.0);
@@ -3444,11 +3441,11 @@ impl Game {
             self.vehicles.select(None, false);
             self.player_selected = false;
         }
-        self.recalled = false;
-        if self.input.is_key_just_pressed(KeyCode::KeyG) {
-            self.recalled = self.allies.selected_count() > 0;
+        if self.input.is_key_just_pressed(KeyCode::F3) {
+            if self.allies.selected_count() == 0 {
+                self.allies.select_all();
+            }
             self.allies.command_follow_selected();
-            // Nobody is left selected, so that the next G is a grenade.
             self.allies.deselect_all();
         }
         self.choose_storey();
@@ -3973,7 +3970,7 @@ impl Game {
             draw_text_centered(
                 renderer,
                 if self.vehicles.list.is_empty() {
-                    "DRAG SELECT   RMB MOVE   RMB TWICE RUN   M VIEW   ENTER CONTROL   F TRACK   H HOLD   G REGROUP   V EXIT"
+                    "DRAG SELECT   RMB MOVE   RMB TWICE RUN   M VIEW   ENTER CONTROL   F TRACK   H HOLD   F3 REGROUP   V EXIT"
                 } else {
                     "CLICK SELECT   RMB SEND/BOARD   ENTER CONTROL   F TRACK   Z LOAD/UNLOAD   H HOLD   V EXIT"
                 },
@@ -3986,7 +3983,7 @@ impl Game {
         } else if self.allies.count() > 0 && self.vehicles.driving.is_none() && self.cabin.is_none() && !self.works.active {
             draw_text_centered(
                 renderer,
-                "CTRL+DRAG SELECT   ENTER CONTROL   RMB MOVE   F1 ALL   F2 NONE   G REGROUP",
+                "CTRL+DRAG SELECT   ENTER CONTROL   RMB MOVE   F1 ALL   F2 NONE   F3 REGROUP",
                 0.5,
                 0.928,
                 0.0062,

@@ -617,16 +617,28 @@ fn a_low_wall_halfway_stops_the_bullets_of_the_enemy_too() {
 }
 
 #[test]
-fn calling_the_squad_back_frees_g_for_grenades() {
+fn calling_the_squad_back_and_throwing_have_their_own_keys() {
     let mut game = camp(3);
     let had = game.player.inventory.grenades();
+    let post = |game: &mut Game| (0..3).for_each(|i| {
+        let at = game.allies.allies[i].pos;
+        game.allies.allies[i].order(at, at);
+    });
+    // Nobody selected: everybody comes back.
+    post(&mut game);
+    tap(&mut game, KeyCode::F3);
+    assert!(game.allies.selected_count() == 0 && game.allies.allies.iter().all(|a| a.order_pos.is_none()));
+    // Only the selected one
+    post(&mut game);
+    game.allies.allies[1].selected = true;
+    tap(&mut game, KeyCode::F3);
+    assert_eq!([0, 1, 2].map(|i| game.allies.allies[i].order_pos.is_some()), [true, false, true]);
+    assert_eq!(game.player.inventory.grenades(), had, "the order threw a grenade");
+    // With the squad selected, G throws and calls nobody back.
     tap(&mut game, KeyCode::F1);
     tap(&mut game, KeyCode::KeyG);
-    assert_eq!(game.allies.selected_count(), 0);
-    assert!(game.allies.allies.iter().all(|a| a.order_pos.is_none()));
-    assert_eq!(game.player.inventory.grenades(), had, "the order threw a grenade");
-    tap(&mut game, KeyCode::KeyG);
     assert_eq!(game.player.inventory.grenades(), had - 1);
+    assert!(game.allies.selected_count() == 3 && game.allies.allies[0].order_pos.is_some());
 }
 
 #[test]
