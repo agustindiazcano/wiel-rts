@@ -8,7 +8,7 @@ gfx medium
 gfx set fps 0
 frames 10
 freeze on
-cam pose 8 3 -6 32 0 22
+cam pose -54 8 -40 -28 9 -60
 frames 15
 gfx set leaves 0
 frames 10
