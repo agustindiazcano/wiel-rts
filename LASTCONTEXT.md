@@ -586,3 +586,6 @@
 
 ## Immediate Next Step
 - The author watches the FORTRESS ISLAND cinematic with sound and tries the battle; also the big maps and LV-2. Adjust whatever they say (see `PENDING.md`).
+
+## Optional interior floor witness (art branch)
+The CC0 oak and parquet WTX1 alternatives plus deterministic builder/composer were rendered independently at engine v0.1.9 in three controlled neutral views. Both preserve all nonwood pack entries and geometry. Default HD pack and game behavior unchanged; hardware and interior integration review still pending. See assets/textures/variants/README.md.

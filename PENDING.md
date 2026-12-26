@@ -244,3 +244,6 @@
 - [ ] **Audio follow-up**. Check live levels and frame times on the UHD 620. Connect the two crash cues when aircraft destruction events exist. Replace the pitch-shifted wood effects with dedicated recordings.
 - [ ] ⚪ **Explosions**: the `Sfx::Boom` sound already exists (the dropship landing uses it) and drums of fuel explode.
 - [ ] ⚪ **Final name of the game**: Wiel RTS is a code name.
+
+- [x] Optional photographed oak/parquet interior floor variants: same WTX1 budget, isolated native renderer proof; no defaults changed. See assets/textures/variants/README.md.
+- [ ] Review optional floor variants under representative indoor lighting on real hardware before selecting any default.
