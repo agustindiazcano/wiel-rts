@@ -30,7 +30,7 @@ The path is the folder where the engine is cloned; on the author's PC it is `../
 2. **When closing a milestone or session**: update both.
 
 ## Context
-**Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has twenty-three maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
+**Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has twenty-four maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
 
 `TOASTER` and `PHOTOREAL` are the engine's two graphics modes: the fast one and the detailed one. The presets from `LOW` to `MAXIMUM` are PHOTOREAL with the advanced renderer (`Quality` in the engine, [docs/GRAPHICS.md](docs/GRAPHICS.md)); without it, both modes must keep looking the same.
 
@@ -87,6 +87,8 @@ src/game/
 ├── entry.rs             # The squad lines up at a door, breaches and clears the room by sectors
 ├── siege.rs             # HOSPITAL SIEGE: convoy cinematic, police line, gunmen and mission (world/siege.rs: the map; `mercy` in models/town.rs: the hospital)
 ├── hollow.rs            # HOLLOW STATION: stages of the mission, creatures out of the holes, lamps and HUD (world/hollow.rs: plan of rooms and doors; models/hollow.rs: walls, ceilings, dig and doors)
+├── vault.rs             # THE VAULT: stages of the mission, growths over the valves, steam, queen and HUD (vault/scenes.rs: its cinematics; world/vault.rs: plan of rooms and gates; models/vault.rs: tubes, halls, chasms and gates)
+├── exosuit.rs           # The breacher exosuit: controls, weapons, hull, cockpit and HUD (models/exosuit.rs)
 ├── shoulder.rs          # View over the shoulder, one of the three of `C`
 ├── pointing.rs          # `J`: orders to the squad at the crosshair, in first and third person (what takes a while is a `WorkOrder` of engineer.rs, kept in `Ally::work`)
 ├── gear.rs              # Flashlights, goggles and bodycam
@@ -121,7 +123,10 @@ src/game/
 ├── stalker.rs           # The creature that hunts by its senses and its director (docs/ENEMIES.md)
 ├── infection.rs         # Bites that infect, fever, treatment and the dead that get up
 ├── allies.rs            # AI allied squad + RTS selection and orders
-├── weapons.rs / shop.rs / menu.rs
+├── weapons.rs / shop.rs
+├── menu.rs             # Main menu (`Game::open_front`), pause menu, their pages and the dialogs that ask before losing something
+├── mapcard.rs          # Card of each map: kind, what it is about and its drawing
+├── ui.rs               # Style of the whole interface: palette, text, panels, rows, buttons, bars, keys, notices, alerts, cinematic bands and dialogs
 ├── soldier.rs           # Shared marine pose (arm IK, feet on the ground) + FPS arms
 ├── sound.rs / sound/bank.rs # Game events -> sounds; synthesis of effects and ambiences
 ├── player.rs            # WASD movement, aiming, firing, dash
@@ -138,7 +143,7 @@ bench/realmap/           # Compares the game with Three.js on the same frame
 The executable accepts commands between frames. Run it from the root of the repo: the `sandbox/...` paths are relative to it. Every answer goes to stdout with the prefix `[console]`.
 - `wiel_rts.exe --script sandbox/gfx_tour.txt` runs a script (one command per line, `#` comments).
 - `--console` reads commands live from stdin; `--exit-after-script` closes at the end; `--novsync` uncaps FPS for measuring.
-- Key commands: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|chimera|proving|siege|hollow|dday`, `gfx toaster|photoreal|low|medium|high|ultra|maximum`, `gfx set NAME VALUE`, `gfx info`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
+- Key commands: `map earth|lv426|city|blackstorm|lv2|carrier|jungle|antarctica|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|hiveworld|chimera|proving|siege|hollow|vault|dday`, `gfx toaster|photoreal|low|medium|high|ultra|maximum`, `gfx set NAME VALUE`, `gfx info`, `tod day|sunset|night`, `cam pose EX EY EZ TX TY TZ`,
   `cam fps|tactical|free`, `wait S`, `frames N`, `screenshot path.png` (read directly from the GPU),
   `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-26` (14 to 26: the 1944 ones), `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lists everything.
 - Graphics (`docs/GRAPHICS.md`): `menu graphics` opens the page, `sandbox/graphics_shots.py` writes a script with the same places in several presets and `sandbox/bench_graphics.txt` measures them. A new setting is a row of `SETTINGS`, with every preset among its values.
@@ -153,7 +158,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - `plants simple|detailed` swaps the trees and palms of PHOTOREAL (`models/foliage.rs`) for those of TOASTER (`models/jungle.rs`) until the map changes. `sandbox/bench_foliage.txt` measures them in turns and `sandbox/bench_art_shaders.txt` measures the leaves and the sky of the engine.
 - `cargo build --profile iter` builds in ~15 s for iterating; final figures come from `--release`.
 - `sandbox/lv2_tour.txt` tours LV-2. `aim N head|torso|legs`, `sights on|off`, `fire`, `key`, `mouse X Y [left|right]`, `cam command`, `allies N [rifle|smg|gunner|medic]`, `wound N` and `drone gun|missile` test combat and squad.
-- Without arguments the game opens on LV-2; `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (the same city without traffic or people), `town`, `dday`, `desert` or `terraformation` choose another map. With `--script` or any other argument it starts on EARTH.
+- Without arguments the game opens on the main menu; `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (the same city without traffic or people), `town`, `dday`, `desert` or `terraformation` choose another map. With `--script` or any other argument it starts on EARTH.
 - `sandbox/city_tour.txt`, `blackstorm_tour.txt`, `carrier_tour.txt`, `jungle_tour.txt` and `antarctica_tour.txt` tour those maps; `sandbox/bench_big_maps.txt` measures the four big maps.
 - `sandbox/wallstreet_tour.txt` tours WALL STREET and `sandbox/bench_wallstreet.txt` measures it against NEON SQUARE. The measurements of streets and buildings come from `models/downtown.rs`; burning cars and smoke, from `World::fires`.
 - BIG CITY (`map bigcity`): `cross X Z` makes the player run along the streets to a point (on any map on foot), `city` reports blocks, memory and loading delay, and `city detail 0-2|auto` forces a version of the buildings. `sandbox/bigcity_tour.txt` captures it and `sandbox/bench_bigcity.txt` crosses it from end to end and compares it with WALL STREET (about 4 minutes; use `--maps` with an empty folder). `bench` reports the frames that load blocks separately.
@@ -169,6 +174,8 @@ The executable accepts commands between frames. Run it from the root of the repo
 - BIG CITY traffic and pedestrians: `traffic N|off`, `crowd N|off`, `cam person N` and `cam car bus|school|truck|police|ambulance|fire`. `sandbox/fleet_tour.txt`, `sandbox/traffic_tour.txt` and `sandbox/people_tour.txt` capture them; `sandbox/climb_tour.txt` captures climbing.
 - HOSPITAL SIEGE (`map siege`): `siege` reports the gunmen left, `seek S` jumps within the cinematic. `stack [DOOR]`, `breach` and `entry` drive an entry on any map with doors. `sandbox/siege_tour.txt` and `entry_tour.txt` capture them; `lean_tour.txt` captures leaning (`tilt AMOUNT|off`).
 - HOLLOW STATION (`map hollow`): `hollow stage 0-4|doors|count S|info` goes to a stage of the mission, opens every door, sets the countdown and reports. The walls, the ceilings, the colliders and the doors come from `ROOMS` and `WAYS` in `world/hollow.rs`; its test says whether everything can be reached. `sandbox/hollow_tour.txt` captures it and `sandbox/bench_hollow.txt` measures it.
+- THE VAULT (`map vault`): `vault stage 0-10|scene S|count S|hull N|info` goes to a stage of the mission, moves within a scene, sets the countdown or the hull and reports. Everything of the map comes from `ROOMS` and `WAYS` in `world/vault.rs`. `sandbox/vault_tour.txt` captures it and `sandbox/bench_vault.txt` measures it.
+- The exosuit takes the whole input: `Game::step` runs `work_suit` and gives the rest of the game an `InputState` with only the view and `Esc`. While `Player::hull` is over 0 it takes the damage; `Player::tall` raises the eyes, and who is that tall is not pounced on (`Prey::heavy`).
 - Orders at the crosshair: `point on|off|next|click|info` and `look YAW PITCH`. `sandbox/pointing_tour.txt` captures them. A new job is a `WorkOrder`: its place in `Game::place_for`, what it does in `Game::work_squad`, and it is given with `Game::send_worker`. `Ally::order` cancels it.
 - Closed places (`ZombieManager::closed`, only HOLLOW STATION): every `Prey` is `stealth`, so hostiles only know what they sense, and the squad only what `ZombieManager::known` says. `zombie/lurk.rs` has the ducts, the ceilings and the stalking; its rooms and holes come from `world/hollow.rs`. `hollow info` counts what the aliens do, `hollow wall|ceiling [METERS]` poses one and `sandbox/lurk_tour.txt` captures them. `World::in_sight` forgives 0.6 m before the target on the other maps and almost nothing here.
 - The view over the shoulder is `cam shoulder`. For the engine that view is first person (`Camera::is_fps`): ask `Game::through_eyes` or `Player::behind` when it matters whether the body is in sight. Ceilings that stop bullets but nobody's way go in `World::overhead`.
@@ -201,6 +208,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - A setting of those maps is a `Set` (a list) or a `Dial` (a slider): both are named in the file, and the names of older files keep working (`dials::from_old`). The font of the HUD only has A-Z, 0-9 and `: - ( ) / . % < > + ! &`.
 - Those maps are saved whole in `maps/custom1.txt` to `custom8.txt`. `terrain_height` reads their relief from a global grid: after changing `Land` by hand, call `publish_all`. The engine only replaces the whole list of meshes, so while editing the large meshes of other maps leave it (`workshop.rs::only_elsewhere`): never draw those on a made map.
 - Saved changes point to objects by index. If a generator adds, removes or reorders objects, the game ignores the saved `move`, `delete` and `copy` entries of that map and says so.
+- Interface: draw it with `ui.rs` (rounded panels, icons, text by its height), never with loose colors: they are LINEAR, and `ui::hex` converts the usual ones. Letters have different widths: measure with `ui::width` or `font::measure_width`, cut with `font::fit`. `menu main|open|graphics|close` opens the menus and `sandbox/ui_tour.txt` captures every screen.
 - Player controls: [CONTROLS.md](CONTROLS.md). If a key changes, update it there.
 - Vehicles are drawn with `chassis::draw`, never with `submit`: near the camera in PHOTOREAL it uses the body and the wheels that `chassis::of` gives. If a vehicle changes its size, change both models. The links of a track are a `Belt`. `sandbox/vehicles_tour.txt` captures them (with `--maps` and an empty folder).
 - Vehicles in command mode (`V`): click selects, right click sends (or makes the soldiers board if it points at a vehicle), `Z` loads or unloads, `H` stops.

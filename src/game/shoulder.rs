@@ -36,7 +36,7 @@ impl Game {
             || self.world.in_hive(p) && !voyage::in_space(at)
             || self.world.built.inside.is_some()
             || voyage::on_deck(at)
-            || self.world.map_id == MapId::Hollow
+            || matches!(self.world.map_id, MapId::Hollow | MapId::Vault)
     }
 
     /// The view belongs to somebody on foot, not to a vehicle, a cinematic or the editor.
@@ -65,6 +65,12 @@ impl Game {
             self.camera.toggle_mode(self.player.eye_world_pos(), self.player.yaw);
         }
         (self.shoulder.on, self.shoulder.again) = (true, false);
+    }
+
+    /// Through the eyes, whatever the view was.
+    pub(super) fn shoulder_off(&mut self) {
+        self.over_shoulder();
+        self.shoulder.on = false;
     }
 
     /// Whoever leaves the command view goes back over the shoulder, if they came from there.

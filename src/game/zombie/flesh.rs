@@ -62,7 +62,7 @@ impl Flesh {
 impl ZombieKind {
     /// Goes on without legs. The rest fly, float or have too many of them.
     pub fn crawls(self) -> bool {
-        !matches!(self, Self::Worm | Self::Sac | Self::Heart | Self::Harpy | Self::Lurker | Self::Sentinel | Self::Squid | Self::Walker)
+        !matches!(self, Self::Worm | Self::Queen | Self::Sac | Self::Heart | Self::Harpy | Self::Lurker | Self::Sentinel | Self::Squid | Self::Walker)
     }
 
     /// Lies face down when it crawls, instead of only lowering the body.

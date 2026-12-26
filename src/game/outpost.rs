@@ -391,7 +391,7 @@ impl Game {
             let _ = write!(text, "WAVE {}: {} LEFT", self.zombies.wave, self.zombies.remaining_in_wave());
             [1.0, 0.52, 0.40, 0.95]
         };
-        renderer.submit_hud_rect(0.29, 0.066, 0.42, 0.030, [0.03, 0.05, 0.07, 0.55]);
+        crate::game::ui::plate(renderer, [0.29, 0.066, 0.42, 0.030], 0.9);
         draw_text_centered(renderer, text.as_str(), 0.5, 0.073, 0.0070, 0.018, color);
         if self.world.map_id == MapId::Terraformation && self.world.in_hive(self.player.position) && !self.nests.cleansed {
             let mut text = StackText::<48>::new();

@@ -114,7 +114,7 @@ Not needed for Phases 1–2, documented for later evaluation:
 
 ### User-Facing Behavior
 - **Default (`OFF` / `PROCEDURAL`)**: The game boots with the current procedural textures — **identical visuals, identical RAM/VRAM, identical FPS, and zero loading overhead**.
-- **Pause Menu (`Esc`)**: New row right under `GRAPHICS: TOASTER / PHOTOREAL`:
+- **Settings (`Esc` → `SETTINGS`)**: row right under `GRAPHICS: TOASTER / PHOTOREAL`:
   - `TEXTURES: DEFAULT (PROCEDURAL)` ↔ `TEXTURES: HD PACK`
   - Switching works **live** without restarting the map or losing game state.
 - **Sandbox Console & CLI**:

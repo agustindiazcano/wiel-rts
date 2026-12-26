@@ -8,7 +8,6 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use winit::keyboard::KeyCode;
 
-use wiel_engine::font::{draw_text_centered, measure_width};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 
@@ -240,7 +239,7 @@ impl Game {
     /// Weapons, supplies and fuel around the start of the map, always in the same places.
     fn scatter(&mut self) {
         let map = self.world.map_id;
-        if self.lab.active || matches!(map, MapId::Carrier | MapId::Hollow) {
+        if self.lab.active || matches!(map, MapId::Carrier | MapId::Hollow | MapId::Vault) {
             return;
         }
         let mut rng = StdRng::seed_from_u64(0x1007 + map as u64);
@@ -635,9 +634,7 @@ impl Game {
     /// What H would do, and the last message.
     pub(super) fn render_loot_hud(&self, renderer: &mut Renderer) {
         let mut line = |text: &str, y: f32, color: [f32; 4]| {
-            let w = measure_width(text, 0.0072) + 0.03;
-            renderer.submit_hud_rect(0.5 - w * 0.5, y, w, 0.034, [0.03, 0.05, 0.05, 0.62]);
-            draw_text_centered(renderer, text, 0.5, y + 0.0085, 0.0072, 0.018, color);
+            crate::game::ui::notice(renderer, text, y, 0.0175, color);
         };
         if self.loot.note_left > 0.0 {
             line(&self.loot.note, 0.735, [0.98, 0.84, 0.36, 0.96]);

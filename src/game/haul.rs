@@ -8,7 +8,7 @@ use std::fmt::Write;
 use glam::{Vec2, Vec3};
 use winit::keyboard::KeyCode;
 
-use wiel_engine::font::{draw_text_centered, measure_width, StackText};
+use wiel_engine::font::StackText;
 use wiel_engine::renderer::Renderer;
 
 use crate::game::allies::rescue::{self, Carrier};
@@ -90,12 +90,12 @@ fn body_factor(mass: f32, slung: bool) -> f32 {
 impl Game {
     /// Whether the hands of the player are free to take things.
     fn can_haul(&self) -> bool {
-        self.player.alive && self.player.aboard.is_none() && self.cabin.is_none() && self.player_climb.is_none() && !self.player.climbing() && !self.lab.active && self.gear.camera.is_none()
+        self.player.alive && !self.suit.on && self.player.aboard.is_none() && self.cabin.is_none() && self.player_climb.is_none() && !self.player.climbing() && !self.lab.active && self.gear.camera.is_none()
     }
 
     fn haul_key(&self) -> bool {
         // The panels of HOLLOW STATION use that key too.
-        if self.hollow.near {
+        if self.hollow.near || self.vault.near {
             return false;
         }
         // With the sights up, or against a wall, E leans.
@@ -419,9 +419,7 @@ impl Game {
 
     pub(super) fn render_haul_hud(&self, renderer: &mut Renderer) {
         let mut line = |text: &str, y: f32, color: [f32; 4]| {
-            let w = measure_width(text, 0.0072) + 0.03;
-            renderer.submit_hud_rect(0.5 - w * 0.5, y, w, 0.034, [0.03, 0.05, 0.05, 0.62]);
-            draw_text_centered(renderer, text, 0.5, y + 0.0085, 0.0072, 0.018, color);
+            crate::game::ui::notice(renderer, text, y, 0.0175, color);
         };
         if self.haul.note_left > 0.0 {
             line(self.haul.note, 0.655, [0.98, 0.66, 0.36, 0.96]);

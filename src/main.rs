@@ -80,10 +80,11 @@ impl ApplicationHandler for App {
                 game.menu.graphics.load(file);
             }
         }
-        // `lv426`, `city`... start on that map. A game without arguments opens with LV-2.
-        let playing = std::env::args().len() == 1;
-        if let Some(map) = map_from_args().or(playing.then_some(crate::game::ids::MapId::Refinery)) {
+        // `lv426`, `city`... start on that map. A game without arguments opens with the main menu.
+        if let Some(map) = map_from_args() {
             game.switch_map(map);
+        } else if std::env::args().len() == 1 {
+            game.open_front();
         }
         game.start_sound();
 
@@ -369,6 +370,7 @@ fn map_from_args() -> Option<crate::game::ids::MapId> {
         "town" => Some(MapId::Town),
         "siege" | "hospital" => Some(MapId::Siege),
         "hollow" => Some(MapId::Hollow),
+        "vault" => Some(MapId::Vault),
         "desert" | "redmesa" => Some(MapId::Desert),
         "terraformation" => Some(MapId::Terraformation),
         "chimera" => Some(MapId::Chimera),

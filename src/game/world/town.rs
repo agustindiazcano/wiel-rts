@@ -491,7 +491,7 @@ impl World {
     /// Meters before somebody where what is in between no longer hides them: they lean on it. Between
     /// thin walls it is almost nothing, or whoever leans on the other side would be in sight.
     fn slack(&self) -> f32 {
-        if self.map_id == super::MapId::Hollow { 0.12 } else { 0.6 }
+        if matches!(self.map_id, super::MapId::Hollow | super::MapId::Vault) { 0.12 } else { 0.6 }
     }
 
     /// Height of the feet of somebody at `p` who had them at `feet`: up a step or a flight at once,

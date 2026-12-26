@@ -1,6 +1,6 @@
 # Enemies: regulated senses, the stalker and the infection
 
-Continues [TACTICS.md](TACTICS.md), which has the table of senses and the rules of stealth. Everything here is in `Esc` → `ENEMIES` and in the console.
+Continues [TACTICS.md](TACTICS.md), which has the table of senses and the rules of stealth. Everything here is in `Esc` → `SETTINGS` → `ENEMIES` and in the console.
 
 ## What was wrong with the vision
 Review of the perception that came with stealth, and what changed:

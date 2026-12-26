@@ -1,13 +1,15 @@
 # Controls
 
-`Esc` opens the menu at any time. The bar at the bottom of the screen reminds you of the main keys.
+The game opens on the main menu: `PLAY` (every map), `MY MAPS`, `LABS`, `SETTINGS` and `EXIT GAME`. During a battle, `Esc` opens the pause menu, which also has `RESTART BATTLE`, `MAP EDITOR` and `MAIN MENU`. The bar at the bottom of the screen reminds you of the main keys.
 
-In [CPU Assist builds](docs/CPU_ASSIST.md), use `Esc` → `CPU ASSIST` and the left or right
+In the menus: `W` / `S`, arrows, wheel or mouse to choose, `A` / `D` or left and right to change a value, `Enter` or click to confirm, `Esc` to go back. What would lose a battle or the changes of a map asks first.
+
+In [CPU Assist builds](docs/CPU_ASSIST.md), use `Esc` → `SETTINGS` → `CPU ASSIST` and the left or right
 arrow to choose OFF (default), AUTO or ON. This applies to every map and both labs
 in either graphics mode. AUTO periodically compares frame times with and without CPU culling.
 
 ## Audio
-In the main pause menu, press `M` to toggle the music. Select `SOUND` and use the left and right arrows to change master volume, or press `Enter` to mute or restore all sound.
+In the menu, press `M` to toggle the music. In `SETTINGS`, select `SOUND` and use the left and right arrows to change master volume, or press `Enter` to mute or restore all sound.
 
 ## On foot
 | Action | Control |
@@ -74,7 +76,7 @@ Medics carry a defibrillator (not in 1944) and 3 doses of adrenaline, which they
 
 Unseen, the squad crouches and holds its fire until somebody is found. The ground shows the cone of view of each enemy: pale, orange if it suspects and red if it has seen you. Darkness, crouching and moving slowly help; the flashlight, running and shooting give you away. Leaving stealth reveals you. A hit on somebody who suspects nothing does double damage, and triple up close. These keys do nothing in the labs, where `U` belongs to the experiments.
 
-`Esc` → `ENEMIES` regulates what they see and hear, and turns on or off the stalker (a creature that hunts you by its senses, off at first) and the infection by bites (on at first). Left and right change a value. See [docs/ENEMIES.md](docs/ENEMIES.md).
+`Esc` → `SETTINGS` → `ENEMIES` regulates what they see and hear, and turns on or off the stalker (a creature that hunts you by its senses, off at first) and the infection by bites (on at first). Left and right change a value. See [docs/ENEMIES.md](docs/ENEMIES.md).
 
 If an infected bites you, use a medkit from the inventory (`I`) or stay close to a medic: early it cures, late it only buys time.
 
@@ -268,6 +270,24 @@ Nobody sees through the walls here: creatures only know what they see and hear, 
 
 Start the generator, lift the quarantine from the control room, take the core from the dig and reach the lift before the station burns. Each marine who gets to the lift with you is worth 250 gold.
 
+## THE VAULT
+| Action (in the breacher exosuit) | Key |
+|---|---|
+| Walk | `W` `A` `S` `D` |
+| Cannon | Left mouse button |
+| Flamethrower | Right mouse button |
+| Rocket | `G`, `F` or middle mouse button |
+| Weld the hull, while there is gas | Hold `R` |
+| Work a panel | Hold `E` |
+| Get out, and back in when you are next to it | `X` |
+| Shop | `B` / `Tab` |
+
+Whatever else you press does nothing until you are out of it. A suit that you leave stays where it is, with its hull and its ammunition; take it to the lift, or it is left behind. The hull takes every blow; without hull the suit breaks and you go on with a rifle.
+
+Take the lift down, burn or shoot what grows over the three valves so that the steam opens the gate, and go through. You do not keep the suit for the whole mission: on foot the usual controls are back.
+
+Four marines come with you for the whole mission, and you start with 600 gold to spend in the shop. Find the smart gun, kill the queen and cross the bridge between two jets of steam to reach the dropship within 80 s. If you die on foot you start again from the cave. Leaving is worth 3000 gold, and 250 more for each marine on their feet.
+
 ## Buildings (TOWN)
 | Action | Control |
 |---|---|
@@ -380,7 +400,7 @@ In first person, C4 sticks to the wall you look at. A claymore goes off by itsel
 | Open or close the menu | `Esc` |
 | Move around the menu or the shop | `W` `A` `S` `D`, arrows or mouse |
 | Choose a map | `Esc` → `SELECT MAP`: a list with all the maps. Wheel, the bar on the right or arrows to scroll it; `Esc` goes back to the menu |
-| Graphics settings | `Esc` → `GRAPHICS`: left and right change a value, hold `C` to compare with the classic PHOTOREAL. See [docs/GRAPHICS.md](docs/GRAPHICS.md) |
+| Graphics settings | `Esc` → `SETTINGS` → `GRAPHICS`, `Enter`: left and right change a value, hold `C` to compare with the classic PHOTOREAL. See [docs/GRAPHICS.md](docs/GRAPHICS.md) |
 | Accept or buy | `Enter`, `Space` or click |
 | Skip a cinematic | `Space` or `Enter` |
 

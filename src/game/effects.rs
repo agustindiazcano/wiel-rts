@@ -5,6 +5,7 @@ use rand::Rng;
 
 use wiel_engine::camera::TacticalCamera;
 use wiel_engine::font::{draw_text, draw_text_centered, StackText};
+use wiel_engine::hud::Icon;
 use crate::game::models::{terrain_ceiling, terrain_height};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
@@ -12,6 +13,7 @@ use crate::game::ids::{MapId, MeshId};
 use crate::game::items::ItemKind;
 use crate::game::allies::{AllyManager, Vital};
 use crate::game::player::Player;
+use crate::game::ui;
 use crate::game::zombie::ZombieManager;
 
 
@@ -543,6 +545,115 @@ impl Effects {
     }
 
     #[allow(clippy::too_many_arguments)]
+    /// Health, breath, weapon and belongings.
+    fn status_card(&self, r: &mut Renderer, player: &Player, squad: u32, hp: f32, brief: bool) {
+        let aspect = r.hud_aspect();
+        let (x, w) = (0.012, 0.205);
+        let (left, inner) = (x + 0.011, w - 0.022);
+        let loadout = &player.inventory.loadout;
+        let armor = loadout.armor.map_or(0.0, |_| 0.022);
+        let tool = loadout.active_tool.map_or(0.0, |_| 0.022);
+        let mut y = 0.016;
+        ui::plate(r, [x, y, w, if brief { 0.050 + armor } else { 0.180 + armor + tool }], 1.0);
+        y += 0.012;
+
+        let mut text = StackText::<64>::new();
+        let long = inner - 0.052;
+        let hurt = if hp > 0.55 { ui::GREEN } else if hp > 0.25 { ui::AMBER } else { ui::RED };
+        let icon = |r: &mut Renderer, icon, y: f32, color| r.submit_hud_icon(icon, [left, y - 0.001, 0.018 / aspect, 0.018], color);
+        icon(r, Icon::Heart, y, hurt);
+        ui::bar(r, [left + 0.017, y + 0.003, long, 0.011], hp, hurt);
+        let _ = write!(text, "{:.0}", player.hp.max(0.0).ceil());
+        ui::right(r, text.as_str(), left + inner, y - 0.001, 0.0190, ui::INK);
+        y += 0.022;
+        if let Some((_, left_of_it)) = loadout.armor {
+            icon(r, Icon::Shield, y, ui::CYAN);
+            ui::bar(r, [left + 0.017, y + 0.004, long, 0.008], loadout.armor_ratio(), ui::CYAN);
+            text.clear();
+            let _ = write!(text, "{left_of_it:.0}");
+            ui::right(r, text.as_str(), left + inner, y, 0.0165, ui::CYAN);
+            y += armor;
+        }
+        // Red until there is enough breath to sprint again
+        let breath = (player.breath.left / player.max_stamina).clamp(0.0, 1.0);
+        ui::bar(r, [left + 0.017, y, long * 0.76, 0.005], breath, if player.breath.spent { ui::RED } else { ui::INK });
+        let dash = 1.0 - (player.dash_cooldown / Player::DASH_COOLDOWN).clamp(0.0, 1.0);
+        ui::bar(r, [left + 0.017 + long * 0.79, y, long * 0.21, 0.005], dash, if dash > 0.999 { ui::AMBER } else { ui::FAINT });
+        if brief {
+            return;
+        }
+
+        // Weapon and what is left in it
+        y += 0.021;
+        let few = player.ammo <= (player.max_ammo / 5).max(3).min(player.max_ammo);
+        text.clear();
+        let _ = write!(text, "{}", player.ammo);
+        let big = ui::width(r, text.as_str(), 0.034);
+        text.clear();
+        let _ = write!(text, "/{}", player.max_ammo);
+        let small = ui::width(r, text.as_str(), 0.0170);
+        ui::right(r, text.as_str(), left + inner, y + 0.0145, 0.0170, ui::DIM);
+        text.clear();
+        let _ = write!(text, "{}", player.ammo);
+        ui::text(r, text.as_str(), left + inner - small - big - 0.002, y, 0.034, if few { ui::RED } else { ui::INK });
+        let room = inner - small - big - 0.012;
+        ui::text_in(r, player.inventory.active_stats().name, left, y, room, 0.0180, ui::INK);
+        text.clear();
+        let _ = match player.inventory.mags() {
+            _ if player.is_reloading() => write!(text, "RELOADING"),
+            _ if player.holding_breath => write!(text, "STEADY"),
+            0 => write!(text, "{}  NO MAGS", player.fire_mode.label()),
+            n => write!(text, "{}  +{n} MAGS", player.fire_mode.label()),
+        };
+        ui::text_in(r, text.as_str(), left, y + 0.0235, room, 0.0135, if player.is_reloading() { ui::AMBER } else { ui::DIM });
+        y += 0.046;
+        if player.is_reloading() {
+            ui::bar(r, [left, y, inner, 0.008], player.reload_progress(), ui::AMBER);
+        } else if (1..=32).contains(&player.max_ammo) {
+            let step = inner / player.max_ammo as f32;
+            for i in 0..player.max_ammo {
+                let color = if i >= player.ammo { ui::fade(ui::FAINT, 0.35) } else if few { ui::RED } else { ui::AMBER };
+                r.submit_hud_rect(left + i as f32 * step, y, step - (step * 0.28).min(0.0018), 0.008, color);
+            }
+        } else {
+            ui::bar(r, [left, y, inner, 0.008], player.ammo as f32 / player.max_ammo.max(1) as f32, if few { ui::RED } else { ui::AMBER });
+        }
+        y += 0.019;
+        if let Some(tool) = loadout.active_tool {
+            text.clear();
+            let _ = write!(text, "TOOL: {} (LMB/E)", tool.short());
+            ui::text(r, text.as_str(), left, y, 0.0145, ui::CYAN);
+            y += 0.022;
+        }
+
+        // Belongings
+        ui::line(r, left, y, inner);
+        y += 0.011;
+        let thrown = match player.ready {
+            ItemKind::Smoke => "SMOKE",
+            ItemKind::Stun => "STUN",
+            _ => "GRENADES",
+        };
+        let each = [
+            ("GOLD", player.gold, ui::AMBER),
+            ("SQUAD", squad, ui::GREEN),
+            (thrown, player.inventory.pack.count(player.ready), ui::INK),
+            ("LEVEL", player.level, ui::CYAN),
+        ];
+        for (k, (name, value, color)) in each.into_iter().enumerate() {
+            let middle = left + inner * (k as f32 + 0.5) / 4.0;
+            text.clear();
+            let _ = write!(text, "{value}");
+            ui::center(r, text.as_str(), middle, y, 0.0185, color);
+            // Narrow screens have less room for a name
+            let size = 0.0105f32.min(0.0105 * (inner * 0.25 - 0.005) / ui::width(r, name, 0.0105));
+            ui::center(r, name, middle, y + 0.0245, size, ui::DIM);
+        }
+        let share = player.xp as f32 / player.xp_to_next.max(1) as f32;
+        ui::bar(r, [left + inner * 0.77, y + 0.0400, inner * 0.21, 0.003], share, ui::CYAN);
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub fn submit_hud(
         &self,
         renderer: &mut Renderer,
@@ -619,225 +730,10 @@ impl Effects {
             }
         });
 
-        // 2. Top-left tactical player status bars (HP, Stamina, Ammo pips/bar, Dash, Text readouts)
-        let panel_x = 0.020;
-        let panel_y = 0.028;
-        let bar_w = 0.195;
-
-        // Backing card
-        let card_h = if !menu_open { 0.192 } else { 0.106 };
-        renderer.submit_hud_rect(
-            panel_x - 0.008,
-            panel_y - 0.012,
-            bar_w + 0.016,
-            card_h,
-            [0.04, 0.05, 0.04, 0.58],
-        );
-        renderer.submit_hud_rect(
-            panel_x - 0.008,
-            panel_y - 0.012,
-            0.0028,
-            card_h,
-            [0.68, 0.74, 0.44, 0.82],
-        );
-
-        // HP bar
+        // 2. Status of the player, top left
         let hp_ratio = (player.hp / player.max_hp).clamp(0.0, 1.0);
-        let hp_col = if hp_ratio > 0.55 {
-            [0.28, 0.82, 0.36, 0.95]
-        } else if hp_ratio > 0.25 {
-            [0.95, 0.72, 0.18, 0.95]
-        } else {
-            [0.94, 0.20, 0.16, 0.96]
-        };
-        renderer.submit_hud_rect(panel_x, panel_y, bar_w, 0.022, [0.10, 0.10, 0.10, 0.86]);
-        renderer.submit_hud_rect(
-            panel_x + 0.002,
-            panel_y + 0.003,
-            (bar_w - 0.004) * hp_ratio,
-            0.016,
-            hp_col,
-        );
-
-        // Armor bar (steel blue, right above HP bar when equipped)
-        if let Some((armor_kind, armor_dur)) = player.inventory.loadout.armor {
-            let armor_ratio = player.inventory.loadout.armor_ratio();
-            let arm_y = panel_y - 0.010;
-            renderer.submit_hud_rect(panel_x, arm_y, bar_w, 0.008, [0.06, 0.10, 0.16, 0.88]);
-            renderer.submit_hud_rect(panel_x + 0.0015, arm_y + 0.0015, (bar_w - 0.003) * armor_ratio, 0.005, [0.34, 0.72, 0.98, 0.96]);
-            let mut atxt = StackText::<32>::new();
-            let _ = write!(atxt, "{} {:.0}", armor_kind.name(), armor_dur);
-            draw_text(renderer, atxt.as_str(), panel_x, arm_y - 0.015, 0.0046, 0.012, [0.55, 0.84, 1.0, 0.95]);
-        }
-        // Active tool badge when a tool is held
-        if let Some(tool) = player.inventory.loadout.active_tool {
-            let mut ttxt = StackText::<32>::new();
-            let _ = write!(ttxt, "TOOL: {} (LMB/E)", tool.short());
-            draw_text(renderer, ttxt.as_str(), panel_x, panel_y - 0.032, 0.0050, 0.013, [0.36, 0.88, 0.98, 0.96]);
-        }
-
-        // Stamina bar (cyan)
-        let stam_y = panel_y + 0.030;
-        let stam_ratio = (player.breath.left / player.max_stamina).clamp(0.0, 1.0);
-        renderer.submit_hud_rect(panel_x, stam_y, bar_w, 0.012, [0.08, 0.10, 0.12, 0.85]);
-        renderer.submit_hud_rect(
-            panel_x + 0.0015,
-            stam_y + 0.002,
-            (bar_w - 0.003) * stam_ratio,
-            0.008,
-            // Red until there is enough breath to sprint again
-            if player.breath.spent { [0.96, 0.36, 0.20, 0.92] } else { [0.24, 0.80, 0.94, 0.92] },
-        );
-
-        // Ammo pips (<= 32 rounds) or continuous gauge (> 32 rounds, e.g. M249/Flamethrower)
-        let ammo_y = panel_y + 0.052;
-        if player.is_reloading() {
-            let prog = player.reload_progress();
-            renderer.submit_hud_rect(panel_x, ammo_y, bar_w, 0.018, [0.12, 0.10, 0.06, 0.88]);
-            renderer.submit_hud_rect(
-                panel_x + 0.002,
-                ammo_y + 0.003,
-                (bar_w - 0.004) * prog,
-                0.012,
-                [0.98, 0.78, 0.22, 0.96],
-            );
-        } else if player.max_ammo > 0 && player.max_ammo <= 32 {
-            let pip_count = player.max_ammo;
-            let gap = 0.0018;
-            let pip_w = ((bar_w - gap * (pip_count - 1) as f32) / pip_count as f32).max(0.001);
-            let low_thresh = (pip_count / 5).max(3);
-            for i in 0..pip_count {
-                let x = panel_x + i as f32 * (pip_w + gap);
-                let col = if i < player.ammo {
-                    if player.ammo <= low_thresh {
-                        [0.98, 0.36, 0.18, 0.95]
-                    } else {
-                        [0.96, 0.72, 0.20, 0.95]
-                    }
-                } else {
-                    [0.18, 0.16, 0.12, 0.55]
-                };
-                renderer.submit_hud_rect(x, ammo_y, pip_w, 0.018, col);
-            }
-        } else {
-            let max_a = player.max_ammo.max(1) as f32;
-            let ratio = (player.ammo as f32 / max_a).clamp(0.0, 1.0);
-            let col = if ratio <= 0.20 {
-                [0.98, 0.36, 0.18, 0.95]
-            } else {
-                [0.96, 0.72, 0.20, 0.95]
-            };
-            renderer.submit_hud_rect(panel_x, ammo_y, bar_w, 0.018, [0.12, 0.10, 0.06, 0.88]);
-            renderer.submit_hud_rect(
-                panel_x + 0.002,
-                ammo_y + 0.003,
-                (bar_w - 0.004) * ratio,
-                0.012,
-                col,
-            );
-        }
-
-        // Dash readiness mini indicator
-        let dash_y = panel_y + 0.077;
-        let dash_ready = 1.0 - (player.dash_cooldown / Player::DASH_COOLDOWN).clamp(0.0, 1.0);
-        renderer.submit_hud_rect(panel_x, dash_y, bar_w * 0.45, 0.006, [0.08, 0.10, 0.10, 0.75]);
-        renderer.submit_hud_rect(
-            panel_x,
-            dash_y,
-            bar_w * 0.45 * dash_ready,
-            0.006,
-            if dash_ready >= 0.999 {
-                [0.85, 0.96, 0.70, 0.92]
-            } else {
-                [0.45, 0.55, 0.45, 0.75]
-            },
-        );
-
-        // Clean compact HUD text readouts when menu is closed
+        self.status_card(renderer, player, allies.count(), hp_ratio, menu_open);
         if !menu_open {
-            let char_h = 0.0135;
-            let char_w = (char_h * 5.2 / 7.0) / aspect;
-            let row_step = 0.0205;
-            let text_y = panel_y + 0.094;
-            let stats = player.inventory.active_stats();
-
-                let mut line = StackText::<64>::new();
-            if player.is_reloading() {
-                let _ = write!(line, "{}  RELOADING", stats.name);
-                draw_text(
-                    renderer,
-                    line.as_str(),
-                    panel_x,
-                    text_y,
-                    char_w,
-                    char_h,
-                    [0.98, 0.80, 0.28, 0.96],
-                );
-            } else {
-                let _ = write!(line, "{} [{}]  {}/{}", stats.name, player.fire_mode.label(), player.ammo, player.max_ammo);
-                let _ = match player.inventory.mags() {
-                    0 => write!(line, "  NO MAGS"),
-                    n => write!(line, "  +{n}"),
-                };
-                if player.holding_breath {
-                    let _ = write!(line, "  STEADY");
-                }
-                draw_text(
-                    renderer,
-                    line.as_str(),
-                    panel_x,
-                    text_y,
-                    char_w,
-                    char_h,
-                    [0.94, 0.96, 0.88, 0.96],
-                );
-            }
-
-            let mut gold_line = StackText::<32>::new();
-            let _ = write!(gold_line, "GOLD: {}", player.gold);
-            draw_text(
-                renderer,
-                gold_line.as_str(),
-                panel_x,
-                text_y + row_step,
-                char_w,
-                char_h,
-                [0.98, 0.82, 0.26, 0.96],
-            );
-
-            let mut xp_line = StackText::<40>::new();
-            let _ = write!(
-                xp_line,
-                "LVL {}  XP {}/{}",
-                player.level, player.xp, player.xp_to_next
-            );
-            draw_text(
-                renderer,
-                xp_line.as_str(),
-                panel_x,
-                text_y + row_step * 2.0,
-                char_w,
-                char_h,
-                [0.58, 0.90, 0.94, 0.95],
-            );
-
-            let mut squad_line = StackText::<48>::new();
-            let ready = match player.ready {
-                ItemKind::Smoke => "SMOKE",
-                ItemKind::Stun => "STUN",
-                _ => "GRENADES",
-            };
-            let _ = write!(squad_line, "SQUAD: {}   {ready}: {}", allies.count(), player.inventory.pack.count(player.ready));
-            draw_text(
-                renderer,
-                squad_line.as_str(),
-                panel_x,
-                text_y + row_step * 3.0,
-                char_w,
-                char_h,
-                [0.56, 0.92, 0.56, 0.95],
-            );
-
             // Command view RTS squad roster strip (bottom, above key hints)
             if camera.is_command() && !allies.allies.is_empty() {
                 let shown = allies.allies.len().min(12);
@@ -851,16 +747,12 @@ impl Effects {
                 let cw = (ch * 5.2 / 7.0) / aspect;
                 for (k, a) in allies.allies.iter().take(shown).enumerate() {
                     let x = start_x + k as f32 * (card_w + gap);
-                    let bg = if a.selected {
-                        [0.10, 0.26, 0.14, 0.84]
-                    } else if !a.is_up() {
-                        [0.32, 0.08, 0.08, 0.84]
-                    } else {
-                        [0.05, 0.06, 0.05, 0.72]
-                    };
-                    renderer.submit_hud_rect(x, card_y, card_w, card_h, bg);
-                    if a.selected {
-                        renderer.submit_hud_rect(x, card_y, card_w, 0.0025, [0.35, 1.0, 0.45, 0.95]);
+                    let rect = [x, card_y, card_w, card_h];
+                    ui::plate(renderer, rect, 1.0);
+                    if a.selected || !a.is_up() {
+                        let color = if a.is_up() { ui::GREEN } else { ui::RED };
+                        renderer.submit_hud_round(rect, ui::R_SMALL, ui::fade(color, 0.20), ui::fade(color, 0.08));
+                        renderer.submit_hud_ring(rect, ui::R_SMALL, ui::fade(color, 0.85));
                     }
                     let role = match a.role {
                         crate::game::allies::Role::Rifleman => "RFL",
@@ -895,87 +787,40 @@ impl Effects {
                     let _ = write!(sub, "{}", a.roe.label());
                     draw_text(renderer, sub.as_str(), x + 0.003, card_y + 0.025, (cw * 0.94).min(0.0048), ch * 0.94, [0.68, 0.84, 0.78, 0.9]);
                     let hp = (a.hp / a.max_hp.max(1.0)).clamp(0.0, 1.0);
-                    renderer.submit_hud_rect(x + 0.003, card_y + card_h - 0.011, card_w - 0.006, 0.006, [0.10, 0.10, 0.10, 0.85]);
-                    renderer.submit_hud_rect(
-                        x + 0.003,
-                        card_y + card_h - 0.011,
-                        (card_w - 0.006) * hp,
-                        0.006,
-                        if !a.is_up() { [0.98, 0.45, 0.15, 0.95] } else if hp > 0.5 { [0.28, 0.86, 0.38, 0.95] } else { [0.95, 0.72, 0.18, 0.95] },
-                    );
+                    let color = if !a.is_up() { ui::RED } else if hp > 0.5 { ui::GREEN } else { ui::AMBER };
+                    ui::bar(renderer, [x + 0.004, card_y + card_h - 0.012, card_w - 0.008, 0.006], hp, color);
                 }
             }
 
-            // Bottom-center subtle key hint strip
-            let hint_h = 0.0125;
-            let hint_w = (hint_h * 5.2 / 7.0) / aspect;
-            let strip_w = 0.86;
-            let strip_x = 0.5 - strip_w * 0.5;
-            let strip_y = 0.950;
-            renderer.submit_hud_rect(strip_x, strip_y, strip_w, 0.028, [0.04, 0.05, 0.04, 0.44]);
-            let hint_text = if camera.is_command() {
-                "V: EXIT  LMB: SELECT  RMB: MOVE/FOCUS  SHIFT+RMB: QUEUE  ALT+RMB: ADVANCE  T: AIM/HIP  R: FREE/RETURN/HOLD FIRE  H: STAY  X/Z: STANCE"
+            // What the keys do, at the bottom
+            if camera.is_command() {
+                let list = [("V", "EXIT"), ("LMB", "SELECT"), ("RMB", "MOVE"), ("SHIFT+RMB", "QUEUE"), ("ALT+RMB", "ADVANCE"), ("T", "AIM/HIP"), ("R", "FIRE ORDERS"), ("H", "STAY"), ("X/Z", "STANCE")];
+                ui::keys_over(renderer, &list, 0.5, 0.965, 0.0125);
             } else {
-                "C: VIEW   V: COMMAND   B: SHOP   1-0: GUNS   .: FIRE MODE   F: MELEE   G: GRENADE   I: INV   X/Z: STANCE   U: STEALTH   ESC: MENU"
-            };
-            draw_text_centered(
-                renderer,
-                hint_text,
-                0.5,
-                strip_y + 0.008,
-                hint_w,
-                hint_h,
-                [0.86, 0.88, 0.80, 0.82],
-            );
+                let list = [("C", "VIEW"), ("V", "COMMAND"), ("B", "SHOP"), ("Q", "LOADOUT"), ("I", "BAG"), ("G", "GRENADE"), ("F", "MELEE"), ("X/Z", "STANCE"), ("U", "STEALTH"), ("ESC", "MENU")];
+                ui::keys_over(renderer, &list, 0.5, 0.965, 0.0125);
+            }
         }
 
         // 3. Top-right wave progress bar & wave pips (nobody attacks on the open sea)
         if zombies.map_id != MapId::Carrier {
-        let wave_w = 0.175;
-        let wave_x = 1.0 - 0.020 - wave_w;
-        let wave_y = 0.028;
-
-        renderer.submit_hud_rect(
-            wave_x - 0.008,
-            wave_y - 0.012,
-            wave_w + 0.016,
-            0.062,
-            [0.05, 0.04, 0.04, 0.58],
-        );
-        renderer.submit_hud_rect(
-            wave_x + wave_w + 0.0052,
-            wave_y - 0.012,
-            0.0028,
-            0.062,
-            [0.88, 0.34, 0.22, 0.85],
-        );
-
-        let (progress, bar_col) = if zombies.wave_pause > 0.0 {
-            let p = 1.0 - (zombies.wave_pause / 2.6).clamp(0.0, 1.0);
-            (p, [0.36, 0.82, 0.54, 0.92])
-        } else {
-            let total = zombies.total_wave_zombies.max(1) as f32;
-            let rem = zombies.remaining_in_wave() as f32;
-            ((rem / total).clamp(0.0, 1.0), [0.92, 0.30, 0.20, 0.95])
-        };
-
-        renderer.submit_hud_rect(wave_x, wave_y, wave_w, 0.020, [0.12, 0.08, 0.08, 0.86]);
-        renderer.submit_hud_rect(
-            wave_x + (wave_w - 0.004) * (1.0 - progress) + 0.002,
-            wave_y + 0.003,
-            (wave_w - 0.004) * progress,
-            0.014,
-            bar_col,
-        );
-
-        // Wave number pips (up to 12)
-        let pip_total = zombies.wave.min(12);
-        let p_w = 0.009;
-        let p_gap = 0.004;
-        for i in 0..pip_total {
-            let x = wave_x + wave_w - (i + 1) as f32 * (p_w + p_gap) + p_gap;
-            renderer.submit_hud_rect(x, wave_y + 0.029, p_w, 0.009, [0.95, 0.62, 0.24, 0.92]);
-        }
+            // The wave, or the pause before the next one
+            let (w, x, y) = (0.165, 0.988 - 0.165, 0.016);
+            ui::plate(renderer, [x, y, w, 0.066], 1.0);
+            let mut text = StackText::<24>::new();
+            let _ = write!(text, "WAVE {}", zombies.wave);
+            ui::text(renderer, text.as_str(), x + 0.012, y + 0.011, 0.0190, ui::INK);
+            text.clear();
+            let (share, color) = if zombies.wave_pause > 0.0 {
+                let _ = write!(text, "INCOMING");
+                (1.0 - (zombies.wave_pause / 2.6).clamp(0.0, 1.0), ui::GREEN)
+            } else {
+                let left = zombies.remaining_in_wave();
+                let _ = write!(text, "{left} LEFT");
+                (left as f32 / zombies.total_wave_zombies.max(1) as f32, ui::RED)
+            };
+            ui::right(renderer, text.as_str(), x + w - 0.012, y + 0.0135, 0.0150, color);
+            ui::bar(renderer, [x + 0.012, y + 0.043, w - 0.024, 0.009], share, color);
         }
 
         // 4. Red screen vignette on player damage (or subtle low-HP pulse)
@@ -989,19 +834,14 @@ impl Effects {
         }
         let vig = self.damage_vignette.max(low_hp_pulse);
         if vig > 0.01 {
-            let thick = 0.045 + vig * 0.085;
-            let a = vig * 0.48;
-            let col = [0.85, 0.06, 0.05, a];
-            renderer.submit_hud_rect(0.0, 0.0, 1.0, thick, col);
-            renderer.submit_hud_rect(0.0, 1.0 - thick, 1.0, thick, col);
-            renderer.submit_hud_rect(0.0, thick, thick / aspect * 1.4, 1.0 - thick * 2.0, col);
-            renderer.submit_hud_rect(
-                1.0 - thick / aspect * 1.4,
-                thick,
-                thick / aspect * 1.4,
-                1.0 - thick * 2.0,
-                col,
-            );
+            // It fades toward the middle of the screen
+            let deep = 0.14 + vig * 0.22;
+            let wide = deep / aspect;
+            let (red, none) = ([0.85, 0.05, 0.04, vig * 0.62], [0.85, 0.05, 0.04, 0.0]);
+            renderer.submit_hud_gradient([0.0, 0.0, 1.0, deep], [red, red, none, none]);
+            renderer.submit_hud_gradient([0.0, 1.0 - deep, 1.0, deep], [none, none, red, red]);
+            renderer.submit_hud_gradient([0.0, 0.0, wide, 1.0], [red, none, red, none]);
+            renderer.submit_hud_gradient([1.0 - wide, 0.0, wide, 1.0], [none, red, none, red]);
         }
 
         // 4b. Directional damage arc around center showing where the last hit came from
@@ -1015,16 +855,24 @@ impl Effects {
             let cx = 0.5 + angle.sin() * r / aspect;
             let cy = 0.5 - angle.cos() * r;
             let a = (self.damage_dir_timer * 0.85).clamp(0.0, 0.85);
-            let sz = 0.018;
-            renderer.submit_hud_rect(cx - sz * 0.5 / aspect, cy - sz * 0.5, sz / aspect, sz, [1.0, 0.16, 0.12, a]);
+            let sz = 0.020;
+            let at = [cx - sz * 0.5 / aspect, cy - sz * 0.5, sz / aspect, sz];
+            renderer.submit_hud_glow(at, 0.030, [1.0, 0.16, 0.12, a * 0.6]);
+            renderer.submit_hud_round(at, sz * 0.5, [1.0, 0.30, 0.22, a], [1.0, 0.12, 0.08, a]);
         }
 
-        // 5. Game Over dark overlay + subtle red center stripe
+        // 5. The end of the battle
         if !player.alive {
-            renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.05, 0.02, 0.02, 0.58]);
-            renderer.submit_hud_rect(0.28, 0.46, 0.44, 0.08, [0.14, 0.03, 0.03, 0.78]);
-            renderer.submit_hud_rect(0.28, 0.46, 0.44, 0.005, [0.95, 0.22, 0.16, 0.95]);
-            renderer.submit_hud_rect(0.28, 0.535, 0.44, 0.005, [0.95, 0.22, 0.16, 0.95]);
+            if !menu_open {
+                renderer.submit_hud_gradient([0.0, 0.0, 1.0, 1.0], [[0.030, 0.002, 0.002, 0.55], [0.030, 0.002, 0.002, 0.55], [0.004, 0.001, 0.001, 0.88], [0.004, 0.001, 0.001, 0.88]]);
+                let size = 0.070;
+                renderer.submit_hud_icon(Icon::Skull, [0.5 - size * 0.5 / aspect, 0.330, size / aspect, size], ui::RED);
+                ui::center(renderer, "KILLED IN ACTION", 0.5, 0.425, 0.060, ui::INK);
+                let mut text = StackText::<48>::new();
+                let _ = write!(text, "WAVE {}   -   {} KILLS   -   LEVEL {}", zombies.wave, zombies.kills, player.level);
+                ui::center(renderer, text.as_str(), 0.5, 0.503, 0.0200, ui::DIM);
+                ui::keys_centered(renderer, &[("R", "FIGHT AGAIN"), ("ESC", "MENU")], 0.5, 0.560, 0.0170);
+            }
         } else if !menu_open {
             // 6. Crisp dynamic crosshair: centered in FPS mode, at mouse cursor in 3rd-person
             let (mx, my) = if camera.is_fps() {

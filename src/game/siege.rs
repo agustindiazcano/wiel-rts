@@ -213,17 +213,13 @@ impl Siege {
             return false;
         }
         let k = (self.t / 0.6).min((T_END - self.t) / 0.8).clamp(0.0, 1.0);
-        let h = 0.11 * k;
-        renderer.submit_hud_rect(0.0, 0.0, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
-        renderer.submit_hud_rect(0.0, 1.0 - h, 1.0, h, [0.0, 0.0, 0.0, 1.0]);
         let title = match self.t {
             t if t < SHOTS[1] => "CENTRAL AVENUE  -  ALL UNITS TO MERCY HOSPITAL",
             t if t < SHOTS[3] => "GUNMEN HOLD BOTH FLOORS",
             t if t < SHOTS[4] => "THE POLICE HAVE CLOSED EVERY STREET",
             _ => "S.W.A.T. TEAM  -  CLEAR THE HOSPITAL ROOM BY ROOM",
         };
-        draw_text_centered(renderer, title, 0.5, 1.0 - h + 0.03, 0.0105, 0.026, [0.70, 0.88, 1.0, k]);
-        draw_text_centered(renderer, "SPACE / ENTER: SKIP", 0.5, 0.035, 0.0068, 0.017, [0.70, 0.72, 0.66, 0.8 * k]);
+        crate::game::ui::letterbox(renderer, k, title, [0.45, 0.75, 1.0, 1.0]);
         true
     }
 }

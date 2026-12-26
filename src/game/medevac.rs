@@ -1,6 +1,7 @@
 //! The wounded and the rest of the game: medical vehicles that take them in, the infirmary, first aid
 //! from the player (H) and what is heard of it.
 
+use crate::game::ui;
 use std::fmt::Write;
 
 use glam::{Vec2, Vec3};
@@ -175,9 +176,9 @@ impl Game {
         let (step, done) = self.medevac.working.unwrap_or((next_step(a, &self.player.inventory.pack, trained, self.medevac.recharge <= 0.0), 0.0));
         let _ = if self.medevac.working.is_some() { write!(text, "{}", step.text()) } else { write!(text, "{state}   HOLD H: {}", step.text()) };
         let w = measure_width(text.as_str(), 0.0072) + 0.03;
-        renderer.submit_hud_rect(0.5 - w * 0.5, 0.615, w, 0.034, [0.03, 0.05, 0.05, 0.62]);
+        ui::plate(renderer, [0.5 - w * 0.5, 0.615, w, 0.034], 1.0);
         if done > 0.0 {
-            renderer.submit_hud_rect(0.5 - w * 0.5, 0.646, w * done.min(1.0), 0.004, [0.98, 0.30, 0.24, 0.95]);
+            ui::bar(renderer, [0.5 - w * 0.5, 0.651, w, 0.006], done, ui::RED);
         }
         draw_text_centered(renderer, text.as_str(), 0.5, 0.6235, 0.0072, 0.018, [1.0, 0.80, 0.74, 0.96]);
     }

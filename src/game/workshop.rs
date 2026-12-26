@@ -239,7 +239,7 @@ impl Game {
         use std::fmt::Write;
         use wiel_engine::font::{draw_text, draw_text_centered, StackText};
         if self.editor.testing.is_some() {
-            renderer.submit_hud_rect(0.40, 0.096, 0.20, 0.028, [0.05, 0.06, 0.05, 0.80]);
+            crate::game::ui::plate(renderer, [0.40, 0.096, 0.20, 0.028], 1.0);
             draw_text_centered(renderer, "TESTING   F5: BACK TO THE EDITOR", 0.5, 0.103, 0.0050, 0.0135, [1.0, 0.78, 0.30, 1.0]);
         }
         let Some(made) = &self.world.made else { return };
@@ -247,7 +247,7 @@ impl Game {
         let a = mission.brief.min(1.0);
         if a > 0.0 && !plan.brief.is_empty() {
             let lines = super::editor::ui::wrap(&plan.brief, 52).count() as f32;
-            renderer.submit_hud_rect(0.26, 0.60, 0.48, 0.030 + lines * 0.026, [0.03, 0.05, 0.05, 0.78 * a]);
+            crate::game::ui::plate(renderer, [0.26, 0.60, 0.48, 0.030 + lines * 0.026], a);
             for (k, line) in super::editor::ui::wrap(&plan.brief, 52).enumerate() {
                 draw_text_centered(renderer, line, 0.5, 0.616 + k as f32 * 0.026, 0.0066, 0.0170, [0.95, 0.93, 0.80, a]);
             }
@@ -260,7 +260,7 @@ impl Game {
         if n == 0 {
             return;
         }
-        renderer.submit_hud_rect(0.012, 0.30, 0.19, 0.036 + n as f32 * 0.022, [0.03, 0.05, 0.05, 0.62]);
+        crate::game::ui::plate(renderer, [0.012, 0.30, 0.19, 0.036 + n as f32 * 0.022], 0.9);
         let (title, color) = if mission.done { ("MISSION COMPLETE", [0.55, 1.0, 0.62, 1.0]) } else { ("MISSION", [1.0, 0.78, 0.30, 1.0]) };
         draw_text(renderer, title, 0.019, 0.308, 0.0060, 0.0155, color);
         for (k, g) in list().enumerate() {
@@ -419,7 +419,7 @@ fn only_elsewhere() -> impl Iterator<Item = usize> {
     use super::ids::MeshId::*;
     let named = [
         Terrain, TerrainAlien, TerrainCity, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, TerrainLab, TerrainWaterLab, TerrainWall,
-        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, HollowFloor, HollowWalls, HollowCeiling, HollowDig, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall,
+        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, HollowFloor, HollowWalls, HollowCeiling, HollowDig, VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall,
     ];
     named.into_iter().map(|m| m as usize).chain(super::ids::MeshId::ALL_COUNT..super::models::foliage::first())
 }

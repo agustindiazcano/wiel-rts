@@ -2,6 +2,11 @@
 
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
+## THE VAULT (2026-12-26)
+- [ ] Play the whole mission by hand: weight and speed of the exosuit, ammunition of the cannon, how long the growths and the queen last, the steam of the bridge and the 80 s of the escape.
+- [ ] Listen to it: the suit, the gates and the scenes use sounds that the game already had, and the radio lines have no recorded voice.
+- [ ] `hostiles_reach_the_player_anywhere_in_the_big_city` fails now and then, on `main` too (1 of 30 on `9297df8`, 3 of 30 here).
+
 ## HOLLOW STATION and view over the shoulder (2026-12-26)
 - [ ] Play the whole mission by hand: difficulty of each stage, the 110 s of the escape, whether the squad keeps up through the doors, and sounds.
 - [ ] Play with the orders at the crosshair (`J`): whether the wheel is comfortable to choose, and which other things should be hacked. Doors that open and close exist only in HOLLOW STATION and PROVING STATION.
@@ -18,6 +23,11 @@
 - [ ] Repeat sandbox/aircraft_detail.txt after the last inlet, gear and canopy edits. Inspect pilot views, boarding, rotor clearances, VTOL conversion and distant LODs in both graphics modes.
 - [ ] Benchmark the final aircraft and squad against main in release, including CPU update, GPU, draw calls and frame pacing. Offer a lower aircraft detail setting if the added geometry hurts performance.
 - [ ] Repeat sandbox/bench_leaves.txt in release and on a dedicated GPU, including a moving camera at the distance thresholds. Keep Lucas's experimental offline tree separate.
+
+## Interface
+- [ ] Try the menus, the shop, the inventory and the editor by hand with a mouse. Only seen in headless captures.
+- [ ] Final name and logo of the game for the main menu. It shows the code name.
+- [ ] The dash of the exosuit and the titles of HOLLOW STATION and THE VAULT still have their own drawing.
 
 ## Graphics
 - [ ] Try the presets by hand and on a dedicated GPU. Only an Intel UHD 620 was measured.
