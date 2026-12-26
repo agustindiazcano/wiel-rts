@@ -40,12 +40,13 @@ use crate::game::{CpuAssist, Game};
 pub const HELP: &str = "\
 commands (one per line, '#' comments):
   help                         this list
-  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|proving|siege|hollow|lab|waterlab  switch map (some play a cinematic)
+  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|proving|siege|hollow|vault|lab|waterlab  switch map (some play a cinematic)
   lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | info   labs
   lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
   town                         TOWN: list of buildings and how many insides are drawn
   stack [DOOR] | breach | entry       lines the squad up at a door (the closest one), sends it in, reports
   hollow [stage 0-4|doors|count S]   HOLLOW STATION: goes to a stage of the mission, opens every door, reports
+  vault [stage 0-10|scene S|count S|hull N]   THE VAULT: goes to a stage of the mission, moves within a scene, reports
   cam shoulder                 view over the shoulder
   point on|off|next|click|info orders to the squad at the crosshair
   siege                        HOSPITAL SIEGE: gunmen left; `seek S` jumps within its cinematic
@@ -474,6 +475,7 @@ impl DebugConsole {
                 Some("town") => game.switch_map(MapId::Town),
                 Some("siege" | "hospital") => game.switch_map(MapId::Siege),
                 Some("hollow") => game.switch_map(MapId::Hollow),
+                Some("vault") => game.switch_map(MapId::Vault),
                 Some("station" | "testbase") => game.switch_map(MapId::StationTest),
                 Some("desert" | "redmesa") => game.switch_map(MapId::Desert),
                 Some("terraformation" | "planet") => game.switch_map(MapId::Terraformation),
@@ -484,7 +486,7 @@ impl DebugConsole {
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|hollow|desert|terraformation|hiveworld|chimera|lab|waterlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|hollow|vault|desert|terraformation|hiveworld|chimera|lab|waterlab"),
             },
             "assist" if !cfg!(feature = "cpu-assist") => println!("[console] requires a CPU Assist build"),
             "assist" => match parts.get(1).copied() {
@@ -603,6 +605,7 @@ impl DebugConsole {
             "seek" if game.siege.on => game.seek_siege(num(1).unwrap_or(0.0)),
             "siege" => game.report_siege(),
             "hollow" => game.hollow_command(&parts[1..]),
+            "vault" => game.vault_command(&parts[1..]),
             "seek" => game.assault.seek(num(1).unwrap_or(0.0), &mut game.flak),
             "barrage" => {
                 if let Some(at) = game.dday.nearest_target(game.player.position) {

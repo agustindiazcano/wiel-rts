@@ -101,7 +101,7 @@ impl ZombieKind {
     /// Drawn as a xenomorph instead of an infected human on this map.
     pub fn is_xeno(self, map: MapId) -> bool {
         let infected = map == MapId::Refinery && self == Self::Shambler;
-        matches!(map, MapId::AlienHive | MapId::Refinery | MapId::Terraformation | MapId::HiveWorld) && !infected && self.beast().is_none()
+        matches!(map, MapId::AlienHive | MapId::Refinery | MapId::Terraformation | MapId::HiveWorld | MapId::Vault) && !infected && self.beast().is_none()
     }
 
     /// Its bite spreads the infection.
@@ -226,6 +226,13 @@ pub struct Prey {
 impl Default for Prey {
     fn default() -> Self {
         Self { pos: Vec2::ZERO, radius: 0.42, exposure: 1.0, height: 0.0, tall: 1.75, stealth: false, shows: 1.0, steps: 0.0, lean: Vec2::ZERO, gaze: Vec2::ZERO }
+    }
+}
+
+impl Prey {
+    /// Too big to be knocked down.
+    fn heavy(&self) -> bool {
+        self.tall > 2.3
     }
 }
 
@@ -445,6 +452,8 @@ pub struct ZombieManager {
     /// A place of rooms and thin walls: they only know what they see and hear, and the aliens use the
     /// ducts and the ceilings (`lurk.rs`).
     pub closed: bool,
+    /// Ceilings everywhere: nobody climbs over a wall.
+    vaulted: bool,
     /// What they did in the last update that shows.
     pub signs: Vec<Sign>,
     /// The heart has sacs left.
@@ -632,6 +641,7 @@ impl ZombieManager {
             act: Vec::with_capacity(cap),
             creep: Vec::with_capacity(cap),
             closed: false,
+            vaulted: false,
             signs: Vec::with_capacity(64),
             shielded: false,
             alien: Vec::with_capacity(cap),
@@ -700,6 +710,7 @@ impl ZombieManager {
         self.roams = world.city.is_some() || world.wide();
         self.storeys = world.town.is_some();
         self.closed = world.map_id == MapId::Hollow;
+        self.vaulted = world.map_id == MapId::Vault;
         self.grid_at = Vec2::ZERO;
         self.grid = SpatialGrid::new(if self.open { 4.0 } else if self.roams { 2.5 } else { cell_for(world.arena_half_size, 2.5) });
         self.reset();
@@ -842,6 +853,12 @@ impl ZombieManager {
         self.kind.iter().zip(&self.death_timer).any(|(k, d)| *k == kind && *d < 0.0)
     }
 
+    /// Share of its health that the first living one of a kind has left, and where it is.
+    pub fn health_of(&self, kind: ZombieKind) -> Option<(f32, Vec2)> {
+        let i = (0..self.kind.len()).find(|&i| self.kind[i] == kind && self.death_timer[i] < 0.0)?;
+        Some((self.hp[i] / self.max_hp[i].max(1.0), self.position(i)))
+    }
+
     pub fn count_of(&self, kind: ZombieKind) -> usize {
         self.kind.iter().zip(&self.death_timer).filter(|(k, d)| **k == kind && **d < 0.0).count()
     }
@@ -865,6 +882,19 @@ impl ZombieManager {
     pub fn clear_wild(&mut self) {
         self.retire(ROAMER, |_| {});
         self.to_spawn = 0;
+    }
+
+    /// The living of a kind take `times` as much.
+    pub fn multiply_health(&mut self, kind: ZombieKind, times: f32) {
+        for i in (0..self.kind.len()).filter(|&i| self.kind[i] == kind && self.death_timer[i] < 0.0) {
+            self.hp[i] *= times;
+            self.max_hp[i] *= times;
+        }
+    }
+
+    /// Removes whoever came out of a nest to hunt.
+    pub fn clear_strays(&mut self) {
+        self.retire(STRAY, |_| {});
     }
 
     /// The living stalker.
@@ -1315,7 +1345,7 @@ impl ZombieManager {
                 }
             }
             MapId::Fortress | MapId::Normandy | MapId::Siege => ZombieKind::Soldier,
-            MapId::Hollow => {
+            MapId::Hollow | MapId::Vault => {
                 self.hatch = true;
                 ZombieKind::Runner
             }
@@ -1916,7 +1946,7 @@ impl ZombieManager {
             if self.lift[i] == 0.0 && self.mind[i].leap.is_none() && self.mind[i].ambush.is_none()
                 && pounce::capable(kind, kind.is_xeno(self.kin(i)), hunter) && !self.flesh[i].harm.crippled()
             {
-                if let Some(k) = target.filter(|&k| prey[k].height < 1.2 && pounce::RANGE.contains(&dist_to_target)) {
+                if let Some(k) = target.filter(|&k| prey[k].height < 1.2 && !prey[k].heavy() && pounce::RANGE.contains(&dist_to_target)) {
                     let busy = self.pins.iter().any(|&(_, pk)| pk == k);
                     if !busy && self.mind[i].pounce.start(pos, k, target_pos, nav) {
                         continue;
@@ -2142,6 +2172,9 @@ impl ZombieManager {
             } else {
                 1.0
             };
+            // Whoever is as big as a car bites from where it is, instead of walking over its prey.
+            let closing = desired_vel.dot(dir_to_target);
+            let desired_vel = if radius > 1.4 && target.is_some() && dist_to_target < radius * 0.9 && closing > 0.0 { desired_vel - dir_to_target * closing } else { desired_vel };
             let eff_blend = if dodge_vel.is_some() { 1.0 - (-20.0 * dt).exp() } else { blend };
             let vel = cur_vel.lerp(desired_vel * (turn_factor * burst), eff_blend);
             let base_max = speed * if kind == ZombieKind::Soldier { HURRY } else if self.is_agile(i) { 1.45 } else { 1.3 };

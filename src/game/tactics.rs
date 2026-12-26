@@ -104,7 +104,7 @@ impl Game {
             radius,
             exposure,
             height,
-            tall: cover::body_height(crouch, prone),
+            tall: cover::body_height(crouch, prone) + self.player.tall,
             stealth: (self.tactics.stealth || self.zombies.closed) && on_foot,
             shows: senses::visibility(crouch, prone, speed, self.tactics.dark, lit, self.muzzle_light_timer > 0.0),
             steps: senses::footsteps(speed, crouch, prone),

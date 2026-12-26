@@ -66,7 +66,7 @@ impl ZombieManager {
 
     fn has_walls(&self) -> bool {
         // Over the walls of a closed place there is a ceiling.
-        !(self.storeys || self.open || self.roams || self.closed)
+        !(self.storeys || self.open || self.roams || self.closed || self.vaulted)
     }
 
     /// In a heap, or on top of something: the bodies below do not push it away.

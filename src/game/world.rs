@@ -17,6 +17,7 @@ mod blackstorm;
 pub mod built;
 pub mod hive_world;
 pub mod hollow;
+pub mod vault;
 pub mod open;
 mod carrier;
 pub mod chimera;
@@ -238,6 +239,7 @@ impl World {
             MapId::Siege => siege::generate(),
             MapId::StationTest => station_test::generate(),
             MapId::Hollow => hollow::generate(),
+            MapId::Vault => vault::generate(),
             MapId::Desert | MapId::Terraformation => open::generate(map),
             MapId::HiveWorld => hive_world::generate(),
             MapId::Chimera => chimera::generate(),
@@ -1211,6 +1213,7 @@ impl World {
             MapId::Town => MeshId::TerrainTown,
             MapId::Siege => MeshId::TerrainSiege,
             MapId::Hollow => MeshId::HollowFloor,
+            MapId::Vault => MeshId::VaultFloor,
             MapId::Blackstorm => MeshId::TerrainWaste,
             MapId::Refinery => MeshId::TerrainRefinery,
             MapId::Carrier | MapId::Fortress | MapId::Normandy => MeshId::Sea,

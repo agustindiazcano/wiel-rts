@@ -94,7 +94,7 @@ impl Game {
         let listener = self.sound.listener;
         let wet = environment::underwater(self, listener);
         let alarm = self.world.alarm;
-        let danger = alarm || matches!(map, MapId::AlienHive | MapId::Blackstorm | MapId::Hollow)
+        let danger = alarm || matches!(map, MapId::AlienHive | MapId::Blackstorm | MapId::Hollow | MapId::Vault)
             || self.world.in_hive(self.player.position);
         let s = &mut self.sound;
         s.direction.wet = wet;

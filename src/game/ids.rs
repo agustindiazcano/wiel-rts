@@ -49,8 +49,10 @@ pub enum MapId {
     StationTest = 21,
     /// Buried research station without power: doors, alarms and something in the walls.
     Hollow = 23,
+    /// What HOLLOW STATION was dug to reach: an exosuit, a fall and a queen.
+    Vault = 24,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 24,
+    Custom = 25,
     /// A ship in orbit and, under it, a planet made from a seed.
     HiveWorld = 18,
 }
@@ -64,7 +66,8 @@ impl MapId {
             Self::NeonCity => Self::Blackstorm,
             Self::Blackstorm => Self::Refinery,
             Self::Refinery => Self::Hollow,
-            Self::Hollow => Self::Carrier,
+            Self::Hollow => Self::Vault,
+            Self::Vault => Self::Carrier,
             Self::Carrier => Self::Jungle,
             Self::Jungle => Self::Antarctica,
             Self::Antarctica => Self::Fortress,
@@ -129,6 +132,7 @@ impl MapId {
             Self::Blackstorm => "BLACKSTORM FRONT",
             Self::Refinery => "LV-2 REFINERY",
             Self::Hollow => "HOLLOW STATION",
+            Self::Vault => "THE VAULT",
             Self::Carrier => "OPEN SEA CARRIER",
             Self::Jungle => "LOST VALLEY",
             Self::Antarctica => "ANTARCTICA",
@@ -700,6 +704,27 @@ pub enum MeshId {
     HollowTankBroken,
     HollowPlinth,
     HollowCore,
+    VaultFloor,
+    VaultUpper,
+    VaultLower,
+    VaultHalls,
+    VaultHall,
+    VaultCeiling,
+    VaultPipes,
+    VaultWater,
+    VaultSlab,
+    VaultHands,
+    VaultColumn,
+    VaultLeaf,
+    VaultPlug,
+    SuitBody,
+    SuitThigh,
+    SuitShin,
+    SuitArm,
+    SuitCannon,
+    SuitBarrels,
+    SuitTorch,
+    SuitCockpit,
     COUNT,
 }
 

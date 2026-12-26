@@ -90,12 +90,12 @@ fn body_factor(mass: f32, slung: bool) -> f32 {
 impl Game {
     /// Whether the hands of the player are free to take things.
     fn can_haul(&self) -> bool {
-        self.player.alive && self.player.aboard.is_none() && self.cabin.is_none() && self.player_climb.is_none() && !self.player.climbing() && !self.lab.active && self.gear.camera.is_none()
+        self.player.alive && !self.suit.on && self.player.aboard.is_none() && self.cabin.is_none() && self.player_climb.is_none() && !self.player.climbing() && !self.lab.active && self.gear.camera.is_none()
     }
 
     fn haul_key(&self) -> bool {
         // The panels of HOLLOW STATION use that key too.
-        if self.hollow.near {
+        if self.hollow.near || self.vault.near {
             return false;
         }
         // With the sights up, or against a wall, E leans.
