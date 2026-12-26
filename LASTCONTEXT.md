@@ -2,6 +2,14 @@
 
 > **Last updated**: 2026-12-26
 
+## Houses, flats, offices and shops of BIG CITY (2026-12-26, branch `feat/big-city-homes`)
+- `models/rooms/homes.rs`: a house has a living room open to its kitchen and, upstairs, two bedrooms, one with a bathroom. A flat has a living room with a kitchen along a wall and a bedroom with a bathroom. Tiles, rugs, curtains, pictures, lamps, cupboards and somebody at home from time to time.
+- `models/rooms/work.rs`: offices with desks in pairs, meeting room, manager and break room; eight kinds of shop (`Trade`): grocery, clothes, books, electronics, diner, barber, laundry and pharmacy. Bars and discos keep the buildings they had.
+- `Maker::clear` refuses a place that would cut a way (`leaves_way` floods the cells around it), so rooms cannot be closed by their furniture. `Maker::near` keeps only what is solid around the room in work.
+- Time to make a floor, `iter`, fastest of several runs: about 3 ms for most, 10 ms in AdBlock and 25 ms in SkylineDeco, once when the player arrives. With other builds running on the PC it was several times that. `PIECES` went from 1200 to 3000 because of that tower.
+- Fixed: the canopy of the `Masonry` facade went into the building beside it (its sides and back are now 42 cm deep, on WALL STREET too), and the chimney of the houses into a bedroom.
+- Seen in headless captures in both modes, not played by hand. FPS were not measured.
+
 ## Police station, hospital and mall of BIG CITY (2026-12-26, branch `feat/big-city-world`)
 - Three buildings of their own, close to where the squad starts: `bigcity::civic` gives their blocks and `models/civic.rs` their facades. The numbers of the sites used by older scripts did not change.
 - `models/rooms/civic.rs` draws each floor by hand. Police: lobby, reports, evidence, interviews and four cells; detectives, briefing and captain; gym, lockers, armory and dispatch. Hospital: reception, emergency, X-ray, pharmacy and cafeteria; wards; surgery and intensive care; maternity, laboratory, records and chapel. Mall: seven shops, a supermarket, arcade, cinema, salon and food court around a hole with two flights of moving stairs.

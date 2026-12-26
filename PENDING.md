@@ -153,7 +153,9 @@
 - [x] **BIG CITY, public buildings**: police station, hospital and mall with their own insides (`models/civic.rs`, `models/rooms/civic.rs`).
 - [ ] 🔴 **Public buildings of BIG CITY to the author's taste**: walk them by hand, with the moving stairs of the mall (they do not move: they are climbed on foot) and the cells.
 - [ ] 🟡 **Public buildings of BIG CITY, measure with the PC idle**: `sandbox/bench_civic.txt`. The figures in `LASTCONTEXT.md` were taken while something else used the GPU.
-- [ ] 🟡 **BIG CITY, the rest of the buildings**: better insides for the houses and the other main buildings.
+- [x] **BIG CITY, the rest of the buildings**: houses, flats, offices and shops with insides of their own (`models/rooms/homes.rs`, `models/rooms/work.rs`).
+- [ ] 🔴 **Houses, flats, offices and shops of BIG CITY to the author's taste**: walk some of them by hand.
+- [ ] 🟢 **Signs of the shops of BIG CITY**: the names on the facades are part of the model and do not match what each shop sells. Lobbies and warehouses keep their simple insides.
 - [ ] 🟢 **Light at the top of the inner walls of BIG CITY**: with the sun up, a thin saw-toothed line of light shows where some walls meet the ceiling.
 - [ ] 🟢 **BIG CITY, around it**: soldiers in the military base, people on the beach, an inside for the barracks and a highway over the streets instead of crossing them.
 - [ ] 🟢 **Thin solids and the dash**: with the longest frame a dash crosses boxes under 1.36 m thick.
