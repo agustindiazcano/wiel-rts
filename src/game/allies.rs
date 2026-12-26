@@ -1215,7 +1215,7 @@ impl AllyManager {
             self.sep_buf[i] = sep;
         }
 
-        let accel = 1.0 - (-11.0 * dt).exp();
+        let accel = 1.0 - (-7.0 * dt).exp();
         let yaw_blend = (12.0 * dt).min(1.0);
         let mut rng = rand::thread_rng();
 
@@ -1496,15 +1496,15 @@ impl AllyManager {
             if ally.stance == Stance::Standing && ally.leap.is_none() && ally.lift == 0.0 && !ally.burdened {
                 let sign = if (i + (ally.walk_phase as usize)) % 2 == 0 { 1.0 } else { -1.0 };
                 if let Some(g) = self.squad.grenade.filter(|g| g.distance_squared(ally.pos) < 5.5 * 5.5) {
-                    ally.dodge.trigger(ally.pos, g - ally.pos, sign, -0.35, 8.2, 0.38, 3.2, Some(&mut ally.breath), nav);
+                    ally.dodge.trigger(ally.pos, g - ally.pos, sign, -0.35, 5.5, 0.38, 3.2, Some(&mut ally.breath), nav);
                 } else if ally.brain.goal == Goal::Evade && ally.brain.flees {
                     if let Some(t) = ally.brain.target.filter(|&t| zombies.is_alive(t)) {
                         let to_foe = zombies.position(t) - ally.pos;
-                        ally.dodge.trigger(ally.pos, to_foe, sign, -0.30, 8.0, 0.36, 3.8, Some(&mut ally.breath), nav);
+                        ally.dodge.trigger(ally.pos, to_foe, sign, -0.30, 5.2, 0.36, 3.8, Some(&mut ally.breath), nav);
                     }
                 } else if ally.brain.spot.is_none() && ally.brain.pressure > 0.45 && ally.hit_flash > 0.5 {
                     if let Some(threat) = self.squad.threat {
-                        ally.dodge.trigger(ally.pos, threat - ally.pos, sign, -0.10, 7.6, 0.34, 4.5, Some(&mut ally.breath), nav);
+                        ally.dodge.trigger(ally.pos, threat - ally.pos, sign, -0.10, 4.8, 0.34, 4.5, Some(&mut ally.breath), nav);
                     }
                 }
             }
@@ -1568,12 +1568,7 @@ impl AllyManager {
             // Update hip-fire vs aimed sights: aiming requires stationary or walking speed.
             let steady_pace = speed <= gait::WALK * 1.25;
             let aiming_now = wants_aim && steady_pace;
-            let ads_rate = ally.weapon.ads_speed();
-            ally.sights = if aiming_now {
-                (ally.sights + dt * ads_rate).min(1.0)
-            } else {
-                (ally.sights - dt * (ads_rate * 1.35)).max(0.0)
-            };
+            ally.sights = ally.weapon.update_sights(ally.sights, aiming_now, dt);
 
             // The squad gave each one a target. A medic at work only defends against what is on top
             // of them, and whoever goes unseen only against what is about to bump into them.
@@ -1594,7 +1589,7 @@ impl AllyManager {
                 let dist_sq = to_target.length_squared();
                 if dist_sq > 1e-4 {
                     let target_yaw = to_target.x.atan2(to_target.y);
-                    ally.yaw = lerp_angle(ally.yaw, target_yaw, yaw_blend);
+                    ally.yaw = gait::track(ally.yaw, target_yaw, ally.sights, dt);
 
                     // Too close: push it away, then shoot again.
                     if ally.melee_cooldown <= 0.0 && zombies.level_with(target, ally.lift) && zombies.gap(target, ally.pos) < MELEE_ALARM {
@@ -1605,14 +1600,14 @@ impl AllyManager {
                         self.strikes.push((ally.feet(), to_target.normalize()));
                     }
 
-                    let angle_err = angle_diff(ally.yaw, target_yaw).abs();
+                    let aligned = gait::lined_up(ally.yaw, target_yaw, speed, ally.sights, wants_aim);
                     let shown = ally.brain.goal != Goal::Cover || ally.brain.up;
                     let roe_ok = match ally.roe {
                         Roe::Free => true,
                         Roe::Return => ally.unhurt < 6.0 || ally.brain.pressure > 0.08,
                         Roe::Hold => false,
                     };
-                    if shown && !quiet && roe_ok && ally.fire_cooldown <= 0.0 && ally.reload <= 0.0 && ally.ammo > 0 && angle_err < 0.45 && ally.weapon.fires_bullets() {
+                    if shown && !quiet && roe_ok && ally.fire_cooldown <= 0.0 && ally.reload <= 0.0 && ally.ammo > 0 && aligned && ally.weapon.fires_bullets() {
                         let ground = ally.feet();
                         let muzzle = soldier::leaning_muzzle(ground, ally.yaw, ally.weapon, ally.crouch, ally.prone, ally.tilt);
                         let stats = ally.weapon.stats();

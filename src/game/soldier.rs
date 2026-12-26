@@ -468,7 +468,9 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
     };
     let grip = grip_local(p.weapon) + hip_off + Vec3::new(0.0, drop * 0.85 - p.lean * 0.10 - k * 0.06 - swap_dip * 0.24 - fall, p.lean * 0.38 - p.recoil * 0.055 - swap_dip * 0.10 - fall * 0.2);
     let grip = grip + Vec3::Y * (PRONE_GRIP - grip.y) * prone;
-    let weapon = root * bend * Mat4::from_translation(grip) * Mat4::from_rotation_x(-p.recoil * 0.035 - k * 0.38 + swap_dip * 0.55 + p.death * 0.7 + 0.05 * hip * (1.0 - prone)) * Mat4::from_rotation_z(k * 0.30 - swap_dip * 0.25);
+    let carry = ((stride - 0.58) * 1.4).clamp(0.0, 1.0) * hip * (1.0 - prone) * (1.0 - k) * alive;
+    let weapon = root * bend * Mat4::from_translation(grip)
+        * Mat4::from_rotation_x(carry * (0.24 + phase.sin() * 0.045)) * Mat4::from_rotation_x(-p.recoil * 0.035 - k * 0.38 + swap_dip * 0.55 + p.death * 0.7 + 0.05 * hip * (1.0 - prone)) * Mat4::from_rotation_z(k * 0.30 - swap_dip * 0.25);
     let shoulder = |s: f32| body.transform_point3(Vec3::new(s * frame.shoulder.x, frame.shoulder.y, frame.shoulder.z));
     let (mut arms, mut hinges) = match p.unarmed {
         Some(_) if p.seated => {

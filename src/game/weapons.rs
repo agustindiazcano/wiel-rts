@@ -376,14 +376,18 @@ impl WeaponKind {
     /// Speed (1/s) at which a soldier raises this weapon to the sights.
     pub fn ads_speed(self) -> f32 {
         if self.is_handgun() {
-            8.5
+            5.0
         } else if matches!(self, Self::Smg | Self::Thompson | Self::Mp40 | Self::CarbineM1) {
-            6.8
+            3.8
         } else if self.is_heavy() || self.is_scoped() || self.stats().round.is_some() {
-            3.4
+            1.9
         } else {
-            5.5
+            2.85
         }
+    }
+
+    pub fn update_sights(self, sights: f32, raise: bool, dt: f32) -> f32 {
+        (sights + self.ads_speed() * dt * if raise { 1.0 } else { -1.35 }).clamp(0.0, 1.0)
     }
 
     /// Distance in meters below which AI soldiers prefer fast hip-fire instead of slowing to aim.

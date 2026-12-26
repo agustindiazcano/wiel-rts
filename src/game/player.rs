@@ -978,13 +978,12 @@ impl Player {
         }
 
         // Aim down the sights: RMB in first person, or AI driver in command view (while stationary/walking).
-        let ads_rate = self.inventory.active.ads_speed();
         let raise = if let Some(d) = drive {
             d.aim_sights && self.velocity.length() <= gait::WALK * 1.25 && self.reload_timer <= 0.0
         } else {
             input.right_down && camera.is_fps() && self.reload_timer <= 0.0 && self.dash_timer <= 0.0
         };
-        self.sights = if raise { (self.sights + dt * ads_rate).min(1.0) } else { (self.sights - dt * (ads_rate * 1.35)).max(0.0) };
+        self.sights = self.inventory.active.update_sights(self.sights, raise, dt);
 
         // Hold breath (Shift while ADS in FPS) to eliminate sight sway at the cost of breath.
         let shift_down = input.is_key_down(KeyCode::ShiftLeft) || input.is_key_down(KeyCode::ShiftRight);
@@ -1197,10 +1196,10 @@ impl Player {
             self.rush = (self.rush - dt).max(0.0);
             let load = load * self.haul_pace * if self.rush > 0.0 { RUSH_SPEED } else { 1.0 } * (1.0 - 0.85 * self.pinned);
             let mut target_vel = move_input * target_speed * load * (1.0 - 0.45 * self.sights);
-            if drive.is_some() && self.sights > 0.4 {
+            if raise || drive.is_some_and(|d| d.aim_sights) || self.sights > 0.4 {
                 target_vel = target_vel.clamp_length_max(gait::WALK);
             }
-            let accel = 1.0 - (if self.airborne { -4.0 } else { -11.0 } * dt).exp();
+            let accel = 1.0 - (if self.airborne { -4.0 } else { -7.0 } * dt).exp();
             // Along a wall there is no momentum that takes anybody past its end.
             self.velocity = slide.map_or(self.velocity.lerp(target_vel, accel), |s| s * gait::WALK);
         }
@@ -1218,6 +1217,7 @@ impl Player {
             self.walk_phase += dt * 1.5;
         }
 
+        let mut aligned = false;
         // Aiming
         let aim = if camera.is_fps() { aim } else { self.lock.or(aim) };
         if camera.is_fps() {
@@ -1230,7 +1230,13 @@ impl Player {
             if let Some(aim) = aim {
                 let to_aim = Vec2::new(aim.x - self.position.x, aim.z - self.position.y);
                 if to_aim.length_squared() > 0.04 {
-                    self.yaw = to_aim.x.atan2(to_aim.y);
+                    let goal = to_aim.x.atan2(to_aim.y);
+                    if let Some(d) = drive {
+                        self.yaw = gait::track(self.yaw, goal, self.sights, dt);
+                        aligned = gait::lined_up(self.yaw, goal, speed, self.sights, d.aim_sights);
+                    } else {
+                        self.yaw = goal;
+                    }
                 }
             } else if speed > 0.5 {
                 self.yaw = self.velocity.x.atan2(self.velocity.y);
@@ -1244,7 +1250,7 @@ impl Player {
             self.burst_left = 3;
         }
         let wants_fire = if drive.is_some() {
-            trigger
+            trigger && aligned
         } else {
             match self.fire_mode {
                 FireMode::Auto => trigger,
@@ -1391,9 +1397,10 @@ impl Player {
             let sight_y = if self.outfit.weapon(weapon) == MeshId::WeaponCarbine { 0.139 } else { weapon.sight_height() };
             let k = self.sights * self.sights * (3.0 - 2.0 * self.sights);
             let base = base.lerp(Vec3::new(0.0, -sight_y, if weapon.is_handgun() { 0.44 } else { 0.26 }), k);
-            let local = Mat4::from_translation(base + Vec3::new(sway * hip, -bob * hip - dip * 0.07, -self.recoil_kick * 0.045))
-                * Mat4::from_rotation_x(-self.recoil_kick * 0.05 * hip - dip * 0.35)
-                * Mat4::from_rotation_z(dip * 0.45);
+            let carry = ((stride - 0.58) * 1.4).clamp(0.0, 1.0) * (1.0 - k) * (1.0 - dip);
+            let local = Mat4::from_translation(base + Vec3::new(sway * hip, -bob * hip - carry * 0.032 - dip * 0.07, -self.recoil_kick * 0.045))
+                * Mat4::from_rotation_x(-self.recoil_kick * 0.05 * hip - dip * 0.35 + carry * 0.24)
+                * Mat4::from_rotation_z(dip * 0.45 + carry * 0.12);
             // The smart gun turns by itself toward its target.
             let local = match self.lock {
                 Some(at) => {
