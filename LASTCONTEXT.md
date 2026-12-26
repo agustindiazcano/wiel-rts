@@ -586,3 +586,6 @@
 
 ## Immediate Next Step
 - The author watches the FORTRESS ISLAND cinematic with sound and tries the battle; also the big maps and LV-2. Adjust whatever they say (see `PENDING.md`).
+
+## Optional broadleaf plant witness (art branch)
+CC0 scanned geometry and baked diffuse vertex colors are available as an unregistered GLB in assets/models/variants. Two reconstructions byte-identical; native isolated importer proof at v0.1.9. 3,084 triangles; stock 932 triangles remains default. See assets/models/variants/README.md.
