@@ -4,6 +4,7 @@
 
 ## HOLLOW STATION and view over the shoulder (2026-12-26)
 - [ ] Play the whole mission by hand: difficulty of each stage, the 110 s of the escape, whether the squad keeps up through the doors, and sounds.
+- [ ] Play with the orders at the crosshair (`J`): whether the wheel is comfortable to choose, and which other things should be hacked. Doors that open and close exist only in HOLLOW STATION and PROVING STATION.
 - [ ] Play against the aliens that stalk, hang and use the ducts: how often they do it, and whether it is fair in the dark.
 - [ ] The senses of closed places only work in HOLLOW STATION. On TOWN, BIG CITY and the hives the waves still know where everybody is.
 - [ ] Big creatures at close range cover the view over the shoulder (hives). See whether they should fade.

@@ -4,6 +4,8 @@
 
 ## HOLLOW STATION and view over the shoulder (2026-12-26, branch `feat/hollow-station`)
 - New closed map, `MapId::Hollow` (23; `Custom` moved to 24), under the refinery of LV-2: 16 rooms with ceilings, sliding doors with locks, and a mission in four stages (generator, quarantine, core, escape with a countdown). Creatures come out of the hole closest to the player that is out of sight and has a way to them.
+- `J` (`pointing.rs`): orders to the squad at the crosshair without leaving first or third person: places, postures, doors, welds, locks, consoles, ammo and weapons. The fighters of OPEN SEA and FORTRESS ISLAND went to `Shift` + `J`. Jobs live in `Ally::work`; before they were in a list by index that got mixed up when a soldier was removed.
+- Soldiers short of ammo take what they see (before, also through walls), and whoever has an order goes around the player instead of pushing against them.
 - After the author played it: shut doors left a slit of 27 cm at each side and 32 cm over them, by which both sides saw each other (`Opening::trace` now counts the frame); whoever leaned on the other side of a wall was in sight; aliens climbed over the walls through the ceiling. All three fixed, with tests.
 - `zombie/lurk.rs`: aliens stalk while unseen, use the ducts, climb to the ceiling to hide or drop on somebody, and go to the shots they hear. The posture is two more bits of the state in `anim_xeno.wgsl`.
 - `C` goes through first person, over the shoulder and free third person on every map; the wheel brings the eye closer to sights without a scope (`Player::peers`).
