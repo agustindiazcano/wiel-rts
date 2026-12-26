@@ -60,3 +60,4 @@ Everything in this repository is written in English: in-game text, code, comment
 - [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md): surfaces, conditions, torn bodies, climbing, explosives and sentry guns.
 - [tools/models/README.md](tools/models/README.md): model generator. References in [assets/models/REFERENCES.md](assets/models/REFERENCES.md).
 - The characters derive from Microsoft Rocketbox (MIT): [assets/characters/LICENSE.md](assets/characters/LICENSE.md).
+- The letters of the interface are Rajdhani, by Indian Type Foundry (SIL Open Font License); the license comes with the engine, in `assets/font/OFL.txt`.

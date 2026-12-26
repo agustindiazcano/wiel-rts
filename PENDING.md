@@ -10,7 +10,14 @@
 - [ ] Benchmark the final aircraft and squad against main in release, including CPU update, GPU, draw calls and frame pacing. Offer a lower aircraft detail setting if the added geometry hurts performance.
 - [ ] Repeat sandbox/bench_leaves.txt in release and on a dedicated GPU, including a moving camera at the distance thresholds. Keep Lucas's experimental offline tree separate.
 
+## Interface
+- [ ] Try the menus, the shop, the inventory and the editor by hand with a mouse. Only seen in headless captures.
+- [ ] Publish the 2D pass of the engine (`src/hud.rs`, `assets/font/`) together with `v0.1.9`: the interface does not compile with `v0.1.8`.
+- [ ] Final name and logo of the game for the main menu. It shows the code name.
+
 ## Graphics
+- [ ] **Next-gen SOTA graphics overhaul — Phases 3–4** ([docs/GRAPHICS_ROADMAP.md](docs/GRAPHICS_ROADMAP.md)): Phases 0, 1, and 2 are implemented on `../engine-test` (`feat/nextgen-graphics`) and `wiel-rts`; remaining: Phase 3 (SRS stochastic lighting + LTC area lights, GI-1.0/Brixelizer SDF world GI, JONSWAP/TMA FFT ocean, rough SSR + local cubemaps, POM self-shadow, octahedral impostors, decals, BC7 1K–2K, per-object velocity vectors & Hi-Z GPU culling), Phase 4 (`OVERDRIVE` 8K/CSM/ReSTIR, planar water, FFT bloom, Bokeh DOF).
+- [ ] Publish `wiel-engine` `feat/nextgen-graphics` as `v0.1.9` and update `tag` in `Cargo.toml` (currently tested via local `--config patch` to `../engine-test`).
 - [ ] Try the presets by hand and on a dedicated GPU. Only an Intel UHD 620 was measured.
 - [ ] Velocity of each object, for TAA and motion blur.
 

@@ -1716,6 +1716,7 @@ impl AllyManager {
             if world.veiled(ground) {
                 continue;
             }
+            renderer.push_capsule_shadow(ground + Vec3::Y * 0.72, 0.44);
             let vel = self.velocities.get(i).copied().unwrap_or(Vec2::ZERO);
             let stride = if ally.seat.is_some() { ally.gait } else { gait::stride(vel.length()) };
             let recoil = (ally.muzzle_timer / ALLY_MUZZLE_FLASH_DUR).clamp(0.0, 1.0);

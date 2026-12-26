@@ -7,7 +7,9 @@ use glam::Vec2;
 use super::tools::Tool;
 use crate::game::custom::dials::Dial;
 use crate::game::custom::Set;
-use wiel_engine::font::{draw_text, draw_text_centered, measure_width, StackText};
+use crate::game::ui::{self, fade, hex};
+use wiel_engine::font::{self, draw_text, draw_text_centered, measure_width, StackText};
+use wiel_engine::hud::Icon;
 use wiel_engine::renderer::Renderer;
 
 /// Height of the bar at the top and of the line with help at the bottom.
@@ -22,12 +24,14 @@ const PAD: f32 = 0.005;
 const GAP: f32 = 0.0018;
 /// Strip for the scroll bar.
 const RAIL: f32 = 0.007;
+/// Radius of the corners of a widget.
+const CORNER: f32 = 0.005;
 const LETTER: Vec2 = Vec2::new(0.0049, 0.0135);
 
-pub const AMBER: [f32; 4] = [0.95, 0.68, 0.22, 1.0];
-pub const PALE: [f32; 4] = [0.84, 0.86, 0.78, 0.97];
-const FAINT: [f32; 4] = [0.46, 0.48, 0.42, 0.85];
-const BACK: [f32; 4] = [0.05, 0.06, 0.05, 0.92];
+pub const AMBER: [f32; 4] = ui::AMBER;
+pub const PALE: [f32; 4] = hex(0xD5DDE4, 1.0);
+const FAINT: [f32; 4] = ui::FAINT;
+const BACK: [f32; 4] = hex(0x0C1217, 0.94);
 
 /// What a widget does.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -170,72 +174,89 @@ impl Widget {
         let (at, size) = (self.at, self.size);
         let off = !self.why.is_empty();
         let hover = hover && !off && self.act != Act::None;
-        let face = |on: bool| if on { [0.42, 0.33, 0.10, 0.97] } else if hover { [0.24, 0.27, 0.20, 0.97] } else { [0.13, 0.15, 0.12, 0.96] };
+        let rect = [at.x, at.y, size.x, size.y];
+        let face = |r: &mut Renderer, on: bool| {
+            let (top, low) = if on { (hex(0x6B4F1E, 0.98), hex(0x4A3714, 0.98)) } else if hover { (hex(0x33404B, 0.98), hex(0x26313A, 0.98)) } else { (hex(0x1C262E, 0.96), hex(0x161E25, 0.96)) };
+            r.submit_hud_round(rect, CORNER, top, low);
+            if on || hover {
+                r.submit_hud_ring(rect, CORNER, fade(AMBER, if on { 0.85 } else { 0.45 }));
+            }
+        };
         let ink = if off { FAINT } else if self.on || hover { [1.0; 4] } else { PALE };
         let y = at.y + (size.y - LETTER.y) * 0.5;
         // Letters that fit in a width
-        let cut = |text: &str, w: f32| text.len().min(((w / LETTER.x + 0.2) / (measure_width("AA", 1.0) - 1.0)).max(0.0) as usize);
+        let cut = |text: &str, w: f32| font::fit(text, LETTER.x, w);
         let left = |r: &mut Renderer, x: f32, w: f32, text: &str, ink| draw_text(r, &text[..cut(text, w)], x, y, LETTER.x, LETTER.y, ink);
         let right = |r: &mut Renderer, x: f32, text: &str, ink| draw_text(r, text, x - measure_width(text, LETTER.x), y, LETTER.x, LETTER.y, ink);
         let (label, value) = (self.label.as_str(), self.value.as_str());
         match self.look {
             Look::Button | Look::Tab => {
-                r.submit_hud_rect(at.x, at.y, size.x, size.y, face(self.on));
-                if self.look == Look::Tab && self.on {
-                    r.submit_hud_rect(at.x, at.y + size.y - 0.003, size.x, 0.003, AMBER);
-                }
+                face(r, self.on);
                 draw_text_centered(r, &label[..cut(label, size.x - 0.003)], at.x + size.x * 0.5, y, LETTER.x, LETTER.y, ink);
             }
             Look::Header => {
-                r.submit_hud_rect(at.x, at.y, size.x, size.y, if hover { [0.22, 0.20, 0.12, 0.97] } else { [0.17, 0.16, 0.10, 0.96] });
+                r.submit_hud_round(rect, CORNER, hex(if hover { 0x3A3222 } else { 0x2B271D }, 0.97), hex(0x211F19, 0.97));
                 left(r, at.x + 0.004, 0.01, if self.on { "-" } else { "+" }, AMBER);
                 left(r, at.x + 0.014, size.x - 0.016, label, AMBER);
             }
-            Look::Caption => left(r, at.x + 0.002, size.x, label, [0.68, 0.70, 0.62, 0.95]),
+            Look::Caption => left(r, at.x + 0.002, size.x, label, ui::DIM),
             Look::Slider(k) => {
-                r.submit_hud_rect(at.x, at.y, size.x, size.y, face(false));
-                let fill = if off { [0.16, 0.16, 0.14, 0.9] } else { [0.36, 0.29, 0.11, 0.96] };
-                r.submit_hud_rect(at.x, at.y, size.x * k.clamp(0.0, 1.0), size.y, fill);
-                r.submit_hud_rect(at.x + (size.x - 0.0016) * k.clamp(0.0, 1.0), at.y, 0.0016, size.y, if off { FAINT } else { AMBER });
+                face(r, false);
+                let long = size.x * k.clamp(0.0, 1.0);
+                if long > 0.002 {
+                    let fill = if off { hex(0x2A3036, 0.9) } else { hex(0x7A5A20, 0.95) };
+                    r.submit_hud_round([at.x, at.y, long, size.y], CORNER, fill, fade(fill, 0.70));
+                }
+                let mark = if off { FAINT } else { AMBER };
+                r.submit_hud_round([at.x + (size.x - 0.0024) * k.clamp(0.0, 1.0), at.y + 0.003, 0.0024, size.y - 0.006], 0.002, mark, mark);
                 left(r, at.x + 0.004, size.x - 0.008 - measure_width(value, LETTER.x), label, ink);
                 right(r, at.x + size.x - 0.004, value, if off { FAINT } else { AMBER });
             }
             Look::Choice => {
-                r.submit_hud_rect(at.x, at.y, size.x, size.y, face(false));
+                face(r, false);
                 left(r, at.x + 0.004, size.x * 0.44, label, ink);
                 let (from, to) = (at.x + size.x * 0.48, at.x + size.x - 0.005);
                 let arrows = if off { FAINT } else { AMBER };
                 left(r, from, 0.01, "<", arrows);
                 right(r, to, ">", arrows);
                 let value = &value[..cut(value, to - from - 0.020)];
-                draw_text_centered(r, value, (from + to) * 0.5, y, LETTER.x, LETTER.y, if off { FAINT } else { [1.0; 4] });
+                draw_text_centered(r, value, (from + to) * 0.5, y, LETTER.x, LETTER.y, if off { FAINT } else { ui::INK });
             }
             Look::Check => {
-                r.submit_hud_rect(at.x, at.y, size.x, size.y, face(false));
-                r.submit_hud_rect(at.x + 0.004, at.y + 0.008, 0.0085, size.y - 0.016, [0.03, 0.04, 0.03, 1.0]);
+                face(r, false);
+                let tall = size.y - 0.013;
+                let wide = tall / r.hud_aspect();
+                let hole = [at.x + 0.004, at.y + 0.0065, wide, tall];
+                ui::well(r, hole);
+                r.submit_hud_ring(hole, CORNER, fade(FAINT, 0.8));
                 if self.on {
-                    r.submit_hud_rect(at.x + 0.0055, at.y + 0.0107, 0.0055, size.y - 0.0214, if off { FAINT } else { AMBER });
+                    r.submit_hud_icon(Icon::Check, hole, if off { FAINT } else { AMBER });
                 }
                 left(r, at.x + 0.017, size.x - 0.019, label, ink);
             }
             Look::Swatch(c) => {
-                r.submit_hud_rect(at.x, at.y, size.x, size.y, face(self.on));
-                r.submit_hud_rect(at.x + 0.003, at.y + 0.005, 0.014, size.y - 0.010, [c[0], c[1], c[2], 1.0]);
+                face(r, self.on);
+                let color = [c[0], c[1], c[2], 1.0];
+                r.submit_hud_round([at.x + 0.003, at.y + 0.005, 0.014, size.y - 0.010], 0.004, color, color);
                 left(r, at.x + 0.021, size.x - 0.022, label, ink);
             }
             Look::Field => {
-                r.submit_hud_rect(at.x, at.y, size.x, size.y, if self.on { AMBER } else { [0.30, 0.32, 0.26, 0.95] });
-                r.submit_hud_rect(at.x + 0.001, at.y + 0.0018, size.x - 0.002, size.y - 0.0036, [0.02, 0.03, 0.02, 1.0]);
+                ui::well(r, rect);
+                r.submit_hud_ring(rect, CORNER, if self.on { AMBER } else { fade(FAINT, 0.8) });
                 // The end is what is being written
-                let from = label.len() - cut(label, size.x - 0.012);
-                left(r, at.x + 0.004, size.x, &label[from..], if self.on { [1.0; 4] } else { PALE });
+                let mut from = 0;
+                while from < label.len() && cut(&label[from..], size.x - 0.012) < label.len() - from {
+                    from += 1;
+                }
+                left(r, at.x + 0.004, size.x, &label[from..], if self.on { ui::INK } else { PALE });
                 if self.on {
                     r.submit_hud_rect(at.x + 0.005 + measure_width(&label[from..], LETTER.x), at.y + 0.007, 0.0012, size.y - 0.014, AMBER);
                 }
             }
             Look::Rail(from, long) => {
-                r.submit_hud_rect(at.x, at.y, size.x, size.y, [0.09, 0.10, 0.08, 0.95]);
-                r.submit_hud_rect(at.x + 0.001, at.y + size.y * from, size.x - 0.002, size.y * long, if hover { AMBER } else { [0.45, 0.40, 0.24, 0.95] });
+                ui::well(r, rect);
+                let color = if hover { AMBER } else { fade(AMBER, 0.55) };
+                r.submit_hud_round([at.x + 0.001, at.y + size.y * from, size.x - 0.002, size.y * long], 0.004, color, color);
             }
         }
     }
@@ -332,6 +353,9 @@ pub fn render(r: &mut Renderer, list: &[Widget], mouse: Vec2, help: &str, state:
     r.submit_hud_rect(0.0, 0.0, 1.0, BAR, BACK);
     r.submit_hud_rect(PANEL, BAR, 1.0 - PANEL, 1.0 - BAR, BACK);
     r.submit_hud_rect(0.0, 1.0 - FOOT, PANEL, FOOT, BACK);
+    let edge = fade(AMBER, 0.45);
+    r.submit_hud_rect(0.0, BAR, PANEL, 0.0016, edge);
+    r.submit_hud_rect(PANEL, BAR, 0.0010, 1.0 - BAR, edge);
     let over = list.iter().position(|w| w.has(mouse));
     for (k, w) in list.iter().enumerate() {
         w.render(r, over == Some(k));

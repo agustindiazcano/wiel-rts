@@ -22,6 +22,8 @@ pub mod chimera;
 pub mod fortress;
 mod antarctica;
 mod jungle;
+pub mod graphics_lab;
+pub mod anim_lab;
 mod lab;
 mod made;
 mod water_lab;
@@ -238,6 +240,8 @@ impl World {
             MapId::HiveWorld => hive_world::generate(),
             MapId::Chimera => chimera::generate(),
             MapId::ProvingGround => proving::generate(),
+            MapId::GraphicsLab => graphics_lab::generate(),
+            MapId::AnimLab => anim_lab::generate(),
             // Bare: `World::made` has the ones with something in them.
             MapId::Custom => Self::finalize(Vec::new(), 52.0, map, [1.0; 4]),
         };
@@ -1157,6 +1161,11 @@ impl World {
         }
         self.render_loose(renderer);
         self.render_lamps(renderer, time);
+        for f in &self.fires {
+            if matches!(f.burn, Burn::Wreck | Burn::Camp) {
+                renderer.push_heat_source(f.pos + Vec3::Y * 0.85, 3.2 * f.size, 0.75);
+            }
+        }
     }
 
     /// Props of the open maps: each one as far as its size deserves.
@@ -1204,10 +1213,10 @@ impl World {
             MapId::Refinery => MeshId::TerrainRefinery,
             MapId::Carrier | MapId::Fortress | MapId::Normandy => MeshId::Sea,
             MapId::Antarctica => MeshId::TerrainIce,
-            MapId::Jungle => MeshId::TerrainJungle,
+            MapId::Jungle | MapId::GraphicsLab => MeshId::TerrainJungle,
             MapId::Chimera => MeshId::TerrainChimera,
             MapId::ProvingGround => MeshId::TerrainProving,
-            MapId::PhysicsLab => MeshId::TerrainLab,
+            MapId::PhysicsLab | MapId::AnimLab => MeshId::TerrainLab,
             MapId::WaterLab => MeshId::TerrainWaterLab,
             MapId::Custom => MeshId::Sea,
         };

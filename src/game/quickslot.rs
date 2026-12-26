@@ -4,7 +4,8 @@
 use std::fmt::Write as _;
 
 use glam::Vec2;
-use wiel_engine::font::{draw_text_centered, StackText};
+use wiel_engine::font::StackText;
+use crate::game::ui::{self, Tone, AMBER, FAINT, GREEN, INK};
 use wiel_engine::renderer::Renderer;
 use winit::keyboard::KeyCode;
 
@@ -187,15 +188,8 @@ impl Game {
         if !self.quickslot.open {
             return;
         }
-        let amber = [0.96, 0.74, 0.24, 1.0];
-        let pale = [0.92, 0.93, 0.86, 0.96];
-        let muted = [0.60, 0.64, 0.56, 0.90];
-        let active_green = [0.32, 0.84, 0.44, 1.0];
-        let active_cyan = [0.34, 0.82, 0.96, 1.0];
-
-        renderer.submit_hud_rect(0.20, 0.30, 0.60, 0.355, [0.04, 0.05, 0.05, 0.86]);
-        renderer.submit_hud_rect(0.20, 0.30, 0.60, 0.005, amber);
-        draw_text_centered(renderer, "QUICK LOADOUT (CONFIGURE IN INVENTORY: I)", 0.5, 0.318, 0.0068, 0.018, amber);
+        ui::panel(renderer, [0.195, 0.285, 0.610, 0.385]);
+        ui::center(renderer, "QUICK LOADOUT", 0.5, 0.308, 0.0230, INK);
 
         let lo = &self.player.inventory.loadout;
         let pack = &self.player.inventory.pack;
@@ -207,17 +201,11 @@ impl Game {
             let hovered = self.quickslot.hover == Some(pick);
             let weap = lo.weapons[i].filter(|&wk| self.player.inventory.is_owned(wk));
             let is_active = lo.active_tool.is_none() && weap == Some(self.player.inventory.active);
-            let border = if hovered { amber } else if is_active { active_green } else { [0.28, 0.30, 0.24, 0.9] };
-            renderer.submit_hud_rect(x, y, w, h, border);
-            renderer.submit_hud_rect(x + 0.002, y + 0.003, w - 0.004, h - 0.006, [0.10, 0.11, 0.10, 0.95]);
-            let mut top = StackText::<24>::new();
-            let _ = write!(top, "[{}] {}", i + 1, weap.map_or("EMPTY", |wk| wk.stats().name));
-            draw_text_centered(renderer, top.as_str(), x + w * 0.5, y + 0.015, 0.0048, 0.013, if weap.is_some() { pale } else { muted });
+            let mut sub = StackText::<24>::new();
             if let Some(wk) = weap {
-                let mut sub = StackText::<24>::new();
                 let _ = write!(sub, "{}/{}", self.player.inventory.rounds(wk), wk.stats().mag);
-                draw_text_centered(renderer, sub.as_str(), x + w * 0.5, y + 0.040, 0.0046, 0.012, amber);
             }
+            slot(renderer, [x, y, w, h], i + 1, weap.map_or("EMPTY", |wk| wk.stats().name), sub.as_str(), weap.is_some(), is_active, hovered);
         }
 
         // Grenades row
@@ -228,15 +216,9 @@ impl Game {
             let g = lo.grenades[i].unwrap_or(if i == 0 { GrenadeKind::Frag } else { GrenadeKind::Flash });
             let count = self.player.inventory.grenades_of(g);
             let is_active = lo.active_grenade as usize == i;
-            let border = if hovered { amber } else if is_active { amber } else { [0.28, 0.30, 0.24, 0.9] };
-            renderer.submit_hud_rect(x, y, w, h, border);
-            renderer.submit_hud_rect(x + 0.002, y + 0.003, w - 0.004, h - 0.006, [0.11, 0.11, 0.09, 0.95]);
-            let mut top = StackText::<24>::new();
-            let _ = write!(top, "[G{}] {}", i + 1, g.short());
-            draw_text_centered(renderer, top.as_str(), x + w * 0.5, y + 0.013, 0.0050, 0.013, if count > 0 { pale } else { muted });
-            let mut sub = StackText::<16>::new();
+            let mut sub = StackText::<24>::new();
             let _ = write!(sub, "X{}", count);
-            draw_text_centered(renderer, sub.as_str(), x + w * 0.5, y + 0.036, 0.0048, 0.012, if count > 0 { amber } else { muted });
+            slot(renderer, [x, y, w, h], i + 5, g.short(), sub.as_str(), count > 0, is_active, hovered);
         }
 
         // Tools row
@@ -247,12 +229,6 @@ impl Game {
             let t = lo.tools[i].unwrap_or(ToolKind::ALL[i]);
             let item = pack.find(t.item_kind()).map(|k| pack.items()[k]);
             let is_active = lo.active_tool == Some(t);
-            let border = if hovered { amber } else if is_active { active_cyan } else { [0.28, 0.30, 0.24, 0.9] };
-            renderer.submit_hud_rect(x, y, w, h, border);
-            renderer.submit_hud_rect(x + 0.002, y + 0.003, w - 0.004, h - 0.006, [0.09, 0.11, 0.12, 0.95]);
-            let mut top = StackText::<24>::new();
-            let _ = write!(top, "[{}] {}", i + 7, t.short());
-            draw_text_centered(renderer, top.as_str(), x + w * 0.5, y + 0.013, 0.0050, 0.013, if item.is_some() { pale } else { muted });
             let mut sub = StackText::<16>::new();
             match item {
                 Some(_it) if t == ToolKind::Hammer => {
@@ -266,9 +242,22 @@ impl Game {
                     let _ = sub.write_str("NONE");
                 }
             }
-            draw_text_centered(renderer, sub.as_str(), x + w * 0.5, y + 0.036, 0.0046, 0.012, if item.is_some() { active_cyan } else { muted });
+            slot(renderer, [x, y, w, h], i + 7, t.short(), sub.as_str(), item.is_some(), is_active, hovered);
         }
 
-        draw_text_centered(renderer, "RELEASE Q TO EQUIP   TAP Q: QUICK SWAP   I: EDIT SLOTS", 0.5, 0.625, 0.0048, 0.013, muted);
+        ui::keys_centered(renderer, &[("RELEASE Q", "EQUIP"), ("TAP Q", "SWAP"), ("I", "EDIT")], 0.5, 0.634, 0.0135);
     }
+}
+
+/// A place of the selector: its number, what is in it and how much is left.
+#[allow(clippy::too_many_arguments)]
+fn slot(r: &mut Renderer, rect: [f32; 4], number: usize, name: &str, left: &str, full: bool, active: bool, hovered: bool) {
+    let [x, y, w, _] = rect;
+    let ink = ui::row(r, rect, if active { Tone::Active } else { Tone::Plain }, hovered);
+    let mut key = StackText::<8>::new();
+    let _ = write!(key, "{number}");
+    ui::text(r, key.as_str(), x + 0.009, y + 0.010, 0.0130, if hovered { AMBER } else { FAINT });
+    let wide = ui::width(r, name, 0.0170).min(w - 0.040);
+    ui::text_in(r, name, x + (w - wide) * 0.5, y + 0.013, wide, 0.0170, if full { ink } else { FAINT });
+    ui::center(r, left, x + w * 0.5, y + 0.0385, 0.0150, if !full { FAINT } else if active { GREEN } else { AMBER });
 }

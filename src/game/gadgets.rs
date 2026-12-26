@@ -660,7 +660,7 @@ impl Game {
         let command = self.camera.is_command();
         let mut line = |y: f32, text: &str, color: [f32; 4]| {
             let w = measure_width(text, 0.0064) + 0.022;
-            renderer.submit_hud_rect(0.985 - w, y, w, 0.030, [0.03, 0.05, 0.05, 0.60]);
+            crate::game::ui::plate(renderer, [0.985 - w, y, w, 0.030], 0.9);
             draw_text(renderer, text, 0.985 - w + 0.011, y + 0.0070, 0.0064, 0.0165, color);
         };
         let kind = CARRIED[self.gadgets.chosen];

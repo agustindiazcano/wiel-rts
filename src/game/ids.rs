@@ -51,6 +51,10 @@ pub enum MapId {
     Custom = 23,
     /// A ship in orbit and, under it, a planet made from a seed.
     HiveWorld = 18,
+    /// Peaceful visual showcase courtyard for testing all graphics effects together.
+    GraphicsLab = 24,
+    /// Studio showcase courtyard for testing models, procedural animations & spring physics.
+    AnimLab = 25,
 }
 
 impl MapId {
@@ -77,7 +81,9 @@ impl MapId {
             Self::Terraformation => Self::HiveWorld,
             Self::HiveWorld => Self::Chimera,
             Self::Chimera => Self::ProvingGround,
-            Self::ProvingGround => Self::PhysicsLab,
+            Self::ProvingGround => Self::GraphicsLab,
+            Self::GraphicsLab => Self::AnimLab,
+            Self::AnimLab => Self::PhysicsLab,
             Self::PhysicsLab => Self::WaterLab,
             Self::WaterLab | Self::Custom => Self::EarthOutpost,
         }
@@ -143,6 +149,8 @@ impl MapId {
             Self::HiveWorld => "HIVE WORLD",
             Self::Chimera => "CHIMERA OUTBREAK",
             Self::ProvingGround => "PROVING GROUND",
+            Self::GraphicsLab => "GRAPHICS LAB",
+            Self::AnimLab => "ANIMATION LAB",
             Self::Custom => "MY MAP",
         }
     }
@@ -694,6 +702,16 @@ pub enum MeshId {
     CityPolice,
     CityHospital,
     CityMall,
+    /// Sculpted cyber-tactical blade operator ("VANGUARD") & curved cloth segments.
+    VanguardBody,
+    VanguardHead,
+    VanguardUpperArm,
+    VanguardForearm,
+    VanguardThigh,
+    VanguardShin,
+    VanguardBlade,
+    VanguardCapeSeg,
+    VanguardScarfSeg,
     COUNT,
 }
 

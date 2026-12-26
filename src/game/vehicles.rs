@@ -755,6 +755,12 @@ impl Vehicles {
                 self.leave(MeshId::Rover, REFINERY + Vec2::new(-24.0, 24.0), 0.0);
                 return;
             }
+            MapId::GraphicsLab => {
+                self.leave(MeshId::Tank, Vec2::new(-8.6, 5.4), 0.45);
+                self.leave(MeshId::Apc, Vec2::new(8.4, 4.8), -0.55);
+                self.list.push(Vehicle::new(VehicleKind::BlackHawk, Vec2::new(-16.0, -22.0), 0.5));
+                return;
+            }
             _ => return,
         }
         for (kind, (spot, _)) in [VehicleKind::BlackHawk, VehicleKind::LittleBird, VehicleKind::Osprey].into_iter().zip(HELI_SPOTS) {
@@ -1302,6 +1308,10 @@ impl Vehicles {
         const MARK: [f32; 4] = [0.15, 1.3, 0.35, 1.8];
         for (i, v) in self.list.iter().enumerate() {
             let (rot, spin) = (v.rotation(), v.spin + i as f32 * 0.5);
+            renderer.push_capsule_shadow(v.pos + Vec3::Y * 0.9, v.spec().body.0.clamp(0.9, 2.2));
+            if matches!(v.kind, VehicleKind::Dropship | VehicleKind::Osprey) && v.power > 0.25 {
+                renderer.push_heat_source(v.pos - Vec3::Y * 0.6, 5.5, 0.85 * v.power);
+            }
             let model = Mat4::from_rotation_translation(rot, v.pos);
             let plain = |m: Mat4| InstanceRaw::new(m, [1.0; 4]);
             let at = |m: &Mat4| m.w_axis.truncate();

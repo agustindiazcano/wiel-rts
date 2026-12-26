@@ -147,7 +147,7 @@ commands (one per line, '#' comments):
   make paint GROUND [X Z ...]  |  make set NAME VALUE  |  make unit NAME X Z [YAW]  |  make info
   editor add NAME X Z [TURN] [SCALE]   place a model of the palette and select it
   editor select N | move X Z | turn RADIANS | scale K | info   change prop N
-  menu open|graphics|close | restart | quit";
+  menu main|open|graphics|close | restart | quit";
 
 /// One benchmarked frame, in milliseconds.
 #[derive(Copy, Clone)]
@@ -478,6 +478,8 @@ impl DebugConsole {
                 Some("hiveworld") => game.switch_map(MapId::HiveWorld),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
+                Some("gfxlab" | "graphics" | "showcase" | "visual") => game.switch_map(MapId::GraphicsLab),
+                Some("animlab" | "anim" | "models") => game.switch_map(MapId::AnimLab),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
                 _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|desert|terraformation|hiveworld|chimera|lab|waterlab"),
@@ -501,7 +503,7 @@ impl DebugConsole {
                 Some(name) if graphics::Level::from_name(name).is_some_and(|l| l != graphics::Level::Custom) => {
                     game.menu.graphics.choose(graphics::Level::from_name(name).unwrap());
                 }
-                _ => println!("[console] usage: gfx toaster|photoreal|low|medium|high|ultra|maximum | gfx set NAME VALUE | gfx info"),
+                _ => println!("[console] usage: gfx toaster|photoreal|low|medium|high|ultra|overdrive | gfx set NAME VALUE | gfx info"),
             },
             "textures" => match parts.get(1).copied() {
                 Some("default" | "off" | "procedural") => game.menu.hd_textures = false,
@@ -1154,8 +1156,14 @@ impl DebugConsole {
             }
             "follow" => game.allies.command_follow_selected(),
             "menu" => {
-                game.menu.open = matches!(parts.get(1).copied(), Some("open" | "graphics"));
-                game.menu.graphics.page = (parts.get(1) == Some(&"graphics")).then(Default::default);
+                let page = parts.get(1).copied();
+                if page == Some("main") {
+                    game.open_front();
+                } else {
+                    game.menu.close_pages();
+                    game.menu.open = matches!(page, Some("open" | "graphics"));
+                    game.menu.graphics.page = (page == Some("graphics")).then(Default::default);
+                }
             }
             "editor" => editor_command(&parts[1..], game),
             "make" => make_command(&parts[1..], game),
@@ -1434,6 +1442,10 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "backspace" => KeyCode::Backspace,
         "esc" => KeyCode::Escape,
         "enter" => KeyCode::Enter,
+        "up" => KeyCode::ArrowUp,
+        "down" => KeyCode::ArrowDown,
+        "left" => KeyCode::ArrowLeft,
+        "right" => KeyCode::ArrowRight,
         "delete" => KeyCode::Delete,
         "plus" => KeyCode::NumpadAdd,
         "minus" => KeyCode::NumpadSubtract,

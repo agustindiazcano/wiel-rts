@@ -1,6 +1,7 @@
 //! Construction on the open maps: what can be built, the ghost under the view, the structures that
 //! stand and the turrets among them. Workers (`crew.rs`) raise what gets placed here.
 
+use crate::game::ui;
 use glam::{Mat4, Quat, Vec2, Vec3};
 
 use wiel_engine::font::{draw_text, draw_text_centered, StackText};
@@ -642,13 +643,13 @@ impl Works {
     pub fn render_hud(&self, renderer: &mut Renderer, gold: u32) {
         use std::fmt::Write;
         let (x, y, step) = (0.742, 0.225, 0.0262);
-        renderer.submit_hud_rect(x - 0.008, y - 0.044, 0.25, 0.082 + step * 18.6, [0.03, 0.05, 0.07, 0.68]);
+        ui::plate(renderer, [x - 0.008, y - 0.044, 0.25, 0.082 + step * 18.6], 1.0);
         draw_text(renderer, "CONSTRUCTION", x, y - 0.034, 0.0090, 0.022, [1.0, 0.82, 0.36, 1.0]);
         for (k, role) in Role::ALL.into_iter().enumerate() {
             let plan = role.plan();
             let (row, chosen) = (y + k as f32 * step, role == self.role);
             if chosen {
-                renderer.submit_hud_rect(x - 0.005, row - 0.004, 0.244, step * 0.94, [0.95, 0.66, 0.18, 0.32]);
+                let _ = ui::row(renderer, [x - 0.005, row - 0.004, 0.244, step * 0.94], ui::Tone::Plain, true);
             }
             let color = if gold < plan.cost { [0.85, 0.36, 0.30, 0.9] } else if chosen { [1.0, 0.95, 0.8, 1.0] } else { [0.78, 0.82, 0.84, 0.9] };
             draw_text(renderer, role.name(self.future), x, row, 0.0062, 0.016, color);
@@ -661,8 +662,7 @@ impl Works {
         let mut purse = StackText::<24>::new();
         let _ = write!(purse, "GOLD {gold}");
         draw_text(renderer, purse.as_str(), x, foot + step, 0.0070, 0.018, [1.0, 0.82, 0.36, 1.0]);
-        renderer.submit_hud_rect(0.10, 0.922, 0.63, 0.028, [0.03, 0.05, 0.07, 0.62]);
-        draw_text_centered(renderer, "WHEEL SELECT   CLICK BUILD (HOLD: IN A ROW)   R TURN   DEL DISMANTLE   K EXIT", 0.415, 0.928, 0.0060, 0.016, [0.92, 0.92, 0.84, 0.95]);
+        ui::keys_over(renderer, &[("WHEEL", "SELECT"), ("CLICK", "BUILD (HOLD: IN A ROW)"), ("R", "TURN"), ("DEL", "DISMANTLE"), ("K", "EXIT")], 0.415, 0.928, 0.0140);
         if self.note.1 > 0.0 {
             draw_text_centered(renderer, self.note.0, 0.5, 0.60, 0.0090, 0.024, [1.0, 0.36, 0.28, self.note.1.min(1.0)]);
         }
