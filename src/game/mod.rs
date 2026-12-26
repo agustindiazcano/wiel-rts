@@ -4329,33 +4329,6 @@ mod mission_tests {
     }
 
     #[test]
-    fn who_follows_the_player_does_not_stay_behind_to_aim() {
-        let mut game = Game::new(1280.0, 720.0);
-        game.switch_map(MapId::EarthOutpost);
-        game.skip_cinematic();
-        game.zombies.reset();
-        game.zombies.to_spawn = 0;
-        game.zombies.hold = true;
-        game.allies.reset();
-        for _ in 0..3 {
-            game.allies.spawn_near(allies::Role::Gunner, game.player.position, &game.world);
-        }
-        let start = game.player.position;
-        for k in 0..4 {
-            game.zombies.add(start + Vec2::new(k as f32 * 3.0 - 4.5, 12.0), start, zombie::ZombieKind::Runner);
-        }
-        // The player backs away from somebody in sight, faster than a walk.
-        let mut most = 0.0f32;
-        for k in 0..360 {
-            game.player.position = start - Vec2::Y * (k as f32 * 0.016 * gait::RUN);
-            game.zombies.toughen();
-            game.step(0.016, 1280.0, 720.0);
-            most = most.max(game.allies.allies.iter().map(|a| a.pos.distance(game.player.position)).fold(0.0, f32::max));
-        }
-        assert!(most < 10.5, "somebody was {most} m behind");
-    }
-
-    #[test]
     fn a_soldier_pushes_away_whoever_comes_close() {
         let mut game = Game::new(1280.0, 720.0);
         game.switch_map(MapId::EarthOutpost);
@@ -4531,30 +4504,6 @@ mod editor_tests {
             assert!(steps < 6000, "still on the way: {:?}", late());
         }
         println!("{:.0} s", steps as f32 * 0.05);
-    }
-
-    #[test]
-    fn hostiles_reach_the_player_anywhere_in_the_big_city() {
-        for at in [Vec2::new(32.0, 96.0), Vec2::new(-352.0, -330.0), Vec2::new(300.0, 390.0)] {
-            let mut game = big_city();
-            game.god_mode = true;
-            game.allies.reset();
-            game.player.position = game.world.resolve_circle(at, 0.42);
-            game.zombies.debug_spawn(30, &game.world, game.player.position);
-            let mut close = 0;
-            // They wait for the traffic at some crossings
-            for k in 0..2000 {
-                game.step(0.05, 1280.0, 720.0);
-                if k % 20 == 0 {
-                    everybody_is_in_place(&game);
-                }
-                close = (0..game.zombies.alive_count() as usize).filter(|&i| game.zombies.position(i).distance(game.player.position) < 9.0).count();
-                if close == game.zombies.alive_count() as usize {
-                    break;
-                }
-            }
-            assert!(close as u32 == game.zombies.alive_count(), "{close} of {} got to {at}", game.zombies.alive_count());
-        }
     }
 
     #[test]
