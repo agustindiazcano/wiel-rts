@@ -3233,7 +3233,7 @@ impl ZombieManager {
                     phase: self.walk_phase[i],
                     move_angle: vel.x.atan2(vel.y) - self.yaw[i],
                     lean: 0.09 * stride,
-                    recoil: if self.hold_fire[i] > 1.5 { 1.0 } else { 0.0 },
+                    recoil: ((self.hold_fire[i] - 1.44) / 0.16).clamp(0.0, 1.0).powi(2),
                     reload: if self.reload[i] > 0.0 { 1.0 - self.reload[i] / drill(self.arm[i]).reload } else { 0.0 },
                     // Whoever dies face down stays like that.
                     death: death_t * (1.0 - crawl),
