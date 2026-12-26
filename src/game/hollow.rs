@@ -405,7 +405,10 @@ impl Game {
             let tint = [color[0] * (0.08 + glow), color[1] * (0.08 + glow), color[2] * (0.08 + glow), 1.0 + 1.6 * glow];
             let along = if ROOMS[room].max.x - ROOMS[room].min.x > ROOMS[room].max.y - ROOMS[room].min.y { Vec3::new(1.7, 0.09, 0.26) } else { Vec3::new(0.26, 0.09, 1.7) };
             let m = Mat4::from_scale_rotation_translation(along, Quat::IDENTITY, at - Vec3::Y * 0.22);
-            r.submit(MeshId::Box, InstanceRaw::new(m, tint), at, 1.0);
+            // They go away with the ceiling they hang from, but their light stays.
+            if !self.world.roof_hidden {
+                r.submit(MeshId::Box, InstanceRaw::new(m, tint), at, 1.0);
+            }
             if h.lit[room] && power > 0.01 {
                 r.push_point_light(at - Vec3::Y * 0.7, 7.5 + ROOMS[room].h, color, 3.4 * power);
             }
