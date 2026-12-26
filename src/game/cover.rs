@@ -39,6 +39,8 @@ pub struct Spot {
     pub peek: Vec2,
     /// Height of what protects it, from the ground.
     pub top: f32,
+    /// Mobile cover must be rechecked before walking to the old position.
+    pub tank: bool,
 }
 
 impl Spot {
@@ -107,6 +109,44 @@ fn between(c: &Aabb, threat: Vec2, at: Vec2, ground: f32, top: f32) -> bool {
 pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> f32) -> Option<Spot> {
     let mut best: Option<(f32, Spot)> = None;
     let here = s.from.distance(s.threat);
+    let tank = world.sherman();
+    // A rotated hull has two firing corners on the face away from the threat.
+    // Use the actual armor for the visibility test, not its enclosing world box.
+    if let Some(h) = tank.filter(|h| !s.low_only && h.vel.length_squared() < 0.25 && h.gap(s.anchor) <= s.leash) {
+        let body = Aabb { min: Vec3::new(-h.half, 0.0, h.back), max: Vec3::new(h.half, h.top, h.front) };
+        let threat = h.local(s.threat);
+        let leash = if h.gap(s.anchor) < 0.5 { s.leash.max(4.5) } else { s.leash };
+        for (n, face, half) in sides(&body) {
+            let to = threat - face;
+            if n.dot(to) > -0.35 * to.length() {
+                continue;
+            }
+            let out = face + n * (BODY + GAP);
+            for sign in [-1.0, 1.0] {
+                let along = n.perp() * sign;
+                let local = out + along * (half - 0.35);
+                let at = h.at(local);
+                // Oblique fire can still clip the far corner after a short step.
+                let Some(peek) = (1..=5).find_map(|step| {
+                    let p = out + along * (half + OFF * step as f32);
+                    (!between(&body, threat, p, 0.0, h.top)).then(|| h.at(p))
+                }) else { continue };
+                let gap = at.distance(s.threat);
+                if at.distance(s.anchor) > leash || gap < s.gap || s.advance > 0.0 && gap > here - s.advance
+                    || taken.iter().any(|p| p.distance_squared(at) < 1.3 * 1.3)
+                    || !between(&body, threat, local, 0.0, h.top)
+                    || world.resolve_circle(at, BODY).distance_squared(at) > 0.02
+                    || world.resolve_circle(peek, BODY).distance_squared(peek) > 0.04
+                {
+                    continue;
+                }
+                let score = at.distance(s.from) + 0.3 * at.distance(s.anchor) + detour(at) - 2.0;
+                if score < best.map_or(f32::INFINITY, |b| b.0) {
+                    best = Some((score, Spot { at, peek, top: h.top, tank: true }));
+                }
+            }
+        }
+    }
     world.shields(s.anchor, s.leash, |c| {
         let middle = Vec2::new(c.min.x + c.max.x, c.min.z + c.max.z) * 0.5;
         let ground = terrain_height(middle.x, middle.y);
@@ -147,7 +187,7 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                     continue;
                 }
                 // Room for a body, on firm ground.
-                if world.resolve_circle(at, BODY).distance_squared(at) > 0.02 {
+                if tank.is_some_and(|h| h.gap(at) < BODY) || world.resolve_circle(at, BODY).distance_squared(at) > 0.02 {
                     continue;
                 }
                 let peek = if top <= CHEST { at } else { at + along * t.signum() * (half - t.abs() + OFF) };
@@ -156,7 +196,7 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                 }
                 let score = score + detour(at);
                 if score < best.map_or(f32::INFINITY, |b| b.0) {
-                    best = Some((score, Spot { at, peek, top }));
+                    best = Some((score, Spot { at, peek, top, tank: false }));
                 }
             }
         }
@@ -169,6 +209,13 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
 pub fn shelter(world: &World, eye: Vec3, feet: Vec3, height: f32) -> f32 {
     let at = Vec2::new(feet.x, feet.z);
     let mut hid = [false; PARTS];
+    if let Some(h) = world.sherman().filter(|h| h.gap(at) <= HUG) {
+        for (k, hidden) in hid.iter_mut().enumerate() {
+            let to = feet + Vec3::Y * height * (0.12 + 0.84 * k as f32 / (PARTS - 1) as f32) - eye;
+            let d = to.length().max(0.01);
+            *hidden = h.hit(eye, to / d, d).is_some();
+        }
+    }
     world.shields(at, HUG, |c| {
         // On top of it, it protects from nobody.
         if c.max.y <= feet.y + 0.1 {

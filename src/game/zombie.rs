@@ -2288,7 +2288,8 @@ impl ZombieManager {
             let to = at - muzzle;
             let range = to.length().max(0.1);
             // A low wall next to the prey is already in `hid`.
-            matches!(world.trace(muzzle, to / range, range - 0.6), Some((_, Surface::Wall))) || world.trace_low(muzzle, to / range, (range - cover::HUG).max(0.0)).is_some()
+            world.sherman().is_some_and(|h| h.hit(muzzle, to / range, range).is_some())
+                || matches!(world.trace(muzzle, to / range, range - 0.6), Some((_, Surface::Wall))) || world.trace_low(muzzle, to / range, (range - cover::HUG).max(0.0)).is_some()
         };
         let mut chest = feet + Vec3::Y * (0.2 + exposure);
         let mut closed = walled(chest);

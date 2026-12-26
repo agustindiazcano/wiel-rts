@@ -1630,7 +1630,8 @@ impl AllyManager {
                             let dist = to.length().max(0.01);
                             (to / dist, dist)
                         };
-                        let walled = |(dir, dist): (Vec3, f32)| matches!(world.trace(muzzle, dir, dist - 0.6), Some((_, Surface::Wall))) || world.trace_low(muzzle, dir, dist - 0.6).is_some();
+                        let walled = |(dir, dist): (Vec3, f32)| world.sherman().is_some_and(|h| h.hit(muzzle, dir, dist).is_some())
+                            || matches!(world.trace(muzzle, dir, dist - 0.6), Some((_, Surface::Wall))) || world.trace_low(muzzle, dir, dist - 0.6).is_some();
                         let mut line = toward(zone);
                         // Behind an embrasure or a low wall only the head shows.
                         if walled(line) {

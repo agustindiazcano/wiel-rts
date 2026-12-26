@@ -2450,7 +2450,7 @@ impl Game {
 
     /// Nobody walks through the traffic either.
     fn dodge_traffic(&mut self, dt: f32) {
-        if self.traffic.cars.is_empty() {
+        if self.traffic.cars.is_empty() && self.world.sherman().is_none() {
             return;
         }
         let world = &self.world;

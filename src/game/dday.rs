@@ -130,6 +130,8 @@ struct Trooper {
     weapon: WeaponKind,
     /// Line it is going to or lying at, and the seconds it still waits there.
     stage: usize,
+    /// Slot behind the Sherman during the second dash up the beach.
+    tank_slot: Option<usize>,
     goal: Vec2,
     wait: f32,
     cool: f32,
@@ -491,6 +493,25 @@ impl Dday {
         let mut rng = rand::thread_rng();
         let quiet = self.nests.iter().filter(|n| n.silent).count() as f32;
         let ease = 1.0 - (-8.0 * dt).exp();
+        // Keep the two close corners free for the player's squad. Two men from
+        // the landing waves can pause a rank farther back, facing the bluff.
+        let tank = world.sherman();
+        let stops = tank.filter(|h| h.vel.length_squared() < 0.25).and_then(|h| {
+            let threat = self.nearest_target(h.xz())?;
+            let away = (h.xz() - threat).normalize_or(Vec2::NEG_Y);
+            let center = h.xz() + away * 4.5;
+            let stops = [center + away.perp() * 0.65, center - away.perp() * 0.65];
+            stops.iter().all(|&p| {
+                let eye = on_ground(threat) + Vec3::Y * 1.6;
+                let ray = on_ground(p) + Vec3::Y - eye;
+                h.gap(p) >= 1.2 && h.hit(eye, ray.normalize(), ray.length()).is_some()
+                    && world.resolve_circle(p, 0.4).distance_squared(p) < 0.01
+            }).then_some(stops)
+        });
+        let mut taken = [false; 2];
+        for k in self.troops.iter().filter(|a| a.dead.is_none()).filter_map(|a| a.tank_slot) {
+            taken[k] = true;
+        }
         for a in &mut self.troops {
             a.flash = (a.flash - dt * 9.0).max(0.0);
             if let Some(t) = &mut a.dead {
@@ -499,12 +520,30 @@ impl Dday {
                 a.fall = (a.fall + dt * 2.4).min(1.0);
                 continue;
             }
-            let to = a.goal - a.pos;
+            if a.tank_slot.is_some() && stops.is_none() {
+                a.tank_slot = None;
+                a.wait = 0.0;
+            }
+            if let Some(spots) = stops.filter(|_| a.stage == 1 && a.wait <= 0.0 && a.tank_slot.is_none()) {
+                if let Some(k) = (0..2).find(|&k| !taken[k] && a.pos.y < spots[k].y && a.pos.distance_squared(spots[k]) < 12.0 * 12.0) {
+                    a.tank_slot = Some(k);
+                    taken[k] = true;
+                }
+            }
+            let stop = a.tank_slot.zip(stops).map(|(k, spots)| spots[k]);
+            let to = stop.unwrap_or(a.goal) - a.pos;
             let mut lying = false;
-            if to.length_squared() > 1.0 && a.wait <= 0.0 {
+            let arrival = if stop.is_some() { 0.04 } else { 1.0 };
+            if to.length_squared() > arrival && a.wait <= 0.0 {
                 let wet = a.pos.y < waterline(a.pos.x);
                 a.speed += (if wet { WADING } else { RUN } - a.speed) * ease;
-                let next = world.resolve_circle(a.pos + to.normalize() * a.speed * dt, 0.40);
+                let step = to.normalize() * a.speed * dt;
+                let next = world.resolve_circle(a.pos + step, 0.40);
+                let next = if tank.is_some() {
+                    world.go_around(next, 0.40, terrain_height(a.pos.x, a.pos.y) + 0.05, step, a.speed * dt)
+                } else {
+                    next
+                };
                 // Around whatever blocks the way
                 if next.distance(a.pos) < a.speed * dt * 0.35 {
                     a.goal.x += if a.phase.sin() > 0.0 { 3.0 } else { -3.0 } * dt * 4.0;
@@ -513,7 +552,9 @@ impl Dday {
                 a.phase += a.speed * 1.9 * dt;
                 let yaw = to.x.atan2(to.y);
                 a.yaw += crate::game::track::wrap(yaw - a.yaw) * ease;
-                if to.length_squared() < 2.25 {
+                if stop.is_some_and(|p| next.distance_squared(p) <= arrival) {
+                    a.wait = rng.gen_range(3.0..6.0);
+                } else if stop.is_none() && to.length_squared() < 2.25 {
                     a.wait = match a.stage {
                         0 => rng.gen_range(1.5..6.0),
                         // The shingle is the last cover before the wire.
@@ -527,6 +568,7 @@ impl Dday {
                 lying = true;
                 a.wait -= dt;
                 if a.wait <= 0.0 && a.stage + 1 < LINES.len() {
+                    a.tank_slot = None;
                     a.stage += 1;
                     a.goal = Vec2::new((a.pos.x + rng.gen_range(-9.0..9.0f32)).clamp(-128.0, 128.0), LINES[a.stage] + rng.gen_range(-3.0..2.0));
                 }
@@ -547,6 +589,9 @@ impl Dday {
             let mut off = || rng.gen_range(-0.024..0.024f32);
             let dir = (to.normalize_or(Vec3::Z) + Vec3::new(off(), off() * 0.6, off())).normalize();
             let wall = world.trace(muzzle, dir, 130.0);
+            if tank.is_some_and(|h| h.hit(muzzle, dir, to.length()).is_some()) {
+                continue;
+            }
             let reach = wall.map_or(130.0, |w| w.0);
             let hit = zombies.shoot(muzzle, dir, reach, 16.0);
             let end = hit.map_or(muzzle + dir * reach, |h| h.pos);
@@ -931,6 +976,7 @@ fn recruit(at: Vec2, k: usize, rng: &mut impl Rng) -> Trooper {
         hp: TROOPER_HP * rng.gen_range(0.6..1.5),
         weapon: kit(k),
         stage: 0,
+        tank_slot: None,
         goal: Vec2::new(at.x + spread + rng.gen_range(-2.0..2.0), LINES[0] + rng.gen_range(-6.0..5.0)),
         wait: 0.0,
         cool: rng.gen_range(1.0..4.0),
@@ -958,6 +1004,55 @@ mod tests {
         let mut d = Dday::default();
         d.reset(MapId::Normandy, &mut foes);
         (world, foes, d, Effects::new(), Ordnance::default())
+    }
+
+    #[test]
+    fn sherman_shelters_two_squad_corners_and_a_landing_wave_until_it_moves() {
+        use crate::game::{allies::AllyManager, cover, squad, vehicles::Vehicles};
+        let (mut world, mut foes, mut d, mut fx, _) = battle();
+        let (at, yaw) = Dday::tank();
+        let mut vehicles = Vehicles::default();
+        vehicles.leave(MeshId::MediumTank, at, yaw);
+        vehicles.list_hulls(&mut world);
+        let threat = d.nearest_target(at).unwrap();
+        let eye = on_ground(threat) + Vec3::Y * 1.6;
+        let mut platoon = AllyManager::new();
+        platoon.spawn_platoon(Dday::landing());
+        for x in [-1.0, 1.0] {
+            platoon.enlist(1, at + Vec2::new(x, -8.0), 0.0);
+        }
+        platoon.select_all();
+        assert!(squad::man_cover(&mut platoon.allies, &world, at, threat) >= 2);
+        let mut positions = [Vec2::ZERO; 2];
+        for (i, a) in platoon.allies[10..].iter().enumerate() {
+            let s = a.brain.spot.unwrap();
+            assert!(s.tank && !s.is_low());
+            assert_eq!(cover::shelter(&world, eye, on_ground(s.at), 1.3), 1.0);
+            let ray = on_ground(s.peek) + Vec3::Y - eye;
+            assert!(world.sherman().unwrap().hit(eye, ray.normalize(), ray.length()).is_none());
+            positions[i] = s.at;
+        }
+        assert!(positions[0].distance(positions[1]) >= 1.3);
+        for k in 0..2 {
+            let mut a = recruit(at - Vec2::Y * 10.0, k, &mut rand::thread_rng());
+            a.stage = 1;
+            a.goal = at + Vec2::Y * 7.0;
+            d.troops.push(a);
+        }
+        for _ in 0..75 {
+            d.march(DT, &world, &mut foes, &mut fx);
+        }
+        for a in &d.troops {
+            assert!(a.tank_slot.is_some() && a.wait > 0.0, "{a:?}");
+            let ray = on_ground(a.pos) + Vec3::Y - eye;
+            assert!(world.sherman().unwrap().hit(eye, ray.normalize(), ray.length()).is_some());
+        }
+        world.hulls[0].vel = Vec2::X;
+        d.march(DT, &world, &mut foes, &mut fx);
+        assert!(d.troops.iter().all(|a| a.tank_slot.is_none()));
+        assert_eq!(squad::man_cover(&mut platoon.allies, &world, at, threat), 0);
+        world.clear_hulls();
+        assert_eq!(cover::shelter(&world, eye, on_ground(positions[0]), 1.3), 0.0);
     }
 
     #[test]

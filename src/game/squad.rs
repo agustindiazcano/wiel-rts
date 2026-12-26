@@ -13,7 +13,7 @@ mod grenades;
 
 use evade::Biters;
 
-use crate::game::allies::{ALLY_ROOF, ALLY_ROOF_RANGE, Ally, Leader, Role, Vital};
+use crate::game::allies::{ALLY_ROOF, ALLY_ROOF_RANGE, Ally, Leader, Role};
 use crate::game::ballistics::Zone;
 use crate::game::cover::{self, Search, Spot};
 use crate::game::models::terrain_height;
@@ -609,6 +609,11 @@ impl Squad {
     fn choose(&mut self, i: usize, b: &mut Brain, allies: &[Ally], leader: Leader, anchor: Vec2, biters: Option<Biters>, world: &World, nav: &Nav) {
         let a = &allies[i];
         let ordered = a.order_pos.is_some();
+        if b.spot.is_some_and(|s| s.tank && world.sherman().is_none_or(|h| {
+            h.vel.length_squared() >= 0.25 || (h.gap(s.at) - 0.48).abs() > 0.15 || h.gap(s.peek) < 0.42
+        })) {
+            b.leave_cover();
+        }
         let was_supporting = b.supporting;
         b.supporting = false;
         // 0. A grenade of the enemy at its feet.
@@ -654,6 +659,11 @@ impl Squad {
         }
         if b.goal == Goal::Guard {
             b.goal = Goal::Escort;
+        }
+        // Finish the last bound to assigned armor instead of stopping behind
+        // a beach obstacle or trading this corner for a second temporary one.
+        if b.posted && b.goal == Goal::Dash && b.spot.is_some_and(|s| s.tank && s.at.distance_squared(a.pos) < 144.0) {
+            return;
         }
         // Alternate by rank within this order, even for nonconsecutive selections.
         let exposed = self.armed && self.calm < CALM && !self.holds_fire();
@@ -722,7 +732,8 @@ impl Squad {
         }
         let up = allies.iter().filter(|o| o.ready()).count();
         let movers = allies.iter().enumerate().filter(|(k, o)| *k != i && o.ready() && o.brain.goal.moves()).count();
-        if !ordered && self.pace > PACE && !(self.armed && b.pressure > 0.5) {
+        let near_tank = self.armed && world.sherman().is_some_and(|h| h.gap(a.pos) < 9.0 && h.gap(anchor) < 10.0);
+        if !ordered && self.pace > PACE && !near_tank && !(self.armed && b.pressure > 0.5) {
             return;
         }
         // At least one keeps on firing while the others run.
@@ -871,9 +882,31 @@ pub fn man_cover(allies: &mut [Ally], world: &World, goal: Vec2, threat: Vec2) -
     let n = allies.iter().filter(|a| a.selected && a.ready()).count();
     let mut taken = [Vec2::INFINITY; 32];
     let mut got = 0;
-    for a in allies.iter_mut().filter(|a| a.selected && a.vital == Vital::Up) {
+    let mut assigned = [usize::MAX; 32];
+    let mut next = 0;
+    for _ in 0..n {
         let s = Search { from: goal, threat, anchor: goal, leash: order_reach(n), gap: 6.0, low_only: false, advance: 0.0 };
         let Some(spot) = cover::find(world, &s, &taken[..got.min(taken.len())], |_| 0.0) else { break };
+        // Nearby soldiers get the tank corners even when the rest of the
+        // selected landing platoon is still coming up from the water.
+        let mut available = allies.iter().enumerate().skip(next).filter(|(i, a)| {
+            a.selected && a.ready() && !assigned[..got.min(assigned.len())].contains(i)
+        });
+        let nearest = spot.tank && got < assigned.len();
+        let pick = if nearest {
+            available.min_by(|(_, a), (_, b)| {
+                a.pos.distance_squared(spot.at).total_cmp(&b.pos.distance_squared(spot.at))
+            })
+        } else {
+            available.next()
+        };
+        let Some((i, _)) = pick else { break };
+        let a = &mut allies[i];
+        if nearest {
+            assigned[got] = i;
+        } else {
+            next = i + 1;
+        }
         if got < taken.len() {
             taken[got] = spot.at;
         }
