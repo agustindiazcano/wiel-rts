@@ -85,6 +85,11 @@ fn enter_capsule(origin: Vec3, dir: Vec3, a: Vec3, b: Vec3, radius: f32) -> Opti
     // Closest points between the ray and the axis of the capsule.
     let (axis, w) = (b - a, origin - a);
     let (e, f, g) = (axis.length_squared(), axis.dot(w), axis.dot(dir));
+    // Whoever shoots from inside a body, because it is on top of them, does not miss it.
+    let near = a + axis * if e > 1e-6 { (f / e).clamp(0.0, 1.0) } else { 0.0 };
+    if origin.distance_squared(near) < radius * radius {
+        return Some(0.0);
+    }
     let denom = e - g * g;
     let mut s = if denom > 1e-6 { ((f - g * dir.dot(w)) / denom).clamp(0.0, 1.0) } else { 0.0 };
     let t = (dir.dot(a + axis * s - origin)).max(0.0);
@@ -134,6 +139,16 @@ pub fn aim_point(body: &Body, ground: Vec3, yaw: f32, scale: f32, zone: Zone) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_body_that_is_on_top_of_the_shooter_is_hit() {
+        let (a, b) = (Vec3::ZERO, Vec3::Y * 2.0);
+        for way in [Vec3::X, Vec3::NEG_X, Vec3::Y, Vec3::NEG_Z] {
+            assert_eq!(enter_capsule(Vec3::new(0.5, 1.6, 0.0), way, a, b, 1.0), Some(0.0));
+        }
+        assert_eq!(enter_capsule(Vec3::new(1.5, 1.6, 0.0), Vec3::X, a, b, 1.0), None);
+        assert!(enter_capsule(Vec3::new(1.5, 1.6, 0.0), Vec3::NEG_X, a, b, 1.0).is_some_and(|t| (t - 0.5).abs() < 1e-4));
+    }
 
     const KINDS: [ZombieKind; 20] = [
         ZombieKind::Shambler, ZombieKind::Runner, ZombieKind::Brute, ZombieKind::Warrior, ZombieKind::Raptor, ZombieKind::Rex,
