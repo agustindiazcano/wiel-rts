@@ -611,4 +611,4 @@ Remodeled ceramic shell and rounded lip, visually distinct inset decorative drai
 - Exact pinned engine v0.1.9 standalone native matched stills, two scoped Rust tests and convex triangle-contact checks. No full game or hardware-GPU measurement; no gameplay changes. See docs/NEUTRAL_BEDDING.md.
 
 ## Neutral graphics integration (2026-12-26)
-- Combined seven reviewed game-side neutral PRs in one branch. Four furniture patches resolved without fuzz, 28 unique asset/tool/doc files match exact per-PR blob hashes, no gameplay or engine pin change. 15 scoped Rust and 11 Python asset-contract tests pass. See docs/ART_INTEGRATION.md.
+- Combined seven reviewed game-side neutral PRs in one branch. Four furniture patches resolved without fuzz, 27 of 28 unique asset/tool/doc files match exact per-PR blob hashes (sofa documentation whitespace normalized), no gameplay or engine pin change. 15 scoped Rust and 11 Python asset-contract tests pass. See docs/ART_INTEGRATION.md.

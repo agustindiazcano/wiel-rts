@@ -10,7 +10,7 @@ Included results:
 - #58 f8c9d14: actual rounded washbasin, current pinned engine material.
 - #61 101bebb: actual fitted bedding and existing fine twill. Both bed widths remain within 1800 triangles.
 
-The three overlapping files were reconciled explicitly: four nonoverlapping furniture patches applied with zero fuzz; each independently appended PENDING/LASTCONTEXT section preserved byte-for-byte from its branch. All 28 unique added files retain the exact Git blob hashes of their source PRs. No changes to placement, shared engine pin, camera, gameplay or unrelated systems.
+The three overlapping files were reconciled explicitly: four nonoverlapping furniture patches applied with zero fuzz; each independently appended PENDING/LASTCONTEXT section preserved byte-for-byte from its branch. 27 of 28 unique added files retain exact Git blob hashes; the sofa preview doc has only two trailing spaces removed. No changes to placement, shared engine pin, camera, gameplay or unrelated systems.
 
 Combined verification: 15 scoped Rust tests passed against the exact v0.1.9 public engine, including the integration equality check: all five combined emitted meshes (sofa, bookcase, washbasin, single/double bed) had identical vertex positions, packed normals/RGB/material, and indices to their separately reviewed PR versions. Eleven Python asset-only tests passed (4 floor, 5 wall, 2 botanical). Native matched stills were captured and reviewed separately on each isolated PR. Combined full game, real GPU and photo realism are not claimed. No paid services.
 
