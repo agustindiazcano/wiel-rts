@@ -1,0 +1,45 @@
+{
+  "projected_tile_period_pixels": 79.90139952281909,
+  "repeat_harmonic_rms_codes": {
+    "procedural": [
+      0.32206204738089383,
+      0.36417377116890803
+    ],
+    "current-hd-wall": [
+      1.9538530466017106,
+      0.5075998504101987
+    ],
+    "white-crop-matte-final": [
+      0.2630589050178399,
+      0.19179104821067933
+    ]
+  },
+  "native_rgb_rmse_vs_raw": {
+    "repeat": {
+      "stock": 0.8264756412603507,
+      "optimized": 0.5188338161748753,
+      "restored": true
+    },
+    "room": {
+      "stock": 0.5877445642789955,
+      "optimized": 0.3887789196367384,
+      "restored": true
+    },
+    "macro": {
+      "stock": 1.6998437806459814,
+      "optimized": 0.9887702149973185,
+      "restored": true
+    },
+    "grazing": {
+      "stock": 1.7535243391594801,
+      "optimized": 1.7432248700414024,
+      "restored": true
+    },
+    "heldout": {
+      "stock": 0.859351173444484,
+      "optimized": 0.740413700953508,
+      "restored": true
+    }
+  },
+  "floor_control_roi_exact": true
+}

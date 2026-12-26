@@ -244,3 +244,6 @@
 - [ ] **Audio follow-up**. Check live levels and frame times on the UHD 620. Connect the two crash cues when aircraft destruction events exist. Replace the pitch-shifted wood effects with dedicated recordings.
 - [ ] ⚪ **Explosions**: the `Sfx::Boom` sound already exists (the dropship landing uses it) and drums of fuel explode.
 - [ ] ⚪ **Final name of the game**: Wiel RTS is a code name.
+
+- [x] Optional metric-scale white plaster wall witness: source-aware seam conditioning and bounded BC3 endpoint refinement, native five-view comparison. See assets/textures/variants/PLASTER.md.
+- [ ] Review dedicated architectural wall material mapping and physical GPU cost before any production usage; never override shared MAT_PLAIN globally for walls.

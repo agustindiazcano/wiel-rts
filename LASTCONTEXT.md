@@ -586,3 +586,6 @@
 
 ## Immediate Next Step
 - The author watches the FORTRESS ISLAND cinematic with sound and tries the battle; also the big maps and LV-2. Adjust whatever they say (see `PENDING.md`).
+
+## Neutral plaster wall witness
+Added optional one-layer CC0 plaster pack and reproducible offline builder/endpoint refiner, plus neutral pinned-engine fixture and measurement tool. All five native raw-reference errors improved, visible repeated-stripe contrast reduced; no global MAT_PLAIN/default/game changes. See assets/textures/variants/PLASTER.md.
