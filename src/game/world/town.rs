@@ -478,14 +478,20 @@ impl World {
     pub fn in_sight(&self, from: Vec3, to: Vec3) -> bool {
         let way = to - from;
         let d = way.length().max(0.01);
-        !matches!(self.trace(from, way / d, d - 0.6), Some((_, super::Surface::Wall)))
+        !matches!(self.trace(from, way / d, d - self.slack()), Some((_, super::Surface::Wall)))
     }
 
     /// `in_sight` for somebody who looks for another: hills hide too.
     pub fn seen(&self, from: Vec3, to: Vec3) -> bool {
         let way = to - from;
         let d = way.length().max(0.01);
-        self.trace(from, way / d, d - 0.6).is_none()
+        self.trace(from, way / d, d - self.slack()).is_none()
+    }
+
+    /// Meters before somebody where what is in between no longer hides them: they lean on it. Between
+    /// thin walls it is almost nothing, or whoever leans on the other side would be in sight.
+    fn slack(&self) -> f32 {
+        if self.map_id == super::MapId::Hollow { 0.12 } else { 0.6 }
     }
 
     /// Height of the feet of somebody at `p` who had them at `feet`: up a step or a flight at once,

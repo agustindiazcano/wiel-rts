@@ -65,7 +65,8 @@ impl ZombieManager {
     }
 
     fn has_walls(&self) -> bool {
-        !(self.storeys || self.open || self.roams)
+        // Over the walls of a closed place there is a ceiling.
+        !(self.storeys || self.open || self.roams || self.closed)
     }
 
     /// In a heap, or on top of something: the bodies below do not push it away.
@@ -202,7 +203,7 @@ impl ZombieManager {
 
     /// A body that died up there comes down.
     pub(super) fn topple(&mut self, i: usize, world: &World, dt: f32) {
-        if self.lift[i] <= 0.0 || !self.has_walls() || self.kind[i].beast().is_some_and(|_| self.kind[i] != ZombieKind::Mantis) || self.is_moved(i) {
+        if self.lift[i] <= 0.0 || !(self.has_walls() || self.closed) || self.kind[i].beast().is_some_and(|_| self.kind[i] != ZombieKind::Mantis) || self.is_moved(i) {
             return;
         }
         let feet = self.feet(i).y;

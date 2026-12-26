@@ -1,0 +1,78 @@
+# HOLLOW STATION: the views of a closed place, the rooms, and each stage of the mission.
+# wiel_rts.exe --headless --size 1280x720 --maps sandbox/out/empty --script sandbox/hollow_tour.txt --exit-after-script
+map hollow
+gfx photoreal
+god on
+wait 5
+screenshot sandbox/out/hollow_01_title.png
+wait 5
+look 3.14 -0.05
+wait 0.6
+screenshot sandbox/out/hollow_02_shoulder.png
+sights on
+wait 0.8
+screenshot sandbox/out/hollow_03_aiming.png
+sights off
+cam fps
+look 3.14 0.25
+wait 0.6
+screenshot sandbox/out/hollow_04_first_person.png
+cam shoulder
+hollow doors
+tp -25.5 26
+look 3.14 -0.02
+wait 1
+screenshot sandbox/out/hollow_05_west_hall.png
+tp -20 17
+look 0.95 0.05
+wait 1
+screenshot sandbox/out/hollow_06_generator_dark.png
+hollow stage 1
+wait 3
+screenshot sandbox/out/hollow_07_generator_lit.png
+tp -13.5 -4.5
+look 3.14 -0.1
+wait 1
+screenshot sandbox/out/hollow_08_quarantine_panel.png
+hollow stage 2
+tp 21 27
+look -2.1 -0.05
+wait 1
+screenshot sandbox/out/hollow_09_laboratory.png
+tp -1 1
+look 1.4 0.05
+wait 1
+screenshot sandbox/out/hollow_10_containment.png
+tp 0 -15
+look 3.14 0
+wait 1
+screenshot sandbox/out/hollow_11_airlock.png
+hollow doors
+tp 0 -21.5
+wait 1
+screenshot sandbox/out/hollow_12_dig.png
+tp 0 -35.5
+look 3.14 0.08
+wait 1
+screenshot sandbox/out/hollow_13_the_hollow.png
+tp 0 -41.2
+look 3.14 -0.15
+wait 1
+screenshot sandbox/out/hollow_14_core.png
+hollow stage 3
+tp 17 -31
+look 0 0
+wait 1
+screenshot sandbox/out/hollow_15_burrow.png
+tp 25.5 0
+look 0 0
+wait 2.2
+screenshot sandbox/out/hollow_16_escape.png
+cam command
+wait 1
+screenshot sandbox/out/hollow_17_command.png
+cam tactical
+tp 32 33.5
+wait 2
+screenshot sandbox/out/hollow_18_lift.png
+quit

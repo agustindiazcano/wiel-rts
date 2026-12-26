@@ -23,6 +23,7 @@ pub mod lettering;
 mod loot;
 pub mod machines;
 pub mod hive_world;
+mod hollow;
 pub mod planet;
 pub mod starship;
 pub mod works;
@@ -534,6 +535,17 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::SentryCase as usize => gadgets::sentry_case(),
         i if i == MeshId::TerrainProving as usize => proving::floor(),
         i if i == MeshId::ProvingSigns as usize => proving::signs(),
+        i if i == MeshId::HollowFloor as usize => hollow::floor(),
+        i if i == MeshId::HollowWalls as usize => hollow::shell(),
+        i if i == MeshId::HollowCeiling as usize => hollow::ceiling(),
+        i if i == MeshId::HollowDig as usize => hollow::dig(),
+        i if i == MeshId::DoorLeaf as usize => hollow::door_leaf(),
+        i if i == MeshId::DoorFrame as usize => hollow::door_frame(),
+        i if i == MeshId::HollowPanel as usize => hollow::panel(),
+        i if i == MeshId::HollowTank as usize => hollow::tank(false),
+        i if i == MeshId::HollowTankBroken as usize => hollow::tank(true),
+        i if i == MeshId::HollowPlinth as usize => hollow::plinth(),
+        i if i == MeshId::HollowCore as usize => hollow::core(),
         i if i == MeshId::CityPolice as usize => civic::police(),
         i if i == MeshId::CityHospital as usize => civic::hospital(),
         i if i == MeshId::CityMall as usize => civic::mall(),
@@ -559,7 +571,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature
-    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
+    } else if any(&[HollowFloor, HollowWalls, HollowCeiling, HollowDig, ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
@@ -568,7 +580,7 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)
     };
-    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, TerrainSiege, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
+    let flat = any(&[HollowFloor, HollowWalls, HollowCeiling, HollowDig, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils, HexComb, HiveTower, HiveMound, RibArch, SporePod, Crawler, Asteroid]),

@@ -37,6 +37,8 @@ pub enum Sign {
     Burst(Vec3),
     /// Somebody launches a spore from a place to another.
     Spit(Vec3, Vec3),
+    /// Something goes into a duct, or comes out of it.
+    Duct(Vec3),
 }
 
 /// Height at which the harpies circle.
@@ -89,7 +91,7 @@ impl ZombieManager {
         match self.kind[i] {
             ZombieKind::Lurker => self.act[i].step == Step::Roam,
             ZombieKind::Worm => self.act[i].step == Step::Hunt,
-            _ => false,
+            _ => self.ducted(i),
         }
     }
 

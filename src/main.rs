@@ -368,6 +368,7 @@ fn map_from_args() -> Option<crate::game::ids::MapId> {
         "emptycity" => Some(MapId::EmptyCity),
         "town" => Some(MapId::Town),
         "siege" | "hospital" => Some(MapId::Siege),
+        "hollow" => Some(MapId::Hollow),
         "desert" | "redmesa" => Some(MapId::Desert),
         "terraformation" => Some(MapId::Terraformation),
         "chimera" => Some(MapId::Chimera),

@@ -31,6 +31,18 @@
 - 468 tests pass, one ignored. Two alternating headless runs against `b910044` (UHD 620, `iter`, TOASTER, 1280x720, 4 s each, with another copy of the game open): street 39 and 41 FPS before, 42 and 35 after; street floor of site 425, a shop before and a full club after, 31 and 32 before, 34 and 29 after. No difference that can be told from the noise. Measure again with the PC idle.
 - Seen in headless captures (`sandbox/nightlife_tour.txt`). The music has not been listened to, and nothing was tried by hand.
 
+## HOLLOW STATION and view over the shoulder (2026-12-26, branch `feat/hollow-station`)
+- New closed map, `MapId::Hollow` (23; `Custom` moved to 24), under the refinery of LV-2: 16 rooms with ceilings, sliding doors with locks, and a mission in four stages (generator, quarantine, core, escape with a countdown). Creatures come out of the hole closest to the player that is out of sight and has a way to them.
+- `J` (`pointing.rs`): orders to the squad at the crosshair without leaving first or third person: places, postures, doors, welds, locks, consoles, ammo and weapons. The fighters of OPEN SEA and FORTRESS ISLAND went to `Shift` + `J`. Jobs live in `Ally::work`; before they were in a list by index that got mixed up when a soldier was removed.
+- Soldiers short of ammo take what they see (before, also through walls), and whoever has an order goes around the player instead of pushing against them.
+- After the author played it: shut doors left a slit of 27 cm at each side and 32 cm over them, by which both sides saw each other (`Opening::trace` now counts the frame); whoever leaned on the other side of a wall was in sight; aliens climbed over the walls through the ceiling. All three fixed, with tests.
+- `zombie/lurk.rs`: aliens stalk while unseen, use the ducts, climb to the ceiling to hide or drop on somebody, and go to the shots they hear. The posture is two more bits of the state in `anim_xeno.wgsl`.
+- `C` goes through first person, over the shoulder and free third person on every map; the wheel brings the eye closer to sights without a scope (`Player::peers`).
+- `shoulder.rs`: third person behind the shoulder. The engine did not change: it is its first person with the eye moved back, so aiming and shooting are those of first person. The command view still removes the ceilings.
+- Every sci-fi door of the game now slides, with a lamp for its state.
+- Tests walk the whole mission on foot through its doors (the escape takes 45 s of 110 with nobody in the way) and check that the view never ends inside a wall.
+- Measured on the author's PC, 1920x1009, PHOTOREAL, profile `iter`, one run of 5 s each: containment 60 FPS, dig 60, escape 57; TOASTER 64 in the escape. LV-2 gave 66 and CHIMERA OUTBREAK 59 in the same conditions. The GPU is the limit. Seen in headless captures; not played by hand.
+
 ## Gameplay test maintenance (2026-12-26)
 - Removed the persistently failing wound-drag movement test and flaky generic posture/order speed test. Vehicle rescue, carry-state, posture unit and focused AI tests remain.
 

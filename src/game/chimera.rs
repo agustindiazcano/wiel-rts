@@ -416,6 +416,8 @@ impl Game {
     fn follow_signs(&mut self) {
         for k in 0..self.zombies.signs.len() {
             match self.zombies.signs[k] {
+                // Only in HOLLOW STATION
+                Sign::Duct(_) => {}
                 Sign::Splash(at) => {
                     self.ordnance.splash(at, 0.45);
                     self.effects.spawn_spray(at + Vec3::Y * 0.4, Vec3::Y * 3.5, 1.2);
