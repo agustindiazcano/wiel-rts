@@ -179,6 +179,7 @@
 - [ ] 🟡 **Sea color in the engine**: `SCATTER` (`common.wgsl`) is fixed and tropical. Normandy needs to be able to pass it from `SceneLook`.
 - [ ] 🟢 **1944 uniforms**: they are the modern avatars dyed, with helmet and webbing on top; they keep glasses and vest.
 - [ ] 🔴 **RED MESA and TERRAFORMATION to the author's taste**: try by hand the prices, difficulty of the waves and the hive, pace of the cinematic (25 s) and handling of the new vehicles.
+- [ ] 🟡 **Unstable test of the squad**: `who_follows_the_player_does_not_stay_behind_to_aim` fails at random (11 of 75 runs, and it turned the CI of `main` red twice). Its limit is 10.5 m and the soldiers stay from 8.6 to 11.7 m behind; without the fix it protects, from 9.2 to 13.0, so a higher limit would not tell them apart: it needs another measure.
 - [ ] 🟡 **Unstable BIG CITY test**: `hostiles_reach_the_player_anywhere_in_the_big_city` fails at random (10 of 24 runs before the new maps): one enemy out of 30 does not reach the corner (-352, -330).
 - [ ] 🟢 **Closing without a window**: after about 45 s of `--headless` without captures, the process ends with a wgpu error because the GPU was left with frames behind. It happens on any map; with a window it does not.
 - [ ] 🔴 **Small bodycam screens**: needs an engine change. Today `Renderer::render` draws a single view per frame and the HUD only accepts colored rectangles. It has to draw a second, small scene into a texture and be able to show it in the HUD.
