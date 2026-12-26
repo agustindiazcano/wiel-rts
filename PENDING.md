@@ -2,6 +2,14 @@
 
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
+## Squad, aircraft and foliage follow-up (2026-12-25)
+- [ ] Check the draft PR's full GitHub Actions run before merging. Rebuild the executable after the last animation and aircraft changes.
+- [ ] Test walk, sprint, low steps, corner peeks and recoil with real input, especially strafing backwards and transitions to prone. Check foot sliding and aiming through sights.
+- [ ] Repeat Omaha with a moving Sherman under sustained fire, verify paired advances with each fire rule and check crowd behavior with mixed infected and aliens.
+- [ ] Repeat sandbox/aircraft_detail.txt after the last inlet, gear and canopy edits. Inspect pilot views, boarding, rotor clearances, VTOL conversion and distant LODs in both graphics modes.
+- [ ] Benchmark the final aircraft and squad against main in release, including CPU update, GPU, draw calls and frame pacing. Offer a lower aircraft detail setting if the added geometry hurts performance.
+- [ ] Repeat sandbox/bench_leaves.txt in release and on a dedicated GPU, including a moving camera at the distance thresholds. Keep Lucas's experimental offline tree separate.
+
 ## Graphics
 - [ ] Try the presets by hand and on a dedicated GPU. Only an Intel UHD 620 was measured.
 - [ ] Velocity of each object, for TAA and motion blur.
