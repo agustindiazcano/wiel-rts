@@ -845,7 +845,10 @@ fn the_squad_and_the_riflemen_lean_out_of_corners() {
     let (mut ours, mut theirs) = (0.0f32, 0.0f32);
     for _ in 0..1200 {
         game.god_mode = true;
-        if game.zombies.alive_count() == 0 {
+        if game.zombies.alive_count() == 0 || game.zombies.position(0).y < 7.0 {
+            // Whoever found no way to the corner at once walks past the only wall: another try
+            game.zombies.reset();
+            (game.zombies.to_spawn, game.zombies.hold) = (0, true);
             game.zombies.add_soldier(Vec2::new(0.4, 11.0), Vec2::NEG_Y);
         }
         game.zombies.toughen();
