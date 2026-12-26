@@ -2082,6 +2082,7 @@ impl Game {
         }
         let rain = self.world.made.as_ref().map_or(0.0, |m| (m.plan.dial(custom::dials::Dial::Rain) * 2.0).min(0.95));
         let mode = self.menu.graphics.apply(renderer, self.world.map_id, rain);
+        self.world.leaf_distance = self.menu.graphics.leaves;
         self.grow_plants(eye);
         self.refresh_ground(renderer);
         let rich = mode == GraphicsMode::Photoreal && !self.world.plain_plants;

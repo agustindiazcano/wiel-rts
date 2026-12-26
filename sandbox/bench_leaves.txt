@@ -1,0 +1,53 @@
+# Same frozen frame, each distance repeated in reversed order. Use --headless --novsync --gpu-timing --size 1280x720.
+map jungle
+skip
+god on
+hud off
+tod day
+gfx medium
+gfx set fps 0
+frames 10
+freeze on
+cam pose 8 3 -6 32 0 22
+frames 15
+gfx set leaves 0
+frames 10
+bench 3 sandbox/out/air/leaves0.csv
+stats
+screenshot sandbox/out/air/leaves0.png
+gfx set leaves 12
+frames 10
+bench 3 sandbox/out/air/leaves1.csv
+stats
+screenshot sandbox/out/air/leaves12.png
+gfx set leaves 20
+frames 10
+bench 3 sandbox/out/air/leaves2.csv
+stats
+screenshot sandbox/out/air/leaves20.png
+gfx set leaves 32
+frames 10
+bench 3 sandbox/out/air/leaves3.csv
+stats
+screenshot sandbox/out/air/leaves32.png
+gfx set leaves 0
+frames 10
+bench 3 sandbox/out/air/leaves4.csv
+stats
+gfx set leaves 32
+frames 10
+bench 3 sandbox/out/air/leaves5.csv
+stats
+gfx set leaves 20
+frames 10
+bench 3 sandbox/out/air/leaves6.csv
+stats
+gfx set leaves 12
+frames 10
+bench 3 sandbox/out/air/leaves7.csv
+stats
+gfx set leaves 0
+frames 10
+bench 3 sandbox/out/air/leaves8.csv
+stats
+quit
