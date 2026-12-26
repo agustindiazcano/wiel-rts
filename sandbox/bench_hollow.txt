@@ -1,0 +1,25 @@
+# HOLLOW STATION: the heaviest rooms and the escape, over the shoulder.
+# wiel_rts.exe --novsync --size 1920x1009 --maps sandbox/out/empty --script sandbox/bench_hollow.txt --exit-after-script
+map hollow
+gfx photoreal
+god on
+wait 2
+hollow stage 2
+hollow doors
+tp -1 1
+look 1.4 0
+wait 1
+bench 5
+tp 0 -35.5
+look 3.14 0
+wait 1
+bench 5
+hollow stage 3
+tp 25.5 0
+look 0 0
+wait 8
+bench 5
+gfx toaster
+wait 1
+bench 5
+quit

@@ -372,7 +372,7 @@ impl Squad {
         let mut close: Option<(f32, Vec2)> = None;
         if leader.health > 0.0 {
             zombies.for_each_within(leader.pos, CHASE, |i, d| {
-                if zombies.kind_of(i) != ZombieKind::Soldier && zombies.level_with(i, leader.y) && chases(zombies, i, leader.pos, d) && close.is_none_or(|c| d < c.0) {
+                if zombies.kind_of(i) != ZombieKind::Soldier && zombies.known(i) && zombies.level_with(i, leader.y) && chases(zombies, i, leader.pos, d) && close.is_none_or(|c| d < c.0) {
                     close = Some((d, zombies.position(i)));
                 }
             });

@@ -90,10 +90,14 @@ fn body_factor(mass: f32, slung: bool) -> f32 {
 impl Game {
     /// Whether the hands of the player are free to take things.
     fn can_haul(&self) -> bool {
-        self.player.alive && self.player.aboard.is_none() && self.cabin.is_none() && self.player_climb.is_none() && !self.player.climbing() && !self.lab.active && self.gear.camera.is_none()
+        self.player.alive && !self.suit.on && self.player.aboard.is_none() && self.cabin.is_none() && self.player_climb.is_none() && !self.player.climbing() && !self.lab.active && self.gear.camera.is_none()
     }
 
     fn haul_key(&self) -> bool {
+        // The panels of HOLLOW STATION use that key too.
+        if self.hollow.near || self.vault.near {
+            return false;
+        }
         // With the sights up, or against a wall, E leans.
         let e = self.camera.is_fps() && !self.player.leans(&self.input) && self.input.is_key_down(KeyCode::KeyE);
         e || self.input.is_key_down(KeyCode::KeyY)
@@ -149,6 +153,10 @@ impl Game {
         let treating = self.update_first_aid(dt);
         let down = self.haul_key();
         let was = std::mem::replace(&mut self.haul.was_down, down);
+        if self.hollow.near {
+            // The key that works at a panel has to come up before it takes something
+            self.haul.was_down = self.input.is_key_down(KeyCode::KeyE);
+        }
         if !self.can_haul() {
             self.set_down();
             self.haul.press = None;
@@ -236,8 +244,8 @@ impl Game {
         let Some(b) = self.body_held() else { return };
         let (feet, yaw) = (self.player.world_pos(), self.player.yaw);
         match b {
-            Body::Friend(i) => self.allies.bring(i, feet, yaw, self.haul.slung, self.haul.slung && self.camera.is_fps(), &self.world),
-            Body::Foe(_) if self.haul.slung => self.zombies.sling_body(feet, yaw, self.camera.is_fps()),
+            Body::Friend(i) => self.allies.bring(i, feet, yaw, self.haul.slung, self.haul.slung && self.through_eyes(), &self.world),
+            Body::Foe(_) if self.haul.slung => self.zombies.sling_body(feet, yaw, self.through_eyes()),
             Body::Foe(_) => self.zombies.drag_body(feet, &self.world),
         }
     }

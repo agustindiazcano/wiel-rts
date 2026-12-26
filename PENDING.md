@@ -2,6 +2,20 @@
 
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
+## THE VAULT (2026-12-26)
+- [ ] Play the whole mission by hand: weight and speed of the exosuit, ammunition of the cannon, how long the growths and the queen last, the steam of the bridge and the 80 s of the escape.
+- [ ] Listen to it: the suit, the gates and the scenes use sounds that the game already had, and the radio lines have no recorded voice.
+- [ ] `hostiles_reach_the_player_anywhere_in_the_big_city` fails now and then, on `main` too (1 of 30 on `9297df8`, 3 of 30 here).
+
+## HOLLOW STATION and view over the shoulder (2026-12-26)
+- [ ] Play the whole mission by hand: difficulty of each stage, the 110 s of the escape, whether the squad keeps up through the doors, and sounds.
+- [ ] Play with the orders at the crosshair (`J`): whether the wheel is comfortable to choose, and which other things should be hacked. Doors that open and close exist only in HOLLOW STATION and PROVING STATION.
+- [ ] Play against the aliens that stalk, hang and use the ducts: how often they do it, and whether it is fair in the dark.
+- [ ] The senses of closed places only work in HOLLOW STATION. On TOWN, BIG CITY and the hives the waves still know where everybody is.
+- [ ] Big creatures at close range cover the view over the shoulder (hives). See whether they should fade.
+- [ ] Measure it in release with `sandbox/bench_hollow.txt`.
+- [ ] `the_player_drags_and_carries_a_wounded_and_never_throws_them` fails every time since before this branch (also on `471decf`): the player drags less than 3 m in 2 s.
+
 ## Squad, aircraft and foliage follow-up (2026-12-25)
 - [ ] Check the draft PR's full GitHub Actions run before merging. Rebuild the executable after the last animation and aircraft changes.
 - [ ] Test walk, sprint, low steps, corner peeks and recoil with real input, especially strafing backwards and transitions to prone. Check foot sliding and aiming through sights.
@@ -12,8 +26,8 @@
 
 ## Interface
 - [ ] Try the menus, the shop, the inventory and the editor by hand with a mouse. Only seen in headless captures.
-- [ ] Publish the 2D pass of the engine (`src/hud.rs`, `assets/font/`) together with `v0.1.9`: the interface does not compile with `v0.1.8`.
 - [ ] Final name and logo of the game for the main menu. It shows the code name.
+- [ ] The dash of the exosuit and the titles of HOLLOW STATION and THE VAULT still have their own drawing.
 
 ## Graphics
 - [ ] **Next-gen SOTA graphics overhaul — Phases 3–4** ([docs/GRAPHICS_ROADMAP.md](docs/GRAPHICS_ROADMAP.md)): Phases 0, 1, and 2 are implemented on `../engine-test` (`feat/nextgen-graphics`) and `wiel-rts`; remaining: Phase 3 (SRS stochastic lighting + LTC area lights, GI-1.0/Brixelizer SDF world GI, JONSWAP/TMA FFT ocean, rough SSR + local cubemaps, POM self-shadow, octahedral impostors, decals, BC7 1K–2K, per-object velocity vectors & Hi-Z GPU culling), Phase 4 (`OVERDRIVE` 8K/CSM/ReSTIR, planar water, FFT bloom, Bokeh DOF).
@@ -151,7 +165,9 @@
 - [x] **BIG CITY, public buildings**: police station, hospital and mall with their own insides (`models/civic.rs`, `models/rooms/civic.rs`).
 - [ ] 🔴 **Public buildings of BIG CITY to the author's taste**: walk them by hand, with the moving stairs of the mall (they do not move: they are climbed on foot) and the cells.
 - [ ] 🟡 **Public buildings of BIG CITY, measure with the PC idle**: `sandbox/bench_civic.txt`. The figures in `LASTCONTEXT.md` were taken while something else used the GPU.
-- [ ] 🟡 **BIG CITY, the rest of the buildings**: better insides for the houses and the other main buildings.
+- [x] **BIG CITY, the rest of the buildings**: houses, flats, offices and shops with insides of their own (`models/rooms/homes.rs`, `models/rooms/work.rs`).
+- [ ] 🔴 **Houses, flats, offices and shops of BIG CITY to the author's taste**: walk some of them by hand.
+- [ ] 🟢 **Signs of the shops of BIG CITY**: the names on the facades are part of the model and do not match what each shop sells. Lobbies and warehouses keep their simple insides.
 - [ ] 🟢 **Light at the top of the inner walls of BIG CITY**: with the sun up, a thin saw-toothed line of light shows where some walls meet the ceiling.
 - [ ] 🟢 **BIG CITY, around it**: soldiers in the military base, people on the beach, an inside for the barracks and a highway over the streets instead of crossing them.
 - [ ] 🟢 **Thin solids and the dash**: with the longest frame a dash crosses boxes under 1.36 m thick.
@@ -165,6 +181,7 @@
 - [ ] 🟡 **Sea color in the engine**: `SCATTER` (`common.wgsl`) is fixed and tropical. Normandy needs to be able to pass it from `SceneLook`.
 - [ ] 🟢 **1944 uniforms**: they are the modern avatars dyed, with helmet and webbing on top; they keep glasses and vest.
 - [ ] 🔴 **RED MESA and TERRAFORMATION to the author's taste**: try by hand the prices, difficulty of the waves and the hive, pace of the cinematic (25 s) and handling of the new vehicles.
+- [ ] 🟡 **Unstable test of the squad**: `who_follows_the_player_does_not_stay_behind_to_aim` fails at random (11 of 75 runs, and it turned the CI of `main` red twice). Its limit is 10.5 m and the soldiers stay from 8.6 to 11.7 m behind; without the fix it protects, from 9.2 to 13.0, so a higher limit would not tell them apart: it needs another measure.
 - [ ] 🟡 **Unstable BIG CITY test**: `hostiles_reach_the_player_anywhere_in_the_big_city` fails at random (10 of 24 runs before the new maps): one enemy out of 30 does not reach the corner (-352, -330).
 - [ ] 🟢 **Closing without a window**: after about 45 s of `--headless` without captures, the process ends with a wgpu error because the GPU was left with frames behind. It happens on any map; with a window it does not.
 - [ ] 🔴 **Small bodycam screens**: needs an engine change. Today `Renderer::render` draws a single view per frame and the HUD only accepts colored rectangles. It has to draw a second, small scene into a texture and be able to show it in the HUD.

@@ -19,6 +19,7 @@ frames 2
 screenshot sandbox/out/ui_exit_dialog.png
 
 map earth
+menu close
 god on
 allies 4
 wait 1

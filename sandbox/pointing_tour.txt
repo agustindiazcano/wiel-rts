@@ -1,0 +1,43 @@
+# Orders to the squad at the crosshair: a marine, a door, something on the ground and a place.
+# wiel_rts.exe --headless --size 1280x720 --maps sandbox/out/empty --script sandbox/pointing_tour.txt --exit-after-script
+map hollow
+gfx photoreal
+god on
+wait 10
+quiet
+cam shoulder
+tp 1 41.5
+look 2.7 -0.12
+wait 1
+key j on
+wait 0.1
+key j off
+wait 0.2
+point info
+screenshot sandbox/out/pointing_1_open.png
+look 3.35 -0.05
+wait 0.3
+point info
+screenshot sandbox/out/pointing_2_door.png
+point next
+point click
+wait 2.5
+point info
+screenshot sandbox/out/pointing_3_weld.png
+cam fps
+tp 0 41
+look -1.0 -0.40
+wait 0.5
+point info
+screenshot sandbox/out/pointing_4_loot.png
+select all
+look 0.5 -0.35
+wait 0.3
+point next
+point next
+wait 0.1
+screenshot sandbox/out/pointing_5_ground.png
+point click
+wait 3
+screenshot sandbox/out/pointing_6_crouched.png
+quit

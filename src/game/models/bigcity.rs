@@ -536,7 +536,7 @@ pub fn house(kind: usize) -> MeshData {
     }
     // Chimney
     b.mat(MAT_STONE);
-    b.bx(v3(w * 0.28, 6.9, -d * 0.66), v3(0.8, 4.2, 0.8), srgb(0.46, 0.27, 0.22));
+    b.bx(v3(w * 0.28, 7.5, -d * 0.66), v3(0.8, 3.0, 0.8), srgb(0.46, 0.27, 0.22));
     b.bx(v3(w * 0.28, 9.0, -d * 0.66), v3(0.95, 0.16, 0.95), [0.14; 3]);
     // Porch: deck, steps, posts, roof and door
     let px = if kind == 0 { 0.0 } else { -2.4 };

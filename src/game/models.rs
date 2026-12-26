@@ -23,6 +23,9 @@ pub mod lettering;
 mod loot;
 pub mod machines;
 pub mod hive_world;
+mod hollow;
+mod vault;
+pub mod exosuit;
 pub mod planet;
 pub mod starship;
 pub mod works;
@@ -535,9 +538,41 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::SentryCase as usize => gadgets::sentry_case(),
         i if i == MeshId::TerrainProving as usize => proving::floor(),
         i if i == MeshId::ProvingSigns as usize => proving::signs(),
+        i if i == MeshId::HollowFloor as usize => hollow::floor(),
+        i if i == MeshId::HollowWalls as usize => hollow::shell(),
+        i if i == MeshId::HollowCeiling as usize => hollow::ceiling(),
+        i if i == MeshId::HollowDig as usize => hollow::dig(),
+        i if i == MeshId::DoorLeaf as usize => hollow::door_leaf(),
+        i if i == MeshId::DoorFrame as usize => hollow::door_frame(),
+        i if i == MeshId::HollowPanel as usize => hollow::panel(),
+        i if i == MeshId::HollowTank as usize => hollow::tank(false),
+        i if i == MeshId::HollowTankBroken as usize => hollow::tank(true),
+        i if i == MeshId::HollowPlinth as usize => hollow::plinth(),
+        i if i == MeshId::HollowCore as usize => hollow::core(),
         i if i == MeshId::CityPolice as usize => civic::police(),
         i if i == MeshId::CityHospital as usize => civic::hospital(),
         i if i == MeshId::CityMall as usize => civic::mall(),
+        i if i == MeshId::VaultFloor as usize => vault::floor(),
+        i if i == MeshId::VaultUpper as usize => vault::upper(),
+        i if i == MeshId::VaultLower as usize => vault::lower(),
+        i if i == MeshId::VaultHalls as usize => vault::halls(),
+        i if i == MeshId::VaultHall as usize => vault::hall_of_hands(),
+        i if i == MeshId::VaultCeiling as usize => vault::ceiling(),
+        i if i == MeshId::VaultPipes as usize => vault::pipes(),
+        i if i == MeshId::VaultWater as usize => vault::water(),
+        i if i == MeshId::VaultSlab as usize => vault::slab(),
+        i if i == MeshId::VaultHands as usize => vault::hands(),
+        i if i == MeshId::VaultColumn as usize => vault::column(),
+        i if i == MeshId::VaultLeaf as usize => vault::leaf(),
+        i if i == MeshId::VaultPlug as usize => vault::plug(),
+        i if i == MeshId::SuitBody as usize => exosuit::body(),
+        i if i == MeshId::SuitThigh as usize => exosuit::thigh(),
+        i if i == MeshId::SuitShin as usize => exosuit::shin(),
+        i if i == MeshId::SuitArm as usize => exosuit::arm(),
+        i if i == MeshId::SuitCannon as usize => exosuit::cannon(),
+        i if i == MeshId::SuitBarrels as usize => exosuit::barrels(),
+        i if i == MeshId::SuitTorch as usize => exosuit::torch(),
+        i if i == MeshId::SuitCockpit as usize => exosuit::cockpit(),
         i if i == MeshId::VanguardBody as usize => vanguard::body(),
         i if i == MeshId::VanguardHead as usize => vanguard::head(),
         i if i == MeshId::VanguardUpperArm as usize => vanguard::upper_arm(),
@@ -569,7 +604,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature
-    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
+    } else if any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, HollowFloor, HollowWalls, HollowCeiling, HollowDig, ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
@@ -578,12 +613,12 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)
     };
-    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, TerrainSiege, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
+    let flat = any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, SuitCockpit, HollowFloor, HollowWalls, HollowCeiling, HollowDig, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils, HexComb, HiveTower, HiveMound, RibArch, SporePod, Crawler, Asteroid]),
         casts_shadow: !flat && catalog::casts_shadow(id) && !matches!(kind, MeshKind::Terrain | MeshKind::Grass),
-        water: any(&[Sea, WaterLabSea, RiverWater, AlienRiver, ChimeraLake, Bay]),
+        water: any(&[Sea, WaterLabSea, RiverWater, AlienRiver, ChimeraLake, Bay, VaultWater]),
         // Conifer shadows are soft blobs at 8 cm per texel: the LOD tree is enough.
         shadow_mesh: any(&[Tree]).then_some(TreeLod.into()),
     }

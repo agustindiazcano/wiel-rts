@@ -359,6 +359,7 @@ impl Game {
         self.sound.club(music.map(|m| m.0), music.map_or(0.0, |m| m.1), loud, dt);
         let level = if paused { PAUSED } else if self.sound.direction.wet { 0.12 } else { 1.0 };
         let map = self.world.map_id;
+        let vault = self.vault_engine();
         let [rain, wind, surf] = environment::levels(self, self.sound.listener);
         self.sound.aircraft_check -= dt;
         let [rotor, jet] = if self.sound.aircraft_check <= 0.0 {
@@ -413,6 +414,8 @@ impl Game {
         let (ship, thrust) = if lv2 { self.arrival.engine() } else { self.cinematic.engine() };
         if let Some((ship, power)) = self.touchdown.engine().or(self.chimera.landing.engine()) {
             sound.set_loop_at(Loop::Engine, ship, 1.6 * power * level, 55.0, 0.50);
+        } else if let Some((ship, power)) = vault {
+            sound.set_loop_at(Loop::Engine, ship, 1.2 * power * level, 32.0, 0.72);
         } else if let Some((ship, power)) = self.insertion.engine(sound.listener) {
             // The chop of the blades: the same engine, slower.
             sound.set_loop_at(Loop::Engine, ship, 1.2 * power * level, 26.0, 0.62);

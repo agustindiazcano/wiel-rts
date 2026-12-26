@@ -30,7 +30,7 @@ impl Biters {
         let at = Vec2::new(feet.x, feet.z);
         let (mut nearest, mut away) = (f32::INFINITY, Vec2::ZERO);
         zombies.for_each_within(at, reach, |i, _| {
-            if zombies.kind_of(i) == ZombieKind::Soldier || !zombies.level_with(i, lift) {
+            if zombies.kind_of(i) == ZombieKind::Soldier || !zombies.level_with(i, lift) || !zombies.known(i) {
                 return;
             }
             // From its skin: the big ones reach farther.

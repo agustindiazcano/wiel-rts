@@ -179,6 +179,10 @@ impl Site {
         self.shape.levels()
     }
 
+    pub fn trade(&self) -> Option<&'static str> {
+        self.shape.trade()
+    }
+
     pub fn venue(&self) -> Option<Venue> {
         self.shape.venue
     }

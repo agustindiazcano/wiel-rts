@@ -800,7 +800,7 @@ impl Effects {
                 let list = [("V", "EXIT"), ("LMB", "SELECT"), ("RMB", "MOVE"), ("SHIFT+RMB", "QUEUE"), ("ALT+RMB", "ADVANCE"), ("T", "AIM/HIP"), ("R", "FIRE ORDERS"), ("H", "STAY"), ("X/Z", "STANCE")];
                 ui::keys_over(renderer, &list, 0.5, 0.965, 0.0125);
             } else {
-                let list = [("C", "CAMERA"), ("V", "COMMAND"), ("B", "SHOP"), ("Q", "LOADOUT"), ("I", "BAG"), ("G", "GRENADE"), ("F", "MELEE"), ("X/Z", "STANCE"), ("U", "STEALTH"), ("ESC", "MENU")];
+                let list = [("C", "VIEW"), ("V", "COMMAND"), ("B", "SHOP"), ("Q", "LOADOUT"), ("I", "BAG"), ("G", "GRENADE"), ("F", "MELEE"), ("X/Z", "STANCE"), ("U", "STEALTH"), ("ESC", "MENU")];
                 ui::keys_over(renderer, &list, 0.5, 0.965, 0.0125);
             }
         }

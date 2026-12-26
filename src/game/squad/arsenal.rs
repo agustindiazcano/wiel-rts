@@ -1,6 +1,6 @@
 //! Autonomous squad weapon selection, emergency sidearm draw, ground scavenging, and ammo sharing.
 
-use glam::Vec2;
+use glam::{Vec2, Vec3};
 
 use crate::game::allies::{Ally, Role};
 use crate::game::items::{ItemKind, CARRY};
@@ -18,6 +18,10 @@ const SIDEARM_PANIC: f32 = 13.5;
 /// Reach for autonomous ground scavenging and squadmate ammo handoff.
 const SCAVENGE_SCAN: f32 = 12.0;
 const SCAVENGE_REACH: f32 = 2.6;
+/// The same for whoever was told to be somewhere.
+const POSTED_SCAN: f32 = 6.0;
+/// Share of the magazine under which it has to be changed soon.
+const RELOAD_SOON: f32 = 0.4;
 const SHARE_SCAN: f32 = 12.0;
 const SHARE_REACH: f32 = 3.2;
 const SAME_FLOOR: f32 = 1.6;
@@ -125,8 +129,19 @@ fn primary_weapon(ally: &Ally) -> WeaponKind {
         .unwrap_or(ally.weapon)
 }
 
+/// Few rounds left for `w`: under two magazines in all, or one that has to be changed soon with
+/// nothing but another two behind it.
+fn runs_low(ally: &Ally, w: WeaponKind) -> bool {
+    let mag = w.stats().mag.max(1);
+    let loaded = if w == ally.weapon { ally.ammo } else { ally.kit.inventory.rounds(w) };
+    let spare = ally.kit.inventory.pack.count(ItemKind::mag_of(w));
+    spare <= 1 || spare <= 2 && loaded as f32 <= mag as f32 * RELOAD_SOON
+}
+
 /// Autonomous ground scavenging and squadmate magazine sharing.
-pub fn update_logistics(allies: &mut [Ally], squad: &mut Squad, loot: &mut Loot) {
+///
+/// `sees` says whether nothing hides a point from another: they only know of what they see.
+pub fn update_logistics(allies: &mut [Ally], squad: &mut Squad, loot: &mut Loot, sees: impl Fn(Vec3, Vec3) -> bool) {
     // 1. Squadmate ammo sharing: if someone has 0 spare mags for their primary, a nearby teammate with >= 2 shares one.
     for i in 0..allies.len() {
         if !allies[i].ready() || matches!(allies[i].brain.goal, Goal::Evade | Goal::Melee) {
@@ -178,6 +193,7 @@ pub fn update_logistics(allies: &mut [Ally], squad: &mut Squad, loot: &mut Loot)
     for ally in allies.iter_mut() {
         if !ally.ready()
             || ally.brain.hold
+            || ally.work.is_some()
             || matches!(ally.brain.goal, Goal::Evade | Goal::Melee | Goal::Guard)
             || ally.brain.pressure > 0.35
         {
@@ -186,7 +202,7 @@ pub fn update_logistics(allies: &mut [Ally], squad: &mut Squad, loot: &mut Loot)
         }
         let primary = primary_weapon(ally);
         let want_mag = ItemKind::mag_of(primary);
-        let need_ammo = ally.kit.inventory.pack.count(want_mag) <= 1;
+        let need_ammo = runs_low(ally, primary);
         let dry = ally.ammo == 0 && !ally.kit.inventory.can_reload();
         let need_grenade = ally.kit.inventory.grenades() == 0;
         let need_med = ally.role == Role::Medic && ally.kit.inventory.pack.count(ItemKind::Medkit) < 2;
@@ -195,6 +211,10 @@ pub fn update_logistics(allies: &mut [Ally], squad: &mut Squad, loot: &mut Loot)
             continue;
         }
         let feet = ally.feet();
+        let eye = feet + Vec3::Y * (1.6 - 0.5 * ally.crouch - 1.1 * ally.prone);
+        // Whoever was sent somewhere goes there first, and then does not go far from it.
+        let posted = ally.order_pos.map(|p| p.distance(ally.pos));
+        let reach = if posted.is_some() { POSTED_SCAN } else { SCAVENGE_SCAN };
         let best = loot
             .list
             .iter()
@@ -202,7 +222,8 @@ pub fn update_logistics(allies: &mut [Ally], squad: &mut Squad, loot: &mut Loot)
             .filter(|(_, s)| {
                 !s.pack.is_empty()
                     && (s.pos.y - feet.y).abs() < SAME_FLOOR
-                    && Vec2::new(s.pos.x, s.pos.z).distance(ally.pos) < SCAVENGE_SCAN
+                    && Vec2::new(s.pos.x, s.pos.z).distance(ally.pos) < reach
+                    && sees(eye, s.pos + Vec3::Y * 0.3)
             })
             .filter_map(|(idx, s)| {
                 let useful = s.pack.items().iter().any(|it| {
@@ -225,9 +246,10 @@ pub fn update_logistics(allies: &mut [Ally], squad: &mut Squad, loot: &mut Loot)
             let stash = &mut loot.list[stash_idx];
             let mut taken = 0usize;
             let mut k = 0;
-            while k < stash.pack.items().len() && taken < 2 {
+            while k < stash.pack.items().len() && taken < 4 {
                 let it = stash.pack.items()[k];
                 let want = (need_ammo && it.kind == want_mag)
+                    || (dry && matches!(it.kind, ItemKind::Mag(w) if ally.kit.inventory.is_owned(w) && w.fires_bullets()))
                     || (need_grenade && it.kind == ItemKind::Grenade)
                     || (need_med && matches!(it.kind, ItemKind::Medkit | ItemKind::Bandage))
                     || (dry && matches!(it.kind, ItemKind::Weapon(w) if w.fires_bullets() && it.count > 0));
@@ -246,7 +268,7 @@ pub fn update_logistics(allies: &mut [Ally], squad: &mut Squad, loot: &mut Loot)
                 ally.scavenge_anim = 0.48;
                 squad.say(ally.role, Say::Resupplied);
             }
-        } else if ally.order_pos.is_none() && squad.calm > 1.2 {
+        } else if (posted.is_none_or(|d| d < 1.0) || ally.scavenge_go.is_some()) && (squad.calm > 1.2 || dry) {
             ally.scavenge_go = Some(stash_xz);
         }
     }
@@ -256,7 +278,6 @@ pub fn update_logistics(allies: &mut [Ally], squad: &mut Squad, loot: &mut Loot)
 mod tests {
     use super::*;
     use crate::game::items::Item;
-    use glam::Vec3;
 
     #[test]
     fn sniper_switches_to_pistol_at_close_range_and_back_at_long_range() {
@@ -294,14 +315,17 @@ mod tests {
         let mut allies = [a0, a1];
         let mut squad = Squad::default();
         let mut loot = Loot::default();
-        update_logistics(&mut allies, &mut squad, &mut loot);
+        update_logistics(&mut allies, &mut squad, &mut loot, |_, _| true);
         assert_eq!(allies[0].kit.inventory.pack.count(mag), 1, "teammate did not share a magazine");
 
         // Now test ground scavenging when low on ammo
         let mut pack = crate::game::items::Pack::default();
         pack.add(Item::new(mag));
         loot.push(Vec3::new(1.0, 0.0, 0.0), "ON THE GROUND", false, pack);
-        update_logistics(&mut allies, &mut squad, &mut loot);
+        // Not what is behind a wall
+        update_logistics(&mut allies, &mut squad, &mut loot, |_, _| false);
+        assert_eq!(allies[0].kit.inventory.pack.count(mag), 1);
+        update_logistics(&mut allies, &mut squad, &mut loot, |_, _| true);
         assert_eq!(allies[0].kit.inventory.pack.count(mag), 2, "ally did not scavenge ground magazine");
     }
 }

@@ -1,0 +1,52 @@
+# Aliens up a wall and on the ceiling, the three views of C and the eye against the sights.
+# wiel_rts.exe --headless --size 1280x720 --maps sandbox/out/empty --script sandbox/lurk_tour.txt --exit-after-script
+map hollow
+gfx photoreal
+god on
+wait 10
+cam fps
+look 3.14 0.1
+tp 2.5 40
+hollow stage 1
+wait 3
+freeze on
+hollow wall 3.4
+wait 0.2
+screenshot sandbox/out/lurk_1_wall.png
+look 0 0.35
+hollow ceiling 3
+wait 0.2
+screenshot sandbox/out/lurk_2_ceiling.png
+freeze off
+map earth
+quiet
+wait 0.5
+cam shoulder
+look 0.4 -0.03
+wait 0.5
+screenshot sandbox/out/lurk_3_earth_shoulder.png
+weapon 2
+cam fps
+sights on
+wait 1.2
+screenshot sandbox/out/lurk_4_sights.png
+wheel 1
+wait 0.2
+wheel 1
+wait 0.2
+wheel 1
+wait 0.6
+screenshot sandbox/out/lurk_5_close_sights.png
+sights off
+wait 1
+weapon 1
+sights on
+wait 1.2
+wheel 1
+wait 0.2
+wheel 1
+wait 0.2
+wheel 1
+wait 0.6
+screenshot sandbox/out/lurk_6_pistol_close.png
+quit

@@ -1,0 +1,34 @@
+# THE VAULT: the tube with creatures, the steam hall, the queen and the escape, against HOLLOW STATION.
+# wiel_rts.exe --novsync --size 1920x1009 --maps sandbox/out/empty --script sandbox/bench_vault.txt --exit-after-script
+gfx photoreal
+map vault
+skip
+god on
+tp 0 58
+look 3.14 0
+wait 2
+bench 5
+vault stage 2
+tp 34 18
+look 2.7 0.1
+wait 2
+bench 5
+vault stage 7
+tp -59 1
+look 3.14 0
+wait 2
+bench 5
+vault stage 8
+tp -59 -40
+look 3.14 0
+wait 2
+bench 5
+map hollow
+god on
+hollow stage 2
+hollow doors
+tp -1 1
+look 1.4 0
+wait 2
+bench 5
+quit
