@@ -123,7 +123,10 @@ src/game/
 ├── stalker.rs           # The creature that hunts by its senses and its director (docs/ENEMIES.md)
 ├── infection.rs         # Bites that infect, fever, treatment and the dead that get up
 ├── allies.rs            # AI allied squad + RTS selection and orders
-├── weapons.rs / shop.rs / menu.rs
+├── weapons.rs / shop.rs
+├── menu.rs             # Main menu (`Game::open_front`), pause menu, their pages and the dialogs that ask before losing something
+├── mapcard.rs          # Card of each map: kind, what it is about and its drawing
+├── ui.rs               # Style of the whole interface: palette, text, panels, rows, buttons, bars, keys, notices, alerts, cinematic bands and dialogs
 ├── soldier.rs           # Shared marine pose (arm IK, feet on the ground) + FPS arms
 ├── sound.rs / sound/bank.rs # Game events -> sounds; synthesis of effects and ambiences
 ├── player.rs            # WASD movement, aiming, firing, dash
@@ -155,7 +158,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - `plants simple|detailed` swaps the trees and palms of PHOTOREAL (`models/foliage.rs`) for those of TOASTER (`models/jungle.rs`) until the map changes. `sandbox/bench_foliage.txt` measures them in turns and `sandbox/bench_art_shaders.txt` measures the leaves and the sky of the engine.
 - `cargo build --profile iter` builds in ~15 s for iterating; final figures come from `--release`.
 - `sandbox/lv2_tour.txt` tours LV-2. `aim N head|torso|legs`, `sights on|off`, `fire`, `key`, `mouse X Y [left|right]`, `cam command`, `allies N [rifle|smg|gunner|medic]`, `wound N` and `drone gun|missile` test combat and squad.
-- Without arguments the game opens on LV-2; `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (the same city without traffic or people), `town`, `dday`, `desert` or `terraformation` choose another map. With `--script` or any other argument it starts on EARTH.
+- Without arguments the game opens on the main menu; `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (the same city without traffic or people), `town`, `dday`, `desert` or `terraformation` choose another map. With `--script` or any other argument it starts on EARTH.
 - `sandbox/city_tour.txt`, `blackstorm_tour.txt`, `carrier_tour.txt`, `jungle_tour.txt` and `antarctica_tour.txt` tour those maps; `sandbox/bench_big_maps.txt` measures the four big maps.
 - `sandbox/wallstreet_tour.txt` tours WALL STREET and `sandbox/bench_wallstreet.txt` measures it against NEON SQUARE. The measurements of streets and buildings come from `models/downtown.rs`; burning cars and smoke, from `World::fires`.
 - BIG CITY (`map bigcity`): `cross X Z` makes the player run along the streets to a point (on any map on foot), `city` reports blocks, memory and loading delay, and `city detail 0-2|auto` forces a version of the buildings. `sandbox/bigcity_tour.txt` captures it and `sandbox/bench_bigcity.txt` crosses it from end to end and compares it with WALL STREET (about 4 minutes; use `--maps` with an empty folder). `bench` reports the frames that load blocks separately.
@@ -204,6 +207,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - A setting of those maps is a `Set` (a list) or a `Dial` (a slider): both are named in the file, and the names of older files keep working (`dials::from_old`). The font of the HUD only has A-Z, 0-9 and `: - ( ) / . % < > + ! &`.
 - Those maps are saved whole in `maps/custom1.txt` to `custom8.txt`. `terrain_height` reads their relief from a global grid: after changing `Land` by hand, call `publish_all`. The engine only replaces the whole list of meshes, so while editing the large meshes of other maps leave it (`workshop.rs::only_elsewhere`): never draw those on a made map.
 - Saved changes point to objects by index. If a generator adds, removes or reorders objects, the game ignores the saved `move`, `delete` and `copy` entries of that map and says so.
+- Interface: draw it with `ui.rs` (rounded panels, icons, text by its height), never with loose colors: they are LINEAR, and `ui::hex` converts the usual ones. Letters have different widths: measure with `ui::width` or `font::measure_width`, cut with `font::fit`. `menu main|open|graphics|close` opens the menus and `sandbox/ui_tour.txt` captures every screen.
 - Player controls: [CONTROLS.md](CONTROLS.md). If a key changes, update it there.
 - Vehicles are drawn with `chassis::draw`, never with `submit`: near the camera in PHOTOREAL it uses the body and the wheels that `chassis::of` gives. If a vehicle changes its size, change both models. The links of a track are a `Belt`. `sandbox/vehicles_tour.txt` captures them (with `--maps` and an empty folder).
 - Vehicles in command mode (`V`): click selects, right click sends (or makes the soldiers board if it points at a vehicle), `Z` loads or unloads, `H` stops.

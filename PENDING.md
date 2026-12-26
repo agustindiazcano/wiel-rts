@@ -24,6 +24,11 @@
 - [ ] Benchmark the final aircraft and squad against main in release, including CPU update, GPU, draw calls and frame pacing. Offer a lower aircraft detail setting if the added geometry hurts performance.
 - [ ] Repeat sandbox/bench_leaves.txt in release and on a dedicated GPU, including a moving camera at the distance thresholds. Keep Lucas's experimental offline tree separate.
 
+## Interface
+- [ ] Try the menus, the shop, the inventory and the editor by hand with a mouse. Only seen in headless captures.
+- [ ] Final name and logo of the game for the main menu. It shows the code name.
+- [ ] The dash of the exosuit and the titles of HOLLOW STATION and THE VAULT still have their own drawing.
+
 ## Graphics
 - [ ] Try the presets by hand and on a dedicated GPU. Only an Intel UHD 620 was measured.
 - [ ] Velocity of each object, for TAA and motion blur.
