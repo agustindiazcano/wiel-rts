@@ -16,7 +16,8 @@ use super::{Spot, World};
 use inside::{Inside, Site};
 use crate::game::vehicles::{Parked, VehicleKind};
 use crate::game::ids::{MapId, MeshId};
-use crate::game::models::bigcity::{civic, Civic, district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, OLD, BASE, BASE_SIDE, BALE, SIGN_POST, RING, WALK, WATER_Y};
+use crate::game::models::rooms::Quarters;
+use crate::game::models::bigcity::{block_at, civic, Civic, district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, OLD, BASE, BASE_SIDE, BALE, SIGN_POST, RING, WALK, WATER_Y};
 use crate::game::models::chassis::{self, Motion};
 use crate::game::models::checkpoint::BARRIER_LEN;
 use crate::game::models::city_meshes::{self, MODELS};
@@ -635,6 +636,27 @@ fn base_wall(ix: i32, iz: i32, k: usize) -> Option<bool> {
     [a == 0, a == last, b == 0, b == last][k].then_some(if k < 2 { b } else { a } % 2 == 1)
 }
 
+/// Middle and way out of every gate of the base.
+pub fn base_gates() -> impl Iterator<Item = (Vec2, f32)> {
+    let blocks = (0..BASE_SIDE).flat_map(|a| (0..BASE_SIDE).map(move |b| (BASE.0 + a, BASE.1 + b)));
+    blocks.flat_map(|(ix, iz)| {
+        let open = move |k: &usize| base_wall(ix, iz, *k) == Some(true);
+        (0..4).filter(open).map(move |k| (on_side(ix, iz, k, 0.0, sides(ix, iz)[k].margin() + 0.6), OUT[k]))
+    })
+}
+
+/// What the barracks at `p` are for: two rows of two in each block.
+fn quarters_at(p: Vec2) -> Quarters {
+    let (ix, iz) = block_at(p.x, p.y);
+    let c = middle(ix, iz);
+    let other = (ix - BASE.0).rem_euclid(4) as usize;
+    match (p.y > c.z, p.x > lot(ix, iz).0.x) {
+        (false, _) => Quarters::Bunks,
+        (true, false) => [Quarters::Mess, Quarters::Command, Quarters::Armory, Quarters::Mess][other],
+        (true, true) => [Quarters::Armory, Quarters::Bunks, Quarters::Command, Quarters::Bunks][other],
+    }
+}
+
 fn base_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32) {
     let (c, half) = lot(ix, iz);
     let f = Frame::new(c, half, false);
@@ -658,8 +680,9 @@ fn base_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32) {
     }
     match b {
         0 => {
-            for (u, v) in [(-11.0, -8.0), (11.0, -8.0), (-11.0, 10.0), (11.0, 10.0)] {
-                l.put(MeshId::FortBarracks, f.at(u, v), if v > 0.0 { PI } else { 0.0 }, Vec3::ONE, concrete);
+            // In two rows that look at each other
+            for (u, v) in [(-11.0, -4.0), (11.0, -4.0), (-11.0, 7.0), (11.0, 7.0)] {
+                l.put(MeshId::CityBarracks, f.at(u, v), if v > 0.0 { PI } else { 0.0 }, Vec3::ONE, concrete);
             }
         }
         1 if a != 1 => {

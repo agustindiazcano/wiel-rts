@@ -67,7 +67,7 @@ mod tests {
 
     #[test]
     fn every_pane_of_the_city_is_upright_and_has_a_room() {
-        for id in [MeshId::Tenement, MeshId::Brownstone, MeshId::Masonry, MeshId::OfficeRibs, MeshId::AdBlock, MeshId::SkylineSlab, MeshId::TowerTall, MeshId::TowerGlass, MeshId::Podium, MeshId::House, MeshId::HouseGable, MeshId::CornerShop, MeshId::CityPolice, MeshId::CityHospital, MeshId::CityMall] {
+        for id in [MeshId::Tenement, MeshId::Brownstone, MeshId::Masonry, MeshId::OfficeRibs, MeshId::AdBlock, MeshId::SkylineSlab, MeshId::TowerTall, MeshId::TowerGlass, MeshId::Podium, MeshId::House, MeshId::HouseGable, MeshId::CornerShop, MeshId::CityPolice, MeshId::CityHospital, MeshId::CityMall, MeshId::CityBarracks] {
             let mesh = super::super::build(id as usize);
             let panes: Vec<&Vertex> = mesh.vertices.iter().filter(|v| v.normal[3] < 0).collect();
             assert!(panes.len() >= 8 && panes.len() % 4 == 0, "{id:?}: {}", panes.len());

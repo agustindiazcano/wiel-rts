@@ -399,8 +399,13 @@ impl Game {
     /// Sandbox: the public building with this name.
     pub fn named_site(&self, name: &str) -> Option<usize> {
         use super::ids::MeshId;
-        let mesh = [("police", MeshId::CityPolice), ("hospital", MeshId::CityHospital), ("mall", MeshId::CityMall)].into_iter().find(|n| n.0 == name)?.1;
+        use super::models::rooms::Quarters;
         let city = self.world.city.as_ref()?;
+        let quarters = [("barracks", Quarters::Bunks), ("mess", Quarters::Mess), ("command", Quarters::Command), ("armory", Quarters::Armory)];
+        if let Some((_, q)) = quarters.into_iter().find(|n| n.0 == name) {
+            return (0..city.site_count()).find(|&k| city.site(k).quarters() == Some(q));
+        }
+        let mesh = [("police", MeshId::CityPolice), ("hospital", MeshId::CityHospital), ("mall", MeshId::CityMall)].into_iter().find(|n| n.0 == name)?.1;
         (0..city.site_count()).find(|&k| city.site(k).mesh == mesh)
     }
 

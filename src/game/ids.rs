@@ -734,6 +734,8 @@ pub enum MeshId {
     SuitBarrels,
     SuitTorch,
     SuitCockpit,
+    /// Barracks of the military base of BIG CITY.
+    CityBarracks,
     COUNT,
 }
 
