@@ -10,14 +10,32 @@ use winit::keyboard::KeyCode;
 
 use crate::game::barriers::{OpeningKind, OpeningState};
 use crate::game::items::{ItemKind, Pack, ToolKind};
+use crate::game::loot::Side;
 use crate::game::munitions::Round;
 use crate::game::sound::bank::Sfx;
+use crate::game::squad::arsenal::swap_to;
+use crate::game::squad::Say;
 use crate::game::Game;
 
 const WORK_REACH: f32 = 2.8;
 const VEHICLE_REACH: f32 = 4.2;
 const STRUCTURE_REACH: f32 = 4.0;
-const MAX_WORK_ORDERS: usize = 64;
+/// Seconds to get through the lock of a door, and after which somebody who does not arrive gives up.
+const HACK: f32 = 7.0;
+const GIVE_UP: f32 = 90.0;
+/// How far from their place somebody already works, and reaches for something on the ground.
+const ARRIVED: f32 = 0.95;
+const GRAB: f32 = 1.9;
+
+/// What somebody is sent to take.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Take {
+    /// Magazines for the weapons they have, and grenades.
+    Ammo,
+    /// The weapon and its magazines. They use it from then on.
+    Weapon,
+    Everything,
+}
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum WorkOrder {
@@ -25,11 +43,32 @@ pub enum WorkOrder {
     RepairWork(usize),
     WeldOpening { id: usize, unweld: bool },
     BarricadeOpening(usize),
+    Door { id: usize, open: bool },
+    /// Opens a locked door.
+    Hack(usize),
+    /// The panel of the mission, in one of its stages.
+    Console(u8),
+    /// Something from a bag on the ground.
+    Take(u32, Take),
+}
+
+impl WorkOrder {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::RepairVehicle(_) | Self::RepairWork(_) => "REPAIRING",
+            Self::WeldOpening { unweld: true, .. } => "CUTTING THE WELD",
+            Self::WeldOpening { .. } => "WELDING",
+            Self::BarricadeOpening(_) => "BARRICADING",
+            Self::Door { open: true, .. } => "OPENING",
+            Self::Door { .. } => "CLOSING",
+            Self::Hack(_) => "HACKING",
+            Self::Console(_) => "AT THE CONSOLE",
+            Self::Take(..) => "RESUPPLYING",
+        }
+    }
 }
 
 pub struct EngineerState {
-    /// Active RTS engineering order per ally index (preallocated, zero hot-loop allocs).
-    pub orders: [Option<WorkOrder>; MAX_WORK_ORDERS],
     /// Short HUD feedback note and timer.
     pub note: StackText<96>,
     pub note_left: f32,
@@ -39,7 +78,6 @@ pub struct EngineerState {
 impl Default for EngineerState {
     fn default() -> Self {
         Self {
-            orders: [None; MAX_WORK_ORDERS],
             note: StackText::new(),
             note_left: 0.0,
             spark_timer: 0.0,
@@ -49,7 +87,6 @@ impl Default for EngineerState {
 
 impl EngineerState {
     pub fn reset(&mut self) {
-        self.orders = [None; MAX_WORK_ORDERS];
         self.note = StackText::new();
         self.note_left = 0.0;
         self.spark_timer = 0.0;
@@ -76,11 +113,11 @@ fn consume_plank(pack: &mut Pack) -> bool {
     }
 }
 
-fn has_tool(pack: &Pack, t: ToolKind) -> bool {
+pub fn has_tool(pack: &Pack, t: ToolKind) -> bool {
     pack.find(t.item_kind()).is_some()
 }
 
-fn has_planks(pack: &Pack) -> bool {
+pub fn has_planks(pack: &Pack) -> bool {
     pack.find(ItemKind::Planks).is_some()
 }
 
@@ -154,111 +191,233 @@ impl Game {
             }
         }
 
-        // 4. Squad RTS engineering orders
-        let ally_count = self.allies.allies.len().min(MAX_WORK_ORDERS);
-        for ai in 0..ally_count {
-            let Some(order) = self.engineer.orders[ai] else { continue };
-            if !self.allies.allies[ai].is_up() {
-                self.engineer.orders[ai] = None;
-                continue;
-            }
-            let apos = self.allies.allies[ai].pos;
-            match order {
-                WorkOrder::RepairVehicle(vi) => {
-                    let Some(v) = self.vehicles.list.get_mut(vi) else {
-                        self.engineer.orders[ai] = None;
-                        continue;
-                    };
-                    if !v.needs_repair() {
-                        self.engineer.orders[ai] = None;
-                        self.engineer.say("VEHICLE REPAIRED");
-                        continue;
-                    }
-                    let vpos = Vec2::new(v.pos.x, v.pos.z);
-                    if apos.distance(vpos) <= VEHICLE_REACH {
-                        self.allies.allies[ai].order_pos = None;
-                        let spark_pos = v.pos + Vec3::Y * 0.9;
-                        v.repair(42.0 * dt);
-                        self.emit_work_spark(spark_pos);
-                    } else {
-                        self.allies.allies[ai].order_pos = Some(vpos);
-                    }
-                }
-                WorkOrder::RepairWork(wi) => {
-                    let Some(w) = self.works.list.get_mut(wi) else {
-                        self.engineer.orders[ai] = None;
-                        continue;
-                    };
-                    let max_hp = w.role.plan().hp;
-                    if w.hp >= max_hp - 0.5 {
-                        self.engineer.orders[ai] = None;
-                        self.engineer.say("STRUCTURE REPAIRED");
-                        continue;
-                    }
-                    let wpos = w.at;
-                    if apos.distance(wpos) <= STRUCTURE_REACH {
-                        self.allies.allies[ai].order_pos = None;
-                        w.hp = (w.hp + 55.0 * dt).min(max_hp);
-                        self.emit_work_spark(Vec3::new(wpos.x, 1.0, wpos.y));
-                    } else {
-                        self.allies.allies[ai].order_pos = Some(wpos);
-                    }
-                }
-                WorkOrder::WeldOpening { id, unweld } => {
-                    let Some(o) = self.world.barriers.list.get_mut(id) else {
-                        self.engineer.orders[ai] = None;
-                        continue;
-                    };
-                    let done = if unweld { o.state == OpeningState::Open } else { o.state == OpeningState::Welded };
-                    if done || !o.is_weldable() {
-                        self.engineer.orders[ai] = None;
-                        self.engineer.say(if unweld { "DOOR UNWELDED" } else { "DOOR WELDED SHUT" });
-                        continue;
-                    }
-                    let opos = o.flat();
-                    if apos.distance(opos) <= WORK_REACH {
-                        self.allies.allies[ai].order_pos = None;
-                        let pos3 = o.pos + Vec3::Y * 1.1;
-                        if o.apply_weld(dt, unweld) {
-                            nav_dirty = true;
-                        }
-                        self.emit_work_spark(pos3);
-                    } else {
-                        self.allies.allies[ai].order_pos = Some(opos);
-                    }
-                }
-                WorkOrder::BarricadeOpening(id) => {
-                    let Some(o) = self.world.barriers.list.get_mut(id) else {
-                        self.engineer.orders[ai] = None;
-                        continue;
-                    };
-                    if !o.is_barricadable() || !has_planks(&self.allies.allies[ai].kit.inventory.pack) {
-                        self.engineer.orders[ai] = None;
-                        self.engineer.say("BARRICADE COMPLETE");
-                        continue;
-                    }
-                    let opos = o.flat();
-                    if apos.distance(opos) <= WORK_REACH {
-                        self.allies.allies[ai].order_pos = None;
-                        let pos3 = o.pos + Vec3::Y * 1.2;
-                        let (used_plank, changed) = o.apply_barricade(dt);
-                        if used_plank {
-                            consume_plank(&mut self.allies.allies[ai].kit.inventory.pack);
-                            self.sound.play(Sfx::HitWall, pos3);
-                        }
-                        if changed {
-                            nav_dirty = true;
-                        }
-                    } else {
-                        self.allies.allies[ai].order_pos = Some(opos);
-                    }
-                }
-            }
-        }
+        // 4. Squad jobs
+        nav_dirty |= self.work_squad(dt);
 
         if nav_dirty {
             self.nav.rebuild(&self.world);
         }
+    }
+
+    /// Whoever has a job goes to its place and does it. Returns whether some way opened or closed.
+    fn work_squad(&mut self, dt: f32) -> bool {
+        let mut nav_dirty = false;
+        for ai in 0..self.allies.allies.len() {
+            let a = &mut self.allies.allies[ai];
+            let Some(work) = a.work else { continue };
+            if !a.is_up() || a.seat.is_some() || a.boarding.is_some() {
+                a.work = None;
+                continue;
+            }
+            a.work_time += dt;
+            if a.work_time > GIVE_UP {
+                self.finish_work(ai, "THEY COULD NOT DO IT");
+                continue;
+            }
+            let near = a.pos.distance(a.work_at);
+            let level = (a.lift - a.order_y).abs() < 1.2;
+            let there = near < ARRIVED && level;
+            match work {
+                WorkOrder::RepairVehicle(vi) => {
+                    let Some(v) = self.vehicles.list.get_mut(vi).filter(|v| v.needs_repair()) else {
+                        self.finish_work(ai, "VEHICLE REPAIRED");
+                        continue;
+                    };
+                    let at = Vec2::new(v.pos.x, v.pos.z);
+                    if a.pos.distance(at) <= VEHICLE_REACH {
+                        a.stop_at_work(at);
+                        let spark_pos = v.pos + Vec3::Y * 0.9;
+                        v.repair(42.0 * dt);
+                        self.emit_work_spark(spark_pos);
+                    } else {
+                        a.order_pos = Some(at);
+                    }
+                }
+                WorkOrder::RepairWork(wi) => {
+                    let Some(w) = self.works.list.get_mut(wi).filter(|w| w.hp < w.role.plan().hp - 0.5) else {
+                        self.finish_work(ai, "STRUCTURE REPAIRED");
+                        continue;
+                    };
+                    let at = w.at;
+                    if a.pos.distance(at) <= STRUCTURE_REACH {
+                        a.stop_at_work(at);
+                        w.hp = (w.hp + 55.0 * dt).min(w.role.plan().hp);
+                        self.emit_work_spark(Vec3::new(at.x, 1.0, at.y));
+                    } else {
+                        a.order_pos = Some(at);
+                    }
+                }
+                WorkOrder::WeldOpening { id, unweld } => {
+                    let Some(o) = self.world.barriers.list.get(id).copied().filter(|o| o.is_weldable()) else {
+                        self.finish_work(ai, "THAT DOOR CANNOT BE WELDED");
+                        continue;
+                    };
+                    if if unweld { o.state != OpeningState::Welded && o.weld <= 0.0 } else { o.state == OpeningState::Welded } {
+                        self.finish_work(ai, if unweld { "DOOR UNWELDED" } else { "DOOR WELDED SHUT" });
+                        continue;
+                    }
+                    // Nobody is crushed: it waits until the way is clear.
+                    if there && (unweld || !o.passable() || self.doorway_clear(id)) {
+                        let o = &mut self.world.barriers.list[id];
+                        nav_dirty |= o.apply_weld(dt, unweld);
+                        let done = if unweld { 1.0 - o.weld } else { o.weld };
+                        let (at, spark) = (o.flat(), o.pos + Vec3::Y * 1.1);
+                        self.at_work(ai, at, done);
+                        self.emit_work_spark(spark);
+                    }
+                }
+                WorkOrder::BarricadeOpening(id) => {
+                    let able = has_planks(&a.kit.inventory.pack);
+                    let Some(o) = self.world.barriers.list.get(id).copied().filter(|o| able && o.is_barricadable()) else {
+                        self.finish_work(ai, "BARRICADE COMPLETE");
+                        continue;
+                    };
+                    if there && (!o.passable() || self.doorway_clear(id)) {
+                        let (used_plank, changed) = self.world.barriers.list[id].apply_barricade(dt);
+                        nav_dirty |= changed;
+                        if used_plank {
+                            consume_plank(&mut self.allies.allies[ai].kit.inventory.pack);
+                            self.sound.play(Sfx::HitWall, o.pos + Vec3::Y * 1.2);
+                        }
+                        self.at_work(ai, o.flat(), o.planks as f32 / o.max_planks.max(1) as f32);
+                    }
+                }
+                WorkOrder::Door { id, open } => {
+                    let state = self.world.barriers.list.get(id).map(|o| o.state);
+                    if state != Some(if open { OpeningState::Closed } else { OpeningState::Open }) {
+                        self.finish_work(ai, "");
+                        continue;
+                    }
+                    if there && (open || self.doorway_clear(id)) {
+                        nav_dirty |= self.world.barriers.list[id].toggle_open();
+                        let (at, pos) = (self.world.barriers.list[id].flat(), self.world.barriers.list[id].pos + Vec3::Y);
+                        self.at_work(ai, at, 1.0);
+                        self.sound.play(Sfx::HitMetal, pos);
+                        self.finish_work(ai, "");
+                    }
+                }
+                WorkOrder::Hack(id) => {
+                    let locked = self.world.barriers.list.get(id).is_some_and(|o| o.state == OpeningState::Locked);
+                    if !locked || self.door_lock(id).is_err() {
+                        self.finish_work(ai, "");
+                        continue;
+                    }
+                    if there {
+                        let (at, pos) = (self.world.barriers.list[id].flat(), self.world.barriers.list[id].pos + Vec3::Y * 1.2);
+                        let done = self.allies.allies[ai].work_done + dt / HACK;
+                        self.at_work(ai, at, done);
+                        if self.engineer.spark_timer <= 0.0 {
+                            self.engineer.spark_timer = 0.55;
+                            self.sound.play(Sfx::Click, pos);
+                        }
+                        if done >= 1.0 {
+                            self.world.barriers.list[id].state = OpeningState::Open;
+                            self.lock_hacked(id);
+                            self.sound.play(Sfx::HitMetal, pos);
+                            nav_dirty = true;
+                            self.finish_work(ai, "LOCK HACKED - THE DOOR IS OPEN");
+                        }
+                    }
+                }
+                WorkOrder::Console(stage) => {
+                    let Some(at) = self.hollow.console().filter(|_| self.hollow.stage as u8 == stage) else {
+                        self.finish_work(ai, "");
+                        continue;
+                    };
+                    if there {
+                        self.hollow.helped = true;
+                        self.at_work(ai, Vec2::new(at.x, at.z), 0.0);
+                    }
+                }
+                WorkOrder::Take(id, what) => {
+                    let Some(at) = self.loot.get(id).map(|s| Vec2::new(s.pos.x, s.pos.z)) else {
+                        self.finish_work(ai, "THERE IS NOTHING LEFT");
+                        continue;
+                    };
+                    if level && (near < 0.6 || a.pos.distance(at) < GRAB) {
+                        let taken = self.gather(ai, id, what);
+                        self.at_work(ai, at, 1.0);
+                        self.allies.allies[ai].scavenge_anim = 0.48;
+                        self.finish_work(ai, match (taken, what) {
+                            (0, Take::Ammo) => "NOTHING FOR THEIR WEAPONS, OR NO ROOM",
+                            (0, _) => "NO ROOM IN THEIR BACKPACK",
+                            _ => "",
+                        });
+                        if taken > 0 {
+                            let role = self.allies.allies[ai].role;
+                            self.allies.squad.say(role, Say::Resupplied);
+                        }
+                    }
+                }
+            }
+        }
+        nav_dirty
+    }
+
+    fn finish_work(&mut self, ai: usize, note: &str) {
+        self.allies.allies[ai].end_work();
+        if !note.is_empty() {
+            self.engineer.say(note);
+        }
+    }
+
+    /// Soldier `ai` looks at `at` with a hand on it.
+    fn at_work(&mut self, ai: usize, at: Vec2, done: f32) {
+        let a = &mut self.allies.allies[ai];
+        a.watch = Some((at - a.pos).normalize_or(Vec2::Y));
+        a.handoff = a.handoff.max(0.21);
+        a.work_done = done;
+        a.work_time = 0.0;
+    }
+
+    /// Nobody of ours stands between the leaves of a door.
+    fn doorway_clear(&self, id: usize) -> bool {
+        let o = &self.world.barriers.list[id];
+        let out = |p: Vec2| {
+            let to = p - o.flat();
+            to.dot(o.normal()).abs() > 0.62 || to.dot(o.right()).abs() > o.half_w + 0.3
+        };
+        out(self.player.position) && self.allies.allies.iter().filter(|a| a.seat.is_none() && !a.vital.is_dead()).all(|a| out(a.pos))
+    }
+
+    /// Soldier `ai` takes things from a bag. Returns how many.
+    fn gather(&mut self, ai: usize, id: u32, what: Take) -> usize {
+        let (from, to) = (Side::Stash(id), Side::Ally(ai));
+        self.allies.allies[ai].stow();
+        if what == Take::Everything {
+            return self.take_all(from, to);
+        }
+        let mut taken = 0;
+        let mut arm = None;
+        if what == Take::Weapon {
+            let found = self.loot.get(id).and_then(|s| s.pack.items().iter().enumerate().find_map(|(k, i)| match i.kind {
+                ItemKind::Weapon(w) => Some((k, w)),
+                _ => None,
+            }));
+            let Some((k, w)) = found else { return 0 };
+            if self.move_item(from, k, to, None).is_err() {
+                return 0;
+            }
+            (arm, taken) = (Some(w), 1);
+        }
+        let mut k = 0;
+        while let Some(kind) = self.loot.get(id).and_then(|s| s.pack.items().get(k)).map(|i| i.kind) {
+            let useful = match (kind, arm) {
+                (ItemKind::Mag(m), Some(w)) => m == w,
+                (ItemKind::Mag(m), None) => self.allies.allies[ai].kit.inventory.is_owned(m),
+                (_, None) => kind.grenade_kind().is_some(),
+                _ => false,
+            };
+            if useful && self.move_item(from, k, to, None).is_ok() {
+                taken += 1;
+            } else {
+                k += 1;
+            }
+        }
+        if let Some(w) = arm.filter(|w| w.fires_bullets()) {
+            swap_to(&mut self.allies.allies[ai], w);
+        }
+        taken
     }
 
     fn emit_work_spark(&mut self, pos: Vec3) {
@@ -368,7 +527,7 @@ impl Game {
             .allies
             .iter()
             .enumerate()
-            .filter(|(i, a)| *i < MAX_WORK_ORDERS && a.selected && a.is_up())
+            .filter(|(_, a)| a.selected && a.is_up())
             .map(|(i, _)| i)
             .collect();
         if selected.is_empty() {
@@ -388,9 +547,8 @@ impl Game {
                 let p = &self.allies.allies[i].kit.inventory.pack;
                 has_tool(p, ToolKind::RepairKit) || has_tool(p, ToolKind::Welder)
             }) {
-                self.engineer.orders[ai] = Some(WorkOrder::RepairVehicle(vi));
                 let vpos = self.vehicles.list[vi].pos;
-                self.allies.allies[ai].order_pos = Some(Vec2::new(vpos.x, vpos.z));
+                self.allies.allies[ai].put_to_work(WorkOrder::RepairVehicle(vi), Vec3::new(vpos.x, 0.0, vpos.z));
                 self.engineer.say("ENGINEER MOVING TO REPAIR VEHICLE");
                 return true;
             }
@@ -411,8 +569,8 @@ impl Game {
                 let p = &self.allies.allies[i].kit.inventory.pack;
                 has_tool(p, ToolKind::RepairKit) || has_tool(p, ToolKind::Welder)
             }) {
-                self.engineer.orders[ai] = Some(WorkOrder::RepairWork(wi));
-                self.allies.allies[ai].order_pos = Some(self.works.list[wi].at);
+                let at = self.works.list[wi].at;
+                self.allies.allies[ai].put_to_work(WorkOrder::RepairWork(wi), Vec3::new(at.x, 0.0, at.y));
                 self.engineer.say("ENGINEER MOVING TO REPAIR STRUCTURE");
                 return true;
             }
@@ -423,27 +581,14 @@ impl Game {
             let o = self.world.barriers.list[oi];
             match o.kind {
                 OpeningKind::SciFiDoor if o.is_weldable() => {
-                    if let Some(&ai) = selected.iter().find(|&&i| has_tool(&self.allies.allies[i].kit.inventory.pack, ToolKind::Welder)) {
-                        let unweld = o.state == OpeningState::Welded;
-                        self.engineer.orders[ai] = Some(WorkOrder::WeldOpening { id: oi, unweld });
-                        self.allies.allies[ai].order_pos = Some(o.flat());
-                        self.engineer.say(if unweld { "SQUAD MOVING TO UNWELD DOOR" } else { "SQUAD MOVING TO WELD DOOR" });
-                        return true;
-                    }
-                    self.engineer.say("NEED A WELDER IN SELECTED SQUAD");
+                    let unweld = o.state == OpeningState::Welded;
+                    let sent = self.send_worker(WorkOrder::WeldOpening { id: oi, unweld });
+                    self.engineer.say(sent.err().unwrap_or(if unweld { "SQUAD MOVING TO UNWELD DOOR" } else { "SQUAD MOVING TO WELD DOOR" }));
                     return true;
                 }
                 OpeningKind::WoodDoor | OpeningKind::Window if o.is_barricadable() => {
-                    if let Some(&ai) = selected.iter().find(|&&i| {
-                        let p = &self.allies.allies[i].kit.inventory.pack;
-                        has_tool(p, ToolKind::Hammer) && has_planks(p)
-                    }) {
-                        self.engineer.orders[ai] = Some(WorkOrder::BarricadeOpening(oi));
-                        self.allies.allies[ai].order_pos = Some(o.flat());
-                        self.engineer.say("SQUAD MOVING TO BARRICADE OPENING");
-                        return true;
-                    }
-                    self.engineer.say("NEED HAMMER + WOOD PLANKS IN SELECTED SQUAD");
+                    let sent = self.send_worker(WorkOrder::BarricadeOpening(oi));
+                    self.engineer.say(sent.err().unwrap_or("SQUAD MOVING TO BARRICADE OPENING"));
                     return true;
                 }
                 _ => {}
@@ -456,7 +601,7 @@ impl Game {
         if self.engineer.note_left > 0.0 && !self.engineer.note.as_str().is_empty() {
             draw_text_centered(renderer, self.engineer.note.as_str(), 0.5, 0.24, 0.0068, 0.018, [0.98, 0.80, 0.26, 0.96]);
         }
-        if !self.player.alive || self.camera.is_command() || self.vehicles.driving.is_some() || self.bag.open || self.menu.open || self.quickslot.open || self.npc_dialog_open() {
+        if !self.player.alive || self.pointing.on || self.camera.is_command() || self.vehicles.driving.is_some() || self.bag.open || self.menu.open || self.quickslot.open || self.npc_dialog_open() {
             return;
         }
         let ppos = self.player.position;
@@ -465,16 +610,9 @@ impl Game {
             let mut msg = StackText::<96>::new();
             match o.kind {
                 OpeningKind::SciFiDoor => {
-                    let st = match o.state {
-                        OpeningState::Open => "OPEN",
-                        OpeningState::Closed => "CLOSED",
-                        OpeningState::Locked => "LOCKED",
-                        OpeningState::Welded => "WELDED",
-                        OpeningState::Broken => "BROKEN",
-                        OpeningState::Barricaded => "BARRICADED",
-                    };
+                    let st = o.state.label();
                     let hint = if o.state == OpeningState::Locked {
-                        "NO WAY TO OPEN IT FROM HERE"
+                        self.door_lock(oi).err().unwrap_or("J: SEND A MARINE TO HACK IT")
                     } else if o.state == OpeningState::Welded {
                         "WELDER: UNWELD"
                     } else if o.state == OpeningState::Broken {

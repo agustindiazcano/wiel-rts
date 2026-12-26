@@ -47,6 +47,7 @@ commands (one per line, '#' comments):
   stack [DOOR] | breach | entry       lines the squad up at a door (the closest one), sends it in, reports
   hollow [stage 0-4|doors|count S]   HOLLOW STATION: goes to a stage of the mission, opens every door, reports
   cam shoulder                 view over the shoulder
+  point on|off|next|click|info orders to the squad at the crosshair
   siege                        HOSPITAL SIEGE: gunmen left; `seek S` jumps within its cinematic
   tilt AMOUNT|off              leans the player, from -1 to 1
   garrison BUILDING FLOOR [windows]   TOWN: sends the selected soldiers there; the roof is one floor more
@@ -872,6 +873,7 @@ impl DebugConsole {
             }
             "breach" => println!("[console] breach: {}", game.breach()),
             "entry" => game.report_entry(),
+            "point" => game.point_command(parts.get(1).copied().unwrap_or("info")),
             "tilt" => game.player.posed = num(1),
             "stance" => {
                 game.player.stance = match parts.get(1).copied() {

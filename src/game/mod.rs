@@ -59,6 +59,7 @@ pub mod nests;
 pub mod ordnance;
 mod outpost;
 pub mod player;
+pub mod pointing;
 pub mod pounce;
 pub mod senses;
 pub mod shop;
@@ -204,6 +205,7 @@ pub struct Game {
     pub bag: bag::Bag,
     pub quickslot: quickslot::QuickSlot,
     pub engineer: engineer::EngineerState,
+    pub pointing: pointing::Pointing,
     pub npcs: npc::Npcs,
     pub loot: loot::Loot,
     pub cocoons: cocoon::CocoonManager,
@@ -393,6 +395,7 @@ impl Game {
             bag: bag::Bag::default(),
             quickslot: quickslot::QuickSlot::default(),
             engineer: engineer::EngineerState::default(),
+            pointing: pointing::Pointing::default(),
             npcs: npc::Npcs::default(),
             loot: loot::Loot::default(),
             cocoons: cocoon::CocoonManager::default(),
@@ -996,6 +999,7 @@ impl Game {
         self.allies.police = self.world.map_id == MapId::Siege;
         self.shop.of_1944 = self.allies.of_1944;
         self.allies.reset();
+        self.pointing = pointing::Pointing::default();
         self.engineer.reset();
         self.npcs.clear();
         self.reset_tactics();
@@ -1517,6 +1521,8 @@ impl Game {
             self.toggle_command();
         }
         self.settle_view();
+        // J: orders to the squad from this same view
+        let pointing = self.update_pointing();
 
         self.insertion.update(dt, false, &mut self.camera, &mut self.effects);
         self.elapsed += dt;
@@ -1576,7 +1582,7 @@ impl Game {
 
         // RTS squad control (selection + move orders). Suppresses firing while selecting.
         let watching = self.gear.camera.is_some();
-        let rts_consumed_fire = !watching && self.update_rts(dt);
+        let rts_consumed_fire = !watching && self.update_rts(dt) || pointing;
         let saved_left = (self.input.left_down, self.input.left_just_pressed);
         if rts_consumed_fire {
             self.input.left_down = false;
@@ -1596,7 +1602,8 @@ impl Game {
         self.update_stance();
         self.update_vehicles(dt);
         if self.jets.any() {
-            if self.input.is_key_just_pressed(KeyCode::KeyJ) {
+            let shift = self.input.is_key_down(KeyCode::ShiftLeft) || self.input.is_key_down(KeyCode::ShiftRight);
+            if shift && self.input.is_key_just_pressed(KeyCode::KeyJ) {
                 self.jets.toggle();
                 self.sound.click();
             }
@@ -2183,6 +2190,7 @@ impl Game {
         }
         self.effects.render(renderer);
         self.render_order_marker(renderer);
+        self.render_pointing(renderer);
         self.render_cover(renderer);
         self.render_entry(renderer);
         self.render_cones(renderer);
@@ -2266,6 +2274,7 @@ impl Game {
         self.render_bag(renderer);
         self.render_quickslot(renderer);
         self.render_engineering_hud(renderer);
+        self.render_pointing_hud(renderer);
         self.render_npc_hud(renderer);
         self.menu.render(renderer, self.cpu_assist);
         renderer.render()
@@ -2991,7 +3000,7 @@ impl Game {
 
     /// In the command view X and Z are for the selected soldiers, unless a vehicle is selected too.
     fn commands_postures(&self) -> bool {
-        self.camera.is_command() && (self.player_selected || self.allies.selected_count() > 0) && self.vehicles.selected().next().is_none()
+        (self.camera.is_command() || self.pointing.on) && (self.player_selected || self.allies.selected_count() > 0) && self.vehicles.selected().next().is_none()
     }
 
     /// The selected soldiers take a posture; if all of them have it already, they get up.
@@ -3957,7 +3966,7 @@ impl Game {
         self.render_vehicle_hud(renderer);
         self.render_passage_hud(renderer);
         if self.jets.any() && self.vehicles.driving.is_none() && !self.camera.is_command() {
-            draw_text_centered(renderer, if self.jets.active { "J: FIGHTERS ON PATROL (ORDER TO LAND)" } else { "J: FIGHTERS LANDED (ORDER TO TAKE OFF)" }, 0.5, 0.900, 0.0062, 0.016, [0.62, 0.92, 1.0, 0.8]);
+            draw_text_centered(renderer, if self.jets.active { "SHIFT+J: FIGHTERS ON PATROL (ORDER TO LAND)" } else { "SHIFT+J: FIGHTERS LANDED (ORDER TO TAKE OFF)" }, 0.5, 0.900, 0.0062, 0.016, [0.62, 0.92, 1.0, 0.8]);
         }
 
         // Box selection rectangle
@@ -3994,7 +4003,7 @@ impl Game {
         } else if self.allies.count() > 0 && self.vehicles.driving.is_none() && self.cabin.is_none() && !self.works.active {
             draw_text_centered(
                 renderer,
-                "CTRL+DRAG SELECT   ENTER CONTROL   RMB MOVE   F1 ALL   F2 NONE   F3 REGROUP",
+                "J SQUAD ORDERS   CTRL+DRAG SELECT   ENTER CONTROL   F1 ALL   F2 NONE   F3 REGROUP",
                 0.5,
                 0.928,
                 0.0062,

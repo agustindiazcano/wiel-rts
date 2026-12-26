@@ -34,6 +34,19 @@ pub enum OpeningState {
     Broken,
 }
 
+impl OpeningState {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Open => "OPEN",
+            Self::Closed => "CLOSED",
+            Self::Locked => "LOCKED",
+            Self::Welded => "WELDED",
+            Self::Broken => "BROKEN",
+            Self::Barricaded => "BARRICADED",
+        }
+    }
+}
+
 #[derive(Copy, Clone, Debug)]
 pub struct Opening {
     pub pos: Vec3,

@@ -61,6 +61,9 @@ pub struct Hollow {
     work: f32,
     /// Something to work at is in reach: E belongs to it.
     pub near: bool,
+    /// A marine is working at the panel, and the rooms beyond the quarantine have somebody in them.
+    pub helped: bool,
+    woken: bool,
     /// Seconds left to get out.
     pub count: f32,
     /// Creatures that are still to come out at once.
@@ -81,7 +84,7 @@ pub struct Hollow {
 impl Hollow {
     pub fn new() -> Self {
         Self {
-            on: false, stage: Stage::Dark, t: 0.0, total: 0.0, work: 0.0, near: false, count: COUNTDOWN, rush: 0, rest: 0.0,
+            on: false, stage: Stage::Dark, t: 0.0, total: 0.0, work: 0.0, near: false, helped: false, woken: false, count: COUNTDOWN, rush: 0, rest: 0.0,
             line: "", line_left: 0.0, holes: Vec::with_capacity(VENTS.len()), known: u32::MAX, lit: [false; ROOMS.len()], out: 0,
         }
     }
@@ -118,6 +121,17 @@ impl Hollow {
     }
 }
 
+impl Hollow {
+    /// The panel of this stage of the mission.
+    pub fn console(&self) -> Option<Vec3> {
+        self.job().filter(|_| self.on).map(|(p, _)| Vec3::new(p.x, 1.2, p.y))
+    }
+
+    pub fn progress(&self) -> f32 {
+        self.work
+    }
+}
+
 fn supplies(pack: &[ItemKind]) -> Pack {
     let mut p = Pack::default();
     pack.iter().for_each(|k| {
@@ -148,13 +162,15 @@ impl Game {
         for (k, role) in [Role::Rifleman, Role::Smg, Role::Medic].into_iter().enumerate() {
             self.allies.post(role, START + Vec2::new(-2.0 + 2.0 * k as f32, 1.8), START_YAW);
         }
+        // One of them can weld doors.
+        self.allies.allies[1].kit.inventory.pack.add(Item::new(ItemKind::Welder));
         self.wake_nest(0);
         use ItemKind::*;
         let rifle = Mag(WeaponKind::AssaultRifle);
         for (x, z, name, pack) in [
             (-3.2, 44.0, "WATCH ROOM", &[rifle, rifle, Bandage, Medkit][..]),
             (-20.0, 44.0, "BARRACKS", &[rifle, Bandage, Bandage, Adrenaline]),
-            (-13.0, 43.4, "BARRACKS", &[Medkit, Bandage, Grenade]),
+            (-13.0, 43.4, "BARRACKS", &[Medkit, Bandage, Grenade, Welder]),
             (17.0, 44.2, "ARMORY", &[Weapon(WeaponKind::Shotgun), Mag(WeaponKind::Shotgun), Mag(WeaponKind::Shotgun), Grenade, Grenade]),
             (12.6, 41.0, "ARMORY", &[Weapon(WeaponKind::M249), Mag(WeaponKind::M249), rifle, rifle]),
             (-8.0, 13.6, "GENERATOR", &[rifle, Bandage]),
@@ -182,10 +198,40 @@ impl Game {
         }
     }
 
+    fn wake_quarantine(&mut self) {
+        if !std::mem::replace(&mut self.hollow.woken, true) {
+            self.wake_nest(1);
+            self.wake_nest(2);
+        }
+    }
+
+    /// Whether the lock of a door can be hacked, or why not.
+    pub(super) fn door_lock(&self, id: usize) -> Result<(), &'static str> {
+        if !self.hollow.on {
+            return Ok(());
+        }
+        match hollow::doors().nth(id).map(|w| w.gate) {
+            Some(Gate::Escape) => Err("SEALED BY THE COMMAND - IT CANNOT BE HACKED"),
+            _ if self.hollow.stage == Stage::Dark => Err("LOCKED - WITHOUT POWER IT CANNOT BE HACKED"),
+            _ => Ok(()),
+        }
+    }
+
+    /// Whoever opens the quarantine meets what was behind it.
+    pub(super) fn lock_hacked(&mut self, id: usize) {
+        if self.hollow.on && hollow::doors().nth(id).is_some_and(|w| w.gate == Gate::Quarantine) {
+            self.wake_quarantine();
+        }
+    }
+
     /// Doors of a gate get `state`.
     fn set_gates(&mut self, gate: Gate, state: OpeningState) {
         for (door, _) in self.world.barriers.list.iter_mut().zip(hollow::doors()).filter(|(d, w)| w.gate == gate && d.state != OpeningState::Broken) {
-            door.state = state;
+            // Somebody hacked it before.
+            if state == OpeningState::Closed && door.state != OpeningState::Locked {
+                continue;
+            }
+            (door.state, door.weld) = (state, 0.0);
             self.sound.play(Sfx::HitMetal, door.pos + Vec3::Y);
         }
     }
@@ -206,8 +252,7 @@ impl Game {
             }
             Stage::Powered => {
                 self.set_gates(Gate::Quarantine, OpeningState::Closed);
-                self.wake_nest(1);
-                self.wake_nest(2);
+                self.wake_quarantine();
                 self.hollow.rush = 4;
                 self.hollow.rest = 2.5;
                 self.hollow.say("COMMAND: QUARANTINE LIFTED. THE CORE IS BELOW THE AIRLOCK. IT MUST NOT STAY THERE");
@@ -256,7 +301,8 @@ impl Game {
         let job = h.job().filter(|j| free && j.0.distance(me) < REACH);
         h.near = job.is_some();
         let busy = h.near && self.input.is_key_down(KeyCode::KeyE);
-        h.work = if busy { h.work + dt / WORK } else { (h.work - dt / WORK).max(0.0) };
+        let helped = std::mem::take(&mut h.helped);
+        h.work = if helped && !busy { h.work + dt / WORK * 0.7 } else if busy { h.work + dt / WORK } else { (h.work - dt / WORK).max(0.0) };
         if h.work >= 1.0 {
             self.advance_hollow();
         }

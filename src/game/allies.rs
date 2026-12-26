@@ -9,6 +9,7 @@ use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::dodge::Dodge;
+use crate::game::engineer::WorkOrder;
 use crate::game::gadgets::Task;
 use crate::game::gait::{self, Breath};
 use crate::game::harm::Harm;
@@ -348,6 +349,14 @@ pub struct Ally {
     pub attack_move: bool,
     /// How it moved in the last update.
     vel: Vec2,
+    /// A job at a door, a console or something on the ground, and where it has to stand for it.
+    pub work: Option<WorkOrder>,
+    pub work_at: Vec2,
+    /// Where it was posted before the job.
+    work_home: Option<Vec2>,
+    /// Part of it done, and seconds since it last got on with it.
+    pub work_done: f32,
+    pub work_time: f32,
 }
 
 /// Belongings of a soldier that the player controls or controlled.
@@ -526,6 +535,11 @@ impl Ally {
             waypoints: [None; 4],
             attack_move: false,
             vel: Vec2::ZERO,
+            work: None,
+            work_at: Vec2::ZERO,
+            work_home: None,
+            work_done: 0.0,
+            work_time: 0.0,
         }
     }
 
@@ -534,12 +548,36 @@ impl Ally {
         self.order_center = center;
         // To stay is to stay on this floor; anything else is down on the ground.
         self.order_y = if goal == self.pos { self.lift } else { 0.0 };
-        (self.run, self.watch) = (false, None);
+        (self.run, self.watch, self.work) = (false, None, None);
         self.waypoints = [None; 4];
         self.attack_move = false;
         self.errand = None;
         self.brain.leave_cover();
         self.brain.hold = goal == self.pos;
+    }
+
+    /// Sends it to do a job at `at`, with the height over the ground in `y`. Then it goes back to where it was.
+    pub fn put_to_work(&mut self, work: WorkOrder, at: Vec3) {
+        let home = if self.work.is_some() { self.work_home } else { self.order_pos };
+        self.order_up(at);
+        (self.work, self.work_at, self.work_home) = (Some(work), Vec2::new(at.x, at.z), home);
+        (self.work_done, self.work_time, self.scavenge_go) = (0.0, 0.0, None);
+        (self.stance, self.brain.manual, self.walk) = (Stance::Standing, false, false);
+    }
+
+    /// Close enough to `at` to work on it.
+    pub fn stop_at_work(&mut self, at: Vec2) {
+        (self.order_pos, self.watch) = (Some(self.pos), Some((at - self.pos).normalize_or(Vec2::Y)));
+        self.work_time = 0.0;
+    }
+
+    pub fn end_work(&mut self) {
+        if self.work.take().is_some() {
+            match self.work_home.take() {
+                Some(home) => self.order(home, home),
+                None => (self.order_pos, self.watch) = (None, None),
+            }
+        }
     }
 
     /// An order to a place on some floor of a building.
@@ -1030,7 +1068,7 @@ impl AllyManager {
     pub fn split_group(&mut self) {
         for a in self.allies.iter_mut().filter(|a| a.is_up() && a.seat.is_none() && a.boarding.is_none()) {
             if a.selected {
-                a.order_pos = None;
+                (a.order_pos, a.work) = (None, None);
                 a.brain.leave_cover();
             } else if a.order_pos.is_none() {
                 a.order(a.pos, a.pos);
@@ -1049,7 +1087,7 @@ impl AllyManager {
         for ally in &mut self.allies {
             if ally.selected {
                 ally.stance = Stance::Standing;
-                ally.order_pos = None;
+                (ally.order_pos, ally.work) = (None, None);
                 ally.attack_move = false;
                 ally.brain.manual = false;
                 ally.brain.leave_cover();
@@ -1518,8 +1556,8 @@ impl AllyManager {
             }
             let dodge_vel = ally.dodge.step(dt);
 
-            // Behind cover nobody gets pushed out of it.
-            let sep = if ally.brain.hold || ally.brain.supporting { Vec2::ZERO } else if ally.brain.goal == Goal::Cover { sep * 0.15 } else { sep };
+            // Behind cover nobody gets pushed out of it, and whoever has a job squeezes past the others.
+            let sep = if ally.brain.hold || ally.brain.supporting { Vec2::ZERO } else if ally.brain.goal == Goal::Cover || ally.work.is_some() && ally.vel.length() < 1.2 { sep * 0.15 } else { sep };
             let desired_vel = dodge_vel.unwrap_or(seek_vel + sep);
             let blend = if dodge_vel.is_some() { 1.0 - (-22.0 * dt).exp() } else { accel };
             let vel = self.velocities[i].lerp(desired_vel, blend);
