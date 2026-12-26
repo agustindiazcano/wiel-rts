@@ -100,7 +100,7 @@ impl Game {
     }
 
     /// Where the player looks, on the ground plane.
-    fn haul_ahead(&self) -> Vec2 {
+    pub(super) fn haul_ahead(&self) -> Vec2 {
         if self.camera.is_fps() { self.camera.forward_xz().normalize_or(self.player.forward_xz()) } else { self.player.forward_xz() }
     }
 

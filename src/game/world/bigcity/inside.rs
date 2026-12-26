@@ -10,7 +10,8 @@ use wiel_engine::types::InstanceRaw;
 use super::{gap, City, NO_SLOT};
 use crate::game::ids::MeshId;
 use crate::game::models::catalog::Placed;
-use crate::game::models::rooms::{self, Floor, Piece, Shape, Stuff, DOOR};
+use crate::game::models::lettering::glyph;
+use crate::game::models::rooms::{self, Door, Floor, Piece, Shape, Spot, Stuff, Venue, DOOR, DOORS_MAX};
 use crate::game::models::terrain_height;
 
 /// Meters from the player to a door when the inside appears, and when it goes.
@@ -27,6 +28,12 @@ const TRAIL: usize = 256;
 const STRIDE: f32 = 0.5;
 /// Distance at which a lift or a door is used.
 const REACH: f32 = 1.3;
+/// Distance from the feet to the middle of a door that the hand reaches, and to a leaf that somebody
+/// who walks into it opens.
+const HANDLE: f32 = 1.75;
+const PUSH: f32 = 0.95;
+/// Openings per second of a door.
+const TURN: f32 = 3.4;
 /// Distance to which the doors are marked.
 const MARKS: f32 = 48.0;
 
@@ -166,6 +173,10 @@ impl Site {
 
     pub fn levels(&self) -> usize {
         self.shape.levels()
+    }
+
+    pub fn venue(&self) -> Option<Venue> {
+        self.shape.venue
     }
 
     /// In the doorway, inside the wall or right in front of it.
@@ -357,12 +368,26 @@ pub enum Way {
     Climb(Vec3, f32),
 }
 
-/// What `Enter` does at a place of a building.
+/// What `E` does at a place of a building.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Passage {
     pub label: &'static str,
-    site: usize,
+    pub site: usize,
     pub to: Vec3,
+    /// It is a lift, which asks for a floor.
+    pub lift: bool,
+    /// What the player looks at to use it.
+    pub mark: Vec2,
+}
+
+/// Where a lift stops.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Stop {
+    /// 0 is the street.
+    Floor(u32),
+    /// Roof of the podium of a tower.
+    Terrace,
+    Roof,
 }
 
 /// The only inside there is.
@@ -373,11 +398,15 @@ pub(super) struct Inside {
     trail: Vec<Vec3>,
     /// Building that has just lost its inside: whoever was in it comes out.
     left: Option<usize>,
+    /// Floor and number of the doors left open.
+    ajar: Vec<(u16, u16)>,
+    /// Seconds, for the lights that follow the music.
+    pub clock: f32,
 }
 
 impl Inside {
     pub fn new() -> Self {
-        Self { site: None, floors: [Floor::new(), Floor::new(), Floor::new()], trail: Vec::with_capacity(TRAIL), left: None }
+        Self { site: None, floors: [Floor::new(), Floor::new(), Floor::new()], trail: Vec::with_capacity(TRAIL), left: None, ajar: Vec::with_capacity(DOORS_MAX * 4), clock: 0.0 }
     }
 }
 
@@ -446,6 +475,12 @@ impl City {
                     }
                 }
             }
+            for d in self.inside.floors.iter().flat_map(|f| &f.doors).filter(|d| !d.open) {
+                let b = leaf(d);
+                if hits(&b) {
+                    p = b.resolve_circle_xz(p, radius);
+                }
+            }
             let (lo, hi) = (s.shape.lo + radius, s.shape.hi - radius);
             let mut q = s.local(p);
             let slack = DOOR.0 - radius;
@@ -481,7 +516,14 @@ impl City {
         self.inside.site.map(|k| &self.sites[k]).filter(|s| s.contains(p)).map(|s| s.own)
     }
 
+    /// Closest wall or closed door.
     pub(super) fn trace_room(&self, origin: Vec3, dir: Vec3, range: f32) -> Option<f32> {
+        let doors = self.inside.floors.iter().flat_map(|f| &f.doors).filter(|d| !d.open);
+        let door = doors.filter_map(|d| leaf(d).enter_ray(origin, dir)).filter(|&t| t < range).min_by(f32::total_cmp);
+        self.trace_walls(origin, dir, door.unwrap_or(range)).or(door)
+    }
+
+    fn trace_walls(&self, origin: Vec3, dir: Vec3, range: f32) -> Option<f32> {
         let solid = self.inside.floors.iter().flat_map(|f| &f.pieces).filter(|p| p.solid);
         solid.filter_map(|p| boxed(p).enter_ray(origin, dir)).filter(|&t| t < range).min_by(f32::total_cmp)
     }
@@ -525,18 +567,15 @@ impl City {
     fn open(&mut self, k: usize) {
         self.inside.site = Some(k);
         self.inside.trail.clear();
-        self.inside.floors.iter_mut().for_each(|f| f.level = usize::MAX);
+        self.inside.ajar.clear();
+        self.inside.floors.iter_mut().for_each(Floor::clear);
     }
 
     fn shut(&mut self) {
         self.inside.left = self.inside.site.take();
         self.inside.trail.clear();
-        for f in &mut self.inside.floors {
-            f.level = usize::MAX;
-            f.pieces.clear();
-            f.models.clear();
-            f.lamps.clear();
-        }
+        self.inside.ajar.clear();
+        self.inside.floors.iter_mut().for_each(Floor::clear);
     }
 
     /// The floor of the player and the ones over and under it.
@@ -559,23 +598,157 @@ impl City {
             for l in &mut f.lamps {
                 *l = up(s.place(flat(*l)), l.y + s.at.y);
             }
+            for (i, d) in f.doors.iter_mut().enumerate() {
+                d.hinge = up(s.place(flat(d.hinge)), d.hinge.y + s.at.y);
+                (d.along, d.swing) = (s.turned(d.along), s.turned(d.swing));
+                d.open = self.inside.ajar.contains(&(level as u16, i as u16));
+                d.turn = d.open as u32 as f32;
+            }
+            for p in &mut f.spots {
+                p.at = up(s.place(flat(p.at)), p.at.y + s.at.y);
+                p.yaw += s.turn as f32 * std::f32::consts::FRAC_PI_2;
+            }
         }
-        for f in self.inside.floors.iter_mut().filter(|f| !wanted.contains(&f.level)) {
-            f.level = usize::MAX;
-            f.pieces.clear();
-            f.models.clear();
-            f.lamps.clear();
-        }
+        self.inside.floors.iter_mut().filter(|f| !wanted.contains(&f.level)).for_each(Floor::clear);
     }
 
     /// Memory of the buildings, their roofs and the only inside.
     pub(super) fn building_bytes(&self) -> usize {
         let roofs: usize = self.sites.iter().filter_map(|s| s.deck.as_ref()).map(|d| d.blocks.capacity() * size_of::<(Vec2, Vec2)>()).sum();
-        let floors: usize = self.inside.floors.iter().map(|f| f.pieces.capacity() * size_of::<Piece>() + f.models.capacity() * size_of::<Placed>() + f.lamps.capacity() * size_of::<Vec3>()).sum();
-        self.sites.capacity() * size_of::<Site>() + roofs + floors + self.inside.trail.capacity() * size_of::<Vec3>()
+        let floors: usize = self.inside.floors.iter().map(|f| f.pieces.capacity() * size_of::<Piece>() + f.models.capacity() * size_of::<Placed>() + f.lamps.capacity() * size_of::<Vec3>() + f.doors.capacity() * size_of::<Door>() + f.spots.capacity() * size_of::<Spot>()).sum();
+        self.sites.capacity() * size_of::<Site>() + roofs + floors + self.inside.trail.capacity() * size_of::<Vec3>() + self.inside.ajar.capacity() * size_of::<(u16, u16)>()
     }
 
     // ----------------------------------------------------------------- lifts and doors
+
+    fn door_at(&self, feet: Vec3, reach: f32, mut worth: impl FnMut(Vec2) -> Option<f32>) -> Option<(f32, usize, usize)> {
+        let mut best: Option<(f32, usize, usize)> = None;
+        for (i, f) in self.inside.floors.iter().enumerate() {
+            for (j, d) in f.doors.iter().enumerate().filter(|(_, d)| (d.hinge.y - feet.y).abs() < 1.2) {
+                let to = flat(d.middle()) - flat(feet);
+                if to.length() < reach {
+                    if let Some(w) = worth(to).filter(|&w| best.map_or(true, |b| w < b.0)) {
+                        best = Some((w, i, j));
+                    }
+                }
+            }
+        }
+        best
+    }
+
+    /// The door at hand of somebody who looks at `ahead`: how far, and whether it is open.
+    pub fn door(&self, feet: Vec3, ahead: Vec2) -> Option<(f32, bool)> {
+        let (w, i, j) = self.door_at(feet, HANDLE, |to| facing(to, ahead))?;
+        Some((w, self.inside.floors[i].doors[j].open))
+    }
+
+    /// Opens or closes the door at hand. Returns where it is.
+    pub fn use_door(&mut self, feet: Vec3, ahead: Vec2) -> Option<Vec3> {
+        let (_, i, j) = self.door_at(feet, HANDLE, |to| facing(to, ahead))?;
+        Some(self.turn_door(i, j))
+    }
+
+    /// Whether there is a closed door right next to somebody.
+    pub fn shut_near(&self, feet: Vec3) -> bool {
+        self.inside.site.is_some() && self.inside.floors.iter().any(|f| f.doors.iter().any(|d| !d.open && d.middle().distance_squared(feet) < PUSH * PUSH))
+    }
+
+    /// Somebody of the squad walks into a closed door and opens it.
+    pub fn push_door(&mut self, feet: Vec3, goes: Vec2) -> Option<Vec3> {
+        let (_, i, j) = self.door_at(feet, PUSH, |to| (to.dot(goes) > 0.0).then_some(to.length()))?;
+        (!self.inside.floors[i].doors[j].open).then(|| self.turn_door(i, j))
+    }
+
+    fn turn_door(&mut self, i: usize, j: usize) -> Vec3 {
+        let f = &mut self.inside.floors[i];
+        let (d, id) = (&mut f.doors[j], (f.level as u16, j as u16));
+        d.open = !d.open;
+        let at = d.middle() + Vec3::Y;
+        if d.open {
+            self.inside.ajar.push(id);
+        } else {
+            self.inside.ajar.retain(|a| *a != id);
+        }
+        at
+    }
+
+    /// Turns the leaves and moves the clock of the lights.
+    pub fn tick(&mut self, dt: f32) {
+        self.inside.clock = (self.inside.clock + dt) % 3600.0;
+        for d in self.inside.floors.iter_mut().flat_map(|f| &mut f.doors) {
+            let to = d.open as u32 as f32;
+            d.turn += (to - d.turn).clamp(-TURN * dt, TURN * dt);
+        }
+    }
+
+    pub fn clock(&self) -> f32 {
+        self.inside.clock
+    }
+
+    /// The people of the floor at this height: its number, where they are and what it is.
+    pub fn company(&self, y: f32) -> Option<((usize, usize), &[Spot], Option<Venue>)> {
+        let k = self.inside.site?;
+        let level = self.sites[k].storey(y);
+        let f = self.inside.floors.iter().find(|f| f.level == level)?;
+        Some(((k, level), &f.spots, f.venue))
+    }
+
+    /// The bar or disco of the building at hand, where its music comes from, whether `p` is in it and
+    /// whether its door is open.
+    pub fn music(&self, p: Vec3) -> Option<(Venue, Vec3, bool, bool)> {
+        let s = &self.sites[self.inside.site?];
+        let v = s.shape.venue?;
+        let mid = (s.shape.lo + s.shape.hi) * 0.5;
+        let within = s.contains(p) && s.storey(p.y - 0.8) == 0;
+        // From the street it comes through the door
+        let at = if within || s.contains(p) { s.stand(mid, 0) } else { up(s.door, s.at.y) };
+        let open = self.inside.floors.iter().flat_map(|f| &f.doors).any(|d| d.front && d.open);
+        Some((v, at + Vec3::Y * 1.5, within, open))
+    }
+
+    // ----------------------------------------------------------------- stops of a lift
+
+    /// The building where the lift starts, and the tower over it.
+    fn shaft(&self, site: usize) -> (usize, Option<usize>) {
+        let pair = self.sites[site].pair.map(|k| k as usize);
+        if self.sites[site].is_tower() { (pair.unwrap_or(site), Some(site)) } else { (site, pair) }
+    }
+
+    pub fn stop_count(&self, site: usize) -> usize {
+        let (base, tower) = self.shaft(site);
+        let n = |k: usize| self.sites[k].shape.levels() + self.sites[k].deck.is_some() as usize;
+        n(base) + tower.map_or(0, n)
+    }
+
+    /// Stop `i` from the street up, and the way to it.
+    pub fn stop(&self, site: usize, i: usize) -> Option<(Stop, Passage)> {
+        let (base, tower) = self.shaft(site);
+        let (mut i, mut below) = (i, 0);
+        for k in [Some(base), tower.filter(|&t| t != base)].into_iter().flatten() {
+            let s = &self.sites[k];
+            let n = s.shape.levels();
+            if i < n {
+                let to = s.stand(s.shape.lift(), i);
+                return Some((Stop::Floor((below + i) as u32), Passage { label: "", site: k, to, lift: false, mark: flat(to) }));
+            }
+            i -= n;
+            below += n;
+            if let Some(d) = &s.deck {
+                if i == 0 {
+                    let what = if k == base && tower.is_some() { Stop::Terrace } else { Stop::Roof };
+                    return Some((what, Passage { label: "", site: k, to: up(d.hatch, d.y), lift: false, mark: d.hatch }));
+                }
+                i -= 1;
+            }
+        }
+        None
+    }
+
+    /// The stop where somebody is.
+    pub fn stop_at(&self, site: usize, feet: Vec3) -> usize {
+        let away = |i: &usize| self.stop(site, *i).map_or(f32::MAX, |s| (s.1.to.y - feet.y).abs());
+        (0..self.stop_count(site)).min_by(|a, b| away(a).total_cmp(&away(b))).unwrap_or(0)
+    }
 
     /// What there is to use where the player stands.
     pub fn passage(&self, feet: Vec3) -> Option<Passage> {
@@ -586,7 +759,8 @@ impl City {
                 let s = &self.sites[k];
                 let near = s.deck.as_ref()?.hatch.distance(p) < REACH + 0.3;
                 let door = s.shape.roof_door() + Vec2::Y * 0.2;
-                near.then(|| Passage { label: "GO DOWN TO THE TOP FLOOR", site: k, to: s.stand(door, s.shape.levels() - 1) })
+                let lift = s.shape.has_lift() && s.shape.has_stairs();
+                near.then(|| Passage { label: if lift { "LIFT" } else { "GO DOWN TO THE TOP FLOOR" }, site: k, to: s.stand(door, s.shape.levels() - 1), lift, mark: s.deck.as_ref().map_or(p, |d| d.hatch) })
             }
             Place::Room => {
                 let k = self.inside.site?;
@@ -594,19 +768,20 @@ impl City {
                 let (at, storey, last) = (s.local(p), s.storey(feet.y), s.shape.levels() - 1);
                 if storey == last && at.distance(s.shape.roof_door()) < REACH {
                     if let Some(d) = &s.deck {
-                        return Some(Passage { label: "GO OUT ON THE ROOF", site: k, to: up(d.hatch, d.y) });
+                        return Some(Passage { label: "GO OUT ON THE ROOF", site: k, to: up(d.hatch, d.y), lift: false, mark: s.place(Vec2::new(s.shape.roof_door().x, s.shape.lo.y)) });
                     }
                 }
-                if at.distance(s.shape.lift()) > REACH || !s.shape.has_stairs() || last < 2 && s.pair.is_none() {
+                if at.distance(s.shape.lift()) > REACH || !s.shape.has_stairs() || !s.shape.has_lift() {
                     return None;
                 }
                 let lift = |k: usize, floor: usize| self.sites[k].stand(self.sites[k].shape.lift(), floor);
-                Some(match s.pair.map(|t| t as usize) {
-                    Some(podium) if s.is_tower() => Passage { label: "LIFT TO THE LOBBY", site: podium, to: lift(podium, 0) },
-                    Some(tower) if storey == 0 => Passage { label: "LIFT TO THE TOP FLOOR", site: tower, to: lift(tower, self.sites[tower].shape.levels() - 1) },
-                    None if storey == 0 => Passage { label: "LIFT TO THE TOP FLOOR", site: k, to: lift(k, last) },
-                    _ => Passage { label: "LIFT TO THE STREET FLOOR", site: k, to: lift(k, 0) },
-                })
+                let (site, floor) = match s.pair.map(|t| t as usize) {
+                    Some(podium) if s.is_tower() => (podium, 0),
+                    Some(tower) if storey == 0 => (tower, self.sites[tower].shape.levels() - 1),
+                    None if storey == 0 => (k, last),
+                    _ => (k, 0),
+                };
+                Some(Passage { label: "LIFT", site, to: lift(site, floor), lift: true, mark: s.place(s.shape.lift() - Vec2::X * 0.75) })
             }
         }
     }
@@ -615,11 +790,15 @@ impl City {
     pub fn lift_to(&self, site: usize, k: usize) -> Option<Passage> {
         let s = self.sites.get(site).filter(|s| k < s.shape.levels())?;
         let at = if s.shape.has_stairs() { s.shape.lift() } else { Vec2::new(s.shape.door, s.shape.hi.y - 1.0) };
-        Some(Passage { label: "", site, to: s.stand(at, k) })
+        Some(Passage { label: "", site, to: s.stand(at, k), lift: false, mark: s.place(at) })
     }
 
     /// Opens the building where a passage leads, before the player gets there.
     pub fn pass(&mut self, way: &Passage) {
+        // A roof has no inside: `visit` drops the one that is left behind
+        if self.sites[way.site].deck.as_ref().is_some_and(|d| (d.y - way.to.y).abs() < 0.01) {
+            return;
+        }
         if self.inside.site != Some(way.site) {
             self.inside.left = self.inside.site;
             self.open(way.site);
@@ -641,7 +820,7 @@ impl City {
     fn sees(&self, a: Vec3, b: Vec3) -> bool {
         let (a, b) = (a + Vec3::Y * 0.7, b + Vec3::Y * 0.7);
         let d = a.distance(b);
-        d < 0.05 || self.trace_room(a, (b - a) / d, d).is_none()
+        d < 0.05 || self.trace_walls(a, (b - a) / d, d).is_none()
     }
 
     /// The last step of the player that somebody at `from` can walk to.
@@ -777,8 +956,16 @@ impl City {
             let here = s.storey(eye.y - 0.6);
             for f in self.inside.floors.iter().filter(|f| f.level != usize::MAX) {
                 if f.level == here {
-                    f.lamps.iter().for_each(|&l| renderer.push_point_light(l, 9.0, [1.0, 0.90, 0.72], 1.5));
+                    for (i, &l) in f.lamps.iter().enumerate() {
+                        let (color, power) = match f.venue {
+                            None => ([1.0, 0.90, 0.72], 1.5),
+                            Some(Venue::Bar) => ([1.0, 0.62, 0.30], 1.1),
+                            Some(v) => (pulse(v, self.inside.clock, i as f32 * 1.7), 1.9),
+                        };
+                        renderer.push_point_light(l, 9.0, color, power);
+                    }
                     f.models.iter().for_each(|m| m.submit(renderer));
+                    f.doors.iter().filter(|d| !d.front).for_each(|d| hang(renderer, d));
                 }
             }
             // The closest walls first: in TOASTER they save shading what they hide.
@@ -788,7 +975,13 @@ impl City {
                     for p in f.pieces.iter().filter(|p| p.frame || f.level == here) {
                         let d = eye.distance_squared(eye.clamp(p.lo, p.hi));
                         if d >= from && d < to * to {
-                            submit(renderer, p);
+                            if let (Stuff::Neon, Some(v)) = (p.stuff, f.venue) {
+                                let (at, strength) = ((p.lo + p.hi) * 0.5, p.col.iter().fold(0.0, |a: f32, &c| a.max(c)));
+                                let col = pulse(v, self.inside.clock, at.x * 0.83 + at.z * 1.31).map(|c| c * strength);
+                                submit(renderer, &Piece { col, ..*p });
+                            } else {
+                                submit(renderer, p);
+                            }
                         }
                     }
                 }
@@ -798,32 +991,94 @@ impl City {
         for b in self.blocks.iter().filter(|b| b.slot != NO_SLOT && gap(b.ix, b.iz, flat(eye)) < MARKS) {
             for s in self.sites[b.sites.start as usize..b.sites.end as usize].iter().filter(|s| !s.is_tower()) {
                 let at = up(s.door, s.at.y + 1.3);
-                if at.distance_squared(eye) < MARKS * MARKS && self.frustum.contains_sphere(at, 2.0) {
-                    s.mark_door(renderer);
+                if at.distance_squared(eye) < MARKS * MARKS && self.frustum.contains_sphere(at, 3.2) {
+                    let mine = self.inside.site.is_some_and(|k| std::ptr::eq(s, &self.sites[k]));
+                    let front = self.inside.floors.iter().flat_map(|f| &f.doors).find(|d| d.front && mine);
+                    s.mark_door(renderer, front, mine && s.contains(eye), self.inside.clock);
                 }
             }
         }
     }
 }
 
+/// Distance to something at `to`, longer the more somebody has to turn to it. `None` behind them.
+fn facing(to: Vec2, ahead: Vec2) -> Option<f32> {
+    let d = to.length();
+    let turn = if d < 0.3 { 1.0 } else { to.dot(ahead) / d };
+    (turn > -0.2).then_some(d + (1.0 - turn) * 1.2)
+}
+
+impl Passage {
+    /// How much the player has to turn and walk to it, as in `City::door`.
+    pub fn worth(&self, feet: Vec3, ahead: Vec2) -> f32 {
+        facing(self.mark - flat(feet), ahead).unwrap_or(9.0)
+    }
+}
+
+fn leaf(d: &Door) -> Aabb {
+    let (min, max) = d.leaf();
+    Aabb { min, max }
+}
+
+/// Color of a light that follows the music. `phase` makes neighbours differ.
+fn pulse(v: Venue, clock: f32, phase: f32) -> [f32; 3] {
+    let beat = clock * v.tempo();
+    // Strong on the beat, and another color on each one
+    let k = 0.45 + 0.55 * (1.0 - beat.fract()).powi(2);
+    let hue = (phase.sin() * 43.7).fract().abs() + beat.floor() * 0.31;
+    let base = v.color();
+    let wheel = [0.0f32, 0.33, 0.66].map(|o| (0.5 + 0.5 * ((hue + o) * std::f32::consts::TAU).cos()).powi(2));
+    let mix = match v {
+        Venue::Bar => 0.0,
+        Venue::Disco => 0.85,
+        Venue::Club => 0.35,
+    };
+    [0, 1, 2].map(|i| (base[i] * (1.0 - mix) + wheel[i] * mix) * k)
+}
+
+/// Draws a leaf with its panels and handles, as far open as it is.
+fn hang(renderer: &mut Renderer, d: &Door) {
+    let a = d.turn * d.turn * (3.0 - 2.0 * d.turn) * 1.62;
+    let dir = d.along * a.cos() + d.swing * a.sin();
+    let rot = Quat::from_rotation_y(f32::atan2(-dir.y, dir.x));
+    let middle = d.hinge + Vec3::new(dir.x, 0.0, dir.y) * d.width * 0.5 + Vec3::Y * d.tall * 0.5;
+    let mut part = |c: Vec3, size: Vec3, mesh: MeshId, col: [f32; 3]| {
+        let m = Mat4::from_scale_rotation_translation(size, rot, middle + rot * c);
+        renderer.submit(mesh, InstanceRaw::new(m, [col[0], col[1], col[2], 1.0]), middle, d.tall * 0.6);
+    };
+    let (w, h) = (d.width, d.tall);
+    let wood = if d.front { [0.10, 0.17, 0.13] } else { [0.36, 0.24, 0.14] };
+    part(Vec3::ZERO, Vec3::new(w, h - 0.02, 0.040), MeshId::RoomWood, wood);
+    let panel = wood.map(|c| c * 1.35);
+    for (y, tall) in [(-h * 0.24, h * 0.38), (h * 0.21, h * 0.42)] {
+        part(Vec3::new(0.0, y, 0.0), Vec3::new(w * 0.68, tall, 0.056), MeshId::RoomWood, panel);
+    }
+    let steel = [0.62, 0.60, 0.55];
+    part(Vec3::new(w * 0.42, -h * 0.04, 0.0), Vec3::new(0.035, 0.15, 0.075), MeshId::RoomPlain, steel);
+    for s in [-1.0f32, 1.0] {
+        part(Vec3::new(w * 0.42 - 0.05, -h * 0.04, s * 0.065), Vec3::new(0.13, 0.022, 0.022), MeshId::RoomPlain, steel);
+    }
+}
+
 fn submit(renderer: &mut Renderer, p: &Piece) {
     let (c, size) = ((p.lo + p.hi) * 0.5, p.hi - p.lo);
     let mesh = match p.stuff {
-        Stuff::Plain | Stuff::Light => MeshId::RoomPlain,
+        Stuff::Plain | Stuff::Light | Stuff::Neon => MeshId::RoomPlain,
         Stuff::Wood => MeshId::RoomWood,
         Stuff::Stone => MeshId::RoomStone,
         Stuff::Cloth => MeshId::RoomCloth,
         Stuff::Void => return,
     };
     let [r, g, b] = p.col;
-    let glow = if p.stuff == Stuff::Light { 1.8 } else { 1.0 };
+    let glow = if matches!(p.stuff, Stuff::Light | Stuff::Neon) { 1.8 } else { 1.0 };
     let m = Mat4::from_scale_rotation_translation(size, Quat::IDENTITY, c);
     renderer.submit(mesh, InstanceRaw::new(m, [r, g, b, glow]), c, size.length() * 0.5);
 }
 
 impl Site {
-    /// Frame, dark opening and lamp over the door, so the way in can be seen from the street.
-    fn mark_door(&self, renderer: &mut Renderer) {
+    /// Frame, leaf and lamp of the front door, and the sign of what is inside. `door` is the leaf of
+    /// the building that is open; the others are closed.
+    fn mark_door(&self, renderer: &mut Renderer, door: Option<&Door>, within: bool, clock: f32) {
         let (half, head) = DOOR;
         let y = self.at.y + self.shape.level(0);
         let (x, z) = (self.shape.door, self.shape.outer.1.y);
@@ -832,11 +1087,40 @@ impl Site {
             submit(renderer, &Piece { lo: up(lo, y + y0), hi: up(hi, y + y1), col, stuff, solid: false, frame: true });
         };
         let green = [0.05, 0.16, 0.11];
-        part(-half, half, 0.0, head, 0.05, Stuff::Plain, [0.012, 0.012, 0.014]);
+        if !within {
+            part(-half, half, 0.0, head, 0.012, Stuff::Plain, [0.012, 0.012, 0.014]);
+        }
         part(-half - 0.12, -half, 0.0, head + 0.12, 0.14, Stuff::Wood, green);
         part(half, half + 0.12, 0.0, head + 0.12, 0.14, Stuff::Wood, green);
         part(-half, half, head, head + 0.12, 0.14, Stuff::Wood, green);
-        part(-0.35, 0.35, head + 0.18, head + 0.30, 0.20, Stuff::Light, [1.0, 0.72, 0.36]);
+        let lamp = self.shape.venue.map_or([1.0, 0.72, 0.36], Venue::color);
+        part(-0.35, 0.35, head + 0.18, head + 0.30, 0.20, Stuff::Light, lamp);
+        if let Some(v) = self.shape.venue {
+            // Letters of light on a dark box that sticks out past the pillars
+            let name = v.name();
+            let px = 0.058;
+            let (wide, low) = ((name.len() as f32 * 6.0 - 1.0) * px, head + 0.46);
+            part(-wide * 0.5 - 0.14, wide * 0.5 + 0.14, low - 0.12, low + 7.0 * px + 0.12, 0.62, Stuff::Plain, [0.014, 0.012, 0.018]);
+            let flicker = 0.85 + 0.15 * (clock * 9.0 + self.door.x).sin() * (clock * 2.3).sin();
+            let col = v.color().map(|c| c * flicker);
+            for (k, c) in name.bytes().enumerate() {
+                for (row, bits) in glyph(c).into_iter().enumerate() {
+                    let mut i = 0;
+                    while i < 5 {
+                        let run = (i..5).take_while(|b| bits & (0x10 >> b) != 0).count();
+                        if run > 0 {
+                            let (a, b) = (k * 6 + i, low + (6 - row) as f32 * px);
+                            let x0 = -wide * 0.5 + a as f32 * px;
+                            part(x0, x0 + run as f32 * px, b, b + px, 0.65, Stuff::Light, col);
+                        }
+                        i += run.max(1);
+                    }
+                }
+            }
+        }
+        // Outside the facade, which hides whatever is behind it
+        let still = Door { hinge: up(self.place(Vec2::new(x - half, z + 0.045)), y), along: self.turned(Vec2::X), swing: self.turned(Vec2::Y), width: half * 2.0, tall: head, front: true, open: false, turn: 0.0 };
+        hang(renderer, &door.map_or(still, |d| Door { turn: d.turn, ..still }));
     }
 }
 

@@ -18,7 +18,7 @@ mod furniture;
 mod arms;
 pub mod checkpoint;
 pub mod downtown;
-mod lettering;
+pub mod lettering;
 mod loot;
 pub mod machines;
 pub mod hive_world;

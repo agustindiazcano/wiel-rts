@@ -38,6 +38,7 @@ pub mod harm;
 pub mod haul;
 pub mod hazards;
 mod highrise;
+pub mod nightlife;
 pub mod hud;
 pub mod ids;
 pub mod infection;
@@ -305,6 +306,8 @@ pub struct Game {
     player_order_y: f32,
     /// The player is on the way through a building: where it comes out and the seconds left.
     player_climb: Option<(Vec3, f32)>,
+    elevator: Option<highrise::Elevator>,
+    company: nightlife::Company,
     /// Last floor shown in the command view of TOWN. `None`: whole buildings.
     storey: Option<u8>,
     /// Places of an order inside a building.
@@ -462,6 +465,8 @@ impl Game {
             player_order: None,
             player_order_y: 0.0,
             player_climb: None,
+            elevator: None,
+            company: nightlife::Company::default(),
             storey: None,
             posts: Vec::with_capacity(64),
             ram: 0.0,
@@ -1107,7 +1112,7 @@ impl Game {
 
     /// True when actively playing in First-Person mode with no overlay menu open.
     pub fn wants_cursor_lock(&self) -> bool {
-        self.camera.is_fps() && !self.menu.open && !self.shop.open && !self.bag.open
+        self.camera.is_fps() && !self.menu.open && !self.shop.open && !self.bag.open && !self.choosing_floor()
     }
 
     fn kill_reward(kind: ZombieKind) -> (u32, u32) {
@@ -1162,6 +1167,8 @@ impl Game {
                 self.close_bag();
             } else if self.shop.open {
                 self.shop.open = false;
+            } else if self.choosing_floor() && !self.menu.open {
+                self.elevator = None;
             } else if !self.menu.open && self.editor.active && self.editor.step_back(&mut self.world) {
                 // It left a text, a list, a tool or the selection
             } else {
@@ -1256,6 +1263,11 @@ impl Game {
         }
         if self.npc_dialog_open() {
             self.update_npc_dialog();
+            self.input.end_frame();
+            return;
+        }
+        if self.choosing_floor() && !self.shop.open {
+            self.choose_floor();
             self.input.end_frame();
             return;
         }
@@ -2138,6 +2150,7 @@ impl Game {
         self.render_outpost(renderer);
         self.traffic.render(renderer, self.camera.eye_position());
         self.crowd.render(renderer);
+        self.company.render(renderer);
         if !self.assault.active {
             self.jets.render(renderer);
         }
