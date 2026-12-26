@@ -81,7 +81,7 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 ## Camera
 | Action | Control |
 |---|---|
-| First or third person | `C` |
+| First or third person. In HOLLOW STATION, and in every closed place with `Esc` → `VIEW INDOORS: OVER THE SHOULDER`, the third person is over the shoulder: mouse and right click work as in first person | `C` |
 | Look in first person, up to the sky | Mouse |
 | Turn and look up in third person | Right click + drag |
 | Turn in third person | `Q` / `E` |
@@ -233,6 +233,14 @@ On OMAHA BEACH, right click the sand just behind the stopped Sherman to use its 
 With soldiers selected, the marks on the ground next to the cursor are the places behind cover that they would take there: green to shoot over it, blue behind a wall. They crouch, stand up and lie down by themselves in combat; a posture that you give them is kept until you stand them up.
 
 With one right click, crouched or prone soldiers advance in that stance. They stand up by themselves if they are called back (`F3`), if they board a vehicle or if they go to heal somebody.
+
+## HOLLOW STATION
+| Action | Key |
+|---|---|
+| Open or close a door (green lamp: open, amber: shut, red: locked) | `E` |
+| Work a panel or take the core | Hold `E` |
+
+Start the generator, lift the quarantine from the control room, take the core from the dig and reach the lift before the station burns. Each marine who gets to the lift with you is worth 250 gold.
 
 ## Buildings (TOWN)
 | Action | Control |

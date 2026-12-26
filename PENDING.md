@@ -2,6 +2,13 @@
 
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 
+## HOLLOW STATION and view over the shoulder (2026-12-26)
+- [ ] Play the whole mission by hand: difficulty of each stage, the 110 s of the escape, whether the squad keeps up through the doors, and sounds.
+- [ ] The author decides whether `VIEW INDOORS` should start as OVER THE SHOULDER on every map. Now only HOLLOW STATION uses it by default.
+- [ ] Big creatures at close range cover the view over the shoulder (hives). See whether they should fade.
+- [ ] Measure it in release with `sandbox/bench_hollow.txt`.
+- [ ] `the_player_drags_and_carries_a_wounded_and_never_throws_them` fails every time since before this branch (also on `471decf`): the player drags less than 3 m in 2 s.
+
 ## Squad, aircraft and foliage follow-up (2026-12-25)
 - [ ] Check the draft PR's full GitHub Actions run before merging. Rebuild the executable after the last animation and aircraft changes.
 - [ ] Test walk, sprint, low steps, corner peeks and recoil with real input, especially strafing backwards and transitions to prone. Check foot sliding and aiming through sights.
