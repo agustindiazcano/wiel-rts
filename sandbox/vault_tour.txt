@@ -1,0 +1,110 @@
+# THE VAULT: each shot of its scenes, the exosuit, the places of the mission and the queen.
+# wiel_rts.exe --headless --size 1280x720 --maps sandbox/out/empty --script sandbox/vault_tour.txt --exit-after-script
+fixeddt 0.0166
+gfx photoreal
+map vault
+vault scene 3
+wait 0.4
+screenshot sandbox/out/vault_drop1.png
+vault scene 8
+wait 0.4
+screenshot sandbox/out/vault_drop2.png
+vault scene 14
+wait 0.4
+screenshot sandbox/out/vault_drop3.png
+vault scene 18
+wait 0.3
+screenshot sandbox/out/vault_drop4.png
+vault scene 20.6
+wait 0.3
+screenshot sandbox/out/vault_drop5.png
+wait 1.2
+screenshot sandbox/out/vault_drop6.png
+skip
+wait 0.5
+god on
+screenshot sandbox/out/vault_start.png
+tp 0 58
+look 3.14 0
+wait 3
+screenshot sandbox/out/vault_tube.png
+fire on
+wait 1.2
+screenshot sandbox/out/vault_cannon.png
+fire off
+mouse 0.5 0.5 right
+wait 0.6
+screenshot sandbox/out/vault_flame.png
+mouse 0.5 0.5
+tp 0 20
+look 2.6 0.05
+wait 0.3
+screenshot sandbox/out/vault_crossing.png
+vault stage 1
+look 1.2 0
+wait 3
+screenshot sandbox/out/vault_lift.png
+vault stage 2
+quiet
+tp 34 18
+look 2.7 0.1
+wait 0.4
+screenshot sandbox/out/vault_steam.png
+tp 45 19
+look 1.5 0.05
+wait 0.4
+screenshot sandbox/out/vault_growth.png
+tp 56 11
+look 1.57 0.05
+wait 0.4
+screenshot sandbox/out/vault_cistern.png
+vault stage 3
+quiet
+tp 40 2
+look 3.14 0.05
+wait 1.6
+screenshot sandbox/out/vault_gate.png
+tp 40 -42
+look 3.14 -0.1
+wait 0.3
+screenshot sandbox/out/vault_span.png
+vault stage 5
+wait 3.2
+quiet
+screenshot sandbox/out/vault_grotto.png
+look 0.9 -0.1
+tp -58 42
+wait 0.3
+screenshot sandbox/out/vault_wreck.png
+tp -59.5 14.5
+look 3.5 -0.25
+wait 0.3
+screenshot sandbox/out/vault_cache.png
+vault stage 7
+wait 1.5
+screenshot sandbox/out/vault_queen.png
+vault stage 8
+quiet
+tp -59 -40
+look 3.14 -0.08
+wait 1
+screenshot sandbox/out/vault_bridge.png
+tp -56 -83
+look 3.3 0.05
+wait 0.6
+screenshot sandbox/out/vault_landing.png
+vault stage 9
+vault scene 1
+wait 0.2
+screenshot sandbox/out/vault_leave1.png
+vault scene 8
+wait 0.4
+screenshot sandbox/out/vault_leave2.png
+vault scene 18
+wait 0.4
+screenshot sandbox/out/vault_leave3.png
+vault scene 32
+wait 0.4
+screenshot sandbox/out/vault_leave4.png
+stats
+quit

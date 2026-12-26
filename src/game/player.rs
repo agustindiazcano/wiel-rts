@@ -92,6 +92,9 @@ pub struct Player {
     pub outfit: Outfit,
     /// The first person looks from behind the shoulder, with the body in sight.
     pub behind: bool,
+    /// Hull of the exosuit that takes the blows, and the meters that it adds to the eyes.
+    pub hull: f32,
+    pub tall: f32,
     /// Trade of the soldier under control; `None` for the officer the game starts with.
     pub role: Option<Role>,
     /// Shows the third-person model unarmed in T-pose (sandbox model inspection).
@@ -249,6 +252,8 @@ impl Player {
             inventory,
             outfit: Outfit::Officer,
             behind: false,
+            hull: 0.0,
+            tall: 0.0,
             role: None,
             bind_pose: false,
             inspect_weapon: false,
@@ -335,6 +340,7 @@ impl Player {
         self.velocity = Vec2::ZERO;
         self.yaw = 0.0;
         self.load = 0.0;
+        (self.hull, self.tall) = (0.0, 0.0);
         (self.harm, self.torn) = (Harm::default(), false);
         self.hp = 100.0;
         self.max_hp = 100.0;
@@ -443,6 +449,12 @@ impl Player {
             self.outfit = Outfit::Gi;
             self.inventory = Inventory::with(WeaponKind::Garand);
             self.equip_weapon(WeaponKind::Garand);
+        } else if map == MapId::Vault {
+            // Under the exosuit, only a sidearm.
+            self.outfit = Outfit::Marine;
+            self.inventory = Inventory::with(WeaponKind::Pistol);
+            self.inventory.stock(WeaponKind::Pistol, 3);
+            self.equip_weapon(WeaponKind::Pistol);
         } else if map == MapId::Hollow {
             self.outfit = Outfit::Marine;
             self.inventory = Inventory::with(WeaponKind::AssaultRifle);
@@ -470,7 +482,7 @@ impl Player {
             return self.world_pos() + Vec3::Y * 0.80;
         }
         let side = self.lean_out();
-        self.world_pos() + Vec3::new(side.x, 1.52 - 0.40 * self.crouch - 1.08 * self.prone - 0.07 * self.tilt.abs(), side.y)
+        self.world_pos() + Vec3::new(side.x, 1.52 + self.tall - 0.40 * self.crouch - 1.08 * self.prone - 0.07 * self.tilt.abs(), side.y)
     }
 
     /// How far to a side the head is, leaning.
@@ -655,6 +667,11 @@ impl Player {
         if !self.alive {
             return false;
         }
+        if self.hull > 0.0 {
+            // Whoever loses the suit does not lose anything else with it.
+            self.hull = (self.hull - amount).max(0.0);
+            return false;
+        }
         // Brief damage reduction while mid-dash, then equipped armor absorbs its share.
         let scaled = if self.dash_timer > 0.0 {
             amount * 0.25
@@ -673,7 +690,9 @@ impl Player {
 
     /// A wound in the legs: it hurts, but it does not kill.
     pub fn hurt_legs(&mut self, amount: f32) {
-        if self.alive {
+        if self.hull > 0.0 {
+            self.take_damage(amount);
+        } else if self.alive {
             self.hp = self.harm.hit_legs(self.hp, self.max_hp, amount);
             self.hit_flash = 1.0;
         }

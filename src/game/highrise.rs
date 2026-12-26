@@ -338,6 +338,9 @@ impl Game {
 
     /// Nothing moves or fires while the player is on the way through a building.
     pub(super) fn held(&self) -> Option<Drive> {
+        if self.suit.on && self.player.alive {
+            return Some(self.suit.drive());
+        }
         (self.player_climb.is_some() || self.elevator.is_some()).then(Drive::default)
     }
 

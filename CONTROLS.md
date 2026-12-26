@@ -268,6 +268,24 @@ Nobody sees through the walls here: creatures only know what they see and hear, 
 
 Start the generator, lift the quarantine from the control room, take the core from the dig and reach the lift before the station burns. Each marine who gets to the lift with you is worth 250 gold.
 
+## THE VAULT
+| Action (in the breacher exosuit) | Key |
+|---|---|
+| Walk | `W` `A` `S` `D` |
+| Cannon | Left mouse button |
+| Flamethrower | Right mouse button |
+| Rocket | `G`, `F` or middle mouse button |
+| Weld the hull, while there is gas | Hold `R` |
+| Work a panel | Hold `E` |
+| Get out, and back in when you are next to it | `X` |
+| Shop | `B` / `Tab` |
+
+Whatever else you press does nothing until you are out of it. A suit that you leave stays where it is, with its hull and its ammunition; take it to the lift, or it is left behind. The hull takes every blow; without hull the suit breaks and you go on with a rifle.
+
+Take the lift down, burn or shoot what grows over the three valves so that the steam opens the gate, and go through. You do not keep the suit for the whole mission: on foot the usual controls are back.
+
+Four marines come with you for the whole mission, and you start with 600 gold to spend in the shop. Find the smart gun, kill the queen and cross the bridge between two jets of steam to reach the dropship within 80 s. If you die on foot you start again from the cave. Leaving is worth 3000 gold, and 250 more for each marine on their feet.
+
 ## Buildings (TOWN)
 | Action | Control |
 |---|---|

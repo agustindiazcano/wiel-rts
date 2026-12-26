@@ -2,6 +2,17 @@
 
 > **Last updated**: 2026-12-26
 
+## THE VAULT (2026-12-26, branch `feat/vault-mission`)
+- New mission, `MapId::Vault` (24; `Custom` moved to 25), 51 hours after HOLLOW STATION: drop from a dropship in an exosuit, lift, three growths over the steam valves, a floor that gives way, a cave on foot with a pistol, the hall of hands with a queen, an 80 s escape over a bridge with steam jets, and an ending in orbit. The author asked for something like the last marine mission of an old game; names, places and models are our own.
+- After the author tried it: `X` gets in and out of the suit (`Exosuit::parked`), four marines come along (`Game::bring_squad` takes them into the lift and through the fall), and the shop opens inside the suit, with 600 gold from the start.
+- `exosuit.rs` hides the input from the rest of the game (`Exosuit::hide_input`), so no other system needs to know about it. `Player::hull` and `Player::tall` are 0 without it.
+- Before, a creature could pounce on the suit and pin it. `Prey::heavy` stops that.
+- The flamethrower of the player and of the suit share `Game::flame`.
+- Queens could hardly be killed at close range, on every map: their legs cover the rest, and leg damage never kills. They no longer crawl (`ZombieKind::crawls`). A shot from inside a body now hits it (`ballistics.rs`), and the biggest creatures bite from where they are instead of standing on their prey.
+- The HUD font has neither commas nor question marks: captions go without them.
+- Tests do the whole mission (17 s for the escape with nobody in the way), kill the queen with the smart gun, and check that nobody sees or shoots through a shut gate.
+- Measured on the author's PC, 1920x1009, PHOTOREAL, profile `iter`, headless, one run of 5 s each: tube 76 FPS, steam hall 79, queen 83, escape 74; HOLLOW STATION gave 71 in the same run. Seen in headless captures; not played by hand.
+
 ## Police station, hospital and mall of BIG CITY (2026-12-26, branch `feat/big-city-world`)
 - Three buildings of their own, close to where the squad starts: `bigcity::civic` gives their blocks and `models/civic.rs` their facades. The numbers of the sites used by older scripts did not change.
 - `models/rooms/civic.rs` draws each floor by hand. Police: lobby, reports, evidence, interviews and four cells; detectives, briefing and captain; gym, lockers, armory and dispatch. Hospital: reception, emergency, X-ray, pharmacy and cafeteria; wards; surgery and intensive care; maternity, laboratory, records and chapel. Mall: seven shops, a supermarket, arcade, cinema, salon and food court around a hole with two flights of moving stairs.

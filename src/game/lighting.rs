@@ -24,7 +24,7 @@ pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: O
     }
     SceneLook {
         lighting,
-        sky: Sky { time_of_day, alien: matches!(map, MapId::AlienHive | MapId::Terraformation | MapId::HiveWorld | MapId::Chimera), scorched: storm, space },
+        sky: Sky { time_of_day, alien: matches!(map, MapId::AlienHive | MapId::Terraformation | MapId::HiveWorld | MapId::Chimera | MapId::Vault), scorched: storm, space },
         clear_water: matches!(map, MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::WaterLab),
         waves: 0.0,
         sea,
@@ -156,6 +156,17 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
             },
         },
         // Under the ground there is no hour: almost nothing but the lamps.
+        MapId::Vault => Lighting {
+            sun_dir: Vec3::new(0.25, 0.94, 0.22).normalize(),
+            sun_color: [0.0; 3],
+            ambient: 0.34,
+            sky_color: [0.085, 0.120, 0.130],
+            ground_color: [0.055, 0.068, 0.066],
+            fog_color: [0.008, 0.015, 0.016],
+            fog_start: 12.0,
+            fog_end: 78.0,
+            flashlight: 1.0,
+        },
         MapId::Hollow => Lighting {
             sun_dir: Vec3::new(0.25, 0.94, 0.22).normalize(),
             sun_color: [0.0; 3],
@@ -593,6 +604,22 @@ fn storm_preset() -> Lighting {
 }
 
 /// Vacuum: hard sun, no haze.
+/// Storm belt of LV-2, over THE VAULT. `flash`: lightning, or something worse.
+pub fn storm_belt(flash: f32) -> Lighting {
+    let calm = Lighting {
+        sun_dir: Vec3::new(0.42, 0.62, 0.66).normalize(),
+        sun_color: [0.46, 0.66, 0.50],
+        ambient: 0.62,
+        sky_color: [0.26, 0.40, 0.33],
+        ground_color: [0.10, 0.15, 0.12],
+        fog_color: [0.085, 0.150, 0.115],
+        fog_start: 26.0,
+        fog_end: 420.0,
+        flashlight: 0.0,
+    };
+    calm.blend(calm, 0.0, flash)
+}
+
 fn space_preset() -> Lighting {
     Lighting {
         sun_dir: Vec3::new(0.52, 0.46, 0.72).normalize(),

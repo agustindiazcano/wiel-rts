@@ -423,6 +423,8 @@ impl Barriers {
             let center = Vec3::new(o.pos.x, base_y, o.pos.z);
 
             match o.kind {
+                // The gates of THE VAULT are bigger: `render_vault` draws them.
+                OpeningKind::SciFiDoor if o.half_w > 1.5 => {}
                 OpeningKind::SciFiDoor => {
                     let at = Mat4::from_rotation_translation(rot, center);
                     let mid = center + Vec3::Y * 1.3;
