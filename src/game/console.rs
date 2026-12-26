@@ -759,9 +759,9 @@ impl DebugConsole {
                 Some(k) if game.send_to_roof(k as usize) => {}
                 _ => println!("[console] usage: roof SITE   (BIG CITY, a building with a flat roof: see sites)"),
             },
-            "enter" => match num(1) {
-                Some(k) if game.enter_site(k as usize, num(2).unwrap_or(0.0) as usize) => {}
-                _ => println!("[console] usage: enter SITE [FLOOR]   (BIG CITY: see sites)"),
+            "enter" => match num(1).map(|k| k as usize).or_else(|| game.named_site(parts.get(1)?)) {
+                Some(k) if game.enter_site(k, num(2).unwrap_or(0.0) as usize) => {}
+                _ => println!("[console] usage: enter SITE|police|hospital|mall [FLOOR]   (BIG CITY: see sites)"),
             },
             "storey" => game.show_storey(num(1).map(|k| k as u8)),
             "garrison" => {

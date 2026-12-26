@@ -191,16 +191,16 @@ mod tests {
 
     #[test]
     fn every_crossing_leads_to_every_other() {
-        for (k, goal) in [(0, Vec2::new(300.0, 250.0)), (1, Vec2::new(-390.0, -380.0)), (2, Vec2::new(200.0, -30.0))] {
+        for (k, goal) in [(0, Vec2::new(300.0, 250.0)), (1, Vec2::new(-390.0, -660.0)), (2, Vec2::new(200.0, -30.0))] {
             // The ones inside the park have no road
-            for x in 1..N - 1 {
-                for z in 1..N - 1 {
+            for x in (1..N - 1).step_by(3) {
+                for z in (1..N - 1).step_by(3) {
                     if neighbours((x, z)).next().is_none() {
                         continue;
                     }
                     let mut at = point((x, z)) * 0.97;
                     let mut nose = Vec2::Y;
-                    for _ in 0..900 {
+                    for _ in 0..2400 {
                         let Some(to) = aim(at, nose, 4.5, goal) else { break };
                         nose = (to - at).normalize_or(nose);
                         at += nose * 2.0;

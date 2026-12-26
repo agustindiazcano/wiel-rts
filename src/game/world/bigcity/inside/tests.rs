@@ -90,6 +90,72 @@ fn an_order_to_a_roof_is_found_under_the_cursor() {
     }
 }
 
+fn open_doors(city: &mut City) {
+    city.inside.floors.iter_mut().flat_map(|f| &mut f.doors).for_each(|d| d.open = true);
+}
+
+#[test]
+fn a_closed_door_stops_people_and_bullets_and_stays_as_it_was_left() {
+    let mut world = world();
+    let k = samples(world.city.as_ref().unwrap()).into_iter().find(|&k| world.city.as_ref().unwrap().sites[k].mesh == MeshId::Tenement).unwrap();
+    let (door, out, entrance) = {
+        let s = &world.city.as_ref().unwrap().sites[k];
+        (s.door, s.out, s.entrance)
+    };
+    let front = street(door + out * 1.2);
+    let within = door - out * 1.6;
+    world.city.as_mut().unwrap().visit(street(entrance));
+    assert!(flat(stroll(&world, front, within, 200)).distance(within) > 1.0, "through a closed door");
+    let city = world.city.as_mut().unwrap();
+    let eye = front + Vec3::Y * 1.3;
+    let into = up(-out, 0.0);
+    assert!(city.trace_room(eye, into, 3.0).is_some());
+    assert!(city.use_door(front, out).is_none(), "it is behind");
+    assert!(city.use_door(front, -out).is_some());
+    assert_eq!(city.door(front, -out).map(|d| d.1), Some(true));
+    assert!(city.trace_room(eye, into, 2.5).is_none());
+    assert!(flat(stroll(&world, front, within, 200)).distance(within) < 0.3);
+    // Two floors up and back: the floor is made again, and the door is still open
+    let city = world.city.as_mut().unwrap();
+    let (high, low) = (city.lift_to(k, 3).unwrap().to, city.lift_to(k, 0).unwrap().to);
+    city.visit(high);
+    assert!(city.door(front, -out).is_none());
+    city.visit(low);
+    assert_eq!(city.door(front, -out).map(|d| d.1), Some(true));
+    // Rooms have doors of their own, all of them closed at first
+    city.visit(high);
+    let rooms = city.inside.floors.iter().flat_map(|f| &f.doors).filter(|d| !d.front);
+    assert!(rooms.clone().count() > 6 && rooms.clone().all(|d| !d.open));
+}
+
+#[test]
+fn a_lift_stops_at_every_floor_and_at_the_roof() {
+    let mut world = world();
+    let city = world.city.as_mut().unwrap();
+    for k in samples(city) {
+        if !city.sites[k].shape.has_lift() {
+            continue;
+        }
+        let n = city.stop_count(k);
+        let mut last = f32::MIN;
+        for i in 0..n {
+            let (stop, way) = city.stop(k, i).unwrap();
+            assert!(way.to.y > last, "{:?}: stop {i} is under the one before", city.sites[k].mesh);
+            last = way.to.y;
+            assert_eq!(city.stop_at(k, way.to), i);
+            city.visit(way.to);
+            city.pass(&way);
+            let place = city.place_of(way.to);
+            match stop {
+                Stop::Floor(_) => assert_eq!(place, Place::Room),
+                _ => assert!(matches!(place, Place::Deck(_))),
+            }
+            city.shut();
+        }
+        assert!(city.stop(k, n).is_none());
+    }
+}
+
 /// Walks straight to `goal` as the player does. Returns where it ends.
 fn stroll(world: &World, mut p: Vec3, goal: Vec2, most: usize) -> Vec3 {
     for _ in 0..most {
@@ -142,6 +208,7 @@ fn the_player_walks_in_and_climbs_the_stairs_to_the_roof() {
         let e = street(s.entrance);
         let at = |w: &World, q: Vec2| w.city.as_ref().unwrap().sites[k].place(q);
         world.city.as_mut().unwrap().visit(e);
+        open_doors(world.city.as_mut().unwrap());
         let hall = Vec2::new(shape.door, shape.hi.y - 0.8);
         let p = stroll(&world, e, at(&world, hall), 400);
         assert!(flat(p).distance(at(&world, hall)) < 0.3, "{mesh:?}: could not go in, at {p}");
@@ -220,4 +287,53 @@ fn walls_and_floors_stop_bullets_and_windows_do_not() {
     assert!(city.trace(at - Vec3::Y * 1.2, out, 6.0).is_some(), "no wall under the window");
     // From the street the facade stops everything.
     assert!(city.trace(at + out * 5.0, -out, 6.0).is_some());
+}
+
+fn find(world: &World, mesh: MeshId) -> usize {
+    world.city.as_ref().unwrap().sites.iter().position(|s| s.mesh == mesh).unwrap_or_else(|| panic!("no {mesh:?}"))
+}
+
+#[test]
+fn the_moving_stairs_of_the_mall_go_up_and_down() {
+    let mut world = world();
+    let k = find(&world, MeshId::CityMall);
+    let stop = world.city.as_ref().unwrap().lift_to(k, 0).unwrap();
+    world.city.as_mut().unwrap().pass(&stop);
+    let city = world.city.as_ref().unwrap();
+    let (low, high) = (city.sites[k].stand(Vec2::ZERO, 0).y, city.sites[k].stand(Vec2::ZERO, 1).y);
+    for x in [0.95f32, 2.55] {
+        let (a, b) = (city.sites[k].stand(Vec2::new(x, -13.2), 0), city.sites[k].stand(Vec2::new(x, -24.6), 1));
+        let p = stroll(&world, a, flat(b), 400);
+        assert!(p.distance(b) < 0.3, "going up at {x} ended at {p}, not at {b}");
+        let p = stroll(&world, b, flat(a), 400);
+        assert!(p.distance(a) < 0.3, "going down at {x} ended at {p}, not at {a}");
+    }
+    // Over the hole there is no floor, and nobody bumps the head on it either
+    let hole = city.sites[k].place(Vec2::new(-1.0, -20.0));
+    assert_eq!(city.floor(hole, high), Some(low));
+    assert!(city.ceiling(hole, low).unwrap() > high);
+    // The rail holds whoever walks into it
+    let edge = city.sites[k].stand(Vec2::new(-6.0, -20.0), 1);
+    let p = stroll(&world, edge, hole, 100);
+    assert!((p.y - high).abs() < 0.01 && flat(p).distance(hole) > 3.0, "through the rail: {p}");
+    // A shot goes from one floor to the other
+    assert!(city.trace_walls(up(hole, high + 1.4), Vec3::NEG_Y, 12.0).is_some_and(|t| t > 5.0));
+}
+
+#[test]
+fn public_buildings_look_to_the_same_street_and_every_floor_has_people() {
+    let mut world = world();
+    for (mesh, levels) in [(MeshId::CityPolice, 3), (MeshId::CityHospital, 4), (MeshId::CityMall, 2)] {
+        let k = find(&world, mesh);
+        let city = world.city.as_mut().unwrap();
+        assert_eq!((city.sites[k].levels(), city.sites[k].out), (levels, Vec2::NEG_Y));
+        assert!(city.sites[k].door.distance(START) < 160.0, "{mesh:?} is far");
+        for floor in 0..levels {
+            let way = city.lift_to(k, floor).unwrap();
+            city.pass(&way);
+            let (_, people, venue) = city.company(way.to.y).unwrap();
+            assert!(people.count() >= 8 && venue.is_none());
+        }
+        city.shut();
+    }
 }

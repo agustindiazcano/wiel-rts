@@ -727,7 +727,7 @@ impl Game {
             }
         }
         if v.shows(LIFT) {
-            self.render_lift(r);
+            self.render_shaft(r);
         }
         for (k, (p, out)) in PLUGS.into_iter().enumerate() {
             let n = Vec3::new(out.x, 0.0, out.y);
@@ -767,7 +767,7 @@ impl Game {
     }
 
     /// Lamps of the shaft, that go up past the cage while it goes down.
-    fn render_lift(&self, r: &mut Renderer) {
+    fn render_shaft(&self, r: &mut Renderer) {
         let v = &self.vault;
         let c = ROOMS[LIFT].middle();
         let moving = v.stage == Stage::Ride;

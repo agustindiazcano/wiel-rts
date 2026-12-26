@@ -1,0 +1,61 @@
+# BIG CITY: bars, discos, doors that open and the panel of a lift.
+# Run it with --maps and an empty folder. `sites 900` lists every place with its name.
+fixeddt 0.0166
+god on
+hud off
+map bigcity
+traffic off
+crowd 40
+tod day
+skip
+wait 0.5
+tp 3.9 24
+cam pose 8 2.6 29 3.9 2.0 20.5
+frames 4
+screenshot sandbox/out/night_01_door_closed.png
+tod night
+frames 4
+screenshot sandbox/out/night_02_sign.png
+enter 425 0
+cam pose 3.9 2.3 19.3 9 1.0 8
+frames 20
+screenshot sandbox/out/night_03_club.png
+frames 13
+gfx photoreal
+frames 4
+screenshot sandbox/out/night_04_club_photoreal.png
+gfx toaster
+enter 463 0
+cam pose -45.0 2.3 74.5 -55 1.0 71
+frames 20
+screenshot sandbox/out/night_05_disco.png
+tod day
+enter 512 0
+cam pose 57 2.2 146.9 62 1.0 137
+frames 20
+screenshot sandbox/out/night_06_bar.png
+hud on
+cam fps
+frames 4
+key enter on
+frames 2
+key enter off
+frames 2
+screenshot sandbox/out/night_07_lift.png
+key r on
+frames 2
+key r off
+key enter on
+frames 2
+key enter off
+wait 1.2
+screenshot sandbox/out/night_08_ride.png
+wait 3
+screenshot sandbox/out/night_09_roof.png
+hud off
+cam tactical
+enter 513 2
+cam pose 79 9.9 146 72 8.4 138
+frames 5
+screenshot sandbox/out/night_10_flat_doors.png
+quit

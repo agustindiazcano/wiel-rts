@@ -42,12 +42,13 @@ struct Corner {
 }
 
 impl Corner {
-    /// Where it is for somebody who walks `off` meters away from the curb. None beside the park paths and the quay.
+    /// Where it is for somebody who walks `off` meters away from the curb. None where one of them is missing: park paths, quay, highway and open country.
     fn at(self, off: f32) -> Option<Vec2> {
         let (ix, iz) = self.block;
         let s = sides(ix, iz);
-        let (a, b) = (s[self.far.0 as usize].road(), s[2 + self.far.1 as usize].road());
-        if a == 0.0 || b == 0.0 {
+        let (a, b) = (s[self.far.0 as usize], s[2 + self.far.1 as usize]);
+        let (walks, a, b) = (a.is_street() && b.is_street(), a.road(), b.road());
+        if !walks {
             return None;
         }
         let low = point((ix as usize, iz as usize));
@@ -125,11 +126,13 @@ pub struct Crowd {
     /// People wanted; the sandbox changes it.
     pub wanted: usize,
     fresh: bool,
+    /// Last scare, and how far it is heard: for whoever is in a building.
+    pub noise: Option<(Vec2, f32)>,
 }
 
 impl Default for Crowd {
     fn default() -> Self {
-        Self { list: Vec::with_capacity(PEOPLE * 2 + 8), rng: StdRng::seed_from_u64(0xC20D), on: false, wanted: PEOPLE, fresh: true }
+        Self { list: Vec::with_capacity(PEOPLE * 2 + 8), rng: StdRng::seed_from_u64(0xC20D), on: false, wanted: PEOPLE, fresh: true, noise: None }
     }
 }
 
@@ -183,6 +186,7 @@ impl Crowd {
 
     /// Everybody within `reach` of `at` runs away from it.
     pub fn alarm(&mut self, at: Vec2, reach: f32) {
+        self.noise = Some((at, reach));
         for c in &mut self.list {
             if c.alive() && c.pos.distance_squared(at) < reach * reach {
                 if c.scared <= 0.0 && !c.waits && c.light.is_none() && (c.target() - c.pos).dot(at - c.pos) > 0.0 {
