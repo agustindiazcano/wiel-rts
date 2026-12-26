@@ -65,6 +65,11 @@ impl Company {
         self.guests.len()
     }
 
+    #[cfg(test)]
+    pub fn dancing(&self) -> usize {
+        self.guests.iter().filter(|g| matches!(g.spot.act, Act::Dance | Act::Mix)).count()
+    }
+
     /// How scared the most scared one is.
     #[cfg(test)]
     pub fn fear(&self) -> f32 {

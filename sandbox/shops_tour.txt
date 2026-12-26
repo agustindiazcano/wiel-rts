@@ -1,0 +1,43 @@
+# BIG CITY: a shop of each kind. Run it with --maps and an empty folder.
+fixeddt 0.0166
+god on
+hud off
+map bigcity
+traffic off
+tod day
+skip
+wait 0.5
+cam tactical
+enter 510
+cam pose 55.8 2.4 111.6 48 0.8 122
+frames 4
+screenshot sandbox/out/shops_01_barber.png
+enter 469
+cam pose 64 2.6 80 80 0.9 66
+frames 4
+screenshot sandbox/out/shops_02_electronics.png
+enter 511
+cam pose 80 2.6 111.9 66 0.9 126
+frames 4
+screenshot sandbox/out/shops_03_clothes.png
+enter 467
+cam pose 80 2.6 45 66 0.9 60
+frames 4
+screenshot sandbox/out/shops_04_diner.png
+enter 470
+cam pose 109 2.6 50 122 0.9 58
+frames 4
+screenshot sandbox/out/shops_05_books.png
+enter 424
+cam pose -16.4 2.5 19.3 -9 0.8 9
+frames 4
+screenshot sandbox/out/shops_06_laundry.png
+enter 571
+cam pose 144.6 2.5 172.7 137 0.8 183
+frames 4
+screenshot sandbox/out/shops_07_pharmacy.png
+enter 468
+cam pose 58.9 2.4 80.3 52 1 70
+frames 4
+screenshot sandbox/out/shops_08_grocery.png
+quit

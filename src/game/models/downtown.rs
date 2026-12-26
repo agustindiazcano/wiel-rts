@@ -647,8 +647,10 @@ pub fn masonry() -> MeshData {
             shop(&mut b, [x - cw * 0.5 + 0.5, x + cw * 0.5 - 0.5], g - 0.2, name, srgb(0.44, 0.45, 0.45), None, c as i32 + s as i32);
         }
         b.mat(MAT_PAINT);
-        slab(&mut b, [-len * 0.5, len * 0.5], [g - 1.75, g - 1.35], [0.0, 1.3], srgb(0.72, 0.72, 0.70));
-        slab(&mut b, [-len * 0.5, len * 0.5], [g - 1.62, g - 1.48], [1.3, 1.32], srgb(0.66, 0.14, 0.10));
+        // On the other sides there may be a building in touch: there it stays within the thickness of its walls
+        let out = if s == 0 { 1.3 } else { 0.42 };
+        slab(&mut b, [-len * 0.5, len * 0.5], [g - 1.75, g - 1.35], [0.0, out], srgb(0.72, 0.72, 0.70));
+        slab(&mut b, [-len * 0.5, len * 0.5], [g - 1.62, g - 1.48], [out, out + 0.02], srgb(0.66, 0.14, 0.10));
         b.mat(MAT_CONCRETE);
         cornice(&mut b, len, g + floor * 8.0, 1.0, 1.4, light);
         for k in 0..(len / 1.3) as i32 {

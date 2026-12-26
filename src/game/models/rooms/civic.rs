@@ -37,7 +37,7 @@ pub fn finish(u: Usage, k: usize) -> (Stuff, Rgb, Rgb) {
 
 /// What there is at a place of a wall.
 #[derive(Copy, Clone)]
-enum Gap {
+pub(super) enum Gap {
     Door,
     /// Nothing, this wide.
     Open(f32),
@@ -58,7 +58,7 @@ impl Maker<'_> {
     // ----------------------------------------------------------------------- walls and signs
 
     /// Wall on `x = line` (or `z = line`) from `a` to `b` with what is in it, in order.
-    fn wall(&mut self, along_z: bool, line: f32, (a, b): (f32, f32), gaps: &[(f32, Gap)], paint: Rgb) {
+    pub(super) fn wall(&mut self, along_z: bool, line: f32, (a, b): (f32, f32), gaps: &[(f32, Gap)], paint: Rgb) {
         let at = |u: f32, w: f32| if along_z { v(line + w, u) } else { v(u, line + w) };
         let (h, tall) = (0.07, self.tall);
         let mut from = a;
@@ -117,7 +117,7 @@ impl Maker<'_> {
         }
     }
 
-    fn sign(&mut self, at: Vec2, y: f32, out: Vec2, name: &'static str, px: f32, col: Rgb) {
+    pub(super) fn sign(&mut self, at: Vec2, y: f32, out: Vec2, name: &'static str, px: f32, col: Rgb) {
         if self.out.signs.len() < SIGNS_MAX {
             let c = at + out * 0.09;
             // The box behind the letters
@@ -131,14 +131,14 @@ impl Maker<'_> {
 
     /// Box that belongs to something at `at` turned `q` quarters: `off` from it, in its own axes.
     #[allow(clippy::too_many_arguments)]
-    fn part(&mut self, at: Vec2, q: u8, off: (f32, f32), y: f32, size: (f32, f32, f32), stuff: Stuff, col: Rgb) {
+    pub(super) fn part(&mut self, at: Vec2, q: u8, off: (f32, f32), y: f32, size: (f32, f32, f32), stuff: Stuff, col: Rgb) {
         let c = at + quarter_turn(q, v(off.0, off.1));
         let h = quarter_turn(q, v(size.0, size.2)).abs() * 0.5;
         self.add(c - h, c + h, (y, y + size.1), stuff, col, false, false);
     }
 
     /// What stops people around something made of parts.
-    fn body(&mut self, at: Vec2, q: u8, size: (f32, f32, f32)) {
+    pub(super) fn body(&mut self, at: Vec2, q: u8, size: (f32, f32, f32)) {
         let h = quarter_turn(q, v(size.0, size.2)).abs() * 0.5;
         self.add(at - h, at + h, (0.0, size.1), Stuff::Void, WHITE, true, false);
     }
@@ -150,7 +150,7 @@ impl Maker<'_> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn person(&mut self, at: Vec2, y: f32, yaw: f32, act: Act, role: Role, r: &mut StdRng) {
+    pub(super) fn person(&mut self, at: Vec2, y: f32, yaw: f32, act: Act, role: Role, r: &mut StdRng) {
         self.spot(at, y, yaw, act, r);
         if let Some(s) = self.out.spots.last_mut() {
             s.role = role;
@@ -158,7 +158,7 @@ impl Maker<'_> {
     }
 
     /// Somebody who goes from `a` to `b` and back.
-    fn walker(&mut self, a: Vec2, b: Vec2, role: Role, r: &mut StdRng) {
+    pub(super) fn walker(&mut self, a: Vec2, b: Vec2, role: Role, r: &mut StdRng) {
         let d = b - a;
         if self.out.spots.len() < SPOTS_MAX {
             self.person(a, 0.0, d.x.atan2(d.y), Act::Walk, role, r);
@@ -167,7 +167,7 @@ impl Maker<'_> {
     }
 
     /// Seats side by side in a row, looking to `q`, with people on some of them.
-    fn seats(&mut self, at: Vec2, n: usize, q: u8, col: Rgb, full: f64, role: Role, r: &mut StdRng) {
+    pub(super) fn seats(&mut self, at: Vec2, n: usize, q: u8, col: Rgb, full: f64, role: Role, r: &mut StdRng) {
         let w = n as f32 * 0.58;
         self.body(at, q, (w, 0.85, 0.56));
         self.part(at, q, (0.0, 0.0), 0.30, (w, 0.05, 0.08), Stuff::Plain, STEEL);
@@ -185,7 +185,7 @@ impl Maker<'_> {
     }
 
     /// Counter `w` wide that is attended from behind, with screens and somebody at each one.
-    fn counter_desk(&mut self, at: Vec2, q: u8, w: f32, col: Rgb, staff: usize, role: Role, r: &mut StdRng) {
+    pub(super) fn counter_desk(&mut self, at: Vec2, q: u8, w: f32, col: Rgb, staff: usize, role: Role, r: &mut StdRng) {
         self.body(at, q, (w, 1.08, 0.70));
         self.part(at, q, (0.0, 0.05), 0.0, (w, 1.02, 0.50), Stuff::Plain, PALE);
         self.part(at, q, (0.0, 0.31), 0.0, (w - 0.1, 0.96, 0.03), Stuff::Plain, col);
@@ -201,7 +201,7 @@ impl Maker<'_> {
     }
 
     /// Desk with its computer. Whoever works at it sits on the side of `q`.
-    fn station(&mut self, at: Vec2, q: u8, chance: f64, role: Role, r: &mut StdRng) {
+    pub(super) fn station(&mut self, at: Vec2, q: u8, chance: f64, role: Role, r: &mut StdRng) {
         if !self.fits(MeshId::OfficeDesk, at, q) {
             return;
         }
@@ -244,7 +244,7 @@ impl Maker<'_> {
     }
 
     /// Screens on a wall that looks to `q`: `w` by `h` meters each.
-    fn screens(&mut self, at: Vec2, q: u8, n: usize, (w, h): (f32, f32), y: f32, col: Rgb) {
+    pub(super) fn screens(&mut self, at: Vec2, q: u8, n: usize, (w, h): (f32, f32), y: f32, col: Rgb) {
         for i in 0..n {
             let u = (i as f32 - (n as f32 - 1.0) * 0.5) * (w + 0.08);
             self.part(at, q, (u, 0.03), y, (w, h, 0.05), Stuff::Plain, DARK);
@@ -259,7 +259,7 @@ impl Maker<'_> {
 
     /// Boards on a wall that looks to `q` with small boxes on them: shoes, parts or toys.
     #[allow(clippy::too_many_arguments)]
-    fn boards(&mut self, at: Vec2, q: u8, w: f32, rows: usize, (bw, bh): (f32, f32), cols: &[Rgb], r: &mut StdRng) {
+    pub(super) fn boards(&mut self, at: Vec2, q: u8, w: f32, rows: usize, (bw, bh): (f32, f32), cols: &[Rgb], r: &mut StdRng) {
         self.body(at, q, (w, 0.45 + rows as f32 * 0.46, 0.36));
         for row in 0..rows {
             let y = 0.35 + row as f32 * 0.46;
@@ -275,7 +275,7 @@ impl Maker<'_> {
     }
 
     /// Rail with clothes, along X for an even `q`.
-    fn rack(&mut self, at: Vec2, q: u8, r: &mut StdRng) {
+    pub(super) fn rack(&mut self, at: Vec2, q: u8, r: &mut StdRng) {
         let cloth = [[0.55, 0.10, 0.12], [0.10, 0.16, 0.42], [0.70, 0.66, 0.56], [0.06, 0.06, 0.07], [0.62, 0.42, 0.10], [0.14, 0.34, 0.24]];
         self.body(at, q, (1.7, 1.45, 0.55));
         self.part(at, q, (0.0, 0.0), 1.42, (1.7, 0.035, 0.035), Stuff::Plain, STEEL);
@@ -292,7 +292,7 @@ impl Maker<'_> {
     }
 
     /// Table for four, with who eats at it.
-    fn dinner(&mut self, at: Vec2, chance: f64, role: Role, r: &mut StdRng) {
+    pub(super) fn dinner(&mut self, at: Vec2, chance: f64, role: Role, r: &mut StdRng) {
         if !self.free(at - v(0.8, 1.05), at + v(0.8, 1.05)) {
             return;
         }
@@ -863,7 +863,7 @@ impl Maker<'_> {
     // ----------------------------------------------------------------------- mall
 
     /// Shopkeeper behind a till.
-    fn till(&mut self, at: Vec2, q: u8, r: &mut StdRng) {
+    pub(super) fn till(&mut self, at: Vec2, q: u8, r: &mut StdRng) {
         self.stand(MeshId::Checkout, at, q, PLAIN);
         // The belt runs along Z: whoever charges is at its side
         let p = at + quarter_turn(q, v(0.85, 0.0));
@@ -1152,9 +1152,9 @@ mod tests {
     use super::*;
 
     fn floors(mut f: impl FnMut(&Shape, usize, &Floor)) {
-        for mesh in [MeshId::CityPolice, MeshId::CityHospital, MeshId::CityMall] {
-            for seed in 0..5 {
-                let s = Shape::new(style_of(mesh).unwrap(), Vec3::ONE, seed);
+        for (i, st) in STYLES.iter().enumerate() {
+            for seed in 0..if st.usage.is_civic() { 5 } else { 12 } {
+                let s = Shape::new(i, Vec3::ONE, seed);
                 for k in 0..s.levels() {
                     let mut floor = Floor::new();
                     build(&s, k, &mut floor);
@@ -1166,11 +1166,15 @@ mod tests {
 
     /// Whoever stands, sits or walks has room, all along the way.
     #[test]
-    fn people_of_public_buildings_are_clear_of_walls_and_furniture() {
+    fn people_are_clear_of_walls_and_furniture() {
         floors(|s, k, f| {
             let name = format!("{:?} floor {k}", s.style().mesh);
-            assert!(f.spots.len() >= 8 && f.spots.len() < SPOTS_MAX, "{name}: {} people", f.spots.len());
-            assert!(!f.signs.is_empty() || s.style().usage == Usage::Police, "{name}: no signs");
+            // Bars and discos are crowded on purpose
+            if f.venue.is_some() {
+                return;
+            }
+            assert!(!s.style().usage.is_civic() || f.spots.len() >= 8 && f.spots.len() < SPOTS_MAX, "{name}: {} people", f.spots.len());
+            assert!(!f.signs.is_empty() || !matches!(s.style().usage, Usage::Hospital | Usage::Mall), "{name}: no signs");
             for p in &f.spots {
                 let dir = Vec2::new(p.yaw.sin(), p.yaw.cos());
                 let slack = match p.act {
@@ -1191,7 +1195,7 @@ mod tests {
 
     /// Nothing that somebody bumps into closes a door, and no wall stands in the middle of a window.
     #[test]
-    fn doors_of_public_buildings_are_not_blocked() {
+    fn doors_are_not_blocked() {
         floors(|s, k, f| {
             for d in &f.doors {
                 let (mid, across) = (flat(d.middle()), Vec2::new(d.along.y, d.along.x).abs());

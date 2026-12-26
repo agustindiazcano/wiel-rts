@@ -1,0 +1,85 @@
+# BIG CITY: insides of houses, flats, offices and shops, in both graphics modes.
+# Run it with --maps and an empty folder. `sites` says what each shop sells.
+fixeddt 0.0166
+god on
+hud off
+map bigcity
+traffic off
+tod day
+skip
+wait 0.5
+cam tactical
+enter 528 0
+cam pose 310.3 2.35 143.4 305.8 0.9 140.6
+frames 4
+screenshot sandbox/out/homes_01_house_living.png
+enter 528 0
+cam pose 305.9 2.35 136.5 310 0.8 139
+frames 4
+screenshot sandbox/out/homes_02_house_kitchen.png
+enter 528 1
+cam pose 310.3 4.9 143.5 306 3.4 140
+frames 4
+screenshot sandbox/out/homes_03_house_bedroom.png
+enter 528 1
+cam pose 305.8 4.9 139.2 310.2 3.4 136.4
+frames 4
+screenshot sandbox/out/homes_04_house_suite.png
+enter 525 0
+cam pose 304.6 2.35 115.2 309.4 0.9 118.6
+frames 4
+screenshot sandbox/out/homes_05_gable_living.png
+enter 525 1
+cam pose 309.2 4.9 118.2 305 3.4 115
+frames 4
+screenshot sandbox/out/homes_06_gable_bedroom.png
+enter 468 2
+cam pose 51 9.9 77.2 54.5 8.4 80.4
+frames 4
+screenshot sandbox/out/homes_07_flat_parlor.png
+enter 468 2
+cam pose 55.4 9.9 80.6 59 8.5 77
+frames 4
+screenshot sandbox/out/homes_08_flat_bedroom.png
+enter 513 3
+cam pose 78.6 13.4 147.6 74.5 11.8 144.5
+frames 4
+screenshot sandbox/out/homes_09_tenement.png
+enter 469 4
+cam pose 64.5 18.8 80.6 76 16.8 70
+frames 4
+screenshot sandbox/out/homes_10_office.png
+enter 469 4
+cam pose 84.3 18.8 80.6 79.5 17 74.5
+frames 4
+screenshot sandbox/out/homes_11_meeting.png
+enter 469 4
+cam pose 84.3 18.8 73.3 79.2 17 69
+frames 4
+screenshot sandbox/out/homes_12_manager.png
+enter 469 4
+cam pose 84.3 18.8 66.8 79 17 62.6
+frames 4
+screenshot sandbox/out/homes_13_lunch.png
+enter 528 1
+cam pose 308.7 4.9 139.6 310.6 3.4 138
+frames 4
+screenshot sandbox/out/homes_14_bathroom.png
+gfx photoreal
+enter 528 0
+cam pose 310.3 2.35 143.4 305.8 0.9 140.6
+frames 4
+screenshot sandbox/out/homes_21_house_living_photoreal.png
+enter 528 0
+cam pose 305.9 2.35 136.5 310 0.8 139
+frames 4
+screenshot sandbox/out/homes_22_house_kitchen_photoreal.png
+enter 528 1
+cam pose 305.8 4.9 139.2 310.2 3.4 136.4
+frames 4
+screenshot sandbox/out/homes_24_house_suite_photoreal.png
+enter 468 2
+cam pose 51 9.9 77.2 54.5 8.4 80.4
+frames 4
+screenshot sandbox/out/homes_27_flat_parlor_photoreal.png
+quit

@@ -2,6 +2,14 @@
 
 > **Last updated**: 2026-12-26
 
+## Houses, flats, offices and shops of BIG CITY (2026-12-26, branch `feat/big-city-homes`)
+- `models/rooms/homes.rs`: a house has a living room open to its kitchen and, upstairs, two bedrooms, one with a bathroom. A flat has a living room with a kitchen along a wall and a bedroom with a bathroom. Tiles, rugs, curtains, pictures, lamps, cupboards and somebody at home from time to time.
+- `models/rooms/work.rs`: offices with desks in pairs, meeting room, manager and break room; eight kinds of shop (`Trade`): grocery, clothes, books, electronics, diner, barber, laundry and pharmacy. Bars and discos keep the buildings they had.
+- `Maker::clear` refuses a place that would cut a way (`leaves_way` floods the cells around it), so rooms cannot be closed by their furniture. `Maker::near` keeps only what is solid around the room in work.
+- Time to make a floor, `iter`, fastest of several runs: about 3 ms for most, 10 ms in AdBlock and 25 ms in SkylineDeco, once when the player arrives. With other builds running on the PC it was several times that. `PIECES` went from 1200 to 3000 because of that tower.
+- Fixed: the canopy of the `Masonry` facade went into the building beside it (its sides and back are now 42 cm deep, on WALL STREET too), and the chimney of the houses into a bedroom.
+- Seen in headless captures in both modes, not played by hand. FPS were not measured.
+
 ## New interface: main menu, pop-ups and style (2026-12-26, branch `feat/new-interface`)
 - The game opens on a main menu (`Game::open_front`): the squad in a wedge on WALL STREET at sunset, with the battle stopped. `MenuAction::Leave` comes back to it from the pause menu.
 - `ui.rs` is the style of everything. `menu.rs` was rewritten (pages for maps, own maps, labs, settings, enemies and graphics) and `mapcard.rs` draws a landscape for each map. GRAPHICS, TEXTURES, CPU ASSIST, SOUND and ENEMIES are now inside SETTINGS.
