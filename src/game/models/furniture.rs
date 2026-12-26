@@ -50,21 +50,53 @@ fn pillow(b: &mut MeshBuilder, c: Vec3, half: Vec3, q: Quat) {
     b.blob(c, half, 3.2, q, 14, cotton());
 }
 
+/// Upholstered pad with a continuous perimeter seam and a gentle crown.
+/// The existing collision envelope, shared cloth material, and instance are unchanged.
+fn sofa_pad(b: &mut MeshBuilder, c: Vec3, half: Vec3, q: Quat, side: f32, col: Rgb) {
+    b.mat(MAT_TWILL);
+    // Superellipse thickness profile; denser rings only around the narrow seam.
+    let heights: [f32; 11] = [-1.0,-0.992,-0.88,-0.48,-0.055,0.0,0.055,0.48,0.88,0.992,1.0];
+    let rings: Vec<Ring> = heights.iter().map(|&h| {
+        let width = (1.0 - h.abs().powf(4.5)).max(0.0).powf(1.0/4.5).max(0.001);
+        let contraction = 1.0 - 0.020 * (-((h / 0.032).powi(2))).exp();
+        let w = width * contraction;
+        let tone = 1.0 - 0.075 * (-(h / 0.045).powi(2)).exp();
+        // Millimetre-scale non-uniform filling; the edge stays within the old pad.
+        Ring { c: c + q * v3(side*0.005*h*(1.0-width),h*half.y,0.004*h.abs()*(1.0-width)),
+            u: q*Vec3::X*(half.x*w),v: q*Vec3::Z*(half.z*w),p:4.5,col:mul_rgb(col,tone) }
+    }).collect();
+    b.loft(&rings,16,false,false);
+}
+
 pub fn sofa() -> MeshData {
-    let mut b = MeshBuilder::new(MAT_CLOTH);
+    let mut b = MeshBuilder::new(MAT_TWILL);
     let (col, low) = (cotton(), mul_rgb(cotton(), 0.80));
     b.rbox(v3(0.0, 0.20, -0.01), v3(1.50, 0.20, 0.82), 0.03, low);
     b.rbox(v3(0.0, 0.50, -0.36), v3(1.40, 0.60, 0.17), 0.06, low);
     for s in [-1.0f32, 1.0] {
-        b.mat(MAT_CLOTH);
+        b.mat(MAT_TWILL);
         b.rbox(v3(s * 0.70, 0.37, 0.0), v3(0.20, 0.50, 0.88), 0.07, col);
-        cushion(&mut b, v3(s * 0.30, 0.37, 0.07), v3(0.298, 0.095, 0.36), Quat::IDENTITY, col);
-        cushion(&mut b, v3(s * 0.30, 0.62, -0.23), v3(0.292, 0.225, 0.095), Quat::from_rotation_x(-0.16), col);
+        sofa_pad(&mut b, v3(s * 0.30, 0.37, 0.07), v3(0.298, 0.095, 0.36), Quat::IDENTITY, s, col);
+        sofa_pad(&mut b, v3(s * 0.30, 0.62, -0.23), v3(0.292, 0.095, 0.225), Quat::from_rotation_x(PI * 0.5 - 0.16), -s, col);
         for z in [-0.36f32, 0.36] {
             b.mat(MAT_PLAIN);
             b.cyl(v3(s * 0.68, 0.0, z), v3(s * 0.68, 0.11, z), 0.018, 0.026, 8, mul_rgb(oak(), 0.4));
         }
     }
+    // Loose accent pillow, seated against the back pad with mild compression.
+    // Tintable textile and original furniture envelope are retained.
+    b.mat(MAT_TWILL);
+    // More angular samples around the visible outline, fewer through its thin depth.
+    let pillow_q = Quat::from_rotation_z(0.26) * Quat::from_rotation_x(PI * 0.5 - 0.38);
+    let pillow_center = v3(-0.40, 0.582, -0.045);
+    let pillow_profile: [f32; 6] = [-1.0, -0.82, -0.20, 0.20, 0.82, 1.0];
+    let pillow_rings: Vec<Ring> = pillow_profile.iter().map(|&h| {
+        let w = (1.0 - h.abs().powi(3)).max(0.0).cbrt().max(0.001);
+        Ring { c: pillow_center + pillow_q * v3(0.0,h*0.047,0.0),
+            u: pillow_q * Vec3::X * (0.167*w), v: pillow_q * Vec3::Z * (0.152*w),
+            p: 3.0, col: mul_rgb(col,0.48) }
+    }).collect();
+    b.loft(&pillow_rings,18,false,false);
     b.finish_grounded()
 }
 
@@ -82,29 +114,131 @@ pub fn bed(w: f32) -> MeshData {
         board(&mut b, v3(s * (h - 0.03), 0.20, 1.02), v3(0.06, 0.40, 0.06), wood);
         board(&mut b, v3(s * (h - 0.025), 0.26, 0.0), v3(0.03, 0.16, 2.0), wood);
     }
-    b.mat(MAT_CLOTH);
+    b.mat(MAT_TWILL);
     b.rbox(v3(0.0, 0.38, 0.0), v3(w - 0.17, 0.215, 1.98), 0.06, mul_rgb(cotton(), 0.95));
-    // Blanket: a skin over the mattress, with folds that are deeper where it hangs
-    let (rows, cols) = (15usize, 13usize);
-    let lay = |i: usize, j: usize, up: f32| {
-        let (u, v) = (j as f32 / (cols - 1) as f32 * 2.0 - 1.0, i as f32 / (rows - 1) as f32);
-        let reach = h + 0.16;
-        let x = u * reach;
-        let over = (x.abs() - (h - 0.060)).max(0.0);
-        let fold = 0.012 * (v * 23.0 + u * 2.0).sin() * (0.3 + over * 9.0) + 0.012 * (fbm3(v3(x * 5.0, 1.0, v * 9.0), 3) - 0.5);
-        Vec3::new((x - x.signum() * over).clamp(-h, h) + x.signum() * (over * 0.30).min(0.022) + fold * over.min(0.1) * 4.0, 0.507 - over * 0.95 + fold + up, -0.42 + v * 1.44)
+    // Duvet: fitted upper plateau, rounded shoulder and irregular hanging edge.
+    b.mat(MAT_TWILL);
+    let lay = |v: f32, j: usize| {
+        let k = j.abs_diff(8);
+        let side = if j < 8 { -1.0f32 } else { 1.0 };
+        let x0 = if k <= 4 { (h - 0.115) * k as f32 / 4.0 } else { h - [0.085, 0.058, 0.028, 0.006][k - 5] };
+        let bend: f32 = [0., 0., 0., 0., 0.08, 0.25, 0.54, 0.82, 1.][k];
+        let y0 = [0.545, 0.547, 0.546, 0.545, 0.547, 0.535, 0.507, 0.431, 0.365][k];
+        let u = (j as f32 - 8.0) / 8.0;
+        let phase = TAU * (2.1 * v + 0.19 * u + 0.08 * (TAU * v).sin());
+        // Three broad, nonparallel ridges in the padded cloth, not uniform noise.
+        let ridge = |a: f32, width: f32| (-a * a / (width * width)).exp();
+        let crease = 0.044 * ridge(v - (0.23 + 0.11 * u + 0.035 * (u * 2.8).sin()), 0.065)
+            + 0.051 * ridge(v - (0.50 - 0.13 * u + 0.040 * (u * 4.0).cos()), 0.095)
+            + 0.028 * ridge(v - (0.73 + 0.12 * u), 0.072)
+            - 0.017 * ridge(v - (0.36 + 0.08 * u), 0.075);
+        let wrinkle = 0.009 * (phase + 1.1 * u).sin() + 0.006 * (TAU * (3.3 * v - 0.24 * u) + 0.6).sin();
+        let top = 0.006 * (TAU * (0.8 * v + 0.43 * u)).cos() * (1.0 - bend);
+        let edge = 0.011 * (phase + 0.6).cos() * bend * bend;
+        // Lift hanging corners above the timber foot posts; stay within the bed width.
+        let foot = ((v - 0.83) / 0.17).clamp(0., 1.);
+        let foot = foot * foot * (3. - 2. * foot);
+        let head = (1.0 - v / 0.14).clamp(0., 1.);
+        let head = head * head * (3. - 2. * head);
+        let x = side * (x0 + edge * (1. - foot)).min(h - 0.001);
+        let shoulder = (1.0 - bend).powf(1.35);
+        let y = y0 + top + wrinkle * (0.45 + 0.55 * bend) + crease * shoulder * (0.70 + 0.30 * (u * 1.4 + 0.5).cos())
+            + foot * (0.07 * bend - 0.039 * (1. - bend)) - 0.025 * head * (1. - bend);
+        // The final row hangs just beyond the rounded foot of the mattress.
+        let end_fold = ((v - 0.98) / 0.02).clamp(0., 1.);
+        let z = -0.42 + 1.44 * v - 0.012 * end_fold + 0.018 * (u * 3.2 + v * 4.7).sin() * (1. - foot);
+        let y = y - 0.094 * end_fold * (1. - bend);
+        v3(x, y.max(if end_fold > 0.9 { 0.411 } else if bend > 0.95 { 0.348 } else { 0.0 }), z)
     };
-    let sheet: Vec<Vec<Vec3>> = (0..rows).map(|i| (0..cols).map(|j| lay(i, j, 0.0)).collect()).collect();
+    let sheet: Vec<Vec<Vec3>> = (0..17).map(|i| { let v = if i <= 14 { 0.94 * i as f32 / 14. } else if i == 15 { 0.98 } else { 1.0 }; (0..17).map(|j| lay(v, j)).collect() }).collect();
     let cover = srgb(0.52, 0.60, 0.68);
     b.skin(&sheet, false, true, cover);
-    // Turned back at the top
-    b.rbox(v3(0.0, 0.512, -0.40), v3(w - 0.11, 0.035, 0.22), 0.016, cotton());
+    // Continuous perimeter thickness, with the hidden underside left open.
+    let boundary = |rows: &[Vec<Vec3>]| -> Vec<Vec3> {
+        let nr = rows.len();
+        let nc = rows[0].len();
+        let mut p = Vec::with_capacity(2 * (nr + nc - 2));
+        p.extend(rows[0].iter().copied());
+        for row in rows.iter().skip(1) { p.push(row[nc - 1]); }
+        for j in (0..nc - 1).rev() { p.push(rows[nr - 1][j]); }
+        for i in (1..nr - 1).rev() { p.push(rows[i][0]); }
+        p
+    };
+    let rim = boundary(&sheet);
+    let underside: Vec<Vec3> = rim.iter().map(|p| *p - Vec3::Y * (p.y - 0.4875).max(0.012)).collect();
+    b.skin(&[rim, underside], true, false, cover);
+    // Turned-back cotton lining follows the same surface as the duvet.
+    let vf = [0.0f32, 0.07, 0.14];
+    let lift = [0.012f32, 0.028, 0.012];
+    let low: Vec<Vec<Vec3>> = vf.iter().map(|&v| (0..17).map(|j| lay(v, j)).collect()).collect();
+    let cuff: Vec<Vec<Vec3>> = low.iter().enumerate().map(|(i, row)| row.iter().map(|p| *p + Vec3::Y * lift[i]).collect()).collect();
+    b.skin(&cuff, false, true, cotton());
+    b.skin(&[boundary(&cuff), boundary(&low)], true, false, cotton());
+    // Padded pillow with a continuous rounded seam profile.
     let n = if w > 1.3 { 2 } else { 1 };
+    let profile: [(f32, f32, f32, f32); 8] = [
+        (-0.066, 0.08, 0.045, 2.8), (-0.060, 0.205, 0.120, 3.0),
+        (-0.039, 0.284, 0.168, 3.6), (-0.012, 0.316, 0.196, 4.0),
+        (0.0, 0.320, 0.200, 4.2), (0.032, 0.290, 0.174, 3.6),
+        (0.066, 0.200, 0.118, 3.0), (0.074, 0.070, 0.039, 2.7),
+    ];
     for k in 0..n {
         let x = (k as f32 - (n - 1) as f32 * 0.5) * 0.72;
-        pillow(&mut b, v3(x, 0.555, -0.76), v3(0.32, 0.075, 0.20), Quat::from_rotation_x(0.12));
+        let c = v3(x, 0.555, -0.76);
+        let q = Quat::from_rotation_y(if k == 0 { -0.095 } else { 0.115 }) * Quat::from_rotation_x(0.12);
+        let rings: Vec<Ring> = profile.iter().map(|&(y, rx, rz, p)| {
+            let ctr = c + q * (Vec3::Y * y);
+            ry(ctr.x, ctr.y, ctr.z, rx, rz, cotton()).p(p).tilt(q)
+        }).collect();
+        b.loft(&rings, 16, true, true);
     }
     b.finish_grounded()
+}
+
+#[cfg(test)]
+mod neutral_bedding_tests {
+    use super::*;
+
+    #[test]
+    fn fitted_bedding_preserves_catalog_bounds_and_budget() {
+        for (w, triangles) in [(1.0f32, 1516usize), (1.6, 1772)] {
+            let mesh = bed(w);
+            assert_eq!(mesh.indices.len() / 3, triangles);
+            assert!(triangles <= 1800);
+            let mut lo = Vec3::splat(f32::INFINITY);
+            let mut hi = Vec3::splat(f32::NEG_INFINITY);
+            for v in &mesh.vertices {
+                let p = Vec3::from(v.position);
+                assert!(p.is_finite());
+                lo = lo.min(p);
+                hi = hi.max(p);
+                let normal = Vec3::new(v.normal[0] as f32, v.normal[1] as f32, v.normal[2] as f32) / 127.;
+                assert!((normal.length() - 1.).abs() < 0.015);
+                assert!(matches!(v.color[3], MAT_PLAIN | MAT_TWILL));
+            }
+            assert!(lo.abs_diff_eq(v3(-w / 2., 0., -1.05), 1e-5));
+            assert!(hi.abs_diff_eq(v3(w / 2., 0.95, 1.05), 1e-5));
+            for i in mesh.indices.chunks_exact(3) {
+                let p = |j: usize| Vec3::from(mesh.vertices[i[j] as usize].position);
+                assert!((p(1) - p(0)).cross(p(2) - p(0)).length_squared() > 1e-16);
+            }
+        }
+    }
+
+    #[test]
+    fn fitted_bedding_is_deterministic() {
+        for w in [1.0, 1.6] {
+            let a = bed(w);
+            let b = bed(w);
+            assert_eq!(a.indices, b.indices);
+            assert_eq!(a.vertices.len(), b.vertices.len());
+            for (a, b) in a.vertices.iter().zip(&b.vertices) {
+                assert_eq!(a.position, b.position);
+                assert_eq!(a.normal, b.normal);
+                assert_eq!(a.color, b.color);
+            }
+        }
+    }
 }
 
 fn leg(b: &mut MeshBuilder, x: f32, z: f32, top: f32, thick: f32, col: Rgb) {
@@ -220,6 +354,119 @@ pub fn drawers() -> MeshData {
     b.finish_grounded()
 }
 
+// A closed book made of its bound cover and paper-edge faces. The latter
+// share the outer rectangular envelope; hardback covers are represented as
+// 1.5–3 mm end strips on the head and fore-edge, not overlapping boxes.
+fn bound_volume(b: &mut MeshBuilder, center: Vec3, size: Vec3, q: Quat, cover: Rgb, paper: Rgb, hard: bool, band: u32) {
+    let (w,h,d)=(size.x*0.5,size.y*0.5,size.z*0.5);
+    let edge=if hard {0.0028f32.min(w*0.20)} else {0.0006};
+    let bevel=if hard {edge} else {0.0};
+    let front=|x:f32|d-(bevel-(w-x.abs())).max(0.0);
+    let face=|b:&mut MeshBuilder, pts:[Vec3;4], norm: Vec3, color:Rgb| b.quad(pts.map(|p| center+q*p),color,q*norm);
+    let p=|x,y,z|v3(x,y,z);
+    b.mat(MAT_PLAIN);
+    // Spine, covers, and three exposed paper edges. Paper is shaded slightly
+    // differently on the head/tail/fore-edge; cover wraps on the outside.
+    if hard {
+        // Three narrow spine faces give the book a small physical shoulder.
+        for (l,r) in [(-w,-w+bevel),(-w+bevel,w-bevel),(w-bevel,w)] {
+            let normal=v3(front(l)-front(r),0.0,r-l).normalize();
+            face(b,[p(l,-h,front(l)),p(r,-h,front(r)),p(r,h,front(r)),p(l,h,front(l))],normal,cover);
+        }
+    } else {
+        face(b,[p(-w,-h,d),p(w,-h,d),p(w,h,d),p(-w,h,d)],Vec3::Z,cover);
+    }
+    for x in [-w,w] {
+        face(b,[p(x,-h,-d),p(x,-h,front(x)),p(x,h,front(x)),p(x,h,-d)],Vec3::X*x.signum(),mul_rgb(cover,0.94));
+    }
+    for y in [-h,h] {
+        let n=Vec3::Y*y.signum();
+        if !hard || (y<0.0 && q==Quat::IDENTITY) {
+            // A paperback is flush cut; the tail of an upright volume is
+            // against the shelf. Keep their closed faces economical.
+            if hard {
+                // Close the six-sided beveled cross-section on the contact
+                // face as a four-triangle fan (no hidden gaps under the spine).
+                let poly=[p(-w,y,-d),p(w,y,-d),p(w,y,front(w)),p(w-bevel,y,d),
+                    p(-w+bevel,y,d),p(-w,y,front(-w))];
+                for k in 1..poly.len()-1 {
+                    b.tri(center+q*poly[0],center+q*poly[k],center+q*poly[k+1],
+                        mul_rgb(paper,0.81),q*n);
+                }
+            } else {
+                face(b,[p(-w,y,-d),p(w,y,-d),p(w,y,front(w)),p(-w,y,front(-w))],n,mul_rgb(paper,if y>0.0{1.0}else{0.81}));
+            }
+            continue;
+        }
+        for (l,r,c) in [(-w,-w+edge,cover),(-w+edge,w-edge,paper),(w-edge,w,cover)] {
+            face(b,[p(l,y,-d),p(r,y,-d),p(r,y,front(r)),p(l,y,front(l))],n,mul_rgb(c,if y>0.0{1.0}else{0.81}));
+        }
+    }
+    if hard && q!=Quat::IDENTITY {
+        for (l,r,c) in [(-w,-w+edge,cover),(-w+edge,w-edge,mul_rgb(paper,0.91)),(w-edge,w,cover)] {
+            face(b,[p(l,-h,-d),p(r,-h,-d),p(r,h,-d),p(l,h,-d)],-Vec3::Z,c);
+        }
+    } else {
+        face(b,[p(-w,-h,-d),p(w,-h,-d),p(w,h,-d),p(-w,h,-d)],-Vec3::Z,mul_rgb(paper,0.91));
+    }
+    // Sparse original foil rules or muted spine panels. These are decorative,
+    // not false text; the 0.2 mm offset represents printed/pressed ink.
+    if band != 0 {
+        let z=d+0.0002;
+        let gold=if band==1 {srgb(0.67,0.55,0.34)} else {mul_rgb(cover,1.28)};
+        let rw=(w-bevel)*0.82;
+        for f in [0.60f32,-0.64] {
+            let y=h*f;
+            face(b,[p(-rw,y-0.0018,z),p(rw,y-0.0018,z),p(rw,y+0.0018,z),p(-rw,y+0.0018,z)],Vec3::Z,gold);
+        }
+        if band==1 {
+            let y=h*0.23;
+            face(b,[p(-rw,y-0.016,z),p(rw,y-0.016,z),p(rw,y+0.016,z),p(-rw,y+0.016,z)],Vec3::Z,mul_rgb(cover,0.70));
+        }
+    }
+}
+
+/// Deterministic shelf layout, shared by the mesh builder and geometric
+/// support checks; no per-frame work or extra mesh resources.
+fn bookcase_shelf(k: i32, y: f32, mut emit: impl FnMut(Vec3, Vec3, Quat, Rgb, Rgb, bool, u32)) {
+    let spines = [srgb(0.45,0.16,0.13),srgb(0.16,0.28,0.39),srgb(0.22,0.34,0.23),srgb(0.66,0.52,0.32),srgb(0.33,0.24,0.31),srgb(0.76,0.72,0.57),srgb(0.21,0.20,0.19),srgb(0.44,0.38,0.28),srgb(0.23,0.42,0.42)];
+    let floor=y+0.012;
+    let mut x=if k==3 {-0.19}else if k==1 {-0.43}else{-0.459};
+    let n=[11,12,13,11,11][k as usize];
+    for j in 0..n {
+        let id=k*31+j;
+        let r=hash2(id,8);let t=hash2(id,19);let q=hash2(id,37);
+        let width=0.019+0.033*r;
+        let h=[0.203f32,0.216,0.229,0.252,0.285][(t*5.0)as usize%5];
+        let depth=0.127+0.068*q;
+        let front=0.109-0.036*hash2(id,71);
+        let cover=mul_rgb(spines[(hash2(id,89)*97.0)as usize%spines.len()],0.88+0.22*r);
+        let paper=srgb(0.80+0.08*t,0.76+0.10*t,0.65+0.13*t);
+        if x+width>0.465 {break;}
+        emit(v3(x+width/2.0,floor+h/2.0,front-depth/2.0),v3(width,h,depth),Quat::IDENTITY,cover,paper,j%4==0,if j%8==1{1}else if j%8==5{2}else{0});
+        x+=width+0.003+0.005*hash2(id,11);
+    }
+    // Horizontal stack in the intentionally empty space. Rotation about
+    // Z puts the former book width in the vertical direction; the real
+    // bottom face touches the shelf or previous volume.
+    {
+        let mut bottom=floor;
+        let bx=if k==3 {-0.335}else{(x+0.020+0.115).min(0.335)};
+        for j in 0..[2,2,1,3,2][k as usize] {
+            let id=50+k*13+j;let r=hash2(id,17);let t=hash2(id,21);
+            let thickness=0.023+0.016*r;
+            let len=0.197+0.036*t;
+            let depth=0.142+0.026*hash2(id,31);
+            let center_x=bx+(hash2(id,43)-0.5)*0.018;
+            if (k==3 && center_x+len/2.0 < -0.202 && center_x-len/2.0 > -0.469) || (k!=3 && center_x-len/2.0>x+0.006 && center_x+len/2.0<0.467) {
+                let cover=spines[(k as usize*3+j as usize+2)%spines.len()];
+                emit(v3(center_x,bottom+thickness/2.0,0.105-depth/2.0),v3(thickness,len,depth),Quat::from_rotation_z(PI/2.0),cover,srgb(0.86,0.83,0.74),j==0,0);
+                bottom+=thickness;
+            }
+        }
+    }
+}
+
 pub fn bookcase() -> MeshData {
     let mut b = MeshBuilder::new(MAT_PLAIN);
     let wood = mul_rgb(oak(), 0.75);
@@ -227,30 +474,74 @@ pub fn bookcase() -> MeshData {
         board(&mut b, v3(s * 0.488, 0.95, 0.0), v3(0.024, 1.90, 0.32), wood);
     }
     b.bx(v3(0.0, 0.95, -0.152), v3(0.96, 1.86, 0.012), mul_rgb(wood, 0.6));
-    let spines = [srgb(0.45, 0.12, 0.10), srgb(0.14, 0.24, 0.40), srgb(0.18, 0.32, 0.20), srgb(0.72, 0.62, 0.42), srgb(0.30, 0.20, 0.28), srgb(0.80, 0.78, 0.70), srgb(0.16, 0.15, 0.15)];
     for k in 0..6 {
         let y = 0.075 + k as f32 * 0.362;
-        board(&mut b, v3(0.0, y.min(1.888), 0.0), v3(0.952, 0.024, 0.312), wood);
-        if k == 5 {
-            break;
-        }
-        b.mat(MAT_PLAIN);
-        let mut x = -0.465;
-        let mut n = 0;
-        // Each shelf ends in a gap, and the last book leans on the others
-        let end = 0.10 + 0.34 * hash2(k, 5);
-        while x < end {
-            let (r, q) = (hash2(k * 17 + n, 3), hash2(n, k * 5 + 11));
-            let (w, h, d) = (0.022 + r * 0.034, 0.20 + q * 0.09, 0.15 + r * 0.06);
-            let col = mul_rgb(spines[(q * 97.0) as usize % spines.len()], 0.7 + 0.6 * r);
-            b.bx(v3(x + w * 0.5, y + 0.012 + h * 0.5, 0.08 - d * 0.5), v3(w - 0.002, h, d), col);
-            x += w;
-            n += 1;
-        }
-        b.bx_rot(v3(x + 0.045, y + 0.130, 0.0), v3(0.028, 0.235, 0.17), Quat::from_rotation_z(0.26), mul_rgb(spines[k as usize], 1.1));
+        board(&mut b,v3(0.0,y.min(1.888),0.0),v3(0.952,0.024,0.312),wood);
+        if k==5 {break;}
+        bookcase_shelf(k, y, |center, size, rot, cover, paper, hard, band| {
+            bound_volume(&mut b, center, size, rot, cover, paper, hard, band);
+        });
     }
     b.finish_grounded()
 }
+
+
+#[cfg(test)]
+mod bookcase_art_tests {
+    use super::*;
+
+    #[test]
+    fn shelf_books_fit_and_are_supported() {
+        let mut books=0;
+        for k in 0..5 {
+            let y=0.075+k as f32*0.362;
+            let floor=y+0.012;
+            let ceiling=(0.075+(k+1)as f32*0.362).min(1.888)-0.012;
+            let mut bounds: Vec<(Vec3,Vec3)> = Vec::new();
+            bookcase_shelf(k,y,|center,size,rot,_,_,_,_|{
+                let mut lo=Vec3::splat(f32::INFINITY);
+                let mut hi=Vec3::splat(f32::NEG_INFINITY);
+                for x in [-0.5f32,0.5] {for y in [-0.5f32,0.5] {for z in [-0.5f32,0.5] {
+                    let p=center+rot*(size*v3(x,y,z));lo=lo.min(p);hi=hi.max(p);
+                }}}
+                assert!(lo.x>=-0.476 && hi.x<=0.476);
+                assert!(lo.z>=-0.146 && hi.z<=0.156);
+                assert!(lo.y>=floor-1e-5 && hi.y<=ceiling+1e-5);
+                let supported=(lo.y-floor).abs()<1e-5 || bounds.iter().any(|(bl,bh)|{
+                    (lo.y-bh.y).abs()<1e-5 && center.x>=bl.x && center.x<=bh.x &&
+                    center.z>=bl.z && center.z<=bh.z
+                });
+                assert!(supported,"book has no support on shelf {k}");
+                for (bl,bh) in &bounds {
+                    let overlap=hi.min(*bh)-lo.max(*bl);
+                    assert!(!(overlap.x>1e-5 && overlap.y>1e-5 && overlap.z>1e-5),"books overlap");
+                }
+                bounds.push((lo,hi));books+=1;
+            });
+        }
+        assert!(books>=60 && books<=75);
+    }
+
+    #[test]
+    fn shelf_mesh_is_finite_deterministic_and_within_budget() {
+        let a=bookcase();let b=bookcase();
+        assert!(a.indices.len()/3<=1500);
+        assert_eq!(a.indices,b.indices);
+        assert_eq!(a.vertices.len(),b.vertices.len());
+        for (v,w) in a.vertices.iter().zip(&b.vertices) {
+            assert_eq!(v.position,w.position);assert_eq!(v.normal,w.normal);assert_eq!(v.color,w.color);
+            assert!(v.position.iter().all(|x|x.is_finite()));
+            assert!(v.position[0].abs()<=0.50001 && v.position[1]>=-1e-5 && v.position[1]<=1.90001 && v.position[2].abs()<=0.16001);
+        }
+        for t in a.indices.chunks_exact(3) {
+            let p=Vec3::from_array(a.vertices[t[0] as usize].position);
+            let q=Vec3::from_array(a.vertices[t[1] as usize].position);
+            let r=Vec3::from_array(a.vertices[t[2] as usize].position);
+            assert!((q-p).cross(r-p).length_squared()>1e-14);
+        }
+    }
+}
+
 
 /// Tap with a bent spout that starts at `c` and pours toward +Z.
 fn tap(b: &mut MeshBuilder, c: Vec3, high: f32, reach: f32) {
@@ -397,25 +688,88 @@ pub fn toilet() -> MeshData {
 }
 
 pub fn washbasin() -> MeshData {
-    let mut b = MeshBuilder::new(MAT_ANODIZED);
-    let c = enamel();
-    b.loft(&[ry(0.0, 0.0, -0.06, 0.10, 0.085, c).p(3.0), ry(0.0, 0.05, -0.06, 0.082, 0.07, c).p(2.6), ry(0.0, 0.50, -0.06, 0.070, 0.062, c), ry(0.0, 0.70, -0.06, 0.095, 0.085, c)], 16, true, true);
-    b.loft(
-        &[
-            ry(0.0, 0.67, -0.04, 0.12, 0.10, c),
-            ry(0.0, 0.76, 0.0, 0.235, 0.19, c).p(2.6),
-            ry(0.0, 0.84, 0.0, 0.272, 0.227, c).p(3.4),
-            ry(0.0, 0.862, 0.0, 0.275, 0.230, c).p(3.4),
-            ry(0.0, 0.862, 0.025, 0.215, 0.150, c).p(2.6),
-            ry(0.0, 0.78, 0.025, 0.170, 0.115, mul_rgb(c, 0.92)),
-            ry(0.0, 0.745, 0.025, 0.020, 0.020, mul_rgb(STEEL, 0.7)),
-        ],
-        22,
-        true,
-        true,
-    );
-    tap(&mut b, v3(0.0, 0.858, -0.185), 0.165, 0.13);
+    let mut b=MeshBuilder::new(MAT_ANODIZED); let c=enamel();
+    b.loft(&[ry(0.,0.,-0.06,0.10,0.085,c).p(3.),ry(0.,0.05,-0.06,0.082,0.07,c).p(2.6),ry(0.,0.50,-0.06,0.070,0.062,c),ry(0.,0.70,-0.06,0.095,0.085,c)],16,true,true);
+    // One continuous profile turns around the rolled lip and into the bowl.
+    b.loft(&[
+        ry(0.,0.670,-0.040,0.120,0.100,c),
+        ry(0.,0.718,-0.025,0.170,0.135,c).p(2.2),
+        ry(0.,0.765,-0.008,0.233,0.190,c).p(2.6),
+        ry(0.,0.812,0.,0.268,0.223,c).p(3.),
+        ry(0.,0.844,0.,0.275,0.230,c).p(3.2),
+        ry(0.,0.856,0.,0.274,0.229,c).p(3.2),
+        ry(0.,0.862,0.,0.265,0.220,c).p(3.1),
+        ry(0.,0.862,0.018,0.226,0.160,c).p(2.8),
+        ry(0.,0.8605,0.022,0.217,0.153,c).p(2.75),
+        ry(0.,0.834,0.025,0.205,0.144,c).p(2.6),
+        ry(0.,0.790,0.025,0.170,0.117,c).p(2.4),
+        ry(0.,0.755,0.025,0.100,0.068,c).p(2.15),
+        ry(0.,0.748,0.025,0.026,0.026,c),
+    ],28,true,true);
+    // Decorative inset metal ring; not a functional plumbing model.
+    b.mat(MAT_GUNMETAL); let chrome=srgb(0.80,0.81,0.82);
+    b.loft(&[ry(0.,0.7475,0.025,0.024,0.024,chrome),ry(0.,0.7516,0.025,0.022,0.022,chrome),ry(0.,0.7516,0.025,0.014,0.014,chrome),ry(0.,0.7501,0.025,0.012,0.012,DARK)],12,false,true);
+    let base=v3(0.,0.858,-0.185);
+    b.cyl(base,base+Vec3::Y*0.026,0.025,0.021,10,chrome);
+    // The visible decorative spout bends in a continuous arc.
+    let mut path=vec![base+Vec3::Y*0.021];
+    for i in 0..=6 {let a=i as f32*PI/6.;path.push(v3(0.,0.945+0.058*a.sin(),-0.185+0.058*(1.-a.cos())));}
+    path.push(v3(0.,0.936,-0.069)); b.tube(&path,0.0115,0.010,10,chrome);
+    b.tube(&[base+v3(0.019,0.021,0.),base+v3(0.078,0.045,0.)],0.008,0.006,8,chrome);
     b.finish_grounded()
+}
+
+#[cfg(test)]
+mod washbasin_art_tests {
+    use super::*;
+
+    #[test]
+    fn decorative_basin_is_within_catalogue_and_deterministic() {
+        let a=washbasin();let b=washbasin();
+        assert!(a.indices.len()/3<=1200);
+        assert_eq!(a.indices,b.indices);
+        assert_eq!(a.vertices.len(),b.vertices.len());
+        let mut min_y=f32::INFINITY;let mut max_y=f32::NEG_INFINITY;
+        for (v,w) in a.vertices.iter().zip(&b.vertices) {
+            assert_eq!(v.position,w.position);assert_eq!(v.normal,w.normal);assert_eq!(v.color,w.color);
+            assert!(v.position.iter().all(|x|x.is_finite()));
+            assert!(v.position[0].abs()<=0.27501 && v.position[2].abs()<=0.23001);
+            assert!(v.color[3]==MAT_ANODIZED || v.color[3]==MAT_GUNMETAL);
+            min_y=min_y.min(v.position[1]);max_y=max_y.max(v.position[1]);
+        }
+        assert!(min_y.abs()<1e-5 && max_y>1.0 && max_y<=1.02);
+        for t in a.indices.chunks_exact(3) {
+            let p=Vec3::from_array(a.vertices[t[0]as usize].position);
+            let q=Vec3::from_array(a.vertices[t[1]as usize].position);
+            let r=Vec3::from_array(a.vertices[t[2]as usize].position);
+            assert!((q-p).cross(r-p).length_squared()>1e-14);
+        }
+    }
+
+    #[test]
+    fn bowl_has_a_recessed_open_ceramic_center() {
+        let mesh=washbasin();
+        // Highest ceramic surface at the bowl floor and on the rim, along
+        // vertical lines in the decorative mesh. Exclude the small metal insert.
+        let highest=|x:f32,z:f32| {
+            let mut top=f32::NEG_INFINITY;
+            for t in mesh.indices.chunks_exact(3) {
+                let [a,b,c]=[0,1,2].map(|j|mesh.vertices[t[j]as usize]);
+                if a.color[3]!=MAT_ANODIZED || b.color[3]!=MAT_ANODIZED || c.color[3]!=MAT_ANODIZED {continue;}
+                let [a,b,c]=[a,b,c].map(|v|Vec3::from_array(v.position));
+                let u=b-a;let v=c-a;let dx=x-a.x;let dz=z-a.z;
+                let det=u.x*v.z-u.z*v.x;
+                if det.abs()<1e-9 {continue;}
+                let i=(dx*v.z-dz*v.x)/det;let j=(u.x*dz-u.z*dx)/det;
+                if i>=-1e-5 && j>=-1e-5 && i+j<=1.00001 {top=top.max(a.y+i*u.y+j*v.y);}
+            }
+            top
+        };
+        let bottom=highest(0.003,0.025);let rim=highest(0.003,0.198);
+        assert!(bottom>=0.745 && bottom<0.765);
+        assert!(rim>=0.845 && rim<=0.863);
+        assert!(rim-bottom>0.085);
+    }
 }
 
 pub fn television() -> MeshData {
@@ -992,4 +1346,36 @@ pub fn pallet_load() -> MeshData {
         }
     }
     b.finish_grounded()
+}
+#[cfg(test)]
+mod sofa_art_tests {
+    use super::*;
+
+    #[test]
+    fn sofa_upholstery_stays_within_existing_catalogue_contract() {
+        let a = sofa();
+        let b = sofa();
+        assert!(a.indices.len() / 3 <= 1800);
+        assert_eq!(a.indices, b.indices);
+        assert_eq!(a.vertices.len(), b.vertices.len());
+        let mut lo = Vec3::splat(f32::INFINITY);
+        let mut hi = Vec3::splat(f32::NEG_INFINITY);
+        for (v, w) in a.vertices.iter().zip(&b.vertices) {
+            assert_eq!(v.position, w.position);
+            assert_eq!(v.normal, w.normal);
+            assert_eq!(v.color, w.color);
+            let p = Vec3::from_array(v.position);
+            assert!(p.is_finite());
+            assert!(v.color[3] == MAT_TWILL || v.color[3] == MAT_PLAIN);
+            lo = lo.min(p);
+            hi = hi.max(p);
+        }
+        assert!(lo.y.abs() < 1e-6);
+        assert!((hi - lo).abs_diff_eq(v3(1.6, 0.85, 0.90), 0.015));
+        for t in a.indices.chunks_exact(3) {
+            assert!(t.iter().all(|i| (*i as usize) < a.vertices.len()));
+            let [p, q, r] = std::array::from_fn(|i| Vec3::from_array(a.vertices[t[i] as usize].position));
+            assert!((q - p).cross(r - p).length_squared() > 1e-20);
+        }
+    }
 }

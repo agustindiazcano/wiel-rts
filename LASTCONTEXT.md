@@ -586,3 +586,29 @@
 
 ## Immediate Next Step
 - The author watches the FORTRESS ISLAND cinematic with sound and tries the battle; also the big maps and LV-2. Adjust whatever they say (see `PENDING.md`).
+
+
+### Decorative sofa art candidate (separate review branch)
+Only `furniture.rs`'s sofa generator and its neutral mesh contract test changed: tailored pad rings with a perimeter seam, finer existing twill material, and one loose accent pillow with more angular samples around the visible outline. Existing pale/tintable palette, arms, feet, size and catalogue budget preserved. Raw vertices 808 → 1,044; raw triangles 1,328 → 1,764 (budget 1,800). Three matched views were rendered using the pinned Wiel Engine v0.1.9 in an isolated decorative-only studio; draw calls 14 → 14, submitted triangles 4,056 → 5,364. Local sofa contract test passes. No physical GPU frame-rate claim or gameplay validation; the remaining fabric is stylized. See `docs/sofa-art-preview.md` for methodology.
+
+## Optional interior floor witness (art branch)
+The CC0 oak and parquet WTX1 alternatives plus deterministic builder/composer were rendered independently at engine v0.1.9 in three controlled neutral views. Both preserve all nonwood pack entries and geometry. Default HD pack and game behavior unchanged; hardware and interior integration review still pending. See assets/textures/variants/README.md.
+
+## Optional broadleaf plant witness (art branch)
+CC0 scanned geometry and baked diffuse vertex colors are available as an unregistered GLB in assets/models/variants. Two reconstructions byte-identical; native isolated importer proof at v0.1.9. 3,084 triangles; stock 932 triangles remains default. See assets/models/variants/README.md.
+
+## Bookcase decorative art witness
+The bookcase generator now has 58 upright and 10 horizontal volumes with distinct covers/page faces, restrained decorative bands and non-overlapping supported layout. Same cabinet bounds and 1,500-triangle catalog cap; actual standalone native renderer v0.1.9 reviewed in three camera views, two focused tests passed. No gameplay/hardware GPU measurement. See docs/ART_BOOKCASE.md.
+
+## Neutral plaster wall witness
+Added optional one-layer CC0 plaster pack and reproducible offline builder/endpoint refiner, plus neutral pinned-engine fixture and measurement tool. All five native raw-reference errors improved, visible repeated-stripe contrast reduced; no global MAT_PLAIN/default/game changes. See assets/textures/variants/PLASTER.md.
+
+## Neutral washbasin art witness
+Remodeled ceramic shell and rounded lip, visually distinct inset decorative drain, curved tap art. 1,192 triangles under 1,200 cap, actual native matched views and 2 focused tests. Current engine material retained for compatibility, optional dielectric glaze investigated separately. See docs/ART_WASHBASIN.md.
+
+## Neutral bedding visual witness (2026-12-26)
+- Change limited to the two bed assets in furniture.rs. The frame and mattress support geometry are unchanged; fitted duvet, continuous hem/turned lining and pillow profiles stay within the existing 1,800-triangle budget. Existing fine twill avoids coarse burlap interference in these two assets only.
+- Exact pinned engine v0.1.9 standalone native matched stills, two scoped Rust tests and convex triangle-contact checks. No full game or hardware-GPU measurement; no gameplay changes. See docs/NEUTRAL_BEDDING.md.
+
+## Neutral graphics integration (2026-12-26)
+- Combined seven reviewed game-side neutral PRs in one branch. Four furniture patches resolved without fuzz, 27 of 28 unique asset/tool/doc files match exact per-PR blob hashes (sofa documentation whitespace normalized), no gameplay or engine pin change. 15 scoped Rust and 11 Python asset-contract tests pass. See docs/ART_INTEGRATION.md.
