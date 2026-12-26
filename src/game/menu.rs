@@ -10,10 +10,11 @@ use crate::game::ids::MapId;
 use crate::game::senses::Tuning;
 use crate::game::CpuAssist;
 
-const ITEM_COUNT: usize = 12 + cfg!(feature = "cpu-assist") as usize;
+const ITEM_COUNT: usize = 13 + cfg!(feature = "cpu-assist") as usize;
 const EXIT_INDEX: usize = ITEM_COUNT - 1;
 const TEXTURES_INDEX: usize = 2;
 const ASSIST_INDEX: usize = if cfg!(feature = "cpu-assist") { 3 } else { usize::MAX };
+const INDOORS_INDEX: usize = ITEM_COUNT - 10;
 const TIME_INDEX: usize = ITEM_COUNT - 9;
 const SOUND_INDEX: usize = ITEM_COUNT - 8;
 const THREAT_INDEX: usize = ITEM_COUNT - 7;
@@ -30,10 +31,10 @@ const PANEL_X: f32 = 0.5 - PANEL_W * 0.5;
 const PANEL_Y: f32 = 0.094;
 
 const BTN_W: f32 = 0.46;
-const BTN_H: f32 = if ITEM_COUNT == 13 { 0.0365 } else { 0.039 };
+const BTN_H: f32 = if ITEM_COUNT == 14 { 0.0345 } else { 0.0365 };
 const BTN_X: f32 = 0.5 - BTN_W * 0.5;
-const BTN_START_Y: f32 = if ITEM_COUNT == 13 { 0.205 } else { 0.210 };
-const BTN_STEP_Y: f32 = if ITEM_COUNT == 13 { 0.0430 } else { 0.0462 };
+const BTN_START_Y: f32 = 0.205;
+const BTN_STEP_Y: f32 = if ITEM_COUNT == 14 { 0.0402 } else { 0.0430 };
 
 /// Maps on screen at once; the button to go back takes the last row.
 const MAP_ROWS: usize = ITEM_COUNT - 1;
@@ -219,6 +220,8 @@ pub struct PauseMenu {
     pub graphics: Graphics,
     /// Optional HD material texture pack. Off by default (uses procedural textures).
     pub hd_textures: bool,
+    /// Closed places are played over the shoulder instead of from above.
+    pub shoulder_indoors: bool,
     pub time_of_day: TimeOfDay,
     pub map_id: MapId,
     /// 0..=MAX_VOLUME.
@@ -257,6 +260,7 @@ impl PauseMenu {
             selected: 0,
             graphics: Graphics::default(),
             hd_textures: std::env::args().any(|a| a == "--hd-textures"),
+            shoulder_indoors: false,
             time_of_day: TimeOfDay::Day,
             map_id: MapId::EarthOutpost,
             volume: 7,
@@ -470,6 +474,10 @@ impl PauseMenu {
                 self.hd_textures = !self.hd_textures;
                 MenuAction::None
             }
+            INDOORS_INDEX => {
+                self.shoulder_indoors = !self.shoulder_indoors;
+                MenuAction::None
+            }
             ASSIST_INDEX => MenuAction::CycleAssist { forward: true },
             TIME_INDEX => {
                 self.time_of_day = self.time_of_day.next();
@@ -534,6 +542,8 @@ impl PauseMenu {
                 CpuAssist::Auto => "CPU ASSIST: AUTO",
                 CpuAssist::On => "CPU ASSIST: ON",
             },
+            INDOORS_INDEX if self.shoulder_indoors => "VIEW INDOORS: OVER THE SHOULDER",
+            INDOORS_INDEX => "VIEW INDOORS: FROM ABOVE",
             TIME_INDEX => match self.time_of_day {
                 TimeOfDay::Day => "TIME OF DAY: DAY",
                 TimeOfDay::Sunset => "TIME OF DAY: SUNSET",
@@ -614,6 +624,7 @@ impl PauseMenu {
             match self.selected {
                 1 => self.graphics.step(right),
                 TEXTURES_INDEX => self.hd_textures = !self.hd_textures,
+                INDOORS_INDEX => self.shoulder_indoors = !self.shoulder_indoors,
                 ASSIST_INDEX => return MenuAction::CycleAssist { forward: right },
                 TIME_INDEX => {
                     self.time_of_day = if left {

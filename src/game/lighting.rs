@@ -155,6 +155,18 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
                 flashlight: 1.0,
             },
         },
+        // Under the ground there is no hour: almost nothing but the lamps.
+        MapId::Hollow => Lighting {
+            sun_dir: Vec3::new(0.25, 0.94, 0.22).normalize(),
+            sun_color: [0.0; 3],
+            ambient: 0.30,
+            sky_color: [0.075, 0.095, 0.110],
+            ground_color: [0.055, 0.060, 0.062],
+            fog_color: [0.008, 0.011, 0.013],
+            fog_start: 9.0,
+            fog_end: 62.0,
+            flashlight: 1.0,
+        },
         // Clear air: the skyline has to show from one end to the other.
         MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Siege | MapId::StationTest => match time_of_day {
             TimeOfDay::Day => Lighting {

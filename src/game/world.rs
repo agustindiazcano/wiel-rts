@@ -16,6 +16,7 @@ pub mod bigcity;
 mod blackstorm;
 pub mod built;
 pub mod hive_world;
+pub mod hollow;
 pub mod open;
 mod carrier;
 pub mod chimera;
@@ -172,6 +173,8 @@ pub struct World {
     /// Roof and upper walls, hidden when the camera looks inside from above.
     roof: Option<usize>,
     pub roof_hidden: bool,
+    /// Ceilings and lintels: they stop bullets and the view, and nobody bumps into them.
+    pub overhead: Vec<Aabb>,
     /// Draws the plants of TOASTER in PHOTOREAL too, to compare them.
     pub plain_plants: bool,
     pub leaf_distance: f32,
@@ -234,6 +237,7 @@ impl World {
             MapId::Town => town::generate(),
             MapId::Siege => siege::generate(),
             MapId::StationTest => station_test::generate(),
+            MapId::Hollow => hollow::generate(),
             MapId::Desert | MapId::Terraformation => open::generate(map),
             MapId::HiveWorld => hive_world::generate(),
             MapId::Chimera => chimera::generate(),
@@ -751,6 +755,7 @@ impl World {
             breaches: Vec::new(),
             roof: None,
             roof_hidden: false,
+            overhead: Vec::new(),
             plain_plants: false,
             leaf_distance: 0.0,
             collider_grid: SpatialGrid::new(cell_for(arena_half_size, 2.0)),
@@ -1091,6 +1096,11 @@ impl World {
         if let Some(t) = self.trace_loose(origin, dir, false).filter(|&t| t < best) {
             (best, surface) = (t, Some(Surface::Wall));
         }
+        for slab in &self.overhead {
+            if let Some(t) = slab.enter_ray(origin, dir).filter(|t| *t < best) {
+                (best, surface) = (t, Some(Surface::Wall));
+            }
+        }
         // Only a falling bullet, or one that starts low, can reach the ground.
         let mut s = 0.0_f32;
         while s < best {
@@ -1200,6 +1210,7 @@ impl World {
             MapId::BigCity | MapId::EmptyCity | MapId::Desert | MapId::Terraformation | MapId::HiveWorld => return,
             MapId::Town => MeshId::TerrainTown,
             MapId::Siege => MeshId::TerrainSiege,
+            MapId::Hollow => MeshId::HollowFloor,
             MapId::Blackstorm => MeshId::TerrainWaste,
             MapId::Refinery => MeshId::TerrainRefinery,
             MapId::Carrier | MapId::Fortress | MapId::Normandy => MeshId::Sea,

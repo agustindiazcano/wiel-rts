@@ -468,11 +468,14 @@ impl Game {
                     let st = match o.state {
                         OpeningState::Open => "OPEN",
                         OpeningState::Closed => "CLOSED",
+                        OpeningState::Locked => "LOCKED",
                         OpeningState::Welded => "WELDED",
                         OpeningState::Broken => "BROKEN",
                         OpeningState::Barricaded => "BARRICADED",
                     };
-                    let hint = if o.state == OpeningState::Welded {
+                    let hint = if o.state == OpeningState::Locked {
+                        "NO WAY TO OPEN IT FROM HERE"
+                    } else if o.state == OpeningState::Welded {
                         "WELDER: UNWELD"
                     } else if o.state == OpeningState::Broken {
                         "DESTROYED"

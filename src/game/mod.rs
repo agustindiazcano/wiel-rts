@@ -62,7 +62,9 @@ pub mod player;
 pub mod pounce;
 pub mod senses;
 pub mod shop;
+pub mod shoulder;
 pub mod siege;
+pub mod hollow;
 pub mod soldier;
 pub mod sound;
 #[cfg(test)]
@@ -257,6 +259,7 @@ pub struct Game {
     /// Helicopters that bring the squad to the maps on Earth.
     pub insertion: Insertion,
     pub siege: siege::Siege,
+    pub hollow: hollow::Hollow,
     pub jets: Jets,
     pub lab: Lab,
     pub ordnance: Ordnance,
@@ -283,6 +286,7 @@ pub struct Game {
     pub targeting: targeting::Targeting,
     pub tactics: tactics::Tactics,
     pub stalker: stalker::Director,
+    pub shoulder: shoulder::Shoulder,
     pub infection: infection::Infection,
     /// Opening of LV-2, from the mothership to the refinery.
     pub arrival: Arrival,
@@ -427,6 +431,7 @@ impl Game {
             voyage: voyage::Voyage::default(),
             insertion: Insertion::new(),
             siege: siege::Siege::new(),
+            hollow: hollow::Hollow::new(),
             vehicles: Vehicles::default(),
             works: build::Works::default(),
             crew: crew::Crew::default(),
@@ -441,6 +446,7 @@ impl Game {
             targeting: targeting::Targeting::default(),
             tactics: tactics::Tactics::default(),
             stalker: Default::default(),
+            shoulder: Default::default(),
             infection: Default::default(),
             jets: Jets::default(),
             lab: Lab::default(),
@@ -515,7 +521,7 @@ impl Game {
             MapId::WaterLab => crate::game::models::GroundProfile::WaterLab,
             MapId::WallStreet => crate::game::models::GroundProfile::WallStreet,
             MapId::BigCity => crate::game::models::GroundProfile::BigCity,
-            MapId::Town | MapId::Siege => crate::game::models::GroundProfile::Town,
+            MapId::Town | MapId::Siege | MapId::Hollow => crate::game::models::GroundProfile::Town,
             MapId::Desert => crate::game::models::GroundProfile::Desert,
             MapId::Terraformation => crate::game::models::GroundProfile::Planet,
             MapId::HiveWorld => crate::game::models::GroundProfile::HiveWorld,
@@ -524,7 +530,7 @@ impl Game {
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
         });
-        let nocturnal = |m: MapId| matches!(m, MapId::NeonCity | MapId::Fortress | MapId::Siege);
+        let nocturnal = |m: MapId| matches!(m, MapId::NeonCity | MapId::Fortress | MapId::Siege | MapId::Hollow);
         if nocturnal(map) {
             // Built for the night: neon and sirens, or tracers and fires.
             self.menu.time_of_day = TimeOfDay::Night;
@@ -857,7 +863,7 @@ impl Game {
     /// Places where hostiles come from without a way to the player.
     fn cut_off_entries(&mut self) -> usize {
         // The fort of PROVING GROUND is closed on purpose: hostiles go over its wall.
-        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || self.lab.active {
+        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || self.world.map_id == MapId::Hollow || self.lab.active {
             return 0;
         }
         // Without entries, the waves of these maps only come from places that reach the player.
@@ -1068,6 +1074,7 @@ impl Game {
             self.man_fort();
         }
         self.begin_siege();
+        self.begin_hollow();
         if self.world.map_id == MapId::Fortress {
             self.land_on_beach();
         }
@@ -1498,17 +1505,18 @@ impl Game {
         self.update_tactics();
         self.update_entry(dt);
         self.update_siege(dt);
+        self.update_hollow(dt);
 
         // Toggle 3rd-Person <-> First-Person camera with C
         if self.input.is_key_just_pressed(KeyCode::KeyC) {
-            self.camera
-                .toggle_mode(self.player.eye_world_pos(), self.player.yaw);
+            self.change_view();
         }
 
         // V enters and leaves the command view
         if self.input.is_key_just_pressed(KeyCode::KeyV) {
             self.toggle_command();
         }
+        self.settle_view(dt);
 
         self.insertion.update(dt, false, &mut self.camera, &mut self.effects);
         self.elapsed += dt;
@@ -1849,11 +1857,11 @@ impl Game {
             self.camera.follow_target(follow_pos + Vec3::Y * lift, dt);
             self.rein_camera(up, dt);
         }
-        self.camera.set_fps_eye(self.player.eye_world_pos());
+        self.place_eye(dt);
         self.keep_view_on_deck();
         self.camera.far = self.far + self.haze_push();
         self.camera.sights = self.player.sights;
-        self.camera.sight_fov = self.player.sight_fov();
+        self.camera.sight_fov = self.aiming_fov();
         self.camera.update(dt);
         self.place_body_camera();
         if let Some(held) = self.build_hold.take() {
@@ -2063,7 +2071,9 @@ impl Game {
             car.headlight()
         } else if self.camera.is_fps() {
             let fwd = self.camera.fps_forward();
-            (eye + fwd * 0.45 - Vec3::Y * 0.12, fwd)
+            // Over the shoulder it stays on the chest of the soldier.
+            let from = if self.player.behind { self.player.eye_world_pos() + fwd * 0.2 - Vec3::Y * 0.2 } else { eye };
+            (from + fwd * 0.45 - Vec3::Y * 0.12, fwd)
         } else {
             let fwd = self.player.forward_xz();
             (
@@ -2120,9 +2130,7 @@ impl Game {
             muzzle_intensity,
         );
         // From above, the warehouse opens like a doll's house when the view is inside it.
-        let over = Vec2::new(target.x, target.z);
-        let covered = refinery::inside(over) && self.world.map_id == MapId::Refinery || self.world.in_hive(over) && !voyage::in_space(target) || self.world.built.inside.is_some() || voyage::on_deck(target);
-        self.world.roof_hidden = covered && self.camera.cinematic.is_none() && !self.camera.is_fps();
+        self.world.roof_hidden = self.roofed(target) && self.camera.cinematic.is_none() && !self.camera.is_fps();
         self.look_into_town();
         self.world.render(renderer, self.elapsed);
         self.render_weather(renderer);
@@ -2136,6 +2144,7 @@ impl Game {
         self.render_voyage(renderer);
         self.insertion.render(renderer);
         self.siege.render(renderer, self.elapsed);
+        self.render_hollow(renderer);
         self.render_outpost(renderer);
         self.traffic.render(renderer, self.camera.eye_position());
         self.crowd.render(renderer);
@@ -2216,6 +2225,7 @@ impl Game {
                     self.render_tactics_hud(renderer);
                     self.render_entry_hud(renderer);
                     self.render_siege_hud(renderer);
+                    self.render_hollow_hud(renderer);
                     self.render_infection_hud(renderer);
                     self.render_status_hud(renderer);
                 }
@@ -4325,10 +4335,10 @@ mod editor_tests {
     use super::*;
     use crate::game::editor::palette::kit;
 
-    const ALL: [MapId; 18] = [
+    const ALL: [MapId; 19] = [
         MapId::EarthOutpost, MapId::AlienHive, MapId::NeonCity, MapId::Blackstorm, MapId::Refinery,
         MapId::Carrier, MapId::Jungle, MapId::Antarctica, MapId::Fortress, MapId::PhysicsLab, MapId::WaterLab,
-        MapId::WallStreet, MapId::Town, MapId::Siege, MapId::StationTest, MapId::Normandy, MapId::Chimera, MapId::ProvingGround,
+        MapId::WallStreet, MapId::Town, MapId::Siege, MapId::StationTest, MapId::Normandy, MapId::Chimera, MapId::ProvingGround, MapId::Hollow,
     ];
 
     fn press(game: &mut Game, key: KeyCode) {

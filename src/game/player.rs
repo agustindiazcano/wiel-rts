@@ -15,6 +15,7 @@ use crate::game::items::{self, ItemKind};
 use crate::game::allies::{squad_tint, Ally, Kit, Role, STRIKE_TIME};
 use crate::game::munitions::Round;
 use crate::game::allies::rescue::RUSH_SPEED;
+use crate::game::shoulder;
 use crate::game::soldier::{self, Hauling, Offhand, Outfit, SoldierPose};
 use crate::game::weapons::{Detail, FireMode, Inventory, WeaponKind};
 use crate::game::world::hull::Owner;
@@ -86,6 +87,8 @@ pub struct Player {
     pub walking: bool,
     pub inventory: Inventory,
     pub outfit: Outfit,
+    /// The first person looks from behind the shoulder, with the body in sight.
+    pub behind: bool,
     /// Trade of the soldier under control; `None` for the officer the game starts with.
     pub role: Option<Role>,
     /// Shows the third-person model unarmed in T-pose (sandbox model inspection).
@@ -238,6 +241,7 @@ impl Player {
             walking: false,
             inventory,
             outfit: Outfit::Officer,
+            behind: false,
             role: None,
             bind_pose: false,
             inspect_weapon: false,
@@ -424,7 +428,11 @@ impl Player {
             self.outfit = Outfit::Gi;
             self.inventory = Inventory::with(WeaponKind::Garand);
             self.equip_weapon(WeaponKind::Garand);
-        } else if self.outfit == Outfit::Gi {
+        } else if map == MapId::Hollow {
+            self.outfit = Outfit::Marine;
+            self.inventory = Inventory::with(WeaponKind::AssaultRifle);
+            self.equip_weapon(WeaponKind::AssaultRifle);
+        } else if matches!(self.outfit, Outfit::Gi | Outfit::Marine) && self.role.is_none() {
             self.outfit = Outfit::Officer;
         }
         if map == MapId::Siege {
@@ -1302,7 +1310,18 @@ impl Player {
             let mut rng = rand::thread_rng();
             let damage = stats.damage * self.damage_multiplier() * self.brace().damage;
 
-            let (muzzle, origin, base) = if camera.is_fps() {
+            let (muzzle, origin, base) = if camera.is_fps() && self.behind {
+                let fwd = camera.fps_forward().normalize_or(Vec3::Z);
+                let right = camera.fps_right().normalize_or(Vec3::X);
+                let sway = self.aim_sway();
+                let swayed = (fwd + right * sway.x + right.cross(fwd) * sway.y).normalize_or(fwd);
+                let muzzle = soldier::leaning_muzzle(self.world_pos(), self.yaw, self.inventory.active, self.crouch, self.prone, self.tilt);
+                let origin = shoulder::sight_line(camera.eye_position(), fwd, self.eye_world_pos());
+                let ahead = self.lock.map_or(swayed, |at| (at - origin).normalize_or(swayed));
+                // Bullets follow the crosshair; what flies or burns leaves the barrel toward the same point.
+                let slow = stats.round.is_some() || stats.is_flame;
+                (muzzle, origin, if slow { shoulder::converge(world, muzzle, origin, ahead) } else { ahead })
+            } else if camera.is_fps() {
                 let fwd = camera.fps_forward().normalize_or(Vec3::Z);
                 let right = camera.fps_right().normalize_or(Vec3::X);
                 let up = right.cross(fwd).normalize_or(Vec3::Y);
@@ -1366,7 +1385,7 @@ impl Player {
         let stats = self.inventory.active_stats();
         let weapon = self.inventory.active;
         let flash_col = [1.65, 0.35, 0.25, 1.0];
-        let fps = camera.is_fps();
+        let fps = camera.is_fps() && !self.behind;
         let run = gait::stride(self.velocity.length());
         // In the air one knee stays up
         let stride = if self.climbing() { 0.5 } else if self.airborne && !fps { 0.9 } else { run };

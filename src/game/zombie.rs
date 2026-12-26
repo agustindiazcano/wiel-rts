@@ -1086,6 +1086,18 @@ impl ZombieManager {
         self.residents += 1;
     }
 
+    /// The same with a creature of LV-426, on any map.
+    pub fn hatch_xeno(&mut self, pos: Vec2, player_pos: Vec2, kind: ZombieKind) {
+        self.hatch = true;
+        self.hatch_stray(pos, player_pos, kind);
+        self.hatch = false;
+    }
+
+    /// Living hostiles that came out of a nest to hunt.
+    pub fn strays(&self) -> usize {
+        self.at_home(STRAY)
+    }
+
     /// The last one that was placed has `share` of its health.
     pub fn toughen_last(&mut self, share: f32) {
         if let Some((hp, most)) = self.hp.last_mut().zip(self.max_hp.last_mut()) {
@@ -1290,6 +1302,10 @@ impl ZombieManager {
                 }
             }
             MapId::Fortress | MapId::Normandy | MapId::Siege => ZombieKind::Soldier,
+            MapId::Hollow => {
+                self.hatch = true;
+                ZombieKind::Runner
+            }
             // Infected from one side, aliens from the other.
             MapId::ProvingGround => {
                 let w = self.wave as f32;
