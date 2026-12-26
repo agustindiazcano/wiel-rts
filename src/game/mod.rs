@@ -306,6 +306,8 @@ pub struct Game {
     player_order_y: f32,
     /// The player is on the way through a building: where it comes out and the seconds left.
     player_climb: Option<(Vec3, f32)>,
+    /// Q and E were down already when the command view opened: they do not turn it until they are let go.
+    turn_held: [bool; 2],
     elevator: Option<highrise::Elevator>,
     company: nightlife::Company,
     /// Last floor shown in the command view of TOWN. `None`: whole buildings.
@@ -465,6 +467,7 @@ impl Game {
             player_order: None,
             player_order_y: 0.0,
             player_climb: None,
+            turn_held: [false; 2],
             elevator: None,
             company: nightlife::Company::default(),
             storey: None,
@@ -1541,11 +1544,12 @@ impl Game {
             let mut dyaw = 0.0_f32;
             // In the command view Q and E turn the camera; on foot Q is the quick-select wheel.
             let driving = self.vehicles.driving.is_some() && !self.camera.is_command();
-            if self.input.is_key_down(KeyCode::KeyQ) && !driving && self.camera.is_command() {
-                dyaw += 2.1 * dt;
-            }
-            if self.input.is_key_down(KeyCode::KeyE) && !driving && self.camera.is_command() {
-                dyaw -= 2.1 * dt;
+            for (k, (key, way)) in [(KeyCode::KeyQ, 1.0), (KeyCode::KeyE, -1.0)].into_iter().enumerate() {
+                let down = self.input.is_key_down(key);
+                self.turn_held[k] &= down;
+                if down && !self.turn_held[k] && !driving && self.camera.is_command() {
+                    dyaw += way * 2.1 * dt;
+                }
             }
             let mut dpitch = 0.0_f32;
             let command = self.camera.is_command();
@@ -3153,7 +3157,17 @@ impl Game {
         None
     }
 
+    /// The window lost the focus: nobody will say when what is down now is let go.
+    pub fn release_input(&mut self) {
+        let at = self.input.mouse_pos;
+        self.input = InputState::new();
+        if at != Vec2::ZERO {
+            self.input.handle_cursor_moved(at.x, at.y);
+        }
+    }
+
     pub fn toggle_command(&mut self) {
+        self.turn_held = [KeyCode::KeyQ, KeyCode::KeyE].map(|k| self.input.is_key_down(k));
         self.camera.toggle_command(self.player.world_pos() + Vec3::Y * 0.9);
         self.placed = Vec3::INFINITY;
         self.tracking = false;
@@ -4382,6 +4396,33 @@ mod editor_tests {
             assert!(p.is_finite() && p.abs().max_element() <= game.world.walk_half, "out of the city at {p}");
             assert!(game.world.resolve_circle(p, 0.1).distance(p) < 0.1, "inside a wall at {p}");
         }
+    }
+
+    #[test]
+    fn a_key_held_from_before_does_not_turn_the_command_view() {
+        let mut game = big_city();
+        while game.cinematic_active() {
+            game.skip_cinematic();
+            game.step(0.016, 1280.0, 720.0);
+        }
+        let run = |g: &mut Game| {
+            let before = g.camera.yaw;
+            (0..30).for_each(|_| g.step(0.016, 1280.0, 720.0));
+            (g.camera.yaw - before).abs()
+        };
+        // E opened a door and is still down when V comes
+        game.input.handle_key(KeyCode::KeyE, true);
+        game.step(0.016, 1280.0, 720.0);
+        press(&mut game, KeyCode::KeyV);
+        assert!(game.camera.is_command() && run(&mut game) < 1e-4);
+        // Pressed again, it turns
+        game.input.handle_key(KeyCode::KeyE, false);
+        game.step(0.016, 1280.0, 720.0);
+        game.input.handle_key(KeyCode::KeyE, true);
+        assert!(run(&mut game) > 0.5);
+        // And another window in front lets go of everything
+        game.release_input();
+        assert!(run(&mut game) < 1e-4);
     }
 
     #[test]

@@ -138,12 +138,16 @@ impl ApplicationHandler for App {
                     state.game.resize(new_size.width, new_size.height);
                 }
             }
-            WindowEvent::KeyboardInput { event, .. } => {
+            WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
                     let pressed = event.state == ElementState::Pressed;
-                    state.game.input.handle_key(code, pressed);
+                    // Keys that were down already when the window got the focus are not for the game.
+                    if !(pressed && is_synthetic) {
+                        state.game.input.handle_key(code, pressed);
+                    }
                 }
             }
+            WindowEvent::Focused(false) => state.game.release_input(),
             WindowEvent::MouseInput {
                 state: btn_state,
                 button,
