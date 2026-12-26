@@ -46,7 +46,7 @@ commands (one per line, '#' comments):
   town                         TOWN: list of buildings and how many insides are drawn
   stack [DOOR] | breach | entry       lines the squad up at a door (the closest one), sends it in, reports
   hollow [stage 0-4|doors|count S]   HOLLOW STATION: goes to a stage of the mission, opens every door, reports
-  indoors shoulder|above       view of closed places (`cam shoulder` puts it there now, on that map)
+  cam shoulder                 view over the shoulder
   siege                        HOSPITAL SIEGE: gunmen left; `seek S` jumps within its cinematic
   tilt AMOUNT|off              leans the player, from -1 to 1
   garrison BUILDING FLOOR [windows]   TOWN: sends the selected soldiers there; the roof is one floor more
@@ -538,10 +538,7 @@ impl DebugConsole {
                     }
                 }
                 Some("shoulder") => {
-                    if !game.camera.is_fps() {
-                        game.camera.toggle_mode(game.player.eye_world_pos(), game.player.yaw);
-                    }
-                    game.shoulder.on = true;
+                    game.over_shoulder();
                 }
                 Some("prop") => {
                     let kind = match parts.get(2).copied().and_then(prop_mesh) {
@@ -598,11 +595,6 @@ impl DebugConsole {
                 },
                 Some("free") => game.camera.cinematic = None,
                 _ => println!("[console] usage: cam tactical|fps|pose|lens|orbit|free"),
-            },
-            "indoors" => match parts.get(1).copied() {
-                Some("shoulder") => game.menu.shoulder_indoors = true,
-                Some("above") => game.menu.shoulder_indoors = false,
-                _ => println!("[console] usage: indoors shoulder|above"),
             },
             "skip" => game.skip_cinematic(),
             // Any moment of the assault on the island

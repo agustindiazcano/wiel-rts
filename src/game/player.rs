@@ -70,6 +70,9 @@ pub enum Stance {
 
 /// Meters that somebody hidden behind a tall wall keeps to the end of it.
 const INSIDE: f32 = 0.36;
+/// Share of the field of view that the eye against the sights takes away, and each notch of the wheel.
+const PEER_ZOOM: f32 = 0.34;
+const PEER_NOTCH: f32 = 0.34;
 
 pub struct Player {
     /// Where the feet are while driving a vehicle.
@@ -186,6 +189,10 @@ pub struct Player {
     /// Second zoom of a telescopic sight, and how far it has turned.
     pub far_zoom: bool,
     zoom: f32,
+    /// How close the eye is to the sights of a weapon without a scope, from 0 to 1, and where the wheel
+    /// takes it.
+    peer: f32,
+    pub peer_to: f32,
     recoil_kick: f32,
     pub death_progress: f32,
     pub gold: u32,
@@ -304,6 +311,8 @@ impl Player {
             posed: None,
             far_zoom: false,
             zoom: 0.0,
+            peer: 0.0,
+            peer_to: 0.0,
             recoil_kick: 0.0,
             death_progress: 0.0,
             gold: 120,
@@ -363,6 +372,7 @@ impl Player {
         self.last_spread = self.inventory.active_stats().spread;
         self.recoil_recover_pitch = 0.0;
         (self.far_zoom, self.zoom) = (false, 0.0);
+        (self.peer, self.peer_to) = (0.0, 0.0);
         self.light = None;
         self.recoil_kick = 0.0;
         self.death_progress = 0.0;
@@ -378,10 +388,15 @@ impl Player {
         self.sights > 0.8 && self.inventory.active_stats().zoom_fov.is_some()
     }
 
+    /// Aims with the eye against the sights: also from over the shoulder the view goes through them.
+    pub fn peers(&self) -> bool {
+        self.sights > 0.35 && self.peer_to > 0.0
+    }
+
     /// Vertical field of view in degrees with the sights up.
     pub fn sight_fov(&self) -> f32 {
         let stats = self.inventory.active_stats();
-        stats.zoom_fov.map_or(stats.sight_fov, |far| stats.sight_fov * (far / stats.sight_fov).powf(self.zoom))
+        stats.zoom_fov.map_or(stats.sight_fov * (1.0 - PEER_ZOOM * self.peer), |far| stats.sight_fov * (far / stats.sight_fov).powf(self.zoom))
     }
 
     fn own_weapon(&self) -> WeaponKind {
@@ -1017,7 +1032,15 @@ impl Player {
             if input.scroll_delta.abs() > 1e-4 {
                 self.far_zoom = input.scroll_delta > 0.0;
             }
+        } else if self.inventory.active_stats().zoom_fov.is_none() && self.sights > 0.35 && camera.is_fps() && drive.is_none() {
+            // Without a scope, it brings the eye closer to the sights.
+            if input.scroll_delta.abs() > 1e-4 {
+                self.peer_to = (self.peer_to + PEER_NOTCH * input.scroll_delta.signum()).clamp(0.0, 1.0);
+            }
+        } else if self.sights < 0.05 {
+            self.peer_to = 0.0;
         }
+        self.peer += (self.peer_to - self.peer) * (1.0 - (-11.0 * dt).exp());
         self.zoom += (self.far_zoom as u32 as f32 - self.zoom) * (1.0 - (-14.0 * dt).exp());
 
         // Quick-equip weapons with Digit1..Digit9 and Digit0
@@ -1415,7 +1438,7 @@ impl Player {
             };
             let sight_y = if self.outfit.weapon(weapon) == MeshId::WeaponCarbine { 0.139 } else { weapon.sight_height() };
             let k = self.sights * self.sights * (3.0 - 2.0 * self.sights);
-            let base = base.lerp(Vec3::new(0.0, -sight_y, if weapon.is_handgun() { 0.44 } else { 0.26 }), k);
+            let base = base.lerp(Vec3::new(0.0, -sight_y, if weapon.is_handgun() { 0.44 - 0.14 * self.peer } else { 0.26 - 0.10 * self.peer }), k);
             let carry = ((stride - 0.58) * 1.4).clamp(0.0, 1.0) * (1.0 - k) * (1.0 - dip);
             let local = Mat4::from_translation(base + Vec3::new(sway * hip, -bob * hip - carry * 0.032 - dip * 0.07, -self.recoil_kick * 0.045))
                 * Mat4::from_rotation_x(-self.recoil_kick * 0.05 * hip - dip * 0.35 + carry * 0.24)

@@ -1,10 +1,8 @@
-//! View over the shoulder of the player, for closed places: from above there is a ceiling in the way
-//! or a doll's house without one. The engine stays in first person, with its eye behind the soldier:
+//! View over the shoulder of the player, between the first person and the free third person. The engine stays in first person, with its eye behind the soldier:
 //! the mouse, the crosshair and the shots are those of first person, and the body is in sight.
 
 use glam::{Vec2, Vec3};
 
-use crate::game::world::bigcity::inside::Place;
 use crate::game::{voyage, Game};
 use crate::game::ids::MapId;
 use crate::game::world::refinery;
@@ -19,17 +17,15 @@ const SKIN: f32 = 0.24;
 const TIGHT: f32 = 0.42;
 /// Vertical field of view in degrees while aiming.
 const AIM_FOV: f32 = 50.0;
-/// Seconds under a roof, or out of it, before the view changes.
-const SETTLE: f32 = 0.3;
 /// Where shots that do not reach anything meet the crosshair.
 const FAR: f32 = 45.0;
 
 #[derive(Copy, Clone, Debug, Default)]
 pub struct Shoulder {
-    /// The view of closed places is this one, and not the one through the eyes.
     pub on: bool,
     back: f32,
-    settle: f32,
+    /// It was on before the command view.
+    again: bool,
 }
 
 impl Game {
@@ -43,56 +39,43 @@ impl Game {
             || self.world.map_id == MapId::Hollow
     }
 
-    /// Whether the player is in a place that is played over the shoulder instead of from above.
-    fn close_quarters(&self) -> bool {
-        // There is no outside on that map.
-        if self.world.map_id == MapId::Hollow {
-            return true;
-        }
-        let feet = self.player.world_pos();
-        self.menu.shoulder_indoors
-            && (self.roofed(feet)
-                || self.world.town.as_ref().is_some_and(|t| t.inside(feet).is_some())
-                || self.world.city.as_ref().is_some_and(|c| matches!(c.place_of(feet), Place::Room)))
-    }
-
     /// The view belongs to somebody on foot, not to a vehicle, a cinematic or the editor.
     fn on_foot(&self) -> bool {
         self.vehicles.driving.is_none() && self.cabin.is_none() && self.player.aboard.is_none() && !self.cinematic_active() && !self.editor.active
     }
 
-    /// C: first and third person. In closed places the third person is over the shoulder.
+    /// C: first person, over the shoulder, and the free third person, on any map.
     pub(super) fn change_view(&mut self) {
-        if self.camera.is_fps() && !self.shoulder.on && self.on_foot() && self.close_quarters() {
+        self.shoulder.again = false;
+        if self.camera.is_fps() && !self.shoulder.on && self.on_foot() {
             self.shoulder.on = true;
-        } else if self.camera.is_fps() && self.shoulder.on {
-            self.shoulder.on = false;
-        } else {
-            self.shoulder.on = false;
-            self.camera.toggle_mode(self.player.eye_world_pos(), self.player.yaw);
-        }
-    }
-
-    /// Goes over the shoulder on the way in, and back up on the way out.
-    pub(super) fn settle_view(&mut self, dt: f32) {
-        if !self.camera.is_fps() {
-            self.shoulder.on = false;
-        }
-        let close = self.on_foot() && self.close_quarters();
-        let wrong = if self.shoulder.on { !close } else { close && !self.camera.is_fps() && !self.camera.is_command() };
-        self.shoulder.settle = if wrong { self.shoulder.settle + dt } else { 0.0 };
-        // Where everything is closed there is nothing to wait for.
-        if !wrong || self.shoulder.settle < SETTLE && self.world.map_id != MapId::Hollow {
             return;
         }
-        self.shoulder.settle = 0.0;
-        let into = !self.shoulder.on;
+        let was = std::mem::take(&mut self.shoulder.on);
         self.camera.toggle_mode(self.player.eye_world_pos(), self.player.yaw);
-        if !into {
+        if was {
             // It keeps looking the same way.
             self.camera.yaw = self.camera.fps_yaw + std::f32::consts::PI;
         }
-        self.shoulder.on = into;
+    }
+
+    /// Puts the view over the shoulder, whatever it was.
+    pub(super) fn over_shoulder(&mut self) {
+        if !self.camera.is_fps() {
+            self.camera.toggle_mode(self.player.eye_world_pos(), self.player.yaw);
+        }
+        (self.shoulder.on, self.shoulder.again) = (true, false);
+    }
+
+    /// Whoever leaves the command view goes back over the shoulder, if they came from there.
+    pub(super) fn settle_view(&mut self) {
+        if self.camera.is_command() {
+            self.shoulder.again |= std::mem::take(&mut self.shoulder.on);
+        } else if self.shoulder.again && self.on_foot() {
+            self.over_shoulder();
+        } else if !self.camera.is_fps() {
+            self.shoulder.on = false;
+        }
     }
 
     /// Distance free from `at` toward `dir`, up to `most`, without touching anything.
@@ -103,7 +86,7 @@ impl Game {
     /// Puts the eye of the first person in its place: in the head, or behind the shoulder.
     pub(super) fn place_eye(&mut self, dt: f32) {
         let head = self.player.eye_world_pos();
-        let behind = self.shoulder.on && self.camera.is_fps() && self.on_foot() && !self.player.scoped();
+        let behind = self.shoulder.on && self.camera.is_fps() && self.on_foot() && !self.player.scoped() && !self.player.peers();
         if !behind {
             self.player.behind = false;
             self.shoulder.back = 0.0;
@@ -145,4 +128,67 @@ pub fn sight_line(eye: Vec3, ahead: Vec3, head: Vec3) -> Vec3 {
 pub fn converge(world: &crate::game::world::World, muzzle: Vec3, from: Vec3, ahead: Vec3) -> Vec3 {
     let reach = world.trace(from, ahead, FAR).map_or(FAR, |h| h.0).max(2.5);
     (from + ahead * reach - muzzle).normalize_or(ahead)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use winit::event::MouseButton;
+
+    fn step(game: &mut Game, seconds: f32) {
+        for _ in 0..(seconds / 0.02) as usize {
+            game.step(0.02, 1280.0, 720.0);
+        }
+    }
+
+    #[test]
+    fn c_goes_through_the_three_views_on_any_map() {
+        for map in [MapId::EarthOutpost, MapId::Hollow] {
+            let mut game = Game::new(1280.0, 720.0);
+            game.switch_map(map);
+            game.god_mode = true;
+            step(&mut game, 0.1);
+            let view = |g: &Game| (g.camera.is_fps(), g.shoulder.on);
+            while view(&game) != (true, false) {
+                game.change_view();
+            }
+            for next in [(true, true), (false, false), (true, false), (true, true)] {
+                game.change_view();
+                step(&mut game, 0.2);
+                assert_eq!((view(&game), game.player.behind), (next, next == (true, true)), "{map:?}");
+            }
+            // The command view gives it back.
+            game.toggle_command();
+            step(&mut game, 0.1);
+            game.toggle_command();
+            step(&mut game, 0.1);
+            assert_eq!(view(&game), (true, true), "{map:?}");
+        }
+    }
+
+    #[test]
+    fn the_wheel_brings_the_eye_to_the_sights() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::Hollow);
+        game.god_mode = true;
+        game.input.handle_mouse_button(MouseButton::Right, true);
+        step(&mut game, 1.0);
+        let wide = game.aiming_fov();
+        assert!(game.player.behind);
+        game.input.handle_scroll(1.0);
+        step(&mut game, 0.6);
+        assert!(!game.player.behind, "it looks through the sights");
+        let one = game.aiming_fov();
+        for _ in 0..4 {
+            game.input.end_frame();
+            game.input.handle_scroll(1.0);
+            step(&mut game, 0.2);
+        }
+        let close = game.aiming_fov();
+        assert!(close < one && one < wide && close > 20.0, "{wide} {one} {close}");
+        // Lowering the weapon goes back to the shoulder.
+        game.input.handle_mouse_button(MouseButton::Right, false);
+        step(&mut game, 1.0);
+        assert!(game.player.behind && game.player.peer_to == 0.0);
+    }
 }

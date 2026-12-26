@@ -1507,7 +1507,7 @@ impl Game {
         self.update_siege(dt);
         self.update_hollow(dt);
 
-        // Toggle 3rd-Person <-> First-Person camera with C
+        // C: first person, over the shoulder, free third person
         if self.input.is_key_just_pressed(KeyCode::KeyC) {
             self.change_view();
         }
@@ -1516,7 +1516,7 @@ impl Game {
         if self.input.is_key_just_pressed(KeyCode::KeyV) {
             self.toggle_command();
         }
-        self.settle_view(dt);
+        self.settle_view();
 
         self.insertion.update(dt, false, &mut self.camera, &mut self.effects);
         self.elapsed += dt;

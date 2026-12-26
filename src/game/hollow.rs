@@ -144,6 +144,7 @@ impl Game {
         self.player.yaw = START_YAW;
         (self.camera.fps_yaw, self.camera.fps_pitch) = (START_YAW, 0.0);
         self.camera.yaw = START_YAW + std::f32::consts::PI;
+        self.over_shoulder();
         for (k, role) in [Role::Rifleman, Role::Smg, Role::Medic].into_iter().enumerate() {
             self.allies.post(role, START + Vec2::new(-2.0 + 2.0 * k as f32, 1.8), START_YAW);
         }
