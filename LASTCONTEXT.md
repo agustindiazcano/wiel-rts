@@ -1,6 +1,16 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-25
+> **Last updated**: 2026-12-26
+
+## Doors, lifts and night life of BIG CITY (2026-12-26, branch `feat/big-city-world`)
+- First part of a bigger BIG CITY. What is left, in order, is in `PENDING.md`: loading buildings and solids by areas comes before making the city bigger.
+- `models/rooms.rs`: a floor also has `doors` and `spots` (where people are and what they do). `Shape::venue` turns the shop of the street floor into a bar, a disco or a night club, from the seed of the building: 40, 26 and 21 of them.
+- Doors: `City::use_door`, `push_door` (the squad) and `Inside::ajar`, which remembers the open ones while the building is open. Closed ones stop people and bullets (`trace_room`); the squad looks for its way with `trace_walls`, without them.
+- Lift: `City::stop` lists the floors, the terrace and the roof of a building, a podium and its tower together. The panel and the ride are `Elevator` in `highrise.rs`.
+- `nightlife.rs` has the people of the floor on view, and `sound/club.rs` plays the music note by note with five synthesized instruments. Lights, dancers and music share `Inside::clock`.
+- Bullets do not hurt these people, the same as pedestrians.
+- 468 tests pass, one ignored. Two alternating headless runs against `b910044` (UHD 620, `iter`, TOASTER, 1280x720, 4 s each, with another copy of the game open): street 39 and 41 FPS before, 42 and 35 after; street floor of site 425, a shop before and a full club after, 31 and 32 before, 34 and 29 after. No difference that can be told from the noise. Measure again with the PC idle.
+- Seen in headless captures (`sandbox/nightlife_tour.txt`). The music has not been listened to, and nothing was tried by hand.
 
 ## Graphics settings (2026-12-25, branch `feat/ultra-graphics`, engine `v0.1.8`)
 - `graphics.rs` has the presets, the page and the file; the renderer is `Quality`, `post.rs` and `post.wgsl` in the engine. `Graphics::apply` hands them over once per frame, with how wet each map is.
