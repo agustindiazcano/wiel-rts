@@ -371,7 +371,7 @@ impl Game {
         for (d, k) in list.into_iter().take(most) {
             let s = city.site(k);
             let roof = s.deck.as_ref().map_or(-1.0, |d| d.y);
-            println!("[console] site {k} {:?} {} door=({:.1},{:.1}) entrance=({:.1},{:.1}) floors={} roof={roof:.1} away={d:.0}", s.mesh, s.venue().map_or("-", |v| v.name()), s.door.x, s.door.y, s.entrance.x, s.entrance.y, s.levels());
+            println!("[console] site {k} {:?} {} door=({:.1},{:.1}) entrance=({:.1},{:.1}) floors={} roof={roof:.1} away={d:.0}", s.mesh, s.venue().map(|v| v.name()).or(s.trade()).unwrap_or("-"), s.door.x, s.door.y, s.entrance.x, s.entrance.y, s.levels());
         }
         match city.open_site() {
             Some((k, pieces, floors)) => println!("[console] open: site {k} pieces={pieces} floors={floors} people={}", self.company.count()),
@@ -486,7 +486,7 @@ mod tests {
         let site = (0..city.site_count()).find(|&k| city.site(k).venue() == Some(Venue::Disco)).unwrap();
         game.enter_site(site, 0);
         step(&mut game, 1.0);
-        assert!(game.company.count() >= 8, "{} people", game.company.count());
+        assert!(game.company.count() >= 8 && game.company.dancing() > 0, "{} people", game.company.count());
         assert!(game.company.fear() < 0.01);
         let at = game.player.position;
         game.crowd.alarm(at, 40.0);
@@ -496,7 +496,7 @@ mod tests {
         assert!(game.company.fear() < 0.1, "they go back to dancing");
         game.enter_site(site, 1);
         step(&mut game, 0.2);
-        assert_eq!(game.company.count(), 0, "they stay on their floor");
+        assert_eq!(game.company.dancing(), 0, "they stay on their floor");
     }
 
     fn step(game: &mut Game, seconds: f32) {
