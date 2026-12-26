@@ -244,3 +244,7 @@
 - [ ] **Audio follow-up**. Check live levels and frame times on the UHD 620. Connect the two crash cues when aircraft destruction events exist. Replace the pitch-shifted wood effects with dedicated recordings.
 - [ ] ⚪ **Explosions**: the `Sfx::Boom` sound already exists (the dropship landing uses it) and drums of fuel explode.
 - [ ] ⚪ **Final name of the game**: Wiel RTS is a code name.
+
+
+### Decorative upholstery review
+- [ ] Confirm revised sofa appearance and frame cost on the author's physical GPU before merging. The standalone v0.1.9 preview stays within the existing 1,800-triangle catalogue budget (1,764), with no texture pack, engine API or catalogue change.

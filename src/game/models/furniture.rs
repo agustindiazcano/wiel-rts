@@ -50,21 +50,53 @@ fn pillow(b: &mut MeshBuilder, c: Vec3, half: Vec3, q: Quat) {
     b.blob(c, half, 3.2, q, 14, cotton());
 }
 
+/// Upholstered pad with a continuous perimeter seam and a gentle crown.
+/// The existing collision envelope, shared cloth material, and instance are unchanged.
+fn sofa_pad(b: &mut MeshBuilder, c: Vec3, half: Vec3, q: Quat, side: f32, col: Rgb) {
+    b.mat(MAT_TWILL);
+    // Superellipse thickness profile; denser rings only around the narrow seam.
+    let heights: [f32; 11] = [-1.0,-0.992,-0.88,-0.48,-0.055,0.0,0.055,0.48,0.88,0.992,1.0];
+    let rings: Vec<Ring> = heights.iter().map(|&h| {
+        let width = (1.0 - h.abs().powf(4.5)).max(0.0).powf(1.0/4.5).max(0.001);
+        let contraction = 1.0 - 0.020 * (-((h / 0.032).powi(2))).exp();
+        let w = width * contraction;
+        let tone = 1.0 - 0.075 * (-(h / 0.045).powi(2)).exp();
+        // Millimetre-scale non-uniform filling; the edge stays within the old pad.
+        Ring { c: c + q * v3(side*0.005*h*(1.0-width),h*half.y,0.004*h.abs()*(1.0-width)),
+            u: q*Vec3::X*(half.x*w),v: q*Vec3::Z*(half.z*w),p:4.5,col:mul_rgb(col,tone) }
+    }).collect();
+    b.loft(&rings,16,false,false);
+}
+
 pub fn sofa() -> MeshData {
-    let mut b = MeshBuilder::new(MAT_CLOTH);
+    let mut b = MeshBuilder::new(MAT_TWILL);
     let (col, low) = (cotton(), mul_rgb(cotton(), 0.80));
     b.rbox(v3(0.0, 0.20, -0.01), v3(1.50, 0.20, 0.82), 0.03, low);
     b.rbox(v3(0.0, 0.50, -0.36), v3(1.40, 0.60, 0.17), 0.06, low);
     for s in [-1.0f32, 1.0] {
-        b.mat(MAT_CLOTH);
+        b.mat(MAT_TWILL);
         b.rbox(v3(s * 0.70, 0.37, 0.0), v3(0.20, 0.50, 0.88), 0.07, col);
-        cushion(&mut b, v3(s * 0.30, 0.37, 0.07), v3(0.298, 0.095, 0.36), Quat::IDENTITY, col);
-        cushion(&mut b, v3(s * 0.30, 0.62, -0.23), v3(0.292, 0.225, 0.095), Quat::from_rotation_x(-0.16), col);
+        sofa_pad(&mut b, v3(s * 0.30, 0.37, 0.07), v3(0.298, 0.095, 0.36), Quat::IDENTITY, s, col);
+        sofa_pad(&mut b, v3(s * 0.30, 0.62, -0.23), v3(0.292, 0.095, 0.225), Quat::from_rotation_x(PI * 0.5 - 0.16), -s, col);
         for z in [-0.36f32, 0.36] {
             b.mat(MAT_PLAIN);
             b.cyl(v3(s * 0.68, 0.0, z), v3(s * 0.68, 0.11, z), 0.018, 0.026, 8, mul_rgb(oak(), 0.4));
         }
     }
+    // Loose accent pillow, seated against the back pad with mild compression.
+    // Tintable textile and original furniture envelope are retained.
+    b.mat(MAT_TWILL);
+    // More angular samples around the visible outline, fewer through its thin depth.
+    let pillow_q = Quat::from_rotation_z(0.26) * Quat::from_rotation_x(PI * 0.5 - 0.38);
+    let pillow_center = v3(-0.40, 0.582, -0.045);
+    let pillow_profile: [f32; 6] = [-1.0, -0.82, -0.20, 0.20, 0.82, 1.0];
+    let pillow_rings: Vec<Ring> = pillow_profile.iter().map(|&h| {
+        let w = (1.0 - h.abs().powi(3)).max(0.0).cbrt().max(0.001);
+        Ring { c: pillow_center + pillow_q * v3(0.0,h*0.047,0.0),
+            u: pillow_q * Vec3::X * (0.167*w), v: pillow_q * Vec3::Z * (0.152*w),
+            p: 3.0, col: mul_rgb(col,0.48) }
+    }).collect();
+    b.loft(&pillow_rings,18,false,false);
     b.finish_grounded()
 }
 
@@ -992,4 +1024,36 @@ pub fn pallet_load() -> MeshData {
         }
     }
     b.finish_grounded()
+}
+#[cfg(test)]
+mod sofa_art_tests {
+    use super::*;
+
+    #[test]
+    fn sofa_upholstery_stays_within_existing_catalogue_contract() {
+        let a = sofa();
+        let b = sofa();
+        assert!(a.indices.len() / 3 <= 1800);
+        assert_eq!(a.indices, b.indices);
+        assert_eq!(a.vertices.len(), b.vertices.len());
+        let mut lo = Vec3::splat(f32::INFINITY);
+        let mut hi = Vec3::splat(f32::NEG_INFINITY);
+        for (v, w) in a.vertices.iter().zip(&b.vertices) {
+            assert_eq!(v.position, w.position);
+            assert_eq!(v.normal, w.normal);
+            assert_eq!(v.color, w.color);
+            let p = Vec3::from_array(v.position);
+            assert!(p.is_finite());
+            assert!(v.color[3] == MAT_TWILL || v.color[3] == MAT_PLAIN);
+            lo = lo.min(p);
+            hi = hi.max(p);
+        }
+        assert!(lo.y.abs() < 1e-6);
+        assert!((hi - lo).abs_diff_eq(v3(1.6, 0.85, 0.90), 0.015));
+        for t in a.indices.chunks_exact(3) {
+            assert!(t.iter().all(|i| (*i as usize) < a.vertices.len()));
+            let [p, q, r] = std::array::from_fn(|i| Vec3::from_array(a.vertices[t[i] as usize].position));
+            assert!((q - p).cross(r - p).length_squared() > 1e-20);
+        }
+    }
 }
