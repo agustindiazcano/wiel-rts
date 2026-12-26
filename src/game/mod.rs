@@ -3224,7 +3224,7 @@ impl Game {
         let weapon = self.player.inventory.active;
         let muzzle = self.player.world_pos() + Vec3::Y * 1.35;
         let range = weapon.stats().range.min(senses::soldier(weapon).sight.max(28.0));
-        let near = if self.world.town.is_some() || self.world.indoors(feet) { self.zombies.find_in_sight(muzzle, range.hypot((feet.y - terrain_height(at.x, at.y)) * 1.5).min(80.0), |p| self.world.in_sight(muzzle, p)) } else { self.zombies.find_nearest_alive(at, range) };
+        let near = if self.world.town.is_some() || self.zombies.closed || self.world.indoors(feet) { self.zombies.find_in_sight(muzzle, range.hypot((feet.y - terrain_height(at.x, at.y)) * 1.5).min(80.0), |p| self.world.in_sight(muzzle, p)) } else { self.zombies.find_nearest_alive(at, range) };
         let aim = near.map(|i| self.zombies.aim_point(i, Zone::Torso)).filter(|&p| {
             let to = p - muzzle;
             let d = to.length().max(0.01);

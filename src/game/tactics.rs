@@ -85,7 +85,7 @@ impl Game {
 
     /// Something that the hostiles can hear.
     pub(super) fn noise(&mut self, at: Vec3, reach: f32) {
-        if (self.tactics.stealth || self.zombies.hunter().is_some()) && self.zombies.noises.len() < NOISES {
+        if (self.tactics.stealth || self.zombies.closed || self.zombies.hunter().is_some()) && self.zombies.noises.len() < NOISES {
             self.zombies.noises.push(Noise { at: Vec2::new(at.x, at.z), reach });
         }
     }
@@ -105,10 +105,11 @@ impl Game {
             exposure,
             height,
             tall: cover::body_height(crouch, prone),
-            stealth: self.tactics.stealth && on_foot,
+            stealth: (self.tactics.stealth || self.zombies.closed) && on_foot,
             shows: senses::visibility(crouch, prone, speed, self.tactics.dark, lit, self.muzzle_light_timer > 0.0),
             steps: senses::footsteps(speed, crouch, prone),
             lean: if on_foot { self.player.lean_out() } else { Vec2::ZERO },
+            gaze: if self.camera.is_fps() { { let f = self.camera.fps_forward(); Vec2::new(f.x, f.z).normalize_or(Vec2::Y) } } else { self.player.forward_xz() },
         }
     }
 
@@ -121,10 +122,11 @@ impl Game {
             exposure: a.exposure(),
             height: a.lift,
             tall: cover::body_height(a.crouch, a.prone),
-            stealth: self.tactics.stealth,
+            stealth: self.tactics.stealth || self.zombies.closed,
             shows: senses::visibility(a.crouch, a.prone, speed, self.tactics.dark, a.light, a.muzzle_timer > 0.0),
             steps: senses::footsteps(speed, a.crouch, a.prone),
             lean: super::lean::right_of(a.yaw) * a.tilt * super::lean::OUT,
+            gaze: a.forward_xz(),
         }
     }
 
@@ -134,7 +136,7 @@ impl Game {
         self.direct_stalker(dt);
         let hunted = self.prey.len().min(self.zombies.hunted);
         let mut leads = [Vec2::ZERO; 8];
-        let n = if self.tactics.stealth { self.zombies.leads(&mut leads) } else { 0 };
+        let n = if self.tactics.stealth || self.zombies.closed { self.zombies.leads(&mut leads) } else { 0 };
         let known = self.prey[..hunted].iter().filter(|p| !p.stealth).map(|p| Vec3::new(p.pos.x, p.height, p.pos.y));
         if self.zombies.alive_count() > 0 && (n > 0 || known.clone().next().is_some()) {
             self.nav.update_prey(dt, known.chain(leads[..n].iter().map(|l| Vec3::new(l.x, 0.0, l.y))));

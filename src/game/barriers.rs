@@ -57,6 +57,9 @@ pub struct Opening {
     pub slid: f32,
 }
 
+/// Width and height that the frame of a sliding door adds to its leaves.
+const FRAME: Vec2 = Vec2::new(0.29, 0.34);
+
 impl Opening {
     pub fn scifi_door(pos: Vec3, yaw: f32) -> Self {
         Self {
@@ -289,7 +292,10 @@ impl Opening {
 
     /// Ray test against a solid closed/welded/barricaded opening.
     pub fn trace(&self, origin: Vec3, dir: Vec3, max_t: f32) -> Option<f32> {
-        if !self.blocks_enemies() {
+        // The frame of a sliding door is there even with the door open.
+        let frame = if self.kind == OpeningKind::SciFiDoor { FRAME } else { Vec2::ZERO };
+        let shut = self.blocks_enemies();
+        if !shut && frame == Vec2::ZERO {
             return None;
         }
         let n = self.normal();
@@ -305,11 +311,12 @@ impl Opening {
         let hit = origin + dir * t;
         let y_lo = self.pos.y + self.sill_y;
         let y_hi = y_lo + self.height;
-        if hit.y < y_lo || hit.y > y_hi {
+        if hit.y < y_lo || hit.y > y_hi + frame.y {
             return None;
         }
         let rel = Vec2::new(hit.x - self.pos.x, hit.z - self.pos.z);
-        if rel.dot(self.right()).abs() <= self.half_w {
+        let side = rel.dot(self.right()).abs();
+        if side <= self.half_w + frame.x && (shut || side > self.half_w || hit.y > y_hi) {
             Some(t)
         } else {
             None

@@ -18,7 +18,7 @@ use crate::game::items::{Item, ItemKind, Pack};
 use crate::game::sound::bank::Sfx;
 use crate::game::weapons::WeaponKind;
 use crate::game::world::hollow::{self, Gate, CORE, GLOWS, LIFT, POWER_SWITCH, QUARANTINE_SWITCH, ROOMS, SLEEPERS, START, START_YAW, SURVIVORS, VENTS, WATCH, WAYS};
-use crate::game::zombie::ZombieKind;
+use crate::game::zombie::{Sign, ZombieKind};
 use crate::game::Game;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -270,6 +270,13 @@ impl Game {
         }
         self.send_creatures(dt);
         self.look_around_station();
+        // What moves inside the walls can be heard.
+        for k in 0..self.zombies.signs.len() {
+            if let Sign::Duct(at) = self.zombies.signs[k] {
+                self.sound.play(Sfx::HitMetal, at);
+                self.sound.play(Sfx::XenoIdle, at);
+            }
+        }
     }
 
     /// The countdown ended with the player inside.
@@ -333,6 +340,12 @@ impl Game {
             _ => ZombieKind::Shambler,
         };
         self.zombies.hatch_xeno(at, me, kind);
+        // It comes out on the scent of the squad, not knowing where each one is.
+        let scent = me + Vec2::new(rng.gen_range(-5.0..5.0), rng.gen_range(-5.0..5.0));
+        let lead = if hollow::room_at(scent) == hollow::room_at(me) { self.world.resolve_circle(scent, 0.5) } else { me };
+        if let Some(k) = VENTS.iter().position(|v| at.distance_squared(Vec2::new(v.0, v.1)) < 0.01) {
+            self.zombies.emerge(k, lead);
+        }
         self.sound.play(Sfx::XenoIdle, Vec3::new(at.x, 0.8, at.y));
         self.hollow.rush = self.hollow.rush.saturating_sub(1);
     }
@@ -500,11 +513,18 @@ impl Game {
                 }
                 self.nav.rebuild(&self.world);
             }
+            (Some(how @ ("wall" | "ceiling")), _) => {
+                let f = self.camera.fps_forward();
+                let ahead = Vec2::new(f.x, f.z).normalize_or(Vec2::Y);
+                let far = parts.get(1).and_then(|p| p.parse().ok()).unwrap_or(4.0);
+                self.zombies.pose_clinging(self.player.position + ahead * far, ahead, how == "wall");
+            }
             (Some("count"), Some(n)) => self.hollow.count = n as f32,
             _ => {
                 let h = &self.hollow;
                 let room = hollow::room_at(self.player.position).map_or("NOWHERE", |k| ROOMS[k].name);
                 println!("[console] hollow {:?} t={:.1} count={:.0} hunting={} holes={} room={room} squad={}", h.stage, h.t, h.count, self.zombies.strays(), h.holes.len(), self.allies.count());
+                self.zombies.report_lurkers();
             }
         }
     }

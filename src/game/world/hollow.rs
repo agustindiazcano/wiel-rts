@@ -245,6 +245,15 @@ pub const VENTS: [(f32, f32, usize); 26] = [
     (18.6, -24.0, 15),
 ];
 
+/// Hole `k`: the point in front of it, and the way out of its wall.
+pub fn hole(k: usize) -> (Vec2, Vec2) {
+    let (x, z, room) = VENTS[k];
+    let (p, r) = (Vec2::new(x, z), &ROOMS[room]);
+    let sides = [(p.y - r.min.y, Vec2::Y), (r.max.y - p.y, Vec2::NEG_Y), (p.x - r.min.x, Vec2::X), (r.max.x - p.x, Vec2::NEG_X)];
+    let out = sides.into_iter().min_by(|a, b| a.0.total_cmp(&b.0)).expect("four sides").1;
+    (p, out)
+}
+
 /// Creatures that already sleep in a place when the squad arrives. Each group shares a nest.
 pub const SLEEPERS: [(f32, f32, u8); 17] = [
     (-26.5, 9.0, 0),
@@ -433,6 +442,23 @@ mod tests {
         // Laboratory, core, lift and armory
         let far = [ROOMS[8].middle(), CORE, ROOMS[LIFT].middle(), ROOMS[3].middle()];
         assert_eq!(nav.cut_off(far.into_iter(), START), far.len());
+    }
+
+    #[test]
+    fn a_shut_door_leaves_no_slit() {
+        let world = station();
+        for w in WAYS.iter().filter(|w| w.gate != Gate::Arch) {
+            let (along, across) = if w.along_x { (Vec3::X, Vec3::Z) } else { (Vec3::Z, Vec3::X) };
+            for i in -20..=20 {
+                for y in [0.3f32, 1.5, 2.45, 2.7] {
+                    let at = w.point() + along * (i as f32 * 0.1) + Vec3::Y * y;
+                    for from in [at - across * 0.7, at + across * 0.7 + along * 0.3] {
+                        let to = 2.0 * at - from;
+                        assert!(!world.in_sight(from, to), "{}: from {from} to {to}", w.sign);
+                    }
+                }
+            }
+        }
     }
 
     #[test]
