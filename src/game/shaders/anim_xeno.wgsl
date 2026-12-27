@@ -1,5 +1,5 @@
 // Xenomorph skeleton. Part ids (normal.w): 0 torso, 1 head, 2/3 arms, 4/5 legs, 6 tail root,
-// 7 tail tip. Pivots must match mesh/xeno.rs. Negative scale selects the quadruped Runner gait.
+// 7 tail tip, 8/9 mandibles, 10/11 small arms. Pivots must match mesh/xeno.rs and tools/blender-lab/creatures.py. Negative scale selects the quadruped Runner gait.
 
 struct CreatureInstance {
     @location(3) pos_scale: vec4<f32>,   // xyz = world base pos, w = signed scale (< 0 => quadruped Runner)
@@ -8,7 +8,9 @@ struct CreatureInstance {
 };
 
 fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
-    let part = i32(round(vert.normal.w * 127.0));
+    let baked = i32(round(vert.normal.w * 127.0));
+    // The mandibles go with the head, and the small arms with the torso.
+    let part = select(select(baked, 0, baked >= 10), 1, baked == 8 || baked == 9);
     let is_quad = inst.pos_scale.w < 0.0;
     let walk_phase = inst.anim_params.y;
     let packed = inst.anim_params.z;
@@ -36,6 +38,31 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     let body_drop = mix(select(0.0, 0.28, is_quad), 0.50, crawl);
 
     var q = Posed(vert.pos, vert.normal.xyz);
+    let fights = !is_dying && death_t < -1.02 && death_t > -2.08;
+    let beat = scene.camera_pos.w + inst.pos_scale.x * 0.37 + inst.pos_scale.z * 0.53;
+    if (baked == 8 || baked == 9) {
+        // They open slowly, shut at once, and do not stop while it eats
+        let s = select(-1.0, 1.0, baked == 9);
+        let t = fract(beat * select(0.55, 2.6, fights));
+        let open = smoothstep(0.0, 0.55, t) * smoothstep(1.0, 0.86, t);
+        let a = s * (open * select(0.42, 0.68, fights) - 0.05) * alive_mult;
+        let joint = vec3<f32>(s * 0.052, 1.545, 0.285);
+        q.p = joint + rot_y(q.p - joint, sin_cos(a));
+        q.n = rot_y(q.n, sin_cos(a));
+    } else if (baked == 10 || baked == 11) {
+        let s = select(-1.0, 1.0, baked == 11);
+        q = turn(q, vec3<f32>(s * 0.115, 1.12, 0.06), (sin(beat * 3.1 + s) * 0.16 + select(0.0, sin(beat * 15.0 + s * 1.5) * 0.45, fights)) * alive_mult);
+    } else if (baked == 1) {
+        // The feelers taste the air
+        let far = smoothstep(0.30, 0.60, q.p.z) * smoothstep(1.60, 1.68, q.p.y + max(q.p.z - 0.40, 0.0) * 0.6);
+        q.p.x = q.p.x + sin(beat * 4.3 + sign(q.p.x) * 1.4) * 0.05 * far * alive_mult;
+        q.p.y = q.p.y + cos(beat * 3.7 + sign(q.p.x) * 0.8) * 0.045 * far * alive_mult;
+    } else if (baked == 0) {
+        // The thorax pumps
+        let k = 1.0 + 0.022 * sin(beat * 2.3) * alive_mult * smoothstep(1.00, 1.16, q.p.y) * smoothstep(1.36, 1.28, q.p.y);
+        q.p.x = q.p.x * k;
+        q.p.z = q.p.z * k;
+    }
 
     // Here the odd parts are on the +X side.
     if (part >= 4 && part <= 5 && (lost & select(2, 1, part == 5)) != 0) {
@@ -43,7 +70,7 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     } else if (part >= 2 && part <= 3 && (lost & select(8, 4, part == 3)) != 0) {
         q.p.y = max(q.p.y, 1.02);
     } else if (part == 1 && (lost & 16) != 0) {
-        q.p = vec3<f32>(q.p.x * 0.6, min(q.p.y, 1.46), min(q.p.z, 0.10));
+        q.p = vec3<f32>(clamp(q.p.x, -0.05, 0.05), min(q.p.y, 1.46), min(q.p.z, 0.10));
     }
 
     if (part == 4 || part == 5) {
@@ -57,6 +84,9 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
             q = turn(q, pivot, mix(0.42 + gallop_leg, 1.40 + gallop_leg * 0.15, crawl));
             q.p.y = q.p.y - body_drop + bob * 0.5;
         } else {
+            // The knee folds while the leg comes ahead
+            let lift = max(0.0, cos(walk_phase + select(PI, 0.0, part == 5))) * alive_mult * (1.0 - crawl);
+            q = turn(q, vec3<f32>(side * 1.28, 0.455, 0.175), lift * 0.55 * smoothstep(0.54, 0.40, vert.pos.y));
             q = turn(q, pivot, mix(sign_s * swing * 0.62, 1.40 + sign_s * swing * 0.10, crawl));
             q.p.y = q.p.y - body_drop;
         }

@@ -10,6 +10,7 @@ mod carbine;
 mod firearms;
 pub mod arsenal;
 mod blender;
+mod creatures;
 pub mod catalog;
 pub mod chassis;
 pub mod fleet;
@@ -73,6 +74,7 @@ mod gore;
 mod aircraft;
 pub mod vehicles;
 pub mod water_lab;
+#[allow(dead_code)] // the previous alien
 mod xeno;
 mod zombie;
 
@@ -109,7 +111,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::DropshipCanopy as usize => dropship::canopy(),
         i if i == MeshId::AlienHiveSpire as usize => props::hive_spire(),
         i if i == MeshId::AlienEgg as usize => props::alien_egg(),
-        i if i == MeshId::XenomorphUnified as usize => xeno::build(0),
+        i if i == MeshId::XenomorphUnified as usize => creatures::alien(false),
         i if i == MeshId::TerrainAlien as usize => terrain::alien(),
         i if i == MeshId::WeaponPistol as usize => weapons::pistol(),
         i if i == MeshId::WeaponSmg as usize => weapons::smg(),
@@ -121,7 +123,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::HumanoidFace as usize => soldier::face(),
         i if i == MeshId::HumanoidShin as usize => soldier::shin(),
         i if i == MeshId::ZombieLod as usize => zombie::build(1),
-        i if i == MeshId::XenomorphLod as usize => xeno::build(1),
+        i if i == MeshId::XenomorphLod as usize => creatures::alien(true),
         i if i == MeshId::TreeLod as usize => props::conifer(1),
         i if i == MeshId::Barrel as usize => props::barrel(),
         i if i == MeshId::Truck as usize => props::truck(),
@@ -180,7 +182,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::MachineSpire as usize => tag_material(city::machine_spire(), MAT_GUNMETAL),
         i if i == MeshId::StormCloud as usize => tag_material(city::storm_cloud(), MAT_PLAIN),
         i if i == MeshId::Raptor as usize => tag_material(beasts::raptor(), MAT_SKIN),
-        i if i == MeshId::Rex as usize => tag_material(beasts::rex(), MAT_SKIN),
+        i if i == MeshId::Rex as usize => creatures::rex(),
         i if i == MeshId::Squid as usize => tag_material(beasts::squid(), MAT_SKIN),
         i if i == MeshId::Android as usize => tag_material(beasts::android(), MAT_GUNMETAL),
         i if i == MeshId::Juggernaut as usize => tag_material(beasts::juggernaut(), MAT_GUNMETAL),
@@ -523,8 +525,8 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::DeadForearm as usize => gore::dead(&[8], [0.205, 0.98, 0.0]),
         i if i == MeshId::DeadThigh as usize => gore::dead(&[4], [0.10, 0.70, 0.0]),
         i if i == MeshId::DeadShin as usize => gore::dead(&[6], [0.105, 0.28, 0.0]),
-        i if i == MeshId::XenoHead as usize => gore::xeno(&[1], [0.0, 1.50, 0.20]),
-        i if i == MeshId::XenoTorso as usize => gore::xeno(&[0], [0.0, 1.10, 0.0]),
+        i if i == MeshId::XenoHead as usize => gore::xeno(&[1, 8, 9], [0.0, 1.50, 0.20]),
+        i if i == MeshId::XenoTorso as usize => gore::xeno(&[0, 10, 11], [0.0, 1.10, 0.0]),
         i if i == MeshId::XenoArm as usize => gore::xeno(&[3], [0.30, 1.05, 0.04]),
         i if i == MeshId::XenoLeg as usize => gore::xeno(&[5], [0.16, 0.40, 0.0]),
         i if i == MeshId::XenoTail as usize => gore::xeno(&[6, 7], [0.0, 0.85, -1.10]),
@@ -653,7 +655,8 @@ pub fn build_all_meshes() -> Vec<OptimizedMesh> {
         Some(k) if k >= tiles => optimize(ground_tiles::build(k - tiles), ground_tiles::traits()),
         Some(k) if k >= first => optimize(town::build(k - first), town::traits(k - first)),
         Some(k) => optimize(city_meshes::build(k), city_meshes::traits(k)),
-        None => optimize(imported[id].clone().unwrap_or_else(|| build(id)), traits(id)),
+        // The alien of `assets` was replaced by the one of `creatures`
+        None => optimize(imported[id].clone().filter(|_| id != MeshId::XenomorphUnified as usize && id != MeshId::XenomorphLod as usize).unwrap_or_else(|| build(id)), traits(id)),
     })
 }
 
@@ -681,7 +684,7 @@ mod tests {
         // Beast rigs: the part id range selects the species animation in anim_beast.wgsl.
         for (id, lo, hi) in [
             (MeshId::Raptor, 0, 6),
-            (MeshId::Rex, 0, 6),
+            (MeshId::Rex, 116, 121),
             (MeshId::Squid, 16, 27),
             (MeshId::Android, 32, 37),
             (MeshId::Juggernaut, 32, 37),
