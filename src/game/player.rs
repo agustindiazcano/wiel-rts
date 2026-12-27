@@ -1458,7 +1458,7 @@ impl Player {
                 WeaponKind::MissileLauncher | WeaponKind::Bazooka => Vec3::new(-0.200, -0.300, 0.36),
                 _ => Vec3::new(-0.125, -0.190, 0.34),
             };
-            let sight_y = if self.outfit.weapon(weapon) == MeshId::WeaponCarbine { 0.139 } else { weapon.sight_height() };
+            let sight_y = Detail::of(renderer).sight_height(weapon, self.outfit.weapon(weapon));
             let k = self.sights * self.sights * (3.0 - 2.0 * self.sights);
             let base = base.lerp(Vec3::new(0.0, -sight_y, if weapon.is_handgun() { 0.44 - 0.14 * self.peer } else { 0.26 - 0.10 * self.peer }), k);
             let carry = ((stride - 0.58) * 1.4).clamp(0.0, 1.0) * (1.0 - k) * (1.0 - dip);

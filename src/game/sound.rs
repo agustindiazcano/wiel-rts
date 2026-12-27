@@ -63,6 +63,7 @@ impl Sfx {
             Self::M249 => (SHOTS, 0.55, 26.0, 0.04),
             Self::Reload => (IMPACTS, 0.35, 8.0, 0.03),
             Self::HitFlesh => (IMPACTS, 0.32, 10.0, 0.18),
+            Self::Glass => (IMPACTS, 0.55, 18.0, 0.10),
             Self::HitMetal => (IMPACTS, 0.28, 13.0, 0.15),
             Self::HitWall => (IMPACTS, 0.30, 12.0, 0.18),
             Self::Hurt => (BIG, 0.60, 10.0, 0.06),

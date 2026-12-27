@@ -34,7 +34,7 @@ pub fn dead(parts: &[i8], at: [f32; 3]) -> MeshData {
 }
 
 pub fn xeno(parts: &[i8], at: [f32; 3]) -> MeshData {
-    piece(super::xeno::build(1), parts, at)
+    piece(super::creatures::alien(true), parts, at)
 }
 
 /// A lump of flesh with a bit of bone. The tint says whose it was.

@@ -164,7 +164,7 @@ pub(super) fn generate() -> World {
     // Procedural Firearms on small comparison pedestals
     for (x, mesh, scale) in [
         (-12.2, MeshId::WeaponRevolver, 2.4),
-        (-10.8, MeshId::WeaponPistolFine, 2.4),
+        (-10.8, MeshId::ArmPistol, 2.4),
         (-6.2, MeshId::WeaponShotgun, 1.8),
     ] {
         plinth(&mut props, Vec3::new(x, 0.16, 14.0), Vec3::new(0.8, 0.88, 0.8), [0.24, 0.26, 0.30, 1.0], true);

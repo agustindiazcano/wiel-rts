@@ -59,6 +59,63 @@ fn animate_theropod(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32) -> 
     return ps;
 }
 
+// Tyrannosaurus: 116 body, 117 skull, 118 jaw, 119/120 legs, 121 arms. The body is one mesh: how much each
+// point follows a joint depends on its place, so it bends without cuts. Joints of tools/blender-lab/creatures.py.
+fn animate_rex(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32, fight: f32, lost: i32, crawl: f32) -> Posed {
+    var ps = ps_in;
+    let p0 = ps_in.p;
+    if (part == 119 || part == 120) {
+        let left = part == 120;
+        let s = side_of(left);
+        if ((lost & select(2, 1, left)) != 0) {
+            ps.p.y = max(ps.p.y, 0.60);
+        }
+        let ph = phase + select(0.0, PI, left);
+        let hip = -sin(ph) * 0.52 * alive + 1.15 * crawl;
+        let knee = (max(0.0, cos(ph)) * 0.80 + 0.06) * alive;
+        // The foot stays flat while it holds the weight, and hangs in the air
+        let foot = clamp(-hip - knee, -0.9, 0.6) * (1.0 - crawl) + max(0.0, cos(ph)) * 0.45 * alive;
+        ps = turn(ps, vec3<f32>(s * 0.20, 0.300, -0.075), foot * smoothstep(0.36, 0.26, p0.y));
+        ps = turn(ps, vec3<f32>(s * 0.195, 0.62, 0.20), knee * smoothstep(0.70, 0.56, p0.y));
+        ps = turn(ps, vec3<f32>(s * 0.165, 0.98, 0.0), hip);
+        ps.p.y = ps.p.y - 0.60 * crawl;
+    } else {
+        // It breathes, roars now and then, and bites when it fights
+        let calm = 0.05 + 0.035 * sin(time * 1.5);
+        let cycle = fract(time * 0.085 + phase * 0.013);
+        let roar = smoothstep(0.0, 0.05, cycle) * smoothstep(0.24, 0.17, cycle) * (1.0 - fight) * alive;
+        let snap = pow(abs(sin(time * 5.5)), 0.6) * fight;
+        if (part == 118) {
+            let hold = smoothstep(1.03, 1.13, p0.z) * smoothstep(1.375, 1.315, p0.y);
+            ps = turn(ps, vec3<f32>(0.0, 1.335, 1.06), (calm + roar * (0.66 + 0.05 * sin(time * 31.0)) + snap * 0.72 + d * 0.35) * hold);
+        }
+        let head = select(smoothstep(0.86, 1.04, p0.z), 1.0, part == 117 || part == 118);
+        let neck = smoothstep(0.50, 0.95, p0.z);
+        if (part != 121) {
+            ps = turn(ps, vec3<f32>(0.0, 1.36, 0.98), (sin(phase * 2.0 + 0.6) * 0.06 * alive - roar * 0.30 - snap * 0.10) * head);
+            ps = about_y(ps, vec3<f32>(0.0, 1.36, 0.98), (sin(time * 0.43 + phase * 0.05) * 0.24 * (1.0 - fight) + sin(time * 5.5) * 0.12 * fight) * head * alive);
+            ps = turn(ps, vec3<f32>(0.0, 1.10, 0.62), (sin(phase * 2.0) * 0.05 * alive + roar * 0.16 + fight * 0.24 + d * 0.25) * neck);
+            ps = about_y(ps, vec3<f32>(0.0, 1.10, 0.62), sin(time * 0.43 + phase * 0.05 - 0.4) * 0.16 * neck * alive);
+            let t = clamp((-0.28 - p0.z) / 2.05, 0.0, 1.0);
+            ps.p.x = ps.p.x + (sin(phase - t * 2.4) * 0.30 + sin(time * 0.9 - t * 1.8) * 0.12) * t * sqrt(t) * alive;
+            ps.p.y = ps.p.y + (cos(phase * 2.0 - t * 2.0) * 0.06 + 0.05 * roar) * t * alive - d * 0.10 * t;
+            let breath = 0.018 * sin(time * 1.5) * alive * exp(-pow((p0.z - 0.30) * 3.2, 2.0));
+            ps.p.x = ps.p.x * (1.0 + breath);
+        } else {
+            ps = turn(ps, vec3<f32>(sign(p0.x) * 0.12, 0.985, 0.665), (sin(phase * 2.0 + p0.x * 9.0) * 0.16 + sin(time * 1.1 + p0.x * 14.0) * 0.12) * alive);
+        }
+        ps = turn(ps, vec3<f32>(0.0, 0.98, 0.0), sin(phase * 2.0) * 0.025 * alive);
+        ps = about_z(ps, vec3<f32>(0.0, 0.98, 0.0), -sin(phase) * 0.045 * alive);
+        ps.p.y = ps.p.y - 0.60 * crawl;
+    }
+    ps.p.y = ps.p.y + abs(sin(phase)) * 0.045 * alive;
+    if (d > 0.001) {
+        ps = about_z(ps, vec3<f32>(0.0, 0.0, 0.0), d * 1.42 * (1.0 - 0.5 * crawl));
+        ps.p.y = ps.p.y + d * 0.18;
+    }
+    return ps;
+}
+
 // Land squid: parts 16..=31
 fn animate_squid(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32) -> Posed {
     var ps = ps_in;
@@ -376,7 +433,9 @@ fn animate_beast(part: i32, pos: vec3<f32>, nrm: vec3<f32>, anim: vec3<f32>, tim
     let alive = select(1.0, 0.0, raw_d > 0.001);
     let ps = maim(part, Posed(pos, nrm), state >> 3u);
     var out: Posed;
-    if (crawl > 0.0 && part < 96) {
+    if (part >= 116) {
+        out = animate_rex(part, ps, phase, d, alive, time, smoothstep(-1.02, -1.10, raw_d) * smoothstep(-2.1, -2.02, raw_d), state >> 3u, crawl);
+    } else if (crawl > 0.0 && part < 96) {
         out = crawl_beast(part, ps, phase, d, alive, time, crawl);
     } else if (part < 16) {
         out = animate_theropod(part, ps, phase, d, alive);

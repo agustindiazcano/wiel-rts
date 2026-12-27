@@ -8,7 +8,7 @@ use wiel_engine::mesh::builder::*;
 use wiel_engine::mesh::grid::grid;
 use wiel_engine::types::*;
 
-use super::lettering;
+use super::{blender, lettering};
 
 /// Nodes of the files, in the order of `MeshId` from `LabRifle`.
 const NAMES: [&str; 21] = [
@@ -39,45 +39,22 @@ pub const AXLES: [f32; 2] = [1.70, -1.21];
 pub const TRACK: f32 = 0.80;
 pub const WHEEL_R: f32 = 0.345;
 
-/// The materials of the importer have no light, rubber nor varnish: the scripts mark them with a part number.
-fn material(part: i8) -> Option<u8> {
-    Some(match part {
-        101 => MAT_GLOW,
-        102 | 105 => MAT_GLAZED_CERAMIC,
-        103 => MAT_GUNMETAL,
-        104 => MAT_MOLDED,
-        _ => return None,
-    })
-}
-
 pub fn imported(k: usize) -> MeshData {
     static ALL: OnceLock<Vec<MeshData>> = OnceLock::new();
-    ALL.get_or_init(|| {
-        let mut out: Vec<Option<MeshData>> = (0..NAMES.len()).map(|_| None).collect();
-        for file in FILES {
-            wiel_engine::mesh::gltf::load_glb(file, |name| NAMES.iter().position(|&n| n == name), &mut out).expect("embedded model of MODEL LAB is invalid");
-        }
-        out.into_iter()
-            .zip(NAMES)
-            .map(|(m, name)| {
-                let mut m = m.unwrap_or_else(|| panic!("{name} is missing"));
-                for v in &mut m.vertices {
-                    if let Some(mat) = material(v.normal[3]) {
-                        v.color[3] = mat;
-                        v.normal[3] = 0;
-                    }
-                }
-                m
-            })
-            .collect()
-    })[k]
-        .clone()
+    ALL.get_or_init(|| blender::load(&FILES, &NAMES))[k].clone()
 }
 
 /// What each sign says: its text, the middle of its base, the way it looks and the height of a letter.
-pub const SIGNS: [(&str, Vec3, f32, f32); 7] = [
-    ("ORIGINAL", Vec3::new(-1.35, 0.0, 1.32), 0.0, 0.13),
-    ("REPLICA", Vec3::new(1.35, 0.0, 1.32), 0.0, 0.13),
+pub const SIGNS: [(&str, Vec3, f32, f32); 14] = [
+    ("ORIGINAL", Vec3::new(-2.7, 0.0, 1.32), 0.0, 0.13),
+    ("REPLICA", Vec3::new(0.0, 0.0, 1.32), 0.0, 0.13),
+    ("POLICE OFFICER", Vec3::new(2.7, 0.0, 1.32), 0.0, 0.13),
+    ("TYRANNOSAURUS", Vec3::new(-16.0, 0.0, -10.4), 0.0, 0.34),
+    ("ALIEN", Vec3::new(14.0, 0.0, -13.0), 0.0, 0.34),
+    ("TAXI", Vec3::new(-11.0, 0.0, 13.2), 3.14159, 0.26),
+    ("AMBULANCE", Vec3::new(0.0, 0.0, 13.4), 3.14159, 0.26),
+    ("FIRE ENGINE", Vec3::new(11.0, 0.0, 13.2), 3.14159, 0.26),
+    ("HOUSE", Vec3::new(3.0, 0.0, 33.0), 3.14159, 0.30),
     ("GOLEM", Vec3::new(0.0, 0.0, -10.9), 0.0, 0.42),
     ("AK 47", Vec3::new(6.5, 0.0, -2.9), -0.55, 0.16),
     ("HUMAN FORM", Vec3::new(-6.5, 0.0, -2.9), 0.55, 0.16),

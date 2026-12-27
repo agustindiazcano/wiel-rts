@@ -104,6 +104,11 @@
   - [ ] **Phase M5 (`wiel-engine` + `wiel-rts`)**: Two-pass Hi-Z GPU occlusion culling (`multi_draw_indexed_indirect`) and periodic `cargo-bloat` / `cargo-llvm-lines` audit on cold paths.
 
 ## MODEL LAB: what is left (2026-12-27)
+- [x] Police officer, taxi, ambulance, fire engine, house, tyrannosaurus and our own alien, with doors that open and glass that breaks (branch `feat/real-models`).
+- [x] `wiel-engine` 0.1.12 (`MAT_GLASS`) published and pinned.
+- [ ] Use the new taxi, ambulance and fire engine in the traffic of `BIG CITY` (they need far versions), and the house in its streets.
+- [ ] Doors and glass of the kits on other maps, for the squad and the hostiles, and driving the kits.
+- [ ] Cost of `MODEL LAB` in `--release` with the kits on the UHD 620.
 - [x] Models by Blender scripts (AK-47, police car, human figure, golem, replica of the marine) and their map, with movements of our own.
 - [ ] Replica of the marine: narrower shoulders with the arms down, and a face with more detail.
 - [ ] If the author likes them: use the replica as an outfit, the AK-47 as a weapon of the shop, the car in the traffic, and the golem as the giant of section 17 of [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md). The car and the AK need a cheaper model first.
