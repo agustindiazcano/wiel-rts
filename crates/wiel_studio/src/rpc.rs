@@ -15,9 +15,10 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::anim::generate_dsl_clip;
 use crate::doctor::run_doctor;
 use crate::docs;
-use crate::glb::{export_ir_file, export_sample_glb, sample_ir_for_bay};
+use crate::glb::{export_ir_file, export_ir_with_clips_file, export_sample_glb, sample_ir_for_bay};
 use crate::ir::{AssetIr, SoftTissueMode, SoftTissueZone};
 use crate::matgraph::bake_material_graph;
 use crate::render::{inspect_glb, validate_and_render_all, validate_and_render_mode, RenderMode};
@@ -247,6 +248,29 @@ fn dispatch(method: &str, params: &Value) -> Result<Value, (i32, String)> {
             )
             .map_err(|e| (-32603, e))?;
             serde_json::to_value(res).map_err(|e| (-32603, e.to_string()))
+        }
+        "anim.from_dsl" => {
+            let bay_or_ir = req_str(params, "source")?;
+            let clip_name = req_str(params, "clip")?;
+            let out_path = PathBuf::from(req_str(params, "out")?);
+            let ir = if bay_or_ir.ends_with(".json") && PathBuf::from(bay_or_ir).is_file() {
+                let text = std::fs::read_to_string(bay_or_ir).map_err(|e| (-32602, e.to_string()))?;
+                serde_json::from_str::<AssetIr>(&text).map_err(|e| (-32602, e.to_string()))?
+            } else {
+                let mut ir = sample_ir_for_bay(bay_or_ir);
+                auto_rig_hard_surface(&mut ir);
+                ir
+            };
+            let clip_data = generate_dsl_clip(&ir, clip_name).map_err(|e| (-32602, e))?;
+            let bytes = export_ir_with_clips_file(&ir, &[clip_data.clone()], &out_path).map_err(|e| (-32603, e))?;
+            Ok(json!({
+                "ok": true,
+                "asset": ir.meta.id,
+                "clip": clip_data.name,
+                "tracks": clip_data.tracks.len(),
+                "bytes": bytes,
+                "path": out_path.display().to_string(),
+            }))
         }
         "sidecar.capabilities" => call_sidecar("capabilities", json!({})).map_err(|e| (-32603, e)),
         "gen.multiview" | "gen.image_to_3d" | "part.segment" | "part.complete_amodal" | "tex.delight" => {

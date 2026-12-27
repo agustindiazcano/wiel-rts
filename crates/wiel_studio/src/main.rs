@@ -1,6 +1,7 @@
 //! `wiel_studio`: standalone agent-first Rust 3D asset compiler, validator, JSON-RPC 2.0 server,
 //! and interactive studio.
 
+mod anim;
 mod doctor;
 mod docs;
 mod glb;
@@ -89,6 +90,17 @@ enum Commands {
     },
     /// Query the optional lazy Python/CUDA neural sidecar capabilities as JSON.
     SidecarStatus,
+    /// Synthesize a Declarative Motion DSL clip and export a rigged/animated `.glb`.
+    Animate {
+        /// Bay ID or path to an `.ir.json` file.
+        source: String,
+        /// Motion DSL clip (`vehicle_patrol`, `huey_flight`, `revolver_fire`, `deagle_fire`, `shotgun_pump`, `quadruped_gallop`, `humanoid_idle`).
+        #[arg(long)]
+        clip: String,
+        /// Output `.glb` path containing real glTF 2.0 animation channels.
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Build and pack a deterministic multi-part sample `.glb` for one of the 8 showcase bays.
     ExportSample {
         /// Bay ID (`lapd_officer_f`, `us_sheriff_m`, `brown_horse`, `lapd_cruiser`, `uh1_huey`, `revolver`, `desert_eagle`, `shotgun`).
@@ -271,6 +283,31 @@ fn run(cli: Cli) -> Result<(), String> {
         Some(Commands::SidecarStatus) => {
             let val = sidecar::call_sidecar("capabilities", serde_json::json!({}))?;
             println!("{}", serde_json::to_string_pretty(&val).map_err(|e| e.to_string())?);
+            Ok(())
+        }
+        Some(Commands::Animate { source, clip, out }) => {
+            let ir = if source.ends_with(".json") && PathBuf::from(&source).is_file() {
+                let text = std::fs::read_to_string(&source).map_err(|e| format!("read {source}: {e}"))?;
+                serde_json::from_str::<AssetIr>(&text).map_err(|e| format!("parse ir: {e}"))?
+            } else {
+                let mut ir = glb::sample_ir_for_bay(&source);
+                auto_rig_hard_surface(&mut ir);
+                ir
+            };
+            let clip_data = anim::generate_dsl_clip(&ir, &clip)?;
+            let bytes = glb::export_ir_with_clips_file(&ir, &[clip_data.clone()], &out)?;
+            println!(
+                "{}",
+                serde_json::json!({
+                    "ok": true,
+                    "asset": ir.meta.id,
+                    "clip": clip_data.name,
+                    "duration_s": clip_data.duration_s,
+                    "tracks": clip_data.tracks.len(),
+                    "bytes": bytes,
+                    "path": out.display().to_string(),
+                })
+            );
             Ok(())
         }
         Some(Commands::ExportSample { bay, preset, out }) => {

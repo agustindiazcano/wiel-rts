@@ -31,6 +31,7 @@ and skeletal rigs, and opt-in C17 XPBD soft-tissue zones (disabled by default)."
   wiel_studio preset <ir.json> --preset <name>     Apply factory_new|patrol_worn|battle_damaged preset\n\
   wiel_studio rig-hard-surface <ir.json>           Infer wheel/door/rotor/slide pivots & joints\n\
   wiel_studio bake --out-dir <dir> [--preset P]    Run wgpu compute Material Graph (albedo/ORM/normal)\n\
+  wiel_studio animate <bay|ir> --clip C --out G    Export .glb with glTF 2.0 Motion DSL animation channels\n\
   wiel_studio sidecar-status                       Query optional Python/CUDA neural worker\n\
   wiel_studio export-sample <bay> [--preset P]     Pack a hero sample .glb directly to export-dir\n\
   wiel_studio validate-and-render <in.glb> --mode shaded|wireframe|normals|silhouette|uv|all\n\

@@ -10,6 +10,7 @@ use gltf_json as json;
 use json::validation::Checked::Valid;
 use json::Index;
 
+use crate::anim::{AnimClipData, TrackProperty};
 use crate::ir::{AssetCategory, AssetIr, AssetMeta, GlassPbr, JointSpec, MaterialSpec, MeshSource, PartNode};
 
 pub const HERO_BAYS: [&str; 8] = [
@@ -195,7 +196,13 @@ fn compile_mesh_source(src: &MeshSource) -> TriMesh {
 }
 
 /// Packs an `AssetIr` into a deterministic, 4-byte-aligned binary `.glb` buffer using `gltf-json`.
+#[allow(dead_code)]
 pub fn pack_ir_to_glb(ir: &AssetIr) -> Result<Vec<u8>, String> {
+    pack_ir_with_clips_to_glb(ir, &[])
+}
+
+/// Packs an `AssetIr` together with optional glTF 2.0 keyframe `AnimClipData` tracks into `.glb`.
+pub fn pack_ir_with_clips_to_glb(ir: &AssetIr, clips: &[AnimClipData]) -> Result<Vec<u8>, String> {
     let mut bin: Vec<u8> = Vec::new();
     let mut buffer_views: Vec<json::buffer::View> = Vec::new();
     let mut accessors: Vec<json::Accessor> = Vec::new();
@@ -497,6 +504,163 @@ pub fn pack_ir_to_glb(ir: &AssetIr) -> Result<Vec<u8>, String> {
         json::extras::RawValue::from_string(raw).ok()
     };
 
+    let mut animations: Vec<json::Animation> = Vec::new();
+    for clip in clips {
+        let mut channels = Vec::new();
+        let mut samplers = Vec::new();
+        for track in &clip.tracks {
+            let Some(node_idx) = nodes.iter().position(|n| n.name.as_deref() == Some(track.node_name.as_str())) else {
+                continue;
+            };
+            if track.times.is_empty() {
+                continue;
+            }
+            // Input keyframe times (SCALAR f32)
+            let t_min = track.times.iter().copied().fold(f32::INFINITY, f32::min);
+            let t_max = track.times.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            let mut t_bytes = Vec::with_capacity(track.times.len() * 4);
+            for &t in &track.times {
+                t_bytes.extend_from_slice(&t.to_le_bytes());
+            }
+            let (t_off, t_len) = append_bytes(&mut bin, &t_bytes);
+            let t_view = Index::new(buffer_views.len() as u32);
+            buffer_views.push(json::buffer::View {
+                buffer: Index::new(0),
+                byte_length: json::validation::USize64(t_len as u64),
+                byte_offset: Some(json::validation::USize64(t_off as u64)),
+                byte_stride: None,
+                name: None,
+                target: None,
+                extensions: None,
+                extras: Default::default(),
+            });
+            let t_acc = Index::new(accessors.len() as u32);
+            accessors.push(json::Accessor {
+                buffer_view: Some(t_view),
+                byte_offset: Some(json::validation::USize64(0)),
+                count: json::validation::USize64(track.times.len() as u64),
+                component_type: Valid(json::accessor::GenericComponentType(json::accessor::ComponentType::F32)),
+                extensions: None,
+                extras: Default::default(),
+                type_: Valid(json::accessor::Type::Scalar),
+                min: Some(json::Value::from(vec![t_min])),
+                max: Some(json::Value::from(vec![t_max])),
+                name: None,
+                normalized: false,
+                sparse: None,
+            });
+
+            // Output values (VEC3 translation or VEC4 quaternion rotation)
+            let (out_acc, path_prop) = match &track.property {
+                TrackProperty::Translation(vals) => {
+                    let mut v_bytes = Vec::with_capacity(vals.len() * 12);
+                    for v in vals {
+                        for f in v {
+                            v_bytes.extend_from_slice(&f.to_le_bytes());
+                        }
+                    }
+                    let (v_off, v_len) = append_bytes(&mut bin, &v_bytes);
+                    let v_view = Index::new(buffer_views.len() as u32);
+                    buffer_views.push(json::buffer::View {
+                        buffer: Index::new(0),
+                        byte_length: json::validation::USize64(v_len as u64),
+                        byte_offset: Some(json::validation::USize64(v_off as u64)),
+                        byte_stride: None,
+                        name: None,
+                        target: None,
+                        extensions: None,
+                        extras: Default::default(),
+                    });
+                    let acc = Index::new(accessors.len() as u32);
+                    accessors.push(json::Accessor {
+                        buffer_view: Some(v_view),
+                        byte_offset: Some(json::validation::USize64(0)),
+                        count: json::validation::USize64(vals.len() as u64),
+                        component_type: Valid(json::accessor::GenericComponentType(json::accessor::ComponentType::F32)),
+                        extensions: None,
+                        extras: Default::default(),
+                        type_: Valid(json::accessor::Type::Vec3),
+                        min: None,
+                        max: None,
+                        name: None,
+                        normalized: false,
+                        sparse: None,
+                    });
+                    (acc, json::animation::Property::Translation)
+                }
+                TrackProperty::Rotation(vals) => {
+                    let mut v_bytes = Vec::with_capacity(vals.len() * 16);
+                    for q in vals {
+                        for f in q {
+                            v_bytes.extend_from_slice(&f.to_le_bytes());
+                        }
+                    }
+                    let (v_off, v_len) = append_bytes(&mut bin, &v_bytes);
+                    let v_view = Index::new(buffer_views.len() as u32);
+                    buffer_views.push(json::buffer::View {
+                        buffer: Index::new(0),
+                        byte_length: json::validation::USize64(v_len as u64),
+                        byte_offset: Some(json::validation::USize64(v_off as u64)),
+                        byte_stride: None,
+                        name: None,
+                        target: None,
+                        extensions: None,
+                        extras: Default::default(),
+                    });
+                    let acc = Index::new(accessors.len() as u32);
+                    accessors.push(json::Accessor {
+                        buffer_view: Some(v_view),
+                        byte_offset: Some(json::validation::USize64(0)),
+                        count: json::validation::USize64(vals.len() as u64),
+                        component_type: Valid(json::accessor::GenericComponentType(json::accessor::ComponentType::F32)),
+                        extensions: None,
+                        extras: Default::default(),
+                        type_: Valid(json::accessor::Type::Vec4),
+                        min: None,
+                        max: None,
+                        name: None,
+                        normalized: false,
+                        sparse: None,
+                    });
+                    (acc, json::animation::Property::Rotation)
+                }
+            };
+
+            let sampler_idx = Index::new(samplers.len() as u32);
+            samplers.push(json::animation::Sampler {
+                input: t_acc,
+                interpolation: Valid(json::animation::Interpolation::Linear),
+                output: out_acc,
+                extensions: None,
+                extras: Default::default(),
+            });
+            channels.push(json::animation::Channel {
+                sampler: sampler_idx,
+                target: json::animation::Target {
+                    node: Index::new(node_idx as u32),
+                    path: Valid(path_prop),
+                    extensions: None,
+                    extras: Default::default(),
+                },
+                extensions: None,
+                extras: Default::default(),
+            });
+        }
+        if !channels.is_empty() {
+            animations.push(json::Animation {
+                name: Some(clip.name.clone()),
+                channels,
+                samplers,
+                extensions: None,
+                extras: Default::default(),
+            });
+        }
+    }
+
+    while bin.len() % 4 != 0 {
+        bin.push(0);
+    }
+
     let root = json::Root {
         asset: json::Asset {
             generator: Some(format!("wiel_studio {}", env!("CARGO_PKG_VERSION"))),
@@ -504,6 +668,7 @@ pub fn pack_ir_to_glb(ir: &AssetIr) -> Result<Vec<u8>, String> {
             ..Default::default()
         },
         extensions_used,
+        animations,
         buffers: vec![json::Buffer {
             byte_length: json::validation::USize64(bin.len() as u64),
             uri: None,
@@ -675,47 +840,107 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                 MaterialSpec { name: "rotor_gunmetal".into(), base_color: [0.12, 0.13, 0.14, 1.0], metallic: 0.78, roughness: 0.34, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, damage: 0.0, wetness: 0.0, dirt: 0.05 },
             ],
             parts: vec![
-                part("skid_l", [-1.05, 0.0, 0.4], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.12, 0.10, 4.4] }, JointSpec::Fixed),
-                part("skid_r", [1.05, 0.0, 0.4], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.12, 0.10, 4.4] }, JointSpec::Fixed),
+                part("skid_l", [-1.05, 0.0, 0.4], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.12, 0.10, 4.6] }, JointSpec::Fixed),
+                part("skid_r", [1.05, 0.0, 0.4], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.12, 0.10, 4.6] }, JointSpec::Fixed),
+                part("strut_fl", [-0.96, 0.08, 1.5], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.10, 0.56, 0.10] }, JointSpec::Fixed),
+                part("strut_fr", [0.96, 0.08, 1.5], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.10, 0.56, 0.10] }, JointSpec::Fixed),
+                part("strut_rl", [-0.96, 0.08, -0.7], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.10, 0.56, 0.10] }, JointSpec::Fixed),
+                part("strut_rr", [0.96, 0.08, -0.7], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.10, 0.56, 0.10] }, JointSpec::Fixed),
                 part("fuselage", [0.0, 0.58, 0.4], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [2.20, 1.55, 5.1] }, JointSpec::Fixed),
+                part("sliding_door_l", [-1.14, 0.72, 0.1], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [0.08, 1.24, 1.85] }, JointSpec::Prismatic { axis: [0.0, 0.0, -1.0], min_m: 0.0, max_m: 1.4 }),
+                part("sliding_door_r", [1.14, 0.72, 0.1], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [0.08, 1.24, 1.85] }, JointSpec::Prismatic { axis: [0.0, 0.0, -1.0], min_m: 0.0, max_m: 1.4 }),
                 part("canopy", [0.0, 0.78, 3.25], id_rot, "canopy_glass", MeshSource::ParametricFrustum { bottom_size: [2.05, 1.85], top_size: [1.60, 1.05], height: 1.25, top_offset_xz: [0.0, -0.35] }, JointSpec::Fixed),
+                part("turbine_exhaust", [0.0, 2.13, -1.65], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.64, 0.42, 1.35] }, JointSpec::Fixed),
                 part("tail_boom", [0.0, 1.25, -4.4], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [0.52, 0.62, 5.4] }, JointSpec::Fixed),
                 part("tail_fin", [0.0, 1.45, -6.9], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [0.18, 1.65, 0.95] }, JointSpec::Fixed),
+                part("tail_rotor", [0.22, 2.35, -7.0], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.06, 2.20, 0.18] }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
                 part("rotor_mast", [0.0, 2.75, 0.3], id_rot, "rotor_gunmetal", MeshSource::ParametricCylinder { radius: 0.16, height: 1.25, segments: 12 }, JointSpec::Fixed),
                 part("main_rotor", [0.0, 3.38, 0.3], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [12.4, 0.06, 0.44] }, JointSpec::Revolute { axis: [0.0, 1.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
             ],
             rig: None,
             soft_tissue: vec![],
         },
-        "revolver" | "desert_eagle" | "shotgun" => {
-            let (len, h, w) = match bay_id {
-                "shotgun" => (1.02_f32, 0.19_f32, 0.055_f32),
-                "desert_eagle" => (0.27, 0.16, 0.042),
-                _ => (0.28, 0.15, 0.042),
-            };
+        "revolver" => {
+            let cyl_rot = glam::Quat::from_rotation_x(std::f32::consts::FRAC_PI_2).to_array();
             AssetIr {
                 schema_version: "1.0".into(),
                 meta: AssetMeta {
-                    id: bay_id.into(),
+                    id: "revolver".into(),
                     category: AssetCategory::Firearm,
-                    target_scale_m: [w, h, len],
+                    target_scale_m: [0.044, 0.155, 0.285],
                     lod_budgets: [8_000, 3_500, 1_200],
                     up_axis: "+Y".into(),
                     forward_axis: "+Z".into(),
                 },
                 materials: vec![
-                    MaterialSpec { name: "blued_steel_gunmetal".into(), base_color: [0.16, 0.18, 0.21, 1.0], metallic: 0.85, roughness: 0.28, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.15, damage: 0.0, wetness: 0.0, dirt: 0.0 },
-                    MaterialSpec { name: "walnut_grip_molded".into(), base_color: [0.28, 0.15, 0.07, 1.0], metallic: 0.0, roughness: 0.65, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, damage: 0.0, wetness: 0.0, dirt: 0.0 },
+                    MaterialSpec { name: "blued_steel_gunmetal".into(), base_color: [0.18, 0.20, 0.23, 1.0], metallic: 0.88, roughness: 0.24, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.12, damage: 0.0, wetness: 0.0, dirt: 0.0 },
+                    MaterialSpec { name: "walnut_grip_molded".into(), base_color: [0.30, 0.15, 0.06, 1.0], metallic: 0.0, roughness: 0.62, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.08, damage: 0.0, wetness: 0.0, dirt: 0.0 },
                 ],
                 parts: vec![
-                    part("grip", [0.0, 0.0, -len * 0.28], id_rot, "walnut_grip_molded", MeshSource::ParametricBox { size: [w * 0.85, h * 0.58, len * 0.22] }, JointSpec::Fixed),
-                    part("receiver", [0.0, h * 0.48, 0.0], id_rot, "blued_steel_gunmetal", MeshSource::ParametricBox { size: [w, h * 0.36, len * 0.52] }, JointSpec::Fixed),
-                    part("barrel", [0.0, h * 0.62, len * 0.32], id_rot, "blued_steel_gunmetal", MeshSource::ParametricBox { size: [w * 0.62, h * 0.24, len * 0.44] }, JointSpec::Fixed),
+                    part("grip", [0.0, 0.0, -0.095], id_rot, "walnut_grip_molded", MeshSource::ParametricFrustum { bottom_size: [0.036, 0.056], top_size: [0.030, 0.042], height: 0.092, top_offset_xz: [0.0, 0.018] }, JointSpec::Fixed),
+                    part("frame", [0.0, 0.072, -0.020], id_rot, "blued_steel_gunmetal", MeshSource::ParametricBox { size: [0.026, 0.068, 0.125] }, JointSpec::Fixed),
+                    part("cylinder", [0.0, 0.110, 0.002], cyl_rot, "blued_steel_gunmetal", MeshSource::ParametricCylinder { radius: 0.022, height: 0.044, segments: 18 }, JointSpec::Revolute { axis: [0.0, 0.0, 1.0], min_deg: 0.0, max_deg: 60.0 }),
+                    part("barrel", [0.0, 0.114, 0.098], id_rot, "blued_steel_gunmetal", MeshSource::ParametricBox { size: [0.020, 0.028, 0.135] }, JointSpec::Fixed),
+                    part("front_sight", [0.0, 0.142, 0.154], id_rot, "blued_steel_gunmetal", MeshSource::ParametricBox { size: [0.006, 0.012, 0.018] }, JointSpec::Fixed),
+                    part("hammer", [0.0, 0.128, -0.074], id_rot, "blued_steel_gunmetal", MeshSource::ParametricBox { size: [0.012, 0.026, 0.022] }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -35.0, max_deg: 5.0 }),
+                    part("trigger", [0.0, 0.066, -0.016], id_rot, "blued_steel_gunmetal", MeshSource::ParametricBox { size: [0.008, 0.024, 0.010] }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -25.0, max_deg: 0.0 }),
                 ],
                 rig: None,
                 soft_tissue: vec![],
             }
         }
+        "desert_eagle" => AssetIr {
+            schema_version: "1.0".into(),
+            meta: AssetMeta {
+                id: "desert_eagle".into(),
+                category: AssetCategory::Firearm,
+                target_scale_m: [0.042, 0.162, 0.272],
+                lod_budgets: [8_000, 3_500, 1_200],
+                up_axis: "+Y".into(),
+                forward_axis: "+Z".into(),
+            },
+            materials: vec![
+                MaterialSpec { name: "brushed_chrome_gunmetal".into(), base_color: [0.68, 0.70, 0.73, 1.0], metallic: 0.92, roughness: 0.20, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.08, damage: 0.0, wetness: 0.0, dirt: 0.0 },
+                MaterialSpec { name: "polymer_grip_molded".into(), base_color: [0.06, 0.06, 0.07, 1.0], metallic: 0.0, roughness: 0.82, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.10, damage: 0.0, wetness: 0.0, dirt: 0.0 },
+            ],
+            parts: vec![
+                part("grip", [0.0, 0.0, -0.082], id_rot, "polymer_grip_molded", MeshSource::ParametricFrustum { bottom_size: [0.038, 0.056], top_size: [0.036, 0.052], height: 0.098, top_offset_xz: [0.0, 0.016] }, JointSpec::Fixed),
+                part("magazine", [0.0, 0.002, -0.082], id_rot, "brushed_chrome_gunmetal", MeshSource::ParametricBox { size: [0.026, 0.092, 0.042] }, JointSpec::Prismatic { axis: [0.0, -1.0, 0.0], min_m: 0.0, max_m: 0.12 }),
+                part("frame", [0.0, 0.088, 0.002], id_rot, "brushed_chrome_gunmetal", MeshSource::ParametricBox { size: [0.036, 0.028, 0.240] }, JointSpec::Fixed),
+                part("slide", [0.0, 0.116, -0.032], id_rot, "brushed_chrome_gunmetal", MeshSource::ParametricBox { size: [0.038, 0.040, 0.175] }, JointSpec::Prismatic { axis: [0.0, 0.0, -1.0], min_m: 0.0, max_m: 0.07 }),
+                part("barrel", [0.0, 0.118, 0.092], id_rot, "brushed_chrome_gunmetal", MeshSource::ParametricFrustum { bottom_size: [0.034, 0.110], top_size: [0.022, 0.108], height: 0.038, top_offset_xz: [0.0, 0.0] }, JointSpec::Fixed),
+                part("hammer", [0.0, 0.124, -0.122], id_rot, "polymer_grip_molded", MeshSource::ParametricBox { size: [0.014, 0.022, 0.018] }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -30.0, max_deg: 0.0 }),
+                part("trigger", [0.0, 0.068, -0.018], id_rot, "polymer_grip_molded", MeshSource::ParametricBox { size: [0.009, 0.022, 0.010] }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -20.0, max_deg: 0.0 }),
+            ],
+            rig: None,
+            soft_tissue: vec![],
+        },
+        "shotgun" => AssetIr {
+            schema_version: "1.0".into(),
+            meta: AssetMeta {
+                id: "shotgun".into(),
+                category: AssetCategory::Firearm,
+                target_scale_m: [0.056, 0.195, 1.020],
+                lod_budgets: [10_000, 4_500, 1_500],
+                up_axis: "+Y".into(),
+                forward_axis: "+Z".into(),
+            },
+            materials: vec![
+                MaterialSpec { name: "parkerized_steel_gunmetal".into(), base_color: [0.14, 0.15, 0.17, 1.0], metallic: 0.84, roughness: 0.36, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.18, damage: 0.0, wetness: 0.0, dirt: 0.0 },
+                MaterialSpec { name: "oiled_walnut_molded".into(), base_color: [0.27, 0.14, 0.06, 1.0], metallic: 0.0, roughness: 0.58, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.12, damage: 0.0, wetness: 0.0, dirt: 0.0 },
+            ],
+            parts: vec![
+                part("stock", [0.0, 0.0, -0.340], id_rot, "oiled_walnut_molded", MeshSource::ParametricFrustum { bottom_size: [0.044, 0.340], top_size: [0.036, 0.320], height: 0.125, top_offset_xz: [0.0, 0.01] }, JointSpec::Fixed),
+                part("receiver", [0.0, 0.088, -0.050], id_rot, "parkerized_steel_gunmetal", MeshSource::ParametricBox { size: [0.046, 0.068, 0.240] }, JointSpec::Fixed),
+                part("bolt", [0.020, 0.118, -0.030], id_rot, "parkerized_steel_gunmetal", MeshSource::ParametricBox { size: [0.012, 0.024, 0.085] }, JointSpec::Prismatic { axis: [0.0, 0.0, -1.0], min_m: 0.0, max_m: 0.09 }),
+                part("barrel_tube", [0.0, 0.132, 0.285], id_rot, "parkerized_steel_gunmetal", MeshSource::ParametricBox { size: [0.026, 0.028, 0.450] }, JointSpec::Fixed),
+                part("mag_tube", [0.0, 0.102, 0.260], id_rot, "parkerized_steel_gunmetal", MeshSource::ParametricBox { size: [0.024, 0.024, 0.400] }, JointSpec::Fixed),
+                part("forend_pump", [0.0, 0.088, 0.240], id_rot, "oiled_walnut_molded", MeshSource::ParametricBox { size: [0.052, 0.052, 0.200] }, JointSpec::Prismatic { axis: [0.0, 0.0, -1.0], min_m: 0.0, max_m: 0.11 }),
+                part("trigger", [0.0, 0.064, -0.115], id_rot, "parkerized_steel_gunmetal", MeshSource::ParametricBox { size: [0.008, 0.024, 0.012] }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -20.0, max_deg: 0.0 }),
+            ],
+            rig: None,
+            soft_tissue: vec![],
+        },
         "brown_horse" => AssetIr {
             schema_version: "1.0".into(),
             meta: AssetMeta {
@@ -778,7 +1003,11 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
 }
 
 pub fn export_ir_file(ir: &AssetIr, out_path: &Path) -> Result<usize, String> {
-    let bytes = pack_ir_to_glb(ir)?;
+    export_ir_with_clips_file(ir, &[], out_path)
+}
+
+pub fn export_ir_with_clips_file(ir: &AssetIr, clips: &[AnimClipData], out_path: &Path) -> Result<usize, String> {
+    let bytes = pack_ir_with_clips_to_glb(ir, clips)?;
     if let Some(parent) = out_path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent).map_err(|e| format!("create dir: {e}"))?;
