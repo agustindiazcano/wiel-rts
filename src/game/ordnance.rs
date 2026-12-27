@@ -353,6 +353,7 @@ impl Ordnance {
     pub fn render(&self, renderer: &mut Renderer, zoomed: bool) {
         for f in self.flashes.iter().filter(|f| f.2 > 0.0) {
             renderer.push_point_light(f.0, f.1, [1.0, 0.62, 0.28], 5.0 * f.2);
+            renderer.push_heat_source(f.0, f.1 * 0.65, 1.35 * f.2);
             glow(renderer, f.0, f.1 * if zoomed { 0.12 } else { 0.24 }, [255, 160, 76], 0.7 * f.2);
         }
         for (k, d) in self.decoys.iter().enumerate() {

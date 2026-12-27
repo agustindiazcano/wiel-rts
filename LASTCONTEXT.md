@@ -2,6 +2,33 @@
 
 > **Last updated**: 2026-12-26
 
+## Plaster and oak in the HD pack (2026-12-27, branch `feat/hd-plaster-oak`)
+- From Lucas's #57 and #54: `MAT_PLAIN` is a quarter of a meter of white plaster, without the vertical stripes on the walls, and `MAT_WOOD` is oak boards, without the seams across floors and doors. Both are recipes in `tools/textures/scans.py`; the other 16 layers kept their bytes. The parquet was left out: it looks wrong on doors.
+- The oak is rougher than in #54 (0.55 at least instead of 0.32), because crates and fences use the same layer and looked varnished.
+- `pack_textures.py --layers N ...` packs only those layers. The scans go in `tools/textures/raw/`, which git ignores: `fetch_cc0.py` downloads them and the recipes check their hash.
+- Seen in headless captures: a house of BIG CITY, a crate of EARTH OUTPOST, the snow of ANTARCTICA and a street of TOWN. Not played by hand; frame times were not measured (same size and number of textures).
+
+## Furniture refinements & `wiel-engine v0.1.11` (2026-12-26, branch `feat/lucas-furniture-refinements`)
+- Published `wiel-engine v0.1.11` (PR #49): adds `MAT_GLAZED_CERAMIC` (ID 23, from #38 with `FX` `specular_aa_roughness` fix in `fs_photoreal.wgsl`), `mesh::compact` and `mesh::normals` (from #21), `MeshBuilder::indexed`, and CI `target-cpu=x86-64-v3`. Pinned `tag = "v0.1.11"` in `Cargo.toml`.
+- Integrated Lucas's five runtime furniture upgrades in `src/game/models/furniture.rs` (from #53 sofa, #56 bookcase, #58 washbasin, #61 fitted bedding, and #63 fruit pile) with fixes: `bookcase` spine foil offset increased from `0.0002` to `0.0010` m against z-fighting, `washbasin` upgraded to `MAT_GLAZED_CERAMIC`, `fruit_pile` refactored onto `MeshBuilder::indexed` + `finish_grounded()` (removing the duplicated engine AO baker), clean formatting, and scoped unit tests (`furniture_art_tests`).
+- The HD pack drew a grid on whatever uses `MAT_TWILL` (sofa, beds, uniforms): the scan `denim_fabric` has the two sewn seams of a pair of jeans, repeated 7 times per meter. Layer 15 now comes from a plain patch between them, made periodic. The recipe is in `tools/textures/scans.py`, and `pack_textures.py --layers 15` replaces only that layer; the other 17 kept their bytes.
+- The inner lip of the washbasin is rounder: a ring 9 mm wide with a sudden change of normal drew a dark broken line.
+- Seen in headless captures with procedural textures and with the HD pack, in both modes.
+
+## C17 / C++ / ISPC Native Kernels Plan (2026-12-26)
+- Audited `src/game/lab/solver.rs`, `src/game/lab/water.rs`, `src/game/zombie.rs`, `src/game/nav.rs`, and `../engine-test` graphics/spatial architecture, and authored the master prioritized C17/C++/ISPC plan in [docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md) (tracked in [PENDING.md](PENDING.md)).
+- Includes Priorities 1–7 across `wiel-engine` (P1 native BC3/BC7 GPU upload + `ispc_texcomp`/`bc7enc_rdo`/`basis_universal`, P2 Intel `MaskedOcclusionCulling`/ISPC for `CPU Assist`, P5 `meshoptimizer` + `clusterlod.h`) and `wiel-rts` (P3 batched BVH4 LOS/ballistics in C17/ISPC, P4 full C17 + Wide SIMD Physics & Water solver tested live in `PHYSICS LAB` & `WATER LAB` with graduation to main gameplay if it flies, P6 fused 2D CSR SIMD crowd separation + bit-packed BFS flow fields + AI LOD, P7 tactical AI/UI/maps strictly 100% Rust). No code modified yet.
+
+## Next-gen SOTA graphics & adaptive RAM — Phases 0, 1 & 2 implemented (2026-12-26)
+- Roadmap & SOTA research documented in [docs/GRAPHICS_ROADMAP.md](docs/GRAPHICS_ROADMAP.md) and linked from [docs/GRAPHICS.md](docs/GRAPHICS.md).
+- **Engine (`../engine-test`, branch `feat/nextgen-graphics`, synced with `v0.1.9`)**:
+  - **Phase 0 & 1**: `src/memory.rs` (`CacheMode` + `MemoryBudget::detect`, decoupled from GPU presets so a 32 GB machine automatically unlocks max safe RAM caching even on `TOASTER`/`LOW`/`MEDIUM`); `src/quality.rs` presets (`classic_ultra` = original `v0.1.8` ULTRA, `low`, `medium`, `high`, `ultra`, `overdrive` = 150%–200% supersampling; 100% native `render_scale = 1.0` in `LOW`..`ULTRA`), `AaMode`, `ColorGrade`, `LUT-Opt` smart `Governor`, `GpuTimer::breakdown()`, `Renderer::memory_budget()`, `Renderer::set_sea_scatter()`, and all Tier-1 SOTA WGSL shaders (Tokuyoshi specular AA, Turquin multi-scatter GGX, micro-shadowing, Hex-Tiling, distance-attenuated WGSL Shader Twins `< 8 m * zoom`, STBN blue noise, physical Rayleigh/Mie/Ozone sky, GGX point lights, puddle ripples + unit wet sheen, Jerlov water scatter + crest SSS, Blackbody fire, energy-conserving bloom + film halation, FXAA, auto-exposure, color grading).
+  - **Phase 2**: `GiMode` (`Off`, `SsilvbAo`, `SsilvbHalf`, `SsilvbHigh`), `CloudMode` (`Off`, `Fast2D`, `VolumetricLow`, `VolumetricHigh`), `skylighting`, `capsule_shadows`, `heat_haze`; 2-target MRT occlusion & bilateral blur (`Rgba8Unorm` light + `Rgba16Float` GI radiance), `screen_gi` (`@binding(13)`), `Renderer::push_capsule_shadow` & `Renderer::push_heat_source`; WGSL **SSILVB** 32-bit visibility bitmask AO + 1-bounce SSGI, **Skylighting**, **SIGMA + SVGF** bilateral denoising, **SGSR 2-style TAA**, **Nubis3-style 3D Volumetric Raymarched Cumulus Clouds** (with `FX` passed to `create_sky_pipeline`), **6-Way Lightmapped Volumetric Smoke**, **Analytical Capsule Shadows**, and **Heat Haze / Shockwave** UV refraction. Original crisp surface flashlight restored (removed milky volumetric cone haze in `fs_shafts`).
+- **Game (`wiel-rts`, `feat/nextgen-graphics` merged with `main`)**:
+  - Updated `src/game/graphics.rs` (8 presets: `TOASTER`, `PHOTOREAL (CLASSIC)`, `ULTRA (CLASSIC)`, `LOW`, `MEDIUM`, `HIGH`, `ULTRA`, `OVERDRIVE`; 44 settings; 100% native scale in `LOW`..`ULTRA` with manual `RENDER SCALE`; 10-second revert confirmation for `OVERDRIVE`/supersampling; live per-pass GPU breakdown + RAM cache HUD), wired `MemoryBudget` residency (`world/bigcity.rs`, `world/open.rs`, `loot.rs`, `mod.rs`), and wired Phase 2 scene feeds (`push_capsule_shadow`, `push_heat_source`).
+  - Added two peaceful showcase maps: **`GRAPHICS LAB`** (`MapId::GraphicsLab`, `world/graphics_lab.rs`, CLI `gfxlab`) and **`ANIMATION LAB`** (`MapId::AnimLab`, `anim_lab.rs`, `world/anim_lab.rs`, CLI `animlab`) featuring **`VANGUARD`** (`models/vanguard.rs`, `vanguard.rs`), a brand-new 9-mesh code-sculpted cyber-tactical blade operator with 7 full-body procedural animations and curved spring-physics drapery cape + twin scarves (`anim.rs`).
+  - Published `wiel-engine` `v0.1.10` (PR #48, including indoor `point_light_pbr` energy parity, SSILVB tangent-plane horizon fix, outdoor-gated Skylighting, crisp metallic-floor flashlight, clean architectural texture fidelity, and ACES neutral default palette) and pinned `tag = "v0.1.10"` in `Cargo.toml`.
+
 ## Military base of BIG CITY (2026-12-26, branch `feat/big-city-base`)
 - `garrison.rs`: 63 soldiers with fixed places: two sentries at each of the eight gates, a platoon of 16 with its sergeant that marches back and forth, three patrols of two along the lanes, pairs between the barracks, mechanics and guards of the motor pool. They only move with the player within 150 m of the base.
 - Creatures in sight within 42 m are shot at (`ally_shots_buf`, like the turrets), and hunt the soldiers (`Victim::Garrison`). A noise puts whoever hears it on guard for 6 s; the platoon and the patrols wait for whoever is left behind (`walked`).
@@ -593,6 +620,9 @@
 
 ## Immediate Next Step
 - The author watches the FORTRESS ISLAND cinematic with sound and tries the battle; also the big maps and LV-2. Adjust whatever they say (see `PENDING.md`).
+
+
+<!-- Historical separate-branch art notes follow; upstream adopted and refined the five furniture models in 23a8187 and 287217c. This cumulative branch retains the upstream furniture source unchanged; prior art witnesses remain historical evidence, not pending replacements. -->
 
 ### Decorative sofa art candidate (separate review branch)
 Only `furniture.rs`'s sofa generator and its neutral mesh contract test changed: tailored pad rings with a perimeter seam, finer existing twill material, and one loose accent pillow with more angular samples around the visible outline. Existing pale/tintable palette, arms, feet, size and catalogue budget preserved. Raw vertices 808 → 1,044; raw triangles 1,328 → 1,764 (budget 1,800). Three matched views were rendered using the pinned Wiel Engine v0.1.9 in an isolated decorative-only studio; draw calls 14 → 14, submitted triangles 4,056 → 5,364. Local sofa contract test passes. No physical GPU frame-rate claim or gameplay validation; the remaining fabric is stylized. See `docs/sofa-art-preview.md` for methodology.
