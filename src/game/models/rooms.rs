@@ -8,13 +8,16 @@ use rand::{Rng, SeedableRng};
 use wiel_engine::mesh::builder::{hash2, mul_rgb, Rgb};
 
 use super::city_meshes::{model, MODELS};
-use super::catalog::{stock, Placed};
+use super::catalog::{quarter_turn, stock, Placed};
 use super::{bigcity, civic as facades, downtown};
 use crate::game::ids::MeshId;
 
+mod barracks;
 mod civic;
 mod homes;
 mod work;
+
+pub use barracks::Quarters;
 
 /// Meters between the facade and the inner face of the walls: windows are set back into them.
 pub const WALL: f32 = 0.6;
@@ -45,12 +48,13 @@ pub enum Usage {
     Police,
     Hospital,
     Mall,
+    Barracks,
 }
 
 impl Usage {
     /// With a plan of its own instead of one made from the seed.
     pub fn is_civic(self) -> bool {
-        matches!(self, Self::Police | Self::Hospital | Self::Mall)
+        matches!(self, Self::Police | Self::Hospital | Self::Mall | Self::Barracks)
     }
 }
 
@@ -185,6 +189,7 @@ static STYLES: std::sync::LazyLock<Vec<Style>> = std::sync::LazyLock::new(|| {
         public(MeshId::CityPolice, &facades::POLICE, Usage::Police),
         public(MeshId::CityHospital, &facades::HOSPITAL, Usage::Hospital),
         public(MeshId::CityMall, &facades::MALL, Usage::Mall),
+        public(MeshId::CityBarracks, &facades::BARRACKS, Usage::Barracks),
     ]
 });
 
@@ -208,6 +213,8 @@ pub struct Shape {
     pub core: Option<(Vec2, Vec2)>,
     pub seed: u64,
     pub venue: Option<Venue>,
+    /// What it is for, if it is one of the barracks.
+    pub quarters: Quarters,
 }
 
 impl Shape {
@@ -228,7 +235,7 @@ impl Shape {
             23..=29 => Some(Venue::Club),
             _ => None,
         };
-        Self { style, scale, outer, lo: outer.0 + WALL, hi: outer.1 - WALL, door: s.door * scale.x, blind: [false; 4], core: None, seed, venue: venue.filter(|_| shop) }
+        Self { style, scale, outer, lo: outer.0 + WALL, hi: outer.1 - WALL, door: s.door * scale.x, blind: [false; 4], core: None, seed, venue: venue.filter(|_| shop), quarters: Quarters::ALL[(seed % 4) as usize] }
     }
 
     /// What the shop of its street floor sells.
@@ -408,6 +415,8 @@ pub enum Role {
     Doctor,
     Nurse,
     Patient,
+    Soldier,
+    Cook,
 }
 
 /// Letters of light on a wall.
@@ -1061,6 +1070,7 @@ pub fn build(s: &Shape, k: usize, out: &mut Floor) {
         Usage::Police => m.police(paint, &mut r),
         Usage::Hospital => m.hospital(paint, &mut r),
         Usage::Mall => m.mall(paint, &mut r),
+        Usage::Barracks => m.barracks(paint, &mut r),
         Usage::House if street => {
             m.ground_of_house(paint, &mut r);
         }

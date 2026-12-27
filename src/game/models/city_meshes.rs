@@ -8,7 +8,7 @@ use wiel_engine::mesh::{MeshKind, MeshTraits};
 use wiel_engine::types::{MeshData, MeshIndex};
 
 use super::bigcity::{self, Tile, BLOCKS, RING};
-use super::{checkpoint, city, civic, downtown, far, fortress, props};
+use super::{checkpoint, city, civic, downtown, far, props};
 use crate::game::ids::MeshId;
 
 /// A model that is seen from far away. `size` is its solid box; `front` says that it goes back from
@@ -51,7 +51,7 @@ pub static MODELS: [Model; 28] = [
     m(MeshId::GuardTower, v(3.6, 6.0, 3.6), false),
     m(MeshId::StreetTree, v(0.6, 6.5, 0.6), false),
     m(MeshId::Tree, v(0.45, 6.6, 0.45), false),
-    m(MeshId::FortBarracks, fortress::BARRACKS, false),
+    m(MeshId::CityBarracks, civic::BARRACKS.size, true),
     m(MeshId::GateWall, checkpoint::WALL, false),
     m(MeshId::CityPolice, civic::POLICE.size, true),
     m(MeshId::CityHospital, civic::HOSPITAL.size, true),
