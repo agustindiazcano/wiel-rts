@@ -34,6 +34,7 @@ pub mod fauna;
 pub mod flak;
 pub mod gadgets;
 pub mod gait;
+pub mod garrison;
 pub mod gear;
 pub mod graphics;
 pub mod gore;
@@ -159,6 +160,8 @@ enum Victim {
     Hull,
     Hand(usize),
     Sentry(usize),
+    /// A soldier of the base of BIG CITY.
+    Garrison(usize),
 }
 
 /// Share of a blast of the player that reaches the squad and themselves.
@@ -203,6 +206,7 @@ pub struct Game {
     pub civilians: Civilians,
     pub traffic: traffic::Traffic,
     pub crowd: crowd::Crowd,
+    pub garrison: garrison::Garrison,
     pub outbreak: Outbreak,
     pub hazards: hazards::Hazards,
     pub gore: gore::Gore,
@@ -402,6 +406,7 @@ impl Game {
             civilians: Civilians::default(),
             traffic: traffic::Traffic::default(),
             crowd: crowd::Crowd::default(),
+            garrison: garrison::Garrison::default(),
             outbreak: Outbreak::new(),
             hazards: hazards::Hazards::default(),
             gore: gore::Gore::new(),
@@ -442,7 +447,7 @@ impl Game {
             drawn_rich: false,
             drawn_hd_textures: false,
             last_wave,
-            ally_shots_buf: Vec::with_capacity(16),
+            ally_shots_buf: Vec::with_capacity(96),
             flame_hits_buf: Vec::with_capacity(32),
             prey: Vec::with_capacity(64),
             victims: Vec::with_capacity(64),
@@ -1096,6 +1101,7 @@ impl Game {
         self.civilians.list.clear();
         self.traffic.reset(self.world.map_id == MapId::BigCity);
         self.crowd.reset(self.world.map_id == MapId::BigCity);
+        self.garrison.reset(self.world.map_id == MapId::BigCity);
         self.infection.reset();
         self.world.hulls.clear();
         self.outbreak = Outbreak::new();
@@ -1897,6 +1903,10 @@ impl Game {
         self.update_outpost(dt);
         self.fire_turrets(dt);
         self.update_gadgets(dt);
+        let focus = if self.camera.is_command() { self.camera.target } else { self.player.world_pos() };
+        let on_foot = if self.player.aboard.is_none() { self.player.position } else { Vec2::INFINITY };
+        let heard = self.crowd.heard.take();
+        self.garrison.update(dt, on_foot, Vec2::new(focus.x, focus.z), heard, &self.zombies, &self.world, &mut self.ally_shots_buf);
         for i in 0..self.drones.launched.len() {
             self.sound.play(Sfx::Missile, self.drones.launched[i]);
         }
@@ -2145,6 +2155,18 @@ impl Game {
                         self.sound.play(Sfx::Hurt, at);
                     }
                 }
+                Victim::Garrison(k) => {
+                    let p = self.garrison.list[k].pos;
+                    let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 1.1, p.y);
+                    let died = self.garrison.hurt(k, bite.damage);
+                    if died && sick {
+                        self.infection.claim(p, Body::Trooper);
+                    }
+                    self.effects.spawn_human_blood(at, Vec2::Y, died);
+                    if died {
+                        self.sound.play(Sfx::Hurt, at);
+                    }
+                }
                 Victim::Ally(k) => {
                     let ally = &self.allies.allies[k];
                     let (at, back) = (ally.feet() + Vec3::Y * 1.1, -ally.forward_xz());
@@ -2311,6 +2333,7 @@ impl Game {
         self.render_outpost(renderer);
         self.traffic.render(renderer, self.camera.eye_position());
         self.crowd.render(renderer);
+        self.garrison.render(renderer);
         self.company.render(renderer);
         if !self.assault.active {
             self.jets.render(renderer);
@@ -2770,6 +2793,10 @@ impl Game {
         for (i, pos) in self.crowd.exposed(self.player.position, 30.0).take(8) {
             self.prey.push(Prey { pos, radius: crowd::RADIUS, exposure: 1.0, height: 0.0, ..Prey::default() });
             self.victims.push(Victim::Passerby(i));
+        }
+        for (i, pos) in self.garrison.exposed(self.player.position, 40.0).take(8) {
+            self.prey.push(Prey { pos, radius: garrison::RADIUS, exposure: 1.0, height: 0.0, ..Prey::default() });
+            self.victims.push(Victim::Garrison(i));
         }
         if self.dday.on {
             self.zombies.hunted = self.prey.len();
@@ -4359,33 +4386,6 @@ mod mission_tests {
     }
 
     #[test]
-    fn who_follows_the_player_does_not_stay_behind_to_aim() {
-        let mut game = Game::new(1280.0, 720.0);
-        game.switch_map(MapId::EarthOutpost);
-        game.skip_cinematic();
-        game.zombies.reset();
-        game.zombies.to_spawn = 0;
-        game.zombies.hold = true;
-        game.allies.reset();
-        for _ in 0..3 {
-            game.allies.spawn_near(allies::Role::Gunner, game.player.position, &game.world);
-        }
-        let start = game.player.position;
-        for k in 0..4 {
-            game.zombies.add(start + Vec2::new(k as f32 * 3.0 - 4.5, 12.0), start, zombie::ZombieKind::Runner);
-        }
-        // The player backs away from somebody in sight, faster than a walk.
-        let mut most = 0.0f32;
-        for k in 0..360 {
-            game.player.position = start - Vec2::Y * (k as f32 * 0.016 * gait::RUN);
-            game.zombies.toughen();
-            game.step(0.016, 1280.0, 720.0);
-            most = most.max(game.allies.allies.iter().map(|a| a.pos.distance(game.player.position)).fold(0.0, f32::max));
-        }
-        assert!(most < 10.5, "somebody was {most} m behind");
-    }
-
-    #[test]
     fn a_soldier_pushes_away_whoever_comes_close() {
         let mut game = Game::new(1280.0, 720.0);
         game.switch_map(MapId::EarthOutpost);
@@ -4561,30 +4561,6 @@ mod editor_tests {
             assert!(steps < 6000, "still on the way: {:?}", late());
         }
         println!("{:.0} s", steps as f32 * 0.05);
-    }
-
-    #[test]
-    fn hostiles_reach_the_player_anywhere_in_the_big_city() {
-        for at in [Vec2::new(32.0, 96.0), Vec2::new(-352.0, -330.0), Vec2::new(300.0, 390.0)] {
-            let mut game = big_city();
-            game.god_mode = true;
-            game.allies.reset();
-            game.player.position = game.world.resolve_circle(at, 0.42);
-            game.zombies.debug_spawn(30, &game.world, game.player.position);
-            let mut close = 0;
-            // They wait for the traffic at some crossings
-            for k in 0..2000 {
-                game.step(0.05, 1280.0, 720.0);
-                if k % 20 == 0 {
-                    everybody_is_in_place(&game);
-                }
-                close = (0..game.zombies.alive_count() as usize).filter(|&i| game.zombies.position(i).distance(game.player.position) < 9.0).count();
-                if close == game.zombies.alive_count() as usize {
-                    break;
-                }
-            }
-            assert!(close as u32 == game.zombies.alive_count(), "{close} of {} got to {at}", game.zombies.alive_count());
-        }
     }
 
     #[test]

@@ -28,6 +28,7 @@ pub fn finish(u: Usage, k: usize) -> (Stuff, Rgb, Rgb) {
         (Usage::Police, 0) => (Stuff::Stone, [0.30, 0.31, 0.32], [0.52, 0.56, 0.60]),
         (Usage::Police, 1) => (Stuff::Cloth, [0.10, 0.12, 0.16], [0.58, 0.55, 0.47]),
         (Usage::Police, _) => (Stuff::Stone, [0.20, 0.22, 0.24], [0.46, 0.50, 0.52]),
+        (Usage::Barracks, _) => (Stuff::Stone, [0.27, 0.27, 0.25], [0.56, 0.55, 0.46]),
         (Usage::Hospital, 2) => (Stuff::Stone, [0.40, 0.52, 0.50], [0.60, 0.72, 0.70]),
         (Usage::Hospital, _) => (Stuff::Stone, [0.52, 0.55, 0.54], [0.70, 0.74, 0.72]),
         (_, 0) => (Stuff::Stone, [0.56, 0.52, 0.45], [0.68, 0.65, 0.59]),
@@ -96,7 +97,7 @@ impl Maker<'_> {
     }
 
     /// Bars along X from `a` to `b` with a gate at `gate`, and wall over them.
-    fn bars(&mut self, z: f32, (a, b): (f32, f32), gate: f32, paint: Rgb) {
+    pub(super) fn bars(&mut self, z: f32, (a, b): (f32, f32), gate: f32, paint: Rgb) {
         let iron = [0.16, 0.17, 0.18];
         let (l, r) = (gate - 0.62, gate + 0.62);
         for (from, to) in [(a, l), (r, b)] {
@@ -316,6 +317,23 @@ impl Maker<'_> {
         }
     }
 
+    /// Rifles side by side on the back wall `z0`, from `a` to `b`.
+    pub(super) fn guns(&mut self, (a, b): (f32, f32), z0: f32) {
+        self.body(v((a + b) * 0.5, z0 + 0.20), 0, (b - a, 2.1, 0.36));
+        self.add(v(a, z0), v(b, z0 + 0.06), (0.35, 2.2), Stuff::Wood, mul_rgb(OAK, 0.6), false, false);
+        self.add(v(a, z0 + 0.06), v(b, z0 + 0.34), (0.35, 0.42), Stuff::Wood, OAK, false, false);
+        self.add(v(a, z0 + 0.06), v(b, z0 + 0.20), (1.30, 1.35), Stuff::Wood, OAK, false, false);
+        let n = ((b - a) / 0.26) as i32;
+        for i in 0..n {
+            let at = v(a + (i as f32 + 0.5) * 0.26, z0 + 0.18);
+            // Butt, body, magazine and barrel
+            self.deco(at, 0.42, (0.045, 0.28, 0.13), Stuff::Plain, DARK);
+            self.deco(at, 0.70, (0.050, 0.34, 0.08), Stuff::Plain, [0.055, 0.055, 0.06]);
+            self.deco(at + v(0.0, 0.08), 0.78, (0.030, 0.10, 0.12), Stuff::Plain, DARK);
+            self.deco(at, 1.04, (0.024, 0.42, 0.024), Stuff::Plain, [0.10, 0.10, 0.11]);
+        }
+    }
+
     // ----------------------------------------------------------------------- police station
 
     pub fn police(&mut self, paint: Rgb, r: &mut StdRng) {
@@ -503,21 +521,8 @@ impl Maker<'_> {
                 self.person(v(-2.6, -5.3), 0.0, PI, Act::Stand, Role::Officer, r);
                 // Armory: guns behind bars, vests and ammunition
                 self.bars(-13.2, (2.07, x1), 4.6, [0.36, 0.37, 0.38]);
-                for (a, b) in [(3.0f32, 8.2f32), (8.8, 14.0)] {
-                    self.body(v((a + b) * 0.5, z0 + 0.20), 0, (b - a, 2.1, 0.36));
-                    self.add(v(a, z0), v(b, z0 + 0.06), (0.35, 2.2), Stuff::Wood, mul_rgb(OAK, 0.6), false, false);
-                    self.add(v(a, z0 + 0.06), v(b, z0 + 0.34), (0.35, 0.42), Stuff::Wood, OAK, false, false);
-                    self.add(v(a, z0 + 0.06), v(b, z0 + 0.20), (1.30, 1.35), Stuff::Wood, OAK, false, false);
-                    let n = ((b - a) / 0.26) as i32;
-                    for i in 0..n {
-                        let at = v(a + (i as f32 + 0.5) * 0.26, z0 + 0.18);
-                        // Butt, body, magazine and barrel
-                        self.deco(at, 0.42, (0.045, 0.28, 0.13), Stuff::Plain, DARK);
-                        self.deco(at, 0.70, (0.050, 0.34, 0.08), Stuff::Plain, [0.055, 0.055, 0.06]);
-                        self.deco(at + v(0.0, 0.08), 0.78, (0.030, 0.10, 0.12), Stuff::Plain, DARK);
-                        self.deco(at, 1.04, (0.024, 0.42, 0.024), Stuff::Plain, [0.10, 0.10, 0.11]);
-                    }
-                }
+                self.guns((3.0, 8.2), z0);
+                self.guns((8.8, 14.0), z0);
                 let olive = [[0.12, 0.14, 0.08], [0.16, 0.17, 0.10], [0.10, 0.10, 0.10]];
                 self.boards(v(7.0, -15.3), 0, 4.0, 3, (0.36, 0.20), &olive, r);
                 self.boards(v(11.8, -15.3), 0, 3.6, 3, (0.36, 0.20), &olive, r);

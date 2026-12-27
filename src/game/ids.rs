@@ -742,6 +742,8 @@ pub enum MeshId {
     SuitBarrels,
     SuitTorch,
     SuitCockpit,
+    /// Barracks of the military base of BIG CITY.
+    CityBarracks,
     /// Sculpted cyber-tactical blade operator ("VANGUARD") & curved cloth segments.
     VanguardBody,
     VanguardHead,

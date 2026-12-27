@@ -77,6 +77,7 @@ pub enum Body {
     Civilian,
     Passerby,
     Hand,
+    Trooper,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -186,6 +187,7 @@ impl Game {
                 Body::Civilian => self.civilians.take_body(r.at),
                 Body::Passerby => self.crowd.take_body(r.at),
                 Body::Hand => self.crew.take_body(r.at),
+                Body::Trooper => self.garrison.take_body(r.at),
             };
             if there {
                 self.raise(r.at, 0.0, false);
