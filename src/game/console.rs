@@ -112,6 +112,7 @@ commands (one per line, '#' comments):
   outfit marine|officer|scientist|scientist2|worker|gi|wehrmacht   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose
+  motion record FILE SECONDS [X Z]   bones of the player, or of whoever is closest to a point, for tools/motion/check.py
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
   tilt AMOUNT|off               leans the player: 1 right, -1 left
@@ -969,6 +970,19 @@ impl DebugConsole {
                 Some("textured") => renderer.procedural_soldiers = false,
                 Some("procedural") => renderer.procedural_soldiers = true,
                 _ => println!("[console] usage: models textured|procedural"),
+            },
+            "motion" => match (parts.get(1).copied(), parts.get(2), num(3)) {
+                (Some("record"), Some(path), Some(seconds)) => {
+                    let near = match (num(4), num(5)) {
+                        (Some(x), Some(z)) => Vec3::new(x, terrain_height(x, z), z),
+                        _ => game.player.world_pos(),
+                    };
+                    match crate::game::tape::start(path, seconds, near) {
+                        Ok(()) => println!("[console] motion: recording the closest one to {near:.1}"),
+                        Err(e) => println!("[console] motion: {e}"),
+                    }
+                }
+                _ => println!("[console] usage: motion record FILE SECONDS [X Z]"),
             },
             "tpose" => game.player.bind_pose = on(1),
             "inspect" => game.player.inspect_weapon = on(1),

@@ -9,6 +9,7 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::MeshId;
 use crate::game::content::CharacterId;
+use crate::game::tape;
 use crate::game::weapons::{Detail, WeaponKind};
 
 const HIP_HEIGHT: f32 = THIGH + SHIN + BOOT;
@@ -167,6 +168,20 @@ impl Outfit {
     }
 }
 
+/// Shows somebody who was just posed to the recorder of `tape.rs`.
+fn film(p: &SoldierPose, s: &Skeleton) {
+    if !tape::on() {
+        return;
+    }
+    tape::offer(p.ground, || {
+        // Hands that let go of the weapon are not measured.
+        let holds = p.shows_weapon() && p.haul.is_none() && p.offhand.is_none() && p.reload == 0.0;
+        let at = |v: Vec3| s.weapon.transform_point3(v);
+        let grips = holds.then(|| [at(RIGHT_GRIP), at(Vec3::from_array(p.weapon.support_local()))]);
+        tape::Shot { ground: p.ground, yaw: p.yaw, bones: s.palette(), grips }
+    });
+}
+
 /// Moves of the left hand.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Offhand {
@@ -269,6 +284,9 @@ fn grip_local(weapon: WeaponKind) -> Vec3 {
     }
 }
 
+/// Where the right palm presses the grip, seen from the weapon.
+const RIGHT_GRIP: Vec3 = Vec3::new(-0.012, -0.040, -0.026);
+
 /// How far the weapon comes down with a knee on the ground, and its height lying down.
 const KNEEL_DROP: f32 = 0.39;
 const PRONE_GRIP: f32 = 0.30;
@@ -336,7 +354,7 @@ fn arms(weapon_mat: &Mat4, weapon: WeaponKind, reload: f32, offhand: Option<(Off
     let at = |p: Vec3| weapon_mat.transform_point3(p);
     let dir = |d: Vec3| weapon_mat.transform_vector3(d).normalize_or(d);
     // Right palm presses the grip from -X; the left cups the handguard from below.
-    let [ru, rf, rh] = arm(right_shoulder, at(Vec3::new(-0.012, -0.040, -0.026)), dir(Vec3::X), dir(Vec3::new(-0.75, -1.0, -0.15)));
+    let [ru, rf, rh] = arm(right_shoulder, at(RIGHT_GRIP), dir(Vec3::X), dir(Vec3::new(-0.75, -1.0, -0.15)));
     let hold = Vec3::from_array(weapon.support_local());
     let mag = Vec3::from_array(weapon.reload_local());
     // While reloading the support hand travels to the magazine and back.
@@ -614,6 +632,7 @@ pub fn submit_living(renderer: &mut Renderer, p: &SoldierPose, breath_t: f32, lo
     let gun = Detail::of(renderer).pick(p.outfit.weapon(p.weapon));
     let frame = textured.unwrap_or(FRAME);
     let mut s = pose(p, &frame);
+    film(p, &s);
     let alive = (1.0 - p.death).clamp(0.0, 1.0);
     let idle = (1.0 - p.stride.min(1.0)) * alive * (1.0 - p.prone);
     // Ribcage breathing cycle (~0.28 Hz) + subtle idle weight-shift (~0.19 Hz).
@@ -672,6 +691,7 @@ pub fn submit_maimed(renderer: &mut Renderer, p: &SoldierPose, lost: u8) -> Mat4
     let textured = renderer.character_frame(id);
     let gun = Detail::of(renderer).pick(p.outfit.weapon(p.weapon));
     let mut s = pose(p, &textured.unwrap_or(FRAME));
+    film(p, &s);
     if lost != 0 {
         let ([_, left_shin, _, right_shin], [_, right_fore, _, left_fore]) = (&mut s.legs, &mut s.arms);
         for (bit, m) in [(LEFT_LEG, left_shin), (RIGHT_LEG, right_shin), (RIGHT_ARM, right_fore), (LEFT_ARM, left_fore), (HEAD, &mut s.head)] {
@@ -808,7 +828,9 @@ pub fn swimming(surface: Vec3, yaw: f32, phase: f32) -> Skeleton {
 
 /// Somebody in plain clothes, with the skeleton of a soldier.
 pub fn submit_passerby(renderer: &mut Renderer, p: &SoldierPose, look: &Look) {
-    submit_figure(renderer, &pose(p, &PLAIN), p.ground, look);
+    let s = pose(p, &PLAIN);
+    film(p, &s);
+    submit_figure(renderer, &s, p.ground, look);
 }
 
 /// The clothes and the body of `look` over the bones of somebody at `ground`.

@@ -78,6 +78,7 @@ pub mod hollow;
 pub mod vault;
 pub mod exosuit;
 pub mod soldier;
+pub mod tape;
 pub mod sound;
 #[cfg(test)]
 mod terrain_tests;
@@ -1741,6 +1742,7 @@ impl Game {
 
         self.update_lab(dt);
         self.anim_lab.update(dt, &self.input);
+        tape::tick(dt);
         self.visit_buildings(dt);
         if !self.use_passage() && !self.update_wheels() {
             self.take_control();
