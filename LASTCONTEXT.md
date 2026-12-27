@@ -2,6 +2,12 @@
 
 > **Last updated**: 2026-12-27
 
+## Plan of physics for the whole game, and agents that build on their own (2026-12-27, branch `docs/agent-builds`)
+- Docs only. `AGENTS.md` has a new section, "Building and Running": agents build, test and open the game without asking. `README.md` has the tech stack.
+- [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md) grew with sections 9 to 15: vehicles with mass, people run over who fly and may live, squad that carries things on orders, aircraft that crash and slide, ropes, craters, doors and fences by material, types of ground, swimming, and a `PHYSICS LAB` of about 400 x 400 m by stations with `START`, `CLEAN` and `RESET`.
+- `main` was built on the author's PC with MSVC and the 35 tests of the labs passed there.
+- Next: the bigger lab with its panels and the ragdolls (`feat/sandbox-physics-ragdolls`), then crashes and running over.
+
 ## C17 physics and water in the labs (2026-12-27, branch `feat/c17-physics-lab`, PR #71)
 - Milestone 1 of the kernels plan: `csrc/` has a C17 solver (TGS Soft, contacts by colors eight at a time, BVH4, water) behind the feature `c-kernels`, on by default since the same day (branch `feat/c-kernels-default`): the labs start in C17. `src/game/kernels.rs` is its only door and `lab/solver/native.rs` joins it with `Solver`, which keeps the arrays.
 - `M` or `lab backend rust|c17` switches both labs live. 2.8× to 6.3× faster than Rust; numbers, limits and go/no-go in [docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md).
