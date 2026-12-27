@@ -59,8 +59,10 @@ pub enum MapId {
     AnimLab = 26,
     /// Models made in Blender by scripts, side by side with the originals (docs/VGPU.md).
     ModelLab = 27,
+    /// Studio showroom for hero GLB assets with live hot-reload from Wiel 3D Studio.
+    ModelShowcase = 28,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 28,
+    Custom = 29,
 }
 
 impl MapId {
@@ -92,7 +94,8 @@ impl MapId {
             Self::ProvingGround => Self::GraphicsLab,
             Self::GraphicsLab => Self::AnimLab,
             Self::AnimLab => Self::ModelLab,
-            Self::ModelLab => Self::PhysicsLab,
+            Self::ModelLab => Self::ModelShowcase,
+            Self::ModelShowcase => Self::PhysicsLab,
             Self::PhysicsLab => Self::WaterLab,
             Self::WaterLab | Self::Custom => Self::EarthOutpost,
         }
@@ -163,6 +166,7 @@ impl MapId {
             Self::GraphicsLab => "GRAPHICS LAB",
             Self::AnimLab => "ANIMATION LAB",
             Self::ModelLab => "MODEL LAB",
+            Self::ModelShowcase => "MODEL SHOWCASE",
             Self::Custom => "MY MAP",
         }
     }

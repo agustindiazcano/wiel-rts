@@ -797,6 +797,7 @@ fn wetness(map: MapId) -> f32 {
         MapId::Fortress => 0.35,
         MapId::Normandy => 0.30,
         MapId::AnimLab => 0.28,
+        MapId::ModelShowcase => 0.22,
         _ => 0.0,
     }
 }

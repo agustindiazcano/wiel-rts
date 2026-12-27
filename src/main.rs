@@ -1,3 +1,4 @@
+mod alloc_meter;
 mod game;
 
 use std::sync::Arc;
@@ -278,7 +279,7 @@ impl ApplicationHandler for App {
 /// Edited maps live in `--maps DIR`, by default the folder `maps` next to the executable.
 fn prepare_editor(game: &mut Game, meshes: Vec<wiel_engine::mesh::OptimizedMesh>) {
     game.editor.bounds = crate::game::editor::mesh_bounds(&meshes);
-    game.workshop.meshes = meshes;
+    game.workshop.keep_meshes(meshes);
     let beside = || Some(std::env::current_exe().ok()?.parent()?.join("maps"));
     if let Some(dir) = arg_value("--maps").map(Into::into).or_else(beside) {
         game.use_map_folder(dir);
@@ -378,9 +379,10 @@ fn map_from_args() -> Option<crate::game::ids::MapId> {
         "carrier" | "sea" => Some(MapId::Carrier),
         "lab" => Some(MapId::PhysicsLab),
         "waterlab" => Some(MapId::WaterLab),
-        "gfxlab" | "graphics" | "showcase" | "visual" => Some(MapId::GraphicsLab),
+        "gfxlab" | "graphics" | "visual" => Some(MapId::GraphicsLab),
         "modellab" | "blender" => Some(MapId::ModelLab),
-        "animlab" | "anim" | "models" => Some(MapId::AnimLab),
+        "animlab" | "anim" => Some(MapId::AnimLab),
+        "showcase" | "models" | "gallery" => Some(MapId::ModelShowcase),
         _ => None,
     })
 }

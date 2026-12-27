@@ -9,7 +9,7 @@ use wiel_engine::math::Aabb;
 use wiel_engine::mesh::{MeshKind, MeshTraits};
 use wiel_engine::types::{MeshData, MeshIndex};
 
-use super::{blender, custom, foliage};
+use super::{blender, custom, foliage, STUDIO_SLOTS};
 
 /// Sheet that is blended over what is behind it.
 pub const MAT_GLASS: u8 = 24;
@@ -174,7 +174,7 @@ pub fn count() -> usize {
 
 /// Position of the first one in the list of the renderer.
 pub fn first() -> usize {
-    foliage::first() + foliage::count() + custom::MOST_TILES
+    foliage::first() + foliage::count() + custom::MOST_TILES + STUDIO_SLOTS
 }
 
 pub fn index(mesh: usize) -> MeshIndex {

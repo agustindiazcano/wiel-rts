@@ -638,19 +638,27 @@ fn traits(id: usize) -> MeshTraits {
     }
 }
 
-/// Mesh of tile `k` of the maps made in the editor. Only `kits` goes after them.
+/// Number of dynamic mesh slots reserved for `MODEL SHOWCASE` live `.glb` hot-reload.
+pub const STUDIO_SLOTS: usize = 8;
+
+/// Mesh of tile `k` of the maps made in the editor. The slots of the studio and `kits` go after them.
 pub fn custom_tile(k: usize) -> MeshIndex {
     MeshIndex(foliage::first() + foliage::count() + k)
 }
 
-/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town`, the ground tiles, the plants of `foliage` and those of the maps made in the editor and of `kits`, and prepares them for the GPU.
+/// Dynamic mesh slot `k` (`0..STUDIO_SLOTS`) reserved for `MODEL SHOWCASE` live `.glb` assets.
+pub fn studio_slot(k: usize) -> MeshIndex {
+    MeshIndex(foliage::first() + foliage::count() + custom::MOST_TILES + k)
+}
+
+/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town`, the ground tiles, the plants of `foliage`, those of the maps made in the editor, the dynamic studio showcase slots and `kits`, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
     let first = city_meshes::count();
     let tiles = first + town::count();
     let plants = tiles + ground_tiles::count();
     let made = plants + foliage::count();
-    let kit = made + custom::MOST_TILES;
+    let kit = made + custom::MOST_TILES + STUDIO_SLOTS;
     build_parallel(MeshId::ALL_COUNT + kit + kits::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
         Some(k) if k >= kit => optimize(kits::build(k - kit), kits::traits(k - kit)),
         Some(k) if k >= made => custom::placeholder(),

@@ -80,6 +80,7 @@ commands (one per line, '#' comments):
   stats                        print telemetry
   dumpscene DIR                export the frame for bench/realmap
   bench SECONDS [FILE.csv]     frame pacing, CPU and (with --gpu-timing) GPU pass times
+  allocs [FRAMES] [EVERY]      heap allocations per frame, and who makes one of every EVERY (feature alloc-meter)
   plants simple|detailed       trees and palms of PHOTOREAL: those of TOASTER or their own (default)
   abshaders ROUNDS DIR..       GPU time of shader folders, interleaved (use --gpu-timing --novsync)
   omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels
@@ -221,6 +222,8 @@ pub struct DebugConsole {
     bench_frames: Vec<FrameSample>,
     bench_csv: Option<PathBuf>,
     ab: Option<AbTest>,
+    #[cfg(feature = "alloc-meter")]
+    allocs: crate::alloc_meter::Measure,
 }
 
 impl DebugConsole {
@@ -281,12 +284,16 @@ impl DebugConsole {
             bench_frames: Vec::new(),
             bench_csv: None,
             ab: None,
+            #[cfg(feature = "alloc-meter")]
+            allocs: Default::default(),
         }
     }
 
     /// Records one frame's timings while a `bench` is running (allocation reserved up front).
     /// `frame_dt` closes the previous frame, so it is stored in the previous sample.
     pub fn record_frame(&mut self, frame_dt: f32, step: f32, update: f32, render: f32, renderer: &Renderer, load: Loading) {
+        #[cfg(feature = "alloc-meter")]
+        self.allocs.frame();
         if self.bench_left <= 0.0 {
             return;
         }
@@ -410,6 +417,10 @@ impl DebugConsole {
         if self.bench_left > 0.0 {
             return;
         }
+        #[cfg(feature = "alloc-meter")]
+        if self.allocs.running() {
+            return;
+        }
         if let Some(ab) = &mut self.ab {
             if ab.step(renderer) {
                 self.ab = None;
@@ -488,12 +499,51 @@ impl DebugConsole {
                 Some("hiveworld") => game.switch_map(MapId::HiveWorld),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
-                Some("gfxlab" | "graphics" | "showcase" | "visual") => game.switch_map(MapId::GraphicsLab),
+                Some("gfxlab" | "graphics" | "visual") => game.switch_map(MapId::GraphicsLab),
                 Some("modellab" | "blender") => game.switch_map(MapId::ModelLab),
-                Some("animlab" | "anim" | "models") => game.switch_map(MapId::AnimLab),
+                Some("animlab" | "anim") => game.switch_map(MapId::AnimLab),
+                Some("showcase" | "models" | "gallery") => game.switch_map(MapId::ModelShowcase),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
                 _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|hollow|vault|desert|terraformation|hiveworld|chimera|lab|waterlab|modellab"),
+            },
+            "showcase" => match parts.get(1).copied() {
+                Some("bay") => match parts.get(2).copied() {
+                    Some(q) if game.model_showcase.select_bay_by_name(q) => {
+                        let idx = game.model_showcase.selected_bay;
+                        let bay = crate::game::model_showcase::BAYS[idx];
+                        let (loaded, tris, verts) = game.model_showcase.slot_summary(idx);
+                        println!("[console] showcase bay {idx} ({}) loaded={loaded} tris={tris} verts={verts}", bay.id);
+                    }
+                    _ => println!("[console] usage: showcase bay <0-7|name>"),
+                },
+                Some("spin") => {
+                    game.model_showcase.auto_spin = on(2);
+                    println!("[console] showcase spin {}", if game.model_showcase.auto_spin { "on" } else { "off" });
+                }
+                Some("yaw") => {
+                    if let Some(y) = num(2) {
+                        game.model_showcase.auto_spin = false;
+                        game.model_showcase.hero_yaw = y;
+                        println!("[console] showcase yaw {y:.3}");
+                    } else {
+                        println!("[console] usage: showcase yaw <rad>");
+                    }
+                }
+                Some("reload") => {
+                    game.model_showcase.force_reload();
+                    println!("[console] showcase reload loaded={}/8 dir={}", game.model_showcase.loaded_count(), game.model_showcase.studio_dir.display());
+                }
+                Some("dir") => {
+                    if parts.len() >= 3 {
+                        let path = parts[2..].join(" ");
+                        game.model_showcase.set_dir(std::path::PathBuf::from(&path));
+                        println!("[console] showcase dir={} loaded={}/8", game.model_showcase.studio_dir.display(), game.model_showcase.loaded_count());
+                    } else {
+                        println!("[console] usage: showcase dir <path>");
+                    }
+                }
+                _ => println!("[console] usage: showcase bay <0-7|name> | spin on|off | yaw <rad> | reload | dir <path>"),
             },
             "assist" if !cfg!(feature = "cpu-assist") => println!("[console] requires a CPU Assist build"),
             "assist" => match parts.get(1).copied() {
@@ -750,6 +800,13 @@ impl DebugConsole {
                 self.bench_csv = parts.get(2).map(PathBuf::from);
                 return true;
             }
+            #[cfg(feature = "alloc-meter")]
+            "allocs" => {
+                self.allocs.start(num(1).map_or(120, |v| v.max(1.0) as u32), num(2).map(|v| v as u64));
+                return true;
+            }
+            #[cfg(not(feature = "alloc-meter"))]
+            "allocs" => println!("[console] allocs needs a build with --features alloc-meter"),
             "god" => game.god_mode = on(1),
             "hud" => game.hide_hud = !on(1),
             "freeze" => self.frozen = on(1),

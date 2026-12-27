@@ -59,6 +59,7 @@ pub fn card(map: MapId) -> Card {
         MapId::GraphicsLab => new("LAB", "Visual showcase for GI, volumetric clouds, reflections, water, neon, fire and micro-detail.", [0x1C3A5C, 0xE89C64, 0xFFF4D2, 0x1E2A26], [0.68, 0.30], Towers),
         MapId::ModelLab => new("LAB", "Models made in Blender by scripts: a marine against his replica, a golem, a police car, a rifle and a statue.", [0x2A2118, 0xB0946C, 0xFFE4B5, 0x3A2C1E], [0.50, 0.34], Flat),
         MapId::AnimLab => new("LAB", "Studio stage for VANGUARD, all 11 outfits, procedural animations, spring cloth and GPU creatures.", [0x162230, 0x3D6A8A, 0xFFE4B5, 0x20262E], [0.50, 0.34], Flat),
+        MapId::ModelShowcase => new("LAB", "Studio showroom for hero GLB assets with live hot-reload from 3D Studio.", [0x141C26, 0x3A5872, 0xFFE6B8, 0x1A2028], [0.50, 0.32], Flat),
         MapId::PhysicsLab => new("LAB", "Balls, crates, blasts and gravity to play with.", [0x16202B, 0x4C6A88, 0xBFE2FF, 0x222B34], [0.50, 0.40], Flat),
         MapId::WaterLab => new("LAB", "Waves, currents and a whirlpool, with three formulas for the water.", [0x123049, 0x5FA8C8, 0xE2FAFF, 0x0F4A66], [0.50, 0.40], Flat),
         MapId::Custom => new("YOUR MAP", "Made in the editor.", [0x38648C, 0xE8CFA0, 0xFFF0CC, 0x3E4A2E], [0.64, 0.36], Hills),

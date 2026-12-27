@@ -3,6 +3,8 @@ pub mod anim;
 pub mod anim_lab;
 pub mod kits;
 pub mod model_lab;
+pub mod model_showcase;
+pub mod studio_launch;
 pub mod vanguard;
 pub mod arrival;
 pub mod assault;
@@ -108,6 +110,7 @@ fn impact_sfx(material: ImpactMaterial) -> Sfx {
     }
 }
 
+use crate::alloc_meter::{enter, Phase};
 use glam::{Mat4, Quat, Vec2, Vec3};
 use winit::keyboard::KeyCode;
 
@@ -367,6 +370,7 @@ pub struct Game {
     anim_lab: anim_lab::AnimLab,
     model_lab: model_lab::ModelLab,
     kits: kits::Kits,
+    pub model_showcase: model_showcase::ModelShowcase,
 }
 
 /// Pixels the mouse may travel and still count as a click (vs. a drag).
@@ -535,6 +539,7 @@ impl Game {
             anim_lab: anim_lab::AnimLab::default(),
             model_lab: model_lab::ModelLab::default(),
             kits: kits::Kits::default(),
+            model_showcase: model_showcase::ModelShowcase::default(),
         }
     }
 
@@ -573,7 +578,7 @@ impl Game {
             MapId::Jungle | MapId::GraphicsLab => crate::game::models::GroundProfile::Jungle,
             MapId::Fortress => crate::game::models::GroundProfile::Fortress,
             MapId::Normandy => crate::game::models::GroundProfile::Normandy,
-            MapId::PhysicsLab | MapId::AnimLab => crate::game::models::GroundProfile::Lab,
+            MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase => crate::game::models::GroundProfile::Lab,
             MapId::WaterLab => crate::game::models::GroundProfile::WaterLab,
             MapId::WallStreet => crate::game::models::GroundProfile::WallStreet,
             MapId::BigCity => crate::game::models::GroundProfile::BigCity,
@@ -918,7 +923,7 @@ impl Game {
     /// Places where hostiles come from without a way to the player.
     fn cut_off_entries(&mut self) -> usize {
         // The fort of PROVING GROUND is closed on purpose: hostiles go over its wall.
-        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault | MapId::GraphicsLab | MapId::AnimLab | MapId::ModelLab) || self.lab.active {
+        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault | MapId::GraphicsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase) || self.lab.active {
             return 0;
         }
         // Without entries, the waves of these maps only come from places that reach the player.
@@ -1217,6 +1222,14 @@ impl Game {
             self.player.yaw = std::f32::consts::PI;
             self.allies.reset();
         }
+        self.model_showcase.reset(self.world.map_id == MapId::ModelShowcase);
+        if self.world.map_id == MapId::ModelShowcase {
+            // Peaceful model showroom: no hostiles, player faces the central hero turntable.
+            self.zombies.hold = true;
+            self.player.position = world::model_showcase::START;
+            self.player.yaw = std::f32::consts::PI;
+            self.allies.reset();
+        }
         if self.world.map_id == MapId::GraphicsLab {
             // Peaceful visual gallery: no hostiles, player faces the showcase plaza & squad.
             self.zombies.hold = true;
@@ -1273,10 +1286,12 @@ impl Game {
     }
 
     pub fn update(&mut self, raw_dt: f32, screen_w: f32, screen_h: f32) {
+        enter(Phase::Update);
         self.step(raw_dt, screen_w, screen_h);
         self.collect_contacts();
         self.list_marks();
         self.update_sound(raw_dt.clamp(0.0, 0.05));
+        enter(Phase::Outside);
     }
 
     /// Opens the sound device. Without this call the game is silent.
@@ -1366,6 +1381,15 @@ impl Game {
                         self.menu.warning = if self.world.city.is_some() { "THE EDITOR DOES NOT WORK IN BIG CITY: ITS BLOCKS LOAD AS YOU MOVE" } else if self.world.open.is_some() { "HERE YOU BUILD DURING THE BATTLE: PRESS K" } else { "SKIP THE CINEMATIC BEFORE EDITING" };
                     }
                 }
+                MenuAction::LaunchStudio => match studio_launch::spawn(&self.model_showcase.studio_dir) {
+                    Ok(bin) => {
+                        println!("[studio] launched {}", bin.display());
+                        self.menu.warning = "";
+                    }
+                    Err(msg) => {
+                        self.menu.warning = msg;
+                    }
+                },
                 MenuAction::Restart if self.editor.active => self.leave_editor(),
                 MenuAction::Resume => {
                     self.menu.open = false;
@@ -1764,6 +1788,9 @@ impl Game {
         self.anim_lab.update(dt, &self.input);
         self.model_lab.update(dt, &self.input);
         self.use_kits(dt);
+        if self.model_showcase.update(dt, &self.input) {
+            self.menu.time_of_day = self.menu.time_of_day.next();
+        }
         self.visit_buildings(dt);
         if !self.use_passage() && !self.update_wheels() {
             self.take_control();
@@ -2281,6 +2308,7 @@ impl Game {
     }
 
     pub fn render(&mut self, renderer: &mut Renderer) -> RenderStats {
+        enter(Phase::Submit);
         // Shadows and light follow what the opening shows, far from the player.
         let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.arrival.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.vault.active() || self.gear.camera.is_some()) {
             look
@@ -2318,6 +2346,9 @@ impl Game {
         self.world.leaf_distance = self.menu.graphics.leaves;
         self.grow_plants(eye);
         self.refresh_ground(renderer);
+        if self.model_showcase.has_pending() && self.workshop.has_meshes() && self.model_showcase.flush_uploads(&mut self.workshop.meshes, renderer) {
+            self.world_changed = true;
+        }
         let rich = mode == GraphicsMode::Photoreal && !self.world.plain_plants;
         self.world_changed |= std::mem::replace(&mut self.drawn_rich, rich) != rich;
         if self.drawn_hd_textures != self.menu.hd_textures {
@@ -2374,6 +2405,7 @@ impl Game {
         self.anim_lab.render(renderer, eye);
         self.model_lab.render(renderer);
         self.kits.render(renderer, eye);
+        self.model_showcase.render(renderer, eye);
         self.render_voyage(renderer);
         self.insertion.render(renderer);
         self.siege.render(renderer, self.elapsed);
@@ -2516,8 +2548,12 @@ impl Game {
         self.render_engineering_hud(renderer);
         self.render_pointing_hud(renderer);
         self.render_npc_hud(renderer);
+        self.render_ground_notice(renderer);
         self.menu.render(renderer, self.cpu_assist);
-        renderer.render()
+        enter(Phase::Engine);
+        let stats = renderer.render();
+        enter(Phase::Outside);
+        stats
     }
 
     fn leader(&self) -> Leader {
@@ -4223,6 +4259,9 @@ impl Game {
                 draw_text_centered(renderer, if self.kits.is_open(door) { "E: CLOSE" } else { "E: OPEN" }, 0.5, 0.60, 0.0062, 0.016, [1.0, 0.86, 0.55, 0.95]);
             }
         }
+        if self.model_showcase.active && !self.camera.is_command() {
+            self.model_showcase.render_hud(renderer);
+        }
         self.render_vehicle_hud(renderer);
         self.render_passage_hud(renderer);
         if self.jets.any() && self.vehicles.driving.is_none() && !self.camera.is_command() {
@@ -4472,6 +4511,31 @@ mod mission_tests {
         assert!(game.player.role.is_none() && game.player.outfit == soldier::Outfit::Officer);
         assert_eq!(game.player.inventory.active, weapons::WeaponKind::Pistol);
         assert_eq!(game.allies.allies.len(), 6);
+    }
+
+    /// Once everything has its size, a battle runs without asking for memory: nine frames of ten at least.
+    #[test]
+    fn a_battle_does_not_allocate_every_frame() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::EarthOutpost);
+        game.skip_cinematic();
+        game.god_mode = true;
+        for k in 0..18 {
+            game.allies.spawn_near(allies::Role::ALL[k % 4], game.player.position, &game.world);
+        }
+        game.zombies.debug_spawn(200, &game.world, game.player.position);
+        for _ in 0..240 {
+            game.update(1.0 / 60.0, 1280.0, 720.0);
+        }
+        assert!(game.alive_zombies() > 50, "{} left: this is not a battle", game.alive_zombies());
+        let count = || crate::alloc_meter::tally()[Phase::Update as usize].count;
+        let dirty = (0..300).filter(|_| {
+            let before = count();
+            game.update(1.0 / 60.0, 1280.0, 720.0);
+            count() != before
+        });
+        let dirty = dirty.count();
+        assert!(dirty < 30, "{dirty} of 300 frames asked for memory");
     }
 
     #[test]
