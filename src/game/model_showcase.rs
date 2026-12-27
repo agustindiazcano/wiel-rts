@@ -246,6 +246,11 @@ impl ModelShowcase {
         }
     }
 
+    /// Whether a model that was read waits to be sent to the GPU.
+    pub fn has_pending(&self) -> bool {
+        self.active && self.slots.iter().any(|s| s.pending.is_some())
+    }
+
     /// Uploads any newly hot-reloaded `.glb` meshes into `workshop.meshes` and calls `renderer.set_meshes`.
     /// Must be called before `renderer.begin_frame`.
     pub fn flush_uploads(&mut self, meshes: &mut [OptimizedMesh], renderer: &mut Renderer) -> bool {

@@ -31,7 +31,7 @@ pub struct Workshop {
     pub slot: usize,
     /// Every mesh of the game: the renderer takes the whole list when the ground changes. They are some 94 MiB that
     /// only maps made in the editor use, so a PC with little memory lets go of them on the others.
-    meshes: Vec<OptimizedMesh>,
+    pub(super) meshes: Vec<OptimizedMesh>,
     /// The list being made again, away from the frame: it takes several seconds.
     making: Option<std::thread::JoinHandle<Vec<OptimizedMesh>>>,
     /// Large ones of the other maps, out of the list while the ground is sculpted: it is sent whole with every change.
@@ -55,7 +55,7 @@ impl Workshop {
     }
 
     /// Whether every mesh is at hand. If not, somebody starts making them.
-    fn has_meshes(&mut self) -> bool {
+    pub(super) fn has_meshes(&mut self) -> bool {
         if self.meshes.is_empty() {
             let job = self.making.get_or_insert_with(|| std::thread::spawn(build_all_meshes));
             if !job.is_finished() {
@@ -365,7 +365,8 @@ impl Game {
             if back {
                 renderer.set_meshes(&self.workshop.meshes);
             }
-            if is_short_of_memory(&self.menu.graphics.memory_budget()) {
+            // MODEL SHOWCASE changes meshes of the list while it is open.
+            if !self.model_showcase.active && is_short_of_memory(&self.menu.graphics.memory_budget()) {
                 self.workshop.drop_meshes();
             }
             return;

@@ -2341,7 +2341,7 @@ impl Game {
         self.world.leaf_distance = self.menu.graphics.leaves;
         self.grow_plants(eye);
         self.refresh_ground(renderer);
-        if self.model_showcase.flush_uploads(&mut self.workshop.meshes, renderer) {
+        if self.model_showcase.has_pending() && self.workshop.has_meshes() && self.model_showcase.flush_uploads(&mut self.workshop.meshes, renderer) {
             self.world_changed = true;
         }
         let rich = mode == GraphicsMode::Photoreal && !self.world.plain_plants;
