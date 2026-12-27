@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-27
 
+## Real models: weapons, people, creatures, vehicles and a house (2026-12-27, branch `feat/real-models`)
+- The 26 weapons are traced over photographs (`arsenal.py`). The marine was remade with an anatomical head and draped cloth, and there is a police officer (`outfit desert|police`).
+- The alien has a head of its own, with mandibles, and new movements; the tyrannosaurus opens and shuts its jaw. Both replace the old ones on every map.
+- `MODEL LAB` has a taxi, an ambulance, a fire engine and an American house of two floors, with an inside. `E` opens their doors, shots break their glass and `L` puts it back (`kits.rs`).
+- It needs `MAT_GLASS`, on the branch `feat/glass` of the engine (0.1.12, not published).
+- Not played by hand; the frame time was not measured.
+
 ## Models made in Blender by scripts, and MODEL LAB (2026-12-27, branch `feat/model-lab`)
 - New map `MODEL LAB` (`map modellab`): the marine of the game against a replica made from nothing (desert camouflage, no glasses), doing the same 12 movements; a golem with 7 clips; a police car that flashes and drives, next to the one of the game; an AK-47 and a statue.
 - The models are Python for Blender without a window ([tools/blender-lab](tools/blender-lab/README.md)). `tools/vgpu-lab` draws a `.glb` or a `.chr` to look at them. What was learned about vgpu is at the end of [docs/VGPU.md](docs/VGPU.md).
