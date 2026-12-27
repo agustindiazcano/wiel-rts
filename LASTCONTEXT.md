@@ -2,6 +2,10 @@
 
 > **Last updated**: 2026-12-27
 
+## Models made in Blender by scripts, and MODEL LAB (2026-12-27, branch `feat/model-lab`)
+- New map `MODEL LAB` (`map modellab`): the marine of the game against a replica made from nothing (desert camouflage, no glasses), doing the same 12 movements; a golem with 7 clips; a police car that flashes and drives, next to the one of the game; an AK-47 and a statue.
+- The models are Python for Blender without a window ([tools/blender-lab](tools/blender-lab/README.md)). `tools/vgpu-lab` draws a `.glb` or a `.chr` to look at them. What was learned about vgpu is at the end of [docs/VGPU.md](docs/VGPU.md).
+
 ## Plan of physics for the whole game, and agents that build on their own (2026-12-27, branch `docs/agent-builds`)
 - Docs only. `AGENTS.md` has a new section, "Building and Running": agents build, test and open the game without asking. `README.md` has the tech stack.
 - [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md) grew with sections 9 to 17 (16: `TOWN` with physics, destruction and fires; 17: giant squid and golems, asleep until their button): vehicles with mass, people run over who fly and may live, squad that carries things on orders, aircraft that crash and slide, ropes, craters, doors and fences by material, types of ground, swimming, and a `PHYSICS LAB` of about 400 x 400 m by stations with `START`, `CLEAN` and `RESET`.
