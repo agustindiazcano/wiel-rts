@@ -2,6 +2,16 @@
 
 > **Last updated**: 2026-12-26
 
+## Beach of BIG CITY (2026-12-26, branch `feat/big-city-beach`)
+- `beach.rs`: about 250 people with fixed places, most of them on the eight blocks with the seafront avenue: loungers, towels, pairs that talk, walkers and joggers, people in the water, a lifeguard in each hut and games of volleyball. They only move with the player within 140 m and are drawn within 130 m.
+- `world/bigcity/shore.rs` is the plan of the sand of a block. The pieces of the map and the places of the people both come from it, so nobody lies where there is no lounger. The palms, the parasols and the shops stayed where they were.
+- A shot, a blast, a creature or a moving car makes them run for 9 s, also into the water, and then they go back to what they were doing. The game of volleyball is a function of time (`rally`, `hit`) and stops while one of its four players is missing.
+- At night only whoever talks, sits by the water or walks is there.
+- `soldier.rs`: `resting` (from standing to sitting or lying, with the feet over the ground) and `swimming` give a skeleton, and `submit_figure` dresses it. `Look::wear` has the clothes of the beach.
+- Steps on that sand and in that water sound as such.
+- UHD 620, `iter`, 1280x720, headless, one run in turns of 4 s, same view along the shore, median frame: TOASTER 8.7 and 7.3 ms without people and 9.8 with them; PHOTOREAL 16.7 and 17.1. There were stalls of 0.2 s with and without people: measure again with the PC idle.
+- Seen in headless captures in both modes, not played by hand.
+
 ## Military base of BIG CITY (2026-12-26, branch `feat/big-city-base`)
 - `garrison.rs`: 63 soldiers with fixed places: two sentries at each of the eight gates, a platoon of 16 with its sergeant that marches back and forth, three patrols of two along the lanes, pairs between the barracks, mechanics and guards of the motor pool. They only move with the player within 150 m of the base.
 - Creatures in sight within 42 m are shot at (`ally_shots_buf`, like the turrets), and hunt the soldiers (`Victim::Garrison`). A noise puts whoever hears it on guard for 6 s; the platoon and the patrols wait for whoever is left behind (`walked`).
