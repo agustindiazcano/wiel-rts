@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::anim::generate_dsl_clip;
+use crate::chr::export_chr_json;
 use crate::doctor::run_doctor;
 use crate::docs;
 use crate::glb::{export_ir_file, export_ir_with_clips_file, export_sample_glb, sample_ir_for_bay};
@@ -248,6 +249,18 @@ fn dispatch(method: &str, params: &Value) -> Result<Value, (i32, String)> {
             )
             .map_err(|e| (-32603, e))?;
             serde_json::to_value(res).map_err(|e| (-32603, e.to_string()))
+        }
+        "asset.export_chr" => {
+            let bay_or_ir = req_str(params, "source")?;
+            let out_path = PathBuf::from(req_str(params, "out")?);
+            let ir = if bay_or_ir.ends_with(".json") && PathBuf::from(bay_or_ir).is_file() {
+                let text = std::fs::read_to_string(bay_or_ir).map_err(|e| (-32602, e.to_string()))?;
+                serde_json::from_str::<AssetIr>(&text).map_err(|e| (-32602, e.to_string()))?
+            } else {
+                sample_ir_for_bay(bay_or_ir)
+            };
+            let exported = export_chr_json(&ir, &out_path).map_err(|e| (-32603, e))?;
+            serde_json::to_value(exported).map_err(|e| (-32603, e.to_string()))
         }
         "anim.from_dsl" => {
             let bay_or_ir = req_str(params, "source")?;

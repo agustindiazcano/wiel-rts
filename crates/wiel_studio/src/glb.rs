@@ -946,24 +946,37 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
             meta: AssetMeta {
                 id: "brown_horse".into(),
                 category: AssetCategory::Animal,
-                target_scale_m: [0.70, 1.90, 2.40],
+                target_scale_m: [0.72, 1.96, 2.42],
                 lod_budgets: [28_000, 11_000, 4_000],
                 up_axis: "+Y".into(),
                 forward_axis: "+Z".into(),
             },
             materials: vec![
-                MaterialSpec { name: "bay_coat_twill".into(), base_color: [0.34, 0.17, 0.08, 1.0], metallic: 0.0, roughness: 0.72, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, damage: 0.0, wetness: 0.0, dirt: 0.1 },
-                MaterialSpec { name: "mane_hair_twill".into(), base_color: [0.07, 0.05, 0.04, 1.0], metallic: 0.0, roughness: 0.85, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, damage: 0.0, wetness: 0.0, dirt: 0.0 },
+                MaterialSpec { name: "bay_coat_twill".into(), base_color: [0.32, 0.16, 0.07, 1.0], metallic: 0.0, roughness: 0.68, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, damage: 0.0, wetness: 0.0, dirt: 0.08 },
+                MaterialSpec { name: "mane_hair_twill".into(), base_color: [0.06, 0.04, 0.03, 1.0], metallic: 0.0, roughness: 0.84, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, damage: 0.0, wetness: 0.0, dirt: 0.0 },
+                MaterialSpec { name: "hoof_molded".into(), base_color: [0.08, 0.07, 0.06, 1.0], metallic: 0.0, roughness: 0.45, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, damage: 0.0, wetness: 0.0, dirt: 0.15 },
+                MaterialSpec { name: "saddle_leather_molded".into(), base_color: [0.18, 0.09, 0.04, 1.0], metallic: 0.0, roughness: 0.50, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, damage: 0.0, wetness: 0.0, dirt: 0.05 },
             ],
             parts: vec![
-                part("leg_fl", [-0.20, 0.0, 0.62], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.14, 0.96, 0.16] }, JointSpec::Fixed),
-                part("leg_fr", [0.20, 0.0, 0.62], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.14, 0.96, 0.16] }, JointSpec::Fixed),
-                part("leg_rl", [-0.20, 0.0, -0.62], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.15, 0.96, 0.18] }, JointSpec::Fixed),
-                part("leg_rr", [0.20, 0.0, -0.62], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.15, 0.96, 0.18] }, JointSpec::Fixed),
-                part("barrel_torso", [0.0, 0.92, 0.0], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.62, 0.68, 1.56] }, JointSpec::Fixed),
-                part("neck", [0.0, 1.38, 0.72], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.28, 0.56, 0.36] }, JointSpec::Fixed),
-                part("head", [0.0, 1.66, 1.02], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.24, 0.28, 0.52] }, JointSpec::Fixed),
-                part("tail", [0.0, 0.72, -0.88], id_rot, "mane_hair_twill", MeshSource::ParametricBox { size: [0.14, 0.78, 0.16] }, JointSpec::Fixed),
+                // 4 hooves + articulated lower/upper legs
+                part("hoof_fl", [-0.21, 0.0, 0.64], id_rot, "hoof_molded", MeshSource::ParametricBox { size: [0.11, 0.10, 0.13] }, JointSpec::Fixed),
+                part("hoof_fr", [0.21, 0.0, 0.64], id_rot, "hoof_molded", MeshSource::ParametricBox { size: [0.11, 0.10, 0.13] }, JointSpec::Fixed),
+                part("hoof_rl", [-0.21, 0.0, -0.64], id_rot, "hoof_molded", MeshSource::ParametricBox { size: [0.11, 0.10, 0.13] }, JointSpec::Fixed),
+                part("hoof_rr", [0.21, 0.0, -0.64], id_rot, "hoof_molded", MeshSource::ParametricBox { size: [0.11, 0.10, 0.13] }, JointSpec::Fixed),
+                part("leg_fl", [-0.21, 0.10, 0.64], id_rot, "bay_coat_twill", MeshSource::ParametricFrustum { bottom_size: [0.10, 0.11], top_size: [0.16, 0.20], height: 0.88, top_offset_xz: [0.0, -0.02] }, JointSpec::Fixed),
+                part("leg_fr", [0.21, 0.10, 0.64], id_rot, "bay_coat_twill", MeshSource::ParametricFrustum { bottom_size: [0.10, 0.11], top_size: [0.16, 0.20], height: 0.88, top_offset_xz: [0.0, -0.02] }, JointSpec::Fixed),
+                part("leg_rl", [-0.21, 0.10, -0.64], id_rot, "bay_coat_twill", MeshSource::ParametricFrustum { bottom_size: [0.10, 0.12], top_size: [0.19, 0.26], height: 0.90, top_offset_xz: [0.0, 0.02] }, JointSpec::Fixed),
+                part("leg_rr", [0.21, 0.10, -0.64], id_rot, "bay_coat_twill", MeshSource::ParametricFrustum { bottom_size: [0.10, 0.12], top_size: [0.19, 0.26], height: 0.90, top_offset_xz: [0.0, 0.02] }, JointSpec::Fixed),
+                // Barrel chest, torso, saddle & hindquarters
+                part("barrel_torso", [0.0, 0.92, 0.0], id_rot, "bay_coat_twill", MeshSource::ParametricFrustum { bottom_size: [0.58, 1.56], top_size: [0.64, 1.62], height: 0.68, top_offset_xz: [0.0, 0.0] }, JointSpec::Fixed),
+                part("saddle", [0.0, 1.56, -0.04], id_rot, "saddle_leather_molded", MeshSource::ParametricBox { size: [0.68, 0.10, 0.56] }, JointSpec::Fixed),
+                // Sloped equine neck, head/muzzle, ears, mane & tail
+                part("neck", [0.0, 1.32, 0.68], id_rot, "bay_coat_twill", MeshSource::ParametricFrustum { bottom_size: [0.34, 0.44], top_size: [0.22, 0.28], height: 0.56, top_offset_xz: [0.0, 0.24] }, JointSpec::Fixed),
+                part("mane", [0.0, 1.44, 0.56], id_rot, "mane_hair_twill", MeshSource::ParametricFrustum { bottom_size: [0.08, 0.14], top_size: [0.06, 0.12], height: 0.50, top_offset_xz: [0.0, 0.22] }, JointSpec::Fixed),
+                part("head", [0.0, 1.64, 1.06], id_rot, "bay_coat_twill", MeshSource::ParametricFrustum { bottom_size: [0.22, 0.54], top_size: [0.16, 0.34], height: 0.26, top_offset_xz: [0.0, -0.08] }, JointSpec::Fixed),
+                part("ear_l", [-0.08, 1.90, 0.94], id_rot, "bay_coat_twill", MeshSource::ParametricFrustum { bottom_size: [0.05, 0.06], top_size: [0.02, 0.02], height: 0.12, top_offset_xz: [0.0, 0.01] }, JointSpec::Fixed),
+                part("ear_r", [0.08, 1.90, 0.94], id_rot, "bay_coat_twill", MeshSource::ParametricFrustum { bottom_size: [0.05, 0.06], top_size: [0.02, 0.02], height: 0.12, top_offset_xz: [0.0, 0.01] }, JointSpec::Fixed),
+                part("tail", [0.0, 0.66, -0.88], id_rot, "mane_hair_twill", MeshSource::ParametricFrustum { bottom_size: [0.16, 0.16], top_size: [0.09, 0.10], height: 0.84, top_offset_xz: [0.0, 0.06] }, JointSpec::Fixed),
             ],
             rig: None,
             soft_tissue: vec![],
@@ -971,29 +984,58 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
         _ => {
             let is_sheriff = bay_id == "us_sheriff_m";
             let h = if is_sheriff { 1.82 } else { 1.70 };
-            let uniform = if is_sheriff { [0.58, 0.49, 0.34, 1.0] } else { [0.08, 0.12, 0.22, 1.0] };
+            let s = h / 1.75;
+            let shirt = if is_sheriff { [0.58, 0.49, 0.34, 1.0] } else { [0.07, 0.11, 0.21, 1.0] };
+            let pants = if is_sheriff { [0.24, 0.17, 0.10, 1.0] } else { [0.06, 0.09, 0.18, 1.0] };
+            let hat_col = if is_sheriff { [0.46, 0.37, 0.24, 1.0] } else { [0.05, 0.08, 0.15, 1.0] };
             AssetIr {
                 schema_version: "1.0".into(),
                 meta: AssetMeta {
                     id: bay_id.into(),
                     category: AssetCategory::Human,
-                    target_scale_m: [0.52, h, 0.34],
+                    target_scale_m: [0.52 * s, h, 0.34 * s],
                     lod_budgets: [25_000, 10_000, 3_500],
                     up_axis: "+Y".into(),
                     forward_axis: "+Z".into(),
                 },
                 materials: vec![
-                    MaterialSpec { name: "uniform_twill".into(), base_color: uniform, metallic: 0.0, roughness: 0.78, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, damage: 0.0, wetness: 0.0, dirt: 0.05 },
-                    MaterialSpec { name: "skin_plain".into(), base_color: [0.76, 0.58, 0.46, 1.0], metallic: 0.0, roughness: 0.52, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, damage: 0.0, wetness: 0.0, dirt: 0.0 },
-                    MaterialSpec { name: "leather_boots_molded".into(), base_color: [0.06, 0.05, 0.05, 1.0], metallic: 0.0, roughness: 0.45, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, damage: 0.0, wetness: 0.0, dirt: 0.1 },
+                    MaterialSpec { name: "uniform_shirt_twill".into(), base_color: shirt, metallic: 0.0, roughness: 0.78, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, damage: 0.0, wetness: 0.0, dirt: 0.04 },
+                    MaterialSpec { name: "uniform_pants_twill".into(), base_color: pants, metallic: 0.0, roughness: 0.80, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.06, damage: 0.0, wetness: 0.0, dirt: 0.06 },
+                    MaterialSpec { name: "skin_plain".into(), base_color: [0.76, 0.58, 0.46, 1.0], metallic: 0.0, roughness: 0.50, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, damage: 0.0, wetness: 0.0, dirt: 0.0 },
+                    MaterialSpec { name: "leather_gear_molded".into(), base_color: [0.06, 0.05, 0.05, 1.0], metallic: 0.0, roughness: 0.42, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.10, damage: 0.0, wetness: 0.0, dirt: 0.08 },
+                    MaterialSpec { name: "brass_badge_gunmetal".into(), base_color: [0.85, 0.68, 0.20, 1.0], metallic: 0.92, roughness: 0.22, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.04, damage: 0.0, wetness: 0.0, dirt: 0.0 },
+                    MaterialSpec { name: "hat_felt_twill".into(), base_color: hat_col, metallic: 0.0, roughness: 0.84, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, damage: 0.0, wetness: 0.0, dirt: 0.04 },
                 ],
                 parts: vec![
-                    part("leg_l", [-0.11, 0.0, 0.0], id_rot, "leather_boots_molded", MeshSource::ParametricBox { size: [0.14, h * 0.48, 0.16] }, JointSpec::Fixed),
-                    part("leg_r", [0.11, 0.0, 0.0], id_rot, "leather_boots_molded", MeshSource::ParametricBox { size: [0.14, h * 0.48, 0.16] }, JointSpec::Fixed),
-                    part("torso", [0.0, h * 0.48, 0.0], id_rot, "uniform_twill", MeshSource::ParametricBox { size: [0.40, h * 0.34, 0.24] }, JointSpec::Fixed),
-                    part("arm_l", [-0.27, h * 0.46, 0.0], id_rot, "uniform_twill", MeshSource::ParametricBox { size: [0.11, h * 0.34, 0.12] }, JointSpec::Fixed),
-                    part("arm_r", [0.27, h * 0.46, 0.0], id_rot, "uniform_twill", MeshSource::ParametricBox { size: [0.11, h * 0.34, 0.12] }, JointSpec::Fixed),
-                    part("head", [0.0, h * 0.83, 0.0], id_rot, "skin_plain", MeshSource::ParametricBox { size: [0.20, h * 0.15, 0.22] }, JointSpec::Fixed),
+                    // Boots, shins, thighs, pelvis & duty belt
+                    part("boot_l", [-0.10 * s, 0.0, 0.02 * s], id_rot, "leather_gear_molded", MeshSource::ParametricBox { size: [0.11 * s, 0.14 * s, 0.24 * s] }, JointSpec::Fixed),
+                    part("boot_r", [0.10 * s, 0.0, 0.02 * s], id_rot, "leather_gear_molded", MeshSource::ParametricBox { size: [0.11 * s, 0.14 * s, 0.24 * s] }, JointSpec::Fixed),
+                    part("shin_l", [-0.10 * s, 0.14 * s, 0.0], id_rot, "uniform_pants_twill", MeshSource::ParametricBox { size: [0.12 * s, 0.34 * s, 0.13 * s] }, JointSpec::Fixed),
+                    part("shin_r", [0.10 * s, 0.14 * s, 0.0], id_rot, "uniform_pants_twill", MeshSource::ParametricBox { size: [0.12 * s, 0.34 * s, 0.13 * s] }, JointSpec::Fixed),
+                    part("thigh_l", [-0.10 * s, 0.48 * s, 0.0], id_rot, "uniform_pants_twill", MeshSource::ParametricBox { size: [0.14 * s, 0.38 * s, 0.15 * s] }, JointSpec::Fixed),
+                    part("thigh_r", [0.10 * s, 0.48 * s, 0.0], id_rot, "uniform_pants_twill", MeshSource::ParametricBox { size: [0.14 * s, 0.38 * s, 0.15 * s] }, JointSpec::Fixed),
+                    part("pelvis", [0.0, 0.84 * s, 0.0], id_rot, "uniform_pants_twill", MeshSource::ParametricBox { size: [0.34 * s, 0.14 * s, 0.21 * s] }, JointSpec::Fixed),
+                    part("duty_belt", [0.0, 0.94 * s, 0.0], id_rot, "leather_gear_molded", MeshSource::ParametricBox { size: [0.37 * s, 0.06 * s, 0.24 * s] }, JointSpec::Fixed),
+                    part("holster", [0.20 * s, 0.78 * s, 0.02 * s], id_rot, "leather_gear_molded", MeshSource::ParametricBox { size: [0.07 * s, 0.18 * s, 0.10 * s] }, JointSpec::Fixed),
+                    // Torso, badge, radio, upper/lower arms & hands
+                    part("torso", [0.0, 0.975 * s, 0.0], id_rot, "uniform_shirt_twill", MeshSource::ParametricFrustum { bottom_size: [0.336 * s, 0.206 * s], top_size: [0.42 * s, 0.24 * s], height: 0.465 * s, top_offset_xz: [0.0, 0.0] }, JointSpec::Fixed),
+                    part("badge", [-0.10 * s, 1.30 * s, 0.12 * s], id_rot, "brass_badge_gunmetal", MeshSource::ParametricBox { size: [0.05 * s, 0.06 * s, 0.02 * s] }, JointSpec::Fixed),
+                    part("arm_l", [-0.25 * s, 1.12 * s, 0.0], id_rot, "uniform_shirt_twill", MeshSource::ParametricBox { size: [0.10 * s, 0.30 * s, 0.11 * s] }, JointSpec::Fixed),
+                    part("arm_r", [0.25 * s, 1.12 * s, 0.0], id_rot, "uniform_shirt_twill", MeshSource::ParametricBox { size: [0.10 * s, 0.30 * s, 0.11 * s] }, JointSpec::Fixed),
+                    part("forearm_l", [-0.25 * s, 0.84 * s, 0.02 * s], id_rot, "skin_plain", MeshSource::ParametricBox { size: [0.08 * s, 0.28 * s, 0.09 * s] }, JointSpec::Fixed),
+                    part("forearm_r", [0.25 * s, 0.84 * s, 0.02 * s], id_rot, "skin_plain", MeshSource::ParametricBox { size: [0.08 * s, 0.28 * s, 0.09 * s] }, JointSpec::Fixed),
+                    // Neck, head & police cap / sheriff Stetson hat
+                    part("neck", [0.0, 1.44 * s, 0.0], id_rot, "skin_plain", MeshSource::ParametricBox { size: [0.11 * s, 0.08 * s, 0.11 * s] }, JointSpec::Fixed),
+                    part("head", [0.0, 1.50 * s, 0.01 * s], id_rot, "skin_plain", MeshSource::ParametricBox { size: [0.19 * s, 0.21 * s, 0.21 * s] }, JointSpec::Fixed),
+                    part(
+                        if is_sheriff { "stetson_brim" } else { "cap_visor" },
+                        [0.0, 1.69 * s, if is_sheriff { 0.01 * s } else { 0.06 * s }],
+                        id_rot,
+                        "hat_felt_twill",
+                        MeshSource::ParametricBox { size: if is_sheriff { [0.38 * s, 0.025 * s, 0.42 * s] } else { [0.21 * s, 0.025 * s, 0.28 * s] } },
+                        JointSpec::Fixed,
+                    ),
+                    part("hat_crown", [0.0, 1.71 * s, 0.01 * s], id_rot, "hat_felt_twill", MeshSource::ParametricFrustum { bottom_size: [0.20 * s, 0.22 * s], top_size: [0.16 * s, 0.18 * s], height: 0.09 * s, top_offset_xz: [0.0, 0.0] }, JointSpec::Fixed),
                 ],
                 rig: None,
                 soft_tissue: vec![],

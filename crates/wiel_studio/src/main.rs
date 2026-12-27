@@ -2,6 +2,7 @@
 //! and interactive studio.
 
 mod anim;
+mod chr;
 mod doctor;
 mod docs;
 mod glb;
@@ -12,6 +13,7 @@ mod render;
 mod rig;
 mod rpc;
 mod sidecar;
+mod soft_tissue;
 
 use std::path::PathBuf;
 
@@ -98,6 +100,13 @@ enum Commands {
         #[arg(long)]
         clip: String,
         /// Output `.glb` path containing real glTF 2.0 animation channels.
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Retarget a humanoid asset to `wiel-engine`'s canonical 13-bone `.chr` skeleton.
+    ExportChr {
+        /// Bay ID (`lapd_officer_f`, `us_sheriff_m`) or path to an `.ir.json`.
+        source: String,
         #[arg(long)]
         out: PathBuf,
     },
@@ -305,6 +314,26 @@ fn run(cli: Cli) -> Result<(), String> {
                     "duration_s": clip_data.duration_s,
                     "tracks": clip_data.tracks.len(),
                     "bytes": bytes,
+                    "path": out.display().to_string(),
+                })
+            );
+            Ok(())
+        }
+        Some(Commands::ExportChr { source, out }) => {
+            let ir = if source.ends_with(".json") && PathBuf::from(&source).is_file() {
+                let text = std::fs::read_to_string(&source).map_err(|e| format!("read {source}: {e}"))?;
+                serde_json::from_str::<AssetIr>(&text).map_err(|e| format!("parse ir: {e}"))?
+            } else {
+                glb::sample_ir_for_bay(&source)
+            };
+            let exported = chr::export_chr_json(&ir, &out)?;
+            println!(
+                "{}",
+                serde_json::json!({
+                    "ok": true,
+                    "asset": exported.asset_id,
+                    "bones": exported.bone_count,
+                    "height_m": exported.height_m,
                     "path": out.display().to_string(),
                 })
             );

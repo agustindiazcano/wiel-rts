@@ -3267,6 +3267,7 @@ name = "wiel_studio"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "cc",
  "clap",
  "eframe",
  "glam",

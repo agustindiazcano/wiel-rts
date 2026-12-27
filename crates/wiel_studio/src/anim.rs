@@ -9,6 +9,7 @@ use glam::Quat;
 use serde::{Deserialize, Serialize};
 
 use crate::ir::{AssetIr, SoftTissueMode};
+use crate::soft_tissue::{SoftChain, WkSoftParams};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AnimClipData {
@@ -203,30 +204,68 @@ pub fn generate_dsl_clip(ir: &AssetIr, clip_name: &str) -> Result<AnimClipData, 
                 });
             }
         }
+        "tentacle_wave" | "marine_swim" => {
+            duration_s = 1.6;
+            let steps = 16usize;
+            let times: Vec<f32> = (0..=steps).map(|i| i as f32 / steps as f32 * duration_s).collect();
+            for (idx, part) in ir.parts.iter().enumerate() {
+                let phase = idx as f32 * 0.55;
+                let mut rots: Vec<[f32; 4]> = times
+                    .iter()
+                    .map(|&t| {
+                        let yaw = ((t / duration_s) * std::f32::consts::TAU - phase).sin() * 0.28;
+                        Quat::from_rotation_y(yaw).to_array()
+                    })
+                    .collect();
+                enforce_shortest_arc(&mut rots);
+                tracks.push(NodeTrack {
+                    node_name: part.name.clone(),
+                    times: times.clone(),
+                    property: TrackProperty::Rotation(rots),
+                });
+            }
+        }
         other => {
             return Err(format!(
-                "unknown Motion DSL clip '{other}' (use vehicle_patrol|huey_flight|revolver_fire|deagle_fire|shotgun_pump|quadruped_gallop|humanoid_idle)"
+                "unknown Motion DSL clip '{other}' (use vehicle_patrol|huey_flight|revolver_fire|deagle_fire|shotgun_pump|quadruped_gallop|humanoid_idle|tentacle_wave|marine_swim)"
             ));
         }
     }
 
-    // Opt-in secondary soft-tissue baking: only runs for zones explicitly enabled by the agent.
+    // Opt-in secondary soft-tissue baking via C17 XPBD kernel (`wk_soft_step`):
+    // only runs for zones explicitly enabled by the agent.
     for zone in ir.soft_tissue.iter().filter(|z| z.enabled && z.mode != SoftTissueMode::Rigid) {
         if let Some(base) = find_part_translation(ir, &zone.target_part) {
             let steps = 16usize;
             let dt = duration_s / steps as f32;
             let times: Vec<f32> = (0..=steps).map(|i| i as f32 * dt).collect();
-            let k = (zone.stiffness.clamp(0.05, 1.0)) * 45.0;
-            let c = (zone.damping.clamp(0.02, 1.0)) * 8.0;
-            let amp = zone.max_stretch.clamp(0.01, 0.25) * zone.inertia_transfer.clamp(0.1, 2.0);
-            let mut y_off = 0.0_f32;
-            let mut vel = amp * 6.0;
+            let mut chain = SoftChain::new(base, 3, 0.22, zone.mass_kg);
+            let params = WkSoftParams {
+                dt,
+                stiffness: zone.stiffness,
+                damping: zone.damping,
+                max_stretch: zone.max_stretch,
+                gravity_scale: zone.gravity_scale,
+                inertia_transfer: zone.inertia_transfer,
+                wind_x: zone.wind_scale * 2.5,
+                wind_y: 0.0,
+                wind_z: zone.wind_scale * 1.2,
+                substeps: 4,
+            };
+            let rest_tip = chain.tip();
             let mut vals = Vec::with_capacity(times.len());
-            for _ in &times {
-                vals.push([base[0], base[1] + y_off, base[2]]);
-                let acc = -k * y_off - c * vel;
-                vel += acc * dt;
-                y_off = (y_off + vel * dt).clamp(-zone.max_stretch, zone.max_stretch);
+            for (i, &t) in times.iter().enumerate() {
+                let excite = (t / duration_s * std::f32::consts::TAU).sin() * 0.08 * zone.inertia_transfer;
+                chain.set_anchor([base[0] + excite, base[1] + excite.abs() * 0.5, base[2]]);
+                if i > 0 {
+                    chain.step(&params);
+                }
+                let tip = chain.tip();
+                vals.push([
+                    base[0] + (tip[0] - rest_tip[0]),
+                    base[1] + (tip[1] - rest_tip[1]),
+                    base[2] + (tip[2] - rest_tip[2]),
+                ]);
             }
             tracks.push(NodeTrack {
                 node_name: zone.target_part.clone(),
