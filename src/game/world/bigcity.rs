@@ -675,6 +675,10 @@ fn base_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32) {
             if gate && (4..6).contains(&n) {
                 continue;
             }
+            // Not across the road that runs along the base
+            if k > 1 && n < 3 && sides(ix, iz)[0] == Side::Highway {
+                continue;
+            }
             let p = on_side(ix, iz, k, -28.8 + n as f32 * 6.4, inset);
             l.put(MeshId::GateWall, Vec3::new(p.x, CURB_H, p.y), OUT[k], Vec3::new(6.4 / 6.0, 1.0, 1.0), concrete);
         }
