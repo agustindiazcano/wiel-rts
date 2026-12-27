@@ -2,6 +2,8 @@ pub mod allies;
 pub mod anim;
 pub mod anim_lab;
 pub mod model_lab;
+pub mod model_showcase;
+pub mod studio_launch;
 pub mod vanguard;
 pub mod arrival;
 pub mod assault;
@@ -365,6 +367,7 @@ pub struct Game {
     group_tap: (f32, usize),
     anim_lab: anim_lab::AnimLab,
     model_lab: model_lab::ModelLab,
+    pub model_showcase: model_showcase::ModelShowcase,
 }
 
 /// Pixels the mouse may travel and still count as a click (vs. a drag).
@@ -526,6 +529,7 @@ impl Game {
             group_tap: (f32::MAX, 0),
             anim_lab: anim_lab::AnimLab::default(),
             model_lab: model_lab::ModelLab::default(),
+            model_showcase: model_showcase::ModelShowcase::default(),
         }
     }
 
@@ -564,7 +568,7 @@ impl Game {
             MapId::Jungle | MapId::GraphicsLab => crate::game::models::GroundProfile::Jungle,
             MapId::Fortress => crate::game::models::GroundProfile::Fortress,
             MapId::Normandy => crate::game::models::GroundProfile::Normandy,
-            MapId::PhysicsLab | MapId::AnimLab => crate::game::models::GroundProfile::Lab,
+            MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase => crate::game::models::GroundProfile::Lab,
             MapId::WaterLab => crate::game::models::GroundProfile::WaterLab,
             MapId::WallStreet => crate::game::models::GroundProfile::WallStreet,
             MapId::BigCity => crate::game::models::GroundProfile::BigCity,
@@ -909,7 +913,7 @@ impl Game {
     /// Places where hostiles come from without a way to the player.
     fn cut_off_entries(&mut self) -> usize {
         // The fort of PROVING GROUND is closed on purpose: hostiles go over its wall.
-        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault | MapId::GraphicsLab | MapId::AnimLab | MapId::ModelLab) || self.lab.active {
+        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault | MapId::GraphicsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase) || self.lab.active {
             return 0;
         }
         // Without entries, the waves of these maps only come from places that reach the player.
@@ -1207,6 +1211,14 @@ impl Game {
             self.player.yaw = std::f32::consts::PI;
             self.allies.reset();
         }
+        self.model_showcase.reset(self.world.map_id == MapId::ModelShowcase);
+        if self.world.map_id == MapId::ModelShowcase {
+            // Peaceful model showroom: no hostiles, player faces the central hero turntable.
+            self.zombies.hold = true;
+            self.player.position = world::model_showcase::START;
+            self.player.yaw = std::f32::consts::PI;
+            self.allies.reset();
+        }
         if self.world.map_id == MapId::GraphicsLab {
             // Peaceful visual gallery: no hostiles, player faces the showcase plaza & squad.
             self.zombies.hold = true;
@@ -1356,6 +1368,15 @@ impl Game {
                         self.menu.warning = if self.world.city.is_some() { "THE EDITOR DOES NOT WORK IN BIG CITY: ITS BLOCKS LOAD AS YOU MOVE" } else if self.world.open.is_some() { "HERE YOU BUILD DURING THE BATTLE: PRESS K" } else { "SKIP THE CINEMATIC BEFORE EDITING" };
                     }
                 }
+                MenuAction::LaunchStudio => match studio_launch::spawn(&self.model_showcase.studio_dir) {
+                    Ok(bin) => {
+                        println!("[studio] launched {}", bin.display());
+                        self.menu.warning = "";
+                    }
+                    Err(msg) => {
+                        self.menu.warning = msg;
+                    }
+                },
                 MenuAction::Restart if self.editor.active => self.leave_editor(),
                 MenuAction::Resume => {
                     self.menu.open = false;
@@ -1753,6 +1774,9 @@ impl Game {
         self.update_lab(dt);
         self.anim_lab.update(dt, &self.input);
         self.model_lab.update(dt, &self.input);
+        if self.model_showcase.update(dt, &self.input) {
+            self.menu.time_of_day = self.menu.time_of_day.next();
+        }
         self.visit_buildings(dt);
         if !self.use_passage() && !self.update_wheels() {
             self.take_control();
@@ -2307,6 +2331,9 @@ impl Game {
         self.world.leaf_distance = self.menu.graphics.leaves;
         self.grow_plants(eye);
         self.refresh_ground(renderer);
+        if self.model_showcase.flush_uploads(&mut self.workshop.meshes, renderer) {
+            self.world_changed = true;
+        }
         let rich = mode == GraphicsMode::Photoreal && !self.world.plain_plants;
         self.world_changed |= std::mem::replace(&mut self.drawn_rich, rich) != rich;
         if self.drawn_hd_textures != self.menu.hd_textures {
@@ -2362,6 +2389,7 @@ impl Game {
         self.lab.render(renderer);
         self.anim_lab.render(renderer, eye);
         self.model_lab.render(renderer);
+        self.model_showcase.render(renderer, eye);
         self.render_voyage(renderer);
         self.insertion.render(renderer);
         self.siege.render(renderer, self.elapsed);
@@ -4179,6 +4207,9 @@ impl Game {
         }
         if self.model_lab.active && !self.camera.is_command() {
             self.model_lab.render_hud(renderer);
+        }
+        if self.model_showcase.active && !self.camera.is_command() {
+            self.model_showcase.render_hud(renderer);
         }
         self.render_vehicle_hud(renderer);
         self.render_passage_hud(renderer);
