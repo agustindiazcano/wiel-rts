@@ -110,7 +110,7 @@ commands (one per line, '#' comments):
   deploy KIND X Z | pack any X Z   a selected soldier goes and sets it up, or packs it
   detonate | gadgets           sets off the charges; reports what is planted
   gold N | weapon 1-26         economy / unlock + equip weapon (14-26: those of 1944)
-  outfit marine|officer|scientist|scientist2|worker|gi|wehrmacht   player character model
+  outfit marine|desert|officer|police|gi|wehrmacht|scientist|scientist2|worker   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose
   inspect on|off               show only the active weapon, 1.4 m above the player position
@@ -617,8 +617,15 @@ impl DebugConsole {
             "siege" => game.report_siege(),
             "hollow" => game.hollow_command(&parts[1..]),
             "modellab" => {
-                if !game.model_lab.command(parts.get(1).copied().unwrap_or(""), parts.get(2).copied().unwrap_or("")) {
-                    println!("[console] usage: modellab act 0-11|golem 0-6|at SECONDS|turn DEGREES|play|car parked|siren|drive");
+                match (parts.get(1).copied(), parts.get(2).copied()) {
+                    (Some("doors"), Some(v)) => game.kits.all_doors(v == "open"),
+                    (Some("glass"), Some("mend")) => game.kits.mend(),
+                    (Some("glass"), Some("break")) => game.break_glass(game.player.world_pos(), 200.0),
+                    _ => {}
+                }
+                if matches!(parts.get(1), Some(&"doors" | &"glass")) {
+                } else if !game.model_lab.command(parts.get(1).copied().unwrap_or(""), parts.get(2).copied().unwrap_or("")) {
+                    println!("[console] usage: modellab act 0-11|golem 0-6|at SECONDS|turn DEGREES|play|car parked|siren|drive|doors open|shut|glass break|mend");
                 }
             }
             "vault" => game.vault_command(&parts[1..]),
@@ -970,7 +977,9 @@ impl DebugConsole {
                 Some("scientist") => game.player.outfit = Outfit::ScientistM,
                 Some("scientist2") => game.player.outfit = Outfit::ScientistF,
                 Some("worker") => game.player.outfit = Outfit::Worker,
-                _ => println!("[console] usage: outfit marine|officer|scientist|scientist2|worker"),
+                Some("desert") => game.player.outfit = Outfit::MarineDesert,
+                Some("police") => game.player.outfit = Outfit::Policewoman,
+                _ => println!("[console] usage: outfit marine|desert|officer|police|gi|wehrmacht|scientist|scientist2|worker"),
             },
             "models" => match parts.get(1).copied() {
                 Some("textured") => renderer.procedural_soldiers = false,

@@ -1,0 +1,40 @@
+# MODEL LAB in first person: the notice of a door, `E`, and shots through the windshield of the taxi (with --maps and an empty folder)
+gfx photoreal
+map modellab
+cam fps
+quiet
+wait 0.5
+tp -13.2 16.4
+look 1.57 -0.25
+frames 10
+screenshot sandbox/out/use_door.png
+key e on
+frames 2
+key e off
+wait 1.0
+screenshot sandbox/out/use_door_open.png
+tp -11 11.2
+look 0 -0.06
+wait 0.4
+screenshot sandbox/out/use_shot_before.png
+fire on
+frames 3
+fire off
+frames 6
+screenshot sandbox/out/use_shot.png
+tp 2.0 33.0
+look 3.14 0
+wait 0.3
+tp -2.05 35.2 0.58
+look 0 -0.05
+wait 0.4
+screenshot sandbox/out/use_house_door.png
+key e on
+frames 2
+key e off
+wait 1.0
+key w on
+wait 0.9
+key w off
+wait 0.3
+screenshot sandbox/out/use_house_inside.png

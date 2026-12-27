@@ -11,6 +11,7 @@ mod firearms;
 pub mod arsenal;
 mod blender;
 mod creatures;
+pub mod kits;
 pub mod catalog;
 pub mod chassis;
 pub mod fleet;
@@ -637,19 +638,21 @@ fn traits(id: usize) -> MeshTraits {
     }
 }
 
-/// Mesh of tile `k` of the maps made in the editor. They are the last ones.
+/// Mesh of tile `k` of the maps made in the editor. Only `kits` goes after them.
 pub fn custom_tile(k: usize) -> MeshIndex {
     MeshIndex(foliage::first() + foliage::count() + k)
 }
 
-/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town`, the ground tiles, the plants of `foliage` and those of the maps made in the editor, and prepares them for the GPU.
+/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town`, the ground tiles, the plants of `foliage` and those of the maps made in the editor and of `kits`, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
     let first = city_meshes::count();
     let tiles = first + town::count();
     let plants = tiles + ground_tiles::count();
     let made = plants + foliage::count();
-    build_parallel(MeshId::ALL_COUNT + made + custom::MOST_TILES, |id| match id.checked_sub(MeshId::ALL_COUNT) {
+    let kit = made + custom::MOST_TILES;
+    build_parallel(MeshId::ALL_COUNT + kit + kits::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+        Some(k) if k >= kit => optimize(kits::build(k - kit), kits::traits(k - kit)),
         Some(k) if k >= made => custom::placeholder(),
         Some(k) if k >= plants => optimize(foliage::build(k - plants), foliage::traits(k - plants)),
         Some(k) if k >= tiles => optimize(ground_tiles::build(k - tiles), ground_tiles::traits()),

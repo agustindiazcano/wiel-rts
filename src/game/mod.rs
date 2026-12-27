@@ -1,6 +1,7 @@
 pub mod allies;
 pub mod anim;
 pub mod anim_lab;
+pub mod kits;
 pub mod model_lab;
 pub mod vanguard;
 pub mod arrival;
@@ -365,6 +366,7 @@ pub struct Game {
     group_tap: (f32, usize),
     anim_lab: anim_lab::AnimLab,
     model_lab: model_lab::ModelLab,
+    kits: kits::Kits,
 }
 
 /// Pixels the mouse may travel and still count as a click (vs. a drag).
@@ -396,6 +398,12 @@ fn view_back(yaw: f32, pitch: f32) -> Vec3 {
 /// Distance after turning the wheel: each notch changes it by a share, so far away it goes faster.
 fn wheel_zoom(distance: f32, notches: f32) -> f32 {
     distance * 0.86f32.powf(notches.clamp(-8.0, 8.0))
+}
+
+/// Pieces and noise of a pane that breaks.
+fn shatter(effects: &mut effects::Effects, sound: &mut Soundscape, c: kits::Crash) {
+    effects.spawn_shards(c.at, c.sides);
+    sound.play(Sfx::Glass, c.at);
 }
 
 impl Game {
@@ -526,6 +534,7 @@ impl Game {
             group_tap: (f32::MAX, 0),
             anim_lab: anim_lab::AnimLab::default(),
             model_lab: model_lab::ModelLab::default(),
+            kits: kits::Kits::default(),
         }
     }
 
@@ -1191,6 +1200,7 @@ impl Game {
             self.player.position = if self.lab.wet() { Vec2::new(0.0, 6.0) } else { Vec2::new(0.0, 25.0) };
             self.player.yaw = std::f32::consts::PI;
         }
+        self.kits.reset(&self.world);
         self.model_lab.reset(self.world.map_id == MapId::ModelLab);
         if self.model_lab.active {
             // Nobody attacks: the player stands in front of both marines.
@@ -1753,6 +1763,7 @@ impl Game {
         self.update_lab(dt);
         self.anim_lab.update(dt, &self.input);
         self.model_lab.update(dt, &self.input);
+        self.use_kits(dt);
         self.visit_buildings(dt);
         if !self.use_passage() && !self.update_wheels() {
             self.take_control();
@@ -2362,6 +2373,7 @@ impl Game {
         self.lab.render(renderer);
         self.anim_lab.render(renderer, eye);
         self.model_lab.render(renderer);
+        self.kits.render(renderer, eye);
         self.render_voyage(renderer);
         self.insertion.render(renderer);
         self.siege.render(renderer, self.elapsed);
@@ -2945,6 +2957,7 @@ impl Game {
     fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.noise(at, senses::EXPLOSION);
         self.lab.blast(at);
+        self.break_glass(at, radius * 1.6);
         self.hazards.jolt(at, radius, &self.world);
         self.gadgets.jolt(at, radius, damage);
         self.crowd.alarm(Vec2::new(at.x, at.z), SHOT_ALARM * 1.5);
@@ -3344,6 +3357,32 @@ impl Game {
         !self.flame_hits_buf.is_empty()
     }
 
+    /// Door of a kit in front of the player.
+    fn door_ahead(&self) -> Option<(usize, usize)> {
+        let eye = self.player.world_pos() + Vec3::Y * 1.55;
+        let look = if self.camera.is_fps() { self.camera.fps_forward() } else { Vec3::new(self.player.yaw.sin(), 0.0, self.player.yaw.cos()) };
+        self.kits.door_at(eye, look)
+    }
+
+    /// Doors and glass of the kits: `E` opens or shuts, `L` puts the glass back.
+    fn use_kits(&mut self, dt: f32) {
+        if self.model_lab.active && self.input.is_key_just_pressed(KeyCode::KeyE) {
+            if let Some(door) = self.door_ahead() {
+                self.kits.work(door);
+                self.sound.play(Sfx::StepMetal, self.player.world_pos() + Vec3::Y);
+            }
+        }
+        if self.model_lab.active && self.input.is_key_just_pressed(KeyCode::KeyL) {
+            self.kits.mend();
+        }
+        self.kits.update(dt, &mut self.world);
+    }
+
+    /// Breaks the panes of the kits closer than `radius` to `at`.
+    pub fn break_glass(&mut self, at: Vec3, radius: f32) {
+        self.kits.blast(at, radius, |c| shatter(&mut self.effects, &mut self.sound, c));
+    }
+
     /// Traces a bullet, applies its damage, effects and reward. `muzzle` is where the tracer starts.
     fn fire_bullet(&mut self, muzzle: Vec3, origin: Vec3, dir: Vec3, range: f32, damage: f32, weapon: Option<WeaponKind>) -> Option<BulletHit> {
         let dir_xz = Vec2::new(dir.x, dir.z).normalize_or(Vec2::Y);
@@ -3357,6 +3396,7 @@ impl Game {
         let near = stop.map_or(range, |s| s.0);
         let stop = self.world.trace_traffic(origin, dir, near).map(|t| (t, Surface::Metal)).or(stop);
         let reach = stop.map_or(range, |(t, _)| t);
+        self.kits.shoot(origin, dir, reach, |c| shatter(&mut self.effects, &mut self.sound, c));
         if let Some(at) = self.lab.shoot(origin, dir, reach, damage) {
             self.effects.spawn_tracer(muzzle, at, false);
             self.effects.spawn_sparks(at, -dir_xz, 5);
@@ -4179,6 +4219,9 @@ impl Game {
         }
         if self.model_lab.active && !self.camera.is_command() {
             self.model_lab.render_hud(renderer);
+            if let Some(door) = self.door_ahead() {
+                draw_text_centered(renderer, if self.kits.is_open(door) { "E: CLOSE" } else { "E: OPEN" }, 0.5, 0.60, 0.0062, 0.016, [1.0, 0.86, 0.55, 0.95]);
+            }
         }
         self.render_vehicle_hud(renderer);
         self.render_passage_hud(renderer);

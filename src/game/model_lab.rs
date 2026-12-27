@@ -12,17 +12,17 @@ use glam::{Mat4, Vec2, Vec3};
 use wiel_engine::font::StackText;
 use wiel_engine::input::InputState;
 use wiel_engine::renderer::Renderer;
-use wiel_engine::types::InstanceRaw;
+use wiel_engine::types::{CreatureInstance, InstanceRaw};
 use winit::keyboard::KeyCode;
 
-use crate::game::content::CharacterId;
+use crate::game::content::{CharacterId, CreatureId};
 use crate::game::ids::MeshId;
 use crate::game::models::chassis;
 use crate::game::models::model_lab::{AXLES, TRACK, WHEEL_R};
 use crate::game::soldier::{self, Outfit, SoldierPose};
 use crate::game::ui;
 use crate::game::weapons::WeaponKind;
-use crate::game::world::model_lab::{CARS, GOLEM, MARINES, RIFLE};
+use crate::game::world::model_lab::{BEASTS, CARS, GOLEM, MARINES, RIFLE};
 use drill::Drill;
 use golem::GolemClip;
 
@@ -50,7 +50,7 @@ const ACTS: [(&str, Act); 12] = [
     ("KNEEL AND FIRE THE AK", Act::Kneel),
     ("T-POSE", Act::TPose),
 ];
-const MEN: [CharacterId; 2] = [CharacterId::Marine, CharacterId::MarineDesert];
+const MEN: [CharacterId; 3] = [CharacterId::Marine, CharacterId::MarineDesert, CharacterId::Policewoman];
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum Patrol {
@@ -164,6 +164,12 @@ impl ModelLab {
         let turn = Mat4::from_translation(RIFLE) * Mat4::from_rotation_y(self.time * 0.6 + self.yaw) * Mat4::from_rotation_z(0.12) * Mat4::from_scale(Vec3::splat(2.6));
         renderer.submit(MeshId::LabRifle, InstanceRaw::new(turn * Mat4::from_translation(Vec3::new(0.0, 0.03, -0.08)), [1.0; 4]), RIFLE, 1.4);
         self.draw_cars(renderer);
+        // They walk, and now and then attack.
+        let state = if self.time % 13.0 > 9.5 { -2.05 } else { 0.0 };
+        for (id, at, scale, pace, color) in [(CreatureId::Rex, BEASTS[0], 2.3, 2.3, [235, 240, 224, 0]), (CreatureId::Xenomorph, BEASTS[1], 1.35, 4.2, [24, 27, 30, 0])] {
+            let inst = CreatureInstance { pos_scale: [at.x, at.y, at.z, scale], anim_params: [0.35 * -at.x.signum() + self.yaw, self.time * pace, state], color };
+            renderer.submit_creature(id, inst, at + Vec3::Y * scale, 2.8 * scale);
+        }
     }
 
     fn draw_marine(&self, renderer: &mut Renderer, id: CharacterId, at: Vec3) {
@@ -261,7 +267,7 @@ impl ModelLab {
         let rect = [0.16, 0.815, 0.68, 0.115];
         ui::panel(renderer, rect);
         let mut top = StackText::<96>::new();
-        let _ = write!(top, "MARINES: {}   GOLEM: {}", ACTS[self.act].0, GolemClip::ALL[self.golem].label());
+        let _ = write!(top, "PEOPLE: {}   GOLEM: {}", ACTS[self.act].0, GolemClip::ALL[self.golem].label());
         ui::text_in(renderer, top.as_str(), rect[0] + 0.016, rect[1] + 0.014, rect[2] - 0.032, 0.0175, ui::AMBER);
         let mut mid = StackText::<96>::new();
         let car = match self.car {
@@ -271,6 +277,6 @@ impl ModelLab {
         };
         let _ = write!(mid, "SPEED: {}   TURNTABLE: {}   POLICE CAR: {car}", SPEEDS[self.speed].0, if self.spin { "ON" } else { "OFF" });
         ui::text_in(renderer, mid.as_str(), rect[0] + 0.016, rect[1] + 0.047, rect[2] - 0.032, 0.0145, ui::INK);
-        ui::text_in(renderer, "N / P: MARINES   O: GOLEM   U: POLICE CAR   K: SPEED   H: TURNTABLE", rect[0] + 0.016, rect[1] + 0.079, rect[2] - 0.032, 0.0124, ui::DIM);
+        ui::text_in(renderer, "N / P: PEOPLE   O: GOLEM   U: POLICE CAR   K: SPEED   H: TURNTABLE   E: DOORS   L: NEW GLASS", rect[0] + 0.016, rect[1] + 0.079, rect[2] - 0.032, 0.0124, ui::DIM);
     }
 }
