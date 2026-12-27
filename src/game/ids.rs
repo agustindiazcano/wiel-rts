@@ -57,8 +57,10 @@ pub enum MapId {
     GraphicsLab = 25,
     /// Studio showcase courtyard for testing models, procedural animations & spring physics.
     AnimLab = 26,
+    /// Studio showroom for hero GLB assets with live hot-reload from Wiel 3D Studio.
+    ModelShowcase = 27,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 27,
+    Custom = 28,
 }
 
 impl MapId {
@@ -89,7 +91,8 @@ impl MapId {
             Self::Chimera => Self::ProvingGround,
             Self::ProvingGround => Self::GraphicsLab,
             Self::GraphicsLab => Self::AnimLab,
-            Self::AnimLab => Self::PhysicsLab,
+            Self::AnimLab => Self::ModelShowcase,
+            Self::ModelShowcase => Self::PhysicsLab,
             Self::PhysicsLab => Self::WaterLab,
             Self::WaterLab | Self::Custom => Self::EarthOutpost,
         }
@@ -159,6 +162,7 @@ impl MapId {
             Self::ProvingGround => "PROVING GROUND",
             Self::GraphicsLab => "GRAPHICS LAB",
             Self::AnimLab => "ANIMATION LAB",
+            Self::ModelShowcase => "MODEL SHOWCASE",
             Self::Custom => "MY MAP",
         }
     }

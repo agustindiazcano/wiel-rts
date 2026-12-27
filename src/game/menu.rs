@@ -24,15 +24,16 @@ enum Item {
     Maps,
     Made,
     Labs,
+    Studio,
     Editor,
     Settings,
     Leave,
     Exit,
 }
 
-const PAUSE: [Item; 9] = [Item::Resume, Item::Restart, Item::Maps, Item::Made, Item::Labs, Item::Editor, Item::Settings, Item::Leave, Item::Exit];
+const PAUSE: [Item; 10] = [Item::Resume, Item::Restart, Item::Maps, Item::Made, Item::Labs, Item::Studio, Item::Editor, Item::Settings, Item::Leave, Item::Exit];
 /// The main menu, before a battle.
-const FRONT: [Item; 5] = [Item::Maps, Item::Made, Item::Labs, Item::Settings, Item::Exit];
+const FRONT: [Item; 6] = [Item::Maps, Item::Made, Item::Labs, Item::Studio, Item::Settings, Item::Exit];
 /// Row of the maps in the pause menu.
 #[cfg(test)]
 pub(super) const MAP_INDEX: usize = 2;
@@ -324,6 +325,8 @@ pub enum MenuAction {
     CycleAssist { forward: bool },
     /// Opens or closes the map editor.
     ToggleEditor,
+    /// Launches standalone `wiel_studio` in the background.
+    LaunchStudio,
     /// To the main menu.
     Leave,
     Exit,
@@ -609,9 +612,9 @@ impl PauseMenu {
         if self.on_page() {
             Self::page_rect(i)
         } else if self.front {
-            [NAV_X, 0.440 + i as f32 * 0.0640, NAV_W, 0.0560]
+            [NAV_X, 0.425 + i as f32 * 0.0620, NAV_W, 0.0540]
         } else {
-            [NAV_X, 0.265 + i as f32 * 0.0600, NAV_W, 0.0525]
+            [NAV_X, 0.255 + i as f32 * 0.0545, NAV_W, 0.0480]
         }
     }
 
@@ -725,6 +728,7 @@ impl PauseMenu {
                 self.open = false;
                 MenuAction::ChangeMap(if self.map_id == MapId::PhysicsLab { MapId::WaterLab } else { MapId::PhysicsLab })
             }
+            Item::Studio => MenuAction::LaunchStudio,
             Item::Editor => MenuAction::ToggleEditor,
             Item::Settings => {
                 self.settings = Some(0);
@@ -802,6 +806,7 @@ impl PauseMenu {
             Item::Maps => named(if self.front { "PLAY" } else { "SELECT MAP" }, if self.front { Icon::Play } else { Icon::Map }),
             Item::Made => named("MY MAPS", Icon::Folder),
             Item::Labs => named("LABS", Icon::Flask),
+            Item::Studio => named("3D STUDIO", Icon::Chip),
             Item::Editor => named(if self.editing { "EXIT EDITOR" } else { "MAP EDITOR" }, Icon::Pencil),
             Item::Settings => named("SETTINGS", Icon::Gear),
             Item::Leave => named("MAIN MENU", Icon::Home),
@@ -822,6 +827,7 @@ impl PauseMenu {
                 MapId::WaterLab => "Here: water. Choose again for the physics.",
                 _ => "Experiments with physics and with water.",
             },
+            Item::Studio => "Launch standalone Wiel 3D Studio to build, validate and hot-reload GLB models.",
             Item::Editor if self.editing => "Back to the battle, with the changes.",
             Item::Editor if self.map_id.is_big_city() => "It does not work in BIG CITY: its blocks load as you move.",
             Item::Editor if self.map_id == MapId::HiveWorld => "It does not work on HIVE WORLD.",

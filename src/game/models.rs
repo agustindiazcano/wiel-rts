@@ -632,19 +632,27 @@ fn traits(id: usize) -> MeshTraits {
     }
 }
 
-/// Mesh of tile `k` of the maps made in the editor. They are the last ones.
+/// Number of dynamic mesh slots reserved for `MODEL SHOWCASE` live `.glb` hot-reload.
+pub const STUDIO_SLOTS: usize = 8;
+
+/// Mesh of tile `k` of the maps made in the editor.
 pub fn custom_tile(k: usize) -> MeshIndex {
     MeshIndex(foliage::first() + foliage::count() + k)
 }
 
-/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town`, the ground tiles, the plants of `foliage` and those of the maps made in the editor, and prepares them for the GPU.
+/// Dynamic mesh slot `k` (`0..STUDIO_SLOTS`) reserved for `MODEL SHOWCASE` live `.glb` assets.
+pub fn studio_slot(k: usize) -> MeshIndex {
+    MeshIndex(foliage::first() + foliage::count() + custom::MOST_TILES + k)
+}
+
+/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town`, the ground tiles, the plants of `foliage`, those of the maps made in the editor, and the dynamic studio showcase slots, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
     let first = city_meshes::count();
     let tiles = first + town::count();
     let plants = tiles + ground_tiles::count();
     let made = plants + foliage::count();
-    build_parallel(MeshId::ALL_COUNT + made + custom::MOST_TILES, |id| match id.checked_sub(MeshId::ALL_COUNT) {
+    build_parallel(MeshId::ALL_COUNT + made + custom::MOST_TILES + STUDIO_SLOTS, |id| match id.checked_sub(MeshId::ALL_COUNT) {
         Some(k) if k >= made => custom::placeholder(),
         Some(k) if k >= plants => optimize(foliage::build(k - plants), foliage::traits(k - plants)),
         Some(k) if k >= tiles => optimize(ground_tiles::build(k - tiles), ground_tiles::traits()),

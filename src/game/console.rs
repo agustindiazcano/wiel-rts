@@ -487,11 +487,50 @@ impl DebugConsole {
                 Some("hiveworld") => game.switch_map(MapId::HiveWorld),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
-                Some("gfxlab" | "graphics" | "showcase" | "visual") => game.switch_map(MapId::GraphicsLab),
-                Some("animlab" | "anim" | "models") => game.switch_map(MapId::AnimLab),
+                Some("gfxlab" | "graphics" | "visual") => game.switch_map(MapId::GraphicsLab),
+                Some("animlab" | "anim") => game.switch_map(MapId::AnimLab),
+                Some("showcase" | "models" | "gallery") => game.switch_map(MapId::ModelShowcase),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
                 _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|hollow|vault|desert|terraformation|hiveworld|chimera|lab|waterlab"),
+            },
+            "showcase" => match parts.get(1).copied() {
+                Some("bay") => match parts.get(2).copied() {
+                    Some(q) if game.model_showcase.select_bay_by_name(q) => {
+                        let idx = game.model_showcase.selected_bay;
+                        let bay = crate::game::model_showcase::BAYS[idx];
+                        let (loaded, tris, verts) = game.model_showcase.slot_summary(idx);
+                        println!("[console] showcase bay {idx} ({}) loaded={loaded} tris={tris} verts={verts}", bay.id);
+                    }
+                    _ => println!("[console] usage: showcase bay <0-7|name>"),
+                },
+                Some("spin") => {
+                    game.model_showcase.auto_spin = on(2);
+                    println!("[console] showcase spin {}", if game.model_showcase.auto_spin { "on" } else { "off" });
+                }
+                Some("yaw") => {
+                    if let Some(y) = num(2) {
+                        game.model_showcase.auto_spin = false;
+                        game.model_showcase.hero_yaw = y;
+                        println!("[console] showcase yaw {y:.3}");
+                    } else {
+                        println!("[console] usage: showcase yaw <rad>");
+                    }
+                }
+                Some("reload") => {
+                    game.model_showcase.force_reload();
+                    println!("[console] showcase reload loaded={}/8 dir={}", game.model_showcase.loaded_count(), game.model_showcase.studio_dir.display());
+                }
+                Some("dir") => {
+                    if parts.len() >= 3 {
+                        let path = parts[2..].join(" ");
+                        game.model_showcase.set_dir(std::path::PathBuf::from(&path));
+                        println!("[console] showcase dir={} loaded={}/8", game.model_showcase.studio_dir.display(), game.model_showcase.loaded_count());
+                    } else {
+                        println!("[console] usage: showcase dir <path>");
+                    }
+                }
+                _ => println!("[console] usage: showcase bay <0-7|name> | spin on|off | yaw <rad> | reload | dir <path>"),
             },
             "assist" if !cfg!(feature = "cpu-assist") => println!("[console] requires a CPU Assist build"),
             "assist" => match parts.get(1).copied() {
