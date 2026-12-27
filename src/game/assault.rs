@@ -17,6 +17,7 @@ use wiel_engine::types::InstanceRaw;
 use crate::game::allies::AllyShot;
 use crate::game::cinematic::CinematicEvent;
 use crate::game::effects::Effects;
+use crate::game::gait;
 use crate::game::flak::Flak;
 use crate::game::ids::MeshId;
 use crate::game::insertion::rotor_wash;
@@ -1319,7 +1320,7 @@ impl Assault {
                 })) {
                     let moving = s.moving as i32 as f32;
                     soldier::submit_soldier(renderer, &SoldierPose {
-                        ground: s.ground, yaw: s.yaw, stride: 0.9 * moving, phase: s.walked * 1.9 + a.seed * 6.0, move_angle: 0.0, lean: 0.09 * moving,
+                        ground: s.ground, yaw: s.yaw, stride: gait::stride(JOG) * moving, phase: s.walked * gait::cadence(JOG) + a.seed * 6.0, move_angle: 0.0, lean: 0.09 * moving,
                         recoil: if s.burst { (1.0 - (t * 9.0 + a.seed * 5.0).fract() * 1.6).max(0.0) } else { 0.0 },
                         reload: 0.0, death: s.death, weapon: a.weapon, unarmed: None, seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None, haul: None, outfit: a.outfit,
                         tint: if a.outfit == Outfit::Marine { [0.72, 0.92, 1.18, 1.0] } else { [1.0; 4] },

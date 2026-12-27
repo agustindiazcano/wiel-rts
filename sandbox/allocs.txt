@@ -1,0 +1,38 @@
+# Heap allocations per frame in steady combat. The game itself (`update` and `submit`) should stay close to 0.
+# Build with --features alloc-meter and run with: --headless --mute --maps EMPTY_FOLDER
+# `allocs 300 7` also says who makes them (one of every seven), in a build with CARGO_PROFILE_ITER_STRIP=none
+# and CARGO_PROFILE_ITER_DEBUG=1.
+god on
+fixeddt 0.016
+map earth
+allies 18
+spawn 300
+frames 240
+gfx toaster
+frames 10
+allocs 300
+gfx photoreal
+frames 10
+allocs 300
+map bigcity
+tod day
+tp -404 0
+frames 240
+cross 404 20
+gfx toaster
+frames 60
+allocs 600
+gfx photoreal
+frames 60
+allocs 600
+map town
+allies 12
+spawn 60
+frames 240
+gfx toaster
+frames 10
+allocs 300
+gfx photoreal
+frames 10
+allocs 300
+quit

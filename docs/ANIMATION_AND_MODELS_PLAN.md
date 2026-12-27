@@ -1,17 +1,17 @@
 # Plan: realistic animation from video, and realistic models made by an agent
 
-> **Status**: plan of 2026-12-27, not started. Sources, licenses and numbers are in [ANIMATION_AND_MODELS_RESEARCH.md](ANIMATION_AND_MODELS_RESEARCH.md).
+> **Status**: plan of 2026-12-27. Steps A1 to A5 are done on `feat/motion-clips`; the rest waits for the author. Sources, licenses and numbers are in [ANIMATION_AND_MODELS_RESEARCH.md](ANIMATION_AND_MODELS_RESEARCH.md).
 
-**Today** there are no clips: everything moves by formulas. The rhythm of the steps is realistic, but the planted foot slides about 27 cm per step at a walk (worked out from the formulas; to be measured in the engine).
+**Today** there are no clips: everything moves by formulas. The rhythm of the steps is realistic, but the planted foot slid 81 cm per contact at a walk, 40 at a run and 48 at a sprint (measured in the engine; the 27 cm worked out from the formulas were wrong). Since A2 it is under 2 mm.
 
 **Idea**: captured motion below, and our formulas (aim, recoil, lean, hands on the weapon) on top.
 
 ## A. Animation (branch `feat/motion-clips`, in its own worktree)
-1. [ ] **The meter first**: `tools/motion/check.py` measures sliding, ground, snaps, joint limits and the closing of the loop. It is tried with clips broken on purpose.
-2. [ ] **Feet that do not slide, without data**: IK of the legs and a foot fixed to the ground in `soldier.rs`, and a single cadence for everybody.
-3. [ ] **Free clips**: Rocketbox (MIT) for civilians and wounded; 100STYLE (CC BY 4.0, with credit) for `Swat`, crouched and zombie. Our own converter to `.clip`.
-4. [ ] **In the game**: reader of clips, smooth changes (inertialization) and phase by distance walked. First set: 12 to 16 clips.
-5. [ ] **Seen in `map animlab`**: formula and clip side by side, with captures and cost on the UHD 620. **If it is not better, it stops here.**
+1. [x] **The meter first**: `tools/motion/check.py` measures sliding, ground, snaps, joint limits and the closing of the loop. It is tried with clips broken on purpose.
+2. [x] **Feet that do not slide, without data**: IK of the legs and a foot fixed to the ground in `soldier.rs`, and a single cadence for everybody.
+3. [x] **Free clips**: Rocketbox (MIT) for civilians and wounded; 100STYLE (CC BY 4.0, with credit) for `Swat`, crouched and zombie. Our own converter to `.clip`.
+4. [x] **In the game**: reader of clips, smooth changes (inertialization) and phase by distance walked. First set: 12 to 16 clips.
+5. [x] **Seen in `map animlab`**: formula and clip side by side, with captures and cost on the UHD 620. **If it is not better, it stops here.**
 6. [ ] **Video**: `tools/motion/from_video.py` sends the video to GEM-X on a rented GPU, cleans it, measures it and makes the sheet of frames. Test: 10 s of walking.
 7. [ ] **What is not free anywhere**: prone, reload, grenade, vault, dragging, dying, getting up. Filmed, or made with Kimodo.
 8. [ ] **Feet as bones of their own** in the engine (new tag), so that the sole rolls.

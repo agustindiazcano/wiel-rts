@@ -1439,4 +1439,73 @@ mod tests {
             println!("{name}: Rust {:.3} ms (p99 {:.3}), C17 {:.3} ms (p99 {:.3}): {:.2} times faster", at(0, 50), at(0, 99), at(1, 50), at(1, 99), at(0, 50) / at(1, 50));
         }
     }
+
+    /// Far beyond what the labs hold: thousands of bodies, clouds that crash into each other and
+    /// blasts twice a second. In turns, like `side_by_side`, and with the blasts in the cost.
+    #[cfg(feature = "c-kernels")]
+    #[test]
+    #[ignore]
+    fn stress_side_by_side() {
+        const STEPS: usize = 180;
+        fn wide(b: Backend) -> Solver {
+            let mut s = on(Solver::new(Scene { height: |_, _| 0.0, half: 60.0, boxes: Vec::new() }, 10_000), b);
+            s.params.sleep = false;
+            s
+        }
+        fn balls(b: Backend, n: usize, side: usize) -> Solver {
+            let mut s = wide(b);
+            for k in 0..n {
+                let (layer, k) = (k / (side * side), k % (side * side));
+                let c = |v: usize| (v as f32 - side as f32 * 0.5) * 1.02 + (layer % 2) as f32 * 0.4;
+                s.add_ball(Vec3::new(c(k % side), 0.5 + layer as f32 * 0.98, c(k / side)), Vec3::ZERO, 0.5, 6.0).unwrap();
+            }
+            s
+        }
+        fn crates(b: Backend, n: usize, side: usize) -> Solver {
+            let mut s = wide(b);
+            for k in 0..n {
+                let c = |v: usize| (v as f32 - side as f32 * 0.5) * 1.05;
+                let at = Vec3::new(c(k % side), 0.5 + (k / (side * side)) as f32, c(k / side % side));
+                s.add_crate(at, Vec3::splat(0.5), Quat::IDENTITY, 25.0).unwrap();
+            }
+            s
+        }
+        type Build = fn(Backend) -> Solver;
+        let scenes: [(&str, bool, Build); 6] = [
+            ("5000 balls in a heap", false, |b| balls(b, 5000, 28)),
+            ("10000 balls in a heap", false, |b| balls(b, 10_000, 40)),
+            ("4000 balls, two clouds that crash", false, |b| {
+                let mut s = wide(b);
+                for k in 0..4000 {
+                    let (way, k) = (if k < 2000 { 1.0 } else { -1.0 }, k % 2000);
+                    let at = Vec3::new(-way * (4.0 + (k / 200) as f32 * 1.1), 0.6 + (k / 20 % 10) as f32 * 1.1, (k % 20) as f32 * 1.1 - 11.0);
+                    s.add_ball(at, Vec3::X * way * 15.0, 0.5, 6.0).unwrap();
+                }
+                s
+            }),
+            ("1000 crates stacked", false, |b| crates(b, 1000, 16)),
+            ("2000 balls, blasts", true, |b| balls(b, 2000, 24)),
+            ("300 crates, blasts", true, |b| crates(b, 300, 10)),
+        ];
+        for (name, blasts, build) in scenes {
+            let mut both = [build(Backend::Rust), build(Backend::C17)];
+            let mut ms = [Vec::new(), Vec::new()];
+            for step in 0..STEPS {
+                for (s, ms) in both.iter_mut().zip(&mut ms) {
+                    let t = std::time::Instant::now();
+                    if blasts && step % 30 == 10 {
+                        s.blast(Vec3::new((step % 7) as f32 - 3.0, 0.3, (step % 5) as f32 - 2.0), 8.0);
+                    }
+                    s.step(DT);
+                    ms.push(t.elapsed().as_secs_f64() * 1e3);
+                }
+            }
+            for s in &both {
+                assert!(s.pos.iter().all(|p| p.is_finite() && p.y > -0.5 && p.x.abs() < 61.0 && p.z.abs() < 61.0), "{name}: {:?}", s.backend());
+            }
+            ms.iter_mut().for_each(|m| m.sort_by(f64::total_cmp));
+            let at = |k: usize, share: usize| ms[k][STEPS * share / 100];
+            println!("{name}: Rust {:.2} ms (p99 {:.2}), C17 {:.2} ms (p99 {:.2}): {:.2} times faster", at(0, 50), at(0, 99), at(1, 50), at(1, 99), at(0, 50) / at(1, 50));
+        }
+    }
 }

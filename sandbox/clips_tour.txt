@@ -1,0 +1,257 @@
+# Formula (behind) and captured clip (in front), side by side in ANIMATION LAB: six moments of a cycle of each.
+# The camera follows the clips as they are now: a clip with another length needs other numbers here.
+map animlab
+god on
+hud off
+fixeddt 0.0166667
+pair swat_walk
+frames 9
+cam pose -5.40 1.15 25.8 -5.40 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_walk_0.png
+frames 9
+cam pose -5.15 1.15 25.8 -5.15 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_walk_1.png
+frames 9
+cam pose -4.90 1.15 25.8 -4.90 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_walk_2.png
+frames 9
+cam pose -4.65 1.15 25.8 -4.65 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_walk_3.png
+frames 9
+cam pose -4.40 1.15 25.8 -4.40 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_walk_4.png
+frames 9
+cam pose -4.15 1.15 25.8 -4.15 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_walk_5.png
+pair man_walk
+frames 9
+cam pose -5.38 1.15 25.8 -5.38 0.92 30
+frames 1
+screenshot sandbox/out/clip_man_walk_0.png
+frames 9
+cam pose -5.12 1.15 25.8 -5.12 0.92 30
+frames 1
+screenshot sandbox/out/clip_man_walk_1.png
+frames 9
+cam pose -4.85 1.15 25.8 -4.85 0.92 30
+frames 1
+screenshot sandbox/out/clip_man_walk_2.png
+frames 9
+cam pose -4.58 1.15 25.8 -4.58 0.92 30
+frames 1
+screenshot sandbox/out/clip_man_walk_3.png
+frames 9
+cam pose -4.32 1.15 25.8 -4.32 0.92 30
+frames 1
+screenshot sandbox/out/clip_man_walk_4.png
+frames 9
+cam pose -4.05 1.15 25.8 -4.05 0.92 30
+frames 1
+screenshot sandbox/out/clip_man_walk_5.png
+pair woman_walk
+frames 10
+cam pose -5.39 1.15 25.8 -5.39 0.92 30
+frames 1
+screenshot sandbox/out/clip_woman_walk_0.png
+frames 10
+cam pose -5.13 1.15 25.8 -5.13 0.92 30
+frames 1
+screenshot sandbox/out/clip_woman_walk_1.png
+frames 10
+cam pose -4.88 1.15 25.8 -4.88 0.92 30
+frames 1
+screenshot sandbox/out/clip_woman_walk_2.png
+frames 10
+cam pose -4.62 1.15 25.8 -4.62 0.92 30
+frames 1
+screenshot sandbox/out/clip_woman_walk_3.png
+frames 10
+cam pose -4.36 1.15 25.8 -4.36 0.92 30
+frames 1
+screenshot sandbox/out/clip_woman_walk_4.png
+frames 10
+cam pose -4.10 1.15 25.8 -4.10 0.92 30
+frames 1
+screenshot sandbox/out/clip_woman_walk_5.png
+pair man_run
+frames 6
+cam pose -5.24 1.15 25.8 -5.24 0.92 30
+frames 1
+screenshot sandbox/out/clip_man_run_0.png
+frames 6
+cam pose -4.83 1.15 25.8 -4.83 0.92 30
+frames 1
+screenshot sandbox/out/clip_man_run_1.png
+frames 6
+cam pose -4.42 1.15 25.8 -4.42 0.92 30
+frames 1
+screenshot sandbox/out/clip_man_run_2.png
+frames 6
+cam pose -4.01 1.15 25.8 -4.01 0.92 30
+frames 1
+screenshot sandbox/out/clip_man_run_3.png
+frames 6
+cam pose -3.60 1.15 25.8 -3.60 0.92 30
+frames 1
+screenshot sandbox/out/clip_man_run_4.png
+frames 6
+cam pose -3.19 1.15 25.8 -3.19 0.92 30
+frames 1
+screenshot sandbox/out/clip_man_run_5.png
+pair crouch_walk
+frames 11
+cam pose -5.51 1.15 25.8 -5.51 0.92 30
+frames 1
+screenshot sandbox/out/clip_crouch_walk_0.png
+frames 11
+cam pose -5.38 1.15 25.8 -5.38 0.92 30
+frames 1
+screenshot sandbox/out/clip_crouch_walk_1.png
+frames 11
+cam pose -5.24 1.15 25.8 -5.24 0.92 30
+frames 1
+screenshot sandbox/out/clip_crouch_walk_2.png
+frames 11
+cam pose -5.10 1.15 25.8 -5.10 0.92 30
+frames 1
+screenshot sandbox/out/clip_crouch_walk_3.png
+frames 11
+cam pose -4.96 1.15 25.8 -4.96 0.92 30
+frames 1
+screenshot sandbox/out/clip_crouch_walk_4.png
+frames 11
+cam pose -4.83 1.15 25.8 -4.83 0.92 30
+frames 1
+screenshot sandbox/out/clip_crouch_walk_5.png
+pair zombie_walk
+frames 14
+cam pose -5.54 1.15 25.8 -5.54 0.92 30
+frames 1
+screenshot sandbox/out/clip_zombie_walk_0.png
+frames 14
+cam pose -5.43 1.15 25.8 -5.43 0.92 30
+frames 1
+screenshot sandbox/out/clip_zombie_walk_1.png
+frames 14
+cam pose -5.33 1.15 25.8 -5.33 0.92 30
+frames 1
+screenshot sandbox/out/clip_zombie_walk_2.png
+frames 14
+cam pose -5.22 1.15 25.8 -5.22 0.92 30
+frames 1
+screenshot sandbox/out/clip_zombie_walk_3.png
+frames 14
+cam pose -5.11 1.15 25.8 -5.11 0.92 30
+frames 1
+screenshot sandbox/out/clip_zombie_walk_4.png
+frames 14
+cam pose -5.00 1.15 25.8 -5.00 0.92 30
+frames 1
+screenshot sandbox/out/clip_zombie_walk_5.png
+pair hurt_walk
+frames 12
+cam pose -5.49 1.15 25.8 -5.49 0.92 30
+frames 1
+screenshot sandbox/out/clip_hurt_walk_0.png
+frames 12
+cam pose -5.34 1.15 25.8 -5.34 0.92 30
+frames 1
+screenshot sandbox/out/clip_hurt_walk_1.png
+frames 12
+cam pose -5.18 1.15 25.8 -5.18 0.92 30
+frames 1
+screenshot sandbox/out/clip_hurt_walk_2.png
+frames 12
+cam pose -5.02 1.15 25.8 -5.02 0.92 30
+frames 1
+screenshot sandbox/out/clip_hurt_walk_3.png
+frames 12
+cam pose -4.87 1.15 25.8 -4.87 0.92 30
+frames 1
+screenshot sandbox/out/clip_hurt_walk_4.png
+frames 12
+cam pose -4.71 1.15 25.8 -4.71 0.92 30
+frames 1
+screenshot sandbox/out/clip_hurt_walk_5.png
+pair swat_back
+frames 10
+cam pose -5.53 1.15 25.8 -5.53 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_back_0.png
+frames 10
+cam pose -5.41 1.15 25.8 -5.41 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_back_1.png
+frames 10
+cam pose -5.29 1.15 25.8 -5.29 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_back_2.png
+frames 10
+cam pose -5.17 1.15 25.8 -5.17 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_back_3.png
+frames 10
+cam pose -5.05 1.15 25.8 -5.05 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_back_4.png
+frames 10
+cam pose -4.93 1.15 25.8 -4.93 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_back_5.png
+pair swat_left
+frames 9
+cam pose -5.55 1.15 25.8 -5.55 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_left_0.png
+frames 9
+cam pose -5.45 1.15 25.8 -5.45 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_left_1.png
+frames 9
+cam pose -5.35 1.15 25.8 -5.35 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_left_2.png
+frames 9
+cam pose -5.26 1.15 25.8 -5.26 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_left_3.png
+frames 9
+cam pose -5.16 1.15 25.8 -5.16 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_left_4.png
+frames 9
+cam pose -5.06 1.15 25.8 -5.06 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_left_5.png
+pair swat_idle
+frames 29
+cam pose -5.65 1.15 25.8 -5.65 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_idle_0.png
+frames 29
+cam pose -5.65 1.15 25.8 -5.65 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_idle_1.png
+frames 29
+cam pose -5.65 1.15 25.8 -5.65 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_idle_2.png
+frames 29
+cam pose -5.65 1.15 25.8 -5.65 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_idle_3.png
+frames 29
+cam pose -5.65 1.15 25.8 -5.65 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_idle_4.png
+frames 29
+cam pose -5.65 1.15 25.8 -5.65 0.92 30
+frames 1
+screenshot sandbox/out/clip_swat_idle_5.png
+quit
