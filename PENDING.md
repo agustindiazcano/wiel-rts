@@ -231,7 +231,11 @@
 - [ ] 🔴 **Military base of BIG CITY to the author's taste**: walk it by hand, with a car too, and bring creatures to a gate.
 - [ ] 🟡 **Military base of BIG CITY, measure with the PC idle**: FPS with the platoon in sight, in both graphics modes.
 - [ ] 🟢 **Soldiers of the base**: nobody climbs the towers, they do not take cover, do not talk to the player, and do not mind when the player shoots.
-- [ ] 🟢 **BIG CITY, around it**: people on the beach and a highway over the streets instead of crossing them.
+- [x] **BIG CITY, beach**: people under the parasols, on towels, in the water, along the shore and around a net (`beach.rs`).
+- [ ] 🔴 **Beach of BIG CITY to the author's taste**: walk it by hand, drive a car over the sand and shoot by the water.
+- [ ] 🟡 **Beach of BIG CITY, measure with the PC idle**: FPS with and without people (`beach off`), in both graphics modes.
+- [ ] 🟢 **Beach of BIG CITY, details**: no splashes, waves nor sound of the sea; the lifeguard does not leave the hut, and people do not leave the sand for the streets.
+- [ ] 🟢 **BIG CITY, around it**: a highway over the streets instead of crossing them.
 - [ ] 🟢 **Thin solids and the dash**: with the longest frame a dash crosses boxes under 1.36 m thick.
 - [ ] 🟢 **Open doors of BIG CITY from the street**: a dark panel shows behind them, because the model of the facade has no hole.
 - [ ] 🔴 **Buildings of BIG CITY to the author's taste**: try by hand the lifts, third-person camera in the halls and the time that soldiers take to climb.

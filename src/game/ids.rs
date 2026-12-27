@@ -754,6 +754,14 @@ pub enum MeshId {
     VanguardBlade,
     VanguardCapeSeg,
     VanguardScarfSeg,
+    /// People on the beach of BIG CITY, and what they bring.
+    BareTorso,
+    BareShin,
+    Swimsuit,
+    Shorts,
+    BeachTowel,
+    VolleyNet,
+    BeachBall,
     COUNT,
 }
 

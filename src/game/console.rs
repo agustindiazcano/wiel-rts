@@ -64,6 +64,7 @@ commands (one per line, '#' comments):
   cam prop crate|spire|egg|tree|sandbag|barrel|ruinwall N   frame map prop N (zero-based)
   cam car bus|school|truck|police|ambulance|fire  frame one of the traffic
   cam person N                 frame somebody of BIG CITY
+  cam bather lounge|towel|sit|talk|wade|tread|swim|stroll|play|lifeguard   the closest one on the beach
   cam hostile N|KIND           frame live hostile N (zero-based), or the first scarab|mantis|worm|tyrant|queen
   cam pose EX EY EZ TX TY TZ   lock camera at eye E looking at T
   cam lens FOV_DEG NEAR        field of view and near plane (default 45 0.5)
@@ -125,6 +126,7 @@ commands (one per line, '#' comments):
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
   traffic N|off | crowd N|off  cars and people of BIG CITY
   base [on|off]                soldiers of the military base of BIG CITY
+  beach [on|off]               people on the beach of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
   light on|off [squad] | goggles off|night|thermal|combat | bodycam next|off
   zoom 1|2                     zoom of the sniper rifle
@@ -570,6 +572,10 @@ impl DebugConsole {
                     Some(pose) => game.camera.cinematic = Some(pose),
                     None => println!("[console] nobody there"),
                 },
+                Some("bather") => match parts.get(2).and_then(|what| game.beach.portrait(what, game.player.position)) {
+                    Some(pose) => game.camera.cinematic = Some(pose),
+                    None => println!("[console] nobody there"),
+                },
                 Some("hostile") => {
                     match parts.get(2).and_then(|v| v.parse().ok().or_else(|| game.zombies.living_of(v))).and_then(|i| game.zombies.portrait(i)) {
                         Some(pose) => game.camera.cinematic = Some(pose),
@@ -902,6 +908,13 @@ impl DebugConsole {
                 }
                 let up = game.garrison.list.iter().filter(|t| t.alive()).count();
                 println!("[console] base: {up} soldiers of {}", game.garrison.list.len());
+            }
+            "beach" => {
+                if let Some(on) = parts.get(1) {
+                    game.beach.reset(*on == "on" && game.crowd.on);
+                }
+                let (up, afraid) = game.beach.count();
+                println!("[console] beach: {up} people of {}, {afraid} afraid", game.beach.list.len());
             }
             "crowd" => {
                 game.crowd.wanted = num(1).map_or(0, |n| n as usize).min(crate::game::crowd::PEOPLE * 2);

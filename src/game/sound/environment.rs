@@ -4,7 +4,7 @@ use glam::{Vec2, Vec3};
 
 use crate::game::custom::Ground;
 use crate::game::ids::MapId;
-use crate::game::models::{carrier, chimera, custom, fortress, jungle, normandy, terrain_height};
+use crate::game::models::{bigcity, carrier, chimera, custom, fortress, jungle, normandy, terrain_height};
 use crate::game::Game;
 
 use super::bank::Sfx;
@@ -42,6 +42,8 @@ pub(super) fn step(game: &Game, feet: Vec3) -> Sfx {
         MapId::WaterLab if terrain_height(p.x, p.y) < 0.0 => Sfx::StepWater,
         MapId::WaterLab if terrain_height(p.x, p.y) < 1.7 => Sfx::StepSand,
         MapId::Jungle | MapId::GraphicsLab if terrain_height(p.x, p.y) < 0.0 => Sfx::StepWater,
+        // The sand by the sea, and the water
+        MapId::BigCity | MapId::EmptyCity if bigcity::on_sand(p) => if terrain_height(p.x, p.y) < bigcity::WATER_Y { Sfx::StepWater } else { Sfx::StepSand },
         MapId::NeonCity | MapId::AlienHive | MapId::Refinery | MapId::WallStreet
         | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::PhysicsLab
         | MapId::WaterLab | MapId::AnimLab | MapId::Carrier => Sfx::StepHard,

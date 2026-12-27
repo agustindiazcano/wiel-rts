@@ -10,7 +10,7 @@ use rand::{Rng, SeedableRng};
 use crate::game::allies::make_room;
 use crate::game::models::bigcity::{block_at, sides, BLOCK, BLOCKS};
 use crate::game::models::terrain_height;
-use crate::game::soldier::{self, Hair, Look, Outfit, SoldierPose};
+use crate::game::soldier::{self, Hair, Look, Outfit, SoldierPose, Wear};
 use crate::game::traffic::until_green;
 use crate::game::vehicles::streets::{neighbours, point, Node};
 use crate::game::weapons::WeaponKind;
@@ -156,6 +156,7 @@ pub fn dress(r: &mut StdRng) -> Look {
         coat,
         sleeves: coat || r.gen_bool(0.4),
         height: r.gen_range(0.92..1.05),
+        wear: Wear::Street,
     }
 }
 

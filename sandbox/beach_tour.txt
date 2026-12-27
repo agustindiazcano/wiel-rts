@@ -1,0 +1,85 @@
+# BIG CITY: the people on the beach.
+# Run it with --maps and an empty folder. `beach` says how many there are.
+fixeddt 0.0166
+god on
+hud off
+map bigcity
+traffic off
+tod day
+skip
+wait 0.5
+tp -350 942
+beach
+cam pose -372 9 940 -345 0 968
+frames 10
+screenshot sandbox/out/beach_toaster_beach.png
+cam pose -384 2.2 970 -350 0 975
+frames 10
+screenshot sandbox/out/beach_toaster_shore.png
+cam pose -329 3.4 941.5 -320 1.4 949
+frames 10
+screenshot sandbox/out/beach_toaster_game.png
+cam pose -314 3 973 -320 2.4 965
+frames 10
+screenshot sandbox/out/beach_toaster_hut.png
+cam bather lounge
+frames 10
+screenshot sandbox/out/beach_toaster_lounge.png
+cam bather towel
+frames 10
+screenshot sandbox/out/beach_toaster_towel.png
+cam bather sit
+frames 10
+screenshot sandbox/out/beach_toaster_sit.png
+cam bather swim
+frames 10
+screenshot sandbox/out/beach_toaster_swim.png
+cam bather tread
+frames 10
+screenshot sandbox/out/beach_toaster_tread.png
+cam bather wade
+frames 10
+screenshot sandbox/out/beach_toaster_wade.png
+gfx photoreal
+cam pose -372 9 940 -345 0 968
+frames 10
+screenshot sandbox/out/beach_photo_beach.png
+cam pose -384 2.2 970 -350 0 975
+frames 10
+screenshot sandbox/out/beach_photo_shore.png
+cam pose -329 3.4 941.5 -320 1.4 949
+frames 10
+screenshot sandbox/out/beach_photo_game.png
+cam pose -314 3 973 -320 2.4 965
+frames 10
+screenshot sandbox/out/beach_photo_hut.png
+cam bather lounge
+frames 10
+screenshot sandbox/out/beach_photo_lounge.png
+cam bather towel
+frames 10
+screenshot sandbox/out/beach_photo_towel.png
+cam bather sit
+frames 10
+screenshot sandbox/out/beach_photo_sit.png
+cam bather swim
+frames 10
+screenshot sandbox/out/beach_photo_swim.png
+cam bather tread
+frames 10
+screenshot sandbox/out/beach_photo_tread.png
+cam bather wade
+frames 10
+screenshot sandbox/out/beach_photo_wade.png
+# A blast empties the sand
+gfx toaster
+cam pose -372 9 940 -345 0 968
+explode -345 962 1 0
+wait 1.6
+beach
+screenshot sandbox/out/beach_scare.png
+tod night
+wait 1
+beach
+screenshot sandbox/out/beach_night.png
+quit

@@ -18,6 +18,16 @@
 - The inner lip of the washbasin is rounder: a ring 9 mm wide with a sudden change of normal drew a dark broken line.
 - Seen in headless captures with procedural textures and with the HD pack, in both modes.
 
+## Beach of BIG CITY (2026-12-26, branch `feat/big-city-beach`)
+- `beach.rs`: about 250 people with fixed places, most of them on the eight blocks with the seafront avenue: loungers, towels, pairs that talk, walkers and joggers, people in the water, a lifeguard in each hut and games of volleyball. They only move with the player within 140 m and are drawn within 130 m.
+- `world/bigcity/shore.rs` is the plan of the sand of a block. The pieces of the map and the places of the people both come from it, so nobody lies where there is no lounger. The palms, the parasols and the shops stayed where they were.
+- A shot, a blast, a creature or a moving car makes them run for 9 s, also into the water, and then they go back to what they were doing. The game of volleyball is a function of time (`rally`, `hit`) and stops while one of its four players is missing.
+- At night only whoever talks, sits by the water or walks is there.
+- `soldier.rs`: `resting` (from standing to sitting or lying, with the feet over the ground) and `swimming` give a skeleton, and `submit_figure` dresses it. `Look::wear` has the clothes of the beach.
+- Steps on that sand and in that water sound as such.
+- UHD 620, `iter`, 1280x720, headless, one run in turns of 4 s, same view along the shore, median frame: TOASTER 8.7 and 7.3 ms without people and 9.8 with them; PHOTOREAL 16.7 and 17.1. There were stalls of 0.2 s with and without people: measure again with the PC idle.
+- Seen in headless captures in both modes, not played by hand.
+
 ## C17 / C++ / ISPC Native Kernels Plan (2026-12-26)
 - Audited `src/game/lab/solver.rs`, `src/game/lab/water.rs`, `src/game/zombie.rs`, `src/game/nav.rs`, and `../engine-test` graphics/spatial architecture, and authored the master prioritized C17/C++/ISPC plan in [docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md) (tracked in [PENDING.md](PENDING.md)).
 - Includes Priorities 1–7 across `wiel-engine` (P1 native BC3/BC7 GPU upload + `ispc_texcomp`/`bc7enc_rdo`/`basis_universal`, P2 Intel `MaskedOcclusionCulling`/ISPC for `CPU Assist`, P5 `meshoptimizer` + `clusterlod.h`) and `wiel-rts` (P3 batched BVH4 LOS/ballistics in C17/ISPC, P4 full C17 + Wide SIMD Physics & Water solver tested live in `PHYSICS LAB` & `WATER LAB` with graduation to main gameplay if it flies, P6 fused 2D CSR SIMD crowd separation + bit-packed BFS flow fields + AI LOD, P7 tactical AI/UI/maps strictly 100% Rust). No code modified yet.
