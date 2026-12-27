@@ -246,6 +246,11 @@ impl ModelShowcase {
         }
     }
 
+    /// Whether any showcase bay has a newly loaded `.glb` waiting to upload.
+    pub fn has_pending_uploads(&self) -> bool {
+        self.slots.iter().any(|slot| slot.pending.is_some())
+    }
+
     /// Uploads any newly hot-reloaded `.glb` meshes into `workshop.meshes` and calls `renderer.set_meshes`.
     /// Must be called before `renderer.begin_frame`.
     pub fn flush_uploads(&mut self, meshes: &mut [OptimizedMesh], renderer: &mut Renderer) -> bool {

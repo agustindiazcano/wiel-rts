@@ -54,6 +54,11 @@ impl Workshop {
         self.meshes = meshes;
     }
 
+    /// Mutable access to the full mesh table when hot-reloading models; rebuilds in the background if freed.
+    pub fn meshes_mut(&mut self) -> Option<&mut [OptimizedMesh]> {
+        self.has_meshes().then_some(self.meshes.as_mut_slice())
+    }
+
     /// Whether every mesh is at hand. If not, somebody starts making them.
     fn has_meshes(&mut self) -> bool {
         if self.meshes.is_empty() {

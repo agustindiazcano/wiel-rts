@@ -215,8 +215,8 @@ impl Car {
         Vec2::new(self.yaw.sin(), self.yaw.cos()) * self.speed
     }
 
-    pub fn parked(&self, k: usize) -> Parked {
-        Parked { mesh: self.mesh, pos: Vec3::new(self.pos.x, terrain_height(self.pos.x, self.pos.y), self.pos.y), yaw: self.yaw, scale: self.scale, tint: self.tint, spot: Spot::Traffic(k) }
+    pub fn parked(&self) -> Parked {
+        Parked { mesh: self.mesh, pos: Vec3::new(self.pos.x, terrain_height(self.pos.x, self.pos.y), self.pos.y), yaw: self.yaw, scale: self.scale, tint: self.tint, spot: Spot::Traffic }
     }
 
     /// Too long for a tight corner.
@@ -723,7 +723,7 @@ impl Traffic {
             return;
         }
         for c in &self.cars {
-            let p = c.parked(0);
+            let p = c.parked();
             let m = Mat4::from_scale_rotation_translation(Vec3::splat(c.scale), glam::Quat::from_rotation_y(c.yaw), p.pos);
             chassis::draw(renderer, c.mesh, &m, c.tint, p.pos + Vec3::Y * 0.8, c.body.2 + 1.0, c.motion, false);
             if c.is_motorcycle() {

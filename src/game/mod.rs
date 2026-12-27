@@ -2341,8 +2341,12 @@ impl Game {
         self.world.leaf_distance = self.menu.graphics.leaves;
         self.grow_plants(eye);
         self.refresh_ground(renderer);
-        if self.model_showcase.flush_uploads(&mut self.workshop.meshes, renderer) {
-            self.world_changed = true;
+        if self.model_showcase.has_pending_uploads() {
+            if let Some(meshes) = self.workshop.meshes_mut() {
+                if self.model_showcase.flush_uploads(meshes, renderer) {
+                    self.world_changed = true;
+                }
+            }
         }
         let rich = mode == GraphicsMode::Photoreal && !self.world.plain_plants;
         self.world_changed |= std::mem::replace(&mut self.drawn_rich, rich) != rich;
@@ -2704,7 +2708,7 @@ impl Game {
         let at = self.player.position;
         let v = self.vehicles.wheels_near(at).or_else(|| {
             if let Some((_, k)) = self.traffic.at_hand(at, reach.min(PARKED_REACH)) {
-                let car = self.traffic.cars[k].parked(k);
+                let car = self.traffic.cars[k].parked();
                 self.traffic.take(k);
                 // Its driver gets out on the other side.
                 let away = (Vec2::new(car.pos.x, car.pos.z) - at).normalize_or(Vec2::X);
@@ -2823,7 +2827,7 @@ impl Game {
         } else if self.allies.selected_count() == 0 && self.player.alive {
             let at = self.player.position;
             let own = self.vehicles.wheels_near(at).map(|v| self.vehicles.list[v].name());
-            let passing = || self.traffic.at_hand(at, PARKED_REACH).map(|(_, k)| self.traffic.cars[k].parked(k).name());
+            let passing = || self.traffic.at_hand(at, PARKED_REACH).map(|(_, k)| self.traffic.cars[k].parked().name());
             if let Some(name) = own.or_else(passing).or_else(|| vehicles::parked(&self.world, at, PARKED_REACH).map(|p| p.name())) {
                 renderer.submit_hud_rect(0.34, 0.105, 0.32, 0.040, [0.03, 0.05, 0.07, 0.55]);
                 let _ = write!(text, "ENTER: DRIVE {name}");
@@ -4296,10 +4300,6 @@ impl Game {
         }
     }
 
-    pub fn graphics_mode(&self) -> GraphicsMode {
-        self.menu.graphics.mode()
-    }
-
     pub fn time_of_day(&self) -> TimeOfDay {
         self.menu.time_of_day
     }
@@ -4314,10 +4314,6 @@ impl Game {
 
     pub fn alive_zombies(&self) -> u32 {
         self.zombies.alive_count()
-    }
-
-    pub fn player_hp(&self) -> i32 {
-        self.player.hp.ceil() as i32
     }
 
     pub fn player_ammo(&self) -> u32 {

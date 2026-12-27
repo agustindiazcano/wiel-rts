@@ -300,10 +300,6 @@ impl Vehicle {
         }
     }
 
-    pub fn damage(&mut self, amount: f32) {
-        self.hp = (self.hp - amount).max(0.0);
-    }
-
     pub fn repair(&mut self, amount: f32) -> bool {
         if self.hp >= self.max_hp - 0.5 || amount <= 0.0 {
             return false;

@@ -389,6 +389,7 @@ impl Graphics {
         self.level
     }
 
+    #[cfg(test)]
     pub fn quality(&self) -> &Quality {
         &self.quality
     }
