@@ -529,7 +529,7 @@ pub fn pose_on(p: &SoldierPose, frame: &Frame, st: &Stance) -> Skeleton {
             lowest = lowest.min(most);
         }
         hip_y += (lowest - hip_y).max(-0.12) * on_foot;
-        let mut plant = |foot: &clip::Foot, thigh: &mut Mat4, shin: &mut Mat4| {
+        let plant = |foot: &clip::Foot, thigh: &mut Mat4, shin: &mut Mat4| {
             let toward = |a: f32| Vec3::new(a.sin(), 0.0, a.cos());
             let (middle, toe) = legs::sole(foot.heel, toward(foot.face), foot.pitch);
             let still = shin.transform_point3(-Vec3::Y * legs::SOLE) + Vec3::Y * hip_was;

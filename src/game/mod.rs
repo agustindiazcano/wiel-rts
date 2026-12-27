@@ -2341,8 +2341,11 @@ impl Game {
         self.world.leaf_distance = self.menu.graphics.leaves;
         self.grow_plants(eye);
         self.refresh_ground(renderer);
-        if self.model_showcase.flush_uploads(&mut self.workshop.meshes, renderer) {
-            self.world_changed = true;
+        // On a PC with little memory the list is made again first: the models wait for it.
+        if self.model_showcase.has_pending() {
+            if let Some(meshes) = self.workshop.meshes_at_hand() {
+                self.world_changed |= self.model_showcase.flush_uploads(meshes, renderer);
+            }
         }
         let rich = mode == GraphicsMode::Photoreal && !self.world.plain_plants;
         self.world_changed |= std::mem::replace(&mut self.drawn_rich, rich) != rich;

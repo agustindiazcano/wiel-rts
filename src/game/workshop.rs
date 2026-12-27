@@ -66,6 +66,11 @@ impl Workshop {
         !self.meshes.is_empty()
     }
 
+    /// Every mesh, to change some of them and send the list again. `None` while they are being made.
+    pub fn meshes_at_hand(&mut self) -> Option<&mut [OptimizedMesh]> {
+        self.has_meshes().then_some(self.meshes.as_mut_slice())
+    }
+
     /// Frees the list and what was made of it.
     fn drop_meshes(&mut self) {
         self.meshes = Vec::new();
@@ -365,7 +370,8 @@ impl Game {
             if back {
                 renderer.set_meshes(&self.workshop.meshes);
             }
-            if is_short_of_memory(&self.menu.graphics.memory_budget()) {
+            // MODEL SHOWCASE puts its models in the list, each one when its file changes.
+            if !self.model_showcase.active && is_short_of_memory(&self.menu.graphics.memory_budget()) {
                 self.workshop.drop_meshes();
             }
             return;
