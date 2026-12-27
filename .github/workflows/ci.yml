@@ -49,7 +49,7 @@ jobs:
             ~/.cargo/git
             target
           key: cargo-kernels-${{ runner.os }}-v3-${{ hashFiles('Cargo.lock') }}
-      - run: cargo test --locked --features c-kernels game::lab::
+      - run: 'cargo test --locked --features c-kernels game::lab::'
 
   models:
     runs-on: ubuntu-latest
