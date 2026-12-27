@@ -32,6 +32,7 @@ pub mod flak;
 pub mod gadgets;
 pub mod gait;
 pub mod garrison;
+pub mod beach;
 pub mod gear;
 pub mod graphics;
 pub mod gore;
@@ -159,6 +160,8 @@ enum Victim {
     Sentry(usize),
     /// A soldier of the base of BIG CITY.
     Garrison(usize),
+    /// Somebody on the beach of BIG CITY.
+    Bather(usize),
 }
 
 /// Share of a blast of the player that reaches the squad and themselves.
@@ -204,6 +207,7 @@ pub struct Game {
     pub traffic: traffic::Traffic,
     pub crowd: crowd::Crowd,
     pub garrison: garrison::Garrison,
+    pub beach: beach::Beach,
     pub outbreak: Outbreak,
     pub hazards: hazards::Hazards,
     pub gore: gore::Gore,
@@ -403,6 +407,7 @@ impl Game {
             traffic: traffic::Traffic::default(),
             crowd: crowd::Crowd::default(),
             garrison: garrison::Garrison::default(),
+            beach: beach::Beach::default(),
             outbreak: Outbreak::new(),
             hazards: hazards::Hazards::default(),
             gore: gore::Gore::new(),
@@ -1096,6 +1101,7 @@ impl Game {
         self.traffic.reset(self.world.map_id == MapId::BigCity);
         self.crowd.reset(self.world.map_id == MapId::BigCity);
         self.garrison.reset(self.world.map_id == MapId::BigCity);
+        self.beach.reset(self.world.map_id == MapId::BigCity);
         self.infection.reset();
         self.world.hulls.clear();
         self.outbreak = Outbreak::new();
@@ -1882,6 +1888,11 @@ impl Game {
         let on_foot = if self.player.aboard.is_none() { self.player.position } else { Vec2::INFINITY };
         let heard = self.crowd.heard.take();
         self.garrison.update(dt, on_foot, Vec2::new(focus.x, focus.z), heard, &self.zombies, &self.world, &mut self.ally_shots_buf);
+        if self.beach.is_near(Vec2::new(focus.x, focus.z)) {
+            let beach = &mut self.beach;
+            self.zombies.for_each_alive(|p, _| beach.alarm(p, 13.0));
+            beach.update(dt, on_foot, Vec2::new(focus.x, focus.z), heard, self.menu.time_of_day == TimeOfDay::Night, &self.world);
+        }
         for i in 0..self.drones.launched.len() {
             self.sound.play(Sfx::Missile, self.drones.launched[i]);
         }
@@ -2142,6 +2153,18 @@ impl Game {
                         self.sound.play(Sfx::Hurt, at);
                     }
                 }
+                Victim::Bather(k) => {
+                    let p = self.beach.list[k].pos;
+                    let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 1.1, p.y);
+                    let died = self.beach.hurt(k, bite.damage);
+                    if died && sick {
+                        self.infection.claim(p, Body::Bather);
+                    }
+                    self.effects.spawn_human_blood(at, Vec2::Y, died);
+                    if died {
+                        self.sound.play(Sfx::Hurt, at);
+                    }
+                }
                 Victim::Ally(k) => {
                     let ally = &self.allies.allies[k];
                     let (at, back) = (ally.feet() + Vec3::Y * 1.1, -ally.forward_xz());
@@ -2308,6 +2331,7 @@ impl Game {
         self.traffic.render(renderer, self.camera.eye_position());
         self.crowd.render(renderer);
         self.garrison.render(renderer);
+        self.beach.render(renderer);
         self.company.render(renderer);
         if !self.assault.active {
             self.jets.render(renderer);
@@ -2770,6 +2794,10 @@ impl Game {
         for (i, pos) in self.garrison.exposed(self.player.position, 40.0).take(8) {
             self.prey.push(Prey { pos, radius: garrison::RADIUS, exposure: 1.0, height: 0.0, ..Prey::default() });
             self.victims.push(Victim::Garrison(i));
+        }
+        for (i, pos) in self.beach.exposed(self.player.position, 30.0).take(8) {
+            self.prey.push(Prey { pos, radius: beach::RADIUS, exposure: 1.0, height: 0.0, ..Prey::default() });
+            self.victims.push(Victim::Bather(i));
         }
         if self.dday.on {
             self.zombies.hunted = self.prey.len();

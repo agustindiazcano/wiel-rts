@@ -736,6 +736,14 @@ pub enum MeshId {
     SuitCockpit,
     /// Barracks of the military base of BIG CITY.
     CityBarracks,
+    /// People on the beach of BIG CITY, and what they bring.
+    BareTorso,
+    BareShin,
+    Swimsuit,
+    Shorts,
+    BeachTowel,
+    VolleyNet,
+    BeachBall,
     COUNT,
 }
 

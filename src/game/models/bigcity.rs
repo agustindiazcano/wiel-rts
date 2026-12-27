@@ -2,7 +2,7 @@
 //! The city is a grid of 64 m blocks. Streets run along the borders between blocks, so each block
 //! owns half of the streets around it and any two neighbours match.
 
-use glam::{Mat4, Quat, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3};
 
 use super::downtown::{face, panes, rect, shop, slab, windows, Rows};
 use super::lettering::text;
@@ -208,6 +208,12 @@ pub fn height(x: f32, z: f32) -> f32 {
     } else {
         CURB_H
     }
+}
+
+/// Whether `p` is on the sand of the beach, dry or under the water.
+pub fn on_sand(p: Vec2) -> bool {
+    let (ix, iz) = block_at(p.x, p.y);
+    iz == BLOCKS - 1 && district(ix, iz) == District::Beach && p.y > middle(ix, iz).z - BLOCK * 0.5 + sides(ix, iz)[2].margin()
 }
 
 /// Height of the beach, by the place in its block along Z.
@@ -753,6 +759,53 @@ pub fn parasol() -> MeshData {
         b.tri(top, a, z, c, Vec3::Y);
         b.tri(top - Vec3::Y * 0.02, a - Vec3::Y * 0.02, z - Vec3::Y * 0.02, mul_rgb(c, 0.55), Vec3::NEG_Y);
     }
+    b.finish_raw()
+}
+
+/// Towel for one, along Z. The tint is the color of its stripes.
+pub fn towel() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_CLOTH);
+    for k in 0..10 {
+        let z = -0.855 + k as f32 * 0.19;
+        b.bx(v3(0.0, 0.012, z), v3(0.95, 0.024, 0.19), if k % 3 == 1 { [0.30; 3] } else { [0.92; 3] });
+    }
+    b.finish_raw()
+}
+
+/// Half length and half width of a volleyball court, and height of its net.
+pub const COURT: [f32; 3] = [6.0, 3.2, 2.24];
+
+/// Net of a volleyball court, across X, with the ropes that mark the court on the sand.
+pub fn volley_net() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_PLAIN);
+    let [length, width, top] = COURT;
+    let post = width + 0.35;
+    for s in [-1.0f32, 1.0] {
+        b.cyl(v3(0.0, -0.3, s * post), v3(0.0, top + 0.10, s * post), 0.045, 0.045, 8, srgb(0.20, 0.38, 0.62));
+        b.bx(v3(0.0, 0.0, s * width), v3(length * 2.0, 0.03, 0.05), [0.10, 0.20, 0.45]);
+        b.bx(v3(s * length, 0.0, 0.0), v3(0.05, 0.03, width * 2.0), [0.10, 0.20, 0.45]);
+    }
+    let white = [0.72, 0.72, 0.70];
+    for (y, h) in [(top - 0.035, 0.07), (top - 0.95, 0.05)] {
+        b.bx(v3(0.0, y, 0.0), v3(0.025, h, post * 2.0), white);
+    }
+    for k in 1..6 {
+        b.bx(v3(0.0, top - 0.95 + k as f32 * 0.155, 0.0), v3(0.008, 0.010, post * 2.0), [0.10; 3]);
+    }
+    for k in 1..36 {
+        b.bx(v3(0.0, top - 0.49, -post + k as f32 * post / 18.0), v3(0.008, 0.88, 0.010), [0.10; 3]);
+    }
+    b.finish_raw()
+}
+
+pub const BALL_R: f32 = 0.115;
+
+/// Ball around its center.
+pub fn beach_ball() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_PLAIN);
+    let m = b.mark();
+    b.blob(Vec3::ZERO, Vec3::splat(BALL_R), 2.0, Quat::IDENTITY, 12, [0.75, 0.74, 0.68]);
+    b.paint(m, |p, _, c| if (p.z.atan2(p.x) / TAU * 6.0).rem_euclid(2.0) < 1.0 { [0.72, 0.52, 0.05] } else { c });
     b.finish_raw()
 }
 

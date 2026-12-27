@@ -645,17 +645,96 @@ pub struct Look {
     pub sleeves: bool,
     /// 1 is as tall as a marine.
     pub height: f32,
+    pub wear: Wear,
+}
+
+/// Clothes of the street, or of the beach: barefoot and with bare legs.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Wear {
+    Street,
+    /// Shorts, and a shirt with short sleeves.
+    Tee,
+    Trunks,
+    /// In one piece, the color of the shirt.
+    Swimsuit,
+}
+
+/// Without a vest the arms hang closer.
+const PLAIN: Frame = Frame { shoulder: Vec3::new(0.176, 0.430, -0.005), ..FRAME };
+
+/// How somebody rests with the legs ahead: sitting on the sand or lying back.
+#[derive(Copy, Clone, Debug)]
+pub struct Rest {
+    /// Height of the hips over the ground.
+    pub hip: f32,
+    /// How far back the trunk tips, and the share of it that the head follows.
+    pub back: f32,
+    pub head: f32,
+    /// Swing and bend of the left and of the right leg.
+    pub legs: [[f32; 2]; 2],
+    /// Left hand, seen from the ground under the hips. The right one is its mirror.
+    pub hand: Vec3,
+}
+
+/// Somebody at `ground` on the way from standing (`k` = 0) to `rest` (1). `slope` is how much the ground goes down ahead.
+pub fn resting(ground: Vec3, yaw: f32, slope: f32, k: f32, rest: &Rest) -> Skeleton {
+    let root = Mat4::from_rotation_translation(Quat::from_rotation_y(yaw) * Quat::from_rotation_x(slope * k), ground);
+    let [[ls, lk], [rs, rk]] = rest.legs;
+    let (lt, ls, l_low) = leg(1.0, 0.0, ls * k, lk * k);
+    let (rt, rs, r_low) = leg(-1.0, 0.0, rs * k, rk * k);
+    // The feet stay over the ground all the way down
+    let hips = root * Mat4::from_translation(Vec3::Y * (HIP_HEIGHT + (rest.hip - HIP_HEIGHT) * k).max(-l_low.min(r_low)));
+    let body = hips * Mat4::from_rotation_x(-rest.back * k);
+    let head = body * Mat4::from_translation(PLAIN.neck) * Mat4::from_rotation_x(rest.back * k * (1.0 - rest.head));
+    let side = |s: f32| {
+        let shoulder = body.transform_point3(Vec3::new(s * PLAIN.shoulder.x, PLAIN.shoulder.y, PLAIN.shoulder.z));
+        let at = Vec3::new(0.27, 0.86, 0.05).lerp(rest.hand, k);
+        let dir = |d: Vec3| root.transform_vector3(d).normalize_or(d);
+        arm(shoulder, root.transform_point3(Vec3::new(at.x * s, at.y, at.z)), dir(Vec3::new(-s, -k, 0.0)), dir(Vec3::new(s, 0.1, -0.7)))
+    };
+    let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0), side(1.0));
+    Skeleton { weapon: body, body, head, legs: [hips * lt, hips * ls, hips * rt, hips * rs], arms: [ru, rf, lu, lf], pelvis: hips * Mat4::from_rotation_x(-rest.back * k * 0.5), hinges: [rh, lh] }
+}
+
+/// Somebody who swims the crawl at `surface`, a point of the surface of the water under the hips.
+pub fn swimming(surface: Vec3, yaw: f32, phase: f32) -> Skeleton {
+    let root = Mat4::from_rotation_translation(Quat::from_rotation_y(yaw), surface);
+    let roll = 0.22 * phase.sin();
+    let hips = root * Mat4::from_translation(Vec3::Y * -0.10) * Mat4::from_rotation_x(1.46);
+    let kick = 0.20 * (phase * 3.0).sin();
+    let (lt, ls, _) = leg(1.0, 0.0, kick, 0.16 - kick * 0.6);
+    let (rt, rs, _) = leg(-1.0, 0.0, -kick, 0.16 + kick * 0.6);
+    let body = hips * Mat4::from_rotation_y(roll);
+    let head = body * Mat4::from_translation(PLAIN.neck) * Mat4::from_rotation_x(-0.75);
+    let side = |s: f32| {
+        let shoulder = body.transform_point3(Vec3::new(s * PLAIN.shoulder.x, PLAIN.shoulder.y, PLAIN.shoulder.z));
+        // Ahead over the water and back under it
+        let a = -phase + if s > 0.0 { 0.0 } else { std::f32::consts::PI };
+        let dir = |d: Vec3| root.transform_vector3(d).normalize_or(d);
+        arm(shoulder, shoulder + root.transform_vector3(Vec3::new(s * 0.08, 0.34 * a.sin(), 0.50 * a.cos())), dir(Vec3::NEG_Y), dir(Vec3::new(s, 0.7, 0.0)))
+    };
+    let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0), side(1.0));
+    Skeleton { weapon: body, body, head, legs: [hips * lt, hips * ls, hips * rt, hips * rs], arms: [ru, rf, lu, lf], pelvis: hips, hinges: [rh, lh] }
 }
 
 /// Somebody in plain clothes, with the skeleton of a soldier.
 pub fn submit_passerby(renderer: &mut Renderer, p: &SoldierPose, look: &Look) {
-    // Without a vest the arms hang closer
-    let s = pose(p, &Frame { shoulder: Vec3::new(0.176, 0.430, -0.005), ..FRAME });
-    let size = Mat4::from_translation(p.ground) * Mat4::from_scale(Vec3::splat(look.height)) * Mat4::from_translation(-p.ground);
-    let center = p.ground + Vec3::new(0.0, 0.9, 0.0);
+    submit_figure(renderer, &pose(p, &PLAIN), p.ground, look);
+}
+
+/// The clothes and the body of `look` over the bones of somebody at `ground`.
+pub fn submit_figure(renderer: &mut Renderer, s: &Skeleton, ground: Vec3, look: &Look) {
+    let size = Mat4::from_translation(ground) * Mat4::from_scale(Vec3::splat(look.height)) * Mat4::from_translation(-ground);
+    let center = ground + Vec3::new(0.0, 0.9, 0.0);
     let mut part = |mesh: MeshId, m: Mat4, tint: [f32; 4]| renderer.submit(mesh, InstanceRaw::new(size * m, tint), center, CULL_RADIUS);
-    part(if look.coat { MeshId::CivicCoat } else { MeshId::CivicTorso }, s.body, look.shirt);
-    part(MeshId::CivicHips, s.pelvis, look.trousers);
+    let bare = matches!(look.wear, Wear::Trunks | Wear::Swimsuit);
+    part(if bare { MeshId::BareTorso } else if look.coat { MeshId::CivicCoat } else { MeshId::CivicTorso }, s.body, if bare { look.skin } else { look.shirt });
+    if look.wear == Wear::Swimsuit {
+        part(MeshId::Swimsuit, s.body, look.shirt);
+    }
+    // Without a shirt over them, the shorts cover the end of the trunk of whoever sits
+    let pelvis = if look.wear == Wear::Trunks { s.pelvis * Mat4::from_scale_rotation_translation(Vec3::new(1.08, 1.0, 1.10), Quat::IDENTITY, Vec3::Y * -0.045) } else { s.pelvis };
+    part(MeshId::CivicHips, pelvis, if look.wear == Wear::Swimsuit { look.shirt } else { look.trousers });
     part(MeshId::CivicHead, s.head, look.skin);
     match look.cut {
         Hair::None => {}
@@ -664,11 +743,19 @@ pub fn submit_passerby(renderer: &mut Renderer, p: &SoldierPose, look: &Look) {
         Hair::Cap => part(MeshId::CivicCap, s.head, look.trousers),
     }
     for k in 0..2 {
-        part(MeshId::CivicUpperArm, s.arms[2 * k], look.shirt);
+        part(MeshId::CivicUpperArm, s.arms[2 * k], if bare { look.skin } else { look.shirt });
         part(MeshId::CivicForearm, s.arms[2 * k + 1], if look.sleeves { look.shirt } else { look.skin });
         part(MeshId::CivicHand, s.arms[2 * k + 1], look.skin);
-        part(MeshId::CivicThigh, s.legs[2 * k], look.trousers);
-        part(MeshId::CivicShin, s.legs[2 * k + 1], look.trousers);
+        if look.wear == Wear::Street {
+            part(MeshId::CivicThigh, s.legs[2 * k], look.trousers);
+            part(MeshId::CivicShin, s.legs[2 * k + 1], look.trousers);
+            continue;
+        }
+        part(MeshId::CivicThigh, s.legs[2 * k], look.skin);
+        part(MeshId::BareShin, s.legs[2 * k + 1], look.skin);
+        if look.wear != Wear::Swimsuit {
+            part(MeshId::Shorts, s.legs[2 * k], look.trousers);
+        }
     }
 }
 

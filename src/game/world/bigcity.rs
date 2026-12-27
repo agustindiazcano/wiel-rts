@@ -5,6 +5,7 @@
 //! Each block comes from its own seed, so it is the same every time.
 
 pub mod inside;
+pub mod shore;
 
 use std::time::{Duration, Instant};
 
@@ -14,10 +15,11 @@ use rand::{Rng, SeedableRng};
 
 use super::{Spot, World};
 use inside::{Inside, Site};
+use shore::Thing;
 use crate::game::vehicles::{Parked, VehicleKind};
 use crate::game::ids::{MapId, MeshId};
 use crate::game::models::rooms::Quarters;
-use crate::game::models::bigcity::{block_at, civic, Civic, district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, OLD, BASE, BASE_SIDE, BALE, SIGN_POST, RING, WALK, WATER_Y};
+use crate::game::models::bigcity::{block_at, civic, Civic, district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, COURT, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, OLD, BASE, BASE_SIDE, BALE, SIGN_POST, RING, WALK, WATER_Y};
 use crate::game::models::chassis::{self, Motion};
 use crate::game::models::checkpoint::BARRIER_LEN;
 use crate::game::models::city_meshes::{self, MODELS};
@@ -621,10 +623,11 @@ fn field_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32) {
 
 /// The hut of the lifeguard is a piece; here are the palms' neighbours that are seen from afar.
 fn beach_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32) {
-    if sides(ix, iz)[2].is_street() && r.gen_bool(0.55) {
-        // A shop on the seafront
+    if let Some(x) = shore::shop(ix, iz) {
+        // A shop on the seafront. Its dice were the first two.
+        let _ = (r.gen_bool(0.55), r.gen_range(-12.0..12.0f32));
         let (c, half) = lot(ix, iz);
-        let at = Vec3::new(c.x + r.gen_range(-12.0..12.0), CURB_H, c.y - half.y + 0.5);
+        let at = Vec3::new(x, CURB_H, c.y - half.y + 0.5);
         l.put(MeshId::CornerShop, at, PI, Vec3::ONE, stone(r));
     }
 }
@@ -812,6 +815,9 @@ const SIGNS: Kind = kind(MeshId::RoadSign, 1.0, None, false, 16.0, 150.0);
 const SIGN_FOOT: Kind = kind(MeshId::Bollard, 0.9, Some(v(0.6, 7.0, 0.6)), false, 0.8, 60.0);
 const SHADE: Kind = kind(MeshId::Parasol, 1.0, Some(v(2.6, 0.6, 1.8)), false, 2.4, 140.0);
 const HUT: Kind = kind(MeshId::Lifeguard, 1.0, Some(v(3.2, 4.5, 3.4)), false, 4.6, 150.0);
+const NET: Kind = kind(MeshId::VolleyNet, 1.0, Some(v(0.2, COURT[2], COURT[1] * 2.0 + 0.8)), false, 7.2, 110.0);
+const TOWEL: Kind = kind(MeshId::BeachTowel, 1.0, None, false, 1.1, 90.0);
+const TOWELS: [[f32; 4]; 6] = [[0.85, 0.30, 0.22, 1.0], [0.20, 0.50, 0.80, 1.0], [0.95, 0.75, 0.25, 1.0], [0.25, 0.65, 0.50, 1.0], [0.85, 0.85, 0.82, 1.0], [0.60, 0.35, 0.65, 1.0]];
 const PALM: Kind = kind(MeshId::Palm, 1.0, Some(v(0.5, 5.0, 0.5)), true, 5.5, 150.0);
 const HAY: Kind = kind(MeshId::HayBale, 1.0, Some(BALE), true, 1.2, 130.0);
 const ROCK: Kind = kind(MeshId::Rock, 0.55, None, false, 1.0, 90.0);
@@ -1097,22 +1103,13 @@ fn interior(r: &mut StdRng, ix: i32, iz: i32, d: District, out: &mut Vec<Piece>)
             }
         }
         District::Beach => {
-            // Rows of parasols on the dry sand, palms by the street and the hut of the lifeguard
-            let top = c.y - half.y;
-            for n in 0..5 {
-                let p = Vec2::new(c.x - 26.0 + n as f32 * 13.0 + r.gen_range(-2.5..2.5), top + r.gen_range(13.0..16.0));
-                push(out, PALM, p, r.gen_range(0.0..6.28), [1.05, 1.05, 0.95, 1.0]);
-            }
-            let hut = (ix + iz) % 2 == 0;
-            if hut {
-                push(out, HUT, Vec2::new(c.x, HALF - 27.0), 0.0, WHITE);
-            }
-            for row in 0..2 {
-                for n in 0..7 {
-                    let x = -26.0 + n as f32 * 8.6;
-                    if r.gen_bool(0.72) && !(hut && x.abs() < 6.0) {
-                        push(out, SHADE, Vec2::new(c.x + x + r.gen_range(-1.0..1.0), HALF - 30.0 + row as f32 * 6.5), r.gen_range(-0.2..0.2), WHITE);
-                    }
+            for (what, p, yaw) in shore::plan(ix, iz).iter() {
+                match what {
+                    Thing::Palm => push(out, PALM, p, yaw, [1.05, 1.05, 0.95, 1.0]),
+                    Thing::Hut => push(out, HUT, p, yaw, WHITE),
+                    Thing::Shade => push(out, SHADE, p, yaw, WHITE),
+                    Thing::Court => push(out, NET, p, yaw, WHITE),
+                    Thing::Towel => push(out, TOWEL, p, yaw, TOWELS[(p.x * 7.0).rem_euclid(TOWELS.len() as f32) as usize]),
                 }
             }
         }

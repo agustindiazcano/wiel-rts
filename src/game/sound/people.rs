@@ -9,6 +9,7 @@ pub(super) fn speaker(game: &Game, listener: Vec3, seed: u32) -> Option<(Vec3, b
     let mut random = seed;
     let candidates = game.civilians.list.iter().filter_map(|c| c.voice())
         .chain(game.crowd.list.iter().filter_map(|p| p.voice()))
+        .chain(game.beach.voices())
         .chain(game.crew.list.iter().filter_map(|h| h.voice()));
     let ear = Vec2::new(listener.x, listener.z);
     for (p, female, afraid, scientist) in candidates {
