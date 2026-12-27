@@ -51,14 +51,14 @@ pub enum MapId {
     Hollow = 23,
     /// What HOLLOW STATION was dug to reach: an exosuit, a fall and a queen.
     Vault = 24,
-    /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 25,
     /// A ship in orbit and, under it, a planet made from a seed.
     HiveWorld = 18,
     /// Peaceful visual showcase courtyard for testing all graphics effects together.
-    GraphicsLab = 26,
+    GraphicsLab = 25,
     /// Studio showcase courtyard for testing models, procedural animations & spring physics.
-    AnimLab = 27,
+    AnimLab = 26,
+    /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
+    Custom = 27,
 }
 
 impl MapId {

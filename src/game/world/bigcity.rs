@@ -1611,8 +1611,9 @@ mod tests {
                 assert!(a.len() < PIECES, "{ix} {iz}: {}", a.len());
             }
         }
-        // And after leaving it and coming back
+        // And after leaving it and coming back (force eviction regardless of host RAM cache)
         let mut city = world().city.unwrap();
+        city.retain_visited = false;
         let find = |c: &City| c.slots.iter().find(|s| c.blocks[s.block as usize].slot != NO_SLOT && (c.blocks[s.block as usize].ix, c.blocks[s.block as usize].iz) == (7 + OLD, 7 + OLD)).map(|s| describe(&s.pieces));
         city.stream(&view(START, 10.0));
         let first = find(&city).expect("the block of the squad is loaded");
