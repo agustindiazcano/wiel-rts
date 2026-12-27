@@ -82,6 +82,7 @@
 - [ ] **Game Kernels (`wiel-rts`)**:
   - [x] **Phase 0**: Record `--release` baselines (`lab_cost`, new `water_lab_cost`, new `crowd_cost`) and wire `build.rs` (`cc`) + `csrc/wiel_kernels.h`.
   - [x] **P4 / Phases 1–2 — C17 Physics & Water in `PHYSICS LAB` & `WATER LAB`**: 2.8× to 6.3× faster than Rust, pyramids that move 0.16 cm, same tests on both backends ([results](docs/C_KERNELS_PLAN.md)). `M` or `lab backend rust|c17` switches.
+  - [ ] 🟡 **Benchmarks still missing**: C17 against Rust with 500, 2,000 and 5,000 hostiles on a map (comes with Phase 3), and 24 to 200 ragdolls thrown by a blast (comes with milestone 2). Collisions and blasts are in `stress_side_by_side`.
   - [ ] 🟡 **Left of P4**: 2,400 balls in one heap take 4.3 ms (goal: 3); real inertia of flat boxes and box against box; `trace` over the BVH4.
   - [ ] **P3 & P6 / Phase 3 — Batched BVH4 LOS/Ballistics & Spatial Crowd AI**: C17/ISPC static BVH4 batched LOS/ballistics (`senses.rs`, `ballistics.rs`, `cover.rs`), fused 2D CSR SIMD crowd separation + pack-count + heavy-shield sweep (`zombie.rs`, Phase 3.3 >2,000 hostiles, benchmarked vs Rust `pulp`/`wide`), bit-packed BFS/HPA\* flow-field kernel (`nav.rs`), and AI LOD (>45 m).
 
