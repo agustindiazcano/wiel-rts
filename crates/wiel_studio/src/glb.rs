@@ -1,0 +1,686 @@
+//! Native deterministic binary glTF 2.0 (`.glb`) packer built on `gltf-json`, plus multi-part
+//! parametric sample builders for all 8 hero showcase bays so agents and users can test the full
+//! export -> validate -> hot-reload pipeline immediately.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use glam::{Mat4, Vec3};
+use gltf_json as json;
+use json::validation::Checked::Valid;
+use json::Index;
+
+use crate::ir::{AssetCategory, AssetIr, AssetMeta, GlassPbr, JointSpec, MaterialSpec, MeshSource, PartNode};
+
+pub const HERO_BAYS: [&str; 8] = [
+    "lapd_officer_f",
+    "us_sheriff_m",
+    "brown_horse",
+    "lapd_cruiser",
+    "uh1_huey",
+    "revolver",
+    "desert_eagle",
+    "shotgun",
+];
+
+#[derive(Clone, Debug)]
+pub struct TriMesh {
+    pub positions: Vec<[f32; 3]>,
+    pub normals: Vec<[f32; 3]>,
+    pub indices: Vec<u32>,
+}
+
+/// Builds a closed, outward-wound manifold box centered in XZ and grounded at Y=0..size.y
+/// (or centered around origin when `centered_y` is true).
+pub fn make_box(size: [f32; 3], centered_y: bool) -> TriMesh {
+    let hx = size[0] * 0.5;
+    let hz = size[2] * 0.5;
+    let (y0, y1) = if centered_y {
+        (-size[1] * 0.5, size[1] * 0.5)
+    } else {
+        (0.0, size[1])
+    };
+    let faces: [([[f32; 3]; 4], [f32; 3]); 6] = [
+        // +Z front
+        ([[-hx, y0, hz], [hx, y0, hz], [hx, y1, hz], [-hx, y1, hz]], [0.0, 0.0, 1.0]),
+        // -Z back
+        ([[hx, y0, -hz], [-hx, y0, -hz], [-hx, y1, -hz], [hx, y1, -hz]], [0.0, 0.0, -1.0]),
+        // +X right
+        ([[hx, y0, hz], [hx, y0, -hz], [hx, y1, -hz], [hx, y1, hz]], [1.0, 0.0, 0.0]),
+        // -X left
+        ([[-hx, y0, -hz], [-hx, y0, hz], [-hx, y1, hz], [-hx, y1, -hz]], [-1.0, 0.0, 0.0]),
+        // +Y top
+        ([[-hx, y1, hz], [hx, y1, hz], [hx, y1, -hz], [-hx, y1, -hz]], [0.0, 1.0, 0.0]),
+        // -Y bottom
+        ([[-hx, y0, -hz], [hx, y0, -hz], [hx, y0, hz], [-hx, y0, hz]], [0.0, -1.0, 0.0]),
+    ];
+    let mut positions = Vec::with_capacity(24);
+    let mut normals = Vec::with_capacity(24);
+    let mut indices = Vec::with_capacity(36);
+    for (quad, n) in faces {
+        let base = positions.len() as u32;
+        positions.extend_from_slice(&quad);
+        normals.extend_from_slice(&[n; 4]);
+        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+    TriMesh { positions, normals, indices }
+}
+
+/// Builds a closed, outward-wound manifold cylinder along Y (`y = 0..height`, or centered if `centered_y`).
+pub fn make_cylinder(radius: f32, height: f32, segments: u32, centered_y: bool) -> TriMesh {
+    let segs = segments.max(6);
+    let (y0, y1) = if centered_y { (-height * 0.5, height * 0.5) } else { (0.0, height) };
+    let mut positions = Vec::new();
+    let mut normals = Vec::new();
+    let mut indices = Vec::new();
+
+    // Side quads
+    for i in 0..segs {
+        let a0 = (i as f32 / segs as f32) * std::f32::consts::TAU;
+        let a1 = ((i + 1) as f32 / segs as f32) * std::f32::consts::TAU;
+        let (c0, s0) = (a0.cos(), a0.sin());
+        let (c1, s1) = (a1.cos(), a1.sin());
+        let base = positions.len() as u32;
+        positions.push([radius * c0, y0, radius * s0]);
+        positions.push([radius * c1, y0, radius * s1]);
+        positions.push([radius * c1, y1, radius * s1]);
+        positions.push([radius * c0, y1, radius * s0]);
+        normals.push([c0, 0.0, s0]);
+        normals.push([c1, 0.0, s1]);
+        normals.push([c1, 0.0, s1]);
+        normals.push([c0, 0.0, s0]);
+        // Outward winding for +Y axis cylinder (CCW from outside)
+        indices.extend_from_slice(&[base, base + 2, base + 1, base, base + 3, base + 2]);
+    }
+
+    // Top cap (+Y)
+    let top_center = positions.len() as u32;
+    positions.push([0.0, y1, 0.0]);
+    normals.push([0.0, 1.0, 0.0]);
+    for i in 0..segs {
+        let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
+        positions.push([radius * a.cos(), y1, radius * a.sin()]);
+        normals.push([0.0, 1.0, 0.0]);
+    }
+    for i in 0..segs {
+        let next = (i + 1) % segs;
+        indices.extend_from_slice(&[top_center, top_center + 1 + next, top_center + 1 + i]);
+    }
+
+    // Bottom cap (-Y)
+    let bot_center = positions.len() as u32;
+    positions.push([0.0, y0, 0.0]);
+    normals.push([0.0, -1.0, 0.0]);
+    for i in 0..segs {
+        let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
+        positions.push([radius * a.cos(), y0, radius * a.sin()]);
+        normals.push([0.0, -1.0, 0.0]);
+    }
+    for i in 0..segs {
+        let next = (i + 1) % segs;
+        indices.extend_from_slice(&[bot_center, bot_center + 1 + i, bot_center + 1 + next]);
+    }
+
+    TriMesh { positions, normals, indices }
+}
+
+fn compile_mesh_source(src: &MeshSource) -> TriMesh {
+    match src {
+        MeshSource::ParametricBox { size } => make_box(*size, false),
+        MeshSource::ParametricCylinder { radius, height, segments } => make_cylinder(*radius, *height, *segments, true),
+        MeshSource::NeuralRaw { .. } | MeshSource::Kitbash { .. } => make_box([1.0, 1.0, 1.0], false),
+    }
+}
+
+/// Packs an `AssetIr` into a deterministic, 4-byte-aligned binary `.glb` buffer using `gltf-json`.
+pub fn pack_ir_to_glb(ir: &AssetIr) -> Result<Vec<u8>, String> {
+    let mut bin: Vec<u8> = Vec::new();
+    let mut buffer_views: Vec<json::buffer::View> = Vec::new();
+    let mut accessors: Vec<json::Accessor> = Vec::new();
+    let mut meshes: Vec<json::Mesh> = Vec::new();
+    let mut nodes: Vec<json::Node> = Vec::new();
+    let mut materials: Vec<json::Material> = Vec::new();
+    let mut mat_map: BTreeMap<String, usize> = BTreeMap::new();
+    let mut extensions_used: Vec<String> = Vec::new();
+
+    let mut register_ext = |ext: &str| {
+        if !extensions_used.iter().any(|e| e == ext) {
+            extensions_used.push(ext.to_string());
+        }
+    };
+
+    for m in &ir.materials {
+        let idx = materials.len();
+        mat_map.insert(m.name.clone(), idx);
+
+        let mut ext = json::extensions::material::Material::default();
+        if let Some(glass) = &m.glass {
+            register_ext("KHR_materials_transmission");
+            register_ext("KHR_materials_ior");
+            register_ext("KHR_materials_volume");
+            ext.transmission = Some(json::extensions::material::Transmission {
+                transmission_factor: json::extensions::material::TransmissionFactor(glass.transmission_factor),
+                transmission_texture: None,
+                extras: Default::default(),
+            });
+            ext.ior = Some(json::extensions::material::Ior {
+                ior: json::extensions::material::IndexOfRefraction(glass.ior),
+                extras: Default::default(),
+            });
+            ext.volume = Some(json::extensions::material::Volume {
+                thickness_factor: json::extensions::material::ThicknessFactor(glass.thickness_factor),
+                thickness_texture: None,
+                attenuation_distance: json::extensions::material::AttenuationDistance(glass.attenuation_distance),
+                attenuation_color: json::extensions::material::AttenuationColor(glass.attenuation_color),
+                extras: Default::default(),
+            });
+        }
+
+        let has_ext = m.glass.is_some();
+        materials.push(json::Material {
+            name: Some(m.name.clone()),
+            pbr_metallic_roughness: json::material::PbrMetallicRoughness {
+                base_color_factor: json::material::PbrBaseColorFactor(m.base_color),
+                metallic_factor: json::material::StrengthFactor(m.metallic),
+                roughness_factor: json::material::StrengthFactor(m.roughness),
+                ..Default::default()
+            },
+            emissive_factor: json::material::EmissiveFactor(m.emissive),
+            alpha_mode: Valid(if m.glass.is_some() {
+                json::material::AlphaMode::Blend
+            } else {
+                json::material::AlphaMode::Opaque
+            }),
+            extensions: has_ext.then_some(ext),
+            ..Default::default()
+        });
+    }
+
+    fn append_bytes(bin: &mut Vec<u8>, data: &[u8]) -> (usize, usize) {
+        while bin.len() % 4 != 0 {
+            bin.push(0);
+        }
+        let offset = bin.len();
+        bin.extend_from_slice(data);
+        (offset, data.len())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn add_part(
+        part: &PartNode,
+        mat_map: &BTreeMap<String, usize>,
+        bin: &mut Vec<u8>,
+        buffer_views: &mut Vec<json::buffer::View>,
+        accessors: &mut Vec<json::Accessor>,
+        meshes: &mut Vec<json::Mesh>,
+        nodes: &mut Vec<json::Node>,
+    ) -> usize {
+        let tri = compile_mesh_source(&part.mesh_source);
+
+        // Positions
+        let mut min_p = Vec3::splat(f32::MAX);
+        let mut max_p = Vec3::splat(f32::MIN);
+        let mut pos_bytes = Vec::with_capacity(tri.positions.len() * 12);
+        for p in &tri.positions {
+            let v = Vec3::from_array(*p);
+            min_p = min_p.min(v);
+            max_p = max_p.max(v);
+            for f in p {
+                pos_bytes.extend_from_slice(&f.to_le_bytes());
+            }
+        }
+        let (pos_off, pos_len) = append_bytes(bin, &pos_bytes);
+        let pos_view = Index::new(buffer_views.len() as u32);
+        buffer_views.push(json::buffer::View {
+            buffer: Index::new(0),
+            byte_length: json::validation::USize64(pos_len as u64),
+            byte_offset: Some(json::validation::USize64(pos_off as u64)),
+            byte_stride: None,
+            name: None,
+            target: Some(Valid(json::buffer::Target::ArrayBuffer)),
+            extensions: None,
+            extras: Default::default(),
+        });
+        let pos_acc = Index::new(accessors.len() as u32);
+        accessors.push(json::Accessor {
+            buffer_view: Some(pos_view),
+            byte_offset: Some(json::validation::USize64(0)),
+            count: json::validation::USize64(tri.positions.len() as u64),
+            component_type: Valid(json::accessor::GenericComponentType(json::accessor::ComponentType::F32)),
+            extensions: None,
+            extras: Default::default(),
+            type_: Valid(json::accessor::Type::Vec3),
+            min: Some(json::Value::from(vec![min_p.x, min_p.y, min_p.z])),
+            max: Some(json::Value::from(vec![max_p.x, max_p.y, max_p.z])),
+            name: None,
+            normalized: false,
+            sparse: None,
+        });
+
+        // Normals
+        let mut nrm_bytes = Vec::with_capacity(tri.normals.len() * 12);
+        for n in &tri.normals {
+            for f in n {
+                nrm_bytes.extend_from_slice(&f.to_le_bytes());
+            }
+        }
+        let (nrm_off, nrm_len) = append_bytes(bin, &nrm_bytes);
+        let nrm_view = Index::new(buffer_views.len() as u32);
+        buffer_views.push(json::buffer::View {
+            buffer: Index::new(0),
+            byte_length: json::validation::USize64(nrm_len as u64),
+            byte_offset: Some(json::validation::USize64(nrm_off as u64)),
+            byte_stride: None,
+            name: None,
+            target: Some(Valid(json::buffer::Target::ArrayBuffer)),
+            extensions: None,
+            extras: Default::default(),
+        });
+        let nrm_acc = Index::new(accessors.len() as u32);
+        accessors.push(json::Accessor {
+            buffer_view: Some(nrm_view),
+            byte_offset: Some(json::validation::USize64(0)),
+            count: json::validation::USize64(tri.normals.len() as u64),
+            component_type: Valid(json::accessor::GenericComponentType(json::accessor::ComponentType::F32)),
+            extensions: None,
+            extras: Default::default(),
+            type_: Valid(json::accessor::Type::Vec3),
+            min: None,
+            max: None,
+            name: None,
+            normalized: false,
+            sparse: None,
+        });
+
+        // Indices (u16 when possible for engine compatibility)
+        let use_u16 = tri.positions.len() <= u16::MAX as usize;
+        let mut idx_bytes = Vec::with_capacity(tri.indices.len() * if use_u16 { 2 } else { 4 });
+        if use_u16 {
+            for &i in &tri.indices {
+                idx_bytes.extend_from_slice(&(i as u16).to_le_bytes());
+            }
+        } else {
+            for &i in &tri.indices {
+                idx_bytes.extend_from_slice(&i.to_le_bytes());
+            }
+        }
+        let (idx_off, idx_len) = append_bytes(bin, &idx_bytes);
+        let idx_view = Index::new(buffer_views.len() as u32);
+        buffer_views.push(json::buffer::View {
+            buffer: Index::new(0),
+            byte_length: json::validation::USize64(idx_len as u64),
+            byte_offset: Some(json::validation::USize64(idx_off as u64)),
+            byte_stride: None,
+            name: None,
+            target: Some(Valid(json::buffer::Target::ElementArrayBuffer)),
+            extensions: None,
+            extras: Default::default(),
+        });
+        let idx_acc = Index::new(accessors.len() as u32);
+        accessors.push(json::Accessor {
+            buffer_view: Some(idx_view),
+            byte_offset: Some(json::validation::USize64(0)),
+            count: json::validation::USize64(tri.indices.len() as u64),
+            component_type: Valid(json::accessor::GenericComponentType(if use_u16 {
+                json::accessor::ComponentType::U16
+            } else {
+                json::accessor::ComponentType::U32
+            })),
+            extensions: None,
+            extras: Default::default(),
+            type_: Valid(json::accessor::Type::Scalar),
+            min: None,
+            max: None,
+            name: None,
+            normalized: false,
+            sparse: None,
+        });
+
+        let mut attributes = BTreeMap::new();
+        attributes.insert(Valid(json::mesh::Semantic::Positions), pos_acc);
+        attributes.insert(Valid(json::mesh::Semantic::Normals), nrm_acc);
+
+        let mat_idx = mat_map.get(&part.material_ref).map(|&i| Index::new(i as u32));
+        let mesh_idx = Index::new(meshes.len() as u32);
+        meshes.push(json::Mesh {
+            name: Some(part.name.clone()),
+            primitives: vec![json::mesh::Primitive {
+                attributes,
+                indices: Some(idx_acc),
+                material: mat_idx,
+                mode: Valid(json::mesh::Mode::Triangles),
+                targets: None,
+                extensions: None,
+                extras: Default::default(),
+            }],
+            weights: None,
+            extensions: None,
+            extras: Default::default(),
+        });
+
+        let mut child_indices = Vec::new();
+        for child in &part.children {
+            let ci = add_part(child, mat_map, bin, buffer_views, accessors, meshes, nodes);
+            child_indices.push(Index::new(ci as u32));
+        }
+
+        let node_idx = nodes.len();
+        nodes.push(json::Node {
+            name: Some(part.name.clone()),
+            mesh: Some(mesh_idx),
+            children: if child_indices.is_empty() { None } else { Some(child_indices) },
+            translation: Some(part.translation),
+            rotation: Some(json::scene::UnitQuaternion(part.rotation)),
+            scale: Some(part.scale),
+            camera: None,
+            matrix: None,
+            skin: None,
+            weights: None,
+            extensions: None,
+            extras: Default::default(),
+        });
+        node_idx
+    }
+
+    let mut root_nodes = Vec::new();
+    for part in &ir.parts {
+        let ni = add_part(part, &mat_map, &mut bin, &mut buffer_views, &mut accessors, &mut meshes, &mut nodes);
+        root_nodes.push(Index::new(ni as u32));
+    }
+
+    while bin.len() % 4 != 0 {
+        bin.push(0);
+    }
+
+    let active_tissue: Vec<_> = ir.soft_tissue.iter().filter(|z| z.enabled).collect();
+    let root_extras = if active_tissue.is_empty() {
+        Default::default()
+    } else {
+        let raw = serde_json::json!({ "wiel_physics": active_tissue }).to_string();
+        json::extras::RawValue::from_string(raw).ok()
+    };
+
+    let root = json::Root {
+        asset: json::Asset {
+            generator: Some(format!("wiel_studio {}", env!("CARGO_PKG_VERSION"))),
+            version: "2.0".into(),
+            ..Default::default()
+        },
+        extensions_used,
+        buffers: vec![json::Buffer {
+            byte_length: json::validation::USize64(bin.len() as u64),
+            uri: None,
+            name: None,
+            extensions: None,
+            extras: Default::default(),
+        }],
+        buffer_views,
+        accessors,
+        materials,
+        meshes,
+        nodes,
+        scene: Some(Index::new(0)),
+        scenes: vec![json::Scene {
+            name: Some(ir.meta.id.clone()),
+            nodes: root_nodes,
+            extensions: None,
+            extras: root_extras,
+        }],
+        ..Default::default()
+    };
+
+    let mut json_bytes = serde_json::to_vec(&root).map_err(|e| format!("serialize glTF JSON: {e}"))?;
+    while json_bytes.len() % 4 != 0 {
+        json_bytes.push(b' ');
+    }
+
+    let total_len = 12 + 8 + json_bytes.len() + 8 + bin.len();
+    let mut glb = Vec::with_capacity(total_len);
+    glb.extend_from_slice(b"glTF");
+    glb.extend_from_slice(&2u32.to_le_bytes());
+    glb.extend_from_slice(&(total_len as u32).to_le_bytes());
+    glb.extend_from_slice(&(json_bytes.len() as u32).to_le_bytes());
+    glb.extend_from_slice(&0x4E4F_534Au32.to_le_bytes()); // JSON
+    glb.extend_from_slice(&json_bytes);
+    glb.extend_from_slice(&(bin.len() as u32).to_le_bytes());
+    glb.extend_from_slice(&0x004E_4942u32.to_le_bytes()); // BIN
+    glb.extend_from_slice(&bin);
+    Ok(glb)
+}
+
+/// Builds a multi-part sample `AssetIr` for any of the 8 showcase hero bays, grounded at `Y = 0`
+/// with realistic meter-scale proportions and distinct materials (including transmissive glass).
+pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
+    let part = |name: &str, t: [f32; 3], rot: [f32; 4], mat: &str, src: MeshSource, joint: JointSpec| PartNode {
+        name: name.into(),
+        translation: t,
+        rotation: rot,
+        scale: [1.0, 1.0, 1.0],
+        pivot: [0.0, 0.0, 0.0],
+        joint,
+        material_ref: mat.into(),
+        mesh_source: src,
+        symmetry_axis: Some("X".into()),
+        children: vec![],
+    };
+    let id_rot = [0.0, 0.0, 0.0, 1.0];
+    let wheel_rot = glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2).to_array();
+
+    match bay_id {
+        "lapd_cruiser" => AssetIr {
+            schema_version: "1.0".into(),
+            meta: AssetMeta {
+                id: "lapd_cruiser".into(),
+                category: AssetCategory::Vehicle,
+                target_scale_m: [1.92, 1.48, 4.95],
+                lod_budgets: [35_000, 14_000, 5_000],
+                up_axis: "+Y".into(),
+                forward_axis: "+Z".into(),
+            },
+            materials: vec![
+                MaterialSpec { name: "lapd_black_clearcoat".into(), base_color: [0.04, 0.05, 0.06, 1.0], metallic: 0.25, roughness: 0.18, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, dirt: 0.05 },
+                MaterialSpec { name: "lapd_white_door_enamel".into(), base_color: [0.90, 0.91, 0.92, 1.0], metallic: 0.1, roughness: 0.20, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, dirt: 0.05 },
+                MaterialSpec {
+                    name: "windshield_glass".into(),
+                    base_color: [0.72, 0.84, 0.90, 0.35],
+                    metallic: 0.0,
+                    roughness: 0.04,
+                    emissive: [0.0; 3],
+                    glass: Some(GlassPbr {
+                        transmission_factor: 0.94,
+                        ior: 1.52,
+                        thickness_factor: 0.006,
+                        attenuation_color: [0.85, 0.95, 0.92],
+                        attenuation_distance: 0.5,
+                    }),
+                    clearcoat: None,
+                    wear: 0.0,
+                    dirt: 0.02,
+                },
+                MaterialSpec { name: "rubber_tire_molded".into(), base_color: [0.05, 0.05, 0.055, 1.0], metallic: 0.0, roughness: 0.85, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.2, dirt: 0.2 },
+                MaterialSpec { name: "lightbar_red_glow".into(), base_color: [0.95, 0.12, 0.12, 1.0], metallic: 0.0, roughness: 0.2, emissive: [1.0, 0.1, 0.1], glass: None, clearcoat: None, wear: 0.0, dirt: 0.0 },
+                MaterialSpec { name: "lightbar_blue_glow".into(), base_color: [0.12, 0.35, 1.0, 1.0], metallic: 0.0, roughness: 0.2, emissive: [0.1, 0.35, 1.0], glass: None, clearcoat: None, wear: 0.0, dirt: 0.0 },
+            ],
+            parts: vec![
+                part("chassis_lower", [0.0, 0.26, 0.0], id_rot, "lapd_black_clearcoat", MeshSource::ParametricBox { size: [1.90, 0.58, 4.95] }, JointSpec::Fixed),
+                part("doors_white_mid", [0.0, 0.28, -0.05], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [1.93, 0.56, 2.25] }, JointSpec::Fixed),
+                part("roof_white", [0.0, 1.32, -0.15], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [1.56, 0.12, 2.05] }, JointSpec::Fixed),
+                part("windshield", [0.0, 0.84, -0.15], id_rot, "windshield_glass", MeshSource::ParametricBox { size: [1.52, 0.48, 2.20] }, JointSpec::Fixed),
+                part("lightbar_red", [-0.34, 1.44, -0.05], id_rot, "lightbar_red_glow", MeshSource::ParametricBox { size: [0.52, 0.11, 0.24] }, JointSpec::Fixed),
+                part("lightbar_blue", [0.34, 1.44, -0.05], id_rot, "lightbar_blue_glow", MeshSource::ParametricBox { size: [0.52, 0.11, 0.24] }, JointSpec::Fixed),
+                part("wheel_fl", [-0.92, 0.34, 1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 20 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
+                part("wheel_fr", [0.92, 0.34, 1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 20 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
+                part("wheel_rl", [-0.92, 0.34, -1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 20 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
+                part("wheel_rr", [0.92, 0.34, -1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 20 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
+            ],
+            rig: None,
+            soft_tissue: vec![],
+        },
+        "uh1_huey" => AssetIr {
+            schema_version: "1.0".into(),
+            meta: AssetMeta {
+                id: "uh1_huey".into(),
+                category: AssetCategory::Aircraft,
+                target_scale_m: [2.62, 3.60, 12.70],
+                lod_budgets: [45_000, 18_000, 6_000],
+                up_axis: "+Y".into(),
+                forward_axis: "+Z".into(),
+            },
+            materials: vec![
+                MaterialSpec { name: "olive_fuselage_anodized".into(), base_color: [0.18, 0.24, 0.14, 1.0], metallic: 0.42, roughness: 0.45, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.2, dirt: 0.1 },
+                MaterialSpec {
+                    name: "canopy_glass".into(),
+                    base_color: [0.68, 0.80, 0.86, 0.35],
+                    metallic: 0.0,
+                    roughness: 0.05,
+                    emissive: [0.0; 3],
+                    glass: Some(GlassPbr {
+                        transmission_factor: 0.92,
+                        ior: 1.58,
+                        thickness_factor: 0.008,
+                        attenuation_color: [0.80, 0.90, 0.88],
+                        attenuation_distance: 0.6,
+                    }),
+                    clearcoat: None,
+                    wear: 0.0,
+                    dirt: 0.0,
+                },
+                MaterialSpec { name: "rotor_gunmetal".into(), base_color: [0.12, 0.13, 0.14, 1.0], metallic: 0.78, roughness: 0.34, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, dirt: 0.05 },
+            ],
+            parts: vec![
+                part("skid_l", [-1.05, 0.0, 0.4], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.12, 0.10, 4.4] }, JointSpec::Fixed),
+                part("skid_r", [1.05, 0.0, 0.4], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.12, 0.10, 4.4] }, JointSpec::Fixed),
+                part("fuselage", [0.0, 0.58, 0.4], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [2.20, 1.55, 5.1] }, JointSpec::Fixed),
+                part("canopy", [0.0, 0.82, 3.25], id_rot, "canopy_glass", MeshSource::ParametricBox { size: [1.95, 1.15, 1.65] }, JointSpec::Fixed),
+                part("tail_boom", [0.0, 1.25, -4.4], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [0.52, 0.62, 5.4] }, JointSpec::Fixed),
+                part("tail_fin", [0.0, 1.45, -6.9], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [0.18, 1.65, 0.95] }, JointSpec::Fixed),
+                part("rotor_mast", [0.0, 2.75, 0.3], id_rot, "rotor_gunmetal", MeshSource::ParametricCylinder { radius: 0.16, height: 1.25, segments: 12 }, JointSpec::Fixed),
+                part("main_rotor", [0.0, 3.38, 0.3], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [12.4, 0.06, 0.44] }, JointSpec::Revolute { axis: [0.0, 1.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
+            ],
+            rig: None,
+            soft_tissue: vec![],
+        },
+        "revolver" | "desert_eagle" | "shotgun" => {
+            let (len, h, w) = match bay_id {
+                "shotgun" => (1.02_f32, 0.19_f32, 0.055_f32),
+                "desert_eagle" => (0.27, 0.16, 0.042),
+                _ => (0.28, 0.15, 0.042),
+            };
+            AssetIr {
+                schema_version: "1.0".into(),
+                meta: AssetMeta {
+                    id: bay_id.into(),
+                    category: AssetCategory::Firearm,
+                    target_scale_m: [w, h, len],
+                    lod_budgets: [8_000, 3_500, 1_200],
+                    up_axis: "+Y".into(),
+                    forward_axis: "+Z".into(),
+                },
+                materials: vec![
+                    MaterialSpec { name: "blued_steel_gunmetal".into(), base_color: [0.16, 0.18, 0.21, 1.0], metallic: 0.85, roughness: 0.28, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.15, dirt: 0.0 },
+                    MaterialSpec { name: "walnut_grip_molded".into(), base_color: [0.28, 0.15, 0.07, 1.0], metallic: 0.0, roughness: 0.65, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, dirt: 0.0 },
+                ],
+                parts: vec![
+                    part("grip", [0.0, 0.0, -len * 0.28], id_rot, "walnut_grip_molded", MeshSource::ParametricBox { size: [w * 0.85, h * 0.58, len * 0.22] }, JointSpec::Fixed),
+                    part("receiver", [0.0, h * 0.48, 0.0], id_rot, "blued_steel_gunmetal", MeshSource::ParametricBox { size: [w, h * 0.36, len * 0.52] }, JointSpec::Fixed),
+                    part("barrel", [0.0, h * 0.62, len * 0.32], id_rot, "blued_steel_gunmetal", MeshSource::ParametricBox { size: [w * 0.62, h * 0.24, len * 0.44] }, JointSpec::Fixed),
+                ],
+                rig: None,
+                soft_tissue: vec![],
+            }
+        }
+        "brown_horse" => AssetIr {
+            schema_version: "1.0".into(),
+            meta: AssetMeta {
+                id: "brown_horse".into(),
+                category: AssetCategory::Animal,
+                target_scale_m: [0.70, 1.90, 2.40],
+                lod_budgets: [28_000, 11_000, 4_000],
+                up_axis: "+Y".into(),
+                forward_axis: "+Z".into(),
+            },
+            materials: vec![
+                MaterialSpec { name: "bay_coat_twill".into(), base_color: [0.34, 0.17, 0.08, 1.0], metallic: 0.0, roughness: 0.72, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, dirt: 0.1 },
+                MaterialSpec { name: "mane_hair_twill".into(), base_color: [0.07, 0.05, 0.04, 1.0], metallic: 0.0, roughness: 0.85, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, dirt: 0.0 },
+            ],
+            parts: vec![
+                part("leg_fl", [-0.20, 0.0, 0.62], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.14, 0.96, 0.16] }, JointSpec::Fixed),
+                part("leg_fr", [0.20, 0.0, 0.62], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.14, 0.96, 0.16] }, JointSpec::Fixed),
+                part("leg_rl", [-0.20, 0.0, -0.62], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.15, 0.96, 0.18] }, JointSpec::Fixed),
+                part("leg_rr", [0.20, 0.0, -0.62], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.15, 0.96, 0.18] }, JointSpec::Fixed),
+                part("barrel_torso", [0.0, 0.92, 0.0], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.62, 0.68, 1.56] }, JointSpec::Fixed),
+                part("neck", [0.0, 1.38, 0.72], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.28, 0.56, 0.36] }, JointSpec::Fixed),
+                part("head", [0.0, 1.66, 1.02], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.24, 0.28, 0.52] }, JointSpec::Fixed),
+                part("tail", [0.0, 0.72, -0.88], id_rot, "mane_hair_twill", MeshSource::ParametricBox { size: [0.14, 0.78, 0.16] }, JointSpec::Fixed),
+            ],
+            rig: None,
+            soft_tissue: vec![],
+        },
+        _ => {
+            let is_sheriff = bay_id == "us_sheriff_m";
+            let h = if is_sheriff { 1.82 } else { 1.70 };
+            let uniform = if is_sheriff { [0.58, 0.49, 0.34, 1.0] } else { [0.08, 0.12, 0.22, 1.0] };
+            AssetIr {
+                schema_version: "1.0".into(),
+                meta: AssetMeta {
+                    id: bay_id.into(),
+                    category: AssetCategory::Human,
+                    target_scale_m: [0.52, h, 0.34],
+                    lod_budgets: [25_000, 10_000, 3_500],
+                    up_axis: "+Y".into(),
+                    forward_axis: "+Z".into(),
+                },
+                materials: vec![
+                    MaterialSpec { name: "uniform_twill".into(), base_color: uniform, metallic: 0.0, roughness: 0.78, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, dirt: 0.05 },
+                    MaterialSpec { name: "skin_plain".into(), base_color: [0.76, 0.58, 0.46, 1.0], metallic: 0.0, roughness: 0.52, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, dirt: 0.0 },
+                    MaterialSpec { name: "leather_boots_molded".into(), base_color: [0.06, 0.05, 0.05, 1.0], metallic: 0.0, roughness: 0.45, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, dirt: 0.1 },
+                ],
+                parts: vec![
+                    part("leg_l", [-0.11, 0.0, 0.0], id_rot, "leather_boots_molded", MeshSource::ParametricBox { size: [0.14, h * 0.48, 0.16] }, JointSpec::Fixed),
+                    part("leg_r", [0.11, 0.0, 0.0], id_rot, "leather_boots_molded", MeshSource::ParametricBox { size: [0.14, h * 0.48, 0.16] }, JointSpec::Fixed),
+                    part("torso", [0.0, h * 0.48, 0.0], id_rot, "uniform_twill", MeshSource::ParametricBox { size: [0.40, h * 0.34, 0.24] }, JointSpec::Fixed),
+                    part("arm_l", [-0.27, h * 0.46, 0.0], id_rot, "uniform_twill", MeshSource::ParametricBox { size: [0.11, h * 0.34, 0.12] }, JointSpec::Fixed),
+                    part("arm_r", [0.27, h * 0.46, 0.0], id_rot, "uniform_twill", MeshSource::ParametricBox { size: [0.11, h * 0.34, 0.12] }, JointSpec::Fixed),
+                    part("head", [0.0, h * 0.83, 0.0], id_rot, "skin_plain", MeshSource::ParametricBox { size: [0.20, h * 0.15, 0.22] }, JointSpec::Fixed),
+                ],
+                rig: None,
+                soft_tissue: vec![],
+            }
+        }
+    }
+}
+
+pub fn export_sample_glb(bay_id: &str, out_path: &Path) -> Result<(usize, AssetIr), String> {
+    let ir = sample_ir_for_bay(bay_id);
+    let bytes = pack_ir_to_glb(&ir)?;
+    if let Some(parent) = out_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("create dir: {e}"))?;
+        }
+    }
+    std::fs::write(out_path, &bytes).map_err(|e| format!("write {}: {e}", out_path.display()))?;
+    Ok((bytes.len(), ir))
+}
+
+/// Ensures `Mat4` is linked cleanly in this module if needed later.
+#[allow(dead_code)]
+fn _identity() -> Mat4 {
+    Mat4::IDENTITY
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn packed_lapd_cruiser_glb_loads_cleanly_with_gltf_crate() {
+        let ir = sample_ir_for_bay("lapd_cruiser");
+        let bytes = pack_ir_to_glb(&ir).expect("pack glb");
+        assert_eq!(&bytes[0..4], b"glTF");
+        let (doc, buffers, _) = gltf::import_slice(&bytes).expect("valid glTF 2.0");
+        assert_eq!(buffers.len(), 1);
+        assert!(doc.meshes().count() >= 10);
+        assert!(doc.materials().count() >= 5);
+        assert!(doc.extensions_used().any(|e| e == "KHR_materials_transmission"));
+    }
+}

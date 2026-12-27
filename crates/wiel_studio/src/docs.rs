@@ -1,0 +1,86 @@
+//! Offline agent-searchable CLI documentation (`wiel_studio docs ls|find|cat|schema`).
+
+use crate::ir;
+
+pub struct DocEntry {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub body: &'static str,
+}
+
+pub const DOCS: &[DocEntry] = &[
+    DocEntry {
+        id: "overview",
+        title: "Wiel 3D Studio Overview",
+        body: "Wiel 3D Studio (`wiel_studio`) is a standalone, agent-first Rust 3D asset compiler and \
+headless wgpu validator. It produces clean, multi-part glTF 2.0 (.glb) assets with real-world meter \
+scale (+Y up, +Z forward, grounded at Y=0), PBR materials including transmissive glass, mechanical \
+and skeletal rigs, and opt-in C17 XPBD soft-tissue zones (disabled by default).",
+    },
+    DocEntry {
+        id: "commands",
+        title: "CLI Commands Reference",
+        body: "Commands:\n\
+  wiel_studio [--export-dir <dir>]                 Launch interactive egui+wgpu Studio window\n\
+  wiel_studio doctor                               JSON check of headless wgpu GPU + Python/CUDA sidecar\n\
+  wiel_studio docs ls                              List all offline documentation topics\n\
+  wiel_studio docs find <query>                    Search documentation topics by keyword\n\
+  wiel_studio docs cat <id>                        Print a documentation topic\n\
+  wiel_studio docs schema [--out <path>]           Emit asset_ir.schema.json (schemars 1.0)\n\
+  wiel_studio export-sample <bay> --out <path.glb> Build & pack a deterministic hero sample .glb\n\
+  wiel_studio validate-and-render <in.glb> --out-png <sheet.png> [--out-json <report.json>]\n\
+                                                   Render 6-view turnaround PNG + deterministic QA JSON",
+    },
+    DocEntry {
+        id: "bays",
+        title: "8 Hero Showcase Bays & Scale Contracts",
+        body: "Live hot-reload bays in wiel-rts MODEL SHOWCASE (assets/studio/<id>.glb):\n\
+  0: lapd_officer_f  (Human, ~1.70 m H)\n\
+  1: us_sheriff_m    (Human, ~1.82 m H)\n\
+  2: brown_horse     (Animal, ~1.60 m withers / 2.40 m L)\n\
+  3: lapd_cruiser    (Vehicle, ~4.95 m L x 1.92 m W, clearcoat + glass IOR 1.52)\n\
+  4: uh1_huey        (Aircraft, ~12.7 m hull / 14.6 m rotor, polycarbonate IOR 1.58)\n\
+  5: revolver        (Firearm, ~0.28 m L)\n\
+  6: desert_eagle    (Firearm, ~0.27 m L)\n\
+  7: shotgun         (Firearm, ~1.02 m L)",
+    },
+    DocEntry {
+        id: "materials",
+        title: "Material Mapping & PBR Glass Extensions",
+        body: "Studio .glb exports use standard glTF 2.0 PBR plus KHR_materials_transmission, \
+KHR_materials_ior, and KHR_materials_volume for transparent automotive/aircraft glass. When hot-reloaded \
+into wiel-rts (v0.1.11), material names map deterministically to engine shaders: MAT_PLAIN, MAT_GUNMETAL, \
+MAT_ANODIZED, MAT_MOLDED, MAT_TWILL, MAT_GLOW, and MAT_GLAZED_CERAMIC.",
+    },
+    DocEntry {
+        id: "soft_tissue",
+        title: "Opt-In Soft-Tissue Physics (Default OFF)",
+        body: "Every mesh region starts Rigid (zero simulation cost). Agents explicitly opt in via \
+SoftTissueZone in AssetIr (enabled: true, mode: chain | jiggle_bone | soft_volume) with stiffness, \
+damping, mass_kg, max_stretch, gravity_scale, inertia_transfer, and wind_scale. Exported in glTF \
+extras.wiel_physics for live C17 XPBD runtime simulation or baked offline into keyframes.",
+    },
+];
+
+pub fn list() -> Vec<(&'static str, &'static str)> {
+    DOCS.iter().map(|d| (d.id, d.title)).collect()
+}
+
+pub fn find(query: &str) -> Vec<&'static DocEntry> {
+    let q = query.to_ascii_lowercase();
+    DOCS.iter()
+        .filter(|d| {
+            d.id.to_ascii_lowercase().contains(&q)
+                || d.title.to_ascii_lowercase().contains(&q)
+                || d.body.to_ascii_lowercase().contains(&q)
+        })
+        .collect()
+}
+
+pub fn cat(id: &str) -> Option<&'static DocEntry> {
+    DOCS.iter().find(|d| d.id.eq_ignore_ascii_case(id))
+}
+
+pub fn schema_json() -> Result<String, serde_json::Error> {
+    ir::generate_schema_json()
+}
