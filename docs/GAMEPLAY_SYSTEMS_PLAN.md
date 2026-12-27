@@ -144,8 +144,42 @@ Upgrades existing `src/game/hazards.rs` ground pools (`Fuel`, `Fire`, `Water`) i
 
 1. **Phase 0–2 (C17 Core + Enlarged `PHYSICS LAB`)**: Build C17 + Wide SIMD solver (`phys_integrate`, `phys_broadphase`, `phys_solve` TGS-Soft/AVBD, `phys_static` BVH4 + heightfield, `phys_water`), expand `PHYSICS LAB` into the 5-zone arena, validate Rust vs C17.
 2. **Phase 3A (Ragdolls)**: 11-particle XPBD ragdolls + bake-and-sleep in Zone C of `PHYSICS LAB` → main maps.
+   - **Phase 3A.2 (Vehicle Physics, section 9)**: mass and impulses in crashes, people thrown as living ragdolls, breakable street objects, then crushing, bicycle and train.
 3. **Phase 3B (Half-Life Grab, Charged Throws, Stack-Climbing, Per-Unit Kills/XP & Shop Perks)**: Upgrade `haul.rs`, player support over physical stacks (anti-prop-fly), material kinetic damage, per-unit kill/XP/level tracking (`player.rs`, `allies.rs`), and Shop+XP-gated `perks.rs` in Zone D → main maps.
 4. **Phase 3C (Modular Building Destruction + Support Collapse)**: Subdivided `Piece` panels, `struct_graph.c` BFS, BVH4 `active_mask`, `wiel-engine` single-mesh update, `nav.rs`/`cover.rs` sync in Zone B → `TOWN` / `SIEGE` / `RED MESA` / `OMAHA BEACH`.
 5. **Phase 3D (Systemic Fire Propagation & Consuming Wood/Fuel/Trees)**: `fire.rs` thermal propagation with wind + BVH4 firebreaks + charring/collapse in Zone E → main maps.
 6. **Phase 3E (Modular Weapon & Attachment Customization)**: Per-weapon rail sockets & detachable attachment meshes (optics, suppressor/muzzle, laser, weapon flashlight, stock, foregrip/bipod, magazines) integrated with `shop.rs` (Gold + XP level gate), `items.rs`/`bag.rs`, `senses.rs`, and `models/firearms.rs`.
 7. **Phase 3F (Spatial Crowd AI & Batched LOS)**: Fused 2D CSR SIMD separation + bit-packed BFS/HPA\* + BVH4 batched LOS (>2,000–5,000 hostiles).
+
+---
+
+## 9. Vehicle Physics: Crashes, Crushing, Breakable Objects & Running People Over
+
+**Today** (`vehicles/wheels.rs`, `Game::run_over`): vehicles have no mass. Driving is by hand-made formulas; a wall pushes the hull out and takes speed away (`bump`); against BIG CITY traffic each side gives way by half, so a bus and a motorcycle push the same (`ram_traffic`). Whoever drives over 4 m/s (the bulldozer, 1.5) hurts only the hostiles, by speed. No car is dented, no object breaks, nobody flies. There are no trains nor bicycles.
+
+### A. Mass and Energy Decide Who Wins
+- Each `Spec` gets a mass (first values, to tune by hand): bicycle 15 kg, motorcycle 200, car 1,400, SUV 2,200, ambulance 4,000, truck 9,000, bus 13,000, APC 18,000, medium tank 30,000, battle tank 60,000, locomotive 120,000 and more with its wagons.
+- A crash is an impulse at the point of contact, with the relative speed and both masses: the light one is thrown, spins and may roll over; the heavy one hardly slows down. Damage comes from the energy that each one absorbs.
+- **Train against truck**: the train goes on and drags it. **Car against bicycle**: the bicycle flies and its rider becomes a ragdoll. **Two similar cars**: both stop and are dented. **Tank over a car**: it climbs onto it and crushes it.
+- Driving keeps its handling: the solver takes over a vehicle only from a strong hit until it settles. Parked ones sleep.
+
+### B. Damage and Crushing of Vehicles
+- Health by zones (front, back, sides, roof, wheels, engine): dents, broken glass, smoke, a lost wheel that pulls to its side, engine off, fire and explosion (section 7).
+- **Crushed**: over a limit of energy, or under tracks, it changes to a flattened wreck, which stays as an obstacle and as cover. Deformation is by a few states of each model, not of every vertex, to keep the budget of the UHD 620.
+- Who is inside takes damage by the change of speed; without a seat belt (motorcycle, bicycle, bed of a truck) they are thrown.
+
+### C. Objects That Break or Fall
+- Each prop says how much it holds: signs, fences, hydrants, benches, trash cans, bus stops and traffic lights break or fall; lampposts and trees fall away from the hit if the vehicle is heavy enough, and stop a car if not. Crates and drums are pushed; walls use the panels of section 3.
+- What falls hurts whoever is under it, and updates colliders, paths and cover.
+
+### D. Running People Over Does Not Always Kill
+- Damage by relative speed, mass and height of the front. First values for a car: under 15 km/h, a push; 15 to 30, knocked down with light wounds; 30 to 50, thrown and badly hurt, may be left bleeding (`allies/rescue.rs`) or with hurt legs (`harm.rs`); over 50, likely death. Armor helps; wheels or tracks over somebody on the ground are much worse.
+- **A living ragdoll**: whoever survives flies as a ragdoll, stays down 1 to 4 s and gets up from the pose where they ended (blend to a get-up animation), or stays wounded for a medic. The dead freeze as in section 2.
+- A low front throws them over the hood; a high one (bus, truck, train) throws them ahead. The body may hit walls and other people.
+- It holds for everybody: hostiles, squad, player on foot, civilians and pedestrians, hit by any vehicle, traffic included. Big creatures are not thrown: they stop a car or push it.
+
+### E. New Models, Tests and Limits
+- Bicycle (parked and with a rider in BIG CITY) and train (locomotive and wagons over a fixed track, with a level crossing).
+- A crash track in `PHYSICS LAB`: ramp, wall, rows of posts, dummies and pairs of vehicles, with a console command to launch one against another at a given speed.
+- Tests: momentum is kept; the lighter always changes speed more; a 15 km/h hit never kills a healthy soldier; a train does not stop for a truck; everything settles and sleeps.
+- At most 8 vehicles in the solver at once; far traffic keeps its rails.
