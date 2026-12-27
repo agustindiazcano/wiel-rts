@@ -84,6 +84,16 @@
   - [ ] **P4 / Phases 1–2 — C17 Physics & Water in `PHYSICS LAB` & `WATER LAB`**: build full C17 + Wide SIMD SoA solver (gravity/wells/drag/blasts, 3D CSR broadphase, graph-colored AVX2/SSE2 contacts & crate bones with TGS Soft / AVBD for `< 1.0 cm` pyramid stability, BVH4 static boxes + bilinear heightfield, SIMD JONSWAP/Golden/Sapito water & buoyancy, BVH4 raycasts). Validate against all 12 `solver.rs` tests; **if it flies (`< 3 ms/step` at 2,400 bodies, 60+ FPS in `WATER LAB`), graduate it into main gameplay maps** (debris, crates, grenades, buoyancy, ballistics).
   - [ ] **P3 & P6 / Phase 3 — Batched BVH4 LOS/Ballistics & Spatial Crowd AI**: C17/ISPC static BVH4 batched LOS/ballistics (`senses.rs`, `ballistics.rs`, `cover.rs`), fused 2D CSR SIMD crowd separation + pack-count + heavy-shield sweep (`zombie.rs`, Phase 3.3 >2,000 hostiles, benchmarked vs Rust `pulp`/`wide`), bit-packed BFS/HPA\* flow-field kernel (`nav.rs`), and AI LOD (>45 m).
 
+## Expanded Sandbox Physics, Perks, Weapon Customization & Fire Plan (2026-12-27)
+- [ ] **Master Gameplay & Physics Expansion Plan** ([docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md)):
+  - [ ] **Enlarged 5-zone `PHYSICS LAB` (140×140 m)**: gravity/pyramids, destructible 2-storey house/bunker, ragdoll range, Half-Life prop-stacking/climbing course, and fire/trees yard.
+  - [ ] **C17 XPBD Ragdolls**: 12–24 active ragdolls × 11 particles / 10 bones + bake-and-sleep + hit-zone death impulses (`CharacterId` + `part_id` corpse shader for creatures).
+  - [ ] **Modular Building Destruction & Collapse**: subdivided `Piece` panels, C17 BFS support graph, 64–128 physical debris pool, single-mesh `GeometryArena` update, BVH4 `active_mask` sync with `ballistics.rs`/`senses.rs`/`cover.rs`/`nav.rs`.
+  - [ ] **Half-Life Object Grabbing, Charged Throws & Stack-Climbing** (`haul.rs`): grab any prop (cans, stones, crates, furniture, bodies), hold-to-charge throw scaled by player strength, material kinetic damage, and standing/jumping/climbing on prop stacks (anti-prop-fly guard).
+  - [ ] **Per-Unit Kill Counter, XP Levels & Shop-Gated Perks** (`perks.rs`, `shop.rs`, `allies.rs`): individual `kills`/`xp`/`level` per unit (player + every squadmate), perks & high-tier items bought with Gold and gated by XP level.
+  - [ ] **Modular Weapon & Attachment Customization** (`attachments.rs`, `models/firearms.rs`, `shop.rs`): live attach/detach sockets for optics/sights, muzzle/suppressor, side rail (laser sight, weapon flashlight), stock, foregrip/bipod, and magazines with real stat & stealth-noise modifiers.
+  - [ ] **Fire Propagation & Material Consumption** (`fire.rs`, `hazards.rs`): wind-driven spread with BVH4 stone firebreaks, progressive charring & collapse of wood/fuel/trees, and water/rain extinction.
+
 ## Combat playtesting
 - [ ] Check the feel of rifle tracking, movement, corner peeks and alternating fire on EARTH OUTPOST and crowded maps with a keyboard and mouse.
 
