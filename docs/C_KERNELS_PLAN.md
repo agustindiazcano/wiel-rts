@@ -139,9 +139,12 @@ wiel-rts/
   - Target: All existing squad, senses, stealth, and `BIG CITY` navigation tests pass with zero regressions.
 
 ### Phase 4 — Graduation to Main Game & `wiel-engine` Graphics Kernels
-- [ ] **Main-Game Physics Integration (Go/No-Go from Phase 2)**: If the C17 solver flies in `PHYSICS LAB` & `WATER LAB` (`< 3 ms/step` at 2,400 bodies, `< 1.0 cm` pyramid stability, 60+ FPS in `WATER LAB`), wire it into main gameplay maps:
-  - Physical debris, thrown/blasted crates & barrels (`haul.rs`, `world/loose.rs`), bouncing grenades/shells (`munitions.rs`), and dynamic buoyancy in `OPEN SEA` / `WATER LAB`.
-  - Shared static **BVH4** for both physics collisions and game ballistics/LOS (`ballistics.rs`, `senses.rs`, `cover.rs`).
+- [ ] **Main-Game Physics Integration (Go/No-Go from Phase 2)** — see full gameplay specifications in [docs/GAMEPLAY_SYSTEMS_PLAN.md](GAMEPLAY_SYSTEMS_PLAN.md): if the C17 solver flies in the enlarged 5-zone `PHYSICS LAB` & `WATER LAB` (`< 3 ms/step` at 2,400 bodies, `< 1.0 cm` pyramid stability, 60+ FPS in `WATER LAB`), wire it into main gameplay maps:
+  - **C17 XPBD Ragdolls**: 12–24 active ragdolls × 11 particles / 10 bones + angular limits + bake-and-sleep to 13 `Mat4` poses, woken by blasts or dragging (`bodies.rs`).
+  - **Modular Building Destruction & Structural Collapse**: subdivided `Piece` panels (`town.rs`), C17 BFS support graph (`struct_graph.c`), circular pool of 64–128 physical debris chunks, and $O(1)$ BVH4 `active_mask` clearing for live ballistics/LOS/cover/navigation updates.
+  - **Half-Life Object Grabbing, Charged Throws & Stack-Climbing**: spring/PD grab for any prop (cans, stones, crates, furniture, bodies), strength-charged throws, kinetic damage by hardness/mass, and climbable object stacks (with anti-prop-fly exclusion) + Shop/XP-gated `perks.rs`.
+  - **Systemic Fire & Tree/Wood Consumption**: wind-driven propagation using BVH4 firebreaks (`fire.rs`), charring/collapse of burning wood & trees, and water extinction.
+  - Shared static **BVH4** for physics collisions, firebreaks, and game ballistics/LOS (`ballistics.rs`, `senses.rs`, `cover.rs`).
 - [ ] **Engine-Side C/C++/ISPC Graphics Kernels (track in `wiel-engine`)**:
   - **Priority 1 (`textures.rs`)**: Upload native **BC3/BC7/BC5** blocks directly to `wgpu` (no CPU RGBA8 decode for `hd_pack.wtx`) and integrate `ispc_texcomp` / `bc7enc_rdo` / `basis_universal` for Phase 3 1K–2K procedural PBR bakes.
   - **Priority 2 (`occlusion.rs`)**: Replace 96×54 scalar `CPU Assist` with Intel `MaskedOcclusionCulling` (C++ AVX2) or ISPC 8×4 masked tile rasterizer for Intel UHD 620.

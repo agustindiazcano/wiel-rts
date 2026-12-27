@@ -2863,11 +2863,6 @@ impl ZombieManager {
     }
 
     #[cfg(test)]
-    pub fn lead(&self, i: usize) -> Vec2 {
-        self.mind[i].lead
-    }
-
-    #[cfg(test)]
     pub fn searching(&self, i: usize) -> bool {
         self.mind[i].trail > 0.0
     }

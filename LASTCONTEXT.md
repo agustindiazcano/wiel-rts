@@ -1,6 +1,22 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-26
+> **Last updated**: 2026-12-27
+
+## Expanded Sandbox Physics, Perks, Weapon Customization & Fire Plan (2026-12-27)
+- Documented full expansion roadmap in [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md) (cross-linked with [docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md) and tracked in [PENDING.md](PENDING.md)): enlarged 5-zone `PHYSICS LAB` (140×140 m), C17 XPBD ragdolls (12–24 active × 11 particles + bake-and-sleep), modular building destruction with C17 BFS structural collapse & BVH4 `active_mask`, Half-Life-style grabbing/charged throwing/stack-climbing, per-unit kill/XP/level tracking with Gold+XP-gated shop perks, modular weapon & attachment customization (optics, suppressor/muzzle, laser, weapon flashlight, stock, foregrip/bipod, magazines), and wind-driven fire propagation consuming wood, fuel, and trees. Docs only; no runtime code changed.
+
+## Plaster and oak in the HD pack (2026-12-27, branch `feat/hd-plaster-oak`)
+- From Lucas's #57 and #54: `MAT_PLAIN` is a quarter of a meter of white plaster, without the vertical stripes on the walls, and `MAT_WOOD` is oak boards, without the seams across floors and doors. Both are recipes in `tools/textures/scans.py`; the other 16 layers kept their bytes. The parquet was left out: it looks wrong on doors.
+- The oak is rougher than in #54 (0.55 at least instead of 0.32), because crates and fences use the same layer and looked varnished.
+- `pack_textures.py --layers N ...` packs only those layers. The scans go in `tools/textures/raw/`, which git ignores: `fetch_cc0.py` downloads them and the recipes check their hash.
+- Seen in headless captures: a house of BIG CITY, a crate of EARTH OUTPOST, the snow of ANTARCTICA and a street of TOWN. Not played by hand; frame times were not measured (same size and number of textures).
+
+## Furniture refinements & `wiel-engine v0.1.11` (2026-12-26, branch `feat/lucas-furniture-refinements`)
+- Published `wiel-engine v0.1.11` (PR #49): adds `MAT_GLAZED_CERAMIC` (ID 23, from #38 with `FX` `specular_aa_roughness` fix in `fs_photoreal.wgsl`), `mesh::compact` and `mesh::normals` (from #21), `MeshBuilder::indexed`, and CI `target-cpu=x86-64-v3`. Pinned `tag = "v0.1.11"` in `Cargo.toml`.
+- Integrated Lucas's five runtime furniture upgrades in `src/game/models/furniture.rs` (from #53 sofa, #56 bookcase, #58 washbasin, #61 fitted bedding, and #63 fruit pile) with fixes: `bookcase` spine foil offset increased from `0.0002` to `0.0010` m against z-fighting, `washbasin` upgraded to `MAT_GLAZED_CERAMIC`, `fruit_pile` refactored onto `MeshBuilder::indexed` + `finish_grounded()` (removing the duplicated engine AO baker), clean formatting, and scoped unit tests (`furniture_art_tests`).
+- The HD pack drew a grid on whatever uses `MAT_TWILL` (sofa, beds, uniforms): the scan `denim_fabric` has the two sewn seams of a pair of jeans, repeated 7 times per meter. Layer 15 now comes from a plain patch between them, made periodic. The recipe is in `tools/textures/scans.py`, and `pack_textures.py --layers 15` replaces only that layer; the other 17 kept their bytes.
+- The inner lip of the washbasin is rounder: a ring 9 mm wide with a sudden change of normal drew a dark broken line.
+- Seen in headless captures with procedural textures and with the HD pack, in both modes.
 
 ## Beach of BIG CITY (2026-12-26, branch `feat/big-city-beach`)
 - `beach.rs`: about 250 people with fixed places, most of them on the eight blocks with the seafront avenue: loungers, towels, pairs that talk, walkers and joggers, people in the water, a lifeguard in each hut and games of volleyball. They only move with the player within 140 m and are drawn within 130 m.
