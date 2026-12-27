@@ -58,9 +58,9 @@ pub enum MapId {
     /// Studio showcase courtyard for testing models, procedural animations & spring physics.
     AnimLab = 26,
     /// Models made in Blender by scripts, side by side with the originals (docs/VGPU.md).
-    ModelLab = 28,
+    ModelLab = 27,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 27,
+    Custom = 28,
 }
 
 impl MapId {
