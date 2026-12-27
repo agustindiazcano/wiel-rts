@@ -34,9 +34,47 @@ class Scan:
     flatten_folds: float
     relief: float
     rough_range: tuple[float, float]
+    # Height kept around 0.5, for the parallax; None leaves the scan as it is.
+    height_span: float | None = None
 
 
 SCANS = {
+    # Long oak boards. The scan is varnished: it is kept rougher because crates and fences use this layer too.
+    # The relief stays almost flat: more of it makes the floor swim with parallax.
+    2: Scan(
+        resolution="1k",
+        sha256={
+            "diffuse": "2a1c07687b6dbb214c4b9213739c6d92d425f1f0fc8ab3ac157f105d78240789",
+            "rough": "061f1e1293251b2d28c76e3fac1ea9452b0e8648bb8f9b3728e09db386166e5c",
+            "nor_gl": "452247f0d0d1b7fc7f8324ff3b6ed60bcc6de1405f4284eeb8d9bce90d4939c2",
+            "disp": "5a81da4f2f5347159e43d3923a99799cf2414c853d34964a95656a0d7744062d",
+        },
+        patch=None,
+        contrast=0.72,
+        chroma=0.12,
+        flatten=0.0,
+        flatten_folds=0.0,
+        relief=1.0,
+        rough_range=(0.55, 0.85),
+        height_span=0.045,
+    ),
+    # A quarter of a meter of a plastered wall, which is what a tile covers.
+    4: Scan(
+        resolution="2k",
+        sha256={
+            "diffuse": "0ca5245ba70777d3e41ff4566c9f8d363855461891802c55cb7dc0f6f85f084e",
+            "rough": "a3dc1911f6e25d88fdb0031fe0cfb602eec5496084c508774c60691bed087417",
+            "nor_gl": "083579b03a8f31ec1886512e5972f3b893610bf26a2098f97910e0f46745cdc9",
+            "disp": "7a477010377e267bbf3c650037f0659c9b5b0c7860f8056e0145600145ef66fc",
+        },
+        patch=(1536, 1536, 512),
+        contrast=0.34,
+        chroma=0.11,
+        flatten=0.70,
+        flatten_folds=0.0,
+        relief=0.65,
+        rough_range=(0.55, 0.98),
+    ),
     # The whole scan has the two sewn seams of a pair of jeans, a grid when repeated 7 times per meter.
     15: Scan(
         resolution="2k",
@@ -124,6 +162,9 @@ def build(layer_id: int, folder: pathlib.Path) -> tuple[np.ndarray, np.ndarray]:
     length = np.sqrt((slopes ** 2).sum(axis=2, keepdims=True) + 1)
     normal = slopes / length * 0.5 + 0.5
     height = np.clip(patch(read("disp")[..., 0]), 0, 1)
+    if scan.height_span is not None:
+        low, high = np.percentile(height, [2, 98])
+        height = 0.5 + scan.height_span * (np.clip((height - low) / (high - low), 0, 1) - 0.5)
 
     def rgba8(*planes: np.ndarray) -> np.ndarray:
         return np.rint(np.clip(np.dstack(planes), 0, 1) * 255).astype(np.uint8)
