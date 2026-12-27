@@ -1,0 +1,120 @@
+# MODEL LAB: the models made by tools/blender-lab, against those of the game.
+# wiel_rts.exe --headless --script sandbox/model_lab_tour.txt --exit-after-script --maps sandbox/out/maps
+map modellab
+gfx high
+hud off
+fixeddt 0.016
+frames 20
+modellab at 1.8
+cam pose 0 1.75 4.6 0 1.12 0
+frames 6
+screenshot sandbox/out/lab_salute.png
+cam pose 1.35 1.80 1.25 1.35 1.72 0
+frames 4
+screenshot sandbox/out/lab_face_replica.png
+cam pose -1.35 1.80 1.25 -1.35 1.72 0
+frames 4
+screenshot sandbox/out/lab_face_original.png
+cam pose 0 1.75 4.6 0 1.12 0
+modellab act 3
+modellab at 1.05
+frames 4
+screenshot sandbox/out/lab_run.png
+modellab act 2
+modellab at 0.9
+frames 4
+screenshot sandbox/out/lab_walk.png
+modellab act 4
+modellab at 0.45
+frames 4
+screenshot sandbox/out/lab_jacks.png
+modellab act 5
+modellab at 0.9
+cam pose 0 1.3 4.6 0 0.5 0
+frames 4
+screenshot sandbox/out/lab_pushups.png
+cam pose 0 1.75 4.6 0 1.12 0
+modellab act 6
+modellab at 1.10
+frames 4
+screenshot sandbox/out/lab_boxing.png
+modellab act 7
+modellab at 0.8
+frames 4
+screenshot sandbox/out/lab_dance.png
+modellab act 1
+modellab at 2.2
+frames 4
+screenshot sandbox/out/lab_ease.png
+modellab act 9
+modellab at 0.02
+frames 4
+screenshot sandbox/out/lab_aim.png
+modellab act 10
+modellab at 0.02
+frames 4
+screenshot sandbox/out/lab_kneel.png
+cam pose 0 4 -2 0 3.4 -16
+modellab golem 0
+modellab at 1
+frames 4
+screenshot sandbox/out/lab_golem.png
+modellab golem 1
+modellab at 0.7
+frames 4
+screenshot sandbox/out/lab_golem_walk.png
+cam pose 8 4 -5 0 2.8 -15
+modellab golem 2
+modellab at 1.4
+frames 4
+screenshot sandbox/out/lab_golem_smash1.png
+modellab at 2.2
+frames 4
+screenshot sandbox/out/lab_golem_smash2.png
+modellab golem 3
+modellab at 0.75
+frames 4
+screenshot sandbox/out/lab_golem_punch.png
+modellab golem 4
+modellab at 1.2
+frames 4
+screenshot sandbox/out/lab_golem_grab.png
+modellab at 2.7
+frames 4
+screenshot sandbox/out/lab_golem_lift.png
+modellab at 3.5
+frames 4
+screenshot sandbox/out/lab_golem_throw.png
+modellab golem 5
+modellab at 1.4
+frames 4
+screenshot sandbox/out/lab_golem_roar.png
+modellab at 3.3
+frames 4
+screenshot sandbox/out/lab_golem_beat.png
+modellab golem 6
+modellab at 3
+frames 4
+screenshot sandbox/out/lab_golem_fallen.png
+modellab at 5
+frames 4
+screenshot sandbox/out/lab_golem_rise.png
+cam pose 7.5 2.2 12.5 12.3 0.8 7
+modellab at 0.02
+frames 4
+screenshot sandbox/out/lab_car.png
+cam pose -7.5 2.2 12.5 -12.3 0.8 7
+frames 4
+screenshot sandbox/out/lab_car_original.png
+cam pose 7.0 2.0 -2.4 8 1.7 -5
+frames 4
+screenshot sandbox/out/lab_ak.png
+cam pose -6.6 2.0 -1.9 -8 1.7 -5
+frames 4
+screenshot sandbox/out/lab_human.png
+cam pose 0 7 17 0 1.5 -4
+hud on
+frames 4
+screenshot sandbox/out/lab_all.png
+stats
+quit
