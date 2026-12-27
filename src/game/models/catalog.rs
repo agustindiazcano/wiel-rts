@@ -86,7 +86,7 @@ pub const MODELS: [Model; 41] = [
     m(MeshId::Bananas, FOOD, "bananas", "BANANAS", (0.175, 0.042, 0.098), 0.35, 500, false, food::bananas),
     m(MeshId::FieldRation, FOOD, "field_ration", "RATION", (0.209, 0.048, 0.124), 0.5, 400, false, food::field_ration),
     m(MeshId::BandageRoll, FOOD, "bandage", "BANDAGE", (0.082, 0.061, 0.092), 0.1, 550, false, food::bandage),
-    m(MeshId::BroadleafPlant, LIVING, "broadleaf_plant", "BROADLEAF PLANT", (0.645, 1.10, 0.571), 14.0, 3200, false, f::broadleaf_plant),
+    m(MeshId::BroadleafPlant, LIVING, "broadleaf_plant", "BROADLEAF", (0.645, 1.10, 0.571), 14.0, 3200, false, f::broadleaf_plant),
 ];
 
 const FIRST: usize = MODELS[0].mesh as usize;
