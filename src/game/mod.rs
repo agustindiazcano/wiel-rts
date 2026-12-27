@@ -4448,9 +4448,11 @@ mod mission_tests {
         let officer = list.iter().position(|a| a.outfit == soldier::Outfit::Officer).expect("the officer stays");
         assert!(list[officer].pos.distance(hero) < 0.5);
 
-        // Only the group walks with the player.
+        // Only the group walks with the player. Face -X so backing up (S) moves into open ground away from the resting squad.
         let still: Vec<Vec2> = list.iter().map(|a| a.pos).collect();
         let follows: Vec<bool> = list.iter().map(|a| a.order_pos.is_none()).collect();
+        game.camera.fps_yaw = -std::f32::consts::FRAC_PI_2;
+        game.player.yaw = game.camera.fps_yaw;
         game.input.handle_key(KeyCode::KeyS, true);
         for _ in 0..180 {
             game.step(0.016, 1280.0, 720.0);
@@ -4504,14 +4506,13 @@ mod mission_tests {
         game.skip_cinematic();
         game.zombies.reset();
         game.zombies.to_spawn = 0;
-        game.zombies.debug_spawn(1, &game.world, game.player.position);
-        game.allies.spawn_near(allies::Role::Rifleman, game.player.position, &game.world);
-        // Keep the shove path clear of props and the arena boundary.
+        game.zombies.hold = true;
+        // Deterministic Shambler in open ground so shove knockback is not skewed by random Brute rolls.
         let foe = Vec2::new(0.0, -5.0);
-        game.zombies.keep_out(|_, _, _| foe);
-        game.allies.allies.truncate(1);
+        game.zombies.settle(foe, zombie::ZombieKind::Shambler, 0);
+        game.allies.reset();
+        game.allies.post(allies::Role::Rifleman, foe + Vec2::new(0.0, 1.3), std::f32::consts::PI);
         let ally = &mut game.allies.allies[0];
-        ally.pos = foe + Vec2::new(0.0, 1.3);
         ally.fire_cooldown = 5.0;
         let start = ally.pos.distance(foe);
         let (mut struck, mut far) = (0, start);
@@ -4524,6 +4525,68 @@ mod mission_tests {
         }
         assert_eq!(struck, 1);
         assert!(far > start + 0.8, "from {start} to {far}");
+    }
+
+    #[test]
+    fn who_follows_the_player_does_not_stay_behind_to_aim() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::EarthOutpost);
+        game.skip_cinematic();
+        game.god_mode = true;
+        game.zombies.reset();
+        game.zombies.to_spawn = 0;
+        game.zombies.hold = true;
+        game.allies.reset();
+        game.player.position = Vec2::new(0.0, -10.0);
+        game.allies.post(allies::Role::Rifleman, Vec2::new(1.5, -10.0), 0.0);
+        // Place a visible hostile ahead while the player runs the opposite way.
+        game.zombies.settle(Vec2::new(0.0, 14.0), zombie::ZombieKind::Shambler, 0);
+        game.camera.fps_yaw = 0.0;
+        game.player.yaw = 0.0;
+        game.input.handle_key(KeyCode::KeyS, true);
+        game.input.handle_key(KeyCode::ShiftLeft, true);
+        for _ in 0..180 {
+            game.step(0.016, 1280.0, 720.0);
+        }
+        game.input.handle_key(KeyCode::KeyS, false);
+        game.input.handle_key(KeyCode::ShiftLeft, false);
+        let moved = game.allies.allies[0].pos.distance(Vec2::new(1.5, -10.0));
+        let gap = game.allies.allies[0].pos.distance(game.player.position);
+        assert!(moved > 6.0 && gap < 9.0, "follower moved {moved:.1} m and lags {gap:.1} m behind");
+    }
+
+    #[test]
+    fn hostiles_reach_the_player_in_the_big_city() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::BigCity);
+        game.god_mode = true;
+        game.zombies.reset();
+        game.zombies.to_spawn = 0;
+        game.zombies.hold = true;
+        game.allies.reset();
+        game.traffic.reset(false);
+        game.crowd.reset(false);
+        let target = Vec2::new(32.0, 96.0);
+        game.player.position = target;
+        game.world.stream_all(target);
+        // Fixed street points around the intersection, including around two corners.
+        let spots = [
+            Vec2::new(32.0, 62.0),
+            Vec2::new(32.0, 128.0),
+            Vec2::new(64.0, 96.0),
+            Vec2::new(0.0, 96.0),
+            Vec2::new(96.0, 64.0),
+            Vec2::new(-32.0, 64.0),
+        ];
+        for spot in spots {
+            let p = game.world.resolve_circle(spot, 0.5);
+            game.zombies.add(p, (target - p).normalize_or(Vec2::Y), zombie::ZombieKind::Shambler);
+        }
+        for _ in 0..900 {
+            game.step(0.05, 1280.0, 720.0);
+        }
+        let max_dist = (0..spots.len()).map(|i| game.zombies.position(i).distance(target)).fold(0.0f32, f32::max);
+        assert!(max_dist < 8.0, "slowest hostile still {max_dist:.1} m away from {target}");
     }
 
     #[test]
