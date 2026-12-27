@@ -90,14 +90,28 @@ pub fn auto_rig_hard_surface(ir: &mut AssetIr) -> RigSpec {
 }
 
 fn part_size(src: &MeshSource) -> [f32; 3] {
-    match *src {
-        MeshSource::ParametricBox { size } => size,
+    match src {
+        MeshSource::ParametricBox { size } => *size,
         MeshSource::ParametricFrustum { bottom_size, top_size, height, .. } => [
             bottom_size[0].max(top_size[0]),
-            height,
+            *height,
             bottom_size[1].max(top_size[1]),
         ],
-        MeshSource::ParametricCylinder { radius, height, .. } => [radius * 2.0, height, radius * 2.0],
+        MeshSource::ParametricCylinder { radius, height, .. } => [radius * 2.0, *height, radius * 2.0],
+        MeshSource::ParametricLathe { profile, .. } => {
+            let max_r = profile.iter().map(|p| p[0]).fold(0.1_f32, f32::max);
+            let min_y = profile.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+            let max_y = profile.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+            [max_r * 2.0, (max_y - min_y).max(0.1), max_r * 2.0]
+        }
+        MeshSource::ParametricLoft { sections } => {
+            let w = sections.iter().map(|s| s.width).fold(0.1_f32, f32::max);
+            let h = sections.iter().map(|s| s.height).fold(0.1_f32, f32::max);
+            let min_z = sections.iter().map(|s| s.z).fold(f32::MAX, f32::min);
+            let max_z = sections.iter().map(|s| s.z).fold(f32::MIN, f32::max);
+            [w, h, (max_z - min_z).max(0.1)]
+        }
+        MeshSource::ParametricCapsule { radius, total_height, .. } => [radius * 2.0, *total_height, radius * 2.0],
         MeshSource::NeuralRaw { .. } | MeshSource::Kitbash { .. } => [0.5, 0.5, 0.5],
     }
 }

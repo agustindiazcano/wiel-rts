@@ -11,7 +11,8 @@ use json::validation::Checked::Valid;
 use json::Index;
 
 use crate::anim::{AnimClipData, TrackProperty};
-use crate::ir::{AssetCategory, AssetIr, AssetMeta, GlassPbr, JointSpec, MaterialSpec, MeshSource, PartNode};
+use crate::geom::{make_capsule, make_lathe, make_loft};
+use crate::ir::{AssetCategory, AssetIr, AssetMeta, GlassPbr, JointSpec, LoftSection, MaterialSpec, MeshSource, PartNode};
 
 pub const HERO_BAYS: [&str; 8] = [
     "lapd_officer_f",
@@ -191,6 +192,9 @@ fn compile_mesh_source(src: &MeshSource) -> TriMesh {
             make_frustum(*bottom_size, *top_size, *height, *top_offset_xz)
         }
         MeshSource::ParametricCylinder { radius, height, segments } => make_cylinder(*radius, *height, *segments, true),
+        MeshSource::ParametricLathe { profile, segments } => make_lathe(profile, *segments),
+        MeshSource::ParametricLoft { sections } => make_loft(sections),
+        MeshSource::ParametricCapsule { radius, total_height, segments } => make_capsule(*radius, *total_height, *segments),
         MeshSource::NeuralRaw { .. } | MeshSource::Kitbash { .. } => make_box([1.0, 1.0, 1.0], false),
     }
 }
@@ -845,39 +849,55 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                 MaterialSpec { name: "headlight_white_glow".into(), base_color: [1.0, 0.96, 0.86, 1.0], metallic: 0.0, roughness: 0.12, emissive: [1.0, 0.95, 0.82], glass: None, clearcoat: None, wear: 0.0, damage: 0.0, wetness: 0.0, dirt: 0.0 },
             ],
             parts: vec![
-                // Main lower body, hood, trunk, bumpers & pushbar
-                part("chassis_lower", [0.0, 0.26, 0.0], id_rot, "lapd_black_clearcoat", MeshSource::ParametricBox { size: [1.86, 0.56, 4.95] }, JointSpec::Fixed),
-                part("bumper_front", [0.0, 0.24, 2.46], id_rot, "rubber_tire_molded", MeshSource::ParametricBox { size: [1.90, 0.22, 0.18] }, JointSpec::Fixed),
-                part("pushbar_front", [0.0, 0.34, 2.58], id_rot, "chrome_rim_gunmetal", MeshSource::ParametricBox { size: [0.88, 0.44, 0.10] }, JointSpec::Fixed),
-                part("bumper_rear", [0.0, 0.24, -2.46], id_rot, "rubber_tire_molded", MeshSource::ParametricBox { size: [1.90, 0.22, 0.18] }, JointSpec::Fixed),
-                part("headlight_l", [-0.66, 0.56, 2.45], id_rot, "headlight_white_glow", MeshSource::ParametricBox { size: [0.34, 0.14, 0.08] }, JointSpec::Fixed),
-                part("headlight_r", [0.66, 0.56, 2.45], id_rot, "headlight_white_glow", MeshSource::ParametricBox { size: [0.34, 0.14, 0.08] }, JointSpec::Fixed),
-                part("taillight_l", [-0.66, 0.58, -2.45], id_rot, "lightbar_red_glow", MeshSource::ParametricBox { size: [0.38, 0.14, 0.08] }, JointSpec::Fixed),
-                part("taillight_r", [0.66, 0.58, -2.45], id_rot, "lightbar_red_glow", MeshSource::ParametricBox { size: [0.38, 0.14, 0.08] }, JointSpec::Fixed),
+                // Contoured aerodynamic Crown Victoria LAPD body loft (beveled rear trunk -> cabin beltline -> sloped hood -> nose)
+                part(
+                    "chassis_lower",
+                    [0.0, 0.0, 0.0],
+                    id_rot,
+                    "lapd_black_clearcoat",
+                    MeshSource::ParametricLoft {
+                        sections: vec![
+                            LoftSection { z: -2.475, width: 1.72, height: 0.48, y_bottom: 0.28, bevel_top: 0.22, bevel_bottom: 0.16 },
+                            LoftSection { z: -2.10, width: 1.86, height: 0.56, y_bottom: 0.26, bevel_top: 0.18, bevel_bottom: 0.14 },
+                            LoftSection { z: -1.15, width: 1.88, height: 0.59, y_bottom: 0.25, bevel_top: 0.16, bevel_bottom: 0.12 },
+                            LoftSection { z: 0.85, width: 1.88, height: 0.59, y_bottom: 0.25, bevel_top: 0.16, bevel_bottom: 0.12 },
+                            LoftSection { z: 1.85, width: 1.84, height: 0.52, y_bottom: 0.26, bevel_top: 0.22, bevel_bottom: 0.14 },
+                            LoftSection { z: 2.475, width: 1.66, height: 0.40, y_bottom: 0.28, bevel_top: 0.28, bevel_bottom: 0.18 },
+                        ],
+                    },
+                    JointSpec::Fixed,
+                ),
+                part("bumper_front", [0.0, 0.24, 2.48], id_rot, "rubber_tire_molded", MeshSource::ParametricBox { size: [1.74, 0.18, 0.14] }, JointSpec::Fixed),
+                part("pushbar_front", [0.0, 0.34, 2.58], id_rot, "chrome_rim_gunmetal", MeshSource::ParametricBox { size: [0.84, 0.40, 0.08] }, JointSpec::Fixed),
+                part("bumper_rear", [0.0, 0.24, -2.48], id_rot, "rubber_tire_molded", MeshSource::ParametricBox { size: [1.78, 0.18, 0.14] }, JointSpec::Fixed),
+                part("headlight_l", [-0.62, 0.52, 2.46], id_rot, "headlight_white_glow", MeshSource::ParametricBox { size: [0.30, 0.12, 0.07] }, JointSpec::Fixed),
+                part("headlight_r", [0.62, 0.52, 2.46], id_rot, "headlight_white_glow", MeshSource::ParametricBox { size: [0.30, 0.12, 0.07] }, JointSpec::Fixed),
+                part("taillight_l", [-0.62, 0.56, -2.46], id_rot, "lightbar_red_glow", MeshSource::ParametricBox { size: [0.34, 0.13, 0.07] }, JointSpec::Fixed),
+                part("taillight_r", [0.62, 0.56, -2.46], id_rot, "lightbar_red_glow", MeshSource::ParametricBox { size: [0.34, 0.13, 0.07] }, JointSpec::Fixed),
                 // Independent white LAPD doors (auto-rigged with front hinges)
-                part("door_fl", [-0.94, 0.28, 0.48], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [0.08, 0.56, 1.06] }, JointSpec::Fixed),
-                part("door_fr", [0.94, 0.28, 0.48], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [0.08, 0.56, 1.06] }, JointSpec::Fixed),
-                part("door_rl", [-0.94, 0.28, -0.62], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [0.08, 0.56, 1.04] }, JointSpec::Fixed),
-                part("door_rr", [0.94, 0.28, -0.62], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [0.08, 0.56, 1.04] }, JointSpec::Fixed),
+                part("door_fl", [-0.94, 0.28, 0.48], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [0.07, 0.54, 1.04] }, JointSpec::Fixed),
+                part("door_fr", [0.94, 0.28, 0.48], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [0.07, 0.54, 1.04] }, JointSpec::Fixed),
+                part("door_rl", [-0.94, 0.28, -0.62], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [0.07, 0.54, 1.02] }, JointSpec::Fixed),
+                part("door_rr", [0.94, 0.28, -0.62], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [0.07, 0.54, 1.02] }, JointSpec::Fixed),
                 // Cabin interior (seats + dash) visible behind transparent windshield
-                part("cabin_interior", [0.0, 0.62, -0.10], id_rot, "cabin_interior_molded", MeshSource::ParametricBox { size: [1.34, 0.52, 1.70] }, JointSpec::Fixed),
-                // Roof & sloped glass greenhouse (ParametricFrustum for realistic windshield/rear-glass rake)
-                part("roof_white", [0.0, 1.32, -0.18], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [1.36, 0.11, 1.64] }, JointSpec::Fixed),
+                part("cabin_interior", [0.0, 0.62, -0.10], id_rot, "cabin_interior_molded", MeshSource::ParametricBox { size: [1.30, 0.50, 1.65] }, JointSpec::Fixed),
+                // Aerodynamic roof & sloped glass greenhouse
+                part("roof_white", [0.0, 1.32, -0.18], id_rot, "lapd_white_door_enamel", MeshSource::ParametricFrustum { bottom_size: [1.38, 1.68], top_size: [1.24, 1.50], height: 0.10, top_offset_xz: [0.0, 0.0] }, JointSpec::Fixed),
                 part("windshield", [0.0, 0.82, -0.15], id_rot, "windshield_glass", MeshSource::ParametricFrustum { bottom_size: [1.62, 2.48], top_size: [1.34, 1.62], height: 0.50, top_offset_xz: [0.0, -0.03] }, JointSpec::Fixed),
                 // Roof lightbar rail + red/white/blue beacons
-                part("lightbar_rail", [0.0, 1.44, -0.05], id_rot, "chrome_rim_gunmetal", MeshSource::ParametricBox { size: [1.26, 0.05, 0.24] }, JointSpec::Fixed),
-                part("lightbar_red", [-0.40, 1.49, -0.05], id_rot, "lightbar_red_glow", MeshSource::ParametricBox { size: [0.42, 0.10, 0.22] }, JointSpec::Fixed),
-                part("lightbar_center", [0.0, 1.49, -0.05], id_rot, "headlight_white_glow", MeshSource::ParametricBox { size: [0.22, 0.10, 0.22] }, JointSpec::Fixed),
-                part("lightbar_blue", [0.40, 1.49, -0.05], id_rot, "lightbar_blue_glow", MeshSource::ParametricBox { size: [0.42, 0.10, 0.22] }, JointSpec::Fixed),
-                // 4 Wheels + chrome hub rims (auto-rigged revolute)
-                part("wheel_fl", [-0.92, 0.34, 1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 24 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
-                part("wheel_fr", [0.92, 0.34, 1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 24 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
-                part("wheel_rl", [-0.92, 0.34, -1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 24 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
-                part("wheel_rr", [0.92, 0.34, -1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 24 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
-                part("rim_fl", [-0.95, 0.34, 1.48], wheel_rot, "chrome_rim_gunmetal", MeshSource::ParametricCylinder { radius: 0.20, height: 0.24, segments: 16 }, JointSpec::Fixed),
-                part("rim_fr", [0.95, 0.34, 1.48], wheel_rot, "chrome_rim_gunmetal", MeshSource::ParametricCylinder { radius: 0.20, height: 0.24, segments: 16 }, JointSpec::Fixed),
-                part("rim_rl", [-0.95, 0.34, -1.48], wheel_rot, "chrome_rim_gunmetal", MeshSource::ParametricCylinder { radius: 0.20, height: 0.24, segments: 16 }, JointSpec::Fixed),
-                part("rim_rr", [0.95, 0.34, -1.48], wheel_rot, "chrome_rim_gunmetal", MeshSource::ParametricCylinder { radius: 0.20, height: 0.24, segments: 16 }, JointSpec::Fixed),
+                part("lightbar_rail", [0.0, 1.43, -0.05], id_rot, "chrome_rim_gunmetal", MeshSource::ParametricBox { size: [1.22, 0.04, 0.22] }, JointSpec::Fixed),
+                part("lightbar_red", [-0.38, 1.47, -0.05], id_rot, "lightbar_red_glow", MeshSource::ParametricBox { size: [0.40, 0.10, 0.20] }, JointSpec::Fixed),
+                part("lightbar_center", [0.0, 1.47, -0.05], id_rot, "headlight_white_glow", MeshSource::ParametricBox { size: [0.20, 0.10, 0.20] }, JointSpec::Fixed),
+                part("lightbar_blue", [0.38, 1.47, -0.05], id_rot, "lightbar_blue_glow", MeshSource::ParametricBox { size: [0.40, 0.10, 0.20] }, JointSpec::Fixed),
+                // 4 Curved-sidewall tires (`ParametricLathe`) + chrome rims (auto-rigged revolute)
+                part("wheel_fl", [-0.92, 0.34, 1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricLathe { profile: vec![[0.24, -0.13], [0.33, -0.11], [0.34, -0.06], [0.34, 0.06], [0.33, 0.11], [0.24, 0.13]], segments: 24 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
+                part("wheel_fr", [0.92, 0.34, 1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricLathe { profile: vec![[0.24, -0.13], [0.33, -0.11], [0.34, -0.06], [0.34, 0.06], [0.33, 0.11], [0.24, 0.13]], segments: 24 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
+                part("wheel_rl", [-0.92, 0.34, -1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricLathe { profile: vec![[0.24, -0.13], [0.33, -0.11], [0.34, -0.06], [0.34, 0.06], [0.33, 0.11], [0.24, 0.13]], segments: 24 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
+                part("wheel_rr", [0.92, 0.34, -1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricLathe { profile: vec![[0.24, -0.13], [0.33, -0.11], [0.34, -0.06], [0.34, 0.06], [0.33, 0.11], [0.24, 0.13]], segments: 24 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
+                part("rim_fl", [-0.95, 0.34, 1.48], wheel_rot, "chrome_rim_gunmetal", MeshSource::ParametricCylinder { radius: 0.20, height: 0.24, segments: 18 }, JointSpec::Fixed),
+                part("rim_fr", [0.95, 0.34, 1.48], wheel_rot, "chrome_rim_gunmetal", MeshSource::ParametricCylinder { radius: 0.20, height: 0.24, segments: 18 }, JointSpec::Fixed),
+                part("rim_rl", [-0.95, 0.34, -1.48], wheel_rot, "chrome_rim_gunmetal", MeshSource::ParametricCylinder { radius: 0.20, height: 0.24, segments: 18 }, JointSpec::Fixed),
+                part("rim_rr", [0.95, 0.34, -1.48], wheel_rot, "chrome_rim_gunmetal", MeshSource::ParametricCylinder { radius: 0.20, height: 0.24, segments: 18 }, JointSpec::Fixed),
             ],
             rig: None,
             soft_tissue: vec![],
@@ -922,13 +942,28 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                 part("strut_fr", [0.96, 0.08, 1.5], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.10, 0.56, 0.10] }, JointSpec::Fixed),
                 part("strut_rl", [-0.96, 0.08, -0.7], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.10, 0.56, 0.10] }, JointSpec::Fixed),
                 part("strut_rr", [0.96, 0.08, -0.7], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.10, 0.56, 0.10] }, JointSpec::Fixed),
-                part("fuselage", [0.0, 0.58, 0.4], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [2.20, 1.55, 5.1] }, JointSpec::Fixed),
-                part("sliding_door_l", [-1.14, 0.72, 0.1], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [0.08, 1.24, 1.85] }, JointSpec::Prismatic { axis: [0.0, 0.0, -1.0], min_m: 0.0, max_m: 1.4 }),
-                part("sliding_door_r", [1.14, 0.72, 0.1], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [0.08, 1.24, 1.85] }, JointSpec::Prismatic { axis: [0.0, 0.0, -1.0], min_m: 0.0, max_m: 1.4 }),
-                part("canopy", [0.0, 0.78, 3.25], id_rot, "canopy_glass", MeshSource::ParametricFrustum { bottom_size: [2.05, 1.85], top_size: [1.60, 1.05], height: 1.25, top_offset_xz: [0.0, -0.35] }, JointSpec::Fixed),
+                // Aerodynamic lofted UH-1 Huey fuselage + tapered tail boom
+                part(
+                    "fuselage",
+                    [0.0, 0.0, 0.0],
+                    id_rot,
+                    "olive_fuselage_anodized",
+                    MeshSource::ParametricLoft {
+                        sections: vec![
+                            LoftSection { z: -7.10, width: 0.26, height: 0.36, y_bottom: 1.40, bevel_top: 0.22, bevel_bottom: 0.22 },
+                            LoftSection { z: -2.20, width: 0.72, height: 0.78, y_bottom: 1.15, bevel_top: 0.24, bevel_bottom: 0.24 },
+                            LoftSection { z: -1.65, width: 2.05, height: 1.56, y_bottom: 0.58, bevel_top: 0.26, bevel_bottom: 0.20 },
+                            LoftSection { z: 2.40, width: 2.20, height: 1.58, y_bottom: 0.58, bevel_top: 0.26, bevel_bottom: 0.20 },
+                            LoftSection { z: 3.15, width: 1.92, height: 0.92, y_bottom: 0.62, bevel_top: 0.30, bevel_bottom: 0.24 },
+                        ],
+                    },
+                    JointSpec::Fixed,
+                ),
+                part("sliding_door_l", [-1.13, 0.74, 0.3], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [0.07, 1.18, 1.85] }, JointSpec::Prismatic { axis: [0.0, 0.0, -1.0], min_m: 0.0, max_m: 1.4 }),
+                part("sliding_door_r", [1.13, 0.74, 0.3], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [0.07, 1.18, 1.85] }, JointSpec::Prismatic { axis: [0.0, 0.0, -1.0], min_m: 0.0, max_m: 1.4 }),
+                part("canopy", [0.0, 0.84, 3.25], id_rot, "canopy_glass", MeshSource::ParametricFrustum { bottom_size: [1.94, 1.75], top_size: [1.46, 0.95], height: 1.22, top_offset_xz: [0.0, -0.38] }, JointSpec::Fixed),
                 part("turbine_exhaust", [0.0, 2.13, -1.65], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.64, 0.42, 1.35] }, JointSpec::Fixed),
-                part("tail_boom", [0.0, 1.25, -4.4], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [0.52, 0.62, 5.4] }, JointSpec::Fixed),
-                part("tail_fin", [0.0, 1.45, -6.9], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [0.18, 1.65, 0.95] }, JointSpec::Fixed),
+                part("tail_fin", [0.0, 1.45, -6.9], id_rot, "olive_fuselage_anodized", MeshSource::ParametricFrustum { bottom_size: [0.22, 1.05], top_size: [0.12, 0.55], height: 1.65, top_offset_xz: [0.0, -0.22] }, JointSpec::Fixed),
                 part("tail_rotor", [0.22, 2.35, -7.0], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.06, 2.20, 0.18] }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
                 part("rotor_mast", [0.0, 2.75, 0.3], id_rot, "rotor_gunmetal", MeshSource::ParametricCylinder { radius: 0.16, height: 1.25, segments: 12 }, JointSpec::Fixed),
                 part("main_rotor", [0.0, 3.38, 0.3], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [12.4, 0.06, 0.44] }, JointSpec::Revolute { axis: [0.0, 1.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
@@ -1043,8 +1078,23 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                 part("leg_fr", [0.21, 0.10, 0.64], id_rot, "bay_coat_twill", MeshSource::ParametricFrustum { bottom_size: [0.10, 0.11], top_size: [0.16, 0.20], height: 0.88, top_offset_xz: [0.0, -0.02] }, JointSpec::Fixed),
                 part("leg_rl", [-0.21, 0.10, -0.64], id_rot, "bay_coat_twill", MeshSource::ParametricFrustum { bottom_size: [0.10, 0.12], top_size: [0.19, 0.26], height: 0.90, top_offset_xz: [0.0, 0.02] }, JointSpec::Fixed),
                 part("leg_rr", [0.21, 0.10, -0.64], id_rot, "bay_coat_twill", MeshSource::ParametricFrustum { bottom_size: [0.10, 0.12], top_size: [0.19, 0.26], height: 0.90, top_offset_xz: [0.0, 0.02] }, JointSpec::Fixed),
-                // Barrel chest, torso, saddle & hindquarters
-                part("barrel_torso", [0.0, 0.92, 0.0], id_rot, "bay_coat_twill", MeshSource::ParametricFrustum { bottom_size: [0.58, 1.56], top_size: [0.64, 1.62], height: 0.68, top_offset_xz: [0.0, 0.0] }, JointSpec::Fixed),
+                // Contoured equine torso loft (hindquarters -> barrel -> deep chest)
+                part(
+                    "barrel_torso",
+                    [0.0, 0.0, 0.0],
+                    id_rot,
+                    "bay_coat_twill",
+                    MeshSource::ParametricLoft {
+                        sections: vec![
+                            LoftSection { z: -0.84, width: 0.48, height: 0.56, y_bottom: 0.98, bevel_top: 0.34, bevel_bottom: 0.30 },
+                            LoftSection { z: -0.45, width: 0.64, height: 0.68, y_bottom: 0.94, bevel_top: 0.30, bevel_bottom: 0.28 },
+                            LoftSection { z: 0.10, width: 0.58, height: 0.64, y_bottom: 0.92, bevel_top: 0.32, bevel_bottom: 0.30 },
+                            LoftSection { z: 0.65, width: 0.62, height: 0.70, y_bottom: 0.90, bevel_top: 0.30, bevel_bottom: 0.28 },
+                            LoftSection { z: 0.90, width: 0.46, height: 0.54, y_bottom: 0.98, bevel_top: 0.36, bevel_bottom: 0.32 },
+                        ],
+                    },
+                    JointSpec::Fixed,
+                ),
                 part("saddle", [0.0, 1.56, -0.04], id_rot, "saddle_leather_molded", MeshSource::ParametricBox { size: [0.68, 0.10, 0.56] }, JointSpec::Fixed),
                 // Sloped equine neck, head/muzzle, ears, mane & tail
                 part("neck", [0.0, 1.32, 0.68], id_rot, "bay_coat_twill", MeshSource::ParametricFrustum { bottom_size: [0.34, 0.44], top_size: [0.22, 0.28], height: 0.56, top_offset_xz: [0.0, 0.24] }, JointSpec::Fixed),
@@ -1096,13 +1146,13 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                     // Torso, badge, radio, upper/lower arms & hands
                     part("torso", [0.0, 0.975 * s, 0.0], id_rot, "uniform_shirt_twill", MeshSource::ParametricFrustum { bottom_size: [0.336 * s, 0.206 * s], top_size: [0.42 * s, 0.24 * s], height: 0.465 * s, top_offset_xz: [0.0, 0.0] }, JointSpec::Fixed),
                     part("badge", [-0.10 * s, 1.30 * s, 0.12 * s], id_rot, "brass_badge_gunmetal", MeshSource::ParametricBox { size: [0.05 * s, 0.06 * s, 0.02 * s] }, JointSpec::Fixed),
-                    part("arm_l", [-0.25 * s, 1.12 * s, 0.0], id_rot, "uniform_shirt_twill", MeshSource::ParametricBox { size: [0.10 * s, 0.30 * s, 0.11 * s] }, JointSpec::Fixed),
-                    part("arm_r", [0.25 * s, 1.12 * s, 0.0], id_rot, "uniform_shirt_twill", MeshSource::ParametricBox { size: [0.10 * s, 0.30 * s, 0.11 * s] }, JointSpec::Fixed),
-                    part("forearm_l", [-0.25 * s, 0.84 * s, 0.02 * s], id_rot, "skin_plain", MeshSource::ParametricBox { size: [0.08 * s, 0.28 * s, 0.09 * s] }, JointSpec::Fixed),
-                    part("forearm_r", [0.25 * s, 0.84 * s, 0.02 * s], id_rot, "skin_plain", MeshSource::ParametricBox { size: [0.08 * s, 0.28 * s, 0.09 * s] }, JointSpec::Fixed),
-                    // Neck, head & police cap / sheriff Stetson hat
-                    part("neck", [0.0, 1.44 * s, 0.0], id_rot, "skin_plain", MeshSource::ParametricBox { size: [0.11 * s, 0.08 * s, 0.11 * s] }, JointSpec::Fixed),
-                    part("head", [0.0, 1.50 * s, 0.01 * s], id_rot, "skin_plain", MeshSource::ParametricBox { size: [0.19 * s, 0.21 * s, 0.21 * s] }, JointSpec::Fixed),
+                    part("arm_l", [-0.25 * s, 1.10 * s, 0.0], id_rot, "uniform_shirt_twill", MeshSource::ParametricCapsule { radius: 0.056 * s, total_height: 0.33 * s, segments: 12 }, JointSpec::Fixed),
+                    part("arm_r", [0.25 * s, 1.10 * s, 0.0], id_rot, "uniform_shirt_twill", MeshSource::ParametricCapsule { radius: 0.056 * s, total_height: 0.33 * s, segments: 12 }, JointSpec::Fixed),
+                    part("forearm_l", [-0.25 * s, 0.82 * s, 0.02 * s], id_rot, "skin_plain", MeshSource::ParametricCapsule { radius: 0.044 * s, total_height: 0.31 * s, segments: 12 }, JointSpec::Fixed),
+                    part("forearm_r", [0.25 * s, 0.82 * s, 0.02 * s], id_rot, "skin_plain", MeshSource::ParametricCapsule { radius: 0.044 * s, total_height: 0.31 * s, segments: 12 }, JointSpec::Fixed),
+                    // Neck, rounded head (`ParametricCapsule`) & police cap / molded Stetson hat
+                    part("neck", [0.0, 1.43 * s, 0.0], id_rot, "skin_plain", MeshSource::ParametricCylinder { radius: 0.058 * s, height: 0.10 * s, segments: 12 }, JointSpec::Fixed),
+                    part("head", [0.0, 1.49 * s, 0.01 * s], id_rot, "skin_plain", MeshSource::ParametricCapsule { radius: 0.102 * s, total_height: 0.23 * s, segments: 16 }, JointSpec::Fixed),
                     part(
                         if is_sheriff { "stetson_brim" } else { "cap_visor" },
                         [0.0, 1.69 * s, if is_sheriff { 0.01 * s } else { 0.06 * s }],

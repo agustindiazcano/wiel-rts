@@ -5,6 +5,7 @@ mod anim;
 mod chr;
 mod doctor;
 mod docs;
+mod geom;
 mod glb;
 mod gui;
 mod ir;

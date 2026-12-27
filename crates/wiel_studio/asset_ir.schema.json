@@ -284,6 +284,43 @@
         }
       ]
     },
+    "LoftSection": {
+      "type": "object",
+      "properties": {
+        "bevel_bottom": {
+          "type": "number",
+          "format": "float",
+          "default": 0.18000000715255737
+        },
+        "bevel_top": {
+          "type": "number",
+          "format": "float",
+          "default": 0.18000000715255737
+        },
+        "height": {
+          "type": "number",
+          "format": "float"
+        },
+        "width": {
+          "type": "number",
+          "format": "float"
+        },
+        "y_bottom": {
+          "type": "number",
+          "format": "float"
+        },
+        "z": {
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "required": [
+        "z",
+        "width",
+        "height",
+        "y_bottom"
+      ]
+    },
     "MaterialSpec": {
       "description": "Layered PBR material specification supporting glTF 2.0 glass extensions.",
       "type": "object",
@@ -475,6 +512,87 @@
             "kind",
             "radius",
             "height",
+            "segments"
+          ]
+        },
+        {
+          "description": "Closed manifold surface of revolution around +Y from `(radius, y)` profile points.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "parametric_lathe"
+            },
+            "profile": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "format": "float"
+                },
+                "maxItems": 2,
+                "minItems": 2
+              }
+            },
+            "segments": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "profile",
+            "segments"
+          ]
+        },
+        {
+          "description": "Closed manifold multi-section beveled loft along Z (car bodies, aircraft fuselages, animal torsos).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "parametric_loft"
+            },
+            "sections": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/LoftSection"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "sections"
+          ]
+        },
+        {
+          "description": "Closed manifold rounded capsule along +Y grounded at `y = 0..total_height`.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "parametric_capsule"
+            },
+            "radius": {
+              "type": "number",
+              "format": "float"
+            },
+            "segments": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "total_height": {
+              "type": "number",
+              "format": "float"
+            }
+          },
+          "required": [
+            "kind",
+            "radius",
+            "total_height",
             "segments"
           ]
         },

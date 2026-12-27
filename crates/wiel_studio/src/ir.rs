@@ -97,6 +97,22 @@ pub enum JointSpec {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct LoftSection {
+    pub z: f32,
+    pub width: f32,
+    pub height: f32,
+    pub y_bottom: f32,
+    #[serde(default = "default_bevel")]
+    pub bevel_top: f32,
+    #[serde(default = "default_bevel")]
+    pub bevel_bottom: f32,
+}
+
+fn default_bevel() -> f32 {
+    0.18
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MeshSource {
     ParametricBox { size: [f32; 3] },
@@ -109,6 +125,12 @@ pub enum MeshSource {
         top_offset_xz: [f32; 2],
     },
     ParametricCylinder { radius: f32, height: f32, segments: u32 },
+    /// Closed manifold surface of revolution around +Y from `(radius, y)` profile points.
+    ParametricLathe { profile: Vec<[f32; 2]>, segments: u32 },
+    /// Closed manifold multi-section beveled loft along Z (car bodies, aircraft fuselages, animal torsos).
+    ParametricLoft { sections: Vec<LoftSection> },
+    /// Closed manifold rounded capsule along +Y grounded at `y = 0..total_height`.
+    ParametricCapsule { radius: f32, total_height: f32, segments: u32 },
     NeuralRaw { uri: String },
     Kitbash { asset_id: String },
 }
