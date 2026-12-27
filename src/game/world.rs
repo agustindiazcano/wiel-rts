@@ -26,6 +26,7 @@ mod antarctica;
 mod jungle;
 pub mod graphics_lab;
 pub mod anim_lab;
+pub mod model_lab;
 pub mod model_showcase;
 mod lab;
 mod made;
@@ -249,6 +250,7 @@ impl World {
             MapId::ProvingGround => proving::generate(),
             MapId::GraphicsLab => graphics_lab::generate(),
             MapId::AnimLab => anim_lab::generate(),
+            MapId::ModelLab => model_lab::generate(),
             MapId::ModelShowcase => model_showcase::generate(),
             // Bare: `World::made` has the ones with something in them.
             MapId::Custom => Self::finalize(Vec::new(), 52.0, map, [1.0; 4]),
@@ -1233,6 +1235,7 @@ impl World {
             MapId::Chimera => MeshId::TerrainChimera,
             MapId::ProvingGround => MeshId::TerrainProving,
             MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase => MeshId::TerrainLab,
+            MapId::ModelLab => MeshId::LabFloor,
             MapId::WaterLab => MeshId::TerrainWaterLab,
             MapId::Custom => MeshId::Sea,
         };

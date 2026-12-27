@@ -40,11 +40,12 @@ use crate::game::{CpuAssist, Game};
 pub const HELP: &str = "\
 commands (one per line, '#' comments):
   help                         this list
-  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|proving|siege|hollow|vault|lab|waterlab  switch map (some play a cinematic)
+  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|proving|siege|hollow|vault|lab|waterlab|modellab  switch map (some play a cinematic)
   lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | backend rust|c17 | info   labs
   lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
   town                         TOWN: list of buildings and how many insides are drawn
   stack [DOOR] | breach | entry       lines the squad up at a door (the closest one), sends it in, reports
+  modellab act 0-11|golem 0-6|at SECONDS|turn DEGREES|play|car parked|siren|drive   MODEL LAB: what each model does (at stops the time there)
   hollow [stage 0-4|doors|count S]   HOLLOW STATION: goes to a stage of the mission, opens every door, reports
   vault [stage 0-10|scene S|count S|hull N]   THE VAULT: goes to a stage of the mission, moves within a scene, reports
   cam shoulder                 view over the shoulder
@@ -488,11 +489,12 @@ impl DebugConsole {
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
                 Some("gfxlab" | "graphics" | "visual") => game.switch_map(MapId::GraphicsLab),
+                Some("modellab" | "blender") => game.switch_map(MapId::ModelLab),
                 Some("animlab" | "anim") => game.switch_map(MapId::AnimLab),
                 Some("showcase" | "models" | "gallery") => game.switch_map(MapId::ModelShowcase),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|hollow|vault|desert|terraformation|hiveworld|chimera|lab|waterlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|hollow|vault|desert|terraformation|hiveworld|chimera|lab|waterlab|modellab"),
             },
             "showcase" => match parts.get(1).copied() {
                 Some("bay") => match parts.get(2).copied() {
@@ -653,6 +655,11 @@ impl DebugConsole {
             "seek" if game.siege.on => game.seek_siege(num(1).unwrap_or(0.0)),
             "siege" => game.report_siege(),
             "hollow" => game.hollow_command(&parts[1..]),
+            "modellab" => {
+                if !game.model_lab.command(parts.get(1).copied().unwrap_or(""), parts.get(2).copied().unwrap_or("")) {
+                    println!("[console] usage: modellab act 0-11|golem 0-6|at SECONDS|turn DEGREES|play|car parked|siren|drive");
+                }
+            }
             "vault" => game.vault_command(&parts[1..]),
             "seek" => game.assault.seek(num(1).unwrap_or(0.0), &mut game.flak),
             "barrage" => {

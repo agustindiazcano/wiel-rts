@@ -46,7 +46,7 @@ pub(super) fn step(game: &Game, feet: Vec3) -> Sfx {
         MapId::BigCity | MapId::EmptyCity if bigcity::on_sand(p) => if terrain_height(p.x, p.y) < bigcity::WATER_Y { Sfx::StepWater } else { Sfx::StepSand },
         MapId::NeonCity | MapId::AlienHive | MapId::Refinery | MapId::WallStreet
         | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::PhysicsLab
-        | MapId::WaterLab | MapId::AnimLab | MapId::Carrier => Sfx::StepHard,
+        | MapId::WaterLab | MapId::AnimLab | MapId::ModelLab | MapId::Carrier => Sfx::StepHard,
         // Plates in the station, resin in the dig
         MapId::Hollow if p.y > -20.0 && !(p.x > 14.0 && p.x < 20.0 && p.y < -13.0) => Sfx::StepMetal,
         MapId::Vault => match crate::game::world::vault::room_at(p) {

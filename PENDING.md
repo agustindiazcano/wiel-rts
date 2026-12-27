@@ -90,6 +90,27 @@
 - [ ] **M2/M4 Extended Multi-View Neural Texturing**: add multi-view 360° neural texturing (`MV-Adapter` / `TRELLIS.2-4B` / `GeoSAM2` / `HoloPart`) on Colab L4/T4 for complex 360° characters/vehicles, plus optional `manifold-rust` / `xatlas` and MPFB2 CC0 human morph bases.
 - [ ] **M5 — `wiel-engine` PBR/Glass/Skin Upgrade & Standalone Repo Extraction**: full textured PBR + `KHR_materials_transmission` glass + glTF skinning/animation playback in `wiel-engine`, then extract `crates/wiel_studio/` to its own Git repository.
 
+## Memory & VRAM Optimization Plan (2026-12-27)
+- [ ] **Master Memory & VRAM Plan** ([docs/MEMORY_AND_VRAM_PLAN.md](docs/MEMORY_AND_VRAM_PLAN.md)): focus on GPU VRAM/bandwidth, CPU cache locality, and UMA guardrails in Rust + `wgpu` (not chasing arbitrary low-RAM numbers on 16–32 GB PCs).
+  - [ ] **Phase M1 (`wiel-engine` + `wiel-rts`)**: Native `BC7`/`BC5` GPU upload (`TEXTURE_COMPRESSION_BC`, 4× texture VRAM & UHD 620 DDR bandwidth cut) and immediate drop of CPU staging copies after upload.
+  - [ ] **Phase M2 (`wiel-engine`)**: Descriptor-keyed Transient `wgpu::Texture` Pool (`wgpu` equivalent of render-graph heap aliasing) + strict format discipline (`Rg11b10Ufloat`, `Depth16Unorm`, `Rg16Float`) and preset-downscale target cleanup.
+  - [ ] **Phase M3 (`wiel-rts`)**: Per-frame CPU scratch arenas (`bumpalo` or reusable cleared `Vec` pools) for culling, squad AI, nav, and HUD to eliminate heap fragmentation and p99 spikes.
+  - [ ] **Phase M4 (`wiel-engine` + `wiel-rts`)**: Live GPU/RAM byte telemetry in `MemoryBudget`, clean map-transition resource release + automated leak soak test, and `<= 8 GB` UMA eviction thresholds for cold `BIG CITY` caches.
+  - [ ] **Phase M5 (`wiel-engine` + `wiel-rts`)**: Two-pass Hi-Z GPU occlusion culling (`multi_draw_indexed_indirect`) and periodic `cargo-bloat` / `cargo-llvm-lines` audit on cold paths.
+
+## MODEL LAB: what is left (2026-12-27)
+- [x] Models by Blender scripts (AK-47, police car, human figure, golem, replica of the marine) and their map, with movements of our own.
+- [ ] Replica of the marine: narrower shoulders with the arms down, and a face with more detail.
+- [ ] If the author likes them: use the replica as an outfit, the AK-47 as a weapon of the shop, the car in the traffic, and the golem as the giant of section 17 of [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md). The car and the AK need a cheaper model first.
+
+## Realistic animation and models (2026-12-27)
+- [ ] **Motion clips** ([docs/ANIMATION_AND_MODELS_PLAN.md](docs/ANIMATION_AND_MODELS_PLAN.md), part A; [research](docs/ANIMATION_AND_MODELS_RESEARCH.md)): meter of foot sliding, feet planted with IK, free clips of Rocketbox and 100STYLE, reader of clips, and then clips taken from our own video.
+- [ ] **Models by an agent** (part B): Blender to model and bake, vgpu to look and measure, LODs by error in pixels, and a test of UV and normal map before touching the engine.
+- [ ] 🟡 **Decisions of the author**: GPU account and who is filmed; whether the game will be sold, which decides which tools may be used.
+
+## Try vgpu, by Vercel (2026-12-27)
+- [ ] **Research and try [vgpu](https://vgpu.sh)** ([docs/VGPU.md](docs/VGPU.md), with the prompt for the session): model a stone golem from nothing by code, look at it without a window, animate it and export it to `.glb`; then decide whether it is better than `tools/models`.
+
 ## Expanded Sandbox Physics, Perks, Weapon Customization & Fire Plan (2026-12-27)
 - [ ] **Master Gameplay & Physics Expansion Plan** ([docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md)):
   - [ ] **`PHYSICS LAB` by stations, about 400×400 m** (section 15): panels with `START`, `CLEAN` and `RESET` in each one, nothing starts by itself. Crashes, running over, explosions among living units, helicopters with soldiers or a container on ropes, shooting down with missiles, crash landing, glass tank that floods, crushing, types of ground, houses, doors and fences, craters, strength and fire.
