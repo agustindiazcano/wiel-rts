@@ -86,9 +86,26 @@ pub fn stride(speed: f32) -> f32 {
     (speed / RUN).max(0.0).powf(0.6).min(1.3)
 }
 
+/// The speed that opens the legs so much: the opposite of `stride`.
+pub fn speed_of(stride: f32) -> f32 {
+    RUN * stride.max(0.0).powf(1.0 / 0.6)
+}
+
 /// Radians of the gait per meter: the steps get longer with the speed.
 pub fn cadence(speed: f32) -> f32 {
     TAU / (0.8 + 0.5 * speed)
+}
+
+/// Radians of the gait per second at this speed.
+pub fn pace(speed: f32) -> f32 {
+    speed * cadence(speed)
+}
+
+/// How wide the legs open and radians per second of somebody who is `height` times as tall as a
+/// soldier: at the same speed the short ones take more steps. Slower than a shuffle they stand still.
+pub fn of_height(speed: f32, height: f32) -> (f32, f32) {
+    let own = speed / height;
+    if own < 0.2 { (0.0, 0.0) } else { (stride(own), pace(own)) }
 }
 
 #[cfg(test)]
@@ -133,5 +150,8 @@ mod tests {
             assert!(slow * cadence(slow) < fast * cadence(fast), "steps per second");
         }
         assert_eq!(stride(0.0), 0.0);
+        for speed in [0.4, WALK, RUN, SPRINT] {
+            assert!((speed_of(stride(speed)) - speed).abs() < 0.01);
+        }
     }
 }

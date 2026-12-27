@@ -1,0 +1,86 @@
+# Cost of the legs and of the clips, by turns in one process: 60 soldiers walking.
+# Run with --novsync and --maps with an empty folder. Compare `cpu_render_submit_ms`, never between runs.
+map animlab
+pair off
+god on
+hud off
+fixeddt 0.016
+allies 60
+select all
+wait 1
+clips off
+legs sliding
+order -30 30
+frames 30
+bench 3
+clips off
+legs planted
+order 30 30
+frames 30
+bench 3
+clips on
+legs planted
+order -30 30
+frames 30
+bench 3
+clips off
+legs sliding
+order 30 30
+frames 30
+bench 3
+clips off
+legs planted
+order -30 30
+frames 30
+bench 3
+clips on
+legs planted
+order 30 30
+frames 30
+bench 3
+clips off
+legs sliding
+order -30 30
+frames 30
+bench 3
+clips off
+legs planted
+order 30 30
+frames 30
+bench 3
+clips on
+legs planted
+order -30 30
+frames 30
+bench 3
+clips off
+legs sliding
+order 30 30
+frames 30
+bench 3
+clips off
+legs planted
+order -30 30
+frames 30
+bench 3
+clips on
+legs planted
+order 30 30
+frames 30
+bench 3
+clips off
+legs sliding
+order -30 30
+frames 30
+bench 3
+clips off
+legs planted
+order 30 30
+frames 30
+bench 3
+clips on
+legs planted
+order -30 30
+frames 30
+bench 3
+quit

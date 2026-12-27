@@ -10,6 +10,7 @@ use wiel_engine::types::InstanceRaw;
 use crate::game::ids::MeshId;
 use crate::game::cinematic::{draw_dropship, CinematicEvent};
 use crate::game::effects::Effects;
+use crate::game::gait;
 use crate::game::soldier::{self, Outfit, SoldierPose};
 use crate::game::weapons::WeaponKind;
 use crate::game::world::refinery::{COLONY_AT, COLONY_PAD, HANGAR_AT, PAD, RAMP};
@@ -349,8 +350,8 @@ impl Arrival {
             &SoldierPose {
                 ground: HANGAR_AT + Vec3::new(p.x, y, p.y),
                 yaw: facing * smooth((self.t - leave + 0.5) / 0.5),
-                stride: if moving { 0.85 } else { 0.0 },
-                phase: walked * 2.0 + i as f32,
+                stride: if moving { gait::stride(JOG) } else { 0.0 },
+                phase: walked * gait::cadence(JOG) + i as f32,
                 move_angle: 0.0,
                 lean: if moving { 0.08 } else { 0.0 },
                 recoil: 0.0,

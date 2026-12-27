@@ -99,6 +99,8 @@ src/game/
 ├── vehicles.rs          # Black Hawk, Little Bird, V-22 and boat: handling, autopilot and squad on board (OPEN SEA)
 │                        #   vehicles/wheels.rs: cars, trucks and motorcycles, and how a parked one is taken; vehicles/streets.rs: route along the streets of BIG CITY
 ├── graphics.rs          # Graphics presets, the page of the menu with every setting and `graphics.txt`
+├── legs.rs / clip.rs    # Legs from the place of each sole (same table as tools/motion/legs.py); captured clips, their mix with the formulas and the memory of who moves (`Moves`)
+├── tape.rs              # Records the bones that are drawn, for the meter of tools/motion
 ├── gait.rs              # Walk, run and sprint of everybody on foot, and the breath that a sprint takes
 ├── leap.rs / lean.rs    # Jumps and climbs of the units; sticking to a wall and leaning out of it
 ├── entry.rs             # The squad lines up at a door, breaches and clears the room by sectors
@@ -154,6 +156,7 @@ src/game/
 └── effects.rs           # Emissive tracers, bouncing particles and 2D tactical HUD
 assets/models/           # Generated .glb files (embedded with include_bytes!), stl/, REFERENCES.md
 assets/characters/       # Converted characters
+assets/motion/           # Converted motion capture (.clip) and its licenses
 csrc/                    # C17 kernels, feature `c-kernels`, on by default (build.rs, src/game/kernels.rs is their door)
 │                        #   wiel_kernels.h: everything that crosses; simd.h: eight floats on AVX2, SSE2 or plain C; phys/: solver and water of the labs
 sandbox/                 # Tour and measurement scripts
@@ -196,6 +199,8 @@ The executable accepts commands between frames. Run it from the root of the repo
 - A model of BIG CITY marks its glass with the part `panes::PANE` (`downtown::panes`), and `panes::furnish` turns it into rooms (`Vertex::room_part` in the engine). If a facade changes its floors or windows, update its `Style` in `models/rooms.rs`.
 - TOWN (`map town`): `town` lists the buildings and reports how many insides are drawn, `garrison BUILDING FLOOR [windows]` sends the selected soldiers (the roof is one floor more), `storey N|all` cuts the floors in the command view and `tp X Z Y` puts the player on a floor. `sandbox/town_tour.txt` captures it.
 - On TOWN the height of the feet is `Player::height`, `Ally::lift` and `ZombieManager::lift` (0 on the other maps). To move somebody use `World::settle` and `World::tread`; for paths, `Nav::steer_to`. Buildings are described by pieces in `models/town.rs::plan`: the mesh, the colliders, the bullets and the paths come from there.
+- Motion: `tools/motion/check.py FILE..` says whether a `.clip` or a recording moves well; **nobody loosens its limits**. `motion record FILE SECONDS [X Z]` records the player, whom `cam person N` looks at or the closest one to a point; `sandbox/motion_record.txt` records every pace. `clips on|off` and `legs planted|sliding` compare; `pair NAME|off` puts a formula and a clip side by side in ANIMATION LAB (`sandbox/clips_tour.txt`). `tools/motion/convert.py` makes the clips: the originals never go in the repository.
+- Whoever walks takes its phase from `gait::pace` (or `of_height`) and its stride from `gait::stride`: with any other cadence the feet slide.
 - BIG CITY traffic and pedestrians: `traffic N|off`, `crowd N|off`, `cam person N` and `cam car bus|school|truck|police|ambulance|fire`. `sandbox/fleet_tour.txt`, `sandbox/traffic_tour.txt` and `sandbox/people_tour.txt` capture them; `sandbox/climb_tour.txt` captures climbing.
 - HOSPITAL SIEGE (`map siege`): `siege` reports the gunmen left, `seek S` jumps within the cinematic. `stack [DOOR]`, `breach` and `entry` drive an entry on any map with doors. `sandbox/siege_tour.txt` and `entry_tour.txt` capture them; `lean_tour.txt` captures leaning (`tilt AMOUNT|off`).
 - HOLLOW STATION (`map hollow`): `hollow stage 0-4|doors|count S|info` goes to a stage of the mission, opens every door, sets the countdown and reports. The walls, the ceilings, the colliders and the doors come from `ROOMS` and `WAYS` in `world/hollow.rs`; its test says whether everything can be reached. `sandbox/hollow_tour.txt` captures it and `sandbox/bench_hollow.txt` measures it.
