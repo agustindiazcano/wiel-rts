@@ -681,6 +681,7 @@ pub enum MeshId {
     Bananas,
     FieldRation,
     BandageRoll,
+    BroadleafPlant,
     /// Stains, pieces of bodies and what the squad plants: the catalog ends right before them.
     Puddle,
     PuddleGlow,

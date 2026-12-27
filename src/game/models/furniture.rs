@@ -743,6 +743,40 @@ pub fn potted_plant() -> MeshData {
     b.finish_grounded()
 }
 
+/// Photographed CC0 broadleaf plant from `assets/models/variants/potted-plant-broadleaf.glb`.
+/// Centered on XZ and grounded at y = 0; two-sided leaf vertices are tagged `MAT_FOLIAGE` so
+/// PHOTOREAL shades both sides with cuticle and transmission while pot and soil stay `MAT_PLAIN`.
+pub fn broadleaf_plant() -> MeshData {
+    const BYTES: &[u8] = include_bytes!("../../../assets/models/variants/potted-plant-broadleaf.glb");
+    let mut slot = [None];
+    wiel_engine::mesh::gltf::load_glb(BYTES, |name| (name == "potted_plant_broadleaf").then_some(0), &mut slot)
+        .expect("embedded potted-plant-broadleaf.glb is invalid");
+    let mut mesh = slot[0].take().expect("potted_plant_broadleaf node missing");
+    let (lo, hi) = mesh
+        .vertices
+        .iter()
+        .fold((Vec3::MAX, Vec3::MIN), |(lo, hi), v| (lo.min(v.position.into()), hi.max(v.position.into())));
+    let shift = v3((lo.x + hi.x) * 0.5, lo.y, (lo.z + hi.z) * 0.5);
+    for v in &mut mesh.vertices {
+        v.position[0] -= shift.x;
+        v.position[1] -= shift.y;
+        v.position[2] -= shift.z;
+    }
+    // Two-sided leaves were baked as consecutive reversed triangle pairs `[a, b, c], [a, c, b]`.
+    let mut tris = mesh.indices.chunks_exact(3);
+    while let Some(t0) = tris.next() {
+        if let Some(t1) = tris.clone().next() {
+            if t0[0] == t1[0] && t0[1] == t1[2] && t0[2] == t1[1] {
+                for &idx in t0 {
+                    mesh.vertices[idx as usize].color[3] = MAT_FOLIAGE;
+                }
+                tris.next();
+            }
+        }
+    }
+    mesh
+}
+
 /// Whoever sits at it is on the +Z side.
 pub fn office_desk() -> MeshData {
     let mut b = MeshBuilder::new(MAT_PLAIN);
@@ -1552,6 +1586,40 @@ mod furniture_art_tests {
             assert_eq!(v.color, w.color);
             let p = Vec3::from(v.position);
             assert!(p.is_finite() && p.x.abs() <= 0.40 && p.z.abs() <= 0.58 && p.y >= 0.0 && p.y <= 0.27);
+        }
+    }
+
+    #[test]
+    fn broadleaf_plant_stays_within_catalogue_contract() {
+        let a = broadleaf_plant();
+        let b = broadleaf_plant();
+        assert_eq!(a.indices.len() / 3, 3084);
+        assert!(a.indices.len() / 3 <= 3200);
+        assert_eq!(a.indices, b.indices);
+        assert_eq!(a.vertices.len(), b.vertices.len());
+        let (mut lo, mut hi) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
+        let (mut foliage, mut plain) = (0usize, 0usize);
+        for (v, w) in a.vertices.iter().zip(&b.vertices) {
+            assert_eq!(v.position, w.position);
+            assert_eq!(v.normal, w.normal);
+            assert_eq!(v.color, w.color);
+            let p = Vec3::from_array(v.position);
+            assert!(p.is_finite());
+            match v.color[3] {
+                MAT_FOLIAGE => foliage += 1,
+                MAT_PLAIN => plain += 1,
+                other => panic!("unexpected broadleaf material {other}"),
+            }
+            lo = lo.min(p);
+            hi = hi.max(p);
+        }
+        assert!(foliage > 1000 && plain > 200);
+        assert!(lo.y.abs() < 1e-6);
+        assert!(((lo.x + hi.x) * 0.5).abs() < 1e-4 && ((lo.z + hi.z) * 0.5).abs() < 1e-4);
+        assert!((hi - lo).abs_diff_eq(v3(0.645, 1.10, 0.571), 0.01));
+        for t in a.indices.chunks_exact(3) {
+            let [p, q, r] = std::array::from_fn(|i| Vec3::from_array(a.vertices[t[i] as usize].position));
+            assert!((q - p).cross(r - p).length_squared() > 1e-16);
         }
     }
 }

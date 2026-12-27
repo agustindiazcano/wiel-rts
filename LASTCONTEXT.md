@@ -2,6 +2,12 @@
 
 > **Last updated**: 2026-12-27
 
+## Broadleaf potted plant integrated (2026-12-27, PR #55 `art/neutral-broadleaf-scan-variant`)
+- Registered Lucas's CC0 broadleaf plant (`assets/models/variants/potted-plant-broadleaf.glb`, 3,084 triangles) as a second catalog plant, `MeshId::BroadleafPlant` (`"broadleaf_plant"`, `LIVING ROOM` page, budget 3,200), keeping `MeshId::PottedPlant` intact as the stock 932-triangle plant.
+- `furniture::broadleaf_plant()` loads the embedded GLB unchanged (preserving its SHA-256 asset contract), recenters XZ to `0.0` grounded at `y = 0`, and restores `MAT_FOLIAGE` on the two-sided leaf triangle pairs while keeping the pot and soil `MAT_PLAIN` so PHOTOREAL shades leaf undersides/cuticle/transmission properly and `winding_matches_normals` passes at `0.0000`.
+- Uses `MeshKind::Static` for automatic distant LODs (`[3084, 1380, 619, 263, 118]` triangles) and is mixed alongside `MeshId::PottedPlant` across `BIG CITY` homes, offices, shops, police/hospital/mall interiors, and `TOWN`.
+- Local validation: `tools/botanical-variant/test_asset.py` (2/2), `cargo check --all-targets`, and 5 targeted catalog/LOD/winding tests passed. Not played by hand or GPU-benchmarked yet.
+
 ## Expanded Sandbox Physics, Perks, Weapon Customization & Fire Plan (2026-12-27)
 - Documented full expansion roadmap in [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md) (cross-linked with [docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md) and tracked in [PENDING.md](PENDING.md)): enlarged 5-zone `PHYSICS LAB` (140×140 m), C17 XPBD ragdolls (12–24 active × 11 particles + bake-and-sleep), modular building destruction with C17 BFS structural collapse & BVH4 `active_mask`, Half-Life-style grabbing/charged throwing/stack-climbing, per-unit kill/XP/level tracking with Gold+XP-gated shop perks, modular weapon & attachment customization (optics, suppressor/muzzle, laser, weapon flashlight, stock, foregrip/bipod, magazines), and wind-driven fire propagation consuming wood, fuel, and trees. Docs only; no runtime code changed.
 
@@ -623,6 +629,3 @@
 
 ## Immediate Next Step
 - The author watches the FORTRESS ISLAND cinematic with sound and tries the battle; also the big maps and LV-2. Adjust whatever they say (see `PENDING.md`).
-
-## Optional broadleaf plant witness (art branch)
-CC0 scanned geometry and baked diffuse vertex colors are available as an unregistered GLB in assets/models/variants. Two reconstructions byte-identical; native isolated importer proof at v0.1.9. 3,084 triangles; stock 932 triangles remains default. See assets/models/variants/README.md.

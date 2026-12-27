@@ -398,7 +398,7 @@ fn house(wide: bool) -> Plan {
     p.deco(0, (x - 2.6, 0.02, 2.6), (3.0, 0.015, 2.4), MAT_CLOTH, srgb(0.52, 0.20, 0.18));
     p.stack(0, MeshId::Sofa, (x - 1.9, 0.0, 0.5), 0, [0.42, 0.55, 0.66]);
     p.stand(0, MeshId::Television, (x - 3.9, 5.1), 2);
-    p.stand(0, MeshId::PottedPlant, (x - 0.6, 0.45), 0);
+    p.stand(0, MeshId::BroadleafPlant, (x - 0.6, 0.45), 0);
     // Kitchen
     p.stand(0, MeshId::KitchenCounter, (x - 0.50, -3.9), 3);
     p.stand(0, MeshId::Stove, (x - 0.50, -2.99), 3);
@@ -530,7 +530,7 @@ fn police() -> Plan {
     }
     p.stand(1, MeshId::FilingCabinet, (-1.2, -6.95), 0);
     p.stand(1, MeshId::FilingCabinet, (-0.7, -6.95), 0);
-    p.stand(1, MeshId::PottedPlant, (0.8, 6.8), 0);
+    p.stand(1, MeshId::BroadleafPlant, (0.8, 6.8), 0);
     p.deco(1, (5.5, 1.0, 0.62), (2.6, 1.2, 0.04), MAT_PLAIN, [0.80, 0.81, 0.80]);
     p.desk(1, (-3.5, -3.0));
     p.desk(1, (-3.5, 2.0));
@@ -647,7 +647,7 @@ fn mercy() -> Plan {
     for i in 0..4 {
         p.chair(0, (2.9, 3.2 + i as f32 * 0.7), 3);
     }
-    p.stand(0, MeshId::PottedPlant, (-6.9, 9.8), 0);
+    p.stand(0, MeshId::BroadleafPlant, (-6.9, 9.8), 0);
     p.stand(0, MeshId::PottedPlant, (2.9, 9.8), 0);
     // First aid, an office, the ward and a small operating room
     for x in [4.9f32, 8.8] {
