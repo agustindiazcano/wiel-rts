@@ -247,6 +247,7 @@ We work **strictly with local atomic commits**:
 2. **Mandatory validation before committing**:
    - Run `cargo check --all-targets` before each commit, and only the few tests of what changed.
    - **Long or heavy test suites always run in the GitHub cloud, never locally**: push the branch and open a pull request, and GitHub Actions (`.github/workflows/ci.yml`) runs them. Follow them with `gh pr checks N --watch`. Merge only when they pass. What needs a real GPU (captures and benchmarks of `sandbox/`) is not a test suite and stays local.
+   - **Unstable tests are removed**: a test that sometimes passes and sometimes fails on the same code is deleted, not retried, ignored or given a wider limit. Prove it first by repeating it on `main` (30 runs or more): a test that always fails is a bug to fix, not an unstable test. Say in the commit how often it failed, and note in `PENDING.md` what is left without a test.
    - Committed code must always compile without errors.
 3. **Message convention (Conventional Commits)**, in English:
    - `feat(scope): ...` — new functionality
