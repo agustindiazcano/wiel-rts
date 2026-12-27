@@ -65,6 +65,7 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
         MapId::GraphicsLab => "graphics_lab.txt",
         MapId::AnimLab => "anim_lab.txt",
         MapId::ModelLab => "model_lab.txt",
+        MapId::ModelShowcase => "model_showcase.txt",
         MapId::Custom => "custom.txt",
     })
 }
