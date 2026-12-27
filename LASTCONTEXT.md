@@ -2,6 +2,12 @@
 
 > **Last updated**: 2026-12-26
 
+## Plaster and oak in the HD pack (2026-12-27, branch `feat/hd-plaster-oak`)
+- From Lucas's #57 and #54: `MAT_PLAIN` is a quarter of a meter of white plaster, without the vertical stripes on the walls, and `MAT_WOOD` is oak boards, without the seams across floors and doors. Both are recipes in `tools/textures/scans.py`; the other 16 layers kept their bytes. The parquet was left out: it looks wrong on doors.
+- The oak is rougher than in #54 (0.55 at least instead of 0.32), because crates and fences use the same layer and looked varnished.
+- `pack_textures.py --layers N ...` packs only those layers. The scans go in `tools/textures/raw/`, which git ignores: `fetch_cc0.py` downloads them and the recipes check their hash.
+- Seen in headless captures: a house of BIG CITY, a crate of EARTH OUTPOST, the snow of ANTARCTICA and a street of TOWN. Not played by hand; frame times were not measured (same size and number of textures).
+
 ## Furniture refinements & `wiel-engine v0.1.11` (2026-12-26, branch `feat/lucas-furniture-refinements`)
 - Published `wiel-engine v0.1.11` (PR #49): adds `MAT_GLAZED_CERAMIC` (ID 23, from #38 with `FX` `specular_aa_roughness` fix in `fs_photoreal.wgsl`), `mesh::compact` and `mesh::normals` (from #21), `MeshBuilder::indexed`, and CI `target-cpu=x86-64-v3`. Pinned `tag = "v0.1.11"` in `Cargo.toml`.
 - Integrated Lucas's five runtime furniture upgrades in `src/game/models/furniture.rs` (from #53 sofa, #56 bookcase, #58 washbasin, #61 fitted bedding, and #63 fruit pile) with fixes: `bookcase` spine foil offset increased from `0.0002` to `0.0010` m against z-fighting, `washbasin` upgraded to `MAT_GLAZED_CERAMIC`, `fruit_pile` refactored onto `MeshBuilder::indexed` + `finish_grounded()` (removing the duplicated engine AO baker), clean formatting, and scoped unit tests (`furniture_art_tests`).
