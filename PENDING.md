@@ -1,6 +1,44 @@
 # PENDING.md — Pending Tasks (Wiel RTS)
 
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
+> **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
+
+## Master Prioritized Backlog (2026-12-26)
+
+### 1. SOTA Graphics & Active Pipeline (`feat/nextgen-graphics` → Phases 3–4)
+- [ ] **Live validation of `HOLLOW STATION` lighting & aesthetics**: confirm flashlight reach, ceiling lamps, and original palette/texture fidelity across `LOW`..`ULTRA` vs `PHOTOREAL (CLASSIC)` / `ULTRA (CLASSIC)`.
+- [x] **Publish `wiel-engine` `v0.1.10` (PR #48)** and pin `tag = "v0.1.10"` in `Cargo.toml` (clean `Cargo.lock` pointing to GitHub).
+- [ ] **Phase 3 — SOTA Graphics** ([docs/GRAPHICS_ROADMAP.md](docs/GRAPHICS_ROADMAP.md)):
+  - [ ] Per-object velocity vectors (`Rg16Float` / `prev_model`) to eliminate TAA and motion-blur ghosting on moving units and vehicles.
+  - [ ] Two-pass Hi-Z GPU occlusion culling (`multi_draw_indexed_indirect`) for `BIG CITY` and `TOWN`.
+  - [ ] Scalable local lighting: Stochastic Tile-Based Lighting (**SRS**) + **LTC Area Lights** (neon signs, windows, fluorescent tubes) + volumetric spotlights in froxel fog.
+  - [ ] World-space GI: spatial-hash radiance cache + lightweight compute **SDF GI (GI-1.0 / Brixelizer-style, no RT cores)** + local cubemaps + Rough SSR.
+  - [ ] SOTA water: **JONSWAP/TMA FFT ocean** (deep swells + coastal shoaling for `OMAHA BEACH`), Jacobian/depth-buffer shoreline foam, and projected chromatic caustics.
+  - [ ] Materials, foliage & optimization: POM self-shadowing, translucent smoke shadows, grass collision + wind in `vs_shadow`, RAM-cached **Octahedral Impostors** (trees / `BLACKSTORM` clouds), combat **decal pool** (impacts/craters), `WTX2` **BC7/BC5 1K–2K** textures, and depth-colliding GPU particles.
+- [ ] **Phase 4 — `OVERDRIVE` ("PC Destroyer")**:
+  - [ ] `8192` shadow maps + 3–4 cascade CSM + 64-tap PCSS + ReSTIR-sampled shadow maps for local lights.
+  - [ ] Planar water reflections + interactive wakes, **FFT Convolution Bloom** (aperture diffraction), cinematic **Bokeh DOF**, full-resolution GI (SDF GI / Radiance Cascades), and Windows TDR-safe dispatch splitting.
+- [ ] **Dedicated GPU & `--release` benchmarks**: run all presets and `sandbox/bench_graphics.txt` on a dedicated GPU (only Intel UHD 620 measured so far).
+
+### 2. High-Priority Manual Playtesting, Missions, UI & Audio
+- [ ] **`HOLLOW STATION`**: play full mission by hand (stage difficulty, 110 s escape, squad through doors, `J` radial orders, stalking/ceiling aliens), benchmark `sandbox/bench_hollow.txt` in `--release`, and decide whether large close creatures should fade in over-the-shoulder view.
+- [ ] **`THE VAULT`**: play full mission by hand (exosuit weight/speed, cannon, queen, bridge steam, 80 s escape) and add dedicated suit/gate/voice audio.
+- [ ] **New interface**: test every menu, shop, inventory, and editor with a real mouse; unify custom HUD drawing in exosuit and `HOLLOW STATION`/`THE VAULT` titles; finalize **game name and logo**.
+- [ ] **Large maps & modes balance + idle `--release` benchmarks**: manual playtest and idle benchmarks for `PROVING GROUND`, `PROVING STATION`, `HOSPITAL SIEGE`, `OMAHA BEACH`, `CHIMERA OUTBREAK`, `HIVE WORLD`, and `BIG CITY` (2×2 km, civic buildings, homes, shops, nightlife).
+- [ ] **Voices & dialogue ([docs/VOICES.md](docs/VOICES.md))**: generate varied female and new male voices, expanded dialogue/barks (civilians, scientists, police/S.W.A.T., military, sci-fi crew), sci-fi station PA / AI alarms, and audio for new radio calls (`Pinned`, `NeedAmmo`, `HereAmmo`, `Resupplied`, `Abducted`, `Cocooned`).
+
+### 3. Missing Models, Engine Features, Stability & Cleanup
+- [ ] **Missing models ([docs/ASSETS.md](docs/ASSETS.md))**: Phase 3 (temperate nature with engine plant LODs), weapon attachments (red dot, scope, suppressor, foregrip, bipod), and dedicated female tactical avatars (`MarineF`/`OfficerF`/`MedicF`).
+- [ ] **Engine & gameplay features**:
+  - [ ] Picture-in-picture bodycam screens in HUD (requires secondary render-to-texture view in `wiel-engine`).
+  - [ ] Single-mesh vertex updates in `wiel-engine` for smooth map-editor terrain sculpting.
+  - [ ] Enemies entering/climbing floors in `BIG CITY` buildings and enclosed-space senses extended to `TOWN`, `BIG CITY`, and hives.
+  - [ ] Author's remaining `WATER LAB` formulas (small-wave parallax, neon orbs, flat mirror, ice) and shader optimization.
+  - [ ] Phase 3.3: parallelize SoA zombie loop for >2,000 entities.
+- [ ] **Flaky tests, minor bugs & warnings**:
+  - [ ] Stabilize `hostiles_reach_the_player_anywhere_in_the_big_city`, `who_follows_the_player_does_not_stay_behind_to_aim`, `a_soldier_pushes_away_whoever_comes_close`, `an_ordered_car_makes_its_way_through_the_traffic`, and `the_player_drags_and_carries_a_wounded_and_never_throws_them`.
+  - [ ] Fix occasional low-speed bumps in `BIG CITY` traffic and investigate isolated >100 ms GPU-wait frame spikes.
+  - [ ] Clean up compiler warnings (`dead_code` and unused imports).
 
 ## THE VAULT (2026-12-26)
 - [ ] Play the whole mission by hand: weight and speed of the exosuit, ammunition of the cannon, how long the growths and the queen last, the steam of the bridge and the 80 s of the escape.
@@ -30,10 +68,21 @@
 - [ ] The dash of the exosuit and the titles of HOLLOW STATION and THE VAULT still have their own drawing.
 
 ## Graphics
-- [ ] **Next-gen SOTA graphics overhaul — Phases 3–4** ([docs/GRAPHICS_ROADMAP.md](docs/GRAPHICS_ROADMAP.md)): Phases 0, 1, and 2 are implemented on `../engine-test` (`feat/nextgen-graphics`) and `wiel-rts`; remaining: Phase 3 (SRS stochastic lighting + LTC area lights, GI-1.0/Brixelizer SDF world GI, JONSWAP/TMA FFT ocean, rough SSR + local cubemaps, POM self-shadow, octahedral impostors, decals, BC7 1K–2K, per-object velocity vectors & Hi-Z GPU culling), Phase 4 (`OVERDRIVE` 8K/CSM/ReSTIR, planar water, FFT bloom, Bokeh DOF).
-- [ ] Publish `wiel-engine` `feat/nextgen-graphics` as `v0.1.9` and update `tag` in `Cargo.toml` (currently tested via local `--config patch` to `../engine-test`).
+- [ ] **Next-gen SOTA graphics overhaul — Phases 3–4** ([docs/GRAPHICS_ROADMAP.md](docs/GRAPHICS_ROADMAP.md)): Phases 0, 1, and 2 are merged (`wiel-engine v0.1.10`, PR #48); remaining: Phase 3 (SRS stochastic lighting + LTC area lights, GI-1.0/Brixelizer SDF world GI, JONSWAP/TMA FFT ocean, rough SSR + local cubemaps, POM self-shadow, octahedral impostors, decals, BC7 1K–2K, per-object velocity vectors & Hi-Z GPU culling), Phase 4 (`OVERDRIVE` 8K/CSM/ReSTIR, planar water, FFT bloom, Bokeh DOF).
+- [x] Publish `wiel-engine` `feat/nextgen-graphics` as `v0.1.10` (PR #48) and update `tag` in `Cargo.toml`.
 - [ ] Try the presets by hand and on a dedicated GPU. Only an Intel UHD 620 was measured.
 - [ ] Velocity of each object, for TAA and motion blur.
+
+## C17 / C++ / ISPC Native Kernels Plan (2026-12-26)
+- [ ] **Master Priority Plan** ([docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md)): opt-in `c-kernels` feature using coarse-grained `#[repr(C)]` SoA batch FFI with live Rust vs C17 A/B toggles; keep tactical AI (`squad.rs`, `wits.rs`, `stalker.rs`, `entry.rs`), maps, editor, and UI **100% in Rust**.
+- [ ] **Engine Graphics Priorities (`wiel-engine`)**:
+  - [ ] **P1 — Texture Compression & Native GPU Upload (`src/textures.rs`)**: integrate C++/ISPC (`ispc_texcomp` / `bc7enc_rdo` / `basis_universal`) for Phase 3 1K–2K BC7/BC5 bakes and upload BC3/BC7 natively to GPU (stop CPU decode-to-RGBA8 wasting 4× bandwidth on Intel UHD 620).
+  - [ ] **P2 — Masked Software Occlusion Culling (`src/occlusion.rs`)**: replace 96×54 scalar `CPU Assist` with C++ AVX2 (`Intel MaskedOcclusionCulling`) or ISPC 8×4 tile rasterizer for iGPUs (alongside Two-Pass Hi-Z in WGSL for modern GPUs).
+  - [ ] **P5 — Geometry / Cluster LOD (`src/mesh/optimize.rs`)**: extend existing C++ `meshoptimizer` FFI with `clusterlod.h` Continuous Cluster LOD + quantized vertices.
+- [ ] **Game Kernels (`wiel-rts`)**:
+  - [ ] **Phase 0**: Record `--release` baselines (`lab_cost`, new `water_lab_cost`, new `crowd_cost`) and wire `build.rs` (`cc`) + `csrc/wiel_kernels.h`.
+  - [ ] **P4 / Phases 1–2 — C17 Physics & Water in `PHYSICS LAB` & `WATER LAB`**: build full C17 + Wide SIMD SoA solver (gravity/wells/drag/blasts, 3D CSR broadphase, graph-colored AVX2/SSE2 contacts & crate bones with TGS Soft / AVBD for `< 1.0 cm` pyramid stability, BVH4 static boxes + bilinear heightfield, SIMD JONSWAP/Golden/Sapito water & buoyancy, BVH4 raycasts). Validate against all 12 `solver.rs` tests; **if it flies (`< 3 ms/step` at 2,400 bodies, 60+ FPS in `WATER LAB`), graduate it into main gameplay maps** (debris, crates, grenades, buoyancy, ballistics).
+  - [ ] **P3 & P6 / Phase 3 — Batched BVH4 LOS/Ballistics & Spatial Crowd AI**: C17/ISPC static BVH4 batched LOS/ballistics (`senses.rs`, `ballistics.rs`, `cover.rs`), fused 2D CSR SIMD crowd separation + pack-count + heavy-shield sweep (`zombie.rs`, Phase 3.3 >2,000 hostiles, benchmarked vs Rust `pulp`/`wide`), bit-packed BFS/HPA\* flow-field kernel (`nav.rs`), and AI LOD (>45 m).
 
 ## Combat playtesting
 - [ ] Check the feel of rifle tracking, movement, corner peeks and alternating fire on EARTH OUTPOST and crowded maps with a keyboard and mouse.

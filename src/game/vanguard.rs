@@ -11,7 +11,7 @@ use wiel_engine::types::InstanceRaw;
 
 use crate::game::anim::{head_look_at, SpringChain, SpringNode};
 use crate::game::ids::MeshId;
-use crate::game::models::vanguard::{BOOT, FOREARM, HIP_HEIGHT, SHIN, THIGH, UPPER_ARM};
+use crate::game::models::vanguard::{FOREARM, HIP_HEIGHT, THIGH, UPPER_ARM};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum VanguardAnim {

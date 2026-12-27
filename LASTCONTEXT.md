@@ -2,6 +2,10 @@
 
 > **Last updated**: 2026-12-26
 
+## C17 / C++ / ISPC Native Kernels Plan (2026-12-26)
+- Audited `src/game/lab/solver.rs`, `src/game/lab/water.rs`, `src/game/zombie.rs`, `src/game/nav.rs`, and `../engine-test` graphics/spatial architecture, and authored the master prioritized C17/C++/ISPC plan in [docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md) (tracked in [PENDING.md](PENDING.md)).
+- Includes Priorities 1–7 across `wiel-engine` (P1 native BC3/BC7 GPU upload + `ispc_texcomp`/`bc7enc_rdo`/`basis_universal`, P2 Intel `MaskedOcclusionCulling`/ISPC for `CPU Assist`, P5 `meshoptimizer` + `clusterlod.h`) and `wiel-rts` (P3 batched BVH4 LOS/ballistics in C17/ISPC, P4 full C17 + Wide SIMD Physics & Water solver tested live in `PHYSICS LAB` & `WATER LAB` with graduation to main gameplay if it flies, P6 fused 2D CSR SIMD crowd separation + bit-packed BFS flow fields + AI LOD, P7 tactical AI/UI/maps strictly 100% Rust). No code modified yet.
+
 ## Next-gen SOTA graphics & adaptive RAM — Phases 0, 1 & 2 implemented (2026-12-26)
 - Roadmap & SOTA research documented in [docs/GRAPHICS_ROADMAP.md](docs/GRAPHICS_ROADMAP.md) and linked from [docs/GRAPHICS.md](docs/GRAPHICS.md).
 - **Engine (`../engine-test`, branch `feat/nextgen-graphics`, synced with `v0.1.9`)**:
@@ -10,7 +14,7 @@
 - **Game (`wiel-rts`, `feat/nextgen-graphics` merged with `main`)**:
   - Updated `src/game/graphics.rs` (8 presets: `TOASTER`, `PHOTOREAL (CLASSIC)`, `ULTRA (CLASSIC)`, `LOW`, `MEDIUM`, `HIGH`, `ULTRA`, `OVERDRIVE`; 44 settings; 100% native scale in `LOW`..`ULTRA` with manual `RENDER SCALE`; 10-second revert confirmation for `OVERDRIVE`/supersampling; live per-pass GPU breakdown + RAM cache HUD), wired `MemoryBudget` residency (`world/bigcity.rs`, `world/open.rs`, `loot.rs`, `mod.rs`), and wired Phase 2 scene feeds (`push_capsule_shadow`, `push_heat_source`).
   - Added two peaceful showcase maps: **`GRAPHICS LAB`** (`MapId::GraphicsLab`, `world/graphics_lab.rs`, CLI `gfxlab`) and **`ANIMATION LAB`** (`MapId::AnimLab`, `anim_lab.rs`, `world/anim_lab.rs`, CLI `animlab`) featuring **`VANGUARD`** (`models/vanguard.rs`, `vanguard.rs`), a brand-new 9-mesh code-sculpted cyber-tactical blade operator with 7 full-body procedural animations and curved spring-physics drapery cape + twin scarves (`anim.rs`).
-  - Note: Do NOT commit `Cargo.lock` with local path; tag `wiel-engine` `v0.1.10` and update `Cargo.toml` before merging to `main`.
+  - Published `wiel-engine` `v0.1.10` (PR #48, including indoor `point_light_pbr` energy parity, SSILVB tangent-plane horizon fix, outdoor-gated Skylighting, crisp metallic-floor flashlight, clean architectural texture fidelity, and ACES neutral default palette) and pinned `tag = "v0.1.10"` in `Cargo.toml`.
 
 ## Houses, flats, offices and shops of BIG CITY (2026-12-26, branch `feat/big-city-homes`)
 - `models/rooms/homes.rs`: a house has a living room open to its kitchen and, upstairs, two bedrooms, one with a bathroom. A flat has a living room with a kitchen along a wall and a bedroom with a bathroom. Tiles, rugs, curtains, pictures, lamps, cupboards and somebody at home from time to time.
