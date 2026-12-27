@@ -199,6 +199,8 @@ pub struct City {
     taken: Vec<(u16, Vec3, Option<(usize, Aabb)>)>,
     slots: Vec<Slot>,
     free: Vec<u16>,
+    /// Keep visited blocks resident when RAM budget allows generous slot capacity.
+    retain_visited: bool,
     /// Loads everything at once the next time: the map has just opened.
     fresh: bool,
     /// What the last `stream` saw, for `render`.
@@ -1233,6 +1235,7 @@ impl City {
         let solids = Solids::new(solids);
         inside::find_entrances(&mut sites, &solids);
         sites.shrink_to_fit();
+        let slot_cap = wiel_engine::memory::MemoryBudget::default().city_block_slots().max(SLOTS);
         Self {
             landmarks: marks,
             sites,
@@ -1240,8 +1243,9 @@ impl City {
             blocks,
             solids,
             taken: Vec::new(),
-            slots: (0..SLOTS).map(|_| Slot { block: 0, stage: 0, pieces: Vec::with_capacity(PIECES) }).collect(),
-            free: (0..SLOTS as u16).rev().collect(),
+            slots: (0..slot_cap).map(|_| Slot { block: 0, stage: 0, pieces: Vec::with_capacity(PIECES) }).collect(),
+            free: (0..slot_cap as u16).rev().collect(),
+            retain_visited: slot_cap > SLOTS,
             fresh: true,
             frustum: Frustum::from_view_proj(Mat4::IDENTITY),
             focus: Vec3::ZERO,
@@ -1346,18 +1350,24 @@ impl City {
         };
         let shaded = |b: &Block| gap(b.ix, b.iz, focus) < 64.0;
         let (mut shadows, mut busy) = (false, false);
-        for k in 0..self.slots.len() {
-            let slot = &mut self.slots[k];
-            let block = &mut self.blocks[slot.block as usize];
-            if block.slot != k as u16 {
-                continue;
-            }
-            if outside(block, DROP - LOAD) > 0.0 {
-                block.slot = NO_SLOT;
-                busy = true;
-                shadows |= shaded(block);
-                slot.pieces.clear();
-                self.free.push(k as u16);
+        // On high-RAM systems, retain already-built blocks in memory unless free slots run low.
+        if !self.retain_visited || self.free.len() < 24 {
+            for k in 0..self.slots.len() {
+                let slot = &mut self.slots[k];
+                let block = &mut self.blocks[slot.block as usize];
+                if block.slot != k as u16 {
+                    continue;
+                }
+                if outside(block, DROP - LOAD) > 0.0 {
+                    block.slot = NO_SLOT;
+                    busy = true;
+                    shadows |= shaded(block);
+                    slot.pieces.clear();
+                    self.free.push(k as u16);
+                    if self.retain_visited && self.free.len() >= 48 {
+                        break;
+                    }
+                }
             }
         }
         loop {
@@ -1521,7 +1531,7 @@ impl City {
 
     /// Blocks and pieces in memory, and the bytes reserved for the city.
     pub fn usage(&self) -> (usize, usize, usize) {
-        let used = SLOTS - self.free.len();
+        let used = self.slots.len() - self.free.len();
         let pieces = self.slots.iter().map(|s| s.pieces.len()).sum();
         let of = |n: usize, size: usize| n * size;
         let bytes = of(self.landmarks.capacity(), size_of::<Landmark>())
@@ -1601,8 +1611,9 @@ mod tests {
                 assert!(a.len() < PIECES, "{ix} {iz}: {}", a.len());
             }
         }
-        // And after leaving it and coming back
+        // And after leaving it and coming back (force eviction regardless of host RAM cache)
         let mut city = world().city.unwrap();
+        city.retain_visited = false;
         let find = |c: &City| c.slots.iter().find(|s| c.blocks[s.block as usize].slot != NO_SLOT && (c.blocks[s.block as usize].ix, c.blocks[s.block as usize].iz) == (7 + OLD, 7 + OLD)).map(|s| describe(&s.pieces));
         city.stream(&view(START, 10.0));
         let first = find(&city).expect("the block of the squad is loaded");

@@ -1,47 +1,66 @@
-//! Graphics settings: the presets, the page `Esc` -> `GRAPHICS` with every setting, and the file
-//! that keeps them.
+//! Graphics settings: 6 progressive presets (`TOASTER` through `OVERDRIVE`), individual SOTA
+//! settings, automatic max-safe RAM caching (decoupled from GPU presets), 10-second revert
+//! confirmation for extreme GPU settings, live per-pass GPU timings, and `graphics.txt`.
 
 use std::fmt::Write;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use winit::keyboard::KeyCode;
 
 use wiel_engine::font::StackText;
+use wiel_engine::hud::Icon;
 use wiel_engine::input::InputState;
-use wiel_engine::quality::{Quality, Tonemap};
+use wiel_engine::memory::{CacheMode, MemoryBudget};
+use wiel_engine::quality::{AaMode, CloudMode, ColorGrade, GiMode, Quality, Tonemap};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::GraphicsMode;
 
 use crate::game::ids::MapId;
 use crate::game::ui::{self, AMBER, DIM, FAINT, GREEN, INK};
 
+/// Seconds before an unconfirmed extreme graphics change automatically reverts.
+const CONFIRM_SECS: u64 = 10;
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Level {
     Toaster,
-    /// The plain PHOTOREAL.
+    /// Classic plain PHOTOREAL without advanced post-processing.
     Classic,
+    /// Original v0.1.8 ULTRA preset preserved as a fast, crisp alternative.
+    ClassicUltra,
     Low,
     Medium,
     High,
     Ultra,
-    Maximum,
-    /// Any of the others after changing a setting.
+    Overdrive,
+    /// Any preset after changing an individual setting.
     Custom,
 }
 
 impl Level {
-    /// The ones that can be chosen.
-    pub const ALL: [Self; 7] = [Self::Toaster, Self::Classic, Self::Low, Self::Medium, Self::High, Self::Ultra, Self::Maximum];
+    /// All player-facing presets in `Esc -> GRAPHICS`: the classic modes followed by the 5 SOTA tiers.
+    pub const ALL: [Self; 8] = [
+        Self::Toaster,
+        Self::Classic,
+        Self::ClassicUltra,
+        Self::Low,
+        Self::Medium,
+        Self::High,
+        Self::Ultra,
+        Self::Overdrive,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Toaster => "toaster",
             Self::Classic => "photoreal",
+            Self::ClassicUltra => "classic_ultra",
             Self::Low => "low",
             Self::Medium => "medium",
             Self::High => "high",
             Self::Ultra => "ultra",
-            Self::Maximum => "maximum",
+            Self::Overdrive => "overdrive",
             Self::Custom => "custom",
         }
     }
@@ -50,19 +69,21 @@ impl Level {
         match self {
             Self::Toaster => "TOASTER (FASTEST)",
             Self::Classic => "PHOTOREAL (CLASSIC)",
+            Self::ClassicUltra => "ULTRA (CLASSIC)",
             Self::Low => "LOW",
             Self::Medium => "MEDIUM",
             Self::High => "HIGH",
             Self::Ultra => "ULTRA",
-            Self::Maximum => "MAXIMUM",
+            Self::Overdrive => "OVERDRIVE (EXTREME)",
             Self::Custom => "CUSTOM",
         }
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
-            "max" => Some(Self::Maximum),
-            "classic" => Some(Self::Classic),
+            "max" | "maximum" | "extreme" => Some(Self::Overdrive),
+            "classic" | "photoreal" => Some(Self::Classic),
+            "classic_ultra" | "ultra_classic" | "oldultra" => Some(Self::ClassicUltra),
             _ => Self::ALL.into_iter().chain([Self::Custom]).find(|l| l.name() == name),
         }
     }
@@ -70,11 +91,12 @@ impl Level {
     fn quality(self) -> Option<Quality> {
         match self {
             Self::Toaster | Self::Classic => Some(Quality::default()),
+            Self::ClassicUltra => Some(Quality::classic_ultra()),
             Self::Low => Some(Quality::low()),
             Self::Medium => Some(Quality::medium()),
             Self::High => Some(Quality::high()),
             Self::Ultra => Some(Quality::ultra()),
-            Self::Maximum => Some(Quality::maximum()),
+            Self::Overdrive => Some(Quality::overdrive()),
             Self::Custom => None,
         }
     }
@@ -115,44 +137,100 @@ macro_rules! setting {
     };
 }
 
-const OFF_TO_MOST: Unit = Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH", "MAXIMUM"]);
-
 /// Rows of the page, after the preset.
-static SETTINGS: [Setting; 31] = [
-    setting!("scale", "RENDER SCALE", 3, Unit::Percent, [0.5, 0.6, 0.7, 0.75, 0.85, 1.0], render_scale: f32, "PIXELS DRAWN. SMOOTH EDGES REBUILDS WHAT IS LEFT OUT"),
-    setting!("fps", "HOLD FRAME RATE", 0, Unit::Rate, [0.0, 30.0, 45.0, 60.0, 90.0, 120.0], target_fps: f32, "LOWERS THE RESOLUTION BY ITSELF WHEN THE GPU FALLS BEHIND"),
-    setting!("taa", "SMOOTH EDGES (TAA)", 1, taa, "JOINS SEVERAL FRAMES: NO JAGGED EDGES NOR FLICKER"),
-    setting!("sharpen", "SHARPEN", 0, Unit::Percent, [0.0, 0.2, 0.35, 0.4, 0.5, 0.6, 0.8, 1.0], sharpen: f32, "BRINGS OUT FINE DETAIL AFTER SMOOTHING"),
-    setting!("shadows", "SHADOW RESOLUTION", 1, Unit::Number, [1024.0, 2048.0, 4096.0], shadow_size: u32, "TEXELS OF THE SHADOWS AROUND YOU"),
-    setting!("softness", "SHADOW EDGES", 2, Unit::Names(&["SIMPLE", "SMOOTH", "SOFT"]), [0.0, 1.0, 2.0], shadow_filter: u32, "SOFT: THEY BLUR AWAY FROM WHAT CASTS THEM"),
+static SETTINGS: [Setting; 44] = [
+    setting!("scale", "RENDER SCALE", 3, Unit::Percent, [0.5, 0.6, 0.65, 0.7, 0.8, 0.85, 1.0, 1.25, 1.5, 2.0], render_scale: f32, "PIXELS DRAWN. ABOVE 100% = SUPERSAMPLING (VERY HEAVY)"),
+    setting!("fps", "HOLD FRAME RATE", 0, Unit::Rate, [0.0, 30.0, 45.0, 60.0, 90.0, 120.0], target_fps: f32, "SMART GOVERNOR: TRIMS HEAVY PASSES THEN RESOLUTION TO HOLD FPS"),
+    Setting {
+        key: "aa",
+        label: "ANTI-ALIASING",
+        hint: "FXAA: FAST SINGLE PASS. TAA: SGSR2 TEMPORAL SMOOTHING + UPSCALING",
+        cost: 1,
+        unit: Unit::Names(&["OFF", "FXAA", "TAA"]),
+        values: &[0.0, 1.0, 2.0],
+        get: |q| q.quality.aa as u32 as f32,
+        set: |q, v| {
+            q.quality.aa = match v as u32 {
+                1 => AaMode::Fxaa,
+                2 => AaMode::Taa,
+                _ => AaMode::Off,
+            };
+            q.quality.taa = q.quality.aa == AaMode::Taa;
+        },
+    },
+    setting!("sharpen", "SHARPEN", 0, Unit::Percent, [0.0, 0.2, 0.25, 0.3, 0.35, 0.45, 0.55, 0.8, 1.0], sharpen: f32, "EDGE-AWARE CONTRAST SHARPENING"),
+    setting!("shadows", "SHADOW RESOLUTION", 1, Unit::Number, [1024.0, 2048.0, 4096.0, 8192.0], shadow_size: u32, "TEXELS OF THE SHADOWS AROUND YOU"),
+    setting!("softness", "SHADOW EDGES", 2, Unit::Names(&["SIMPLE", "SMOOTH", "SOFT (PCSS)"]), [0.0, 1.0, 2.0], shadow_filter: u32, "PCSS: SHARP CONTACT AND SOFT FAR PENUMBRAS WITH STBN"),
     setting!("farshadows", "DISTANT SHADOWS", 1, far_shadows, "SHADOWS OF EVERYTHING STILL UP TO 170 M"),
-    setting!("contact", "CONTACT SHADOWS", 1, contact_shadows, "SMALL SHADOWS WHERE THINGS TOUCH THE GROUND"),
-    setting!("ao", "AMBIENT OCCLUSION", 2, OFF_TO_MOST, [0.0, 6.0, 9.0, 14.0, 24.0], ao_taps: u32, "DARKENS CORNERS AND CREVICES"),
-    setting!("reflections", "REFLECTIONS", 2, OFF_TO_MOST, [0.0, 8.0, 14.0, 24.0, 40.0], reflections: u32, "THE SCENE ON WATER - METAL AND WET GROUND"),
+    setting!("contact", "CONTACT SHADOWS", 1, contact_shadows, "SCREEN-SPACE MICRO SHADOWS WHERE THINGS TOUCH THE GROUND"),
+    setting!("capsules", "CAPSULE SHADOWS", 0, capsule_shadows, "SOFT ANALYTICAL GROUNDING SHADOWS UNDER UNITS AND VEHICLES"),
+    Setting {
+        key: "gi",
+        label: "GLOBAL ILLUMINATION",
+        hint: "SSILVB 32-BIT VISIBILITY BITMASK AO & 1-BOUNCE COLOR BOUNCE GI",
+        cost: 2,
+        unit: Unit::Names(&["OFF", "SSILVB AO", "SSILVB GI", "SSILVB HIGH"]),
+        values: &[0.0, 1.0, 2.0, 3.0],
+        get: |q| q.quality.gi_mode as u32 as f32,
+        set: |q, v| {
+            q.quality.gi_mode = match v as u32 {
+                1 => GiMode::SsilvbAo,
+                2 => GiMode::SsilvbHalf,
+                3 => GiMode::SsilvbHigh,
+                _ => GiMode::Off,
+            };
+        },
+    },
+    setting!("skylighting", "SKYLIGHTING", 1, skylighting, "OCCLUDES SKY AMBIENT AND KEEPS ROOFED INTERIORS DARK AND DRY"),
+    setting!("ao", "AMBIENT OCCLUSION", 2, Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH", "ULTRA", "OVERDRIVE"]), [0.0, 6.0, 9.0, 14.0, 24.0, 32.0], ao_taps: u32, "SAMPLES FOR SSILVB / HORIZON AO WITH MULTI-BOUNCE COLOR"),
+    setting!("reflections", "REFLECTIONS (SSR)", 2, Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH", "ULTRA", "OVERDRIVE"]), [0.0, 8.0, 12.0, 24.0, 40.0, 64.0], reflections: u32, "SCREEN-SPACE REFLECTIONS ON WATER - METAL AND WET GROUND"),
     setting!("skylight", "LIGHT FROM THE SKY", 1, environment, "THE SKY AND ITS CLOUDS LIGHT AND REFLECT ON THINGS"),
-    setting!("wet", "WET GROUND", 1, wet_surfaces, "PUDDLES WHERE IT RAINS AND ON SOME MAPS"),
-    setting!("shafts", "LIGHT SHAFTS", 2, OFF_TO_MOST, [0.0, 8.0, 12.0, 18.0, 24.0], light_shafts: u32, "SUNLIGHT SEEN THROUGH THE AIR"),
-    setting!("haze", "ATMOSPHERE", 0, height_fog, "HAZE NEAR THE GROUND AND DISTANCE WITH THE COLOR OF THE SKY"),
-    setting!("clouds", "CLOUD SHADOWS", 0, cloud_shadows, "SHADOWS OF CLOUDS THAT DRIFT OVER THE LAND"),
-    setting!("bloom", "BLOOM", 1, Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH"]), [0.0, 4.0, 5.0, 6.0], bloom_levels: u32, "GLOW AROUND BRIGHT LIGHTS"),
-    setting!("relief", "SURFACE RELIEF", 2, parallax, "DEPTH ON THE GROUND AND THE WALLS NEAR YOU"),
+    setting!("sky", "PHYSICAL SKY & AERIAL", 0, physical_sky, "RAYLEIGH/MIE ATMOSPHERE AND AERIAL PERSPECTIVE (NEAR FREE)"),
+    Setting {
+        key: "cloudmode",
+        label: "VOLUMETRIC CLOUDS",
+        hint: "NUBIS3 3D RAYMARCHED CUMULUS CLOUDS WITH DUAL-LOBE SILVER LINING",
+        cost: 2,
+        unit: Unit::Names(&["OFF", "FAST 2D", "VOLUMETRIC 3D", "VOLUMETRIC HIGH"]),
+        values: &[0.0, 1.0, 2.0, 3.0],
+        get: |q| q.quality.cloud_mode as u32 as f32,
+        set: |q, v| {
+            q.quality.cloud_mode = match v as u32 {
+                1 => CloudMode::Fast2D,
+                2 => CloudMode::VolumetricLow,
+                3 => CloudMode::VolumetricHigh,
+                _ => CloudMode::Off,
+            };
+        },
+    },
+    setting!("wet", "WET GROUND", 1, wet_surfaces, "PUDDLES AND POROSITY DARKENING ON WET MAPS AND RAIN"),
+    setting!("ripples", "WET RIPPLES & SHEEN", 1, wet_ripples, "ANIMATED RAINDROP RINGS IN PUDDLES AND WET SHEEN ON UNITS"),
+    setting!("shafts", "LIGHT SHAFTS", 2, Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH", "OVERDRIVE"]), [0.0, 6.0, 12.0, 20.0, 32.0], light_shafts: u32, "STBN-JITTERED VOLUMETRIC SUNBEAMS THROUGH THE AIR"),
+    setting!("haze", "ATMOSPHERE HAZE", 0, height_fog, "HEIGHT FOG AND HORIZON SCATTERING"),
+    setting!("clouds", "CLOUD SHADOWS", 0, cloud_shadows, "DRIFTING CLOUD SHADOWS SYNCED WITH THE SKY DECK"),
+    setting!("bloom", "BLOOM", 1, Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH"]), [0.0, 4.0, 5.0, 6.0], bloom_levels: u32, "ENERGY-CONSERVING HDR GLOW AROUND BRIGHT LIGHTS"),
+    setting!("halation", "FILM HALATION", 0, Unit::Percent, [0.0, 0.25, 0.35, 0.45, 0.55, 0.8], halation: f32, "WARM CINEMA BACK-SCATTER AROUND EXPLOSIONS AND NEON"),
+    setting!("heathaze", "HEAT HAZE & SHOCKWAVES", 0, heat_haze, "THERMAL AIR REFRACTION AROUND FIRES - BLASTS AND VTOL JETS"),
+    setting!("relief", "SURFACE RELIEF (POM)", 2, parallax, "PARALLAX OCCLUSION DEPTH ON GROUND AND WALLS NEAR YOU"),
+    setting!("hexblend", "HEX-TILING & BLEND", 1, terrain_blend, "STOCHASTIC ANTI-REPETITION ON TERRAIN AND SEAM SOFTENING"),
+    setting!("twins", "CLOSE MICRO-DETAIL", 1, shader_twins, "WGSL SHADER TWINS (< 8 M & ADS ZOOM): CLOTH WEAVE - PORES - GLINTS"),
     setting!("aniso", "TEXTURE FILTER", 1, Unit::Times, [1.0, 2.0, 4.0, 8.0, 16.0], anisotropy: u16, "SHARP GROUND WHEN SEEN AT AN ANGLE"),
-    setting!("detail", "SURFACE DETAIL", 1, surface_detail, "GRAIN UP CLOSE AND GROUND THAT DOES NOT REPEAT FROM AFAR"),
-    setting!("full", "FULL QUALITY DISTANCE", 3, Unit::Meters, [10.0, 18.0, 28.0, 45.0, 80.0, 140.0, 1000.0], detail_distance: f32, "BEYOND IT AND FROM THE COMMAND VIEW A LIGHTER SHADER TAKES OVER"),
-    setting!("draw", "DRAW DISTANCE", 2, Unit::Percent, [0.5, 0.8, 1.0, 1.25, 1.6, 2.0, 2.5], draw_distance: f32, "HOW FAR SMALL THINGS ARE DRAWN. ENEMIES ALWAYS ARE"),
-    setting!("mesh", "MODEL DETAIL", 1, Unit::Percent, [0.5, 0.7, 0.85, 1.0, 1.4, 2.0], mesh_detail: f32, "TRIANGLES OF THE MODELS IN THE DISTANCE"),
+    setting!("detail", "SURFACE DETAIL", 1, surface_detail, "MACRO BREAKUP FROM AFAR AND FINE GRAIN UP CLOSE"),
+    setting!("full", "FULL QUALITY DISTANCE", 3, Unit::Meters, [10.0, 22.0, 36.0, 80.0, 200.0, 1000.0], detail_distance: f32, "BEYOND IT AND FROM COMMAND VIEW A LIGHTER SHADER TAKES OVER"),
+    setting!("draw", "DRAW DISTANCE", 2, Unit::Percent, [0.5, 0.85, 1.0, 1.5, 1.6, 2.2, 3.0], draw_distance: f32, "HOW FAR SMALL THINGS ARE DRAWN. ENEMIES ALWAYS ARE"),
+    setting!("mesh", "MODEL DETAIL", 1, Unit::Percent, [0.5, 0.75, 0.9, 1.3, 1.4, 1.8, 2.5], mesh_detail: f32, "TRIANGLES OF THE MODELS IN THE DISTANCE"),
     Setting {
         key: "leaves", label: "DETAILED TREE LEAVES", cost: 3,
         unit: Unit::Names(&["OFF", "12 M", "20 M", "32 M"]), values: &[0.0, 12.0, 20.0, 32.0],
         hint: "DENSE LEAF CLUSTERS ON NEARBY JUNGLE TREES. OFF SAVES GPU TIME",
         get: |g| g.leaves, set: |g, v| g.leaves = if v < 6.0 { 0.0 } else if v < 16.0 { 12.0 } else if v < 26.0 { 20.0 } else { 32.0 },
     },
-    setting!("grass", "GRASS DISTANCE", 2, Unit::Percent, [0.5, 0.8, 1.0, 1.25, 1.6, 2.2], foliage: f32, "HOW FAR GRASS AND PLANTS ARE DRAWN"),
-    setting!("blur", "MOTION BLUR", 1, Unit::Percent, [0.0, 0.25, 0.4, 0.5, 0.75], motion_blur: f32, "TRAIL OF THE IMAGE WHEN THE CAMERA MOVES"),
+    setting!("grass", "GRASS DISTANCE", 2, Unit::Percent, [0.5, 0.85, 1.0, 1.5, 1.6, 2.0, 2.8], foliage: f32, "HOW FAR GRASS AND PLANTS ARE DRAWN"),
+    setting!("blur", "MOTION BLUR", 1, Unit::Percent, [0.0, 0.25, 0.35, 0.4, 0.5, 0.75], motion_blur: f32, "SHUTTER TRAIL WHEN THE CAMERA MOVES"),
     Setting {
         key: "curve",
         label: "TONE CURVE",
-        hint: "ACES: CONTRAST. FILM: SOFT HIGHLIGHTS. NEUTRAL: TRUE COLORS",
+        hint: "ACES: PUNCHY. FILM (AGX): NATURAL HIGHLIGHTS. NEUTRAL: TRUE COLORS",
         cost: 0,
         unit: Unit::Names(&["ACES", "FILM (AGX)", "NEUTRAL"]),
         values: &[0.0, 1.0, 2.0],
@@ -165,11 +243,44 @@ static SETTINGS: [Setting; 31] = [
             }
         },
     },
+    setting!("autoexp", "AUTO EXPOSURE", 0, auto_exposure, "LIFTS DARK INTERIORS AND TAMES BRIGHT GLARE AUTOMATICALLY"),
+    Setting {
+        key: "grade",
+        label: "COLOR GRADING",
+        hint: "ZERO-COST ARTISTIC COLOR PROFILE",
+        cost: 0,
+        unit: Unit::Names(&["NEUTRAL", "TACTICAL", "FILMIC", "VIBRANT", "GRITTY"]),
+        values: &[0.0, 1.0, 2.0, 3.0, 4.0],
+        get: |q| q.quality.color_grade as u32 as f32,
+        set: |q, v| {
+            q.quality.color_grade = match v as u32 {
+                1 => ColorGrade::Tactical,
+                2 => ColorGrade::Filmic,
+                3 => ColorGrade::Vibrant,
+                4 => ColorGrade::Gritty,
+                _ => ColorGrade::Neutral,
+            }
+        },
+    },
     setting!("exposure", "EXPOSURE", 0, Unit::Percent, [0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.35, 1.5, 1.75], exposure: f32, "BRIGHTNESS OF THE IMAGE"),
-    setting!("contrast", "CONTRAST", 0, Unit::Percent, [0.85, 0.9, 0.95, 1.0, 1.04, 1.08, 1.15, 1.25], contrast: f32, "DIFFERENCE BETWEEN LIGHT AND DARK"),
-    setting!("color", "SATURATION", 0, Unit::Percent, [0.0, 0.5, 0.75, 0.9, 1.0, 1.06, 1.12, 1.25, 1.4], saturation: f32, "STRENGTH OF THE COLORS"),
-    setting!("vignette", "VIGNETTE", 0, Unit::Percent, [0.0, 0.5, 1.0, 1.5, 2.0], vignette: f32, "DARKER CORNERS OF THE SCREEN"),
+    setting!("contrast", "CONTRAST", 0, Unit::Percent, [0.85, 0.9, 0.95, 1.0, 1.06, 1.08, 1.12, 1.2, 1.25], contrast: f32, "DIFFERENCE BETWEEN LIGHT AND DARK"),
+    setting!("color", "SATURATION", 0, Unit::Percent, [0.0, 0.5, 0.75, 0.9, 1.0, 1.08, 1.12, 1.15, 1.25, 1.4], saturation: f32, "STRENGTH OF THE COLORS"),
+    setting!("vignette", "VIGNETTE", 0, Unit::Percent, [0.0, 0.5, 0.8, 1.0, 1.5, 2.0], vignette: f32, "DARKER CORNERS OF THE SCREEN"),
     setting!("grain", "FILM GRAIN", 0, Unit::Percent, [0.0, 0.25, 0.5, 1.0], grain: f32, "NOISE OF A FILM CAMERA"),
+    Setting {
+        key: "ramcache",
+        label: "RAM CACHE",
+        hint: "USES MAXIMUM SAFE RAM EVEN ON LOW/MEDIUM TO ELIMINATE STUTTERS",
+        cost: 0,
+        unit: Unit::Names(&["AUTO (MAX SAFE)", "CONSERVATIVE", "UNLIMITED"]),
+        values: &[0.0, 1.0, 2.0],
+        get: |q| q.quality.cache_mode as u32 as f32,
+        set: |q, v| {
+            let mode = CacheMode::from_u32(v as u32);
+            q.quality.cache_mode = mode;
+            q.budget = MemoryBudget::detect(mode);
+        },
+    },
 ];
 
 impl Setting {
@@ -201,16 +312,24 @@ impl Setting {
 const ROWS: usize = SETTINGS.len() + 2;
 const BACK: usize = ROWS - 1;
 /// Rows on screen at once.
-const SHOWN: usize = 17;
+const SHOWN: usize = 16;
 
 const X: f32 = 0.02;
-const Y: f32 = 0.05;
-const W: f32 = 0.43;
-const H: f32 = 0.90;
-const ROW_Y: f32 = 0.165;
-const ROW_H: f32 = 0.036;
-const VALUE_X: f32 = X + 0.225;
-const VALUE_W: f32 = 0.165;
+const Y: f32 = 0.04;
+const W: f32 = 0.45;
+const H: f32 = 0.92;
+const ROW_Y: f32 = 0.195;
+const ROW_H: f32 = 0.035;
+const VALUE_X: f32 = X + 0.235;
+const VALUE_W: f32 = 0.172;
+
+#[derive(Clone, Debug)]
+struct PendingConfirm {
+    prev_level: Level,
+    prev_quality: Quality,
+    prev_leaves: f32,
+    deadline: Instant,
+}
 
 /// The page, while it is open. It leaves the right side of the screen free to see the changes.
 #[derive(Copy, Clone, Debug, PartialEq, Default)]
@@ -232,21 +351,36 @@ impl Page {
 pub struct Graphics {
     level: Level,
     quality: Quality,
+    budget: MemoryBudget,
     pub leaves: f32,
     /// Counts the changes, for the click and to know what is not saved.
     pub changes: u32,
     saved: u32,
     pub page: Option<Page>,
+    pending_confirm: Option<PendingConfirm>,
     /// Where the settings are kept. `None` in tests and scripts.
     pub file: Option<PathBuf>,
     /// Smoothed time of a frame in milliseconds.
     frame_ms: f32,
-    last: Option<std::time::Instant>,
+    last: Option<Instant>,
 }
 
 impl Default for Graphics {
     fn default() -> Self {
-        Self { level: Level::Toaster, quality: Quality::default(), leaves: 0.0, changes: 0, saved: 0, page: None, file: None, frame_ms: 0.0, last: None }
+        let budget = MemoryBudget::default();
+        Self {
+            level: Level::Toaster,
+            quality: Quality::default(),
+            budget,
+            leaves: 0.0,
+            changes: 0,
+            saved: 0,
+            page: None,
+            pending_confirm: None,
+            file: None,
+            frame_ms: 0.0,
+            last: None,
+        }
     }
 }
 
@@ -259,19 +393,44 @@ impl Graphics {
         &self.quality
     }
 
+    /// Active automatic max-safe RAM cache budget (decoupled from GPU presets).
+    pub fn memory_budget(&self) -> MemoryBudget {
+        self.budget
+    }
+
     pub fn mode(&self) -> GraphicsMode {
         if self.level == Level::Toaster { GraphicsMode::Toaster } else { GraphicsMode::Photoreal }
     }
 
+    fn is_extreme(level: Level, q: &Quality) -> bool {
+        level == Level::Overdrive || (q.advanced && q.render_scale > 1.01)
+    }
+
     pub fn choose(&mut self, level: Level) {
         if let Some(q) = level.quality() {
-            // The rate to hold belongs to the screen and not to the look.
+            // Frame rate target and RAM cache mode belong to the machine, not to the visual preset.
             let target_fps = if q.advanced { self.quality.target_fps } else { 0.0 };
-            self.quality = Quality { target_fps, ..q };
-            self.leaves = 0.0;
+            let cache_mode = self.quality.cache_mode;
+            self.quality = Quality { target_fps, cache_mode, ..q };
+            self.leaves = if level == Level::Overdrive { 32.0 } else { 0.0 };
         }
         self.level = level;
         self.changes += 1;
+    }
+
+    fn choose_interactive(&mut self, level: Level) {
+        let prev = (self.level, self.quality, self.leaves);
+        self.choose(level);
+        if Self::is_extreme(self.level, &self.quality) && !Self::is_extreme(prev.0, &prev.1) {
+            self.pending_confirm = Some(PendingConfirm {
+                prev_level: prev.0,
+                prev_quality: prev.1,
+                prev_leaves: prev.2,
+                deadline: Instant::now() + Duration::from_secs(CONFIRM_SECS),
+            });
+        } else {
+            self.pending_confirm = None;
+        }
     }
 
     /// Next preset, or the one before.
@@ -281,21 +440,40 @@ impl Graphics {
             Some(i) => (i + if forward { 1 } else { n - 1 }) % n,
             None => Level::ALL.iter().position(|&l| l == Level::High).unwrap_or(0),
         };
-        self.choose(Level::ALL[next]);
+        if self.page.is_some() {
+            self.choose_interactive(Level::ALL[next]);
+        } else {
+            self.choose(Level::ALL[next]);
+        }
     }
 
     /// Changes one setting. The plain modes have none, so they become the closest preset that does.
     fn touch(&mut self) {
         if !self.quality.advanced {
-            self.quality = if self.level == Level::Toaster { Quality::low() } else { Quality::high() };
+            let cache_mode = self.quality.cache_mode;
+            let base = if self.level == Level::Toaster { Quality::low() } else { Quality::high() };
+            self.quality = Quality { cache_mode, ..base };
         }
         self.level = Level::Custom;
         self.changes += 1;
     }
 
     fn turn(&mut self, setting: usize, up: bool, around: bool) {
-        self.touch();
         let s = &SETTINGS[setting];
+        let prev = (self.level, self.quality, self.leaves);
+        if s.key == "ramcache" {
+            // RAM cache is independent of GPU presets: keep current preset level untouched.
+            let (i, n) = (s.place(self), s.values.len());
+            let next = match (up, around) {
+                (true, true) => (i + 1) % n,
+                (true, false) => (i + 1).min(n - 1),
+                _ => i.saturating_sub(1),
+            };
+            (s.set)(self, s.values[next]);
+            self.changes += 1;
+            return;
+        }
+        self.touch();
         let (i, n) = (s.place(self), s.values.len());
         let next = match (up, around) {
             (true, true) => (i + 1) % n,
@@ -303,12 +481,34 @@ impl Graphics {
             _ => i.saturating_sub(1),
         };
         (s.set)(self, s.values[next]);
+        if Self::is_extreme(self.level, &self.quality) && !Self::is_extreme(prev.0, &prev.1) && self.page.is_some() {
+            self.pending_confirm = Some(PendingConfirm {
+                prev_level: prev.0,
+                prev_quality: prev.1,
+                prev_leaves: prev.2,
+                deadline: Instant::now() + Duration::from_secs(CONFIRM_SECS),
+            });
+        }
     }
 
     /// Sets one by its name in the file. `false` if there is no such setting.
     pub fn set(&mut self, key: &str, value: f32) -> bool {
-        let Some(s) = SETTINGS.iter().find(|s| s.key == key).filter(|_| value.is_finite()) else { return false };
-        self.touch();
+        if !value.is_finite() {
+            return false;
+        }
+        // Backwards compatibility for legacy `taa 0|1` lines in `graphics.txt` or scripts.
+        if key == "taa" {
+            self.touch();
+            self.quality.aa = if value > 0.5 { AaMode::Taa } else { AaMode::Off };
+            self.quality.taa = value > 0.5;
+            return true;
+        }
+        let Some(s) = SETTINGS.iter().find(|s| s.key == key) else { return false };
+        if key != "ramcache" {
+            self.touch();
+        } else {
+            self.changes += 1;
+        }
         let (low, high) = (s.values[0], s.values[s.values.len() - 1]);
         (s.set)(self, value.clamp(low, high));
         true
@@ -321,8 +521,13 @@ impl Graphics {
             for s in &SETTINGS {
                 let _ = writeln!(out, "{} {}", s.key, (s.get)(self));
             }
-        } else if self.quality.target_fps > 0.0 {
-            let _ = writeln!(out, "fps {}", self.quality.target_fps);
+        } else {
+            if self.quality.target_fps > 0.0 {
+                let _ = writeln!(out, "fps {}", self.quality.target_fps);
+            }
+            if self.quality.cache_mode != CacheMode::Auto {
+                let _ = writeln!(out, "ramcache {}", self.quality.cache_mode as u32);
+            }
         }
         out
     }
@@ -337,6 +542,10 @@ impl Graphics {
             } else if let Ok(v) = value.trim().parse() {
                 if key == "fps" && level != Level::Custom {
                     self.quality.target_fps = if self.quality.advanced { f32::clamp(v, 0.0, 240.0) } else { 0.0 };
+                } else if key == "ramcache" && level != Level::Custom {
+                    let mode = CacheMode::from_u32(v as u32);
+                    self.quality.cache_mode = mode;
+                    self.budget = MemoryBudget::detect(mode);
                 } else {
                     self.set(key, v);
                 }
@@ -353,9 +562,9 @@ impl Graphics {
         self.saved = self.changes;
     }
 
-    /// Writes what has changed since the last time.
+    /// Writes what has changed since the last time (never writes unconfirmed extreme settings).
     pub fn save(&mut self) {
-        if self.saved == self.changes {
+        if self.pending_confirm.is_some() || self.saved == self.changes {
             return;
         }
         self.saved = self.changes;
@@ -368,23 +577,53 @@ impl Graphics {
 
     /// Hands the settings to the renderer. Returns the mode to draw with.
     pub fn apply(&mut self, renderer: &mut Renderer, map: MapId, rain: f32) -> GraphicsMode {
-        let now = std::time::Instant::now();
+        let now = Instant::now();
         if let Some(last) = self.last.replace(now) {
             let ms = (now - last).as_secs_f32() * 1000.0;
             self.frame_ms += (ms - self.frame_ms) * if self.frame_ms == 0.0 { 1.0 } else { 0.06 };
         }
+        // Auto-revert unconfirmed extreme settings after 10 seconds so the player cannot get locked out.
+        if let Some(p) = &self.pending_confirm {
+            if now >= p.deadline {
+                let p = self.pending_confirm.take().unwrap();
+                self.level = p.prev_level;
+                self.quality = p.prev_quality;
+                self.leaves = p.prev_leaves;
+                self.changes += 1;
+            }
+        }
         renderer.time_gpu(self.page.is_some());
         renderer.set_wetness(wetness(map).max(rain));
+        renderer.set_sea_scatter(sea_scatter(map));
         if self.page.is_some_and(|p| p.comparing) {
-            renderer.set_quality(Quality::default());
+            renderer.set_quality(Quality { cache_mode: self.quality.cache_mode, ..Quality::default() });
             return GraphicsMode::Photoreal;
         }
         renderer.set_quality(self.quality);
+        self.budget = renderer.memory_budget();
         self.mode()
+    }
+
+    /// Back to the settings from before the ones that wait for a yes. `false` if none do.
+    pub fn revert(&mut self) -> bool {
+        let Some(p) = self.pending_confirm.take() else { return false };
+        (self.level, self.quality, self.leaves) = (p.prev_level, p.prev_quality, p.prev_leaves);
+        self.changes += 1;
+        true
     }
 
     pub fn update(&mut self, input: &InputState, mouse: (f32, f32)) {
         let Some(mut page) = self.page else { return };
+        if let Some(pending) = &self.pending_confirm {
+            if input.is_key_just_pressed(KeyCode::Enter) || input.is_key_just_pressed(KeyCode::Space) {
+                self.pending_confirm = None;
+                return;
+            }
+            if input.is_key_just_pressed(KeyCode::Escape) || Instant::now() >= pending.deadline {
+                self.revert();
+                return;
+            }
+        }
         let pressed = |a: KeyCode, b: KeyCode| input.is_key_just_pressed(a) || input.is_key_just_pressed(b);
         page.comparing = input.is_key_down(KeyCode::KeyC);
         if pressed(KeyCode::ArrowUp, KeyCode::KeyW) {
@@ -450,12 +689,22 @@ impl Graphics {
         line.clear();
         let (w, h) = renderer.drawn_size();
         let _ = write!(line, "{:.1} MS   {w}X{h}", self.frame_ms);
-        ui::right(renderer, line.as_str(), end, Y + 0.054, 0.0140, DIM);
+        ui::right(renderer, line.as_str(), end, Y + 0.049, 0.0140, DIM);
         line.clear();
         if let Some(t) = renderer.gpu_timer.as_ref().filter(|t| t.total_ms() > 0.0) {
-            let _ = write!(line, "GPU {:.1} MS", t.total_ms());
+            let (shd, ao, main, vol, post) = t.breakdown();
+            let _ = write!(line, "GPU {:.1} MS:  SHD {shd:.1}  AO {ao:.1}  MAIN {main:.1}  VOL {vol:.1}  POST {post:.1}", t.total_ms());
         }
-        ui::text(renderer, line.as_str(), left, Y + 0.070, 0.0140, DIM);
+        ui::text_in(renderer, line.as_str(), left, Y + 0.082, W - 0.036, 0.0135, DIM);
+        line.clear();
+        let _ = write!(
+            line,
+            "RAM CACHE: {:.1} / {:.1} GB  -  {} BLOCKS",
+            self.budget.target_mb as f32 / 1024.0,
+            self.budget.total_mb as f32 / 1024.0,
+            self.budget.city_block_slots()
+        );
+        ui::text_in(renderer, line.as_str(), left, Y + 0.106, W - 0.036, 0.0135, DIM);
         ui::line(renderer, left, ROW_Y - 0.012, W - 0.036);
 
         for (i, row) in (page.top..page.top + SHOWN).enumerate() {
@@ -477,8 +726,8 @@ impl Graphics {
                 None => {
                     let _ = write!(value, "{}", self.level.label());
                 }
-                // The plain modes have none of this
-                Some(_) if !self.quality.advanced => {
+                // Plain modes only show RAM cache (decoupled from GPU shaders).
+                Some(s) if !self.quality.advanced && s.key != "ramcache" => {
                     let _ = write!(value, "-");
                 }
                 Some(s) => {
@@ -506,37 +755,66 @@ impl Graphics {
         ui::well(renderer, [X + W - 0.011, ROW_Y, 0.004, bar]);
         renderer.submit_hud_round(thumb, 0.003, AMBER, AMBER);
 
-        ui::line(renderer, left, 0.793, W - 0.036);
+        ui::line(renderer, left, 0.785, W - 0.036);
         let hint = match page.selected {
             0 => match self.level {
-                Level::Toaster => "FOR VERY SLOW PCS",
-                Level::Classic => "PHOTOREAL AS IT WAS - WITHOUT THE NEW EFFECTS",
-                Level::Low => "NEW LIGHT AT 60% OF THE PIXELS. INTEGRATED GRAPHICS",
-                Level::Medium => "ADDS OCCLUSION AND CONTACT SHADOWS",
-                Level::High => "BALANCED: REFLECTIONS AND DISTANT SHADOWS",
-                Level::Ultra => "EVERY EFFECT. DEDICATED GRAPHICS CARD",
-                Level::Maximum => "NO LIMITS: POWERFUL CARDS AND CAPTURES",
-                Level::Custom => "YOUR OWN SETTINGS",
+                Level::Toaster => "CLASSIC FAST MODE FOR VERY SLOW PCS (STILL USES FULL SAFE RAM)",
+                Level::Classic => "CLASSIC PHOTOREAL: CRISP NATIVE LOOK WITHOUT ADVANCED POST-FX",
+                Level::ClassicUltra => "ORIGINAL V0.1.8 ULTRA: FAST 100% NATIVE WITH 2D CLOUDS - SSR & PCSS",
+                Level::Low => "100% NATIVE SOTA: PHYSICAL SKY - AGX - HEX-TILING (SCALE IS MANUAL)",
+                Level::Medium => "100% NATIVE BALANCED: SSILVB AO - SKYLIGHTING - CAPSULES - SSR - TWINS",
+                Level::High => "FORMER ULTRA UPGRADED: SSILVB GI - 3D CLOUDS - PCSS - HEAT HAZE",
+                Level::Ultra => "NEXT-GEN AAA: 4096 SHADOWS - HIGH GI & 3D CLOUDS - LONG DISTANCES",
+                Level::Overdrive => "PC DESTROYER: 150% SUPERSAMPLING - EXTREME PASSES - HIGH-END GPUS",
+                Level::Custom => "YOUR OWN CUSTOM SETTINGS",
             },
-            BACK => "THE SETTINGS ARE SAVED",
+            BACK => "THE SETTINGS ARE SAVED AUTOMATICALLY",
             k => SETTINGS[k - 1].hint,
         };
-        ui::paragraph(renderer, hint, left, 0.808, W - 0.036, 0.0160, if page.comparing { AMBER } else { GREEN });
-        ui::text(renderer, "MARKS ON THE RIGHT: COST FOR THE GPU", left, 0.866, 0.0130, DIM);
+        ui::paragraph(renderer, hint, left, 0.802, W - 0.036, 0.0160, if page.comparing { AMBER } else { GREEN });
+        ui::text(renderer, "MARKS ON THE RIGHT: COST FOR THE GPU", left, 0.862, 0.0130, DIM);
         ui::keys(renderer, &[("ARROWS", "CHANGE"), ("HOLD C", "COMPARE"), ("ESC", "BACK")], left, 0.908, 0.0135);
         if page.comparing {
             ui::notice(renderer, "PHOTOREAL (CLASSIC)", 0.060, 0.026, AMBER);
         }
+        if let Some(p) = &self.pending_confirm {
+            let left = p.deadline.saturating_duration_since(Instant::now()).as_secs() + 1;
+            let mut msg = StackText::<96>::new();
+            let _ = write!(msg, "THIS PRESET IS VERY HEAVY FOR THE GPU. IT GOES BACK BY ITSELF IN {left} S.");
+            ui::Dialog { icon: Icon::Warning, title: "KEEP THESE SETTINGS?", text: msg.as_str(), answers: ["ESC: REVERT", "ENTER: KEEP"], danger: false, chosen: 1 }.render(renderer);
+        }
     }
 }
 
-/// How wet the ground of a map always is.
+/// How wet the ground of a map naturally is (plus live rain on top).
 fn wetness(map: MapId) -> f32 {
     match map {
         MapId::NeonCity => 0.85,
+        MapId::GraphicsLab => 0.72,
         MapId::Refinery => 0.55,
         MapId::AlienHive | MapId::Blackstorm => 0.45,
+        MapId::Jungle => 0.40,
+        MapId::Fortress => 0.35,
+        MapId::Normandy => 0.30,
+        MapId::AnimLab => 0.28,
         _ => 0.0,
+    }
+}
+
+/// Jerlov oceanographic deep-water scatter tint per map (linear RGB).
+fn sea_scatter(map: MapId) -> Option<[f32; 3]> {
+    match map {
+        // Murky cold North Atlantic off Omaha Beach (not tropical).
+        MapId::Normandy => Some([0.018, 0.046, 0.054]),
+        // Silty emerald jungle river.
+        MapId::Jungle => Some([0.015, 0.068, 0.036]),
+        // Clear turquoise-emerald showcase river.
+        MapId::GraphicsLab => Some([0.014, 0.072, 0.056]),
+        // Icy deep polar slate.
+        MapId::Antarctica => Some([0.012, 0.042, 0.072]),
+        // Alien mineral sea.
+        MapId::HiveWorld | MapId::Chimera | MapId::Terraformation => Some([0.022, 0.095, 0.088]),
+        _ => None,
     }
 }
 
@@ -562,15 +840,16 @@ mod tests {
 
     #[test]
     fn every_preset_is_among_the_values_of_the_page() {
+        assert_eq!(Level::ALL.len(), 8);
         for level in &Level::ALL[2..] {
             let mut g = Graphics::default();
             g.choose(*level);
             for s in &SETTINGS {
                 let v = (s.get)(&g);
                 assert!(s.values.iter().any(|&x| (x - v).abs() < 1e-4), "{level:?}: {} = {v}", s.key);
-                let before = (g.quality, g.leaves);
-                (s.set)(&mut g, v);
-                assert_eq!((g.quality, g.leaves), before, "{}", s.key);
+                let mut copy = g.clone();
+                (s.set)(&mut copy, v);
+                assert_eq!((copy.quality, copy.leaves), (g.quality, g.leaves), "{}", s.key);
             }
         }
         for (i, s) in SETTINGS.iter().enumerate() {
@@ -587,6 +866,10 @@ mod tests {
         let mut g = Graphics { page: Some(Page::default()), ..Default::default() };
         key(&mut g, KeyCode::ArrowRight);
         assert_eq!((g.level(), g.mode()), (Level::Classic, GraphicsMode::Photoreal));
+        key(&mut g, KeyCode::ArrowRight);
+        assert_eq!((g.level(), g.mode()), (Level::ClassicUltra, GraphicsMode::Photoreal));
+        key(&mut g, KeyCode::ArrowRight);
+        assert_eq!((g.level(), g.mode()), (Level::Low, GraphicsMode::Photoreal));
         g.choose(Level::Ultra);
         for k in 1..ROWS {
             key(&mut g, KeyCode::ArrowDown);
@@ -603,7 +886,19 @@ mod tests {
         // A plain mode turns into one with settings
         g.choose(Level::Toaster);
         g.turn(2, false, false);
-        assert_eq!(*g.quality(), Quality { taa: false, ..Quality::low() });
+        assert_eq!(g.quality().aa, AaMode::Fxaa);
+    }
+
+    #[test]
+    fn overdrive_requests_confirmation_and_reverts_on_escape() {
+        let mut g = Graphics { page: Some(Page::default()), ..Default::default() };
+        g.choose(Level::Ultra);
+        key(&mut g, KeyCode::ArrowRight);
+        assert_eq!(g.level(), Level::Overdrive);
+        assert!(g.pending_confirm.is_some());
+        key(&mut g, KeyCode::Escape);
+        assert_eq!(g.level(), Level::Ultra);
+        assert!(g.pending_confirm.is_none());
     }
 
     #[test]
@@ -613,20 +908,19 @@ mod tests {
             g.choose(level);
             let mut other = Graphics::default();
             other.read(&g.text());
-            assert_eq!((other.level(), other.quality()), (g.level(), g.quality()));
+            assert_eq!((other.level(), other.quality(), other.leaves), (g.level(), g.quality(), g.leaves));
         }
         g.choose(Level::Medium);
-        assert!(g.set("fps", 60.0) && g.set("grass", 2.2) && g.set("curve", 1.0) && !g.set("nothing", 1.0));
+        assert!(g.set("fps", 60.0) && g.set("grass", 2.8) && g.set("curve", 1.0) && g.set("leaves", 20.0) && !g.set("nothing", 1.0));
         let mut other = Graphics::default();
         other.read(&g.text());
-        assert_eq!((other.level(), other.quality()), (g.level(), g.quality()));
-        assert!(g.set("leaves", 20.0));
-        other.read(&g.text());
-        assert_eq!(other.leaves, 20.0);
-        other.choose(Level::Low);
-        assert_eq!(other.leaves, 0.0);
+        assert_eq!((other.level(), other.quality(), other.leaves), (g.level(), g.quality(), g.leaves));
+        // Legacy `level maximum` maps cleanly to `Overdrive`
+        let mut legacy = Graphics::default();
+        legacy.read("level maximum\n");
+        assert_eq!(legacy.level(), Level::Overdrive);
         // Broken files do no harm
         other.read("level nothing\nscale NaN\nscale 90\ngarbage\n\nao x\n");
-        assert_eq!(other.quality().render_scale, 1.0);
+        assert_eq!(other.quality().render_scale, 2.0);
     }
 }

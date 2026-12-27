@@ -62,6 +62,7 @@ pub mod refinery;
 pub mod soldier;
 mod terrain;
 pub mod town;
+pub mod vanguard;
 mod weapons;
 mod ww2;
 pub mod gadgets;
@@ -573,6 +574,15 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::SuitBarrels as usize => exosuit::barrels(),
         i if i == MeshId::SuitTorch as usize => exosuit::torch(),
         i if i == MeshId::SuitCockpit as usize => exosuit::cockpit(),
+        i if i == MeshId::VanguardBody as usize => vanguard::body(),
+        i if i == MeshId::VanguardHead as usize => vanguard::head(),
+        i if i == MeshId::VanguardUpperArm as usize => vanguard::upper_arm(),
+        i if i == MeshId::VanguardForearm as usize => vanguard::forearm(),
+        i if i == MeshId::VanguardThigh as usize => vanguard::thigh(),
+        i if i == MeshId::VanguardShin as usize => vanguard::shin(),
+        i if i == MeshId::VanguardBlade as usize => vanguard::blade(),
+        i if i == MeshId::VanguardCapeSeg as usize => vanguard::cape_segment(),
+        i if i == MeshId::VanguardScarfSeg as usize => vanguard::scarf_segment(),
         i if i == MeshId::Creep as usize => chimera::flesh::creep(),
         i if i == MeshId::Scarab as usize => tag_material(insects::rounded(insects::scarab()), MAT_CHITIN),
         i if i == MeshId::Mantis as usize => tag_material(insects::rounded(insects::mantis()), MAT_CHITIN),
