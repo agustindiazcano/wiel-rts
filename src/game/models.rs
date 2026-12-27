@@ -62,6 +62,7 @@ pub mod refinery;
 pub mod soldier;
 mod terrain;
 pub mod town;
+pub mod vanguard;
 mod weapons;
 mod ww2;
 pub mod gadgets;
@@ -551,6 +552,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::CityPolice as usize => civic::police(),
         i if i == MeshId::CityHospital as usize => civic::hospital(),
         i if i == MeshId::CityMall as usize => civic::mall(),
+        i if i == MeshId::CityBarracks as usize => civic::barracks(),
         i if i == MeshId::VaultFloor as usize => vault::floor(),
         i if i == MeshId::VaultUpper as usize => vault::upper(),
         i if i == MeshId::VaultLower as usize => vault::lower(),
@@ -572,6 +574,15 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::SuitBarrels as usize => exosuit::barrels(),
         i if i == MeshId::SuitTorch as usize => exosuit::torch(),
         i if i == MeshId::SuitCockpit as usize => exosuit::cockpit(),
+        i if i == MeshId::VanguardBody as usize => vanguard::body(),
+        i if i == MeshId::VanguardHead as usize => vanguard::head(),
+        i if i == MeshId::VanguardUpperArm as usize => vanguard::upper_arm(),
+        i if i == MeshId::VanguardForearm as usize => vanguard::forearm(),
+        i if i == MeshId::VanguardThigh as usize => vanguard::thigh(),
+        i if i == MeshId::VanguardShin as usize => vanguard::shin(),
+        i if i == MeshId::VanguardBlade as usize => vanguard::blade(),
+        i if i == MeshId::VanguardCapeSeg as usize => vanguard::cape_segment(),
+        i if i == MeshId::VanguardScarfSeg as usize => vanguard::scarf_segment(),
         i if i == MeshId::Creep as usize => chimera::flesh::creep(),
         i if i == MeshId::Scarab as usize => tag_material(insects::rounded(insects::scarab()), MAT_CHITIN),
         i if i == MeshId::Mantis as usize => tag_material(insects::rounded(insects::mantis()), MAT_CHITIN),
@@ -598,7 +609,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
-    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, CityPolice, CityHospital, CityMall, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower]) {
+    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, CityPolice, CityHospital, CityMall, CityBarracks, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower]) {
         MeshKind::Thin
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)

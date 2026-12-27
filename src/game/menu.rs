@@ -438,6 +438,7 @@ impl PauseMenu {
     /// Leaves every page and dialog.
     pub fn close_pages(&mut self) {
         (self.maps, self.workshop, self.enemies, self.settings, self.ask) = (None, None, None, None, None);
+        self.graphics.revert();
         self.graphics.page = None;
     }
 
@@ -446,7 +447,7 @@ impl PauseMenu {
     pub fn toggle(&mut self) {
         self.warning = "";
         if self.open {
-            if self.ask.take().is_some() {
+            if self.ask.take().is_some() || self.graphics.revert() {
                 return;
             }
             if let Some(w) = self.workshop.take() {

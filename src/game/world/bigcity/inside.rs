@@ -11,7 +11,7 @@ use super::{gap, City, NO_SLOT};
 use crate::game::ids::MeshId;
 use crate::game::models::catalog::Placed;
 use crate::game::models::lettering::glyph;
-use crate::game::models::rooms::{self, Door, Floor, Piece, Shape, Sign, Spot, Stuff, Venue, DOOR, DOORS_MAX};
+use crate::game::models::rooms::{self, Door, Floor, Piece, Quarters, Shape, Sign, Spot, Stuff, Venue, DOOR, DOORS_MAX};
 use crate::game::models::terrain_height;
 
 /// Meters from the player to a door when the inside appears, and when it goes.
@@ -91,7 +91,10 @@ impl Site {
     pub(super) fn new(mesh: MeshId, at: Vec3, yaw: f32, scale: Vec3, own: Aabb) -> Option<Self> {
         let style = rooms::style_of(mesh)?;
         let seed = (at.x * 8.0) as i64 as u64 ^ ((at.z * 8.0) as i64 as u64) << 24;
-        let shape = Shape::new(style, scale, seed);
+        let mut shape = Shape::new(style, scale, seed);
+        if mesh == MeshId::CityBarracks {
+            shape.quarters = super::quarters_at(flat(at));
+        }
         let turn = (yaw / std::f32::consts::FRAC_PI_2).round() as i32;
         let mut s = Self { mesh, at, turn: turn.rem_euclid(4) as u8, lo: Vec2::ZERO, hi: Vec2::ZERO, own, door: Vec2::ZERO, out: Vec2::ZERO, entrance: Vec2::ZERO, deck: None, pair: None, shape };
         (s.lo, s.hi) = s.area(s.shape.outer);
@@ -181,6 +184,10 @@ impl Site {
 
     pub fn trade(&self) -> Option<&'static str> {
         self.shape.trade()
+    }
+
+    pub fn quarters(&self) -> Option<Quarters> {
+        (self.mesh == MeshId::CityBarracks).then_some(self.shape.quarters)
     }
 
     pub fn venue(&self) -> Option<Venue> {
@@ -1192,6 +1199,12 @@ impl Site {
             let flicker = 0.85 + 0.15 * (clock * 9.0 + self.door.x).sin() * (clock * 2.3).sin();
             let col = v.color().map(|c| c * flicker);
             letters(name, px, |x0, x1, y0, y1| part(x0, x1, low + y0, low + y1, 0.65, Stuff::Light, col));
+        }
+        if let Some(q) = self.quarters() {
+            // Painted on a board over the entrance
+            let px = 0.045;
+            part(-1.55, 1.55, head + 0.36, head + 0.84, 0.30, Stuff::Plain, [0.07, 0.085, 0.045]);
+            letters(q.name(), px, |x0, x1, y0, y1| part(x0, x1, head + 0.44 + y0, head + 0.44 + y1, 0.32, Stuff::Plain, [0.72, 0.70, 0.55]));
         }
         // Outside the facade, which hides whatever is behind it
         let still = Door { hinge: up(self.place(Vec2::new(x - half, z + 0.045)), y), along: self.turned(Vec2::X), swing: self.turned(Vec2::Y), width: half * 2.0, tall: head, front: true, bars: false, open: false, turn: 0.0 };

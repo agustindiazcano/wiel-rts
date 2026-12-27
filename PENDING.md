@@ -1,11 +1,50 @@
 # PENDING.md — Pending Tasks (Wiel RTS)
 
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
+> **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
+
+## Master Prioritized Backlog (2026-12-26)
+
+### 1. SOTA Graphics & Active Pipeline (`feat/nextgen-graphics` → Phases 3–4)
+- [ ] **Live validation of `HOLLOW STATION` lighting & aesthetics**: confirm flashlight reach, ceiling lamps, and original palette/texture fidelity across `LOW`..`ULTRA` vs `PHOTOREAL (CLASSIC)` / `ULTRA (CLASSIC)`.
+- [x] **Publish `wiel-engine` `v0.1.10` (PR #48)** and pin `tag = "v0.1.10"` in `Cargo.toml` (clean `Cargo.lock` pointing to GitHub).
+- [ ] **Phase 3 — SOTA Graphics** ([docs/GRAPHICS_ROADMAP.md](docs/GRAPHICS_ROADMAP.md)):
+  - [ ] Per-object velocity vectors (`Rg16Float` / `prev_model`) to eliminate TAA and motion-blur ghosting on moving units and vehicles.
+  - [ ] Two-pass Hi-Z GPU occlusion culling (`multi_draw_indexed_indirect`) for `BIG CITY` and `TOWN`.
+  - [ ] Scalable local lighting: Stochastic Tile-Based Lighting (**SRS**) + **LTC Area Lights** (neon signs, windows, fluorescent tubes) + volumetric spotlights in froxel fog.
+  - [ ] World-space GI: spatial-hash radiance cache + lightweight compute **SDF GI (GI-1.0 / Brixelizer-style, no RT cores)** + local cubemaps + Rough SSR.
+  - [ ] SOTA water: **JONSWAP/TMA FFT ocean** (deep swells + coastal shoaling for `OMAHA BEACH`), Jacobian/depth-buffer shoreline foam, and projected chromatic caustics.
+  - [ ] Materials, foliage & optimization: POM self-shadowing, translucent smoke shadows, grass collision + wind in `vs_shadow`, RAM-cached **Octahedral Impostors** (trees / `BLACKSTORM` clouds), combat **decal pool** (impacts/craters), `WTX2` **BC7/BC5 1K–2K** textures, and depth-colliding GPU particles.
+- [ ] **Split `MAT_WOOD` in the engine** (fine wood for floors, doors and furniture; rough planks for crates and fences): the HD pack has one layer for both, now oak.
+- [ ] **Phase 4 — `OVERDRIVE` ("PC Destroyer")**:
+  - [ ] `8192` shadow maps + 3–4 cascade CSM + 64-tap PCSS + ReSTIR-sampled shadow maps for local lights.
+  - [ ] Planar water reflections + interactive wakes, **FFT Convolution Bloom** (aperture diffraction), cinematic **Bokeh DOF**, full-resolution GI (SDF GI / Radiance Cascades), and Windows TDR-safe dispatch splitting.
+- [ ] **Dedicated GPU & `--release` benchmarks**: run all presets and `sandbox/bench_graphics.txt` on a dedicated GPU (only Intel UHD 620 measured so far).
+
+### 2. High-Priority Manual Playtesting, Missions, UI & Audio
+- [ ] **`HOLLOW STATION`**: play full mission by hand (stage difficulty, 110 s escape, squad through doors, `J` radial orders, stalking/ceiling aliens), benchmark `sandbox/bench_hollow.txt` in `--release`, and decide whether large close creatures should fade in over-the-shoulder view.
+- [ ] **`THE VAULT`**: play full mission by hand (exosuit weight/speed, cannon, queen, bridge steam, 80 s escape) and add dedicated suit/gate/voice audio.
+- [ ] **New interface**: test every menu, shop, inventory, and editor with a real mouse; unify custom HUD drawing in exosuit and `HOLLOW STATION`/`THE VAULT` titles; finalize **game name and logo**.
+- [ ] **Large maps & modes balance + idle `--release` benchmarks**: manual playtest and idle benchmarks for `PROVING GROUND`, `PROVING STATION`, `HOSPITAL SIEGE`, `OMAHA BEACH`, `CHIMERA OUTBREAK`, `HIVE WORLD`, and `BIG CITY` (2×2 km, civic buildings, homes, shops, nightlife).
+- [ ] **Voices & dialogue ([docs/VOICES.md](docs/VOICES.md))**: generate varied female and new male voices, expanded dialogue/barks (civilians, scientists, police/S.W.A.T., military, sci-fi crew), sci-fi station PA / AI alarms, and audio for new radio calls (`Pinned`, `NeedAmmo`, `HereAmmo`, `Resupplied`, `Abducted`, `Cocooned`).
+
+### 3. Missing Models, Engine Features, Stability & Cleanup
+- [ ] **Missing models ([docs/ASSETS.md](docs/ASSETS.md))**: Phase 3 (temperate nature with engine plant LODs), weapon attachments (red dot, scope, suppressor, foregrip, bipod), and dedicated female tactical avatars (`MarineF`/`OfficerF`/`MedicF`).
+- [ ] **Engine & gameplay features**:
+  - [ ] Picture-in-picture bodycam screens in HUD (requires secondary render-to-texture view in `wiel-engine`).
+  - [ ] Single-mesh vertex updates in `wiel-engine` for smooth map-editor terrain sculpting.
+  - [ ] Enemies entering/climbing floors in `BIG CITY` buildings and enclosed-space senses extended to `TOWN`, `BIG CITY`, and hives.
+  - [ ] Author's remaining `WATER LAB` formulas (small-wave parallax, neon orbs, flat mirror, ice) and shader optimization.
+  - [ ] Phase 3.3: parallelize SoA zombie loop for >2,000 entities.
+- [ ] **Flaky tests, minor bugs & warnings**:
+  - [ ] Stabilize `hostiles_reach_the_player_anywhere_in_the_big_city`, `who_follows_the_player_does_not_stay_behind_to_aim`, `a_soldier_pushes_away_whoever_comes_close`, `an_ordered_car_makes_its_way_through_the_traffic`, and `the_player_drags_and_carries_a_wounded_and_never_throws_them`.
+  - [ ] Nothing tests that the cleverer hostiles foresee where somebody went and search wider: `the_cleverer_foresee_where_somebody_went_and_search_wider` was removed (7 of 60 runs failed with the code of `main`; the soldier strayed 3.98 m and the limit was 4).
+  - [ ] Fix occasional low-speed bumps in `BIG CITY` traffic and investigate isolated >100 ms GPU-wait frame spikes.
+  - [ ] Clean up compiler warnings (`dead_code` and unused imports).
 
 ## THE VAULT (2026-12-26)
 - [ ] Play the whole mission by hand: weight and speed of the exosuit, ammunition of the cannon, how long the growths and the queen last, the steam of the bridge and the 80 s of the escape.
 - [ ] Listen to it: the suit, the gates and the scenes use sounds that the game already had, and the radio lines have no recorded voice.
-- [ ] `hostiles_reach_the_player_anywhere_in_the_big_city` fails now and then, on `main` too (1 of 30 on `9297df8`, 3 of 30 here).
 
 ## HOLLOW STATION and view over the shoulder (2026-12-26)
 - [ ] Play the whole mission by hand: difficulty of each stage, the 110 s of the escape, whether the squad keeps up through the doors, and sounds.
@@ -14,7 +53,6 @@
 - [ ] The senses of closed places only work in HOLLOW STATION. On TOWN, BIG CITY and the hives the waves still know where everybody is.
 - [ ] Big creatures at close range cover the view over the shoulder (hives). See whether they should fade.
 - [ ] Measure it in release with `sandbox/bench_hollow.txt`.
-- [ ] `the_player_drags_and_carries_a_wounded_and_never_throws_them` fails every time since before this branch (also on `471decf`): the player drags less than 3 m in 2 s.
 
 ## Squad, aircraft and foliage follow-up (2026-12-25)
 - [ ] Check the draft PR's full GitHub Actions run before merging. Rebuild the executable after the last animation and aircraft changes.
@@ -30,8 +68,31 @@
 - [ ] The dash of the exosuit and the titles of HOLLOW STATION and THE VAULT still have their own drawing.
 
 ## Graphics
+- [ ] **Next-gen SOTA graphics overhaul — Phases 3–4** ([docs/GRAPHICS_ROADMAP.md](docs/GRAPHICS_ROADMAP.md)): Phases 0, 1, and 2 are merged (`wiel-engine v0.1.10`, PR #48); remaining: Phase 3 (SRS stochastic lighting + LTC area lights, GI-1.0/Brixelizer SDF world GI, JONSWAP/TMA FFT ocean, rough SSR + local cubemaps, POM self-shadow, octahedral impostors, decals, BC7 1K–2K, per-object velocity vectors & Hi-Z GPU culling), Phase 4 (`OVERDRIVE` 8K/CSM/ReSTIR, planar water, FFT bloom, Bokeh DOF).
+- [x] Publish `wiel-engine` `feat/nextgen-graphics` as `v0.1.10` (PR #48) and update `tag` in `Cargo.toml`.
 - [ ] Try the presets by hand and on a dedicated GPU. Only an Intel UHD 620 was measured.
 - [ ] Velocity of each object, for TAA and motion blur.
+
+## C17 / C++ / ISPC Native Kernels Plan (2026-12-26)
+- [ ] **Master Priority Plan** ([docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md)): opt-in `c-kernels` feature using coarse-grained `#[repr(C)]` SoA batch FFI with live Rust vs C17 A/B toggles; keep tactical AI (`squad.rs`, `wits.rs`, `stalker.rs`, `entry.rs`), maps, editor, and UI **100% in Rust**.
+- [ ] **Engine Graphics Priorities (`wiel-engine`)**:
+  - [ ] **P1 — Texture Compression & Native GPU Upload (`src/textures.rs`)**: integrate C++/ISPC (`ispc_texcomp` / `bc7enc_rdo` / `basis_universal`) for Phase 3 1K–2K BC7/BC5 bakes and upload BC3/BC7 natively to GPU (stop CPU decode-to-RGBA8 wasting 4× bandwidth on Intel UHD 620).
+  - [ ] **P2 — Masked Software Occlusion Culling (`src/occlusion.rs`)**: replace 96×54 scalar `CPU Assist` with C++ AVX2 (`Intel MaskedOcclusionCulling`) or ISPC 8×4 tile rasterizer for iGPUs (alongside Two-Pass Hi-Z in WGSL for modern GPUs).
+  - [ ] **P5 — Geometry / Cluster LOD (`src/mesh/optimize.rs`)**: extend existing C++ `meshoptimizer` FFI with `clusterlod.h` Continuous Cluster LOD + quantized vertices.
+- [ ] **Game Kernels (`wiel-rts`)**:
+  - [ ] **Phase 0**: Record `--release` baselines (`lab_cost`, new `water_lab_cost`, new `crowd_cost`) and wire `build.rs` (`cc`) + `csrc/wiel_kernels.h`.
+  - [ ] **P4 / Phases 1–2 — C17 Physics & Water in `PHYSICS LAB` & `WATER LAB`**: build full C17 + Wide SIMD SoA solver (gravity/wells/drag/blasts, 3D CSR broadphase, graph-colored AVX2/SSE2 contacts & crate bones with TGS Soft / AVBD for `< 1.0 cm` pyramid stability, BVH4 static boxes + bilinear heightfield, SIMD JONSWAP/Golden/Sapito water & buoyancy, BVH4 raycasts). Validate against all 12 `solver.rs` tests; **if it flies (`< 3 ms/step` at 2,400 bodies, 60+ FPS in `WATER LAB`), graduate it into main gameplay maps** (debris, crates, grenades, buoyancy, ballistics).
+  - [ ] **P3 & P6 / Phase 3 — Batched BVH4 LOS/Ballistics & Spatial Crowd AI**: C17/ISPC static BVH4 batched LOS/ballistics (`senses.rs`, `ballistics.rs`, `cover.rs`), fused 2D CSR SIMD crowd separation + pack-count + heavy-shield sweep (`zombie.rs`, Phase 3.3 >2,000 hostiles, benchmarked vs Rust `pulp`/`wide`), bit-packed BFS/HPA\* flow-field kernel (`nav.rs`), and AI LOD (>45 m).
+
+## Expanded Sandbox Physics, Perks, Weapon Customization & Fire Plan (2026-12-27)
+- [ ] **Master Gameplay & Physics Expansion Plan** ([docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md)):
+  - [ ] **Enlarged 5-zone `PHYSICS LAB` (140×140 m)**: gravity/pyramids, destructible 2-storey house/bunker, ragdoll range, Half-Life prop-stacking/climbing course, and fire/trees yard.
+  - [ ] **C17 XPBD Ragdolls**: 12–24 active ragdolls × 11 particles / 10 bones + bake-and-sleep + hit-zone death impulses (`CharacterId` + `part_id` corpse shader for creatures).
+  - [ ] **Modular Building Destruction & Collapse**: subdivided `Piece` panels, C17 BFS support graph, 64–128 physical debris pool, single-mesh `GeometryArena` update, BVH4 `active_mask` sync with `ballistics.rs`/`senses.rs`/`cover.rs`/`nav.rs`.
+  - [ ] **Half-Life Object Grabbing, Charged Throws & Stack-Climbing** (`haul.rs`): grab any prop (cans, stones, crates, furniture, bodies), hold-to-charge throw scaled by player strength, material kinetic damage, and standing/jumping/climbing on prop stacks (anti-prop-fly guard).
+  - [ ] **Per-Unit Kill Counter, XP Levels & Shop-Gated Perks** (`perks.rs`, `shop.rs`, `allies.rs`): individual `kills`/`xp`/`level` per unit (player + every squadmate), perks & high-tier items bought with Gold and gated by XP level.
+  - [ ] **Modular Weapon & Attachment Customization** (`attachments.rs`, `models/firearms.rs`, `shop.rs`): live attach/detach sockets for optics/sights, muzzle/suppressor, side rail (laser sight, weapon flashlight), stock, foregrip/bipod, and magazines with real stat & stealth-noise modifiers.
+  - [ ] **Fire Propagation & Material Consumption** (`fire.rs`, `hazards.rs`): wind-driven spread with BVH4 stone firebreaks, progressive charring & collapse of wood/fuel/trees, and water/rain extinction.
 
 ## Combat playtesting
 - [ ] Check the feel of rifle tracking, movement, corner peeks and alternating fire on EARTH OUTPOST and crowded maps with a keyboard and mouse.
@@ -149,7 +210,6 @@
 - [ ] 🔴 **Tanks to the author's taste**: try by hand their speed, the time between shells (5 s the battle tank, 4 s the one of 1944) and their damage (260 in 4.2 m and 170 in 3.4 m). They are in `MY MAPS` and in the editor, and the one of 1944 waits on OMAHA BEACH: try there how much it changes the difficulty. Its armor lets 10% of the shots through to whoever drives, and it cannot be destroyed.
 - [ ] 🟡 **Vehicles in pieces, measure on the UHD 620**: `sandbox/bench_wallstreet.txt` and `sandbox/bench_bigcity.txt` in PHOTOREAL. If it costs too much, lower `chassis::reach`. Measure BIG CITY in TOASTER too: the new cars add up to 9 draw calls there.
 - [ ] 🟡 **Traffic of BIG CITY**: cars still touch the one ahead at low speed in some runs (8 of 160 seeds of 240 s; before, 44, most of them crashes in the crossings).
-- [ ] 🟡 **Test that fails now and then**: `hostiles_reach_the_player_anywhere_in_the_big_city`, 7 of 299 runs in profile `iter`, the same on `main`. One hostile of about 30 is still on its way, 20 to 50 m off, when the 100 s of the test end.
 - [ ] 🟡 **For the missing models, in the engine**: levels of detail for plants, fine wood and other materials, and more materials in the glTF importer.
 - [ ] 🔴 **CHIMERA OUTBREAK to the author's taste**: try by hand the difficulty, how fast the infection goes, the dives of the harpies and the reach of the lurkers.
 - [ ] 🟡 **CHIMERA OUTBREAK, measure on a real GPU**: it was only drawn with a software renderer (llvmpipe).
@@ -167,7 +227,11 @@
 - [ ] 🔴 **Houses, flats, offices and shops of BIG CITY to the author's taste**: walk some of them by hand.
 - [ ] 🟢 **Signs of the shops of BIG CITY**: the names on the facades are part of the model and do not match what each shop sells. Lobbies and warehouses keep their simple insides.
 - [ ] 🟢 **Light at the top of the inner walls of BIG CITY**: with the sun up, a thin saw-toothed line of light shows where some walls meet the ceiling.
-- [ ] 🟢 **BIG CITY, around it**: soldiers in the military base, people on the beach, an inside for the barracks and a highway over the streets instead of crossing them.
+- [x] **BIG CITY, military base**: soldiers (`garrison.rs`) and four kinds of barracks with their insides (`models/rooms/barracks.rs`).
+- [ ] 🔴 **Military base of BIG CITY to the author's taste**: walk it by hand, with a car too, and bring creatures to a gate.
+- [ ] 🟡 **Military base of BIG CITY, measure with the PC idle**: FPS with the platoon in sight, in both graphics modes.
+- [ ] 🟢 **Soldiers of the base**: nobody climbs the towers, they do not take cover, do not talk to the player, and do not mind when the player shoots.
+- [ ] 🟢 **BIG CITY, around it**: people on the beach and a highway over the streets instead of crossing them.
 - [ ] 🟢 **Thin solids and the dash**: with the longest frame a dash crosses boxes under 1.36 m thick.
 - [ ] 🟢 **Open doors of BIG CITY from the street**: a dark panel shows behind them, because the model of the facade has no hole.
 - [ ] 🔴 **Buildings of BIG CITY to the author's taste**: try by hand the lifts, third-person camera in the halls and the time that soldiers take to climb.
@@ -179,8 +243,7 @@
 - [ ] 🟡 **Sea color in the engine**: `SCATTER` (`common.wgsl`) is fixed and tropical. Normandy needs to be able to pass it from `SceneLook`.
 - [ ] 🟢 **1944 uniforms**: they are the modern avatars dyed, with helmet and webbing on top; they keep glasses and vest.
 - [ ] 🔴 **RED MESA and TERRAFORMATION to the author's taste**: try by hand the prices, difficulty of the waves and the hive, pace of the cinematic (25 s) and handling of the new vehicles.
-- [ ] 🟡 **Unstable test of the squad**: `who_follows_the_player_does_not_stay_behind_to_aim` fails at random (11 of 75 runs, and it turned the CI of `main` red twice). Its limit is 10.5 m and the soldiers stay from 8.6 to 11.7 m behind; without the fix it protects, from 9.2 to 13.0, so a higher limit would not tell them apart: it needs another measure.
-- [ ] 🟡 **Unstable BIG CITY test**: `hostiles_reach_the_player_anywhere_in_the_big_city` fails at random (10 of 24 runs before the new maps): one enemy out of 30 does not reach the corner (-352, -330).
+- [ ] 🟡 **Without a test**: that whoever follows the player does not stay behind to aim, and that hostiles reach the player anywhere in BIG CITY (one of about 30 is sometimes late). Their tests failed at random (5 of 30 and 3 of 9 runs) and were removed. A new one needs a fixed seed or a measure that tells right from wrong.
 - [ ] 🟢 **Closing without a window**: after about 45 s of `--headless` without captures, the process ends with a wgpu error because the GPU was left with frames behind. It happens on any map; with a window it does not.
 - [ ] 🔴 **Small bodycam screens**: needs an engine change. Today `Renderer::render` draws a single view per frame and the HUD only accepts colored rectangles. It has to draw a second, small scene into a texture and be able to show it in the HUD.
 - [ ] 🟡 **Vehicles and gear to the author's taste**: try by hand the speed, brakes, damage when running people over, flashlight range and goggle prices.
@@ -214,7 +277,6 @@
 - [ ] 🟢 **Pedestrians and soldiers**: have bullets and cars hurt pedestrians (decide it first) and have soldiers climb.
 - [ ] 🟡 **Isolated frames of 100 ms or more waiting for the GPU**: they also appear on WALL STREET and without loading blocks; the cause remains to be found.
 - [ ] ⚪ **Editor on BIG CITY**: needs to save by block and object, not by index.
-- [ ] 🟢 **Another unstable test**: `hostiles_reach_the_player_anywhere_in_the_big_city` fails at random about 4 times out of 10 (29 of 30 arrive), the same as before TOWN (11 of 24 and 10 of 24).
 - [ ] 🟢 **Unstable test**: `a_soldier_pushes_away_whoever_comes_close` fails at random every so often (28 of 300 runs; 26 of 300 before the vehicles).
 - [ ] 🔴 **WALL STREET to the author's taste**: try by hand the difficulty, light and route of the hordes.
 - [ ] 🟢 **WALL STREET**: the mounted machine guns, the armored vehicles and the Humvees are scenery; nobody operates them.

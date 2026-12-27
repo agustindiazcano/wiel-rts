@@ -7,9 +7,9 @@ All Poly Haven textures are licensed **CC0 1.0 Universal (Public Domain)**.
 |---:|---|---|
 | 0 | `MAT_TERRAIN` | Poly Haven CC0 (`dirt_floor`) |
 | 1 | `MAT_STONE` | Poly Haven CC0 (`brick_wall_001`) |
-| 2 | `MAT_WOOD` | Poly Haven CC0 (`wood_planks`) |
+| 2 | `MAT_WOOD` | Poly Haven CC0 (`wood_floor`, patch and recipe in `tools/textures/scans.py`) |
 | 3 | `MAT_CLOTH` | Poly Haven CC0 (`hessian_230`) |
-| 4 | `MAT_PLAIN` | Poly Haven CC0 (`grey_plaster`) |
+| 4 | `MAT_PLAIN` | Poly Haven CC0 (`white_plaster_02`, patch and recipe in `tools/textures/scans.py`) |
 | 5 | `MAT_PAINT` | Poly Haven CC0 (`metal_plate_02`) |
 | 6 | `MAT_CONCRETE` | Poly Haven CC0 (`brushed_concrete`) |
 | 7 | `MAT_FOLIAGE` | Poly Haven CC0 (`leafy_grass`) |
@@ -20,6 +20,6 @@ All Poly Haven textures are licensed **CC0 1.0 Universal (Public Domain)**.
 | 12 | `MAT_ROCK` | Poly Haven CC0 (`cliff_side`) |
 | 13 | `MAT_CAMO` | Poly Haven CC0 (`waffle_pique_cotton`) |
 | 14 | `MAT_CHITIN` | Poly Haven CC0 (`brown_leather`) |
-| 15 | `MAT_TWILL` | Poly Haven CC0 (`denim_fabric`) |
+| 15 | `MAT_TWILL` | Poly Haven CC0 (`denim_fabric`, patch and recipe in `tools/textures/scans.py`) |
 | 16 | `MAT_MOLDED` | Poly Haven CC0 (`rubberized_track`) |
 | 17 | `MAT_ANODIZED` | Poly Haven CC0 (`blue_metal_plate`) |

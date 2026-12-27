@@ -16,7 +16,8 @@ use super::{Spot, World};
 use inside::{Inside, Site};
 use crate::game::vehicles::{Parked, VehicleKind};
 use crate::game::ids::{MapId, MeshId};
-use crate::game::models::bigcity::{civic, Civic, district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, OLD, BASE, BASE_SIDE, BALE, SIGN_POST, RING, WALK, WATER_Y};
+use crate::game::models::rooms::Quarters;
+use crate::game::models::bigcity::{block_at, civic, Civic, district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, OLD, BASE, BASE_SIDE, BALE, SIGN_POST, RING, WALK, WATER_Y};
 use crate::game::models::chassis::{self, Motion};
 use crate::game::models::checkpoint::BARRIER_LEN;
 use crate::game::models::city_meshes::{self, MODELS};
@@ -198,6 +199,8 @@ pub struct City {
     taken: Vec<(u16, Vec3, Option<(usize, Aabb)>)>,
     slots: Vec<Slot>,
     free: Vec<u16>,
+    /// Keep visited blocks resident when RAM budget allows generous slot capacity.
+    retain_visited: bool,
     /// Loads everything at once the next time: the map has just opened.
     fresh: bool,
     /// What the last `stream` saw, for `render`.
@@ -635,6 +638,27 @@ fn base_wall(ix: i32, iz: i32, k: usize) -> Option<bool> {
     [a == 0, a == last, b == 0, b == last][k].then_some(if k < 2 { b } else { a } % 2 == 1)
 }
 
+/// Middle and way out of every gate of the base.
+pub fn base_gates() -> impl Iterator<Item = (Vec2, f32)> {
+    let blocks = (0..BASE_SIDE).flat_map(|a| (0..BASE_SIDE).map(move |b| (BASE.0 + a, BASE.1 + b)));
+    blocks.flat_map(|(ix, iz)| {
+        let open = move |k: &usize| base_wall(ix, iz, *k) == Some(true);
+        (0..4).filter(open).map(move |k| (on_side(ix, iz, k, 0.0, sides(ix, iz)[k].margin() + 0.6), OUT[k]))
+    })
+}
+
+/// What the barracks at `p` are for: two rows of two in each block.
+fn quarters_at(p: Vec2) -> Quarters {
+    let (ix, iz) = block_at(p.x, p.y);
+    let c = middle(ix, iz);
+    let other = (ix - BASE.0).rem_euclid(4) as usize;
+    match (p.y > c.z, p.x > lot(ix, iz).0.x) {
+        (false, _) => Quarters::Bunks,
+        (true, false) => [Quarters::Mess, Quarters::Command, Quarters::Armory, Quarters::Mess][other],
+        (true, true) => [Quarters::Armory, Quarters::Bunks, Quarters::Command, Quarters::Bunks][other],
+    }
+}
+
 fn base_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32) {
     let (c, half) = lot(ix, iz);
     let f = Frame::new(c, half, false);
@@ -658,8 +682,9 @@ fn base_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32) {
     }
     match b {
         0 => {
-            for (u, v) in [(-11.0, -8.0), (11.0, -8.0), (-11.0, 10.0), (11.0, 10.0)] {
-                l.put(MeshId::FortBarracks, f.at(u, v), if v > 0.0 { PI } else { 0.0 }, Vec3::ONE, concrete);
+            // In two rows that look at each other
+            for (u, v) in [(-11.0, -4.0), (11.0, -4.0), (-11.0, 7.0), (11.0, 7.0)] {
+                l.put(MeshId::CityBarracks, f.at(u, v), if v > 0.0 { PI } else { 0.0 }, Vec3::ONE, concrete);
             }
         }
         1 if a != 1 => {
@@ -1210,6 +1235,7 @@ impl City {
         let solids = Solids::new(solids);
         inside::find_entrances(&mut sites, &solids);
         sites.shrink_to_fit();
+        let slot_cap = wiel_engine::memory::MemoryBudget::default().city_block_slots().max(SLOTS);
         Self {
             landmarks: marks,
             sites,
@@ -1217,8 +1243,9 @@ impl City {
             blocks,
             solids,
             taken: Vec::new(),
-            slots: (0..SLOTS).map(|_| Slot { block: 0, stage: 0, pieces: Vec::with_capacity(PIECES) }).collect(),
-            free: (0..SLOTS as u16).rev().collect(),
+            slots: (0..slot_cap).map(|_| Slot { block: 0, stage: 0, pieces: Vec::with_capacity(PIECES) }).collect(),
+            free: (0..slot_cap as u16).rev().collect(),
+            retain_visited: slot_cap > SLOTS,
             fresh: true,
             frustum: Frustum::from_view_proj(Mat4::IDENTITY),
             focus: Vec3::ZERO,
@@ -1323,18 +1350,24 @@ impl City {
         };
         let shaded = |b: &Block| gap(b.ix, b.iz, focus) < 64.0;
         let (mut shadows, mut busy) = (false, false);
-        for k in 0..self.slots.len() {
-            let slot = &mut self.slots[k];
-            let block = &mut self.blocks[slot.block as usize];
-            if block.slot != k as u16 {
-                continue;
-            }
-            if outside(block, DROP - LOAD) > 0.0 {
-                block.slot = NO_SLOT;
-                busy = true;
-                shadows |= shaded(block);
-                slot.pieces.clear();
-                self.free.push(k as u16);
+        // On high-RAM systems, retain already-built blocks in memory unless free slots run low.
+        if !self.retain_visited || self.free.len() < 24 {
+            for k in 0..self.slots.len() {
+                let slot = &mut self.slots[k];
+                let block = &mut self.blocks[slot.block as usize];
+                if block.slot != k as u16 {
+                    continue;
+                }
+                if outside(block, DROP - LOAD) > 0.0 {
+                    block.slot = NO_SLOT;
+                    busy = true;
+                    shadows |= shaded(block);
+                    slot.pieces.clear();
+                    self.free.push(k as u16);
+                    if self.retain_visited && self.free.len() >= 48 {
+                        break;
+                    }
+                }
             }
         }
         loop {
@@ -1498,7 +1531,7 @@ impl City {
 
     /// Blocks and pieces in memory, and the bytes reserved for the city.
     pub fn usage(&self) -> (usize, usize, usize) {
-        let used = SLOTS - self.free.len();
+        let used = self.slots.len() - self.free.len();
         let pieces = self.slots.iter().map(|s| s.pieces.len()).sum();
         let of = |n: usize, size: usize| n * size;
         let bytes = of(self.landmarks.capacity(), size_of::<Landmark>())
@@ -1578,8 +1611,9 @@ mod tests {
                 assert!(a.len() < PIECES, "{ix} {iz}: {}", a.len());
             }
         }
-        // And after leaving it and coming back
+        // And after leaving it and coming back (force eviction regardless of host RAM cache)
         let mut city = world().city.unwrap();
+        city.retain_visited = false;
         let find = |c: &City| c.slots.iter().find(|s| c.blocks[s.block as usize].slot != NO_SLOT && (c.blocks[s.block as usize].ix, c.blocks[s.block as usize].iz) == (7 + OLD, 7 + OLD)).map(|s| describe(&s.pieces));
         city.stream(&view(START, 10.0));
         let first = find(&city).expect("the block of the squad is loaded");

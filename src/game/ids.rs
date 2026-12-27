@@ -51,10 +51,14 @@ pub enum MapId {
     Hollow = 23,
     /// What HOLLOW STATION was dug to reach: an exosuit, a fall and a queen.
     Vault = 24,
-    /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 25,
     /// A ship in orbit and, under it, a planet made from a seed.
     HiveWorld = 18,
+    /// Peaceful visual showcase courtyard for testing all graphics effects together.
+    GraphicsLab = 25,
+    /// Studio showcase courtyard for testing models, procedural animations & spring physics.
+    AnimLab = 26,
+    /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
+    Custom = 27,
 }
 
 impl MapId {
@@ -83,7 +87,9 @@ impl MapId {
             Self::Terraformation => Self::HiveWorld,
             Self::HiveWorld => Self::Chimera,
             Self::Chimera => Self::ProvingGround,
-            Self::ProvingGround => Self::PhysicsLab,
+            Self::ProvingGround => Self::GraphicsLab,
+            Self::GraphicsLab => Self::AnimLab,
+            Self::AnimLab => Self::PhysicsLab,
             Self::PhysicsLab => Self::WaterLab,
             Self::WaterLab | Self::Custom => Self::EarthOutpost,
         }
@@ -151,6 +157,8 @@ impl MapId {
             Self::HiveWorld => "HIVE WORLD",
             Self::Chimera => "CHIMERA OUTBREAK",
             Self::ProvingGround => "PROVING GROUND",
+            Self::GraphicsLab => "GRAPHICS LAB",
+            Self::AnimLab => "ANIMATION LAB",
             Self::Custom => "MY MAP",
         }
     }
@@ -734,6 +742,18 @@ pub enum MeshId {
     SuitBarrels,
     SuitTorch,
     SuitCockpit,
+    /// Barracks of the military base of BIG CITY.
+    CityBarracks,
+    /// Sculpted cyber-tactical blade operator ("VANGUARD") & curved cloth segments.
+    VanguardBody,
+    VanguardHead,
+    VanguardUpperArm,
+    VanguardForearm,
+    VanguardThigh,
+    VanguardShin,
+    VanguardBlade,
+    VanguardCapeSeg,
+    VanguardScarfSeg,
     COUNT,
 }
 

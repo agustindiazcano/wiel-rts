@@ -1,4 +1,7 @@
 pub mod allies;
+pub mod anim;
+pub mod anim_lab;
+pub mod vanguard;
 pub mod arrival;
 pub mod assault;
 pub mod bag;
@@ -31,6 +34,7 @@ pub mod fauna;
 pub mod flak;
 pub mod gadgets;
 pub mod gait;
+pub mod garrison;
 pub mod gear;
 pub mod graphics;
 pub mod gore;
@@ -156,6 +160,8 @@ enum Victim {
     Hull,
     Hand(usize),
     Sentry(usize),
+    /// A soldier of the base of BIG CITY.
+    Garrison(usize),
 }
 
 /// Share of a blast of the player that reaches the squad and themselves.
@@ -200,6 +206,7 @@ pub struct Game {
     pub civilians: Civilians,
     pub traffic: traffic::Traffic,
     pub crowd: crowd::Crowd,
+    pub garrison: garrison::Garrison,
     pub outbreak: Outbreak,
     pub hazards: hazards::Hazards,
     pub gore: gore::Gore,
@@ -349,6 +356,7 @@ pub struct Game {
     control_groups: [u32; 5],
     /// Seconds since last control-group tap and which group was tapped (for double-tap centering).
     group_tap: (f32, usize),
+    anim_lab: anim_lab::AnimLab,
 }
 
 /// Pixels the mouse may travel and still count as a click (vs. a drag).
@@ -398,6 +406,7 @@ impl Game {
             civilians: Civilians::default(),
             traffic: traffic::Traffic::default(),
             crowd: crowd::Crowd::default(),
+            garrison: garrison::Garrison::default(),
             outbreak: Outbreak::new(),
             hazards: hazards::Hazards::default(),
             gore: gore::Gore::new(),
@@ -438,7 +447,7 @@ impl Game {
             drawn_rich: false,
             drawn_hd_textures: false,
             last_wave,
-            ally_shots_buf: Vec::with_capacity(16),
+            ally_shots_buf: Vec::with_capacity(96),
             flame_hits_buf: Vec::with_capacity(32),
             prey: Vec::with_capacity(64),
             victims: Vec::with_capacity(64),
@@ -506,6 +515,7 @@ impl Game {
             order_marker_hostile: false,
             control_groups: [0; 5],
             group_tap: (f32::MAX, 0),
+            anim_lab: anim_lab::AnimLab::default(),
         }
     }
 
@@ -541,10 +551,10 @@ impl Game {
             MapId::Refinery => crate::game::models::GroundProfile::Refinery,
             MapId::Carrier => crate::game::models::GroundProfile::Carrier,
             MapId::Antarctica => crate::game::models::GroundProfile::Antarctica,
-            MapId::Jungle => crate::game::models::GroundProfile::Jungle,
+            MapId::Jungle | MapId::GraphicsLab => crate::game::models::GroundProfile::Jungle,
             MapId::Fortress => crate::game::models::GroundProfile::Fortress,
             MapId::Normandy => crate::game::models::GroundProfile::Normandy,
-            MapId::PhysicsLab => crate::game::models::GroundProfile::Lab,
+            MapId::PhysicsLab | MapId::AnimLab => crate::game::models::GroundProfile::Lab,
             MapId::WaterLab => crate::game::models::GroundProfile::WaterLab,
             MapId::WallStreet => crate::game::models::GroundProfile::WallStreet,
             MapId::BigCity => crate::game::models::GroundProfile::BigCity,
@@ -588,6 +598,7 @@ impl Game {
             // Up to the big ship from the edge of the air
             MapId::HiveWorld => 3600.0,
             MapId::Chimera => 330.0,
+            MapId::GraphicsLab => 360.0,
             MapId::Custom => 1500.0,
             _ => 220.0,
         };
@@ -888,7 +899,7 @@ impl Game {
     /// Places where hostiles come from without a way to the player.
     fn cut_off_entries(&mut self) -> usize {
         // The fort of PROVING GROUND is closed on purpose: hostiles go over its wall.
-        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault) || self.lab.active {
+        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault | MapId::GraphicsLab | MapId::AnimLab) || self.lab.active {
             return 0;
         }
         // Without entries, the waves of these maps only come from places that reach the player.
@@ -1090,6 +1101,7 @@ impl Game {
         self.civilians.list.clear();
         self.traffic.reset(self.world.map_id == MapId::BigCity);
         self.crowd.reset(self.world.map_id == MapId::BigCity);
+        self.garrison.reset(self.world.map_id == MapId::BigCity);
         self.infection.reset();
         self.world.hulls.clear();
         self.outbreak = Outbreak::new();
@@ -1167,6 +1179,24 @@ impl Game {
             self.zombies.hold = true;
             self.player.position = if self.lab.wet() { Vec2::new(0.0, 6.0) } else { Vec2::new(0.0, 25.0) };
             self.player.yaw = std::f32::consts::PI;
+        }
+        self.anim_lab.reset(self.world.map_id == MapId::AnimLab);
+        if self.world.map_id == MapId::AnimLab {
+            // Peaceful animation studio: no hostiles, player faces the hero turntable.
+            self.zombies.hold = true;
+            self.player.position = world::anim_lab::START;
+            self.player.yaw = std::f32::consts::PI;
+            self.allies.reset();
+        }
+        if self.world.map_id == MapId::GraphicsLab {
+            // Peaceful visual gallery: no hostiles, player faces the showcase plaza & squad.
+            self.zombies.hold = true;
+            self.player.position = world::graphics_lab::START;
+            self.player.yaw = std::f32::consts::PI;
+            self.allies.reset();
+            for (k, x) in [-3.2_f32, -1.1, 1.1, 3.2].into_iter().enumerate() {
+                self.allies.enlist(k, Vec2::new(x, 4.2), 0.0);
+            }
         }
         self.populate();
         self.begin_outpost();
@@ -1702,6 +1732,7 @@ impl Game {
         }
 
         self.update_lab(dt);
+        self.anim_lab.update(dt, &self.input);
         self.visit_buildings(dt);
         if !self.use_passage() && !self.update_wheels() {
             self.take_control();
@@ -1872,6 +1903,10 @@ impl Game {
         self.update_outpost(dt);
         self.fire_turrets(dt);
         self.update_gadgets(dt);
+        let focus = if self.camera.is_command() { self.camera.target } else { self.player.world_pos() };
+        let on_foot = if self.player.aboard.is_none() { self.player.position } else { Vec2::INFINITY };
+        let heard = self.crowd.heard.take();
+        self.garrison.update(dt, on_foot, Vec2::new(focus.x, focus.z), heard, &self.zombies, &self.world, &mut self.ally_shots_buf);
         for i in 0..self.drones.launched.len() {
             self.sound.play(Sfx::Missile, self.drones.launched[i]);
         }
@@ -1998,8 +2033,8 @@ impl Game {
         self.munitions.haze(&mut self.zombies.haze);
         self.list_prey();
         self.guide_hostiles(dt);
-        // More bodies to draw only where the graphics are for that.
-        self.zombies.keep = if self.menu.graphics.mode() == GraphicsMode::Photoreal { zombie::bodies::MOST } else { zombie::bodies::FEW };
+        // Battlefield corpse persistence scales with the automatic RAM budget (even on TOASTER/LOW).
+        self.zombies.keep = self.menu.graphics.memory_budget().corpse_cap(self.menu.graphics.mode() == GraphicsMode::Toaster);
         self.zombies.update(dt, self.player.position, &self.prey, &self.world, &mut self.nav, &mut self.bites);
         // Sync active predator pins onto allies and the player.
         for a in &mut self.allies.allies {
@@ -2114,6 +2149,18 @@ impl Game {
                     let died = self.crowd.hurt(k, bite.damage);
                     if died && sick {
                         self.infection.claim(p, Body::Passerby);
+                    }
+                    self.effects.spawn_human_blood(at, Vec2::Y, died);
+                    if died {
+                        self.sound.play(Sfx::Hurt, at);
+                    }
+                }
+                Victim::Garrison(k) => {
+                    let p = self.garrison.list[k].pos;
+                    let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 1.1, p.y);
+                    let died = self.garrison.hurt(k, bite.damage);
+                    if died && sick {
+                        self.infection.claim(p, Body::Trooper);
                     }
                     self.effects.spawn_human_blood(at, Vec2::Y, died);
                     if died {
@@ -2276,6 +2323,7 @@ impl Game {
             self.arrival.render(renderer);
         }
         self.lab.render(renderer);
+        self.anim_lab.render(renderer, eye);
         self.render_voyage(renderer);
         self.insertion.render(renderer);
         self.siege.render(renderer, self.elapsed);
@@ -2285,6 +2333,7 @@ impl Game {
         self.render_outpost(renderer);
         self.traffic.render(renderer, self.camera.eye_position());
         self.crowd.render(renderer);
+        self.garrison.render(renderer);
         self.company.render(renderer);
         if !self.assault.active {
             self.jets.render(renderer);
@@ -2312,6 +2361,7 @@ impl Game {
         self.render_chimera(renderer);
         self.render_lights(renderer, lit);
         if !self.player.torn && !self.suit.on && !self.vault.active() && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+            renderer.push_capsule_shadow(self.player.world_pos() + Vec3::Y * 0.72, 0.44);
             self.player.render(renderer, &self.camera);
         }
         if self.camera.is_command() && self.player_selected && self.player.alive && !self.world.veiled(self.player.world_pos()) {
@@ -2743,6 +2793,10 @@ impl Game {
         for (i, pos) in self.crowd.exposed(self.player.position, 30.0).take(8) {
             self.prey.push(Prey { pos, radius: crowd::RADIUS, exposure: 1.0, height: 0.0, ..Prey::default() });
             self.victims.push(Victim::Passerby(i));
+        }
+        for (i, pos) in self.garrison.exposed(self.player.position, 40.0).take(8) {
+            self.prey.push(Prey { pos, radius: garrison::RADIUS, exposure: 1.0, height: 0.0, ..Prey::default() });
+            self.victims.push(Victim::Garrison(i));
         }
         if self.dday.on {
             self.zombies.hunted = self.prey.len();
@@ -4077,6 +4131,9 @@ impl Game {
         if self.lab.active && !self.camera.is_command() {
             self.lab.render_hud(renderer);
         }
+        if self.anim_lab.active && !self.camera.is_command() {
+            self.anim_lab.render_hud(renderer);
+        }
         self.render_vehicle_hud(renderer);
         self.render_passage_hud(renderer);
         if self.jets.any() && self.vehicles.driving.is_none() && !self.camera.is_command() {
@@ -4329,33 +4386,6 @@ mod mission_tests {
     }
 
     #[test]
-    fn who_follows_the_player_does_not_stay_behind_to_aim() {
-        let mut game = Game::new(1280.0, 720.0);
-        game.switch_map(MapId::EarthOutpost);
-        game.skip_cinematic();
-        game.zombies.reset();
-        game.zombies.to_spawn = 0;
-        game.zombies.hold = true;
-        game.allies.reset();
-        for _ in 0..3 {
-            game.allies.spawn_near(allies::Role::Gunner, game.player.position, &game.world);
-        }
-        let start = game.player.position;
-        for k in 0..4 {
-            game.zombies.add(start + Vec2::new(k as f32 * 3.0 - 4.5, 12.0), start, zombie::ZombieKind::Runner);
-        }
-        // The player backs away from somebody in sight, faster than a walk.
-        let mut most = 0.0f32;
-        for k in 0..360 {
-            game.player.position = start - Vec2::Y * (k as f32 * 0.016 * gait::RUN);
-            game.zombies.toughen();
-            game.step(0.016, 1280.0, 720.0);
-            most = most.max(game.allies.allies.iter().map(|a| a.pos.distance(game.player.position)).fold(0.0, f32::max));
-        }
-        assert!(most < 10.5, "somebody was {most} m behind");
-    }
-
-    #[test]
     fn a_soldier_pushes_away_whoever_comes_close() {
         let mut game = Game::new(1280.0, 720.0);
         game.switch_map(MapId::EarthOutpost);
@@ -4531,30 +4561,6 @@ mod editor_tests {
             assert!(steps < 6000, "still on the way: {:?}", late());
         }
         println!("{:.0} s", steps as f32 * 0.05);
-    }
-
-    #[test]
-    fn hostiles_reach_the_player_anywhere_in_the_big_city() {
-        for at in [Vec2::new(32.0, 96.0), Vec2::new(-352.0, -330.0), Vec2::new(300.0, 390.0)] {
-            let mut game = big_city();
-            game.god_mode = true;
-            game.allies.reset();
-            game.player.position = game.world.resolve_circle(at, 0.42);
-            game.zombies.debug_spawn(30, &game.world, game.player.position);
-            let mut close = 0;
-            // They wait for the traffic at some crossings
-            for k in 0..2000 {
-                game.step(0.05, 1280.0, 720.0);
-                if k % 20 == 0 {
-                    everybody_is_in_place(&game);
-                }
-                close = (0..game.zombies.alive_count() as usize).filter(|&i| game.zombies.position(i).distance(game.player.position) < 9.0).count();
-                if close == game.zombies.alive_count() as usize {
-                    break;
-                }
-            }
-            assert!(close as u32 == game.zombies.alive_count(), "{close} of {} got to {at}", game.zombies.alive_count());
-        }
     }
 
     #[test]

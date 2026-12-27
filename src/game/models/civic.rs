@@ -39,6 +39,11 @@ pub static MALL: Plan = Plan {
     size: v(40.0, 11.0, 36.0), floors: 2, storey: 5.0, cols: [9, 0, 0, 0], win: (3.2, 0.60, 2.8), door: 1.75,
     hut: Vec2::new(-13.0, -24.0), units: &[(12.0, -8.0, 3.4, 2.4), (12.0, -14.0, 3.4, 2.4), (12.0, -28.0, 3.4, 2.4), (-6.0, -31.0, 3.4, 2.4)],
 };
+/// Barracks of the military base. What each one is for is in `rooms/barracks.rs`.
+pub static BARRACKS: Plan = Plan {
+    size: v(19.0, 4.0, 10.0), floors: 1, storey: 3.4, cols: [6, 2, 6, 2], win: (1.3, 1.0, 1.2), door: 0.0,
+    hut: Vec2::new(-6.4, -7.6), units: &[(5.0, -5.0, 1.8, 1.4), (1.5, -7.5, 1.4, 1.2)],
+};
 /// Glass over the atrium of the mall: it is part of the roof that nobody walks on.
 pub const SKYLIGHT: (Vec2, Vec2) = (Vec2::new(-4.5, -23.5), Vec2::new(8.0, -12.5));
 /// Middle of the landing place of the hospital, and its radius.
@@ -176,6 +181,49 @@ pub fn police() -> MeshData {
     b.cyl(v3(12.0, y, -14.0), v3(12.0, y + 9.0, -14.0), 0.10, 0.04, 8, [0.45, 0.10, 0.08]);
     for k in 0..4 {
         b.bx(v3(12.0, y + 4.0 + k as f32 * 1.3, -14.0), v3(1.6 - k as f32 * 0.3, 0.05, 0.05), [0.4; 3]);
+    }
+    b.finish_raw()
+}
+
+pub fn barracks() -> MeshData {
+    let p = &BARRACKS;
+    let mut b = MeshBuilder::new(MAT_CONCRETE);
+    let (wall, trim) = (srgb(0.62, 0.62, 0.50), srgb(0.33, 0.38, 0.27));
+    shell(&mut b, p, wall, trim, MAT_CONCRETE, 59);
+    let w = p.size.x;
+    for s in 0..4 {
+        let len = face(&mut b, s, w, p.size.z);
+        b.mat(MAT_CONCRETE);
+        slab(&mut b, [-len * 0.5 - 0.04, len * 0.5 + 0.04], [0.45, 0.88], [0.0, 0.05], trim);
+        for s in [-1.0f32, 1.0] {
+            let u = s * (len * 0.5 - 0.2);
+            slab(&mut b, [u - 0.24, u + 0.24], [0.0, 3.4], [0.0, 0.12], mul_rgb(wall, 0.88));
+        }
+    }
+    face(&mut b, 0, w, p.size.z);
+    portal(&mut b, p.door, 2.6, 3.0, 0.22, mul_rgb(wall, 1.08), trim);
+    b.mat(MAT_PLAIN);
+    // Over the windows of the entrance, and over the name that goes on the door
+    b.bx(v3(0.0, 3.35, 0.65), v3(5.6, 0.14, 1.3), trim);
+    // Sandbags at both sides of the door
+    b.mat(MAT_CLOTH);
+    for s in [-1.0f32, 1.0] {
+        for (row, n) in [3, 2].into_iter().enumerate() {
+            for k in 0..n {
+                let x = s * (1.75 + k as f32 * 0.62 + row as f32 * 0.31);
+                b.blob(v3(x, 0.14 + row as f32 * 0.25, 0.62), v3(0.34, 0.15, 0.22), 2.6, glam::Quat::IDENTITY, 8, srgb(0.52, 0.46, 0.32));
+            }
+        }
+    }
+    b.set_xf(Mat4::IDENTITY);
+    // Water tank and antenna
+    let y = p.deck();
+    b.mat(MAT_PAINT);
+    b.cyl(v3(5.0, y + 1.2, -5.0), v3(5.0, y + 2.3, -5.0), 0.62, 0.62, 14, srgb(0.36, 0.42, 0.32));
+    b.mat(MAT_GUNMETAL);
+    b.cyl(v3(1.5, y + 1.1, -7.5), v3(1.5, y + 6.0, -7.5), 0.07, 0.03, 6, srgb(0.30, 0.31, 0.30));
+    for k in 0..3 {
+        b.bx(v3(1.5, y + 3.2 + k as f32 * 1.1, -7.5), v3(1.4 - k as f32 * 0.3, 0.05, 0.05), srgb(0.30, 0.31, 0.30));
     }
     b.finish_raw()
 }

@@ -25,7 +25,7 @@ pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: O
     SceneLook {
         lighting,
         sky: Sky { time_of_day, alien: matches!(map, MapId::AlienHive | MapId::Terraformation | MapId::HiveWorld | MapId::Chimera | MapId::Vault), scorched: storm, space },
-        clear_water: matches!(map, MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::WaterLab),
+        clear_water: matches!(map, MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::WaterLab | MapId::GraphicsLab),
         waves: 0.0,
         sea,
         view,
@@ -179,7 +179,7 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
             flashlight: 1.0,
         },
         // Clear air: the skyline has to show from one end to the other.
-        MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Siege | MapId::StationTest => match time_of_day {
+        MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Siege | MapId::StationTest | MapId::GraphicsLab | MapId::AnimLab => match time_of_day {
             TimeOfDay::Day => Lighting {
                 sun_dir: Vec3::new(0.46, 0.68, -0.57).normalize(),
                 sun_color: [1.30, 1.14, 0.90],
