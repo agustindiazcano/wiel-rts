@@ -9,6 +9,8 @@ import pathlib
 import sys
 import urllib.request
 
+from scans import SCANS
+
 ROOT = pathlib.Path(__file__).resolve().parent
 OUT_DIR = ROOT / "raw" / "polyhaven"
 USER_AGENT = "WielRTS-TextureTool/1.0 (https://github.com/agustindiazcano/wiel-rts)"
@@ -60,12 +62,12 @@ def download_file(url: str, dest: pathlib.Path) -> None:
         dest.write_bytes(resp.read())
 
 
-def pick_url(files_json: dict, aliases: tuple[str, ...]) -> tuple[str, str] | None:
+def pick_url(files_json: dict, aliases: tuple[str, ...], sizes: tuple[str, ...]) -> tuple[str, str] | None:
     for key in aliases:
         if key not in files_json:
             continue
         node = files_json[key]
-        for res in ("1k", "2k"):
+        for res in sizes:
             if res not in node:
                 continue
             for fmt in ("jpg", "png"):
@@ -82,8 +84,9 @@ def fetch_one(entry: tuple[int, str, str]) -> str:
     files = fetch_json(f"https://api.polyhaven.com/files/{asset_id}")
     mat_dir.mkdir(parents=True, exist_ok=True)
     found = []
+    sizes = (SCANS[layer_id].resolution,) if layer_id in SCANS else ("1k", "2k")
     for map_role, aliases in WANTED_MAPS.items():
-        picked = pick_url(files, aliases)
+        picked = pick_url(files, aliases, sizes)
         if not picked:
             continue
         url, ext = picked

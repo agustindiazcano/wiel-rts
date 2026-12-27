@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-26
 
+## Furniture refinements & `wiel-engine v0.1.11` (2026-12-26, branch `feat/lucas-furniture-refinements`)
+- Published `wiel-engine v0.1.11` (PR #49): adds `MAT_GLAZED_CERAMIC` (ID 23, from #38 with `FX` `specular_aa_roughness` fix in `fs_photoreal.wgsl`), `mesh::compact` and `mesh::normals` (from #21), `MeshBuilder::indexed`, and CI `target-cpu=x86-64-v3`. Pinned `tag = "v0.1.11"` in `Cargo.toml`.
+- Integrated Lucas's five runtime furniture upgrades in `src/game/models/furniture.rs` (from #53 sofa, #56 bookcase, #58 washbasin, #61 fitted bedding, and #63 fruit pile) with fixes: `bookcase` spine foil offset increased from `0.0002` to `0.0010` m against z-fighting, `washbasin` upgraded to `MAT_GLAZED_CERAMIC`, `fruit_pile` refactored onto `MeshBuilder::indexed` + `finish_grounded()` (removing the duplicated engine AO baker), clean formatting, and scoped unit tests (`furniture_art_tests`).
+- The HD pack drew a grid on whatever uses `MAT_TWILL` (sofa, beds, uniforms): the scan `denim_fabric` has the two sewn seams of a pair of jeans, repeated 7 times per meter. Layer 15 now comes from a plain patch between them, made periodic. The recipe is in `tools/textures/scans.py`, and `pack_textures.py --layers 15` replaces only that layer; the other 17 kept their bytes.
+- The inner lip of the washbasin is rounder: a ring 9 mm wide with a sudden change of normal drew a dark broken line.
+- Seen in headless captures with procedural textures and with the HD pack, in both modes.
+
 ## C17 / C++ / ISPC Native Kernels Plan (2026-12-26)
 - Audited `src/game/lab/solver.rs`, `src/game/lab/water.rs`, `src/game/zombie.rs`, `src/game/nav.rs`, and `../engine-test` graphics/spatial architecture, and authored the master prioritized C17/C++/ISPC plan in [docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md) (tracked in [PENDING.md](PENDING.md)).
 - Includes Priorities 1–7 across `wiel-engine` (P1 native BC3/BC7 GPU upload + `ispc_texcomp`/`bc7enc_rdo`/`basis_universal`, P2 Intel `MaskedOcclusionCulling`/ISPC for `CPU Assist`, P5 `meshoptimizer` + `clusterlod.h`) and `wiel-rts` (P3 batched BVH4 LOS/ballistics in C17/ISPC, P4 full C17 + Wide SIMD Physics & Water solver tested live in `PHYSICS LAB` & `WATER LAB` with graduation to main gameplay if it flies, P6 fused 2D CSR SIMD crowd separation + bit-packed BFS flow fields + AI LOD, P7 tactical AI/UI/maps strictly 100% Rust). No code modified yet.

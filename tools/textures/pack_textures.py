@@ -11,15 +11,20 @@ Output format WTX1 (little-endian):
     layer_id: u8, pad: [u8; 3]
     ar_blocks: (tex_size/4)^2 * 16 bytes  (albedo modulation centered at 0.5 + roughness)
     nh_blocks: (tex_size/4)^2 * 16 bytes  (tangent normal XY + cavity AO + height)
+
+`--layers 15` replaces only those layers and leaves the bytes of the others as they are.
 """
 
 from __future__ import annotations
 
+import argparse
 import pathlib
 import struct
 import sys
 import numpy as np
 from PIL import Image
+
+import scans
 
 ROOT = pathlib.Path(__file__).resolve().parent
 REPO = ROOT.parent.parent
@@ -221,6 +226,11 @@ def build_layer(
     banana_path = RAW_BANANA / f"{name}.png"
     ph_dir = RAW_PH / f"{layer_id:02d}_{name}"
 
+    if layer_id in scans.SCANS and not banana_path.exists():
+        ar, nh = scans.build(layer_id, ph_dir)
+        source_note = f"Poly Haven CC0 (`{ph_id}`, patch and recipe in `tools/textures/scans.py`)"
+        return scans.refine_bc3(ar, encode_bc3(ar)), scans.refine_bc3(nh, encode_bc3(nh)), source_note
+
     if banana_path.exists():
         rgb = load_rgb(banana_path)
         source_note = f"Nano Banana Pro (`raw/banana/{name}.png`)"
@@ -283,21 +293,34 @@ def build_layer(
     return encode_bc3(ar), encode_bc3(nh), source_note
 
 
-def main() -> int:
-    OUT_WTX.parent.mkdir(parents=True, exist_ok=True)
-    header = struct.pack("<4sHHII", b"WTX1", TEX_SIZE, len(LAYERS), 1, 0)
-    chunks = [header]
-    source_rows = []
+def read_pack() -> tuple[dict[int, bytes], dict[int, str]]:
+    """Layers and rows of SOURCES.md of the pack that is already there."""
+    blob = OUT_WTX.read_bytes()
+    entry = 4 + 2 * TEX_SIZE * TEX_SIZE
+    if blob[:4] != b"WTX1" or len(blob) != 16 + entry * len(LAYERS):
+        raise ValueError(f"{OUT_WTX} is not a pack of {len(LAYERS)} layers: pack all of them")
+    layers = {blob[i]: blob[i:i + entry] for i in range(16, len(blob), entry)}
+    rows = [line for line in OUT_SOURCES.read_text(encoding="utf-8").splitlines() if line.startswith("| ")]
+    return layers, {int(row.split("|")[1]): row for row in rows if row.split("|")[1].strip().isdigit()}
 
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Pack the HD material layers.")
+    parser.add_argument("--layers", type=int, nargs="+", choices=[layer[0] for layer in LAYERS], help="replace only these")
+    wanted = parser.parse_args().layers
+
+    OUT_WTX.parent.mkdir(parents=True, exist_ok=True)
+    layers, rows = read_pack() if wanted else ({}, {})
     for layer_id, name, ph_id, contrast, rough_range, normal_strength, invert_height in LAYERS:
+        if wanted and layer_id not in wanted:
+            continue
         ar_bc3, nh_bc3, note = build_layer(layer_id, name, ph_id, contrast, rough_range, normal_strength, invert_height)
-        chunks.append(struct.pack("<BBBB", layer_id, 0, 0, 0))
-        chunks.append(ar_bc3)
-        chunks.append(nh_bc3)
-        source_rows.append(f"| {layer_id} | `MAT_{name.upper()}` | {note} |")
+        layers[layer_id] = struct.pack("<BBBB", layer_id, 0, 0, 0) + ar_bc3 + nh_bc3
+        rows[layer_id] = f"| {layer_id} | `MAT_{name.upper()}` | {note} |"
         print(f"Packed [{layer_id:02d}] {name:10s} ({note})")
 
-    blob = b"".join(chunks)
+    order = [layer[0] for layer in LAYERS]
+    blob = struct.pack("<4sHHII", b"WTX1", TEX_SIZE, len(LAYERS), 1, 0) + b"".join(layers[i] for i in order)
     OUT_WTX.write_bytes(blob)
     print(f"\nWrote {OUT_WTX} ({len(blob) / (1024 * 1024):.2f} MB, {len(LAYERS)} layers)")
 
@@ -307,7 +330,7 @@ def main() -> int:
         "All Poly Haven textures are licensed **CC0 1.0 Universal (Public Domain)**.\n\n"
         "| Layer | Material | Source |\n"
         "|---:|---|---|\n"
-        + "\n".join(source_rows)
+        + "\n".join(rows[i] for i in order)
         + "\n"
     )
     OUT_SOURCES.write_text(sources_md, encoding="utf-8")
