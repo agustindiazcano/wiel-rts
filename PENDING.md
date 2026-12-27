@@ -85,6 +85,19 @@
   - [ ] 🟡 **Left of P4**: 2,400 balls in one heap take 4.3 ms (goal: 3); real inertia of flat boxes and box against box; `trace` over the BVH4.
   - [ ] **P3 & P6 / Phase 3 — Batched BVH4 LOS/Ballistics & Spatial Crowd AI**: C17/ISPC static BVH4 batched LOS/ballistics (`senses.rs`, `ballistics.rs`, `cover.rs`), fused 2D CSR SIMD crowd separation + pack-count + heavy-shield sweep (`zombie.rs`, Phase 3.3 >2,000 hostiles, benchmarked vs Rust `pulp`/`wide`), bit-packed BFS/HPA\* flow-field kernel (`nav.rs`), and AI LOD (>45 m).
 
+## Memory & VRAM Optimization Plan (2026-12-27)
+- [ ] **Master Memory & VRAM Plan** ([docs/MEMORY_AND_VRAM_PLAN.md](docs/MEMORY_AND_VRAM_PLAN.md)): focus on GPU VRAM/bandwidth, CPU cache locality, and UMA guardrails in Rust + `wgpu` (not chasing arbitrary low-RAM numbers on 16–32 GB PCs).
+  - [ ] **Phase M1 (`wiel-engine` + `wiel-rts`)**: Native `BC7`/`BC5` GPU upload (`TEXTURE_COMPRESSION_BC`, 4× texture VRAM & UHD 620 DDR bandwidth cut) and immediate drop of CPU staging copies after upload.
+  - [ ] **Phase M2 (`wiel-engine`)**: Descriptor-keyed Transient `wgpu::Texture` Pool (`wgpu` equivalent of render-graph heap aliasing) + strict format discipline (`Rg11b10Ufloat`, `Depth16Unorm`, `Rg16Float`) and preset-downscale target cleanup.
+  - [ ] **Phase M3 (`wiel-rts`)**: Per-frame CPU scratch arenas (`bumpalo` or reusable cleared `Vec` pools) for culling, squad AI, nav, and HUD to eliminate heap fragmentation and p99 spikes.
+  - [ ] **Phase M4 (`wiel-engine` + `wiel-rts`)**: Live GPU/RAM byte telemetry in `MemoryBudget`, clean map-transition resource release + automated leak soak test, and `<= 8 GB` UMA eviction thresholds for cold `BIG CITY` caches.
+  - [ ] **Phase M5 (`wiel-engine` + `wiel-rts`)**: Two-pass Hi-Z GPU occlusion culling (`multi_draw_indexed_indirect`) and periodic `cargo-bloat` / `cargo-llvm-lines` audit on cold paths.
+
+## MODEL LAB: what is left (2026-12-27)
+- [x] Models by Blender scripts (AK-47, police car, human figure, golem, replica of the marine) and their map, with movements of our own.
+- [ ] Replica of the marine: narrower shoulders with the arms down, and a face with more detail.
+- [ ] If the author likes them: use the replica as an outfit, the AK-47 as a weapon of the shop, the car in the traffic, and the golem as the giant of section 17 of [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md). The car and the AK need a cheaper model first.
+
 ## Realistic animation and models (2026-12-27)
 - [x] Steps A1 to A5: meter, planted feet, 16 free clips, clips in the game and the comparison in ANIMATION LAB.
 - [ ] **Author**: look at the clips against the formulas (`B` in ANIMATION LAB, `clips on|off`) and say whether A6 goes on.

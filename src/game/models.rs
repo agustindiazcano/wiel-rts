@@ -63,6 +63,7 @@ pub mod soldier;
 mod terrain;
 pub mod town;
 pub mod vanguard;
+pub mod model_lab;
 mod weapons;
 mod ww2;
 pub mod gadgets;
@@ -560,6 +561,9 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::BeachTowel as usize => bigcity::towel(),
         i if i == MeshId::VolleyNet as usize => bigcity::volley_net(),
         i if i == MeshId::BeachBall as usize => bigcity::beach_ball(),
+        i if i == MeshId::LabSigns as usize => model_lab::signs(),
+        i if i == MeshId::LabFloor as usize => model_lab::floor(),
+        i if (MeshId::LabRifle as usize..MeshId::LabSigns as usize).contains(&i) => model_lab::imported(i - MeshId::LabRifle as usize),
         i if i == MeshId::VaultFloor as usize => vault::floor(),
         i if i == MeshId::VaultUpper as usize => vault::upper(),
         i if i == MeshId::VaultLower as usize => vault::lower(),
@@ -608,7 +612,7 @@ fn raw(id: usize) -> MeshData {
 fn traits(id: usize) -> MeshTraits {
     use MeshId::*;
     let any = |list: &[MeshId]| list.iter().any(|&m| m as usize == id);
-    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, TerrainProving, TerrainWaterLab, TerrainChimera]) {
+    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, LabFloor, TerrainProving, TerrainWaterLab, TerrainChimera]) {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature

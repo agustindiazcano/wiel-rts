@@ -13,7 +13,7 @@ use crate::game::clip::{self, Moves, Stance};
 use crate::game::{legs, tape};
 use crate::game::weapons::{Detail, WeaponKind};
 
-const HIP_HEIGHT: f32 = THIGH + SHIN + BOOT;
+pub(super) const HIP_HEIGHT: f32 = THIGH + SHIN + BOOT;
 /// Bladed stance: the support (left, +X) shoulder leads.
 const TORSO_YAW: f32 = -0.42;
 /// Joint offsets of the procedural soldier; textured characters bring their own.
@@ -347,7 +347,7 @@ pub(super) fn limb(origin: Vec3, dir: Vec3, face: Vec3) -> Mat4 {
 /// Upper arm and forearm matrices reaching from `shoulder` to a palm contact point.
 /// `palm` is the direction the palm presses toward. The third matrix is the forearm before its
 /// wrist twist, aligned with the elbow hinge.
-fn arm(shoulder: Vec3, contact: Vec3, palm: Vec3, pole: Vec3) -> [Mat4; 3] {
+pub(super) fn arm(shoulder: Vec3, contact: Vec3, palm: Vec3, pole: Vec3) -> [Mat4; 3] {
     let longest = UPPER_ARM + FOREARM + PALM - 0.002;
     let solve = |under: Vec3| solve_two_bone(shoulder, contact - under * 0.030, UPPER_ARM, FOREARM + PALM, pole, longest);
     // The palm is square to the forearm, which is only known after solving it: each time gets closer.
@@ -422,7 +422,7 @@ pub struct Skeleton {
 
 impl Skeleton {
     /// Matrices in the order of `characters::Bone`.
-    fn palette(&self) -> [Mat4; BONES] {
+    pub fn palette(&self) -> [Mat4; BONES] {
         let ([ru, rf, lu, lf], [rh, lh], [lt, ls, rt, rs]) = (self.arms, self.hinges, self.legs);
         [self.body, self.head, self.pelvis, ru, rh, rf, lu, lh, lf, lt, ls, rt, rs]
     }

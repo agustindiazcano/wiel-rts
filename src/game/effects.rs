@@ -806,7 +806,7 @@ impl Effects {
         }
 
         // 3. Top-right wave progress bar & wave pips (nobody attacks on the open sea)
-        if zombies.map_id != MapId::Carrier {
+        if !matches!(zombies.map_id, MapId::Carrier | MapId::ModelLab) {
             // The wave, or the pause before the next one
             let (w, x, y) = (0.165, 0.988 - 0.165, 0.016);
             ui::plate(renderer, [x, y, w, 0.066], 1.0);

@@ -10,6 +10,15 @@
 - **Cost** by turns in one process, on the CPU of the author's PC: 3.07 microseconds per person with formulas, 3.26 with clips, 3.50 with memory of the feet. On the UHD 620 with 60 soldiers (`sandbox/bench_clips.txt`) the frame takes 6 to 7 ms and the difference is lost in the noise.
 - How it works: `clip.rs` puts formulas (`legs.rs`) and clips in the same numbers and mixes them by phase; `Moves` is the memory of the player and of each ally. The table of `tools/motion/legs.py` and `legs.rs` is the same: change both.
 
+## Memory & VRAM optimization plan (2026-12-27, branch `docs/memory-vram-plan`)
+- Docs only: added [docs/MEMORY_AND_VRAM_PLAN.md](docs/MEMORY_AND_VRAM_PLAN.md) and tracked Phases M1–M5 in [PENDING.md](PENDING.md).
+- Audited recent Rust-vs-new-language footprint claims (*Blood Hex* vs Rust Hex v3.9.1) and SOTA `wgpu`/Vulkan/DX12 VRAM techniques: ~90%+ of Hex's footprint drop came from architectural slimming (removing `wgpu`/Rune, `tokio`, ONNX, and 38 linked libraries), whereas `wiel-rts` already has a minimal Rust dependency footprint and release flags. Language-level memory models save 0% VRAM.
+- Prioritized the high-ROI Rust + `wgpu` work across `wiel-engine` and `wiel-rts`: M1 native `BC7`/`BC5` GPU upload + post-upload CPU staging drop (4× texture VRAM & UHD 620 bandwidth cut), M2 transient `wgpu::Texture` pool, M3 per-frame CPU scratch arenas, M4 `MemoryBudget` telemetry + map-switch leak check + `<= 8 GB` UMA eviction, and M5 Hi-Z GPU culling + `cargo-bloat` audit.
+
+## Models made in Blender by scripts, and MODEL LAB (2026-12-27, branch `feat/model-lab`)
+- New map `MODEL LAB` (`map modellab`): the marine of the game against a replica made from nothing (desert camouflage, no glasses), doing the same 12 movements; a golem with 7 clips; a police car that flashes and drives, next to the one of the game; an AK-47 and a statue.
+- The models are Python for Blender without a window ([tools/blender-lab](tools/blender-lab/README.md)). `tools/vgpu-lab` draws a `.glb` or a `.chr` to look at them. What was learned about vgpu is at the end of [docs/VGPU.md](docs/VGPU.md).
+
 ## Plan of realistic animation and models (2026-12-27, branch `docs/animation-models-plan`)
 - Docs only: [plan](docs/ANIMATION_AND_MODELS_PLAN.md) and [research](docs/ANIMATION_AND_MODELS_RESEARCH.md) by eight agents, with licenses. No tool was run.
 - The legs of `soldier.rs::pose` are sines without a planted foot: about 0.27 m of slide per step at a walk, worked out from the formulas. The cadence of `gait.rs` does match real people.

@@ -1,6 +1,7 @@
 pub mod allies;
 pub mod anim;
 pub mod anim_lab;
+pub mod model_lab;
 pub mod vanguard;
 pub mod arrival;
 pub mod assault;
@@ -366,6 +367,7 @@ pub struct Game {
     /// Seconds since last control-group tap and which group was tapped (for double-tap centering).
     group_tap: (f32, usize),
     anim_lab: anim_lab::AnimLab,
+    model_lab: model_lab::ModelLab,
 }
 
 /// Pixels the mouse may travel and still count as a click (vs. a drag).
@@ -526,6 +528,7 @@ impl Game {
             control_groups: [0; 5],
             group_tap: (f32::MAX, 0),
             anim_lab: anim_lab::AnimLab::default(),
+            model_lab: model_lab::ModelLab::default(),
         }
     }
 
@@ -568,7 +571,7 @@ impl Game {
             MapId::WaterLab => crate::game::models::GroundProfile::WaterLab,
             MapId::WallStreet => crate::game::models::GroundProfile::WallStreet,
             MapId::BigCity => crate::game::models::GroundProfile::BigCity,
-            MapId::Town | MapId::Siege | MapId::Hollow | MapId::Vault => crate::game::models::GroundProfile::Town,
+            MapId::Town | MapId::Siege | MapId::Hollow | MapId::Vault | MapId::ModelLab => crate::game::models::GroundProfile::Town,
             MapId::Desert => crate::game::models::GroundProfile::Desert,
             MapId::Terraformation => crate::game::models::GroundProfile::Planet,
             MapId::HiveWorld => crate::game::models::GroundProfile::HiveWorld,
@@ -909,7 +912,7 @@ impl Game {
     /// Places where hostiles come from without a way to the player.
     fn cut_off_entries(&mut self) -> usize {
         // The fort of PROVING GROUND is closed on purpose: hostiles go over its wall.
-        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault | MapId::GraphicsLab | MapId::AnimLab) || self.lab.active {
+        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault | MapId::GraphicsLab | MapId::AnimLab | MapId::ModelLab) || self.lab.active {
             return 0;
         }
         // Without entries, the waves of these maps only come from places that reach the player.
@@ -1190,6 +1193,14 @@ impl Game {
             self.zombies.hold = true;
             self.player.position = if self.lab.wet() { Vec2::new(0.0, 6.0) } else { Vec2::new(0.0, 25.0) };
             self.player.yaw = std::f32::consts::PI;
+        }
+        self.model_lab.reset(self.world.map_id == MapId::ModelLab);
+        if self.model_lab.active {
+            // Nobody attacks: the player stands in front of both marines.
+            self.zombies.hold = true;
+            self.player.position = world::model_lab::START;
+            self.player.yaw = std::f32::consts::PI;
+            self.allies.reset();
         }
         clip::load();
         self.anim_lab.reset(self.world.map_id == MapId::AnimLab);
@@ -1745,6 +1756,7 @@ impl Game {
 
         self.update_lab(dt);
         self.anim_lab.update(dt, &self.input);
+        self.model_lab.update(dt, &self.input);
         tape::tick(dt);
         clip::tick(dt);
         self.visit_buildings(dt);
@@ -2355,6 +2367,7 @@ impl Game {
         }
         self.lab.render(renderer);
         self.anim_lab.render(renderer, eye);
+        self.model_lab.render(renderer);
         self.render_voyage(renderer);
         self.insertion.render(renderer);
         self.siege.render(renderer, self.elapsed);
@@ -4169,6 +4182,9 @@ impl Game {
         }
         if self.anim_lab.active && !self.camera.is_command() {
             self.anim_lab.render_hud(renderer);
+        }
+        if self.model_lab.active && !self.camera.is_command() {
+            self.model_lab.render_hud(renderer);
         }
         self.render_vehicle_hud(renderer);
         self.render_passage_hud(renderer);

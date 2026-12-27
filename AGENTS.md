@@ -118,6 +118,7 @@ src/game/
 ├── civilians.rs         # LV-2 civilians and contamination event
 ├── ballistics.rs        # Hit zones (head, torso, legs)
 ├── nav.rs               # Pathfinding with shared flow fields; on TOWN, by floors and stairs (nav/floors.rs); on BIG CITY, 288 m windows and corner-to-corner routes
+├── model_lab.rs         # MODEL LAB: what the models of tools/blender-lab do (model_lab/drill.rs: drills of the marines; model_lab/golem.rs: clips of the golem; models/model_lab.rs: import and signs; world/model_lab.rs: the yard)
 ├── lab.rs               # PHYSICS LAB and WATER LAB: experiments, keys and HUD (lab/solver.rs: experimental solver with buoyancy; lab/water.rs: waves, current and whirlpool; models/lab.rs, models/water_lab.rs, world/lab.rs, world/water_lab.rs). The rest of the game does not use them
 ├── editor.rs            # Map editor: selection, transforms, undo, clipboard, export (editor/ui.rs: widgets; panel.rs: bar and tabs; pointer.rs: mouse and keys; scene.rs: outlines and help; tools.rs: brushes; palette.rs: models; file.rs: saved file)
 ├── highrise.rs          # The buildings of BIG CITY for the player and the squad: orders to a roof, doors, lifts and HUD (world/bigcity/inside.rs: doors, roofs and the only inside; models/rooms.rs: floors and roofs of each model; models/panes.rs: windows with a room behind)
@@ -158,7 +159,7 @@ assets/motion/           # Converted motion capture (.clip) and its licenses
 csrc/                    # C17 kernels, feature `c-kernels`, on by default (build.rs, src/game/kernels.rs is their door)
 │                        #   wiel_kernels.h: everything that crosses; simd.h: eight floats on AVX2, SSE2 or plain C; phys/: solver and water of the labs
 sandbox/                 # Tour and measurement scripts
-tools/                   # Model generator (SDF -> glTF + STL) and character converter
+tools/                   # Model generator (SDF -> glTF + STL), character converter, blender-lab (models as Blender scripts) and vgpu-lab (draws them without a window)
 bench/realmap/           # Compares the game with Three.js on the same frame
 ```
 
@@ -215,6 +216,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - A drum holds something according to its color (`hazards::inside`): give an empty one a tint without a clear color. A torn body (`Ally::torn`) is `hidden` and cannot be carried nor raised. Damage to a hostile goes through `ZombieManager::hurt`, and to legs through `hurt_legs`.
 - PHYSICS LAB (`map lab`): `lab balls N [X Z]|crates N [X Z]|blast X Y Z|gravity G|ice on|off|sleep on|off|backend rust|c17|info`. `sandbox/lab_tour.txt` captures it and `sandbox/lab_bench.txt` measures the solver. If objects are moved with the editor, `T` rebuilds the lab's colliders.
 - C17 kernels ([docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md)): the feature `c-kernels` is on by default and both labs start in C17; `cargo build --no-default-features --features cpu-assist` leaves only Rust, and that build has to keep working (CI checks it). `M` or `lab backend rust|c17` changes who steps both labs, without moving anybody; `sandbox/lab_backends.txt` compares them. Compare costs only with `side_by_side` in `lab/solver.rs`, which takes turns: the clock of a laptop drifts more than the difference. A struct of `wiel_kernels.h` is written again in `kernels.rs`: change both and `WK_ABI`. In C use `wk_min`, `wk_max` and `wk_floor`: MSVC calls a library for `fminf`, `fmaxf` and `floorf`.
+- MODEL LAB (`map modellab`): `modellab act 0-11|golem 0-6|at SECONDS|turn DEGREES|play|car parked|siren|drive` says what each model does; `at` stops the time there. `sandbox/model_lab_tour.txt` captures it. Its models are Python for Blender: edit them in `tools/blender-lab` (see its README), never the `.glb`, the `.chr` nor the `.tex`.
 - WATER LAB (`map waterlab`): the same commands and `lab waves H|current X Z|whirl on|off [X Z]|style standard|golden|sapito`. `sandbox/water_lab_tour.txt` captures it and `sandbox/water_styles_tour.txt` compares the standard formulas with the author's. In public texts they are called "the author's formula", never "invented" or "novel".
 - Tactics (`docs/TACTICS.md`): `stealth on|off`, `cones on|off`, `soldiers N DIST` (enemy riflemen in front of the player) and `tactics` (what each soldier does, who is aware, radio). `order X Z` also sends to cover. `sandbox/cover_tour.txt` and `stealth_tour.txt` capture them; `sandbox/bench_tactics.txt` measures them.
 - Enemies (`docs/ENEMIES.md`): `senses sight|angle|hearing|memory|reaction PERCENT`, `senses info|reset`, `stalker on|off|info`, `infection on|off|info` and `infect PERCENT [ALLY]`. `sandbox/sneak_tour.txt`, `stalker_tour.txt` and `infection_tour.txt` capture them. The infection is on by default: turn it off to compare battles with older versions.
