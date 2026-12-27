@@ -12,6 +12,7 @@ use wiel_engine::types::InstanceRaw;
 
 use crate::game::ballistics::Zone;
 use crate::game::effects::Effects;
+use crate::game::gait;
 use crate::game::ids::{MapId, MeshId};
 use crate::game::models::normandy::{waterline, BOW, DECK, GUNS, GUN_MUZZLE, GUN_PIVOT, NESTS, SHORE};
 use crate::game::models::terrain_height;
@@ -549,7 +550,7 @@ impl Dday {
                     a.goal.x += if a.phase.sin() > 0.0 { 3.0 } else { -3.0 } * dt * 4.0;
                 }
                 a.pos = next;
-                a.phase += a.speed * 1.9 * dt;
+                a.phase += gait::pace(a.speed) * dt;
                 let yaw = to.x.atan2(to.y);
                 a.yaw += crate::game::track::wrap(yaw - a.yaw) * ease;
                 if stop.is_some_and(|p| next.distance_squared(p) <= arrival) {
@@ -924,7 +925,7 @@ impl Dday {
             let pose = SoldierPose {
                 ground: on_ground(a.pos),
                 yaw: a.yaw,
-                stride: (a.speed / 5.0).min(1.0),
+                stride: gait::stride(a.speed),
                 phase: a.phase,
                 lean: 0.16 * (a.speed / 5.0).min(1.0),
                 recoil: a.flash,

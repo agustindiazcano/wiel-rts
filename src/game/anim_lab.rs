@@ -5,6 +5,8 @@
 //!   the classic tactical outfits.
 //! - North Runway: 7 live VANGUARD performers executing all 7 new animations simultaneously,
 //!   flanked by classic soldier animations for side-by-side comparison.
+//! - South lane: a formula and a captured clip walking side by side (`B` for the next one,
+//!   console `pair NAME|off`).
 //! - West Wing: all 11 outfits breathing and tracking the player with smooth head look-at.
 //! - East Wing: 12 GPU-rigged creatures cycling locomotion & combat poses.
 
@@ -21,7 +23,9 @@ use wiel_engine::types::CreatureInstance;
 use crate::game::anim::{head_look_at, SecondaryRig};
 use crate::game::content::CreatureId;
 use crate::game::ids::MeshId;
-use crate::game::soldier::{submit_living, Hauling, Offhand, Outfit, SoldierPose};
+use crate::game::clip::{self, Motion};
+use crate::game::gait;
+use crate::game::soldier::{submit_living, submit_on, Hauling, Offhand, Outfit, SoldierPose};
 use crate::game::ui;
 use crate::game::vanguard::{VanguardActor, VanguardAnim};
 use crate::game::weapons::WeaponKind;
@@ -131,7 +135,14 @@ pub struct AnimLab {
     runway_vanguards: Vec<VanguardActor>,
     hero_rig: SecondaryRig,
     outfit_rigs: Vec<SecondaryRig>,
+    /// The clip of the south lane.
+    pair: Option<Motion>,
 }
+
+/// Middle of the south lane, how far they walk and how far apart they are.
+pub const LANE: Vec3 = Vec3::new(0.0, 0.0, 30.0);
+const LANE_LENGTH: f32 = 10.0;
+const LANE_GAP: f32 = 1.3;
 
 impl Default for AnimLab {
     fn default() -> Self {
@@ -153,6 +164,7 @@ impl Default for AnimLab {
             runway_vanguards: (0..VanguardAnim::ALL.len()).map(|_| VanguardActor::new()).collect(),
             hero_rig: SecondaryRig::new(),
             outfit_rigs: (0..Outfit::ALL.len()).map(|_| SecondaryRig::new()).collect(),
+            pair: Some(Motion::SwatWalk),
         }
     }
 }
@@ -213,6 +225,9 @@ impl AnimLab {
                 self.clip_idx = (self.clip_idx + AnimClip::ALL.len() - 1) % AnimClip::ALL.len();
             }
         }
+        if input.is_key_just_pressed(KeyCode::KeyB) {
+            self.pair = Some(self.pair.map_or(Motion::SwatIdle, |m| Motion::ALL[(m as usize + 1) % Motion::ALL.len()]));
+        }
         if input.is_key_just_pressed(KeyCode::KeyO) {
             self.outfit_idx = (self.outfit_idx + 1) % Outfit::ALL.len();
         }
@@ -237,6 +252,32 @@ impl AnimLab {
         self.pending_dt = (self.pending_dt + sim_dt).min(0.05);
         if self.auto_spin {
             self.hero_yaw = (self.hero_yaw + sim_dt * 0.85) % std::f32::consts::TAU;
+        }
+    }
+
+    /// Chooses the clip of the south lane by its name.
+    pub fn choose_pair(&mut self, name: &str) -> bool {
+        self.pair = Motion::ALL.into_iter().find(|m| clip::get(*m).name == name);
+        self.time = 0.0;
+        self.pair.is_some() || name == "off"
+    }
+
+    /// The formula at the back and the clip in front, both at the speed at which it was captured.
+    fn render_pair(&self, renderer: &mut Renderer, m: Motion) {
+        let c = clip::get(m);
+        let speed = c.distance / c.seconds;
+        let walked = (self.time * speed) % LANE_LENGTH;
+        let armed = matches!(m, Motion::SwatIdle | Motion::SwatWalk | Motion::SwatBack | Motion::SwatLeft | Motion::SwatRight | Motion::CrouchIdle | Motion::CrouchWalk | Motion::CrouchBack);
+        let low = matches!(m, Motion::CrouchIdle | Motion::CrouchWalk | Motion::CrouchBack) as u8 as f32;
+        // They cross the lane toward +X whichever way they look
+        let way = (c.heading / std::f32::consts::FRAC_PI_2).round() * std::f32::consts::FRAC_PI_2;
+        for (k, side) in [1.0f32, -1.0].into_iter().enumerate() {
+            let ground = LANE + Vec3::new(walked - 0.5 * LANE_LENGTH - if k == 0 { 1.3 } else { 0.0 }, 0.0, side * 0.5 * LANE_GAP);
+            let phase = if k == 0 { walked * gait::cadence(speed) } else if speed > 0.0 { walked * std::f32::consts::TAU / c.distance } else { self.time / c.seconds * std::f32::consts::TAU };
+            let p = SoldierPose { stride: gait::stride(speed), phase, move_angle: way, crouch: low, ..Self::build_pose(AnimClip::Reload, 0.0, ground, std::f32::consts::FRAC_PI_2 - way, Outfit::Officer, armed.then_some(WeaponKind::AssaultRifle)) };
+            let st = if k == 0 { clip::formula(&p) } else { clip::playing(&p, m) };
+            submit_on(renderer, &p, &st, 0);
+            renderer.push_capsule_shadow(ground + Vec3::Y * 0.72, 0.46);
         }
     }
 
@@ -266,18 +307,18 @@ impl AnimLab {
         match clip {
             AnimClip::IdleBreath => p.sights = 0.25,
             AnimClip::Walk => {
-                p.stride = 0.45;
-                p.phase = t * 5.2;
+                p.stride = gait::stride(gait::WALK);
+                p.phase = t * gait::pace(gait::WALK);
                 p.sights = 0.85;
             }
             AnimClip::Run => {
-                p.stride = 0.85;
-                p.phase = t * 8.2;
+                p.stride = gait::stride(gait::RUN);
+                p.phase = t * gait::pace(gait::RUN);
                 p.lean = 0.08;
             }
             AnimClip::Sprint => {
-                p.stride = 1.25;
-                p.phase = t * 11.4;
+                p.stride = gait::stride(gait::SPRINT);
+                p.phase = t * gait::pace(gait::SPRINT);
                 p.lean = 0.16;
             }
             AnimClip::CrouchAim => {
@@ -364,6 +405,10 @@ impl AnimLab {
                 self.hero_rig.update(sim_dt, &hero_skel, HERO_POS.y, wind);
             }
             self.hero_rig.render(renderer, &hero_skel, hero_outfit, false);
+        }
+
+        if let Some(m) = self.pair {
+            self.render_pair(renderer, m);
         }
 
         // 2. North Runway (center 7 plinths): 7 live VANGUARD models performing ALL 7 new animations simultaneously!
@@ -460,15 +505,15 @@ impl AnimLab {
         }
         ui::text_in(renderer, top.as_str(), rect[0] + 0.016, rect[1] + 0.014, rect[2] - 0.032, 0.0175, ui::AMBER);
 
-        let mut mid = StackText::<96>::new();
+        let mut mid = StackText::<128>::new();
         let cape = if self.show_cape { "ON" } else { "OFF" };
         let spin = if self.auto_spin { "ON" } else { "OFF" };
-        let _ = write!(mid, "SPEED: {speed}   WIND: {wind}   SPRING CAPE: {cape}   SPIN: {spin}");
+        let _ = write!(mid, "SPEED: {speed}   WIND: {wind}   SPRING CAPE: {cape}   SPIN: {spin}   LANE: {}", self.pair.map_or("OFF", |m| clip::get(m).name));
         ui::text_in(renderer, mid.as_str(), rect[0] + 0.016, rect[1] + 0.047, rect[2] - 0.032, 0.0145, ui::INK);
 
         ui::text_in(
             renderer,
-            "[N/P] ANIMATION   [M] VANGUARD/CLASSIC   [J] WIND   [K] SLOW-MO   [L] CAPE   [H] SPIN   [O/U] OUTFIT/WEAPON",
+            "[N/P] ANIMATION   [B] LANE   [M] VANGUARD/CLASSIC   [J] WIND   [K] SLOW-MO   [L] CAPE   [H] SPIN   [O/U] OUTFIT/WEAPON",
             rect[0] + 0.016,
             rect[1] + 0.079,
             rect[2] - 0.032,

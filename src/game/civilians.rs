@@ -8,6 +8,7 @@ use rand::{Rng, SeedableRng};
 use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use crate::game::allies::make_room;
+use crate::game::gait;
 use crate::game::nav::Nav;
 use crate::game::soldier::{self, Outfit, SoldierPose};
 use crate::game::weapons::WeaponKind;
@@ -238,7 +239,7 @@ impl Civilians {
                         // Straight down the ramp: the walls of the ship are on both sides.
                         c.vel += (Vec2::Y * STROLL * 1.7 - c.vel) * (6.0 * dt).min(1.0);
                         c.pos += c.vel * dt;
-                        c.phase += (2.2 + 1.7 * c.vel.length()) * dt;
+                        c.phase += gait::pace(c.vel.length()) * dt;
                         if self.ship.map_or(true, |s| c.pos.y > s.y + HOLD_Z + RAMP + 0.5) {
                             c.state = State::Arriving;
                         }
@@ -298,7 +299,7 @@ impl Civilians {
             let speed = c.vel.length();
             if speed > 0.25 {
                 c.yaw = turn(c.yaw, c.vel.x.atan2(c.vel.y), 9.0 * dt);
-                c.phase += (2.2 + 1.7 * speed) * dt;
+                c.phase += gait::pace(speed) * dt;
             }
         }
         rescued
@@ -309,7 +310,7 @@ impl Civilians {
             if matches!(c.state, State::Safe | State::Turned) {
                 continue;
             }
-            let stride = (c.vel.length() / 5.0).clamp(0.0, 1.0).sqrt();
+            let stride = gait::stride(c.vel.length());
             soldier::submit_soldier(
                 renderer,
                 &SoldierPose {

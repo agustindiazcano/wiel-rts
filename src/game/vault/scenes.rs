@@ -11,7 +11,7 @@ use wiel_engine::types::InstanceRaw;
 use winit::keyboard::KeyCode;
 
 use super::{Scene, Stage, FALL, SPLASH};
-use crate::game::ui;
+use crate::game::{gait, ui};
 use crate::game::cinematic::draw_dropship;
 use crate::game::exosuit::{self, standing, SuitPose};
 use crate::game::ids::MeshId;
@@ -323,10 +323,11 @@ impl Game {
                 let ship = leaving(t);
                 if t < CABIN {
                     // Up the ramp in the last second
+                    const RAMP_PACE: f32 = 3.6;
                     let k = smooth(0.0, 1.7, t);
                     let feet = Vec3::new(RAMP.x, FLOOR * smooth(0.45, 1.0, k), RAMP.y + 1.6 - 5.6 * k);
                     if t < 2.0 {
-                        soldier::submit_soldier(r, &SoldierPose { stride: 0.95, phase: t * 9.0, lean: 0.14, unarmed: None, weapon: crate::game::weapons::WeaponKind::SmartGun, ..standing(feet, PI) });
+                        soldier::submit_soldier(r, &SoldierPose { stride: gait::stride(RAMP_PACE), phase: 5.6 * k * gait::cadence(RAMP_PACE), lean: 0.14, unarmed: None, weapon: crate::game::weapons::WeaponKind::SmartGun, ..standing(feet, PI) });
                     }
                     r.push_point_light(Vec3::new(RAMP.x, 3.4, RAMP.y + 1.0), 13.0, [1.0, 0.86, 0.62], 2.6 * ship.ramp);
                 } else if t < ORBIT {

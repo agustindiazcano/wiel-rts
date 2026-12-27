@@ -75,6 +75,8 @@ const PEER_ZOOM: f32 = 0.34;
 const PEER_NOTCH: f32 = 0.34;
 
 pub struct Player {
+    /// How the body was moving, to go on from there.
+    moves: crate::game::clip::Moves,
     /// Where the feet are while driving a vehicle.
     pub aboard: Option<Vec3>,
     /// Astride a motorcycle, with both hands on the handlebar.
@@ -239,6 +241,7 @@ impl Player {
         let stats = inventory.active_stats();
         let ammo = inventory.active_ammo();
         Self {
+            moves: Default::default(),
             aboard: None,
             riding: false,
             position: Vec2::ZERO,
@@ -1483,7 +1486,7 @@ impl Player {
             if self.bind_pose {
                 return soldier::submit_bind_pose(renderer, self.world_pos(), self.yaw, self.outfit, tint);
             }
-            soldier::submit_soldier(
+            soldier::submit_moving(
                 renderer,
                 &SoldierPose {
                     ground: self.world_pos(),
@@ -1508,6 +1511,7 @@ impl Player {
                     outfit: self.outfit,
                     tint,
                 },
+                &self.moves,
             )
         };
 

@@ -12,6 +12,7 @@ use super::crowd::{dress, empty_handed};
 use super::models::rooms::{Act, Role, Spot, Venue, SPOTS_MAX};
 use super::soldier::{self, Hair, Look, SoldierPose};
 use super::Game;
+use super::gait;
 
 /// Seconds that a scare lasts, and how fast it comes.
 const SCARE: f32 = 9.0;
@@ -94,13 +95,13 @@ impl Company {
         match s.act {
             Act::Dance => match s.seed % 5 {
                 // From side to side
-                0 => (p.stride, p.tilt, p.unarmed) = (0.30, wave * 0.35, Some(0.30 + 0.12 * wave)),
+                0 => (p.stride, p.tilt, p.unarmed) = (0.18, wave * 0.35, Some(0.30 + 0.12 * wave)),
                 // Hands up
                 1 => (p.crouch, p.tilt, p.unarmed) = (0.16 * bounce, wave * 0.25, Some(0.92 + 0.08 * (beat * 2.0).sin())),
                 // Turning the hips
                 2 => (p.crouch, p.yaw, p.unarmed) = (0.10 + 0.10 * bounce, s.yaw + 0.55 * wave, Some(0.42)),
                 // Around
-                3 => (p.stride, p.yaw, p.unarmed) = (0.26, s.yaw + (beat * 0.25) % TAU, Some(0.62 + 0.25 * wave)),
+                3 => (p.stride, p.yaw, p.unarmed) = (0.18, s.yaw + (beat * 0.25) % TAU, Some(0.62 + 0.25 * wave)),
                 // Head and shoulders only
                 _ => (p.crouch, p.lean, p.unarmed) = (0.08 * bounce, 0.10 * wave, Some(0.18)),
             },
@@ -123,8 +124,8 @@ impl Company {
                 // Turns around slowly while it waits
                 let turned = ((t - go) / REST).clamp(0.0, 1.0);
                 p.yaw = s.yaw + PI * (back as u32 as f32 + turned);
-                (p.stride, p.unarmed) = (if k < 1.0 { (PACE / 5.0).sqrt() } else { 0.0 }, Some(0.0));
-                p.phase = g.walked * (2.2 + 1.7 * PACE);
+                (p.stride, p.unarmed) = (if k < 1.0 { gait::of_height(PACE, g.look.height).0 } else { 0.0 }, Some(0.0));
+                p.phase = g.walked * gait::of_height(PACE, g.look.height).1;
             }
         }
         if s.act == Act::Lie {
