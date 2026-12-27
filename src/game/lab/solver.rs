@@ -9,10 +9,26 @@
 //! Differences from the original: a sleeping body wakes up when what holds it moves away, balls
 //! turn (friction acts on the point of contact, so they roll), and a body has to stay slow for
 //! `SLEEP_TIME` before it stops.
+//!
+//! With `--features c-kernels` a second backend steps the same bodies in C17 (`csrc/phys`): eight
+//! contacts at a time, boxes as rigid bodies and impulses that last from one step to the next.
 
 use glam::{IVec3, Mat3, Quat, Vec2, Vec3};
 
 use super::water::{Water, Wet, DENSITY};
+#[cfg(feature = "c-kernels")]
+use native::Native;
+
+#[cfg(feature = "c-kernels")]
+mod native;
+
+/// Who steps the bodies.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum Backend {
+    #[default]
+    Rust,
+    C17,
+}
 
 /// Keeps blasts and wells finite at distance 0 (the "saturation" of the original).
 pub const SATURATION: f32 = 0.25;
@@ -201,7 +217,11 @@ pub struct Solver {
     hashed: usize,
     pairs: Vec<Pair>,
     bones: Vec<Bone>,
+    /// Half sides of the box between the centers of its spheres. Zero for a ball.
+    arm: Vec<Vec3>,
     last_gravity: f32,
+    #[cfg(feature = "c-kernels")]
+    native: Option<Box<Native>>,
 }
 
 fn ball_volume(r: f32) -> f32 {
@@ -256,13 +276,46 @@ impl Solver {
             hashed: 0,
             pairs: Vec::with_capacity(capacity * PAIRS_PER_BODY),
             bones: Vec::with_capacity(capacity / CORNERS * 28),
+            arm: Vec::with_capacity(capacity),
             last_gravity: f32::NAN,
+            #[cfg(feature = "c-kernels")]
+            native: None,
         }
+    }
+
+    pub fn backend(&self) -> Backend {
+        #[cfg(feature = "c-kernels")]
+        if self.native.is_some() {
+            return Backend::C17;
+        }
+        Backend::Rust
+    }
+
+    /// Changes who steps, with the bodies where they are. False if this build has no C17.
+    pub fn set_backend(&mut self, backend: Backend) -> bool {
+        if backend == self.backend() {
+            return true;
+        }
+        #[cfg(feature = "c-kernels")]
+        {
+            self.native = (backend == Backend::C17).then(|| Box::new(Native::new(self.capacity)));
+            // Each one has its own list of contacts.
+            self.clear_hash();
+            self.pairs.clear();
+            self.wake_all();
+            true
+        }
+        #[cfg(not(feature = "c-kernels"))]
+        false
     }
 
     pub fn clear(&mut self) {
         self.clear_hash();
-        for v in [&mut self.pos, &mut self.vel, &mut self.from, &mut self.last, &mut self.anchor, &mut self.omega, &mut self.turn] {
+        #[cfg(feature = "c-kernels")]
+        if let Some(n) = &mut self.native {
+            n.reset();
+        }
+        for v in [&mut self.pos, &mut self.vel, &mut self.from, &mut self.last, &mut self.anchor, &mut self.omega, &mut self.turn, &mut self.arm] {
             v.clear();
         }
         for v in [&mut self.radius, &mut self.volume, &mut self.sunk, &mut self.sunk_whole, &mut self.inv_mass, &mut self.spin, &mut self.bounciness, &mut self.slow_for] {
@@ -348,6 +401,7 @@ impl Solver {
         self.grip.push(Grip::default());
         self.cell.push(IVec3::ZERO);
         self.next.push(NONE);
+        self.arm.push(Vec3::ZERO);
     }
 
     /// `None` when there is no room left.
@@ -375,6 +429,7 @@ impl Solver {
             let corner = rot * (arm * Vec3::new(sign(1), sign(2), sign(4)));
             let shape = if c == 0 { Shape::Crate } else { Shape::Part };
             self.push(at + corner, Vec3::ZERO, r, half.element_product(), mass / CORNERS as f32, 0.0, 0.25, shape, first);
+            self.arm[first + c] = arm;
         }
         for a in first..first + CORNERS {
             for b in a + 1..first + CORNERS {
@@ -443,6 +498,10 @@ impl Solver {
 
     /// Blast with impulse `power (1 - d/R) / (d + 0.25)` plus a lift, up to 60 m/s.
     pub fn blast(&mut self, at: Vec3, reach: f32) {
+        #[cfg(feature = "c-kernels")]
+        if self.native.is_some() {
+            return self.blast_native(at, reach);
+        }
         for i in 0..self.len() {
             let to = self.pos[i] - at;
             let d = to.length();
@@ -496,6 +555,10 @@ impl Solver {
         }
         if !self.params.sleep {
             self.wake_all();
+        }
+        #[cfg(feature = "c-kernels")]
+        if self.native.is_some() {
+            return self.step_native(dt);
         }
         if let Some((feet, r)) = self.walker {
             for i in 0..self.len() {
@@ -631,16 +694,21 @@ impl Solver {
         for i in 0..self.len() {
             if self.shape[i] != Shape::Part {
                 let whole = self.submerged(i);
-                let shot = self.water.as_ref().and_then(|w| w.geyser(self.pos[i]));
-                if shot.is_some() {
-                    self.wake(i);
-                }
-                for j in self.parts(i) {
-                    self.sunk_whole[j] = whole;
-                    if let Some(v) = shot {
-                        self.vel[j] = v;
-                    }
-                }
+                self.parts(i).for_each(|j| self.sunk_whole[j] = whole);
+            }
+        }
+        self.shoot_geysers();
+    }
+
+    /// What the author's whirlpool swallowed goes back up.
+    fn shoot_geysers(&mut self) {
+        for i in 0..self.len() {
+            if self.shape[i] == Shape::Part {
+                continue;
+            }
+            if let Some(v) = self.water.as_ref().and_then(|w| w.geyser(self.pos[i])) {
+                self.wake(i);
+                self.parts(i).for_each(|j| self.vel[j] = v);
             }
         }
     }
@@ -970,10 +1038,44 @@ mod tests {
 
     const DT: f32 = 1.0 / 60.0;
 
+    /// Every test runs on each backend.
+    macro_rules! on_each_backend {
+        ($($(#[$note:meta])* $name:ident),* $(,)?) => {
+            mod rust {
+                $(#[test] $(#[$note])* fn $name() { super::$name(super::Backend::Rust) })*
+            }
+            #[cfg(feature = "c-kernels")]
+            mod c17 {
+                $(#[test] $(#[$note])* fn $name() { super::$name(super::Backend::C17) })*
+            }
+        };
+    }
+
+    on_each_backend!(
+        pyramids_hold_for_ten_seconds,
+        a_sleeper_falls_when_its_support_leaves,
+        balls_roll_down_a_slope_and_crates_stay_until_it_is_ice,
+        orbits_last_and_a_well_holds_what_is_inside,
+        a_big_mess_stays_finite_inside_the_walls_and_repeats,
+        floating_bodies_sink_by_their_density,
+        stones_sink_at_their_terminal_speed,
+        currents_carry_and_whirlpools_catch,
+        the_golden_whirlpool_shoots_back_what_it_swallows,
+        waves_wake_what_they_reach,
+        a_ray_hits_the_nearest_body,
+        #[ignore] lab_cost,
+        #[ignore] water_lab_cost,
+    );
+
     use super::super::water::GRAVITY;
 
-    fn flat() -> Solver {
-        Solver::new(Scene { height: |_, _| 0.0, half: 60.0, boxes: Vec::new() }, 3000)
+    fn on(mut s: Solver, b: Backend) -> Solver {
+        assert!(s.set_backend(b));
+        s
+    }
+
+    fn flat(b: Backend) -> Solver {
+        on(Solver::new(Scene { height: |_, _| 0.0, half: 60.0, boxes: Vec::new() }, 3000), b)
     }
 
     fn run(s: &mut Solver, seconds: f32) {
@@ -1004,28 +1106,26 @@ mod tests {
         top
     }
 
-    #[test]
-    fn pyramids_hold_for_ten_seconds() {
+    fn pyramids_hold_for_ten_seconds(b: Backend) {
         for (name, build) in [("balls", ball_pyramid as fn(&mut Solver) -> usize), ("crates", crate_pyramid)] {
             for sleep in [true, false] {
-                let mut s = flat();
+                let mut s = flat(b);
                 s.params.sleep = sleep;
                 let top = build(&mut s);
                 let from = s.pose(top, 1.0).0;
                 run(&mut s, 10.0);
                 let moved = s.pose(top, 1.0).0.distance(from);
-                println!("{name} sleep {sleep}: apex moved {:.2} cm, {:?}", moved * 100.0, s.census());
-                // Balls that can roll creep apart until they fall asleep.
-                let limit = match (name, sleep) { ("crates", _) => 0.01, (_, true) => 0.025, _ => continue };
+                println!("{b:?}: {name} sleep {sleep}: apex moved {:.2} cm, {:?}", moved * 100.0, s.census());
+                // Without impulses that last, balls that can roll creep apart until they fall asleep.
+                let limit = match (b, name, sleep) { (Backend::C17, ..) | (_, "crates", _) => 0.01, (_, _, true) => 0.025, _ => continue };
                 assert!(moved < limit, "{name} sleep {sleep}: {moved} m");
             }
         }
     }
 
-    #[test]
-    fn a_sleeper_falls_when_its_support_leaves() {
+    fn a_sleeper_falls_when_its_support_leaves(b: Backend) {
         for push in [2.0, 10.0, 30.0] {
-            let mut s = flat();
+            let mut s = flat(b);
             let low = s.add_ball(Vec3::new(0.0, 0.5, 0.0), Vec3::ZERO, 0.5, 6.0).unwrap();
             let high = s.add_ball(Vec3::new(0.0, 1.5, 0.0), Vec3::ZERO, 0.5, 6.0).unwrap();
             run(&mut s, 2.0);
@@ -1037,7 +1137,7 @@ mod tests {
             assert!(s.pos[high].y < 0.6 || (held && push < 5.0), "push {push}: floats at {}", s.pos[high]);
         }
         // Crates: the one in the middle of a tower goes, the ones above come down.
-        let mut s = flat();
+        let mut s = flat(b);
         let tower: Vec<usize> = (0..4).map(|k| s.add_crate(Vec3::new(0.0, 0.5 + k as f32, 0.0), Vec3::splat(0.5), Quat::IDENTITY, 25.0).unwrap()).collect();
         run(&mut s, 2.0);
         assert_eq!(s.census(), (4, 4));
@@ -1046,9 +1146,8 @@ mod tests {
         assert!(s.pose(tower[3], 1.0).0.y < 2.9);
     }
 
-    #[test]
-    fn balls_roll_down_a_slope_and_crates_stay_until_it_is_ice() {
-        let mut s = Solver::new(Scene { height: |x, _| -0.25 * x, half: 60.0, boxes: Vec::new() }, 100);
+    fn balls_roll_down_a_slope_and_crates_stay_until_it_is_ice(b: Backend) {
+        let mut s = on(Solver::new(Scene { height: |x, _| -0.25 * x, half: 60.0, boxes: Vec::new() }, 100), b);
         let tilt = Quat::from_rotation_z(-0.25f32.atan());
         let ball = s.add_ball(Vec3::new(0.0, 0.52, 0.0), Vec3::ZERO, 0.5, 6.0).unwrap();
         let load = s.add_crate(Vec3::new(0.0, 0.52, 5.0), Vec3::splat(0.5), tilt, 25.0).unwrap();
@@ -1065,23 +1164,21 @@ mod tests {
         assert!(s.pose(load, 1.0).0.x > 3.0);
     }
 
-    #[test]
-    fn orbits_last_and_a_well_holds_what_is_inside() {
-        let mut s = flat();
+    fn orbits_last_and_a_well_holds_what_is_inside(b: Backend) {
+        let mut s = flat(b);
         let w = Well { at: Vec3::new(0.0, 20.0, 0.0), strength: 90.0, reach: 12.0 };
         s.wells.push(w);
-        let b = s.add_ball(w.at + Vec3::X * 5.0, Vec3::Z * w.orbit_speed(5.0), 0.3, 2.0).unwrap();
+        let ball = s.add_ball(w.at + Vec3::X * 5.0, Vec3::Z * w.orbit_speed(5.0), 0.3, 2.0).unwrap();
         for _ in 0..60 * 60 {
             s.step(DT);
-            let d = s.pos[b].distance(w.at);
+            let d = s.pos[ball].distance(w.at);
             assert!((4.9..5.1).contains(&d), "radius {d}");
         }
     }
 
-    #[test]
-    fn a_big_mess_stays_finite_inside_the_walls_and_repeats() {
+    fn a_big_mess_stays_finite_inside_the_walls_and_repeats(b: Backend) {
         let mess = || {
-            let mut s = Solver::new(Scene { height: |_, _| 0.0, half: 12.0, boxes: vec![(Vec3::new(3.0, 0.0, 3.0), Vec3::new(5.0, 2.0, 6.0))] }, 1500);
+            let mut s = on(Solver::new(Scene { height: |_, _| 0.0, half: 12.0, boxes: vec![(Vec3::new(3.0, 0.0, 3.0), Vec3::new(5.0, 2.0, 6.0))] }, 1500), b);
             crate_pyramid(&mut s);
             for k in 0..300 {
                 let p = Vec2::from_angle(k as f32 * 2.399_963) * (k as f32).sqrt() * 0.5;
@@ -1095,8 +1192,8 @@ mod tests {
             }
             s
         };
-        let (a, b) = (mess(), mess());
-        assert_eq!(a.hash(), b.hash());
+        let (a, again) = (mess(), mess());
+        assert_eq!(a.hash(), again.hash());
         for (p, r) in a.pos.iter().zip(&a.radius) {
             assert!(p.is_finite() && p.y > r - 0.15 && p.x.abs() < 12.1 && p.z.abs() < 12.1, "{p}");
         }
@@ -1107,18 +1204,17 @@ mod tests {
     }
 
     /// Deep water without ground near.
-    fn pool() -> Solver {
+    fn pool(b: Backend) -> Solver {
         let mut s = Solver::new(Scene { height: |_, _| -30.0, half: 60.0, boxes: Vec::new() }, 1200);
         s.params.gravity = GRAVITY;
         s.params.stiffness = 2.0e6;
         s.water = Some(Water::default());
-        s
+        on(s, b)
     }
 
     /// Archimedes: a floating body sinks the share of itself that its density is of the water's.
-    #[test]
-    fn floating_bodies_sink_by_their_density() {
-        let mut s = pool();
+    fn floating_bodies_sink_by_their_density(b: Backend) {
+        let mut s = pool(b);
         let bodies: Vec<(usize, f32)> = [240.0, 600.0, 917.0]
             .into_iter()
             .enumerate()
@@ -1138,9 +1234,8 @@ mod tests {
     }
 
     /// A stone ball sinks at the speed where drag and weight match.
-    #[test]
-    fn stones_sink_at_their_terminal_speed() {
-        let mut s = pool();
+    fn stones_sink_at_their_terminal_speed(b: Backend) {
+        let mut s = pool(b);
         let r = 0.3;
         let i = s.add_ball(Vec3::new(0.0, -1.0, 0.0), Vec3::ZERO, r, 2600.0 * ball_volume(r)).unwrap();
         run(&mut s, 3.0);
@@ -1152,15 +1247,14 @@ mod tests {
         assert!(speed > ideal * 0.8 && speed <= ideal * 1.01, "{speed} m/s, {ideal} without slow drag");
     }
 
-    #[test]
-    fn currents_carry_and_whirlpools_catch() {
-        let mut s = pool();
+    fn currents_carry_and_whirlpools_catch(b: Backend) {
+        let mut s = pool(b);
         let i = s.add_ball(Vec3::ZERO, Vec3::ZERO, 0.4, 600.0 * ball_volume(0.4)).unwrap();
         s.water.as_mut().unwrap().current = Vec2::new(1.5, 0.0);
         run(&mut s, 10.0);
         assert!((12.0..15.1).contains(&s.pos[i].x), "{}", s.pos[i]);
 
-        let mut s = pool();
+        let mut s = pool(b);
         let water = s.water.as_mut().unwrap();
         (water.sea.whirlpools[0].radius, water.target_depth) = (5.0, 2.5);
         let wood = s.add_ball(Vec3::new(12.0, 0.0, 0.0), Vec3::ZERO, 0.4, 600.0 * ball_volume(0.4)).unwrap();
@@ -1173,9 +1267,8 @@ mod tests {
         assert!(s.pos[wood].y > -0.4, "{}", s.pos[wood]);
     }
 
-    #[test]
-    fn the_golden_whirlpool_shoots_back_what_it_swallows() {
-        let mut s = pool();
+    fn the_golden_whirlpool_shoots_back_what_it_swallows(b: Backend) {
+        let mut s = pool(b);
         let mut water = Water::new(super::super::water::Style::Golden);
         (water.sea.whirlpools[0].radius, water.target_depth) = (5.0, 6.4);
         s.water = Some(water);
@@ -1191,9 +1284,8 @@ mod tests {
         assert!(lowest < -4.5 && highest > 1.0, "{lowest} {highest}");
     }
 
-    #[test]
-    fn waves_wake_what_they_reach() {
-        let mut s = pool();
+    fn waves_wake_what_they_reach(b: Backend) {
+        let mut s = pool(b);
         s.scene.height = |_, _| 0.1;
         let i = s.add_ball(Vec3::new(0.0, 0.5, 0.0), Vec3::ZERO, 0.4, 600.0 * ball_volume(0.4)).unwrap();
         run(&mut s, 3.0);
@@ -1203,9 +1295,8 @@ mod tests {
         assert!(!s.is_asleep(i) && s.pos.iter().all(|p| p.is_finite()));
     }
 
-    #[test]
-    fn a_ray_hits_the_nearest_body() {
-        let mut s = flat();
+    fn a_ray_hits_the_nearest_body(b: Backend) {
+        let mut s = flat(b);
         s.add_ball(Vec3::new(0.0, 1.0, 10.0), Vec3::ZERO, 0.5, 6.0);
         let load = s.add_crate(Vec3::new(0.0, 1.0, 5.0), Vec3::splat(0.5), Quat::IDENTITY, 25.0).unwrap();
         let (t, i) = s.trace(Vec3::Y, Vec3::Z, 50.0).unwrap();
@@ -1213,30 +1304,138 @@ mod tests {
         assert!(s.trace(Vec3::Y, Vec3::Z, 4.0).is_none() && s.trace(Vec3::Y, Vec3::X, 50.0).is_none());
     }
 
-    /// Cost: `cargo test --release lab_cost -- --ignored --nocapture`.
-    #[test]
-    #[ignore]
-    fn lab_cost() {
-        for n in [100, 300, 1000] {
-            let mut s = flat();
+    /// Mean and 99th percentile of the cost of a step, in ms.
+    fn time(s: &mut Solver, steps: usize) -> (f64, f64) {
+        let mut ms: Vec<f64> = (0..steps)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                s.step(DT);
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        ms.sort_by(f64::total_cmp);
+        (ms.iter().sum::<f64>() / steps as f64, ms[steps * 99 / 100])
+    }
+
+    /// Cost: `cargo test --release lab_cost -- --ignored --nocapture --test-threads=1`.
+    fn lab_cost(b: Backend) {
+        for n in [100, 300, 1000, 2400] {
+            let mut s = flat(b);
             for k in 0..n {
                 let p = Vec2::from_angle(k as f32 * 2.399_963) * (k as f32).sqrt() * 0.7;
                 s.add_ball(Vec3::new(p.x, 4.0 + k as f32 * 0.03, p.y), Vec3::ZERO, 0.5, 6.0);
             }
-            let time = |s: &mut Solver, steps: usize| {
-                let mut ms: Vec<f64> = (0..steps).map(|_| { let t = std::time::Instant::now(); s.step(DT); t.elapsed().as_secs_f64() * 1e3 }).collect();
-                ms.sort_by(f64::total_cmp);
-                (ms.iter().sum::<f64>() / steps as f64, ms[steps * 99 / 100])
-            };
             let fall = time(&mut s, 300);
             run(&mut s, 10.0);
-            println!("{n} balls: falling mean {:.3} ms p99 {:.3}, at rest {:.3} ms, {:?}", fall.0, fall.1, time(&mut s, 120).0, s.census());
+            println!("{b:?}: {n} balls: falling mean {:.3} ms p99 {:.3}, at rest {:.3} ms, {:?}", fall.0, fall.1, time(&mut s, 120).0, s.census());
+            s.params.sleep = false;
+            let awake = time(&mut s, 120);
+            println!("{b:?}: {n} balls: on the ground, all awake: mean {:.3} ms p99 {:.3}", awake.0, awake.1);
         }
-        let mut s = flat();
+        let mut s = flat(b);
         crate_pyramid(&mut s);
         s.params.sleep = false;
-        let t = std::time::Instant::now();
-        run(&mut s, 5.0);
-        println!("55 crates awake: {:.3} ms", t.elapsed().as_secs_f64() * 1e3 / 300.0);
+        let awake = time(&mut s, 300);
+        println!("{b:?}: 55 crates awake: mean {:.3} ms p99 {:.3}", awake.0, awake.1);
+    }
+
+    /// Cost of `stormy_basin`. Same command as `lab_cost`, with its own name.
+    fn water_lab_cost(b: Backend) {
+        use super::super::water::Style;
+        for style in Style::ALL {
+            let mut s = stormy_basin(b, style);
+            run(&mut s, 3.0);
+            let cost = time(&mut s, 300);
+            println!("{b:?}: {style:?}: 500 floating bodies ({} spheres): mean {:.3} ms p99 {:.3}, {:?}", s.len(), cost.0, cost.1, s.census());
+        }
+    }
+
+    /// 400 balls and 100 blocks of cork, wood and ice in the basin of WATER LAB, with a storm and
+    /// the whirlpool open.
+    fn stormy_basin(b: Backend, style: super::super::water::Style) -> Solver {
+        let mut s = pool(b);
+        s.scene.height = crate::game::models::water_lab::height;
+        s.scene.half = 43.0;
+        let mut water = Water::new(style);
+        water.target_level = 0.42;
+        (water.sea.whirlpools[0].at, water.sea.whirlpools[0].radius) = (Vec2::new(16.0, -14.0), 4.5);
+        water.target_depth = 4.5;
+        s.water = Some(water);
+        for k in 0..500 {
+            let p = Vec2::from_angle(k as f32 * 2.399_963) * (k as f32).sqrt() * 1.2 - Vec2::Y * 12.0;
+            let density = [240.0, 600.0, 917.0][k % 3];
+            if k % 5 == 0 {
+                s.add_crate(Vec3::new(p.x, 1.0, p.y), Vec3::splat(0.5), Quat::from_rotation_y(k as f32), density).unwrap();
+            } else {
+                s.add_ball(Vec3::new(p.x, 1.0, p.y), Vec3::ZERO, 0.45, density * ball_volume(0.45)).unwrap();
+            }
+        }
+        s
+    }
+
+    /// Balls in layers over a square, enough to press on each other.
+    #[cfg(feature = "c-kernels")]
+    fn heap(b: Backend, n: usize, side: usize) -> Solver {
+        let mut s = flat(b);
+        for k in 0..n {
+            let (layer, k) = (k / (side * side), k % (side * side));
+            let c = |v: usize| (v as f32 - side as f32 * 0.5) * 1.02 + (layer % 2) as f32 * 0.4;
+            s.add_ball(Vec3::new(c(k % side), 0.5 + layer as f32 * 0.98, c(k / side)), Vec3::ZERO, 0.5, 6.0).unwrap();
+        }
+        s.params.sleep = false;
+        s
+    }
+
+    /// Both backends in turns, a step each, so that the clock of the processor is the same for the
+    /// two: `cargo test --release --features c-kernels side_by_side -- --ignored --nocapture`.
+    #[cfg(feature = "c-kernels")]
+    #[test]
+    #[ignore]
+    fn side_by_side() {
+        type Build = fn(Backend) -> Solver;
+        use super::super::water::Style;
+        let scenes: [(&str, Build); 8] = [
+            ("1000 balls falling", |b| {
+                let mut s = flat(b);
+                for k in 0..1000 {
+                    let p = Vec2::from_angle(k as f32 * 2.399_963) * (k as f32).sqrt() * 0.7;
+                    s.add_ball(Vec3::new(p.x, 4.0 + k as f32 * 0.03, p.y), Vec3::ZERO, 0.5, 6.0);
+                }
+                s
+            }),
+            ("1000 balls in a heap", |b| heap(b, 1000, 14)),
+            ("2400 balls in a heap", |b| heap(b, 2400, 20)),
+            ("55 crates awake", |b| {
+                let mut s = flat(b);
+                crate_pyramid(&mut s);
+                s.params.sleep = false;
+                s
+            }),
+            ("300 crates awake", |b| {
+                let mut s = flat(b);
+                s.params.sleep = false;
+                for k in 0..300 {
+                    s.add_crate(Vec3::new((k % 10) as f32 * 1.05, 0.5 + (k / 60) as f32, (k / 10 % 6) as f32 * 1.05), Vec3::splat(0.5), Quat::IDENTITY, 25.0).unwrap();
+                }
+                s
+            }),
+            ("water, standard", |b| stormy_basin(b, Style::Standard)),
+            ("water, golden", |b| stormy_basin(b, Style::Golden)),
+            ("water, sapito", |b| stormy_basin(b, Style::Sapito)),
+        ];
+        for (name, build) in scenes {
+            let mut both = [build(Backend::Rust), build(Backend::C17)];
+            let mut ms = [Vec::new(), Vec::new()];
+            for _ in 0..240 {
+                for (s, ms) in both.iter_mut().zip(&mut ms) {
+                    let t = std::time::Instant::now();
+                    s.step(DT);
+                    ms.push(t.elapsed().as_secs_f64() * 1e3);
+                }
+            }
+            ms.iter_mut().for_each(|m| m.sort_by(f64::total_cmp));
+            let at = |k: usize, share: usize| ms[k][240 * share / 100];
+            println!("{name}: Rust {:.3} ms (p99 {:.3}), C17 {:.3} ms (p99 {:.3}): {:.2} times faster", at(0, 50), at(0, 99), at(1, 50), at(1, 99), at(0, 50) / at(1, 50));
+        }
     }
 }

@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-27
 
+## C17 physics and water in the labs (2026-12-27, branch `feat/c17-physics-lab`, PR #71)
+- Milestone 1 of the kernels plan: `csrc/` has a C17 solver (TGS Soft, contacts by colors eight at a time, BVH4, water) behind the feature `c-kernels`, off by default. `src/game/kernels.rs` is its only door and `lab/solver/native.rs` joins it with `Solver`, which keeps the arrays.
+- `M` or `lab backend rust|c17` switches both labs live. 2.8× to 6.3× faster than Rust; numbers, limits and go/no-go in [docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md).
+- `WATER LAB` stays at 22–27 FPS on the UHD 620 with either solver: it is limited by drawing, not by physics.
+- CI has a `kernels` job (GCC on Linux, MSVC on Windows). Not played by hand yet.
+- Next: milestone 2, `feat/sandbox-physics-ragdolls` (lab of five zones, ragdolls, grabbing and throwing).
+
 ## Broadleaf potted plant integrated (2026-12-27, PR #55 `art/neutral-broadleaf-scan-variant`)
 - Registered Lucas's CC0 broadleaf plant (`assets/models/variants/potted-plant-broadleaf.glb`, 3,084 triangles) as a second catalog plant, `MeshId::BroadleafPlant` (`"broadleaf_plant"`, `LIVING ROOM` page, budget 3,200), keeping `MeshId::PottedPlant` intact as the stock 932-triangle plant.
 - `furniture::broadleaf_plant()` loads the embedded GLB unchanged (preserving its SHA-256 asset contract), recenters XZ to `0.0` grounded at `y = 0`, and restores `MAT_FOLIAGE` on the two-sided leaf triangle pairs while keeping the pot and soil `MAT_PLAIN` so PHOTOREAL shades leaf undersides/cuticle/transmission properly and `winding_matches_normals` passes at `0.0000`.

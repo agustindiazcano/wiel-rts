@@ -11,6 +11,8 @@ publish = false
 # Include the menu option. The runtime setting starts at OFF.
 default = ["cpu-assist"]
 cpu-assist = []
+# C17 kernels of csrc/ for the labs. Needs a C compiler; without it everything is Rust.
+c-kernels = ["dep:cc"]
 
 [dependencies]
 # The engine is another repository. To try local changes to it, see AGENTS.md.
@@ -19,6 +21,9 @@ glam = "0.29"
 pollster = "0.4"
 rand = "0.8"
 winit = "0.30"
+
+[build-dependencies]
+cc = { version = "1", optional = true }
 
 [profile.release]
 opt-level = 3

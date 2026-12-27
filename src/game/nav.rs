@@ -542,4 +542,18 @@ mod tests {
         // A goal inside a wall still leads somewhere.
         assert!(nav.steer(Vec2::new(-10.0, 0.0), Vec2::new(0.5, 0.0)).length() > 0.9);
     }
+
+    /// Cost of a window of BIG CITY, with a wall every 12 m: runs along with `crowd_cost`.
+    #[test]
+    #[ignore]
+    fn crowd_cost_of_a_field() {
+        let blocked: Vec<bool> = (0..SPAN * SPAN).map(|i| i % 12 == 0 && i / SPAN % 24 > 2).collect();
+        let (mut dist, mut queue) = (vec![FAR; SPAN * SPAN], VecDeque::with_capacity(SPAN * SPAN));
+        let area = Window { x: 0, y: 0, span: SPAN };
+        let t = std::time::Instant::now();
+        for k in 0..200 {
+            flood(SPAN, &blocked, area, std::iter::once((SPAN / 2) * SPAN + SPAN / 2 + 1 + k % 5), &mut dist, &mut queue);
+        }
+        println!("field of {SPAN} x {SPAN}: {:.3} ms, {} cells reached", t.elapsed().as_secs_f64() * 5.0, dist.iter().filter(|&&d| d != FAR).count());
+    }
 }

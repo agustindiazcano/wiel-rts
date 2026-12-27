@@ -80,8 +80,9 @@
   - [ ] **P2 — Masked Software Occlusion Culling (`src/occlusion.rs`)**: replace 96×54 scalar `CPU Assist` with C++ AVX2 (`Intel MaskedOcclusionCulling`) or ISPC 8×4 tile rasterizer for iGPUs (alongside Two-Pass Hi-Z in WGSL for modern GPUs).
   - [ ] **P5 — Geometry / Cluster LOD (`src/mesh/optimize.rs`)**: extend existing C++ `meshoptimizer` FFI with `clusterlod.h` Continuous Cluster LOD + quantized vertices.
 - [ ] **Game Kernels (`wiel-rts`)**:
-  - [ ] **Phase 0**: Record `--release` baselines (`lab_cost`, new `water_lab_cost`, new `crowd_cost`) and wire `build.rs` (`cc`) + `csrc/wiel_kernels.h`.
-  - [ ] **P4 / Phases 1–2 — C17 Physics & Water in `PHYSICS LAB` & `WATER LAB`**: build full C17 + Wide SIMD SoA solver (gravity/wells/drag/blasts, 3D CSR broadphase, graph-colored AVX2/SSE2 contacts & crate bones with TGS Soft / AVBD for `< 1.0 cm` pyramid stability, BVH4 static boxes + bilinear heightfield, SIMD JONSWAP/Golden/Sapito water & buoyancy, BVH4 raycasts). Validate against all 12 `solver.rs` tests; **if it flies (`< 3 ms/step` at 2,400 bodies, 60+ FPS in `WATER LAB`), graduate it into main gameplay maps** (debris, crates, grenades, buoyancy, ballistics).
+  - [x] **Phase 0**: Record `--release` baselines (`lab_cost`, new `water_lab_cost`, new `crowd_cost`) and wire `build.rs` (`cc`) + `csrc/wiel_kernels.h`.
+  - [x] **P4 / Phases 1–2 — C17 Physics & Water in `PHYSICS LAB` & `WATER LAB`**: 2.8× to 6.3× faster than Rust, pyramids that move 0.16 cm, same tests on both backends ([results](docs/C_KERNELS_PLAN.md)). `M` or `lab backend rust|c17` switches.
+  - [ ] 🟡 **Left of P4**: 2,400 balls in one heap take 4.3 ms (goal: 3); real inertia of flat boxes and box against box; `trace` over the BVH4; decide whether `c-kernels` becomes the default before the game depends on it.
   - [ ] **P3 & P6 / Phase 3 — Batched BVH4 LOS/Ballistics & Spatial Crowd AI**: C17/ISPC static BVH4 batched LOS/ballistics (`senses.rs`, `ballistics.rs`, `cover.rs`), fused 2D CSR SIMD crowd separation + pack-count + heavy-shield sweep (`zombie.rs`, Phase 3.3 >2,000 hostiles, benchmarked vs Rust `pulp`/`wide`), bit-packed BFS/HPA\* flow-field kernel (`nav.rs`), and AI LOD (>45 m).
 
 ## Expanded Sandbox Physics, Perks, Weapon Customization & Fire Plan (2026-12-27)
@@ -289,9 +290,9 @@
 - [ ] 🔴 **PHYSICS LAB to the author's taste**: try by hand the keys, force of explosions and bullets, and compare with and without sleep (`I`).
 - [ ] 🔴 **WATER LAB to the author's taste**: try by hand the waves, force of the whirlpool and explosions in the water.
 - [ ] 🟢 **The author's formulas in WATER LAB**: still missing are the parallax of the small waves, the neon orbs, the flat mirror and the ice of their demo.
-- [ ] 🟡 **Cost of the author's formulas in WATER LAB**: not measured; the laptop showed 15 to 27 FPS just after opening. Compare the three modes and optimize `golden_surface` and `light_brake` in the engine.
-- [ ] 🟢 **WATER LAB**: the player does not swim, and objects do not splash when they fall. Whatever floats never sleeps, so it costs more than on land.
-- [ ] 🟢 **Solver**: the pyramid of balls shifts 1.8 cm (goal: 1 cm) and falls apart without sleep; awake crates are expensive.
+- [ ] 🟡 **Frame rate of WATER LAB**: 26–27 FPS in TOASTER and 22–24 in PHOTOREAL at 1920x1009 on the UHD 620, with either solver: the frame goes in drawing the water, not in the physics. Compare the three styles and optimize `golden_surface` and `light_brake` in the engine.
+- [ ] 🟢 **WATER LAB**: the player does not swim, and objects do not splash when they fall. With the Rust solver whatever floats never sleeps; with C17 it does in calm water.
+- [ ] 🟢 **Rust solver**: the pyramid of balls shifts 1.8 cm and falls apart without sleep; awake crates are expensive. Solved in the C17 one.
 - [ ] 🔴 **Maps of the editor to the author's taste**: try by hand the brushes, the tabs, the weather and the colors of each season.
 - [ ] 🟡 **Sculpting in jumps**: the engine only replaces the whole list of meshes, so the ground on screen follows the brush a few times per second (0.2 to 0.5 s per change on a loaded UHD 620). The engine needs to update the vertices of one mesh.
 - [ ] 🟡 **Measure the maps of the editor** in `--release` with the machine idle (`sandbox/bench_made_map.txt`): the only figures were taken while other programs were compiling.
