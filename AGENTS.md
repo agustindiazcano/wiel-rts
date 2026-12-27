@@ -25,6 +25,22 @@ cargo build --profile iter --config "patch.'https://github.com/agustindiazcano/w
 ```
 The path is the folder where the engine is cloned; on the author's PC it is `../engine-test`. This can modify `Cargo.lock`: do not commit it like that. When the change is ready, it is pushed to the engine with a new tag and `tag` is updated here in `Cargo.toml`.
 
+## Building and Running: the Agent Does It, Without Asking
+Building, testing and opening the game are basic steps of any task. **Do them yourself, always, in the same turn**: do not ask for permission, do not hand commands to the author and do not leave "now build it" as a next step.
+
+1. **After pulling, changing branch or touching code**: build with `cargo build --profile iter`, run the tests of what changed (`cargo test --profile iter NAME`) and fix what fails.
+2. **Check it in the game**: `target/iter/wiel_rts.exe --headless --script X --exit-after-script --maps EMPTY_FOLDER`, and look at the captures and the `[console]` answers.
+3. **When the author wants to play or see it**: build first, then open `target/iter/wiel_rts.exe` with its window, on the map in question (`wiel_rts.exe bigcity`).
+4. **If a tool is missing**: look for it, install it if it is not there, and go on. Only ask when it needs administrator rights, money or a password.
+5. **At the end**: say in a line or two what was built, whether it passed and where the executable is.
+
+The tools: [Rust](https://www.rust-lang.org/) and a C compiler for the kernels of `csrc/` (`build.rs` calls it). On the author's PC everything is installed: plain `cargo` is in PATH, with the MSVC toolchain and Visual Studio Build Tools 2022. The GNU toolchain in `target/toolchain` is an older one: do not mix them, since each change of toolchain rebuilds everything.
+- A full build takes 2 to 5 minutes (after a big pull, a new engine tag or a change of toolchain): run it in the background. The next ones are much shorter.
+- If the build cannot replace `wiel_rts.exe`, the game is open: ask the author to close it, do not kill it.
+- **Never run `cargo clean` nor delete `target/`**: the saved maps are in there.
+
+This is not a permission for everything: publishing, merging, and deleting work or saved maps are still the author's decision.
+
 ## Mandatory Session Start and End Protocol
 1. **When starting ANY session**: read [PENDING.md](PENDING.md) and [LASTCONTEXT.md](LASTCONTEXT.md) before planning or touching code.
 2. **When closing a milestone or session**: update both.
