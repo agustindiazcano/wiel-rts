@@ -504,6 +504,9 @@ impl Effects {
 
     pub fn render(&self, renderer: &mut Renderer) {
         renderer.push_point_light(self.blast.0 + Vec3::Y * 0.6, 14.0, [1.0, 0.58, 0.24], 4.5 * self.blast.1);
+        if self.blast.1 > 0.01 {
+            renderer.push_heat_source(self.blast.0 + Vec3::Y * 0.8, 8.5, 1.5 * self.blast.1);
+        }
         // Rounds in flight
         for t in &self.tracers {
             let delta = t.end - t.start;

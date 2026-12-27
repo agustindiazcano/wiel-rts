@@ -487,6 +487,8 @@ impl DebugConsole {
                 Some("hiveworld") => game.switch_map(MapId::HiveWorld),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
+                Some("gfxlab" | "graphics" | "showcase" | "visual") => game.switch_map(MapId::GraphicsLab),
+                Some("animlab" | "anim" | "models") => game.switch_map(MapId::AnimLab),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
                 _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|hollow|vault|desert|terraformation|hiveworld|chimera|lab|waterlab"),
@@ -510,7 +512,7 @@ impl DebugConsole {
                 Some(name) if graphics::Level::from_name(name).is_some_and(|l| l != graphics::Level::Custom) => {
                     game.menu.graphics.choose(graphics::Level::from_name(name).unwrap());
                 }
-                _ => println!("[console] usage: gfx toaster|photoreal|low|medium|high|ultra|maximum | gfx set NAME VALUE | gfx info"),
+                _ => println!("[console] usage: gfx toaster|photoreal|low|medium|high|ultra|overdrive | gfx set NAME VALUE | gfx info"),
             },
             "textures" => match parts.get(1).copied() {
                 Some("default" | "off" | "procedural") => game.menu.hd_textures = false,

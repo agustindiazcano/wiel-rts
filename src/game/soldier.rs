@@ -60,6 +60,36 @@ pub enum Outfit {
 }
 
 impl Outfit {
+    pub const ALL: [Self; 11] = [
+        Self::Officer,
+        Self::OfficerF,
+        Self::Marine,
+        Self::MarineF,
+        Self::MedicF,
+        Self::Garrison,
+        Self::Gi,
+        Self::Wehrmacht,
+        Self::ScientistM,
+        Self::ScientistF,
+        Self::Worker,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Officer => "TACTICAL OFFICER (M)",
+            Self::OfficerF => "TACTICAL OFFICER (F)",
+            Self::Marine => "MARINE (M)",
+            Self::MarineF => "MARINE (F)",
+            Self::MedicF => "COMBAT MEDIC (F)",
+            Self::Garrison => "GARRISON TROOPER",
+            Self::Gi => "1944 US INFANTRY (GI)",
+            Self::Wehrmacht => "1944 WEHRMACHT",
+            Self::ScientistM => "COLONY SCIENTIST (M)",
+            Self::ScientistF => "COLONY SCIENTIST (F)",
+            Self::Worker => "COLONY ENGINEER",
+        }
+    }
+
     pub fn gender(self) -> Gender {
         match self {
             Self::MarineF | Self::OfficerF | Self::MedicF | Self::ScientistF => Gender::Female,
@@ -345,12 +375,12 @@ fn leg(side: f32, hip_yaw: f32, swing: f32, knee: f32) -> (Mat4, Mat4, f32) {
 
 pub struct Skeleton {
     pub weapon: Mat4,
-    body: Mat4,
-    head: Mat4,
+    pub body: Mat4,
+    pub head: Mat4,
     legs: [Mat4; 4],
     arms: [Mat4; 4],
     /// Pelvis, which follows the legs instead of the torso.
-    pelvis: Mat4,
+    pub pelvis: Mat4,
     hinges: [Mat4; 2],
 }
 
@@ -574,6 +604,65 @@ fn held(offhand: Option<(Offhand, f32)>, fore: Mat4) -> Option<(MeshId, Mat4)> {
 /// Poses and submits a full third-person soldier. Returns the weapon matrix for muzzle effects.
 pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
     submit_maimed(renderer, p, 0)
+}
+
+/// Poses a soldier with living procedural breathing, idle weight-shift and head look-at `(yaw, pitch)`,
+/// submits the character + weapon, and returns the full `Skeleton` so secondary spring rigs can attach.
+pub fn submit_living(renderer: &mut Renderer, p: &SoldierPose, breath_t: f32, look: glam::Vec2) -> Skeleton {
+    let id = p.outfit.character();
+    let textured = renderer.character_frame(id);
+    let gun = Detail::of(renderer).pick(p.outfit.weapon(p.weapon));
+    let frame = textured.unwrap_or(FRAME);
+    let mut s = pose(p, &frame);
+    let alive = (1.0 - p.death).clamp(0.0, 1.0);
+    let idle = (1.0 - p.stride.min(1.0)) * alive * (1.0 - p.prone);
+    // Ribcage breathing cycle (~0.28 Hz) + subtle idle weight-shift (~0.19 Hz).
+    let breath = (breath_t * 1.75).sin();
+    let shift = (breath_t * 1.15).sin();
+    let chest_pitch = -0.026 * breath * alive;
+    let chest_roll = 0.024 * shift * idle;
+    let chest_lift = Vec3::new(0.012 * shift * idle, 0.010 * breath * alive, 0.0);
+    let breath_mat = Mat4::from_translation(chest_lift) * Mat4::from_rotation_z(chest_roll) * Mat4::from_rotation_x(chest_pitch);
+    s.body = s.body * breath_mat;
+    // Apply smooth head look-at (yaw + pitch) plus subtle breathing nod.
+    let neck_pos = s.body.transform_point3(frame.neck);
+    let base_head_rot = Quat::from_mat4(&s.head);
+    let look_rot = Quat::from_rotation_y(look.x * alive) * Quat::from_rotation_x(look.y * alive + 0.015 * breath * idle);
+    s.head = Mat4::from_rotation_translation(look_rot * base_head_rot, neck_pos);
+    // Keep weapon gently breathing with the shoulders when idle.
+    s.weapon = Mat4::from_translation(chest_lift * 0.85) * s.weapon * Mat4::from_rotation_x(chest_pitch * 0.65);
+
+    let center = p.ground + Vec3::new(0.0, 0.9, 0.0);
+    if let Some((mesh, m)) = held(p.offhand, s.arms[3]) {
+        renderer.submit(mesh, InstanceRaw::new(m, [1.0; 4]), center, CULL_RADIUS);
+    }
+    if let Some([helmet, webbing]) = p.outfit.kit() {
+        renderer.submit(helmet, InstanceRaw::new(s.head, p.tint), center, CULL_RADIUS);
+        renderer.submit(webbing, InstanceRaw::new(s.body, p.tint), center, CULL_RADIUS);
+    }
+    if textured.is_some() {
+        renderer.submit_character(id, &s.palette(), p.tint, center, CULL_RADIUS);
+        if p.shows_weapon() {
+            renderer.submit(gun, InstanceRaw::new(s.weapon, p.tint), center, CULL_RADIUS);
+        }
+        return s;
+    }
+    let mut part = |mesh: MeshId, model: Mat4| {
+        renderer.submit(mesh, InstanceRaw::new(model, p.tint), center, CULL_RADIUS);
+    };
+    for (mesh, m) in p.outfit.torso().into_iter().zip([s.body, s.head, s.head]) {
+        part(mesh, m);
+    }
+    for (mesh, m) in p.outfit.legs().into_iter().zip(s.legs) {
+        part(mesh, m);
+    }
+    for (mesh, m) in p.outfit.arms().into_iter().zip(s.arms) {
+        part(mesh, m);
+    }
+    if p.shows_weapon() {
+        part(gun, s.weapon);
+    }
+    s
 }
 
 /// Same, without the limbs of `lost` (bits of `zombie::flesh`): each one shrinks into its joint.

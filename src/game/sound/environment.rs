@@ -41,12 +41,12 @@ pub(super) fn step(game: &Game, feet: Vec3) -> Sfx {
         MapId::Normandy => beach(p),
         MapId::WaterLab if terrain_height(p.x, p.y) < 0.0 => Sfx::StepWater,
         MapId::WaterLab if terrain_height(p.x, p.y) < 1.7 => Sfx::StepSand,
-        MapId::Jungle if terrain_height(p.x, p.y) < 0.0 => Sfx::StepWater,
+        MapId::Jungle | MapId::GraphicsLab if terrain_height(p.x, p.y) < 0.0 => Sfx::StepWater,
         // The sand by the sea, and the water
         MapId::BigCity | MapId::EmptyCity if bigcity::on_sand(p) => if terrain_height(p.x, p.y) < bigcity::WATER_Y { Sfx::StepWater } else { Sfx::StepSand },
         MapId::NeonCity | MapId::AlienHive | MapId::Refinery | MapId::WallStreet
         | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::PhysicsLab
-        | MapId::WaterLab | MapId::Carrier => Sfx::StepHard,
+        | MapId::WaterLab | MapId::AnimLab | MapId::Carrier => Sfx::StepHard,
         // Plates in the station, resin in the dig
         MapId::Hollow if p.y > -20.0 && !(p.x > 14.0 && p.x < 20.0 && p.y < -13.0) => Sfx::StepMetal,
         MapId::Vault => match crate::game::world::vault::room_at(p) {
@@ -67,7 +67,7 @@ pub(super) fn underwater(game: &Game, listener: Vec3) -> bool {
         MapId::Carrier => listener.y < 0.0 && terrain_height(xz.x, xz.y) <= 0.0,
         MapId::Fortress => listener.y < 0.0 && xz.length() > fortress::shore(xz.normalize_or_zero()),
         MapId::Normandy => listener.y < 0.0 && xz.y < normandy::waterline(xz.x),
-        MapId::Jungle => listener.y < -0.03 && jungle::river(xz.x, xz.y) < 4.5,
+        MapId::Jungle | MapId::GraphicsLab => listener.y < -0.03 && jungle::river(xz.x, xz.y) < 4.5,
         MapId::WaterLab => game.lab.sea().is_some_and(|sea| {
             let surface = sea.surface(xz).x;
             listener.y < surface && terrain_height(xz.x, xz.y) < surface
@@ -107,7 +107,7 @@ pub(super) fn levels(game: &Game, listener: Vec3) -> [f32; 3] {
         MapId::Carrier => (0.0, 0.52, 0.78),
         MapId::Fortress => (0.0, 0.58, 0.55),
         MapId::Normandy => (0.0, 0.48, 0.70),
-        MapId::Jungle => (0.0, 0.30, 0.18),
+        MapId::Jungle | MapId::GraphicsLab => (0.0, 0.30, 0.18),
         MapId::WaterLab => (0.0, 0.20, 0.25),
         MapId::EarthOutpost | MapId::Refinery | MapId::WallStreet | MapId::BigCity
         | MapId::EmptyCity | MapId::Town | MapId::Desert | MapId::ProvingGround => (0.0, 0.20, 0.0),

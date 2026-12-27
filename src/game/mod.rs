@@ -1,4 +1,7 @@
 pub mod allies;
+pub mod anim;
+pub mod anim_lab;
+pub mod vanguard;
 pub mod arrival;
 pub mod assault;
 pub mod bag;
@@ -357,6 +360,7 @@ pub struct Game {
     control_groups: [u32; 5],
     /// Seconds since last control-group tap and which group was tapped (for double-tap centering).
     group_tap: (f32, usize),
+    anim_lab: anim_lab::AnimLab,
 }
 
 /// Pixels the mouse may travel and still count as a click (vs. a drag).
@@ -516,6 +520,7 @@ impl Game {
             order_marker_hostile: false,
             control_groups: [0; 5],
             group_tap: (f32::MAX, 0),
+            anim_lab: anim_lab::AnimLab::default(),
         }
     }
 
@@ -551,10 +556,10 @@ impl Game {
             MapId::Refinery => crate::game::models::GroundProfile::Refinery,
             MapId::Carrier => crate::game::models::GroundProfile::Carrier,
             MapId::Antarctica => crate::game::models::GroundProfile::Antarctica,
-            MapId::Jungle => crate::game::models::GroundProfile::Jungle,
+            MapId::Jungle | MapId::GraphicsLab => crate::game::models::GroundProfile::Jungle,
             MapId::Fortress => crate::game::models::GroundProfile::Fortress,
             MapId::Normandy => crate::game::models::GroundProfile::Normandy,
-            MapId::PhysicsLab => crate::game::models::GroundProfile::Lab,
+            MapId::PhysicsLab | MapId::AnimLab => crate::game::models::GroundProfile::Lab,
             MapId::WaterLab => crate::game::models::GroundProfile::WaterLab,
             MapId::WallStreet => crate::game::models::GroundProfile::WallStreet,
             MapId::BigCity => crate::game::models::GroundProfile::BigCity,
@@ -598,6 +603,7 @@ impl Game {
             // Up to the big ship from the edge of the air
             MapId::HiveWorld => 3600.0,
             MapId::Chimera => 330.0,
+            MapId::GraphicsLab => 360.0,
             MapId::Custom => 1500.0,
             _ => 220.0,
         };
@@ -898,7 +904,7 @@ impl Game {
     /// Places where hostiles come from without a way to the player.
     fn cut_off_entries(&mut self) -> usize {
         // The fort of PROVING GROUND is closed on purpose: hostiles go over its wall.
-        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault) || self.lab.active {
+        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault | MapId::GraphicsLab | MapId::AnimLab) || self.lab.active {
             return 0;
         }
         // Without entries, the waves of these maps only come from places that reach the player.
@@ -1179,6 +1185,24 @@ impl Game {
             self.zombies.hold = true;
             self.player.position = if self.lab.wet() { Vec2::new(0.0, 6.0) } else { Vec2::new(0.0, 25.0) };
             self.player.yaw = std::f32::consts::PI;
+        }
+        self.anim_lab.reset(self.world.map_id == MapId::AnimLab);
+        if self.world.map_id == MapId::AnimLab {
+            // Peaceful animation studio: no hostiles, player faces the hero turntable.
+            self.zombies.hold = true;
+            self.player.position = world::anim_lab::START;
+            self.player.yaw = std::f32::consts::PI;
+            self.allies.reset();
+        }
+        if self.world.map_id == MapId::GraphicsLab {
+            // Peaceful visual gallery: no hostiles, player faces the showcase plaza & squad.
+            self.zombies.hold = true;
+            self.player.position = world::graphics_lab::START;
+            self.player.yaw = std::f32::consts::PI;
+            self.allies.reset();
+            for (k, x) in [-3.2_f32, -1.1, 1.1, 3.2].into_iter().enumerate() {
+                self.allies.enlist(k, Vec2::new(x, 4.2), 0.0);
+            }
         }
         self.populate();
         self.begin_outpost();
@@ -1714,6 +1738,7 @@ impl Game {
         }
 
         self.update_lab(dt);
+        self.anim_lab.update(dt, &self.input);
         self.visit_buildings(dt);
         if !self.use_passage() && !self.update_wheels() {
             self.take_control();
@@ -2019,8 +2044,8 @@ impl Game {
         self.munitions.haze(&mut self.zombies.haze);
         self.list_prey();
         self.guide_hostiles(dt);
-        // More bodies to draw only where the graphics are for that.
-        self.zombies.keep = if self.menu.graphics.mode() == GraphicsMode::Photoreal { zombie::bodies::MOST } else { zombie::bodies::FEW };
+        // Battlefield corpse persistence scales with the automatic RAM budget (even on TOASTER/LOW).
+        self.zombies.keep = self.menu.graphics.memory_budget().corpse_cap(self.menu.graphics.mode() == GraphicsMode::Toaster);
         self.zombies.update(dt, self.player.position, &self.prey, &self.world, &mut self.nav, &mut self.bites);
         // Sync active predator pins onto allies and the player.
         for a in &mut self.allies.allies {
@@ -2321,6 +2346,7 @@ impl Game {
             self.arrival.render(renderer);
         }
         self.lab.render(renderer);
+        self.anim_lab.render(renderer, eye);
         self.render_voyage(renderer);
         self.insertion.render(renderer);
         self.siege.render(renderer, self.elapsed);
@@ -2359,6 +2385,7 @@ impl Game {
         self.render_chimera(renderer);
         self.render_lights(renderer, lit);
         if !self.player.torn && !self.suit.on && !self.vault.active() && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+            renderer.push_capsule_shadow(self.player.world_pos() + Vec3::Y * 0.72, 0.44);
             self.player.render(renderer, &self.camera);
         }
         if self.camera.is_command() && self.player_selected && self.player.alive && !self.world.veiled(self.player.world_pos()) {
@@ -4131,6 +4158,9 @@ impl Game {
         }
         if self.lab.active && !self.camera.is_command() {
             self.lab.render_hud(renderer);
+        }
+        if self.anim_lab.active && !self.camera.is_command() {
+            self.anim_lab.render_hud(renderer);
         }
         self.render_vehicle_hud(renderer);
         self.render_passage_hud(renderer);
