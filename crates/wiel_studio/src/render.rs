@@ -124,6 +124,18 @@ pub struct InspectReport {
     pub grounded_y0: bool,
 }
 
+struct DrawBatch {
+    first_vertex: u32,
+    vertex_count: u32,
+    image_index: Option<usize>,
+}
+
+struct DecodedImage {
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+}
+
 struct LoadedScene {
     /// Indexed geometry for deterministic manifold & normal QA.
     raw_positions: Vec<[f32; 3]>,
@@ -131,6 +143,8 @@ struct LoadedScene {
     raw_indices: Vec<u32>,
     /// Expanded non-indexed triangle vertices with barycentric coordinates for wireframe overlay.
     gpu_vertices: Vec<GpuVertex>,
+    batches: Vec<DrawBatch>,
+    images: Vec<DecodedImage>,
     bounds_min: Vec3,
     bounds_max: Vec3,
     materials: usize,
@@ -139,14 +153,39 @@ struct LoadedScene {
     extensions_used: Vec<String>,
 }
 
+fn decode_gltf_image(img: &gltf::image::Data) -> DecodedImage {
+    let px_count = (img.width * img.height) as usize;
+    let rgba = match img.format {
+        gltf::image::Format::R8G8B8A8 => img.pixels.clone(),
+        gltf::image::Format::R8G8B8 => {
+            let mut out = Vec::with_capacity(px_count * 4);
+            for rgb in img.pixels.chunks_exact(3) {
+                out.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+            }
+            out
+        }
+        gltf::image::Format::R8 => {
+            let mut out = Vec::with_capacity(px_count * 4);
+            for &g in &img.pixels {
+                out.extend_from_slice(&[g, g, g, 255]);
+            }
+            out
+        }
+        _ => vec![255u8; px_count * 4],
+    };
+    DecodedImage { width: img.width.max(1), height: img.height.max(1), rgba }
+}
+
 fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
-    let (doc, buffers, _) = gltf::import_slice(&bytes).map_err(|e| format!("gltf parse: {e}"))?;
+    let (doc, buffers, gltf_images) = gltf::import_slice(&bytes).map_err(|e| format!("gltf parse: {e}"))?;
+    let images: Vec<DecodedImage> = gltf_images.iter().map(decode_gltf_image).collect();
 
     let mut raw_positions = Vec::new();
     let mut raw_normals = Vec::new();
     let mut raw_indices = Vec::new();
     let mut gpu_vertices = Vec::new();
+    let mut batches = Vec::new();
     let mut bounds_min = Vec3::splat(f32::MAX);
     let mut bounds_max = Vec3::splat(f32::MIN);
     let mut node_names = Vec::new();
@@ -160,6 +199,7 @@ fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
         raw_normals: &mut Vec<[f32; 3]>,
         raw_indices: &mut Vec<u32>,
         gpu_vertices: &mut Vec<GpuVertex>,
+        batches: &mut Vec<DrawBatch>,
         bounds_min: &mut Vec3,
         bounds_max: &mut Vec3,
         node_names: &mut Vec<String>,
@@ -207,8 +247,11 @@ fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
                             .collect()
                     });
 
-                let base_color = prim.material().pbr_metallic_roughness().base_color_factor();
+                let pbr = prim.material().pbr_metallic_roughness();
+                let base_color = pbr.base_color_factor();
+                let image_index = pbr.base_color_texture().map(|info| info.texture().source().index());
                 let base_vert = raw_positions.len() as u32;
+                let first_gpu = gpu_vertices.len() as u32;
 
                 for (i, &p) in positions.iter().enumerate() {
                     *bounds_min = bounds_min.min(p);
@@ -244,6 +287,11 @@ fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
                         });
                     }
                 }
+
+                let count_gpu = gpu_vertices.len() as u32 - first_gpu;
+                if count_gpu > 0 {
+                    batches.push(DrawBatch { first_vertex: first_gpu, vertex_count: count_gpu, image_index });
+                }
             }
         }
 
@@ -256,6 +304,7 @@ fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
                 raw_normals,
                 raw_indices,
                 gpu_vertices,
+                batches,
                 bounds_min,
                 bounds_max,
                 node_names,
@@ -273,6 +322,7 @@ fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
                 &mut raw_normals,
                 &mut raw_indices,
                 &mut gpu_vertices,
+                &mut batches,
                 &mut bounds_min,
                 &mut bounds_max,
                 &mut node_names,
@@ -288,6 +338,7 @@ fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
                 &mut raw_normals,
                 &mut raw_indices,
                 &mut gpu_vertices,
+                &mut batches,
                 &mut bounds_min,
                 &mut bounds_max,
                 &mut node_names,
@@ -311,6 +362,8 @@ fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
         raw_normals,
         raw_indices,
         gpu_vertices,
+        batches,
+        images,
         bounds_min,
         bounds_max,
         materials: doc.materials().count(),
@@ -419,6 +472,8 @@ struct Camera {
     mode_pad: vec4<u32>,
 };
 @group(0) @binding(0) var<uniform> cam: Camera;
+@group(1) @binding(0) var base_tex: texture_2d<f32>;
+@group(1) @binding(1) var base_samp: sampler;
 
 struct VsIn {
     @location(0) pos: vec3<f32>,
@@ -503,7 +558,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         + vec3<f32>(0.36, 0.72, 1.00) * ndl_rim * 0.42
         + vec3<f32>(0.75, 0.70, 0.65) * ndl_fill * 0.28;
 
-    let rgb = in.col.rgb * light + vec3<f32>(spec + fresnel);
+    let tex_col = textureSample(base_tex, base_samp, in.uv);
+    let albedo = in.col.rgb * tex_col.rgb;
+    let rgb = albedo * light + vec3<f32>(spec + fresnel);
     return vec4<f32>(rgb, 1.0);
 }
 "#;
@@ -582,9 +639,30 @@ fn render_six_view_sheets(scene: &LoadedScene, targets: &[(RenderMode, PathBuf)]
             count: None,
         }],
     });
+    let tex_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("tex_bgl"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    });
     let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("studio_pl"),
-        bind_group_layouts: &[&bgl],
+        bind_group_layouts: &[&bgl, &tex_bgl],
         push_constant_ranges: &[],
     });
 
@@ -651,6 +729,57 @@ fn render_six_view_sheets(scene: &LoadedScene, targets: &[(RenderMode, PathBuf)]
         layout: &bgl,
         entries: &[wgpu::BindGroupEntry { binding: 0, resource: cam_buf.as_entire_binding() }],
     });
+
+    let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("base_samp"),
+        address_mode_u: wgpu::AddressMode::Repeat,
+        address_mode_v: wgpu::AddressMode::Repeat,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    });
+    let upload_tex = |w: u32, h: u32, rgba: &[u8]| {
+        let tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("glb_tex"),
+            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(h),
+            },
+            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+        let view = tex.create_view(&Default::default());
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("tex_bg"),
+            layout: &tex_bgl,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&sampler) },
+            ],
+        })
+    };
+    let white_bg = upload_tex(1, 1, &[255, 255, 255, 255]);
+    let img_bgs: Vec<wgpu::BindGroup> = scene
+        .images
+        .iter()
+        .map(|im| upload_tex(im.width, im.height, &im.rgba))
+        .collect();
 
     let color_tex = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("color_rt"),
@@ -740,7 +869,14 @@ fn render_six_view_sheets(scene: &LoadedScene, targets: &[(RenderMode, PathBuf)]
                 pass.set_pipeline(&pipeline);
                 pass.set_bind_group(0, &bg, &[]);
                 pass.set_vertex_buffer(0, vbuf.slice(..));
-                pass.draw(0..scene.gpu_vertices.len() as u32, 0..1);
+                for batch in &scene.batches {
+                    let tbg = batch
+                        .image_index
+                        .and_then(|i| img_bgs.get(i))
+                        .unwrap_or(&white_bg);
+                    pass.set_bind_group(1, tbg, &[]);
+                    pass.draw(batch.first_vertex..(batch.first_vertex + batch.vertex_count), 0..1);
+                }
             }
             encoder.copy_texture_to_buffer(
                 wgpu::TexelCopyTextureInfo {

@@ -13,6 +13,7 @@ use json::Index;
 use crate::anim::{AnimClipData, TrackProperty};
 use crate::geom::{make_capsule, make_lathe, make_loft};
 use crate::ir::{AssetCategory, AssetIr, AssetMeta, GlassPbr, JointSpec, LoftSection, MaterialSpec, MeshSource, PartNode};
+use crate::mesh_ops::{csg_boolean, subdivide_loop};
 
 pub const HERO_BAYS: [&str; 8] = [
     "lapd_officer_f",
@@ -195,6 +196,20 @@ fn compile_mesh_source(src: &MeshSource) -> TriMesh {
         MeshSource::ParametricLathe { profile, segments } => make_lathe(profile, *segments),
         MeshSource::ParametricLoft { sections } => make_loft(sections),
         MeshSource::ParametricCapsule { radius, total_height, segments } => make_capsule(*radius, *total_height, *segments),
+        MeshSource::Subdivided { base, levels } => {
+            let m = compile_mesh_source(base);
+            subdivide_loop(&m, *levels)
+        }
+        MeshSource::CsgOp { op, a, b, b_offset } => {
+            let ma = compile_mesh_source(a);
+            let mut mb = compile_mesh_source(b);
+            for p in &mut mb.positions {
+                p[0] += b_offset[0];
+                p[1] += b_offset[1];
+                p[2] += b_offset[2];
+            }
+            csg_boolean(&ma, &mb, *op)
+        }
         MeshSource::NeuralRaw { .. } | MeshSource::Kitbash { .. } => make_box([1.0, 1.0, 1.0], false),
     }
 }

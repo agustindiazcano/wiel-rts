@@ -112,6 +112,8 @@ fn part_size(src: &MeshSource) -> [f32; 3] {
             [w, h, (max_z - min_z).max(0.1)]
         }
         MeshSource::ParametricCapsule { radius, total_height, .. } => [radius * 2.0, *total_height, radius * 2.0],
+        MeshSource::Subdivided { base, .. } => part_size(base),
+        MeshSource::CsgOp { a, .. } => part_size(a),
         MeshSource::NeuralRaw { .. } | MeshSource::Kitbash { .. } => [0.5, 0.5, 0.5],
     }
 }

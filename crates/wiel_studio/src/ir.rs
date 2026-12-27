@@ -131,6 +131,19 @@ pub enum MeshSource {
     ParametricLoft { sections: Vec<LoftSection> },
     /// Closed manifold rounded capsule along +Y grounded at `y = 0..total_height`.
     ParametricCapsule { radius: f32, total_height: f32, segments: u32 },
+    /// Smooth Loop subdivision applied to any child `MeshSource` (`levels`: 1..=3).
+    Subdivided {
+        base: Box<MeshSource>,
+        levels: u32,
+    },
+    /// Exact BSP-tree CSG boolean (`union`, `difference`, `intersection`) between two primitives.
+    CsgOp {
+        op: crate::mesh_ops::CsgKind,
+        a: Box<MeshSource>,
+        b: Box<MeshSource>,
+        #[serde(default)]
+        b_offset: [f32; 3],
+    },
     NeuralRaw { uri: String },
     Kitbash { asset_id: String },
 }

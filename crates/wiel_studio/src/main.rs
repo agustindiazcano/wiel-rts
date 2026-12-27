@@ -11,6 +11,7 @@ mod gui;
 mod ir;
 mod matgraph;
 mod mcp;
+mod mesh_ops;
 mod render;
 mod rig;
 mod rpc;
@@ -121,6 +122,9 @@ enum Commands {
         /// Optional wear preset (`factory_new`, `patrol_worn`, `battle_damaged`).
         #[arg(long, default_value = "factory_new")]
         preset: String,
+        /// Bake and embed GPU PBR albedo texture (`baseColorTexture` PNG) inside the `.glb`.
+        #[arg(long, default_value_t = false)]
+        embed_pbr: bool,
         /// Output `.glb` path (defaults to `<export-dir>/<bay>.glb`).
         #[arg(long)]
         out: Option<PathBuf>,
@@ -344,13 +348,33 @@ fn run(cli: Cli) -> Result<(), String> {
             );
             Ok(())
         }
-        Some(Commands::ExportSample { bay, preset, out }) => {
+        Some(Commands::ExportSample { bay, preset, embed_pbr, out }) => {
             let p = WearPreset::from_name(&preset).ok_or_else(|| format!("unknown preset '{preset}'"))?;
             let out_path = out.unwrap_or_else(|| cli.export_dir.join(format!("{bay}.glb")));
             let mut ir = glb::sample_ir_for_bay(&bay);
             apply_wear_preset(&mut ir, p);
             let rig = auto_rig_hard_surface(&mut ir);
-            glb::export_ir_file(&ir, &out_path).map(|bytes| {
+            let baked = if embed_pbr && bay == "lapd_cruiser" {
+                let dials = match p {
+                    WearPreset::FactoryNew => [0.04, 0.02, 0.0, 0.05],
+                    WearPreset::PatrolWorn => [0.42, 0.45, 0.08, 0.12],
+                    WearPreset::BattleDamaged => [0.85, 0.72, 0.80, 0.18],
+                };
+                Some(matgraph::bake_albedo_png_bytes(
+                    [0.90, 0.91, 0.92, 1.0],
+                    [0.06, 0.12, 0.26, 1.0],
+                    dials,
+                    true,
+                    256,
+                )?)
+            } else {
+                None
+            };
+            let tex_refs: Vec<(&str, &[u8])> = baked
+                .as_deref()
+                .map(|b| vec![("lapd_white_door_enamel", b)])
+                .unwrap_or_default();
+            glb::export_ir_full_file(&ir, &[], &tex_refs, &out_path).map(|bytes| {
                 println!(
                     "{}",
                     serde_json::json!({
@@ -358,6 +382,7 @@ fn run(cli: Cli) -> Result<(), String> {
                         "bay": ir.meta.id,
                         "preset": p.label(),
                         "bones": rig.bones.len(),
+                        "embedded_textures": tex_refs.len(),
                         "bytes": bytes,
                         "path": out_path.display().to_string(),
                     })
