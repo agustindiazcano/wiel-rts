@@ -80,6 +80,7 @@ commands (one per line, '#' comments):
   stats                        print telemetry
   dumpscene DIR                export the frame for bench/realmap
   bench SECONDS [FILE.csv]     frame pacing, CPU and (with --gpu-timing) GPU pass times
+  allocs [FRAMES] [EVERY]      heap allocations per frame, and who makes one of every EVERY (feature alloc-meter)
   plants simple|detailed       trees and palms of PHOTOREAL: those of TOASTER or their own (default)
   abshaders ROUNDS DIR..       GPU time of shader folders, interleaved (use --gpu-timing --novsync)
   omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels
@@ -221,6 +222,8 @@ pub struct DebugConsole {
     bench_frames: Vec<FrameSample>,
     bench_csv: Option<PathBuf>,
     ab: Option<AbTest>,
+    #[cfg(feature = "alloc-meter")]
+    allocs: crate::alloc_meter::Measure,
 }
 
 impl DebugConsole {
@@ -281,12 +284,16 @@ impl DebugConsole {
             bench_frames: Vec::new(),
             bench_csv: None,
             ab: None,
+            #[cfg(feature = "alloc-meter")]
+            allocs: Default::default(),
         }
     }
 
     /// Records one frame's timings while a `bench` is running (allocation reserved up front).
     /// `frame_dt` closes the previous frame, so it is stored in the previous sample.
     pub fn record_frame(&mut self, frame_dt: f32, step: f32, update: f32, render: f32, renderer: &Renderer, load: Loading) {
+        #[cfg(feature = "alloc-meter")]
+        self.allocs.frame();
         if self.bench_left <= 0.0 {
             return;
         }
@@ -408,6 +415,10 @@ impl DebugConsole {
         }
 
         if self.bench_left > 0.0 {
+            return;
+        }
+        #[cfg(feature = "alloc-meter")]
+        if self.allocs.running() {
             return;
         }
         if let Some(ab) = &mut self.ab {
@@ -743,6 +754,13 @@ impl DebugConsole {
                 self.bench_csv = parts.get(2).map(PathBuf::from);
                 return true;
             }
+            #[cfg(feature = "alloc-meter")]
+            "allocs" => {
+                self.allocs.start(num(1).map_or(120, |v| v.max(1.0) as u32), num(2).map(|v| v as u64));
+                return true;
+            }
+            #[cfg(not(feature = "alloc-meter"))]
+            "allocs" => println!("[console] allocs needs a build with --features alloc-meter"),
             "god" => game.god_mode = on(1),
             "hud" => game.hide_hud = !on(1),
             "freeze" => self.frozen = on(1),

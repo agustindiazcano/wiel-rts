@@ -107,6 +107,7 @@ fn impact_sfx(material: ImpactMaterial) -> Sfx {
     }
 }
 
+use crate::alloc_meter::{enter, Phase};
 use glam::{Mat4, Quat, Vec2, Vec3};
 use winit::keyboard::KeyCode;
 
@@ -1263,10 +1264,12 @@ impl Game {
     }
 
     pub fn update(&mut self, raw_dt: f32, screen_w: f32, screen_h: f32) {
+        enter(Phase::Update);
         self.step(raw_dt, screen_w, screen_h);
         self.collect_contacts();
         self.list_marks();
         self.update_sound(raw_dt.clamp(0.0, 0.05));
+        enter(Phase::Outside);
     }
 
     /// Opens the sound device. Without this call the game is silent.
@@ -2270,6 +2273,7 @@ impl Game {
     }
 
     pub fn render(&mut self, renderer: &mut Renderer) -> RenderStats {
+        enter(Phase::Submit);
         // Shadows and light follow what the opening shows, far from the player.
         let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.arrival.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.vault.active() || self.gear.camera.is_some()) {
             look
@@ -2505,7 +2509,10 @@ impl Game {
         self.render_pointing_hud(renderer);
         self.render_npc_hud(renderer);
         self.menu.render(renderer, self.cpu_assist);
-        renderer.render()
+        enter(Phase::Engine);
+        let stats = renderer.render();
+        enter(Phase::Outside);
+        stats
     }
 
     fn leader(&self) -> Leader {
@@ -4429,6 +4436,31 @@ mod mission_tests {
         assert!(game.player.role.is_none() && game.player.outfit == soldier::Outfit::Officer);
         assert_eq!(game.player.inventory.active, weapons::WeaponKind::Pistol);
         assert_eq!(game.allies.allies.len(), 6);
+    }
+
+    /// Once everything has its size, a battle runs without asking for memory: nine frames of ten at least.
+    #[test]
+    fn a_battle_does_not_allocate_every_frame() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::EarthOutpost);
+        game.skip_cinematic();
+        game.god_mode = true;
+        for k in 0..18 {
+            game.allies.spawn_near(allies::Role::ALL[k % 4], game.player.position, &game.world);
+        }
+        game.zombies.debug_spawn(200, &game.world, game.player.position);
+        for _ in 0..240 {
+            game.update(1.0 / 60.0, 1280.0, 720.0);
+        }
+        assert!(game.alive_zombies() > 50, "{} left: this is not a battle", game.alive_zombies());
+        let count = || crate::alloc_meter::tally()[Phase::Update as usize].count;
+        let dirty = (0..300).filter(|_| {
+            let before = count();
+            game.update(1.0 / 60.0, 1280.0, 720.0);
+            count() != before
+        });
+        let dirty = dirty.count();
+        assert!(dirty < 30, "{dirty} of 300 frames asked for memory");
     }
 
     #[test]

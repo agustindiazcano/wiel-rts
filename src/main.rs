@@ -1,3 +1,4 @@
+mod alloc_meter;
 mod game;
 
 use std::sync::Arc;

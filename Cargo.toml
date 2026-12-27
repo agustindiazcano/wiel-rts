@@ -14,6 +14,8 @@ cpu-assist = []
 # C17 kernels of csrc/: the physics of the labs starts on them. The compiler is the one that the
 # engine already needs. Only Rust: `cargo build --no-default-features --features cpu-assist`.
 c-kernels = ["dep:cc"]
+# Counts the heap allocations of each frame (`allocs` in the console). Never in what is published.
+alloc-meter = []
 
 [dependencies]
 # The engine is another repository. To try local changes to it, see AGENTS.md.

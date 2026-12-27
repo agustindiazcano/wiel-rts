@@ -53,6 +53,7 @@ This is not a permission for everything: publishing, merging, and deleting work 
 ## Architecture
 ```text
 src/main.rs              # winit 0.30 event loop, command-line options, telemetry in the window
+src/alloc_meter.rs       # Counts heap allocations per frame, only in tests and with `alloc-meter`
 src/game/
 ├── ids.rs               # MapId and MeshId
 ├── content.rs           # Registers rigs, creatures and characters in the engine
@@ -174,6 +175,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - Performance: `--size 1920x1009` sets the size, `--gpu-timing` measures each GPU pass, `bench S [file.csv]` reports frame pacing and the worst frames,
   `omit PART..` removes parts of the main pass and `abshaders ROUNDS DIR..` compares shader folders in a single process (with `--novsync`).
   `--shader-dir DIR` reads the shaders from disk. `sandbox/bench_squad.txt` imitates a real game. Do not compare GPU times between runs: the clock frequency varies.
+- Memory: a build with `--features alloc-meter` has `allocs FRAMES [EVERY]`, the heap allocations of each part of the frame, and with `EVERY` also who makes them. `sandbox/allocs.txt` measures three maps: `game_p50` has to stay at 0. What the engine and `wgpu` ask for is counted apart (`src/alloc_meter.rs`).
 - Sound: `volume 0-100`, `soundcheck` (level and cost), `dumpsounds DIR` (exports the WAVs) and `--mute`. `--headless` does not open audio.
 - `dumpscene DIR` exports the current frame (geometry, textures, instances) and `bench/realmap` compares it with Three.js on the real GPU; method and limits in its README.
 - `plants simple|detailed` swaps the trees and palms of PHOTOREAL (`models/foliage.rs`) for those of TOASTER (`models/jungle.rs`) until the map changes. `sandbox/bench_foliage.txt` measures them in turns and `sandbox/bench_art_shaders.txt` measures the leaves and the sky of the engine.
