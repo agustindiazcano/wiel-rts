@@ -707,8 +707,8 @@ pub fn podium() -> MeshData {
 
 /// Picket fence along X, 4 m.
 pub const FENCE: Vec3 = v3c(4.0, 1.05, 0.10);
-/// Posts of the signs over the highway, from its middle.
-pub const SIGN_POST: f32 = HIGHWAY_HALF + 0.9;
+/// Posts of the signs over the highway, from its middle: on the walls of the viaduct.
+const SIGN_POST: f32 = super::viaduct::WIDE - 0.15;
 
 /// Signs over both ways of the highway, across X. Who drives to +Z reads the back.
 pub fn road_sign() -> MeshData {
@@ -729,10 +729,10 @@ pub fn road_sign() -> MeshData {
     let green = srgb(0.03, 0.30, 0.17);
     for (s, lines) in [(1.0f32, ["CITY CENTER", "FOREST"]), (-1.0, ["BEACH", "HARBOR"])] {
         // Over the lanes of who reads it
-        let c = v3(s * 6.8, 6.8, s * 0.22);
-        b.rbox(c, v3(9.4, 2.9, 0.10), 0.04, green);
+        let c = v3(s * 4.0, 6.8, s * 0.22);
+        b.rbox(c, v3(7.0, 2.6, 0.10), 0.04, green);
         for (k, line) in lines.into_iter().enumerate() {
-            text(&mut b, line, c + v3(0.0, 0.25 - k as f32 * 1.15, s * 0.07), Vec3::X * s, Vec3::Y, 0.75, [0.72; 3]);
+            text(&mut b, line, c + v3(0.0, 0.25 - k as f32 * 1.15, s * 0.07), Vec3::X * s, Vec3::Y, 0.62, [0.72; 3]);
         }
     }
     b.finish_raw()

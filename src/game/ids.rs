@@ -818,6 +818,11 @@ pub enum MeshId {
     ArmKar98Scope,
     ArmMp40,
     ArmLuger,
+    ViaductSpan,
+    ViaductJoin,
+    ViaductRise,
+    ViaductFoot,
+    ViaductRamp,
     COUNT,
 }
 

@@ -12,7 +12,8 @@ use crate::game::ids::MeshId;
 use crate::game::models::catalog::Placed;
 use crate::game::models::lettering::glyph;
 use crate::game::models::rooms::{self, Door, Floor, Piece, Quarters, Shape, Sign, Spot, Stuff, Venue, DOOR, DOORS_MAX};
-use crate::game::models::terrain_height;
+use crate::game::models::{terrain_height, viaduct};
+use super::viaduct::STEP as KERB;
 
 /// Meters from the player to a door when the inside appears, and when it goes.
 const OPEN: f32 = 9.0;
@@ -377,6 +378,8 @@ pub enum Place {
     Street,
     /// On the roof of a building.
     Deck(usize),
+    /// Up on the viaduct of a highway.
+    Highway,
     /// In the building that has an inside.
     Room,
 }
@@ -466,6 +469,9 @@ impl City {
         if self.inside.site.is_some_and(|k| self.sites[k].contains(p)) {
             return Place::Room;
         }
+        if viaduct::at(flat(p), p.y, KERB).is_some_and(|on| on.aloft()) {
+            return Place::Highway;
+        }
         if p.y < UP {
             return Place::Street;
         }
@@ -478,6 +484,7 @@ impl City {
         match self.place_of(up(p, feet)) {
             Place::Street => None,
             Place::Deck(k) => self.sites[k].deck.as_ref().map(|d| d.settle(p, radius)),
+            Place::Highway => viaduct::at(p, feet, KERB).map(|on| on.keep(radius)),
             Place::Room => Some(self.settle_room(p, radius, feet)),
         }
     }
@@ -527,6 +534,7 @@ impl City {
         match self.place_of(up(p, feet)) {
             Place::Street => None,
             Place::Deck(k) => self.sites[k].deck.as_ref().map(|d| d.y),
+            Place::Highway => viaduct::at(p, feet, KERB).map(|on| on.y),
             Place::Room => self.inside.site.map(|k| self.sites[k].floor(p, feet)),
         }
     }
@@ -786,7 +794,7 @@ impl City {
     pub fn passage(&self, feet: Vec3) -> Option<Passage> {
         let p = flat(feet);
         match self.place_of(feet) {
-            Place::Street => None,
+            Place::Street | Place::Highway => None,
             Place::Deck(k) => {
                 let s = &self.sites[k];
                 let near = s.deck.as_ref()?.hatch.distance(p) < REACH + 0.3;
@@ -890,8 +898,24 @@ impl City {
         if rank.is_none() && here != Place::Room && there == Place::Room {
             there = Place::Street;
         }
+        // A highway: along it, down its ramps, or from the street to the foot of one
+        let road = |p: Vec3| viaduct::at(flat(p), p.y, KERB);
+        if here == Place::Highway {
+            let (on, to) = (road(from)?, road(to));
+            let goal = on.toward(to.filter(|_| there == Place::Highway));
+            return Some(if goal.distance(at) < if rank.is_some() { 2.5 } else { 0.35 } { Way::Stay } else { Way::Toward((goal - at).normalize_or_zero()) });
+        }
+        if here == Place::Street && there == Place::Highway {
+            let foot = road(to)?.way_up(at);
+            // The first steps are still the street
+            return Some(match road(from) {
+                Some(on) => Way::Toward((on.toward(road(to)) - at).normalize_or_zero()),
+                None if foot.distance(at) < 1.6 => Way::Toward((road(to)?.start(foot) - at).normalize_or_zero()),
+                None => Way::Street(foot),
+            });
+        }
         Some(match (here, there) {
-            (Place::Street, Place::Street) => return None,
+            (Place::Street, Place::Street) | (Place::Highway, _) | (Place::Street, Place::Highway) => return None,
             (Place::Deck(i), Place::Deck(j)) if i == j => {
                 let d = self.sites[i].deck.as_ref()?;
                 let goal = d.settle(flat(to), 0.45);

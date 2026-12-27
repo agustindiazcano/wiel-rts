@@ -67,6 +67,7 @@ pub mod soldier;
 mod terrain;
 pub mod town;
 pub mod vanguard;
+pub mod viaduct;
 pub mod model_lab;
 mod weapons;
 mod ww2;
@@ -563,6 +564,11 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::VolleyNet as usize => bigcity::volley_net(),
         i if i == MeshId::BeachBall as usize => bigcity::beach_ball(),
         i if (MeshId::ArmPistol as usize..=MeshId::ArmLuger as usize).contains(&i) => arsenal::weapon(i - MeshId::ArmPistol as usize),
+        i if i == MeshId::ViaductSpan as usize => viaduct::build(viaduct::Part::Span, 0),
+        i if i == MeshId::ViaductJoin as usize => viaduct::build(viaduct::Part::Join, 0),
+        i if i == MeshId::ViaductRise as usize => viaduct::build(viaduct::Part::Rise, 0),
+        i if i == MeshId::ViaductFoot as usize => viaduct::build(viaduct::Part::Foot, 0),
+        i if i == MeshId::ViaductRamp as usize => viaduct::build(viaduct::Part::Ramp, 0),
         i if i == MeshId::LabSigns as usize => model_lab::signs(),
         i if i == MeshId::LabFloor as usize => model_lab::floor(),
         i if (MeshId::LabRifle as usize..MeshId::LabSigns as usize).contains(&i) => model_lab::imported(i - MeshId::LabRifle as usize),
@@ -622,7 +628,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
-    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, CityPolice, CityHospital, CityMall, CityBarracks, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower, VolleyNet]) {
+    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, CityPolice, CityHospital, CityMall, CityBarracks, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower, VolleyNet, ViaductSpan, ViaductJoin, ViaductRise, ViaductFoot, ViaductRamp]) {
         MeshKind::Thin
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)

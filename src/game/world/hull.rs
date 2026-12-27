@@ -119,7 +119,8 @@ impl World {
     pub fn leave_hulls(&self, mut p: Vec2, radius: f32, reach: f32) -> Vec2 {
         for h in self.hulls.iter().filter(|h| h.pos.y + h.top > reach && h.pos.y < reach + 1.5) {
             if let Some(out) = h.push(p, radius) {
-                p = self.resolve_circle_above(out, radius, reach);
+                let feet = Vec3::new(p.x, reach, p.y);
+                p = if self.on_highway(feet) { self.hold(out, radius, feet) } else { self.resolve_circle_above(out, radius, reach) };
             }
         }
         p
@@ -133,7 +134,7 @@ impl World {
         if out == p {
             return p;
         }
-        let Some(h) = self.hulls.iter().find(|h| h.push(p, radius).is_some()) else { return out };
+        let Some(h) = self.hulls.iter().find(|h| h.pos.y + h.top > reach && h.pos.y < reach + 1.5 && h.push(p, radius).is_some()) else { return out };
         let (l, middle) = (h.local(p - moved), (h.front + h.back) * 0.5);
         let open = |side: f32| {
             [h.back, middle, h.front].into_iter().all(|l| {
