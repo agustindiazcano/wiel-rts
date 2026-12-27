@@ -94,7 +94,7 @@ def run_pipeline(bay: str, image_path: str, out_glb: str, backend: str) -> dict:
             from PIL import Image  # type: ignore
             from triposg.pipelines.pipeline_triposg import TripoSGPipeline  # type: ignore
 
-            pipe = TripoSGPipeline.from_pretrained("VAST-AI-Research/TripoSG").to("cuda")
+            pipe = TripoSGPipeline.from_pretrained("VAST-AI/TripoSG").to("cuda")
             img = Image.open(image_path).convert("RGB")
             mesh = pipe(image=img, num_inference_steps=50, guidance_scale=7.0).meshes[0]
             mesh.export(out_glb)

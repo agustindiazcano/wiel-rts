@@ -17,6 +17,7 @@ mod rig;
 mod rpc;
 mod sidecar;
 mod soft_tissue;
+mod texture;
 
 use std::path::PathBuf;
 
@@ -128,6 +129,34 @@ enum Commands {
         /// Output `.glb` path (defaults to `<export-dir>/<bay>.glb`).
         #[arg(long)]
         out: Option<PathBuf>,
+    },
+    /// Project a reference photo onto an untextured `.glb` mesh (writes smooth NORMAL, TEXCOORD_0,
+    /// linear COLOR_0 for vertex-color engines, and an embedded PNG baseColorTexture).
+    ProjectTexture {
+        /// Input untextured `.glb` path.
+        #[arg(long)]
+        mesh: PathBuf,
+        /// Reference studio image (`.png` or `.jpg`).
+        #[arg(long)]
+        image: PathBuf,
+        /// Output textured `.glb` path.
+        #[arg(long)]
+        out: PathBuf,
+        /// glTF material name (e.g. `gunmetal_steel`, `molded_grip`).
+        #[arg(long, default_value = "gunmetal_steel")]
+        material_name: String,
+        /// Metallic factor (`0.0..1.0`).
+        #[arg(long, default_value_t = 0.48)]
+        metallic: f32,
+        /// Roughness factor (`0.04..1.0`).
+        #[arg(long, default_value_t = 0.36)]
+        roughness: f32,
+        /// Flip horizontal U projection relative to automatic alignment.
+        #[arg(long, default_value_t = false)]
+        flip_u: bool,
+        /// Maximum embedded texture dimension in pixels.
+        #[arg(long, default_value_t = 512)]
+        size: u32,
     },
     /// Validate a `.glb` deterministically and render 6-view turnaround PNG(s) via headless wgpu.
     #[command(alias = "validate_and_render")]
@@ -387,6 +416,29 @@ fn run(cli: Cli) -> Result<(), String> {
                         "path": out_path.display().to_string(),
                     })
                 );
+            })
+        }
+        Some(Commands::ProjectTexture {
+            mesh,
+            image,
+            out,
+            material_name,
+            metallic,
+            roughness,
+            flip_u,
+            size,
+        }) => {
+            let cfg = texture::ProjectTextureConfig {
+                material_name,
+                metallic,
+                roughness,
+                flip_u,
+                tex_max_dim: size.clamp(64, 2048),
+            };
+            texture::project_reference_texture(&mesh, &image, &out, &cfg).and_then(|rep| {
+                let text = serde_json::to_string_pretty(&rep).map_err(|e| e.to_string())?;
+                println!("{text}");
+                Ok(())
             })
         }
         Some(Commands::ValidateAndRender { input, mode, out_png, out_dir, out_json }) => {

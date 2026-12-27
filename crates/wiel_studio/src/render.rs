@@ -220,13 +220,33 @@ fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
                 if positions.is_empty() {
                     continue;
                 }
+                let prim_indices: Vec<u32> = if let Some(idx_iter) = reader.read_indices() {
+                    idx_iter.into_u32().collect()
+                } else {
+                    (0..positions.len() as u32).collect()
+                };
                 let normals: Vec<Vec3> = reader
                     .read_normals()
                     .map(|it| {
                         it.map(|n| (normal_mat * Vec4::new(n[0], n[1], n[2], 0.0)).truncate().normalize_or(Vec3::Y))
                             .collect()
                     })
-                    .unwrap_or_else(|| vec![Vec3::Y; positions.len()]);
+                    .unwrap_or_else(|| {
+                        let mut acc = vec![Vec3::ZERO; positions.len()];
+                        for tri in prim_indices.chunks_exact(3) {
+                            let (a, b, c) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+                            if a < positions.len() && b < positions.len() && c < positions.len() {
+                                let fnrm = (positions[b] - positions[a]).cross(positions[c] - positions[a]);
+                                acc[a] += fnrm;
+                                acc[b] += fnrm;
+                                acc[c] += fnrm;
+                            }
+                        }
+                        acc.into_iter().map(|n| n.normalize_or(Vec3::Y)).collect()
+                    });
+                let vertex_colors: Option<Vec<[f32; 4]>> = reader
+                    .read_colors(0)
+                    .map(|c| c.into_rgba_f32().collect());
                 let uvs: Vec<[f32; 2]> = reader
                     .read_tex_coords(0)
                     .map(|tc| tc.into_f32().collect())
@@ -263,12 +283,6 @@ fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
                     raw_normals.push(n.to_array());
                 }
 
-                let prim_indices: Vec<u32> = if let Some(idx_iter) = reader.read_indices() {
-                    idx_iter.into_u32().collect()
-                } else {
-                    (0..positions.len() as u32).collect()
-                };
-
                 for tri in prim_indices.chunks_exact(3) {
                     let (a, b, c) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
                     if a >= positions.len() || b >= positions.len() || c >= positions.len() {
@@ -280,10 +294,24 @@ fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
 
                     let barys = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
                     for (slot, vi) in [a, b, c].into_iter().enumerate() {
+                        let col = if image_index.is_none() {
+                            if let Some(vc) = vertex_colors.as_ref().and_then(|v| v.get(vi)) {
+                                [
+                                    base_color[0] * vc[0],
+                                    base_color[1] * vc[1],
+                                    base_color[2] * vc[2],
+                                    base_color[3] * vc[3],
+                                ]
+                            } else {
+                                base_color
+                            }
+                        } else {
+                            base_color
+                        };
                         gpu_vertices.push(GpuVertex {
                             pos: positions[vi].to_array(),
                             nrm: normals.get(vi).copied().unwrap_or(Vec3::Y).to_array(),
-                            col: base_color,
+                            col,
                             uv: uvs.get(vi).copied().unwrap_or([0.0, 0.0]),
                             bary: barys[slot],
                         });

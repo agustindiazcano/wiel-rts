@@ -36,6 +36,7 @@ and skeletal rigs, and opt-in C17 XPBD soft-tissue zones (disabled by default)."
   wiel_studio export-chr <bay|ir> --out <chr.json> Retarget humanoid to wiel-engine 13-bone .chr skeleton\n\
   wiel_studio sidecar-status                       Query optional Python/CUDA neural worker\n\
   wiel_studio export-sample <bay> [--preset P]     Pack a hero sample .glb directly to export-dir\n\
+  wiel_studio project-texture --mesh G --image I --out O  Project photo albedo + COLOR_0 + normals onto .glb\n\
   wiel_studio validate-and-render <in.glb> --mode shaded|wireframe|normals|silhouette|uv|all\n\
                                                    Render 6-view diagnostic sheet(s) + JSON QA report",
     },
