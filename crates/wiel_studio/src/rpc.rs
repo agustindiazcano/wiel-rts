@@ -289,6 +289,28 @@ fn dispatch(method: &str, params: &Value) -> Result<Value, (i32, String)> {
                 "path": out_path.display().to_string(),
             }))
         }
+        "colab.recipe" => {
+            let bay = params.get("bay").and_then(Value::as_str).unwrap_or("lapd_cruiser");
+            let quality = params.get("quality").and_then(Value::as_str).unwrap_or("l4");
+            let (gpu, backend, min_vram_gb) = if quality.eq_ignore_ascii_case("t4") {
+                ("T4", "triposg", 16)
+            } else {
+                ("L4", "trellis2", 24)
+            };
+            Ok(json!({
+                "bay": bay,
+                "recommended_colab_gpu": gpu,
+                "min_vram_gb": min_vram_gb,
+                "neural_backend": backend,
+                "runner_script": "crates/wiel_studio/sidecar/colab_neural_runner.py",
+                "remote_command": format!(
+                    "python /content/colab_neural_runner.py --bay {bay} --image /content/{bay}_ref.png --out /content/{bay}.glb --backend {backend}"
+                ),
+                "local_target": format!("assets/studio/{bay}.glb"),
+                "post_validate": format!("wiel_studio validate-and-render assets/studio/{bay}.glb --mode all"),
+                "cost_rule": "Terminate the Colab GPU runtime immediately after downloading the .glb to preserve Colab Pro Compute Units."
+            }))
+        }
         "sidecar.capabilities" => call_sidecar("capabilities", json!({})).map_err(|e| (-32603, e)),
         "gen.multiview" | "gen.image_to_3d" | "part.segment" | "part.complete_amodal" | "tex.delight" => {
             call_sidecar(method, params.clone()).map_err(|e| (-32603, e))

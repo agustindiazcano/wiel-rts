@@ -29,6 +29,8 @@ pub struct SidecarCheck {
     pub python_version: Option<String>,
     pub cuda_available: bool,
     pub nvidia_smi_gpu: Option<String>,
+    pub colab_cli_available: bool,
+    pub uvx_available: bool,
 }
 
 pub fn run_doctor() -> DoctorReport {
@@ -116,10 +118,21 @@ fn check_sidecar() -> SidecarCheck {
         .map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").trim().to_string())
         .filter(|s| !s.is_empty());
 
+    let colab_cli_available = Command::new("colab")
+        .arg("--help")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    let uvx_available = Command::new("uvx")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success());
+
     SidecarCheck {
         python_available: python_version.is_some(),
         python_version,
         cuda_available: nvidia_smi_gpu.is_some(),
         nvidia_smi_gpu,
+        colab_cli_available,
+        uvx_available,
     }
 }

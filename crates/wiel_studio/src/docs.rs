@@ -68,6 +68,19 @@ SoftTissueZone in AssetIr (enabled: true, mode: chain | jiggle_bone | soft_volum
 damping, mass_kg, max_stretch, gravity_scale, inertia_transfer, and wind_scale. Exported in glTF \
 extras.wiel_physics for live C17 XPBD runtime simulation or baked offline into keyframes.",
     },
+    DocEntry {
+        id: "colab",
+        title: "Google Colab Pro Remote GPU Workflow (T4/L4 via CLI/MCP)",
+        body: "When local CUDA is unavailable, agents can offload neural 3D generation to Google Colab Pro \
+(100 Compute Units/month) via `google-colab-cli` and `uvx colab-cli-mcp`:\n\
+  1. Provision GPU runtime: prefer NVIDIA T4 (16 GB VRAM, lowest CU burn) for TripoSG / MV-Adapter / \
+GeoSAM2 / HoloPart / Marigold-IID, or NVIDIA L4 (24 GB VRAM) for TRELLIS.2-4B.\n\
+  2. Upload `crates/wiel_studio/sidecar/colab_neural_runner.py` and the reference photo to `/content/`.\n\
+  3. Run: `python /content/colab_neural_runner.py --bay <bay> --image /content/ref.png --out /content/<bay>.glb`.\n\
+  4. Download `/content/<bay>.glb` to `assets/studio/<bay>.glb` (MODEL SHOWCASE hot-reloads in <=0.5 s).\n\
+  5. Immediately validate locally with `wiel_studio validate-and-render assets/studio/<bay>.glb --mode all`.\n\
+  6. Always shut down/terminate the Colab GPU runtime immediately after download to conserve Compute Units.",
+    },
 ];
 
 pub fn list() -> Vec<(&'static str, &'static str)> {

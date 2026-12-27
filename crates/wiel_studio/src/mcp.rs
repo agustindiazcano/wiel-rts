@@ -78,6 +78,7 @@ pub fn handle_mcp_line(line: &str) -> Option<Value> {
                 "studio_animate" => "anim.from_dsl",
                 "studio_export_chr" => "asset.export_chr",
                 "studio_validate_and_render" => "validate_and_render",
+                "studio_colab_recipe" => "colab.recipe",
                 "studio_sidecar_status" => "sidecar.capabilities",
                 other => other,
             };
@@ -198,6 +199,18 @@ fn tool_definitions() -> Value {
                     "out_dir": { "type": "string" }
                 },
                 "required": ["input"]
+            }
+        },
+        {
+            "name": "studio_colab_recipe",
+            "description": "Get the exact Google Colab Pro remote GPU recipe (T4 16GB TripoSG or L4 24GB TRELLIS.2) to generate a photorealistic .glb via colab-cli-mcp and hot-reload into MODEL SHOWCASE.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "bay": { "type": "string" },
+                    "quality": { "type": "string", "enum": ["t4", "l4"] }
+                },
+                "required": ["bay"]
             }
         }
     ])
