@@ -11,6 +11,7 @@ use crate::game::models::carrier::{off_shore, DECK, DECK_H, HELI_SPOTS, TOWER, T
 use crate::game::models::dropship::{ramp_height, BENCH_X, BENCH_Y, BENCH_Z, FLOOR, PILOT};
 use crate::game::models::{hive_world, starship, terrain_height};
 use crate::game::voyage::{self, in_space};
+use crate::game::gait;
 use crate::game::models::vehicles::*;
 use crate::game::models::desert::STRIP;
 use crate::game::models::machines::{APC_GUN, APC_REACH};
@@ -1030,9 +1031,9 @@ impl Vehicles {
                     a.aisle = (a.aisle + dt * AISLE_PACE).min(whole);
                 }
                 let walks = a.aisle != before && a.aisle > 0.0 && a.aisle < whole;
-                a.gait = if walks { 0.7 } else { 0.0 };
+                a.gait = if walks { gait::stride(AISLE_PACE) } else { 0.0 };
                 if walks {
-                    a.walk_phase += dt * AISLE_PACE * 1.9;
+                    a.walk_phase += dt * gait::pace(AISLE_PACE);
                 }
                 crowded |= a.aisle < RAMP_WAY + 0.3;
                 if a.leaving && a.aisle <= 0.0 {

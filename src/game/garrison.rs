@@ -9,6 +9,7 @@ use wiel_engine::renderer::Renderer;
 
 use super::allies::{make_room, AllyShot};
 use super::ballistics::Zone;
+use super::gait;
 use super::crowd::empty_handed;
 use super::models::bigcity::{middle, BASE, BASE_SIDE, BLOCK};
 use super::models::terrain_height;
@@ -298,7 +299,7 @@ impl Garrison {
             }
             let went = t.pos - before;
             t.speed += (went.length() / dt.max(1e-4) - t.speed) * (10.0 * dt).min(1.0);
-            t.phase += if t.speed > 0.2 { (2.2 + 1.7 * t.speed) * dt } else { 0.0 };
+            t.phase += if t.speed > 0.2 { gait::pace(t.speed) * dt } else { 0.0 };
             let heading = if far > 0.4 && went.length_squared() > 1e-6 { went.x.atan2(went.y) } else { face };
             t.yaw = turn(t.yaw, heading, if ready { 7.0 } else { 4.0 } * dt);
             let armed = t.duty != Duty::Repair;
@@ -325,7 +326,7 @@ impl Garrison {
             let works = t.duty == Duty::Repair && t.wary <= 0.0;
             let pose = SoldierPose {
                 ground: t.ground(),
-                stride: if t.speed < 0.2 { 0.0 } else { (t.speed / 5.0).clamp(0.0, 1.0).sqrt() },
+                stride: if t.speed < 0.2 { 0.0 } else { gait::stride(t.speed) },
                 phase: t.phase,
                 death: t.fall,
                 recoil: t.recoil,

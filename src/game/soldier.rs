@@ -9,7 +9,7 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::MeshId;
 use crate::game::content::CharacterId;
-use crate::game::tape;
+use crate::game::{gait, legs, tape};
 use crate::game::weapons::{Detail, WeaponKind};
 
 const HIP_HEIGHT: f32 = THIGH + SHIN + BOOT;
@@ -168,8 +168,9 @@ impl Outfit {
     }
 }
 
-/// Shows somebody who was just posed to the recorder of `tape.rs`.
-fn film(p: &SoldierPose, s: &Skeleton) {
+/// Shows somebody who was just posed to the recorder of `tape.rs`. Whoever is drawn `height` times as
+/// tall is recorded with the size of everybody else, in a world that is smaller by as much.
+fn film(p: &SoldierPose, s: &Skeleton, height: f32) {
     if !tape::on() {
         return;
     }
@@ -178,7 +179,9 @@ fn film(p: &SoldierPose, s: &Skeleton) {
         let holds = p.shows_weapon() && p.haul.is_none() && p.offhand.is_none() && p.reload == 0.0;
         let at = |v: Vec3| s.weapon.transform_point3(v);
         let grips = holds.then(|| [at(RIGHT_GRIP), at(Vec3::from_array(p.weapon.support_local()))]);
-        tape::Shot { ground: p.ground, yaw: p.yaw, bones: s.palette(), grips }
+        let ground = p.ground / height;
+        let bones = s.palette().map(|m| Mat4::from_translation(ground - p.ground) * m);
+        tape::Shot { ground, yaw: p.yaw, bones, grips: grips.map(|g| g.map(|v| v + ground - p.ground)) }
     });
 }
 
@@ -318,11 +321,11 @@ pub fn leaning_muzzle(ground: Vec3, yaw: f32, weapon: WeaponKind, crouch: f32, p
 }
 
 /// Two-bone IK: elbow position for a chain `a -> elbow -> target`, bending toward `pole`.
-/// Targets out of reach are pulled back onto the reachable sphere (returned as second value).
-fn solve_two_bone(a: Vec3, target: Vec3, l1: f32, l2: f32, pole: Vec3) -> (Vec3, Vec3) {
+/// Targets farther than `longest` are pulled back onto that sphere (returned as second value).
+pub(super) fn solve_two_bone(a: Vec3, target: Vec3, l1: f32, l2: f32, pole: Vec3, longest: f32) -> (Vec3, Vec3) {
     let to = target - a;
     let dir = to.normalize_or(Vec3::Z);
-    let d = to.length().clamp((l1 - l2).abs() + 0.01, l1 + l2 - 0.002);
+    let d = to.length().clamp((l1 - l2).abs() + 0.01, longest);
     let along = (l1 * l1 - l2 * l2 + d * d) / (2.0 * d);
     let height = (l1 * l1 - along * along).max(0.0).sqrt();
     let bend = (pole - dir * pole.dot(dir)).normalize_or(Vec3::NEG_Y);
@@ -336,7 +339,7 @@ fn limb_basis(dir: Vec3, face: Vec3) -> Mat3 {
     Mat3::from_cols(y.cross(z), y, z)
 }
 
-fn limb(origin: Vec3, dir: Vec3, face: Vec3) -> Mat4 {
+pub(super) fn limb(origin: Vec3, dir: Vec3, face: Vec3) -> Mat4 {
     Mat4::from_translation(origin) * Mat4::from_mat3(limb_basis(dir, face))
 }
 
@@ -344,7 +347,14 @@ fn limb(origin: Vec3, dir: Vec3, face: Vec3) -> Mat4 {
 /// `palm` is the direction the palm presses toward. The third matrix is the forearm before its
 /// wrist twist, aligned with the elbow hinge.
 fn arm(shoulder: Vec3, contact: Vec3, palm: Vec3, pole: Vec3) -> [Mat4; 3] {
-    let (elbow, hand) = solve_two_bone(shoulder, contact - palm * 0.030, UPPER_ARM, FOREARM + PALM, pole);
+    let longest = UPPER_ARM + FOREARM + PALM - 0.002;
+    let solve = |under: Vec3| solve_two_bone(shoulder, contact - under * 0.030, UPPER_ARM, FOREARM + PALM, pole, longest);
+    // The palm is square to the forearm, which is only known after solving it: each time gets closer.
+    let (mut elbow, mut hand) = solve(palm);
+    for _ in 0..2 {
+        let along = (hand - elbow).normalize_or(Vec3::NEG_Y);
+        (elbow, hand) = solve((palm - along * palm.dot(along)).normalize_or(palm));
+    }
     [limb(shoulder, elbow - shoulder, pole), limb(elbow, hand - elbow, palm), limb(elbow, hand - elbow, pole)]
 }
 
@@ -382,6 +392,9 @@ fn empty_arms(body: &Mat4, panic: f32, phase: f32, stride: f32, right_shoulder: 
     let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0, right_shoulder), side(1.0, left_shoulder));
     ([ru, rf, lu, lf], [rh, lh])
 }
+
+/// How far the hips come down to walk crouched.
+const LOW_WALK: f32 = 0.18;
 
 /// Leg chain for one side: returns thigh and shin matrices (hip-space) and the lowest sole height.
 fn leg(side: f32, hip_yaw: f32, swing: f32, knee: f32) -> (Mat4, Mat4, f32) {
@@ -451,7 +464,7 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
     }
     let gait = stride.min(1.0);
     let torso_yaw = if p.unarmed.is_some() { 0.0 } else { TORSO_YAW };
-    let hip_yaw = torso_yaw * 0.55 * (1.0 - gait) + travel.clamp(-1.1, 1.1) * gait;
+    let hip_yaw = torso_yaw * 0.55 * (1.0 - gait) + travel.clamp(-1.1, 1.1) * gait.max(0.85 * legs::planted(stride) * (1.0 - p.prone));
 
     // Recover the heel early in the swing, then extend the shin before contact.
     let run = ((stride - 0.52) * 1.65).clamp(0.0, 1.0);
@@ -482,18 +495,40 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
     let (rt, rs, r_low) = leg(-1.0, hip_yaw * (1.0 - prone), r_swing, r_knee);
     let (mut lt, mut ls, mut rt, mut rs) = (lt, ls, rt, rs);
     let mut hip_y = (-l_low.min(r_low)).clamp(0.60 - 0.18 * crouch, HIP_HEIGHT + 0.06);
+    let pinned = match p.haul {
+        Some(Hauling::Pinned(k)) => k.clamp(0.0, 1.0),
+        _ => 0.0,
+    };
     if p.seated {
         (lt, ls, _) = leg(1.0, 0.0, 1.42, 1.25);
         (rt, rs, _) = leg(-1.0, 0.0, 1.50, 1.38);
         hip_y = 0.13;
     }
+    // On the way the feet stay where they step; standing still, lying down or dead the legs are those above.
+    let on_foot = if p.seated || pinned > 0.0 { 0.0 } else { legs::planted(stride) * alive * (1.0 - prone) };
+    if on_foot > 0.0 {
+        let way = Vec3::new(travel.sin(), 0.0, travel.cos());
+        let speed = gait::speed_of(stride);
+        let (gait, meters) = (legs::Gait::at(speed), 1.0 / gait::cadence(speed));
+        let level = gait.hips(phase) - LOW_WALK * crouch;
+        let hip_was = hip_y;
+        hip_y += (level - hip_y) * on_foot;
+        let mut plant = |side: f32, thigh: &mut Mat4, shin: &mut Mat4, phase: f32| {
+            let face = Vec3::new((hip_yaw + side * 0.10).sin(), 0.0, (hip_yaw + side * 0.10).cos());
+            let step = gait.step(phase, meters, crouch);
+            // Under its hip, a little closer to the middle, and ahead along the way
+            let ankle = Vec3::new(hip_yaw.cos(), 0.0, -hip_yaw.sin()) * (side * 0.080) + way * (step.ahead - legs::HEEL) + Vec3::Y * step.lift;
+            let (middle, toe) = legs::sole(ankle + face * legs::HEEL, face, step.pitch * way.dot(face).max(0.0));
+            let still = shin.transform_point3(-Vec3::Y * legs::SOLE) + Vec3::Y * hip_was;
+            let toe = shin.z_axis.truncate().lerp(toe, on_foot).normalize_or(toe);
+            (*thigh, *shin) = legs::reach(thigh.w_axis.truncate(), still.lerp(middle, on_foot) - Vec3::Y * hip_y, toe, face);
+        };
+        plant(1.0, &mut lt, &mut ls, phase);
+        plant(-1.0, &mut rt, &mut rs, other);
+    }
     let drop = hip_y - HIP_HEIGHT;
     // Lying down the body reaches forward from the hips, belly on the ground;
     // if pinned by a predator, knocked supine onto the back struggling upward.
-    let pinned = match p.haul {
-        Some(Hauling::Pinned(k)) => k.clamp(0.0, 1.0),
-        _ => 0.0,
-    };
     hip_y += (0.17 - hip_y) * prone.max(pinned);
     let hips = root
         * Mat4::from_translation(Vec3::new(0.0, hip_y, -0.55 * prone + 0.35 * pinned))
@@ -632,7 +667,7 @@ pub fn submit_living(renderer: &mut Renderer, p: &SoldierPose, breath_t: f32, lo
     let gun = Detail::of(renderer).pick(p.outfit.weapon(p.weapon));
     let frame = textured.unwrap_or(FRAME);
     let mut s = pose(p, &frame);
-    film(p, &s);
+    film(p, &s, 1.0);
     let alive = (1.0 - p.death).clamp(0.0, 1.0);
     let idle = (1.0 - p.stride.min(1.0)) * alive * (1.0 - p.prone);
     // Ribcage breathing cycle (~0.28 Hz) + subtle idle weight-shift (~0.19 Hz).
@@ -691,7 +726,7 @@ pub fn submit_maimed(renderer: &mut Renderer, p: &SoldierPose, lost: u8) -> Mat4
     let textured = renderer.character_frame(id);
     let gun = Detail::of(renderer).pick(p.outfit.weapon(p.weapon));
     let mut s = pose(p, &textured.unwrap_or(FRAME));
-    film(p, &s);
+    film(p, &s, 1.0);
     if lost != 0 {
         let ([_, left_shin, _, right_shin], [_, right_fore, _, left_fore]) = (&mut s.legs, &mut s.arms);
         for (bit, m) in [(LEFT_LEG, left_shin), (RIGHT_LEG, right_shin), (RIGHT_ARM, right_fore), (LEFT_ARM, left_fore), (HEAD, &mut s.head)] {
@@ -829,7 +864,7 @@ pub fn swimming(surface: Vec3, yaw: f32, phase: f32) -> Skeleton {
 /// Somebody in plain clothes, with the skeleton of a soldier.
 pub fn submit_passerby(renderer: &mut Renderer, p: &SoldierPose, look: &Look) {
     let s = pose(p, &PLAIN);
-    film(p, &s);
+    film(p, &s, look.height);
     submit_figure(renderer, &s, p.ground, look);
 }
 
@@ -923,7 +958,7 @@ mod tests {
     #[test]
     fn two_bone_ik_preserves_bone_lengths() {
         for t in [Vec3::new(0.2, 0.1, 0.4), Vec3::new(0.0, -0.05, 0.12), Vec3::new(2.0, 0.0, 0.0)] {
-            let (e, h) = solve_two_bone(Vec3::ZERO, t, 0.29, 0.33, Vec3::new(-0.4, -1.0, 0.0));
+            let (e, h) = solve_two_bone(Vec3::ZERO, t, 0.29, 0.33, Vec3::new(-0.4, -1.0, 0.0), 0.618);
             assert!((e.length() - 0.29).abs() < 1e-3);
             assert!((h.distance(e) - 0.33).abs() < 1e-3);
         }
@@ -956,14 +991,41 @@ mod tests {
         assert!(legs.iter().chain(&arms).all(|m| m.determinant() > 0.99));
     }
 
+    /// A walk always has a foot down. A run flies for a moment, but not much, and no sole goes under the ground.
     #[test]
     fn feet_stay_on_the_ground_through_the_gait() {
-        for stride in [0.0f32, 0.5, 1.0, 1.35] {
-            for i in 0..32 {
-                let s = pose(&test_pose(WeaponKind::AssaultRifle, stride, i as f32 * 0.2), &FRAME);
-                let sole = |m: Mat4| [-0.07f32, 0.16].map(|z| m.transform_point3(Vec3::new(0.0, -(SHIN + BOOT), z)).y).into_iter().fold(f32::MAX, f32::min);
+        for (speed, flies) in [(0.0, 0.02), (0.8, 0.02), (gait::WALK, 0.02), (gait::RUN, 0.13), (gait::SPRINT, 0.22)] {
+            let stride = gait::stride(speed);
+            let mut landed = 0;
+            for i in 0..64 {
+                let s = pose(&test_pose(WeaponKind::AssaultRifle, stride, i as f32 * 0.1), &FRAME);
+                let sole = |m: Mat4| [legs::HEEL, legs::TOE].map(|z| m.transform_point3(Vec3::new(0.0, -legs::SOLE, z)).y).into_iter().fold(f32::MAX, f32::min);
                 let low = sole(s.legs[1]).min(sole(s.legs[3]));
-                assert!(low.abs() < 0.02, "stride {stride} step {i}: sole at {low}");
+                assert!(low > -0.005 && low < flies, "{speed} m/s step {i}: sole at {low}");
+                landed += (low < 0.005) as u32;
+            }
+            assert!(landed > 24, "{speed} m/s: on the ground in {landed} of 64");
+        }
+    }
+
+    /// Walking anywhere while aiming ahead, whoever is planted does not move over the ground.
+    #[test]
+    fn planted_feet_do_not_slide() {
+        for (speed, crouch) in [(gait::WALK, 0.0), (gait::CROUCH, 1.0), (gait::RUN, 0.0), (gait::SPRINT, 0.0)] {
+            for way in [0.0f32, 0.8, 1.57, 2.4, 3.14, -1.0] {
+                let at = |i: i32| {
+                    let phase = i as f32 * 0.02;
+                    let walked = phase / gait::cadence(speed);
+                    let p = SoldierPose { ground: Vec3::new(way.sin(), 0.0, way.cos()) * walked, move_angle: way, crouch, ..test_pose(WeaponKind::AssaultRifle, gait::stride(speed), phase) };
+                    let s = pose(&p, &FRAME);
+                    [s.legs[1], s.legs[3]].map(|m| [legs::HEEL, legs::TOE].map(|z| m.transform_point3(Vec3::new(0.0, -legs::SOLE, z))))
+                };
+                for i in 0..314 {
+                    for (a, b) in at(i).into_iter().zip(at(i + 1)) {
+                        let slip = (0..2).filter(|&k| a[k].y < 0.001 && b[k].y < 0.001).map(|k| a[k].distance(b[k])).fold(f32::MAX, f32::min);
+                        assert!(slip == f32::MAX || slip < 0.0015, "{speed} m/s to {way}, step {i}: {slip} m");
+                    }
+                }
             }
         }
     }

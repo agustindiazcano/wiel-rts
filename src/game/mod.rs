@@ -77,6 +77,7 @@ pub mod siege;
 pub mod hollow;
 pub mod vault;
 pub mod exosuit;
+pub mod legs;
 pub mod soldier;
 pub mod tape;
 pub mod sound;

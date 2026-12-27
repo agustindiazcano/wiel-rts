@@ -64,7 +64,8 @@ class Motion:
                 if f.readline().strip() != "motion 1":
                     raise ValueError(f"{path}: not a recording")
                 rows = [np.array(line.split(), float) for line in f if line.strip()]
-            rows = [r for r in rows if len(r) in (161, 167)]
+            if len(rows) < 10 or any(len(r) not in (161, 167) for r in rows):
+                raise ValueError(f"{path}: cut short, record it again")
             self.t = np.array([r[0] for r in rows])
             ground = np.array([r[1:4] for r in rows])
             m = np.array([r[5:161] for r in rows]).reshape(-1, 13, 4, 3)

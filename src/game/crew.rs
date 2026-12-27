@@ -10,6 +10,7 @@ use crate::game::allies::make_room;
 use crate::game::build::Works;
 use crate::game::content::CreatureId;
 use crate::game::effects::Effects;
+use crate::game::gait;
 use crate::game::ids::MapId;
 use crate::game::models::planet::{COLONY, REFINERY};
 use crate::game::models::terrain_height;
@@ -207,7 +208,7 @@ impl Crew {
             }
             h.pos = make_room(next, player);
             let v = h.vel.length();
-            h.phase += v * dt * 1.9;
+            h.phase += gait::pace(v) * dt;
             if v > 0.3 {
                 h.yaw = turn_to(h.yaw, h.vel.x.atan2(h.vel.y), 7.0 * dt);
             }
@@ -260,7 +261,7 @@ fn submit(renderer: &mut Renderer, h: &Hand, ground: Vec3, outfit: Outfit, swing
         &SoldierPose {
             ground,
             yaw: h.yaw,
-            stride: if v < 0.15 { 0.0 } else { (v / 5.0).clamp(0.0, 1.0).sqrt() },
+            stride: if v < 0.15 { 0.0 } else { gait::stride(v) },
             phase: h.phase,
             move_angle: 0.0,
             lean: 0.12 * h.fear + if h.busy { 0.16 + 0.18 * swing } else { 0.0 },

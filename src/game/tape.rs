@@ -28,7 +28,7 @@ struct Tape {
     out: BufWriter<File>,
     /// Whom it follows: the closest one to here.
     near: Vec3,
-    best: Option<(f32, Shot)>,
+    best: Option<(f32, Vec3, Shot)>,
     time: f32,
     left: f32,
     frames: u32,
@@ -52,7 +52,7 @@ pub fn offer(ground: Vec3, shot: impl FnOnce() -> Shot) {
     let Some(t) = tape.as_mut() else { return };
     let d = ground.distance_squared(t.near);
     if d < t.best.as_ref().map_or(4.0, |b| b.0) {
-        t.best = Some((d, shot()));
+        t.best = Some((d, ground, shot()));
     }
 }
 
@@ -63,8 +63,8 @@ pub fn tick(dt: f32) {
     }
     let mut tape = TAPE.lock().unwrap();
     let Some(t) = tape.as_mut() else { return };
-    if let Some((_, s)) = t.best.take() {
-        t.near = s.ground;
+    if let Some((_, at, s)) = t.best.take() {
+        t.near = at;
         t.frames += 1;
         let _ = write!(t.out, "{:.6} {:.6} {:.6} {:.6} {:.6}", t.time, s.ground.x, s.ground.y, s.ground.z, s.yaw);
         for m in &s.bones {

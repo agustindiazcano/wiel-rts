@@ -37,12 +37,20 @@ def leg_to(hip, face, middle, toe):
     knee = way * along + unit(face - way * (face * way).sum(-1, keepdims=True)) * np.sqrt(np.maximum(sk.THIGH**2 - along**2, 0))
     down = way * d - knee
     # The foot turns with the toe: its -Y is square to the sole
-    side = unit(np.cross(np.broadcast_to([0.0, 1, 0], toe.shape), toe))
+    side = unit(np.cross(np.broadcast_to([0.0, 1, 0], toe.shape), np.broadcast_to(face, toe.shape)))
     foot = sk.limb(-np.cross(toe, side), toe)
-    return sk.limb(knee, face), sk.limb(down, face), foot
+    # The knee is a hinge: the shin has the side of its thigh, even with the heel higher than the knee
+    thigh = sk.limb(knee, face)
+    return thigh, sk.limb(down, np.cross(sk.qrot(thigh, [1.0, 0, 0]), -unit(down))), foot
 
 
 # --- The walk of the formulas ---
+
+def hump(x):
+    """From 0 up to 1 and back, without a corner at the end."""
+    return np.sin(np.pi * x) * np.where(x > 0.5, np.sin(np.pi * x), 1)
+
+
 
 def cadence(speed):
     return 2 * np.pi / (0.8 + 0.5 * speed)
@@ -53,24 +61,24 @@ def smooth(x):
     return x * x * (3 - 2 * x)
 
 
-# At a stroll, a walk, a run and a sprint (`PACES`, m/s); in between they are mixed. They were fitted to
+# From a stroll to a sprint (`PACES`, m/s); in between they are mixed. They were fitted to
 # the angles of people of docs/ANIMATION_AND_MODELS_RESEARCH.md, inside the limits of check.py.
-PACES = (0.8, 1.5, 3.55, 5.45)
+PACES = (0.8, 1.2, 1.5, 2.9, 3.55, 4.2, 5.45)
 P = dict(
-    open=(0.455, 0.443, 0.340, 0.340),  # half of the way that the hips go over a planted foot, m
-    middle=(-0.153, -0.140, -0.182, -0.080),  # heel under the hips halfway through it, m
-    strike=(0.242, 0.350, 0.111, 0.350),  # pitch of the sole in radians: landing,
-    push=(0.726, 0.917, 0.666, 1.042),  # leaving the ground
-    trail=(0.864, 1.223, 1.569, 1.564),  # and at its highest
-    whip=(0.438, 0.519, 0.598, 0.620),  # parts of the flight: when the heel is highest,
-    turn=(0.069, 0.122, 0.347, 0.329),  # when the toe starts to come up
-    take=(0.815, 0.805, 0.950, 0.543),  # and how long that takes
-    lift=(0.024, 0.020, 0.072, 0.172),  # height of the sole in the air, m
-    early=(3.435, 3.475, 3.500, 1.275),
-    land=(0.131, 0.144, 0.426, 0.460),
-    back=(1.0, 0.2, 0.87, 0.381),  # how much of the speed of the ground the foot has when it lands
-    hip=(0.890, 0.890, 0.892, 0.900),  # height of the hips, m
-    bob=(0.016, 0.016, -0.012, -0.018),
+    open=(0.455, 0.384, 0.420, 0.340, 0.350, 0.346, 0.340),  # half of the way that the hips go over a planted foot, m
+    middle=(-0.153, -0.161, -0.158, -0.185, -0.175, -0.179, -0.118),  # heel under the hips halfway through it, m
+    strike=(0.242, 0.260, 0.272, 0.248, 0.327, 0.285, 0.196),  # pitch of the sole in radians: landing,
+    push=(0.726, 0.848, 1.050, 0.827, 0.996, 0.888, 0.681),  # leaving the ground
+    trail=(0.864, 1.043, 1.182, 1.492, 1.831, 1.652, 1.538),  # and at its highest
+    whip=(0.438, 0.425, 0.540, 0.629, 0.631, 0.664, 0.750),  # parts of the flight: when the heel is highest,
+    turn=(0.069, 0.058, 0.001, 0.127, 0.200, 0.191, 0.282),  # when the toe starts to come up
+    take=(0.815, 0.896, 0.924, 0.703, 0.654, 0.645, 0.500),  # and how long that takes
+    lift=(0.024, 0.000, 0.000, 0.000, 0.070, 0.130, 0.278),  # height of the sole in the air, m
+    early=(3.435, 2.209, 2.327, 2.100, 1.275, 1.638, 1.200),
+    land=(0.131, 0.188, 0.214, 0.484, 0.416, 0.498, 0.330),
+    back=(1.000, 0.937, 1.000, 1.000, 0.825, 0.950, 0.720),  # how much of the speed of the ground the foot has when it lands
+    hip=(0.890, 0.889, 0.883, 0.895, 0.894, 0.894, 0.900),  # height of the hips, m
+    bob=(0.016, 0.016, 0.024, -0.012, -0.012, -0.012, -0.014),
 )
 
 
@@ -92,7 +100,7 @@ def step(ph, reach, v):
     z = v["middle"] + np.where(s <= half, -s * reach, fly)
     stand = -v["strike"] * (1 - smooth(x / 0.22)) + v["push"] * np.clip((x - 0.55) / 0.45, 0, 1) ** 2
     # Off the ground the heel keeps on going up for a moment, and the toe comes up before the landing
-    swing = v["push"] + (v["trail"] - v["push"]) * np.sin(np.pi * np.clip(u / v["whip"], 0, 1)) - (v["push"] + v["strike"]) * smooth((u - v["turn"]) / v["take"])
+    swing = v["push"] + (v["trail"] - v["push"]) * hump(np.clip(u / v["whip"], 0, 1)) - (v["push"] + v["strike"]) * smooth((u - v["turn"]) / v["take"])
     n = v["early"]
     lift = v["lift"] * u * (1 - u) ** n * (n + 1) ** (n + 1) / n**n + v["land"] * u * (1 - u)
     return z, np.where(s <= half, stand, swing), lift

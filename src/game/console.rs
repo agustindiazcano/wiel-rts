@@ -67,6 +67,7 @@ commands (one per line, '#' comments):
   cam bather lounge|towel|sit|talk|wade|tread|swim|stroll|play|lifeguard   the closest one on the beach
   cam hostile N|KIND           frame live hostile N (zero-based), or the first scarab|mantis|worm|tyrant|queen
   cam pose EX EY EZ TX TY TZ   lock camera at eye E looking at T
+  cam side [DIST]              from the left of the player, for pictures of the legs
   cam lens FOV_DEG NEAR        field of view and near plane (default 45 0.5)
   cam orbit YAW PITCH DIST     tactical orbit (radians, meters)
   cam free                     release a locked pose
@@ -112,7 +113,8 @@ commands (one per line, '#' comments):
   outfit marine|officer|scientist|scientist2|worker|gi|wehrmacht   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose
-  motion record FILE SECONDS [X Z]   bones of the player, or of whoever is closest to a point, for tools/motion/check.py
+  legs planted|sliding         feet that hold the ground, or those from before, to compare
+  motion record FILE SECONDS [X Z]   bones of the player, of whom `cam person N` looks at, or of the closest one to a point, for tools/motion/check.py
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
   tilt AMOUNT|off               leans the player: 1 right, -1 left
@@ -590,6 +592,11 @@ impl DebugConsole {
                     }
                     _ => println!("[console] usage: cam pose EX EY EZ TX TY TZ"),
                 },
+                Some("side") => {
+                    // Beside the player as it goes now, at the height of the hips
+                    let (at, yaw) = (game.player.world_pos() + Vec3::Y * 0.95, game.player.yaw);
+                    game.camera.cinematic = Some((at + Vec3::new(yaw.cos(), 0.12, -yaw.sin()) * num(2).unwrap_or(3.0), at));
+                }
                 Some("orbit") => {
                     if let (Some(y), Some(p), Some(d)) = (num(2), num(3), num(4)) {
                         game.camera.yaw = y;
@@ -971,11 +978,13 @@ impl DebugConsole {
                 Some("procedural") => renderer.procedural_soldiers = true,
                 _ => println!("[console] usage: models textured|procedural"),
             },
+            "legs" => crate::game::legs::slide(parts.get(1).copied() == Some("sliding")),
             "motion" => match (parts.get(1).copied(), parts.get(2), num(3)) {
                 (Some("record"), Some(path), Some(seconds)) => {
                     let near = match (num(4), num(5)) {
                         (Some(x), Some(z)) => Vec3::new(x, terrain_height(x, z), z),
-                        _ => game.player.world_pos(),
+                        // Whoever `cam person` and the like are looking at
+                        _ => game.camera.cinematic.map_or(game.player.world_pos(), |(_, target)| target),
                     };
                     match crate::game::tape::start(path, seconds, near) {
                         Ok(()) => println!("[console] motion: recording the closest one to {near:.1}"),
