@@ -8,7 +8,7 @@ use wiel_engine::mesh::builder::*;
 use wiel_engine::mesh::grid::grid;
 use wiel_engine::types::*;
 
-use super::lettering;
+use super::{blender, lettering};
 
 /// Nodes of the files, in the order of `MeshId` from `LabRifle`.
 const NAMES: [&str; 21] = [
@@ -39,39 +39,9 @@ pub const AXLES: [f32; 2] = [1.70, -1.21];
 pub const TRACK: f32 = 0.80;
 pub const WHEEL_R: f32 = 0.345;
 
-/// The materials of the importer have no light, rubber nor varnish: the scripts mark them with a part number.
-fn material(part: i8) -> Option<u8> {
-    Some(match part {
-        101 => MAT_GLOW,
-        102 | 105 => MAT_GLAZED_CERAMIC,
-        103 => MAT_GUNMETAL,
-        104 => MAT_MOLDED,
-        _ => return None,
-    })
-}
-
 pub fn imported(k: usize) -> MeshData {
     static ALL: OnceLock<Vec<MeshData>> = OnceLock::new();
-    ALL.get_or_init(|| {
-        let mut out: Vec<Option<MeshData>> = (0..NAMES.len()).map(|_| None).collect();
-        for file in FILES {
-            wiel_engine::mesh::gltf::load_glb(file, |name| NAMES.iter().position(|&n| n == name), &mut out).expect("embedded model of MODEL LAB is invalid");
-        }
-        out.into_iter()
-            .zip(NAMES)
-            .map(|(m, name)| {
-                let mut m = m.unwrap_or_else(|| panic!("{name} is missing"));
-                for v in &mut m.vertices {
-                    if let Some(mat) = material(v.normal[3]) {
-                        v.color[3] = mat;
-                        v.normal[3] = 0;
-                    }
-                }
-                m
-            })
-            .collect()
-    })[k]
-        .clone()
+    ALL.get_or_init(|| blender::load(&FILES, &NAMES))[k].clone()
 }
 
 /// What each sign says: its text, the middle of its base, the way it looks and the height of a letter.

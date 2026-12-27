@@ -8,6 +8,8 @@ pub mod city_meshes;
 pub mod civic;
 mod carbine;
 mod firearms;
+pub mod arsenal;
+mod blender;
 pub mod catalog;
 pub mod chassis;
 pub mod fleet;
@@ -359,10 +361,6 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::MediumSprocket as usize => sherman::drive_wheel(),
         i if i == MeshId::SmokeGrenade as usize => arms::smoke_grenade(),
         i if i == MeshId::StunGrenade as usize => arms::stun_grenade(),
-        i if i == MeshId::WeaponPistolFine as usize => firearms::pistol(),
-        i if i == MeshId::WeaponSmgFine as usize => firearms::smg(),
-        i if i == MeshId::WeaponRifleFine as usize => firearms::rifle(),
-        i if i == MeshId::WeaponM249Fine as usize => firearms::machine_gun(),
         i if i == MeshId::MagPistol as usize => firearms::mag_pistol(),
         i if i == MeshId::MagSmg as usize => firearms::mag_smg(),
         i if i == MeshId::MagRifle as usize => firearms::mag_rifle(),
@@ -561,6 +559,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::BeachTowel as usize => bigcity::towel(),
         i if i == MeshId::VolleyNet as usize => bigcity::volley_net(),
         i if i == MeshId::BeachBall as usize => bigcity::beach_ball(),
+        i if (MeshId::ArmPistol as usize..=MeshId::ArmLuger as usize).contains(&i) => arsenal::weapon(i - MeshId::ArmPistol as usize),
         i if i == MeshId::LabSigns as usize => model_lab::signs(),
         i if i == MeshId::LabFloor as usize => model_lab::floor(),
         i if (MeshId::LabRifle as usize..MeshId::LabSigns as usize).contains(&i) => model_lab::imported(i - MeshId::LabRifle as usize),
