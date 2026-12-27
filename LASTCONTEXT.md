@@ -4,7 +4,7 @@
 
 ## Plan of physics for the whole game, and agents that build on their own (2026-12-27, branch `docs/agent-builds`)
 - Docs only. `AGENTS.md` has a new section, "Building and Running": agents build, test and open the game without asking. `README.md` has the tech stack.
-- [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md) grew with sections 9 to 15: vehicles with mass, people run over who fly and may live, squad that carries things on orders, aircraft that crash and slide, ropes, craters, doors and fences by material, types of ground, swimming, and a `PHYSICS LAB` of about 400 x 400 m by stations with `START`, `CLEAN` and `RESET`.
+- [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md) grew with sections 9 to 17 (16: `TOWN` with physics, destruction and fires; 17: giant squid and golems, asleep until their button): vehicles with mass, people run over who fly and may live, squad that carries things on orders, aircraft that crash and slide, ropes, craters, doors and fences by material, types of ground, swimming, and a `PHYSICS LAB` of about 400 x 400 m by stations with `START`, `CLEAN` and `RESET`.
 - `main` was built on the author's PC with MSVC and the 35 tests of the labs passed there.
 - Next: the bigger lab with its panels and the ragdolls (`feat/sandbox-physics-ragdolls`), then crashes and running over.
 
