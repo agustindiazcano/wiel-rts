@@ -2,6 +2,11 @@
 
 > **Last updated**: 2026-12-27
 
+## Plan of realistic animation and models (2026-12-27, branch `docs/animation-models-plan`)
+- Docs only: [plan](docs/ANIMATION_AND_MODELS_PLAN.md) and [research](docs/ANIMATION_AND_MODELS_RESEARCH.md) by eight agents, with licenses. No tool was run.
+- The legs of `soldier.rs::pose` are sines without a planted foot: about 0.27 m of slide per step at a walk, worked out from the formulas. The cadence of `gait.rs` does match real people.
+- Next: step A1, the meter (`tools/motion/check.py`), and A2, feet planted with IK, on `feat/motion-clips`.
+
 ## Plan of physics for the whole game, and agents that build on their own (2026-12-27, branch `docs/agent-builds`)
 - Docs only. `AGENTS.md` has a new section, "Building and Running": agents build, test and open the game without asking. `README.md` has the tech stack.
 - [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md) grew with sections 9 to 17 (16: `TOWN` with physics, destruction and fires; 17: giant squid and golems, asleep until their button): vehicles with mass, people run over who fly and may live, squad that carries things on orders, aircraft that crash and slide, ropes, craters, doors and fences by material, types of ground, swimming, and a `PHYSICS LAB` of about 400 x 400 m by stations with `START`, `CLEAN` and `RESET`.
