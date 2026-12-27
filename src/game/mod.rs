@@ -31,6 +31,7 @@ pub mod fauna;
 pub mod flak;
 pub mod gadgets;
 pub mod gait;
+pub mod garrison;
 pub mod gear;
 pub mod graphics;
 pub mod gore;
@@ -156,6 +157,8 @@ enum Victim {
     Hull,
     Hand(usize),
     Sentry(usize),
+    /// A soldier of the base of BIG CITY.
+    Garrison(usize),
 }
 
 /// Share of a blast of the player that reaches the squad and themselves.
@@ -200,6 +203,7 @@ pub struct Game {
     pub civilians: Civilians,
     pub traffic: traffic::Traffic,
     pub crowd: crowd::Crowd,
+    pub garrison: garrison::Garrison,
     pub outbreak: Outbreak,
     pub hazards: hazards::Hazards,
     pub gore: gore::Gore,
@@ -398,6 +402,7 @@ impl Game {
             civilians: Civilians::default(),
             traffic: traffic::Traffic::default(),
             crowd: crowd::Crowd::default(),
+            garrison: garrison::Garrison::default(),
             outbreak: Outbreak::new(),
             hazards: hazards::Hazards::default(),
             gore: gore::Gore::new(),
@@ -438,7 +443,7 @@ impl Game {
             drawn_rich: false,
             drawn_hd_textures: false,
             last_wave,
-            ally_shots_buf: Vec::with_capacity(16),
+            ally_shots_buf: Vec::with_capacity(96),
             flame_hits_buf: Vec::with_capacity(32),
             prey: Vec::with_capacity(64),
             victims: Vec::with_capacity(64),
@@ -1090,6 +1095,7 @@ impl Game {
         self.civilians.list.clear();
         self.traffic.reset(self.world.map_id == MapId::BigCity);
         self.crowd.reset(self.world.map_id == MapId::BigCity);
+        self.garrison.reset(self.world.map_id == MapId::BigCity);
         self.infection.reset();
         self.world.hulls.clear();
         self.outbreak = Outbreak::new();
@@ -1872,6 +1878,10 @@ impl Game {
         self.update_outpost(dt);
         self.fire_turrets(dt);
         self.update_gadgets(dt);
+        let focus = if self.camera.is_command() { self.camera.target } else { self.player.world_pos() };
+        let on_foot = if self.player.aboard.is_none() { self.player.position } else { Vec2::INFINITY };
+        let heard = self.crowd.heard.take();
+        self.garrison.update(dt, on_foot, Vec2::new(focus.x, focus.z), heard, &self.zombies, &self.world, &mut self.ally_shots_buf);
         for i in 0..self.drones.launched.len() {
             self.sound.play(Sfx::Missile, self.drones.launched[i]);
         }
@@ -2120,6 +2130,18 @@ impl Game {
                         self.sound.play(Sfx::Hurt, at);
                     }
                 }
+                Victim::Garrison(k) => {
+                    let p = self.garrison.list[k].pos;
+                    let at = Vec3::new(p.x, terrain_height(p.x, p.y) + 1.1, p.y);
+                    let died = self.garrison.hurt(k, bite.damage);
+                    if died && sick {
+                        self.infection.claim(p, Body::Trooper);
+                    }
+                    self.effects.spawn_human_blood(at, Vec2::Y, died);
+                    if died {
+                        self.sound.play(Sfx::Hurt, at);
+                    }
+                }
                 Victim::Ally(k) => {
                     let ally = &self.allies.allies[k];
                     let (at, back) = (ally.feet() + Vec3::Y * 1.1, -ally.forward_xz());
@@ -2285,6 +2307,7 @@ impl Game {
         self.render_outpost(renderer);
         self.traffic.render(renderer, self.camera.eye_position());
         self.crowd.render(renderer);
+        self.garrison.render(renderer);
         self.company.render(renderer);
         if !self.assault.active {
             self.jets.render(renderer);
@@ -2743,6 +2766,10 @@ impl Game {
         for (i, pos) in self.crowd.exposed(self.player.position, 30.0).take(8) {
             self.prey.push(Prey { pos, radius: crowd::RADIUS, exposure: 1.0, height: 0.0, ..Prey::default() });
             self.victims.push(Victim::Passerby(i));
+        }
+        for (i, pos) in self.garrison.exposed(self.player.position, 40.0).take(8) {
+            self.prey.push(Prey { pos, radius: garrison::RADIUS, exposure: 1.0, height: 0.0, ..Prey::default() });
+            self.victims.push(Victim::Garrison(i));
         }
         if self.dday.on {
             self.zombies.hunted = self.prey.len();

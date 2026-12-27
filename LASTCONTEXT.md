@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-26
 
+## Military base of BIG CITY (2026-12-26, branch `feat/big-city-base`)
+- `garrison.rs`: 63 soldiers with fixed places: two sentries at each of the eight gates, a platoon of 16 with its sergeant that marches back and forth, three patrols of two along the lanes, pairs between the barracks, mechanics and guards of the motor pool. They only move with the player within 150 m of the base.
+- Creatures in sight within 42 m are shot at (`ally_shots_buf`, like the turrets), and hunt the soldiers (`Victim::Garrison`). A noise puts whoever hears it on guard for 6 s; the platoon and the patrols wait for whoever is left behind (`walked`).
+- The barracks have a model of their own (`CityBarracks`, from a `civic::Plan`) instead of the one of FORTRESS ISLAND, which stays there. Sixteen buildings of four kinds (`Quarters`): bunks with a washroom, mess hall, command and armory, with the name over the door.
+- The numbers of the buildings outside the old town changed (`sites`); those of the old town did not.
+- Seen in headless captures in both modes, not played by hand. FPS were not measured.
+
 ## Houses, flats, offices and shops of BIG CITY (2026-12-26, branch `feat/big-city-homes`)
 - `models/rooms/homes.rs`: a house has a living room open to its kitchen and, upstairs, two bedrooms, one with a bathroom. A flat has a living room with a kitchen along a wall and a bedroom with a bathroom. Tiles, rugs, curtains, pictures, lamps, cupboards and somebody at home from time to time.
 - `models/rooms/work.rs`: offices with desks in pairs, meeting room, manager and break room; eight kinds of shop (`Trade`): grocery, clothes, books, electronics, diner, barber, laundry and pharmacy. Bars and discos keep the buildings they had.

@@ -95,6 +95,7 @@ src/game/
 ├── sea_route.rs         # Routes of the boat around the carrier and the islands
 ├── traffic.rs           # BIG CITY traffic: lanes, traffic lights, braking and overtaking
 ├── crowd.rs             # BIG CITY pedestrians: sidewalks, crosswalks, fleeing and random looks (models/passerby.rs)
+├── garrison.rs          # Soldiers of the military base of BIG CITY: sentries, patrols, drill, mechanics and what they shoot at
 ├── civilians.rs         # LV-2 civilians and contamination event
 ├── ballistics.rs        # Hit zones (head, torso, legs)
 ├── nav.rs               # Pathfinding with shared flow fields; on TOWN, by floors and stairs (nav/floors.rs); on BIG CITY, 288 m windows and corner-to-corner routes
@@ -168,6 +169,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - On BIG CITY only the building where the player is has an inside (`City::visit`), with three floors at most, in reserved memory. The height of the feet is `Player::height`, `Ally::lift`; `World::settle`, `tread` and `rest` already know about floors and roofs. `City::way` says how to go between the street, a roof and a room.
 - Homes, offices and shops of BIG CITY: `models/rooms/homes.rs` (houses and flats) and `models/rooms/work.rs` (offices, and `Trade`: what the shop of a building sells, from its seed; `sites` says it). Furniture is placed with `against` and `somewhere`, which look for a place along a wall away from doors and windows, and `clear` never lets it close a way. `sandbox/homes_tour.txt` and `sandbox/shops_tour.txt` capture them.
 - Public buildings of BIG CITY: `enter police|hospital|mall [FLOOR]` puts the player inside. Their plans are drawn by hand in `models/rooms/civic.rs`, with the axes of the building (front at z = 0, looking to +Z; the hall of the stairs at the left). `bigcity::civic` says which blocks have one. `sandbox/civic_tour.txt` captures them and `sandbox/bench_civic.txt` measures them.
+- Military base of BIG CITY: `enter barracks|mess|command|armory` puts the player inside (`models/rooms/barracks.rs`; `quarters_at` in `world/bigcity.rs` says what each one is) and `base [on|off]` reports or removes its soldiers. `sandbox/base_tour.txt` captures it.
 - A model of BIG CITY marks its glass with the part `panes::PANE` (`downtown::panes`), and `panes::furnish` turns it into rooms (`Vertex::room_part` in the engine). If a facade changes its floors or windows, update its `Style` in `models/rooms.rs`.
 - TOWN (`map town`): `town` lists the buildings and reports how many insides are drawn, `garrison BUILDING FLOOR [windows]` sends the selected soldiers (the roof is one floor more), `storey N|all` cuts the floors in the command view and `tp X Z Y` puts the player on a floor. `sandbox/town_tour.txt` captures it.
 - On TOWN the height of the feet is `Player::height`, `Ally::lift` and `ZombieManager::lift` (0 on the other maps). To move somebody use `World::settle` and `World::tread`; for paths, `Nav::steer_to`. Buildings are described by pieces in `models/town.rs::plan`: the mesh, the colliders, the bullets and the paths come from there.
