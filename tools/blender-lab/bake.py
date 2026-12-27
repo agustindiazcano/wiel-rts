@@ -32,8 +32,9 @@ class Skin:
     """A piece of a character. `look(points, normals, local)` gives color (linear) and roughness;
     `relief(points, local)` a height in meters; `shape` is the function the mesh comes from."""
 
-    def __init__(self, bm, look, rig, layer=1, shape=None, relief=None, m=None, dense=1.0, smooth=60, ao=1.0):
+    def __init__(self, bm, look, rig, layer=1, shape=None, relief=None, m=None, dense=1.0, smooth=60, ao=1.0, fine=None):
         self.bm, self.look, self.rig, self.layer, self.shape, self.relief, self.dense, self.smooth, self.ao = bm, look, rig, layer, shape, relief, dense, smooth, ao
+        self.fine = fine  # a `Fine`: the dense mesh that `bm` is the simple version of
         self.m = m or Matrix.Identity(4)
         if m is not None:
             bm.transform(m)
@@ -70,11 +71,13 @@ def frames(shoulder, neck):
     return out
 
 
-def weights(p, rig, elbow=0.5):
+def weights(p, rig, shoulder, neck):
     """How much each point follows each bone, by the place of the joints in the T-pose."""
     w = np.zeros((len(p), 13), np.float32)
     x, y = np.abs(p[:, 0]), p[:, 1]
     left = p[:, 0] > 0
+    elbow = UPPER_ARM + shoulder[0]
+    high, up_neck = y + 0.53293 - shoulder[1], y + 0.65876 - neck[1]  # the limits below are those of the marine
 
     def side(bone_left, bone_right, k):
         w[:, bone_left] += np.where(left, k, 0)
@@ -89,10 +92,10 @@ def weights(p, rig, elbow=0.5):
     if rig in ("body", "head", "hips"):
         w[:, {"body": BODY, "head": HEAD, "hips": HIPS}[rig]] = 1
     elif rig == "neck":
-        k = step(y, 1.545, 1.60)
+        k = step(up_neck, 1.545, 1.60)
         w[:, HEAD], w[:, BODY] = k, 1 - k
     elif rig == "jacket":
-        a = step(x, 0.150, 0.250) * step(y, 1.285, 1.375)
+        a = step(x + 0.21037 - shoulder[0], 0.150, 0.250) * step(high, 1.285, 1.375)
         arm(a)
         up = step(y, 0.955, 1.10)
         skirt = 0.45 * step(-y, -0.955, -0.885)
@@ -243,6 +246,44 @@ def spread(image, empty, times=12):
     return image
 
 
+class Fine:
+    """A dense mesh to take points, normals and the shade of its folds from."""
+
+    def __init__(self, v, t, fold=0.004, strength=0.45, soft=14):
+        self.v, self.t = np.asarray(v, np.float32), np.asarray(t, np.int64)
+        self.tree = BVHTree.FromPolygons(self.v.tolist(), self.t.tolist())
+        self.n = self.normals(self.v)
+        # How deep each vertex is under a smoothed copy of the mesh
+        e = np.concatenate([self.t[:, [0, 1]], self.t[:, [1, 2]], self.t[:, [2, 0]]])
+        e = np.concatenate([e, e[:, ::-1]])
+        count = np.maximum(np.bincount(e[:, 0], minlength=len(self.v)), 1)
+        s = self.v
+        for _ in range(soft):
+            s = np.stack([np.bincount(e[:, 0], s[e[:, 1], k], len(self.v)) / count for k in range(3)], 1)
+        up = ((self.v - s) * self.n).sum(1)
+        self.depth = np.clip(1 + np.clip(up / fold, -1, 0.35) * strength, 0.2, 1.3).astype(np.float32)
+
+    def normals(self, v):
+        a, b, c = (v[self.t[:, k]] for k in range(3))
+        f = np.cross(b - a, c - a)
+        n = np.stack([sum(np.bincount(self.t[:, k], f[:, i], len(v)) for k in range(3)) for i in range(3)], 1)
+        return (n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)).astype(np.float32)
+
+    def __call__(self, p):
+        near = [self.tree.find_nearest(q) for q in p.tolist()]
+        at = np.array([h[0] for h in near], np.float32)
+        t = self.t[[h[2] for h in near]]
+        a, b, c = (self.v[t[:, k]] for k in range(3))
+        u, v, w = b - a, c - a, at - a
+        dot = lambda x, y: (x * y).sum(1)
+        uu, uv, vv, wu, wv = dot(u, u), dot(u, v), dot(v, v), dot(w, u), dot(w, v)
+        d = np.maximum(uu * vv - uv * uv, 1e-16)
+        k = np.clip(np.stack([vv * wu - uv * wv, uu * wv - uv * wu], 1) / d[:, None], 0, 1)
+        k = np.concatenate([1 - k.sum(1, keepdims=True), k], 1)
+        n = (self.n[t] * k[..., None]).sum(1)
+        return at, n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9), (self.depth[t] * k).sum(1)[:, None]
+
+
 TETRA = np.array([(1, -1, -1), (-1, -1, 1), (-1, 1, -1), (1, 1, 1)], np.float32)
 
 
@@ -307,8 +348,11 @@ def write_character(out, name, skins, shoulder, neck, size=2048):
             def bake(i, part):
                 s = skins[i]
                 q, m = p[part].copy(), n[part]
-                fineN = m
-                if s.shape is not None:
+                fineN, depth = m, 1.0
+                if s.fine is not None:
+                    q, g, depth = s.fine(q)
+                    fineN = np.where((g * m).sum(1, keepdims=True) > 0.2, g, m)
+                elif s.shape is not None:
                     for _ in range(2):
                         q -= m * np.clip(s.shape(q), -0.004, 0.004)[:, None]
                     if fine or s.dense > 1.2:
@@ -317,7 +361,7 @@ def write_character(out, name, skins, shoulder, neck, size=2048):
                         fineN = np.where((g * m).sum(1, keepdims=True) > 0.25, g, m)
                 if not fine:
                     c, _ = s.look(q, fineN, s.local(q))
-                    c = c * (shade[verts[t[part]]] * k[part][..., 0]).sum(1)[:, None]
+                    c = c * depth * (shade[verts[t[part]]] * k[part][..., 0]).sum(1)[:, None]
                     image[ys[part], xs[part], :3] = np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 0) ** (1 / 2.4) - 0.055)
                     return
                 if s.relief is not None:
@@ -369,7 +413,7 @@ def write_character(out, name, skins, shoulder, neck, size=2048):
         for i, s in enumerate(skins):
             at = owner == i
             if at.any():
-                w[at] = weights(pos[at], s.rig, UPPER_ARM + shoulder[0])
+                w[at] = weights(pos[at], s.rig, shoulder, neck)
         layer = np.array([s.layer for s in skins])[piece]
         u16 = np.round(np.clip(uv * (1, -1) + (0, 1), 0, 1) * 65535).astype(int)
         seen, rows, tris = {}, [], np.empty((len(loops), 3), np.int64)
