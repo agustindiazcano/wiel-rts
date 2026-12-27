@@ -1,6 +1,6 @@
 # C17 Physics Lab & Spatial Crowd AI Kernels — Engineering Plan
 
-> **Status**: Planned (2026-12-26)  
+> **Status**: Phases 0–2 done in the labs (2026-12-27); Phases 3–4 planned  
 > **Scope**: Master priority plan for **C17 / C++ / ISPC + Wide SIMD** batch kernels across `wiel-rts` and `wiel-engine`, with **C17 Physics & Water in `PHYSICS LAB` / `WATER LAB`** as the hands-on proving ground: if it flies in the labs, promote it into main gameplay maps.  
 > **Repository boundary**: Engine-level graphics kernels (Priorities 1, 2, 5) belong in `wiel-engine` per `AGENTS.md`. Game-side physics, BVH4 raycasts, and crowd kernels (Priorities 3, 4, 6) prototype behind an opt-in Cargo feature (`c-kernels`) inside `wiel-rts` so the pure-Rust path stays intact for live A/B comparison and fallback; generic modules can graduate to `wiel-engine` once proven.
 
@@ -19,6 +19,36 @@ Ordered by expected real-world ROI on target hardware (Intel UHD 620 iGPU + disc
 | **5 (Already In Place)** | **Geometry, LODs & Meshlets** (`wiel-engine`: `src/mesh/optimize.rs`) | Keep **C++ `meshoptimizer`** FFI and extend with **`clusterlod.h`** Continuous Cluster LOD + quantized vertex pulling | FFI bridge (`meshopt`) is already proven; adding cluster LODs + quantized vertices cuts iGPU DRAM bandwidth 2×–4×. |
 | **6 (Benchmarked Choice)** | **Crowd Separation & Flow Fields** (`wiel-rts`: `zombie.rs`, `nav.rs`) | **C17 fused 2D CSR SIMD sweep** + bit-packed BFS/HPA\* + **AI LOD** (benchmarked against pure Rust `pulp`/`wide` + `rayon` to keep whichever wins cleanly) | Already SoA + CSR; fuses 3 grid sweeps (`sep`, `pack_near`, heavy meat-shield) into 1 pass and targets **2,000–5,000+ hostiles** (`cpu_update_ms < 2 ms`, Phase 3.3). |
 | **7 (NEVER in C)** | **Tactical AI, Maps, Editor, UI, Orchestration** (`squad.rs`, `wits.rs`, `stalker.rs`, `entry.rs`, `allies/`, `menu.rs`, `editor.rs`) | **100% Rust** | Branch-heavy, stateful game rules. Porting to C yields ~0% FPS while introducing memory/UB risk and hurting refactor velocity. |
+
+---
+
+## 0.1 Results of Phases 0–2 (2026-12-27, branch `feat/c17-physics-lab`)
+
+i5-8365U + UHD 620, Windows 11, MSVC, release binary of the game. Median ms per 1/60 s step; both backends step in turns (`side_by_side` in `lab/solver.rs`), second of two rounds that agree within 3% on the ratio.
+
+| Scene | Rust | C17 (AVX2) | Faster | Target |
+|---|---|---|---|---|
+| 1,000 balls falling | 1.411 | 0.364 | 3.9× | ≥ 2.5× ✅ |
+| 1,000 balls in a heap, awake | 4.510 | 1.588 | 2.8× | ≥ 2.5× ✅ |
+| 2,400 balls in a heap, awake | 12.677 | 4.346 | 2.9× | < 3 ms ❌ |
+| 55 crates awake | 1.386 | 0.347 | 4.0× | ≥ 2.5× ✅ |
+| 300 crates (2,400 spheres) awake | 7.024 | 1.115 | 6.3× | < 3 ms ✅ |
+| Water, 500 floating bodies: standard / golden / sapito | 3.109 / 3.079 / 2.977 | 0.579 / 0.556 / 0.541 | 5.4–5.5× | ≥ 3× ✅ |
+
+- 2,400 balls spread on flat ground, all awake: 2.281 ms (p99 2.671) with C17; 6.668 ms (p99 7.031) with Rust, in another run.
+- Ball pyramid, ten seconds: the apex moves 0.16 cm with C17, with and without sleep. With Rust, 1.82 cm with sleep, and it falls apart without it. Crates: 0.11 cm against 0.5 cm.
+- At rest the C17 step has a fixed cost: 0.018 ms with 100 balls, about 0.01 ms more than Rust.
+- **`WATER LAB` does not reach 60 FPS, and no solver can make it**: at 1920x1009 it gives 26–27 FPS in TOASTER and 22–24 in PHOTOREAL with either backend. `cpu_update_ms` falls from 3.3 to 0.8, but the frame takes 37 to 45 ms and nearly all of it is drawing the water.
+- Baselines for Phase 3 (`crowd_cost`): update of 500 / 2,000 / 5,000 hostiles, 0.638 / 2.826 / 7.128 ms; one 288×288 flow field, 0.869 ms.
+
+**Go/no-go: go for the physics**, with real scenes well under 2,400 bodies pressing on each other. The frame rate of `WATER LAB` is work for the shaders of `wiel-engine`.
+
+How it differs from the plan:
+- **TGS Soft, not a port of XPBD** (four small steps, soft contacts, impulses that last between steps). A crate is one rigid body with eight spheres at its corners, instead of 28 distance bones.
+- The grid is of columns (64×64), not 3D: visiting empty cells cost more than comparing heights eight at a time.
+- The kernels are `csrc/phys/*.h`, included by one file that is compiled three times (plain C, SSE2, AVX2) and chosen by CPUID.
+
+Limits: the inertia of a box is one number, exact for cubes and approximate for flat boxes; boxes only touch each other by their corner spheres; `Solver::trace` is still a linear search in Rust; results repeat on one machine and instruction set, not between them.
 
 ---
 
@@ -108,26 +138,26 @@ wiel-rts/
 ## 5. Phased Execution & Validation Roadmap
 
 ### Phase 0 — Scaffolding & Baseline Benchmarks (1–2 days)
-- [ ] Run and record current pure-Rust baselines in `--release`:
+- [x] Run and record current pure-Rust baselines in `--release`:
   - `cargo test --release lab_cost -- --ignored --nocapture` (100 / 300 / 1,000 balls, 55 awake crates).
   - Add a `water_lab_cost` ignored benchmark (full basin with JONSWAP, Golden, and Sapito styles, 500 floating bodies).
   - Add a `crowd_cost` ignored benchmark (500 / 2,000 / 5,000 hostiles separation + 288×288 flow-field flood).
-- [ ] Add `c-kernels` feature flag, `build.rs` (`cc`), `csrc/wiel_kernels.h`, and `src/game/kernels.rs` with a trivial smoke-test kernel to verify Windows MSVC + Linux builds.
+- [x] Add `c-kernels` feature flag, `build.rs` (`cc`), `csrc/wiel_kernels.h`, and `src/game/kernels.rs` with a trivial smoke-test kernel to verify Windows MSVC + Linux builds.
 
 ### Phase 1 — C17 Physics Core in `PHYSICS LAB` (3–5 days)
-- [ ] Port `Solver` state to flat SoA `#[repr(C)]` arrays (`px, py, pz` split for direct SIMD loads rather than interleaved `Vec3` AoS).
-- [ ] Implement `phys_integrate.c` (gravity, wells, drag, blasts, impulses), `phys_broadphase.c` (3D CSR grid), `phys_solve.c` (XPBD parity first), `phys_static.c` (BVH4 static boxes + pre-sampled bilinear heightfield + walls + walker), and `phys_sleep.c`.
-- [ ] Wire live backend toggle in `PHYSICS LAB` (key + console `lab backend rust|c`) showing `BACKEND: RUST / C17` and live `step_ms` in the lab HUD.
-- [ ] **Gate:** All 12 existing tests in `src/game/lab/solver.rs` pass identically on the C17 backend.
+- [x] Port `Solver` state to flat SoA `#[repr(C)]` arrays (`px, py, pz` split for direct SIMD loads rather than interleaved `Vec3` AoS).
+- [x] Implement `phys_integrate.c` (gravity, wells, drag, blasts, impulses), `phys_broadphase.c` (3D CSR grid), `phys_solve.c` (XPBD parity first), `phys_static.c` (BVH4 static boxes + pre-sampled bilinear heightfield + walls + walker), and `phys_sleep.c`.
+- [x] Wire live backend toggle in `PHYSICS LAB` (key + console `M`, `lab backend rust|c17`) showing `SOLVER RUST / C17` and live `step_ms` in the lab HUD.
+- [x] **Gate:** All 12 existing tests in `src/game/lab/solver.rs` pass identically on the C17 backend.
 
 ### Phase 2 — Wide SIMD, Graph Coloring & Stability Upgrades (3–5 days)
-- [ ] Add **persistent graph coloring** for crate bones and contact pairs + **8-wide AVX2 / 4-wide SSE2** constraint solver (`phys_solve.c`).
-- [ ] Prototype **TGS Soft / AVBD** contact pass to solve the `PENDING.md` pyramid drift issue (**goal: ball pyramid apex shift < 1.0 cm**, and holds stably even with sleep OFF).
-- [ ] Implement `phys_water.c` (SIMD wave spectrum sampling for Standard/Golden/Sapito + whirlpool + geyser + calm-water damping/sleep) and verify in `WATER LAB`.
-- [ ] **Gate:** Measure `lab_cost` and `water_lab_cost` in `--release`:
+- [x] Add **persistent graph coloring** for crate bones and contact pairs + **8-wide AVX2 / 4-wide SSE2** constraint solver (`phys_solve.c`).
+- [x] Prototype **TGS Soft / AVBD** contact pass to solve the `PENDING.md` pyramid drift issue (**goal: ball pyramid apex shift < 1.0 cm**, and holds stably even with sleep OFF).
+- [x] Implement `phys_water.c` (SIMD wave spectrum sampling for Standard/Golden/Sapito + whirlpool + geyser + calm-water damping/sleep) and verify in `WATER LAB`.
+- [x] **Gate:** Measure `lab_cost` and `water_lab_cost` in `--release`:
   - Target: **≥ 2.5× faster** on 1,000 balls and 55 awake crates.
   - Target: **≥ 3× faster** on `WATER LAB` floating stress test.
-  - Target: Smooth 60+ FPS with **2,400 active bodies** within the 12 ms `BUDGET_MS` (aiming for < 3 ms/step).
+  - Target: Smooth 60+ FPS with **2,400 active bodies** within the 12 ms `BUDGET_MS` (aiming for < 3 ms/step). Met on flat ground and with crates; 4.3 ms with 2,400 balls in one heap.
 
 ### Phase 3 — Spatial Crowd AI & Batched Raycast Kernels (4–6 days)
 - [ ] Implement `csrc/crowd/crowd_sep.c`: fused 2D CSR separation + `pack_near` + nearest heavy meat-shield in one SIMD pass per tick, exposed behind `c-kernels` toggle (`console`: `crowd_kernel rust|c`).
