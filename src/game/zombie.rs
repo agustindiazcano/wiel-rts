@@ -3549,4 +3549,34 @@ mod tests {
         }
         assert!(mgr.position(0).y < far, "never comes back");
     }
+
+    /// Cost of a horde: `cargo test --release crowd_cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn crowd_cost() {
+        let world = World::generate(MapId::EarthOutpost);
+        for n in [500, 2000, 5000] {
+            let (mut nav, mut bites) = (Nav::new(&world), Vec::new());
+            let prey = [Prey { radius: 0.5, ..Prey::default() }];
+            let mut mgr = ZombieManager::new();
+            mgr.hold = true;
+            for k in 0..n {
+                let at = Vec2::from_angle(k as f32 * 2.399_963) * (4.0 + (k as f32).sqrt() * 0.75);
+                mgr.add(at, Vec2::ZERO, if k % 7 == 0 { ZombieKind::Runner } else { ZombieKind::Shambler });
+            }
+            let mut ms: Vec<f64> = (0..180)
+                .map(|_| {
+                    let t = std::time::Instant::now();
+                    nav.update_prey(1.0 / 60.0, std::iter::once(Vec3::ZERO));
+                    mgr.update(1.0 / 60.0, Vec2::ZERO, &prey, &world, &mut nav, &mut bites);
+                    t.elapsed().as_secs_f64() * 1e3
+                })
+                .collect();
+            let grid = std::time::Instant::now();
+            (0..100).for_each(|_| mgr.rebuild_grid());
+            let grid = grid.elapsed().as_secs_f64() * 10.0;
+            ms.sort_by(f64::total_cmp);
+            println!("{n} hostiles: update mean {:.3} ms p99 {:.3}, of which the grid {grid:.4} ms", ms.iter().sum::<f64>() / 180.0, ms[178]);
+        }
+    }
 }

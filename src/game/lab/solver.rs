@@ -1213,30 +1213,70 @@ mod tests {
         assert!(s.trace(Vec3::Y, Vec3::Z, 4.0).is_none() && s.trace(Vec3::Y, Vec3::X, 50.0).is_none());
     }
 
-    /// Cost: `cargo test --release lab_cost -- --ignored --nocapture`.
+    /// Mean and 99th percentile of the cost of a step, in ms.
+    fn time(s: &mut Solver, steps: usize) -> (f64, f64) {
+        let mut ms: Vec<f64> = (0..steps)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                s.step(DT);
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        ms.sort_by(f64::total_cmp);
+        (ms.iter().sum::<f64>() / steps as f64, ms[steps * 99 / 100])
+    }
+
+    /// Cost: `cargo test --release lab_cost -- --ignored --nocapture --test-threads=1`.
     #[test]
     #[ignore]
     fn lab_cost() {
-        for n in [100, 300, 1000] {
+        for n in [100, 300, 1000, 2400] {
             let mut s = flat();
             for k in 0..n {
                 let p = Vec2::from_angle(k as f32 * 2.399_963) * (k as f32).sqrt() * 0.7;
                 s.add_ball(Vec3::new(p.x, 4.0 + k as f32 * 0.03, p.y), Vec3::ZERO, 0.5, 6.0);
             }
-            let time = |s: &mut Solver, steps: usize| {
-                let mut ms: Vec<f64> = (0..steps).map(|_| { let t = std::time::Instant::now(); s.step(DT); t.elapsed().as_secs_f64() * 1e3 }).collect();
-                ms.sort_by(f64::total_cmp);
-                (ms.iter().sum::<f64>() / steps as f64, ms[steps * 99 / 100])
-            };
             let fall = time(&mut s, 300);
             run(&mut s, 10.0);
             println!("{n} balls: falling mean {:.3} ms p99 {:.3}, at rest {:.3} ms, {:?}", fall.0, fall.1, time(&mut s, 120).0, s.census());
+            s.params.sleep = false;
+            let awake = time(&mut s, 120);
+            println!("{n} balls: on the ground, all awake: mean {:.3} ms p99 {:.3}", awake.0, awake.1);
         }
         let mut s = flat();
         crate_pyramid(&mut s);
         s.params.sleep = false;
-        let t = std::time::Instant::now();
-        run(&mut s, 5.0);
-        println!("55 crates awake: {:.3} ms", t.elapsed().as_secs_f64() * 1e3 / 300.0);
+        let awake = time(&mut s, 300);
+        println!("55 crates awake: mean {:.3} ms p99 {:.3}", awake.0, awake.1);
+    }
+
+    /// 400 balls and 100 blocks of cork, wood and ice in the basin of WATER LAB, with a storm and
+    /// the whirlpool open. Same command as `lab_cost`, with its own name.
+    #[test]
+    #[ignore]
+    fn water_lab_cost() {
+        use super::super::water::Style;
+        for style in Style::ALL {
+            let mut s = pool();
+            s.scene.height = crate::game::models::water_lab::height;
+            s.scene.half = 43.0;
+            let mut water = Water::new(style);
+            water.target_level = 0.42;
+            (water.sea.whirlpools[0].at, water.sea.whirlpools[0].radius) = (Vec2::new(16.0, -14.0), 4.5);
+            water.target_depth = 4.5;
+            s.water = Some(water);
+            for k in 0..500 {
+                let p = Vec2::from_angle(k as f32 * 2.399_963) * (k as f32).sqrt() * 1.2 - Vec2::Y * 12.0;
+                let density = [240.0, 600.0, 917.0][k % 3];
+                if k % 5 == 0 {
+                    s.add_crate(Vec3::new(p.x, 1.0, p.y), Vec3::splat(0.5), Quat::from_rotation_y(k as f32), density).unwrap();
+                } else {
+                    s.add_ball(Vec3::new(p.x, 1.0, p.y), Vec3::ZERO, 0.45, density * ball_volume(0.45)).unwrap();
+                }
+            }
+            run(&mut s, 3.0);
+            let cost = time(&mut s, 300);
+            println!("{style:?}: 500 floating bodies ({} spheres): mean {:.3} ms p99 {:.3}, {:?}", s.len(), cost.0, cost.1, s.census());
+        }
     }
 }
