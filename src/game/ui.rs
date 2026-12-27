@@ -21,6 +21,9 @@ pub const CYAN: Color = hex(0x68D2FF, 1.0);
 pub const GREEN: Color = hex(0x74E291, 1.0);
 pub const RED: Color = hex(0xFF6250, 1.0);
 pub const DARK: Color = hex(0x0A0E12, 1.0);
+/// Working game title and tagline shown on menus. Replace here when the final brand/logo is chosen.
+pub const GAME_TITLE: &str = "WIEL RTS";
+pub const GAME_TAGLINE: &str = "ONE SOLDIER, OR THE WHOLE SQUAD";
 const LINE: Color = hex(0x51616F, 0.55);
 const GLASS: [Color; 2] = [hex(0x18212A, 0.97), hex(0x0C1116, 0.98)];
 /// Roundness of the panels and of what is inside them.
@@ -172,6 +175,53 @@ pub fn bar(r: &mut Renderer, [x, y, w, h]: [f32; 4], k: f32, color: Color) {
         let deep = [color[0] * 0.55, color[1] * 0.55, color[2] * 0.55, color[3]];
         r.submit_hud_round([x, y, long, h], h * 0.5, color, deep);
     }
+}
+
+/// Main menu brand mark (accent bar, title, tagline) with entrance progress `k` in `0..=1`.
+pub fn game_brand(r: &mut Renderer, x: f32, y: f32, k: f32) {
+    r.submit_hud_round([x, y, 0.0040, 0.165 * k], 0.004, AMBER, AMBER);
+    text(r, GAME_TITLE, x + 0.018, y + 0.008, 0.098, fade(INK, k));
+    text(r, GAME_TAGLINE, x + 0.019, y + 0.134, 0.0215, fade(AMBER, k));
+}
+
+/// Centered mission title card with optional callout line (e.g., HOLLOW STATION, THE VAULT).
+pub fn mission_title(r: &mut Renderer, title: &str, subtitle: &str, detail: Option<&str>, accent: Color, alpha: f32) {
+    if alpha <= 1e-3 {
+        return;
+    }
+    let a = alpha.clamp(0.0, 1.0);
+    let (clear, bright) = (fade(accent, 0.0), fade(accent, 0.90 * a));
+    r.submit_hud_gradient([0.24, 0.362, 0.26, 0.0028], [clear, bright, clear, bright]);
+    r.submit_hud_gradient([0.50, 0.362, 0.26, 0.0028], [bright, clear, bright, clear]);
+    center(r, title, 0.5, 0.296, 0.054, fade(INK, a));
+    center(r, subtitle, 0.5, 0.376, 0.020, fade(accent, a));
+    if let Some(note) = detail {
+        center(r, note, 0.5, 0.408, 0.0175, fade(RED, a));
+    }
+}
+
+/// Segmented gauge bar (e.g., exosuit hull and welding gas).
+pub fn segments(r: &mut Renderer, [x, y, w, h]: [f32; 4], count: usize, fill: f32, color: Color) {
+    r.submit_hud_round([x - 0.002, y - 0.003, w + 0.004, h + 0.006], R_SMALL * 0.6, hex(0x05080B, 0.78), hex(0x0E151B, 0.78));
+    let n = count.max(1);
+    let lit = (fill.clamp(0.0, 1.0) * n as f32).ceil() as usize;
+    let step = w / n as f32;
+    let seg_w = step * 0.72;
+    let deep = [color[0] * 0.65, color[1] * 0.65, color[2] * 0.65, color[3]];
+    for k in 0..lit.min(n) {
+        r.submit_hud_round([x + step * k as f32, y, seg_w, h], 0.002, color, deep);
+    }
+}
+
+/// Screen-space objective bracket with distance label.
+pub fn waypoint(r: &mut Renderer, p: glam::Vec2, label: &str, color: Color) {
+    let aspect = r.hud_aspect();
+    let frame = fade(color, 0.85);
+    for s in [-1.0f32, 1.0] {
+        r.submit_hud_rect(p.x + s * 0.0085 - 0.0008, p.y - 0.010, 0.0016, 0.020, frame);
+        r.submit_hud_rect(p.x - 0.0085, p.y + s * 0.010 - 0.0008 * aspect, 0.017, 0.0016 * aspect, frame);
+    }
+    text(r, label, p.x + 0.012, p.y - 0.0075, 0.0150, fade(color, 0.90));
 }
 
 /// Name of a group of rows, with a line up to `x + w`.

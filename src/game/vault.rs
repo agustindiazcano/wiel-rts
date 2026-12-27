@@ -6,7 +6,7 @@ use std::fmt::Write;
 
 use glam::{Mat4, Quat, Vec2, Vec3};
 use rand::Rng;
-use wiel_engine::font::{draw_text, draw_text_centered, StackText};
+use wiel_engine::font::StackText;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use winit::keyboard::KeyCode;
@@ -16,6 +16,7 @@ use crate::game::barriers::OpeningState;
 use crate::game::ids::{MapId, MeshId};
 use crate::game::items::{Item, ItemKind, Pack};
 use crate::game::sound::bank::Sfx;
+use crate::game::ui;
 use crate::game::weapons::WeaponKind;
 use crate::game::world::vault::{self, Gate, BREAK, CACHE, GLOWS, HANDS, JETS, LANDING, LEVER, LIFT, NORTH, PLUGS, PLUG_NAMES, QUEEN, RAMP, ROOMS, SLEEPERS, SPAN, START, STATUE, STEAM, VENTS, WAKE, WAYS};
 use crate::game::zombie::ZombieKind;
@@ -796,33 +797,31 @@ impl Game {
         }
         if v.line_left > 0.0 {
             // Under the goal, away from the arms of the suit and from its dash
-            crate::game::ui::notice(r, v.line, 0.214, 0.0160, [0.36, 0.89, 0.48, v.line_left.min(1.0)]);
+            ui::notice(r, v.line, 0.214, 0.0160, ui::fade(ui::GREEN, v.line_left.min(1.0)));
         }
         // The eyes open after the fall
         if v.stage == Stage::Grotto && v.t < 2.6 {
             r.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.0, 0.0, 0.0, 1.0 - v.t / 2.6]);
         }
         if v.stage == Stage::Lost {
-            let a = v.t.min(1.0);
-            draw_text_centered(r, "THE VAULT BURNED", 0.5, 0.22, 0.018, 0.045, [1.0, 0.32, 0.20, a]);
-            draw_text_centered(r, "THE DROPSHIP LEFT WITHOUT YOU", 0.5, 0.275, 0.0085, 0.021, [0.82, 0.86, 0.88, a]);
+            ui::alert(r, "THE VAULT BURNED", "THE DROPSHIP LEFT WITHOUT YOU", ui::fade(ui::RED, v.t.min(1.0)));
             return;
         }
         if let (Stage::Queen, Some((share, _))) = (v.stage, self.zombies.health_of(ZombieKind::Queen)) {
-            draw_text_centered(r, "HIVE QUEEN", 0.5, 0.088, 0.0095, 0.0230, [1.0, 0.42, 0.26, 0.96]);
-            crate::game::ui::bar(r, [0.300, 0.122, 0.400, 0.014], share, crate::game::ui::RED);
+            ui::center(r, "HIVE QUEEN", 0.5, 0.088, 0.0230, ui::RED);
+            ui::bar(r, [0.300, 0.122, 0.400, 0.014], share, ui::RED);
         }
         let me = self.player.position;
         let Some((at, what)) = v.goal(me) else { return };
-        let y = 0.092;
-        draw_text_centered(r, what, 0.5, y, 0.0078, 0.0190, [0.95, 0.82, 0.48, 0.96]);
+        let y = 0.086;
+        ui::notice(r, what, y, 0.0175, ui::AMBER);
         if v.stage == Stage::Steam {
             for k in 0..3 {
                 let free = v.growth[k] <= 0.0;
-                let color = if free { [0.40, 1.0, 0.55, 0.92] } else { [1.0, 0.42, 0.26, 0.92] };
+                let color = if free { ui::GREEN } else { ui::RED };
                 let x = 0.5 + (k as f32 - 1.0) * 0.115;
-                draw_text_centered(r, PLUG_NAMES[k], x, y + 0.030, 0.0058, 0.0150, color);
-                crate::game::ui::bar(r, [x - 0.045, y + 0.050, 0.090, 0.006], if free { 1.0 } else { v.growth[k] / GROWTH }, color);
+                ui::center(r, PLUG_NAMES[k], x, y + 0.040, 0.0150, color);
+                ui::bar(r, [x - 0.045, y + 0.060, 0.090, 0.006], if free { 1.0 } else { v.growth[k] / GROWTH }, color);
             }
         }
         if v.stage == Stage::Escape {
@@ -830,7 +829,7 @@ impl Game {
             let left = v.count.max(0.0);
             let _ = write!(text, "{:.0}:{:02.0}", (left / 60.0).floor(), (left % 60.0).floor());
             let hot = left < 25.0 && (left * 2.0).fract() < 0.5;
-            draw_text_centered(r, text.as_str(), 0.5, y + 0.030, 0.0130, 0.0320, if hot { [1.0, 0.95, 0.90, 1.0] } else { [1.0, 0.26, 0.16, 1.0] });
+            ui::center(r, text.as_str(), 0.5, y + 0.042, 0.0320, if hot { ui::INK } else { ui::RED });
         }
         if !self.player.alive {
             return;
@@ -840,17 +839,12 @@ impl Game {
             if d > REACH + 0.6 {
                 let mut text = StackText::<16>::new();
                 let _ = write!(text, "{:.0} M", d);
-                let aspect = (self.screen_w / self.screen_h).max(0.5);
-                for s in [-1.0f32, 1.0] {
-                    r.submit_hud_rect(p.x + s * 0.0085 - 0.0008, p.y - 0.010, 0.0016, 0.020, [0.95, 0.78, 0.35, 0.8]);
-                    r.submit_hud_rect(p.x - 0.0085, p.y + s * 0.010 - 0.0008 * aspect, 0.017, 0.0016 * aspect, [0.95, 0.78, 0.35, 0.8]);
-                }
-                draw_text(r, text.as_str(), p.x + 0.012, p.y - 0.008, 0.0055, 0.015, [0.95, 0.82, 0.48, 0.85]);
+                ui::waypoint(r, p, text.as_str(), ui::AMBER);
             }
         }
         if let Some((_, hint)) = v.job().filter(|_| v.near) {
-            crate::game::ui::notice(r, hint, 0.632, 0.0175, crate::game::ui::INK);
-            crate::game::ui::bar(r, [0.42, 0.674, 0.16, 0.009], v.work, crate::game::ui::AMBER);
+            ui::notice(r, hint, 0.632, 0.0175, ui::INK);
+            ui::bar(r, [0.42, 0.674, 0.16, 0.009], v.work, ui::AMBER);
         }
     }
 
