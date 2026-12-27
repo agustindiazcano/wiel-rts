@@ -11,7 +11,7 @@ use crate::game::ids::MeshId;
 use crate::game::content::CharacterId;
 use crate::game::weapons::{Detail, WeaponKind};
 
-const HIP_HEIGHT: f32 = THIGH + SHIN + BOOT;
+pub(super) const HIP_HEIGHT: f32 = THIGH + SHIN + BOOT;
 /// Bladed stance: the support (left, +X) shoulder leads.
 const TORSO_YAW: f32 = -0.42;
 /// Joint offsets of the procedural soldier; textured characters bring their own.
@@ -301,7 +301,7 @@ pub fn leaning_muzzle(ground: Vec3, yaw: f32, weapon: WeaponKind, crouch: f32, p
 
 /// Two-bone IK: elbow position for a chain `a -> elbow -> target`, bending toward `pole`.
 /// Targets out of reach are pulled back onto the reachable sphere (returned as second value).
-fn solve_two_bone(a: Vec3, target: Vec3, l1: f32, l2: f32, pole: Vec3) -> (Vec3, Vec3) {
+pub(super) fn solve_two_bone(a: Vec3, target: Vec3, l1: f32, l2: f32, pole: Vec3) -> (Vec3, Vec3) {
     let to = target - a;
     let dir = to.normalize_or(Vec3::Z);
     let d = to.length().clamp((l1 - l2).abs() + 0.01, l1 + l2 - 0.002);
@@ -318,14 +318,14 @@ fn limb_basis(dir: Vec3, face: Vec3) -> Mat3 {
     Mat3::from_cols(y.cross(z), y, z)
 }
 
-fn limb(origin: Vec3, dir: Vec3, face: Vec3) -> Mat4 {
+pub(super) fn limb(origin: Vec3, dir: Vec3, face: Vec3) -> Mat4 {
     Mat4::from_translation(origin) * Mat4::from_mat3(limb_basis(dir, face))
 }
 
 /// Upper arm and forearm matrices reaching from `shoulder` to a palm contact point.
 /// `palm` is the direction the palm presses toward. The third matrix is the forearm before its
 /// wrist twist, aligned with the elbow hinge.
-fn arm(shoulder: Vec3, contact: Vec3, palm: Vec3, pole: Vec3) -> [Mat4; 3] {
+pub(super) fn arm(shoulder: Vec3, contact: Vec3, palm: Vec3, pole: Vec3) -> [Mat4; 3] {
     let (elbow, hand) = solve_two_bone(shoulder, contact - palm * 0.030, UPPER_ARM, FOREARM + PALM, pole);
     [limb(shoulder, elbow - shoulder, pole), limb(elbow, hand - elbow, palm), limb(elbow, hand - elbow, pole)]
 }
@@ -386,7 +386,7 @@ pub struct Skeleton {
 
 impl Skeleton {
     /// Matrices in the order of `characters::Bone`.
-    fn palette(&self) -> [Mat4; BONES] {
+    pub fn palette(&self) -> [Mat4; BONES] {
         let ([ru, rf, lu, lf], [rh, lh], [lt, ls, rt, rs]) = (self.arms, self.hinges, self.legs);
         [self.body, self.head, self.pelvis, ru, rh, rf, lu, lh, lf, lt, ls, rt, rs]
     }

@@ -2,6 +2,10 @@
 
 > **Last updated**: 2026-12-27
 
+## Models made in Blender by scripts, and MODEL LAB (2026-12-27, branch `feat/model-lab`)
+- New map `MODEL LAB` (`map modellab`): the marine of the game against a replica made from nothing (desert camouflage, no glasses), doing the same 12 movements; a golem with 7 clips; a police car that flashes and drives, next to the one of the game; an AK-47 and a statue.
+- The models are Python for Blender without a window ([tools/blender-lab](tools/blender-lab/README.md)). `tools/vgpu-lab` draws a `.glb` or a `.chr` to look at them. What was learned about vgpu is at the end of [docs/VGPU.md](docs/VGPU.md).
+
 ## Plan of realistic animation and models (2026-12-27, branch `docs/animation-models-plan`)
 - Docs only: [plan](docs/ANIMATION_AND_MODELS_PLAN.md) and [research](docs/ANIMATION_AND_MODELS_RESEARCH.md) by eight agents, with licenses. No tool was run.
 - The legs of `soldier.rs::pose` are sines without a planted foot: about 0.27 m of slide per step at a walk, worked out from the formulas. The cadence of `gait.rs` does match real people.
