@@ -410,5 +410,8 @@ fn options() -> Options {
         gpu_timing: flag("--gpu-timing"),
         shader_dir: arg_value("--shader-dir"),
         lazy: false,
+        // The flag keeps the material textures as they were before BC7, to compare.
+        compress_textures: !flag("--rgba-textures"),
+        texture_cache: std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("cache"))),
     }
 }
