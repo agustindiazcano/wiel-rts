@@ -500,8 +500,12 @@ const FADE: f32 = 0.075;
 
 impl Moves {
     pub fn stance(&self, p: &SoldierPose) -> Stance {
+        self.stance_at(p, now())
+    }
+
+    /// At a second of the game.
+    fn stance_at(&self, p: &SoldierPose, time: f32) -> Stance {
         let mut m = self.0.get();
-        let time = now();
         let dt = time - m.time;
         let ground = Vec2::new(p.ground.x, p.ground.z);
         let fresh = m.time < 0.0 || !(0.0..0.25).contains(&dt) || ground.distance(m.ground) > 1.0;
@@ -654,16 +658,16 @@ mod tests {
     fn pose_cost() {
         let moves: Vec<Moves> = (0..200).map(|_| Moves::default()).collect();
         let mut best = [f64::MAX; 3];
-        for _ in 0..200 {
-            tick(1.0 / 60.0);
+        for turn in 0..200 {
+            let time = turn as f32 / 60.0;
             for (k, best) in best.iter_mut().enumerate() {
                 let start = std::time::Instant::now();
                 for (i, m) in moves.iter().enumerate() {
-                    let p = walker(gait::WALK, i as f32 * 0.03 + now() * gait::WALK, 0.0);
+                    let p = walker(gait::WALK, i as f32 * 0.03 + time * gait::WALK, 0.0);
                     let st = match k {
                         0 => formula(&p),
                         1 => stance(&p),
-                        _ => m.stance(&p),
+                        _ => m.stance_at(&p, time),
                     };
                     std::hint::black_box(pose_on(&p, &JOINTS, &st));
                 }
@@ -685,9 +689,8 @@ mod tests {
             speed += (wanted - speed).clamp(-0.15, 0.15);
             at += Vec3::new(f32::sin(yaw), 0.0, f32::cos(yaw)) * speed * dt;
             phase += gait::pace(speed) * dt;
-            tick(dt);
             let p = SoldierPose { ground: at, yaw, phase, ..walker(speed, 0.0, 0.0) };
-            let s = pose_on(&p, &JOINTS, &moves.stance(&p));
+            let s = pose_on(&p, &JOINTS, &moves.stance_at(&p, i as f32 * dt));
             if let Some(last) = &last {
                 let d = slip(last, &s);
                 if d > 0.002 {
