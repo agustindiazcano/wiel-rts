@@ -7,6 +7,8 @@
 
 ## 1. Enlarged `PHYSICS LAB` — Five-Zone Sandbox Arena
 
+> The size and the stations with buttons are in section 15, which goes over what this section says about the size.
+
 Expand `PHYSICS LAB` (`src/game/models/lab.rs`, `src/game/world/lab.rs`, `src/game/lab.rs`) from a single compact yard into a **140 × 140 m modular testing ground** with five dedicated zones so every physics and gameplay interaction can be benchmarked (Rust vs C17) and playtested interactively:
 
 1. **Zone A — Classic Rigid-Body & Gravity Chamber**: Ball & crate pyramids (`< 1.0 cm` stability target), ramp, orbital gravity well (`CHAMBER`), zero/moon/game gravity toggles, explosions.
@@ -21,7 +23,7 @@ Expand `PHYSICS LAB` (`src/game/models/lab.rs`, `src/game/world/lab.rs`, `src/ga
 
 - **Same C17 XPBD/TGS-Soft solver**: A humanoid ragdoll maps directly onto the engine's existing 13-bone skeleton (`wiel-engine/src/characters.rs`) using **11 particles** (`Pelvis`, `Chest`, `Head`, `Elbows ×2`, `Hands ×2`, `Knees ×2`, `Feet ×2`), **10 distance bones**, and **~6 angular/posture limit constraints** (no reverse knee/elbow hyperextension, head-chest separation).
 - **Fixed lightweight pool**: **12–24 active ragdolls** (`PHOTOREAL`: 24; `TOASTER`: 8–10) = at most **264 particles** (< 0.15 ms/frame in C17 AVX2).
-- **Bake-and-sleep**: Active physics runs for **1.5–3.0 s** until settling; on sleep, the ragdoll exits the C17 solver and freezes its final `[Mat4; 13]` pose for the 55 s `LINGER` lifetime (**0 CPU while asleep**). Nearby blasts or player dragging (`zombie/bodies.rs::Held`) wake it back into the active pool.
+- **Bake-and-sleep**: Active physics runs for **1.5–3.0 s** until settling; on sleep, the ragdoll exits the C17 solver and freezes its final `[Mat4; 13]` pose for the 55 s `LINGER` lifetime (**0 CPU while asleep**). Anything that touches the body wakes it back into the active pool: **bullets and melee hits (impulse on the bone that was hit)**, nearby blasts, thrown objects and debris, vehicles, losing the floor under it, and player dragging (`zombie/bodies.rs::Held`). It starts from the frozen pose, without a jump, and freezes again in the new one. If the pool is full, the ragdoll that has moved the longest is frozen first.
 - **Environment-only collisions**: Ragdoll particles collide against terrain heightfield, `TOWN` floors/stairs, vehicles, and the static **BVH4** — skipping dense ragdoll-vs-ragdoll particle pairs (optional coarse torso sphere only) to avoid pile explosions.
 - **Hit-zone death impulse**: Initialized from the exact death-frame pose + velocity + directional impulse applied to the hit zone (`ballistics.rs`: head/torso/legs).
 - **Renderer integration**:
@@ -144,8 +146,123 @@ Upgrades existing `src/game/hazards.rs` ground pools (`Fuel`, `Fire`, `Water`) i
 
 1. **Phase 0–2 (C17 Core + Enlarged `PHYSICS LAB`)**: Build C17 + Wide SIMD solver (`phys_integrate`, `phys_broadphase`, `phys_solve` TGS-Soft/AVBD, `phys_static` BVH4 + heightfield, `phys_water`), expand `PHYSICS LAB` into the 5-zone arena, validate Rust vs C17.
 2. **Phase 3A (Ragdolls)**: 11-particle XPBD ragdolls + bake-and-sleep in Zone C of `PHYSICS LAB` → main maps.
+   - **Phase 3A.2 (Vehicle Physics, section 9)**: mass and impulses in crashes, people thrown as living ragdolls, breakable street objects, then crushing, bicycle and train.
 3. **Phase 3B (Half-Life Grab, Charged Throws, Stack-Climbing, Per-Unit Kills/XP & Shop Perks)**: Upgrade `haul.rs`, player support over physical stacks (anti-prop-fly), material kinetic damage, per-unit kill/XP/level tracking (`player.rs`, `allies.rs`), and Shop+XP-gated `perks.rs` in Zone D → main maps.
 4. **Phase 3C (Modular Building Destruction + Support Collapse)**: Subdivided `Piece` panels, `struct_graph.c` BFS, BVH4 `active_mask`, `wiel-engine` single-mesh update, `nav.rs`/`cover.rs` sync in Zone B → `TOWN` / `SIEGE` / `RED MESA` / `OMAHA BEACH`.
 5. **Phase 3D (Systemic Fire Propagation & Consuming Wood/Fuel/Trees)**: `fire.rs` thermal propagation with wind + BVH4 firebreaks + charring/collapse in Zone E → main maps.
 6. **Phase 3E (Modular Weapon & Attachment Customization)**: Per-weapon rail sockets & detachable attachment meshes (optics, suppressor/muzzle, laser, weapon flashlight, stock, foregrip/bipod, magazines) integrated with `shop.rs` (Gold + XP level gate), `items.rs`/`bag.rs`, `senses.rs`, and `models/firearms.rs`.
+   - **Sections 10 to 15**: the panel with `START`, `CLEAN` and `RESET` and the bigger lab go first, since every other piece is tried there. Then each system brings its station: orders to carry with Phase 3B, doors, fences and craters with Phase 3C, types of ground with the vehicles, swimming after the ragdolls, and ropes and falling aircraft at the end.
 7. **Phase 3F (Spatial Crowd AI & Batched LOS)**: Fused 2D CSR SIMD separation + bit-packed BFS/HPA\* + BVH4 batched LOS (>2,000–5,000 hostiles).
+
+---
+
+## 9. Vehicle Physics: Crashes, Crushing, Breakable Objects & Running People Over
+
+**Today** (`vehicles/wheels.rs`, `Game::run_over`): vehicles have no mass. Driving is by hand-made formulas; a wall pushes the hull out and takes speed away (`bump`); against BIG CITY traffic each side gives way by half, so a bus and a motorcycle push the same (`ram_traffic`). Whoever drives over 4 m/s (the bulldozer, 1.5) hurts only the hostiles, by speed. No car is dented, no object breaks, nobody flies. There are no trains nor bicycles.
+
+### A. Mass and Energy Decide Who Wins
+- Each `Spec` gets a mass (first values, to tune by hand): bicycle 15 kg, motorcycle 200, car 1,400, SUV 2,200, ambulance 4,000, truck 9,000, bus 13,000, APC 18,000, medium tank 30,000, battle tank 60,000, locomotive 120,000 and more with its wagons.
+- A crash is an impulse at the point of contact, with the relative speed and both masses: the light one is thrown, spins and may roll over; the heavy one hardly slows down. Damage comes from the energy that each one absorbs.
+- **Train against truck**: the train goes on and drags it. **Car against bicycle**: the bicycle flies and its rider becomes a ragdoll. **Two similar cars**: both stop and are dented. **Tank over a car**: it climbs onto it and crushes it.
+- Driving keeps its handling: the solver takes over a vehicle only from a strong hit until it settles. Parked ones sleep.
+
+### B. Damage and Crushing of Vehicles
+- Health by zones (front, back, sides, roof, wheels, engine): dents, broken glass, smoke, a lost wheel that pulls to its side, engine off, fire and explosion (section 7).
+- **Crushed**: over a limit of energy, or under tracks, it changes to a flattened wreck, which stays as an obstacle and as cover. Deformation is by a few states of each model, not of every vertex, to keep the budget of the UHD 620.
+- Who is inside takes damage by the change of speed; without a seat belt (motorcycle, bicycle, bed of a truck) they are thrown.
+
+### C. Objects That Break or Fall
+- Each prop says how much it holds: signs, fences, hydrants, benches, trash cans, bus stops and traffic lights break or fall; lampposts and trees fall away from the hit if the vehicle is heavy enough, and stop a car if not. Crates and drums are pushed; walls use the panels of section 3.
+- What falls hurts whoever is under it, and updates colliders, paths and cover.
+
+### D. Running People Over Does Not Always Kill
+- Damage by relative speed, mass and height of the front. First values for a car: under 15 km/h, a push; 15 to 30, knocked down with light wounds; 30 to 50, thrown and badly hurt, may be left bleeding (`allies/rescue.rs`) or with hurt legs (`harm.rs`); over 50, likely death. Armor helps; wheels or tracks over somebody on the ground are much worse.
+- **A living ragdoll**: whoever survives flies as a ragdoll, stays down 1 to 4 s and gets up from the pose where they ended (blend to a get-up animation), or stays wounded for a medic. The dead freeze as in section 2.
+- A low front throws them over the hood; a high one (bus, truck, train) throws them ahead. The body may hit walls and other people.
+- It holds for everybody: hostiles, squad, player on foot, civilians and pedestrians, hit by any vehicle, traffic included. Big creatures are not thrown: they stop a car or push it.
+
+### E. New Models, Tests and Limits
+- Bicycle (parked and with a rider in BIG CITY) and train (locomotive and wagons over a fixed track, with a level crossing).
+- A crash track in `PHYSICS LAB`: ramp, wall, rows of posts, dummies and pairs of vehicles, with a console command to launch one against another at a given speed.
+- Tests: momentum is kept; the lighter always changes speed more; a 15 km/h hit never kills a healthy soldier; a train does not stop for a truck; everything settles and sleeps.
+- At most 8 vehicles in the solver at once; far traffic keeps its rails.
+
+---
+
+## 10. The Squad Lifts, Carries and Throws on Orders
+
+**Today**: the player lifts up to 45 kg, throws with a fixed impulse, slings bodies up to 125 kg and drags them up to 175 kg (`haul.rs`). The squad only carries and drags the wounded (`allies/rescue.rs`). Nobody drags crates, and there is no order to carry a thing.
+
+- **The player drags heavy things too**: crates, drums, and furniture over 45 kg are dragged or pushed like a body, slower with the weight and the ground (section 13). Over the limit of one person it says how many are needed.
+- **Strength**: `LIFT`, `SLING`, `DRAG` and the impulse of a throw come from the strength of each unit (class, perks, exosuit, wounds, tiredness), for the player and the squad alike.
+- **Orders at the crosshair (`J`) and in the command view**, new `WorkOrder`s: `PICK UP`, `CARRY IT THERE` (two clicks: the thing, then the place), `DRAG IT THERE`, `KEEP IT IN YOUR HANDS`, `PUT IT DOWN`, `THROW IT THERE`, `STACK IT ON TOP`, `BRING IT TO ME` and `LOAD IT IN THE VEHICLE`. They work with things, bodies and the wounded.
+- **Between two or more** for what one cannot lift: they walk at the same pace, and it falls if one is hit.
+- Whoever has the hands full cannot shoot a rifle; if attacked they drop it, fight, and go back to the job. The HUD shows what each one carries.
+- Soldiers climb onto what was stacked (`leap.rs`), and paths learn of what was moved.
+
+## 11. Aircraft: Shot Down, Crash Landings and Loads on Ropes
+
+- **Shot down by missiles**: a hit damages an engine, the tail rotor or a wing. The aircraft loses control in its own way: a helicopter spins, a plane glides or dives, with smoke and fire. A light hit still lets it land.
+- **It does not vanish on the ground**: it hits with its mass and speed, **slides along the ground** on its belly, throws earth and sparks, turns, loses wings, tail and rotors, and hits what is ahead: trees, fences, vehicles, houses (section 3) and people (section 9). It stops by friction, leaves a furrow, and may burn and explode afterwards. The wreck stays as an obstacle and as cover.
+- **Who is on board** takes damage by the crash: some die, some come out wounded and need rescue.
+- **Ropes**: chains of particles in the C17 solver, with a limited length and a breaking load. Soldiers go down them (fast rope) or hang from them while the helicopter moves; they sway, can be shot and can fall.
+- **Sling load**: hook a container, a crate or a vehicle, lift it and take it somewhere. Its weight pulls the helicopter, makes it slower and swings; letting go too high breaks it or crushes what is under it. The rope can be cut or shot.
+
+## 12. Craters, Explosions, Doors and Fences
+
+- **Craters**: explosions and crashes dig the ground, by power and by type of ground (deep in earth, sand and snow; only a mark and rubble on concrete). The relief changes for real: feet, wheels, water that fills it, cover and paths. A pool of craters of limited number and size; the oldest shallow ones are filled first. It needs the update of a single mesh in the engine and shares the ground of the map editor (`Land`).
+- **Explosions push everything** by mass and distance: bodies, the living (section 9.D), objects, vehicles and debris. Walls shelter from them.
+- **Houses**: section 3, with roof, floors, stairs, windows, furniture inside and collapse.
+- **Doors by material**: a wooden one splinters by parts with bullets, kicks, axes, vehicles and explosions, and can be broken through. **A metal one never breaks into pieces: it is only knocked down whole**, off its hinges, with a breach charge, an explosion, a vehicle or enough blows; it dents, falls as a heavy slab, crushes whoever is behind it and can be dragged and used as cover. Glass ones shatter. It extends `barriers.rs`, where doors go from intact to broken with no pieces.
+- **Fences**: wood breaks by boards; wire mesh bends and lies down under a vehicle, and lets bullets and sight through; bars and railings bend or come off; barbed wire hooks and wounds; stone walls break by panels.
+
+## 13. Types of Ground
+
+One table for everybody (people, wheels, tracks, ragdolls and objects), with friction, sinking, drag, slope that can be climbed, noise of steps, dust or splashes, and tracks left behind:
+
+| Ground | What changes |
+|---|---|
+| Concrete, asphalt | The reference: full grip |
+| Earth | A little less grip, dust; becomes mud with rain |
+| Grass | Less grip when wet, quiet steps |
+| Sand | Sinks, slow running, wheels skid and dig in; tracks do well |
+| Mud | Very slow, wheels get stuck and need a push or a tow; dirties |
+| Snow | Slow by its depth, quiet, footprints and wheel tracks |
+| Ice | Hardly any grip: people slip and fall if they run and turn, vehicles skid, things slide far; thin ice breaks under weight |
+| Water to the ankle, knee and waist | Slower with the depth; at the waist no running nor prone, weapons held high, engines may stall; what floats is carried by the current |
+
+## 14. The Living and the Dead in Water
+
+- **The living**: over the chest they swim, with their weight against them: a heavy armor or load tires them and sinks them, and they may drop it. They hold their breath, look for the surface and for a way out, help the wounded and drown if there is none. It holds for the player, the squad, civilians and hostiles, each creature in its way (some swim, some sink and walk, machines short out).
+- **The dead and the fainted**: ragdolls with buoyancy. They float face down or sink, by weight and gear, and go with the current and the waves.
+- **Things** float or sink by their density, as they already do in `WATER LAB`.
+
+## 15. Stations of the `PHYSICS LAB`
+
+It replaces the size of section 1: the yard of 140 × 140 m is too small for vehicles and aircraft. **About 400 × 400 m**, with a landing strip, roads that join the stations, signs with their names, and a sky high enough to fly. Only the stations near the player are simulated and drawn in detail; the others sleep. The five zones of section 1 are stations too.
+
+**Nothing starts by itself.** Each station has a panel with real buttons, used with `E` or by shooting them:
+- **`START`** (one or several, one for each experiment), **`CLEAN`** (takes away what is loose: bodies, debris, wrecks, fire, water and craters) and **`RESET`** (leaves the station as new, ready to repeat).
+- Where it makes sense, `-` and `+` for the speed, the weight, the amount or the type of ground, and `SLOW MOTION`.
+- A general panel at the entrance: `CLEAN ALL`, `RESET ALL`, and a lift or a fast trip to each station. The same from the console: `lab station NAME start|clean|reset`, for tours and tests.
+
+| Station | What its buttons do |
+|---|---|
+| **Crashes** | Launches one vehicle against another, chosen by type and speed: car and bicycle, truck and car, train and truck, tank over a car; and against a wall, posts and a fence |
+| **Run over** | A vehicle at the chosen speed against living units, dummies and bodies, standing, running, in a line or lying down |
+| **Living units and explosions** | A group of living units, and a grenade, a mine, a drum or a bomb among them; with and without a wall in between |
+| **Helicopter with soldiers** | Soldiers on ropes: goes down, flies with them hanging, and sets them down |
+| **Helicopter with a load** | Hooks a container, a crate or a car on a rope, takes it around and lets it go; the player can fly it |
+| **Shoot them down** | Helicopters and planes pass by; missiles from a launcher of the player or from a battery at the push of a button |
+| **Crash landing** | A plane comes down on its belly, slides and goes through trees, fences, cars and a house |
+| **Glass tank** | A big box of glass that floods and drains, with crates, drums, furniture, bodies and living units that swim and float; the glass can be broken and the water comes out |
+| **Crushing** | Drops a crate, a container, a car or a safe on a living unit, a dummy or a vehicle, from the chosen height |
+| **Types of ground** | Parallel lanes of every type of section 13, flat and on a slope; sends along all of them, at once, a soldier, a car, a truck, a tank or a sliding crate, and shows times and distances |
+| **House and doors** | Houses of wood, brick and concrete; a row of doors (wood, metal, glass) and one of fences of each type; charge, vehicle, bullets or blows, and collapse |
+| **Craters** | Explosions of growing power over each type of ground |
+| **Strength** | Things from a can to a container with their weight written on them, targets for throwing, ledges to reach by stacking crates, and a squad to give the orders of section 10 to |
+| **Fire** | Section 7 |
+
+- **Safe**: the living units of the lab are of nobody's side, give no gold nor experience, and come back with `RESET`.
+- **Measure**: each station shows its bodies and the milliseconds of its physics, with Rust and with C17. Each one gets a script in `sandbox/` and a limit of cost on the UHD 620.
+- **Tests**: `START`, `CLEAN` and `RESET` of every station a hundred times leave no body, no memory and no collider behind.
