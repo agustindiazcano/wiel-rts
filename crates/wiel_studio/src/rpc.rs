@@ -101,6 +101,10 @@ fn req_str<'a>(params: &'a Value, key: &str) -> Result<&'a str, (i32, String)> {
         .ok_or_else(|| (-32602, format!("missing string param '{key}'")))
 }
 
+pub fn dispatch_value(method: &str, params: &Value) -> Result<Value, (i32, String)> {
+    dispatch(method, params)
+}
+
 fn dispatch(method: &str, params: &Value) -> Result<Value, (i32, String)> {
     match method {
         "doctor" => serde_json::to_value(run_doctor()).map_err(|e| (-32603, e.to_string())),

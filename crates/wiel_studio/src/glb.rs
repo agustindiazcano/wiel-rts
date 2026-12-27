@@ -203,14 +203,39 @@ pub fn pack_ir_to_glb(ir: &AssetIr) -> Result<Vec<u8>, String> {
 
 /// Packs an `AssetIr` together with optional glTF 2.0 keyframe `AnimClipData` tracks into `.glb`.
 pub fn pack_ir_with_clips_to_glb(ir: &AssetIr, clips: &[AnimClipData]) -> Result<Vec<u8>, String> {
+    pack_ir_full_to_glb(ir, clips, &[])
+}
+
+/// Packs an `AssetIr`, optional animation clips, and optional embedded PNG `baseColorTexture`s
+/// (`(material_name, png_bytes)`) into a deterministic binary `.glb`.
+pub fn pack_ir_full_to_glb(
+    ir: &AssetIr,
+    clips: &[AnimClipData],
+    embedded_textures: &[(&str, &[u8])],
+) -> Result<Vec<u8>, String> {
     let mut bin: Vec<u8> = Vec::new();
     let mut buffer_views: Vec<json::buffer::View> = Vec::new();
     let mut accessors: Vec<json::Accessor> = Vec::new();
     let mut meshes: Vec<json::Mesh> = Vec::new();
     let mut nodes: Vec<json::Node> = Vec::new();
     let mut materials: Vec<json::Material> = Vec::new();
+    let mut images: Vec<json::Image> = Vec::new();
+    let mut textures: Vec<json::Texture> = Vec::new();
+    let mut samplers: Vec<json::texture::Sampler> = Vec::new();
     let mut mat_map: BTreeMap<String, usize> = BTreeMap::new();
     let mut extensions_used: Vec<String> = Vec::new();
+
+    if !embedded_textures.is_empty() {
+        samplers.push(json::texture::Sampler {
+            mag_filter: Some(Valid(json::texture::MagFilter::Linear)),
+            min_filter: Some(Valid(json::texture::MinFilter::Linear)),
+            wrap_s: Valid(json::texture::WrappingMode::Repeat),
+            wrap_t: Valid(json::texture::WrappingMode::Repeat),
+            name: Some("default_linear".into()),
+            extensions: None,
+            extras: Default::default(),
+        });
+    }
 
     let mut register_ext = |ext: &str| {
         if !extensions_used.iter().any(|e| e == ext) {
@@ -221,6 +246,49 @@ pub fn pack_ir_with_clips_to_glb(ir: &AssetIr, clips: &[AnimClipData]) -> Result
     for m in &ir.materials {
         let idx = materials.len();
         mat_map.insert(m.name.clone(), idx);
+
+        let mut base_tex_info = None;
+        if let Some((_, png_bytes)) = embedded_textures.iter().find(|(n, _)| *n == m.name) {
+            while bin.len() % 4 != 0 {
+                bin.push(0);
+            }
+            let off = bin.len();
+            bin.extend_from_slice(png_bytes);
+            let bv = Index::new(buffer_views.len() as u32);
+            buffer_views.push(json::buffer::View {
+                buffer: Index::new(0),
+                byte_length: json::validation::USize64(png_bytes.len() as u64),
+                byte_offset: Some(json::validation::USize64(off as u64)),
+                byte_stride: None,
+                name: Some(format!("{}_png", m.name)),
+                target: None,
+                extensions: None,
+                extras: Default::default(),
+            });
+            let img_idx = Index::new(images.len() as u32);
+            images.push(json::Image {
+                buffer_view: Some(bv),
+                mime_type: Some(json::image::MimeType("image/png".into())),
+                name: Some(m.name.clone()),
+                uri: None,
+                extensions: None,
+                extras: Default::default(),
+            });
+            let tex_idx = Index::new(textures.len() as u32);
+            textures.push(json::Texture {
+                name: Some(m.name.clone()),
+                sampler: Some(Index::new(0)),
+                source: img_idx,
+                extensions: None,
+                extras: Default::default(),
+            });
+            base_tex_info = Some(json::texture::Info {
+                index: tex_idx,
+                tex_coord: 0,
+                extensions: None,
+                extras: Default::default(),
+            });
+        }
 
         let mut ext = json::extensions::material::Material::default();
         if let Some(glass) = &m.glass {
@@ -249,7 +317,12 @@ pub fn pack_ir_with_clips_to_glb(ir: &AssetIr, clips: &[AnimClipData]) -> Result
         materials.push(json::Material {
             name: Some(m.name.clone()),
             pbr_metallic_roughness: json::material::PbrMetallicRoughness {
-                base_color_factor: json::material::PbrBaseColorFactor(m.base_color),
+                base_color_factor: json::material::PbrBaseColorFactor(if base_tex_info.is_some() {
+                    [1.0, 1.0, 1.0, m.base_color[3]]
+                } else {
+                    m.base_color
+                }),
+                base_color_texture: base_tex_info,
                 metallic_factor: json::material::StrengthFactor(m.metallic),
                 roughness_factor: json::material::StrengthFactor(m.roughness),
                 ..Default::default()
@@ -679,6 +752,9 @@ pub fn pack_ir_with_clips_to_glb(ir: &AssetIr, clips: &[AnimClipData]) -> Result
         buffer_views,
         accessors,
         materials,
+        images,
+        textures,
+        samplers,
         meshes,
         nodes,
         scene: Some(Index::new(0)),
@@ -1049,7 +1125,16 @@ pub fn export_ir_file(ir: &AssetIr, out_path: &Path) -> Result<usize, String> {
 }
 
 pub fn export_ir_with_clips_file(ir: &AssetIr, clips: &[AnimClipData], out_path: &Path) -> Result<usize, String> {
-    let bytes = pack_ir_with_clips_to_glb(ir, clips)?;
+    export_ir_full_file(ir, clips, &[], out_path)
+}
+
+pub fn export_ir_full_file(
+    ir: &AssetIr,
+    clips: &[AnimClipData],
+    embedded_textures: &[(&str, &[u8])],
+    out_path: &Path,
+) -> Result<usize, String> {
+    let bytes = pack_ir_full_to_glb(ir, clips, embedded_textures)?;
     if let Some(parent) = out_path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent).map_err(|e| format!("create dir: {e}"))?;

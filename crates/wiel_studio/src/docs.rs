@@ -24,6 +24,7 @@ and skeletal rigs, and opt-in C17 XPBD soft-tissue zones (disabled by default)."
   wiel_studio [--export-dir <dir>]                 Launch interactive egui+wgpu Studio window\n\
   wiel_studio doctor                               JSON check of headless wgpu GPU + Python/CUDA sidecar\n\
   wiel_studio rpc                                  Line-delimited stdio JSON-RPC 2.0 agent server\n\
+  wiel_studio mcp                                  Native Model Context Protocol (MCP) stdio server\n\
   wiel_studio docs ls|find|cat|schema              Offline docs & asset_ir.schema.json (schemars 1.0)\n\
   wiel_studio init <bay> --out <ir.json>           Generate editable AssetIr JSON with auto-rig\n\
   wiel_studio build <ir.json> --out <out.glb>      Compile AssetIr JSON into binary .glb\n\

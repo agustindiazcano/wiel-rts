@@ -327,6 +327,29 @@ pub fn bake_material_graph(
     })
 }
 
+/// Executes the WGSL compute Material Graph baker and returns the baked albedo texture as
+/// in-memory PNG bytes ready to embed directly into a `.glb` `baseColorTexture`.
+pub fn bake_albedo_png_bytes(
+    base_color: [f32; 4],
+    accent_color: [f32; 4],
+    dials: [f32; 4],
+    decal: bool,
+    resolution: u32,
+) -> Result<Vec<u8>, String> {
+    let dir = std::env::temp_dir().join(format!("wiel_mat_embed_{}", std::process::id()));
+    let preset = if dials[2] > 0.4 {
+        WearPreset::BattleDamaged
+    } else if dials[0] > 0.2 || dials[1] > 0.2 {
+        WearPreset::PatrolWorn
+    } else {
+        WearPreset::FactoryNew
+    };
+    let res = bake_material_graph("embed", base_color, accent_color, preset, decal, resolution, &dir)?;
+    let bytes = std::fs::read(&res.albedo_png).map_err(|e| format!("read baked png: {e}"))?;
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(bytes)
+}
+
 fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,

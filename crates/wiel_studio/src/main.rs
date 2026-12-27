@@ -9,6 +9,7 @@ mod glb;
 mod gui;
 mod ir;
 mod matgraph;
+mod mcp;
 mod render;
 mod rig;
 mod rpc;
@@ -45,6 +46,8 @@ enum Commands {
     },
     /// Start the line-delimited stdio JSON-RPC 2.0 agent server.
     Rpc,
+    /// Start the native Model Context Protocol (MCP) stdio server for AI agents.
+    Mcp,
     /// Initialize an editable `AssetIr` JSON file for one of the 8 hero bays.
     Init {
         bay: String,
@@ -174,6 +177,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 .map(|s| println!("{s}"))
         }
         Some(Commands::Rpc) => rpc::run_stdio_rpc(),
+        Some(Commands::Mcp) => mcp::run_mcp_stdio(),
         Some(Commands::Docs { action }) => match action {
             DocsAction::Ls => {
                 for (id, title) in docs::list() {
