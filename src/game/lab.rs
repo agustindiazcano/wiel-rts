@@ -10,7 +10,7 @@ use std::time::Instant;
 use glam::{EulerRot, Mat4, Quat, Vec2, Vec3};
 use winit::keyboard::KeyCode;
 
-use solver::{Params, Scene, Shape, Solver, Well};
+use solver::{Backend, Params, Scene, Shape, Solver, Well};
 use water::{Style, Water};
 use wiel_engine::font::{draw_text_centered, StackText};
 use wiel_engine::input::InputState;
@@ -303,6 +303,16 @@ impl Lab {
         self.solver.params.sleep = on;
     }
 
+    pub fn backend(&self) -> Backend {
+        self.solver.backend()
+    }
+
+    /// Changes who steps the bodies, which stay where they are. False if this build has no C17.
+    pub fn set_backend(&mut self, backend: Backend) -> bool {
+        self.step_ms = 0.0;
+        self.solver.set_backend(backend)
+    }
+
     pub fn set_ice(&mut self, on: bool) {
         self.ice = on;
         self.solver.params.friction = if on { 0.04 } else { 0.8 };
@@ -327,6 +337,9 @@ impl Lab {
         }
         if hit(KeyCode::KeyI) {
             self.set_sleep(!self.solver.params.sleep);
+        }
+        if hit(KeyCode::KeyM) {
+            self.set_backend(if self.backend() == Backend::Rust { Backend::C17 } else { Backend::Rust });
         }
         let ground = self.solver.scene.height;
         let blast = (hit(KeyCode::KeyK) && aim.is_some()).then(|| Vec3::new(spot.x, ground(spot.x, spot.y).max(if self.wet() { 0.0 } else { f32::MIN }) + 0.3, spot.y));
@@ -381,7 +394,8 @@ impl Lab {
             let start = Instant::now();
             self.solver.step(STEP);
             let ms = start.elapsed().as_secs_f32() * 1e3;
-            self.step_ms += (ms - self.step_ms) * 0.05;
+            // The first one after a change starts the mean again.
+            self.step_ms += (ms - self.step_ms) * if self.step_ms == 0.0 { 1.0 } else { 0.05 };
             spent += ms;
             if spent > BUDGET_MS {
                 self.behind = self.behind.min(STEP * 0.99);
@@ -446,7 +460,12 @@ impl Lab {
         let (n, asleep, spheres) = self.census();
         let p = &self.solver.params;
         let mut text = StackText::<96>::new();
-        let _ = write!(text, "BODIES {n}   ASLEEP {asleep}   ROOM {}%   STEP {:.2} MS", 100 - spheres * 100 / CAPACITY, self.step_ms);
+        let _ = write!(text, "BODIES {n}   ASLEEP {asleep}   ROOM {}%   {} {:.2} MS", 100 - spheres * 100 / CAPACITY, match self.backend() {
+            // Only a build with both can change.
+            Backend::Rust if cfg!(feature = "c-kernels") => "M SOLVER RUST",
+            Backend::Rust => "STEP",
+            Backend::C17 => "M SOLVER C17",
+        }, self.step_ms);
         draw_text_centered(renderer, if self.wet() { "WATER LAB" } else { "PHYSICS LAB" }, 0.5, 0.085, 0.0080, 0.020, [0.45, 0.85, 1.0, 0.9]);
         draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0062, 0.016, [0.84, 0.90, 0.94, 0.9]);
         let mut text = StackText::<96>::new();
@@ -501,9 +520,15 @@ mod tests {
     use super::*;
     use crate::game::models::{set_ground_profile, GroundProfile};
 
-    fn lab() -> Lab {
+    /// Every backend of this build.
+    fn backends() -> &'static [Backend] {
+        if cfg!(feature = "c-kernels") { &[Backend::Rust, Backend::C17] } else { &[Backend::Rust] }
+    }
+
+    fn lab(backend: Backend) -> Lab {
         set_ground_profile(GroundProfile::Lab);
         let mut lab = Lab::default();
+        assert!(lab.set_backend(backend));
         lab.reset(&World::generate(MapId::PhysicsLab));
         lab
     }
@@ -514,7 +539,11 @@ mod tests {
 
     #[test]
     fn the_experiments_start_as_planned() {
-        let mut lab = lab();
+        backends().iter().for_each(|&b| the_experiments_start_as_planned_on(b));
+    }
+
+    fn the_experiments_start_as_planned_on(backend: Backend) {
+        let mut lab = lab(backend);
         let (n, ..) = lab.census();
         assert_eq!(n, 55 + 91 + 9 + 12);
         run(&mut lab, 6.0);
@@ -534,7 +563,11 @@ mod tests {
 
     #[test]
     fn it_fills_up_and_empties() {
-        let mut lab = lab();
+        backends().iter().for_each(|&b| it_fills_up_and_empties_on(b));
+    }
+
+    fn it_fills_up_and_empties_on(backend: Backend) {
+        let mut lab = lab(backend);
         assert!(lab.rain(Vec2::ZERO, 100) == 100 && lab.drop_crates(Vec2::ZERO, 12) == 12);
         while lab.rain(Vec2::ZERO, 100) == 100 {}
         assert_eq!((lab.census().2, lab.drop_crates(Vec2::ZERO, 1)), (CAPACITY, 0));
@@ -546,8 +579,13 @@ mod tests {
 
     #[test]
     fn the_basin_floats_what_it_should() {
+        backends().iter().for_each(|&b| the_basin_floats_what_it_should_on(b));
+    }
+
+    fn the_basin_floats_what_it_should_on(backend: Backend) {
         set_ground_profile(GroundProfile::WaterLab);
         let mut lab = Lab::default();
+        assert!(lab.set_backend(backend));
         lab.reset(&World::generate(MapId::WaterLab));
         assert!(lab.wet() && lab.sea().is_some());
         lab.set_whirlpool(None);
@@ -576,7 +614,11 @@ mod tests {
 
     #[test]
     fn bullets_and_the_player_push() {
-        let mut lab = lab();
+        backends().iter().for_each(|&b| bullets_and_the_player_push_on(b));
+    }
+
+    fn bullets_and_the_player_push_on(backend: Backend) {
+        let mut lab = lab(backend);
         run(&mut lab, 1.0);
         let apex = |l: &Lab| l.solver.pose(l.solver.bodies().nth(54).unwrap(), 1.0).0;
         let from = apex(&lab);
@@ -589,5 +631,22 @@ mod tests {
             lab.update(STEP * 1.0001, Some((Vec3::new(corner.x, 0.0, corner.z - 2.0 + k as f32 * 0.04), 0.42)));
         }
         assert!(lab.solver.pose(0, 1.0).0.distance(corner) > 0.3);
+    }
+
+    /// Changing in the middle of everything moves nobody.
+    #[cfg(feature = "c-kernels")]
+    #[test]
+    fn the_backend_changes_without_a_jolt() {
+        let mut lab = lab(Backend::Rust);
+        for backend in [Backend::C17, Backend::Rust, Backend::C17] {
+            run(&mut lab, 2.0);
+            let before: Vec<Vec3> = lab.solver.bodies().take(55 + 91).map(|i| lab.solver.pose(i, 1.0).0).collect();
+            assert!(lab.set_backend(backend) && lab.backend() == backend);
+            run(&mut lab, 2.0);
+            for (i, from) in lab.solver.bodies().zip(before) {
+                let moved = lab.solver.pose(i, 1.0).0.distance(from);
+                assert!(moved < 0.03, "{backend:?}: body {i} moved {moved}");
+            }
+        }
     }
 }

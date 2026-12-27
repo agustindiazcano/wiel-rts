@@ -41,7 +41,7 @@ pub const HELP: &str = "\
 commands (one per line, '#' comments):
   help                         this list
   map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|proving|siege|hollow|vault|lab|waterlab  switch map (some play a cinematic)
-  lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | info   labs
+  lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | backend rust|c17 | info   labs
   lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
   town                         TOWN: list of buildings and how many insides are drawn
   stack [DOOR] | breach | entry       lines the squad up at a door (the closest one), sends it in, reports
@@ -1212,6 +1212,17 @@ impl DebugConsole {
                     Some("gravity") => game.lab.set_gravity(num(2).unwrap_or(20.0)),
                     Some("ice") => game.lab.set_ice(on(2)),
                     Some("sleep") => game.lab.set_sleep(on(2)),
+                    Some("backend") => {
+                        let wanted = match parts.get(2).copied() {
+                            Some("rust") => crate::game::lab::solver::Backend::Rust,
+                            Some("c17" | "c") => crate::game::lab::solver::Backend::C17,
+                            _ => game.lab.backend(),
+                        };
+                        if !game.lab.set_backend(wanted) {
+                            println!("[console] this build has no C17: cargo build --features c-kernels");
+                        }
+                        println!("[console] lab backend={:?}", game.lab.backend());
+                    }
                     Some("waves") => game.lab.set_waves(num(2).unwrap_or(0.0)),
                     Some("style") => game.lab.set_style(match parts.get(2).copied() {
                         Some("golden") => crate::game::lab::water::Style::Golden,
@@ -1222,9 +1233,9 @@ impl DebugConsole {
                     Some("whirl") => game.lab.set_whirlpool(on(2).then(|| num(3).zip(num(4)).map_or(crate::game::lab::WHIRLPOOL_AT, |(x, z)| glam::Vec2::new(x, z)))),
                     Some("info") => {
                         let (bodies, asleep, spheres) = game.lab.census();
-                        println!("[console] lab bodies={bodies} asleep={asleep} spheres={spheres} step_ms={:.3}", game.lab.step_ms);
+                        println!("[console] lab bodies={bodies} asleep={asleep} spheres={spheres} backend={:?} step_ms={:.3}", game.lab.backend(), game.lab.step_ms);
                     }
-                    _ => println!("[console] usage: lab balls|crates|blast|gravity|ice|sleep|waves|current|whirl|style|info"),
+                    _ => println!("[console] usage: lab balls|crates|blast|gravity|ice|sleep|backend|waves|current|whirl|style|info"),
                 }
             }
             "restart" => game.restart(),
