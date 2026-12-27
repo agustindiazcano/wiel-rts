@@ -1,4 +1,5 @@
-//! `wiel_studio`: standalone agent-first Rust 3D asset compiler, validator, and interactive studio.
+//! `wiel_studio`: standalone agent-first Rust 3D asset compiler, validator, JSON-RPC 2.0 server,
+//! and interactive studio.
 
 mod doctor;
 mod docs;
@@ -6,10 +7,16 @@ mod glb;
 mod gui;
 mod ir;
 mod render;
+mod rig;
+mod rpc;
 
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
+
+use crate::ir::AssetIr;
+use crate::render::{inspect_glb, validate_and_render_all, validate_and_render_mode, RenderMode};
+use crate::rig::{apply_wear_preset, auto_rig_hard_surface, WearPreset};
 
 #[derive(Parser)]
 #[command(name = "wiel_studio", version, about = "Agent-first 3D asset compiler and headless wgpu validator")]
@@ -31,22 +38,60 @@ enum Commands {
         #[command(subcommand)]
         action: DocsAction,
     },
+    /// Start the line-delimited stdio JSON-RPC 2.0 agent server.
+    Rpc,
+    /// Initialize an editable `AssetIr` JSON file for one of the 8 hero bays.
+    Init {
+        bay: String,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value = "factory_new")]
+        preset: String,
+    },
+    /// Compile an `AssetIr` JSON file into a binary `.glb`.
+    Build {
+        ir: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Inspect a `.glb` file deterministically (nodes, materials, extensions, bounds, Y=0).
+    Inspect { input: PathBuf },
+    /// Apply a material wear preset (`factory_new`, `patrol_worn`, `battle_damaged`) to an `AssetIr` JSON.
+    Preset {
+        ir: PathBuf,
+        #[arg(long)]
+        preset: String,
+        /// Optional `.glb` path to immediately re-export after applying the preset.
+        #[arg(long)]
+        out_glb: Option<PathBuf>,
+    },
+    /// Run pure-Rust deterministic hard-surface auto-rigging (wheels, doors, rotors, gun slides/cylinders).
+    RigHardSurface { ir: PathBuf },
     /// Build and pack a deterministic multi-part sample `.glb` for one of the 8 showcase bays.
     ExportSample {
         /// Bay ID (`lapd_officer_f`, `us_sheriff_m`, `brown_horse`, `lapd_cruiser`, `uh1_huey`, `revolver`, `desert_eagle`, `shotgun`).
         bay: String,
+        /// Optional wear preset (`factory_new`, `patrol_worn`, `battle_damaged`).
+        #[arg(long, default_value = "factory_new")]
+        preset: String,
         /// Output `.glb` path (defaults to `<export-dir>/<bay>.glb`).
         #[arg(long)]
         out: Option<PathBuf>,
     },
-    /// Validate a `.glb` deterministically and render a 6-view turnaround contact-sheet PNG via headless wgpu.
+    /// Validate a `.glb` deterministically and render 6-view turnaround PNG(s) via headless wgpu.
     #[command(alias = "validate_and_render")]
     ValidateAndRender {
         /// Input `.glb` path.
         input: PathBuf,
-        /// Output 6-view contact-sheet `.png` path.
+        /// Diagnostic render mode: `shaded`, `wireframe`, `normals`, `silhouette`, `uv`, or `all`.
+        #[arg(long, default_value = "shaded")]
+        mode: String,
+        /// Output 6-view contact-sheet `.png` path (used when `--mode != all`).
         #[arg(long)]
-        out_png: PathBuf,
+        out_png: Option<PathBuf>,
+        /// Output directory for all 5 diagnostic sheets (used when `--mode all`).
+        #[arg(long)]
+        out_dir: Option<PathBuf>,
         /// Optional path to write the JSON QA report.
         #[arg(long)]
         out_json: Option<PathBuf>,
@@ -70,18 +115,22 @@ enum DocsAction {
 
 fn main() {
     let cli = Cli::parse();
-    let res = match cli.command {
+    if let Err(e) = run(cli) {
+        eprintln!("error: {e}");
+        std::process::exit(1);
+    }
+}
+
+fn run(cli: Cli) -> Result<(), String> {
+    match cli.command {
         None => gui::run_gui(cli.export_dir),
         Some(Commands::Doctor) => {
             let report = doctor::run_doctor();
-            match serde_json::to_string_pretty(&report) {
-                Ok(s) => {
-                    println!("{s}");
-                    Ok(())
-                }
-                Err(e) => Err(e.to_string()),
-            }
+            serde_json::to_string_pretty(&report)
+                .map_err(|e| e.to_string())
+                .map(|s| println!("{s}"))
         }
+        Some(Commands::Rpc) => rpc::run_stdio_rpc(),
         Some(Commands::Docs { action }) => match action {
             DocsAction::Ls => {
                 for (id, title) in docs::list() {
@@ -124,39 +173,123 @@ fn main() {
                     Ok(())
                 }),
         },
-        Some(Commands::ExportSample { bay, out }) => {
+        Some(Commands::Init { bay, out, preset }) => {
+            let p = WearPreset::from_name(&preset).ok_or_else(|| format!("unknown preset '{preset}'"))?;
+            let mut ir = glb::sample_ir_for_bay(&bay);
+            apply_wear_preset(&mut ir, p);
+            let rig = auto_rig_hard_surface(&mut ir);
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+            }
+            let text = serde_json::to_string_pretty(&ir).map_err(|e| e.to_string())?;
+            std::fs::write(&out, text).map_err(|e| format!("write {}: {e}", out.display()))?;
+            println!(
+                "{}",
+                serde_json::json!({
+                    "ok": true,
+                    "path": out.display().to_string(),
+                    "preset": p.label(),
+                    "parts": ir.parts.len(),
+                    "bones": rig.bones.len()
+                })
+            );
+            Ok(())
+        }
+        Some(Commands::Build { ir, out }) => {
+            let text = std::fs::read_to_string(&ir).map_err(|e| format!("read {}: {e}", ir.display()))?;
+            let asset: AssetIr = serde_json::from_str(&text).map_err(|e| format!("parse ir: {e}"))?;
+            glb::export_ir_file(&asset, &out).map(|bytes| {
+                println!(
+                    "{}",
+                    serde_json::json!({ "ok": true, "bytes": bytes, "path": out.display().to_string() })
+                );
+            })
+        }
+        Some(Commands::Inspect { input }) => inspect_glb(&input)
+            .and_then(|rep| serde_json::to_string_pretty(&rep).map_err(|e| e.to_string()))
+            .map(|s| println!("{s}")),
+        Some(Commands::Preset { ir, preset, out_glb }) => {
+            let p = WearPreset::from_name(&preset).ok_or_else(|| format!("unknown preset '{preset}'"))?;
+            let text = std::fs::read_to_string(&ir).map_err(|e| format!("read {}: {e}", ir.display()))?;
+            let mut asset: AssetIr = serde_json::from_str(&text).map_err(|e| format!("parse ir: {e}"))?;
+            apply_wear_preset(&mut asset, p);
+            let out_text = serde_json::to_string_pretty(&asset).map_err(|e| e.to_string())?;
+            std::fs::write(&ir, out_text).map_err(|e| format!("write {}: {e}", ir.display()))?;
+            if let Some(glb_path) = out_glb {
+                glb::export_ir_file(&asset, &glb_path)?;
+            }
+            println!("{}", serde_json::json!({ "ok": true, "preset": p.label() }));
+            Ok(())
+        }
+        Some(Commands::RigHardSurface { ir }) => {
+            let text = std::fs::read_to_string(&ir).map_err(|e| format!("read {}: {e}", ir.display()))?;
+            let mut asset: AssetIr = serde_json::from_str(&text).map_err(|e| format!("parse ir: {e}"))?;
+            let rig = auto_rig_hard_surface(&mut asset);
+            let out_text = serde_json::to_string_pretty(&asset).map_err(|e| e.to_string())?;
+            std::fs::write(&ir, out_text).map_err(|e| format!("write {}: {e}", ir.display()))?;
+            println!("{}", serde_json::json!({ "ok": true, "bones": rig.bones.len(), "rig": rig }));
+            Ok(())
+        }
+        Some(Commands::ExportSample { bay, preset, out }) => {
+            let p = WearPreset::from_name(&preset).ok_or_else(|| format!("unknown preset '{preset}'"))?;
             let out_path = out.unwrap_or_else(|| cli.export_dir.join(format!("{bay}.glb")));
-            glb::export_sample_glb(&bay, &out_path).map(|(bytes, ir)| {
+            let mut ir = glb::sample_ir_for_bay(&bay);
+            apply_wear_preset(&mut ir, p);
+            let rig = auto_rig_hard_surface(&mut ir);
+            glb::export_ir_file(&ir, &out_path).map(|bytes| {
                 println!(
                     "{}",
                     serde_json::json!({
                         "ok": true,
                         "bay": ir.meta.id,
+                        "preset": p.label(),
+                        "bones": rig.bones.len(),
                         "bytes": bytes,
                         "path": out_path.display().to_string(),
                     })
                 );
             })
         }
-        Some(Commands::ValidateAndRender { input, out_png, out_json }) => {
-            render::validate_and_render(&input, &out_png).and_then(|report| {
-                let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
-                if let Some(jpath) = out_json {
-                    if let Some(parent) = jpath.parent() {
-                        if !parent.as_os_str().is_empty() {
-                            let _ = std::fs::create_dir_all(parent);
+        Some(Commands::ValidateAndRender { input, mode, out_png, out_dir, out_json }) => {
+            if mode.eq_ignore_ascii_case("all") {
+                let dir = out_dir.ok_or("--out-dir is required when --mode all")?;
+                validate_and_render_all(&input, &dir).and_then(|(report, sheets)| {
+                    let payload = serde_json::json!({
+                        "report": report,
+                        "sheets": sheets.into_iter().map(|(m, p)| serde_json::json!({ "mode": m, "path": p.display().to_string() })).collect::<Vec<_>>(),
+                    });
+                    let text = serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?;
+                    if let Some(jpath) = out_json {
+                        if let Some(parent) = jpath.parent() {
+                            if !parent.as_os_str().is_empty() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
                         }
+                        std::fs::write(&jpath, &text).map_err(|e| format!("write {}: {e}", jpath.display()))?;
                     }
-                    std::fs::write(&jpath, &text).map_err(|e| format!("write {}: {e}", jpath.display()))?;
-                }
-                println!("{text}");
-                Ok(())
-            })
+                    println!("{text}");
+                    Ok(())
+                })
+            } else {
+                let rm = RenderMode::from_name(&mode)
+                    .ok_or_else(|| format!("unknown render mode '{mode}' (use shaded|wireframe|normals|silhouette|uv|all)"))?;
+                let png = out_png.ok_or("--out-png is required unless --mode all")?;
+                validate_and_render_mode(&input, &png, rm).and_then(|report| {
+                    let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+                    if let Some(jpath) = out_json {
+                        if let Some(parent) = jpath.parent() {
+                            if !parent.as_os_str().is_empty() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                        }
+                        std::fs::write(&jpath, &text).map_err(|e| format!("write {}: {e}", jpath.display()))?;
+                    }
+                    println!("{text}");
+                    Ok(())
+                })
+            }
         }
-    };
-
-    if let Err(e) = res {
-        eprintln!("error: {e}");
-        std::process::exit(1);
     }
 }

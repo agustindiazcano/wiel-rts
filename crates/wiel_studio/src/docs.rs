@@ -23,13 +23,16 @@ and skeletal rigs, and opt-in C17 XPBD soft-tissue zones (disabled by default)."
         body: "Commands:\n\
   wiel_studio [--export-dir <dir>]                 Launch interactive egui+wgpu Studio window\n\
   wiel_studio doctor                               JSON check of headless wgpu GPU + Python/CUDA sidecar\n\
-  wiel_studio docs ls                              List all offline documentation topics\n\
-  wiel_studio docs find <query>                    Search documentation topics by keyword\n\
-  wiel_studio docs cat <id>                        Print a documentation topic\n\
-  wiel_studio docs schema [--out <path>]           Emit asset_ir.schema.json (schemars 1.0)\n\
-  wiel_studio export-sample <bay> --out <path.glb> Build & pack a deterministic hero sample .glb\n\
-  wiel_studio validate-and-render <in.glb> --out-png <sheet.png> [--out-json <report.json>]\n\
-                                                   Render 6-view turnaround PNG + deterministic QA JSON",
+  wiel_studio rpc                                  Line-delimited stdio JSON-RPC 2.0 agent server\n\
+  wiel_studio docs ls|find|cat|schema              Offline docs & asset_ir.schema.json (schemars 1.0)\n\
+  wiel_studio init <bay> --out <ir.json>           Generate editable AssetIr JSON with auto-rig\n\
+  wiel_studio build <ir.json> --out <out.glb>      Compile AssetIr JSON into binary .glb\n\
+  wiel_studio inspect <in.glb>                     Inspect nodes, materials, extensions, bounds & Y=0\n\
+  wiel_studio preset <ir.json> --preset <name>     Apply factory_new|patrol_worn|battle_damaged preset\n\
+  wiel_studio rig-hard-surface <ir.json>           Infer wheel/door/rotor/slide pivots & joints\n\
+  wiel_studio export-sample <bay> [--preset P]     Pack a hero sample .glb directly to export-dir\n\
+  wiel_studio validate-and-render <in.glb> --mode shaded|wireframe|normals|silhouette|uv|all\n\
+                                                   Render 6-view diagnostic sheet(s) + JSON QA report",
     },
     DocEntry {
         id: "bays",

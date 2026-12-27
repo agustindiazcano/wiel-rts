@@ -478,13 +478,13 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                 forward_axis: "+Z".into(),
             },
             materials: vec![
-                MaterialSpec { name: "lapd_black_clearcoat".into(), base_color: [0.04, 0.05, 0.06, 1.0], metallic: 0.25, roughness: 0.18, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, dirt: 0.05 },
-                MaterialSpec { name: "lapd_white_door_enamel".into(), base_color: [0.90, 0.91, 0.92, 1.0], metallic: 0.1, roughness: 0.20, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, dirt: 0.05 },
+                MaterialSpec { name: "lapd_black_clearcoat".into(), base_color: [0.035, 0.04, 0.05, 1.0], metallic: 0.28, roughness: 0.16, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, dirt: 0.02 },
+                MaterialSpec { name: "lapd_white_door_enamel".into(), base_color: [0.88, 0.90, 0.92, 1.0], metallic: 0.10, roughness: 0.18, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, dirt: 0.02 },
                 MaterialSpec {
                     name: "windshield_glass".into(),
-                    base_color: [0.72, 0.84, 0.90, 0.35],
+                    base_color: [0.68, 0.82, 0.90, 0.35],
                     metallic: 0.0,
-                    roughness: 0.04,
+                    roughness: 0.03,
                     emissive: [0.0; 3],
                     glass: Some(GlassPbr {
                         transmission_factor: 0.94,
@@ -497,21 +497,47 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                     wear: 0.0,
                     dirt: 0.02,
                 },
-                MaterialSpec { name: "rubber_tire_molded".into(), base_color: [0.05, 0.05, 0.055, 1.0], metallic: 0.0, roughness: 0.85, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.2, dirt: 0.2 },
-                MaterialSpec { name: "lightbar_red_glow".into(), base_color: [0.95, 0.12, 0.12, 1.0], metallic: 0.0, roughness: 0.2, emissive: [1.0, 0.1, 0.1], glass: None, clearcoat: None, wear: 0.0, dirt: 0.0 },
-                MaterialSpec { name: "lightbar_blue_glow".into(), base_color: [0.12, 0.35, 1.0, 1.0], metallic: 0.0, roughness: 0.2, emissive: [0.1, 0.35, 1.0], glass: None, clearcoat: None, wear: 0.0, dirt: 0.0 },
+                MaterialSpec { name: "rubber_tire_molded".into(), base_color: [0.04, 0.04, 0.045, 1.0], metallic: 0.0, roughness: 0.86, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.15, dirt: 0.12 },
+                MaterialSpec { name: "chrome_rim_gunmetal".into(), base_color: [0.76, 0.78, 0.80, 1.0], metallic: 0.92, roughness: 0.18, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, dirt: 0.02 },
+                MaterialSpec { name: "cabin_interior_molded".into(), base_color: [0.10, 0.11, 0.13, 1.0], metallic: 0.0, roughness: 0.78, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, dirt: 0.02 },
+                MaterialSpec { name: "lightbar_red_glow".into(), base_color: [0.95, 0.10, 0.10, 1.0], metallic: 0.0, roughness: 0.18, emissive: [1.0, 0.10, 0.10], glass: None, clearcoat: None, wear: 0.0, dirt: 0.0 },
+                MaterialSpec { name: "lightbar_blue_glow".into(), base_color: [0.10, 0.35, 1.0, 1.0], metallic: 0.0, roughness: 0.18, emissive: [0.10, 0.35, 1.0], glass: None, clearcoat: None, wear: 0.0, dirt: 0.0 },
+                MaterialSpec { name: "headlight_white_glow".into(), base_color: [1.0, 0.96, 0.86, 1.0], metallic: 0.0, roughness: 0.12, emissive: [1.0, 0.95, 0.82], glass: None, clearcoat: None, wear: 0.0, dirt: 0.0 },
             ],
             parts: vec![
-                part("chassis_lower", [0.0, 0.26, 0.0], id_rot, "lapd_black_clearcoat", MeshSource::ParametricBox { size: [1.90, 0.58, 4.95] }, JointSpec::Fixed),
-                part("doors_white_mid", [0.0, 0.28, -0.05], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [1.93, 0.56, 2.25] }, JointSpec::Fixed),
+                // Main lower body, hood, trunk, bumpers & pushbar
+                part("chassis_lower", [0.0, 0.26, 0.0], id_rot, "lapd_black_clearcoat", MeshSource::ParametricBox { size: [1.86, 0.56, 4.95] }, JointSpec::Fixed),
+                part("bumper_front", [0.0, 0.24, 2.46], id_rot, "rubber_tire_molded", MeshSource::ParametricBox { size: [1.90, 0.22, 0.18] }, JointSpec::Fixed),
+                part("pushbar_front", [0.0, 0.34, 2.58], id_rot, "chrome_rim_gunmetal", MeshSource::ParametricBox { size: [0.88, 0.44, 0.10] }, JointSpec::Fixed),
+                part("bumper_rear", [0.0, 0.24, -2.46], id_rot, "rubber_tire_molded", MeshSource::ParametricBox { size: [1.90, 0.22, 0.18] }, JointSpec::Fixed),
+                part("headlight_l", [-0.66, 0.56, 2.45], id_rot, "headlight_white_glow", MeshSource::ParametricBox { size: [0.34, 0.14, 0.08] }, JointSpec::Fixed),
+                part("headlight_r", [0.66, 0.56, 2.45], id_rot, "headlight_white_glow", MeshSource::ParametricBox { size: [0.34, 0.14, 0.08] }, JointSpec::Fixed),
+                part("taillight_l", [-0.66, 0.58, -2.45], id_rot, "lightbar_red_glow", MeshSource::ParametricBox { size: [0.38, 0.14, 0.08] }, JointSpec::Fixed),
+                part("taillight_r", [0.66, 0.58, -2.45], id_rot, "lightbar_red_glow", MeshSource::ParametricBox { size: [0.38, 0.14, 0.08] }, JointSpec::Fixed),
+                // Independent white LAPD doors (auto-rigged with front hinges)
+                part("door_fl", [-0.94, 0.28, 0.48], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [0.08, 0.56, 1.06] }, JointSpec::Fixed),
+                part("door_fr", [0.94, 0.28, 0.48], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [0.08, 0.56, 1.06] }, JointSpec::Fixed),
+                part("door_rl", [-0.94, 0.28, -0.62], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [0.08, 0.56, 1.04] }, JointSpec::Fixed),
+                part("door_rr", [0.94, 0.28, -0.62], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [0.08, 0.56, 1.04] }, JointSpec::Fixed),
+                // Cabin interior (seats + dash) visible behind transparent windshield
+                part("cabin_interior", [0.0, 0.62, -0.10], id_rot, "cabin_interior_molded", MeshSource::ParametricBox { size: [1.34, 0.52, 1.70] }, JointSpec::Fixed),
+                // Roof & glass greenhouse
                 part("roof_white", [0.0, 1.32, -0.15], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [1.56, 0.12, 2.05] }, JointSpec::Fixed),
-                part("windshield", [0.0, 0.84, -0.15], id_rot, "windshield_glass", MeshSource::ParametricBox { size: [1.52, 0.48, 2.20] }, JointSpec::Fixed),
-                part("lightbar_red", [-0.34, 1.44, -0.05], id_rot, "lightbar_red_glow", MeshSource::ParametricBox { size: [0.52, 0.11, 0.24] }, JointSpec::Fixed),
-                part("lightbar_blue", [0.34, 1.44, -0.05], id_rot, "lightbar_blue_glow", MeshSource::ParametricBox { size: [0.52, 0.11, 0.24] }, JointSpec::Fixed),
-                part("wheel_fl", [-0.92, 0.34, 1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 20 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
-                part("wheel_fr", [0.92, 0.34, 1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 20 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
-                part("wheel_rl", [-0.92, 0.34, -1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 20 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
-                part("wheel_rr", [0.92, 0.34, -1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 20 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
+                part("windshield", [0.0, 0.82, -0.15], id_rot, "windshield_glass", MeshSource::ParametricBox { size: [1.54, 0.50, 2.18] }, JointSpec::Fixed),
+                // Roof lightbar rail + red/white/blue beacons
+                part("lightbar_rail", [0.0, 1.44, -0.05], id_rot, "chrome_rim_gunmetal", MeshSource::ParametricBox { size: [1.26, 0.05, 0.24] }, JointSpec::Fixed),
+                part("lightbar_red", [-0.40, 1.49, -0.05], id_rot, "lightbar_red_glow", MeshSource::ParametricBox { size: [0.42, 0.10, 0.22] }, JointSpec::Fixed),
+                part("lightbar_center", [0.0, 1.49, -0.05], id_rot, "headlight_white_glow", MeshSource::ParametricBox { size: [0.22, 0.10, 0.22] }, JointSpec::Fixed),
+                part("lightbar_blue", [0.40, 1.49, -0.05], id_rot, "lightbar_blue_glow", MeshSource::ParametricBox { size: [0.42, 0.10, 0.22] }, JointSpec::Fixed),
+                // 4 Wheels + chrome hub rims (auto-rigged revolute)
+                part("wheel_fl", [-0.92, 0.34, 1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 24 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
+                part("wheel_fr", [0.92, 0.34, 1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 24 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
+                part("wheel_rl", [-0.92, 0.34, -1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 24 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
+                part("wheel_rr", [0.92, 0.34, -1.48], wheel_rot, "rubber_tire_molded", MeshSource::ParametricCylinder { radius: 0.34, height: 0.26, segments: 24 }, JointSpec::Revolute { axis: [1.0, 0.0, 0.0], min_deg: -360.0, max_deg: 360.0 }),
+                part("rim_fl", [-0.95, 0.34, 1.48], wheel_rot, "chrome_rim_gunmetal", MeshSource::ParametricCylinder { radius: 0.20, height: 0.24, segments: 16 }, JointSpec::Fixed),
+                part("rim_fr", [0.95, 0.34, 1.48], wheel_rot, "chrome_rim_gunmetal", MeshSource::ParametricCylinder { radius: 0.20, height: 0.24, segments: 16 }, JointSpec::Fixed),
+                part("rim_rl", [-0.95, 0.34, -1.48], wheel_rot, "chrome_rim_gunmetal", MeshSource::ParametricCylinder { radius: 0.20, height: 0.24, segments: 16 }, JointSpec::Fixed),
+                part("rim_rr", [0.95, 0.34, -1.48], wheel_rot, "chrome_rim_gunmetal", MeshSource::ParametricCylinder { radius: 0.20, height: 0.24, segments: 16 }, JointSpec::Fixed),
             ],
             rig: None,
             soft_tissue: vec![],
@@ -650,16 +676,21 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
     }
 }
 
-pub fn export_sample_glb(bay_id: &str, out_path: &Path) -> Result<(usize, AssetIr), String> {
-    let ir = sample_ir_for_bay(bay_id);
-    let bytes = pack_ir_to_glb(&ir)?;
+pub fn export_ir_file(ir: &AssetIr, out_path: &Path) -> Result<usize, String> {
+    let bytes = pack_ir_to_glb(ir)?;
     if let Some(parent) = out_path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent).map_err(|e| format!("create dir: {e}"))?;
         }
     }
     std::fs::write(out_path, &bytes).map_err(|e| format!("write {}: {e}", out_path.display()))?;
-    Ok((bytes.len(), ir))
+    Ok(bytes.len())
+}
+
+pub fn export_sample_glb(bay_id: &str, out_path: &Path) -> Result<(usize, AssetIr), String> {
+    let ir = sample_ir_for_bay(bay_id);
+    let len = export_ir_file(&ir, out_path)?;
+    Ok((len, ir))
 }
 
 /// Ensures `Mat4` is linked cleanly in this module if needed later.

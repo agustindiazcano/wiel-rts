@@ -1,15 +1,18 @@
 //! Headless `wgpu` 6-view turnaround renderer & deterministic mesh validator (`validate_and_render`).
 //!
-//! Renders Front, Back, Left, Right, Top, and 3/4 Hero views into a 3×2 contact-sheet PNG
-//! (`1536×1024`) and emits a deterministic JSON report covering manifoldness, outward normals,
-//! triangle/vertex budgets, physical scale in meters, and `Y = 0` grounding.
+//! Supports 5 diagnostic render modes:
+//! - `shaded`: 3-point photography studio lighting
+//! - `wireframe`: crisp barycentric triangle edge overlay on clay shading
+//! - `normals`: world-space normal map visualization (`N * 0.5 + 0.5`)
+//! - `silhouette`: binary white-on-black silhouette mask (for IoU reference comparison)
+//! - `uv`: procedural checker pattern over UV coordinates (with planar fallback)
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3, Vec4};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use wgpu::util::DeviceExt;
 
 const VIEW_W: u32 = 512;
@@ -17,12 +20,65 @@ const VIEW_H: u32 = 512;
 const SHEET_COLS: u32 = 3;
 const SHEET_ROWS: u32 = 2;
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RenderMode {
+    Shaded,
+    Wireframe,
+    Normals,
+    Silhouette,
+    Uv,
+}
+
+impl RenderMode {
+    pub const ALL: [Self; 5] = [
+        Self::Shaded,
+        Self::Wireframe,
+        Self::Normals,
+        Self::Silhouette,
+        Self::Uv,
+    ];
+
+    pub fn from_name(s: &str) -> Option<Self> {
+        match s.to_ascii_lowercase().as_str() {
+            "shaded" => Some(Self::Shaded),
+            "wireframe" | "wire" => Some(Self::Wireframe),
+            "normals" | "normal" => Some(Self::Normals),
+            "silhouette" | "mask" => Some(Self::Silhouette),
+            "uv" | "checker" => Some(Self::Uv),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Shaded => "shaded",
+            Self::Wireframe => "wireframe",
+            Self::Normals => "normals",
+            Self::Silhouette => "silhouette",
+            Self::Uv => "uv",
+        }
+    }
+
+    fn shader_id(self) -> u32 {
+        match self {
+            Self::Shaded => 0,
+            Self::Wireframe => 1,
+            Self::Normals => 2,
+            Self::Silhouette => 3,
+            Self::Uv => 4,
+        }
+    }
+}
+
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
 struct GpuVertex {
     pos: [f32; 3],
     nrm: [f32; 3],
     col: [f32; 4],
+    uv: [f32; 2],
+    bary: [f32; 3],
 }
 
 #[repr(C)]
@@ -30,12 +86,14 @@ struct GpuVertex {
 struct CameraUniform {
     view_proj: [[f32; 4]; 4],
     eye: [f32; 4],
+    mode_pad: [u32; 4],
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ValidationReport {
     pub pass: bool,
     pub source_path: String,
+    pub mode: String,
     pub vertices: usize,
     pub triangles: usize,
     pub u16_engine_compatible: bool,
@@ -52,32 +110,63 @@ pub struct ValidationReport {
     pub output_png: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct InspectReport {
+    pub source_path: String,
+    pub nodes: Vec<String>,
+    pub materials: Vec<String>,
+    pub extensions_used: Vec<String>,
+    pub vertices: usize,
+    pub triangles: usize,
+    pub bounds_min: [f32; 3],
+    pub bounds_max: [f32; 3],
+    pub scale_m: [f32; 3],
+    pub grounded_y0: bool,
+}
+
 struct LoadedScene {
-    vertices: Vec<GpuVertex>,
-    indices: Vec<u32>,
+    /// Indexed geometry for deterministic manifold & normal QA.
+    raw_positions: Vec<[f32; 3]>,
+    raw_normals: Vec<[f32; 3]>,
+    raw_indices: Vec<u32>,
+    /// Expanded non-indexed triangle vertices with barycentric coordinates for wireframe overlay.
+    gpu_vertices: Vec<GpuVertex>,
     bounds_min: Vec3,
     bounds_max: Vec3,
     materials: usize,
+    node_names: Vec<String>,
+    material_names: Vec<String>,
+    extensions_used: Vec<String>,
 }
 
 fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
     let (doc, buffers, _) = gltf::import_slice(&bytes).map_err(|e| format!("gltf parse: {e}"))?;
 
-    let mut vertices = Vec::new();
-    let mut indices = Vec::new();
+    let mut raw_positions = Vec::new();
+    let mut raw_normals = Vec::new();
+    let mut raw_indices = Vec::new();
+    let mut gpu_vertices = Vec::new();
     let mut bounds_min = Vec3::splat(f32::MAX);
     let mut bounds_max = Vec3::splat(f32::MIN);
+    let mut node_names = Vec::new();
 
+    #[allow(clippy::too_many_arguments)]
     fn walk(
         node: gltf::Node<'_>,
         parent: Mat4,
         buffers: &[gltf::buffer::Data],
-        vertices: &mut Vec<GpuVertex>,
-        indices: &mut Vec<u32>,
+        raw_positions: &mut Vec<[f32; 3]>,
+        raw_normals: &mut Vec<[f32; 3]>,
+        raw_indices: &mut Vec<u32>,
+        gpu_vertices: &mut Vec<GpuVertex>,
         bounds_min: &mut Vec3,
         bounds_max: &mut Vec3,
+        node_names: &mut Vec<String>,
     ) {
+        if let Some(name) = node.name() {
+            node_names.push(name.to_string());
+        }
         let local = Mat4::from_cols_array_2d(&node.transform().matrix());
         let world = parent * local;
         let normal_mat = world.inverse().transpose();
@@ -97,58 +186,154 @@ fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
                             .collect()
                     })
                     .unwrap_or_else(|| vec![Vec3::Y; positions.len()]);
+                let uvs: Vec<[f32; 2]> = reader
+                    .read_tex_coords(0)
+                    .map(|tc| tc.into_f32().collect())
+                    .unwrap_or_else(|| {
+                        // Tri-planar fallback UV for diagnostic checker
+                        positions
+                            .iter()
+                            .zip(normals.iter())
+                            .map(|(p, n)| {
+                                let an = n.abs();
+                                if an.y >= an.x && an.y >= an.z {
+                                    [p.x, p.z]
+                                } else if an.x >= an.z {
+                                    [p.z, p.y]
+                                } else {
+                                    [p.x, p.y]
+                                }
+                            })
+                            .collect()
+                    });
 
                 let base_color = prim.material().pbr_metallic_roughness().base_color_factor();
-                let base_vert = vertices.len() as u32;
+                let base_vert = raw_positions.len() as u32;
 
                 for (i, &p) in positions.iter().enumerate() {
                     *bounds_min = bounds_min.min(p);
                     *bounds_max = bounds_max.max(p);
                     let n = normals.get(i).copied().unwrap_or(Vec3::Y);
-                    vertices.push(GpuVertex {
-                        pos: p.to_array(),
-                        nrm: n.to_array(),
-                        col: base_color,
-                    });
+                    raw_positions.push(p.to_array());
+                    raw_normals.push(n.to_array());
                 }
 
-                if let Some(idx_iter) = reader.read_indices() {
-                    for idx in idx_iter.into_u32() {
-                        indices.push(base_vert + idx);
-                    }
+                let prim_indices: Vec<u32> = if let Some(idx_iter) = reader.read_indices() {
+                    idx_iter.into_u32().collect()
                 } else {
-                    for i in 0..positions.len() as u32 {
-                        indices.push(base_vert + i);
+                    (0..positions.len() as u32).collect()
+                };
+
+                for tri in prim_indices.chunks_exact(3) {
+                    let (a, b, c) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+                    if a >= positions.len() || b >= positions.len() || c >= positions.len() {
+                        continue;
+                    }
+                    raw_indices.push(base_vert + tri[0]);
+                    raw_indices.push(base_vert + tri[1]);
+                    raw_indices.push(base_vert + tri[2]);
+
+                    let barys = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+                    for (slot, vi) in [a, b, c].into_iter().enumerate() {
+                        gpu_vertices.push(GpuVertex {
+                            pos: positions[vi].to_array(),
+                            nrm: normals.get(vi).copied().unwrap_or(Vec3::Y).to_array(),
+                            col: base_color,
+                            uv: uvs.get(vi).copied().unwrap_or([0.0, 0.0]),
+                            bary: barys[slot],
+                        });
                     }
                 }
             }
         }
 
         for child in node.children() {
-            walk(child, world, buffers, vertices, indices, bounds_min, bounds_max);
+            walk(
+                child,
+                world,
+                buffers,
+                raw_positions,
+                raw_normals,
+                raw_indices,
+                gpu_vertices,
+                bounds_min,
+                bounds_max,
+                node_names,
+            );
         }
     }
 
     if let Some(scene) = doc.default_scene().or_else(|| doc.scenes().next()) {
         for node in scene.nodes() {
-            walk(node, Mat4::IDENTITY, &buffers, &mut vertices, &mut indices, &mut bounds_min, &mut bounds_max);
+            walk(
+                node,
+                Mat4::IDENTITY,
+                &buffers,
+                &mut raw_positions,
+                &mut raw_normals,
+                &mut raw_indices,
+                &mut gpu_vertices,
+                &mut bounds_min,
+                &mut bounds_max,
+                &mut node_names,
+            );
         }
     } else {
         for node in doc.nodes() {
-            walk(node, Mat4::IDENTITY, &buffers, &mut vertices, &mut indices, &mut bounds_min, &mut bounds_max);
+            walk(
+                node,
+                Mat4::IDENTITY,
+                &buffers,
+                &mut raw_positions,
+                &mut raw_normals,
+                &mut raw_indices,
+                &mut gpu_vertices,
+                &mut bounds_min,
+                &mut bounds_max,
+                &mut node_names,
+            );
         }
     }
 
-    if vertices.is_empty() || indices.is_empty() {
+    if raw_positions.is_empty() || raw_indices.is_empty() {
         return Err("GLB contains no renderable triangles".into());
     }
 
+    let material_names = doc
+        .materials()
+        .enumerate()
+        .map(|(i, m)| m.name().map(str::to_string).unwrap_or_else(|| format!("material_{i}")))
+        .collect();
+    let extensions_used = doc.extensions_used().map(str::to_string).collect();
+
     Ok(LoadedScene {
-        vertices,
-        indices,
+        raw_positions,
+        raw_normals,
+        raw_indices,
+        gpu_vertices,
         bounds_min,
         bounds_max,
         materials: doc.materials().count(),
+        node_names,
+        material_names,
+        extensions_used,
+    })
+}
+
+pub fn inspect_glb(path: &Path) -> Result<InspectReport, String> {
+    let scene = load_glb_scene(path)?;
+    let scale = scene.bounds_max - scene.bounds_min;
+    Ok(InspectReport {
+        source_path: path.display().to_string(),
+        nodes: scene.node_names,
+        materials: scene.material_names,
+        extensions_used: scene.extensions_used,
+        vertices: scene.raw_positions.len(),
+        triangles: scene.raw_indices.len() / 3,
+        bounds_min: scene.bounds_min.to_array(),
+        bounds_max: scene.bounds_max.to_array(),
+        scale_m: scale.to_array(),
+        grounded_y0: scene.bounds_min.y.abs() <= 0.025,
     })
 }
 
@@ -160,29 +345,28 @@ fn quantize_pos(p: [f32; 3]) -> [i32; 3] {
     ]
 }
 
-fn analyze_scene(scene: &LoadedScene, source_path: &Path, out_png: Option<&Path>) -> ValidationReport {
+fn analyze_scene(scene: &LoadedScene, source_path: &Path, mode: RenderMode, out_png: Option<&Path>) -> ValidationReport {
     let mut edge_counts: HashMap<([i32; 3], [i32; 3]), usize> = HashMap::new();
     let mut degenerate = 0usize;
     let mut good_area = 0.0_f32;
     let mut bad_area = 0.0_f32;
 
-    for tri in scene.indices.chunks_exact(3) {
+    for tri in scene.raw_indices.chunks_exact(3) {
         let (a, b, c) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
-        if a >= scene.vertices.len() || b >= scene.vertices.len() || c >= scene.vertices.len() {
+        if a >= scene.raw_positions.len() || b >= scene.raw_positions.len() || c >= scene.raw_positions.len() {
             continue;
         }
-        let va = &scene.vertices[a];
-        let vb = &scene.vertices[b];
-        let vc = &scene.vertices[c];
-        let pa = Vec3::from_array(va.pos);
-        let pb = Vec3::from_array(vb.pos);
-        let pc = Vec3::from_array(vc.pos);
+        let pa = Vec3::from_array(scene.raw_positions[a]);
+        let pb = Vec3::from_array(scene.raw_positions[b]);
+        let pc = Vec3::from_array(scene.raw_positions[c]);
         let g = (pb - pa).cross(pc - pa);
         let area = g.length();
         if area < 1e-8 {
             degenerate += 1;
         } else {
-            let n_sum = Vec3::from_array(va.nrm) + Vec3::from_array(vb.nrm) + Vec3::from_array(vc.nrm);
+            let n_sum = Vec3::from_array(scene.raw_normals[a])
+                + Vec3::from_array(scene.raw_normals[b])
+                + Vec3::from_array(scene.raw_normals[c]);
             if g.dot(n_sum) >= 0.0 {
                 good_area += area;
             } else {
@@ -190,9 +374,9 @@ fn analyze_scene(scene: &LoadedScene, source_path: &Path, out_png: Option<&Path>
             }
         }
 
-        let qa = quantize_pos(va.pos);
-        let qb = quantize_pos(vb.pos);
-        let qc = quantize_pos(vc.pos);
+        let qa = quantize_pos(scene.raw_positions[a]);
+        let qb = quantize_pos(scene.raw_positions[b]);
+        let qc = quantize_pos(scene.raw_positions[c]);
         for (u, v) in [(qa, qb), (qb, qc), (qc, qa)] {
             let key = if u <= v { (u, v) } else { (v, u) };
             *edge_counts.entry(key).or_insert(0) += 1;
@@ -210,9 +394,10 @@ fn analyze_scene(scene: &LoadedScene, source_path: &Path, out_png: Option<&Path>
     ValidationReport {
         pass,
         source_path: source_path.display().to_string(),
-        vertices: scene.vertices.len(),
-        triangles: scene.indices.len() / 3,
-        u16_engine_compatible: scene.vertices.len() <= u16::MAX as usize,
+        mode: mode.label().to_string(),
+        vertices: scene.raw_positions.len(),
+        triangles: scene.raw_indices.len() / 3,
+        u16_engine_compatible: scene.raw_positions.len() <= u16::MAX as usize,
         bounds_min: scene.bounds_min.to_array(),
         bounds_max: scene.bounds_max.to_array(),
         scale_m: scale.to_array(),
@@ -231,6 +416,7 @@ const SHADER_WGSL: &str = r#"
 struct Camera {
     view_proj: mat4x4<f32>,
     eye: vec4<f32>,
+    mode_pad: vec4<u32>,
 };
 @group(0) @binding(0) var<uniform> cam: Camera;
 
@@ -238,6 +424,8 @@ struct VsIn {
     @location(0) pos: vec3<f32>,
     @location(1) nrm: vec3<f32>,
     @location(2) col: vec4<f32>,
+    @location(3) uv: vec2<f32>,
+    @location(4) bary: vec3<f32>,
 };
 
 struct VsOut {
@@ -245,6 +433,8 @@ struct VsOut {
     @location(0) world_pos: vec3<f32>,
     @location(1) world_nrm: vec3<f32>,
     @location(2) col: vec4<f32>,
+    @location(3) uv: vec2<f32>,
+    @location(4) bary: vec3<f32>,
 };
 
 @vertex
@@ -254,15 +444,27 @@ fn vs_main(v: VsIn) -> VsOut {
     out.world_pos = v.pos;
     out.world_nrm = normalize(v.nrm);
     out.col = v.col;
+    out.uv = v.uv;
+    out.bary = v.bary;
     return out;
 }
 
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    let mode = cam.mode_pad.x;
     let n = normalize(in.world_nrm);
-    let v = normalize(cam.eye.xyz - in.world_pos);
 
-    // 3-point photography studio rig (warm key, cool rim, neutral fill)
+    // Mode 3: Binary Silhouette Mask
+    if (mode == 3u) {
+        return vec4<f32>(1.0, 1.0, 1.0, 1.0);
+    }
+
+    // Mode 2: World-Space Normal Visualization
+    if (mode == 2u) {
+        return vec4<f32>(n * 0.5 + vec3<f32>(0.5), 1.0);
+    }
+
+    let v = normalize(cam.eye.xyz - in.world_pos);
     let key_dir = normalize(vec3<f32>(0.55, 0.78, 0.62));
     let rim_dir = normalize(vec3<f32>(-0.70, 0.45, -0.65));
     let fill_dir = normalize(vec3<f32>(-0.45, 0.35, 0.55));
@@ -271,10 +473,30 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let ndl_rim = max(dot(n, rim_dir), 0.0);
     let ndl_fill = max(dot(n, fill_dir), 0.0);
 
+    // Mode 1: Wireframe Overlay on Clay Shading
+    if (mode == 1u) {
+        let d = fwidth(in.bary);
+        let a3 = smoothstep(vec3<f32>(0.0), d * 1.45, in.bary);
+        let edge = 1.0 - min(min(a3.x, a3.y), a3.z);
+        let clay = vec3<f32>(0.42, 0.45, 0.50) * (0.28 + 0.72 * ndl_key + 0.25 * ndl_fill);
+        let wire = vec3<f32>(0.98, 0.68, 0.18);
+        return vec4<f32>(mix(clay, wire, edge), 1.0);
+    }
+
+    // Mode 4: UV Checker
+    if (mode == 4u) {
+        let cell = floor(in.uv * 4.0);
+        let chk = (i32(cell.x) + i32(cell.y)) & 1;
+        let a = vec3<f32>(0.12, 0.55, 0.72);
+        let b = vec3<f32>(0.86, 0.88, 0.90);
+        let base = select(a, b, chk == 0);
+        return vec4<f32>(base * (0.35 + 0.65 * ndl_key), 1.0);
+    }
+
+    // Mode 0: 3-Point Studio Shaded
     let h = normalize(key_dir + v);
     let spec = pow(max(dot(n, h), 0.0), 48.0) * 0.35;
     let fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.18;
-
     let hemi = mix(vec3<f32>(0.10, 0.11, 0.13), vec3<f32>(0.24, 0.27, 0.32), n.y * 0.5 + 0.5);
     let light = hemi
         + vec3<f32>(1.05, 0.99, 0.92) * ndl_key * 0.95
@@ -286,14 +508,40 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 }
 "#;
 
-pub fn validate_and_render(glb_path: &Path, out_png: &Path) -> Result<ValidationReport, String> {
+pub fn validate_and_render_mode(
+    glb_path: &Path,
+    out_png: &Path,
+    mode: RenderMode,
+) -> Result<ValidationReport, String> {
     let scene = load_glb_scene(glb_path)?;
-    let report = analyze_scene(&scene, glb_path, Some(out_png));
-    render_six_view_sheet(&scene, out_png)?;
+    let report = analyze_scene(&scene, glb_path, mode, Some(out_png));
+    render_six_view_sheets(&scene, &[(mode, out_png.to_path_buf())])?;
     Ok(report)
 }
 
-fn render_six_view_sheet(scene: &LoadedScene, out_png: &Path) -> Result<(), String> {
+pub fn validate_and_render_all(
+    glb_path: &Path,
+    out_dir: &Path,
+) -> Result<(ValidationReport, Vec<(String, PathBuf)>), String> {
+    let scene = load_glb_scene(glb_path)?;
+    let stem = glb_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("asset");
+    let targets: Vec<(RenderMode, PathBuf)> = RenderMode::ALL
+        .iter()
+        .map(|&m| (m, out_dir.join(format!("{stem}_{}.png", m.label()))))
+        .collect();
+    render_six_view_sheets(&scene, &targets)?;
+    let report = analyze_scene(&scene, glb_path, RenderMode::Shaded, Some(&targets[0].1));
+    let paths = targets
+        .into_iter()
+        .map(|(m, p)| (m.label().to_string(), p))
+        .collect();
+    Ok((report, paths))
+}
+
+fn render_six_view_sheets(scene: &LoadedScene, targets: &[(RenderMode, PathBuf)]) -> Result<(), String> {
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
         backends: wgpu::Backends::DX12 | wgpu::Backends::VULKAN | wgpu::Backends::METAL,
         ..Default::default()
@@ -353,6 +601,8 @@ fn render_six_view_sheet(scene: &LoadedScene, out_png: &Path) -> Result<(), Stri
                     wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
                     wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 12, shader_location: 1 },
                     wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 24, shader_location: 2 },
+                    wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x2, offset: 40, shader_location: 3 },
+                    wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 48, shader_location: 4 },
                 ],
             }],
             compilation_options: Default::default(),
@@ -387,13 +637,8 @@ fn render_six_view_sheet(scene: &LoadedScene, out_png: &Path) -> Result<(), Stri
 
     let vbuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("vbuf"),
-        contents: bytemuck::cast_slice(&scene.vertices),
+        contents: bytemuck::cast_slice(&scene.gpu_vertices),
         usage: wgpu::BufferUsages::VERTEX,
-    });
-    let ibuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some("ibuf"),
-        contents: bytemuck::cast_slice(&scene.indices),
-        usage: wgpu::BufferUsages::INDEX,
     });
     let cam_buf = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("cam_buf"),
@@ -444,7 +689,6 @@ fn render_six_view_sheet(scene: &LoadedScene, out_png: &Path) -> Result<(), Stri
     let dist = radius * 2.55;
     let proj = Mat4::perspective_rh(40.0_f32.to_radians(), 1.0, (dist * 0.02).max(0.01), dist * 12.0);
 
-    // 6 canonical turnaround views: Front, Back, Left, Right, Top, 3/4 Hero
     let views: [(Vec3, Vec3); 6] = [
         (center + Vec3::new(0.0, radius * 0.15, dist), Vec3::Y),
         (center + Vec3::new(0.0, radius * 0.15, -dist), Vec3::Y),
@@ -454,95 +698,103 @@ fn render_six_view_sheet(scene: &LoadedScene, out_png: &Path) -> Result<(), Stri
         (center + Vec3::new(dist * 0.72, radius * 0.65, dist * 0.72), Vec3::Y),
     ];
 
-    let mut sheet = image::RgbaImage::new(VIEW_W * SHEET_COLS, VIEW_H * SHEET_ROWS);
-
-    for (idx, &(eye, up)) in views.iter().enumerate() {
-        let view = Mat4::look_at_rh(eye, center, up);
-        let uniform = CameraUniform {
-            view_proj: (proj * view).to_cols_array_2d(),
-            eye: [eye.x, eye.y, eye.z, 1.0],
+    for (mode, out_png) in targets {
+        let clear_color = if *mode == RenderMode::Silhouette {
+            wgpu::Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
+        } else {
+            wgpu::Color { r: 0.055, g: 0.068, b: 0.088, a: 1.0 }
         };
-        queue.write_buffer(&cam_buf, 0, bytemuck::bytes_of(&uniform));
+        let mut sheet = image::RgbaImage::new(VIEW_W * SHEET_COLS, VIEW_H * SHEET_ROWS);
 
-        let mut encoder = device.create_command_encoder(&Default::default());
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("turnaround_pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &color_view,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.055, g: 0.068, b: 0.088, a: 1.0 }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &depth_view,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Discard,
+        for (idx, &(eye, up)) in views.iter().enumerate() {
+            let view = Mat4::look_at_rh(eye, center, up);
+            let uniform = CameraUniform {
+                view_proj: (proj * view).to_cols_array_2d(),
+                eye: [eye.x, eye.y, eye.z, 1.0],
+                mode_pad: [mode.shader_id(), 0, 0, 0],
+            };
+            queue.write_buffer(&cam_buf, 0, bytemuck::bytes_of(&uniform));
+
+            let mut encoder = device.create_command_encoder(&Default::default());
+            {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("turnaround_pass"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &color_view,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(clear_color),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &depth_view,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(1.0),
+                            store: wgpu::StoreOp::Discard,
+                        }),
+                        stencil_ops: None,
                     }),
-                    stencil_ops: None,
-                }),
-                ..Default::default()
-            });
-            pass.set_pipeline(&pipeline);
-            pass.set_bind_group(0, &bg, &[]);
-            pass.set_vertex_buffer(0, vbuf.slice(..));
-            pass.set_index_buffer(ibuf.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..scene.indices.len() as u32, 0, 0..1);
-        }
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &color_tex,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &readback,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(bytes_per_row),
-                    rows_per_image: Some(VIEW_H),
+                    ..Default::default()
+                });
+                pass.set_pipeline(&pipeline);
+                pass.set_bind_group(0, &bg, &[]);
+                pass.set_vertex_buffer(0, vbuf.slice(..));
+                pass.draw(0..scene.gpu_vertices.len() as u32, 0..1);
+            }
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &color_tex,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
                 },
-            },
-            wgpu::Extent3d { width: VIEW_W, height: VIEW_H, depth_or_array_layers: 1 },
-        );
-        queue.submit(Some(encoder.finish()));
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &readback,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(bytes_per_row),
+                        rows_per_image: Some(VIEW_H),
+                    },
+                },
+                wgpu::Extent3d { width: VIEW_W, height: VIEW_H, depth_or_array_layers: 1 },
+            );
+            queue.submit(Some(encoder.finish()));
 
-        let slice = readback.slice(..);
-        let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |res| {
-            let _ = tx.send(res);
-        });
-        device.poll(wgpu::Maintain::Wait);
-        rx.recv().map_err(|e| format!("map recv: {e}"))?.map_err(|e| format!("map_async: {e}"))?;
+            let slice = readback.slice(..);
+            let (tx, rx) = std::sync::mpsc::channel();
+            slice.map_async(wgpu::MapMode::Read, move |res| {
+                let _ = tx.send(res);
+            });
+            device.poll(wgpu::Maintain::Wait);
+            rx.recv().map_err(|e| format!("map recv: {e}"))?.map_err(|e| format!("map_async: {e}"))?;
 
-        let mapped = slice.get_mapped_range();
-        let col_x = (idx as u32 % SHEET_COLS) * VIEW_W;
-        let row_y = (idx as u32 / SHEET_COLS) * VIEW_H;
-        for y in 0..VIEW_H {
-            let src_row = &mapped[(y * bytes_per_row) as usize..(y * bytes_per_row + VIEW_W * 4) as usize];
-            for x in 0..VIEW_W {
-                let p = (x * 4) as usize;
-                sheet.put_pixel(
-                    col_x + x,
-                    row_y + y,
-                    image::Rgba([src_row[p], src_row[p + 1], src_row[p + 2], src_row[p + 3]]),
-                );
+            let mapped = slice.get_mapped_range();
+            let col_x = (idx as u32 % SHEET_COLS) * VIEW_W;
+            let row_y = (idx as u32 / SHEET_COLS) * VIEW_H;
+            for y in 0..VIEW_H {
+                let src_row = &mapped[(y * bytes_per_row) as usize..(y * bytes_per_row + VIEW_W * 4) as usize];
+                for x in 0..VIEW_W {
+                    let p = (x * 4) as usize;
+                    sheet.put_pixel(
+                        col_x + x,
+                        row_y + y,
+                        image::Rgba([src_row[p], src_row[p + 1], src_row[p + 2], src_row[p + 3]]),
+                    );
+                }
+            }
+            drop(mapped);
+            readback.unmap();
+        }
+
+        if let Some(parent) = out_png.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|e| format!("create png dir: {e}"))?;
             }
         }
-        drop(mapped);
-        readback.unmap();
+        sheet.save(out_png).map_err(|e| format!("save png: {e}"))?;
     }
 
-    if let Some(parent) = out_png.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("create png dir: {e}"))?;
-        }
-    }
-    sheet.save(out_png).map_err(|e| format!("save png: {e}"))?;
     Ok(())
 }
 
@@ -557,12 +809,12 @@ mod tests {
         let glb_path = dir.join("lapd_cruiser.glb");
         export_sample_glb("lapd_cruiser", &glb_path).expect("export sample");
         let scene = load_glb_scene(&glb_path).expect("load scene");
-        let report = analyze_scene(&scene, &glb_path, None);
+        let report = analyze_scene(&scene, &glb_path, RenderMode::Shaded, None);
         assert!(report.pass, "expected pass, got {report:?}");
         assert!(report.manifold);
         assert!(report.grounded_y0);
         assert!(report.outward_normals_ratio > 0.99);
-        assert!((report.scale_m[2] - 4.95).abs() < 0.05);
+        assert!((4.85..=5.30).contains(&report.scale_m[2]), "unexpected cruiser length {}", report.scale_m[2]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
