@@ -459,3 +459,12 @@ Sliders are dragged. In the rows with arrows, the left half goes back and the ri
 | `I` | Put still bodies to sleep | Put still bodies to sleep |
 | `M` | Solver in C17 (the one it starts with) or in Rust | The same |
 | `T` | Reset | Reset |
+
+## MODEL LAB (`PLAY` → `MODEL LAB`)
+| Key | What it does |
+|---|---|
+| `N` / `P` | Next or previous movement of both marines |
+| `O` | Next movement of the golem |
+| `U` | Police car: siren, driving around the yard or parked |
+| `K` | Speed: 1, 0.5, 0.25 or paused |
+| `H` | Turntable, on or off |
