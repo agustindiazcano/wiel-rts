@@ -8,6 +8,10 @@ pub mod city_meshes;
 pub mod civic;
 mod carbine;
 mod firearms;
+pub mod arsenal;
+mod blender;
+mod creatures;
+pub mod kits;
 pub mod catalog;
 pub mod chassis;
 pub mod fleet;
@@ -71,6 +75,7 @@ mod gore;
 mod aircraft;
 pub mod vehicles;
 pub mod water_lab;
+#[allow(dead_code)] // the previous alien
 mod xeno;
 mod zombie;
 
@@ -107,7 +112,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::DropshipCanopy as usize => dropship::canopy(),
         i if i == MeshId::AlienHiveSpire as usize => props::hive_spire(),
         i if i == MeshId::AlienEgg as usize => props::alien_egg(),
-        i if i == MeshId::XenomorphUnified as usize => xeno::build(0),
+        i if i == MeshId::XenomorphUnified as usize => creatures::alien(false),
         i if i == MeshId::TerrainAlien as usize => terrain::alien(),
         i if i == MeshId::WeaponPistol as usize => weapons::pistol(),
         i if i == MeshId::WeaponSmg as usize => weapons::smg(),
@@ -119,7 +124,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::HumanoidFace as usize => soldier::face(),
         i if i == MeshId::HumanoidShin as usize => soldier::shin(),
         i if i == MeshId::ZombieLod as usize => zombie::build(1),
-        i if i == MeshId::XenomorphLod as usize => xeno::build(1),
+        i if i == MeshId::XenomorphLod as usize => creatures::alien(true),
         i if i == MeshId::TreeLod as usize => props::conifer(1),
         i if i == MeshId::Barrel as usize => props::barrel(),
         i if i == MeshId::Truck as usize => props::truck(),
@@ -178,7 +183,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::MachineSpire as usize => tag_material(city::machine_spire(), MAT_GUNMETAL),
         i if i == MeshId::StormCloud as usize => tag_material(city::storm_cloud(), MAT_PLAIN),
         i if i == MeshId::Raptor as usize => tag_material(beasts::raptor(), MAT_SKIN),
-        i if i == MeshId::Rex as usize => tag_material(beasts::rex(), MAT_SKIN),
+        i if i == MeshId::Rex as usize => creatures::rex(),
         i if i == MeshId::Squid as usize => tag_material(beasts::squid(), MAT_SKIN),
         i if i == MeshId::Android as usize => tag_material(beasts::android(), MAT_GUNMETAL),
         i if i == MeshId::Juggernaut as usize => tag_material(beasts::juggernaut(), MAT_GUNMETAL),
@@ -359,10 +364,6 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::MediumSprocket as usize => sherman::drive_wheel(),
         i if i == MeshId::SmokeGrenade as usize => arms::smoke_grenade(),
         i if i == MeshId::StunGrenade as usize => arms::stun_grenade(),
-        i if i == MeshId::WeaponPistolFine as usize => firearms::pistol(),
-        i if i == MeshId::WeaponSmgFine as usize => firearms::smg(),
-        i if i == MeshId::WeaponRifleFine as usize => firearms::rifle(),
-        i if i == MeshId::WeaponM249Fine as usize => firearms::machine_gun(),
         i if i == MeshId::MagPistol as usize => firearms::mag_pistol(),
         i if i == MeshId::MagSmg as usize => firearms::mag_smg(),
         i if i == MeshId::MagRifle as usize => firearms::mag_rifle(),
@@ -525,8 +526,8 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::DeadForearm as usize => gore::dead(&[8], [0.205, 0.98, 0.0]),
         i if i == MeshId::DeadThigh as usize => gore::dead(&[4], [0.10, 0.70, 0.0]),
         i if i == MeshId::DeadShin as usize => gore::dead(&[6], [0.105, 0.28, 0.0]),
-        i if i == MeshId::XenoHead as usize => gore::xeno(&[1], [0.0, 1.50, 0.20]),
-        i if i == MeshId::XenoTorso as usize => gore::xeno(&[0], [0.0, 1.10, 0.0]),
+        i if i == MeshId::XenoHead as usize => gore::xeno(&[1, 8, 9], [0.0, 1.50, 0.20]),
+        i if i == MeshId::XenoTorso as usize => gore::xeno(&[0, 10, 11], [0.0, 1.10, 0.0]),
         i if i == MeshId::XenoArm as usize => gore::xeno(&[3], [0.30, 1.05, 0.04]),
         i if i == MeshId::XenoLeg as usize => gore::xeno(&[5], [0.16, 0.40, 0.0]),
         i if i == MeshId::XenoTail as usize => gore::xeno(&[6, 7], [0.0, 0.85, -1.10]),
@@ -561,6 +562,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::BeachTowel as usize => bigcity::towel(),
         i if i == MeshId::VolleyNet as usize => bigcity::volley_net(),
         i if i == MeshId::BeachBall as usize => bigcity::beach_ball(),
+        i if (MeshId::ArmPistol as usize..=MeshId::ArmLuger as usize).contains(&i) => arsenal::weapon(i - MeshId::ArmPistol as usize),
         i if i == MeshId::LabSigns as usize => model_lab::signs(),
         i if i == MeshId::LabFloor as usize => model_lab::floor(),
         i if (MeshId::LabRifle as usize..MeshId::LabSigns as usize).contains(&i) => model_lab::imported(i - MeshId::LabRifle as usize),
@@ -639,7 +641,7 @@ fn traits(id: usize) -> MeshTraits {
 /// Number of dynamic mesh slots reserved for `MODEL SHOWCASE` live `.glb` hot-reload.
 pub const STUDIO_SLOTS: usize = 8;
 
-/// Mesh of tile `k` of the maps made in the editor.
+/// Mesh of tile `k` of the maps made in the editor. The slots of the studio and `kits` go after them.
 pub fn custom_tile(k: usize) -> MeshIndex {
     MeshIndex(foliage::first() + foliage::count() + k)
 }
@@ -649,20 +651,23 @@ pub fn studio_slot(k: usize) -> MeshIndex {
     MeshIndex(foliage::first() + foliage::count() + custom::MOST_TILES + k)
 }
 
-/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town`, the ground tiles, the plants of `foliage`, those of the maps made in the editor, and the dynamic studio showcase slots, and prepares them for the GPU.
+/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town`, the ground tiles, the plants of `foliage`, those of the maps made in the editor, the dynamic studio showcase slots and `kits`, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
     let first = city_meshes::count();
     let tiles = first + town::count();
     let plants = tiles + ground_tiles::count();
     let made = plants + foliage::count();
-    build_parallel(MeshId::ALL_COUNT + made + custom::MOST_TILES + STUDIO_SLOTS, |id| match id.checked_sub(MeshId::ALL_COUNT) {
+    let kit = made + custom::MOST_TILES + STUDIO_SLOTS;
+    build_parallel(MeshId::ALL_COUNT + kit + kits::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+        Some(k) if k >= kit => optimize(kits::build(k - kit), kits::traits(k - kit)),
         Some(k) if k >= made => custom::placeholder(),
         Some(k) if k >= plants => optimize(foliage::build(k - plants), foliage::traits(k - plants)),
         Some(k) if k >= tiles => optimize(ground_tiles::build(k - tiles), ground_tiles::traits()),
         Some(k) if k >= first => optimize(town::build(k - first), town::traits(k - first)),
         Some(k) => optimize(city_meshes::build(k), city_meshes::traits(k)),
-        None => optimize(imported[id].clone().unwrap_or_else(|| build(id)), traits(id)),
+        // The alien of `assets` was replaced by the one of `creatures`
+        None => optimize(imported[id].clone().filter(|_| id != MeshId::XenomorphUnified as usize && id != MeshId::XenomorphLod as usize).unwrap_or_else(|| build(id)), traits(id)),
     })
 }
 
@@ -690,7 +695,7 @@ mod tests {
         // Beast rigs: the part id range selects the species animation in anim_beast.wgsl.
         for (id, lo, hi) in [
             (MeshId::Raptor, 0, 6),
-            (MeshId::Rex, 0, 6),
+            (MeshId::Rex, 116, 121),
             (MeshId::Squid, 16, 27),
             (MeshId::Android, 32, 37),
             (MeshId::Juggernaut, 32, 37),

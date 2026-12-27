@@ -1,8 +1,8 @@
 The files in this directory are derived from Microsoft Rocketbox
 (https://github.com/microsoft/Microsoft-Rocketbox): officer = Police_Male_02, marine = Military_Male_03,
 scientist_m = Medical_Male_03, scientist_f = Medical_Female_02, worker = Construction_Male_08.
-Converted by tools/characters/convert.py. marine_desert is not derived from it: tools/blender-lab/marine_desert.py
-makes it from nothing. Original license:
+Converted by tools/characters/convert.py. marine_desert and policewoman are not derived from it: the scripts of
+tools/blender-lab make them, with heads that start from the Human Base Meshes of Blender Studio (CC0). Original license:
 
 MIT License
 
