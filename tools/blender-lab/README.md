@@ -9,7 +9,7 @@ Each script builds one model from nothing, bakes its color and its occlusion, an
 | `police_car.py` | `assets/models/lab/police_car.glb`: body, wheel, and the red and the blue of the light bar | 33,659 |
 | `human.py` | `assets/models/lab/human.glb` (`bust.py`: only its head, for quick work on the face) | 53,610 |
 | `golem.py` | `assets/models/lab/golem.glb`: 15 stiff parts | 46,564 |
-| `marine_desert.py` | `assets/characters/marine_desert.chr` and `.tex`: skinned, 3 levels of detail | 29,802 |
+| `marine_desert.py` | `assets/characters/marine_desert.chr` and `.tex`: skinned, 3 levels of detail | 29,800 |
 | `policewoman.py` | `assets/characters/policewoman.chr` and `.tex` | 25,334 |
 | `taxi.py`, `ambulance.py`, `firetruck.py`, `house.py` | `assets/models/kits/*.glb` and `.txt`: things with doors, panes of glass and an inside | 36,000 / 40,000 / 61,000 / 156,000 |
 

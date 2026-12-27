@@ -26,6 +26,7 @@ BODY, HEAD, HIPS, RU, RFU, RF, LU, LFU, LF, LT, LS, RT, RS = range(13)
 UPPER_ARM, FOREARM, THIGH, SHIN, BOOT = 0.29, 0.26, 0.42, 0.41, 0.09
 HIP = THIGH + SHIN + BOOT
 LODS = (1.0, 0.35, 0.10)
+MOST = 29_800  # the engine takes 30,000 triangles
 
 
 class Skin:
@@ -398,8 +399,10 @@ def write_character(out, name, skins, shoulder, neck, size=2048):
 
     # Mesh, with its simpler levels
     packed, count, indices, ranges = bytearray(), 0, [], []
+    whole = sum(len(p.vertices) - 2 for p in ob.data.polygons)
     for ratio in LODS:
         me = ob.data
+        ratio = min(ratio, MOST / whole)
         if ratio < 1:
             d = ob.modifiers.new("lod", "DECIMATE")
             d.ratio = ratio
