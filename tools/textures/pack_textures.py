@@ -13,6 +13,10 @@ Output format WTX1 (little-endian):
     nh_blocks: (tex_size/4)^2 * 16 bytes  (tangent normal XY + cavity AO + height)
 
 `--layers 15` replaces only those layers and leaves the bytes of the others as they are.
+
+`--wtx2 1024 OUT` writes a WTX2 pack to OUT instead, of 512, 1024 or 2048 pixels, and leaves hd_pack.wtx alone.
+It has the same header with b"WTX2" and flags = 2, and each slice is BC7 (modes 5 and 6) with every mip down
+to 1 pixel, which the GPU reads as it is. The scans have to be downloaded: a pack is never made from another.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ import sys
 import numpy as np
 from PIL import Image
 
+import bc7
 import scans
 
 ROOT = pathlib.Path(__file__).resolve().parent
@@ -58,13 +63,13 @@ LAYERS = [
 ]
 
 
-def load_rgb(path: pathlib.Path) -> np.ndarray:
-    img = Image.open(path).convert("RGB").resize((TEX_SIZE, TEX_SIZE), Image.Resampling.LANCZOS)
+def load_rgb(path: pathlib.Path, size: int) -> np.ndarray:
+    img = Image.open(path).convert("RGB").resize((size, size), Image.Resampling.LANCZOS)
     return np.asarray(img, dtype=np.float32) / 255.0
 
 
-def load_gray(path: pathlib.Path) -> np.ndarray:
-    img = Image.open(path).convert("L").resize((TEX_SIZE, TEX_SIZE), Image.Resampling.LANCZOS)
+def load_gray(path: pathlib.Path, size: int) -> np.ndarray:
+    img = Image.open(path).convert("L").resize((size, size), Image.Resampling.LANCZOS)
     return np.asarray(img, dtype=np.float32) / 255.0
 
 
@@ -95,6 +100,9 @@ def make_neutral_albedo(rgb: np.ndarray, contrast: float) -> np.ndarray:
 
 def sobel_normals_and_ao(height: np.ndarray, strength: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Tileable 3x3 Sobel normal + two-radius cavity AO matching wiel-engine/src/textures.rs."""
+    # The same relief at any size: the slope per pixel goes down as they get smaller.
+    scale = height.shape[0] // TEX_SIZE
+    strength *= scale
     xm = np.roll(height, 1, axis=1)
     xp = np.roll(height, -1, axis=1)
     ym = np.roll(height, 1, axis=0)
@@ -114,7 +122,7 @@ def sobel_normals_and_ao(height: np.ndarray, strength: float) -> tuple[np.ndarra
     ny_u = np.clip(ny * inv_len * 0.5 + 0.5, 0.0, 1.0)
 
     avg = np.zeros_like(height)
-    for r in (4, 10):
+    for r in (4 * scale, 10 * scale):
         avg += (
             np.roll(height, -r, axis=1) + np.roll(height, r, axis=1)
             + np.roll(height, -r, axis=0) + np.roll(height, r, axis=0)
@@ -214,7 +222,7 @@ def encode_bc3(rgba: np.ndarray) -> bytes:
     return out.tobytes()
 
 
-def build_layer(
+def layer_images(
     layer_id: int,
     name: str,
     ph_id: str,
@@ -222,17 +230,19 @@ def build_layer(
     rough_range: tuple[float, float],
     normal_strength: float,
     invert_height: bool,
-) -> tuple[bytes, bytes, str]:
+    size: int = TEX_SIZE,
+) -> tuple[np.ndarray, np.ndarray, str]:
+    """RGBA8 albedo + roughness and normal + AO + height of a layer, and its source."""
     banana_path = RAW_BANANA / f"{name}.png"
     ph_dir = RAW_PH / f"{layer_id:02d}_{name}"
 
     if layer_id in scans.SCANS and not banana_path.exists():
-        ar, nh = scans.build(layer_id, ph_dir)
+        ar, nh = scans.build(layer_id, ph_dir, size)
         source_note = f"Poly Haven CC0 (`{ph_id}`, patch and recipe in `tools/textures/scans.py`)"
-        return scans.refine_bc3(ar, encode_bc3(ar)), scans.refine_bc3(nh, encode_bc3(nh)), source_note
+        return ar, nh, source_note
 
     if banana_path.exists():
-        rgb = load_rgb(banana_path)
+        rgb = load_rgb(banana_path, size)
         source_note = f"Nano Banana Pro (`raw/banana/{name}.png`)"
         height = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
         if invert_height:
@@ -244,12 +254,12 @@ def build_layer(
         diff_p = find_map(ph_dir, "diffuse")
         if not diff_p:
             raise FileNotFoundError(f"Missing diffuse map for layer {layer_id} ({name}) in {ph_dir}")
-        rgb = load_rgb(diff_p)
+        rgb = load_rgb(diff_p, size)
         source_note = f"Poly Haven CC0 (`{ph_id}`)"
 
         disp_p = find_map(ph_dir, "disp")
         if disp_p:
-            height = load_gray(disp_p)
+            height = load_gray(disp_p, size)
         else:
             height = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
         if invert_height:
@@ -258,19 +268,19 @@ def build_layer(
         nor_p = find_map(ph_dir, "nor_gl")
         _, _, ao_calc = sobel_normals_and_ao(height, normal_strength)
         if nor_p:
-            nor_rgb = load_rgb(nor_p)
+            nor_rgb = load_rgb(nor_p, size)
             nx = nor_rgb[..., 0]
             ny = nor_rgb[..., 1]
         else:
             nx, ny, _ = sobel_normals_and_ao(height, normal_strength)
 
         ao_p = find_map(ph_dir, "ao")
-        ao = np.clip(load_gray(ao_p), 0.25, 1.0) if ao_p else ao_calc
+        ao = np.clip(load_gray(ao_p, size), 0.25, 1.0) if ao_p else ao_calc
 
         rough_p = find_map(ph_dir, "rough")
         r_lo, r_hi = rough_range
         if rough_p:
-            raw_r = load_gray(rough_p)
+            raw_r = load_gray(rough_p, size)
             rough = np.clip(r_lo + raw_r * (r_hi - r_lo), 0.05, 0.98)
         else:
             rough = np.clip(r_lo + (1.0 - height) * (r_hi - r_lo), 0.05, 0.98)
@@ -280,17 +290,27 @@ def build_layer(
     ao_bake = 0.55 + 0.45 * ao
     albedo = np.clip(albedo * ao_bake[..., None], 0.05, 0.95)
 
-    ar = np.empty((TEX_SIZE, TEX_SIZE, 4), dtype=np.uint8)
+    ar = np.empty((size, size, 4), dtype=np.uint8)
     ar[..., :3] = np.rint(albedo * 255.0).astype(np.uint8)
     ar[..., 3] = np.rint(rough * 255.0).astype(np.uint8)
 
-    nh = np.empty((TEX_SIZE, TEX_SIZE, 4), dtype=np.uint8)
+    nh = np.empty((size, size, 4), dtype=np.uint8)
     nh[..., 0] = np.rint(nx * 255.0).astype(np.uint8)
     nh[..., 1] = np.rint(ny * 255.0).astype(np.uint8)
     nh[..., 2] = np.rint(ao * 255.0).astype(np.uint8)
     nh[..., 3] = np.rint(height * 255.0).astype(np.uint8)
 
-    return encode_bc3(ar), encode_bc3(nh), source_note
+    return ar, nh, source_note
+
+
+def pack_wtx2(size: int, out: pathlib.Path) -> None:
+    blob = struct.pack("<4sHHII", b"WTX2", size, len(LAYERS), 2, 0)
+    for layer in LAYERS:
+        ar, nh, note = layer_images(*layer, size)
+        blob += struct.pack("<BBBB", layer[0], 0, 0, 0) + bc7.encode_mips(ar) + bc7.encode_mips(nh)
+        print(f"Packed [{layer[0]:02d}] {layer[1]:10s} ({note})")
+    out.write_bytes(blob)
+    print(f"\nWrote {out} ({len(blob) / (1024 * 1024):.2f} MB, {len(LAYERS)} layers of {size})")
 
 
 def read_pack() -> tuple[dict[int, bytes], dict[int, str]]:
@@ -307,14 +327,24 @@ def read_pack() -> tuple[dict[int, bytes], dict[int, str]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Pack the HD material layers.")
     parser.add_argument("--layers", type=int, nargs="+", choices=[layer[0] for layer in LAYERS], help="replace only these")
-    wanted = parser.parse_args().layers
+    parser.add_argument("--wtx2", nargs=2, metavar=("SIZE", "OUT"), help="write a BC7 pack of 512, 1024 or 2048 pixels")
+    args = parser.parse_args()
+    if args.wtx2:
+        if args.layers or args.wtx2[0] not in ("512", "1024", "2048"):
+            parser.error("--wtx2 packs every layer, with 512, 1024 or 2048 pixels")
+        pack_wtx2(int(args.wtx2[0]), pathlib.Path(args.wtx2[1]))
+        return 0
+    wanted = args.layers
 
     OUT_WTX.parent.mkdir(parents=True, exist_ok=True)
     layers, rows = read_pack() if wanted else ({}, {})
     for layer_id, name, ph_id, contrast, rough_range, normal_strength, invert_height in LAYERS:
         if wanted and layer_id not in wanted:
             continue
-        ar_bc3, nh_bc3, note = build_layer(layer_id, name, ph_id, contrast, rough_range, normal_strength, invert_height)
+        ar, nh, note = layer_images(layer_id, name, ph_id, contrast, rough_range, normal_strength, invert_height)
+        ar_bc3, nh_bc3 = encode_bc3(ar), encode_bc3(nh)
+        if layer_id in scans.SCANS and "scans.py" in note:
+            ar_bc3, nh_bc3 = scans.refine_bc3(ar, ar_bc3), scans.refine_bc3(nh, nh_bc3)
         layers[layer_id] = struct.pack("<BBBB", layer_id, 0, 0, 0) + ar_bc3 + nh_bc3
         rows[layer_id] = f"| {layer_id} | `MAT_{name.upper()}` | {note} |"
         print(f"Packed [{layer_id:02d}] {name:10s} ({note})")
