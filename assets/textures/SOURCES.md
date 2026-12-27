@@ -20,6 +20,6 @@ All Poly Haven textures are licensed **CC0 1.0 Universal (Public Domain)**.
 | 12 | `MAT_ROCK` | Poly Haven CC0 (`cliff_side`) |
 | 13 | `MAT_CAMO` | Poly Haven CC0 (`waffle_pique_cotton`) |
 | 14 | `MAT_CHITIN` | Poly Haven CC0 (`brown_leather`) |
-| 15 | `MAT_TWILL` | Poly Haven CC0 (`denim_fabric`) |
+| 15 | `MAT_TWILL` | Poly Haven CC0 (`denim_fabric`, patch and recipe in `tools/textures/scans.py`) |
 | 16 | `MAT_MOLDED` | Poly Haven CC0 (`rubberized_track`) |
 | 17 | `MAT_ANODIZED` | Poly Haven CC0 (`blue_metal_plate`) |
