@@ -92,7 +92,9 @@
   - [ ] **C17 XPBD Ragdolls**: 12–24 active ragdolls × 11 particles / 10 bones + bake-and-sleep (the dead freeze in their last pose until a bullet, a melee hit, a blast or a push wakes them) + hit-zone death impulses (`CharacterId` + `part_id` corpse shader for creatures).
   - [ ] **Vehicle Physics** (section 9 of the plan; `vehicles/wheels.rs`, `Game::run_over`): crashes by mass and speed (the heavy one pushes, throws or crushes the light one), dents and wrecks, street objects that break or fall, people run over who fly as ragdolls without always dying and get up, bicycle and train.
   - [ ] **The squad lifts, carries, drags, stacks and throws on orders**, and the player drags heavy things and not only bodies (section 10).
-  - [ ] **Aircraft** that are shot down, slide along the ground and hit what is ahead; ropes for soldiers and loads (section 11).
+  - [ ] **`TOWN` with physics on** (`map townphysics`): buildings that are destroyed and collapse, fires that spread from house to house, crashes, ragdolls and craters, with a switch `off`, `light` or `full` for each map (section 16).
+  - [ ] **Aircraft** that crash against each other and against buildings, run over or crush who is under them, are shot down and slide along the ground; ropes for soldiers and loads (section 11).
+  - [ ] **Giants in the lab, asleep until their button**: squid whose tentacles grab and throw, and golems that fight, throw, fall and crush (section 17).
   - [ ] **Craters** of explosions and crashes; doors by material (a metal one is only knocked down whole) and fences that break or bend (section 12).
   - [ ] **Types of ground**: ice, mud, sand, earth, grass, snow and water to the waist, for people, vehicles and objects (section 13).
   - [ ] **Swimming, floating and drowning** for living units and bodies (section 14).

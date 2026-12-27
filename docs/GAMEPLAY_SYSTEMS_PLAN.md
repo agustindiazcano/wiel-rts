@@ -152,6 +152,7 @@ Upgrades existing `src/game/hazards.rs` ground pools (`Fuel`, `Fire`, `Water`) i
 5. **Phase 3D (Systemic Fire Propagation & Consuming Wood/Fuel/Trees)**: `fire.rs` thermal propagation with wind + BVH4 firebreaks + charring/collapse in Zone E → main maps.
 6. **Phase 3E (Modular Weapon & Attachment Customization)**: Per-weapon rail sockets & detachable attachment meshes (optics, suppressor/muzzle, laser, weapon flashlight, stock, foregrip/bipod, magazines) integrated with `shop.rs` (Gold + XP level gate), `items.rs`/`bag.rs`, `senses.rs`, and `models/firearms.rs`.
    - **Sections 10 to 15**: the panel with `START`, `CLEAN` and `RESET` and the bigger lab go first, since every other piece is tried there. Then each system brings its station: orders to carry with Phase 3B, doors, fences and craters with Phase 3C, types of ground with the vehicles, swimming after the ragdolls, and ropes and falling aircraft at the end.
+   - **Section 16** (`TOWN` with physics) starts in `light` as soon as the ragdolls work, and grows with each system. **Section 17** (giants) goes after ragdolls and throws.
 7. **Phase 3F (Spatial Crowd AI & Batched LOS)**: Fused 2D CSR SIMD separation + bit-packed BFS/HPA\* + BVH4 batched LOS (>2,000–5,000 hostiles).
 
 ---
@@ -202,6 +203,11 @@ Upgrades existing `src/game/hazards.rs` ground pools (`Fuel`, `Fire`, `Water`) i
 
 ## 11. Aircraft: Shot Down, Crash Landings and Loads on Ropes
 
+**Today** (`vehicles.rs`): an aircraft that touches a building slides along it without damage, two of them push each other apart softly (`keep_apart`), and none of them hurts who is under it.
+
+- **In the air they crash**: helicopters, the dropship, the V-22, fighters (F-35 included) and drones against each other, by mass and speed: a drone breaks against a helicopter, two helicopters lose their rotors and fall, a fighter destroys both. The dropship, much heavier, pushes the rest away. Pilots of the game avoid each other; the crash is for when they cannot.
+- **Against buildings, trees, towers and cables**: a slow touch only scrapes; a strong one breaks rotors or a wing, brings the aircraft down and opens the wall by panels (section 3). Rotors that touch anything break.
+- **Flying low runs people over**: the hull, the skids and the rotors hit whoever is in the way, who flies or dies as in section 9.D. **Landing on top of somebody crushes them.** The wash of the rotors and of the engines pushes light things and whoever is very near.
 - **Shot down by missiles**: a hit damages an engine, the tail rotor or a wing. The aircraft loses control in its own way: a helicopter spins, a plane glides or dives, with smoke and fire. A light hit still lets it land.
 - **It does not vanish on the ground**: it hits with its mass and speed, **slides along the ground** on its belly, throws earth and sparks, turns, loses wings, tail and rotors, and hits what is ahead: trees, fences, vehicles, houses (section 3) and people (section 9). It stops by friction, leaves a furrow, and may burn and explode afterwards. The wreck stays as an obstacle and as cover.
 - **Who is on board** takes damage by the crash: some die, some come out wounded and need rescue.
@@ -254,6 +260,7 @@ It replaces the size of section 1: the yard of 140 × 140 m is too small for veh
 | **Helicopter with soldiers** | Soldiers on ropes: goes down, flies with them hanging, and sets them down |
 | **Helicopter with a load** | Hooks a container, a crate or a car on a rope, takes it around and lets it go; the player can fly it |
 | **Shoot them down** | Helicopters and planes pass by; missiles from a launcher of the player or from a battery at the push of a button |
+| **Crashes in the air** | Two aircraft chosen by type against each other or against a tower, and a low pass over a group of living units |
 | **Crash landing** | A plane comes down on its belly, slides and goes through trees, fences, cars and a house |
 | **Glass tank** | A big box of glass that floods and drains, with crates, drums, furniture, bodies and living units that swim and float; the glass can be broken and the water comes out |
 | **Crushing** | Drops a crate, a container, a car or a safe on a living unit, a dummy or a vehicle, from the chosen height |
@@ -262,7 +269,34 @@ It replaces the size of section 1: the yard of 140 × 140 m is too small for veh
 | **Craters** | Explosions of growing power over each type of ground |
 | **Strength** | Things from a can to a container with their weight written on them, targets for throwing, ledges to reach by stacking crates, and a squad to give the orders of section 10 to |
 | **Fire** | Section 7 |
+| **Giants** | The squid with tentacles and the golems of section 17 |
 
 - **Safe**: the living units of the lab are of nobody's side, give no gold nor experience, and come back with `RESET`.
 - **Measure**: each station shows its bodies and the milliseconds of its physics, with Rust and with C17. Each one gets a script in `sandbox/` and a limit of cost on the UHD 620.
 - **Tests**: `START`, `CLEAN` and `RESET` of every station a hundred times leave no body, no memory and no collider behind.
+
+---
+
+## 16. Maps with Physics: TOWN First
+
+**Today** only the two labs use the solver. The rest have boxes that stop things, and hand-made falls (`world/loose.rs`, `zombie/bodies.rs`).
+
+- **`TOWN (PHYSICS)`**, `map townphysics`: the same town, built by the same code (`world/town.rs`), with everything on: ragdolls, crashes and running over, loose objects, doors, fences and houses that break, craters, fire and aircraft that crash. The usual `TOWN` stays as it is, to compare both and for slow PCs.
+- **Its 36 buildings can be destroyed** (section 3): walls, windows, doors, floors, stairs and roofs by panels, with bullets, explosives, vehicles, the bulldozer and aircraft that fall. Without what holds it, a building comes down on whoever is inside or next to it, and leaves rubble to climb and take cover in. Paths, sight and cover change with it, for the squad and for the enemies.
+- **Fires** (section 7): they start with fuel, incendiaries, explosions or a burning vehicle, enter through the windows, go from room to room and from house to house with the wind, burn furniture, wood and trees, and weaken the building until it falls. Brick and concrete stop them; rain, water and extinguishers put them out. Smoke hides and chokes; people and enemies run away from the fire, and the squad can be sent to put it out or to take somebody out.
+- **A switch, not a copy**: each map declares `physics: off | light | full`, with a row in the settings (`light`: only ragdolls and loose objects). Maps made in the editor choose it too.
+- **How a town fits in the budget**: only what is near the player or the camera, or was just hit, is awake; the rest sleeps and costs nothing. Limits on bodies, debris and fires, with the oldest ones frozen first. Without `c-kernels` it falls to `light`.
+- Then, by order: `HOSPITAL SIEGE`, `RED MESA`, `OMAHA BEACH`, `FORTRESS ISLAND` and `BIG CITY` (at street level).
+- **Before calling it done**: frame time of `TOWN` with physics off, light and full on the UHD 620, at rest and with a house falling.
+
+## 17. Giants That Grab, Throw and Fall
+
+Two stations more for the `PHYSICS LAB` (section 15), **asleep until their `START`**. They also serve as bosses in other maps afterwards.
+
+- **Giant squid**: a new body of 10 to 15 m (the `Squid` of today is about 2 m tall and stays). Its tentacles are chains in the solver that reach for a target: they **grab** units, objects and cars, lift them, shake them, squeeze them and **throw them**; they sweep the ground and whoever is hit flies as a ragdoll (section 9.D). Shooting a tentacle makes it let go, and enough damage cuts it off. On land and in a pool.
+- **Golem**: a new body of stone of 6 to 8 m. It fights a group of enemies: punches, stomps, sweeps, and **grabs one to throw them against the others**. It also lifts cars and rocks.
+- **Golem against golem**: blows have mass. A strong one makes the other step back, lose balance and **fall, crushing whoever is under it** and breaking walls and vehicles; it stays down a while and gets up. Pieces of stone come off, which are objects too.
+- **How they move**: animation gives the pose and the solver pulls towards it with a limited force, so a blow takes them out of it. Balance is a number that blows lower: at zero, it is a ragdoll of many tons.
+- **Whoever is grabbed**, if alive, may shoot, struggle and be let go; the player too. Survivors of a throw get up or stay wounded, as in section 9.
+- Buttons: `SQUID AGAINST SOLDIERS`, `SQUID AGAINST INFECTED`, `GOLEM AGAINST A GROUP`, `GOLEM AGAINST GOLEM`, `PUSH THE GOLEM`, besides `CLEAN` and `RESET`.
+- Limits: two giants awake at once, up to 8 tentacles of 10 links each.
