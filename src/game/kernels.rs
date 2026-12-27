@@ -1,4 +1,4 @@
-//! Door to the C17 kernels of `csrc/`, which are only built with `--features c-kernels`. The structs
+//! Door to the C17 kernels of `csrc/`, which are only built with the feature `c-kernels`, on by default. The structs
 //! mirror `csrc/wiel_kernels.h`: change both, and `WK_ABI` with them.
 
 use std::ptr::NonNull;

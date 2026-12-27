@@ -1,4 +1,4 @@
-# Rust and C17 solvers in both labs. Build with --features c-kernels, run with --maps and an empty folder.
+# Rust and C17 solvers in both labs. Needs the feature c-kernels, on by default. Run with --maps and an empty folder.
 fixeddt 0.016
 map lab
 cam pose 16 14 -20 0 2 14

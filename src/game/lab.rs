@@ -75,8 +75,10 @@ pub struct Lab {
 
 impl Default for Lab {
     fn default() -> Self {
+        let mut solver = Solver::new(Scene { height, half: 1.0, boxes: Vec::new() }, CAPACITY);
+        solver.set_backend(Backend::default());
         Self {
-            solver: Solver::new(Scene { height, half: 1.0, boxes: Vec::new() }, CAPACITY),
+            solver,
             active: false,
             behind: 0.0,
             added: 0,
@@ -631,6 +633,11 @@ mod tests {
             lab.update(STEP * 1.0001, Some((Vec3::new(corner.x, 0.0, corner.z - 2.0 + k as f32 * 0.04), 0.42)));
         }
         assert!(lab.solver.pose(0, 1.0).0.distance(corner) > 0.3);
+    }
+
+    #[test]
+    fn it_starts_in_c17_if_the_build_has_it() {
+        assert_eq!(Lab::default().backend(), *backends().last().unwrap());
     }
 
     /// Changing in the middle of everything moves nobody.

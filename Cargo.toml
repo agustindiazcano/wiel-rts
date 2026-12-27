@@ -8,10 +8,11 @@ license-file = "LICENSE"
 publish = false
 
 [features]
+default = ["cpu-assist", "c-kernels"]
 # Include the menu option. The runtime setting starts at OFF.
-default = ["cpu-assist"]
 cpu-assist = []
-# C17 kernels of csrc/ for the labs. Needs a C compiler; without it everything is Rust.
+# C17 kernels of csrc/: the physics of the labs starts on them. The compiler is the one that the
+# engine already needs. Only Rust: `cargo build --no-default-features --features cpu-assist`.
 c-kernels = ["dep:cc"]
 
 [dependencies]

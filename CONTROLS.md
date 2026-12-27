@@ -457,5 +457,5 @@ Sliders are dragged. In the rows with arrows, the left half goes back and the ri
 | `N` | Gravity | Waves |
 | `Y` | Ice | Current |
 | `I` | Put still bodies to sleep | Put still bodies to sleep |
-| `M` | Solver in Rust or in C17 (only in builds with `--features c-kernels`) | The same |
+| `M` | Solver in C17 (the one it starts with) or in Rust | The same |
 | `T` | Reset | Reset |

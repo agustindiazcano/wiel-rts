@@ -1,4 +1,4 @@
-//! Builds the C17 kernels of `csrc/`, only with `--features c-kernels`. The hot file is built once
+//! Builds the C17 kernels of `csrc/`, only with the feature `c-kernels` (on by default). The hot file is built once
 //! per instruction set and the best one is chosen when the game starts.
 
 fn main() {

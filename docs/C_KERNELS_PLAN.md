@@ -2,7 +2,7 @@
 
 > **Status**: Phases 0–2 done in the labs (2026-12-27); Phases 3–4 planned  
 > **Scope**: Master priority plan for **C17 / C++ / ISPC + Wide SIMD** batch kernels across `wiel-rts` and `wiel-engine`, with **C17 Physics & Water in `PHYSICS LAB` / `WATER LAB`** as the hands-on proving ground: if it flies in the labs, promote it into main gameplay maps.  
-> **Repository boundary**: Engine-level graphics kernels (Priorities 1, 2, 5) belong in `wiel-engine` per `AGENTS.md`. Game-side physics, BVH4 raycasts, and crowd kernels (Priorities 3, 4, 6) prototype behind an opt-in Cargo feature (`c-kernels`) inside `wiel-rts` so the pure-Rust path stays intact for live A/B comparison and fallback; generic modules can graduate to `wiel-engine` once proven.
+> **Repository boundary**: Engine-level graphics kernels (Priorities 1, 2, 5) belong in `wiel-engine` per `AGENTS.md`. Game-side physics, BVH4 raycasts, and crowd kernels (Priorities 3, 4, 6) live behind the Cargo feature `c-kernels` of `wiel-rts`, on by default since 2026-12-27, so the pure-Rust path stays intact for live A/B comparison and fallback; generic modules can graduate to `wiel-engine` once proven.
 
 ---
 
@@ -42,6 +42,8 @@ i5-8365U + UHD 620, Windows 11, MSVC, release binary of the game. Median ms per 
 - Baselines for Phase 3 (`crowd_cost`): update of 500 / 2,000 / 5,000 hostiles, 0.638 / 2.826 / 7.128 ms; one 288×288 flow field, 0.869 ms.
 
 **Go/no-go: go for the physics**, with real scenes well under 2,400 bodies pressing on each other. The frame rate of `WATER LAB` is work for the shaders of `wiel-engine`.
+
+**On by default since 2026-12-27.** Both labs start in C17 and `M` goes back to Rust. It asks nobody for new tools: `meshopt`, in the engine, already needed the same compiler. `cargo build --no-default-features --features cpu-assist` leaves the game without C kernels, and what is built on them (the ragdolls of milestone 2) will not exist there.
 
 How it differs from the plan:
 - **TGS Soft, not a port of XPBD** (four small steps, soft contacts, impulses that last between steps). A crate is one rigid body with eight spheres at its corners, instead of 28 distance bones.
@@ -103,7 +105,7 @@ Currently [`src/game/zombie.rs`](../src/game/zombie.rs) uses a clean SoA layout 
 ### Directory Layout
 ```text
 wiel-rts/
-├── build.rs                 # Compiles csrc/*.c via `cc` crate ONLY when `--features c-kernels` is enabled
+├── build.rs                 # Compiles csrc/*.c via `cc` crate when the feature `c-kernels` is on (default)
 ├── csrc/
 │   ├── wiel_kernels.h       # Single flat C17 public ABI header (mirrors Rust #[repr(C)] structs)
 │   ├── simd.h               # Portable SIMD helpers (AVX2 / SSE2 / NEON / scalar fallback)
@@ -126,7 +128,7 @@ wiel-rts/
 ```
 
 ### Compiler Flags & Portability
-- Add optional build dependency `cc = "1"` in `Cargo.toml`, gated by `[features] c-kernels = []` (disabled by default until verified on CI across Windows MSVC and Linux GCC/Clang).
+- Add optional build dependency `cc = "1"` in `Cargo.toml`, gated by the feature `c-kernels`. It was off until CI verified it with MSVC on Windows and GCC on Linux; now it is on by default.
 - Compile C17 with:
   - **MSVC (`cl.exe`)**: `/std:c17 /O2 /fp:fast` (with runtime CPUID dispatch or separate `/arch:AVX2` translation unit so older CPUs without AVX2 fall back safely to SSE2).
   - **GCC / Clang**: `-std=c17 -O3 -fno-math-errno -fno-trapping-math` (+ target-specific AVX2/NEON dispatch via `__attribute__((target("avx2,fma")))` or split compilation units).

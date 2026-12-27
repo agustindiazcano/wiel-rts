@@ -10,7 +10,7 @@
 //! turn (friction acts on the point of contact, so they roll), and a body has to stay slow for
 //! `SLEEP_TIME` before it stops.
 //!
-//! With `--features c-kernels` a second backend steps the same bodies in C17 (`csrc/phys`): eight
+//! With the feature `c-kernels`, on by default, a second backend steps the same bodies in C17 (`csrc/phys`): eight
 //! contacts at a time, boxes as rigid bodies and impulses that last from one step to the next.
 
 use glam::{IVec3, Mat3, Quat, Vec2, Vec3};
@@ -22,11 +22,12 @@ use native::Native;
 #[cfg(feature = "c-kernels")]
 mod native;
 
-/// Who steps the bodies.
+/// Who steps the bodies. The labs start on the default one.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum Backend {
-    #[default]
+    #[cfg_attr(not(feature = "c-kernels"), default)]
     Rust,
+    #[cfg_attr(feature = "c-kernels", default)]
     C17,
 }
 
@@ -1387,7 +1388,7 @@ mod tests {
     }
 
     /// Both backends in turns, a step each, so that the clock of the processor is the same for the
-    /// two: `cargo test --release --features c-kernels side_by_side -- --ignored --nocapture`.
+    /// two: `cargo test --release side_by_side -- --ignored --nocapture`.
     #[cfg(feature = "c-kernels")]
     #[test]
     #[ignore]

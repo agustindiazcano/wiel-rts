@@ -74,7 +74,7 @@
 - [ ] Velocity of each object, for TAA and motion blur.
 
 ## C17 / C++ / ISPC Native Kernels Plan (2026-12-26)
-- [ ] **Master Priority Plan** ([docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md)): opt-in `c-kernels` feature using coarse-grained `#[repr(C)]` SoA batch FFI with live Rust vs C17 A/B toggles; keep tactical AI (`squad.rs`, `wits.rs`, `stalker.rs`, `entry.rs`), maps, editor, and UI **100% in Rust**.
+- [ ] **Master Priority Plan** ([docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md)): feature `c-kernels` (on by default) using coarse-grained `#[repr(C)]` SoA batch FFI with live Rust vs C17 A/B toggles; keep tactical AI (`squad.rs`, `wits.rs`, `stalker.rs`, `entry.rs`), maps, editor, and UI **100% in Rust**.
 - [ ] **Engine Graphics Priorities (`wiel-engine`)**:
   - [ ] **P1 — Texture Compression & Native GPU Upload (`src/textures.rs`)**: integrate C++/ISPC (`ispc_texcomp` / `bc7enc_rdo` / `basis_universal`) for Phase 3 1K–2K BC7/BC5 bakes and upload BC3/BC7 natively to GPU (stop CPU decode-to-RGBA8 wasting 4× bandwidth on Intel UHD 620).
   - [ ] **P2 — Masked Software Occlusion Culling (`src/occlusion.rs`)**: replace 96×54 scalar `CPU Assist` with C++ AVX2 (`Intel MaskedOcclusionCulling`) or ISPC 8×4 tile rasterizer for iGPUs (alongside Two-Pass Hi-Z in WGSL for modern GPUs).
@@ -82,7 +82,7 @@
 - [ ] **Game Kernels (`wiel-rts`)**:
   - [x] **Phase 0**: Record `--release` baselines (`lab_cost`, new `water_lab_cost`, new `crowd_cost`) and wire `build.rs` (`cc`) + `csrc/wiel_kernels.h`.
   - [x] **P4 / Phases 1–2 — C17 Physics & Water in `PHYSICS LAB` & `WATER LAB`**: 2.8× to 6.3× faster than Rust, pyramids that move 0.16 cm, same tests on both backends ([results](docs/C_KERNELS_PLAN.md)). `M` or `lab backend rust|c17` switches.
-  - [ ] 🟡 **Left of P4**: 2,400 balls in one heap take 4.3 ms (goal: 3); real inertia of flat boxes and box against box; `trace` over the BVH4; decide whether `c-kernels` becomes the default before the game depends on it.
+  - [ ] 🟡 **Left of P4**: 2,400 balls in one heap take 4.3 ms (goal: 3); real inertia of flat boxes and box against box; `trace` over the BVH4.
   - [ ] **P3 & P6 / Phase 3 — Batched BVH4 LOS/Ballistics & Spatial Crowd AI**: C17/ISPC static BVH4 batched LOS/ballistics (`senses.rs`, `ballistics.rs`, `cover.rs`), fused 2D CSR SIMD crowd separation + pack-count + heavy-shield sweep (`zombie.rs`, Phase 3.3 >2,000 hostiles, benchmarked vs Rust `pulp`/`wide`), bit-packed BFS/HPA\* flow-field kernel (`nav.rs`), and AI LOD (>45 m).
 
 ## Expanded Sandbox Physics, Perks, Weapon Customization & Fire Plan (2026-12-27)

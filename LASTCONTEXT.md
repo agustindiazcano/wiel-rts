@@ -3,7 +3,7 @@
 > **Last updated**: 2026-12-27
 
 ## C17 physics and water in the labs (2026-12-27, branch `feat/c17-physics-lab`, PR #71)
-- Milestone 1 of the kernels plan: `csrc/` has a C17 solver (TGS Soft, contacts by colors eight at a time, BVH4, water) behind the feature `c-kernels`, off by default. `src/game/kernels.rs` is its only door and `lab/solver/native.rs` joins it with `Solver`, which keeps the arrays.
+- Milestone 1 of the kernels plan: `csrc/` has a C17 solver (TGS Soft, contacts by colors eight at a time, BVH4, water) behind the feature `c-kernels`, on by default since the same day (branch `feat/c-kernels-default`): the labs start in C17. `src/game/kernels.rs` is its only door and `lab/solver/native.rs` joins it with `Solver`, which keeps the arrays.
 - `M` or `lab backend rust|c17` switches both labs live. 2.8× to 6.3× faster than Rust; numbers, limits and go/no-go in [docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md).
 - `WATER LAB` stays at 22–27 FPS on the UHD 620 with either solver: it is limited by drawing, not by physics.
 - CI has a `kernels` job (GCC on Linux, MSVC on Windows). Not played by hand yet.
