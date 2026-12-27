@@ -87,9 +87,15 @@
 
 ## Expanded Sandbox Physics, Perks, Weapon Customization & Fire Plan (2026-12-27)
 - [ ] **Master Gameplay & Physics Expansion Plan** ([docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md)):
-  - [ ] **Enlarged 5-zone `PHYSICS LAB` (140×140 m)**: gravity/pyramids, destructible 2-storey house/bunker, ragdoll range, Half-Life prop-stacking/climbing course, and fire/trees yard.
+  - [ ] **`PHYSICS LAB` by stations, about 400×400 m** (section 15): panels with `START`, `CLEAN` and `RESET` in each one, nothing starts by itself. Crashes, running over, explosions among living units, helicopters with soldiers or a container on ropes, shooting down with missiles, crash landing, glass tank that floods, crushing, types of ground, houses, doors and fences, craters, strength and fire.
+  - [ ] **Five zones of the lab** (section 1, now stations of the bigger lab): gravity/pyramids, destructible 2-storey house/bunker, ragdoll range, Half-Life prop-stacking/climbing course, and fire/trees yard.
   - [ ] **C17 XPBD Ragdolls**: 12–24 active ragdolls × 11 particles / 10 bones + bake-and-sleep (the dead freeze in their last pose until a bullet, a melee hit, a blast or a push wakes them) + hit-zone death impulses (`CharacterId` + `part_id` corpse shader for creatures).
   - [ ] **Vehicle Physics** (section 9 of the plan; `vehicles/wheels.rs`, `Game::run_over`): crashes by mass and speed (the heavy one pushes, throws or crushes the light one), dents and wrecks, street objects that break or fall, people run over who fly as ragdolls without always dying and get up, bicycle and train.
+  - [ ] **The squad lifts, carries, drags, stacks and throws on orders**, and the player drags heavy things and not only bodies (section 10).
+  - [ ] **Aircraft** that are shot down, slide along the ground and hit what is ahead; ropes for soldiers and loads (section 11).
+  - [ ] **Craters** of explosions and crashes; doors by material (a metal one is only knocked down whole) and fences that break or bend (section 12).
+  - [ ] **Types of ground**: ice, mud, sand, earth, grass, snow and water to the waist, for people, vehicles and objects (section 13).
+  - [ ] **Swimming, floating and drowning** for living units and bodies (section 14).
   - [ ] **Modular Building Destruction & Collapse**: subdivided `Piece` panels, C17 BFS support graph, 64–128 physical debris pool, single-mesh `GeometryArena` update, BVH4 `active_mask` sync with `ballistics.rs`/`senses.rs`/`cover.rs`/`nav.rs`.
   - [ ] **Half-Life Object Grabbing, Charged Throws & Stack-Climbing** (`haul.rs`): grab any prop (cans, stones, crates, furniture, bodies), hold-to-charge throw scaled by player strength, material kinetic damage, and standing/jumping/climbing on prop stacks (anti-prop-fly guard).
   - [ ] **Per-Unit Kill Counter, XP Levels & Shop-Gated Perks** (`perks.rs`, `shop.rs`, `allies.rs`): individual `kills`/`xp`/`level` per unit (player + every squadmate), perks & high-tier items bought with Gold and gated by XP level.
