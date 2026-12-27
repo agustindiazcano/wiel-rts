@@ -30,13 +30,16 @@ jobs:
       - run: cargo check --locked --all-targets
       - run: cargo test --locked
 
-  # The C17 kernels are off by default: here they are built with GCC and MSVC, and the labs run on
-  # both backends.
+  # `game` tests the C17 kernels with GCC. Here, with MSVC, and the game without them.
   kernels:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: windows-latest
+            features: ''
+          - os: ubuntu-latest
+            features: --no-default-features --features cpu-assist
     runs-on: ${{ matrix.os }}
     env:
       RUSTFLAGS: -C target-cpu=x86-64-v3
@@ -49,7 +52,7 @@ jobs:
             ~/.cargo/git
             target
           key: cargo-kernels-${{ runner.os }}-v3-${{ hashFiles('Cargo.lock') }}
-      - run: 'cargo test --locked --features c-kernels game::lab::'
+      - run: 'cargo test --locked ${{ matrix.features }} game::lab::'
 
   models:
     runs-on: ubuntu-latest

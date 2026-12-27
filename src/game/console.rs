@@ -1219,7 +1219,7 @@ impl DebugConsole {
                             _ => game.lab.backend(),
                         };
                         if !game.lab.set_backend(wanted) {
-                            println!("[console] this build has no C17: cargo build --features c-kernels");
+                            println!("[console] this build has no C17: it was made without the feature c-kernels");
                         }
                         println!("[console] lab backend={:?}", game.lab.backend());
                     }
