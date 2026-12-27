@@ -612,3 +612,6 @@ Remodeled ceramic shell and rounded lip, visually distinct inset decorative drai
 
 ## Neutral graphics integration (2026-12-26)
 - Combined seven reviewed game-side neutral PRs in one branch. Four furniture patches resolved without fuzz, 27 of 28 unique asset/tool/doc files match exact per-PR blob hashes (sofa documentation whitespace normalized), no gameplay or engine pin change. 15 scoped Rust and 11 Python asset-contract tests pass. See docs/ART_INTEGRATION.md.
+
+## Neutral fruit display (2026-12-26)
+- Actual `fruit_pile()` decorative model remodeled with analytic normals and curvature-allocated closed geometry; original centres/tint and per-fruit envelope preserved. 3360→3384 triangles (3400 cap), 2240→1908 vertices. Matched native captures and independent QA; 2 focused tests, 19 combined scoped tests. Still stylized; no hardware/GPU or gameplay claims. See docs/ART_FRUIT.md.

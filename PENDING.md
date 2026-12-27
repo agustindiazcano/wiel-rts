@@ -268,3 +268,5 @@
 - [ ] Future bedding study: validate an offline cloth solver with bounded strain and no self-intersection before replacing the fitted mesh; no runtime simulation required.
 
 - [x] Aggregate verified neutral graphical changes on the independent integration branch and recheck their scoped contracts; maintain current upstream main as base. See docs/ART_INTEGRATION.md.
+
+- [x] Neutral fruit display: actual compact analytic apple-like models, exact catalogue cap, closed topology and matched native/toaster checks. See `docs/ART_FRUIT.md`.
