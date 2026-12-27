@@ -2,13 +2,13 @@
 
 > **Last updated**: 2026-12-27
 
-## Feet that do not slide and captured motion (2026-12-27, branch `feat/motion-clips`, local, not pushed)
-- **A1, A2 and A3 are done, one commit each.** Meter: `tools/motion/check.py`. Median slide per contact recorded in the engine (`motion record`), before and after A2: walk 815 and 0.7 mm, run 395 and 1.3, sprint 481 and 0.0, crouch 481 and 0.9; a pedestrian of BIG CITY, 0.7 after. The numbers of `tools/motion/legs.py` and `src/game/legs.rs` are the same table: change both.
-- **A3**: 16 clips in `assets/motion` (125 KB), all accepted by the meter; `tools/motion/convert.py` makes them.
-- **A4 is a WIP commit and two of its tests fail** (`cargo test --profile iter game::clip`): `the_feet_of_the_clips_do_not_slide_at_the_speeds_of_the_game` (1.75 mm in one frame at 1.15 m/s, limit 1.5) and `whoever_remembers_turns_without_sliding` (5 cm in one frame when turning at once). Fix the code, not the limits. Nothing was recorded with the meter with the clips on, and stances, aiming and rescues were not looked at again.
-- The clips of 100STYLE for going back, sideways and crouched (0.45 to 0.64 m/s) are too slow for the game (1.45 to 1.5), so those moves and the sprint keep the formulas.
-- A5: `pair NAME|off` or `B` in ANIMATION LAB shows formula and clip side by side; `sandbox/clips_tour.txt` captures them. Missing: the cost on the UHD 620 by turns (`clips on|off`, `legs planted|sliding`), slide before and after with clips, docs (`AGENTS.md`, `PENDING.md`, the plan) and the pull request.
-- `Cargo.toml` of this worktree has a local `[workspace]` line, hidden with `skip-worktree`: do not commit it.
+## Feet that do not slide and captured motion (2026-12-27, branch `feat/motion-clips`)
+- Steps A1 to A5 of [the plan](docs/ANIMATION_AND_MODELS_PLAN.md). **The author decides whether to go on**: with the clips on (default) or `clips off` in the console.
+- **Slide of a planted foot recorded in the engine**, median per contact, before / formulas of A2 / clips: walk 815 / 0.7 / 0.1 mm, run 395 / 1.3 / 0.1, sprint 481 / 0.0 / 0.0, crouch 481 / 0.9 / 0.0; the worst of a turn on the spot, 894 / 189 / 0.8. The plan had worked out 27 cm per step at a walk: it was 81 per contact.
+- **Known failure of the meter**: a turn of 90 degrees in a single frame moves the knees at 1351 degrees/s (limit 714) and snaps 3.29 times (limit 3). The feet do not slide.
+- **What comes from clips**: standing, walking and running ahead, also diagonally, and the arms and the trunk of free hands. The formulas keep the sprint, crouching, and going back or sideways at the speed of the game: those of 100STYLE go at 0.45 to 0.7 m/s and the game at 1.45 to 1.5. The clips of zombie and wounded are only seen in ANIMATION LAB.
+- **Cost** by turns in one process, on the CPU of the author's PC: 3.07 microseconds per person with formulas, 3.26 with clips, 3.50 with memory of the feet. On the UHD 620 with 60 soldiers (`sandbox/bench_clips.txt`) the frame takes 6 to 7 ms and the difference is lost in the noise.
+- How it works: `clip.rs` puts formulas (`legs.rs`) and clips in the same numbers and mixes them by phase; `Moves` is the memory of the player and of each ally. The table of `tools/motion/legs.py` and `legs.rs` is the same: change both.
 
 ## Plan of realistic animation and models (2026-12-27, branch `docs/animation-models-plan`)
 - Docs only: [plan](docs/ANIMATION_AND_MODELS_PLAN.md) and [research](docs/ANIMATION_AND_MODELS_RESEARCH.md) by eight agents, with licenses. No tool was run.
