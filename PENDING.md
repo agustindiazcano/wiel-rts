@@ -310,3 +310,6 @@
 - [ ] **Audio follow-up**. Check live levels and frame times on the UHD 620. Connect the two crash cues when aircraft destruction events exist. Replace the pitch-shifted wood effects with dedicated recordings.
 - [ ] ⚪ **Explosions**: the `Sfx::Boom` sound already exists (the dropship landing uses it) and drums of fuel explode.
 - [ ] ⚪ **Final name of the game**: Wiel RTS is a code name.
+
+- [x] Broadleaf decorative plant (`MeshId::BroadleafPlant`, PR #55) integrated as a second catalog plant with distant LODs (`[3084, 1380, 619, 263, 118]` tris) and mixed into building interiors alongside `MeshId::PottedPlant`.
+- [ ] Inspect `MeshId::BroadleafPlant` in-game by hand (both `TOASTER` and `PHOTOREAL` / HD pack) and measure interior frame time on UHD 620.

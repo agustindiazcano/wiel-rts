@@ -354,7 +354,7 @@ impl Maker<'_> {
                 self.sign(v(-3.6, -6.93), 2.45, Vec2::Y, "FRONT DESK", 0.055, [0.35, 0.60, 1.0]);
                 self.seats(v(-6.0, -1.15), 5, 2, NAVY, 0.45, Role::Guest, r);
                 self.seats(v(-9.3, -1.15), 3, 2, NAVY, 0.45, Role::Guest, r);
-                self.place(MeshId::PottedPlant, v(3.6, -6.4), 0);
+                self.place(MeshId::BroadleafPlant, v(3.6, -6.4), 0);
                 self.place(MeshId::DrinksFridge, v(3.72, -3.6 + 0.0), 3);
                 // Board with the wanted
                 self.add(v(-0.1, -6.93), v(1.6, -6.88), (1.35, 2.25), Stuff::Wood, PINE, false, false);
@@ -626,7 +626,7 @@ impl Maker<'_> {
                 for (x, z, q) in [(-11.2f32, -5.2f32, 0u8), (-11.2, -4.0, 2), (-11.2, -1.2, 2), (1.6, -1.2, 2), (0.6, -4.6, 1)] {
                     self.seats(v(x, z), 5 - (q == 1) as usize, q, TEAL, 0.28, Role::Guest, r);
                 }
-                self.place(MeshId::PottedPlant, v(-14.3, -1.1), 0);
+                self.place(MeshId::BroadleafPlant, v(-14.3, -1.1), 0);
                 self.place(MeshId::PottedPlant, v(-7.9, -1.1), 0);
                 self.place(MeshId::DrinksFridge, v(3.36, -7.6), 3);
                 self.person(v(-3.4, -5.8), 0.0, PI, Act::Stand, Role::Guest, r);
@@ -796,7 +796,7 @@ impl Maker<'_> {
                     self.put(MeshId::WoodChair, v(a + 2.8, -4.05), 0.0, 0, PLAIN);
                     self.person(v(a + 2.8, -4.0), 0.45, 0.0, Act::Sit, role, r);
                     self.stand(MeshId::Bookcase, v(a + 0.25, -3.6), 1, PLAIN);
-                    self.stand(MeshId::PottedPlant, v(a + 0.55, -1.1), 0, PLAIN);
+                    self.stand(if a < 0.0 { MeshId::BroadleafPlant } else { MeshId::PottedPlant }, v(a + 0.55, -1.1), 0, PLAIN);
                     self.stand(MeshId::FilingCabinet, v(a + 4.9, f + 0.40), 0, PLAIN);
                 }
                 // The director
@@ -1031,7 +1031,8 @@ impl Maker<'_> {
             self.deco(c, 0.0, (2.0, 0.50, 5.0), Stuff::Stone, [0.42, 0.40, 0.36]);
             self.deco(c, 0.50, (1.8, 0.04, 4.8), Stuff::Plain, [0.05, 0.035, 0.02]);
             for i in 0..5 {
-                self.put(MeshId::PottedPlant, c + v(0.3 * (i % 2) as f32 - 0.15, -1.9 + i as f32 * 0.95), 0.40, i as u8, [0.9, 1.05, 0.9]);
+                let plant = if i % 2 == 0 { MeshId::BroadleafPlant } else { MeshId::PottedPlant };
+                self.put(plant, c + v(0.3 * (i % 2) as f32 - 0.15, -1.9 + i as f32 * 0.95), 0.40, i as u8, [0.9, 1.05, 0.9]);
             }
             self.seats(v(5.9, -21.0), 3, 2, OAK, 0.5, Role::Guest, r);
             self.seats(v(5.9, -14.9), 3, 0, OAK, 0.5, Role::Guest, r);
@@ -1095,8 +1096,8 @@ impl Maker<'_> {
             // Between them, sofas before the big window
             self.stand(MeshId::Sofa, v(0.2, -5.6), 1, [0.60, 0.50, 0.36]);
             self.stand(MeshId::Sofa, v(3.3, -5.6), 3, [0.60, 0.50, 0.36]);
-            self.stand(MeshId::PottedPlant, v(-0.9, -1.2), 0, PLAIN);
-            self.stand(MeshId::PottedPlant, v(4.4, -1.2), 0, PLAIN);
+            self.stand(MeshId::BroadleafPlant, v(-0.9, -1.2), 0, PLAIN);
+            self.stand(MeshId::BroadleafPlant, v(4.4, -1.2), 0, PLAIN);
             self.person(v(0.35, -5.4), 0.46, FRAC_PI_2, Act::Sit, Role::Guest, r);
             // Sports
             self.boards(v(x0 + 0.27, -11.8), 1, 7.0, 4, (0.24, 0.24), &bright, r);
