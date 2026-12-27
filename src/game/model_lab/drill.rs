@@ -227,7 +227,7 @@ pub fn bones(p: &Pose, frame: &Frame, root: Mat4) -> [Mat4; BONES] {
         arms[i] = arm(shoulder, at(h.at), dir(h.palm), dir(h.elbow));
         let (sole, toes) = (at(p.feet[i].0), dir(p.feet[i].1));
         let hip = pelvis.transform_point3(Vec3::new(s * 0.098, 0.0, 0.0));
-        let (knee, heel) = solve_two_bone(hip, sole, THIGH, SHIN + BOOT, toes);
+        let (knee, heel) = solve_two_bone(hip, sole, THIGH, SHIN + BOOT, toes, THIGH + SHIN + BOOT - 0.002);
         legs[i] = [limb(hip, knee - hip, toes), limb(knee, heel - knee, toes)];
     }
     let ([[ru, rf, rh], [lu, lf, lh]], [[rt, rs], [lt, ls]]) = (arms, legs);

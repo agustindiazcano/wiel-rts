@@ -80,7 +80,10 @@ pub mod siege;
 pub mod hollow;
 pub mod vault;
 pub mod exosuit;
+pub mod clip;
+pub mod legs;
 pub mod soldier;
+pub mod tape;
 pub mod sound;
 #[cfg(test)]
 mod terrain_tests;
@@ -1204,6 +1207,7 @@ impl Game {
             self.player.yaw = std::f32::consts::PI;
             self.allies.reset();
         }
+        clip::load();
         self.anim_lab.reset(self.world.map_id == MapId::AnimLab);
         if self.world.map_id == MapId::AnimLab {
             // Peaceful animation studio: no hostiles, player faces the hero turntable.
@@ -1777,6 +1781,8 @@ impl Game {
         self.update_lab(dt);
         self.anim_lab.update(dt, &self.input);
         self.model_lab.update(dt, &self.input);
+        tape::tick(dt);
+        clip::tick(dt);
         if self.model_showcase.update(dt, &self.input) {
             self.menu.time_of_day = self.menu.time_of_day.next();
         }

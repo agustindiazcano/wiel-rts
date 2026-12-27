@@ -1,0 +1,101 @@
+# The legs from the side at each pace, on ANIMATION LAB. The camera goes with the player.
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/legs_tour.txt --exit-after-script
+map animlab
+god on
+hud off
+fixeddt 0.0166667
+tp -36 30
+cam free
+cam shoulder
+look 1.5708 0
+key caps on
+frames 2
+key caps off
+key w on
+wait 1
+cam side 3
+screenshot sandbox/out/legs_walk_0.png
+frames 6
+cam side 3
+screenshot sandbox/out/legs_walk_1.png
+frames 6
+cam side 3
+screenshot sandbox/out/legs_walk_2.png
+frames 6
+cam side 3
+screenshot sandbox/out/legs_walk_3.png
+frames 6
+key w off
+key shift off
+key caps on
+frames 2
+key caps off
+wait 0.5
+tp -36 30
+cam free
+cam shoulder
+look 1.5708 0
+key w on
+wait 1
+cam side 3
+screenshot sandbox/out/legs_run_0.png
+frames 3
+cam side 3
+screenshot sandbox/out/legs_run_1.png
+frames 3
+cam side 3
+screenshot sandbox/out/legs_run_2.png
+frames 3
+cam side 3
+screenshot sandbox/out/legs_run_3.png
+frames 3
+key w off
+key shift off
+wait 0.5
+tp -36 30
+cam free
+cam shoulder
+look 1.5708 0
+key w on
+key shift on
+wait 1
+cam side 3
+screenshot sandbox/out/legs_sprint_0.png
+frames 3
+cam side 3
+screenshot sandbox/out/legs_sprint_1.png
+frames 3
+cam side 3
+screenshot sandbox/out/legs_sprint_2.png
+frames 3
+cam side 3
+screenshot sandbox/out/legs_sprint_3.png
+frames 3
+key w off
+key shift off
+wait 0.5
+tp -36 30
+cam free
+cam shoulder
+look 1.5708 0
+stance crouch
+frames 40
+key w on
+wait 1
+cam side 3
+screenshot sandbox/out/legs_crouch_0.png
+frames 6
+cam side 3
+screenshot sandbox/out/legs_crouch_1.png
+frames 6
+cam side 3
+screenshot sandbox/out/legs_crouch_2.png
+frames 6
+cam side 3
+screenshot sandbox/out/legs_crouch_3.png
+frames 6
+key w off
+key shift off
+stance stand
+wait 0.5
+quit
