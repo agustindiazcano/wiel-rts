@@ -2508,6 +2508,7 @@ impl Game {
         self.render_engineering_hud(renderer);
         self.render_pointing_hud(renderer);
         self.render_npc_hud(renderer);
+        self.render_ground_notice(renderer);
         self.menu.render(renderer, self.cpu_assist);
         enter(Phase::Engine);
         let stats = renderer.render();

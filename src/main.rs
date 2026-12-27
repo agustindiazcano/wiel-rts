@@ -279,7 +279,7 @@ impl ApplicationHandler for App {
 /// Edited maps live in `--maps DIR`, by default the folder `maps` next to the executable.
 fn prepare_editor(game: &mut Game, meshes: Vec<wiel_engine::mesh::OptimizedMesh>) {
     game.editor.bounds = crate::game::editor::mesh_bounds(&meshes);
-    game.workshop.meshes = meshes;
+    game.workshop.keep_meshes(meshes);
     let beside = || Some(std::env::current_exe().ok()?.parent()?.join("maps"));
     if let Some(dir) = arg_value("--maps").map(Into::into).or_else(beside) {
         game.use_map_folder(dir);
