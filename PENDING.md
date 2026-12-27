@@ -88,7 +88,7 @@
 ## Expanded Sandbox Physics, Perks, Weapon Customization & Fire Plan (2026-12-27)
 - [ ] **Master Gameplay & Physics Expansion Plan** ([docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md)):
   - [ ] **Enlarged 5-zone `PHYSICS LAB` (140×140 m)**: gravity/pyramids, destructible 2-storey house/bunker, ragdoll range, Half-Life prop-stacking/climbing course, and fire/trees yard.
-  - [ ] **C17 XPBD Ragdolls**: 12–24 active ragdolls × 11 particles / 10 bones + bake-and-sleep + hit-zone death impulses (`CharacterId` + `part_id` corpse shader for creatures).
+  - [ ] **C17 XPBD Ragdolls**: 12–24 active ragdolls × 11 particles / 10 bones + bake-and-sleep (the dead freeze in their last pose until a bullet, a melee hit, a blast or a push wakes them) + hit-zone death impulses (`CharacterId` + `part_id` corpse shader for creatures).
   - [ ] **Modular Building Destruction & Collapse**: subdivided `Piece` panels, C17 BFS support graph, 64–128 physical debris pool, single-mesh `GeometryArena` update, BVH4 `active_mask` sync with `ballistics.rs`/`senses.rs`/`cover.rs`/`nav.rs`.
   - [ ] **Half-Life Object Grabbing, Charged Throws & Stack-Climbing** (`haul.rs`): grab any prop (cans, stones, crates, furniture, bodies), hold-to-charge throw scaled by player strength, material kinetic damage, and standing/jumping/climbing on prop stacks (anti-prop-fly guard).
   - [ ] **Per-Unit Kill Counter, XP Levels & Shop-Gated Perks** (`perks.rs`, `shop.rs`, `allies.rs`): individual `kills`/`xp`/`level` per unit (player + every squadmate), perks & high-tier items bought with Gold and gated by XP level.
