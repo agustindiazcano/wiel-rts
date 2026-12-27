@@ -128,6 +128,7 @@ struct DrawBatch {
     first_vertex: u32,
     vertex_count: u32,
     image_index: Option<usize>,
+    transparent: bool,
 }
 
 struct DecodedImage {
@@ -249,6 +250,7 @@ fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
 
                 let pbr = prim.material().pbr_metallic_roughness();
                 let base_color = pbr.base_color_factor();
+                let transparent = prim.material().alpha_mode() == gltf::material::AlphaMode::Blend || base_color[3] < 0.95;
                 let image_index = pbr.base_color_texture().map(|info| info.texture().source().index());
                 let base_vert = raw_positions.len() as u32;
                 let first_gpu = gpu_vertices.len() as u32;
@@ -290,7 +292,12 @@ fn load_glb_scene(path: &Path) -> Result<LoadedScene, String> {
 
                 let count_gpu = gpu_vertices.len() as u32 - first_gpu;
                 if count_gpu > 0 {
-                    batches.push(DrawBatch { first_vertex: first_gpu, vertex_count: count_gpu, image_index });
+                    batches.push(DrawBatch {
+                        first_vertex: first_gpu,
+                        vertex_count: count_gpu,
+                        image_index,
+                        transparent,
+                    });
                 }
             }
         }
@@ -561,6 +568,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let tex_col = textureSample(base_tex, base_samp, in.uv);
     let albedo = in.col.rgb * tex_col.rgb;
     let rgb = albedo * light + vec3<f32>(spec + fresnel);
+    if (in.col.a < 0.95) {
+        let ndv = max(dot(n, v), 0.0);
+        let schlick = 0.04 + 0.96 * pow(1.0 - ndv, 4.0);
+        let glass_rgb = mix(albedo * light * 0.65, vec3<f32>(0.85, 0.94, 1.0), schlick * 0.75) + vec3<f32>(spec * 1.8);
+        let alpha = clamp(in.col.a * 0.55 + schlick * 0.68, 0.16, 0.92);
+        return vec4<f32>(glass_rgb, alpha);
+    }
     return vec4<f32>(rgb, 1.0);
 }
 "#;
@@ -666,52 +680,56 @@ fn render_six_view_sheets(scene: &LoadedScene, targets: &[(RenderMode, PathBuf)]
         push_constant_ranges: &[],
     });
 
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("studio_pipe"),
-        layout: Some(&pl),
-        vertex: wgpu::VertexState {
-            module: &shader,
-            entry_point: Some("vs_main"),
-            buffers: &[wgpu::VertexBufferLayout {
-                array_stride: std::mem::size_of::<GpuVertex>() as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &[
-                    wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
-                    wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 12, shader_location: 1 },
-                    wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 24, shader_location: 2 },
-                    wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x2, offset: 40, shader_location: 3 },
-                    wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 48, shader_location: 4 },
-                ],
-            }],
-            compilation_options: Default::default(),
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: &shader,
-            entry_point: Some("fs_main"),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                blend: Some(wgpu::BlendState::REPLACE),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-            compilation_options: Default::default(),
-        }),
-        primitive: wgpu::PrimitiveState {
-            topology: wgpu::PrimitiveTopology::TriangleList,
-            cull_mode: Some(wgpu::Face::Back),
-            front_face: wgpu::FrontFace::Ccw,
-            ..Default::default()
-        },
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: wgpu::TextureFormat::Depth32Float,
-            depth_write_enabled: true,
-            depth_compare: wgpu::CompareFunction::Less,
-            stencil: Default::default(),
-            bias: Default::default(),
-        }),
-        multisample: wgpu::MultisampleState::default(),
-        multiview: None,
-        cache: None,
-    });
+    let make_pipeline = |label, blend, depth_write| {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label),
+            layout: Some(&pl),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_main"),
+                buffers: &[wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<GpuVertex>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &[
+                        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
+                        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 12, shader_location: 1 },
+                        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 24, shader_location: 2 },
+                        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x2, offset: 40, shader_location: 3 },
+                        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 48, shader_location: 4 },
+                    ],
+                }],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_main"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    blend: Some(blend),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                cull_mode: Some(wgpu::Face::Back),
+                front_face: wgpu::FrontFace::Ccw,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: depth_write,
+                depth_compare: wgpu::CompareFunction::Less,
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: wgpu::MultisampleState::default(),
+            multiview: None,
+            cache: None,
+        })
+    };
+    let pipeline = make_pipeline("studio_pipe_opaque", wgpu::BlendState::REPLACE, true);
+    let glass_pipeline = make_pipeline("studio_pipe_glass", wgpu::BlendState::ALPHA_BLENDING, false);
 
     let vbuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("vbuf"),
@@ -869,13 +887,26 @@ fn render_six_view_sheets(scene: &LoadedScene, targets: &[(RenderMode, PathBuf)]
                 pass.set_pipeline(&pipeline);
                 pass.set_bind_group(0, &bg, &[]);
                 pass.set_vertex_buffer(0, vbuf.slice(..));
-                for batch in &scene.batches {
+                // Pass 1: all opaque geometry (including cabin interiors)
+                for batch in scene.batches.iter().filter(|b| !b.transparent || *mode != RenderMode::Shaded) {
                     let tbg = batch
                         .image_index
                         .and_then(|i| img_bgs.get(i))
                         .unwrap_or(&white_bg);
                     pass.set_bind_group(1, tbg, &[]);
                     pass.draw(batch.first_vertex..(batch.first_vertex + batch.vertex_count), 0..1);
+                }
+                // Pass 2: Fresnel transmissive glass over opaque interiors
+                if *mode == RenderMode::Shaded {
+                    pass.set_pipeline(&glass_pipeline);
+                    for batch in scene.batches.iter().filter(|b| b.transparent) {
+                        let tbg = batch
+                            .image_index
+                            .and_then(|i| img_bgs.get(i))
+                            .unwrap_or(&white_bg);
+                        pass.set_bind_group(1, tbg, &[]);
+                        pass.draw(batch.first_vertex..(batch.first_vertex + batch.vertex_count), 0..1);
+                    }
                 }
             }
             encoder.copy_texture_to_buffer(
