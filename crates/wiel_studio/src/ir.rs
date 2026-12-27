@@ -100,6 +100,14 @@ pub enum JointSpec {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MeshSource {
     ParametricBox { size: [f32; 3] },
+    /// Tapered closed frustum/hull (`bottom_size` at y=0, `top_size` at y=height, optional top XZ shift for sloped windshields/hoods).
+    ParametricFrustum {
+        bottom_size: [f32; 2],
+        top_size: [f32; 2],
+        height: f32,
+        #[serde(default)]
+        top_offset_xz: [f32; 2],
+    },
     ParametricCylinder { radius: f32, height: f32, segments: u32 },
     NeuralRaw { uri: String },
     Kitbash { asset_id: String },
@@ -120,11 +128,15 @@ pub struct MaterialSpec {
     /// Optional `KHR_materials_clearcoat` for automotive paint.
     #[serde(default)]
     pub clearcoat: Option<ClearcoatPbr>,
-    /// High-level wear/dirt dials (`0.0..1.0`).
+    /// High-level wear/dirt/damage/wetness dials (`0.0..1.0`).
     #[serde(default)]
     pub wear: f32,
     #[serde(default)]
     pub dirt: f32,
+    #[serde(default)]
+    pub damage: f32,
+    #[serde(default)]
+    pub wetness: f32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]

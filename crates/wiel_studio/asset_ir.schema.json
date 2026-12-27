@@ -309,6 +309,11 @@
           ],
           "default": null
         },
+        "damage": {
+          "type": "number",
+          "format": "float",
+          "default": 0.0
+        },
         "dirt": {
           "type": "number",
           "format": "float",
@@ -352,7 +357,12 @@
           "format": "float"
         },
         "wear": {
-          "description": "High-level wear/dirt dials (`0.0..1.0`).",
+          "description": "High-level wear/dirt/damage/wetness dials (`0.0..1.0`).",
+          "type": "number",
+          "format": "float",
+          "default": 0.0
+        },
+        "wetness": {
           "type": "number",
           "format": "float",
           "default": 0.0
@@ -387,6 +397,57 @@
           "required": [
             "kind",
             "size"
+          ]
+        },
+        {
+          "description": "Tapered closed frustum/hull (`bottom_size` at y=0, `top_size` at y=height, optional top XZ shift for sloped windshields/hoods).",
+          "type": "object",
+          "properties": {
+            "bottom_size": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "height": {
+              "type": "number",
+              "format": "float"
+            },
+            "kind": {
+              "type": "string",
+              "const": "parametric_frustum"
+            },
+            "top_offset_xz": {
+              "type": "array",
+              "default": [
+                0.0,
+                0.0
+              ],
+              "items": {
+                "type": "number",
+                "format": "float"
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "top_size": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              },
+              "maxItems": 2,
+              "minItems": 2
+            }
+          },
+          "required": [
+            "kind",
+            "bottom_size",
+            "top_size",
+            "height"
           ]
         },
         {

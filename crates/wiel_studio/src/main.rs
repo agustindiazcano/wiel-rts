@@ -6,9 +6,11 @@ mod docs;
 mod glb;
 mod gui;
 mod ir;
+mod matgraph;
 mod render;
 mod rig;
 mod rpc;
+mod sidecar;
 
 use std::path::PathBuf;
 
@@ -67,6 +69,26 @@ enum Commands {
     },
     /// Run pure-Rust deterministic hard-surface auto-rigging (wheels, doors, rotors, gun slides/cylinders).
     RigHardSurface { ir: PathBuf },
+    /// Evaluate the WGSL compute Layered PBR Material Graph (albedo, ORM, Sobel normal + optional OBB LAPD decal).
+    Bake {
+        /// Output filename stem (e.g., `lapd_door`).
+        #[arg(long, default_value = "lapd_door")]
+        stem: String,
+        /// Material wear preset (`factory_new`, `patrol_worn`, `battle_damaged`).
+        #[arg(long, default_value = "patrol_worn")]
+        preset: String,
+        /// Enable OBB-projected LAPD shield & stripe decal.
+        #[arg(long, default_value_t = true)]
+        decal: bool,
+        /// Texture resolution in pixels (`64..2048`).
+        #[arg(long, default_value_t = 512)]
+        size: u32,
+        /// Output directory for `albedo.png`, `orm.png`, `normal.png`.
+        #[arg(long)]
+        out_dir: PathBuf,
+    },
+    /// Query the optional lazy Python/CUDA neural sidecar capabilities as JSON.
+    SidecarStatus,
     /// Build and pack a deterministic multi-part sample `.glb` for one of the 8 showcase bays.
     ExportSample {
         /// Bay ID (`lapd_officer_f`, `us_sheriff_m`, `brown_horse`, `lapd_cruiser`, `uh1_huey`, `revolver`, `desert_eagle`, `shotgun`).
@@ -230,6 +252,25 @@ fn run(cli: Cli) -> Result<(), String> {
             let out_text = serde_json::to_string_pretty(&asset).map_err(|e| e.to_string())?;
             std::fs::write(&ir, out_text).map_err(|e| format!("write {}: {e}", ir.display()))?;
             println!("{}", serde_json::json!({ "ok": true, "bones": rig.bones.len(), "rig": rig }));
+            Ok(())
+        }
+        Some(Commands::Bake { stem, preset, decal, size, out_dir }) => {
+            let p = WearPreset::from_name(&preset).ok_or_else(|| format!("unknown preset '{preset}'"))?;
+            let res = matgraph::bake_material_graph(
+                &stem,
+                [0.90, 0.91, 0.92, 1.0],
+                [0.06, 0.12, 0.26, 1.0],
+                p,
+                decal,
+                size,
+                &out_dir,
+            )?;
+            println!("{}", serde_json::to_string_pretty(&res).map_err(|e| e.to_string())?);
+            Ok(())
+        }
+        Some(Commands::SidecarStatus) => {
+            let val = sidecar::call_sidecar("capabilities", serde_json::json!({}))?;
+            println!("{}", serde_json::to_string_pretty(&val).map_err(|e| e.to_string())?);
             Ok(())
         }
         Some(Commands::ExportSample { bay, preset, out }) => {

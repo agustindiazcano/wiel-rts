@@ -92,6 +92,11 @@ pub fn auto_rig_hard_surface(ir: &mut AssetIr) -> RigSpec {
 fn part_size(src: &MeshSource) -> [f32; 3] {
     match *src {
         MeshSource::ParametricBox { size } => size,
+        MeshSource::ParametricFrustum { bottom_size, top_size, height, .. } => [
+            bottom_size[0].max(top_size[0]),
+            height,
+            bottom_size[1].max(top_size[1]),
+        ],
         MeshSource::ParametricCylinder { radius, height, .. } => [radius * 2.0, height, radius * 2.0],
         MeshSource::NeuralRaw { .. } | MeshSource::Kitbash { .. } => [0.5, 0.5, 0.5],
     }

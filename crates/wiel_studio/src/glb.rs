@@ -27,11 +27,12 @@ pub const HERO_BAYS: [&str; 8] = [
 pub struct TriMesh {
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
+    pub uvs: Vec<[f32; 2]>,
     pub indices: Vec<u32>,
 }
 
 /// Builds a closed, outward-wound manifold box centered in XZ and grounded at Y=0..size.y
-/// (or centered around origin when `centered_y` is true).
+/// (or centered around origin when `centered_y` is true) with clean per-face UVs.
 pub fn make_box(size: [f32; 3], centered_y: bool) -> TriMesh {
     let hx = size[0] * 0.5;
     let hz = size[2] * 0.5;
@@ -54,16 +55,63 @@ pub fn make_box(size: [f32; 3], centered_y: bool) -> TriMesh {
         // -Y bottom
         ([[-hx, y0, -hz], [hx, y0, -hz], [hx, y0, hz], [-hx, y0, hz]], [0.0, -1.0, 0.0]),
     ];
+    let quad_uv: [[f32; 2]; 4] = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
     let mut positions = Vec::with_capacity(24);
     let mut normals = Vec::with_capacity(24);
+    let mut uvs = Vec::with_capacity(24);
     let mut indices = Vec::with_capacity(36);
     for (quad, n) in faces {
         let base = positions.len() as u32;
         positions.extend_from_slice(&quad);
         normals.extend_from_slice(&[n; 4]);
+        uvs.extend_from_slice(&quad_uv);
         indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
     }
-    TriMesh { positions, normals, indices }
+    TriMesh { positions, normals, uvs, indices }
+}
+
+/// Builds a closed, outward-wound manifold tapered frustum grounded at `y = 0..height`.
+/// Used for sloped car windshields/greenhouses, beveled hoods, and helicopter canopies.
+pub fn make_frustum(bottom_size: [f32; 2], top_size: [f32; 2], height: f32, top_offset_xz: [f32; 2]) -> TriMesh {
+    let (bx, bz) = (bottom_size[0] * 0.5, bottom_size[1] * 0.5);
+    let (tx, tz) = (top_size[0] * 0.5, top_size[1] * 0.5);
+    let (ox, oz) = (top_offset_xz[0], top_offset_xz[1]);
+
+    let b_fl = [-bx, 0.0, bz];
+    let b_fr = [bx, 0.0, bz];
+    let b_br = [bx, 0.0, -bz];
+    let b_bl = [-bx, 0.0, -bz];
+
+    let t_fl = [ox - tx, height, oz + tz];
+    let t_fr = [ox + tx, height, oz + tz];
+    let t_br = [ox + tx, height, oz - tz];
+    let t_bl = [ox - tx, height, oz - tz];
+
+    let quads: [[[f32; 3]; 4]; 6] = [
+        [b_fl, b_fr, t_fr, t_fl], // +Z front slope
+        [b_br, b_bl, t_bl, t_br], // -Z rear slope
+        [b_fr, b_br, t_br, t_fr], // +X right slope
+        [b_bl, b_fl, t_fl, t_bl], // -X left slope
+        [t_fl, t_fr, t_br, t_bl], // +Y top
+        [b_bl, b_br, b_fr, b_fl], // -Y bottom
+    ];
+    let quad_uv: [[f32; 2]; 4] = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
+    let mut positions = Vec::with_capacity(24);
+    let mut normals = Vec::with_capacity(24);
+    let mut uvs = Vec::with_capacity(24);
+    let mut indices = Vec::with_capacity(36);
+    for quad in quads {
+        let p0 = Vec3::from_array(quad[0]);
+        let p1 = Vec3::from_array(quad[1]);
+        let p2 = Vec3::from_array(quad[2]);
+        let n = (p1 - p0).cross(p2 - p0).normalize_or(Vec3::Y).to_array();
+        let base = positions.len() as u32;
+        positions.extend_from_slice(&quad);
+        normals.extend_from_slice(&[n; 4]);
+        uvs.extend_from_slice(&quad_uv);
+        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+    TriMesh { positions, normals, uvs, indices }
 }
 
 /// Builds a closed, outward-wound manifold cylinder along Y (`y = 0..height`, or centered if `centered_y`).
@@ -72,12 +120,15 @@ pub fn make_cylinder(radius: f32, height: f32, segments: u32, centered_y: bool) 
     let (y0, y1) = if centered_y { (-height * 0.5, height * 0.5) } else { (0.0, height) };
     let mut positions = Vec::new();
     let mut normals = Vec::new();
+    let mut uvs = Vec::new();
     let mut indices = Vec::new();
 
     // Side quads
     for i in 0..segs {
-        let a0 = (i as f32 / segs as f32) * std::f32::consts::TAU;
-        let a1 = ((i + 1) as f32 / segs as f32) * std::f32::consts::TAU;
+        let u0 = i as f32 / segs as f32;
+        let u1 = (i + 1) as f32 / segs as f32;
+        let a0 = u0 * std::f32::consts::TAU;
+        let a1 = u1 * std::f32::consts::TAU;
         let (c0, s0) = (a0.cos(), a0.sin());
         let (c1, s1) = (a1.cos(), a1.sin());
         let base = positions.len() as u32;
@@ -89,6 +140,10 @@ pub fn make_cylinder(radius: f32, height: f32, segments: u32, centered_y: bool) 
         normals.push([c1, 0.0, s1]);
         normals.push([c1, 0.0, s1]);
         normals.push([c0, 0.0, s0]);
+        uvs.push([u0, 1.0]);
+        uvs.push([u1, 1.0]);
+        uvs.push([u1, 0.0]);
+        uvs.push([u0, 0.0]);
         // Outward winding for +Y axis cylinder (CCW from outside)
         indices.extend_from_slice(&[base, base + 2, base + 1, base, base + 3, base + 2]);
     }
@@ -97,10 +152,12 @@ pub fn make_cylinder(radius: f32, height: f32, segments: u32, centered_y: bool) 
     let top_center = positions.len() as u32;
     positions.push([0.0, y1, 0.0]);
     normals.push([0.0, 1.0, 0.0]);
+    uvs.push([0.5, 0.5]);
     for i in 0..segs {
         let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
         positions.push([radius * a.cos(), y1, radius * a.sin()]);
         normals.push([0.0, 1.0, 0.0]);
+        uvs.push([0.5 + 0.5 * a.cos(), 0.5 + 0.5 * a.sin()]);
     }
     for i in 0..segs {
         let next = (i + 1) % segs;
@@ -111,22 +168,27 @@ pub fn make_cylinder(radius: f32, height: f32, segments: u32, centered_y: bool) 
     let bot_center = positions.len() as u32;
     positions.push([0.0, y0, 0.0]);
     normals.push([0.0, -1.0, 0.0]);
+    uvs.push([0.5, 0.5]);
     for i in 0..segs {
         let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
         positions.push([radius * a.cos(), y0, radius * a.sin()]);
         normals.push([0.0, -1.0, 0.0]);
+        uvs.push([0.5 + 0.5 * a.cos(), 0.5 + 0.5 * a.sin()]);
     }
     for i in 0..segs {
         let next = (i + 1) % segs;
         indices.extend_from_slice(&[bot_center, bot_center + 1 + i, bot_center + 1 + next]);
     }
 
-    TriMesh { positions, normals, indices }
+    TriMesh { positions, normals, uvs, indices }
 }
 
 fn compile_mesh_source(src: &MeshSource) -> TriMesh {
     match src {
         MeshSource::ParametricBox { size } => make_box(*size, false),
+        MeshSource::ParametricFrustum { bottom_size, top_size, height, top_offset_xz } => {
+            make_frustum(*bottom_size, *top_size, *height, *top_offset_xz)
+        }
         MeshSource::ParametricCylinder { radius, height, segments } => make_cylinder(*radius, *height, *segments, true),
         MeshSource::NeuralRaw { .. } | MeshSource::Kitbash { .. } => make_box([1.0, 1.0, 1.0], false),
     }
@@ -336,9 +398,44 @@ pub fn pack_ir_to_glb(ir: &AssetIr) -> Result<Vec<u8>, String> {
             sparse: None,
         });
 
+        // Texcoords (TEXCOORD_0)
+        let mut uv_bytes = Vec::with_capacity(tri.uvs.len() * 8);
+        for uv in &tri.uvs {
+            uv_bytes.extend_from_slice(&uv[0].to_le_bytes());
+            uv_bytes.extend_from_slice(&uv[1].to_le_bytes());
+        }
+        let (uv_off, uv_len) = append_bytes(bin, &uv_bytes);
+        let uv_view = Index::new(buffer_views.len() as u32);
+        buffer_views.push(json::buffer::View {
+            buffer: Index::new(0),
+            byte_length: json::validation::USize64(uv_len as u64),
+            byte_offset: Some(json::validation::USize64(uv_off as u64)),
+            byte_stride: None,
+            name: None,
+            target: Some(Valid(json::buffer::Target::ArrayBuffer)),
+            extensions: None,
+            extras: Default::default(),
+        });
+        let uv_acc = Index::new(accessors.len() as u32);
+        accessors.push(json::Accessor {
+            buffer_view: Some(uv_view),
+            byte_offset: Some(json::validation::USize64(0)),
+            count: json::validation::USize64(tri.uvs.len() as u64),
+            component_type: Valid(json::accessor::GenericComponentType(json::accessor::ComponentType::F32)),
+            extensions: None,
+            extras: Default::default(),
+            type_: Valid(json::accessor::Type::Vec2),
+            min: None,
+            max: None,
+            name: None,
+            normalized: false,
+            sparse: None,
+        });
+
         let mut attributes = BTreeMap::new();
         attributes.insert(Valid(json::mesh::Semantic::Positions), pos_acc);
         attributes.insert(Valid(json::mesh::Semantic::Normals), nrm_acc);
+        attributes.insert(Valid(json::mesh::Semantic::TexCoords(0)), uv_acc);
 
         let mat_idx = mat_map.get(&part.material_ref).map(|&i| Index::new(i as u32));
         let mesh_idx = Index::new(meshes.len() as u32);
@@ -478,8 +575,8 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                 forward_axis: "+Z".into(),
             },
             materials: vec![
-                MaterialSpec { name: "lapd_black_clearcoat".into(), base_color: [0.035, 0.04, 0.05, 1.0], metallic: 0.28, roughness: 0.16, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, dirt: 0.02 },
-                MaterialSpec { name: "lapd_white_door_enamel".into(), base_color: [0.88, 0.90, 0.92, 1.0], metallic: 0.10, roughness: 0.18, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, dirt: 0.02 },
+                MaterialSpec { name: "lapd_black_clearcoat".into(), base_color: [0.035, 0.04, 0.05, 1.0], metallic: 0.28, roughness: 0.16, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, damage: 0.0, wetness: 0.0, dirt: 0.02 },
+                MaterialSpec { name: "lapd_white_door_enamel".into(), base_color: [0.88, 0.90, 0.92, 1.0], metallic: 0.10, roughness: 0.18, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, damage: 0.0, wetness: 0.0, dirt: 0.02 },
                 MaterialSpec {
                     name: "windshield_glass".into(),
                     base_color: [0.68, 0.82, 0.90, 0.35],
@@ -496,13 +593,15 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                     clearcoat: None,
                     wear: 0.0,
                     dirt: 0.02,
+                    damage: 0.0,
+                    wetness: 0.0,
                 },
-                MaterialSpec { name: "rubber_tire_molded".into(), base_color: [0.04, 0.04, 0.045, 1.0], metallic: 0.0, roughness: 0.86, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.15, dirt: 0.12 },
-                MaterialSpec { name: "chrome_rim_gunmetal".into(), base_color: [0.76, 0.78, 0.80, 1.0], metallic: 0.92, roughness: 0.18, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, dirt: 0.02 },
-                MaterialSpec { name: "cabin_interior_molded".into(), base_color: [0.10, 0.11, 0.13, 1.0], metallic: 0.0, roughness: 0.78, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, dirt: 0.02 },
-                MaterialSpec { name: "lightbar_red_glow".into(), base_color: [0.95, 0.10, 0.10, 1.0], metallic: 0.0, roughness: 0.18, emissive: [1.0, 0.10, 0.10], glass: None, clearcoat: None, wear: 0.0, dirt: 0.0 },
-                MaterialSpec { name: "lightbar_blue_glow".into(), base_color: [0.10, 0.35, 1.0, 1.0], metallic: 0.0, roughness: 0.18, emissive: [0.10, 0.35, 1.0], glass: None, clearcoat: None, wear: 0.0, dirt: 0.0 },
-                MaterialSpec { name: "headlight_white_glow".into(), base_color: [1.0, 0.96, 0.86, 1.0], metallic: 0.0, roughness: 0.12, emissive: [1.0, 0.95, 0.82], glass: None, clearcoat: None, wear: 0.0, dirt: 0.0 },
+                MaterialSpec { name: "rubber_tire_molded".into(), base_color: [0.04, 0.04, 0.045, 1.0], metallic: 0.0, roughness: 0.86, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.15, damage: 0.0, wetness: 0.0, dirt: 0.12 },
+                MaterialSpec { name: "chrome_rim_gunmetal".into(), base_color: [0.76, 0.78, 0.80, 1.0], metallic: 0.92, roughness: 0.18, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, damage: 0.0, wetness: 0.0, dirt: 0.02 },
+                MaterialSpec { name: "cabin_interior_molded".into(), base_color: [0.10, 0.11, 0.13, 1.0], metallic: 0.0, roughness: 0.78, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, damage: 0.0, wetness: 0.0, dirt: 0.02 },
+                MaterialSpec { name: "lightbar_red_glow".into(), base_color: [0.95, 0.10, 0.10, 1.0], metallic: 0.0, roughness: 0.18, emissive: [1.0, 0.10, 0.10], glass: None, clearcoat: None, wear: 0.0, damage: 0.0, wetness: 0.0, dirt: 0.0 },
+                MaterialSpec { name: "lightbar_blue_glow".into(), base_color: [0.10, 0.35, 1.0, 1.0], metallic: 0.0, roughness: 0.18, emissive: [0.10, 0.35, 1.0], glass: None, clearcoat: None, wear: 0.0, damage: 0.0, wetness: 0.0, dirt: 0.0 },
+                MaterialSpec { name: "headlight_white_glow".into(), base_color: [1.0, 0.96, 0.86, 1.0], metallic: 0.0, roughness: 0.12, emissive: [1.0, 0.95, 0.82], glass: None, clearcoat: None, wear: 0.0, damage: 0.0, wetness: 0.0, dirt: 0.0 },
             ],
             parts: vec![
                 // Main lower body, hood, trunk, bumpers & pushbar
@@ -521,9 +620,9 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                 part("door_rr", [0.94, 0.28, -0.62], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [0.08, 0.56, 1.04] }, JointSpec::Fixed),
                 // Cabin interior (seats + dash) visible behind transparent windshield
                 part("cabin_interior", [0.0, 0.62, -0.10], id_rot, "cabin_interior_molded", MeshSource::ParametricBox { size: [1.34, 0.52, 1.70] }, JointSpec::Fixed),
-                // Roof & glass greenhouse
-                part("roof_white", [0.0, 1.32, -0.15], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [1.56, 0.12, 2.05] }, JointSpec::Fixed),
-                part("windshield", [0.0, 0.82, -0.15], id_rot, "windshield_glass", MeshSource::ParametricBox { size: [1.54, 0.50, 2.18] }, JointSpec::Fixed),
+                // Roof & sloped glass greenhouse (ParametricFrustum for realistic windshield/rear-glass rake)
+                part("roof_white", [0.0, 1.32, -0.18], id_rot, "lapd_white_door_enamel", MeshSource::ParametricBox { size: [1.36, 0.11, 1.64] }, JointSpec::Fixed),
+                part("windshield", [0.0, 0.82, -0.15], id_rot, "windshield_glass", MeshSource::ParametricFrustum { bottom_size: [1.62, 2.48], top_size: [1.34, 1.62], height: 0.50, top_offset_xz: [0.0, -0.03] }, JointSpec::Fixed),
                 // Roof lightbar rail + red/white/blue beacons
                 part("lightbar_rail", [0.0, 1.44, -0.05], id_rot, "chrome_rim_gunmetal", MeshSource::ParametricBox { size: [1.26, 0.05, 0.24] }, JointSpec::Fixed),
                 part("lightbar_red", [-0.40, 1.49, -0.05], id_rot, "lightbar_red_glow", MeshSource::ParametricBox { size: [0.42, 0.10, 0.22] }, JointSpec::Fixed),
@@ -553,7 +652,7 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                 forward_axis: "+Z".into(),
             },
             materials: vec![
-                MaterialSpec { name: "olive_fuselage_anodized".into(), base_color: [0.18, 0.24, 0.14, 1.0], metallic: 0.42, roughness: 0.45, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.2, dirt: 0.1 },
+                MaterialSpec { name: "olive_fuselage_anodized".into(), base_color: [0.18, 0.24, 0.14, 1.0], metallic: 0.42, roughness: 0.45, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.2, damage: 0.0, wetness: 0.0, dirt: 0.1 },
                 MaterialSpec {
                     name: "canopy_glass".into(),
                     base_color: [0.68, 0.80, 0.86, 0.35],
@@ -570,14 +669,16 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                     clearcoat: None,
                     wear: 0.0,
                     dirt: 0.0,
+                    damage: 0.0,
+                    wetness: 0.0,
                 },
-                MaterialSpec { name: "rotor_gunmetal".into(), base_color: [0.12, 0.13, 0.14, 1.0], metallic: 0.78, roughness: 0.34, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, dirt: 0.05 },
+                MaterialSpec { name: "rotor_gunmetal".into(), base_color: [0.12, 0.13, 0.14, 1.0], metallic: 0.78, roughness: 0.34, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, damage: 0.0, wetness: 0.0, dirt: 0.05 },
             ],
             parts: vec![
                 part("skid_l", [-1.05, 0.0, 0.4], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.12, 0.10, 4.4] }, JointSpec::Fixed),
                 part("skid_r", [1.05, 0.0, 0.4], id_rot, "rotor_gunmetal", MeshSource::ParametricBox { size: [0.12, 0.10, 4.4] }, JointSpec::Fixed),
                 part("fuselage", [0.0, 0.58, 0.4], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [2.20, 1.55, 5.1] }, JointSpec::Fixed),
-                part("canopy", [0.0, 0.82, 3.25], id_rot, "canopy_glass", MeshSource::ParametricBox { size: [1.95, 1.15, 1.65] }, JointSpec::Fixed),
+                part("canopy", [0.0, 0.78, 3.25], id_rot, "canopy_glass", MeshSource::ParametricFrustum { bottom_size: [2.05, 1.85], top_size: [1.60, 1.05], height: 1.25, top_offset_xz: [0.0, -0.35] }, JointSpec::Fixed),
                 part("tail_boom", [0.0, 1.25, -4.4], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [0.52, 0.62, 5.4] }, JointSpec::Fixed),
                 part("tail_fin", [0.0, 1.45, -6.9], id_rot, "olive_fuselage_anodized", MeshSource::ParametricBox { size: [0.18, 1.65, 0.95] }, JointSpec::Fixed),
                 part("rotor_mast", [0.0, 2.75, 0.3], id_rot, "rotor_gunmetal", MeshSource::ParametricCylinder { radius: 0.16, height: 1.25, segments: 12 }, JointSpec::Fixed),
@@ -603,8 +704,8 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                     forward_axis: "+Z".into(),
                 },
                 materials: vec![
-                    MaterialSpec { name: "blued_steel_gunmetal".into(), base_color: [0.16, 0.18, 0.21, 1.0], metallic: 0.85, roughness: 0.28, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.15, dirt: 0.0 },
-                    MaterialSpec { name: "walnut_grip_molded".into(), base_color: [0.28, 0.15, 0.07, 1.0], metallic: 0.0, roughness: 0.65, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, dirt: 0.0 },
+                    MaterialSpec { name: "blued_steel_gunmetal".into(), base_color: [0.16, 0.18, 0.21, 1.0], metallic: 0.85, roughness: 0.28, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.15, damage: 0.0, wetness: 0.0, dirt: 0.0 },
+                    MaterialSpec { name: "walnut_grip_molded".into(), base_color: [0.28, 0.15, 0.07, 1.0], metallic: 0.0, roughness: 0.65, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, damage: 0.0, wetness: 0.0, dirt: 0.0 },
                 ],
                 parts: vec![
                     part("grip", [0.0, 0.0, -len * 0.28], id_rot, "walnut_grip_molded", MeshSource::ParametricBox { size: [w * 0.85, h * 0.58, len * 0.22] }, JointSpec::Fixed),
@@ -626,8 +727,8 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                 forward_axis: "+Z".into(),
             },
             materials: vec![
-                MaterialSpec { name: "bay_coat_twill".into(), base_color: [0.34, 0.17, 0.08, 1.0], metallic: 0.0, roughness: 0.72, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, dirt: 0.1 },
-                MaterialSpec { name: "mane_hair_twill".into(), base_color: [0.07, 0.05, 0.04, 1.0], metallic: 0.0, roughness: 0.85, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, dirt: 0.0 },
+                MaterialSpec { name: "bay_coat_twill".into(), base_color: [0.34, 0.17, 0.08, 1.0], metallic: 0.0, roughness: 0.72, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, damage: 0.0, wetness: 0.0, dirt: 0.1 },
+                MaterialSpec { name: "mane_hair_twill".into(), base_color: [0.07, 0.05, 0.04, 1.0], metallic: 0.0, roughness: 0.85, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, damage: 0.0, wetness: 0.0, dirt: 0.0 },
             ],
             parts: vec![
                 part("leg_fl", [-0.20, 0.0, 0.62], id_rot, "bay_coat_twill", MeshSource::ParametricBox { size: [0.14, 0.96, 0.16] }, JointSpec::Fixed),
@@ -657,9 +758,9 @@ pub fn sample_ir_for_bay(bay_id: &str) -> AssetIr {
                     forward_axis: "+Z".into(),
                 },
                 materials: vec![
-                    MaterialSpec { name: "uniform_twill".into(), base_color: uniform, metallic: 0.0, roughness: 0.78, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, dirt: 0.05 },
-                    MaterialSpec { name: "skin_plain".into(), base_color: [0.76, 0.58, 0.46, 1.0], metallic: 0.0, roughness: 0.52, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, dirt: 0.0 },
-                    MaterialSpec { name: "leather_boots_molded".into(), base_color: [0.06, 0.05, 0.05, 1.0], metallic: 0.0, roughness: 0.45, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, dirt: 0.1 },
+                    MaterialSpec { name: "uniform_twill".into(), base_color: uniform, metallic: 0.0, roughness: 0.78, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.05, damage: 0.0, wetness: 0.0, dirt: 0.05 },
+                    MaterialSpec { name: "skin_plain".into(), base_color: [0.76, 0.58, 0.46, 1.0], metallic: 0.0, roughness: 0.52, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.0, damage: 0.0, wetness: 0.0, dirt: 0.0 },
+                    MaterialSpec { name: "leather_boots_molded".into(), base_color: [0.06, 0.05, 0.05, 1.0], metallic: 0.0, roughness: 0.45, emissive: [0.0; 3], glass: None, clearcoat: None, wear: 0.1, damage: 0.0, wetness: 0.0, dirt: 0.1 },
                 ],
                 parts: vec![
                     part("leg_l", [-0.11, 0.0, 0.0], id_rot, "leather_boots_molded", MeshSource::ParametricBox { size: [0.14, h * 0.48, 0.16] }, JointSpec::Fixed),

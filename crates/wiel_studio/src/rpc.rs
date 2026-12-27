@@ -19,8 +19,10 @@ use crate::doctor::run_doctor;
 use crate::docs;
 use crate::glb::{export_ir_file, export_sample_glb, sample_ir_for_bay};
 use crate::ir::{AssetIr, SoftTissueMode, SoftTissueZone};
+use crate::matgraph::bake_material_graph;
 use crate::render::{inspect_glb, validate_and_render_all, validate_and_render_mode, RenderMode};
 use crate::rig::{apply_wear_preset, auto_rig_hard_surface, WearPreset};
+use crate::sidecar::call_sidecar;
 
 #[derive(Debug, Deserialize)]
 struct RpcRequest {
@@ -225,6 +227,30 @@ fn dispatch(method: &str, params: &Value) -> Result<Value, (i32, String)> {
             let out_text = serde_json::to_string_pretty(&ir).map_err(|e| (-32603, e.to_string()))?;
             std::fs::write(&ir_path, out_text).map_err(|e| (-32603, e.to_string()))?;
             Ok(json!({ "ok": true, "zones": ir.soft_tissue.len() }))
+        }
+        "mat.bake_graph" => {
+            let stem = params.get("stem").and_then(Value::as_str).unwrap_or("lapd_door");
+            let preset_name = params.get("preset").and_then(Value::as_str).unwrap_or("patrol_worn");
+            let preset = WearPreset::from_name(preset_name)
+                .ok_or_else(|| (-32602, format!("unknown preset '{preset_name}'")))?;
+            let decal = params.get("decal").and_then(Value::as_bool).unwrap_or(true);
+            let size = params.get("size").and_then(Value::as_u64).unwrap_or(512) as u32;
+            let out_dir = PathBuf::from(req_str(params, "out_dir")?);
+            let res = bake_material_graph(
+                stem,
+                [0.90, 0.91, 0.92, 1.0],
+                [0.06, 0.12, 0.26, 1.0],
+                preset,
+                decal,
+                size,
+                &out_dir,
+            )
+            .map_err(|e| (-32603, e))?;
+            serde_json::to_value(res).map_err(|e| (-32603, e.to_string()))
+        }
+        "sidecar.capabilities" => call_sidecar("capabilities", json!({})).map_err(|e| (-32603, e)),
+        "gen.multiview" | "gen.image_to_3d" | "part.segment" | "part.complete_amodal" | "tex.delight" => {
+            call_sidecar(method, params.clone()).map_err(|e| (-32603, e))
         }
         "validate_and_render" => {
             let input = PathBuf::from(req_str(params, "input")?);
