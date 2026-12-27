@@ -7,9 +7,9 @@ All Poly Haven textures are licensed **CC0 1.0 Universal (Public Domain)**.
 |---:|---|---|
 | 0 | `MAT_TERRAIN` | Poly Haven CC0 (`dirt_floor`) |
 | 1 | `MAT_STONE` | Poly Haven CC0 (`brick_wall_001`) |
-| 2 | `MAT_WOOD` | Poly Haven CC0 (`wood_planks`) |
+| 2 | `MAT_WOOD` | Poly Haven CC0 (`wood_floor`, patch and recipe in `tools/textures/scans.py`) |
 | 3 | `MAT_CLOTH` | Poly Haven CC0 (`hessian_230`) |
-| 4 | `MAT_PLAIN` | Poly Haven CC0 (`grey_plaster`) |
+| 4 | `MAT_PLAIN` | Poly Haven CC0 (`white_plaster_02`, patch and recipe in `tools/textures/scans.py`) |
 | 5 | `MAT_PAINT` | Poly Haven CC0 (`metal_plate_02`) |
 | 6 | `MAT_CONCRETE` | Poly Haven CC0 (`brushed_concrete`) |
 | 7 | `MAT_FOLIAGE` | Poly Haven CC0 (`leafy_grass`) |

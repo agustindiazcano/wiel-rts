@@ -39,9 +39,9 @@ TEX_SIZE = 512
 LAYERS = [
     (0, "terrain", "dirt_floor", 0.55, (0.72, 0.96), 2.8, False),
     (1, "stone", "brick_wall_001", 0.65, (0.68, 0.94), 4.0, False),
-    (2, "wood", "wood_planks", 0.60, (0.60, 0.88), 3.6, False),
+    (2, "wood", "wood_floor", 0.60, (0.60, 0.88), 3.6, False),
     (3, "cloth", "hessian_230", 0.50, (0.82, 0.96), 1.6, False),
-    (4, "plain", "grey_plaster", 0.25, (0.45, 0.72), 0.5, False),
+    (4, "plain", "white_plaster_02", 0.25, (0.45, 0.72), 0.5, False),
     (5, "paint", "metal_plate_02", 0.45, (0.28, 0.65), 2.0, False),
     (6, "concrete", "brushed_concrete", 0.50, (0.68, 0.92), 3.2, False),
     (7, "foliage", "leafy_grass", 0.55, (0.52, 0.84), 1.6, False),

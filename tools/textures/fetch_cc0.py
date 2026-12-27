@@ -19,9 +19,9 @@ USER_AGENT = "WielRTS-TextureTool/1.0 (https://github.com/agustindiazcano/wiel-r
 CC0_MATERIALS: list[tuple[int, str, str]] = [
     (0, "terrain", "dirt_floor"),
     (1, "stone", "brick_wall_001"),
-    (2, "wood", "wood_planks"),
+    (2, "wood", "wood_floor"),
     (3, "cloth", "hessian_230"),
-    (4, "plain", "grey_plaster"),
+    (4, "plain", "white_plaster_02"),
     (5, "paint", "metal_plate_02"),
     (6, "concrete", "brushed_concrete"),
     (7, "foliage", "leafy_grass"),
