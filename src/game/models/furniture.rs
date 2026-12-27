@@ -796,14 +796,156 @@ pub fn fruit_stand() -> MeshData {
     b.finish_grounded()
 }
 
+// Closed, analytically shaded apple meridian, sampled at curvature-selected knots.
+// Static decorative asset only; no shared renderer or placement code.
+fn apple_mesh(mesh: &mut MeshData, p: Vec3, k: i32, col: Rgb, upper: bool) {
+    let b = 0.30 + 0.06 * hash2(k, 44);
+    let mx = ((1.0f32 / (b * 10.0)).powf(1.0 / 9.0) * 0.9)
+        .max((1.0f32 / (0.2 * 8.0)).powf(1.0 / 7.0) * 0.875);
+    let sy = 0.047 * 0.98 / mx;
+    let sx = 0.052 / (1.0f32 + 0.045 * 0.045).sqrt();
+    let tilt = Quat::from_rotation_z(hash2(k, 2) - 0.5);
+    let phase = TAU * hash2(k, 45);
+    let base = mesh.vertices.len();
+    let ns = if upper { [6usize, 8, 7] } else { [6usize, 6, 6] };
+    let offsets = [1usize, 1+ns[0], 1+ns[0]+ns[1]];
+    let top = base+1+ns.iter().sum::<usize>();
+    assert!(top+9<=u16::MAX as usize);
+    let mut point = |lat: f32, ang: f32, pole: bool| {
+        let (s, c) = lat.sin_cos();
+        let (a, d) = ang.sin_cos();
+        let (coef, pow) = if s >= 0.0 { (b, 10.0f32) } else { (0.20, 8.0f32) };
+        let r = if pole { 0.0 } else { sx * c * (1.0 + 0.045 * s) };
+        let y = sy * (s - s.signum() * coef * s.abs().powf(pow));
+        let dr = sx * (-s * (1.0 + 0.045 * s) + 0.045 * c * c);
+        let dy = sy * c * (1.0 - coef * pow * s.abs().powf(pow - 1.0));
+        let n = if pole { Vec3::Y * s.signum() } else { v3(dy * d, -dr, dy * a).normalize() };
+        mesh.vertices.push(Vertex::pack_full((p + tilt * v3(r * d, y, r * a)).to_array(), (tilt * n).to_array(), col, 0, MAT_PLAIN));
+    };
+    point(-PI / 2.0, 0.0, true);
+    for (row, lat) in [-39.078f32, 9.004, 47.710].into_iter().enumerate() {
+        for j in 0..ns[row] { point(lat.to_radians(), phase + TAU * j as f32 / ns[row] as f32, false); }
+    }
+    point(PI / 2.0, 0.0, true);
+    let idx = |row: usize, j: usize| (base + offsets[row] + j % ns[row]) as u16;
+    for j in 0..ns[0] { mesh.indices.extend_from_slice(&[base as u16, idx(0,j), idx(0,j+1)]); }
+    for row in 0..2 {
+        let (na, nb) = (ns[row], ns[row+1]);
+        let (mut i, mut j) = (0usize, 0usize);
+        while i<na || j<nb {
+            if i<na && (j==nb || (i+1)*nb <= (j+1)*na) {
+                mesh.indices.extend_from_slice(&[idx(row,i),idx(row+1,j),idx(row,i+1)]); i+=1;
+            } else {
+                mesh.indices.extend_from_slice(&[idx(row,i),idx(row+1,j),idx(row+1,j+1)]); j+=1;
+            }
+        }
+    }
+    for j in 0..ns[2] {mesh.indices.extend_from_slice(&[idx(2,j),top as u16,idx(2,j+1)]);}
+    // Small cap stem on the upper group, within the old fruit footprint.
+    // Lower group uses 36 triangles; upper group uses 42 + 12 =54.
+    if upper {
+        let st=mesh.vertices.len() as u16;
+        let y0 = sy*(1.0-b)-0.0003;
+        let y1 = 0.046;
+        let lean = (hash2(k,53)-0.5)*0.004;
+        let stem_col=mul_rgb(col,0.47);
+        for row in 0..2 { for j in 0..3 {
+            let a=phase+TAU*j as f32/3.0;
+            let rad=if row==0{0.0025}else{0.0018};
+            let pt = v3(rad*a.cos()+row as f32*lean, if row==0{y0}else{y1},rad*a.sin());
+            let n=v3(a.cos(),0.,a.sin());
+            mesh.vertices.push(Vertex::pack_full((p+tilt*pt).to_array(),(tilt*n).to_array(),stem_col,0,MAT_PLAIN));
+        }}
+        for row in 0..2 {
+            let pt=v3(row as f32*lean,if row==0{y0}else{y1},0.);
+            let n=Vec3::Y*(if row==0{-1.}else{1.});
+            mesh.vertices.push(Vertex::pack_full((p+tilt*pt).to_array(),(tilt*n).to_array(),stem_col,0,MAT_PLAIN));
+        }
+        for j in 0..3 {
+            let k=(j+1)%3;let (a,b,c,d)=(st+j,st+j+3,st+k+3,st+k);
+            mesh.indices.extend_from_slice(&[a,b,c,a,c,d,st+6,a,d,b,st+7,c]);
+        }
+    }
+    // Preserve each original sampled fruit AABB, rather than expanding its
+    // presentation envelope. Scale about the unchanged centre, never enlarge.
+    let mut old_lo=Vec3::splat(f32::MAX);let mut old_hi=Vec3::splat(f32::MIN);
+    for row in 0..=3 {
+        let phi=-PI/2.+PI*row as f32/3.;
+        let (v,c)=phi.sin_cos();
+        let r=0.052*c.max(0.).max(1e-3);
+        for j in 0..7 {
+            let a=(j as f32+0.5)*TAU/7.;
+            let v0=tilt*v3(r*a.cos(),0.047*v,r*a.sin());
+            old_lo=old_lo.min(v0);old_hi=old_hi.max(v0);
+        }
+    }
+    let mut new_lo=Vec3::splat(f32::MAX);let mut new_hi=Vec3::splat(f32::MIN);
+    for v in &mesh.vertices[base..] {let q=Vec3::from(v.position)-p;new_lo=new_lo.min(q);new_hi=new_hi.max(q);}
+    let scale=(old_hi/new_hi).min(old_lo/new_lo).min(Vec3::ONE);
+    for v in &mut mesh.vertices[base..] {
+        let local=Vec3::from(v.position)-p;
+        // Anchor the underside on the old lower AABB so the decorative
+        // fruit does not acquire an artificial gap above its support. The
+        // original centre and upper envelope remain unchanged.
+        let sy=if local.y<0.0 {old_lo.y/new_lo.y}else{(old_hi.y/new_hi.y).min(1.0)};
+        let scale=v3(scale.x,sy,scale.z);
+        v.position=(p+local*scale).to_array();
+        let n=v3(v.normal[0] as f32,v.normal[1] as f32,v.normal[2] as f32);
+        let n=(n/scale).normalize_or(Vec3::Y);
+        v.normal[0]=(127.*n.x).round() as i8;v.normal[1]=(127.*n.y).round() as i8;v.normal[2]=(127.*n.z).round() as i8;
+    }
+
+}
+
+// Same fixed offline AO policy as MeshBuilder::finish_grounded, restricted to
+// this packed static decorative mesh; no change to engine or runtime.
+fn fruit_bake_contact(mesh: &mut MeshData) {
+    const N: usize = 64;
+    const RAYS: usize = 22;
+    let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+    for v in &mesh.vertices {
+        let p = Vec3::from(v.position);
+        lo = lo.min(p); hi = hi.max(p);
+    }
+    let cell = (hi-lo).max_element().max(1e-3) / (N as f32 - 6.0);
+    let org = lo - Vec3::splat(cell * 3.0);
+    let mut grid = vec![false; N*N*N];
+    let at = |p: Vec3| -> Option<usize> {
+        let g = (p-org)/cell;
+        if g.min_element() < 0.0 || g.max_element() >= N as f32 { return None; }
+        Some(g.x as usize + N*(g.y as usize+N*g.z as usize))
+    };
+    for t in mesh.indices.chunks_exact(3) {
+        let [a,b,c] = [0,1,2].map(|k| Vec3::from(mesh.vertices[t[k] as usize].position));
+        let (ab,ac)=(b-a,c-a);
+        let steps=((ab.length().max(ac.length()).max((c-b).length())/(cell*0.7)).ceil() as usize).clamp(1,96);
+        for i in 0..=steps { for j in 0..=(steps-i) {
+            if let Some(k)=at(a+ab*(i as f32/steps as f32)+ac*(j as f32/steps as f32)){grid[k]=true;}
+        }}
+    }
+    let dirs:Vec<Vec3>=(0..RAYS).map(|r| {let y=1.0-2.0*(r as f32+0.5)/RAYS as f32; let phi=r as f32*2.399_963; let s=(1.0-y*y).sqrt(); v3(phi.cos()*s,y,phi.sin()*s)}).collect();
+    for v in &mut mesh.vertices {
+        let pos=Vec3::from(v.position);
+        let n=v3(v.normal[0] as f32,v.normal[1] as f32,v.normal[2] as f32).normalize_or(Vec3::Y);
+        let start=pos+n*cell*1.9;
+        let (mut occ,mut total)=(0.0,0.0);
+        for &d in &dirs { let w=d.dot(n); if w<0.12 {continue;} total+=w;
+            for k in 0..11 {
+                let p=start+d*cell*(k as f32*1.35);
+                if p.y<lo.y || at(p).is_some_and(|i| grid[i]) {occ+=w*(1.0-k as f32/11.0);break;}
+            }
+        }
+        let scale=1.0-0.85*(occ/total.max(1e-3));
+        for c in &mut v.color[..3] {*c=(*c as f32*scale).round() as u8;}
+    }
+}
+
 /// Fruit heaped on the slope of the stand: set it down at y = 0.60 of the stand.
 pub fn fruit_pile() -> MeshData {
-    let mut b = MeshBuilder::new(MAT_SKIN);
+    let mut mesh = MeshData {vertices:Vec::new(), indices:Vec::new()};
     let q = Quat::from_rotation_z(-SLOPE);
-    let mut one = |p: Vec3, k: i32| {
-        let shade = 0.82 + 0.26 * hash2(k, 31);
-        b.mat(MAT_PLAIN);
-        b.blob(p, v3(0.052, 0.047, 0.052), 2.0, Quat::from_rotation_z(hash2(k, 2) - 0.5), 7, mul_rgb(cotton(), shade));
+    let mut one = |p: Vec3, k: i32, upper:bool| {
+        apple_mesh(&mut mesh,p,k,mul_rgb(cotton(),0.82+0.26*hash2(k,31)),upper);
     };
     let mut k = 0;
     for i in 0..7 {
@@ -816,12 +958,62 @@ pub fn fruit_pile() -> MeshData {
                 }
                 let jitter = 0.008 * (hash2(k, 5) - 0.5);
                 let p = q * v3((i as f32 - 3.0) * 0.115 + half + jitter, 0.0, (j as f32 - 4.5) * 0.118 + half - jitter);
-                one(p + Vec3::Y * (0.118 + up as f32 * 0.062), k);
+                one(p + Vec3::Y * (0.118 + up as f32 * 0.062), k, up==1);
                 k += 1;
             }
         }
     }
-    b.finish_grounded()
+    fruit_bake_contact(&mut mesh);
+    mesh
+}
+
+#[cfg(test)]
+mod fruit_geometry_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+    #[test]
+    fn fruit_components_are_closed_and_finite() {
+        for k in 0..80 {
+            for upper in [false,true] {
+                let mut mesh=MeshData{vertices:Vec::new(),indices:Vec::new()};
+                apple_mesh(&mut mesh,Vec3::ZERO,k,[0.4,0.4,0.4],upper);
+                assert_eq!(mesh.indices.len()/3,if upper{54}else{36});
+                let mut edges=BTreeMap::new();
+                let mut volume=0f64;
+                for f in mesh.indices.chunks_exact(3) {
+                    assert!(f.iter().all(|&i|(i as usize)<mesh.vertices.len()));
+                    let [a,b,c]=[0,1,2].map(|i|Vec3::from(mesh.vertices[f[i] as usize].position));
+                    assert!(a.is_finite()&&b.is_finite()&&c.is_finite());
+                    assert!((b-a).cross(c-a).length_squared()>1e-16);
+                    volume+=a.as_dvec3().dot(b.as_dvec3().cross(c.as_dvec3()))/6.;
+                    for (u,v) in [(f[0],f[1]),(f[1],f[2]),(f[2],f[0])] {
+                        *edges.entry((u.min(v),u.max(v))).or_insert(0usize)+=1;
+                    }
+                }
+                assert!(volume>0. && edges.values().all(|&n|n==2));
+                for v in &mesh.vertices {
+                    let n=v3(v.normal[0] as f32,v.normal[1] as f32,v.normal[2] as f32)/127.;
+                    assert!((0.985..=1.015).contains(&n.length()));
+                    assert_eq!(v.color[3],MAT_PLAIN);
+                }
+            }
+        }
+    }
+    #[test]
+    fn fruit_pile_catalogue_and_reproducibility() {
+        let a=fruit_pile();let b=fruit_pile();
+        assert_eq!(a.indices.len()/3,3384);
+        assert!(a.indices.len()/3<=3400);
+        assert_eq!(a.vertices.len(),1908);
+        assert_eq!(a.indices,b.indices);
+        for (v,w) in a.vertices.iter().zip(b.vertices.iter()) {
+            assert_eq!(v.position,w.position);
+            assert_eq!(v.normal,w.normal);
+            assert_eq!(v.color,w.color);
+            let p=Vec3::from(v.position);
+            assert!(p.is_finite()&&p.x.abs()<=0.40&&p.z.abs()<=0.58&&p.y>=0.0&&p.y<=0.27);
+        }
+    }
 }
 
 /// Bench of a restaurant; its back is at -Z.

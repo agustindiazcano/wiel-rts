@@ -586,3 +586,6 @@
 
 ## Immediate Next Step
 - The author watches the FORTRESS ISLAND cinematic with sound and tries the battle; also the big maps and LV-2. Adjust whatever they say (see `PENDING.md`).
+
+## Neutral fruit display (2026-12-26)
+- Actual `fruit_pile()` decorative model remodeled with analytic normals and curvature-allocated closed geometry; original centres/tint and per-fruit envelope preserved. 3360→3384 triangles (3400 cap), 2240→1908 vertices. Matched native captures and independent QA; 2 focused tests, 19 combined scoped tests. Still stylized; no hardware/GPU or gameplay claims. See docs/ART_FRUIT.md.

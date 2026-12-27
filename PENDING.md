@@ -244,3 +244,5 @@
 - [ ] **Audio follow-up**. Check live levels and frame times on the UHD 620. Connect the two crash cues when aircraft destruction events exist. Replace the pitch-shifted wood effects with dedicated recordings.
 - [ ] ⚪ **Explosions**: the `Sfx::Boom` sound already exists (the dropship landing uses it) and drums of fuel explode.
 - [ ] ⚪ **Final name of the game**: Wiel RTS is a code name.
+
+- [x] Neutral fruit display: actual compact analytic apple-like models, exact catalogue cap, closed topology and matched native/toaster checks. See `docs/ART_FRUIT.md`.
