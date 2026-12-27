@@ -41,6 +41,19 @@ i5-8365U + UHD 620, Windows 11, MSVC, release binary of the game. Median ms per 
 - **`WATER LAB` does not reach 60 FPS, and no solver can make it**: at 1920x1009 it gives 26–27 FPS in TOASTER and 22–24 in PHOTOREAL with either backend. `cpu_update_ms` falls from 3.3 to 0.8, but the frame takes 37 to 45 ms and nearly all of it is drawing the water.
 - Baselines for Phase 3 (`crowd_cost`): update of 500 / 2,000 / 5,000 hostiles, 0.638 / 2.826 / 7.128 ms; one 288×288 flow field, 0.869 ms.
 
+**Stress** (`stress_side_by_side`, second of two rounds, 180 steps, everything awake; optimized build of the solver outside the game):
+
+| Scene | Rust | C17 (p99) | Faster |
+|---|---|---|---|
+| 5,000 balls in a heap | 38.55 | 13.29 (27.92) | 2.9× |
+| 10,000 balls in a heap | 83.57 | 30.87 (66.31) | 2.7× |
+| 4,000 balls, two clouds that crash at 15 m/s each | 15.74 | 3.97 (8.71) | 4.0× |
+| 1,000 crates (8,000 spheres) stacked | 37.46 | 4.84 (10.40) | 7.7× |
+| 2,000 balls, a blast every half second | 11.16 | 3.69 (7.98) | 3.0× |
+| 300 crates, a blast every half second | 10.13 | 1.98 (4.35) | 5.1× |
+
+Not comparable yet: thousands of hostiles (only Rust exists; Phase 3) and ragdolls (milestone 2). Each brings its own side by side: 500 / 2,000 / 5,000 hostiles, and 24 to 200 ragdolls in a blast.
+
 **Go/no-go: go for the physics**, with real scenes well under 2,400 bodies pressing on each other. The frame rate of `WATER LAB` is work for the shaders of `wiel-engine`.
 
 **On by default since 2026-12-27.** Both labs start in C17 and `M` goes back to Rust. It asks nobody for new tools: `meshopt`, in the engine, already needed the same compiler. `cargo build --no-default-features --features cpu-assist` leaves the game without C kernels, and what is built on them (the ragdolls of milestone 2) will not exist there.
