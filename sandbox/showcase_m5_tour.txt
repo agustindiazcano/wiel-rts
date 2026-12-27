@@ -1,0 +1,30 @@
+# Headless tour of MODEL SHOWCASE verifying M5 PBR UV textures, transmissive glass, and glTF animations
+map showcase
+gfx photoreal
+tod day
+wait 0.6
+
+# Bay 6: Repaired .357 Magnum Revolver (UV baseColorTexture)
+showcase bay revolver
+showcase spin off
+showcase yaw 35
+cam pose 0.0 2.0 3.2 0.0 1.25 0.0
+frames 4
+screenshot target/iter/showcase_m5_revolver.png
+
+# Bay 4: LAPD Cruiser (UV door texture + KHR_materials_transmission Fresnel glass)
+showcase bay lapd_cruiser
+showcase yaw 42
+cam pose 4.2 2.4 5.2 0.0 0.9 0.0
+frames 4
+screenshot target/iter/showcase_m5_cruiser.png
+
+# Bay 5: UH-1 Huey (glTF 2.0 animation channels + Fresnel canopy glass)
+showcase bay uh1_huey
+showcase yaw 30
+cam pose 5.5 3.0 6.5 0.0 1.4 0.0
+wait 0.4
+frames 4
+screenshot target/iter/showcase_m5_huey.png
+
+quit

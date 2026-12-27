@@ -24,6 +24,7 @@ pub struct ProjectTextureConfig {
     pub roughness: f32,
     pub flip_u: bool,
     pub tex_max_dim: u32,
+    pub repair: bool,
 }
 
 impl Default for ProjectTextureConfig {
@@ -34,6 +35,7 @@ impl Default for ProjectTextureConfig {
             roughness: 0.36,
             flip_u: false,
             tex_max_dim: 512,
+            repair: false,
         }
     }
 }
@@ -659,7 +661,22 @@ pub fn project_reference_texture(
     out_path: &Path,
     cfg: &ProjectTextureConfig,
 ) -> Result<ProjectTextureReport, String> {
-    let (positions, normals, indices) = load_baked_mesh(mesh_path)?;
+    let (mut positions, mut normals, mut indices) = load_baked_mesh(mesh_path)?;
+    if cfg.repair {
+        let mut rmesh = crate::repair::RepairableMesh {
+            positions,
+            normals,
+            uvs: Vec::new(),
+            colors: Vec::new(),
+            has_uvs: false,
+            has_colors: false,
+            indices,
+        };
+        crate::repair::repair_mesh_data(&mut rmesh, &crate::repair::RepairConfig::default());
+        positions = rmesh.positions;
+        normals = rmesh.normals;
+        indices = rmesh.indices;
+    }
 
     let mut bmin = Vec3::splat(f32::INFINITY);
     let mut bmax = Vec3::splat(f32::NEG_INFINITY);
