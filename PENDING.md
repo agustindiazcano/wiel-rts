@@ -86,10 +86,51 @@
   - [ ] 🟡 **Left of P4**: 2,400 balls in one heap take 4.3 ms (goal: 3); real inertia of flat boxes and box against box; `trace` over the BVH4.
   - [ ] **P3 & P6 / Phase 3 — Batched BVH4 LOS/Ballistics & Spatial Crowd AI**: C17/ISPC static BVH4 batched LOS/ballistics (`senses.rs`, `ballistics.rs`, `cover.rs`), fused 2D CSR SIMD crowd separation + pack-count + heavy-shield sweep (`zombie.rs`, Phase 3.3 >2,000 hostiles, benchmarked vs Rust `pulp`/`wide`), bit-packed BFS/HPA\* flow-field kernel (`nav.rs`), and AI LOD (>45 m).
 
+## Agent-First 3D & Animation Studio (`wiel-studio`) & `MODEL SHOWCASE` Map (2026-12-27)
+- [x] **M0 + M1 + M2 Rust Core + M3 + M4 Core + Colab Pro GPU Bridge (`feat/wiel-studio-m0`)**: added `MapId::ModelShowcase` (`MODEL SHOWCASE`, 8 dedicated bays + central 5×5 m turntable + south procedural comparison bay + live `.glb` mtime hot-reload via `Renderer::set_meshes`), added `3D STUDIO` menu button (`src/game/menu.rs`, `src/game/studio_launch.rs`), and built standalone workspace crate `crates/wiel_studio/` (`doctor` with Colab Pro CLI check, `docs ls|find|cat|schema`, `asset_ir.schema.json` with `schemars 1.0`, stdio JSON-RPC 2.0 server `rpc`, native MCP stdio server `mcp`, `init`/`build`/`inspect`/`preset`/`rig-hard-surface`/`bake`/`animate`/`export-chr`/`project-texture`/`sidecar-status`, smooth curved geometry engine `geom.rs` (`ParametricLathe`/`ParametricLoft`/`ParametricCapsule`), pure-Rust BSP CSG booleans & Loop subdivision (`mesh_ops.rs`), native `gltf-json` `.glb` packer with `TEXCOORD_0` UVs, embedded PNG `baseColorTexture`, and glTF 2.0 `animations` channels, headless `wgpu` 6-view `validate_and_render` with all 5 diagnostic modes + textured sampling + two-pass Fresnel transmissive glass + fallback smooth normals, WGSL compute Layered PBR Material Graph baker, pure-Rust reference photo texture & vertex-color projector (`texture.rs`), lazy Python/CUDA sidecar + Google Colab Pro remote GPU runner (`sidecar/colab_neural_runner.py`, verified live on T4 with `VAST-AI/TripoSG` + `project-texture` on `.357 Magnum` in `assets/studio/revolver.glb`), Universal Declarative Motion DSL, C17 XPBD soft-tissue kernel `csrc/soft_tissue.c` (`wk_soft_step`), 13-bone `wiel-engine` `.chr` retargeter (`chr.rs`), standalone `crates/wiel_studio/README.md`, and interactive `eframe`/`egui` + `wgpu` window with live inline 6-view GPU preview & Wear/Dirt/Damage/Wetness sliders).
+- [ ] **M2/M4 Extended Multi-View Neural Texturing**: add multi-view 360° neural texturing (`MV-Adapter` / `TRELLIS.2-4B` / `GeoSAM2` / `HoloPart`) on Colab L4/T4 for complex 360° characters/vehicles, plus optional `manifold-rust` / `xatlas` and MPFB2 CC0 human morph bases.
+- [ ] **M5 — `wiel-engine` PBR/Glass/Skin Upgrade & Standalone Repo Extraction**: full textured PBR + `KHR_materials_transmission` glass + glTF skinning/animation playback in `wiel-engine`, then extract `crates/wiel_studio/` to its own Git repository.
+
+## Memory & VRAM Optimization Plan (2026-12-27)
+- [ ] **Master Memory & VRAM Plan** ([docs/MEMORY_AND_VRAM_PLAN.md](docs/MEMORY_AND_VRAM_PLAN.md)): focus on GPU VRAM/bandwidth, CPU cache locality, and UMA guardrails in Rust + `wgpu` (not chasing arbitrary low-RAM numbers on 16–32 GB PCs).
+  - [ ] **Phase M1 (`wiel-engine` + `wiel-rts`)**: Native `BC7`/`BC5` GPU upload (`TEXTURE_COMPRESSION_BC`, 4× texture VRAM & UHD 620 DDR bandwidth cut) and immediate drop of CPU staging copies after upload.
+  - [ ] **Phase M2 (`wiel-engine`)**: Descriptor-keyed Transient `wgpu::Texture` Pool (`wgpu` equivalent of render-graph heap aliasing) + strict format discipline (`Rg11b10Ufloat`, `Depth16Unorm`, `Rg16Float`) and preset-downscale target cleanup.
+  - [ ] **Phase M3 (`wiel-rts`)**: Per-frame CPU scratch arenas (`bumpalo` or reusable cleared `Vec` pools) for culling, squad AI, nav, and HUD to eliminate heap fragmentation and p99 spikes.
+  - [ ] **Phase M4 (`wiel-engine` + `wiel-rts`)**: Live GPU/RAM byte telemetry in `MemoryBudget`, clean map-transition resource release + automated leak soak test, and `<= 8 GB` UMA eviction thresholds for cold `BIG CITY` caches.
+  - [ ] **Phase M5 (`wiel-engine` + `wiel-rts`)**: Two-pass Hi-Z GPU occlusion culling (`multi_draw_indexed_indirect`) and periodic `cargo-bloat` / `cargo-llvm-lines` audit on cold paths.
+
+## MODEL LAB: what is left (2026-12-27)
+- [x] Models by Blender scripts (AK-47, police car, human figure, golem, replica of the marine) and their map, with movements of our own.
+- [ ] Replica of the marine: narrower shoulders with the arms down, and a face with more detail.
+- [ ] If the author likes them: use the replica as an outfit, the AK-47 as a weapon of the shop, the car in the traffic, and the golem as the giant of section 17 of [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md). The car and the AK need a cheaper model first.
+
+## Realistic animation and models (2026-12-27)
+- [x] Steps A1 to A5: meter, planted feet, 16 free clips, clips in the game and the comparison in ANIMATION LAB.
+- [ ] **Author**: look at the clips against the formulas (`B` in ANIMATION LAB, `clips on|off`) and say whether A6 goes on.
+- [ ] Name 100STYLE (Ian Mason, Sebastian Starke, Taku Komura, CC BY 4.0) in the credits of the game: there is no credits page yet.
+- [ ] Clips fast enough for crouching, going back, going sideways and sprinting: the free ones are not.
+- [ ] A turn of 90 degrees in one frame still moves the knees too fast (1351 degrees/s, limit 714).
+- [ ] Civilians and crowd have no memory of their feet (`Moves`): a sudden stop may slide.
+- [ ] **Motion clips** ([docs/ANIMATION_AND_MODELS_PLAN.md](docs/ANIMATION_AND_MODELS_PLAN.md), part A; [research](docs/ANIMATION_AND_MODELS_RESEARCH.md)): meter of foot sliding, feet planted with IK, free clips of Rocketbox and 100STYLE, reader of clips, and then clips taken from our own video.
+- [ ] **Models by an agent** (part B): Blender to model and bake, vgpu to look and measure, LODs by error in pixels, and a test of UV and normal map before touching the engine.
+- [ ] 🟡 **Decisions of the author**: GPU account and who is filmed; whether the game will be sold, which decides which tools may be used.
+
+## Try vgpu, by Vercel (2026-12-27)
+- [ ] **Research and try [vgpu](https://vgpu.sh)** ([docs/VGPU.md](docs/VGPU.md), with the prompt for the session): model a stone golem from nothing by code, look at it without a window, animate it and export it to `.glb`; then decide whether it is better than `tools/models`.
+
 ## Expanded Sandbox Physics, Perks, Weapon Customization & Fire Plan (2026-12-27)
 - [ ] **Master Gameplay & Physics Expansion Plan** ([docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md)):
-  - [ ] **Enlarged 5-zone `PHYSICS LAB` (140×140 m)**: gravity/pyramids, destructible 2-storey house/bunker, ragdoll range, Half-Life prop-stacking/climbing course, and fire/trees yard.
-  - [ ] **C17 XPBD Ragdolls**: 12–24 active ragdolls × 11 particles / 10 bones + bake-and-sleep + hit-zone death impulses (`CharacterId` + `part_id` corpse shader for creatures).
+  - [ ] **`PHYSICS LAB` by stations, about 400×400 m** (section 15): panels with `START`, `CLEAN` and `RESET` in each one, nothing starts by itself. Crashes, running over, explosions among living units, helicopters with soldiers or a container on ropes, shooting down with missiles, crash landing, glass tank that floods, crushing, types of ground, houses, doors and fences, craters, strength and fire.
+  - [ ] **Five zones of the lab** (section 1, now stations of the bigger lab): gravity/pyramids, destructible 2-storey house/bunker, ragdoll range, Half-Life prop-stacking/climbing course, and fire/trees yard.
+  - [ ] **C17 XPBD Ragdolls**: 12–24 active ragdolls × 11 particles / 10 bones + bake-and-sleep (the dead freeze in their last pose until a bullet, a melee hit, a blast or a push wakes them) + hit-zone death impulses (`CharacterId` + `part_id` corpse shader for creatures).
+  - [ ] **Vehicle Physics** (section 9 of the plan; `vehicles/wheels.rs`, `Game::run_over`): crashes by mass and speed (the heavy one pushes, throws or crushes the light one), dents and wrecks, street objects that break or fall, people run over who fly as ragdolls without always dying and get up, bicycle and train.
+  - [ ] **The squad lifts, carries, drags, stacks and throws on orders**, and the player drags heavy things and not only bodies (section 10).
+  - [ ] **`TOWN` with physics on** (`map townphysics`): buildings that are destroyed and collapse, fires that spread from house to house, crashes, ragdolls and craters, with a switch `off`, `light` or `full` for each map (section 16).
+  - [ ] **Aircraft** that crash against each other and against buildings, run over or crush who is under them, are shot down and slide along the ground; ropes for soldiers and loads (section 11).
+  - [ ] **Giants in the lab, asleep until their button**: squid whose tentacles grab and throw, and golems that fight, throw, fall and crush (section 17).
+  - [ ] **Craters** of explosions and crashes; doors by material (a metal one is only knocked down whole) and fences that break or bend (section 12).
+  - [ ] **Types of ground**: ice, mud, sand, earth, grass, snow and water to the waist, for people, vehicles and objects (section 13).
+  - [ ] **Swimming, floating and drowning** for living units and bodies (section 14).
   - [ ] **Modular Building Destruction & Collapse**: subdivided `Piece` panels, C17 BFS support graph, 64–128 physical debris pool, single-mesh `GeometryArena` update, BVH4 `active_mask` sync with `ballistics.rs`/`senses.rs`/`cover.rs`/`nav.rs`.
   - [ ] **Half-Life Object Grabbing, Charged Throws & Stack-Climbing** (`haul.rs`): grab any prop (cans, stones, crates, furniture, bodies), hold-to-charge throw scaled by player strength, material kinetic damage, and standing/jumping/climbing on prop stacks (anti-prop-fly guard).
   - [ ] **Per-Unit Kill Counter, XP Levels & Shop-Gated Perks** (`perks.rs`, `shop.rs`, `allies.rs`): individual `kills`/`xp`/`level` per unit (player + every squadmate), perks & high-tier items bought with Gold and gated by XP level.

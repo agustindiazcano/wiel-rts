@@ -1,0 +1,114 @@
+# Records the legs of the player at each pace, for tools/motion/check.py. About 40 s.
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/motion_record.txt --exit-after-script
+map animlab
+god on
+hud off
+fixeddt 0.0166667
+tp -36 30
+cam shoulder
+look 1.5708 0
+frames 30
+# walk
+tp -36 30
+look 1.5708 0
+key caps on
+frames 2
+key caps off
+key w on
+wait 1
+motion record sandbox/out/motion/walk.txt 3
+wait 3.3
+key w off
+wait 0.6
+# walk_back
+tp -36 30
+look 1.5708 0
+tp -20 30
+key s on
+wait 1
+motion record sandbox/out/motion/walk_back.txt 3
+wait 3.3
+key s off
+wait 0.6
+# walk_side
+tp -36 30
+look 1.5708 0
+tp -36 24
+look 3.1416 0
+key d on
+wait 1
+motion record sandbox/out/motion/walk_side.txt 3
+wait 3.3
+key d off
+wait 0.6
+# walk_diagonal
+tp -36 30
+look 1.5708 0
+tp -36 22
+key w on
+key d on
+wait 1
+motion record sandbox/out/motion/walk_diagonal.txt 3
+wait 3.3
+key w off
+key d off
+key caps on
+frames 2
+key caps off
+wait 0.6
+# run
+tp -36 30
+look 1.5708 0
+key w on
+wait 1
+motion record sandbox/out/motion/run.txt 3
+wait 3.3
+key w off
+wait 0.6
+# run_side
+tp -36 30
+look 1.5708 0
+tp -36 24
+look 3.1416 0
+key d on
+wait 1
+motion record sandbox/out/motion/run_side.txt 3
+wait 3.3
+key d off
+wait 0.6
+# sprint
+tp -36 30
+look 1.5708 0
+key w on
+key shift on
+wait 1
+motion record sandbox/out/motion/sprint.txt 2
+wait 2.3
+key w off
+key shift off
+wait 0.6
+# crouch
+tp -36 30
+look 1.5708 0
+stance crouch
+frames 40
+key w on
+wait 1
+motion record sandbox/out/motion/crouch.txt 3
+wait 3.3
+key w off
+stance stand
+wait 0.6
+# start, turn a corner and stop
+tp -30 26
+look 1.5708 0
+motion record sandbox/out/motion/corner.txt 3
+wait 0.3
+key w on
+wait 1
+key w off
+key d on
+wait 1
+key d off
+wait 0.9
+quit

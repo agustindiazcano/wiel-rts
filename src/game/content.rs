@@ -87,6 +87,8 @@ pub enum CharacterId {
     ScientistM,
     ScientistF,
     Worker,
+    /// The marine made by `tools/blender-lab/marine_desert.py` (MODEL LAB).
+    MarineDesert,
     /// The marine with an olive drab uniform, made at start-up.
     Garrison,
     /// The same in the colors of 1944.
@@ -113,8 +115,8 @@ macro_rules! character {
     };
 }
 
-const CHARACTERS: [CharacterFiles; 5] =
-    [character!("officer"), character!("marine"), character!("scientist_m"), character!("scientist_f"), character!("worker")];
+const CHARACTERS: [CharacterFiles; 6] =
+    [character!("officer"), character!("marine"), character!("scientist_m"), character!("scientist_f"), character!("worker"), character!("marine_desert")];
 
 /// Olive drab instead of camouflage.
 fn olive(c: [f32; 3]) -> [f32; 3] {

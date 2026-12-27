@@ -11,6 +11,7 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 
 use super::allies::make_room;
+use super::gait;
 use super::crowd::{dress, empty_handed};
 use super::ids::MeshId;
 use super::models::bigcity::{height, BALL_R, HALF, WALK, WATER_Y};
@@ -526,7 +527,7 @@ impl Beach {
             if b.stuck > 0.4 && b.detour.0 <= 0.0 {
                 b.detour = (if b.detour.1 > 0.0 { 0.8 } else { 1.6 }, -b.detour.1);
             }
-            b.phase += dt * if depth > SWIM { 1.2 + 1.6 * b.speed } else if b.speed > 0.2 { 2.2 + 1.7 * b.speed } else { 0.0 };
+            b.phase += dt * if depth > SWIM { 1.2 + 1.6 * b.speed } else { gait::of_height(b.speed, b.look.height).1 };
             let heading = if far > 0.4 && speed > 0.2 && !matches!(b.act, Act::Play(..) if !afraid) { went.x.atan2(went.y) } else { face };
             b.yaw = turn(b.yaw, heading, if afraid { 9.0 } else { 4.5 } * dt);
         }
@@ -574,10 +575,10 @@ impl Beach {
         }
         // Whoever cannot run any farther hides its head
         let cornered = b.fear * (1.0 - b.speed).clamp(0.0, 1.0) * (b.act != Act::Lifeguard && b.depth() < WADE) as u32 as f32;
-        let stride = (b.speed / 5.0).clamp(0.0, 1.0).sqrt();
+        let stride = gait::of_height(b.speed, b.look.height).0;
         let pose = SoldierPose {
             ground,
-            stride: if b.speed < 0.2 { 0.0 } else { stride },
+            stride,
             phase: b.phase,
             lean: 0.12 * b.fear * stride,
             crouch: 0.9 * cornered,

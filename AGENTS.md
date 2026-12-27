@@ -25,6 +25,22 @@ cargo build --profile iter --config "patch.'https://github.com/agustindiazcano/w
 ```
 The path is the folder where the engine is cloned; on the author's PC it is `../engine-test`. This can modify `Cargo.lock`: do not commit it like that. When the change is ready, it is pushed to the engine with a new tag and `tag` is updated here in `Cargo.toml`.
 
+## Building and Running: the Agent Does It, Without Asking
+Building, testing and opening the game are basic steps of any task. **Do them yourself, always, in the same turn**: do not ask for permission, do not hand commands to the author and do not leave "now build it" as a next step.
+
+1. **After pulling, changing branch or touching code**: build with `cargo build --profile iter`, run the tests of what changed (`cargo test --profile iter NAME`) and fix what fails.
+2. **Check it in the game**: `target/iter/wiel_rts.exe --headless --script X --exit-after-script --maps EMPTY_FOLDER`, and look at the captures and the `[console]` answers.
+3. **When the author wants to play or see it**: build first, then open `target/iter/wiel_rts.exe` with its window, on the map in question (`wiel_rts.exe bigcity`).
+4. **If a tool is missing**: look for it, install it if it is not there, and go on. Only ask when it needs administrator rights, money or a password.
+5. **At the end**: say in a line or two what was built, whether it passed and where the executable is.
+
+The tools: [Rust](https://www.rust-lang.org/) and a C compiler for the kernels of `csrc/` (`build.rs` calls it). On the author's PC everything is installed: plain `cargo` is in PATH, with the MSVC toolchain and Visual Studio Build Tools 2022. The GNU toolchain in `target/toolchain` is an older one: do not mix them, since each change of toolchain rebuilds everything.
+- A full build takes 2 to 5 minutes (after a big pull, a new engine tag or a change of toolchain): run it in the background. The next ones are much shorter.
+- If the build cannot replace `wiel_rts.exe`, the game is open: ask the author to close it, do not kill it.
+- **Never run `cargo clean` nor delete `target/`**: the saved maps are in there.
+
+This is not a permission for everything: publishing, merging, and deleting work or saved maps are still the author's decision.
+
 ## Mandatory Session Start and End Protocol
 1. **When starting ANY session**: read [PENDING.md](PENDING.md) and [LASTCONTEXT.md](LASTCONTEXT.md) before planning or touching code.
 2. **When closing a milestone or session**: update both.
@@ -37,6 +53,7 @@ The path is the folder where the engine is cloned; on the author's PC it is `../
 ## Architecture
 ```text
 src/main.rs              # winit 0.30 event loop, command-line options, telemetry in the window
+src/alloc_meter.rs       # Counts heap allocations per frame, only in tests and with `alloc-meter`
 src/game/
 ├── ids.rs               # MapId and MeshId
 ├── content.rs           # Registers rigs, creatures and characters in the engine
@@ -82,6 +99,8 @@ src/game/
 ├── vehicles.rs          # Black Hawk, Little Bird, V-22 and boat: handling, autopilot and squad on board (OPEN SEA)
 │                        #   vehicles/wheels.rs: cars, trucks and motorcycles, and how a parked one is taken; vehicles/streets.rs: route along the streets of BIG CITY
 ├── graphics.rs          # Graphics presets, the page of the menu with every setting and `graphics.txt`
+├── legs.rs / clip.rs    # Legs from the place of each sole (same table as tools/motion/legs.py); captured clips, their mix with the formulas and the memory of who moves (`Moves`)
+├── tape.rs              # Records the bones that are drawn, for the meter of tools/motion
 ├── gait.rs              # Walk, run and sprint of everybody on foot, and the breath that a sprint takes
 ├── leap.rs / lean.rs    # Jumps and climbs of the units; sticking to a wall and leaning out of it
 ├── entry.rs             # The squad lines up at a door, breaches and clears the room by sectors
@@ -100,6 +119,7 @@ src/game/
 ├── civilians.rs         # LV-2 civilians and contamination event
 ├── ballistics.rs        # Hit zones (head, torso, legs)
 ├── nav.rs               # Pathfinding with shared flow fields; on TOWN, by floors and stairs (nav/floors.rs); on BIG CITY, 288 m windows and corner-to-corner routes
+├── model_lab.rs         # MODEL LAB: what the models of tools/blender-lab do (model_lab/drill.rs: drills of the marines; model_lab/golem.rs: clips of the golem; models/model_lab.rs: import and signs; world/model_lab.rs: the yard)
 ├── lab.rs               # PHYSICS LAB and WATER LAB: experiments, keys and HUD (lab/solver.rs: experimental solver with buoyancy; lab/water.rs: waves, current and whirlpool; models/lab.rs, models/water_lab.rs, world/lab.rs, world/water_lab.rs). The rest of the game does not use them
 ├── editor.rs            # Map editor: selection, transforms, undo, clipboard, export (editor/ui.rs: widgets; panel.rs: bar and tabs; pointer.rs: mouse and keys; scene.rs: outlines and help; tools.rs: brushes; palette.rs: models; file.rs: saved file)
 ├── highrise.rs          # The buildings of BIG CITY for the player and the squad: orders to a roof, doors, lifts and HUD (world/bigcity/inside.rs: doors, roofs and the only inside; models/rooms.rs: floors and roofs of each model; models/panes.rs: windows with a room behind)
@@ -136,10 +156,11 @@ src/game/
 └── effects.rs           # Emissive tracers, bouncing particles and 2D tactical HUD
 assets/models/           # Generated .glb files (embedded with include_bytes!), stl/, REFERENCES.md
 assets/characters/       # Converted characters
+assets/motion/           # Converted motion capture (.clip) and its licenses
 csrc/                    # C17 kernels, feature `c-kernels`, on by default (build.rs, src/game/kernels.rs is their door)
 │                        #   wiel_kernels.h: everything that crosses; simd.h: eight floats on AVX2, SSE2 or plain C; phys/: solver and water of the labs
 sandbox/                 # Tour and measurement scripts
-tools/                   # Model generator (SDF -> glTF + STL) and character converter
+tools/                   # Model generator (SDF -> glTF + STL), character converter, blender-lab (models as Blender scripts) and vgpu-lab (draws them without a window)
 bench/realmap/           # Compares the game with Three.js on the same frame
 ```
 
@@ -157,6 +178,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - Performance: `--size 1920x1009` sets the size, `--gpu-timing` measures each GPU pass, `bench S [file.csv]` reports frame pacing and the worst frames,
   `omit PART..` removes parts of the main pass and `abshaders ROUNDS DIR..` compares shader folders in a single process (with `--novsync`).
   `--shader-dir DIR` reads the shaders from disk. `sandbox/bench_squad.txt` imitates a real game. Do not compare GPU times between runs: the clock frequency varies.
+- Memory: a build with `--features alloc-meter` has `allocs FRAMES [EVERY]`, the heap allocations of each part of the frame, and with `EVERY` also who makes them. `sandbox/allocs.txt` measures three maps: `game_p50` has to stay at 0. What the engine and `wgpu` ask for is counted apart (`src/alloc_meter.rs`).
 - Sound: `volume 0-100`, `soundcheck` (level and cost), `dumpsounds DIR` (exports the WAVs) and `--mute`. `--headless` does not open audio.
 - `dumpscene DIR` exports the current frame (geometry, textures, instances) and `bench/realmap` compares it with Three.js on the real GPU; method and limits in its README.
 - `plants simple|detailed` swaps the trees and palms of PHOTOREAL (`models/foliage.rs`) for those of TOASTER (`models/jungle.rs`) until the map changes. `sandbox/bench_foliage.txt` measures them in turns and `sandbox/bench_art_shaders.txt` measures the leaves and the sky of the engine.
@@ -177,6 +199,8 @@ The executable accepts commands between frames. Run it from the root of the repo
 - A model of BIG CITY marks its glass with the part `panes::PANE` (`downtown::panes`), and `panes::furnish` turns it into rooms (`Vertex::room_part` in the engine). If a facade changes its floors or windows, update its `Style` in `models/rooms.rs`.
 - TOWN (`map town`): `town` lists the buildings and reports how many insides are drawn, `garrison BUILDING FLOOR [windows]` sends the selected soldiers (the roof is one floor more), `storey N|all` cuts the floors in the command view and `tp X Z Y` puts the player on a floor. `sandbox/town_tour.txt` captures it.
 - On TOWN the height of the feet is `Player::height`, `Ally::lift` and `ZombieManager::lift` (0 on the other maps). To move somebody use `World::settle` and `World::tread`; for paths, `Nav::steer_to`. Buildings are described by pieces in `models/town.rs::plan`: the mesh, the colliders, the bullets and the paths come from there.
+- Motion: `tools/motion/check.py FILE..` says whether a `.clip` or a recording moves well; **nobody loosens its limits**. `motion record FILE SECONDS [X Z]` records the player, whom `cam person N` looks at or the closest one to a point; `sandbox/motion_record.txt` records every pace. `clips on|off` and `legs planted|sliding` compare; `pair NAME|off` puts a formula and a clip side by side in ANIMATION LAB (`sandbox/clips_tour.txt`). `tools/motion/convert.py` makes the clips: the originals never go in the repository.
+- Whoever walks takes its phase from `gait::pace` (or `of_height`) and its stride from `gait::stride`: with any other cadence the feet slide.
 - BIG CITY traffic and pedestrians: `traffic N|off`, `crowd N|off`, `cam person N` and `cam car bus|school|truck|police|ambulance|fire`. `sandbox/fleet_tour.txt`, `sandbox/traffic_tour.txt` and `sandbox/people_tour.txt` capture them; `sandbox/climb_tour.txt` captures climbing.
 - HOSPITAL SIEGE (`map siege`): `siege` reports the gunmen left, `seek S` jumps within the cinematic. `stack [DOOR]`, `breach` and `entry` drive an entry on any map with doors. `sandbox/siege_tour.txt` and `entry_tour.txt` capture them; `lean_tour.txt` captures leaning (`tilt AMOUNT|off`).
 - HOLLOW STATION (`map hollow`): `hollow stage 0-4|doors|count S|info` goes to a stage of the mission, opens every door, sets the countdown and reports. The walls, the ceilings, the colliders and the doors come from `ROOMS` and `WAYS` in `world/hollow.rs`; its test says whether everything can be reached. `sandbox/hollow_tour.txt` captures it and `sandbox/bench_hollow.txt` measures it.
@@ -194,6 +218,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - A drum holds something according to its color (`hazards::inside`): give an empty one a tint without a clear color. A torn body (`Ally::torn`) is `hidden` and cannot be carried nor raised. Damage to a hostile goes through `ZombieManager::hurt`, and to legs through `hurt_legs`.
 - PHYSICS LAB (`map lab`): `lab balls N [X Z]|crates N [X Z]|blast X Y Z|gravity G|ice on|off|sleep on|off|backend rust|c17|info`. `sandbox/lab_tour.txt` captures it and `sandbox/lab_bench.txt` measures the solver. If objects are moved with the editor, `T` rebuilds the lab's colliders.
 - C17 kernels ([docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md)): the feature `c-kernels` is on by default and both labs start in C17; `cargo build --no-default-features --features cpu-assist` leaves only Rust, and that build has to keep working (CI checks it). `M` or `lab backend rust|c17` changes who steps both labs, without moving anybody; `sandbox/lab_backends.txt` compares them. Compare costs only with `side_by_side` in `lab/solver.rs`, which takes turns: the clock of a laptop drifts more than the difference. A struct of `wiel_kernels.h` is written again in `kernels.rs`: change both and `WK_ABI`. In C use `wk_min`, `wk_max` and `wk_floor`: MSVC calls a library for `fminf`, `fmaxf` and `floorf`.
+- MODEL LAB (`map modellab`): `modellab act 0-11|golem 0-6|at SECONDS|turn DEGREES|play|car parked|siren|drive` says what each model does; `at` stops the time there. `sandbox/model_lab_tour.txt` captures it. Its models are Python for Blender: edit them in `tools/blender-lab` (see its README), never the `.glb`, the `.chr` nor the `.tex`.
 - WATER LAB (`map waterlab`): the same commands and `lab waves H|current X Z|whirl on|off [X Z]|style standard|golden|sapito`. `sandbox/water_lab_tour.txt` captures it and `sandbox/water_styles_tour.txt` compares the standard formulas with the author's. In public texts they are called "the author's formula", never "invented" or "novel".
 - Tactics (`docs/TACTICS.md`): `stealth on|off`, `cones on|off`, `soldiers N DIST` (enemy riflemen in front of the player) and `tactics` (what each soldier does, who is aware, radio). `order X Z` also sends to cover. `sandbox/cover_tour.txt` and `stealth_tour.txt` capture them; `sandbox/bench_tactics.txt` measures them.
 - Enemies (`docs/ENEMIES.md`): `senses sight|angle|hearing|memory|reaction PERCENT`, `senses info|reset`, `stalker on|off|info`, `infection on|off|info` and `infect PERCENT [ALLY]`. `sandbox/sneak_tour.txt`, `stalker_tour.txt` and `infection_tour.txt` capture them. The infection is on by default: turn it off to compare battles with older versions.

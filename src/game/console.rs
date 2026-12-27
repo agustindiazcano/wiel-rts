@@ -40,11 +40,12 @@ use crate::game::{CpuAssist, Game};
 pub const HELP: &str = "\
 commands (one per line, '#' comments):
   help                         this list
-  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|proving|siege|hollow|vault|lab|waterlab  switch map (some play a cinematic)
+  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|proving|siege|hollow|vault|lab|waterlab|modellab  switch map (some play a cinematic)
   lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | backend rust|c17 | info   labs
   lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
   town                         TOWN: list of buildings and how many insides are drawn
   stack [DOOR] | breach | entry       lines the squad up at a door (the closest one), sends it in, reports
+  modellab act 0-11|golem 0-6|at SECONDS|turn DEGREES|play|car parked|siren|drive   MODEL LAB: what each model does (at stops the time there)
   hollow [stage 0-4|doors|count S]   HOLLOW STATION: goes to a stage of the mission, opens every door, reports
   vault [stage 0-10|scene S|count S|hull N]   THE VAULT: goes to a stage of the mission, moves within a scene, reports
   cam shoulder                 view over the shoulder
@@ -67,6 +68,7 @@ commands (one per line, '#' comments):
   cam bather lounge|towel|sit|talk|wade|tread|swim|stroll|play|lifeguard   the closest one on the beach
   cam hostile N|KIND           frame live hostile N (zero-based), or the first scarab|mantis|worm|tyrant|queen
   cam pose EX EY EZ TX TY TZ   lock camera at eye E looking at T
+  cam side [DIST]              from the left of the player, for pictures of the legs
   cam lens FOV_DEG NEAR        field of view and near plane (default 45 0.5)
   cam orbit YAW PITCH DIST     tactical orbit (radians, meters)
   cam free                     release a locked pose
@@ -79,6 +81,7 @@ commands (one per line, '#' comments):
   stats                        print telemetry
   dumpscene DIR                export the frame for bench/realmap
   bench SECONDS [FILE.csv]     frame pacing, CPU and (with --gpu-timing) GPU pass times
+  allocs [FRAMES] [EVERY]      heap allocations per frame, and who makes one of every EVERY (feature alloc-meter)
   plants simple|detailed       trees and palms of PHOTOREAL: those of TOASTER or their own (default)
   abshaders ROUNDS DIR..       GPU time of shader folders, interleaved (use --gpu-timing --novsync)
   omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels
@@ -112,6 +115,10 @@ commands (one per line, '#' comments):
   outfit marine|officer|scientist|scientist2|worker|gi|wehrmacht   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose
+  pair NAME|off                ANIMATION LAB: a formula and a clip of assets/motion, side by side
+  clips on|off                 captured motion, or only the formulas
+  legs planted|sliding         feet that hold the ground, or those from before, to compare
+  motion record FILE SECONDS [X Z]   bones of the player, of whom `cam person N` looks at, or of the closest one to a point, for tools/motion/check.py
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
   tilt AMOUNT|off               leans the player: 1 right, -1 left
@@ -220,6 +227,8 @@ pub struct DebugConsole {
     bench_frames: Vec<FrameSample>,
     bench_csv: Option<PathBuf>,
     ab: Option<AbTest>,
+    #[cfg(feature = "alloc-meter")]
+    allocs: crate::alloc_meter::Measure,
 }
 
 impl DebugConsole {
@@ -280,12 +289,16 @@ impl DebugConsole {
             bench_frames: Vec::new(),
             bench_csv: None,
             ab: None,
+            #[cfg(feature = "alloc-meter")]
+            allocs: Default::default(),
         }
     }
 
     /// Records one frame's timings while a `bench` is running (allocation reserved up front).
     /// `frame_dt` closes the previous frame, so it is stored in the previous sample.
     pub fn record_frame(&mut self, frame_dt: f32, step: f32, update: f32, render: f32, renderer: &Renderer, load: Loading) {
+        #[cfg(feature = "alloc-meter")]
+        self.allocs.frame();
         if self.bench_left <= 0.0 {
             return;
         }
@@ -409,6 +422,10 @@ impl DebugConsole {
         if self.bench_left > 0.0 {
             return;
         }
+        #[cfg(feature = "alloc-meter")]
+        if self.allocs.running() {
+            return;
+        }
         if let Some(ab) = &mut self.ab {
             if ab.step(renderer) {
                 self.ab = None;
@@ -487,11 +504,51 @@ impl DebugConsole {
                 Some("hiveworld") => game.switch_map(MapId::HiveWorld),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
-                Some("gfxlab" | "graphics" | "showcase" | "visual") => game.switch_map(MapId::GraphicsLab),
-                Some("animlab" | "anim" | "models") => game.switch_map(MapId::AnimLab),
+                Some("gfxlab" | "graphics" | "visual") => game.switch_map(MapId::GraphicsLab),
+                Some("modellab" | "blender") => game.switch_map(MapId::ModelLab),
+                Some("animlab" | "anim") => game.switch_map(MapId::AnimLab),
+                Some("showcase" | "models" | "gallery") => game.switch_map(MapId::ModelShowcase),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|hollow|vault|desert|terraformation|hiveworld|chimera|lab|waterlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|hollow|vault|desert|terraformation|hiveworld|chimera|lab|waterlab|modellab"),
+            },
+            "showcase" => match parts.get(1).copied() {
+                Some("bay") => match parts.get(2).copied() {
+                    Some(q) if game.model_showcase.select_bay_by_name(q) => {
+                        let idx = game.model_showcase.selected_bay;
+                        let bay = crate::game::model_showcase::BAYS[idx];
+                        let (loaded, tris, verts) = game.model_showcase.slot_summary(idx);
+                        println!("[console] showcase bay {idx} ({}) loaded={loaded} tris={tris} verts={verts}", bay.id);
+                    }
+                    _ => println!("[console] usage: showcase bay <0-7|name>"),
+                },
+                Some("spin") => {
+                    game.model_showcase.auto_spin = on(2);
+                    println!("[console] showcase spin {}", if game.model_showcase.auto_spin { "on" } else { "off" });
+                }
+                Some("yaw") => {
+                    if let Some(y) = num(2) {
+                        game.model_showcase.auto_spin = false;
+                        game.model_showcase.hero_yaw = y;
+                        println!("[console] showcase yaw {y:.3}");
+                    } else {
+                        println!("[console] usage: showcase yaw <rad>");
+                    }
+                }
+                Some("reload") => {
+                    game.model_showcase.force_reload();
+                    println!("[console] showcase reload loaded={}/8 dir={}", game.model_showcase.loaded_count(), game.model_showcase.studio_dir.display());
+                }
+                Some("dir") => {
+                    if parts.len() >= 3 {
+                        let path = parts[2..].join(" ");
+                        game.model_showcase.set_dir(std::path::PathBuf::from(&path));
+                        println!("[console] showcase dir={} loaded={}/8", game.model_showcase.studio_dir.display(), game.model_showcase.loaded_count());
+                    } else {
+                        println!("[console] usage: showcase dir <path>");
+                    }
+                }
+                _ => println!("[console] usage: showcase bay <0-7|name> | spin on|off | yaw <rad> | reload | dir <path>"),
             },
             "assist" if !cfg!(feature = "cpu-assist") => println!("[console] requires a CPU Assist build"),
             "assist" => match parts.get(1).copied() {
@@ -589,6 +646,11 @@ impl DebugConsole {
                     }
                     _ => println!("[console] usage: cam pose EX EY EZ TX TY TZ"),
                 },
+                Some("side") => {
+                    // Beside the player as it goes now, at the height of the hips
+                    let (at, yaw) = (game.player.world_pos() + Vec3::Y * 0.95, game.player.yaw);
+                    game.camera.cinematic = Some((at + Vec3::new(yaw.cos(), 0.12, -yaw.sin()) * num(2).unwrap_or(3.0), at));
+                }
                 Some("orbit") => {
                     if let (Some(y), Some(p), Some(d)) = (num(2), num(3), num(4)) {
                         game.camera.yaw = y;
@@ -614,6 +676,11 @@ impl DebugConsole {
             "seek" if game.siege.on => game.seek_siege(num(1).unwrap_or(0.0)),
             "siege" => game.report_siege(),
             "hollow" => game.hollow_command(&parts[1..]),
+            "modellab" => {
+                if !game.model_lab.command(parts.get(1).copied().unwrap_or(""), parts.get(2).copied().unwrap_or("")) {
+                    println!("[console] usage: modellab act 0-11|golem 0-6|at SECONDS|turn DEGREES|play|car parked|siren|drive");
+                }
+            }
             "vault" => game.vault_command(&parts[1..]),
             "seek" => game.assault.seek(num(1).unwrap_or(0.0), &mut game.flak),
             "barrage" => {
@@ -736,6 +803,13 @@ impl DebugConsole {
                 self.bench_csv = parts.get(2).map(PathBuf::from);
                 return true;
             }
+            #[cfg(feature = "alloc-meter")]
+            "allocs" => {
+                self.allocs.start(num(1).map_or(120, |v| v.max(1.0) as u32), num(2).map(|v| v as u64));
+                return true;
+            }
+            #[cfg(not(feature = "alloc-meter"))]
+            "allocs" => println!("[console] allocs needs a build with --features alloc-meter"),
             "god" => game.god_mode = on(1),
             "hud" => game.hide_hud = !on(1),
             "freeze" => self.frozen = on(1),
@@ -969,6 +1043,27 @@ impl DebugConsole {
                 Some("textured") => renderer.procedural_soldiers = false,
                 Some("procedural") => renderer.procedural_soldiers = true,
                 _ => println!("[console] usage: models textured|procedural"),
+            },
+            "pair" => {
+                if !game.anim_lab.choose_pair(parts.get(1).copied().unwrap_or("off")) {
+                    println!("[console] pair: there is no such clip");
+                }
+            }
+            "clips" => crate::game::clip::enable(parts.get(1).copied() != Some("off")),
+            "legs" => crate::game::legs::slide(parts.get(1).copied() == Some("sliding")),
+            "motion" => match (parts.get(1).copied(), parts.get(2), num(3)) {
+                (Some("record"), Some(path), Some(seconds)) => {
+                    let near = match (num(4), num(5)) {
+                        (Some(x), Some(z)) => Vec3::new(x, terrain_height(x, z), z),
+                        // Whoever `cam person` and the like are looking at
+                        _ => game.camera.cinematic.map_or(game.player.world_pos(), |(_, target)| target),
+                    };
+                    match crate::game::tape::start(path, seconds, near) {
+                        Ok(()) => println!("[console] motion: recording the closest one to {near:.1}"),
+                        Err(e) => println!("[console] motion: {e}"),
+                    }
+                }
+                _ => println!("[console] usage: motion record FILE SECONDS [X Z]"),
             },
             "tpose" => game.player.bind_pose = on(1),
             "inspect" => game.player.inspect_weapon = on(1),

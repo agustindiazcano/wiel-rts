@@ -69,7 +69,7 @@ impl Game {
 
     /// U goes unseen and M shows the cones of view. In the labs those keys belong to the experiments.
     pub(super) fn update_tactics(&mut self) {
-        if self.lab.active || !self.player.alive {
+        if self.lab.active || self.model_lab.active || !self.player.alive {
             return;
         }
         if self.input.is_key_just_pressed(KeyCode::KeyU) {
