@@ -113,6 +113,8 @@ commands (one per line, '#' comments):
   outfit marine|officer|scientist|scientist2|worker|gi|wehrmacht   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose
+  pair NAME|off                ANIMATION LAB: a formula and a clip of assets/motion, side by side
+  clips on|off                 captured motion, or only the formulas
   legs planted|sliding         feet that hold the ground, or those from before, to compare
   motion record FILE SECONDS [X Z]   bones of the player, of whom `cam person N` looks at, or of the closest one to a point, for tools/motion/check.py
   inspect on|off               show only the active weapon, 1.4 m above the player position
@@ -978,6 +980,12 @@ impl DebugConsole {
                 Some("procedural") => renderer.procedural_soldiers = true,
                 _ => println!("[console] usage: models textured|procedural"),
             },
+            "pair" => {
+                if !game.anim_lab.choose_pair(parts.get(1).copied().unwrap_or("off")) {
+                    println!("[console] pair: there is no such clip");
+                }
+            }
+            "clips" => crate::game::clip::enable(parts.get(1).copied() != Some("off")),
             "legs" => crate::game::legs::slide(parts.get(1).copied() == Some("sliding")),
             "motion" => match (parts.get(1).copied(), parts.get(2), num(3)) {
                 (Some("record"), Some(path), Some(seconds)) => {

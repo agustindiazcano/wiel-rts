@@ -2,6 +2,14 @@
 
 > **Last updated**: 2026-12-27
 
+## Feet that do not slide and captured motion (2026-12-27, branch `feat/motion-clips`, local, not pushed)
+- **A1, A2 and A3 are done, one commit each.** Meter: `tools/motion/check.py`. Median slide per contact recorded in the engine (`motion record`), before and after A2: walk 815 and 0.7 mm, run 395 and 1.3, sprint 481 and 0.0, crouch 481 and 0.9; a pedestrian of BIG CITY, 0.7 after. The numbers of `tools/motion/legs.py` and `src/game/legs.rs` are the same table: change both.
+- **A3**: 16 clips in `assets/motion` (125 KB), all accepted by the meter; `tools/motion/convert.py` makes them.
+- **A4 is a WIP commit and two of its tests fail** (`cargo test --profile iter game::clip`): `the_feet_of_the_clips_do_not_slide_at_the_speeds_of_the_game` (1.75 mm in one frame at 1.15 m/s, limit 1.5) and `whoever_remembers_turns_without_sliding` (5 cm in one frame when turning at once). Fix the code, not the limits. Nothing was recorded with the meter with the clips on, and stances, aiming and rescues were not looked at again.
+- The clips of 100STYLE for going back, sideways and crouched (0.45 to 0.64 m/s) are too slow for the game (1.45 to 1.5), so those moves and the sprint keep the formulas.
+- A5: `pair NAME|off` or `B` in ANIMATION LAB shows formula and clip side by side; `sandbox/clips_tour.txt` captures them. Missing: the cost on the UHD 620 by turns (`clips on|off`, `legs planted|sliding`), slide before and after with clips, docs (`AGENTS.md`, `PENDING.md`, the plan) and the pull request.
+- `Cargo.toml` of this worktree has a local `[workspace]` line, hidden with `skip-worktree`: do not commit it.
+
 ## Plan of realistic animation and models (2026-12-27, branch `docs/animation-models-plan`)
 - Docs only: [plan](docs/ANIMATION_AND_MODELS_PLAN.md) and [research](docs/ANIMATION_AND_MODELS_RESEARCH.md) by eight agents, with licenses. No tool was run.
 - The legs of `soldier.rs::pose` are sines without a planted foot: about 0.27 m of slide per step at a walk, worked out from the formulas. The cadence of `gait.rs` does match real people.

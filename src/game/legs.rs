@@ -14,18 +14,24 @@ use glam::{Mat3, Mat4, Vec3};
 
 use crate::game::models::soldier::{BOOT, SHIN, THIGH};
 
+/// How far the hips come down to walk crouched.
+pub const LOW_WALK: f32 = 0.18;
 /// From the knee to the sole, under the ankle.
 pub const SOLE: f32 = SHIN + BOOT;
 /// Ends of the sole, ahead of the ankle.
 pub const HEEL: f32 = -0.07;
 pub const TOE: f32 = 0.16;
-const REACH: f32 = THIGH + SOLE - 0.002;
+pub const REACH: f32 = THIGH + SOLE - 0.002;
 
 /// The legs from before slide over the ground: they stay only to compare (console: `legs sliding`).
 static SLIDING: AtomicBool = AtomicBool::new(false);
 
 pub fn slide(on: bool) {
     SLIDING.store(on, Ordering::Relaxed);
+}
+
+pub fn sliding() -> bool {
+    SLIDING.load(Ordering::Relaxed)
 }
 
 /// How much the feet hold the ground at this stride: all of it from a slow walk on.
@@ -155,6 +161,11 @@ pub fn sole(heel: Vec3, face: Vec3, pitch: f32) -> (Vec3, Vec3) {
     let toe = face * cos - Vec3::Y * sin;
     // It stands on the toe with the heel up, and on the heel with the toe up
     (if pitch > 0.0 { heel + face * (TOE - HEEL) - toe * TOE } else { heel - toe * HEEL }, toe)
+}
+
+/// The other way around: where the heel would be if a sole with its middle here were flat.
+pub fn heel_of(middle: Vec3, toe: Vec3, face: Vec3, pitch: f32) -> Vec3 {
+    if pitch > 0.0 { middle + toe * TOE - face * (TOE - HEEL) } else { middle + toe * HEEL }
 }
 
 /// Thigh and shin from the hip to the middle of a sole. The knee bends toward `face`.

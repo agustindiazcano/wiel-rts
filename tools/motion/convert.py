@@ -34,10 +34,12 @@ FPS = 60
 UP = np.array([0.0, 1, 0])
 
 # name: (source, frees the hands, options). `way`: which way it goes, in degrees from the front to the left.
+# `pace`: speed of the game to which its steps are taken, in m/s. `bend`: how much shorter than straight
+# a leg on the ground is kept, in meters. `cut`: Hz of the filter.
 # The runs of 100STYLE are trots of 1.6 m/s, too slow for the 3.55 of the game: everybody runs with those of Rocketbox.
 CLIPS = {
     "swat_idle": ("Swat_ID", False, {}),
-    "swat_walk": ("Swat_FW", False, {"way": 0}),
+    "swat_walk": ("Swat_FW", False, {"way": 0, "pace": 1.5, "cut": 5.0, "bend": 0.025}),
     "swat_back": ("Swat_BW", False, {"way": 180}),
     "swat_left": ("Swat_SW", False, {"way": 90}),
     "swat_right": ("Swat_SW", False, {"way": -90, "mirror": True}),
@@ -46,9 +48,9 @@ CLIPS = {
     "crouch_back": ("Crouched_BW", False, {"way": 180}),
     "zombie_walk": ("Zombie_FW", True, {"way": 0}),
     "man_idle": ("m_idle_neutral_01", True, {}),
-    "man_walk": ("m_walk_neutral_01", True, {"way": 0}),
-    "man_run": ("m_run_neutral_01", True, {"way": 0, "cut": 5.5}),
-    "woman_walk": ("f_walk_neutral_01", True, {"way": 0}),
+    "man_walk": ("m_walk_neutral_01", True, {"way": 0, "pace": 1.6, "bend": 0.025}),
+    "man_run": ("m_run_neutral_01", True, {"way": 0, "pace": 3.55, "cut": 5.0, "bend": 0.025}),
+    "woman_walk": ("f_walk_neutral_01", True, {"way": 0, "pace": 1.4, "bend": 0.025}),
     "woman_run": ("f_run_neutral_01", True, {"way": 0}),
     "hurt_walk": ("m_walk_bruised", True, {"way": 0}),
     "hurt_run": ("m_run_injured", True, {"way": 0, "cut": 6.0}),
@@ -326,9 +328,11 @@ def close_turn(q):
     return unit(close(q))
 
 
-def cut(take, a, b, moves):
+def cut(take, a, b, moves, pace=None, bend=0.003):
     """Hips and rotations of the clip between two moments, in frames with decimals."""
-    count = int(round(b - a)) + 1
+    # At the speed of the game the steps have the length and the time of `gait.rs`
+    meters = 0.8 + 0.5 * pace if pace else None
+    count = int(round(meters / pace * FPS if pace else b - a)) + 1
     grab = lambda x: resample(x, FPS, count, a, b)
     j = {n: grab(v) for n, v in take.j.items() if n != "turn_head"}
     face = yaw_of(grab(take.face).mean(0))
@@ -341,19 +345,25 @@ def cut(take, a, b, moves):
         place, course, pitch, low = nail(take, foot, a, b, spans)
         if not moves:
             pitch = pitch * 0
-        feet.append([level(grab(place)), grab(course) - face, grab(pitch), grab(low)])
+        low = grab(low)
+        # Halfway between the ground and the air is the air
+        low = np.where(low > 1e-5, np.maximum(low, 0.011), 0)
+        feet.append([level(grab(place)), grab(course) - face, grab(pitch), low])
     # The right foot is down at both ends: that is exactly what the clip walks
     go = feet[1][0][-1] - feet[1][0][0] if moves else np.zeros(3)
     distance, heading = np.linalg.norm(go), yaw_of(go) if moves else 0.0
     walked = go * np.linspace(0, 1, count)[:, None]
+    ahead = go / max(distance, 1e-6)
+    longer = meters / distance - 1 if pace else 0.0
+    distance *= 1 + longer
     hips = close(hips - walked)
     middle = hips.mean(0) * [1, 0, 1]
     hips = hips - middle
     rot = np.zeros((count, sk.BONES, 4))
     side, up = level(unit(j["hip_l"] - j["hip_r"])), level(unit(j["neck"] - grab(take.hips)))
     frame = lambda y, x: sk.qmat(np.stack([np.cross(y, unit(np.cross(x, y))), y, unit(np.cross(x, y))], -1))
-    # The pelvis has no direction of its own in every source: half of the lean of the back
-    rot[:, sk.HIPS] = close_turn(frame(unit(up * [0.35, 1, 0.35]), side))
+    # In the game the legs hang from hips that are level and look ahead
+    rot[:, sk.HIPS] = [0, 0, 0, 1]
     rot[:, sk.BODY] = close_turn(frame(up, level(unit(j["shoulder_l"] - j["shoulder_r"]))))
     rot[:, sk.HEAD] = close_turn(sk.qmul(turn, unit(grab(take.j["turn_head"]))))
     legs_of = []
@@ -368,7 +378,9 @@ def cut(take, a, b, moves):
         out = (n - h) - line * ((n - h) * line).sum(-1, keepdims=True)
         bent = np.clip(np.linalg.norm(out, axis=-1, keepdims=True) / 0.06, 0, 1)
         front = unit(close(unit(unit(out) * bent + toward * (1.02 - bent))))
-        legs_of.append([close(place - walked, air) - middle + UP * np.maximum(close(low, air), 0)[:, None], toward, close(pitch), front])
+        under = close(place - walked, air) - middle
+        under = under + ahead * (under @ ahead)[:, None] * longer
+        legs_of.append([under + UP * np.maximum(close(low, air), 0)[:, None], toward, close(pitch), front])
     bones = ((1, sk.LT, sk.LS, sk.LO), (-1, sk.RT, sk.RS, sk.RO))
     hip_of = lambda s: hips + sk.qrot(rot[:, sk.HIPS], [s * sk.HIP_X, 0, 0])
     around = lambda x, f: f(np.concatenate([x[-9:-1], x, x[1:9]]))[8:-8]
@@ -381,7 +393,7 @@ def cut(take, a, b, moves):
             hip = hip_of(s)
             # A leg that does not reach its foot on the ground brings the hips down
             aside = np.linalg.norm(flat(sole - hip), axis=1)
-            level_max = sole[:, 1] + np.sqrt(np.maximum((legs.REACH - 0.003) ** 2 - aside**2, 0))
+            level_max = sole[:, 1] + np.sqrt(np.maximum((legs.REACH - bend) ** 2 - aside**2, 0))
             drop = np.maximum(drop, np.where(place[:, 1] < 1e-4, hip[:, 1] - level_max, 0))
             rot[:, t], rot[:, k], rot[:, o] = legs.leg_to(hip, front, sole, toe)
             # An ankle does not bend that much with a boot: the heel comes up instead
@@ -445,10 +457,10 @@ def convert(name, sources, blender):
     tries = cycles(take, opts["way"])[:40] if moves else [idle(take)]
     if not tries:
         return f"FAIL  {name}: no cycle found ({len(take.contacts[0])} and {len(take.contacts[1])} contacts, {take.moves:.2f} m/s)"
-    trial, why = path.with_suffix(".new.clip"), []
+    trial, why, best, line = path.with_suffix(".new.clip"), [], 9e9, ""
     for cost, a, b in tries:
         try:
-            hips, rot, distance, heading, duty = cut(take, a, b, moves)
+            hips, rot, distance, heading, duty = cut(take, a, b, moves, opts.get("pace"), opts.get("bend", 0.003))
         except ValueError as e:
             why.append(str(e))
             continue
@@ -456,10 +468,17 @@ def convert(name, sources, blender):
         found, _ = check.measure(check.Motion(trial))
         bad = {n: v for n, v in found.items() if not v[2]}
         if not bad:
-            trial.replace(path)
-            return f"PASS  {name}: {(b - a) / FPS:.2f} s, {distance:.2f} m to {np.degrees(heading):.0f} degrees at {distance / (b - a) * FPS:.2f} m/s, slide {found['slide'][0]:.1f} mm, knee {found['knee speed'][0]:.0f}, snap {found['snap'][0]:.1f}, scale {take.scale:.2f}"
-        why.append(f"{distance / (b - a) * FPS:.2f} m/s: " + ", ".join(f"{n} {v[0]:.1f}/{v[1]:.0f}" for n, v in bad.items()))
+            # Of those that pass, the one that is farthest from the limits: the game mixes and turns it
+            close_to = max(found[n][0] / found[n][1] for n in ("knee speed", "slide", "hip back", "snap") if n in found)
+            if close_to < best:
+                best = close_to
+                trial.replace(path)
+                line = f"PASS  {name}: {(len(hips) - 1) / FPS:.2f} s, {distance:.2f} m to {np.degrees(heading):.0f} degrees at {distance / (len(hips) - 1) * FPS:.2f} m/s, slide {found['slide'][0]:.1f} mm, knee {found['knee speed'][0]:.0f}, snap {found['snap'][0]:.1f}, scale {take.scale:.2f}"
+            continue
+        why.append(f"{distance / (len(hips) - 1) * FPS:.2f} m/s: " + ", ".join(f"{n} {v[0]:.1f}/{v[1]:.0f}" for n, v in bad.items()))
     trial.unlink(missing_ok=True)
+    if line:
+        return line
     return f"FAIL  {name}: {len(tries)} tried. " + " | ".join(why[:4])
 
 
