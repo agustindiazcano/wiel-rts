@@ -90,6 +90,11 @@
 - [ ] Replica of the marine: narrower shoulders with the arms down, and a face with more detail.
 - [ ] If the author likes them: use the replica as an outfit, the AK-47 as a weapon of the shop, the car in the traffic, and the golem as the giant of section 17 of [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md). The car and the AK need a cheaper model first.
 
+## Realistic animation and models (2026-12-27)
+- [ ] **Motion clips** ([docs/ANIMATION_AND_MODELS_PLAN.md](docs/ANIMATION_AND_MODELS_PLAN.md), part A; [research](docs/ANIMATION_AND_MODELS_RESEARCH.md)): meter of foot sliding, feet planted with IK, free clips of Rocketbox and 100STYLE, reader of clips, and then clips taken from our own video.
+- [ ] **Models by an agent** (part B): Blender to model and bake, vgpu to look and measure, LODs by error in pixels, and a test of UV and normal map before touching the engine.
+- [ ] 🟡 **Decisions of the author**: GPU account and who is filmed; whether the game will be sold, which decides which tools may be used.
+
 ## Try vgpu, by Vercel (2026-12-27)
 - [ ] **Research and try [vgpu](https://vgpu.sh)** ([docs/VGPU.md](docs/VGPU.md), with the prompt for the session): model a stone golem from nothing by code, look at it without a window, animate it and export it to `.glb`; then decide whether it is better than `tools/models`.
 
