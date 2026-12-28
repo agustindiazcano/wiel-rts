@@ -25,6 +25,7 @@ pub struct Model {
     /// Kilograms.
     pub mass: f32,
     /// Triangles at full detail, at most.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub budget: u32,
     /// Legs and bars that must not disappear with distance.
     pub thin: bool,
@@ -45,7 +46,7 @@ const fn m(mesh: MeshId, page: &'static str, name: &'static str, label: &'static
 }
 
 /// In the order of `MeshId`, from its first one. Models of a page go together.
-pub const MODELS: [Model; 40] = [
+pub const MODELS: [Model; 41] = [
     m(MeshId::Sofa, LIVING, "sofa", "SOFA", (1.6, 0.85, 0.90), 48.0, 1800, false, f::sofa),
     m(MeshId::BedDouble, BEDROOM, "bed_double", "DOUBLE BED", (1.60, 0.95, 2.10), 60.0, 1800, false, || f::bed(1.60)),
     m(MeshId::BedSingle, BEDROOM, "bed_single", "SINGLE BED", (1.0, 0.95, 2.10), 36.0, 1800, false, || f::bed(1.0)),
@@ -86,6 +87,7 @@ pub const MODELS: [Model; 40] = [
     m(MeshId::Bananas, FOOD, "bananas", "BANANAS", (0.175, 0.042, 0.098), 0.35, 500, false, food::bananas),
     m(MeshId::FieldRation, FOOD, "field_ration", "RATION", (0.209, 0.048, 0.124), 0.5, 400, false, food::field_ration),
     m(MeshId::BandageRoll, FOOD, "bandage", "BANDAGE", (0.082, 0.061, 0.092), 0.1, 550, false, food::bandage),
+    m(MeshId::BroadleafPlant, LIVING, "broadleaf_plant", "BROADLEAF", (0.645, 1.10, 0.571), 14.0, 3200, false, f::broadleaf_plant),
 ];
 
 const FIRST: usize = MODELS[0].mesh as usize;

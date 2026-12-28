@@ -386,7 +386,8 @@ impl Maker<'_> {
         for _ in 0..r.gen_range(1..3) {
             self.somewhere(room, r.gen_range(0..4), MeshId::Bookcase, r.gen(), PLAIN);
         }
-        self.somewhere(room, r.gen_range(0..4), MeshId::PottedPlant, [0.0, 1.0][r.gen_range(0..2)], PLAIN);
+        let plant = if (self.s.seed as i64 + (room.0.x * 3.0) as i64) & 1 == 0 { MeshId::BroadleafPlant } else { MeshId::PottedPlant };
+        self.somewhere(room, r.gen_range(0..4), plant, [0.0, 1.0][r.gen_range(0..2)], PLAIN);
     }
 
     /// Living room with the kitchen along one of its walls.

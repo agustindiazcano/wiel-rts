@@ -101,6 +101,7 @@ impl Voyage {
         (self.on, self.landed, self.crossing) = (true, false, None);
     }
 
+    #[cfg(test)]
     pub fn crossing(&self) -> bool {
         self.crossing.is_some()
     }

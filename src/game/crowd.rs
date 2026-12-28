@@ -8,9 +8,10 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
 use crate::game::allies::make_room;
+use crate::game::gait;
 use crate::game::models::bigcity::{block_at, sides, BLOCK, BLOCKS};
 use crate::game::models::terrain_height;
-use crate::game::soldier::{self, Hair, Look, Outfit, SoldierPose};
+use crate::game::soldier::{self, Hair, Look, Outfit, SoldierPose, Wear};
 use crate::game::traffic::until_green;
 use crate::game::vehicles::streets::{neighbours, point, Node};
 use crate::game::weapons::WeaponKind;
@@ -128,11 +129,13 @@ pub struct Crowd {
     fresh: bool,
     /// Last scare, and how far it is heard: for whoever is in a building.
     pub noise: Option<(Vec2, f32)>,
+    /// The one that is heard farthest since the garrison listened.
+    pub heard: Option<(Vec2, f32)>,
 }
 
 impl Default for Crowd {
     fn default() -> Self {
-        Self { list: Vec::with_capacity(PEOPLE * 2 + 8), rng: StdRng::seed_from_u64(0xC20D), on: false, wanted: PEOPLE, fresh: true, noise: None }
+        Self { list: Vec::with_capacity(PEOPLE * 2 + 8), rng: StdRng::seed_from_u64(0xC20D), on: false, wanted: PEOPLE, fresh: true, noise: None, heard: None }
     }
 }
 
@@ -154,6 +157,7 @@ pub fn dress(r: &mut StdRng) -> Look {
         coat,
         sleeves: coat || r.gen_bool(0.4),
         height: r.gen_range(0.92..1.05),
+        wear: Wear::Street,
     }
 }
 
@@ -187,6 +191,7 @@ impl Crowd {
     /// Everybody within `reach` of `at` runs away from it.
     pub fn alarm(&mut self, at: Vec2, reach: f32) {
         self.noise = Some((at, reach));
+        self.heard = self.heard.filter(|h| h.1 > reach).or(self.noise);
         for c in &mut self.list {
             if c.alive() && c.pos.distance_squared(at) < reach * reach {
                 if c.scared <= 0.0 && !c.waits && c.light.is_none() && (c.target() - c.pos).dot(at - c.pos) > 0.0 {
@@ -363,7 +368,7 @@ impl Crowd {
             let speed = c.vel.length();
             if speed > 0.25 {
                 c.yaw = turn(c.yaw, c.vel.x.atan2(c.vel.y), 9.0 * dt);
-                c.phase += (2.2 + 1.7 * speed) * dt;
+                c.phase += gait::of_height(speed, c.look.height).1 * dt;
             } else if c.waits {
                 c.yaw = turn(c.yaw, dir.x.atan2(dir.y), 4.0 * dt);
             }
@@ -381,10 +386,10 @@ impl Crowd {
     pub fn render(&self, renderer: &mut Renderer) {
         for c in &self.list {
             let speed = c.vel.length();
-            let stride = (speed / 5.0).clamp(0.0, 1.0).sqrt();
+            let stride = gait::of_height(speed, c.look.height).0;
             let pose = SoldierPose {
                 ground: Vec3::new(c.pos.x, terrain_height(c.pos.x, c.pos.y), c.pos.y),
-                stride: if speed < 0.14 { 0.0 } else { stride },
+                stride,
                 phase: c.phase,
                 lean: 0.12 * c.fear * stride,
                 death: c.fall,

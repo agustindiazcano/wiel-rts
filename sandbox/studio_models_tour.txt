@@ -1,0 +1,56 @@
+# MODEL LAB: the models made with Wiel 3D Studio (tools/studio-models) beside those of Blender and of the game
+# wiel_rts.exe --headless --script sandbox/studio_models_tour.txt --exit-after-script --maps sandbox/out/empty
+hud off
+gfx photoreal
+map modellab
+tp 0 30
+fixeddt 0.016
+wait 0.6
+modellab act 1
+modellab at 2.2
+cam pose 0 1.7 8.0 0 1.10 0
+frames 10
+screenshot sandbox/out/studio_people.png
+cam pose -1.35 1.6 3.4 -1.35 1.15 0
+frames 4
+screenshot sandbox/out/studio_marines.png
+cam pose 4.05 1.6 3.4 4.05 1.15 0
+frames 4
+screenshot sandbox/out/studio_police.png
+cam pose 0.35 1.85 1.15 0 1.80 0
+frames 4
+screenshot sandbox/out/studio_marine_face.png
+cam pose 5.75 1.85 1.15 5.4 1.80 0
+frames 4
+screenshot sandbox/out/studio_police_face.png
+modellab act 10
+modellab at 0.02
+cam pose 0 1.7 8.0 0 1.0 0
+frames 4
+screenshot sandbox/out/studio_kneel.png
+modellab act 3
+modellab at 1.05
+frames 4
+screenshot sandbox/out/studio_run.png
+cam pose -13.4 2.4 9.5 -13.4 0.8 17
+frames 6
+screenshot sandbox/out/studio_taxis.png
+cam pose -2.8 2.8 8.5 -2.8 1.3 18
+frames 6
+screenshot sandbox/out/studio_ambulances.png
+modellab doors open
+wait 1.2
+cam pose -19.2 1.8 13.2 -15.6 0.9 17
+frames 6
+screenshot sandbox/out/studio_taxi_open.png
+cam pose -4.8 2.0 25.5 -5.6 1.6 19
+frames 6
+screenshot sandbox/out/studio_ambulance_open.png
+cam pose -9.6 2.2 12.6 -5.6 1.4 17.5
+frames 6
+screenshot sandbox/out/studio_ambulance_side.png
+modellab glass break
+wait 0.25
+cam pose -19.2 1.8 13.2 -15.6 0.9 17
+frames 2
+screenshot sandbox/out/studio_broken.png

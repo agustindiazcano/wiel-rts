@@ -8,7 +8,8 @@ use wiel_engine::mesh::{MeshKind, MeshTraits};
 use wiel_engine::types::{MeshData, MeshIndex};
 
 use super::bigcity::{self, Tile, BLOCKS, RING};
-use super::{checkpoint, city, civic, downtown, far, fortress, props};
+use super::viaduct::{self, Part};
+use super::{checkpoint, city, civic, downtown, far, props};
 use crate::game::ids::MeshId;
 
 /// A model that is seen from far away. `size` is its solid box; `front` says that it goes back from
@@ -27,7 +28,7 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
 
-pub static MODELS: [Model; 28] = [
+pub static MODELS: [Model; 33] = [
     m(MeshId::Tenement, downtown::TENEMENT, true),
     m(MeshId::Brownstone, downtown::BROWNSTONE, true),
     m(MeshId::Masonry, downtown::MASONRY, true),
@@ -51,11 +52,16 @@ pub static MODELS: [Model; 28] = [
     m(MeshId::GuardTower, v(3.6, 6.0, 3.6), false),
     m(MeshId::StreetTree, v(0.6, 6.5, 0.6), false),
     m(MeshId::Tree, v(0.45, 6.6, 0.45), false),
-    m(MeshId::FortBarracks, fortress::BARRACKS, false),
+    m(MeshId::CityBarracks, civic::BARRACKS.size, true),
     m(MeshId::GateWall, checkpoint::WALL, false),
     m(MeshId::CityPolice, civic::POLICE.size, true),
     m(MeshId::CityHospital, civic::HOSPITAL.size, true),
     m(MeshId::CityMall, civic::MALL.size, true),
+    m(MeshId::ViaductSpan, Part::Span.size(), false),
+    m(MeshId::ViaductJoin, Part::Join.size(), false),
+    m(MeshId::ViaductRise, Part::Rise.size(), false),
+    m(MeshId::ViaductFoot, Part::Foot.size(), false),
+    m(MeshId::ViaductRamp, Part::Ramp.size(), false),
 ];
 
 /// Position of `mesh` in `MODELS`.
@@ -120,6 +126,11 @@ pub fn build(k: usize) -> MeshData {
         // Leaves and a thin lattice are not walls.
         MeshId::StreetTree => bigcity::street_tree(1 + second as u8),
         MeshId::Tree => props::conifer(1),
+        MeshId::ViaductSpan => viaduct::build(Part::Span, 1 + second as u8),
+        MeshId::ViaductJoin => viaduct::build(Part::Join, 1 + second as u8),
+        MeshId::ViaductRise => viaduct::build(Part::Rise, 1 + second as u8),
+        MeshId::ViaductFoot => viaduct::build(Part::Foot, 1 + second as u8),
+        MeshId::ViaductRamp => viaduct::build(Part::Ramp, 1 + second as u8),
         // Neither is a sloped roof.
         MeshId::House => bigcity::house_far(0, second),
         MeshId::HouseGable => bigcity::house_far(1, second),

@@ -30,6 +30,30 @@ jobs:
       - run: cargo check --locked --all-targets
       - run: cargo test --locked
 
+  # `game` tests the C17 kernels with GCC. Here, with MSVC, and the game without them.
+  kernels:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            features: ''
+          - os: ubuntu-latest
+            features: --no-default-features --features cpu-assist
+    runs-on: ${{ matrix.os }}
+    env:
+      RUSTFLAGS: -C target-cpu=x86-64-v3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-kernels-${{ runner.os }}-v3-${{ hashFiles('Cargo.lock') }}
+      - run: 'cargo test --locked ${{ matrix.features }} -- game::lab:: game::ragdoll::'
+
   models:
     runs-on: ubuntu-latest
     defaults:

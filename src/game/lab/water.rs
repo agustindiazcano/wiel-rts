@@ -196,6 +196,28 @@ impl Water {
         w.turn = (w.turn + turn * dt).rem_euclid(std::f32::consts::TAU);
     }
 
+    /// What the C17 kernels need to know about the water at this moment.
+    #[cfg(feature = "c-kernels")]
+    pub fn shape(&self) -> crate::game::kernels::WaterShape {
+        use crate::game::kernels::{WaterShape, Whirl};
+        let each = |f: fn(&Wave) -> f32| std::array::from_fn(|i| f(&self.sea.waves[i]));
+        WaterShape {
+            number_x: each(|w| w.number.x),
+            number_z: each(|w| w.number.y),
+            phase: each(|w| w.phase),
+            height: each(|w| w.height),
+            pressure: each(|w| w.pressure),
+            speed: self.speed,
+            whirlpools: self.sea.whirlpools.map(|w| Whirl { x: w.at.x, z: w.at.y, radius: w.radius, depth: w.depth, turn: w.turn, saturation: w.saturation }),
+            hooke: self.sea.hooke,
+            silk: self.sea.silk,
+            current: self.current.to_array(),
+            density: DENSITY,
+            gravity: GRAVITY,
+            standard: (self.style == Style::Standard) as u32,
+        }
+    }
+
     /// Shape `dt` seconds ago.
     pub fn sea_ago(&self, dt: f32) -> Sea {
         let mut sea = self.sea;
@@ -262,6 +284,9 @@ fn golden_whirl(w: &Whirlpool, p: Vec2) -> Vec3 {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "c-kernels")]
+    use glam::Vec3Swizzles;
+
     use super::*;
 
     #[test]
@@ -306,6 +331,27 @@ mod tests {
             w.advance(0.01);
             let real = (w.sea.surface(p).x - before) / 0.01;
             assert!((v - real).abs() < 0.05, "{v} vs {real}");
+        }
+    }
+
+    /// The kernels have their own copy of the formulas, here and in `wiel_engine::sea`.
+    #[cfg(feature = "c-kernels")]
+    #[test]
+    fn the_kernels_see_the_same_water() {
+        use crate::game::kernels::{sample_water, Isa};
+        for style in Style::ALL {
+            let mut w = Water::new(style);
+            (w.target_level, w.target_depth, w.current) = (0.42, 4.5, Vec2::new(1.5, -0.4));
+            (w.sea.whirlpools[0].at, w.sea.whirlpools[0].radius) = (Vec2::new(6.0, -4.0), 4.5);
+            (0..400).for_each(|_| w.advance(1.0 / 60.0));
+            let places: Vec<Vec3> = (0..603).map(|k| (Vec2::from_angle(k as f32 * 2.4) * (k as f32).sqrt() * 1.8).extend(k as f32 % 7.0 - 5.0).xzy()).collect();
+            for isa in [Isa::Scalar, Isa::Sse2, Isa::Avx2] {
+                for (p, (surface, up, flow)) in places.iter().zip(sample_water(&w.shape(), isa, &places)) {
+                    let real = w.sample(*p);
+                    assert!((surface - real.surface).abs() < 2e-3, "{style:?} {isa:?} {p}: {surface} and {}", real.surface);
+                    assert!(up.distance(real.up) < 0.02 && flow.distance(real.flow) < 5e-3, "{style:?} {isa:?} {p}: {up} {flow} and {real:?}");
+                }
+            }
         }
     }
 }

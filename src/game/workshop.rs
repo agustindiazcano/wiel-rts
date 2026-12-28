@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use glam::{Vec2, Vec3};
 
+use wiel_engine::memory::{CacheMode, MemoryBudget};
 use wiel_engine::mesh::{build_parallel, OptimizedMesh};
 use wiel_engine::renderer::Renderer;
 
@@ -12,7 +13,7 @@ use super::custom::{Made, Recipe, Season, Waves, What, SLOTS};
 use super::custom::{dials, dials::Dial, Blaze, Gear, Kind};
 use super::items::{Item, ItemKind};
 use super::ids::MapId;
-use super::models::{custom, custom_tile, terrain_height};
+use super::models::{build_all_meshes, custom, custom_tile, terrain_height};
 use super::weapons::WeaponKind;
 use super::weather::WeatherShow;
 use super::world::World;
@@ -28,8 +29,11 @@ const DEFAULT_SQUAD: usize = 4;
 pub struct Workshop {
     /// Map that `switch_map` opens.
     pub slot: usize,
-    /// Every mesh of the game: the renderer takes the whole list when the ground changes.
-    pub meshes: Vec<OptimizedMesh>,
+    /// Every mesh of the game: the renderer takes the whole list when the ground changes. They are some 94 MiB that
+    /// only maps made in the editor use, so a PC with little memory lets go of them on the others.
+    pub(super) meshes: Vec<OptimizedMesh>,
+    /// The list being made again, away from the frame: it takes several seconds.
+    making: Option<std::thread::JoinHandle<Vec<OptimizedMesh>>>,
     /// Large ones of the other maps, out of the list while the ground is sculpted: it is sent whole with every change.
     aside: Vec<(usize, OptimizedMesh)>,
     pub weather: WeatherShow,
@@ -43,6 +47,35 @@ pub struct Workshop {
     fire_time: f32,
     /// Milliseconds that the last change of the ground took.
     pub cost: f32,
+}
+
+impl Workshop {
+    pub fn keep_meshes(&mut self, meshes: Vec<OptimizedMesh>) {
+        self.meshes = meshes;
+    }
+
+    /// Whether every mesh is at hand. If not, somebody starts making them.
+    pub(super) fn has_meshes(&mut self) -> bool {
+        if self.meshes.is_empty() {
+            let job = self.making.get_or_insert_with(|| std::thread::spawn(build_all_meshes));
+            if !job.is_finished() {
+                return false;
+            }
+            self.meshes = self.making.take().and_then(|job| job.join().ok()).unwrap_or_default();
+        }
+        !self.meshes.is_empty()
+    }
+
+    /// Frees the list and what was made of it.
+    fn drop_meshes(&mut self) {
+        self.meshes = Vec::new();
+        self.making.take_if(|job| job.is_finished());
+    }
+}
+
+/// Whether the memory of the meshes is worth more than the seconds of making them again.
+fn is_short_of_memory(budget: &MemoryBudget) -> bool {
+    budget.total_mb <= 8192 || budget.mode == CacheMode::Conservative
 }
 
 /// What has been done of a mission.
@@ -222,6 +255,13 @@ impl Game {
         }
     }
 
+    /// Says that the ground is on its way, over everything else.
+    pub(super) fn render_ground_notice(&self, renderer: &mut Renderer) {
+        if self.world.made.is_some() && self.workshop.making.is_some() {
+            crate::game::ui::notice(renderer, "PREPARING THE GROUND", 0.45, 0.024, crate::game::ui::INK);
+        }
+    }
+
     /// Spots that the player still has to reach.
     pub(super) fn render_goals(&self, renderer: &mut Renderer) {
         let Some(made) = self.world.made.as_ref().filter(|m| m.plan.mission() && !self.editor.active) else { return };
@@ -325,13 +365,20 @@ impl Game {
             if back {
                 renderer.set_meshes(&self.workshop.meshes);
             }
+            // MODEL SHOWCASE changes meshes of the list while it is open.
+            if !self.model_showcase.active && is_short_of_memory(&self.menu.graphics.memory_budget()) {
+                self.workshop.drop_meshes();
+            }
             return;
         };
         let land = &mut made.land;
         if !draft {
             land.stale |= std::mem::take(&mut land.drafts);
         }
-        if land.stale == 0 && !back || self.workshop.meshes.is_empty() || draft && self.workshop.due.is_some_and(|t| Instant::now() < t) {
+        if land.stale == 0 && !back || draft && self.workshop.due.is_some_and(|t| Instant::now() < t) {
+            return;
+        }
+        if !self.workshop.has_meshes() {
             return;
         }
         let begun = Instant::now();
@@ -419,7 +466,7 @@ fn only_elsewhere() -> impl Iterator<Item = usize> {
     use super::ids::MeshId::*;
     let named = [
         Terrain, TerrainAlien, TerrainCity, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, TerrainLab, TerrainWaterLab, TerrainWall,
-        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, HollowFloor, HollowWalls, HollowCeiling, HollowDig, VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall,
+        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, HollowFloor, HollowWalls, HollowCeiling, HollowDig, VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall, CityBarracks,
     ];
     named.into_iter().map(|m| m as usize).chain(super::ids::MeshId::ALL_COUNT..super::models::foliage::first())
 }
@@ -452,6 +499,15 @@ mod tests {
             let prop = kit.build(Vec2::ZERO);
             assert!(!out.contains(&(prop.mesh as usize)), "{:?}", prop.mesh);
         }
+    }
+
+    #[test]
+    fn only_a_pc_with_little_memory_lets_go_of_the_meshes() {
+        let budget = |mode, total| MemoryBudget::from_system_mb(mode, total, total / 2);
+        assert!(is_short_of_memory(&budget(CacheMode::Auto, 8_192)));
+        assert!(!is_short_of_memory(&budget(CacheMode::Auto, 16_384)));
+        assert!(!is_short_of_memory(&budget(CacheMode::Unlimited, 32_768)));
+        assert!(is_short_of_memory(&budget(CacheMode::Conservative, 32_768)));
     }
 
     /// A map goes to its file and back with its ground, objects, settings and units, and its units take their places.

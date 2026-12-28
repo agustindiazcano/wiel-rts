@@ -137,7 +137,7 @@ impl Maker<'_> {
             self.against(boss, 1, MeshId::Bookcase, 0.0, PLAIN);
             self.against(boss, 2, MeshId::Bookcase, 1.0, PLAIN);
             self.against(boss, 0, MeshId::Sofa, 0.8, [0.36, 0.30, 0.26]);
-            self.against(boss, 2, MeshId::PottedPlant, 0.3, PLAIN);
+            self.against(boss, 2, MeshId::BroadleafPlant, 0.3, PLAIN);
             self.lamp(c);
             let meet = room(b + 0.07, hi.y);
             self.meeting(meet, r);
@@ -149,7 +149,7 @@ impl Maker<'_> {
         }
         let floor = (v(x0 + 0.2, lo.y + 0.2), v(right - 0.3, hi.y - 0.2));
         // Along the walls: files, plants and the water
-        for (side, mesh, wish) in [(2, MeshId::FilingCabinet, 0.2), (2, MeshId::FilingCabinet, 0.2), (2, MeshId::FilingCabinet, 0.2), (0, MeshId::PottedPlant, 1.0), (0, MeshId::PottedPlant, 0.0), (2, MeshId::PottedPlant, 1.0), (0, MeshId::DrinksFridge, 0.5)] {
+        for (side, mesh, wish) in [(2, MeshId::FilingCabinet, 0.2), (2, MeshId::FilingCabinet, 0.2), (2, MeshId::FilingCabinet, 0.2), (0, MeshId::BroadleafPlant, 1.0), (0, MeshId::PottedPlant, 0.0), (2, MeshId::BroadleafPlant, 1.0), (0, MeshId::DrinksFridge, 0.5)] {
             self.against((v(x0, lo.y), v(right - 0.07, hi.y)), side, mesh, wish, PLAIN);
         }
         // Desks in pairs, face to face, with an aisle between the rows
@@ -269,7 +269,7 @@ impl Maker<'_> {
                 self.against(room, 2, MeshId::Washbasin, 0.9, PLAIN);
                 self.against(room, 2, MeshId::Washbasin, 0.75, PLAIN);
                 self.against(room, 2, MeshId::Drawers, 0.5, PLAIN);
-                self.against(room, 0, MeshId::PottedPlant, 1.0, PLAIN);
+                self.against(room, 0, MeshId::BroadleafPlant, 1.0, PLAIN);
             }
             Trade::Laundry => {
                 for (side, wish) in [(1usize, 0.0f32), (2, 1.0)] {

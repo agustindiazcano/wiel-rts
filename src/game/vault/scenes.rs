@@ -5,13 +5,12 @@ use std::f32::consts::{PI, TAU};
 
 use glam::{Mat4, Quat, Vec2, Vec3};
 use rand::Rng;
-use wiel_engine::font::{draw_text, draw_text_centered};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use winit::keyboard::KeyCode;
 
 use super::{Scene, Stage, FALL, SPLASH};
-use crate::game::ui;
+use crate::game::{gait, ui};
 use crate::game::cinematic::draw_dropship;
 use crate::game::exosuit::{self, standing, SuitPose};
 use crate::game::ids::MeshId;
@@ -323,10 +322,11 @@ impl Game {
                 let ship = leaving(t);
                 if t < CABIN {
                     // Up the ramp in the last second
+                    const RAMP_PACE: f32 = 3.6;
                     let k = smooth(0.0, 1.7, t);
                     let feet = Vec3::new(RAMP.x, FLOOR * smooth(0.45, 1.0, k), RAMP.y + 1.6 - 5.6 * k);
                     if t < 2.0 {
-                        soldier::submit_soldier(r, &SoldierPose { stride: 0.95, phase: t * 9.0, lean: 0.14, unarmed: None, weapon: crate::game::weapons::WeaponKind::SmartGun, ..standing(feet, PI) });
+                        soldier::submit_soldier(r, &SoldierPose { stride: gait::stride(RAMP_PACE), phase: 5.6 * k * gait::cadence(RAMP_PACE), lean: 0.14, unarmed: None, weapon: crate::game::weapons::WeaponKind::SmartGun, ..standing(feet, PI) });
                     }
                     r.push_point_light(Vec3::new(RAMP.x, 3.4, RAMP.y + 1.0), 13.0, [1.0, 0.86, 0.62], 2.6 * ship.ramp);
                 } else if t < ORBIT {
@@ -361,8 +361,7 @@ impl Game {
                 bars(r, line, (t / 0.8).min((DROP_END - t) / 0.6).clamp(0.0, 1.0));
                 if t < COCKPIT {
                     let a = ((t - 1.0) / 0.8).min((COCKPIT - 0.3 - t) / 0.7).clamp(0.0, 1.0);
-                    draw_text_centered(r, "THE VAULT", 0.5, 0.300, 0.024, 0.060, [0.86, 0.95, 0.92, a]);
-                    draw_text_centered(r, "LV-2 STORM BELT - 51 HOURS AFTER HOLLOW STATION", 0.5, 0.378, 0.0080, 0.020, [0.55, 0.88, 0.70, a]);
+                    ui::mission_title(r, "THE VAULT", "LV-2 STORM BELT - 51 HOURS AFTER HOLLOW STATION", None, ui::GREEN, a);
                 }
             }
             Scene::Fall => {
@@ -371,7 +370,7 @@ impl Game {
                 r.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.10, 0.34, 0.38, 0.86 * wet]);
                 black(r, smooth(SPLASH + 0.5, SPLASH + 1.7, t));
                 if self.vault.sank && t > SPLASH + 1.6 && (t * 3.0).fract() < 0.6 {
-                    draw_text_centered(r, "JUNO: HULL BREACH - EJECT - EJECT", 0.5, 0.480, 0.0085, 0.022, [1.0, 0.30, 0.18, 0.95]);
+                    ui::notice(r, "JUNO: HULL BREACH - EJECT - EJECT", 0.470, 0.021, ui::RED);
                 }
             }
             Scene::Leave => {
@@ -392,8 +391,8 @@ impl Game {
                     self.type_report(r, t - ORBIT - 0.6);
                 }
                 if self.vault.stage == Stage::Won {
-                    draw_text_centered(r, "MISSION COMPLETE", 0.5, 0.110, 0.019, 0.048, [0.62, 1.0, 0.74, 1.0]);
-                    draw_text_centered(r, "R: PLAY IT AGAIN   ESC: MENU", 0.5, 0.930, 0.0075, 0.019, [0.80, 0.84, 0.82, 0.9]);
+                    ui::center(r, "MISSION COMPLETE", 0.5, 0.110, 0.048, ui::GREEN);
+                    ui::keys_over(r, &[("R", "PLAY IT AGAIN"), ("ESC", "MENU")], 0.5, 0.930, 0.0160);
                 }
             }
         }
@@ -403,13 +402,13 @@ impl Game {
     /// The report, letter by letter.
     fn type_report(&self, r: &mut Renderer, t: f32) {
         let mut left = (t * 30.0) as usize;
-        r.submit_hud_rect(0.050, 0.535, 0.460, 0.362, [0.01, 0.03, 0.03, 0.78 * (t * 2.0).min(1.0)]);
+        ui::plate(r, [0.050, 0.535, 0.460, 0.362], (t * 2.0).min(1.0));
         let (last, rest) = REPORT.split_last().expect("a report");
         let lines = rest.iter().chain([&SAVED[self.vault.saved.min(4)], last]);
         for (k, line) in lines.enumerate() {
             let shown = left.min(line.len());
-            let color = if k == 0 { [0.95, 0.82, 0.48, 0.96] } else { [0.62, 0.95, 0.76, 0.94] };
-            draw_text(r, &line[..shown], 0.070, 0.560 + 0.042 * k as f32, 0.0072, 0.0190, color);
+            let color = if k == 0 { ui::AMBER } else { ui::GREEN };
+            ui::text(r, &line[..shown], 0.070, 0.560 + 0.042 * k as f32, 0.0185, color);
             if shown < line.len() {
                 break;
             }

@@ -51,10 +51,18 @@ pub enum MapId {
     Hollow = 23,
     /// What HOLLOW STATION was dug to reach: an exosuit, a fall and a queen.
     Vault = 24,
-    /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 25,
     /// A ship in orbit and, under it, a planet made from a seed.
     HiveWorld = 18,
+    /// Peaceful visual showcase courtyard for testing all graphics effects together.
+    GraphicsLab = 25,
+    /// Studio showcase courtyard for testing models, procedural animations & spring physics.
+    AnimLab = 26,
+    /// Models made in Blender by scripts, side by side with the originals (docs/VGPU.md).
+    ModelLab = 27,
+    /// Studio showroom for hero GLB assets with live hot-reload from Wiel 3D Studio.
+    ModelShowcase = 28,
+    /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
+    Custom = 29,
 }
 
 impl MapId {
@@ -83,7 +91,11 @@ impl MapId {
             Self::Terraformation => Self::HiveWorld,
             Self::HiveWorld => Self::Chimera,
             Self::Chimera => Self::ProvingGround,
-            Self::ProvingGround => Self::PhysicsLab,
+            Self::ProvingGround => Self::GraphicsLab,
+            Self::GraphicsLab => Self::AnimLab,
+            Self::AnimLab => Self::ModelLab,
+            Self::ModelLab => Self::ModelShowcase,
+            Self::ModelShowcase => Self::PhysicsLab,
             Self::PhysicsLab => Self::WaterLab,
             Self::WaterLab | Self::Custom => Self::EarthOutpost,
         }
@@ -151,6 +163,10 @@ impl MapId {
             Self::HiveWorld => "HIVE WORLD",
             Self::Chimera => "CHIMERA OUTBREAK",
             Self::ProvingGround => "PROVING GROUND",
+            Self::GraphicsLab => "GRAPHICS LAB",
+            Self::AnimLab => "ANIMATION LAB",
+            Self::ModelLab => "MODEL LAB",
+            Self::ModelShowcase => "MODEL SHOWCASE",
             Self::Custom => "MY MAP",
         }
     }
@@ -610,11 +626,7 @@ pub enum MeshId {
     MediumSprocket,
     SmokeGrenade,
     StunGrenade,
-    // Detailed weapons of PHOTOREAL, and magazines (`models/firearms.rs`)
-    WeaponPistolFine,
-    WeaponSmgFine,
-    WeaponRifleFine,
-    WeaponM249Fine,
+    // Magazines (`models/firearms.rs`)
     MagPistol,
     MagSmg,
     MagRifle,
@@ -673,6 +685,7 @@ pub enum MeshId {
     Bananas,
     FieldRation,
     BandageRoll,
+    BroadleafPlant,
     /// Stains, pieces of bodies and what the squad plants: the catalog ends right before them.
     Puddle,
     PuddleGlow,
@@ -734,6 +747,84 @@ pub enum MeshId {
     SuitBarrels,
     SuitTorch,
     SuitCockpit,
+    /// Barracks of the military base of BIG CITY.
+    CityBarracks,
+    /// Sculpted cyber-tactical blade operator ("VANGUARD") & curved cloth segments.
+    VanguardBody,
+    VanguardHead,
+    VanguardUpperArm,
+    VanguardForearm,
+    VanguardThigh,
+    VanguardShin,
+    VanguardBlade,
+    VanguardCapeSeg,
+    VanguardScarfSeg,
+    /// People on the beach of BIG CITY, and what they bring.
+    BareTorso,
+    BareShin,
+    Swimsuit,
+    Shorts,
+    BeachTowel,
+    VolleyNet,
+    BeachBall,
+    /// MODEL LAB: what the scripts of `tools/blender-lab` make. The order is that of `model_lab::NAMES`.
+    LabRifle,
+    LabCar,
+    LabWheel,
+    LabCarRed,
+    LabCarBlue,
+    LabHuman,
+    LabGolemPelvis,
+    LabGolemChest,
+    LabGolemHead,
+    LabGolemArmL,
+    LabGolemForeL,
+    LabGolemFistL,
+    LabGolemArmR,
+    LabGolemForeR,
+    LabGolemFistR,
+    LabGolemThighL,
+    LabGolemShinL,
+    LabGolemFootL,
+    LabGolemThighR,
+    LabGolemShinR,
+    LabGolemFootR,
+    LabSigns,
+    LabFloor,
+    /// Weapons of PHOTOREAL (`models/arsenal.rs`), in the order of `WeaponKind`.
+    ArmPistol,
+    ArmSmg,
+    ArmRifle,
+    ArmFlamer,
+    ArmM249,
+    ArmShotgun,
+    ArmLauncher,
+    ArmMissile,
+    ArmRevolver,
+    ArmSniper,
+    ArmGatling,
+    ArmPlasma,
+    ArmSmart,
+    ArmColt,
+    ArmThompson,
+    ArmGarand,
+    ArmCarbineM1,
+    ArmBar,
+    ArmTrenchGun,
+    ArmBazooka,
+    ArmMg42,
+    ArmSpringfield,
+    ArmKar98,
+    ArmKar98Scope,
+    ArmMp40,
+    ArmLuger,
+    ViaductSpan,
+    ViaductJoin,
+    ViaductRise,
+    ViaductFoot,
+    ViaductRamp,
+    /// Ground, signs and desks of PHYSICS LAB around its floor.
+    LabYard,
     COUNT,
 }
 

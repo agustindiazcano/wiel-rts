@@ -799,11 +799,6 @@ impl ZombieManager {
         ready
     }
 
-    /// Side the wave comes from, as a direction.
-    pub fn wave_side(&self) -> Vec2 {
-        Vec2::from_angle(self.wave_from)
-    }
-
     /// One of those who live in nest `home`.
     pub fn settle(&mut self, pos: Vec2, kind: ZombieKind, home: u8) {
         self.spawn_kind(pos, pos + Vec2::Y, kind, &mut rand::thread_rng());
@@ -1367,7 +1362,7 @@ impl ZombieManager {
                 let harpy = (0.06 + 0.04 * w).min(0.22);
                 pick(rng.gen(), &[(worm, ZombieKind::Worm), (sower, ZombieKind::Sower), (harpy, ZombieKind::Harpy), (0.28, ZombieKind::Amalgam), (0.18, ZombieKind::Runner)], ZombieKind::Shambler)
             }
-            MapId::EarthOutpost | MapId::StationTest | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::Custom => match self.wave {
+            MapId::EarthOutpost | MapId::StationTest | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::GraphicsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase | MapId::Custom => match self.wave {
                 1 => ZombieKind::Shambler,
                 2 => {
                     if rng.gen_bool(0.28) {
@@ -2863,11 +2858,6 @@ impl ZombieManager {
     }
 
     #[cfg(test)]
-    pub fn lead(&self, i: usize) -> Vec2 {
-        self.mind[i].lead
-    }
-
-    #[cfg(test)]
     pub fn searching(&self, i: usize) -> bool {
         self.mind[i].trail > 0.0
     }
@@ -3553,5 +3543,35 @@ mod tests {
             mgr.update(1.0 / 60.0, player, &prey, &world, &mut nav, &mut bites);
         }
         assert!(mgr.position(0).y < far, "never comes back");
+    }
+
+    /// Cost of a horde: `cargo test --release crowd_cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn crowd_cost() {
+        let world = World::generate(MapId::EarthOutpost);
+        for n in [500, 2000, 5000] {
+            let (mut nav, mut bites) = (Nav::new(&world), Vec::new());
+            let prey = [Prey { radius: 0.5, ..Prey::default() }];
+            let mut mgr = ZombieManager::new();
+            mgr.hold = true;
+            for k in 0..n {
+                let at = Vec2::from_angle(k as f32 * 2.399_963) * (4.0 + (k as f32).sqrt() * 0.75);
+                mgr.add(at, Vec2::ZERO, if k % 7 == 0 { ZombieKind::Runner } else { ZombieKind::Shambler });
+            }
+            let mut ms: Vec<f64> = (0..180)
+                .map(|_| {
+                    let t = std::time::Instant::now();
+                    nav.update_prey(1.0 / 60.0, std::iter::once(Vec3::ZERO));
+                    mgr.update(1.0 / 60.0, Vec2::ZERO, &prey, &world, &mut nav, &mut bites);
+                    t.elapsed().as_secs_f64() * 1e3
+                })
+                .collect();
+            let grid = std::time::Instant::now();
+            (0..100).for_each(|_| mgr.rebuild_grid());
+            let grid = grid.elapsed().as_secs_f64() * 10.0;
+            ms.sort_by(f64::total_cmp);
+            println!("{n} hostiles: update mean {:.3} ms p99 {:.3}, of which the grid {grid:.4} ms", ms.iter().sum::<f64>() / 180.0, ms[178]);
+        }
     }
 }

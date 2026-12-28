@@ -3,6 +3,9 @@ fixeddt 0.016
 map lab
 hud off
 cam pose 4 30 -36 2 2 14
+lab station ramp start 1
+lab station ramp start 2
+lab station orbits start
 wait 0.4
 screenshot sandbox/out/lab_01_start.png
 wait 5

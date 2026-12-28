@@ -28,6 +28,7 @@ pub fn finish(u: Usage, k: usize) -> (Stuff, Rgb, Rgb) {
         (Usage::Police, 0) => (Stuff::Stone, [0.30, 0.31, 0.32], [0.52, 0.56, 0.60]),
         (Usage::Police, 1) => (Stuff::Cloth, [0.10, 0.12, 0.16], [0.58, 0.55, 0.47]),
         (Usage::Police, _) => (Stuff::Stone, [0.20, 0.22, 0.24], [0.46, 0.50, 0.52]),
+        (Usage::Barracks, _) => (Stuff::Stone, [0.27, 0.27, 0.25], [0.56, 0.55, 0.46]),
         (Usage::Hospital, 2) => (Stuff::Stone, [0.40, 0.52, 0.50], [0.60, 0.72, 0.70]),
         (Usage::Hospital, _) => (Stuff::Stone, [0.52, 0.55, 0.54], [0.70, 0.74, 0.72]),
         (_, 0) => (Stuff::Stone, [0.56, 0.52, 0.45], [0.68, 0.65, 0.59]),
@@ -96,7 +97,7 @@ impl Maker<'_> {
     }
 
     /// Bars along X from `a` to `b` with a gate at `gate`, and wall over them.
-    fn bars(&mut self, z: f32, (a, b): (f32, f32), gate: f32, paint: Rgb) {
+    pub(super) fn bars(&mut self, z: f32, (a, b): (f32, f32), gate: f32, paint: Rgb) {
         let iron = [0.16, 0.17, 0.18];
         let (l, r) = (gate - 0.62, gate + 0.62);
         for (from, to) in [(a, l), (r, b)] {
@@ -316,6 +317,23 @@ impl Maker<'_> {
         }
     }
 
+    /// Rifles side by side on the back wall `z0`, from `a` to `b`.
+    pub(super) fn guns(&mut self, (a, b): (f32, f32), z0: f32) {
+        self.body(v((a + b) * 0.5, z0 + 0.20), 0, (b - a, 2.1, 0.36));
+        self.add(v(a, z0), v(b, z0 + 0.06), (0.35, 2.2), Stuff::Wood, mul_rgb(OAK, 0.6), false, false);
+        self.add(v(a, z0 + 0.06), v(b, z0 + 0.34), (0.35, 0.42), Stuff::Wood, OAK, false, false);
+        self.add(v(a, z0 + 0.06), v(b, z0 + 0.20), (1.30, 1.35), Stuff::Wood, OAK, false, false);
+        let n = ((b - a) / 0.26) as i32;
+        for i in 0..n {
+            let at = v(a + (i as f32 + 0.5) * 0.26, z0 + 0.18);
+            // Butt, body, magazine and barrel
+            self.deco(at, 0.42, (0.045, 0.28, 0.13), Stuff::Plain, DARK);
+            self.deco(at, 0.70, (0.050, 0.34, 0.08), Stuff::Plain, [0.055, 0.055, 0.06]);
+            self.deco(at + v(0.0, 0.08), 0.78, (0.030, 0.10, 0.12), Stuff::Plain, DARK);
+            self.deco(at, 1.04, (0.024, 0.42, 0.024), Stuff::Plain, [0.10, 0.10, 0.11]);
+        }
+    }
+
     // ----------------------------------------------------------------------- police station
 
     pub fn police(&mut self, paint: Rgb, r: &mut StdRng) {
@@ -336,7 +354,7 @@ impl Maker<'_> {
                 self.sign(v(-3.6, -6.93), 2.45, Vec2::Y, "FRONT DESK", 0.055, [0.35, 0.60, 1.0]);
                 self.seats(v(-6.0, -1.15), 5, 2, NAVY, 0.45, Role::Guest, r);
                 self.seats(v(-9.3, -1.15), 3, 2, NAVY, 0.45, Role::Guest, r);
-                self.place(MeshId::PottedPlant, v(3.6, -6.4), 0);
+                self.place(MeshId::BroadleafPlant, v(3.6, -6.4), 0);
                 self.place(MeshId::DrinksFridge, v(3.72, -3.6 + 0.0), 3);
                 // Board with the wanted
                 self.add(v(-0.1, -6.93), v(1.6, -6.88), (1.35, 2.25), Stuff::Wood, PINE, false, false);
@@ -503,21 +521,8 @@ impl Maker<'_> {
                 self.person(v(-2.6, -5.3), 0.0, PI, Act::Stand, Role::Officer, r);
                 // Armory: guns behind bars, vests and ammunition
                 self.bars(-13.2, (2.07, x1), 4.6, [0.36, 0.37, 0.38]);
-                for (a, b) in [(3.0f32, 8.2f32), (8.8, 14.0)] {
-                    self.body(v((a + b) * 0.5, z0 + 0.20), 0, (b - a, 2.1, 0.36));
-                    self.add(v(a, z0), v(b, z0 + 0.06), (0.35, 2.2), Stuff::Wood, mul_rgb(OAK, 0.6), false, false);
-                    self.add(v(a, z0 + 0.06), v(b, z0 + 0.34), (0.35, 0.42), Stuff::Wood, OAK, false, false);
-                    self.add(v(a, z0 + 0.06), v(b, z0 + 0.20), (1.30, 1.35), Stuff::Wood, OAK, false, false);
-                    let n = ((b - a) / 0.26) as i32;
-                    for i in 0..n {
-                        let at = v(a + (i as f32 + 0.5) * 0.26, z0 + 0.18);
-                        // Butt, body, magazine and barrel
-                        self.deco(at, 0.42, (0.045, 0.28, 0.13), Stuff::Plain, DARK);
-                        self.deco(at, 0.70, (0.050, 0.34, 0.08), Stuff::Plain, [0.055, 0.055, 0.06]);
-                        self.deco(at + v(0.0, 0.08), 0.78, (0.030, 0.10, 0.12), Stuff::Plain, DARK);
-                        self.deco(at, 1.04, (0.024, 0.42, 0.024), Stuff::Plain, [0.10, 0.10, 0.11]);
-                    }
-                }
+                self.guns((3.0, 8.2), z0);
+                self.guns((8.8, 14.0), z0);
                 let olive = [[0.12, 0.14, 0.08], [0.16, 0.17, 0.10], [0.10, 0.10, 0.10]];
                 self.boards(v(7.0, -15.3), 0, 4.0, 3, (0.36, 0.20), &olive, r);
                 self.boards(v(11.8, -15.3), 0, 3.6, 3, (0.36, 0.20), &olive, r);
@@ -621,7 +626,7 @@ impl Maker<'_> {
                 for (x, z, q) in [(-11.2f32, -5.2f32, 0u8), (-11.2, -4.0, 2), (-11.2, -1.2, 2), (1.6, -1.2, 2), (0.6, -4.6, 1)] {
                     self.seats(v(x, z), 5 - (q == 1) as usize, q, TEAL, 0.28, Role::Guest, r);
                 }
-                self.place(MeshId::PottedPlant, v(-14.3, -1.1), 0);
+                self.place(MeshId::BroadleafPlant, v(-14.3, -1.1), 0);
                 self.place(MeshId::PottedPlant, v(-7.9, -1.1), 0);
                 self.place(MeshId::DrinksFridge, v(3.36, -7.6), 3);
                 self.person(v(-3.4, -5.8), 0.0, PI, Act::Stand, Role::Guest, r);
@@ -791,7 +796,7 @@ impl Maker<'_> {
                     self.put(MeshId::WoodChair, v(a + 2.8, -4.05), 0.0, 0, PLAIN);
                     self.person(v(a + 2.8, -4.0), 0.45, 0.0, Act::Sit, role, r);
                     self.stand(MeshId::Bookcase, v(a + 0.25, -3.6), 1, PLAIN);
-                    self.stand(MeshId::PottedPlant, v(a + 0.55, -1.1), 0, PLAIN);
+                    self.stand(if a < 0.0 { MeshId::BroadleafPlant } else { MeshId::PottedPlant }, v(a + 0.55, -1.1), 0, PLAIN);
                     self.stand(MeshId::FilingCabinet, v(a + 4.9, f + 0.40), 0, PLAIN);
                 }
                 // The director
@@ -1026,7 +1031,8 @@ impl Maker<'_> {
             self.deco(c, 0.0, (2.0, 0.50, 5.0), Stuff::Stone, [0.42, 0.40, 0.36]);
             self.deco(c, 0.50, (1.8, 0.04, 4.8), Stuff::Plain, [0.05, 0.035, 0.02]);
             for i in 0..5 {
-                self.put(MeshId::PottedPlant, c + v(0.3 * (i % 2) as f32 - 0.15, -1.9 + i as f32 * 0.95), 0.40, i as u8, [0.9, 1.05, 0.9]);
+                let plant = if i % 2 == 0 { MeshId::BroadleafPlant } else { MeshId::PottedPlant };
+                self.put(plant, c + v(0.3 * (i % 2) as f32 - 0.15, -1.9 + i as f32 * 0.95), 0.40, i as u8, [0.9, 1.05, 0.9]);
             }
             self.seats(v(5.9, -21.0), 3, 2, OAK, 0.5, Role::Guest, r);
             self.seats(v(5.9, -14.9), 3, 0, OAK, 0.5, Role::Guest, r);
@@ -1090,8 +1096,8 @@ impl Maker<'_> {
             // Between them, sofas before the big window
             self.stand(MeshId::Sofa, v(0.2, -5.6), 1, [0.60, 0.50, 0.36]);
             self.stand(MeshId::Sofa, v(3.3, -5.6), 3, [0.60, 0.50, 0.36]);
-            self.stand(MeshId::PottedPlant, v(-0.9, -1.2), 0, PLAIN);
-            self.stand(MeshId::PottedPlant, v(4.4, -1.2), 0, PLAIN);
+            self.stand(MeshId::BroadleafPlant, v(-0.9, -1.2), 0, PLAIN);
+            self.stand(MeshId::BroadleafPlant, v(4.4, -1.2), 0, PLAIN);
             self.person(v(0.35, -5.4), 0.46, FRAC_PI_2, Act::Sit, Role::Guest, r);
             // Sports
             self.boards(v(x0 + 0.27, -11.8), 1, 7.0, 4, (0.24, 0.24), &bright, r);

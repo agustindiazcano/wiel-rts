@@ -280,6 +280,27 @@ impl Effects {
         }
     }
 
+    /// A pane of glass falls in pieces; `sides` go from its middle to its edges.
+    pub fn spawn_shards(&mut self, mid: Vec3, sides: [Vec3; 2]) {
+        let mut rng = rand::thread_rng();
+        let out = sides[0].cross(sides[1]).normalize_or(Vec3::Z);
+        let area = sides[0].length() * sides[1].length() * 4.0;
+        for _ in 0..(24.0 + area * 45.0).min(80.0) as usize {
+            let max_life = rng.gen_range(0.7..1.5);
+            let k = rng.gen_range(0.75..1.25);
+            self.push_particle(Particle {
+                pos: mid + sides[0] * rng.gen_range(-0.95..0.95) + sides[1] * rng.gen_range(-0.95..0.95),
+                vel: out * rng.gen_range(-1.6..1.6) + Vec3::new(rng.gen_range(-0.7..0.7), rng.gen_range(-0.5..1.2), rng.gen_range(-0.7..0.7)),
+                size: rng.gen_range(0.012..0.045),
+                life: max_life,
+                max_life,
+                color: [0.74 * k, 0.88 * k, 0.86 * k, 0.9],
+                gravity: 9.8,
+                bounce: 0.25,
+            });
+        }
+    }
+
     pub fn spawn_sparks(&mut self, pos: Vec3, out_dir_xz: Vec2, count: usize) {
         let mut rng = rand::thread_rng();
         let base = Vec3::new(out_dir_xz.x, 0.45, out_dir_xz.y);
@@ -504,6 +525,9 @@ impl Effects {
 
     pub fn render(&self, renderer: &mut Renderer) {
         renderer.push_point_light(self.blast.0 + Vec3::Y * 0.6, 14.0, [1.0, 0.58, 0.24], 4.5 * self.blast.1);
+        if self.blast.1 > 0.01 {
+            renderer.push_heat_source(self.blast.0 + Vec3::Y * 0.8, 8.5, 1.5 * self.blast.1);
+        }
         // Rounds in flight
         for t in &self.tracers {
             let delta = t.end - t.start;
@@ -803,7 +827,7 @@ impl Effects {
         }
 
         // 3. Top-right wave progress bar & wave pips (nobody attacks on the open sea)
-        if zombies.map_id != MapId::Carrier {
+        if !matches!(zombies.map_id, MapId::Carrier | MapId::ModelLab) {
             // The wave, or the pause before the next one
             let (w, x, y) = (0.165, 0.988 - 0.165, 0.016);
             ui::plate(renderer, [x, y, w, 0.066], 1.0);

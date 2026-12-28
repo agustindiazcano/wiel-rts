@@ -21,6 +21,7 @@ use crate::game::allies::{Role, Vital};
 use crate::game::drones::DroneKind;
 use crate::game::gadgets::Task;
 use crate::game::hazards::Stuff;
+use crate::game::lab::stations::{buttons, station_named, Action, HUB, STATIONS};
 use crate::game::items::{Food, Gadget, Item, ItemKind};
 use crate::game::models::terrain_height;
 use crate::game::loot::Side;
@@ -40,11 +41,12 @@ use crate::game::{CpuAssist, Game};
 pub const HELP: &str = "\
 commands (one per line, '#' comments):
   help                         this list
-  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|proving|siege|hollow|vault|lab|waterlab  switch map (some play a cinematic)
-  lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | info   labs
+  map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|wallstreet|bigcity|emptycity|town|desert|terraformation|proving|siege|hollow|vault|lab|waterlab|modellab  switch map (some play a cinematic)
+  lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | backend rust|c17 | info   labs
   lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
   town                         TOWN: list of buildings and how many insides are drawn
   stack [DOOR] | breach | entry       lines the squad up at a door (the closest one), sends it in, reports
+  modellab act 0-11|golem 0-6|at SECONDS|turn DEGREES|play|car parked|siren|drive   MODEL LAB: what each model does (at stops the time there)
   hollow [stage 0-4|doors|count S]   HOLLOW STATION: goes to a stage of the mission, opens every door, reports
   vault [stage 0-10|scene S|count S|hull N]   THE VAULT: goes to a stage of the mission, moves within a scene, reports
   cam shoulder                 view over the shoulder
@@ -64,8 +66,10 @@ commands (one per line, '#' comments):
   cam prop crate|spire|egg|tree|sandbag|barrel|ruinwall N   frame map prop N (zero-based)
   cam car bus|school|truck|police|ambulance|fire  frame one of the traffic
   cam person N                 frame somebody of BIG CITY
+  cam bather lounge|towel|sit|talk|wade|tread|swim|stroll|play|lifeguard   the closest one on the beach
   cam hostile N|KIND           frame live hostile N (zero-based), or the first scarab|mantis|worm|tyrant|queen
   cam pose EX EY EZ TX TY TZ   lock camera at eye E looking at T
+  cam side [DIST]              from the left of the player, for pictures of the legs
   cam lens FOV_DEG NEAR        field of view and near plane (default 45 0.5)
   cam orbit YAW PITCH DIST     tactical orbit (radians, meters)
   cam free                     release a locked pose
@@ -78,6 +82,7 @@ commands (one per line, '#' comments):
   stats                        print telemetry
   dumpscene DIR                export the frame for bench/realmap
   bench SECONDS [FILE.csv]     frame pacing, CPU and (with --gpu-timing) GPU pass times
+  allocs [FRAMES] [EVERY]      heap allocations per frame, and who makes one of every EVERY (feature alloc-meter)
   plants simple|detailed       trees and palms of PHOTOREAL: those of TOASTER or their own (default)
   abshaders ROUNDS DIR..       GPU time of shader folders, interleaved (use --gpu-timing --novsync)
   omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels
@@ -108,9 +113,13 @@ commands (one per line, '#' comments):
   deploy KIND X Z | pack any X Z   a selected soldier goes and sets it up, or packs it
   detonate | gadgets           sets off the charges; reports what is planted
   gold N | weapon 1-26         economy / unlock + equip weapon (14-26: those of 1944)
-  outfit marine|officer|scientist|scientist2|worker|gi|wehrmacht   player character model
+  outfit marine|marine2|desert|officer|police|police2|gi|wehrmacht|scientist|scientist2|worker   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose
+  pair NAME|off                ANIMATION LAB: a formula and a clip of assets/motion, side by side
+  clips on|off                 captured motion, or only the formulas
+  legs planted|sliding         feet that hold the ground, or those from before, to compare
+  motion record FILE SECONDS [X Z]   bones of the player, of whom `cam person N` looks at, or of the closest one to a point, for tools/motion/check.py
   inspect on|off               show only the active weapon, 1.4 m above the player position
   stance stand|crouch|prone    posture of the player
   tilt AMOUNT|off               leans the player: 1 right, -1 left
@@ -124,6 +133,8 @@ commands (one per line, '#' comments):
   give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage defibrillator adrenaline ration tin water bread apple bananas grenade smoke stun can c4 firebomb gasbomb claymore sentry, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
   traffic N|off | crowd N|off  cars and people of BIG CITY
+  base [on|off]                soldiers of the military base of BIG CITY
+  beach [on|off]               people on the beach of BIG CITY
   drive | ride                 gets into the closest vehicle with wheels, or on a motorcycle put next to the player
   light on|off [squad] | goggles off|night|thermal|combat | bodycam next|off
   zoom 1|2                     zoom of the sniper rifle
@@ -217,6 +228,8 @@ pub struct DebugConsole {
     bench_frames: Vec<FrameSample>,
     bench_csv: Option<PathBuf>,
     ab: Option<AbTest>,
+    #[cfg(feature = "alloc-meter")]
+    allocs: crate::alloc_meter::Measure,
 }
 
 impl DebugConsole {
@@ -277,12 +290,16 @@ impl DebugConsole {
             bench_frames: Vec::new(),
             bench_csv: None,
             ab: None,
+            #[cfg(feature = "alloc-meter")]
+            allocs: Default::default(),
         }
     }
 
     /// Records one frame's timings while a `bench` is running (allocation reserved up front).
     /// `frame_dt` closes the previous frame, so it is stored in the previous sample.
     pub fn record_frame(&mut self, frame_dt: f32, step: f32, update: f32, render: f32, renderer: &Renderer, load: Loading) {
+        #[cfg(feature = "alloc-meter")]
+        self.allocs.frame();
         if self.bench_left <= 0.0 {
             return;
         }
@@ -373,10 +390,6 @@ impl DebugConsole {
         }
     }
 
-    pub fn benchmarking(&self) -> bool {
-        self.bench_left > 0.0
-    }
-
     /// Simulation step to feed into `Game::update` for this frame.
     pub fn sim_dt(&self, real_dt: f32) -> Option<f32> {
         if self.frozen {
@@ -404,6 +417,10 @@ impl DebugConsole {
         }
 
         if self.bench_left > 0.0 {
+            return;
+        }
+        #[cfg(feature = "alloc-meter")]
+        if self.allocs.running() {
             return;
         }
         if let Some(ab) = &mut self.ab {
@@ -484,9 +501,51 @@ impl DebugConsole {
                 Some("hiveworld") => game.switch_map(MapId::HiveWorld),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
+                Some("gfxlab" | "graphics" | "visual") => game.switch_map(MapId::GraphicsLab),
+                Some("modellab" | "blender") => game.switch_map(MapId::ModelLab),
+                Some("animlab" | "anim") => game.switch_map(MapId::AnimLab),
+                Some("showcase" | "models" | "gallery") => game.switch_map(MapId::ModelShowcase),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|hollow|vault|desert|terraformation|hiveworld|chimera|lab|waterlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|hollow|vault|desert|terraformation|hiveworld|chimera|lab|waterlab|modellab"),
+            },
+            "showcase" => match parts.get(1).copied() {
+                Some("bay") => match parts.get(2).copied() {
+                    Some(q) if game.model_showcase.select_bay_by_name(q) => {
+                        let idx = game.model_showcase.selected_bay;
+                        let bay = crate::game::model_showcase::BAYS[idx];
+                        let (loaded, tris, verts) = game.model_showcase.slot_summary(idx);
+                        println!("[console] showcase bay {idx} ({}) loaded={loaded} tris={tris} verts={verts}", bay.id);
+                    }
+                    _ => println!("[console] usage: showcase bay <0-7|name>"),
+                },
+                Some("spin") => {
+                    game.model_showcase.auto_spin = on(2);
+                    println!("[console] showcase spin {}", if game.model_showcase.auto_spin { "on" } else { "off" });
+                }
+                Some("yaw") => {
+                    if let Some(y) = num(2) {
+                        game.model_showcase.auto_spin = false;
+                        game.model_showcase.hero_yaw = y;
+                        println!("[console] showcase yaw {y:.3}");
+                    } else {
+                        println!("[console] usage: showcase yaw <rad>");
+                    }
+                }
+                Some("reload") => {
+                    game.model_showcase.force_reload();
+                    println!("[console] showcase reload loaded={}/8 dir={}", game.model_showcase.loaded_count(), game.model_showcase.studio_dir.display());
+                }
+                Some("dir") => {
+                    if parts.len() >= 3 {
+                        let path = parts[2..].join(" ");
+                        game.model_showcase.set_dir(std::path::PathBuf::from(&path));
+                        println!("[console] showcase dir={} loaded={}/8", game.model_showcase.studio_dir.display(), game.model_showcase.loaded_count());
+                    } else {
+                        println!("[console] usage: showcase dir <path>");
+                    }
+                }
+                _ => println!("[console] usage: showcase bay <0-7|name> | spin on|off | yaw <rad> | reload | dir <path>"),
             },
             "assist" if !cfg!(feature = "cpu-assist") => println!("[console] requires a CPU Assist build"),
             "assist" => match parts.get(1).copied() {
@@ -507,7 +566,7 @@ impl DebugConsole {
                 Some(name) if graphics::Level::from_name(name).is_some_and(|l| l != graphics::Level::Custom) => {
                     game.menu.graphics.choose(graphics::Level::from_name(name).unwrap());
                 }
-                _ => println!("[console] usage: gfx toaster|photoreal|low|medium|high|ultra|maximum | gfx set NAME VALUE | gfx info"),
+                _ => println!("[console] usage: gfx toaster|photoreal|low|medium|high|ultra|overdrive | gfx set NAME VALUE | gfx info"),
             },
             "textures" => match parts.get(1).copied() {
                 Some("default" | "off" | "procedural") => game.menu.hd_textures = false,
@@ -567,6 +626,10 @@ impl DebugConsole {
                     Some(pose) => game.camera.cinematic = Some(pose),
                     None => println!("[console] nobody there"),
                 },
+                Some("bather") => match parts.get(2).and_then(|what| game.beach.portrait(what, game.player.position)) {
+                    Some(pose) => game.camera.cinematic = Some(pose),
+                    None => println!("[console] nobody there"),
+                },
                 Some("hostile") => {
                     match parts.get(2).and_then(|v| v.parse().ok().or_else(|| game.zombies.living_of(v))).and_then(|i| game.zombies.portrait(i)) {
                         Some(pose) => game.camera.cinematic = Some(pose),
@@ -580,6 +643,11 @@ impl DebugConsole {
                     }
                     _ => println!("[console] usage: cam pose EX EY EZ TX TY TZ"),
                 },
+                Some("side") => {
+                    // Beside the player as it goes now, at the height of the hips
+                    let (at, yaw) = (game.player.world_pos() + Vec3::Y * 0.95, game.player.yaw);
+                    game.camera.cinematic = Some((at + Vec3::new(yaw.cos(), 0.12, -yaw.sin()) * num(2).unwrap_or(3.0), at));
+                }
                 Some("orbit") => {
                     if let (Some(y), Some(p), Some(d)) = (num(2), num(3), num(4)) {
                         game.camera.yaw = y;
@@ -605,6 +673,18 @@ impl DebugConsole {
             "seek" if game.siege.on => game.seek_siege(num(1).unwrap_or(0.0)),
             "siege" => game.report_siege(),
             "hollow" => game.hollow_command(&parts[1..]),
+            "modellab" => {
+                match (parts.get(1).copied(), parts.get(2).copied()) {
+                    (Some("doors"), Some(v)) => game.kits.all_doors(v == "open"),
+                    (Some("glass"), Some("mend")) => game.kits.mend(),
+                    (Some("glass"), Some("break")) => game.break_glass(game.player.world_pos(), 200.0),
+                    _ => {}
+                }
+                if matches!(parts.get(1), Some(&"doors" | &"glass")) {
+                } else if !game.model_lab.command(parts.get(1).copied().unwrap_or(""), parts.get(2).copied().unwrap_or("")) {
+                    println!("[console] usage: modellab act 0-11|golem 0-6|at SECONDS|turn DEGREES|play|car parked|siren|drive|doors open|shut|glass break|mend");
+                }
+            }
             "vault" => game.vault_command(&parts[1..]),
             "seek" => game.assault.seek(num(1).unwrap_or(0.0), &mut game.flak),
             "barrage" => {
@@ -727,6 +807,13 @@ impl DebugConsole {
                 self.bench_csv = parts.get(2).map(PathBuf::from);
                 return true;
             }
+            #[cfg(feature = "alloc-meter")]
+            "allocs" => {
+                self.allocs.start(num(1).map_or(120, |v| v.max(1.0) as u32), num(2).map(|v| v as u64));
+                return true;
+            }
+            #[cfg(not(feature = "alloc-meter"))]
+            "allocs" => println!("[console] allocs needs a build with --features alloc-meter"),
             "god" => game.god_mode = on(1),
             "hud" => game.hide_hud = !on(1),
             "freeze" => self.frozen = on(1),
@@ -761,7 +848,7 @@ impl DebugConsole {
             },
             "enter" => match num(1).map(|k| k as usize).or_else(|| game.named_site(parts.get(1)?)) {
                 Some(k) if game.enter_site(k, num(2).unwrap_or(0.0) as usize) => {}
-                _ => println!("[console] usage: enter SITE|police|hospital|mall [FLOOR]   (BIG CITY: see sites)"),
+                _ => println!("[console] usage: enter SITE|police|hospital|mall|barracks|mess|command|armory [FLOOR]   (BIG CITY: see sites)"),
             },
             "storey" => game.show_storey(num(1).map(|k| k as u8)),
             "garrison" => {
@@ -893,6 +980,20 @@ impl DebugConsole {
                 game.traffic.wanted = num(1).map_or(0, |n| n as usize).min(crate::game::traffic::CARS * 2);
                 println!("[console] traffic {}", game.traffic.wanted);
             }
+            "base" => {
+                if let Some(on) = parts.get(1) {
+                    game.garrison.reset(*on == "on" && game.crowd.on);
+                }
+                let up = game.garrison.list.iter().filter(|t| t.alive()).count();
+                println!("[console] base: {up} soldiers of {}", game.garrison.list.len());
+            }
+            "beach" => {
+                if let Some(on) = parts.get(1) {
+                    game.beach.reset(*on == "on" && game.crowd.on);
+                }
+                let (up, afraid) = game.beach.count();
+                println!("[console] beach: {up} people of {}, {afraid} afraid", game.beach.list.len());
+            }
             "crowd" => {
                 game.crowd.wanted = num(1).map_or(0, |n| n as usize).min(crate::game::crowd::PEOPLE * 2);
                 println!("[console] crowd {}", game.crowd.wanted);
@@ -940,12 +1041,37 @@ impl DebugConsole {
                 Some("scientist") => game.player.outfit = Outfit::ScientistM,
                 Some("scientist2") => game.player.outfit = Outfit::ScientistF,
                 Some("worker") => game.player.outfit = Outfit::Worker,
-                _ => println!("[console] usage: outfit marine|officer|scientist|scientist2|worker"),
+                Some("desert") => game.player.outfit = Outfit::MarineDesert,
+                Some("police") => game.player.outfit = Outfit::Policewoman,
+                Some("marine2") => game.player.outfit = Outfit::StudioMarine,
+                Some("police2") => game.player.outfit = Outfit::StudioPolice,
+                _ => println!("[console] usage: outfit marine|marine2|desert|officer|police|police2|gi|wehrmacht|scientist|scientist2|worker"),
             },
             "models" => match parts.get(1).copied() {
                 Some("textured") => renderer.procedural_soldiers = false,
                 Some("procedural") => renderer.procedural_soldiers = true,
                 _ => println!("[console] usage: models textured|procedural"),
+            },
+            "pair" => {
+                if !game.anim_lab.choose_pair(parts.get(1).copied().unwrap_or("off")) {
+                    println!("[console] pair: there is no such clip");
+                }
+            }
+            "clips" => crate::game::clip::enable(parts.get(1).copied() != Some("off")),
+            "legs" => crate::game::legs::slide(parts.get(1).copied() == Some("sliding")),
+            "motion" => match (parts.get(1).copied(), parts.get(2), num(3)) {
+                (Some("record"), Some(path), Some(seconds)) => {
+                    let near = match (num(4), num(5)) {
+                        (Some(x), Some(z)) => Vec3::new(x, terrain_height(x, z), z),
+                        // Whoever `cam person` and the like are looking at
+                        _ => game.camera.cinematic.map_or(game.player.world_pos(), |(_, target)| target),
+                    };
+                    match crate::game::tape::start(path, seconds, near) {
+                        Ok(()) => println!("[console] motion: recording the closest one to {near:.1}"),
+                        Err(e) => println!("[console] motion: {e}"),
+                    }
+                }
+                _ => println!("[console] usage: motion record FILE SECONDS [X Z]"),
             },
             "tpose" => game.player.bind_pose = on(1),
             "inspect" => game.player.inspect_weapon = on(1),
@@ -1186,9 +1312,24 @@ impl DebugConsole {
                     Some("balls") => println!("[console] lab added {}", game.lab.rain(spot, n)),
                     Some("crates") => println!("[console] lab added {}", game.lab.drop_crates(spot, n)),
                     Some("blast") => game.explode(Vec3::new(num(2).unwrap_or(0.0), num(3).unwrap_or(0.3), num(4).unwrap_or(0.0))),
+                    Some("station") => lab_station(&parts[2..], game),
+                    Some("slow") => game.lab.desks.slow = on(2),
+                    Some("clean") => game.lab.press(HUB, Action::Clean),
+                    Some("reset") => game.lab.press(HUB, Action::Reset),
                     Some("gravity") => game.lab.set_gravity(num(2).unwrap_or(20.0)),
                     Some("ice") => game.lab.set_ice(on(2)),
                     Some("sleep") => game.lab.set_sleep(on(2)),
+                    Some("backend") => {
+                        let wanted = match parts.get(2).copied() {
+                            Some("rust") => crate::game::lab::solver::Backend::Rust,
+                            Some("c17" | "c") => crate::game::lab::solver::Backend::C17,
+                            _ => game.lab.backend(),
+                        };
+                        if !game.lab.set_backend(wanted) {
+                            println!("[console] this build has no C17: it was made without the feature c-kernels");
+                        }
+                        println!("[console] lab backend={:?}", game.lab.backend());
+                    }
                     Some("waves") => game.lab.set_waves(num(2).unwrap_or(0.0)),
                     Some("style") => game.lab.set_style(match parts.get(2).copied() {
                         Some("golden") => crate::game::lab::water::Style::Golden,
@@ -1199,9 +1340,9 @@ impl DebugConsole {
                     Some("whirl") => game.lab.set_whirlpool(on(2).then(|| num(3).zip(num(4)).map_or(crate::game::lab::WHIRLPOOL_AT, |(x, z)| glam::Vec2::new(x, z)))),
                     Some("info") => {
                         let (bodies, asleep, spheres) = game.lab.census();
-                        println!("[console] lab bodies={bodies} asleep={asleep} spheres={spheres} step_ms={:.3}", game.lab.step_ms);
+                        println!("[console] lab bodies={bodies} asleep={asleep} spheres={spheres} backend={:?} step_ms={:.3}", game.lab.backend(), game.lab.step_ms);
                     }
-                    _ => println!("[console] usage: lab balls|crates|blast|gravity|ice|sleep|waves|current|whirl|style|info"),
+                    _ => println!("[console] usage: lab station|slow|clean|reset|balls|crates|blast|gravity|ice|sleep|backend|waves|current|whirl|style|info"),
                 }
             }
             "restart" => game.restart(),
@@ -1210,6 +1351,29 @@ impl DebugConsole {
         }
         false
     }
+}
+
+/// `lab station NAME start [N]|clean|reset|less|more|go`, the same as its buttons. Without a name, all of them.
+fn lab_station(parts: &[&str], game: &mut Game) {
+    let Some(station) = parts.first().and_then(|n| station_named(n)) else {
+        for (k, s) in STATIONS.iter().enumerate() {
+            println!("[console] station {} at ({:.0}, {:.0}) bodies={} {}={}", s.name.to_lowercase(), s.at.x, s.at.y, game.lab.count(k), s.dial.name.to_lowercase(), game.lab.desks.dial(k));
+        }
+        return;
+    };
+    let action = match parts.get(1).copied() {
+        Some("start") => Action::Start(parts.get(2).and_then(|n| n.parse().ok()).unwrap_or(1usize).saturating_sub(1)),
+        Some("clean") => Action::Clean,
+        Some("reset") => Action::Reset,
+        Some("less") => Action::Less,
+        Some("more") => Action::More,
+        Some("go") => return game.lab.press(HUB, Action::Go(station)),
+        _ => return println!("[console] usage: lab station NAME start [N]|clean|reset|less|more|go"),
+    };
+    if !buttons(station).any(|(a, _)| a == action) {
+        return println!("[console] that station has no such button");
+    }
+    game.lab.press(station, action);
 }
 
 fn editor_command(parts: &[&str], game: &mut Game) {

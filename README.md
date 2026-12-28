@@ -4,6 +4,20 @@ A 3D tactical game in the style of *Men of War*, written in Rust. **Code name**:
 
 This repository is **the game**. The engine is [Wiel Engine](https://github.com/agustindiazcano/wiel-engine), and Cargo downloads it by itself when building.
 
+## Tech stack
+| Part | Technology |
+|---|---|
+| Game | Rust (2021 edition) |
+| Engine | [Wiel Engine](https://github.com/agustindiazcano/wiel-engine), our own, also in Rust; pinned to a tag in `Cargo.toml` |
+| Graphics | [wgpu](https://wgpu.rs/) 24, over DX12, Vulkan or OpenGL; shaders in WGSL |
+| Window and input | winit 0.30 |
+| Math | glam |
+| Physics and water of the labs | C17 with SSE2 and AVX2 (`csrc/`), built by `build.rs` with `cc`; the same solver in Rust as an alternative |
+| Models | glTF (`.glb`) and meshes generated in Rust; levels of detail with meshoptimizer (C++) |
+| Sound | Synthesized in Rust, played with cpal (only on Windows) |
+| Tools for assets | Python: models with NumPy, SciPy and scikit-image, characters and textures (`tools/`) |
+| Tests | `cargo test` and pytest, on GitHub Actions |
+
 ## Build and play
 ```powershell
 cargo build --release
@@ -11,7 +25,9 @@ cargo build --release
 .\target\release\wiel_rts.exe fortress   # night assault on the island, with its cinematic
 .\target\release\wiel_rts.exe dday       # Omaha landing, with its cinematic
 ```
-You need [Rust](https://www.rust-lang.org/), a C++ compiler (on Windows, the Visual Studio Build Tools) and a GPU with DX12, Vulkan or OpenGL.
+You need [Rust](https://www.rust-lang.org/), a C and C++ compiler (on Windows, the Visual Studio Build Tools) and a GPU with DX12, Vulkan or OpenGL.
+
+The physics of the labs is written in C17 (`csrc/`), 2.8 to 6.3 times faster than the same in Rust. To build the game without it: `cargo build --release --no-default-features --features cpu-assist`.
 
 Maps: `earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `jungle`, `antarctica`, `fortress`, `wallstreet`, `bigcity`, `emptycity` (the same city, deserted), `town`, `desert` (RED MESA), `terraformation`, `hiveworld` (from the hangar of a spaceship to a procedural alien planet), `chimera` (CHIMERA OUTBREAK: a colony next to an organism that infects people), `proving` (PROVING GROUND: a fort to try fire, poison, explosives and sentry guns) and `dday` (OMAHA BEACH). You can also choose them from `Esc` → `SELECT MAP`. `lab` and `waterlab` open the physics and water labs (`Esc` → `LABS`).
 

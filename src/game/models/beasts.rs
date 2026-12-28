@@ -153,6 +153,7 @@ pub(super) fn raptor() -> MeshData {
     })
 }
 
+#[allow(dead_code)] // the previous one
 pub(super) fn rex() -> MeshData {
     theropod(Thero {
         body_c: v(0., 1.12, 0.04),

@@ -457,4 +457,19 @@ Sliders are dragged. In the rows with arrows, the left half goes back and the ri
 | `N` | Gravity | Waves |
 | `Y` | Ice | Current |
 | `I` | Put still bodies to sleep | Put still bodies to sleep |
-| `T` | Reset | Reset |
+| `M` | Solver in C17 (the one it starts with) or in Rust | The same |
+| `T` | Everything as new | Reset |
+| `E` | Presses the button of a desk that you aim at (a shot does it too) | |
+
+PHYSICS LAB is 400 x 400 m with seven stations: pyramids, ramp, orbits, rain, crash, crushing and ragdolls (people that a blast throws, that fall from high up or down some stairs, and that a shot knocks down). Nothing starts by itself: each one has a desk with its green buttons to start, `-` and `+` for its amount, power, speed or height, `CLEAN`, which takes away what is loose, and `RESET`, which leaves it as new. The desk where you come in cleans or resets all of them, turns on slow motion or ice, and takes you to each station.
+
+## MODEL LAB (`PLAY` → `MODEL LAB`)
+| Key | What it does |
+|---|---|
+| `N` / `P` | Next or previous movement of the marines and the police officer |
+| `O` | Next movement of the golem |
+| `U` | Police car: siren, driving around the yard or parked |
+| `K` | Speed: 1, 0.5, 0.25 or paused |
+| `H` | Turntable, on or off |
+| `E` | Opens or shuts the door in front of you (taxi, ambulance, fire engine and house) |
+| `L` | Puts back the glass that was broken (shots and explosions break it) |

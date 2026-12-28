@@ -5,6 +5,8 @@
 //! Each block comes from its own seed, so it is the same every time.
 
 pub mod inside;
+pub mod shore;
+pub mod viaduct;
 
 use std::time::{Duration, Instant};
 
@@ -14,9 +16,11 @@ use rand::{Rng, SeedableRng};
 
 use super::{Spot, World};
 use inside::{Inside, Site};
+use shore::Thing;
 use crate::game::vehicles::{Parked, VehicleKind};
 use crate::game::ids::{MapId, MeshId};
-use crate::game::models::bigcity::{civic, Civic, district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, OLD, BASE, BASE_SIDE, BALE, SIGN_POST, RING, WALK, WATER_Y};
+use crate::game::models::rooms::Quarters;
+use crate::game::models::bigcity::{block_at, civic, Civic, district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, COURT, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, OLD, BASE, BASE_SIDE, BALE, RING, WALK, WATER_Y};
 use crate::game::models::chassis::{self, Motion};
 use crate::game::models::checkpoint::BARRIER_LEN;
 use crate::game::models::city_meshes::{self, MODELS};
@@ -120,6 +124,14 @@ struct Piece {
     solid: Option<Solid>,
 }
 
+impl Piece {
+    fn lift(&mut self, y: f32) {
+        self.center.y += y;
+        let (scale, turn, at) = (self.inst.max_scale(), Quat::from_rotation_y(self.yaw), self.inst.translation());
+        self.inst = InstanceRaw::new(Mat4::from_scale_rotation_translation(Vec3::splat(scale), turn, at + Vec3::Y * y), self.tint);
+    }
+}
+
 struct Slot {
     block: u16,
     /// Next step to put together; `STAGES` when it is whole.
@@ -198,6 +210,8 @@ pub struct City {
     taken: Vec<(u16, Vec3, Option<(usize, Aabb)>)>,
     slots: Vec<Slot>,
     free: Vec<u16>,
+    /// Keep visited blocks resident when RAM budget allows generous slot capacity.
+    retain_visited: bool,
     /// Loads everything at once the next time: the map has just opened.
     fresh: bool,
     /// What the last `stream` saw, for `render`.
@@ -620,10 +634,11 @@ fn field_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32) {
 
 /// The hut of the lifeguard is a piece; here are the palms' neighbours that are seen from afar.
 fn beach_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32) {
-    if sides(ix, iz)[2].is_street() && r.gen_bool(0.55) {
-        // A shop on the seafront
+    if let Some(x) = shore::shop(ix, iz) {
+        // A shop on the seafront. Its dice were the first two.
+        let _ = (r.gen_bool(0.55), r.gen_range(-12.0..12.0f32));
         let (c, half) = lot(ix, iz);
-        let at = Vec3::new(c.x + r.gen_range(-12.0..12.0), CURB_H, c.y - half.y + 0.5);
+        let at = Vec3::new(x, CURB_H, c.y - half.y + 0.5);
         l.put(MeshId::CornerShop, at, PI, Vec3::ONE, stone(r));
     }
 }
@@ -633,6 +648,27 @@ fn base_wall(ix: i32, iz: i32, k: usize) -> Option<bool> {
     let (a, b) = (ix - BASE.0, iz - BASE.1);
     let last = BASE_SIDE - 1;
     [a == 0, a == last, b == 0, b == last][k].then_some(if k < 2 { b } else { a } % 2 == 1)
+}
+
+/// Middle and way out of every gate of the base.
+pub fn base_gates() -> impl Iterator<Item = (Vec2, f32)> {
+    let blocks = (0..BASE_SIDE).flat_map(|a| (0..BASE_SIDE).map(move |b| (BASE.0 + a, BASE.1 + b)));
+    blocks.flat_map(|(ix, iz)| {
+        let open = move |k: &usize| base_wall(ix, iz, *k) == Some(true);
+        (0..4).filter(open).map(move |k| (on_side(ix, iz, k, 0.0, sides(ix, iz)[k].margin() + 0.6), OUT[k]))
+    })
+}
+
+/// What the barracks at `p` are for: two rows of two in each block.
+fn quarters_at(p: Vec2) -> Quarters {
+    let (ix, iz) = block_at(p.x, p.y);
+    let c = middle(ix, iz);
+    let other = (ix - BASE.0).rem_euclid(4) as usize;
+    match (p.y > c.z, p.x > lot(ix, iz).0.x) {
+        (false, _) => Quarters::Bunks,
+        (true, false) => [Quarters::Mess, Quarters::Command, Quarters::Armory, Quarters::Mess][other],
+        (true, true) => [Quarters::Armory, Quarters::Bunks, Quarters::Command, Quarters::Bunks][other],
+    }
 }
 
 fn base_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32) {
@@ -648,6 +684,10 @@ fn base_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32) {
             if gate && (4..6).contains(&n) {
                 continue;
             }
+            // Not across the road that runs along the base
+            if k > 1 && n < 3 && sides(ix, iz)[0] == Side::Highway {
+                continue;
+            }
             let p = on_side(ix, iz, k, -28.8 + n as f32 * 6.4, inset);
             l.put(MeshId::GateWall, Vec3::new(p.x, CURB_H, p.y), OUT[k], Vec3::new(6.4 / 6.0, 1.0, 1.0), concrete);
         }
@@ -658,8 +698,9 @@ fn base_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32) {
     }
     match b {
         0 => {
-            for (u, v) in [(-11.0, -8.0), (11.0, -8.0), (-11.0, 10.0), (11.0, 10.0)] {
-                l.put(MeshId::FortBarracks, f.at(u, v), if v > 0.0 { PI } else { 0.0 }, Vec3::ONE, concrete);
+            // In two rows that look at each other
+            for (u, v) in [(-11.0, -4.0), (11.0, -4.0), (-11.0, 7.0), (11.0, 7.0)] {
+                l.put(MeshId::CityBarracks, f.at(u, v), if v > 0.0 { PI } else { 0.0 }, Vec3::ONE, concrete);
             }
         }
         1 if a != 1 => {
@@ -699,6 +740,7 @@ fn civic_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32, what: Civic) {
 
 /// Everything of a block that is always in memory.
 fn landmarks(ix: i32, iz: i32, l: &mut Lots) {
+    viaduct::raise(l, ix, iz);
     let mut r = rng(ix, iz, 99);
     let d = district(ix, iz);
     match d {
@@ -786,9 +828,11 @@ const STRIPES: Kind = kind(MeshId::StripedBarrier, 1.0, Some(v(BARRIER_LEN + 0.2
 const CRATES: Kind = kind(MeshId::Crate, 1.0, Some(v(1.4, 1.2, 1.4)), true, 1.4, 80.0);
 const MEDIAN: Kind = kind(MeshId::JerseyBarrier, 1.0, Some(v(3.0, 0.95, 0.62)), false, 1.8, 140.0);
 const SIGNS: Kind = kind(MeshId::RoadSign, 1.0, None, false, 16.0, 150.0);
-const SIGN_FOOT: Kind = kind(MeshId::Bollard, 0.9, Some(v(0.6, 7.0, 0.6)), false, 0.8, 60.0);
 const SHADE: Kind = kind(MeshId::Parasol, 1.0, Some(v(2.6, 0.6, 1.8)), false, 2.4, 140.0);
 const HUT: Kind = kind(MeshId::Lifeguard, 1.0, Some(v(3.2, 4.5, 3.4)), false, 4.6, 150.0);
+const NET: Kind = kind(MeshId::VolleyNet, 1.0, Some(v(0.2, COURT[2], COURT[1] * 2.0 + 0.8)), false, 7.2, 110.0);
+const TOWEL: Kind = kind(MeshId::BeachTowel, 1.0, None, false, 1.1, 90.0);
+const TOWELS: [[f32; 4]; 6] = [[0.85, 0.30, 0.22, 1.0], [0.20, 0.50, 0.80, 1.0], [0.95, 0.75, 0.25, 1.0], [0.25, 0.65, 0.50, 1.0], [0.85, 0.85, 0.82, 1.0], [0.60, 0.35, 0.65, 1.0]];
 const PALM: Kind = kind(MeshId::Palm, 1.0, Some(v(0.5, 5.0, 0.5)), true, 5.5, 150.0);
 const HAY: Kind = kind(MeshId::HayBale, 1.0, Some(BALE), true, 1.2, 130.0);
 const ROCK: Kind = kind(MeshId::Rock, 0.55, None, false, 1.0, 90.0);
@@ -815,7 +859,6 @@ const fn bike(mesh: MeshId) -> Kind {
     kind(mesh, 1.0, Some(v(0.8, 1.1, 2.1)), false, 1.4, 90.0)
 }
 
-const BUS: Kind = kind(MeshId::Bus, 1.0, Some(v(3.0, 3.6, 12.5)), true, 7.0, 150.0);
 const TRUCK: Kind = kind(MeshId::CargoTruck, 1.05, Some(v(CARGO.x * 1.05, CARGO.y * 1.05, CARGO.z * 1.05)), true, 5.4, 140.0);
 
 fn push(out: &mut Vec<Piece>, kind: Kind, at: Vec2, yaw: f32, tint: [f32; 4]) {
@@ -919,11 +962,12 @@ fn side(r: &mut StdRng, ix: i32, iz: i32, k: usize, s: Side, d: District, out: &
                     push(out, MEDIAN, at(-12.0 + n as f32 * 3.0, 0.0), OUT[k], WHITE);
                 }
                 if if k == 1 { iz } else { ix } % 3 == 1 {
+                    // On the viaduct
                     let p = at(17.0, 0.0);
+                    let y = viaduct::deck(p) - height(p.x, p.y);
                     push(out, SIGNS, p, if k == 1 { 0.0 } else { FRAC_PI_2 }, WHITE);
-                    // Its posts, not the air under it
-                    for s in [-1.0f32, 1.0] {
-                        push(out, SIGN_FOOT, at(17.0, s * SIGN_POST), 0.0, WHITE);
+                    if let Some(sign) = out.last_mut() {
+                        sign.lift(y);
                     }
                 }
             }
@@ -1074,22 +1118,13 @@ fn interior(r: &mut StdRng, ix: i32, iz: i32, d: District, out: &mut Vec<Piece>)
             }
         }
         District::Beach => {
-            // Rows of parasols on the dry sand, palms by the street and the hut of the lifeguard
-            let top = c.y - half.y;
-            for n in 0..5 {
-                let p = Vec2::new(c.x - 26.0 + n as f32 * 13.0 + r.gen_range(-2.5..2.5), top + r.gen_range(13.0..16.0));
-                push(out, PALM, p, r.gen_range(0.0..6.28), [1.05, 1.05, 0.95, 1.0]);
-            }
-            let hut = (ix + iz) % 2 == 0;
-            if hut {
-                push(out, HUT, Vec2::new(c.x, HALF - 27.0), 0.0, WHITE);
-            }
-            for row in 0..2 {
-                for n in 0..7 {
-                    let x = -26.0 + n as f32 * 8.6;
-                    if r.gen_bool(0.72) && !(hut && x.abs() < 6.0) {
-                        push(out, SHADE, Vec2::new(c.x + x + r.gen_range(-1.0..1.0), HALF - 30.0 + row as f32 * 6.5), r.gen_range(-0.2..0.2), WHITE);
-                    }
+            for (what, p, yaw) in shore::plan(ix, iz).iter() {
+                match what {
+                    Thing::Palm => push(out, PALM, p, yaw, [1.05, 1.05, 0.95, 1.0]),
+                    Thing::Hut => push(out, HUT, p, yaw, WHITE),
+                    Thing::Shade => push(out, SHADE, p, yaw, WHITE),
+                    Thing::Court => push(out, NET, p, yaw, WHITE),
+                    Thing::Towel => push(out, TOWEL, p, yaw, TOWELS[(p.x * 7.0).rem_euclid(TOWELS.len() as f32) as usize]),
                 }
             }
         }
@@ -1210,6 +1245,7 @@ impl City {
         let solids = Solids::new(solids);
         inside::find_entrances(&mut sites, &solids);
         sites.shrink_to_fit();
+        let slot_cap = wiel_engine::memory::MemoryBudget::default().city_block_slots().max(SLOTS);
         Self {
             landmarks: marks,
             sites,
@@ -1217,8 +1253,9 @@ impl City {
             blocks,
             solids,
             taken: Vec::new(),
-            slots: (0..SLOTS).map(|_| Slot { block: 0, stage: 0, pieces: Vec::with_capacity(PIECES) }).collect(),
-            free: (0..SLOTS as u16).rev().collect(),
+            slots: (0..slot_cap).map(|_| Slot { block: 0, stage: 0, pieces: Vec::with_capacity(PIECES) }).collect(),
+            free: (0..slot_cap as u16).rev().collect(),
+            retain_visited: slot_cap > SLOTS,
             fresh: true,
             frustum: Frustum::from_view_proj(Mat4::IDENTITY),
             focus: Vec3::ZERO,
@@ -1323,18 +1360,24 @@ impl City {
         };
         let shaded = |b: &Block| gap(b.ix, b.iz, focus) < 64.0;
         let (mut shadows, mut busy) = (false, false);
-        for k in 0..self.slots.len() {
-            let slot = &mut self.slots[k];
-            let block = &mut self.blocks[slot.block as usize];
-            if block.slot != k as u16 {
-                continue;
-            }
-            if outside(block, DROP - LOAD) > 0.0 {
-                block.slot = NO_SLOT;
-                busy = true;
-                shadows |= shaded(block);
-                slot.pieces.clear();
-                self.free.push(k as u16);
+        // On high-RAM systems, retain already-built blocks in memory unless free slots run low.
+        if !self.retain_visited || self.free.len() < 24 {
+            for k in 0..self.slots.len() {
+                let slot = &mut self.slots[k];
+                let block = &mut self.blocks[slot.block as usize];
+                if block.slot != k as u16 {
+                    continue;
+                }
+                if outside(block, DROP - LOAD) > 0.0 {
+                    block.slot = NO_SLOT;
+                    busy = true;
+                    shadows |= shaded(block);
+                    slot.pieces.clear();
+                    self.free.push(k as u16);
+                    if self.retain_visited && self.free.len() >= 48 {
+                        break;
+                    }
+                }
             }
         }
         loop {
@@ -1498,7 +1541,7 @@ impl City {
 
     /// Blocks and pieces in memory, and the bytes reserved for the city.
     pub fn usage(&self) -> (usize, usize, usize) {
-        let used = SLOTS - self.free.len();
+        let used = self.slots.len() - self.free.len();
         let pieces = self.slots.iter().map(|s| s.pieces.len()).sum();
         let of = |n: usize, size: usize| n * size;
         let bytes = of(self.landmarks.capacity(), size_of::<Landmark>())
@@ -1578,8 +1621,9 @@ mod tests {
                 assert!(a.len() < PIECES, "{ix} {iz}: {}", a.len());
             }
         }
-        // And after leaving it and coming back
+        // And after leaving it and coming back (force eviction regardless of host RAM cache)
         let mut city = world().city.unwrap();
+        city.retain_visited = false;
         let find = |c: &City| c.slots.iter().find(|s| c.blocks[s.block as usize].slot != NO_SLOT && (c.blocks[s.block as usize].ix, c.blocks[s.block as usize].iz) == (7 + OLD, 7 + OLD)).map(|s| describe(&s.pieces));
         city.stream(&view(START, 10.0));
         let first = find(&city).expect("the block of the squad is loaded");

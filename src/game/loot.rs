@@ -61,6 +61,7 @@ pub type Refusal = &'static str;
 pub struct Loot {
     /// From the oldest to the newest.
     pub list: Vec<Stash>,
+    max_bags: usize,
     next: u32,
     /// The things of the map are already in place.
     scattered: bool,
@@ -71,7 +72,8 @@ pub struct Loot {
 
 impl Default for Loot {
     fn default() -> Self {
-        Self { list: Vec::with_capacity(MOST), next: 0, scattered: false, note: String::with_capacity(64), note_left: 0.0, ai_scan: 0.0 }
+        let max_bags = wiel_engine::memory::MemoryBudget::default().loot_cap().max(MOST);
+        Self { list: Vec::with_capacity(max_bags), max_bags, next: 0, scattered: false, note: String::with_capacity(64), note_left: 0.0, ai_scan: 0.0 }
     }
 }
 
@@ -90,7 +92,7 @@ impl Loot {
     }
 
     pub fn push(&mut self, pos: Vec3, name: &'static str, body: bool, pack: Pack) -> u32 {
-        if self.list.len() >= MOST {
+        if self.list.len() >= self.max_bags {
             let old = self.list.iter().position(|s| s.body).unwrap_or(0);
             self.list.remove(old);
         }
@@ -239,7 +241,7 @@ impl Game {
     /// Weapons, supplies and fuel around the start of the map, always in the same places.
     fn scatter(&mut self) {
         let map = self.world.map_id;
-        if self.lab.active || matches!(map, MapId::Carrier | MapId::Hollow | MapId::Vault) {
+        if self.lab.active || matches!(map, MapId::Carrier | MapId::Hollow | MapId::Vault | MapId::ModelLab) {
             return;
         }
         let mut rng = StdRng::seed_from_u64(0x1007 + map as u64);
