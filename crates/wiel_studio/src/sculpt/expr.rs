@@ -210,7 +210,8 @@ impl Node {
                     Op::Mul | Op::And => a * b,
                     Op::Div => a / b,
                     Op::Mod => a.rem_euclid(b),
-                    Op::Pow => a.max(0.0).powf(b),
+                    // A whole power of a negative number exists; the others are 0
+                    Op::Pow => if b.fract() == 0.0 { a.powi(b as i32) } else { a.max(0.0).powf(b) },
                     Op::Less => truth(a < b),
                     Op::More => truth(a > b),
                     Op::Or => b,
@@ -449,6 +450,15 @@ mod tests {
     fn run(text: &str) -> f32 {
         let curves = Curves::from([("ramp".to_string(), Curve::new(&[[0.0, 1.0], [2.0, 5.0]]))]);
         Program::parse(text, &curves, &mut Scope::default()).unwrap().run(&mut slots(Vec3::new(1.0, 2.0, 3.0), Vec3::Y, Vec3::ZERO))
+    }
+
+    #[test]
+    fn powers_of_negative_numbers() {
+        let run = |t: &str| Program::parse(t, &Curves::new(), &mut Scope::default()).unwrap().run(&mut slots(Vec3::new(-2.0, 0.0, 0.0), Vec3::Y, Vec3::ZERO));
+        assert_eq!(run("x^2"), 4.0);
+        assert_eq!(run("x^3"), -8.0);
+        assert_eq!(run("x^0.5"), 0.0);
+        assert_eq!(run("0 - (x + 1)^2"), -1.0);
     }
 
     #[test]
