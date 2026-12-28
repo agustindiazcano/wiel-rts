@@ -401,6 +401,7 @@ fn map_from_args() -> Option<crate::game::ids::MapId> {
         "carrier" | "sea" => Some(MapId::Carrier),
         "lab" => Some(MapId::PhysicsLab),
         "waterlab" => Some(MapId::WaterLab),
+        "fxlab" | "effects" => Some(MapId::EffectsLab),
         "gfxlab" | "graphics" | "visual" => Some(MapId::GraphicsLab),
         "modellab" | "blender" => Some(MapId::ModelLab),
         "animlab" | "anim" => Some(MapId::AnimLab),

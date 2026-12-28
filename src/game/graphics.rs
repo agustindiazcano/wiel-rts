@@ -645,7 +645,7 @@ impl Graphics {
         renderer.time_gpu(self.page.is_some());
         renderer.set_gpu_culling(self.gpu_culling);
         renderer.set_wetness(wetness(map).max(rain));
-        renderer.set_snow_cover((map == MapId::Antarctica) as u8 as f32);
+        renderer.set_snow_cover(matches!(map, MapId::Antarctica | MapId::EffectsLab) as u8 as f32);
         renderer.set_sea_scatter(sea_scatter(map));
         renderer.set_ocean_config(ocean_config(map));
         if self.page.is_some_and(|p| p.comparing) {

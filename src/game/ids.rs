@@ -63,8 +63,10 @@ pub enum MapId {
     ModelShowcase = 28,
     /// Long-range desert convoy experiment.
     Leo = 29,
+    /// The newest effects in one place: explosions of each kind, fire, snow and ice.
+    EffectsLab = 30,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 30,
+    Custom = 31,
 }
 
 impl MapId {
@@ -94,7 +96,8 @@ impl MapId {
             Self::HiveWorld => Self::Chimera,
             Self::Chimera => Self::ProvingGround,
             Self::ProvingGround => Self::Leo,
-            Self::Leo => Self::GraphicsLab,
+            Self::Leo => Self::EffectsLab,
+            Self::EffectsLab => Self::GraphicsLab,
             Self::GraphicsLab => Self::AnimLab,
             Self::AnimLab => Self::ModelLab,
             Self::ModelLab => Self::ModelShowcase,
@@ -167,6 +170,7 @@ impl MapId {
             Self::Chimera => "CHIMERA OUTBREAK",
             Self::Leo => "LEO RIDGE",
             Self::ProvingGround => "PROVING GROUND",
+            Self::EffectsLab => "EFFECTS LAB",
             Self::GraphicsLab => "GRAPHICS LAB",
             Self::AnimLab => "ANIMATION LAB",
             Self::ModelLab => "MODEL LAB",
@@ -836,6 +840,9 @@ pub enum MeshId {
     DeadShinRight,
     TerrainLeo,
     LeoRack,
+    /// Ground and boards of EFFECTS LAB.
+    TerrainEffects,
+    EffectsSigns,
     COUNT,
 }
 

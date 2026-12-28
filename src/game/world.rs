@@ -25,6 +25,7 @@ pub mod chimera;
 pub mod fortress;
 mod antarctica;
 mod jungle;
+pub mod effects_lab;
 pub mod graphics_lab;
 pub mod anim_lab;
 pub mod model_lab;
@@ -257,6 +258,7 @@ impl World {
             MapId::Leo => super::leo::generate(),
             MapId::ProvingGround => proving::generate(),
             MapId::GraphicsLab => graphics_lab::generate(),
+            MapId::EffectsLab => effects_lab::generate(),
             MapId::AnimLab => anim_lab::generate(),
             MapId::ModelLab => model_lab::generate(),
             MapId::ModelShowcase => model_showcase::generate(),
@@ -1250,6 +1252,7 @@ impl World {
             MapId::Chimera => MeshId::TerrainChimera,
             MapId::Leo => MeshId::TerrainLeo,
             MapId::ProvingGround => MeshId::TerrainProving,
+            MapId::EffectsLab => MeshId::TerrainEffects,
             MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase => MeshId::TerrainLab,
             MapId::ModelLab => MeshId::LabFloor,
             MapId::WaterLab => MeshId::TerrainWaterLab,

@@ -38,6 +38,8 @@ pub enum GroundProfile {
     /// Flat too.
     Proving = 18,
     Leo = 19,
+    /// Flat too, with a square of each material.
+    Effects = 20,
 }
 
 #[cfg(not(test))]
@@ -80,7 +82,7 @@ pub fn terrain_ceiling() -> f32 {
         p if p == GroundProfile::City as u8 => city::CURB_H,
         p if p == GroundProfile::WallStreet as u8 => downtown::CURB_H,
         p if p == GroundProfile::BigCity as u8 => bigcity::CURB_H,
-        p if p == GroundProfile::Town as u8 || p == GroundProfile::Proving as u8 => 0.0,
+        p if p == GroundProfile::Town as u8 || p == GroundProfile::Proving as u8 || p == GroundProfile::Effects as u8 => 0.0,
         p if p == GroundProfile::Refinery as u8 => 16.0,
         p if p == GroundProfile::Carrier as u8 => carrier::DECK_H,
         p if p == GroundProfile::Jungle as u8 => jungle::MAX_HEIGHT,
@@ -136,7 +138,7 @@ pub fn terrain_height(x: f32, z: f32) -> f32 {
         p if p == GroundProfile::City as u8 => city_height(x, z),
         p if p == GroundProfile::WallStreet as u8 => downtown::height(x, z),
         p if p == GroundProfile::BigCity as u8 => bigcity::height(x, z),
-        p if p == GroundProfile::Town as u8 || p == GroundProfile::Proving as u8 => 0.0,
+        p if p == GroundProfile::Town as u8 || p == GroundProfile::Proving as u8 || p == GroundProfile::Effects as u8 => 0.0,
         p if p == GroundProfile::Refinery as u8 => crater_height(x, z),
         p if p == GroundProfile::Carrier as u8 => carrier::height(x, z),
         p if p == GroundProfile::Jungle as u8 => jungle::height(x, z),
@@ -168,6 +170,8 @@ pub fn ground_soil(x: f32, z: f32) -> Option<[u8; 3]> {
         Some([66, 57, 44])
     } else if is(GroundProfile::Desert) {
         (!desert::on_road(x)).then_some([88, 62, 44])
+    } else if is(GroundProfile::Effects) {
+        super::effects_lab::soil(x, z)
     } else if is(GroundProfile::Planet) || is(GroundProfile::Chimera) {
         Some([40, 37, 35])
     } else {

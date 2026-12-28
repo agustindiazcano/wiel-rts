@@ -507,13 +507,19 @@ impl DebugConsole {
                 Some("hiveworld") => game.switch_map(MapId::HiveWorld),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
+                Some("fxlab" | "effects") => game.switch_map(MapId::EffectsLab),
                 Some("gfxlab" | "graphics" | "visual") => game.switch_map(MapId::GraphicsLab),
                 Some("modellab" | "blender") => game.switch_map(MapId::ModelLab),
                 Some("animlab" | "anim") => game.switch_map(MapId::AnimLab),
                 Some("showcase" | "models" | "gallery") => game.switch_map(MapId::ModelShowcase),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|hollow|vault|desert|terraformation|hiveworld|chimera|lab|waterlab|modellab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|siege|hollow|vault|desert|terraformation|hiveworld|chimera|lab|waterlab|modellab|fxlab"),
+            },
+            "fxlab" => match (parts.get(1).copied(), num(2)) {
+                (Some("auto"), _) => game.effects_lab.by_hand = !on(2),
+                (Some("blow"), Some(k)) => game.blow_bay(k as usize),
+                _ => println!("[console] usage: fxlab auto on|off | fxlab blow 0-4"),
             },
             "showcase" => match parts.get(1).copied() {
                 Some("bay") => match parts.get(2).copied() {
