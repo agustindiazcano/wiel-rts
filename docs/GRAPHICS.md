@@ -15,11 +15,11 @@ In `sandbox/bench_leaves.txt`, the iter build on Intel UHD 620 (Vulkan, headless
 | TOASTER | Classic fast mode for very slow PCs (still uses maximum safe RAM caching) |
 | PHOTOREAL (CLASSIC) | Classic crisp PHOTOREAL without the advanced post-processing pipeline |
 | ULTRA (CLASSIC) | Original `v0.1.8` ULTRA preserved as a fast, crisp default alternative (100% scale, horizon AO, 2D clouds, 2048 PCSS shadows, 24-step SSR, 12-step shafts, ACES, no heavy GI/3D clouds) |
-| LOW | 100% native resolution SOTA look (downscaling is manual via `RENDER SCALE`): physical Rayleigh/Mie sky, aerial perspective, AgX, auto-exposure, filmic color grading, film halation, hex-tiling, specular AA, multi-scatter GGX, micro-shadowing, and GGX point lights |
-| MEDIUM | 100% native resolution balanced tier. Adds SSILVB 32-bit visibility bitmask AO, Skylighting, analytical capsule shadows, contact & distant shadows, SSR, parallax, STBN-jittered light shafts + volumetric flashlight beam, and close-range WGSL Shader Twins (`< 8 m`) |
-| HIGH | Upgraded former Ultra at 100% scale: SSILVB 1-bounce SSGI color bounce with SIGMA/SVGF denoising, Nubis3 3D volumetric clouds, 2048 PCSS+STBN soft shadows, 6-way volumetric smoke, heat haze & shockwaves, wet ripples & unit sheen, 24-step SSR, 12-step shafts, motion blur |
-| ULTRA | Next-gen AAA: 4096 shadows, High SSILVB GI, High Nubis3 3D volumetric clouds, 24-tap AO, 40-step SSR, 20-step shafts, 16x anisotropy, long detail & foliage distances |
-| OVERDRIVE | PC Destroyer: 150% supersampling (up to 200%), 32-tap AO, 64-step SSR, 32-step shafts, detailed tree leaves (32 m), uncapped distances (10 s revert protection) |
+| LOW | 100% native resolution SOTA look (downscaling is manual via `RENDER SCALE`): physical Rayleigh/Mie sky, aerial perspective, ACES (configurable to AgX/Neutral), film halation, hex-tiling, specular AA, multi-scatter GGX, micro-shadowing, per-object velocity vectors for TAA, and 16×16 tiled SRS local lighting |
+| MEDIUM | 100% native resolution balanced tier. Adds SSILVB 32-bit visibility bitmask AO, Skylighting, analytical capsule shadows, contact & distant shadows, SSR, parallax, STBN-jittered light shafts + volumetric flashlight beam, LTC rectangular/tube area lights, and close-range WGSL Shader Twins (`< 8 m`) |
+| HIGH | Upgraded former Ultra at 100% scale: SSILVB 1-bounce SSGI color bounce with SIGMA/SVGF denoising, Nubis3 3D volumetric clouds, 2048 PCSS+STBN soft shadows, 80×45×32 froxel volumetric fog & spotlights, 6-way volumetric smoke, heat haze & shockwaves, wet ripples & unit sheen, 24-step SSR, 12-step shafts, per-object motion blur |
+| ULTRA | Next-gen AAA: 4096 shadows, High SSILVB GI, High Nubis3 3D volumetric clouds, 160×90×64 froxel volumetric fog & spotlights (6-neighbor variance clipping), 24-tap AO, 40-step SSR, 20-step shafts, 16x anisotropy, long detail & foliage distances |
+| OVERDRIVE | PC Destroyer: 150% supersampling (up to 200%), 32-tap AO, 64-step SSR, 32-step shafts, 160×90×64 froxel volumetrics, detailed tree leaves (32 m), uncapped distances (10 s revert protection) |
 
 ## Cost
 Intel UHD 620, 1920x1009, `sandbox/bench_graphics.txt`, milliseconds of a frame (2026-12-25). The clock of this GPU varies: compare within a column.
@@ -45,9 +45,9 @@ No other GPU has been measured. ULTRA with `HOLD FRAME RATE` at 30 settled at 14
 `gfx toaster|photoreal|low|medium|high|ultra|maximum`, `gfx set NAME VALUE`, `gfx info` (names and values) and `menu graphics`. `python sandbox/graphics_shots.py OUT_DIR all photoreal ultra > script.txt` writes a script that captures the same places with several presets.
 
 ## Limits
-- TAA and motion blur know how the camera moves, not each object: fast units are not blurred and may leave a slight trail.
 - Reflections only show what is on the screen; the rest comes from the sky.
 - The light of the advanced presets sees farther through the fog than the classic modes.
+- Hi-Z GPU occlusion culling (`GPU CULLING (HI-Z)` / `gpucull on`) defaults to OFF because it is neutral in open streets on iGPUs, though it cuts GPU time by 23%–37% in dense `BIG CITY` street views.
 
 ## Roadmap
 See [docs/GRAPHICS_ROADMAP.md](GRAPHICS_ROADMAP.md) for the planned 6-preset SOTA graphics overhaul (`TOASTER` through `OVERDRIVE`), Minecraft/Skyrim/2023–2026 research synthesis, and Automatic Max-Safe RAM caching architecture.

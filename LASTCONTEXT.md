@@ -1,6 +1,28 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-27
+> **Last updated**: 2026-12-28
+
+## Sprint 2 — SOTA Graphics Phase 3A (`wiel-engine v0.1.16` + `wiel-rts` branch `feat/graphics-phase3a`)
+- **Per-object velocity vectors (`src/game/clip.rs`, `soldier.rs`, `models/chassis.rs`, `vehicles.rs`, `vehicles/wheels.rs`, `traffic.rs`, `drones.rs`, `zombie.rs`)**:
+  - Cached previous-frame bone palettes and weapon transforms in `Moves::swap_prev` (`Cell`, zero heap allocations) and submitted moving soldiers (`submit_character_moving` + `submit_moving`), moving vehicles/rotors/turrets/traffic (`chassis::draw_moving` / `submit_moving`), drones/missiles, and infected/xeno/beast rigs (`submit_creature_moving`).
+  - Eliminated SGSR2-TAA ghosting trails behind moving squads and vehicles (verified on `EARTH OUTPOST` and `NEON SQUARE` with `gfx set velocity 0|1`).
+- **Hi-Z GPU Occlusion Culling & Phase 3A UI controls (`src/game/graphics.rs`, `console.rs`)**:
+  - Expanded `SETTINGS` from 44 to 49 rows (`OBJECT VELOCITY`, `VOLUMETRIC FOG`, `TILED LIGHTS (SRS)`, `LTC AREA LIGHTS`, and decoupled `GPU CULLING (HI-Z)` persisted in `graphics.txt` and synced with `gpucull on|off`).
+  - Kept `TOASTER`, `PHOTOREAL (CLASSIC)`, and `ULTRA (CLASSIC)` visually and performance-identical, `LOW..ULTRA` at native `render_scale = 1.0`, `ACES` + `ColorGrade::Neutral` + `Auto Exposure: OFF`, and `MemoryBudget` (`AUTO MAX SAFE`) decoupled.
+- **Scalable local lighting map & vehicle wiring (`world.rs`, `world/city.rs`, `world/graphics_lab.rs`, `world/bigcity.rs`, `hollow.rs`, `vehicles.rs`, `vehicles/wheels.rs`, `traffic.rs`)**:
+  - Auto-emitted LTC `AreaLight` quads for animated neon billboards (`NEON SQUARE`, `GRAPHICS LAB`), ground-floor night window strips (`BIG CITY`, plus 24 night streetlamps), and downward fluorescent ceiling tubes (`HOLLOW STATION`, `GRAPHICS LAB` North Pavilion).
+  - Expanded `NEON SQUARE` to 72+ local lights + 4 volumetric roadblock headlights, added a 64-light SRS courtyard ring + 3 volumetric spotlights to `GRAPHICS LAB`, and wired active vehicle/traffic headlights and aircraft searchlights into `Renderer::push_spotlight`.
+- **Headless `--gpu-timing` measurements (Intel UHD Graphics 620 Vulkan, `1280×720`, `iter`, empty `--maps`)**:
+  - **Engine L1 light-data texture + branchless LTC + tiled froxels optimization** (before -> after):
+    - `GRAPHICS LAB` (64+ SRS lights, 5 LTC lights, 3 volumetric spots): `HIGH` `483.80 ms -> 82.68 ms` (**5.85× faster**, `main 370.50 -> 61.05 ms`), `ULTRA` `752.14 ms -> 96.82 ms` (**7.77× faster**, `main 581.51 -> 65.58 ms`), `PHOTOREAL (CLASSIC)` `24.31 ms` (`40.2 FPS`).
+    - `NEON SQUARE` (72+ lights, LTC billboards, 16 allies): `PHOTOREAL (CLASSIC)` `15.64 ms` (`62.5 FPS`, 0 hitches), `HIGH` `292.88 ms -> 83.03 ms` (**3.53× faster**, 0 hitches), `ULTRA` `300.65 ms -> 98.63 ms` (**3.05× faster**, 0 hitches).
+    - `TOWN` `HIGH`: `244.52 ms -> 42.65 ms` (**5.73× faster**, `21.6 FPS`).
+  - **Hi-Z GPU Occlusion Culling (`gpucull off` -> `on`, pixel-identical, zero popping)**:
+    - `BIG CITY` (`TOASTER`): `18.80 ms (52.5 FPS) -> 11.85 ms (76.0 FPS, -37% GPU ms, +45% FPS)`.
+    - `BIG CITY` (`PHOTOREAL CLASSIC`): `16.73 ms (58.6 FPS) -> 11.44 ms (80.5 FPS, -32% GPU ms, +37% FPS, 0 hitches)`.
+    - `BIG CITY` (`HIGH`): `52.42 ms (18.1 FPS) -> 40.39 ms (23.1 FPS, -23% GPU ms, +28% FPS, depth 3.71 -> 1.36 ms, main 28.46 -> 21.57 ms)`.
+    - `TOWN` (`TOASTER` / `HIGH`): `7.68 -> 8.32 ms` / `42.65 -> 42.88 ms` (neutral in open streets; confirms keeping `GPU CULLING (HI-Z)` opt-in / off by default on iGPUs).
+  - **`HOLLOW STATION`**: verified dark corridor contrast and zero froxel washout across `PHOTOREAL (CLASSIC)`, `HIGH`, and `ULTRA`.
 
 ## Ragdolls in the PHYSICS LAB (2026-12-27, branch `feat/ragdolls`)
 - Step 2 of milestone 2. `ragdoll.rs` has the pool, a twin of the kernel in Rust and the way back to the 13 bones of a `Skeleton`; `csrc/phys/phys_ragdoll.h` moves eight at a time. 13 points and not the 11 of the plan: with both shoulders and both hips the trunk has a front, and knees know which way they bend.
