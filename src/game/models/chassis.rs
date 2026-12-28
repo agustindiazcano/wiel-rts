@@ -189,18 +189,30 @@ fn reach(radius: f32) -> f32 {
 
 /// Draws a vehicle with the matrix `m`. `still` is for what never moves, whose shadow is kept.
 pub fn draw(renderer: &mut Renderer, mesh: MeshId, m: &Mat4, tint: [f32; 4], center: Vec3, radius: f32, motion: Motion, still: bool) {
+    draw_inner(renderer, mesh, m, None, tint, center, radius, motion, still);
+}
+
+/// Draws a moving vehicle together with its previous-frame matrix `prev_m` for per-object velocity vectors.
+pub fn draw_moving(renderer: &mut Renderer, mesh: MeshId, m: &Mat4, prev_m: &Mat4, tint: [f32; 4], center: Vec3, radius: f32, motion: Motion) {
+    draw_inner(renderer, mesh, m, Some(*prev_m), tint, center, radius, motion, false);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_inner(renderer: &mut Renderer, mesh: MeshId, m: &Mat4, prev_m: Option<Mat4>, tint: [f32; 4], center: Vec3, radius: f32, motion: Motion, still: bool) {
     let near = renderer.by_mode([0.0, reach(radius)]);
     let far = center.distance_squared(renderer.camera_pos()) >= near * near;
-    let mut put = |mesh: MeshId, m: Mat4, tint: [f32; 4], center: Vec3, radius: f32| {
-        let one = InstanceRaw::new(m, tint);
+    let mut put = |mesh: MeshId, cur: Mat4, prev: Option<Mat4>, tint: [f32; 4], center: Vec3, radius: f32| {
+        let one = InstanceRaw::new(cur, tint);
         if still {
             renderer.submit_static(mesh, one, center, radius);
+        } else if let Some(pm) = prev {
+            renderer.submit_moving(mesh, one, pm, center, radius);
         } else {
             renderer.submit(mesh, one, center, radius);
         }
     };
-    let Some(c) = of(mesh).filter(|_| !far) else { return put(mesh, *m, tint, center, radius) };
-    put(c.body, *m, tint, center, radius);
+    let Some(c) = of(mesh).filter(|_| !far) else { return put(mesh, *m, prev_m, tint, center, radius) };
+    put(c.body, *m, prev_m, tint, center, radius);
     // The wheels of a track turn with it
     let turning = |a: &Axle, side: f32| match c.belt {
         Some(_) => Motion { roll: (motion.belts[(side > 0.0) as usize] / a.radius) % TAU, ..motion },
@@ -209,16 +221,18 @@ pub fn draw(renderer: &mut Renderer, mesh: MeshId, m: &Mat4, tint: [f32; 4], cen
     if let Some(belt) = c.belt {
         for (k, side) in [-1.0f32, 1.0].into_iter().enumerate() {
             let at = *m * Mat4::from_translation(Vec3::X * side * belt.x);
+            let prev_at = prev_m.map(|pm| pm * Mat4::from_translation(Vec3::X * side * belt.x));
             belt.each(motion.belts[k], |l| {
-                let l = at * l;
-                put(belt.mesh, l, tint, l.w_axis.truncate(), 0.4);
+                let cur = at * l;
+                put(belt.mesh, cur, prev_at.map(|pa| pa * l), tint, cur.w_axis.truncate(), 0.4);
             });
         }
     }
     for a in c.axles {
         for side in if a.x == 0.0 { &[1.0f32][..] } else { &[-1.0, 1.0] } {
-            let w = *m * place(a, *side, turning(a, *side));
-            put(a.mesh, w, [c.hub[0], c.hub[1], c.hub[2], 1.0], w.w_axis.truncate(), a.radius * 1.4);
+            let local = place(a, *side, turning(a, *side));
+            let w = *m * local;
+            put(a.mesh, w, prev_m.map(|pm| pm * local), [c.hub[0], c.hub[1], c.hub[2], 1.0], w.w_axis.truncate(), a.radius * 1.4);
         }
     }
 }

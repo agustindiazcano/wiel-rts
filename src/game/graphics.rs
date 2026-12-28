@@ -12,7 +12,7 @@ use wiel_engine::font::StackText;
 use wiel_engine::hud::Icon;
 use wiel_engine::input::InputState;
 use wiel_engine::memory::{CacheMode, MemoryBudget};
-use wiel_engine::quality::{AaMode, CloudMode, ColorGrade, GiMode, Quality, Tonemap};
+use wiel_engine::quality::{AaMode, CloudMode, ColorGrade, FroxelMode, GiMode, Quality, Tonemap};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::GraphicsMode;
 
@@ -138,7 +138,7 @@ macro_rules! setting {
 }
 
 /// Rows of the page, after the preset.
-static SETTINGS: [Setting; 44] = [
+static SETTINGS: [Setting; 49] = [
     setting!("scale", "RENDER SCALE", 3, Unit::Percent, [0.5, 0.6, 0.65, 0.7, 0.8, 0.85, 1.0, 1.25, 1.5, 2.0], render_scale: f32, "PIXELS DRAWN. ABOVE 100% = SUPERSAMPLING (VERY HEAVY)"),
     setting!("fps", "HOLD FRAME RATE", 0, Unit::Rate, [0.0, 30.0, 45.0, 60.0, 90.0, 120.0], target_fps: f32, "SMART GOVERNOR: TRIMS HEAVY PASSES THEN RESOLUTION TO HOLD FPS"),
     Setting {
@@ -158,6 +158,7 @@ static SETTINGS: [Setting; 44] = [
             q.quality.taa = q.quality.aa == AaMode::Taa;
         },
     },
+    setting!("velocity", "OBJECT VELOCITY", 0, object_velocity, "PER-OBJECT MOTION VECTORS FOR ZERO-GHOSTING TAA AND MOTION BLUR"),
     setting!("sharpen", "SHARPEN", 0, Unit::Percent, [0.0, 0.2, 0.25, 0.3, 0.35, 0.45, 0.55, 0.8, 1.0], sharpen: f32, "EDGE-AWARE CONTRAST SHARPENING"),
     setting!("shadows", "SHADOW RESOLUTION", 1, Unit::Number, [1024.0, 2048.0, 4096.0, 8192.0], shadow_size: u32, "TEXELS OF THE SHADOWS AROUND YOU"),
     setting!("softness", "SHADOW EDGES", 2, Unit::Names(&["SIMPLE", "SMOOTH", "SOFT (PCSS)"]), [0.0, 1.0, 2.0], shadow_filter: u32, "PCSS: SHARP CONTACT AND SOFT FAR PENUMBRAS WITH STBN"),
@@ -206,6 +207,24 @@ static SETTINGS: [Setting; 44] = [
     setting!("wet", "WET GROUND", 1, wet_surfaces, "PUDDLES AND POROSITY DARKENING ON WET MAPS AND RAIN"),
     setting!("ripples", "WET RIPPLES & SHEEN", 1, wet_ripples, "ANIMATED RAINDROP RINGS IN PUDDLES AND WET SHEEN ON UNITS"),
     setting!("shafts", "LIGHT SHAFTS", 2, Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH", "OVERDRIVE"]), [0.0, 6.0, 12.0, 20.0, 32.0], light_shafts: u32, "STBN-JITTERED VOLUMETRIC SUNBEAMS THROUGH THE AIR"),
+    Setting {
+        key: "volfog",
+        label: "VOLUMETRIC FOG",
+        hint: "3D FROXEL VOLUMETRIC FOG & SPOTLIGHTS WITH 6-NEIGHBOR VARIANCE CLIPPING",
+        cost: 2,
+        unit: Unit::Names(&["OFF", "FROXEL LOW", "FROXEL HIGH"]),
+        values: &[0.0, 1.0, 2.0],
+        get: |q| q.quality.volumetric_fog as u32 as f32,
+        set: |q, v| {
+            q.quality.volumetric_fog = match v as u32 {
+                1 => FroxelMode::Low,
+                2 => FroxelMode::High,
+                _ => FroxelMode::Off,
+            };
+        },
+    },
+    setting!("srs", "LOCAL LIGHTS (SRS)", 1, Unit::Names(&["CLASSIC (12)", "LOW (3)", "BALANCED (4)", "HIGH (6)", "ULTRA (8)"]), [0.0, 3.0, 4.0, 6.0, 8.0], srs_lights: u32, "16X16 STOCHASTIC TILED LIGHTING UP TO 128 DYNAMIC LIGHTS AT O(1) COST"),
+    setting!("arealights", "LTC AREA LIGHTS", 1, area_lights, "PHYSICALLY BASED RECTANGULAR NEON - WINDOW AND FLUORESCENT LIGHTS"),
     setting!("haze", "ATMOSPHERE HAZE", 0, height_fog, "HEIGHT FOG AND HORIZON SCATTERING"),
     setting!("clouds", "CLOUD SHADOWS", 0, cloud_shadows, "DRIFTING CLOUD SHADOWS SYNCED WITH THE SKY DECK"),
     setting!("bloom", "BLOOM", 1, Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH"]), [0.0, 4.0, 5.0, 6.0], bloom_levels: u32, "ENERGY-CONSERVING HDR GLOW AROUND BRIGHT LIGHTS"),
@@ -267,6 +286,16 @@ static SETTINGS: [Setting; 44] = [
     setting!("color", "SATURATION", 0, Unit::Percent, [0.0, 0.5, 0.75, 0.9, 1.0, 1.08, 1.12, 1.15, 1.25, 1.4], saturation: f32, "STRENGTH OF THE COLORS"),
     setting!("vignette", "VIGNETTE", 0, Unit::Percent, [0.0, 0.5, 0.8, 1.0, 1.5, 2.0], vignette: f32, "DARKER CORNERS OF THE SCREEN"),
     setting!("grain", "FILM GRAIN", 0, Unit::Percent, [0.0, 0.25, 0.5, 1.0], grain: f32, "NOISE OF A FILM CAMERA"),
+    Setting {
+        key: "gpucull",
+        label: "GPU CULLING (HI-Z)",
+        hint: "TWO-PASS HI-Z GPU OCCLUSION CULLING FOR DENSE CITIES (DECOUPLED)",
+        cost: 0,
+        unit: Unit::Switch,
+        values: &[0.0, 1.0],
+        get: |q| q.gpu_culling as u32 as f32,
+        set: |q, v| q.gpu_culling = v > 0.5,
+    },
     Setting {
         key: "ramcache",
         label: "RAM CACHE",
@@ -352,6 +381,7 @@ pub struct Graphics {
     level: Level,
     quality: Quality,
     budget: MemoryBudget,
+    pub gpu_culling: bool,
     pub leaves: f32,
     /// Counts the changes, for the click and to know what is not saved.
     pub changes: u32,
@@ -372,6 +402,7 @@ impl Default for Graphics {
             level: Level::Toaster,
             quality: Quality::default(),
             budget,
+            gpu_culling: false,
             leaves: 0.0,
             changes: 0,
             saved: 0,
@@ -462,8 +493,8 @@ impl Graphics {
     fn turn(&mut self, setting: usize, up: bool, around: bool) {
         let s = &SETTINGS[setting];
         let prev = (self.level, self.quality, self.leaves);
-        if s.key == "ramcache" {
-            // RAM cache is independent of GPU presets: keep current preset level untouched.
+        if s.key == "ramcache" || s.key == "gpucull" {
+            // RAM cache and Hi-Z GPU culling are independent of GPU presets: keep current preset level untouched.
             let (i, n) = (s.place(self), s.values.len());
             let next = match (up, around) {
                 (true, true) => (i + 1) % n,
@@ -505,7 +536,7 @@ impl Graphics {
             return true;
         }
         let Some(s) = SETTINGS.iter().find(|s| s.key == key) else { return false };
-        if key != "ramcache" {
+        if key != "ramcache" && key != "gpucull" {
             self.touch();
         } else {
             self.changes += 1;
@@ -529,6 +560,9 @@ impl Graphics {
             if self.quality.cache_mode != CacheMode::Auto {
                 let _ = writeln!(out, "ramcache {}", self.quality.cache_mode as u32);
             }
+            if self.gpu_culling {
+                let _ = writeln!(out, "gpucull 1");
+            }
         }
         out
     }
@@ -547,6 +581,8 @@ impl Graphics {
                     let mode = CacheMode::from_u32(v as u32);
                     self.quality.cache_mode = mode;
                     self.budget = MemoryBudget::detect(mode);
+                } else if key == "gpucull" && level != Level::Custom {
+                    self.gpu_culling = v > 0.5;
                 } else {
                     self.set(key, v);
                 }
@@ -594,6 +630,7 @@ impl Graphics {
             }
         }
         renderer.time_gpu(self.page.is_some());
+        renderer.set_gpu_culling(self.gpu_culling);
         renderer.set_wetness(wetness(map).max(rain));
         renderer.set_sea_scatter(sea_scatter(map));
         if self.page.is_some_and(|p| p.comparing) {
@@ -728,8 +765,8 @@ impl Graphics {
                 None => {
                     let _ = write!(value, "{}", self.level.label());
                 }
-                // Plain modes only show RAM cache (decoupled from GPU shaders).
-                Some(s) if !self.quality.advanced && s.key != "ramcache" => {
+                // Plain modes only show decoupled machine toggles (RAM cache and Hi-Z GPU culling).
+                Some(s) if !self.quality.advanced && s.key != "ramcache" && s.key != "gpucull" => {
                     let _ = write!(value, "-");
                 }
                 Some(s) => {

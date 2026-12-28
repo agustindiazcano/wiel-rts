@@ -577,7 +577,11 @@ impl DebugConsole {
                 Some("rgba") => renderer.set_compress_textures(false),
                 _ => println!("[console] usage: textures default|hd|bc7|rgba"),
             },
-            "gpucull" if renderer.can_gpu_cull() => renderer.set_gpu_culling(on(1)),
+            "gpucull" if renderer.can_gpu_cull() => {
+                let enable = on(1);
+                game.menu.graphics.gpu_culling = enable;
+                renderer.set_gpu_culling(enable);
+            }
             "gpucull" => println!("[console] this GPU cannot cull on its own"),
             "tod" => match parts.get(1).copied() {
                 Some("day") => game.menu.time_of_day = TimeOfDay::Day,

@@ -333,6 +333,7 @@ pub struct Traffic {
     pub cars: Vec<Car>,
     rng: StdRng,
     pub time: f32,
+    last_dt: f32,
     pub on: bool,
     /// Cars wanted; the sandbox changes it.
     pub wanted: usize,
@@ -345,7 +346,7 @@ pub struct Traffic {
 
 impl Default for Traffic {
     fn default() -> Self {
-        Self { cars: Vec::with_capacity(CARS * 2), rng: StdRng::seed_from_u64(0x7AF1C), time: 0.0, on: false, wanted: CARS, fresh: true, count: 0, close: Vec::with_capacity(32), folk: Vec::with_capacity(64) }
+        Self { cars: Vec::with_capacity(CARS * 2), rng: StdRng::seed_from_u64(0x7AF1C), time: 0.0, last_dt: 0.0, on: false, wanted: CARS, fresh: true, count: 0, close: Vec::with_capacity(32), folk: Vec::with_capacity(64) }
     }
 }
 
@@ -512,6 +513,7 @@ impl Traffic {
             return;
         }
         self.time += dt;
+        self.last_dt = dt;
         // Whoever is in a jam that does not clear goes away, when nobody looks
         self.cars.retain(|c| c.idle < JAM || seen(c.pos, focus, look));
         self.cars.retain(|c| c.pos.distance_squared(focus) < LEAVE * LEAVE && c.s < BLOCK + AWAY);
@@ -901,10 +903,28 @@ impl Traffic {
         if !self.on {
             return;
         }
+        let dt = self.last_dt;
         for c in &self.cars {
             let p = c.parked();
-            let m = Mat4::from_scale_rotation_translation(Vec3::splat(c.scale), c.turn(), p.pos);
-            chassis::draw(renderer, c.mesh, &m, c.tint, p.pos + Vec3::Y * 0.8, c.body.2 + 1.0, c.motion, false);
+            let turn = c.turn();
+            let m = Mat4::from_scale_rotation_translation(Vec3::splat(c.scale), turn, p.pos);
+            let vel = c.velocity();
+            let prev_pos = p.pos - Vec3::new(vel.x, 0.0, vel.y) * dt;
+            let prev_m = Mat4::from_scale_rotation_translation(Vec3::splat(c.scale), turn, prev_pos);
+            chassis::draw_moving(renderer, c.mesh, &m, &prev_m, c.tint, p.pos + Vec3::Y * 0.8, c.body.2 + 1.0, c.motion);
+            if renderer.is_advanced() && (c.duty || c.speed > 1.5) && p.pos.distance_squared(eye) < 55.0 * 55.0 {
+                let dir = (turn * Vec3::new(0.0, -0.12, 1.0)).normalize();
+                renderer.push_spotlight(wiel_engine::lights::SpotLight {
+                    pos: p.pos + turn * Vec3::new(0.0, 0.75 * c.scale, c.body.2 * c.scale),
+                    dir,
+                    range: 28.0,
+                    inner_cos: 14.0_f32.to_radians().cos(),
+                    outer_cos: 26.0_f32.to_radians().cos(),
+                    color: [1.0, 0.94, 0.82],
+                    intensity: if c.duty { 2.4 } else { 1.6 },
+                    volumetric: if c.duty { 0.85 } else { 0.45 },
+                });
+            }
             if c.is_motorcycle() {
                 let seat = glam::Quat::from_rotation_y(c.yaw) * Vec3::new(0.0, 0.80, -0.14);
                 submit_passerby(renderer, &SoldierPose { ground: p.pos + seat, seated: true, ..empty_handed(c.yaw, 0.0) }, &c.rider);
