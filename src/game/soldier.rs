@@ -419,6 +419,7 @@ fn leg(side: f32, hip_yaw: f32, swing: f32, knee: f32) -> (Mat4, Mat4, f32) {
     (thigh, shin, sole(-0.07).min(sole(0.16)))
 }
 
+#[derive(Clone)]
 pub struct Skeleton {
     pub weapon: Mat4,
     pub body: Mat4,
@@ -430,12 +431,60 @@ pub struct Skeleton {
     hinges: [Mat4; 2],
 }
 
+/// Pieces of a skeleton that move on their own in a ragdoll.
+pub const PIECES: usize = 11;
+
 impl Skeleton {
+    /// Head; then right and left shoulder, hip, elbow, hand, knee and ankle: the points of a ragdoll.
+    pub fn joints(&self) -> [Vec3; 13] {
+        let at = |m: &Mat4, p: Vec3| m.transform_point3(p);
+        let ([ru, rf, lu, lf], [lt, ls, rt, rs]) = (&self.arms, &self.legs);
+        let (hand, ankle) = (Vec3::NEG_Y * (FOREARM + PALM * 0.6), Vec3::new(0.0, 0.06 - legs::SOLE, 0.03));
+        let o = Vec3::ZERO;
+        [at(&self.head, Vec3::new(0.0, 0.12, 0.02)), at(ru, o), at(lu, o), at(rt, o), at(lt, o), at(rf, o), at(lf, o), at(rf, hand), at(lf, hand), at(rs, o), at(ls, o), at(rs, ankle), at(ls, ankle)]
+    }
+
+    /// The same one with each piece moved: trunk, head, pelvis, right and left arm with its forearm, right and left leg with its shin.
+    pub fn moved(&self, by: &[Mat4; PIECES]) -> Self {
+        let [trunk, head, pelvis, ru, rf, lu, lf, rt, rs, lt, ls] = *by;
+        let (arms, legs, hinges) = (&self.arms, &self.legs, &self.hinges);
+        Self {
+            weapon: rf * self.weapon,
+            body: trunk * self.body,
+            head: head * self.head,
+            legs: [lt * legs[0], ls * legs[1], rt * legs[2], rs * legs[3]],
+            arms: [ru * arms[0], rf * arms[1], lu * arms[2], lf * arms[3]],
+            pelvis: pelvis * self.pelvis,
+            hinges: [rf * hinges[0], lf * hinges[1]],
+        }
+    }
+
+    /// Draws a soldier with these bones and nothing in the hands.
+    pub fn submit(&self, renderer: &mut Renderer, outfit: Outfit, tint: [f32; 4], center: Vec3) {
+        if let Some([helmet, webbing]) = outfit.kit() {
+            renderer.submit(helmet, InstanceRaw::new(self.head, tint), center, CULL_RADIUS);
+            renderer.submit(webbing, InstanceRaw::new(self.body, tint), center, CULL_RADIUS);
+        }
+        let id = outfit.character();
+        if renderer.character_frame(id).is_some() {
+            return renderer.submit_character(id, &self.palette(), tint, center, CULL_RADIUS);
+        }
+        let torso = outfit.torso().into_iter().zip([self.body, self.head, self.head]);
+        for (mesh, m) in torso.chain(outfit.legs().into_iter().zip(self.legs)).chain(outfit.arms().into_iter().zip(self.arms)) {
+            renderer.submit(mesh, InstanceRaw::new(m, tint), center, CULL_RADIUS);
+        }
+    }
+
     /// Matrices in the order of `characters::Bone`.
     pub fn palette(&self) -> [Mat4; BONES] {
         let ([ru, rf, lu, lf], [rh, lh], [lt, ls, rt, rs]) = (self.arms, self.hinges, self.legs);
         [self.body, self.head, self.pelvis, ru, rh, rf, lu, lh, lf, lt, ls, rt, rs]
     }
+}
+
+/// Somebody who stands with empty hands, to be knocked down.
+pub fn dummy(ground: Vec3, yaw: f32) -> Skeleton {
+    pose(&SoldierPose { ground, yaw, stride: 0.0, phase: 0.0, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon: WeaponKind::AssaultRifle, unarmed: Some(0.0), seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None, haul: None, outfit: Outfit::Marine, tint: [1.0; 4] }, &FRAME)
 }
 
 /// Hips on a shoulder, legs down in front of the carrier and the trunk and the arms down its back.

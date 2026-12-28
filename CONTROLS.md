@@ -461,7 +461,7 @@ Sliders are dragged. In the rows with arrows, the left half goes back and the ri
 | `T` | Everything as new | Reset |
 | `E` | Presses the button of a desk that you aim at (a shot does it too) | |
 
-PHYSICS LAB is 400 x 400 m with six stations: pyramids, ramp, orbits, rain, crash and crushing. Nothing starts by itself: each one has a desk with its green buttons to start, `-` and `+` for its amount, power, speed or height, `CLEAN`, which takes away what is loose, and `RESET`, which leaves it as new. The desk where you come in cleans or resets all of them, turns on slow motion or ice, and takes you to each station.
+PHYSICS LAB is 400 x 400 m with seven stations: pyramids, ramp, orbits, rain, crash, crushing and ragdolls (people that a blast throws, that fall from high up or down some stairs, and that a shot knocks down). Nothing starts by itself: each one has a desk with its green buttons to start, `-` and `+` for its amount, power, speed or height, `CLEAN`, which takes away what is loose, and `RESET`, which leaves it as new. The desk where you come in cleans or resets all of them, turns on slow motion or ice, and takes you to each station.
 
 ## MODEL LAB (`PLAY` → `MODEL LAB`)
 | Key | What it does |

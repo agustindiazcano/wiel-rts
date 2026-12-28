@@ -4,9 +4,10 @@
 use std::ptr::NonNull;
 
 use glam::{Quat, Vec3};
+use crate::game::ragdoll::{Batch, Motion};
 use wiel_engine::sea::{MAX_WAVES, MAX_WHIRLPOOLS};
 
-const ABI: u32 = 1;
+const ABI: u32 = 2;
 
 /// Instruction sets of the kernels, from the slowest. A processor without the one that is asked
 /// for gets the best that it has.
@@ -158,6 +159,7 @@ extern "C" {
     fn wk_phys_reset(p: *mut RawPhys);
     fn wk_phys_scene(p: *mut RawPhys, heights: *const f32, side: u32, extent: f32, boxes: *const Box3, count: u32) -> u32;
     fn wk_phys_step(p: *mut RawPhys, step: *const RawStep, bodies: *mut RawBodies);
+    fn wk_ragdoll_step(p: *const RawPhys, step: *const Motion, ragdolls: *mut Batch, count: u32);
     fn wk_blast(count: u32, pos: *const Vec3, share: *const f32, at: *const Vec3, reach: f32, power: f32, lift: f32, max_speed: f32, kick: *mut Vec3);
     #[cfg(test)]
     fn wk_water_sample(water: *const WaterShape, isa: u32, count: u32, pos: *const Vec3, out: *mut f32);
@@ -257,6 +259,14 @@ impl Phys {
         // keeps no pointer and only writes 0 or 1 in the flags.
         unsafe { wk_phys_step(self.raw.as_ptr(), &raw_step, &mut raw) };
         *b.any_fresh = raw.any_fresh != 0;
+    }
+}
+
+impl Phys {
+    /// Ragdolls over the same scene. They do not touch the bodies.
+    pub fn ragdolls(&mut self, step: &Motion, batches: &mut [Batch]) {
+        // SAFETY: `count` batches, borrowed for the call; every index of the table of bones is inside one.
+        unsafe { wk_ragdoll_step(self.raw.as_ptr(), step, batches.as_mut_ptr(), batches.len() as u32) }
     }
 }
 
