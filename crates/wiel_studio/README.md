@@ -9,6 +9,8 @@ Standalone, agent-first 3D asset compiler, headless `wgpu` validator, WGSL compu
   - `wiel_studio docs ls|find|cat|schema`: offline searchable docs & JSON schema emitter.
   - `wiel_studio rpc`: line-delimited stdio JSON-RPC 2.0 server.
   - `wiel_studio mcp`: native Model Context Protocol (MCP) stdio server (`initialize`, `tools/list`, `tools/call`).
+- **Sculptor on the CPU alone**:
+  - `wiel_studio sculpt <file.json> --out <dir>` makes vehicles with doors and glass (`.glb` + plan) and textured, skinned people (`.chr` + `.tex`) out of distance fields, draped cloth and painted layers, without a graphics card. Format: `wiel_studio docs cat sculpt`; examples: `tools/studio-models`.
 - **Headless `wgpu` QA & Two-Pass Glass Renderer**:
   - `wiel_studio validate-and-render <in.glb> --mode shaded|wireframe|normals|silhouette|uv|all`
   - Renders 6-view turnaround contact sheets with embedded `baseColorTexture` sampling and two-pass Fresnel transmissive glass, plus deterministic JSON metrics (manifold, non-manifold/boundary edges, outward normals, real-world meter scale, `Y = 0` grounding).

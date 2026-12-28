@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-27
 
+## Models sculpted with Wiel 3D Studio, without a graphics card (2026-12-27, branch `feat/studio-models`)
+- `wiel_studio sculpt` makes a model from a JSON file on the CPU alone: distance fields, draped cloth, painted layers, atlas, levels of detail and weights (`crates/wiel_studio/src/sculpt`).
+- Four new models, written in Python that writes that JSON (`tools/studio-models`): taxi, ambulance, marine (`outfit marine2`) and police officer (`outfit police2`). Nothing old was removed: `MODEL LAB` has each one beside its version of Blender, with a sign.
+- The new kits open their doors and break their glass like the others (`KitId::StudioTaxi`, `KitId::StudioAmbulance`).
+- `sandbox/studio_models_tour.txt` captures the comparison.
+- `MODEL LAB` without a window, in PHOTOREAL on the author's PC: 10.8 ms per frame looking at both ambulances and the house, 9.1 ms looking at the people.
+
 ## Wiel 3D Studio M5 Completion: Manifold Repairer, `wiel-engine` PBR/Glass/Skinning & 360° Colab Runner (2026-12-27, branches `feat/wiel-studio-m5` + `../engine-test` `feat/pbr-glass-skin`)
 - **Pure-Rust Manifold Mesh Repairer (`crates/wiel_studio/src/repair.rs`)**: added `wiel_studio repair --mesh <in.glb> --out <out.glb>`, `--repair` flag on `wiel_studio project-texture`, JSON-RPC `asset.repair`, and MCP `studio_repair` (0 VRAM). Performs spatial vertex welding + validator quantization-safe deduplication, shortest-edge collapse of degenerate slivers, duplicate/non-manifold edge resolution, boundary loop capping, connected-component signed-volume outward normal orientation, and `Y = 0` grounding while preserving meter scale and embedded textures. Verified on `assets/studio/revolver.glb`: `4974 -> 4216` verts, `10000 -> 8478` tris, `non_manifold_edges: 715 -> 0`, `degenerate_triangles: 1228 -> 0`, `boundary_edges: 0`, `outward_normals_ratio: 0.9977`, `grounded_y0: true`, `pass: true` across all 5 diagnostic sheets (`validate-and-render --mode all`).
 - **`wiel-engine` M5 Generic PBR/Glass/Skinning (`../engine-test/src/pbr_asset.rs`, `src/shaders/pbr_asset.wgsl`, `src/renderer.rs`)**: zero-overhead when unused, strictly game-agnostic. Adds `PbrAssetData::from_glb` (embedded PNG decoding for `baseColorTexture` / `normalTexture` / ORM, `KHR_materials_transmission` + IOR, glTF 2.0 `skins` + `animations` translation/rotation/scale channels), `Renderer::set_pbr_asset`, and `Renderer::submit_pbr_asset` with two-pass rendering (opaque PBR + post-water double-sided Schlick Fresnel transmissive glass in both `TOASTER` and `PHOTOREAL`/advanced modes).
