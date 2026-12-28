@@ -2,8 +2,9 @@
 
     python sandbox/soak_maps.py path/to/wiel_rts.exe [ROUNDS] [SECONDS_PER_MAP]
 
-The first round fills the caches that stay (pipelines, textures of each mode). Every later round is
-compared with it, map by map: private memory of the process and bytes on the GPU, within 5 %.
+The first round is not compared: it still holds memory of the start, and fills the caches that stay. Every round after
+the second is compared with that one, map by map: private memory of the process and bytes on the GPU. Only growth
+over 5 % fails: some 66 MB of the start go back to the system at any moment, and that is not a leak.
 """
 import re
 import subprocess
@@ -28,7 +29,7 @@ def script(rounds, seconds):
 
 def main():
     exe = Path(sys.argv[1]).resolve()
-    rounds = int(sys.argv[2]) if len(sys.argv) > 2 else 3
+    rounds = max(int(sys.argv[2]) if len(sys.argv) > 2 else 4, 3)
     seconds = float(sys.argv[3]) if len(sys.argv) > 3 else 2.0
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder, "soak.txt")
@@ -44,11 +45,11 @@ def main():
     failed = False
     print(f"{'map':10}{'round':>6}{'private MB':>12}{'change':>9}{'GPU MB':>9}{'change':>9}")
     for i, (ram, gpu) in enumerate(seen):
-        first = seen[i % len(MAPS)]
-        change = [ram / first[0] - 1, gpu / first[1] - 1]
-        bad = any(abs(c) > LIMIT for c in change)
+        base = seen[len(MAPS) + i % len(MAPS)]
+        change = [ram / base[0] - 1, gpu / base[1] - 1]
+        bad = i >= len(MAPS) and any(c > LIMIT for c in change)
         failed |= bad
-        print(f"{MAPS[i % len(MAPS)]:10}{i // len(MAPS) + 1:6}{ram:12.1f}{change[0]:9.1%}{gpu:9.1f}{change[1]:9.1%}{'  <-- over 5 %' if bad else ''}")
+        print(f"{MAPS[i % len(MAPS)]:10}{i // len(MAPS) + 1:6}{ram:12.1f}{change[0]:9.1%}{gpu:9.1f}{change[1]:9.1%}{'  <-- grows over 5 %' if bad else ''}")
     sys.exit(1 if failed else 0)
 
 

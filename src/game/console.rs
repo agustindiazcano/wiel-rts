@@ -79,6 +79,8 @@ commands (one per line, '#' comments):
   frames N                     let N frames run
   screenshot PATH.png          save the next presented frame
   stats                        print telemetry, with the memory of the process and of the GPU
+  textures bc7|rgba            format of the material textures, to compare (bc7 by default)
+  gpucull on|off               leaves out on the GPU what others hide (off by default)
   dumpscene DIR                export the frame for bench/realmap
   bench SECONDS [FILE.csv]     frame pacing, CPU and (with --gpu-timing) GPU pass times
   allocs [FRAMES] [EVERY]      heap allocations per frame, and who makes one of every EVERY (feature alloc-meter)
@@ -578,6 +580,8 @@ impl DebugConsole {
                 Some("rgba") => renderer.set_compress_textures(false),
                 _ => println!("[console] usage: textures default|hd|bc7|rgba"),
             },
+            "gpucull" if renderer.can_gpu_cull() => renderer.set_gpu_culling(on(1)),
+            "gpucull" => println!("[console] this GPU cannot cull on its own"),
             "tod" => match parts.get(1).copied() {
                 Some("day") => game.menu.time_of_day = TimeOfDay::Day,
                 Some("sunset") => game.menu.time_of_day = TimeOfDay::Sunset,

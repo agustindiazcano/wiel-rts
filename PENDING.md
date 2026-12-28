@@ -10,7 +10,7 @@
 - [x] **Publish `wiel-engine` `v0.1.10` (PR #48)** and pin `tag = "v0.1.10"` in `Cargo.toml` (clean `Cargo.lock` pointing to GitHub).
 - [ ] **Phase 3 — SOTA Graphics** ([docs/GRAPHICS_ROADMAP.md](docs/GRAPHICS_ROADMAP.md)):
   - [ ] Per-object velocity vectors (`Rg16Float` / `prev_model`) to eliminate TAA and motion-blur ghosting on moving units and vehicles.
-  - [ ] Two-pass Hi-Z GPU occlusion culling (`multi_draw_indexed_indirect`) for `BIG CITY` and `TOWN`.
+  - [x] Two-pass Hi-Z GPU occlusion culling for `BIG CITY` and `TOWN`: made and off by default, since it does not pay on the UHD 620.
   - [ ] Scalable local lighting: Stochastic Tile-Based Lighting (**SRS**) + **LTC Area Lights** (neon signs, windows, fluorescent tubes) + volumetric spotlights in froxel fog.
   - [ ] World-space GI: spatial-hash radiance cache + lightweight compute **SDF GI (GI-1.0 / Brixelizer-style, no RT cores)** + local cubemaps + Rough SSR.
   - [ ] SOTA water: **JONSWAP/TMA FFT ocean** (deep swells + coastal shoaling for `OMAHA BEACH`), Jacobian/depth-buffer shoreline foam, and projected chromatic caustics.
@@ -96,12 +96,13 @@
 - [ ] **Standalone Repo Extraction**: optionally extract `crates/wiel_studio/` into its own Git repository (`git subtree split`).
 
 ## Memory & VRAM Optimization Plan (2026-12-27)
-- [ ] **Master Memory & VRAM Plan** ([docs/MEMORY_AND_VRAM_PLAN.md](docs/MEMORY_AND_VRAM_PLAN.md)): focus on GPU VRAM/bandwidth, CPU cache locality, and UMA guardrails in Rust + `wgpu` (not chasing arbitrary low-RAM numbers on 16–32 GB PCs).
-  - [ ] **Phase M1 (`wiel-engine` + `wiel-rts`)**: Native `BC7`/`BC5` GPU upload (`TEXTURE_COMPRESSION_BC`, 4× texture VRAM & UHD 620 DDR bandwidth cut) and immediate drop of CPU staging copies after upload.
-  - [ ] **Phase M2 (`wiel-engine`)**: Descriptor-keyed Transient `wgpu::Texture` Pool (`wgpu` equivalent of render-graph heap aliasing) + strict format discipline (`Rg11b10Ufloat`, `Depth16Unorm`, `Rg16Float`) and preset-downscale target cleanup.
-  - [ ] **Phase M3 (`wiel-rts`)**: Per-frame CPU scratch arenas (`bumpalo` or reusable cleared `Vec` pools) for culling, squad AI, nav, and HUD to eliminate heap fragmentation and p99 spikes.
-  - [ ] **Phase M4 (`wiel-engine` + `wiel-rts`)**: Live GPU/RAM byte telemetry in `MemoryBudget`, clean map-transition resource release + automated leak soak test, and `<= 8 GB` UMA eviction thresholds for cold `BIG CITY` caches.
-  - [ ] **Phase M5 (`wiel-engine` + `wiel-rts`)**: Two-pass Hi-Z GPU occlusion culling (`multi_draw_indexed_indirect`) and periodic `cargo-bloat` / `cargo-llvm-lines` audit on cold paths.
+- [x] **Master Memory & VRAM Plan** ([docs/MEMORY_AND_VRAM_PLAN.md](docs/MEMORY_AND_VRAM_PLAN.md), with the results of M1 to M5). What is left:
+  - [ ] Measure `gpucull on` in `BIG CITY` and `TOWN` on a dedicated GPU: on the UHD 620 it costs what it saves, so it is off.
+  - [ ] Meshes (94 MB) and characters (66 MB) are now the largest things on the GPU, far over the material textures (13 MB): load only the meshes of the open map, or the characters that it uses.
+  - [ ] The textures of the models with their own materials (`PbrAssetData`) go to the GPU in RGBA8 and without mips: BC7 with `wiel_engine::bc7` would take a quarter.
+  - [ ] Make an HD pack of 1024 in `WTX2` from the scans. The packer has only been tried with made-up images.
+  - [ ] Try a real PC of 8 GB (the paths for little memory were only forced), DX12, and a soak of 10 minutes of combat.
+  - [ ] The first start compresses the textures for some seconds: see whether it needs a notice.
 
 ## MODEL LAB: what is left (2026-12-27)
 - [x] Police officer, taxi, ambulance, fire engine, house, tyrannosaurus and our own alien, with doors that open and glass that breaks (branch `feat/real-models`).
