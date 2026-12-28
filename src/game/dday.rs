@@ -717,7 +717,7 @@ impl Dday {
                     ord.splash(Vec3::new(s.at.x, 0.0, s.at.z), 2.0);
                     self.noises.push((Sfx::Thunder, s.at));
                 }
-                None => ord.explosion(on_ground(Vec2::new(s.at.x, s.at.z)), 0.8),
+                None => ord.burst(on_ground(Vec2::new(s.at.x, s.at.z)), 0.8),
             }
         }
     }
@@ -757,7 +757,7 @@ impl Dday {
                     self.noises.push((Sfx::Thunder, Vec3::new(at.x, 0.0, at.y)));
                 } else {
                     let pos = on_ground(at);
-                    ord.explosion(pos, 0.55);
+                    ord.burst(pos, 0.55);
                     for _ in 0..3 {
                         ord.smoke(pos, Vec3::new(rng.gen_range(-2.0..2.0), rng.gen_range(5.0..11.0), rng.gen_range(-2.0..2.0)), 0.9, 2.0, 0.34);
                     }
@@ -775,14 +775,14 @@ impl Dday {
             self.noises.push((Sfx::Thunder, ship));
             let at = Vec2::new(rng.gen_range(-130.0..130.0), rng.gen_range(88.0..150.0));
             if at.distance(player) > 34.0 {
-                ord.explosion(on_ground(at), 1.1);
+                ord.burst(on_ground(at), 1.1);
             }
         }
         for i in (0..self.barrage.len()).rev() {
             self.barrage[i].0 -= dt;
             if self.barrage[i].0 <= 0.0 {
                 let (_, pos) = self.barrage.swap_remove(i);
-                ord.explosion(pos, 1.3);
+                ord.burst(pos, 1.3);
                 self.blasts.push(Blast { pos, radius: 6.5, damage: 185.0, ours: true });
             }
         }

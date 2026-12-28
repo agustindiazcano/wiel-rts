@@ -80,7 +80,7 @@ pub mod water_lab;
 mod xeno;
 mod zombie;
 
-pub use terrain::{grass_cover, raycast_ground, set_ground_profile, terrain_ceiling, terrain_height, GroundProfile};
+pub use terrain::{grass_cover, ground_soil, raycast_ground, set_ground_profile, terrain_ceiling, terrain_height, GroundProfile};
 
 use wiel_engine::mesh::flat::tag_material;
 use wiel_engine::mesh::{build_parallel, optimize, MeshKind, MeshTraits, OptimizedMesh};

@@ -154,6 +154,28 @@ pub fn terrain_height(x: f32, z: f32) -> f32 {
     }
 }
 
+/// Linear color of what an explosion throws up at a point, grayer than the ground because the light goes through it, or nothing where the ground is hard.
+pub fn ground_soil(x: f32, z: f32) -> Option<[u8; 3]> {
+    let on = ground_profile();
+    let is = |p: GroundProfile| on == p as u8;
+    if is(GroundProfile::Rolling) {
+        Some([38, 31, 24])
+    } else if is(GroundProfile::Jungle) {
+        Some([27, 21, 16])
+    } else if is(GroundProfile::Antarctica) {
+        (antarctica::lake(x, z) > 1.3).then_some([150, 160, 172])
+    } else if is(GroundProfile::Fortress) || is(GroundProfile::Normandy) {
+        Some([66, 57, 44])
+    } else if is(GroundProfile::Desert) {
+        (!desert::on_road(x)).then_some([88, 62, 44])
+    } else if is(GroundProfile::Planet) || is(GroundProfile::Chimera) {
+        Some([40, 37, 35])
+    } else {
+        // Streets, decks and floors. The maps made in the editor mix both kinds
+        None
+    }
+}
+
 /// LV-2: level ground inside the rim of a crater. The far sets of the opening are level too.
 fn crater_height(x: f32, z: f32) -> f32 {
     let r2 = x * x + z * z;

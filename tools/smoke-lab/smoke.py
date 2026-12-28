@@ -18,8 +18,18 @@ import numpy as np
 CELL, FRAMES = 256, 32
 MOVE = 64  # cell of the motion picture
 
-# name: meters across and high, seconds, extinction per meter
-KINDS = {"blast": dict(wide=16.0, high=17.0, dur=5.0, thick=2.4), "fire": dict(wide=8.0, high=15.0, dur=3.2, thick=3.0)}
+# name: meters across and high, seconds, extinction per meter. In the order of the sheet.
+# The three that blow up also say: size of the ball, how hard it pushes, how much of that goes up, lift of the heat,
+# weight of the smoke, how the heat is lost, how the smoke is, and how hot it starts.
+KINDS = {
+    # Fuel: a ball of fire that turns into black smoke
+    "blast": dict(wide=16.0, high=17.0, dur=6.0, thick=3.4, ball=1.20, push=22.0, up=0.0, lift=16.0, weight=0.15, cool=(0.22, 1.6), thin=0.02, hot=1.0),
+    "fire": dict(wide=8.0, high=15.0, dur=3.2, thick=3.0),
+    # Grenade or shell on hard ground: a flash, and gray smoke that opens low
+    "shell": dict(wide=16.0, high=13.0, dur=5.0, thick=2.2, ball=1.05, push=30.0, up=0.0, lift=5.0, weight=0.5, cool=(2.6, 9.0), thin=0.05, hot=0.95),
+    # The same in loose ground: earth thrown up, that falls and spreads
+    "dirt": dict(wide=16.0, high=17.0, dur=5.0, thick=3.0, ball=1.00, push=20.0, up=1.0, lift=3.0, weight=2.6, cool=(4.5, 12.0), thin=0.04, hot=0.75),
+}
 
 
 def solver():
@@ -96,12 +106,17 @@ class Gas:
     def start(self):
         m = 1 / self.dx
         r = np.sqrt(self.X**2 + ((self.Y - 0.7) * 1.1) ** 2 + self.Z**2)
-        if self.kind == "blast":
+        if self.kind != "fire":
+            k = KINDS[self.kind]
             seed = int(os.environ.get("SEED", 40))
             lumps = 0.20 * cloud(self.shape, 0.36 * m, seed) + 0.09 * cloud(self.shape, 0.16 * m, seed + 1)
-            ball = np.clip((1.20 + lumps - r) / 0.25, 0, 1)
-            self.fuel[:] = self.T[:] = self.rho[:] = ball
+            ball = np.clip((k["ball"] + lumps - r) / 0.25, 0, 1)
+            self.fuel[:] = self.rho[:] = ball
+            self.T[:] = ball * k["hot"]
             self.kick = np.maximum(1 + 0.30 * cloud(self.shape, 0.50 * m, seed + 2) + 0.65 * cloud(self.shape, 0.20 * m, seed + 3), -0.3)
+            if k["up"]:  # a fan of jets instead of a ball
+                out = np.sqrt(self.X**2 + self.Z**2)
+                self.v += k["up"] * ball * np.clip(17.0 * np.exp(-(out / 0.75) ** 2) + 4.0 * self.kick, 0, 26)
             # Stirs the ball in lumps that grow with it
             self.stir = [[cloud(self.shape, z * m, seed + 4 + i + 3 * j) for i in range(3)] for j, z in enumerate((0.55, 0.26))]
         else:
@@ -135,16 +150,16 @@ class Gas:
     def step(self, limit):
         top = max(float(np.abs(q).max()) for q in (self.u, self.v, self.w))
         dt = min(limit, 0.035, 2.6 * self.dx / max(top, 1e-3))
-        blast = self.kind == "blast"
+        blast, k = self.kind != "fire", KINDS[self.kind]
         source = None
         if blast:
             left = max(0.0, 1 - self.t / 0.30)
             if left > 0:
                 dt = min(dt, 0.012)
-                source = self.fuel * self.kick * (22.0 * left)
+                source = self.fuel * self.kick * (k["push"] * left)
             stir = 26.0 * dt * np.exp(-self.t / 0.8)
-            for k, q in enumerate((self.u, self.v, self.w)):
-                q += stir * self.rho * (self.stir[0][k] * 0.8 + self.stir[1][k])
+            for i, q in enumerate((self.u, self.v, self.w)):
+                q += stir * self.rho * (self.stir[0][i] * 0.8 + self.stir[1][i])
         else:
             base = np.clip((0.95 - np.sqrt(self.X**2 + self.Z**2) + 0.25 * np.roll(self.flicker[0], int(self.t * 3 / self.dx), 1)) / 0.35, 0, 1) * np.clip((0.8 - self.Y) / 0.4, 0, 1)
             hot = base * np.clip(0.75 + 0.45 * np.roll(self.flicker[1], int(self.t * 4 / self.dx), 1), 0, 1.3)
@@ -153,7 +168,7 @@ class Gas:
             self.u += dt * 4 * base * np.roll(self.flicker[0], int(self.t * 5 / self.dx), 1)
             self.w += dt * 4 * base * np.roll(self.flicker[0], int(self.t * 5 / self.dx), 0)
             source = base * 1.6
-        self.forces(self.u, self.v, self.w, self.T, self.rho, self.dx, dt, 16.0 if blast else 14.0, 0.15, 2.0 + 9.0 * float(np.exp(-self.t / 0.9)) if blast else 4.0, self.a, self.b, self.c, self.nu)
+        self.forces(self.u, self.v, self.w, self.T, self.rho, self.dx, dt, k["lift"] if blast else 14.0, k["weight"] if blast else 0.15, 2.0 + 9.0 * float(np.exp(-self.t / 0.9)) if blast else 4.0, self.a, self.b, self.c, self.nu)
         self.project(source)
         h = dt / self.dx
         for f, off, out in ((self.u, (0, 0.5, 0.5), self.nu), (self.v, (0.5, 0, 0.5), self.nv), (self.w, (0.5, 0.5, 0), self.nw)):
@@ -162,8 +177,8 @@ class Gas:
             f[:] = self.carry(f, (0.5, 0.5, 0.5), h, 1.0)
         self.u, self.nu, self.v, self.nv, self.w, self.nw = self.nu, self.u, self.nv, self.v, self.nw, self.w
         T = self.T
-        T -= dt * T * ((0.22 + 1.6 * T * T) if blast else (0.35 + 1.1 * T * T))
-        self.rho *= np.exp(-dt * (0.10 if blast else 0.16))
+        T -= dt * T * ((k["cool"][0] + k["cool"][1] * T * T) if blast else (0.35 + 1.1 * T * T))
+        self.rho *= np.exp(-dt * (k["thin"] if blast else 0.16))
         # Nothing comes back through the sides nor piles up under the lid
         self.t += dt
         return dt
@@ -194,7 +209,7 @@ def look(g, moved, thick):
 
 def times(kind):
     d = KINDS[kind]["dur"]
-    if kind == "blast":  # packed at the start, where everything happens
+    if kind != "fire":  # packed at the start, where everything happens
         return 0.02 + (d - 0.02) * (np.arange(FRAMES) / (FRAMES - 1)) ** 2.0
     return 5.0 + d / FRAMES * np.arange(FRAMES + 8)
 
@@ -294,12 +309,13 @@ def preview(folder):
 
 
 def pack(folder, out):
-    """Both simulations in one sheet of 8 x 8 cells, as `smoke.rs` of the engine reads it."""
+    """All the simulations in one sheet, 8 cells across and 4 rows for each, as `smoke.rs` of the engine reads it."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "textures"))
     import bc7
     size, small, table = CELL * 8, MOVE * 8, []
-    light, heat = np.zeros((size, size, 4), np.float32), np.zeros((size, size, 4), np.float32)
-    moves = np.full((small, small, 2), 128, np.uint8)
+    rows = 4 * len(KINDS)
+    light, heat = np.zeros((rows * CELL, size, 4), np.float32), np.zeros((rows * CELL, size, 4), np.float32)
+    moves = np.full((rows * MOVE, small, 2), 128, np.uint8)
     for at, kind in enumerate(KINDS):
         fs, _ = cells_of(folder, kind)
         for n, f in enumerate(fs):
@@ -317,12 +333,14 @@ def pack(folder, out):
         x = np.round(np.clip(x, 0, 1) * 255).astype(np.uint8)
         parts = []
         for _ in range(mips):
-            parts.append(bc7.encode(x))
+            # The encoder takes squares, and its blocks go row by row
+            w = x.shape[1]
+            parts += [bc7.encode(x[y:y + w]) for y in range(0, x.shape[0], w)]
             h = x.shape[0] // 2
-            x = ((x.reshape(h, 2, h, 2, 4).astype(np.uint32).sum((1, 3)) + 2) // 4).astype(np.uint8)
+            x = ((x.reshape(h, 2, w // 2, 2, 4).astype(np.uint32).sum((1, 3)) + 2) // 4).astype(np.uint8)
         return b"".join(parts)
 
-    data = b"WSM1" + np.array([size, small, mips], "<u4").tobytes() + np.array(table, "<f4").tobytes() + picture(light) + picture(heat) + moves.tobytes()
+    data = b"WSM2" + np.array([size, small, mips, rows], "<u4").tobytes() + np.array(table, "<f4").tobytes() + picture(light) + picture(heat) + moves.tobytes()
     Path(out).mkdir(parents=True, exist_ok=True)
     (Path(out) / "sheet.wsm").write_bytes(data)
     print(f"{len(data) / 1e6:.1f} MB")

@@ -1243,10 +1243,10 @@ impl DebugConsole {
             }
             "explode" => {
                 if let (Some(x), Some(z)) = (num(1), num(2)) {
-                    game.blow_up(Vec3::new(x, terrain_height(x, z) + 0.4, z), num(3).unwrap_or(5.0), num(4).unwrap_or(200.0));
+                    game.blow_up(Vec3::new(x, terrain_height(x, z) + 0.4, z), num(3).unwrap_or(5.0), num(4).unwrap_or(200.0), parts.get(5) != Some(&"charge"));
                 } else if let Some((_, at)) = game.camera.cinematic {
                     // Without a place, where `cam` looks.
-                    game.blow_up(Vec3::new(at.x, terrain_height(at.x, at.z) + 0.4, at.z), 5.0, 200.0);
+                    game.blow_up(Vec3::new(at.x, terrain_height(at.x, at.z) + 0.4, at.z), 5.0, 200.0, true);
                 }
             }
             "chimera" => game.chimera_command(parts.get(1).copied(), num(2)),

@@ -184,7 +184,7 @@ impl Game {
         }
         for i in 0..self.works.blasts.len() {
             let at = self.works.blasts[i];
-            self.ordnance.explosion(at, 0.7);
+            self.ordnance.burst(at, 0.7);
             self.detonate(at, 4.4, 190.0);
         }
 
@@ -218,7 +218,7 @@ impl Game {
             self.effects.spawn_muzzle_flash(muzzle, Vec2::new(d.x, d.z).normalize_or(Vec2::Y));
             self.effects.spawn_tracer(muzzle, hit, true);
             self.sound.play(Sfx::Boom, muzzle);
-            self.ordnance.explosion(hit, 0.6);
+            self.ordnance.burst(hit, 0.6);
             self.detonate(hit, blast.0, blast.1);
         }
         self.vehicles.shells.clear();
@@ -233,7 +233,7 @@ impl Game {
             Fire::Shell => {
                 self.effects.spawn_muzzle_flash(v.muzzle, Vec2::new(v.dir.x, v.dir.z).normalize_or(Vec2::Y));
                 self.effects.spawn_tracer(v.muzzle, v.target, true);
-                self.ordnance.explosion(v.target, 0.5);
+                self.ordnance.burst(v.target, 0.5);
                 self.detonate(v.target, 3.6, 150.0);
             }
             Fire::Flame => {

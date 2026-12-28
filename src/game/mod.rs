@@ -1985,7 +1985,7 @@ impl Game {
             }
             if b.foe {
                 // Who it hurts is seen to with the rest of the hits of the enemy.
-                self.ordnance.explosion(b.pos, fireball);
+                self.ordnance.burst(b.pos, fireball);
                 self.effects.spawn_explosion(b.pos);
                 self.sound.play(Sfx::Boom, b.pos);
                 self.noise(b.pos, senses::EXPLOSION);
@@ -1997,7 +1997,7 @@ impl Game {
                 self.burn(b.pos, radius, damage * self.player.damage_multiplier());
                 continue;
             }
-            self.ordnance.explosion(b.pos, fireball);
+            self.ordnance.burst(b.pos, fireball);
             self.detonate(b.pos, radius, damage);
             self.hurt_friends(b.pos, radius, damage, OWN_BLAST);
         }
