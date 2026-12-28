@@ -417,17 +417,33 @@ impl Vehicle {
         })
     }
 
-    pub fn render_wheels(&self, renderer: &mut Renderer) {
+    pub fn render_wheels(&self, renderer: &mut Renderer, dt: f32) {
         let (mesh, scale, tint) = self.look;
         let mesh = match mesh {
             MeshId::Tank => MeshId::TankHull,
             MeshId::MediumTank => MeshId::MediumHull,
             _ => mesh,
         };
-        let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), self.rotation(), self.pos);
+        let rot = self.rotation();
+        let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, self.pos);
+        let prev_m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, self.pos - self.vel * dt);
         let (height, _) = self.spec().pick;
         let motion = Motion { roll: self.spin, steer: self.steer, belts: self.belts };
-        chassis::draw(renderer, mesh, &m, tint, self.pos + Vec3::Y * height, self.spec().body.2 + 1.3, motion, false);
+        chassis::draw_moving(renderer, mesh, &m, &prev_m, tint, self.pos + Vec3::Y * height, self.spec().body.2 + 1.3, motion);
+        if (self.speed() > 0.5 || self.power > 0.1) && renderer.is_advanced() {
+            let nose = self.spec().body.2 * scale;
+            let dir = (rot * Vec3::new(0.0, -0.14, 1.0)).normalize();
+            renderer.push_spotlight(wiel_engine::lights::SpotLight {
+                pos: self.pos + rot * Vec3::new(0.0, 0.85 * scale, nose),
+                dir,
+                range: 34.0,
+                inner_cos: 14.0_f32.to_radians().cos(),
+                outer_cos: 28.0_f32.to_radians().cos(),
+                color: [1.0, 0.94, 0.82],
+                intensity: 2.4,
+                volumetric: 0.75,
+            });
+        }
         if !self.braking {
             return;
         }

@@ -684,6 +684,7 @@ pub struct Vehicles {
     /// The one the player drives.
     pub driving: Option<usize>,
     time: f32,
+    last_dt: f32,
     wash: f32,
     /// Cars of the traffic that they ran into in this frame, and how hard they were pushed.
     pub hits: Vec<(usize, Vec2)>,
@@ -1095,6 +1096,7 @@ impl Vehicles {
             return;
         }
         self.time += dt;
+        self.last_dt = dt;
         self.wash -= dt;
         let puff = self.wash <= 0.0;
         if puff {
@@ -1311,42 +1313,63 @@ impl Vehicles {
 
     pub fn render(&self, renderer: &mut Renderer) {
         const MARK: [f32; 4] = [0.15, 1.3, 0.35, 1.8];
+        let dt = self.last_dt;
         for (i, v) in self.list.iter().enumerate() {
             let (rot, spin) = (v.rotation(), v.spin + i as f32 * 0.5);
             renderer.push_capsule_shadow(v.pos + Vec3::Y * 0.9, v.spec().body.0.clamp(0.9, 2.2));
             if matches!(v.kind, VehicleKind::Dropship | VehicleKind::Osprey) && v.power > 0.25 {
                 renderer.push_heat_source(v.pos - Vec3::Y * 0.6, 5.5, 0.85 * v.power);
             }
+            if v.kind.flies() && v.power > 0.2 && renderer.is_advanced() {
+                let search_dir = (rot * Vec3::new(0.0, -0.35, 1.0)).normalize();
+                renderer.push_spotlight(wiel_engine::lights::SpotLight {
+                    pos: v.pos + rot * Vec3::new(0.0, 0.6, 2.8),
+                    dir: search_dir,
+                    range: 48.0,
+                    inner_cos: 11.0_f32.to_radians().cos(),
+                    outer_cos: 24.0_f32.to_radians().cos(),
+                    color: [1.0, 0.96, 0.88],
+                    intensity: 2.8 * v.power,
+                    volumetric: 1.0,
+                });
+            }
             let model = Mat4::from_rotation_translation(rot, v.pos);
+            let prev_pos = v.pos - v.vel * dt;
+            let prev_model = Mat4::from_rotation_translation(rot, prev_pos);
             let plain = |m: Mat4| InstanceRaw::new(m, [1.0; 4]);
             let at = |m: &Mat4| m.w_axis.truncate();
             match v.kind {
                 VehicleKind::BlackHawk => draw_helicopter(renderer, v.pos, rot, spin, [1.0; 4]),
                 VehicleKind::LittleBird => {
-                    renderer.submit(MeshId::LittleBird, plain(model), v.pos + rot * Vec3::new(0.0, 1.6, -1.3), 4.0);
+                    renderer.submit_moving(MeshId::LittleBird, plain(model), prev_model, v.pos + rot * Vec3::new(0.0, 1.6, -1.3), 4.0);
                     let mast = model * Mat4::from_translation(LITTLE_MAST) * Mat4::from_rotation_y(spin);
-                    renderer.submit(MeshId::LittleRotor, plain(mast), at(&mast), LITTLE_RADIUS);
+                    let prev_mast = prev_model * Mat4::from_translation(LITTLE_MAST) * Mat4::from_rotation_y(spin);
+                    renderer.submit_moving(MeshId::LittleRotor, plain(mast), prev_mast, at(&mast), LITTLE_RADIUS);
                     let tail = model * Mat4::from_translation(LITTLE_TAIL_ROTOR) * Mat4::from_rotation_z(-FRAC_PI_2) * Mat4::from_rotation_y(spin * 1.9) * Mat4::from_scale(Vec3::splat(0.17));
-                    renderer.submit(MeshId::LittleRotor, plain(tail), at(&tail), 0.8);
+                    let prev_tail = prev_model * Mat4::from_translation(LITTLE_TAIL_ROTOR) * Mat4::from_rotation_z(-FRAC_PI_2) * Mat4::from_rotation_y(spin * 1.9) * Mat4::from_scale(Vec3::splat(0.17));
+                    renderer.submit_moving(MeshId::LittleRotor, plain(tail), prev_tail, at(&tail), 0.8);
                 }
                 VehicleKind::Osprey => draw_osprey(renderer, v.pos, rot, v.tilt, spin),
                 VehicleKind::Dropship => crate::game::cinematic::draw_dropship(renderer, v.pos, rot, v.power, v.ramp * v.ramp * (3.0 - 2.0 * v.ramp)),
                 VehicleKind::Apc | VehicleKind::Tank | VehicleKind::MediumTank => {
-                    v.render_wheels(renderer);
+                    v.render_wheels(renderer, dt);
                     if let Some(mount) = v.kind.mount() {
                         // The model of the turret of a tank starts at its ring, under the gun.
                         let base = mount.hinge - Vec3::Y * mount.gun.map_or(0.0, |g| g.1);
                         let turn = rot * Quat::from_rotation_y(v.gun.0 - v.yaw);
                         let gun = Mat4::from_scale_rotation_translation(Vec3::splat(v.look.1), turn, v.pos + rot * base * v.look.1);
-                        renderer.submit(mount.mesh, InstanceRaw::new(gun, v.look.2), at(&gun), mount.reach + 0.6);
+                        let prev_gun = Mat4::from_scale_rotation_translation(Vec3::splat(v.look.1), turn, prev_pos + rot * base * v.look.1);
+                        renderer.submit_moving(mount.mesh, InstanceRaw::new(gun, v.look.2), prev_gun, at(&gun), mount.reach + 0.6);
                         if let Some((mesh, y, z)) = mount.gun {
-                            let gun = gun * Mat4::from_translation(Vec3::new(0.0, y, z)) * Mat4::from_rotation_x(-v.lift);
-                            renderer.submit(mesh, InstanceRaw::new(gun, v.look.2), at(&gun), mount.reach);
+                            let barrel_off = Mat4::from_translation(Vec3::new(0.0, y, z)) * Mat4::from_rotation_x(-v.lift);
+                            let gun = gun * barrel_off;
+                            let prev_gun = prev_gun * barrel_off;
+                            renderer.submit_moving(mesh, InstanceRaw::new(gun, v.look.2), prev_gun, at(&gun), mount.reach);
                         }
                     }
                 }
-                VehicleKind::Boat => renderer.submit(MeshId::AssaultBoat, plain(model), v.pos + Vec3::Y, 6.4),
-                _ => v.render_wheels(renderer),
+                VehicleKind::Boat => renderer.submit_moving(MeshId::AssaultBoat, plain(model), prev_model, v.pos + Vec3::Y, 6.4),
+                _ => v.render_wheels(renderer, dt),
             }
             if v.selected {
                 let ring = |p: Vec3, r: f32| (Mat4::from_scale_rotation_translation(Vec3::new(r, 1.0, r), Quat::IDENTITY, p), p, r);
