@@ -91,6 +91,7 @@ impl Room {
     }
 
     /// Spot in front of the door.
+    #[cfg(test)]
     pub fn doorstep(&self) -> Vec2 {
         self.at + turn(Vec2::new(0.0, self.half().y + 1.6), self.quarter)
     }

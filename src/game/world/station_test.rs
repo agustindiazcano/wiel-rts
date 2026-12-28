@@ -11,7 +11,6 @@ use crate::game::barriers::Opening;
 use crate::game::ids::{MapId, MeshId};
 
 pub const ARENA: f32 = 56.0;
-pub const START: Vec2 = Vec2::new(0.0, 0.0);
 
 fn wall(props: &mut Vec<StaticProp>, xz: Vec2, size: Vec3, tint: [f32; 4]) {
     push_prop(props, MeshId::Box, xz, 0.0, size, tint, Some(size), true);

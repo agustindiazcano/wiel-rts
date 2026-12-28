@@ -392,10 +392,6 @@ impl DebugConsole {
         }
     }
 
-    pub fn benchmarking(&self) -> bool {
-        self.bench_left > 0.0
-    }
-
     /// Simulation step to feed into `Game::update` for this frame.
     pub fn sim_dt(&self, real_dt: f32) -> Option<f32> {
         if self.frozen {

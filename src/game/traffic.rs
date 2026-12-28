@@ -281,8 +281,8 @@ impl Car {
         Vec2::new(self.yaw.sin(), self.yaw.cos()) * self.speed
     }
 
-    pub fn parked(&self, k: usize) -> Parked {
-        Parked { mesh: self.mesh, pos: self.at(), yaw: self.yaw, scale: self.scale, tint: self.tint, spot: Spot::Traffic(k) }
+    pub fn parked(&self) -> Parked {
+        Parked { mesh: self.mesh, pos: self.at(), yaw: self.yaw, scale: self.scale, tint: self.tint, spot: Spot::Traffic }
     }
 
     /// Too long for a tight corner.
@@ -546,10 +546,21 @@ impl Traffic {
         let entry = c.entry();
         let ahead = (point(c.next) - point(c.to)) / BLOCK;
         let length = c.body.2 - c.body.1;
-        let full = (0..=(length / 3.0) as usize).any(|k| {
-            let p = entry + ahead * (k as f32 * 3.0);
-            self.close.iter().any(|h| h.vel.length_squared() < 2.0 && h.gap(p) < c.body.0 + 0.6)
-        });
+        let full = if c.next == c.from {
+            // A dead-end U-turn flips straight onto the opposite lane: require the landing footprint to be clear at any speed.
+            let origin = point(c.to) + ahead * (BLOCK - c.line()) + right_of(ahead) * c.slot();
+            let (from_d, to_d) = (c.body.1 - 1.0, c.body.2 + 3.5);
+            let steps = ((to_d - from_d) / 1.5).ceil().max(1.0) as usize;
+            (0..=steps).any(|k| {
+                let p = origin + ahead * (from_d + (to_d - from_d) * k as f32 / steps as f32);
+                self.close.iter().any(|h| h.gap(p) < c.body.0 + 0.6)
+            })
+        } else {
+            (0..=(length / 3.0) as usize).any(|k| {
+                let p = entry + ahead * (k as f32 * 3.0);
+                self.close.iter().any(|h| h.vel.length_squared() < 2.0 && h.gap(p) < c.body.0 + 0.6)
+            })
+        };
         // Nor in the middle of people who stand on the crossing.
         let folk = c.way_through().is_some_and(|b| (0..=8).any(|k| self.folk.iter().any(|q| q.distance_squared(b.at(k as f32 / 8.0)) < 3.0)));
         // With the siren on the light does not count, only that the crossing is free.
@@ -567,8 +578,8 @@ impl Traffic {
             let way = (p - last).normalize_or(c.dir());
             last = p;
             for h in &self.close {
-                let near = half + 0.30 + h.front.max(-h.back) + h.half;
-                if h.xz().distance_squared(p) < near * near && h.gap(p) < half + 0.30 {
+                let near = half + 0.32 + h.front.max(-h.back) + h.half;
+                if h.xz().distance_squared(p) < near * near && h.gap(p) < half + 0.32 {
                     let standing = h.vel.length_squared() < 0.09 && !matches!(h.owner, Owner::Traffic(k) if self.cars.get(k).is_some_and(|o| o.hurt <= 0.0 && (o.queued || o.waiting < 4.0)));
                     // Two face to face are not in line, each one behind the other
                     let queued = h.queued && h.ahead().dot(way) > 0.5;
@@ -578,7 +589,8 @@ impl Traffic {
             if self.folk.iter().any(|q| q.distance_squared(p) < (half + 0.75) * (half + 0.75)) {
                 return (s - front, 0.0, false, false);
             }
-            s += 1.3;
+            // Finer probe near the bumper prevents low-speed quantization bumps and narrow motorcycle misses.
+            s += if s - front < 4.0 { 0.45 } else { 1.1 };
         }
         (f32::MAX, 0.0, false, false)
     }
@@ -623,11 +635,17 @@ impl Traffic {
 
     fn drive(&mut self, i: usize, dt: f32, world: &World) {
         let mut c = self.cars[i].clone();
-        let me = Owner::Traffic(i);
         let reach = 12.0 + c.speed * if c.high { 4.0 } else { 2.4 };
         let around = (reach + 10.0).max(40.0);
+        let around_sq = around * around;
         self.close.clear();
-        self.close.extend(world.hulls.iter().filter(|h| h.owner != me && (h.pos.y - c.y).abs() < 3.0 && h.xz().distance_squared(c.pos) < around * around).copied());
+        // Use non-traffic world hulls plus live traffic positions on the same deck so cars react immediately when a lead car brakes.
+        self.close.extend(world.hulls.iter().filter(|h| !matches!(h.owner, Owner::Traffic(_)) && (h.pos.y - c.y).abs() < 3.0 && h.xz().distance_squared(c.pos) < around_sq).copied());
+        for (k, other) in self.cars.iter().enumerate() {
+            if k != i && (other.y - c.y).abs() < 3.0 && other.pos.distance_squared(c.pos) < around_sq {
+                self.close.push(self.hull(k, other));
+            }
+        }
         self.folk.clear();
         self.folk.extend(if c.high { &world.people_up } else { &world.people }.iter().filter(|p| p.distance_squared(c.pos) < reach * reach));
 
@@ -723,8 +741,18 @@ impl Traffic {
             want = want.min(if stop < 0.4 { 0.0 } else { slow(0.0, stop - 0.3) });
         }
         if gap < f32::MAX {
-            let keep = if c.is_long() { 2.8 } else { 1.6 } + 0.35 * c.speed;
-            want = want.min(if gap < 1.0 { 0.0 } else { slow(lead, gap - keep) });
+            let stop_gap = if c.is_long() { 1.5 } else { 1.25 };
+            let keep = if c.is_long() { 3.0 } else { 1.9 } + 0.40 * c.speed;
+            let cap = if gap <= stop_gap {
+                0.0
+            } else if gap < keep {
+                // Slow below the lead vehicle's speed inside the safety buffer so trailing cars reopen the gap.
+                let frac = ((gap - stop_gap) / (keep - stop_gap).max(0.4)).clamp(0.0, 1.0);
+                lead * frac
+            } else {
+                slow(lead, gap - keep)
+            };
+            want = want.min(cap);
         }
         c.idle = if c.speed < 0.2 { c.idle + dt } else { 0.0 };
         c.hurt = (c.hurt - dt).max(0.0);
@@ -732,8 +760,11 @@ impl Traffic {
             want = 0.0;
         }
         let before = c.speed;
-        let hard = if gap < 6.0 { 2.0 } else { 1.0 };
+        let hard = if gap < 1.8 { 2.8 } else if gap < 6.0 { 2.0 } else { 1.0 };
         c.speed = (c.speed + (want - c.speed).clamp(-BRAKES * hard * dt, PULL * dt)).max(0.0);
+        if gap < 0.85 {
+            c.speed = c.speed.min(lead * 0.5);
+        }
         c.braking = c.speed < 0.3 || c.speed < before - 0.6 * dt;
         c.slip *= (-(0.12 * c.speed) * dt).exp();
 
@@ -871,7 +902,7 @@ impl Traffic {
             return;
         }
         for c in &self.cars {
-            let p = c.parked(0);
+            let p = c.parked();
             let m = Mat4::from_scale_rotation_translation(Vec3::splat(c.scale), c.turn(), p.pos);
             chassis::draw(renderer, c.mesh, &m, c.tint, p.pos + Vec3::Y * 0.8, c.body.2 + 1.0, c.motion, false);
             if c.is_motorcycle() {

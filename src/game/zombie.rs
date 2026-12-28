@@ -799,11 +799,6 @@ impl ZombieManager {
         ready
     }
 
-    /// Side the wave comes from, as a direction.
-    pub fn wave_side(&self) -> Vec2 {
-        Vec2::from_angle(self.wave_from)
-    }
-
     /// One of those who live in nest `home`.
     pub fn settle(&mut self, pos: Vec2, kind: ZombieKind, home: u8) {
         self.spawn_kind(pos, pos + Vec2::Y, kind, &mut rand::thread_rng());

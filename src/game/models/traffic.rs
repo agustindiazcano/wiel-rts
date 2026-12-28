@@ -11,6 +11,7 @@ use wiel_engine::types::*;
 pub const CAR: Vec3 = Vec3::new(1.95, 1.55, 5.3);
 pub const HUMVEE: Vec3 = Vec3::new(2.25, 2.0, 4.8);
 pub const CARGO: Vec3 = Vec3::new(2.5, 3.1, 7.9);
+#[cfg(test)]
 pub const SCHOOL: Vec3 = Vec3::new(2.5, 3.1, 9.8);
 /// Middle of the light bar of the police car.
 pub const LIGHT_BAR: Vec3 = Vec3::new(0.0, 1.62, -0.35);

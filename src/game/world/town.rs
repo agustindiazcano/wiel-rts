@@ -120,6 +120,7 @@ pub struct Port {
 /// Doorway in its place, inside or outside.
 #[derive(Copy, Clone, Debug)]
 pub struct Door {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub building: u16,
     /// Middle of it, on the floor.
     pub at: Vec3,

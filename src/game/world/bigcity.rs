@@ -861,7 +861,6 @@ const fn bike(mesh: MeshId) -> Kind {
     kind(mesh, 1.0, Some(v(0.8, 1.1, 2.1)), false, 1.4, 90.0)
 }
 
-const BUS: Kind = kind(MeshId::Bus, 1.0, Some(v(3.0, 3.6, 12.5)), true, 7.0, 150.0);
 const TRUCK: Kind = kind(MeshId::CargoTruck, 1.05, Some(v(CARGO.x * 1.05, CARGO.y * 1.05, CARGO.z * 1.05)), true, 5.4, 140.0);
 
 fn push(out: &mut Vec<Piece>, kind: Kind, at: Vec2, yaw: f32, tint: [f32; 4]) {
