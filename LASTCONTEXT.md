@@ -2,6 +2,11 @@
 
 > **Last updated**: 2026-12-28
 
+## EFFECTS LAB (2026-12-28, branch `feat/effects-lab`)
+- New map (`map fxlab`, `Esc` → maps → `EFFECTS LAB`): fuel, charge, earth, sand and snow go off by turns every 2.4 s and hurt nobody; a car burns; to +Z, snow, a frozen lake, seracs and rocks with snow on top. `O` next one, `U` stop.
+- One flat mesh with a material per vertex: the first vertex of a triangle decides, so curbs cover the edges.
+- `MapId::Custom` moved from 30 to 31: the numbers are not saved anywhere, only the names of the files.
+
 ## Kinds of explosion (2026-12-28, branches `feat/smoke-variants` of the game and `feat/smoke-kinds` of the engine)
 - `Ordnance::explosion` is fuel: a ball of fire that leaves black smoke. `Ordnance::burst` is a charge, a grenade or a shell: gray smoke, or earth, sand or snow where `ground_soil` (`models/terrain.rs`) gives a color. Sandbox: `explode X Z R DAMAGE charge`.
 - The late smoke is denser: the simulation loses less, and the game only starts to erase it at 60 % of its life.

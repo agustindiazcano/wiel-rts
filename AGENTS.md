@@ -46,7 +46,7 @@ This is not a permission for everything: publishing, merging, and deleting work 
 2. **When closing a milestone or session**: update both.
 
 ## Context
-**Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has twenty-four maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
+**Wiel RTS** is a 3D tactical game in the style of *Men of War*: you control one soldier in third or first person, or the whole squad from the command view. It has twenty-five maps, two labs, for physics and water (`Esc` → `LABS`), vehicles, drones and cinematics. It has to run well on low-end PCs. The executable (`target/release/wiel_rts.exe`) is self-contained: models, textures and sounds are inside it.
 
 `TOASTER` and `PHOTOREAL` are the engine's two graphics modes: the fast one and the detailed one. The presets from `LOW` to `MAXIMUM` are PHOTOREAL with the advanced renderer (`Quality` in the engine, [docs/GRAPHICS.md](docs/GRAPHICS.md)); without it, both modes must keep looking the same.
 
@@ -120,6 +120,7 @@ src/game/
 ├── ballistics.rs        # Hit zones (head, torso, legs)
 ├── nav.rs               # Pathfinding with shared flow fields; on TOWN, by floors and stairs (nav/floors.rs); on BIG CITY, 288 m windows and corner-to-corner routes
 ├── kits.rs              # Things with doors that open and glass that breaks: taxi, ambulance, fire engine and house (models/kits.rs reads assets/models/kits; `World::yard`: their doors and floors)
+├── effects_lab.rs       # EFFECTS LAB: sets off its explosions by turns (models/effects_lab.rs: ground, bays and boards; world/effects_lab.rs: what stands there)
 ├── model_lab.rs         # MODEL LAB: what the models of tools/blender-lab do (model_lab/drill.rs: drills of the marines; model_lab/golem.rs: clips of the golem; models/model_lab.rs: import and signs; world/model_lab.rs: the yard)
 ├── ragdoll.rs           # Bodies that fall: 13 points, the pool, bullets, blasts and the bones that are drawn; the same steps in C17 are in csrc/phys/phys_ragdoll.h. `ragdoll/form.rs`: who it is and how it is drawn
 ├── limp.rs              # The dead of the maps as ragdolls: who gets a body, what pushes it and the ground under it
@@ -176,6 +177,7 @@ The executable accepts commands between frames. Run it from the root of the repo
   `stats`, `bench S`, `god on`, `freeze on`, `fixeddt 0.016`, `spawn N`, `weapon 1-26` (14 to 26: the 1944 ones), `stance stand|crouch|prone`, `orbit YAW PITCH`, `allies N`, `select all`, `order X Z`, `skip`, `quit`. `help` lists everything.
 - Graphics (`docs/GRAPHICS.md`): `menu graphics` opens the page, `sandbox/graphics_shots.py` writes a script with the same places in several presets and `sandbox/bench_graphics.txt` measures them. A new setting is a row of `SETTINGS`, with every preset among its values.
 - Simulated smoke: `gfx set smokesheets 0|1` goes from the soft puffs to the explosions and fires of `tools/smoke-lab` (see its README). `Ordnance::explosion` and `blaze` start them; a puff marked `plume` is only drawn where there are none. `explosion` is for what burns and `burst` for charges, which throw up the earth of `ground_soil` (`sandbox/smoke_kinds_tour.txt`). `sandbox/smoke_sheets_tour.txt` captures both and `sandbox/bench_smoke_sheets.txt` measures them in turns.
+- EFFECTS LAB (`map fxlab`): the newest effects in one place. `O` sets off the next explosion and `U` stops them; `fxlab auto on|off` and `fxlab blow 0-4` do it from a script. A new effect is a row of `BAYS` in `models/effects_lab.rs`. `sandbox/effects_lab_tour.txt` captures it.
 - Snow and ice of ANTARCTICA: `gfx set snow 0|1` goes from the plain color to `MAT_SNOW` and `MAT_ICE` of the engine. `sandbox/snow_ice_tour.txt` captures them, plain modes included, and `sandbox/bench_snow_ice.txt` measures them in turns.
 - Models: `outfit marine|marine2|desert|officer|police|police2|gi|wehrmacht`, `tpose on|off`, `inspect on|off` (only the weapon), `yaw R`, `hud on|off`, `cam lens FOV NEAR`. `sandbox/officer_tour.txt` captures the officer in T-pose, close-ups and armed; `sandbox/carbine_tour.txt` captures their carbine.
 - `models textured|procedural` switches the soldiers; `sandbox/characters_tour.txt` captures the textured ones.
