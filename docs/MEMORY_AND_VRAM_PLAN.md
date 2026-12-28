@@ -111,6 +111,24 @@ flowchart LR
 - Measurable instance-upload and GPU draw-time reduction in `BIG CITY` and `TOWN` via Hi-Z culling.
 - Documented `cargo-bloat` baseline in `LASTCONTEXT.md` to prevent silent dependency or binary regressions.
 
+**Binary audit (2026-12-27, commit `761a598`, MSVC, `release`)**: nothing to fix.
+
+- `wiel_rts.exe` is 81.1 MiB: 70.0 MiB are embedded assets and constants (`.rdata`) and 11.0 MiB are code (`.text`).
+- Code by crate: `wiel_rts` 6.7 MiB (61.0 %), `std` 1.1 MiB (9.6 %), `naga` 946 KiB (8.4 %), `wgpu_hal` 414 KiB (3.7 %),
+  `wiel_engine` 365 KiB (3.2 %), `wgpu_core` 325 KiB (2.9 %), `serde_core` 181 KiB (1.6 %). No other passes 126 KiB.
+- Largest functions: `Game::render` 374 KiB, `World::generate` 246 KiB, `gltf_json` validation 101 KiB,
+  `ZombieManager::update` 96 KiB. All with one copy: they are big because of what gets inlined, not because of generics.
+- `cargo llvm-lines`: 2,905,321 lines in 47,329 functions. The menu has 7,009 (0.2 %), the editor 37,885 (1.3 %) and the
+  made maps 15,460 (0.5 %), and their largest functions have a single copy. The generic function with the most lines is
+  `MeshBuilder::ellipsoid` of the engine: 38 copies, 18,656 lines (0.6 %), which only run while loading.
+
+To repeat it (the profile strips the symbols, so they are asked for by environment):
+
+```sh
+CARGO_PROFILE_RELEASE_STRIP=none CARGO_PROFILE_RELEASE_DEBUG=1 cargo bloat --release --crates
+CARGO_PROFILE_RELEASE_STRIP=none CARGO_PROFILE_RELEASE_DEBUG=1 cargo llvm-lines --release
+```
+
 ---
 
 ## 3. Explicit Non-Goals (What Does *Not* Pay Off Here)
