@@ -16,6 +16,15 @@
 - The panes use `MAT_GLASS` of `wiel-engine` 0.1.12.
 - The frame time of `MODEL LAB` was not measured.
 
+## Highways of BIG CITY over the streets (2026-12-27, branch `feat/big-city-highway`)
+- The two highways are now on viaducts, 6.6 m over the streets and with two lanes each way; the one along X goes over the other at 13 m. The road that was there goes on under them with its crossings and lights, so the paths of the squad and the streets that end there did not change.
+- Three ways up: the end of the one along Z, at the seafront (its last stretch at ground level is closed: `streets::RAMP`), and a ramp at the side of each one, with its foot at coordinate 162 (`viaduct::FOOT`).
+- One source for everything: `models/viaduct.rs` gives heights, walls, piers, models and bullets. The roadway is one more floor of the city (`Place::Highway`), like a roof. The box of a ramp in the solids is only for who walks into it.
+- Traffic: `Car::high` goes without lights nor crossings, 9 m/s faster, and changes lanes; before the seafront everybody gets on one lane. It goes down and up the ramp of the seafront.
+- Fixed on the way: the north wall of the military base crossed the road beside it, and the lights of some corners without a post floated in the air.
+- Tests: heights and walls, bullets, cars and buses up the three ramps, the squad behind the player up and down, and the traffic on top and below without touching (three places, 90 s).
+- Seen in headless captures in both modes, not played by hand.
+
 ## Feet that do not slide and captured motion (2026-12-27, branch `feat/motion-clips`)
 - Steps A1 to A5 of [the plan](docs/ANIMATION_AND_MODELS_PLAN.md). **The author decides whether to go on**: with the clips on (default) or `clips off` in the console.
 - **Slide of a planted foot recorded in the engine**, median per contact, before / formulas of A2 / clips: walk 815 / 0.7 / 0.1 mm, run 395 / 1.3 / 0.1, sprint 481 / 0.0 / 0.0, crouch 481 / 0.9 / 0.0; the worst of a turn on the spot, 894 / 189 / 0.8. The plan had worked out 27 cm per step at a walk: it was 81 per contact.
@@ -152,7 +161,7 @@
 - 31 x 31 blocks (1984 m a side) instead of 13 x 13. `district()` and `border()` in `models/bigcity.rs` are the whole plan: highways (`HIGHWAY`), beach, forest, farmland and military base (`BASE`) around the old town, which starts at block `OLD` and keeps its place, its buildings and their numbers. The port moved to the new coast.
 - Buildings are not loaded by areas: the whole city takes 7 MB (3.5 MB before) and only its last version is looked at from far away (`Block::resting`). Streets still load as before. There are no loading screens.
 - UHD 620, `iter`, TOASTER, 1280x720, no traffic, same street, runs in turns: GPU time swings from 10 to 23 ms in both versions with the clock of the GPU. The fastest runs were 9.6 ms before and 10.6 ms now; CPU 0.25 and 0.30 ms per frame.
-- The highway is at ground level, with crossings and lights. Cars go 6 m/s faster on it.
+- The highway was then at ground level, with crossings and lights. Cars go 6 m/s faster on it.
 - A dash with the longest frame can cross boxes under 1.36 m thick, such as the legs of the cranes. It was so before too.
 - Seen in headless captures (`sandbox/around_city_tour.txt`), not played by hand. The tests of the city, traffic, people, vehicles and meshes pass; the whole suite was not run after this change.
 
