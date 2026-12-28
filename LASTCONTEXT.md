@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-28
 
+## Simulated explosions and fires (2026-12-28, branches `feat/smoke-sheets` of the game and of the engine)
+- `tools/smoke-lab` simulates a gas (Python, with its loops in `gas.c`) and writes `assets/smoke/sheet.wsm` (11.7 MB): 32 frames of an explosion and 32 of a fire that repeats, with light from six sides, heat and motion. The engine plays it in `smoke.rs` and `smoke.wgsl`: one quad per plume, sorted among the soft puffs.
+- `ordnance.rs`: `explosion` from size 0.3 up adds a `Blast`, and whoever calls `blaze` again and again feeds one `Pyre`. The puffs are still there for TOASTER and PHOTOREAL without the advanced renderer.
+- UHD 620, `iter`, 1280x720, `GRAPHICS LAB` in `LOW`, by turns in one process (`sandbox/bench_smoke_sheets.txt`). Four explosions close to the camera: 93.5 and 80.9 ms per frame with puffs, 74.9 and 61.2 with the simulation. Only the two fires, one run: 45.8 and 42.2 ms. `cpu_update_ms` 0.20 to 0.28 in all of them.
+- Needs `wiel-engine` v0.1.18, already published and pinned.
+- Not played by hand. The late smoke of an explosion looks thin.
+
 ## Sprint 3 — SOTA Graphics Phase 3B (`wiel-engine v0.1.17` + `wiel-rts` branch `feat/graphics-phase3b`)
 - **Graphics UI & Ocean Presets (`src/game/graphics.rs`)**:
   - Expanded `SETTINGS` from 49 to 59 rows exposing individual Phase 3B toggles (`WORLD GI (SDF)`, `ROUGH SSR`, `LOCAL ENV PROBES`, `FFT OCEAN`, `POM SELF-SHADOW`, `SMOKE SHADOWS`, `GRASS COLLISION`, `OCTAHEDRAL IMPOSTORS`, `SURFACE DECALS`, `GPU PARTICLES`), persisted in `graphics.txt` and controllable via `gfx set worldgi|roughssr|probes|fftocean|pomshadow|smokeshadow|grasscoll|impostors|decals|gpuparticles 0|1`.

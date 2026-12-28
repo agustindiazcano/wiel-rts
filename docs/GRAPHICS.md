@@ -48,6 +48,7 @@ No other GPU has been measured. ULTRA with `HOLD FRAME RATE` at 30 settled at 14
 - Rough SSR falls back smoothly to staggered local environment probes (`probes`) and sky IBL when off-screen, while World GI (`worldgi`) fills off-screen indirect bounce outdoors without leaking into dark underground interiors (`HOLLOW STATION`, `THE VAULT`).
 - The light of the advanced presets sees farther through the fog than the classic modes.
 - Hi-Z GPU occlusion culling (`GPU CULLING (HI-Z)` / `gpucull on`) defaults to OFF because it is neutral in open streets on iGPUs, though it cuts GPU time by 23%–37% in dense `BIG CITY` street views.
+- `SIMULATED EXPLOSIONS` (`gfx set smokesheets 0|1`, on from `LOW` up): explosions and fires come from a gas simulation made beforehand (`tools/smoke-lab`), lit by the sun, instead of soft puffs. On the UHD 620 in `LOW`, with four explosions close to the camera in `GRAPHICS LAB`, by turns: 93.5 and 80.9 ms per frame with puffs, 74.9 and 61.2 with the simulation.
 - Phase 3B controls are individually toggleable in `Esc` → `SETTINGS` → `GRAPHICS` and via console (`worldgi`, `roughssr`, `probes`, `fftocean`, `pomshadow`, `smokeshadow`, `grasscoll`, `impostors`, `decals`, `gpuparticles`). `TOASTER`, `PHOTOREAL (CLASSIC)`, and `ULTRA (CLASSIC)` keep every Phase 3B pass off for strict classic parity.
 
 ## Roadmap
