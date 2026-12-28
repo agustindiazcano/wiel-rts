@@ -15,7 +15,8 @@
 #define COLORS 64
 /* Contacts that found no color: each one goes alone. */
 #define SPILL 256
-#define HEIGHT_SIDE 640
+/* Points of the ground on a side: a lab of 400 m with one every half meter needs 801. */
+#define HEIGHT_SIDE 832
 
 /* What a sphere can touch that never moves. */
 enum { FIXED_GROUND, FIXED_WALL, FIXED_BOX, FIXED_WALKER, FIXED_KINDS };

@@ -623,6 +623,7 @@ impl Game {
             MapId::WallStreet | MapId::Siege => 400.0,
             MapId::BigCity | MapId::EmptyCity => 1300.0,
             MapId::Town => 300.0,
+            MapId::PhysicsLab => 640.0,
             MapId::Desert => 1000.0,
             MapId::Terraformation => 760.0,
             // Up to the big ship from the edge of the air
@@ -1208,7 +1209,7 @@ impl Game {
         if self.lab.active {
             // Nobody attacks: the player stands in front of the experiments.
             self.zombies.hold = true;
-            self.player.position = if self.lab.wet() { Vec2::new(0.0, 6.0) } else { Vec2::new(0.0, 25.0) };
+            self.player.position = if self.lab.wet() { Vec2::new(0.0, 6.0) } else { lab::stations::START };
             self.player.yaw = std::f32::consts::PI;
         }
         self.kits.reset(&self.world);
@@ -3020,7 +3021,39 @@ impl Game {
         if let Some(at) = self.lab.controls(&self.input, aim) {
             self.explode(at);
         }
+        let ray = self.cursor_ray();
+        let hands = self.player.alive && !self.menu.open && !(self.camera.is_fps() && self.player.leans(&self.input));
+        if hands {
+            self.lab.look(ray.origin, ray.dir, self.camera.is_fps(), self.player.position);
+        } else {
+            self.lab.desks.aimed = None;
+        }
+        if self.input.is_key_just_pressed(KeyCode::KeyE) {
+            if let Some((desk, action)) = self.lab.desks.aimed {
+                self.lab.press(desk, action);
+            }
+        }
+        self.answer_lab();
         self.lab.update(dt, self.player.alive.then(|| (self.player.world_pos(), self.player.radius)));
+    }
+
+    /// What the buttons of the lab asked for: its noise, an explosion or a trip.
+    fn answer_lab(&mut self) {
+        let asked = std::mem::take(&mut self.lab.desks.requests);
+        if let Some(at) = asked.click {
+            self.sound.play(Sfx::StepMetal, at);
+        }
+        if let Some((at, power)) = asked.boom {
+            self.lab.set_blast_scale(power);
+            self.explode(at);
+            self.lab.set_blast_scale(1.0);
+        }
+        if let Some(at) = asked.trip {
+            self.player.position = at;
+            self.player.yaw = std::f32::consts::PI;
+            (self.camera.fps_yaw, self.camera.fps_pitch) = (self.player.yaw, -0.2);
+            self.player.land();
+        }
     }
 
     pub fn explode(&mut self, at: Vec3) {
