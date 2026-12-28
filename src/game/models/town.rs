@@ -1076,8 +1076,6 @@ pub fn ground(roads: &[Road], city: bool, lots: &[(Vec2, Vec2)]) -> MeshData {
 
 // -------------------------------------------------------------------------------- vehicles
 
-const RUBBER: Rgb = [0.020, 0.020, 0.021];
-
 /// Tracked bulldozer: the blade is part of its 5.6 m.
 pub fn bulldozer() -> MeshData {
     let mut b = MeshBuilder::new(MAT_PAINT);

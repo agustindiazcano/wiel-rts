@@ -61,7 +61,9 @@ fn the_pressure_comes_and_goes() {
     // It does not leave somebody it sees, however long it takes.
     d.enter(Phase::Prowl);
     (d.menace, d.fresh, beast.aware, beast.at) = (1.0, 1.0, 1.0, Vec2::X * 5.0);
-    (0..400).for_each(|_| drop(d.update(0.05, Vec2::ZERO, &beast, &world, &nav)));
+    (0..400).for_each(|_| {
+        d.update(0.05, Vec2::ZERO, &beast, &world, &nav);
+    });
     assert_eq!(d.phase, Phase::Prowl);
 }
 

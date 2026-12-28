@@ -6,7 +6,7 @@ use std::fmt::Write;
 
 use glam::{Mat4, Quat, Vec2, Vec3};
 use rand::Rng;
-use wiel_engine::font::{draw_text, draw_text_centered, StackText};
+use wiel_engine::font::StackText;
 use wiel_engine::input::InputState;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
@@ -18,6 +18,7 @@ use crate::game::munitions::Round;
 use crate::game::player::Drive;
 use crate::game::soldier::{self, Outfit, SoldierPose};
 use crate::game::sound::bank::Sfx;
+use crate::game::ui;
 use crate::game::weapons::WeaponKind;
 use crate::game::Game;
 
@@ -385,62 +386,60 @@ impl Game {
 
     pub(super) fn render_suit_hud(&self, r: &mut Renderer) {
         if self.beside_suit() {
-            crate::game::ui::notice(r, "X: GET INTO THE EXOSUIT", 0.601, 0.0185, [0.34, 1.0, 0.64, 0.98]);
+            ui::notice(r, "X: GET INTO THE EXOSUIT", 0.601, 0.0185, ui::GREEN);
         }
         if !self.suited() {
             return;
         }
         let s = &self.suit;
-        let aspect = (self.screen_w / self.screen_h).max(0.5);
-        let (h, w) = (0.0165, 0.0165 * 0.66 / aspect);
+        let aspect = r.hud_aspect();
         let hull = (self.player.hull / HULL).clamp(0.0, 1.0);
         let blink = (self.elapsed * 6.0).sin() > 0.0;
-        let bar = |r: &mut Renderer, x: f32, y: f32, long: f32, part: f32, color: [f32; 4]| {
-            r.submit_hud_rect(x - 0.002, y - 0.003, long + 0.004, 0.018, [0.02, 0.05, 0.04, 0.66]);
-            // Segments, as on the dash
-            let n = 24;
-            let lit = (part * n as f32).ceil() as i32;
-            for k in 0..lit.min(n) {
-                r.submit_hud_rect(x + long * k as f32 / n as f32, y, long / n as f32 * 0.72, 0.012, color);
-            }
+        let hull_color = if hull > 0.5 {
+            ui::GREEN
+        } else if hull > 0.25 {
+            ui::AMBER
+        } else {
+            ui::fade(ui::RED, if blink { 1.0 } else { 0.55 })
         };
-        let green = [0.36, 0.96, 0.66, 0.92];
-        let color = if hull > 0.5 { green } else if hull > 0.25 { [0.98, 0.76, 0.24, 0.94] } else { [1.0, 0.26, 0.16, if blink { 1.0 } else { 0.55 }] };
         let (x, y) = (0.030, 0.800);
-        crate::game::ui::plate(r, [x - 0.012, y - 0.036, 0.194, 0.108], 1.0);
-        crate::game::ui::plate(r, [0.788, y - 0.066, 0.106, 0.096], 1.0);
-        crate::game::ui::plate(r, [0.5 - 0.230, 0.950, 0.460, 0.028], 1.0);
-        draw_text(r, "HULL", x, y - 0.026, w, h, color);
-        bar(r, x, y, 0.17, hull, color);
-        draw_text(r, "WELDING GAS", x, y + 0.026, w * 0.85, h * 0.85, [0.62, 0.86, 1.0, 0.9]);
-        bar(r, x, y + 0.046, 0.17, s.gas / GAS, [0.42, 0.74, 1.0, 0.85]);
+        ui::plate(r, [x - 0.012, y - 0.036, 0.194, 0.108], 1.0);
+        // Place the ammo readout neatly to the left of the bottom-right motion tracker, level with the hull plate.
+        ui::plate(r, [0.700, y - 0.036, 0.152, 0.108], 1.0);
+        ui::text(r, "HULL", x, y - 0.026, 0.0165, hull_color);
+        ui::segments(r, [x, y, 0.17, 0.012], 24, hull, hull_color);
+        ui::text(r, "WELDING GAS", x, y + 0.026, 0.0140, ui::CYAN);
+        ui::segments(r, [x, y + 0.046, 0.17, 0.012], 24, s.gas / GAS, ui::fade(ui::CYAN, 0.90));
 
-        let x = 0.800;
-        let mut text = StackText::<24>::new();
-        let _ = write!(text, "CANNON {:>4}", s.rounds);
-        let low = |n: f32| if n <= 0.0 { [1.0, 0.26, 0.16, 0.95] } else if n < 0.2 { [0.98, 0.76, 0.24, 0.95] } else { green };
-        draw_text(r, text.as_str(), x, y - 0.056, w * 1.2, h * 1.2, low(s.rounds as f32 / ROUNDS as f32));
-        let mut text = StackText::<24>::new();
-        let _ = write!(text, "FLAME {:>5.0}", s.fuel);
-        draw_text(r, text.as_str(), x, y - 0.026, w * 1.2, h * 1.2, low(s.fuel / FUEL));
-        let mut text = StackText::<24>::new();
-        let _ = write!(text, "ROCKETS {:>3}", s.rockets);
-        draw_text(r, text.as_str(), x, y + 0.004, w * 1.2, h * 1.2, low(s.rockets as f32 / ROCKETS as f32));
+        let (lx, rx) = (0.712, 0.840);
+        let low = |n: f32| if n <= 0.0 { ui::RED } else if n < 0.2 { ui::AMBER } else { ui::GREEN };
+        let mut text = StackText::<16>::new();
+        let _ = write!(text, "{}", s.rounds);
+        ui::text(r, "CANNON", lx, y - 0.024, 0.0175, ui::DIM);
+        ui::right(r, text.as_str(), rx, y - 0.024, 0.0175, low(s.rounds as f32 / ROUNDS as f32));
+        let mut text = StackText::<16>::new();
+        let _ = write!(text, "{:.0}", s.fuel);
+        ui::text(r, "FLAME", lx, y + 0.008, 0.0175, ui::DIM);
+        ui::right(r, text.as_str(), rx, y + 0.008, 0.0175, low(s.fuel / FUEL));
+        let mut text = StackText::<16>::new();
+        let _ = write!(text, "{}", s.rockets);
+        ui::text(r, "ROCKETS", lx, y + 0.040, 0.0175, ui::DIM);
+        ui::right(r, text.as_str(), rx, y + 0.040, 0.0175, low(s.rockets as f32 / ROCKETS as f32));
 
         // Sight: a ring of four marks that opens while it fires
         let open = 0.018 + 0.012 * s.spin;
-        let c = [0.62, 1.0, 0.82, 0.90];
+        let c = ui::fade(ui::GREEN, 0.90);
         for k in [-1.0f32, 1.0] {
-            r.submit_hud_rect(0.5 + (k * open - 0.004) / aspect * 1.0, 0.5 - 0.001, 0.008 / aspect, 0.002, c);
+            r.submit_hud_rect(0.5 + (k * open - 0.004) / aspect, 0.5 - 0.001, 0.008 / aspect, 0.002, c);
             r.submit_hud_rect(0.5 - 0.001 / aspect, 0.5 + k * open - 0.004, 0.002 / aspect, 0.008, c);
         }
         r.submit_hud_rect(0.5 - 0.0015 / aspect, 0.4985, 0.003 / aspect, 0.003, c);
 
         if s.welding {
-            draw_text_centered(r, "WELDING THE HULL", 0.5, 0.700, w * 1.1, h * 1.1, [0.62, 0.86, 1.0, 0.95]);
+            ui::notice(r, "WELDING THE HULL", 0.692, 0.0175, ui::CYAN);
         } else if hull < 0.35 && blink {
-            draw_text_centered(r, if s.gas > 0.0 { "HULL FAILING - HOLD R TO WELD" } else { "HULL FAILING" }, 0.5, 0.700, w * 1.2, h * 1.2, [1.0, 0.36, 0.22, 0.95]);
+            ui::notice(r, if s.gas > 0.0 { "HULL FAILING - HOLD R TO WELD" } else { "HULL FAILING" }, 0.692, 0.0185, ui::RED);
         }
-        draw_text_centered(r, "LMB: CANNON   RMB: FLAME   G: ROCKET   R: WELD   E: USE   X: GET OUT   B: SHOP", 0.5, 0.958, 0.0056, 0.0140, [0.60, 0.80, 0.72, 0.75]);
+        ui::keys_over(r, &[("LMB", "CANNON"), ("RMB", "FLAME"), ("G", "ROCKET"), ("R", "WELD"), ("E", "USE"), ("X", "EXIT"), ("B", "SHOP")], 0.5, 0.958, 0.0128);
     }
 }

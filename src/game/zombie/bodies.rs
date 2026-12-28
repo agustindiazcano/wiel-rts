@@ -12,6 +12,7 @@ use crate::game::world::World;
 /// and how many of them at most in PHOTOREAL and in TOASTER.
 pub(super) const LINGER: f32 = 55.0;
 pub const MOST: usize = 36;
+#[cfg(test)]
 pub const FEW: usize = 12;
 /// From the feet to where the hands take hold, and from the hands to who pulls.
 pub const TO_VEST: f32 = 1.45;

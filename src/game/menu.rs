@@ -955,9 +955,7 @@ impl PauseMenu {
         if self.front && !self.on_page() {
             // A line that grows when the menu opens
             let k = 1.0 - (1.0 - (self.time / 0.9).min(1.0)).powi(3);
-            r.submit_hud_round([NAV_X, 0.150, 0.0040, 0.165 * k], 0.004, ui::AMBER, ui::AMBER);
-            ui::text(r, "WIEL RTS", NAV_X + 0.018, 0.158, 0.098, ui::fade(ui::INK, k));
-            ui::text(r, "ONE SOLDIER, OR THE WHOLE SQUAD", NAV_X + 0.019, 0.284, 0.0215, ui::fade(ui::AMBER, k));
+            ui::game_brand(r, NAV_X, 0.150, k);
             return;
         }
         let (small, title) = match (self.front, &self.workshop) {
@@ -965,8 +963,8 @@ impl PauseMenu {
             (_, Some(Workshop { draft: Some(_), .. })) => ("MY MAPS", "NEW MAP"),
             (_, Some(_)) => ("PLAY", "MY MAPS"),
             _ if self.enemies.is_some() => ("SETTINGS", "ENEMIES"),
-            _ if self.settings.is_some() => ("WIEL RTS", "SETTINGS"),
-            _ => ("WIEL RTS", if self.editing { "MAP EDITOR" } else { "PAUSED" }),
+            _ if self.settings.is_some() => (ui::GAME_TITLE, "SETTINGS"),
+            _ => (ui::GAME_TITLE, if self.editing { "MAP EDITOR" } else { "PAUSED" }),
         };
         ui::text(r, small, NAV_X, 0.080, 0.0170, ui::AMBER);
         ui::text(r, title, NAV_X, 0.108, 0.050, ui::INK);

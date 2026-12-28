@@ -149,11 +149,6 @@ impl Ordnance {
         }
     }
 
-    /// Position of the missile launched first, for the camera.
-    pub fn missile_pos(&self) -> Option<Vec3> {
-        self.rockets.iter().find(|r| r.guide != Guide::Free).map(|r| r.pos)
-    }
-
     /// A pair of countermeasures from an aircraft that flies at `vel` with attitude `rot`.
     pub fn countermeasures(&mut self, pos: Vec3, rot: Quat, vel: Vec3) {
         for s in [-1.0f32, 1.0] {

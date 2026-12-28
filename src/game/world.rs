@@ -69,7 +69,7 @@ pub enum Spot {
     /// Block of BIG CITY and center of the piece.
     Street(u16, Vec3),
     /// Car of the traffic.
-    Traffic(usize),
+    Traffic,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -848,7 +848,7 @@ impl World {
                 }
             }
             // The traffic lets go of it.
-            Spot::Traffic(_) => {}
+            Spot::Traffic => {}
             Spot::Street(block, center) => {
                 if let Some(city) = &mut self.city {
                     city.take(block, center);
