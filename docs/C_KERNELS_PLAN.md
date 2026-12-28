@@ -56,6 +56,15 @@ Not comparable yet: thousands of hostiles (only Rust exists; Phase 3) and ragdol
 
 **Go/no-go: go for the physics**, with real scenes well under 2,400 bodies pressing on each other. The frame rate of `WATER LAB` is work for the shaders of `wiel-engine`.
 
+**Ragdolls** (`ragdolls_side_by_side` in `ragdoll.rs`, second of two rounds, 360 steps of 1/60 s, a blast every half second and everybody moving; `iter` build). Rust goes one body at a time and C17 eight:
+
+| Ragdolls | Rust (p99) | C17 (p99) | Faster |
+|---|---|---|---|
+| 24 | 0.288 ms (0.323) | 0.102 ms (0.125) | 2.8× |
+| 96 | 1.148 ms (1.284) | 0.309 ms (0.363) | 3.7× |
+| 200 | 2.449 ms (2.875) | 0.600 ms (0.713) | 4.1× |
+| 1,000 | 11.861 ms (13.293) | 2.691 ms (3.336) | 4.4× |
+
 **On by default since 2026-12-27.** Both labs start in C17 and `M` goes back to Rust. It asks nobody for new tools: `meshopt`, in the engine, already needed the same compiler. `cargo build --no-default-features --features cpu-assist` leaves the game without C kernels, and what is built on them (the ragdolls of milestone 2) will not exist there.
 
 How it differs from the plan:
