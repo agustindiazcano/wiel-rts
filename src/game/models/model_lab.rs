@@ -45,14 +45,18 @@ pub fn imported(k: usize) -> MeshData {
 }
 
 /// What each sign says: its text, the middle of its base, the way it looks and the height of a letter.
-pub const SIGNS: [(&str, Vec3, f32, f32); 14] = [
-    ("ORIGINAL", Vec3::new(-2.7, 0.0, 1.32), 0.0, 0.13),
-    ("REPLICA", Vec3::new(0.0, 0.0, 1.32), 0.0, 0.13),
-    ("POLICE OFFICER", Vec3::new(2.7, 0.0, 1.32), 0.0, 0.13),
+pub const SIGNS: [(&str, Vec3, f32, f32); 18] = [
+    ("GAME MARINE", Vec3::new(-5.4, 0.0, 1.32), 0.0, 0.13),
+    ("BLENDER MARINE", Vec3::new(-2.7, 0.0, 1.32), 0.0, 0.13),
+    ("STUDIO MARINE", Vec3::new(0.0, 0.0, 1.32), 0.0, 0.13),
+    ("BLENDER POLICE", Vec3::new(2.7, 0.0, 1.32), 0.0, 0.13),
+    ("STUDIO POLICE", Vec3::new(5.4, 0.0, 1.32), 0.0, 0.13),
     ("TYRANNOSAURUS", Vec3::new(-16.0, 0.0, -10.4), 0.0, 0.34),
     ("ALIEN", Vec3::new(14.0, 0.0, -13.0), 0.0, 0.34),
-    ("TAXI", Vec3::new(-11.0, 0.0, 13.2), 3.14159, 0.26),
-    ("AMBULANCE", Vec3::new(0.0, 0.0, 13.4), 3.14159, 0.26),
+    ("BLENDER TAXI", Vec3::new(-11.0, 0.0, 13.2), 3.14159, 0.24),
+    ("STUDIO TAXI", Vec3::new(-15.8, 0.0, 13.2), 3.14159, 0.24),
+    ("BLENDER AMBULANCE", Vec3::new(0.0, 0.0, 13.4), 3.14159, 0.24),
+    ("STUDIO AMBULANCE", Vec3::new(-5.6, 0.0, 13.4), 3.14159, 0.24),
     ("FIRE ENGINE", Vec3::new(11.0, 0.0, 13.2), 3.14159, 0.26),
     ("HOUSE", Vec3::new(3.0, 0.0, 33.0), 3.14159, 0.30),
     ("GOLEM", Vec3::new(0.0, 0.0, -10.9), 0.0, 0.42),

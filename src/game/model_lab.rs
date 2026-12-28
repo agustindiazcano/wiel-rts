@@ -50,7 +50,7 @@ const ACTS: [(&str, Act); 12] = [
     ("KNEEL AND FIRE THE AK", Act::Kneel),
     ("T-POSE", Act::TPose),
 ];
-const MEN: [CharacterId; 3] = [CharacterId::Marine, CharacterId::MarineDesert, CharacterId::Policewoman];
+const MEN: [CharacterId; 5] = [CharacterId::Marine, CharacterId::MarineDesert, CharacterId::StudioMarine, CharacterId::Policewoman, CharacterId::StudioPolice];
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum Patrol {

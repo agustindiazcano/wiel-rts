@@ -1,4 +1,4 @@
-//! MODEL LAB (`MapId::ModelLab`): a yard for the models that Blender makes by scripts, each one next
+//! MODEL LAB (`MapId::ModelLab`): a yard for the models that Blender and Wiel 3D Studio make by scripts, each one next
 //! to the photograph's idea or to the model of the game that it copies. `game/model_lab.rs` moves them.
 
 use glam::{Quat, Vec2, Vec3};
@@ -12,16 +12,18 @@ use wiel_engine::math::Aabb;
 
 pub const ARENA: f32 = 52.0;
 pub const START: Vec2 = Vec2::new(0.0, 5.4);
-/// Where each one stands: the marine of the game, his replica and the police officer.
-pub const MARINES: [Vec3; 3] = [Vec3::new(-2.7, 0.20, 0.0), Vec3::new(0.0, 0.20, 0.0), Vec3::new(2.7, 0.20, 0.0)];
+/// Where each one stands: the marine of the game, the ones of Blender and of the studio, and the police officers of both.
+pub const MARINES: [Vec3; 5] = [Vec3::new(-5.4, 0.20, 0.0), Vec3::new(-2.7, 0.20, 0.0), Vec3::new(0.0, 0.20, 0.0), Vec3::new(2.7, 0.20, 0.0), Vec3::new(5.4, 0.20, 0.0)];
 /// The tyrannosaurus and the alien.
 pub const BEASTS: [Vec3; 2] = [Vec3::new(-16.0, 0.30, -16.0), Vec3::new(14.0, 0.30, -16.0)];
 /// What opens and breaks: vehicles behind the player, and the house beyond them.
-pub const KITS: [Spot; 4] = [
+pub const KITS: [Spot; 6] = [
     Spot { kit: KitId::Taxi, at: Vec3::new(-11.0, 0.0, 17.0), quarter: 2 },
     Spot { kit: KitId::Ambulance, at: Vec3::new(0.0, 0.0, 18.0), quarter: 2 },
     Spot { kit: KitId::Firetruck, at: Vec3::new(11.0, 0.0, 19.0), quarter: 2 },
     Spot { kit: KitId::House, at: Vec3::new(0.0, 0.0, 42.0), quarter: 2 },
+    Spot { kit: KitId::StudioTaxi, at: Vec3::new(-15.8, 0.0, 17.0), quarter: 2 },
+    Spot { kit: KitId::StudioAmbulance, at: Vec3::new(-5.6, 0.0, 18.0), quarter: 2 },
 ];
 pub const GOLEM: Vec3 = Vec3::new(0.0, 0.30, -16.0);
 pub const RIFLE: Vec3 = Vec3::new(8.0, 1.75, -5.0);

@@ -94,6 +94,8 @@
   - Generic `wiel-engine` M5 PBR asset pipeline (`src/pbr_asset.rs`, `src/shaders/pbr_asset.wgsl`): UV-textured PBR (`baseColorTexture`, optional `normalTexture` & ORM via embedded PNG), two-pass `KHR_materials_transmission` + IOR Schlick Fresnel glass, and glTF 2.0 skinning + keyframe animation channels (`Renderer::set_pbr_asset`, `Renderer::submit_pbr_asset`), wired into `MODEL SHOWCASE` (`src/game/model_showcase.rs`) with zero Cargo dependency on `wiel_studio`.
   - Extended `crates/wiel_studio/sidecar/colab_neural_runner.py` with `--texture-360` multi-view neural texturing (`TRELLIS.2-4B` on L4 24 GB / `MV-Adapter` on T4 16 GB).
 - [x] **Publish `wiel-engine` `v0.1.13` (PR #63)** and pin `tag = "v0.1.13"` in `Cargo.toml` (clean `Cargo.lock` pointing to GitHub).
+- [x] **Sculptor on the CPU (`wiel_studio sculpt`, branch `feat/studio-models`)**: taxi, ambulance, marine and police officer in `MODEL LAB`, beside those of Blender ([tools/studio-models](tools/studio-models/README.md)).
+  - [ ] The author compares both and says which ones stay. The replaced ones can then leave the executable: each person takes 8.4 MB of textures.
 - [ ] **Standalone Repo Extraction**: optionally extract `crates/wiel_studio/` into its own Git repository (`git subtree split`).
 
 ## Memory & VRAM Optimization Plan (2026-12-27)
