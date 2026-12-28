@@ -39,6 +39,7 @@
 - [ ] **Flaky tests, minor bugs & warnings**:
   - [ ] Stabilize `hostiles_reach_the_player_anywhere_in_the_big_city`, `who_follows_the_player_does_not_stay_behind_to_aim`, `a_soldier_pushes_away_whoever_comes_close`, `an_ordered_car_makes_its_way_through_the_traffic`, and `the_player_drags_and_carries_a_wounded_and_never_throws_them`.
   - [ ] Nothing tests that the cleverer hostiles foresee where somebody went and search wider: `the_cleverer_foresee_where_somebody_went_and_search_wider` was removed (7 of 60 runs failed with the code of `main`; the soldier strayed 3.98 m and the limit was 4).
+  - [ ] Nothing tests that a soldier gives ground to creatures, holds when told to and does not do it against riflemen: `soldiers_give_ground_to_creatures_and_not_to_riflemen` was removed (4 of 600 runs failed with the code of `main`). The game was right: the player stood 5 m away, and when the infected went for them the soldier guarded the player instead of stepping back. A new test needs the player far away.
   - [ ] Fix occasional low-speed bumps in `BIG CITY` traffic and investigate isolated >100 ms GPU-wait frame spikes.
   - [ ] Clean up compiler warnings (`dead_code` and unused imports).
 
