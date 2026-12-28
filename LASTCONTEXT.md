@@ -2,6 +2,12 @@
 
 > **Last updated**: 2026-12-28
 
+## Smoke seen from above (2026-12-28, branches `feat/smoke-above` of the game and of the engine)
+- From the command view a plume looked lying on the ground and cut: it was a picture taken from the side. `smoke.py` also looks at the same gas from 60 degrees over the ground, in half the frames, and `draw_plume` (`ordnance.rs`) goes from one view to the other between 30 and 43 degrees.
+- `assets/smoke/sheet.wsm`: 192 frames, 35.1 MB (23.4 before).
+- Captured at 30, 45, 65 and 85 degrees (`sandbox/smoke_above_tour.txt`). A plume casts no shadow on the ground yet. The cost of the crossing, where both views are drawn, has not been measured.
+- Needs `wiel-engine` v0.1.21, already published and pinned.
+
 ## EFFECTS LAB (2026-12-28, branch `feat/effects-lab`)
 - New map (`map fxlab`, `Esc` → maps → `EFFECTS LAB`): fuel, charge, earth, sand and snow go off by turns every 2.4 s and hurt nobody; a car burns; to +Z, snow, a frozen lake, seracs and rocks with snow on top. `O` next one, `U` stop.
 - One flat mesh with a material per vertex: the first vertex of a triangle decides, so curbs cover the edges.
