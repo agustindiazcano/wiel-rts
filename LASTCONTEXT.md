@@ -2,14 +2,15 @@
 
 > **Last updated**: 2026-12-27
 
-## Memory and VRAM plan, phases M1 to M5 (2026-12-27, `wiel-engine` v0.1.14 and v0.1.15, branch `feat/memory-guardrails`)
-All measured on the UHD 620 at 1280x720.
-- **M1, material textures in BC7** (`bc7.rs`, `textures.rs` in the engine): 55.9 to 14.0 MB; 35.0 MB in PHOTOREAL (CLASSIC), which keeps its normals in RGBA8 because their relief got softer. Not BC5: the normals use four channels. The result is kept in `cache/`, next to the executable. In `--release`, changing the format inside one process, MEDIUM takes about 10 % less GPU time on RED MESA and 3 to 6 % less on EARTH; WALL STREET and TOASTER, no clear change. The HD pack was not made again.
-- **M2, pool of render targets** (`targets.rs`): images of the screen in MEDIUM 38.2 to 26.4 MB (-30.8 %), in HIGH and ULTRA to 27.4 (-28.4 %, short of the 30 % goal), in TOASTER 7.9 to 3.7. Shadow maps are the same.
-- **M3, allocations** (#83): the hot paths already ran without allocating (median 0 per frame on 26 maps), so there is no `FrameScratch`. With 8 GB or less the CPU copy of the meshes (94 MB) is freed.
-- **M4, telemetry and leaks**: `Renderer::memory_use`, `stats` and the GRAPHICS page. `sandbox/soak_maps.py`, five maps for four rounds: from the second round on, RAM grows 1.1 % at most and the GPU 0.1 %. Some 66 MB of the start go back to the system later, so the RAM can also go down 6 %. BIG CITY frees its far blocks only with 8 GB or less and RAM running short; they are a few MB.
-- **M5, Hi-Z culling** (`hiz.rs`): hides 81 to 98 % of the instances in the streets of BIG CITY, but saves about what it costs. Off; `gpucull on` tries it. The executable is 81.1 MiB, 11.0 of them code; no generic code worth removing.
-- Compared with `main` in captures of RED MESA: they look the same in TOASTER, CLASSIC, MEDIUM and ULTRA. Not played by hand.
+## Ragdolls in the PHYSICS LAB (2026-12-27, branch `feat/ragdolls`)
+- Step 2 of milestone 2. `ragdoll.rs` has the pool, a twin of the kernel in Rust and the way back to the 13 bones of a `Skeleton`; `csrc/phys/phys_ragdoll.h` moves eight at a time. 13 points and not the 11 of the plan: with both shoulders and both hips the trunk has a front, and knees know which way they bend.
+- They touch the ground, the boxes and the edge of the lab. Neither each other, nor the balls and crates, nor the player, nor the well of ORBITS.
+- Station RAGDOLLS: `BLAST`, `DROP` and `STAIRS`, with 6 to 96 people. A shot knocks down who it hits.
+- Cost per step with blasts twice a second, everybody moving, Rust / C17 (`iter`, i5-8365U): 24, 0.29 / 0.10 ms; 96, 1.15 / 0.31; 200, 2.45 / 0.60; 1,000, 11.86 / 2.69.
+- Fixed on the way: whoever got inside a step went from one to the next without coming out. Now they leave by the top and without gaining speed.
+- The bones are those of the procedural soldier for everybody: the shoulders of the textured ones can be some centimeters off.
+- Not played by hand: seen in captures.
+- Next: the dead of the game as ragdolls, then grabbing, throwing and climbing.
 
 ## Models sculpted with Wiel 3D Studio, without a graphics card (2026-12-27, branch `feat/studio-models`)
 - `wiel_studio sculpt` makes a model from a JSON file on the CPU alone: distance fields, draped cloth, painted layers, atlas, levels of detail and weights (`crates/wiel_studio/src/sculpt`).
@@ -40,7 +41,6 @@ All measured on the UHD 620 at 1280x720.
 - Each body carries the mark of its station (`Solver::mark`). `Solver::remove` takes bodies away and leaves the rest where they are; the C17 side forgets its contacts, which go by number of sphere.
 - `HEIGHT_SIDE` of `phys_state.h` went from 640 to 832: the ground is handed over every half meter.
 - Ice is of the whole lab, on the general desk: as a button of the ramp it brought down the pyramid of balls next to it.
-- Next: ragdolls in C17, with their station and their benchmark; then grabbing, throwing and climbing.
 
 ## Wiel 3D Studio M5 Completion: Manifold Repairer, `wiel-engine` PBR/Glass/Skinning & 360° Colab Runner (2026-12-27, branches `feat/wiel-studio-m5` + `../engine-test` `feat/pbr-glass-skin`)
 - **Pure-Rust Manifold Mesh Repairer (`crates/wiel_studio/src/repair.rs`)**: added `wiel_studio repair --mesh <in.glb> --out <out.glb>`, `--repair` flag on `wiel_studio project-texture`, JSON-RPC `asset.repair`, and MCP `studio_repair` (0 VRAM). Performs spatial vertex welding + validator quantization-safe deduplication, shortest-edge collapse of degenerate slivers, duplicate/non-manifold edge resolution, boundary loop capping, connected-component signed-volume outward normal orientation, and `Y = 0` grounding while preserving meter scale and embedded textures. Verified on `assets/studio/revolver.glb`: `4974 -> 4216` verts, `10000 -> 8478` tris, `non_manifold_edges: 715 -> 0`, `degenerate_triangles: 1228 -> 0`, `boundary_edges: 0`, `outward_normals_ratio: 0.9977`, `grounded_y0: true`, `pass: true` across all 5 diagnostic sheets (`validate-and-render --mode all`).
@@ -48,6 +48,15 @@ All measured on the UHD 620 at 1280x720.
 - **`MODEL SHOWCASE` M5 Integration (`src/game/model_showcase.rs`)**: hot-reloads `.glb` files from `assets/studio/` directly into `Renderer::set_pbr_asset` (with `parse_glb_to_mesh` fallback), plays embedded glTF animation clips live, displays `UV` / `GLASS` / `ANIM(N)` HUD badges, and keeps zero Cargo dependency on `wiel_studio`.
 - **360° Multi-View Neural Texturing (`crates/wiel_studio/sidecar/colab_neural_runner.py`)**: added `--texture-360` (plus `--mesh` and `--prompt`) selecting `microsoft/TRELLIS.2-4B` on Colab L4 (24 GB+) or `huanngzh/MV-Adapter` (with optional `VAST-AI/TripoSG` geometry pass and VRAM cleanup) on Colab T4 (16 GB), with explicit `colab stop --all` Compute Unit reminders.
 - **Verified**: `wiel_studio` tests (16/16), `wiel-engine` `pbr_asset` tests + naga WGSL validation (2/2), `wiel_rts` `showcase` tests (2/2), Python backend-selection checks, and headless `MODEL SHOWCASE` GPU captures (`sandbox/showcase_m5_tour.txt`) on Intel UHD Graphics 620 (Vulkan) showing UV revolver, UV+glass LAPD Cruiser, and glass+animated UH-1 Huey. Published `wiel-engine` `v0.1.13` (PR #63) and pinned `tag = "v0.1.13"` in `Cargo.toml`.
+
+## Memory and VRAM plan, phases M1 to M5 (2026-12-27, `wiel-engine` v0.1.14 and v0.1.15, branch `feat/memory-guardrails`)
+All measured on the UHD 620 at 1280x720.
+- **M1, material textures in BC7** (`bc7.rs`, `textures.rs` in the engine): 55.9 to 14.0 MB; 35.0 MB in PHOTOREAL (CLASSIC), which keeps its normals in RGBA8 because their relief got softer. Not BC5: the normals use four channels. The result is kept in `cache/`, next to the executable. In `--release`, changing the format inside one process, MEDIUM takes about 10 % less GPU time on RED MESA and 3 to 6 % less on EARTH; WALL STREET and TOASTER, no clear change. The HD pack was not made again.
+- **M2, pool of render targets** (`targets.rs`): images of the screen in MEDIUM 38.2 to 26.4 MB (-30.8 %), in HIGH and ULTRA to 27.4 (-28.4 %, short of the 30 % goal), in TOASTER 7.9 to 3.7. Shadow maps are the same.
+- **M3, allocations** (#83): the hot paths already ran without allocating (median 0 per frame on 26 maps), so there is no `FrameScratch`. With 8 GB or less the CPU copy of the meshes (94 MB) is freed.
+- **M4, telemetry and leaks**: `Renderer::memory_use`, `stats` and the GRAPHICS page. `sandbox/soak_maps.py`, five maps for four rounds: from the second round on, RAM grows 1.1 % at most and the GPU 0.1 %. Some 66 MB of the start go back to the system later, so the RAM can also go down 6 %. BIG CITY frees its far blocks only with 8 GB or less and RAM running short; they are a few MB.
+- **M5, Hi-Z culling** (`hiz.rs`): hides 81 to 98 % of the instances in the streets of BIG CITY, but saves about what it costs. Off; `gpucull on` tries it. The executable is 81.1 MiB, 11.0 of them code; no generic code worth removing.
+- Compared with `main` in captures of RED MESA: they look the same in TOASTER, CLASSIC, MEDIUM and ULTRA. Not played by hand.
 
 ## Real models: weapons, people, creatures, vehicles and a house (2026-12-27, branch `feat/real-models`)
 - The 26 weapons are traced over photographs (`arsenal.py`). The marine was remade with an anatomical head and draped cloth, and there is a police officer (`outfit desert|police`).

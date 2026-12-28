@@ -72,6 +72,7 @@ pub mod nests;
 pub mod ordnance;
 mod outpost;
 pub mod player;
+pub mod ragdoll;
 pub mod pointing;
 pub mod pounce;
 pub mod senses;
