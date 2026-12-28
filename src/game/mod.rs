@@ -606,6 +606,7 @@ impl Game {
             MapId::Leo => crate::game::models::GroundProfile::Leo,
             MapId::ProvingGround => crate::game::models::GroundProfile::Proving,
             MapId::EffectsLab => crate::game::models::GroundProfile::Effects,
+            MapId::SnowTown => crate::game::models::GroundProfile::SnowTown,
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
         });
@@ -1194,6 +1195,11 @@ impl Game {
             self.player.position = town::START;
             self.player.yaw = 0.0;
             self.allies.spawn_platoon(town::START);
+        }
+        if self.world.map_id == MapId::SnowTown {
+            self.player.position = world::snowtown::START;
+            self.player.yaw = 0.0;
+            self.allies.spawn_platoon(world::snowtown::START);
         }
         if self.world.map_id == MapId::ProvingGround {
             self.man_fort();
@@ -4836,10 +4842,10 @@ mod editor_tests {
     use super::*;
     use crate::game::editor::palette::kit;
 
-    const ALL: [MapId; 20] = [
+    const ALL: [MapId; 21] = [
         MapId::EarthOutpost, MapId::AlienHive, MapId::NeonCity, MapId::Blackstorm, MapId::Refinery,
         MapId::Carrier, MapId::Jungle, MapId::Antarctica, MapId::Fortress, MapId::PhysicsLab, MapId::WaterLab,
-        MapId::WallStreet, MapId::Town, MapId::Siege, MapId::StationTest, MapId::Normandy, MapId::Chimera, MapId::ProvingGround, MapId::Hollow, MapId::Vault,
+        MapId::WallStreet, MapId::Town, MapId::SnowTown, MapId::Siege, MapId::StationTest, MapId::Normandy, MapId::Chimera, MapId::ProvingGround, MapId::Hollow, MapId::Vault,
     ];
 
     fn press(game: &mut Game, key: KeyCode) {

@@ -54,7 +54,8 @@ pub(super) fn step(game: &Game, feet: Vec3) -> Sfx {
             Some(crate::game::world::vault::LIFT) => Sfx::StepMetal,
             _ => Sfx::StepHard,
         },
-        MapId::Antarctica => Sfx::StepSnow,
+        MapId::SnowTown if crate::game::models::snowtown::lake(p.x, p.y) < 1.0 => Sfx::StepHard,
+        MapId::Antarctica | MapId::SnowTown => Sfx::StepSnow,
         MapId::Desert => Sfx::StepSand,
         _ => Sfx::StepDirt,
     }
@@ -104,6 +105,7 @@ pub(super) fn levels(game: &Game, listener: Vec3) -> [f32; 3] {
     let (rain, wind, surf): (f32, f32, f32) = match map {
         MapId::Blackstorm => ((0.15 + 0.30 * game.storm.storm).clamp(0.0, 1.0), (0.50 + 0.45 * game.storm.storm).clamp(0.0, 1.0), 0.0),
         MapId::Antarctica => (0.0, 0.72, 0.0),
+        MapId::SnowTown => (0.0, 0.42, 0.0),
         MapId::Carrier => (0.0, 0.52, 0.78),
         MapId::Fortress => (0.0, 0.58, 0.55),
         MapId::Normandy => (0.0, 0.48, 0.70),

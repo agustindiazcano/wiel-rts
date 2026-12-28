@@ -65,8 +65,10 @@ pub enum MapId {
     Leo = 29,
     /// The newest effects in one place: explosions of each kind, fire, snow and ice.
     EffectsLab = 30,
+    /// Village under the snow with a frozen lake; houses from seeds, with insides.
+    SnowTown = 31,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 31,
+    Custom = 32,
 }
 
 impl MapId {
@@ -88,7 +90,8 @@ impl MapId {
             Self::WallStreet => Self::BigCity,
             Self::BigCity => Self::EmptyCity,
             Self::EmptyCity => Self::Town,
-            Self::Town => Self::Siege,
+            Self::Town => Self::SnowTown,
+            Self::SnowTown => Self::Siege,
             Self::Siege => Self::StationTest,
             Self::StationTest => Self::Desert,
             Self::Desert => Self::Terraformation,
@@ -171,6 +174,7 @@ impl MapId {
             Self::Leo => "LEO RIDGE",
             Self::ProvingGround => "PROVING GROUND",
             Self::EffectsLab => "EFFECTS LAB",
+            Self::SnowTown => "SNOW TOWN",
             Self::GraphicsLab => "GRAPHICS LAB",
             Self::AnimLab => "ANIMATION LAB",
             Self::ModelLab => "MODEL LAB",
@@ -843,6 +847,10 @@ pub enum MeshId {
     /// Ground and boards of EFFECTS LAB.
     TerrainEffects,
     EffectsSigns,
+    /// SNOW TOWN: snow and bottom of the lake, the ice, and what is in it.
+    TerrainSnowTown,
+    SnowTownIce,
+    SnowTownDetail,
     COUNT,
 }
 

@@ -1,0 +1,54 @@
+# SNOW TOWN: the village, the lake with its clear ice, the vehicles that open and the insides of the houses.
+# Run: target/iter/wiel_rts.exe --headless --size 1280x720 --script sandbox/snowtown_tour.txt --exit-after-script --maps sandbox/out/empty
+map snowtown
+gfx high
+tod day
+fixeddt 0.016
+god on
+quiet
+hud off
+wait 2
+cam pose 0 9 -70 -4 2 0
+wait 0.3
+screenshot sandbox/out/snow_street.png
+cam pose 62 5 4 36 -1 34
+wait 0.3
+screenshot sandbox/out/snow_lake.png
+cam pose 34 1.7 18 37 -2.4 29
+wait 0.3
+screenshot sandbox/out/snow_ice.png
+cam pose 16 2.6 13 10 1.2 4
+wait 0.3
+screenshot sandbox/out/snow_ambulance.png
+cam pose 14 3 -14 24 1.4 -5
+wait 0.3
+screenshot sandbox/out/snow_firetruck.png
+cam pose -4 4.5 17 -16 3 9
+wait 0.3
+screenshot sandbox/out/snow_house.png
+cam pose 0 78 -78 0 0 4
+wait 0.3
+screenshot sandbox/out/snow_above.png
+cam pose -12.3 1.75 8.4 -14.5 1.0 4.5
+wait 0.3
+screenshot sandbox/out/snow_inside.png
+town
+stats
+# From the start, as whoever plays sees it
+cam free
+cam fps
+look 0 0
+wait 0.5
+screenshot sandbox/out/snow_player.png
+tod night
+cam pose -4 4.5 17 -16 3 9
+wait 0.5
+screenshot sandbox/out/snow_night.png
+# The fight, some seconds later
+tod day
+map snowtown
+cam pose 9 7 -42 0 1 -22
+fixeddt 0.033
+wait 14
+screenshot sandbox/out/snow_fight.png
+stats

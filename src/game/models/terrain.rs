@@ -40,6 +40,8 @@ pub enum GroundProfile {
     Leo = 19,
     /// Flat too, with a square of each material.
     Effects = 20,
+    /// Flat up to the hills around: the floors are measured from it.
+    SnowTown = 21,
 }
 
 #[cfg(not(test))]
@@ -87,6 +89,7 @@ pub fn terrain_ceiling() -> f32 {
         p if p == GroundProfile::Carrier as u8 => carrier::DECK_H,
         p if p == GroundProfile::Jungle as u8 => jungle::MAX_HEIGHT,
         p if p == GroundProfile::Antarctica as u8 => antarctica::MAX_HEIGHT,
+        p if p == GroundProfile::SnowTown as u8 => super::snowtown::MAX_HEIGHT,
         p if p == GroundProfile::Fortress as u8 => fortress::MAX_HEIGHT,
         p if p == GroundProfile::Lab as u8 => lab::MAX_HEIGHT,
         p if p == GroundProfile::Normandy as u8 => normandy::MAX_HEIGHT,
@@ -143,6 +146,7 @@ pub fn terrain_height(x: f32, z: f32) -> f32 {
         p if p == GroundProfile::Carrier as u8 => carrier::height(x, z),
         p if p == GroundProfile::Jungle as u8 => jungle::height(x, z),
         p if p == GroundProfile::Antarctica as u8 => antarctica::height(x, z),
+        p if p == GroundProfile::SnowTown as u8 => super::snowtown::height(x, z),
         p if p == GroundProfile::Fortress as u8 => fortress::height(x, z),
         p if p == GroundProfile::Lab as u8 => lab::height(x, z),
         p if p == GroundProfile::Normandy as u8 => normandy::height(x, z),
@@ -172,6 +176,8 @@ pub fn ground_soil(x: f32, z: f32) -> Option<[u8; 3]> {
         (!desert::on_road(x)).then_some([88, 62, 44])
     } else if is(GroundProfile::Effects) {
         super::effects_lab::soil(x, z)
+    } else if is(GroundProfile::SnowTown) {
+        super::snowtown::soil(x, z)
     } else if is(GroundProfile::Planet) || is(GroundProfile::Chimera) {
         Some([40, 37, 35])
     } else {

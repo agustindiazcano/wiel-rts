@@ -44,6 +44,8 @@ pub struct Building {
     pub hi: Vec2,
     /// Floors with a roof over them; the roof is the next one.
     pub storeys: u8,
+    /// Nobody goes up to a sloped roof.
+    sloped: bool,
     top: f32,
     /// Boxes of each floor in `Town::solids`.
     floors: [(u32, u32); FLOORS],
@@ -187,7 +189,7 @@ impl Town {
                 parts[n] = model::mesh(kind, k as u8, part).map(|m| MeshIndex(base + m));
             }
         }
-        let mut b = Building { kind, at, turn, instance: InstanceRaw::new(model, [tint[0], tint[1], tint[2], 1.0]), lo: at, hi: at, storeys: p.storeys, top: 0.0, floors: [(0, 0); FLOORS], look };
+        let mut b = Building { kind, at, turn, instance: InstanceRaw::new(model, [tint[0], tint[1], tint[2], 1.0]), lo: at, hi: at, storeys: p.storeys, sloped: p.flights < p.storeys, top: 0.0, floors: [(0, 0); FLOORS], look };
         for k in 0..FLOORS {
             let first = self.solids.len() as u32;
             for piece in p.pieces.iter().filter(|q| q.storey as usize == k && q.solid != Solid::No) {
@@ -201,7 +203,7 @@ impl Town {
         }
         if let Some(w) = p.well {
             let q = b.boxed(Vec3::new(w.lo.x, 0.0, w.lo.y), Vec3::new(w.hi.x, 0.0, w.hi.y));
-            for storey in 0..p.storeys {
+            for storey in 0..p.flights {
                 self.ramps.push(Ramp { building: id, storey, lo: Vec2::new(q.min.x, q.min.z), hi: Vec2::new(q.max.x, q.max.z), up: b.turned(Vec2::new(0.0, w.up)) });
             }
         }
@@ -329,6 +331,9 @@ impl Town {
             let p = Vec2::new(at.x, at.z).clamp(b.lo + 1.0, b.hi - 1.0);
             Target::Floor(Vec3::new(p.x, k as f32 * STOREY, p.y))
         };
+        if k == b.storeys as usize && b.sloped {
+            return Some(floor(k - 1));
+        }
         if k == b.storeys as usize || !s.wall {
             return Some(floor(k));
         }
@@ -443,9 +448,14 @@ impl World {
     /// Height on which something falls at `p`.
     pub fn rest(&self, p: Vec3) -> f32 {
         match &self.town {
-            Some(town) => town.floor(Vec2::new(p.x, p.z), p.y),
+            Some(town) => town.floor(Vec2::new(p.x, p.z), p.y).max(self.kit_floor(Vec2::new(p.x, p.z), p.y)),
             None => self.city_floor(Vec2::new(p.x, p.z), p.y),
         }
+    }
+
+    /// Floor of a kit, on the maps that also have buildings.
+    fn kit_floor(&self, p: Vec2, feet: f32) -> f32 {
+        self.yard.as_ref().map_or(0.0, |y| y.floor(p, feet))
     }
 
     /// Floor or roof of BIG CITY that holds somebody at `p`; anywhere else, the ground.
@@ -465,7 +475,7 @@ impl World {
                 // Half a meter around too, since this is asked on a grid and there are walls at both sides. Whoever lies
                 // across them has the feet well under the head: half a floor tells one flight from the next.
                 let near = town.ramps.iter().map(|r| (r, at.clamp(r.lo, r.hi))).filter(|(_, on)| on.distance(at) <= 0.75);
-                near.map(|(r, on)| r.height(on)).filter(|h| *h <= p.y + STOREY * 0.5).fold(0.0, f32::max)
+                near.map(|(r, on)| r.height(on)).filter(|h| *h <= p.y + STOREY * 0.5).fold(self.kit_floor(at, p.y), f32::max)
             }
             None => self.rest(p),
         }
@@ -506,7 +516,7 @@ impl World {
     /// Somebody at `p` is on a floor or a roof of BIG CITY, or in its doorway; or on the floors of a kit.
     pub fn indoors(&self, p: Vec3) -> bool {
         if let Some(yard) = &self.yard {
-            return p.y > 0.05 || yard.holds(Vec2::new(p.x, p.z));
+            return p.y > 0.05 && self.town.is_none() || yard.holds(Vec2::new(p.x, p.z));
         }
         self.city.as_ref().is_some_and(|c| c.place_of(p) != super::bigcity::inside::Place::Street)
     }
@@ -551,7 +561,7 @@ impl World {
     /// down at the speed of a fall. Outside of a town, the ground.
     pub fn tread(&self, p: Vec2, feet: f32, dt: f32) -> f32 {
         match &self.town {
-            Some(town) => town.floor(p, feet).max(feet - FALL * dt),
+            Some(town) => town.floor(p, feet).max(self.kit_floor(p, feet)).max(feet - FALL * dt),
             None if self.city.is_some() || self.yard.is_some() => {
                 // On the street the ground is followed as anywhere else.
                 let ground = self.city_floor(p, feet);
@@ -742,7 +752,7 @@ pub(super) fn generate() -> World {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::game::models::{set_ground_profile, GroundProfile};
     use crate::game::nav::Nav;
@@ -776,9 +786,18 @@ mod tests {
 
     #[test]
     fn every_floor_roof_and_window_can_be_reached_on_foot() {
-        let (world, mut nav) = scene();
+        let (world, nav) = scene();
+        all_within_reach(&world, nav, START);
+    }
+
+    #[test]
+    fn bullets_go_through_windows_and_not_through_walls_or_floors() {
+        windows_open(&scene().0);
+    }
+
+    pub fn all_within_reach(world: &World, mut nav: Nav, start: Vec2) {
         let town = world.town.as_ref().unwrap();
-        let reach = nav.floors.as_mut().unwrap().reach(Vec3::new(START.x, 0.0, START.y));
+        let reach = nav.floors.as_mut().unwrap().reach(Vec3::new(start.x, 0.0, start.y));
         let mut lost = Vec::new();
         for p in &town.ports {
             if !reach(p.post) {
@@ -786,7 +805,7 @@ mod tests {
             }
         }
         for b in town.buildings.iter().filter(|b| b.storeys > 0) {
-            for k in 0..=b.storeys {
+            for k in 0..=b.storeys - b.sloped as u8 {
                 // Every corner of the floor
                 for c in [b.lo + 1.7, b.hi - 1.7, Vec2::new(b.lo.x + 1.7, b.hi.y - 1.7), Vec2::new(b.hi.x - 1.7, b.lo.y + 1.7)] {
                     if !reach(Vec3::new(c.x, k as f32 * STOREY, c.y)) {
@@ -803,9 +822,7 @@ mod tests {
         assert!(lost.is_empty(), "{} places cut off:\n{}", lost.len(), lost.join("\n"));
     }
 
-    #[test]
-    fn bullets_go_through_windows_and_not_through_walls_or_floors() {
-        let (world, _) = scene();
+    pub fn windows_open(world: &World) {
         let town = world.town.as_ref().unwrap();
         let mut blocked = Vec::new();
         for p in town.ports.iter().filter(|p| !p.door) {

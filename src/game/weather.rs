@@ -85,13 +85,19 @@ impl WeatherShow {
         for (k, (dial, speed)) in FALLS.into_iter().enumerate() {
             let force = plan.dial(dial);
             if force > 0.0 {
-                self.falling(renderer, plan, time, eye, ahead, (dial, force, speed, self.fall[k]));
+                self.falling(renderer, plan, time, eye, ahead, (dial, force, speed, self.fall[k]), &|_| false);
             }
         }
     }
 
+    /// Snow over a map of the game, but not under its roofs.
+    pub fn snowfall(&self, renderer: &mut Renderer, plan: &Plan, time: TimeOfDay, eye: Vec3, ahead: Vec3, roofed: &dyn Fn(Vec3) -> bool) {
+        self.falling(renderer, plan, time, eye, ahead, (Dial::Snow, plan.dial(Dial::Snow), FALLS[1].1, self.fall[1]), roofed);
+    }
+
     /// One of the things that fall.
-    fn falling(&self, renderer: &mut Renderer, plan: &Plan, time: TimeOfDay, eye: Vec3, ahead: Vec3, (what, force, speed, fallen): (Dial, f32, f32, f32)) {
+    #[allow(clippy::too_many_arguments)]
+    fn falling(&self, renderer: &mut Renderer, plan: &Plan, time: TimeOfDay, eye: Vec3, ahead: Vec3, (what, force, speed, fallen): (Dial, f32, f32, f32), roofed: &dyn Fn(Vec3) -> bool) {
         let wind = plan.wind();
         let most = renderer.by_mode([420.0, 900.0]);
         let center = eye + ahead * BOX.x * 0.36;
@@ -106,7 +112,7 @@ impl WeatherShow {
             p.x += (self.time * (0.7 + d.x) + d.z * 40.0).sin() * sway;
             p.z += (self.time * (0.6 + d.z) + d.x * 40.0).cos() * sway;
             let p = wrap(p, center, BOX);
-            if p.distance_squared(eye) > 1.2 && p.y > 0.0 {
+            if p.distance_squared(eye) > 1.2 && p.y > 0.0 && !roofed(p) {
                 renderer.submit(MeshId::Particle, InstanceRaw::new(Mat4::from_scale_rotation_translation(size, rot, p), color), p, size.max_element());
             }
         };
