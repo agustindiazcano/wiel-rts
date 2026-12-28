@@ -3,7 +3,8 @@ use glam::{Vec2, Vec3};
 
 use super::{push_prop, StaticProp, World};
 use crate::game::ids::{MapId, MeshId};
-use crate::game::lab::stations::{LANDING, STAIRS, desk_at, desk_height, DESKS, DESK_DEPTH, DESK_WIDTH, HALF};
+use crate::game::lab::stations::{GRAB, LANDING, STAIRS, STATIONS, desk_at, desk_height, DESKS, DESK_DEPTH, DESK_WIDTH, HALF};
+use crate::game::models::catalog;
 
 /// A solid block. Its collider is the whole block, not the slightly smaller one of round props.
 fn block(props: &mut Vec<StaticProp>, at: Vec2, size: Vec3, color: [f32; 4]) {
@@ -15,7 +16,7 @@ fn block(props: &mut Vec<StaticProp>, at: Vec2, size: Vec3, color: [f32; 4]) {
 }
 
 pub(super) fn generate() -> World {
-    let mut props = Vec::with_capacity(48);
+    let mut props = Vec::with_capacity(96);
     let wall = [0.52, 0.55, 0.60, 1.0];
     for (at, yaw) in [(Vec2::Y, 0.0), (Vec2::NEG_Y, 0.0), (Vec2::X, 1.0), (Vec2::NEG_X, 1.0)] {
         let size = Vec3::new(2.0 * HALF + 2.0, 2.4, 0.6);
@@ -37,6 +38,25 @@ pub(super) fn generate() -> World {
         block(&mut props, Vec2::new(x, first.y), Vec3::new(long, (k + 1).min(steps) as f32 * size.y, size.z), [tint, tint, tint * 1.04, 1.0]);
     }
     block(&mut props, first - Vec2::new(18.0, 0.0), Vec3::new(0.5, 3.0, 12.0), [0.60, 0.42, 0.20, 1.0]);
+    // GRAB: things of every weight, and a wall with a floor on top that only a stack reaches
+    let at = STATIONS[GRAB].at;
+    block(&mut props, at + Vec2::new(14.0, 0.0), Vec3::new(8.0, 4.4, 12.0), [0.60, 0.42, 0.20, 1.0]);
+    for k in 0..8 {
+        let p = at + Vec2::new(-1.5 + (k % 4) as f32 * 2.4, -9.0 + (k / 4) as f32 * 2.6);
+        push_prop(&mut props, MeshId::Crate, p, 0.0, Vec3::ONE, [1.0; 4], Some(Vec3::new(1.4, 1.2, 1.4)), true);
+    }
+    for (k, scale) in [0.55f32, 0.7, 0.85, 1.35].into_iter().enumerate() {
+        push_prop(&mut props, MeshId::Crate, at + Vec2::new(-1.5 + k as f32 * 2.4, 4.0), 0.0, Vec3::splat(scale), [1.0; 4], Some(Vec3::new(1.4, 1.2, 1.4) * scale), true);
+    }
+    for k in 0..4 {
+        push_prop(&mut props, MeshId::Barrel, at + Vec2::new(-1.5 + k as f32 * 2.0, 8.5), 0.0, Vec3::new(0.68, 1.0, 0.68), [1.0; 4], Some(Vec3::new(0.68, 1.0, 0.68)), true);
+    }
+    let things = [MeshId::WoodChair, MeshId::WoodChair, MeshId::SwivelChair, MeshId::DiningTable, MeshId::Computer, MeshId::Drawers, MeshId::Television, MeshId::Sofa, MeshId::Fridge];
+    let small = [MeshId::TinCan, MeshId::TinCan, MeshId::TinCan, MeshId::WaterBottle, MeshId::Bread, MeshId::Apple, MeshId::GoodsBoxes, MeshId::GoodsBottles, MeshId::GoodsCans];
+    for (k, mesh) in things.into_iter().chain(small).enumerate() {
+        let size = catalog::size(mesh).filter(|s| s.y >= 0.4);
+        push_prop(&mut props, mesh, at + Vec2::new(-19.0 + (k / 9) as f32 * 9.0 + (k % 3) as f32 * 2.6, -10.0 + (k % 9 / 3) as f32 * 6.0), 0.0, Vec3::ONE, [1.0; 4], size, false);
+    }
     for desk in 0..DESKS {
         block(&mut props, desk_at(desk), Vec3::new(DESK_WIDTH, desk_height(desk), DESK_DEPTH), [0.13, 0.15, 0.18, 1.0]);
     }

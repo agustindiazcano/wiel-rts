@@ -2,6 +2,16 @@
 
 > **Last updated**: 2026-12-28
 
+## Grabbing, throwing and climbing (2026-12-28, branch `feat/grab-throw-climb`)
+- `haul.rs`: a click tosses what the hands hold (0.35 times the usual push) and holding the button up to 0.9 s throws it (1.85 times), with a bar. A crate of 28 kg leaves at 2.9 to 15.2 m/s.
+- Small things of the catalog (cans, bottles, food) are lifted too. They are not solid, neither before nor after.
+- The damage of a throw is its energy by the hardness of the model (`catalog::hardness`), and its blows make noise for the hostiles.
+- Nobody lifts what is under their feet (`World::grip`), so nobody goes up on what they hold.
+- Station GRAB of `PHYSICS LAB`: 12 crates, drums, furniture, small things and a wall of 4.4 m, which only a stack climbs. They are props of the map, so what is tried there is what the maps do.
+- Fixed on the way: `World::fixed` leaves out of the solver of the lab what can be lifted.
+- Not played by hand.
+- Next: milestone 3, destruction and fire.
+
 ## The dead of the maps are ragdolls (2026-12-28, branch `feat/ragdolls-on-maps`)
 - `limp.rs` joins the pool of `ragdoll.rs` with the owners of the dead (hostiles, squad, civilians, colony staff, garrison, passersby, beach and OMAHA BEACH). Each owner keeps an `Id` and calls `Limp::follow`; what killed them pushes the zone that it hit.
 - The ground is no longer a grid of the whole map: each body that moves carries 13 x 13 heights at 0.5 m and its 8 closest boxes, so BIG CITY costs the same as the lab. Whoever is frozen costs no step.

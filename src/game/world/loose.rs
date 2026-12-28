@@ -23,6 +23,10 @@ const DEAD_FALL: f32 = 1.2;
 const STILL: f32 = 0.12;
 /// Step that it climbs instead of hitting it.
 const STEP: f32 = 0.12;
+/// Feet this close to the edge of something may stand on it.
+const UNDERFOOT: f32 = 0.45;
+/// Lower than this nobody bumps into it nor stands on it, as in the catalog.
+const FLAT: f32 = 0.4;
 /// Share of the box that people and bullets meet, as in `push_prop`.
 const TIGHT: f32 = 0.44;
 
@@ -76,6 +80,10 @@ impl Loose {
     /// Half of the box across the ground, on its longest side.
     pub fn reach(&self) -> f32 {
         self.size.x.max(self.size.z) * 0.5
+    }
+
+    pub fn hardness(&self) -> f32 {
+        catalog::hardness(self.prop.mesh)
     }
 
     pub fn name(&self) -> &'static str {
@@ -143,12 +151,26 @@ enum What {
     Loose(usize),
 }
 
+/// Box and size before turning of something that could be lifted. Cans and the like are not solid on the map.
+fn body_of(prop: &StaticProp) -> Option<(Aabb, Vec3)> {
+    if let (Some(c), Some(size)) = (prop.collider, prop.footprint) {
+        return Some((c, size));
+    }
+    let size = catalog::size(prop.mesh)? * prop.transform.scale;
+    if prop.collider.is_some() || size.y >= FLAT || size.min_element() <= 0.0 {
+        return None;
+    }
+    let (at, r) = (prop.transform.position, size.x.max(size.z) * 0.5);
+    Some((Aabb { min: at - Vec3::new(r, 0.0, r), max: at + Vec3::new(r, size.y, r) }, size))
+}
+
 fn overlaps(a: &Aabb, b: &Aabb) -> bool {
     a.min.x < b.max.x && a.max.x > b.min.x && a.min.z < b.max.z && a.max.z > b.min.z
 }
 
 impl World {
-    /// The closest thing that could be taken up to `reach` meters from `feet`, on the side of `ahead`.
+    /// The closest thing that could be taken up to `reach` meters from `feet`, on the side of `ahead`. Never what holds
+    /// those feet: nobody lifts the ground under them.
     pub fn grip(&self, feet: Vec3, ahead: Vec2, reach: f32) -> Option<Grip> {
         let p = Vec2::new(feet.x, feet.z);
         let mut best: Option<(f32, Grip)> = None;
@@ -158,7 +180,7 @@ impl World {
             let middle = (c.min + c.max) * 0.5;
             let side = (Vec2::new(middle.x, middle.z) - p).normalize_or(ahead).dot(ahead);
             // From the floor up to what the arms reach.
-            if to.length() > reach || side < 0.5 || c.min.y > feet.y + 1.5 || c.max.y < feet.y - 0.4 {
+            if to.length() < UNDERFOOT && feet.y > c.max.y - 0.1 || to.length() > reach || side < 0.5 || c.min.y > feet.y + 1.5 || c.max.y < feet.y - 0.4 {
                 return;
             }
             let score = to.length() + (1.0 - side) * 1.5;
@@ -175,7 +197,19 @@ impl World {
                 consider(c, size, prop.mesh, What::Prop(i));
             }
         });
+        for (i, prop) in self.props.iter().enumerate() {
+            if prop.collider.is_none() && !prop.dynamic && prop.center.distance_squared(feet) < 9.0 {
+                if let Some((c, size)) = body_of(prop) {
+                    consider(&c, size, prop.mesh, What::Prop(i));
+                }
+            }
+        }
         best.map(|b| b.1)
+    }
+
+    /// What nobody can lift: the rest may leave its place.
+    pub fn fixed(&self) -> impl Iterator<Item = &Aabb> {
+        self.props.iter().filter(|p| p.footprint.is_none() || density(p.mesh).is_none()).filter_map(|p| p.collider.as_ref())
     }
 
     /// Something that does not fall by itself rests on it.
@@ -202,7 +236,7 @@ impl World {
             }
             What::Prop(i) if self.loose.len() < MOST => {
                 let prop = &mut self.props[i];
-                let (solid, size) = (prop.collider?, prop.footprint?);
+                let (solid, size) = body_of(prop)?;
                 let t = prop.transform;
                 let ahead = t.rotation * Vec3::Z;
                 let pos = Vec3::new(t.position.x, solid.min.y, t.position.z);
@@ -241,7 +275,7 @@ impl World {
 
     /// Boxes at rest out of the place that the map gave them.
     pub(super) fn loose_solids(&self) -> impl Iterator<Item = &Aabb> {
-        self.loose.iter().filter(|l| l.still).map(|l| &l.solid)
+        self.loose.iter().filter(|l| l.still && l.size.y >= FLAT).map(|l| &l.solid)
     }
 
     /// Distance at which a bullet meets one of them. `low`: those that a bullet may fly over.
@@ -427,6 +461,38 @@ mod tests {
         run(&mut world, 2.0);
         assert_eq!((world.loose.len(), taken.name(), world.loose[0].name()), (1, "CRATE", "DRUM"));
         assert!(world.loose[0].pos.y < 0.3, "{} still hangs", world.loose[0].pos.y);
+    }
+
+    #[test]
+    fn nobody_lifts_what_they_stand_on() {
+        let (mut world, _) = yard();
+        let on_top = Vec3::new(0.0, terrain_height(0.0, 2.0) + 1.2, 2.0);
+        assert!(world.grip(on_top, Vec2::Y, 1.8).is_none(), "on the map");
+        let g = world.grip(Vec3::ZERO, Vec2::Y, 1.8).unwrap();
+        let mut held = world.lift(&g).unwrap();
+        held.launch(Vec3::ZERO);
+        world.release(held);
+        run(&mut world, 1.0);
+        assert!(world.grip(on_top, Vec2::Y, 1.8).is_none(), "out of its place");
+        assert!(world.grip(Vec3::ZERO, Vec2::Y, 1.8).is_some());
+    }
+
+    #[test]
+    fn a_can_is_picked_up_and_gets_in_nobodys_way() {
+        let (mut world, _) = yard();
+        super::super::push_prop(&mut world.props, MeshId::TinCan, Vec2::new(-8.0, 1.0), 0.0, Vec3::ONE, [1.0; 4], None, false);
+        world.index_colliders();
+        let g = world.grip(Vec3::new(-8.0, 0.0, 0.0), Vec2::Y, 1.8).unwrap();
+        assert!(g.name == "CAN" && (g.mass - 0.45).abs() < 0.01, "{g:?}");
+        let mut can = world.lift(&g).unwrap();
+        assert!(world.grip(Vec3::new(-8.0, 0.0, 0.0), Vec2::Y, 1.8).is_none(), "there are two");
+        can.launch(Vec3::new(0.0, 2.0, 3.0));
+        world.release(can);
+        run(&mut world, 4.0);
+        let at = world.loose[0].pos;
+        assert!(world.loose[0].is_still() && at.is_finite());
+        let p = Vec2::new(at.x, at.z);
+        assert_eq!(world.resolve_circle(p, 0.4), p);
     }
 
     #[test]

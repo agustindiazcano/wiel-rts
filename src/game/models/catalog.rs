@@ -101,6 +101,21 @@ pub fn weight(mesh: MeshId) -> Option<(&'static str, f32)> {
     find(mesh as usize).map(|m| (m.label, m.mass / (m.size.x * m.size.y * m.size.z)))
 }
 
+/// Size of the box of a model.
+pub fn size(mesh: MeshId) -> Option<Vec3> {
+    find(mesh as usize).map(|m| m.size)
+}
+
+/// How much a blow with it hurts, against that of something hard of the same weight.
+pub fn hardness(mesh: MeshId) -> f32 {
+    match find(mesh as usize) {
+        Some(m) if m.mesh == MeshId::TinCan => 0.5,
+        Some(m) if m.page == FOOD => 0.1,
+        Some(m) if matches!(m.mesh, MeshId::Sofa | MeshId::BedDouble | MeshId::BedSingle | MeshId::FruitPile | MeshId::BroadleafPlant) => 0.4,
+        _ => 1.0,
+    }
+}
+
 pub fn build(id: usize) -> Option<MeshData> {
     find(id).map(|m| (m.build)())
 }

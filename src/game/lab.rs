@@ -163,7 +163,7 @@ impl Lab {
         }
         self.solver.scene.half = world.arena_half_size - 1.0;
         self.solver.scene.boxes.clear();
-        self.solver.scene.boxes.extend(world.props.iter().filter_map(|p| p.collider).map(|c| (c.min, c.max)));
+        self.solver.scene.boxes.extend(world.fixed().map(|c| (c.min, c.max)));
         if wet {
             self.fill_basin();
             return;

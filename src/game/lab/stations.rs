@@ -37,6 +37,7 @@ pub const RAIN: usize = 3;
 pub const CRASH: usize = 4;
 pub const CRUSHING: usize = 5;
 pub const RAGDOLLS: usize = 6;
+pub const GRAB: usize = 7;
 
 /// Stairs of RAGDOLLS, from the first step: how many, and how long, tall and wide each one is. They go up towards +X
 /// to a landing of `LANDING` meters.
@@ -45,7 +46,7 @@ pub const LANDING: f32 = 4.0;
 /// What the people of RAGDOLLS wear, in turns.
 const CLOTHES: [Outfit; 6] = [Outfit::Marine, Outfit::Worker, Outfit::MarineF, Outfit::Garrison, Outfit::ScientistM, Outfit::Policewoman];
 
-pub const STATIONS: [Station; 7] = [
+pub const STATIONS: [Station; 8] = [
     Station {
         name: "PYRAMIDS",
         at: Vec2::new(3.5, 20.0),
@@ -101,6 +102,15 @@ pub const STATIONS: [Station; 7] = [
         desk: Vec2::new(120.0, -100.0),
         starts: &["BLAST", "DROP", "STAIRS"],
         dial: Dial { name: "PEOPLE", steps: [6.0, 12.0, 24.0, 48.0, 96.0], first: 1 },
+    },
+    // Its things are props of the map, which the hands take as on any other (`game/haul.rs`).
+    Station {
+        name: "GRAB",
+        at: Vec2::new(-120.0, -120.0),
+        half: Vec2::new(22.0, 16.0),
+        desk: Vec2::new(-120.0, -100.0),
+        starts: &["TIDY UP"],
+        dial: Dial { name: "STRENGTH", steps: [0.5, 1.0, 2.0, 4.0, 8.0], first: 1 },
     },
 ];
 /// The general desk comes after those of the stations.
@@ -218,6 +228,8 @@ pub struct Requests {
     /// An explosion and how many times the usual one it is.
     pub boom: Option<(Vec3, f32)>,
     pub trip: Option<Vec2>,
+    /// Everything that was lifted goes back to its place.
+    pub tidy: bool,
     pub click: Option<Vec3>,
 }
 
@@ -262,6 +274,7 @@ impl Lab {
         self.desks.pressed = Some((desk, action, 0.18));
         let k = (0..).map_while(|k| self::action(desk, k)).position(|a| a == action);
         self.desks.requests.click = k.map(|k| button_at(desk, k));
+        self.desks.requests.tidy |= (desk == GRAB && matches!(action, Action::Start(_) | Action::Clean | Action::Reset)) || (desk == HUB && matches!(action, Action::Clean | Action::Reset));
         match action {
             Action::Start(k) => self.start(desk, k),
             Action::Less => self.desks.turn(desk, -1),
@@ -537,7 +550,7 @@ mod tests {
                     let n = lab.census().0;
                     lab.press(station, Action::Start(k));
                     let boom = lab.desks.requests.boom.take();
-                    assert!(lab.census().0 > n || boom.is_some(), "{} {k}", STATIONS[station].name);
+                    assert!(lab.census().0 > n || boom.is_some() || lab.desks.requests.tidy, "{} {k}", STATIONS[station].name);
                     if let Some((at, power)) = boom {
                         lab.set_blast_scale(power);
                         lab.blast(at);
