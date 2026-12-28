@@ -115,14 +115,15 @@ def periodic_plus_smooth(u: np.ndarray) -> np.ndarray:
 def flatten(u: np.ndarray, amount: float) -> np.ndarray:
     """Removes that much of what changes slowly over a periodic image, and keeps its mean."""
     fy, fx = np.fft.fftfreq(u.shape[0]), np.fft.fftfreq(u.shape[1])
-    blur = np.exp(-2 * (np.pi * FLATTEN_SIGMA) ** 2 * (fy[:, None] ** 2 + fx[None, :] ** 2))
+    sigma = FLATTEN_SIGMA * u.shape[0] / 512
+    blur = np.exp(-2 * (np.pi * sigma) ** 2 * (fy[:, None] ** 2 + fx[None, :] ** 2))
     if u.ndim == 3:
         blur = blur[..., None]
     slow = np.fft.ifft2(np.fft.fft2(u, axes=(0, 1)) * blur, axes=(0, 1)).real
     return u - amount * (slow - u.mean((0, 1), keepdims=True))
 
 
-def build(layer_id: int, folder: pathlib.Path) -> tuple[np.ndarray, np.ndarray]:
+def build(layer_id: int, folder: pathlib.Path, tex_size: int = TEX_SIZE) -> tuple[np.ndarray, np.ndarray]:
     """RGBA8 images of a layer: modulation + roughness, and normal XY + AO + height."""
     scan = SCANS[layer_id]
 
@@ -137,8 +138,8 @@ def build(layer_id: int, folder: pathlib.Path) -> tuple[np.ndarray, np.ndarray]:
         if scan.patch:
             x, y, side = scan.patch
             a = a[y:y + side, x:x + side]
-        if a.shape[0] != TEX_SIZE:
-            size = (TEX_SIZE, TEX_SIZE)
+        if a.shape[0] != tex_size:
+            size = (tex_size, tex_size)
             planes = np.moveaxis(np.atleast_3d(a), 2, 0).astype(np.float32)
             small = [np.asarray(Image.fromarray(p).resize(size, Image.Resampling.LANCZOS)) for p in planes]
             a = np.stack(small, axis=2).astype(np.float64).reshape(*size, *a.shape[2:])

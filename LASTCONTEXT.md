@@ -49,6 +49,15 @@
 - **360° Multi-View Neural Texturing (`crates/wiel_studio/sidecar/colab_neural_runner.py`)**: added `--texture-360` (plus `--mesh` and `--prompt`) selecting `microsoft/TRELLIS.2-4B` on Colab L4 (24 GB+) or `huanngzh/MV-Adapter` (with optional `VAST-AI/TripoSG` geometry pass and VRAM cleanup) on Colab T4 (16 GB), with explicit `colab stop --all` Compute Unit reminders.
 - **Verified**: `wiel_studio` tests (16/16), `wiel-engine` `pbr_asset` tests + naga WGSL validation (2/2), `wiel_rts` `showcase` tests (2/2), Python backend-selection checks, and headless `MODEL SHOWCASE` GPU captures (`sandbox/showcase_m5_tour.txt`) on Intel UHD Graphics 620 (Vulkan) showing UV revolver, UV+glass LAPD Cruiser, and glass+animated UH-1 Huey. Published `wiel-engine` `v0.1.13` (PR #63) and pinned `tag = "v0.1.13"` in `Cargo.toml`.
 
+## Memory and VRAM plan, phases M1 to M5 (2026-12-27, `wiel-engine` v0.1.14 and v0.1.15, branch `feat/memory-guardrails`)
+All measured on the UHD 620 at 1280x720.
+- **M1, material textures in BC7** (`bc7.rs`, `textures.rs` in the engine): 55.9 to 14.0 MB; 35.0 MB in PHOTOREAL (CLASSIC), which keeps its normals in RGBA8 because their relief got softer. Not BC5: the normals use four channels. The result is kept in `cache/`, next to the executable. In `--release`, changing the format inside one process, MEDIUM takes about 10 % less GPU time on RED MESA and 3 to 6 % less on EARTH; WALL STREET and TOASTER, no clear change. The HD pack was not made again.
+- **M2, pool of render targets** (`targets.rs`): images of the screen in MEDIUM 38.2 to 26.4 MB (-30.8 %), in HIGH and ULTRA to 27.4 (-28.4 %, short of the 30 % goal), in TOASTER 7.9 to 3.7. Shadow maps are the same.
+- **M3, allocations** (#83): the hot paths already ran without allocating (median 0 per frame on 26 maps), so there is no `FrameScratch`. With 8 GB or less the CPU copy of the meshes (94 MB) is freed.
+- **M4, telemetry and leaks**: `Renderer::memory_use`, `stats` and the GRAPHICS page. `sandbox/soak_maps.py`, five maps for four rounds: from the second round on, RAM grows 1.1 % at most and the GPU 0.1 %. Some 66 MB of the start go back to the system later, so the RAM can also go down 6 %. BIG CITY frees its far blocks only with 8 GB or less and RAM running short; they are a few MB.
+- **M5, Hi-Z culling** (`hiz.rs`): hides 81 to 98 % of the instances in the streets of BIG CITY, but saves about what it costs. Off; `gpucull on` tries it. The executable is 81.1 MiB, 11.0 of them code; no generic code worth removing.
+- Compared with `main` in captures of RED MESA: they look the same in TOASTER, CLASSIC, MEDIUM and ULTRA. Not played by hand.
+
 ## Real models: weapons, people, creatures, vehicles and a house (2026-12-27, branch `feat/real-models`)
 - The 26 weapons are traced over photographs (`arsenal.py`). The marine was remade with an anatomical head and draped cloth, and there is a police officer (`outfit desert|police`).
 - The alien has a head of its own, with mandibles, and new movements; the tyrannosaurus opens and shuts its jaw. Both replace the old ones on every map.

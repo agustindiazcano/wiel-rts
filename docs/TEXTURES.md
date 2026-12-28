@@ -121,6 +121,14 @@ Not needed for Phases 1–2, documented for later evaluation:
   - Console: `textures default|hd` (or `textures off|on`) for A/B screenshots and benchmarks.
   - CLI: `--hd-textures` to start with HD textures enabled.
 
+### Memory of the material textures (BC7)
+- Both arrays (20 layers of 512, albedo + roughness and normal + cavity + height) are BC7 where the GPU reads it: 14.0 MB instead of 55.9.
+- `PHOTOREAL (CLASSIC)` keeps the second one in `RGBA8` (35.0 MB in all), because BC7 softens the relief a little there. It is made again when changing between that mode and the others.
+- It is BC7 and not BC5: the normals share their texture with the cavity and the height, and BC5 only has two channels.
+- The first start compresses them and keeps the result in `cache/`, next to the executable: 14 MB, 28 more for the exact normals of `CLASSIC` and as much again for the HD pack, each once it is used. It is made again when the code of the engine that makes them changes, and it can be deleted.
+- `--rgba-textures` keeps everything as it was before, to compare captures and frame times.
+- `tools/textures/pack_textures.py --wtx2 1024 OUT` writes a `WTX2` pack: BC7 with its own mips, of 512, 1024 or 2048 pixels, that goes to the GPU as it is. The embedded pack is still `WTX1` (BC3), which the engine turns into BC7: making a `WTX2` from it would lose quality twice, so it waits until the scans are packed again.
+
 ### Split Between `wiel-engine` and `wiel-rts`
 
 #### 1. `wiel-engine` (Engine-side, reusable by any game)

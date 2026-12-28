@@ -252,6 +252,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - Included scripts: `sandbox/gfx_tour.txt` (visual regression of both maps and modes), `sandbox/models_tour.txt`
   (soldiers, weapons and points of interest), `sandbox/bench.txt` (performance with 300 extra hostiles).
 - `stats` also reports `tris` (triangles of the main and shadow passes).
+- Memory: `stats` also prints the RAM of the process and what is on the GPU, by kind. `python sandbox/soak_maps.py EXE` changes maps for four rounds and fails if the memory grows more than 5 % (about 2 minutes). `textures bc7|rgba` changes the format of the material textures and `gpucull on|off` the culling on the GPU, both while running: compare formats inside one process, since two runs differ by more than what they gain. The compressed textures are kept in `cache/`, next to the executable; it can be deleted, and the next start makes them again.
 - Recommended flow: touch shaders/meshes → `cargo build --release` → run the tour → look at the PNGs in `sandbox/out/` (ignored by git).
 - `bench` separates `cpu_update_ms`, `cpu_render_submit_ms` and `swapchain_wait_ms` (GPU back-pressure): if the last one dominates, the bottleneck is the GPU.
 

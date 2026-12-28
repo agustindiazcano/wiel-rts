@@ -274,6 +274,8 @@ pub struct Game {
     last_wave: u32,
     /// Props changed since the last rendered frame.
     world_changed: bool,
+    /// Seconds until the free RAM is looked at again.
+    memory_check: f32,
     /// Whether the last frame drew the plants of PHOTOREAL: their cached shadows change with them.
     drawn_rich: bool,
     /// Whether the optional HD texture pack is currently uploaded to the GPU.
@@ -421,6 +423,7 @@ impl Game {
         let last_wave = zombies.wave;
         let world = World::generate(MapId::EarthOutpost);
         Self {
+            memory_check: 0.0,
             nav: Nav::new(&world),
             world,
             workshop: Default::default(),
@@ -1296,8 +1299,24 @@ impl Game {
         self.step(raw_dt, screen_w, screen_h);
         self.collect_contacts();
         self.list_marks();
+        self.watch_memory(raw_dt);
         self.update_sound(raw_dt.clamp(0.0, 0.05));
         enter(Phase::Outside);
+    }
+
+    /// On PCs of 8 GB or less, lets go of the blocks of BIG CITY that are far when RAM runs short.
+    fn watch_memory(&mut self, dt: f32) {
+        self.memory_check -= dt;
+        if self.memory_check > 0.0 {
+            return;
+        }
+        self.memory_check = 2.0;
+        let budget = self.menu.graphics.memory_budget();
+        if let Some(city) = self.world.city.as_mut().filter(|_| budget.is_small()) {
+            if budget.should_evict(wiel_engine::memory::available_mb()) {
+                city.trim();
+            }
+        }
     }
 
     /// Opens the sound device. Without this call the game is silent.
