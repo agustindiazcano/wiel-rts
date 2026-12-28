@@ -2,6 +2,27 @@
 
 > **Last updated**: 2026-12-28
 
+## Sprint 3 — SOTA Graphics Phase 3B (`wiel-engine v0.1.17` + `wiel-rts` branch `feat/graphics-phase3b`)
+- **Graphics UI & Ocean Presets (`src/game/graphics.rs`)**:
+  - Expanded `SETTINGS` from 49 to 59 rows exposing individual Phase 3B toggles (`WORLD GI (SDF)`, `ROUGH SSR`, `LOCAL ENV PROBES`, `FFT OCEAN`, `POM SELF-SHADOW`, `SMOKE SHADOWS`, `GRASS COLLISION`, `OCTAHEDRAL IMPOSTORS`, `SURFACE DECALS`, `GPU PARTICLES`), persisted in `graphics.txt` and controllable via `gfx set worldgi|roughssr|probes|fftocean|pomshadow|smokeshadow|grasscoll|impostors|decals|gpuparticles 0|1`.
+  - Added per-map `ocean_config(map)` applied in `Graphics::apply()` (`OceanConfig::open_sea()` on `OPEN SEA`, `coastal_shoaling()` on `OMAHA BEACH`, `calm_beach()` on `BIG CITY`/`EMPTY CITY`/`GRAPHICS LAB`, preserving `WATER LAB` `Optics::Golden`/`Sapito` and `TOASTER`/`CLASSIC` parity).
+- **World Probes, Impostors, Grass Collision, Decals & GPU Particles (`src/main.rs`, `src/game/world.rs`, `hollow.rs`, `traffic.rs`, `effects.rs`, `ordnance.rs`)**:
+  - Registered RAM-cached Octahedral Impostor bakes at startup (`register_impostors`) for `Tree`, `DeadTree`, `JungleTree`, `Palm`, `StreetTree`, `CapTree`, and `StormCloud` (`BLACKSTORM`).
+  - Wired staggered local `EnvProbe`s for `NEON SQUARE`, `GRAPHICS LAB`, `BIG CITY`, and `HOLLOW STATION` (with `indoor: 1.0` so dark underground corridors keep crisp contrast without sky bleed).
+  - Fed active vehicle capsules (`< 38 m`) from `traffic.rs` into the engine capsule array for grass actor collision & grounding shadows.
+  - Added zero-allocation preallocated decal & compute GPU particle burst pools in `effects.rs` and `ordnance.rs`, emitting `BulletHole`, `Blood`/`Acid`, `Scorch`, `Crater`, and depth-colliding spark/debris bursts on impacts and explosions.
+- **Headless Visual & `--gpu-timing` Verification (Intel UHD Graphics 620 Vulkan, `1280×720`, `iter`, empty `--maps`)**:
+  - `EARTH OUTPOST`: `TOASTER` **157.7 FPS** (`6.22 ms`, 0 hitches), `PHOTOREAL (CLASSIC)` **75.8 FPS** (`13.01 ms`, 0 hitches), `HIGH` `56.61 ms` (`16.8 FPS`, 0 hitches), `ULTRA` `87.50 ms` (`10.1 FPS`, 0 hitches). Confirmed classic parity and POM self-shadowing.
+  - `NEON SQUARE`: `CLASSIC` **96.6 FPS** (`10.15 ms`, 0 hitches), `HIGH` `51.06 ms` (`17.8 FPS`, 0 hitches), `ULTRA` `75.26 ms` (`11.1 FPS`, 0 hitches). Street views confirmed wet Rough SSR, neon local probes, and World GI bounce.
+  - `OMAHA BEACH`: `CLASSIC` **64.8 FPS** (`15.02 ms`), `HIGH` `60.62 ms` (`15.4 FPS`, 0 hitches), `ULTRA` `72.77 ms` (`12.3 FPS`, 0 hitches). Confirmed TMA coastal shoaling waves, clean smoothed shoreline foam (zero depth checkerboard), and RGB caustics.
+  - `OPEN SEA`: `CLASSIC` **100.0 FPS** (`9.81 ms`), `HIGH` `54.55 ms` (`17.0 FPS`). Confirmed deep-water JONSWAP FFT swells and carrier reflection.
+  - `BIG CITY`: `TOASTER` **84.9 FPS** (`10.81 ms`), `HIGH` `63.82 ms` (`14.4 FPS`, 0 hitches).
+  - `HOLLOW STATION`: `CLASSIC` **82.2 FPS** (`11.79 ms`, 0 hitches), `HIGH` `70.90 ms`, `ULTRA` `99.81 ms` (0 hitches). Confirmed zero interior sky leak or washout with World GI + `indoor: 1.0` probes.
+  - `GRAPHICS LAB`: `CLASSIC` **79.1 FPS** (`12.47 ms`, 0 hitches), `HIGH` `73.42 ms`, `ULTRA` `88.10 ms` (0 hitches). Confirmed wet Rough SSR, puddles, neon bounce, and crisp foliage.
+- **Hot-Loop Allocations (`--features alloc-meter`, `sandbox/allocs.txt` + `HIGH` Phase 3B bisect)**:
+  - `sandbox/allocs.txt`: `game_p50 = 0` across all 3 maps in both `TOASTER` and `PHOTOREAL` (`EARTH` 295/300 & 271/300 clean; `BIG CITY` 572/600 & 583/600 clean; `TOWN` 300/300 & 300/300 clean with `game_max = 0`).
+  - `OMAHA BEACH` / `NEON SQUARE` `HIGH` bisect: Phase 3B toggles add **0.00 allocations/frame** (`update = 0.00`, `submit` unchanged between all 10 Phase 3B features ON vs OFF).
+
 ## Grabbing, throwing and climbing (2026-12-28, branch `feat/grab-throw-climb`)
 - `haul.rs`: a click tosses what the hands hold (0.35 times the usual push) and holding the button up to 0.9 s throws it (1.85 times), with a bar. A crate of 28 kg leaves at 2.9 to 15.2 m/s.
 - Small things of the catalog (cans, bottles, food) are lifted too. They are not solid, neither before nor after.
