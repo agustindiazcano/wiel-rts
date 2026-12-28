@@ -31,7 +31,7 @@ pub fn terrain() -> MeshData {
     let (snow, blue) = (srgb(0.86, 0.89, 0.93), srgb(0.66, 0.76, 0.86));
     let (ice, deep) = (srgb(0.44, 0.63, 0.74), srgb(0.24, 0.42, 0.55));
     let tracks = srgb(0.70, 0.75, 0.80);
-    grid(SIZE, MAT_PLAIN, height, |x, _, z, n| {
+    let mut mesh = grid(SIZE, MAT_SNOW, height, |x, _, z, n| {
         let p = Vec3::new(x, 0.0, z);
         let n1 = fbm3(p * 0.09 + Vec3::splat(4.0), 4);
         let n2 = fbm3(p * 0.6, 3);
@@ -44,12 +44,17 @@ pub fn terrain() -> MeshData {
         let sheet = lerp_rgb(lerp_rgb(ice, deep, smooth(0.40, 0.62, n1)), snow, crack.clamp(0.0, 1.0) * 0.7);
         c = lerp_rgb(c, sheet, smooth(1.02, 0.90, l));
         mul_rgb(c, 0.90 + 0.18 * n2)
-    })
+    });
+    // Past the shore the color is that of the snow, which covers the ice there: no border is seen.
+    for v in mesh.vertices.iter_mut().filter(|v| lake(v.position[0], v.position[2]) < 1.3) {
+        v.color[3] = MAT_ICE;
+    }
+    mesh
 }
 
 /// Leaning blade of blue ice, 6 m high.
 pub fn serac() -> MeshData {
-    let mut b = MeshBuilder::new(MAT_PLAIN);
+    let mut b = MeshBuilder::new(MAT_ICE);
     let (top, low) = (srgb(0.88, 0.94, 0.98), srgb(0.40, 0.62, 0.76));
     let shard = |b: &mut MeshBuilder, c: Vec3, h: f32, r: f32, lean: Vec3, seed: i32| {
         let ring = |t: f32| -> Vec<Vec3> {
@@ -97,6 +102,7 @@ pub fn module() -> MeshData {
         let z = -l + 1.6 + k as f32 * (l * 2.0 - 3.2) / 4.0;
         b.loft(&[rz(0.0, 2.35, z - 0.09, w + 0.05, 1.70, trim).p(4.0), rz(0.0, 2.35, z + 0.09, w + 0.05, 1.70, trim).p(4.0)], 28, true, true);
     }
+    b.mat(MAT_SNOW);
     b.loft(&[rz(0.0, 3.92, -l + 0.6, w * 0.72, 0.16, srgb(0.90, 0.93, 0.96)), rz(0.0, 3.94, 0.0, w * 0.80, 0.26, srgb(0.92, 0.95, 0.98)), rz(0.0, 3.92, l - 0.6, w * 0.72, 0.16, srgb(0.90, 0.93, 0.96))], 14, true, true);
     b.mat(MAT_GUNMETAL);
     for s in [-1.0f32, 1.0] {

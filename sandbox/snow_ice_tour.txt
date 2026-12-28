@@ -1,0 +1,67 @@
+# Snow and ice of ANTARCTICA: up close, far away and through a scope, then the two plain modes, which do not change.
+# Run: wiel_rts.exe --headless --exit-after-script --script sandbox/snow_ice_tour.txt --maps sandbox/out/empty
+fixeddt 0.016
+god on
+hud off
+map antarctica
+skip
+quiet
+tod day
+freeze on
+gfx high
+# Snow at the feet, against the sun
+cam pose -2 2.6 -20 6 0.9 -12
+frames 24
+screenshot sandbox/out/snow_01_close.png
+# Dunes to the horizon
+cam pose 0 3.4 -30 30 1.5 -90
+frames 24
+screenshot sandbox/out/snow_02_far.png
+# The same with a long lens
+cam lens 6 0.1
+frames 24
+screenshot sandbox/out/snow_03_scope.png
+cam lens 60 0.1
+# Ice under the feet and across the lake
+cam pose 30 1.7 16 33 0 21
+frames 24
+screenshot sandbox/out/snow_04_ice_close.png
+cam pose 18 2.6 10 40 0 30
+frames 24
+screenshot sandbox/out/snow_05_lake.png
+# Seracs and rocks
+cam pose -4 9 12 -26 2 38
+frames 24
+screenshot sandbox/out/snow_06_station.png
+cam pose 12 2.2 37 20 2.4 42
+frames 24
+screenshot sandbox/out/snow_07_serac.png
+cam pose 11 2.6 -36 14.5 0.9 -42
+frames 24
+screenshot sandbox/out/snow_08_rock.png
+# From the command view
+cam pose 34 46 -30 20 0 20
+frames 24
+screenshot sandbox/out/snow_09_above.png
+tod night
+cam pose 18 2.6 10 40 0 30
+frames 24
+screenshot sandbox/out/snow_10_night.png
+tod day
+gfx low
+cam pose 0 3.4 -30 30 1.5 -90
+frames 24
+screenshot sandbox/out/snow_11_low.png
+gfx photoreal
+frames 6
+screenshot sandbox/out/snow_12_classic.png
+cam pose 18 2.6 10 40 0 30
+frames 6
+screenshot sandbox/out/snow_13_classic_lake.png
+gfx toaster
+frames 6
+screenshot sandbox/out/snow_14_toaster_lake.png
+cam pose -4 9 12 -26 2 38
+frames 6
+screenshot sandbox/out/snow_15_toaster_station.png
+quit
