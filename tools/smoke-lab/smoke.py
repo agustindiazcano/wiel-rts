@@ -8,6 +8,7 @@ A gas on a staggered grid: MacCormack advection, buoyancy, vorticity confinement
 (Fourier across, cosines along the height, so the floor is solid). Each kept frame is seen along Z and becomes
 opacity, heat, the light that arrives from six sides, and how far the gas moves until the next frame.
 """
+import math
 import os
 import sys
 import time
@@ -16,6 +17,8 @@ from pathlib import Path
 import numpy as np
 
 CELL, FRAMES = 256, 32
+# Seen from above too, from this many degrees over the ground, in half the frames
+HIGH, ABOVE = 60.0, FRAMES // 2
 MOVE = 64  # cell of the motion picture
 
 # name: meters across and high, seconds, extinction per meter. In the order of the sheet.
@@ -184,16 +187,35 @@ class Gas:
         return dt
 
 
-def look(g, moved, thick):
+def tilted(g, q):
+    """`q` turned so that an eye at `HIGH` degrees looks along -Z: its height goes from -wide/2 to `high`."""
+    from scipy.ndimage import map_coordinates
+    nx, ny, nz = q.shape
+    a, half = math.radians(HIGH), nz / 2
+    up, out = np.arange(ny + nz // 2) - half + 0.5, np.arange(ny + nz // 2) - half + 0.5  # in cells, from the point on the ground
+    y = up[:, None] * math.cos(a) + out[None] * math.sin(a)
+    z = -up[:, None] * math.sin(a) + out[None] * math.cos(a)
+    # Under the ground there is nothing
+    in_ = np.clip(y + 0.5, 0, 1)
+    at = np.stack([np.maximum(y - 0.5, 0), z + half - 0.5])
+    return np.stack([map_coordinates(q[i], at, order=1, mode="constant") * in_ for i in range(nx)]).astype(np.float32)
+
+
+def look(g, moved, thick, above=False):
     """What is seen along -Z (the eye is at +Z): opacity, heat, six lights and motion, at the size of the grid."""
-    rho, dx = np.clip(g.rho, 0, 1.2), g.dx
+    rho, dx, T = np.clip(g.rho, 0, 1.2), g.dx, g.T
+    if above:
+        a = math.radians(HIGH)
+        moved = [tilted(g, moved[0]), tilted(g, moved[1] * math.cos(a) - moved[2] * math.sin(a))]
+        rho, T = tilted(g, rho), tilted(g, T)
+    else:
+        moved = moved[:2]
     s = rho * (thick * dx)
     ahead = np.cumsum(s[:, :, ::-1], 2)[:, :, ::-1] - s  # between here and the eye
     seen = np.exp(-ahead) * (1 - np.exp(-s))
     total = seen.sum(2)
     alpha = 1 - np.exp(-s.sum(2))
     safe = np.maximum(total, 1e-5)
-    T = g.T
     heat = (seen * np.clip((T - 0.10) / 0.8, 0, 1) ** 1.5).sum(2) / safe
     lights = []
     for axis, flip in ((0, True), (0, False), (1, True), (1, False), (2, True), (2, False)):  # from +X -X +Y -Y +Z -Z
@@ -216,51 +238,75 @@ def times(kind):
 
 def simulate(kind, out, cells):
     g = Gas(kind, cells)
-    marks, frames, began, steps = times(kind), [], time.time(), 0
+    marks, frames, over, began, steps = times(kind), [], [], time.time(), 0
+    since = [np.zeros(g.shape, np.float32) for _ in range(3)]  # moved since the last picture from above
     thick = KINDS[kind]["thick"]
     for n, mark in enumerate(marks):
-        moved = [np.zeros(g.shape, np.float32) for _ in range(2)]
+        moved = [np.zeros(g.shape, np.float32) for _ in range(3)]
         while g.t < mark - 1e-6:
             dt = g.step(mark - g.t)
             steps += 1
             if n:
                 moved[0] += g.u * dt
                 moved[1] += g.v * dt
+                moved[2] += g.w * dt
         f = look(g, moved, thick)
         frames.append(f)
+        for s, m in zip(since, moved):
+            s += m
+        if n % 2 == 0:
+            over.append(look(g, since, thick, True))
+            for s in since:
+                s[:] = 0
         print(f"{kind} {n + 1}/{len(marks)} t {g.t:.2f} steps {steps} {time.time() - began:.0f} s alpha {f['alpha'].max():.2f} heat {f['heat'][f['alpha'] > 0.3].max(initial=0):.2f}", flush=True)
+    side, top = whole(kind, frames, FRAMES), whole(kind, over, ABOVE)
+    np.savez_compressed(Path(out) / f"{kind}.npz", dx=g.dx, times=marks[:FRAMES], **side, **{f"top_{k}": v for k, v in top.items()})
+
+
+def whole(kind, frames, count):
+    """All the pictures of one view. The end of a fire melts into its beginning."""
     pic = {k: np.stack([f[k] for f in frames]).astype(np.float32) for k in frames[0]}
     # The motion of a frame goes to the next one, and here it came from the one before
     pic["move"] = np.concatenate([pic["move"][1:], pic["move"][-1:]])
-    if kind == "fire":  # the end melts into the beginning
-        k = pic["alpha"][:, None]
+    if kind == "fire":
+        k, extra = pic["alpha"][:, None], len(frames) - count
         for name in ("heat", "lights", "move"):
             a = pic["alpha"] if name == "heat" else k
             pic[name] = pic[name] * a
-        for i in range(8):
-            w = i / 8
+        for i in range(extra):
+            w = i / extra
             for name in pic:
-                pic[name][i] = pic[name][FRAMES + i] * (1 - w) + pic[name][i] * w
+                pic[name][i] = pic[name][count + i] * (1 - w) + pic[name][i] * w
         for name in pic:
-            pic[name] = pic[name][:FRAMES]
+            pic[name] = pic[name][:count]
         for name in ("heat", "lights", "move"):
             a = pic["alpha"] if name == "heat" else pic["alpha"][:, None]
             pic[name] = pic[name] / np.maximum(a, 1e-5)
-    np.savez_compressed(Path(out) / f"{kind}.npz", dx=g.dx, times=marks[:FRAMES], **pic)
+    return pic
 
 
-def cells_of(folder, kind):
+def cells_of(folder, kind, above=False):
     """Every frame cut to its own window and enlarged to a cell. Windows are cx, cy, half width, half height."""
     from scipy.ndimage import gaussian_filter, map_coordinates
     d = np.load(Path(folder) / f"{kind}.npz")
-    dx, wide, high = float(d["dx"]), KINDS[kind]["wide"], KINDS[kind]["high"]
+    dx, times_ = float(d["dx"]), d["times"]
+    d = {k: d[("top_" if above else "") + k] for k in ("alpha", "heat", "lights", "move")}
+    wide, high = KINDS[kind]["wide"], KINDS[kind]["high"]
     ax, ay = (np.arange(d["alpha"].shape[1]) + 0.5) * dx - wide / 2, (np.arange(d["alpha"].shape[2]) + 0.5) * dx
+    base = wide / 2 if above else 0.0  # what the picture shows under the point on the ground
+    ay = ay - base
     out = []
-    for n in range(FRAMES):
+    for n in range(len(d["alpha"])):
         al = d["alpha"][n]
         # Gone before the edges of what was simulated
         al = al * np.clip((wide / 2 - np.abs(ax)) / (0.12 * wide), 0, 1)[:, None] * np.clip((high - ay) / ((0.45 if kind == "fire" else 0.15) * high), 0, 1)[None]
-        if kind == "fire":
+        if above:
+            al = al * np.clip((ay + base) / (0.12 * wide), 0, 1)[None]
+            on = al > 0.015
+            xs, ys = ax[on.any(1)], ay[on.any(0)]
+            half = max(np.abs(xs).max(), (ys.max() - ys.min()) / 2) * 1.06 + 0.2
+            win = np.array([0.0, (ys.max() + ys.min()) / 2, half, half])
+        elif kind == "fire":
             win = np.array([0.0, high / 2 - 0.2, wide / 2, high / 2 + 0.2])
         else:
             on = al > 0.015
@@ -270,7 +316,7 @@ def cells_of(folder, kind):
         def grab(img, size, spread=0):
             u = (np.arange(size) + 0.5) / size * 2 - 1
             px = (win[0] + u * win[2] + wide / 2) / dx - 0.5
-            py = (win[1] - u * win[3]) / dx - 0.5
+            py = (win[1] - u * win[3] + base) / dx - 0.5
             gx, gy = np.meshgrid(px, py)
             src = gaussian_filter(img, spread) if spread else img
             return map_coordinates(src, [gx, np.maximum(gy, 0)], order=1 if spread else 3, mode="nearest") * (gy > -1.5)
@@ -282,7 +328,7 @@ def cells_of(folder, kind):
         out.append(dict(win=win, alpha=np.clip(grab(al, CELL), 0, 1), heat=np.clip(grab(filled(d["heat"][n]), CELL), 0, 1),
             lights=np.clip(np.stack([grab(filled(c), CELL) for c in d["lights"][n]]), 0, 1),
             move=np.stack([grab(filled(c), MOVE, 1.5) for c in d["move"][n]])))
-    return out, d["times"]
+    return out, times_
 
 
 def shade(f, sun=(0.55, 0.7, 0.3)):
@@ -303,30 +349,29 @@ def preview(folder):
     from PIL import Image
     for kind in KINDS:
         if (Path(folder) / f"{kind}.npz").exists():
-            fs, _ = cells_of(folder, kind)
-            img = np.vstack([np.hstack([shade(f) for f in fs[r * 8:r * 8 + 8]]) for r in range(4)])
+            fs = cells_of(folder, kind)[0] + cells_of(folder, kind, True)[0]
+            img = np.vstack([np.hstack([shade(f) for f in fs[r * 8:r * 8 + 8]]) for r in range(len(fs) // 8)])
             Image.fromarray((img * 255).astype(np.uint8)).save(Path(folder) / f"{kind}.png")
 
 
 def pack(folder, out):
-    """All the simulations in one sheet, 8 cells across and 4 rows for each, as `smoke.rs` of the engine reads it."""
+    """All the simulations in one sheet, 8 cells across: 4 rows for each from the side, then 2 for each from above, as `smoke.rs` of the engine reads it."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "textures"))
     import bc7
     size, small, table = CELL * 8, MOVE * 8, []
-    rows = 4 * len(KINDS)
+    rows = 6 * len(KINDS)
     light, heat = np.zeros((rows * CELL, size, 4), np.float32), np.zeros((rows * CELL, size, 4), np.float32)
     moves = np.full((rows * MOVE, small, 2), 128, np.uint8)
-    for at, kind in enumerate(KINDS):
-        fs, _ = cells_of(folder, kind)
-        for n, f in enumerate(fs):
-            row, col = at * 4 + n // 8, n % 8
+    for above in (False, True):
+        for n, f in enumerate(f for kind in KINDS for f in cells_of(folder, kind, above)[0]):
+            row, col = (4 * len(KINDS) if above else 0) + n // 8, n % 8
             cut = (slice(row * CELL, (row + 1) * CELL), slice(col * CELL, (col + 1) * CELL))
             L = f["lights"]
             light[cut] = np.stack([L[0], L[1], L[2], f["alpha"]], -1)
             heat[cut] = np.stack([L[3], L[4], L[5], f["heat"]], -1)
             most = np.maximum(np.abs(f["move"]).max((1, 2)), 1e-3)
             moves[row * MOVE:(row + 1) * MOVE, col * MOVE:(col + 1) * MOVE] = np.round(np.moveaxis(f["move"] / most[:, None, None], 0, -1) * 127 + 128)
-            table.append([*f["win"], *most, 0, 0])
+            table.append([*f["win"], *most, float(above), 0])
     mips = 7  # down to 4 pixels a cell: less would mix the frames
 
     def picture(x):
