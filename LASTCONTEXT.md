@@ -2,6 +2,14 @@
 
 > **Last updated**: 2026-12-28
 
+## Kinds of explosion (2026-12-28, branches `feat/smoke-variants` of the game and `feat/smoke-kinds` of the engine)
+- `Ordnance::explosion` is fuel: a ball of fire that leaves black smoke. `Ordnance::burst` is a charge, a grenade or a shell: gray smoke, or earth, sand or snow where `ground_soil` (`models/terrain.rs`) gives a color. Sandbox: `explode X Z R DAMAGE charge`.
+- The late smoke is denser: the simulation loses less, and the game only starts to erase it at 60 % of its life.
+- `assets/smoke/sheet.wsm` has 128 frames and takes 23.4 MB (11.7 before); the executable grows the same.
+- UHD 620, `iter`, 1280x720, `sandbox/bench_smoke_sheets.txt`, alone: 85.9 and 59.1 ms per frame with the simulation, 77.9 with puffs. The first round, with puffs (124.4), was still warming up.
+- Needs `wiel-engine` v0.1.20, already published and pinned.
+- Not played by hand.
+
 ## Snow and ice of ANTARCTICA (2026-12-28, branches `feat/snow-ice` of the game and of the engine)
 - The ground, the lake, the seracs and the roofs of the station use `MAT_SNOW` and `MAT_ICE`, new in the engine; the rocks get snow on top. `SNOW AND ICE` in the menu, `gfx set snow 0|1`. The textures are made by code, nothing comes from outside.
 - The lake is `MAT_ICE` up to 1.3 of its radius: past the shore its color is that of the snow, which covers it, so there is no border.
@@ -15,7 +23,7 @@
 - `ordnance.rs`: `explosion` from size 0.3 up adds a `Blast`, and whoever calls `blaze` again and again feeds one `Pyre`. The puffs are still there for TOASTER and PHOTOREAL without the advanced renderer.
 - UHD 620, `iter`, 1280x720, `GRAPHICS LAB` in `LOW`, by turns in one process (`sandbox/bench_smoke_sheets.txt`). Four explosions close to the camera: 93.5 and 80.9 ms per frame with puffs, 74.9 and 61.2 with the simulation. Only the two fires, one run: 45.8 and 42.2 ms. `cpu_update_ms` 0.20 to 0.28 in all of them.
 - Needs `wiel-engine` v0.1.18, already published and pinned.
-- Not played by hand. The late smoke of an explosion looks thin.
+- Not played by hand.
 
 ## Sprint 3 — SOTA Graphics Phase 3B (`wiel-engine v0.1.17` + `wiel-rts` branch `feat/graphics-phase3b`)
 - **Graphics UI & Ocean Presets (`src/game/graphics.rs`)**:
