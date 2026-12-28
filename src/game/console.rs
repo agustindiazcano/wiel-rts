@@ -78,7 +78,7 @@ commands (one per line, '#' comments):
   wait SECONDS                 let the simulation run
   frames N                     let N frames run
   screenshot PATH.png          save the next presented frame
-  stats                        print telemetry
+  stats                        print telemetry, with the memory of the process and of the GPU
   dumpscene DIR                export the frame for bench/realmap
   bench SECONDS [FILE.csv]     frame pacing, CPU and (with --gpu-timing) GPU pass times
   allocs [FRAMES] [EVERY]      heap allocations per frame, and who makes one of every EVERY (feature alloc-meter)
@@ -574,7 +574,9 @@ impl DebugConsole {
             "textures" => match parts.get(1).copied() {
                 Some("default" | "off" | "procedural") => game.menu.hd_textures = false,
                 Some("hd" | "on") => game.menu.hd_textures = true,
-                _ => println!("[console] usage: textures default|hd"),
+                Some("bc7") => renderer.set_compress_textures(true),
+                Some("rgba") => renderer.set_compress_textures(false),
+                _ => println!("[console] usage: textures default|hd|bc7|rgba"),
             },
             "tod" => match parts.get(1).copied() {
                 Some("day") => game.menu.time_of_day = TimeOfDay::Day,
@@ -794,6 +796,21 @@ impl DebugConsole {
                     game.player.gold,
                     game.cinematic_active(),
                     self.frozen
+                );
+                let (ram, gpu) = (wiel_engine::memory::process_memory(), renderer.memory_use());
+                let mb = |bytes: u64| bytes as f64 / (1 << 20) as f64;
+                println!(
+                    "[console] memory resident_mb={:.1} private_mb={:.1} free_mb={} gpu_mb={:.1} materials_mb={:.1} characters_mb={:.1} models_mb={:.1} targets_mb={:.1} geometry_mb={:.1} dynamic_mb={:.1}",
+                    mb(ram.resident),
+                    mb(ram.private),
+                    wiel_engine::memory::available_mb(),
+                    mb(gpu.gpu()),
+                    mb(gpu.materials),
+                    mb(gpu.characters),
+                    mb(gpu.models),
+                    mb(gpu.targets),
+                    mb(gpu.geometry),
+                    mb(gpu.dynamic)
                 );
             }
             "bench" => {

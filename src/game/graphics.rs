@@ -699,10 +699,11 @@ impl Graphics {
         line.clear();
         let _ = write!(
             line,
-            "RAM CACHE: {:.1} / {:.1} GB  -  {} BLOCKS",
+            "RAM CACHE: {:.1} / {:.1} GB  -  GAME {} MB  -  GPU {} MB",
             self.budget.target_mb as f32 / 1024.0,
             self.budget.total_mb as f32 / 1024.0,
-            self.budget.city_block_slots()
+            wiel_engine::memory::process_memory().private >> 20,
+            renderer.memory_use().gpu() >> 20
         );
         ui::text_in(renderer, line.as_str(), left, Y + 0.106, W - 0.036, 0.0135, DIM);
         ui::line(renderer, left, ROW_Y - 0.012, W - 0.036);

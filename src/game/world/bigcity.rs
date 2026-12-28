@@ -203,6 +203,8 @@ pub struct City {
     free: Vec<u16>,
     /// Keep visited blocks resident when RAM budget allows generous slot capacity.
     retain_visited: bool,
+    /// The PC ran short of RAM: the places over `SLOTS` are freed as their blocks go.
+    trimming: bool,
     /// Loads everything at once the next time: the map has just opened.
     fresh: bool,
     /// What the last `stream` saw, for `render`.
@@ -1243,6 +1245,7 @@ impl City {
             slots: (0..slot_cap).map(|_| Slot { block: 0, stage: 0, pieces: Vec::with_capacity(PIECES) }).collect(),
             free: (0..slot_cap as u16).rev().collect(),
             retain_visited: slot_cap > SLOTS,
+            trimming: false,
             fresh: true,
             frustum: Frustum::from_view_proj(Mat4::IDENTITY),
             focus: Vec3::ZERO,
@@ -1334,6 +1337,25 @@ impl City {
         found.then_some(best)
     }
 
+    /// Keeps only the blocks around the view from now on, and frees the memory of the others.
+    pub fn trim(&mut self) {
+        self.retain_visited = false;
+        self.trimming = self.slots.len() > SLOTS;
+    }
+
+    /// Frees the places over `SLOTS` from the end, up to the first one that is in use.
+    fn free_places(&mut self) {
+        while self.slots.len() > SLOTS && self.slots.last().is_some_and(|s| self.blocks[s.block as usize].slot as usize != self.slots.len() - 1) {
+            self.slots.pop();
+        }
+        let left = self.slots.len();
+        self.free.retain(|&k| (k as usize) < left);
+        if left <= SLOTS {
+            self.slots.shrink_to_fit();
+            self.trimming = false;
+        }
+    }
+
     /// Loads and drops blocks for a view, a little at a time. Returns whether the shadows around
     /// its focus changed.
     pub fn stream(&mut self, view: &View) -> bool {
@@ -1366,6 +1388,9 @@ impl City {
                     }
                 }
             }
+        }
+        if self.trimming {
+            self.free_places();
         }
         loop {
             // The closest block that is not whole
@@ -1651,6 +1676,35 @@ mod tests {
             assert_eq!(city.usage().2, bytes);
         }
         println!("at most {most} blocks");
+    }
+
+    /// Short of memory, the city goes back to its smallest size, and still loads everything around the view.
+    #[test]
+    fn trimming_frees_the_places_and_the_city_still_loads() {
+        let mut city = world().city.unwrap();
+        while city.slots.len() < SLOTS + 80 {
+            city.free.insert(0, city.slots.len() as u16);
+            city.slots.push(Slot { block: 0, stage: 0, pieces: Vec::with_capacity(PIECES) });
+        }
+        city.retain_visited = true;
+        for k in 0..60 {
+            city.fresh = true;
+            city.stream(&view(Vec2::new(-390.0 + 13.0 * k as f32, -200.0), 10.0));
+        }
+        let before = city.usage();
+        city.trim();
+        for k in 0..60 {
+            city.fresh = true;
+            let v = view(Vec2::new(390.0 - 13.0 * k as f32, 200.0), 10.0);
+            city.stream(&v);
+            for b in city.blocks.iter().filter(|b| b.tile.is_some() && gap(b.ix, b.iz, Vec2::new(v.eye.x, v.eye.z)) < LOAD) {
+                assert_eq!(city.slots[b.slot as usize].stage, STAGES);
+            }
+        }
+        assert_eq!(city.slots.len(), SLOTS);
+        assert!(!city.trimming && city.usage().2 < before.2);
+        let used = city.blocks.iter().filter(|b| b.slot != NO_SLOT).count();
+        assert_eq!(used + city.free.len(), SLOTS);
     }
 
     #[test]
