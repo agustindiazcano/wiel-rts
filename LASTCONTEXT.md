@@ -11,6 +11,13 @@ All measured on the UHD 620 at 1280x720.
 - **M5, Hi-Z culling** (`hiz.rs`): hides 81 to 98 % of the instances in the streets of BIG CITY, but saves about what it costs. Off; `gpucull on` tries it. The executable is 81.1 MiB, 11.0 of them code; no generic code worth removing.
 - Compared with `main` in captures of RED MESA: they look the same in TOASTER, CLASSIC, MEDIUM and ULTRA. Not played by hand.
 
+## Models sculpted with Wiel 3D Studio, without a graphics card (2026-12-27, branch `feat/studio-models`)
+- `wiel_studio sculpt` makes a model from a JSON file on the CPU alone: distance fields, draped cloth, painted layers, atlas, levels of detail and weights (`crates/wiel_studio/src/sculpt`).
+- Four new models, written in Python that writes that JSON (`tools/studio-models`): taxi, ambulance, marine (`outfit marine2`) and police officer (`outfit police2`). Nothing old was removed: `MODEL LAB` has each one beside its version of Blender, with a sign.
+- The new kits open their doors and break their glass like the others (`KitId::StudioTaxi`, `KitId::StudioAmbulance`).
+- `sandbox/studio_models_tour.txt` captures the comparison.
+- `MODEL LAB` without a window, in PHOTOREAL on the author's PC: 10.8 ms per frame looking at both ambulances and the house, 9.1 ms looking at the people.
+
 ## Sprint 1 — Stability, Zero Warnings, Traffic Fix, UI Unification & Idle `--release` Baselines (2026-12-27, branch `fix/sprint-1-stability-ui`)
 - **Zero compiler warnings**: cleaned all 35 compiler warnings across bin, test, and `--features alloc-meter` builds (`cargo check --all-targets` passes with 0 warnings on `wiel-engine v0.1.13`), removing genuinely dead helpers/fields (`WeaponStats::visual_scale`/`visual_color`, `Offhand::Grenade`, `Spot::Traffic(usize)` unused payload, unused constants/methods) and gating test/feature-only helpers with `#[cfg(test)]` / `#[cfg(feature = "alloc-meter")]`.
 - **Deterministic tests & squad follow fix**:

@@ -1,5 +1,5 @@
 //! Things that open and break: vehicles and a house with doors on hinges and panes of glass. The scripts
-//! of `tools/blender-lab` (`kit.py`) write each one as a `.glb` with a node per part and a `.txt` that says
+//! of `tools/blender-lab` (`kit.py`) and those of `tools/studio-models` (`Studio..`) write each one as a `.glb` with a node per part and a `.txt` that says
 //! how they go together. `game/kits.rs` moves them. Their meshes are the last ones in the list of the renderer.
 
 use std::sync::OnceLock;
@@ -20,6 +20,8 @@ pub enum KitId {
     Ambulance,
     Firetruck,
     House,
+    StudioTaxi,
+    StudioAmbulance,
 }
 
 struct Source {
@@ -34,7 +36,14 @@ macro_rules! source {
     };
 }
 
-const SOURCES: [Source; 4] = [source!("Taxi", "taxi"), source!("Ambulance", "ambulance"), source!("Firetruck", "firetruck"), source!("House", "house")];
+const SOURCES: [Source; 6] = [
+    source!("Taxi", "taxi"),
+    source!("Ambulance", "ambulance"),
+    source!("Firetruck", "firetruck"),
+    source!("House", "house"),
+    source!("StudioTaxi", "studio_taxi"),
+    source!("StudioAmbulance", "studio_ambulance"),
+];
 
 /// What turns: a door, with its hinge.
 pub struct Part {
@@ -257,11 +266,11 @@ pub fn hit(mesh: usize, origin: Vec3, dir: Vec3) -> Option<f32> {
 mod tests {
     use super::*;
 
-    const ALL: [KitId; 4] = [KitId::Taxi, KitId::Ambulance, KitId::Firetruck, KitId::House];
+    const ALL: [KitId; 6] = [KitId::Taxi, KitId::Ambulance, KitId::Firetruck, KitId::House, KitId::StudioTaxi, KitId::StudioAmbulance];
 
     #[test]
     fn every_kit_has_doors_glass_and_its_real_size() {
-        for (id, doors, panes, length) in [(KitId::Taxi, 4, 7, 5.5), (KitId::Ambulance, 5, 12, 7.1), (KitId::Firetruck, 6, 8, 9.6), (KitId::House, 9, 40, 13.6)] {
+        for (id, doors, panes, length) in [(KitId::Taxi, 4, 7, 5.5), (KitId::Ambulance, 5, 12, 7.1), (KitId::Firetruck, 6, 8, 9.6), (KitId::House, 9, 40, 13.6), (KitId::StudioTaxi, 4, 7, 5.5), (KitId::StudioAmbulance, 5, 12, 7.1)] {
             let k = kit(id);
             assert_eq!(k.parts.len(), doors, "{id:?}");
             assert!(k.panes.len() >= panes, "{id:?} has {} panes", k.panes.len());
@@ -296,10 +305,12 @@ mod tests {
 
     #[test]
     fn a_shot_finds_the_windshield() {
-        let k = kit(KitId::Taxi);
-        let hits = k.panes.iter().filter(|p| hit(p.mesh, Vec3::new(0.2, 1.15, 4.0), Vec3::NEG_Z).is_some()).count();
-        assert!(hits >= 2, "only {hits} panes from front to back");
-        assert!(k.panes.iter().all(|p| p.part.is_some() || hit(p.mesh, Vec3::new(0.0, 5.0, 4.0), Vec3::NEG_Z).is_none()));
+        for id in [KitId::Taxi, KitId::StudioTaxi] {
+            let k = kit(id);
+            let hits = k.panes.iter().filter(|p| hit(p.mesh, Vec3::new(0.2, 1.15, 4.0), Vec3::NEG_Z).is_some()).count();
+            assert!(hits >= 2, "{id:?}: only {hits} panes from front to back");
+            assert!(k.panes.iter().all(|p| p.part.is_some() || hit(p.mesh, Vec3::new(0.0, 5.0, 4.0), Vec3::NEG_Z).is_none()));
+        }
     }
 
     /// The stairs of the house join both floors.

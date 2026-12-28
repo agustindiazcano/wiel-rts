@@ -9,10 +9,10 @@ modellab at 1.8
 cam pose 0 1.75 4.6 0 1.12 0
 frames 6
 screenshot sandbox/out/lab_salute.png
-cam pose 1.35 1.80 1.25 1.35 1.72 0
+cam pose -2.7 1.80 1.25 -2.7 1.72 0
 frames 4
 screenshot sandbox/out/lab_face_replica.png
-cam pose -1.35 1.80 1.25 -1.35 1.72 0
+cam pose -5.4 1.80 1.25 -5.4 1.72 0
 frames 4
 screenshot sandbox/out/lab_face_original.png
 cam pose 0 1.75 4.6 0 1.12 0
