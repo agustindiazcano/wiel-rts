@@ -63,10 +63,14 @@ pub enum Outfit {
     MarineDesert,
     /// Police officer in her shirt and cap.
     Policewoman,
+    /// Marine in woodland camouflage made with the studio.
+    StudioMarine,
+    /// Police officer with short sleeves made with the studio.
+    StudioPolice,
 }
 
 impl Outfit {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 15] = [
         Self::Officer,
         Self::OfficerF,
         Self::Marine,
@@ -80,6 +84,8 @@ impl Outfit {
         Self::Worker,
         Self::MarineDesert,
         Self::Policewoman,
+        Self::StudioMarine,
+        Self::StudioPolice,
     ];
 
     pub fn label(self) -> &'static str {
@@ -97,6 +103,8 @@ impl Outfit {
             Self::Worker => "COLONY ENGINEER",
             Self::MarineDesert => "DESERT MARINE (M)",
             Self::Policewoman => "POLICE OFFICER (F)",
+            Self::StudioMarine => "WOODLAND MARINE (M)",
+            Self::StudioPolice => "POLICE OFFICER (M)",
         }
     }
 
@@ -123,6 +131,8 @@ impl Outfit {
             Self::Wehrmacht => CharacterId::Wehrmacht,
             Self::MarineDesert => CharacterId::MarineDesert,
             Self::Policewoman => CharacterId::Policewoman,
+            Self::StudioMarine => CharacterId::StudioMarine,
+            Self::StudioPolice => CharacterId::StudioPolice,
         }
     }
 

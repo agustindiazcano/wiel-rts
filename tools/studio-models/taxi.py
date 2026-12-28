@@ -203,7 +203,7 @@ for x in (0.40, -0.40):
     seat(m, (x, 0.345, 0.30), "#26272C", 0.56, 0.56)
 bench = join(brick((0, 0.60, -0.62), (0.72, 0.085, 0.27), 0.06), put(brick((0, 0.29, 0), (0.70, 0.30, 0.075), 0.06), (0, 0.62, -0.90), (-22, 0, 0)), k=0.03)
 m.look("vinyl", "#1B1C20", layer(tone="1 - 0.5*((every(x + 0.12, 0.24) < 0.004) | (abs(x) < 0.004))"))
-m.solid(bench, "vinyl", 0.016, error=0.003, faces=900, material="resin", smooth=60, reach=1.6)
+m.solid(bench, "vinyl", 0.016, error=0.003, faces=900, material="plain", smooth=60, reach=1.6)
 dash = [(1.10, 0.62), (1.10, 0.985), (0.88, 0.995), (0.76, 0.975), (0.69, 0.915), (0.73, 0.78), (0.83, 0.62)]
 m.look("dash", "#232428", layer("#15161A", "y > 0.95"), layer(tone="1 + noise(220, 1)*0.12"))
 m.solid(join(slab(dash, "side", -0.80, 0.80, 0.03), brick((0.40, 0.975, 0.74), (0.21, 0.035, 0.07), 0.03), k=0.03), "dash", 0.014, error=0.002, faces=900, reach=1.6, smooth=50)

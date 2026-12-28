@@ -3,7 +3,7 @@ hud off
 gfx photoreal
 map modellab
 wait 0.6
-cam pose 0 1.6 5.2 0 1.15 0
+cam pose 0 1.7 8.0 0 1.10 0
 frames 10
 screenshot sandbox/out/kits_people.png
 cam pose 2.6 1.75 1.5 2.7 1.62 0

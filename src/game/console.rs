@@ -112,7 +112,7 @@ commands (one per line, '#' comments):
   deploy KIND X Z | pack any X Z   a selected soldier goes and sets it up, or packs it
   detonate | gadgets           sets off the charges; reports what is planted
   gold N | weapon 1-26         economy / unlock + equip weapon (14-26: those of 1944)
-  outfit marine|desert|officer|police|gi|wehrmacht|scientist|scientist2|worker   player character model
+  outfit marine|marine2|desert|officer|police|police2|gi|wehrmacht|scientist|scientist2|worker   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose
   pair NAME|off                ANIMATION LAB: a formula and a clip of assets/motion, side by side
@@ -1046,7 +1046,9 @@ impl DebugConsole {
                 Some("worker") => game.player.outfit = Outfit::Worker,
                 Some("desert") => game.player.outfit = Outfit::MarineDesert,
                 Some("police") => game.player.outfit = Outfit::Policewoman,
-                _ => println!("[console] usage: outfit marine|desert|officer|police|gi|wehrmacht|scientist|scientist2|worker"),
+                Some("marine2") => game.player.outfit = Outfit::StudioMarine,
+                Some("police2") => game.player.outfit = Outfit::StudioPolice,
+                _ => println!("[console] usage: outfit marine|marine2|desert|officer|police|police2|gi|wehrmacht|scientist|scientist2|worker"),
             },
             "models" => match parts.get(1).copied() {
                 Some("textured") => renderer.procedural_soldiers = false,

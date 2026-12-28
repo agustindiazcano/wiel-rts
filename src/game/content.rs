@@ -91,6 +91,9 @@ pub enum CharacterId {
     MarineDesert,
     /// The police officer of `tools/blender-lab/policewoman.py`.
     Policewoman,
+    /// The marine and the police officer of `tools/studio-models`.
+    StudioMarine,
+    StudioPolice,
     /// The marine with an olive drab uniform, made at start-up.
     Garrison,
     /// The same in the colors of 1944.
@@ -117,8 +120,17 @@ macro_rules! character {
     };
 }
 
-const CHARACTERS: [CharacterFiles; 7] =
-    [character!("officer"), character!("marine"), character!("scientist_m"), character!("scientist_f"), character!("worker"), character!("marine_desert"), character!("policewoman")];
+const CHARACTERS: [CharacterFiles; 9] = [
+    character!("officer"),
+    character!("marine"),
+    character!("scientist_m"),
+    character!("scientist_f"),
+    character!("worker"),
+    character!("marine_desert"),
+    character!("policewoman"),
+    character!("studio_marine"),
+    character!("studio_police"),
+];
 
 /// Olive drab instead of camouflage.
 fn olive(c: [f32; 3]) -> [f32; 3] {

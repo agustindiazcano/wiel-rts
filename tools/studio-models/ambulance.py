@@ -268,7 +268,7 @@ for x in (-0.25, 0.25):
     m.tube([(sx + x * 1.12, F + 0.52, sz - 0.35), (sx + x * 1.18, F + 0.74, sz - 0.30), (sx + x * 1.18, F + 0.74, sz + 0.20), (sx + x * 1.12, F + 0.52, sz + 0.25)], 0.012, STEEL, 8, material="gunmetal")
 m.tube([(sx - 0.25, F + 0.44, sz - 0.95), (sx - 0.18, F + 0.44, sz - 1.03), (sx + 0.18, F + 0.44, sz - 1.03), (sx + 0.25, F + 0.44, sz - 0.95)], 0.018, GOLD, 10, material="gunmetal")
 lift = mul(shift(sx, F + 0.51, sz + 0.32), rot("x", -32))
-soft_ = dict(material="resin", smooth=60, reach=3.8, error=0.0015)
+soft_ = dict(material="plain", smooth=60, reach=3.8, error=0.0015)
 m.solid(relief(brick((sx, F + 0.51, sz - 0.31), (0.27, 0.05, 0.64), 0.045), "0 - 0.006*(line(z + 2.05, 0.012) | line(z + 2.50, 0.012))"), PAD, 0.014, faces=600, **soft_)
 m.solid(moved(brick((0, 0, 0.34), (0.27, 0.05, 0.34), 0.045), lift), PAD, 0.014, faces=300, **soft_)
 m.solid(moved(relief(ball((0, 0.10, 0.49), (0.21, 0.065, 0.15)), "0.010*noise(9, 2)"), lift), "#F0F1EE", 0.012, faces=420, **{**soft_, "material": "cloth"})
@@ -305,7 +305,7 @@ for k in range(5):  # what the cabinets hold
     while z < -3.30 + k * 0.695 + 0.52:
         w, h, c = rand.uniform(0.06, 0.16), rand.uniform(0.10, 0.30), rand.choice(COLORS)
         if rand.random() < 0.35:
-            m.lathe([(0, 0), (0, 0.035), (0.72, 0.035), (0.85, 0.014), (1, 0.014), (1, 0)], (0.86, F + 1.345, z + w / 2), (0.86, F + 1.345 + h, z + w / 2), c, 12, material="resin")
+            m.lathe([(0, 0), (0, 0.035), (0.72, 0.035), (0.85, 0.014), (1, 0.014), (1, 0)], (0.86, F + 1.345, z + w / 2), (0.86, F + 1.345 + h, z + w / 2), c, 12, material="plain")
         else:
             m.box((0.20, h, w), c, (0.95, F + 1.345 + h / 2, z + w / 2), 0.006)
             m.box((0.002, h * 0.35, w * 0.7), "#F4F4F0", (0.849, F + 1.345 + h * 0.6, z + w / 2))
@@ -326,11 +326,11 @@ for k, c in enumerate(("#3A7FC4", "#8E5AB0", "#3A7FC4")):
 for x in (-0.35, 0.35):
     m.tube([(x, 2.70, 0.4), (x, 2.60, 0.35), (x, 2.60, -3.0), (x, 2.70, -3.05)], 0.014, STEEL, 10, material="gunmetal")
 m.tube([(-0.35, 2.60, -1.2), (-0.35, 2.50, -1.2)], 0.004, STEEL, 6)
-m.solid(ball((-0.35, 2.40, -1.2), (0.055, 0.11, 0.022)), "#DDE8EC", 0.010, faces=200, material="resin", reach=3)
+m.solid(ball((-0.35, 2.40, -1.2), (0.055, 0.11, 0.022)), "#DDE8EC", 0.010, faces=200, material="plain", reach=3)
 m.tube([(-0.35, 2.29, -1.2), (-0.32, 2.05, -1.3), (-0.20, 1.72, -1.5), (-0.16, F + 0.62, -1.75)], 0.0035, "#DDE8EC", 5, 6)
 for z in (-2.6, -1.3, 0.0):
     m.box((0.30, 0.03, 0.75), "#FFFFFF", (0, 2.70, z), 0.01, material="resin.glow", ao=0)
-seat(m, (0.0, F, 0.45), PAD, 0.48, 0.62, -8, material="resin", turn=180)
+seat(m, (0.0, F, 0.45), PAD, 0.48, 0.62, -8, material="plain", turn=180)
 m.plan("lamp", 1.0, 0.98, 0.94, 0.0, 2.45, -1.3, 5.5)
 
 # --- Wheels: white steel with holes, and two tires on each side behind
