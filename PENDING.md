@@ -23,7 +23,7 @@
 - [ ] **Dedicated GPU & `--release` benchmarks**: run all presets and `sandbox/bench_graphics.txt` on a dedicated GPU (only Intel UHD 620 measured so far).
 
 - [ ] 🟡 **Simulated smoke** (`feat/smoke-sheets`, game and engine): play it by hand, make the late smoke denser, and add variants (fuel, grenade, dust).
-- [ ] 🟡 **Snow and ice**: ANTARCTICA uses `MAT_PLAIN`, a flat color. It needs materials of snow and ice in the engine: relief at several scales that fades with the size of the pixel, light through the snow, glints, and ice seen in depth.
+- [ ] 🟡 **Snow and ice** (`feat/snow-ice`, game and engine): done on ANTARCTICA. Left: play it by hand; the tracks of the vehicles can hardly be seen among the relief; footprints; the SNOW and ICE grounds of the maps made in the editor still use `MAT_PLAIN`; try another GPU.
 
 ### 2. High-Priority Manual Playtesting, Missions, UI & Audio
 - [ ] **`HOLLOW STATION`**: play full mission by hand (stage difficulty, 110 s escape, squad through doors, `J` radial orders, stalking/ceiling aliens), and decide whether large close creatures should fade in over-the-shoulder view. (`sandbox/bench_hollow.txt` `--release` baseline recorded in `LASTCONTEXT.md`.)

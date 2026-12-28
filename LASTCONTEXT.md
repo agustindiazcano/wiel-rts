@@ -2,6 +2,14 @@
 
 > **Last updated**: 2026-12-28
 
+## Snow and ice of ANTARCTICA (2026-12-28, branches `feat/snow-ice` of the game and of the engine)
+- The ground, the lake, the seracs and the roofs of the station use `MAT_SNOW` and `MAT_ICE`, new in the engine; the rocks get snow on top. `SNOW AND ICE` in the menu, `gfx set snow 0|1`. The textures are made by code, nothing comes from outside.
+- The lake is `MAT_ICE` up to 1.3 of its radius: past the shore its color is that of the snow, which covers it, so there is no border.
+- TOASTER and PHOTOREAL (CLASSIC) are the same, pixel by pixel, in 4 captures of ANTARCTICA and 2 of other maps.
+- UHD 620, `iter`, 1280x720, by turns in one process (`sandbox/bench_snow_ice.txt`), GPU time, off / on. `LOW`: dunes 11.9 and 13.0 / 13.3 and 13.5 ms; lake 13.1 and 13.1 / 14.4 and 14.4. `HIGH`: dunes 36.6 and 41.5 / 30.3 and 30.0; lake 46.6 and 41.6 / 41.7 and 40.2.
+- Needs `wiel-engine` v0.1.19, already published and pinned.
+- Not played by hand.
+
 ## Simulated explosions and fires (2026-12-28, branches `feat/smoke-sheets` of the game and of the engine)
 - `tools/smoke-lab` simulates a gas (Python, with its loops in `gas.c`) and writes `assets/smoke/sheet.wsm` (11.7 MB): 32 frames of an explosion and 32 of a fire that repeats, with light from six sides, heat and motion. The engine plays it in `smoke.rs` and `smoke.wgsl`: one quad per plume, sorted among the soft puffs.
 - `ordnance.rs`: `explosion` from size 0.3 up adds a `Blast`, and whoever calls `blaze` again and again feeds one `Pyre`. The puffs are still there for TOASTER and PHOTOREAL without the advanced renderer.
