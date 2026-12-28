@@ -16,6 +16,7 @@ mod render;
 mod repair;
 mod rig;
 mod rpc;
+mod sculpt;
 mod sidecar;
 mod soft_tissue;
 mod texture;
@@ -65,6 +66,20 @@ enum Commands {
         ir: PathBuf,
         #[arg(long)]
         out: PathBuf,
+    },
+    /// Make a model from a sculpt JSON file on the CPU alone (no GPU, no neural network): a kit (`.glb` and
+    /// `.txt`) or a person (`.chr` and `.tex`). See `docs cat sculpt`.
+    Sculpt {
+        file: PathBuf,
+        /// Folder of the results.
+        #[arg(long)]
+        out: PathBuf,
+        /// Name of the results, without extension (the one of the JSON file if it is not given).
+        #[arg(long)]
+        name: Option<String>,
+        /// Texture size of a person, for quick tries.
+        #[arg(long)]
+        size: Option<usize>,
     },
     /// Inspect a `.glb` file deterministically (nodes, materials, extensions, bounds, Y=0).
     Inspect { input: PathBuf },
@@ -307,6 +322,17 @@ fn run(cli: Cli) -> Result<(), String> {
                 );
             })
         }
+        Some(Commands::Sculpt { file, out, name, size }) => sculpt::read(&file).and_then(|mut m| {
+            m.ir.size = size.unwrap_or(m.ir.size);
+            let stem = name.unwrap_or_else(|| file.file_name().map_or("model".into(), |n| n.to_string_lossy().split('.').next().unwrap_or("model").to_string()));
+            std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+            match m.ir.kind {
+                sculpt::Kind::Kit => sculpt::kit::write(&m, &out, &stem),
+                sculpt::Kind::Person => sculpt::person::write(&m, &out, &stem),
+            }?;
+            println!("{}", serde_json::json!({ "ok": true, "name": m.ir.name, "parts": m.parts.len(), "path": out.join(&stem).display().to_string() }));
+            Ok(())
+        }),
         Some(Commands::Inspect { input }) => inspect_glb(&input)
             .and_then(|rep| serde_json::to_string_pretty(&rep).map_err(|e| e.to_string()))
             .map(|s| println!("{s}")),
