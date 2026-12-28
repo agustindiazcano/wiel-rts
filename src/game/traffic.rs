@@ -546,10 +546,21 @@ impl Traffic {
         let entry = c.entry();
         let ahead = (point(c.next) - point(c.to)) / BLOCK;
         let length = c.body.2 - c.body.1;
-        let full = (0..=(length / 3.0) as usize).any(|k| {
-            let p = entry + ahead * (k as f32 * 3.0);
-            self.close.iter().any(|h| h.vel.length_squared() < 2.0 && h.gap(p) < c.body.0 + 0.6)
-        });
+        let full = if c.next == c.from {
+            // A dead-end U-turn flips straight onto the opposite lane: require the landing footprint to be clear at any speed.
+            let origin = point(c.to) + ahead * (BLOCK - c.line()) + right_of(ahead) * c.slot();
+            let (from_d, to_d) = (c.body.1 - 1.0, c.body.2 + 3.5);
+            let steps = ((to_d - from_d) / 1.5).ceil().max(1.0) as usize;
+            (0..=steps).any(|k| {
+                let p = origin + ahead * (from_d + (to_d - from_d) * k as f32 / steps as f32);
+                self.close.iter().any(|h| h.gap(p) < c.body.0 + 0.6)
+            })
+        } else {
+            (0..=(length / 3.0) as usize).any(|k| {
+                let p = entry + ahead * (k as f32 * 3.0);
+                self.close.iter().any(|h| h.vel.length_squared() < 2.0 && h.gap(p) < c.body.0 + 0.6)
+            })
+        };
         // Nor in the middle of people who stand on the crossing.
         let folk = c.way_through().is_some_and(|b| (0..=8).any(|k| self.folk.iter().any(|q| q.distance_squared(b.at(k as f32 / 8.0)) < 3.0)));
         // With the siren on the light does not count, only that the crossing is free.
