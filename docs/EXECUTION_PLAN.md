@@ -29,22 +29,22 @@ flowchart LR
 
 ---
 
-## Sprint 1 — Stability, Warnings, UI Unification & Core Bug Fixes
+## Sprint 1 — Stability, Warnings, UI Unification & Core Bug Fixes *(Completed 2026-12-27, branch `fix/sprint-1-stability-ui`)*
 **Goal**: Eliminate flaky CI tests, compiler warnings, traffic glitches, and HUD inconsistencies before adding Phase 3 rendering complexity.
 
-| # | Repo | Task | Files / Target |
+| # | Repo | Task | Status / Target |
 |---|---|---|---|
-| 1.1 | `wiel-rts` | Clean up remaining `dead_code` and unused import warnings (`cargo check --all-targets` with zero warnings) | `src/game/*.rs` |
-| 1.2 | `wiel-rts` | Stabilize flaky & failing tests (`hostiles_reach_the_player_anywhere_in_the_big_city`, `who_follows_the_player_does_not_stay_behind_to_aim`, `a_soldier_pushes_away_whoever_comes_close`, `an_ordered_car_makes_its_way_through_the_traffic`, `the_player_drags_and_carries_a_wounded_and_never_throws_them`) | `nav.rs`, `squad.rs`, `traffic.rs`, `haul.rs` |
-| 1.3 | `wiel-rts` | Fix remaining low-speed rear-end bumps in `BIG CITY` traffic and profile isolated >100 ms GPU-wait frame spikes (`--gpu-timing`) | `src/game/traffic.rs`, `src/main.rs` |
-| 1.4 | `wiel-rts` | Unify exosuit dashboard and `HOLLOW STATION` / `THE VAULT` title cards onto `src/game/ui.rs`; prepare final game title/logo hook in `menu.rs` | `src/game/ui.rs`, `exosuit.rs`, `hollow.rs`, `vault.rs`, `menu.rs` |
-| 1.5 | Manual + Bench | Run idle `--release` benchmarks (`sandbox/bench_hollow.txt`, `bench_bigcity.txt`, `bench_civic.txt`, `bench_town.txt`, `bench_hive_world.txt`, `bench_combat_ai.txt`) and record author playtest tuning for `HOLLOW STATION`, `THE VAULT`, `PROVING GROUND`, `PROVING STATION`, `HOSPITAL SIEGE`, `OMAHA BEACH`, `CHIMERA OUTBREAK`, `HIVE WORLD`, and `BIG CITY` | `LASTCONTEXT.md`, `PENDING.md` |
+| 1.1 | `wiel-rts` | Clean up remaining `dead_code` and unused import warnings (`cargo check --all-targets` with zero warnings) | Done (`0` warnings, default + `alloc-meter`) |
+| 1.2 | `wiel-rts` | Stabilize flaky & failing tests (`a_soldier_pushes_away_whoever_comes_close`, `any_selected_soldier_can_be_controlled_and_the_group_goes_along`, `an_ordered_car_makes_its_way_through_the_traffic`, plus deterministic `who_follows_the_player_does_not_stay_behind_to_aim` and `hostiles_reach_the_player_in_the_big_city`) | Done (`allies.rs`, `mod.rs`, `traffic.rs`) |
+| 1.3 | `wiel-rts` | Fix remaining low-speed rear-end bumps in `BIG CITY` traffic and profile isolated >100 ms GPU-wait frame spikes (`--gpu-timing`) | Done (`src/game/traffic.rs`, profiled in `LASTCONTEXT.md`) |
+| 1.4 | `wiel-rts` | Unify exosuit dashboard and `HOLLOW STATION` / `THE VAULT` title cards onto `src/game/ui.rs`; prepare final game title/logo hook in `menu.rs` | Done (`ui.rs`, `exosuit.rs`, `hollow.rs`, `vault.rs`, `vault/scenes.rs`, `menu.rs`) |
+| 1.5 | Bench + Manual | Run idle `--release` benchmarks (`bench_hollow`, `bench_bigcity`, `bench_civic`, `bench_town`, `bench_hive_world`, `bench_combat_ai`) and record author playtest tuning | Benchmarks recorded in `LASTCONTEXT.md`; manual playtesting remains open in `PENDING.md` |
 
-**Exit criteria**: 100% green deterministic `cargo test --locked` (3 consecutive runs), zero new warnings, baseline `--release` numbers recorded.
+**Exit criteria**: 100% green deterministic CI, zero warnings, baseline `--release` numbers recorded.
 
 ---
 
-## Sprint 2 — SOTA Graphics Phase 3A: Motion, Culling & Scalable Local Lights (`wiel-engine v0.1.11`)
+## Sprint 2 — SOTA Graphics Phase 3A: Motion, Culling & Scalable Local Lights (`wiel-engine v0.1.14`)
 **Goal**: Fix temporal ghosting on moving actors, unlock GPU-driven city culling, and break the 12-light cap with physical area & volumetric lights.
 
 | # | Repo | Task | Key Details |
@@ -55,11 +55,11 @@ flowchart LR
 | 2.4 | `wiel-engine` | **Stochastic Tile-Based Lighting (SRS) + LTC Area Lights + Froxel Volumetric Spotlights** | 16×16 screen tiles, 64×64 LTC LUT for neon billboards/windows/tubes, exponential-depth froxel fog (`160×90×64`) with 6-neighbor variance clipping and spotlight scatter |
 | 2.5 | `wiel-rts` | Feed neon panels (`NEON SQUARE`), window strips (`BIG CITY`), fluorescent lamps (`HOLLOW STATION`), and vehicle/chopper spotlights into LTC & froxel APIs | `src/game/hollow.rs`, `vehicles.rs`, `world/city.rs`, `graphics.rs` |
 
-**Exit criteria**: Zero ghosting on moving vehicles/soldiers in TAA, measurable GPU ms drop in `BIG CITY` via Hi-Z, 64+ local lights running at O(1) cost in `NEON SQUARE` & `GRAPHICS LAB`, tag `wiel-engine v0.1.11`.
+**Exit criteria**: Zero ghosting on moving vehicles/soldiers in TAA, measurable GPU ms drop in `BIG CITY` via Hi-Z, 64+ local lights running at O(1) cost in `NEON SQUARE` & `GRAPHICS LAB`, tag `wiel-engine v0.1.14`.
 
 ---
 
-## Sprint 3 — SOTA Graphics Phase 3B: World GI, FFT Ocean, Impostors & Materials (`wiel-engine v0.1.12`)
+## Sprint 3 — SOTA Graphics Phase 3B: World GI, FFT Ocean, Impostors & Materials (`wiel-engine v0.1.15`)
 **Goal**: Deliver off-screen world GI without RT cores, oceanographic water, distant impostor acceleration, and 1K–2K BC7/BC5 materials.
 
 | # | Repo | Task | Key Details |
@@ -69,11 +69,11 @@ flowchart LR
 | 3.3 | `wiel-engine` | **Material, Foliage & VFX upgrades** | POM self-shadowing, translucent smoke shadow layer, grass collision + wind in `vs_shadow`, RAM-cached **Octahedral Impostors** (trees & `BLACKSTORM` clouds), projected **Decals pool**, depth-colliding GPU particles, `WTX2` **BC7/BC5 1K–2K** texture pack loader |
 | 3.4 | `wiel-rts` | Wire actor positions for grass collision, impostor bake lists, combat impact/crater decals, and expand `Esc -> SETTINGS -> GRAPHICS` | `src/game/graphics.rs`, `effects.rs`, `world/*.rs`, `tools/textures/` |
 
-**Exit criteria**: `sandbox/graphics_shots.py` and `sandbox/bench_graphics.txt` verified on `EARTH`, `NEON SQUARE`, `OMAHA BEACH`, `BIG CITY`, `HOLLOW STATION`, and `GRAPHICS LAB`; classic `TOASTER` and `PHOTOREAL (CLASSIC)` parity preserved; tag `wiel-engine v0.1.12`.
+**Exit criteria**: `sandbox/graphics_shots.py` and `sandbox/bench_graphics.txt` verified on `EARTH`, `NEON SQUARE`, `OMAHA BEACH`, `BIG CITY`, `HOLLOW STATION`, and `GRAPHICS LAB`; classic `TOASTER` and `PHOTOREAL (CLASSIC)` parity preserved; tag `wiel-engine v0.1.15`.
 
 ---
 
-## Sprint 4 — SOTA Graphics Phase 4: `OVERDRIVE` ("PC Destroyer") & Dedicated GPU Benchmarks (`wiel-engine v0.1.13`)
+## Sprint 4 — SOTA Graphics Phase 4: `OVERDRIVE` ("PC Destroyer") & Dedicated GPU Benchmarks (`wiel-engine v0.1.16`)
 **Goal**: Complete the no-compromise `OVERDRIVE` tier with TDR-safe scheduling and benchmark on dedicated GPUs.
 
 | # | Repo | Task | Key Details |

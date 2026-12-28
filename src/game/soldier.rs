@@ -28,15 +28,6 @@ pub enum Gender {
     Female,
 }
 
-impl Gender {
-    pub fn pitch(self) -> f32 {
-        match self {
-            Self::Male => 1.0,
-            Self::Female => 1.24,
-        }
-    }
-}
-
 /// Which set of body meshes a soldier wears. All outfits share one skeleton.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Outfit {
@@ -63,10 +54,14 @@ pub enum Outfit {
     MarineDesert,
     /// Police officer in her shirt and cap.
     Policewoman,
+    /// Marine in woodland camouflage made with the studio.
+    StudioMarine,
+    /// Police officer with short sleeves made with the studio.
+    StudioPolice,
 }
 
 impl Outfit {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 15] = [
         Self::Officer,
         Self::OfficerF,
         Self::Marine,
@@ -80,6 +75,8 @@ impl Outfit {
         Self::Worker,
         Self::MarineDesert,
         Self::Policewoman,
+        Self::StudioMarine,
+        Self::StudioPolice,
     ];
 
     pub fn label(self) -> &'static str {
@@ -97,6 +94,8 @@ impl Outfit {
             Self::Worker => "COLONY ENGINEER",
             Self::MarineDesert => "DESERT MARINE (M)",
             Self::Policewoman => "POLICE OFFICER (F)",
+            Self::StudioMarine => "WOODLAND MARINE (M)",
+            Self::StudioPolice => "POLICE OFFICER (M)",
         }
     }
 
@@ -123,6 +122,8 @@ impl Outfit {
             Self::Wehrmacht => CharacterId::Wehrmacht,
             Self::MarineDesert => CharacterId::MarineDesert,
             Self::Policewoman => CharacterId::Policewoman,
+            Self::StudioMarine => CharacterId::StudioMarine,
+            Self::StudioPolice => CharacterId::StudioPolice,
         }
     }
 
@@ -203,8 +204,6 @@ pub enum Offhand {
     Knife,
     /// Throws a grenade, whatever its model.
     Throw(MeshId),
-    /// Throws a standard hand grenade.
-    Grenade,
     /// Reaching down to scavenge supplies or handing a magazine to a teammate.
     Reach,
     /// Quick weapon swap transition.
@@ -217,7 +216,7 @@ impl Offhand {
         let s = t * t * (3.0 - 2.0 * t);
         match self {
             Self::Knife => Vec3::new(0.36, 0.12, 0.26).lerp(Vec3::new(-0.04, 0.10, 0.62), s),
-            Self::Throw(_) | Self::Grenade => Vec3::new(0.30, 0.34, -0.12).lerp(Vec3::new(0.06, 0.20, 0.56), t * t),
+            Self::Throw(_) => Vec3::new(0.30, 0.34, -0.12).lerp(Vec3::new(0.06, 0.20, 0.56), t * t),
             Self::Reach => Vec3::new(0.24, -0.05, 0.12).lerp(Vec3::new(0.08, -0.28, 0.58), (t * std::f32::consts::PI).sin().max(0.0)),
             Self::Swap => Vec3::new(0.18, -0.18, 0.05).lerp(Vec3::new(0.02, -0.04, 0.24), s),
         }
@@ -588,7 +587,7 @@ pub fn pose_on(p: &SoldierPose, frame: &Frame, st: &Stance) -> Skeleton {
             lowest = lowest.min(most);
         }
         hip_y += (lowest - hip_y).max(-0.12) * on_foot;
-        let mut plant = |foot: &clip::Foot, thigh: &mut Mat4, shin: &mut Mat4| {
+        let plant = |foot: &clip::Foot, thigh: &mut Mat4, shin: &mut Mat4| {
             let toward = |a: f32| Vec3::new(a.sin(), 0.0, a.cos());
             let (middle, toe) = legs::sole(foot.heel, toward(foot.face), foot.pitch);
             let still = shin.transform_point3(-Vec3::Y * legs::SOLE) + Vec3::Y * hip_was;

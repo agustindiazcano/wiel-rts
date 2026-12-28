@@ -34,11 +34,29 @@ and skeletal rigs, and opt-in C17 XPBD soft-tissue zones (disabled by default)."
   wiel_studio bake --out-dir <dir> [--preset P]    Run wgpu compute Material Graph (albedo/ORM/normal)\n\
   wiel_studio animate <bay|ir> --clip C --out G    Export .glb with glTF 2.0 Motion DSL animation channels\n\
   wiel_studio export-chr <bay|ir> --out <chr.json> Retarget humanoid to wiel-engine 13-bone .chr skeleton\n\
+  wiel_studio sculpt <file.json> --out <dir>       Kit (.glb + .txt) or person (.chr + .tex) on the CPU alone\n\
   wiel_studio sidecar-status                       Query optional Python/CUDA neural worker\n\
   wiel_studio export-sample <bay> [--preset P]     Pack a hero sample .glb directly to export-dir\n\
   wiel_studio project-texture --mesh G --image I --out O  Project photo albedo + COLOR_0 + normals onto .glb\n\
   wiel_studio validate-and-render <in.glb> --mode shaded|wireframe|normals|silhouette|uv|all\n\
                                                    Render 6-view diagnostic sheet(s) + JSON QA report",
+    },
+    DocEntry {
+        id: "sculpt",
+        title: "Sculpt: Models From JSON on the CPU Alone",
+        body: "`wiel_studio sculpt <file.json> --out <dir> [--name N] [--size N]` needs no GPU and no neural network.\n\
+A file has `name`, `kind`, `curves`, `fields`, `looks`, `parts` and, for a kit, `plan`:\n\
+  kind kit      .glb with a node per moving part and colors in its vertices, and a .txt plan of its doors,\n\
+                panes, wheels, solid boxes and lights (the format of tools/blender-lab/README.md in wiel-rts)\n\
+  kind person   .chr (3 levels of detail, 13 bones, 29,800 triangles at most) and .tex (two atlases)\n\
+  fields        distance fields made of shapes: ball, limb, brick, rod, slab, join, meet, carve, grow, shell,\n\
+                both, place, relief, formula, thread, mesh, cached and use\n\
+  looks         a color and layers over it; each layer has a mask, which is an expression of the point (x y z),\n\
+                its normal (nx ny nz) and its place in the part (lx ly lz)\n\
+  parts         a source (field, cloth, mesh, box, lathe, tube, prism, text), a look, a material and a node\n\
+Expressions know noise, line, step, clamp, every, star, text and the named curves. Parts are kept in \
+target/studio-models/cache, so a second run only makes what changed. tools/studio-models in wiel-rts writes \
+these files with Python: start from its README and its taxi.py.",
     },
     DocEntry {
         id: "bays",

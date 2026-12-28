@@ -3,7 +3,9 @@
 //! The counters belong to each thread, so those that make meshes or play sounds are not mixed with the frame.
 
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
+#[cfg(feature = "alloc-meter")]
+use std::cell::RefCell;
 
 use super::Phase;
 
@@ -16,6 +18,7 @@ pub struct Tally {
     pub bytes: u64,
 }
 
+#[cfg(feature = "alloc-meter")]
 struct Trace {
     /// One of every `every` allocations is kept.
     every: u64,
@@ -26,6 +29,7 @@ struct Trace {
 thread_local! {
     static PHASE: Cell<usize> = const { Cell::new(0) };
     static TALLY: [Cell<Tally>; PHASES] = const { [const { Cell::new(Tally { count: 0, bytes: 0 }) }; PHASES] };
+    #[cfg(feature = "alloc-meter")]
     static TRACE: RefCell<Option<Trace>> = const { RefCell::new(None) };
 }
 
@@ -49,6 +53,7 @@ fn note(size: usize) {
             return;
         }
         // What the trace itself allocates finds it borrowed and is left out.
+        #[cfg(feature = "alloc-meter")]
         let _ = TRACE.try_with(|t| {
             if let Ok(mut t) = t.try_borrow_mut() {
                 if let Some(t) = t.as_mut() {
@@ -94,6 +99,7 @@ pub fn tally() -> [Tally; PHASES] {
 }
 
 /// Frames that `allocs` is measuring.
+#[cfg(feature = "alloc-meter")]
 #[derive(Default)]
 pub struct Measure {
     left: u32,
@@ -104,6 +110,7 @@ pub struct Measure {
     last: u64,
 }
 
+#[cfg(feature = "alloc-meter")]
 impl Measure {
     pub fn start(&mut self, frames: u32, every: Option<u64>) {
         self.each.clear();

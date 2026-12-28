@@ -67,6 +67,7 @@ impl Gore {
         self.stains.clear();
     }
 
+    #[cfg(test)]
     pub fn count(&self) -> usize {
         self.gibs.len()
     }

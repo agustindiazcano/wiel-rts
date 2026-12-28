@@ -84,8 +84,6 @@ pub struct WeaponStats {
     pub pellets: u32,
     /// Launches this instead of bullets.
     pub round: Option<Round>,
-    pub visual_scale: [f32; 3],
-    pub visual_color: [f32; 4],
 }
 
 impl WeaponKind {
@@ -515,8 +513,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Smg => WeaponStats {
                 name: "SMG",
@@ -534,8 +530,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::AssaultRifle => WeaponStats {
                 name: "ASSAULT RIFLE",
@@ -553,8 +547,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Flamethrower => WeaponStats {
                 name: "FLAMETHROWER",
@@ -572,8 +564,6 @@ impl WeaponKind {
                 is_flame: true,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::M249 => WeaponStats {
                 name: "M249 SAW",
@@ -591,8 +581,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Shotgun => WeaponStats {
                 name: "SHOTGUN",
@@ -610,8 +598,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 9,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::GrenadeLauncher => WeaponStats {
                 name: "GRENADE LAUNCHER",
@@ -629,8 +615,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: Some(Round::Shell),
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::MissileLauncher => WeaponStats {
                 name: "MISSILE LAUNCHER",
@@ -648,8 +632,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: Some(Round::Missile),
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Revolver => WeaponStats {
                 name: "REVOLVER",
@@ -667,8 +649,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Sniper => WeaponStats {
                 name: "SNIPER RIFLE",
@@ -686,8 +666,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Gatling => WeaponStats {
                 name: "GATLING",
@@ -705,8 +683,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Plasma => WeaponStats {
                 name: "PLASMA RIFLE",
@@ -724,8 +700,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: Some(Round::Plasma),
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::SmartGun => WeaponStats {
                 name: "SMART GUN",
@@ -743,8 +717,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Colt => WeaponStats {
                 name: "M1911 COLT",
@@ -762,8 +734,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Thompson => WeaponStats {
                 name: "M1A1 THOMPSON",
@@ -781,8 +751,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Garand => WeaponStats {
                 name: "M1 GARAND",
@@ -800,8 +768,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::CarbineM1 => WeaponStats {
                 name: "M1 CARBINE",
@@ -819,8 +785,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Bar => WeaponStats {
                 name: "BAR M1918",
@@ -838,8 +802,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::TrenchGun => WeaponStats {
                 name: "M1897 TRENCH GUN",
@@ -857,8 +819,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 9,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Bazooka => WeaponStats {
                 name: "M1A1 BAZOOKA",
@@ -876,8 +836,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: Some(Round::Rocket),
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Mg42 => WeaponStats {
                 name: "MG 42 (CAPTURED)",
@@ -895,8 +853,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Springfield => WeaponStats {
                 name: "M1903 SPRINGFIELD",
@@ -914,8 +870,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Kar98 => WeaponStats {
                 name: "KAR98K (CAPTURED)",
@@ -933,8 +887,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Kar98Scope => WeaponStats {
                 name: "KAR98K ZF39",
@@ -952,8 +904,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Mp40 => WeaponStats {
                 name: "MP 40 (CAPTURED)",
@@ -971,8 +921,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
             Self::Luger => WeaponStats {
                 name: "LUGER P08",
@@ -990,8 +938,6 @@ impl WeaponKind {
                 is_flame: false,
                 pellets: 1,
                 round: None,
-                visual_scale: [1.0, 1.0, 1.0],
-                visual_color: [1.0, 1.0, 1.0, 1.0],
             },
         }
     }
@@ -1239,26 +1185,6 @@ impl Inventory {
     /// Total weight including worn armor.
     pub fn total_weight(&self) -> f32 {
         self.pack.weight() + self.loadout.armor_weight()
-    }
-
-    /// Consumes one grenade of the currently selected quick-slot grenade kind (falling back to Frag).
-    pub fn use_active_grenade(&mut self) -> Option<GrenadeKind> {
-        let preferred = self.loadout.active_grenade_kind();
-        if let Some(k) = self.pack.find(preferred.item_kind()) {
-            self.pack.remove(k);
-            return Some(preferred);
-        }
-        for slot in self.loadout.grenades.into_iter().flatten() {
-            if let Some(k) = self.pack.find(slot.item_kind()) {
-                self.pack.remove(k);
-                return Some(slot);
-            }
-        }
-        if let Some(k) = self.pack.find(ItemKind::Grenade) {
-            self.pack.remove(k);
-            return Some(GrenadeKind::Frag);
-        }
-        None
     }
 
     pub fn grenades_of(&self, g: GrenadeKind) -> u32 {

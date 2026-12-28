@@ -215,6 +215,7 @@ impl Jets {
         }
     }
 
+    #[cfg(test)]
     pub fn airborne(&self) -> usize {
         self.list.iter().filter(|j| !j.landed()).count()
     }
