@@ -325,6 +325,8 @@ impl Game {
     pub(super) fn update_weather(&mut self, dt: f32) {
         if let Some(made) = &self.world.made {
             self.workshop.weather.update(dt, &made.plan);
+        } else if self.world.map_id == MapId::SnowTown {
+            self.workshop.weather.update(dt, &FLURRY);
         }
     }
 
@@ -346,8 +348,12 @@ impl Game {
     }
 
     pub(super) fn render_weather(&self, renderer: &mut Renderer) {
-        let Some(made) = &self.world.made else { return };
         let ahead: Vec3 = -self.camera.view_matrix().row(2).truncate();
+        if self.world.map_id == MapId::SnowTown {
+            let roofed = |p: Vec3| self.world.town.as_ref().is_some_and(|t| t.inside(p).is_some());
+            return self.workshop.weather.snowfall(renderer, &FLURRY, self.menu.time_of_day, self.camera.eye_position(), ahead, &roofed);
+        }
+        let Some(made) = &self.world.made else { return };
         self.workshop.weather.render(renderer, &made.plan, self.made_hour(), self.camera.eye_position(), ahead);
         self.render_goals(renderer);
     }
@@ -412,6 +418,13 @@ impl Game {
     }
 }
 
+/// Snow and wind of SNOW TOWN.
+static FLURRY: std::sync::LazyLock<super::custom::Plan> = std::sync::LazyLock::new(|| {
+    let mut plan = super::custom::Plan::default();
+    plan.set_dial(Dial::Snow, 0.55);
+    plan
+});
+
 /// One thing that a mission asks for.
 struct Goal {
     what: &'static str,
@@ -466,7 +479,7 @@ fn only_elsewhere() -> impl Iterator<Item = usize> {
     use super::ids::MeshId::*;
     let named = [
         Terrain, TerrainAlien, TerrainCity, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, TerrainLab, TerrainWaterLab, TerrainWall,
-        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, TerrainEffects, HollowFloor, HollowWalls, HollowCeiling, HollowDig, VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall, CityBarracks,
+        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, TerrainEffects, TerrainSnowTown, SnowTownIce, SnowTownDetail, HollowFloor, HollowWalls, HollowCeiling, HollowDig, VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall, CityBarracks,
     ];
     named.into_iter().map(|m| m as usize).chain(super::ids::MeshId::ALL_COUNT..super::models::foliage::first())
 }

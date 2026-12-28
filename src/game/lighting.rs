@@ -275,7 +275,7 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
             },
         },
         // Antarctica: low sun and blowing snow.
-        MapId::Antarctica => match time_of_day {
+        MapId::Antarctica | MapId::SnowTown => match time_of_day {
             TimeOfDay::Day => Lighting {
                 sun_dir: Vec3::new(0.62, 0.50, 0.44).normalize(),
                 sun_color: [0.92, 0.88, 0.82],

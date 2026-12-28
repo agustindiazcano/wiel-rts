@@ -6,7 +6,7 @@
 
 use std::sync::LazyLock;
 
-use glam::{Vec2, Vec3};
+use glam::{Quat, Vec2, Vec3};
 
 use super::catalog::{stock, Placed};
 use super::lettering::text;
@@ -39,9 +39,21 @@ pub enum Kind {
     Burger,
     /// The large hospital of SIEGE.
     Mercy,
+    /// Houses of SNOW TOWN, each one from its seed.
+    Lodge0,
+    Lodge1,
+    Lodge2,
+    Lodge3,
+    Lodge4,
+    Lodge5,
+    Lodge6,
+    Lodge7,
+    Lodge8,
+    Lodge9,
 }
 
-pub const KINDS: [Kind; 10] = [Kind::HouseA, Kind::HouseB, Kind::Market, Kind::Police, Kind::Hospital, Kind::Flats, Kind::Station, Kind::Canopy, Kind::Burger, Kind::Mercy];
+pub const KINDS: [Kind; 10 + LODGES.len()] = [Kind::HouseA, Kind::HouseB, Kind::Market, Kind::Police, Kind::Hospital, Kind::Flats, Kind::Station, Kind::Canopy, Kind::Burger, Kind::Mercy, Kind::Lodge0, Kind::Lodge1, Kind::Lodge2, Kind::Lodge3, Kind::Lodge4, Kind::Lodge5, Kind::Lodge6, Kind::Lodge7, Kind::Lodge8, Kind::Lodge9];
+pub const LODGES: [Kind; 10] = [Kind::Lodge0, Kind::Lodge1, Kind::Lodge2, Kind::Lodge3, Kind::Lodge4, Kind::Lodge5, Kind::Lodge6, Kind::Lodge7, Kind::Lodge8, Kind::Lodge9];
 
 /// What is drawn together.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -54,6 +66,8 @@ pub enum Part {
     Pane,
     /// Never: the solid box of a model.
     Hidden,
+    /// Never: the steps that stop bullets under a sloped roof.
+    Slope,
 }
 
 const PARTS: [Part; 3] = [Part::Shell, Part::Inside, Part::Pane];
@@ -118,6 +132,12 @@ pub struct Plan {
     pub half: Vec2,
     /// Floors with a roof over them. The roof is one more; 0 is something without an inside.
     pub storeys: u8,
+    /// Flights of stairs: as many as floors, or one less where the roof is sloped and nobody goes up there.
+    pub flights: u8,
+    /// Height of a sloped roof whose ridge runs along X, or 0 if it is flat.
+    gable: f32,
+    /// Snow on the roof, the sills and the foot of the walls.
+    snow: bool,
     pub pieces: Vec<Piece>,
     words: Vec<Word>,
     pub openings: Vec<Opening>,
@@ -162,7 +182,7 @@ const NONE: Rgb = [1.0; 3];
 
 impl Plan {
     fn new(half: (f32, f32), storeys: u8, wall: Rgb, mat: u8, paint: Rgb, trim: Rgb) -> Self {
-        Self { half: Vec2::new(half.0, half.1), storeys, pieces: Vec::new(), words: Vec::new(), openings: Vec::new(), doors: Vec::new(), well: None, models: Vec::new(), tables: Vec::new(), lamps: Vec::new(), wall: (wall, mat), paint, trim }
+        Self { half: Vec2::new(half.0, half.1), storeys, flights: storeys, gable: 0.0, snow: false, pieces: Vec::new(), words: Vec::new(), openings: Vec::new(), doors: Vec::new(), well: None, models: Vec::new(), tables: Vec::new(), lamps: Vec::new(), wall: (wall, mat), paint, trim }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -210,6 +230,12 @@ impl Plan {
                 // Painted on the inside
                 let (w0, w1) = (line - side * half, line - side * (half + 0.02));
                 p.add(k, Part::Inside, Solid::No, MAT_PLAIN, at(u0, y0, w0), at(u1, y1.min(STOREY - SLAB), w1), p.paint);
+                if p.snow && k == 0 && y0 == 0.0 {
+                    // Drift against the foot of the wall
+                    let h = hash2((u0 * 3.0) as i32, (line * 5.0) as i32);
+                    p.add(k, Part::Shell, Solid::No, MAT_SNOW, at(u0, 0.0, line + side * half), at(u1, 0.10 + 0.10 * h, line + side * (half + 0.34 + 0.2 * h)), SNOW);
+                    p.add(k, Part::Shell, Solid::No, MAT_SNOW, at(u0, 0.0, line + side * half), at(u1, 0.20 + 0.16 * h, line + side * (half + 0.14 + 0.1 * h)), SNOW);
+                }
             }
         };
         let mut u = a;
@@ -236,6 +262,9 @@ impl Plan {
             let (z0, z1) = (line + side * 0.02, line + side * 0.06);
             let is_door = sill == 0.0;
             self.add(k, Part::Pane, Solid::No, MAT_PLAIN, at(l + f, sill, z0), at(r - f, head - f, z1), if is_door { mul_rgb(trim, 0.55) } else { PANE });
+            if !is_door && self.snow {
+                self.add(k, Part::Shell, Solid::No, MAT_SNOW, at(l - 0.04, sill + f, line + side * 0.04), at(r + 0.04, sill + f + 0.07, line + side * (OUT + 0.09)), SNOW);
+            }
             if !is_door {
                 // Curtain behind some of them, and a cross bar
                 let h = hash2((c * 2.0) as i32 + k as i32 * 17, (line * 2.0) as i32);
@@ -266,7 +295,7 @@ impl Plan {
         let x0 = -self.half.x + 0.5;
         let (lo, hi) = (Vec2::new(x0, -3.0), Vec2::new(x0 + 2.0, 3.0));
         self.well = Some(Well { lo, hi, up: -1.0 });
-        let (n, side) = (self.storeys, x0 + 2.5);
+        let (n, side) = (self.flights, x0 + 2.5);
         let (tread, riser) = (PINE, mul_rgb(WHITE, 0.8));
         for k in 0..n {
             for s in 0..STEPS {
@@ -279,6 +308,12 @@ impl Plan {
         }
         // Closed under the first flight
         self.wall(0, true, lo.y - 0.5, (lo.x - 0.35, side + IN), false, &[]);
+        if n < self.storeys {
+            // The top floor has a railing around the hole
+            let (side, y) = (side - 0.25, 1.0);
+            self.add(n, Part::Inside, Solid::Body, MAT_WOOD, v3(side - 0.05, 0.0, lo.y), v3(side + 0.05, y, hi.y + 0.1), OAK);
+            return self.add(n, Part::Inside, Solid::Body, MAT_WOOD, v3(lo.x - 0.35, 0.0, hi.y), v3(side - 0.05, y, hi.y + 0.1), OAK);
+        }
         // Hut over the last one, open to the back
         let (col, mat) = self.wall;
         let top = 2.4;
@@ -287,6 +322,9 @@ impl Plan {
         put((lo.x - 0.5 - OUT, lo.x - 0.5 + OUT), (lo.y, hi.y + 0.65), (0.0, top));
         put((lo.x - 0.35, side - OUT), (hi.y + 0.35, hi.y + 0.65), (0.0, top));
         put((lo.x - 0.75, side + 0.25), (lo.y - 0.15, hi.y + 0.75), (top, top + 0.14));
+        if self.snow {
+            self.add(n, Part::Shell, Solid::No, MAT_SNOW, v3(lo.x - 0.70, top + 0.14, lo.y - 0.10), v3(side + 0.20, top + 0.36, hi.y + 0.70), SNOW);
+        }
         self.add(n, Part::Pane, Solid::No, MAT_PLAIN, v3(lo.x - 0.35, 0.0, lo.y + 0.06), v3(side - OUT, top, lo.y + 0.10), DARK);
     }
 
@@ -299,7 +337,7 @@ impl Plan {
             return self.add(0, Part::Inside, Solid::No, mat, v3(-e.x, 0.0, -e.y), v3(e.x, 0.02, e.y), col);
         }
         let mut rects = vec![(-e, e)];
-        if let Some(w) = self.well {
+        if let Some(w) = self.well.filter(|_| k <= self.flights) {
             rects = vec![(-e, Vec2::new(e.x, w.lo.y)), (Vec2::new(-e.x, w.hi.y), e), (Vec2::new(w.hi.x, w.lo.y), Vec2::new(e.x, w.hi.y))];
         }
         for (a, b) in rects {
@@ -311,14 +349,27 @@ impl Plan {
     /// Flat roof with a parapet.
     fn roof(&mut self, col: Rgb) {
         let n = self.storeys;
-        self.floor(n, col, MAT_CONCRETE);
+        self.floor(n, col, if self.snow { MAT_SNOW } else { MAT_CONCRETE });
         let Vec2 { x, y: z } = self.half;
         let ((wall, mat), trim) = (self.wall, self.trim);
         for s in [-1.0f32, 1.0] {
             for (a, b) in [((-x - OUT, s * z - OUT), (x + OUT, s * z + OUT)), ((s * x - OUT, -z + OUT), (s * x + OUT, z - OUT))] {
                 self.add(n, Part::Shell, Solid::Body, mat, v3(a.0, 0.0, a.1), v3(b.0, PARAPET - 0.08, b.1), wall);
-                self.add(n, Part::Shell, Solid::Body, MAT_CONCRETE, v3(a.0 - 0.04, PARAPET - 0.08, a.1 - 0.04), v3(b.0 + 0.04, PARAPET, b.1 + 0.04), trim);
+                let (mat, trim, more) = if self.snow { (MAT_SNOW, SNOW, 0.08) } else { (MAT_CONCRETE, trim, 0.0) };
+                self.add(n, Part::Shell, Solid::Body, mat, v3(a.0 - 0.04, PARAPET - 0.08, a.1 - 0.04), v3(b.0 + 0.04, PARAPET + more, b.1 + 0.04), trim);
             }
+        }
+    }
+
+    /// Sloped roof: what is drawn comes from `slopes`, and these are its solid steps.
+    fn pitch(&mut self, h: f32) {
+        let n = self.storeys;
+        self.gable = h;
+        self.floor(n, OAK, MAT_WOOD);
+        let (x, z) = (self.half.x + OUT, self.half.y + OUT);
+        for s in 0..4 {
+            let (y, w) = (s as f32 * h * 0.25, z * (1.0 - (s as f32 + 0.5) * 0.25));
+            self.add(n, Part::Slope, Solid::Body, MAT_PLAIN, v3(-x, y, -w), v3(x, y + h * 0.25, w), OAK);
         }
     }
 
@@ -890,6 +941,196 @@ fn burger() -> Plan {
     p
 }
 
+const SNOW: Rgb = [0.71, 0.77, 0.85];
+
+/// House of SNOW TOWN: size, floors, roof, walls, windows and what each floor is used for come from the seed.
+fn lodge(seed: i32) -> Plan {
+    let dice = |k: i32| hash2(seed * 13 + 5, k * 7 + 3);
+    let x = 5.5 + (seed * 2 % 3) as f32;
+    let z = if seed % 4 < 2 { 5.5 } else { 6.5 };
+    let storeys = [2u8, 1, 2, 3, 2, 1, 3, 2, 2, 1][seed as usize % 10];
+    let sloped = storeys == 1 || storeys == 2 && seed % 8 != 7;
+    let (wall, mat) = [
+        (srgb(0.45, 0.28, 0.17), MAT_WOOD),
+        (srgb(0.50, 0.16, 0.13), MAT_WOOD),
+        (srgb(0.80, 0.76, 0.68), MAT_PLAIN),
+        (srgb(0.52, 0.51, 0.49), MAT_STONE),
+        (srgb(0.24, 0.36, 0.42), MAT_WOOD),
+        (srgb(0.62, 0.47, 0.30), MAT_WOOD),
+        (srgb(0.74, 0.58, 0.36), MAT_PLAIN),
+    ][seed as usize % 7];
+    let paint = lerp_rgb(srgb(0.86, 0.80, 0.70), srgb(0.72, 0.78, 0.80), dice(1));
+    let trim = if seed % 3 == 0 { srgb(0.24, 0.15, 0.10) } else { srgb(0.86, 0.86, 0.84) };
+    let mut p = Plan::new((x, z), storeys, wall, mat, paint, trim);
+    p.snow = true;
+    p.flights = storeys - sloped as u8;
+    if p.flights > 0 {
+        p.stairs();
+    }
+    // The rooms keep to the right of the stairs, which end at x - 3
+    let hall = -x + 5.0;
+    let way = hall + 1.0;
+    let left = if p.flights > 0 { -x + 3.0 } else { -x + OUT };
+    let more = |k: i32| x > 7.0 && dice(k) < 0.7;
+    for k in 0..storeys {
+        let n = k as i32 * 10;
+        let mut f = vec![window(-x + 2.0), window(x - 2.0)];
+        let mut b = vec![window(x - 2.0)];
+        if k == 0 {
+            f.push(door(way));
+            b.push(door(way));
+        } else {
+            // Off the partition of the bedrooms
+            f.push(window(hall));
+            b.push(window(-x + 2.0));
+        }
+        if more(n + 11) {
+            f.push(window(way + 3.5));
+        }
+        let mut l = vec![window(4.5)];
+        if k > 0 && dice(n + 12) < 0.6 {
+            l.push(window(-4.5));
+        }
+        // Between the furniture of that wall
+        let back = match (k, seed % 3) {
+            (0, 0) => -2.5,
+            (0, 1) => -4.5,
+            _ => -3.5,
+        };
+        p.around(k, &f, &b, &l, &[window(back), window(2.5)]);
+        p.floor(k, if dice(n + 13) < 0.5 { PINE } else { OAK }, MAT_WOOD);
+        p.lamp(k, x - 3.0, 2.5);
+        p.lamp(k, x - 3.0, -2.5);
+        if k == 0 {
+            p.wall(0, true, -0.5, (left, x - OUT), false, &[Op(way, 2.6, 0.0, 2.35)]);
+            match seed % 3 {
+                // Living room and kitchen
+                0 => {
+                    p.deco(0, (x - 2.6, 0.02, 2.6), (3.0, 0.015, 2.4), MAT_CLOTH, lerp_rgb(srgb(0.52, 0.20, 0.18), srgb(0.18, 0.28, 0.42), dice(20)));
+                    p.stack(0, MeshId::Sofa, (x - 1.9, 0.0, 0.5), 0, [0.42 + 0.3 * dice(21), 0.50, 0.60]);
+                    p.stand(0, MeshId::Television, (x - 3.9, z - 0.4), 2);
+                    p.stand(0, MeshId::KitchenCounter, (x - 0.50, -3.9), 3);
+                    p.stand(0, MeshId::Stove, (x - 0.50, -2.99), 3);
+                    p.stand(0, MeshId::Fridge, (x - 0.55, -1.0), 3);
+                    p.table(0, (x - 3.0, -2.5), 1);
+                    p.chair(0, (x - 3.0, -3.4), 0);
+                    p.chair(0, (x - 3.0, -1.6), 2);
+                }
+                // Shop, with its stock at the back
+                1 => {
+                    p.shelves(0, (x - 2.5, 2.9), 2, seed);
+                    p.stand(0, MeshId::DrinksFridge, (x - 0.9, 0.12), 0);
+                    p.stand(0, MeshId::DrinksFridge, (x - 2.25, 0.12), 0);
+                    p.pallets(0, (x - 1.0, -2.0), 2, seed);
+                    p.sign(0, ["GROCERY", "HARDWARE", "BAKERY"][seed as usize / 3 % 3], v3(way, 2.52, z + OUT + 0.06), Vec3::X, 0.34, srgb(0.95, 0.90, 0.78), false);
+                }
+                // Office of the town, or its doctor
+                _ => {
+                    p.desk(0, (x - 1.9, 1.2));
+                    p.stand(0, MeshId::BedSingle, (x - 0.75, -1.7), 2);
+                    p.stand(0, MeshId::Wardrobe, (x - 0.55, 0.75 - z), 3);
+                    p.sign(0, ["CLINIC", "POST", "RANGERS"][seed as usize / 3 % 3], v3(way, 2.52, z + OUT + 0.06), Vec3::X, 0.34, srgb(0.95, 0.90, 0.78), false);
+                }
+            }
+            if p.flights == 0 {
+                p.stand(0, MeshId::BedSingle, (-x + 0.75, -1.7), 2);
+                p.stand(0, MeshId::BroadleafPlant, (-x + 0.6, 0.45), 0);
+            }
+            continue;
+        }
+        match (seed + k as i32) % 3 {
+            // One open room, for storage
+            0 => p.pallets(k, (x - 1.0, -0.3), 3, seed + 40),
+            // Desks
+            1 => {
+                p.desk(k, (x - 1.9, -1.2));
+                p.stand(k, MeshId::Wardrobe, (x - 0.55, z - 0.75), 3);
+            }
+            // Two bedrooms
+            _ => {
+                p.wall(k, false, way, (-z + OUT, z - OUT), false, &[door(-2.5), door(2.5)]);
+                p.wall(k, true, -0.5, (way + IN, x - OUT), false, &[]);
+                p.stand(k, MeshId::BedDouble, (x - 1.0, 0.68), 0);
+                p.stand(k, MeshId::BedSingle, (x - 0.75, -1.70), 2);
+                p.stand(k, MeshId::Wardrobe, (x - 0.55, 0.75 - z), 3);
+                p.stand(k, MeshId::Wardrobe, (x - 0.55, z - 0.75), 3);
+            }
+        }
+    }
+    let top = if sloped { 2.3 + 0.9 * dice(3) } else { 0.0 };
+    if sloped { p.pitch(top) } else { p.roof(SNOW) }
+    // Chimney, against the right wall
+    let (cx, cz, tall) = (x - 1.0, -1.3, if sloped { top + 0.5 } else { 1.7 });
+    p.add(storeys, Part::Shell, Solid::Body, MAT_STONE, v3(cx - 0.4, 0.0, cz - 0.4), v3(cx + 0.4, tall, cz + 0.4), srgb(0.40, 0.33, 0.30));
+    p.trim(storeys, (cx, tall, cz), (0.92, 0.14, 0.92), MAT_SNOW, SNOW);
+    // Step and porch
+    p.trim(0, (way, 0.0, z + 0.7), (2.4, 0.03, 1.3), MAT_WOOD, OAK);
+    p.trim(0, (way, 2.80, z + 0.75), (2.7, 0.10, 1.3), MAT_WOOD, OAK);
+    p.trim(0, (way, 2.90, z + 0.75), (2.8, 0.20, 1.4), MAT_SNOW, SNOW);
+    for s in [-1.2, 1.2] {
+        p.trim(0, (way + s, 0.0, z + 1.3), (0.12, 2.80, 0.12), MAT_WOOD, OAK);
+    }
+    p
+}
+
+/// Snow on a flat roof, by squares of a meter: one large square would be as dark in the middle as next to the parapet.
+fn roof_snow(b: &mut MeshBuilder, plan: &Plan) {
+    let e = plan.half - OUT;
+    let y = plan.storeys as f32 * STOREY;
+    let (nx, nz) = ((e.x * 2.0).round() as i32, (e.y * 2.0).round() as i32);
+    let at = |i: i32, j: i32| {
+        let (u, w) = (i as f32 / nx as f32, j as f32 / nz as f32);
+        let edge = (u.min(1.0 - u) * 2.0 * e.x).min(w.min(1.0 - w) * 2.0 * e.y);
+        v3((u * 2.0 - 1.0) * e.x, y + 0.02 + 0.16 * smooth(0.9, 0.0, edge) + 0.03 * hash2(i, j), (w * 2.0 - 1.0) * e.y)
+    };
+    b.mat(MAT_SNOW);
+    for i in 0..nx {
+        for j in 0..nz {
+            let mid = (at(i, j) + at(i + 1, j + 1)) * 0.5;
+            // The stairs and their hut
+            if plan.well.is_some_and(|w| mid.x < w.hi.x + 0.8 && mid.z > w.lo.y - 0.9 && mid.z < w.hi.y + 0.9) {
+                continue;
+            }
+            b.quad([at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)], SNOW, Vec3::Y);
+        }
+    }
+}
+
+/// Sloped roof of a plan: gables, boards, the snow over them and icicles.
+fn slopes(b: &mut MeshBuilder, plan: &Plan) {
+    let (y, h) = (plan.storeys as f32 * STOREY, plan.gable);
+    let (x, z) = (plan.half.x + OUT, plan.half.y + OUT);
+    let (col, mat) = plan.wall;
+    b.mat(mat);
+    for s in [-1.0f32, 1.0] {
+        b.tri(v3(s * x, y, -z), v3(s * x, y, z), v3(s * x, y + h, 0.0), col, Vec3::X * s);
+        b.mat(MAT_PLAIN);
+        b.bx(v3(s * x, y + h * 0.36, 0.0), v3(0.10, 0.9, 0.9), plan.trim);
+        b.bx(v3(s * (x + 0.03), y + h * 0.36, 0.0), v3(0.08, 0.72, 0.72), PANE);
+        b.mat(mat);
+    }
+    let long = (z * z + h * h).sqrt();
+    let (reach, wide) = (long + 0.65, 2.0 * x + 1.0);
+    for s in [-1.0f32, 1.0] {
+        let tilt = Quat::from_rotation_x(s * (h / z).atan());
+        let (down, up) = (tilt * v3(0.0, 0.0, s), tilt * Vec3::Y);
+        let ridge = v3(0.0, y + h, 0.0);
+        b.mat(MAT_WOOD);
+        b.bx_rot(ridge + down * reach * 0.5 + up * 0.06, v3(wide, 0.14, reach), tilt, OAK);
+        b.mat(MAT_SNOW);
+        b.rbox_rot(ridge + down * (reach * 0.5 - 0.05) + up * 0.25, v3(wide + 0.04, 0.26, reach + 0.10), tilt, 0.09, SNOW);
+        b.mat(MAT_ICE);
+        let eave = ridge + down * reach;
+        for i in 0..(wide * 2.2) as i32 {
+            let r = hash2(i, (plan.half.x * 7.0 + s * 3.0) as i32 + plan.storeys as i32 * 31);
+            if r > 0.35 {
+                let at = eave + v3((i as f32 + r) / 2.2 - wide * 0.5, 0.0, 0.0);
+                b.cyl(at, at - Vec3::Y * (0.12 + 0.50 * r * r), 0.028, 0.003, 4, [0.55, 0.72, 0.84]);
+            }
+        }
+    }
+}
+
 static PLANS: LazyLock<[Plan; KINDS.len()]> = LazyLock::new(|| {
     KINDS.map(|k| match k {
         Kind::HouseA => house(false),
@@ -902,6 +1143,7 @@ static PLANS: LazyLock<[Plan; KINDS.len()]> = LazyLock::new(|| {
         Kind::Canopy => canopy(),
         Kind::Burger => burger(),
         Kind::Mercy => mercy(),
+        _ => lodge(k as i32 - Kind::Lodge0 as i32),
     })
 });
 
@@ -947,7 +1189,21 @@ pub fn build(k: usize) -> MeshData {
         b.mat(if w.glow { MAT_GLOW } else { MAT_PLAIN });
         text(&mut b, w.s, w.at, w.right, Vec3::Y, w.h, w.col);
     }
-    if part == Part::Pane { b.finish_raw() } else { b.finish() }
+    if plan.gable > 0.0 && storey == plan.storeys && part == Part::Shell {
+        slopes(&mut b, plan);
+    }
+    if part == Part::Pane {
+        return b.finish_raw();
+    }
+    let mut mesh = b.finish();
+    if plan.snow && plan.gable == 0.0 && storey == plan.storeys && part == Part::Shell {
+        let mut b = MeshBuilder::new(MAT_SNOW);
+        roof_snow(&mut b, plan);
+        let (more, first) = (b.finish_raw(), mesh.vertices.len() as u16);
+        mesh.indices.extend(more.indices.iter().map(|i| i + first));
+        mesh.vertices.extend(more.vertices);
+    }
+    mesh
 }
 
 pub fn traits(k: usize) -> MeshTraits {

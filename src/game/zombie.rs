@@ -1348,6 +1348,18 @@ impl ZombieManager {
                     ZombieKind::Shambler
                 }
             }
+            // Infected neighbors, aliens that leap and, later, soldiers.
+            MapId::SnowTown => {
+                let w = self.wave as f32;
+                let alien = if self.wave >= 2 { (0.08 + 0.03 * w).min(0.26) } else { 0.0 };
+                self.hatch = rng.gen::<f32>() < alien;
+                if self.hatch {
+                    pick(rng.gen(), &[(0.25, ZombieKind::Warrior)], ZombieKind::Runner)
+                } else {
+                    let soldier = if self.wave >= 3 { (0.06 + 0.02 * w).min(0.20) } else { 0.0 };
+                    pick(rng.gen(), &[(soldier, ZombieKind::Soldier), ((0.03 * w).min(0.14), ZombieKind::Brute), ((0.10 * w).min(0.32), ZombieKind::Runner)], ZombieKind::Shambler)
+                }
+            }
             MapId::Fortress | MapId::Normandy | MapId::Siege => ZombieKind::Soldier,
             MapId::Hollow | MapId::Vault => {
                 self.hatch = true;
@@ -3311,7 +3323,7 @@ impl ZombieManager {
             _ => [0.80; 3],
         };
         // Frost on the crew of the station
-        let frost = if self.map_id == MapId::Antarctica { 0.55 } else { 0.0 };
+        let frost = if matches!(self.map_id, MapId::Antarctica | MapId::SnowTown) { 0.55 } else { 0.0 };
         let mul = self.tint_var[i] * fade;
         std::array::from_fn(|k| ((base[k] + ([0.72, 0.88, 1.0][k] - base[k]) * frost) * mul).clamp(0.0, 1.0))
     }
