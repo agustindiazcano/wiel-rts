@@ -88,8 +88,12 @@
 
 ## Agent-First 3D & Animation Studio (`wiel-studio`) & `MODEL SHOWCASE` Map (2026-12-27)
 - [x] **M0 + M1 + M2 Rust Core + M3 + M4 Core + Colab Pro GPU Bridge (`feat/wiel-studio-m0`)**: added `MapId::ModelShowcase` (`MODEL SHOWCASE`, 8 dedicated bays + central 5×5 m turntable + south procedural comparison bay + live `.glb` mtime hot-reload via `Renderer::set_meshes`), added `3D STUDIO` menu button (`src/game/menu.rs`, `src/game/studio_launch.rs`), and built standalone workspace crate `crates/wiel_studio/` (`doctor` with Colab Pro CLI check, `docs ls|find|cat|schema`, `asset_ir.schema.json` with `schemars 1.0`, stdio JSON-RPC 2.0 server `rpc`, native MCP stdio server `mcp`, `init`/`build`/`inspect`/`preset`/`rig-hard-surface`/`bake`/`animate`/`export-chr`/`project-texture`/`sidecar-status`, smooth curved geometry engine `geom.rs` (`ParametricLathe`/`ParametricLoft`/`ParametricCapsule`), pure-Rust BSP CSG booleans & Loop subdivision (`mesh_ops.rs`), native `gltf-json` `.glb` packer with `TEXCOORD_0` UVs, embedded PNG `baseColorTexture`, and glTF 2.0 `animations` channels, headless `wgpu` 6-view `validate_and_render` with all 5 diagnostic modes + textured sampling + two-pass Fresnel transmissive glass + fallback smooth normals, WGSL compute Layered PBR Material Graph baker, pure-Rust reference photo texture & vertex-color projector (`texture.rs`), lazy Python/CUDA sidecar + Google Colab Pro remote GPU runner (`sidecar/colab_neural_runner.py`, verified live on T4 with `VAST-AI/TripoSG` + `project-texture` on `.357 Magnum` in `assets/studio/revolver.glb`), Universal Declarative Motion DSL, C17 XPBD soft-tissue kernel `csrc/soft_tissue.c` (`wk_soft_step`), 13-bone `wiel-engine` `.chr` retargeter (`chr.rs`), standalone `crates/wiel_studio/README.md`, and interactive `eframe`/`egui` + `wgpu` window with live inline 6-view GPU preview & Wear/Dirt/Damage/Wetness sliders).
-- [ ] **M2/M4 Extended Multi-View Neural Texturing**: add multi-view 360° neural texturing (`MV-Adapter` / `TRELLIS.2-4B` / `GeoSAM2` / `HoloPart`) on Colab L4/T4 for complex 360° characters/vehicles, plus optional `manifold-rust` / `xatlas` and MPFB2 CC0 human morph bases.
-- [ ] **M5 — `wiel-engine` PBR/Glass/Skin Upgrade & Standalone Repo Extraction**: full textured PBR + `KHR_materials_transmission` glass + glTF skinning/animation playback in `wiel-engine`, then extract `crates/wiel_studio/` to its own Git repository.
+- [x] **M0–M5 Completion (`feat/wiel-studio-m5` + `wiel-engine` `feat/pbr-glass-skin`)**:
+  - Pure-Rust 0-VRAM manifold mesh repairer (`wiel_studio repair` + `project-texture --repair`, JSON-RPC `asset.repair`, MCP `studio_repair`) welding duplicate vertices, collapsing degenerate slivers without opening holes, resolving non-manifold edges, capping boundary loops, orienting outward normals (`>= 0.98`), and grounding to `Y = 0` while preserving meter scale & embedded textures (`assets/studio/revolver.glb` now passes `validate-and-render --mode all` with `non_manifold_edges: 0`, `boundary_edges: 0`, `degenerate_triangles: 0`, `outward_normals_ratio: 0.9977`, `grounded_y0: true`).
+  - Generic `wiel-engine` M5 PBR asset pipeline (`src/pbr_asset.rs`, `src/shaders/pbr_asset.wgsl`): UV-textured PBR (`baseColorTexture`, optional `normalTexture` & ORM via embedded PNG), two-pass `KHR_materials_transmission` + IOR Schlick Fresnel glass, and glTF 2.0 skinning + keyframe animation channels (`Renderer::set_pbr_asset`, `Renderer::submit_pbr_asset`), wired into `MODEL SHOWCASE` (`src/game/model_showcase.rs`) with zero Cargo dependency on `wiel_studio`.
+  - Extended `crates/wiel_studio/sidecar/colab_neural_runner.py` with `--texture-360` multi-view neural texturing (`TRELLIS.2-4B` on L4 24 GB / `MV-Adapter` on T4 16 GB).
+- [x] **Publish `wiel-engine` `v0.1.13` (PR #63)** and pin `tag = "v0.1.13"` in `Cargo.toml` (clean `Cargo.lock` pointing to GitHub).
+- [ ] **Standalone Repo Extraction**: optionally extract `crates/wiel_studio/` into its own Git repository (`git subtree split`).
 
 ## Memory & VRAM Optimization Plan (2026-12-27)
 - [ ] **Master Memory & VRAM Plan** ([docs/MEMORY_AND_VRAM_PLAN.md](docs/MEMORY_AND_VRAM_PLAN.md)): focus on GPU VRAM/bandwidth, CPU cache locality, and UMA guardrails in Rust + `wgpu` (not chasing arbitrary low-RAM numbers on 16–32 GB PCs).
@@ -100,6 +104,11 @@
   - [ ] **Phase M5 (`wiel-engine` + `wiel-rts`)**: Two-pass Hi-Z GPU occlusion culling (`multi_draw_indexed_indirect`) and periodic `cargo-bloat` / `cargo-llvm-lines` audit on cold paths.
 
 ## MODEL LAB: what is left (2026-12-27)
+- [x] Police officer, taxi, ambulance, fire engine, house, tyrannosaurus and our own alien, with doors that open and glass that breaks (branch `feat/real-models`).
+- [x] `wiel-engine` 0.1.12 (`MAT_GLASS`) published and pinned.
+- [ ] Use the new taxi, ambulance and fire engine in the traffic of `BIG CITY` (they need far versions), and the house in its streets.
+- [ ] Doors and glass of the kits on other maps, for the squad and the hostiles, and driving the kits.
+- [ ] Cost of `MODEL LAB` in `--release` with the kits on the UHD 620.
 - [x] Models by Blender scripts (AK-47, police car, human figure, golem, replica of the marine) and their map, with movements of our own.
 - [ ] Replica of the marine: narrower shoulders with the arms down, and a face with more detail.
 - [ ] If the author likes them: use the replica as an outfit, the AK-47 as a weapon of the shop, the car in the traffic, and the golem as the giant of section 17 of [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md). The car and the AK need a cheaper model first.
@@ -278,7 +287,9 @@
 - [ ] 🔴 **Beach of BIG CITY to the author's taste**: walk it by hand, drive a car over the sand and shoot by the water.
 - [ ] 🟡 **Beach of BIG CITY, measure with the PC idle**: FPS with and without people (`beach off`), in both graphics modes.
 - [ ] 🟢 **Beach of BIG CITY, details**: no splashes, waves nor sound of the sea; the lifeguard does not leave the hut, and people do not leave the sand for the streets.
-- [ ] 🟢 **BIG CITY, around it**: a highway over the streets instead of crossing them.
+- [x] **BIG CITY, highways over the streets** (`models/viaduct.rs`): two viaducts, one over the other, with a ramp at the seafront and one at the side of each; traffic on top and below.
+- [ ] 🔴 **Highways of BIG CITY to the author's taste**: drive up the three ramps, get out up there, and walk under them with the camera in third person.
+- [ ] 🟢 **Highways of BIG CITY, details**: the traffic only uses the ramp of the seafront; soldiers and vehicles cannot be sent up there with an order (soldiers do follow the player); creatures do not climb; nobody jumps over the walls.
 - [ ] 🟢 **Thin solids and the dash**: with the longest frame a dash crosses boxes under 1.36 m thick.
 - [ ] 🟢 **Open doors of BIG CITY from the street**: a dark panel shows behind them, because the model of the facade has no hole.
 - [ ] 🔴 **Buildings of BIG CITY to the author's taste**: try by hand the lifts, third-person camera in the halls and the time that soldiers take to climb.

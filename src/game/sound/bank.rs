@@ -72,10 +72,12 @@ pub enum Sfx {
     Clap,
     Bass,
     Stab,
+    /// A pane that breaks.
+    Glass,
 }
 
 impl Sfx {
-    pub const ALL: [Sfx; 61] = [
+    pub const ALL: [Sfx; 62] = [
         Self::Pistol,
         Self::Smg,
         Self::Rifle,
@@ -137,6 +139,7 @@ impl Sfx {
         Self::Clap,
         Self::Bass,
         Self::Stab,
+        Self::Glass,
     ];
 }
 
@@ -700,6 +703,22 @@ fn shot(sfx: Sfx) -> Vec<f32> {
             finish(render(0.18, |t| {
                 let w = n.next();
                 body.low(w, 420.0) * decay(t, 0.0, 0.030) * 3.0 + wet.band(w, 1500.0 - 4500.0 * t, 2.5) * decay(t, 0.008, 0.035)
+            }))
+        }
+        Sfx::Glass => {
+            let mut n = Noise(173);
+            let (mut crack, mut rain) = (Filter::default(), Filter::default());
+            let mut modes: [Osc; 14] = Default::default();
+            finish(render(0.95, |t| {
+                // The crack, and then the pieces that ring one by one as they land.
+                let w = n.next();
+                let ring: f32 = modes.iter_mut().enumerate()
+                    .map(|(i, o)| {
+                        let k = i as f32;
+                        o.sine(2300.0 + 613.0 * k + 170.0 * (k * 2.7).sin()) * decay(t, 0.02 + 0.047 * k + 0.02 * (k * 5.1).sin().abs(), 0.045) * 0.16
+                    })
+                    .sum();
+                crack.high(w, 3200.0) * decay(t, 0.0, 0.030) * 0.9 + rain.high(w, 5200.0) * decay(t, 0.05, 0.16) * 0.28 + ring
             }))
         }
         Sfx::HitMetal => {

@@ -199,6 +199,8 @@ pub struct World {
     pub city: Option<Box<bigcity::City>>,
     /// Buildings of TOWN, with their floors.
     pub town: Option<Box<town::Town>>,
+    /// Kits with doors, glass and floors (MODEL LAB).
+    pub yard: Option<Box<crate::game::kits::Yard>>,
     /// What was built on the open maps, and the buildings that can be entered.
     pub built: built::Built,
     /// Destructible / weldable doors and barricadable windows.
@@ -212,6 +214,8 @@ pub struct World {
     old_hulls: Vec<hull::Hull>,
     /// Whoever is on foot, for those who drive.
     pub people: Vec<Vec2>,
+    /// The same up on the highways of BIG CITY.
+    pub people_up: Vec<Vec2>,
 }
 
 /// Landing pad of the dropship on LV-426 (ship nose points to -Z, ramp opens toward +Z / the hive).
@@ -777,6 +781,7 @@ impl World {
             held: Vec::new(),
             city: None,
             town: None,
+            yard: None,
             built: built::Built::new(cell_for(arena_half_size, 2.0), map_id.is_open() || map_id == MapId::Custom),
             barriers: crate::game::barriers::Barriers::default(),
             open: None,
@@ -784,6 +789,7 @@ impl World {
             hulls: Vec::with_capacity(hull::MOST),
             old_hulls: Vec::with_capacity(hull::MOST),
             people: Vec::with_capacity(192),
+            people_up: Vec::with_capacity(64),
         };
         world.index_colliders();
         world
@@ -1104,6 +1110,9 @@ impl World {
             }
         });
         if let Some(t) = self.trace_loose(origin, dir, false).filter(|&t| t < best) {
+            (best, surface) = (t, Some(Surface::Wall));
+        }
+        if let Some(t) = self.city.as_ref().and_then(|_| crate::game::models::viaduct::trace(origin, dir, best)) {
             (best, surface) = (t, Some(Surface::Wall));
         }
         for slab in &self.overhead {

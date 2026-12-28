@@ -1,0 +1,62 @@
+# MODEL LAB: people, creatures, vehicles and the house, their doors and their glass (with --maps and an empty folder)
+hud off
+gfx photoreal
+map modellab
+wait 0.6
+cam pose 0 1.6 5.2 0 1.15 0
+frames 10
+screenshot sandbox/out/kits_people.png
+cam pose 2.6 1.75 1.5 2.7 1.62 0
+frames 4
+screenshot sandbox/out/kits_police.png
+cam pose -9 2.6 -8.5 -16 2.4 -16
+modellab at 2.0
+frames 6
+screenshot sandbox/out/kits_rex.png
+modellab at 10.3
+frames 6
+screenshot sandbox/out/kits_rex_bite.png
+cam pose 17 2.0 -11.5 14 1.7 -16
+frames 6
+screenshot sandbox/out/kits_alien.png
+modellab at 2.0
+cam pose -15.5 1.9 11.5 -11 0.9 17
+frames 6
+screenshot sandbox/out/kits_taxi.png
+cam pose 5.5 2.4 10.5 0 1.3 18
+frames 6
+screenshot sandbox/out/kits_ambulance.png
+cam pose 17.5 2.6 11 11 1.6 18.5
+frames 6
+screenshot sandbox/out/kits_firetruck.png
+cam pose -9 3.2 25 0 4 42
+frames 6
+screenshot sandbox/out/kits_house.png
+modellab doors open
+wait 1.2
+cam pose -14.8 1.7 13.5 -11 0.9 17
+frames 6
+screenshot sandbox/out/kits_taxi_open.png
+cam pose 0.6 2.0 25.0 0 1.6 19
+frames 6
+screenshot sandbox/out/kits_ambulance_open.png
+cam pose 16.5 2.0 21 11.5 1.5 18.3
+frames 6
+screenshot sandbox/out/kits_firetruck_open.png
+cam pose -0.4 2.2 39.0 4.6 1.5 40.0
+frames 6
+screenshot sandbox/out/kits_living.png
+cam pose -4.4 2.2 46.0 -1.0 1.6 43.6
+frames 6
+screenshot sandbox/out/kits_kitchen.png
+cam pose -1.4 2.2 40.8 -3.8 2.4 38.8
+frames 6
+screenshot sandbox/out/kits_hall.png
+cam pose 0.6 5.1 41.2 4.0 4.2 38.8
+frames 6
+screenshot sandbox/out/kits_bedroom.png
+modellab glass break
+wait 0.25
+cam pose -14.8 1.7 13.5 -11 0.9 17
+frames 2
+screenshot sandbox/out/kits_broken.png

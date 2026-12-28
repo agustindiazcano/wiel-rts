@@ -1,0 +1,32 @@
+part FrontL 1.24 1.8 4.02 0 1 0 -68
+part FrontR -1.24 1.8 4.02 0 1 0 68
+part CrewL 1.24 1.8 2.16 0 1 0 -72
+part CrewR -1.24 1.8 2.16 0 1 0 72
+pane FrontGlassL FrontL
+pane FrontGlassR FrontR
+pane CrewGlassL CrewL
+pane CrewGlassR CrewR
+pane SmallL -
+pane SmallR -
+pane WindshieldL -
+pane WindshieldR -
+part LockerL 1.235 1.5 -0.1 0 1 0 -100
+part LockerR -1.235 1.5 -0.1 0 1 0 100
+flash LightsA 1 0.0109601 0.00699541 -0.7 3.15 3.5
+flash LightsB 1 0.0109601 0.00699541 0.7 3.15 3.5
+lamp 1 0.95 0.88 0 2.75 2.2 3.2
+wheel Wheel 1.06 0.53 2.85
+wheel Wheel -1.06 0.53 2.85
+wheel Twin 1.08 0.53 -2.3
+wheel Twin -1.08 0.53 -2.3
+solid - -1.240 0.400 4.050 1.240 1.750 4.720
+solid - -1.240 0.400 1.180 1.240 1.020 4.050
+solid - -1.180 2.850 1.180 1.180 3.100 3.900
+solid - -1.240 0.400 -4.650 1.240 2.600 1.180
+solid - -1.240 1.020 1.180 1.240 3.100 1.300
+solid - 1.140 1.020 2.180 1.250 1.840 2.960
+solid FrontL 1.140 1.000 2.980 1.250 1.780 4.020
+solid CrewL 1.140 0.840 1.320 1.250 1.780 2.160
+solid - -1.250 1.020 2.180 -1.140 1.840 2.960
+solid FrontR -1.250 1.000 2.980 -1.140 1.780 4.020
+solid CrewR -1.250 0.840 1.320 -1.140 1.780 2.160

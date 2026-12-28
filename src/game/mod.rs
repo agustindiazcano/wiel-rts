@@ -1,6 +1,7 @@
 pub mod allies;
 pub mod anim;
 pub mod anim_lab;
+pub mod kits;
 pub mod model_lab;
 pub mod model_showcase;
 pub mod studio_launch;
@@ -373,6 +374,7 @@ pub struct Game {
     group_tap: (f32, usize),
     anim_lab: anim_lab::AnimLab,
     model_lab: model_lab::ModelLab,
+    kits: kits::Kits,
     pub model_showcase: model_showcase::ModelShowcase,
 }
 
@@ -405,6 +407,12 @@ fn view_back(yaw: f32, pitch: f32) -> Vec3 {
 /// Distance after turning the wheel: each notch changes it by a share, so far away it goes faster.
 fn wheel_zoom(distance: f32, notches: f32) -> f32 {
     distance * 0.86f32.powf(notches.clamp(-8.0, 8.0))
+}
+
+/// Pieces and noise of a pane that breaks.
+fn shatter(effects: &mut effects::Effects, sound: &mut Soundscape, c: kits::Crash) {
+    effects.spawn_shards(c.at, c.sides);
+    sound.play(Sfx::Glass, c.at);
 }
 
 impl Game {
@@ -536,6 +544,7 @@ impl Game {
             group_tap: (f32::MAX, 0),
             anim_lab: anim_lab::AnimLab::default(),
             model_lab: model_lab::ModelLab::default(),
+            kits: kits::Kits::default(),
             model_showcase: model_showcase::ModelShowcase::default(),
         }
     }
@@ -1202,6 +1211,7 @@ impl Game {
             self.player.position = if self.lab.wet() { Vec2::new(0.0, 6.0) } else { Vec2::new(0.0, 25.0) };
             self.player.yaw = std::f32::consts::PI;
         }
+        self.kits.reset(&self.world);
         self.model_lab.reset(self.world.map_id == MapId::ModelLab);
         if self.model_lab.active {
             // Nobody attacks: the player stands in front of both marines.
@@ -1800,6 +1810,7 @@ impl Game {
         self.update_lab(dt);
         self.anim_lab.update(dt, &self.input);
         self.model_lab.update(dt, &self.input);
+        self.use_kits(dt);
         tape::tick(dt);
         clip::tick(dt);
         if self.model_showcase.update(dt, &self.input) {
@@ -2418,6 +2429,7 @@ impl Game {
         self.lab.render(renderer);
         self.anim_lab.render(renderer, eye);
         self.model_lab.render(renderer);
+        self.kits.render(renderer, eye);
         self.model_showcase.render(renderer, eye);
         self.render_voyage(renderer);
         self.insertion.render(renderer);
@@ -2675,12 +2687,21 @@ impl Game {
         }
         people.extend(self.allies.allies.iter().filter(|a| a.seat.is_none() && (self.world.city.is_none() || a.lift < 1.0)).map(|a| a.pos));
         people.extend(self.crowd.list.iter().filter(|c| c.alive()).map(|c| c.pos));
+        let mut up = std::mem::take(&mut self.world.people_up);
+        up.clear();
+        if self.player.alive && self.player.aboard.is_none() && self.world.on_highway(self.player.world_pos()) {
+            up.push(self.player.position);
+        }
+        up.extend(self.allies.allies.iter().filter(|a| a.seat.is_none() && a.lift > 0.4 && self.world.on_highway(a.feet())).map(|a| a.pos));
+        self.world.people_up = up;
     }
 
     fn board_or_leave(&mut self) {
         if let Some(v) = self.vehicles.driving {
             if self.vehicles.list[v].docked(&self.world) {
                 self.player.position = self.vehicles.exit(v, 0, &self.world);
+                let lift = self.vehicles.exit_lift(v, self.player.position, &self.world);
+                self.player.stand_at(self.player.world_pos().with_y(terrain_height(self.player.position.x, self.player.position.y) + lift));
                 self.vehicles.list[v].ramp_down = true;
                 self.leave_vehicle();
                 self.camera.distance = self.camera.distance.min(22.0);
@@ -2721,8 +2742,9 @@ impl Game {
     /// Gets into the closest thing with wheels.
     pub fn take_wheels(&mut self, reach: f32) -> bool {
         let at = self.player.position;
-        let v = self.vehicles.wheels_near(at).or_else(|| {
-            if let Some((_, k)) = self.traffic.at_hand(at, reach.min(PARKED_REACH)) {
+        let feet = self.player.world_pos();
+        let v = self.vehicles.wheels_near(feet).or_else(|| {
+            if let Some((_, k)) = self.traffic.at_hand(feet, reach.min(PARKED_REACH)) {
                 let car = self.traffic.cars[k].parked(k);
                 self.traffic.take(k);
                 // Its driver gets out on the other side.
@@ -2730,7 +2752,8 @@ impl Game {
                 self.crowd.driver(Vec2::new(car.pos.x, car.pos.z) + away * 1.9, at);
                 return self.vehicles.take(&car, &mut self.world, &self.allies);
             }
-            let car = vehicles::parked(&self.world, at, reach)?;
+            // Nothing is parked up on a highway
+            let car = vehicles::parked(&self.world, at, reach).filter(|car| (car.pos.y - feet.y).abs() < 3.0)?;
             self.world_changed = true;
             self.vehicles.take(&car, &mut self.world, &self.allies)
         });
@@ -2768,7 +2791,7 @@ impl Game {
         for a in self.allies.allies.iter_mut().filter(|a| a.seat.is_none()) {
             // Farther than a step, it was put there
             let moved = Some(a.pos - a.was).filter(|m| m.length() < 1.0).unwrap_or_default();
-            a.pos = aside(a.pos, 0.42, moved);
+            a.pos = if world.on_highway(a.feet()) { world.leave_hulls(a.pos, 0.42, a.feet().y + 0.05) } else { aside(a.pos, 0.42, moved) };
             a.was = a.pos;
         }
     }
@@ -2832,7 +2855,7 @@ impl Game {
             renderer.submit_hud_rect(0.16, 0.922, 0.68, 0.028, [0.03, 0.05, 0.07, 0.55]);
             let keys = if car.kind.rolls() { "W/S ACCELERATE AND BRAKE   A/D STEER   SPACE FULL BRAKE   L LIGHTS   Z SQUAD   ENTER GET OUT" } else if car.has_ramp() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   R RAMP   F TO THE CABIN   X EXIT" } else if car.kind.flies() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   X EXIT" } else { "W/S THROTTLE   A/D RUDDER   Z SQUAD   X EXIT" };
             draw_text_centered(renderer, keys, 0.5, 0.928, 0.0062, 0.016, [0.92, 0.92, 0.84, 0.9]);
-        } else if self.world.indoors(self.player.world_pos()) {
+        } else if self.world.indoors(self.player.world_pos()) && !self.world.on_highway(self.player.world_pos()) {
             // Nothing to drive in there
         } else if let Some(v) = self.vehicles.near(self.player.position, &self.world) {
             let name = self.vehicles.list[v].spec().name;
@@ -2841,9 +2864,10 @@ impl Game {
             draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
         } else if self.allies.selected_count() == 0 && self.player.alive {
             let at = self.player.position;
-            let own = self.vehicles.wheels_near(at).map(|v| self.vehicles.list[v].name());
-            let passing = || self.traffic.at_hand(at, PARKED_REACH).map(|(_, k)| self.traffic.cars[k].parked(k).name());
-            if let Some(name) = own.or_else(passing).or_else(|| vehicles::parked(&self.world, at, PARKED_REACH).map(|p| p.name())) {
+            let feet = self.player.world_pos();
+            let own = self.vehicles.wheels_near(feet).map(|v| self.vehicles.list[v].name());
+            let passing = || self.traffic.at_hand(feet, PARKED_REACH).map(|(_, k)| self.traffic.cars[k].parked(k).name());
+            if let Some(name) = own.or_else(passing).or_else(|| vehicles::parked(&self.world, at, PARKED_REACH).filter(|p| (p.pos.y - feet.y).abs() < 3.0).map(|p| p.name())) {
                 renderer.submit_hud_rect(0.34, 0.105, 0.32, 0.040, [0.03, 0.05, 0.07, 0.55]);
                 let _ = write!(text, "ENTER: DRIVE {name}");
                 draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
@@ -3006,6 +3030,7 @@ impl Game {
     fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.noise(at, senses::EXPLOSION);
         self.lab.blast(at);
+        self.break_glass(at, radius * 1.6);
         self.hazards.jolt(at, radius, &self.world);
         self.gadgets.jolt(at, radius, damage);
         self.crowd.alarm(Vec2::new(at.x, at.z), SHOT_ALARM * 1.5);
@@ -3405,6 +3430,32 @@ impl Game {
         !self.flame_hits_buf.is_empty()
     }
 
+    /// Door of a kit in front of the player.
+    fn door_ahead(&self) -> Option<(usize, usize)> {
+        let eye = self.player.world_pos() + Vec3::Y * 1.55;
+        let look = if self.camera.is_fps() { self.camera.fps_forward() } else { Vec3::new(self.player.yaw.sin(), 0.0, self.player.yaw.cos()) };
+        self.kits.door_at(eye, look)
+    }
+
+    /// Doors and glass of the kits: `E` opens or shuts, `L` puts the glass back.
+    fn use_kits(&mut self, dt: f32) {
+        if self.model_lab.active && self.input.is_key_just_pressed(KeyCode::KeyE) {
+            if let Some(door) = self.door_ahead() {
+                self.kits.work(door);
+                self.sound.play(Sfx::StepMetal, self.player.world_pos() + Vec3::Y);
+            }
+        }
+        if self.model_lab.active && self.input.is_key_just_pressed(KeyCode::KeyL) {
+            self.kits.mend();
+        }
+        self.kits.update(dt, &mut self.world);
+    }
+
+    /// Breaks the panes of the kits closer than `radius` to `at`.
+    pub fn break_glass(&mut self, at: Vec3, radius: f32) {
+        self.kits.blast(at, radius, |c| shatter(&mut self.effects, &mut self.sound, c));
+    }
+
     /// Traces a bullet, applies its damage, effects and reward. `muzzle` is where the tracer starts.
     fn fire_bullet(&mut self, muzzle: Vec3, origin: Vec3, dir: Vec3, range: f32, damage: f32, weapon: Option<WeaponKind>) -> Option<BulletHit> {
         let dir_xz = Vec2::new(dir.x, dir.z).normalize_or(Vec2::Y);
@@ -3418,6 +3469,7 @@ impl Game {
         let near = stop.map_or(range, |s| s.0);
         let stop = self.world.trace_traffic(origin, dir, near).map(|t| (t, Surface::Metal)).or(stop);
         let reach = stop.map_or(range, |(t, _)| t);
+        self.kits.shoot(origin, dir, reach, |c| shatter(&mut self.effects, &mut self.sound, c));
         if let Some(at) = self.lab.shoot(origin, dir, reach, damage) {
             self.effects.spawn_tracer(muzzle, at, false);
             self.effects.spawn_sparks(at, -dir_xz, 5);
@@ -4240,6 +4292,9 @@ impl Game {
         }
         if self.model_lab.active && !self.camera.is_command() {
             self.model_lab.render_hud(renderer);
+            if let Some(door) = self.door_ahead() {
+                draw_text_centered(renderer, if self.kits.is_open(door) { "E: CLOSE" } else { "E: OPEN" }, 0.5, 0.60, 0.0062, 0.016, [1.0, 0.86, 0.55, 0.95]);
+            }
         }
         if self.model_showcase.active && !self.camera.is_command() {
             self.model_showcase.render_hud(renderer);

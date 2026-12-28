@@ -23,6 +23,7 @@ use crate::glb::{export_ir_file, export_ir_with_clips_file, export_sample_glb, s
 use crate::ir::{AssetIr, SoftTissueMode, SoftTissueZone};
 use crate::matgraph::bake_material_graph;
 use crate::render::{inspect_glb, validate_and_render_all, validate_and_render_mode, RenderMode};
+use crate::repair::{repair_glb, RepairConfig};
 use crate::rig::{apply_wear_preset, auto_rig_hard_surface, WearPreset};
 use crate::sidecar::call_sidecar;
 
@@ -179,6 +180,15 @@ fn dispatch(method: &str, params: &Value) -> Result<Value, (i32, String)> {
         "asset.inspect" => {
             let input = PathBuf::from(req_str(params, "input")?);
             let rep = inspect_glb(&input).map_err(|e| (-32603, e))?;
+            serde_json::to_value(rep).map_err(|e| (-32603, e.to_string()))
+        }
+        "asset.repair" => {
+            let mesh = PathBuf::from(req_str(params, "mesh")?);
+            let out = PathBuf::from(req_str(params, "out")?);
+            let weld_tol = params.get("weld_tol").and_then(Value::as_f64).unwrap_or(0.00015) as f32;
+            let ground_y0 = params.get("ground_y0").and_then(Value::as_bool).unwrap_or(true);
+            let cfg = RepairConfig { weld_tol, ground_y0, ..Default::default() };
+            let rep = repair_glb(&mesh, &out, &cfg).map_err(|e| (-32603, e))?;
             serde_json::to_value(rep).map_err(|e| (-32603, e.to_string()))
         }
         "mat.apply_preset" => {

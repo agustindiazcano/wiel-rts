@@ -5,7 +5,7 @@
 //! meshes into the 8 reserved dynamic slots via `Renderer::set_meshes(&self.workshop.meshes)`.
 
 use std::fmt::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::SystemTime;
 
 use glam::{Mat4, Quat, Vec3, Vec4};
@@ -14,6 +14,7 @@ use winit::keyboard::KeyCode;
 use wiel_engine::font::StackText;
 use wiel_engine::input::InputState;
 use wiel_engine::mesh::{optimize, MeshKind, MeshTraits, OptimizedMesh};
+use wiel_engine::pbr_asset::PbrAssetData;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::{
     InstanceRaw, MeshData, Vertex, MAT_ANODIZED, MAT_GLAZED_CERAMIC, MAT_GLOW, MAT_GUNMETAL,
@@ -62,6 +63,11 @@ struct SlotState {
     file_len: u64,
     last_error: Option<String>,
     pending: Option<OptimizedMesh>,
+    pending_pbr: Option<PbrAssetData>,
+    use_pbr: bool,
+    has_textures: bool,
+    has_glass: bool,
+    anim_clips: usize,
 }
 
 pub struct ModelShowcase {
@@ -218,59 +224,96 @@ impl ModelShowcase {
             }
             slot.mtime = mtime;
             slot.file_len = file_len;
-            match load_glb_file(&path) {
-                Ok((mesh_data, radius)) => {
-                    let tris = mesh_data.indices.len() / 3;
-                    let verts = mesh_data.vertices.len();
-                    let opt = optimize(
-                        mesh_data,
-                        MeshTraits {
-                            kind: MeshKind::Static,
-                            casts_shadow: true,
-                            ..Default::default()
-                        },
-                    );
+            let Ok(bytes) = std::fs::read(&path) else {
+                slot.last_error = Some("read error".into());
+                continue;
+            };
+            match PbrAssetData::from_glb(&bytes) {
+                Ok(asset) => {
+                    let tris = asset.total_triangles();
+                    let verts = asset.total_vertices();
+                    let has_textures = asset.has_textures();
+                    let has_glass = asset.has_glass();
+                    let anim_clips = asset.animations.len();
+                    let radius = asset.radius.max(0.5);
                     slot.loaded = true;
                     slot.tris = tris;
                     slot.verts = verts;
-                    slot.radius = radius.max(0.5);
+                    slot.radius = radius;
                     slot.last_error = None;
-                    slot.pending = Some(opt);
-                    println!("[showcase] hot-reloaded {} ({verts} verts, {tris} tris)", path.display());
+                    slot.use_pbr = true;
+                    slot.has_textures = has_textures;
+                    slot.has_glass = has_glass;
+                    slot.anim_clips = anim_clips;
+                    slot.pending = None;
+                    slot.pending_pbr = Some(asset);
+                    println!(
+                        "[showcase] hot-reloaded {} ({verts} verts, {tris} tris, tex={has_textures}, glass={has_glass}, anims={anim_clips})",
+                        path.display()
+                    );
                 }
-                Err(err) => {
-                    slot.last_error = Some(err.clone());
-                    println!("[showcase] failed to load {}: {err}", path.display());
-                }
+                Err(pbr_err) => match parse_glb_to_mesh(&bytes) {
+                    Ok((mesh_data, radius)) => {
+                        let tris = mesh_data.indices.len() / 3;
+                        let verts = mesh_data.vertices.len();
+                        let opt = optimize(
+                            mesh_data,
+                            MeshTraits {
+                                kind: MeshKind::Static,
+                                casts_shadow: true,
+                                ..Default::default()
+                            },
+                        );
+                        slot.loaded = true;
+                        slot.tris = tris;
+                        slot.verts = verts;
+                        slot.radius = radius.max(0.5);
+                        slot.last_error = None;
+                        slot.use_pbr = false;
+                        slot.has_textures = false;
+                        slot.has_glass = false;
+                        slot.anim_clips = 0;
+                        slot.pending_pbr = None;
+                        slot.pending = Some(opt);
+                        println!("[showcase] hot-reloaded (fallback) {} ({verts} verts, {tris} tris)", path.display());
+                    }
+                    Err(err) => {
+                        slot.last_error = Some(format!("{pbr_err} / {err}"));
+                        println!("[showcase] failed to load {}: {pbr_err}", path.display());
+                    }
+                },
             }
         }
     }
 
     /// Whether a model that was read waits to be sent to the GPU.
     pub fn has_pending(&self) -> bool {
-        self.active && self.slots.iter().any(|s| s.pending.is_some())
+        self.active && self.slots.iter().any(|s| s.pending.is_some() || s.pending_pbr.is_some())
     }
 
-    /// Uploads any newly hot-reloaded `.glb` meshes into `workshop.meshes` and calls `renderer.set_meshes`.
+    /// Uploads any newly hot-reloaded `.glb` meshes into `workshop.meshes` and/or the engine PBR slots.
     /// Must be called before `renderer.begin_frame`.
     pub fn flush_uploads(&mut self, meshes: &mut [OptimizedMesh], renderer: &mut Renderer) -> bool {
-        if meshes.is_empty() {
-            return false;
-        }
-        let mut changed = false;
+        let mut mesh_changed = false;
+        let mut any_changed = false;
         for (k, slot) in self.slots.iter_mut().enumerate() {
+            if let Some(asset) = slot.pending_pbr.take() {
+                renderer.set_pbr_asset(k, Some(&asset));
+                any_changed = true;
+            }
             if let Some(opt) = slot.pending.take() {
                 let idx = studio_slot(k).0;
                 if idx < meshes.len() {
                     meshes[idx] = opt;
-                    changed = true;
+                    mesh_changed = true;
+                    any_changed = true;
                 }
             }
         }
-        if changed {
+        if mesh_changed && !meshes.is_empty() {
             renderer.set_meshes(meshes);
         }
-        changed
+        any_changed
     }
 
     pub fn render(&self, renderer: &mut Renderer, camera_eye: Vec3) {
@@ -288,12 +331,14 @@ impl ModelShowcase {
                     Quat::from_rotation_y(bay.bay_yaw),
                     bay.pos,
                 );
-                renderer.submit(
-                    studio_slot(k),
-                    InstanceRaw::new(mat, [1.0; 4]),
-                    bay.pos + Vec3::Y * (slot.radius * scale * 0.5),
-                    slot.radius * scale + 0.5,
-                );
+                let center = bay.pos + Vec3::Y * (slot.radius * scale * 0.5);
+                let rad = slot.radius * scale + 0.5;
+                if slot.use_pbr {
+                    let anim_t = (slot.anim_clips > 0).then_some(self.time);
+                    renderer.submit_pbr_asset(k, mat, [1.0; 4], anim_t, 0, center, rad);
+                } else {
+                    renderer.submit(studio_slot(k), InstanceRaw::new(mat, [1.0; 4]), center, rad);
+                }
             } else {
                 // Subtle unoccupied marker pedestal
                 let marker_h = if bay.is_firearm { 0.16 } else { 0.45 };
@@ -325,12 +370,14 @@ impl ModelShowcase {
                 Quat::from_rotation_y(self.hero_yaw),
                 hero_origin,
             );
-            renderer.submit(
-                studio_slot(self.selected_bay),
-                InstanceRaw::new(mat, [1.0; 4]),
-                hero_origin + Vec3::Y * (slot.radius * scale * 0.5),
-                slot.radius * scale + 0.8,
-            );
+            let center = hero_origin + Vec3::Y * (slot.radius * scale * 0.5);
+            let rad = slot.radius * scale + 0.8;
+            let anim_t = (slot.anim_clips > 0).then_some(self.time);
+            if slot.use_pbr {
+                renderer.submit_pbr_asset(self.selected_bay, mat, [1.0; 4], anim_t, 0, center, rad);
+            } else {
+                renderer.submit(studio_slot(self.selected_bay), InstanceRaw::new(mat, [1.0; 4]), center, rad);
+            }
             // For firearms, also show 1:1 true-scale reference beside the enlarged display
             if bay.is_firearm {
                 let ref_pos = HERO_POS + Vec3::new(1.4, 0.75, 0.6);
@@ -339,12 +386,16 @@ impl ModelShowcase {
                     Quat::from_rotation_y(self.hero_yaw),
                     ref_pos,
                 );
-                renderer.submit(
-                    studio_slot(self.selected_bay),
-                    InstanceRaw::new(ref_mat, [1.0; 4]),
-                    ref_pos,
-                    slot.radius + 0.5,
-                );
+                if slot.use_pbr {
+                    renderer.submit_pbr_asset(self.selected_bay, ref_mat, [1.0; 4], anim_t, 0, ref_pos, slot.radius + 0.5);
+                } else {
+                    renderer.submit(
+                        studio_slot(self.selected_bay),
+                        InstanceRaw::new(ref_mat, [1.0; 4]),
+                        ref_pos,
+                        slot.radius + 0.5,
+                    );
+                }
             }
         } else {
             let center = HERO_POS + Vec3::Y * 0.55;
@@ -412,11 +463,22 @@ impl ModelShowcase {
         let mut mid = StackText::<128>::new();
         let spin = if self.auto_spin { "ON" } else { "OFF" };
         if slot.loaded {
+            let mut tags = StackText::<36>::new();
+            if slot.has_textures {
+                let _ = write!(tags, " UV");
+            }
+            if slot.has_glass {
+                let _ = write!(tags, " GLASS");
+            }
+            if slot.anim_clips > 0 {
+                let _ = write!(tags, " ANIM({})", slot.anim_clips);
+            }
             let _ = write!(
                 mid,
-                "STATUS: LIVE GLB ({} TRIS / {} VERTS)   SPIN: {spin}   YAW: {:.0} DEG",
+                "LIVE GLB ({} TRIS / {} VERTS){}   SPIN: {spin}   YAW: {:.0} DEG",
                 slot.tris,
                 slot.verts,
+                tags.as_str(),
                 self.hero_yaw.to_degrees().rem_euclid(360.0)
             );
         } else if let Some(err) = &slot.last_error {
@@ -441,11 +503,6 @@ impl ModelShowcase {
             ui::DIM,
         );
     }
-}
-
-fn load_glb_file(path: &Path) -> Result<(MeshData, f32), String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("read error: {e}"))?;
-    parse_glb_to_mesh(&bytes)
 }
 
 /// Lightweight glTF 2.0 binary (`.glb`) loader with node-transform baking and Wiel Engine material

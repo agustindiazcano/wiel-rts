@@ -26,7 +26,7 @@ Phases 0 to 2 and 4, on 2026-12-25. The tables below keep the state before them.
 | Ground cover | One grass patch for every biome. No flowers, reeds, leaf litter, roots, logs or stones by size | `props.rs::grass_patch` |
 | Vehicles | The first generation has 396 to 786 triangles, against 2,300 to 3,600 for the cars and trucks of WALL STREET. Wheels are part of the body, so they neither spin nor steer | `city.rs`, `traffic.rs::wheel` |
 | Wildlife | Dinosaurs, squid and alien fauna. No ordinary animal, and `anim_beast.wgsl` has no gait for a four-legged mammal (the only four-legged run belongs to one xenomorph) | `anim_beast.wgsl`, `anim_xeno.wgsl` |
-| Weapons | 26 usable weapons, but no attachments. Four have a detailed model for PHOTOREAL (`firearms.rs`), besides the carbine of the officer | `loot.rs`, `items.rs` |
+| Weapons | 26 usable weapons, but no attachments. All have a model traced over photographs for PHOTOREAL (`arsenal.rs`) | `loot.rs`, `items.rs` |
 
 ## Biomes
 The maps made in the editor offer 16 grounds, but most have no objects of their own.

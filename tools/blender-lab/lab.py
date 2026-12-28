@@ -216,7 +216,28 @@ def rays(count=40):
     return out
 
 
-def write(path, pieces, pivots=None, reach=0.3, dark=0.35, floor=None):
+def gathered(pieces):
+    """Joins the pieces that share node, material and edges: Blender takes as long for one as for a thousand."""
+    groups = {}
+    for p in pieces:
+        bmesh.ops.triangulate(p.bm, faces=p.bm.faces)
+        groups.setdefault((p.node, p.part, p.mat, p.smooth, p.ao), []).append(p)
+    out = []
+    for (node, part, mat, smooth, ao), some in groups.items():
+        whole, tones = bmesh.new(), []
+        for p in some:
+            mesh = bpy.data.meshes.new("g")
+            p.bm.to_mesh(mesh)
+            whole.from_mesh(mesh)
+            tones += [p.paint or p.color] * len(mesh.polygons)
+            bpy.data.meshes.remove(mesh)
+        q = Piece(whole, mat=mat, node=node, part=part, smooth=smooth, ao=ao)
+        q.tones = tones
+        out.append(q)
+    return out
+
+
+def write(path, pieces, pivots=None, reach=0.3, dark=0.35, floor=None, count=40):
     """Bakes the shade of the corners in the vertices and writes the `.glb` that the engine reads.
 
     `pivots[(node, part)]` is the joint of a part: its vertices are stored from there, and the
@@ -238,14 +259,16 @@ def write(path, pieces, pivots=None, reach=0.3, dark=0.35, floor=None):
         n = len(soup)
         soup += [V((x, floor, z)) for x, z in ((-50, -50), (50, -50), (50, 50), (-50, 50))]
         tris += [(n, n + 2, n + 1), (n, n + 3, n + 2)]
-    tree, fan = BVHTree.FromPolygons(soup, tris), rays()
+    tree, fan = BVHTree.FromPolygons(soup, tris), rays(count)
     groups = {}
     for p, mesh in baked:
         pos, nor, col, idx, seen = groups.setdefault((p.node, p.part), {}).setdefault(p.mat, ([], [], [], [], {}))
         seen.clear()
         base = V(pivots.get((p.node, p.part), (0, 0, 0)))
         shade = {}
+        tones = getattr(p, "tones", None)
         for t in mesh.polygons:
+            tone = tones[t.index] if tones else p.paint or p.color
             for li in t.loop_indices:
                 v, n = mesh.loops[li].vertex_index, mesh.corner_normals[li].vector
                 key = (v, *(round(c * 50) for c in n))
@@ -259,7 +282,7 @@ def write(path, pieces, pivots=None, reach=0.3, dark=0.35, floor=None):
                             total += w
                             open_ += w * (1.0 if hit is None else 0.75 * min(1.0, hit / reach))
                         shade[key] = 1 - (1 - open_ / total) * (1 - dark) * p.ao
-                    c = p.paint(at, n) if p.paint else p.color
+                    c = tone(at, n) if callable(tone) else tone
                     seen[key] = len(pos)
                     pos.append(tuple(at - base))
                     nor.append(tuple(n))

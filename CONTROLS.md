@@ -463,8 +463,10 @@ Sliders are dragged. In the rows with arrows, the left half goes back and the ri
 ## MODEL LAB (`PLAY` → `MODEL LAB`)
 | Key | What it does |
 |---|---|
-| `N` / `P` | Next or previous movement of both marines |
+| `N` / `P` | Next or previous movement of the marines and the police officer |
 | `O` | Next movement of the golem |
 | `U` | Police car: siren, driving around the yard or parked |
 | `K` | Speed: 1, 0.5, 0.25 or paused |
 | `H` | Turntable, on or off |
+| `E` | Opens or shuts the door in front of you (taxi, ambulance, fire engine and house) |
+| `L` | Puts back the glass that was broken (shots and explosions break it) |
