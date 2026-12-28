@@ -68,6 +68,9 @@ pub enum Shape {
     Place { of: Box<Shape>, #[serde(default)] at: [f32; 3], #[serde(default)] turn: [f32; 3], #[serde(default = "one")] scale: f32, #[serde(default)] matrix: Option<[f32; 16]> },
     /// Raises the surface by a formula, in meters
     Relief { of: Box<Shape>, expr: String },
+    /// Asked once at the points of a grid between two corners, and smoothed between them: for soft shapes
+    /// that cost a lot and are used many times
+    Cached { of: Box<Shape>, cell: f32, lo: [f32; 3], hi: [f32; 3] },
     /// A shape of `fields`
     Use { name: String },
 }
@@ -113,7 +116,47 @@ enum Node {
     Both(Box<Field>),
     Place(Box<Field>, Mat4, f32),
     Relief(Box<Field>, Program),
+    Cached(Grid),
     Use(Arc<Field>),
+}
+
+struct Grid {
+    lo: Vec3,
+    cell: f32,
+    n: [usize; 3],
+    d: Vec<f32>,
+}
+
+impl Grid {
+    fn new(f: &Field, cell: f32, lo: Vec3, hi: Vec3) -> Self {
+        let n = ((hi - lo) / cell).ceil().as_uvec3() + 1;
+        let n = [n.x as usize, n.y as usize, n.z as usize];
+        let d = super::parallel(n[0] * n[1] * n[2], |i| f.at(lo + Vec3::new((i / (n[1] * n[2])) as f32, (i / n[2] % n[1]) as f32, (i % n[2]) as f32) * cell));
+        Self { lo, cell, n, d }
+    }
+
+    /// Cubic between the points: its slope is smooth too
+    fn at(&self, p: Vec3) -> f32 {
+        let last = Vec3::new(self.n[0] as f32 - 1.001, self.n[1] as f32 - 1.001, self.n[2] as f32 - 1.001);
+        let q = (p - self.lo) / self.cell;
+        let k = q.clamp(Vec3::ZERO, last);
+        let far = (q - k).length() * self.cell;
+        let (i, t) = (k.floor(), k - k.floor());
+        let w = [t.x, t.y, t.z].map(|t| {
+            let (t2, t3) = (t * t, t * t * t);
+            [-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2]
+        });
+        let at = |a: usize, k: usize| (i[a] as i32 + k as i32 - 1).clamp(0, self.n[a] as i32 - 1) as usize;
+        let mut sum = 0.0;
+        for x in 0..4 {
+            for y in 0..4 {
+                let row = (at(0, x) * self.n[1] + at(1, y)) * self.n[2];
+                let line: f32 = (0..4).map(|z| self.d[row + at(2, z)] * w[2][z]).sum();
+                sum += line * w[0][x] * w[1][y];
+            }
+        }
+        sum + far
+    }
 }
 
 /// A shape that is ready to be asked.
@@ -192,6 +235,7 @@ impl Field {
                 Node::Place(boxed(of)?, m.inverse(), m.x_axis.truncate().length())
             }
             Shape::Relief { of, expr } => Node::Relief(boxed(of)?, program(expr)?),
+            Shape::Cached { of, cell, lo, hi } => Node::Cached(Grid::new(&sub(of)?, *cell, v(lo), v(hi))),
             Shape::Use { name } => Node::Use(lib.fields.get(name).cloned().ok_or(format!("there is no field `{name}` before it"))?),
         }))
     }
@@ -250,6 +294,7 @@ impl Field {
                 // Only what is close to the surface needs its relief
                 if d.abs() > 0.06 { d } else { d - f.run(&mut expr::slots(p, Vec3::ZERO, p)) }
             }
+            Node::Cached(g) => g.at(p),
             Node::Use(f) => f.at(p),
         }
     }
@@ -309,6 +354,20 @@ mod tests {
         near(r#"{"op":"carve","of":{"op":"ball","at":[0,0,0],"r":1},"tools":[{"op":"ball","at":[0,0,0],"r":0.5}]}"#, [0.0, 0.0, 0.1], 0.4);
         near(r#"{"op":"place","of":{"op":"ball","at":[0,0,0],"r":1},"at":[5,0,0],"scale":2}"#, [8.0, 0.0, 0.0], 1.0);
         near(r#"{"op":"both","of":{"op":"ball","at":[2,0,0],"r":1}}"#, [-4.0, 0.0, 0.0], 1.0);
+    }
+
+    #[test]
+    fn a_grid_says_the_same_as_its_shape() {
+        let ball = r#"{"op":"ball","at":[0,0.1,0],"r":0.5}"#;
+        let (a, b) = (field(ball), field(&format!(r#"{{"op":"cached","of":{ball},"cell":0.04,"lo":[-0.7,-0.7,-0.7],"hi":[0.7,0.8,0.7]}}"#)));
+        for i in 0..200 {
+            let (s, c) = (i as f32 * 2.4).sin_cos();
+            let p = Vec3::new(s * 0.5, c * 0.3, (s * 7.0).cos() * 0.4);
+            if p.distance(Vec3::Y * 0.1) > 0.2 {
+                assert!((a.at(p) - b.at(p)).abs() < 5e-4 && a.normal(p, 0.002).dot(b.normal(p, 0.002)) > 0.9995, "{p}");
+            }
+        }
+        assert!(b.at(Vec3::X * 3.0) > 2.0);
     }
 
     #[test]

@@ -98,23 +98,32 @@ pub fn pack(model: &Model) -> Result<Vec<u8>, String> {
             part.mesh = part.mesh.diced(info.dice);
         }
         let normals = field_normals(&part, info.smooth);
-        let mut seen: HashMap<(u32, [i32; 3]), u32> = HashMap::new();
-        let mut list: Vec<(Vec3, Vec3)> = Vec::new();
+        let look = &model.looks[part.look];
+        let paint = |p: Vec3, n: Vec3| look.at(&mut slots(p, n, part.inverse.transform_point3(p))).0;
+        // Where two colors meet, each triangle keeps the one it has inside: they do not mix along it
+        let inks: Vec<[Vec3; 3]> = parallel(part.mesh.tris.len(), |t| {
+            let c = part.mesh.corners(t);
+            let mid = (c[0] + c[1] + c[2]) / 3.0;
+            std::array::from_fn(|k| {
+                let (here, inside) = (paint(c[k], normals[t][k]), paint(c[k] + ((mid - c[k]) * 0.3).clamp_length_max(0.02), normals[t][k]));
+                if (here - inside).abs().max_element() > 0.05 { inside } else { here }
+            })
+        });
+        let mut seen: HashMap<(u32, [i32; 3], [i32; 3]), u32> = HashMap::new();
+        let mut list: Vec<(Vec3, Vec3, Vec3)> = Vec::new();
         let mut indices = Vec::with_capacity(part.mesh.tris.len() * 3);
-        for (tri, n) in part.mesh.tris.iter().zip(&normals) {
+        for ((tri, n), ink) in part.mesh.tris.iter().zip(&normals).zip(&inks) {
             for k in 0..3 {
-                let key = (tri[k], (n[k] * 60.0).round().as_ivec3().to_array());
+                let key = (tri[k], (n[k] * 60.0).round().as_ivec3().to_array(), (ink[k] * 30.0).round().as_ivec3().to_array());
                 indices.push(*seen.entry(key).or_insert_with(|| {
-                    list.push((part.mesh.points[tri[k] as usize], n[k]));
+                    list.push((part.mesh.points[tri[k] as usize], n[k], ink[k]));
                     list.len() as u32 - 1
                 }));
             }
         }
-        let look = &model.looks[part.look];
         let tree = trees.get(home(&part.node)).filter(|_| info.ao > 0.0);
         let colors = parallel(list.len(), |i| {
-            let (p, n) = list[i];
-            let (c, _) = look.at(&mut slots(p, n, part.inverse.transform_point3(p)));
+            let (p, n, c) = list[i];
             let open = tree.map_or(1.0, |t| t.open(p + n * 0.002, n, REACH, 48));
             let c = (c * (1.0 - (1.0 - open) * DARK * info.ao) * 255.0).round().clamp(Vec3::ZERO, Vec3::splat(255.0));
             [c.x as u8, c.y as u8, c.z as u8, 255]
@@ -227,7 +236,7 @@ mod tests {
                      {"source":{"from":"box","size":[0.1,1,1]},"at":[1,1,0],"look":"red","node":"DoorL","twin":"DoorR","mirror":true}]}"##,
         )
         .unwrap();
-        let bytes = pack(&super::super::model(ir, Path::new(".")).unwrap()).unwrap();
+        let bytes = pack(&super::super::model(ir, Path::new("."), &super::super::Cache::none()).unwrap()).unwrap();
         let glb = gltf::Gltf::from_slice(&bytes).unwrap();
         let mut names: Vec<_> = glb.nodes().map(|n| n.name().unwrap().to_string()).collect();
         names.sort();

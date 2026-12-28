@@ -448,7 +448,7 @@ fn mesh_bytes(model: &Model, whole: &Whole, atlas: &Atlas, shoulder: Vec3, neck:
                 mine.len() == 2 && both.len() == 2 && atlas.chart[both[0] as usize] != atlas.chart[both[1] as usize] && mine.iter().all(|c| atlas.uv.contains_key(&(*c, b)))
             };
             let want = (mesh.tris.len() as f32 * ratio) as usize;
-            let (few, went) = simplify(&mesh, &Rules { faces: want, error: 1.0, free: 0.0, only: Some(&ok) });
+            let (few, went) = simplify(&mesh, &Rules { faces: want, error: 1.0, free: 0.0, only: Some(&ok), fixed: None });
             // The triangles that are left, with the number they had
             source = (0..whole.mesh.tris.len() as u32).filter(|&t| { let [a, b, c] = whole.mesh.tris[t as usize].map(|i| went[i as usize]); a != b && b != c && a != c }).collect();
             mesh = Mesh { points: few.points, tris: source.iter().map(|&t| whole.mesh.tris[t as usize].map(|i| went[i as usize])).collect() };
@@ -542,7 +542,7 @@ mod tests {
             {"source":{"from":"field","cell":0.03,"sharp":false,"shape":{"op":"ball","at":[0,1.2,0],"r":0.2}},"look":"skin","rig":"body","layer":0,"faces":500}]}"##,
         )
         .unwrap();
-        let (chr, tex) = pack(&super::super::model(ir, Path::new(".")).unwrap()).unwrap();
+        let (chr, tex) = pack(&super::super::model(ir, Path::new("."), &super::super::Cache::none()).unwrap()).unwrap();
         let u = |i: usize| u32::from_le_bytes(chr[i..i + 4].try_into().unwrap()) as usize;
         let (n, k) = (u(4), u(8));
         assert_eq!(chr.len(), 12 + 36 + 24 + 13 * 64 + n * 28 + k * 2);

@@ -1,9 +1,12 @@
 //! Paint in layers: each one has a color and a formula that says where it goes.
 
+use std::sync::Arc;
+
 use glam::Vec3;
 use serde::Deserialize;
 
-use super::expr::{Curves, Program, Scope, Slots};
+use super::expr::{Program, Scope, Slots, DISTANCE};
+use super::field::{Field, Library};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -12,6 +15,9 @@ pub struct LookIr {
     #[serde(default)]
     pub lets: String,
     pub base: String,
+    /// A field whose distance is `d` in the formulas: negative inside
+    #[serde(default)]
+    pub field: Option<String>,
     #[serde(default = "matte")]
     pub rough: f32,
     #[serde(default)]
@@ -44,6 +50,7 @@ struct Layer {
 }
 
 pub struct Look {
+    field: Option<Arc<Field>>,
     lets: Program,
     base: Vec3,
     rough: f32,
@@ -75,7 +82,9 @@ impl Channels for Vec3 {
 }
 
 impl Look {
-    pub fn new(ir: &LookIr, curves: &Curves) -> Result<Self, String> {
+    pub fn new(ir: &LookIr, lib: &Library) -> Result<Self, String> {
+        let curves = &lib.curves;
+        let field = ir.field.as_ref().map(|n| lib.fields.get(n).cloned().ok_or(format!("there is no field `{n}`"))).transpose()?;
         let mut scope = Scope::default();
         let lets = Program::parse(&ir.lets, curves, &mut scope)?;
         let mut layers = Vec::new();
@@ -84,11 +93,14 @@ impl Look {
             let (mask, tone) = (formula(&l.mask)?, formula(&l.tone)?);
             layers.push(Layer { color: l.color.as_deref().map(color).transpose()?, mask, tone, tint: l.tint.map(Vec3::from), rough: l.rough });
         }
-        Ok(Self { lets, base: color(&ir.base)?, rough: ir.rough, layers })
+        Ok(Self { field, lets, base: color(&ir.base)?, rough: ir.rough, layers })
     }
 
     /// Linear color and roughness.
     pub fn at(&self, s: &mut Slots) -> (Vec3, f32) {
+        if let Some(f) = &self.field {
+            s[DISTANCE] = f.at(Vec3::new(s[0], s[1], s[2]));
+        }
         self.lets.run(s);
         let (mut c, mut r) = (self.base, self.rough);
         for l in &self.layers {
@@ -121,7 +133,7 @@ mod tests {
     #[test]
     fn layers_go_over_each_other() {
         let ir: LookIr = serde_json::from_str(r##"{"lets":"k = x > 0;","base":"#FFFFFF","rough":1,"layers":[{"color":"#000000","mask":"k","rough":0.5},{"tone":"0.5"},{"tint":[1,0,0],"mask":"!k"}]}"##).unwrap();
-        let look = Look::new(&ir, &Curves::new()).unwrap();
+        let look = Look::new(&ir, &Library::default()).unwrap();
         let at = |x: f32| look.at(&mut slots(Vec3::X * x, Vec3::Y, Vec3::ZERO));
         assert_eq!(at(1.0), (Vec3::ZERO, 0.5));
         assert_eq!(at(-1.0), (Vec3::X * 0.5, 1.0));

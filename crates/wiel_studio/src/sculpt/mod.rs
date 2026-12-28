@@ -29,9 +29,14 @@ use field::{Field, Library, Shape, View};
 use paint::{Look, LookIr};
 use shapes::Mesh;
 
+thread_local! {
+    /// Threads that this one may use: fewer when several parts are made at once
+    static THREADS: std::cell::Cell<usize> = std::cell::Cell::new(std::thread::available_parallelism().map_or(1, |n| n.get()).saturating_sub(1).clamp(1, 12));
+}
+
 /// Runs `f` for each number below `n` on several threads, and keeps the order.
 pub fn parallel<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).saturating_sub(2).clamp(1, 12);
+    let threads = THREADS.get();
     let chunk = (n / (threads * 8)).max(1);
     if threads == 1 || n < 256 && chunk < 2 && n < threads {
         return (0..n).map(f).collect();
@@ -53,6 +58,65 @@ pub fn parallel<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
     });
     done.sort_by_key(|d| d.0);
     done.into_iter().flat_map(|d| d.1).collect()
+}
+
+/// Parts as they come out of the slow steps, by what they are made from: a second run only makes what changed.
+pub struct Cache {
+    folder: Option<std::path::PathBuf>,
+    keys: Vec<u64>,
+}
+
+/// Changes when the same source gives another mesh.
+const CACHE_VERSION: u32 = 1;
+
+impl Cache {
+    pub fn none() -> Self {
+        Self { folder: None, keys: Vec::new() }
+    }
+
+    fn new(raw: &serde_json::Value, folder: &Path) -> Self {
+        use std::hash::{Hash, Hasher};
+        let shared = format!("{} {}", raw["curves"], raw["fields"]);
+        let keys = raw["parts"].as_array().into_iter().flatten().map(|p| {
+            let source = p["source"].to_string();
+            let mut h = std::hash::DefaultHasher::new();
+            CACHE_VERSION.hash(&mut h);
+            source.hash(&mut h);
+            p["faces"].to_string().hash(&mut h);
+            p["error"].to_string().hash(&mut h);
+            if source.contains("\"op\"") {
+                shared.hash(&mut h);
+            }
+            h.finish()
+        });
+        Self { keys: keys.collect(), folder: Some(folder.join("cache")) }
+    }
+
+    fn read(&self, part: usize) -> Option<Vec<Mesh>> {
+        let bytes = std::fs::read(self.folder.as_ref()?.join(format!("{:016x}", self.keys[part]))).ok()?;
+        let words: Vec<u32> = bytes.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        let (mut at, mut out) = (0, Vec::new());
+        while at < words.len() {
+            let (n, t) = (words[at] as usize, *words.get(at + 1)? as usize);
+            let (points, tris) = words.get(at + 2..at + 2 + (n + t) * 3)?.split_at(n * 3);
+            out.push(Mesh { points: points.chunks_exact(3).map(|p| Vec3::new(f32::from_bits(p[0]), f32::from_bits(p[1]), f32::from_bits(p[2]))).collect(), tris: tris.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect() });
+            at += 2 + (n + t) * 3;
+        }
+        Some(out)
+    }
+
+    fn write(&self, part: usize, meshes: &[&Mesh]) {
+        let Some(folder) = &self.folder else { return };
+        let mut out = Vec::new();
+        for m in meshes {
+            out.extend((m.points.len() as u32).to_le_bytes());
+            out.extend((m.tris.len() as u32).to_le_bytes());
+            m.points.iter().flat_map(|p| p.to_array()).for_each(|v| out.extend(v.to_le_bytes()));
+            m.tris.iter().flatten().for_each(|v| out.extend(v.to_le_bytes()));
+        }
+        // Without it, the next run is only slower
+        let _ = std::fs::create_dir_all(folder).and_then(|_| std::fs::write(folder.join(format!("{:016x}", self.keys[part])), out));
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -255,7 +319,7 @@ fn flat(points: &[[f32; 2]], corner: f32) -> Vec<Vec2> {
     shapes::rounded(&points.iter().map(|p| Vec2::from(*p)).collect::<Vec<_>>(), corner, 4)
 }
 
-fn build(p: &PartIr, lib: &Library) -> Result<(Mesh, Detail), String> {
+fn build(p: &PartIr, lib: &Library, cache: &Cache, i: usize) -> Result<(Mesh, Detail), String> {
     let v = |a: &[f32; 3]| Vec3::from(*a);
     let field = |s: &Shape| Field::new(s, lib);
     let program = |t: &str| Program::parse(t, &lib.curves, &mut Scope::default());
@@ -263,19 +327,32 @@ fn build(p: &PartIr, lib: &Library) -> Result<(Mesh, Detail), String> {
     Ok(match &p.source {
         Source::Field { shape, cell, sharp, reach } => {
             let f = field(shape)?;
-            let m = mesher::mesh(&f, *cell, *sharp, *reach);
-            let few = mesher::fewer(&m, p.faces, p.error);
+            let few = cache.read(i).and_then(|mut m| m.pop()).unwrap_or_else(|| {
+                let few = mesher::fewer(&mesher::mesh(&f, *cell, *sharp, *reach), p.faces, p.error);
+                cache.write(i, &[&few]);
+                few
+            });
             (few, Detail::Field(Arc::new(f), *cell))
         }
         Source::Cloth { cloth, body, pin, open, slack, cell, steps, bend, out } => {
             let g = cloth::Garment { cloth: field(cloth)?, body: field(body)?, pin: program(pin)?, open: program(open)?, slack: [program(&slack[0])?, program(&slack[1])?, program(&slack[2])?], cell: *cell, steps: *steps, bend: *bend, out: *out };
-            let m = cloth::drape(&g);
-            let few = cloth::hemmed(&mesher::fewer(&m, p.faces, p.error), 0.012);
+            let [m, few] = cache.read(i).and_then(|m| m.try_into().ok()).unwrap_or_else(|| {
+                let m = cloth::drape(&g);
+                let few = mesher::fewer(&m, p.faces, p.error);
+                cache.write(i, &[&m, &few]);
+                [m, few]
+            });
+            let few = cloth::hemmed(&few, 0.012);
             (few, Detail::Fine(Arc::new(cloth::Fine::new(&m, 0.006, 0.55, 30))))
         }
         Source::Mesh { file, scale, at } => {
             let m = shapes::read_obj(&lib.folder.join(file), *scale, v(at))?.welded(1e-6);
-            (mesher::fewer(&m, p.faces, p.error), Detail::Fine(Arc::new(cloth::Fine::new(&m, 0.0022, 0.42, 26))))
+            let few = cache.read(i).and_then(|mut m| m.pop()).unwrap_or_else(|| {
+                let few = mesher::fewer(&m, p.faces, p.error);
+                cache.write(i, &[&few]);
+                few
+            });
+            (few, Detail::Fine(Arc::new(cloth::Fine::new(&m, 0.0022, 0.42, 26))))
         }
         Source::Box { size, round, segments } => plain(shapes::boxed(v(size), *round, *segments)),
         Source::Lathe { profile, a, b, sides } => plain(shapes::lathe(profile, v(a), v(b), *sides)),
@@ -319,30 +396,56 @@ fn build(p: &PartIr, lib: &Library) -> Result<(Mesh, Detail), String> {
 pub fn read(path: &Path) -> Result<Model, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let ir: SculptIr = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-    model(ir, path.parent().unwrap_or(Path::new(".")))
+    let folder = path.parent().unwrap_or(Path::new("."));
+    let cache = Cache::new(&serde_json::from_str(&text).map_err(|e| e.to_string())?, folder);
+    model(ir, folder, &cache)
 }
 
 /// Builds every part. `folder` is where the files that it names are.
-pub fn model(ir: SculptIr, folder: &Path) -> Result<Model, String> {
+pub fn model(ir: SculptIr, folder: &Path, cache: &Cache) -> Result<Model, String> {
     let mut lib = Library { folder: folder.into(), ..Default::default() };
     lib.curves = ir.curves.iter().map(|(n, k)| (n.clone(), Curve::new(k))).collect();
     for (name, shape) in &ir.fields {
+        let began = std::time::Instant::now();
         let f = Field::new(shape, &lib).map_err(|e| format!("field `{name}`: {e}"))?;
+        if began.elapsed().as_secs_f32() > 0.5 {
+            eprintln!("[sculpt] field `{name}` in {:.1} s", began.elapsed().as_secs_f32());
+        }
         lib.fields.insert(name.clone(), Arc::new(f));
     }
     let names: Vec<&String> = ir.looks.keys().collect();
-    let looks = ir.looks.iter().map(|(n, l)| Look::new(l, &lib.curves).map_err(|e| format!("look `{n}`: {e}"))).collect::<Result<Vec<_>, _>>()?;
+    let looks = ir.looks.iter().map(|(n, l)| Look::new(l, &lib).map_err(|e| format!("look `{n}`: {e}"))).collect::<Result<Vec<_>, _>>()?;
+    // Several parts at once: the slow ones do not wait for each other
+    let next = AtomicUsize::new(0);
+    let share = THREADS.get().div_ceil(3).max(1);
+    let mut built: Vec<Option<Result<(Mesh, Detail), String>>> = ir.parts.iter().map(|_| None).collect();
+    std::thread::scope(|s| {
+        let work = || {
+            THREADS.set(share);
+            let mut mine = Vec::new();
+            loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(p) = ir.parts.get(i) else { return mine };
+                let began = std::time::Instant::now();
+                let made = build(p, &lib, cache, i);
+                if began.elapsed().as_secs_f32() > 3.0 {
+                    eprintln!("[sculpt] part {i} ({}) took {:.1} s", p.look, began.elapsed().as_secs_f32());
+                }
+                mine.push((i, made));
+            }
+        };
+        let all: Vec<_> = (0..3).map(|_| s.spawn(work)).collect();
+        for t in all {
+            t.join().expect("a thread of the sculptor failed").into_iter().for_each(|(i, m)| built[i] = Some(m));
+        }
+    });
     let mut parts = Vec::new();
-    for (i, p) in ir.parts.iter().enumerate() {
+    for (i, (p, made)) in ir.parts.iter().zip(built).enumerate() {
         let tell = |e: String| format!("part {i} ({}): {e}", p.look);
         let look = names.iter().position(|n| **n == p.look).ok_or_else(|| tell("nobody knows its look".into()))?;
-        let began = std::time::Instant::now();
-        let (mesh, detail) = build(p, &lib).map_err(tell)?;
+        let (mesh, detail) = made.expect("every part was made").map_err(tell)?;
         if mesh.tris.is_empty() {
             return Err(tell("it is empty".into()));
-        }
-        if began.elapsed().as_secs_f32() > 0.5 {
-            eprintln!("[sculpt] part {i} ({}): {} triangles in {:.1} s", p.look, mesh.tris.len(), began.elapsed().as_secs_f32());
         }
         let m = p.matrix.map_or_else(|| Mat4::from_rotation_translation(Quat::from_mat3(&field::turned(p.turn)), p.at.into()), |m| Mat4::from_cols_array(&m));
         let relief = p.relief.as_ref().map(|t| Program::parse(t, &lib.curves, &mut Scope::default()).map(Arc::new)).transpose().map_err(tell)?;
@@ -372,7 +475,7 @@ mod tests {
 
     #[test]
     fn a_wrong_file_says_what_is_wrong() {
-        let read = |parts: &str| model(serde_json::from_str(&format!(r##"{{"name":"T","kind":"kit","looks":{{"a":{{"base":"#FFFFFF"}}}},"parts":[{parts}]}}"##)).unwrap(), Path::new(".")).err().unwrap();
+        let read = |parts: &str| model(serde_json::from_str(&format!(r##"{{"name":"T","kind":"kit","looks":{{"a":{{"base":"#FFFFFF"}}}},"parts":[{parts}]}}"##)).unwrap(), Path::new("."), &Cache::none()).err().unwrap();
         assert!(read(r#"{"source":{"from":"box","size":[1,1,1]},"look":"b"}"#).contains("look"));
         assert!(read(r#"{"source":{"from":"field","cell":0.1,"shape":{"op":"use","name":"door"}},"look":"a"}"#).contains("door"));
     }

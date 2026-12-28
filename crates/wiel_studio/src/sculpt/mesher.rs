@@ -16,9 +16,14 @@ const N: i32 = 8;
 pub fn mesh(field: &Field, cell: f32, sharp: bool, reach: f32) -> Mesh {
     let quads = quads(field, cell, sharp, reach);
     let mut m = Mesh { points: quads.0, tris: Vec::with_capacity(quads.1.len() * 2) };
-    for q in quads.1 {
-        let d = |a: usize, b: usize| m.points[q[a] as usize].distance_squared(m.points[q[b] as usize]);
-        if d(0, 2) <= d(1, 3) {
+    // Bent faces fold along the diagonal that lies on the surface: across an edge the other one leaves a tooth
+    let folds = parallel(quads.1.len(), |i| {
+        let p = quads.1[i].map(|k| m.points[k as usize]);
+        let (a, b) = ((p[0] + p[2]) * 0.5, (p[1] + p[3]) * 0.5);
+        if sharp && a.distance(b) > cell * 0.03 { field.at(a).abs() <= field.at(b).abs() } else { p[0].distance_squared(p[2]) <= p[1].distance_squared(p[3]) }
+    });
+    for (q, first) in quads.1.into_iter().zip(folds) {
+        if first {
             m.tris.extend([[q[0], q[1], q[2]], [q[0], q[2], q[3]]]);
         } else {
             m.tris.extend([[q[0], q[1], q[3]], [q[1], q[2], q[3]]]);
@@ -107,7 +112,18 @@ pub fn quads(field: &Field, cell: f32, sharp: bool, reach: f32) -> (Vec<Vec3>, V
                             v += *n * n.dot(*p - mid);
                         }
                         let lo = place(at);
-                        q = (mid + m.inverse() * v).clamp(lo - cell * 0.05, lo + cell * 1.05);
+                        let free = mid + m.inverse() * v;
+                        q = free.clamp(lo - cell * 0.1, lo + cell * 1.1);
+                        let out = q.distance(free);
+                        // The tip of a sharp edge may cross no side of its own cell: whoever sees it goes there.
+                        // If it is somewhere else, back to the surface, or a tooth would be left
+                        if out > cell * 0.02 && out < cell && field.at(free).abs() < cell * 0.04 {
+                            q = free;
+                        } else if out > cell * 0.02 {
+                            for _ in 0..3 {
+                                q -= field.normal(q, cell * 0.04) * field.at(q).clamp(-cell * 0.5, cell * 0.5);
+                            }
+                        }
                     }
                     let cross = [1, 2, 4].map(|k| ((c(k) < 0.0) != first).then_some(first));
                     out.push((at, q, cross));
@@ -203,6 +219,8 @@ pub struct Rules<'a> {
     /// Points only go to the place of another one, and only when this allows it (it is given both, and the
     /// faces around each point)
     pub only: Option<&'a dyn Fn(u32, u32, &[Vec<u32>]) -> bool>,
+    /// Points that stay where they are
+    pub fixed: Option<&'a [bool]>,
 }
 
 /// Fewer triangles for the same surface, by joining the points whose loss is noticed least.
@@ -239,7 +257,9 @@ pub fn simplify(mesh: &Mesh, rules: &Rules) -> (Mesh, Vec<u32>) {
     let mut stamp = vec![0u32; n];
     let mut went: Vec<u32> = (0..n as u32).collect();
     let mut dead = vec![false; m.tris.len()];
+    let held = |i: u32| rules.fixed.is_some_and(|f| f[i as usize]);
     let plan = |m: &Mesh, q: &[Quadric], a: u32, b: u32, only: bool| -> (f64, Vec3) {
+        let only = only || held(b);
         let mut s = q[a as usize];
         s.add(&q[b as usize]);
         let (p, r) = (m.points[a as usize], m.points[b as usize]);
@@ -255,6 +275,11 @@ pub fn simplify(mesh: &Mesh, rules: &Rules) -> (Mesh, Vec<u32>) {
     let only = rules.only.is_some();
     let mut heap = BinaryHeap::with_capacity(edges.len() * 2);
     for &(a, b) in edges.keys() {
+        // Who is held is never the one that goes away
+        let (a, b) = if held(a) { (b, a) } else { (a, b) };
+        if held(a) {
+            continue;
+        }
         heap.push(Try { cost: plan(&m, &q, a, b, only).0, a, b, stamp: 0 });
         if only {
             heap.push(Try { cost: plan(&m, &q, b, a, only).0, a: b, b: a, stamp: 0 });
@@ -325,6 +350,10 @@ pub fn simplify(mesh: &Mesh, rules: &Rules) -> (Mesh, Vec<u32>) {
         stamp[b as usize] += 1;
         for o in ring(&m, &around, b) {
             let s = stamp[b as usize].wrapping_add(stamp[o as usize]);
+            let (o, b) = if held(o) { (b, o) } else { (o, b) };
+            if held(o) {
+                continue;
+            }
             heap.push(Try { cost: plan(&m, &q, o, b, only).0, a: o, b, stamp: s });
             if only {
                 heap.push(Try { cost: plan(&m, &q, b, o, only).0, a: b, b: o, stamp: s });
@@ -343,9 +372,52 @@ pub fn simplify(mesh: &Mesh, rules: &Rules) -> (Mesh, Vec<u32>) {
     (m, went)
 }
 
-/// `simplify` when only the surface matters.
+/// `simplify` when only the surface matters. A large mesh is first cut in slices that are made lighter at
+/// the same time, with the points between them held.
 pub fn fewer(mesh: &Mesh, faces: usize, error: f32) -> Mesh {
-    simplify(mesh, &Rules { faces, error, free: 0.0, only: None }).0.packed()
+    const SLICE: usize = 40_000;
+    let slices = mesh.tris.len() / SLICE;
+    let whole = |m: &Mesh| simplify(m, &Rules { faces, error, free: 0.0, only: None, fixed: None }).0.packed();
+    if slices < 2 || faces > mesh.tris.len() / 8 {
+        return whole(mesh);
+    }
+    let (lo, hi) = mesh.points.iter().fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(*p), b.max(*p)));
+    let axis = (0..3).max_by(|a, b| (hi - lo)[*a].total_cmp(&(hi - lo)[*b])).unwrap();
+    let mut order: Vec<u32> = (0..mesh.tris.len() as u32).collect();
+    order.sort_by(|a, b| { let k = |t: u32| mesh.points[mesh.tris[t as usize][0] as usize][axis]; k(*a).total_cmp(&k(*b)).then(a.cmp(b)) });
+    let parts: Vec<&[u32]> = order.chunks(mesh.tris.len().div_ceil(slices)).collect();
+    let mut owner = vec![u32::MAX; mesh.points.len()];
+    let mut shared = vec![false; mesh.points.len()];
+    for (k, part) in parts.iter().enumerate() {
+        for &i in part.iter().flat_map(|&t| &mesh.tris[t as usize]) {
+            let o = &mut owner[i as usize];
+            shared[i as usize] |= *o != u32::MAX && *o != k as u32;
+            *o = k as u32;
+        }
+    }
+    let light = parallel(parts.len(), |k| {
+        let mut new: HashMap<u32, u32> = HashMap::new();
+        let mut old = Vec::new();
+        let mut m = Mesh::default();
+        for &t in parts[k] {
+            m.tris.push(mesh.tris[t as usize].map(|i| {
+                *new.entry(i).or_insert_with(|| {
+                    old.push(i);
+                    m.points.push(mesh.points[i as usize]);
+                    old.len() as u32 - 1
+                })
+            }));
+        }
+        let fixed: Vec<bool> = old.iter().map(|&i| shared[i as usize]).collect();
+        let few = simplify(&m, &Rules { faces: m.tris.len() / 6, error: error * 0.4, free: 0.0, only: None, fixed: Some(&fixed) }).0;
+        (few, old, fixed)
+    });
+    let mut out = Mesh { points: mesh.points.clone(), tris: Vec::new() };
+    for (few, old, fixed) in light {
+        let place: Vec<u32> = (0..old.len()).map(|i| if fixed[i] { old[i] } else { out.points.push(few.points[i]); out.points.len() as u32 - 1 }).collect();
+        out.tris.extend(few.tris.iter().map(|t| t.map(|i| place[i as usize])));
+    }
+    whole(&out.packed())
 }
 
 #[cfg(test)]
@@ -376,6 +448,16 @@ mod tests {
         let few = fewer(&m, 300, 1.0);
         assert!(few.tris.len() <= 300 && closed(&few), "{}", few.tris.len());
         assert!(few.points.iter().all(|p| f.at(*p).abs() < 0.02));
+    }
+
+    #[test]
+    fn slices_join_again() {
+        let f = field(r#"{"op":"brick","at":[0,0,0],"half":[0.3,0.2,0.9],"round":0.1}"#);
+        let m = mesh(&f, 0.009, true, 1.2);
+        assert!(m.tris.len() > 80_000, "{}", m.tris.len());
+        let few = fewer(&m, 900, 0.01);
+        assert!(few.tris.len() <= 900 && closed(&few), "{}", few.tris.len());
+        assert!(few.points.iter().all(|p| f.at(*p).abs() < 0.004));
     }
 
     #[test]

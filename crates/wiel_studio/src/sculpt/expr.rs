@@ -1,7 +1,7 @@
 //! Small formulas written as text, for shapes and paint: `a = hypot(x, z); step(0.1, 0.2, a) * noise(40, 2)`.
 //!
 //! They read the point (`x y z`), its normal (`nx ny nz`) and the point in the axes of its own part
-//! (`lx ly lz`). A name given with `=` can be used after it. A comparison is worth 1 or 0.
+//! (`lx ly lz`), and in a look with a field, the distance to it (`d`). A name given with `=` can be used after it. A comparison is worth 1 or 0.
 
 use std::collections::HashMap;
 
@@ -10,7 +10,9 @@ use glam::Vec3;
 use super::font;
 
 pub const SLOTS: usize = 72;
-const FIXED: [&str; 9] = ["x", "y", "z", "nx", "ny", "nz", "lx", "ly", "lz"];
+const FIXED: [&str; 10] = ["x", "y", "z", "nx", "ny", "nz", "lx", "ly", "lz", "d"];
+/// Where the distance to the field of a look is
+pub const DISTANCE: usize = 9;
 
 /// Smooth functions through points, by name.
 pub type Curves = HashMap<String, Curve>;
