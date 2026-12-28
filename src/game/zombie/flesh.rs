@@ -119,7 +119,7 @@ impl ZombieManager {
         if whole {
             self.flesh[i].torn = true;
         } else if part > MAIMS && kind.crawls() {
-            let mut rng = rand::thread_rng();
+            let mut rng = crate::game::dice::dice();
             // It comes from below: the legs go first, and the head only from the dead.
             let first = if rng.gen_bool(0.6) { rng.gen_range(0..2) } else { rng.gen_range(2..4) };
             limbs = LIMBS[first];

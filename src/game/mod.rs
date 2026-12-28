@@ -22,6 +22,7 @@ pub mod chimera;
 pub mod civilians;
 pub mod cocoon;
 pub mod crew;
+pub mod dice;
 pub mod crowd;
 pub mod custom;
 pub mod dday;
@@ -1936,7 +1937,7 @@ impl Game {
                 for k in 0..shot.pellets {
                     let mut dir = shot.dir;
                     if k > 0 {
-                        let off = || rand::Rng::gen_range(&mut rand::thread_rng(), -1.0..1.0f32) * shot.spread;
+                        let off = || rand::Rng::gen_range(&mut crate::game::dice::dice(), -1.0..1.0f32) * shot.spread;
                         dir = (dir + side * off() + up * off()).normalize();
                     }
                     if let Some(hit) = self.fire_bullet(shot.muzzle, shot.origin, dir, shot.range, shot.damage, Some(weapon)) {
@@ -2216,7 +2217,7 @@ impl Game {
         let armed = !self.zombies.shots.is_empty();
         for i in 0..self.bites.len() {
             let bite = self.bites[i];
-            let low = rand::Rng::gen_bool(&mut rand::thread_rng(), if armed { LEG_SHOTS } else { LEG_BITES });
+            let low = rand::Rng::gen_bool(&mut crate::game::dice::dice(), if armed { LEG_SHOTS } else { LEG_BITES });
             let sick = bite.infected && self.menu.threat.infection;
             match self.victims[bite.prey] {
                 Victim::Sentry(k) => {

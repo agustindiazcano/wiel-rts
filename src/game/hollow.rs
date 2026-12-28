@@ -363,7 +363,7 @@ impl Game {
             self.nav.keep_reachable(&mut self.hollow.holes, self.player.position);
         }
         let (me, eye) = (self.player.position, self.player.eye_world_pos());
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let mut best: Option<(f32, Vec2)> = None;
         for &at in &self.hollow.holes {
             let d = at.distance(me);

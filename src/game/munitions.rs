@@ -279,7 +279,7 @@ impl Munitions {
     }
 
     fn drift(&mut self, dt: f32, ordnance: &mut Ordnance) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         self.clouds.retain_mut(|c| {
             c.left -= dt;
             c.puff -= dt;

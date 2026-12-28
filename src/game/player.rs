@@ -1353,7 +1353,7 @@ impl Player {
                 self.start_reload();
             }
 
-            let mut rng = rand::thread_rng();
+            let mut rng = crate::game::dice::dice();
             let damage = stats.damage * self.damage_multiplier() * self.brace().damage;
 
             let (muzzle, origin, base) = if camera.is_fps() && self.behind {

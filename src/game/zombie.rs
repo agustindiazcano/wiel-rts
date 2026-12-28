@@ -811,7 +811,7 @@ impl ZombieManager {
 
     /// One of those who live in nest `home`.
     pub fn settle(&mut self, pos: Vec2, kind: ZombieKind, home: u8) {
-        self.spawn_kind(pos, pos + Vec2::Y, kind, &mut rand::thread_rng());
+        self.spawn_kind(pos, pos + Vec2::Y, kind, &mut crate::game::dice::dice());
         if let Some(h) = self.home.last_mut() {
             *h = home;
         }
@@ -1064,7 +1064,7 @@ impl ZombieManager {
         } else {
             Self::wave_size(self.wave)
         };
-        self.wave_from = rand::thread_rng().gen_range(0.0..std::f32::consts::TAU);
+        self.wave_from = crate::game::dice::dice().gen_range(0.0..std::f32::consts::TAU);
         self.to_spawn = count;
         self.total_wave_zombies = count;
         self.spawn_timer = 0.25;
@@ -1123,7 +1123,7 @@ impl ZombieManager {
     fn spawn_foe(&mut self, k: usize, boss: bool, pos: Vec2, player_pos: Vec2) {
         let foe = &FOES[k];
         self.hatch = foe.xeno;
-        self.spawn_kind(pos, player_pos, foe.kind, &mut rand::thread_rng());
+        self.spawn_kind(pos, player_pos, foe.kind, &mut crate::game::dice::dice());
         self.hatch = false;
         if boss {
             let i = self.kind.len() - 1;
@@ -1138,7 +1138,7 @@ impl ZombieManager {
 
     /// One more out of a nest of the map editor.
     pub fn hatch_stray(&mut self, pos: Vec2, player_pos: Vec2, kind: ZombieKind) {
-        self.spawn_kind(pos, player_pos, kind, &mut rand::thread_rng());
+        self.spawn_kind(pos, player_pos, kind, &mut crate::game::dice::dice());
         if let Some(h) = self.home.last_mut() {
             *h = STRAY;
         }
@@ -1171,7 +1171,7 @@ impl ZombieManager {
     }
 
     fn spawn_one(&mut self, world: &World, player_pos: Vec2) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let mut pos = if self.map_id == MapId::Refinery {
             // The first wave comes out of the containers; later ones also over the crater rim.
             let n = if self.wave == 1 { crate::game::world::refinery::BREACHES } else { world.spawn_points.len() };
@@ -1540,20 +1540,20 @@ impl ZombieManager {
 
     /// A rifleman that fights on its own.
     pub fn add_soldier(&mut self, pos: Vec2, facing: Vec2) {
-        self.spawn_kind(pos, facing, ZombieKind::Soldier, &mut rand::thread_rng());
+        self.spawn_kind(pos, facing, ZombieKind::Soldier, &mut crate::game::dice::dice());
     }
 
     /// A body gets up as one of the infected. Whoever was `trained` runs.
     pub fn rise(&mut self, at: Vec2, lift: f32, trained: bool) {
         let kind = if trained && ZombieKind::Runner.infects(self.map_id) { ZombieKind::Runner } else { ZombieKind::Shambler };
-        self.spawn_kind(at, at + Vec2::Y, kind, &mut rand::thread_rng());
+        self.spawn_kind(at, at + Vec2::Y, kind, &mut crate::game::dice::dice());
         let i = self.kind.len() - 1;
         (self.lift[i], self.stagger[i]) = (if self.storeys { lift } else { 0.0 }, 1.1);
     }
 
     /// Puts a soldier at its post.
     pub fn station(&mut self, pos: Vec2, yaw: f32, arm: WeaponKind, post: Post) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         self.spawn_kind(pos, pos + Vec2::new(yaw.sin(), yaw.cos()), ZombieKind::Soldier, &mut rng);
         let i = self.kind.len() - 1;
         (self.arm[i], self.post[i], self.ammo[i]) = (arm, post, drill(arm).mag);
@@ -1585,7 +1585,7 @@ impl ZombieManager {
                 }
             }
             if best.1.is_some() && self.mind[i].seen.is_none() {
-                self.attack_cooldown[i] = self.attack_cooldown[i].max(rand::thread_rng().gen_range(0.35..0.8));
+                self.attack_cooldown[i] = self.attack_cooldown[i].max(crate::game::dice::dice().gen_range(0.35..0.8));
             }
             self.mind[i].seen = best.1;
         }
@@ -1920,7 +1920,7 @@ impl ZombieManager {
             }
             // Whoever was left behind on a large map catches up.
             if self.open && !resident && best > LOST && target.is_some() {
-                let at = self.far_spot(world, player_pos, &mut rand::thread_rng());
+                let at = self.far_spot(world, player_pos, &mut crate::game::dice::dice());
                 (self.pos_x[i], self.pos_z[i]) = (at.x, at.y);
                 continue;
             }
@@ -2393,7 +2393,7 @@ impl ZombieManager {
     /// Soldier `i` fires at prey `k` if no wall is in between.
     #[allow(clippy::too_many_arguments)]
     fn shoot_rifle(&mut self, i: usize, pos: Vec2, k: usize, target: Vec2, prey: &Prey, world: &World, bites: &mut Vec<Bite>) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let on_ground = |p: Vec2| Vec3::new(p.x, terrain_height(p.x, p.y), p.y);
         let d = target - pos;
         let arm = self.arm[i];
@@ -2881,7 +2881,7 @@ impl ZombieManager {
 
     /// Spawns a freshly hatched Xenomorph from an alien cocoon egg.
     pub fn hatch_cocoon_xeno(&mut self, pos: Vec2, facing: Vec2, kind: ZombieKind) {
-        self.spawn_kind(pos, facing, kind, &mut rand::thread_rng());
+        self.spawn_kind(pos, facing, kind, &mut crate::game::dice::dice());
     }
 
     pub fn velocity(&self, i: usize) -> Vec2 {
@@ -2907,7 +2907,7 @@ impl ZombieManager {
     }
 
     pub fn add(&mut self, pos: Vec2, facing: Vec2, kind: ZombieKind) {
-        self.spawn_kind(pos, facing, kind, &mut rand::thread_rng());
+        self.spawn_kind(pos, facing, kind, &mut crate::game::dice::dice());
     }
 
     /// Hostile `i` had somebody in sight at `at`, on the way along `heading`, until now.

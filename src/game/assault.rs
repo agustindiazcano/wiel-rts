@@ -788,7 +788,7 @@ impl Assault {
     fn gunfire(&mut self, before: f32, effects: &mut Effects, ord: &mut Ordnance) {
         const RATE: f32 = 9.0;
         let t = self.t;
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for a in &self.cast {
             let beat = |t: f32| (t * RATE + a.seed * 5.0) as u32;
             if beat(before) == beat(t) {
@@ -942,7 +942,7 @@ impl Assault {
         const RATE: f32 = 12.0;
         let t = self.t;
         let Some(e) = eyes(t).filter(|e| e.firing && (before * RATE) as u32 != (t * RATE) as u32) else { return };
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let right = e.dir.cross(Vec3::Y).normalize_or(Vec3::X);
         let muzzle = e.eye + e.dir * 1.05 + right * 0.07 - Vec3::Y * 0.10;
         let miss = Vec3::new(rng.gen_range(-0.02..0.02), rng.gen_range(-0.012..0.022), rng.gen_range(-0.02..0.02));
@@ -1103,7 +1103,7 @@ impl Assault {
         if !self.landed || self.active {
             return;
         }
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for (k, tank) in self.tanks.iter_mut().enumerate() {
             let (at, rot, _) = armor(GONE, k);
             tank.recoil = (tank.recoil - dt * 9.0).max(0.0);

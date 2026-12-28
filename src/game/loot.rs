@@ -199,7 +199,7 @@ pub fn ally_name(a: &Ally) -> &'static str {
 
 impl Game {
     pub(super) fn update_loot(&mut self, dt: f32) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         self.loot.note_left -= dt;
         self.loot.ai_scan -= dt;
         if self.loot.ai_scan <= 0.0 {

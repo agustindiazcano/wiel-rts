@@ -62,7 +62,7 @@ pub const DEPTH: f32 = 4.6;
 impl ZombieManager {
     /// One of the kinds of the chimera, next to `pos`. Those rooted or in the lake do not count for the waves.
     pub fn hatch_kind(&mut self, pos: Vec2, facing: Vec2, kind: ZombieKind) {
-        self.spawn_kind(pos, facing, kind, &mut rand::thread_rng());
+        self.spawn_kind(pos, facing, kind, &mut crate::game::dice::dice());
         let i = self.kind.len() - 1;
         if matches!(kind, ZombieKind::Lurker | ZombieKind::Sac | ZombieKind::Heart) {
             self.home[i] = 0;

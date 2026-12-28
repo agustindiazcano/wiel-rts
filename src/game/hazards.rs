@@ -466,7 +466,7 @@ impl Hazards {
         if !self.lick {
             return;
         }
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for p in self.pools.iter().filter(|p| p.at.distance_squared(eye) < 130.0 * 130.0) {
             let r = p.reach();
             let mut spot = |r: f32| {
