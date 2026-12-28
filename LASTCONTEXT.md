@@ -830,3 +830,9 @@ All measured on the UHD 620 at 1280x720.
 
 ## Immediate Next Step
 - The author watches the FORTRESS ISLAND cinematic with sound and tries the battle; also the big maps and LV-2. Adjust whatever they say (see `PENDING.md`).
+
+## Leo Ridge (2026-12-28)
+- Experimental map `leo`. The 57.2 s opening follows the supplied local reference at two firing positions. The 360 m range is an estimate from the framing. The pickups, troops and stone use existing game meshes. The movie is not a game dependency.
+- Space or Enter returns control with a fresh group of guards. Hold the right mouse button and use the wheel. Only this map uses the extended range, narrow field of view and full-frame reticle.
+- `sandbox/leo_tour.txt` covers both positions, the explosion and smoke in TOASTER and HIGH, and the playable rifle. Use `seek S` during the opening. The plume uses world-space sprites with analytic lift and drift, one to eight layers per emission depending on preset. It does not simulate a gas volume.
+- Verified the iter build, five focused tests (sight lines, zoom and plume tiers, map menu, editor round-trip and mesh budget), headless tour and live shot (5 to 4 guards). Intel UHD 620 at 1280x720, headless iter, frozen scope at 49.2 s, three seconds per preset in one run of `sandbox/bench_leo.txt`. TOASTER averaged 58.2 and 55.4 FPS around HIGH at 14.9 FPS. These measure the whole view, excluding simulation.

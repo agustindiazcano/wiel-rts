@@ -61,8 +61,10 @@ pub enum MapId {
     ModelLab = 27,
     /// Studio showroom for hero GLB assets with live hot-reload from Wiel 3D Studio.
     ModelShowcase = 28,
+    /// Long-range desert convoy experiment.
+    Leo = 29,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 29,
+    Custom = 30,
 }
 
 impl MapId {
@@ -91,7 +93,8 @@ impl MapId {
             Self::Terraformation => Self::HiveWorld,
             Self::HiveWorld => Self::Chimera,
             Self::Chimera => Self::ProvingGround,
-            Self::ProvingGround => Self::GraphicsLab,
+            Self::ProvingGround => Self::Leo,
+            Self::Leo => Self::GraphicsLab,
             Self::GraphicsLab => Self::AnimLab,
             Self::AnimLab => Self::ModelLab,
             Self::ModelLab => Self::ModelShowcase,
@@ -162,6 +165,7 @@ impl MapId {
             Self::Terraformation => "TERRAFORMATION",
             Self::HiveWorld => "HIVE WORLD",
             Self::Chimera => "CHIMERA OUTBREAK",
+            Self::Leo => "LEO RIDGE",
             Self::ProvingGround => "PROVING GROUND",
             Self::GraphicsLab => "GRAPHICS LAB",
             Self::AnimLab => "ANIMATION LAB",
@@ -830,6 +834,8 @@ pub enum MeshId {
     DeadForearmRight,
     DeadThighRight,
     DeadShinRight,
+    TerrainLeo,
+    LeoRack,
     COUNT,
 }
 

@@ -502,6 +502,7 @@ impl DebugConsole {
                 Some("desert" | "redmesa") => game.switch_map(MapId::Desert),
                 Some("terraformation" | "planet") => game.switch_map(MapId::Terraformation),
                 Some("chimera") => game.switch_map(MapId::Chimera),
+                Some("leo") => game.switch_map(MapId::Leo),
                 Some("proving") => game.switch_map(MapId::ProvingGround),
                 Some("hiveworld") => game.switch_map(MapId::HiveWorld),
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
@@ -682,6 +683,7 @@ impl DebugConsole {
             },
             "skip" => game.skip_cinematic(),
             // Any moment of the assault on the island
+            "seek" if game.map_id() == MapId::Leo => game.seek_leo(num(1).unwrap_or(0.0)),
             "seek" if game.dday.on => game.seek_landing(num(1).unwrap_or(0.0)),
             "seek" if game.siege.on => game.seek_siege(num(1).unwrap_or(0.0)),
             "siege" => game.report_siege(),

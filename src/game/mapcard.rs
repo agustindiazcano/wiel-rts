@@ -55,6 +55,7 @@ pub fn card(map: MapId) -> Card {
         MapId::Terraformation => new("CONSTRUCTION", "Land the big ship, raise a colony on another world and go down into its hive.", [0x1C2E4A, 0x7FB0A0, 0xE4FFF0, 0x2F3F36], [0.32, 0.28], Spires),
         MapId::HiveWorld => new("EXPEDITION", "From the hangar of a starship to the surface of a planet that is different each time.", [0x07091A, 0x5A3C86, 0xF2C8FF, 0x241B30], [0.58, 0.30], Spires),
         MapId::Chimera => new("OUTBREAK", "A colony next to an organism that turns people into part of itself. Reach its heart.", [0x141A0C, 0x7E8F34, 0xE8FF8A, 0x1D2212], [0.44, 0.36], Spires),
+        MapId::Leo => new("EXPERIMENTAL", "Watch the convoy from a desert ridge. Hold RMB to aim and use the wheel to zoom.", [0xA2BFD5, 0xD5B189, 0xF9DFB9, 0x775641], [0.65, 0.38], Peaks),
         MapId::ProvingGround => new("TRAINING", "A fort to try fire, poison, explosives and sentry guns.", [0x5E88A6, 0xE6DCC0, 0xFFF8E0, 0x6A5F45], [0.56, 0.32], Flat),
         MapId::GraphicsLab => new("LAB", "Visual showcase for GI, volumetric clouds, reflections, water, neon, fire and micro-detail.", [0x1C3A5C, 0xE89C64, 0xFFF4D2, 0x1E2A26], [0.68, 0.30], Towers),
         MapId::ModelLab => new("LAB", "Models made in Blender by scripts: a marine against his replica, a golem, a police car, a rifle and a statue.", [0x2A2118, 0xB0946C, 0xFFE4B5, 0x3A2C1E], [0.50, 0.34], Flat),

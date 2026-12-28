@@ -78,6 +78,7 @@ pub mod pointing;
 pub mod pounce;
 pub mod senses;
 pub mod shop;
+mod leo;
 pub mod shoulder;
 pub mod siege;
 pub mod hollow;
@@ -268,6 +269,7 @@ pub struct Game {
     zoom_to: Option<Vec2>,
     pub should_exit: bool,
     pub elapsed: f32,
+    leo: leo::Sequence,
     muzzle_light_timer: f32,
     /// Doors that the squad enters by as a team.
     pub entry: entry::Entries,
@@ -471,6 +473,7 @@ impl Game {
             zoom_to: None,
             should_exit: false,
             elapsed: 0.0,
+            leo: Default::default(),
             muzzle_light_timer: 0.0,
             entry: Default::default(),
             flash: None,
@@ -570,7 +573,7 @@ impl Game {
 
     /// Any scripted sequence (dropship insertion or Operation Blackstorm) is playing.
     pub fn cinematic_active(&self) -> bool {
-        self.cinematic.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.siege.active || self.vault.active()
+        self.leo.active || self.cinematic.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.siege.active || self.vault.active()
     }
 
     pub fn map_id(&self) -> MapId {
@@ -597,6 +600,7 @@ impl Game {
             MapId::Terraformation => crate::game::models::GroundProfile::Planet,
             MapId::HiveWorld => crate::game::models::GroundProfile::HiveWorld,
             MapId::Chimera => crate::game::models::GroundProfile::Chimera,
+            MapId::Leo => crate::game::models::GroundProfile::Leo,
             MapId::ProvingGround => crate::game::models::GroundProfile::Proving,
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
@@ -628,7 +632,7 @@ impl Game {
             MapId::BigCity | MapId::EmptyCity => 1300.0,
             MapId::Town => 300.0,
             MapId::PhysicsLab => 640.0,
-            MapId::Desert => 1000.0,
+            MapId::Leo | MapId::Desert => 1000.0,
             MapId::Terraformation => 760.0,
             // Up to the big ship from the edge of the air
             MapId::HiveWorld => 3600.0,
@@ -1254,6 +1258,7 @@ impl Game {
                 self.allies.enlist(k, Vec2::new(x, 4.2), 0.0);
             }
         }
+        self.begin_leo(opening);
         self.populate();
         self.begin_outpost();
         self.begin_voyage();
@@ -1586,6 +1591,12 @@ impl Game {
         }
         self.editor.tick(dt);
 
+        if self.leo.active {
+            self.step_leo(dt);
+            self.input.end_frame();
+            return;
+        }
+
         // Operation Blackstorm opening (SPACE / ENTER skips)
         if self.storm.active {
             let skip = self.input.is_key_just_pressed(KeyCode::Space)
@@ -1746,6 +1757,9 @@ impl Game {
 
         self.insertion.update(dt, false, &mut self.camera, &mut self.effects);
         self.elapsed += dt;
+        if self.map_id() == MapId::Leo {
+            self.leo.t += dt;
+        }
         self.muzzle_light_timer = (self.muzzle_light_timer - dt).max(0.0);
 
         self.update_building(dt);
@@ -2082,7 +2096,7 @@ impl Game {
         self.keep_view_on_deck();
         self.camera.far = self.far + self.haze_push();
         self.camera.sights = self.player.sights;
-        self.camera.sight_fov = self.aiming_fov();
+        self.camera.sight_fov = if self.map_id() == MapId::Leo && self.player.inventory.active.is_scoped() { leo::fov(self.player.zoom) } else { self.aiming_fov() };
         self.camera.update(dt);
         self.place_body_camera();
         if let Some(held) = self.build_hold.take() {
@@ -2347,7 +2361,7 @@ impl Game {
             self.lab.dress(&self.limp.frames);
         }
         // Shadows and light follow what the opening shows, far from the player.
-        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.arrival.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.vault.active() || self.gear.camera.is_some()) {
+        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.leo.optic() || self.arrival.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.vault.active() || self.gear.camera.is_some()) {
             look
         } else if self.camera.is_command() { self.camera.target } else { self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0) };
         let eye = self.camera.eye_position();
@@ -2430,7 +2444,7 @@ impl Game {
         // From above, the warehouse opens like a doll's house when the view is inside it.
         self.world.roof_hidden = self.roofed(target) && self.camera.cinematic.is_none() && !self.camera.is_fps();
         self.look_into_town();
-        self.world.render(renderer, self.elapsed);
+        self.world.render(renderer, self.elapsed, self.leo.optic() || lens < 1.0);
         self.render_weather(renderer);
         if self.world.map_id == MapId::AlienHive {
             self.cinematic.render(renderer);
@@ -2466,6 +2480,9 @@ impl Game {
         self.limp.render(renderer, &self.world);
         self.gadgets.render(renderer, &self.world);
         self.ordnance.render(renderer, self.assault.thermal());
+        if self.map_id() == MapId::Leo {
+            self.leo_fire(renderer);
+        }
         self.munitions.render(renderer);
         if let Some((at, k)) = self.flash {
             renderer.push_point_light(at, 16.0, [1.0, 0.98, 0.92], 9.0 * k);
@@ -2481,7 +2498,7 @@ impl Game {
         self.render_npcs(renderer);
         self.render_chimera(renderer);
         self.render_lights(renderer, lit);
-        if !self.player.torn && !self.suit.on && !self.vault.active() && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+        if !self.leo.optic() && !self.player.torn && !self.suit.on && !self.vault.active() && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             renderer.push_capsule_shadow(self.player.world_pos() + Vec3::Y * 0.72, 0.44);
             self.player.render(renderer, &self.camera);
         }
@@ -2509,6 +2526,11 @@ impl Game {
             if !self.menu.open {
                 self.editor.render_hud(renderer, self.input.mouse_pos, self.screen_size());
                 self.editor.render_note(renderer);
+            }
+        } else if self.map_id() == MapId::Leo && !self.menu.open && !self.hide_hud && (self.leo.active || (self.player.scoped() && self.camera.is_fps() && self.player.alive && !self.shop.open && !self.bag.open)) {
+            if !self.leo.active || self.leo.optic() {
+                let progress = if self.leo.active { self.leo.opening() } else { (self.player.sights - 0.8) * 5.0 };
+                leo::scope(renderer, self.screen_w / self.screen_h, self.screen_h, progress);
             }
         } else if !self.hide_hud && !self.menu.open {
             if self.player.scoped() && self.player.alive && self.camera.is_fps() && self.gear.camera.is_none() && !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
@@ -4246,7 +4268,7 @@ impl Game {
             recruited: false,
             talked: false,
         });
-        self.engineer.say("PROVING STATION READY — PRESS O TO LAUNCH TEST WAVE");
+        self.engineer.say("PROVING STATION READY â€” PRESS O TO LAUNCH TEST WAVE");
     }
 
     /// Sends the selected soldiers, and the player's if `lead`, to a point in the posture they have.

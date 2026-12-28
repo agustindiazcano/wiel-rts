@@ -1354,6 +1354,7 @@ impl ZombieManager {
                 ZombieKind::Runner
             }
             // Infected from one side, aliens from the other.
+            MapId::Leo => ZombieKind::Soldier,
             MapId::ProvingGround => {
                 let w = self.wave as f32;
                 self.hatch = pos.y < 0.0;
@@ -1579,6 +1580,25 @@ impl ZombieManager {
             let t = ((h.at - a).dot(d) / d.length_squared().max(1e-3)).clamp(0.0, 1.0);
             (a + d * t).distance_squared(h.at) < h.radius * h.radius
         })
+    }
+
+    /// Choreography before control passes to the player on Leo Ridge.
+    pub(super) fn convoy(&mut self, t: f32) {
+        for (i, (end, cue, hit)) in super::leo::ACTION.into_iter().enumerate() {
+            if i >= self.slot_count() { break; }
+            let running = (cue..cue + 2.).contains(&t);
+            self.pos_x[i] = end - 2.3 * (cue + 2. - t).clamp(0., 2.);
+            self.pos_z[i] = super::leo::ROAD - 1.7;
+            self.vel_x[i] = if running { 2.3 } else { 0. };
+            self.yaw[i] = if running { std::f32::consts::FRAC_PI_2 } else { std::f32::consts::PI };
+            self.walk_phase[i] = gait::pace(2.3) * (t - cue).clamp(0., 2.);
+            if t >= hit {
+                if self.death_timer[i] < 0. { self.hurt(i, 500.); }
+                self.death_timer[i] = (t - hit).min(0.6);
+                self.hit_flash[i] = 0.;
+            }
+        }
+        self.rebuild_grid();
     }
 
     /// Indexes the alive zombies at their current positions.

@@ -544,6 +544,8 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::SentryBase as usize => gadgets::sentry_base(),
         i if i == MeshId::SentryHead as usize => gadgets::sentry_head(),
         i if i == MeshId::SentryCase as usize => gadgets::sentry_case(),
+        i if i == MeshId::LeoRack as usize => super::leo::rack(),
+        i if i == MeshId::TerrainLeo as usize => super::leo::terrain(),
         i if i == MeshId::TerrainProving as usize => proving::floor(),
         i if i == MeshId::ProvingSigns as usize => proving::signs(),
         i if i == MeshId::HollowFloor as usize => hollow::floor(),
@@ -625,7 +627,7 @@ fn raw(id: usize) -> MeshData {
 fn traits(id: usize) -> MeshTraits {
     use MeshId::*;
     let any = |list: &[MeshId]| list.iter().any(|&m| m as usize == id);
-    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, LabYard, LabFloor, TerrainProving, TerrainWaterLab, TerrainChimera]) {
+    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, LabYard, LabFloor, TerrainLeo, TerrainProving, TerrainWaterLab, TerrainChimera]) {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature
