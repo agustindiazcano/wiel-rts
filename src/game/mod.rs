@@ -2668,12 +2668,21 @@ impl Game {
         }
         people.extend(self.allies.allies.iter().filter(|a| a.seat.is_none() && (self.world.city.is_none() || a.lift < 1.0)).map(|a| a.pos));
         people.extend(self.crowd.list.iter().filter(|c| c.alive()).map(|c| c.pos));
+        let mut up = std::mem::take(&mut self.world.people_up);
+        up.clear();
+        if self.player.alive && self.player.aboard.is_none() && self.world.on_highway(self.player.world_pos()) {
+            up.push(self.player.position);
+        }
+        up.extend(self.allies.allies.iter().filter(|a| a.seat.is_none() && a.lift > 0.4 && self.world.on_highway(a.feet())).map(|a| a.pos));
+        self.world.people_up = up;
     }
 
     fn board_or_leave(&mut self) {
         if let Some(v) = self.vehicles.driving {
             if self.vehicles.list[v].docked(&self.world) {
                 self.player.position = self.vehicles.exit(v, 0, &self.world);
+                let lift = self.vehicles.exit_lift(v, self.player.position, &self.world);
+                self.player.stand_at(self.player.world_pos().with_y(terrain_height(self.player.position.x, self.player.position.y) + lift));
                 self.vehicles.list[v].ramp_down = true;
                 self.leave_vehicle();
                 self.camera.distance = self.camera.distance.min(22.0);
@@ -2714,8 +2723,9 @@ impl Game {
     /// Gets into the closest thing with wheels.
     pub fn take_wheels(&mut self, reach: f32) -> bool {
         let at = self.player.position;
-        let v = self.vehicles.wheels_near(at).or_else(|| {
-            if let Some((_, k)) = self.traffic.at_hand(at, reach.min(PARKED_REACH)) {
+        let feet = self.player.world_pos();
+        let v = self.vehicles.wheels_near(feet).or_else(|| {
+            if let Some((_, k)) = self.traffic.at_hand(feet, reach.min(PARKED_REACH)) {
                 let car = self.traffic.cars[k].parked();
                 self.traffic.take(k);
                 // Its driver gets out on the other side.
@@ -2723,7 +2733,8 @@ impl Game {
                 self.crowd.driver(Vec2::new(car.pos.x, car.pos.z) + away * 1.9, at);
                 return self.vehicles.take(&car, &mut self.world, &self.allies);
             }
-            let car = vehicles::parked(&self.world, at, reach)?;
+            // Nothing is parked up on a highway
+            let car = vehicles::parked(&self.world, at, reach).filter(|car| (car.pos.y - feet.y).abs() < 3.0)?;
             self.world_changed = true;
             self.vehicles.take(&car, &mut self.world, &self.allies)
         });
@@ -2761,7 +2772,7 @@ impl Game {
         for a in self.allies.allies.iter_mut().filter(|a| a.seat.is_none()) {
             // Farther than a step, it was put there
             let moved = Some(a.pos - a.was).filter(|m| m.length() < 1.0).unwrap_or_default();
-            a.pos = aside(a.pos, 0.42, moved);
+            a.pos = if world.on_highway(a.feet()) { world.leave_hulls(a.pos, 0.42, a.feet().y + 0.05) } else { aside(a.pos, 0.42, moved) };
             a.was = a.pos;
         }
     }
@@ -2825,7 +2836,7 @@ impl Game {
             renderer.submit_hud_rect(0.16, 0.922, 0.68, 0.028, [0.03, 0.05, 0.07, 0.55]);
             let keys = if car.kind.rolls() { "W/S ACCELERATE AND BRAKE   A/D STEER   SPACE FULL BRAKE   L LIGHTS   Z SQUAD   ENTER GET OUT" } else if car.has_ramp() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   R RAMP   F TO THE CABIN   X EXIT" } else if car.kind.flies() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   X EXIT" } else { "W/S THROTTLE   A/D RUDDER   Z SQUAD   X EXIT" };
             draw_text_centered(renderer, keys, 0.5, 0.928, 0.0062, 0.016, [0.92, 0.92, 0.84, 0.9]);
-        } else if self.world.indoors(self.player.world_pos()) {
+        } else if self.world.indoors(self.player.world_pos()) && !self.world.on_highway(self.player.world_pos()) {
             // Nothing to drive in there
         } else if let Some(v) = self.vehicles.near(self.player.position, &self.world) {
             let name = self.vehicles.list[v].spec().name;
@@ -2834,9 +2845,10 @@ impl Game {
             draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
         } else if self.allies.selected_count() == 0 && self.player.alive {
             let at = self.player.position;
-            let own = self.vehicles.wheels_near(at).map(|v| self.vehicles.list[v].name());
-            let passing = || self.traffic.at_hand(at, PARKED_REACH).map(|(_, k)| self.traffic.cars[k].parked().name());
-            if let Some(name) = own.or_else(passing).or_else(|| vehicles::parked(&self.world, at, PARKED_REACH).map(|p| p.name())) {
+            let feet = self.player.world_pos();
+            let own = self.vehicles.wheels_near(feet).map(|v| self.vehicles.list[v].name());
+            let passing = || self.traffic.at_hand(feet, PARKED_REACH).map(|(_, k)| self.traffic.cars[k].parked().name());
+            if let Some(name) = own.or_else(passing).or_else(|| vehicles::parked(&self.world, at, PARKED_REACH).filter(|p| (p.pos.y - feet.y).abs() < 3.0).map(|p| p.name())) {
                 renderer.submit_hud_rect(0.34, 0.105, 0.32, 0.040, [0.03, 0.05, 0.07, 0.55]);
                 let _ = write!(text, "ENTER: DRIVE {name}");
                 draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);

@@ -806,6 +806,7 @@ impl Vehicles {
     pub(super) fn discharge(&mut self, i: usize, allies: &mut AllyManager, world: &World) {
         let Some((v, k)) = allies.allies[i].seat else { return };
         let out = self.exit(v as usize, k as usize, world);
+        let lift = self.exit_lift(v as usize, out, world);
         let car = &mut self.list[v as usize];
         let a = &mut allies.allies[i];
         a.stretcher = false;
@@ -813,7 +814,7 @@ impl Vehicles {
             (car.ramp_down, a.leaving) = (true, true);
             return;
         }
-        (a.seat, a.stand, a.pos, a.was, a.order_pos) = (None, None, out, out, None);
+        (a.seat, a.stand, a.pos, a.was, a.order_pos, a.lift) = (None, None, out, out, None, lift);
     }
 
     /// Sends the selected units, or everybody around, to vehicle `v`. Returns how many go.
@@ -860,6 +861,7 @@ impl Vehicles {
             let k = a.seat.take().map_or(0, |s| s.1 as usize);
             a.stand = None;
             a.pos = self.exit(v, k, world);
+            a.lift = self.exit_lift(v, a.pos, world);
             a.order(a.pos, a.pos);
         }
         true
@@ -886,7 +888,13 @@ impl Vehicles {
                 Vec3::new(q.x, 0.0, q.y)
             }
         };
-        world.resolve_circle(Vec2::new(p.x, p.z), 0.45)
+        if car.kind.rolls() { world.hold(Vec2::new(p.x, p.z), 0.45, car.pos) } else { world.resolve_circle(Vec2::new(p.x, p.z), 0.45) }
+    }
+
+    /// Height over the ground of the feet of who gets out of `v` at `p`: on a highway they stay up.
+    pub fn exit_lift(&self, v: usize, p: Vec2, world: &World) -> f32 {
+        let car = &self.list[v];
+        if car.kind.rolls() { world.road(p, car.pos) - terrain_height(p.x, p.y) } else { 0.0 }
     }
 
     /// The vehicle under the cursor.
