@@ -1,0 +1,45 @@
+# Cost of many dead at once, as ragdolls and as before, in turns within one process: while they fall and once still.
+# Run: wiel_rts.exe --headless --novsync --exit-after-script --script sandbox/bench_dead.txt --maps sandbox/out/empty
+god on
+map proving
+gfx toaster
+quiet
+tp 0 -8
+ragdolls off
+horde infected 100 0 2
+cam pose 0 6 -8 0 0 6
+wait 0.3
+fell 60
+bench 2
+wait 2
+bench 2
+ragdolls on
+quiet
+horde infected 100 0 2
+wait 0.3
+fell 60
+bench 2
+ragdolls
+wait 4
+bench 2
+ragdolls
+quiet
+gfx photoreal
+ragdolls off
+horde infected 100 0 2
+wait 0.5
+fell 60
+bench 2
+wait 2
+bench 2
+ragdolls on
+quiet
+horde infected 100 0 2
+wait 0.3
+fell 60
+bench 2
+ragdolls
+wait 4
+bench 2
+ragdolls
+quit
