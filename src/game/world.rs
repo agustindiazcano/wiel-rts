@@ -26,6 +26,8 @@ mod antarctica;
 mod jungle;
 pub mod graphics_lab;
 pub mod anim_lab;
+pub mod model_lab;
+pub mod model_showcase;
 mod lab;
 mod made;
 mod water_lab;
@@ -67,7 +69,7 @@ pub enum Spot {
     /// Block of BIG CITY and center of the piece.
     Street(u16, Vec3),
     /// Car of the traffic.
-    Traffic(usize),
+    Traffic,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -197,6 +199,8 @@ pub struct World {
     pub city: Option<Box<bigcity::City>>,
     /// Buildings of TOWN, with their floors.
     pub town: Option<Box<town::Town>>,
+    /// Kits with doors, glass and floors (MODEL LAB).
+    pub yard: Option<Box<crate::game::kits::Yard>>,
     /// What was built on the open maps, and the buildings that can be entered.
     pub built: built::Built,
     /// Destructible / weldable doors and barricadable windows.
@@ -210,6 +214,8 @@ pub struct World {
     old_hulls: Vec<hull::Hull>,
     /// Whoever is on foot, for those who drive.
     pub people: Vec<Vec2>,
+    /// The same up on the highways of BIG CITY.
+    pub people_up: Vec<Vec2>,
 }
 
 /// Landing pad of the dropship on LV-426 (ship nose points to -Z, ramp opens toward +Z / the hive).
@@ -248,6 +254,8 @@ impl World {
             MapId::ProvingGround => proving::generate(),
             MapId::GraphicsLab => graphics_lab::generate(),
             MapId::AnimLab => anim_lab::generate(),
+            MapId::ModelLab => model_lab::generate(),
+            MapId::ModelShowcase => model_showcase::generate(),
             // Bare: `World::made` has the ones with something in them.
             MapId::Custom => Self::finalize(Vec::new(), 52.0, map, [1.0; 4]),
         };
@@ -773,6 +781,7 @@ impl World {
             held: Vec::new(),
             city: None,
             town: None,
+            yard: None,
             built: built::Built::new(cell_for(arena_half_size, 2.0), map_id.is_open() || map_id == MapId::Custom),
             barriers: crate::game::barriers::Barriers::default(),
             open: None,
@@ -780,6 +789,7 @@ impl World {
             hulls: Vec::with_capacity(hull::MOST),
             old_hulls: Vec::with_capacity(hull::MOST),
             people: Vec::with_capacity(192),
+            people_up: Vec::with_capacity(64),
         };
         world.index_colliders();
         world
@@ -838,7 +848,7 @@ impl World {
                 }
             }
             // The traffic lets go of it.
-            Spot::Traffic(_) => {}
+            Spot::Traffic => {}
             Spot::Street(block, center) => {
                 if let Some(city) = &mut self.city {
                     city.take(block, center);
@@ -1102,6 +1112,9 @@ impl World {
         if let Some(t) = self.trace_loose(origin, dir, false).filter(|&t| t < best) {
             (best, surface) = (t, Some(Surface::Wall));
         }
+        if let Some(t) = self.city.as_ref().and_then(|_| crate::game::models::viaduct::trace(origin, dir, best)) {
+            (best, surface) = (t, Some(Surface::Wall));
+        }
         for slab in &self.overhead {
             if let Some(t) = slab.enter_ray(origin, dir).filter(|t| *t < best) {
                 (best, surface) = (t, Some(Surface::Wall));
@@ -1230,7 +1243,8 @@ impl World {
             MapId::Jungle | MapId::GraphicsLab => MeshId::TerrainJungle,
             MapId::Chimera => MeshId::TerrainChimera,
             MapId::ProvingGround => MeshId::TerrainProving,
-            MapId::PhysicsLab | MapId::AnimLab => MeshId::TerrainLab,
+            MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase => MeshId::TerrainLab,
+            MapId::ModelLab => MeshId::LabFloor,
             MapId::WaterLab => MeshId::TerrainWaterLab,
             MapId::Custom => MeshId::Sea,
         };
@@ -1238,6 +1252,9 @@ impl World {
             self.render_made(renderer);
         } else {
             renderer.submit_uncullable(terrain, identity);
+        }
+        if self.map_id == MapId::PhysicsLab {
+            renderer.submit_uncullable(MeshId::LabYard, identity);
         }
         if let Some(town) = &self.town {
             town.render(renderer);

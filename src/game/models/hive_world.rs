@@ -17,6 +17,7 @@ const TAU: f32 = std::f32::consts::TAU;
 
 /// Half of the part of the planet that can be visited.
 pub const HALF: f32 = 640.0;
+#[cfg(test)]
 pub const MAX_HEIGHT: f32 = 12.0;
 /// Level of the rivers, and of their beds: somebody can wade across.
 pub const WATER: f32 = -0.35;

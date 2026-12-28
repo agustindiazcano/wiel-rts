@@ -1,3 +1,8 @@
+[workspace]
+members = [".", "crates/wiel_studio"]
+default-members = ["."]
+resolver = "2"
+
 [package]
 name = "wiel_rts"
 version = "0.1.0"
@@ -14,10 +19,12 @@ cpu-assist = []
 # C17 kernels of csrc/: the physics of the labs starts on them. The compiler is the one that the
 # engine already needs. Only Rust: `cargo build --no-default-features --features cpu-assist`.
 c-kernels = ["dep:cc"]
+# Counts the heap allocations of each frame (`allocs` in the console). Never in what is published.
+alloc-meter = []
 
 [dependencies]
 # The engine is another repository. To try local changes to it, see AGENTS.md.
-wiel_engine = { git = "https://github.com/agustindiazcano/wiel-engine", tag = "v0.1.11" }
+wiel_engine = { git = "https://github.com/agustindiazcano/wiel-engine", tag = "v0.1.13" }
 glam = "0.29"
 pollster = "0.4"
 rand = "0.8"

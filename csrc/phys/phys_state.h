@@ -15,7 +15,8 @@
 #define COLORS 64
 /* Contacts that found no color: each one goes alone. */
 #define SPILL 256
-#define HEIGHT_SIDE 640
+/* Points of the ground on a side: a lab of 400 m with one every half meter needs 801. */
+#define HEIGHT_SIDE 832
 
 /* What a sphere can touch that never moves. */
 enum { FIXED_GROUND, FIXED_WALL, FIXED_BOX, FIXED_WALKER, FIXED_KINDS };
@@ -108,9 +109,12 @@ struct WkPhys {
     uint32_t pair_batch_count, fixed_batch_count;
 };
 
+void wk_ragdolls_scalar(const WkPhys *p, const WkRagdollStep *step, WkRagdoll8 *r, uint32_t count);
 void wk_step_scalar(WkPhys *p, const WkStep *step, WkBodies *b);
 void wk_water_scalar(const WkWater *w, uint32_t count, const float *pos, float *out);
 #ifndef WK_ONLY_SCALAR
+void wk_ragdolls_sse2(const WkPhys *p, const WkRagdollStep *step, WkRagdoll8 *r, uint32_t count);
+void wk_ragdolls_avx2(const WkPhys *p, const WkRagdollStep *step, WkRagdoll8 *r, uint32_t count);
 void wk_step_sse2(WkPhys *p, const WkStep *step, WkBodies *b);
 void wk_step_avx2(WkPhys *p, const WkStep *step, WkBodies *b);
 void wk_water_sse2(const WkWater *w, uint32_t count, const float *pos, float *out);

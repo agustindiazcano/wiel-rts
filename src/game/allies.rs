@@ -667,6 +667,8 @@ pub fn make_room(p: Vec2, player: Vec2) -> Vec2 {
 pub struct AllyManager {
     pub allies: Vec<Ally>,
     velocities: Vec<Vec2>,
+    /// How each one was moving. If somebody leaves and the rest change places, they notice the jump and start again.
+    moves: Vec<crate::game::clip::Moves>,
     sep_buf: Vec<Vec2>,
     /// Blows of the last update: where from and toward where.
     pub strikes: Vec<(Vec3, Vec2)>,
@@ -704,6 +706,7 @@ impl AllyManager {
         Self {
             allies: Vec::with_capacity(16),
             velocities: Vec::with_capacity(16),
+            moves: Vec::with_capacity(16),
             sep_buf: Vec::with_capacity(16),
             strikes: Vec::with_capacity(32),
             reloads: Vec::with_capacity(64),
@@ -1209,6 +1212,9 @@ impl AllyManager {
         if self.velocities.len() != len {
             self.velocities.resize(len, Vec2::ZERO);
         }
+        if self.moves.len() < len {
+            self.moves.resize_with(len, Default::default);
+        }
         self.sep_buf.clear();
         self.sep_buf.resize(len, Vec2::ZERO);
 
@@ -1369,8 +1375,9 @@ impl AllyManager {
             top_speed = errand.map_or(top_speed, |e| top_speed.min(e.2));
             // Decide whether this soldier wants to aim down sights (stationary or walking only) or hip-fire.
             let target_dist = ally.brain.target.map(|t| zombies.position(t).distance(ally.pos));
-            // Whoever follows the player does not stay behind to aim.
-            let behind = ally.order_pos.is_none() && ally.pos.distance(player_pos) > CATCH_UP;
+            // Whoever follows the player does not stay behind to aim when the player runs or pulls ahead.
+            let dist_to_player = ally.pos.distance(player_pos);
+            let behind = ally.order_pos.is_none() && (dist_to_player > CATCH_UP || (!self.squad.leader_strolls() && dist_to_player > 4.5));
             let busy_moving = behind || ally.run || ally.brain.flees || (ally.brain.goal.moves() && !ally.brain.supporting) || errand.is_some() || patient_pos.is_some();
             let can_engage = !quiet && ally.may_fire();
             let wants_aim = can_engage
@@ -1785,9 +1792,7 @@ impl AllyManager {
                 .or((ally.swap > 0.0).then_some((Offhand::Swap, 1.0 - ally.swap / crate::game::squad::arsenal::SWAP_TIME)))
                 .or((ally.scavenge_anim > 0.0).then_some((Offhand::Reach, 1.0 - ally.scavenge_anim / 0.48)))
                 .or((ally.handoff > 0.0).then_some((Offhand::Reach, 1.0 - ally.handoff / 0.42)));
-            let weapon_mat = soldier::submit_soldier(
-                renderer,
-                &SoldierPose {
+            let pose = SoldierPose {
                     ground,
                     yaw: ally.yaw,
                     stride,
@@ -1813,8 +1818,12 @@ impl AllyManager {
                     },
                     outfit: ally.outfit,
                     tint: lerp_col(squad_tint(ally.outfit), flash_col, ally.hit_flash),
-                },
-            );
+            };
+            // Aboard there is no ground to step on
+            let weapon_mat = match self.moves.get(i).filter(|_| ally.seat.is_none()) {
+                Some(moves) => soldier::submit_moving(renderer, &pose, moves),
+                None => soldier::submit_soldier(renderer, &pose),
+            };
 
             if weapon == WeaponKind::Gatling {
                 soldier::submit_barrels(renderer, weapon_mat, ally.ammo as f32 * 0.9, false);

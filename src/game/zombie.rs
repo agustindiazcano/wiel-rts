@@ -799,11 +799,6 @@ impl ZombieManager {
         ready
     }
 
-    /// Side the wave comes from, as a direction.
-    pub fn wave_side(&self) -> Vec2 {
-        Vec2::from_angle(self.wave_from)
-    }
-
     /// One of those who live in nest `home`.
     pub fn settle(&mut self, pos: Vec2, kind: ZombieKind, home: u8) {
         self.spawn_kind(pos, pos + Vec2::Y, kind, &mut rand::thread_rng());
@@ -1367,7 +1362,7 @@ impl ZombieManager {
                 let harpy = (0.06 + 0.04 * w).min(0.22);
                 pick(rng.gen(), &[(worm, ZombieKind::Worm), (sower, ZombieKind::Sower), (harpy, ZombieKind::Harpy), (0.28, ZombieKind::Amalgam), (0.18, ZombieKind::Runner)], ZombieKind::Shambler)
             }
-            MapId::EarthOutpost | MapId::StationTest | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::GraphicsLab | MapId::AnimLab | MapId::Custom => match self.wave {
+            MapId::EarthOutpost | MapId::StationTest | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::GraphicsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase | MapId::Custom => match self.wave {
                 1 => ZombieKind::Shambler,
                 2 => {
                     if rng.gen_bool(0.28) {

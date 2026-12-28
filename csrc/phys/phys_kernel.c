@@ -15,3 +15,4 @@
 #include "phys_broadphase.h"
 #include "phys_static.h"
 #include "phys_solve.h"
+#include "phys_ragdoll.h"

@@ -75,6 +75,8 @@ const PEER_ZOOM: f32 = 0.34;
 const PEER_NOTCH: f32 = 0.34;
 
 pub struct Player {
+    /// How the body was moving, to go on from there.
+    moves: crate::game::clip::Moves,
     /// Where the feet are while driving a vehicle.
     pub aboard: Option<Vec3>,
     /// Astride a motorcycle, with both hands on the handlebar.
@@ -239,6 +241,7 @@ impl Player {
         let stats = inventory.active_stats();
         let ammo = inventory.active_ammo();
         Self {
+            moves: Default::default(),
             aboard: None,
             riding: false,
             position: Vec2::ZERO,
@@ -1455,7 +1458,7 @@ impl Player {
                 WeaponKind::MissileLauncher | WeaponKind::Bazooka => Vec3::new(-0.200, -0.300, 0.36),
                 _ => Vec3::new(-0.125, -0.190, 0.34),
             };
-            let sight_y = if self.outfit.weapon(weapon) == MeshId::WeaponCarbine { 0.139 } else { weapon.sight_height() };
+            let sight_y = Detail::of(renderer).sight_height(weapon, self.outfit.weapon(weapon));
             let k = self.sights * self.sights * (3.0 - 2.0 * self.sights);
             let base = base.lerp(Vec3::new(0.0, -sight_y, if weapon.is_handgun() { 0.44 - 0.14 * self.peer } else { 0.26 - 0.10 * self.peer }), k);
             let carry = ((stride - 0.58) * 1.4).clamp(0.0, 1.0) * (1.0 - k) * (1.0 - dip);
@@ -1483,7 +1486,7 @@ impl Player {
             if self.bind_pose {
                 return soldier::submit_bind_pose(renderer, self.world_pos(), self.yaw, self.outfit, tint);
             }
-            soldier::submit_soldier(
+            soldier::submit_moving(
                 renderer,
                 &SoldierPose {
                     ground: self.world_pos(),
@@ -1508,6 +1511,7 @@ impl Player {
                     outfit: self.outfit,
                     tint,
                 },
+                &self.moves,
             )
         };
 

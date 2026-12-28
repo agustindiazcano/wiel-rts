@@ -1,0 +1,47 @@
+# PHYSICS LAB: its stations and desks, one start of each and cleaning up. Run with --maps and an empty folder.
+fixeddt 0.016
+map lab
+wait 1
+lab station
+screenshot sandbox/out/stations_01_entrance.png
+hud off
+cam pose 0 150 190 0 0 0
+frames 3
+screenshot sandbox/out/stations_02_above.png
+cam pose 4 1.7 39.4 4 1.0 30
+frames 3
+screenshot sandbox/out/stations_03_desk.png
+cam pose -9 6 32 0 2 14
+lab station pyramids start 2
+wait 0.9
+screenshot sandbox/out/stations_04_ball.png
+lab station rain start 1
+cam pose 0 14 -78 0 4 -120
+wait 1.6
+screenshot sandbox/out/stations_05_rain.png
+lab station crash start 2
+cam pose 120 9 30 120 3 0
+wait 0.9
+screenshot sandbox/out/stations_06_crash.png
+lab station crushing start 1
+cam pose -112 6 14 -120 2 0
+wait 1.4
+screenshot sandbox/out/stations_07_crushing.png
+wait 3
+lab info
+lab station
+lab clean
+lab info
+lab reset
+lab station ramp start 1
+lab station orbits start 1
+wait 2
+lab info
+hud on
+cam free
+cam fps
+lab station rain go
+wait 0.5
+screenshot sandbox/out/stations_08_trip.png
+stats
+quit

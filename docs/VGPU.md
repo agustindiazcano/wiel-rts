@@ -53,3 +53,12 @@ Lee AGENTS.md, PENDING.md, LASTCONTEXT.md y docs/VGPU.md. Quiero probar vgpu de 
 
 Instalá lo que haga falta y no me preguntes por cosas básicas. Hacé commits locales por etapa. Avisame cuando esté para verlo; el pull request lo decido después.
 ```
+
+## Result of the test (2026-12-27)
+Done on the branch `feat/model-lab`, with more than the golem: an AK-47, a police car, a human figure and a replica of the marine, all from nothing after looking at photographs. They are in the game, in `MODEL LAB`.
+
+- **vgpu does not model**: Blender does, without a window, from the scripts of [tools/blender-lab](../tools/blender-lab/README.md). vgpu was the eye: `tools/vgpu-lab/view.mjs` draws a `.glb` and `character.mjs` a `.chr`, from any number of angles in one picture.
+- **What worked**: seeing every change without building the game, which takes about a minute. The faults of each model (wheel arches not cut, hands swapped, sleeves too wide) were found there or in the captures of the game.
+- **What did not**: it has no loader of glTF, so ours is written by hand, and it does not have the materials of the engine. The statue looked like marble in vgpu and like bricks in the game: the last look has to be in the game.
+- **Animation**: not in vgpu. The clips are functions of time in Rust (`src/game/model_lab/`), checked with captures and with tests of speed and of contact with the ground.
+- **Decision**: Blender by scripts gives much better shapes than `tools/models` for people and machines. vgpu is only a viewer, and the engine itself can take its place.

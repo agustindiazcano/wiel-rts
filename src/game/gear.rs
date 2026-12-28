@@ -71,7 +71,7 @@ impl Game {
 
     /// L lights and N goggles. In the laboratories those keys belong to the experiments.
     pub(super) fn update_gear(&mut self) {
-        if self.lab.active || !self.player.alive {
+        if self.lab.active || self.model_lab.active || !self.player.alive {
             return;
         }
         if self.input.is_key_just_pressed(KeyCode::KeyL) {

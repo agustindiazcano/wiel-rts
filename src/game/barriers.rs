@@ -349,10 +349,6 @@ impl Default for Barriers {
 }
 
 impl Barriers {
-    pub fn clear(&mut self) {
-        self.list.clear();
-    }
-
     pub fn push(&mut self, opening: Opening) -> usize {
         let idx = self.list.len();
         if idx < MAX_OPENINGS {

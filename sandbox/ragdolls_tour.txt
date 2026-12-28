@@ -1,0 +1,47 @@
+# RAGDOLLS of the PHYSICS LAB: standing, a blast, a fall, the stairs and a shot. Run with --maps and an empty folder.
+fixeddt 0.016
+map lab
+hud off
+god on
+wait 0.5
+cam pose 120 3.2 -108.5 120 1.0 -120
+frames 3
+screenshot sandbox/out/ragdolls_01_standing.png
+lab station ragdolls start 1
+frames 12
+screenshot sandbox/out/ragdolls_02_blast.png
+frames 18
+screenshot sandbox/out/ragdolls_03_flying.png
+wait 6
+screenshot sandbox/out/ragdolls_04_settled.png
+cam pose 116.5 1.6 -114 120 0.4 -120
+frames 3
+screenshot sandbox/out/ragdolls_05_close.png
+lab station ragdolls clean
+lab station ragdolls start 2
+cam pose 120 4 -107 120 3 -120
+frames 40
+screenshot sandbox/out/ragdolls_06_falling.png
+wait 6
+lab station ragdolls clean
+lab station ragdolls start 3
+cam pose 124 3.6 -111 132 1.4 -120
+frames 35
+screenshot sandbox/out/ragdolls_07_stairs.png
+frames 40
+screenshot sandbox/out/ragdolls_08_down.png
+wait 6
+screenshot sandbox/out/ragdolls_09_landed.png
+lab info
+gfx photoreal
+lab station ragdolls reset
+cam pose 116.5 1.8 -113.5 120 0.8 -120
+frames 3
+screenshot sandbox/out/ragdolls_10_photoreal.png
+lab station ragdolls start 1
+frames 24
+screenshot sandbox/out/ragdolls_11_photoreal_blast.png
+wait 6
+screenshot sandbox/out/ragdolls_12_photoreal_settled.png
+lab info
+quit

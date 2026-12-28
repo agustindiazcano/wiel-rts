@@ -3,7 +3,7 @@
 
 use glam::Vec2;
 
-use crate::game::models::bigcity::{block_at, sides, BLOCK, BLOCKS, HALF};
+use crate::game::models::bigcity::{block_at, sides, BLOCK, BLOCKS, HALF, HIGHWAY};
 
 /// Crossings along each axis.
 const N: usize = BLOCKS as usize + 1;
@@ -18,6 +18,13 @@ const TURN_AROUND: f32 = 12.0;
 const ARRIVAL: f32 = 16.0;
 
 pub type Node = (usize, usize);
+
+/// The last stretch of the highway to the beach is only its ramp: nobody goes along the ground.
+pub const RAMP: (Node, Node) = ((HIGHWAY.0 as usize, 29), (HIGHWAY.0 as usize, 30));
+
+fn is_ramp(a: Node, b: Node) -> bool {
+    (a, b) == RAMP || (b, a) == RAMP
+}
 
 pub fn point(n: Node) -> Vec2 {
     Vec2::new(n.0 as f32, n.1 as f32) * BLOCK - HALF
@@ -37,7 +44,7 @@ fn stretch(p: Vec2) -> Option<(Node, Node)> {
     ];
     let roads = sides(ix, iz);
     let edge = [ix == 0, ix == BLOCKS - 1, iz == 0, iz == BLOCKS - 1];
-    (0..4).filter(|&k| roads[k].road() > 0.0 && !edge[k]).min_by(|&a, &b| ways[a].0.total_cmp(&ways[b].0)).map(|k| (ways[k].1, ways[k].2))
+    (0..4).filter(|&k| roads[k].road() > 0.0 && !edge[k] && !is_ramp(ways[k].1, ways[k].2)).min_by(|&a, &b| ways[a].0.total_cmp(&ways[b].0)).map(|k| (ways[k].1, ways[k].2))
 }
 
 /// Roads of a crossing: -X, +X, -Z and +Z, with their half width; 0 where there is none.
@@ -99,6 +106,7 @@ fn survey(n: Node) -> impl Iterator<Item = Node> {
     ]
     .into_iter()
     .flatten()
+    .filter(move |&m| !is_ramp(n, m))
 }
 
 fn measure(a: Node, b: Node) -> f32 {

@@ -22,6 +22,7 @@ Expand `PHYSICS LAB` (`src/game/models/lab.rs`, `src/game/world/lab.rs`, `src/ga
 ## 2. C17 XPBD Ragdolls
 
 - **Same C17 XPBD/TGS-Soft solver**: A humanoid ragdoll maps directly onto the engine's existing 13-bone skeleton (`wiel-engine/src/characters.rs`) using **11 particles** (`Pelvis`, `Chest`, `Head`, `Elbows ×2`, `Hands ×2`, `Knees ×2`, `Feet ×2`), **10 distance bones**, and **~6 angular/posture limit constraints** (no reverse knee/elbow hyperextension, head-chest separation).
+- **As built** (`ragdoll.rs`, `csrc/phys/phys_ragdoll.h`): **13 particles**, with both shoulders and both hips instead of chest and pelvis, so that the trunk has a front and knees know which way they bend. 16 rigid distances, 18 least distances, two knees and four limits for thighs and head. It works in `PHYSICS LAB`; the maps are still missing.
 - **Fixed lightweight pool**: **12–24 active ragdolls** (`PHOTOREAL`: 24; `TOASTER`: 8–10) = at most **264 particles** (< 0.15 ms/frame in C17 AVX2).
 - **Bake-and-sleep**: Active physics runs for **1.5–3.0 s** until settling; on sleep, the ragdoll exits the C17 solver and freezes its final `[Mat4; 13]` pose for the 55 s `LINGER` lifetime (**0 CPU while asleep**). Anything that touches the body wakes it back into the active pool: **bullets and melee hits (impulse on the bone that was hit)**, nearby blasts, thrown objects and debris, vehicles, losing the floor under it, and player dragging (`zombie/bodies.rs::Held`). It starts from the frozen pose, without a jump, and freezes again in the new one. If the pool is full, the ragdoll that has moved the longest is frozen first.
 - **Environment-only collisions**: Ragdoll particles collide against terrain heightfield, `TOWN` floors/stairs, vehicles, and the static **BVH4** — skipping dense ragdoll-vs-ragdoll particle pairs (optional coarse torso sphere only) to avoid pile explosions.
@@ -271,6 +272,7 @@ It replaces the size of section 1: the yard of 140 × 140 m is too small for veh
 | **Fire** | Section 7 |
 | **Giants** | The squid with tentacles and the golems of section 17 |
 
+- **Done (2026-12-27)**: the yard of 400 × 400 m, the desks with `START`, `CLEAN`, `RESET`, `-` and `+`, the general desk with its trips, slow motion, `lab station` and the test of a hundred rounds (`lab/stations.rs`), with the stations that the solver allows today: pyramids, ramp, orbits, rain, crash and crushing. The ones of the table come with their systems: add a row to `STATIONS`.
 - **Safe**: the living units of the lab are of nobody's side, give no gold nor experience, and come back with `RESET`.
 - **Measure**: each station shows its bodies and the milliseconds of its physics, with Rust and with C17. Each one gets a script in `sandbox/` and a limit of cost on the UHD 620.
 - **Tests**: `START`, `CLEAN` and `RESET` of every station a hundred times leave no body, no memory and no collider behind.

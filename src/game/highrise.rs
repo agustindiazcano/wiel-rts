@@ -586,6 +586,41 @@ mod tests {
     }
 
     #[test]
+    fn the_squad_follows_the_player_up_to_the_highway_and_down() {
+        use crate::game::models::viaduct::{Line, FOOT};
+        let mut game = big_city();
+        let count = |game: &Game, place: Place| places(game).iter().filter(|&&p| p == place).count();
+        game.traffic.on = false;
+        let at = |u: f32| Line::Beach.world(10.7, u);
+        let foot = at(FOOT + 4.0);
+        game.player.stand_at(Vec3::new(foot.x, 0.0, foot.y));
+        for (i, a) in game.allies.allies.iter_mut().enumerate() {
+            a.pos = at(FOOT + 7.0 + i as f32);
+        }
+        step(&mut game, 0.5);
+        // On foot, a step at a time
+        let mut u = FOOT + 4.0;
+        while u > 70.0 {
+            u -= 3.4 * DT;
+            let feet = game.player.world_pos();
+            let p = game.world.settle(at(u), 0.42, feet.y);
+            let y = game.world.tread(p, feet.y, DT);
+            assert!((y - feet.y).abs() < 0.12, "a step at {u}");
+            game.player.stand_at(Vec3::new(p.x, y, p.y));
+            game.step(DT, 1280.0, 720.0);
+        }
+        assert!(game.player.world_pos().y > 6.0);
+        step(&mut game, 14.0);
+        let all = game.allies.allies.len();
+        assert_eq!(count(&game, Place::Highway), all, "{:?}", game.allies.allies.iter().map(|a| a.feet()).collect::<Vec<_>>());
+        // And back to the street when the player is there
+        let away = at(FOOT + 12.0);
+        game.player.stand_at(Vec3::new(away.x, 0.0, away.y));
+        step(&mut game, 30.0);
+        assert_eq!(count(&game, Place::Street), all, "{:?}", game.allies.allies.iter().map(|a| a.feet()).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn the_squad_follows_the_player_in_up_the_lift_and_out_again() {
         let mut game = big_city();
         let site = closest(&game, MeshId::Masonry);

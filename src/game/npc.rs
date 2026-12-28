@@ -18,6 +18,7 @@ use crate::game::Game;
 
 const TALK_REACH: f32 = 2.9;
 
+#[allow(dead_code)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum NpcRole {
     Civilian,
@@ -42,6 +43,7 @@ impl NpcRole {
 }
 
 /// Configurable recruitment condition for an interactive NPC.
+#[allow(dead_code)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum RecruitRule {
     /// Joins immediately when asked.

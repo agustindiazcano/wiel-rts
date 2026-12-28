@@ -11,6 +11,7 @@ use crate::game::models::carrier::{off_shore, DECK, DECK_H, HELI_SPOTS, TOWER, T
 use crate::game::models::dropship::{ramp_height, BENCH_X, BENCH_Y, BENCH_Z, FLOOR, PILOT};
 use crate::game::models::{hive_world, starship, terrain_height};
 use crate::game::voyage::{self, in_space};
+use crate::game::gait;
 use crate::game::models::vehicles::*;
 use crate::game::models::desert::STRIP;
 use crate::game::models::machines::{APC_GUN, APC_REACH};
@@ -297,10 +298,6 @@ impl Vehicle {
             fuel: 1.0, hp: max_hp, max_hp, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
             ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, steady: false,
         }
-    }
-
-    pub fn damage(&mut self, amount: f32) {
-        self.hp = (self.hp - amount).max(0.0);
     }
 
     pub fn repair(&mut self, amount: f32) -> bool {
@@ -809,6 +806,7 @@ impl Vehicles {
     pub(super) fn discharge(&mut self, i: usize, allies: &mut AllyManager, world: &World) {
         let Some((v, k)) = allies.allies[i].seat else { return };
         let out = self.exit(v as usize, k as usize, world);
+        let lift = self.exit_lift(v as usize, out, world);
         let car = &mut self.list[v as usize];
         let a = &mut allies.allies[i];
         a.stretcher = false;
@@ -816,7 +814,7 @@ impl Vehicles {
             (car.ramp_down, a.leaving) = (true, true);
             return;
         }
-        (a.seat, a.stand, a.pos, a.was, a.order_pos) = (None, None, out, out, None);
+        (a.seat, a.stand, a.pos, a.was, a.order_pos, a.lift) = (None, None, out, out, None, lift);
     }
 
     /// Sends the selected units, or everybody around, to vehicle `v`. Returns how many go.
@@ -863,6 +861,7 @@ impl Vehicles {
             let k = a.seat.take().map_or(0, |s| s.1 as usize);
             a.stand = None;
             a.pos = self.exit(v, k, world);
+            a.lift = self.exit_lift(v, a.pos, world);
             a.order(a.pos, a.pos);
         }
         true
@@ -889,7 +888,13 @@ impl Vehicles {
                 Vec3::new(q.x, 0.0, q.y)
             }
         };
-        world.resolve_circle(Vec2::new(p.x, p.z), 0.45)
+        if car.kind.rolls() { world.hold(Vec2::new(p.x, p.z), 0.45, car.pos) } else { world.resolve_circle(Vec2::new(p.x, p.z), 0.45) }
+    }
+
+    /// Height over the ground of the feet of who gets out of `v` at `p`: on a highway they stay up.
+    pub fn exit_lift(&self, v: usize, p: Vec2, world: &World) -> f32 {
+        let car = &self.list[v];
+        if car.kind.rolls() { world.road(p, car.pos) - terrain_height(p.x, p.y) } else { 0.0 }
     }
 
     /// The vehicle under the cursor.
@@ -1030,9 +1035,9 @@ impl Vehicles {
                     a.aisle = (a.aisle + dt * AISLE_PACE).min(whole);
                 }
                 let walks = a.aisle != before && a.aisle > 0.0 && a.aisle < whole;
-                a.gait = if walks { 0.7 } else { 0.0 };
+                a.gait = if walks { gait::stride(AISLE_PACE) } else { 0.0 };
                 if walks {
-                    a.walk_phase += dt * AISLE_PACE * 1.9;
+                    a.walk_phase += dt * gait::pace(AISLE_PACE);
                 }
                 crowded |= a.aisle < RAMP_WAY + 0.3;
                 if a.leaving && a.aisle <= 0.0 {

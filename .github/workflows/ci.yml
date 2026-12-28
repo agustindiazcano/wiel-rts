@@ -52,7 +52,7 @@ jobs:
             ~/.cargo/git
             target
           key: cargo-kernels-${{ runner.os }}-v3-${{ hashFiles('Cargo.lock') }}
-      - run: 'cargo test --locked ${{ matrix.features }} game::lab::'
+      - run: 'cargo test --locked ${{ matrix.features }} -- game::lab:: game::ragdoll::'
 
   models:
     runs-on: ubuntu-latest

@@ -170,6 +170,8 @@ pub struct Solver {
     pub water: Option<Water>,
     /// Somebody on foot: feet and radius. Pushes bodies and is not pushed.
     pub walker: Option<(Vec3, f32)>,
+    /// Whose are the bodies that are added now. The solver does not look at it.
+    pub mark: u8,
     capacity: usize,
     pub pos: Vec<Vec3>,
     vel: Vec<Vec3>,
@@ -197,6 +199,7 @@ pub struct Solver {
     shape: Vec<Shape>,
     /// First sphere of the body it belongs to (itself for a ball).
     owner: Vec<u32>,
+    marks: Vec<u8>,
     touched: Vec<bool>,
     asleep: Vec<bool>,
     /// Woken since the last sub-step.
@@ -229,6 +232,15 @@ fn ball_volume(r: f32) -> f32 {
     4.0 / 3.0 * std::f32::consts::PI * r * r * r
 }
 
+/// Keeps what has a place in `to`, in the same order.
+fn squeeze<T: Copy>(v: &mut Vec<T>, to: &[u32]) {
+    let mut i = 0;
+    v.retain(|_| {
+        i += 1;
+        to[i - 1] != NONE
+    });
+}
+
 fn slot(c: IVec3) -> usize {
     let h = c.x.wrapping_mul(73_856_093) ^ c.y.wrapping_mul(19_349_663) ^ c.z.wrapping_mul(83_492_791);
     h as usize & (HASH_SIZE - 1)
@@ -242,6 +254,7 @@ impl Solver {
             wells: Vec::with_capacity(8),
             water: None,
             walker: None,
+            mark: 0,
             capacity,
             pos: Vec::with_capacity(capacity),
             vel: Vec::with_capacity(capacity),
@@ -261,6 +274,7 @@ impl Solver {
             bounciness: Vec::with_capacity(capacity),
             shape: Vec::with_capacity(capacity),
             owner: Vec::with_capacity(capacity),
+            marks: Vec::with_capacity(capacity),
             touched: Vec::with_capacity(capacity),
             asleep: Vec::with_capacity(capacity),
             fresh: Vec::with_capacity(capacity),
@@ -329,6 +343,7 @@ impl Solver {
         self.wet.clear();
         self.shape.clear();
         self.owner.clear();
+        self.marks.clear();
         self.rebound.clear();
         self.grip.clear();
         self.cell.clear();
@@ -337,6 +352,71 @@ impl Solver {
         self.bones.clear();
         self.any_fresh = false;
         self.cell_size = PAIR_MARGIN;
+    }
+
+    /// Takes bodies away and leaves the others where they are. Those that touched one wake up.
+    pub fn remove(&mut self, gone: impl Fn(&Self, usize) -> bool) {
+        let n = self.len();
+        self.clear_hash();
+        // New place of each sphere.
+        let mut to = std::mem::take(&mut self.next);
+        to.clear();
+        let mut kept = 0;
+        for i in 0..n {
+            let first = self.owner[i] as usize;
+            let leaves = if first == i { gone(self, i) } else { to[first] == NONE };
+            to.push(if leaves { NONE } else { kept });
+            kept += !leaves as u32;
+        }
+        if kept as usize == n {
+            self.next = to;
+            return;
+        }
+        for i in (0..n).filter(|&i| to[i] != NONE) {
+            let near = |j: usize| self.pos[i].distance_squared(self.pos[j]) < (self.radius[i] + self.radius[j] + PAIR_MARGIN).powi(2);
+            if self.asleep[i] && (0..n).any(|j| to[j] == NONE && near(j)) {
+                self.wake(i);
+            }
+        }
+        for v in [&mut self.pos, &mut self.vel, &mut self.from, &mut self.last, &mut self.anchor, &mut self.omega, &mut self.turn, &mut self.arm] {
+            squeeze(v, &to);
+        }
+        for v in [&mut self.radius, &mut self.volume, &mut self.sunk, &mut self.sunk_whole, &mut self.inv_mass, &mut self.spin, &mut self.bounciness, &mut self.slow_for] {
+            squeeze(v, &to);
+        }
+        for v in [&mut self.touched, &mut self.asleep, &mut self.fresh] {
+            squeeze(v, &to);
+        }
+        squeeze(&mut self.rot, &to);
+        squeeze(&mut self.wet, &to);
+        squeeze(&mut self.shape, &to);
+        squeeze(&mut self.owner, &to);
+        squeeze(&mut self.marks, &to);
+        squeeze(&mut self.rebound, &to);
+        squeeze(&mut self.grip, &to);
+        squeeze(&mut self.cell, &to);
+        self.owner.iter_mut().for_each(|o| *o = to[*o as usize]);
+        self.bones.retain_mut(|b| {
+            (b.a, b.b) = (to[b.a as usize], to[b.b as usize]);
+            b.a != NONE
+        });
+        self.pairs.clear();
+        to.truncate(kept as usize);
+        self.next = to;
+        // It keeps contacts by sphere, and they are others now.
+        #[cfg(feature = "c-kernels")]
+        if let Some(n) = &mut self.native {
+            n.reset();
+        }
+    }
+
+    pub fn mark_of(&self, i: usize) -> u8 {
+        self.marks[i]
+    }
+
+    /// Half sides of a box.
+    pub fn half_sides(&self, i: usize) -> Vec3 {
+        self.arm[i] + self.radius[i]
     }
 
     pub fn len(&self) -> usize {
@@ -394,6 +474,7 @@ impl Solver {
         self.bounciness.push(bounciness);
         self.shape.push(shape);
         self.owner.push(owner as u32);
+        self.marks.push(self.mark);
         self.touched.push(false);
         self.asleep.push(false);
         self.fresh.push(false);
@@ -1437,6 +1518,75 @@ mod tests {
             ms.iter_mut().for_each(|m| m.sort_by(f64::total_cmp));
             let at = |k: usize, share: usize| ms[k][240 * share / 100];
             println!("{name}: Rust {:.3} ms (p99 {:.3}), C17 {:.3} ms (p99 {:.3}): {:.2} times faster", at(0, 50), at(0, 99), at(1, 50), at(1, 99), at(0, 50) / at(1, 50));
+        }
+    }
+
+    /// Far beyond what the labs hold: thousands of bodies, clouds that crash into each other and
+    /// blasts twice a second. In turns, like `side_by_side`, and with the blasts in the cost.
+    #[cfg(feature = "c-kernels")]
+    #[test]
+    #[ignore]
+    fn stress_side_by_side() {
+        const STEPS: usize = 180;
+        fn wide(b: Backend) -> Solver {
+            let mut s = on(Solver::new(Scene { height: |_, _| 0.0, half: 60.0, boxes: Vec::new() }, 10_000), b);
+            s.params.sleep = false;
+            s
+        }
+        fn balls(b: Backend, n: usize, side: usize) -> Solver {
+            let mut s = wide(b);
+            for k in 0..n {
+                let (layer, k) = (k / (side * side), k % (side * side));
+                let c = |v: usize| (v as f32 - side as f32 * 0.5) * 1.02 + (layer % 2) as f32 * 0.4;
+                s.add_ball(Vec3::new(c(k % side), 0.5 + layer as f32 * 0.98, c(k / side)), Vec3::ZERO, 0.5, 6.0).unwrap();
+            }
+            s
+        }
+        fn crates(b: Backend, n: usize, side: usize) -> Solver {
+            let mut s = wide(b);
+            for k in 0..n {
+                let c = |v: usize| (v as f32 - side as f32 * 0.5) * 1.05;
+                let at = Vec3::new(c(k % side), 0.5 + (k / (side * side)) as f32, c(k / side % side));
+                s.add_crate(at, Vec3::splat(0.5), Quat::IDENTITY, 25.0).unwrap();
+            }
+            s
+        }
+        type Build = fn(Backend) -> Solver;
+        let scenes: [(&str, bool, Build); 6] = [
+            ("5000 balls in a heap", false, |b| balls(b, 5000, 28)),
+            ("10000 balls in a heap", false, |b| balls(b, 10_000, 40)),
+            ("4000 balls, two clouds that crash", false, |b| {
+                let mut s = wide(b);
+                for k in 0..4000 {
+                    let (way, k) = (if k < 2000 { 1.0 } else { -1.0 }, k % 2000);
+                    let at = Vec3::new(-way * (4.0 + (k / 200) as f32 * 1.1), 0.6 + (k / 20 % 10) as f32 * 1.1, (k % 20) as f32 * 1.1 - 11.0);
+                    s.add_ball(at, Vec3::X * way * 15.0, 0.5, 6.0).unwrap();
+                }
+                s
+            }),
+            ("1000 crates stacked", false, |b| crates(b, 1000, 16)),
+            ("2000 balls, blasts", true, |b| balls(b, 2000, 24)),
+            ("300 crates, blasts", true, |b| crates(b, 300, 10)),
+        ];
+        for (name, blasts, build) in scenes {
+            let mut both = [build(Backend::Rust), build(Backend::C17)];
+            let mut ms = [Vec::new(), Vec::new()];
+            for step in 0..STEPS {
+                for (s, ms) in both.iter_mut().zip(&mut ms) {
+                    let t = std::time::Instant::now();
+                    if blasts && step % 30 == 10 {
+                        s.blast(Vec3::new((step % 7) as f32 - 3.0, 0.3, (step % 5) as f32 - 2.0), 8.0);
+                    }
+                    s.step(DT);
+                    ms.push(t.elapsed().as_secs_f64() * 1e3);
+                }
+            }
+            for s in &both {
+                assert!(s.pos.iter().all(|p| p.is_finite() && p.y > -0.5 && p.x.abs() < 61.0 && p.z.abs() < 61.0), "{name}: {:?}", s.backend());
+            }
+            ms.iter_mut().for_each(|m| m.sort_by(f64::total_cmp));
+            let at = |k: usize, share: usize| ms[k][STEPS * share / 100];
+            println!("{name}: Rust {:.2} ms (p99 {:.2}), C17 {:.2} ms (p99 {:.2}): {:.2} times faster", at(0, 50), at(0, 99), at(1, 50), at(1, 99), at(0, 50) / at(1, 50));
         }
     }
 }
