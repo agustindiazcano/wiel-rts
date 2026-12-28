@@ -1247,6 +1247,9 @@ impl World {
         } else {
             renderer.submit_uncullable(terrain, identity);
         }
+        if self.map_id == MapId::PhysicsLab {
+            renderer.submit_uncullable(MeshId::LabYard, identity);
+        }
         if let Some(town) = &self.town {
             town.render(renderer);
         }

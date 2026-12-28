@@ -818,6 +818,8 @@ pub enum MeshId {
     ArmKar98Scope,
     ArmMp40,
     ArmLuger,
+    /// Ground, signs and desks of PHYSICS LAB around its floor.
+    LabYard,
     COUNT,
 }
 
