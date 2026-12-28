@@ -57,6 +57,7 @@ pub fn card(map: MapId) -> Card {
         MapId::Chimera => new("OUTBREAK", "A colony next to an organism that turns people into part of itself. Reach its heart.", [0x141A0C, 0x7E8F34, 0xE8FF8A, 0x1D2212], [0.44, 0.36], Spires),
         MapId::Leo => new("EXPERIMENTAL", "Watch the convoy from a desert ridge. Hold RMB to aim and use the wheel to zoom.", [0xA2BFD5, 0xD5B189, 0xF9DFB9, 0x775641], [0.65, 0.38], Peaks),
         MapId::ProvingGround => new("TRAINING", "A fort to try fire, poison, explosives and sentry guns.", [0x5E88A6, 0xE6DCC0, 0xFFF8E0, 0x6A5F45], [0.56, 0.32], Flat),
+        MapId::EffectsLab => new("LAB", "The newest effects in one place: explosions of fuel, charges, earth, sand and snow, a fire, snow and ice.", [0x6F9CC4, 0xE8D8C0, 0xFFF2D8, 0xC8D6E4], [0.62, 0.32], Peaks),
         MapId::GraphicsLab => new("LAB", "Visual showcase for GI, volumetric clouds, reflections, water, neon, fire and micro-detail.", [0x1C3A5C, 0xE89C64, 0xFFF4D2, 0x1E2A26], [0.68, 0.30], Towers),
         MapId::ModelLab => new("LAB", "Models made in Blender by scripts: a marine against his replica, a golem, a police car, a rifle and a statue.", [0x2A2118, 0xB0946C, 0xFFE4B5, 0x3A2C1E], [0.50, 0.34], Flat),
         MapId::AnimLab => new("LAB", "Studio stage for VANGUARD, all 11 outfits, procedural animations, spring cloth and GPU creatures.", [0x162230, 0x3D6A8A, 0xFFE4B5, 0x20262E], [0.50, 0.34], Flat),

@@ -34,6 +34,7 @@ pub mod drones;
 pub mod editor;
 pub mod entry;
 pub mod effects;
+pub mod effects_lab;
 pub mod fauna;
 pub mod flak;
 pub mod gadgets;
@@ -381,6 +382,7 @@ pub struct Game {
     model_lab: model_lab::ModelLab,
     kits: kits::Kits,
     pub model_showcase: model_showcase::ModelShowcase,
+    pub effects_lab: effects_lab::EffectsLab,
 }
 
 /// Pixels the mouse may travel and still count as a click (vs. a drag).
@@ -553,6 +555,7 @@ impl Game {
             model_lab: model_lab::ModelLab::default(),
             kits: kits::Kits::default(),
             model_showcase: model_showcase::ModelShowcase::default(),
+            effects_lab: effects_lab::EffectsLab::default(),
         }
     }
 
@@ -602,6 +605,7 @@ impl Game {
             MapId::Chimera => crate::game::models::GroundProfile::Chimera,
             MapId::Leo => crate::game::models::GroundProfile::Leo,
             MapId::ProvingGround => crate::game::models::GroundProfile::Proving,
+            MapId::EffectsLab => crate::game::models::GroundProfile::Effects,
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
         });
@@ -939,7 +943,7 @@ impl Game {
     /// Places where hostiles come from without a way to the player.
     fn cut_off_entries(&mut self) -> usize {
         // The fort of PROVING GROUND is closed on purpose: hostiles go over its wall.
-        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault | MapId::GraphicsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase) || self.lab.active {
+        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault | MapId::GraphicsLab | MapId::EffectsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase) || self.lab.active {
             return 0;
         }
         // Without entries, the waves of these maps only come from places that reach the player.
@@ -1245,6 +1249,14 @@ impl Game {
             // Peaceful model showroom: no hostiles, player faces the central hero turntable.
             self.zombies.hold = true;
             self.player.position = world::model_showcase::START;
+            self.player.yaw = std::f32::consts::PI;
+            self.allies.reset();
+        }
+        self.effects_lab.reset(self.world.map_id == MapId::EffectsLab);
+        if self.effects_lab.active {
+            // Nobody attacks: the player stands in front of the explosions.
+            self.zombies.hold = true;
+            self.player.position = world::effects_lab::START;
             self.player.yaw = std::f32::consts::PI;
             self.allies.reset();
         }
@@ -1835,6 +1847,7 @@ impl Game {
         self.use_kits(dt);
         tape::tick(dt);
         clip::tick(dt);
+        self.run_effects_lab(dt);
         if self.model_showcase.update(dt, &self.input) {
             self.menu.time_of_day = self.menu.time_of_day.next();
         }
@@ -3516,6 +3529,26 @@ impl Game {
         self.kits.door_at(eye, look)
     }
 
+    /// EFFECTS LAB: `O` sets off the next explosion, `U` stops them or lets them go on.
+    fn run_effects_lab(&mut self, dt: f32) {
+        if !self.effects_lab.active {
+            return;
+        }
+        if self.input.is_key_just_pressed(KeyCode::KeyU) {
+            self.effects_lab.by_hand = !self.effects_lab.by_hand;
+        }
+        let now = if self.input.is_key_just_pressed(KeyCode::KeyO) { Some(self.effects_lab.next()) } else { self.effects_lab.update(dt) };
+        if let Some(bay) = now {
+            self.blow_bay(bay);
+        }
+    }
+
+    /// Only to look at: it hurts nobody.
+    fn blow_bay(&mut self, bay: usize) {
+        let at = effects_lab::EffectsLab::blow(bay, &mut self.ordnance);
+        self.sound.play(Sfx::Boom, at);
+    }
+
     /// Doors and glass of the kits: `E` opens or shuts, `L` puts the glass back.
     fn use_kits(&mut self, dt: f32) {
         if self.model_lab.active && self.input.is_key_just_pressed(KeyCode::KeyE) {
@@ -4382,6 +4415,9 @@ impl Game {
             if let Some(door) = self.door_ahead() {
                 draw_text_centered(renderer, if self.kits.is_open(door) { "E: CLOSE" } else { "E: OPEN" }, 0.5, 0.60, 0.0062, 0.016, [1.0, 0.86, 0.55, 0.95]);
             }
+        }
+        if self.effects_lab.active && !self.camera.is_command() {
+            self.effects_lab.render_hud(renderer);
         }
         if self.model_showcase.active && !self.camera.is_command() {
             self.model_showcase.render_hud(renderer);
