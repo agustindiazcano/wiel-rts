@@ -271,6 +271,7 @@ It replaces the size of section 1: the yard of 140 × 140 m is too small for veh
 | **Fire** | Section 7 |
 | **Giants** | The squid with tentacles and the golems of section 17 |
 
+- **Done (2026-12-27)**: the yard of 400 × 400 m, the desks with `START`, `CLEAN`, `RESET`, `-` and `+`, the general desk with its trips, slow motion, `lab station` and the test of a hundred rounds (`lab/stations.rs`), with the stations that the solver allows today: pyramids, ramp, orbits, rain, crash and crushing. The ones of the table come with their systems: add a row to `STATIONS`.
 - **Safe**: the living units of the lab are of nobody's side, give no gold nor experience, and come back with `RESET`.
 - **Measure**: each station shows its bodies and the milliseconds of its physics, with Rust and with C17. Each one gets a script in `sandbox/` and a limit of cost on the UHD 620.
 - **Tests**: `START`, `CLEAN` and `RESET` of every station a hundred times leave no body, no memory and no collider behind.
