@@ -47,6 +47,11 @@ pub fn lift_dark(l: &mut Lighting) {
 }
 
 fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
+    if map_id == MapId::PhysicsLab {
+        // Its stations are up to 200 m away.
+        let l = lighting_preset(time_of_day, MapId::EarthOutpost);
+        return Lighting { fog_start: 140.0, fog_end: 620.0, ..l };
+    }
     match map_id {
         // The maps made in the editor have their own light, see `custom::Plan::look`.
         MapId::EarthOutpost | MapId::PhysicsLab | MapId::ProvingGround | MapId::Custom => match time_of_day {

@@ -259,6 +259,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::Parachute as usize => landing::parachute(),
         i if i == MeshId::Cabin as usize => landing::cabin(),
         i if i == MeshId::TerrainLab as usize => lab::floor(),
+        i if i == MeshId::LabYard as usize => lab::yard(),
         i if i == MeshId::LabBall as usize => lab::ball(),
         i if i == MeshId::LabCrate as usize => lab::crate_box(),
         i if i == MeshId::LabHoop as usize => lab::hoop(),
@@ -620,7 +621,7 @@ fn raw(id: usize) -> MeshData {
 fn traits(id: usize) -> MeshTraits {
     use MeshId::*;
     let any = |list: &[MeshId]| list.iter().any(|&m| m as usize == id);
-    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, LabFloor, TerrainProving, TerrainWaterLab, TerrainChimera]) {
+    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, LabYard, LabFloor, TerrainProving, TerrainWaterLab, TerrainChimera]) {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature
