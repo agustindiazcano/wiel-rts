@@ -818,6 +818,11 @@ pub enum MeshId {
     ArmKar98Scope,
     ArmMp40,
     ArmLuger,
+    ViaductSpan,
+    ViaductJoin,
+    ViaductRise,
+    ViaductFoot,
+    ViaductRamp,
     /// Ground, signs and desks of PHYSICS LAB around its floor.
     LabYard,
     COUNT,

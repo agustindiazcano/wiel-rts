@@ -288,7 +288,9 @@
 - [ ] 🔴 **Beach of BIG CITY to the author's taste**: walk it by hand, drive a car over the sand and shoot by the water.
 - [ ] 🟡 **Beach of BIG CITY, measure with the PC idle**: FPS with and without people (`beach off`), in both graphics modes.
 - [ ] 🟢 **Beach of BIG CITY, details**: no splashes, waves nor sound of the sea; the lifeguard does not leave the hut, and people do not leave the sand for the streets.
-- [ ] 🟢 **BIG CITY, around it**: a highway over the streets instead of crossing them.
+- [x] **BIG CITY, highways over the streets** (`models/viaduct.rs`): two viaducts, one over the other, with a ramp at the seafront and one at the side of each; traffic on top and below.
+- [ ] 🔴 **Highways of BIG CITY to the author's taste**: drive up the three ramps, get out up there, and walk under them with the camera in third person.
+- [ ] 🟢 **Highways of BIG CITY, details**: the traffic only uses the ramp of the seafront; soldiers and vehicles cannot be sent up there with an order (soldiers do follow the player); creatures do not climb; nobody jumps over the walls.
 - [ ] 🟢 **Thin solids and the dash**: with the longest frame a dash crosses boxes under 1.36 m thick.
 - [ ] 🟢 **Open doors of BIG CITY from the street**: a dark panel shows behind them, because the model of the facade has no hole.
 - [ ] 🔴 **Buildings of BIG CITY to the author's taste**: try by hand the lifts, third-person camera in the halls and the time that soldiers take to climb.
