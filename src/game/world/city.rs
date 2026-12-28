@@ -345,8 +345,8 @@ pub(super) fn generate() -> World {
         }
     }
 
-    // 5. Neon spill on the asphalt; the renderer keeps the lights closest to the player
-    let mut spill = Vec::with_capacity(32);
+    // 5. Neon spill & avenue streetlamps on the asphalt; classic modes keep the 12 closest while SRS renders 64+ at O(1) cost.
+    let mut spill = Vec::with_capacity(80);
     for (i, x) in [-SIDE_AVE, 0.0, SIDE_AVE].into_iter().enumerate() {
         for (j, z) in [-SIDE_STREET, 0.0, SIDE_STREET].into_iter().enumerate() {
             for (k, s) in [-1.0_f32, 1.0].into_iter().enumerate() {
@@ -357,6 +357,35 @@ pub(super) fn generate() -> World {
     }
     for (x, z, c) in [(-12.0, 28.0, NEON[0]), (-12.0, -26.0, NEON[1]), (12.0, -26.0, NEON[6]), (SQUARE.x, SQUARE.y - 2.0, [1.0, 0.12, 0.08]), (0.0, 0.0, [0.75, 0.62, 0.95])] {
         spill.push(SpillLight { pos: Vec3::new(x, 7.0, z), color: c, radius: 26.0, intensity: 1.7 });
+    }
+    // Avenue & cross-street warm streetlamps and storefront glow points (72+ total local lights for SRS).
+    for s in [-1.0_f32, 1.0] {
+        for d in [19.0, 36.0, 68.0, 86.0] {
+            for sz in [-1.0_f32, 1.0] {
+                spill.push(SpillLight { pos: Vec3::new(s * (AVE_HALF - 0.5), 7.8, sz * d), color: [1.0, 0.78, 0.48], radius: 18.0, intensity: 1.35 });
+            }
+        }
+        for d in [22.0, 41.0, 74.0] {
+            for sx in [-1.0_f32, 1.0] {
+                spill.push(SpillLight { pos: Vec3::new(sx * d, 7.6, s * (STREET_HALF - 0.5)), color: NEON[((d as usize) + (sx > 0.0) as usize) % NEON.len()], radius: 17.0, intensity: 1.25 });
+            }
+        }
+    }
+    // Volumetric headlights for the avenue roadblock emergency cruisers.
+    let mut spot_lights = Vec::with_capacity(8);
+    for &(x, z, yaw) in &[(-9.0_f32, -37.0_f32, quarter + 0.25), (8.0, -36.5, quarter - 0.3), (-10.0, 36.5, -quarter - 0.2), (9.5, 37.5, -quarter + 0.25)] {
+        let dir = Vec3::new(yaw.sin(), -0.14, yaw.cos()).normalize();
+        let base = Vec3::new(x, terrain_height(x, z) + 0.9, z) + dir * 2.2;
+        spot_lights.push(wiel_engine::lights::SpotLight {
+            pos: base,
+            dir,
+            range: 34.0,
+            inner_cos: 14.0_f32.to_radians().cos(),
+            outer_cos: 28.0_f32.to_radians().cos(),
+            color: [1.0, 0.94, 0.82],
+            intensity: 2.2,
+            volumetric: 0.9,
+        });
     }
 
     let mut world = World::finalize(props, ARENA, MapId::NeonCity, [1.0, 1.0, 1.0, 1.0]);
@@ -372,6 +401,7 @@ pub(super) fn generate() -> World {
     world.sirens = sirens;
     world.signs = signs;
     world.spill_lights = spill;
+    world.spot_lights = spot_lights;
     world
 }
 

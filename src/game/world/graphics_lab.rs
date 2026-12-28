@@ -19,6 +19,7 @@ use super::{push_prop, push_visual, Burn, Fire, NeonSign, Siren, SirenKind, Spil
 use crate::game::ids::{MapId, MeshId};
 use crate::game::models::jungle::{river, SIZE};
 use crate::game::models::terrain_height;
+use wiel_engine::lights::{AreaLight, SpotLight};
 use wiel_engine::math::Aabb;
 
 pub const ARENA: f32 = 64.0;
@@ -65,6 +66,8 @@ pub(super) fn generate() -> World {
     let mut props: Vec<StaticProp> = Vec::with_capacity(260);
     let mut signs: Vec<NeonSign> = Vec::new();
     let mut spill_lights: Vec<SpillLight> = Vec::new();
+    let mut area_lights: Vec<AreaLight> = Vec::new();
+    let mut spot_lights: Vec<SpotLight> = Vec::new();
     let mut sirens: Vec<Siren> = Vec::new();
     let mut fires: Vec<Fire> = Vec::new();
 
@@ -133,7 +136,20 @@ pub(super) fn generate() -> World {
     push_prop(&mut props, MeshId::Crate, Vec2::new(-3.6, -17.6), 0.15, Vec3::ONE, [1.0; 4], Some(Vec3::new(1.4, 1.2, 1.4)), true);
     push_prop(&mut props, MeshId::Crate, Vec2::new(3.6, -17.4), -0.30, Vec3::ONE, [1.0; 4], Some(Vec3::new(1.4, 1.2, 1.4)), true);
     push_prop(&mut props, MeshId::Barrel, Vec2::new(2.0, -18.2), 0.4, Vec3::ONE, [0.90, 0.25, 0.20, 1.0], Some(Vec3::new(0.85, 1.1, 0.85)), true);
-    spill_lights.push(SpillLight { pos: Vec3::new(0.0, py + 3.0, -16.2), color: [1.0, 0.78, 0.46], radius: 13.0, intensity: 2.8 });
+    spill_lights.push(SpillLight { pos: Vec3::new(0.0, py + 3.0, -16.2), color: [1.0, 0.78, 0.46], radius: 9.0, intensity: 0.9 });
+    // Dual overhead LTC fluorescent ceiling tubes inside the roofed pavilion (crisp specular bands on crates & floor).
+    for ox in [-2.6_f32, 2.6] {
+        area_lights.push(AreaLight {
+            center: Vec3::new(ox, py + 3.25, -16.0),
+            right: Vec3::Z,
+            up: Vec3::X,
+            half_size: [1.6, 0.14],
+            color: [0.86, 0.94, 1.0],
+            intensity: 1.45,
+            radius: 9.0,
+            two_sided: false,
+        });
+    }
 
     // ------------------------------------------------------------------
     // 3. West Wing — Neon SSILVB Color Bleed, Bloom, Halation & Wet SSR
@@ -229,9 +245,72 @@ pub(super) fn generate() -> World {
         push_prop(&mut props, MeshId::Tree, p, a * 2.1, Vec3::splat(s), [1.0; 4], Some(Vec3::new(0.8, 5.0, 0.8)), true);
     }
 
+    // ------------------------------------------------------------------
+    // 7. Phase 3A Scalable Local Lighting Showcase (64+ SRS lights & volumetric spotlights)
+    // ------------------------------------------------------------------
+    let palette = [
+        [0.12, 0.88, 1.0],
+        [1.0, 0.24, 0.62],
+        [1.0, 0.78, 0.34],
+        [0.24, 1.0, 0.56],
+        [0.58, 0.46, 1.0],
+        [1.0, 0.48, 0.18],
+    ];
+    for ring in 0..2 {
+        let r = if ring == 0 { 11.5_f32 } else { 24.5_f32 };
+        let n = 32usize;
+        for k in 0..n {
+            let a = k as f32 * std::f32::consts::TAU / n as f32 + ring as f32 * 0.1;
+            let x = a.cos() * r;
+            let z = a.sin() * r;
+            let y = terrain_height(x, z) + 1.4;
+            spill_lights.push(SpillLight {
+                pos: Vec3::new(x, y, z),
+                color: palette[(k + ring * 3) % palette.len()],
+                radius: 6.5,
+                intensity: 0.72,
+            });
+        }
+    }
+    // Watchtower volumetric searchlight sweeping the central plaza, police cruiser headlights, and pavilion floodlight.
+    let wt_y = terrain_height(-16.5, 13.5);
+    spot_lights.push(SpotLight {
+        pos: Vec3::new(-16.0, wt_y + 6.4, 12.8),
+        dir: Vec3::new(0.76, -0.34, -0.55).normalize(),
+        range: 42.0,
+        inner_cos: 11.0_f32.to_radians().cos(),
+        outer_cos: 24.0_f32.to_radians().cos(),
+        color: [0.96, 0.98, 1.0],
+        intensity: 2.3,
+        volumetric: 1.15,
+    });
+    let cop_dir = (cop_rot * Vec3::new(0.0, -0.14, 1.0)).normalize();
+    spot_lights.push(SpotLight {
+        pos: Vec3::new(cop_xz.x, cop_y + 0.9, cop_xz.y) + cop_rot * Vec3::new(0.0, 0.0, 2.3),
+        dir: cop_dir,
+        range: 30.0,
+        inner_cos: 14.0_f32.to_radians().cos(),
+        outer_cos: 28.0_f32.to_radians().cos(),
+        color: [1.0, 0.93, 0.80],
+        intensity: 2.4,
+        volumetric: 1.0,
+    });
+    spot_lights.push(SpotLight {
+        pos: Vec3::new(0.0, py + 3.5, -11.6),
+        dir: Vec3::new(0.0, -0.38, 0.92).normalize(),
+        range: 22.0,
+        inner_cos: 18.0_f32.to_radians().cos(),
+        outer_cos: 34.0_f32.to_radians().cos(),
+        color: [0.76, 0.90, 1.0],
+        intensity: 1.35,
+        volumetric: 0.85,
+    });
+
     let mut world = World::finalize(props, ARENA, MapId::GraphicsLab, [1.0; 4]);
     world.signs = signs;
     world.spill_lights = spill_lights;
+    world.area_lights = area_lights;
+    world.spot_lights = spot_lights;
     world.sirens = sirens;
     world.fires = fires;
     world

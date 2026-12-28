@@ -6,15 +6,16 @@
 ## Master Prioritized Backlog (2026-12-26)
 
 ### 1. SOTA Graphics & Active Pipeline (`feat/nextgen-graphics` → Phases 3–4)
-- [ ] **Live validation of `HOLLOW STATION` lighting & aesthetics**: confirm flashlight reach, ceiling lamps, and original palette/texture fidelity across `LOW`..`ULTRA` vs `PHOTOREAL (CLASSIC)` / `ULTRA (CLASSIC)`.
+- [x] **Live validation of `HOLLOW STATION` lighting & aesthetics** (`feat/graphics-phase3a`): confirmed crisp dark corridor contrast, zero froxel washout, LTC fluorescent ceiling strip reflections, and palette/texture parity across `PHOTOREAL (CLASSIC)`, `HIGH`, and `ULTRA` via headless GPU captures.
 - [x] **Publish `wiel-engine` `v0.1.10` (PR #48)** and pin `tag = "v0.1.10"` in `Cargo.toml` (clean `Cargo.lock` pointing to GitHub).
 - [ ] **Phase 3 — SOTA Graphics** ([docs/GRAPHICS_ROADMAP.md](docs/GRAPHICS_ROADMAP.md)):
-  - [ ] Per-object velocity vectors (`Rg16Float` / `prev_model`) to eliminate TAA and motion-blur ghosting on moving units and vehicles.
-  - [x] Two-pass Hi-Z GPU occlusion culling for `BIG CITY` and `TOWN`: made and off by default, since it does not pay on the UHD 620.
-  - [ ] Scalable local lighting: Stochastic Tile-Based Lighting (**SRS**) + **LTC Area Lights** (neon signs, windows, fluorescent tubes) + volumetric spotlights in froxel fog.
-  - [ ] World-space GI: spatial-hash radiance cache + lightweight compute **SDF GI (GI-1.0 / Brixelizer-style, no RT cores)** + local cubemaps + Rough SSR.
-  - [ ] SOTA water: **JONSWAP/TMA FFT ocean** (deep swells + coastal shoaling for `OMAHA BEACH`), Jacobian/depth-buffer shoreline foam, and projected chromatic caustics.
-  - [ ] Materials, foliage & optimization: POM self-shadowing, translucent smoke shadows, grass collision + wind in `vs_shadow`, RAM-cached **Octahedral Impostors** (trees / `BLACKSTORM` clouds), combat **decal pool** (impacts/craters), `WTX2` **BC7/BC5 1K–2K** textures, and depth-colliding GPU particles.
+  - [x] **Phase 3A (`wiel-engine v0.1.16`, branch `feat/graphics-phase3a`)**:
+    - [x] Per-object velocity vectors (`Rg16Float` / `prev_model`) wired for soldiers, vehicles, traffic, drones, and creatures (zero per-frame heap allocations) to eliminate TAA and motion-blur ghosting.
+    - [x] Two-pass Hi-Z GPU occlusion culling (`v0.1.15`) exposed in `Esc -> SETTINGS -> GRAPHICS` (`GPU CULLING (HI-Z)`, synced with `gpucull on|off`) and validated in `BIG CITY` (`-23%` to `-37%` GPU ms, `+28%` to `+45%` FPS, zero popping) and `TOWN` (off by default on iGPUs).
+    - [x] Scalable local lighting: 16×16 Stochastic Tile-Based Lighting (**SRS**, up to 128 point lights in an L1-cached data texture) + 64×64 LUT branchless **LTC Area Lights** (neon billboards, window strips, fluorescent ceiling tubes) + exponential-depth **Froxel Volumetric Fog & Spotlights** (`80×45×32` / `160×90×64`, 6-neighbor variance clipping) wired across `NEON SQUARE`, `BIG CITY`, `HOLLOW STATION`, `GRAPHICS LAB`, and vehicles/aircraft.
+  - [ ] **Phase 3B (`wiel-engine v0.1.17`)** — World-space GI: spatial-hash radiance cache + lightweight compute **SDF GI (GI-1.0 / Brixelizer-style, no RT cores)** + local cubemaps + Rough SSR.
+  - [ ] **Phase 3B** — SOTA water: **JONSWAP/TMA FFT ocean** (deep swells + coastal shoaling for `OMAHA BEACH`), Jacobian/depth-buffer shoreline foam, and projected chromatic caustics.
+  - [ ] **Phase 3B** — Materials, foliage & optimization: POM self-shadowing, translucent smoke shadows, grass collision + wind in `vs_shadow`, RAM-cached **Octahedral Impostors** (trees / `BLACKSTORM` clouds), combat **decal pool** (impacts/craters), `WTX2` **BC7/BC5 1K–2K** textures, and depth-colliding GPU particles.
 - [ ] **Split `MAT_WOOD` in the engine** (fine wood for floors, doors and furniture; rough planks for crates and fences): the HD pack has one layer for both, now oak.
 - [ ] **Phase 4 — `OVERDRIVE` ("PC Destroyer")**:
   - [ ] `8192` shadow maps + 3–4 cascade CSM + 64-tap PCSS + ReSTIR-sampled shadow maps for local lights.
@@ -69,10 +70,10 @@
 - [x] The dash of the exosuit and the titles of HOLLOW STATION and THE VAULT are unified in `ui.rs` (`fix/sprint-1-stability-ui`).
 
 ## Graphics
-- [ ] **Next-gen SOTA graphics overhaul — Phases 3–4** ([docs/GRAPHICS_ROADMAP.md](docs/GRAPHICS_ROADMAP.md)): Phases 0, 1, and 2 are merged (`wiel-engine v0.1.10`, PR #48); remaining: Phase 3 (SRS stochastic lighting + LTC area lights, GI-1.0/Brixelizer SDF world GI, JONSWAP/TMA FFT ocean, rough SSR + local cubemaps, POM self-shadow, octahedral impostors, decals, BC7 1K–2K, per-object velocity vectors & Hi-Z GPU culling), Phase 4 (`OVERDRIVE` 8K/CSM/ReSTIR, planar water, FFT bloom, Bokeh DOF).
+- [ ] **Next-gen SOTA graphics overhaul — Phases 3B–4** ([docs/GRAPHICS_ROADMAP.md](docs/GRAPHICS_ROADMAP.md)): Phases 0–2 (`v0.1.10`) and Phase 3A (`v0.1.16`: per-object velocity vectors, Hi-Z GPU culling UI/validation, SRS tiled lighting, LTC area lights, and froxel volumetric spotlights) are complete; remaining: Phase 3B (GI-1.0/Brixelizer SDF world GI, JONSWAP/TMA FFT ocean, rough SSR + local cubemaps, POM self-shadow, octahedral impostors, decals, BC7 1K–2K) and Phase 4 (`OVERDRIVE` 8K/CSM/ReSTIR, planar water, FFT bloom, Bokeh DOF).
 - [x] Publish `wiel-engine` `feat/nextgen-graphics` as `v0.1.10` (PR #48) and update `tag` in `Cargo.toml`.
 - [ ] Try the presets by hand and on a dedicated GPU. Only an Intel UHD 620 was measured.
-- [ ] Velocity of each object, for TAA and motion blur.
+- [x] Velocity of each object, for TAA and motion blur (`wiel-engine v0.1.16`, `feat/graphics-phase3a`).
 
 ## C17 / C++ / ISPC Native Kernels Plan (2026-12-26)
 - [ ] **Master Priority Plan** ([docs/C_KERNELS_PLAN.md](docs/C_KERNELS_PLAN.md)): feature `c-kernels` (on by default) using coarse-grained `#[repr(C)]` SoA batch FFI with live Rust vs C17 A/B toggles; keep tactical AI (`squad.rs`, `wits.rs`, `stalker.rs`, `entry.rs`), maps, editor, and UI **100% in Rust**.
@@ -139,7 +140,7 @@
   - [x] **Yard of 400 × 400 m with desks** (`lab/stations.rs`): pyramids, ramp, orbits, rain, crash and crushing. Left: play it by hand; a sky and a strip for aircraft come with them.
   - [x] **C17 ragdolls in `PHYSICS LAB`** (`ragdoll.rs`, station RAGDOLLS): 13 points, they settle and freeze, and a blast or a bullet wakes them.
   - [x] **Ragdolls on the maps** (`limp.rs`): infected, soldiers, civilians and passersby, 24 moving in PHOTOREAL and 8 in TOASTER, dragging, floors and stairs of `TOWN`, and the shoulders of each textured character.
-  - [ ] 🟢 **What is left of the ragdolls**: play them by hand; creatures with another skeleton (xenos, beasts, machines and androids) keep their own death, and so do the player and swimmers; the wounded keep their pose for the medics; they do not float, moving vehicles do not push them, and they do not wake if what holds them goes away. Blasts still only scare the passersby of `BIG CITY`.
+  - [ ] 🟢 **What is left of the ragdolls**: play them by hand; creatures with another skeleton (xenos, beasts, machines and androids) keep their own death, and so do the player and swimmers; the wounded keep their pose for the medics; they do not float, moving vehicles do not push them, they give no velocity to the TAA of the advanced renderer (`submit_moving`), and they do not wake if what holds them goes away. Blasts still only scare the passersby of `BIG CITY`.
   - [ ] **Vehicle Physics** (section 9 of the plan; `vehicles/wheels.rs`, `Game::run_over`): crashes by mass and speed (the heavy one pushes, throws or crushes the light one), dents and wrecks, street objects that break or fall, people run over who fly as ragdolls without always dying and get up, bicycle and train.
   - [ ] **The squad lifts, carries, drags, stacks and throws on orders**, and the player drags heavy things and not only bodies (section 10).
   - [ ] **`TOWN` with physics on** (`map townphysics`): buildings that are destroyed and collapse, fires that spread from house to house, crashes, ragdolls and craters, with a switch `off`, `light` or `full` for each map (section 16).

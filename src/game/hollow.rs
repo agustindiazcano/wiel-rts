@@ -457,7 +457,22 @@ impl Game {
                 r.submit(MeshId::Box, InstanceRaw::new(m, tint), at, 1.0);
             }
             if h.lit[room] && power > 0.01 {
-                r.push_point_light(at - Vec3::Y * 0.7, 7.5 + ROOMS[room].h, color, 3.4 * power);
+                let ltc_on = r.is_advanced() && r.quality().area_lights;
+                // Keep classic point-light parity in TOASTER/CLASSIC; split energy with LTC ceiling tube in advanced presets.
+                r.push_point_light(at - Vec3::Y * 0.7, 7.5 + ROOMS[room].h, color, (if ltc_on { 2.0 } else { 3.4 }) * power);
+                if ltc_on {
+                    let along_x = ROOMS[room].max.x - ROOMS[room].min.x > ROOMS[room].max.y - ROOMS[room].min.y;
+                    r.push_area_light(wiel_engine::lights::AreaLight {
+                        center: at - Vec3::Y * 0.28,
+                        right: if along_x { Vec3::X } else { Vec3::Z },
+                        up: if along_x { Vec3::Z } else { Vec3::NEG_X },
+                        half_size: [0.85, 0.13],
+                        color,
+                        intensity: 4.2 * power,
+                        radius: 8.0 + ROOMS[room].h,
+                        two_sided: false,
+                    });
+                }
             }
         }
         // The soldier in front of the view is not a black shape: the lamps of their suit.

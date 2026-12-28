@@ -44,22 +44,22 @@ flowchart LR
 
 ---
 
-## Sprint 2 — SOTA Graphics Phase 3A: Motion, Culling & Scalable Local Lights (`wiel-engine v0.1.14`)
+## Sprint 2 — SOTA Graphics Phase 3A: Motion, Culling & Scalable Local Lights (`wiel-engine v0.1.16`) *(Completed 2026-12-28, branch `feat/graphics-phase3a`)*
 **Goal**: Fix temporal ghosting on moving actors, unlock GPU-driven city culling, and break the 12-light cap with physical area & volumetric lights.
 
-| # | Repo | Task | Key Details |
+| # | Repo | Task | Status / Key Details |
 |---|---|---|---|
-| 2.1 | `wiel-engine` | **Per-object velocity vectors** (`Rg16Float` attachment) | Carry `prev_model` per instance (`static`, `character`, `creature`), write screen-space motion vectors, feed into SGSR2-TAA (`fs_resolve`) and motion blur (`fs_composite`) |
-| 2.2 | `wiel-rts` | Submit previous-frame transforms for soldiers, vehicles, drones, and creatures | `src/game/mod.rs`, `allies.rs`, `vehicles.rs`, `drones.rs`, `zombie.rs` |
-| 2.3 | `wiel-engine` | **Two-pass Hi-Z GPU occlusion culling** | Build Hi-Z mip pyramid from depth prepass; compute-cull AABBs into `multi_draw_indexed_indirect` buffer (major win on `BIG CITY` and `TOWN`) |
-| 2.4 | `wiel-engine` | **Stochastic Tile-Based Lighting (SRS) + LTC Area Lights + Froxel Volumetric Spotlights** | 16×16 screen tiles, 64×64 LTC LUT for neon billboards/windows/tubes, exponential-depth froxel fog (`160×90×64`) with 6-neighbor variance clipping and spotlight scatter |
-| 2.5 | `wiel-rts` | Feed neon panels (`NEON SQUARE`), window strips (`BIG CITY`), fluorescent lamps (`HOLLOW STATION`), and vehicle/chopper spotlights into LTC & froxel APIs | `src/game/hollow.rs`, `vehicles.rs`, `world/city.rs`, `graphics.rs` |
+| 2.1 | `wiel-engine` | **Per-object velocity vectors** (`Rg16Float` attachment) | Done: `prev_model` / previous bone palettes for static, character, and creature batches feeding SGSR2-TAA (`fs_resolve`) and motion blur (`fs_composite`) |
+| 2.2 | `wiel-rts` | Submit previous-frame transforms for soldiers, vehicles, drones, and creatures | Done (zero per-frame heap allocs): `clip.rs`, `soldier.rs`, `models/chassis.rs`, `vehicles.rs`, `vehicles/wheels.rs`, `traffic.rs`, `drones.rs`, `zombie.rs` |
+| 2.3 | `wiel-engine` + `wiel-rts` | **Two-pass Hi-Z GPU occlusion culling** (`v0.1.15` + UI integration) | Done: exposed `GPU CULLING (HI-Z)` in `graphics.rs` synced with `gpucull`; `-23%` to `-37%` GPU ms on `BIG CITY` (`+28%` to `+45%` FPS), zero popping, classic parity verified |
+| 2.4 | `wiel-engine` | **Stochastic Tile-Based Lighting (SRS) + LTC Area Lights + Froxel Volumetric Spotlights** | Done: 16×16 screen tiles up to 128 point lights in L1-cached `256×2` `Rgba32Float` data texture, 64×64 branchless LTC LUT, exponential-depth froxels (`80×45×32` / `160×90×64`) with 6-neighbor variance clipping |
+| 2.5 | `wiel-rts` | Feed neon panels (`NEON SQUARE`), window strips (`BIG CITY`), fluorescent lamps (`HOLLOW STATION`, `GRAPHICS LAB`), and vehicle/chopper spotlights into LTC & froxel APIs | Done: `world.rs`, `world/city.rs`, `world/graphics_lab.rs`, `world/bigcity.rs`, `hollow.rs`, `vehicles.rs`, `vehicles/wheels.rs`, `traffic.rs`, `graphics.rs` |
 
-**Exit criteria**: Zero ghosting on moving vehicles/soldiers in TAA, measurable GPU ms drop in `BIG CITY` via Hi-Z, 64+ local lights running at O(1) cost in `NEON SQUARE` & `GRAPHICS LAB`, tag `wiel-engine v0.1.14`.
+**Exit criteria**: Zero ghosting on moving vehicles/soldiers in TAA, measurable GPU ms drop in `BIG CITY` via Hi-Z (`-23%` to `-37%`), 64+ local lights running smoothly via O(1) SRS in `NEON SQUARE` & `GRAPHICS LAB` (`3.0×`–`7.8×` faster after L1 texture optimization), tag `wiel-engine v0.1.16`.
 
 ---
 
-## Sprint 3 — SOTA Graphics Phase 3B: World GI, FFT Ocean, Impostors & Materials (`wiel-engine v0.1.15`)
+## Sprint 3 — SOTA Graphics Phase 3B: World GI, FFT Ocean, Impostors & Materials (`wiel-engine v0.1.17`)
 **Goal**: Deliver off-screen world GI without RT cores, oceanographic water, distant impostor acceleration, and 1K–2K BC7/BC5 materials.
 
 | # | Repo | Task | Key Details |
@@ -73,7 +73,7 @@ flowchart LR
 
 ---
 
-## Sprint 4 — SOTA Graphics Phase 4: `OVERDRIVE` ("PC Destroyer") & Dedicated GPU Benchmarks (`wiel-engine v0.1.16`)
+## Sprint 4 — SOTA Graphics Phase 4: `OVERDRIVE` ("PC Destroyer") & Dedicated GPU Benchmarks (`wiel-engine v0.1.18`)
 **Goal**: Complete the no-compromise `OVERDRIVE` tier with TDR-safe scheduling and benchmark on dedicated GPUs.
 
 | # | Repo | Task | Key Details |

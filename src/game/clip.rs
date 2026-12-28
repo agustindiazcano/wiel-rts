@@ -14,7 +14,8 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::OnceLock;
 
-use glam::{Quat, Vec2, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3};
+use wiel_engine::characters::BONES;
 
 use super::gait;
 use super::legs::{self, Gait};
@@ -484,14 +485,24 @@ struct Memory {
     feet: [Hold; 2],
 }
 
+#[derive(Copy, Clone)]
+struct PrevPose {
+    time: f32,
+    bones: [Mat4; BONES],
+    weapon: Mat4,
+}
+
 /// Memory of how somebody moves. It lives with them and takes no heap; it is changed while drawing.
 #[derive(Clone)]
-pub struct Moves(Cell<Memory>);
+pub struct Moves(Cell<Memory>, Cell<Option<PrevPose>>);
 
 impl Default for Moves {
     fn default() -> Self {
         let foot = Hold { held: false, at: Vec2::ZERO, face: 0.0, off: Vec2::ZERO, twist: 0.0, step: 0.0, was: Vec2::ZERO };
-        Self(Cell::new(Memory { time: -1.0, ground: Vec2::ZERO, stride: 0.0, rest: 0.0, key: 0, shown: Frame([0.0; SIZE]), speed: [0.0; SIZE], off: [0.0; SIZE], drift: [0.0; SIZE], feet: [foot; 2] }))
+        Self(
+            Cell::new(Memory { time: -1.0, ground: Vec2::ZERO, stride: 0.0, rest: 0.0, key: 0, shown: Frame([0.0; SIZE]), speed: [0.0; SIZE], off: [0.0; SIZE], drift: [0.0; SIZE], feet: [foot; 2] }),
+            Cell::new(None),
+        )
     }
 }
 
@@ -499,6 +510,20 @@ impl Default for Moves {
 const FADE: f32 = 0.075;
 
 impl Moves {
+    /// Stores the current frame's skeletal palette & weapon transform and returns the previous frame's
+    /// pair when consecutive (within 0.25 s and without a teleport), for per-object TAA velocity vectors.
+    pub fn swap_prev(&self, bones: [Mat4; BONES], weapon: Mat4) -> Option<([Mat4; BONES], Mat4)> {
+        let time = now();
+        let prev = self.1.replace(Some(PrevPose { time, bones, weapon }))?;
+        let dt = time - prev.time;
+        if !(0.0..0.25).contains(&dt) {
+            return None;
+        }
+        let curr_hip = bones[2].w_axis.truncate();
+        let prev_hip = prev.bones[2].w_axis.truncate();
+        (curr_hip.distance_squared(prev_hip) < 9.0).then_some((prev.bones, prev.weapon))
+    }
+
     pub fn stance(&self, p: &SoldierPose) -> Stance {
         self.stance_at(p, now())
     }

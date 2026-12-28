@@ -458,6 +458,8 @@ pub struct ZombieManager {
     pub signs: Vec<Sign>,
     /// The heart has sacs left.
     shielded: bool,
+    /// Last simulation timestep for per-object velocity reconstruction (zero extra SoA arrays).
+    last_dt: f32,
     /// Of the species of LV-426, whatever the map.
     alien: Vec<bool>,
     /// Wounds, conditions and what it holds on to.
@@ -648,6 +650,7 @@ impl ZombieManager {
             vaulted: false,
             signs: Vec::with_capacity(64),
             shielded: false,
+            last_dt: 0.0,
             alien: Vec::with_capacity(cap),
             flesh: Vec::with_capacity(cap),
             torn: Vec::with_capacity(48),
@@ -1603,6 +1606,7 @@ impl ZombieManager {
         bites: &mut Vec<Bite>,
     ) {
         self.last_attack = None;
+        self.last_dt = dt;
         self.throws.clear();
         self.pins.clear();
         self.toss -= dt;
@@ -3379,7 +3383,17 @@ impl ZombieManager {
                     anim_params: [self.yaw[i], self.walk_phase[i], state],
                     color: [tint(r), tint(g), tint(b), flash],
                 };
-                renderer.submit_creature(beast, inst, cull_center, cull_radius * reach);
+                let prev_inst = if death_timer < 0.0 && self.last_dt > 0.0 {
+                    let speed = Vec2::new(self.vel_x[i], self.vel_z[i]).length();
+                    CreatureInstance {
+                        pos_scale: [px - self.vel_x[i] * self.last_dt, base_y, pz - self.vel_z[i] * self.last_dt, scale],
+                        anim_params: [self.yaw[i], self.walk_phase[i] - speed * 2.4 * self.last_dt, state],
+                        color: inst.color,
+                    }
+                } else {
+                    inst
+                };
+                renderer.submit_creature_moving(beast, inst, prev_inst, cull_center, cull_radius * reach);
             } else if self.kind[i].is_xeno(self.kin(i)) {
                 let kind = self.kind[i];
                 let (base_r, base_g, base_b) = match kind {
@@ -3405,7 +3419,17 @@ impl ZombieManager {
                     anim_params: [self.yaw[i], self.walk_phase[i], state],
                     color: [r, g, b, flash],
                 };
-                renderer.submit_creature(CreatureId::Xenomorph, inst, cull_center, cull_radius);
+                let prev_inst = if death_timer < 0.0 && self.last_dt > 0.0 {
+                    let speed = Vec2::new(self.vel_x[i], self.vel_z[i]).length();
+                    CreatureInstance {
+                        pos_scale: [px - self.vel_x[i] * self.last_dt, base_y, pz - self.vel_z[i] * self.last_dt, packed_scale],
+                        anim_params: [self.yaw[i], self.walk_phase[i] - speed * 2.4 * self.last_dt, state],
+                        color: inst.color,
+                    }
+                } else {
+                    inst
+                };
+                renderer.submit_creature_moving(CreatureId::Xenomorph, inst, prev_inst, cull_center, cull_radius);
             } else {
                 let [r, g, b] = self.skin(i).map(|c| (c * 255.0).round() as u8);
                 let inst = CreatureInstance {
@@ -3413,7 +3437,17 @@ impl ZombieManager {
                     anim_params: [self.yaw[i], self.walk_phase[i], state],
                     color: [r, g, b, flash],
                 };
-                renderer.submit_creature(CreatureId::Infected, inst, cull_center, cull_radius);
+                let prev_inst = if death_timer < 0.0 && self.last_dt > 0.0 {
+                    let speed = Vec2::new(self.vel_x[i], self.vel_z[i]).length();
+                    CreatureInstance {
+                        pos_scale: [px - self.vel_x[i] * self.last_dt, base_y, pz - self.vel_z[i] * self.last_dt, scale],
+                        anim_params: [self.yaw[i], self.walk_phase[i] - speed * 2.4 * self.last_dt, state],
+                        color: inst.color,
+                    }
+                } else {
+                    inst
+                };
+                renderer.submit_creature_moving(CreatureId::Infected, inst, prev_inst, cull_center, cull_radius);
             }
         }
     }

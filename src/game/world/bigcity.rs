@@ -1500,8 +1500,9 @@ impl City {
         }
         // First, because only so many lights fit in a frame
         self.render_inside(renderer);
-        // The nearest lamps light the street at night
-        let mut lamps = [(f32::MAX, Vec3::ZERO); 10];
+        // The nearest lamps light the street at night (classic takes 12 closest, SRS renders all 24 at O(1)).
+        let mut lamps = [(f32::MAX, Vec3::ZERO); 24];
+        let mut strips = [(f32::MAX, Vec3::ZERO, Vec3::X, 2.0_f32); 8];
         for b in &self.blocks {
             // What is out of the view can still cast a shadow into it.
             let near = b.center.with_y(0.0).distance(self.focus.with_y(0.0)) < 110.0;
@@ -1524,6 +1525,22 @@ impl City {
                     renderer.submit_static_shadow(mesh, m.inst, m.center, m.radius);
                 } else {
                     renderer.submit_static(mesh, m.inst, m.center, m.radius);
+                    if self.night && renderer.is_advanced() && renderer.quality().area_lights && away < 85.0 {
+                        let d = m.center.distance_squared(eye);
+                        if d < 75.0 * 75.0 {
+                            m.facing_walls(eye, |lo, hi| {
+                                let mid = (lo + hi) * 0.5;
+                                let md = mid.distance_squared(eye);
+                                let worst = strips.iter_mut().max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+                                if md < worst.0 {
+                                    let dx = (hi.x - lo.x).abs();
+                                    let dz = (hi.z - lo.z).abs();
+                                    let (right, half_w) = if dx >= dz { (Vec3::X, (dx * 0.38).clamp(1.5, 6.0)) } else { (Vec3::Z, (dz * 0.38).clamp(1.5, 6.0)) };
+                                    *worst = (md, Vec3::new(mid.x, lo.y + 3.2, mid.z), right, half_w);
+                                }
+                            });
+                        }
+                    }
                 }
             }
             if b.slot == NO_SLOT {
@@ -1561,6 +1578,21 @@ impl City {
             // They fade with the distance, so one that takes the place of another does not show.
             let k = (1.0 - d.sqrt() / 70.0).min(0.5) * 2.0;
             renderer.push_point_light(head, 17.0, [1.0, 0.74, 0.44], 1.9 * k);
+        }
+        if self.night && renderer.is_advanced() && renderer.quality().area_lights {
+            for (d, center, right, half_w) in strips.into_iter().filter(|s| s.0 < 75.0 * 75.0) {
+                let k = (1.0 - d.sqrt() / 75.0).min(0.5) * 2.0;
+                renderer.push_area_light(wiel_engine::lights::AreaLight {
+                    center,
+                    right,
+                    up: Vec3::Y,
+                    half_size: [half_w, 0.75],
+                    color: [1.0, 0.84, 0.58],
+                    intensity: 1.55 * k,
+                    radius: 18.0,
+                    two_sided: true,
+                });
+            }
         }
     }
 

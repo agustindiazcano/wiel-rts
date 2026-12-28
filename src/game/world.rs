@@ -2,6 +2,7 @@ use glam::{Quat, Vec2, Vec3};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
+use wiel_engine::lights::{AreaLight, SpotLight};
 use wiel_engine::math::{Aabb, Transform};
 use crate::game::models::chassis::{self, Motion};
 use crate::game::models::{foliage, grass_cover, terrain_height};
@@ -170,6 +171,8 @@ pub struct World {
     pub stains: Vec<(crate::game::hazards::Stuff, Vec2, f32)>,
     pub signs: Vec<NeonSign>,
     pub spill_lights: Vec<SpillLight>,
+    pub area_lights: Vec<AreaLight>,
+    pub spot_lights: Vec<SpotLight>,
     pub fires: Vec<Fire>,
     /// Turns the warning beacons on.
     pub alarm: bool,
@@ -764,6 +767,8 @@ impl World {
             stains: Vec::new(),
             signs: Vec::new(),
             spill_lights: Vec::new(),
+            area_lights: Vec::new(),
+            spot_lights: Vec::new(),
             fires: Vec::new(),
             alarm: false,
             breaches: Vec::new(),
@@ -1314,8 +1319,23 @@ impl World {
             let w = ((time * sign.rate + sign.phase) * std::f32::consts::TAU).sin() * 0.5 + 0.5;
             let k = w * w * (3.0 - 2.0 * w);
             let [a, b] = sign.colors;
-            let inst = prop.instance.with_color([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, prop.color[3]]);
+            let col = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+            let inst = prop.instance.with_color([col[0], col[1], col[2], prop.color[3]]);
             renderer.submit(prop.mesh, inst, prop.center, prop.radius);
+            if renderer.is_advanced() && renderer.quality().area_lights {
+                let s = prop.transform.scale;
+                let rot = prop.transform.rotation;
+                renderer.push_area_light(AreaLight {
+                    center: prop.center,
+                    right: rot * Vec3::X,
+                    up: rot * Vec3::Y,
+                    half_size: [(s.x * 0.5).clamp(0.4, 8.0), (s.y * 0.5).clamp(0.4, 8.0)],
+                    color: col,
+                    intensity: 2.2,
+                    radius: (s.x.max(s.y) * 2.2).clamp(14.0, 28.0),
+                    two_sided: false,
+                });
+            }
         }
 
         // The alarm cuts the lamps of the warehouse.
@@ -1325,6 +1345,12 @@ impl World {
                 continue;
             }
             renderer.push_point_light(light.pos, light.radius, light.color, light.intensity);
+        }
+        for &area in &self.area_lights {
+            renderer.push_area_light(area);
+        }
+        for &spot in &self.spot_lights {
+            renderer.push_spotlight(spot);
         }
 
         for (i, siren) in self.sirens.iter().enumerate() {
