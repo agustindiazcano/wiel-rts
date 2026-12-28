@@ -476,7 +476,48 @@ fn animate_beast(part: i32, pos: vec3<f32>, nrm: vec3<f32>, anim: vec3<f32>, tim
     return out;
 }
 
+// Where a blow went (zombie/jolt.rs) in the low three bits of the flash, and how far the jerk is.
+struct Blow {
+    mark: u32,
+    far: f32,
+};
+
+fn blow_of(flash: f32) -> Blow {
+    let bits = u32(round(flash * 255.0));
+    let light = f32(bits >> 3u) / 31.0;
+    return Blow(bits & 7u, sqrt(light) * clamp((1.0 - light) * 6.0, 0.0, 1.0));
+}
+
+// The trunk and what hangs from it, on the hips.
+fn struck(q_in: Posed, hip: vec3<f32>, b: Blow) -> Posed {
+    var q = q_in;
+    let shoulder = select(select(0.0, -0.50, b.mark == 4u), 0.50, b.mark == 3u) * b.far;
+    if (shoulder != 0.0) {
+        let sc = sin_cos(shoulder);
+        q = Posed(hip + rot_y(q.p - hip, sc), rot_y(q.n, sc));
+    }
+    var ahead = array<f32, 8>(0.0, -0.12, 0.14, -0.24, -0.24, 0.36, 0.26, 0.26);
+    q = turn(q, hip, ahead[b.mark] * b.far);
+    if (b.mark >= 6u) {
+        q.p.y = q.p.y - 0.09 * b.far;
+    }
+    return q;
+}
+
+// The head on its neck.
+fn struck_head(q: Posed, neck: vec3<f32>, b: Blow) -> Posed {
+    var nod = array<f32, 8>(0.0, -0.75, 0.65, 0.18, 0.18, -0.25, 0.0, 0.0);
+    return turn(q, neck, nod[b.mark] * b.far);
+}
+
 fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     let part = i32(round(vert.normal.w * 127.0));
-    return animate_beast(part, vert.pos, vert.normal.xyz, inst.anim_params, scene.camera_pos.w);
+    let q = animate_beast(part, vert.pos, vert.normal.xyz, inst.anim_params, scene.camera_pos.w);
+    // Their rigs differ: what is over the knees shakes as one. Whoever dies or crawls does not.
+    var b = blow_of(inst.inst_color.a);
+    if (b.mark == 0u || inst.anim_params.z > 0.001) {
+        return q;
+    }
+    b.far = b.far * 0.6 * smoothstep(0.35, 1.0, q.p.y);
+    return struck(q, vec3<f32>(0.0, 0.85, 0.0), b);
 }

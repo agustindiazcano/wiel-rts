@@ -2,7 +2,14 @@
 
 > **Last updated**: 2026-12-28
 
-## SNOW TOWN (2026-12-28, branch `feat/snow-town`)
+## Blows that are felt (2026-12-28, branch `feat/hit-reactions`, not published)
+- `zombie/jolt.rs`: each bullet adds to a load that drains fast, measured on somebody of 80 kg. Over 34 a step back, over 95 a fall of 1 to 1.8 s, and at least 3.5 s on its feet before the next one. Legs and head count for more. Bosses and the stalker take 2.5 times as much.
+- The jerk is drawn in the three `anim_*.wgsl` (infected, aliens, beasts) and in `soldier::struck`. Its mark goes in three bits of the flash, so the engine did not change.
+- Only bullets for now: blasts and blows by hand keep what they did. The squad and the player do not jerk yet.
+- New commands: `foe` and `hit`. Captured in PHOTOREAL only (`sandbox/hits_tour.txt`).
+- SNOW TOWN is not heavy: 25.3 ms against 23.1 of TOWN. Close every other game before measuring.
+
+## SNOW TOWN (2026-12-28, merged in PR #105)
 - Step 1 of the village that can be destroyed: the map (`map snowtown`). 16 houses out of ten plans made from seeds, with 1 to 3 floors and insides drawn from near; a lake of clear ice; the ambulance, the fire engine and the taxi of `models/kits.rs`; waves of infected, aliens that leap (from the second) and soldiers (from the third).
 - Nothing breaks yet but doors and glass of the vehicles. Next, in order: how bullets are felt, flying without dying, the wounded that crawl (the player too), infected that knock down, three levels of blast, walls by panels, collapse, craters and ice that breaks. The plan is in `PENDING.md`.
 - `World::rest`, `tread`, `ground_of_bodies` and `indoors` now accept a map with buildings and kits at once.

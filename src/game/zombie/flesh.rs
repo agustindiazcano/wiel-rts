@@ -34,6 +34,7 @@ pub(super) struct Flesh {
     /// 0 on its feet, 1 on the ground.
     pub crawl: f32,
     pub hold: super::climb::Hold,
+    pub jolt: super::jolt::Jolt,
     /// Its ragdoll, once dead.
     pub limp: Option<crate::game::ragdoll::Id>,
     /// Somebody has just let go of it from their shoulder.
@@ -102,6 +103,7 @@ impl ZombieManager {
         }
         self.hp[i] = self.flesh[i].harm.hit_legs(self.hp[i], self.max_hp[i], damage);
         self.hit_flash[i] = 1.0;
+        self.flesh[i].jolt.mark = 0;
         false
     }
 
@@ -197,8 +199,10 @@ impl ZombieManager {
 
     pub(super) fn lie_down(&mut self, i: usize, dt: f32) {
         let f = &mut self.flesh[i];
-        let to = f.harm.crippled() as u32 as f32;
-        f.crawl += (to - f.crawl).clamp(-3.0 * dt, 3.0 * dt);
+        f.jolt.tick(dt);
+        let fell = f.jolt.down > 0.0;
+        let to = (fell || f.harm.crippled()) as u32 as f32;
+        f.crawl += (to - f.crawl).clamp(-3.0 * dt, if fell { 5.5 } else { 3.0 } * dt);
     }
 
     /// Volumes of a body that crawls.
@@ -221,14 +225,14 @@ impl ZombieManager {
     }
 
     pub fn report_harm(&self) {
-        let mut n = [0usize; 8];
+        let mut n = [0usize; 9];
         for (i, f) in self.flesh.iter().enumerate().filter(|(i, _)| self.death_timer[*i] < 0.0) {
             let s = &f.harm.status;
-            for (k, on) in [s.wet > 0.05, s.fuel > 0.05, s.burning(), s.poison > 0.05, s.toxin > 0.05, s.rads > 0.05, f.harm.crippled(), self.lift[i] > 0.3].into_iter().enumerate() {
+            for (k, on) in [s.wet > 0.05, s.fuel > 0.05, s.burning(), s.poison > 0.05, s.toxin > 0.05, s.rads > 0.05, f.harm.crippled(), self.lift[i] > 0.3, self.is_down(i)].into_iter().enumerate() {
                 n[k] += on as usize;
             }
         }
-        println!("[console]   hostiles alive={} wet={} fuel={} burning={} poison={} toxin={} rads={} crawling={} lifted={}", self.alive_count(), n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7]);
+        println!("[console]   hostiles alive={} wet={} fuel={} burning={} poison={} toxin={} rads={} crawling={} lifted={} down={}", self.alive_count(), n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8]);
     }
 
     /// Takes the legs from every living hostile up to `reach` from `p`.

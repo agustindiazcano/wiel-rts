@@ -774,12 +774,12 @@ fn held(offhand: Option<(Offhand, f32)>, fore: Mat4) -> Option<(MeshId, Mat4)> {
 /// Like `submit_soldier`, for somebody who remembers how they were moving (submits previous-frame
 /// skeletal & weapon transforms for per-object velocity vectors when available).
 pub fn submit_moving(renderer: &mut Renderer, p: &SoldierPose, moves: &Moves) -> Mat4 {
-    submit_on_with_moves(renderer, p, &moves.stance(p), 0, Some(moves))
+    submit_on_with_moves(renderer, p, &moves.stance(p), 0, (0, 0.0), Some(moves))
 }
 
 /// Poses and submits a full third-person soldier. Returns the weapon matrix for muzzle effects.
 pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
-    submit_maimed(renderer, p, 0)
+    submit_maimed(renderer, p, 0, (0, 0.0))
 }
 
 /// Poses a soldier with living procedural breathing, idle weight-shift and head look-at `(yaw, pitch)`,
@@ -842,21 +842,48 @@ pub fn submit_living(renderer: &mut Renderer, p: &SoldierPose, breath_t: f32, lo
     s
 }
 
+/// The same bones while a blow shakes them: the head on its neck, or the trunk with the arms and the weapon on the hips.
+fn struck(s: &Skeleton, yaw: f32, (mark, far): (u8, f32)) -> Skeleton {
+    use crate::game::zombie::jolt::*;
+    let front = Quat::from_rotation_y(yaw);
+    let about = |at: Vec3, bend: f32, twist: f32, side: f32| {
+        let turn = front * Quat::from_euler(glam::EulerRot::YXZ, twist * far, bend * far, side * far) * front.inverse();
+        Mat4::from_translation(at) * Mat4::from_quat(turn) * Mat4::from_translation(-at)
+    };
+    let (bend, twist, side, nod) = match mark {
+        HEAD_BACK => (-0.10, 0.0, 0.0, -0.60),
+        HEAD_AHEAD => (0.12, 0.0, 0.0, 0.55),
+        LEFT_BACK => (-0.18, 0.42, 0.0, 0.16),
+        RIGHT_BACK => (-0.18, -0.42, 0.0, 0.16),
+        AHEAD => (0.30, 0.0, 0.0, -0.20),
+        LEFT_LEG => (0.22, 0.0, -0.20, 0.0),
+        _ => (0.22, 0.0, 0.20, 0.0),
+    };
+    let trunk = about(s.pelvis.w_axis.truncate(), bend, twist, side);
+    let head = trunk * about(s.head.w_axis.truncate(), nod, 0.0, 0.0);
+    let still = Mat4::IDENTITY;
+    s.moved(&[trunk, head, still, trunk, trunk, trunk, trunk, still, still, still, still])
+}
+
 /// Same, without the limbs of `lost` (bits of `zombie::flesh`): each one shrinks into its joint.
-pub fn submit_maimed(renderer: &mut Renderer, p: &SoldierPose, lost: u8) -> Mat4 {
-    submit_on(renderer, p, &clip::stance(p), lost)
+/// `blow` is where the last one went (`zombie::jolt`) and how far the jerk is.
+pub fn submit_maimed(renderer: &mut Renderer, p: &SoldierPose, lost: u8, blow: (u8, f32)) -> Mat4 {
+    submit_on_with_moves(renderer, p, &clip::stance(p), lost, blow, None)
 }
 
 pub fn submit_on(renderer: &mut Renderer, p: &SoldierPose, st: &Stance, lost: u8) -> Mat4 {
-    submit_on_with_moves(renderer, p, st, lost, None)
+    submit_on_with_moves(renderer, p, st, lost, (0, 0.0), None)
 }
 
-fn submit_on_with_moves(renderer: &mut Renderer, p: &SoldierPose, st: &Stance, lost: u8, moves: Option<&Moves>) -> Mat4 {
+fn submit_on_with_moves(renderer: &mut Renderer, p: &SoldierPose, st: &Stance, lost: u8, blow: (u8, f32), moves: Option<&Moves>) -> Mat4 {
     let id = p.outfit.character();
     let textured = renderer.character_frame(id);
     let gun = Detail::of(renderer).pick(p.outfit.weapon(p.weapon));
     let mut s = pose_on(p, &textured.unwrap_or(FRAME), st);
     film(p, &s, 1.0);
+    if blow.0 != 0 && blow.1 > 0.0 {
+        s = struck(&s, p.yaw, blow);
+    }
     if lost != 0 {
         s = s.without(lost);
     }

@@ -33,6 +33,7 @@ use crate::game::world::{cell_for, Surface, World};
 pub mod bodies;
 pub mod climb;
 pub mod flesh;
+pub mod jolt;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -1089,6 +1090,17 @@ impl ZombieManager {
     pub fn living_of(&self, name: &str) -> Option<usize> {
         let mut living = self.kind.iter().zip(&self.death_timer).filter(|(_, t)| **t < 0.0);
         living.position(|(k, _)| format!("{k:?}").eq_ignore_ascii_case(name))
+    }
+
+    /// One that faces `player` and takes many hits, to try them on it.
+    pub fn pose_as_target(&mut self, at: Vec2, player: Vec2, kind: ZombieKind, alien: bool) {
+        self.hatch = alien;
+        if kind == ZombieKind::Soldier { self.add_soldier(at, player) } else { self.add(at, player, kind) }
+        self.hatch = false;
+        let i = self.kind.len() - 1;
+        self.yaw[i] = (player.x - at.x).atan2(player.y - at.y);
+        self.hp[i] *= 10.0;
+        self.max_hp[i] *= 10.0;
     }
 
     /// Frame a live hostile in its own forward/right basis, even on sloping terrain.
@@ -2894,7 +2906,6 @@ impl ZombieManager {
         self.hp.fill(1e6);
     }
 
-    #[cfg(test)]
     pub fn add(&mut self, pos: Vec2, facing: Vec2, kind: ZombieKind) {
         self.spawn_kind(pos, facing, kind, &mut rand::thread_rng());
     }
@@ -2970,10 +2981,12 @@ impl ZombieManager {
         self.vel_x[i] += dir.x * kb;
         self.vel_z[i] += dir.z * kb;
         let bonus = self.surprise(i, senses::AMBUSH_SHOT);
+        let raw = damage;
         let damage = damage * zone.damage() * bonus;
         let killed = if zone == Zone::Legs { self.hurt_legs(i, damage) } else { self.hurt(i, damage) };
         if !killed {
             self.rouse(i, Vec2::new(origin.x, origin.z));
+            self.feel(i, zone, origin + dir * t, dir, raw);
         }
         Some(BulletHit { pos: origin + dir * t, killed, kind, zone })
     }
@@ -3019,6 +3032,7 @@ impl ZombieManager {
         }
         self.hp[i] -= damage;
         self.hit_flash[i] = 1.0;
+        self.flesh[i].jolt.mark = 0;
         let killed = self.hp[i] <= 0.0;
         if killed {
             self.mind[i].pounce.cancel(pounce::COOLDOWN);
@@ -3379,7 +3393,7 @@ impl ZombieManager {
             let status = &self.flesh[i].harm.status;
             let fade = if death_timer >= 0.0 { 0.68 } else { 1.0 } * (1.0 - 0.30 * status.wet.max(status.fuel)) * if status.burning() { 0.55 } else { 1.0 };
             let state = self.state(i, anim_z);
-            let flash = (self.hit_flash[i] * 255.0).clamp(0.0, 255.0) as u8;
+            let flash = self.flash_bits(i);
             let cull_center = Vec3::new(px, base_y + 0.9 * scale, pz);
             let cull_radius = 1.45 * scale;
 
@@ -3388,7 +3402,8 @@ impl ZombieManager {
                 if let Some((feet, yaw)) = slung {
                     (pose.ground, pose.haul) = (soldier::shoulder_of(feet, yaw), Some(Hauling::Slung));
                 }
-                soldier::submit_maimed(renderer, &pose, self.flesh[i].lost);
+                let blow = if death_timer < 0.0 { (self.flesh[i].jolt.mark, jolt::swing(self.hit_flash[i]) * (1.0 - self.flesh[i].crawl)) } else { (0, 0.0) };
+                soldier::submit_maimed(renderer, &pose, self.flesh[i].lost, blow);
             } else if let Some(beast) = self.kind[i].beast() {
                 let mul = self.tint_var[i] * fade * 255.0;
                 let tint = |c: f32| (c * mul).clamp(0.0, 255.0).round() as u8;

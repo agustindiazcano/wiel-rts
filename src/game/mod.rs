@@ -3790,6 +3790,15 @@ impl Game {
         true
     }
 
+    /// The player fires one bullet of `damage` at living hostile `n`, whatever is in the hands.
+    pub fn shoot_at(&mut self, n: usize, zone: Zone, damage: f32) -> bool {
+        let Some(i) = self.zombies.nth_alive(n) else { return false };
+        let from = self.player.world_pos() + Vec3::Y * 1.45;
+        let dir = (self.zombies.aim_point(i, zone) - from).normalize_or(Vec3::Z);
+        self.fire_bullet(from + dir * 0.6, from, dir, 60.0, damage, None);
+        true
+    }
+
     /// Projects the mouse cursor (or FPS crosshair) onto the terrain.
     fn pick_ground(&self) -> Option<Vec2> {
         let ray = if self.camera.is_fps() {

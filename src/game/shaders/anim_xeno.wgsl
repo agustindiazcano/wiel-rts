@@ -7,6 +7,40 @@ struct CreatureInstance {
     @location(5) inst_color: vec4<f32>,  // rgb = linear tint, a = hit_flash (0..1)
 };
 
+// Where a blow went (zombie/jolt.rs) in the low three bits of the flash, and how far the jerk is.
+struct Blow {
+    mark: u32,
+    far: f32,
+};
+
+fn blow_of(flash: f32) -> Blow {
+    let bits = u32(round(flash * 255.0));
+    let light = f32(bits >> 3u) / 31.0;
+    return Blow(bits & 7u, sqrt(light) * clamp((1.0 - light) * 6.0, 0.0, 1.0));
+}
+
+// The trunk and what hangs from it, on the hips.
+fn struck(q_in: Posed, hip: vec3<f32>, b: Blow) -> Posed {
+    var q = q_in;
+    let shoulder = select(select(0.0, -0.50, b.mark == 4u), 0.50, b.mark == 3u) * b.far;
+    if (shoulder != 0.0) {
+        let sc = sin_cos(shoulder);
+        q = Posed(hip + rot_y(q.p - hip, sc), rot_y(q.n, sc));
+    }
+    var ahead = array<f32, 8>(0.0, -0.12, 0.14, -0.24, -0.24, 0.36, 0.26, 0.26);
+    q = turn(q, hip, ahead[b.mark] * b.far);
+    if (b.mark >= 6u) {
+        q.p.y = q.p.y - 0.09 * b.far;
+    }
+    return q;
+}
+
+// The head on its neck.
+fn struck_head(q: Posed, neck: vec3<f32>, b: Blow) -> Posed {
+    var nod = array<f32, 8>(0.0, -0.75, 0.65, 0.18, 0.18, -0.25, 0.0, 0.0);
+    return turn(q, neck, nod[b.mark] * b.far);
+}
+
 fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     let baked = i32(round(vert.normal.w * 127.0));
     // The mandibles go with the head, and the small arms with the torso.
@@ -38,6 +72,8 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     let body_drop = mix(select(0.0, 0.28, is_quad), 0.50, crawl);
 
     var q = Posed(vert.pos, vert.normal.xyz);
+    var blow = blow_of(inst.inst_color.a);
+    blow.far = blow.far * alive_mult * (1.0 - crawl);
     let fights = !is_dying && death_t < -1.02 && death_t > -2.08;
     let beat = scene.camera_pos.w + inst.pos_scale.x * 0.37 + inst.pos_scale.z * 0.53;
     if (baked == 8 || baked == 9) {
@@ -100,7 +136,7 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
         } else {
             q = turn(q, pivot, mix(-0.85 + sign_s * swing * 0.35, -2.2 + sign_s * swing * 0.6, crawl));
         }
-        q = turn(q, hip_pivot, lean);
+        q = struck(turn(q, hip_pivot, lean), hip_pivot, blow);
         q.p.y = q.p.y - body_drop + bob;
     } else if (part == 6 || part == 7) {
         let yaw1 = sin_cos(sin(walk_phase * 1.65) * 0.48 * alive_mult);
@@ -122,9 +158,10 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
         q.p.y = q.p.y - body_drop + bob * 0.8;
     } else {
         if (part == 1) {
+            q = struck_head(q, neck_pivot, blow);
             q = turn(q, neck_pivot, mix(select(-0.14, -0.82, is_quad), -0.95, crawl));
         }
-        q = turn(q, hip_pivot, lean);
+        q = struck(turn(q, hip_pivot, lean), hip_pivot, blow);
         q.p.y = q.p.y - body_drop + bob;
     }
 
