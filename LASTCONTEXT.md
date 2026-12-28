@@ -102,6 +102,13 @@ All measured on the UHD 620 at 1280x720.
 - The legs of `soldier.rs::pose` are sines without a planted foot: about 0.27 m of slide per step at a walk, worked out from the formulas. The cadence of `gait.rs` does match real people.
 - Next: step A1, the meter (`tools/motion/check.py`), and A2, feet planted with IK, on `feat/motion-clips`.
 
+## Agent-First 3D & Animation Studio (`wiel-studio`) SOTA Research & Showcase Plan (2026-12-27)
+- Ran 6 parallel SOTA research tracks (Rust 3D crates on Windows MSVC, Photo-to-3D & 3D part segmentation, `wgpu` compute GPU baking & layered PBR texturing, universal auto-rigging / video-to-animation / text-to-motion, Vercel `vgpu` evaluation, and `wiel-rts` showcase map + menu launcher architecture).
+- Authored master architecture & execution roadmap in [docs/AGENT_3D_STUDIO_PLAN.md](docs/AGENT_3D_STUDIO_PLAN.md) covering Phases 1–5, 8 realistic hero benchmark assets (`lapd_officer_f`, `us_sheriff_m`, `brown_horse`, `lapd_cruiser`, `uh1_huey`, `revolver`, `desert_eagle`, `shotgun`), the new `MODEL SHOWCASE` map (`MapId::ModelShowcase` with live `.glb` hot-reload), and the `3D STUDIO` menu launcher for a standalone, repo-extractable `crates/wiel_studio/` crate.
+- Evaluated Vercel `vgpu` (`v0.7.1` + `tools/vgpu-lab/`) in [docs/VGPU.md](docs/VGPU.md): decided to replace it completely with native Rust + `wgpu` headless rendering while borrowing its agent-DX patterns (`doctor`, offline CLI docs, MCP, diagnostic shaders). Docs only; no runtime code changed yet.
+- Next: Milestone M0 — implement `MapId::ModelShowcase`, the `3D STUDIO` menu button, and the `crates/wiel_studio/` workspace skeleton.
+
+
 ## Plan of physics for the whole game, and agents that build on their own (2026-12-27, branch `docs/agent-builds`)
 - Docs only. `AGENTS.md` has a new section, "Building and Running": agents build, test and open the game without asking. `README.md` has the tech stack.
 - [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md) grew with sections 9 to 17 (16: `TOWN` with physics, destruction and fires; 17: giant squid and golems, asleep until their button): vehicles with mass, people run over who fly and may live, squad that carries things on orders, aircraft that crash and slide, ropes, craters, doors and fences by material, types of ground, swimming, and a `PHYSICS LAB` of about 400 x 400 m by stations with `START`, `CLEAN` and `RESET`.

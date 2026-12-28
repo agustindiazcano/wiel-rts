@@ -1,6 +1,12 @@
 # vgpu by Vercel: what it is and the test to do
 
-> **Status**: to try (noted on 2026-12-27). Nothing of the game uses it.
+> **Status**: Evaluated (2026-12-27) — **Decision: Do not adopt `vgpu` for the Rust 3D Studio; replace `tools/vgpu-lab/` with our native Rust `wgpu` headless renderer** (see [docs/AGENT_3D_STUDIO_PLAN.md](AGENT_3D_STUDIO_PLAN.md)). Nothing of the game uses it.
+
+## Evaluation Verdict (2026-12-27)
+After inspecting `tools/vgpu-lab/` (`view.mjs`, `character.mjs`) and `vgpu@0.7.1`:
+- **What `vgpu` does well**: zero-window Node WebGPU rendering via Dawn, WGSL reflection (`prepareShader`), and agent-first CLI ergonomics (`doctor`, offline searchable `docs`, MCP endpoint, `@vgpu/render/inspect` debug materials).
+- **What `vgpu` does NOT solve**: no glTF/GLB importer or exporter (`view.mjs` had to hand-roll a binary GLB parser), no modeling/CSG/retopology, no UV unwrapping, no PBR baking, no rigging/animation, and no native Rust integration (`character.mjs` had to decode BC1/BC3 textures in JS).
+- **Decision**: Build headless rendering, visual QA contact sheets, diagnostic modes, `doctor`, and offline CLI docs natively in **Rust + `wgpu`** inside `wiel-studio` (zero Node/Dawn dependency, zero serialization overhead, 100% WGSL parity with `wiel-engine`). Keep `tools/vgpu-lab/` only as a temporary reference until `wiel-studio`'s headless renderer reaches parity, then retire it.
 
 ## What it is
 [vgpu](https://vgpu.sh) ([repository](https://github.com/vercel-labs/vgpu), MIT license) is a TypeScript library of Vercel Labs over WebGPU, made to be used by coding agents. Seen in version 0.7.1, of 2026-12-22; it changes fast, so pin the version.
