@@ -55,6 +55,17 @@ pub fn load() -> Vec<Option<MeshData>> {
     out
 }
 
+/// Only the infected, whose pieces are cut from it.
+pub fn infected() -> Option<MeshData> {
+    if std::env::args().any(|a| a == "--procedural-models") {
+        return None;
+    }
+    let mut out = vec![None; MeshId::ALL_COUNT];
+    let (_, bytes) = FILES.iter().find(|f| f.0 == "infected")?;
+    load_glb(bytes, |name| mesh_id(name).map(|id| id as usize), &mut out).ok()?;
+    out[MeshId::ZombieUnified as usize].take()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -4,13 +4,15 @@
 use glam::{Vec2, Vec3};
 
 use super::{ZombieKind, ZombieManager};
+use crate::game::limp::{Limp, Loose};
 use crate::game::models::terrain_height;
-use crate::game::soldier;
+use crate::game::ragdoll::{Form, form::Corpse};
+use crate::game::soldier::{self, Hauling};
 use crate::game::world::World;
 
 /// Seconds that a body small enough to be moved stays (long enough for zombies and aliens to feed on it),
 /// and how many of them at most in PHOTOREAL and in TOASTER.
-pub(super) const LINGER: f32 = 55.0;
+pub const LINGER: f32 = 55.0;
 pub const MOST: usize = 36;
 #[cfg(test)]
 pub const FEW: usize = 12;
@@ -18,6 +20,8 @@ pub const FEW: usize = 12;
 pub const TO_VEST: f32 = 1.45;
 pub const ARM: f32 = 0.55;
 const GRAVITY: f32 = 9.81;
+/// What the fall of a hostile without a ragdoll takes.
+const FALL: f32 = 0.45;
 /// Radius of a body against the walls.
 const THIN: f32 = 0.25;
 
@@ -111,6 +115,7 @@ impl ZombieManager {
     /// Whoever pulls it is at `hand`.
     pub fn drag_body(&mut self, hand: Vec3, world: &World) {
         let Some(Held { index: i, .. }) = self.held else { return };
+        self.hand = hand;
         let at = Vec2::new(hand.x, hand.z);
         let feet = world.settle(trail(at, self.position(i), ARM + TO_VEST), THIN, hand.y);
         let head = (at - feet).normalize_or(Vec2::Y) * self.head_ahead(i);
@@ -133,7 +138,8 @@ impl ZombieManager {
     /// Lets go of the body, which leaves the hands at `vel`.
     pub fn release_body(&mut self, vel: Vec3) {
         let Some(h) = self.held.take() else { return };
-        if let Some((feet, _)) = h.slung {
+        if let Some((feet, yaw)) = h.slung {
+            self.flesh[h.index].loose = Some(Loose { feet, yaw, vel });
             self.flying = Some((h.index, vel));
             self.lift[h.index] = feet.y + 1.2 - terrain_height(feet.x, feet.z);
         }
@@ -148,11 +154,96 @@ impl ZombieManager {
     pub fn stop_body(&mut self) {
         if let Some((_, v)) = &mut self.flying {
             (v.x, v.z) = (v.x * 0.1, v.z * 0.1);
+            self.stopped = true;
+        }
+    }
+
+    #[cfg(test)]
+    pub fn limp_of(&self, i: usize) -> Option<crate::game::ragdoll::Id> {
+        self.flesh[i].limp
+    }
+
+    #[cfg(test)]
+    pub fn limp_count(&self) -> usize {
+        self.flesh.iter().filter(|f| f.limp.is_some()).count()
+    }
+
+    /// Hostiles with the body of a person: the others fall in their own way.
+    fn falls_limp(&self, i: usize) -> bool {
+        use ZombieKind::*;
+        matches!(self.kind[i], Shambler | Runner | Warrior | Brute | Soldier) && !self.kind[i].is_xeno(self.kin(i))
+    }
+
+    /// What falls when `i` does: from where it stands, or from the shoulder that it leaves.
+    fn form(&self, i: usize, from: Option<Loose>, death: f32, frames: &crate::game::limp::Frames) -> Form {
+        let (feet, yaw) = from.map_or((self.feet(i), self.yaw[i]), |l| (l.feet, l.yaw));
+        let flesh = &self.flesh[i];
+        if self.kind[i] == ZombieKind::Soldier {
+            let mut p = self.soldier_pose(i, feet);
+            (p.stride, p.death, p.reload, p.recoil) = (0.0, death * (1.0 - flesh.crawl), 0.0, 0.0);
+            // Without the flash of the hit, which would stay.
+            let shade = 1.0 - 0.30 * flesh.harm.status.wet.max(flesh.harm.status.fuel);
+            p.tint = [shade, shade, shade, 1.0];
+            if from.is_some() {
+                (p.ground, p.yaw, p.haul) = (soldier::shoulder_of(feet, yaw), yaw, Some(Hauling::Slung));
+            }
+            let weapon = from.is_none().then_some(self.arm[i]);
+            return Form::Soldier { bones: soldier::pose(&p, frames.of(p.outfit)), outfit: p.outfit, tint: p.tint, weapon, lost: flesh.lost };
+        }
+        let feet = if from.is_some() { self.plank(i, feet, yaw) } else { feet };
+        let (crawl, flat) = if from.is_some() { (0.0, 1.0) } else { (flesh.crawl, death * (1.0 - flesh.crawl)) };
+        let [r, g, b] = self.skin(i);
+        Form::infected(&Corpse { feet, yaw, size: self.scale[i], crawl, flat, lost: flesh.lost, tint: [r, g, b, 1.0] })
+    }
+
+    /// Gives a ragdoll to the hostiles that have just died, and takes each one to where its body is.
+    pub fn go_limp(&mut self, limp: &mut Limp) {
+        for i in 0..self.death_timer.len() {
+            if self.death_timer[i] < 0.0 || self.flesh[i].torn || !self.falls_limp(i) {
+                self.flesh[i].limp = None;
+                continue;
+            }
+            let held = self.held.filter(|h| h.index == i);
+            if held.is_some_and(|h| h.slung.is_some()) {
+                // Over a shoulder it is drawn by who carries it.
+                self.flesh[i].limp = None;
+                continue;
+            }
+            let loose = self.flesh[i].loose.take();
+            let push = loose.map_or(Vec3::new(self.vel_x[i], 0.0, self.vel_z[i]), |l| l.vel);
+            let mut id = self.flesh[i].limp;
+            // Off a wall, it has to get to the ground first.
+            let fallen = if self.flesh[i].hold.fall > 0.0 { 0.9 } else { (self.death_timer[i] / FALL).min(1.0) };
+            let body = limp.follow(&mut id, fallen, push, loose.is_some(), |frames, death| self.form(i, loose, death, frames));
+            self.flesh[i].limp = id;
+            let Some(k) = body else { continue };
+            limp.pool.maim(k, self.flesh[i].lost);
+            if held.is_some() {
+                limp.drag(k, self.hand);
+            }
+            if self.flying.is_some_and(|f| f.0 == i) {
+                if std::mem::take(&mut self.stopped) {
+                    limp.pool.check(k);
+                }
+                let (_, v) = limp.pool.place(k);
+                // On the ground it hurts nobody.
+                self.flying = (limp.pool.is_moving(k) && v.length() > 2.0).then_some((i, v));
+            }
+            if !limp.pool.is_moving(k) {
+                continue;
+            }
+            let lies = limp.lying(k);
+            (self.pos_x[i], self.pos_z[i]) = (lies.feet.x, lies.feet.y);
+            self.lift[i] = (lies.low - terrain_height(lies.feet.x, lies.feet.y)).max(0.0);
+            if let Some(head) = lies.head {
+                self.yaw[i] = if self.head_ahead(i) > 0.0 { head } else { head + std::f32::consts::PI };
+            }
         }
     }
 
     pub(super) fn fly_body(&mut self, dt: f32, world: &World) {
-        let Some((i, mut v)) = self.flying else { return };
+        // A ragdoll flies by itself.
+        let Some((i, mut v)) = self.flying.filter(|f| self.flesh[f.0].limp.is_none()) else { return };
         v.y -= GRAVITY * dt;
         let at = self.feet(i) + v * dt;
         let wish = Vec2::new(at.x, at.z);

@@ -17,7 +17,7 @@ pub(super) const HIP_HEIGHT: f32 = THIGH + SHIN + BOOT;
 /// Bladed stance: the support (left, +X) shoulder leads.
 const TORSO_YAW: f32 = -0.42;
 /// Joint offsets of the procedural soldier; textured characters bring their own.
-const FRAME: Frame = Frame { shoulder: Vec3::new(0.200, 0.435, -0.005), neck: Vec3::new(0.0, 0.565, 0.010) };
+pub(super) const FRAME: Frame = Frame { shoulder: Vec3::new(0.200, 0.435, -0.005), neck: Vec3::new(0.0, 0.565, 0.010) };
 const CULL_RADIUS: f32 = 1.35;
 
 /// Biological/voice gender of a human unit (used for outfits, names and voice pitch).
@@ -78,6 +78,11 @@ impl Outfit {
         Self::StudioMarine,
         Self::StudioPolice,
     ];
+
+    /// Its joints as they are drawn now: with textures or without them.
+    pub fn frame(self, renderer: &Renderer) -> Frame {
+        renderer.character_frame(self.character()).unwrap_or(FRAME)
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -458,8 +463,27 @@ impl Skeleton {
         }
     }
 
-    /// Draws a soldier with these bones and nothing in the hands.
-    pub fn submit(&self, renderer: &mut Renderer, outfit: Outfit, tint: [f32; 4], center: Vec3) {
+    /// Without the limbs of `lost` (bits of `zombie::flesh`): each one shrinks into its joint.
+    fn without(mut self, lost: u8) -> Self {
+        use crate::game::zombie::flesh::{HEAD, LEFT_ARM, LEFT_LEG, RIGHT_ARM, RIGHT_LEG};
+        let ([_, left_shin, _, right_shin], [_, right_fore, _, left_fore]) = (&mut self.legs, &mut self.arms);
+        for (bit, m) in [(LEFT_LEG, left_shin), (RIGHT_LEG, right_shin), (RIGHT_ARM, right_fore), (LEFT_ARM, left_fore), (HEAD, &mut self.head)] {
+            if lost & bit != 0 {
+                *m *= Mat4::from_scale(Vec3::splat(1e-3));
+            }
+        }
+        self
+    }
+
+    /// Draws a soldier with these bones, with a weapon in the right hand or nothing.
+    pub fn submit(&self, renderer: &mut Renderer, outfit: Outfit, tint: [f32; 4], weapon: Option<WeaponKind>, lost: u8) {
+        if lost != 0 {
+            return self.clone().without(lost).submit(renderer, outfit, tint, weapon, 0);
+        }
+        let center = self.pelvis.w_axis.truncate();
+        if let Some(w) = weapon {
+            renderer.submit(Detail::of(renderer).pick(outfit.weapon(w)), InstanceRaw::new(self.weapon, tint), center, CULL_RADIUS);
+        }
         if let Some([helmet, webbing]) = outfit.kit() {
             renderer.submit(helmet, InstanceRaw::new(self.head, tint), center, CULL_RADIUS);
             renderer.submit(webbing, InstanceRaw::new(self.body, tint), center, CULL_RADIUS);
@@ -482,8 +506,8 @@ impl Skeleton {
 }
 
 /// Somebody who stands with empty hands, to be knocked down.
-pub fn dummy(ground: Vec3, yaw: f32) -> Skeleton {
-    pose(&SoldierPose { ground, yaw, stride: 0.0, phase: 0.0, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon: WeaponKind::AssaultRifle, unarmed: Some(0.0), seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None, haul: None, outfit: Outfit::Marine, tint: [1.0; 4] }, &FRAME)
+pub fn dummy(ground: Vec3, yaw: f32, frame: &Frame) -> Skeleton {
+    pose(&SoldierPose { ground, yaw, stride: 0.0, phase: 0.0, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon: WeaponKind::AssaultRifle, unarmed: Some(0.0), seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None, haul: None, outfit: Outfit::Marine, tint: [1.0; 4] }, frame)
 }
 
 /// Hips on a shoulder, legs down in front of the carrier and the trunk and the arms down its back.
@@ -823,19 +847,13 @@ pub fn submit_maimed(renderer: &mut Renderer, p: &SoldierPose, lost: u8) -> Mat4
 }
 
 pub fn submit_on(renderer: &mut Renderer, p: &SoldierPose, st: &Stance, lost: u8) -> Mat4 {
-    use crate::game::zombie::flesh::{HEAD, LEFT_ARM, LEFT_LEG, RIGHT_ARM, RIGHT_LEG};
     let id = p.outfit.character();
     let textured = renderer.character_frame(id);
     let gun = Detail::of(renderer).pick(p.outfit.weapon(p.weapon));
     let mut s = pose_on(p, &textured.unwrap_or(FRAME), st);
     film(p, &s, 1.0);
     if lost != 0 {
-        let ([_, left_shin, _, right_shin], [_, right_fore, _, left_fore]) = (&mut s.legs, &mut s.arms);
-        for (bit, m) in [(LEFT_LEG, left_shin), (RIGHT_LEG, right_shin), (RIGHT_ARM, right_fore), (LEFT_ARM, left_fore), (HEAD, &mut s.head)] {
-            if lost & bit != 0 {
-                *m *= Mat4::from_scale(Vec3::splat(1e-3));
-            }
-        }
+        s = s.without(lost);
     }
     let center = p.ground + Vec3::new(0.0, 0.9, 0.0);
     if let Some((mesh, m)) = held(p.offhand, s.arms[3]) {
@@ -963,9 +981,14 @@ pub fn swimming(surface: Vec3, yaw: f32, phase: f32) -> Skeleton {
     Skeleton { weapon: body, body, head, legs: [hips * lt, hips * ls, hips * rt, hips * rs], arms: [ru, rf, lu, lf], pelvis: hips, hinges: [rh, lh] }
 }
 
+/// The bones of somebody in plain clothes.
+pub fn plain(p: &SoldierPose) -> Skeleton {
+    pose(p, &PLAIN)
+}
+
 /// Somebody in plain clothes, with the skeleton of a soldier.
 pub fn submit_passerby(renderer: &mut Renderer, p: &SoldierPose, look: &Look) {
-    let s = pose(p, &PLAIN);
+    let s = plain(p);
     film(p, &s, look.height);
     submit_figure(renderer, &s, p.ground, look);
 }

@@ -21,9 +21,10 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::sea::Sea;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
+use crate::game::limp::Frames;
 use crate::game::models::lab::{height, RAMP_TOP};
 use crate::game::models::water_lab;
-use crate::game::ragdoll::Ragdolls;
+use crate::game::ragdoll::{Land, Ragdolls};
 use crate::game::world::World;
 
 /// Spheres that fit in the lab (a crate takes 8).
@@ -70,6 +71,20 @@ const GOLDEN_WHIRLPOOL: (f32, f32) = (5.0, 6.4);
 const SEAS: [(f32, &str); 3] = [(0.0, "CALM"), (0.16, "SWELL"), (0.42, "STORM")];
 const CURRENTS: [f32; 3] = [0.0, 1.0, 2.5];
 
+impl Land for Scene {
+    fn height(&self, x: f32, z: f32, _: f32) -> f32 {
+        (self.height)(x, z)
+    }
+
+    fn boxes(&self, _: Vec3, _: Vec3, f: &mut dyn FnMut(Vec3, Vec3)) {
+        self.boxes.iter().for_each(|b| f(b.0, b.1));
+    }
+
+    fn half(&self) -> f32 {
+        self.half
+    }
+}
+
 pub struct Lab {
     solver: Solver,
     pub active: bool,
@@ -84,6 +99,8 @@ pub struct Lab {
     /// Buttons of the stations.
     pub desks: Desks,
     pub ragdolls: Ragdolls,
+    /// Joints of who stands in the station of the ragdolls.
+    frames: Frames,
     /// Times the usual one, for the explosion that comes.
     blast_scale: f32,
     /// Cost of a step, smoothed.
@@ -105,7 +122,8 @@ impl Default for Lab {
             current: 0,
             style: Style::Standard,
             desks: Desks::default(),
-            ragdolls: Ragdolls::new(PEOPLE),
+            ragdolls: Ragdolls::new(PEOPLE, PEOPLE),
+            frames: Frames::default(),
             blast_scale: 1.0,
             step_ms: 0.0,
         }
@@ -113,6 +131,16 @@ impl Default for Lab {
 }
 
 impl Lab {
+    /// The soldiers are drawn with other joints: who still stands is made again.
+    pub fn dress(&mut self, frames: &Frames) {
+        self.frames = frames.clone();
+        if self.active && !self.wet() && self.ragdolls.len() > 0 && self.ragdolls.standing() == self.ragdolls.len() {
+            let n = self.ragdolls.len();
+            self.ragdolls.clear();
+            self.stand(n);
+        }
+    }
+
     /// Sets every experiment up again, or empties the lab on the other maps.
     pub fn reset(&mut self, world: &World) {
         self.active = matches!(world.map_id, MapId::PhysicsLab | MapId::WaterLab);
@@ -142,7 +170,7 @@ impl Lab {
         }
         self.solver.scene.height = height;
         self.solver.wells.push(CHAMBER);
-        self.ragdolls.enter(height, self.solver.scene.half, &self.solver.scene.boxes, self.solver.backend());
+        self.ragdolls.set_backend(self.solver.backend());
         self.reset_all();
     }
 
@@ -433,7 +461,7 @@ impl Lab {
             self.behind -= STEP;
             let start = Instant::now();
             self.solver.step(STEP);
-            self.ragdolls.step(STEP);
+            self.ragdolls.step(STEP, &self.solver.scene);
             let ms = start.elapsed().as_secs_f32() * 1e3;
             // The first one after a change starts the mean again.
             self.step_ms += (ms - self.step_ms) * if self.step_ms == 0.0 { 1.0 } else { 0.05 };
@@ -488,7 +516,7 @@ impl Lab {
                 renderer.submit(MeshId::LabCrate, InstanceRaw::new(Mat4::from_scale_rotation_translation(size, rot, at), tint), at, 0.9 * size.x);
             }
         }
-        self.ragdolls.render(renderer, k);
+        self.ragdolls.render(renderer, k, |_| true);
         self.render_desks(renderer);
         // The chamber: its core and three hoops at the edge
         let core = Mat4::from_scale_rotation_translation(Vec3::splat(0.55), Quat::IDENTITY, CHAMBER.at);

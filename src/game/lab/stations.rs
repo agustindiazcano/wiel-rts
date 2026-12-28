@@ -4,6 +4,7 @@
 use glam::{Quat, Vec2, Vec3};
 
 use super::{square, Lab, BALL, BALL_MASS, BLAST_REACH, CHAMBER, CRATE_MASS, THROW};
+use crate::game::ragdoll::Form;
 use crate::game::soldier::{dummy, Outfit};
 
 /// Half side of the lab.
@@ -386,7 +387,7 @@ impl Lab {
     }
 
     /// `n` people standing around the middle of RAGDOLLS, looking at it.
-    fn stand(&mut self, n: usize) {
+    pub(super) fn stand(&mut self, n: usize) {
         let at = STATIONS[RAGDOLLS].at;
         for k in 0..n {
             let p = Vec2::from_angle(k as f32 * 2.399_963) * (1.4 + (k as f32).sqrt() * 0.75);
@@ -397,7 +398,7 @@ impl Lab {
     /// Somebody who stands still, or falls with a speed. The one that does not fit is left out.
     fn person(&mut self, at: Vec3, yaw: f32, push: Option<Vec3>) {
         let outfit = CLOTHES[self.ragdolls.len() % CLOTHES.len()];
-        self.ragdolls.add(dummy(at, yaw), outfit, [1.0; 4], push);
+        self.ragdolls.add(Form::soldier(dummy(at, yaw, self.frames.of(outfit)), outfit, [1.0; 4]), push);
     }
 
     /// Two clouds, one against the other.

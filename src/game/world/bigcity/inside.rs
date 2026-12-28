@@ -545,8 +545,16 @@ impl City {
     }
 
     /// Box of the building around `p`, which does not stop who is in it.
-    pub(super) fn own_box(&self, p: Vec3) -> Option<Aabb> {
+    pub(in crate::game::world) fn own_box(&self, p: Vec3) -> Option<Aabb> {
         self.inside.site.map(|k| &self.sites[k]).filter(|s| s.contains(p)).map(|s| s.own)
+    }
+
+    /// Walls, furniture and closed doors of the building that is open.
+    pub(in crate::game::world) fn room_boxes(&self, f: &mut impl FnMut(&Aabb)) {
+        for floor in &self.inside.floors {
+            floor.pieces.iter().filter(|q| q.solid).for_each(|q| f(&boxed(q)));
+            floor.doors.iter().filter(|d| !d.open).for_each(|d| f(&leaf(d)));
+        }
     }
 
     /// Closest wall or closed door.

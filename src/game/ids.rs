@@ -825,6 +825,11 @@ pub enum MeshId {
     ViaductRamp,
     /// Ground, signs and desks of PHYSICS LAB around its floor.
     LabYard,
+    /// The right limbs of an infected, for its ragdoll.
+    DeadArmRight,
+    DeadForearmRight,
+    DeadThighRight,
+    DeadShinRight,
     COUNT,
 }
 

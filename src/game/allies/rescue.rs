@@ -5,13 +5,15 @@
 
 use glam::{Vec2, Vec3};
 
-use super::{up, Ally, AllyManager, Leader, Role, Vital, BLEED_OUT, CORPSE_TIME, REVIVE_AT, SAME_FLOOR};
+use super::{squad_tint, up, Ally, AllyManager, Leader, Role, Vital, BLEED_OUT, CORPSE_TIME, REVIVE_AT, SAME_FLOOR};
 use crate::game::cover::{self, Search};
 use crate::game::infection;
 use crate::game::items::{ItemKind, Pack};
+use crate::game::limp::{Limp, Loose};
 use crate::game::models::terrain_height;
 use crate::game::nav::Nav;
-use crate::game::soldier;
+use crate::game::ragdoll::Form;
+use crate::game::soldier::{self, Hauling};
 use crate::game::squad::Say;
 use crate::game::world::World;
 use crate::game::zombie::bodies::{trail, ARM, TO_VEST};
@@ -374,6 +376,7 @@ impl AllyManager {
             return;
         }
         c.slung = None;
+        a.pulled = Some(feet);
         let hand = Vec2::new(feet.x, feet.z);
         let p = world.settle(trail(hand, a.pos, ARM + TO_VEST), THIN, feet.y);
         let back = (p - hand).normalize_or(Vec2::Y);
@@ -389,6 +392,9 @@ impl AllyManager {
         let floor = a.feet().y - terrain_height(a.pos.x, a.pos.y);
         a.lift = if floor > SAME_FLOOR { floor } else { 0.0 };
         a.stand = None;
+        if let Some((feet, yaw)) = c.slung.filter(|_| a.vital.is_dead()) {
+            a.loose = Some(Loose { feet, yaw, vel });
+        }
         if let (Some((feet, _)), true) = (c.slung, vel != Vec3::ZERO) {
             a.stand = Some(feet + Vec3::Y * 1.2);
             self.flying = Some((i, vel));
@@ -403,11 +409,67 @@ impl AllyManager {
     pub fn stop_body(&mut self) {
         if let Some((_, v)) = &mut self.flying {
             (v.x, v.z) = (v.x * 0.1, v.z * 0.1);
+            self.stopped = true;
+        }
+    }
+
+    /// Gives a ragdoll to the dead, which moves when something wakes it, and takes them to where it is. The wounded
+    /// keep their pose, for whoever treats them.
+    pub fn go_limp(&mut self, limp: &mut Limp) {
+        for i in 0..self.allies.len() {
+            let a = &self.allies[i];
+            let slung = a.carried.is_some_and(|c| c.slung.is_some());
+            if !a.vital.is_dead() || a.hidden() || a.seat.is_some() || slung {
+                (self.allies[i].limp, self.allies[i].loose) = (None, None);
+                continue;
+            }
+            let (mut id, loose) = (a.limp, a.loose);
+            let vel = self.velocities.get(i).copied().unwrap_or(Vec2::ZERO);
+            let push = loose.map_or(Vec3::new(vel.x, 0.0, vel.y), |l| l.vel);
+            let body = limp.follow(&mut id, a.fall, push, loose.is_some(), |frames, death| {
+                let mut p = self.pose(i, Self::ground_of(a));
+                p.death = death;
+                p.offhand = None;
+                if let Some(l) = loose {
+                    (p.ground, p.yaw, p.haul) = (soldier::shoulder_of(l.feet, l.yaw), l.yaw, Some(Hauling::Slung));
+                }
+                let bones = match self.moves.get(i).filter(|_| loose.is_none()) {
+                    Some(moves) => soldier::pose_on(&p, frames.of(p.outfit), &moves.stance(&p)),
+                    None => soldier::pose(&p, frames.of(p.outfit)),
+                };
+                Form::Soldier { bones, outfit: p.outfit, tint: squad_tint(p.outfit), weapon: loose.is_none().then_some(p.weapon), lost: 0 }
+            });
+            let a = &mut self.allies[i];
+            (a.limp, a.loose) = (id, None);
+            let Some(k) = body else { continue };
+            if let Some(feet) = a.pulled.take().filter(|_| a.carried.is_some()) {
+                limp.drag(k, feet);
+            }
+            if self.flying.is_some_and(|f| f.0 == i) {
+                if std::mem::take(&mut self.stopped) {
+                    limp.pool.check(k);
+                }
+                let (_, v) = limp.pool.place(k);
+                self.flying = (limp.pool.is_moving(k) && v.length() > 2.0).then_some((i, v));
+            }
+            if !limp.pool.is_moving(k) {
+                continue;
+            }
+            let lies = limp.lying(k);
+            let a = &mut self.allies[i];
+            a.pos = lies.feet;
+            let over = lies.low - terrain_height(a.pos.x, a.pos.y);
+            (a.stand, a.lift) = (None, if over > SAME_FLOOR { over } else { 0.0 });
+            if let Some(head) = lies.head {
+                // They lie on their backs.
+                a.yaw = head + std::f32::consts::PI;
+            }
         }
     }
 
     fn fly_body(&mut self, dt: f32, world: &World) {
-        let Some((i, mut v)) = self.flying else { return };
+        // A ragdoll flies by itself.
+        let Some((i, mut v)) = self.flying.filter(|f| self.allies[f.0].limp.is_none()) else { return };
         let a = &mut self.allies[i];
         v.y -= 9.81 * dt;
         let at = a.feet() + v * dt;

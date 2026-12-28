@@ -35,7 +35,7 @@ pub(crate) struct Hold {
     edge: Option<(f32, Vec2)>,
     /// How long it has pressed against a wall, up to 1.
     pub press: f32,
-    fall: f32,
+    pub(super) fall: f32,
     look: f32,
     /// Goes straight over what is in the way.
     bold: bool,
