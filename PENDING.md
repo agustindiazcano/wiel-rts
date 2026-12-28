@@ -23,6 +23,18 @@
 - [ ] **Dedicated GPU & `--release` benchmarks**: run all presets and `sandbox/bench_graphics.txt` on a dedicated GPU (only Intel UHD 620 measured so far).
 
 - [ ] 🟡 **EFFECTS LAB** (`map fxlab`): the author walks through it and says what to change in the smoke, the snow and the ice.
+- [ ] 🔴 **SNOW TOWN, a village that can be destroyed** (sections 2, 3, 9.D and 12 of `docs/GAMEPLAY_SYSTEMS_PLAN.md`), in this order:
+  - [x] The map: houses from seeds with insides, lake of clear ice, new ambulance and fire engine.
+  - [ ] 🟡 Make the map lighter: in LOW on the UHD 620, 41.8 ms on the street against 25 to 26 of TOWN, and 39 against 32 from above (`sandbox/bench_snowtown.txt`), with some long frames. The cause has not been looked for yet.
+  - [ ] Bullets that are felt: a jerk by zone, a step back, a fall if the blow is strong. By weight.
+  - [ ] Flying without dying: a living ragdoll that stays down 1 to 4 s and gets up from that pose. Hostiles, squad and player.
+  - [ ] The wounded crawl and look for cover; they only die if they are finished off. The player too, who waits for a medic (today the player dies at once).
+  - [ ] Infected leap too (today only aliens and beasts, `pounce.rs`). Getting up depends on how many hold, their weight and the blow.
+  - [ ] Blasts in three levels: pushed, thrown, torn. Walls shelter.
+  - [ ] Walls by panels: the whole floor is one mesh until it is hit, and then it is drawn by pieces. Debris in the C17 solver.
+  - [ ] Collapse of what nothing holds, in C17.
+  - [ ] Craters in snow and earth, and ice that breaks.
+  - [ ] Ragdolls: wake up when the floor goes away, pushed by vehicles, and creatures with another skeleton.
 - [ ] 🟢 **Shadow of the smoke on the ground**: from the command view it would say how high a plume is.
 - [ ] 🟡 **Simulated smoke** (`feat/smoke-sheets`, game and engine): play it by hand. Denser late smoke and the kinds (fuel, charge, earth) are done in `feat/smoke-variants`; charges in the maps made in the editor always leave gray smoke, whatever their ground.
 - [ ] 🟡 **Snow and ice** (`feat/snow-ice`, game and engine): done on ANTARCTICA. Left: play it by hand; the tracks of the vehicles can hardly be seen among the relief; footprints; the SNOW and ICE grounds of the maps made in the editor still use `MAT_PLAIN`; try another GPU.

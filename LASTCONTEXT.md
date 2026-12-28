@@ -2,6 +2,11 @@
 
 > **Last updated**: 2026-12-28
 
+## SNOW TOWN (2026-12-28, branch `feat/snow-town`)
+- Step 1 of the village that can be destroyed: the map (`map snowtown`). 16 houses out of ten plans made from seeds, with 1 to 3 floors and insides drawn from near; a lake of clear ice; the ambulance, the fire engine and the taxi of `models/kits.rs`; waves of infected, aliens that leap (from the second) and soldiers (from the third).
+- Nothing breaks yet but doors and glass of the vehicles. Next, in order: how bullets are felt, flying without dying, the wounded that crawl (the player too), infected that knock down, three levels of blast, walls by panels, collapse, craters and ice that breaks. The plan is in `PENDING.md`.
+- `World::rest`, `tread`, `ground_of_bodies` and `indoors` now accept a map with buildings and kits at once.
+
 ## Smoke seen from above (2026-12-28, branches `feat/smoke-above` of the game and of the engine)
 - From the command view a plume looked lying on the ground and cut: it was a picture taken from the side. `smoke.py` also looks at the same gas from 60 degrees over the ground, in half the frames, and `draw_plume` (`ordnance.rs`) goes from one view to the other between 30 and 43 degrees.
 - `assets/smoke/sheet.wsm`: 192 frames, 35.1 MB (23.4 before).
