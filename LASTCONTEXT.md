@@ -2,6 +2,24 @@
 
 > **Last updated**: 2026-12-28
 
+## The dead of the maps are ragdolls (2026-12-28, branch `feat/ragdolls-on-maps`)
+- `limp.rs` joins the pool of `ragdoll.rs` with the owners of the dead (hostiles, squad, civilians, colony staff, garrison, passersby, beach and OMAHA BEACH). Each owner keeps an `Id` and calls `Limp::follow`; what killed them pushes the zone that it hit.
+- The ground is no longer a grid of the whole map: each body that moves carries 13 x 13 heights at 0.5 m and its 8 closest boxes, so BIG CITY costs the same as the lab. Whoever is frozen costs no step.
+- 24 move at once in PHOTOREAL and 8 in TOASTER. Past it the oldest one freezes, but never on its feet nor in the air: if nobody can make room, whoever dies falls as before and gets the body once on the ground.
+- The infected are drawn by pieces of their own model once dead. The joints of each textured character are learned from the renderer, which fixes the shoulders.
+- Fixed on the way: whoever fell with the back to a wall stayed on straight legs; now the knees give way (`buckle`).
+- 100 infected dead at once on PROVING GROUND, without a window, 1280x720, UHD 620, `iter` build, one run of `sandbox/bench_dead.txt` (it varies some 10 % between runs). `ragdolls off` is the death of before:
+
+| Mode | Moment | Frame off / on | `update` off / on |
+|---|---|---|---|
+| TOASTER | falling | 9.4 / 9.6 ms | 0.18 / 0.31 ms |
+| TOASTER | still | 16.3 (disturbed; 9.8 in another run) / 9.1 ms | 0.39 / 0.25 ms |
+| PHOTOREAL | falling | 18.0 / 21.6 ms | 0.27 / 0.89 ms |
+| PHOTOREAL | still | 21.1 / 17.4 ms | 0.33 / 0.27 ms |
+
+- Tests: neither falling nor moving asks for memory; nobody goes through floors or stairs of TOWN. Seen in captures (`sandbox/dead_tour.txt`, `dead_places_tour.txt`), not played by hand.
+- Next: grabbing, throwing and climbing (`feat/grab-throw-climb`).
+
 ## Sprint 2 — SOTA Graphics Phase 3A (`wiel-engine v0.1.16` + `wiel-rts` branch `feat/graphics-phase3a`)
 - **Per-object velocity vectors (`src/game/clip.rs`, `soldier.rs`, `models/chassis.rs`, `vehicles.rs`, `vehicles/wheels.rs`, `traffic.rs`, `drones.rs`, `zombie.rs`)**:
   - Cached previous-frame bone palettes and weapon transforms in `Moves::swap_prev` (`Cell`, zero heap allocations) and submitted moving soldiers (`submit_character_moving` + `submit_moving`), moving vehicles/rotors/turrets/traffic (`chassis::draw_moving` / `submit_moving`), drones/missiles, and infected/xeno/beast rigs (`submit_creature_moving`).

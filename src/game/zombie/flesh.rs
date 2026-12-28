@@ -34,6 +34,10 @@ pub(super) struct Flesh {
     /// 0 on its feet, 1 on the ground.
     pub crawl: f32,
     pub hold: super::climb::Hold,
+    /// Its ragdoll, once dead.
+    pub limp: Option<crate::game::ragdoll::Id>,
+    /// Somebody has just let go of it from their shoulder.
+    pub loose: Option<crate::game::limp::Loose>,
 }
 
 /// What an explosion tore off somebody.

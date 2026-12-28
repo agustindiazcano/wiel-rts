@@ -9,6 +9,8 @@ use crate::game::models::terrain_height;
 use wiel_engine::renderer::Renderer;
 use crate::game::allies::make_room;
 use crate::game::gait;
+use crate::game::limp::{Frames, Limp};
+use crate::game::ragdoll::{Form, Id};
 use crate::game::nav::Nav;
 use crate::game::soldier::{self, Outfit, SoldierPose};
 use crate::game::weapons::WeaponKind;
@@ -50,6 +52,8 @@ pub struct Civilian {
     /// 0 calm, 1 arms up.
     fear: f32,
     fall: f32,
+    /// Its ragdoll, once dead.
+    limp: Option<Id>,
     hp: f32,
     state: State,
     outfit: Outfit,
@@ -156,6 +160,7 @@ impl Civilians {
             phase: self.rng.gen_range(0.0..6.28),
             fear: 0.0,
             fall: 0.0,
+            limp: None,
             hp: HEALTH,
             state,
             outfit: OUTFITS[k % OUTFITS.len()],
@@ -305,32 +310,52 @@ impl Civilians {
         rescued
     }
 
-    pub fn render(&self, renderer: &mut Renderer) {
-        for c in &self.list {
-            if matches!(c.state, State::Safe | State::Turned) {
+    fn pose(&self, c: &Civilian) -> SoldierPose {
+        let stride = gait::stride(c.vel.length());
+        SoldierPose {
+            ground: Vec3::new(c.pos.x, terrain_height(c.pos.x, c.pos.y) + self.ship.map_or(0.0, |s| on_ramp(c.pos - s)), c.pos.y),
+            yaw: c.yaw,
+            stride: if c.vel.length_squared() < 0.02 { 0.0 } else { stride },
+            phase: c.phase,
+            move_angle: 0.0,
+            lean: 0.12 * c.fear * stride,
+            recoil: 0.0,
+            reload: 0.0,
+            death: c.fall,
+            weapon: WeaponKind::Pistol,
+            unarmed: Some(c.fear),
+            seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None,
+            haul: None,
+            outfit: c.outfit,
+            tint: c.tint,
+        }
+    }
+
+    fn form(&self, i: usize, death: f32, frames: &Frames) -> Form {
+        let p = SoldierPose { death, ..self.pose(&self.list[i]) };
+        Form::soldier(soldier::pose(&p, frames.of(p.outfit)), p.outfit, p.tint)
+    }
+
+    /// Gives a ragdoll to whoever has just died.
+    pub fn go_limp(&mut self, limp: &mut Limp) {
+        for i in 0..self.list.len() {
+            let a = &self.list[i];
+            if !a.dead() {
+                self.list[i].limp = None;
                 continue;
             }
-            let stride = gait::stride(c.vel.length());
-            soldier::submit_soldier(
-                renderer,
-                &SoldierPose {
-                    ground: Vec3::new(c.pos.x, terrain_height(c.pos.x, c.pos.y) + self.ship.map_or(0.0, |s| on_ramp(c.pos - s)), c.pos.y),
-                    yaw: c.yaw,
-                    stride: if c.vel.length_squared() < 0.02 { 0.0 } else { stride },
-                    phase: c.phase,
-                    move_angle: 0.0,
-                    lean: 0.12 * c.fear * stride,
-                    recoil: 0.0,
-                    reload: 0.0,
-                    death: c.fall,
-                    weapon: WeaponKind::Pistol,
-                    unarmed: Some(c.fear),
-                    seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None,
-                    haul: None,
-                    outfit: c.outfit,
-                    tint: c.tint,
-                },
-            );
+            let (mut id, fall, push) = (a.limp, a.fall, Vec3::new(a.vel.x, 0.0, a.vel.y));
+            limp.follow(&mut id, fall, push, false, |frames, death| self.form(i, death, frames));
+            self.list[i].limp = id;
+        }
+    }
+
+    pub fn render(&self, renderer: &mut Renderer) {
+        for c in &self.list {
+            if matches!(c.state, State::Safe | State::Turned) || c.limp.is_some() {
+                continue;
+            }
+            soldier::submit_soldier(renderer, &self.pose(c));
         }
     }
 }

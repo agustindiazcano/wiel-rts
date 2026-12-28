@@ -59,6 +59,7 @@ pub mod kernels;
 pub mod lab;
 pub mod lean;
 pub mod leap;
+pub mod limp;
 pub mod lighting;
 pub mod loot;
 pub mod medevac;
@@ -225,6 +226,7 @@ pub struct Game {
     pub outbreak: Outbreak,
     pub hazards: hazards::Hazards,
     pub gore: gore::Gore,
+    pub limp: limp::Limp,
     pub gadgets: gadgets::Gadgets,
     nav: Nav,
     pub zombies: ZombieManager,
@@ -438,6 +440,7 @@ impl Game {
             outbreak: Outbreak::new(),
             hazards: hazards::Hazards::default(),
             gore: gore::Gore::new(),
+            limp: limp::Limp::default(),
             gadgets: gadgets::Gadgets::default(),
             zombies,
             effects: Effects::new(),
@@ -760,6 +763,7 @@ impl Game {
 
     /// A shell on the beach hurts whoever is on it.
     fn shell_shock(&mut self, at: Vec3, radius: f32, damage: f32) {
+        self.limp.blast(at, radius);
         let c = Vec2::new(at.x, at.z);
         let city = self.world.city.is_some();
         // On the stairs of a building, or on a floor or roof far over it
@@ -1122,6 +1126,7 @@ impl Game {
         }
         self.hazards.reset(&self.world);
         self.gore.clear();
+        self.limp.reset();
         self.gadgets.reset();
         self.jets.reset(self.world.map_id);
         self.ordnance.clear();
@@ -1297,6 +1302,7 @@ impl Game {
     pub fn update(&mut self, raw_dt: f32, screen_w: f32, screen_h: f32) {
         enter(Phase::Update);
         self.step(raw_dt, screen_w, screen_h);
+        self.update_limp();
         self.collect_contacts();
         self.list_marks();
         self.watch_memory(raw_dt);
@@ -2158,6 +2164,7 @@ impl Game {
         for i in 0..self.zombies.shots.len() {
             let s = self.zombies.shots[i];
             self.effects.spawn_enemy_tracer(s.muzzle, s.end);
+            self.limp.bullet(s.end, (s.end - s.muzzle).normalize_or(Vec3::Z), 26.0);
             self.hazards.pierce(s.end, 9.0, &self.world);
             self.effects.spawn_muzzle_flash(s.muzzle, Vec2::new(s.end.x - s.muzzle.x, s.end.z - s.muzzle.z).normalize_or(Vec2::Y));
             self.sound.gunshot(s.arm, s.muzzle);
@@ -2336,6 +2343,9 @@ impl Game {
 
     pub fn render(&mut self, renderer: &mut Renderer) -> RenderStats {
         enter(Phase::Submit);
+        if self.limp.frames.learn(renderer) {
+            self.lab.dress(&self.limp.frames);
+        }
         // Shadows and light follow what the opening shows, far from the player.
         let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.arrival.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.vault.active() || self.gear.camera.is_some()) {
             look
@@ -2453,6 +2463,7 @@ impl Game {
         self.flak.render(renderer);
         self.hazards.render(renderer, self.elapsed);
         self.gore.render(renderer);
+        self.limp.render(renderer, &self.world);
         self.gadgets.render(renderer, &self.world);
         self.ordnance.render(renderer, self.assault.thermal());
         self.munitions.render(renderer);
@@ -3064,6 +3075,7 @@ impl Game {
     fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.noise(at, senses::EXPLOSION);
         self.lab.blast(at);
+        self.limp.blast(at, radius);
         self.break_glass(at, radius * 1.6);
         self.hazards.jolt(at, radius, &self.world);
         self.gadgets.jolt(at, radius, damage);
@@ -3450,9 +3462,13 @@ impl Game {
 
     /// Resolves a blow: damage, push, blood and reward. Returns whether it hit anybody.
     fn strike(&mut self, from: Vec3, dir: Vec2, reach: f32, damage: f32) -> bool {
+        // From a kick to a car.
+        let push = Vec3::new(dir.x, 0.25, dir.y) * (damage * 0.6).clamp(35.0, 130.0);
+        self.limp.strike(from, dir, reach, push);
         self.zombies.shove(Vec2::new(from.x, from.z), from.y, dir, reach, damage, &mut self.flame_hits_buf);
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];
+            self.limp.hit(hit.pos, push);
             self.effects.acid_blood = hit.kind.is_xeno(self.world.map_id);
             self.effects.spawn_hit(hit.pos, dir, hit.killed, hit.kind.is_machine());
             self.sound.hit(hit.pos, hit.kind, hit.killed, self.world.map_id, false);
@@ -3513,6 +3529,7 @@ impl Game {
         // Apply realistic distance falloff if weapon is known.
         let dmg = weapon.map_or(damage, |w| damage * w.falloff_damage(reach.min(range) * 0.5));
         if let Some(hit) = self.zombies.shoot(origin, dir, reach, dmg) {
+            self.limp.bullet(hit.pos, dir, dmg);
             self.zombies.suppress_near(muzzle, hit.pos, 0.16);
             self.effects.spawn_tracer(muzzle, hit.pos, true);
             self.effects.acid_blood = hit.kind.is_xeno(self.world.map_id);
@@ -3523,6 +3540,13 @@ impl Game {
                 self.player.add_reward(g, xp);
             }
             return Some(hit);
+        }
+        if let Some(at) = self.limp.shoot(origin, dir, reach, dmg) {
+            self.effects.spawn_tracer(muzzle, at, true);
+            self.effects.acid_blood = false;
+            self.effects.spawn_blood(at, -dir_xz, false);
+            self.sound.play(Sfx::HitFlesh, at);
+            return None;
         }
         if let Some(at) = self.shoot_growth(origin, dir, reach, dmg) {
             self.effects.spawn_tracer(muzzle, at, true);

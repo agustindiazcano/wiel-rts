@@ -194,12 +194,15 @@ void wk_phys_step(WkPhys *p, const WkStep *step, WkBodies *b) {
     wk_step_scalar(p, step, b);
 }
 
-void wk_ragdoll_step(const WkPhys *p, const WkRagdollStep *step, WkRagdoll8 *r, uint32_t count) {
+void wk_ragdoll_step(uint32_t isa, const WkRagdollStep *step, WkRagdoll8 *r, uint32_t count) {
 #ifndef WK_ONLY_SCALAR
-    if (p->isa == WK_ISA_AVX2) { wk_ragdolls_avx2(p, step, r, count); return; }
-    if (p->isa == WK_ISA_SSE2) { wk_ragdolls_sse2(p, step, r, count); return; }
+    uint32_t best = wk_best_isa();
+    isa = isa < best ? isa : best;
+    if (isa == WK_ISA_AVX2) { wk_ragdolls_avx2(step, r, count); return; }
+    if (isa == WK_ISA_SSE2) { wk_ragdolls_sse2(step, r, count); return; }
 #endif
-    wk_ragdolls_scalar(p, step, r, count);
+    (void)isa;
+    wk_ragdolls_scalar(step, r, count);
 }
 
 void wk_water_sample(const WkWater *w, uint32_t isa, uint32_t count, const float *pos, float *out) {

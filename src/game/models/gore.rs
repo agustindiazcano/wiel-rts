@@ -1,12 +1,14 @@
 //! Pieces of a body, and the stains on the ground.
 
+use std::sync::LazyLock;
+
 use glam::Quat;
 
 use wiel_engine::mesh::builder::*;
 use wiel_engine::types::*;
 
 /// Parts of a rigged mesh as a mesh of their own, around the joint `at`.
-fn piece(whole: MeshData, parts: &[i8], at: [f32; 3]) -> MeshData {
+fn piece(whole: &MeshData, parts: &[i8], at: [f32; 3]) -> MeshData {
     let mut out = MeshData { vertices: Vec::new(), indices: Vec::new() };
     let mut place = vec![u16::MAX; whole.vertices.len()];
     for t in whole.indices.chunks_exact(3) {
@@ -28,13 +30,14 @@ fn piece(whole: MeshData, parts: &[i8], at: [f32; 3]) -> MeshData {
     out
 }
 
-/// Part of an infected. The left ones are on the +X side.
+/// Part of an infected, from the same model as the living ones. The left ones are on the +X side.
 pub fn dead(parts: &[i8], at: [f32; 3]) -> MeshData {
-    piece(super::zombie::build(1), parts, at)
+    static WHOLE: LazyLock<MeshData> = LazyLock::new(|| super::assets::infected().unwrap_or_else(|| super::zombie::build(0)));
+    piece(&WHOLE, parts, at)
 }
 
 pub fn xeno(parts: &[i8], at: [f32; 3]) -> MeshData {
-    piece(super::creatures::alien(true), parts, at)
+    piece(&super::creatures::alien(true), parts, at)
 }
 
 /// A lump of flesh with a bit of bone. The tint says whose it was.

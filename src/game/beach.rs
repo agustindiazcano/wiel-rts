@@ -13,6 +13,8 @@ use wiel_engine::types::InstanceRaw;
 use super::allies::make_room;
 use super::gait;
 use super::crowd::{dress, empty_handed};
+use super::limp::Limp;
+use super::ragdoll::{Form, Id};
 use super::ids::MeshId;
 use super::models::bigcity::{height, BALL_R, HALF, WALK, WATER_Y};
 use super::soldier::{self, Hair, Look, Rest, SoldierPose, Wear};
@@ -114,6 +116,8 @@ pub struct Bather {
     walked: f32,
     hp: f32,
     fall: f32,
+    /// Its ragdoll, once dead.
+    limp: Option<Id>,
     /// Seconds it keeps running, from what, and 0 calm to 1 arms up.
     scared: f32,
     threat: Vec2,
@@ -359,7 +363,7 @@ impl Beach {
             look = Look { shirt: [0.75, 0.52, 0.04, 1.0], trousers: [0.62, 0.04, 0.03, 1.0], wear: Wear::Tee, cut: Hair::Cap, ..look };
         }
         self.list.push(Bather {
-            pos: home, home, face, act, look, yaw: face, phase: r.gen_range(0.0..6.28), speed: 0.0, walked: r.gen_range(0.0..30.0), hp: HEALTH, fall: 0.0, scared: 0.0, threat: Vec2::ZERO,
+            pos: home, home, face, act, look, yaw: face, phase: r.gen_range(0.0..6.28), speed: 0.0, walked: r.gen_range(0.0..30.0), hp: HEALTH, fall: 0.0, limp: None, scared: 0.0, threat: Vec2::ZERO,
             fear: 0.0, rest: act.rest().is_some() as u32 as f32, aside: 0.0, stuck: 0.0, detour: (0.0, 1.0),
         });
     }
@@ -536,7 +540,7 @@ impl Beach {
     pub fn render(&self, renderer: &mut Renderer) {
         let eye = renderer.camera_pos();
         let eye = Vec2::new(eye.x, eye.z);
-        for b in self.list.iter().filter(|b| b.pos.distance_squared(eye) < SHOWN * SHOWN && self.is_out(b)) {
+        for b in self.list.iter().filter(|b| b.pos.distance_squared(eye) < SHOWN * SHOWN && b.limp.is_none() && self.is_out(b)) {
             self.draw(renderer, b);
         }
         for c in self.courts.iter().filter(|c| !self.night && c.at.distance_squared(eye) < 80.0 * 80.0) {
@@ -546,7 +550,7 @@ impl Beach {
     }
 
     fn draw(&self, renderer: &mut Renderer, b: &Bather) {
-        let mut ground = Vec3::new(b.pos.x, height(b.pos.x, b.pos.y), b.pos.y);
+        let ground = Vec3::new(b.pos.x, height(b.pos.x, b.pos.y), b.pos.y);
         let bob = (self.clock * 1.7 + b.home.x).sin();
         if b.alive() {
             if b.swims() {
@@ -558,6 +562,11 @@ impl Beach {
                 return soldier::submit_figure(renderer, &soldier::resting(ground, b.yaw, slope(b.pos), k, rest), ground, &b.look);
             }
         }
+        soldier::submit_passerby(renderer, &self.pose(b, ground, bob), &b.look);
+    }
+
+    /// Somebody on their feet at `ground`; `bob` goes with the waves.
+    fn pose(&self, b: &Bather, mut ground: Vec3, bob: f32) -> SoldierPose {
         let raised = match b.act {
             Act::Play(k, side, who) if b.scared <= 0.0 => player_at(side, who, self.courts[k].clock).1,
             // Hands on the water
@@ -576,7 +585,7 @@ impl Beach {
         // Whoever cannot run any farther hides its head
         let cornered = b.fear * (1.0 - b.speed).clamp(0.0, 1.0) * (b.act != Act::Lifeguard && b.depth() < WADE) as u32 as f32;
         let stride = gait::of_height(b.speed, b.look.height).0;
-        let pose = SoldierPose {
+        SoldierPose {
             ground,
             stride,
             phase: b.phase,
@@ -584,8 +593,33 @@ impl Beach {
             crouch: 0.9 * cornered,
             death: b.fall,
             ..empty_handed(b.yaw, if b.act == Act::Lifeguard { 0.0 } else { raised.max(b.fear) })
-        };
-        soldier::submit_passerby(renderer, &pose, &b.look);
+        }
+    }
+
+    /// Whoever was sitting or lying on the sand falls from there.
+    fn form(&self, i: usize, death: f32) -> Form {
+        let b = &self.list[i];
+        let ground = Vec3::new(b.pos.x, height(b.pos.x, b.pos.y), b.pos.y);
+        if let Some(rest) = b.act.rest().filter(|_| b.rest > 0.0 && death == 0.0) {
+            return Form::passerby(soldier::resting(ground, b.yaw, slope(b.pos), b.rest * b.rest * (3.0 - 2.0 * b.rest), rest), ground, b.look);
+        }
+        let p = SoldierPose { death, ..self.pose(b, ground, 0.0) };
+        Form::passerby(soldier::plain(&p), p.ground, b.look)
+    }
+
+    /// Gives a ragdoll to whoever has just died.
+    pub fn go_limp(&mut self, limp: &mut Limp) {
+        for i in 0..self.list.len() {
+            let a = &self.list[i];
+            // Whoever swims floats, which a ragdoll does not.
+            if a.alive() || a.swims() {
+                self.list[i].limp = None;
+                continue;
+            }
+            let (mut id, fall, push) = (a.limp, a.fall, Vec3::new(a.yaw.sin(), 0.0, a.yaw.cos()) * a.speed);
+            limp.follow(&mut id, fall, push, false, |_, death| self.form(i, death));
+            self.list[i].limp = id;
+        }
     }
 
     /// Camera beside whoever does `what` closest to `near`.

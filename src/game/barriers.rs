@@ -4,6 +4,7 @@
 //! openings, and gunfire or explosives can break them down.
 
 use glam::{Mat4, Quat, Vec2, Vec3};
+use wiel_engine::math::Aabb;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 
@@ -301,6 +302,20 @@ impl Opening {
             (0.0, if lz >= 0.0 { push } else { -push })
         };
         p + right * nx + normal * nz
+    }
+
+    /// What it blocks while nobody can go through, if it is along x or z.
+    pub fn shut_box(&self) -> Option<Aabb> {
+        if self.passable() {
+            return None;
+        }
+        let (r, n) = (self.right().abs(), self.normal().abs());
+        if r.max_element() < 0.99 {
+            return None;
+        }
+        let half = r * self.half_w + n * 0.12;
+        let half = Vec3::new(half.x, 0.0, half.y);
+        Some(Aabb { min: self.pos - half, max: self.pos + half + Vec3::Y * self.height })
     }
 
     /// Ray test against a solid closed/welded/barricaded opening.

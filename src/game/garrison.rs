@@ -11,6 +11,8 @@ use super::allies::{make_room, AllyShot};
 use super::ballistics::Zone;
 use super::gait;
 use super::crowd::empty_handed;
+use super::limp::{Frames, Limp};
+use super::ragdoll::{Form, Id};
 use super::models::bigcity::{middle, BASE, BASE_SIDE, BLOCK};
 use super::models::terrain_height;
 use super::soldier::{self, muzzle_world, Outfit, SoldierPose};
@@ -67,6 +69,8 @@ pub struct Trooper {
     speed: f32,
     hp: f32,
     fall: f32,
+    /// Its ragdoll, once dead.
+    limp: Option<Id>,
     /// Seconds on guard, and what against.
     wary: f32,
     threat: Vec2,
@@ -210,7 +214,7 @@ impl Garrison {
             _ => Outfit::Marine,
         };
         self.list.push(Trooper {
-            pos: home, home, face, duty, outfit, yaw: face, phase: if duty == Duty::Drill { 0.0 } else { k as f32 * 1.3 }, speed: 0.0, hp: HEALTH, fall: 0.0,
+            pos: home, home, face, duty, outfit, yaw: face, phase: if duty == Duty::Drill { 0.0 } else { k as f32 * 1.3 }, speed: 0.0, hp: HEALTH, fall: 0.0, limp: None,
             wary: 0.0, threat: Vec2::ZERO, target: None, look: k as f32 * 0.037 % 0.4, cooldown: 0.0, burst: BURST, aim: 0.0, recoil: 0.0,
         });
     }
@@ -322,27 +326,50 @@ impl Garrison {
 
     pub fn render(&self, renderer: &mut Renderer) {
         let eye = renderer.camera_pos();
-        for t in self.list.iter().filter(|t| t.pos.distance_squared(Vec2::new(eye.x, eye.z)) < SHOWN * SHOWN) {
-            let works = t.duty == Duty::Repair && t.wary <= 0.0;
-            let pose = SoldierPose {
-                ground: t.ground(),
-                stride: if t.speed < 0.2 { 0.0 } else { gait::stride(t.speed) },
-                phase: t.phase,
-                death: t.fall,
-                recoil: t.recoil,
-                sights: t.aim,
-                weapon: WeaponKind::AssaultRifle,
-                // Off guard the rifle is not in the hands of whoever drills or talks
-                unarmed: match t.duty {
-                    Duty::Repair => Some(if works { 0.30 + 0.08 * (self.clock * 3.0).sin() } else { 0.0 }),
-                    Duty::Talk | Duty::Drill => (t.wary <= 0.0).then_some(0.0),
-                    _ => None,
-                },
-                crouch: if works { 0.9 } else { 0.0 },
-                outfit: t.outfit,
-                ..empty_handed(t.yaw, 0.0)
-            };
-            soldier::submit_soldier(renderer, &pose);
+        for t in self.list.iter().filter(|t| t.limp.is_none() && t.pos.distance_squared(Vec2::new(eye.x, eye.z)) < SHOWN * SHOWN) {
+            soldier::submit_soldier(renderer, &self.pose(t));
+        }
+    }
+
+    fn pose(&self, t: &Trooper) -> SoldierPose {
+        let works = t.duty == Duty::Repair && t.wary <= 0.0;
+        SoldierPose {
+            ground: t.ground(),
+            stride: if t.speed < 0.2 { 0.0 } else { gait::stride(t.speed) },
+            phase: t.phase,
+            death: t.fall,
+            recoil: t.recoil,
+            sights: t.aim,
+            weapon: WeaponKind::AssaultRifle,
+            // Off guard the rifle is not in the hands of whoever drills or talks
+            unarmed: match t.duty {
+                Duty::Repair => Some(if works { 0.30 + 0.08 * (self.clock * 3.0).sin() } else { 0.0 }),
+                Duty::Talk | Duty::Drill => (t.wary <= 0.0).then_some(0.0),
+                _ => None,
+            },
+            crouch: if works { 0.9 } else { 0.0 },
+            outfit: t.outfit,
+            ..empty_handed(t.yaw, 0.0)
+        }
+    }
+
+    fn form(&self, i: usize, death: f32, frames: &Frames) -> Form {
+        let p = SoldierPose { death, ..self.pose(&self.list[i]) };
+        let bones = soldier::pose(&p, frames.of(p.outfit));
+        Form::Soldier { bones, outfit: p.outfit, tint: p.tint, weapon: p.unarmed.is_none().then_some(p.weapon), lost: 0 }
+    }
+
+    /// Gives a ragdoll to whoever has just died.
+    pub fn go_limp(&mut self, limp: &mut Limp) {
+        for i in 0..self.list.len() {
+            let a = &self.list[i];
+            if a.alive() {
+                self.list[i].limp = None;
+                continue;
+            }
+            let (mut id, fall, push) = (a.limp, a.fall, Vec3::new(a.yaw.sin(), 0.0, a.yaw.cos()) * a.speed);
+            limp.follow(&mut id, fall, push, false, |frames, death| self.form(i, death, frames));
+            self.list[i].limp = id;
         }
     }
 }

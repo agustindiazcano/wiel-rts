@@ -13,6 +13,8 @@ use wiel_engine::types::InstanceRaw;
 use crate::game::ballistics::Zone;
 use crate::game::effects::Effects;
 use crate::game::gait;
+use crate::game::limp::{Frames, Limp};
+use crate::game::ragdoll::{Form, Id};
 use crate::game::ids::{MapId, MeshId};
 use crate::game::models::normandy::{waterline, BOW, DECK, GUNS, GUN_MUZZLE, GUN_PIVOT, NESTS, SHORE};
 use crate::game::models::terrain_height;
@@ -141,6 +143,8 @@ struct Trooper {
     prone: f32,
     low: bool,
     fall: f32,
+    /// Its ragdoll, once dead.
+    limp: Option<Id>,
     /// Seconds since it was killed.
     dead: Option<f32>,
 }
@@ -213,6 +217,24 @@ pub struct Dday {
     pub noises: Vec<(Sfx, Vec3)>,
     pub gunfire: Vec<(WeaponKind, Vec3)>,
     pub blasts: Vec<Blast>,
+}
+
+impl Trooper {
+    fn pose(&self) -> SoldierPose {
+        SoldierPose {
+            ground: on_ground(self.pos),
+            yaw: self.yaw,
+            stride: gait::stride(self.speed),
+            phase: self.phase,
+            lean: 0.16 * (self.speed / 5.0).min(1.0),
+            recoil: self.flash,
+            death: self.fall,
+            weapon: self.weapon,
+            crouch: self.crouch,
+            prone: self.prone,
+            ..standing()
+        }
+    }
 }
 
 impl Default for Dday {
@@ -517,7 +539,10 @@ impl Dday {
             a.flash = (a.flash - dt * 9.0).max(0.0);
             if let Some(t) = &mut a.dead {
                 *t += dt;
-                a.speed = 0.0;
+                // Their ragdoll begins with the speed that they had.
+                if a.fall > 0.0 {
+                    a.speed = 0.0;
+                }
                 a.fall = (a.fall + dt * 2.4).min(1.0);
                 continue;
             }
@@ -881,6 +906,25 @@ impl Dday {
         (age < time).then(|| (text, smooth(0.0, 0.25, age) * smooth(time, time - 0.8, age)))
     }
 
+    fn form(&self, i: usize, death: f32, frames: &Frames) -> Form {
+        let p = SoldierPose { death, recoil: 0.0, ..self.troops[i].pose() };
+        Form::Soldier { bones: soldier::pose(&p, frames.of(p.outfit)), outfit: p.outfit, tint: p.tint, weapon: Some(p.weapon), lost: 0 }
+    }
+
+    /// Gives a ragdoll to whoever has just died.
+    pub fn go_limp(&mut self, limp: &mut Limp) {
+        for i in 0..self.troops.len() {
+            let a = &self.troops[i];
+            if a.dead.is_none() {
+                self.troops[i].limp = None;
+                continue;
+            }
+            let (mut id, fall, push) = (a.limp, a.fall, Vec3::new(a.yaw.sin(), 0.0, a.yaw.cos()) * a.speed);
+            limp.follow(&mut id, fall, push, false, |frames, death| self.form(i, death, frames));
+            self.troops[i].limp = id;
+        }
+    }
+
     pub fn render(&self, renderer: &mut Renderer) {
         if !self.on {
             return;
@@ -921,20 +965,8 @@ impl Dday {
                 });
             }
         }
-        for a in &self.troops {
-            let pose = SoldierPose {
-                ground: on_ground(a.pos),
-                yaw: a.yaw,
-                stride: gait::stride(a.speed),
-                phase: a.phase,
-                lean: 0.16 * (a.speed / 5.0).min(1.0),
-                recoil: a.flash,
-                death: a.fall,
-                weapon: a.weapon,
-                crouch: a.crouch,
-                prone: a.prone,
-                ..standing()
-            };
+        for a in self.troops.iter().filter(|a| a.limp.is_none()) {
+            let pose = a.pose();
             let m = soldier::submit_soldier(renderer, &pose);
             if a.flash > 0.4 && a.dead.is_none() {
                 let m = soldier::flash_matrix(m, a.weapon, 0.08 + a.flash * 0.18, a.flash * 3.1);
@@ -986,6 +1018,7 @@ fn recruit(at: Vec2, k: usize, rng: &mut impl Rng) -> Trooper {
         prone: 0.0,
         low: rng.gen_bool(0.6),
         fall: 0.0,
+        limp: None,
         dead: None,
     }
 }

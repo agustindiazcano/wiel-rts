@@ -506,6 +506,10 @@ pub struct ZombieManager {
     /// Body that the player drags or carries, and the one in the air with its speed.
     pub held: Option<bodies::Held>,
     flying: Option<(usize, Vec3)>,
+    /// The one that flies has just hit somebody.
+    stopped: bool,
+    /// Feet of whoever drags the one that is held.
+    hand: Vec3,
     /// Old bodies that stay at once.
     pub keep: usize,
 
@@ -677,6 +681,8 @@ impl ZombieManager {
             alarms: Vec::with_capacity(32),
             held: None,
             flying: None,
+            stopped: false,
+            hand: Vec3::ZERO,
             keep: bodies::MOST,
 
             guards: 0,
@@ -1676,8 +1682,10 @@ impl ZombieManager {
                     self.death_timer[i] = f32::INFINITY;
                     continue;
                 }
-                self.drop_body(i, dt);
-                self.topple(i, world, dt);
+                if self.flesh[i].limp.is_none() {
+                    self.drop_body(i, dt);
+                    self.topple(i, world, dt);
+                }
                 continue;
             }
 
@@ -2741,6 +2749,11 @@ impl ZombieManager {
         self.kind[i]
     }
 
+    /// Hostiles on the map, the dead included.
+    pub fn count_all(&self) -> usize {
+        self.death_timer.len()
+    }
+
     pub fn is_alive(&self, i: usize) -> bool {
         self.death_timer.get(i).is_some_and(|d| *d < 0.0)
     }
@@ -2962,7 +2975,7 @@ impl ZombieManager {
     }
 
     /// Returns true if the damage killed hostile `i`.
-    fn hurt(&mut self, i: usize, damage: f32) -> bool {
+    pub(in crate::game) fn hurt(&mut self, i: usize, damage: f32) -> bool {
         if self.proof(i) {
             return false;
         }
@@ -3235,10 +3248,59 @@ impl ZombieManager {
         near.iter().map(|n| n.1).filter(|&i| i != usize::MAX).find(|&i| seen(self.aim_point(i, Zone::Torso)))
     }
 
+    /// Hostile soldier `i` with the feet at `ground`.
+    fn soldier_pose(&self, i: usize, ground: Vec3) -> SoldierPose {
+        let death_timer = self.death_timer[i];
+        let death_t = if death_timer >= 0.0 { (death_timer / 0.45).clamp(0.0, 1.0) } else { 0.0 };
+        let status = &self.flesh[i].harm.status;
+        let vel = Vec2::new(self.vel_x[i], self.vel_z[i]);
+        let stride = if death_timer >= 0.0 { 0.0 } else { gait::stride(vel.length()) };
+        let hurt = self.hit_flash[i];
+        let crawl = self.flesh[i].crawl;
+        let shade = 1.0 - 0.30 * status.wet.max(status.fuel);
+        SoldierPose {
+            ground,
+            yaw: self.yaw[i],
+            stride,
+            phase: self.walk_phase[i],
+            move_angle: vel.x.atan2(vel.y) - self.yaw[i],
+            lean: 0.09 * stride,
+            recoil: ((self.hold_fire[i] - 1.44) / 0.16).clamp(0.0, 1.0).powi(2),
+            reload: if self.reload[i] > 0.0 { 1.0 - self.reload[i] / drill(self.arm[i]).reload } else { 0.0 },
+            // Whoever dies face down stays like that.
+            death: death_t * (1.0 - crawl),
+            weapon: self.arm[i],
+            unarmed: None,
+            seated: false, crouch: self.mind[i].crouch.max(self.mind[i].leap.map_or(0.0, |l| l.tuck().0)) * (1.0 - death_t) * (1.0 - crawl), prone: crawl, sights: self.mind[i].sights * (1.0 - death_t), tilt: (self.mind[i].tilt + self.mind[i].dodge.bank(self.yaw[i]) * 0.85).clamp(-1.0, 1.0) * (1.0 - crawl), offhand: None,
+            haul: None,
+            outfit: if self.map_id == MapId::Normandy { Outfit::Wehrmacht } else { Outfit::Garrison },
+            tint: [shade + 0.6 * hurt, shade - 0.6 * hurt, shade - 0.7 * hurt, 1.0],
+        }
+    }
+
+    /// Color of infected `i`, linear.
+    fn skin(&self, i: usize) -> [f32; 3] {
+        let status = &self.flesh[i].harm.status;
+        // Wet skin is darker, and the burned one stays black.
+        let fade = if self.death_timer[i] >= 0.0 { 0.68 } else { 1.0 } * (1.0 - 0.30 * status.wet.max(status.fuel)) * if status.burning() { 0.55 } else { 1.0 };
+        let base = match self.kind[i] {
+            ZombieKind::Warrior => [0.62_f32, 0.70, 0.80],
+            ZombieKind::Runner => [0.95, 0.66, 0.58],
+            ZombieKind::Brute => [0.66, 0.54, 0.66],
+            ZombieKind::Shambler => [0.80, 0.86, 0.70],
+            _ => [0.80; 3],
+        };
+        // Frost on the crew of the station
+        let frost = if self.map_id == MapId::Antarctica { 0.55 } else { 0.0 };
+        let mul = self.tint_var[i] * fade;
+        std::array::from_fn(|k| ((base[k] + ([0.72, 0.88, 1.0][k] - base[k]) * frost) * mul).clamp(0.0, 1.0))
+    }
+
     pub fn render(&self, renderer: &mut Renderer, world: &World) {
         let len = self.death_timer.len();
         for i in 0..len {
-            if self.flesh[i].torn || self.ducted(i) {
+            // Whoever has a ragdoll is drawn with the others: `Limp`.
+            if self.flesh[i].torn || self.ducted(i) || self.flesh[i].limp.is_some() {
                 continue;
             }
             let px = self.pos_x[i];
@@ -3290,29 +3352,11 @@ impl ZombieManager {
             let cull_radius = 1.45 * scale;
 
             if self.kind[i] == ZombieKind::Soldier {
-                let vel = Vec2::new(self.vel_x[i], self.vel_z[i]);
-                let stride = if death_timer >= 0.0 { 0.0 } else { gait::stride(vel.length()) };
-                let hurt = self.hit_flash[i];
-                let crawl = self.flesh[i].crawl;
-                let shade = 1.0 - 0.30 * status.wet.max(status.fuel);
-                soldier::submit_maimed(renderer, &SoldierPose {
-                    ground: slung.map_or(Vec3::new(px, base_y, pz), |(feet, yaw)| soldier::shoulder_of(feet, yaw)),
-                    yaw: self.yaw[i],
-                    stride,
-                    phase: self.walk_phase[i],
-                    move_angle: vel.x.atan2(vel.y) - self.yaw[i],
-                    lean: 0.09 * stride,
-                    recoil: ((self.hold_fire[i] - 1.44) / 0.16).clamp(0.0, 1.0).powi(2),
-                    reload: if self.reload[i] > 0.0 { 1.0 - self.reload[i] / drill(self.arm[i]).reload } else { 0.0 },
-                    // Whoever dies face down stays like that.
-                    death: death_t * (1.0 - crawl),
-                    weapon: self.arm[i],
-                    unarmed: None,
-                    seated: false, crouch: self.mind[i].crouch.max(self.mind[i].leap.map_or(0.0, |l| l.tuck().0)) * (1.0 - death_t) * (1.0 - crawl), prone: crawl, sights: self.mind[i].sights * (1.0 - death_t), tilt: (self.mind[i].tilt + self.mind[i].dodge.bank(self.yaw[i]) * 0.85).clamp(-1.0, 1.0) * (1.0 - crawl), offhand: None,
-                    haul: slung.map(|_| Hauling::Slung),
-                    outfit: if self.map_id == MapId::Normandy { Outfit::Wehrmacht } else { Outfit::Garrison },
-                    tint: [shade + 0.6 * hurt, shade - 0.6 * hurt, shade - 0.7 * hurt, 1.0],
-                }, self.flesh[i].lost);
+                let mut pose = self.soldier_pose(i, Vec3::new(px, base_y, pz));
+                if let Some((feet, yaw)) = slung {
+                    (pose.ground, pose.haul) = (soldier::shoulder_of(feet, yaw), Some(Hauling::Slung));
+                }
+                soldier::submit_maimed(renderer, &pose, self.flesh[i].lost);
             } else if let Some(beast) = self.kind[i].beast() {
                 let mul = self.tint_var[i] * fade * 255.0;
                 let tint = |c: f32| (c * mul).clamp(0.0, 255.0).round() as u8;
@@ -3387,21 +3431,7 @@ impl ZombieManager {
                 };
                 renderer.submit_creature_moving(CreatureId::Xenomorph, inst, prev_inst, cull_center, cull_radius);
             } else {
-                let (base_r, base_g, base_b) = match self.kind[i] {
-                    ZombieKind::Shambler => (0.80_f32, 0.86_f32, 0.70_f32),
-                    ZombieKind::Warrior => (0.62_f32, 0.70_f32, 0.80_f32),
-                    ZombieKind::Runner => (0.95_f32, 0.66_f32, 0.58_f32),
-                    ZombieKind::Brute => (0.66_f32, 0.54_f32, 0.66_f32),
-                    _ => (0.80_f32, 0.80_f32, 0.80_f32),
-                };
-                // Frost on the crew of the station
-                let frost = if self.map_id == MapId::Antarctica { 0.55 } else { 0.0 };
-                let (base_r, base_g, base_b) = (base_r + (0.72 - base_r) * frost, base_g + (0.88 - base_g) * frost, base_b + (1.0 - base_b) * frost);
-                let mul = self.tint_var[i] * fade * 255.0;
-                let r = (base_r * mul).clamp(0.0, 255.0).round() as u8;
-                let g = (base_g * mul).clamp(0.0, 255.0).round() as u8;
-                let b = (base_b * mul).clamp(0.0, 255.0).round() as u8;
-
+                let [r, g, b] = self.skin(i).map(|c| (c * 255.0).round() as u8);
                 let inst = CreatureInstance {
                     pos_scale: [px, base_y, pz, scale],
                     anim_params: [self.yaw[i], self.walk_phase[i], state],

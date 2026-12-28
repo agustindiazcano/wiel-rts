@@ -108,12 +108,14 @@ commands (one per line, '#' comments):
   wave | outpost               call the next wave | state of the camp and the hive
   spill STUFF X Z [RADIUS]     fuel|fire|water|poison|toxin|radiation|biomass on the ground
   torch X Z [REACH]            sets fire to the fuel and drums there
-  explode X Z [RADIUS DAMAGE]  an explosion that hurts everybody
+  explode [X Z] [RADIUS DAMAGE]  an explosion that hurts everybody
   cripple REACH | player | squad   takes the legs of the hostiles around, or of the player or the squad
   hazards                      stains on the ground, and the conditions of everybody
   plant KIND X Z [YAW]         c4|firebomb|gasbomb|claymore|sentry, on the ground
   deploy KIND X Z | pack any X Z   a selected soldier goes and sets it up, or packs it
   detonate | gadgets           sets off the charges; reports what is planted
+  fell [REACH]                 kills every hostile and passerby around the player at once
+  ragdolls [on|off]            the dead fall as ragdolls, or as before; reports them and their cost
   gold N | weapon 1-26         economy / unlock + equip weapon (14-26: those of 1944)
   outfit marine|marine2|desert|officer|police|police2|gi|wehrmacht|scientist|scientist2|worker   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
@@ -155,7 +157,7 @@ commands (one per line, '#' comments):
   lineup                       spawn four seeded hostile variants near player
   spawn N                      spawn N hostiles at the arena edge
   quiet                        removes the hostiles, and no more waves come
-  horde infected|aliens N X Z  N of them in rows from that point
+  horde infected|aliens N X Z [Y]   N of them in rows from that point; with Y, infected on a floor of TOWN
   select all|none | order X Z [run] | follow   RTS squad commands
   editor on|off|undo|redo|save|delete|copy   map editor (`--maps DIR` sets the folder of saved maps)
   map made N                        opens map N of those made in the editor
@@ -1229,9 +1231,19 @@ impl DebugConsole {
             }
             "detonate" => println!("[console] set off {}", game.gadgets.trigger()),
             "gadgets" => game.report_gadgets(),
+            "fell" => println!("[console] {} fell", game.fell(num(1).unwrap_or(20.0))),
+            "ragdolls" => {
+                if let Some(&way @ ("on" | "off")) = parts.get(1) {
+                    game.limp.set_on(way == "on");
+                }
+                game.limp.report();
+            }
             "explode" => {
                 if let (Some(x), Some(z)) = (num(1), num(2)) {
                     game.blow_up(Vec3::new(x, terrain_height(x, z) + 0.4, z), num(3).unwrap_or(5.0), num(4).unwrap_or(200.0));
+                } else if let Some((_, at)) = game.camera.cinematic {
+                    // Without a place, where `cam` looks.
+                    game.blow_up(Vec3::new(at.x, terrain_height(at.x, at.z) + 0.4, at.z), 5.0, 200.0);
                 }
             }
             "chimera" => game.chimera_command(parts.get(1).copied(), num(2)),
@@ -1297,9 +1309,11 @@ impl DebugConsole {
                     (Some(n), Some(x), Some(z)) => (0..n as u32).for_each(|k| {
                         let at = Vec2::new(x + (k % 8) as f32 * 0.9 - 3.2, z + (k / 8) as f32 * 0.9 * z.signum());
                         let kind = if k % 3 == 2 { ZombieKind::Runner } else { ZombieKind::Shambler };
-                        if xeno { game.zombies.settle_xeno(at, kind, 0) } else { game.zombies.settle(at, kind, 0) }
+                        if let Some(y) = num(5) {
+                            game.zombies.rise(at, y, false);
+                        } else if xeno { game.zombies.settle_xeno(at, kind, 0) } else { game.zombies.settle(at, kind, 0) }
                     }),
-                    _ => println!("[console] usage: horde infected|aliens N X Z"),
+                    _ => println!("[console] usage: horde infected|aliens N X Z [Y]"),
                 }
             }
             "select" => match parts.get(1).copied() {

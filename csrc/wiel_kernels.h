@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 
-#define WK_ABI 2u
+#define WK_ABI 3u
 #define WK_WAVES 8
 #define WK_WHIRLPOOLS 2
 
@@ -77,19 +77,28 @@ void wk_phys_step(WkPhys *p, const WkStep *step, WkBodies *bodies);
  * foot) and the least and most length of what joins them. */
 #define WK_LIMBS 13
 #define WK_LINKS 34
+/* Points on a side of the ground that each one carries, how many go in a meter, and the boxes around it. */
+#define WK_PATCH 13
+#define WK_PER_METER 2.0f
+#define WK_NEAR 8
 typedef struct {
     float pos[WK_LIMBS][3][8], vel[WK_LIMBS][3][8];
     float least[WK_LINKS][8], most[WK_LINKS][8];
     float awake[8]; /* 0 or 1 */
     float speed[8]; /* out: of its fastest point */
+    float size[8];  /* times the thickness of a person */
+    float corner[2][8]; /* x and z of the first point of its ground, whose rows go along x */
+    float ground[WK_PATCH * WK_PATCH][8];
+    float lo[WK_NEAR][3][8], hi[WK_NEAR][3][8]; /* far away where there is no box */
+    uint32_t boxes; /* the most that one of the eight has */
 } WkRagdoll8;
 typedef struct {
     float dt;
     uint32_t substeps;
     float gravity, friction, air_drag, half, max_speed;
 } WkRagdollStep;
-/* Moves them over the scene of `p`, whose bodies they do not touch. */
-void wk_ragdoll_step(const WkPhys *p, const WkRagdollStep *step, WkRagdoll8 *ragdolls, uint32_t count);
+/* Moves each one over its own ground and boxes, so a map can be of any size. */
+void wk_ragdoll_step(uint32_t isa, const WkRagdollStep *step, WkRagdoll8 *ragdolls, uint32_t count);
 
 void wk_blast(uint32_t count, const float *pos, const float *share, const float at[3], float reach, float power, float lift, float max_speed, float *kick);
 /* The water at `count` points: height of the surface, its normal and the flow, seven floats each. */

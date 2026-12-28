@@ -65,6 +65,8 @@ Not comparable yet: thousands of hostiles (only Rust exists; Phase 3) and ragdol
 | 200 | 2.449 ms (2.875) | 0.600 ms (0.713) | 4.1× |
 | 1,000 | 11.861 ms (13.293) | 2.691 ms (3.336) | 4.4× |
 
+With the ground carried by each body (2026-12-28, same test on a busier PC, so only the last column compares): 24, 0.514 / 0.172 ms, 3.0×; 96, 1.760 / 0.522, 3.4×; 200, 2.880 / 0.776, 3.7×; 1,000, 12.626 / 3.276, 3.9×.
+
 **On by default since 2026-12-27.** Both labs start in C17 and `M` goes back to Rust. It asks nobody for new tools: `meshopt`, in the engine, already needed the same compiler. `cargo build --no-default-features --features cpu-assist` leaves the game without C kernels, and what is built on them (the ragdolls of milestone 2) will not exist there.
 
 How it differs from the plan:

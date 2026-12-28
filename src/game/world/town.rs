@@ -456,6 +456,48 @@ impl World {
         self.city.as_ref().and_then(|c| c.floor(p, feet)).unwrap_or_else(|| super::terrain_height(p.x, p.y))
     }
 
+    /// Ground under a body that falls, whose lowest point is `p.y`: that of `rest`, but on TOWN only the stairs, since
+    /// the floors are among `boxes_between`.
+    pub fn ground_of_bodies(&self, p: Vec3) -> f32 {
+        let at = Vec2::new(p.x, p.z);
+        match &self.town {
+            Some(town) => {
+                // Half a meter around too, since this is asked on a grid and there are walls at both sides. Whoever lies
+                // across them has the feet well under the head: half a floor tells one flight from the next.
+                let near = town.ramps.iter().map(|r| (r, at.clamp(r.lo, r.hi))).filter(|(_, on)| on.distance(at) <= 0.75);
+                near.map(|(r, on)| r.height(on)).filter(|h| *h <= p.y + STOREY * 0.5).fold(0.0, f32::max)
+            }
+            None => self.rest(p),
+        }
+    }
+
+    /// Every solid box that touches the one from `lo` to `hi`, and maybe others: things, walls, floors and closed doors.
+    pub fn boxes_between(&self, lo: Vec3, hi: Vec3, mut f: impl FnMut(&Aabb)) {
+        let (p, half) = (Vec2::new(lo.x + hi.x, lo.z + hi.z) * 0.5, (hi - lo) * 0.5);
+        // Whoever is in a building of BIG CITY is not inside the box that it is from the street.
+        let own = self.city.as_ref().and_then(|c| c.own_box((lo + hi) * 0.5));
+        self.near(p, half.x.max(half.z) * std::f32::consts::SQRT_2, |b| {
+            if Some(*b) != own {
+                f(b);
+            }
+        });
+        if let Some(city) = self.city.as_ref().filter(|_| own.is_some()) {
+            city.room_boxes(&mut f);
+        }
+        if let Some(town) = &self.town {
+            let touches = |b: &Aabb| b.min.cmple(hi).all() && b.max.cmpge(lo).all();
+            for b in town.buildings.iter().filter(|b| b.holds(p, half.x.max(half.z))) {
+                let all = &town.solids[b.floors[0].0 as usize..b.floors[FLOORS - 1].1 as usize];
+                all.iter().filter(|s| !s.step && touches(&s.aabb)).for_each(|s| f(&s.aabb));
+            }
+        }
+        for o in &self.barriers.list {
+            if let Some(b) = o.shut_box() {
+                f(&b);
+            }
+        }
+    }
+
     /// People can be over each other on this map.
     pub fn has_floors(&self) -> bool {
         self.town.is_some() || self.city.is_some() || self.yard.is_some()

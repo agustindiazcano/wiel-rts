@@ -1,11 +1,10 @@
 /* Ragdolls, eight at a time: all of them have the same bones, so each lane is one body and no
  * coloring is needed. Positions are corrected directly in small steps (XPBD without give): bones
  * keep their length, what may only come near keeps a least distance, and knees bend one way. They
- * touch the ground, the walls and the boxes, and neither each other nor the bodies of the solver.
+ * touch the ground and the boxes that each one carries with it, which Rust looks up on the map, and
+ * neither each other nor the bodies of the solver.
  * `src/game/ragdoll.rs` has the same steps in Rust: change both. */
 
-/* Boxes that a body can touch in one step. */
-#define NEAR_BOXES 8
 /* Whoever gets inside a box with less than this over them comes out by the top, or would go from step to step. */
 #define STEP_UP 0.3f
 
@@ -25,51 +24,15 @@ static const float BEHIND[4] = {-0.20f, -0.20f, -0.10f, -0.10f};
 /* Hip, knee and foot */
 static const uint8_t KNEE[2][3] = {{3, 9, 11}, {4, 10, 12}};
 
-typedef struct { float lo[NEAR_BOXES][3][8], hi[NEAR_BOXES][3][8]; uint32_t count; } Near8;
-
-/* The boxes around each body, looked up once per step. */
-static void look_around(const WkPhys *p, const WkRagdoll8 *r, float ahead, Near8 *near) {
-    uint32_t found[8] = {0};
-    near->count = 0;
-    for (int s = 0; s < NEAR_BOXES; s++) for (int d = 0; d < 3; d++) for (int k = 0; k < 8; k++) near->lo[s][d][k] = near->hi[s][d][k] = 1e6f;
-    if (!p->box_count) return;
-    for (int k = 0; k < 8; k++) {
-        if (r->awake[k] == 0.0f) continue;
-        float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
-        for (int i = 0; i < WK_LIMBS; i++) {
-            for (int d = 0; d < 3; d++) {
-                float at = r->pos[i][d][k], go = r->vel[i][d][k] * ahead, room = LIMB_RADIUS[i] + 0.15f;
-                lo[d] = wk_min(lo[d], wk_min(at, at + go) - room);
-                hi[d] = wk_max(hi[d], wk_max(at, at + go) + room);
-            }
-        }
-        int32_t stack[64];
-        int top = 0;
-        stack[top++] = 0;
-        while (top && found[k] < NEAR_BOXES) {
-            const Node4 *n = &p->nodes[stack[--top]];
-            for (int c = 0; c < 4; c++) {
-                if (n->child[c] == EMPTY) continue;
-                int apart = 0;
-                for (int d = 0; d < 3; d++) apart |= n->lo[d][c] > hi[d] || n->hi[d][c] < lo[d];
-                if (apart) continue;
-                if (n->child[c] >= 0) { if (top < 64) stack[top++] = n->child[c]; continue; }
-                if (found[k] == NEAR_BOXES) break;
-                const WkBox *b = &p->boxes[~n->child[c]];
-                for (int d = 0; d < 3; d++) { near->lo[found[k]][d][k] = b->lo[d]; near->hi[found[k]][d][k] = b->hi[d]; }
-                found[k]++;
-            }
-        }
-        if (found[k] > near->count) near->count = found[k];
-    }
-}
-
-/* Height of the ground and its slopes, as `ground_at`. */
-WK_INLINE f8 ground8(const WkPhys *p, f8 x, f8 z, f8 *sx, f8 *sz) {
-    const f8 zero = f8_set(0.0f), per = f8_set(p->per_meter), last = f8_set((float)(p->side - 1)), before = f8_set((float)(p->side - 2)), row = f8_set((float)p->side);
-    f8 u = f8_clamp(f8_mul(f8_add(x, f8_set(p->extent)), per), zero, last), v = f8_clamp(f8_mul(f8_add(z, f8_set(p->extent)), per), zero, last);
-    f8 i = f8_min(f8_floor(u), before), j = f8_min(f8_floor(v), before), s = f8_sub(u, i), t = f8_sub(v, j), at = f8_mad(j, row, i);
-    f8 a = f8_look(p->heights, at), b = f8_look(p->heights + 1, at), c = f8_look(p->heights + p->side, at), d = f8_look(p->heights + p->side + 1, at);
+/* Height of the ground of each one and its slopes. */
+WK_INLINE f8 ground8(const WkRagdoll8 *r, f8 x, f8 z, f8 *sx, f8 *sz) {
+    static const float LANE[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+    const f8 zero = f8_set(0.0f), per = f8_set(WK_PER_METER), last = f8_set((float)(WK_PATCH - 1)), before = f8_set((float)(WK_PATCH - 2));
+    f8 u = f8_clamp(f8_mul(f8_sub(x, f8_load(r->corner[0])), per), zero, last), v = f8_clamp(f8_mul(f8_sub(z, f8_load(r->corner[1])), per), zero, last);
+    f8 i = f8_min(f8_floor(u), before), j = f8_min(f8_floor(v), before), s = f8_sub(u, i), t = f8_sub(v, j);
+    f8 at = f8_mad(f8_mad(j, f8_set((float)WK_PATCH), i), f8_set(8.0f), f8_load(LANE));
+    const float *g = r->ground[0];
+    f8 a = f8_look(g, at), b = f8_look(g + 8, at), c = f8_look(g + 8 * WK_PATCH, at), d = f8_look(g + 8 * WK_PATCH + 8, at);
     f8 both = f8_add(f8_sub(a, b), f8_sub(d, c));
     *sx = f8_mul(f8_mad(both, t, f8_sub(b, a)), per);
     *sz = f8_mul(f8_mad(both, s, f8_sub(c, a)), per);
@@ -85,7 +48,7 @@ WK_INLINE v8 push_out(v8 at, v8 from, v8 n, f8 deep, f8 friction) {
     return v8_nmad(slid, held, v8_mad(n, in, at));
 }
 
-WK_INLINE v8 meet_box(v8 at, v8 *from, f8 r, float lo[3][8], float hi[3][8], f8 friction) {
+WK_INLINE v8 meet_box(v8 at, v8 *from, f8 r, const float lo[3][8], const float hi[3][8], f8 friction) {
     const f8 zero = f8_set(0.0f), one = f8_set(1.0f);
     v8 a = v8_load(lo), b = v8_load(hi);
     v8 q = v8_of(f8_clamp(at.x, a.x, b.x), f8_clamp(at.y, a.y, b.y), f8_clamp(at.z, a.z, b.z)), to = v8_sub(at, q);
@@ -106,14 +69,12 @@ WK_INLINE v8 meet_box(v8 at, v8 *from, f8 r, float lo[3][8], float hi[3][8], f8 
     return v8_add(met, away);
 }
 
-static void step_ragdolls(const WkPhys *p, const WkRagdollStep *step, WkRagdoll8 *r) {
-    Near8 near;
-    look_around(p, r, step->dt, &near);
+static void step_ragdolls(const WkRagdollStep *step, WkRagdoll8 *r) {
     const f8 zero = f8_set(0.0f), one = f8_set(1.0f), friction = f8_set(step->friction), half = f8_set(step->half);
     const uint32_t substeps = step->substeps ? step->substeps : 1;
     const float dt = step->dt / (float)substeps;
     const f8 h = f8_set(dt), per_h = f8_set(1.0f / dt), fall = f8_set(step->gravity * dt), drag = f8_set(wk_max(1.0f - step->air_drag * dt, 0.0f));
-    const f8 top = f8_set(step->max_speed), awake = f8_lt(zero, f8_load(r->awake));
+    const f8 top = f8_set(step->max_speed), awake = f8_lt(zero, f8_load(r->awake)), size = f8_load(r->size);
     v8 pos[WK_LIMBS], vel[WK_LIMBS], from[WK_LIMBS];
     f8 lo[WK_LINKS], hi[WK_LINKS];
     for (int i = 0; i < WK_LIMBS; i++) { pos[i] = v8_load(r->pos[i]); vel[i] = v8_load(r->vel[i]); }
@@ -157,12 +118,12 @@ static void step_ragdolls(const WkPhys *p, const WkRagdollStep *step, WkRagdoll8
             pos[b] = v8_mad(front, f8_mul(k, f8_set(LIMB_WEIGHT[b])), pos[b]);
         }
         for (int i = 0; i < WK_LIMBS; i++) {
-            const f8 radius = f8_set(LIMB_RADIUS[i]), wall = f8_sub(half, radius);
-            f8 sx, sz, height = ground8(p, pos[i].x, pos[i].z, &sx, &sz);
+            const f8 radius = f8_mul(f8_set(LIMB_RADIUS[i]), size), wall = f8_sub(half, radius);
+            f8 sx, sz, height = ground8(r, pos[i].x, pos[i].z, &sx, &sz);
             f8 per = f8_div(one, f8_sqrt(f8_mad(sx, sx, f8_mad(sz, sz, one))));
             v8 up = v8_of(f8_mul(f8_neg(sx), per), per, f8_mul(f8_neg(sz), per));
             pos[i] = push_out(pos[i], from[i], up, f8_sub(radius, f8_mul(f8_sub(pos[i].y, height), per)), friction);
-            for (uint32_t b = 0; b < near.count; b++) pos[i] = meet_box(pos[i], &from[i], radius, near.lo[b], near.hi[b], friction);
+            for (uint32_t b = 0; b < r->boxes; b++) pos[i] = meet_box(pos[i], &from[i], radius, r->lo[b], r->hi[b], friction);
             pos[i].x = f8_clamp(pos[i].x, f8_neg(wall), wall);
             pos[i].z = f8_clamp(pos[i].z, f8_neg(wall), wall);
             vel[i] = v8_mul(v8_sub(pos[i], from[i]), per_h);
@@ -180,10 +141,10 @@ static void step_ragdolls(const WkPhys *p, const WkRagdollStep *step, WkRagdoll8
     f8_store(r->speed, f8_and(awake, f8_sqrt(fastest)));
 }
 
-void WK_FN(wk_ragdolls)(const WkPhys *p, const WkRagdollStep *step, WkRagdoll8 *r, uint32_t count) {
+void WK_FN(wk_ragdolls)(const WkRagdollStep *step, WkRagdoll8 *r, uint32_t count) {
     for (uint32_t i = 0; i < count; i++) {
         int any = 0;
         for (int k = 0; k < 8; k++) any |= r[i].awake[k] != 0.0f;
-        if (any) step_ragdolls(p, step, &r[i]);
+        if (any) step_ragdolls(step, &r[i]);
     }
 }

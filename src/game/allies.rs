@@ -19,6 +19,8 @@ use crate::game::items::{Item, ItemKind, Pack, BURDENED, CARRY};
 use crate::game::soldier::{self, Gender, Hauling, Offhand, Outfit, SoldierPose};
 use crate::game::lean;
 use crate::game::leap::{self, Leap};
+use crate::game::limp::Loose;
+use crate::game::ragdoll::Id;
 use crate::game::nav::Nav;
 use crate::game::player::Stance;
 use crate::game::weapons::{Inventory, WeaponKind};
@@ -298,6 +300,12 @@ pub struct Ally {
     pub brain: Brain,
     /// Who has it in their hands while it cannot walk.
     pub carried: Option<Carried>,
+    /// Its ragdoll, once dead.
+    pub limp: Option<Id>,
+    /// Somebody has just let go of it from their shoulder.
+    pub loose: Option<Loose>,
+    /// Feet of whoever drags it.
+    pub pulled: Option<Vec3>,
     /// Going for a wounded, or taking them to safety.
     pub errand: Option<Errand>,
     /// Going to plant something, or for something planted.
@@ -463,6 +471,9 @@ impl Ally {
             weapon: role.weapon(),
             vital: Vital::Up,
             fall: 0.0,
+            limp: None,
+            loose: None,
+            pulled: None,
             unhurt: REST_AFTER,
             healing: 0.0,
             burst: 0,
@@ -685,6 +696,8 @@ pub struct AllyManager {
     pub dangers: Vec<(Vec2, f32)>,
     /// The dead soldier that somebody threw, and its speed.
     flying: Option<(usize, Vec3)>,
+    /// The one that flies has just hit somebody.
+    stopped: bool,
     /// Seconds until somebody looks for wounded to rescue.
     look: f32,
     spawn_counter: u32,
@@ -716,6 +729,7 @@ impl AllyManager {
             cues: Vec::with_capacity(16),
             dangers: Vec::with_capacity(48),
             flying: None,
+            stopped: false,
             look: 0.0,
             spawn_counter: 0,
             of_1944: false,
@@ -1748,12 +1762,59 @@ impl AllyManager {
         }
     }
 
+    /// Soldier `i` with the feet at `ground`.
+    fn pose(&self, i: usize, ground: Vec3) -> SoldierPose {
+        let flash_col = [1.60, 0.35, 0.25, 1.0];
+        let ally = &self.allies[i];
+        let vel = self.velocities.get(i).copied().unwrap_or(Vec2::ZERO);
+        let stride = if ally.seat.is_some() { ally.gait } else { gait::stride(vel.length()) };
+        let recoil = (ally.muzzle_timer / ALLY_MUZZLE_FLASH_DUR).clamp(0.0, 1.0);
+
+        let weapon = ally.weapon;
+        let (tuck, hands) = ally.leap.map_or((0.0, false), |l| l.tuck());
+        let dodge_tuck = if ally.dodge.active() { (ally.dodge.progress() * std::f32::consts::PI).sin() * 0.38 } else { 0.0 };
+        let offhand = ally
+            .toss
+            .or(ally.stun)
+            .map(|t| (Offhand::Throw(MeshId::HandGrenade), t.1))
+            .or((ally.strike < 1.0).then_some((Offhand::Knife, ally.strike)))
+            .or((ally.swap > 0.0).then_some((Offhand::Swap, 1.0 - ally.swap / crate::game::squad::arsenal::SWAP_TIME)))
+            .or((ally.scavenge_anim > 0.0).then_some((Offhand::Reach, 1.0 - ally.scavenge_anim / 0.48)))
+            .or((ally.handoff > 0.0).then_some((Offhand::Reach, 1.0 - ally.handoff / 0.42)));
+        SoldierPose {
+                ground,
+                yaw: ally.yaw,
+                stride,
+                phase: ally.walk_phase,
+                move_angle: if ally.seat.is_some() { 0.0 } else { vel.x.atan2(vel.y) - ally.yaw },
+                lean: 0.09 * stride,
+                recoil,
+                reload: ally.reload_progress(),
+                death: ally.fall,
+                weapon,
+                unarmed: hands.then_some(0.8),
+                seated: ally.seat.is_some() && ally.ride == Ride::Sitting,
+                crouch: ally.crouch.max(tuck).max(dodge_tuck),
+                prone: ally.prone,
+                sights: ally.sights,
+                tilt: (ally.tilt + ally.dodge.bank(ally.yaw) * 0.85).clamp(-1.0, 1.0),
+                offhand,
+                haul: match (ally.pinned > 0.05, ally.carried, ally.errand) {
+                    (true, _, _) => Some(Hauling::Pinned(ally.pinned)),
+                    (_, Some(Carried { slung: Some(_), .. }), _) => Some(Hauling::Slung),
+                    (_, _, Some(Errand { to: Some(_), slung, .. })) => Some(if slung { Hauling::Shoulder } else { Hauling::Drag }),
+                    _ => None,
+                },
+                outfit: ally.outfit,
+                tint: lerp_col(squad_tint(ally.outfit), flash_col, ally.hit_flash),
+        }
+    }
+
     /// Renders articulated friendly soldiers with blue-gray fatigues.
     pub fn render(&self, renderer: &mut Renderer, world: &World) {
-        let flash_col = [1.60, 0.35, 0.25, 1.0];
-
         for (i, ally) in self.allies.iter().enumerate() {
-            if ally.hidden() || ally.carried.is_some_and(|c| c.unseen) {
+            // The dead with a ragdoll are drawn with the others: `Limp`.
+            if ally.hidden() || ally.limp.is_some() || ally.carried.is_some_and(|c| c.unseen) {
                 continue;
             }
             let ground = Self::ground_of(ally);
@@ -1761,10 +1822,6 @@ impl AllyManager {
                 continue;
             }
             renderer.push_capsule_shadow(ground + Vec3::Y * 0.72, 0.44);
-            let vel = self.velocities.get(i).copied().unwrap_or(Vec2::ZERO);
-            let stride = if ally.seat.is_some() { ally.gait } else { gait::stride(vel.length()) };
-            let recoil = (ally.muzzle_timer / ALLY_MUZZLE_FLASH_DUR).clamp(0.0, 1.0);
-
             // Crisp glowing RTS selection ring under selected soldiers
             if ally.selected {
                 let ring_mat = Mat4::from_scale_rotation_translation(
@@ -1781,44 +1838,8 @@ impl AllyManager {
                 );
             }
 
-            let weapon = ally.weapon;
-            let (tuck, hands) = ally.leap.map_or((0.0, false), |l| l.tuck());
-            let dodge_tuck = if ally.dodge.active() { (ally.dodge.progress() * std::f32::consts::PI).sin() * 0.38 } else { 0.0 };
-            let offhand = ally
-                .toss
-                .or(ally.stun)
-                .map(|t| (Offhand::Throw(MeshId::HandGrenade), t.1))
-                .or((ally.strike < 1.0).then_some((Offhand::Knife, ally.strike)))
-                .or((ally.swap > 0.0).then_some((Offhand::Swap, 1.0 - ally.swap / crate::game::squad::arsenal::SWAP_TIME)))
-                .or((ally.scavenge_anim > 0.0).then_some((Offhand::Reach, 1.0 - ally.scavenge_anim / 0.48)))
-                .or((ally.handoff > 0.0).then_some((Offhand::Reach, 1.0 - ally.handoff / 0.42)));
-            let pose = SoldierPose {
-                    ground,
-                    yaw: ally.yaw,
-                    stride,
-                    phase: ally.walk_phase,
-                    move_angle: if ally.seat.is_some() { 0.0 } else { vel.x.atan2(vel.y) - ally.yaw },
-                    lean: 0.09 * stride,
-                    recoil,
-                    reload: ally.reload_progress(),
-                    death: ally.fall,
-                    weapon,
-                    unarmed: hands.then_some(0.8),
-                    seated: ally.seat.is_some() && ally.ride == Ride::Sitting,
-                    crouch: ally.crouch.max(tuck).max(dodge_tuck),
-                    prone: ally.prone,
-                    sights: ally.sights,
-                    tilt: (ally.tilt + ally.dodge.bank(ally.yaw) * 0.85).clamp(-1.0, 1.0),
-                    offhand,
-                    haul: match (ally.pinned > 0.05, ally.carried, ally.errand) {
-                        (true, _, _) => Some(Hauling::Pinned(ally.pinned)),
-                        (_, Some(Carried { slung: Some(_), .. }), _) => Some(Hauling::Slung),
-                        (_, _, Some(Errand { to: Some(_), slung, .. })) => Some(if slung { Hauling::Shoulder } else { Hauling::Drag }),
-                        _ => None,
-                    },
-                    outfit: ally.outfit,
-                    tint: lerp_col(squad_tint(ally.outfit), flash_col, ally.hit_flash),
-            };
+            let pose = self.pose(i, ground);
+            let (weapon, stride) = (pose.weapon, pose.stride);
             // Aboard there is no ground to step on
             let weapon_mat = match self.moves.get(i).filter(|_| ally.seat.is_none()) {
                 Some(moves) => soldier::submit_moving(renderer, &pose, moves),
@@ -1840,7 +1861,7 @@ impl AllyManager {
             }
 
             if ally.muzzle_timer > 0.0 {
-                let m = soldier::flash_matrix(weapon_mat, weapon, 0.08 + recoil * 0.18, recoil * 3.1);
+                let m = soldier::flash_matrix(weapon_mat, weapon, 0.08 + pose.recoil * 0.18, pose.recoil * 3.1);
                 submit_part(renderer, MeshId::Particle, m, [1.0, 0.86, 0.32, 2.3], ground);
             }
         }
