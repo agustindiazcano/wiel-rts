@@ -73,7 +73,7 @@ impl ApplicationHandler for App {
         let size = window.inner_size();
         let meshes = build_all_meshes();
         let mut renderer = pollster::block_on(Renderer::new(Some(window.clone()), &content(&meshes), &options()));
-        register_impostors(&mut renderer, &meshes);
+        register_pictures(&mut renderer, &meshes);
         let mut game = Game::new(size.width.max(1) as f32, size.height.max(1) as f32);
         prepare_editor(&mut game, meshes);
         // Scripts always start from the same settings.
@@ -277,8 +277,9 @@ impl ApplicationHandler for App {
     }
 }
 
-/// Registers distant foliage and storm cloud meshes for RAM-cached octahedral impostors.
-fn register_impostors(renderer: &mut Renderer, meshes: &[wiel_engine::mesh::OptimizedMesh]) {
+/// Registers the pictures that stand for something else: simulated smoke, distant foliage and storm clouds.
+fn register_pictures(renderer: &mut Renderer, meshes: &[wiel_engine::mesh::OptimizedMesh]) {
+    renderer.set_smoke_sheet(game::ordnance::smoke_sheet());
     use crate::game::ids::MeshId;
     for (id, dist) in [
         (MeshId::Tree, 55.0),
@@ -310,7 +311,7 @@ fn run_headless() {
     let mut console = DebugConsole::from_args();
     let meshes = build_all_meshes();
     let mut renderer = pollster::block_on(Renderer::new(None, &content(&meshes), &options()));
-    register_impostors(&mut renderer, &meshes);
+    register_pictures(&mut renderer, &meshes);
     let (w, h) = renderer.size();
     let mut game = Game::new(w as f32, h as f32);
     prepare_editor(&mut game, meshes);

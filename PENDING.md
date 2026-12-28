@@ -22,6 +22,9 @@
   - [ ] Planar water reflections + interactive wakes, **FFT Convolution Bloom** (aperture diffraction), cinematic **Bokeh DOF**, full-resolution GI (SDF GI / Radiance Cascades), and Windows TDR-safe dispatch splitting.
 - [ ] **Dedicated GPU & `--release` benchmarks**: run all presets and `sandbox/bench_graphics.txt` on a dedicated GPU (only Intel UHD 620 measured so far).
 
+- [ ] 🟡 **Simulated smoke** (`feat/smoke-sheets`, game and engine): play it by hand, make the late smoke denser, and add variants (fuel, grenade, dust).
+- [ ] 🟡 **Snow and ice**: ANTARCTICA uses `MAT_PLAIN`, a flat color. It needs materials of snow and ice in the engine: relief at several scales that fades with the size of the pixel, light through the snow, glints, and ice seen in depth.
+
 ### 2. High-Priority Manual Playtesting, Missions, UI & Audio
 - [ ] **`HOLLOW STATION`**: play full mission by hand (stage difficulty, 110 s escape, squad through doors, `J` radial orders, stalking/ceiling aliens), and decide whether large close creatures should fade in over-the-shoulder view. (`sandbox/bench_hollow.txt` `--release` baseline recorded in `LASTCONTEXT.md`.)
 - [ ] **`THE VAULT`**: play full mission by hand (exosuit weight/speed, cannon, queen, bridge steam, 80 s escape) and add dedicated suit/gate/voice audio.
