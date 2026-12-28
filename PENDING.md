@@ -22,7 +22,7 @@
   - [ ] Planar water reflections + interactive wakes, **FFT Convolution Bloom** (aperture diffraction), cinematic **Bokeh DOF**, full-resolution GI (SDF GI / Radiance Cascades), and Windows TDR-safe dispatch splitting.
 - [ ] **Dedicated GPU & `--release` benchmarks**: run all presets and `sandbox/bench_graphics.txt` on a dedicated GPU (only Intel UHD 620 measured so far).
 
-- [ ] 🟡 **Simulated smoke** (`feat/smoke-sheets`, game and engine): play it by hand, make the late smoke denser, and add variants (fuel, grenade, dust).
+- [ ] 🟡 **Simulated smoke** (`feat/smoke-sheets`, game and engine): play it by hand. Denser late smoke and the kinds (fuel, charge, earth) are done in `feat/smoke-variants`; charges in the maps made in the editor always leave gray smoke, whatever their ground.
 - [ ] 🟡 **Snow and ice** (`feat/snow-ice`, game and engine): done on ANTARCTICA. Left: play it by hand; the tracks of the vehicles can hardly be seen among the relief; footprints; the SNOW and ICE grounds of the maps made in the editor still use `MAT_PLAIN`; try another GPU.
 
 ### 2. High-Priority Manual Playtesting, Missions, UI & Audio

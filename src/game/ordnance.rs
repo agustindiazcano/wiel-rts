@@ -11,7 +11,7 @@ use wiel_engine::smoke::{Plume, SmokeSheet};
 use wiel_engine::types::{InstanceRaw, Sprite};
 
 use crate::game::ids::MeshId;
-use crate::game::models::terrain_height;
+use crate::game::models::{ground_soil, terrain_height};
 
 const MAX_SHELLS: usize = 900;
 const MAX_ROCKETS: usize = 72;
@@ -65,16 +65,49 @@ struct Puff {
     plume: bool,
 }
 
-/// Simulated explosion (`tools/smoke-lab`): the first half of the sheet, once.
+/// What a simulated explosion looks like (`tools/smoke-lab`).
+#[derive(Copy, Clone, Debug, PartialEq)]
+enum Charge {
+    /// A ball of fire that turns into black smoke.
+    Fuel,
+    /// A flash and gray smoke that opens low.
+    Shell,
+    /// Earth of this color, that goes up and falls.
+    Dirt([u8; 3]),
+}
+
+impl Charge {
+    /// First frame in the sheet, seconds that its frames last at their own size, and those it is seen.
+    /// The smoke stays a little after its last frame, while the wind tears it.
+    fn play(self) -> (u32, f32, f32) {
+        match self {
+            Self::Fuel => (0, 6.0, 9.0),
+            Self::Shell => (2 * PART, 5.0, 7.0),
+            Self::Dirt(_) => (3 * PART, 5.0, 6.5),
+        }
+    }
+
+    /// Color when it is `late`, from 0 to 1: it mixes with the air.
+    fn color(self, late: f32) -> [u8; 3] {
+        match self {
+            Self::Fuel => [(12.0 + 22.0 * late) as u8; 3],
+            Self::Shell => [42.0, 40.0, 37.0].map(|c| (c + 26.0 * late) as u8),
+            Self::Dirt(c) => c,
+        }
+    }
+}
+
+/// Simulated explosion: its part of the sheet, once.
 #[derive(Copy, Clone, Debug)]
 struct Blast {
     pos: Vec3,
     size: f32,
     age: f32,
     mirror: bool,
+    charge: Charge,
 }
 
-/// Simulated fire: the second half of the sheet, around and around while somebody feeds it.
+/// Simulated fire: the second part of the sheet, around and around while somebody feeds it.
 #[derive(Copy, Clone, Debug)]
 struct Pyre {
     pos: Vec3,
@@ -86,12 +119,10 @@ struct Pyre {
 
 const MAX_BLASTS: usize = 32;
 const MAX_PYRES: usize = 40;
-/// Frames of each half of the sheet, and the seconds they last at their own size.
-const HALF: u32 = 32;
-const BLAST_TIME: f32 = 5.0;
+/// Frames of each part of the sheet: fuel, fire, shell and dirt.
+const PART: u32 = 32;
+/// Seconds of the fire at its own size.
 const PYRE_TIME: f32 = 3.2;
-/// The smoke stays a little after its last frame, while the wind tears it.
-const BLAST_LIFE: f32 = 7.0;
 /// Seconds that a fire takes to go out.
 const PYRE_FADE: f32 = 1.6;
 /// Smaller explosions are only soft puffs.
@@ -99,24 +130,25 @@ const BLAST_LEAST: f32 = 0.3;
 
 static SHEET: &[u8] = include_bytes!("../../assets/smoke/sheet.wsm");
 
-/// The pictures of both.
+/// The pictures of all of them.
 pub fn smoke_sheet() -> SmokeSheet<'static> {
     SmokeSheet::parse(SHEET).expect("embedded sheet.wsm is valid")
 }
 
 /// Place in the sheet of an explosion of `age` seconds. Its frames are packed at the start.
-fn blast_frame(age: f32) -> (f32, u32) {
-    let last = (HALF - 1) as f32;
-    let f = (((age - 0.02) / (BLAST_TIME - 0.02)).clamp(0.0, 1.0).sqrt() * last).min(last - 0.001);
+fn blast_frame(charge: Charge, age: f32) -> (f32, u32) {
+    let (first, time, _) = charge.play();
+    let last = (PART - 1) as f32;
+    let f = first as f32 + (((age - 0.02) / (time - 0.02)).clamp(0.0, 1.0).sqrt() * last).min(last - 0.001);
     (f, f as u32 + 1)
 }
 
 /// Place in the sheet of a fire that never ends.
 fn pyre_frame(age: f32) -> (f32, u32) {
-    let f = (age / PYRE_TIME).fract() * HALF as f32;
-    let at = (f as u32).min(HALF - 1);
+    let f = (age / PYRE_TIME).fract() * PART as f32;
+    let at = (f as u32).min(PART - 1);
     // The fraction stays under 1, or adding it would round up to a frame that does not exist
-    (HALF as f32 + at as f32 + f.fract().min(0.999), HALF + (at + 1) % HALF)
+    (PART as f32 + at as f32 + f.fract().min(0.999), PART + (at + 1) % PART)
 }
 
 /// Burning decoy dropped by an aircraft.
@@ -278,8 +310,18 @@ impl Ordnance {
         }
     }
 
-    /// Fireball with a rising column of smoke.
+    /// Fireball with a rising column of smoke: whatever burns.
     pub fn explosion(&mut self, pos: Vec3, size: f32) {
+        self.blow(pos, size, Charge::Fuel);
+    }
+
+    /// Explosive without fuel: a grenade, a shell or a charge. In loose ground it throws up the earth.
+    pub fn burst(&mut self, pos: Vec3, size: f32) {
+        let low = pos.y - terrain_height(pos.x, pos.z) < 0.9;
+        self.blow(pos, size, ground_soil(pos.x, pos.z).filter(|_| low).map_or(Charge::Shell, Charge::Dirt));
+    }
+
+    fn blow(&mut self, pos: Vec3, size: f32, charge: Charge) {
         let mut rng = rand::thread_rng();
         self.flash(pos + Vec3::Y * 2.0 * size, 38.0 * size.max(0.6), 1.0);
         self.bursts.push(Burst { pos, size });
@@ -307,7 +349,7 @@ impl Ordnance {
         }
         let big = size >= BLAST_LEAST;
         if big {
-            let b = Blast { pos: if pos.y - gy < 2.5 * size { Vec3::new(pos.x, gy, pos.z) } else { pos - Vec3::Y * 2.0 * size }, size, age: 0.05, mirror: rng.gen_bool(0.5) };
+            let b = Blast { pos: if pos.y - gy < 2.5 * size { Vec3::new(pos.x, gy, pos.z) } else { pos - Vec3::Y * 2.0 * size }, size, age: 0.05, mirror: rng.gen_bool(0.5), charge };
             if self.blasts.len() < MAX_BLASTS {
                 self.blasts.push(b);
             } else if let Some(old) = self.blasts.iter_mut().max_by(|a, b| a.age.total_cmp(&b.age)) {
@@ -446,7 +488,7 @@ impl Ordnance {
                 Guide::Target(_) => self.explosion(pos, 1.5),
                 Guide::Free if pos.y > floor + 0.2 => self.flak(pos),
                 Guide::Free if floor <= 0.05 => self.splash(Vec3::new(pos.x, 0.0, pos.z), 1.3),
-                Guide::Free => self.explosion(Vec3::new(pos.x, floor, pos.z), 0.8),
+                Guide::Free => self.burst(Vec3::new(pos.x, floor, pos.z), 0.8),
             }
         }
         // A big one is slower, like anything that is seen to fall from high
@@ -455,7 +497,7 @@ impl Ordnance {
             if b.age > 1.0 {
                 b.pos += Vec3::new(0.5, 0.25, 0.2) * dt;
             }
-            b.age < BLAST_LIFE
+            b.age < b.charge.play().2
         });
         self.pyres.retain_mut(|p| {
             p.age += dt;
@@ -520,10 +562,12 @@ impl Ordnance {
         let plumes = renderer.draws_plumes();
         if plumes {
             for b in &self.blasts {
-                let (frame, next) = blast_frame(b.age);
-                let late = ((b.age - 1.6) / (BLAST_LIFE - 1.6)).clamp(0.0, 1.0);
-                let shade = (15.0 + 34.0 * late) as u8;
-                renderer.submit_plume(Plume { pos: b.pos, scale: 1.1 * b.size, frame, next, mirror: b.mirror, color: [shade, shade, shade, (250.0 * (1.0 - late * late)) as u8], heat: 1.0, erosion: late * 0.8 });
+                let (frame, next) = blast_frame(b.charge, b.age);
+                // It goes only at the end: the simulation already thins it
+                let life = b.charge.play().2;
+                let late = ((b.age / life - 0.6) / 0.4).clamp(0.0, 1.0);
+                let [red, green, blue] = b.charge.color(late);
+                renderer.submit_plume(Plume { pos: b.pos, scale: 1.1 * b.size, frame, next, mirror: b.mirror, color: [red, green, blue, (250.0 * (1.0 - late * late)) as u8], heat: 1.0, erosion: late * 0.7 });
             }
             for p in &self.pyres {
                 let (frame, next) = pyre_frame(p.age / p.size.sqrt().clamp(0.7, 1.4));
@@ -562,16 +606,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn plumes_play_their_half_of_the_sheet() {
-        smoke_sheet();
-        let mut before = 0.0;
+    fn plumes_play_their_part_of_the_sheet() {
+        assert_eq!(smoke_sheet().len() as u32, 4 * PART);
+        let mut before = [0.0; 3];
         for k in 0..=700 {
             let age = k as f32 * 0.01;
-            let (f, next) = blast_frame(age);
-            assert!(f >= before && next < HALF && next == f as u32 + 1, "{age}: {f} {next}");
-            before = f;
+            for (charge, before) in [Charge::Fuel, Charge::Shell, Charge::Dirt([0; 3])].into_iter().zip(&mut before) {
+                let (f, next) = blast_frame(charge, age);
+                let first = charge.play().0;
+                assert!(f >= *before && f >= first as f32 && next < first + PART && next == f as u32 + 1, "{charge:?} {age}: {f} {next}");
+                *before = f;
+            }
             let (f, next) = pyre_frame(age);
-            assert!((HALF as f32..(2 * HALF) as f32).contains(&f) && (HALF..2 * HALF).contains(&next), "{age}: {f} {next}");
+            assert!((PART as f32..(2 * PART) as f32).contains(&f) && (PART..2 * PART).contains(&next), "{age}: {f} {next}");
         }
         // One fire fed many times is one fire, and it goes out
         let mut o = Ordnance::default();

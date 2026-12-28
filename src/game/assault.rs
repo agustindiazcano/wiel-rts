@@ -855,7 +855,7 @@ impl Assault {
                 self.noises.push((Sfx::M249, muzzle));
                 if (t * 5.5) as u32 % 3 == 0 {
                     let hit = foe + Vec3::new(rng.gen_range(-4.0..4.0), 0.0, rng.gen_range(-1.0..4.0));
-                    ord.explosion(on_ground(Vec2::new(hit.x, hit.z)), 0.45);
+                    ord.burst(on_ground(Vec2::new(hit.x, hit.z)), 0.45);
                 }
             }
         }
@@ -1029,7 +1029,7 @@ impl Assault {
                 self.noises.push((if size > 0.5 { Sfx::Boom } else { Sfx::M249 }, from));
             }
             if before < at && t >= at {
-                ord.explosion(ground, size);
+                ord.burst(ground, size);
             }
         }
     }
@@ -1087,7 +1087,7 @@ impl Assault {
         }
         for (at, x, z, size) in LAND {
             if now(at) {
-                ord.explosion(on_ground(Vec2::new(x, z)), size * 1.35);
+                ord.burst(on_ground(Vec2::new(x, z)), size * 1.35);
             }
         }
     }
