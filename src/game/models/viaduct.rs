@@ -426,7 +426,8 @@ pub fn build(part: Part, far: u8) -> MeshData {
     let u = [middle - half, if part == Part::Foot { END } else { middle + half }];
     let level = |u: f32| line.level(u).unwrap_or(0.0);
     let flat = matches!(part, Part::Span | Part::Join);
-    let step = if part == Part::Join { 2.0 } else { steps(flat) };
+    // The way out starts and ends at 2 m; from far away nobody sees the difference
+    let step = if part == Part::Join { if far > 1 { 4.0 } else { 2.0 } } else { steps(flat) };
     let strip = Strip { level: &level, left: &|_| -WIDE, right: &|_| WIDE, rails: &|u| [true, part != Part::Join || !open(u)] };
     lay(&mut b, &strip, u, middle, step, plain);
     let blocks = if part == Part::Rise { vec![middle - BLOCK * 0.5, middle + BLOCK * 0.5] } else { vec![middle] };
