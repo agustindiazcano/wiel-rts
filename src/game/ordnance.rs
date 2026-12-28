@@ -7,6 +7,7 @@ use rand::Rng;
 use wiel_engine::decals::{Decal, DecalKind};
 use wiel_engine::particles::ParticleBurst;
 use wiel_engine::renderer::Renderer;
+use wiel_engine::smoke::{Plume, SmokeSheet};
 use wiel_engine::types::{InstanceRaw, Sprite};
 
 use crate::game::ids::MeshId;
@@ -60,6 +61,62 @@ struct Puff {
     turn: f32,
     /// Opacity while it is young.
     dense: f32,
+    /// Part of an explosion or a fire that a simulated plume draws whole, where there are plumes.
+    plume: bool,
+}
+
+/// Simulated explosion (`tools/smoke-lab`): the first half of the sheet, once.
+#[derive(Copy, Clone, Debug)]
+struct Blast {
+    pos: Vec3,
+    size: f32,
+    age: f32,
+    mirror: bool,
+}
+
+/// Simulated fire: the second half of the sheet, around and around while somebody feeds it.
+#[derive(Copy, Clone, Debug)]
+struct Pyre {
+    pos: Vec3,
+    size: f32,
+    age: f32,
+    /// Seconds since it was fed.
+    hungry: f32,
+}
+
+const MAX_BLASTS: usize = 32;
+const MAX_PYRES: usize = 40;
+/// Frames of each half of the sheet, and the seconds they last at their own size.
+const HALF: u32 = 32;
+const BLAST_TIME: f32 = 5.0;
+const PYRE_TIME: f32 = 3.2;
+/// The smoke stays a little after its last frame, while the wind tears it.
+const BLAST_LIFE: f32 = 7.0;
+/// Seconds that a fire takes to go out.
+const PYRE_FADE: f32 = 1.6;
+/// Smaller explosions are only soft puffs.
+const BLAST_LEAST: f32 = 0.3;
+
+static SHEET: &[u8] = include_bytes!("../../assets/smoke/sheet.wsm");
+
+/// The pictures of both.
+pub fn smoke_sheet() -> SmokeSheet<'static> {
+    SmokeSheet::parse(SHEET).expect("embedded sheet.wsm is valid")
+}
+
+/// Place in the sheet of an explosion of `age` seconds. Its frames are packed at the start.
+fn blast_frame(age: f32) -> (f32, u32) {
+    let last = (HALF - 1) as f32;
+    let f = (((age - 0.02) / (BLAST_TIME - 0.02)).clamp(0.0, 1.0).sqrt() * last).min(last - 0.001);
+    (f, f as u32 + 1)
+}
+
+/// Place in the sheet of a fire that never ends.
+fn pyre_frame(age: f32) -> (f32, u32) {
+    let f = (age / PYRE_TIME).fract() * HALF as f32;
+    let at = (f as u32).min(HALF - 1);
+    // The fraction stays under 1, or adding it would round up to a frame that does not exist
+    (HALF as f32 + at as f32 + f.fract().min(0.999), HALF + (at + 1) % HALF)
 }
 
 /// Burning decoy dropped by an aircraft.
@@ -87,6 +144,8 @@ pub struct Ordnance {
     shells: Vec<Shell>,
     rockets: Vec<Rocket>,
     puffs: Vec<Puff>,
+    blasts: Vec<Blast>,
+    pyres: Vec<Pyre>,
     decoys: Vec<Decoy>,
     flashes: [(Vec3, f32, f32); FLASHES],
     next_flash: usize,
@@ -103,6 +162,8 @@ impl Default for Ordnance {
             shells: Vec::with_capacity(MAX_SHELLS),
             rockets: Vec::with_capacity(MAX_ROCKETS),
             puffs: Vec::with_capacity(MAX_PUFFS),
+            blasts: Vec::with_capacity(MAX_BLASTS),
+            pyres: Vec::with_capacity(MAX_PYRES),
             decoys: Vec::with_capacity(MAX_DECOYS),
             flashes: [(Vec3::ZERO, 0.0, 0.0); FLASHES],
             next_flash: 0,
@@ -119,6 +180,8 @@ impl Ordnance {
         self.shells.clear();
         self.rockets.clear();
         self.puffs.clear();
+        self.blasts.clear();
+        self.pyres.clear();
         self.decoys.clear();
         self.craters.clear();
         self.gpu_bursts.clear();
@@ -178,21 +241,28 @@ impl Ordnance {
 
     pub fn smoke(&mut self, pos: Vec3, vel: Vec3, size: f32, life: f32, shade: f32) {
         let turn = rand::thread_rng().gen_range(0.0..6.28);
-        self.puff(Puff { pos, vel, size, grow: size * 0.8 / life.max(0.5), age: 0.0, life, color: [shade, shade * 0.98, shade * 0.95], fire: 0.0, turn, dense: 0.62 });
+        self.puff(Puff { pos, vel, size, grow: size * 0.8 / life.max(0.5), age: 0.0, life, color: [shade, shade * 0.98, shade * 0.95], fire: 0.0, turn, dense: 0.62, plume: false });
     }
 
     /// One lick of a fire that keeps burning.
     pub fn blaze(&mut self, pos: Vec3, size: f32) {
         let mut rng = rand::thread_rng();
+        // Whoever burns calls this again and again: the same fire goes on
+        let room = self.pyres.len() < MAX_PYRES;
+        match self.pyres.iter_mut().find(|p| p.pos.distance_squared(pos) < 1.5 * size * size) {
+            Some(p) => (p.pos, p.hungry) = (pos, 0.0),
+            None if room => self.pyres.push(Pyre { pos, size, age: rng.gen_range(0.0..PYRE_TIME) + PYRE_TIME, hungry: 0.0 }),
+            None => {}
+        }
         let off = Vec3::new(rng.gen_range(-0.6..0.6), rng.gen_range(0.0..0.4), rng.gen_range(-0.6..0.6)) * size;
         let shade = rng.gen_range(0.04..0.09);
-        self.puff(Puff { pos: pos + off, vel: Vec3::new(1.0, rng.gen_range(2.6..4.6), 0.4), size: size * rng.gen_range(0.6..1.0), grow: 0.55 * size, age: 0.0, life: rng.gen_range(2.2..3.8), color: [shade; 3], fire: rng.gen_range(0.6..1.0), turn: off.x * 9.0, dense: 0.9 });
+        self.puff(Puff { pos: pos + off, vel: Vec3::new(1.0, rng.gen_range(2.6..4.6), 0.4), size: size * rng.gen_range(0.6..1.0), grow: 0.55 * size, age: 0.0, life: rng.gen_range(2.2..3.8), color: [shade; 3], fire: rng.gen_range(0.6..1.0), turn: off.x * 9.0, dense: 0.9, plume: true });
     }
 
     /// Spray thrown up by a hull.
     pub fn mist(&mut self, pos: Vec3, vel: Vec3, size: f32, life: f32) {
         let turn = rand::thread_rng().gen_range(0.0..6.28);
-        self.puff(Puff { pos, vel, size, grow: size * 1.3, age: 0.0, life, color: [0.86, 0.92, 0.95], fire: 0.0, turn, dense: 0.30 });
+        self.puff(Puff { pos, vel, size, grow: size * 1.3, age: 0.0, life, color: [0.86, 0.92, 0.95], fire: 0.0, turn, dense: 0.30, plume: false });
     }
 
     /// Black burst of an anti-aircraft shell.
@@ -204,7 +274,7 @@ impl Ordnance {
             let off = Vec3::new(rng.gen_range(-1.0..1.0), rng.gen_range(-1.0..1.0), rng.gen_range(-1.0..1.0)) * 1.6;
             let shade = rng.gen_range(0.05..0.13);
             let life = rng.gen_range(2.4..4.2);
-            self.puff(Puff { pos: pos + off, vel: off * 0.7 + Vec3::new(1.2, 0.2, 0.4), size: rng.gen_range(0.9..1.7), grow: 0.55, age: 0.0, life, color: [shade; 3], fire: if k == 0 { 0.16 } else { 0.07 }, turn: off.x * 3.0, dense: 0.92 });
+            self.puff(Puff { pos: pos + off, vel: off * 0.7 + Vec3::new(1.2, 0.2, 0.4), size: rng.gen_range(0.9..1.7), grow: 0.55, age: 0.0, life, color: [shade; 3], fire: if k == 0 { 0.16 } else { 0.07 }, turn: off.x * 3.0, dense: 0.92, plume: false });
         }
     }
 
@@ -235,6 +305,15 @@ impl Ordnance {
                 bounce: 0.50,
             });
         }
+        let big = size >= BLAST_LEAST;
+        if big {
+            let b = Blast { pos: if pos.y - gy < 2.5 * size { Vec3::new(pos.x, gy, pos.z) } else { pos - Vec3::Y * 2.0 * size }, size, age: 0.05, mirror: rng.gen_bool(0.5) };
+            if self.blasts.len() < MAX_BLASTS {
+                self.blasts.push(b);
+            } else if let Some(old) = self.blasts.iter_mut().max_by(|a, b| a.age.total_cmp(&b.age)) {
+                *old = b;
+            }
+        }
         for k in 0..16 {
             let dir = Vec3::new(rng.gen_range(-1.0..1.0), rng.gen_range(0.05..1.2), rng.gen_range(-1.0..1.0));
             let column = k % 3 == 0;
@@ -250,6 +329,7 @@ impl Ordnance {
                 fire: rng.gen_range(0.18..0.55) * size.sqrt(),
                 turn: rng.gen_range(0.0..6.28),
                 dense: 0.95,
+                plume: big,
             });
         }
         for _ in 0..8 {
@@ -263,21 +343,21 @@ impl Ordnance {
         let mut rng = rand::thread_rng();
         let shade = rng.gen_range(0.05..0.10);
         let life = rng.gen_range(0.55..0.95);
-        self.puff(Puff { pos, vel: Vec3::new(rng.gen_range(-0.2..0.5), rng.gen_range(1.4..2.6), rng.gen_range(-0.2..0.4)), size: size * rng.gen_range(0.5..0.8), grow: 0.25 * size, age: 0.0, life, color: [shade; 3], fire: life * 0.8, turn: rng.gen_range(0.0..6.28), dense: 0.75 });
+        self.puff(Puff { pos, vel: Vec3::new(rng.gen_range(-0.2..0.5), rng.gen_range(1.4..2.6), rng.gen_range(-0.2..0.4)), size: size * rng.gen_range(0.5..0.8), grow: 0.25 * size, age: 0.0, life, color: [shade; 3], fire: life * 0.8, turn: rng.gen_range(0.0..6.28), dense: 0.75, plume: false });
     }
 
     /// Heavy gas that hangs over the ground.
     pub fn fume(&mut self, pos: Vec3, size: f32, color: [f32; 3]) {
         let mut rng = rand::thread_rng();
         let k = rng.gen_range(0.8..1.1);
-        self.puff(Puff { pos, vel: Vec3::new(rng.gen_range(-0.3..0.3), rng.gen_range(0.05..0.35), rng.gen_range(-0.3..0.3)), size, grow: size * 0.18, age: 0.0, life: rng.gen_range(1.6..2.6), color: color.map(|c| c * k), fire: 0.0, turn: rng.gen_range(0.0..6.28), dense: 0.30 });
+        self.puff(Puff { pos, vel: Vec3::new(rng.gen_range(-0.3..0.3), rng.gen_range(0.05..0.35), rng.gen_range(-0.3..0.3)), size, grow: size * 0.18, age: 0.0, life: rng.gen_range(1.6..2.6), color: color.map(|c| c * k), fire: 0.0, turn: rng.gen_range(0.0..6.28), dense: 0.30, plume: false });
     }
 
     /// Cloud of spores.
     pub fn spores(&mut self, pos: Vec3, vel: Vec3, size: f32, life: f32) {
         let mut rng = rand::thread_rng();
         let k = rng.gen_range(0.75..1.1);
-        self.puff(Puff { pos, vel, size, grow: size * 0.5 / life.max(0.5), age: 0.0, life, color: [0.44 * k, 0.50 * k, 0.12 * k], fire: 0.0, turn: rng.gen_range(0.0..6.28), dense: 0.42 });
+        self.puff(Puff { pos, vel, size, grow: size * 0.5 / life.max(0.5), age: 0.0, life, color: [0.44 * k, 0.50 * k, 0.12 * k], fire: 0.0, turn: rng.gen_range(0.0..6.28), dense: 0.42, plume: false });
     }
 
     /// Column of water.
@@ -286,7 +366,7 @@ impl Ordnance {
         for k in 0..7 {
             let up = 6.0 + k as f32 * 2.2;
             let off = Vec3::new(rng.gen_range(-0.7..0.7), 0.0, rng.gen_range(-0.7..0.7)) * size;
-            self.puff(Puff { pos: pos + off, vel: Vec3::Y * up * size.sqrt() + off, size: 0.8 * size, grow: 0.8, age: 0.0, life: 1.1, color: [0.80, 0.88, 0.92], fire: 0.0, turn: k as f32, dense: 0.75 });
+            self.puff(Puff { pos: pos + off, vel: Vec3::Y * up * size.sqrt() + off, size: 0.8 * size, grow: 0.8, age: 0.0, life: 1.1, color: [0.80, 0.88, 0.92], fire: 0.0, turn: k as f32, dense: 0.75, plume: false });
         }
     }
 
@@ -369,6 +449,19 @@ impl Ordnance {
                 Guide::Free => self.explosion(Vec3::new(pos.x, floor, pos.z), 0.8),
             }
         }
+        // A big one is slower, like anything that is seen to fall from high
+        self.blasts.retain_mut(|b| {
+            b.age += dt / b.size.sqrt().clamp(0.7, 1.6);
+            if b.age > 1.0 {
+                b.pos += Vec3::new(0.5, 0.25, 0.2) * dt;
+            }
+            b.age < BLAST_LIFE
+        });
+        self.pyres.retain_mut(|p| {
+            p.age += dt;
+            p.hungry += dt;
+            p.hungry < PYRE_FADE
+        });
         self.puffs.retain_mut(|p| {
             p.age += dt;
             p.vel *= 1.0 - (1.1 * dt).min(1.0);
@@ -424,7 +517,23 @@ impl Ordnance {
             let m = Mat4::from_scale_rotation_translation(Vec3::new(5.0, 5.0, r.size * 0.45), rot, tail);
             renderer.submit(MeshId::Tracer, InstanceRaw::new(m, [1.0, 0.62, 0.22, 3.4]), tail, r.size);
         }
-        for p in &self.puffs {
+        let plumes = renderer.draws_plumes();
+        if plumes {
+            for b in &self.blasts {
+                let (frame, next) = blast_frame(b.age);
+                let late = ((b.age - 1.6) / (BLAST_LIFE - 1.6)).clamp(0.0, 1.0);
+                let shade = (15.0 + 34.0 * late) as u8;
+                renderer.submit_plume(Plume { pos: b.pos, scale: 1.1 * b.size, frame, next, mirror: b.mirror, color: [shade, shade, shade, (250.0 * (1.0 - late * late)) as u8], heat: 1.0, erosion: late * 0.8 });
+            }
+            for p in &self.pyres {
+                let (frame, next) = pyre_frame(p.age / p.size.sqrt().clamp(0.7, 1.4));
+                // Between two feedings it burns the same
+                let left = 1.0 - ((p.hungry - 0.5) / (PYRE_FADE - 0.5)).clamp(0.0, 1.0);
+                let young = ((p.age - PYRE_TIME) / 0.8).clamp(0.0, 1.0);
+                renderer.submit_plume(Plume { pos: p.pos - Vec3::Y * 0.2 * p.size, scale: 1.05 * p.size, frame, next, mirror: (p.pos.x * 7.0).sin() > 0.0, color: [14, 13, 13, (245.0 * left * young) as u8], heat: left, erosion: 1.0 - left });
+            }
+        }
+        for p in self.puffs.iter().filter(|p| !(plumes && p.plume)) {
             let k = p.age / p.life;
             let grown = 0.5 + 0.5 * (p.age / 0.12).min(1.0);
             let heat = if p.age < p.fire { 1.0 - 0.75 * p.age / p.fire } else if p.fire > 0.0 { (0.25 - (p.age - p.fire) * 0.8).max(0.0) } else { 0.0 };
@@ -451,6 +560,31 @@ pub fn glow(renderer: &mut Renderer, pos: Vec3, size: f32, color: [u8; 3], stren
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plumes_play_their_half_of_the_sheet() {
+        smoke_sheet();
+        let mut before = 0.0;
+        for k in 0..=700 {
+            let age = k as f32 * 0.01;
+            let (f, next) = blast_frame(age);
+            assert!(f >= before && next < HALF && next == f as u32 + 1, "{age}: {f} {next}");
+            before = f;
+            let (f, next) = pyre_frame(age);
+            assert!((HALF as f32..(2 * HALF) as f32).contains(&f) && (HALF..2 * HALF).contains(&next), "{age}: {f} {next}");
+        }
+        // One fire fed many times is one fire, and it goes out
+        let mut o = Ordnance::default();
+        for _ in 0..30 {
+            o.blaze(Vec3::X, 1.0);
+            o.update(0.1);
+        }
+        assert_eq!(o.pyres.len(), 1);
+        (0..20).for_each(|_| o.update(0.1));
+        assert!(o.pyres.is_empty());
+        (0..90).for_each(|_| o.explosion(Vec3::ZERO, 1.0));
+        assert_eq!(o.blasts.len(), MAX_BLASTS);
+    }
 
     #[test]
     fn missiles_hit_their_target_and_lists_stay_bounded() {

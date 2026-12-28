@@ -139,7 +139,7 @@ macro_rules! setting {
 }
 
 /// Rows of the page, after the preset.
-static SETTINGS: [Setting; 59] = [
+static SETTINGS: [Setting; 60] = [
     setting!("scale", "RENDER SCALE", 3, Unit::Percent, [0.5, 0.6, 0.65, 0.7, 0.8, 0.85, 1.0, 1.25, 1.5, 2.0], render_scale: f32, "PIXELS DRAWN. ABOVE 100% = SUPERSAMPLING (VERY HEAVY)"),
     setting!("fps", "HOLD FRAME RATE", 0, Unit::Rate, [0.0, 30.0, 45.0, 60.0, 90.0, 120.0], target_fps: f32, "SMART GOVERNOR: TRIMS HEAVY PASSES THEN RESOLUTION TO HOLD FPS"),
     Setting {
@@ -237,6 +237,7 @@ static SETTINGS: [Setting; 59] = [
     setting!("heathaze", "HEAT HAZE & SHOCKWAVES", 0, heat_haze, "THERMAL AIR REFRACTION AROUND FIRES - BLASTS AND VTOL JETS"),
     setting!("relief", "SURFACE RELIEF (POM)", 2, parallax, "PARALLAX OCCLUSION DEPTH ON GROUND AND WALLS NEAR YOU"),
     setting!("pomshadow", "POM SELF-SHADOW", 1, pom_self_shadow, "HEIGHTFIELD SELF-SHADOWING ON ROCKS - BRICKS AND TRENCHES"),
+    setting!("smokesheets", "SIMULATED EXPLOSIONS", 1, smoke_sheets, "EXPLOSIONS AND FIRES FROM A GAS SIMULATION. OFF GOES BACK TO SOFT PUFFS"),
     setting!("smokeshadow", "SMOKE SHADOWS", 0, smoke_shadows, "SOFT ANALYTICAL SHADOWS CAST BY DENSE SMOKE PLUMES ONTO GROUND"),
     setting!("grasscoll", "GRASS COLLISION", 0, grass_collision, "GRASS BENDS AROUND SOLDIERS AND VEHICLES + WIND SWAY IN SHADOWS"),
     setting!("impostors", "OCTAHEDRAL IMPOSTORS", 0, impostors, "RAM-CACHED BILLBOARD IMPOSTORS FOR DISTANT TREES AND STORM CLOUDS"),
