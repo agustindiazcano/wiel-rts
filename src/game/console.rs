@@ -159,6 +159,8 @@ commands (one per line, '#' comments):
   spawn N                      spawn N hostiles at the arena edge
   quiet                        removes the hostiles, and no more waves come
   horde infected|aliens N X Z [Y]   N of them in rows from that point; with Y, infected on a floor of TOWN
+  foe KIND X Z [alien]         one hostile by the name of its kind, facing the player and with ten times its health
+  hit N ZONE DAMAGE [BULLETS]  the player shoots live hostile N in the head, torso or legs, whatever is in the hands
   select all|none | order X Z [run] | follow   RTS squad commands
   editor on|off|undo|redo|save|delete|copy   map editor (`--maps DIR` sets the folder of saved maps)
   map made N                        opens map N of those made in the editor
@@ -1328,6 +1330,27 @@ impl DebugConsole {
                         } else if xeno { game.zombies.settle_xeno(at, kind, 0) } else { game.zombies.settle(at, kind, 0) }
                     }),
                     _ => println!("[console] usage: horde infected|aliens N X Z [Y]"),
+                }
+            }
+            "foe" => {
+                use ZombieKind::*;
+                let name = parts.get(1).copied().unwrap_or("");
+                let kind = [Shambler, Runner, Warrior, Brute, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Soldier, Scarab, Mantis, Tyrant, Amalgam, Sower].into_iter().find(|k| format!("{k:?}").eq_ignore_ascii_case(name));
+                match (kind, num(2), num(3)) {
+                    (Some(kind), Some(x), Some(z)) => game.zombies.pose_as_target(Vec2::new(x, z), game.player.position, kind, parts.get(4) == Some(&"alien")),
+                    _ => println!("[console] usage: foe KIND X Z [alien]"),
+                }
+            }
+            "hit" => {
+                let zone = match parts.get(2).copied() {
+                    Some("head") => Zone::Head,
+                    Some("legs") => Zone::Legs,
+                    _ => Zone::Torso,
+                };
+                for _ in 0..num(4).unwrap_or(1.0) as u32 {
+                    if !game.shoot_at(num(1).unwrap_or(0.0) as usize, zone, num(3).unwrap_or(28.0)) {
+                        println!("[console] no such hostile");
+                    }
                 }
             }
             "select" => match parts.get(1).copied() {
