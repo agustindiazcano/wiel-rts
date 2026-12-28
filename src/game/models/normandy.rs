@@ -1,7 +1,9 @@
 //! Omaha beach: the ground from the sea to the fields over the bluff, landing craft, obstacles,
 //! German concrete and the fleet. The sea is at -Z and the Germans at +Z.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::PI;
+#[cfg(test)]
+use std::f32::consts::TAU;
 use std::sync::OnceLock;
 
 use glam::{Quat, Vec2, Vec3};
@@ -443,6 +445,7 @@ pub fn balloon() -> MeshData {
 }
 
 /// Point on a circle, for whoever stands around something.
+#[cfg(test)]
 pub fn around(k: usize, n: usize, r: f32) -> Vec2 {
     Vec2::from_angle(k as f32 / n as f32 * TAU) * r
 }

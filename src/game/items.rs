@@ -23,8 +23,6 @@ pub enum ArmorKind {
 }
 
 impl ArmorKind {
-    pub const ALL: [Self; 3] = [Self::LightVest, Self::TacticalPlate, Self::ExoRig];
-
     pub fn max_durability(self) -> u16 {
         match self {
             Self::LightVest => 80,
@@ -50,14 +48,6 @@ impl ArmorKind {
         }
     }
 
-    pub fn cost(self) -> u32 {
-        match self {
-            Self::LightVest => 120,
-            Self::TacticalPlate => 240,
-            Self::ExoRig => 420,
-        }
-    }
-
     pub fn name(self) -> &'static str {
         match self {
             Self::LightVest => "KEVLAR VEST",
@@ -75,8 +65,6 @@ pub enum GrenadeKind {
 }
 
 impl GrenadeKind {
-    pub const ALL: [Self; 3] = [Self::Frag, Self::Flash, Self::Breach];
-
     pub fn item_kind(self) -> ItemKind {
         match self {
             Self::Frag => ItemKind::Grenade,
@@ -91,10 +79,6 @@ impl GrenadeKind {
             Self::Flash => "FLASH",
             Self::Breach => "BREACH",
         }
-    }
-
-    pub fn name(self) -> &'static str {
-        self.item_kind().name()
     }
 }
 
@@ -122,10 +106,6 @@ impl ToolKind {
             Self::RepairKit => "REPAIR",
             Self::Hammer => "HAMMER",
         }
-    }
-
-    pub fn name(self) -> &'static str {
-        self.item_kind().name()
     }
 }
 

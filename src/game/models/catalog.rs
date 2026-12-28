@@ -25,6 +25,7 @@ pub struct Model {
     /// Kilograms.
     pub mass: f32,
     /// Triangles at full detail, at most.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub budget: u32,
     /// Legs and bars that must not disappear with distance.
     pub thin: bool,

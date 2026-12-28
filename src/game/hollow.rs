@@ -6,7 +6,7 @@ use std::fmt::Write;
 
 use glam::{Mat4, Quat, Vec2, Vec3};
 use rand::Rng;
-use wiel_engine::font::{draw_text, draw_text_centered, StackText};
+use wiel_engine::font::StackText;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use winit::keyboard::KeyCode;
@@ -16,6 +16,7 @@ use crate::game::barriers::OpeningState;
 use crate::game::ids::{MapId, MeshId};
 use crate::game::items::{Item, ItemKind, Pack};
 use crate::game::sound::bank::Sfx;
+use crate::game::ui;
 use crate::game::weapons::WeaponKind;
 use crate::game::world::hollow::{self, Gate, CORE, GLOWS, LIFT, POWER_SWITCH, QUARANTINE_SWITCH, ROOMS, SLEEPERS, START, START_YAW, SURVIVORS, VENTS, WATCH, WAYS};
 use crate::game::zombie::{Sign, ZombieKind};
@@ -487,38 +488,35 @@ impl Game {
             let k = (1.0 - h.total / 2.5).clamp(0.0, 1.0);
             r.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.0, 0.0, 0.0, k]);
             let a = (h.total / 1.2).min((TITLE - h.total) / 1.5).clamp(0.0, 1.0);
-            draw_text_centered(r, "HOLLOW STATION", 0.5, 0.30, 0.020, 0.050, [0.86, 0.93, 0.95, a]);
-            draw_text_centered(r, "LV-2 - SUBLEVEL 3 - XENOBIOLOGY", 0.5, 0.365, 0.0085, 0.021, [0.55, 0.80, 0.84, a]);
-            draw_text_centered(r, "39 HOURS SINCE THE LAST CALL", 0.5, 0.395, 0.0070, 0.018, [0.90, 0.40, 0.26, a]);
+            ui::mission_title(r, "HOLLOW STATION", "LV-2 - SUBLEVEL 3 - XENOBIOLOGY", Some("39 HOURS SINCE THE LAST CALL"), ui::CYAN, a);
         }
         if h.line_left > 0.0 && h.total > 2.0 {
             let a = h.line_left.min(1.0);
-            draw_text_centered(r, h.line, 0.5, if self.camera.is_command() { 0.800 } else { 0.855 }, 0.0062, 0.0165, [0.62, 0.95, 0.72, a]);
+            ui::notice(r, h.line, if self.camera.is_command() { 0.790 } else { 0.845 }, 0.0160, ui::fade(ui::GREEN, a));
         }
-        let end = |r: &mut Renderer, title: &str, line: &str, color: [f32; 3]| {
-            let a = h.t.min(1.0);
-            draw_text_centered(r, title, 0.5, 0.22, 0.018, 0.045, [color[0], color[1], color[2], a]);
-            draw_text_centered(r, line, 0.5, 0.275, 0.0085, 0.021, [0.82, 0.86, 0.88, a]);
-        };
         match h.stage {
             Stage::Won => {
                 let mut text = StackText::<96>::new();
                 let _ = write!(text, "THE CORE IS OUT - {} MARINES WITH YOU - {:.0} S LEFT", h.out, h.count);
-                return end(r, "THE LIFT IS GOING UP", text.as_str(), [0.62, 1.0, 0.70]);
+                ui::alert(r, "THE LIFT IS GOING UP", text.as_str(), ui::fade(ui::GREEN, h.t.min(1.0)));
+                return;
             }
-            Stage::Lost => return end(r, "THE STATION BURNED", "NOBODY REACHED THE LIFT", [1.0, 0.32, 0.20]),
+            Stage::Lost => {
+                ui::alert(r, "THE STATION BURNED", "NOBODY REACHED THE LIFT", ui::fade(ui::RED, h.t.min(1.0)));
+                return;
+            }
             _ => {}
         }
         let Some((at, what)) = h.goal() else { return };
         // Under the name of the command view
-        let y = if self.camera.is_command() { 0.120 } else { 0.092 };
-        draw_text_centered(r, what, 0.5, y, 0.0078, 0.0190, [0.95, 0.82, 0.48, 0.96]);
+        let y = if self.camera.is_command() { 0.114 } else { 0.086 };
+        ui::notice(r, what, y, 0.0175, ui::AMBER);
         if h.stage == Stage::Escape {
             let mut text = StackText::<16>::new();
             let left = h.count.max(0.0);
             let _ = write!(text, "{:.0}:{:02.0}", (left / 60.0).floor(), (left % 60.0).floor());
             let hot = left < 30.0 && (left * 2.0).fract() < 0.5;
-            draw_text_centered(r, text.as_str(), 0.5, y + 0.030, 0.0130, 0.0320, if hot { [1.0, 0.95, 0.90, 1.0] } else { [1.0, 0.26, 0.16, 1.0] });
+            ui::center(r, text.as_str(), 0.5, y + 0.042, 0.0320, if hot { ui::INK } else { ui::RED });
         }
         if !self.player.alive {
             return;
@@ -529,17 +527,12 @@ impl Game {
             if d > REACH + 0.6 {
                 let mut text = StackText::<16>::new();
                 let _ = write!(text, "{:.0} M", d);
-                let aspect = (self.screen_w / self.screen_h).max(0.5);
-                for s in [-1.0f32, 1.0] {
-                    r.submit_hud_rect(p.x + s * 0.0085 - 0.0008, p.y - 0.010, 0.0016, 0.020, [0.95, 0.78, 0.35, 0.8]);
-                    r.submit_hud_rect(p.x - 0.0085, p.y + s * 0.010 - 0.0008 * aspect, 0.017, 0.0016 * aspect, [0.95, 0.78, 0.35, 0.8]);
-                }
-                draw_text(r, text.as_str(), p.x + 0.012, p.y - 0.008, 0.0055, 0.015, [0.95, 0.82, 0.48, 0.85]);
+                ui::waypoint(r, p, text.as_str(), ui::AMBER);
             }
         }
         if let Some((_, hint)) = h.job().filter(|_| h.near) {
-            crate::game::ui::notice(r, hint, 0.632, 0.0175, crate::game::ui::INK);
-            crate::game::ui::bar(r, [0.42, 0.674, 0.16, 0.009], h.work, crate::game::ui::AMBER);
+            ui::notice(r, hint, 0.632, 0.0175, ui::INK);
+            ui::bar(r, [0.42, 0.674, 0.16, 0.009], h.work, ui::AMBER);
         }
     }
 

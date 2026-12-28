@@ -83,18 +83,9 @@ impl ZombieManager {
         }
     }
 
-    pub fn is_crawling(&self, i: usize) -> bool {
-        self.flesh[i].harm.crippled()
-    }
-
     #[cfg(test)]
     pub fn drop_dead(&mut self, i: usize) {
         self.hurt(i, 1e6);
-    }
-
-    #[cfg(test)]
-    pub fn status(&mut self, i: usize) -> &mut Status {
-        &mut self.flesh[i].harm.status
     }
 
     /// A hit in the legs of hostile `i`: it wounds, and it never kills whoever can crawl.
