@@ -467,30 +467,30 @@ impl WeaponKind {
     pub fn support_local(self) -> [f32; 3] {
         match self {
             Self::Pistol => [0.022, -0.060, 0.0],
-            Self::Smg => [0.0, 0.020, 0.21],
+            Self::Smg => [0.0, 0.022, 0.26],
             Self::AssaultRifle => [0.0, 0.035, 0.25],
             Self::Flamethrower => [0.0, -0.040, 0.30],
-            Self::M249 => [0.0, 0.010, 0.28],
+            Self::M249 => [0.0, -0.016, 0.28],
             Self::Shotgun => [0.0, 0.002, 0.27],
             Self::GrenadeLauncher => [0.0, -0.030, 0.26],
             Self::MissileLauncher => [0.0, -0.010, 0.17],
             Self::Revolver => [0.022, -0.060, 0.0],
-            Self::Sniper => [0.0, 0.004, 0.26],
+            Self::Sniper => [0.0, 0.010, 0.26],
             Self::Gatling => [0.0, -0.070, 0.24],
             Self::Plasma => [0.0, 0.008, 0.25],
             Self::SmartGun => [0.0, -0.050, 0.29],
             Self::Colt => [0.022, -0.060, 0.00],
-            Self::Thompson => [0.000, 0.000, 0.22],
+            Self::Thompson => [0.000, 0.008, 0.22],
             Self::Garand => [0.000, 0.012, 0.26],
             Self::CarbineM1 => [0.000, 0.012, 0.24],
-            Self::Bar => [0.000, 0.005, 0.28],
+            Self::Bar => [0.000, -0.016, 0.28],
             Self::TrenchGun => [0.000, 0.002, 0.27],
             Self::Bazooka => [0.000, -0.010, 0.17],
-            Self::Mg42 => [0.000, 0.000, 0.24],
-            Self::Springfield => [0.000, 0.008, 0.26],
+            Self::Mg42 => [0.000, 0.030, 0.24],
+            Self::Springfield => [0.000, 0.015, 0.26],
             Self::Kar98 => [0.000, 0.008, 0.26],
             Self::Kar98Scope => [0.000, 0.008, 0.26],
-            Self::Mp40 => [0.000, -0.010, 0.18],
+            Self::Mp40 => [0.000, 0.006, 0.18],
             Self::Luger => [0.022, -0.060, 0.00],
         }
     }
@@ -948,18 +948,81 @@ impl WeaponKind {
 pub struct Detail(bool);
 
 impl Detail {
+    #[cfg(test)]
+    pub const FINE: Self = Self(true);
+
     pub fn of(renderer: &Renderer) -> Self {
         Self(renderer.by_mode([0.0, 1.0]) > 0.5)
     }
 
-    /// Four weapons have a detailed model for PHOTOREAL; the others are the same in both modes.
+    /// Every weapon has a model traced over photographs for PHOTOREAL; TOASTER keeps the simple ones.
     pub fn pick(self, mesh: MeshId) -> MeshId {
+        if !self.0 {
+            return mesh;
+        }
         match mesh {
-            MeshId::WeaponPistol if self.0 => MeshId::WeaponPistolFine,
-            MeshId::WeaponSmg if self.0 => MeshId::WeaponSmgFine,
-            MeshId::WeaponRifle if self.0 => MeshId::WeaponRifleFine,
-            MeshId::WeaponM249 if self.0 => MeshId::WeaponM249Fine,
+            MeshId::WeaponPistol => MeshId::ArmPistol,
+            MeshId::WeaponSmg => MeshId::ArmSmg,
+            MeshId::WeaponRifle | MeshId::WeaponCarbine => MeshId::ArmRifle,
+            MeshId::WeaponFlamer => MeshId::ArmFlamer,
+            MeshId::WeaponM249 => MeshId::ArmM249,
+            MeshId::WeaponShotgun => MeshId::ArmShotgun,
+            MeshId::WeaponLauncher => MeshId::ArmLauncher,
+            MeshId::WeaponMissile => MeshId::ArmMissile,
+            MeshId::WeaponRevolver => MeshId::ArmRevolver,
+            MeshId::WeaponSniper => MeshId::ArmSniper,
+            MeshId::WeaponGatling => MeshId::ArmGatling,
+            MeshId::WeaponPlasma => MeshId::ArmPlasma,
+            MeshId::WeaponSmart => MeshId::ArmSmart,
+            MeshId::WeaponColt => MeshId::ArmColt,
+            MeshId::WeaponThompson => MeshId::ArmThompson,
+            MeshId::WeaponGarand => MeshId::ArmGarand,
+            MeshId::WeaponCarbineM1 => MeshId::ArmCarbineM1,
+            MeshId::WeaponBar => MeshId::ArmBar,
+            MeshId::WeaponTrenchGun => MeshId::ArmTrenchGun,
+            MeshId::WeaponBazooka => MeshId::ArmBazooka,
+            MeshId::WeaponMg42 => MeshId::ArmMg42,
+            MeshId::WeaponSpringfield => MeshId::ArmSpringfield,
+            MeshId::WeaponKar98 => MeshId::ArmKar98,
+            MeshId::WeaponKar98Scope => MeshId::ArmKar98Scope,
+            MeshId::WeaponMp40 => MeshId::ArmMp40,
+            MeshId::WeaponLuger => MeshId::ArmLuger,
             _ => mesh,
+        }
+    }
+
+    /// Height of the sight line over the grip, of the model that is drawn.
+    pub fn sight_height(self, weapon: WeaponKind, mesh: MeshId) -> f32 {
+        if !self.0 {
+            return if mesh == MeshId::WeaponCarbine { 0.139 } else { weapon.sight_height() };
+        }
+        match weapon {
+            WeaponKind::Pistol => 0.049,
+            WeaponKind::Smg => 0.134,
+            WeaponKind::AssaultRifle => 0.134,
+            WeaponKind::Flamethrower => 0.152,
+            WeaponKind::M249 => 0.139,
+            WeaponKind::Shotgun => 0.108,
+            WeaponKind::GrenadeLauncher => 0.161,
+            WeaponKind::MissileLauncher => 0.305,
+            WeaponKind::Revolver => 0.071,
+            WeaponKind::Sniper => 0.116,
+            WeaponKind::Gatling => 0.206,
+            WeaponKind::Plasma => 0.130,
+            WeaponKind::SmartGun => 0.141,
+            WeaponKind::Colt => 0.056,
+            WeaponKind::Thompson => 0.081,
+            WeaponKind::Garand => 0.080,
+            WeaponKind::CarbineM1 => 0.071,
+            WeaponKind::Bar => 0.087,
+            WeaponKind::TrenchGun => 0.083,
+            WeaponKind::Bazooka => 0.203,
+            WeaponKind::Mg42 => 0.125,
+            WeaponKind::Springfield => 0.084,
+            WeaponKind::Kar98 => 0.081,
+            WeaponKind::Kar98Scope => 0.080,
+            WeaponKind::Mp40 => 0.083,
+            WeaponKind::Luger => 0.055,
         }
     }
 }

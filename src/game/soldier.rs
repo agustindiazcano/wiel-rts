@@ -50,10 +50,14 @@ pub enum Outfit {
     Gi,
     /// German infantry of 1944.
     Wehrmacht,
+    /// Marine in desert camouflage.
+    MarineDesert,
+    /// Police officer in her shirt and cap.
+    Policewoman,
 }
 
 impl Outfit {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Officer,
         Self::OfficerF,
         Self::Marine,
@@ -65,6 +69,8 @@ impl Outfit {
         Self::ScientistM,
         Self::ScientistF,
         Self::Worker,
+        Self::MarineDesert,
+        Self::Policewoman,
     ];
 
     pub fn label(self) -> &'static str {
@@ -80,12 +86,14 @@ impl Outfit {
             Self::ScientistM => "COLONY SCIENTIST (M)",
             Self::ScientistF => "COLONY SCIENTIST (F)",
             Self::Worker => "COLONY ENGINEER",
+            Self::MarineDesert => "DESERT MARINE (M)",
+            Self::Policewoman => "POLICE OFFICER (F)",
         }
     }
 
     pub fn gender(self) -> Gender {
         match self {
-            Self::MarineF | Self::OfficerF | Self::MedicF | Self::ScientistF => Gender::Female,
+            Self::MarineF | Self::OfficerF | Self::MedicF | Self::ScientistF | Self::Policewoman => Gender::Female,
             _ => Gender::Male,
         }
     }
@@ -104,6 +112,8 @@ impl Outfit {
             Self::Garrison => CharacterId::Garrison,
             Self::Gi => CharacterId::Gi,
             Self::Wehrmacht => CharacterId::Wehrmacht,
+            Self::MarineDesert => CharacterId::MarineDesert,
+            Self::Policewoman => CharacterId::Policewoman,
         }
     }
 

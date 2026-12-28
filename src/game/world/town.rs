@@ -421,7 +421,9 @@ impl World {
         if let Some(q) = self.city.as_ref().and_then(|c| c.settle(p, radius, feet)) {
             return q;
         }
-        let Some(town) = &self.town else { return self.resolve_circle(p, radius) };
+        if self.town.is_none() && !self.yard.as_ref().is_some_and(|y| y.holds(p)) {
+            return self.resolve_circle(p, radius);
+        }
         for _ in 0..2 {
             let cur = p;
             self.near(cur, radius, |c| {
@@ -430,7 +432,9 @@ impl World {
                 }
             });
             let cur = p;
-            town.bodies(cur, radius, feet, |c| p = c.resolve_circle_xz(p, radius));
+            if let Some(town) = &self.town {
+                town.bodies(cur, radius, feet, |c| p = c.resolve_circle_xz(p, radius));
+            }
         }
         let limit = self.arena_half_size - radius;
         p.clamp(Vec2::splat(-limit), Vec2::splat(limit))
@@ -446,16 +450,22 @@ impl World {
 
     /// Floor or roof of BIG CITY that holds somebody at `p`; anywhere else, the ground.
     fn city_floor(&self, p: Vec2, feet: f32) -> f32 {
+        if let Some(yard) = &self.yard {
+            return yard.floor(p, feet);
+        }
         self.city.as_ref().and_then(|c| c.floor(p, feet)).unwrap_or_else(|| super::terrain_height(p.x, p.y))
     }
 
     /// People can be over each other on this map.
     pub fn has_floors(&self) -> bool {
-        self.town.is_some() || self.city.is_some()
+        self.town.is_some() || self.city.is_some() || self.yard.is_some()
     }
 
-    /// Somebody at `p` is on a floor or a roof of BIG CITY, or in its doorway.
+    /// Somebody at `p` is on a floor or a roof of BIG CITY, or in its doorway; or on the floors of a kit.
     pub fn indoors(&self, p: Vec3) -> bool {
+        if let Some(yard) = &self.yard {
+            return p.y > 0.05 || yard.holds(Vec2::new(p.x, p.z));
+        }
         self.city.as_ref().is_some_and(|c| c.place_of(p) != super::bigcity::inside::Place::Street)
     }
 
@@ -500,7 +510,7 @@ impl World {
     pub fn tread(&self, p: Vec2, feet: f32, dt: f32) -> f32 {
         match &self.town {
             Some(town) => town.floor(p, feet).max(feet - FALL * dt),
-            None if self.city.is_some() => {
+            None if self.city.is_some() || self.yard.is_some() => {
                 // On the street the ground is followed as anywhere else.
                 let ground = self.city_floor(p, feet);
                 if self.indoors(Vec3::new(p.x, feet, p.y)) { ground.max(feet - FALL * dt) } else { ground }

@@ -1,0 +1,20 @@
+# The tyrannosaurus (its jaw opens and shuts) and the alien of the hives, with --maps and an empty folder
+god on
+hud off
+gfx photoreal
+map jungle
+wait 1
+spawn 14
+freeze on
+cam hostile rex
+frames 20
+screenshot sandbox/out/rex_1.png
+wait 1.5
+screenshot sandbox/out/rex_2.png
+map lv426
+wait 1
+spawn 6
+freeze on
+cam hostile 0
+frames 20
+screenshot sandbox/out/alien_1.png

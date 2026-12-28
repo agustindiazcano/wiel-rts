@@ -199,6 +199,8 @@ pub struct World {
     pub city: Option<Box<bigcity::City>>,
     /// Buildings of TOWN, with their floors.
     pub town: Option<Box<town::Town>>,
+    /// Kits with doors, glass and floors (MODEL LAB).
+    pub yard: Option<Box<crate::game::kits::Yard>>,
     /// What was built on the open maps, and the buildings that can be entered.
     pub built: built::Built,
     /// Destructible / weldable doors and barricadable windows.
@@ -777,6 +779,7 @@ impl World {
             held: Vec::new(),
             city: None,
             town: None,
+            yard: None,
             built: built::Built::new(cell_for(arena_half_size, 2.0), map_id.is_open() || map_id == MapId::Custom),
             barriers: crate::game::barriers::Barriers::default(),
             open: None,

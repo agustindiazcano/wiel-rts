@@ -13,6 +13,7 @@ mod matgraph;
 mod mcp;
 mod mesh_ops;
 mod render;
+mod repair;
 mod rig;
 mod rpc;
 mod sidecar;
@@ -157,6 +158,24 @@ enum Commands {
         /// Maximum embedded texture dimension in pixels.
         #[arg(long, default_value_t = 512)]
         size: u32,
+        /// Run pure-Rust manifold mesh repair (weld vertices, remove degenerates/non-manifold edges, ground Y=0) before packing.
+        #[arg(long, default_value_t = false)]
+        repair: bool,
+    },
+    /// Clean and repair an external or neural `.glb` mesh into a watertight, Y=0 grounded manifold (0 VRAM, pure Rust).
+    Repair {
+        /// Input `.glb` path.
+        #[arg(long)]
+        mesh: PathBuf,
+        /// Output repaired `.glb` path.
+        #[arg(long)]
+        out: PathBuf,
+        /// Spatial vertex welding tolerance in meters.
+        #[arg(long, default_value_t = 0.00015)]
+        weld_tol: f32,
+        /// Keep original Y offset instead of grounding to Y=0.
+        #[arg(long, default_value_t = false)]
+        no_ground: bool,
     },
     /// Validate a `.glb` deterministically and render 6-view turnaround PNG(s) via headless wgpu.
     #[command(alias = "validate_and_render")]
@@ -427,6 +446,7 @@ fn run(cli: Cli) -> Result<(), String> {
             roughness,
             flip_u,
             size,
+            repair,
         }) => {
             let cfg = texture::ProjectTextureConfig {
                 material_name,
@@ -434,8 +454,21 @@ fn run(cli: Cli) -> Result<(), String> {
                 roughness,
                 flip_u,
                 tex_max_dim: size.clamp(64, 2048),
+                repair,
             };
             texture::project_reference_texture(&mesh, &image, &out, &cfg).and_then(|rep| {
+                let text = serde_json::to_string_pretty(&rep).map_err(|e| e.to_string())?;
+                println!("{text}");
+                Ok(())
+            })
+        }
+        Some(Commands::Repair { mesh, out, weld_tol, no_ground }) => {
+            let cfg = repair::RepairConfig {
+                weld_tol,
+                ground_y0: !no_ground,
+                ..Default::default()
+            };
+            repair::repair_glb(&mesh, &out, &cfg).and_then(|rep| {
                 let text = serde_json::to_string_pretty(&rep).map_err(|e| e.to_string())?;
                 println!("{text}");
                 Ok(())

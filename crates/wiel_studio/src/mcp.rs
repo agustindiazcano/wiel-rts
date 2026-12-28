@@ -74,6 +74,7 @@ pub fn handle_mcp_line(line: &str) -> Option<Value> {
                 "studio_docs_cat" => "docs.cat",
                 "studio_export_sample" => "asset.export_sample",
                 "studio_inspect" => "asset.inspect",
+                "studio_repair" => "asset.repair",
                 "studio_bake_material" => "mat.bake_graph",
                 "studio_animate" => "anim.from_dsl",
                 "studio_export_chr" => "asset.export_chr",
@@ -145,6 +146,20 @@ fn tool_definitions() -> Value {
                 "type": "object",
                 "properties": { "input": { "type": "string" } },
                 "required": ["input"]
+            }
+        },
+        {
+            "name": "studio_repair",
+            "description": "Clean and repair an external or neural .glb into a watertight manifold with consistent outward normals and Y=0 grounding (0 VRAM, pure Rust).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "mesh": { "type": "string" },
+                    "out": { "type": "string" },
+                    "weld_tol": { "type": "number" },
+                    "ground_y0": { "type": "boolean" }
+                },
+                "required": ["mesh", "out"]
             }
         },
         {
