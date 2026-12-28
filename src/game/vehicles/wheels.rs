@@ -239,7 +239,7 @@ impl Vehicle {
             for k in 0..5 {
                 let reach = back + half + (front - back - 2.0 * half) * k as f32 / 4.0;
                 let p = at + ahead * reach;
-                let push = world.resolve_circle(p, half) - p;
+                let push = world.hold(p, half, self.pos) - p;
                 (at, along) = self.bump(at, ahead, along, reach, push);
             }
         }
@@ -249,7 +249,7 @@ impl Vehicle {
         let apart = half * 0.8 * turn * dt;
         self.belts = [self.belts[0] + far + apart, self.belts[1] + far - apart];
 
-        let ground = |z: f32| terrain_height(at.x + ahead.x * z, at.y + ahead.y * z);
+        let ground = |z: f32| world.road(at + ahead * z, self.pos);
         let (rear, nose) = (ground(back * 0.6), ground(front * 0.6));
         let ease = 1.0 - (-12.0 * dt).exp();
         let y = (rear + nose) * 0.5;
@@ -453,9 +453,10 @@ pub fn parked(world: &World, p: Vec2, reach: f32) -> Option<Parked> {
 
 impl Vehicles {
     /// The vehicle with wheels at hand for somebody at `p`.
-    pub fn wheels_near(&self, p: Vec2) -> Option<usize> {
+    pub fn wheels_near(&self, feet: Vec3) -> Option<usize> {
+        let p = Vec2::new(feet.x, feet.z);
         let gap = |i: &usize| self.list[*i].gap(p);
-        (0..self.list.len()).filter(|i| self.list[*i].kind.rolls() && self.list[*i].speed() < 2.0 && gap(i) < 1.6).min_by(|a, b| gap(a).total_cmp(&gap(b)))
+        (0..self.list.len()).filter(|i| self.list[*i].kind.rolls() && (self.list[*i].pos.y - feet.y).abs() < 3.0 && self.list[*i].speed() < 2.0 && gap(i) < 1.6).min_by(|a, b| gap(a).total_cmp(&gap(b)))
     }
 
     /// Takes a parked car off the street and returns its place in the list.
@@ -550,7 +551,7 @@ impl Vehicles {
             let (half, back, front) = v.spec().body;
             for h in &world.hulls {
                 let Owner::Traffic(k) = h.owner else { continue };
-                if h.xz().distance_squared(v.xz()) > 200.0 {
+                if h.xz().distance_squared(v.xz()) > 200.0 || (h.pos.y - v.pos.y).abs() > 3.0 {
                     continue;
                 }
                 let ahead = Vec2::new(v.yaw.sin(), v.yaw.cos());
@@ -658,6 +659,38 @@ mod tests {
         let p = Parked { mesh, pos: Vec3::new(at.x, 0.0, at.y), yaw, scale: 1.0, tint: [1.0; 4], spot: Spot::Prop(0) };
         cars.list.push(Vehicle::from_parked(&p).unwrap());
         cars.list.len() - 1
+    }
+
+    #[test]
+    fn a_car_drives_up_to_the_highway_and_a_bus_too() {
+        use crate::game::models::viaduct::{Line, DECK, END, FOOT, WIDE};
+        let (world, ..) = city();
+        for mesh in [MeshId::Saloon, MeshId::Bus] {
+            // By the side ramp of each one, and by the end of the one to the beach
+            for (line, l, u) in [(Line::Beach, WIDE + 2.7, FOOT + 10.0), (Line::Country, WIDE + 2.7, FOOT + 10.0), (Line::Beach, 4.0, END + 8.0)] {
+                let (from, ahead) = (line.world(l, u), line.world(l, u - 1.0) - line.world(l, u));
+                let mut cars = Vehicles::default();
+                let v = put(&mut cars, mesh, from, ahead.x.atan2(ahead.y));
+                let car = &mut cars.list[v];
+                let mut last = car.pos.y;
+                for _ in 0..840 {
+                    // Off the ramp to the deck, where there is no wall between them
+                    let at = line.local(car.xz());
+                    let want = if at.y < 58.0 { 4.0 } else { l };
+                    let turn = ((ahead.x.atan2(ahead.y) + ((at.x - want) * 0.06).clamp(-0.3, 0.3) - car.yaw) * 2.0).clamp(-1.0, 1.0);
+                    car.roll_on(DT, Some(Controls { forward: if car.speed() < 14.0 { 1.0 } else { 0.0 }, turn, ..Default::default() }), &world);
+                    assert!((car.pos.y - last).abs() < 0.5, "{mesh:?} jumped at {}", car.pos);
+                    last = car.pos.y;
+                }
+                assert!(car.pos.y > DECK - 0.1 && world.on_highway(car.pos), "{mesh:?} from {l} {u} of {line:?} ended at {}, {:?}", car.pos, line.local(car.xz()));
+                assert!(line.local(car.xz()).x.abs() < WIDE);
+            }
+            // The road under the deck is still a road
+            let mut cars = Vehicles::default();
+            let v = put(&mut cars, mesh, Line::Beach.world(5.2, 420.0), std::f32::consts::PI);
+            (0..600).for_each(|_| cars.list[v].roll_on(DT, Some(Controls { forward: 1.0, ..Default::default() }), &world));
+            assert!(cars.list[v].pos.y < 0.2 && cars.list[v].pos.z < 370.0, "{}", cars.list[v].pos);
+        }
     }
 
     #[test]

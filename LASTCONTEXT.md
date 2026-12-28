@@ -9,6 +9,13 @@
 - `sandbox/studio_models_tour.txt` captures the comparison.
 - `MODEL LAB` without a window, in PHOTOREAL on the author's PC: 10.8 ms per frame looking at both ambulances and the house, 9.1 ms looking at the people.
 
+## PHYSICS LAB of 400 m by stations (2026-12-27, branch `feat/lab-stations`)
+- Step 1 of milestone 2. `lab/stations.rs` has the table `STATIONS`, the desks and what each button does; `models/lab.rs::yard` draws ground, names and labels from the same functions, so what is seen is what is pressed. `E` or a shot presses; `lab station NAME start [N]|clean|reset|less|more|go` does the same.
+- Each body carries the mark of its station (`Solver::mark`). `Solver::remove` takes bodies away and leaves the rest where they are; the C17 side forgets its contacts, which go by number of sphere.
+- `HEIGHT_SIDE` of `phys_state.h` went from 640 to 832: the ground is handed over every half meter.
+- Ice is of the whole lab, on the general desk: as a button of the ramp it brought down the pyramid of balls next to it.
+- Next: ragdolls in C17, with their station and their benchmark; then grabbing, throwing and climbing.
+
 ## Wiel 3D Studio M5 Completion: Manifold Repairer, `wiel-engine` PBR/Glass/Skinning & 360° Colab Runner (2026-12-27, branches `feat/wiel-studio-m5` + `../engine-test` `feat/pbr-glass-skin`)
 - **Pure-Rust Manifold Mesh Repairer (`crates/wiel_studio/src/repair.rs`)**: added `wiel_studio repair --mesh <in.glb> --out <out.glb>`, `--repair` flag on `wiel_studio project-texture`, JSON-RPC `asset.repair`, and MCP `studio_repair` (0 VRAM). Performs spatial vertex welding + validator quantization-safe deduplication, shortest-edge collapse of degenerate slivers, duplicate/non-manifold edge resolution, boundary loop capping, connected-component signed-volume outward normal orientation, and `Y = 0` grounding while preserving meter scale and embedded textures. Verified on `assets/studio/revolver.glb`: `4974 -> 4216` verts, `10000 -> 8478` tris, `non_manifold_edges: 715 -> 0`, `degenerate_triangles: 1228 -> 0`, `boundary_edges: 0`, `outward_normals_ratio: 0.9977`, `grounded_y0: true`, `pass: true` across all 5 diagnostic sheets (`validate-and-render --mode all`).
 - **`wiel-engine` M5 Generic PBR/Glass/Skinning (`../engine-test/src/pbr_asset.rs`, `src/shaders/pbr_asset.wgsl`, `src/renderer.rs`)**: zero-overhead when unused, strictly game-agnostic. Adds `PbrAssetData::from_glb` (embedded PNG decoding for `baseColorTexture` / `normalTexture` / ORM, `KHR_materials_transmission` + IOR, glTF 2.0 `skins` + `animations` translation/rotation/scale channels), `Renderer::set_pbr_asset`, and `Renderer::submit_pbr_asset` with two-pass rendering (opaque PBR + post-water double-sided Schlick Fresnel transmissive glass in both `TOASTER` and `PHOTOREAL`/advanced modes).
@@ -22,6 +29,15 @@
 - `MODEL LAB` has a taxi, an ambulance, a fire engine and an American house of two floors, with an inside. `E` opens their doors, shots break their glass and `L` puts it back (`kits.rs`).
 - The panes use `MAT_GLASS` of `wiel-engine` 0.1.12.
 - The frame time of `MODEL LAB` was not measured.
+
+## Highways of BIG CITY over the streets (2026-12-27, branch `feat/big-city-highway`)
+- The two highways are now on viaducts, 6.6 m over the streets and with two lanes each way; the one along X goes over the other at 13 m. The road that was there goes on under them with its crossings and lights, so the paths of the squad and the streets that end there did not change.
+- Three ways up: the end of the one along Z, at the seafront (its last stretch at ground level is closed: `streets::RAMP`), and a ramp at the side of each one, with its foot at coordinate 162 (`viaduct::FOOT`).
+- One source for everything: `models/viaduct.rs` gives heights, walls, piers, models and bullets. The roadway is one more floor of the city (`Place::Highway`), like a roof. The box of a ramp in the solids is only for who walks into it.
+- Traffic: `Car::high` goes without lights nor crossings, 9 m/s faster, and changes lanes; before the seafront everybody gets on one lane. It goes down and up the ramp of the seafront.
+- Fixed on the way: the north wall of the military base crossed the road beside it, and the lights of some corners without a post floated in the air.
+- Tests: heights and walls, bullets, cars and buses up the three ramps, the squad behind the player up and down, and the traffic on top and below without touching (three places, 90 s).
+- Seen in headless captures in both modes, not played by hand.
 
 ## Feet that do not slide and captured motion (2026-12-27, branch `feat/motion-clips`)
 - Steps A1 to A5 of [the plan](docs/ANIMATION_AND_MODELS_PLAN.md). **The author decides whether to go on**: with the clips on (default) or `clips off` in the console.
@@ -159,7 +175,7 @@
 - 31 x 31 blocks (1984 m a side) instead of 13 x 13. `district()` and `border()` in `models/bigcity.rs` are the whole plan: highways (`HIGHWAY`), beach, forest, farmland and military base (`BASE`) around the old town, which starts at block `OLD` and keeps its place, its buildings and their numbers. The port moved to the new coast.
 - Buildings are not loaded by areas: the whole city takes 7 MB (3.5 MB before) and only its last version is looked at from far away (`Block::resting`). Streets still load as before. There are no loading screens.
 - UHD 620, `iter`, TOASTER, 1280x720, no traffic, same street, runs in turns: GPU time swings from 10 to 23 ms in both versions with the clock of the GPU. The fastest runs were 9.6 ms before and 10.6 ms now; CPU 0.25 and 0.30 ms per frame.
-- The highway is at ground level, with crossings and lights. Cars go 6 m/s faster on it.
+- The highway was then at ground level, with crossings and lights. Cars go 6 m/s faster on it.
 - A dash with the longest frame can cross boxes under 1.36 m thick, such as the legs of the cranes. It was so before too.
 - Seen in headless captures (`sandbox/around_city_tour.txt`), not played by hand. The tests of the city, traffic, people, vehicles and meshes pass; the whole suite was not run after this change.
 

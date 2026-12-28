@@ -6,6 +6,7 @@
 
 pub mod inside;
 pub mod shore;
+pub mod viaduct;
 
 use std::time::{Duration, Instant};
 
@@ -19,7 +20,7 @@ use shore::Thing;
 use crate::game::vehicles::{Parked, VehicleKind};
 use crate::game::ids::{MapId, MeshId};
 use crate::game::models::rooms::Quarters;
-use crate::game::models::bigcity::{block_at, civic, Civic, district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, COURT, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, OLD, BASE, BASE_SIDE, BALE, SIGN_POST, RING, WALK, WATER_Y};
+use crate::game::models::bigcity::{block_at, civic, Civic, district, height, middle, sides, District, Side, BENCH, BLOCK, BLOCKS, COURT, CURB_H, DUMPSTER, FENCE, FOUNTAIN_R, GANTRY, HALF, OLD, BASE, BASE_SIDE, BALE, RING, WALK, WATER_Y};
 use crate::game::models::chassis::{self, Motion};
 use crate::game::models::checkpoint::BARRIER_LEN;
 use crate::game::models::city_meshes::{self, MODELS};
@@ -121,6 +122,14 @@ struct Piece {
     yaw: f32,
     tint: [f32; 4],
     solid: Option<Solid>,
+}
+
+impl Piece {
+    fn lift(&mut self, y: f32) {
+        self.center.y += y;
+        let (scale, turn, at) = (self.inst.max_scale(), Quat::from_rotation_y(self.yaw), self.inst.translation());
+        self.inst = InstanceRaw::new(Mat4::from_scale_rotation_translation(Vec3::splat(scale), turn, at + Vec3::Y * y), self.tint);
+    }
 }
 
 struct Slot {
@@ -675,6 +684,10 @@ fn base_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32) {
             if gate && (4..6).contains(&n) {
                 continue;
             }
+            // Not across the road that runs along the base
+            if k > 1 && n < 3 && sides(ix, iz)[0] == Side::Highway {
+                continue;
+            }
             let p = on_side(ix, iz, k, -28.8 + n as f32 * 6.4, inset);
             l.put(MeshId::GateWall, Vec3::new(p.x, CURB_H, p.y), OUT[k], Vec3::new(6.4 / 6.0, 1.0, 1.0), concrete);
         }
@@ -727,6 +740,7 @@ fn civic_block(l: &mut Lots, r: &mut StdRng, ix: i32, iz: i32, what: Civic) {
 
 /// Everything of a block that is always in memory.
 fn landmarks(ix: i32, iz: i32, l: &mut Lots) {
+    viaduct::raise(l, ix, iz);
     let mut r = rng(ix, iz, 99);
     let d = district(ix, iz);
     match d {
@@ -814,7 +828,6 @@ const STRIPES: Kind = kind(MeshId::StripedBarrier, 1.0, Some(v(BARRIER_LEN + 0.2
 const CRATES: Kind = kind(MeshId::Crate, 1.0, Some(v(1.4, 1.2, 1.4)), true, 1.4, 80.0);
 const MEDIAN: Kind = kind(MeshId::JerseyBarrier, 1.0, Some(v(3.0, 0.95, 0.62)), false, 1.8, 140.0);
 const SIGNS: Kind = kind(MeshId::RoadSign, 1.0, None, false, 16.0, 150.0);
-const SIGN_FOOT: Kind = kind(MeshId::Bollard, 0.9, Some(v(0.6, 7.0, 0.6)), false, 0.8, 60.0);
 const SHADE: Kind = kind(MeshId::Parasol, 1.0, Some(v(2.6, 0.6, 1.8)), false, 2.4, 140.0);
 const HUT: Kind = kind(MeshId::Lifeguard, 1.0, Some(v(3.2, 4.5, 3.4)), false, 4.6, 150.0);
 const NET: Kind = kind(MeshId::VolleyNet, 1.0, Some(v(0.2, COURT[2], COURT[1] * 2.0 + 0.8)), false, 7.2, 110.0);
@@ -950,11 +963,12 @@ fn side(r: &mut StdRng, ix: i32, iz: i32, k: usize, s: Side, d: District, out: &
                     push(out, MEDIAN, at(-12.0 + n as f32 * 3.0, 0.0), OUT[k], WHITE);
                 }
                 if if k == 1 { iz } else { ix } % 3 == 1 {
+                    // On the viaduct
                     let p = at(17.0, 0.0);
+                    let y = viaduct::deck(p) - height(p.x, p.y);
                     push(out, SIGNS, p, if k == 1 { 0.0 } else { FRAC_PI_2 }, WHITE);
-                    // Its posts, not the air under it
-                    for s in [-1.0f32, 1.0] {
-                        push(out, SIGN_FOOT, at(17.0, s * SIGN_POST), 0.0, WHITE);
+                    if let Some(sign) = out.last_mut() {
+                        sign.lift(y);
                     }
                 }
             }

@@ -1,0 +1,56 @@
+# The highways of BIG CITY on their viaducts: from the street, from above, their crossing and their ramps.
+# Run with: --headless --mute --maps EMPTY_FOLDER
+god on
+map bigcity
+tod day
+skip
+hud off
+gfx toaster
+tp 612 150
+wait 3
+cam pose 636 11 196 613 2 112
+wait 1
+screenshot sandbox/out/highway_toaster_ramp.png
+cam pose 606 9.2 40 611 7 160
+wait 1
+screenshot sandbox/out/highway_toaster_deck.png
+gfx photoreal
+cam pose 636 11 196 613 2 112
+wait 1
+screenshot sandbox/out/highway_photo_ramp.png
+cam pose 606 9.2 40 611 7 160
+wait 1
+screenshot sandbox/out/highway_photo_deck.png
+# Up the side ramp
+cam pose 619 3.2 182 616 5 90
+wait 1
+screenshot sandbox/out/highway_photo_foot.png
+# From a street that ends under it
+cam pose 566 2.2 290 625 4 285
+wait 1
+screenshot sandbox/out/highway_photo_street.png
+# Under it, along the road that goes on below
+cam pose 600 2.0 330 604 3 240
+wait 1
+screenshot sandbox/out/highway_photo_under.png
+cam pose 540 60 420 615 0 260
+wait 1
+screenshot sandbox/out/highway_photo_above.png
+# Where one goes over the other
+tp 590 -640
+wait 3
+cam pose 545 22 -600 612 6 -680
+wait 1
+screenshot sandbox/out/highway_photo_crossing.png
+# Down to the seafront
+tp 590 925
+wait 3
+cam pose 575 12 960 612 2 880
+wait 1
+screenshot sandbox/out/highway_photo_beach.png
+tod night
+tp 612 150
+wait 3
+cam pose 636 11 196 613 2 112
+wait 1
+screenshot sandbox/out/highway_night.png
