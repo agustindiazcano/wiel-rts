@@ -1,0 +1,48 @@
+{
+  "boundary_edges": 0,
+  "bounds_max": [
+    0.14886942505836487,
+    0.5149431824684143,
+    0.1551172286272049
+  ],
+  "bounds_min": [
+    -0.12288019061088562,
+    0.0,
+    -0.1445964276790619
+  ],
+  "degenerate_triangles": 0,
+  "grounded_y0": true,
+  "manifold": true,
+  "materials": 1,
+  "mode": "shaded",
+  "non_manifold_edges": 0,
+  "outward_normals_ratio": 0.9999877214431763,
+  "pass": true,
+  "scale_m": [
+    0.2717496156692505,
+    0.5149431824684143,
+    0.299713671207428
+  ],
+  "triangles": 8728,
+  "u16_engine_compatible": true,
+  "vertices": 5140,
+  "standalone_art_only": true,
+  "asset": "marble-bust-medium-1k.glb",
+  "sha256": "b73ac3ec05219f14fb420cf01da7a42ba6f7ed23270c32304e64ef51202b584c",
+  "encoded_bytes": 697524,
+  "reference_triangles": 17456,
+  "reference_encoded_bytes": 2022356,
+  "native_sixview_silhouette_iou": 0.9990416707129459,
+  "reference_common_foreground_display_rgb_rmse": 0.02101013151005485,
+  "same_geometry_1k_vs_2k_texture_only_display_rgb_rmse": 0.008321203699133077,
+  "sampled_bidirectional_surface_p95_mm": [
+    0.185328944,
+    0.185170542
+  ],
+  "sampled_bidirectional_corner_normal_p95_deg": [
+    14.6407405,
+    14.7764051
+  ],
+  "studio_executable_sha256": "e3942f27b6624058d571c2a918fd3529602089e3c0c569c70966bbc579f2dab0",
+  "studio_source_commit": "3ad1c3af7ffb1c972db607baa097b6dcc237e20b"
+}
