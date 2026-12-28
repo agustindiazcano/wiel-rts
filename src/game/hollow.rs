@@ -479,6 +479,25 @@ impl Game {
         if self.player.behind {
             r.push_point_light(self.camera.eye_position() + Vec3::Y * 0.3, 4.2, [0.62, 0.80, 0.95], 0.50);
         }
+        if r.is_advanced() && r.quality().local_probes {
+            use wiel_engine::gi::EnvProbe;
+            for (i, room) in ROOMS.iter().enumerate() {
+                if !h.lit[i] {
+                    continue;
+                }
+                let mid = (room.min + room.max) * 0.5;
+                let span = (room.max - room.min).length() * 0.65;
+                r.push_env_probe(EnvProbe {
+                    pos: Vec3::new(mid.x, room.h * 0.55, mid.y),
+                    radius: span.clamp(8.0, 26.0),
+                    sky_color: [0.09, 0.13, 0.16],
+                    ground_color: [0.04, 0.045, 0.05],
+                    accent_color: [0.22, 0.36, 0.44],
+                    accent_dir: Vec3::Z,
+                    indoor: 1.0,
+                });
+            }
+        }
         let (tunnel, chamber, burrow) = (hollow::TUNNEL, hollow::HOLLOW, ROOMS.len() - 1);
         for (at, color) in GLOWS {
             let taken = at.x == CORE.x && at.z == CORE.y && h.stage >= Stage::Escape;

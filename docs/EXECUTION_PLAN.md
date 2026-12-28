@@ -59,17 +59,17 @@ flowchart LR
 
 ---
 
-## Sprint 3 — SOTA Graphics Phase 3B: World GI, FFT Ocean, Impostors & Materials (`wiel-engine v0.1.17`)
+## Sprint 3 — SOTA Graphics Phase 3B: World GI, FFT Ocean, Impostors & Materials (`wiel-engine v0.1.17`) *(Completed 2026-12-28, branch `feat/graphics-phase3b`)*
 **Goal**: Deliver off-screen world GI without RT cores, oceanographic water, distant impostor acceleration, and 1K–2K BC7/BC5 materials.
 
-| # | Repo | Task | Key Details |
+| # | Repo | Task | Status / Key Details |
 |---|---|---|---|
-| 3.1 | `wiel-engine` | **World-space GI (GI-1.0 / Brixelizer-style) + Rough SSR + Local Cubemaps** | Compute-shader sparse SDF bricks + two-level spatial-hash radiance cache; mip-chain Rough SSR with virtual reflection motion vectors; staggered local cubemap probes |
-| 3.2 | `wiel-engine` | **JONSWAP & TMA Multi-Scale FFT Ocean + Shoreline Foam + Chromatic Caustics** | 3-cascade GPU FFT spectrum (deep swells + shallow `OMAHA BEACH` shoaling), Jacobian folding whitecaps (`det(J) < 0`), depth-buffer shoreline foam, projected RGB caustics |
-| 3.3 | `wiel-engine` | **Material, Foliage & VFX upgrades** | POM self-shadowing, translucent smoke shadow layer, grass collision + wind in `vs_shadow`, RAM-cached **Octahedral Impostors** (trees & `BLACKSTORM` clouds), projected **Decals pool**, depth-colliding GPU particles, `WTX2` **BC7/BC5 1K–2K** texture pack loader |
-| 3.4 | `wiel-rts` | Wire actor positions for grass collision, impostor bake lists, combat impact/crater decals, and expand `Esc -> SETTINGS -> GRAPHICS` | `src/game/graphics.rs`, `effects.rs`, `world/*.rs`, `tools/textures/` |
+| 3.1 | `wiel-engine` | **World-space GI (GI-1.0 / Brixelizer-style) + Rough SSR + Local Cubemaps** | Done: 16,384-cell 2-cascade spatial-hash radiance cache + quarter-res SDF sphere tracer (`src/gi.rs`, `gi_world.wgsl`, outdoor-gated for leak-free interiors); 5-mip history Rough SSR with virtual reflection motion vectors (`post.rs`, `fs_photoreal.wgsl`); staggered local `EnvProbe`s (`MAX_ENV_PROBES = 8` in `light_data` row 2) |
+| 3.2 | `wiel-engine` | **JONSWAP & TMA Multi-Scale FFT Ocean + Shoreline Foam + Chromatic Caustics** | Done: 3-cascade `64×64` radix-2 GPU IFFT (`src/ocean.rs`, `ocean_fft.wgsl`, `water_fft.wgsl`), deep-water JONSWAP (`OPEN SEA`) + finite-depth TMA coastal shoaling (`OMAHA BEACH`), Jacobian folding whitecaps (`det(J) < 0`) + smoothed depth-buffer shoreline foam, Snell-dispersed RGB underwater caustics; `TOASTER`/`CLASSIC`/`WATER LAB` optics preserved |
+| 3.3 | `wiel-engine` | **Material, Foliage & VFX upgrades** | Done: POM self-shadowing (`fs_photoreal.wgsl`), translucent smoke shadow layer (`light_data` row 2), grass collision + wind in `vs_shadow` (`vs_static.wgsl`), RAM-cached **Octahedral Impostors** (`src/impostors.rs`, `impostor.wgsl`), projected **Decals pool** (`src/decals.rs`, `decal.wgsl`), depth-colliding compute GPU particles (`src/particles.rs`, `gpu_particles*.wgsl`), `WTX2` **BC7/BC5 1K–2K** (`WTX_FLAG_BC7_BC5`, `decode_bc5`, `TexturePack::pack_wtx2`) |
+| 3.4 | `wiel-rts` | Wire actor positions for grass collision, impostor bake lists, combat impact/crater decals, local probes, ocean presets, and expand `Esc -> SETTINGS -> GRAPHICS` | Done: `src/game/graphics.rs` (49 -> 59 rows + `ocean_config`), `main.rs`, `world.rs`, `hollow.rs`, `traffic.rs`, `effects.rs`, `ordnance.rs` |
 
-**Exit criteria**: `sandbox/graphics_shots.py` and `sandbox/bench_graphics.txt` verified on `EARTH`, `NEON SQUARE`, `OMAHA BEACH`, `BIG CITY`, `HOLLOW STATION`, and `GRAPHICS LAB`; classic `TOASTER` and `PHOTOREAL (CLASSIC)` parity preserved; tag `wiel-engine v0.1.15`.
+**Exit criteria**: Headless visual & `--gpu-timing` verification across `EARTH`, `NEON SQUARE`, `OMAHA BEACH`, `OPEN SEA`, `BIG CITY`, `HOLLOW STATION`, and `GRAPHICS LAB` on Intel UHD Graphics 620 Vulkan; classic `TOASTER` and `PHOTOREAL (CLASSIC)` parity preserved; zero hot-loop allocations (`game_p50 == 0`); tag `wiel-engine v0.1.17`.
 
 ---
 

@@ -912,6 +912,9 @@ impl Traffic {
             let prev_pos = p.pos - Vec3::new(vel.x, 0.0, vel.y) * dt;
             let prev_m = Mat4::from_scale_rotation_translation(Vec3::splat(c.scale), turn, prev_pos);
             chassis::draw_moving(renderer, c.mesh, &m, &prev_m, c.tint, p.pos + Vec3::Y * 0.8, c.body.2 + 1.0, c.motion);
+            if renderer.is_advanced() && p.pos.distance_squared(eye) < 38.0 * 38.0 {
+                renderer.push_capsule_shadow(p.pos + Vec3::Y * 0.72, (c.body.0 * c.scale).clamp(0.75, 2.0));
+            }
             if renderer.is_advanced() && (c.duty || c.speed > 1.5) && p.pos.distance_squared(eye) < 55.0 * 55.0 {
                 let dir = (turn * Vec3::new(0.0, -0.12, 1.0)).normalize();
                 renderer.push_spotlight(wiel_engine::lights::SpotLight {

@@ -4,8 +4,10 @@ use glam::{Mat4, Quat, Vec2, Vec3};
 use rand::Rng;
 
 use wiel_engine::camera::TacticalCamera;
+use wiel_engine::decals::{Decal, DecalKind};
 use wiel_engine::font::{draw_text, draw_text_centered, StackText};
 use wiel_engine::hud::Icon;
+use wiel_engine::particles::ParticleBurst;
 use crate::game::models::{terrain_ceiling, terrain_height};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
@@ -43,9 +45,18 @@ pub struct Particle {
     pub bounce: f32,
 }
 
+#[derive(Copy, Clone, Debug)]
+struct TimedDecal {
+    decal: Decal,
+    life: f32,
+    max_life: f32,
+}
+
 pub struct Effects {
     pub tracers: Vec<Tracer>,
     pub particles: Vec<Particle>,
+    decals: Vec<TimedDecal>,
+    gpu_bursts: Vec<ParticleBurst>,
     pub damage_vignette: f32,
     /// Seconds of sight that a flash took from the player.
     pub dazzle: f32,
@@ -70,11 +81,15 @@ impl Default for Effects {
 impl Effects {
     const MAX_PARTICLES: usize = 650;
     const MAX_TRACERS: usize = 320;
+    const MAX_DECALS: usize = 256;
+    const MAX_GPU_BURSTS: usize = 32;
 
     pub fn new() -> Self {
         Self {
             tracers: Vec::with_capacity(Self::MAX_TRACERS),
             particles: Vec::with_capacity(Self::MAX_PARTICLES),
+            decals: Vec::with_capacity(Self::MAX_DECALS),
+            gpu_bursts: Vec::with_capacity(Self::MAX_GPU_BURSTS),
             damage_vignette: 0.0,
             dazzle: 0.0,
             damage_dir: Vec2::ZERO,
@@ -90,6 +105,8 @@ impl Effects {
     pub fn reset(&mut self) {
         self.tracers.clear();
         self.particles.clear();
+        self.decals.clear();
+        self.gpu_bursts.clear();
         self.damage_vignette = 0.0;
         self.dazzle = 0.0;
         self.damage_dir = Vec2::ZERO;
@@ -233,10 +250,39 @@ impl Effects {
         self.splash(pos, impact_dir_xz, is_kill, false);
     }
 
+    fn push_decal(&mut self, decal: Decal, life: f32) {
+        let entry = TimedDecal { decal, life, max_life: life.max(0.5) };
+        if self.decals.len() < Self::MAX_DECALS {
+            self.decals.push(entry);
+        } else if let Some(oldest) = self.decals.iter_mut().min_by(|a, b| a.life.total_cmp(&b.life)) {
+            *oldest = entry;
+        }
+    }
+
+    fn push_gpu_burst(&mut self, burst: ParticleBurst) {
+        if self.gpu_bursts.len() < Self::MAX_GPU_BURSTS {
+            self.gpu_bursts.push(burst);
+        }
+    }
+
     fn splash(&mut self, pos: Vec3, impact_dir_xz: Vec2, is_kill: bool, acid: bool) {
         let mut rng = rand::thread_rng();
         let count = if is_kill { 16 } else { 7 };
         let base_dir = Vec3::new(impact_dir_xz.x, 0.25, impact_dir_xz.y);
+        let gy = terrain_height(pos.x, pos.z);
+        if (pos.y - gy).abs() < 2.6 {
+            self.push_decal(
+                Decal {
+                    pos: Vec3::new(pos.x, gy + 0.02, pos.z),
+                    normal: Vec3::Y,
+                    radius: if is_kill { rng.gen_range(0.55..0.95) } else { rng.gen_range(0.28..0.48) },
+                    rotation: rng.gen_range(0.0..std::f32::consts::TAU),
+                    kind: if acid { DecalKind::Acid } else { DecalKind::Blood },
+                    color: if acid { [0.38, 1.0, 0.14, 0.92] } else { [0.42, 0.025, 0.025, 0.90] },
+                },
+                32.0,
+            );
+        }
 
         for _ in 0..count {
             let vel = base_dir * rng.gen_range(2.0..7.5)
@@ -304,6 +350,28 @@ impl Effects {
     pub fn spawn_sparks(&mut self, pos: Vec3, out_dir_xz: Vec2, count: usize) {
         let mut rng = rand::thread_rng();
         let base = Vec3::new(out_dir_xz.x, 0.45, out_dir_xz.y);
+        self.push_decal(
+            Decal {
+                pos,
+                normal: Vec3::new(out_dir_xz.x, 0.35, out_dir_xz.y).normalize_or(Vec3::Y),
+                radius: rng.gen_range(0.10..0.19),
+                rotation: rng.gen_range(0.0..std::f32::consts::TAU),
+                kind: DecalKind::BulletHole,
+                color: [0.35, 0.33, 0.30, 0.85],
+            },
+            22.0,
+        );
+        self.push_gpu_burst(ParticleBurst {
+            pos,
+            vel: base * 4.5,
+            spread: 4.8,
+            count: (count as u32 * 2).clamp(6, 36),
+            color: [1.8, 1.15, 0.32, 0.95],
+            size: 0.045,
+            lifetime: 0.55,
+            gravity: 14.5,
+            bounce: 0.58,
+        });
         for _ in 0..count {
             let vel = base * rng.gen_range(2.5..8.0)
                 + Vec3::new(
@@ -355,6 +423,31 @@ impl Effects {
     pub fn spawn_explosion(&mut self, pos: Vec3) {
         let mut rng = rand::thread_rng();
         self.blast = (pos, 1.0);
+        let gy = terrain_height(pos.x, pos.z);
+        if (pos.y - gy).abs() < 3.5 {
+            self.push_decal(
+                Decal {
+                    pos: Vec3::new(pos.x, gy + 0.03, pos.z),
+                    normal: Vec3::Y,
+                    radius: rng.gen_range(1.6..2.4),
+                    rotation: rng.gen_range(0.0..std::f32::consts::TAU),
+                    kind: DecalKind::Crater,
+                    color: [0.18, 0.16, 0.14, 0.95],
+                },
+                55.0,
+            );
+        }
+        self.push_gpu_burst(ParticleBurst {
+            pos: pos + Vec3::Y * 0.25,
+            vel: Vec3::new(0.0, 5.5, 0.0),
+            spread: 7.5,
+            count: 48,
+            color: [2.4, 1.1, 0.22, 0.98],
+            size: 0.065,
+            lifetime: 1.1,
+            gravity: 12.0,
+            bounce: 0.52,
+        });
         for _ in 0..26 {
             let dir = Vec3::new(rng.gen_range(-1.0..1.0), rng.gen_range(-0.1..1.0), rng.gen_range(-1.0..1.0)).normalize_or(Vec3::Y);
             let life = rng.gen_range(0.18..0.45);
@@ -378,6 +471,28 @@ impl Effects {
     /// Where a bolt of plasma lands.
     pub fn spawn_plasma(&mut self, pos: Vec3) {
         let mut rng = rand::thread_rng();
+        self.push_decal(
+            Decal {
+                pos,
+                normal: Vec3::Y,
+                radius: 0.55,
+                rotation: rng.gen_range(0.0..std::f32::consts::TAU),
+                kind: DecalKind::Scorch,
+                color: [0.22, 0.55, 0.95, 0.85],
+            },
+            24.0,
+        );
+        self.push_gpu_burst(ParticleBurst {
+            pos,
+            vel: Vec3::Y * 2.5,
+            spread: 5.2,
+            count: 24,
+            color: [0.35, 1.6, 2.6, 0.95],
+            size: 0.05,
+            lifetime: 0.55,
+            gravity: 9.0,
+            bounce: 0.55,
+        });
         for _ in 0..14 {
             let life = rng.gen_range(0.14..0.36);
             self.push_particle(Particle {
@@ -396,6 +511,17 @@ impl Effects {
     /// A bullet that reached the ground.
     pub fn spawn_dirt(&mut self, pos: Vec3) {
         let mut rng = rand::thread_rng();
+        self.push_decal(
+            Decal {
+                pos: pos + Vec3::Y * 0.02,
+                normal: Vec3::Y,
+                radius: rng.gen_range(0.11..0.18),
+                rotation: rng.gen_range(0.0..std::f32::consts::TAU),
+                kind: DecalKind::BulletHole,
+                color: [0.32, 0.28, 0.22, 0.80],
+            },
+            20.0,
+        );
         for _ in 0..4 {
             let life = rng.gen_range(0.18..0.40);
             self.push_particle(Particle {
@@ -483,6 +609,16 @@ impl Effects {
         // Draw order does not matter, so the dead are swap-removed. The element moved
         // into slot `i` has not been stepped yet and is handled next.
         let mut i = 0;
+        while i < self.decals.len() {
+            self.decals[i].life -= dt;
+            if self.decals[i].life > 0.0 {
+                i += 1;
+            } else {
+                self.decals.swap_remove(i);
+            }
+        }
+
+        let mut i = 0;
         while i < self.tracers.len() {
             self.tracers[i].life -= dt;
             if self.tracers[i].life > 0.0 {
@@ -523,7 +659,16 @@ impl Effects {
         }
     }
 
-    pub fn render(&self, renderer: &mut Renderer) {
+    pub fn render(&mut self, renderer: &mut Renderer) {
+        for d in &self.decals {
+            let fade = (d.life / (d.max_life * 0.22).max(0.5)).clamp(0.0, 1.0);
+            let mut dec = d.decal;
+            dec.color[3] *= fade;
+            renderer.push_decal(dec);
+        }
+        for b in self.gpu_bursts.drain(..) {
+            renderer.push_particle_burst(b);
+        }
         renderer.push_point_light(self.blast.0 + Vec3::Y * 0.6, 14.0, [1.0, 0.58, 0.24], 4.5 * self.blast.1);
         if self.blast.1 > 0.01 {
             renderer.push_heat_source(self.blast.0 + Vec3::Y * 0.8, 8.5, 1.5 * self.blast.1);
