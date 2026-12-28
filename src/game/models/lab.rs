@@ -6,6 +6,9 @@ use wiel_engine::mesh::builder::*;
 use wiel_engine::mesh::grid::grid;
 use wiel_engine::types::*;
 
+use super::lettering;
+use crate::game::lab::stations::{self, BUTTON, DESKS, DESK_DEPTH, HALF, STATIONS};
+
 /// Floor side in meters. The grid lines of the floor fall on its vertices.
 const SIZE: f32 = 160.0;
 /// Where the ramp starts to go down, towards +X.
@@ -33,6 +36,77 @@ pub fn floor() -> MeshData {
         let c = if on(x) || on(z) { lerp_rgb(base, line, 0.65) } else { base };
         mul_rgb(c, 0.90 + 0.20 * fbm3(Vec3::new(x * 0.3, 0.0, z * 0.3), 3))
     })
+}
+
+/// Ground around the floor, with its roads and the ground of each station, the names over the desks
+/// and what their buttons say.
+pub fn yard() -> MeshData {
+    const TILE: f32 = 10.0;
+    let mut b = MeshBuilder::new(MAT_CONCRETE);
+    let flat = |b: &mut MeshBuilder, lo: Vec3, w: f32, d: f32, c: Rgb| {
+        b.quad([lo, lo + v3(0.0, 0.0, d), lo + v3(w, 0.0, d), lo + v3(w, 0.0, 0.0)], c, Vec3::Y);
+    };
+    let n = (2.0 * HALF / TILE) as usize;
+    for k in 0..n * n {
+        let (x, z) = ((k % n) as f32 * TILE - HALF, (k / n) as f32 * TILE - HALF);
+        let (cx, cz) = (x + TILE * 0.5, z + TILE * 0.5);
+        if cx.abs().max(cz.abs()) < SIZE * 0.5 {
+            continue;
+        }
+        let road = cx.abs() < TILE || cz.abs() < TILE || (160.0..180.0).contains(&cx.abs().max(cz.abs()));
+        let base = if road { srgb(0.27, 0.28, 0.30) } else { srgb(0.50, 0.52, 0.54) };
+        b.mat(MAT_CONCRETE);
+        flat(&mut b, v3(x, 0.0, z), TILE, TILE, mul_rgb(base, 0.92 + 0.12 * fbm3(v3(cx * 0.05, 0.0, cz * 0.05), 3)));
+    }
+    // Edge of each station, painted on the ground
+    b.mat(MAT_PLAIN);
+    let paint = srgb(0.92, 0.72, 0.22);
+    for s in &STATIONS {
+        let (lo, size, w) = (s.at - s.half, s.half * 2.0, 0.25);
+        // The ramp crosses its own ground: it needs no edge on the slope.
+        for (x, z, dx, dz) in [(lo.x, lo.y, size.x, w), (lo.x, lo.y + size.y - w, size.x, w), (lo.x, lo.y, w, size.y), (lo.x + size.x - w, lo.y, w, size.y)] {
+            if (0..=8).all(|k| height(x + dx * k as f32 / 8.0, z + dz * k as f32 / 8.0) == 0.0) {
+                flat(&mut b, v3(x, 0.03, z), dx, dz, paint);
+            }
+        }
+    }
+    for desk in 0..DESKS {
+        let (at, tall) = (stations::desk_at(desk), stations::desk_height(desk));
+        let front = at.y + DESK_DEPTH * 0.5 + 0.004;
+        let name = stations::desk_name(desk);
+        // Its name, high enough to see the experiment under it
+        let (h, w) = (0.55, name.len() as f32 * 6.0 * 0.55 / 7.0 + 0.6);
+        b.mat(MAT_GUNMETAL);
+        b.rbox(v3(at.x, 3.35, at.y), v3(w, 1.0, 0.14), 0.03, srgb(0.10, 0.12, 0.15));
+        for x in [-1.0f32, 1.0] {
+            b.rbox(v3(at.x + x * (w * 0.5 - 0.12).min(1.25), 1.45, at.y - 0.16), v3(0.10, 2.9, 0.10), 0.02, srgb(0.34, 0.36, 0.40));
+        }
+        b.mat(MAT_GLOW);
+        let mut write = |s: &str, x: f32, y: f32, z: f32, h: f32, c: Rgb| lettering::text(&mut b, s, v3(x, y, z), Vec3::X, Vec3::Y, h, c);
+        write(name, at.x, 3.35 - h * 0.5, at.y + 0.075, h, srgb(1.0, 0.82, 0.42));
+        write(name, at.x, tall - 0.13, front, 0.09, srgb(1.0, 0.82, 0.42));
+        for (action, back) in stations::buttons(desk) {
+            let label = stations::label(desk, action);
+            // Over the button, which would hide it from whoever stands in front.
+            // Long names get smaller letters: they never reach the next button.
+            let h = (7.0 * 0.60 / (label.len() as f32 * 6.0)).min(0.075);
+            if label.len() == 1 {
+                // The letters have no signs: two bars
+                let y = back.y + BUTTON.y * 0.5 + 0.06;
+                let mut bar = |w: f32, h: f32| {
+                    let lo = v3(back.x - w * 0.5, y - h * 0.5, front);
+                    b.quad([lo, lo + v3(w, 0.0, 0.0), lo + v3(w, h, 0.0), lo + v3(0.0, h, 0.0)], [0.9; 3], Vec3::Z);
+                };
+                bar(0.09, 0.02);
+                if label == "+" {
+                    bar(0.02, 0.09);
+                }
+            } else {
+                lettering::text(&mut b, label, v3(back.x, back.y + BUTTON.y * 0.5 + 0.022, front), Vec3::X, Vec3::Y, h, [0.9; 3]);
+            }
+        }
+    }
+    b.finish_raw()
 }
 
 /// Unit ball with two dark bands, so that its turning shows.

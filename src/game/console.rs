@@ -21,6 +21,7 @@ use crate::game::allies::{Role, Vital};
 use crate::game::drones::DroneKind;
 use crate::game::gadgets::Task;
 use crate::game::hazards::Stuff;
+use crate::game::lab::stations::{buttons, station_named, Action, HUB, STATIONS};
 use crate::game::items::{Food, Gadget, Item, ItemKind};
 use crate::game::models::terrain_height;
 use crate::game::loot::Side;
@@ -1309,6 +1310,10 @@ impl DebugConsole {
                     Some("balls") => println!("[console] lab added {}", game.lab.rain(spot, n)),
                     Some("crates") => println!("[console] lab added {}", game.lab.drop_crates(spot, n)),
                     Some("blast") => game.explode(Vec3::new(num(2).unwrap_or(0.0), num(3).unwrap_or(0.3), num(4).unwrap_or(0.0))),
+                    Some("station") => lab_station(&parts[2..], game),
+                    Some("slow") => game.lab.desks.slow = on(2),
+                    Some("clean") => game.lab.press(HUB, Action::Clean),
+                    Some("reset") => game.lab.press(HUB, Action::Reset),
                     Some("gravity") => game.lab.set_gravity(num(2).unwrap_or(20.0)),
                     Some("ice") => game.lab.set_ice(on(2)),
                     Some("sleep") => game.lab.set_sleep(on(2)),
@@ -1335,7 +1340,7 @@ impl DebugConsole {
                         let (bodies, asleep, spheres) = game.lab.census();
                         println!("[console] lab bodies={bodies} asleep={asleep} spheres={spheres} backend={:?} step_ms={:.3}", game.lab.backend(), game.lab.step_ms);
                     }
-                    _ => println!("[console] usage: lab balls|crates|blast|gravity|ice|sleep|backend|waves|current|whirl|style|info"),
+                    _ => println!("[console] usage: lab station|slow|clean|reset|balls|crates|blast|gravity|ice|sleep|backend|waves|current|whirl|style|info"),
                 }
             }
             "restart" => game.restart(),
@@ -1344,6 +1349,29 @@ impl DebugConsole {
         }
         false
     }
+}
+
+/// `lab station NAME start [N]|clean|reset|less|more|go`, the same as its buttons. Without a name, all of them.
+fn lab_station(parts: &[&str], game: &mut Game) {
+    let Some(station) = parts.first().and_then(|n| station_named(n)) else {
+        for (k, s) in STATIONS.iter().enumerate() {
+            println!("[console] station {} at ({:.0}, {:.0}) bodies={} {}={}", s.name.to_lowercase(), s.at.x, s.at.y, game.lab.count(k), s.dial.name.to_lowercase(), game.lab.desks.dial(k));
+        }
+        return;
+    };
+    let action = match parts.get(1).copied() {
+        Some("start") => Action::Start(parts.get(2).and_then(|n| n.parse().ok()).unwrap_or(1usize).saturating_sub(1)),
+        Some("clean") => Action::Clean,
+        Some("reset") => Action::Reset,
+        Some("less") => Action::Less,
+        Some("more") => Action::More,
+        Some("go") => return game.lab.press(HUB, Action::Go(station)),
+        _ => return println!("[console] usage: lab station NAME start [N]|clean|reset|less|more|go"),
+    };
+    if !buttons(station).any(|(a, _)| a == action) {
+        return println!("[console] that station has no such button");
+    }
+    game.lab.press(station, action);
 }
 
 fn editor_command(parts: &[&str], game: &mut Game) {

@@ -41,6 +41,7 @@
   - [x] Fixed low-speed rear-end bumps in `BIG CITY` traffic (`src/game/traffic.rs`) and profiled isolated >100 ms frame spikes with `--release --gpu-timing` (recorded in `LASTCONTEXT.md`).
   - [x] Cleaned all compiler warnings (`cargo check --all-targets` passes with 0 warnings across default and `--features alloc-meter`).
   - [ ] Nothing tests that the cleverer hostiles foresee where somebody went and search wider: `the_cleverer_foresee_where_somebody_went_and_search_wider` was removed (7 of 60 runs failed with the code of `main`; the soldier strayed 3.98 m and the limit was 4).
+  - [ ] Nothing tests that a soldier gives ground to creatures, holds when told to and does not do it against riflemen: `soldiers_give_ground_to_creatures_and_not_to_riflemen` was removed (4 of 600 runs failed with the code of `main`). The game was right: the player stood 5 m away, and when the infected went for them the soldier guarded the player instead of stepping back. A new test needs the player far away.
 
 ## THE VAULT (2026-12-26)
 - [ ] Play the whole mission by hand: weight and speed of the exosuit, ammunition of the cannon, how long the growths and the queen last, the steam of the bridge and the 80 s of the escape.
@@ -131,6 +132,7 @@
 - [ ] **Master Gameplay & Physics Expansion Plan** ([docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md)):
   - [ ] **`PHYSICS LAB` by stations, about 400×400 m** (section 15): panels with `START`, `CLEAN` and `RESET` in each one, nothing starts by itself. Crashes, running over, explosions among living units, helicopters with soldiers or a container on ropes, shooting down with missiles, crash landing, glass tank that floods, crushing, types of ground, houses, doors and fences, craters, strength and fire.
   - [ ] **Five zones of the lab** (section 1, now stations of the bigger lab): gravity/pyramids, destructible 2-storey house/bunker, ragdoll range, Half-Life prop-stacking/climbing course, and fire/trees yard.
+  - [x] **Yard of 400 × 400 m with desks** (`lab/stations.rs`): pyramids, ramp, orbits, rain, crash and crushing. Left: play it by hand; a sky and a strip for aircraft come with them.
   - [ ] **C17 XPBD Ragdolls**: 12–24 active ragdolls × 11 particles / 10 bones + bake-and-sleep (the dead freeze in their last pose until a bullet, a melee hit, a blast or a push wakes them) + hit-zone death impulses (`CharacterId` + `part_id` corpse shader for creatures).
   - [ ] **Vehicle Physics** (section 9 of the plan; `vehicles/wheels.rs`, `Game::run_over`): crashes by mass and speed (the heavy one pushes, throws or crushes the light one), dents and wrecks, street objects that break or fall, people run over who fly as ragdolls without always dying and get up, bicycle and train.
   - [ ] **The squad lifts, carries, drags, stacks and throws on orders**, and the player drags heavy things and not only bodies (section 10).

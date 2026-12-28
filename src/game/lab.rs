@@ -2,6 +2,7 @@
 //! tried out. The rest of the game does not use it.
 
 pub mod solver;
+pub mod stations;
 pub mod water;
 
 use std::fmt::Write;
@@ -10,6 +11,8 @@ use std::time::Instant;
 use glam::{EulerRot, Mat4, Quat, Vec2, Vec3};
 use winit::keyboard::KeyCode;
 
+use stations::{Desks, BUTTON, DESKS};
+use stations::Action;
 use solver::{Backend, Params, Scene, Shape, Solver, Well};
 use water::{Style, Water};
 use wiel_engine::font::{draw_text_centered, StackText};
@@ -25,6 +28,8 @@ use crate::game::world::World;
 /// Spheres that fit in the lab (a crate takes 8).
 const CAPACITY: usize = 2400;
 const STEP: f32 = 1.0 / 60.0;
+/// Speed of time in slow motion.
+const SLOW: f32 = 0.2;
 /// More than this behind and the lab slows down instead of catching up.
 const MAX_STEPS: u32 = 3;
 /// Time for physics in a frame. Past it, the lab goes in slow motion instead of dragging the game.
@@ -32,6 +37,9 @@ const BUDGET_MS: f32 = 12.0;
 const BALL: f32 = 0.4;
 const BALL_MASS: f32 = 6.0;
 const CRATE_MASS: f32 = 12.0;
+/// Reach of the hand to a button, and of somebody seen from outside to their desk.
+const HAND: f32 = 3.0;
+const NEAR_DESK: f32 = 5.0;
 const BLAST_REACH: f32 = 15.0;
 /// Impulse of a bullet, per point of damage.
 const BULLET: f32 = 0.9;
@@ -69,6 +77,10 @@ pub struct Lab {
     waves: usize,
     current: usize,
     style: Style,
+    /// Buttons of the stations.
+    pub desks: Desks,
+    /// Times the usual one, for the explosion that comes.
+    blast_scale: f32,
     /// Cost of a step, smoothed.
     pub step_ms: f32,
 }
@@ -87,6 +99,8 @@ impl Default for Lab {
             waves: 1,
             current: 0,
             style: Style::Standard,
+            desks: Desks::default(),
+            blast_scale: 1.0,
             step_ms: 0.0,
         }
     }
@@ -108,6 +122,7 @@ impl Lab {
         self.solver.walker = None;
         self.behind = 0.0;
         self.added = 0;
+        self.desks = Desks::default();
         if !self.active {
             return;
         }
@@ -120,7 +135,10 @@ impl Lab {
         }
         self.solver.scene.height = height;
         self.solver.wells.push(CHAMBER);
+        self.reset_all();
+    }
 
+    fn build_pyramids(&mut self) {
         for layer in 0..5 {
             for (x, z) in square(5 - layer, 1.0) {
                 let at = Vec3::new(CRATES_AT.x + x, 0.5 + layer as f32, CRATES_AT.y + z);
@@ -132,10 +150,6 @@ impl Lab {
                 let y = BALL + layer as f32 * BALL * std::f32::consts::SQRT_2;
                 self.solver.add_ball(Vec3::new(BALLS_AT.x + x, y, BALLS_AT.y + z), Vec3::ZERO, BALL, BALL_MASS);
             }
-        }
-        self.load_ramp(true);
-        for _ in 0..12 {
-            self.launch();
         }
     }
 
@@ -221,15 +235,17 @@ impl Lab {
         }
     }
 
-    /// Balls and crates at the top of the ramp. Crates only slide on ice.
-    fn load_ramp(&mut self, crates: bool) {
-        let x = RAMP_TOP + 1.5;
-        for k in 0..6 {
-            self.solver.add_ball(Vec3::new(x, height(x, 0.0) + 0.5, k as f32 - 0.5), Vec3::ZERO, BALL, BALL_MASS);
-        }
-        let tilt = Quat::from_rotation_z(((height(x + 1.0, 0.0) - height(x, 0.0)) / 1.0).atan());
-        for k in 0..if crates { 3 } else { 0 } {
-            self.solver.add_crate(Vec3::new(x, height(x, 0.0) + 0.53, 7.0 + k as f32 * 1.4), Vec3::splat(0.5), tilt, CRATE_MASS);
+    /// Rows of balls and of crates at the top of the ramp, one behind the other. Crates only slide on ice.
+    fn load_ramp(&mut self, rows: usize, balls: bool, crates: bool) {
+        for row in 0..rows {
+            let x = RAMP_TOP + 1.5 + row as f32 * 1.2;
+            for k in 0..if balls { 6 } else { 0 } {
+                self.solver.add_ball(Vec3::new(x, height(x, 0.0) + 0.5, k as f32 - 0.5), Vec3::ZERO, BALL, BALL_MASS);
+            }
+            let tilt = Quat::from_rotation_z((height(x + 1.0, 0.0) - height(x, 0.0)).atan());
+            for k in 0..if crates { 3 } else { 0 } {
+                self.solver.add_crate(Vec3::new(x, height(x, 0.0) + 0.53, 7.0 + k as f32 * 1.4), Vec3::splat(0.5), tilt, CRATE_MASS);
+            }
         }
     }
 
@@ -280,18 +296,19 @@ impl Lab {
             .count()
     }
 
-    pub fn blast(&mut self, at: Vec3) {
-        if self.active {
-            self.solver.blast(at, BLAST_REACH);
-        }
-    }
-
-    /// Where a bullet meets a body, which takes the hit.
+    /// Where a bullet meets a body or a button, which takes the hit.
     pub fn shoot(&mut self, origin: Vec3, dir: Vec3, range: f32, damage: f32) -> Option<Vec3> {
         if !self.active {
             return None;
         }
-        let (t, i) = self.solver.trace(origin, dir, range)?;
+        // The desk is right behind its buttons.
+        let button = (!self.wet()).then(|| stations::aimed(origin, dir, range)).flatten();
+        let body = self.solver.trace(origin, dir, button.map_or(range, |b| b.0));
+        if let (Some((t, desk, action)), None) = (button, body) {
+            self.press(desk, action);
+            return Some(origin + dir * t);
+        }
+        let (t, i) = body?;
         let at = origin + dir * t;
         self.solver.shove(i, dir * damage * BULLET, at);
         Some(at)
@@ -350,7 +367,7 @@ impl Lab {
             return blast;
         }
         if hit(KeyCode::KeyL) {
-            self.load_ramp(false);
+            self.load_ramp(1, true, false);
         }
         if hit(KeyCode::KeyU) {
             self.launch();
@@ -389,6 +406,13 @@ impl Lab {
             return;
         }
         self.solver.walker = walker;
+        if let Some((_, _, left)) = &mut self.desks.pressed {
+            *left -= dt;
+            if *left <= 0.0 {
+                self.desks.pressed = None;
+            }
+        }
+        let dt = if self.desks.slow { dt * SLOW } else { dt };
         self.behind = (self.behind + dt).min(STEP * MAX_STEPS as f32);
         let mut spent = 0.0;
         while self.behind >= STEP {
@@ -445,9 +469,11 @@ impl Lab {
                 renderer.submit(MeshId::LabBall, InstanceRaw::new(Mat4::from_scale_rotation_translation(Vec3::splat(r), rot, at), tint), at, r);
             } else {
                 let tint = if asleep { [0.62, 0.74, 0.92, 1.0] } else { [1.0, 0.94, 0.82, 1.0] };
-                renderer.submit(MeshId::LabCrate, InstanceRaw::new(Mat4::from_rotation_translation(rot, at), tint), at, 0.9);
+                let size = self.solver.half_sides(i) * 2.0;
+                renderer.submit(MeshId::LabCrate, InstanceRaw::new(Mat4::from_scale_rotation_translation(size, rot, at), tint), at, 0.9 * size.x);
             }
         }
+        self.render_desks(renderer);
         // The chamber: its core and three hoops at the edge
         let core = Mat4::from_scale_rotation_translation(Vec3::splat(0.55), Quat::IDENTITY, CHAMBER.at);
         renderer.submit(MeshId::LabBall, InstanceRaw::new(core, [0.45, 0.80, 1.0, 2.6]), CHAMBER.at, 0.6);
@@ -455,6 +481,56 @@ impl Lab {
         for turn in [Quat::IDENTITY, Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)] {
             let m = Mat4::from_scale_rotation_translation(Vec3::splat(CHAMBER.reach), turn, CHAMBER.at);
             renderer.submit(MeshId::LabHoop, InstanceRaw::new(m, [0.30, 0.62, 0.85, 1.6]), CHAMBER.at, CHAMBER.reach);
+        }
+    }
+
+    /// What a ray of the player points at, with `E` to press it. From outside the body has to be close.
+    pub fn look(&mut self, origin: Vec3, dir: Vec3, inside: bool, feet: Vec2) {
+        self.desks.aimed = stations::aimed(origin, dir, if inside { HAND } else { 200.0 })
+            .filter(|&(_, desk, _)| self.active && !self.wet() && (inside || feet.distance(stations::desk_at(desk)) < NEAR_DESK))
+            .map(|(_, desk, action)| (desk, action));
+    }
+
+    fn render_desks(&self, renderer: &mut Renderer) {
+        let eye = renderer.camera_pos();
+        for desk in 0..DESKS {
+            let at = stations::desk_at(desk);
+            if Vec2::new(eye.x, eye.z).distance_squared(at) > 90.0 * 90.0 {
+                continue;
+            }
+            for (action, back) in stations::buttons(desk) {
+                let color = match action {
+                    Action::Start(_) => [0.16, 0.72, 0.30],
+                    Action::Clean => [0.85, 0.52, 0.10],
+                    Action::Reset => [0.80, 0.16, 0.12],
+                    Action::Ice if self.ice => [0.30, 0.90, 1.0],
+                    Action::Slow if self.desks.slow => [0.30, 0.90, 1.0],
+                    _ => [0.22, 0.42, 0.70],
+                };
+                let is = |a: Option<(usize, Action)>| a == Some((desk, action));
+                let out = if is(self.desks.pressed.map(|(d, a, _)| (d, a))) { 0.02 } else { BUTTON.z };
+                let light = if is(self.desks.aimed) { 1.7 } else { 1.0 };
+                let center = back + Vec3::Z * out * 0.5;
+                let m = Mat4::from_scale_rotation_translation(Vec3::new(BUTTON.x, BUTTON.y, out), Quat::IDENTITY, center);
+                renderer.submit(MeshId::Box, InstanceRaw::new(m, [color[0] * light, color[1] * light, color[2] * light, 1.0]), center, 0.3);
+            }
+        }
+    }
+
+    /// Station of the desk in sight, with what its button does.
+    fn render_desk_hud(&self, renderer: &mut Renderer) {
+        let Some((desk, action)) = self.desks.aimed else { return };
+        let mut text = StackText::<96>::new();
+        let _ = write!(text, "{}   E: {}", stations::desk_name(desk), match action {
+            Action::Less => "LESS",
+            Action::More => "MORE",
+            a => stations::label(desk, a),
+        });
+        draw_text_centered(renderer, text.as_str(), 0.5, 0.60, 0.0070, 0.018, [1.0, 0.86, 0.55, 0.95]);
+        if let Some(s) = stations::STATIONS.get(desk) {
+            let mut text = StackText::<96>::new();
+            let _ = write!(text, "{} {}   BODIES {}", s.dial.name, self.desks.dial(desk), self.count(desk));
+            draw_text_centered(renderer, text.as_str(), 0.5, 0.63, 0.0062, 0.016, [0.84, 0.90, 0.94, 0.9]);
         }
     }
 
@@ -477,8 +553,12 @@ impl Lab {
             return;
         }
         let _ = write!(text, "N GRAVITY {:.1}   Y ICE {}   I SLEEP {}", p.gravity, on(self.ice), on(p.sleep));
+        if self.desks.slow {
+            let _ = write!(text, "   SLOW MOTION");
+        }
         draw_text_centered(renderer, text.as_str(), 0.5, 0.140, 0.0062, 0.016, [0.95, 0.80, 0.46, 0.92]);
-        draw_text_centered(renderer, "K BLAST   P BALLS   O CRATES   L RAMP   U ORBIT   T RESET", 0.5, 0.928, 0.0062, 0.016, [0.62, 0.84, 0.98, 0.9]);
+        draw_text_centered(renderer, "E OR A SHOT PRESSES A BUTTON   K BLAST   P BALLS   O CRATES   T RESET ALL", 0.5, 0.928, 0.0062, 0.016, [0.62, 0.84, 0.98, 0.9]);
+        self.render_desk_hud(renderer);
     }
 }
 
@@ -523,11 +603,11 @@ mod tests {
     use crate::game::models::{set_ground_profile, GroundProfile};
 
     /// Every backend of this build.
-    fn backends() -> &'static [Backend] {
+    pub(super) fn backends() -> &'static [Backend] {
         if cfg!(feature = "c-kernels") { &[Backend::Rust, Backend::C17] } else { &[Backend::Rust] }
     }
 
-    fn lab(backend: Backend) -> Lab {
+    pub(super) fn lab(backend: Backend) -> Lab {
         set_ground_profile(GroundProfile::Lab);
         let mut lab = Lab::default();
         assert!(lab.set_backend(backend));
@@ -546,8 +626,13 @@ mod tests {
 
     fn the_experiments_start_as_planned_on(backend: Backend) {
         let mut lab = lab(backend);
-        let (n, ..) = lab.census();
-        assert_eq!(n, 55 + 91 + 9 + 12);
+        assert_eq!(lab.census().0, 55 + 91 + 27);
+        // Only what the first ones do: the pile to crush would be in the middle of the list.
+        lab.press(stations::CRUSHING, Action::Clean);
+        lab.press(stations::RAMP, Action::Start(0));
+        lab.press(stations::RAMP, Action::Start(1));
+        lab.press(stations::ORBITS, Action::Start(0));
+        assert_eq!(lab.census().0, 55 + 91 + 9 + 12);
         run(&mut lab, 6.0);
         let bodies: Vec<Vec3> = lab.solver.bodies().map(|i| lab.solver.pose(i, 1.0).0).collect();
         // Both pyramids still stand

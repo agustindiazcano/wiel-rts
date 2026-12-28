@@ -823,6 +823,8 @@ pub enum MeshId {
     ViaductRise,
     ViaductFoot,
     ViaductRamp,
+    /// Ground, signs and desks of PHYSICS LAB around its floor.
+    LabYard,
     COUNT,
 }
 
