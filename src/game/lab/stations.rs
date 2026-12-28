@@ -3,7 +3,8 @@
 
 use glam::{Quat, Vec2, Vec3};
 
-use super::{square, Lab, BALL, BALL_MASS, BLAST_REACH, CHAMBER, CRATE_MASS};
+use super::{square, Lab, BALL, BALL_MASS, BLAST_REACH, CHAMBER, CRATE_MASS, THROW};
+use crate::game::soldier::{dummy, Outfit};
 
 /// Half side of the lab.
 pub const HALF: f32 = 200.0;
@@ -34,8 +35,16 @@ pub const ORBITS: usize = 2;
 pub const RAIN: usize = 3;
 pub const CRASH: usize = 4;
 pub const CRUSHING: usize = 5;
+pub const RAGDOLLS: usize = 6;
 
-pub const STATIONS: [Station; 6] = [
+/// Stairs of RAGDOLLS, from the first step: how many, and how long, tall and wide each one is. They go up towards +X
+/// to a landing of `LANDING` meters.
+pub const STAIRS: (Vec2, usize, Vec3) = (Vec2::new(129.0, -120.0), 12, Vec3::new(0.5, 0.25, 9.0));
+pub const LANDING: f32 = 4.0;
+/// What the people of RAGDOLLS wear, in turns.
+const CLOTHES: [Outfit; 6] = [Outfit::Marine, Outfit::Worker, Outfit::MarineF, Outfit::Garrison, Outfit::ScientistM, Outfit::Policewoman];
+
+pub const STATIONS: [Station; 7] = [
     Station {
         name: "PYRAMIDS",
         at: Vec2::new(3.5, 20.0),
@@ -83,6 +92,14 @@ pub const STATIONS: [Station; 6] = [
         desk: Vec2::new(-120.0, 23.0),
         starts: &["CRATE", "BALL"],
         dial: Dial { name: "HEIGHT M", steps: [5.0, 10.0, 20.0, 40.0, 60.0], first: 1 },
+    },
+    Station {
+        name: "RAGDOLLS",
+        at: Vec2::new(120.0, -120.0),
+        half: Vec2::new(22.0, 16.0),
+        desk: Vec2::new(120.0, -100.0),
+        starts: &["BLAST", "DROP", "STAIRS"],
+        dial: Dial { name: "PEOPLE", steps: [6.0, 12.0, 24.0, 48.0, 96.0], first: 1 },
     },
 ];
 /// The general desk comes after those of the stations.
@@ -251,7 +268,10 @@ impl Lab {
             Action::Slow => self.desks.slow = !self.desks.slow,
             Action::Ice => self.set_ice(!self.ice),
             Action::Go(k) => self.desks.requests.trip = Some(STATIONS[k].desk + Vec2::Y * 2.2),
-            Action::Clean if desk == HUB => self.solver.clear(),
+            Action::Clean if desk == HUB => {
+                self.solver.clear();
+                self.ragdolls.clear();
+            }
             Action::Reset if desk == HUB => self.reset_all(),
             Action::Clean => self.clean(desk),
             Action::Reset => {
@@ -275,6 +295,9 @@ impl Lab {
     pub fn clean(&mut self, station: usize) {
         let s = &STATIONS[station];
         let mark = station as u8 + 1;
+        if station == RAGDOLLS {
+            self.ragdolls.clear();
+        }
         self.solver.remove(|solver, i| {
             let p = solver.pos[i];
             solver.mark_of(i) == mark || (Vec2::new(p.x, p.z) - s.at).abs().cmple(s.half).all()
@@ -283,6 +306,9 @@ impl Lab {
 
     /// Bodies of a station.
     pub fn count(&self, station: usize) -> usize {
+        if station == RAGDOLLS {
+            return self.ragdolls.len();
+        }
         self.solver.bodies().filter(|&i| self.solver.mark_of(i) == station as u8 + 1).count()
     }
 
@@ -299,6 +325,7 @@ impl Lab {
                     }
                 }
             }
+            RAGDOLLS => self.stand(self.desks.dial(RAGDOLLS) as usize),
             _ => {}
         }
         self.solver.mark = 0;
@@ -331,9 +358,46 @@ impl Lab {
                     self.solver.add_ball(over, Vec3::ZERO, 0.5, WEIGHT.1);
                 }
             }
+            (RAGDOLLS, 0) => {
+                // Those on the ground make room for others.
+                if self.ragdolls.standing() == 0 {
+                    self.ragdolls.clear();
+                    self.stand(value as usize);
+                }
+                self.desks.requests.boom = Some((Vec3::new(at.x, 0.3, at.y), 1.0));
+            }
+            (RAGDOLLS, 1) => {
+                for k in 0..value as usize {
+                    let p = Vec2::from_angle(k as f32 * 2.399_963) * (k as f32).sqrt() * 0.9;
+                    self.person(Vec3::new(at.x + p.x, 6.0 + k as f32 * 0.25, at.y + p.y), k as f32, Some(Vec3::new(p.y, 0.0, -p.x) * 0.4));
+                }
+            }
+            (RAGDOLLS, _) => {
+                let (first, n, step) = STAIRS;
+                for k in 0..(value as usize).min(24) {
+                    let z = ((k % 6) as f32 - 2.5) * 1.3;
+                    let from = Vec3::new(first.x + n as f32 * step.x + 0.4 + (k / 6) as f32 * 0.9, n as f32 * step.y, first.y + z);
+                    self.person(from, -std::f32::consts::FRAC_PI_2, Some(Vec3::new(-4.0 - (k % 3) as f32 * 0.7, 1.0, 0.0)));
+                }
+            }
             _ => {}
         }
         self.solver.mark = 0;
+    }
+
+    /// `n` people standing around the middle of RAGDOLLS, looking at it.
+    fn stand(&mut self, n: usize) {
+        let at = STATIONS[RAGDOLLS].at;
+        for k in 0..n {
+            let p = Vec2::from_angle(k as f32 * 2.399_963) * (1.4 + (k as f32).sqrt() * 0.75);
+            self.person(Vec3::new(at.x + p.x, 0.0, at.y + p.y), (-p.x).atan2(-p.y), None);
+        }
+    }
+
+    /// Somebody who stands still, or falls with a speed. The one that does not fit is left out.
+    fn person(&mut self, at: Vec3, yaw: f32, push: Option<Vec3>) {
+        let outfit = CLOTHES[self.ragdolls.len() % CLOTHES.len()];
+        self.ragdolls.add(dummy(at, yaw), outfit, [1.0; 4], push);
     }
 
     /// Two clouds, one against the other.
@@ -371,6 +435,7 @@ impl Lab {
             self.solver.params.blast_power = usual * self.blast_scale;
             self.solver.blast(at, BLAST_REACH);
             self.solver.params.blast_power = usual;
+            self.ragdolls.blast(at, BLAST_REACH, THROW * self.blast_scale);
         }
     }
 
@@ -477,6 +542,7 @@ mod tests {
                         lab.blast(at);
                     }
                     (0..180).for_each(|_| lab.update(STEP * 1.0001, None));
+                    assert!(lab.ragdolls.heads().all(|p| p.is_finite() && p.abs().max_element() < HALF && p.y > 0.0));
                     assert!(lab.solver.pos.iter().all(|p| p.is_finite() && p.abs().max_element() < HALF && p.y > -0.2), "{backend:?} {} {k}", STATIONS[station].name);
                 }
             }

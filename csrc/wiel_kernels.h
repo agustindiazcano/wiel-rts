@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 
-#define WK_ABI 1u
+#define WK_ABI 2u
 #define WK_WAVES 8
 #define WK_WHIRLPOOLS 2
 
@@ -73,6 +73,24 @@ void wk_phys_reset(WkPhys *p);
 uint32_t wk_phys_scene(WkPhys *p, const float *heights, uint32_t side, float extent, const WkBox *boxes, uint32_t box_count);
 void wk_phys_step(WkPhys *p, const WkStep *step, WkBodies *bodies);
 /* Speed that a blast gives to each sphere, `share` being its part of the impulse per kilogram. */
+/* Eight ragdolls: thirteen points each (head; right and left shoulder, hip, elbow, hand, knee and
+ * foot) and the least and most length of what joins them. */
+#define WK_LIMBS 13
+#define WK_LINKS 34
+typedef struct {
+    float pos[WK_LIMBS][3][8], vel[WK_LIMBS][3][8];
+    float least[WK_LINKS][8], most[WK_LINKS][8];
+    float awake[8]; /* 0 or 1 */
+    float speed[8]; /* out: of its fastest point */
+} WkRagdoll8;
+typedef struct {
+    float dt;
+    uint32_t substeps;
+    float gravity, friction, air_drag, half, max_speed;
+} WkRagdollStep;
+/* Moves them over the scene of `p`, whose bodies they do not touch. */
+void wk_ragdoll_step(const WkPhys *p, const WkRagdollStep *step, WkRagdoll8 *ragdolls, uint32_t count);
+
 void wk_blast(uint32_t count, const float *pos, const float *share, const float at[3], float reach, float power, float lift, float max_speed, float *kick);
 /* The water at `count` points: height of the surface, its normal and the flow, seven floats each. */
 void wk_water_sample(const WkWater *water, uint32_t isa, uint32_t count, const float *pos, float *out);

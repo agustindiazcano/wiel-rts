@@ -23,6 +23,7 @@ use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
 use crate::game::models::lab::{height, RAMP_TOP};
 use crate::game::models::water_lab;
+use crate::game::ragdoll::Ragdolls;
 use crate::game::world::World;
 
 /// Spheres that fit in the lab (a crate takes 8).
@@ -41,6 +42,9 @@ const CRATE_MASS: f32 = 12.0;
 const HAND: f32 = 3.0;
 const NEAR_DESK: f32 = 5.0;
 const BLAST_REACH: f32 = 15.0;
+/// People that fit in the lab, and the speed that a blast gives them at one meter.
+const PEOPLE: usize = 96;
+const THROW: f32 = 26.0;
 /// Impulse of a bullet, per point of damage.
 const BULLET: f32 = 0.9;
 
@@ -79,6 +83,7 @@ pub struct Lab {
     style: Style,
     /// Buttons of the stations.
     pub desks: Desks,
+    pub ragdolls: Ragdolls,
     /// Times the usual one, for the explosion that comes.
     blast_scale: f32,
     /// Cost of a step, smoothed.
@@ -100,6 +105,7 @@ impl Default for Lab {
             current: 0,
             style: Style::Standard,
             desks: Desks::default(),
+            ragdolls: Ragdolls::new(PEOPLE),
             blast_scale: 1.0,
             step_ms: 0.0,
         }
@@ -118,6 +124,7 @@ impl Lab {
         }
         self.solver.water = None;
         self.solver.clear();
+        self.ragdolls.clear();
         self.solver.wells.clear();
         self.solver.walker = None;
         self.behind = 0.0;
@@ -135,6 +142,7 @@ impl Lab {
         }
         self.solver.scene.height = height;
         self.solver.wells.push(CHAMBER);
+        self.ragdolls.enter(height, self.solver.scene.half, &self.solver.scene.boxes, self.solver.backend());
         self.reset_all();
     }
 
@@ -308,6 +316,10 @@ impl Lab {
             self.press(desk, action);
             return Some(origin + dir * t);
         }
+        if let Some((t, i, part)) = self.ragdolls.trace(origin, dir, body.map_or(range, |b| b.0)) {
+            self.ragdolls.shove(i, part, dir * damage * BULLET);
+            return Some(origin + dir * t);
+        }
         let (t, i) = body?;
         let at = origin + dir * t;
         self.solver.shove(i, dir * damage * BULLET, at);
@@ -329,7 +341,7 @@ impl Lab {
     /// Changes who steps the bodies, which stay where they are. False if this build has no C17.
     pub fn set_backend(&mut self, backend: Backend) -> bool {
         self.step_ms = 0.0;
-        self.solver.set_backend(backend)
+        self.solver.set_backend(backend) && self.ragdolls.set_backend(backend)
     }
 
     pub fn set_ice(&mut self, on: bool) {
@@ -338,10 +350,11 @@ impl Lab {
         self.solver.wake_all();
     }
 
-    /// Bodies, how many sleep, and spheres in use.
+    /// Bodies, how many sleep, and spheres in use, which people do not need.
     pub fn census(&self) -> (usize, usize, usize) {
         let (n, asleep) = self.solver.census();
-        (n, asleep, self.solver.len())
+        let people = self.ragdolls.len();
+        (n + people, asleep + people - self.ragdolls.moving(), self.solver.len())
     }
 
     /// Keys of the lab. `aim` is what the cursor or the sights point at. Returns where something blew up.
@@ -413,12 +426,14 @@ impl Lab {
             }
         }
         let dt = if self.desks.slow { dt * SLOW } else { dt };
+        (self.ragdolls.gravity, self.ragdolls.friction) = (self.solver.params.gravity, self.solver.params.friction.min(0.5));
         self.behind = (self.behind + dt).min(STEP * MAX_STEPS as f32);
         let mut spent = 0.0;
         while self.behind >= STEP {
             self.behind -= STEP;
             let start = Instant::now();
             self.solver.step(STEP);
+            self.ragdolls.step(STEP);
             let ms = start.elapsed().as_secs_f32() * 1e3;
             // The first one after a change starts the mean again.
             self.step_ms += (ms - self.step_ms) * if self.step_ms == 0.0 { 1.0 } else { 0.05 };
@@ -473,6 +488,7 @@ impl Lab {
                 renderer.submit(MeshId::LabCrate, InstanceRaw::new(Mat4::from_scale_rotation_translation(size, rot, at), tint), at, 0.9 * size.x);
             }
         }
+        self.ragdolls.render(renderer, k);
         self.render_desks(renderer);
         // The chamber: its core and three hoops at the edge
         let core = Mat4::from_scale_rotation_translation(Vec3::splat(0.55), Quat::IDENTITY, CHAMBER.at);
@@ -598,12 +614,12 @@ fn square(side: usize, step: f32) -> impl Iterator<Item = (f32, f32)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::game::models::{set_ground_profile, GroundProfile};
 
     /// Every backend of this build.
-    pub(super) fn backends() -> &'static [Backend] {
+    pub(in crate::game) fn backends() -> &'static [Backend] {
         if cfg!(feature = "c-kernels") { &[Backend::Rust, Backend::C17] } else { &[Backend::Rust] }
     }
 
@@ -626,13 +642,13 @@ mod tests {
 
     fn the_experiments_start_as_planned_on(backend: Backend) {
         let mut lab = lab(backend);
-        assert_eq!(lab.census().0, 55 + 91 + 27);
+        assert_eq!(lab.census().0, 55 + 91 + 27 + 12);
         // Only what the first ones do: the pile to crush would be in the middle of the list.
         lab.press(stations::CRUSHING, Action::Clean);
         lab.press(stations::RAMP, Action::Start(0));
         lab.press(stations::RAMP, Action::Start(1));
         lab.press(stations::ORBITS, Action::Start(0));
-        assert_eq!(lab.census().0, 55 + 91 + 9 + 12);
+        assert_eq!(lab.census().0, 55 + 91 + 9 + 12 + 12);
         run(&mut lab, 6.0);
         let bodies: Vec<Vec3> = lab.solver.bodies().map(|i| lab.solver.pose(i, 1.0).0).collect();
         // Both pyramids still stand

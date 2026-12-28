@@ -83,7 +83,7 @@
 - [ ] **Game Kernels (`wiel-rts`)**:
   - [x] **Phase 0**: Record `--release` baselines (`lab_cost`, new `water_lab_cost`, new `crowd_cost`) and wire `build.rs` (`cc`) + `csrc/wiel_kernels.h`.
   - [x] **P4 / Phases 1–2 — C17 Physics & Water in `PHYSICS LAB` & `WATER LAB`**: 2.8× to 6.3× faster than Rust, pyramids that move 0.16 cm, same tests on both backends ([results](docs/C_KERNELS_PLAN.md)). `M` or `lab backend rust|c17` switches.
-  - [ ] 🟡 **Benchmarks still missing**: C17 against Rust with 500, 2,000 and 5,000 hostiles on a map (comes with Phase 3), and 24 to 200 ragdolls thrown by a blast (comes with milestone 2). Collisions and blasts are in `stress_side_by_side`.
+  - [ ] 🟡 **Benchmark still missing**: C17 against Rust with 500, 2,000 and 5,000 hostiles on a map (comes with Phase 3). Collisions and blasts are in `stress_side_by_side`, and ragdolls in `ragdolls_side_by_side`.
   - [ ] 🟡 **Left of P4**: 2,400 balls in one heap take 4.3 ms (goal: 3); real inertia of flat boxes and box against box; `trace` over the BVH4.
   - [ ] **P3 & P6 / Phase 3 — Batched BVH4 LOS/Ballistics & Spatial Crowd AI**: C17/ISPC static BVH4 batched LOS/ballistics (`senses.rs`, `ballistics.rs`, `cover.rs`), fused 2D CSR SIMD crowd separation + pack-count + heavy-shield sweep (`zombie.rs`, Phase 3.3 >2,000 hostiles, benchmarked vs Rust `pulp`/`wide`), bit-packed BFS/HPA\* flow-field kernel (`nav.rs`), and AI LOD (>45 m).
 
@@ -135,7 +135,8 @@
   - [ ] **`PHYSICS LAB` by stations, about 400×400 m** (section 15): panels with `START`, `CLEAN` and `RESET` in each one, nothing starts by itself. Crashes, running over, explosions among living units, helicopters with soldiers or a container on ropes, shooting down with missiles, crash landing, glass tank that floods, crushing, types of ground, houses, doors and fences, craters, strength and fire.
   - [ ] **Five zones of the lab** (section 1, now stations of the bigger lab): gravity/pyramids, destructible 2-storey house/bunker, ragdoll range, Half-Life prop-stacking/climbing course, and fire/trees yard.
   - [x] **Yard of 400 × 400 m with desks** (`lab/stations.rs`): pyramids, ramp, orbits, rain, crash and crushing. Left: play it by hand; a sky and a strip for aircraft come with them.
-  - [ ] **C17 XPBD Ragdolls**: 12–24 active ragdolls × 11 particles / 10 bones + bake-and-sleep (the dead freeze in their last pose until a bullet, a melee hit, a blast or a push wakes them) + hit-zone death impulses (`CharacterId` + `part_id` corpse shader for creatures).
+  - [x] **C17 ragdolls in `PHYSICS LAB`** (`ragdoll.rs`, station RAGDOLLS): 13 points, they settle and freeze, and a blast or a bullet wakes them.
+  - [ ] 🟡 **Ragdolls on the maps**: hostiles, soldiers and civilians that die (`zombie/bodies.rs`), with 24 moving in PHOTOREAL and 8 to 10 in TOASTER, dragging, floors of `TOWN` and the shoulders of each textured character.
   - [ ] **Vehicle Physics** (section 9 of the plan; `vehicles/wheels.rs`, `Game::run_over`): crashes by mass and speed (the heavy one pushes, throws or crushes the light one), dents and wrecks, street objects that break or fall, people run over who fly as ragdolls without always dying and get up, bicycle and train.
   - [ ] **The squad lifts, carries, drags, stacks and throws on orders**, and the player drags heavy things and not only bodies (section 10).
   - [ ] **`TOWN` with physics on** (`map townphysics`): buildings that are destroyed and collapse, fires that spread from house to house, crashes, ragdolls and craters, with a switch `off`, `light` or `full` for each map (section 16).
