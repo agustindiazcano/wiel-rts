@@ -1,0 +1,58 @@
+# The explosions of EFFECTS LAB from the air, where the pictures from the side give way to those from above.
+# Run: target/iter/wiel_rts.exe --headless --size 800x450 --script sandbox/smoke_above_tour.txt --exit-after-script --maps sandbox/out/empty
+map fxlab
+gfx low
+tod day
+fixeddt 0.016
+god on
+hud off
+fxlab auto off
+wait 1
+cam pose 0 16 16 0 0 -16
+fxlab blow 0
+fxlab blow 1
+fxlab blow 2
+fxlab blow 3
+wait 0.45
+screenshot sandbox/out/above_30_1.png
+wait 0.9
+screenshot sandbox/out/above_30_2.png
+wait 1.6
+screenshot sandbox/out/above_30_3.png
+wait 7
+cam pose 0 34 18 0 0 -16
+fxlab blow 0
+fxlab blow 1
+fxlab blow 2
+fxlab blow 3
+wait 0.45
+screenshot sandbox/out/above_45_1.png
+wait 0.9
+screenshot sandbox/out/above_45_2.png
+wait 1.6
+screenshot sandbox/out/above_45_3.png
+wait 7
+cam pose 0 46 6 0 0 -16
+fxlab blow 0
+fxlab blow 1
+fxlab blow 2
+fxlab blow 3
+wait 0.45
+screenshot sandbox/out/above_65_1.png
+wait 0.9
+screenshot sandbox/out/above_65_2.png
+wait 1.6
+screenshot sandbox/out/above_65_3.png
+wait 7
+cam pose 0 55 -11 0 0 -16
+fxlab blow 0
+fxlab blow 1
+fxlab blow 2
+fxlab blow 3
+wait 0.45
+screenshot sandbox/out/above_85_1.png
+wait 0.9
+screenshot sandbox/out/above_85_2.png
+wait 1.6
+screenshot sandbox/out/above_85_3.png
+wait 7

@@ -121,6 +121,8 @@ const MAX_BLASTS: usize = 32;
 const MAX_PYRES: usize = 40;
 /// Frames of each part of the sheet: fuel, fire, shell and dirt.
 const PART: u32 = 32;
+/// Frames seen from the side. Those from above go after them.
+const SIDES: u32 = 4 * PART;
 /// Seconds of the fire at its own size.
 const PYRE_TIME: f32 = 3.2;
 /// Seconds that a fire takes to go out.
@@ -149,6 +151,42 @@ fn pyre_frame(age: f32) -> (f32, u32) {
     let at = (f as u32).min(PART - 1);
     // The fraction stays under 1, or adding it would round up to a frame that does not exist
     (PART as f32 + at as f32 + f.fract().min(0.999), PART + (at + 1) % PART)
+}
+
+/// The same moment seen from above: those pictures come after all the others, half as many.
+fn above(frame: f32) -> (f32, u32) {
+    let kind = frame as u32 / PART;
+    let first = SIDES + kind * PART / 2;
+    let last = PART / 2 - 1;
+    let f = (frame - (kind * PART) as f32) * 0.5;
+    if kind == 1 {
+        // The fire goes around
+        let at = (f as u32).min(last);
+        return ((first + at) as f32 + f.fract().min(0.999), first + (at + 1) % (last + 1));
+    }
+    let f = first as f32 + f.min(last as f32 - 0.001);
+    (f, f as u32 + 1)
+}
+
+/// How much of a plume is seen from above, from 0 to 1, with the eye at `to` from it.
+fn overhead(to: Vec3) -> f32 {
+    let k = ((to.normalize_or_zero().y - 0.50) / 0.18).clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
+}
+
+/// Draws a plume with the pictures that suit the place of the camera, or with both on the way from one to the other.
+fn draw_plume(renderer: &mut Renderer, side: Plume) {
+    let k = overhead(renderer.camera_pos() - side.pos);
+    let faded = |p: Plume, k: f32| Plume { color: [p.color[0], p.color[1], p.color[2], (p.color[3] as f32 * k) as u8], ..p };
+    // Two that are half seen cover less than one: they go down later than the other comes up
+    let (a, b) = (((1.0 - k) * 1.6).min(1.0), (k * 1.6).min(1.0));
+    if a > 0.0 {
+        renderer.submit_plume(faded(side, a));
+    }
+    if b > 0.0 {
+        let (frame, next) = above(side.frame);
+        renderer.submit_plume(faded(Plume { frame, next, ..side }, b));
+    }
 }
 
 /// Burning decoy dropped by an aircraft.
@@ -567,14 +605,14 @@ impl Ordnance {
                 let life = b.charge.play().2;
                 let late = ((b.age / life - 0.6) / 0.4).clamp(0.0, 1.0);
                 let [red, green, blue] = b.charge.color(late);
-                renderer.submit_plume(Plume { pos: b.pos, scale: 1.1 * b.size, frame, next, mirror: b.mirror, color: [red, green, blue, (250.0 * (1.0 - late * late)) as u8], heat: 1.0, erosion: late * 0.7 });
+                draw_plume(renderer, Plume { pos: b.pos, scale: 1.1 * b.size, frame, next, mirror: b.mirror, color: [red, green, blue, (250.0 * (1.0 - late * late)) as u8], heat: 1.0, erosion: late * 0.7 });
             }
             for p in &self.pyres {
                 let (frame, next) = pyre_frame(p.age / p.size.sqrt().clamp(0.7, 1.4));
                 // Between two feedings it burns the same
                 let left = 1.0 - ((p.hungry - 0.5) / (PYRE_FADE - 0.5)).clamp(0.0, 1.0);
                 let young = ((p.age - PYRE_TIME) / 0.8).clamp(0.0, 1.0);
-                renderer.submit_plume(Plume { pos: p.pos - Vec3::Y * 0.2 * p.size, scale: 1.05 * p.size, frame, next, mirror: (p.pos.x * 7.0).sin() > 0.0, color: [14, 13, 13, (245.0 * left * young) as u8], heat: left, erosion: 1.0 - left });
+                draw_plume(renderer, Plume { pos: p.pos - Vec3::Y * 0.2 * p.size, scale: 1.05 * p.size, frame, next, mirror: (p.pos.x * 7.0).sin() > 0.0, color: [14, 13, 13, (245.0 * left * young) as u8], heat: left, erosion: 1.0 - left });
             }
         }
         for p in self.puffs.iter().filter(|p| !(plumes && p.plume)) {
@@ -607,7 +645,7 @@ mod tests {
 
     #[test]
     fn plumes_play_their_part_of_the_sheet() {
-        assert_eq!(smoke_sheet().len() as u32, 4 * PART);
+        assert_eq!(smoke_sheet().len() as u32, SIDES + SIDES / 2);
         let mut before = [0.0; 3];
         for k in 0..=700 {
             let age = k as f32 * 0.01;
@@ -615,9 +653,15 @@ mod tests {
                 let (f, next) = blast_frame(charge, age);
                 let first = charge.play().0;
                 assert!(f >= *before && f >= first as f32 && next < first + PART && next == f as u32 + 1, "{charge:?} {age}: {f} {next}");
+                let (top, after) = above(f);
+                let own = SIDES + first / 2..SIDES + first / 2 + PART / 2;
+                assert!(own.contains(&(top as u32)) && own.contains(&after), "{charge:?} {age}: {top} {after}");
                 *before = f;
             }
             let (f, next) = pyre_frame(age);
+            let (top, after) = above(f);
+            let fire = SIDES + PART / 2..SIDES + PART;
+            assert!(fire.contains(&(top as u32)) && fire.contains(&after), "{age}: {top} {after}");
             assert!((PART as f32..(2 * PART) as f32).contains(&f) && (PART..2 * PART).contains(&next), "{age}: {f} {next}");
         }
         // One fire fed many times is one fire, and it goes out
