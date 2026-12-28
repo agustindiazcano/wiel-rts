@@ -747,9 +747,10 @@ fn held(offhand: Option<(Offhand, f32)>, fore: Mat4) -> Option<(MeshId, Mat4)> {
     Some((mesh, fore * hand))
 }
 
-/// Like `submit_soldier`, for somebody who remembers how they were moving.
+/// Like `submit_soldier`, for somebody who remembers how they were moving (submits previous-frame
+/// skeletal & weapon transforms for per-object velocity vectors when available).
 pub fn submit_moving(renderer: &mut Renderer, p: &SoldierPose, moves: &Moves) -> Mat4 {
-    submit_on(renderer, p, &moves.stance(p), 0)
+    submit_on_with_moves(renderer, p, &moves.stance(p), 0, Some(moves))
 }
 
 /// Poses and submits a full third-person soldier. Returns the weapon matrix for muzzle effects.
@@ -823,6 +824,10 @@ pub fn submit_maimed(renderer: &mut Renderer, p: &SoldierPose, lost: u8) -> Mat4
 }
 
 pub fn submit_on(renderer: &mut Renderer, p: &SoldierPose, st: &Stance, lost: u8) -> Mat4 {
+    submit_on_with_moves(renderer, p, st, lost, None)
+}
+
+fn submit_on_with_moves(renderer: &mut Renderer, p: &SoldierPose, st: &Stance, lost: u8, moves: Option<&Moves>) -> Mat4 {
     use crate::game::zombie::flesh::{HEAD, LEFT_ARM, LEFT_LEG, RIGHT_ARM, RIGHT_LEG};
     let id = p.outfit.character();
     let textured = renderer.character_frame(id);
@@ -837,36 +842,61 @@ pub fn submit_on(renderer: &mut Renderer, p: &SoldierPose, st: &Stance, lost: u8
             }
         }
     }
+    let bones = s.palette();
+    let prev = moves.and_then(|mv| mv.swap_prev(bones, s.weapon));
     let center = p.ground + Vec3::new(0.0, 0.9, 0.0);
     if let Some((mesh, m)) = held(p.offhand, s.arms[3]) {
-        renderer.submit(mesh, InstanceRaw::new(m, [1.0; 4]), center, CULL_RADIUS);
+        if let Some((pb, _)) = prev {
+            renderer.submit_moving(mesh, InstanceRaw::new(m, [1.0; 4]), pb[8], center, CULL_RADIUS);
+        } else {
+            renderer.submit(mesh, InstanceRaw::new(m, [1.0; 4]), center, CULL_RADIUS);
+        }
     }
     if let Some([helmet, webbing]) = p.outfit.kit() {
-        renderer.submit(helmet, InstanceRaw::new(s.head, p.tint), center, CULL_RADIUS);
-        renderer.submit(webbing, InstanceRaw::new(s.body, p.tint), center, CULL_RADIUS);
+        if let Some((pb, _)) = prev {
+            renderer.submit_moving(helmet, InstanceRaw::new(s.head, p.tint), pb[1], center, CULL_RADIUS);
+            renderer.submit_moving(webbing, InstanceRaw::new(s.body, p.tint), pb[0], center, CULL_RADIUS);
+        } else {
+            renderer.submit(helmet, InstanceRaw::new(s.head, p.tint), center, CULL_RADIUS);
+            renderer.submit(webbing, InstanceRaw::new(s.body, p.tint), center, CULL_RADIUS);
+        }
     }
     if textured.is_some() {
-        renderer.submit_character(id, &s.palette(), p.tint, center, CULL_RADIUS);
-        if p.shows_weapon() {
-            let instance = InstanceRaw::new(s.weapon, p.tint);
-            renderer.submit(gun, instance, center, CULL_RADIUS);
+        if let Some((pb, prev_w)) = prev {
+            renderer.submit_character_moving(id, &bones, &pb, p.tint, center, CULL_RADIUS);
+            if p.shows_weapon() {
+                renderer.submit_moving(gun, InstanceRaw::new(s.weapon, p.tint), prev_w, center, CULL_RADIUS);
+            }
+        } else {
+            renderer.submit_character(id, &bones, p.tint, center, CULL_RADIUS);
+            if p.shows_weapon() {
+                let instance = InstanceRaw::new(s.weapon, p.tint);
+                renderer.submit(gun, instance, center, CULL_RADIUS);
+            }
         }
         return s.weapon;
     }
-    let mut part = |mesh: MeshId, model: Mat4| {
-        renderer.submit(mesh, InstanceRaw::new(model, p.tint), center, CULL_RADIUS);
+    let mut part = |mesh: MeshId, model: Mat4, prev_model: Option<Mat4>| {
+        if let Some(pm) = prev_model {
+            renderer.submit_moving(mesh, InstanceRaw::new(model, p.tint), pm, center, CULL_RADIUS);
+        } else {
+            renderer.submit(mesh, InstanceRaw::new(model, p.tint), center, CULL_RADIUS);
+        }
     };
-    for (mesh, m) in p.outfit.torso().into_iter().zip([s.body, s.head, s.head]) {
-        part(mesh, m);
+    let prev_torso = prev.map(|(pb, _)| [pb[0], pb[1], pb[1]]);
+    for (k, (mesh, m)) in p.outfit.torso().into_iter().zip([s.body, s.head, s.head]).enumerate() {
+        part(mesh, m, prev_torso.map(|pt| pt[k]));
     }
-    for (mesh, m) in p.outfit.legs().into_iter().zip(s.legs) {
-        part(mesh, m);
+    let prev_legs = prev.map(|(pb, _)| [pb[9], pb[10], pb[11], pb[12]]);
+    for (k, (mesh, m)) in p.outfit.legs().into_iter().zip(s.legs).enumerate() {
+        part(mesh, m, prev_legs.map(|pl| pl[k]));
     }
-    for (mesh, m) in p.outfit.arms().into_iter().zip(s.arms) {
-        part(mesh, m);
+    let prev_arms = prev.map(|(pb, _)| [pb[3], pb[5], pb[6], pb[8]]);
+    for (k, (mesh, m)) in p.outfit.arms().into_iter().zip(s.arms).enumerate() {
+        part(mesh, m, prev_arms.map(|pa| pa[k]));
     }
     if p.shows_weapon() {
-        part(gun, s.weapon);
+        part(gun, s.weapon, prev.map(|(_, pw)| pw));
     }
     s.weapon
 }
