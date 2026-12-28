@@ -12,6 +12,13 @@ use crate::game::ids::MapId;
 pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: Option<f32>, view: View, sea: Option<Sea>) -> SceneLook {
     let storm = if map == MapId::Blackstorm { storm.clamp(0.0, 1.0) } else { 0.0 };
     let mut lighting = lighting_preset(time_of_day, map);
+    if map == MapId::Leo && time_of_day == TimeOfDay::Day {
+        lighting.fog_start = 320.0;
+        lighting.fog_end = 675.0;
+        lighting.fog_color = [0.60, 0.65, 0.72];
+        lighting.sun_dir = Vec3::new(0.82, 0.50, -0.28).normalize();
+        lighting.ambient = 0.39;
+    }
     if map == MapId::Blackstorm {
         lighting = lighting.blend(storm_preset(), storm, flash.clamp(0.0, 1.5));
     }
@@ -448,7 +455,7 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
             },
         },
         // Dry air: the mesas show from one end to the other.
-        MapId::Desert => match time_of_day {
+        MapId::Leo | MapId::Desert => match time_of_day {
             TimeOfDay::Day => Lighting {
                 sun_dir: Vec3::new(0.5, 0.66, 0.42).normalize(),
                 sun_color: [1.42, 1.2, 0.92],

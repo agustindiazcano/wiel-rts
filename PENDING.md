@@ -377,3 +377,7 @@
 
 - [x] Broadleaf decorative plant (`MeshId::BroadleafPlant`, PR #55) integrated as a second catalog plant with distant LODs (`[3084, 1380, 619, 263, 118]` tris) and mixed into building interiors alongside `MeshId::PottedPlant`.
 - [ ] Inspect `MeshId::BroadleafPlant` in-game by hand (both `TOASTER` and `PHOTOREAL` / HD pack) and measure interior frame time on UHD 620.
+
+## Leo Ridge experiment (2026-12-28)
+- [ ] Playtest the long zoom with a physical mouse. Compare plume overdraw on integrated and dedicated GPUs, including ULTRA and OVERDRIVE. A true local smoke volume would require an engine rendering feature.
+- [x] Add LEO RIDGE to the map menu, script the convoy, fit cargo racks, check the scoped shot and compare TOASTER and HIGH on the UHD 620.

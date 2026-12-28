@@ -132,7 +132,7 @@ pub struct Fire {
 }
 
 impl Fire {
-    fn new(pos: Vec3, size: f32) -> Self {
+    pub(super) fn new(pos: Vec3, size: f32) -> Self {
         // Out of step with each other
         Self { pos, size, burn: Burn::Wreck, flame: 0.0, smoke: pos.x.abs().fract() * 0.4 }
     }
@@ -254,6 +254,7 @@ impl World {
             MapId::Desert | MapId::Terraformation => open::generate(map),
             MapId::HiveWorld => hive_world::generate(),
             MapId::Chimera => chimera::generate(),
+            MapId::Leo => super::leo::generate(),
             MapId::ProvingGround => proving::generate(),
             MapId::GraphicsLab => graphics_lab::generate(),
             MapId::AnimLab => anim_lab::generate(),
@@ -748,7 +749,7 @@ impl World {
     }
 
     /// Indexes all static colliders once into a flat 64x64 CSR grid that covers the arena.
-    fn finalize(
+    pub(super) fn finalize(
         props: Vec<StaticProp>,
         arena_half_size: f32,
         map_id: MapId,
@@ -1176,7 +1177,7 @@ impl World {
 
     /// Submits terrain and all frustum-culled props to the instanced renderer using precomputed
     /// matrices, then the animated neon signs, siren lamps and their point lights.
-    pub fn render(&self, renderer: &mut Renderer, time: f32) {
+    pub fn render(&self, renderer: &mut Renderer, time: f32, scoped: bool) {
         if let Some(city) = &self.city {
             return city.render(renderer);
         }
@@ -1187,7 +1188,7 @@ impl World {
             self.render_far_apart(renderer);
         } else {
             self.barriers.render(renderer);
-            self.render_whole(renderer);
+            self.render_whole(renderer, scoped);
         }
         self.render_loose(renderer);
         self.render_lamps(renderer, time);
@@ -1229,7 +1230,7 @@ impl World {
         }
     }
 
-    fn render_whole(&self, renderer: &mut Renderer) {
+    fn render_whole(&self, renderer: &mut Renderer, scoped: bool) {
         let identity = InstanceRaw::new(glam::Mat4::IDENTITY, self.terrain_tint);
         let terrain = match self.map_id {
             MapId::EarthOutpost | MapId::StationTest => MeshId::Terrain,
@@ -1247,6 +1248,7 @@ impl World {
             MapId::Antarctica => MeshId::TerrainIce,
             MapId::Jungle | MapId::GraphicsLab => MeshId::TerrainJungle,
             MapId::Chimera => MeshId::TerrainChimera,
+            MapId::Leo => MeshId::TerrainLeo,
             MapId::ProvingGround => MeshId::TerrainProving,
             MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase => MeshId::TerrainLab,
             MapId::ModelLab => MeshId::LabFloor,
@@ -1287,6 +1289,12 @@ impl World {
                 Some(t) => prop.instance.with_color([prop.color[0] * t[0], prop.color[1] * t[1], prop.color[2] * t[2], prop.color[3]]),
                 None => prop.instance,
             };
+            // Scrub and cargo remain visible through the long lens beyond the
+            // normal angular cutoff. Keep the original bounds for physics.
+            if scoped && self.map_id == MapId::Leo && far(70.0) && prop.radius < 5.0 && matches!(mesh, MeshId::Rock | MeshId::Boulder | MeshId::Sagebrush | MeshId::LeoRack | MeshId::Cylinder | MeshId::Box) {
+                renderer.submit_static(mesh, instance, prop.center, 5.5);
+                continue;
+            }
             let detailed = if rich { foliage::detailed(mesh, prop.center.distance_squared(eye), self.leaf_distance) } else { None };
             match detailed {
                 Some(plant) if self.held.contains(&i) => renderer.submit(plant, instance, prop.center, prop.radius),

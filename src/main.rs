@@ -387,6 +387,7 @@ fn map_from_args() -> Option<crate::game::ids::MapId> {
         "dday" | "normandy" | "omaha" => Some(MapId::Normandy),
         "wallstreet" | "wall" => Some(MapId::WallStreet),
         "bigcity" => Some(MapId::BigCity),
+        "leo" => Some(MapId::Leo),
         "emptycity" => Some(MapId::EmptyCity),
         "town" => Some(MapId::Town),
         "siege" | "hospital" => Some(MapId::Siege),

@@ -37,6 +37,7 @@ pub enum GroundProfile {
     Chimera = 17,
     /// Flat too.
     Proving = 18,
+    Leo = 19,
 }
 
 #[cfg(not(test))]
@@ -75,6 +76,7 @@ fn city_height(x: f32, z: f32) -> f32 {
 /// Upper bound of `terrain_height` where fights happen; particles above it skip the ground test.
 pub fn terrain_ceiling() -> f32 {
     match ground_profile() {
+        p if p == GroundProfile::Leo as u8 => 100.0,
         p if p == GroundProfile::City as u8 => city::CURB_H,
         p if p == GroundProfile::WallStreet as u8 => downtown::CURB_H,
         p if p == GroundProfile::BigCity as u8 => bigcity::CURB_H,
@@ -130,6 +132,7 @@ pub fn raycast_ground(ray: &Ray, range: f32) -> Option<Vec3> {
 /// Ground height of the active map.
 pub fn terrain_height(x: f32, z: f32) -> f32 {
     match ground_profile() {
+        p if p == GroundProfile::Leo as u8 => crate::game::leo::height(x,z),
         p if p == GroundProfile::City as u8 => city_height(x, z),
         p if p == GroundProfile::WallStreet as u8 => downtown::height(x, z),
         p if p == GroundProfile::BigCity as u8 => bigcity::height(x, z),

@@ -131,7 +131,7 @@ pub struct Player {
     pub stance: Stance,
     /// The pose on its way to `stance`.
     crouch: f32,
-    prone: f32,
+    pub(super) prone: f32,
     /// Carries too much to run, and how much it slows down.
     pub burdened: bool,
     /// Part of its speed left with what it carries in its hands, or drags. Below 1 it cannot run.
@@ -193,7 +193,7 @@ pub struct Player {
     pub light: Option<bool>,
     /// Second zoom of a telescopic sight, and how far it has turned.
     pub far_zoom: bool,
-    zoom: f32,
+    pub(super) zoom: f32,
     /// How close the eye is to the sights of a weapon without a scope, from 0 to 1, and where the wheel
     /// takes it.
     peer: f32,
@@ -1320,7 +1320,8 @@ impl Player {
         };
         // Through a telescopic sight the bullet goes where the cross points.
         let steady = if stats.zoom_fov.is_some() { 0.985 } else { 0.82 };
-        let max_spread = stats.spread * move_mult * (0.55 + self.recoil * 1.25) * (1.0 - steady * self.sights) * self.steadiness();
+        let steady_scope = world.map_id == super::ids::MapId::Leo && self.scoped();
+        let max_spread = (if steady_scope { 0.001 } else { stats.spread }) * move_mult * (0.55 + self.recoil * 1.25) * (1.0 - steady * self.sights) * self.steadiness();
         self.last_spread = max_spread;
 
         let ready = self.inventory.active != WeaponKind::Gatling || self.spin >= 1.0;
@@ -1358,7 +1359,7 @@ impl Player {
             let (muzzle, origin, base) = if camera.is_fps() && self.behind {
                 let fwd = camera.fps_forward().normalize_or(Vec3::Z);
                 let right = camera.fps_right().normalize_or(Vec3::X);
-                let sway = self.aim_sway();
+                let sway = self.aim_sway() * if steady_scope { 0.04 } else { 1.0 };
                 let swayed = (fwd + right * sway.x + right.cross(fwd) * sway.y).normalize_or(fwd);
                 let muzzle = soldier::leaning_muzzle(self.world_pos(), self.yaw, self.inventory.active, self.crouch, self.prone, self.tilt);
                 let origin = shoulder::sight_line(camera.eye_position(), fwd, self.eye_world_pos());
@@ -1370,7 +1371,7 @@ impl Player {
                 let fwd = camera.fps_forward().normalize_or(Vec3::Z);
                 let right = camera.fps_right().normalize_or(Vec3::X);
                 let up = right.cross(fwd).normalize_or(Vec3::Y);
-                let sway = self.aim_sway();
+                let sway = self.aim_sway() * if steady_scope { 0.04 } else { 1.0 };
                 let swayed = (fwd + right * sway.x + up * sway.y).normalize_or(fwd);
                 let hip = 1.0 - self.sights;
                 let eye = camera.eye_position();
@@ -1394,7 +1395,7 @@ impl Player {
             let side = base.cross(Vec3::Y).normalize_or(Vec3::X);
             let mut off = || rng.gen_range(-max_spread..max_spread);
             let dir = (base + side * off() + side.cross(base) * off()).normalize_or(base);
-            let grip = (1.0 - 0.45 * self.sights) * self.steadiness();
+            let grip = (1.0 - 0.45 * self.sights) * self.steadiness() * if steady_scope { 0.20 } else { 1.0 };
             let kick = Vec2::new(rng.gen_range(-1.0..1.0) * stats.kick[1], rng.gen_range(0.75..1.25) * stats.kick[0]) * grip;
             self.recoil_recover_pitch = (self.recoil_recover_pitch + kick.y * 0.55).min(0.14);
 
@@ -1406,7 +1407,7 @@ impl Player {
                 shake: stats.shake * grip,
                 kick,
                 is_flame: stats.is_flame,
-                range: stats.range,
+                range: if steady_scope { 650.0 } else { stats.range },
                 pellets: stats.pellets,
                 spread: max_spread,
                 round: stats.round,
