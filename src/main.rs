@@ -72,7 +72,8 @@ impl ApplicationHandler for App {
         );
         let size = window.inner_size();
         let meshes = build_all_meshes();
-        let renderer = pollster::block_on(Renderer::new(Some(window.clone()), &content(&meshes), &options()));
+        let mut renderer = pollster::block_on(Renderer::new(Some(window.clone()), &content(&meshes), &options()));
+        register_impostors(&mut renderer, &meshes);
         let mut game = Game::new(size.width.max(1) as f32, size.height.max(1) as f32);
         prepare_editor(&mut game, meshes);
         // Scripts always start from the same settings.
@@ -276,6 +277,24 @@ impl ApplicationHandler for App {
     }
 }
 
+/// Registers distant foliage and storm cloud meshes for RAM-cached octahedral impostors.
+fn register_impostors(renderer: &mut Renderer, meshes: &[wiel_engine::mesh::OptimizedMesh]) {
+    use crate::game::ids::MeshId;
+    for (id, dist) in [
+        (MeshId::Tree, 55.0),
+        (MeshId::DeadTree, 52.0),
+        (MeshId::JungleTree, 60.0),
+        (MeshId::Palm, 58.0),
+        (MeshId::StreetTree, 55.0),
+        (MeshId::CapTree, 60.0),
+        (MeshId::StormCloud, 110.0),
+    ] {
+        if let Some(m) = meshes.get(id as usize) {
+            renderer.register_impostor(id, m, dist);
+        }
+    }
+}
+
 /// Edited maps live in `--maps DIR`, by default the folder `maps` next to the executable.
 fn prepare_editor(game: &mut Game, meshes: Vec<wiel_engine::mesh::OptimizedMesh>) {
     game.editor.bounds = crate::game::editor::mesh_bounds(&meshes);
@@ -291,6 +310,7 @@ fn run_headless() {
     let mut console = DebugConsole::from_args();
     let meshes = build_all_meshes();
     let mut renderer = pollster::block_on(Renderer::new(None, &content(&meshes), &options()));
+    register_impostors(&mut renderer, &meshes);
     let (w, h) = renderer.size();
     let mut game = Game::new(w as f32, h as f32);
     prepare_editor(&mut game, meshes);

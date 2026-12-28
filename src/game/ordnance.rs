@@ -4,6 +4,8 @@
 use glam::{Mat4, Quat, Vec3};
 use rand::Rng;
 
+use wiel_engine::decals::{Decal, DecalKind};
+use wiel_engine::particles::ParticleBurst;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::{InstanceRaw, Sprite};
 
@@ -70,6 +72,7 @@ struct Decoy {
 }
 
 const MAX_DECOYS: usize = 96;
+const MAX_CRATERS: usize = 64;
 const DECOY_LIFE: f32 = 3.2;
 
 /// Something that blew up in the last update.
@@ -87,6 +90,8 @@ pub struct Ordnance {
     decoys: Vec<Decoy>,
     flashes: [(Vec3, f32, f32); FLASHES],
     next_flash: usize,
+    craters: Vec<(Vec3, f32, f32, f32)>,
+    gpu_bursts: Vec<ParticleBurst>,
     pub bursts: Vec<Burst>,
     /// Visual rockets and missiles launched since the last sound update. `true` marks missiles.
     pub launches: Vec<(bool, Vec3)>,
@@ -101,6 +106,8 @@ impl Default for Ordnance {
             decoys: Vec::with_capacity(MAX_DECOYS),
             flashes: [(Vec3::ZERO, 0.0, 0.0); FLASHES],
             next_flash: 0,
+            craters: Vec::with_capacity(MAX_CRATERS),
+            gpu_bursts: Vec::with_capacity(16),
             bursts: Vec::with_capacity(32),
             launches: Vec::with_capacity(MAX_ROCKETS),
         }
@@ -113,6 +120,8 @@ impl Ordnance {
         self.rockets.clear();
         self.puffs.clear();
         self.decoys.clear();
+        self.craters.clear();
+        self.gpu_bursts.clear();
         self.bursts.clear();
         self.launches.clear();
         self.flashes = [(Vec3::ZERO, 0.0, 0.0); FLASHES];
@@ -204,6 +213,28 @@ impl Ordnance {
         let mut rng = rand::thread_rng();
         self.flash(pos + Vec3::Y * 2.0 * size, 38.0 * size.max(0.6), 1.0);
         self.bursts.push(Burst { pos, size });
+        let gy = terrain_height(pos.x, pos.z);
+        if (pos.y - gy).abs() < 3.5 * size.max(0.7) {
+            let entry = (Vec3::new(pos.x, gy + 0.03, pos.z), (1.8 * size).clamp(0.9, 4.5), 65.0, rng.gen_range(0.0..std::f32::consts::TAU));
+            if self.craters.len() < MAX_CRATERS {
+                self.craters.push(entry);
+            } else if let Some(old) = self.craters.iter_mut().min_by(|a, b| a.2.total_cmp(&b.2)) {
+                *old = entry;
+            }
+        }
+        if self.gpu_bursts.len() < 16 {
+            self.gpu_bursts.push(ParticleBurst {
+                pos: pos + Vec3::Y * 0.4,
+                vel: Vec3::Y * (6.5 * size.sqrt()),
+                spread: 8.5 * size.sqrt(),
+                count: (36.0 * size).clamp(16.0, 72.0) as u32,
+                color: [2.6, 1.15, 0.25, 0.96],
+                size: 0.07 * size.sqrt(),
+                lifetime: 1.25,
+                gravity: 13.5,
+                bounce: 0.50,
+            });
+        }
         for k in 0..16 {
             let dir = Vec3::new(rng.gen_range(-1.0..1.0), rng.gen_range(0.05..1.2), rng.gen_range(-1.0..1.0));
             let column = k % 3 == 0;
@@ -266,6 +297,10 @@ impl Ordnance {
 
     pub fn update(&mut self, dt: f32) {
         self.bursts.clear();
+        self.craters.retain_mut(|c| {
+            c.2 -= dt;
+            c.2 > 0.0
+        });
         for f in &mut self.flashes {
             f.2 = (f.2 - dt * 4.5).max(0.0);
         }
@@ -345,7 +380,21 @@ impl Ordnance {
     }
 
     /// `zoomed` is a long lens far away: nothing is enlarged to stay visible.
-    pub fn render(&self, renderer: &mut Renderer, zoomed: bool) {
+    pub fn render(&mut self, renderer: &mut Renderer, zoomed: bool) {
+        for &(pos, radius, life, rotation) in &self.craters {
+            let fade = (life / 12.0).clamp(0.0, 1.0);
+            renderer.push_decal(Decal {
+                pos,
+                normal: Vec3::Y,
+                radius,
+                rotation,
+                kind: DecalKind::Crater,
+                color: [0.16, 0.14, 0.12, 0.94 * fade],
+            });
+        }
+        for b in self.gpu_bursts.drain(..) {
+            renderer.push_particle_burst(b);
+        }
         for f in self.flashes.iter().filter(|f| f.2 > 0.0) {
             renderer.push_point_light(f.0, f.1, [1.0, 0.62, 0.28], 5.0 * f.2);
             renderer.push_heat_source(f.0, f.1 * 0.65, 1.35 * f.2);

@@ -12,6 +12,7 @@ use wiel_engine::font::StackText;
 use wiel_engine::hud::Icon;
 use wiel_engine::input::InputState;
 use wiel_engine::memory::{CacheMode, MemoryBudget};
+use wiel_engine::ocean::OceanConfig;
 use wiel_engine::quality::{AaMode, CloudMode, ColorGrade, FroxelMode, GiMode, Quality, Tonemap};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::GraphicsMode;
@@ -138,7 +139,7 @@ macro_rules! setting {
 }
 
 /// Rows of the page, after the preset.
-static SETTINGS: [Setting; 49] = [
+static SETTINGS: [Setting; 59] = [
     setting!("scale", "RENDER SCALE", 3, Unit::Percent, [0.5, 0.6, 0.65, 0.7, 0.8, 0.85, 1.0, 1.25, 1.5, 2.0], render_scale: f32, "PIXELS DRAWN. ABOVE 100% = SUPERSAMPLING (VERY HEAVY)"),
     setting!("fps", "HOLD FRAME RATE", 0, Unit::Rate, [0.0, 30.0, 45.0, 60.0, 90.0, 120.0], target_fps: f32, "SMART GOVERNOR: TRIMS HEAVY PASSES THEN RESOLUTION TO HOLD FPS"),
     Setting {
@@ -183,8 +184,11 @@ static SETTINGS: [Setting; 49] = [
         },
     },
     setting!("skylighting", "SKYLIGHTING", 1, skylighting, "OCCLUDES SKY AMBIENT AND KEEPS ROOFED INTERIORS DARK AND DRY"),
+    setting!("worldgi", "WORLD GI (SDF)", 2, world_gi, "COMPUTE SDF + SPATIAL-HASH RADIANCE CACHE FOR OFF-SCREEN BOUNCE (NO RT)"),
     setting!("ao", "AMBIENT OCCLUSION", 2, Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH", "ULTRA", "OVERDRIVE"]), [0.0, 6.0, 9.0, 14.0, 24.0, 32.0], ao_taps: u32, "SAMPLES FOR SSILVB / HORIZON AO WITH MULTI-BOUNCE COLOR"),
     setting!("reflections", "REFLECTIONS (SSR)", 2, Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH", "ULTRA", "OVERDRIVE"]), [0.0, 8.0, 12.0, 24.0, 40.0, 64.0], reflections: u32, "SCREEN-SPACE REFLECTIONS ON WATER - METAL AND WET GROUND"),
+    setting!("roughssr", "ROUGH SSR (MIP)", 1, rough_ssr, "MIP-CHAIN GLOSSY/SATIN REFLECTIONS WITH VIRTUAL MOTION VECTORS"),
+    setting!("probes", "LOCAL PROBES", 0, local_probes, "STAGGERED LOCAL ENVIRONMENT PROBES FOR STREETS AND INTERIORS"),
     setting!("skylight", "LIGHT FROM THE SKY", 1, environment, "THE SKY AND ITS CLOUDS LIGHT AND REFLECT ON THINGS"),
     setting!("sky", "PHYSICAL SKY & AERIAL", 0, physical_sky, "RAYLEIGH/MIE ATMOSPHERE AND AERIAL PERSPECTIVE (NEAR FREE)"),
     Setting {
@@ -206,6 +210,7 @@ static SETTINGS: [Setting; 49] = [
     },
     setting!("wet", "WET GROUND", 1, wet_surfaces, "PUDDLES AND POROSITY DARKENING ON WET MAPS AND RAIN"),
     setting!("ripples", "WET RIPPLES & SHEEN", 1, wet_ripples, "ANIMATED RAINDROP RINGS IN PUDDLES AND WET SHEEN ON UNITS"),
+    setting!("fftocean", "FFT OCEAN & CAUSTICS", 2, fft_ocean, "3-CASCADE JONSWAP/TMA GPU FFT WAVES - JACOBIAN FOAM AND RGB CAUSTICS"),
     setting!("shafts", "LIGHT SHAFTS", 2, Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH", "OVERDRIVE"]), [0.0, 6.0, 12.0, 20.0, 32.0], light_shafts: u32, "STBN-JITTERED VOLUMETRIC SUNBEAMS THROUGH THE AIR"),
     Setting {
         key: "volfog",
@@ -231,6 +236,12 @@ static SETTINGS: [Setting; 49] = [
     setting!("halation", "FILM HALATION", 0, Unit::Percent, [0.0, 0.25, 0.35, 0.45, 0.55, 0.8], halation: f32, "WARM CINEMA BACK-SCATTER AROUND EXPLOSIONS AND NEON"),
     setting!("heathaze", "HEAT HAZE & SHOCKWAVES", 0, heat_haze, "THERMAL AIR REFRACTION AROUND FIRES - BLASTS AND VTOL JETS"),
     setting!("relief", "SURFACE RELIEF (POM)", 2, parallax, "PARALLAX OCCLUSION DEPTH ON GROUND AND WALLS NEAR YOU"),
+    setting!("pomshadow", "POM SELF-SHADOW", 1, pom_self_shadow, "HEIGHTFIELD SELF-SHADOWING ON ROCKS - BRICKS AND TRENCHES"),
+    setting!("smokeshadow", "SMOKE SHADOWS", 0, smoke_shadows, "SOFT ANALYTICAL SHADOWS CAST BY DENSE SMOKE PLUMES ONTO GROUND"),
+    setting!("grasscoll", "GRASS COLLISION", 0, grass_collision, "GRASS BENDS AROUND SOLDIERS AND VEHICLES + WIND SWAY IN SHADOWS"),
+    setting!("impostors", "OCTAHEDRAL IMPOSTORS", 0, impostors, "RAM-CACHED BILLBOARD IMPOSTORS FOR DISTANT TREES AND STORM CLOUDS"),
+    setting!("decals", "SURFACE DECALS", 0, decals, "PROJECTED BULLET IMPACTS - SCORCHES - BLAST CRATERS AND BLOOD"),
+    setting!("gpuparticles", "GPU DEPTH PARTICLES", 1, gpu_particles, "COMPUTE SPARKS AND DEBRIS COLLIDING AGAINST SCENE DEPTH"),
     setting!("hexblend", "HEX-TILING & BLEND", 1, terrain_blend, "STOCHASTIC ANTI-REPETITION ON TERRAIN AND SEAM SOFTENING"),
     setting!("twins", "CLOSE MICRO-DETAIL", 1, shader_twins, "WGSL SHADER TWINS (< 8 M & ADS ZOOM): CLOTH WEAVE - PORES - GLINTS"),
     setting!("aniso", "TEXTURE FILTER", 1, Unit::Times, [1.0, 2.0, 4.0, 8.0, 16.0], anisotropy: u16, "SHARP GROUND WHEN SEEN AT AN ANGLE"),
@@ -633,6 +644,7 @@ impl Graphics {
         renderer.set_gpu_culling(self.gpu_culling);
         renderer.set_wetness(wetness(map).max(rain));
         renderer.set_sea_scatter(sea_scatter(map));
+        renderer.set_ocean_config(ocean_config(map));
         if self.page.is_some_and(|p| p.comparing) {
             renderer.set_quality(Quality { cache_mode: self.quality.cache_mode, ..Quality::default() });
             return GraphicsMode::Photoreal;
@@ -854,6 +866,16 @@ fn sea_scatter(map: MapId) -> Option<[f32; 3]> {
         MapId::Antarctica => Some([0.012, 0.042, 0.072]),
         // Alien mineral sea.
         MapId::HiveWorld | MapId::Chimera | MapId::Terraformation => Some([0.022, 0.095, 0.088]),
+        _ => None,
+    }
+}
+
+/// JONSWAP / TMA FFT ocean wave spectrum & coastal shoaling per map.
+fn ocean_config(map: MapId) -> Option<OceanConfig> {
+    match map {
+        MapId::Carrier | MapId::Fortress => Some(OceanConfig::open_sea()),
+        MapId::Normandy => Some(OceanConfig::coastal_shoaling()),
+        MapId::BigCity | MapId::EmptyCity | MapId::GraphicsLab => Some(OceanConfig::calm_beach()),
         _ => None,
     }
 }

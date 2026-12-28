@@ -1352,6 +1352,65 @@ impl World {
         for &spot in &self.spot_lights {
             renderer.push_spotlight(spot);
         }
+        if renderer.is_advanced() && renderer.quality().local_probes {
+            use wiel_engine::gi::EnvProbe;
+            match self.map_id {
+                MapId::NeonCity => {
+                    renderer.push_env_probe(EnvProbe {
+                        pos: Vec3::new(0.0, 3.0, 0.0),
+                        radius: 42.0,
+                        sky_color: [0.16, 0.12, 0.28],
+                        ground_color: [0.12, 0.06, 0.14],
+                        accent_color: [0.95, 0.22, 0.72],
+                        accent_dir: Vec3::new(-0.7, 0.0, -0.7).normalize(),
+                        indoor: 0.25,
+                    });
+                    renderer.push_env_probe(EnvProbe {
+                        pos: Vec3::new(16.0, 3.0, 14.0),
+                        radius: 30.0,
+                        sky_color: [0.10, 0.20, 0.30],
+                        ground_color: [0.06, 0.10, 0.14],
+                        accent_color: [0.18, 0.85, 1.0],
+                        accent_dir: Vec3::new(0.8, 0.0, 0.6).normalize(),
+                        indoor: 0.20,
+                    });
+                }
+                MapId::GraphicsLab => {
+                    renderer.push_env_probe(EnvProbe {
+                        pos: Vec3::new(0.0, 2.2, -16.0),
+                        radius: 10.5,
+                        sky_color: [0.12, 0.15, 0.18],
+                        ground_color: [0.06, 0.065, 0.07],
+                        accent_color: [0.45, 0.65, 0.85],
+                        accent_dir: Vec3::Z,
+                        indoor: 0.92,
+                    });
+                    renderer.push_env_probe(EnvProbe {
+                        pos: Vec3::new(-12.0, 2.5, 0.0),
+                        radius: 16.0,
+                        sky_color: [0.24, 0.16, 0.30],
+                        ground_color: [0.12, 0.08, 0.14],
+                        accent_color: [0.95, 0.24, 0.68],
+                        accent_dir: Vec3::NEG_X,
+                        indoor: 0.15,
+                    });
+                }
+                MapId::BigCity | MapId::EmptyCity => {
+                    let cam = renderer.camera_pos();
+                    let snap = Vec3::new((cam.x / 64.0).round() * 64.0, 4.0, (cam.z / 64.0).round() * 64.0);
+                    renderer.push_env_probe(EnvProbe {
+                        pos: snap,
+                        radius: 48.0,
+                        sky_color: [0.22, 0.26, 0.34],
+                        ground_color: [0.12, 0.12, 0.13],
+                        accent_color: [0.30, 0.24, 0.18],
+                        accent_dir: Vec3::Z,
+                        indoor: 0.18,
+                    });
+                }
+                _ => {}
+            }
+        }
 
         for (i, siren) in self.sirens.iter().enumerate() {
             if matches!(siren.kind, SirenKind::Red | SirenKind::Orange) {
