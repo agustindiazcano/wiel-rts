@@ -152,6 +152,7 @@ commands (one per line, '#' comments):
   allies N [ROLE]              hire N soldiers: rifle|smg|gunner|medic, or one of each in turn
   mouse X Y [left|right]       move the cursor (0..1) and hold a button
   wound N | arrest N | rescue N   wounds ally N, stops their heart, sends the closest selected soldier for them
+  throw SECONDS                lets go of what the hands hold as if the button had been down that long
   haul [near N|crate]          what the player holds, the wounded, and who carries them; or goes next to ally N or a crate
   drone gun|missile | shop on|off   get a drone, open the shop
   lineup                       spawn four seeded hostile variants near player
@@ -1271,6 +1272,10 @@ impl DebugConsole {
                 let at = game.allies.allies.get(num(1).unwrap_or(0.0) as usize).map(|a| a.pos);
                 println!("[console] rescue: {}", if at.is_some_and(|p| game.order_rescue_at(p)) { "on the way" } else { "nobody can go" });
             }
+            "throw" => match num(1) {
+                Some(s) => game.throw_now(s),
+                None => println!("[console] usage: throw SECONDS"),
+            },
             // Puts the player next to somebody, or to the closest crate, facing them.
             "haul" => match parts.get(1).copied() {
                 Some("near") => {

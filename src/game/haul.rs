@@ -33,9 +33,15 @@ const STOOP: f32 = 1.5;
 const REACH: f32 = 1.5;
 /// Push of a throw, in newtons per second: a light thing leaves faster than a heavy one.
 const IMPULSE: f32 = 230.0;
-const THROW: (f32, f32) = (2.8, 11.0);
+const THROW: (f32, f32) = (1.2, 16.0);
+/// Times that push with a click and with the button down for as long as it helps.
+const CHARGE: (f32, f32) = (0.35, 1.85);
+/// Seconds with the button down when the throw starts to grow, and when it is whole.
+const WIND_UP: (f32, f32) = (0.15, 0.90);
 /// Joules of a blow for each point of damage.
 const PER_DAMAGE: f32 = 20.0;
+/// How far the blow of something against the floor is heard, for each m/s.
+const KNOCK: f32 = 2.5;
 /// Slower than this, what flies only pushes.
 const HARMLESS: f32 = 3.0;
 const NOTE: f32 = 1.8;
@@ -60,10 +66,23 @@ pub struct Haul {
     press: Option<f32>,
     /// The body in the hands is over a shoulder.
     slung: bool,
+    /// Seconds that the button has been down for a throw.
+    charge: Option<f32>,
+    /// Times the usual strength, for the lab. 0 is one.
+    pub strength: f32,
     /// The trigger waits until the button goes up: the click that throws does not shoot.
     spent: bool,
     note: &'static str,
     note_left: f32,
+}
+
+/// A weight as it is read: only light things need a decimal.
+struct Kilos(f32);
+
+impl std::fmt::Display for Kilos {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        if self.0 < 10.0 { write!(f, "{:.1} KG", self.0) } else { write!(f, "{:.0} KG", self.0) }
+    }
 }
 
 impl Haul {
@@ -72,9 +91,14 @@ impl Haul {
     }
 }
 
-/// Speed at which something of `mass` leaves the hands.
-fn throw_speed(mass: f32) -> f32 {
-    (IMPULSE / mass).clamp(THROW.0, THROW.1)
+/// How much of a throw there is after `t` seconds with the button down, from 0 to 1.
+fn wound_up(t: f32) -> f32 {
+    ((t - WIND_UP.0) / (WIND_UP.1 - WIND_UP.0)).clamp(0.0, 1.0)
+}
+
+/// Speed at which something of `mass` leaves the hands, with a throw `charge` from 0 to 1.
+fn throw_speed(mass: f32, charge: f32) -> f32 {
+    (IMPULSE * (CHARGE.0 + (CHARGE.1 - CHARGE.0) * charge) / mass).clamp(THROW.0, THROW.1)
 }
 
 /// Part of the speed left with `mass` in the arms.
@@ -90,13 +114,17 @@ fn body_factor(mass: f32, slung: bool) -> f32 {
 impl Game {
     /// Whether the hands of the player are free to take things.
     fn can_haul(&self) -> bool {
-        self.player.alive && !self.suit.on && self.player.aboard.is_none() && self.cabin.is_none() && self.player_climb.is_none() && !self.player.climbing() && !self.lab.active && self.gear.camera.is_none()
+        self.player.alive && !self.suit.on && self.player.aboard.is_none() && self.cabin.is_none() && self.player_climb.is_none() && !self.player.climbing() && !self.lab.wet() && self.gear.camera.is_none()
     }
 
     fn haul_key(&self) -> bool {
         // The panels of HOLLOW STATION use that key too.
         if self.hollow.near || self.vault.near {
             return false;
+        }
+        if self.lab.active {
+            // Y is the ice of the lab, and E presses the button that is aimed at.
+            return self.lab.desks.aimed.is_none() && self.input.is_key_down(KeyCode::KeyE);
         }
         // With the sights up, or against a wall, E leans.
         let e = self.camera.is_fps() && !self.player.leans(&self.input) && self.input.is_key_down(KeyCode::KeyE);
@@ -162,10 +190,8 @@ impl Game {
             self.haul.press = None;
         } else {
             self.work_key(dt, down, down && !was);
-            if may_throw && self.input.left_just_pressed && (self.haul.thing.is_some() || self.haul.slung && self.body_held().is_some_and(|b| !self.is_wounded(b))) {
-                self.throw();
-            }
         }
+        self.wind_up(dt, may_throw);
         let feet = self.player.world_pos().y;
         (self.player.haul_pace, self.player.haul) = if let Some(t) = &self.haul.thing {
             (load_factor(t.mass), Some(Hauling::Load(self.held_place(t).y + t.half().y - feet)))
@@ -185,6 +211,23 @@ impl Game {
             self.haul.say("ONLY THE PISTOL FIRES WITH ONE HAND");
         }
         busy || treating || self.haul.spent
+    }
+
+    /// A click tosses what the hands hold; with the button down, the throw grows until it goes up.
+    fn wind_up(&mut self, dt: f32, may_throw: bool) {
+        let ready = may_throw && (self.haul.thing.is_some() || self.haul.slung && self.body_held().is_some_and(|b| !self.is_wounded(b)));
+        if !ready {
+            self.haul.charge = None;
+        } else if self.input.left_just_pressed {
+            self.haul.charge = Some(0.0);
+        }
+        let Some(t) = self.haul.charge else { return };
+        if self.input.left_down {
+            self.haul.charge = Some(t + dt);
+        } else {
+            self.haul.charge = None;
+            self.throw(wound_up(t));
+        }
     }
 
     fn work_key(&mut self, dt: f32, down: bool, pressed: bool) {
@@ -319,23 +362,31 @@ impl Game {
         }
     }
 
-    fn throw(&mut self) {
+    fn throw(&mut self, charge: f32) {
+        let strength = if self.haul.strength > 0.0 { self.haul.strength } else { 1.0 };
         if let Some(b) = self.body_held() {
             let v = self.player.velocity;
-            self.leave_body(self.throw_dir() * throw_speed(self.mass_of(b)) + Vec3::new(v.x, 0.0, v.y));
+            self.leave_body(self.throw_dir() * throw_speed(self.mass_of(b) / strength, charge) + Vec3::new(v.x, 0.0, v.y));
             self.haul.spent = true;
             self.sound.swing(self.player.eye_world_pos());
             return;
         }
         let Some(mut t) = self.haul.thing.take() else { return };
         (t.pos, t.yaw) = (self.held_place(&t), self.player.yaw);
-        let speed = throw_speed(t.mass);
+        let speed = throw_speed(t.mass / strength, charge);
         let v = self.player.velocity;
         t.launch(self.throw_dir() * speed + Vec3::new(v.x, 0.0, v.y));
         self.world.release(t);
         self.haul.spent = true;
         self.sound.swing(self.player.eye_world_pos());
-        self.camera.add_shake(0.10, 0.08);
+        self.camera.add_shake(0.10 * charge, 0.08);
+    }
+
+    /// The throw of somebody who held the button for some `seconds`, for the console.
+    pub(super) fn throw_now(&mut self, seconds: f32) {
+        if self.haul.thing.is_some() || self.haul.slung {
+            self.throw(wound_up(seconds));
+        }
     }
 
     fn throw_dir(&self) -> Vec3 {
@@ -354,10 +405,14 @@ impl Game {
         let (sound, nav) = (&mut self.sound, &mut self.nav);
         let mut stopped = [(Vec2::ZERO, Vec2::ZERO); 4];
         let mut n = 0;
+        let mut loudest: Option<(Vec3, f32)> = None;
         self.world.tumble(
             dt,
             |k| {
                 if k.speed > 1.6 {
+                    if loudest.is_none_or(|l| k.speed > l.1) {
+                        loudest = Some((k.at, k.speed));
+                    }
                     sound.play(if k.wood { Sfx::HitWood } else { Sfx::HitMetal }, k.at);
                 }
             },
@@ -370,13 +425,17 @@ impl Game {
             nav.touch(&self.world, *lo, *hi);
         }
         self.world_changed |= n > 0;
+        if let Some((at, speed)) = loudest {
+            // A can thrown to a corner takes a sentry there.
+            self.noise(at, (KNOCK * speed).min(25.0));
+        }
         for i in 0..self.world.loose.len() {
             let l = &self.world.loose[i];
             let v = Vec2::new(l.vel.x, l.vel.z);
             if !l.armed || v.length() < HARMLESS {
                 continue;
             }
-            let (at, reach, mass) = (l.pos, l.reach(), l.mass);
+            let (at, reach, mass) = (l.pos, l.reach(), l.mass * l.hardness());
             let p = Vec2::new(at.x, at.z);
             let struck = self.zombies.find_nearest_alive(p, reach + 3.0).is_some_and(|z| self.zombies.gap(z, p) < reach + 0.1 && self.zombies.level_with(z, at.y));
             if struck {
@@ -418,6 +477,9 @@ impl Game {
     }
 
     pub(super) fn render_haul_hud(&self, renderer: &mut Renderer) {
+        if let Some(t) = self.haul.charge {
+            crate::game::ui::bar(renderer, [0.44, 0.672, 0.12, 0.012], wound_up(t), [1.0, 0.72, 0.30, 0.96]);
+        }
         let mut line = |text: &str, y: f32, color: [f32; 4]| {
             crate::game::ui::notice(renderer, text, y, 0.0175, color);
         };
@@ -427,10 +489,10 @@ impl Game {
         if !self.can_haul() {
             return;
         }
-        let key = if self.camera.is_fps() { "E" } else { "Y" };
+        let key = if self.camera.is_fps() || self.lab.active { "E" } else { "Y" };
         let mut text = StackText::<80>::new();
         if let Some(t) = &self.haul.thing {
-            let _ = write!(text, "CLICK: THROW THE {}   {key}: SET IT DOWN   {:.0} KG", t.name(), t.mass);
+            let _ = write!(text, "CLICK: TOSS   HOLD: THROW THE {}   {key}: SET IT DOWN   {}", t.name(), Kilos(t.mass));
         } else if let Some(b) = self.body_held().filter(|b| self.is_wounded(*b)) {
             let _ = match (self.bed_at_hand(), self.haul.slung) {
                 (Some(_), _) => write!(text, "{key}: LOAD THE {} IN THE VEHICLE", self.body_name(b)),
@@ -438,7 +500,7 @@ impl Game {
                 _ => write!(text, "{key}: LET GO   HOLD {key}: CARRY"),
             };
         } else if self.body_held().is_some() {
-            let _ = if self.haul.slung { write!(text, "CLICK: THROW THE BODY   {key}: SET IT DOWN") } else { write!(text, "{key}: LET GO   HOLD {key}: CARRY") };
+            let _ = if self.haul.slung { write!(text, "CLICK: TOSS   HOLD: THROW THE BODY   {key}: SET IT DOWN") } else { write!(text, "{key}: LET GO   HOLD {key}: CARRY") };
         } else if !self.camera.is_command() {
             let thing = self.thing_at_hand();
             let body = self.body_at_hand().map(|b| b.0);
@@ -448,7 +510,7 @@ impl Game {
                     if mass > DRAG { write!(text, "{name}: {mass:.0} KG   TOO HEAVY") } else if mass > SLING { write!(text, "{key}: DRAG THE {name}   {mass:.0} KG") } else { write!(text, "{key}: DRAG THE {name}   HOLD: CARRY   {mass:.0} KG") }
                 }
                 (Some(g), _) if g.mass > LIFT => write!(text, "{}: {:.0} KG   TOO HEAVY", g.name, g.mass),
-                (Some(g), _) => write!(text, "{key}: LIFT THE {}   {:.0} KG", g.name, g.mass),
+                (Some(g), _) => write!(text, "{key}: LIFT THE {}   {}", g.name, Kilos(g.mass)),
                 _ => Ok(()),
             };
         }

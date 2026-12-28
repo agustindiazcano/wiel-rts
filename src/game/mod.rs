@@ -3060,6 +3060,13 @@ impl Game {
             self.explode(at);
             self.lab.set_blast_scale(1.0);
         }
+        self.haul.strength = self.lab.desks.dial(lab::stations::GRAB);
+        if asked.tidy {
+            self.haul.thing = None;
+            self.world.put_back();
+            self.nav.rebuild(&self.world);
+            self.world_changed = true;
+        }
         if let Some(at) = asked.trip {
             self.player.position = at;
             self.player.yaw = std::f32::consts::PI;
