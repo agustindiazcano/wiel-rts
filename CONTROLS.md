@@ -25,13 +25,13 @@ In the menu, press `M` to toggle the music. In `SETTINGS`, select `SOUND` and us
 | Line up the squad at the closest door (or the one under the cursor), and again to breach and clear the room (TOWN and HOSPITAL SIEGE) | `O` |
 | Stick to the wall or the low cover in front of you, and leave it | `Left Ctrl` (walking away, sprinting or jumping also leaves it) |
 | Dash | `T` (not in the labs) |
-| Lift a crate, a drum or a piece of furniture placed with the editor, and set it down | `E` in first person, `Y` in any view (not in the labs) |
+| Lift a crate, a drum or a piece of furniture placed with the editor, and set it down | `E` in first person, `Y` in any view (in PHYSICS LAB, `E`) |
 | Drag a wounded or a body by the vest, and let it go | `E` / `Y` (tap) |
 | Carry a wounded or a body over the shoulder, and set it down | Hold `E` / `Y`, then tap |
 | Load the wounded you carry in a medical vehicle | Tap `E` / `Y` next to it |
 | Treat a wounded soldier | Hold `H` |
 | Send a selected soldier for a wounded | Right click on the wounded (`F` in first person) |
-| Throw what you carry | Left click |
+| Toss what you carry close by, or throw it | Left click, or hold it for up to 0.9 s and let go |
 
 | Stance | Speed | Spread and recoil | Target for enemy rifles |
 |---|---|---|---|
@@ -57,6 +57,8 @@ Stuck to cover you stay hidden and slide along it with the movement keys. Aim (r
 - **A tall wall**: you keep your back to it. Near one of its ends you step to the corner and lean out of it.
 
 In first person `Q` and `E` lean to the left and to the right, with the sights up or stuck to a wall. Only what comes out of the wall can be hit: less than half of the body.
+
+Nobody lifts what they stand on, and stacked crates hold whoever climbs them. Something hard that you throw hurts by its weight and speed; food hardly does, but its noise takes the hostiles there.
 
 What you carry weighs: up to 45 kg, and the heavier it is, the slower you walk and the shorter it flies. The HUD shows the weight of what is in front of you. With something in your hands you cannot shoot, run or dash. Bodies up to 125 kg go over the shoulder and up to 175 kg can be dragged; dragging is slower, but it leaves one hand for a pistol. A thrown crate, drum or body hurts whoever it hits, and wherever a crate or a drum stops it is as solid as before: it gives cover and blocks the way.
 
@@ -461,7 +463,7 @@ Sliders are dragged. In the rows with arrows, the left half goes back and the ri
 | `T` | Everything as new | Reset |
 | `E` | Presses the button of a desk that you aim at (a shot does it too) | |
 
-PHYSICS LAB is 400 x 400 m with seven stations: pyramids, ramp, orbits, rain, crash, crushing and ragdolls (people that a blast throws, that fall from high up or down some stairs, and that a shot knocks down). Nothing starts by itself: each one has a desk with its green buttons to start, `-` and `+` for its amount, power, speed or height, `CLEAN`, which takes away what is loose, and `RESET`, which leaves it as new. The desk where you come in cleans or resets all of them, turns on slow motion or ice, and takes you to each station.
+PHYSICS LAB is 400 x 400 m with eight stations: pyramids, ramp, orbits, rain, crash, crushing, ragdolls (people that a blast throws, that fall from high up or down some stairs, and that a shot knocks down) and grab (things of every weight to lift, throw and stack, and a wall that only a stack climbs; `TIDY UP` puts them back and `+` makes you stronger). Nothing starts by itself: each one has a desk with its green buttons to start, `-` and `+` for its amount, power, speed or height, `CLEAN`, which takes away what is loose, and `RESET`, which leaves it as new. The desk where you come in cleans or resets all of them, turns on slow motion or ice, and takes you to each station.
 
 ## MODEL LAB (`PLAY` → `MODEL LAB`)
 | Key | What it does |
