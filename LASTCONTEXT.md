@@ -2,6 +2,15 @@
 
 > **Last updated**: 2026-12-29
 
+## Enemy AI Overhaul — Phases 1–5 (2026-12-29, branch `feat/enemy-ai-overhaul`)
+- Authored [docs/AI_OVERHAUL_PLAN.md](docs/AI_OVERHAUL_PLAN.md) and implemented all 5 phases across [src/game/tactics_grid.rs](src/game/tactics_grid.rs), [src/game/director.rs](src/game/director.rs), [src/game/nav.rs](src/game/nav.rs), [src/game/wits.rs](src/game/wits.rs), [src/game/zombie.rs](src/game/zombie.rs), [src/game/zombie/instinct.rs](src/game/zombie/instinct.rs), [src/game/engineer.rs](src/game/engineer.rs), [src/game/world.rs](src/game/world.rs), [src/game/tactics.rs](src/game/tactics.rs), [src/game/mod.rs](src/game/mod.rs), and [src/game/console.rs](src/game/console.rs):
+  - **Phase 1**: Coarse 4 m zero-alloc `TacticalGrid` (`fire`, `death`, `sight`), 2 m half-res Dial's Algorithm weighted `prey_flank` & `prey_breach` flow fields, threat-gated `Nav::clear()` bypass, and `SpatialGrid` fixes for $O(N^2)$ corpse-feasting, alarm-broadcast, and bullet-suppression scans.
+  - **Phase 2**: Half-Life 1 `u32` condition bitmasks (`COND_*`) + zero-alloc Utility-scored `ScheduleId` (`PauseAndAssess`, `FlankCommit`, `FallBack`, `WaitForBreach`, `SubsurfaceAmbush`), non-soldier gunfire suppression, staggered `THINK_BUDGET = 16` + 8-slot urgent interrupt ring, and 3-tier distance AI LOD (`<35 m`, `35–80 m`, `>80 m`).
+  - **Phase 3**: Macro `TacticalDirector` with 32-entry death ring buffer, 4-pack `Assault -> Stalled -> Regroup -> Adapted` reorganization, safe out-of-LOS rally points, Anvil (30%) + Hammer (70%) split flanking, and `director info` console command.
+  - **Phase 4**: Material-aware `Nav::wall_cost` (`WALL_LIGHT`/`WALL_WOOD`/`WALL_BRICK`/`WALL_HEAVY`/`WALL_SOLID`), creature `breach_power`/`breach_dps_mult`, `prey_breach` dynamic wall-breaching flow field, `WaitForBreach`, and upgraded crowd/material-scaled barrier battering in `engineer.rs`.
+  - **Phase 5**: Generalized Dead Space-style soft-ground burrowing (`World::soft_ground`) with Ambush Director blind-spot exit selection (`6–16 m` behind forward gaze, low `fire_heat`), mandatory `0.85 s` `Sign::Burst` telegraph, `MAX_AMBUSHERS = 2` cap, and explosive blast force-surfacing + stun.
+- **Verified**: `cargo build --profile iter` compiled with 0 warnings, `18/18` targeted AI/nav/wits/director unit tests passed, and headless combat verification (`sandbox/ai_overhaul_tour.txt`) passed on `EARTH OUTPOST` and `LV-426` (`reorgs=4`, `ambushes=2`, `heat(fire=99,death=25,sight=159)`).
+
 ## FPS and ground vehicle service (2026-12-29)
 
 - Verified the iter build and 57 targeted tests. Inspected four PHOTOREAL captures at 960x540. The tire and side window together needed 110 service units and left the hull at 240 HP. The complete suite and manual FPS tuning remain unverified.
