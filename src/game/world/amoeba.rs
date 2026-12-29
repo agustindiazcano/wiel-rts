@@ -24,6 +24,23 @@ pub const START: Vec2 = Vec2::new(-41.0, -40.0);
 pub const CONVOY_ENTRY: Vec2 = Vec2::new(MAIN_X, 82.0);
 /// Police station plaza in town.
 pub const TOWN_CENTER: Vec2 = Vec2::new(MAIN_X, 42.0);
+/// Where people start.
+pub const FARMERS: [Vec2; 2] = [Vec2::new(-20.5, -20.5), Vec2::new(-27.0, -1.5)];
+pub const CIVILIANS: [Vec2; 12] = [
+    Vec2::new(-14.0, 26.0),
+    Vec2::new(10.0, 25.0),
+    Vec2::new(18.0, 20.0),
+    Vec2::new(13.0, 35.0),
+    Vec2::new(22.0, 37.0),
+    Vec2::new(11.0, 44.0),
+    Vec2::new(21.0, 46.0),
+    Vec2::new(15.0, 52.0),
+    Vec2::new(24.0, 12.0),
+    Vec2::new(44.0, 22.0),
+    Vec2::new(46.0, 34.0),
+    Vec2::new(42.0, 12.0),
+];
+pub const OFFICERS: [Vec2; 3] = [Vec2::new(22.0, 55.0), Vec2::new(16.0, 46.0), Vec2::new(16.0, 28.0)];
 const PI: f32 = std::f32::consts::PI;
 
 /// Enterable `Town` buildings: (kind, x, z, quarter-turns: 0=+Z, 1=+X, 2=-Z, 3=-X).

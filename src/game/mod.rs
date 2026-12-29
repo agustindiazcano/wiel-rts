@@ -1390,6 +1390,9 @@ impl Game {
             }
             self.amoeba.update(dt, &self.input, &mut self.camera, &mut self.world, &mut self.ordnance, &mut self.sound, self.screen_w, self.screen_h);
             self.player.position = self.amoeba.pos;
+            self.knock_glass();
+            self.kits.update(dt, &mut self.world);
+            self.effects.update(dt);
             self.ordnance.update(dt);
             self.camera.update(dt);
             self.input.end_frame();
@@ -3614,6 +3617,16 @@ impl Game {
             self.kits.mend();
         }
         self.kits.update(dt, &mut self.world);
+    }
+
+    /// What the organism and the bullets hit this frame in CHIMERA OUTBREAK, on the glass.
+    fn knock_glass(&mut self) {
+        while let Some(k) = self.amoeba.knocks.pop() {
+            match k {
+                amoeba::Knock::Blow { at, radius } => self.break_glass(at, radius),
+                amoeba::Knock::Shot { from, dir, reach } => self.kits.shoot(from, dir, reach, |c| shatter(&mut self.effects, &mut self.sound, c)),
+            }
+        }
     }
 
     /// Breaks the panes of the kits closer than `radius` to `at`.
