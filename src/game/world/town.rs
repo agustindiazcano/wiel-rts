@@ -282,9 +282,9 @@ impl Town {
 
     /// Height of the floor, the stairs or the furniture under somebody at `p`, over the ground.
     pub fn floor(&self, p: Vec2, feet: f32) -> f32 {
-        let mut top = 0.0f32;
         let reach = feet + STEP;
-        let Some(b) = self.buildings.iter().position(|b| b.holds(p, 0.0)) else { return top };
+        let Some(b) = self.buildings.iter().position(|b| b.holds(p, 0.0)) else { return crate::game::models::terrain_height(p.x, p.y) };
+        let mut top = 0.0f32;
         for r in self.ramps.iter().filter(|r| r.building as usize == b && r.holds(p)) {
             let h = r.height(p);
             if h <= reach {
@@ -497,9 +497,9 @@ impl World {
         }
     }
 
-    /// Floor of a kit, on the maps that also have buildings.
+    /// Floor of a kit, if there is one at `p`, on the maps that also have buildings.
     fn kit_floor(&self, p: Vec2, feet: f32) -> f32 {
-        self.yard.as_ref().map_or(0.0, |y| y.floor(p, feet))
+        self.yard.as_ref().filter(|y| y.holds(p)).map_or(f32::MIN, |y| y.floor(p, feet))
     }
 
     /// Floor or roof of BIG CITY that holds somebody at `p`; anywhere else, the ground.
@@ -519,7 +519,7 @@ impl World {
                 // Half a meter around too, since this is asked on a grid and there are walls at both sides. Whoever lies
                 // across them has the feet well under the head: half a floor tells one flight from the next.
                 let near = town.ramps.iter().filter(|r| !r.gone).map(|r| (r, at.clamp(r.lo, r.hi))).filter(|(_, on)| on.distance(at) <= 0.75);
-                near.map(|(r, on)| r.height(on)).filter(|h| *h <= p.y + STOREY * 0.5).fold(self.kit_floor(at, p.y), f32::max)
+                near.map(|(r, on)| r.height(on)).filter(|h| *h <= p.y + STOREY * 0.5).fold(self.kit_floor(at, p.y).max(super::terrain_height(at.x, at.y)), f32::max)
             }
             None => self.rest(p),
         }
