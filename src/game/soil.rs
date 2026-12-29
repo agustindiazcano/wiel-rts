@@ -199,6 +199,7 @@ impl Game {
         let (lo, hi) = (mid - wide, mid + wide);
         self.limp.disturb(Vec3::new(lo.x, y - DEEPEST - 1.0, lo.y), Vec3::new(hi.x, y + DEEPEST + 1.0, hi.y));
         self.ruins.debris.forget(|at| near(at) && relief::change(at.x, at.z) < -0.05 && at.y - super::models::natural_height(at.x, at.z) < 1.5);
+        self.world.changes.note(lo, hi);
         self.world_changed = true;
     }
 
@@ -254,6 +255,7 @@ impl Game {
             return;
         }
         self.world_changed = true;
+        self.world.changes.note(lo, hi);
         self.nav.drown(lo, hi);
         // Those who stood there still have the feet where the ice was
         let over = |p: Vec2, bog: f32| bog < 0.6 && relief::is_hole(p.x, p.y);

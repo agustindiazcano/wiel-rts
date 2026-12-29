@@ -312,6 +312,7 @@ impl Game {
     /// The paths and the cached shadows of a place where something came or went.
     fn touch_ground(&mut self, lo: Vec2, hi: Vec2) {
         self.nav.touch(&self.world, lo, hi);
+        self.world.changes.note(lo, hi);
         self.world_changed = true;
     }
 
@@ -423,6 +424,7 @@ impl Game {
         );
         for (lo, hi) in &stopped[..n.min(4)] {
             nav.touch(&self.world, *lo, *hi);
+            self.world.changes.note(*lo, *hi);
         }
         self.world_changed |= n > 0;
         if let Some((at, speed)) = loudest {

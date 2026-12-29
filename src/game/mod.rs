@@ -663,6 +663,7 @@ impl Game {
             self.menu.time_of_day = made.plan.time();
         }
         self.menu.editing = false;
+        self.allies.squad.enter(map);
         self.nav.rebuild(&self.world);
         self.zombies.set_map(&self.world);
         self.camera.reach = self.world.arena_half_size + 2.0;
@@ -3484,6 +3485,28 @@ impl Game {
         self.zoom_to = None;
     }
 
+    /// The next way of following, or with `far` the next distance at which they come.
+    fn change_following(&mut self, far: bool) {
+        use squad::follow::{Follow, REACHES};
+        let q = &mut self.allies.squad;
+        q.chosen = true;
+        if far {
+            q.reach = REACHES.into_iter().find(|r| *r > q.reach + 0.1).unwrap_or(REACHES[0]);
+            q.follow = Follow::Bounds;
+        } else {
+            q.follow = q.follow.next();
+        }
+        let mut text = wiel_engine::font::StackText::<64>::new();
+        use std::fmt::Write;
+        let _ = match q.follow {
+            Follow::Close => write!(text, "SQUAD: FOLLOWS STEP BY STEP"),
+            Follow::Bounds => write!(text, "SQUAD: KEEPS ITS COVER UP TO {:.0} M", q.reach),
+            Follow::Stay => write!(text, "SQUAD: STAYS ( F3 CALLS IT )"),
+        };
+        self.editor.say(text.as_str());
+        self.sound.click();
+    }
+
     /// ENTER takes direct control of the selected unit. The rest of the selection goes along.
     fn take_control(&mut self) {
         if !self.input.is_key_just_pressed(KeyCode::Enter) || !self.player.alive || self.player.airborne || self.vehicles.driving.is_some() || self.cabin.is_some() {
@@ -4302,6 +4325,10 @@ impl Game {
             self.allies.command_follow_selected();
             self.allies.deselect_all();
         }
+        let alt = self.input.is_key_down(KeyCode::AltLeft) || self.input.is_key_down(KeyCode::AltRight);
+        if clicked == Some(KeyCode::F4) || self.input.is_key_just_pressed(KeyCode::F4) && !alt {
+            self.change_following(shift);
+        }
         self.choose_storey();
         let command = self.camera.is_command();
         self.group_tap.0 = (self.group_tap.0 + dt).min(10.0);
@@ -4991,6 +5018,7 @@ mod mission_tests {
         let officer = list.iter().position(|a| a.outfit == soldier::Outfit::Officer).expect("the officer stays");
         assert!(list[officer].pos.distance(hero) < 0.5);
 
+        game.allies.squad.follow = squad::follow::Follow::Close;
         // Only the group walks with the player. Face -X so backing up (S) moves into open ground away from the resting squad.
         let still: Vec<Vec2> = list.iter().map(|a| a.pos).collect();
         let follows: Vec<bool> = list.iter().map(|a| a.order_pos.is_none()).collect();
@@ -5080,6 +5108,7 @@ mod mission_tests {
         game.zombies.to_spawn = 0;
         game.zombies.hold = true;
         game.allies.reset();
+        game.allies.squad.follow = squad::follow::Follow::Close;
         game.player.position = Vec2::new(0.0, -10.0);
         game.allies.post(allies::Role::Rifleman, Vec2::new(1.5, -10.0), 0.0);
         // Place a visible hostile ahead while the player runs the opposite way.

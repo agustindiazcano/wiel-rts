@@ -80,6 +80,13 @@
 - **Multi-plane volumetric muzzle flashes & full shooter wiring (`src/game/soldier.rs`, `player.rs`, `allies.rs`, `dday.rs`, `mod.rs`, `exosuit.rs`, `outpost.rs`)**: replaced single octahedron flashes with `soldier::submit_muzzle_flash` (elongated hot core + crossed transverse flash-hider star petals) and wired player, allied squad, enemy riflemen, exosuit (Gatling + rockets + flamer), tank/vehicle cannons, outpost turrets, and plasma cyan tracers. Shotguns emit once per trigger pull instead of once per pellet.
 - **Verified**: `cargo build --profile iter` compiled with 0 warnings; 5/5 targeted unit tests passed (`every_weapon_has_muzzle_profile_and_lighting`, `weapon_muzzle_emits_light_sprites_and_coalesces`, `flame_jet_emits_blackbody_sprites_and_travelling_lights`, `plumes_play_their_part_of_the_sheet`, `muzzle_matches_idle_weapon_matrix`); launched live game window on `EARTH OUTPOST`.
 
+## Ways of following (2026-12-29, branch `feat/follow-modes`)
+- Step 2 of phase 2. `F4` changes between `CLOSE`, `BOUNDS` (by default, 20 m) and `STAY`; `Shift` + `F4` changes the distance. Rules and numbers in `docs/TACTICS.md`.
+- `Brain::post` is the place of a soldier without an order. Ask `Ally::tied`, `anchor` and `strays` instead of `order_pos.is_none()` when what matters is whether it goes next to the player.
+- `World::changes` is the notice of what changed in the map. Building (`build.rs`, `outpost.rs`) does not call it yet.
+- The two soldiers that guard the player could be four when all were at the same distance: ties go by the order of the list.
+- Frame times in LOW and TOASTER are still to be measured with nothing else running (`sandbox/bench_follow.txt`): other builds were using the PC. The CPU time of the logic was lower by bounds in the four pairs.
+
 ## How the squad uses cover, measured (2026-12-29, branch `feat/cover-diagnosis`)
 - Step 1 of phase 2 (cover, AI and destruction). Nothing changes in the game: `drill.rs` has four fixed scenes and a meter. Numbers and causes in `docs/TACTICS.md`.
 - Causes: the squad follows the player before keeping its cover; `calm` ends the fight when nobody is in sight for 4 s; `hold` calls `leave_cover`.
