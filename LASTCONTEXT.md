@@ -2,6 +2,12 @@
 
 > **Last updated**: 2026-12-29
 
+## Live Main Menu Backdrop (2026-12-29, branch `feat/live-menu-backdrop`)
+- Added `src/game/front.rs` (`Backdrop`, `Scene`, `Shot`, `SCENES`) to drive a Half-Life 2-style live 3D main menu backdrop across five maps (`WALL STREET`, `EARTH OUTPOST`, `JUNGLE`, `ANTARCTICA`, `RED MESA`), rotating scenes on each launch/return with multi-shot slow camera drift, subtle handheld breathing, smooth pointer parallax, and black fades on open and shot cuts.
+- Restyled the main menu overlay in `src/game/menu.rs` and `src/game/ui.rs` (`ui::shade`): removed opaque row boxes in favor of floating typography over a soft directional vignette, smooth selection glow/slide, staggered entrance, and a bottom-right scene caption.
+- Extended the `menu main [N]` console command in `src/game/console.rs` and added `sandbox/front_tour.txt` for repeatable headless captures.
+- **Verified**: `cargo check --all-targets`, `cargo build --profile iter` (0 warnings), `20/20` targeted `front`/`menu` tests passed, and headless captures inspected across all 5 scenes (`1280x720`).
+
 ## The game closed at start: C kernels of another worktree (2026-12-29)
 - `target/iter/wiel_rts.exe` panicked in `kernels.rs` (`left: 4, right: 3`). The worktree `../wiel-rts-ai-pr` (`WK_ABI` 4) had been built into the `target/` of this checkout (`WK_ABI` 3). Cargo reused its C objects because the files of `csrc/` here were older than that build. The blood changes had nothing to do with it.
 - Fix: `touch csrc/wiel_kernels.c` and build again. **Never build one worktree with the `target/` of another.** After building, start the game: this does not show when compiling.

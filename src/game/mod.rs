@@ -45,6 +45,7 @@ pub mod effects;
 pub mod effects_lab;
 pub mod fauna;
 pub mod flak;
+pub mod front;
 pub mod gadgets;
 pub mod gait;
 pub mod garrison;
@@ -225,9 +226,6 @@ impl CpuAssist {
 }
 
 /// Camera of the main menu around the squad: angle, height and distance of the eye, and height and side of what it looks at.
-const FRONT_ANGLE: f32 = 0.30;
-const FRONT_EYE: (f32, f32) = (1.55, 6.8);
-const FRONT_LOOK: (f32, f32) = (1.55, 2.3);
 /// Where the squad stands there: right and ahead of the player, and how much each one turns.
 const FRONT_SQUAD: [(f32, f32, f32); 5] = [(-1.7, -1.0, 0.35), (1.8, -1.2, -0.40), (-3.3, -2.8, 0.70), (3.5, -3.0, -0.75), (0.5, -3.6, 0.10)];
 
@@ -995,9 +993,16 @@ impl Game {
         self.nav.cut_off(self.world.spawn_points.iter().copied().chain(ring), self.player.position)
     }
 
-    /// Main menu, over a quiet street where the squad waits.
+    /// Main menu, over one of the maps where the squad waits. Each time it opens it shows the next.
     pub fn open_front(&mut self) {
-        self.switch_map(MapId::WallStreet);
+        let b = self.menu.backdrop;
+        self.open_front_on(if b.time > 0.0 { b.next().scene } else { b.scene });
+    }
+
+    /// The same, on the picture `scene` of `front::SCENES`.
+    pub fn open_front_on(&mut self, scene: usize) {
+        let backdrop = front::Backdrop::new(scene);
+        self.switch_map(backdrop.scene().map);
         // Already on the ground, without the flight that brings them
         self.deploy(false);
         // In a wedge that looks at the camera
@@ -1010,28 +1015,28 @@ impl Game {
         self.menu.close_pages();
         (self.menu.open, self.menu.front, self.menu.selected, self.menu.time) = (true, true, 0, 0.0);
         self.menu.warning = "";
-        self.menu.time_of_day = TimeOfDay::Sunset;
+        self.menu.time_of_day = backdrop.scene().time;
+        self.menu.backdrop = backdrop;
         self.list_made();
         self.frame_front(0.0);
     }
 
-    /// Moves what is alive behind the main menu: the time, for the wind and the smoke, and the camera.
+    /// Moves what is alive behind the main menu: the time, for the wind and the smoke, and the camera,
+    /// which drifts through the shots of the picture and leans a little after the pointer.
     fn frame_front(&mut self, dt: f32) {
         self.elapsed += dt;
-        let turn = (self.menu.time * 0.045).sin();
-        let at = self.player.world_pos();
-        let eye = at + Quat::from_rotation_y(self.player.yaw + FRONT_ANGLE + turn * 0.30) * Vec3::new(0.0, FRONT_EYE.0, FRONT_EYE.1);
+        let pointer = self.input.mouse_pos / self.screen_size().max(Vec2::ONE);
+        self.menu.backdrop.step(dt, pointer);
         // The squad stays on the right, free of the rows
-        let side = (at - eye).cross(Vec3::Y).normalize_or(Vec3::X);
-        self.camera.cinematic = Some((eye, at + Vec3::Y * FRONT_LOOK.0 - side * FRONT_LOOK.1));
+        self.camera.cinematic = Some(self.menu.backdrop.pose(self.player.world_pos(), self.player.yaw));
     }
 
     /// From the main menu to a battle.
     fn leave_front(&mut self) {
         if std::mem::take(&mut self.menu.front) {
             self.camera.cinematic = None;
-            // The sunset was of the menu, unless another light was chosen there
-            if self.menu.time_of_day == TimeOfDay::Sunset {
+            // The light was of the picture, unless another one was chosen there
+            if self.menu.time_of_day == self.menu.backdrop.scene().time {
                 self.menu.time_of_day = TimeOfDay::Day;
             }
         }
@@ -2551,9 +2556,7 @@ impl Game {
 
     pub fn render(&mut self, renderer: &mut Renderer) -> RenderStats {
         enter(Phase::Submit);
-        if !self.editor.bounds.is_empty() && (((self.bag.open || self.shop.open) && !self.menu.open)
-            || (self.menu.open && self.menu.front && self.menu.graphics.page.is_none()))
-        {
+        if !self.editor.bounds.is_empty() && (self.bag.open || self.shop.open) && !self.menu.open {
             return self.studio(renderer);
         }
         if self.limp.frames.learn(renderer) {
@@ -5688,12 +5691,12 @@ mod editor_tests {
         press(&mut game, KeyCode::Enter);
         assert!(!game.menu.open && !game.menu.front && game.map_id() == MapId::Refinery);
         assert!(game.menu.time_of_day == TimeOfDay::Day);
-        // And back to it from the pause menu
+        // And back to it from the pause menu: it moves on to the next scene
         game.skip_cinematic();
         press(&mut game, KeyCode::Escape);
         game.menu.ask(MenuAction::Leave, false);
         press(&mut game, KeyCode::Enter);
-        assert!(game.menu.open && game.menu.front && game.map_id() == MapId::WallStreet);
+        assert!(game.menu.open && game.menu.front && game.map_id() == front::SCENES[1].map);
     }
 
     #[test]

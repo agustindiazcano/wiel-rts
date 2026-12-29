@@ -1,0 +1,36 @@
+# The main menu over its live pictures: every scene, early and late in each shot.
+# Run with --headless --exit-after-script --maps EMPTY_FOLDER; captures land in sandbox/out/.
+fixeddt 0.0166
+mouse 0.5 0.5
+menu main 0
+frames 2
+screenshot sandbox/out/front_0_open.png
+wait 4
+screenshot sandbox/out/front_0_shot0.png
+wait 20
+screenshot sandbox/out/front_0_shot0_late.png
+wait 6
+screenshot sandbox/out/front_0_shot1.png
+wait 23
+screenshot sandbox/out/front_0_shot2.png
+menu main 1
+wait 4
+screenshot sandbox/out/front_1_shot0.png
+wait 26
+screenshot sandbox/out/front_1_shot1.png
+menu main 2
+wait 4
+screenshot sandbox/out/front_2_shot0.png
+wait 26
+screenshot sandbox/out/front_2_shot1.png
+menu main 3
+wait 4
+screenshot sandbox/out/front_3_shot0.png
+wait 26
+screenshot sandbox/out/front_3_shot1.png
+menu main 4
+wait 4
+screenshot sandbox/out/front_4_shot0.png
+wait 26
+screenshot sandbox/out/front_4_shot1.png
+quit
