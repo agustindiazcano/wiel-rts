@@ -165,6 +165,8 @@ pub fn rolled(mesh: MeshId, scale: f32, turn: f32, far: f32) -> f32 {
 /// How the wheels stand: their turn around the hub, and to the left.
 #[derive(Copy, Clone, Debug, Default)]
 pub struct Motion {
+    pub flats: u32,
+    pub custom: bool,
     pub roll: f32,
     pub steer: f32,
     /// Meters that the tracks have run, the right one first.
@@ -211,8 +213,8 @@ fn draw_inner(renderer: &mut Renderer, mesh: MeshId, m: &Mat4, prev_m: Option<Ma
             renderer.submit(mesh, one, center, radius);
         }
     };
-    let Some(c) = of(mesh).filter(|_| !far) else { return put(mesh, *m, prev_m, tint, center, radius) };
-    put(c.body, *m, prev_m, tint, center, radius);
+    let Some(c) = of(mesh).filter(|_| !far || motion.flats != 0 || motion.custom) else { return put(mesh, *m, prev_m, tint, center, radius) };
+    if !motion.custom { put(c.body, *m, prev_m, tint, center, radius); }
     // The wheels of a track turn with it
     let turning = |a: &Axle, side: f32| match c.belt {
         Some(_) => Motion { roll: (motion.belts[(side > 0.0) as usize] / a.radius) % TAU, ..motion },
@@ -228,9 +230,12 @@ fn draw_inner(renderer: &mut Renderer, mesh: MeshId, m: &Mat4, prev_m: Option<Ma
             });
         }
     }
-    for a in c.axles {
+    for (i,a) in c.axles.iter().enumerate() {
         for side in if a.x == 0.0 { &[1.0f32][..] } else { &[-1.0, 1.0] } {
-            let local = place(a, *side, turning(a, *side));
+            let mut local = place(a, *side, turning(a, *side));
+            if motion.flats & (1 << (2*i + (*side > 0.0) as usize)) != 0 {
+                local = Mat4::from_scale(Vec3::new(1.16, 0.72, 1.0)) * local;
+            }
             let w = *m * local;
             put(a.mesh, w, prev_m.map(|pm| pm * local), [c.hub[0], c.hub[1], c.hub[2], 1.0], w.w_axis.truncate(), a.radius * 1.4);
         }

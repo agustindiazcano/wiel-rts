@@ -316,7 +316,7 @@ impl Game {
     }
 
     /// Bottom of what the player holds: in front, at the height of the view, and never inside a wall.
-    fn held_place(&self, t: &Loose) -> Vec3 {
+    pub(super) fn held_place(&self, t: &Loose) -> Vec3 {
         let (eye, feet) = (self.player.eye_world_pos(), self.player.world_pos());
         let ahead = self.haul_ahead();
         let ahead = Vec3::new(ahead.x, 0.0, ahead.y);

@@ -344,15 +344,19 @@ mod tests {
         let (foes, mut smoke) = (ZombieManager::new(), Ordnance::default());
         let mut m = Munitions::default();
         m.smoke(Vec3::new(1.0, 0.0, -24.0));
-        let mut haze = Vec::new();
+        let mut observer = ZombieManager::new();
         let mut thick = 0;
         for _ in 0..(CLOUD_TIME * 60.0) as usize + 2 {
             m.update(1.0 / 60.0, &world, &foes, &mut smoke);
-            haze.clear();
-            m.haze(&mut haze);
-            thick += haze.iter().any(|h| h.radius > 4.0) as u32;
+            observer.haze.clear();
+            m.haze(&mut observer.haze);
+            if observer.haze.iter().any(|h| h.radius > 4.0) {
+                assert!(observer.hazy(Vec2::new(-9.0,-24.0), Vec2::new(9.0,-24.0)));
+                assert!(!observer.hazy(Vec2::new(-9.0,-4.0), Vec2::new(9.0,-4.0)));
+                thick += 1;
+            }
         }
-        assert!(thick > 60 * 12 && haze.is_empty(), "{thick}");
+        assert!(thick > 60 * 12 && observer.haze.is_empty(), "{thick}");
         for _ in 0..20 {
             m.smoke(Vec3::ZERO);
         }

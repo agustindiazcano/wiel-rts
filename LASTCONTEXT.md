@@ -2,6 +2,14 @@
 
 > **Last updated**: 2026-12-29
 
+## FPS and ground vehicle service (2026-12-29)
+
+- Verified the iter build and 57 targeted tests. Inspected four PHOTOREAL captures at 960x540. The tire and side window together needed 110 service units and left the hull at 240 HP. The complete suite and manual FPS tuning remain unverified.
+- Read [Field service and small arms](docs/VEHICLE_DAMAGE.md). Run `sandbox/garage_tour.txt` on PROVING STATION. The console command `garage tire` fires across the front wheel and `garage pane` across the front side glass.
+- `vehicles/damage.rs` tracks service work, engine wear, flats and armor. `vehicles/saloon.rs` draws the first drivable hinged body. The original static kits remain independent. Use Backslash beside a panel and Q to equip the repair kit.
+- `player.rs` uses button press events for semi-auto, with a one-shot-per-update limit. `munitions.rs` tests the smoke footprint against sight lines.
+- `hazards.rs` tracks burning fuel separately. `world/loose.rs` lets thrown objects clear the shoreline while preserving obstacles. Permanent decorative fire emitters still use their own rules.
+
 ## Ice that breaks (2026-12-29, branch `feat/breaking-ice`)
 - The lake of SNOW TOWN is a sheet of loose cells (`models/ice.rs`). A blast opens a hole with cracks around it; over 450 kg the ice cracks first and then opens. What is left with water on three sides gives way too.
 - Whoever falls floats with the head out, moves slowly, gets cold (it hurts after some 8 s) and climbs out by the edge. Vehicles sink and whoever is inside gets out. Bodies go into the water and rubble disappears.
