@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 
-#define WK_ABI 3u
+#define WK_ABI 4u
 #define WK_WAVES 8
 #define WK_WHIRLPOOLS 2
 
@@ -99,6 +99,17 @@ typedef struct {
 } WkRagdollStep;
 /* Moves each one over its own ground and boxes, so a map can be of any size. */
 void wk_ragdoll_step(uint32_t isa, const WkRagdollStep *step, WkRagdoll8 *ragdolls, uint32_t count);
+
+/* Buildings: what holds what. The edges of part i go from first[i] to first[i + 1]. */
+#define WK_NOT_HELD 255
+typedef struct {
+    uint32_t count;
+    const uint32_t *first;
+    const uint16_t *to;
+    const uint8_t *cost, *limit;
+} WkStruts;
+/* feet: 0 gone, 1 there, 2 on the ground. Fills `depth` and gives how many parts are held. */
+uint32_t wk_struct_hold(const WkStruts *struts, const uint8_t *feet, uint8_t *depth, uint16_t *queue);
 
 void wk_blast(uint32_t count, const float *pos, const float *share, const float at[3], float reach, float power, float lift, float max_speed, float *kick);
 /* The water at `count` points: height of the surface, its normal and the flow, seven floats each. */

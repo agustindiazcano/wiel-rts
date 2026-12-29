@@ -116,7 +116,7 @@ pub struct Spec {
     /// Distance it keeps from walls in flight.
     clearance: f32,
     /// Half width, tail and nose of the part that blocks people.
-    body: (f32, f32, f32),
+    pub body: (f32, f32, f32),
     /// Center height and radius of what the cursor can click.
     pick: (f32, f32),
     pub seats: &'static [Vec3],

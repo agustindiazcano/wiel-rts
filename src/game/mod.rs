@@ -28,6 +28,7 @@ pub mod dice;
 pub mod crowd;
 pub mod custom;
 pub mod dday;
+pub mod debris;
 pub mod dodge;
 pub mod traffic;
 pub mod console;
@@ -78,6 +79,7 @@ pub mod ordnance;
 mod outpost;
 pub mod player;
 pub mod ragdoll;
+pub mod ruins;
 pub mod pointing;
 pub mod pounce;
 pub mod senses;
@@ -98,6 +100,7 @@ pub mod sound;
 mod terrain_tests;
 pub mod sea_route;
 pub mod squad;
+pub mod struts;
 pub mod stalker;
 pub mod tactics;
 pub mod targeting;
@@ -234,6 +237,7 @@ pub struct Game {
     pub hazards: hazards::Hazards,
     pub gore: gore::Gore,
     pub limp: limp::Limp,
+    pub ruins: ruins::Ruins,
     pub gadgets: gadgets::Gadgets,
     nav: Nav,
     pub zombies: ZombieManager,
@@ -451,6 +455,7 @@ impl Game {
             hazards: hazards::Hazards::default(),
             gore: gore::Gore::new(),
             limp: limp::Limp::default(),
+            ruins: ruins::Ruins::default(),
             gadgets: gadgets::Gadgets::default(),
             zombies,
             effects: Effects::new(),
@@ -1121,6 +1126,7 @@ impl Game {
         self.sound.reset_scene();
         self.world_changed = true;
         self.cabin = None;
+        self.ruins.reset();
         self.player.reset();
         self.player.dress(self.world.map_id);
         self.allies.of_1944 = self.world.map_id == MapId::Normandy;
@@ -1347,6 +1353,7 @@ impl Game {
     pub fn update(&mut self, raw_dt: f32, screen_w: f32, screen_h: f32) {
         enter(Phase::Update);
         self.step(raw_dt, screen_w, screen_h);
+        self.update_ruins();
         self.update_limp();
         self.collect_contacts();
         self.list_marks();
@@ -2059,6 +2066,7 @@ impl Game {
             if b.foe {
                 // Who it hurts is seen to with the rest of the hits of the enemy.
                 self.ordnance.burst(b.pos, fireball);
+                self.ruins.blast(b.pos, radius, damage);
                 self.effects.spawn_explosion(b.pos);
                 self.sound.play(Sfx::Boom, b.pos);
                 self.noise(b.pos, senses::EXPLOSION);
@@ -2561,6 +2569,7 @@ impl Game {
         self.hazards.render(renderer, self.elapsed);
         self.gore.render(renderer);
         self.limp.render(renderer, &self.world);
+        self.ruins.render(renderer);
         self.gadgets.render(renderer, &self.world);
         self.ordnance.render(renderer, self.assault.thermal());
         if self.map_id() == MapId::Leo {
@@ -3193,6 +3202,7 @@ impl Game {
         self.lab.blast(at);
         self.limp.blast(at, radius);
         self.break_glass(at, radius * 1.6);
+        self.ruins.blast(at, radius, damage);
         self.hazards.jolt(at, radius, &self.world);
         self.gadgets.jolt(at, radius, damage);
         self.crowd.alarm(Vec2::new(at.x, at.z), SHOT_ALARM * 1.5);
@@ -3719,6 +3729,7 @@ impl Game {
                 self.effects.spawn_sparks(end, -dir_xz, 7);
                 // What a drum does when it is hit depends on what it holds.
                 let drum = self.hazards.pierce(end, damage, &self.world);
+                self.chip(end, damage);
                 self.sound.play(if drum { Sfx::HitMetal } else { impact_sfx(self.world.impact_material(end)) }, end);
             }
             Some((_, Surface::Metal)) => {

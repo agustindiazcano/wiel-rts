@@ -9,7 +9,7 @@ use glam::{Vec2, Vec3};
 
 use super::{cell, center, CLEARANCE, FAR, PREY_PERIOD};
 use crate::game::models::town::STOREY;
-use crate::game::world::town::{layer, Town};
+use crate::game::world::town::{layer, Ramp, Town};
 
 /// Fields kept at once, and how many may be flooded in one frame.
 const FIELDS: usize = 40;
@@ -62,6 +62,20 @@ pub struct Floors {
     cells: usize,
 }
 
+/// Whether nobody can stand at `p` on floor `k`, over the street.
+fn shut(town: &Town, p: Vec2, k: usize) -> bool {
+    let feet = k as f32 * STOREY;
+    let mut wall = town.floor(p, feet) <= feet - 0.1;
+    town.bodies(p, CLEARANCE, feet, |_| wall = true);
+    wall
+}
+
+/// The building of a flight touches the box from `lo` to `hi`.
+fn near_tower(town: &Town, r: &Ramp, lo: Vec2, hi: Vec2) -> bool {
+    let b = &town.buildings[r.building as usize];
+    b.lo.cmple(hi).all() && b.hi.cmpge(lo).all()
+}
+
 impl Floors {
     /// `ground` says which cells of the street are blocked, buildings included.
     pub fn new(town: &Town, size: usize, ground: &[bool]) -> Self {
@@ -89,12 +103,7 @@ impl Floors {
                 let (w, h) = ((b.hi.x + half).ceil() as usize - x, (b.hi.y + half).ceil() as usize - y);
                 let deck = Deck { x, y, w, h, first: f.blocked.len() };
                 for i in 0..w * h {
-                    let p = center(size, (y + i / w) * size + x + i % w);
-                    let feet = k as f32 * STOREY;
-                    let held = town.floor(p, feet) > feet - 0.1;
-                    let mut wall = !held;
-                    town.bodies(p, CLEARANCE, feet, |_| wall = true);
-                    f.blocked.push(wall);
+                    f.blocked.push(shut(town, center(size, (y + i / w) * size + x + i % w), k));
                     f.stair.push(0);
                     f.deck_of.push(f.decks.len() as u16);
                 }
@@ -103,7 +112,57 @@ impl Floors {
             f.towers.push((b.lo, b.hi, first, b.storeys as usize));
         }
         f.link = vec![NONE; f.blocked.len()];
-        for r in &town.ramps {
+        f.climb(town, |_| true);
+        let cells = f.blocked.len();
+        f.fields.extend((0..FIELDS).map(|_| Field { goal: usize::MAX, used: 0, dist: vec![FAR; cells], queue: VecDeque::with_capacity(4096) }));
+        f.prey = vec![FAR; cells];
+        f.queue.reserve(cells);
+        f
+    }
+
+    /// Looks again at what is between `lo` and `hi`: something has broken there. `ground` as in `new`.
+    pub fn touch(&mut self, town: &Town, lo: Vec2, hi: Vec2, ground: &[bool]) {
+        let size = self.size;
+        let near = |a: Vec2, b: Vec2| a.cmple(hi).all() && b.cmpge(lo).all();
+        // Whole buildings, since the stairs of one join all its floors
+        for t in 0..self.towers.len() {
+            let (a, b, first, storeys) = self.towers[t];
+            if !near(a, b) {
+                continue;
+            }
+            for y in cell(size, a) / size..=cell(size, b) / size {
+                for x in cell(size, a) % size..=cell(size, b) % size {
+                    let i = y * size + x;
+                    (self.blocked[i], self.stair[i], self.link[i]) = (ground[i], 0, NONE);
+                }
+            }
+            for k in 1..=storeys {
+                let Deck { x, y, w, h, first } = self.decks[first + k - 1];
+                for n in 0..w * h {
+                    let i = first + n;
+                    (self.blocked[i], self.stair[i], self.link[i]) = (shut(town, center(size, (y + n / w) * size + x + n % w), k), 0, NONE);
+                }
+            }
+        }
+        let (a, b) = (cell(size, lo), cell(size, hi));
+        for y in a / size..=b / size {
+            for i in y * size + a % size..=y * size + b % size {
+                self.blocked[i] = ground[i];
+            }
+        }
+        self.climb(town, |r| near_tower(town, r, lo, hi));
+        for f in &mut self.fields {
+            (f.goal, f.used) = (usize::MAX, 0);
+            f.queue.clear();
+        }
+        self.prey_timer = 0.0;
+    }
+
+    /// Joins the floors through the flights that `which` says.
+    fn climb(&mut self, town: &Town, which: impl Fn(&Ramp) -> bool) {
+        let size = self.size;
+        let f = self;
+        for r in town.ramps.iter().filter(|r| !r.gone && which(r)) {
             let across = Vec2::new(r.up.y, -r.up.x);
             let mid = (r.lo + r.hi) * 0.5;
             for side in [-0.5f32, 0.5] {
@@ -129,11 +188,6 @@ impl Floors {
                 }
             }
         }
-        let cells = f.blocked.len();
-        f.fields.extend((0..FIELDS).map(|_| Field { goal: usize::MAX, used: 0, dist: vec![FAR; cells], queue: VecDeque::with_capacity(4096) }));
-        f.prey = vec![FAR; cells];
-        f.queue.reserve(cells);
-        f
     }
 
     /// Cell at `p` on floor `k`, or `None` where that floor does not exist.
@@ -390,6 +444,11 @@ impl Floors {
             let Some(p) = best.1 else { return };
             out.push(Vec3::new(p.x, k as f32 * STOREY, p.y));
         }
+    }
+
+    #[cfg(test)]
+    pub fn same(&self, other: &Self) -> bool {
+        self.blocked == other.blocked && self.stair == other.stair && self.link == other.link
     }
 
     #[cfg(test)]

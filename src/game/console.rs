@@ -58,6 +58,8 @@ commands (one per line, '#' comments):
   sites [N]                    BIG CITY: the closest buildings, what is open and where the squad is
   roof SITE                    BIG CITY: sends the selected soldiers to a roof
   enter SITE [FLOOR]           BIG CITY: puts the player inside a building
+  breach X Z [Y] [POWER]       breaks the walls of TOWN and SNOW TOWN there (260: a rocket)
+  building info|restore        what is broken of each building, and all of them as they were
   tp X Z [Y]                   moves the player, on a floor of TOWN with Y
   gfx toaster|photoreal        graphics mode
   assist off|auto|on           CPU assist mode
@@ -909,6 +911,14 @@ impl DebugConsole {
                 }
                 None => println!("[console] this map has no buildings to enter"),
             },
+            "breach" => match (num(1), num(2)) {
+                (Some(x), Some(z)) => game.break_wall(Vec3::new(x, num(3).unwrap_or(1.3), z), num(4).unwrap_or(260.0)),
+                _ => println!("[console] breach: {}", game.breach()),
+            },
+            "building" => match parts.get(1) {
+                Some(&"restore") => game.restore_buildings(),
+                _ => game.tell_buildings(),
+            },
             "squad" => match parts.get(1).copied() {
                 Some("crouch") => game.allies.command_stance_selected(Stance::Crouched),
                 Some("prone") => game.allies.command_stance_selected(Stance::Prone),
@@ -1003,7 +1013,6 @@ impl DebugConsole {
                 });
                 println!("[console] stack: {} soldiers", near.map_or(0, |k| game.stack_up(k)));
             }
-            "breach" => println!("[console] breach: {}", game.breach()),
             "entry" => game.report_entry(),
             "point" => game.point_command(parts.get(1).copied().unwrap_or("info")),
             "tilt" => game.player.posed = num(1),
