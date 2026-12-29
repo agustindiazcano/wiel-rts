@@ -449,8 +449,9 @@ fn paint(map: usize, old: Rgb, p: Vec2, change: f32, near: f32, room: f32) -> (R
     // Clods all around, fewer the farther
     let thrown = smooth(1.95, 0.9, near) * smooth(0.40, 0.62, n1 + 0.25 * smooth(1.6, 0.9, near) - 0.1) * if snowy { 0.75 } else { 0.9 };
     let share = deep.max(thrown) * room;
+    // A triangle has one material: it changes where the color is already that of the earth, or the border looks like a saw
     let burnt = smooth(0.95, 0.15, near) * 0.62 * room;
-    (mul_rgb(lerp_rgb(old, earth, share), 1.0 - burnt), deep * room > 0.5)
+    (mul_rgb(lerp_rgb(old, earth, share), 1.0 - burnt), deep * room > 0.85)
 }
 
 /// Hides the vertices of the ground of `map` that go under the tiles, and brings back those that no longer do.
