@@ -11,6 +11,8 @@ How soldiers of both sides use cover, what each unit sees and hears, and how the
 | `src/game/dodge.rs` | Lateral combat sidesteps and torso bank for soldiers and agile creatures |
 | `src/game/pounce.rs` | Predator pounce-and-pin leap, maul cycle and rescue rules |
 | `src/game/squad.rs` | What each allied soldier does, the targets, the turns to move and the radio |
+| `src/game/squad/follow.rs` | How the squad goes with the player: close, by bounds or staying |
+| `src/game/world/changes.rs` | The last places where the shape of the map changed |
 | `src/game/squad/arsenal.rs` | Autonomous weapon switching, emergency sidearm draw, scavenging and ammo sharing |
 | `src/game/tactics.rs` | Joins all that with the game: keys, orders to cover, cones and HUD |
 | `src/game/zombie.rs` | Perception, cover, flanking, meat-shielding and ambush behavior of hostiles |
@@ -75,6 +77,23 @@ On escort duty the squad limits how many people run for cover at once. Targets a
 
 They say what they do on the radio (bottom left): contact, moving, covering, reloading, man down, pinned, low ammo, mag handoff and resupplied.
 
+### Following the player (`F4`)
+What soldiers without an order do when the player walks away. The choice lasts from one map to the next.
+
+| Mode | What they do |
+|---|---|
+| `CLOSE` | They go along step by step, in a ring around the player |
+| `BOUNDS` (by default) | Each one has a post: the last cover it took, or where it stood. It stays there until the player is over 20 m from it (`Shift` + `F4`: 15, 20 or 25 m), and then runs to cover near the player, or to a place next to them when there is none |
+| `STAY` | They keep their post, and take cover only within 4 m of it. `F3` calls them once, and they stay again where they arrive |
+
+- By bounds, a place out of the reach of the player is never chosen: they would have to come back from it at once.
+- In the last two nobody goes up to a closer cover without an order. The rest of the goals above still apply: evading, and by bounds also guarding.
+- A floor up or down counts double. On the roofs and inside the buildings of BIG CITY, and towards another floor or a room of TOWN, there is no search for cover.
+- Direct control (`Enter`) no longer takes out of its cover whoever comes along, except in `CLOSE`.
+
+### When the map changes
+A wall that falls, a crater, broken ice, a drum that blows up and a crate that is lifted or lands are noted in `World::changes`, which keeps the last 16 without asking for memory. Whoever has its cover within 1.5 m of one decides again at once, also in a place that the player chose. A new thing that changes the map calls `changes.note` next to `nav.touch`.
+
 ### Movement under fire
 
 For a shared ground order against riflemen, alternate ranks provide covering fire in 2.8 s turns. A soldier needs a target, ammunition and permission to fire. The covering soldier stops, crouches when possible and reduces the pause between bursts. The moving soldier looks for shelter up to 4 m around a point 6 m ahead, with at least 1.5 m of progress toward the goal. An exposed soldier under heavy fire searches within 8 m in any direction. Temporary cover preserves the destination and queued waypoints. A direct run skips these turns. Manual postures and indoor routing limit automatic cover searches.
@@ -135,7 +154,24 @@ Before any change to the squad, with the enemies of pull request 116, 12 fights 
 - Going up to a closer cover without an order happens once per fight: it is not what makes them wander.
 - Hardly anybody falls in 30 s (0.4 per fight at most): compare health lost and not the fallen.
 
-Run it again with `cargo test --profile iter drill::tests::numbers -- --ignored --nocapture` (`DRILL_SEEDS`, 6 by default; 12 take two minutes).
+### By bounds, against step by step
+The same 12 fights with the two ways of following (`F4`), in one build:
+
+| Scene | Player | Protected | Walked to follow, m per minute | Hurt | Shot down |
+|---|---|---|---|---|---|
+| Street | still | 14% → 30% | 9 → 0 | 27 → 15 | 22 → 22 |
+| Street | moves | 0% → 17% | 169 → 42 | 40 → 13 | 21 → 22 |
+| Cars | still | 89% → 95% | 7 → 0 | 104 → 59 | 9.0 → 4.1 |
+| Cars | moves | 65% → 95% | 52 → 0 | 173 → 57 | 8.2 → 3.6 |
+| House | still | 95% → 94% | 2 → 0 | 0 → 15 | 16 → 19 |
+| House | moves | 76% → 93% | 124 → 0 | 128 → 16 | 12 → 20 |
+| Field | still | 77% → 92% | 3 → 0 | 30 → 27 | 20 → 19 |
+| Field | moves | 58% → 76% | 102 → 20 | 33 → 38 | 20 → 21 |
+
+- In the car park they shoot down half as many: they no longer go up to closer cars on their own, and riflemen behind a car are out of sight.
+- They still change places: 8 per fight among cars because the fight is taken for over (`calm`), and 10 in the field, mostly flanked. That is for the next step.
+
+Run it again with `cargo test --profile iter drill::tests::numbers -- --ignored --nocapture` (`DRILL_SEEDS`, 6 by default; 12 take two minutes; `DRILL_FOLLOW=close|bounds|stay`).
 
 ## Limits
 - Inside the buildings of TOWN soldiers do not look for cover: orders to floors and windows (`garrison`) still apply.
@@ -147,13 +183,14 @@ Run it again with `cargo test --profile iter drill::tests::numbers -- --ignored 
 ## Try it
 ```sh
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/cover_tour.txt
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/follow_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/stealth_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/lean_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/combat_ai_tour.txt
 wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_tactics.txt
 wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_combat_ai.txt
 ```
-Console: `stealth on|off`, `cones on|off`, `soldiers N DIST` and `tactics`, which prints what every soldier is doing.
+Console: `follow close|bounds|stay [METERS]`, `stealth on|off`, `cones on|off`, `soldiers N DIST` and `tactics`, which prints what every soldier is doing.
 
 ## Cost
 Eighteen soldiers against infected on EARTH OUTPOST at night, TOASTER, Intel UHD 620, `iter` profile, `--headless --novsync`, six alternating runs of 4 s per version:
