@@ -81,6 +81,15 @@ impl ZombieManager {
         self.lift[i] = if self.storeys { (world.rest(Vec3::new(p.x, feet.y + 0.35, p.y)) - terrain_height(p.x, p.y)).max(0.0) } else { 0.0 };
     }
 
+    /// Throws `i` alive, if it can fly.
+    pub fn hurl(&mut self, i: usize, speed: Vec3) -> bool {
+        let can = i < self.death_timer.len() && self.death_timer[i] < 0.0 && self.can_fly(i);
+        if can {
+            self.knock_down(i, speed, 0.0);
+        }
+        can
+    }
+
     /// A car at `speed` has just hit whoever is in front of `from`: those that live fly, by their weight.
     pub fn ram(&mut self, from: Vec2, y: f32, dir: Vec2, reach: f32, speed: f32) {
         for i in 0..self.death_timer.len() {

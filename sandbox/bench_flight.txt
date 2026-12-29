@@ -1,0 +1,37 @@
+# Cost of forty hostiles that a blast throws alive, as ragdolls and with the old fall, by turns within one process (off, on, on, off).
+# Run: wiel_rts.exe --headless --novsync --exit-after-script --script sandbox/bench_flight.txt --maps sandbox/out/empty
+god on
+map proving
+gfx toaster
+quiet
+tp 0 -8
+cam pose 0 6 -8 0 0 6
+quiet
+ragdolls off
+horde infected 40 0 6
+wait 0.3
+explode 0 6 9 40 charge
+bench 2
+ragdolls
+quiet
+ragdolls on
+horde infected 40 0 6
+wait 0.3
+explode 0 6 9 40 charge
+bench 2
+ragdolls
+quiet
+ragdolls on
+horde infected 40 0 6
+wait 0.3
+explode 0 6 9 40 charge
+bench 2
+ragdolls
+quiet
+ragdolls off
+horde infected 40 0 6
+wait 0.3
+explode 0 6 9 40 charge
+bench 2
+ragdolls
+quit

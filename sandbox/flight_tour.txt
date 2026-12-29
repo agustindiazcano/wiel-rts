@@ -1,0 +1,132 @@
+# Thrown alive, the levels of a blast, and creatures as ragdolls, on SNOW TOWN.
+# Run: wiel_rts.exe --headless --size 1280x720 --exit-after-script --script sandbox/flight_tour.txt --maps sandbox/out/empty
+map snowtown
+gfx high
+tod day
+fixeddt 0.016
+god on
+hud off
+quiet
+squad empty
+# People: they fly, lie and get up
+quiet
+squad empty
+foe shambler -3.9 -62
+foe soldier -1.3 -62
+foe warrior 1.3 -62
+foe brute 3.9 -62
+cam pose 0 2.6 -69.5 0 0.7 -61
+frames 3
+screenshot sandbox/out/flight_people_0.png
+hurl 0 1.0 4 2.5
+hurl 1 -1.0 4 2.5
+hurl 2 1.0 4 2.5
+hurl 3 -1.0 4 2.5
+frames 14
+screenshot sandbox/out/flight_people_1_air.png
+frames 50
+screenshot sandbox/out/flight_people_2_land.png
+frames 28
+screenshot sandbox/out/flight_people_3_lie.png
+frames 24
+screenshot sandbox/out/flight_people_4_rise.png
+frames 50
+screenshot sandbox/out/flight_people_5_up.png
+# Creatures: aliens, a raptor and an android
+quiet
+squad empty
+foe shambler -3.9 -62 alien
+foe runner -1.3 -62 alien
+foe raptor 1.3 -62
+foe android 3.9 -62
+cam pose 0 2.6 -69.5 0 0.7 -61
+frames 3
+screenshot sandbox/out/flight_creatures_0.png
+hurl 0 1.0 4 2.5
+hurl 1 -1.0 4 2.5
+hurl 2 1.0 4 2.5
+hurl 3 -1.0 4 2.5
+frames 14
+screenshot sandbox/out/flight_creatures_1_air.png
+frames 50
+screenshot sandbox/out/flight_creatures_2_land.png
+frames 28
+screenshot sandbox/out/flight_creatures_3_lie.png
+frames 24
+screenshot sandbox/out/flight_creatures_4_rise.png
+frames 50
+screenshot sandbox/out/flight_creatures_5_up.png
+fell 90
+frames 150
+screenshot sandbox/out/flight_creatures_6_dead.png
+ragdolls
+# Insects and the heavy ones
+quiet
+squad empty
+foe scarab -3.9 -62
+foe mantis -1.3 -62
+foe juggernaut 1.3 -62
+foe amalgam 3.9 -62
+cam pose 0 2.6 -69.5 0 0.7 -61
+frames 3
+screenshot sandbox/out/flight_heavy_0.png
+hurl 0 1.0 4 2.5
+hurl 1 -1.0 4 2.5
+hurl 2 1.0 4 2.5
+hurl 3 -1.0 4 2.5
+frames 14
+screenshot sandbox/out/flight_heavy_1_air.png
+frames 50
+screenshot sandbox/out/flight_heavy_2_land.png
+frames 28
+screenshot sandbox/out/flight_heavy_3_lie.png
+frames 24
+screenshot sandbox/out/flight_heavy_4_rise.png
+frames 50
+screenshot sandbox/out/flight_heavy_5_up.png
+fell 90
+frames 150
+screenshot sandbox/out/flight_heavy_6_dead.png
+ragdolls
+# The same poses in TOASTER
+gfx toaster
+quiet
+squad empty
+foe shambler -3.9 -62
+foe soldier -1.3 -62
+foe shambler 1.3 -62 alien
+foe runner 3.9 -62 alien
+cam pose 0 2.6 -69.5 0 0.7 -61
+frames 3
+screenshot sandbox/out/flight_toaster_0.png
+hurl 0 1.0 4 2.5
+hurl 1 -1.0 4 2.5
+hurl 2 1.0 4 2.5
+hurl 3 -1.0 4 2.5
+frames 14
+screenshot sandbox/out/flight_toaster_1_air.png
+frames 50
+screenshot sandbox/out/flight_toaster_2_land.png
+frames 28
+screenshot sandbox/out/flight_toaster_3_lie.png
+frames 24
+screenshot sandbox/out/flight_toaster_4_rise.png
+frames 50
+screenshot sandbox/out/flight_toaster_5_up.png
+# The levels of one blast by distance: torn or thrown, thrown, pushed; and dead in the air, with one body each
+gfx high
+quiet
+squad empty
+foe shambler 1.2 -62
+foe shambler -2.4 -62
+foe brute 3.4 -62
+foe shambler -4.6 -62
+frames 3
+screenshot sandbox/out/flight_blast_0.png
+explode 0 -62 5 130 charge
+frames 18
+screenshot sandbox/out/flight_blast_1.png
+ragdolls
+fell 90
+frames 3
+ragdolls
