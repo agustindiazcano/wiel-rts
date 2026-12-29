@@ -77,9 +77,9 @@ fn gear_item(k: usize) -> ItemKind {
 }
 
 const PANEL_W: f32 = 0.86;
-const PANEL_H: f32 = 0.84;
+const PANEL_H: f32 = 0.897;
 const PANEL_X: f32 = 0.5 - PANEL_W * 0.5;
-const PANEL_Y: f32 = 0.08;
+const PANEL_Y: f32 = 0.023;
 
 const BTN_W: f32 = 0.395;
 const BTN_H: f32 = 0.0345;
@@ -167,6 +167,21 @@ impl ShopMenu {
     /// There were no goggles in 1944, nor sentry guns.
     fn hidden(&self, index: usize) -> bool {
         self.of_1944 && (NIGHT_VISION..=TURN).contains(&index)
+    }
+
+    pub(super) fn preview(&self) -> Option<super::ids::MeshId> {
+        use super::ids::MeshId;
+        if self.gear {
+            return (self.selected < GEAR.len()).then(|| gear_item(self.selected)).and_then(super::bag::model);
+        }
+        match self.selected {
+            0..WEAPONS => Some(self.arsenal()[self.selected].mesh()),
+            DRONES if !self.of_1944 => Some(MeshId::DroneGun),
+            MISSILE_DRONE if !self.of_1944 => Some(MeshId::DroneMissile),
+            MEDKIT => Some(MeshId::MedCase),
+            GRENADES => Some(MeshId::HandGrenade),
+            _ => None,
+        }
     }
 
     fn arsenal(&self) -> [WeaponKind; WEAPONS] {
@@ -276,9 +291,10 @@ impl ShopMenu {
             return;
         }
 
-        ui::veil(renderer);
-        ui::panel(renderer, [PANEL_X, PANEL_Y, PANEL_W, PANEL_H]);
-        ui::text(renderer, if self.gear { "GEAR" } else { "ARMORY" }, BTN_X, 0.108, 0.040, INK);
+        let panel = [PANEL_X, PANEL_Y, PANEL_W, PANEL_H];
+        renderer.submit_hud_round(panel, ui::R, ui::hex(0x6068CA,0.08), ui::hex(0x2A2B73,0.13));
+        renderer.submit_hud_round([PANEL_X,0.199,PANEL_W,0.716],ui::R,ui::hex(0x1B1F3D,0.98),ui::hex(0x0F1022,0.99));
+        ui::heading(renderer, if self.gear { "GEAR" } else { "ARMORY" }, BTN_X, 0.085, 0.207, 0.058, INK);
         let mut buf = StackBuf::<96>::new();
         let kg = inv.total_weight();
         let occupied: u8 = inv.pack.items().iter().map(|item| {
@@ -288,8 +304,8 @@ impl ShopMenu {
         let free = COLS * ROWS - occupied;
         let _ = write!(buf, "LOAD  {kg:.1} / {CARRY:.0} KG     {free} FREE CELLS");
         let load_color = if kg > CARRY || free == 0 { RED } else { CYAN };
-        ui::text_in(renderer, buf.as_str(), BTN_X, 0.157, BTN_W - 0.035, 0.0150, load_color);
-        ui::segments(renderer, [BTN_X, 0.181, BTN_W - 0.035, 0.005], 20, kg / CARRY, load_color);
+        ui::text_in(renderer, buf.as_str(), BTN_X, 0.157, 0.262, 0.0150, load_color);
+        ui::segments(renderer, [BTN_X, 0.181, 0.262, 0.005], 20, kg / CARRY, load_color);
 
         // What the player has, from right to left
         let mut x = BTN_X2 + BTN_W;

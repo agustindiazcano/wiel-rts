@@ -726,7 +726,14 @@ impl Effects {
         let mut y = 0.016;
         let wrist = !brief && display == Display::Wrist;
         let height = if brief { 0.050 } else if wrist { 0.210 + tool } else { 0.133 };
-        ui::plate(r, [x, y, w, height + armor], 1.0);
+        let glass = [x, y, w, height + armor];
+        let tint = match display {
+            Display::Wrist => ui::hex(0x224447,0.95),
+            Display::Suit => ui::hex(0x383469,0.93),
+            Display::Tactical => ui::hex(0x17213D,0.94),
+        };
+        r.submit_hud_round(glass,0.023,tint,ui::fade(ui::DARK,0.94));
+        r.submit_hud_ring(glass,0.023,ui::fade(ui::CYAN,0.42));
         if !brief {
             let label = match display {
                 Display::Tactical => "TACTICAL",
@@ -744,7 +751,7 @@ impl Effects {
         let hurt = if hp > 0.55 { ui::GREEN } else if hp > 0.25 { ui::AMBER } else { ui::RED };
         let icon = |r: &mut Renderer, icon, y: f32, color| r.submit_hud_icon(icon, [left, y - 0.001, 0.018 / aspect, 0.018], color);
         icon(r, Icon::Heart, y, hurt);
-        ui::bar(r, [left + 0.017, y + 0.003, long, 0.011], hp, hurt);
+        ui::segments(r, [left + 0.017, y + 0.003, long, 0.011], 10, hp, hurt);
         let _ = write!(text, "{:.0}", player.hp.max(0.0).ceil());
         ui::right(r, text.as_str(), left + inner, y - 0.001, 0.0190, ui::INK);
         y += 0.022;
@@ -775,7 +782,9 @@ impl Effects {
             left
         } else {
             y = origin.y + 0.012;
-            ui::plate(r, [origin.x, origin.y, w, 0.079 + tool], 1.0);
+            let weapon = [origin.x, origin.y, w, 0.079 + tool];
+            r.submit_hud_round(weapon,0.020,tint,ui::fade(ui::DARK,0.95));
+            r.submit_hud_ring(weapon,0.020,ui::fade(ui::CYAN,0.48));
             if projected.is_some() {
                 r.submit_hud_rect(origin.x - 0.021, origin.y + 0.034, 0.021, 0.003, ui::CYAN);
                 r.submit_hud_rect(origin.x, origin.y, 0.002, 0.079 + tool, ui::CYAN);

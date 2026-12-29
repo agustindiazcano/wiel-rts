@@ -13,22 +13,22 @@ pub const fn hex(rgb: u32, a: f32) -> Color {
     [linear(rgb >> 16), linear(rgb >> 8), linear(rgb), a]
 }
 
-pub const INK: Color = hex(0xEFFAF6, 1.0);
-pub const DIM: Color = hex(0xB2C9C6, 1.0);
-pub const FAINT: Color = hex(0x8AA8A5, 1.0);
-pub const AMBER: Color = hex(0xFFB956, 1.0);
-pub const CYAN: Color = hex(0x61E4CF, 1.0);
-pub const GREEN: Color = hex(0xABEB84, 1.0);
-pub const RED: Color = hex(0xFF7565, 1.0);
-pub const DARK: Color = hex(0x081212, 1.0);
+pub const INK: Color = hex(0xFAF9FF, 1.0);
+pub const DIM: Color = hex(0xBCC5EA, 1.0);
+pub const FAINT: Color = hex(0x939FC6, 1.0);
+pub const AMBER: Color = hex(0xD5FF67, 1.0);
+pub const CYAN: Color = hex(0x8FBDFF, 1.0);
+pub const GREEN: Color = hex(0x65F7CB, 1.0);
+pub const RED: Color = hex(0xFF817A, 1.0);
+pub const DARK: Color = hex(0x090B1C, 1.0);
 /// Working game title and tagline shown on menus. Replace here when the final brand/logo is chosen.
 pub const GAME_TITLE: &str = "WIEL RTS";
 pub const GAME_TAGLINE: &str = "ONE SOLDIER, OR THE WHOLE SQUAD";
-const LINE: Color = hex(0x678D89, 0.55);
-const GLASS: [Color; 2] = [hex(0x162929, 0.97), hex(0x0A1518, 0.98)];
+const LINE: Color = hex(0x7786C8, 0.55);
+const GLASS: [Color; 2] = [hex(0x222849, 0.97), hex(0x101229, 0.98)];
 /// Roundness of the panels and of what is inside them.
-pub const R: f32 = 0.004;
-pub const R_SMALL: f32 = 0.002;
+pub const R: f32 = 0.033;
+pub const R_SMALL: f32 = 0.010;
 
 pub const fn fade(c: Color, a: f32) -> Color {
     [c[0], c[1], c[2], c[3] * a]
@@ -87,10 +87,10 @@ pub fn veil(r: &mut Renderer) {
 
 /// Darkens the side of the screen where the pages of the menu are.
 pub fn curtain(r: &mut Renderer, dark: f32) {
-    let (full, half, none) = (hex(0x050F10, 0.97), hex(0x050F10, 0.80 * dark), hex(0x050F10, 0.42 * dark));
+    let (full, half, none) = (hex(0x090B1C, 0.97), hex(0x090B1C, 0.80 * dark), hex(0x090B1C, 0.42 * dark));
     r.submit_hud_gradient([0.0, 0.0, 0.42, 1.0], [full, half, full, half]);
     r.submit_hud_gradient([0.42, 0.0, 0.58, 1.0], [half, none, half, none]);
-    let (clear, foot) = (hex(0x050F10, 0.0), hex(0x050F10, 0.75));
+    let (clear, foot) = (hex(0x090B1C, 0.0), hex(0x090B1C, 0.75));
     r.submit_hud_gradient([0.0, 0.80, 1.0, 0.20], [clear, clear, foot, foot]);
 }
 
@@ -100,19 +100,18 @@ pub fn panel(r: &mut Renderer, rect: [f32; 4]) {
     r.submit_hud_round(rect, R, GLASS[0], GLASS[1]);
     r.submit_hud_ring(rect, R, LINE);
     let [x, y, w, h] = rect;
-    let rail = (w * 0.15).min(0.048);
-    r.submit_hud_rect(x, y, rail, 0.003, CYAN);
-    r.submit_hud_rect(x + w - rail, y + h - 0.002, rail, 0.002, fade(CYAN, 0.65));
+    let band = (h*0.12).min(0.06);
+    r.submit_hud_glow([x+w*0.22,y+0.012,w*0.43,band],band,hex(0x7657FF,0.09));
 }
 
 /// Sunken part of a panel.
 pub fn well(r: &mut Renderer, rect: [f32; 4]) {
-    r.submit_hud_round(rect, R_SMALL, hex(0x030A0C, 0.72), hex(0x071313, 0.72));
+    r.submit_hud_round(rect, R_SMALL, hex(0x080A1F, 0.72), hex(0x141634, 0.72));
 }
 
 /// Dark plate behind what is read during the battle.
 pub fn plate(r: &mut Renderer, rect: [f32; 4], a: f32) {
-    r.submit_hud_round(rect, R_SMALL, hex(0x0B1E20, 0.80 * a), hex(0x061011, 0.88 * a));
+    r.submit_hud_round(rect, R_SMALL, hex(0x1C2043, 0.80 * a), hex(0x0A0D26, 0.88 * a));
     r.submit_hud_ring(rect, R_SMALL, fade(LINE, 0.65 * a));
 }
 
@@ -139,29 +138,30 @@ pub fn row(r: &mut Renderer, rect: [f32; 4], tone: Tone, selected: bool) -> Colo
         Tone::Active => GREEN,
         Tone::Danger => RED,
     };
+    let radius=(h*0.36).min(0.019);
     if selected {
-        r.submit_hud_round(rect, R_SMALL, hex(0x31433F, 0.98), hex(0x172B2D, 0.98));
-        let inset = R_SMALL / r.hud_aspect();
-        r.submit_hud_gradient([x + inset, y, w * 0.6, h], [fade(accent, 0.26), fade(accent, 0.0), fade(accent, 0.26), fade(accent, 0.0)]);
-        r.submit_hud_ring(rect, R_SMALL, fade(accent, 0.75));
-        r.submit_hud_round([x + 0.0005, y + h * 0.06, 0.003, h * 0.88], 0.003, accent, accent);
+        r.submit_hud_glow(rect,0.020,fade(accent,0.14));
+        r.submit_hud_round(rect,radius,hex(0x5541AB,0.99),hex(0x383377,0.99));
+        r.submit_hud_ring(rect,radius,fade(accent,0.55));
         INK
     } else {
-        r.submit_hud_round(rect, R_SMALL, hex(0x1F3839, 0.82), hex(0x172B2D, 0.82));
+        r.submit_hud_round(rect,radius,hex(0x444E79,0.43),hex(0x333B61,0.38));
         if tone != Tone::Plain {
-            r.submit_hud_round([x + 0.0022, y + h * 0.28, 0.0022, h * 0.44], 0.003, fade(accent, 0.8), fade(accent, 0.8));
+            r.submit_hud_round([x+w-0.008,y+h*0.42,0.003,h*0.16],0.003,accent,accent);
         }
-        match tone {
-            Tone::Danger => hex(0xE79A90, 1.0),
-            Tone::Active => hex(0xCDEFD6, 1.0),
-            Tone::Plain => hex(0xDAEBE7, 1.0),
-        }
+        if tone == Tone::Plain {INK} else {accent}
     }
 }
 
 /// Button with its text in the middle.
 pub fn button(r: &mut Renderer, rect: [f32; 4], s: &str, h: f32, tone: Tone, selected: bool) {
-    let color = row(r, rect, tone, selected);
+    let color = if selected {
+        let accent = match tone { Tone::Danger=>RED, Tone::Active=>GREEN, Tone::Plain=>AMBER };
+        r.submit_hud_round(rect,rect[3]*0.46,accent,accent);
+        DARK
+    } else {
+        row(r,rect,tone,false)
+    };
     let s = &s[..font::fit(s, letter(r, h), rect[2] - 0.008)];
     center(r, s, rect[0] + rect[2] * 0.5, rect[1] + (rect[3] - h) * 0.5, h, color);
 }
@@ -176,11 +176,53 @@ pub fn bar(r: &mut Renderer, [x, y, w, h]: [f32; 4], k: f32, color: Color) {
     }
 }
 
+/// Fixed menu artwork, with the regular label as fallback for variable text.
+pub fn heading(r: &mut Renderer, label: &str, x: f32, y: f32, w: f32, h: f32, color: Color) {
+    let mut art = &include_bytes!("../../assets/interface/titles.bin")[..];
+    while !art.is_empty() {
+        let name = art[0] as usize;
+        let bytes = u16::from_le_bytes([art[1], art[2]]) as usize * 6;
+        let width = u16::from_le_bytes([art[3], art[4]]) as f32;
+        let height = art[5] as f32;
+        let end = 6 + name + bytes;
+        if &art[6..6 + name] == label.as_bytes() {
+            let dy = (h / height).min(w * r.hud_aspect() / width);
+            let dx = dy / r.hud_aspect();
+            for run in art[6 + name..end].chunks_exact(6) {
+                let left = u16::from_le_bytes([run[0], run[1]]) as f32;
+                let length = u16::from_le_bytes([run[2], run[3]]) as f32;
+                r.submit_hud_rect(x + left * dx, y + run[4] as f32 * dy, length * dx, dy, fade(color, run[5] as f32 / 255.0));
+            }
+            return;
+        }
+        art = &art[end..];
+    }
+    text_in(r, label, x, y, w, h, color);
+}
+
 /// Main menu brand mark (accent bar, title, tagline) with entrance progress `k` in `0..=1`.
 pub fn game_brand(r: &mut Renderer, x: f32, y: f32, k: f32) {
-    r.submit_hud_round([x, y, 0.0040, 0.165 * k], 0.004, AMBER, AMBER);
-    text(r, GAME_TITLE, x + 0.018, y + 0.008, 0.098, fade(INK, k));
-    text(r, GAME_TAGLINE, x + 0.019, y + 0.134, 0.0215, fade(AMBER, k));
+    // A custom wide wordmark built from solid strokes. The W is two joined wedges.
+    let a=r.hud_aspect();
+    let h=(0.116_f32).min(0.49*a/3.9);
+    let u=h/a;
+    let ink=INK;
+    for i in 0..76 {
+        let t=i as f32/76.0;
+        for p in [0.0,0.61] {
+            for d in [p+t*0.30,p+0.61-t*0.30] {
+                r.submit_hud_rect(x+u*d,y+t*h,0.264*u,h/76.0+0.00025,ink);
+            }
+        }
+    }
+    for (dx,dy,w,t) in [(1.56,0.0,0.26,1.0),(1.94,0.0,0.26,1.0),
+        (2.19,0.0,0.57,0.22),(2.19,0.39,0.47,0.21),(2.19,0.78,0.57,0.22),
+        (2.88,0.0,0.26,1.0),(3.13,0.78,0.55,0.22)] {
+        r.submit_hud_rect(x+dx*u,y+dy*h,w*u,t*h,ink);
+    }
+    r.submit_hud_round([x+3.79*u,y+0.77*h,0.23*u,0.23*h],0.12*h,AMBER,AMBER);
+    text(r,"R T S   /   0 1",x,y-0.052,0.016,fade(AMBER,0.7+0.3*k));
+    text_in(r,GAME_TAGLINE,x,y+h+0.028,0.39,0.018,DIM);
 }
 
 /// Centered mission title card with optional callout line (e.g., HOLLOW STATION, THE VAULT).
@@ -201,7 +243,7 @@ pub fn mission_title(r: &mut Renderer, title: &str, subtitle: &str, detail: Opti
 
 /// Segmented gauge bar (e.g., exosuit hull and welding gas).
 pub fn segments(r: &mut Renderer, [x, y, w, h]: [f32; 4], count: usize, fill: f32, color: Color) {
-    r.submit_hud_round([x - 0.002, y - 0.003, w + 0.004, h + 0.006], R_SMALL * 0.6, hex(0x05080B, 0.78), hex(0x0B1E20, 0.78));
+    r.submit_hud_round([x - 0.002, y - 0.003, w + 0.004, h + 0.006], R_SMALL * 0.6, hex(0x05080B, 0.78), hex(0x1C2043, 0.78));
     let n = count.max(1);
     let lit = (fill.clamp(0.0, 1.0) * n as f32).ceil() as usize;
     let step = w / n as f32;
@@ -232,7 +274,7 @@ pub fn section(r: &mut Renderer, s: &str, x: f32, y: f32, w: f32) {
 
 /// Thin line that fades to the right.
 pub fn line(r: &mut Renderer, x: f32, y: f32, w: f32) {
-    let (a, b) = (hex(0x75A29F, 0.65), hex(0x75A29F, 0.0));
+    let (a, b) = (hex(0x8E9FDF, 0.65), hex(0x8E9FDF, 0.0));
     r.submit_hud_gradient([x, y, w, 0.0016], [a, b, a, b]);
 }
 
@@ -242,8 +284,8 @@ pub fn keys(r: &mut Renderer, list: &[(&str, &str)], x: f32, y: f32, h: f32) -> 
     for &(key, what) in list {
         let w = width(r, key, h) + 0.011;
         let cap = [at, y - h * 0.42, w, h * 1.84];
-        r.submit_hud_round(cap, 0.005, hex(0x24413F, 0.95), hex(0x132D30, 0.95));
-        r.submit_hud_ring(cap, 0.005, hex(0x79ACA5, 0.6));
+        r.submit_hud_round(cap, 0.005, hex(0x34385A, 0.95), hex(0x1F2242, 0.95));
+        r.submit_hud_ring(cap, 0.005, hex(0x97A0CD, 0.6));
         center(r, key, at + w * 0.5, y, h, INK);
         at += w + 0.006;
         text(r, what, at, y, h, DIM);

@@ -733,7 +733,7 @@ impl Graphics {
         ui::panel(renderer, [X, Y, W, H]);
         let left = X + 0.018;
         ui::text(renderer, "SETTINGS", left, Y + 0.012, 0.013, ui::CYAN);
-        ui::text(renderer, "GRAPHICS", left, Y + 0.035, 0.031, INK);
+        ui::heading(renderer, "GRAPHICS", left, Y + 0.032, 0.18, 0.038, INK);
 
         // Live FPS, resolution and time of the GPU
         let end = X + W - 0.018;

@@ -103,6 +103,7 @@ pub mod track;
 pub mod ui;
 pub mod vehicles;
 pub mod voyage;
+pub mod weapon_anim;
 pub mod weapons;
 pub mod weather;
 pub mod workshop;
@@ -2384,6 +2385,11 @@ impl Game {
 
     pub fn render(&mut self, renderer: &mut Renderer) -> RenderStats {
         enter(Phase::Submit);
+        if !self.editor.bounds.is_empty() && (((self.bag.open || self.shop.open) && !self.menu.open)
+            || (self.menu.open && self.menu.front && self.menu.graphics.page.is_none()))
+        {
+            return self.studio(renderer);
+        }
         if self.limp.frames.learn(renderer) {
             self.lab.dress(&self.limp.frames);
         }
@@ -2617,20 +2623,7 @@ impl Game {
             }
         }
         self.shop.ill = self.player.load > 0.0 || self.player.harm.needs_care();
-        self.shop.render(
-            renderer,
-            self.player.gold,
-            self.player.level,
-            self.player.xp,
-            self.player.xp_to_next,
-            self.allies.count(),
-            &self.player.inventory,
-            self.player.hp,
-            self.player.max_hp,
-            [self.drones.count(DroneKind::Gun), self.drones.count(DroneKind::Missile)],
-            self.player.inventory.grenades(),
-            self.gear.owned,
-        );
+        self.draw_shop(renderer);
         self.render_bag(renderer);
         self.render_quickslot(renderer);
         self.render_engineering_hud(renderer);

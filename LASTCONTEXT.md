@@ -2,6 +2,11 @@
 
 > **Last updated**: 2026-12-29
 
+## 3D interface (2026-12-29, branch `feat/field-interface`)
+- The first interface looked too similar to the previous one. The new direction follows the author's portfolio. See `docs/UI_PLAN.md`. The menu now stages a VTOL over a coral disc. Inventory and armory previews use the actual game models through `studio.rs`. Dynamic values retain the engine font, with fixed titles generated from `tools/interface_titles.py`.
+- Inventory keeps the two-pack interaction. With one pack, click to pin an item and move across the right pane to turn its model. A flat illustration stands in for items without meshes and for the dragged item.
+- Iter build and 36 focused tests passed. Checked the field tour at 1280x720 and 960x720, plus the inventory and return to combat on High. Mouse playtesting, frame pacing and specialist mission screens still need review.
+
 ## Field interface (2026-12-29, branch `feat/field-interface`)
 - Inventory first. Six focus tabs keep the spatial grid intact, a load report fills the unused second pane, and quick slots and action buttons use the selected item. See `CONTROLS.md`.
 - F8 cycles Tactical, Suit and Wrist. Tactical is the default. See `docs/UI_PLAN.md` for research and trade-offs. The map browser supports category filters. Shared controls, graphics settings, shop and editor use the field palette.

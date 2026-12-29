@@ -172,7 +172,7 @@ Every unit has a backpack of 10 by 7 cells: yours, those of the squad, and those
 | Take everything from the other side | `T` |
 | Next unit of the squad / next body, bag or soldier at hand | `A` `D` / `Q` `E` |
 
-The category tabs highlight matching items across both packs. Everything stays in its original cells and remains usable. Choose ALL to remove the highlight. When no other pack is nearby, the right panel shows weight by category, including worn armor under gear. Hover to inspect an item. The selected item stays marked for the action buttons.
+The category tabs highlight matching items across both packs. Everything stays in its original cells and remains usable. Choose ALL to remove the highlight. When no other pack is nearby, the right panel shows an item preview and weight by category, including worn armor under gear. Click an item to pin it, then move the pointer across the preview to turn its 3D model. Items with a flat illustration do not rotate. Hover to inspect an item. The selected item stays marked for the action buttons.
 
 In the command view, `I` opens the backpack of the selected soldier, or shows the bag or body under the cursor. From far away you can only look: somebody has to go there to take things.
 

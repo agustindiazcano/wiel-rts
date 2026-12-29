@@ -952,8 +952,16 @@ impl PauseMenu {
             return;
         }
         let r = renderer;
-        ui::curtain(r, if self.front { 0.55 } else { 1.0 });
-        if !self.on_page() {
+        if self.front && !self.on_page() {
+            let shade=ui::hex(0x07091D,0.98);
+            let clear=ui::fade(shade,0.0);
+            r.submit_hud_gradient([0.0,0.0,0.59,1.0],[shade,clear,shade,clear]);
+            r.submit_hud_glow([0.65,0.35,0.15,0.16],0.48,ui::hex(0xFF546C,0.08));
+            ui::right(r,"01     /     AIR SUPERIORITY",0.945,0.852,0.016,ui::INK);
+        } else {
+            ui::curtain(r,1.0);
+        }
+        if !self.front && !self.on_page() {
             let [_, first, _, _] = self.rect(0);
             let [_, last, _, height] = self.rect(self.items().len() - 1);
             ui::panel(r, [NAV_X - 0.012, first - 0.055, NAV_W + 0.024, last + height - first + 0.071]);
@@ -975,7 +983,22 @@ impl PauseMenu {
                 } else {
                     self.item_line(self.items()[i])
                 };
-                draw_line(r, self.rect(i), &line, i == selected);
+                if self.front && !self.on_page() {
+                    let [x,y,w,h]=self.rect(i);
+                    let active=i==selected;
+                    let color=if active {ui::DARK} else if line.tone==Tone::Danger {ui::RED} else {ui::INK};
+                    if active {
+                        r.submit_hud_glow([x,y,w,h],0.027,ui::fade(ui::AMBER,0.12));
+                        r.submit_hud_round([x,y,w,h],0.019,ui::AMBER,ui::AMBER);
+                        ui::right(r,">",x+w-0.015,y+0.016,0.021,color);
+                    }
+                    let mut num=StackText::<8>::new();
+                    let _=write!(num,"{:02}",i+1);
+                    ui::text(r,num.as_str(),x+0.013,y+0.021,0.013,if active {color} else {ui::FAINT});
+                    ui::heading(r,line.label.as_str(),x+0.048,y+0.011,w-0.09,0.0333,color);
+                } else {
+                    draw_line(r, self.rect(i), &line, i == selected);
+                }
             }
             self.render_side(r, selected);
         }
@@ -1016,13 +1039,13 @@ impl PauseMenu {
             // A line that grows when the menu opens
             let k = 1.0 - (1.0 - (self.time / 0.9).min(1.0)).powi(3);
             ui::game_brand(r, NAV_X, 0.150, k);
-            viewfinder(r, [0.48, 0.110, 0.465, 0.715]);
+
             return;
         }
         if let Some(m) = self.maps {
             let mut total = StackText::<32>::new();
             let _ = write!(total, "{:02} MAPS", m.len);
-            ui::text(r, "SELECT MAP", NAV_X, 0.075, 0.044, ui::INK);
+            ui::heading(r, "SELECT MAP", NAV_X, 0.061, PAGE_W*0.72, 0.060, ui::INK);
             ui::right(r, total.as_str(), NAV_X + PAGE_W, 0.098, 0.017, ui::CYAN);
             return;
         }
@@ -1034,7 +1057,7 @@ impl PauseMenu {
             _ => (ui::GAME_TITLE, if self.editing { "MAP EDITOR" } else { "PAUSED" }),
         };
         ui::text(r, small, NAV_X, 0.080, 0.0170, ui::CYAN);
-        ui::text(r, title, NAV_X, 0.108, 0.050, ui::INK);
+        ui::heading(r, title, NAV_X, 0.108, PAGE_W, 0.053, ui::INK);
         ui::line(r, NAV_X, 0.183, PAGE_W);
     }
 
@@ -1154,7 +1177,7 @@ fn draw_line(r: &mut Renderer, rect: [f32; 4], line: &Line, selected: bool) {
         Look::Plain => {
             let small = size * 0.80;
             let room = end - at - if value.is_empty() { 0.0 } else { ui::width(r, value, small) + 0.012 };
-            ui::text_in(r, line.label.as_str(), at, ty, room, size, ink);
+            ui::heading(r, line.label.as_str(), at, ty, room, size, ink);
             ui::right(r, value, end, y + (h - small) * 0.5, small, if line.tone == Tone::Active { ui::GREEN } else if selected { ui::AMBER } else { ui::DIM });
         }
         Look::Choice | Look::Gauge(_) => {

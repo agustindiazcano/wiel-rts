@@ -170,25 +170,24 @@ pub fn motion_tracker(r: &mut Renderer, c: &Contacts) {
     let center = Vec2::new(1.0 - 0.018 - rad / c.aspect, 1.0 - 0.075 - rad);
     let aspect = c.aspect;
     let square = |radius: f32| [center.x - radius / aspect, center.y - radius, 2.0 * radius / aspect, 2.0 * radius];
-    r.submit_hud_glow(square(rad), 0.030, [0.0, 0.0, 0.0, 0.35]);
-    r.submit_hud_round(square(rad), rad, ui::hex(0x112F30, 0.90), ui::hex(0x051112, 0.94));
-    let line = ui::fade(ui::CYAN, 0.48);
-    let mut ring = |radius: f32, n: usize, s: f32, col: [f32; 4]| {
-        for k in 0..n {
-            let p = Vec2::from_angle(k as f32 / n as f32 * std::f32::consts::TAU) * radius;
-            r.submit_hud_round([center.x + (p.x - s * 0.5) / aspect, center.y + p.y - s * 0.5, s / aspect, s], s * 0.5, col, col);
-        }
-    };
-    ring(rad, 90, 0.0036, [0.17, 0.75, 0.33, 0.75]);
-    ring(rad * 0.66, 40, 0.0022, line);
-    ring(rad * 0.33, 22, 0.0022, line);
     let sweep = (c.time / SWEEP).fract();
-    ring(rad * sweep, 56, 0.0036, [0.28, 1.0, 0.45, 0.55 * (1.0 - sweep * 0.6)]);
+    r.submit_hud_glow(square(rad),0.04,ui::hex(0x5E47FF,0.22));
+    r.submit_hud_round(square(rad),rad,ui::hex(0x37326B,0.91),ui::hex(0x070822,0.96));
+    for f in [0.33,0.66,1.0] {
+        r.submit_hud_ring(square(rad*f),rad*f,ui::fade(ui::CYAN,0.35));
+    }
+    let ping=rad*sweep.max(0.03);
+    r.submit_hud_ring(square(ping),ping,ui::fade(ui::GREEN,0.86*(1.0-sweep)));
+    for k in 0..48 {
+        let p=Vec2::from_angle(k as f32 * std::f32::consts::TAU/48.0)*rad;
+        let (s,col)=if k%12==0 {(0.008,ui::AMBER)} else {(0.0028,ui::CYAN)};
+        r.submit_hud_round([center.x+(p.x-0.5*s)/aspect,center.y+p.y-0.5*s,s/aspect,s],s*0.5,col,col);
+    }
     let mut rect = |x: f32, y: f32, w: f32, h: f32, col: [f32; 4]| {
         r.submit_hud_round([center.x + x / aspect, center.y + y, w / aspect, h], w.min(h) * 0.5, col, col);
     };
-    rect(-0.0007, -rad, 0.0014, 2.0 * rad, [0.10, 0.62, 0.26, 0.22]);
-    rect(-rad, -0.0007, 2.0 * rad, 0.0014, [0.10, 0.62, 0.26, 0.22]);
+    rect(-0.0007, -rad, 0.0014, 2.0 * rad, ui::fade(ui::CYAN,0.18));
+    rect(-rad, -0.0007, 2.0 * rad, 0.0014, ui::fade(ui::CYAN,0.18));
     rect(-0.004, -0.004, 0.008, 0.008, [0.80, 1.0, 0.85, 0.95]);
 
     for &(offset, moving) in c.hostiles {
@@ -200,8 +199,8 @@ pub fn motion_tracker(r: &mut Renderer, c: &Contacts) {
         let glow = 1.0 - (sweep - d).rem_euclid(1.0);
         let p = tracker_offset(offset, c.heading) * (rad / TRACKER_RANGE);
         let s = 0.0062 + 0.0045 * glow;
-        rect(p.x - s, -p.y - s, 2.0 * s, 2.0 * s, [0.55, 1.0, 0.55, 0.20 * glow]);
-        rect(p.x - s * 0.5, -p.y - s * 0.5, s, s, [0.88, 1.0, 0.72, 0.30 + 0.70 * glow]);
+        rect(p.x - s, -p.y - s, 2.0 * s, 2.0 * s, ui::fade(ui::RED,0.33*glow));
+        rect(p.x - s * 0.5, -p.y - s * 0.5, s, s, ui::fade(ui::RED,0.45+0.55*glow));
     }
 
     let mut text = StackText::<16>::new();
@@ -210,7 +209,7 @@ pub fn motion_tracker(r: &mut Renderer, c: &Contacts) {
         Some(d) => write!(text, "{d:.0} M"),
         None => write!(text, "CLEAR"),
     };
-    let col = if near.is_some_and(|d| d < 10.0) { [1.0, 0.45, 0.25, 0.98] } else { [0.62, 1.0, 0.70, 0.9] };
+    let col = if near.is_some_and(|d| d < 10.0) { [1.0, 0.45, 0.25, 0.98] } else { ui::AMBER };
     draw_text_centered(r, text.as_str(), center.x, center.y + rad + 0.010, 0.0125 / c.aspect, 0.0165, col);
 }
 
