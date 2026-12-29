@@ -5,7 +5,7 @@ use super::tools::{Tool, ROADS};
 use super::ui::{wrap, Act, Look, Sheet, BAR, PANEL, ROW, TABS_H};
 use super::{Editor, Field, Listing, Pick, POWERS, RADII};
 use crate::game::custom::dials::{self, Dial};
-use crate::game::custom::{kind_named, rules, Gear, Ground, Made, Mark, Set, Waves, SETTINGS, SLOTS};
+use crate::game::custom::{kind_named, rules, Gear, Ground, Made, Mark, Set, Waves, SETTINGS};
 use crate::game::workshop::{has_gear, has_gun, has_health};
 use crate::game::world::World;
 use glam::Vec2;
@@ -375,13 +375,13 @@ impl Editor {
             Listing::None => {}
             Listing::Open => {
                 s.row(Look::Caption, Act::None, "OPEN ONE OF YOUR MAPS");
-                for (k, name) in self.names.iter().enumerate() {
-                    let w = s.row(Look::Button, Act::Slot(k), "").needs(name.is_some(), "EMPTY: PRESS NEW").on(false);
+                if self.names.is_empty() {
+                    s.row(Look::Caption, Act::None, "THERE ARE NONE YET: PRESS NEW");
+                }
+                for (k, name) in &self.names {
+                    let w = s.row(Look::Button, Act::Slot(*k), "").on(false);
                     use std::fmt::Write;
-                    let _ = match name.as_deref() {
-                        Some("") => write!(w.label, "{}: MAP {}", k + 1, k + 1),
-                        name => write!(w.label, "{}: {}", k + 1, name.unwrap_or("EMPTY")),
-                    };
+                    let _ = if name.is_empty() { write!(w.label, "{}: MAP {}", k + 1, k + 1) } else { write!(w.label, "{}: {name}", k + 1) };
                 }
             }
             Listing::Import => {
@@ -394,17 +394,13 @@ impl Editor {
                 }
             }
             Listing::New { slot, recipe } => {
-                s.row(Look::Caption, Act::None, "NEW MAP");
-                let there = self.names.get(slot).is_some_and(|n| n.is_some());
-                s.row(Look::Choice, Act::DraftSlot, "PLACE").show(format_args!("{} OF {SLOTS}{}", slot + 1, if there { ": TAKEN" } else { "" }));
+                use std::fmt::Write;
+                let _ = write!(s.row(Look::Caption, Act::None, "").label, "NEW MAP: NUMBER {}", slot + 1);
                 s.row(Look::Choice, Act::DraftSize, "SIZE").show(format_args!("{}", recipe.size.label()));
                 s.row(Look::Choice, Act::DraftShape, "TERRAIN").show(format_args!("{}", recipe.shape.label()));
                 s.row(Look::Choice, Act::DraftGround, "GROUND").show(format_args!("{}", recipe.ground.label()));
                 s.row(Look::Choice, Act::DraftSeed, "VARIANT").show(format_args!("{}", recipe.seed));
-                if there {
-                    s.row(Look::Caption, Act::None, "IT REPLACES THE MAP THAT IS THERE");
-                }
-                s.row(Look::Button, Act::Create, "CREATE").on(true).help("A MAP THAT WAS THERE STAYS AS A .BAK FILE");
+                s.row(Look::Button, Act::Create, "CREATE").on(true).help("YOUR OTHER MAPS STAY AS THEY ARE");
             }
         }
         s.row(Look::Button, Act::Back, "BACK").help("ESC");

@@ -12,8 +12,12 @@
 //! paint 12 a40b3 ...              row 12: one letter per texture
 //! ```
 //! The objects are saved like the changes of any other map, see `editor/file.rs`.
+//!
+//! That is the file to share a map, and how all of them were saved before. In `maps/` each one has a
+//! folder now, see `custom/folder.rs`.
 
 pub mod dials;
+pub mod folder;
 pub mod rules;
 
 use std::fmt::Write;
@@ -36,7 +40,7 @@ use dials::Dial;
 use rules::{Mix, Rules, FOES};
 
 /// Maps that can be saved.
-pub const SLOTS: usize = 8;
+pub const MOST_MAPS: usize = 999;
 /// Most units and effects on one map.
 pub const MOST_MARKS: usize = 320;
 /// Longest name of a map and longest text of a mission.
@@ -405,11 +409,13 @@ pub struct Mark {
     pub gear: Gear,
     /// Number that the layer of the agent knows it by, or 0 if the author placed it.
     pub id: u32,
+    /// Number of the author's file, the same for as long as the unit exists. It does not count when comparing.
+    pub own: u32,
 }
 
 impl Mark {
     pub fn new(kind: &'static Kind, pos: Vec2, yaw: f32) -> Self {
-        Self { kind, pos, yaw, gear: Gear::default(), id: 0 }
+        Self { kind, pos, yaw, gear: Gear::default(), id: 0, own: 0 }
     }
 
     /// Structures only stand in quarter turns.

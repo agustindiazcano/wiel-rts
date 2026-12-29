@@ -19,7 +19,7 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::types::RenderStats;
 
 use super::custom::{dials, Ground, KINDS, SETTINGS};
-use super::editor::palette;
+use super::editor::{palette, Pick};
 use super::mapfile::ground;
 use super::mapfile::schema::{Patch, Type};
 use super::mapfile::validate;
@@ -264,12 +264,12 @@ impl Game {
             "your_layer": self.editor.agent_entities(world),
         });
         let objects: Vec<Value> = world.props.iter().enumerate().filter(|(i, p)| !p.is_removed() && !self.editor.layer.owns_prop(*i)).take(400)
-            .map(|(_, p)| json!([format!("{:?}", p.mesh), p.xz().x.round(), p.xz().y.round()])).collect();
+            .map(|(i, p)| json!([format!("{:?}", p.mesh), p.xz().x.round(), p.xz().y.round(), self.editor.own_id(world, Pick::Prop(i))])).collect();
         v["objects_of_the_author"] = json!(objects);
         let Some(made) = &world.made else { return v };
         v["name"] = json!(made.plan.name);
         v["ground"] = json!(validate::code(made.recipe.ground.label()));
-        v["units_of_the_author"] = made.plan.marks.iter().filter(|m| !self.editor.layer.owns_mark(m.id)).map(|m| json!([m.kind.name, m.pos.x, m.pos.y, m.yaw.to_degrees().round()])).collect();
+        v["units_of_the_author"] = made.plan.marks.iter().enumerate().filter(|(_, m)| !self.editor.layer.owns_mark(m.id)).map(|(k, m)| json!([m.kind.name, m.pos.x, m.pos.y, m.yaw.to_degrees().round(), self.editor.own_id(world, Pick::Mark(k))])).collect();
         let names = SETTINGS.iter().map(|s| validate::code(s.label)).chain(dials::GAUGES.iter().map(|g| g.name.to_string()));
         v["settings"] = names.filter_map(|n| made.plan.setting(&n).map(|s| (n, json!(s)))).collect::<serde_json::Map<_, _>>().into();
         // A grid of heights, enough to know where the hills and the water are.

@@ -482,7 +482,7 @@ impl Editor {
             let mut e = item.and_then(|t| now(t, world));
             let allowed = e.as_ref().is_some_and(|e| !e.locked);
             if e.is_none() {
-                let mut new = Entity::new(String::new(), if matches!(p, Pick::Prop(_)) { Type::Prop } else { Type::Unit });
+                let mut new = Entity::new(self.own_id(world, *p).unwrap_or_default(), if matches!(p, Pick::Prop(_)) { Type::Prop } else { Type::Unit });
                 match *p {
                     Pick::Prop(i) => match i.checked_sub(world.generated).and_then(|k| self.sources.get(k)) {
                         Some(Source::Kit(kit)) => copy_prop(&mut new, &world.props[i], kit),
@@ -638,6 +638,7 @@ fn parse(text: &str) -> Result<File, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::custom::folder::{HEIGHTS, LAYER, PAINT};
     use crate::game::custom::{Ground, Recipe, Shape, Size};
     use crate::game::editor::tools::Tool;
     use crate::game::models::terrain_height;
@@ -723,18 +724,23 @@ mod tests {
         let (mut g, dir) = game("files");
         g.editor.add(&mut g.world, palette::kit("rock").unwrap(), Vec2::new(-20.0, 20.0), 0.0, 1.0);
         g.editor.save(&mut g.world);
-        let mine = std::fs::read_to_string(file::slot_path(&dir, 0)).unwrap();
+        let read = |name: &str| std::fs::read(file::folder_path(&dir, 0).join(name)).unwrap();
+        let mine = [LAYER, HEIGHTS, PAINT].map(read);
+        // Saving what an agent did leaves the files of the author as they were, byte by byte.
         g.editor.patch(&mut g.world, patch(CAMP)).unwrap();
+        assert!(g.editor.save(&mut g.world));
+        for (name, was) in [LAYER, HEIGHTS, PAINT].iter().zip(&mine) {
+            assert!(read(name) == *was, "{name}");
+        }
         // Work of the author on top of what the agent did
         for _ in 0..30 {
             g.editor.sculpt(&mut g.world, Tool::Raise, Vec2::new(20.0, 20.0), 1.0 / 60.0);
         }
         g.editor.end_stroke(&g.world);
         assert!(g.editor.save(&mut g.world));
-        let sculpted = std::fs::read_to_string(file::slot_path(&dir, 0)).unwrap();
-        assert!(!sculpted.contains("mark ") && !sculpted.contains("bag_wall") && sculpted.contains("rock") && sculpted.contains("dial rain 0\n"));
-        let rows = |t: &str| t.lines().zip(mine.lines()).filter(|(a, b)| a != b).map(|(a, _)| a.split(' ').next().unwrap().to_string()).collect::<Vec<_>>();
-        assert!(rows(&sculpted).iter().all(|w| w == "heights"), "{:?}", rows(&sculpted));
+        let sculpted = [LAYER, HEIGHTS, PAINT].map(read);
+        assert!(sculpted[0] == mine[0] && sculpted[1] != mine[1] && sculpted[2] == mine[2]);
+        assert!(!file::slot_path(&dir, 0).exists());
 
         let (peak, entities) = (terrain_height(20.0, 20.0), g.editor.agent_entities(&g.world));
         g.open_made(0);
@@ -747,7 +753,7 @@ mod tests {
             assert!(g.editor.save(&mut g.world));
             g.open_made(0);
         }
-        assert!(std::fs::read_to_string(file::slot_path(&dir, 0)).unwrap() == sculpted);
+        assert!([LAYER, HEIGHTS, PAINT].map(read) == sculpted);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

@@ -8,7 +8,7 @@ use super::tools::Tool;
 use super::ui::{covers, Act, FOOT, PANEL};
 use super::{Brush, Editor, Field, Grab, Listing, Pick, Request, What, POWERS, RADII};
 use crate::game::custom::dials::Dial;
-use crate::game::custom::{kind_named, plain, rules, Gear, Mark, Recipe, Set, Waves, BRIEF, NAME, SLOTS};
+use crate::game::custom::{kind_named, plain, rules, Gear, Mark, Recipe, Set, Waves, BRIEF, NAME};
 use crate::game::models::raycast_ground;
 use crate::game::workshop::{has_gear, has_gun, has_health};
 use crate::game::world::World;
@@ -295,7 +295,7 @@ impl Editor {
     pub(super) fn act(&mut self, world: &mut World, act: Act, back: bool) {
         self.commit(world);
         // The right button only goes back through values.
-        let turns = matches!(act, Act::Set(_) | Act::Gun | Act::Turn | Act::DraftSlot | Act::DraftSize | Act::DraftShape | Act::DraftGround | Act::DraftSeed);
+        let turns = matches!(act, Act::Set(_) | Act::Gun | Act::Turn | Act::DraftSize | Act::DraftShape | Act::DraftGround | Act::DraftSeed);
         if back && !turns {
             return;
         }
@@ -303,8 +303,7 @@ impl Editor {
             Act::Menu => self.request = Some(Request::Menu),
             Act::Play => self.request = Some(Request::Play),
             Act::New => {
-                self.list_names();
-                let slot = self.names.iter().position(|n| n.is_none()).unwrap_or(0);
+                let slot = self.free_slot();
                 self.show(Listing::New { slot, recipe: Recipe { seed: slot as u32 + 1, ..Recipe::default() } });
             }
             Act::Open => {
@@ -398,10 +397,9 @@ impl Editor {
                     self.request = self.import(&path).map(Request::Open);
                 }
             }
-            Act::DraftSlot | Act::DraftSize | Act::DraftShape | Act::DraftGround | Act::DraftSeed => {
-                if let Listing::New { slot, recipe } = &mut self.listing {
+            Act::DraftSize | Act::DraftShape | Act::DraftGround | Act::DraftSeed => {
+                if let Listing::New { recipe, .. } = &mut self.listing {
                     match act {
-                        Act::DraftSlot => *slot = (*slot + if back { SLOTS - 1 } else { 1 }) % SLOTS,
                         Act::DraftSize => recipe.size = recipe.size.next(back),
                         Act::DraftShape => recipe.shape = recipe.shape.next(back),
                         Act::DraftGround => recipe.ground = recipe.ground.next(back),

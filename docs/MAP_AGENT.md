@@ -23,7 +23,8 @@ The game listens only on `127.0.0.1`, on a port and with a key that change every
 | `map_play_test` | `START` and `FINISH` |
 
 ## Who owns what
-- The agent has a layer of its own, `maps/<map>/agent_layer.json`. What the author made stays in `maps/<map>.txt`, and nothing that an agent sends can name it.
+- The agent has a layer of its own, `maps/<map>/agent_layer.json`. What the author made is in other files, and nothing that an agent sends can name it: on a map made here they are `human_layer.json`, `heights.r16` and `paint.r8`, in the same folder, and on a map of the game, `maps/<map>.txt`. Never write in them.
+- What the author placed has an id that does not change, `h12`, at the end of each entry of `objects_of_the_author` and `units_of_the_author`. It is only to talk about it.
 - If the author moves, turns or changes something of the agent by hand, it is `locked` and the agent cannot touch it. If the author deletes it, it leaves the layer.
 - `AI MAY CHANGE IT`, in the panel, gives the agent what is selected, also what the author placed. Pieces that came with a map of the game cannot be given.
 - Changes of the ground remember what they moved, in `agent_ground.txt`. They can be taken back later and what the author sculpted before or after stays.
