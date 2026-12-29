@@ -1,0 +1,41 @@
+# START and FINISH of the map editor. Run it with `--maps sandbox/out/maps`: it replaces map 1.
+god on
+hud on
+make new 1 small flat grass 1
+frames 5
+make unit rifleman -2 6
+make unit gunner 0 6
+make unit soldier 2 -9 0
+make unit shambler 5 -7 0
+make unit brute -5 -9 0
+frames 10
+screenshot sandbox/out/startfinish_01_editing.png
+# Ten seconds later they are where they were
+wait 10
+screenshot sandbox/out/startfinish_02_still.png
+editor press START
+wait 1
+screenshot sandbox/out/startfinish_03_on_foot.png
+key esc on
+frames 1
+key esc off
+frames 5
+screenshot sandbox/out/startfinish_04_pause.png
+key esc on
+frames 1
+key esc off
+frames 2
+key v on
+frames 1
+key v off
+wait 8
+screenshot sandbox/out/startfinish_05_fighting.png
+mouse 0.9 0.112
+frames 3
+mouse 0.9 0.112 left
+frames 1
+mouse 0.5 0.3
+frames 10
+screenshot sandbox/out/startfinish_06_finished.png
+editor info
+quit

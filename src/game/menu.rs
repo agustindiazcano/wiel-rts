@@ -402,6 +402,8 @@ pub struct PauseMenu {
     pub muted: bool,
     /// The map editor is open.
     pub editing: bool,
+    /// A map of the editor is being tried.
+    pub trying: bool,
     /// The list of maps, while it is open.
     pub maps: Option<MapList>,
     /// The maps made in the editor, while their list is open.
@@ -450,6 +452,7 @@ impl PauseMenu {
             music_on: true,
             muted: std::env::args().any(|a| a == "--mute"),
             editing: false,
+            trying: false,
             maps: None,
             workshop: None,
             enemies: None,
@@ -866,7 +869,7 @@ impl PauseMenu {
             Item::Made => named("MY MAPS", Icon::Folder),
             Item::Labs => named("LABS", Icon::Flask),
             Item::Studio => named("3D STUDIO", Icon::Chip),
-            Item::Editor => named(if self.editing { "EXIT EDITOR" } else { "MAP EDITOR" }, Icon::Pencil),
+            Item::Editor => named(if self.editing { "EXIT EDITOR" } else if self.trying { "FINISH TEST" } else { "MAP EDITOR" }, Icon::Pencil),
             Item::Settings => named("SETTINGS", Icon::Gear),
             Item::Leave => named("MAIN MENU", Icon::Home),
             Item::Exit => named("EXIT GAME", Icon::Exit).tone(Tone::Danger),
@@ -889,6 +892,7 @@ impl PauseMenu {
             },
             Item::Studio => "Open Wiel 3D Studio to build and test models.",
             Item::Editor if self.editing => "Back to the battle, with the changes.",
+            Item::Editor if self.trying => "Back to the editor, with the map as it was.",
             Item::Editor if self.map_id.is_big_city() => "It does not work in BIG CITY: its blocks load as you move.",
             Item::Editor if self.map_id == MapId::HiveWorld => "It does not work on HIVE WORLD.",
             Item::Editor if self.map_id.has_works() => "Here you build during the battle: press K.",

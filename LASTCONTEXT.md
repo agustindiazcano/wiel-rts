@@ -67,6 +67,12 @@
 - TOASTER and PHOTOREAL without the advanced renderer are the same as before, pixel by pixel, in 6 captures of SNOW TOWN and EARTH OUTPOST without craters.
 - Needs `wiel-engine` v0.1.22, already published and pinned. Not played by hand.
 
+## Live map editor, first step (2026-12-29, branch `feat/live-map-editor`, not published)
+- `START` in the bar of the editor and `FINISH` during the trial (also `F5`, and `FINISH TEST` in the pause menu). `Game::end_trial` restarts the battle before it opens the editor, so the maps of the game do not keep the dead or the damage either.
+- While the editor is open nobody acts: `Game::step` returns after `update_editor`, which updates neither the squad nor the hostiles. The test `units_only_fight_between_start_and_finish` holds it for 1,800 frames.
+- On foot the mouse may be held to look around, so `FINISH` is clicked from the command view. `sandbox/start_finish_tour.txt` captures it.
+- Next: maps in folders with layers and stable ids, a validator, reloading from disk and the link with the agent (MCP over a local port).
+
 ## SNOW TOWN that breaks (2026-12-29, branch `feat/destructible-snow-town`)
 Four branches joined: flights, the wounded, walls and the new marines. Craters and ice are apart (see below).
 - **Flights**: `tumble.rs` (a living body falls as a ragdoll, lies and gets up) and `shock.rs` (a blast pushes, throws or tears apart by distance, power and weight; behind something solid, 15 % of the damage and no push). `zombie/stumble.rs` connects the hostiles, `thrown.rs` the squad and the player. Aliens, raptors, android, juggernaut, amalgam, scarab and mantis have a ragdoll (`models/remains.rs`).

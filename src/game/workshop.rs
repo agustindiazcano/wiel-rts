@@ -91,6 +91,8 @@ pub struct Mission {
 /// Seconds between two bites of a fire.
 const SCORCH: f32 = 0.5;
 const BRIEFING: f32 = 12.0;
+/// Button that ends the trial of a map, in fractions of the screen.
+pub(super) const FINISH: [f32; 4] = [0.823, 0.092, 0.165, 0.040];
 
 impl Game {
     pub fn open_made(&mut self, slot: usize) {
@@ -117,6 +119,7 @@ impl Game {
         self.menu.made = std::array::from_fn(|k| self.editor.recipe(k));
         self.menu.names = std::array::from_fn(|k| self.editor.name_in(k).unwrap_or_default());
         self.menu.made_here = self.world.made.as_ref().map(|m| m.slot);
+        self.menu.trying = self.editor.testing.is_some() && !self.editor.active;
     }
 
     /// Units and effects of the map in their places.
@@ -274,14 +277,29 @@ impl Game {
         }
     }
 
+    /// Whether `FINISH` is on the screen: the map is being tried and nothing covers it.
+    pub(super) fn shows_finish(&self) -> bool {
+        self.editor.testing.is_some() && !self.editor.active && !self.menu.open && !self.shop.open && !self.bag.open
+    }
+
+    /// Whether the mouse is over `FINISH`. While it is held to look around it points at nothing.
+    pub(super) fn over_finish(&self) -> bool {
+        let p = self.input.mouse_pos / self.screen_size();
+        let [x, y, w, h] = FINISH;
+        self.shows_finish() && !self.wants_cursor_lock() && (x..x + w).contains(&p.x) && (y..y + h).contains(&p.y)
+    }
+
+    /// Way back to the editor while the map is tried.
+    pub(super) fn render_finish(&self, renderer: &mut Renderer) {
+        if self.shows_finish() {
+            crate::game::ui::button(renderer, FINISH, "FINISH   F5", 0.0165, crate::game::ui::Tone::Danger, self.over_finish());
+        }
+    }
+
     /// Briefing, and what is left of the mission.
     pub(super) fn render_made_hud(&self, renderer: &mut Renderer) {
         use std::fmt::Write;
         use wiel_engine::font::{draw_text, draw_text_centered, StackText};
-        if self.editor.testing.is_some() {
-            crate::game::ui::plate(renderer, [0.40, 0.096, 0.20, 0.028], 1.0);
-            draw_text_centered(renderer, "TESTING   F5: BACK TO THE EDITOR", 0.5, 0.103, 0.0050, 0.0135, [1.0, 0.78, 0.30, 1.0]);
-        }
         let Some(made) = &self.world.made else { return };
         let (plan, mission) = (&made.plan, &self.workshop.mission);
         let a = mission.brief.min(1.0);

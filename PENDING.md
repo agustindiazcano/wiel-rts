@@ -13,6 +13,15 @@
 - [ ] Extend component hits to background traffic and scripted convoys. Test pressure waves against parked scenery and integrate enemy hits on individual parts.
 - [ ] Tune recoil, tire handling and armor in human playtests. Check rain under custom roofs and distinguish additional water surfaces and ambient map fires.
 
+## Live map editor (2026-12-29, `feat/live-map-editor`)
+- [x] `START` and `FINISH`, with the units still while the map is edited.
+- [ ] 🔴 Phase 1: maps in folders with layers (`human`, `sketch`, `agent`), stable ids, validator, reload from disk, and the link with the agent.
+- [ ] 🟡 Phase 2A: surfaces that change how one moves, gizmos, zones, own lights, color and level of the water, more weather.
+- [ ] 🟡 Phase 2B: players 0 to 20 and Nature, relations, orders, whole inventories and corpses.
+- [ ] 🟡 Phase 2C: triggers, and units and lights on the maps of the game.
+- [ ] 🟡 Phase 3: sketches with directives, and models of `wiel_studio` straight on the map.
+- [ ] 🟢 Phase 4: the agent that runs by itself from the editor.
+
 ## Lake Valley (2026-12-29, `map amoeba`)
 
 - [x] Connect the lake, farm, woods and town to the playable organism campaign. Add terrain blocks, distant buildings, breakable windows, three views, body switching, corpse feeding and the police and military response.

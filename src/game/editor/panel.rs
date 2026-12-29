@@ -85,7 +85,7 @@ impl Editor {
             x += wide;
         };
         button(Act::Menu, "MENU", 0.036, true, "", "PAUSE MENU   ESC");
-        button(Act::Play, "PLAY", 0.036, true, "", "TRY THE MAP NOW: F5 GOES AND COMES BACK, WITHOUT SAVING");
+        button(Act::Play, "START", 0.040, true, "", "THE UNITS WAKE UP AND THE BATTLE BEGINS, WITHOUT SAVING   F5: START AND FINISH");
         button(Act::New, "NEW", 0.030, true, "", "CREATE A MAP");
         button(Act::Open, "OPEN", 0.036, true, "", "YOUR MAPS");
         button(Act::Save, "SAVE", 0.036, true, "", "SAVE THE MAP   CTRL+S");
