@@ -110,6 +110,7 @@
 - [ ] Repeat sandbox/bench_leaves.txt in release and on a dedicated GPU, including a moving camera at the distance thresholds. Keep Lucas's experimental offline tree separate.
 
 ## Interface
+- [ ] Playtest the 3D inventory and armory with a mouse. Check rotation after selecting a rifle and inspect small supplies at low resolution. Compare F8 layouts while aiming and moving, check quick slots and transfers with a full pack, and try a distant stash in command view. See [the comparison plan](docs/UI_PLAN.md).
 - [ ] Try the menus, the shop, the inventory and the editor by hand with a mouse. Only seen in headless captures.
 - [ ] Final name and logo of the game for the main menu. It shows the code name.
 - [x] The dash of the exosuit and the titles of HOLLOW STATION and THE VAULT are unified in `ui.rs` (`fix/sprint-1-stability-ui`).
@@ -209,6 +210,7 @@
 - [x] Use the stationary Sherman as cover for squad orders and landing waves. Check the rotated hull against infantry shots and release the cover when the tank moves.
 
 ## Completed
+- [x] **Blood/acid gore overhaul, upgraded Plasma & explosion VFX, and W40k Melta Gun** (`models/gore.rs`, `models/heavy.rs`, `effects.rs`, `gore.rs`, `munitions.rs`, `weapons.rs`, `zombie.rs`, `shop.rs`, `sound.rs`, `mod.rs`): glossy velocity-stretched `BloodDrop`/`AcidDrop` fluid streaks, species-distinct `BloodKind` (`Human`/`Zombie`/`AlienAcid`/`MachineOil`) with volumetric blood mist, glowing alien acid steam/lights/pools, clean blackbody explosion fireballs, multi-layered Plasma Rifle bolts & ion detonations, and the new W40k-inspired `MELTA GUN` with piercing superheated thermal beam & 2x Melta Range rule.
 - [x] Combat pacing, infected crowd steering, alien flanks, fire rules, covering fire and intermediate shelter on ground orders. See [CONTROLS.md](CONTROLS.md) and [docs/TACTICS.md](docs/TACTICS.md).
 - [x] **Graphics settings** (`graphics.rs`, `Esc` → `GRAPHICS`): seven presets, thirty settings, live GPU time and a saved file. See [docs/GRAPHICS.md](docs/GRAPHICS.md).
 - [x] **Environment** (`harm.rs`, `hazards.rs`, `gore.rs`, `zombie/climb.rs`, `gadgets.rs`, map PROVING GROUND): surfaces and conditions, drums by color, torn bodies, crawling, climbing aliens, heaps of infected, C4, incendiary and gas charges, claymores and sentry guns. See [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).

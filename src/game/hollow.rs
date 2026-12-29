@@ -719,6 +719,8 @@ mod tests {
         ] {
             let t: f32 = way.iter().map(|&at| walk(&mut game, at, 60.0)).sum();
             println!("{next:?}: {t:.0} s on foot");
+            // Nobody works a panel with a creature on top.
+            game.player.grip.brace();
             game.input.handle_key(KeyCode::KeyE, true);
             run(&mut game, WORK + 0.3);
             game.input.handle_key(KeyCode::KeyE, false);

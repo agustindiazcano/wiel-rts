@@ -106,6 +106,7 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 | Reload, if you have a magazine left for that weapon | `R` |
 | Take what is on the ground, or search a body | `H` |
 | Inventory | `I` |
+| Cycle combat displays (Tactical, Suit, Wrist) | `F8` |
 | Throw a grenade | `G` |
 | Choose what `G` throws: hand grenade, smoke or stun (the flashbang and the breach charge, only with `Q` or the inventory) | `Ctrl` + `G`, `Q`, or use it in the inventory |
 | Knife strike, which pushes back | `F` (in first person, only with no soldiers selected: with them it is an order) |
@@ -156,14 +157,20 @@ The shop on that map also has naval fire on the nearest nest or cannon (260) and
 
 You start with 3 hand grenades and carry 6 at most; each wave gives you one and the shop sells 3 for 60 gold. You also start with one smoke grenade and one stun grenade (on OMAHA BEACH, two of smoke), and each wave gives you one of them, up to 3 of each. Nobody sees through the smoke, neither the enemy nor your squad: it lasts about 16 seconds. The stun grenade stops for up to 5 seconds the enemies that see it go off within 9 meters, and they forget who they were after; it does nothing to machines, and in first person it blinds you too if you look at it. The soldiers of the squad stab and push back whoever gets close to them on their own, and then keep firing. While nobody controls them, they reload by themselves and never run out of ammo; enemy soldiers have to reload too. In the command view, your character also defends itself.
 
+## Field displays and maps
+
+Press `F8` during play to switch displays for this session. Tactical places the weapon at the lower left. Suit projects the weapon readout beside the soldier when the camera has space. It returns to the edge in first person or command view. Wrist groups the readouts at the upper left.
+
+In the map browser, click a category or use `A` and `D` or the left and right arrows. Choose ALL to see the full list again.
+
 ## Inventory (`I`)
 Every unit has a backpack of 10 by 7 cells: yours, those of the squad, and those that enemy soldiers and some of the infected leave when they die. Each thing takes up cells and weighs. With more than 40 kg on, a unit cannot run or dash and walks slower. The battle stops while the screen is open.
 
 | Action | Control |
 |---|---|
 | Open or close | `I` (`Esc` also closes) |
-| Assign weapon/tool to `Q` slots 1–4 / grenade to `Q` slots 1–2 | `1`–`4` / `5`–`6` (or click the Loadout bar) |
-| Equip or swap armor | Double click armor (click `AR` box to unequip) |
+| Assign weapons, tools or grenades | Weapons `1` to `4`, tools `1` to `3`, grenades `5` and `6`, or click a slot |
+| Equip or swap armor | Double click armor (click ARMOR with nothing selected to unequip) |
 | Move something inside a backpack, or to the other one | Drag |
 | Turn it while you drag | `R` |
 | Pass it to the other side | Right click, or `F` |
@@ -171,6 +178,8 @@ Every unit has a backpack of 10 by 7 cells: yours, those of the squad, and those
 | Leave it on the ground | `X`, or drag it out of the screen |
 | Take everything from the other side | `T` |
 | Next unit of the squad / next body, bag or soldier at hand | `A` `D` / `Q` `E` |
+
+The category tabs highlight matching items across both packs. Everything stays in its original cells and remains usable. Choose ALL to remove the highlight. When no other pack is nearby, the right panel shows an item preview and weight by category, including worn armor under gear. Click an item to pin it, then move the pointer across the preview to turn its 3D model. Items with a flat illustration do not rotate. Hover to inspect an item. The selected item stays marked for the action buttons.
 
 In the command view, `I` opens the backpack of the selected soldier, or shows the bag or body under the cursor. From far away you can only look: somebody has to go there to take things.
 

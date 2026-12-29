@@ -95,6 +95,7 @@ commands (one per line, '#' comments):
   ice tank X Z                 leave a tank on it
   ground info|restore          craters and holes there are, or the ground as it was made
   god on|off                   ignore player damage
+  display tactical|suit|wrist  select combat instruments (F8 cycles)
   hud on|off                   show or hide the HUD (clean captures)
   volume 0-100                 sound level (0 = mute)
   music 0-100                  music volume, independent of the master level
@@ -122,7 +123,7 @@ commands (one per line, '#' comments):
   detonate | gadgets           sets off the charges; reports what is planted
   fell [REACH]                 kills every hostile and passerby around the player at once
   ragdolls [on|off]            the dead fall as ragdolls, or as before; reports them and their cost
-  gold N | weapon 1-26         economy / unlock + equip weapon (14-26: those of 1944)
+  gold N | weapon 1-26|melta   economy / unlock + equip weapon (14-26: those of 1944)
   outfit marine|marine2|desert|officer|police|police2|gi|wehrmacht|scientist|scientist2|worker   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose
@@ -866,6 +867,16 @@ impl DebugConsole {
             #[cfg(not(feature = "alloc-meter"))]
             "allocs" => println!("[console] allocs needs a build with --features alloc-meter"),
             "god" => game.god_mode = on(1),
+            "display" => {
+                use super::hud::Display;
+                match parts.get(1).copied() {
+                    Some("tactical") => game.display = Display::Tactical,
+                    Some("suit") => game.display = Display::Suit,
+                    Some("wrist") => game.display = Display::Wrist,
+                    _ => {}
+                }
+                println!("[console] display {:?}", game.display);
+            }
             "hud" => game.hide_hud = !on(1),
             "freeze" => self.frozen = on(1),
             "timescale" => self.timescale = num(1).unwrap_or(1.0).clamp(0.0, 20.0),
@@ -1083,13 +1094,18 @@ impl DebugConsole {
             },
             "gold" => game.player.gold = num(1).unwrap_or(1000.0) as u32,
             "weapon" => {
-                let idx = num(1).unwrap_or(1.0) as usize;
-                // 1 to 13 are what the shop of this map sells; 14 to 26, the weapons of 1944 on any map.
-                let slots = WeaponKind::arsenal(game.map_id());
-                let slot = idx.saturating_sub(1);
-                if let Some(w) = slots.get(slot).or(WeaponKind::ALL.get(slot)).copied() {
-                    game.player.inventory.unlock_and_equip(w);
-                    game.player.equip_weapon(w);
+                if parts.get(1).is_some_and(|s| s.eq_ignore_ascii_case("melta")) {
+                    game.player.inventory.unlock_and_equip(WeaponKind::MeltaGun);
+                    game.player.equip_weapon(WeaponKind::MeltaGun);
+                } else {
+                    let idx = num(1).unwrap_or(1.0) as usize;
+                    // 1 to 13 are what the shop of this map sells; 14 to 26, the weapons of 1944 on any map. The melta gun goes by its name.
+                    let slots = WeaponKind::arsenal(game.map_id());
+                    let slot = idx.saturating_sub(1);
+                    if let Some(w) = slots[..13].get(slot).or(WeaponKind::ALL.get(slot)).copied() {
+                        game.player.inventory.unlock_and_equip(w);
+                        game.player.equip_weapon(w);
+                    }
                 }
             }
             "outfit" => match parts.get(1).copied() {
@@ -1150,7 +1166,7 @@ impl DebugConsole {
                     if let Some(offset) = shot {
                         let origin = car.pos + car.rotation() * offset;
                         let dir = car.rotation() * -Vec3::X;
-                        game.fire_bullet(origin, origin, dir, 10.0, 45.0, Some(WeaponKind::Pistol));
+                        game.fire_bullet(origin, origin, dir, 10.0, 45.0, Some(WeaponKind::Pistol), true);
                     }
                 }
                 for v in game.vehicles.list.iter_mut().filter(|v| v.kind.rolls()) {
@@ -1754,6 +1770,8 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "v" => KeyCode::KeyV,
         "g" => KeyCode::KeyG,
         "f3" => KeyCode::F3,
+        "f6" => KeyCode::F6,
+        "f8" => KeyCode::F8,
         "h" => KeyCode::KeyH,
         "i" => KeyCode::KeyI,
         "r" => KeyCode::KeyR,

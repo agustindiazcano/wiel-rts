@@ -105,7 +105,7 @@ pub fn soldier(weapon: WeaponKind) -> Senses {
         M249 | Mg42 | Bar | SmartGun | Gatling => (42.0, 110.0),
         AssaultRifle | Garand | Kar98 | CarbineM1 | Plasma => (36.0, 120.0),
         Smg | Thompson | Mp40 | GrenadeLauncher | MissileLauncher | Bazooka => (30.0, 125.0),
-        Pistol | Revolver | Colt | Luger | Shotgun | TrenchGun | Flamethrower => (26.0, 130.0),
+        Pistol | Revolver | Colt | Luger | Shotgun | TrenchGun | Flamethrower | MeltaGun => (26.0, 130.0),
     };
     senses(sight, degrees, 1.0, 14.0)
 }
@@ -165,7 +165,7 @@ pub fn loudness(weapon: WeaponKind) -> f32 {
         Revolver | CarbineM1 => 48.0,
         AssaultRifle | Garand | Kar98 | Shotgun | TrenchGun | SmartGun => 56.0,
         M249 | Bar | Mg42 | GrenadeLauncher => 66.0,
-        Sniper | Springfield | Kar98Scope | Gatling | MissileLauncher | Bazooka => 76.0,
+        Sniper | Springfield | Kar98Scope | Gatling | MissileLauncher | Bazooka | MeltaGun => 76.0,
     }
 }
 

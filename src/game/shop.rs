@@ -8,7 +8,7 @@ use crate::game::allies::Role;
 use crate::game::ids::MapId;
 use crate::game::drones::{DroneKind, MAX_EACH};
 use crate::game::gear::GOGGLES;
-use crate::game::items::{Gadget, ItemKind};
+use crate::game::items::{Gadget, ItemKind, CARRY, COLS, ROWS};
 use crate::game::player::Player;
 use crate::game::ui::{self, Tone, AMBER, CYAN, DIM, GREEN, INK, RED};
 use crate::game::weapons::{Inventory, WeaponKind};
@@ -77,15 +77,15 @@ fn gear_item(k: usize) -> ItemKind {
 }
 
 const PANEL_W: f32 = 0.86;
-const PANEL_H: f32 = 0.84;
+const PANEL_H: f32 = 0.897;
 const PANEL_X: f32 = 0.5 - PANEL_W * 0.5;
-const PANEL_Y: f32 = 0.08;
+const PANEL_Y: f32 = 0.023;
 
 const BTN_W: f32 = 0.395;
-const BTN_H: f32 = 0.0345;
+const BTN_H: f32 = 0.0320;
 const BTN_X: f32 = 0.5 - 0.0125 - BTN_W;
 const BTN_X2: f32 = 0.5 + 0.0125;
-const BTN_STEP_Y: f32 = 0.0390;
+const BTN_STEP_Y: f32 = 0.0362;
 const WEAPONS_START_Y: f32 = 0.242;
 const DRONES_START_Y: f32 = 0.417;
 const SUPPORT_START_Y: f32 = 0.514;
@@ -164,9 +164,24 @@ impl ShopMenu {
         (x, y, BTN_W, BTN_H)
     }
 
-    /// There were no goggles in 1944, nor sentry guns.
+    /// There were no goggles in 1944, nor sentry guns, nor Melta Guns.
     fn hidden(&self, index: usize) -> bool {
-        self.of_1944 && (NIGHT_VISION..=TURN).contains(&index)
+        self.of_1944 && (index == WEAPONS - 1 || (NIGHT_VISION..=TURN).contains(&index))
+    }
+
+    pub(super) fn preview(&self) -> Option<super::ids::MeshId> {
+        use super::ids::MeshId;
+        if self.gear {
+            return (self.selected < GEAR.len()).then(|| gear_item(self.selected)).and_then(super::bag::model);
+        }
+        match self.selected {
+            0..WEAPONS => Some(self.arsenal()[self.selected].mesh()),
+            DRONES if !self.of_1944 => Some(MeshId::DroneGun),
+            MISSILE_DRONE if !self.of_1944 => Some(MeshId::DroneMissile),
+            MEDKIT => Some(MeshId::MedCase),
+            GRENADES => Some(MeshId::HandGrenade),
+            _ => None,
+        }
     }
 
     fn arsenal(&self) -> [WeaponKind; WEAPONS] {
@@ -276,13 +291,23 @@ impl ShopMenu {
             return;
         }
 
-        ui::veil(renderer);
-        ui::panel(renderer, [PANEL_X, PANEL_Y, PANEL_W, PANEL_H]);
-        ui::text(renderer, if self.gear { "GEAR" } else { "ARMORY" }, BTN_X, 0.108, 0.040, INK);
-        ui::text(renderer, if self.gear { "EXPLOSIVES, SENTRY GUNS AND SUPPLIES" } else { "WEAPONS, SQUAD AND SUPPORT" }, BTN_X, 0.162, 0.0150, AMBER);
+        let panel = [PANEL_X, PANEL_Y, PANEL_W, PANEL_H];
+        renderer.submit_hud_round(panel, ui::R, ui::hex(0x579EAA,0.08), ui::hex(0x163942,0.13));
+        renderer.submit_hud_round([PANEL_X,0.199,PANEL_W,0.716],ui::R,ui::hex(0x14232B,0.98),ui::hex(0x091014,0.99));
+        ui::heading(renderer, if self.gear { "GEAR" } else { "ARMORY" }, BTN_X, 0.085, 0.207, 0.058, INK);
+        let mut buf = StackBuf::<96>::new();
+        let kg = inv.total_weight();
+        let occupied: u8 = inv.pack.items().iter().map(|item| {
+            let (w, h) = item.extent();
+            w * h
+        }).sum();
+        let free = COLS * ROWS - occupied;
+        let _ = write!(buf, "LOAD  {kg:.1} / {CARRY:.0} KG     {free} FREE CELLS");
+        let load_color = if kg > CARRY || free == 0 { RED } else { CYAN };
+        ui::text_in(renderer, buf.as_str(), BTN_X, 0.157, 0.262, 0.0150, load_color);
+        ui::segments(renderer, [BTN_X, 0.181, 0.262, 0.005], 20, kg / CARRY, load_color);
 
         // What the player has, from right to left
-        let mut buf = StackBuf::<96>::new();
         let mut x = BTN_X2 + BTN_W;
         for k in 0..4 {
             buf.clear();
@@ -310,6 +335,9 @@ impl ShopMenu {
 
         ui::section(renderer, "WEAPONS", BTN_X + 0.002, 0.219, BTN_W);
         for (i, kind) in self.arsenal().into_iter().enumerate() {
+            if self.hidden(i) {
+                continue;
+            }
             let cost = kind.stats().cost;
             let owned = inv.is_owned(kind);
             let equipped = inv.active == kind;
@@ -470,7 +498,7 @@ impl ShopMenu {
     }
 
     fn render_gear(&self, renderer: &mut Renderer, gold: u32, inv: &Inventory) {
-        ui::section(renderer, "FOR THE BACKPACK", BTN_X + 0.002, 0.222, PANEL_W - 0.06);
+        ui::section(renderer, "EXPLOSIVES AND SUPPLIES", BTN_X + 0.002, 0.222, PANEL_W - 0.06);
         for (k, &(name, cost, what)) in GEAR.iter().enumerate() {
             let [x, y, w, h] = rect_of(Self::gear_rect(k));
             let kind = gear_item(k);

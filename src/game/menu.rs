@@ -80,9 +80,21 @@ const VALUE_W: f32 = 0.165;
 /// Maps on screen at once; the button to go back takes the last row.
 const MAP_ROWS: usize = 12;
 const MAP_COUNT: usize = MapId::COUNT;
-const LAST_TOP: usize = MAP_COUNT - MAP_ROWS;
-/// Position of BACK, after the maps.
-const BACK: usize = MAP_COUNT;
+const FILTERS: [&str; 5] = ["ALL", "MISSIONS", "SURVIVAL", "SANDBOX", "LABS"];
+
+fn filter_rect(i: usize) -> [f32; 4] {
+    let step = (PAGE_W + 0.004) / FILTERS.len() as f32;
+    [NAV_X + i as f32 * step, 0.145, step - 0.004, 0.040]
+}
+
+fn group(map: MapId) -> usize {
+    match mapcard::card(map).kind {
+        "SURVIVAL" => 2,
+        "FREE ROAM" | "TACTICAL" | "CONSTRUCTION" | "EXPEDITION" | "TRAINING" | "EXPERIMENTAL" => 3,
+        "LAB" => 4,
+        _ => 1,
+    }
+}
 const BAR_X: f32 = NAV_X + PAGE_W + 0.006;
 const BAR_W: f32 = 0.006;
 const BAR_H: f32 = (MAP_ROWS - 1) as f32 * ROW_STEP + ROW_H;
@@ -92,8 +104,11 @@ const CARD: [f32; 4] = [0.520, 0.205, 0.425, 0.600];
 /// List of maps, open over the menu.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct MapList {
-    /// Place in `MapId::ALL`, or `BACK`.
+    /// Index in the filtered list. Back follows the last entry.
     pub selected: usize,
+    filter: usize,
+    entries: [MapId; MAP_COUNT],
+    len: usize,
     /// First map on screen.
     top: usize,
     /// What the wheel turned and is not a whole row yet.
@@ -104,21 +119,45 @@ pub struct MapList {
 
 impl MapList {
     fn new(map: MapId) -> Self {
-        let mut list = Self { selected: MapId::ALL.iter().position(|&m| m == map).unwrap_or(0), top: 0, turned: 0.0, held: false };
+        let mut list = Self {
+            selected: MapId::ALL.iter().position(|&m| m == map).unwrap_or(0),
+            filter: 0, entries: MapId::ALL, len: MAP_COUNT, top: 0, turned: 0.0, held: false,
+        };
         list.show();
         list
     }
 
+    fn current(&self) -> Option<MapId> {
+        self.entries[..self.len].get(self.selected).copied()
+    }
+
+    fn set_filter(&mut self, filter: usize) {
+        let current = self.current();
+        self.filter = filter;
+        self.len = 0;
+        for map in MapId::ALL {
+            if filter == 0 || group(map) == filter {
+                self.entries[self.len] = map;
+                self.len += 1;
+            }
+        }
+        self.selected = self.entries[..self.len].iter().position(|&m| Some(m) == current).unwrap_or(0);
+        self.top = 0;
+        self.held = false;
+        self.turned = 0.0;
+        self.show();
+    }
+
     /// Scrolls until the selected map is on screen.
     fn show(&mut self) {
-        if self.selected < MAP_COUNT {
-            self.top = self.top.clamp((self.selected + 1).saturating_sub(MAP_ROWS), self.selected.min(LAST_TOP));
+        if self.selected < self.len {
+            self.top = self.top.clamp((self.selected + 1).saturating_sub(MAP_ROWS), self.selected.min(self.len.saturating_sub(MAP_ROWS)));
         }
     }
 
     /// Row of the screen -> place in the list.
     fn at_row(&self, row: usize) -> usize {
-        if row < MAP_ROWS { self.top + row } else { BACK }
+        if row < MAP_ROWS { self.top + row } else { self.len }
     }
 }
 
@@ -477,7 +516,7 @@ impl PauseMenu {
     pub fn focus(&self) -> impl PartialEq {
         (
             (self.selected, self.volume, self.muted, self.music_on, self.settings, self.enemies),
-            (self.maps.map(|m| m.selected), self.workshop, self.threat, self.ask, self.graphics.changes, self.graphics.page.map(|p| p.selected)),
+            (self.maps.map(|m| (m.filter, m.selected)), self.workshop, self.threat, self.ask, self.graphics.changes, self.graphics.page.map(|p| p.selected)),
         )
     }
 
@@ -548,8 +587,8 @@ impl PauseMenu {
     }
 
     fn choose_map(&mut self, list: MapList) -> MenuAction {
-        match MapId::ALL.get(list.selected) {
-            Some(&map) => {
+        match list.current() {
+            Some(map) => {
                 self.open = false;
                 MenuAction::ChangeMap(map)
             }
@@ -562,7 +601,22 @@ impl PauseMenu {
 
     fn update_maps(&mut self, mut list: MapList, input: &InputState, mouse: (f32, f32)) -> MenuAction {
         let pressed = |a: KeyCode, b: KeyCode| input.is_key_just_pressed(a) || input.is_key_just_pressed(b);
-        let count = MAP_COUNT + 1;
+        let (mx, my) = mouse;
+        let inside = |[x, y, w, h]: [f32; 4]| mx >= x && mx <= x + w && my >= y && my <= y + h;
+        let filters = FILTERS.len();
+        let filter = if pressed(KeyCode::ArrowLeft, KeyCode::KeyA) {
+            Some((list.filter + filters - 1) % filters)
+        } else if pressed(KeyCode::ArrowRight, KeyCode::KeyD) {
+            Some((list.filter + 1) % filters)
+        } else {
+            (0..filters).find(|&i| input.left_just_pressed && inside(filter_rect(i)))
+        };
+        if let Some(i) = filter {
+            list.set_filter(i);
+            self.maps = Some(list);
+            return MenuAction::None;
+        }
+        let count = list.len + 1;
         if pressed(KeyCode::ArrowUp, KeyCode::KeyW) {
             list.selected = (list.selected + count - 1) % count;
             list.show();
@@ -572,27 +626,26 @@ impl PauseMenu {
             list.show();
         }
 
-        let (mx, my) = mouse;
-        let inside = |[x, y, w, h]: [f32; 4]| mx >= x && mx <= x + w && my >= y && my <= y + h;
+        let last_top = list.len.saturating_sub(MAP_ROWS);
         let top = list.top;
         list.turned -= input.scroll_delta;
         let rows = list.turned.trunc();
         list.turned -= rows;
-        list.top = (list.top as f32 + rows).clamp(0.0, LAST_TOP as f32) as usize;
+        list.top = (list.top as f32 + rows).clamp(0.0, last_top as f32) as usize;
         // The bar: it goes where the mouse takes it
-        list.held = input.left_down && (list.held || input.left_just_pressed && inside([BAR_X - 0.004, ROW_Y, BAR_W + 0.010, BAR_H]));
+        list.held = last_top > 0 && input.left_down && (list.held || input.left_just_pressed && inside([BAR_X - 0.004, ROW_Y, BAR_W + 0.010, BAR_H]));
         if list.held {
-            let thumb = BAR_H * MAP_ROWS as f32 / MAP_COUNT as f32;
+            let thumb = BAR_H * MAP_ROWS as f32 / list.len as f32;
             let along = (my - ROW_Y - thumb * 0.5) / (BAR_H - thumb);
-            list.top = (along.clamp(0.0, 1.0) * LAST_TOP as f32).round() as usize;
+            list.top = (along.clamp(0.0, 1.0) * last_top as f32).round() as usize;
         }
         let scrolled = list.top != top;
-        if scrolled && list.selected < MAP_COUNT {
+        if scrolled && list.selected < list.len {
             list.selected = list.selected.clamp(list.top, list.top + MAP_ROWS - 1);
         }
 
         let mut confirmed = pressed(KeyCode::Enter, KeyCode::Space);
-        if let Some(row) = (0..=MAP_ROWS).find(|&i| !list.held && inside(Self::page_rect(i))) {
+        if let Some(row) = (0..=MAP_ROWS.min(list.len)).find(|&i| !list.held && inside(Self::page_rect(i))) {
             if input.mouse_delta.length_squared() > 0.0 || input.left_just_pressed || scrolled {
                 list.selected = list.at_row(row);
             }
@@ -828,13 +881,13 @@ impl PauseMenu {
             Item::Restart => "The same map from the first wave.",
             Item::Maps => "Every map, from the outposts to the open worlds.",
             Item::Amoeba => "Play as the alien organism: fall from space into a lake, devour wildlife, dig an underground nest, abduct humans and take the town.",
-            Item::Made => "Create a map with its relief, weather, units and goals, and play it.",
+            Item::Made => "Create, edit or play a custom map.",
             Item::Labs => match self.map_id {
                 MapId::PhysicsLab => "Here: physics. Choose again for the water.",
                 MapId::WaterLab => "Here: water. Choose again for the physics.",
                 _ => "Experiments with physics and with water.",
             },
-            Item::Studio => "Launch standalone Wiel 3D Studio to build, validate and hot-reload GLB models.",
+            Item::Studio => "Open Wiel 3D Studio to build and test models.",
             Item::Editor if self.editing => "Back to the battle, with the changes.",
             Item::Editor if self.map_id.is_big_city() => "It does not work in BIG CITY: its blocks load as you move.",
             Item::Editor if self.map_id == MapId::HiveWorld => "It does not work on HIVE WORLD.",
@@ -906,7 +959,21 @@ impl PauseMenu {
             return;
         }
         let r = renderer;
-        ui::curtain(r, if self.front { 0.55 } else { 1.0 });
+        if self.front && !self.on_page() {
+            let shade=ui::hex(0x07091D,0.98);
+            let clear=ui::fade(shade,0.0);
+            r.submit_hud_gradient([0.0,0.0,0.59,1.0],[shade,clear,shade,clear]);
+            r.submit_hud_glow([0.65,0.35,0.15,0.16],0.48,ui::hex(0xFF546C,0.08));
+            ui::right(r,"01     /     AIR SUPERIORITY",0.945,0.852,0.016,ui::INK);
+        } else {
+            ui::curtain(r,1.0);
+        }
+        if !self.front && !self.on_page() {
+            let [_, first, _, _] = self.rect(0);
+            let [_, last, _, height] = self.rect(self.items().len() - 1);
+            ui::panel(r, [NAV_X - 0.012, first - 0.055, NAV_W + 0.024, last + height - first + 0.071]);
+            ui::section(r, if self.front { "MAIN MENU" } else { "FIELD COMMAND" }, NAV_X, first - 0.034, NAV_W);
+        }
         self.render_title(r);
 
         if let Some(m) = self.maps {
@@ -923,7 +990,21 @@ impl PauseMenu {
                 } else {
                     self.item_line(self.items()[i])
                 };
-                draw_line(r, self.rect(i), &line, i == selected);
+                if self.front && !self.on_page() {
+                    let [x,y,w,h]=self.rect(i);
+                    let active=i==selected;
+                    let color=if active {ui::DARK} else if line.tone==Tone::Danger {ui::RED} else {ui::INK};
+                    if active {
+                        r.submit_hud_round([x,y,w,h],ui::R_SMALL,ui::AMBER,ui::AMBER);
+                        ui::right(r,">",x+w-0.015,y+0.016,0.021,color);
+                    }
+                    let mut num=StackText::<8>::new();
+                    let _=write!(num,"{:02}",i+1);
+                    ui::text(r,num.as_str(),x+0.013,y+0.021,0.013,if active {color} else {ui::FAINT});
+                    ui::heading(r,line.label.as_str(),x+0.048,y+0.011,w-0.09,0.0333,color);
+                } else {
+                    draw_line(r, self.rect(i), &line, i == selected);
+                }
             }
             self.render_side(r, selected);
         }
@@ -936,7 +1017,7 @@ impl PauseMenu {
             ui::text(r, self.warning, NAV_X + 0.028, 0.886, 0.0165, ui::AMBER);
         }
         let hints: &[(&str, &str)] = if self.maps.is_some() {
-            &[("ENTER", "PLAY"), ("W/S", "CHOOSE"), ("WHEEL", "SCROLL"), ("ESC", "BACK")]
+            &[("ENTER", "PLAY"), ("A/D", "FILTER"), ("W/S", "CHOOSE"), ("WHEEL", "SCROLL"), ("ESC", "BACK")]
         } else if self.on_page() {
             &[("ENTER", "CONFIRM"), ("W/S", "CHOOSE"), ("A/D", "CHANGE"), ("ESC", "BACK")]
         } else if self.front {
@@ -944,8 +1025,9 @@ impl PauseMenu {
         } else {
             &[("ENTER", "CONFIRM"), ("W/S", "CHOOSE"), ("M", "MUSIC"), ("ESC", "RESUME")]
         };
-        ui::keys(r, hints, NAV_X, 0.944, 0.0140);
-        ui::right(r, "WIEL ENGINE", 0.945, 0.944, 0.0140, ui::FAINT);
+        r.submit_hud_rect(0.0, 0.922, 1.0, 0.078, ui::fade(ui::DARK, 0.90));
+        ui::keys(r, hints, NAV_X, 0.954, 0.0150);
+        ui::right(r, if self.music_on { "MUSIC ON" } else { "MUSIC OFF" }, 0.945, 0.954, 0.0150, ui::CYAN);
 
         if let Some(ask) = self.ask {
             let (icon, title, text, yes) = match ask.action {
@@ -963,36 +1045,50 @@ impl PauseMenu {
             // A line that grows when the menu opens
             let k = 1.0 - (1.0 - (self.time / 0.9).min(1.0)).powi(3);
             ui::game_brand(r, NAV_X, 0.150, k);
+
+            return;
+        }
+        if let Some(m) = self.maps {
+            let mut total = StackText::<32>::new();
+            let _ = write!(total, "{:02} MAPS", m.len);
+            ui::heading(r, "SELECT MAP", NAV_X, 0.061, PAGE_W*0.72, 0.060, ui::INK);
+            ui::right(r, total.as_str(), NAV_X + PAGE_W, 0.098, 0.017, ui::CYAN);
             return;
         }
         let (small, title) = match (self.front, &self.workshop) {
-            _ if self.maps.is_some() => ("PLAY", "SELECT MAP"),
             (_, Some(Workshop { draft: Some(_), .. })) => ("MY MAPS", "NEW MAP"),
             (_, Some(_)) => ("PLAY", "MY MAPS"),
             _ if self.enemies.is_some() => ("SETTINGS", "ENEMIES"),
             _ if self.settings.is_some() => (ui::GAME_TITLE, "SETTINGS"),
             _ => (ui::GAME_TITLE, if self.editing { "MAP EDITOR" } else { "PAUSED" }),
         };
-        ui::text(r, small, NAV_X, 0.080, 0.0170, ui::AMBER);
-        ui::text(r, title, NAV_X, 0.108, 0.050, ui::INK);
+        ui::text(r, small, NAV_X, 0.080, 0.0170, ui::CYAN);
+        ui::heading(r, title, NAV_X, 0.108, PAGE_W, 0.053, ui::INK);
         ui::line(r, NAV_X, 0.183, PAGE_W);
     }
 
     fn render_maps(&self, r: &mut Renderer, m: MapList) {
-        for i in 0..=MAP_ROWS {
+        for (i, label) in FILTERS.iter().enumerate() {
+            let rect = filter_rect(i);
+            let size = 0.015_f32.min(0.015 * (rect[2] - 0.011) / ui::width(r, label, 0.015));
+            ui::button(r, rect, label, size, Tone::Plain, m.filter == i);
+        }
+        for i in 0..=MAP_ROWS.min(m.len) {
             let k = m.at_row(i);
-            let line = match MapId::ALL.get(k) {
+            let line = match m.entries[..m.len].get(k) {
                 None => Line::new(format_args!("BACK")).icon(Icon::Home),
                 Some(&map) if map == self.map_id && !self.front => Line::new(format_args!("{}", map.label())).value(Look::Plain, format_args!("HERE")).tone(Tone::Active),
                 Some(map) => Line::new(format_args!("{}", map.label())).value(Look::Plain, format_args!("{}", mapcard::card(*map).kind)),
             };
             draw_line(r, Self::page_rect(i), &line, k == m.selected);
         }
-        r.submit_hud_round([BAR_X, ROW_Y, BAR_W, BAR_H], 0.005, ui::hex(0x18212A, 0.9), ui::hex(0x18212A, 0.9));
-        let size = BAR_H / MAP_COUNT as f32;
-        let color = if m.held { ui::AMBER } else { ui::FAINT };
-        r.submit_hud_round([BAR_X, ROW_Y + m.top as f32 * size, BAR_W, MAP_ROWS as f32 * size], 0.005, color, color);
-        if let Some(&map) = MapId::ALL.get(m.selected) {
+        if m.len > MAP_ROWS {
+            ui::well(r, [BAR_X, ROW_Y, BAR_W, BAR_H]);
+            let size = BAR_H / m.len as f32;
+            let color = if m.held { ui::AMBER } else { ui::CYAN };
+            r.submit_hud_round([BAR_X, ROW_Y + m.top as f32 * size, BAR_W, MAP_ROWS as f32 * size], 0.005, color, color);
+        }
+        if let Some(map) = m.current() {
             self.render_map(r, map);
         }
     }
@@ -1000,9 +1096,11 @@ impl PauseMenu {
     /// Picture of a map with its name and what happens there.
     fn render_map(&self, r: &mut Renderer, map: MapId) {
         let [x, y, w, h] = CARD;
+        ui::section(r, if self.maps.is_some() { "MISSION BRIEF" } else { "CURRENT MAP" }, x, y - 0.036, w);
         ui::panel(r, CARD);
         let picture = [x + 0.006, y + 0.012, w - 0.012, h * 0.62];
         mapcard::picture(r, picture, map, self.time);
+        viewfinder(r, [x + 0.015, y + 0.028, w - 0.030, picture[3] - 0.13]);
         let c = mapcard::card(map);
         let left = x + 0.022;
         let tag = ui::width(r, c.kind, 0.0145) + 0.016;
@@ -1010,7 +1108,7 @@ impl PauseMenu {
         r.submit_hud_round([left, foot - 0.094, tag, 0.027], 0.005, ui::AMBER, ui::AMBER);
         let ink = ui::letter(r, 0.0145);
         wiel_engine::font::draw_text(r, c.kind, left + 0.008, foot - 0.0875, ink, 0.0145, ui::DARK);
-        ui::text(r, map.label(), left, foot - 0.050, 0.036, ui::INK);
+        ui::text_in(r, map.label(), left, foot - 0.050, w - 0.044, 0.036, ui::INK);
         ui::paragraph(r, c.about, left, foot + 0.034, w - 0.044, 0.0200, ui::DIM);
         if self.map_id == map && !self.front {
             ui::right(r, "YOU ARE HERE", x + w - 0.022, y + h - 0.040, 0.0150, ui::GREEN);
@@ -1036,17 +1134,30 @@ impl PauseMenu {
         if self.front {
             // Under the rows, so nothing covers the squad
             let [_, y, _, h] = self.rect(self.items().len() - 1);
-            return ui::text(r, about, NAV_X, y + h + 0.026, 0.0185, ui::DIM);
+            ui::paragraph(r, about, NAV_X, y + h + 0.038, 0.388, 0.0175, ui::INK);
+            return;
         }
         // Where the battle is
         self.render_map(r, self.map_id);
-        ui::text(r, about, NAV_X, 0.830, 0.0175, ui::DIM);
+        ui::text_in(r, about, NAV_X, 0.830, 0.890, 0.0175, ui::INK);
     }
 
     fn note(r: &mut Renderer, about: &str) {
         let [x, y, w, _] = CARD;
-        ui::panel(r, [x, y, w, 0.150]);
-        ui::paragraph(r, about, x + 0.024, y + 0.036, w - 0.048, 0.0215, ui::INK);
+        ui::panel(r, [x, y, w, 0.200]);
+        ui::section(r, "DETAILS", x + 0.024, y + 0.024, w - 0.048);
+        ui::paragraph(r, about, x + 0.024, y + 0.065, w - 0.048, 0.0200, ui::INK);
+    }
+}
+
+fn viewfinder(r: &mut Renderer, [x, y, w, h]: [f32; 4]) {
+    let color = ui::fade(ui::CYAN, 0.78);
+    let aspect = r.hud_aspect();
+    for i in [0.0, 1.0] {
+        for j in [0.0, 1.0] {
+            r.submit_hud_rect(x + i * (w - 0.030 / aspect), y + j * (h - 0.003), 0.030 / aspect, 0.003, color);
+            r.submit_hud_rect(x + i * (w - 0.003 / aspect), y + j * (h - 0.030), 0.003 / aspect, 0.030, color);
+        }
     }
 }
 
@@ -1061,7 +1172,7 @@ fn draw_line(r: &mut Renderer, rect: [f32; 4], line: &Line, selected: bool) {
         let color = match line.tone {
             Tone::Danger => ui::RED,
             _ if selected => ui::AMBER,
-            _ => ui::FAINT,
+            _ => ui::CYAN,
         };
         r.submit_hud_icon(icon, [at, y + (h - tall) * 0.5, tall / r.hud_aspect(), tall], color);
         at += 0.024;
@@ -1072,8 +1183,8 @@ fn draw_line(r: &mut Renderer, rect: [f32; 4], line: &Line, selected: bool) {
         Look::Plain => {
             let small = size * 0.80;
             let room = end - at - if value.is_empty() { 0.0 } else { ui::width(r, value, small) + 0.012 };
-            ui::text_in(r, line.label.as_str(), at, ty, room, size, ink);
-            ui::right(r, value, end, y + (h - small) * 0.5, small, if line.tone == Tone::Active { ui::GREEN } else { ui::FAINT });
+            ui::heading(r, line.label.as_str(), at, ty, room, size, ink);
+            ui::right(r, value, end, y + (h - small) * 0.5, small, if line.tone == Tone::Active { ui::GREEN } else if selected { ui::AMBER } else { ui::DIM });
         }
         Look::Choice | Look::Gauge(_) => {
             let from = x + w - VALUE_W;
@@ -1178,6 +1289,39 @@ mod tests {
     }
 
     #[test]
+    fn filters_cover_each_map_once_and_keep_the_selected_map_when_cleared() {
+        let mut menu = open_list();
+        let mut seen = [0; MAP_COUNT];
+        for i in 1..FILTERS.len() {
+            let [x, y, w, h] = filter_rect(i);
+            assert_eq!(click(&mut menu, x + w * 0.5, y + h * 0.5), MenuAction::None);
+            let list = menu.maps.unwrap();
+            assert_eq!(list.filter, i);
+            assert!(list.len > 0);
+            for &map in &list.entries[..list.len] {
+                seen[map as usize] += 1;
+            }
+        }
+        assert_eq!(seen, [1; MAP_COUNT]);
+        let lab = menu.maps.unwrap().current().unwrap();
+        key(&mut menu, KeyCode::KeyD);
+        assert_eq!(menu.maps.unwrap().filter, 0);
+        assert_eq!(key(&mut menu, KeyCode::Enter), MenuAction::ChangeMap(lab));
+    }
+
+    #[test]
+    fn back_follows_filtered_rows_and_cannot_launch_a_stale_entry() {
+        let mut menu = open_list();
+        key(&mut menu, KeyCode::KeyA);
+        let list = menu.maps.unwrap();
+        assert_eq!(list.filter, FILTERS.len() - 1);
+        assert!(list.len < MAP_ROWS);
+        let [x, y, w, h] = PauseMenu::page_rect(list.len);
+        assert_eq!(click(&mut menu, x + w * 0.5, y + h * 0.5), MenuAction::None);
+        assert!(menu.maps.is_none() && menu.open);
+    }
+
+    #[test]
     fn the_wheel_and_the_bar_reach_the_last_map() {
         let last_row = 1000.0 * (ROW_Y + (MAP_ROWS - 1) as f32 * ROW_STEP + ROW_H * 0.5);
         let click = |menu: &mut PauseMenu, input: &mut InputState| {
@@ -1186,7 +1330,7 @@ mod tests {
             frame(menu, input)
         };
         let (mut menu, mut input) = (open_list(), InputState::default());
-        for _ in 0..(LAST_TOP * 2 + 4) {
+        for _ in 0..((MAP_COUNT - MAP_ROWS) * 2 + 4) {
             input.handle_scroll(-0.5);
             assert_eq!(frame(&mut menu, &mut input), MenuAction::None);
         }
@@ -1198,7 +1342,7 @@ mod tests {
         frame(&mut menu, &mut input);
         input.handle_cursor_moved(500.0, 990.0);
         assert_eq!(frame(&mut menu, &mut input), MenuAction::None);
-        assert_eq!(menu.maps.unwrap().top, LAST_TOP);
+        assert_eq!(menu.maps.unwrap().top, MAP_COUNT - MAP_ROWS);
         input.handle_mouse_button(winit::event::MouseButton::Left, false);
         frame(&mut menu, &mut input);
         assert_eq!(click(&mut menu, &mut input), MenuAction::ChangeMap(MapId::WaterLab));
