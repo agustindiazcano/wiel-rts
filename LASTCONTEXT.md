@@ -8,6 +8,17 @@
 - `Land::vertex` mixes the materials of the ground. It needs `wiel_engine` `v0.1.23`.
 - Checked: focused tests, `sandbox/agent_brushes_tour.txt` in TOASTER, PHOTOREAL and HIGH, and `sandbox/agent_link_check.py`. The cost of the new shaders on EARTH OUTPOST is close to the noise; the figures are in `LASTCONTEXT.md` of the engine.
 
+## The game closed at start: C kernels of another worktree (2026-12-29)
+- `target/iter/wiel_rts.exe` panicked in `kernels.rs` (`left: 4, right: 3`). The worktree `../wiel-rts-ai-pr` (`WK_ABI` 4) had been built into the `target/` of this checkout (`WK_ABI` 3). Cargo reused its C objects because the files of `csrc/` here were older than that build. The blood changes had nothing to do with it.
+- Fix: `touch csrc/wiel_kernels.c` and build again. **Never build one worktree with the `target/` of another.** After building, start the game: this does not show when compiling.
+
+## Combat HUD, command strip & FPS/shoulder UI pass (2026-12-29, branch `feat/field-interface-ops`)
+- Unified the battle instruments and command strip in `src/game/combat_ui.rs` so the squad roster cards and their click targets share one geometry (`soldier`, `action`, `clicked_unit`, `clicked_order`), paired each selected/hovered soldier card with a numbered world-space marker, wired clickable command buttons (`F1 ALL`, `F2 CLEAR`, `F3 REGROUP`, `H HOLD`, `T AIM`, `R FIRE RULES`) through the same keyboard handlers in `src/game/mod.rs`, and moved the longer shortcut lists behind hold-`F6` (`CONTROLS` overlay).
+- Refined the tactical/FPS/shoulder/scoped HUD (`combat_ui.rs`, `hud.rs`, `effects.rs`, `ui.rs`, `bag.rs`, `shop.rs`, `menu.rs`): shortcut prompts and squad/gold/level strip hide when aiming down sights or scoped, compass and motion tracker use a lighter slate palette, and `combat_ui.rs` clamps the bottom-left weapon block to `0.172` in Command view so it clears `01 RIFLE` and `F1 ALL` at 4:3 (`960x720`) as well as 16:9 (`1280x720`) and hides the unit hover notice while `F6` is held.
+- Fixed module wiring in `src/game/mod.rs` (declared `combat_ui` and `studio`, removed stray `weapon_anim` from the concurrent branch).
+- Verified in `C:\Users\lucas\Downloads\wiel-ui-check`: `cargo build --profile iter` passed (0 warnings), 28/28 focused UI tests passed (`combat_ui`, `hud`, `bag`, `menu`, `workshop`, `ui`), and all 14 views of `sandbox/operations_tour.txt` were captured and visually verified at both `1280x720` and `960x720`.
+- When it was joined with #114, the squad cards of #114 stayed (`clicked_unit_card`, with the leader); the rest of this pass was already in it.
+
 ## Enemy AI Overhaul — Phases 1–5 (2026-12-29, branch `feat/enemy-ai-overhaul`)
 - Authored [docs/AI_OVERHAUL_PLAN.md](docs/AI_OVERHAUL_PLAN.md) and implemented all 5 phases across [src/game/tactics_grid.rs](src/game/tactics_grid.rs), [src/game/director.rs](src/game/director.rs), [src/game/nav.rs](src/game/nav.rs), [src/game/wits.rs](src/game/wits.rs), [src/game/zombie.rs](src/game/zombie.rs), [src/game/zombie/instinct.rs](src/game/zombie/instinct.rs), [src/game/engineer.rs](src/game/engineer.rs), [src/game/world.rs](src/game/world.rs), [src/game/tactics.rs](src/game/tactics.rs), [src/game/mod.rs](src/game/mod.rs), and [src/game/console.rs](src/game/console.rs):
   - **Phase 1**: Coarse 4 m zero-alloc `TacticalGrid` (`fire`, `death`, `sight`), 2 m half-res Dial's Algorithm weighted `prey_flank` & `prey_breach` flow fields, threat-gated `Nav::clear()` bypass, and `SpatialGrid` fixes for $O(N^2)$ corpse-feasting, alarm-broadcast, and bullet-suppression scans.
@@ -49,6 +60,11 @@
 - **Transient dynamic light pool & blackbody `Sprite` fire/gunsmoke (`src/game/effects.rs`, `src/game/ordnance.rs`)**: zero-allocation `MuzzleLight` pool (`MAX_MUZZLE_LIGHTS = 24`, spatial coalescing within `0.8 m` so rapid fire doesn't starve other shooters, quadratic decay, optional `push_heat_source`) and `FlameSprite` pool (`MAX_FLAME_SPRITES = 256`) using `wiel_engine`'s `sprite.wgsl` physical blackbody fire + 6-way smoke + additive volumetric glow halos. Upgraded `spawn_flame_jet` from 5 octahedra to a roaring blackbody fire stream with travelling firelights, heat shimmer, and downrange `Ordnance::lick`. Added flickering warm point lights + heat shimmer to active simulated `Pyre`s in `ordnance.rs`.
 - **Multi-plane volumetric muzzle flashes & full shooter wiring (`src/game/soldier.rs`, `player.rs`, `allies.rs`, `dday.rs`, `mod.rs`, `exosuit.rs`, `outpost.rs`)**: replaced single octahedron flashes with `soldier::submit_muzzle_flash` (elongated hot core + crossed transverse flash-hider star petals) and wired player, allied squad, enemy riflemen, exosuit (Gatling + rockets + flamer), tank/vehicle cannons, outpost turrets, and plasma cyan tracers. Shotguns emit once per trigger pull instead of once per pellet.
 - **Verified**: `cargo build --profile iter` compiled with 0 warnings; 5/5 targeted unit tests passed (`every_weapon_has_muzzle_profile_and_lighting`, `weapon_muzzle_emits_light_sprites_and_coalesces`, `flame_jet_emits_blackbody_sprites_and_travelling_lights`, `plumes_play_their_part_of_the_sheet`, `muzzle_matches_idle_weapon_matrix`); launched live game window on `EARTH OUTPOST`.
+
+## How the squad uses cover, measured (2026-12-29, branch `feat/cover-diagnosis`)
+- Step 1 of phase 2 (cover, AI and destruction). Nothing changes in the game: `drill.rs` has four fixed scenes and a meter. Numbers and causes in `docs/TACTICS.md`.
+- Causes: the squad follows the player before keeping its cover; `calm` ends the fight when nobody is in sight for 4 s; `hold` calls `leave_cover`.
+- Next: ways of following (close, by bounds, stay), then stillness, then placing soldiers with a drag of the right button.
 
 ## FPS and ground vehicle service (2026-12-29)
 

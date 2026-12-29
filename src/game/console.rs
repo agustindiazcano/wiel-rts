@@ -140,6 +140,7 @@ commands (one per line, '#' comments):
   stalker on|off|info          the creature that hunts by its senses, and its director
   tactics                      what every soldier is doing, who found them, and the radio
   soldiers N DIST              N riflemen of the enemy in front of the player
+  drill SCENE [still|moves|holds]  street, cars, house or field: a fixed fight that measures the squad; info, off
   bag on|off|info | bag at left|right N   inventory screen; puts the mouse over item N of a grid
   give ITEM [N] | lay ITEM X Z   ITEM: medkit bandage defibrillator adrenaline ration tin water bread apple bananas grenade smoke stun can c4 firebomb gasbomb claymore sentry, gun1-26 or mag1-26 (as `weapon`); in the backpack or on the ground
   squad stand|crouch|prone     posture of the selected soldiers; `squad empty` leaves them without bullets
@@ -1013,6 +1014,7 @@ impl DebugConsole {
                 game.report_stalker();
             }
             "tactics" => game.report_tactics(),
+            "drill" => game.drill_command(parts.get(1).copied().unwrap_or("info"), parts.get(2).copied().unwrap_or("still")),
             "director" => game.zombies.director.report(&game.nav.tactical),
             "soldiers" => {
                 let (n, d) = (num(1).unwrap_or(4.0) as usize, num(2).unwrap_or(28.0));

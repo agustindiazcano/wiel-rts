@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Decorative Asset Review · Wiel Studio</title>
+<link rel="stylesheet" href="gallery.css">
+<script defer src="gallery.js"></script>
+<noscript><style>.asset-nav,.view-buttons,.control-panel{display:none}</style></noscript>
+</head>
+<body>
+<a class="skip" href="#review">Skip to asset review</a>
+<header class="masthead">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">W</span><div><b>WIEL STUDIO</b><span>Decorative asset examples</span></div></div>
+  <span class="scope"><span aria-hidden="true">●</span> Standalone art review</span>
+</header>
+<main class="shell" id="review">
+  <section class="intro" aria-labelledby="page-title">
+    <p class="eyebrow">Validated specimens · 03</p>
+    <h1 id="page-title">Look closer.</h1>
+    <p>Review the same native Studio views before and after mesh reduction. Inspect a matched detail, check the real storage trade-off, and open the exact asset and validation record.</p>
+  </section>
+  <nav aria-label="Choose decorative specimen" class="asset-nav">
+    <button type="button" data-asset="vase" aria-pressed="true"><span class="index">01</span><span><strong>Antique ceramic vase</strong><small>Transferware · Economy 1K</small></span><span class="nav-count">2,352 tris</span></button>
+    <button type="button" data-asset="stool" aria-pressed="false"><span class="index">02</span><span><strong>Wooden footstool</strong><small>Weathered timber · Q95</small></span><span class="nav-count">2,786 tris</span></button>
+    <button type="button" data-asset="bust" aria-pressed="false"><span class="index">03</span><span><strong>Marble bust</strong><small>Carved portrait · Medium 1K</small></span><span class="nav-count">8,728 tris</span></button>
+  </nav>
+  <article class="review" aria-labelledby="asset-title">
+    <div class="review-heading">
+      <div><p class="eyebrow" id="asset-kind">01 / Ceramic</p><h2 id="asset-title">Antique Ceramic Vase 01</h2><p class="byline" id="asset-credit">James Ray Cock · Poly Haven · CC0 1.0</p></div>
+      <div class="pass" id="pass"><span aria-hidden="true">✓</span> Native validation passed</div>
+    </div>
+    <dl class="metrics" aria-label="Reference and selected asset metrics">
+      <div><dt>Triangles</dt><dd id="triangles">9,408 → 2,352</dd><small id="tri-note">75.0% fewer</small></div>
+      <div><dt>Encoded GLB</dt><dd id="bytes">1.16 MB → 365 KB</dd><small id="byte-note">68.65% smaller</small></div>
+      <div><dt>Six-view silhouette IoU</dt><dd id="silhouette">99.58%</dd><small>Matched native views</small></div>
+      <div><dt>Physical size (W × H × D)</dt><dd id="scale">25.5 × 44.0 × 25.5 cm</dd><small>Grounded Y-up</small></div>
+    </dl>
+    <section class="inspection" aria-labelledby="inspection-title">
+      <div class="inspection-heading"><div><h3 id="inspection-title">Matched detail</h3><p>Crops are from the original comparison JPEG, not new renders. With JavaScript enabled, both images follow the same zoom and position.</p></div><div class="view-buttons" role="group" aria-label="View angle" id="views"><button type="button" data-view="0" aria-pressed="true">Front</button><button type="button" data-view="1" aria-pressed="false">Side</button><button type="button" data-view="2" aria-pressed="false">Top</button></div></div>
+      <div class="control-panel">
+        <div class="range-control"><label for="zoom">Zoom <output id="zoom-value" for="zoom">1.0×</output></label><input id="zoom" type="range" min="1" max="3" step="0.25" value="1"></div>
+        <div class="range-control"><label for="pan-x">Horizontal position</label><input id="pan-x" type="range" min="0" max="100" step="5" value="50" disabled></div>
+        <div class="range-control"><label for="pan-y">Vertical position</label><input id="pan-y" type="range" min="0" max="100" step="5" value="50" disabled></div>
+        <button class="secondary" id="reset" type="button">Reset view</button>
+      </div>
+      <div class="compare-grid">
+        <figure><figcaption><span class="caption-title">Source reference</span><span id="ref-caption">9,408 triangles · 2K</span></figcaption><svg class="crop" id="ref-crop" role="img" aria-label="Front view of original ceramic vase" viewBox="24 146 251 251"><defs><clipPath id="ref-clip"><rect id="ref-clip-rect" x="24" y="146" width="251" height="251"/></clipPath></defs><image clip-path="url(#ref-clip)" id="ref-img" href="../antique-ceramic-vase-01/comparison.jpg" width="1580" height="1252" x="0" y="0"/></svg></figure>
+        <figure class="selected"><figcaption><span class="caption-title">Selected derivative</span><span id="opt-caption">2,352 triangles · 1K</span></figcaption><svg class="crop" id="opt-crop" role="img" aria-label="Front view of selected ceramic vase" viewBox="800 720 251 251"><defs><clipPath id="opt-clip"><rect id="opt-clip-rect" x="800" y="720" width="251" height="251"/></clipPath></defs><image clip-path="url(#opt-clip)" id="opt-img" href="../antique-ceramic-vase-01/comparison.jpg" width="1580" height="1252" x="0" y="0"/></svg></figure>
+      </div>
+      <p class="observation"><strong>What to look for:</strong> <span id="observation">Floral pattern continuity, rim smoothness and fine glaze/crackle detail.</span></p>
+      <p class="limitation" id="limitation">The economy version uses the original 1K maps; fine crackle detail and rim smoothness are reduced compared with the 2K source.</p>
+    </section>
+    <div class="evidence" aria-label="Asset files and provenance">
+      <a class="primary" id="download" href="../antique-ceramic-vase-01/antique-ceramic-vase-01.glb" download>Download selected GLB</a>
+      <a class="secondary" id="full" href="../antique-ceramic-vase-01/comparison.jpg" target="_blank" rel="noopener">Original comparison image</a>
+      <a id="readme" href="../antique-ceramic-vase-01/README.md">README</a>
+      <a id="validation" href="../antique-ceramic-vase-01/validation.json">Validation JSON</a>
+      <a id="pins" href="../antique-ceramic-vase-01/source-pins.json">Source pins</a>
+    </div>
+    <details class="full-panel"><summary>Show the complete published comparison</summary><img id="comparison" src="../antique-ceramic-vase-01/comparison.jpg" alt="Published original, medium and economy ceramic vase native six-view comparisons" loading="lazy" width="1580" height="1252"></details>
+    <p class="rights">Original asset: <a id="source" href="https://polyhaven.com/a/antique_ceramic_vase_01" target="_blank" rel="noopener">Poly Haven · Antique Ceramic Vase 01</a> · <a href="https://polyhaven.com/license" target="_blank" rel="noopener">CC0 license</a>. External source links only open when selected.</p>
+    <noscript><p>JavaScript is disabled. Open the complete native comparisons: <a href="../antique-ceramic-vase-01/comparison.jpg">vase</a>, <a href="../wooden-stool-02/comparison.jpg">stool</a>, <a href="../marble-bust-01/comparison.jpg">bust</a>.</p></noscript>
+  </article>
+  <p class="sr-only" id="status" role="status" aria-live="polite"></p>
+  <footer><p>Evidence: unchanged standalone Wiel Studio CLI, Mesa llvmpipe CPU software Vulkan. Silhouette IoU measures sampled image overlap, not general perceptual accuracy. File sizes are decimal encoded GLB bytes. No gameplay, GPU FPS, runtime integration, or live rendering is claimed.</p><p>Offline · No external scripts, fonts or image requests.</p></footer>
+</main>
+</body>
+</html>
