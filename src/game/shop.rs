@@ -82,10 +82,10 @@ const PANEL_X: f32 = 0.5 - PANEL_W * 0.5;
 const PANEL_Y: f32 = 0.023;
 
 const BTN_W: f32 = 0.395;
-const BTN_H: f32 = 0.0345;
+const BTN_H: f32 = 0.0320;
 const BTN_X: f32 = 0.5 - 0.0125 - BTN_W;
 const BTN_X2: f32 = 0.5 + 0.0125;
-const BTN_STEP_Y: f32 = 0.0390;
+const BTN_STEP_Y: f32 = 0.0362;
 const WEAPONS_START_Y: f32 = 0.242;
 const DRONES_START_Y: f32 = 0.417;
 const SUPPORT_START_Y: f32 = 0.514;
@@ -164,9 +164,9 @@ impl ShopMenu {
         (x, y, BTN_W, BTN_H)
     }
 
-    /// There were no goggles in 1944, nor sentry guns.
+    /// There were no goggles in 1944, nor sentry guns, nor Melta Guns.
     fn hidden(&self, index: usize) -> bool {
-        self.of_1944 && (NIGHT_VISION..=TURN).contains(&index)
+        self.of_1944 && (index == WEAPONS - 1 || (NIGHT_VISION..=TURN).contains(&index))
     }
 
     pub(super) fn preview(&self) -> Option<super::ids::MeshId> {
@@ -292,8 +292,8 @@ impl ShopMenu {
         }
 
         let panel = [PANEL_X, PANEL_Y, PANEL_W, PANEL_H];
-        renderer.submit_hud_round(panel, ui::R, ui::hex(0x6068CA,0.08), ui::hex(0x2A2B73,0.13));
-        renderer.submit_hud_round([PANEL_X,0.199,PANEL_W,0.716],ui::R,ui::hex(0x1B1F3D,0.98),ui::hex(0x0F1022,0.99));
+        renderer.submit_hud_round(panel, ui::R, ui::hex(0x579EAA,0.08), ui::hex(0x163942,0.13));
+        renderer.submit_hud_round([PANEL_X,0.199,PANEL_W,0.716],ui::R,ui::hex(0x14232B,0.98),ui::hex(0x091014,0.99));
         ui::heading(renderer, if self.gear { "GEAR" } else { "ARMORY" }, BTN_X, 0.085, 0.207, 0.058, INK);
         let mut buf = StackBuf::<96>::new();
         let kg = inv.total_weight();
@@ -335,6 +335,9 @@ impl ShopMenu {
 
         ui::section(renderer, "WEAPONS", BTN_X + 0.002, 0.219, BTN_W);
         for (i, kind) in self.arsenal().into_iter().enumerate() {
+            if self.hidden(i) {
+                continue;
+            }
             let cost = kind.stats().cost;
             let owned = inv.is_owned(kind);
             let equipped = inv.active == kind;

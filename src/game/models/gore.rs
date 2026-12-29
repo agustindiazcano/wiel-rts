@@ -78,3 +78,25 @@ pub fn puddle(material: u8) -> MeshData {
     }
     b.finish_raw()
 }
+
+/// Wet teardrop / ballistic fluid streak oriented along +Z (bulbous leading head, tapered tail).
+/// Uses `MAT_RESIN` for glossy wet blood or `MAT_GLOW` for glowing corrosive alien acid.
+pub fn blood_drop(material: u8) -> MeshData {
+    let mut b = MeshBuilder::new(material);
+    let c = [1.0; 3];
+    let tail = [0.78; 3];
+    b.loft(
+        &[
+            rz(0.0, 0.0, -0.78, 0.03, 0.03, tail),
+            rz(0.0, 0.0, -0.45, 0.14, 0.13, tail),
+            rz(0.0, 0.0, -0.10, 0.28, 0.26, c),
+            rz(0.0, 0.0, 0.22, 0.36, 0.34, c),
+            rz(0.0, 0.0, 0.44, 0.26, 0.25, c),
+            rz(0.0, 0.0, 0.56, 0.06, 0.06, c),
+        ],
+        8,
+        true,
+        true,
+    );
+    b.finish()
+}

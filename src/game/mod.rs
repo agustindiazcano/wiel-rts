@@ -9,6 +9,8 @@ pub mod vanguard;
 pub mod arrival;
 pub mod assault;
 pub mod bag;
+mod studio;
+mod combat_ui;
 pub mod barriers;
 pub mod engineer;
 pub mod npc;
@@ -26,6 +28,7 @@ pub mod dice;
 pub mod crowd;
 pub mod custom;
 pub mod dday;
+pub mod director;
 pub mod dodge;
 pub mod traffic;
 pub mod console;
@@ -97,6 +100,7 @@ pub mod sea_route;
 pub mod squad;
 pub mod stalker;
 pub mod tactics;
+pub mod tactics_grid;
 pub mod targeting;
 pub mod touchdown;
 pub mod track;
@@ -1907,7 +1911,8 @@ impl Game {
 
         // Resolve player shot (Flamethrower cone OR ballistic raycast)
         if let Some(shot) = shot {
-            self.muzzle_light_timer = if shot.is_flame { 0.14 } else { 0.085 };
+            let weapon = self.player.inventory.active;
+            self.muzzle_light_timer = weapon.muzzle_profile().light_life;
             self.camera.add_shake(shot.shake, 0.07);
             if self.camera.is_fps() {
                 // The engine stops the kick short of the sky; here the view goes on up to it.
@@ -1915,7 +1920,6 @@ impl Game {
                 self.camera.kick(shot.kick.x, shot.kick.y);
                 self.camera.fps_pitch = (self.camera.fps_pitch + pitch).min(FPS_LOOK_UP);
             }
-            let weapon = self.player.inventory.active;
             if weapon.fires_bullets() && weapon != WeaponKind::Revolver {
                 let right = if self.camera.is_fps() {
                     self.camera.fps_right().normalize_or(Vec3::X)
@@ -1934,11 +1938,14 @@ impl Game {
                     Some(at) if round == Round::Shell => round.lob(shot.muzzle, at),
                     _ => shot.dir * round.speed(),
                 };
-                self.effects.spawn_muzzle_flash(shot.muzzle, Vec2::new(shot.dir.x, shot.dir.z).normalize_or(Vec2::Y));
+                self.effects.spawn_weapon_muzzle(shot.muzzle, shot.dir, weapon);
                 self.munitions.launch(round, shot.muzzle, vel);
             } else if shot.is_flame {
                 self.flame(shot.muzzle, shot.dir, shot.range, shot.damage);
+            } else if weapon.is_melta() {
+                self.fire_melta(shot.muzzle, shot.origin, shot.dir, shot.range, shot.damage);
             } else {
+                self.effects.spawn_weapon_muzzle(shot.muzzle, shot.dir, weapon);
                 let side = shot.dir.cross(Vec3::Y).normalize_or(Vec3::X);
                 let up = side.cross(shot.dir);
                 let (mut best, mut heavy): (Option<(bool, bool)>, bool) = (None, false);
@@ -1948,7 +1955,7 @@ impl Game {
                         let off = || rand::Rng::gen_range(&mut crate::game::dice::dice(), -1.0..1.0f32) * shot.spread;
                         dir = (dir + side * off() + up * off()).normalize();
                     }
-                    if let Some(hit) = self.fire_bullet(shot.muzzle, shot.origin, dir, shot.range, shot.damage, Some(weapon)) {
+                    if let Some(hit) = self.fire_bullet(shot.muzzle, shot.origin, dir, shot.range, shot.damage, Some(weapon), false) {
                         let (killed, head) = best.unwrap_or_default();
                         best = Some((killed || hit.killed, head || hit.zone == Zone::Head));
                         heavy |= hit.killed && hit.kind.is_heavy();
@@ -1990,7 +1997,7 @@ impl Game {
             self.munitions.launch(Round::Hand, from, Round::Hand.lob(from, to));
             self.sound.swing(from);
         }
-        self.munitions.update(dt, &self.world, &self.zombies, &mut self.ordnance);
+        self.munitions.update(dt, &self.world, &self.zombies, &mut self.ordnance, &mut self.effects);
         self.flash = self.flash.map(|(at, k)| (at, k - dt * 5.0)).filter(|f| f.1 > 0.0);
         for i in 0..self.munitions.blasts.len() {
             let b = self.munitions.blasts[i];
@@ -2056,7 +2063,7 @@ impl Game {
             self.sound.gunshot(s.weapon, s.muzzle);
             self.shot_noise(s.weapon, s.muzzle);
             self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
-            self.fire_bullet(s.muzzle, s.muzzle, s.dir, s.range, s.damage, Some(s.weapon));
+            self.fire_bullet(s.muzzle, s.muzzle, s.dir, s.range, s.damage, Some(s.weapon), true);
         }
 
         if self.world.map_id == MapId::Refinery {
@@ -2069,6 +2076,7 @@ impl Game {
         self.update_hazards(dt);
         self.update_dday(dt);
         self.show_torn();
+        self.zombies.bleed_trails(dt, &mut self.effects, &mut self.gore);
         self.gore.update(dt, &self.world, &mut self.effects);
         self.update_hostiles(dt);
         self.update_loot(dt);
@@ -2141,6 +2149,12 @@ impl Game {
             let p = muzzle + dir * range * 0.25 * k as f32;
             if self.world.in_sight(muzzle, p) {
                 self.hazards.torch(Vec2::new(p.x, p.z), 0.7, &self.world);
+                if k == 3 {
+                    let gy = terrain_height(p.x, p.z);
+                    if (p.y - gy).abs() < 2.2 {
+                        self.ordnance.lick(Vec3::new(p.x, gy + 0.15, p.z), 0.65);
+                    }
+                }
             }
         }
         self.burn_growths(muzzle, dir, range, damage);
@@ -2150,17 +2164,77 @@ impl Game {
         let mut any_kill = false;
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];
-            self.effects.acid_blood = hit.kind.is_xeno(self.world.map_id);
-            self.effects.spawn_hit(hit.pos, dir_xz, hit.killed, hit.kind.is_machine());
-            self.sound.hit(hit.pos, hit.kind, hit.killed, self.world.map_id, true);
+            let bkind = effects::BloodKind::of_hostile(hit.kind, hit.xeno);
+            self.effects.spawn_hit_kind(hit.pos, dir_xz, hit.killed, false, bkind);
             if hit.killed {
+                self.project_splatter(hit.pos, dir, true, bkind);
                 any_kill = true;
                 let (g, xp) = Self::kill_reward(hit.kind);
                 self.player.add_reward(g, xp);
             }
+            self.sound.hit(hit.pos, hit.kind, hit.killed, self.world.map_id, true);
         }
         if !self.flame_hits_buf.is_empty() {
             self.effects.trigger_hit_marker(any_kill, false);
+        }
+    }
+
+    /// Fires the W40k-inspired Melta Gun: piercing superheated thermal fusion beam with 2x Melta Range
+    /// damage within half range (<= 9 m), igniting ground & vaporizing targets in a molten slag burst.
+    fn fire_melta(&mut self, muzzle: Vec3, origin: Vec3, dir: Vec3, range: f32, damage: f32) {
+        self.effects.spawn_weapon_muzzle(muzzle, dir, WeaponKind::MeltaGun);
+        let dir = dir.normalize_or(Vec3::Z);
+        let dir_xz = Vec2::new(dir.x, dir.z).normalize_or(Vec2::Y);
+
+        let stop = self.world.trace(origin, dir, range);
+        let near = stop.map_or(range, |s| s.0);
+        let stop = self.world.trace_low(origin, dir, near).map(|t| (t, Surface::Wall)).or(stop);
+        let near = stop.map_or(range, |s| s.0);
+        let stop = self.vehicles.trace(origin, dir, near).map(|t| (t, Surface::Metal)).or(stop);
+        let near = stop.map_or(range, |s| s.0);
+        let stop = self.world.trace_traffic(origin, dir, near).map(|t| (t, Surface::Metal)).or(stop);
+        let reach = stop.map_or(range, |(t, _)| t);
+        let end = origin + dir * reach;
+
+        // Torch ground and ignite pools along the beam
+        for k in 1..=4 {
+            let p = muzzle.lerp(end, k as f32 * 0.25);
+            self.hazards.torch(Vec2::new(p.x, p.z), 1.2, &self.world);
+            let gy = terrain_height(p.x, p.z);
+            if (p.y - gy).abs() < 2.4 {
+                self.ordnance.lick(Vec3::new(p.x, gy + 0.15, p.z), 0.95);
+            }
+        }
+        self.burn_growths(muzzle, dir, reach, damage * 2.0);
+        self.kits.shoot(origin, dir, reach, |c| shatter(&mut self.effects, &mut self.sound, c));
+        let _ = self.hazards.pierce(end, damage * 2.0, &self.world);
+
+        let half_range = range * 0.5;
+        let melta_range = self.zombies.melta_beam(origin, dir, reach, half_range, damage, &mut self.flame_hits_buf);
+        self.effects.spawn_melta_beam(muzzle, end, dir, melta_range || reach <= half_range);
+        self.sound.play(impact_sfx(self.world.impact_material(end)), end);
+
+        let mut any_kill = false;
+        let mut heavy = false;
+        for i in 0..self.flame_hits_buf.len() {
+            let hit = self.flame_hits_buf[i];
+            let bkind = effects::BloodKind::of_hostile(hit.kind, hit.xeno);
+            self.effects.spawn_hit_kind(hit.pos, dir_xz, hit.killed, false, bkind);
+            self.project_splatter(hit.pos, dir, hit.killed, bkind);
+            if hit.killed {
+                self.effects.spawn_gore_burst(hit.pos, origin, 1.25, bkind);
+                any_kill = true;
+                heavy |= hit.kind.is_heavy();
+                let (g, xp) = Self::kill_reward(hit.kind);
+                self.player.add_reward(g, xp);
+            }
+            self.sound.hit(hit.pos, hit.kind, hit.killed, self.world.map_id, true);
+        }
+        if !self.flame_hits_buf.is_empty() {
+            self.effects.trigger_hit_marker(any_kill, false);
+            if any_kill {
+                self.camera.add_shake(if heavy { 0.55 } else { 0.28 }, 0.20);
+            }
         }
     }
 
@@ -2208,7 +2282,7 @@ impl Game {
             self.effects.spawn_enemy_tracer(s.muzzle, s.end);
             self.limp.bullet(s.end, (s.end - s.muzzle).normalize_or(Vec3::Z), 26.0);
             self.hazards.pierce(s.end, 9.0, &self.world);
-            self.effects.spawn_muzzle_flash(s.muzzle, Vec2::new(s.end.x - s.muzzle.x, s.end.z - s.muzzle.z).normalize_or(Vec2::Y));
+            self.effects.spawn_weapon_muzzle(s.muzzle, (s.end - s.muzzle).normalize_or(Vec3::Z), s.arm);
             self.sound.gunshot(s.arm, s.muzzle);
             self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
         }
@@ -3197,15 +3271,23 @@ impl Game {
         }
     }
 
-    /// A bolt of plasma lands: no fireball, and it only hurts what it touches.
+    /// A bolt of plasma lands: blinding ion detonation that sears everything in its radius.
     fn burn(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.effects.spawn_plasma(at);
         self.hazards.torch(Vec2::new(at.x, at.z), radius, &self.world);
         self.sound.play(impact_sfx(self.world.impact_material(at)), at);
+        let near = 1.0 - (at.distance(self.player.world_pos()) / 18.0).min(1.0);
+        if near > 0.05 {
+            self.camera.add_shake(0.24 * near, 0.14);
+        }
         self.zombies.blast(at, radius, damage, &mut self.flame_hits_buf);
         let mut killed = false;
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];
+            let out = Vec2::new(hit.pos.x - at.x, hit.pos.z - at.z).normalize_or(Vec2::Y);
+            let bkind = effects::BloodKind::of_hostile(hit.kind, hit.xeno);
+            self.effects.spawn_hit_kind(hit.pos, out, hit.killed, false, bkind);
+            self.project_splatter(hit.pos, Vec3::new(out.x, 0.1, out.y), hit.killed, bkind);
             self.sound.hit(hit.pos, hit.kind, hit.killed, self.world.map_id, true);
             if hit.killed {
                 killed = true;
@@ -3519,8 +3601,9 @@ impl Game {
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];
             self.limp.hit(hit.pos, push);
-            self.effects.acid_blood = hit.kind.is_xeno(self.world.map_id);
-            self.effects.spawn_hit(hit.pos, dir, hit.killed, hit.kind.is_machine());
+            let bkind = effects::BloodKind::of_hostile(hit.kind, hit.xeno);
+            self.effects.spawn_hit_kind(hit.pos, dir, hit.killed, false, bkind);
+            self.project_splatter(hit.pos, Vec3::new(dir.x, 0.05, dir.y), hit.killed, bkind);
             self.sound.hit(hit.pos, hit.kind, hit.killed, self.world.map_id, false);
             if hit.killed {
                 let (g, xp) = Self::kill_reward(hit.kind);
@@ -3577,9 +3660,44 @@ impl Game {
     }
 
     /// Traces a bullet, applies its damage, effects and reward. `muzzle` is where the tracer starts.
-    fn fire_bullet(&mut self, muzzle: Vec3, origin: Vec3, dir: Vec3, range: f32, damage: f32, weapon: Option<WeaponKind>) -> Option<BulletHit> {
+    fn project_splatter(&mut self, hit_pos: Vec3, dir: Vec3, heavy: bool, kind: effects::BloodKind) {
+        use rand::Rng as _;
+        let mut rng = crate::game::dice::dice();
+        let fwd = dir.normalize_or(Vec3::Z);
+        let right = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
+        let rays = if heavy { 4 } else { 2 };
+        let max_dist = if heavy { 4.4 } else { 3.0 };
+        for r in 0..rays {
+            let spread_x = if r == 0 { 0.0 } else { rng.gen_range(-0.42..0.42) };
+            let spread_y = rng.gen_range(-0.22..0.18);
+            let ray_dir = (fwd + right * spread_x + Vec3::Y * spread_y).normalize_or(fwd);
+            if let Some((t, Surface::Wall | Surface::Metal)) = self.world.trace(hit_pos, ray_dir, max_dist) {
+                let wall_at = hit_pos + ray_dir * (t - 0.03).max(0.0);
+                let normal = Vec3::new(-ray_dir.x, 0.05, -ray_dir.z).normalize_or(-ray_dir);
+                let radius = if heavy { rng.gen_range(0.45..0.85) } else { rng.gen_range(0.24..0.48) };
+                self.effects.splatter_wall(wall_at, normal, radius, kind);
+            }
+        }
+        // Expanding glossy blood / yellow-green acid / dark oil pool on the floor under killed or headshotted targets!
+        if heavy {
+            let gy = terrain_height(hit_pos.x, hit_pos.z);
+            if (hit_pos.y - gy).abs() < 3.0 {
+                let pool_r = match kind {
+                    effects::BloodKind::MachineOil => rng.gen_range(0.85..1.25),
+                    effects::BloodKind::AlienAcid => rng.gen_range(0.80..1.20),
+                    _ => rng.gen_range(0.75..1.15),
+                };
+                self.gore.stain_kind(Vec3::new(hit_pos.x, gy, hit_pos.z), pool_r, kind);
+            }
+        }
+    }
+
+    fn fire_bullet(&mut self, muzzle: Vec3, origin: Vec3, dir: Vec3, range: f32, damage: f32, weapon: Option<WeaponKind>, emit_muzzle: bool) -> Option<BulletHit> {
         let dir_xz = Vec2::new(dir.x, dir.z).normalize_or(Vec2::Y);
-        self.effects.spawn_muzzle_flash(muzzle, dir_xz);
+        let plasma = weapon == Some(WeaponKind::Plasma);
+        if emit_muzzle {
+            self.effects.spawn_weapon_muzzle(muzzle, dir, weapon.unwrap_or(WeaponKind::AssaultRifle));
+        }
         let stop = self.world.trace(origin, dir, range);
         let near = stop.map_or(range, |s| s.0);
         // Low walls take the bullets that come under their top.
@@ -3591,7 +3709,11 @@ impl Game {
         let reach = stop.map_or(range, |(t, _)| t);
         self.kits.shoot(origin, dir, reach, |c| shatter(&mut self.effects, &mut self.sound, c));
         if let Some(at) = self.lab.shoot(origin, dir, reach, damage) {
-            self.effects.spawn_tracer(muzzle, at, false);
+            if plasma {
+                self.effects.spawn_plasma_tracer(muzzle, at);
+            } else {
+                self.effects.spawn_tracer(muzzle, at, false);
+            }
             self.effects.spawn_sparks(at, -dir_xz, 5);
             self.sound.play(impact_sfx(self.world.impact_material(at)), at);
             return None;
@@ -3601,9 +3723,15 @@ impl Game {
         if let Some(hit) = self.zombies.shoot(origin, dir, reach, dmg) {
             self.limp.bullet(hit.pos, dir, dmg);
             self.zombies.suppress_near(muzzle, hit.pos, 0.16);
-            self.effects.spawn_tracer(muzzle, hit.pos, true);
-            self.effects.acid_blood = hit.kind.is_xeno(self.world.map_id);
-            self.effects.spawn_hit(hit.pos, dir_xz, hit.killed, hit.kind.is_machine());
+            self.nav.tactical.stamp_fire(Vec2::new(muzzle.x, muzzle.z), Vec2::new(hit.pos.x, hit.pos.z), 42);
+            if plasma {
+                self.effects.spawn_plasma_tracer(muzzle, hit.pos);
+            } else {
+                self.effects.spawn_tracer(muzzle, hit.pos, true);
+            }
+            let bkind = effects::BloodKind::of_hostile(hit.kind, hit.xeno);
+            self.effects.spawn_hit_kind(hit.pos, dir_xz, hit.killed, hit.zone == Zone::Head, bkind);
+            self.project_splatter(hit.pos, dir, hit.killed || hit.zone == Zone::Head, bkind);
             self.sound.hit(hit.pos, hit.kind, hit.killed, self.world.map_id, false);
             if hit.killed {
                 let (g, xp) = Self::kill_reward(hit.kind);
@@ -3612,14 +3740,22 @@ impl Game {
             return Some(hit);
         }
         if let Some(at) = self.limp.shoot(origin, dir, reach, dmg) {
-            self.effects.spawn_tracer(muzzle, at, true);
+            if plasma {
+                self.effects.spawn_plasma_tracer(muzzle, at);
+            } else {
+                self.effects.spawn_tracer(muzzle, at, true);
+            }
             self.effects.acid_blood = false;
             self.effects.spawn_blood(at, -dir_xz, false);
             self.sound.play(Sfx::HitFlesh, at);
             return None;
         }
         if let Some(at) = self.shoot_growth(origin, dir, reach, dmg) {
-            self.effects.spawn_tracer(muzzle, at, true);
+            if plasma {
+                self.effects.spawn_plasma_tracer(muzzle, at);
+            } else {
+                self.effects.spawn_tracer(muzzle, at, true);
+            }
             self.effects.acid_blood = true;
             self.effects.spawn_blood(at, -dir_xz, false);
             self.sound.play(Sfx::HitFlesh, at);
@@ -3627,7 +3763,12 @@ impl Game {
         }
         let end = origin + dir * reach;
         self.zombies.suppress_near(muzzle, end, 0.14);
-        self.effects.spawn_tracer(muzzle, end, false);
+        self.nav.tactical.stamp_fire(Vec2::new(muzzle.x, muzzle.z), Vec2::new(end.x, end.z), 32);
+        if plasma {
+            self.effects.spawn_plasma_tracer(muzzle, end);
+        } else {
+            self.effects.spawn_tracer(muzzle, end, false);
+        }
         match stop {
             Some((_, Surface::Wall)) => {
                 self.effects.spawn_sparks(end, -dir_xz, 7);
@@ -3797,7 +3938,7 @@ impl Game {
         let Some(i) = self.zombies.nth_alive(n) else { return false };
         let from = self.player.world_pos() + Vec3::Y * 1.45;
         let dir = (self.zombies.aim_point(i, zone) - from).normalize_or(Vec3::Z);
-        self.fire_bullet(from + dir * 0.6, from, dir, 60.0, damage, None);
+        self.fire_bullet(from + dir * 0.6, from, dir, 60.0, damage, Some(self.player.inventory.active), true);
         true
     }
 
@@ -3956,16 +4097,17 @@ impl Game {
         let shift = self.input.is_key_down(KeyCode::ShiftLeft)
             || self.input.is_key_down(KeyCode::ShiftRight);
 
-        if self.input.is_key_just_pressed(KeyCode::F1) {
+        let clicked = self.clicked_order();
+        if clicked == Some(KeyCode::F1) || self.input.is_key_just_pressed(KeyCode::F1) {
             self.allies.select_all();
             self.player_selected = true;
         }
-        if self.input.is_key_just_pressed(KeyCode::F2) {
+        if clicked == Some(KeyCode::F2) || self.input.is_key_just_pressed(KeyCode::F2) {
             self.allies.deselect_all();
             self.vehicles.select(None, false);
             self.player_selected = false;
         }
-        if self.input.is_key_just_pressed(KeyCode::F3) {
+        if clicked == Some(KeyCode::F3) || self.input.is_key_just_pressed(KeyCode::F3) {
             if self.allies.selected_count() == 0 {
                 self.allies.select_all();
             }
@@ -4012,14 +4154,14 @@ impl Game {
                     }
                 }
             }
-            if self.input.is_key_just_pressed(KeyCode::KeyT) && self.allies.cycle_fire_posture_selected().is_some() {
+            if (clicked == Some(KeyCode::KeyT) || self.input.is_key_just_pressed(KeyCode::KeyT)) && self.allies.cycle_fire_posture_selected().is_some() {
                 self.sound.click();
             }
-            if self.input.is_key_just_pressed(KeyCode::KeyR) && self.allies.cycle_roe_selected().is_some() {
+            if (clicked == Some(KeyCode::KeyR) || self.input.is_key_just_pressed(KeyCode::KeyR)) && self.allies.cycle_roe_selected().is_some() {
                 self.sound.click();
             }
         }
-        if command && self.input.is_key_just_pressed(KeyCode::KeyH) {
+        if command && (clicked == Some(KeyCode::KeyH) || self.input.is_key_just_pressed(KeyCode::KeyH)) {
             self.allies.command_hold_selected();
             self.vehicles.halt_selected();
             if self.player_selected {
@@ -4030,30 +4172,39 @@ impl Game {
         self.last_order.0 += dt;
         let mut consumed = false;
         if !self.camera.is_fps() {
-            // Clicking a squad roster card at the bottom in Command view selects that soldier.
-            if command && left && !self.prev_left_down && !self.allies.allies.is_empty() {
-                let shown = self.allies.allies.len().min(12);
-                let uv = Vec2::new(mouse.x / self.screen_w.max(1.0), mouse.y / self.screen_h.max(1.0));
-                let card_w = 0.068;
-                let gap = 0.005;
-                let total_w = shown as f32 * card_w + (shown.saturating_sub(1)) as f32 * gap;
-                let start_x = 0.5 - total_w * 0.5;
-                if uv.y >= 0.885 && uv.y <= 0.941 && uv.x >= start_x && uv.x <= start_x + total_w {
-                    let idx = ((uv.x - start_x) / (card_w + gap)) as usize;
-                    if idx < shown {
+            if left && !self.prev_left_down && self.select_drag_start.is_none() {
+                let unit = self.clicked_unit_card();
+                match unit {
+                    Some(combat_ui::UnitSlot::Leader) if self.player.alive => {
+                        if !shift {
+                            self.allies.deselect_all();
+                            self.player_selected = true;
+                        } else {
+                            self.player_selected = !self.player_selected;
+                        }
+                        if command {
+                            self.focus = self.player.world_pos() + Vec3::Y * 0.9;
+                        }
+                    }
+                    Some(combat_ui::UnitSlot::Ally(idx)) if self.allies.allies[idx].is_up() => {
                         if !shift {
                             self.allies.deselect_all();
                             self.player_selected = false;
-                        }
-                        if self.allies.allies[idx].is_up() {
                             self.allies.allies[idx].selected = true;
+                        } else {
+                            self.allies.allies[idx].selected = !self.allies.allies[idx].selected;
+                        }
+                        if command {
                             let p = self.allies.allies[idx].pos;
                             self.focus = Vec3::new(p.x, terrain_height(p.x, p.y) + 0.9, p.y);
                         }
-                        self.prev_left_down = left;
-                        self.prev_right_down = right;
-                        return true;
                     }
+                    _ => {}
+                }
+                if (command && clicked.is_some()) || unit.is_some() {
+                    self.prev_left_down = true;
+                    self.prev_right_down = right;
+                    return true;
                 }
             }
             if left && !self.prev_left_down && (ctrl || command) {
@@ -4461,16 +4612,8 @@ impl Game {
             renderer.submit_hud_rect(lo.x + size.x - t, lo.y, t, size.y, c);
         }
 
-        if self.camera.is_command() {
-            draw_text_centered(renderer, if self.tracking { "COMMAND VIEW - TRACKING" } else { "COMMAND VIEW" }, 0.5, 0.085, 0.0080, 0.020, [0.45, 0.85, 1.0, 0.9]);
-            let list: &[(&str, &str)] = if self.vehicles.list.is_empty() {
-                &[("RMB TWICE", "RUN"), ("M", "VIEW"), ("ENTER", "CONTROL"), ("F", "TRACK"), ("F3", "REGROUP"), ("CTRL+1-5", "GROUPS")]
-            } else {
-                &[("RMB", "SEND/BOARD"), ("ENTER", "CONTROL"), ("F", "TRACK"), ("Z", "LOAD/UNLOAD"), ("F3", "REGROUP")]
-            };
-            ui::keys_over(renderer, list, 0.5, 0.846, 0.0125);
-        } else if self.allies.count() > 0 && self.vehicles.driving.is_none() && self.cabin.is_none() && !self.works.active && !self.suit.on {
-            ui::keys_over(renderer, &[("J", "SQUAD ORDERS"), ("CTRL+DRAG", "SELECT"), ("ENTER", "CONTROL"), ("F1", "ALL"), ("F2", "NONE"), ("F3", "REGROUP")], 0.5, 0.921, 0.0125);
+        if self.player.alive && !self.bag.open && !self.editor.active {
+            self.operations(renderer);
         }
     }
 

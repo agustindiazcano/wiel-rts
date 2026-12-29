@@ -992,6 +992,7 @@ impl DebugConsole {
                 game.report_stalker();
             }
             "tactics" => game.report_tactics(),
+            "director" => game.zombies.director.report(&game.nav.tactical),
             "soldiers" => {
                 let (n, d) = (num(1).unwrap_or(4.0) as usize, num(2).unwrap_or(28.0));
                 let (at, ahead) = (game.player.position, game.player.forward_xz());
@@ -1074,13 +1075,18 @@ impl DebugConsole {
             },
             "gold" => game.player.gold = num(1).unwrap_or(1000.0) as u32,
             "weapon" => {
-                let idx = num(1).unwrap_or(1.0) as usize;
-                // 1 to 13 are what the shop of this map sells; 14 to 26, the weapons of 1944 on any map.
-                let slots = WeaponKind::arsenal(game.map_id());
-                let slot = idx.saturating_sub(1);
-                if let Some(w) = slots.get(slot).or(WeaponKind::ALL.get(slot)).copied() {
-                    game.player.inventory.unlock_and_equip(w);
-                    game.player.equip_weapon(w);
+                if parts.get(1).is_some_and(|s| s.eq_ignore_ascii_case("melta")) {
+                    game.player.inventory.unlock_and_equip(WeaponKind::MeltaGun);
+                    game.player.equip_weapon(WeaponKind::MeltaGun);
+                } else {
+                    let idx = num(1).unwrap_or(1.0) as usize;
+                    // 1 to 14 are what the shop of this map sells; 15+ are the weapons of 1944 on any map.
+                    let slots = WeaponKind::arsenal(game.map_id());
+                    let slot = idx.saturating_sub(1);
+                    if let Some(w) = slots.get(slot).or(WeaponKind::ALL.get(slot)).copied() {
+                        game.player.inventory.unlock_and_equip(w);
+                        game.player.equip_weapon(w);
+                    }
                 }
             }
             "outfit" => match parts.get(1).copied() {
@@ -1679,6 +1685,7 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "v" => KeyCode::KeyV,
         "g" => KeyCode::KeyG,
         "f3" => KeyCode::F3,
+        "f6" => KeyCode::F6,
         "f8" => KeyCode::F8,
         "h" => KeyCode::KeyH,
         "i" => KeyCode::KeyI,

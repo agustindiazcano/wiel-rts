@@ -851,6 +851,11 @@ pub enum MeshId {
     TerrainSnowTown,
     SnowTownIce,
     SnowTownDetail,
+    /// Glossy liquid blood droplet (MAT_RESIN) and glowing corrosive acid droplet (MAT_GLOW), stretched along +Z.
+    BloodDrop,
+    AcidDrop,
+    /// Warhammer 40k-inspired heavy thermal fusion Melta Gun.
+    WeaponMelta,
     COUNT,
 }
 

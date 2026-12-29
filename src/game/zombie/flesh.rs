@@ -157,7 +157,8 @@ impl ZombieManager {
             let killed = self.hurt(i, hit);
             self.rend(i, from, hit, share, killed);
             (self.vel_x[i], self.vel_z[i]) = (self.vel_x[i] + dir.x * 5.0, self.vel_z[i] + dir.y * 5.0);
-            hits.push(BulletHit { pos: chest, killed, kind: self.kind[i], zone: Zone::Torso });
+            let xeno = self.kind[i].is_xeno(self.kin(i));
+            hits.push(BulletHit { pos: chest, killed, kind: self.kind[i], xeno, zone: Zone::Torso });
         }
     }
 
@@ -183,7 +184,8 @@ impl ZombieManager {
                 let killed = self.hurt(i, damage);
                 // Burning is no reason to blink all the time.
                 self.hit_flash[i] = self.hit_flash[i].min(0.45);
-                hits.push(BulletHit { pos: self.aim_point(i, Zone::Torso), killed, kind: self.kind[i], zone: Zone::Torso });
+                let xeno = self.kind[i].is_xeno(self.kin(i));
+                hits.push(BulletHit { pos: self.aim_point(i, Zone::Torso), killed, kind: self.kind[i], xeno, zone: Zone::Torso });
             }
         }
     }

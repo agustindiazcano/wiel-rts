@@ -529,7 +529,7 @@ impl Game {
         let width = l.cell.x * COLS as f32;
         let (amber, pale, muted, warn) = (ui::AMBER, ui::INK, ui::DIM, ui::RED);
         let bg=l.panel();
-        renderer.submit_hud_round(bg,0.038,ui::hex(0x5657AC,0.10),ui::hex(0x0A0B22,0.02));
+        renderer.submit_hud_round(bg,ui::R,ui::hex(0x437184,0.08),ui::hex(0x12202B,0.04));
 
         let start = l.left.x;
         let end = start + l.span();
@@ -552,7 +552,11 @@ impl Game {
             let _ = write!(text, "{label}  {count}");
             let rect = l.tab(i);
             let active = self.bag.focus == category;
-            ui::button(renderer, rect, text.as_str(), 0.0165, ui::Tone::Plain, active || inside(rect, mouse));
+            let over = inside(rect, mouse);
+            let ink = if active { ui::AMBER } else if over { ui::INK } else { ui::DIM };
+            ui::center(renderer, text.as_str(), rect[0]+rect[2]*0.5, rect[1]+0.012, 0.0165, ink);
+            renderer.submit_hud_rect(rect[0],rect[1]+rect[3]-0.004,rect[2],if active {0.004} else {0.0016},
+                if active || over {ink} else {ui::fade(ink,0.3)});
 
         }
 
@@ -594,7 +598,7 @@ impl Game {
             for y in 0..ROWS {
                 for x in 0..COLS {
                     let at = corner + Vec2::new(x as f32, y as f32) * l.cell;
-                    renderer.submit_hud_round([at.x + l.cell.x * 0.035, at.y + l.cell.y * 0.035, l.cell.x * 0.93, l.cell.y * 0.93],0.010,ui::hex(0xABB4FF,0.065),ui::hex(0x5860AC,0.045));
+                    renderer.submit_hud_round([at.x + l.cell.x * 0.035, at.y + l.cell.y * 0.035, l.cell.x * 0.93, l.cell.y * 0.93],0.002,ui::hex(0xBBD5DB,0.045),ui::hex(0x738E93,0.025));
                 }
             }
             // Where the held item would lie
@@ -621,7 +625,7 @@ impl Game {
                 let hover = under.is_some_and(|(s, c)| s == side && pack.at(c.x as u8, c.y as u8) == Some(k));
                 let picked = selected == Some((side, k));
                 let focused = self.bag.focus.matches(item.kind);
-                let edge = if picked || hover { amber } else if hands == Some(k) { ui::CYAN } else { ui::hex(0x8D97DD, 0.38) };
+                let edge = if picked || hover { amber } else if hands == Some(k) { ui::CYAN } else { ui::hex(0xA7C9CD, 0.38) };
                 let at = corner + Vec2::new(item.x as f32, item.y as f32) * l.cell;
                 draw_item(renderer, item, at, l.cell, edge, self.editor.bounds.is_empty());
                 let (w, h) = item.extent();
@@ -735,7 +739,7 @@ impl Game {
             ui::right(r,"MOVE TO ROTATE",x+width,0.212,0.013,ui::DIM);
         }
         let well=[x,0.246,width,0.309];
-        r.submit_hud_round(well,0.028,ui::hex(0x976DFF,0.09),ui::hex(0x3374F8,0.045));
+        r.submit_hud_round(well,ui::R,ui::hex(0x7DDCD6,0.08),ui::hex(0x235865,0.04));
 
         let armor=self.loadout_of(self.bag.who).map_or(0.0,Loadout::armor_weight);
         let total=(pack.weight()+armor).max(0.01);
@@ -855,13 +859,20 @@ fn drawing(kind: ItemKind) -> (Strokes, [f32; 3]) {
                 M249 | Mg42 | Bar | SmartGun => HEAVY,
                 MissileLauncher | Bazooka => TUBE,
                 Gatling => ROTARY,
-                GrenadeLauncher | Flamethrower => DRUM,
+                GrenadeLauncher | Flamethrower | MeltaGun => DRUM,
                 AssaultRifle | Plasma => RIFLE,
             },
-            if w == Plasma { [0.45, 0.72, 0.85] } else { STEEL },
+            if w == Plasma {
+                [0.45, 0.72, 0.85]
+            } else if w == MeltaGun {
+                [0.92, 0.56, 0.18]
+            } else {
+                STEEL
+            },
         ),
         ItemKind::Mag(w) => match w {
             M249 | Mg42 | SmartGun | Gatling | Flamethrower => (BELT, [0.42, 0.46, 0.30]),
+            MeltaGun => (BELT, [0.85, 0.46, 0.14]),
             MissileLauncher | Bazooka => (ROCKET, [0.46, 0.50, 0.34]),
             Shotgun | TrenchGun | GrenadeLauncher | Revolver => (SHELLS, if matches!(w, Shotgun | TrenchGun) { [0.70, 0.18, 0.14] } else { [0.56, 0.48, 0.28] }),
             Plasma => (MAG, [0.35, 0.65, 0.85]),
@@ -912,7 +923,7 @@ fn draw_item(renderer: &mut Renderer, item: &Item, at: Vec2, cell: Vec2, edge: [
     let size = Vec2::new(w as f32, h as f32) * cell;
     let rim = cell * 0.04;
     let rect = [at.x + rim.x * 0.5, at.y + rim.y * 0.5, size.x - rim.x, size.y - rim.y];
-    renderer.submit_hud_round(rect, ui::R_SMALL, ui::hex(0x8799ED, 0.13), ui::hex(0x282D52, 0.06));
+    renderer.submit_hud_round(rect, ui::R_SMALL, ui::hex(0x85C9C5, 0.13), ui::hex(0x20414A, 0.06));
     renderer.submit_hud_ring(rect, ui::R_SMALL, edge);
     if floating || model(item.kind).is_none() {
     let (strokes, color) = drawing(item.kind);

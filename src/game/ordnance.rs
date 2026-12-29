@@ -607,12 +607,19 @@ impl Ordnance {
                 let [red, green, blue] = b.charge.color(late);
                 draw_plume(renderer, Plume { pos: b.pos, scale: 1.1 * b.size, frame, next, mirror: b.mirror, color: [red, green, blue, (250.0 * (1.0 - late * late)) as u8], heat: 1.0, erosion: late * 0.7 });
             }
-            for p in &self.pyres {
+            for (idx, p) in self.pyres.iter().enumerate() {
                 let (frame, next) = pyre_frame(p.age / p.size.sqrt().clamp(0.7, 1.4));
                 // Between two feedings it burns the same
                 let left = 1.0 - ((p.hungry - 0.5) / (PYRE_FADE - 0.5)).clamp(0.0, 1.0);
                 let young = ((p.age - PYRE_TIME) / 0.8).clamp(0.0, 1.0);
-                draw_plume(renderer, Plume { pos: p.pos - Vec3::Y * 0.2 * p.size, scale: 1.05 * p.size, frame, next, mirror: (p.pos.x * 7.0).sin() > 0.0, color: [14, 13, 13, (245.0 * left * young) as u8], heat: left, erosion: 1.0 - left });
+                let power = left * young;
+                if idx < 4 && power > 0.05 {
+                    let flicker = 0.84 + 0.16 * (p.age * 17.0 + idx as f32 * 2.3).sin();
+                    let light_pos = p.pos + Vec3::Y * (0.9 * p.size);
+                    renderer.push_point_light(light_pos, 11.0 * p.size.sqrt().clamp(0.7, 2.0), [1.0, 0.54, 0.16], 2.5 * power * flicker);
+                    renderer.push_heat_source(light_pos, 4.5 * p.size.sqrt().clamp(0.7, 2.0), 0.75 * power);
+                }
+                draw_plume(renderer, Plume { pos: p.pos - Vec3::Y * 0.2 * p.size, scale: 1.05 * p.size, frame, next, mirror: (p.pos.x * 7.0).sin() > 0.0, color: [14, 13, 13, (245.0 * power) as u8], heat: left, erosion: 1.0 - left });
             }
         }
         for p in self.puffs.iter().filter(|p| !(plumes && p.plume)) {

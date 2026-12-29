@@ -17,6 +17,7 @@ use crate::game::munitions::Round;
 use crate::game::allies::rescue::RUSH_SPEED;
 use crate::game::shoulder;
 use crate::game::soldier::{self, Hauling, Offhand, Outfit, SoldierPose};
+use crate::game::weapon_anim::WeaponAnim;
 use crate::game::weapons::{Detail, FireMode, Inventory, WeaponKind};
 use crate::game::world::hull::Owner;
 use crate::game::world::World;
@@ -199,6 +200,8 @@ pub struct Player {
     peer: f32,
     pub peer_to: f32,
     recoil_kick: f32,
+    /// Smooth spring-damper first-person weapon animation rig (sway, recoil, draw, cycle, reload).
+    pub anim: WeaponAnim,
     pub death_progress: f32,
     pub gold: u32,
     pub xp: u32,
@@ -322,6 +325,7 @@ impl Player {
             peer: 0.0,
             peer_to: 0.0,
             recoil_kick: 0.0,
+            anim: WeaponAnim::default(),
             death_progress: 0.0,
             gold: 120,
             xp: 0,
@@ -384,6 +388,7 @@ impl Player {
         (self.peer, self.peer_to) = (0.0, 0.0);
         self.light = None;
         self.recoil_kick = 0.0;
+        self.anim.reset();
         self.death_progress = 0.0;
         self.gold = 120;
         self.xp = 0;
@@ -606,6 +611,7 @@ impl Player {
             self.ammo = self.inventory.active_ammo();
             self.fire_mode = w.fire_modes()[0];
             self.burst_left = 0;
+            self.anim.trigger_draw(w);
             true
         } else {
             false
@@ -988,6 +994,7 @@ impl Player {
     ) -> Option<ShotFired> {
         let aim = drive.map_or(aim, |d| d.aim);
         let trigger = drive.map_or(input.left_down, |d| d.fire);
+        let was_airborne = self.airborne;
         self.dry = false;
         self.burdened = self.inventory.pack.weight() > items::CARRY;
         let (_, recoil_recover) = self.inventory.active.recoil_profile();
@@ -1259,6 +1266,22 @@ impl Player {
 
         self.travel(dt, self.position + self.velocity * dt, world);
         self.settle(dt, world);
+        if was_airborne && !self.airborne {
+            self.anim.trigger_land(1.0);
+        }
+        let r_xz = camera.fps_right();
+        let strafe = self.velocity.dot(Vec2::new(r_xz.x, r_xz.z).normalize_or(Vec2::X));
+        let reload_prog = self.reload_progress();
+        self.anim.update(
+            dt,
+            self.inventory.active,
+            camera.fps_yaw,
+            camera.fps_pitch,
+            strafe,
+            self.is_sprinting,
+            self.sights,
+            reload_prog,
+        );
 
         let speed = self.velocity.length();
         if self.airborne {
@@ -1348,6 +1371,8 @@ impl Player {
             let (recoil_step, _) = self.inventory.active.recoil_profile();
             self.recoil = (self.recoil + recoil_step).min(1.0);
             self.recoil_kick = 1.0;
+            let jitter = crate::game::dice::dice().gen_range(-1.0..1.0f32);
+            self.anim.trigger_shot(self.inventory.active, self.sights, jitter);
 
             if self.ammo == 0 && self.inventory.can_reload() {
                 self.start_reload();
@@ -1428,7 +1453,6 @@ impl Player {
     }
 
     pub fn render(&self, renderer: &mut Renderer, camera: &TacticalCamera) {
-        let stats = self.inventory.active_stats();
         let weapon = self.inventory.active;
         let flash_col = [1.65, 0.35, 0.25, 1.0];
         let fps = camera.is_fps() && !self.behind;
@@ -1449,10 +1473,6 @@ impl Player {
             // Eye space (-right, up, forward): determinant +1 keeps front-face winding.
             let view = Mat4::from_cols((-right).extend(0.0), up.extend(0.0), fwd.extend(0.0), camera.eye_position().extend(1.0));
 
-            let bob = (self.walk_phase * 2.0).sin() * 0.010 * stride;
-            let sway = self.walk_phase.sin() * 0.008 * stride;
-            let hip = 1.0 - 0.85 * self.sights;
-            let dip = (self.reload_progress() * std::f32::consts::PI).sin().max(0.0);
             let base = match weapon {
                 w if w.is_handgun() => Vec3::new(-0.105, -0.155, 0.42),
                 WeaponKind::Flamethrower | WeaponKind::M249 | WeaponKind::Gatling | WeaponKind::SmartGun | WeaponKind::Bar | WeaponKind::Mg42 => Vec3::new(-0.150, -0.225, 0.34),
@@ -1462,10 +1482,8 @@ impl Player {
             let sight_y = Detail::of(renderer).sight_height(weapon, self.outfit.weapon(weapon));
             let k = self.sights * self.sights * (3.0 - 2.0 * self.sights);
             let base = base.lerp(Vec3::new(0.0, -sight_y, if weapon.is_handgun() { 0.44 - 0.14 * self.peer } else { 0.26 - 0.10 * self.peer }), k);
-            let carry = ((stride - 0.58) * 1.4).clamp(0.0, 1.0) * (1.0 - k) * (1.0 - dip);
-            let local = Mat4::from_translation(base + Vec3::new(sway * hip, -bob * hip - carry * 0.032 - dip * 0.07, -self.recoil_kick * 0.045))
-                * Mat4::from_rotation_x(-self.recoil_kick * 0.05 * hip - dip * 0.35 + carry * 0.24)
-                * Mat4::from_rotation_z(dip * 0.45 + carry * 0.12);
+            let hip = 1.0 - 0.85 * self.sights;
+            let local = self.anim.viewmodel_matrix(weapon, base, self.walk_phase, stride, k, self.reload_progress());
             // The smart gun turns by itself toward its target.
             let local = match self.lock {
                 Some(at) => {
@@ -1474,7 +1492,7 @@ impl Player {
                 }
                 None => local,
             };
-            soldier::submit_viewmodel(renderer, view, local, weapon, self.reload_progress(), self.offhand, self.outfit, lerp_col([1.0; 4], flash_col, self.hit_flash * 0.5))
+            soldier::submit_viewmodel(renderer, view, local, weapon, self.reload_progress(), self.anim.pump_offset(weapon), self.offhand, self.outfit, lerp_col([1.0; 4], flash_col, self.hit_flash * 0.5))
         } else {
             let plain = if self.role.is_some() { squad_tint(self.outfit) } else { [1.0; 4] };
             let tint = if self.alive { lerp_col(plain, flash_col, self.hit_flash) } else { [0.62, 0.55, 0.54, 1.0] };
@@ -1520,13 +1538,7 @@ impl Player {
             soldier::submit_barrels(renderer, weapon_mat, self.barrel, fps);
         }
         if self.muzzle_flash > 0.05 && self.alive {
-            let (size, color) = if stats.is_flame {
-                (0.16 + self.muzzle_flash * 0.24, [1.0, 0.52, 0.10, 2.8])
-            } else {
-                (0.07 + self.muzzle_flash * if fps { 0.11 } else { 0.20 }, if weapon == WeaponKind::Plasma { [0.25, 0.85, 1.0, 2.6] } else { [1.0, 0.85, 0.28, 2.4] })
-            };
-            let m = soldier::flash_matrix(weapon_mat, weapon, size, self.muzzle_flash * 3.1);
-            renderer.submit(MeshId::Particle, InstanceRaw::new(m, color), weapon_mat.w_axis.truncate(), 1.6);
+            soldier::submit_muzzle_flash(renderer, weapon_mat, weapon, self.muzzle_flash, fps);
         }
     }
 }

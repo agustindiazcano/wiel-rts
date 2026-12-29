@@ -413,7 +413,8 @@ impl Game {
                 self.zombies.fragments(from, p.front, FAN, BALLS, |q| world.in_sight(from, q), &mut self.flame_hits_buf);
                 for i in 0..self.flame_hits_buf.len() {
                     let hit = self.flame_hits_buf[i];
-                    self.effects.spawn_hit(hit.pos, p.front, hit.killed, hit.kind.is_machine());
+                    let bkind = super::effects::BloodKind::of_hostile(hit.kind, hit.xeno);
+                    self.effects.spawn_hit_kind(hit.pos, p.front, hit.killed, false, bkind);
                 }
                 self.reward_hits();
             }

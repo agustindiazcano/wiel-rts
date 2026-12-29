@@ -119,7 +119,7 @@ pub fn compass(r: &mut Renderer, c: &Contacts) {
     let (y, h) = (0.018, 0.030);
     let left = 0.5 - COMPASS_W * 0.5;
     // It fades toward its ends, like the marks
-    let (dark, none) = ([0.004, 0.007, 0.010, 0.72], [0.004, 0.007, 0.010, 0.0]);
+    let (dark, none) = ([0.004, 0.007, 0.010, 0.18], [0.004, 0.007, 0.010, 0.0]);
     let (line, clear) = ([0.62, 0.72, 0.80, 0.75], [0.62, 0.72, 0.80, 0.0]);
     let half = COMPASS_W * 0.5;
     for (x, back, thin) in [(left, [none, dark, none, dark], [clear, line, clear, line]), (0.5, [dark, none, dark, none], [line, clear, line, clear])] {
@@ -139,7 +139,7 @@ pub fn compass(r: &mut Renderer, c: &Contacts) {
             let name = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][k / 3];
             let big = k % 6 == 0;
             let ch = if big { 0.0185 } else { 0.0125 };
-            let col = if k == 0 { [1.0, 0.46, 0.05, a] } else { [0.90, 0.96, 0.86, a * if big { 1.0 } else { 0.75 }] };
+            let col = if k == 0 { ui::fade(ui::AMBER,a) } else { [0.90, 0.96, 0.86, a * if big { 1.0 } else { 0.75 }] };
             draw_text_centered(r, name, x, y + 0.003, ch * 0.72 / c.aspect, ch, col);
         } else {
             r.submit_hud_rect(x - 0.0005, y + h - 0.008, 0.001, 0.008, [0.62, 0.72, 0.80, 0.6 * a]);
@@ -157,7 +157,7 @@ pub fn compass(r: &mut Renderer, c: &Contacts) {
     };
     c.friends.iter().for_each(|&f| dot(f, FRIEND, 0.0125));
     c.hostiles.iter().for_each(|&(e, _)| dot(e, ENEMY, 0.0075));
-    r.submit_hud_rect(0.5 - 0.0008, y - 0.006, 0.0016, 0.009, [1.0, 0.85, 0.40, 0.95]);
+    r.submit_hud_rect(0.5 - 0.0008, y - 0.006, 0.0016, 0.009, ui::AMBER);
 }
 
 /// Distance to the closest moving hostile inside the tracker.
@@ -166,29 +166,34 @@ pub fn closest_motion(hostiles: &[(Vec2, bool)]) -> Option<f32> {
 }
 
 pub fn motion_tracker(r: &mut Renderer, c: &Contacts) {
-    let rad = 0.098;
-    let center = Vec2::new(1.0 - 0.018 - rad / c.aspect, 1.0 - 0.075 - rad);
+    let rad = 0.078;
+    let center = Vec2::new(1.0 - 0.028 - rad / c.aspect, 1.0 - 0.064 - rad);
     let aspect = c.aspect;
     let square = |radius: f32| [center.x - radius / aspect, center.y - radius, 2.0 * radius / aspect, 2.0 * radius];
     let sweep = (c.time / SWEEP).fract();
-    r.submit_hud_glow(square(rad),0.04,ui::hex(0x5E47FF,0.22));
-    r.submit_hud_round(square(rad),rad,ui::hex(0x37326B,0.91),ui::hex(0x070822,0.96));
-    for f in [0.33,0.66,1.0] {
-        r.submit_hud_ring(square(rad*f),rad*f,ui::fade(ui::CYAN,0.35));
-    }
-    let ping=rad*sweep.max(0.03);
-    r.submit_hud_ring(square(ping),ping,ui::fade(ui::GREEN,0.86*(1.0-sweep)));
-    for k in 0..48 {
-        let p=Vec2::from_angle(k as f32 * std::f32::consts::TAU/48.0)*rad;
-        let (s,col)=if k%12==0 {(0.008,ui::AMBER)} else {(0.0028,ui::CYAN)};
-        r.submit_hud_round([center.x+(p.x-0.5*s)/aspect,center.y+p.y-0.5*s,s/aspect,s],s*0.5,col,col);
+    // The engine's round outline scales with its radius. Use fine ticks for range.
+    r.submit_hud_round(square(rad), rad, ui::hex(0x101A23,0.82), ui::hex(0x071015,0.94));
+    let ping = rad * sweep.max(0.02);
+    r.submit_hud_round(square(ping),ping,ui::fade(ui::GREEN,0.08*(1.0-sweep)),ui::fade(ui::GREEN,0.15*(1.0-sweep)));
+    for k in 0..72 {
+        let dir = Vec2::from_angle(k as f32 * std::f32::consts::TAU / 72.0);
+        let major = k % 18 == 0;
+        let size = if major {0.006} else {0.002};
+        let (x,y) = (center.x+dir.x*rad/aspect, center.y+dir.y*rad);
+        r.submit_hud_rect(x-size*0.5/aspect,y-size*0.5,size/aspect,size,if major {ui::AMBER} else {ui::fade(ui::INK,0.67)});
+        if k%2==0 {
+            r.submit_hud_rect(center.x+dir.x*ping/aspect,center.y+dir.y*ping,0.002/aspect,0.002,ui::fade(ui::GREEN,0.75*(1.0-sweep)));
+        }
     }
     let mut rect = |x: f32, y: f32, w: f32, h: f32, col: [f32; 4]| {
         r.submit_hud_round([center.x + x / aspect, center.y + y, w / aspect, h], w.min(h) * 0.5, col, col);
     };
     rect(-0.0007, -rad, 0.0014, 2.0 * rad, ui::fade(ui::CYAN,0.18));
     rect(-rad, -0.0007, 2.0 * rad, 0.0014, ui::fade(ui::CYAN,0.18));
-    rect(-0.004, -0.004, 0.008, 0.008, [0.80, 1.0, 0.85, 0.95]);
+    for i in 0..6 {
+        let width = 0.0025*(i+1) as f32;
+        rect(-width*0.5,-0.009+i as f32*0.002,width,0.0022,ui::INK);
+    }
 
     for &(offset, moving) in c.hostiles {
         let d = offset.length() / TRACKER_RANGE;
