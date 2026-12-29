@@ -6,8 +6,11 @@
 ## Lake Valley (2026-12-29, `map amoeba`)
 
 - [x] Connect the lake, farm, woods and town to the playable organism campaign. Add terrain blocks, distant buildings, breakable windows, three views, body switching, corpse feeding and the police and military response.
-- [ ] Play a full campaign without console shortcuts to tune the food supply, rescue timing and the second wave. Check mouse capture after switching applications on Windows.
-- [ ] Profile occasional submission allocations and slow frames during the military wave in isolation. The UHD 620 run met the median allocation target but had spikes under concurrent CPU load.
+- [ ] 🔴 Play a full campaign by hand: only a scripted player has won it. Difficulty, length, controls, sound, and mouse capture after switching applications on Windows.
+- [ ] 🟡 Run the whole suite on GitHub before merging, and see whether the playthrough test holds on Linux.
+- [ ] 🟡 `CAPTURE` on a host infects instead of dragging. The sac next to the Heart is not solid. Notices show behind the evolution menu.
+- [ ] 🟢 The reception of the hospital is sparse and the back of the market is dim. Armed hosts in first person and the other mutated roles have not been captured.
+- [x] Slow frames of the military wave: they were the paths (`nav/floors.rs`).
 - [x] Moving police and convoy vehicles carry breakable windshields over their stock cabs. The armored carrier has no windshield. Parked kits have individual panes.
 
 ## Master Prioritized Backlog (2026-12-26)
