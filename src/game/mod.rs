@@ -1321,6 +1321,7 @@ impl Game {
                 self.camera.mode = wiel_engine::camera::CameraMode::Tactical3rd;
             }
             self.amoeba.active = false;
+            self.amoeba.intro = None;
         }
         if self.world.map_id == MapId::GraphicsLab {
             // Peaceful visual gallery: no hostiles, player faces the showcase plaza & squad.
@@ -5697,6 +5698,21 @@ mod editor_tests {
         game.menu.ask(MenuAction::Leave, false);
         press(&mut game, KeyCode::Enter);
         assert!(game.menu.open && game.menu.front && game.map_id() == front::SCENES[1].map);
+    }
+
+    #[test]
+    fn leaving_amoeba_during_intro_clears_space_sky_and_cinematic() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::Amoeba);
+        assert!(game.amoeba.active && game.amoeba.space().is_some() && game.cinematic_active());
+        // Leaving mid-intro to another map must restore normal sky and gameplay HUD
+        game.switch_map(MapId::EarthOutpost);
+        assert!(!game.amoeba.active && game.amoeba.space().is_none() && !game.cinematic_active());
+        // Same when returning to the main menu
+        game.switch_map(MapId::Amoeba);
+        assert!(game.amoeba.space().is_some() && game.cinematic_active());
+        game.open_front();
+        assert!(!game.amoeba.active && game.amoeba.space().is_none() && !game.cinematic_active());
     }
 
     #[test]
