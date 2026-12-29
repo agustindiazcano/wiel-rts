@@ -70,6 +70,31 @@ struct FluidDrop {
     can_decal: bool,
 }
 
+/// Rhythmic arterial blood spurt (Enhanced Blood Textures-style heartbeat jet after heavy/fatal hits).
+#[derive(Copy, Clone, Debug)]
+struct ArterialSpurt {
+    pos: Vec3,
+    dir: Vec3,
+    age: f32,
+    life: f32,
+    next_pulse: f32,
+    kind: BloodKind,
+}
+
+/// EBT-style screen-space blood/acid droplet splashed onto the camera lens on heavy hits or close kills.
+/// Placed around the screen periphery (never blocking the center crosshair) and slowly drips downward.
+#[derive(Copy, Clone, Debug)]
+struct ScreenBlood {
+    x: f32,
+    y: f32,
+    size: f32,
+    age: f32,
+    life: f32,
+    drip_speed: f32,
+    kind: BloodKind,
+    seed: u32,
+}
+
 /// Blazing W40k-style superheated Melta thermal beam rendered with concentric core, sheath,
 /// and expanding heat-wave rings.
 #[derive(Copy, Clone, Debug)]
@@ -151,6 +176,8 @@ pub struct Effects {
     pub tracers: Vec<Tracer>,
     pub particles: Vec<Particle>,
     fluid_drops: Vec<FluidDrop>,
+    spurts: Vec<ArterialSpurt>,
+    screen_blood: Vec<ScreenBlood>,
     beams: Vec<ThermalBeam>,
     decals: Vec<TimedDecal>,
     gpu_bursts: Vec<ParticleBurst>,
@@ -180,6 +207,8 @@ impl Default for Effects {
 impl Effects {
     const MAX_PARTICLES: usize = 650;
     const MAX_FLUID_DROPS: usize = 512;
+    const MAX_SPURTS: usize = 24;
+    const MAX_SCREEN_BLOOD: usize = 28;
     const MAX_BEAMS: usize = 16;
     const MAX_TRACERS: usize = 320;
     const MAX_DECALS: usize = 512;
@@ -192,6 +221,8 @@ impl Effects {
             tracers: Vec::with_capacity(Self::MAX_TRACERS),
             particles: Vec::with_capacity(Self::MAX_PARTICLES),
             fluid_drops: Vec::with_capacity(Self::MAX_FLUID_DROPS),
+            spurts: Vec::with_capacity(Self::MAX_SPURTS),
+            screen_blood: Vec::with_capacity(Self::MAX_SCREEN_BLOOD),
             beams: Vec::with_capacity(Self::MAX_BEAMS),
             decals: Vec::with_capacity(Self::MAX_DECALS),
             gpu_bursts: Vec::with_capacity(Self::MAX_GPU_BURSTS),
@@ -213,6 +244,8 @@ impl Effects {
         self.tracers.clear();
         self.particles.clear();
         self.fluid_drops.clear();
+        self.spurts.clear();
+        self.screen_blood.clear();
         self.beams.clear();
         self.decals.clear();
         self.gpu_bursts.clear();
@@ -229,6 +262,59 @@ impl Effects {
 
     pub fn trigger_damage(&mut self, strength: f32) {
         self.damage_vignette = (self.damage_vignette + strength).min(1.0);
+        if strength >= 0.14 {
+            let count = ((strength * 6.0).round() as usize).clamp(2, 6);
+            let kind = if self.acid_blood { BloodKind::AlienAcid } else { BloodKind::Human };
+            self.spawn_screen_blood(count, strength, kind);
+        }
+    }
+
+    /// Splashes EBT-style organic blood/acid droplets onto the camera lens periphery.
+    pub fn spawn_screen_blood(&mut self, count: usize, strength: f32, kind: BloodKind) {
+        let mut rng = crate::game::dice::dice();
+        let s = strength.clamp(0.2, 1.0);
+        for _ in 0..count {
+            // Place around the periphery (radial ring 0.28..0.48 from center so crosshair stays clear)
+            let ang = rng.gen_range(0.0..std::f32::consts::TAU);
+            let rad = rng.gen_range(0.28..0.48);
+            let x = (0.5 + ang.cos() * rad).clamp(0.04, 0.96);
+            let y = (0.5 + ang.sin() * rad * 0.92).clamp(0.05, 0.88);
+            let size = rng.gen_range(0.014..0.036) * (0.7 + 0.45 * s);
+            let life = rng.gen_range(2.2..3.8);
+            let drop = ScreenBlood {
+                x,
+                y,
+                size,
+                age: 0.0,
+                life,
+                drip_speed: rng.gen_range(0.008..0.026),
+                kind,
+                seed: rng.gen(),
+            };
+            if self.screen_blood.len() >= Self::MAX_SCREEN_BLOOD {
+                self.screen_blood.swap_remove(0);
+            }
+            self.screen_blood.push(drop);
+        }
+    }
+
+    /// Starts a brief rhythmic arterial spurt at `pos` along `dir` (EBT heartbeat blood jet).
+    fn spawn_arterial_spurt(&mut self, pos: Vec3, dir: Vec3, life: f32, kind: BloodKind) {
+        if kind == BloodKind::MachineOil {
+            return;
+        }
+        let spurt = ArterialSpurt {
+            pos,
+            dir: dir.normalize_or(Vec3::Y),
+            age: 0.0,
+            life: life.clamp(0.35, 0.95),
+            next_pulse: 0.08,
+            kind,
+        };
+        if self.spurts.len() >= Self::MAX_SPURTS {
+            self.spurts.swap_remove(0);
+        }
+        self.spurts.push(spurt);
     }
 
     pub fn trigger_damage_from(&mut self, strength: f32, toward_source_xz: Vec2) {
@@ -986,17 +1072,17 @@ impl Effects {
                     + right * rng.gen_range(-2.8..2.8)
                     + Vec3::Y * rng.gen_range(2.0..5.8)
             };
-            let dark = rng.gen_range(0.65..1.05);
+            let dark = rng.gen_range(0.50..1.05);
             let max_life = rng.gen_range(0.36..0.85);
             let col = if acid {
                 // Yellowish-green xenomorph acid blood (non-emissive wet liquid)
-                [0.64 * dark, 0.92 * dark, 0.06 * dark, 1.0]
+                [0.60 * dark, 0.90 * dark, 0.05 * dark, 1.0]
             } else if zombie {
-                // Thick dark necrotic crimson-maroon
-                [0.34 * dark, 0.014 * dark, 0.018 * dark, 1.0]
+                // EBT thick dark necrotic crimson-burgundy
+                [0.24 * dark, 0.009 * dark, 0.012 * dark, 1.0]
             } else {
-                // Bright arterial oxygenated crimson
-                [0.64 * dark, 0.025 * dark, 0.022 * dark, 1.0]
+                // EBT deep oxygenated arterial crimson (never cartoonish pink)
+                [0.52 * dark, 0.014 * dark, 0.012 * dark, 1.0]
             };
             let sz = rng.gen_range(0.055..if heavy { 0.155 } else { 0.115 });
             self.push_fluid_drop(FluidDrop {
@@ -1014,23 +1100,29 @@ impl Effects {
 
         // 4. High-count depth-colliding GPU fine droplet mist spray (non-glowing).
         let gpu_col = if acid {
-            [0.64, 0.92, 0.06, 0.96]
+            [0.60, 0.90, 0.05, 0.96]
         } else if zombie {
-            [0.34, 0.015, 0.018, 0.96]
+            [0.24, 0.009, 0.012, 0.96]
         } else {
-            [0.62, 0.022, 0.022, 0.95]
+            [0.52, 0.014, 0.012, 0.95]
         };
         self.push_gpu_burst(ParticleBurst {
             pos,
             vel: fwd * 4.8 + Vec3::Y * 1.4,
             spread: if heavy { 4.6 } else { 3.2 },
-            count: if heavy { 34 } else { 16 },
+            count: if heavy { 38 } else { 18 },
             color: gpu_col,
             size: if acid { 0.042 } else { 0.036 },
             lifetime: if heavy { 0.72 } else { 0.48 },
             gravity: 14.5,
             bounce: 0.12,
         });
+
+        // 5. EBT rhythmic arterial spurt on headshots and fatal hits
+        if heavy {
+            let spurt_dir = (fwd * 0.75 + Vec3::Y * 0.65).normalize_or(Vec3::Y);
+            self.spawn_arterial_spurt(pos, spurt_dir, if headshot { 0.85 } else { 0.58 }, kind);
+        }
     }
 
     /// Explosive visceral blood/acid detonation or robot electric-overload oil burst.
@@ -1867,6 +1959,71 @@ impl Effects {
             }
         }
 
+        // EBT rhythmic arterial spurts: pulse 3-4 bursts of glossy droplets on fatal/headshot wounds
+        let mut spurt_drops = [(Vec3::ZERO, Vec3::ZERO, BloodKind::Human); 12];
+        let mut n_spurt = 0usize;
+        let mut i = 0;
+        while i < self.spurts.len() {
+            let sp = &mut self.spurts[i];
+            sp.age += dt;
+            if sp.age >= sp.life {
+                self.spurts.swap_remove(i);
+                continue;
+            }
+            sp.next_pulse -= dt;
+            if sp.next_pulse <= 0.0 {
+                sp.next_pulse = 0.22;
+                let fade = (1.0 - sp.age / sp.life).clamp(0.25, 1.0);
+                for _ in 0..3 {
+                    if n_spurt < spurt_drops.len() {
+                        spurt_drops[n_spurt] = (sp.pos, sp.dir * (3.6 * fade), sp.kind);
+                        n_spurt += 1;
+                    }
+                }
+            }
+            i += 1;
+        }
+        if n_spurt > 0 {
+            let mut rng = crate::game::dice::dice();
+            for &(pos, base_vel, kind) in &spurt_drops[..n_spurt] {
+                let dark = rng.gen_range(0.55..1.0);
+                let col = match kind {
+                    BloodKind::AlienAcid => [0.60 * dark, 0.90 * dark, 0.05 * dark, 1.0],
+                    BloodKind::Zombie => [0.24 * dark, 0.009 * dark, 0.012 * dark, 1.0],
+                    BloodKind::Human => [0.52 * dark, 0.014 * dark, 0.012 * dark, 1.0],
+                    BloodKind::MachineOil => [0.025, 0.025, 0.032, 1.0],
+                };
+                let vel = base_vel + Vec3::new(rng.gen_range(-1.1..1.1), rng.gen_range(0.4..1.8), rng.gen_range(-1.1..1.1));
+                let life = rng.gen_range(0.32..0.58);
+                self.push_fluid_drop(FluidDrop {
+                    pos,
+                    vel,
+                    size: rng.gen_range(0.055..0.11),
+                    life,
+                    max_life: life,
+                    color: col,
+                    kind,
+                    gravity: 16.0,
+                    can_decal: true,
+                });
+            }
+        }
+
+        // EBT screen blood droplets: slowly drip downward and fade out
+        let mut i = 0;
+        while i < self.screen_blood.len() {
+            let sb = &mut self.screen_blood[i];
+            sb.age += dt;
+            if sb.age >= sb.life {
+                self.screen_blood.swap_remove(i);
+                continue;
+            }
+            // Drip accelerates slightly after initial splash, then slows as it dries
+            let flow = (1.0 - sb.age / sb.life).clamp(0.0, 1.0);
+            sb.y += sb.drip_speed * flow * dt;
+            i += 1;
+        }
+
         // Velocity-stretched fluid droplets: splatter into wet ground decals on impact!
         let mut splats = [(Vec3::ZERO, 0.0f32, BloodKind::Zombie); 8];
         let mut n_splats = 0usize;
@@ -2317,6 +2474,40 @@ impl Effects {
             renderer.submit_hud_gradient([1.0 - wide, 0.0, wide, 1.0], [none, red, none, red]);
         }
 
+        // 4a. EBT-style screen-space blood/acid droplets around camera lens periphery
+        if !menu_open && !self.screen_blood.is_empty() {
+            for sb in &self.screen_blood {
+                let t = (sb.age / sb.life).clamp(0.0, 1.0);
+                let splash_in = (sb.age / 0.06).clamp(0.0, 1.0);
+                let fade_out = ((1.0 - t) / 0.35).clamp(0.0, 1.0);
+                let a = splash_in * fade_out * 0.86;
+                if a <= 0.01 {
+                    continue;
+                }
+                let (core, edge) = match sb.kind {
+                    BloodKind::AlienAcid => ([0.44, 0.72, 0.04, a], [0.24, 0.42, 0.02, a * 0.85]),
+                    BloodKind::MachineOil => ([0.015, 0.015, 0.020, a], [0.008, 0.008, 0.010, a * 0.85]),
+                    BloodKind::Zombie => ([0.16, 0.006, 0.008, a], [0.07, 0.003, 0.004, a * 0.85]),
+                    BloodKind::Human => ([0.34, 0.008, 0.007, a], [0.14, 0.004, 0.004, a * 0.85]),
+                };
+                let w = sb.size / aspect;
+                let h = sb.size * (1.0 + 0.9 * t);
+                let main_rect = [sb.x - w * 0.5, sb.y - sb.size * 0.5, w, h];
+                renderer.submit_hud_glow(main_rect, sb.size * 0.7, [edge[0], edge[1], edge[2], a * 0.35]);
+                renderer.submit_hud_round(main_rect, sb.size * 0.45, core, edge);
+                // 2 organic satellite micro-droplets derived deterministically from seed
+                for k in 0..2u32 {
+                    let h1 = sb.seed.wrapping_mul(2654435761).wrapping_add(k * 97531);
+                    let ang = (h1 & 0xFF) as f32 / 255.0 * std::f32::consts::TAU;
+                    let dist = sb.size * (0.95 + ((h1 >> 8) & 0xFF) as f32 / 255.0 * 1.1);
+                    let ms = sb.size * (0.28 + ((h1 >> 16) & 0xFF) as f32 / 255.0 * 0.24);
+                    let sx = sb.x + ang.cos() * dist / aspect;
+                    let sy = sb.y + ang.sin() * dist;
+                    renderer.submit_hud_round([sx - ms * 0.5 / aspect, sy - ms * 0.5, ms / aspect, ms], ms * 0.5, core, edge);
+                }
+            }
+        }
+
         // 4b. Directional damage arc around center showing where the last hit came from
         if self.damage_dir_timer > 0.02 && player.alive {
             let cam_fwd = camera.forward_xz().normalize_or(Vec2::Y);
@@ -2480,6 +2671,24 @@ mod tests {
         }
         assert!(fx.fluid_drops.is_empty());
         assert!(fx.flames.is_empty());
+    }
+
+    #[test]
+    fn ebt_arterial_spurts_and_screen_blood_emit_and_decay_cleanly() {
+        let mut fx = Effects::new();
+        fx.spawn_blood_kind(Vec3::new(0.0, 1.2, 0.0), Vec2::Y, true, true, BloodKind::Human);
+        assert!(!fx.spurts.is_empty(), "headshot kill should start an arterial spurt");
+        fx.trigger_damage(0.5);
+        assert!(!fx.screen_blood.is_empty(), "heavy player damage should splash screen blood");
+        let y0 = fx.screen_blood[0].y;
+        fx.update(0.25);
+        assert!(fx.screen_blood[0].y > y0, "screen blood droplets should drip downward");
+        for _ in 0..220 {
+            fx.update(0.02);
+        }
+        assert!(fx.spurts.is_empty());
+        assert!(fx.screen_blood.is_empty());
+        assert!(fx.fluid_drops.is_empty());
     }
 
     #[test]
