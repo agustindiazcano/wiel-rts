@@ -277,7 +277,7 @@ const PASSES: [KeyCode; 3] = [KeyCode::Escape, KeyCode::KeyV, KeyCode::KeyC];
 impl Game {
     /// On the ground, wounded or with somebody on top.
     fn off_feet(&self) -> bool {
-        self.player.down.is_some() || self.player.alive && self.player.grip.down()
+        self.player.down.is_some() || self.player.alive && (self.player.grip.down() || self.player.thrown.off())
     }
 
     /// The keys of the player do not reach the body.

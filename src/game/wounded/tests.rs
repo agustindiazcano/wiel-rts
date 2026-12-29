@@ -26,6 +26,7 @@ fn field(roles: &[Role]) -> Game {
 fn until(game: &mut Game, seconds: f32, mut done: impl FnMut(&mut Game) -> bool) -> bool {
     (0..(seconds / DT) as usize).any(|_| {
         game.step(DT, 1280.0, 720.0);
+        game.update_limp();
         done(game)
     })
 }
@@ -257,4 +258,36 @@ fn companions_free_whoever_is_under_them() {
     assert_eq!(game.knock_down(Some(0), 1), 1);
     assert!(until(&mut game, 6.0, |g| g.zombies.alive_count() == 0), "nobody shot it");
     assert!(until(&mut game, 3.0, |g| g.allies.allies[0].ready()));
+}
+
+#[test]
+fn a_blast_throws_the_player_and_the_squad_and_they_get_up() {
+    let mut game = field(&[Role::Rifleman]);
+    let (me, mate) = (game.player.position, game.allies.allies[0].pos);
+    for i in [0, 1] {
+        let at = if i == 0 { me } else { mate } + Vec2::new(-1.2, 0.0);
+        game.player.hp = 100.0;
+        game.hurt_friends(up(at, 0.3), 5.0, 90.0, 0.5);
+    }
+    assert!(game.player.thrown.off() && game.allies.allies[0].thrown.off());
+    assert!(until(&mut game, 1.0, |g| g.player.thrown.drawn() && !g.allies.allies[0].ready()));
+    let mut n = 0;
+    assert!(until(&mut game, 7.0, |g| { n += 1; !g.player.thrown.off() && !g.allies.allies[0].thrown.off() }), "they stay on the ground");
+    assert!((1.0..5.5).contains(&(n as f32 * DT)), "{} s", n as f32 * DT);
+    assert!(game.player.alive && game.player.position.distance(me) > 0.5 && game.allies.allies[0].pos.distance(mate) > 0.5);
+    assert!(until(&mut game, 2.0, |g| g.allies.allies[0].ready()));
+}
+
+#[test]
+fn whoever_falls_wounded_in_the_air_crawls_afterwards() {
+    let mut game = field(&[Role::Rifleman]);
+    game.allies.allies[0].pos = Vec2::new(40.0, 0.0);
+    game.player.hp = 12.0;
+    game.hurt_friends(Vec3::new(-2.0, 0.3, 0.0), 5.0, 90.0, 0.2);
+    assert!(game.player.down.is_some() && game.player.thrown.off());
+    until(&mut game, 6.0, |g| !g.player.thrown.off());
+    let from = game.player.position;
+    game.input.handle_key(KeyCode::KeyW, true);
+    until(&mut game, 1.0, |_| false);
+    assert!(game.player.position.distance(from) > 0.2);
 }

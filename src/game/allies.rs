@@ -23,6 +23,7 @@ use crate::game::limp::Loose;
 use crate::game::ragdoll::Id;
 use crate::game::nav::Nav;
 use crate::game::pounce::Grip;
+use crate::game::thrown::Toss;
 use crate::game::wounded::Crawl;
 use crate::game::player::Stance;
 use crate::game::weapons::{Inventory, WeaponKind};
@@ -229,7 +230,7 @@ pub struct Ally {
     pub weapon: WeaponKind,
     pub vital: Vital,
     /// 0 standing, 1 on the ground.
-    fall: f32,
+    pub(super) fall: f32,
     /// Seconds since the last wound.
     unhurt: f32,
     /// Being treated or treating somebody.
@@ -335,6 +336,8 @@ pub struct Ally {
     pub pinned: f32,
     /// The struggle with whoever threw it down.
     pub grip: Grip,
+    /// What a blast or a heavy blow does to it.
+    pub thrown: Toss,
     /// How it drags itself while it lies wounded.
     pub crawl: Crawl,
     /// Seconds left in a quick weapon swap, ground scavenge reach, or ammo handoff animation.
@@ -455,7 +458,7 @@ impl Ally {
 
     /// On its feet and free to fight.
     pub fn ready(&self) -> bool {
-        self.is_up() && !self.grip.down() && self.pinned_by.is_none() && self.seat.is_none() && self.boarding.is_none() && self.climbing.is_none() && self.errand.is_none()
+        self.is_up() && !self.grip.down() && !self.thrown.off() && self.pinned_by.is_none() && self.seat.is_none() && self.boarding.is_none() && self.climbing.is_none() && self.errand.is_none()
     }
 
     pub fn velocity(&self) -> Vec2 {
@@ -540,6 +543,7 @@ impl Ally {
             pinned_by: None,
             pinned: 0.0,
             grip: Grip::default(),
+            thrown: Toss::default(),
             crawl: Crawl::default(),
             swap: 0.0,
             scavenge_anim: 0.0,
@@ -1389,7 +1393,7 @@ impl AllyManager {
             let ease = 1.0 - (-9.0 * dt).exp();
             ally.crouch += ((ally.stance == Stance::Crouched || ally.scavenge_anim > 0.0) as u32 as f32 - ally.crouch) * ease;
             ally.prone += ((ally.stance == Stance::Prone) as u32 as f32 - ally.prone) * ease;
-            if lying || pinned {
+            if lying || pinned || ally.thrown.off() {
                 ally.reload = 0.0;
             } else if ally.reload > 0.0 {
                 ally.reload -= dt;
@@ -1466,9 +1470,10 @@ impl AllyManager {
             if !lying {
                 ally.crawl.turned = (ally.crawl.turned - dt * 1.8).max(0.0);
             }
-            if lying || pinned || ally.seat.is_some() {
+            if lying || pinned || ally.thrown.off() || ally.seat.is_some() {
                 ally.breath.go(dt, 0.0, gait::FULL);
-                let vel = if lying { ally.lie_wounded(dt, held, world, &mut self.stains) } else { Vec2::ZERO };
+                ally.find_feet(world);
+                let vel = if lying && !ally.thrown.off() { ally.lie_wounded(dt, held, world, &mut self.stains) } else { Vec2::ZERO };
                 (self.velocities[i], ally.vel) = (vel, vel);
                 continue;
             }
@@ -1844,11 +1849,23 @@ impl AllyManager {
         }
     }
 
+    /// Soldier `i` as it stands now.
+    pub(super) fn standing(&self, i: usize) -> SoldierPose {
+        self.pose(i, Self::ground_of(&self.allies[i]))
+    }
+
+    /// A push of `v` m/s along the ground.
+    pub(super) fn nudge(&mut self, i: usize, v: Vec3) {
+        if let Some(vel) = self.velocities.get_mut(i) {
+            *vel += Vec2::new(v.x, v.z);
+        }
+    }
+
     /// Renders articulated friendly soldiers with blue-gray fatigues.
     pub fn render(&self, renderer: &mut Renderer, world: &World) {
         for (i, ally) in self.allies.iter().enumerate() {
             // The dead with a ragdoll are drawn with the others: `Limp`.
-            if ally.hidden() || ally.limp.is_some() || ally.carried.is_some_and(|c| c.unseen) {
+            if ally.hidden() || ally.limp.is_some() || ally.thrown.drawn() || ally.carried.is_some_and(|c| c.unseen) {
                 continue;
             }
             let ground = Self::ground_of(ally);

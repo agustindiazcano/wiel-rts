@@ -101,6 +101,7 @@ pub mod tactics;
 pub mod targeting;
 pub mod touchdown;
 pub mod track;
+pub mod thrown;
 pub mod tumble;
 pub mod ui;
 pub mod vehicles;
@@ -2212,6 +2213,9 @@ impl Game {
         let armed = !self.zombies.shots.is_empty();
         for i in 0..self.bites.len() {
             let bite = self.bites[i];
+            if !armed && !(self.god_mode && self.victims[bite.prey] == Victim::Player) {
+                self.feel_blow(self.victims[bite.prey], bite.damage);
+            }
             let low = rand::Rng::gen_bool(&mut crate::game::dice::dice(), if armed { LEG_SHOTS } else { LEG_BITES });
             let sick = bite.infected && self.menu.threat.infection;
             match self.victims[bite.prey] {

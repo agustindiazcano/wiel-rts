@@ -14,6 +14,7 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 
 use super::harm::{Harm, Nature, Status, SAFE_DOSE};
+use crate::game::shock::{Level, Shock};
 use super::ids::MeshId;
 use super::models::terrain_height;
 use super::ordnance::Ordnance;
@@ -655,12 +656,20 @@ impl Game {
     /// What a blast does to the player and the squad, with `part` of its damage. Whoever is too close
     /// is torn apart.
     pub(super) fn hurt_friends(&mut self, at: Vec3, radius: f32, damage: f32, part: f32) {
-        let from = at + Vec3::Y * 0.35;
+        let shock = Shock { at, radius, damage };
         if !self.player.is_dead() && self.player.aboard.is_none() && !self.god_mode {
             let feet = self.player.world_pos();
             let d = (feet + Vec3::Y * 0.8).distance(at) - self.player.radius;
-            let hit = damage * part * share(d, radius);
-            if hit > 0.0 && self.world.in_sight(from, feet + Vec3::Y * 0.9) {
+            let (open, level) = self.feel_shock(&shock, feet, d, self.player.pose().1 > 0.5 || self.player.down.is_some());
+            let hit = damage * part * share(d, radius) * open;
+            if hit > 0.0 {
+                if self.player.hull <= 0.0 {
+                    match level {
+                        Level::Thrown(v) => self.player.thrown.throw(v),
+                        Level::Pushed(v) => self.player.velocity += Vec2::new(v.x, v.z),
+                        _ => {}
+                    }
+                }
                 let hp = self.player.hp;
                 if self.wound_player(hit, 0.5) {
                     if hit > hp * 1.6 && d < radius * 0.5 {
@@ -681,9 +690,15 @@ impl Game {
             }
             let (feet, hp, yaw, outfit) = (a.feet(), a.hp, a.yaw, a.outfit);
             let d = (feet + Vec3::Y * 0.8).distance(at) - 0.35;
-            let hit = damage * part * share(d, radius);
-            if hit <= 0.0 || !self.world.in_sight(from, feet + Vec3::Y * 0.9) {
+            let (open, level) = self.feel_shock(&shock, feet, d, a.prone > 0.5 || !a.is_up());
+            let hit = damage * part * share(d, radius) * open;
+            if hit <= 0.0 {
                 continue;
+            }
+            match level {
+                Level::Thrown(v) if self.allies.allies[i].seat.is_none() => self.allies.allies[i].thrown.throw(v),
+                Level::Pushed(v) => self.allies.nudge(i, v),
+                _ => {}
             }
             let fell = self.allies.hurt(i, hit);
             let a = &mut self.allies.allies[i];

@@ -1049,7 +1049,7 @@ impl Effects {
                 ui::center(renderer, text.as_str(), 0.5, 0.503, 0.0200, ui::DIM);
                 ui::keys_centered(renderer, &[("R", "FIGHT AGAIN"), ("ESC", "MENU")], 0.5, 0.560, 0.0170);
             }
-        } else if !menu_open && player.alive && !player.grip.down() {
+        } else if !menu_open && player.alive && !player.grip.down() && !player.thrown.off() {
             // 6. Crisp dynamic crosshair: centered in FPS mode, at mouse cursor in 3rd-person
             let (mx, my) = if camera.is_fps() {
                 (0.5, 0.5)

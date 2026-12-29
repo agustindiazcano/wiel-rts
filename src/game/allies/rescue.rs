@@ -422,6 +422,7 @@ impl AllyManager {
     /// keep their pose, for whoever treats them.
     pub fn go_limp(&mut self, limp: &mut Limp) {
         for i in 0..self.allies.len() {
+            self.tumble(i, limp);
             let a = &self.allies[i];
             let slung = a.carried.is_some_and(|c| c.slung.is_some());
             if !a.vital.is_dead() || a.hidden() || a.seat.is_some() || slung {
