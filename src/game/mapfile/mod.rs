@@ -4,6 +4,7 @@
 //! `schema.rs` has the shape of the files, `validate.rs` says what is wrong with them before anything
 //! changes, and `ground.rs` changes the ground in a way that can be taken back. `editor/agent.rs` puts
 //! all of it on the map.
+pub mod brush;
 pub mod ground;
 pub mod schema;
 pub mod validate;

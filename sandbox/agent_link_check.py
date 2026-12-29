@@ -53,6 +53,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert tool("map_validate_patch", **camp)[0]
         ok, text, _ = tool("map_apply_patch", **camp)
         assert ok and json.loads(text)["added"] == 21
+        assert tool("map_show", center=[0, 0], across=30, say="a camp")[0]
         for view in ("top", "angle"):
             ok, _, content = tool("map_capture", view=view, center=[0, 0], across=100)
             assert ok and content[0]["type"] == "image"

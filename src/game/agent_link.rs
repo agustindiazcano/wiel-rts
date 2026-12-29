@@ -20,7 +20,8 @@ use wiel_engine::types::RenderStats;
 
 use super::custom::{dials, Ground, KINDS, SETTINGS};
 use super::editor::palette;
-use super::mapfile::schema::Patch;
+use super::mapfile::ground;
+use super::mapfile::schema::{Patch, Type};
 use super::mapfile::validate;
 use super::models::{custom, terrain_height};
 use super::Game;
@@ -28,8 +29,9 @@ use super::Game;
 /// Longest request.
 const MOST_BYTES: u64 = 4 << 20;
 const PATIENCE: Duration = Duration::from_secs(20);
-/// Frames drawn from the new place before the picture, so that nothing of the old view is left in it.
-const SETTLE: u32 = 4;
+/// Frames drawn for a picture. They go to an image of their own, so the window never shows them, and the
+/// first ones leave the effects that build up over time ready.
+const SETTLE: u32 = 3;
 /// Seconds that a picture waits for the ground to be ready.
 const GROUND_WAIT: f32 = 15.0;
 
@@ -48,7 +50,6 @@ struct Shot {
     look: Vec3,
     across: f32,
     reply: Sender<Answer>,
-    frames: u32,
     waited: f32,
 }
 
@@ -170,11 +171,13 @@ impl Game {
         if r.verb == "capture" {
             match self.frame_shot(&r.with) {
                 Ok((eye, look, across)) => {
+                    let (mid, reach) = (Vec2::new(look.x, look.z), across * 0.5);
+                    self.editor.presence.go(mid - reach, mid + reach, false);
                     self.link.shots += 1;
                     let path = folder().join(format!("capture_{}_{}.png", std::process::id(), self.link.shots % 8));
                     let _ = std::fs::create_dir_all(folder());
                     let _ = std::fs::remove_file(&path);
-                    self.link.shot = Some(Shot { path, eye, look, across, reply: r.reply, frames: 0, waited: 0.0 });
+                    self.link.shot = Some(Shot { path, eye, look, across, reply: r.reply, waited: 0.0 });
                 }
                 Err(e) => drop(r.reply.send(Err(e))),
             }
@@ -199,7 +202,29 @@ impl Game {
                 }))
             }
             "check" if self.editor.active => patch(with).and_then(|p| self.editor.check_patch(&self.world, p)).map(|()| json!({ "valid": true })),
-            "apply" if self.editor.active => patch(with).and_then(|p| self.editor.patch(&mut self.world, p)).map(|r| json!(r)),
+            "apply" if self.editor.active => {
+                let p = patch(with)?;
+                let zone = zone_of(&p);
+                let report = self.editor.patch(&mut self.world, p)?;
+                if let Some((lo, hi)) = zone {
+                    self.editor.presence.go(lo, hi, true);
+                }
+                Ok(json!(report))
+            }
+            "show" if self.editor.active => {
+                if let Some(text) = with["say"].as_str() {
+                    self.editor.presence.say(text);
+                }
+                let number = |v: &Value| v.as_f64().map(|v| v as f32).filter(|v| v.is_finite());
+                let half = self.world.arena_half_size;
+                if let Some((x, z)) = number(&with["center"][0]).zip(number(&with["center"][1])) {
+                    let (mid, reach) = (Vec2::new(x, z).clamp(Vec2::splat(-half), Vec2::splat(half)), number(&with["across"]).unwrap_or(30.0).clamp(4.0, half * 2.0) * 0.5);
+                    self.editor.presence.go(mid - reach, mid + reach, true);
+                } else if !self.editor.presence.is_here() {
+                    self.editor.presence.go(Vec2::splat(-20.0), Vec2::splat(20.0), false);
+                }
+                Ok(json!({ "shown": true }))
+            }
             "undo" if self.editor.active => {
                 if self.editor.undo_patch(&mut self.world) {
                     Ok(json!({ "undone": true }))
@@ -221,8 +246,8 @@ impl Game {
                 Some("finish") => no("the map is not being played"),
                 _ => no("'action' is start or finish"),
             },
-            "selection" | "check" | "apply" | "undo" if trying => no("the author is playing the map: it can only be changed after FINISH"),
-            "selection" | "check" | "apply" | "undo" => no(CLOSED),
+            "selection" | "check" | "apply" | "undo" | "show" if trying => no("the author is playing the map: it can only be changed after FINISH"),
+            "selection" | "check" | "apply" | "undo" | "show" => no(CLOSED),
             _ => no("unknown order"),
         }
     }
@@ -285,32 +310,48 @@ impl Game {
         self.world.made.as_ref().is_none_or(|m| m.land.stale == 0)
     }
 
-    /// Draws a frame, from another place while the agent waits for a picture.
+    /// Draws the frame of the window, and before it the picture that the agent waits for, from its own camera.
     pub fn render(&mut self, renderer: &mut Renderer) -> RenderStats {
         let ready = self.ground_is_drawn();
-        let Some(shot) = self.link.shot.as_mut().filter(|s| ready || s.waited > GROUND_WAIT) else { return self.draw(renderer) };
-        shot.frames += 1;
-        let last = shot.frames >= SETTLE;
-        if last {
-            renderer.screenshot_request = Some(shot.path.clone());
-        }
-        let (eye, look) = (shot.eye, shot.look);
-        let was = (self.camera.cinematic.replace((eye, look)), std::mem::replace(&mut self.camera.target, look), std::mem::replace(&mut self.hide_hud, true), self.camera.far);
-        self.camera.far = was.3.max(eye.distance(look) * 1.6);
-        let stats = self.draw(renderer);
-        (self.camera.cinematic, self.camera.target, self.hide_hud, self.camera.far) = was;
-        if last {
-            if let Some(shot) = self.link.shot.take() {
-                let answer = if shot.path.exists() {
-                    Ok(json!({ "png": shot.path, "center": [look.x, look.z], "meters_across_the_height": shot.across, "north": "up in the view from the top" }))
-                } else {
-                    no("this graphics card cannot take pictures of the window")
-                };
-                let _ = shot.reply.send(answer);
+        if let Some(shot) = self.link.shot.take_if(|s| ready || s.waited > GROUND_WAIT) {
+            renderer.draw_apart(true);
+            for k in 0..SETTLE {
+                if k + 1 == SETTLE {
+                    renderer.screenshot_request = Some(shot.path.clone());
+                }
+                self.draw_from(renderer, shot.eye, shot.look, true);
             }
+            renderer.draw_apart(false);
+            let answer = if shot.path.exists() {
+                Ok(json!({ "png": shot.path, "center": [shot.look.x, shot.look.z], "meters_across_the_height": shot.across, "north": "up in the view from the top" }))
+            } else {
+                no("this graphics card cannot take pictures")
+            };
+            let _ = shot.reply.send(answer);
         }
+        if self.editor.active && self.editor.presence.follow && !self.menu.open {
+            let (eye, look) = self.editor.presence.view();
+            return self.draw_from(renderer, eye, look, false);
+        }
+        self.draw(renderer)
+    }
+
+    /// Draws a frame from `eye`, and leaves the camera of the author as it was.
+    fn draw_from(&mut self, renderer: &mut Renderer, eye: Vec3, look: Vec3, bare: bool) -> RenderStats {
+        let was = (self.camera.cinematic.replace((eye, look)), std::mem::replace(&mut self.camera.target, look), self.hide_hud, self.camera.far);
+        self.hide_hud |= bare;
+        self.camera.far = was.3.max(eye.distance(look) * 1.6);
+        self.editor.presence.hidden = true;
+        let stats = self.draw(renderer);
+        self.editor.presence.hidden = false;
+        (self.camera.cinematic, self.camera.target, self.hide_hud, self.camera.far) = was;
         stats
     }
+}
+
+/// Box around everything that `p` places.
+fn zone_of(p: &Patch) -> Option<(Vec2, Vec2)> {
+    p.upsert.iter().filter(|e| e.what != Type::Environment && (e.pos.is_some() || e.path.is_some() || e.polygon.is_some())).map(ground::bounds).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
 }
 
 /// Everything that can be named in a patch.
@@ -326,6 +367,7 @@ fn assets() -> Value {
         "weapons": validate::weapons().map(|w| w.1).collect::<Vec<_>>(),
         "surfaces": Ground::LABELS.iter().map(|g| validate::code(g)).collect::<Vec<_>>(),
         "terrain_ops": { "surface": "only the texture, in 'surface'", "raise": "up by 'height'", "lower": "down by 'height'", "level": "flat at 'height'", "lake": "'height' meters under the water, which is at 0" },
+        "brushes": { "scatter": "woods, rocks and ferns over a zone; it goes around water, roads, slopes and what is there", "line": "fences, walls and barriers end to end along a path", "curve": "bends a path or polygon", "ragged": "meters that an edge wanders: 1 to 3 for lakes and woods, 0.3 for dirt roads", "rough": "meters of bumps on a hill" },
         "ground_limits": { "lowest": custom::DEEPEST, "highest": custom::HIGHEST },
         "environment_numbers": numbers,
         "environment_choices": choices,

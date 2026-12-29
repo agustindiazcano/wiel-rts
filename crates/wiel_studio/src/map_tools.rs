@@ -50,6 +50,7 @@ pub fn call(name: &str, args: &Value) -> Option<Result<Vec<Value>, String>> {
         "map_undo_patch" => "undo",
         "map_play_test" => "play",
         "map_capture" => "capture",
+        "map_show" => "show",
         _ => return None,
     };
     Some(ask(verb, args).and_then(|v| {
@@ -94,10 +95,18 @@ pub fn definitions() -> Vec<Value> {
         "additionalProperties": false,
         "properties": {
             "id": { "type": "string", "description": "Yours, stable and unique: sending the same id again replaces that entry." },
-            "type": { "enum": ["prop", "unit", "squad", "terrain_op", "environment"] },
+            "type": { "enum": ["prop", "unit", "squad", "scatter", "line", "terrain_op", "environment"], "description": "scatter: woods and rocks over a zone, up to 600 models. line: fences and walls along a path" },
             "pos": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "[x, y, z] in meters; y is the height over the ground, usually 0" },
             "yaw_deg": { "type": "number", "description": "0 looks to +z, 90 to +x, 180 to the north (-z)" },
             "prefab": { "type": "string", "description": "prop: a name of map_list_assets" },
+            "prefabs": { "type": "array", "items": { "type": "string" }, "description": "scatter and line: models to choose from; repeat a name to use it more" },
+            "spacing": { "type": "number", "description": "scatter: meters between models, 5 if missing. line: length of each model if missing" },
+            "clumps": { "type": "number", "description": "scatter: 0 even, 1 thick patches with clearings" },
+            "vary": { "type": "number", "description": "scatter and line: how much sizes differ, 0 to 0.5" },
+            "seed": { "type": "integer" },
+            "curve": { "type": "boolean", "description": "bends path or polygon softly through its points: use it for roads, rivers and lakes" },
+            "ragged": { "type": "number", "description": "meters that the edge of the zone wanders, so that it looks natural" },
+            "rough": { "type": "number", "description": "terrain_op: meters of bumps" },
             "scale": { "type": "number", "description": "prop" },
             "unit": { "type": "string", "description": "unit and squad: a name of map_list_assets. Lights, fires, structures and things to pick up are units too" },
             "count": { "type": "integer", "description": "squad: 1 to 40" },
@@ -129,13 +138,21 @@ pub fn definitions() -> Vec<Value> {
         tool("map_validate_patch", "Says what is wrong with a patch without applying it.", patch.clone()),
         tool("map_apply_patch", "Changes your layer of the open map. The author sees it at once and can undo it with Ctrl+Z. All of it is applied, or nothing. You cannot change what the author placed. The author saves the map, not you.", patch),
         tool("map_undo_patch", "Takes back your last patch, if the author did nothing after it.", nothing()),
-        tool("map_capture", "Picture of the open map. Look at it after each change.", json!({
+        tool("map_capture", "Picture of the open map from your own camera; the view of the author does not move. Look at it after each change.", json!({
             "type": "object",
             "properties": {
                 "view": { "enum": ["top", "angle"], "description": "top: from above, north up" },
                 "center": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "[x, z]; where the author looks if missing" },
                 "across": { "type": "number", "description": "meters that fit in the height of the picture, 60 if missing" },
                 "from_deg": { "type": "number", "description": "angle: side from where it looks, 0 is from the south" }
+            }
+        })),
+        tool("map_show", "Flies your drone to a place and shows a short text beside it, so that the author sees where you are and what you are about to do. Use it before each step.", json!({
+            "type": "object",
+            "properties": {
+                "center": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "[x, z]" },
+                "across": { "type": "number", "description": "meters of the zone, 30 if missing" },
+                "say": { "type": "string", "description": "up to 70 letters, in English capitals on the screen" }
             }
         })),
         tool("map_play_test", "Starts the battle on the map, or finishes it and goes back to the editor with everything as before.", json!({

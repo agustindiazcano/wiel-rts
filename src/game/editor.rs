@@ -6,6 +6,7 @@ pub mod file;
 pub mod palette;
 mod panel;
 mod pointer;
+pub mod presence;
 pub mod scene;
 pub mod tools;
 pub mod ui;
@@ -172,6 +173,7 @@ pub struct Editor {
     sources: Vec<Source>,
     /// Ground under the mouse, for an agent that is told "here".
     pub pointed: Option<Vec2>,
+    pub presence: presence::Presence,
     /// What the agent put on the map, and the last number given to one of its units.
     pub layer: Arc<Layer>,
     last_id: u32,
@@ -252,6 +254,7 @@ impl Default for Editor {
             picks: Vec::new(),
             sources: Vec::new(),
             pointed: None,
+            presence: Default::default(),
             layer: Arc::default(),
             last_id: 0,
             agent_stamp: None,
@@ -334,6 +337,7 @@ impl Editor {
         }
         self.clips.retain(|c| matches!(c, Clip::Prop(_, Source::Kit(_))) || world.made.is_some() && matches!(c, Clip::Mark(_)));
         self.layer = Arc::default();
+        self.presence = Default::default();
         if world.city.is_some() {
             return;
         }

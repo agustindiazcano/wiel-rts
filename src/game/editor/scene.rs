@@ -27,7 +27,7 @@ pub fn ring(renderer: &mut Renderer, p: Vec2, r: f32, color: [f32; 4]) {
     }
 }
 
-fn piece(renderer: &mut Renderer, size: Vec3, rot: Quat, at: Vec3, color: [f32; 4]) {
+pub(super) fn piece(renderer: &mut Renderer, size: Vec3, rot: Quat, at: Vec3, color: [f32; 4]) {
     renderer.submit(MeshId::Particle, InstanceRaw::new(Mat4::from_scale_rotation_translation(size, rot, at), color), at, size.max_element());
 }
 
@@ -36,6 +36,7 @@ impl Editor {
         let outlined = self.picks.iter().filter_map(|p| if let Pick::Prop(i) = p { world.props.get(*i) } else { None });
         outlined.take(OUTLINES).for_each(|p| self.outline(renderer, p));
         self.render_marks(renderer, world);
+        self.presence.render(renderer, cam);
         let Some(at) = self.aim(world, cam, mouse, screen).filter(|_| !super::ui::covers(mouse / screen)) else { return };
         if let Some(t) = self.tool {
             let c = match t {
@@ -108,8 +109,9 @@ impl Editor {
         }
     }
 
-    pub fn render_hud(&self, renderer: &mut Renderer, mouse: Vec2, screen: Vec2) {
+    pub fn render_hud(&self, renderer: &mut Renderer, cam: &TacticalCamera, mouse: Vec2, screen: Vec2) {
         use std::fmt::Write;
+        self.presence.render_hud(renderer, cam);
         let mouse = mouse / screen;
         if let Some(from) = self.boxed.map(|p| p / screen).filter(|p| p.distance(mouse) > 0.005) {
             let (lo, hi) = (from.min(mouse), from.max(mouse));

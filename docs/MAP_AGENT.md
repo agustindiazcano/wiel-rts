@@ -18,7 +18,8 @@ The game listens only on `127.0.0.1`, on a port and with a key that change every
 | `map_validate_patch` | Errors of a patch, without applying it |
 | `map_apply_patch` | Applies it as one step: `Ctrl+Z` undoes it whole |
 | `map_undo_patch` | Undoes the last patch, only if the author did nothing after it |
-| `map_capture` | Picture from the top (north up) or at an angle |
+| `map_capture` | Picture from the top (north up) or at an angle, from the camera of the agent |
+| `map_show` | Flies the drone of the agent to a place, with a short text |
 | `map_play_test` | `START` and `FINISH` |
 
 ## Who owns what
@@ -27,6 +28,20 @@ The game listens only on `127.0.0.1`, on a port and with a key that change every
 - `AI MAY CHANGE IT`, in the panel, gives the agent what is selected, also what the author placed. Pieces that came with a map of the game cannot be given.
 - Changes of the ground remember what they moved, in `agent_ground.txt`. They can be taken back later and what the author sculpted before or after stays.
 - An agent never saves: the author does, with `SAVE`.
+
+## Seeing it work
+The agent has a camera of its own. A drone with its name flies to what it works on and marks the edge of it, and `FOLLOW AI` shows what the drone sees until the author moves the view. Its pictures are drawn to another image (`Renderer::draw_apart` of the engine): the window keeps its view, but it waits for those frames.
+
+## Brushes
+| Entry | What it makes |
+|---|---|
+| `scatter` | Woods, rocks and ferns over a `polygon`, a `path` with `width` or a circle. `prefabs` (a name that comes twice is used twice as much), `spacing`, `clumps` from 0 to 1, `vary` for the sizes and `seed`. It goes around water, roads, slopes and what is there. 600 models at most |
+| `line` | Fences, walls and barriers end to end along `path` |
+| `curve: true` | Bends the points of a `path` or `polygon`: roads, rivers, lakes |
+| `ragged` | Meters that the edge of a zone wanders. 1 to 3 for lakes and mud, 0.3 for a road |
+| `rough` | Meters of bumps on `raise`, `lower` and `level` |
+
+A `scatter` or a `line` is saved as one `prop` for each model, with its `group`. Sending the same `id` again replaces all of them, and removing it removes them all. `sandbox/agent/valley.json` uses every one, and `sandbox/agent_brushes_tour.txt` captures it.
 
 ## The file
 An agent without MCP can write `agent_layer.json` while the map is open. The game looks at it twice a second, takes all of it or nothing, and leaves the answer in `agent_report.json`.
@@ -45,4 +60,4 @@ An agent without MCP can write `agent_layer.json` while the map is open. The gam
 - Shape in `src/game/mapfile/schema.rs`, rules in `validate.rs`.
 
 ## Without an agent
-`agent apply|check FILE|undo|map|assets|selection|allow on|off|link` in the console. `sandbox/agent_layer_tour.txt` captures it. `python sandbox/agent_link_check.py target/iter` drives a real game through `wiel_studio mcp`, in under a minute.
+`agent apply|check FILE|undo|map|assets|selection|allow on|off|show X Z ACROSS TEXT|follow on|off|link` in the console. `sandbox/agent_layer_tour.txt` captures it. `python sandbox/agent_link_check.py target/iter` drives a real game through `wiel_studio mcp`, in under a minute.

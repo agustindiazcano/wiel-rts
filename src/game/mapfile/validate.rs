@@ -11,7 +11,7 @@ use crate::game::weapons::WeaponKind;
 use crate::game::workshop::{has_gear, has_gun, has_health};
 
 /// Most entries of a layer, and most points of a zone.
-pub const MOST: usize = 800;
+pub const MOST: usize = 2000;
 const MOST_POINTS: usize = 64;
 const MOST_SQUAD: u32 = 40;
 
@@ -54,7 +54,7 @@ fn far(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
-fn unknown<'a>(what: &str, name: &str, all: impl Iterator<Item = &'a str>) -> String {
+pub fn unknown<'a>(what: &str, name: &str, all: impl Iterator<Item = &'a str>) -> String {
     let mut near: Vec<(usize, &str)> = all.map(|n| (if n.contains(name) || name.contains(n) { 1 } else { far(name, n) }, n)).collect();
     near.sort();
     let near: Vec<&str> = near.iter().take(4).map(|n| n.1).collect();
@@ -76,7 +76,7 @@ pub fn check(e: &Entity, limits: &Limits, out: &mut Vec<String>) {
         return bad("the maps of the game only take entries of type 'prop'; units, ground and weather need a map made in the editor".into());
     }
     // A field in the wrong type of entry would be ignored: better to say so.
-    let fields: [(&str, bool, &[Type]); 17] = [
+    let fields: [(&str, bool, &[Type]); 19] = [
         ("prefab", e.prefab.is_some(), &[Type::Prop]),
         ("unit", e.unit.is_some(), &[Type::Unit, Type::Squad]),
         ("count", e.count.is_some(), &[Type::Squad]),
@@ -93,13 +93,15 @@ pub fn check(e: &Entity, limits: &Limits, out: &mut Vec<String>) {
         ("radius", e.radius.is_some(), &[Type::TerrainOp, Type::Squad]),
         ("height", e.height.is_some(), &[Type::TerrainOp]),
         ("feather", e.feather.is_some(), &[Type::TerrainOp]),
+        ("curve, ragged and rough", e.curve || e.ragged.or(e.rough).is_some(), &[Type::TerrainOp]),
+        ("prefabs, spacing, clumps, vary and seed", e.prefabs.is_some() || e.spacing.or(e.clumps).or(e.vary).is_some() || e.seed.is_some(), &[]),
         ("set", e.set.is_some(), &[Type::Environment]),
     ];
     for (name, there, _) in fields.iter().filter(|f| f.1 && !f.2.contains(&e.what)) {
         debug_assert!(there);
         bad(format!("'{name}' has no use in an entry of this type"));
     }
-    let numbers = [e.yaw_deg, e.scale, e.width, e.radius, e.height, e.feather];
+    let numbers = [e.yaw_deg, e.scale, e.width, e.radius, e.height, e.feather, e.ragged, e.rough];
     if numbers.iter().flatten().any(|v| !v.is_finite()) || e.yaw_deg.is_some_and(|y| y.abs() > 3600.0) {
         bad("a number is out of range".into());
     }
@@ -144,7 +146,7 @@ pub fn check(e: &Entity, limits: &Limits, out: &mut Vec<String>) {
                 bad("units stand on the ground: the second number of 'pos' is 0".into());
             }
         }
-        Type::Squad => bad("a squad has to be split into its units first".into()),
+        Type::Squad | Type::Scatter | Type::Line => bad("it has to be split into its units or models first".into()),
         Type::TerrainOp => zone(e, &off, &mut bad),
         Type::Environment => match &e.set {
             Some(set) if !set.is_empty() => set.iter().for_each(|(k, v)| {
@@ -201,6 +203,9 @@ fn zone(e: &Entity, off: &impl Fn(f32, f32) -> bool, bad: &mut impl FnMut(String
     }
     if e.feather.is_some_and(|f| !(0.0..=200.0).contains(&f)) {
         bad("'feather' goes from 0 to 200 meters".into());
+    }
+    if e.ragged.is_some_and(|r| !(0.0..=30.0).contains(&r)) || e.rough.is_some_and(|r| !(0.0..=20.0).contains(&r)) {
+        bad("'ragged' goes from 0 to 30 meters and 'rough' from 0 to 20".into());
     }
     if let Some(name) = e.surface.as_deref().filter(|n| Ground::named(n).is_none()) {
         let all: Vec<String> = Ground::LABELS.iter().map(|l| code(l)).collect();

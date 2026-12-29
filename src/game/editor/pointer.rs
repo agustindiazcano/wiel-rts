@@ -339,6 +339,7 @@ impl Editor {
                     self.commit(world);
                 }
             }
+            Act::Follow => self.presence.follow = !self.presence.follow,
             Act::Agent => {
                 let (_, allowed) = self.agent_may(world);
                 self.allow_agent(world, !allowed);

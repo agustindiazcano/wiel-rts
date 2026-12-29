@@ -16,6 +16,10 @@ pub enum Type {
     Unit,
     /// Several units at once. It is kept as one `unit` per head, with `group`.
     Squad,
+    /// Models thrown over a zone as nature would: woods, rocks, ferns. It is kept as one `prop` each, with `group`.
+    Scatter,
+    /// Models one after the other along `path`: fences, walls, barriers. Kept as `prop`s too.
+    Line,
     TerrainOp,
     /// Settings of the sky, the weather, the water and the rules.
     Environment,
@@ -95,6 +99,29 @@ pub struct Entity {
     pub feather: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub set: Option<BTreeMap<String, Value>>,
+    /// `path` and `polygon` bend softly through their points.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub curve: bool,
+    /// Meters that the edge of the zone wanders, so that it does not look drawn with a ruler.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ragged: Option<f32>,
+    /// Meters of bumps on what goes up or down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rough: Option<f32>,
+    /// Several models to choose from. One that comes twice is used twice as much.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefabs: Option<Vec<String>>,
+    /// Meters between two models.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spacing: Option<f32>,
+    /// From 0, all over the zone, to 1, in thick patches with clearings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clumps: Option<f32>,
+    /// How much the sizes differ, from 0 to 0.5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vary: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u32>,
     /// The author changed it by hand: agents leave it alone until the author allows it again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
@@ -129,6 +156,14 @@ impl Entity {
             height: None,
             feather: None,
             set: None,
+            curve: false,
+            ragged: None,
+            rough: None,
+            prefabs: None,
+            spacing: None,
+            clumps: None,
+            vary: None,
+            seed: None,
             locked: false,
         }
     }

@@ -3,7 +3,8 @@
 //! before or after.
 use std::fmt::Write;
 
-use glam::Vec2;
+use glam::{Vec2, Vec3};
+use wiel_engine::mesh::builder::fbm3;
 
 use super::schema::{Entity, Op};
 use crate::game::custom::Ground;
@@ -25,8 +26,41 @@ pub struct Cells {
     under: Vec<u8>,
 }
 
+/// `points` with a soft bend through each one, in stretches of a couple of meters (Catmull-Rom).
+pub fn bent(points: &[[f32; 2]], closed: bool) -> Vec<[f32; 2]> {
+    let n = points.len();
+    if n < 3 {
+        return points.to_vec();
+    }
+    let at = |k: isize| Vec2::from(if closed { points[k.rem_euclid(n as isize) as usize] } else { points[k.clamp(0, n as isize - 1) as usize] });
+    let mut out = Vec::new();
+    for k in 0..if closed { n } else { n - 1 } as isize {
+        let (a, b, c, d) = (at(k - 1), at(k), at(k + 1), at(k + 2));
+        let steps = (b.distance(c) / 2.0).ceil().clamp(1.0, 40.0) as usize;
+        for s in 0..steps {
+            let t = s as f32 / steps as f32;
+            let p = b * 2.0 + (c - a) * t + (a * 2.0 - b * 5.0 + c * 4.0 - d) * (t * t) + (b * 3.0 - a - c * 3.0 + d) * (t * t * t);
+            out.push((p * 0.5).to_array());
+        }
+    }
+    if !closed {
+        out.push(points[n - 1]);
+    }
+    out
+}
+
+/// `e` with its curves already drawn.
+pub fn drawn(e: &Entity) -> Entity {
+    let mut e = e.clone();
+    if e.curve {
+        e.path = e.path.map(|p| bent(&p, false));
+        e.polygon = e.polygon.map(|p| bent(&p, true));
+    }
+    e
+}
+
 /// Meters from `p` to the edge of the zone: positive inside.
-fn depth(e: &Entity, p: Vec2) -> f32 {
+pub fn depth(e: &Entity, p: Vec2) -> f32 {
     if let Some(poly) = &e.polygon {
         let (mut inside, mut near) = (false, f32::MAX);
         for (k, &b) in poly.iter().enumerate() {
@@ -51,7 +85,7 @@ fn to_segment(p: Vec2, a: Vec2, b: Vec2) -> f32 {
 }
 
 /// Corners of the box around the zone.
-fn bounds(e: &Entity) -> (Vec2, Vec2) {
+pub fn bounds(e: &Entity) -> (Vec2, Vec2) {
     let spread = |points: &[[f32; 2]], by: f32| {
         let (lo, hi) = points.iter().map(|&p| Vec2::from(p)).fold((Vec2::MAX, Vec2::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
         (lo - by, hi + by)
@@ -72,7 +106,10 @@ impl Cells {
 
     /// What `e` does to `land` as it is now, without doing it. `None` if it is off the map.
     pub fn bake(e: &Entity, land: &Land) -> Option<Self> {
+        let e = &drawn(e);
+        let ragged = e.ragged.unwrap_or(0.0);
         let (lo, hi) = bounds(e);
+        let (lo, hi) = (lo - ragged, hi + ragged);
         let area = land.within(lo, hi)?;
         let (op, texture) = (e.op?, e.surface.as_deref().and_then(Ground::named));
         let (goal, feather) = (e.height.unwrap_or(0.0), e.feather.unwrap_or(FEATHER).max(0.01));
@@ -80,7 +117,13 @@ impl Cells {
         for z in area.z0..=area.z1 {
             for x in area.x0..=area.x1 {
                 let i = z * land.size.nodes() + x;
-                let (d, h) = (depth(e, land.spot(i)), land.heights[i]);
+                let (p, h) = (land.spot(i), land.heights[i]);
+                let noise = |scale: f32, layer: f32| fbm3(Vec3::new(p.x * scale, layer, p.y * scale), 4) * 2.0 - 1.0;
+                let mut d = depth(e, p);
+                if ragged > 0.0 {
+                    d += (noise(0.13, 4.5) * 2.2).clamp(-1.0, 1.0) * ragged;
+                }
+                let goal = goal + e.rough.map_or(0.0, |r| noise(0.09, 23.5) * 1.8 * r);
                 let t = (d / feather).clamp(0.0, 1.0);
                 let k = t * t * (3.0 - 2.0 * t);
                 let to = match op {
@@ -162,6 +205,8 @@ impl Cells {
 /// Changes when the zone or what it does changes.
 fn mark_of(e: &Entity) -> u64 {
     let text = format!("{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}", e.op, e.surface, e.polygon, e.path, e.width, e.pos, e.radius, e.height, e.feather);
+    // Written apart, so that the marks of older files stay good.
+    let text = if e.curve || e.ragged.is_some() || e.rough.is_some() { format!("{text}{}{:?}{:?}", e.curve, e.ragged, e.rough) } else { text };
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
 }
 

@@ -81,7 +81,7 @@ impl Editor {
         const PICK: &str = "SELECT SOMETHING FIRST: CLICK IT, OR DRAG A BOX AROUND IT";
         let mut x = 0.003;
         let mut button = |act: Act, label: &str, wide: f32, ok: bool, why: &'static str, help: &'static str| {
-            s.put(Vec2::new(x, 0.006), Vec2::new(wide - 0.002, BAR - 0.012), Look::Button, act, label).needs(ok, why).help(help).on(act == Act::Save && self.dirty);
+            s.put(Vec2::new(x, 0.006), Vec2::new(wide - 0.002, BAR - 0.012), Look::Button, act, label).needs(ok, why).help(help).on(act == Act::Save && self.dirty || act == Act::Follow && self.presence.follow);
             x += wide;
         };
         button(Act::Menu, "MENU", 0.036, true, "", "PAUSE MENU   ESC");
@@ -97,6 +97,7 @@ impl Editor {
         button(Act::Paste, "PASTE", 0.042, !self.clips.is_empty(), "NOTHING WAS COPIED", "CTRL+V, WHERE THE MOUSE IS");
         button(Act::Turn, "TURN", 0.036, some || self.brush.is_some(), PICK, "TURN AN EIGHTH   R");
         button(Act::Delete, "DELETE", 0.047, some, PICK, "DEL");
+        button(Act::Follow, "FOLLOW AI", 0.062, self.presence.is_here(), "THE AI HAS NOT DONE ANYTHING ON THIS MAP YET", "SEE WHAT THE AI SEES; YOUR VIEW STAYS WHERE IT IS");
         let left = Vec2::new(x + 0.004, 0.006);
         let size = Vec2::new(0.998 - left.x, BAR - 0.012);
         match made {

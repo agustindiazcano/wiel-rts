@@ -1071,6 +1071,13 @@ impl Game {
             self.turn_wheel();
         }
         self.place_command_view(dt);
+        self.editor.presence.tick(dt);
+        let i = &self.input;
+        let moves = [KeyCode::KeyW, KeyCode::KeyA, KeyCode::KeyS, KeyCode::KeyD].into_iter().any(|k| i.is_key_down(k)) && !self.editor.is_typing();
+        // The author takes the view back by using it.
+        if !over && (i.right_down || i.middle_down || i.left_down || i.scroll_delta.abs() > 1e-4) || moves {
+            self.editor.presence.follow = false;
+        }
         self.editor.update(&mut self.world, &self.input, &self.camera, screen, dt);
         self.update_made_in_editor(dt);
         if let Some(request) = self.editor.request.take() {
@@ -2743,7 +2750,7 @@ impl Game {
         }
         if !self.hide_hud && self.editor.active {
             if !self.menu.open {
-                self.editor.render_hud(renderer, self.input.mouse_pos, self.screen_size());
+                self.editor.render_hud(renderer, &self.camera, self.input.mouse_pos, self.screen_size());
                 self.editor.render_note(renderer);
             }
         } else if self.amoeba.active && !self.menu.open && !self.hide_hud {

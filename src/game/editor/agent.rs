@@ -14,6 +14,7 @@ use serde_json::json;
 use super::file::{self, Source};
 use super::{palette, Change, Editor, Pick, Step};
 use crate::game::custom::{kind_named, Made, Mark, Plan, What, MOST_MARKS};
+use crate::game::mapfile::brush::{self, Site};
 use crate::game::mapfile::ground::Cells;
 use crate::game::mapfile::schema::{Entity, File, Patch, Type, VERSION};
 use crate::game::mapfile::validate::{self, Limits, MOST};
@@ -204,14 +205,26 @@ impl Editor {
             }
             gone.extend(named);
         }
-        // A new version of a squad takes the place of all of the old one.
-        let squads: Vec<&str> = patch.upsert.iter().filter(|e| e.what == Type::Squad).map(|e| e.id.as_str()).collect();
+        // A new version of a squad, a wood or a line takes the place of all of the old one.
+        let squads: Vec<&str> = patch.upsert.iter().filter(|e| matches!(e.what, Type::Squad | Type::Scatter | Type::Line)).map(|e| e.id.as_str()).collect();
         gone.extend(there.iter().filter(|e| e.group.as_deref().is_some_and(|g| squads.contains(&g))));
         let ids: Vec<String> = patch.upsert.iter().map(|e| e.id.clone()).collect();
         for (k, id) in ids.iter().enumerate().filter(|(k, id)| ids[..*k].contains(id)) {
             wrong.push(format!("{id}: it comes twice (entry {})", k + 1));
         }
         let upsert = validate::split(patch.upsert, &mut wrong);
+        let upsert = {
+            // What goes away with this patch leaves its place free.
+            let leaves = |i: usize| self.layer.items.iter().any(|t| matches!(t.hold, Hold::Prop(k) if k == i) && (gone.iter().any(|g| g.id == t.entity.id) || ids.contains(&t.entity.id)));
+            let mut taken = Vec::new();
+            if upsert.iter().any(|e| e.what == Type::Scatter) {
+                let going: Vec<bool> = (0..world.props.len()).map(leaves).collect();
+                taken.extend(world.props.iter().zip(going).filter(|(p, going)| !p.is_removed() && !going).map(|(p, _)| (p.xz(), p.collider.map_or(0.6, |c| (c.max - c.min).x.max((c.max - c.min).z) * 0.5))));
+                taken.extend(world.made.iter().flat_map(|m| &m.plan.marks).map(|m| (m.pos, m.kind.reach())));
+            }
+            let site = Site { land: world.made.as_ref().map(|m| &m.land), half: world.arena_half_size, taken };
+            brush::split(upsert, &site, &mut wrong)
+        };
         let limits = Self::limits(world);
         upsert.iter().for_each(|e| validate::check(e, &limits, &mut wrong));
         for e in there.iter().filter(|e| e.locked && (gone.iter().any(|g| g.id == e.id) || upsert.iter().any(|u| u.id == e.id))) {
@@ -304,7 +317,7 @@ impl Editor {
             Type::Prop => Hold::Prop(usize::MAX),
             Type::TerrainOp => Hold::Ground(Arc::new(Cells::EMPTY)),
             Type::Environment => Hold::Sky(e.set.iter().flatten().filter_map(|(k, v)| Some(Over { name: k.clone(), under: String::new(), over: validate::setting(k, v).ok()? })).collect()),
-            Type::Unit | Type::Squad => Hold::Mark(0),
+            _ => Hold::Mark(0),
         }).collect();
         let mut fresh = Vec::with_capacity(upsert.len());
         for (entity, hold) in upsert.into_iter().zip(holds) {
@@ -595,12 +608,16 @@ impl Editor {
         let there = self.agent_entities(world);
         let kept: Vec<&Entity> = there.iter().filter(|e| e.locked).collect();
         let mut wrong = Vec::new();
+        // The models of a wood that is on the map already stay as they are.
+        let made: Vec<String> = there.iter().filter_map(|e| e.group.clone()).collect();
         let mut upsert = validate::split(entities, &mut wrong);
+        upsert.retain(|e| !(matches!(e.what, Type::Scatter | Type::Line) && made.contains(&e.id)));
+        let woods: Vec<String> = upsert.iter().filter(|e| matches!(e.what, Type::Scatter | Type::Line)).map(|e| e.id.clone()).collect();
         if !wrong.is_empty() {
             return Err(wrong);
         }
         let theirs = upsert.iter().filter(|e| kept.iter().any(|k| k.id == e.id && **k != **e)).count();
-        let remove = there.iter().filter(|e| !e.locked && !upsert.iter().any(|u| u.id == e.id)).map(|e| e.id.clone()).collect();
+        let remove = there.iter().filter(|e| !e.locked && !upsert.iter().any(|u| u.id == e.id) && !e.group.as_ref().is_some_and(|g| woods.contains(g))).map(|e| e.id.clone()).collect();
         upsert.retain(|e| !kept.iter().any(|k| k.id == e.id));
         let mut report = self.patch(world, Patch { upsert, remove })?;
         if theirs > 0 {
@@ -829,6 +846,49 @@ mod tests {
         assert!(g.editor.save(&mut g.world) && dir.join("earth/agent_layer.json").exists());
         g.switch_map(crate::game::ids::MapId::EarthOutpost);
         assert_eq!(g.editor.agent_entities(&g.world).len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Woods stay out of the water and the roads of their own patch, are always the same, and come and go as one.
+    #[test]
+    fn woods_and_fences_are_one_entry_each() {
+        let (mut g, dir) = game("woods");
+        const LAND: &str = r#"{"upsert": [
+            {"id": "road", "type": "terrain_op", "op": "surface", "surface": "asphalt", "path": [[-50, 0], [0, 6], [50, 0]], "width": 7, "curve": true, "ragged": 0.5},
+            {"id": "lake", "type": "terrain_op", "op": "lake", "surface": "sand", "height": 3, "pos": [-25, 0, 28], "radius": 14, "ragged": 3},
+            {"id": "hill", "type": "terrain_op", "op": "raise", "height": 6, "rough": 2, "pos": [30, 0, -30], "radius": 16, "feather": 12},
+            {"id": "wood", "type": "scatter", "prefabs": ["tree", "tree", "dead_tree", "rock"], "polygon": [[-50, -50], [50, -50], [50, 50], [-50, 50]], "spacing": 5, "vary": 0.3},
+            {"id": "fence", "type": "line", "prefab": "jersey", "path": [[-10, 20], [0, 26], [12, 24]], "curve": true}
+        ]}"#;
+        g.editor.patch(&mut g.world, patch(LAND)).unwrap();
+        let list = g.editor.agent_entities(&g.world);
+        let of = |list: &[Entity], id: &str| list.iter().filter(|e| e.group.as_deref() == Some(id)).cloned().collect::<Vec<_>>();
+        let (wood, fence) = (of(&list, "wood"), of(&list, "fence"));
+        assert!(wood.len() > 80 && (6..=10).contains(&fence.len()), "{} {}", wood.len(), fence.len());
+        let land = &g.world.made.as_ref().unwrap().land;
+        for e in &wood {
+            let p = Vec2::new(e.pos.unwrap()[0], e.pos.unwrap()[2]);
+            assert!(terrain_height(p.x, p.y) > 0.0, "{p} is in the water");
+            let i = (0..land.paint.len()).min_by(|a, b| land.spot(*a).distance(p).total_cmp(&land.spot(*b).distance(p))).unwrap();
+            assert!(land.paint[i] != Ground::Asphalt, "{p} is on the road");
+            assert!(fence.iter().all(|f| Vec2::new(f.pos.unwrap()[0], f.pos.unwrap()[2]).distance(p) > 1.2));
+        }
+        g.editor.undo(&mut g.world);
+        g.editor.patch(&mut g.world, patch(LAND)).unwrap();
+        assert!(of(&g.editor.agent_entities(&g.world), "wood") == wood, "the same entry gives the same wood");
+        let r = g.editor.patch(&mut g.world, patch(r#"{"remove": ["wood", "fence"]}"#)).unwrap();
+        assert_eq!(r.removed, wood.len() + fence.len());
+        for (bad, why) in [
+            (r#"{"id": "a", "type": "scatter", "prefab": "tre", "pos": [0, 0, 0], "radius": 9}"#, "tree"),
+            (r#"{"id": "a", "type": "scatter", "prefab": "tree"}"#, "zone"),
+            (r#"{"id": "a", "type": "scatter", "prefab": "tree", "pos": [-25, 0, 28], "radius": 5}"#, "nothing fits"),
+            (r#"{"id": "a", "type": "scatter", "prefab": "fern", "pos": [0, 0, 0], "radius": 50, "spacing": 0.6, "clumps": 0}"#, "the most"),
+            (r#"{"id": "a", "type": "line", "prefab": "jersey", "path": [[0, 0]]}"#, "path"),
+            (r#"{"id": "a", "type": "prop", "prefab": "tree", "pos": [0, 0, 0], "spacing": 3}"#, "no use"),
+        ] {
+            let wrong = g.editor.patch(&mut g.world, patch(&format!(r#"{{"upsert": [{bad}]}}"#))).unwrap_err();
+            assert!(wrong.iter().any(|w| w.contains(why)), "{why}: {wrong:?}");
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 

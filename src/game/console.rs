@@ -1666,12 +1666,17 @@ fn agent_command(parts: &[&str], game: &mut Game) {
         "link" => return println!("[console] link={:?}", game.link.open(&crate::game::agent_link::folder())),
         "allow" => return game.editor.allow_agent(&mut game.world, word(1) != "off"),
         "map" | "assets" | "selection" | "undo" => game.obey(word(0), serde_json::Value::Null),
+        "follow" => return game.editor.presence.follow = word(1) != "off",
+        "show" => {
+            let at = |i: usize| word(i).parse::<f32>().unwrap_or(0.0);
+            game.obey("show", serde_json::json!({ "center": [at(1), at(2)], "across": at(3).max(10.0), "say": parts.get(4..).unwrap_or_default().join(" ") }))
+        }
         // A file with a patch
         "apply" | "check" => match std::fs::read_to_string(word(1)).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
             Ok(with) => game.obey(word(0), with),
             Err(e) => Err(vec![e]),
         },
-        _ => return println!("[console] usage: agent apply|check FILE|undo|map|assets|selection|allow on|off|link"),
+        _ => return println!("[console] usage: agent apply|check FILE|undo|map|assets|selection|allow on|off|show X Z ACROSS TEXT|follow on|off|link"),
     };
     match answer {
         Ok(v) => println!("[console] agent {v}"),

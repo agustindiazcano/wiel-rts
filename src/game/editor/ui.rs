@@ -80,6 +80,8 @@ pub enum Act {
     Deselect,
     /// The agent may change what is selected.
     Agent,
+    /// The window shows what the agent sees.
+    Follow,
     Health,
     Gun,
     Mags,

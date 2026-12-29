@@ -2,6 +2,12 @@
 
 > **Last updated**: 2026-12-29
 
+## Live map editor: a camera for the agent, brushes and soft borders (2026-12-29, branch `feat/live-map-editor`)
+- The agent has a drone and a camera of its own (`editor/presence.rs`); `FOLLOW AI` shows its view and `map_show` moves it. Its pictures no longer touch the view of the author.
+- `scatter` and `line` entries, and `curve`, `ragged` and `rough` on zones (`mapfile/brush.rs`, `mapfile/ground.rs`). See `docs/MAP_AGENT.md`.
+- `Land::vertex` mixes the materials of the ground. It needs `wiel_engine` `v0.1.23`.
+- Checked: focused tests, `sandbox/agent_brushes_tour.txt` in TOASTER, PHOTOREAL and HIGH, and `sandbox/agent_link_check.py`. The cost of the new shaders on EARTH OUTPOST is close to the noise; the figures are in `LASTCONTEXT.md` of the engine.
+
 ## Enemy AI Overhaul — Phases 1–5 (2026-12-29, branch `feat/enemy-ai-overhaul`)
 - Authored [docs/AI_OVERHAUL_PLAN.md](docs/AI_OVERHAUL_PLAN.md) and implemented all 5 phases across [src/game/tactics_grid.rs](src/game/tactics_grid.rs), [src/game/director.rs](src/game/director.rs), [src/game/nav.rs](src/game/nav.rs), [src/game/wits.rs](src/game/wits.rs), [src/game/zombie.rs](src/game/zombie.rs), [src/game/zombie/instinct.rs](src/game/zombie/instinct.rs), [src/game/engineer.rs](src/game/engineer.rs), [src/game/world.rs](src/game/world.rs), [src/game/tactics.rs](src/game/tactics.rs), [src/game/mod.rs](src/game/mod.rs), and [src/game/console.rs](src/game/console.rs):
   - **Phase 1**: Coarse 4 m zero-alloc `TacticalGrid` (`fire`, `death`, `sight`), 2 m half-res Dial's Algorithm weighted `prey_flank` & `prey_breach` flow fields, threat-gated `Nav::clear()` bypass, and `SpatialGrid` fixes for $O(N^2)$ corpse-feasting, alarm-broadcast, and bullet-suppression scans.
