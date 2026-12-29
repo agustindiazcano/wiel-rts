@@ -11,10 +11,10 @@ use crate::game::wits::Wits;
 const DEATH_RING: usize = 32;
 pub const PACKS: usize = 4;
 const DIRECTOR_PERIOD: f32 = 0.25;
-/// Maximum simultaneous burrowing/vent ambushers so attacks feel tense, never spammy.
-const MAX_AMBUSHERS: u8 = 2;
+/// Maximum simultaneous burrowing/vent ambushers so surprise rear attacks stay constant yet fair.
+const MAX_AMBUSHERS: u8 = 3;
 /// Base minimum seconds between two subsurface/vent ambush launches (shortens when player camps).
-const AMBUSH_COOLDOWN: f32 = 7.0;
+const AMBUSH_COOLDOWN: f32 = 4.5;
 /// Maximum prey targets tracked for Half-Life 2 style attack/flank slot arbitration.
 const SLOT_TARGETS: usize = 8;
 
@@ -151,6 +151,13 @@ impl Default for TacticalDirector {
 impl TacticalDirector {
     pub fn reset(&mut self) {
         *self = Self::default();
+    }
+
+    /// True if any flanker or subsurface ambusher is currently circling target `target_idx`.
+    #[inline]
+    pub fn has_active_flankers(&self, target_idx: usize) -> bool {
+        let t = target_idx.min(SLOT_TARGETS - 1);
+        self.flank_l_used[t] > 0 || self.flank_r_used[t] > 0 || self.active_ambushers > 0
     }
 
     /// Resets per-frame attack/flank slot counters (zero alloc).
@@ -338,7 +345,7 @@ impl TacticalDirector {
     where
         F: FnMut(Vec2) -> bool,
     {
-        let cd = AMBUSH_COOLDOWN - 2.5 * self.camp_pressure;
+        let cd = AMBUSH_COOLDOWN - 2.0 * self.camp_pressure;
         if self.active_ambushers >= MAX_AMBUSHERS || clock - self.last_ambush_time < cd {
             return None;
         }
@@ -348,7 +355,7 @@ impl TacticalDirector {
         let offsets = [2.4, -2.4, 2.85, -2.85, 2.0, -2.0, std::f32::consts::PI, 1.75];
         for (k, &off) in offsets.iter().enumerate() {
             let a = base_angle + off;
-            let dist = if k % 2 == 0 { 10.5 } else { 13.5 };
+            let dist = if k % 2 == 0 { 8.5 } else { 12.5 };
             let cand = prey_pos + Vec2::new(a.cos(), a.sin()) * dist;
             if tactical.fire_at(cand) < 40 && is_valid_spot(cand) {
                 self.active_ambushers += 1;
@@ -431,8 +438,9 @@ mod tests {
         assert!(to_spot.dot(gaze) < 0.0, "ambush should be behind forward gaze, got {spot:?}");
         // Cooldown blocks immediate second claim.
         assert!(dir.try_claim_ambush(11.0, prey, gaze, &grid, |_| true).is_none());
-        // After cooldown, second claim succeeds; third is blocked by MAX_AMBUSHERS = 2.
-        assert!(dir.try_claim_ambush(18.0, prey, gaze, &grid, |_| true).is_some());
+        // After cooldown, second & third claims succeed; fourth is blocked by MAX_AMBUSHERS = 3.
+        assert!(dir.try_claim_ambush(16.0, prey, gaze, &grid, |_| true).is_some());
+        assert!(dir.try_claim_ambush(21.0, prey, gaze, &grid, |_| true).is_some());
         assert!(dir.try_claim_ambush(26.0, prey, gaze, &grid, |_| true).is_none());
     }
 

@@ -146,11 +146,11 @@ fn profile(map: MapId, kind: ZombieKind) -> Profile {
     use ZombieKind::*;
     let map = if kind.is_xeno(map) { MapId::AlienHive } else { map };
     let (hp, speed, radius, damage, scale, head_h) = match (map, kind) {
-        // LV-426: drone, bipedal warrior, quadruped runner, praetorian
-        (MapId::AlienHive, Shambler) => (55.0, (2.60, 3.20), 0.48, 11.0, (0.96, 1.08), 1.92),
-        (MapId::AlienHive, Warrior) => (92.0, (3.10, 3.70), 0.56, 15.0, (1.14, 1.22), 2.15),
-        (MapId::AlienHive, Runner) => (44.0, (5.05, 5.75), 0.46, 10.0, (0.92, 1.04), 1.18),
-        (MapId::AlienHive, Brute) => (245.0, (2.10, 2.65), 0.85, 28.0, (1.58, 1.72), 2.75),
+        // LV-426 / Xenomorphs: fast, lethal, chitin-armored AvP predators!
+        (MapId::AlienHive, Shambler) => (115.0, (5.60, 6.60), 0.48, 16.0, (0.96, 1.08), 1.92),
+        (MapId::AlienHive, Warrior) => (195.0, (6.00, 7.00), 0.56, 22.0, (1.14, 1.22), 2.15),
+        (MapId::AlienHive, Runner) => (95.0, (8.40, 9.80), 0.46, 15.0, (0.92, 1.04), 1.18),
+        (MapId::AlienHive, Brute) => (520.0, (4.40, 5.30), 0.85, 38.0, (1.58, 1.72), 2.75),
         (_, Shambler) => (55.0, (2.25, 2.85), 0.48, 11.0, (0.96, 1.08), 1.88),
         (_, Warrior) => (85.0, (2.85, 3.35), 0.54, 14.0, (1.12, 1.20), 2.08),
         (_, Runner) => (36.0, (4.35, 5.15), 0.42, 8.5, (0.88, 0.98), 1.72),
@@ -170,7 +170,7 @@ fn profile(map: MapId, kind: ZombieKind) -> Profile {
         (_, Mantis) => (115.0, (4.2, 5.0), 0.80, 19.0, (1.25, 1.42), 1.75),
         (_, Worm) => (330.0, (1.7, 2.1), 1.05, 30.0, (1.35, 1.60), 2.95),
         (_, Tyrant) => (780.0, (3.0, 3.5), 1.50, 42.0, (2.35, 2.55), 1.85),
-        (_, Queen) => (3400.0, (2.0, 2.2), 2.40, 58.0, (2.85, 2.90), 2.10),
+        (_, Queen) => (3400.0, (3.6, 4.2), 2.40, 58.0, (2.85, 2.90), 2.10),
         (_, Amalgam) => (125.0, (2.7, 3.5), 0.62, 18.0, (1.08, 1.32), 2.05),
         (_, Sower) => (165.0, (1.9, 2.3), 0.95, 14.0, (0.95, 1.12), 2.60),
         (_, Harpy) => (52.0, (8.0, 9.6), 0.55, 11.0, (0.90, 1.12), 1.60),
@@ -179,7 +179,12 @@ fn profile(map: MapId, kind: ZombieKind) -> Profile {
         (_, Heart) => (4200.0, (0.1, 0.2), 3.10, 30.0, (1.00, 1.01), 7.10),
         (_, Walker) => (900.0, (1.7, 2.0), 2.40, 45.0, (1.00, 1.10), 4.20),
     };
+    let is_xeno = map == MapId::AlienHive;
     let (anim_rate, cooldown, knockback) = match kind {
+        Runner if is_xeno => (2.55, 0.48, 1.6),
+        Warrior if is_xeno => (2.15, 0.58, 0.9),
+        Brute if is_xeno => (1.45, 0.95, 0.5),
+        Shambler if is_xeno => (2.05, 0.65, 1.3),
         Runner => (3.0, 0.65, 5.2),
         Warrior => (2.45, 0.78, 3.0),
         Brute => (1.55, 1.15, 1.8),
@@ -311,6 +316,11 @@ struct Mind {
     flank_side: i8,
     /// Cooldown before another near-miss lateral juke can trigger.
     juke_cd: f32,
+    /// AvP hit-and-run disengage timer: agile Runners & Stalker dart sideways/out of aim cone
+    /// after landing a strike or taking frontal fire instead of trading bullets face-to-face.
+    hit_and_run: f32,
+    /// Halo-style pack Alpha death shock: brief hesitation/scatter when a nearby Warrior/Queen dies.
+    alpha_shock: f32,
 }
 
 /// Seconds between two looks of a hostile.
@@ -516,6 +526,14 @@ pub struct ZombieManager {
     pub noises: Vec<Noise>,
     /// What the player set for the senses of the hostiles.
     pub tuning: Tuning,
+    /// Map darkness (`0.0` bright day .. `1.0` pitch dark) for AvP stealth/ambush weighting.
+    pub dark: f32,
+    /// Bitmask of prey indices currently reloading (`bit 0` = player, `1..` = allies) for reload-punish surges.
+    pub prey_reloading: u32,
+    /// Predatory acoustic telegraph `(world_pos, aggressive_shriek)` emitted on pack flanks, reload surges, or Alpha loss.
+    pub pack_hiss: Option<(Vec3, bool)>,
+    /// Cooldown preventing acoustic spam.
+    hiss_cd: f32,
     /// Orders of the stalker, if there is one.
     pub stalk: Stalk,
     /// Fire reached the stalker since this was last read.
@@ -712,6 +730,10 @@ impl ZombieManager {
             mind: Vec::with_capacity(cap),
             noises: Vec::with_capacity(64),
             tuning: Tuning::default(),
+            dark: 0.0,
+            prey_reloading: 0,
+            pack_hiss: None,
+            hiss_cd: 0.0,
             stalk: Stalk::default(),
             scorched: false,
             slain: false,
@@ -1714,6 +1736,8 @@ impl ZombieManager {
         bites: &mut Vec<Bite>,
     ) {
         self.last_attack = None;
+        self.pack_hiss = None;
+        self.hiss_cd = (self.hiss_cd - dt).max(0.0);
         self.last_dt = dt;
         self.throws.clear();
         self.pins.clear();
@@ -1770,8 +1794,17 @@ impl ZombieManager {
         let len = self.death_timer.len();
         self.clock += dt;
         self.frame_tick = self.frame_tick.wrapping_add(1);
+        let reorgs_before = self.director.reorganizations;
         self.director.begin_frame();
         self.director.update_walkable(dt, self.clock, player_pos, &nav.tactical, |p| !nav.is_blocked(p));
+        if self.director.reorganizations > reorgs_before && self.hiss_cd <= 0.0 {
+            // AvP acoustic telegraph: eerie hiss from the newly assigned flank rally when a pack adapts.
+            if let Some(p) = self.director.packs.iter().find(|p| p.phase == PackPhase::Stalled) {
+                let r = p.rally;
+                self.pack_hiss = Some((Vec3::new(r.x, terrain_height(r.x, r.y) + 1.2, r.y), false));
+                self.hiss_cd = 2.8;
+            }
+        }
         self.watch_over(dt, prey, world);
         self.perceive(dt, player_pos, prey, world);
         let (mut nooks, mut leaps) = (NOOKS, LEAPS);
@@ -1794,6 +1827,29 @@ impl ZombieManager {
                     let pos = self.position(i);
                     nav.tactical.stamp_death(pos, 55);
                     self.director.record_death(pos, self.clock, self.mind[i].pack_id as usize);
+                    // Halo-style pack Alpha loss: killing a Warrior/Queen/Tyrant briefly disrupts nearby xenos.
+                    if matches!(self.kind[i], ZombieKind::Warrior | ZombieKind::Queen | ZombieKind::Tyrant)
+                        && self.kind[i].is_xeno(self.kin(i))
+                    {
+                        let mut startled = [0usize; 12];
+                        let mut ns = 0usize;
+                        self.grid.for_each_in_radius(pos - self.grid_at, 14.0, |j| {
+                            if j != i && j < len && ns < startled.len() && self.death_timer[j] < 0.0
+                                && self.kind[j].is_xeno(self.kin(j)) && !self.kind[j].is_heavy()
+                            {
+                                startled[ns] = j;
+                                ns += 1;
+                            }
+                        });
+                        for &j in &startled[..ns] {
+                            self.mind[j].alpha_shock = 1.15;
+                            self.mind[j].juke = Some((pos - self.position(j)).normalize_or(Vec2::Y));
+                        }
+                        if ns > 0 && self.hiss_cd <= 0.0 {
+                            self.pack_hiss = Some((self.feet(i) + Vec3::Y * 1.2, false));
+                            self.hiss_cd = 2.2;
+                        }
+                    }
                     if self.mind[i].burrow_stage > 0 {
                         self.mind[i].burrow_stage = 0;
                         self.director.release_ambush();
@@ -1863,6 +1919,8 @@ impl ZombieManager {
             self.mind[i].sched_timer = (self.mind[i].sched_timer - dt).max(0.0);
             self.mind[i].flank_commit = (self.mind[i].flank_commit - dt).max(0.0);
             self.mind[i].juke_cd = (self.mind[i].juke_cd - dt).max(0.0);
+            self.mind[i].hit_and_run = (self.mind[i].hit_and_run - dt).max(0.0);
+            self.mind[i].alpha_shock = (self.mind[i].alpha_shock - dt).max(0.0);
 
             // Decay pounce and ambush cooldowns.
             self.mind[i].pounce.cooldown = (self.mind[i].pounce.cooldown - dt).max(0.0);
@@ -2032,13 +2090,22 @@ impl ZombieManager {
                 // An embrasure only looks to the sea.
                 let to = p.pos - pos;
                 let hidden = nest && -to.y < 0.55 * to.x.abs();
-                // Smart flankers spread across nearby squad targets instead of 100% dogpiling the frontmost one.
+                // Smart flankers spread across nearby squad targets, and predators smell reloading or back-turned prey!
                 let spread = if prey.len() > 1 && self.wits(i) != Wits::Drone && self.mind[i].flank_side != 0 {
                     if (k + self.mind[i].pack_id as usize) % prey.len() == 0 { -3.5 } else { 0.0 }
                 } else {
                     0.0
                 };
-                let d = to.length().hypot(floors) + spread + if away { PREFER_REACH } else { 0.0 } + if p.down { PREFER_UP } else { 0.0 };
+                let prey_reloading = k < 32 && (self.prey_reloading & (1u32 << k)) != 0;
+                let back_turned = to.length_squared() > 4.0 && (-to.normalize_or_zero()).dot(p.gaze.normalize_or(Vec2::Y)) < -0.25;
+                let vuln_bias = if self.wits(i) != Wits::Drone {
+                    (if prey_reloading { -5.5 } else { 0.0 }) + (if back_turned { -3.0 } else { 0.0 })
+                } else if prey_reloading && kind == ZombieKind::Runner {
+                    -3.0
+                } else {
+                    0.0
+                };
+                let d = to.length().hypot(floors) + spread + vuln_bias + if away { PREFER_REACH } else { 0.0 } + if p.down { PREFER_UP } else { 0.0 };
                 if d < best && !hidden {
                     (target, best) = (Some(k), d);
                 }
@@ -2090,14 +2157,19 @@ impl ZombieManager {
                 }
                 if let Some(k) = target {
                     self.consider_grenade(i, dt, target_pos, &prey[k], world);
+                    // Punish reloading targets: drop hold_fire stop and advance!
+                    if k < 32 && (self.prey_reloading & (1u32 << k)) != 0 {
+                        self.hold_fire[i] = self.hold_fire[i].min(0.15);
+                    }
                 }
                 aiming = acquire || self.hold_fire[i] > 0.0 || self.reload[i] > 0.0;
             }
             if kind == ZombieKind::Sower {
                 aiming = self.sow(i, dt, target.map(|_| target_pos));
             }
-            // Between bursts the infantry looks for something to shoot from behind.
-            let shelter = if kind == ZombieKind::Soldier && post == Post::Free {
+            // Between bursts the infantry & tactical machines (Android/Sentinel) take cover.
+            let takes_cover = matches!(kind, ZombieKind::Soldier | ZombieKind::Android | ZombieKind::Sentinel) && post == Post::Free;
+            let shelter = if takes_cover {
                 self.take_nook(i, dt, target.map(|_| target_pos), world, nav, &mut nooks)
             } else {
                 None
@@ -2138,7 +2210,9 @@ impl ZombieManager {
                         let to_me = (pos - prey[k].pos).normalize_or_zero();
                         to_me.dot(prey[k].gaze.normalize_or(Vec2::Y)) < 0.64 // Outside ±50° front cone
                     }));
-            if allow_pounce && self.lift[i] == 0.0 && self.mind[i].leap.is_none() && self.mind[i].ambush.is_none()
+            // Allow elevated drop-pounces from walls, crates, vehicles, and hive rocks (AvP high-ground ambush!).
+            let perched_drop = self.lift[i] > 0.7 && self.flesh[i].hold.edge.is_none() && self.climber(i);
+            if allow_pounce && (self.lift[i] == 0.0 || perched_drop) && self.mind[i].leap.is_none() && self.mind[i].ambush.is_none()
                 && self.mind[i].pounce.cooldown <= 0.0 && !self.flesh[i].harm.crippled()
             {
                 let odds = pounce::odds(kind, kind.is_xeno(self.kin(i)), kind.infects(self.kin(i)), hunter);
@@ -2155,18 +2229,38 @@ impl ZombieManager {
                 }
             }
 
-            // Cover-hopping & ambush: agile beasts (even healthy ones!) exposed in the player's
-            // sight cone at 11..28 m duck briefly behind nearby cover before bursting out on a flank.
-            if self.mind[i].ambush_cd <= 0.0 && nooks > 0 && self.lift[i] == 0.0 && !self.storeys
+            // AvP / Dead Space reload-punish & blind-side surge: when a target within 18 m is reloading
+            // or has its back turned, agile predators surge aggressively and cancel cover hesitation!
+            let target_vuln = target.is_some_and(|k| {
+                let reloading = k < 32 && (self.prey_reloading & (1u32 << k)) != 0;
+                let back_turned = dist_to_target > 2.5 && ((pos - prey[k].pos) / dist_to_target).dot(prey[k].gaze.normalize_or(Vec2::Y)) < -0.25;
+                (reloading || back_turned) && dist_to_target < 18.0
+            });
+            let predator_surge = target_vuln && (self.is_agile(i) || hunter) && self.mind[i].hit_and_run <= 0.0;
+            if predator_surge {
+                // Cancel waiting behind cover and ready pounce sooner to punish the opening!
+                self.mind[i].ambush = None;
+                self.mind[i].pounce.cooldown = (self.mind[i].pounce.cooldown - dt * 2.5).max(0.0);
+                if dist_to_target < 13.0 && self.hiss_cd <= 0.0 && kind.is_xeno(self.kin(i)) {
+                    self.pack_hiss = Some((self.feet(i) + Vec3::Y * 1.1, true));
+                    self.hiss_cd = 2.4;
+                }
+            }
+
+            // Cover-hopping & Stalk-Wait-Strike: agile beasts (especially Xeno Shamblers & in darkness)
+            // exposed in the player's sight cone at 10..28 m duck behind props before bursting out on a flank.
+            let dark_stalk = self.dark > 0.25 && kind.is_xeno(self.kin(i)) && kind == ZombieKind::Shambler;
+            if !predator_surge && self.mind[i].ambush_cd <= 0.0 && nooks > 0 && self.lift[i] == 0.0 && !self.storeys
                 && self.is_agile(i) && self.wits(i) != Wits::Drone
-                && target.is_some() && (11.0..28.0).contains(&dist_to_target)
-                && (self.hp[i] < self.max_hp[i] * 0.85 || nav.tactical.sight_at(pos) >= 35 || self.mind[i].suppressed > 0.22)
+                && target.is_some() && (10.0..28.0).contains(&dist_to_target)
+                && (self.hp[i] < self.max_hp[i] * 0.85 || nav.tactical.sight_at(pos) >= 32 || self.mind[i].suppressed > 0.20 || dark_stalk)
             {
-                self.mind[i].ambush_cd = 7.5;
+                self.mind[i].ambush_cd = if dark_stalk { 5.8 } else { 7.5 };
                 nooks -= 1;
                 let s = Search { from: pos, threat: target_pos, anchor: pos, leash: 11.0, gap: 5.5, low_only: false, advance: 0.0 };
                 if let Some(spot) = cover::find(world, &s, &[], |at| if nav.clear(pos, at) { 0.0 } else { f32::INFINITY }) {
-                    self.mind[i].ambush = Some((spot.at, 1.3 + 1.1 * self.tint_var[i]));
+                    let hold = if dark_stalk { 1.7 + 1.1 * self.tint_var[i] } else { 1.2 + 1.0 * self.tint_var[i] };
+                    self.mind[i].ambush = Some((spot.at, hold));
                 }
             }
             let mut ambush_vel = None;
@@ -2301,8 +2395,9 @@ impl ZombieManager {
                 if wcost > crate::game::nav::WALL_OPEN && wcost < crate::game::nav::WALL_SOLID && wcost > my_bp {
                     cond |= wits::COND_WALL_AHEAD;
                 }
-                // Eligible burrowers on soft ground can request a Dead Space ambush behind the player.
-                let can_dig = self.can_burrow_ambush(i) && dist_to_target > 11.0 && self.lift[i] == 0.0 && world.soft_ground(pos);
+                // Eligible burrowers/vent-stalkers can launch a Dead Space / AvP surprise ambush behind the player
+                // on BOTH soft natural ground AND station/vault/refinery/city vents & grates!
+                let can_dig = self.can_burrow_ambush(i) && dist_to_target > 10.0 && self.lift[i] == 0.0 && world.ambush_spot(pos);
                 if can_dig {
                     cond |= wits::COND_CAN_BURROW;
                 }
@@ -2315,7 +2410,7 @@ impl ZombieManager {
                     if next == ScheduleId::SubsurfaceAmbush {
                         let k = target.unwrap();
                         let prey_gaze = prey[k].gaze;
-                        if let Some(exit) = self.director.try_claim_ambush(self.clock, target_pos, prey_gaze, &nav.tactical, |cand| world.soft_ground(cand)) {
+                        if let Some(exit) = self.director.try_claim_ambush(self.clock, target_pos, prey_gaze, &nav.tactical, |cand| world.ambush_spot(cand)) {
                             self.mind[i].burrow_goal = exit;
                             self.mind[i].burrow_stage = 1; // Digging in
                             self.mind[i].sched_timer = 0.45;
@@ -2354,9 +2449,56 @@ impl ZombieManager {
                 crate::game::director::AttackSlot::Frontal
             };
 
-            // Execute active Meso Schedule overrides before default seek/chase.
+            // AvP / DOOM Eternal Crosshair-Feint: when an agile predator is squarely inside the
+            // player's narrow crosshair cone (±20°) at 6.5..22 m, proactively juke sideways before
+            // the player even pulls the trigger!
+            if lod == 0 && self.mind[i].juke_cd <= 0.0 && (self.is_agile(i) || hunter)
+                && (6.5..22.0).contains(&dist_to_target) && self.lift[i] == 0.0
+                && target.is_some_and(|k| {
+                    let to_me = (pos - prey[k].pos) / dist_to_target.max(0.1);
+                    to_me.dot(prey[k].gaze.normalize_or(Vec2::Y)) > 0.94
+                })
+            {
+                self.mind[i].juke = Some(target_pos);
+                self.mind[i].juke_cd = 2.6;
+            }
+
+            // Execute active Meso Schedule overrides & AvP Hit-and-Run / Alpha-Shock / Baiting before default chase.
             let mut schedule_vel: Option<Vec2> = None;
+            // Killzone 2 / STALKER Soldier synergy: flanking soldiers keep moving instead of freezing in hold_fire.
+            if kind == ZombieKind::Soldier && slot != crate::game::director::AttackSlot::Frontal && self.reload[i] <= 0.0 {
+                aiming = false;
+            }
             if post == Post::Free && target.is_some() && feed_vel.is_none() && ambush_vel.is_none() && !aiming {
+                // Attention-Split Baiting (AvP2 / F.E.A.R.): a Frontal-slot Beast spotted at 13..24 m
+                // while packmates are flanking/ambushing prowls sideways & crouches to hold player gaze!
+                let bait_hold = !predator_surge
+                    && my_wits == Wits::Beast
+                    && !kind.is_heavy()
+                    && slot == crate::game::director::AttackSlot::Frontal
+                    && (13.0..24.0).contains(&dist_to_target)
+                    && target.is_some_and(|k| {
+                        self.director.has_active_flankers(k)
+                            && ((pos - prey[k].pos) / dist_to_target.max(0.1)).dot(prey[k].gaze.normalize_or(Vec2::Y)) > 0.72
+                    });
+                if self.mind[i].hit_and_run > 0.0 {
+                    // AvP Runner / Stalker disengage: dart laterally & back out of the player's aim cone!
+                    let side = dir_to_target.perp() * if self.mind[i].flank_side < 0 { -1.0 } else { 1.0 };
+                    let peel = (-dir_to_target * 0.55 + side * 0.85).normalize_or(side);
+                    let steered = nav.steer(pos, pos + peel * 7.0);
+                    schedule_vel = Some(steered * (speed * 1.22));
+                } else if self.mind[i].alpha_shock > 0.0 {
+                    // Halo-style brief scatter when the pack's Warrior/Queen Alpha is killed.
+                    let side = dir_to_target.perp() * if self.mind[i].flank_side < 0 { -1.0 } else { 1.0 };
+                    let scatter = (-dir_to_target * 0.4 + side * 0.9).normalize_or(side);
+                    self.mind[i].crouch = (self.mind[i].crouch + dt * 4.0).min(0.65);
+                    schedule_vel = Some(if nav.clear(pos, pos + scatter * 2.0) { scatter * (speed * 0.78) } else { Vec2::ZERO });
+                } else if bait_hold {
+                    // Prowl laterally in a low predatory crouch to keep the player's attention forward while flankers close.
+                    let side = dir_to_target.perp() * if (self.clock * 0.7 + i as f32).sin() >= 0.0 { 1.0 } else { -1.0 };
+                    self.mind[i].crouch = (self.mind[i].crouch + dt * 4.0).min(0.75);
+                    schedule_vel = Some(if nav.clear(pos, pos + side * 2.0) { side * (speed * 0.45) } else { Vec2::ZERO });
+                } else {
                 match self.mind[i].schedule {
                     ScheduleId::PauseAndAssess if self.mind[i].sched_timer > 0.0 => {
                         // Quick tactical crouch & lateral sidestep out of the fire lane instead of freezing dead still.
@@ -2392,6 +2534,7 @@ impl ZombieManager {
                         schedule_vel = Some(away * speed);
                     }
                     _ => {}
+                }
                 }
             }
 
@@ -2439,7 +2582,13 @@ impl ZombieManager {
             } else if target.is_some_and(|k| self.goes_over(i, target_pos, prey[k].height - self.lift[i], dt, world, nav)) {
                 dir_to_target * speed
             } else if target.is_some() {
-                let flank_boost = if self.mind[i].schedule == ScheduleId::FlankCommit && self.mind[i].sched_timer > 0.0 { 1.12 } else { 1.0 };
+                let flank_boost = if predator_surge {
+                    1.22
+                } else if self.mind[i].schedule == ScheduleId::FlankCommit && self.mind[i].sched_timer > 0.0 {
+                    1.12
+                } else {
+                    1.0
+                };
                 if lod == 2 && (i + self.frame_tick as usize) % 6 != 0 && self.mind[i].lod_dir.length_squared() > 0.01 {
                     self.mind[i].lod_dir * speed
                 } else {
@@ -2539,7 +2688,7 @@ impl ZombieManager {
             let desired_vel = if radius > 1.4 && target.is_some() && dist_to_target < radius * 0.9 && closing > 0.0 { desired_vel - dir_to_target * closing } else { desired_vel };
             let eff_blend = if dodge_vel.is_some() { 1.0 - (-20.0 * dt).exp() } else { blend };
             let vel = cur_vel.lerp(desired_vel * (turn_factor * burst), eff_blend);
-            let base_max = speed * if kind == ZombieKind::Soldier { HURRY } else if self.is_agile(i) { 1.45 } else { 1.3 };
+            let base_max = speed * if kind == ZombieKind::Soldier { HURRY } else if self.is_agile(i) { 1.60 } else { 1.35 };
             let max_speed = dodge_vel.map_or(base_max, |v| base_max.max(v.length()));
             let vel_len_sq = vel.length_squared();
             let clamped_vel = if vel_len_sq > max_speed * max_speed {
@@ -2599,6 +2748,14 @@ impl ZombieManager {
                 && (!self.closed || world.in_sight(self.feet(i) + Vec3::Y * 1.1, up_from(prey[k].pos, prey[k].height + 1.1)))) {
                 bites.push(Bite { prey: k, damage, infected: kind.infects(self.kin(i)) });
                 self.director.record_hit(self.mind[i].pack_id as usize, self.clock);
+                // AvP hit-and-run: agile Xeno Runners, Raptors, Mantises & Stalker slash and peel off out of aim cone!
+                if !prey[k].down && (hunter || matches!(kind, ZombieKind::Raptor | ZombieKind::Mantis) || (kind == ZombieKind::Runner && kind.is_xeno(self.kin(i)))) {
+                    self.mind[i].hit_and_run = 1.45 + 0.55 * self.tint_var[i];
+                    self.mind[i].flank_side = -self.mind[i].flank_side.max(-1);
+                    if self.mind[i].flank_side == 0 {
+                        self.mind[i].flank_side = if i % 2 == 0 { 1 } else { -1 };
+                    }
+                }
                 self.attack_cooldown[i] = pr.cooldown;
                 self.last_attack = Some((kind, new_pos));
             }
@@ -2673,8 +2830,10 @@ impl ZombieManager {
             return;
         }
         let (feet, at) = (self.feet(i), up_from(target, prey.height));
-        // Bullets are enough for somebody in the open.
-        if cover::shelter(world, feet + Vec3::Y * 1.45, at, prey.tall) < 0.4 {
+        // Flush covered OR statically camping players with grenades!
+        let camp_flush = self.director.camp_pressure > 0.35;
+        let min_shelter = if camp_flush { 0.15 } else { 0.4 };
+        if cover::shelter(world, feet + Vec3::Y * 1.45, at, prey.tall) < min_shelter {
             return;
         }
         // Not next to one of their own
@@ -2685,8 +2844,8 @@ impl ZombieManager {
             return;
         }
         self.throws.push((from, at));
-        self.toss = TOSS_REST;
-        self.mind[i].toss = 20.0;
+        self.toss = if camp_flush { TOSS_REST * 0.65 } else { TOSS_REST };
+        self.mind[i].toss = if camp_flush { 12.0 } else { 20.0 };
         (self.hold_fire[i], self.attack_cooldown[i]) = (1.0, 1.2);
     }
 
@@ -2836,12 +2995,20 @@ impl ZombieManager {
             self.mind[i].flank_side
         };
         let committed_flank = self.mind[i].flank_commit > 0.0 || self.mind[i].schedule == ScheduleId::FlankCommit;
+        // Committed flankers, non-frontal slots, and fast infected Runners route around heavy fire lanes.
+        let fast_runner = self.kind[i] == ZombieKind::Runner;
         let use_flank = !self.storeys
             && (committed_flank
                 || flank_side != 0
+                || fast_runner
                 || wits != Wits::Drone);
-        // Committed flankers and non-frontal slots refuse straight-line shortcuts even under light sight exposure.
-        let eff_courage = if committed_flank || flank_side != 0 { wits.courage().min(14) } else { wits.courage() };
+        let eff_courage = if committed_flank || flank_side != 0 {
+            wits.courage().min(14)
+        } else if fast_runner && wits == Wits::Drone {
+            50
+        } else {
+            wits.courage()
+        };
 
         let way = if self.storeys {
             nav.hunt_to(self.feet(i), goal)
@@ -3160,31 +3327,33 @@ impl ZombieManager {
         }
     }
 
-    /// True if hostile `i` can perform a Dead Space-style subsurface burrow ambush on soft ground.
+    /// True if hostile `i` can perform a Dead Space / AvP surprise burrow or vent/grate ambush behind the player.
     fn can_burrow_ambush(&self, i: usize) -> bool {
         let kind = self.kind[i];
-        matches!(kind, ZombieKind::Worm | ZombieKind::Scarab)
-            || (kind.is_xeno(self.kin(i)) && matches!(kind, ZombieKind::Runner | ZombieKind::Warrior))
+        matches!(kind, ZombieKind::Worm | ZombieKind::Scarab | ZombieKind::Lurker | ZombieKind::Mantis)
+            || (kind.is_xeno(self.kin(i)) && matches!(kind, ZombieKind::Shambler | ZombieKind::Runner | ZombieKind::Warrior))
     }
 
-    /// Steps a generalized Dead Space subsurface ambush:
-    /// stage 1 = dig in (0.45 s), stage 2 = underground transit (`hidden`), stage 3 = 0.85 s telegraph (`Sign::Burst`), then emerge!
+    /// Steps a generalized Dead Space / AvP surprise ambush (burrow on soft ground, vent/grate on stations & cities):
+    /// stage 1 = slip in (0.45 s), stage 2 = hidden transit, stage 3 = 0.80 s telegraph (`Sign::Burst` / `Sign::Duct` + hiss), then emerge!
     fn step_burrow_ambush(&mut self, i: usize, dt: f32, world: &World) -> bool {
         let deep = -3.0 * self.scale[i];
         let pos = self.position(i);
+        let is_vent = !world.soft_ground(pos);
         match self.mind[i].burrow_stage {
             1 => {
-                // Digging down into soft ground
+                // Slipping into soft ground or a floor/wall vent grate
                 self.lift[i] = (self.lift[i] - 7.5 * dt).max(deep);
                 (self.vel_x[i], self.vel_z[i]) = (0.0, 0.0);
                 if self.lift[i] <= deep * 0.9 {
                     self.mind[i].burrow_stage = 2;
-                    self.signs.push(Sign::Furrow(Vec3::new(pos.x, terrain_height(pos.x, pos.y), pos.y)));
+                    let at = Vec3::new(pos.x, terrain_height(pos.x, pos.y), pos.y);
+                    self.signs.push(if is_vent { Sign::Duct(at) } else { Sign::Furrow(at) });
                 }
                 true
             }
             2 => {
-                // Underground transit toward the Director's blind-spot exit
+                // Hidden transit toward the Director's blind-spot exit behind the player
                 self.lift[i] = deep;
                 self.stagger[i] = 0.0;
                 let goal = self.mind[i].burrow_goal;
@@ -3192,30 +3361,36 @@ impl ZombieManager {
                 let d = to.length();
                 if d <= 1.2 {
                     self.mind[i].burrow_stage = 3;
-                    self.mind[i].sched_timer = 0.85; // Mandatory audio/visual telegraph before eruption
-                    self.signs.push(Sign::Burst(Vec3::new(pos.x, terrain_height(pos.x, pos.y), pos.y)));
+                    self.mind[i].sched_timer = 0.80; // Mandatory fair audio/visual telegraph before eruption
+                    let at = Vec3::new(pos.x, terrain_height(pos.x, pos.y), pos.y);
+                    self.signs.push(if is_vent { Sign::Duct(at) } else { Sign::Burst(at) });
+                    if self.hiss_cd <= 0.0 {
+                        self.pack_hiss = Some((at + Vec3::Y * 1.1, true));
+                        self.hiss_cd = 1.6;
+                    }
                 } else {
-                    let step_v = to / d * 7.2;
+                    let step_v = to / d * 8.0;
                     let next = (pos + step_v * dt).clamp(Vec2::splat(-world.arena_half_size + 2.0), Vec2::splat(world.arena_half_size - 2.0));
                     (self.pos_x[i], self.pos_z[i]) = (next.x, next.y);
                     (self.vel_x[i], self.vel_z[i]) = (step_v.x, step_v.y);
                     self.yaw[i] = step_v.x.atan2(step_v.y);
-                    if (self.clock * 6.0) as i32 != ((self.clock - dt) * 6.0) as i32 {
+                    if !is_vent && (self.clock * 6.0) as i32 != ((self.clock - dt) * 6.0) as i32 {
                         self.signs.push(Sign::Furrow(Vec3::new(next.x, terrain_height(next.x, next.y), next.y)));
                     }
                 }
                 true
             }
             3 => {
-                // Telegraphing eruption (0.85 s): rumbling dirt fountain gives the player a fair reaction window
+                // Telegraphing eruption (0.80 s): dirt fountain or clanking vent steam gives a fair reaction window
                 self.mind[i].sched_timer -= dt;
-                self.lift[i] = (self.lift[i] + 3.6 * dt).min(0.0);
+                self.lift[i] = (self.lift[i] + 3.8 * dt).min(0.0);
                 if self.mind[i].sched_timer <= 0.0 {
                     self.lift[i] = 0.0;
                     self.mind[i].burrow_stage = 0;
                     self.mind[i].schedule = ScheduleId::Advance;
                     self.director.release_ambush();
-                    self.signs.push(Sign::Burst(Vec3::new(pos.x, terrain_height(pos.x, pos.y), pos.y)));
+                    let at = Vec3::new(pos.x, terrain_height(pos.x, pos.y), pos.y);
+                    self.signs.push(if is_vent { Sign::Duct(at) } else { Sign::Burst(at) });
                 }
                 true
             }
@@ -3460,6 +3635,12 @@ impl ZombieManager {
             && self.hp[i] < self.max_hp[i] * 0.78 && self.mind[i].ambush.is_none() && self.mind[i].ambush_cd <= 0.0
         {
             self.mind[i].ambush_cd = -1.0;
+        }
+        // Stalker & wounded Xeno Runners immediately peel off laterally when shot from the front.
+        if d2 > 4.0 * 4.0 && d2 < 24.0 * 24.0 && self.mind[i].hit_and_run <= 0.0
+            && (self.home[i] == HUNTER || (self.kind[i] == ZombieKind::Runner && self.kind[i].is_xeno(self.kin(i)) && self.hp[i] < self.max_hp[i] * 0.65))
+        {
+            self.mind[i].hit_and_run = 1.25;
         }
     }
 
@@ -3977,7 +4158,7 @@ impl ZombieManager {
                     PounceStage::Pin => -1.50 - 0.40 * (self.walk_phase[i] * 1.4).sin(),
                     PounceStage::Coil => -2.60,
                     PounceStage::Ready if m.feed.is_some() || m.abduct_eat > 0.0 => -1.50 - 0.38 * (self.walk_phase[i] * 1.2).sin(),
-                    PounceStage::Ready if m.leap.is_some() || m.ambush.is_some() => -2.45,
+                    PounceStage::Ready if m.leap.is_some() || m.ambush.is_some() || m.crouch > 0.35 => -2.45,
                     PounceStage::Ready if m.dodge.active() => -3.50,
                     // A hair under zero: the marks of who clings only go with a pose.
                     PounceStage::Ready if self.cling(i) != 0 => -0.008,

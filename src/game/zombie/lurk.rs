@@ -63,12 +63,12 @@ const FAR: f32 = 26.0;
 const LUNGE: f32 = 6.5;
 /// Seconds that it stalks somebody before it attacks anyway.
 const PATIENCE: f32 = 11.0;
-const CLIMB: f32 = 4.4;
+const CLIMB: f32 = 6.8;
 /// Speed inside the ducts, in m/s, and seconds to squeeze into a hole.
-const CRAWL: f32 = 7.0;
-const SQUEEZE: f32 = 0.35;
-/// Seconds between two escapes.
-const REST: f32 = 15.0;
+const CRAWL: f32 = 10.5;
+const SQUEEZE: f32 = 0.24;
+/// Seconds between two escapes or wall-climbs (short enough for fluid AvP verticality).
+const REST: f32 = 7.0;
 /// Seconds on a ceiling before it comes down.
 const HANGING: f32 = 14.0;
 
@@ -98,11 +98,12 @@ impl ZombieManager {
         self.creep[i].step == Step::Duct
     }
 
-    /// Bits of the posture, for the shader.
+    /// Bits of the posture, for the shader (vertical wall-cling on both closed & open maps!).
     pub(super) fn cling(&self, i: usize) -> u32 {
         match self.creep[i].step {
             Step::Up => ON_WALL,
             Step::Ceiling => ON_CEILING,
+            _ if self.flesh[i].hold.edge.is_some() && self.climber(i) => ON_WALL,
             _ => 0,
         }
     }
@@ -408,21 +409,38 @@ impl ZombieManager {
             let d = p.pos.distance(pos);
             let watched = c.unseen < 0.6;
             let weak = self.hp[i] < self.max_hp[i] * 0.55;
-            // Seen from afar, or badly hurt: out of there, up the wall or into a hole.
-            if watched && c.rest <= 0.0 && d > 4.5 && (weak || !c.bold && d > 8.0 && i % 3 != 0) {
-                self.creep[i].rest = REST;
-                if self.slip_away(i, pos, p.pos, prey, world) {
-                    return true;
+            // AvP / Alien: Isolation reset: if a bold alien breaks sight for > 3.5 s, is wounded,
+            // or is taking heavy fire near a wall, drop `bold` so it climbs walls/ceilings or vents!
+            let under_fire = self.mind[i].suppressed > 0.22;
+            if c.bold && (c.unseen > 3.5 || ((weak || under_fire) && c.rest <= 0.0 && d > 5.0)) {
+                self.creep[i].bold = false;
+            }
+            // AvP combat verticality: when spotted or taking gunfire near a wall, actively scramble
+            // UP onto the wall/ceiling to break the player's horizontal aim instead of running straight!
+            if (watched || under_fire) && c.rest <= 0.0 && d > 5.0 {
+                if let Some((spot, into)) = self.foothold(pos).filter(|(s, _)| s.distance(pos) < 5.0) {
+                    if under_fire || weak || !self.creep[i].bold {
+                        self.creep[i].rest = REST;
+                        (self.creep[i].spot, self.creep[i].into) = (spot, into);
+                        self.start(i, Step::ToWall);
+                        return true;
+                    }
+                }
+                if weak || (!self.creep[i].bold && d > 8.0) {
+                    self.creep[i].rest = REST;
+                    if self.slip_away(i, pos, p.pos, prey, world) {
+                        return true;
+                    }
                 }
             }
-            if c.bold || d < LUNGE || watched && d < 14.0 || c.time > PATIENCE {
+            if self.creep[i].bold || d < LUNGE || (watched && d < 10.5 && !under_fire) || c.time > PATIENCE {
                 self.creep[i].bold = true;
                 return false;
             }
-            // Nobody has seen it: over them, or behind their back.
-            if c.rest <= 0.0 && d > 7.5 && i % 2 == 0 && room_at(pos) == room_at(p.pos) {
+            // Actively value walls & ceilings when stalking in the same room (all agile xenos, not just half!).
+            if c.rest <= 0.0 && d > 5.5 && room_at(pos) == room_at(p.pos) {
                 if let Some((spot, into)) = self.foothold(pos) {
-                    self.creep[i].rest = REST * 0.6;
+                    self.creep[i].rest = REST * 0.7;
                     (self.creep[i].spot, self.creep[i].into) = (spot, into);
                     self.start(i, Step::ToWall);
                     return true;

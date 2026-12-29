@@ -15,7 +15,7 @@ use crate::game::world::World;
 /// Highest wall that anybody gets over.
 const TOP: f32 = 4.6;
 /// Meters per second that an alien climbs, and somebody of a heap.
-const SCALE: f32 = 3.2;
+const SCALE: f32 = 5.6;
 const HAUL: f32 = 1.7;
 /// Edge that an infected pulls itself over.
 const PULL: f32 = 1.25;
@@ -32,7 +32,7 @@ const GRAVITY: f32 = 12.0;
 #[derive(Copy, Clone, Debug, Default)]
 pub(crate) struct Hold {
     /// Height of the edge that it is climbing to, and the way over it.
-    edge: Option<(f32, Vec2)>,
+    pub(super) edge: Option<(f32, Vec2)>,
     /// How long it has pressed against a wall, up to 1.
     pub press: f32,
     pub(super) fall: f32,
@@ -52,10 +52,11 @@ pub(super) struct Heap {
 }
 
 impl ZombieManager {
-    /// Climbs a wall by itself.
+    /// Climbs walls, crates, vehicles, and hive spires by itself (Xeno Shambler/Runner/Warrior & Mantis).
     pub(super) fn climber(&self, i: usize) -> bool {
         let kind = self.kind[i];
-        let agile = kind == ZombieKind::Mantis || kind.is_xeno(self.kin(i)) && matches!(kind, ZombieKind::Shambler | ZombieKind::Runner);
+        let agile = kind == ZombieKind::Mantis
+            || kind.is_xeno(self.kin(i)) && matches!(kind, ZombieKind::Shambler | ZombieKind::Runner | ZombieKind::Warrior);
         agile && !self.flesh[i].harm.crippled()
     }
 
@@ -147,7 +148,10 @@ impl ZombieManager {
         let (radius, feet) = (self.radius[i], self.feet(i).y);
         let mut hold = self.flesh[i].hold;
         let grounded = self.lift[i] <= 0.02 && hold.edge.is_none();
-        if self.storeys || grounded && !hold.bold {
+        // AvP flank-wall climbing: agile climbers scale walls, crates, trucks, and hive rocks
+        // along their FLANKING movement vector too—not only when charging dead straight!
+        let can_climb_flank = self.has_walls() && self.climber(i) && vel.length_squared() > 0.25;
+        if self.storeys || (grounded && !hold.bold && !can_climb_flank) {
             if let Some(y) = crate::game::soil::climb_out(pos, pos + vel * dt, feet, dt) {
                 self.lift[i] = y - terrain_height(pos.x, pos.y);
                 return pos;
@@ -182,7 +186,12 @@ impl ZombieManager {
         let thick = if self.lift[i] > 0.3 { radius.min(0.4) } else { radius };
         let p = world.resolve_circle_above(wish, thick, feet + STEP);
         let mut pressed = false;
-        if let Some(to) = goal.map(|g| (g - pos).normalize_or_zero()) {
+        let climb_dir = if vel.length_squared() > 0.25 && self.climber(i) {
+            Some(vel.normalize_or_zero())
+        } else {
+            goal.map(|g| (g - pos).normalize_or_zero())
+        };
+        if let Some(to) = climb_dir {
             let into = (wish - p).normalize_or_zero();
             if (wish - p).length() > 0.25 * vel.length() * dt && into.dot(to) > 0.2 {
                 let ahead = pos + into * (radius + 0.35);

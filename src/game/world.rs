@@ -992,6 +992,32 @@ impl World {
         natural && self.resolve_circle(p, 0.55).distance_squared(p) < 0.04
     }
 
+    /// Whether `p` is a valid surprise ambush entry/exit: either soft natural ground (burrowing)
+    /// or a station/vault/refinery/city vent, grate, or wall-adjacent shadow.
+    pub fn ambush_spot(&self, p: Vec2) -> bool {
+        if self.soft_ground(p) {
+            return true;
+        }
+        if !self.walkable(p) || self.resolve_circle(p, 0.55).distance_squared(p) >= 0.04 {
+            return false;
+        }
+        let has_vents = matches!(
+            self.map_id,
+            MapId::Refinery
+                | MapId::Vault
+                | MapId::Hollow
+                | MapId::Blackstorm
+                | MapId::NeonCity
+                | MapId::WallStreet
+                | MapId::BigCity
+                | MapId::EmptyCity
+                | MapId::ProvingGround
+                | MapId::StationTest
+        );
+        // On station/city/vault maps, emerge near a wall, grate, or prop (within 4.2 m) for realistic vent ambushes.
+        has_vents && self.resolve_circle(p, 4.2).distance_squared(p) > 0.02
+    }
+
     /// Solid boxes around `p`. Some may come more than once.
     pub fn near(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
         if let Some(city) = &self.city {

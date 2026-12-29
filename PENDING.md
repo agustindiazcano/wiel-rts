@@ -228,7 +228,8 @@
   - [ ] **Fire Propagation & Material Consumption** (`fire.rs`, `hazards.rs`): wind-driven spread with BVH4 stone firebreaks, progressive charring & collapse of wood/fuel/trees, and water/rain extinction.
 
 ## Combat playtesting
-- [ ] Playtest the new Enemy AI Overhaul ([docs/AI_OVERHAUL_PLAN.md](docs/AI_OVERHAUL_PLAN.md)) by hand on `EARTH OUTPOST`, `LV-426`, `PROVING STATION`, and `SNOW TOWN` (flanking around fire lanes, tactical pauses, pack regrouping under heavy losses, material-aware barrier breaching, and soft-ground burrow ambushes).
+- [ ] Playtest the Enemy AI Phase A + B upgrades (fixed `goes_over` frontal climb bypass, LOS-occluded `TacticalGrid`, dual-side `prey_flank`/`prey_flank_r` pincer fields, HL2 attack/flank slots, 8-dir Context Steering in `steering.rs`, real `FlankCommit` + near-miss dodges + healthy alien cover-hopping + global burrow telegraphs) by hand on `LV-426`, `EARTH OUTPOST`, `PROVING STATION`, and `SNOW TOWN`.
+- [ ] Next AI phases: Friendly Squad AI Phases C & D (cover stillness, follow modes, bidirectional enemy-fire `TacticalGrid`, roles/formations, priority radio queue & tactical overlays).
 - [ ] Check the feel of rifle tracking, movement, corner peeks and alternating fire on EARTH OUTPOST and crowded maps with a keyboard and mouse.
 
 ## Omaha Beach

@@ -100,9 +100,10 @@ mod tests {
     fn context_steer_curves_around_fire_and_sight_cone() {
         let mut grid = TacticalGrid::default();
         grid.rebuild(Vec2::ZERO, 120.0);
-        grid.stamp_fire(Vec2::ZERO, Vec2::new(0.0, 20.0), 200);
-        grid.refresh_sight(&[Viewer { pos: Vec2::ZERO, forward: Vec2::Y, range: 28.0, cos_half: 0.55 }]);
-        let pos = Vec2::new(0.0, 14.0);
+        // Align along the center of a 4 m cell (x = 2.0) so left and right adjacent cells are symmetric.
+        grid.stamp_fire(Vec2::new(2.0, 0.0), Vec2::new(2.0, 20.0), 200);
+        grid.refresh_sight(&[Viewer { pos: Vec2::new(2.0, 0.0), forward: Vec2::Y, range: 28.0, cos_half: 0.55 }]);
+        let pos = Vec2::new(2.0, 14.0);
         let to_target = Vec2::new(0.0, -1.0);
         let out_l = context_steer(pos, to_target, to_target, 14.0, -1, Vec2::ZERO, &grid, |_| false);
         let out_r = context_steer(pos, to_target, to_target, 14.0, 1, Vec2::ZERO, &grid, |_| false);

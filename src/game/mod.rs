@@ -2209,11 +2209,19 @@ impl Game {
                         let near = 1.0 - at.distance(self.player.world_pos()) / 28.0;
                         self.camera.add_shake(0.45 * near.max(0.0), 0.30);
                     }
+                    crate::game::zombie::Sign::Duct(at) => {
+                        self.effects.spawn_sparks(at + Vec3::Y * 0.5, Vec2::X, 8);
+                        self.ordnance.smoke(at + Vec3::Y * 0.5, Vec3::Y * 1.6, 1.4, 1.2, 0.28);
+                        self.sound.play(Sfx::Dash, at);
+                    }
                     _ => {}
                 }
             }
         }
 
+        if let Some((at, shriek)) = self.zombies.pack_hiss.take() {
+            self.sound.play(if shriek { Sfx::XenoAttack } else { Sfx::XenoIdle }, at);
+        }
         self.update_hazards(dt);
         self.update_ground(dt);
         self.update_dday(dt);
