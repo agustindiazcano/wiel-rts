@@ -1,6 +1,15 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-28
+> **Last updated**: 2026-12-29
+
+## Lake Valley (2026-12-29, CHIMERA OUTBREAK on the front menu)
+- Use `map amoeba` to play as the organism. The older human campaign still uses `map chimera`.
+- `models/amoeba.rs` defines the lake bed, roads and nest. `world/amoeba` groups props by cell, renders distant buildings, and owns the panes and vehicle layouts. The valley uses TOWN floors and parked vehicle kits. A jump toward a window crosses the sill. A host needs a broken pane first.
+- `amoeba/avatar.rs`, `view.rs` and `rts.rs` share the selected body. Use C to switch between first and third person, V for command, T for another body, R for the Alpha and Tab for the nest. Hold E to eat a corpse. See CONTROLS.md for orders and groups.
+- `amoeba/mission.rs` handles the five phases and DNA upgrades. `people.rs` drives the roadblocks and military waves. A vehicle's departure delay is separate from the intervals between passengers. The windshield overlay uses the same rectangle for hits and rendering. The stock cab behind it remains opaque.
+- `sandbox/amoeba_tour.txt` stages the opening, dive, barn, nest, hosts and convoy. The script grants DNA and jumps between phases. `sandbox/bench_amoeba.txt` measures the lake and town in both graphics modes using the alloc-meter feature.
+- The iter build completed without warnings. Both regression runs passed (70 and 152 tests, 212 distinct cases), including Lake Valley, the original Chimera campaign, menus, map cards, kits, TOWN, SNOW TOWN, BIG CITY, sound and model checks. Inspected 13 headless captures at 1280×720. The last attack command reached seven selected bodies.
+- On Intel UHD 620, iter with alloc-meter, 1280×720, no vsync, 3 s per sample, TOASTER / PHOTOREAL averaged 40.5 / 32.0 FPS underwater and 34.6 / 25.9 in town. Another test process was using the CPU. The samples cover successive points in the fight. All four returned game_p50=0. Update allocated nothing. Submit allocated in 4 of 120 town frames and 0 of 120 lake frames. The normal iter executable was rebuilt afterward.
 
 ## Blows that are felt (2026-12-28, branch `feat/hit-reactions`, not published)
 - `zombie/jolt.rs`: each bullet adds to a load that drains fast, measured on somebody of 80 kg. Over 34 a step back, over 95 a fall of 1 to 1.8 s, and at least 3.5 s on its feet before the next one. Legs and head count for more. Bosses and the stalker take 2.5 times as much.
