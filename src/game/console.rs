@@ -123,7 +123,7 @@ commands (one per line, '#' comments):
   detonate | gadgets           sets off the charges; reports what is planted
   fell [REACH]                 kills every hostile and passerby around the player at once
   ragdolls [on|off]            the dead fall as ragdolls, or as before; reports them and their cost
-  gold N | weapon 1-26         economy / unlock + equip weapon (14-26: those of 1944)
+  gold N | weapon 1-26|melta   economy / unlock + equip weapon (14-26: those of 1944)
   outfit marine|marine2|desert|officer|police|police2|gi|wehrmacht|scientist|scientist2|worker   player character model
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose
@@ -1099,10 +1099,10 @@ impl DebugConsole {
                     game.player.equip_weapon(WeaponKind::MeltaGun);
                 } else {
                     let idx = num(1).unwrap_or(1.0) as usize;
-                    // 1 to 14 are what the shop of this map sells; 15+ are the weapons of 1944 on any map.
+                    // 1 to 13 are what the shop of this map sells; 14 to 26, the weapons of 1944 on any map. The melta gun goes by its name.
                     let slots = WeaponKind::arsenal(game.map_id());
                     let slot = idx.saturating_sub(1);
-                    if let Some(w) = slots.get(slot).or(WeaponKind::ALL.get(slot)).copied() {
+                    if let Some(w) = slots[..13].get(slot).or(WeaponKind::ALL.get(slot)).copied() {
                         game.player.inventory.unlock_and_equip(w);
                         game.player.equip_weapon(w);
                     }
