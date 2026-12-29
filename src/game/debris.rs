@@ -12,6 +12,7 @@ use crate::game::ids::MeshId;
 use crate::game::lab::solver::{Backend, Scene, Solver, CORNERS};
 use crate::game::models::town::panels::{self, Stuff};
 use crate::game::models::{city_meshes, terrain_height};
+use crate::game::world::town::STEP;
 use crate::game::world::World;
 
 /// Pieces that move at once: in C17, in Rust, and in TOASTER.
@@ -169,8 +170,8 @@ impl Debris {
             // One that got stuck in the air, between two panels, is not left there
             let r = b.half.length();
             let foot = at.y - r - 0.15;
-            let on = |lo: &Vec3, hi: &Vec3| hi.y > foot && hi.y < at.y + 0.1 && at.x > lo.x - r && at.x < hi.x + r && at.z > lo.z - r && at.z < hi.z + r;
-            if foot > world.tread(Vec2::new(at.x, at.z), at.y, 1e3) && !s.scene.boxes.iter().any(|(lo, hi)| on(lo, hi)) {
+            let on = |lo: &Vec3, hi: &Vec3| hi.y > foot && hi.y < at.y && at.x > lo.x - 0.1 && at.x < hi.x + 0.1 && at.z > lo.z - 0.1 && at.z < hi.z + 0.1;
+            if foot > world.tread(Vec2::new(at.x, at.z), at.y - STEP, 1e3) && !s.scene.boxes.iter().any(|(lo, hi)| on(lo, hi)) {
                 continue;
             }
             let still = Still { at, instance: instance(b, at, turn), mesh: b.mesh, radius: b.half.length() };

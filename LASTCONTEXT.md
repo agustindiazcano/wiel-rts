@@ -26,8 +26,11 @@ Four branches joined: flights, the wounded, walls and the new marines. Craters a
 - `World::trace` skips the air over the highest ground. Rays in batches with AVX2 were measured and left out: they gained nothing.
 
 ### To go on from here
-- `wip/breaking-walls`: a last change to where rubble comes to rest and to `bench_breach.txt`, not verified.
-- These branches are only on the PC of the author.
+- Rubble no longer comes to rest hanging beside a wall (branch `feat/rubble-rest`; captures of `breach_tour.txt` compared with the version before).
+- Benchmarks of 2026-12-29, `iter`, 1280x720, `--headless --novsync`, by turns in one process, alone:
+  - `bench_craters.txt` (LOW, three runs): whole 29 to 31 ms per frame, forty craters 38, the lake with a big hole 32. Craters cost some 7 ms, all of it drawing; update stays at 0.3 ms.
+  - `bench_breach.txt` (LOW, one run): whole 25.3 and 27.6 ms, with six houses broken 28.3 and 27.8. The difference is within the drift of the clock.
+  - `bench_flight.txt` (TOASTER, three runs): forty bodies in the air add some 0.35 ms of update. The whole frame drifts too much (13 to 18 ms in the same state) to say what drawing them costs.
 
 ## Lake Valley (2026-12-29, CHIMERA OUTBREAK on the front menu)
 - Use `map amoeba` to play as the organism. The older human campaign still uses `map chimera`.

@@ -49,7 +49,8 @@
   - [ ] 🟢 The notices of the state of the player (`COLD`, `WET`) are written over the lines of the radio.
   - [ ] 🔴 Play all of it by hand: behind something solid a blast now does 15 % of its damage on every map, and the player falls wounded instead of dying when the squad can help.
   - [ ] 🟡 Measure flights and falling buildings with nothing else running. The one of flights was taken while the PC was building.
-  - [ ] 🟡 That companions free whoever is held down has no test: the one there was depended on chance (8 of 25 seeds failed: the leap was shot down, or nobody killed the brute in 30 s). Try it by hand on SNOW TOWN.
+  - [x] Test that companions free whoever is held down (`companions_free_whoever_is_under_a_hostile_sooner`).
+  - [ ] 🟡 Forty craters in sight cost some 7 ms per frame on SNOW TOWN in LOW (38 against 31, 1280x720). Look for what is drawn too much: tiles have no simple version from far away.
   - [ ] 🟢 Ragdolls go through each other. Rex, queen, tyrant, worm, squid, sentinel, walker, harpy, lurker and sower still fall as before.
   - [x] Ragdolls: wake up when the floor goes away, pushed by vehicles, and creatures with another skeleton.
 - [ ] 🟢 **Shadow of the smoke on the ground**: from the command view it would say how high a plume is.
