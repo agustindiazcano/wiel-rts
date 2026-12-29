@@ -15,7 +15,8 @@
 
 ## Live map editor (2026-12-29, `feat/live-map-editor`)
 - [x] `START` and `FINISH`, with the units still while the map is edited.
-- [ ] 🔴 Phase 1: maps in folders with layers (`human`, `sketch`, `agent`), stable ids, validator, reload from disk, and the link with the agent.
+- [x] Layer of the agent with ids, validator, one step of undo, reload from disk, and the link (`wiel_studio mcp`).
+- [ ] 🔴 Rest of phase 1: the map of the author in a folder (`human_layer.json`, `heights.r16`, `paint.r8`), older files imported without touching them, and more than eight maps. Things of the author have no id of their own yet.
 - [ ] 🟡 Phase 2A: surfaces that change how one moves, gizmos, zones, own lights, color and level of the water, more weather.
 - [ ] 🟡 Phase 2B: players 0 to 20 and Nature, relations, orders, whole inventories and corpses.
 - [ ] 🟡 Phase 2C: triggers, and units and lights on the maps of the game.

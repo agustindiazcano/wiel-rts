@@ -71,7 +71,9 @@
 - `START` in the bar of the editor and `FINISH` during the trial (also `F5`, and `FINISH TEST` in the pause menu). `Game::end_trial` restarts the battle before it opens the editor, so the maps of the game do not keep the dead or the damage either.
 - While the editor is open nobody acts: `Game::step` returns after `update_editor`, which updates neither the squad nor the hostiles. The test `units_only_fight_between_start_and_finish` holds it for 1,800 frames.
 - On foot the mouse may be held to look around, so `FINISH` is clicked from the command view. `sandbox/start_finish_tour.txt` captures it.
-- Next: maps in folders with layers and stable ids, a validator, reloading from disk and the link with the agent (MCP over a local port).
+- An agent changes the open map ([docs/MAP_AGENT.md](docs/MAP_AGENT.md)): its own layer with ids (`mapfile/`, `editor/agent.rs`), a validator that takes a patch whole or not at all, one step of undo for each patch, reloading of `agent_layer.json` from disk, and the link (`agent_link.rs`, tools `map_*` of `wiel_studio mcp`).
+- What the author touches by hand is `locked`: it is found by comparing the map with the layer, so undo works by itself. `AI MAY CHANGE IT` gives things to the agent.
+- Next: the file of the author as `human_layer.json` with `heights.r16`, more than eight maps, and the sketches.
 
 ## SNOW TOWN that breaks (2026-12-29, branch `feat/destructible-snow-town`)
 Four branches joined: flights, the wounded, walls and the new marines. Craters and ice are apart (see below).

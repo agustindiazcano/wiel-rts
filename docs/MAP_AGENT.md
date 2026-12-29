@@ -1,0 +1,48 @@
+# An agent on the map that is being edited
+
+The author keeps the game open in the editor and talks to an agent. What the agent places, digs, paints or lights up shows at once, without building nor opening the map again.
+
+## How to connect
+1. Build both programs: `cargo build --profile iter` and `cargo build --profile iter -p wiel_studio`.
+2. Open the game and a map in the editor (`Esc` → `MY MAPS`). The link opens with the editor; `--no-link` keeps it closed.
+3. In Claude Code, `.mcp.json` already starts `wiel_studio mcp` from this folder. Any other MCP client can run the same command.
+
+The game listens only on `127.0.0.1`, on a port and with a key that change every time. They are in `agent_link.json`, in `%LOCALAPPDATA%\WielRTS` (`WIEL_LINK_DIR` changes the folder). Pictures are left there too, eight at most for each game.
+
+## Tools
+| Tool | What it does |
+|---|---|
+| `map_get` | Size, relief, settings, what the author placed and the layer of the agent |
+| `map_list_assets` | Every name that a patch can use, and what is not there yet |
+| `map_get_selection` | What "this" and "here" are: selection, last place of the mouse and center of the view |
+| `map_validate_patch` | Errors of a patch, without applying it |
+| `map_apply_patch` | Applies it as one step: `Ctrl+Z` undoes it whole |
+| `map_undo_patch` | Undoes the last patch, only if the author did nothing after it |
+| `map_capture` | Picture from the top (north up) or at an angle |
+| `map_play_test` | `START` and `FINISH` |
+
+## Who owns what
+- The agent has a layer of its own, `maps/<map>/agent_layer.json`. What the author made stays in `maps/<map>.txt`, and nothing that an agent sends can name it.
+- If the author moves, turns or changes something of the agent by hand, it is `locked` and the agent cannot touch it. If the author deletes it, it leaves the layer.
+- `AI MAY CHANGE IT`, in the panel, gives the agent what is selected, also what the author placed. Pieces that came with a map of the game cannot be given.
+- Changes of the ground remember what they moved, in `agent_ground.txt`. They can be taken back later and what the author sculpted before or after stays.
+- An agent never saves: the author does, with `SAVE`.
+
+## The file
+An agent without MCP can write `agent_layer.json` while the map is open. The game looks at it twice a second, takes all of it or nothing, and leaves the answer in `agent_report.json`.
+
+```json
+{ "version": 1, "entities": [
+  { "id": "ice", "type": "terrain_op", "op": "surface", "surface": "ice", "polygon": [[-40, 10], [-12, 8], [-10, 34]] },
+  { "id": "hill", "type": "terrain_op", "op": "raise", "pos": [20, 0, 20], "radius": 12, "height": 5, "feather": 8 },
+  { "id": "bags", "type": "prop", "prefab": "bag_wall", "pos": [5, 0, 45], "yaw_deg": 0 },
+  { "id": "guards", "type": "squad", "unit": "soldier", "count": 6, "pos": [5, 0, 48], "yaw_deg": 180 },
+  { "id": "night", "type": "environment", "set": { "hour": 21, "rain": 0.6 } } ] }
+```
+- Meters; `y` is the height over the ground; `yaw_deg` 0 looks to +Z, and north is -Z.
+- A squad is saved as one `unit` per head, with its `group`. Removing the name of the squad removes them all.
+- Fields that do not exist are errors. The maps of the game only take `prop`.
+- Shape in `src/game/mapfile/schema.rs`, rules in `validate.rs`.
+
+## Without an agent
+`agent apply|check FILE|undo|map|assets|selection|allow on|off|link` in the console. `sandbox/agent_layer_tour.txt` captures it. `python sandbox/agent_link_check.py target/iter` drives a real game through `wiel_studio mcp`, in under a minute.

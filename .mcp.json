@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "wiel": {
+      "command": "target/iter/wiel_studio.exe",
+      "args": ["mcp"]
+    }
+  }
+}
