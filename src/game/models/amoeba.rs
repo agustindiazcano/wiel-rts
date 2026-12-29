@@ -1,5 +1,6 @@
-//! CHIMERA OUTBREAK (playable organism): valley terrain with a deep clear lake, a rustic barn,
-//! water surface, and the underground nest cavern at `Y = -16 m`.
+//! CHIMERA OUTBREAK (playable organism): ground of the valley with a deep clear lake, its water, and the
+//! cavern of the nest under the farm. The roads and what is on the shore are in `amoeba_ground.rs`, the
+//! barn, the distant houses and the glass in `amoeba_farm.rs`, and the layout in `world/amoeba.rs`.
 
 use std::f32::consts::{PI, TAU};
 
@@ -10,68 +11,124 @@ use wiel_engine::mesh::grid::grid;
 use wiel_engine::types::*;
 
 /// Side of the terrain mesh in meters.
-pub const SIZE: f32 = 240.0;
+pub const SIZE: f32 = 440.0;
 /// Outer hills begin past the town and lake.
-const RIM: f32 = 82.0;
-pub const MAX_HEIGHT: f32 = 13.0;
+const RIM: f32 = 166.0;
+pub const MAX_HEIGHT: f32 = 15.0;
 
 /// Center and mean radius of the lake where the meteorite falls.
-pub const LAKE: Vec2 = Vec2::new(-46.0, -44.0);
-pub const LAKE_RADIUS: f32 = 24.0;
+pub const LAKE: Vec2 = Vec2::new(-95.0, -95.0);
+pub const LAKE_RADIUS: f32 = 46.0;
 /// Impact crater inside the lake.
-pub const IMPACT: Vec2 = Vec2::new(-48.0, -46.0);
-/// Lake bed depth in the middle.
-pub const LAKE_DEPTH: f32 = 3.4;
+pub const IMPACT: Vec2 = Vec2::new(-101.0, -99.0);
+/// Lake bed depth in the middle. The crater goes a bit further down.
+pub const LAKE_DEPTH: f32 = 10.5;
+const CRATER: f32 = 1.2;
 
 /// Barn beside the lake and town street grid.
-pub const BARN: Vec2 = Vec2::new(-22.0, -14.0);
-pub const MAIN_X: f32 = 16.0;
-pub const CROSS_Z: f32 = 22.0;
+pub const BARN: Vec2 = Vec2::new(-36.0, -40.0);
+pub const MAIN_X: f32 = 40.0;
+pub const CROSS_Z: f32 = 40.0;
 
-/// Underground nest chamber center and floor height (well below lake bed and terrain).
-pub const NEST_POS: Vec3 = Vec3::new(-28.0, -16.0, -28.0);
-pub const NEST_RADIUS: f32 = 13.5;
+/// Underground nest chamber: middle of its floor (well below the lake bed), radius of the floor and
+/// height of the vault over it.
+pub const NEST_POS: Vec3 = Vec3::new(-40.0, -34.0, -36.0);
+pub const NEST_RADIUS: f32 = 19.0;
+pub const NEST_HEIGHT: f32 = 12.0;
+/// Up to here the wall of the nest is upright.
+const SPRING: f32 = 3.5;
+
+/// Way with its half width.
+pub struct Road {
+    pub path: &'static [Vec2],
+    pub half: f32,
+    pub paved: bool,
+}
+
+const fn p(x: f32, z: f32) -> Vec2 {
+    Vec2::new(x, z)
+}
+
+/// Avenue, side streets and dirt lanes.
+pub const ROADS: [Road; 10] = [
+    Road { path: &[p(MAIN_X, -4.0), p(MAIN_X, 218.0)], half: 5.0, paved: true },
+    Road { path: &[p(-70.0, CROSS_Z), p(150.0, CROSS_Z)], half: 4.5, paved: true },
+    Road { path: &[p(-20.0, 104.0), p(140.0, 104.0)], half: 4.0, paved: true },
+    Road { path: &[p(-20.0, CROSS_Z), p(-20.0, 104.0)], half: 4.0, paved: true },
+    Road { path: &[p(100.0, CROSS_Z), p(100.0, 104.0)], half: 4.0, paved: true },
+    // From the end of the avenue past the corral to the front of the barn and the dock
+    Road { path: &[p(MAIN_X, -4.0), p(10.0, -5.0), p(-14.0, -20.0), p(-19.0, -44.0), p(-36.0, -58.0), p(-49.5, -67.0)], half: 2.6, paved: false },
+    // To the farmhouse, on to the cottages and back to the town
+    Road { path: &[p(-14.0, -20.0), p(-40.0, -22.0), p(-62.0, -8.0), p(-80.0, 14.0), p(-70.0, CROSS_Z)], half: 2.2, paved: false },
+    // To the cabins of the forest
+    Road { path: &[p(MAIN_X, -4.0), p(74.0, -26.0), p(104.0, -62.0), p(128.0, -100.0)], half: 2.2, paved: false },
+    Road { path: &[p(10.0, -5.0), p(12.0, -58.0), p(30.0, -104.0)], half: 2.0, paved: false },
+    Road { path: &[p(-80.0, 14.0), p(-122.0, 20.0)], half: 2.0, paved: false },
+];
+
+/// Paved lots: filling station, market and police.
+pub const LOTS: [(Vec2, Vec2); 3] = [(p(50.0, 2.0), p(75.0, 35.5)), (p(2.0, 47.0), p(11.0, 78.0)), (p(65.0, 48.0), p(73.0, 70.0))];
+/// The square, with its fountain.
+pub const SQUARE: (Vec2, Vec2) = (p(48.0, 74.0), p(76.0, 97.0));
+/// Field of crops, between furrows along Z.
+pub const FIELD: (Vec2, Vec2) = (p(24.0, -92.0), p(66.0, -46.0));
+/// Grass of the corral.
+pub const CORRAL: (Vec2, Vec2) = (p(-12.0, -56.0), p(6.0, -30.0));
+
+pub fn within((lo, hi): (Vec2, Vec2), q: Vec2, more: f32) -> bool {
+    q.cmpge(lo - more).all() && q.cmple(hi + more).all()
+}
 
 /// Normalized lake radius: `0.0` at center, `1.0` at shoreline, `> 1.0` on dry land.
 pub fn lake_dist(x: f32, z: f32) -> f32 {
     let d = Vec2::new(x, z) - LAKE;
-    let a = d.y.atan2(d.x);
-    let wobble = 1.0 + 0.08 * (a * 2.0 + 0.5).sin() + 0.05 * (a * 3.0 - 0.9).sin() + 0.03 * (a * 5.0).cos();
-    d.length() / (LAKE_RADIUS * wobble)
+    d.length() / (LAKE_RADIUS * shore(d.y.atan2(d.x)))
 }
 
-/// Signed distance to the town roads (negative on asphalt/dirt road).
+/// How much further than the mean radius the shore is at the angle `a`.
+fn shore(a: f32) -> f32 {
+    1.0 + 0.07 * (a * 2.0 + 0.5).sin() + 0.05 * (a * 3.0 - 0.9).sin() + 0.025 * (a * 5.0).cos()
+}
+
+/// Meters to one of the ways, negative on it.
+pub fn way_gap(road: &Road, q: Vec2) -> f32 {
+    road.path.windows(2).map(|w| {
+        let d = w[1] - w[0];
+        let t = ((q - w[0]).dot(d) / d.length_squared()).clamp(0.0, 1.0);
+        q.distance(w[0] + d * t)
+    }).fold(f32::MAX, f32::min) - road.half
+}
+
+/// Signed distance to the closest road (negative on asphalt/dirt road).
 pub fn road_gap(x: f32, z: f32) -> f32 {
-    let main = (x - MAIN_X).abs() - 4.6;
-    let cross = if x > -28.0 && x < 72.0 { (z - CROSS_Z).abs() - 4.0 } else { 99.0 };
-    // Dirt lane from the barn up to the main road
-    let lane = if x > -26.0 && x < MAIN_X + 2.0 {
-        let t = ((x + 22.0) / (MAIN_X + 22.0)).clamp(0.0, 1.0);
-        let zc = -14.0 + t * 18.0;
-        (z - zc).abs() - 2.3
-    } else {
-        99.0
-    };
-    main.min(cross).min(lane)
+    ROADS.iter().map(|r| way_gap(r, Vec2::new(x, z))).fold(f32::MAX, f32::min)
 }
 
-/// Terrain surface height. Flat (`0.0`) across the farm and town so enterable buildings sit level,
-/// dipping smoothly into the lake basin and rising into wooded hills beyond `RIM`.
+/// Terrain surface height. Flat (`0.0`) across the farm and town so enterable buildings sit level, with a
+/// low bank around the lake, a gentle slope down to its bed and wooded hills beyond `RIM`.
 pub fn height(x: f32, z: f32) -> f32 {
     let l = lake_dist(x, z);
-    if l < 1.08 {
-        let basin = -LAKE_DEPTH * smooth(1.06, 0.42, l);
-        let crater = -0.75 * smooth(5.5, 1.2, Vec2::new(x, z).distance(IMPACT));
-        let rim = 0.25 * smooth(8.5, 5.2, Vec2::new(x, z).distance(IMPACT)) * smooth(3.0, 5.0, Vec2::new(x, z).distance(IMPACT));
-        return (basin + crater + rim).min(0.0);
+    if l < 1.36 {
+        if l >= 1.0 {
+            // The path to the dock goes through the bank
+            let open = smooth(0.0, 4.0, road_gap(x, z));
+            return 0.38 * smooth(1.0, 1.10, l) * smooth(1.36, 1.16, l) * open;
+        }
+        let r = Vec2::new(x, z).distance(IMPACT);
+        // Shallows for the first meters, and then the slope
+        let basin = -0.7 * smooth(1.0, 0.86, l) - (LAKE_DEPTH - 0.7) * smooth(0.97, 0.10, l);
+        // Spread the rim over the basin slope so their gradients do not form a step.
+        let crater = -CRATER * smooth(10.0, 1.0, r) + 0.2 * smooth(15.0, 10.0, r) * smooth(7.0, 10.0, r);
+        let rough = 0.15 * (x * 0.31 + 1.3).sin() * (z * 0.27).cos() * smooth(0.85, 0.5, l);
+        return basin + crater + rough;
     }
     let r = x.abs().max(z.abs());
     if r <= RIM {
         return 0.0;
     }
-    let hill = 8.5 + 3.0 * (x * 0.055).sin() * (z * 0.050).cos() + 1.2 * (x * 0.11 - z * 0.08).sin();
-    let pass = 0.12 + 0.88 * smooth(2.0, 15.0, (x - MAIN_X).abs());
-    hill * smooth(RIM, 114.0, r) * pass
+    let hill = 9.5 + 3.2 * (x * 0.045).sin() * (z * 0.040).cos() + 1.4 * (x * 0.09 - z * 0.07).sin();
+    let pass = 0.02 + 0.98 * smooth(4.0, 22.0, (x - MAIN_X).abs());
+    hill * smooth(RIM, 214.0, r) * pass
 }
 
 /// Ground soil tint for explosions.
@@ -79,66 +136,61 @@ pub fn soil(x: f32, z: f32) -> Option<[u8; 3]> {
     (lake_dist(x, z) > 1.02 && road_gap(x, z) > 0.4).then_some([62, 54, 42])
 }
 
-/// Valley ground mesh: meadow, pine needles, muddy shore, lakebed, dirt lane and town asphalt.
+/// Valley ground mesh: meadow, pine needles, muddy shore and lake bed. The roads lie on it, apart.
 pub fn terrain() -> MeshData {
-    let meadow = srgb(0.22, 0.31, 0.18);
-    let forest = srgb(0.15, 0.22, 0.13);
+    let meadow = srgb(0.24, 0.33, 0.18);
+    let dry = srgb(0.38, 0.38, 0.20);
+    let forest = srgb(0.15, 0.21, 0.12);
     let dirt = srgb(0.36, 0.30, 0.22);
-    let mud = srgb(0.20, 0.18, 0.14);
-    let deep = srgb(0.05, 0.14, 0.16);
-    let road = srgb(0.18, 0.19, 0.20);
+    let mud = srgb(0.28, 0.24, 0.17);
+    let sand = srgb(0.46, 0.42, 0.32);
+    let silt = srgb(0.30, 0.34, 0.27);
     let scorched = srgb(0.12, 0.10, 0.11);
 
-    let mut mesh = grid(SIZE, MAT_TERRAIN, height, |x, _y, z, n| {
-        let p = Vec3::new(x, 0.0, z);
-        let (n1, n2) = (fbm3(p * 0.08 + Vec3::splat(13.0), 4), fbm3(p * 0.55, 3));
-        let mut c = lerp_rgb(meadow, forest, smooth(0.35, 0.72, n1));
-
-        // Town streets and farm lane
-        let rg = road_gap(x, z) + (n2 - 0.5) * 0.8;
-        let is_asphalt = (x - MAIN_X).abs() < 5.5 || ((z - CROSS_Z).abs() < 4.8 && x > -24.0);
-        let surface = if is_asphalt { road } else { dirt };
-        c = lerp_rgb(c, surface, smooth(0.6, -0.6, rg) * 0.92);
-
-        // Lake shore and underwater bed
+    grid(SIZE, MAT_TERRAIN, height, |x, y, z, n| {
+        let q = Vec3::new(x, 0.0, z);
+        let at = Vec2::new(x, z);
+        let (n1, n2) = (fbm3(q * 0.045 + Vec3::splat(13.0), 4), fbm3(q * 0.5, 3));
+        let mut c = lerp_rgb(meadow, forest, smooth(0.42, 0.66, n1));
+        c = lerp_rgb(c, dry, smooth(0.52, 0.72, fbm3(q * 0.09 + Vec3::splat(41.0), 3)) * 0.6);
+        c = lerp_rgb(c, dirt, smooth(1.8, -0.8, road_gap(x, z) + (n2 - 0.5) * 1.6) * 0.9);
+        if within(CORRAL, at, 0.0) || at.distance(BARN) < 13.0 {
+            c = lerp_rgb(c, dirt, 0.35 + 0.45 * n2);
+        }
+        if within(FIELD, at, 1.0) {
+            c = lerp_rgb(srgb(0.24, 0.17, 0.11), dirt, n2);
+        }
         let l = lake_dist(x, z);
-        if l < 1.25 {
-            c = lerp_rgb(c, mud, smooth(1.25, 0.98, l) * 0.75);
-            c = lerp_rgb(c, deep, smooth(0.98, 0.48, l));
+        if l < 1.3 {
+            c = lerp_rgb(c, mud, smooth(1.3, 1.06, l + (n2 - 0.5) * 0.12) * 0.8);
+            c = lerp_rgb(c, sand, smooth(1.03, 0.97, l));
+            c = lerp_rgb(c, silt, smooth(-1.0, -4.5, y));
         }
         // Scorched meteorite impact basin under the lake
-        let cr = Vec2::new(x, z).distance(IMPACT);
-        if cr < 9.0 {
-            c = lerp_rgb(c, scorched, smooth(8.5, 2.5, cr) * 0.85);
+        let r = at.distance(IMPACT);
+        if r < 14.0 {
+            c = lerp_rgb(c, scorched, smooth(13.0, 4.0, r) * 0.85);
         }
         // Steep outer hills show dark rock
-        c = lerp_rgb(c, srgb(0.24, 0.25, 0.24), smooth(0.92, 0.78, n.y));
-        mul_rgb(c, 0.82 + 0.34 * n2)
-    });
-    for v in &mut mesh.vertices {
-        let (x, z) = (v.position[0], v.position[2]);
-        if road_gap(x, z) < -0.2 && ((x - MAIN_X).abs() < 5.2 || (z - CROSS_Z).abs() < 4.4) {
-            v.color[3] = MAT_CONCRETE;
-        }
-    }
-    mesh
+        c = lerp_rgb(c, srgb(0.24, 0.25, 0.24), smooth(0.92, 0.78, n.y) * smooth(1.0, 1.3, l));
+        mul_rgb(c, 0.80 + 0.38 * n2)
+    })
 }
 
-/// Clear water surface of the lake at `Y = 0.0`.
+/// Clear water surface of the lake at `Y = 0.0`. Its edge is under the bank.
 pub fn water() -> MeshData {
-    const SIDES: usize = 56;
-    const RINGS: usize = 6;
+    const SIDES: usize = 72;
+    const RINGS: usize = 8;
     let mut b = MeshBuilder::new(MAT_WATER);
     let deep = srgb(0.05, 0.18, 0.21);
-    let shore = srgb(0.14, 0.26, 0.24);
+    let shallow = srgb(0.14, 0.26, 0.24);
     let at = |ring: usize, k: usize| {
-        let a = k as f32 / SIDES as f32 * TAU;
-        let wobble = 1.0 + 0.08 * (a * 2.0 + 0.5).sin() + 0.05 * (a * 3.0 - 0.9).sin() + 0.03 * (a * 5.0).cos();
-        let r = ((LAKE_RADIUS * wobble + 3.0) * ring as f32 / RINGS as f32).max(0.05);
+        let a = (k % SIDES) as f32 / SIDES as f32 * TAU;
+        let r = (LAKE_RADIUS * shore(a) * 1.07 * ring as f32 / RINGS as f32).max(0.05);
         v3(LAKE.x + a.cos() * r, 0.0, LAKE.y + a.sin() * r)
     };
     for ring in 0..RINGS {
-        let c = lerp_rgb(deep, shore, smooth(0.45, 1.0, ring as f32 / (RINGS - 1) as f32));
+        let c = lerp_rgb(deep, shallow, smooth(0.45, 1.0, ring as f32 / (RINGS - 1) as f32));
         for k in 0..SIDES {
             b.quad([at(ring, k), at(ring, k + 1), at(ring + 1, k + 1), at(ring + 1, k)], c, Vec3::Y);
         }
@@ -146,144 +198,144 @@ pub fn water() -> MeshData {
     b.finish_raw()
 }
 
-/// Weathered wooden barn near the lake: wide open double doorway on `-Z` so creatures and farmers
-/// can walk right inside, with stalls and rafters visible from above or inside.
-pub fn barn() -> MeshData {
-    let mut b = MeshBuilder::new(MAT_WOOD);
-    let red = srgb(0.42, 0.13, 0.10);
-    let trim = srgb(0.76, 0.72, 0.64);
-    let roof = srgb(0.22, 0.23, 0.24);
-    let timber = srgb(0.28, 0.20, 0.13);
-    let floor = srgb(0.32, 0.25, 0.17);
-    let hay = srgb(0.68, 0.56, 0.24);
-
-    let (hw, hd, wh) = (5.4, 4.4, 3.8);
-    // Floor slab
-    b.bx(v3(0.0, 0.06, 0.0), v3(hw * 2.0, 0.12, hd * 2.0), floor);
-    // Side walls (+X, -X) and back wall (+Z)
-    b.bx(v3(-hw + 0.16, wh * 0.5, 0.0), v3(0.32, wh, hd * 2.0), red);
-    b.bx(v3(hw - 0.16, wh * 0.5, 0.0), v3(0.32, wh, hd * 2.0), red);
-    b.bx(v3(0.0, wh * 0.5, hd - 0.16), v3(hw * 2.0, wh, 0.32), red);
-    // Front wall (-Z) split around a wide 3.8 m doorway
-    b.bx(v3(-3.65, wh * 0.5, -hd + 0.16), v3(3.5, wh, 0.32), red);
-    b.bx(v3(3.65, wh * 0.5, -hd + 0.16), v3(3.5, wh, 0.32), red);
-    b.bx(v3(0.0, wh - 0.45, -hd + 0.16), v3(3.8, 0.9, 0.34), red);
-    // White door frame & open barn doors swung outward
-    b.bx(v3(-1.95, 1.5, -hd + 0.02), v3(0.18, 3.0, 0.18), trim);
-    b.bx(v3(1.95, 1.5, -hd + 0.02), v3(0.18, 3.0, 0.18), trim);
-    b.bx(v3(0.0, 2.95, -hd + 0.02), v3(4.1, 0.20, 0.18), trim);
-    b.bx_rot(v3(-2.75, 1.45, -hd - 0.75), v3(1.85, 2.8, 0.14), Quat::from_rotation_y(0.65), red);
-    b.bx_rot(v3(2.75, 1.45, -hd - 0.75), v3(1.85, 2.8, 0.14), Quat::from_rotation_y(-0.65), red);
-    // Corner trim posts
-    for sx in [-1.0, 1.0] {
-        for sz in [-1.0, 1.0] {
-            b.bx(v3(sx * (hw - 0.06), wh * 0.5, sz * (hd - 0.06)), v3(0.22, wh + 0.1, 0.22), trim);
+/// The surface of the lake from below: a silver sheet with ripples, which hides what is out of the water.
+pub fn surface() -> MeshData {
+    const SIDES: u16 = 96;
+    const RINGS: u16 = 32;
+    let (dim, bright) = (srgb(0.13, 0.33, 0.38), srgb(0.42, 0.66, 0.68));
+    let mut m = MeshData { vertices: Vec::new(), indices: Vec::new() };
+    for ring in 0..=RINGS {
+        for k in 0..SIDES {
+            let a = k as f32 / SIDES as f32 * TAU;
+            let r = (LAKE_RADIUS * shore(a) * 1.04 * ring as f32 / RINGS as f32).max(0.05);
+            let p = v3(LAKE.x + a.cos() * r, -0.04, LAKE.y + a.sin() * r);
+            // Thin bright lines where the ripples meet
+            let w = 1.0 - (fbm3(p * v3(0.55, 1.0, 0.55), 3) - 0.5).abs() * 7.0;
+            m.vertices.push(Vertex::pack_full(p.to_array(), [0.0, -1.0, 0.0], lerp_rgb(dim, bright, w.clamp(0.0, 1.0).powi(2)), 0, MAT_GLOW));
+            if ring < RINGS {
+                let at = |ring: u16, k: u16| ring * SIDES + k % SIDES;
+                m.indices.extend([at(ring, k), at(ring + 1, k), at(ring + 1, k + 1), at(ring, k), at(ring + 1, k + 1), at(ring, k + 1)]);
+            }
         }
     }
-    // Interior stalls & hay bales
-    for sx in [-1.0, 1.0] {
-        b.bx(v3(sx * 3.4, 0.85, 0.8), v3(3.4, 1.5, 0.16), timber);
-        b.bx(v3(sx * 3.4, 0.85, -1.6), v3(3.4, 1.5, 0.16), timber);
-    }
-    b.mat(MAT_PLAIN);
-    for (x, y, z) in [(3.6, 0.45, 2.6), (3.9, 0.45, 1.4), (3.7, 1.15, 2.1), (-3.7, 0.45, 2.8)] {
-        b.bx(v3(x, y, z), v3(1.15, 0.72, 0.78), hay);
-    }
-    // Pitched metal/shingle roof slabs (pitched 32 deg)
-    b.mat(MAT_ROCK);
-    let slope_len = hw / 0.84 + 0.65;
-    b.bx_rot(v3(-hw * 0.52, wh + 1.55, 0.0), v3(slope_len, 0.24, hd * 2.0 + 0.9), Quat::from_rotation_z(0.54), roof);
-    b.bx_rot(v3(hw * 0.52, wh + 1.55, 0.0), v3(slope_len, 0.24, hd * 2.0 + 0.9), Quat::from_rotation_z(-0.54), roof);
-    // Gable end triangles (approximated with stepped planks)
-    b.mat(MAT_WOOD);
-    for k in 0..4 {
-        let w = (hw * 2.0) * (1.0 - (k as f32 + 0.5) / 4.2);
-        let y = wh + 0.40 + k as f32 * 0.72;
-        b.bx(v3(0.0, y, -hd + 0.18), v3(w, 0.74, 0.28), red);
-        b.bx(v3(0.0, y, hd - 0.18), v3(w, 0.74, 0.28), red);
-    }
-    b.finish()
+    m
 }
 
-/// Underground Nest Cavern placed at `NEST_POS` (`Y = -16 m`).
-/// Built as a ribbed open-top organic bowl so cameras looking down from RTS or 3rd-person never
-/// clip through a roof, with 8 organic wall alcoves where kidnapped humans are glued in resin.
+/// Radius of the free room of the nest at the height `h` over its floor.
+pub fn cavern_radius(h: f32) -> f32 {
+    let t = ((h - SPRING) / (NEST_HEIGHT - SPRING)).clamp(0.0, 1.0);
+    NEST_RADIUS * (1.0 - t * t).sqrt()
+}
+
+/// Closest place to `eye` for a camera inside the cavern of the nest: off its floor, its walls and its vault.
+pub fn cavern_eye(eye: Vec3) -> Vec3 {
+    let h = (eye.y - NEST_POS.y).clamp(0.45, NEST_HEIGHT - 2.4);
+    let off = Vec2::new(eye.x - NEST_POS.x, eye.z - NEST_POS.z).clamp_length_max(cavern_radius(h + 0.8) - 1.7);
+    Vec3::new(NEST_POS.x + off.x, NEST_POS.y + h, NEST_POS.z + off.y)
+}
+
+/// Whether `q` is down in the nest, where there is neither water nor sky.
+pub fn in_nest(q: Vec3) -> bool {
+    q.y < NEST_POS.y + NEST_HEIGHT + 3.0
+}
+
+/// Cavern of the nest, closed over the head: floor, ribs that meet at the top, resin beds for the
+/// prisoners and glowing veins. Its faces look inside.
 pub fn cavern() -> MeshData {
-    let mut b = MeshBuilder::new(MAT_TERRAIN);
-    let floor_a = srgb(0.14, 0.07, 0.09);
-    let floor_b = srgb(0.24, 0.10, 0.12);
-    let wall_a = srgb(0.16, 0.09, 0.12);
-    let wall_b = srgb(0.28, 0.12, 0.15);
-    let rib = srgb(0.32, 0.15, 0.16);
+    const SEGS: usize = 40;
+    const ROWS: usize = 9;
+    let floor_a = srgb(0.20, 0.10, 0.12);
+    let floor_b = srgb(0.34, 0.15, 0.16);
+    let wall_a = srgb(0.23, 0.13, 0.16);
+    let wall_b = srgb(0.40, 0.18, 0.20);
+    let rib = srgb(0.45, 0.22, 0.21);
     let vein = srgb(0.14, 0.72, 0.58);
-
-    const SEGS: usize = 32;
+    let amber = srgb(0.95, 0.52, 0.18);
     let r = NEST_RADIUS;
+    let turn = |k: usize| (k % SEGS) as f32 / SEGS as f32 * TAU;
 
-    // Organic floor disk
-    for ring in 0..4 {
-        let (r0, r1) = (r * ring as f32 / 4.0, r * (ring + 1) as f32 / 4.0);
-        let c = lerp_rgb(floor_b, floor_a, ring as f32 / 3.0);
+    let mut b = MeshBuilder::new(MAT_TERRAIN);
+    for ring in 0..6 {
+        let (r0, r1) = (((r + 1.0) * ring as f32 / 6.0).max(0.05), (r + 1.0) * (ring + 1) as f32 / 6.0);
+        let y = |a: f32, q: f32| 0.05 * (a * 5.0 + q).sin() * smooth(3.0, 6.0, q);
         for k in 0..SEGS {
-            let (a0, a1) = (k as f32 / SEGS as f32 * TAU, (k + 1) as f32 / SEGS as f32 * TAU);
-            let p00 = v3(a0.cos() * r0.max(0.05), 0.0, a0.sin() * r0.max(0.05));
-            let p10 = v3(a1.cos() * r0.max(0.05), 0.0, a1.sin() * r0.max(0.05));
-            let p11 = v3(a1.cos() * r1, 0.08 * (a1 * 5.0).sin(), a1.sin() * r1);
-            let p01 = v3(a0.cos() * r1, 0.08 * (a0 * 5.0).sin(), a0.sin() * r1);
-            b.quad([p00, p01, p11, p10], c, Vec3::Y);
+            let (a0, a1) = (turn(k), turn(k + 1));
+            let at = |a: f32, q: f32| v3(a.cos() * q, y(a, q), a.sin() * q);
+            let c = mul_rgb(lerp_rgb(floor_b, floor_a, ring as f32 / 5.0), 0.8 + 0.4 * hash2(k as i32, ring));
+            b.quad([at(a0, r0), at(a0, r1), at(a1, r1), at(a1, r0)], c, Vec3::Y);
         }
     }
-
-    // Curved organic cavern walls (6.5 m tall, slightly leaning inward at top)
+    // Wall and vault in one skin, with folds
     b.mat(MAT_ROCK);
-    for k in 0..SEGS {
-        let (a0, a1) = (k as f32 / SEGS as f32 * TAU, (k + 1) as f32 / SEGS as f32 * TAU);
-        let mid = (a0 + a1) * 0.5;
-        let n = v3(-mid.cos(), 0.15, -mid.sin()).normalize();
-        let rb = r + 0.5 * (mid * 4.0).sin();
-        let rt = r - 0.8 + 0.5 * (mid * 4.0 + 1.0).sin();
-        let h = 6.2 + 0.7 * (mid * 3.0).cos();
-        let c = lerp_rgb(wall_a, wall_b, (mid * 4.0).sin() * 0.5 + 0.5);
-        b.quad(
-            [
-                v3(a0.cos() * rb, -0.2, a0.sin() * rb),
-                v3(a0.cos() * rt, h, a0.sin() * rt),
-                v3(a1.cos() * rt, h, a1.sin() * rt),
-                v3(a1.cos() * rb, -0.2, a1.sin() * rb),
-            ],
-            c,
-            n,
-        );
+    let skin = |row: usize, k: usize| {
+        let a = turn(k);
+        let h = NEST_HEIGHT * (row as f32 / ROWS as f32 * PI * 0.5).sin();
+        let fold = 0.35 * (a * 5.0 + h * 0.5).sin() + 0.25 * (a * 9.0 - h).sin();
+        let q = (cavern_radius(h) + fold * smooth(NEST_HEIGHT, NEST_HEIGHT * 0.6, h) + 0.7).max(0.02);
+        let q = if row == ROWS { 0.02 } else { q };
+        v3(a.cos() * q, h - if row == 0 { 0.3 } else { 0.0 }, a.sin() * q)
+    };
+    for row in 0..ROWS {
+        for k in 0..SEGS {
+            let corners = [skin(row, k), skin(row + 1, k), skin(row + 1, k + 1), skin(row, k + 1)];
+            let mid = (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25;
+            let c = lerp_rgb(wall_a, wall_b, fbm3(mid * 0.35 + Vec3::splat(5.0), 3));
+            b.quad(corners, c, v3(0.0, 2.0, 0.0) - mid);
+        }
     }
-
-    // 8 ribbed wall niches (matching the 8 wall-cocoon victim slots!)
     b.mat(MAT_CHITIN);
     for slot in 0..8 {
         let a = slot as f32 / 8.0 * TAU + PI * 0.125;
-        let dir = v3(a.cos(), 0.0, a.sin());
-        let side = v3(-a.sin(), 0.0, a.cos());
-        let base = dir * (r - 0.9);
-        // Two flanking organic ribs framing each cocoon wall spot
+        let (dir, side) = (v3(a.cos(), 0.0, a.sin()), v3(-a.sin(), 0.0, a.cos()));
+        // Two ribs frame each prisoner and lean on each other high over the room
         for s in [-1.0, 1.0] {
-            let p = base + side * (s * 1.15) + Vec3::Y * 2.5;
-            b.bx_rot(p, v3(0.45, 5.2, 0.75), Quat::from_rotation_y(-a), rib);
+            let path: Vec<(Vec3, f32, Rgb)> = (0..9)
+                .map(|i| {
+                    let t = i as f32 / 8.0;
+                    let h = (NEST_HEIGHT - 0.6) * (t * PI * 0.5).sin();
+                    let q = cavern_radius(h) + 0.25;
+                    (dir * q + side * (s * 1.5 * (1.0 - t * 0.7)) + Vec3::Y * (h - 0.2), 0.42 * (1.0 - 0.55 * t), rib)
+                })
+                .collect();
+            b.tube_c(&path, 7, true);
         }
-        // Organic resin bed behind the victim
-        b.blob(base + Vec3::Y * 1.6, v3(0.75, 1.55, 0.75), 2.2, Quat::from_rotation_y(-a), 8, wall_b);
+        b.blob(dir * (r - 0.35) + Vec3::Y * 1.6, v3(0.75, 1.75, 1.15), 2.2, Quat::from_rotation_y(-a), 10, wall_b);
+        // Growths between them
+        let m = a + PI * 0.125;
+        let foot = v3(m.cos(), 0.0, m.sin()) * (r - 1.1);
+        for i in 0..3 {
+            let k = 0.35 + 0.3 * hash2(slot, i + 3);
+            b.blob(foot + v3(hash2(slot, i) - 0.5, 0.15, hash2(slot, i + 9) - 0.5) * 2.0, v3(k, k * 1.3, k), 2.0, Quat::IDENTITY, 7, wall_b);
+        }
     }
-
-    // Bioluminescent radial veins across the floor toward the central Heart pedestal
+    b.blob(v3(0.0, 0.15, 0.0), v3(3.6, 0.75, 3.6), 2.0, Quat::IDENTITY, 16, wall_b);
+    // Veins across the floor to the heart and up the wall, and sacs of light between the ribs
     b.mat(MAT_GLOW);
     for k in 0..8 {
-        let a = k as f32 / 8.0 * TAU + PI * 0.125;
-        let dir = v3(a.cos(), 0.0, a.sin());
-        b.bx_rot(dir * (r * 0.48) + Vec3::Y * 0.05, v3(r * 0.82, 0.06, 0.16), Quat::from_rotation_y(-a), vein);
+        let a = k as f32 / 8.0 * TAU + PI * 0.25;
+        let path: Vec<Vec3> = (0..9).map(|i| {
+            let t = i as f32 / 8.0;
+            let (q, w) = (3.4 + (r - 3.4) * t, a + 0.07 * (t * 9.0 + k as f32).sin());
+            v3(w.cos() * q, 0.06, w.sin() * q)
+        }).collect();
+        b.tube(&path, 0.09, 0.05, 5, vein);
+        for i in 0..3 {
+            let (w, h) = (a + 0.10 * (i as f32 - 1.0), 2.6 + 1.1 * i as f32);
+            let q = cavern_radius(h) - 0.05;
+            b.blob(v3(w.cos() * q, h, w.sin() * q), Vec3::splat(0.20 + 0.08 * i as f32), 2.0, Quat::IDENTITY, 7, if k % 2 == 0 { amber } else { vein });
+        }
     }
-    // Central fleshy pedestal
-    b.mat(MAT_CHITIN);
-    b.blob(v3(0.0, 0.25, 0.0), v3(2.8, 0.65, 2.8), 2.0, Quat::IDENTITY, 12, wall_b);
     b.finish_raw()
 }
+
+/// Lamps of the nest: where the sacs of light are, over its floor, and their colors.
+pub const NEST_LIGHTS: [(Vec3, [f32; 3]); 5] = [
+    (Vec3::new(0.0, 7.5, 0.0), [1.0, 0.46, 0.44]),
+    (Vec3::new(11.5, 4.2, 4.8), [1.0, 0.62, 0.32]),
+    (Vec3::new(-4.8, 4.2, 11.5), [0.30, 0.95, 0.78]),
+    (Vec3::new(-11.5, 4.2, -4.8), [1.0, 0.62, 0.32]),
+    (Vec3::new(4.8, 4.2, -11.5), [0.30, 0.95, 0.78]),
+];
 
 /// Returns the world position and inward-facing yaw of wall cocoon slot `slot` (`0..8`) inside the nest.
 pub fn cocoon_slot(slot: usize) -> (Vec3, f32) {
@@ -300,11 +352,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lake_is_deep_and_farm_town_sit_level() {
-        assert!(height(LAKE.x, LAKE.y) < -3.0);
-        assert!(height(IMPACT.x, IMPACT.y) < -3.5);
-        assert_eq!(height(BARN.x, BARN.y), 0.0);
-        assert_eq!(height(MAIN_X, CROSS_Z), 0.0);
-        assert!(NEST_POS.y < -LAKE_DEPTH - 10.0);
+    fn the_lake_is_deep_with_a_gentle_shore_and_the_rest_is_level() {
+        assert!((-12.0..-8.0).contains(&height(LAKE.x, LAKE.y)), "{}", height(LAKE.x, LAKE.y));
+        assert!(height(IMPACT.x, IMPACT.y) < height(LAKE.x, LAKE.y));
+        for q in [BARN, Vec2::new(MAIN_X, CROSS_Z), Vec2::new(MAIN_X, RIM)] {
+            assert_eq!(height(q.x, q.y), 0.0);
+        }
+        // Walking in from any side: nothing steeper than one in two, and shallow at first
+        for k in 0..48 {
+            let dir = Vec2::from_angle(k as f32 / 48.0 * TAU);
+            let mut last = f32::NAN;
+            for i in 0..140 {
+                let q = LAKE + dir * i as f32 * 0.5;
+                let (h, l) = (height(q.x, q.y), lake_dist(q.x, q.y));
+                assert!(last.is_nan() || (h - last).abs() < 0.27, "{q}: {last} to {h}");
+                assert!(l < 1.0 || h >= 0.0, "{q}: {h}");
+                assert!(!(0.95..1.0).contains(&l) || h > -0.8, "{q}: {h}");
+                last = h;
+            }
+        }
+    }
+
+    #[test]
+    fn the_nest_is_under_the_bed_and_its_camera_stays_inside() {
+        assert!(NEST_POS.y + NEST_HEIGHT < -LAKE_DEPTH - CRATER - 5.0);
+        for k in 0..400i32 {
+            let far = Vec3::new(hash2(k, 1) - 0.5, hash2(k, 2) - 0.5, hash2(k, 3) - 0.5) * 90.0;
+            let q = cavern_eye(NEST_POS + far);
+            assert!(in_nest(q) && cavern_eye(q).distance(q) < 1e-3);
+            let (h, off) = (q.y - NEST_POS.y, Vec2::new(q.x - NEST_POS.x, q.z - NEST_POS.z).length());
+            assert!(h > 0.4 && h < NEST_HEIGHT - 2.0 && off < cavern_radius(h) - 0.8, "{q}");
+        }
+        assert!(!in_nest(Vec3::new(IMPACT.x, height(IMPACT.x, IMPACT.y), IMPACT.y)));
     }
 }

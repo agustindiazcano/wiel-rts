@@ -75,7 +75,7 @@ pub(super) fn underwater(game: &Game, listener: Vec3) -> bool {
             listener.y < surface && terrain_height(xz.x, xz.y) < surface
         }),
         MapId::Chimera => listener.y < 0.0 && chimera::lake(xz) < 0.0,
-        MapId::Amoeba => listener.y < 0.0 && listener.y > -6.0 && crate::game::models::amoeba::lake_dist(xz.x, xz.y) < 1.0,
+        MapId::Amoeba => listener.y < 0.0 && !crate::game::models::amoeba::in_nest(listener) && crate::game::models::amoeba::lake_dist(xz.x, xz.y) < 1.0,
         MapId::Custom => custom::wet() && listener.y < 0.0 && terrain_height(xz.x, xz.y) < 0.0,
         _ => false,
     }
@@ -116,7 +116,7 @@ pub(super) fn levels(game: &Game, listener: Vec3) -> [f32; 3] {
         MapId::EarthOutpost | MapId::Refinery | MapId::WallStreet | MapId::BigCity
         | MapId::EmptyCity | MapId::Town | MapId::Desert | MapId::Leo | MapId::ProvingGround => (0.0, 0.20, 0.0),
         MapId::Terraformation | MapId::Chimera => (0.0, 0.12, 0.0),
-        MapId::Amoeba => if listener.y > -6.0 { (0.0, 0.22, 0.14) } else { (0.0, 0.0, 0.0) },
+        MapId::Amoeba => if !crate::game::models::amoeba::in_nest(listener) { (0.0, 0.22, 0.14) } else { (0.0, 0.0, 0.0) },
         _ => (0.0, 0.0, 0.0),
     };
 

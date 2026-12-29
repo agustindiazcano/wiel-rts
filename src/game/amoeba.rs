@@ -6,18 +6,27 @@
 //! valley escalates from farmstead -> town -> military intervention with flamethrowers.
 
 mod avatar;
+#[cfg(test)]
+mod control_tests;
 mod draw;
 mod fauna;
+mod feeding;
 mod intro;
 mod mission;
 mod nest;
 mod people;
 mod rts;
+pub mod sandbox;
 mod units;
 mod view;
 
 use std::f32::consts::{PI, TAU};
 use std::fmt::Write;
+
+pub use feeding::{Cue, MAX_CUES};
+pub use mission::{COST_CHITIN, COST_HEART, ABILITY_REST, WAVES};
+pub use nest::{INCUBATE, INFILTRATE, MAX_TUNNELS};
+pub use people::{Vehicle, MAX_CONVOY, RESCUE};
 
 use glam::{EulerRot, Mat4, Quat, Vec2, Vec3};
 use winit::keyboard::KeyCode;
@@ -31,14 +40,14 @@ use wiel_engine::types::{CreatureInstance, InstanceRaw};
 use crate::game::content::CreatureId;
 use crate::game::ids::MeshId;
 use crate::game::models::amoeba::{
-    cocoon_slot, height as amoeba_height, lake_dist, BARN, IMPACT, LAKE, MAIN_X, NEST_POS, NEST_RADIUS,
+    cocoon_slot, height as amoeba_height, lake_dist, BARN, IMPACT, LAKE, NEST_POS, NEST_RADIUS,
 };
 use crate::game::ordnance::{glow, Ordnance};
 use crate::game::soldier::{self, Outfit, SoldierPose};
 use crate::game::sound::bank::Sfx;
 use crate::game::sound::Soundscape;
 use crate::game::weapons::WeaponKind;
-use crate::game::world::amoeba::{ARENA, CIVILIANS, CONVOY_ENTRY, FARMERS, OFFICERS, START, TOWN_CENTER};
+use crate::game::world::amoeba::{ARENA, CIVILIANS, FARMERS, OFFICERS, START, TOWN_CENTER};
 use crate::game::world::World;
 
 /// Intro cinematic timestamps (seconds).
@@ -54,6 +63,9 @@ pub const COST_ABDUCTOR: f32 = 22.0;
 pub const COST_SPITTER: f32 = 26.0;
 pub const COST_BRUTE: f32 = 42.0;
 pub const COST_FIREPROOF: f32 = 30.0;
+
+/// Seconds that `AmoebaGame::strike` takes to go down.
+const STRIKE_TIME: f32 = 0.45;
 
 /// Maximum wall cocoon slots inside the underground nest.
 pub const MAX_WALL_SLOTS: usize = 8;
@@ -74,7 +86,10 @@ pub struct Dna {
     pub flora: bool,
     pub beast: bool,
     pub human: bool,
+    /// Mutations bought in the menu: mucus against fire, plates against bullets and a tougher heart.
     pub fireproof: bool,
+    pub chitin: bool,
+    pub heart: bool,
 }
 
 impl Dna {
@@ -126,8 +141,13 @@ pub struct Wildlife {
     pub kind: WildlifeKind,
     pub pos: Vec2,
     pub home: Vec2,
+    /// Height in the world: its middle for who swims or flies, and the feet for the rest.
+    pub y: f32,
+    pub home_y: f32,
     pub yaw: f32,
     pub phase: f32,
+    /// 0 still, 1 walking.
+    pub pace: f32,
     pub alive: bool,
     pub respawn: f32,
 }
@@ -229,7 +249,7 @@ pub enum HumanState {
     /// Glued upright in organic resin to wall alcove `slot` inside the underground nest.
     Cocooned { slot: usize, mode: WallMode, timer: f32 },
     /// Converted into the player's infected version (covert or erupted/mutated).
-    Infected { covert: bool, mutated: bool, selected: bool, order: Option<Vec2> },
+    Infected { covert: bool, mutated: bool, selected: bool, order: Option<Order> },
     Dead,
 }
 
@@ -237,6 +257,8 @@ pub enum HumanState {
 pub struct Human {
     pub role: HumanRole,
     pub pos: Vec2,
+    /// Height of the feet in the world, as `ChimeraUnit::y`.
+    pub y: f32,
     pub home: Vec2,
     pub yaw: f32,
     pub hp: f32,
@@ -246,6 +268,54 @@ pub struct Human {
     pub state: HumanState,
     pub seed: usize,
     pub alert_seen: bool,
+    /// How sure they are that something is there, from 0 to 1, and what it is.
+    pub aware: f32,
+    pub foe: Option<Body>,
+    /// Where they saw it last.
+    pub last: Vec2,
+    /// Seconds until they think again, and the way that they took.
+    pub think: f32,
+    pub steer: Vec2,
+    /// Seconds running away: who keeps at it calls the police.
+    pub flight: f32,
+    /// Seconds without a will of their own, and those that a host in disguise is given away.
+    pub stun: f32,
+    pub blown: f32,
+    /// Came with the police cordon or the convoy.
+    pub sent: bool,
+}
+
+impl Human {
+    pub fn new(role: HumanRole, pos: Vec2, seed: usize) -> Self {
+        Self {
+            role,
+            pos,
+            y: amoeba_height(pos.x, pos.y).max(0.0),
+            home: pos,
+            yaw: (seed as f32 * 1.7) % TAU,
+            hp: role.max_hp(),
+            phase: seed as f32,
+            speed: 0.0,
+            fire_cd: 0.4,
+            state: HumanState::Alive,
+            seed,
+            alert_seen: false,
+            aware: 0.0,
+            foe: None,
+            last: pos,
+            think: (seed % 7) as f32 * 0.05,
+            steer: Vec2::ZERO,
+            flight: 0.0,
+            stun: 0.0,
+            blown: 0.0,
+            sent: false,
+        }
+    }
+
+    /// Most health of this body as a host.
+    pub fn host_max(&self) -> f32 {
+        self.role.max_hp() * if matches!(self.state, HumanState::Infected { mutated: true, .. }) { 1.65 } else { 1.3 }
+    }
 }
 
 /// Spawnable chimera strains incubated in the underground nest.
@@ -293,46 +363,98 @@ impl UnitKind {
             Self::Brute => "CHIMERA BRUTE",
         }
     }
+}
 
-    fn creature(self) -> CreatureId {
-        match self {
-            Self::Leaper => CreatureId::Lurker,
-            Self::Abductor => CreatureId::Xenomorph,
-            Self::Spitter => CreatureId::Sower,
-            Self::Brute => CreatureId::Amalgam,
-        }
-    }
-
-    fn tint(self) -> [u8; 4] {
-        match self {
-            Self::Leaper => [56, 235, 198, 0],
-            Self::Abductor => [175, 62, 218, 0],
-            Self::Spitter => [140, 255, 64, 0],
-            Self::Brute => [242, 64, 72, 0],
-        }
-    }
+/// What somebody of the swarm was told to do in the command view. The other orders win over what
+/// each one would do by itself, and `None` leaves it to its instincts.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Order {
+    Move(Vec2),
+    /// Index in `humans`.
+    Attack(usize),
+    /// Index in `humans`: alive to the closest tunnel and to the wall of the nest.
+    Capture(usize),
+    /// `Corpse::id`, not its index: the list moves when one is gone. See `corpse_at`.
+    Eat(u32),
+    /// Goes there and opens a tunnel mouth.
+    Dig(Vec2),
 }
 
 #[derive(Copy, Clone, Debug)]
 pub struct ChimeraUnit {
     pub kind: UnitKind,
     pub pos: Vec2,
+    /// Height of the feet in the world: floors of a house, the ground or the depth in the lake.
+    pub y: f32,
     pub yaw: f32,
     pub hp: f32,
     pub phase: f32,
     pub alive: bool,
     pub selected: bool,
-    pub order: Option<Vec2>,
+    pub order: Option<Order>,
     pub capture_mode: bool,
     pub carrying: Option<usize>,
     pub attack_cd: f32,
+    /// Prey that it chose by itself, and the corpse that it goes to eat.
+    pub target: Option<usize>,
+    pub meal: Option<u32>,
+    pub think: f32,
+    pub steer: Vec2,
+    /// Seconds since something hurt it.
+    pub heat: f32,
+    pub leap: Option<Leap>,
+}
+
+/// A jump of a strain: over the ground or through a window.
+#[derive(Copy, Clone, Debug)]
+pub struct Leap {
+    pub from: Vec3,
+    pub to: Vec3,
+    /// From 0 to 1.
+    pub t: f32,
+    /// Glass in the way.
+    pub glass: Option<Vec3>,
+}
+
+impl ChimeraUnit {
+    pub fn new(kind: UnitKind, pos: Vec2) -> Self {
+        Self {
+            kind,
+            pos,
+            y: amoeba_height(pos.x, pos.y).max(-0.25),
+            yaw: 0.0,
+            hp: kind.max_hp(),
+            phase: 0.0,
+            alive: true,
+            selected: false,
+            order: None,
+            capture_mode: kind == UnitKind::Abductor,
+            carrying: None,
+            attack_cd: 0.0,
+            target: None,
+            meal: None,
+            think: 0.0,
+            steer: Vec2::ZERO,
+            heat: 99.0,
+            leap: None,
+        }
+    }
 }
 
 #[derive(Copy, Clone, Debug)]
 pub struct Tunnel {
     pub pos: Vec2,
     pub label: &'static str,
+    /// The police or the army know of it.
+    pub found: bool,
+    /// What the fire left of it. The first one never falls: through it they burn the Heart.
+    pub hp: f32,
 }
+
+pub const TUNNEL_HP: f32 = 100.0;
+pub const MAX_HUMANS: usize = 96;
+pub const MAX_UNITS: usize = 48;
+pub const MAX_SPORES: usize = 32;
 
 #[derive(Copy, Clone, Debug)]
 pub struct CreepPatch {
@@ -372,6 +494,10 @@ pub enum View {
     Third,
 }
 
+pub use avatar::Act;
+#[cfg(test)]
+use rts::Pointed;
+
 /// Who left a corpse.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum CorpseKind {
@@ -384,6 +510,8 @@ pub enum CorpseKind {
 /// Something dead that can be eaten.
 #[derive(Copy, Clone, Debug)]
 pub struct Corpse {
+    /// Never repeated within a battle.
+    pub id: u32,
     pub kind: CorpseKind,
     /// Feet, in the world.
     pub pos: Vec3,
@@ -456,20 +584,48 @@ pub struct AmoebaGame {
     pub spores: Vec<SporeCloud>,
     /// Living valley entities.
     pub wildlife: Vec<Wildlife>,
+    /// How the Alpha and the strains have been moving, to draw their legs.
+    steps: fauna::Steps,
+    /// Sandbox: camera around whoever is under control, as angle from its front, height and distance.
+    framed: Option<[f32; 3]>,
     pub humans: Vec<Human>,
     pub units: Vec<ChimeraUnit>,
     /// Town & military escalation (`0.0..=100.0`).
     pub alert: f32,
     pub police_dispatched: bool,
     pub military_arrived: bool,
-    pub truck_pos: Option<Vec2>,
     /// Unit under direct control. Never at the same time as `possessed`: read both with `body()`.
     pub driven: Option<usize>,
     pub view: View,
     /// Height of the middle of the Alpha over the sea level while it swims (0 is the surface of the lake).
     pub swim_y: f32,
     pub corpses: Vec<Corpse>,
+    /// `Corpse::id` of the next one is this plus one.
+    next_corpse: u32,
+    /// Blow of the body under control: 1 when it starts, 0 when it is over.
+    pub strike: f32,
     pub phase: Phase,
+    /// Seconds in this phase.
+    pub phase_time: f32,
+    /// What was done in the whole battle: things eaten, people glued to the wall, people turned, strains raised and
+    /// prisoners that the police took back.
+    pub eaten: u32,
+    pub captured: u32,
+    pub turned: u32,
+    pub raised: u32,
+    pub freed: u32,
+    /// Waves of the convoy that came.
+    pub wave: u8,
+    /// Seconds of the police at a tunnel mouth, on their way to a prisoner.
+    pub rescue: f32,
+    /// Seconds until the active ability is ready again.
+    pub ability_cd: f32,
+    /// Seconds since something hurt the Alpha.
+    pub heat: f32,
+    /// Where somebody of the swarm got to dig.
+    dig_asked: Option<Vec2>,
+    pub convoy: Vec<Vehicle>,
+    pub cues: Vec<Cue>,
     pub knocks: Vec<Knock>,
     /// UI state.
     pub menu_open: bool,
@@ -479,6 +635,28 @@ pub struct AmoebaGame {
     /// Orbiting background asteroids for the space opening shot.
     space_rocks: Vec<(Vec3, f32, f32)>,
     prev_right: bool,
+    /// The right button went down in this frame.
+    right_click: bool,
+    /// Height of the Alpha: its feet, or its middle while it swims.
+    pub feet: f32,
+    drive: avatar::Drive,
+    /// Seconds until the Alpha strikes again when it obeys an order.
+    drive_alone: f32,
+    pub alpha_selected: bool,
+    pub alpha_order: Option<Order>,
+    pub groups: [rts::Group; rts::GROUPS],
+    since_click: f32,
+    pub rts_yaw: f32,
+    /// The camera is somewhere else in the next frame, without a way in between.
+    fresh_view: bool,
+    /// The view starts looking where the body does.
+    fresh_look: bool,
+    /// How far behind the body the camera is, and how far the wheel wants it.
+    boom: f32,
+    reach: f32,
+    focus: Vec3,
+    /// Last place of the command view.
+    above: Option<(Vec3, Vec3)>,
 }
 
 impl Default for AmoebaGame {
@@ -515,17 +693,33 @@ impl Default for AmoebaGame {
             creep: Vec::new(),
             spores: Vec::new(),
             wildlife: Vec::new(),
+            steps: fauna::Steps::default(),
+            framed: None,
             humans: Vec::new(),
             units: Vec::new(),
             alert: 0.0,
             police_dispatched: false,
             military_arrived: false,
-            truck_pos: None,
             driven: None,
             view: View::Third,
             swim_y: -0.32,
             corpses: Vec::new(),
+            next_corpse: 0,
+            strike: 0.0,
             phase: Phase::Origin,
+            phase_time: 0.0,
+            eaten: 0,
+            captured: 0,
+            turned: 0,
+            raised: 0,
+            freed: 0,
+            wave: 0,
+            rescue: 0.0,
+            ability_cd: 0.0,
+            heat: 99.0,
+            dig_asked: None,
+            convoy: Vec::new(),
+            cues: Vec::new(),
             knocks: Vec::new(),
             menu_open: false,
             notice: StackText::new(),
@@ -533,6 +727,21 @@ impl Default for AmoebaGame {
             outcome: Outcome::Playing,
             space_rocks: Vec::new(),
             prev_right: false,
+            right_click: false,
+            feet: -0.32,
+            drive: avatar::Drive::default(),
+            drive_alone: 0.0,
+            alpha_selected: false,
+            alpha_order: None,
+            groups: [rts::Group::default(); rts::GROUPS],
+            since_click: 1.0,
+            rts_yaw: 0.0,
+            fresh_view: true,
+            fresh_look: true,
+            boom: 5.0,
+            reach: 1.0,
+            focus: Vec3::ZERO,
+            above: None,
         }
     }
 }
@@ -549,10 +758,12 @@ impl AmoebaGame {
         self.yaw = (BARN - START).x.atan2((BARN - START).y);
         self.tunnels.reserve(8);
         self.creep.reserve(16);
-        self.spores.reserve(32);
-        self.wildlife.reserve(48);
-        self.humans.reserve(32);
-        self.units.reserve(32);
+        self.spores.reserve(MAX_SPORES);
+        self.wildlife.reserve(96);
+        self.humans.reserve(MAX_HUMANS);
+        self.units.reserve(MAX_UNITS);
+        self.convoy.reserve(MAX_CONVOY);
+        self.cues.reserve(MAX_CUES);
         self.space_rocks.reserve(34);
         self.corpses.reserve(MAX_CORPSES);
         self.knocks.reserve(MAX_KNOCKS);
@@ -574,103 +785,13 @@ impl AmoebaGame {
     }
 
     fn seed_ecosystem(&mut self) {
-        // 1. Lake fish (swimming schools inside the lake)
-        for k in 0..12 {
-            let a = k as f32 / 12.0 * TAU + 0.3;
-            let r = 6.5 + (k % 3) as f32 * 4.5;
-            let p = LAKE + Vec2::from_angle(a) * r;
-            self.wildlife.push(Wildlife {
-                kind: WildlifeKind::Fish,
-                pos: p,
-                home: p,
-                yaw: a + PI * 0.5,
-                phase: k as f32 * 0.7,
-                alive: true,
-                respawn: 0.0,
-            });
-        }
-        // 2. Frogs hopping right along the lake shoreline
-        for k in 0..8 {
-            let a = k as f32 / 8.0 * TAU + 0.15;
-            let p = LAKE + Vec2::from_angle(a) * 23.2;
-            self.wildlife.push(Wildlife {
-                kind: WildlifeKind::Frog,
-                pos: p,
-                home: p,
-                yaw: a,
-                phase: k as f32 * 1.1,
-                alive: true,
-                respawn: 0.0,
-            });
-        }
-        // 3. Insects buzzing near reeds and between the lake and barn
-        for k in 0..8 {
-            let a = -0.3 + k as f32 * 0.45;
-            let p = LAKE + Vec2::from_angle(a) * (25.5 + (k % 2) as f32 * 3.5);
-            self.wildlife.push(Wildlife {
-                kind: WildlifeKind::Insect,
-                pos: p,
-                home: p,
-                yaw: a,
-                phase: k as f32 * 1.9,
-                alive: true,
-                respawn: 0.0,
-            });
-        }
-        // 4. Edible marsh plants & fungi around the lake edge
-        for k in 0..10 {
-            let a = k as f32 / 10.0 * TAU + 0.5;
-            let p = LAKE + Vec2::from_angle(a) * (24.5 + (k % 3) as f32 * 2.2);
-            self.wildlife.push(Wildlife {
-                kind: WildlifeKind::Plant,
-                pos: p,
-                home: p,
-                yaw: a,
-                phase: k as f32 * 0.4,
-                alive: true,
-                respawn: 0.0,
-            });
-        }
-        // 5. Farm dog & cows near the barn and corral
-        self.wildlife.push(Wildlife {
-            kind: WildlifeKind::Dog,
-            pos: BARN + Vec2::new(-4.0, -7.0),
-            home: BARN + Vec2::new(-4.0, -7.0),
-            yaw: -2.2,
-            phase: 0.0,
-            alive: true,
-            respawn: 0.0,
-        });
-        for (x, z) in [(-8.5, -14.5), (-6.5, -12.0)] {
-            let p = Vec2::new(x, z);
-            self.wildlife.push(Wildlife {
-                kind: WildlifeKind::Cow,
-                pos: p,
-                home: p,
-                yaw: 0.5,
-                phase: x,
-                alive: true,
-                respawn: 0.0,
-            });
-        }
+        self.seed_wildlife();
 
         // 6. Farmers beside the barn and farmhouse
         let mut seed = 0usize;
         let mut add_human = |role: HumanRole, p: Vec2| {
             seed += 1;
-            self.humans.push(Human {
-                role,
-                pos: p,
-                home: p,
-                yaw: (seed as f32 * 1.7) % TAU,
-                hp: role.max_hp(),
-                phase: seed as f32,
-                speed: 0.0,
-                fire_cd: 0.4,
-                state: HumanState::Alive,
-                seed,
-                alert_seen: false,
-            });
+            self.humans.push(Human::new(role, p, seed));
         };
         for &p in &FARMERS {
             add_human(HumanRole::Farmer, p);
@@ -710,7 +831,13 @@ impl AmoebaGame {
                 self.corpses.swap_remove(old);
             }
         }
-        self.corpses.push(Corpse { kind, pos, yaw, age: 0.0, meat: 1.0 });
+        self.next_corpse += 1;
+        self.corpses.push(Corpse { id: self.next_corpse, kind, pos, yaw, age: 0.0, meat: 1.0 });
+    }
+
+    /// Index of a corpse, while something is left of it.
+    pub fn corpse_at(&self, id: u32) -> Option<usize> {
+        self.corpses.iter().position(|c| c.id == id)
     }
 
     pub fn push_notice(&mut self, msg: &str) {
@@ -750,6 +877,7 @@ impl AmoebaGame {
         sound: &mut Soundscape,
         screen_w: f32,
         screen_h: f32,
+        nav: &mut crate::game::nav::Nav,
     ) {
         if !self.active {
             return;
@@ -765,9 +893,8 @@ impl AmoebaGame {
             return;
         }
 
-        camera.cinematic = None;
         if self.outcome != Outcome::Playing {
-            self.update_camera(dt, input, camera);
+            self.update_camera(dt, camera, world);
             return;
         }
 
@@ -775,93 +902,68 @@ impl AmoebaGame {
         if input.is_key_just_pressed(KeyCode::KeyB) {
             self.menu_open = !self.menu_open;
         }
-        if input.is_key_just_pressed(KeyCode::KeyV) {
-            self.rts = !self.rts;
-            if self.rts {
-                let p = self.controlled_world_pos();
-                self.rts_focus = Vec2::new(p.x, p.z);
-            }
-        }
-        if input.is_key_just_pressed(KeyCode::Tab) {
-            if self.nest_built {
-                self.layer = match self.layer {
-                    Layer::Surface => Layer::Nest,
-                    Layer::Nest => Layer::Surface,
-                };
-                self.rts_focus = if self.layer == Layer::Nest {
-                    Vec2::new(NEST_POS.x, NEST_POS.z)
-                } else {
-                    self.pos
-                };
-            } else {
-                self.push_notice("DIG AN UNDERGROUND NEST FIRST (N, 15 BIOMASS)");
-            }
-        }
-        if input.is_key_just_pressed(KeyCode::KeyN) && self.layer == Layer::Surface {
-            let at = self.surface_actor_pos();
-            self.dig_tunnel(at, sound);
-        }
-        if input.is_key_just_pressed(KeyCode::KeyG) {
-            self.capture_order = !self.capture_order;
-            self.push_notice(if self.capture_order {
-                "RTS ORDER MODE: CAPTURE ALIVE (DRAG TO NEST WALL)"
-            } else {
-                "RTS ORDER MODE: ATTACK & INFECT"
-            });
-        }
-        if input.is_key_just_pressed(KeyCode::KeyR) && self.possessed.is_some() {
-            self.possessed = None;
-            self.push_notice("RETURNED TO ALPHA AMOEBA BODY");
-        }
-
-        // Nest Evolution Menu quick keys (1..7) when menu is open
+        self.right_click = input.right_down && !self.prev_right;
+        self.prev_right = input.right_down;
+        self.strike = (self.strike - dt / STRIKE_TIME).max(0.0);
+        self.check_body();
+        // The menu owns the number keys and pointer. Discard any half-finished drag.
         if self.menu_open {
-            if input.is_key_just_pressed(KeyCode::Digit1) {
-                let at = self.surface_actor_pos();
-                self.dig_tunnel(at, sound);
-            } else if input.is_key_just_pressed(KeyCode::Digit2) {
-                self.spawn_unit(UnitKind::Leaper, sound);
-            } else if input.is_key_just_pressed(KeyCode::Digit3) {
-                self.spawn_unit(UnitKind::Abductor, sound);
-            } else if input.is_key_just_pressed(KeyCode::Digit4) {
-                self.spawn_unit(UnitKind::Spitter, sound);
-            } else if input.is_key_just_pressed(KeyCode::Digit5) {
-                self.spawn_unit(UnitKind::Brute, sound);
-            } else if input.is_key_just_pressed(KeyCode::Digit6) {
-                self.cycle_wall_mode();
-            } else if input.is_key_just_pressed(KeyCode::Digit7) {
-                if self.dna.fireproof {
-                    self.push_notice("FIRE-RESISTANT MUCUS ALREADY EVOLVED");
-                } else if !self.dna.aquatic {
-                    self.push_notice("EAT LAKE FISH FIRST (AQUATIC DNA)");
-                } else if self.biomass < COST_FIREPROOF {
-                    self.push_notice("NEED 30 BIOMASS FOR FIRE-RESISTANT MUCUS");
+            self.drag_start = None;
+            const ROWS: [KeyCode; 9] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6, KeyCode::Digit7, KeyCode::Digit8, KeyCode::Digit9];
+            if let Some(row) = ROWS.iter().position(|&k| input.is_key_just_pressed(k)) {
+                self.menu_pick(row, sound);
+            }
+        } else {
+            if input.is_key_just_pressed(KeyCode::KeyV) {
+                self.set_command(!self.rts);
+            }
+            if input.is_key_just_pressed(KeyCode::KeyC) && !self.rts {
+                self.view = match self.view {
+                    View::First => View::Third,
+                    View::Third => View::First,
+                };
+                self.fresh_view = true;
+            }
+            if input.is_key_just_pressed(KeyCode::Tab) {
+                if self.nest_built {
+                    self.go_to(if self.layer == Layer::Surface { Layer::Nest } else { Layer::Surface });
                 } else {
-                    self.biomass -= COST_FIREPROOF;
-                    self.dna.fireproof = true;
-                    self.push_notice("EVOLVED FIRE-RESISTANT MUCUS (-60% FLAMETHROWER DAMAGE)");
+                    self.push_notice("DIG AN UNDERGROUND NEST FIRST (N, 15 BIOMASS)");
                 }
             }
+            if input.is_key_just_pressed(KeyCode::KeyN) && self.layer == Layer::Surface && !self.rts {
+                let at = self.surface_actor_pos();
+                self.dig_tunnel(at, sound);
+            }
+            if input.is_key_just_pressed(KeyCode::KeyT) {
+                self.take_another();
+            }
+            if input.is_key_just_pressed(KeyCode::KeyR) && (self.rts || self.body() != Body::Alpha) {
+                self.rts = false;
+                self.take(Body::Alpha);
+                self.push_notice("BACK IN THE ALPHA");
+            }
+
+            // 3. Player 3rd-person or RTS control
+            if self.rts {
+                self.update_rts_controls(dt, input, camera, Vec2::new(screen_w, screen_h));
+            } else {
+                self.turn_view(input, camera);
+                self.update_avatar_controls(dt, input, camera, world, sound);
+            }
         }
 
-        // 3. Player 3rd-person or RTS control
-        if self.rts {
-            self.update_rts_controls(dt, input, camera, world, screen_w, screen_h);
-        } else {
-            self.update_avatar_controls(dt, input, camera, world, sound);
-        }
-
-        // 4. Simulate valley ecosystem, nest walls, units, humans, spores & military escalation
-        self.update_wildlife(dt, world);
-        self.update_nest_and_creep(dt, sound);
-        self.update_units(dt, world, sound);
-        self.update_humans_and_military(dt, world, ordnance, sound);
-        self.update_spores(dt);
-        self.update_escalation(world, sound);
-        self.check_outcome();
+        // 4. The valley, the nest and everybody in them
+        self.simulate(dt, world, nav, ordnance, sound);
 
         // 5. Camera framing
-        self.update_camera(dt, input, camera);
+        if self.body() != Body::Alpha || self.rts {
+            self.update_alpha_alone(dt, world, sound);
+        }
+        self.update_camera(dt, camera, world);
+        if let Some(shot) = self.framed.filter(|_| !self.rts) {
+            self.frame_body(shot, camera);
+        }
     }
 }
 
@@ -886,7 +988,8 @@ mod tests {
         let fish_pos = g.wildlife[0].pos;
         g.pos = fish_pos;
         let mut sound = Soundscape::new();
-        g.try_devour_or_abduct(&mut sound, true);
+        assert_eq!(g.act(), Some(Act::Devour(0)));
+        g.perform(Act::Devour(0), &mut sound);
         assert!(g.dna.aquatic);
         assert!(g.biomass >= WildlifeKind::Fish.biomass());
     }
@@ -909,7 +1012,7 @@ mod tests {
         assert!(g.dna.human);
 
         let before = g.biomass;
-        g.update_nest_and_creep(2.0, &mut sound);
+        g.update_nest_and_creep(2.0);
         assert!(g.biomass > before);
         assert!(g.spawn_unit(UnitKind::Abductor, &mut sound));
         assert_eq!(g.alive_units(), 1);
@@ -930,9 +1033,9 @@ mod tests {
         assert!(matches!(g.humans[0].state, HumanState::Infected { covert: true, .. }));
 
         g.alert = 85.0;
-        g.update_escalation(&mut world, &mut sound);
+        g.update_escalation(0.0, &mut world);
         assert!(g.military_arrived);
         assert!(world.alarm);
-        assert!(g.humans.iter().any(|h| h.role == HumanRole::Flamer));
+        assert!(g.convoy.iter().any(|v| v.crew[2] > 0));
     }
 }

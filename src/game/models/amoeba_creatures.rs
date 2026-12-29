@@ -5,6 +5,10 @@
 //! centered vertically around `Y = 0` (`-0.92..+0.93 m`) with its open face toward `+Z` and
 //! wall-anchoring resin strands extending toward `-Z`.
 
+pub mod alpha;
+pub mod parts;
+pub mod strains;
+
 use std::f32::consts::PI;
 
 use glam::{Quat, Vec3};
@@ -19,121 +23,6 @@ fn swept_fin(b: &mut MeshBuilder, pts: &[(Vec3, Vec3, Vec3, Rgb)], sides: usize)
         .map(|&(c, u, v, col)| Ring { c, u, v, p: 2.2, col })
         .collect();
     b.loft(&rings, sides, true, true);
-}
-
-/// Alien aquatic/amphibious chimera organism (~1.4 m long along `+Z`, grounded around `Y = 0`).
-///
-/// Features a sleek glossy organic teardrop mantle (`MAT_CHITIN`), lateral gill-fin flanges,
-/// an undulating dorsal fin crest, a glowing bioluminescent cyan-lime nucleus and eyespots
-/// (`MAT_GLOW`), and 4 splayed organic swim-tendrils trailing behind.
-pub fn amoeba() -> MeshData {
-    let mut b = MeshBuilder::new(MAT_CHITIN);
-    let deep = srgb(0.06, 0.19, 0.24);
-    let mid = srgb(0.11, 0.42, 0.44);
-    let flank = srgb(0.18, 0.64, 0.56);
-    let belly = srgb(0.30, 0.58, 0.54);
-    let ridge = srgb(0.16, 0.78, 0.66);
-    let glow_core = [0.22, 1.0, 0.72];
-    let glow_eye = [0.48, 1.0, 0.30];
-
-    // Sleek glossy teardrop mantle: z = -0.44 .. +0.62, belly resting just above Y = 0.
-    let m_body = b.mark();
-    let body_rings = [
-        rz(0.0, 0.13, -0.44, 0.045, 0.042, deep),
-        rz(0.0, 0.15, -0.30, 0.125, 0.092, deep),
-        rz(0.0, 0.17, -0.10, 0.235, 0.148, mid),
-        rz(0.0, 0.19, 0.10, 0.295, 0.178, mid),
-        rz(0.0, 0.19, 0.26, 0.275, 0.166, mid),
-        rz(0.0, 0.17, 0.42, 0.205, 0.126, deep),
-        rz(0.0, 0.14, 0.54, 0.108, 0.074, deep),
-        rz(0.0, 0.12, 0.62, 0.032, 0.028, deep),
-    ];
-    b.loft(&body_rings, 12, true, true);
-    b.paint(m_body, |p, n, c| {
-        let ripple = (p.z * 14.0 + p.x.abs() * 8.0).sin() * 0.5 + 0.5;
-        let top = lerp_rgb(deep, flank, smooth(0.10, 0.85, n.y) * 0.55 + ripple * 0.22);
-        let side_band = smooth(0.16, 0.29, p.x.abs()) * (1.0 - n.y.abs());
-        let tinted = lerp_rgb(lerp_rgb(c, top, 0.75), ridge, side_band * 0.65);
-        lerp_rgb(tinted, belly, smooth(-0.15, -0.75, n.y) * 0.75)
-    });
-
-    // Lateral undulating mantle flanges widening the aquatic silhouette.
-    for s in [-1.0f32, 1.0] {
-        let pts = [
-            (v3(s * 0.21, 0.15, 0.34), v3(0.0, 0.0, 0.07), v3(0.0, 0.018, 0.0), mid),
-            (v3(s * 0.34, 0.14, 0.18), v3(0.0, 0.0, 0.14), v3(0.0, 0.022, 0.0), flank),
-            (v3(s * 0.37, 0.12, -0.02), v3(0.0, 0.0, 0.13), v3(0.0, 0.018, 0.0), ridge),
-            (v3(s * 0.26, 0.12, -0.22), v3(0.0, 0.0, 0.07), v3(0.0, 0.012, 0.0), mid),
-        ];
-        swept_fin(&mut b, &pts, 6);
-    }
-
-    // Undulating dorsal fin crest running along the spine.
-    let fin_stations: [(f32, f32, f32, f32); 7] = [
-        (-0.42, 0.18, 0.040, 0.010),
-        (-0.28, 0.25, 0.082, 0.013),
-        (-0.12, 0.31, 0.112, 0.016),
-        (0.04, 0.34, 0.118, 0.017),
-        (0.18, 0.34, 0.095, 0.016),
-        (0.30, 0.31, 0.062, 0.013),
-        (0.40, 0.26, 0.028, 0.009),
-    ];
-    let m_fin = b.mark();
-    let fin_rings: Vec<Ring> = fin_stations
-        .iter()
-        .enumerate()
-        .map(|(k, &(z, cy, hy, hx))| {
-            let sway = ((k as f32 * 1.15).sin()) * 0.024;
-            rz(sway, cy, z, hx, hy, mid)
-        })
-        .collect();
-    b.loft(&fin_rings, 6, true, true);
-    b.paint(m_fin, |p, _, c| lerp_rgb(c, ridge, smooth(0.24, 0.44, p.y)));
-
-    // 4 splayed organic swim-tendrils trailing behind (-Z).
-    let tendril_specs: [(f32, f32, f32); 4] = [
-        (-1.0, 0.34, -0.74), // outer left
-        (-0.38, 0.14, -0.78), // inner left
-        (0.38, 0.14, -0.78), // inner right
-        (1.0, 0.34, -0.74), // outer right
-    ];
-    let mut tips = [Vec3::ZERO; 4];
-    for (idx, &(side, spread, end_z)) in tendril_specs.iter().enumerate() {
-        let sgn = side.signum();
-        let outer = side.abs() > 0.6;
-        let root_x = if outer { sgn * 0.13 } else { sgn * 0.045 };
-        let root_z = if outer { -0.28 } else { -0.36 };
-        let path: Vec<(Vec3, f32, Rgb)> = (0..=4)
-            .map(|i| {
-                let t = i as f32 / 4.0;
-                let wave = (t * PI * 1.35 + idx as f32 * 1.1).sin() * 0.045 * t;
-                let x = root_x + sgn * spread * t.powf(0.85) + wave;
-                let y = 0.13 - 0.045 * t + (t * PI).sin() * 0.04;
-                let z = root_z + (end_z - root_z) * t;
-                let r = (if outer { 0.042 } else { 0.048 }) * (1.0 - 0.78 * t) + 0.008;
-                let col = lerp_rgb(deep, flank, t * 0.85);
-                (v3(x, y, z), r, col)
-            })
-            .collect();
-        tips[idx] = path[4].0;
-        b.tube_c(&path, 6, true);
-    }
-
-    // Glowing bioluminescent cyan-lime nucleus, dorsal nodes, eyespots, and tendril tips.
-    b.mat(MAT_GLOW);
-    b.blob(v3(0.0, 0.31, 0.14), v3(0.115, 0.072, 0.155), 2.0, Quat::IDENTITY, 10, glow_core);
-    for s in [-1.0f32, 1.0] {
-        // Lateral bioluminescent nodes along the mantle
-        b.blob(v3(s * 0.135, 0.255, -0.05), v3(0.046, 0.032, 0.068), 2.0, Quat::from_rotation_y(s * 0.25), 6, glow_core);
-        // Primary and secondary forward eyespots
-        b.blob(v3(s * 0.115, 0.228, 0.435), v3(0.036, 0.026, 0.042), 2.0, Quat::IDENTITY, 6, glow_eye);
-        b.blob(v3(s * 0.165, 0.205, 0.345), v3(0.024, 0.018, 0.028), 2.0, Quat::IDENTITY, 6, glow_eye);
-    }
-    for tip in tips {
-        b.blob(tip, Vec3::splat(0.024), 2.0, Quat::IDENTITY, 6, glow_eye);
-    }
-
-    b.finish()
 }
 
 /// Lake trout / carp (~0.75 m long along `+Z`, vertically centered around `Y = 0`).
@@ -170,16 +59,6 @@ pub fn fish() -> MeshData {
         let c = lerp_rgb(side_c, top_c, smooth(0.10, 0.72, n.y));
         lerp_rgb(c, belly, smooth(-0.12, -0.72, n.y))
     });
-
-    // Forked caudal tail fin: upper and lower swept lobes extending back to z = -0.39.
-    for sy in [-1.0f32, 1.0] {
-        let pts = [
-            (v3(0.0, sy * 0.014, -0.22), v3(0.011, 0.0, 0.0), v3(0.0, 0.024, 0.0), back),
-            (v3(0.0, sy * 0.062, -0.31), v3(0.007, 0.0, 0.0), v3(0.0, 0.032, 0.0), fin_col),
-            (v3(0.0, sy * 0.114, -0.39), v3(0.004, 0.0, 0.0), v3(0.0, 0.014, 0.0), fin_tip),
-        ];
-        swept_fin(&mut b, &pts, 6);
-    }
 
     // Swept dorsal fin on top + small adipose fin near the tail.
     swept_fin(
@@ -223,6 +102,24 @@ pub fn fish() -> MeshData {
     }
 
     b.finish()
+}
+
+/// Tail of the fish, that beats around its origin: the end of the body.
+pub fn fish_tail() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_CHITIN);
+    let back = srgb(0.16, 0.25, 0.20);
+    let fin_col = srgb(0.34, 0.40, 0.32);
+    let fin_tip = srgb(0.56, 0.46, 0.34);
+    b.loft(&[rz(0.0, 0.0, 0.03, 0.014, 0.034, back), rz(0.0, 0.0, -0.05, 0.010, 0.026, back)], 8, true, true);
+    for sy in [-1.0f32, 1.0] {
+        let pts = [
+            (v3(0.0, sy * 0.014, -0.02), v3(0.011, 0.0, 0.0), v3(0.0, 0.024, 0.0), back),
+            (v3(0.0, sy * 0.068, -0.11), v3(0.007, 0.0, 0.0), v3(0.0, 0.036, 0.0), fin_col),
+            (v3(0.0, sy * 0.128, -0.19), v3(0.004, 0.0, 0.0), v3(0.0, 0.016, 0.0), fin_tip),
+        ];
+        swept_fin(&mut b, &pts, 6);
+    }
+    b.finish_raw()
 }
 
 /// Pond frog (~0.38 m long along `+Z`, grounded at `Y = 0`).
@@ -499,35 +396,10 @@ pub fn dog() -> MeshData {
         b.blob(v3(s * 0.055, 0.706, 0.418), Vec3::splat(0.018), 2.0, Quat::IDENTITY, 6, dark);
     }
 
-    // 4 legs + grounded paws at Y = 0.
     b.mat(MAT_SKIN);
     for s in [-1.0f32, 1.0] {
-        // Front leg
-        b.tube_c(
-            &[
-                (v3(s * 0.105, 0.42, 0.195), 0.054, tan),
-                (v3(s * 0.105, 0.26, 0.175), 0.040, tan),
-                (v3(s * 0.105, 0.055, 0.198), 0.030, cream),
-                (v3(s * 0.105, 0.022, 0.205), 0.028, cream),
-            ],
-            6,
-            true,
-        );
-        b.blob(v3(s * 0.105, 0.022, 0.222), v3(0.038, 0.022, 0.052), 2.4, Quat::IDENTITY, 6, cream);
-
-        // Muscular hind haunch + angled hock + paw
-        b.blob(v3(s * 0.112, 0.41, -0.215), v3(0.056, 0.105, 0.088), 2.0, Quat::from_rotation_x(0.25), 8, tan);
-        b.tube_c(
-            &[
-                (v3(s * 0.110, 0.36, -0.215), 0.052, tan),
-                (v3(s * 0.110, 0.20, -0.278), 0.036, tan),
-                (v3(s * 0.110, 0.055, -0.238), 0.029, cream),
-                (v3(s * 0.110, 0.022, -0.232), 0.027, cream),
-            ],
-            6,
-            true,
-        );
-        b.blob(v3(s * 0.110, 0.022, -0.212), v3(0.038, 0.022, 0.052), 2.4, Quat::IDENTITY, 6, cream);
+        b.blob(v3(s * 0.105, 0.42, 0.18), v3(0.060, 0.110, 0.085), 2.0, Quat::IDENTITY, 8, tan);
+        b.blob(v3(s * 0.112, 0.41, -0.215), v3(0.060, 0.115, 0.095), 2.0, Quat::from_rotation_x(0.25), 8, tan);
     }
 
     // Alert raised curved tail.
@@ -542,7 +414,7 @@ pub fn dog() -> MeshData {
         true,
     );
 
-    b.finish_grounded()
+    b.finish()
 }
 
 /// Black-and-white spotted Holstein farm cow (~1.9 m long along `+Z`, grounded at `Y = 0`).
@@ -555,7 +427,6 @@ pub fn cow() -> MeshData {
     let black = srgb(0.09, 0.09, 0.10);
     let pink = srgb(0.78, 0.54, 0.54);
     let horn = srgb(0.76, 0.70, 0.56);
-    let hoof = srgb(0.14, 0.13, 0.12);
 
     // Heavy barrel torso: z = -0.78 (rump) .. +0.62 (brisket).
     let m_body = b.mark();
@@ -635,34 +506,10 @@ pub fn cow() -> MeshData {
         );
     }
 
-    // 4 sturdy hooved legs grounded cleanly at Y = 0.
+    b.mat(MAT_SKIN);
     for s in [-1.0f32, 1.0] {
-        let front_top = if s > 0.0 { white } else { black };
-        let hind_top = if s > 0.0 { black } else { white };
-        b.mat(MAT_SKIN);
-        // Front leg
-        b.tube_c(
-            &[
-                (v3(s * 0.21, 0.76, 0.43), 0.098, front_top),
-                (v3(s * 0.21, 0.44, 0.44), 0.064, white),
-                (v3(s * 0.21, 0.08, 0.44), 0.048, white),
-            ],
-            6,
-            true,
-        );
-        // Hind leg
-        b.tube_c(
-            &[
-                (v3(s * 0.22, 0.82, -0.54), 0.118, hind_top),
-                (v3(s * 0.22, 0.46, -0.62), 0.068, white),
-                (v3(s * 0.22, 0.08, -0.58), 0.050, white),
-            ],
-            6,
-            true,
-        );
-        b.mat(MAT_PLAIN);
-        b.cyl(v3(s * 0.21, 0.085, 0.44), v3(s * 0.21, 0.0, 0.44), 0.052, 0.060, 6, hoof);
-        b.cyl(v3(s * 0.22, 0.085, -0.58), v3(s * 0.22, 0.0, -0.58), 0.054, 0.062, 6, hoof);
+        b.blob(v3(s * 0.21, 0.78, 0.43), v3(0.115, 0.190, 0.140), 2.0, Quat::IDENTITY, 8, if s > 0.0 { white } else { black });
+        b.blob(v3(s * 0.21, 0.82, -0.56), v3(0.135, 0.230, 0.175), 2.0, Quat::IDENTITY, 8, if s > 0.0 { black } else { white });
     }
 
     // Hanging tail with dark tufted switch.
@@ -676,7 +523,26 @@ pub fn cow() -> MeshData {
     );
     b.blob(v3(0.0, 0.23, -0.82), v3(0.038, 0.078, 0.038), 2.0, Quat::IDENTITY, 6, black);
 
-    b.finish_grounded()
+    b.finish()
+}
+
+/// Leg of the dog, hung from its origin: 0.42 m to the ground.
+pub fn dog_leg() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_SKIN);
+    let (tan, cream) = (srgb(0.58, 0.39, 0.21), srgb(0.76, 0.65, 0.48));
+    b.tube_c(&[(v3(0.0, 0.0, 0.0), 0.052, tan), (v3(0.0, -0.17, -0.030), 0.039, tan), (v3(0.0, -0.36, 0.0), 0.029, cream), (v3(0.0, -0.40, 0.01), 0.027, cream)], 7, true);
+    b.blob(v3(0.0, -0.398, 0.025), v3(0.038, 0.022, 0.052), 2.4, Quat::IDENTITY, 6, cream);
+    b.finish_raw()
+}
+
+/// Leg of the cow, hung from its origin: 0.78 m to the ground.
+pub fn cow_leg() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_SKIN);
+    let (white, hoof) = (srgb(0.88, 0.86, 0.80), srgb(0.14, 0.13, 0.12));
+    b.tube_c(&[(v3(0.0, 0.02, 0.0), 0.100, white), (v3(0.0, -0.34, -0.025), 0.064, white), (v3(0.0, -0.40, -0.02), 0.068, white), (v3(0.0, -0.70, 0.0), 0.047, white)], 8, true);
+    b.mat(MAT_PLAIN);
+    b.cyl(v3(0.0, -0.69, 0.0), v3(0.0, -0.78, 0.01), 0.052, 0.062, 7, hoof);
+    b.finish_raw()
 }
 
 /// Organic ribbed resin wall-cocoon shell (~1.1 m wide, ~1.85 m tall, vertically centered at `Y = 0`).
@@ -817,14 +683,36 @@ mod tests {
 
     #[test]
     fn amoeba_creatures_budget_winding_and_dimensions() {
-        let all: [(&str, MeshData); 7] = [
-            ("amoeba", amoeba()),
+        let all: Vec<(&str, MeshData)> = vec![
+            ("larva", alpha::larva()),
             ("fish", fish()),
             ("frog", frog()),
             ("insect", insect()),
             ("dog", dog()),
             ("cow", cow()),
             ("wall_cocoon", wall_cocoon()),
+            ("fish_tail", fish_tail()),
+            ("dog_leg", dog_leg()),
+            ("cow_leg", cow_leg()),
+            ("stalker", alpha::stalker()),
+            ("predator", alpha::predator()),
+            ("apex", alpha::apex()),
+            ("leaper", strains::leaper()),
+            ("abductor", strains::abductor()),
+            ("spitter", strains::spitter()),
+            ("brute", strains::brute()),
+            ("fist", strains::fist()),
+            ("maw", strains::maw()),
+            ("growth", strains::growth()),
+            ("link", parts::link()),
+            ("tip", parts::tip()),
+            ("limb", parts::limb()),
+            ("foot", parts::foot()),
+            ("blade", parts::blade()),
+            ("jaw", parts::jaw()),
+            ("ribs", parts::ribs()),
+            ("ripple", parts::ripple()),
+            ("mark", parts::mark()),
         ];
 
         let mut failures = Vec::new();
@@ -854,8 +742,15 @@ mod tests {
             if m.vertices.is_empty() || m.indices.len() % 3 != 0 {
                 failures.push(format!("{name}: malformed mesh"));
             }
-            if tris >= 1_500 {
-                failures.push(format!("{name}: {tris} tris >= 1,500"));
+            // The four of the Alpha are alone in the scene; links and bones come by the hundred
+            let budget = match *name {
+                "larva" | "stalker" | "predator" | "apex" => 3_600,
+                "leaper" | "abductor" | "spitter" | "brute" => 2_600,
+                "link" | "tip" | "limb" | "foot" | "blade" | "jaw" | "fist" => 460,
+                _ => 1_500,
+            };
+            if tris > budget {
+                failures.push(format!("{name}: {tris} tris > {budget}"));
             }
             if !m.indices.iter().all(|&i| (i as usize) < m.vertices.len()) {
                 failures.push(format!("{name}: index out of range"));
@@ -873,10 +768,8 @@ mod tests {
         assert!(failures.is_empty(), "mesh checks failed:\n{}", failures.join("\n"));
 
         // Verify approximate target proportions & grounding
-        let (_, am_ext) = { let (lo, hi) = bounds(&all[0].1); (lo, hi - lo) };
-        assert!((1.25..=1.55).contains(&am_ext.z), "amoeba length {}", am_ext.z);
         let (_, fish_ext) = { let (lo, hi) = bounds(&all[1].1); (lo, hi - lo) };
-        assert!((0.68..=0.82).contains(&fish_ext.z), "fish length {}", fish_ext.z);
+        assert!((0.50..=0.72).contains(&fish_ext.z), "fish length {}", fish_ext.z);
         let (frog_lo, frog_hi) = bounds(&all[2].1);
         assert!((0.33..=0.44).contains(&(frog_hi.z - frog_lo.z)));
         assert!(frog_lo.y.abs() < 0.03, "frog not grounded: {}", frog_lo.y);
@@ -884,10 +777,8 @@ mod tests {
         assert!((0.38..=0.48).contains(&ins_ext.z), "insect length {}", ins_ext.z);
         let (dog_lo, dog_hi) = bounds(&all[4].1);
         assert!((0.88..=1.05).contains(&(dog_hi.z - dog_lo.z)));
-        assert!(dog_lo.y.abs() < 0.02, "dog not grounded: {}", dog_lo.y);
         let (cow_lo, cow_hi) = bounds(&all[5].1);
         assert!((1.80..=2.05).contains(&(cow_hi.z - cow_lo.z)));
-        assert!(cow_lo.y.abs() < 0.02, "cow not grounded: {}", cow_lo.y);
         let (coc_lo, coc_hi) = bounds(&all[6].1);
         assert!((0.95..=1.25).contains(&(coc_hi.x - coc_lo.x)));
         assert!((1.75..=1.98).contains(&(coc_hi.y - coc_lo.y)));

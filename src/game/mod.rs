@@ -1240,6 +1240,7 @@ impl Game {
             self.player.yaw = std::f32::consts::PI;
         }
         self.kits.reset(&self.world);
+        self.world.mend_windows();
         self.model_lab.reset(self.world.map_id == MapId::ModelLab);
         if self.model_lab.active {
             // Nobody attacks: the player stands in front of both marines.
@@ -1279,6 +1280,9 @@ impl Game {
             self.player.position = world::amoeba::START;
             self.amoeba.start(opening);
         } else {
+            if self.amoeba.active {
+                self.camera.mode = wiel_engine::camera::CameraMode::Tactical3rd;
+            }
             self.amoeba.active = false;
         }
         if self.world.map_id == MapId::GraphicsLab {
@@ -1306,7 +1310,8 @@ impl Game {
 
     /// True when actively playing in First-Person mode with no overlay menu open.
     pub fn wants_cursor_lock(&self) -> bool {
-        self.camera.is_fps() && !self.menu.open && !self.shop.open && !self.bag.open && !self.choosing_floor()
+        let looks = if self.amoeba.active { self.amoeba.wants_cursor_lock() && !self.editor.active } else { self.camera.is_fps() };
+        looks && !self.menu.open && !self.shop.open && !self.bag.open && !self.choosing_floor()
     }
 
     fn kill_reward(kind: ZombieKind) -> (u32, u32) {
@@ -1388,8 +1393,11 @@ impl Game {
             if std::mem::take(&mut self.pending_skip) {
                 self.amoeba.skip_intro();
             }
-            self.amoeba.update(dt, &self.input, &mut self.camera, &mut self.world, &mut self.ordnance, &mut self.sound, self.screen_w, self.screen_h);
-            self.player.position = self.amoeba.pos;
+            self.nav.begin_frame();
+            self.amoeba.update(dt, &self.input, &mut self.camera, &mut self.world, &mut self.ordnance, &mut self.sound, self.screen_w, self.screen_h, &mut self.nav);
+            // Shadows, light and sound follow whoever is under control.
+            let at = self.amoeba.controlled_world_pos();
+            self.player.position = Vec2::new(at.x, at.z);
             self.knock_glass();
             self.kits.update(dt, &mut self.world);
             self.effects.update(dt);
@@ -2489,6 +2497,10 @@ impl Game {
         if self.amoeba.active {
             look.lighting.flashlight = 0.0;
         }
+        if self.world.valley.is_some() && models::amoeba::in_nest(eye) {
+            // The nest is dry, however deep it is
+            look.clear_water = false;
+        }
         if self.gear.on == gear::Goggles::Combat && !self.cinematic_active() && !self.editor.active {
             lighting::lift_dark(&mut look.lighting);
         }
@@ -2563,7 +2575,7 @@ impl Game {
         self.civilians.render(renderer);
         self.render_npcs(renderer);
         self.render_chimera(renderer);
-        self.amoeba.render(renderer);
+        self.amoeba.render(renderer, &self.camera);
         self.render_lights(renderer, lit);
         if !self.amoeba.active && !self.leo.optic() && !self.player.torn && !self.suit.on && !self.vault.active() && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             renderer.push_capsule_shadow(self.player.world_pos() + Vec3::Y * 0.72, 0.44);
@@ -3622,16 +3634,26 @@ impl Game {
     /// What the organism and the bullets hit this frame in CHIMERA OUTBREAK, on the glass.
     fn knock_glass(&mut self) {
         while let Some(k) = self.amoeba.knocks.pop() {
+            for vehicle in &mut self.amoeba.convoy {
+                if let Some(pane) = vehicle.hit_glass(k) {
+                    shatter(&mut self.effects, &mut self.sound, pane);
+                }
+            }
             match k {
                 amoeba::Knock::Blow { at, radius } => self.break_glass(at, radius),
-                amoeba::Knock::Shot { from, dir, reach } => self.kits.shoot(from, dir, reach, |c| shatter(&mut self.effects, &mut self.sound, c)),
+                amoeba::Knock::Shot { from, dir, reach } => {
+                    self.effects.spawn_tracer(from, from + dir * reach, false);
+                    self.kits.shoot(from, dir, reach, |c| shatter(&mut self.effects, &mut self.sound, c));
+                    self.world.shoot_windows(from, dir, reach, |c| shatter(&mut self.effects, &mut self.sound, c));
+                }
             }
         }
     }
 
-    /// Breaks the panes of the kits closer than `radius` to `at`.
+    /// Breaks the panes of the kits, and the windows of the valley, closer than `radius` to `at`.
     pub fn break_glass(&mut self, at: Vec3, radius: f32) {
         self.kits.blast(at, radius, |c| shatter(&mut self.effects, &mut self.sound, c));
+        self.world.blast_windows(at, radius, |c| shatter(&mut self.effects, &mut self.sound, c));
     }
 
     /// Traces a bullet, applies its damage, effects and reward. `muzzle` is where the tracer starts.

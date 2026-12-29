@@ -1,6 +1,7 @@
 //! The meteorite: from space to the lake.
 
 use super::*;
+use crate::game::models::amoeba::LAKE_RADIUS;
 
 impl AmoebaGame {
     /// Returns space-sky planet angular radius while the opening shot is still in orbit.
@@ -49,11 +50,14 @@ impl AmoebaGame {
             camera.cinematic = Some((eye, rock + Vec3::new(-3.0, -4.0, 26.0)));
             camera.add_shake(0.04 + 0.08 * k, 0.1);
         } else if t < FALL_END {
-            // Phase 2: Meteorite streaking down across the starry valley sky over the lake & barn
+            // Track from beside the flight path so the rock never passes overhead.
             let k = (t - SPACE_END) / (FALL_END - SPACE_END);
             let meteor = self.meteor_pos(t);
-            let eye = Vec3::new(BARN.x + 14.0, 5.5 + k * 2.0, BARN.y - 24.0);
-            let look = meteor.lerp(Vec3::new(IMPACT.x, 22.0 * (1.0 - k), IMPACT.y), 0.25);
+            let eye = {
+                let bank = LAKE + Vec2::new(0.6, -0.8) * LAKE_RADIUS;
+                Vec3::new(bank.x, 12.0 + meteor.y * 0.85, bank.y)
+            };
+            let look = meteor.lerp(Vec3::new(IMPACT.x, 0.0, IMPACT.y), 0.1);
             camera.cinematic = Some((eye, look));
             camera.add_shake(0.05 + 0.18 * k * k, 0.12);
         } else {
@@ -67,8 +71,11 @@ impl AmoebaGame {
             }
             let k = ((t - FALL_END) / (INTRO_END - FALL_END)).clamp(0.0, 1.0);
             let s = k * k * (3.0 - 2.0 * k);
-            let from = Vec3::new(LAKE.x + 22.0, 9.5, LAKE.y + 14.0);
-            let to = Vec3::new(START.x + 6.5, 4.8, START.y - 7.5);
+            let from = {
+                let bank = IMPACT + (BARN - IMPACT).normalize() * (LAKE_RADIUS * 0.55);
+                Vec3::new(bank.x, 8.5, bank.y)
+            };
+            let to = Vec3::new(START.x + 4.6, 2.6, START.y - 5.2);
             let eye = from.lerp(to, s);
             let target = Vec3::new(IMPACT.x, 0.2, IMPACT.y).lerp(Vec3::new(START.x, 0.1, START.y), s);
             camera.cinematic = Some((eye, target));
