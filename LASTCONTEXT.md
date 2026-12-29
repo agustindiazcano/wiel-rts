@@ -2,6 +2,18 @@
 
 > **Last updated**: 2026-12-29
 
+## Live map editor: a camera for the agent, brushes and soft borders (2026-12-29, branch `feat/live-map-editor`)
+- The agent has a drone and a camera of its own (`editor/presence.rs`); `FOLLOW AI` shows its view and `map_show` moves it. Its pictures no longer touch the view of the author.
+- `scatter` and `line` entries, and `curve`, `ragged` and `rough` on zones (`mapfile/brush.rs`, `mapfile/ground.rs`). See `docs/MAP_AGENT.md`.
+- `Land::vertex` mixes the materials of the ground. It needs `wiel_engine` `v0.1.23`.
+- Checked: focused tests, `sandbox/agent_brushes_tour.txt` in TOASTER, PHOTOREAL and HIGH, and `sandbox/agent_link_check.py`. The cost of the new shaders on EARTH OUTPOST is close to the noise; the figures are in `LASTCONTEXT.md` of the engine.
+
+## Live Main Menu Backdrop (2026-12-29, branch `feat/live-menu-backdrop`)
+- Added `src/game/front.rs` (`Backdrop`, `Scene`, `Shot`, `SCENES`) to drive a Half-Life 2-style live 3D main menu backdrop across five maps (`WALL STREET`, `EARTH OUTPOST`, `JUNGLE`, `ANTARCTICA`, `RED MESA`), rotating scenes on each launch/return with multi-shot slow camera drift, subtle handheld breathing, smooth pointer parallax, and black fades on open and shot cuts.
+- Restyled the main menu overlay in `src/game/menu.rs` and `src/game/ui.rs` (`ui::shade`): removed opaque row boxes in favor of floating typography over a soft directional vignette, smooth selection glow/slide, staggered entrance, and a bottom-right scene caption.
+- Extended the `menu main [N]` console command in `src/game/console.rs` and added `sandbox/front_tour.txt` for repeatable headless captures.
+- **Verified**: `cargo check --all-targets`, `cargo build --profile iter` (0 warnings), `20/20` targeted `front`/`menu` tests passed, and headless captures inspected across all 5 scenes (`1280x720`).
+
 ## The game closed at start: C kernels of another worktree (2026-12-29)
 - `target/iter/wiel_rts.exe` panicked in `kernels.rs` (`left: 4, right: 3`). The worktree `../wiel-rts-ai-pr` (`WK_ABI` 4) had been built into the `target/` of this checkout (`WK_ABI` 3). Cargo reused its C objects because the files of `csrc/` here were older than that build. The blood changes had nothing to do with it.
 - Fix: `touch csrc/wiel_kernels.c` and build again. **Never build one worktree with the `target/` of another.** After building, start the game: this does not show when compiling.
@@ -82,6 +94,14 @@
 - A triangle has only one material: in snow it changes to earth where the color is already that of the earth, or the border looks like a saw.
 - TOASTER and PHOTOREAL without the advanced renderer are the same as before, pixel by pixel, in 6 captures of SNOW TOWN and EARTH OUTPOST without craters.
 - Needs `wiel-engine` v0.1.22, already published and pinned. Not played by hand.
+
+## Live map editor, first step (2026-12-29, branch `feat/live-map-editor`, not published)
+- `START` in the bar of the editor and `FINISH` during the trial (also `F5`, and `FINISH TEST` in the pause menu). `Game::end_trial` restarts the battle before it opens the editor, so the maps of the game do not keep the dead or the damage either.
+- While the editor is open nobody acts: `Game::step` returns after `update_editor`, which updates neither the squad nor the hostiles. The test `units_only_fight_between_start_and_finish` holds it for 1,800 frames.
+- On foot the mouse may be held to look around, so `FINISH` is clicked from the command view. `sandbox/start_finish_tour.txt` captures it.
+- An agent changes the open map ([docs/MAP_AGENT.md](docs/MAP_AGENT.md)): its own layer with ids (`mapfile/`, `editor/agent.rs`), a validator that takes a patch whole or not at all, one step of undo for each patch, reloading of `agent_layer.json` from disk, and the link (`agent_link.rs`, tools `map_*` of `wiel_studio mcp`).
+- What the author touches by hand is `locked`: it is found by comparing the map with the layer, so undo works by itself. `AI MAY CHANGE IT` gives things to the agent.
+- Next: the file of the author as `human_layer.json` with `heights.r16`, more than eight maps, and the sketches.
 
 ## SNOW TOWN that breaks (2026-12-29, branch `feat/destructible-snow-town`)
 Four branches joined: flights, the wounded, walls and the new marines. Craters and ice are apart (see below).

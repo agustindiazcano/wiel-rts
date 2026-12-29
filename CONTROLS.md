@@ -470,11 +470,13 @@ In first person, C4 sticks to the wall you look at. A claymore goes off by itsel
 
 ## Map editor (`Esc` → `MAP EDITOR`)
 
-It does not work on BIG CITY, RED MESA or TERRAFORMATION. The bar at the top has the menu, `PLAY`, `NEW`, `OPEN`, `SAVE`, `EXPORT`, `IMPORT` and what can be done with the selection; the panel on the right has a tab for each thing to edit. The line at the bottom says what the mouse does at each moment.
+It does not work on BIG CITY, RED MESA or TERRAFORMATION. The bar at the top has the menu, `START`, `NEW`, `OPEN`, `SAVE`, `EXPORT`, `IMPORT` and what can be done with the selection; the panel on the right has a tab for each thing to edit. The line at the bottom says what the mouse does at each moment.
+
+While you edit, the units stand still: they do not move, shoot nor get hurt. `START` wakes them up on the map as it is, saved or not, and `FINISH` puts everything back as it was. On foot the mouse is held to look around: use `F5`, `Esc` → `FINISH TEST`, or click `FINISH` in the command view (`V`).
 | Action | Control |
 |---|---|
 | Change tab | `1` to `5`, `Tab` |
-| Try the map / come back to the editor | `F5` |
+| Start the battle / finish it and come back to the editor | `START` and `FINISH`, or `F5` |
 | Select / add to the selection | Click / `Shift` + click |
 | Select several | Drag a box on the ground |
 | Select everything | `Ctrl` + `A` |

@@ -8,7 +8,7 @@ use std::io::{self, BufRead, Write};
 
 use serde_json::{json, Value};
 
-use crate::rpc;
+use crate::{map_tools, rpc};
 
 pub fn run_mcp_stdio() -> Result<(), String> {
     let stdin = io::stdin();
@@ -67,6 +67,13 @@ pub fn handle_mcp_line(line: &str) -> Option<Value> {
         "tools/call" => {
             let tool_name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            if let Some(answer) = map_tools::call(tool_name, &args) {
+                let result = match answer {
+                    Ok(content) => json!({ "content": content }),
+                    Err(why) => json!({ "isError": true, "content": [{ "type": "text", "text": why }] }),
+                };
+                return Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }));
+            }
             let rpc_method = match tool_name {
                 "studio_doctor" => "doctor",
                 "studio_docs_ls" => "docs.ls",
@@ -115,7 +122,7 @@ pub fn handle_mcp_line(line: &str) -> Option<Value> {
 }
 
 fn tool_definitions() -> Value {
-    json!([
+    let mut all = json!([
         {
             "name": "studio_doctor",
             "description": "Check headless wgpu GPU adapter (DX12/Vulkan) and optional Python/CUDA sidecar availability.",
@@ -228,7 +235,11 @@ fn tool_definitions() -> Value {
                 "required": ["bay"]
             }
         }
-    ])
+    ]);
+    if let Some(list) = all.as_array_mut() {
+        list.extend(map_tools::definitions());
+    }
+    all
 }
 
 #[cfg(test)]

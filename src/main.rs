@@ -76,6 +76,7 @@ impl ApplicationHandler for App {
         register_pictures(&mut renderer, &meshes);
         let mut game = Game::new(size.width.max(1) as f32, size.height.max(1) as f32);
         prepare_editor(&mut game, meshes);
+        game.link.auto = !std::env::args().any(|a| a == "--no-link");
         // Scripts always start from the same settings.
         if !std::env::args().any(|a| a == "--script" || a == "--console") {
             if let Some(file) = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("graphics.txt"))) {

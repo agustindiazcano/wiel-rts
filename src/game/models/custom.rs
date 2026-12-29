@@ -222,8 +222,13 @@ impl Land {
 
     /// Nodes in the square of half side `reach` around `p`, or `None` off the map.
     pub fn around(&self, p: Vec2, reach: f32) -> Option<Area> {
+        self.within(p - reach, p + reach)
+    }
+
+    /// Nodes in the box from `lo` to `hi`, or `None` off the map.
+    pub fn within(&self, lo: Vec2, hi: Vec2) -> Option<Area> {
         let (last, half, step) = ((self.size.nodes() - 1) as f32, self.size.side() * 0.5, self.size.step());
-        let (lo, hi) = (((p - reach + half) / step).ceil(), ((p + reach + half) / step).floor());
+        let (lo, hi) = (((lo + half) / step).ceil(), ((hi + half) / step).floor());
         if hi.min_element() < 0.0 || lo.max_element() > last || lo.x > hi.x || lo.y > hi.y {
             return None;
         }
@@ -294,6 +299,37 @@ impl Land {
         self.publish(self.whole());
     }
 
+    /// Corner of the mesh at node `x`, `z`. Textures are kept node by node: here each one spreads over its
+    /// neighbors, which turns the steps of a border into a line, and the shader does the rest.
+    fn vertex(&self, x: usize, z: usize, at: Vec3, normal: Vec3, season: Season, snow: f32) -> Vertex {
+        const SPREAD: [f32; 3] = [1.0, 2.0, 1.0];
+        let nodes = self.size.nodes();
+        let paint = |x: usize, z: usize| self.paint[z.min(nodes - 1) * nodes + x.min(nodes - 1)];
+        let own = paint(x, z);
+        if own == Ground::Lava {
+            return Vertex::pack_full(at.to_array(), normal.to_array(), color(own, season, snow, at, normal), 0, own.material());
+        }
+        let mut much = [0.0f32; Ground::ALL.len()];
+        for (dz, a) in SPREAD.iter().enumerate() {
+            for (dx, b) in SPREAD.iter().enumerate() {
+                much[paint((x + dx).saturating_sub(1), (z + dz).saturating_sub(1)) as usize] += a * b;
+            }
+        }
+        // Lava shines by itself and does not mix.
+        much[Ground::Lava as usize] = 0.0;
+        let total: f32 = much.iter().sum();
+        let (mut tint, mut slots) = ([0.0; 3], [0.0f32; GROUND_MATERIALS.len()]);
+        for (g, share) in Ground::ALL.into_iter().zip(much.map(|m| m / total)).filter(|(_, s)| *s > 0.0) {
+            let c = color(g, season, snow, at, normal);
+            tint = [0, 1, 2].map(|k| tint[k] + c[k] * share);
+            slots[GROUND_MATERIALS.iter().position(|&m| m == g.material()).unwrap_or(0)] += share;
+        }
+        let first = (0..slots.len()).fold(0, |a, b| if slots[b] > slots[a] { b } else { a });
+        let second = (0..slots.len()).filter(|&k| k != first).fold(None, |a: Option<usize>, b| if a.is_none_or(|a| slots[b] > slots[a]) { Some(b) } else { a }).unwrap_or(first);
+        let share = slots[second] / (slots[first] + slots[second]);
+        Vertex::ground(at.to_array(), normal.to_array(), tint, GROUND_MATERIALS[first], GROUND_MATERIALS[second], share)
+    }
+
     /// Mesh of tile `k`. `draft` skips the simpler levels, which take most of the time.
     pub fn mesh(&self, k: usize, season: Season, snow: f32, draft: bool) -> OptimizedMesh {
         let (tiles, nodes, step) = (self.size.tiles(), self.size.nodes(), self.size.step());
@@ -305,8 +341,7 @@ impl Land {
                 let i = z * nodes + x;
                 let (p, y) = (self.spot(i), self.heights[i]);
                 let normal = Vec3::new(h(x.saturating_sub(1), z) - h(x + 1, z), 2.0 * step, h(x, z.saturating_sub(1)) - h(x, z + 1)).normalize();
-                let ground = self.paint[i];
-                vertices.push(Vertex::pack_full([p.x, y, p.y], normal.to_array(), color(ground, season, snow, Vec3::new(p.x, y, p.y), normal), 0, ground.material()));
+                vertices.push(self.vertex(x, z, Vec3::new(p.x, y, p.y), normal, season, snow));
             }
         }
         let mut indices = Vec::with_capacity(QUADS * QUADS * 6);
@@ -489,6 +524,25 @@ mod tests {
                 assert!((height(c.x, c.z) - c.y).abs() < 1e-2, "{c} {}", height(c.x, c.z));
             }
         }
+    }
+
+    /// The border of a diagonal road goes little by little, and only along the border.
+    #[test]
+    fn textures_mix_only_where_they_meet() {
+        let mut land = Land::new(Size::Small, Shape::Flat, Ground::Grass, 3);
+        let whole = land.whole();
+        land.alter(whole, |p, h, g| (h, if (p.x - p.y).abs() < 6.0 { Ground::Asphalt } else { g }));
+        let mesh = land.mesh(0, Season::Summer, 0.0, true);
+        let mut mixed = 0;
+        for v in &mesh.vertices {
+            assert!((MAT_GROUND..MAT_GROUND + 25).contains(&v.color[3]) && (-127..=0).contains(&v.normal[3]));
+            let off = ((v.position[0] - v.position[2]).abs() - 6.0).abs();
+            if v.normal[3] != 0 {
+                mixed += 1;
+                assert!(off < 5.0, "{off}");
+            }
+        }
+        assert!(mixed > 300);
     }
 
     #[test]

@@ -1,0 +1,33 @@
+# Brushes of the agent and the borders of the textures: run it with an empty folder in --maps.
+make new 1 small flat grass 7
+agent apply sandbox/agent/valley.json
+gfx photoreal
+wait 2
+cam pose 0 62 62 0 0 4
+frames 20
+screenshot sandbox/out/brushes_photoreal.png
+cam pose -2 9 34 0 0 8
+frames 20
+screenshot sandbox/out/brushes_near.png
+gfx high
+frames 40
+screenshot sandbox/out/brushes_near_high.png
+cam pose 0 62 62 0 0 4
+frames 40
+screenshot sandbox/out/brushes_high.png
+# The drone, and the view from it
+gfx photoreal
+cam pose 0 45 60 0 0 4
+agent show 24 16 26 HERE GOES THE CAMP
+wait 3
+screenshot sandbox/out/brushes_drone.png
+agent follow on
+frames 20
+screenshot sandbox/out/brushes_follow.png
+agent follow off
+gfx toaster
+frames 20
+screenshot sandbox/out/brushes_toaster.png
+cam pose -2 9 34 0 0 8
+frames 20
+screenshot sandbox/out/brushes_near_toaster.png
