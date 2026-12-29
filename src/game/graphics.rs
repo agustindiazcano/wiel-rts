@@ -852,6 +852,7 @@ fn wetness(map: MapId) -> f32 {
         MapId::Normandy => 0.30,
         MapId::AnimLab => 0.28,
         MapId::ModelShowcase => 0.22,
+        MapId::Amoeba => 0.25,
         _ => 0.0,
     }
 }
@@ -869,6 +870,7 @@ fn sea_scatter(map: MapId) -> Option<[f32; 3]> {
         MapId::Antarctica => Some([0.012, 0.042, 0.072]),
         // Alien mineral sea.
         MapId::HiveWorld | MapId::Chimera | MapId::Terraformation => Some([0.022, 0.095, 0.088]),
+        MapId::Amoeba => Some([0.016, 0.082, 0.072]),
         _ => None,
     }
 }
@@ -878,7 +880,7 @@ fn ocean_config(map: MapId) -> Option<OceanConfig> {
     match map {
         MapId::Carrier | MapId::Fortress => Some(OceanConfig::open_sea()),
         MapId::Normandy => Some(OceanConfig::coastal_shoaling()),
-        MapId::BigCity | MapId::EmptyCity | MapId::GraphicsLab => Some(OceanConfig::calm_beach()),
+        MapId::BigCity | MapId::EmptyCity | MapId::GraphicsLab | MapId::Amoeba => Some(OceanConfig::calm_beach()),
         _ => None,
     }
 }

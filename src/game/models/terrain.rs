@@ -42,6 +42,8 @@ pub enum GroundProfile {
     Effects = 20,
     /// Flat up to the hills around: the floors are measured from it.
     SnowTown = 21,
+    /// Valley with a deep lake, barn and flat town.
+    Amoeba = 22,
 }
 
 #[cfg(not(test))]
@@ -90,6 +92,7 @@ pub fn terrain_ceiling() -> f32 {
         p if p == GroundProfile::Jungle as u8 => jungle::MAX_HEIGHT,
         p if p == GroundProfile::Antarctica as u8 => antarctica::MAX_HEIGHT,
         p if p == GroundProfile::SnowTown as u8 => super::snowtown::MAX_HEIGHT,
+        p if p == GroundProfile::Amoeba as u8 => super::amoeba::MAX_HEIGHT,
         p if p == GroundProfile::Fortress as u8 => fortress::MAX_HEIGHT,
         p if p == GroundProfile::Lab as u8 => lab::MAX_HEIGHT,
         p if p == GroundProfile::Normandy as u8 => normandy::MAX_HEIGHT,
@@ -147,6 +150,7 @@ pub fn terrain_height(x: f32, z: f32) -> f32 {
         p if p == GroundProfile::Jungle as u8 => jungle::height(x, z),
         p if p == GroundProfile::Antarctica as u8 => antarctica::height(x, z),
         p if p == GroundProfile::SnowTown as u8 => super::snowtown::height(x, z),
+        p if p == GroundProfile::Amoeba as u8 => super::amoeba::height(x, z),
         p if p == GroundProfile::Fortress as u8 => fortress::height(x, z),
         p if p == GroundProfile::Lab as u8 => lab::height(x, z),
         p if p == GroundProfile::Normandy as u8 => normandy::height(x, z),
@@ -178,6 +182,8 @@ pub fn ground_soil(x: f32, z: f32) -> Option<[u8; 3]> {
         super::effects_lab::soil(x, z)
     } else if is(GroundProfile::SnowTown) {
         super::snowtown::soil(x, z)
+    } else if is(GroundProfile::Amoeba) {
+        super::amoeba::soil(x, z)
     } else if is(GroundProfile::Planet) || is(GroundProfile::Chimera) {
         Some([40, 37, 35])
     } else {

@@ -1,4 +1,6 @@
 pub mod allies;
+pub mod amoeba;
+pub mod amoeba_hud;
 pub mod anim;
 pub mod anim_lab;
 pub mod kits;
@@ -384,6 +386,7 @@ pub struct Game {
     kits: kits::Kits,
     pub model_showcase: model_showcase::ModelShowcase,
     pub effects_lab: effects_lab::EffectsLab,
+    pub amoeba: amoeba::AmoebaGame,
 }
 
 /// Pixels the mouse may travel and still count as a click (vs. a drag).
@@ -557,6 +560,7 @@ impl Game {
             kits: kits::Kits::default(),
             model_showcase: model_showcase::ModelShowcase::default(),
             effects_lab: effects_lab::EffectsLab::default(),
+            amoeba: amoeba::AmoebaGame::default(),
         }
     }
 
@@ -577,7 +581,7 @@ impl Game {
 
     /// Any scripted sequence (dropship insertion or Operation Blackstorm) is playing.
     pub fn cinematic_active(&self) -> bool {
-        self.leo.active || self.cinematic.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.siege.active || self.vault.active()
+        self.leo.active || self.cinematic.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.siege.active || self.vault.active() || self.amoeba.intro_active()
     }
 
     pub fn map_id(&self) -> MapId {
@@ -608,10 +612,11 @@ impl Game {
             MapId::ProvingGround => crate::game::models::GroundProfile::Proving,
             MapId::EffectsLab => crate::game::models::GroundProfile::Effects,
             MapId::SnowTown => crate::game::models::GroundProfile::SnowTown,
+            MapId::Amoeba => crate::game::models::GroundProfile::Amoeba,
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
         });
-        let nocturnal = |m: MapId| matches!(m, MapId::NeonCity | MapId::Fortress | MapId::Siege | MapId::Hollow | MapId::Vault);
+        let nocturnal = |m: MapId| matches!(m, MapId::NeonCity | MapId::Fortress | MapId::Siege | MapId::Hollow | MapId::Vault | MapId::Amoeba);
         if nocturnal(map) {
             // Built for the night: neon and sirens, or tracers and fires.
             self.menu.time_of_day = TimeOfDay::Night;
@@ -642,6 +647,7 @@ impl Game {
             MapId::Terraformation => 760.0,
             // Up to the big ship from the edge of the air
             MapId::HiveWorld => 3600.0,
+            MapId::Amoeba => 2600.0,
             MapId::Chimera => 330.0,
             MapId::GraphicsLab => 360.0,
             MapId::Custom => 1500.0,
@@ -1267,6 +1273,14 @@ impl Game {
             self.player.yaw = std::f32::consts::PI;
             self.allies.reset();
         }
+        if self.world.map_id == MapId::Amoeba {
+            self.zombies.hold = true;
+            self.allies.reset();
+            self.player.position = world::amoeba::START;
+            self.amoeba.start(opening);
+        } else {
+            self.amoeba.active = false;
+        }
         if self.world.map_id == MapId::GraphicsLab {
             // Peaceful visual gallery: no hostiles, player faces the showcase plaza & squad.
             self.zombies.hold = true;
@@ -1355,6 +1369,32 @@ impl Game {
     }
 
     fn step(&mut self, raw_dt: f32, screen_w: f32, screen_h: f32) {
+        if self.amoeba.active && !self.menu.open && !self.editor.active {
+            let dt = raw_dt.clamp(0.0, 0.05);
+            self.elapsed += dt;
+            self.screen_w = screen_w.max(1.0);
+            self.screen_h = screen_h.max(1.0);
+            self.camera.far = self.far;
+            if self.input.is_key_just_pressed(KeyCode::Escape) {
+                if self.amoeba.menu_open {
+                    self.amoeba.menu_open = false;
+                } else {
+                    self.menu.toggle();
+                    self.list_made();
+                }
+                self.input.end_frame();
+                return;
+            }
+            if std::mem::take(&mut self.pending_skip) {
+                self.amoeba.skip_intro();
+            }
+            self.amoeba.update(dt, &self.input, &mut self.camera, &mut self.world, &mut self.ordnance, &mut self.sound, self.screen_w, self.screen_h);
+            self.player.position = self.amoeba.pos;
+            self.ordnance.update(dt);
+            self.camera.update(dt);
+            self.input.end_frame();
+            return;
+        }
         let boarded = self.board_suit();
         if !self.suited() && !boarded {
             return self.step_soldier(raw_dt, screen_w, screen_h);
@@ -2381,7 +2421,7 @@ impl Game {
             self.lab.dress(&self.limp.frames);
         }
         // Shadows and light follow what the opening shows, far from the player.
-        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.leo.optic() || self.arrival.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.vault.active() || self.gear.camera.is_some()) {
+        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.amoeba.active || self.leo.optic() || self.arrival.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.vault.active() || self.gear.camera.is_some()) {
             look
         } else if self.camera.is_command() { self.camera.target } else { self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0) };
         let eye = self.camera.eye_position();
@@ -2430,7 +2470,7 @@ impl Game {
             renderer.invalidate_static_shadows();
         }
         let view = if self.cinematic_active() || self.editor.active { self.assault.view() } else { self.gear.on.view() };
-        let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space().or(self.voyage.space(eye)).or(self.vault_space()), view, self.lab.sea());
+        let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space().or(self.voyage.space(eye)).or(self.vault_space()).or(self.amoeba.space()), view, self.lab.sea());
         self.tint_voyage(eye, &mut look);
         if view == wiel_engine::lighting::View::Eye {
             if let Some(flash) = self.vault_storm() {
@@ -2443,6 +2483,9 @@ impl Game {
             look = wiel_engine::lighting::SceneLook { view, ..made.plan.look(self.made_hour(), self.storm.flash, !crate::game::models::custom::wet(), self.elapsed) };
         }
         look.lighting.flashlight = self.flashlight(look.lighting.flashlight);
+        if self.amoeba.active {
+            look.lighting.flashlight = 0.0;
+        }
         if self.gear.on == gear::Goggles::Combat && !self.cinematic_active() && !self.editor.active {
             lighting::lift_dark(&mut look.lighting);
         }
@@ -2517,8 +2560,9 @@ impl Game {
         self.civilians.render(renderer);
         self.render_npcs(renderer);
         self.render_chimera(renderer);
+        self.amoeba.render(renderer);
         self.render_lights(renderer, lit);
-        if !self.leo.optic() && !self.player.torn && !self.suit.on && !self.vault.active() && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+        if !self.amoeba.active && !self.leo.optic() && !self.player.torn && !self.suit.on && !self.vault.active() && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             renderer.push_capsule_shadow(self.player.world_pos() + Vec3::Y * 0.72, 0.44);
             self.player.render(renderer, &self.camera);
         }
@@ -2547,6 +2591,8 @@ impl Game {
                 self.editor.render_hud(renderer, self.input.mouse_pos, self.screen_size());
                 self.editor.render_note(renderer);
             }
+        } else if self.amoeba.active && !self.menu.open && !self.hide_hud {
+            amoeba_hud::render(&self.amoeba, renderer, &self.camera, self.input.mouse_pos, self.screen_w, self.screen_h);
         } else if self.map_id() == MapId::Leo && !self.menu.open && !self.hide_hud && (self.leo.active || (self.player.scoped() && self.camera.is_fps() && self.player.alive && !self.shop.open && !self.bag.open)) {
             if !self.leo.active || self.leo.optic() {
                 let progress = if self.leo.active { self.leo.opening() } else { (self.player.sights - 0.8) * 5.0 };

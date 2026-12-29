@@ -1,0 +1,60 @@
+# CHIMERA OUTBREAK (playable organism PoC) full visual & gameplay tour
+fixeddt 0.016
+gfx photoreal
+
+# 1. Space meteorite intro (orbital shot)
+map amoeba
+amoeba seek 1.8
+frames 4
+screenshot target/amoeba_shots/01_space_meteor.png
+
+# 2. Atmospheric fall over the valley lake & barn
+amoeba seek 6.6
+frames 4
+screenshot target/amoeba_shots/02_sky_fall.png
+
+# 3. Impact splash & aquatic creature emerging in the lake
+amoeba seek 9.2
+frames 4
+screenshot target/amoeba_shots/03_lake_impact.png
+
+# 4. Sculpted aquatic amoeba swimming in clear lake with fish, frogs & tactical minimap
+amoeba skip
+frames 6
+amoeba info
+screenshot target/amoeba_shots/04_aquatic_lake.png
+
+# 5. Build underground nest, glue 3 humans into sculpted wall cocoons, inspect Nest layer!
+amoeba biomass 120
+amoeba nest -32 -28
+amoeba nest -22 -14
+amoeba abduct 0
+amoeba abduct 1
+amoeba abduct 2
+amoeba wallmode
+amoeba layer nest
+frames 6
+amoeba info
+screenshot target/amoeba_shots/05_underground_nest.png
+
+# 6. Surface RTS view over barn, chimera swarm, mutated infected host & military escalation
+amoeba layer surface
+amoeba spawn leaper
+amoeba spawn abductor
+amoeba spawn spitter
+amoeba spawn brute
+amoeba possess 3
+amoeba mutate
+amoeba alert 88
+frames 4
+amoeba rts on
+frames 6
+amoeba info
+screenshot target/amoeba_shots/06_rts_town_military.png
+
+# 7. Evolution & Nest Menu overlay
+amoeba menu on
+frames 2
+screenshot target/amoeba_shots/07_evolution_menu.png
+
+quit

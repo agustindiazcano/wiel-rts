@@ -1361,6 +1361,7 @@ impl ZombieManager {
                 }
             }
             // Infected neighbors, aliens that leap and, later, soldiers.
+            MapId::Amoeba => ZombieKind::Shambler,
             MapId::SnowTown => {
                 let w = self.wave as f32;
                 let alien = if self.wave >= 2 { (0.08 + 0.03 * w).min(0.26) } else { 0.0 };

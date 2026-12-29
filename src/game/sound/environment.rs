@@ -55,6 +55,7 @@ pub(super) fn step(game: &Game, feet: Vec3) -> Sfx {
             _ => Sfx::StepHard,
         },
         MapId::SnowTown if crate::game::models::snowtown::lake(p.x, p.y) < 1.0 => Sfx::StepHard,
+        MapId::Amoeba if crate::game::models::amoeba::lake_dist(p.x, p.y) < 1.0 => Sfx::StepWater,
         MapId::Antarctica | MapId::SnowTown => Sfx::StepSnow,
         MapId::Desert => Sfx::StepSand,
         _ => Sfx::StepDirt,
@@ -74,6 +75,7 @@ pub(super) fn underwater(game: &Game, listener: Vec3) -> bool {
             listener.y < surface && terrain_height(xz.x, xz.y) < surface
         }),
         MapId::Chimera => listener.y < 0.0 && chimera::lake(xz) < 0.0,
+        MapId::Amoeba => listener.y < 0.0 && listener.y > -6.0 && crate::game::models::amoeba::lake_dist(xz.x, xz.y) < 1.0,
         MapId::Custom => custom::wet() && listener.y < 0.0 && terrain_height(xz.x, xz.y) < 0.0,
         _ => false,
     }
@@ -114,6 +116,7 @@ pub(super) fn levels(game: &Game, listener: Vec3) -> [f32; 3] {
         MapId::EarthOutpost | MapId::Refinery | MapId::WallStreet | MapId::BigCity
         | MapId::EmptyCity | MapId::Town | MapId::Desert | MapId::Leo | MapId::ProvingGround => (0.0, 0.20, 0.0),
         MapId::Terraformation | MapId::Chimera => (0.0, 0.12, 0.0),
+        MapId::Amoeba => if listener.y > -6.0 { (0.0, 0.22, 0.14) } else { (0.0, 0.0, 0.0) },
         _ => (0.0, 0.0, 0.0),
     };
 

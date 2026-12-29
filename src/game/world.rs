@@ -27,6 +27,7 @@ mod antarctica;
 mod jungle;
 pub mod effects_lab;
 pub mod snowtown;
+pub mod amoeba;
 pub mod graphics_lab;
 pub mod anim_lab;
 pub mod model_lab;
@@ -261,6 +262,7 @@ impl World {
             MapId::GraphicsLab => graphics_lab::generate(),
             MapId::EffectsLab => effects_lab::generate(),
             MapId::SnowTown => snowtown::generate(),
+            MapId::Amoeba => amoeba::generate(),
             MapId::AnimLab => anim_lab::generate(),
             MapId::ModelLab => model_lab::generate(),
             MapId::ModelShowcase => model_showcase::generate(),
@@ -1256,6 +1258,7 @@ impl World {
             MapId::ProvingGround => MeshId::TerrainProving,
             MapId::EffectsLab => MeshId::TerrainEffects,
             MapId::SnowTown => MeshId::TerrainSnowTown,
+            MapId::Amoeba => MeshId::TerrainAmoeba,
             MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase => MeshId::TerrainLab,
             MapId::ModelLab => MeshId::LabFloor,
             MapId::WaterLab => MeshId::TerrainWaterLab,
@@ -1272,6 +1275,9 @@ impl World {
         if self.map_id == MapId::SnowTown {
             renderer.submit_uncullable(MeshId::SnowTownDetail, identity);
             renderer.submit_uncullable(MeshId::SnowTownIce, identity);
+        }
+        if self.map_id == MapId::Amoeba {
+            renderer.submit_uncullable(MeshId::AmoebaWater, identity);
         }
         if let Some(town) = &self.town {
             town.render(renderer);

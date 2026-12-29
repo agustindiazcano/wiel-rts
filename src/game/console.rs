@@ -510,6 +510,7 @@ impl DebugConsole {
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
                 Some("snowtown" | "snow") => game.switch_map(MapId::SnowTown),
+                Some("amoeba" | "strain") => game.switch_map(MapId::Amoeba),
                 Some("fxlab" | "effects") => game.switch_map(MapId::EffectsLab),
                 Some("gfxlab" | "graphics" | "visual") => game.switch_map(MapId::GraphicsLab),
                 Some("modellab" | "blender") => game.switch_map(MapId::ModelLab),
@@ -523,6 +524,87 @@ impl DebugConsole {
                 (Some("auto"), _) => game.effects_lab.by_hand = !on(2),
                 (Some("blow"), Some(k)) => game.blow_bay(k as usize),
                 _ => println!("[console] usage: fxlab auto on|off | fxlab blow 0-4"),
+            },
+            "amoeba" => match parts.get(1).copied() {
+                Some("info") => println!(
+                    "[console] amoeba active={} intro={:?} stage={} biomass={:.1} alert={:.1} nest={} tunnels={} wall={} units={} infected={} alive_humans={} layer={:?} rts={} possessed={:?} outcome={:?}",
+                    game.amoeba.active, game.amoeba.intro, game.amoeba.stage, game.amoeba.biomass, game.amoeba.alert,
+                    game.amoeba.nest_built, game.amoeba.tunnels.len(), game.amoeba.wall_victims(),
+                    game.amoeba.alive_units(), game.amoeba.infected_humans(), game.amoeba.alive_humans(),
+                    game.amoeba.layer, game.amoeba.rts, game.amoeba.possessed, game.amoeba.outcome,
+                ),
+                Some("skip") => {
+                    game.amoeba.skip_intro();
+                    game.ordnance.clear();
+                }
+                Some("seek") => if let Some(s) = num(2) {
+                    game.amoeba.intro = Some(s.max(0.0));
+                    game.amoeba.impact_done = false;
+                },
+                Some("biomass") => if let Some(n) = num(2) {
+                    game.amoeba.biomass = n;
+                    game.amoeba.total_biomass = game.amoeba.total_biomass.max(n);
+                    game.amoeba.dna.aquatic = true;
+                    game.amoeba.dna.frog = true;
+                    game.amoeba.dna.insect = true;
+                    game.amoeba.dna.flora = true;
+                    game.amoeba.dna.beast = true;
+                },
+                Some("nest") => {
+                    let at = match (num(2), num(3)) {
+                        (Some(x), Some(z)) => Vec2::new(x, z),
+                        _ => game.amoeba.pos,
+                    };
+                    game.amoeba.dig_tunnel(at, &mut game.sound);
+                }
+                Some("abduct") => {
+                    let idx = num(2).map(|v| v as usize).unwrap_or(0);
+                    game.amoeba.cocoon_on_wall(idx, &mut game.sound);
+                }
+                Some("wallmode") => game.amoeba.cycle_wall_mode(),
+                Some("spawn") => {
+                    use crate::game::amoeba::UnitKind;
+                    let kind = match parts.get(2).copied() {
+                        Some("abductor") => UnitKind::Abductor,
+                        Some("spitter") => UnitKind::Spitter,
+                        Some("brute") => UnitKind::Brute,
+                        _ => UnitKind::Leaper,
+                    };
+                    game.amoeba.spawn_unit(kind, &mut game.sound);
+                }
+                Some("possess") => {
+                    let idx = num(2).map(|v| v as usize).unwrap_or(0);
+                    if idx < game.amoeba.humans.len() {
+                        game.amoeba.humans[idx].state = crate::game::amoeba::HumanState::Infected {
+                            covert: true,
+                            mutated: false,
+                            selected: true,
+                            order: None,
+                        };
+                        game.amoeba.dna.human = true;
+                        game.amoeba.possessed = Some(idx);
+                    }
+                }
+                Some("mutate") => if let Some(i) = game.amoeba.possessed {
+                    if let Some(h) = game.amoeba.humans.get_mut(i) {
+                        h.state = crate::game::amoeba::HumanState::Infected {
+                            covert: false,
+                            mutated: true,
+                            selected: true,
+                            order: None,
+                        };
+                    }
+                },
+                Some("alert") => if let Some(v) = num(2) {
+                    game.amoeba.alert = v.clamp(0.0, 100.0);
+                },
+                Some("rts") => game.amoeba.rts = on(2),
+                Some("menu") => game.amoeba.menu_open = on(2),
+                Some("layer") => game.amoeba.layer = match parts.get(2).copied() {
+                    Some("nest") => crate::game::amoeba::Layer::Nest,
+                    _ => crate::game::amoeba::Layer::Surface,
+                },
+                _ => println!("[console] usage: amoeba info|skip|seek S|biomass N|nest [X Z]|abduct [I]|wallmode|spawn leaper|abductor|spitter|brute|possess [I]|mutate|alert N|rts on|off|layer surface|nest|menu on|off"),
             },
             "showcase" => match parts.get(1).copied() {
                 Some("bay") => match parts.get(2).copied() {
