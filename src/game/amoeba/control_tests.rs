@@ -1,6 +1,7 @@
 //! The controls, played with keys and mouse as somebody would.
 
-use super::avatar::{deep, BED_GAP, SURFACE};
+use super::avatar::{deep, BED_GAP, HEART_ROOM, SURFACE};
+use super::view::HEART_TALL;
 use super::*;
 use crate::game::ids::MapId;
 use crate::game::models::{set_ground_profile, GroundProfile};
@@ -11,14 +12,16 @@ use winit::event::MouseButton;
 const SCREEN: Vec2 = Vec2::new(1920.0, 1080.0);
 const DT: f32 = 1.0 / 60.0;
 
-struct Play {
-    g: AmoebaGame,
-    world: World,
-    nav: Nav,
+pub(super) struct Play {
+    pub g: AmoebaGame,
+    pub world: World,
+    pub nav: Nav,
     ordnance: Ordnance,
     sound: Soundscape,
-    camera: TacticalCamera,
-    input: InputState,
+    pub camera: TacticalCamera,
+    pub input: InputState,
+    /// Seconds of a frame.
+    pub dt: f32,
 }
 
 impl Play {
@@ -30,35 +33,44 @@ impl Play {
         g.start(false);
         g.humans.clear();
         g.wildlife.clear();
-        let mut p = Self { g, nav: Nav::new(&world), world, ordnance: Ordnance::default(), sound: Soundscape::new(), camera: TacticalCamera::new(16.0 / 9.0), input: InputState::new() };
+        Self::with(g, world)
+    }
+
+    pub fn with(g: AmoebaGame, world: World) -> Self {
+        let mut p = Self { g, nav: Nav::new(&world), world, ordnance: Ordnance::default(), sound: Soundscape::new(), camera: TacticalCamera::new(16.0 / 9.0), input: InputState::new(), dt: DT };
         p.input.handle_cursor_moved(SCREEN.x * 0.5, SCREEN.y * 0.5);
         p.input.end_frame();
         p.run(1);
         p
     }
 
-    fn run(&mut self, frames: usize) {
+    pub fn run(&mut self, frames: usize) {
         for _ in 0..frames {
             self.nav.begin_frame();
-            self.g.update(DT, &self.input, &mut self.camera, &mut self.world, &mut self.ordnance, &mut self.sound, SCREEN.x, SCREEN.y, &mut self.nav);
-            self.g.knocks.clear();
-            self.camera.update(DT);
+            self.g.update(self.dt, &self.input, &mut self.camera, &mut self.world, &mut self.ordnance, &mut self.sound, SCREEN.x, SCREEN.y, &mut self.nav);
+            while let Some(k) = self.g.knocks.pop() {
+                match k {
+                    Knock::Blow { at, radius } => self.world.blast_windows(at, radius, |_| {}),
+                    Knock::Shot { from, dir, reach } => self.world.shoot_windows(from, dir, reach, |_| {}),
+                }
+            }
+            self.camera.update(self.dt);
             self.input.end_frame();
         }
     }
 
-    fn hold(&mut self, key: KeyCode, frames: usize) {
+    pub fn hold(&mut self, key: KeyCode, frames: usize) {
         self.input.handle_key(key, true);
         self.run(frames);
         self.input.handle_key(key, false);
     }
 
-    fn tap(&mut self, key: KeyCode) {
+    pub fn tap(&mut self, key: KeyCode) {
         self.hold(key, 1);
         self.run(1);
     }
 
-    fn click(&mut self, button: MouseButton) {
+    pub fn click(&mut self, button: MouseButton) {
         self.input.handle_mouse_button(button, true);
         self.run(1);
         self.input.handle_mouse_button(button, false);
@@ -224,6 +236,46 @@ fn between_the_surface_and_the_nest_the_view_jumps() {
     p.hold(KeyCode::Tab, 1);
     assert_eq!(p.g.layer, Layer::Surface);
     assert!(p.camera.eye_position().y > -1.0);
+}
+
+/// Neither the body, walking against the Heart from every side, nor any of the three views gets into it.
+#[test]
+fn the_heart_is_solid_for_the_body_and_the_views() {
+    let mesh = crate::game::models::build(MeshId::ChimeraHeart as usize);
+    let far = mesh.vertices.iter().map(|v| Vec2::new(v.position[0], v.position[2]).length() * 0.58).fold(0.0, f32::max);
+    let tall = mesh.vertices.iter().map(|v| v.position[1] * 0.58 + 0.45).fold(0.0, f32::max);
+    println!("the Heart is {far:.2} m wide around and {tall:.2} m tall");
+    let mut p = Play::new();
+    p.g.biomass = 100.0;
+    let open = p.clearing();
+    p.put(open);
+    p.tap(KeyCode::KeyN);
+    p.tap(KeyCode::Tab);
+    let outside = |q: Vec3| q.y > NEST_POS.y + HEART_TALL || Vec2::new(q.x - NEST_POS.x, q.z - NEST_POS.z).length() > HEART_ROOM - 0.02;
+    for view in 0..2 {
+        for k in 0..24 {
+            let side = Vec2::from_angle(k as f32 * TAU / 24.0);
+            p.g.nest_pos = Vec2::new(NEST_POS.x, NEST_POS.z) + side * 6.0;
+            p.camera.fps_yaw = (-side.x).atan2(-side.y);
+            for turn in 0..20 {
+                if turn > 12 {
+                    p.input.handle_raw_mouse_motion(140.0, if turn % 2 == 0 { 60.0 } else { -60.0 });
+                }
+                p.hold(KeyCode::KeyW, 2);
+                assert!(outside(Vec3::new(p.g.nest_pos.x, NEST_POS.y, p.g.nest_pos.y)), "{}", p.g.nest_pos);
+                assert!(outside(p.camera.eye_position()), "view {view}: {}", p.camera.eye_position());
+            }
+        }
+        p.tap(KeyCode::KeyC);
+    }
+    p.tap(KeyCode::KeyV);
+    for key in [KeyCode::KeyW, KeyCode::KeyA, KeyCode::KeyS, KeyCode::KeyD] {
+        for _ in 0..120 {
+            p.input.handle_key(KeyCode::KeyQ, true);
+            p.hold(key, 2);
+            assert!(outside(p.camera.eye_position()), "from above: {}", p.camera.eye_position());
+        }
+    }
 }
 
 fn cavern_holds(eye: Vec3) -> bool {

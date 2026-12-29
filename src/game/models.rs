@@ -574,6 +574,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::AmoebaPane as usize => amoeba_farm::pane(),
         i if i == MeshId::AmoebaShards as usize => amoeba_farm::shards(),
         i if i == MeshId::AmoebaSurface as usize => amoeba::surface(),
+        i if i == MeshId::AmoebaCreep as usize => amoeba_ground::creep(),
         i if i == MeshId::AmoebaCavern as usize => amoeba::cavern(),
         i if i == MeshId::AmoebaBody as usize => amoeba_creatures::alpha::larva(),
         i if i == MeshId::AmoebaFish as usize => amoeba_creatures::fish(),
@@ -687,7 +688,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature
-    } else if any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, HollowFloor, HollowWalls, HollowCeiling, HollowDig, ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
+    } else if any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, HollowFloor, HollowWalls, HollowCeiling, HollowDig, ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
@@ -696,7 +697,7 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)
     };
-    let flat = any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, SuitCockpit, HollowFloor, HollowWalls, HollowCeiling, HollowDig, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
+    let flat = any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, SuitCockpit, HollowFloor, HollowWalls, HollowCeiling, HollowDig, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils, HexComb, HiveTower, HiveMound, RibArch, SporePod, Crawler, Asteroid]),

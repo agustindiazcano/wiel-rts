@@ -5,7 +5,7 @@ use super::*;
 use crate::game::world::town::STEP;
 
 /// Meters around the middle of the nest that the Heart takes.
-pub(super) const HEART_ROOM: f32 = 3.8;
+pub(super) const HEART_ROOM: f32 = 4.7;
 /// Height of the middle of a swimmer that touches the surface of the lake.
 pub(super) const SURFACE: f32 = -0.32;
 /// Closest that the middle of a swimmer gets to the bed.
@@ -15,6 +15,8 @@ const WADE: f32 = 0.8;
 const GRAVITY: f32 = 20.0;
 /// Meters from a tunnel mouth where a captive is handed over.
 const MOUTH: f32 = 3.4;
+/// Meters up or down at which an animal is still at hand.
+const DEVOUR_TALL: f32 = 2.8;
 const SPIT_RANGE: f32 = 22.0;
 const SHOT_RANGE: f32 = 60.0;
 /// Meters around a blow in which nobody misses it.
@@ -528,7 +530,8 @@ impl AmoebaGame {
             if w.alive && body != Body::Alpha && w.kind == WildlifeKind::Plant {
                 continue;
             }
-            if w.alive && closest(w.pos.distance(p), &mut best) {
+            // What swims deep is out of reach from the surface: it takes a dive.
+            if w.alive && (w.y - at.y).abs() < DEVOUR_TALL && closest(w.pos.distance(p), &mut best) {
                 act = Some(Act::Devour(i));
             }
         }
@@ -605,11 +608,6 @@ impl AmoebaGame {
         }
         (self.wildlife[i].alive, self.wildlife[i].respawn) = (false, 24.0);
         let gain = kind.biomass();
-        match self.body() {
-            Body::Alpha => self.hp = (self.hp + gain * 1.2).min(self.max_hp),
-            Body::Unit(u) => self.units[u].hp = (self.units[u].hp + gain * 1.2).min(self.units[u].kind.max_hp()),
-            Body::Host(_) => {}
-        }
         self.swallow(kind);
         self.notice.clear();
         let _ = write!(self.notice, "DEVOURED {} (+{gain:.0} BIOMASS)", kind.label());

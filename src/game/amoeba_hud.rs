@@ -83,7 +83,7 @@ pub fn render(
         let plate_w = (ui::width(renderer, msg, h) + 0.024).min(max_w);
         let cx = 0.512;
         let y = 0.022;
-        ui::plate(renderer, [cx - plate_w * 0.5, y, plate_w, h * 2.1], alpha * 0.92);
+        plate(renderer, [cx - plate_w * 0.5, y, plate_w, h * 2.1], alpha * 0.92);
         let inner_w = plate_w - 0.020;
         let text_w = ui::width(renderer, msg, h).min(inner_w);
         ui::text_in(renderer, msg, cx - text_w * 0.5, y + h * 0.55, inner_w, h, ui::fade(BIO_GREEN, alpha));
@@ -141,6 +141,12 @@ fn project(camera: &TacticalCamera, world_pos: Vec3) -> Option<Vec2> {
         .filter(|p| (0.04..=0.96).contains(&p.x) && (0.06..=0.92).contains(&p.y))
 }
 
+/// Panel of this map: almost solid, so that it can be read over a white wall.
+fn plate(r: &mut Renderer, rect: [f32; 4], a: f32) {
+    r.submit_hud_round(rect, ui::R_SMALL, ui::hex(0x0A1016, 0.94 * a), ui::hex(0x060A0E, 0.96 * a));
+    r.submit_hud_ring(rect, ui::R_SMALL, ui::hex(0x3B4E5E, 0.75 * a));
+}
+
 fn floating_pill(r: &mut Renderer, center: Vec2, label: &str, h: f32, accent: Color, alpha: f32) {
     let tw = ui::width(r, label, h);
     let pad_x = 0.010;
@@ -150,8 +156,8 @@ fn floating_pill(r: &mut Renderer, center: Vec2, label: &str, h: f32, accent: Co
     r.submit_hud_round(
         rect,
         ui::R_SMALL * 0.85,
-        ui::hex(0x0B1218, 0.86 * alpha),
-        ui::hex(0x060A0F, 0.92 * alpha),
+        ui::hex(0x0B1218, 0.94 * alpha),
+        ui::hex(0x060A0F, 0.96 * alpha),
     );
     r.submit_hud_ring(rect, ui::R_SMALL * 0.85, ui::fade(accent, 0.78 * alpha));
     ui::center(r, label, center.x, center.y - h * 0.5, h, ui::fade(accent, alpha));
@@ -223,7 +229,14 @@ fn render_surface_markers(g: &AmoebaGame, r: &mut Renderer, camera: &TacticalCam
     }
 
     // 3. What the keys do right now, over what they do it to
-    let on = |at: Vec3| project(camera, at).unwrap_or(Vec2::new(0.5, 0.66));
+    // Clear of the panels of the corners.
+    let on = |at: Vec3| {
+        let p = project(camera, at).unwrap_or(Vec2::new(0.5, 0.66));
+        let x = p.x.clamp(0.14, 0.86);
+        let top = if (0.46..0.57).contains(&x) { 0.10 } else { 0.32 };
+        let low = if x > 0.70 { 0.58 } else { 0.85 };
+        Vec2::new(x, p.y.clamp(top, low))
+    };
     let acting = g.act();
     if let Some(act) = acting {
         let mut lbl = StackText::<64>::new();
@@ -355,7 +368,7 @@ fn render_nest_markers(g: &AmoebaGame, r: &mut Renderer, camera: &TacticalCamera
 }
 
 fn render_status_plate(g: &AmoebaGame, r: &mut Renderer) {
-    ui::plate(r, [0.018, 0.020, 0.312, 0.222], 0.94);
+    plate(r, [0.018, 0.020, 0.312, 0.262], 1.0);
     let (x, end) = (0.030, 0.318);
 
     let mut stage = StackText::<24>::new();
@@ -386,45 +399,46 @@ fn render_status_plate(g: &AmoebaGame, r: &mut Renderer) {
     ui::text(r, txt.as_str(), x, 0.088, 0.0145, ui::INK);
     ui::bar(r, [0.162, 0.091, 0.156, 0.011], share, if share < 0.35 { ui::RED } else { ui::hex(0xF55264, 1.0) });
 
-    // DNA, and the three mutations
+    // Whose DNA it has, and under it the mutations of the menu
     let chips: [(&str, bool, Color); 9] = [
-        ("AQ", g.dna.aquatic, ui::CYAN),
-        ("FR", g.dna.frog, ui::GREEN),
-        ("IN", g.dna.insect, ui::AMBER),
-        ("FL", g.dna.flora, LIME),
-        ("BE", g.dna.beast, ui::hex(0xF29B4B, 1.0)),
-        ("HU", g.dna.human, ui::hex(0xFF5D7A, 1.0)),
-        ("MU", g.dna.fireproof, ui::CYAN),
-        ("CH", g.dna.chitin, ui::AMBER),
-        ("HT", g.dna.heart, ui::RED),
+        ("FISH", g.dna.aquatic, ui::CYAN),
+        ("FROG", g.dna.frog, ui::GREEN),
+        ("INSECT", g.dna.insect, ui::AMBER),
+        ("PLANT", g.dna.flora, LIME),
+        ("BEAST", g.dna.beast, ui::hex(0xF29B4B, 1.0)),
+        ("HUMAN", g.dna.human, ui::hex(0xFF5D7A, 1.0)),
+        ("FIREPROOF", g.dna.fireproof, ui::CYAN),
+        ("ARMORED", g.dna.chitin, ui::AMBER),
+        ("BIG HEART", g.dna.heart, ui::hex(0xFF5D7A, 1.0)),
     ];
-    let (w, h, y) = (0.0275, 0.026, 0.115);
-    for (k, &(code, on, col)) in chips.iter().enumerate() {
-        let cx = x + k as f32 * 0.0325;
-        let col = if on { col } else { ui::FAINT };
-        r.submit_hud_round([cx, y, w, h], 0.0045, ui::fade(col, if on { 0.28 } else { 0.10 }), ui::fade(col, if on { 0.14 } else { 0.06 }));
-        r.submit_hud_ring([cx, y, w, h], 0.0045, ui::fade(col, if on { 0.85 } else { 0.35 }));
-        ui::center(r, code, cx + w * 0.5, y + 0.0065, 0.0130, col);
+    for (k, &(name, on, col)) in chips.iter().enumerate() {
+        let (at, cols, cy) = if k < 6 { (k, 6.0, 0.115) } else { (k - 6, 3.0, 0.147) };
+        let step = 0.291 / cols;
+        let cell = [x + at as f32 * step, cy, step - 0.003, 0.027];
+        let col = if on { col } else { ui::hex(0x7C8A97, 1.0) };
+        r.submit_hud_round(cell, 0.0045, ui::fade(col, if on { 0.30 } else { 0.06 }), ui::fade(col, if on { 0.16 } else { 0.03 }));
+        r.submit_hud_ring(cell, 0.0045, ui::fade(col, if on { 0.90 } else { 0.35 }));
+        ui::center(r, name, cell[0] + cell[2] * 0.5, cy + 0.0072, 0.0128, col);
     }
 
     let mut swarm = StackText::<72>::new();
     let _ = write!(swarm, "UNITS {}/{}   HOSTS {}   WALL {}/{}", g.alive_units(), g.swarm_cap(), g.infected_humans(), g.wall_victims(), MAX_WALL_SLOTS);
-    ui::text_in(r, swarm.as_str(), x, 0.156, 0.288, 0.0140, ui::DIM);
+    ui::text_in(r, swarm.as_str(), x, 0.190, 0.288, 0.0140, ui::DIM);
 
     let mut nest = StackText::<72>::new();
     if g.nest_built {
         let _ = write!(nest, "HEART {:.0}/{:.0}   TUNNELS {}/{}", g.heart_hp, g.heart_max_hp, g.tunnels.len(), MAX_TUNNELS);
-        ui::text_in(r, nest.as_str(), x, 0.182, 0.288, 0.0140, ui::CYAN);
+        ui::text_in(r, nest.as_str(), x, 0.216, 0.288, 0.0140, ui::CYAN);
         let share = (g.heart_hp / g.heart_max_hp.max(1.0)).clamp(0.0, 1.0);
-        ui::bar(r, [x, 0.208, 0.288, 0.008], share, if share < 0.35 { ui::RED } else { ui::hex(0xFF5D7A, 1.0) });
+        ui::bar(r, [x, 0.246, 0.288, 0.008], share, if share < 0.35 { ui::RED } else { ui::hex(0xFF5D7A, 1.0) });
     } else {
         let _ = write!(nest, "NO NEST: [N] ON DRY LAND ({COST_NEST:.0} BIOMASS)");
-        ui::text_in(r, nest.as_str(), x, 0.186, 0.288, 0.0140, ui::AMBER);
+        ui::text_in(r, nest.as_str(), x, 0.222, 0.288, 0.0140, ui::AMBER);
     }
 }
 
 fn render_alert_plate(g: &AmoebaGame, r: &mut Renderer) {
-    ui::plate(r, [0.695, 0.020, 0.285, 0.098], 0.94);
+    plate(r, [0.695, 0.020, 0.285, 0.098], 1.0);
     let (tier, col) = match g.alert {
         a if a >= 80.0 => ("MILITARY PURGE", ui::RED),
         a if a >= 55.0 => ("LOCKDOWN", ui::AMBER),
@@ -459,7 +473,7 @@ fn render_alert_plate(g: &AmoebaGame, r: &mut Renderer) {
 /// The phase of the mission and what there is to do in it.
 fn render_objectives(g: &AmoebaGame, r: &mut Renderer) {
     let rect = [0.695, 0.126, 0.285, 0.128];
-    ui::plate(r, rect, 0.94);
+    plate(r, rect, 1.0);
     ui::text(r, g.phase.title(), 0.708, 0.136, 0.0155, if g.phase >= Phase::Lockdown { ui::RED } else { LIME });
     if g.phase == Phase::War {
         let mut wave = StackText::<24>::new();
@@ -484,7 +498,7 @@ fn render_group(g: &AmoebaGame, r: &mut Renderer) {
     }
     let chip = [0.695, 0.262, 0.285, 0.032];
     let (lbl, col) = if g.capture_order { ("[G] RIGHT CLICK: CAPTURE ALIVE", ui::AMBER) } else { ("[G] RIGHT CLICK: ATTACK", LIME) };
-    ui::plate(r, chip, 0.90);
+    plate(r, chip, 1.0);
     ui::center(r, lbl, chip[0] + chip[2] * 0.5, chip[1] + 0.0092, 0.0145, col);
 
     // Four strains and the hosts: how many, their health and the most that they could have
@@ -511,7 +525,7 @@ fn render_group(g: &AmoebaGame, r: &mut Renderer) {
     let used = rows.iter().filter(|row| row.1 > 0).count();
     let h = 0.036 + used.max(1) as f32 * 0.027;
     let top = 0.915 - h;
-    ui::plate(r, [0.018, top, 0.262, h], 0.92);
+    plate(r, [0.018, top, 0.262, h], 1.0);
     let mut head = StackText::<32>::new();
     let _ = write!(head, "SELECTED {}", g.selected_count());
     ui::text(r, head.as_str(), 0.030, top + 0.010, 0.0145, LIME);
@@ -534,7 +548,7 @@ fn render_minimap(g: &AmoebaGame, r: &mut Renderer) {
     let mh = 0.262;
     let mw = mh / aspect;
     let outer = [0.980 - mw - 0.012, 0.930 - mh - 0.034, mw + 0.012, mh + 0.034];
-    ui::plate(r, outer, 0.94);
+    plate(r, outer, 1.0);
     ui::text(r, if g.layer == Layer::Nest { "VALLEY (IN NEST)" } else { "VALLEY" }, outer[0] + 0.008, outer[1] + 0.008, 0.0130, ui::CYAN);
     ui::right(r, "N", outer[0] + outer[2] - 0.008, outer[1] + 0.008, 0.0130, ui::AMBER);
 
@@ -693,7 +707,7 @@ fn render_drag_box(r: &mut Renderer, start: Vec2, mouse_pos: Vec2, screen_w: f32
 }
 
 fn render_evolution_menu(g: &AmoebaGame, r: &mut Renderer) {
-    let rect = [0.265, 0.256, 0.420, 0.560];
+    let rect = [0.265, 0.292, 0.420, 0.560];
     ui::panel(r, rect);
 
     ui::text(r, "NEST & EVOLUTION", rect[0] + 0.020, rect[1] + 0.022, 0.019, ui::CYAN);
@@ -750,10 +764,10 @@ fn render_evolution_menu(g: &AmoebaGame, r: &mut Renderer) {
         }
     };
 
-    let r2_ready = unit_row(&mut status_bufs[1], COST_LEAPER, g.dna.frog || g.dna.aquatic, "AQ/FR DNA");
-    let r3_ready = unit_row(&mut status_bufs[2], COST_ABDUCTOR, g.dna.insect || g.dna.beast || g.dna.human, "IN/BE DNA");
-    let r4_ready = unit_row(&mut status_bufs[3], COST_SPITTER, g.dna.flora, "FLORA DNA");
-    let r5_ready = unit_row(&mut status_bufs[4], COST_BRUTE, g.dna.beast, "BEAST DNA");
+    let r2_ready = unit_row(&mut status_bufs[1], COST_LEAPER, g.dna.frog || g.dna.aquatic, "FISH OR FROG");
+    let r3_ready = unit_row(&mut status_bufs[2], COST_ABDUCTOR, g.dna.insect || g.dna.beast || g.dna.human, "INSECT OR BEAST");
+    let r4_ready = unit_row(&mut status_bufs[3], COST_SPITTER, g.dna.flora, "PLANT");
+    let r5_ready = unit_row(&mut status_bufs[4], COST_BRUTE, g.dna.beast, "DOG OR COW");
 
     // Row 6: Cycle wall prisoners
     let r6_ready = victims > 0;
@@ -773,9 +787,9 @@ fn render_evolution_menu(g: &AmoebaGame, r: &mut Renderer) {
         };
         (!has && dna && g.biomass >= cost, has)
     };
-    let (r7_ready, r7_done) = mutation(6, g.dna.fireproof, g.dna.aquatic, "AQ DNA", COST_FIREPROOF);
-    let (r8_ready, r8_done) = mutation(7, g.dna.chitin, g.dna.insect, "IN DNA", COST_CHITIN);
-    let (r9_ready, r9_done) = mutation(8, g.dna.heart, g.dna.human && g.nest_built, "HU DNA", COST_HEART);
+    let (r7_ready, r7_done) = mutation(6, g.dna.fireproof, g.dna.aquatic, "FISH", COST_FIREPROOF);
+    let (r8_ready, r8_done) = mutation(7, g.dna.chitin, g.dna.insect, "INSECT", COST_CHITIN);
+    let (r9_ready, r9_done) = mutation(8, g.dna.heart, g.dna.human && g.nest_built, "HUMAN", COST_HEART);
 
     let rows: [(&str, &str, bool, bool); 9] = [
         ("1", r1_name, r1_ready, r1_done),
@@ -872,6 +886,6 @@ fn render_controls_strip(g: &AmoebaGame, r: &mut Renderer) {
     };
     let (h, x, y) = (0.0140, 0.026, 0.956);
     let long: f32 = hints.iter().map(|&(k, s)| ui::width(r, k, h) + ui::width(r, s, h) + 0.033).sum::<f32>() - 0.016;
-    ui::plate(r, [x - 0.008, y - h * 0.78, long + 0.016, h * 2.56], 0.84);
+    plate(r, [x - 0.008, y - h * 0.78, long + 0.016, h * 2.56], 1.0);
     ui::keys(r, hints, x, y, h);
 }

@@ -13,6 +13,8 @@ pub const ABILITY_REST: f32 = 9.0;
 /// Seconds after which the next answer comes, even if the last one is not beaten.
 const LOCKDOWN_TIME: f32 = 200.0;
 const WAVE_TIME: f32 = 100.0;
+/// Seconds that a phase lasts at least before the alert alone can end it.
+const PHASE_TIME: f32 = 90.0;
 pub const WAVES: u8 = 2;
 
 /// Something to do in a phase, with how much of it is done.
@@ -87,11 +89,11 @@ impl AmoebaGame {
     /// Current evolution stage (`1..=4`) derived from lifetime biomass and absorbed DNA.
     pub(super) fn refresh_stage(&mut self) {
         let mass = self.total_biomass;
-        let next = if mass >= 260.0 && self.dna.count() >= 5 && self.phase >= Phase::Contagion {
+        let next = if mass >= 420.0 && self.dna.count() >= 5 && self.phase >= Phase::Contagion {
             4
-        } else if mass >= 95.0 || self.dna.human && mass >= 65.0 {
+        } else if mass >= 190.0 || self.dna.human && mass >= 130.0 {
             3
-        } else if mass >= 30.0 || self.dna.frog && mass >= 18.0 || self.dna.beast {
+        } else if mass >= 40.0 || self.dna.frog && mass >= 30.0 || self.dna.beast {
             2
         } else {
             1
@@ -130,8 +132,8 @@ impl AmoebaGame {
         let o = Objective::new;
         match self.phase {
             Phase::Origin => [
-                o("DEVOUR LAKE LIFE", self.eaten as usize, 5),
-                o("ABSORB KINDS OF DNA", self.dna.count(), 2),
+                o("DEVOUR LAKE LIFE", self.eaten as usize, 10),
+                o("ABSORB KINDS OF DNA", self.dna.count(), 3),
                 o("EVOLVE TO STAGE II", self.stage as usize - 1, 1),
             ],
             Phase::Nest => [
@@ -218,7 +220,7 @@ impl AmoebaGame {
         let done = self.objectives().iter().all(Objective::done);
         let next = match self.phase {
             _ if self.alert >= 80.0 && self.phase != Phase::War => Some(Phase::War),
-            Phase::Origin | Phase::Nest | Phase::Contagion if self.alert >= 55.0 => Some(Phase::Lockdown),
+            Phase::Origin | Phase::Nest | Phase::Contagion if self.alert >= 55.0 && self.phase_time > PHASE_TIME => Some(Phase::Lockdown),
             Phase::Origin if done => Some(Phase::Nest),
             Phase::Nest if done => Some(Phase::Contagion),
             Phase::Contagion if done => Some(Phase::Lockdown),
@@ -257,7 +259,12 @@ impl AmoebaGame {
             self.biomass = (self.biomass - 20.0).max(0.0);
             self.heart_hp = (self.heart_hp - 60.0).max(1.0);
             self.layer = Layer::Nest;
-            self.nest_pos = Vec2::new(NEST_POS.x, NEST_POS.z + 4.5);
+            self.nest_pos = Vec2::new(NEST_POS.x, NEST_POS.z + 6.0);
+            // It comes back up by the closest mouth, not among those who killed it.
+            if let Some((t, _)) = self.nearest_tunnel(self.pos) {
+                self.pos = self.tunnels[t].pos + Vec2::new(1.6, 0.0);
+                self.feet = amoeba_height(self.pos.x, self.pos.y).max(0.0);
+            }
             if let Some(h) = self.dragging.take().and_then(|i| self.humans.get_mut(i)) {
                 h.state = HumanState::Alive;
             }
@@ -393,7 +400,7 @@ mod tests {
         let (mut g, mut world, _, _, mut sound) = valley();
         g.update_escalation(0.0, &mut world);
         assert_eq!(g.phase, Phase::Origin);
-        for k in [WildlifeKind::Fish, WildlifeKind::Fish, WildlifeKind::Frog, WildlifeKind::Frog, WildlifeKind::Insect] {
+        for k in [WildlifeKind::Fish, WildlifeKind::Fish, WildlifeKind::Frog, WildlifeKind::Frog, WildlifeKind::Insect, WildlifeKind::Insect, WildlifeKind::Plant, WildlifeKind::Fish, WildlifeKind::Fish, WildlifeKind::Frog] {
             g.swallow(k);
         }
         g.update_escalation(0.0, &mut world);

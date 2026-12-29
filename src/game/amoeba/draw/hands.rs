@@ -118,24 +118,21 @@ impl AmoebaGame {
             self.render_side_limbs(renderer, eyes, Some(&ARM), (2, 0.85, 0.028), flesh, h.phase, h.speed);
             return;
         }
+        // The view model has its own axes: x to the left
+        let view = Mat4::from_cols((-eyes.right).extend(0.0), eyes.up.extend(0.0), eyes.ahead.extend(0.0), eyes.at.extend(1.0));
+        let outfit = h.role.outfit(h.seed);
         if h.role.armed() {
-            // The view model has its own axes: x to the left
-            let view = Mat4::from_cols((-eyes.right).extend(0.0), eyes.up.extend(0.0), eyes.ahead.extend(0.0), eyes.at.extend(1.0));
             let gun = Mat4::from_translation(Vec3::new(-0.15, -0.20 + walk, 0.40 - 0.05 * self.strike)) * Mat4::from_rotation_x(-0.05 * self.strike);
-            soldier::submit_viewmodel(renderer, view, gun, h.role.weapon(), 0.0, None, h.role.outfit(h.seed), [1.0; 4]);
+            soldier::submit_viewmodel(renderer, view, gun, h.role.weapon(), 0.0, None, outfit, [1.0; 4]);
             return;
         }
-        // Bare hands of a neighbor
-        for side in [1.0f32, -1.0] {
-            let elbow = eyes.world(Vec3::new(side * 0.30, -0.36 + walk * side, 0.24 + 0.20 * hit));
-            let hand = eyes.world(Vec3::new(side * (0.19 - 0.10 * hit), -0.22 + 0.08 * hit - walk * side, 0.52 + 0.34 * hit));
-            // The arm hangs along -Y
-            let y = (elbow - hand).normalize_or(Vec3::Y);
-            let x = y.cross(eyes.up).normalize_or(eyes.right);
-            let m = Mat4::from_cols(x.extend(0.0), y.extend(0.0), x.cross(y).extend(0.0), elbow.extend(1.0));
-            renderer.submit_uncullable(MeshId::CivicForearm, InstanceRaw::new(m, [0.10, 0.15, 0.27, 1.0]));
-            renderer.submit_uncullable(MeshId::CivicHand, InstanceRaw::new(m, [0.46, 0.28, 0.20, 1.0]));
-        }
+        // A neighbor: loose hands low in the view, palms down, that swing with the steps and grab in a blow
+        let breath = (self.elapsed * 1.5).sin() * 0.004;
+        let hand = |s: f32| {
+            let swing = (h.phase + if s > 0.0 { 0.0 } else { PI }).sin() * 0.05 * (h.speed / 3.0).min(1.0);
+            Vec3::new(s * 0.19, -0.27 + breath + walk * s, 0.38 + swing).lerp(Vec3::new(s * 0.07, -0.12, 0.54), hit)
+        };
+        soldier::submit_bare_hands(renderer, view, [hand(-1.0), hand(1.0)], outfit, [1.0; 4]);
     }
 }
 

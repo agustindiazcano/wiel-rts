@@ -1112,6 +1112,24 @@ pub fn submit_viewmodel(renderer: &mut Renderer, view: Mat4, weapon_local: Mat4,
     world
 }
 
+/// First-person arms with nothing in the hands. `hands` are the palms, right and left, in the space of `view`
+/// (-right, up, forward).
+pub fn submit_bare_hands(renderer: &mut Renderer, view: Mat4, hands: [Vec3; 2], outfit: Outfit, tint: [f32; 4]) {
+    let side = |s: f32, at: Vec3| arm(Vec3::new(s * 0.21, -0.36, 0.02), at, Vec3::new(-s * 0.55, -1.0, 0.0).normalize(), Vec3::new(s * 0.80, -1.0, -0.15));
+    let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0, hands[0]), side(1.0, hands[1]));
+    let arms = [ru, rf, lu, lf];
+    let id = outfit.character();
+    if renderer.character_frame(id).is_some() {
+        let still = Mat4::IDENTITY;
+        let s = Skeleton { weapon: still, body: still, head: still, legs: [still; 4], arms, pelvis: still, hinges: [rh, lh] };
+        renderer.submit_character_arms(id, &s.palette().map(|m| view * m), tint);
+        return;
+    }
+    for (mesh, m) in outfit.bind_arms().into_iter().zip(arms) {
+        renderer.submit_uncullable(mesh, InstanceRaw::new(view * m, tint));
+    }
+}
+
 /// Barrels of the rotary gun held at `weapon_mat`, turned by `angle`.
 pub fn submit_barrels(renderer: &mut Renderer, weapon_mat: Mat4, angle: f32, fps: bool) {
     let m = weapon_mat * Mat4::from_translation(Vec3::Y * crate::game::models::heavy::BARREL_AXIS) * Mat4::from_rotation_z(angle);

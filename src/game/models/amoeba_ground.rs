@@ -188,7 +188,7 @@ fn boat(b: &mut MeshBuilder, at: Vec3, yaw: f32) {
 /// Weeds of the bed of the lake, 1 m high and rooted at the origin: they are stretched to their depth.
 pub fn kelp() -> MeshData {
     let mut b = MeshBuilder::new(MAT_FOLIAGE);
-    let (low, top) = (srgb(0.11, 0.22, 0.10), srgb(0.38, 0.50, 0.20));
+    let (low, top) = (srgb(0.26, 0.42, 0.17), srgb(0.72, 0.80, 0.34));
     for k in 0..12 {
         let a = k as f32 * 2.399;
         let (root, tall) = (v3(a.cos(), 0.0, a.sin()) * 0.42 * hash2(k, 1), 0.45 + 0.55 * hash2(k, 2));
@@ -232,6 +232,55 @@ pub fn reeds() -> MeshData {
         b.cyl(top - Vec3::Y * 0.26, top - Vec3::Y * 0.06, 0.028, 0.028, 6, srgb(0.27, 0.16, 0.09));
     }
     b.finish_raw()
+}
+
+/// Patch of living tissue over the ground, about 1 m in radius and to be stretched only along it: a thin mat that
+/// ends in lobes and threads, with roots that crawl out of it. The heights are in meters: it covers a kerb.
+pub fn creep() -> MeshData {
+    const SIDES: usize = 120;
+    const ROWS: usize = 9;
+    let (deep, flesh, wet) = (srgb(0.20, 0.07, 0.10), srgb(0.42, 0.14, 0.17), srgb(0.60, 0.28, 0.27));
+    let mut m = MeshData { vertices: Vec::new(), indices: Vec::new() };
+    // Lobes of several sizes: no straight stretch is longer than a few centimeters
+    let rim = |a: f32| {
+        let d = v3(a.cos(), 0.0, a.sin());
+        let lobes = 0.62 + 0.55 * fbm3(d * 1.7 + Vec3::splat(4.0), 3);
+        lobes + 0.34 * (fbm3(d * 7.0 + Vec3::splat(31.0), 3) - 0.35).max(0.0)
+    };
+    for row in 0..=ROWS {
+        let t = row as f32 / ROWS as f32;
+        for k in 0..SIDES {
+            let a = k as f32 / SIDES as f32 * TAU;
+            let p = v3(a.cos(), 0.0, a.sin()) * (rim(a) * t).max(0.004);
+            let n = fbm3(p * 5.0 + Vec3::splat(12.0), 4);
+            let y = 0.075 * smooth(1.0, 0.72, t) * (0.55 + 0.9 * n) - 0.13 * smooth(0.90, 1.0, t);
+            let c = lerp_rgb(lerp_rgb(deep, flesh, smooth(0.36, 0.60, n)), wet, smooth(0.60, 0.74, fbm3(p * 9.0, 3)) * 0.8);
+            let c = lerp_rgb(c, deep, smooth(0.72, 1.0, t) * 0.7);
+            let slope = v3(a.cos(), 0.0, a.sin()) * (0.5 * smooth(0.7, 1.0, t)) + v3(n - 0.5, 0.0, fbm3(p * 6.0, 2) - 0.5) * 0.9;
+            m.vertices.push(Vertex::pack_full((p + Vec3::Y * y).to_array(), (Vec3::Y + slope).normalize().to_array(), c, 0, MAT_SKIN));
+            if row < ROWS {
+                let at = |row: usize, k: usize| (row * SIDES + k % SIDES) as u16;
+                m.indices.extend([at(row, k), at(row + 1, k + 1), at(row + 1, k), at(row, k), at(row, k + 1), at(row + 1, k + 1)]);
+            }
+        }
+    }
+    let mut b = MeshBuilder::new(MAT_SKIN);
+    for k in 0..34 {
+        let a = k as f32 * 2.399 + hash2(k, 3);
+        let (from, long, bend) = (rim(a) * 0.62, 0.42 + 0.42 * hash2(k, 4), (hash2(k, 5) - 0.5) * 1.6);
+        let path: Vec<(Vec3, f32, Rgb)> = (0..=9).map(|i| {
+            let t = i as f32 / 9.0;
+            let w = a + bend * t * t * 0.5 + 0.05 * (t * 12.0 + k as f32).sin();
+            let q = from + long * t;
+            (v3(w.cos() * q, 0.045 - 0.13 * t * t, w.sin() * q), 0.017 * (1.0 - 0.85 * t), lerp_rgb(flesh, deep, t))
+        }).collect();
+        b.tube_c(&path, 5, true);
+    }
+    let roots = b.finish_raw();
+    let first = m.vertices.len() as u16;
+    m.vertices.extend(roots.vertices);
+    m.indices.extend(roots.indices.iter().map(|i| i + first));
+    m
 }
 
 /// Corn in rows: tall enough to hide in it.
@@ -295,7 +344,7 @@ mod tests {
 
     #[test]
     fn what_lies_on_the_ground_is_light_and_within_the_valley() {
-        for (name, m, most) in [("roads", roads(), 9000), ("shore", shore(), 9000), ("corn", corn(), 14000), ("woods", woods(), 9000), ("kelp", kelp(), 300), ("reeds", reeds(), 250)] {
+        for (name, m, most) in [("roads", roads(), 9000), ("shore", shore(), 9000), ("corn", corn(), 14000), ("woods", woods(), 9000), ("kelp", kelp(), 300), ("creep", creep(), 6500), ("reeds", reeds(), 250)] {
             let tris = m.indices.len() / 3;
             println!("{name}: {tris} tris");
             assert!(tris <= most && m.vertices.len() < 65_000, "{name}: {tris}");

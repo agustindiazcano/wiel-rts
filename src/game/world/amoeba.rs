@@ -136,6 +136,7 @@ pub(super) fn generate() -> World {
     farm(&mut s);
     streets(&mut s);
     lake(&mut s, &mut rng);
+    sunk(&mut s);
     forest(&mut s, &town, &mut rng);
     let mut valley = Valley::new(&mut s.props);
     lake_plants(&mut valley, &mut rng);
@@ -160,9 +161,12 @@ pub(super) fn generate() -> World {
     // The walls over the doors and the windows of the barn stop bullets and nobody's way
     let barn = Vec3::new(BARN.x, 0.0, BARN.y);
     world.overhead = farm::solids().into_iter().filter(|b| b.0.y >= HEAD).map(|(lo, hi)| Aabb { min: barn + lo, max: barn + hi }).collect();
+    // The big rooms of the town: their own lamps leave the corners black
+    for (x, z) in [(86.0, 57.0), (86.0, 67.0), (21.0, 57.0), (21.0, 67.0), (57.0, 59.0)] {
+        world.spill_lights.push(SpillLight { pos: Vec3::new(x, 2.1, z), color: [0.94, 0.96, 0.92], radius: 12.0, intensity: 1.2 });
+    }
     for (off, color) in NEST_LIGHTS {
-        let low = off.y < 6.0;
-        world.spill_lights.push(SpillLight { pos: NEST_POS + off, color, radius: if low { 13.0 } else { 26.0 }, intensity: if low { 2.3 } else { 1.9 } });
+        world.spill_lights.push(SpillLight { pos: NEST_POS + off, color, radius: 11.0, intensity: 2.4 });
     }
     world.sirens.push(Siren { pos: Vec3::new(49.2, 3.9, 59.0), phase: 0.0, kind: SirenKind::Police, rot: Quat::from_rotation_y(-WEST) });
     valley.measure(&world.props);
@@ -245,7 +249,7 @@ fn streets(s: &mut Street) {
         (MeshId::Hatchback, 6.5, 62.5, -WEST, c(0.62, 0.10, 0.07)),
         (MeshId::Suv, 6.5, 72.5, WEST, c(0.10, 0.22, 0.18)),
         // The filling station and the side streets: nothing on the avenue nor on the cross street
-        (MeshId::Saloon, 57.0, 27.0, 0.0, c(0.16, 0.28, 0.44)),
+        (MeshId::Saloon, 55.4, 27.0, 0.0, c(0.16, 0.28, 0.44)),
         (MeshId::Pickup, 72.0, 13.0, PI, c(0.22, 0.36, 0.24)),
         (MeshId::Saloon, -22.7, 70.0, 0.0, c(0.40, 0.32, 0.20)),
         (MeshId::PanelVan, -17.3, 90.0, PI, c(0.72, 0.72, 0.70)),
@@ -291,22 +295,40 @@ fn lake(s: &mut Street, rng: &mut StdRng) {
     let stone = Vec3::new(IMPACT.x, height(IMPACT.x, IMPACT.y) + 0.35, IMPACT.y);
     push_raw(&mut s.props, MeshId::Asteroid, stone, Quat::from_rotation_y(0.7), Vec3::splat(1.45), [0.35, 0.32, 0.38, 1.0], None, false, 2.5, stone);
     let mut put = 0;
-    for k in 0..400 {
+    for k in 0..700 {
         let p = LAKE + Vec2::from_angle(rng.gen_range(0.0..std::f32::consts::TAU)) * LAKE_RADIUS * 1.2 * rng.gen_range(0.05..1.0f32).sqrt();
         let (l, size, turn) = (lake_dist(p.x, p.y), rng.gen_range(0.5..1.7f32), rng.gen_range(0.0..6.28));
-        if put >= 74 || p.distance(IMPACT) < 9.0 || p.distance(START) < 7.0 || road_gap(p.x, p.y) < 2.0 || by_dock(p, 3.0) || (0.86..1.06).contains(&l) {
+        if put >= 135 || p.distance(IMPACT) < 4.5 || p.distance(START) < 4.0 || road_gap(p.x, p.y) < 2.0 || by_dock(p, 3.0) || (0.86..1.06).contains(&l) {
             continue;
         }
         put += 1;
         let size = if l > 1.0 { size * 0.7 } else { size * 1.25 };
         let mesh = if k % 5 == 0 { MeshId::Boulder } else { MeshId::Rock };
         let scale = if k % 5 == 0 { size * 0.45 } else { size };
-        let wet = if l < 1.0 { [0.34, 0.42, 0.38, 1.0] } else { [0.50, 0.51, 0.47, 1.0] };
+        let wet = if l < 1.0 { [0.78, 0.86, 0.76, 1.0] } else { [0.50, 0.51, 0.47, 1.0] };
         let c = Vec3::new(p.x, height(p.x, p.y) - 0.12 * size, p.y);
         // Those of the shore stop whoever walks; one swims over the others
         let half = Vec3::new(0.55, 0.0, 0.55) * size;
         let body = (l > 1.0).then(|| Aabb { min: c - half, max: c + half + Vec3::Y * size * 0.8 });
         push_raw(&mut s.props, mesh, c, Quat::from_rotation_y(turn), Vec3::splat(scale), wet, body, l > 1.0, 1.6 * size, c + Vec3::Y * 0.4 * size);
+    }
+}
+
+/// What sank over the years: trunks, an old car and a skiff's load of drums.
+fn sunk(s: &mut Street) {
+    for (x, z, yaw, lean, size) in [(-92.0, -91.0, 0.6, 1.48, 0.75), (-108.0, -90.0, 2.3, 1.42, 0.9), (-84.0, -106.0, 4.0, 1.50, 0.8), (-112.0, -108.0, 5.2, 1.45, 0.7), (-76.0, -92.0, 1.4, 1.40, 0.7)] {
+        let p = Vec3::new(x, height(x, z) + 0.25, z);
+        let rot = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(lean);
+        push_raw(&mut s.props, MeshId::DeadTree, p, rot, Vec3::splat(size), [0.95, 0.90, 0.72, 1.0], None, false, 3.7 * size, p + rot * Vec3::Y * 2.7 * size);
+    }
+    // The car lies on the slope, a little sunk in the silt
+    let (x, z) = (-80.0, -79.0);
+    let up = Vec3::new(height(x - 1.5, z) - height(x + 1.5, z), 3.0, height(x, z - 1.5) - height(x, z + 1.5)).normalize();
+    let car = Vec3::new(x, height(x, z) - 0.16, z);
+    push_raw(&mut s.props, MeshId::Saloon, car, Quat::from_rotation_arc(Vec3::Y, up) * Quat::from_rotation_y(0.9), Vec3::splat(1.1), [0.62, 0.42, 0.24, 1.0], None, false, 3.4, car);
+    for (x, z, tip) in [(-90.0, -97.0, 1.4), (-91.3, -96.1, 0.3), (-89.2, -95.6, 1.57), (-103.0, -87.5, 1.5)] {
+        let p = Vec3::new(x, height(x, z) + 0.30, z);
+        push_raw(&mut s.props, MeshId::Barrel, p, Quat::from_euler(glam::EulerRot::YXZ, x, tip, 0.0), Vec3::new(0.68, 1.0, 0.68), [0.72, 0.36, 0.16, 1.0], None, false, 0.9, p);
     }
 }
 
@@ -316,14 +338,18 @@ fn by_dock(p: Vec2, more: f32) -> bool {
 
 /// Weeds that end 1 m under the surface, and reeds around the shore.
 fn lake_plants(v: &mut Valley, rng: &mut StdRng) {
-    for _ in 0..900 {
+    for i in 0..2200 {
         let p = LAKE + Vec2::new(rng.gen_range(-1.0..1.0), rng.gen_range(-1.0..1.0f32)) * LAKE_RADIUS * 1.15;
         let (y, turn, k) = (height(p.x, p.y), rng.gen_range(0.0..6.28), rng.gen_range(0.6..1.25f32));
         // In patches, off the crater and where one begins
         let patch = (p.x * 0.17 + 1.0).sin() * (p.y * 0.15).cos();
-        if v.plants.len() < 210 && y < -1.8 && patch > 0.05 && p.distance(IMPACT) > 10.0 && p.distance(START) > 4.0 {
-            let tall = (-y - 0.9).min(4.6 * k);
-            v.plant(MeshId::AmoebaKelp, Vec3::new(p.x, y - 0.05, p.y), turn, Vec3::new(1.5 * k, tall, 1.5 * k), [1.0; 4]);
+        if v.plants.len() < 460 && y < -1.8 && p.distance(IMPACT) > 4.5 && p.distance(START) > 2.5 {
+            // Tall weeds in the patches, and low tufts anywhere else
+            let (tall, wide) = if patch > 0.05 { ((-y - 0.9).min(4.6 * k), 1.5 * k) } else { (0.75 * k, 1.9 * k) };
+            if patch <= 0.05 && i % 3 != 0 {
+                continue;
+            }
+            v.plant(MeshId::AmoebaKelp, Vec3::new(p.x, y - 0.05, p.y), turn, Vec3::new(wide, tall, wide), [1.0, 1.0 - 0.25 * (k - 0.6), 1.0, 1.0]);
         }
     }
     for i in 0..230 {
@@ -383,6 +409,23 @@ mod tests {
     fn scene() -> World {
         set_ground_profile(GroundProfile::Amoeba);
         World::generate(MapId::Amoeba)
+    }
+
+    #[test]
+    fn the_bed_of_the_lake_has_things_to_see() {
+        let world = scene();
+        let deep = |p: Vec3| p.y < -1.8 && lake_dist(p.x, p.z) < 1.0;
+        let sunk = world.props.iter().filter(|p| deep(p.center)).count();
+        let weeds = world.valley.as_ref().unwrap().plants.iter().filter(|p| p.mesh == MeshId::AmoebaKelp).count();
+        assert!(sunk >= 60 && weeds >= 300, "{sunk} things and {weeds} weeds");
+    }
+
+    #[test]
+    fn the_car_at_the_pumps_does_not_touch_their_island() {
+        let world = scene();
+        // The island starts at x = 56.85
+        let car = world.props.iter().find(|p| p.mesh == MeshId::Saloon && p.center.distance(Vec3::new(55.4, p.center.y, 27.0)) < 1.0).unwrap();
+        assert!(car.collider.unwrap().max.x < 56.85);
     }
 
     #[test]

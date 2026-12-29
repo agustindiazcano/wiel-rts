@@ -6,7 +6,7 @@ use crate::game::models::amoeba::cavern_eye;
 use wiel_engine::camera::CameraMode;
 
 /// Height of the Heart over the floor of the nest.
-const HEART_TALL: f32 = 7.0;
+pub(super) const HEART_TALL: f32 = 7.0;
 /// Closest and farthest of the view from behind.
 const NEAR: f32 = 3.2;
 const FAR: f32 = 14.0;
@@ -16,6 +16,16 @@ const SKIN: f32 = 0.28;
 const TOO_CLOSE: f32 = 1.1;
 /// Farther than this in one frame it is another place, and nothing is smoothed.
 const JUMP: f32 = 4.0;
+
+/// Closest place to `eye` out of the Heart, which stands in the middle of the nest.
+fn off_heart(eye: Vec3) -> Vec3 {
+    let off = Vec2::new(eye.x - NEST_POS.x, eye.z - NEST_POS.z);
+    if eye.y > NEST_POS.y + HEART_TALL || off.length() >= HEART_ROOM {
+        return eye;
+    }
+    let off = off.normalize_or(Vec2::NEG_Y) * HEART_ROOM;
+    Vec3::new(NEST_POS.x + off.x, eye.y, NEST_POS.z + off.y)
+}
 
 impl AmoebaGame {
     /// The mouse turns the view: the cursor is locked. In the command view, the menus and the end it is free.
@@ -165,6 +175,9 @@ impl AmoebaGame {
             Some((e, t)) if e.distance(eye) < 40.0 => (e.lerp(eye, ease), t.lerp(target, ease)),
             _ => (eye, target),
         });
+        if let Some((eye, _)) = camera.cinematic.as_mut().filter(|_| nest) {
+            *eye = off_heart(*eye);
+        }
         self.above = camera.cinematic;
     }
 }

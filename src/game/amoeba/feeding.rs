@@ -79,7 +79,7 @@ impl AmoebaGame {
         }
     }
 
-    fn heal_body(&mut self, body: Body, points: f32) {
+    pub(super) fn heal_body(&mut self, body: Body, points: f32) {
         let (hp, max) = self.body_health(body);
         let now = (hp + points).min(max.max(hp));
         match body {
@@ -132,12 +132,12 @@ impl AmoebaGame {
         }
     }
 
-    /// Something small swallowed whole by the Alpha: biomass, health and DNA at once.
+    /// Something small swallowed whole by the body under control: biomass, health and DNA at once.
     pub(super) fn swallow(&mut self, kind: WildlifeKind) {
         let gain = kind.biomass();
         self.biomass += gain;
         self.total_biomass += gain;
-        self.hp = (self.hp + gain * 1.2).min(self.max_hp);
+        self.heal_body(self.body(), gain * 1.2);
         self.absorb(kind);
         self.eaten += 1;
         self.refresh_stage();

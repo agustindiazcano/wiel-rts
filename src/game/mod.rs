@@ -2500,6 +2500,9 @@ impl Game {
         if self.world.valley.is_some() && models::amoeba::in_nest(eye) {
             // The nest is dry, however deep it is
             look.clear_water = false;
+            lighting::nest(&mut look.lighting);
+        } else if self.world.valley.is_some() && eye.y < 0.0 {
+            lighting::dive(&mut look.lighting, -eye.y);
         }
         if self.gear.on == gear::Goggles::Combat && !self.cinematic_active() && !self.editor.active {
             lighting::lift_dark(&mut look.lighting);

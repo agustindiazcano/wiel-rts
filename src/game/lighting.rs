@@ -615,7 +615,30 @@ fn storm_preset() -> Lighting {
     }
 }
 
-/// Vacuum: hard sun, no haze.
+/// Eyes that get used to the lake of CHIMERA OUTBREAK, `depth` meters down: more light, and a blue haze.
+pub fn dive(l: &mut Lighting, depth: f32) {
+    let k = (depth / 1.2).clamp(0.0, 1.0);
+    let up = |c: [f32; 3], by: f32| c.map(|v| v * (1.0 + (by - 1.0) * k));
+    l.sun_color = up(l.sun_color, 2.4);
+    l.sky_color = up(l.sky_color, 1.7);
+    l.ground_color = up(l.ground_color, 1.9);
+    // The distance fades into the color of the water
+    let blue = [0.020, 0.105, 0.130];
+    l.fog_color = std::array::from_fn(|i| l.fog_color[i] + (blue[i] - l.fog_color[i]) * k);
+    l.fog_start += (9.0 - l.fog_start) * k;
+    l.fog_end += (85.0 - l.fog_end) * k;
+}
+
+/// The cavern of the nest: no moon, and a dim warm light that comes from everywhere.
+pub fn nest(l: &mut Lighting) {
+    l.sun_color = [0.10, 0.07, 0.07];
+    l.ambient = l.ambient.max(0.62);
+    l.sky_color = [0.34, 0.25, 0.26];
+    l.ground_color = [0.22, 0.14, 0.15];
+    l.fog_color = [0.055, 0.026, 0.032];
+    (l.fog_start, l.fog_end) = (24.0, 90.0);
+}
+
 /// Storm belt of LV-2, over THE VAULT. `flash`: lightning, or something worse.
 pub fn storm_belt(flash: f32) -> Lighting {
     let calm = Lighting {
@@ -632,6 +655,7 @@ pub fn storm_belt(flash: f32) -> Lighting {
     calm.blend(calm, 0.0, flash)
 }
 
+/// Vacuum: hard sun, no haze.
 fn space_preset() -> Lighting {
     Lighting {
         sun_dir: Vec3::new(0.52, 0.46, 0.72).normalize(),

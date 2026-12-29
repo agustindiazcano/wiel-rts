@@ -77,12 +77,14 @@ pub fn run(game: &mut Game, parts: &[&str]) {
             let i = num(2).unwrap_or(0.0) as usize;
             if i < g.humans.len() {
                 g.humans[i].state = HumanState::Infected { covert: true, mutated: false, selected: true, order: None };
+                g.humans[i].hp = g.humans[i].host_max();
                 g.dna.human = true;
                 g.take(Body::Host(i));
             }
         }
         Some("mutate") => if let Body::Host(i) = g.body() {
             g.humans[i].state = HumanState::Infected { covert: false, mutated: true, selected: true, order: None };
+            g.humans[i].hp = g.humans[i].host_max();
         },
         Some("alert") => if let Some(v) = num(2) {
             g.alert = v.clamp(0.0, 100.0);

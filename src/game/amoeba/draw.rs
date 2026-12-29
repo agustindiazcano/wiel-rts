@@ -8,6 +8,7 @@ use super::*;
 use super::avatar::deep;
 use super::fauna::ALIVE_RANGE;
 use rig::{Build, Pose};
+use wiel_engine::types::Sprite;
 
 /// Bodies of the four forms of the Alpha, and their size.
 pub(super) fn alpha_build(stage: u8) -> (&'static Build, f32) {
@@ -71,14 +72,7 @@ impl AmoebaGame {
                 let scale = if t < SPACE_END { 2.4 } else { 1.7 };
                 let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, p);
                 renderer.submit(MeshId::Asteroid, InstanceRaw::new(m, [1.2, 0.55, 0.25, 1.0]), p, scale * 2.0);
-                // Fiery plasma head & glowing trail
-                for k in 0..10 {
-                    let back = k as f32 * if t < SPACE_END { 2.4 } else { 3.5 };
-                    let trail_dir = if t < SPACE_END { Vec3::new(0.0, 0.2, -1.0) } else { Vec3::new(0.65, 0.95, 0.45).normalize() };
-                    let q = p + trail_dir * back;
-                    let fade = 1.0 - k as f32 / 10.0;
-                    glow(renderer, q, (2.2 + 2.8 * (1.0 - fade)) * (0.6 + 0.4 * (t * 14.0 + k as f32).sin().abs()), [255, (140.0 * fade + 60.0) as u8, (60.0 * fade) as u8], 0.85 * fade);
-                }
+                self.render_meteor_trail(renderer, eye, p, t, scale);
                 renderer.push_point_light(p, 48.0, [1.0, 0.50, 0.16], 7.0);
             } else {
                 // Expanding glowing water shockwave ring at impact (crisp & unobtrusive)
@@ -135,9 +129,9 @@ impl AmoebaGame {
 
         // 4. Render creep patches & tunnel mouths
         for c in &self.creep {
-            let at = Vec3::new(c.pos.x, amoeba_height(c.pos.x, c.pos.y).max(0.0) + 0.05, c.pos.y);
-            let m = Mat4::from_scale_rotation_translation(Vec3::new(c.radius, 0.35, c.radius), Quat::IDENTITY, at);
-            renderer.submit(MeshId::Creep, InstanceRaw::new(m, [0.55, 0.16, 0.24, 1.0]), at, c.radius + 1.0);
+            let at = Vec3::new(c.pos.x, amoeba_height(c.pos.x, c.pos.y).max(0.0) + 0.10, c.pos.y);
+            let m = Mat4::from_scale_rotation_translation(Vec3::new(c.radius, 1.0, c.radius), Quat::from_rotation_y(c.pos.x), at);
+            renderer.submit(MeshId::AmoebaCreep, InstanceRaw::new(m, [1.0; 4]), at, c.radius * 1.5);
         }
         for t in &self.tunnels {
             let at = Vec3::new(t.pos.x, amoeba_height(t.pos.x, t.pos.y).max(0.0), t.pos.y);
@@ -165,6 +159,41 @@ impl AmoebaGame {
             let at = Vec3::new(s.pos.x, 1.1, s.pos.y);
             glow(renderer, at, (s.radius * 0.45).min(2.2), [140, 245, 70], (s.life / 8.0).clamp(0.08, 0.30));
         }
+    }
+
+    /// Fire and then smoke behind the meteorite, in one tail that gets thinner. The puffs overlap, and they flow
+    /// back along it as the rock goes on.
+    fn render_meteor_trail(&self, renderer: &mut Renderer, eye: Vec3, rock: Vec3, t: f32, scale: f32) {
+        let space = t < SPACE_END;
+        let back = (self.meteor_pos((t - 0.05).max(if space { 0.0 } else { SPACE_END })) - self.meteor_pos(t + 0.05)).normalize_or(Vec3::Y);
+        // In space the next moment is the one before the sky, which is another place
+        let back = if space { Vec3::new(0.0, 0.2, -1.0).normalize() } else { back };
+        let side = back.any_orthonormal_vector();
+        let other = back.cross(side);
+        let long = if space { 20.0 } else { 62.0 };
+        const PUFFS: usize = 72;
+        let flow = t * 9.0;
+        // From the end to the rock, so that the fire stays over the smoke
+        for k in (0..PUFFS).rev() {
+            let s = (k as f32 + flow.fract()) / PUFFS as f32;
+            // The number of the puff goes with it as it moves back
+            let own = (k as f32 - flow.floor()) * 2.399;
+            // Closer together near the rock, where they are hotter
+            let along = scale * 0.55 + long * s * (0.35 + 0.65 * s);
+            let wobble = scale * (0.12 + 0.55 * s);
+            let at = rock + back * along + (side * own.sin() + other * (own * 1.31).cos()) * wobble;
+            let size = scale * (1.15 - 0.62 * s) * (0.88 + 0.12 * (own * 3.7).sin());
+            // Nothing covers the view when the tail goes by the camera
+            let clear = ((at.distance(eye) - size * 1.5) / (size * 3.0)).clamp(0.0, 1.0);
+            let heat = (1.0 - s * if space { 1.15 } else { 2.2 }).max(0.0);
+            let shade = 14.0 + 96.0 * (s * 1.6).min(1.0);
+            let alpha = 235.0 * (1.0 - s).powf(0.8) * clear;
+            if alpha < 3.0 {
+                continue;
+            }
+            renderer.submit_sprite(Sprite { pos: at.to_array(), size, color: [shade as u8, shade as u8, (shade * 1.04) as u8, alpha as u8], turn: own, heat, erosion: 0.08 + 0.36 * s });
+        }
+        glow(renderer, rock + back * scale * 0.9, scale * 2.4, [255, 96, 30], 0.20);
     }
 
     /// Sandbox: looks at the body under control from `angle` around its front.

@@ -144,7 +144,7 @@ pub fn terrain() -> MeshData {
     let dirt = srgb(0.36, 0.30, 0.22);
     let mud = srgb(0.28, 0.24, 0.17);
     let sand = srgb(0.46, 0.42, 0.32);
-    let silt = srgb(0.30, 0.34, 0.27);
+    let (silt, weed) = (srgb(0.66, 0.64, 0.51), srgb(0.36, 0.42, 0.26));
     let scorched = srgb(0.12, 0.10, 0.11);
 
     grid(SIZE, MAT_TERRAIN, height, |x, y, z, n| {
@@ -165,11 +165,12 @@ pub fn terrain() -> MeshData {
             c = lerp_rgb(c, mud, smooth(1.3, 1.06, l + (n2 - 0.5) * 0.12) * 0.8);
             c = lerp_rgb(c, sand, smooth(1.03, 0.97, l));
             c = lerp_rgb(c, silt, smooth(-1.0, -4.5, y));
+            c = lerp_rgb(c, weed, smooth(0.52, 0.66, fbm3(q * 0.16 + Vec3::splat(23.0), 3)) * smooth(-1.0, -3.0, y) * 0.8);
         }
         // Scorched meteorite impact basin under the lake
         let r = at.distance(IMPACT);
         if r < 14.0 {
-            c = lerp_rgb(c, scorched, smooth(13.0, 4.0, r) * 0.85);
+            c = lerp_rgb(c, scorched, smooth(9.0, 2.5, r) * 0.8);
         }
         // Steep outer hills show dark rock
         c = lerp_rgb(c, srgb(0.24, 0.25, 0.24), smooth(0.92, 0.78, n.y) * smooth(1.0, 1.3, l));
@@ -200,21 +201,23 @@ pub fn water() -> MeshData {
 
 /// The surface of the lake from below: a silver sheet with ripples, which hides what is out of the water.
 pub fn surface() -> MeshData {
-    const SIDES: u16 = 96;
-    const RINGS: u16 = 32;
-    let (dim, bright) = (srgb(0.13, 0.33, 0.38), srgb(0.42, 0.66, 0.68));
+    const STEP: f32 = 1.4;
+    const SIDE: usize = 78;
+    let (dim, bright) = (srgb(0.06, 0.20, 0.25), srgb(0.20, 0.42, 0.46));
     let mut m = MeshData { vertices: Vec::new(), indices: Vec::new() };
-    for ring in 0..=RINGS {
-        for k in 0..SIDES {
-            let a = k as f32 / SIDES as f32 * TAU;
-            let r = (LAKE_RADIUS * shore(a) * 1.04 * ring as f32 / RINGS as f32).max(0.05);
-            let p = v3(LAKE.x + a.cos() * r, -0.04, LAKE.y + a.sin() * r);
+    let place = |i: usize, k: usize| v3(LAKE.x + (i as f32 - SIDE as f32 * 0.5) * STEP, -0.04, LAKE.y + (k as f32 - SIDE as f32 * 0.5) * STEP);
+    for k in 0..=SIDE {
+        for i in 0..=SIDE {
+            let p = place(i, k);
             // Thin bright lines where the ripples meet
-            let w = 1.0 - (fbm3(p * v3(0.55, 1.0, 0.55), 3) - 0.5).abs() * 7.0;
+            let w = 1.0 - (fbm3(p * v3(0.26, 1.0, 0.34), 2) - 0.5).abs() * 6.0;
             m.vertices.push(Vertex::pack_full(p.to_array(), [0.0, -1.0, 0.0], lerp_rgb(dim, bright, w.clamp(0.0, 1.0).powi(2)), 0, MAT_GLOW));
-            if ring < RINGS {
-                let at = |ring: u16, k: u16| ring * SIDES + k % SIDES;
-                m.indices.extend([at(ring, k), at(ring + 1, k), at(ring + 1, k + 1), at(ring, k), at(ring + 1, k + 1), at(ring, k + 1)]);
+            if i < SIDE && k < SIDE {
+                let q = p + v3(STEP * 0.5, 0.0, STEP * 0.5);
+                if lake_dist(q.x, q.z) < 1.06 {
+                    let at = |i: usize, k: usize| (k * (SIDE + 1) + i) as u16;
+                    m.indices.extend([at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k), at(i + 1, k + 1), at(i, k + 1)]);
+                }
             }
         }
     }
@@ -244,27 +247,29 @@ pub fn in_nest(q: Vec3) -> bool {
 pub fn cavern() -> MeshData {
     const SEGS: usize = 40;
     const ROWS: usize = 9;
-    let floor_a = srgb(0.20, 0.10, 0.12);
+    let floor_a = srgb(0.30, 0.16, 0.18);
     let floor_b = srgb(0.34, 0.15, 0.16);
-    let wall_a = srgb(0.23, 0.13, 0.16);
-    let wall_b = srgb(0.40, 0.18, 0.20);
+    let wall_a = srgb(0.36, 0.21, 0.24);
+    let wall_b = srgb(0.56, 0.29, 0.30);
     let rib = srgb(0.45, 0.22, 0.21);
-    let vein = srgb(0.14, 0.72, 0.58);
+    let vein = srgb(0.20, 0.58, 0.49);
+    let faint = srgb(0.13, 0.36, 0.31);
     let amber = srgb(0.95, 0.52, 0.18);
     let r = NEST_RADIUS;
     let turn = |k: usize| (k % SEGS) as f32 / SEGS as f32 * TAU;
 
     let mut b = MeshBuilder::new(MAT_TERRAIN);
+    let ground = b.mark();
     for ring in 0..6 {
         let (r0, r1) = (((r + 1.0) * ring as f32 / 6.0).max(0.05), (r + 1.0) * (ring + 1) as f32 / 6.0);
         let y = |a: f32, q: f32| 0.05 * (a * 5.0 + q).sin() * smooth(3.0, 6.0, q);
         for k in 0..SEGS {
             let (a0, a1) = (turn(k), turn(k + 1));
             let at = |a: f32, q: f32| v3(a.cos() * q, y(a, q), a.sin() * q);
-            let c = mul_rgb(lerp_rgb(floor_b, floor_a, ring as f32 / 5.0), 0.8 + 0.4 * hash2(k as i32, ring));
-            b.quad([at(a0, r0), at(a0, r1), at(a1, r1), at(a1, r0)], c, Vec3::Y);
+            b.quad([at(a0, r0), at(a0, r1), at(a1, r1), at(a1, r0)], floor_b, Vec3::Y);
         }
     }
+    b.paint(ground, |p, _, c| mul_rgb(lerp_rgb(c, floor_a, smooth(2.0, r, p.length())), 0.72 + 0.56 * fbm3(p * 0.45 + Vec3::splat(9.0), 3)));
     // Wall and vault in one skin, with folds
     b.mat(MAT_ROCK);
     let skin = |row: usize, k: usize| {
@@ -313,29 +318,51 @@ pub fn cavern() -> MeshData {
     b.mat(MAT_GLOW);
     for k in 0..8 {
         let a = k as f32 / 8.0 * TAU + PI * 0.25;
-        let path: Vec<Vec3> = (0..9).map(|i| {
-            let t = i as f32 / 8.0;
-            let (q, w) = (3.4 + (r - 3.4) * t, a + 0.07 * (t * 9.0 + k as f32).sin());
-            v3(w.cos() * q, 0.06, w.sin() * q)
+        // Half sunk in the floor, thinner and dimmer the further from the heart, with two branches each
+        let along = |t: f32, off: f32| {
+            let w = a + 0.055 * (t * 9.0 + k as f32 * 1.7).sin() + 0.022 * (t * 23.0 + k as f32).sin() + off;
+            let q = 3.4 + (r - 3.4) * t;
+            v3(w.cos() * q, 0.035, w.sin() * q)
+        };
+        let trunk: Vec<(Vec3, f32, Rgb)> = (0..=26).map(|i| {
+            let t = i as f32 / 26.0;
+            (along(t, 0.0), 0.042 * (1.0 - 0.6 * t), lerp_rgb(vein, faint, t))
         }).collect();
-        b.tube(&path, 0.09, 0.05, 5, vein);
+        b.tube_c(&trunk, 5, true);
+        for (from, side) in [(0.28f32, 1.0f32), (0.52, -1.0)] {
+            let twig: Vec<(Vec3, f32, Rgb)> = (0..=12).map(|i| {
+                let t = i as f32 / 12.0;
+                let s = from + 0.40 * t;
+                (along(s, side * (0.26 * t + 0.03 * (t * 11.0).sin() * t)), 0.022 * (1.0 - 0.8 * t), lerp_rgb(vein, faint, s + 0.2 * t))
+            }).collect();
+            b.tube_c(&twig, 4, true);
+        }
         for i in 0..3 {
             let (w, h) = (a + 0.10 * (i as f32 - 1.0), 2.6 + 1.1 * i as f32);
             let q = cavern_radius(h) - 0.05;
-            b.blob(v3(w.cos() * q, h, w.sin() * q), Vec3::splat(0.20 + 0.08 * i as f32), 2.0, Quat::IDENTITY, 7, if k % 2 == 0 { amber } else { vein });
+            let m = b.mark();
+            b.blob(v3(w.cos() * q, h, w.sin() * q), Vec3::splat(0.11 + 0.035 * i as f32), 2.0, Quat::IDENTITY, 16, if k % 2 == 0 { amber } else { vein });
+            // Bright in the middle and as dark as the wall at the edge: self-lit, a single color looks flat
+            let inward = v3(-w.cos(), 0.0, -w.sin());
+            b.paint(m, |_, n, c| lerp_rgb(wall_b, c, smooth(0.15, 0.95, n.dot(inward))));
         }
     }
     b.finish_raw()
 }
 
 /// Lamps of the nest: where the sacs of light are, over its floor, and their colors.
-pub const NEST_LIGHTS: [(Vec3, [f32; 3]); 5] = [
-    (Vec3::new(0.0, 7.5, 0.0), [1.0, 0.46, 0.44]),
-    (Vec3::new(11.5, 4.2, 4.8), [1.0, 0.62, 0.32]),
-    (Vec3::new(-4.8, 4.2, 11.5), [0.30, 0.95, 0.78]),
-    (Vec3::new(-11.5, 4.2, -4.8), [1.0, 0.62, 0.32]),
-    (Vec3::new(4.8, 4.2, -11.5), [0.30, 0.95, 0.78]),
+pub const NEST_LIGHTS: [(Vec3, [f32; 3]); 8] = [
+    (Vec3::new(12.9, 3.6, 5.4), WARM),
+    (Vec3::new(5.4, 3.6, 12.9), PALE),
+    (Vec3::new(-5.4, 3.6, 12.9), WARM),
+    (Vec3::new(-12.9, 3.6, 5.4), PALE),
+    (Vec3::new(-12.9, 3.6, -5.4), WARM),
+    (Vec3::new(-5.4, 3.6, -12.9), PALE),
+    (Vec3::new(5.4, 3.6, -12.9), WARM),
+    (Vec3::new(12.9, 3.6, -5.4), PALE),
 ];
+const WARM: [f32; 3] = [1.0, 0.70, 0.46];
+const PALE: [f32; 3] = [0.72, 0.92, 0.80];
 
 /// Returns the world position and inward-facing yaw of wall cocoon slot `slot` (`0..8`) inside the nest.
 pub fn cocoon_slot(slot: usize) -> (Vec3, f32) {

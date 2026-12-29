@@ -311,7 +311,8 @@ impl AmoebaGame {
     #[allow(clippy::too_many_arguments)]
     fn walk(&mut self, i: usize, goal: Vec2, speed: f32, thinks: bool, world: &World, nav: &mut Nav, dt: f32) {
         let h = self.humans[i];
-        if thinks || h.steer == Vec2::ZERO {
+        // Only when it thinks: without a way, asking in every frame would look over the whole map each time.
+        if thinks {
             let way = nav.steer_to(Vec3::new(h.pos.x, h.y, h.pos.y), Vec3::new(goal.x, amoeba_height(goal.x, goal.y).max(0.0), goal.y));
             if way != Vec2::ZERO {
                 self.humans[i].steer = way;
@@ -332,7 +333,9 @@ impl AmoebaGame {
     fn person_acts(&mut self, dt: f32, i: usize, thinks: bool, world: &World, nav: &mut Nav, ordnance: &mut Ordnance, sound: &mut Soundscape) {
         let h = self.humans[i];
         let armed = h.role.armed() || h.role == HumanRole::Farmer && self.alert >= 25.0;
-        let foe = h.foe.and_then(|b| self.body_feet(b).map(|at| (b, at)));
+        // Whoever went down to the nest is out of reach.
+        let down = |b: &Body| *b == Body::Alpha && self.layer == Layer::Nest;
+        let foe = h.foe.filter(|b| !down(b)).and_then(|b| self.body_feet(b).map(|at| (b, at)));
         let Some((foe, at)) = foe else {
             self.humans[i].flight = 0.0;
             return self.goes_about(dt, i, armed, thinks, world, nav, ordnance);
@@ -375,8 +378,8 @@ impl AmoebaGame {
         let dir = (mark - eye).normalize_or_zero();
         let fire = h.role == HumanRole::Flamer;
         let (pause, damage) = match h.role {
-            HumanRole::Flamer => (0.30, 9.0),
-            HumanRole::Soldier => (0.42, 9.0),
+            HumanRole::Flamer => (0.30, 7.5),
+            HumanRole::Soldier => (0.42, 6.5),
             HumanRole::Police => (0.85, 11.0),
             _ => (1.6, 24.0),
         };
@@ -418,7 +421,8 @@ impl AmoebaGame {
         if h.aware > 0.45 && armed && h.last.distance(h.pos) > 1.5 {
             return self.walk(i, h.last, 2.4, thinks, world, nav, dt);
         }
-        let turn = Vec2::from_angle(self.elapsed * 0.22 + i as f32 * 1.3);
+        // From one place to the next, with a while in each: a goal that never stops asks for a new way all the time.
+        let turn = Vec2::from_angle((self.elapsed * 0.22 + i as f32 * 1.3).floor() * 1.9);
         let tunnel = self.tunnel_to_purge(h.pos);
         let goal = match tunnel {
             Some(t) if army || h.sent => {
@@ -548,9 +552,9 @@ impl AmoebaGame {
             let cloud = self.spores[s];
             for i in 0..self.humans.len() {
                 let h = &mut self.humans[i];
-                // The masks of the flamethrowers hold most of it.
+                // The army comes with masks, which hold most of it.
                 if h.state == HumanState::Alive && h.pos.distance(cloud.pos) < cloud.radius {
-                    h.hp -= if h.role == HumanRole::Flamer { 4.0 } else { 12.0 } * dt;
+                    h.hp -= if matches!(h.role, HumanRole::Soldier | HumanRole::Flamer) { 4.0 } else { 12.0 } * dt;
                     if h.hp <= 0.0 {
                         self.turn_human(i, false);
                     }

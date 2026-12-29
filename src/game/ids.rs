@@ -903,6 +903,7 @@ pub enum MeshId {
     AmoebaPane,
     AmoebaShards,
     AmoebaSurface,
+    AmoebaCreep,
     COUNT,
 }
 

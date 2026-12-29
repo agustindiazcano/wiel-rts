@@ -31,7 +31,7 @@ struct Block {
 }
 
 pub(super) struct Plant {
-    mesh: MeshId,
+    pub(super) mesh: MeshId,
     instance: InstanceRaw,
     center: Vec3,
     radius: f32,
@@ -60,7 +60,7 @@ impl Valley {
                 b.to = i + 1;
             }
         }
-        Self { blocks, plants: Vec::with_capacity(420), panes: Vec::with_capacity(500) }
+        Self { blocks, plants: Vec::with_capacity(700), panes: Vec::with_capacity(500) }
     }
 
     /// Bounds of every block, again after something in them has moved.
@@ -175,7 +175,8 @@ mod tests {
         }
         // Behind them there are only the boxes of the kits, which are not drawn
         assert!(world.props[last..].iter().all(|p| p.transform.scale == Vec3::ZERO));
-        let (near, all) = (v.within(Vec3::new(-88.0, 1.0, -84.0), NEAR[0]).count(), v.blocks.len());
+        // From a corner: the trees are seen from 300 m, which from the middle is nearly the whole valley
+        let (near, all) = (v.within(Vec3::new(-150.0, 1.0, -150.0), NEAR[0]).count(), v.blocks.len());
         println!("{near} of {all} blocks, {last} props, {} plants, {} panes", v.plants.len(), v.panes.len());
         assert!(near > 4 && near < all * 9 / 10, "{near} of {all}");
         // Everything that has to be seen from somewhere is in a block that is visited

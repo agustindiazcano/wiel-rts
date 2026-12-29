@@ -15,6 +15,8 @@ mod intro;
 mod mission;
 mod nest;
 mod people;
+#[cfg(test)]
+mod playthrough;
 mod rts;
 pub mod sandbox;
 mod units;
@@ -987,6 +989,7 @@ mod tests {
         // Move next to a fish and devour it
         let fish_pos = g.wildlife[0].pos;
         g.pos = fish_pos;
+        (g.feet, g.swim_y) = (g.wildlife[0].y, g.wildlife[0].y);
         let mut sound = Soundscape::new();
         assert_eq!(g.act(), Some(Act::Devour(0)));
         g.perform(Act::Devour(0), &mut sound);
