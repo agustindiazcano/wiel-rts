@@ -969,8 +969,7 @@ impl Dday {
             let pose = a.pose();
             let m = soldier::submit_soldier(renderer, &pose);
             if a.flash > 0.4 && a.dead.is_none() {
-                let m = soldier::flash_matrix(m, a.weapon, 0.08 + a.flash * 0.18, a.flash * 3.1);
-                renderer.submit(MeshId::Particle, InstanceRaw::new(m, [1.0, 0.86, 0.32, 2.3]), pose.ground, 1.6);
+                soldier::submit_muzzle_flash(renderer, m, a.weapon, a.flash, false);
             }
         }
         for (k, c) in self.cannons.iter().enumerate() {

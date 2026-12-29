@@ -34,6 +34,12 @@ macro_rules! shared {
 }
 pub(super) use shared;
 
+/// Another chance for the thread that asks, for tests that play the same thing many times.
+#[cfg(test)]
+pub fn reseed(seed: u64) {
+    seeded::reseed(seed);
+}
+
 #[cfg(test)]
 mod seeded {
     use std::cell::RefCell;
@@ -43,6 +49,10 @@ mod seeded {
 
     // Each test has its own thread.
     thread_local!(static CHANCE: RefCell<StdRng> = RefCell::new(StdRng::seed_from_u64(std::env::var("WIEL_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0))));
+
+    pub fn reseed(seed: u64) {
+        CHANCE.with_borrow_mut(|r| *r = StdRng::seed_from_u64(seed));
+    }
 
     pub struct Dice;
 

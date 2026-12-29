@@ -166,7 +166,8 @@ impl ZombieManager {
             if !killed && share < 0.5 && light > 0.5 && self.can_fly(i) {
                 self.knock_down(i, Vec3::new(dir.x, 0.35, dir.y) * (7.0 * light.min(1.2)), 0.0);
             }
-            hits.push(BulletHit { pos: chest, killed, kind: self.kind[i], zone: Zone::Torso });
+            let xeno = self.kind[i].is_xeno(self.kin(i));
+            hits.push(BulletHit { pos: chest, killed, kind: self.kind[i], xeno, zone: Zone::Torso });
         }
     }
 
@@ -192,7 +193,8 @@ impl ZombieManager {
                 let killed = self.hurt(i, damage);
                 // Burning is no reason to blink all the time.
                 self.hit_flash[i] = self.hit_flash[i].min(0.45);
-                hits.push(BulletHit { pos: self.aim_point(i, Zone::Torso), killed, kind: self.kind[i], zone: Zone::Torso });
+                let xeno = self.kind[i].is_xeno(self.kin(i));
+                hits.push(BulletHit { pos: self.aim_point(i, Zone::Torso), killed, kind: self.kind[i], xeno, zone: Zone::Torso });
             }
         }
     }

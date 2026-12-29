@@ -439,6 +439,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::GatlingBarrels as usize => heavy::gatling_barrels(),
         i if i == MeshId::WeaponPlasma as usize => heavy::plasma(),
         i if i == MeshId::WeaponSmart as usize => heavy::smart_gun(),
+        i if i == MeshId::WeaponMelta as usize => heavy::melta_gun(),
         i if i == MeshId::ConcreteWall as usize => works::wall(works::Style::Army),
         i if i == MeshId::AlloyWall as usize => works::wall(works::Style::Colony),
         i if i == MeshId::Palisade as usize => works::palisade(works::Style::Army),
@@ -530,6 +531,8 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::ChimeraHeart as usize => tag_material(insects::rounded(chimera::flesh::heart()), MAT_SKIN),
         i if i == MeshId::Puddle as usize => gore::puddle(wiel_engine::types::MAT_RESIN),
         i if i == MeshId::PuddleGlow as usize => gore::puddle(wiel_engine::types::MAT_GLOW),
+        i if i == MeshId::BloodDrop as usize => gore::blood_drop(wiel_engine::types::MAT_RESIN),
+        i if i == MeshId::AcidDrop as usize => gore::blood_drop(wiel_engine::types::MAT_GLOW),
         i if i == MeshId::Meat as usize => gore::meat(),
         i if i == MeshId::Shrapnel as usize => gore::shrapnel(),
         i if i == MeshId::DeadHead as usize => gore::dead(&[1], [0.0, 1.60, 0.03]),
@@ -707,7 +710,7 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)
     };
-    let flat = any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, SuitCockpit, HollowFloor, HollowWalls, HollowCeiling, HollowDig, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, IceCracks, IcePlate, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
+    let flat = any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, SuitCockpit, HollowFloor, HollowWalls, HollowCeiling, HollowDig, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, IceCracks, IcePlate, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, BloodDrop, AcidDrop, Puddle, PuddleGlow, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils, HexComb, HiveTower, HiveMound, RibArch, SporePod, Crawler, Asteroid]),

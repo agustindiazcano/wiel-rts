@@ -3,6 +3,11 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## After joining #114 to #117 (2026-12-29)
+
+- [ ] 🟡 The flash of the melta gun covers the whole screen in first person (`sandbox/weapon_fx_tour.txt`, HIGH, by day). Decide whether it stays.
+- [ ] 🟢 `the_whole_mission_can_be_done_on_foot` (`hollow.rs`) still fails with `WIEL_SEED=12`, 1 of 132 seeds. CI always uses seed 0, which passes.
+
 ## FPS, firefighting and ground vehicles (2026-12-29)
 
 - [x] Tune first-person recoil, spread and rapid semi-auto input. Check tactical grenade smoke.
@@ -43,6 +48,14 @@
 - [ ] **Dedicated GPU & `--release` benchmarks**: run all presets and `sandbox/bench_graphics.txt` on a dedicated GPU (only Intel UHD 620 measured so far).
 
 - [ ] 🟡 **EFFECTS LAB** (`map fxlab`): the author walks through it and says what to change in the smoke, the snow and the ice.
+- [ ] 🔴 **Phase 2: cover and soldiers** (one pull request per step):
+  - [x] Diagnosis: fixed scenes and numbers (`drill`, `docs/TACTICS.md`).
+  - [ ] 🔴 Ways of following: close, by bounds and stay. One notice of what changed in the map, for cover and paths.
+  - [ ] 🔴 Stillness: who is in cover stays there but for a flank, a grenade, broken cover or an order; `H` keeps the cover.
+  - [ ] 🔴 Placing soldiers in the command view: right click for the place, drag to face.
+  - [ ] 🟡 Lampposts, trees and signs that fall; more cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
+  - [ ] 🟡 Crashes with mass; vehicles by zones and wrecks that stay.
+  - [ ] 🟢 Houses: damage that shows, furniture that breaks, creaks and fire.
 - [ ] 🔴 **SNOW TOWN, a village that can be destroyed** (sections 2, 3, 9.D and 12 of `docs/GAMEPLAY_SYSTEMS_PLAN.md`), in this order:
   - [x] The map: houses from seeds with insides, lake of clear ice, new ambulance and fire engine.
   - [x] Cost of the map: measured again with nothing else on the UHD 620, in LOW it takes 25.3 ms on the street against 23.1 of TOWN, the same from above (26) and has no long frames. The 41.8 ms of before did not come back; the likely cause is another game open at the same time, which took 88 % of the GPU. `sandbox/bench_snowtown_parts.txt` measures it part by part.
@@ -110,6 +123,7 @@
 - [ ] Repeat sandbox/bench_leaves.txt in release and on a dedicated GPU, including a moving camera at the distance thresholds. Keep Lucas's experimental offline tree separate.
 
 ## Interface
+- [ ] Playtest the 3D inventory and armory with a mouse. Check rotation after selecting a rifle and inspect small supplies at low resolution. Compare F8 layouts while aiming and moving, check quick slots and transfers with a full pack, and try a distant stash in command view. See [the comparison plan](docs/UI_PLAN.md).
 - [ ] Try the menus, the shop, the inventory and the editor by hand with a mouse. Only seen in headless captures.
 - [ ] Final name and logo of the game for the main menu. It shows the code name.
 - [x] The dash of the exosuit and the titles of HOLLOW STATION and THE VAULT are unified in `ui.rs` (`fix/sprint-1-stability-ui`).
@@ -209,6 +223,7 @@
 - [x] Use the stationary Sherman as cover for squad orders and landing waves. Check the rotated hull against infantry shots and release the cover when the tank moves.
 
 ## Completed
+- [x] **Blood/acid gore overhaul, upgraded Plasma & explosion VFX, and W40k Melta Gun** (`models/gore.rs`, `models/heavy.rs`, `effects.rs`, `gore.rs`, `munitions.rs`, `weapons.rs`, `zombie.rs`, `shop.rs`, `sound.rs`, `mod.rs`): glossy velocity-stretched `BloodDrop`/`AcidDrop` fluid streaks, species-distinct `BloodKind` (`Human`/`Zombie`/`AlienAcid`/`MachineOil`) with volumetric blood mist, glowing alien acid steam/lights/pools, clean blackbody explosion fireballs, multi-layered Plasma Rifle bolts & ion detonations, and the new W40k-inspired `MELTA GUN` with piercing superheated thermal beam & 2x Melta Range rule.
 - [x] Combat pacing, infected crowd steering, alien flanks, fire rules, covering fire and intermediate shelter on ground orders. See [CONTROLS.md](CONTROLS.md) and [docs/TACTICS.md](docs/TACTICS.md).
 - [x] **Graphics settings** (`graphics.rs`, `Esc` → `GRAPHICS`): seven presets, thirty settings, live GPU time and a saved file. See [docs/GRAPHICS.md](docs/GRAPHICS.md).
 - [x] **Environment** (`harm.rs`, `hazards.rs`, `gore.rs`, `zombie/climb.rs`, `gadgets.rs`, map PROVING GROUND): surfaces and conditions, drums by color, torn bodies, crawling, climbing aliens, heaps of infected, C4, incendiary and gas charges, claymores and sentry guns. See [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).

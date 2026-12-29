@@ -1,0 +1,65 @@
+map earth
+god on
+fixeddt 0.016
+allies 4
+mouse 0.58 0.48
+frames 10
+screenshot sandbox/out/ops_tactical.png
+cam command
+select all
+frames 4
+screenshot sandbox/out/ops_command.png
+mouse 0.4 0.88 left
+frames 3
+mouse 0.4 0.88
+frames 2
+screenshot sandbox/out/ops_roster.png
+key f6 on
+frames 2
+screenshot sandbox/out/ops_help.png
+key f6 off
+cam tactical
+cam fps
+frames 10
+screenshot sandbox/out/ops_first.png
+fire on
+frames 4
+fire off
+key r on
+frames 3
+key r off
+frames 18
+screenshot sandbox/out/ops_reload.png
+frames 110
+cam shoulder
+frames 14
+screenshot sandbox/out/ops_shoulder.png
+sights on
+frames 26
+screenshot sandbox/out/ops_aim.png
+sights off
+cam fps
+weapon 10
+sights on
+frames 32
+screenshot sandbox/out/ops_scope.png
+sights off
+cam tactical
+bag on
+frames 4
+screenshot sandbox/out/ops_bag.png
+bag off
+shop
+frames 4
+screenshot sandbox/out/ops_shop.png
+shop off
+menu open
+frames 4
+screenshot sandbox/out/ops_pause.png
+menu graphics
+frames 4
+screenshot sandbox/out/ops_settings.png
+menu main
+frames 14
+screenshot sandbox/out/ops_main.png
+quit

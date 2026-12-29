@@ -1,0 +1,24 @@
+{
+  "asset_sha256": "2f4792393bb98cfa792d45ebf8c018aa003903120d49a94b88bbe6cb541163f6",
+  "native_studio_source": "3ad1c3af7ffb1c972db607baa097b6dcc237e20b",
+  "adapter": "Mesa llvmpipe CPU software Vulkan",
+  "report": {
+    "pass": true,
+    "manifold": true,
+    "boundary_edges": 0,
+    "non_manifold_edges": 0,
+    "degenerate_triangles": 0,
+    "grounded_y0": true,
+    "outward_normals_ratio": 1,
+    "materials": 1,
+    "triangles": 2352,
+    "vertices": 1341,
+    "u16_engine_compatible": true,
+    "scale_m": [
+      0.25502994656562805,
+      0.43955305218696594,
+      0.25502991676330566
+    ]
+  },
+  "scope": "Standalone decorative asset only; no gameplay or hardware FPS verification."
+}

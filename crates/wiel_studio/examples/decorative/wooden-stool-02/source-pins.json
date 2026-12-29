@@ -1,0 +1,44 @@
+{
+  "asset": "Wooden Stool 02",
+  "author": "Kuutti Siitonen",
+  "license": "CC0 1.0",
+  "source": "https://polyhaven.com/a/wooden_stool_02",
+  "official_files": "https://api.polyhaven.com/files/wooden_stool_02",
+  "files": [
+    {
+      "file": "textures/wooden_stool_02_diff_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_stool_02/wooden_stool_02_diff_1k.jpg",
+      "bytes": 829284,
+      "md5": "5a4c15920d70db2a54f98160bf65b32b",
+      "sha256": "591d92444c37bc2e7ba106e4f4e267f55d43cea517ac8ea6f54cd5bfadd5cbca"
+    },
+    {
+      "file": "textures/wooden_stool_02_nor_gl_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_stool_02/wooden_stool_02_nor_gl_1k.jpg",
+      "bytes": 854910,
+      "md5": "0ca081d4d50b73f0e4e02b8586c7638d",
+      "sha256": "463af01cee188aaaeb2b89298b6f3b814ef3991315fafa5ea2e66c2e8402c570"
+    },
+    {
+      "file": "textures/wooden_stool_02_arm_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_stool_02/wooden_stool_02_arm_1k.jpg",
+      "bytes": 699298,
+      "md5": "09abba658e10d55597bde0b7a1cd6912",
+      "sha256": "dc346290637bc0ae074e8662b62b00a70d0852f2b1857bc03a751998ad69cf2c"
+    },
+    {
+      "file": "wooden_stool_02.bin",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wooden_stool_02/wooden_stool_02.bin",
+      "bytes": 268448,
+      "md5": "ea27eb52e71c40319d9ca108843b19a0",
+      "sha256": "6b277259e77b8359fa6bd97a2b09d2b59ec615dd78f301f9ef63d25013d257b8"
+    },
+    {
+      "file": "wooden_stool_02_1k.gltf",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_stool_02/wooden_stool_02_1k.gltf",
+      "bytes": 4077,
+      "md5": "44db244a27f82a7a8536c689e2995e79",
+      "sha256": "8bb8bc3e420db0f69cee3d2ee74eccad7cabd1110a864a7d945549684e6f32cf"
+    }
+  ]
+}

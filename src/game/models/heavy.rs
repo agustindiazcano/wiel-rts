@@ -164,3 +164,165 @@ pub fn smart_gun() -> MeshData {
     b.loft(&[ry(0.0, -0.006, 0.300, 0.016, 0.020, p).p(2.6), ry(0.0, -0.050, 0.297, 0.016, 0.018, p).p(2.6), ry(0.0, -0.104, 0.290, 0.015, 0.017, p).p(2.6)], 12, true, true);
     b.finish()
 }
+
+/// Warhammer 40k-inspired heavy thermal fusion Melta Gun: cowled armored body, underslung
+/// promethium/pyrum fuel canister, slotted perforated barrel shroud over glowing fusion coils,
+/// and flared wide thermal diffuser muzzle (muzzle z = 0.72, y = 0.052).
+pub fn melta_gun() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_GUNMETAL);
+    let (s, sd, sb, p) = (steel(), steel_dark(), steel_bright(), poly());
+    let brass = srgb(0.74, 0.56, 0.24);
+    let casing = srgb(0.26, 0.22, 0.20);
+    let crimson = srgb(0.58, 0.14, 0.10);
+    let hazard = srgb(0.84, 0.64, 0.16);
+    let core_glow = [1.0, 0.52, 0.10];
+    let core_hot = [1.0, 0.82, 0.32];
+    let y = 0.052;
+
+    // Chunky armored cowled receiver with chamfered imperial silhouette
+    b.mat(MAT_PAINT);
+    b.loft(
+        &[
+            rz(0.0, 0.048, -0.110, 0.030, 0.048, casing).p(4.0),
+            rz(0.0, 0.052, -0.070, 0.042, 0.058, casing).p(4.0),
+            rz(0.0, 0.054, 0.210, 0.046, 0.060, casing).p(4.0),
+            rz(0.0, 0.052, 0.255, 0.038, 0.048, sd).p(4.0),
+        ],
+        16,
+        true,
+        true,
+    );
+    // Side crimson armor plates & brass rivets
+    for side in [-1.0f32, 1.0] {
+        b.rbox(v3(side * 0.045, 0.056, 0.070), v3(0.008, 0.064, 0.220), 0.003, crimson);
+        b.mat(MAT_GUNMETAL);
+        for k in 0..4 {
+            b.cyl(
+                v3(side * 0.048, 0.080, -0.015 + k as f32 * 0.058),
+                v3(side * 0.051, 0.080, -0.015 + k as f32 * 0.058),
+                0.0042,
+                0.0042,
+                8,
+                brass,
+            );
+        }
+        b.mat(MAT_PAINT);
+    }
+
+    // Top carry handle / ribbed iron sight rail
+    b.mat(MAT_GUNMETAL);
+    b.rbox(v3(0.0, 0.118, 0.070), v3(0.032, 0.016, 0.250), 0.004, sd);
+    b.rbox(v3(0.0, 0.136, -0.045), v3(0.024, 0.024, 0.022), 0.003, s);
+    b.rbox(v3(0.0, 0.138, 0.185), v3(0.020, 0.026, 0.020), 0.003, s);
+    b.cyl(v3(0.0, 0.145, -0.045), v3(0.0, 0.145, 0.185), 0.006, 0.006, 8, sd);
+
+    // Glowing inner sub-atomic fusion chamber & coils (visible through shroud vents!)
+    b.mat(MAT_GLOW);
+    b.cyl(v3(0.0, y, 0.240), v3(0.0, y, 0.650), 0.022, 0.020, 14, core_glow);
+    for k in 0..5 {
+        let z = 0.285 + k as f32 * 0.072;
+        b.cyl(v3(0.0, y, z), v3(0.0, y, z + 0.026), 0.0285, 0.0285, 16, core_hot);
+    }
+    // Side status glow strips on receiver
+    for side in [-1.0f32, 1.0] {
+        b.rbox(v3(side * 0.0495, 0.044, 0.115), v3(0.003, 0.012, 0.088), 0.001, core_hot);
+    }
+
+    // Iconic perforated slotted cylindrical thermal barrel shroud around the glowing core
+    b.mat(MAT_GUNMETAL);
+    for k in 0..6 {
+        let z = 0.252 + k as f32 * 0.072;
+        b.cyl(v3(0.0, y, z), v3(0.0, y, z + 0.022), 0.0365, 0.0365, 18, if k % 2 == 0 { sd } else { s });
+    }
+    // 4 heavy longitudinal structural ribs spanning the shroud
+    for k in 0..4 {
+        let a = (k as f32 + 0.5) * std::f32::consts::FRAC_PI_2;
+        let c = v3(a.cos() * 0.034, y + a.sin() * 0.034, 0.0);
+        b.cyl(c + v3(0.0, 0.0, 0.250), c + v3(0.0, 0.0, 0.640), 0.0068, 0.0068, 8, sd);
+    }
+    // Twin brass heat-exchange coolant pipes flanking the barrel
+    for side in [-1.0f32, 1.0] {
+        b.tube(
+            &[
+                v3(side * 0.040, y - 0.018, 0.175),
+                v3(side * 0.046, y - 0.016, 0.260),
+                v3(side * 0.044, y - 0.014, 0.580),
+                v3(side * 0.034, y - 0.006, 0.635),
+            ],
+            0.0062,
+            0.0056,
+            8,
+            brass,
+        );
+    }
+
+    // Wide flared thermal diffuser muzzle nozzle (muzzle ends at z = 0.72)
+    b.loft(
+        &[
+            rz(0.0, y, 0.625, 0.036, 0.036, sd),
+            rz(0.0, y, 0.650, 0.032, 0.032, s),
+            rz(0.0, y, 0.695, 0.043, 0.043, brass),
+            rz(0.0, y, 0.720, 0.046, 0.046, sd),
+            rz(0.0, y, 0.720, 0.033, 0.033, sb),
+            rz(0.0, y, 0.675, 0.024, 0.024, void()),
+        ],
+        20,
+        true,
+        false,
+    );
+    // Glowing incandescent inner bore core right inside the diffuser
+    b.mat(MAT_GLOW);
+    b.cyl(v3(0.0, y, 0.675), v3(0.0, y, 0.706), 0.023, 0.019, 14, core_hot);
+
+    // Underslung cylindrical promethium/pyrum fuel canister with hazard stripe & brass collars
+    b.mat(MAT_PAINT);
+    b.loft(
+        &[
+            rz(0.0, -0.056, 0.110, 0.014, 0.014, brass),
+            rz(0.0, -0.056, 0.124, 0.036, 0.036, crimson),
+            rz(0.0, -0.056, 0.145, 0.044, 0.044, crimson),
+            rz(0.0, -0.056, 0.305, 0.044, 0.044, crimson),
+            rz(0.0, -0.056, 0.326, 0.036, 0.036, crimson),
+            rz(0.0, -0.056, 0.338, 0.014, 0.014, brass),
+        ],
+        20,
+        true,
+        true,
+    );
+    b.cyl(v3(0.0, -0.056, 0.205), v3(0.0, -0.056, 0.242), 0.0452, 0.0452, 20, hazard);
+    b.mat(MAT_GUNMETAL);
+    for z in [0.156f32, 0.282] {
+        b.cyl(v3(0.0, -0.056, z), v3(0.0, -0.056, z + 0.012), 0.0468, 0.0468, 20, brass);
+    }
+    // Feed hose from canister into fusion chamber
+    b.tube(
+        &[
+            v3(0.0, -0.056, 0.338),
+            v3(0.0, -0.048, 0.362),
+            v3(0.0, -0.008, 0.355),
+            v3(0.0, 0.022, 0.310),
+        ],
+        0.0085,
+        0.0075,
+        10,
+        brass,
+    );
+
+    // Trigger guard, ergonomic grip, heavy stock, and front handguard rest
+    trigger_guard(&mut b, -0.004, 0.008, 0.074, sd);
+    grip(&mut b, 0.004, 0.106, 0.0165, 0.0250, p);
+    b.mat(MAT_PLAIN);
+    b.rbox(v3(0.0, -0.008, 0.270), v3(0.046, 0.026, 0.115), 0.008, p);
+    b.loft(
+        &[
+            rz(0.0, 0.038, -0.108, 0.024, 0.038, p).p(3.4),
+            rz(0.0, 0.030, -0.190, 0.022, 0.044, p).p(3.4),
+            rz(0.0, 0.018, -0.275, 0.022, 0.062, p).p(3.4),
+        ],
+        14,
+        true,
+        true,
+    );
+    b.rbox(v3(0.0, 0.018, -0.284), v3(0.044, 0.128, 0.020), 0.007, srgb(0.10, 0.10, 0.10));
+    b.finish()
+}
