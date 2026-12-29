@@ -1712,7 +1712,7 @@ fn make_command(parts: &[&str], game: &mut Game) {
         return game.create_made((num(1).unwrap_or(1.0) as usize).saturating_sub(1), recipe);
     }
     let Some(made) = &game.world.made else {
-        println!("[console] not on a map made in the editor: map made 1-8, or make new 1-8 SIZE TERRAIN GROUND [SEED]");
+        println!("[console] not on a map made in the editor: map made N, or make new N SIZE TERRAIN GROUND [SEED]");
         return;
     };
     if word(0) == "info" {

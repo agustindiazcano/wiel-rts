@@ -11,13 +11,14 @@ pub mod scene;
 pub mod tools;
 pub mod ui;
 
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use glam::{Vec2, Vec3};
 
-use crate::game::custom::{self, Kind, Made, Mark, Plan, Recipe, MOST_MARKS, SLOTS};
-use crate::game::mapfile::Layer;
+use crate::game::custom::{self, Kind, Made, Mark, Plan, Recipe, MOST_MARKS};
+use crate::game::mapfile::{Hold, Layer};
 use crate::game::models::custom::{Area, Land, Patch};
 use crate::game::models::terrain_height;
 use crate::game::world::{Kit, StaticProp, World};
@@ -171,6 +172,9 @@ pub struct Editor {
     pub picks: Vec<Pick>,
     /// Origin of the props after `World::generated`.
     sources: Vec<Source>,
+    /// Number of each model of the author, by its place in `World::props`. One that was undone keeps it for `redo`.
+    numbers: BTreeMap<usize, u32>,
+    next_number: u32,
     /// Ground under the mouse, for an agent that is told "here".
     pub pointed: Option<Vec2>,
     pub presence: presence::Presence,
@@ -226,7 +230,8 @@ pub struct Editor {
     search: String,
     listing: Listing,
     /// Names of the maps that are saved, while they are listed.
-    names: [Option<String>; SLOTS],
+    /// Maps made here and their names, while the list is open.
+    names: Vec<(usize, String)>,
     files: Vec<(PathBuf, String)>,
     /// Where the right button went down on the map, in pixels.
     right_from: Option<Vec2>,
@@ -292,7 +297,9 @@ impl Default for Editor {
             erasing: 0.0,
             search: String::new(),
             listing: Listing::None,
-            names: Default::default(),
+            names: Vec::new(),
+            numbers: BTreeMap::new(),
+            next_number: 1,
             files: Vec::new(),
             right_from: None,
             right_was: false,
@@ -326,6 +333,8 @@ impl Editor {
     /// Forgets the changes of the previous map and applies the saved ones of `world`, just generated.
     pub fn open_map(&mut self, world: &mut World) {
         (self.done, self.undone, self.sources) = (Vec::new(), Vec::new(), Vec::new());
+        self.numbers.clear();
+        self.next_number = 1;
         self.before.clear();
         self.drop_tools();
         (self.plan_before, self.stroke, self.testing) = (None, None, None);
@@ -347,6 +356,67 @@ impl Editor {
 
     /// Applies what the author saved.
     fn read_author(&mut self, world: &mut World) {
+        let folder = world.made.as_ref().map(|m| m.slot).zip(self.dir.as_ref()).and_then(|(slot, d)| file::read_folder(d, slot));
+        if let Some(read) = folder {
+            return self.read_folder(world, read);
+        }
+        self.read_text(world);
+        self.number(world);
+    }
+
+    /// Models of a map that has a folder. Its ground, settings and units are already there: see `load_made`.
+    fn read_folder(&mut self, world: &mut World, read: Result<custom::folder::Read, String>) {
+        let mut bad = 1;
+        if let Ok(read) = read {
+            (bad, self.next_number) = (read.bad, read.next_id.max(1));
+            for m in &read.models {
+                match file::put_model(m, world, &mut self.sources) {
+                    Some(n) => drop(self.numbers.insert(world.props.len() - 1, n)),
+                    None => bad += 1,
+                }
+            }
+            println!("map {}: {} models", world.made.as_ref().map_or(0, |m| m.slot + 1), self.sources.len());
+        }
+        self.keep_old = bad > 0;
+        if bad > 0 {
+            self.say(format!("SAVED MAP: {bad} THINGS COULD NOT BE READ"));
+        }
+        world.index_colliders();
+        self.number(world);
+    }
+
+    /// Gives a number to whatever of the author has none, or has the one of something else.
+    fn number(&mut self, world: &mut World) {
+        let Some(made) = &mut world.made else { return };
+        let mut used: HashSet<u32> = HashSet::new();
+        let most = made.plan.marks.iter().map(|m| m.own).chain(self.numbers.values().copied()).max().unwrap_or(0);
+        let mut next = self.next_number.max(most + 1);
+        let mut fresh = |n: &mut u32| {
+            if *n == 0 || !used.insert(*n) {
+                *n = next;
+                used.insert(next);
+                next += 1;
+            }
+        };
+        // Neither the agent nor what is gone takes numbers: the file of the author would change by itself.
+        let theirs: HashSet<usize> = self.layer.items.iter().filter_map(|t| if let Hold::Prop(i) = t.hold { Some(i) } else { None }).collect();
+        for i in (world.generated..world.props.len()).filter(|i| !theirs.contains(i) && !world.props[*i].is_removed()) {
+            fresh(self.numbers.entry(i).or_default());
+        }
+        made.plan.marks.iter_mut().filter(|m| !self.layer.owns_mark(m.id)).for_each(|m| fresh(&mut m.own));
+        self.next_number = next;
+    }
+
+    /// Id of a model or a unit of the author, as the file has it.
+    pub fn own_id(&self, world: &World, pick: Pick) -> Option<String> {
+        let n = match pick {
+            Pick::Prop(i) => *self.numbers.get(&i)?,
+            Pick::Mark(k) => world.made.as_ref()?.plan.marks.get(k)?.own,
+        };
+        (n > 0 && world.made.is_some()).then(|| custom::folder::id(n))
+    }
+
+    fn read_text(&mut self, world: &mut World) {
         let Some(path) = self.dir.as_ref().map(|d| file::place(d, world)) else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
@@ -369,13 +439,21 @@ impl Editor {
 
     pub fn save(&mut self, world: &mut World) -> bool {
         self.commit(world);
-        let Some(path) = self.dir.as_ref().map(|d| file::place(d, world)) else {
+        let Some(dir) = self.dir.clone() else {
             self.say("NO FOLDER FOR MAPS");
             return false;
         };
         // Whoever changed the file of the layer since the last look does not lose it.
         self.reload_layer(world);
-        let stored = file::store(&path, &file::write_author(world, &self.sources, &self.layer), self.keep_old).and_then(|()| self.save_layer(world));
+        let slot = world.made.as_ref().map(|m| m.slot);
+        let path = slot.map_or_else(|| file::place(&dir, world), |s| file::folder_path(&dir, s));
+        let stored = if slot.is_some() {
+            self.number(world);
+            file::store_all(&path, &self.folder_files(world), self.keep_old)
+        } else {
+            file::store(&path, &file::write_author(world, &self.sources, &self.layer), self.keep_old)
+        };
+        let stored = stored.and_then(|()| self.save_layer(world));
         match stored {
             Ok(()) => {
                 (self.dirty, self.warned, self.keep_old) = (false, false, false);
@@ -391,8 +469,28 @@ impl Editor {
         }
     }
 
+    /// What the author made, as the files of its folder.
+    fn folder_files(&self, world: &World) -> Vec<(&'static str, Vec<u8>)> {
+        let Some(made) = &world.made else { return Vec::new() };
+        let models = file::models(world, &self.sources, &self.layer, &self.numbers);
+        if self.layer.items.is_empty() {
+            return custom::folder::write(made, models, self.next_number);
+        }
+        let files = custom::folder::write(&agent::without_agent(made, &self.layer), models, self.next_number);
+        made.land.publish_all();
+        files
+    }
+
     /// Reads the map made in `slot`, without its objects. An empty one is a new map.
     pub fn load_made(&mut self, slot: usize) -> World {
+        match self.dir.as_ref().and_then(|d| file::read_folder(d, slot)) {
+            Some(Ok(read)) => return World::made(read.made),
+            Some(Err(why)) => {
+                println!("map {}: {why}", slot + 1);
+                return World::made(Made::new(slot, Recipe::default()));
+            }
+            None => {}
+        }
         let text = self.dir.as_ref().and_then(|d| std::fs::read_to_string(file::slot_path(d, slot)).ok());
         let read = text.and_then(|t| Made::read(slot, &t));
         let bad = read.as_ref().map_or(0, |r| r.1);
@@ -403,24 +501,30 @@ impl Editor {
         World::made(read.map_or_else(|| Made::new(slot, Recipe::default()), |r| r.0))
     }
 
-    /// How the map in `slot` was created, if there is one.
-    pub fn recipe(&self, slot: usize) -> Option<Recipe> {
-        use std::io::Read;
-        // It is at the beginning, and the rest may be long.
-        let mut head = Vec::with_capacity(1024);
-        std::fs::File::open(file::slot_path(self.dir.as_ref()?, slot)).ok()?.take(1024).read_to_end(&mut head).ok()?;
-        crate::game::custom::recipe_of(&String::from_utf8_lossy(&head))
+    /// How the map in `slot` was created and its name, empty if it has none, or `None` if there is no map.
+    pub fn summary(&self, slot: usize) -> Option<(Recipe, String)> {
+        let dir = self.dir.as_ref()?;
+        if let Ok(text) = std::fs::read_to_string(file::folder_path(dir, slot).join(custom::folder::LAYER)) {
+            // One that cannot be read is in the list too: it is there, and opening it says what is wrong.
+            return Some(custom::folder::summary(&text).unwrap_or((Recipe::default(), "CANNOT BE READ".into())));
+        }
+        let text = std::fs::read_to_string(file::slot_path(dir, slot)).ok()?;
+        Some((custom::recipe_of(&text)?, custom::name_of(&text)))
     }
 
-    /// Name of the map in `slot`, empty if it has none, or `None` if there is no map.
-    pub fn name_in(&self, slot: usize) -> Option<String> {
-        self.recipe(slot)?;
-        let text = std::fs::read_to_string(file::slot_path(self.dir.as_ref()?, slot)).ok()?;
-        Some(custom::name_of(&text))
+    /// Every map made here.
+    pub fn made_maps(&self) -> Vec<(usize, Recipe, String)> {
+        let slots = self.dir.as_ref().map_or(Vec::new(), |d| file::slots(d));
+        slots.into_iter().filter_map(|k| self.summary(k).map(|(recipe, name)| (k, recipe, name))).collect()
+    }
+
+    /// Where a new map goes.
+    pub fn free_slot(&self) -> usize {
+        self.dir.as_ref().and_then(|d| file::free_slot(d)).unwrap_or(0)
     }
 
     fn list_names(&mut self) {
-        self.names = std::array::from_fn(|k| self.name_in(k));
+        self.names = self.made_maps().into_iter().map(|(k, _, name)| (k, name)).collect();
     }
 
     fn list_files(&mut self) {
@@ -462,8 +566,8 @@ impl Editor {
 
     /// Copies a shared map to the first empty place, and returns which one.
     pub fn import(&mut self, path: &std::path::Path) -> Option<usize> {
-        let Some(slot) = (0..SLOTS).find(|&k| self.dir.as_ref().is_some_and(|d| !file::slot_path(d, k).exists())) else {
-            self.say("NO EMPTY PLACE: ALL YOUR MAPS ARE TAKEN");
+        let Some(slot) = self.dir.as_ref().and_then(|d| file::free_slot(d)) else {
+            self.say("NO EMPTY PLACE FOR ANOTHER MAP");
             return None;
         };
         let text = std::fs::read_to_string(path).ok().filter(|t| Made::read(slot, t).is_some());
@@ -576,12 +680,16 @@ impl Editor {
             let index = world.props.len();
             world.props.push(prop.clone());
             self.sources.push(source);
+            self.numbers.insert(index, self.next_number);
+            self.next_number += 1;
             self.picks.push(Pick::Prop(index));
             step.props.push(Change { index, before: None, after: prop, source: Some(source) });
         }
         if let Some(before) = world.made.as_ref().filter(|_| !marks.is_empty()).map(|m| m.plan.clone()) {
             let mut plan = before.clone();
-            for mark in marks {
+            for mut mark in marks {
+                mark.own = self.next_number;
+                self.next_number += 1;
                 // There is only one start.
                 if let Some(k) = plan.marks.iter().position(|m| m.kind.name == "start" && mark.kind.name == "start") {
                     plan.marks[k] = mark;
