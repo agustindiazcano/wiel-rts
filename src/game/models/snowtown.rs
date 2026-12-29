@@ -1,5 +1,5 @@
 //! SNOW TOWN: snow with its streets, and a frozen lake whose ice lets the bottom show. The feet are at
-//! height 0 everywhere, also on the ice: only the mesh goes down to the bottom. The layout of the town
+//! height 0 everywhere, also on the ice (`ice.rs`): only the mesh goes down to the bottom. The layout of the town
 //! is in `world/snowtown.rs`.
 
 use glam::{Quat, Vec2, Vec3};
@@ -8,14 +8,12 @@ use wiel_engine::mesh::builder::*;
 use wiel_engine::mesh::grid::grid;
 use wiel_engine::types::*;
 
-use super::kits::MAT_GLASS;
-
 const SIZE: f32 = 224.0;
 /// Center of the lake and its radius, before the bends of its shore.
 pub const LAKE: (Vec2, f32) = (Vec2::new(41.0, 32.0), 23.0);
 /// Meters from the ice to the bottom, and how deep the sheet is under the feet.
 pub const DEPTH: f32 = 2.6;
-const ICE: f32 = -0.03;
+pub(super) const ICE: f32 = -0.03;
 /// Half width of the street along Z and of the one along X, and where that one is.
 pub const MAIN: f32 = 5.0;
 pub const CROSS: f32 = 4.5;
@@ -51,7 +49,7 @@ pub fn soil(x: f32, z: f32) -> Option<[u8; 3]> {
     (lake(x, z) > 1.0).then_some([150, 160, 172])
 }
 
-fn bottom(x: f32, z: f32) -> f32 {
+pub(super) fn bottom(x: f32, z: f32) -> f32 {
     let l = lake(x, z);
     -(DEPTH + 0.35 * (x * 0.5).sin() * (z * 0.43).cos()) * smooth(1.0, 0.62, l)
 }
@@ -76,26 +74,6 @@ pub fn ground() -> MeshData {
         v.color[3] = MAT_TERRAIN;
     }
     mesh
-}
-
-/// The sheet of ice: clear, so the bottom shows through it.
-pub fn ice() -> MeshData {
-    let mut b = MeshBuilder::new(MAT_GLASS);
-    let clear = [0.34, 0.52, 0.62];
-    let edge = |k: usize, t: f32| {
-        let d = Vec2::from_angle(k as f32 / 64.0 * std::f32::consts::TAU);
-        // The shore along this direction, a bit under the snow
-        let unit = lake(LAKE.0.x + d.x, LAKE.0.y + d.y);
-        let p = LAKE.0 + d * (1.04 * t / unit);
-        v3(p.x, ICE, p.y)
-    };
-    for k in 0..64 {
-        for ring in 0..4 {
-            let (t0, t1) = (ring as f32 * 0.25, (ring + 1) as f32 * 0.25);
-            b.quad([edge(k, t0.max(0.001)), edge(k, t1), edge(k + 1, t1), edge(k + 1, t0.max(0.001))], clear, Vec3::Y);
-        }
-    }
-    b.finish_raw()
 }
 
 /// What makes the ice look thick: cracks that go down into it, bubbles, snow that the wind left on it and stones at

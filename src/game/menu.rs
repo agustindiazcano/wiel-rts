@@ -22,6 +22,7 @@ enum Item {
     Resume,
     Restart,
     Maps,
+    Amoeba,
     Made,
     Labs,
     Studio,
@@ -33,7 +34,7 @@ enum Item {
 
 const PAUSE: [Item; 10] = [Item::Resume, Item::Restart, Item::Maps, Item::Made, Item::Labs, Item::Studio, Item::Editor, Item::Settings, Item::Leave, Item::Exit];
 /// The main menu, before a battle.
-const FRONT: [Item; 6] = [Item::Maps, Item::Made, Item::Labs, Item::Studio, Item::Settings, Item::Exit];
+const FRONT: [Item; 7] = [Item::Maps, Item::Amoeba, Item::Made, Item::Labs, Item::Studio, Item::Settings, Item::Exit];
 /// Row of the maps in the pause menu.
 #[cfg(test)]
 pub(super) const MAP_INDEX: usize = 2;
@@ -665,7 +666,7 @@ impl PauseMenu {
         if self.on_page() {
             Self::page_rect(i)
         } else if self.front {
-            [NAV_X, 0.425 + i as f32 * 0.0620, NAV_W, 0.0540]
+            [NAV_X, 0.385 + i as f32 * 0.0560, NAV_W, 0.0490]
         } else {
             [NAV_X, 0.255 + i as f32 * 0.0545, NAV_W, 0.0480]
         }
@@ -773,6 +774,10 @@ impl PauseMenu {
                 self.maps = Some(MapList::new(if self.front { MapId::Refinery } else { self.map_id }));
                 MenuAction::None
             }
+            Item::Amoeba => {
+                self.open = false;
+                MenuAction::ChangeMap(MapId::Amoeba)
+            }
             Item::Made => {
                 self.workshop = Some(Workshop::default());
                 MenuAction::None
@@ -857,6 +862,7 @@ impl PauseMenu {
             Item::Restart if self.editing => named("LEAVE THE EDITOR AND PLAY", Icon::Restart),
             Item::Restart => named(if matches!(self.map_id, MapId::Fortress | MapId::Normandy) { "RESTART MISSION" } else { "RESTART BATTLE" }, Icon::Restart),
             Item::Maps => named(if self.front { "PLAY" } else { "SELECT MAP" }, if self.front { Icon::Play } else { Icon::Map }),
+            Item::Amoeba => named("CHIMERA OUTBREAK", Icon::Skull).tone(Tone::Active),
             Item::Made => named("MY MAPS", Icon::Folder),
             Item::Labs => named("LABS", Icon::Flask),
             Item::Studio => named("3D STUDIO", Icon::Chip),
@@ -874,6 +880,7 @@ impl PauseMenu {
             Item::Restart if matches!(self.map_id, MapId::Fortress | MapId::Normandy) => "The assault from its first shot.",
             Item::Restart => "The same map from the first wave.",
             Item::Maps => "Every map, from the outposts to the open worlds.",
+            Item::Amoeba => "Play as the alien organism: fall from space into a lake, devour wildlife, dig an underground nest, abduct humans and take the town.",
             Item::Made => "Create, edit or play a custom map.",
             Item::Labs => match self.map_id {
                 MapId::PhysicsLab => "Here: physics. Choose again for the water.",
@@ -1323,7 +1330,7 @@ mod tests {
             frame(menu, input)
         };
         let (mut menu, mut input) = (open_list(), InputState::default());
-        for _ in 0..40 {
+        for _ in 0..(LAST_TOP * 2 + 4) {
             input.handle_scroll(-0.5);
             assert_eq!(frame(&mut menu, &mut input), MenuAction::None);
         }

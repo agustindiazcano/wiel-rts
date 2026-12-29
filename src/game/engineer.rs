@@ -637,7 +637,7 @@ impl Game {
             .find(|v| v.needs_repair() && Vec2::new(v.pos.x, v.pos.z).distance(ppos) <= VEHICLE_REACH)
         {
             let mut msg = StackText::<96>::new();
-            let _ = write!(msg, "{} [{:.0}/{:.0} HP]  EQUIP REPAIR KIT OR WELDER (Q) TO REPAIR", v.spec().name, v.hp, v.max_hp);
+            let _ = write!(msg, "{} {:.0} HP  FLATS {}  ENGINE {:.0}%  KIT (Q) {:.1} S", v.name(), v.hp, v.faults.flats.count_ones(), 100.0 - v.faults.engine / 1.1, v.work_left()/55.0);
             draw_text_centered(renderer, msg.as_str(), 0.5, 0.78, 0.0056, 0.015, [0.55, 0.88, 1.0, 0.95]);
         }
     }

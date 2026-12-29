@@ -4,6 +4,8 @@
 //! Walls run through the middle of the 1 m cells of the paths (`x` or `z` ending in .5) and doors are
 //! at least 1.6 m wide, so whoever follows the paths fits everywhere.
 
+pub mod panels;
+
 use std::sync::LazyLock;
 
 use glam::{Quat, Vec2, Vec3};
@@ -50,9 +52,17 @@ pub enum Kind {
     Lodge7,
     Lodge8,
     Lodge9,
+    /// The same houses without the snow, for the valley of CHIMERA OUTBREAK.
+    Cabin0,
+    Cabin1,
+    Cabin2,
+    Cabin3,
+    Cabin4,
+    Cabin5,
 }
 
-pub const KINDS: [Kind; 10 + LODGES.len()] = [Kind::HouseA, Kind::HouseB, Kind::Market, Kind::Police, Kind::Hospital, Kind::Flats, Kind::Station, Kind::Canopy, Kind::Burger, Kind::Mercy, Kind::Lodge0, Kind::Lodge1, Kind::Lodge2, Kind::Lodge3, Kind::Lodge4, Kind::Lodge5, Kind::Lodge6, Kind::Lodge7, Kind::Lodge8, Kind::Lodge9];
+pub const KINDS: [Kind; 10 + LODGES.len() + CABINS.len()] = [Kind::HouseA, Kind::HouseB, Kind::Market, Kind::Police, Kind::Hospital, Kind::Flats, Kind::Station, Kind::Canopy, Kind::Burger, Kind::Mercy, Kind::Lodge0, Kind::Lodge1, Kind::Lodge2, Kind::Lodge3, Kind::Lodge4, Kind::Lodge5, Kind::Lodge6, Kind::Lodge7, Kind::Lodge8, Kind::Lodge9, Kind::Cabin0, Kind::Cabin1, Kind::Cabin2, Kind::Cabin3, Kind::Cabin4, Kind::Cabin5];
+pub const CABINS: [Kind; 6] = [Kind::Cabin0, Kind::Cabin1, Kind::Cabin2, Kind::Cabin3, Kind::Cabin4, Kind::Cabin5];
 pub const LODGES: [Kind; 10] = [Kind::Lodge0, Kind::Lodge1, Kind::Lodge2, Kind::Lodge3, Kind::Lodge4, Kind::Lodge5, Kind::Lodge6, Kind::Lodge7, Kind::Lodge8, Kind::Lodge9];
 
 /// What is drawn together.
@@ -135,7 +145,7 @@ pub struct Plan {
     /// Flights of stairs: as many as floors, or one less where the roof is sloped and nobody goes up there.
     pub flights: u8,
     /// Height of a sloped roof whose ridge runs along X, or 0 if it is flat.
-    gable: f32,
+    pub gable: f32,
     /// Snow on the roof, the sills and the foot of the walls.
     snow: bool,
     pub pieces: Vec<Piece>,
@@ -150,7 +160,7 @@ pub struct Plan {
     pub tables: Vec<Vec3>,
     /// Ceiling lamps.
     pub lamps: Vec<(u8, Vec3)>,
-    wall: (Rgb, u8),
+    pub wall: (Rgb, u8),
     paint: Rgb,
     trim: Rgb,
 }
@@ -229,7 +239,11 @@ impl Plan {
             if outer {
                 // Painted on the inside
                 let (w0, w1) = (line - side * half, line - side * (half + 0.02));
-                p.add(k, Part::Inside, Solid::No, MAT_PLAIN, at(u0, y0, w0), at(u1, y1.min(STOREY - SLAB), w1), p.paint);
+                // Not in the thickness of the walls at both ends, where its edge would show outside
+                let (i0, i1) = if along_x { (u0.max(a + 2.0 * OUT), u1.min(b - 2.0 * OUT)) } else { (u0, u1) };
+                if i1 - i0 > 0.01 {
+                    p.add(k, Part::Inside, Solid::No, MAT_PLAIN, at(i0, y0, w0), at(i1, y1.min(STOREY - SLAB), w1), p.paint);
+                }
                 if p.snow && k == 0 && y0 == 0.0 {
                     // Drift against the foot of the wall
                     let h = hash2((u0 * 3.0) as i32, (line * 5.0) as i32);
@@ -944,7 +958,7 @@ fn burger() -> Plan {
 const SNOW: Rgb = [0.71, 0.77, 0.85];
 
 /// House of SNOW TOWN: size, floors, roof, walls, windows and what each floor is used for come from the seed.
-fn lodge(seed: i32) -> Plan {
+fn lodge(seed: i32, snow: bool) -> Plan {
     let dice = |k: i32| hash2(seed * 13 + 5, k * 7 + 3);
     let x = 5.5 + (seed * 2 % 3) as f32;
     let z = if seed % 4 < 2 { 5.5 } else { 6.5 };
@@ -962,7 +976,7 @@ fn lodge(seed: i32) -> Plan {
     let paint = lerp_rgb(srgb(0.86, 0.80, 0.70), srgb(0.72, 0.78, 0.80), dice(1));
     let trim = if seed % 3 == 0 { srgb(0.24, 0.15, 0.10) } else { srgb(0.86, 0.86, 0.84) };
     let mut p = Plan::new((x, z), storeys, wall, mat, paint, trim);
-    p.snow = true;
+    p.snow = snow;
     p.flights = storeys - sloped as u8;
     if p.flights > 0 {
         p.stairs();
@@ -1058,15 +1072,16 @@ fn lodge(seed: i32) -> Plan {
         }
     }
     let top = if sloped { 2.3 + 0.9 * dice(3) } else { 0.0 };
-    if sloped { p.pitch(top) } else { p.roof(SNOW) }
+    if sloped { p.pitch(top) } else { p.roof(if snow { SNOW } else { srgb(0.30, 0.30, 0.31) }) }
     // Chimney, against the right wall
     let (cx, cz, tall) = (x - 1.0, -1.3, if sloped { top + 0.5 } else { 1.7 });
     p.add(storeys, Part::Shell, Solid::Body, MAT_STONE, v3(cx - 0.4, 0.0, cz - 0.4), v3(cx + 0.4, tall, cz + 0.4), srgb(0.40, 0.33, 0.30));
-    p.trim(storeys, (cx, tall, cz), (0.92, 0.14, 0.92), MAT_SNOW, SNOW);
+    let (cap, white) = if snow { (MAT_SNOW, SNOW) } else { (MAT_STONE, srgb(0.27, 0.25, 0.24)) };
+    p.trim(storeys, (cx, tall, cz), (0.92, 0.14, 0.92), cap, white);
     // Step and porch
     p.trim(0, (way, 0.0, z + 0.7), (2.4, 0.03, 1.3), MAT_WOOD, OAK);
     p.trim(0, (way, 2.80, z + 0.75), (2.7, 0.10, 1.3), MAT_WOOD, OAK);
-    p.trim(0, (way, 2.90, z + 0.75), (2.8, 0.20, 1.4), MAT_SNOW, SNOW);
+    p.trim(0, (way, 2.90, z + 0.75), (2.8, if snow { 0.20 } else { 0.08 }, 1.4), cap, white);
     for s in [-1.2, 1.2] {
         p.trim(0, (way + s, 0.0, z + 1.3), (0.12, 2.80, 0.12), MAT_WOOD, OAK);
     }
@@ -1117,6 +1132,16 @@ fn slopes(b: &mut MeshBuilder, plan: &Plan) {
         let ridge = v3(0.0, y + h, 0.0);
         b.mat(MAT_WOOD);
         b.bx_rot(ridge + down * reach * 0.5 + up * 0.06, v3(wide, 0.14, reach), tilt, OAK);
+        if !plan.snow {
+            // Rows of shingles, each one over the next
+            let tone = lerp_rgb(srgb(0.25, 0.20, 0.18), srgb(0.22, 0.25, 0.28), hash2(plan.half.x as i32, plan.storeys as i32));
+            let rows = (reach / 0.55).ceil();
+            for i in 0..rows as i32 {
+                let at = ridge + down * ((i as f32 + 0.5) * reach / rows) + up * 0.165;
+                b.bx_rot(at, v3(wide + 0.04, 0.05, reach / rows + 0.04), tilt * Quat::from_rotation_x(s * 0.05), mul_rgb(tone, 0.85 + 0.3 * hash2(i, 7)));
+            }
+            continue;
+        }
         b.mat(MAT_SNOW);
         b.rbox_rot(ridge + down * (reach * 0.5 - 0.05) + up * 0.25, v3(wide + 0.04, 0.26, reach + 0.10), tilt, 0.09, SNOW);
         b.mat(MAT_ICE);
@@ -1143,7 +1168,8 @@ static PLANS: LazyLock<[Plan; KINDS.len()]> = LazyLock::new(|| {
         Kind::Canopy => canopy(),
         Kind::Burger => burger(),
         Kind::Mercy => mercy(),
-        _ => lodge(k as i32 - Kind::Lodge0 as i32),
+        Kind::Cabin0 | Kind::Cabin1 | Kind::Cabin2 | Kind::Cabin3 | Kind::Cabin4 | Kind::Cabin5 => lodge(k as i32 - Kind::Cabin0 as i32, false),
+        _ => lodge(k as i32 - Kind::Lodge0 as i32, true),
     })
 });
 
@@ -1169,7 +1195,7 @@ static MESHES: LazyLock<Vec<(Kind, u8, Part)>> = LazyLock::new(|| {
 });
 
 pub fn count() -> usize {
-    MESHES.len()
+    MESHES.len() + panels::count()
 }
 
 /// Position of a mesh among those of the town.
@@ -1178,6 +1204,9 @@ pub fn mesh(kind: Kind, storey: u8, part: Part) -> Option<usize> {
 }
 
 pub fn build(k: usize) -> MeshData {
+    if let Some(k) = k.checked_sub(MESHES.len()) {
+        return panels::build(k);
+    }
     let (kind, storey, part) = MESHES[k];
     let plan = plan(kind);
     let mut b = MeshBuilder::new(MAT_PLAIN);
@@ -1207,6 +1236,9 @@ pub fn build(k: usize) -> MeshData {
 }
 
 pub fn traits(k: usize) -> MeshTraits {
+    if let Some(k) = k.checked_sub(MESHES.len()) {
+        return panels::traits(k);
+    }
     MeshTraits { kind: MeshKind::Full, organic: false, casts_shadow: MESHES[k].2 == Part::Shell, water: false, shadow_mesh: None }
 }
 
@@ -1418,8 +1450,7 @@ mod tests {
     fn plans_have_solid_boxes_and_light_meshes() {
         for k in 0..count() {
             let m = build(k);
-            let (kind, storey, part) = MESHES[k];
-            println!("{kind:?} {storey} {part:?}: {} tris", m.indices.len() / 3);
+            println!("{:?}: {} tris", MESHES.get(k), m.indices.len() / 3);
             assert!(m.vertices.len() < 60_000 && !m.indices.is_empty());
         }
         for kind in KINDS {

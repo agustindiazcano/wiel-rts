@@ -350,9 +350,9 @@ class Head:
     def __init__(self, who, at, size=1.0):
         d = np.load(Path(__file__).parent / "anatomy" / f"{who}_head.npz")
         self.v, self.t, self.eyes = d["v"] * size + A(*at), d["t"], d["eyes"] * size + A(*at)
-        # The neck is cut where the collar hides it
+        # The neck is cut where the collar hides it; what is under the chin stays
         q = (self.v - A(*at)) / size
-        keep = (q[:, 1] > -0.115) | (np.hypot(q[:, 0], q[:, 2] + 0.078) < 0.058 + np.clip(q[:, 1] + 0.150, 0, 1) * 0.35)
+        keep = (q[:, 1] > -0.115) | ((q[:, 1] > -0.140) & (q[:, 2] > -0.050)) | (np.hypot(q[:, 0], q[:, 2] + 0.078) < 0.058 + np.clip(q[:, 1] + 0.150, 0, 1) * 0.35)
         self.t = self.t[keep[self.t].all(1)]
         self.at, self.size, self.woman = A(*at), size, who == "female"
         self.fine = Fine(self.v, self.t, fold=0.0022, strength=0.42, soft=26)
@@ -417,7 +417,8 @@ class Head:
                     c = c * (1 - lid[:, None] * lash * A(0.45, 0.55, 0.50))
             if crop is not None:
                 edge = (z < -0.062 + np.clip(y - 0.02, 0, 0.1) * 0.5) & (y > -0.030 - np.clip(-z - 0.1, 0, 0.07) * 0.5) & (x < 0.0775) | (y > 0.066 - x * 0.25)
-                c = np.where((edge & (noise3(q, 800, 1) > -0.40))[:, None], crop * grain(p), c)
+                thin = (noise3(q, 800, 1) < -0.40)[:, None]  # the scalp shows a little between the hairs
+                c = np.where(edge[:, None], np.where(thin, crop * 0.8 + c * 0.2, crop * grain(p)), c)
             wet = np.clip(mouth * 0.9, 0, 1)
             shine = 0.58 - 0.10 * soft(0, -0.02, 0, (0.016, 0.03)) - 0.07 * soft(0, 0.05, 0, (0.03, 0.02))
             return c, (shine * (1 - wet) + 0.38 * wet).astype(np.float32)

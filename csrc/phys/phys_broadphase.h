@@ -118,8 +118,9 @@ static void search(WkPhys *p, const WkStep *step, WkBodies *b, uint32_t s, int o
     float extent = r + p->widest + 2.0f * reach;
     int32_t x0 = cell_at(p, x - extent), x1 = cell_at(p, x + extent);
     int32_t z0 = cell_at(p, z - extent), z1 = cell_at(p, z + extent);
-    if (x1 - x0 >= GRID_X) x1 = x0 + GRID_X - 1;
-    if (z1 - z0 >= GRID_Z) z1 = z0 + GRID_Z - 1;
+    /* In 64 bits: from very far away the difference does not fit in 32, and the loop would hardly end */
+    if ((int64_t)x1 - x0 >= GRID_X) x1 = x0 + GRID_X - 1;
+    if ((int64_t)z1 - z0 >= GRID_Z) z1 = z0 + GRID_Z - 1;
     uint32_t xa = (uint32_t)x0 % GRID_X, xb = (uint32_t)x1 % GRID_X, body = p->body_of[s];
     const f8 px = f8_set(x), py = f8_set(y), pz = f8_set(z), pr = f8_set(r + reach), mine = f8_set(reach);
     float v[3];

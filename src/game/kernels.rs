@@ -7,7 +7,7 @@ use glam::{Quat, Vec3};
 use crate::game::ragdoll::{Batch, Motion};
 use wiel_engine::sea::{MAX_WAVES, MAX_WHIRLPOOLS};
 
-const ABI: u32 = 3;
+const ABI: u32 = 4;
 
 /// Instruction sets of the kernels, from the slowest. A processor without the one that is asked
 /// for gets the best that it has.
@@ -151,7 +151,17 @@ struct RawPhys {
     _private: [u8; 0],
 }
 
+#[repr(C)]
+struct RawStruts {
+    count: u32,
+    first: *const u32,
+    to: *const u16,
+    cost: *const u8,
+    limit: *const u8,
+}
+
 extern "C" {
+    fn wk_struct_hold(struts: *const RawStruts, feet: *const u8, depth: *mut u8, queue: *mut u16) -> u32;
     fn wk_abi() -> u32;
     fn wk_best_isa() -> u32;
     fn wk_phys_create(capacity: u32, boxes: u32, isa: u32) -> *mut RawPhys;
@@ -292,6 +302,21 @@ pub fn blast(pos: &[Vec3], share: &[f32], b: Blast, kick: &mut [Vec3]) {
     assert!(share.len() == pos.len() && kick.len() == pos.len());
     // SAFETY: the three arrays have `pos.len()` entries.
     unsafe { wk_blast(pos.len() as u32, pos.as_ptr(), share.as_ptr(), &b.at, b.reach, b.power, b.lift, b.max_speed, kick.as_mut_ptr()) }
+}
+
+/// `Struts::hold` in C17.
+pub fn hold(first: &[u32], to: &[u16], cost: &[u8], limit: &[u8], feet: &[u8], depth: &mut [u8]) -> usize {
+    let n = feet.len();
+    assert!(first.len() == n + 1 && limit.len() == n && depth.len() == n && to.len() == cost.len());
+    assert!(first[n] as usize == to.len() && first.windows(2).all(|w| w[0] <= w[1]) && to.iter().all(|t| (*t as usize) < n));
+    let mut queue = vec![0u16; 4 * n.max(1)];
+    let raw = RawStruts { count: n as u32, first: first.as_ptr(), to: to.as_ptr(), cost: cost.as_ptr(), limit: limit.as_ptr() };
+    // SAFETY: the edges stay within the arrays and every index is below `n`, as checked. A part enters each list at most
+    // once from the level before and once from its own, so half the queue is enough for one.
+    unsafe {
+        assert_eq!(wk_abi(), ABI, "csrc/wiel_kernels.h and kernels.rs do not match");
+        wk_struct_hold(&raw, feet.as_ptr(), depth.as_mut_ptr(), queue.as_mut_ptr()) as usize
+    }
 }
 
 /// Surface, normal and flow at each point.

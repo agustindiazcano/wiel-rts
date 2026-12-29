@@ -1,0 +1,32 @@
+# Build with --features alloc-meter. Run with --headless --novsync --maps target/empty_maps.
+fixeddt 0.016
+map amoeba
+amoeba skip
+amoeba goto -98 -96
+amoeba dive -7
+gfx toaster
+frames 30
+allocs 60 10
+bench 3
+gfx photoreal
+frames 30
+allocs 60 10
+bench 3
+amoeba biomass 240
+amoeba goto 35 62
+amoeba nest 35 62
+amoeba phase 4
+amoeba spawn brute
+amoeba spawn leaper
+amoeba spawn spitter
+amoeba focus 40 68 30 0
+fixeddt 0.05
+frames 210
+fixeddt 0.016
+allocs 60 10
+bench 3
+gfx toaster
+frames 30
+allocs 60 10
+bench 3
+quit

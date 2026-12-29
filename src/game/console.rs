@@ -58,6 +58,8 @@ commands (one per line, '#' comments):
   sites [N]                    BIG CITY: the closest buildings, what is open and where the squad is
   roof SITE                    BIG CITY: sends the selected soldiers to a roof
   enter SITE [FLOOR]           BIG CITY: puts the player inside a building
+  breach X Z [Y] [POWER]       breaks the walls of TOWN and SNOW TOWN there (260: a rocket)
+  building info|restore        what is broken of each building, and all of them as they were
   tp X Z [Y]                   moves the player, on a floor of TOWN with Y
   gfx toaster|photoreal        graphics mode
   assist off|auto|on           CPU assist mode
@@ -88,6 +90,10 @@ commands (one per line, '#' comments):
   plants simple|detailed       trees and palms of PHOTOREAL: those of TOASTER or their own (default)
   abshaders ROUNDS DIR..       GPU time of shader folders, interleaved (use --gpu-timing --novsync)
   omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels
+  crater X Z [POWER]           dig a crater, 1 being that of a charge (SNOW TOWN, EARTH OUTPOST, ANTARCTICA)
+  ice crack|break X Z [R]      crack or open the ice of SNOW TOWN
+  ice tank X Z                 leave a tank on it
+  ground info|restore          craters and holes there are, or the ground as it was made
   god on|off                   ignore player damage
   display tactical|suit|wrist  select combat instruments (F8 cycles)
   hud on|off                   show or hide the HUD (clean captures)
@@ -151,8 +157,11 @@ commands (one per line, '#' comments):
   sights on|off | fire on|off  hold the right / left mouse button
   key NAME on|off              hold a key (w a s d space shift ctrl c v g h i r f j m u q e x y z tab esc enter delete plus minus comma period backspace)
   allies N [ROLE]              hire N soldiers: rifle|smg|gunner|medic, or one of each in turn
+  allies off                   the squad leaves
   mouse X Y [left|right]       move the cursor (0..1) and hold a button
   wound N | arrest N | rescue N   wounds ally N, stops their heart, sends the closest selected soldier for them
+  wound player|enemy [N]|info  the player or N enemy soldiers fall wounded, or says how the wounded do
+  knock player|N [COUNT]       the first COUNT hostiles leap on the player or on ally N
   throw SECONDS                lets go of what the hands hold as if the button had been down that long
   haul [near N|crate]          what the player holds, the wounded, and who carries them; or goes next to ally N or a crate
   drone gun|missile | shop on|off   get a drone, open the shop
@@ -161,6 +170,7 @@ commands (one per line, '#' comments):
   quiet                        removes the hostiles, and no more waves come
   horde infected|aliens N X Z [Y]   N of them in rows from that point; with Y, infected on a floor of TOWN
   foe KIND X Z [alien]         one hostile by the name of its kind, facing the player and with ten times its health
+  hurl N X Y Z  throws live hostile N alive, at that speed
   hit N ZONE DAMAGE [BULLETS]  the player shoots live hostile N in the head, torso or legs, whatever is in the hands
   select all|none | order X Z [run] | follow   RTS squad commands
   editor on|off|undo|redo|save|delete|copy   map editor (`--maps DIR` sets the folder of saved maps)
@@ -511,6 +521,7 @@ impl DebugConsole {
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
                 Some("snowtown" | "snow") => game.switch_map(MapId::SnowTown),
+                Some("amoeba" | "strain") => game.switch_map(MapId::Amoeba),
                 Some("fxlab" | "effects") => game.switch_map(MapId::EffectsLab),
                 Some("gfxlab" | "graphics" | "visual") => game.switch_map(MapId::GraphicsLab),
                 Some("modellab" | "blender") => game.switch_map(MapId::ModelLab),
@@ -518,13 +529,14 @@ impl DebugConsole {
                 Some("showcase" | "models" | "gallery") => game.switch_map(MapId::ModelShowcase),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|snowtown|siege|hollow|vault|desert|terraformation|hiveworld|chimera|lab|waterlab|modellab|fxlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|snowtown|siege|hollow|vault|desert|terraformation|hiveworld|chimera|amoeba|lab|waterlab|modellab|fxlab"),
             },
             "fxlab" => match (parts.get(1).copied(), num(2)) {
                 (Some("auto"), _) => game.effects_lab.by_hand = !on(2),
                 (Some("blow"), Some(k)) => game.blow_bay(k as usize),
                 _ => println!("[console] usage: fxlab auto on|off | fxlab blow 0-4"),
             },
+            "amoeba" => crate::game::amoeba::sandbox::run(game, &parts),
             "showcase" => match parts.get(1).copied() {
                 Some("bay") => match parts.get(2).copied() {
                     Some(q) if game.model_showcase.select_bay_by_name(q) => {
@@ -917,6 +929,14 @@ impl DebugConsole {
                 }
                 None => println!("[console] this map has no buildings to enter"),
             },
+            "breach" => match (num(1), num(2)) {
+                (Some(x), Some(z)) => game.break_wall(Vec3::new(x, num(3).unwrap_or(1.3), z), num(4).unwrap_or(260.0)),
+                _ => println!("[console] breach: {}", game.breach()),
+            },
+            "building" => match parts.get(1) {
+                Some(&"restore") => game.restore_buildings(),
+                _ => game.tell_buildings(),
+            },
             "squad" => match parts.get(1).copied() {
                 Some("crouch") => game.allies.command_stance_selected(Stance::Crouched),
                 Some("prone") => game.allies.command_stance_selected(Stance::Prone),
@@ -1011,7 +1031,6 @@ impl DebugConsole {
                 });
                 println!("[console] stack: {} soldiers", near.map_or(0, |k| game.stack_up(k)));
             }
-            "breach" => println!("[console] breach: {}", game.breach()),
             "entry" => game.report_entry(),
             "point" => game.point_command(parts.get(1).copied().unwrap_or("info")),
             "tilt" => game.player.posed = num(1),
@@ -1095,7 +1114,12 @@ impl DebugConsole {
                 Some("police") => game.player.outfit = Outfit::Policewoman,
                 Some("marine2") => game.player.outfit = Outfit::StudioMarine,
                 Some("police2") => game.player.outfit = Outfit::StudioPolice,
-                _ => println!("[console] usage: outfit marine|marine2|desert|officer|police|police2|gi|wehrmacht|scientist|scientist2|worker"),
+                Some("recruit") => match Outfit::recruit_at(num(2).unwrap_or(1.0) as usize) {
+                    Some(o) => game.player.outfit = o,
+                    None => println!("[console] usage: outfit recruit 1-12"),
+                },
+                Some(way @ ("new" | "old")) => game.allies.enroll(way == "new"),
+                _ => println!("[console] usage: outfit new|old (the squad) | recruit 1-12 | marine|marine2|desert|officer|police|police2|gi|wehrmacht|scientist|scientist2|worker"),
             },
             "models" => match parts.get(1).copied() {
                 Some("textured") => renderer.procedural_soldiers = false,
@@ -1126,6 +1150,30 @@ impl DebugConsole {
             "tpose" => game.player.bind_pose = on(1),
             "inspect" => game.player.inspect_weapon = on(1),
             "sights" => game.input.right_down = on(1),
+            "garage" => {
+                if let Some(car) = game.vehicles.list.iter().find(|v| v.saloon()) {
+                    let shot = match parts.get(1).copied() {
+                        Some("tire") => Some(Vec3::new(3.0,0.35,1.62)),
+                        Some("pane") => Some(Vec3::new(3.0,1.28,0.59)),
+                        _ => None,
+                    };
+                    if let Some(offset) = shot {
+                        let origin = car.pos + car.rotation() * offset;
+                        let dir = car.rotation() * -Vec3::X;
+                        game.fire_bullet(origin, origin, dir, 10.0, 45.0, Some(WeaponKind::Pistol));
+                    }
+                }
+                for v in game.vehicles.list.iter_mut().filter(|v| v.kind.rolls()) {
+                    if v.saloon() {
+                        match parts.get(1).copied() {
+                            Some("open") => v.faults.open = 63,
+                            Some("close") => v.faults.open = 0,
+                            _ => {}
+                        }
+                    }
+                    println!("[console] {} hp={} flats={} glass={} open={} work={}",v.name(),v.hp,v.faults.flats,v.faults.glass,v.faults.open,v.work_left());
+                }
+            }
             "fire" => game.input.left_down = on(1),
             "key" => {
                 if let Some(code) = parts.get(1).copied().and_then(key_code) {
@@ -1149,6 +1197,7 @@ impl DebugConsole {
                 }
             }
             "yaw" => game.player.yaw = num(1).unwrap_or(0.0),
+            "allies" if parts.get(1) == Some(&"off") => game.allies.reset(),
             "allies" => {
                 let role = match parts.get(2).copied() {
                     Some("rifle") => Some(Role::Rifleman),
@@ -1269,6 +1318,32 @@ impl DebugConsole {
                     game.blow_up(Vec3::new(at.x, terrain_height(at.x, at.z) + 0.4, at.z), 5.0, 200.0, true);
                 }
             }
+            "crater" => match (num(1), num(2)) {
+                (Some(x), Some(z)) => {
+                    game.dig(Vec2::new(x, z), num(3).unwrap_or(1.0));
+                    game.report_ground();
+                }
+                _ => println!("[console] usage: crater X Z [POWER]"),
+            },
+            "ice" => match (parts.get(1).copied(), num(2), num(3)) {
+                (Some(way @ ("crack" | "break")), Some(x), Some(z)) => {
+                    let r = num(4).unwrap_or(2.0);
+                    let (open, cracks) = if way == "break" { (r, r * 1.8) } else { (0.0, r) };
+                    game.soil.ice.shatter(Vec2::new(x, z), open, cracks);
+                }
+                (Some("tank"), Some(x), Some(z)) => {
+                    game.vehicles.park(super::vehicles::VehicleKind::Tank, Vec2::new(x, z), 0.5);
+                }
+                _ => println!("[console] usage: ice crack|break|tank X Z [R]"),
+            },
+            "ground" => {
+                match parts.get(1).copied() {
+                    Some("restore") => game.restore_ground(),
+                    Some("info") | None => {}
+                    _ => println!("[console] usage: ground info|restore"),
+                }
+                game.report_ground();
+            }
             "chimera" => game.chimera_command(parts.get(1).copied(), num(2)),
             "mouse" => {
                 // Cursor in 0..1 of the screen, and which button is held.
@@ -1280,9 +1355,15 @@ impl DebugConsole {
                 game.input.handle_mouse_button(MouseButton::Left, held == Some("left"));
                 game.input.handle_mouse_button(MouseButton::Right, held == Some("right"));
             }
-            "wound" => {
-                game.allies.hurt(num(1).unwrap_or(0.0) as usize, 1e4);
-            }
+            "wound" => match parts.get(1).copied() {
+                Some("player") => game.wound_the_player(),
+                Some("enemy") => println!("[console] {} soldiers fell wounded", game.wound_soldiers(num(2).unwrap_or(1.0) as usize)),
+                Some("info") => game.report_wounded(),
+                _ => {
+                    game.allies.hurt(num(1).unwrap_or(0.0) as usize, 1e4);
+                }
+            },
+            "knock" => println!("[console] {} leap", game.knock_down(num(1).map(|n| n as usize), num(2).unwrap_or(1.0) as usize)),
             "arrest" => {
                 let i = num(1).unwrap_or(0.0) as usize;
                 if i < game.allies.allies.len() {
@@ -1352,6 +1433,10 @@ impl DebugConsole {
                     _ => println!("[console] usage: foe KIND X Z [alien]"),
                 }
             }
+            "hurl" => match (num(1), num(2), num(3), num(4)) {
+                (Some(n), Some(x), Some(y), Some(z)) if game.zombies.hurl(n as usize, Vec3::new(x, y, z)) => {}
+                _ => println!("[console] usage: hurl N X Y Z, of a live hostile that can fly"),
+            },
             "hit" => {
                 let zone = match parts.get(2).copied() {
                     Some("head") => Zone::Head,

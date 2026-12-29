@@ -2,7 +2,7 @@
 
 > **Last updated**: 2026-12-29
 
-## Combat HUD, command strip & FPS/shoulder UI pass (2026-12-29, worktree `wiel-ui-check` on `feat/field-interface`)
+## Combat HUD, command strip & FPS/shoulder UI pass (2026-12-29, branch `feat/field-interface-ops`)
 - Unified the battle instruments and command strip in `src/game/combat_ui.rs` so the squad roster cards and their click targets share one geometry (`soldier`, `action`, `clicked_unit`, `clicked_order`), paired each selected/hovered soldier card with a numbered world-space marker, wired clickable command buttons (`F1 ALL`, `F2 CLEAR`, `F3 REGROUP`, `H HOLD`, `T AIM`, `R FIRE RULES`) through the same keyboard handlers in `src/game/mod.rs`, and moved the longer shortcut lists behind hold-`F6` (`CONTROLS` overlay).
 - Refined the tactical/FPS/shoulder/scoped HUD (`combat_ui.rs`, `hud.rs`, `effects.rs`, `ui.rs`, `bag.rs`, `shop.rs`, `menu.rs`): shortcut prompts and squad/gold/level strip hide when aiming down sights or scoped, compass and motion tracker use a lighter slate palette, and `combat_ui.rs` clamps the bottom-left weapon block to `0.172` in Command view so it clears `01 RIFLE` and `F1 ALL` at 4:3 (`960x720`) as well as 16:9 (`1280x720`) and hides the unit hover notice while `F6` is held.
 - Fixed module wiring in `src/game/mod.rs` (declared `combat_ui` and `studio`, removed stray `weapon_anim` from the concurrent branch).
@@ -17,6 +17,55 @@
 - Inventory first. Six focus tabs keep the spatial grid intact, a load report fills the unused second pane, and quick slots and action buttons use the selected item. See `CONTROLS.md`.
 - F8 cycles Tactical, Suit and Wrist. Tactical is the default. See `docs/UI_PLAN.md` for research and trade-offs. The map browser supports category filters. Shared controls, graphics settings, shop and editor use the field palette.
 - The iter build and 35 focused tests passed. The full suite passed 641 with 10 ignored before a small adjustment to clear command hints. Headless tour at 1280x720 and 960x720 with `sandbox/field_tour.txt`. Physical mouse and movement playtesting remains open.
+
+## FPS and ground vehicle service (2026-12-29)
+
+- Verified the iter build and 57 targeted tests. Inspected four PHOTOREAL captures at 960x540. The tire and side window together needed 110 service units and left the hull at 240 HP. The complete suite and manual FPS tuning remain unverified.
+- Read [Field service and small arms](docs/VEHICLE_DAMAGE.md). Run `sandbox/garage_tour.txt` on PROVING STATION. The console command `garage tire` fires across the front wheel and `garage pane` across the front side glass.
+- `vehicles/damage.rs` tracks service work, engine wear, flats and armor. `vehicles/saloon.rs` draws the first drivable hinged body. The original static kits remain independent. Use Backslash beside a panel and Q to equip the repair kit.
+- `player.rs` uses button press events for semi-auto, with a one-shot-per-update limit. `munitions.rs` tests the smoke footprint against sight lines.
+- `hazards.rs` tracks burning fuel separately. `world/loose.rs` lets thrown objects clear the shoreline while preserving obstacles. Permanent decorative fire emitters still use their own rules.
+
+## Ice that breaks (2026-12-29, branch `feat/breaking-ice`)
+- The lake of SNOW TOWN is a sheet of loose cells (`models/ice.rs`). A blast opens a hole with cracks around it; over 450 kg the ice cracks first and then opens. What is left with water on three sides gives way too.
+- Whoever falls floats with the head out, moves slowly, gets cold (it hurts after some 8 s) and climbs out by the edge. Vehicles sink and whoever is inside gets out. Bodies go into the water and rubble disappears.
+- Paths go around the holes (`Nav::drown`). `Floors::forget` has to empty the queue of each field: since large maps are flooded little by little, a path half made would go on across the hole.
+- The lake in TOASTER and PHOTOREAL differs from before in 0.03 % of the pixels (the sheet has other triangles), and looks the same.
+- `sandbox/ice_tour.txt` was looked at. Not played by hand.
+
+## Craters (2026-12-29, branch `feat/live-craters`)
+- Blasts dig the ground on SNOW TOWN, EARTH OUTPOST and ANTARCTICA. `terrain_height` adds what was dug, so feet, wheels, bodies, bullets and props follow it; the mesh is a pool of fine tiles written while playing. Forty craters at most, 1.7 m deep, none under streets and foundations. Restarting fills them.
+- `Game::dig` calls `Limp::disturb`, so bodies at rest fall with the ground, and takes away the rubble that lay there.
+- No earth piles up next to low cover (`Ground::covers`). With the rim, whoever knelt behind sandbags stood 14 cm higher and took 50 % more bullets after the first grenade.
+- A triangle has only one material: in snow it changes to earth where the color is already that of the earth, or the border looks like a saw.
+- TOASTER and PHOTOREAL without the advanced renderer are the same as before, pixel by pixel, in 6 captures of SNOW TOWN and EARTH OUTPOST without craters.
+- Needs `wiel-engine` v0.1.22, already published and pinned. Not played by hand.
+
+## SNOW TOWN that breaks (2026-12-29, branch `feat/destructible-snow-town`)
+Four branches joined: flights, the wounded, walls and the new marines. Craters and ice are apart (see below).
+- **Flights**: `tumble.rs` (a living body falls as a ragdoll, lies and gets up) and `shock.rs` (a blast pushes, throws or tears apart by distance, power and weight; behind something solid, 15 % of the damage and no push). `zombie/stumble.rs` connects the hostiles, `thrown.rs` the squad and the player. Aliens, raptors, android, juggernaut, amalgam, scarab and mantis have a ragdoll (`models/remains.rs`).
+- **The wounded**: `wounded.rs` and `zombie/wounded.rs`. The squad, enemy soldiers and the player fall wounded and crawl; hostiles leap and hold people down (`pounce.rs`).
+- **Walls**: `models/town/panels.rs`, `world/town/breach.rs`, `ruins.rs`, `debris.rs`, `struts.rs` with its twin in `csrc/phys/struct_graph.h`. Panels break on TOWN and SNOW TOWN, and what loses its supports falls. `Ruins::lost` has the boxes that went away, and `Limp::disturb` wakes the bodies on them.
+- **Marines**: `tools/blender-lab/marines.py`, a man and a woman in three builds; `outfit new|old` for the squad.
+- `World::trace` skips the air over the highest ground. Rays in batches with AVX2 were measured and left out: they gained nothing.
+
+### To go on from here
+- Rubble no longer comes to rest hanging beside a wall (branch `feat/rubble-rest`; captures of `breach_tour.txt` compared with the version before).
+- Benchmarks of 2026-12-29, `iter`, 1280x720, `--headless --novsync`, by turns in one process, alone:
+  - `bench_craters.txt` (LOW, three runs): whole 29 to 31 ms per frame, forty craters 38, the lake with a big hole 32. Craters cost some 7 ms, all of it drawing; update stays at 0.3 ms.
+  - `bench_breach.txt` (LOW, one run): whole 25.3 and 27.6 ms, with six houses broken 28.3 and 27.8. The difference is within the drift of the clock.
+  - `bench_flight.txt` (TOASTER, three runs): forty bodies in the air add some 0.35 ms of update. The whole frame drifts too much (13 to 18 ms in the same state) to say what drawing them costs.
+
+## Lake Valley (2026-12-29, CHIMERA OUTBREAK on the front menu)
+- Use `map amoeba` to play as the organism. The older human campaign still uses `map chimera`.
+- `models/amoeba.rs` defines the lake bed, roads and nest. `world/amoeba` groups props by cell, renders distant buildings, and owns the panes and vehicle layouts. The valley uses TOWN floors and parked vehicle kits. A jump toward a window crosses the sill. A host needs a broken pane first.
+- `amoeba/avatar.rs`, `view.rs` and `rts.rs` share the selected body. Use C to switch between first and third person, V for command, T for another body, R for the Alpha and Tab for the nest. Hold E to eat a corpse. See CONTROLS.md for orders and groups.
+- `amoeba/mission.rs` handles the five phases and DNA upgrades. `people.rs` drives the roadblocks and military waves. A vehicle's departure delay is separate from the intervals between passengers. The windshield overlay uses the same rectangle for hits and rendering. The stock cab behind it remains opaque.
+- `sandbox/amoeba_tour.txt` stages the opening, dive, barn, nest, hosts and convoy. The script grants DNA and jumps between phases. `sandbox/bench_amoeba.txt` measures the lake and town in both graphics modes using the alloc-meter feature.
+- `amoeba/playthrough.rs` plays the whole mission with keys and mouse, from the lake to the victory. The author of the test measured 11 victories in 12 starts, in 4:38 to 8:54; it takes 20 to 40 s and has never run on Linux.
+- Paths: over 80,000 cells (`LARGE` in `nav/floors.rs`) a field is flooded little by little, 14,000 cells per frame, and stops when it gets to whoever asked. Before, each new goal looked over the whole valley at once: frames of 30 to 55 ms. TOWN, SNOW TOWN and HOSPITAL SIEGE are smaller and keep the old way.
+- 151 tests of the mode and what it touches passed, and then 81 with the new paths. The whole suite has not run: it goes on GitHub. The 13 captures of the tour were looked at in TOASTER and PHOTOREAL.
+- UHD 620, iter with alloc-meter, 1280x720, `sandbox/bench_amoeba.txt`, second of two runs, TOASTER / PHOTOREAL: lake 78.5 / 50.7 FPS, town in the war 104.9 / 64.4. No hitches, update 0.3 to 0.5 ms, `game_p50=0`. The first run had frames of 170 to 250 ms in the submission to the GPU, which did not come back.
 
 ## Blows that are felt (2026-12-28, branch `feat/hit-reactions`, not published)
 - `zombie/jolt.rs`: each bullet adds to a load that drains fast, measured on somebody of 80 kg. Over 34 a step back, over 95 a fall of 1 to 1.8 s, and at least 3.5 s on its feet before the next one. Legs and head count for more. Bosses and the stalker take 2.5 times as much.

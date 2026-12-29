@@ -6,7 +6,7 @@ use glam::Vec3;
 
 use wiel_engine::mesh::builder::*;
 use wiel_engine::mesh::grid::grid;
-use super::{antarctica, bigcity, carrier, chimera, city, custom, desert, downtown, fortress, hive_world, jungle, lab, normandy, planet, starship, water_lab};
+use super::{antarctica, bigcity, carrier, chimera, city, custom, desert, downtown, fortress, hive_world, jungle, lab, normandy, planet, relief, starship, water_lab};
 use wiel_engine::math::Ray;
 use wiel_engine::types::*;
 
@@ -42,6 +42,8 @@ pub enum GroundProfile {
     Effects = 20,
     /// Flat up to the hills around: the floors are measured from it.
     SnowTown = 21,
+    /// Valley with a deep lake, barn and flat town.
+    Amoeba = 22,
 }
 
 #[cfg(not(test))]
@@ -50,6 +52,7 @@ static GROUND_PROFILE: AtomicU8 = AtomicU8::new(GroundProfile::Rolling as u8);
 #[cfg(not(test))]
 pub fn set_ground_profile(p: GroundProfile) {
     GROUND_PROFILE.store(p as u8, Ordering::Relaxed);
+    relief::open(None);
 }
 
 #[cfg(not(test))]
@@ -65,6 +68,7 @@ thread_local!(static GROUND_PROFILE: AtomicU8 = const { AtomicU8::new(GroundProf
 #[cfg(test)]
 pub fn set_ground_profile(p: GroundProfile) {
     GROUND_PROFILE.with(|g| g.store(p as u8, Ordering::Relaxed));
+    relief::open(None);
 }
 
 #[cfg(test)]
@@ -79,6 +83,10 @@ fn city_height(x: f32, z: f32) -> f32 {
 
 /// Upper bound of `terrain_height` where fights happen; particles above it skip the ground test.
 pub fn terrain_ceiling() -> f32 {
+    natural_ceiling() + if relief::any() { super::craters::RIM } else { 0.0 }
+}
+
+fn natural_ceiling() -> f32 {
     match ground_profile() {
         p if p == GroundProfile::Leo as u8 => 100.0,
         p if p == GroundProfile::City as u8 => city::CURB_H,
@@ -90,6 +98,7 @@ pub fn terrain_ceiling() -> f32 {
         p if p == GroundProfile::Jungle as u8 => jungle::MAX_HEIGHT,
         p if p == GroundProfile::Antarctica as u8 => antarctica::MAX_HEIGHT,
         p if p == GroundProfile::SnowTown as u8 => super::snowtown::MAX_HEIGHT,
+        p if p == GroundProfile::Amoeba as u8 => super::amoeba::MAX_HEIGHT,
         p if p == GroundProfile::Fortress as u8 => fortress::MAX_HEIGHT,
         p if p == GroundProfile::Lab as u8 => lab::MAX_HEIGHT,
         p if p == GroundProfile::Normandy as u8 => normandy::MAX_HEIGHT,
@@ -134,8 +143,14 @@ pub fn raycast_ground(ray: &Ray, range: f32) -> Option<Vec3> {
     None
 }
 
-/// Ground height of the active map.
+/// Ground height of the active map, with its craters and the holes of its ice.
+#[inline]
 pub fn terrain_height(x: f32, z: f32) -> f32 {
+    relief::bend(natural_height(x, z), x, z)
+}
+
+/// Ground height as the map was made.
+pub fn natural_height(x: f32, z: f32) -> f32 {
     match ground_profile() {
         p if p == GroundProfile::Leo as u8 => crate::game::leo::height(x,z),
         p if p == GroundProfile::City as u8 => city_height(x, z),
@@ -147,6 +162,7 @@ pub fn terrain_height(x: f32, z: f32) -> f32 {
         p if p == GroundProfile::Jungle as u8 => jungle::height(x, z),
         p if p == GroundProfile::Antarctica as u8 => antarctica::height(x, z),
         p if p == GroundProfile::SnowTown as u8 => super::snowtown::height(x, z),
+        p if p == GroundProfile::Amoeba as u8 => super::amoeba::height(x, z),
         p if p == GroundProfile::Fortress as u8 => fortress::height(x, z),
         p if p == GroundProfile::Lab as u8 => lab::height(x, z),
         p if p == GroundProfile::Normandy as u8 => normandy::height(x, z),
@@ -178,6 +194,8 @@ pub fn ground_soil(x: f32, z: f32) -> Option<[u8; 3]> {
         super::effects_lab::soil(x, z)
     } else if is(GroundProfile::SnowTown) {
         super::snowtown::soil(x, z)
+    } else if is(GroundProfile::Amoeba) {
+        super::amoeba::soil(x, z)
     } else if is(GroundProfile::Planet) || is(GroundProfile::Chimera) {
         Some([40, 37, 35])
     } else {

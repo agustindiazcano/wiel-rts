@@ -49,11 +49,16 @@ impl Jolt {
             *t = (*t - dt).max(0.0);
         }
     }
+
+    /// Back on its feet: it holds on them for a while.
+    pub fn got_up(&mut self) {
+        (self.load, self.down, self.firm) = (0.0, 0.0, NEXT_FALL);
+    }
 }
 
 impl ZombieKind {
     /// Kilos of one of the usual size.
-    fn weight(self, xeno: bool) -> f32 {
+    pub(super) fn weight(self, xeno: bool) -> f32 {
         match self {
             Self::Shambler => if xeno { 85.0 } else { 70.0 },
             Self::Runner => if xeno { 65.0 } else { 58.0 },
@@ -80,13 +85,31 @@ impl ZombieKind {
 }
 
 impl ZombieManager {
+    /// Those that may be too heavy for ice, with their radius and kilos.
+    pub fn loads(&self, mut f: impl FnMut(Vec2, f32, f32)) {
+        for i in 0..self.death_timer.len() {
+            let kilos = self.kind[i].weight(self.kind[i].is_xeno(self.kin(i)));
+            if kilos > 300.0 && self.death_timer[i] < 0.0 && self.lift[i].abs() < 0.1 && !self.hidden(i) {
+                f(self.position(i), self.radius[i], kilos);
+            }
+        }
+    }
+
+    /// Those that `falls` says, by their place and how much the water holds them, had the ice under the feet.
+    pub fn drop_in(&mut self, falls: impl Fn(Vec2, f32) -> bool) {
+        for i in 0..self.death_timer.len() {
+            if self.lift[i] == 0.0 && falls(self.position(i), self.flesh[i].harm.status.bog) {
+                self.lift[i] = -crate::game::models::ice::AFLOAT;
+            }
+        }
+    }
+
     /// Whoever lives feels a blow of `damage` points that came along `dir` and met it at `at`.
     pub(super) fn feel(&mut self, i: usize, zone: Zone, at: Vec3, dir: Vec3, damage: f32) {
         let kind = self.kind[i];
-        // Nothing stops the one that hunts nor a boss for long.
-        let tough = if self.boss[i] || self.home[i] == super::HUNTER { 2.5 } else { 1.0 };
-        let force = damage * PERSON / (kind.weight(kind.is_xeno(self.kin(i))) * tough);
-        if self.death_timer[i] >= 0.0 || force < FELT {
+        let force = damage * PERSON / self.kilos(i);
+        // Whoever is a ragdoll is pushed as one: `Limp::hit`.
+        if !self.fights(i) || force < FELT || self.flesh[i].tumble.active() {
             return;
         }
         let front = Vec2::new(self.yaw[i].sin(), self.yaw[i].cos());
@@ -118,22 +141,42 @@ impl ZombieManager {
             return;
         }
         jolt.step = NEXT_STEP;
-        let (time, speed) = if falls {
-            jolt.down = (DOWN.0 * load / FALLS).min(DOWN.1);
-            jolt.firm = jolt.down + RISE + NEXT_FALL;
-            (jolt.down + RISE, 3.4)
-        } else {
-            (0.16 + 0.12 * (load / FALLS).min(1.0), 1.5 + 1.8 * (load / FALLS).min(1.0))
-        };
+        if falls {
+            let speed = 3.4 * (load / FALLS).min(1.6);
+            return self.knock_down(i, Vec3::new(push.x * speed, 1.0, push.y * speed), DOWN.0 * load / FALLS);
+        }
+        let (time, speed) = (0.16 + 0.12 * (load / FALLS).min(1.0), 1.5 + 1.8 * (load / FALLS).min(1.0));
         self.stagger[i] = self.stagger[i].max(time);
         self.attack_cooldown[i] = self.attack_cooldown[i].max(time);
         self.hold_fire[i] = 0.0;
         (self.vel_x[i], self.vel_z[i]) = (push * speed).into();
     }
 
+    /// Kilos of `i`, for whatever pushes it. Nothing stops the one that hunts nor a boss for long.
+    pub(super) fn kilos(&self, i: usize) -> f32 {
+        let tough = if self.boss[i] || self.home[i] == super::HUNTER { 2.5 } else { 1.0 };
+        self.kind[i].weight(self.kind[i].is_xeno(self.kin(i))) * tough
+    }
+
+    /// It falls with `push` as speed for `stay` seconds: as a ragdoll, if it can be one and there is room (`stumble`
+    /// says so in this same frame), or on its face.
+    pub(super) fn knock_down(&mut self, i: usize, push: Vec3, stay: f32) {
+        let stay = stay.min(DOWN.1);
+        self.flesh[i].tumble.fall(push, stay);
+        let jolt = &mut self.flesh[i].jolt;
+        jolt.down = jolt.down.max(stay);
+        jolt.firm = jolt.down + RISE + NEXT_FALL;
+        let time = jolt.down + RISE;
+        self.stagger[i] = self.stagger[i].max(time);
+        self.attack_cooldown[i] = self.attack_cooldown[i].max(time);
+        self.hold_fire[i] = 0.0;
+        let along = Vec2::new(push.x, push.z).clamp_length_max(5.5);
+        (self.vel_x[i], self.vel_z[i]) = along.into();
+    }
+
     /// Whether a blow has it on the ground.
     pub fn is_down(&self, i: usize) -> bool {
-        self.flesh[i].jolt.down > 0.0
+        self.flesh[i].jolt.down > 0.0 || self.flesh[i].tumble.active()
     }
 
     /// The flash of a hit for the shaders: five bits of light and three that say where the blow went.

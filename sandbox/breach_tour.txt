@@ -1,0 +1,87 @@
+# Walls that break and houses that fall, on SNOW TOWN and TOWN. Run it with:
+# target/iter/wiel_rts.exe --headless --size 1280x720 --script sandbox/breach_tour.txt --exit-after-script --maps sandbox/out/empty
+map snowtown
+gfx high
+tod day
+fixeddt 0.016
+god on
+quiet
+hud off
+wait 2
+# A wooden house of the main street, before
+cam pose -3 3 1 -11 1.6 9
+wait 0.3
+screenshot sandbox/out/breach_before.png
+breach -10.2 9 1.3
+wait 0.12
+screenshot sandbox/out/breach_dust.png
+wait 4
+screenshot sandbox/out/breach_hole.png
+building info
+# From the inside, through the hole
+cam pose -18 1.7 9 -8 1.2 9
+wait 0.3
+screenshot sandbox/out/breach_inside.png
+# A stone house, three rockets
+cam pose -2 4 20 -12 2.4 28
+wait 0.3
+breach -9.4 26 1.3
+wait 0.4
+breach -9.4 29 1.3
+wait 0.4
+breach -9.4 31 1.3
+wait 4
+screenshot sandbox/out/breach_stone.png
+# The first house loses its front and comes down
+cam pose 0 5 -3 -15 3 9
+breach -10.2 5 1 900
+wait 0.2
+breach -10.2 13 1 900
+wait 0.2
+breach -16 4 1 900
+wait 0.45
+screenshot sandbox/out/breach_falling1.png
+wait 0.5
+screenshot sandbox/out/breach_falling2.png
+wait 0.6
+breach -16 14 1 900
+wait 0.8
+breach -21.5 9 1 900
+wait 1
+building info
+wait 5
+screenshot sandbox/out/breach_heap.png
+building info
+stats
+cam pose -9 1.7 1 -16 0.8 9
+wait 0.3
+screenshot sandbox/out/breach_heap_near.png
+# TOASTER
+gfx toaster
+cam pose 0 5 -3 -15 3 9
+wait 0.5
+screenshot sandbox/out/breach_toaster.png
+gfx high
+building restore
+wait 0.5
+screenshot sandbox/out/breach_restored.png
+building info
+# TOWN: a house with a flat roof, and the filling station
+map town
+quiet
+wait 2
+cam pose 38 7 62 50 2 76
+wait 0.3
+screenshot sandbox/out/breach_town_before.png
+breach 50 70.3 1.3 300
+wait 0.3
+breach 47 70.3 1.3 300
+wait 4
+screenshot sandbox/out/breach_town.png
+cam pose 38 6 -8 25 2 -21
+breach 28.5 -17.5 1 2000
+wait 0.2
+breach 28.5 -24.5 1 2000
+wait 5
+screenshot sandbox/out/breach_canopy.png
+building info

@@ -220,7 +220,7 @@ impl Nav {
                 self.blocked[i] = !world.walkable(center(self.size, i));
             }
         }
-        for c in world.colliders().filter(|c| c.max.x > lo.x - 1.0 && c.min.x < hi.x + 1.0 && c.max.z > lo.y - 1.0 && c.min.z < hi.y + 1.0) {
+        for c in world.colliders().chain(world.town.iter().flat_map(|t| t.grounded())).filter(|c| c.max.x > lo.x - 1.0 && c.min.x < hi.x + 1.0 && c.max.z > lo.y - 1.0 && c.min.z < hi.y + 1.0) {
             self.block(c, lo, hi);
         }
         for o in &world.barriers.list {
@@ -228,12 +228,40 @@ impl Nav {
                 self.block(&c, lo, hi);
             }
         }
+        if let (Some(town), Some(floors)) = (&world.town, &mut self.floors) {
+            floors.touch(town, lo, hi, &self.blocked);
+        }
         let (xs, ys) = (self.range(lo.x, hi.x), self.range(lo.y, hi.y));
         for f in &mut self.fields {
             let a = f.area;
             if a.x < xs.end && a.x + a.span > xs.start && a.y < ys.end && a.y + a.span > ys.start {
                 (f.goal, f.used) = (usize::MAX, 0);
             }
+        }
+        self.prey_timer = 0.0;
+    }
+
+    /// The ice opened between `lo` and `hi`: nobody goes that way. Only a new `rebuild` closes it again.
+    pub fn drown(&mut self, lo: Vec2, hi: Vec2) {
+        let (lo, hi) = (lo - 2.0, hi + 2.0);
+        for y in self.range(lo.y, hi.y) {
+            for x in self.range(lo.x, hi.x) {
+                let i = y * self.size + x;
+                let c = center(self.size, i);
+                let wet = [Vec2::ZERO, Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y].iter().any(|d| crate::game::models::relief::is_hole(c.x + d.x * 0.45, c.y + d.y * 0.45));
+                if wet {
+                    self.blocked[i] = true;
+                    if let Some(f) = &mut self.floors {
+                        f.drown(i);
+                    }
+                }
+            }
+        }
+        if let Some(f) = &mut self.floors {
+            f.forget();
+        }
+        for f in &mut self.fields {
+            (f.goal, f.used) = (usize::MAX, 0);
         }
         self.prey_timer = 0.0;
     }

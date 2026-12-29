@@ -177,18 +177,38 @@ fn they_stay_on_the_floors_of_town() {
 }
 
 #[test]
-fn creatures_fall_in_their_own_way() {
+fn creatures_fall_too_and_the_giants_in_their_own_way() {
     let mut f = Field::new(MapId::EarthOutpost, 0, ZombieKind::Shambler);
     f.foes.settle(Vec2::new(0.0, 5.0), ZombieKind::Raptor, 0);
     f.foes.settle_xeno(Vec2::new(3.0, 5.0), ZombieKind::Shambler, 0);
-    f.foes.settle(Vec2::new(-3.0, 5.0), ZombieKind::Soldier, 0);
+    f.foes.settle(Vec2::new(-3.0, 5.0), ZombieKind::Rex, 0);
     (0..3).for_each(|i| assert!(f.foes.hurt(i, 1e6)));
     f.run(0.5);
-    assert_eq!([0, 1, 2].map(|i| f.foes.limp_of(i).is_some()), [false, false, true]);
+    assert_eq!([0, 1, 2].map(|i| f.foes.limp_of(i).is_some()), [true, true, false]);
     // Turned off, nobody has one.
     f.limp.set_on(false);
     f.run(0.1);
-    assert!(f.bodies() == 0 && f.foes.limp_of(2).is_none());
+    assert!(f.bodies() == 0 && f.foes.limp_of(0).is_none());
+}
+
+/// Every creature that has a ragdoll ends lying on the ground, neither in it nor on its feet, and comes to rest.
+#[test]
+fn every_creature_comes_to_rest() {
+    use ZombieKind::*;
+    for (kind, alien) in [(Shambler, true), (Runner, true), (Brute, true), (Raptor, false), (Android, false), (Juggernaut, false), (Amalgam, false), (Scarab, false), (Mantis, false)] {
+        let mut f = Field::new(MapId::EarthOutpost, 0, Shambler);
+        if alien { f.foes.settle_xeno(Vec2::new(0.0, 5.0), kind, 0) } else { f.foes.settle(Vec2::new(0.0, 5.0), kind, 0) }
+        f.run(0.05);
+        assert!(f.foes.hurt(0, 1e6));
+        f.run(0.1);
+        let k = f.limp.pool.slot(f.foes.limp_of(0).expect("a ragdoll")).unwrap();
+        let start = f.limp.pool.lies(k).0;
+        f.run(9.0);
+        let (hips, low, _) = f.limp.pool.lies(k);
+        let ground = terrain_height(hips.x, hips.z);
+        assert!(!f.limp.pool.is_moving(k), "{kind:?} does not stop");
+        assert!((-0.1..0.35).contains(&(low - ground)) && hips.y - ground < 0.75 * f.limp.pool.outline(k).1.max(1.0) && hips.distance(start) < 3.0, "{kind:?}: hips at {hips}, lowest {low}, ground {ground}");
+    }
 }
 
 /// From the middle of a flight of stairs they go down it, never through it.
