@@ -423,6 +423,7 @@ pub struct BulletHit {
     pub pos: Vec3,
     pub killed: bool,
     pub kind: ZombieKind,
+    pub xeno: bool,
     pub zone: Zone,
 }
 
@@ -3332,7 +3333,8 @@ impl ZombieManager {
             self.rouse(i, Vec2::new(origin.x, origin.z));
             self.feel(i, zone, origin + dir * t, dir, raw);
         }
-        Some(BulletHit { pos: origin + dir * t, killed, kind, zone })
+        let xeno = kind.is_xeno(self.kin(i));
+        Some(BulletHit { pos: origin + dir * t, killed, kind, xeno, zone })
     }
 
     /// Extra damage of a hit on hostile `i` if it suspects nothing.
@@ -3455,7 +3457,8 @@ impl ZombieManager {
                     self.knock_down(i, v, 0.0);
                 }
             }
-            out_hits.push(BulletHit { pos: self.aim_point(i, Zone::Torso), killed, kind: self.kind[i], zone: Zone::Torso });
+            let xeno = self.kind[i].is_xeno(self.kin(i));
+            out_hits.push(BulletHit { pos: self.aim_point(i, Zone::Torso), killed, kind: self.kind[i], xeno, zone: Zone::Torso });
         }
     }
 
@@ -3529,7 +3532,8 @@ impl ZombieManager {
             if !killed {
                 self.rouse(i, from);
             }
-            out_hits.push(BulletHit { pos: self.aim_point(i, Zone::Torso), killed, kind: self.kind[i], zone: Zone::Torso });
+            let xeno = self.kind[i].is_xeno(self.kin(i));
+            out_hits.push(BulletHit { pos: self.aim_point(i, Zone::Torso), killed, kind: self.kind[i], xeno, zone: Zone::Torso });
         }
     }
 
@@ -3588,13 +3592,101 @@ impl ZombieManager {
                 let m = &mut self.mind[idx];
                 (m.lead, m.trail, m.aware) = (origin, 6.0, 1.0);
             }
+            let xeno = kind.is_xeno(if self.alien[idx] { MapId::AlienHive } else { self.map_id });
             out_hits.push(BulletHit {
                 pos: Vec3::new(z_pos.x, terrain_height(z_pos.x, z_pos.y) + self.lift[idx] + 1.05, z_pos.y),
                 killed,
                 kind,
+                xeno,
                 zone: Zone::Torso,
             });
         });
+    }
+
+    /// Piercing W40k-style Melta Gun superheated thermal fusion beam.
+    /// Targets within `half_range` (Melta Range) take 2.0x catastrophic thermal damage and vaporize on kill.
+    pub fn melta_beam(
+        &mut self,
+        origin: Vec3,
+        dir: Vec3,
+        reach: f32,
+        half_range: f32,
+        damage: f32,
+        out_hits: &mut Vec<BulletHit>,
+    ) -> bool {
+        out_hits.clear();
+        let fwd = dir.normalize_or(Vec3::Z);
+        let fwd_xz = Vec2::new(fwd.x, fwd.z).normalize_or(Vec2::Y);
+        let mut any_melta_range = false;
+        let len = self.death_timer.len();
+        for i in 0..len {
+            if self.death_timer[i] >= 0.0 || self.hidden(i) {
+                continue;
+            }
+            let center = self.aim_point(i, Zone::Torso);
+            let to = center - origin;
+            let along = to.dot(fwd);
+            if along < -0.3 || along > reach + self.radius[i] {
+                continue;
+            }
+            let perp_sq = (to - fwd * along.max(0.0)).length_squared();
+            let beam_r = 0.72 + self.radius[i];
+            if perp_sq > beam_r * beam_r {
+                continue;
+            }
+            let close = along <= half_range;
+            any_melta_range |= close;
+            let hit_dmg = if close { damage * 2.0 } else { damage };
+            self.flesh[i].harm.status.ignite();
+            self.scorched |= self.home[i] == HUNTER;
+            let push = fwd_xz * profile(self.kin(i), self.kind[i]).knockback * if close { 2.2 } else { 1.4 };
+            self.vel_x[i] += push.x;
+            self.vel_z[i] += push.y;
+            let killed = self.hurt(i, hit_dmg);
+            if killed {
+                // Catastrophic thermal vaporization / dismemberment
+                self.rend(i, origin, hit_dmg * 1.4, if close { 0.15 } else { 0.35 }, true);
+            }
+            let xeno = self.kind[i].is_xeno(self.kin(i));
+            out_hits.push(BulletHit { pos: center, killed, kind: self.kind[i], xeno, zone: Zone::Torso });
+        }
+        any_melta_range
+    }
+
+    /// Skyrim/Fallout-style wounded bleeding trails: hurt zombies/aliens drip blood/yellow-green acid
+    /// onto the terrain as they move, and damaged robots crackle with electric sparks & leak dark oil.
+    pub fn bleed_trails(&mut self, dt: f32, effects: &mut crate::game::effects::Effects, gore: &mut crate::game::gore::Gore) {
+        if dt <= 0.0 {
+            return;
+        }
+        let mut rng = crate::game::dice::dice();
+        let len = self.death_timer.len();
+        let mut emitted = 0usize;
+        for i in 0..len {
+            if emitted >= 6 {
+                break;
+            }
+            if self.death_timer[i] >= 0.0 || self.hidden(i) {
+                continue;
+            }
+            let ratio = self.hp[i] / self.max_hp[i].max(1.0);
+            if ratio >= 0.72 {
+                continue;
+            }
+            // More severe wounds bleed/spark more frequently (0.6..2.4 drips/sec per injured unit).
+            let rate = (1.0 - ratio) * 2.6;
+            if !rng.gen_bool((rate * dt).clamp(0.0, 0.35) as f64) {
+                continue;
+            }
+            let feet = self.feet(i);
+            let xeno = self.kind[i].is_xeno(self.kin(i));
+            let bkind = crate::game::effects::BloodKind::of_hostile(self.kind[i], xeno);
+            effects.spawn_bleed_drip(feet + Vec3::Y * 0.45, bkind);
+            if ratio < 0.40 && rng.gen_bool(0.35) {
+                gore.stain_kind(feet, rng.gen_range(0.28..0.48) * self.scale[i], bkind);
+            }
+            emitted += 1;
+        }
     }
 
     /// The first living hostile within `range` of `pos`, searching from a random entry (`pick` 0..1).

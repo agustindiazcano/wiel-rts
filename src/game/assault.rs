@@ -961,7 +961,7 @@ impl Assault {
         let kick = if e.firing { 1.0 - (t * 12.0).fract() } else { 0.0 };
         let sway = Vec3::new(0.007 * (t * 4.5).sin(), -0.008 * (t * 9.0).sin().abs(), 0.0) * e.stride;
         let local = Mat4::from_translation(Vec3::new(-0.085, -0.165, 0.33 - 0.035 * kick) + sway) * Mat4::from_rotation_x(-0.030 * kick);
-        soldier::submit_viewmodel(renderer, view, local, WeaponKind::AssaultRifle, 0.0, None, Outfit::Marine, [0.72, 0.92, 1.18, 1.0]);
+        soldier::submit_viewmodel(renderer, view, local, WeaponKind::AssaultRifle, 0.0, 0.0, None, Outfit::Marine, [0.72, 0.92, 1.18, 1.0]);
         if self.view() == View::NightVision {
             let from = e.eye + e.dir * 0.9 + right * 0.085 - up * 0.10;
             let to = e.eye + e.dir * 42.0;
