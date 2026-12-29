@@ -2,8 +2,10 @@ use glam::{Quat, Vec2, Vec3};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
+use wiel_engine::lights::{AreaLight, SpotLight};
 use wiel_engine::math::{Aabb, Transform};
-use crate::game::models::{grass_cover, terrain_height};
+use crate::game::models::chassis::{self, Motion};
+use crate::game::models::{foliage, grass_cover, terrain_ceiling, terrain_height};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::spatial::SpatialGrid;
 use wiel_engine::types::InstanceRaw;
@@ -15,20 +17,36 @@ pub mod bigcity;
 mod blackstorm;
 pub mod built;
 pub mod hive_world;
+pub mod hollow;
+pub mod vault;
 pub mod open;
 mod carrier;
+pub mod chimera;
 pub mod fortress;
 mod antarctica;
 mod jungle;
+pub mod effects_lab;
+pub mod snowtown;
+pub mod amoeba;
+pub mod graphics_lab;
+pub mod anim_lab;
+pub mod model_lab;
+pub mod model_showcase;
 mod lab;
 mod made;
 mod water_lab;
 mod city;
 mod wallstreet;
 pub mod normandy;
+pub mod siege;
+pub mod station_test;
 pub mod town;
 mod edit;
+#[cfg(test)]
+mod traces;
 pub mod hull;
+pub mod loose;
+pub mod proving;
 pub mod refinery;
 
 pub use blackstorm::MACHINE_CITY_Z;
@@ -57,7 +75,7 @@ pub enum Spot {
     /// Block of BIG CITY and center of the piece.
     Street(u16, Vec3),
     /// Car of the traffic.
-    Traffic(usize),
+    Traffic,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -119,7 +137,7 @@ pub struct Fire {
 }
 
 impl Fire {
-    fn new(pos: Vec3, size: f32) -> Self {
+    pub(super) fn new(pos: Vec3, size: f32) -> Self {
         // Out of step with each other
         Self { pos, size, burn: Burn::Wreck, flame: 0.0, smoke: pos.x.abs().fract() * 0.4 }
     }
@@ -130,6 +148,15 @@ impl Fire {
 pub enum Surface {
     Wall,
     Ground,
+    Metal,
+}
+
+/// Material at a bullet impact, when it can be tied to a prop collider.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ImpactMaterial {
+    Wall,
+    Wood,
+    Metal,
 }
 
 pub struct World {
@@ -145,8 +172,12 @@ pub struct World {
     /// Map-specific hostile entry points (empty = ring around the arena).
     pub spawn_points: Vec<Vec2>,
     pub sirens: Vec<Siren>,
+    /// What harms on the ground of this map: kind, place and radius.
+    pub stains: Vec<(crate::game::hazards::Stuff, Vec2, f32)>,
     pub signs: Vec<NeonSign>,
     pub spill_lights: Vec<SpillLight>,
+    pub area_lights: Vec<AreaLight>,
+    pub spot_lights: Vec<SpotLight>,
     pub fires: Vec<Fire>,
     /// Turns the warning beacons on.
     pub alarm: bool,
@@ -155,6 +186,11 @@ pub struct World {
     /// Roof and upper walls, hidden when the camera looks inside from above.
     roof: Option<usize>,
     pub roof_hidden: bool,
+    /// Ceilings and lintels: they stop bullets and the view, and nobody bumps into them.
+    pub overhead: Vec<Aabb>,
+    /// Draws the plants of TOASTER in PHOTOREAL too, to compare them.
+    pub plain_plants: bool,
+    pub leaf_distance: f32,
     collider_grid: SpatialGrid,
     /// Props of the map as generated; the editor adds its own after them.
     pub generated: usize,
@@ -162,15 +198,25 @@ pub struct World {
     fixed: Vec<bool>,
     /// Vehicles that somebody drove away, with the lights on their roofs.
     taken: Vec<(usize, StaticProp)>,
+    /// Crates and drums that somebody moved.
+    pub loose: Vec<loose::Loose>,
+    /// Props that went down with a crater, and how much.
+    pub settled: Vec<(usize, f32)>,
     taken_sirens: Vec<Siren>,
     /// Prop that the editor is moving: drawn without the cached shadows.
-    pub held: Option<usize>,
+    pub held: Vec<usize>,
     /// BIG CITY keeps its buildings and streets here instead of in `props`.
     pub city: Option<Box<bigcity::City>>,
+    /// Blocks, plants and glass of the valley of CHIMERA OUTBREAK.
+    pub valley: Option<Box<amoeba::Valley>>,
     /// Buildings of TOWN, with their floors.
     pub town: Option<Box<town::Town>>,
+    /// Kits with doors, glass and floors (MODEL LAB).
+    pub yard: Option<Box<crate::game::kits::Yard>>,
     /// What was built on the open maps, and the buildings that can be entered.
     pub built: built::Built,
+    /// Destructible / weldable doors and barricadable windows.
+    pub barriers: crate::game::barriers::Barriers,
     /// Ground and undergrowth of the open maps.
     pub open: Option<Box<open::Open>>,
     /// Settings and ground of a map made in the editor.
@@ -180,6 +226,8 @@ pub struct World {
     old_hulls: Vec<hull::Hull>,
     /// Whoever is on foot, for those who drive.
     pub people: Vec<Vec2>,
+    /// The same up on the highways of BIG CITY.
+    pub people_up: Vec<Vec2>,
 }
 
 /// Landing pad of the dropship on LV-426 (ship nose points to -Z, ramp opens toward +Z / the hive).
@@ -208,8 +256,22 @@ impl World {
             MapId::WallStreet => wallstreet::generate(),
             MapId::BigCity | MapId::EmptyCity => bigcity::generate(map),
             MapId::Town => town::generate(),
+            MapId::Siege => siege::generate(),
+            MapId::StationTest => station_test::generate(),
+            MapId::Hollow => hollow::generate(),
+            MapId::Vault => vault::generate(),
             MapId::Desert | MapId::Terraformation => open::generate(map),
             MapId::HiveWorld => hive_world::generate(),
+            MapId::Chimera => chimera::generate(),
+            MapId::Leo => super::leo::generate(),
+            MapId::ProvingGround => proving::generate(),
+            MapId::GraphicsLab => graphics_lab::generate(),
+            MapId::EffectsLab => effects_lab::generate(),
+            MapId::SnowTown => snowtown::generate(),
+            MapId::Amoeba => amoeba::generate(),
+            MapId::AnimLab => anim_lab::generate(),
+            MapId::ModelLab => model_lab::generate(),
+            MapId::ModelShowcase => model_showcase::generate(),
             // Bare: `World::made` has the ones with something in them.
             MapId::Custom => Self::finalize(Vec::new(), 52.0, map, [1.0; 4]),
         };
@@ -699,7 +761,7 @@ impl World {
     }
 
     /// Indexes all static colliders once into a flat 64x64 CSR grid that covers the arena.
-    fn finalize(
+    pub(super) fn finalize(
         props: Vec<StaticProp>,
         arena_half_size: f32,
         map_id: MapId,
@@ -715,27 +777,39 @@ impl World {
             terrain_tint,
             spawn_points: Vec::new(),
             sirens: Vec::new(),
+            stains: Vec::new(),
             signs: Vec::new(),
             spill_lights: Vec::new(),
+            area_lights: Vec::new(),
+            spot_lights: Vec::new(),
             fires: Vec::new(),
             alarm: false,
             breaches: Vec::new(),
             roof: None,
             roof_hidden: false,
+            overhead: Vec::new(),
+            plain_plants: false,
+            leaf_distance: 0.0,
             collider_grid: SpatialGrid::new(cell_for(arena_half_size, 2.0)),
             generated,
             fixed: Vec::new(),
             taken: Vec::new(),
+            loose: Vec::with_capacity(loose::MOST),
+            settled: Vec::with_capacity(64),
             taken_sirens: Vec::new(),
-            held: None,
+            held: Vec::new(),
             city: None,
+            valley: None,
             town: None,
-            built: built::Built::new(cell_for(arena_half_size, 2.0), map_id.is_open()),
+            yard: None,
+            built: built::Built::new(cell_for(arena_half_size, 2.0), map_id.is_open() || map_id == MapId::Custom),
+            barriers: crate::game::barriers::Barriers::default(),
             open: None,
             made: None,
             hulls: Vec::with_capacity(hull::MOST),
             old_hulls: Vec::with_capacity(hull::MOST),
             people: Vec::with_capacity(192),
+            people_up: Vec::with_capacity(64),
         };
         world.index_colliders();
         world
@@ -754,6 +828,9 @@ impl World {
             }
         }
         self.collider_grid.finalize();
+        if let Some(valley) = &mut self.valley {
+            valley.measure(&self.props);
+        }
         if self.map_id == MapId::EarthOutpost {
             self.grass = scatter_grass(&self.props);
         }
@@ -794,7 +871,7 @@ impl World {
                 }
             }
             // The traffic lets go of it.
-            Spot::Traffic(_) => {}
+            Spot::Traffic => {}
             Spot::Street(block, center) => {
                 if let Some(city) = &mut self.city {
                     city.take(block, center);
@@ -803,8 +880,17 @@ impl World {
         }
     }
 
-    /// Every vehicle back where the map had it.
+    /// Every vehicle, crate and drum back where the map had it.
+    /// Something that was part of the map is no longer in its place.
+    pub fn is_missing_props(&self) -> bool {
+        !self.taken.is_empty() || self.town.as_ref().is_some_and(|t| t.is_damaged())
+    }
+
     pub fn put_back(&mut self) {
+        self.loose.clear();
+        if let Some(town) = &mut self.town {
+            town.restore();
+        }
         for (i, prop) in self.taken.drain(..) {
             self.props[i] = prop;
         }
@@ -846,7 +932,64 @@ impl World {
 
     /// Every solid box of the map.
     pub fn colliders(&self) -> impl Iterator<Item = &Aabb> {
-        self.props.iter().filter_map(|p| p.collider.as_ref()).chain(self.city.iter().flat_map(|c| c.solids())).chain(self.built.blocks.iter().filter(|b| !b.gate).map(|b| &b.aabb))
+        self.props.iter().filter_map(|p| p.collider.as_ref()).chain(self.loose_solids()).chain(self.city.iter().flat_map(|c| c.solids())).chain(self.built.blocks.iter().filter(|b| !b.gate).map(|b| &b.aabb))
+    }
+
+    /// Finds the material of a prop box touching `at`; unknown structural colliders stay stone.
+    pub fn impact_material(&self, at: Vec3) -> ImpactMaterial {
+        let mut nearest = (0.35f32 * 0.35, ImpactMaterial::Wall);
+        let p = Vec2::new(at.x, at.z);
+        self.collider_grid.for_each_in_aabb(p - 0.35, p + 0.35, |idx| {
+            let prop = &self.props[idx];
+            let Some(box_) = &prop.collider else { return };
+            let gap = (at - at.clamp(box_.min, box_.max)).length_squared();
+            if gap > nearest.0 { return; }
+            let material = match prop.mesh {
+                MeshId::Crate | MeshId::LabCrate | MeshId::Tree | MeshId::TreeLod
+                | MeshId::DeadTree | MeshId::JungleTree | MeshId::Fence | MeshId::StreetTree
+                | MeshId::Bench | MeshId::Watchtower | MeshId::Palisade | MeshId::RoomWood => ImpactMaterial::Wood,
+                MeshId::Barrel | MeshId::Container | MeshId::ContainerBurst | MeshId::StorageTank
+                | MeshId::PipeRack | MeshId::Truck | MeshId::Sedan | MeshId::Taxi | MeshId::PoliceCar
+                | MeshId::Ambulance | MeshId::Bus | MeshId::FireTruck | MeshId::Carrier
+                | MeshId::Jet | MeshId::Hovercraft | MeshId::Armor | MeshId::TankWreck
+                | MeshId::Humvee | MeshId::CargoTruck | MeshId::PatrolCar | MeshId::SchoolBus
+                | MeshId::BoxTruck | MeshId::Motorcycle | MeshId::MotorcycleBlack => ImpactMaterial::Metal,
+                _ => ImpactMaterial::Wall,
+            };
+            nearest = (gap, material);
+        });
+        for loose in &self.loose {
+            if let Some((gap, wood)) = loose.impact_at(at) {
+                if gap <= nearest.0 {
+                    nearest = (gap, if wood { ImpactMaterial::Wood } else { ImpactMaterial::Metal });
+                }
+            }
+        }
+        nearest.1
+    }
+
+    /// Whether `p` is natural/soft ground (soil, sand, snow, mud, grass, biomass) that burrowing
+    /// creatures can dig into and emerge from, as opposed to concrete/asphalt/metal decking.
+    pub fn soft_ground(&self, p: Vec2) -> bool {
+        if !self.walkable(p) || self.indoors(Vec3::new(p.x, terrain_height(p.x, p.y), p.y)) {
+            return false;
+        }
+        let natural = matches!(
+            self.map_id,
+            MapId::EarthOutpost
+                | MapId::AlienHive
+                | MapId::Jungle
+                | MapId::Antarctica
+                | MapId::Desert
+                | MapId::Terraformation
+                | MapId::HiveWorld
+                | MapId::Chimera
+                | MapId::Normandy
+                | MapId::SnowTown
+                | MapId::Town
+                | MapId::Custom
+        );
+        natural && self.resolve_circle(p, 0.55).distance_squared(p) < 0.04
     }
 
     /// Solid boxes around `p`. Some may come more than once.
@@ -859,6 +1002,7 @@ impl World {
                 f(c);
             }
         });
+        self.loose_solids().filter(|c| c.intersects_circle_xz(p, radius)).for_each(&mut f);
         self.built.near(p, radius, f);
     }
 
@@ -880,6 +1024,10 @@ impl World {
                 close(c);
             }
         });
+        self.loose_solids().for_each(&mut close);
+        if let Some(town) = &self.town {
+            town.low_walls(p, radius, &mut close);
+        }
         self.built.near(p, radius, close);
     }
 
@@ -900,6 +1048,9 @@ impl World {
                 }
             }
         });
+        if let Some(t) = self.trace_loose(origin, dir, true).filter(|&t| t > LEAN && t < best) {
+            best = t;
+        }
         (best < range).then_some(best)
     }
 
@@ -914,6 +1065,9 @@ impl World {
 
     /// Whether the ground at `p` can carry somebody on foot, props aside.
     pub fn walkable(&self, p: Vec2) -> bool {
+        if crate::game::models::relief::is_hole(p.x, p.y) {
+            return false;
+        }
         // Straight to the answer: looking for the closest shore from every cell of a lake takes minutes.
         if self.made.is_some() {
             return crate::game::models::custom::standable(p);
@@ -929,6 +1083,7 @@ impl World {
             MapId::Normandy => crate::game::models::normandy::footing(p, margin),
             MapId::WaterLab => crate::game::models::water_lab::footing(p, margin),
             MapId::HiveWorld => hive_world::footing(p, margin),
+            MapId::Chimera => crate::game::models::chimera::footing(p, margin),
             MapId::Custom if self.made.is_some() => crate::game::models::custom::footing(p),
             _ => p,
         }
@@ -940,7 +1095,11 @@ impl World {
     }
 
     /// `resolve_circle` for somebody who clears whatever ends below `reach`.
-    pub fn resolve_circle_above(&self, mut pos: Vec2, radius: f32, reach: f32) -> Vec2 {
+    pub fn resolve_circle_above(&self, pos: Vec2, radius: f32, reach: f32) -> Vec2 {
+        self.foothold(self.resolve_object(pos, radius, reach), 0.3)
+    }
+
+    fn resolve_object(&self, mut pos: Vec2, radius: f32, reach: f32) -> Vec2 {
         // Two relaxation passes keep corner sliding silky smooth.
         for _ in 0..2 {
             let cur = pos;
@@ -953,12 +1112,21 @@ impl World {
                 let cur = pos;
                 town.street(cur, radius, |c| pos = c.resolve_circle_xz(pos, radius));
             }
+            pos = self.barriers.resolve_circle(pos, radius);
         }
 
         let limit = if self.city.is_some() { self.walk_half } else { self.arena_half_size } - radius;
         pos.x = pos.x.clamp(-limit, limit);
         pos.y = pos.y.clamp(-limit, limit);
-        self.foothold(pos, 0.3)
+        pos
+    }
+
+    /// `resolve_circle` for whoever swims or flies: walls stop it, water does not.
+    pub fn clear_of_walls(&self, mut pos: Vec2, radius: f32) -> Vec2 {
+        let cur = pos;
+        self.near(cur, radius, |c| pos = c.resolve_circle_xz(pos, radius));
+        let limit = Vec2::splat(self.arena_half_size - radius);
+        pos.clamp(-limit, limit)
     }
 
     /// Height of what holds somebody at `p`: the ground, or the top of a prop that ends below `reach`.
@@ -986,6 +1154,9 @@ impl World {
         if let Some(t) = self.town.as_ref().and_then(|c| c.trace(origin, dir, best)) {
             (best, surface) = (t, Some(Surface::Wall));
         }
+        if let Some((t, _)) = self.barriers.trace(origin, dir, best) {
+            (best, surface) = (t, Some(Surface::Wall));
+        }
         self.collider_grid.for_each_in_aabb(Vec2::new(origin.x, origin.z), Vec2::new(end.x, end.z), |idx| {
             let prop = &self.props[idx];
             if !prop.blocks_bullets {
@@ -998,11 +1169,30 @@ impl World {
                 }
             }
         });
-        // Only a falling bullet, or one that starts low, can reach the ground.
+        if let Some(t) = self.trace_loose(origin, dir, false).filter(|&t| t < best) {
+            (best, surface) = (t, Some(Surface::Wall));
+        }
+        if let Some(t) = self.city.as_ref().and_then(|_| crate::game::models::viaduct::trace(origin, dir, best)) {
+            (best, surface) = (t, Some(Surface::Wall));
+        }
+        for slab in &self.overhead {
+            if let Some(t) = slab.enter_ray(origin, dir).filter(|t| *t < best) {
+                (best, surface) = (t, Some(Surface::Wall));
+            }
+        }
+        // Only a falling bullet, or one that starts low, can reach the ground: the meters over its highest point are
+        // not looked at. The ones that are left are the same whole meters as from the start.
+        let top = terrain_ceiling();
         let mut s = 0.0_f32;
+        if origin.y > top && dir.y < 0.0 {
+            s = ((origin.y - top) / -dir.y - 1.0).floor().clamp(0.0, best.floor().max(0.0));
+        }
         while s < best {
             s = (s + 1.0).min(best);
             let p = origin + dir * s;
+            if p.y > top && dir.y >= 0.0 {
+                break;
+            }
             let under = terrain_height(p.x, p.z) - p.y;
             if under > 0.0 {
                 let prev = origin + dir * (s - 1.0).max(0.0);
@@ -1049,18 +1239,29 @@ impl World {
 
     /// Submits terrain and all frustum-culled props to the instanced renderer using precomputed
     /// matrices, then the animated neon signs, siren lamps and their point lights.
-    pub fn render(&self, renderer: &mut Renderer, time: f32) {
+    pub fn render(&self, renderer: &mut Renderer, time: f32, scoped: bool) {
         if let Some(city) = &self.city {
             return city.render(renderer);
         }
         if let Some(open) = &self.open {
             open.render(renderer);
-            self.built.render(renderer, !self.roof_hidden, renderer.by_mode([240.0, 330.0]));
+            self.built.render(renderer, !self.roof_hidden, crate::game::graphics::object_reach(renderer, [240.0, 330.0]));
+            self.barriers.render(renderer);
             self.render_far_apart(renderer);
+        } else if let Some(valley) = &self.valley {
+            self.barriers.render(renderer);
+            self.render_valley(renderer, valley);
         } else {
-            self.render_whole(renderer);
+            self.barriers.render(renderer);
+            self.render_whole(renderer, scoped);
         }
+        self.render_loose(renderer);
         self.render_lamps(renderer, time);
+        for f in &self.fires {
+            if matches!(f.burn, Burn::Wreck | Burn::Camp) {
+                renderer.push_heat_source(f.pos + Vec3::Y * 0.85, 3.2 * f.size, 0.75);
+            }
+        }
     }
 
     /// Props of the open maps: each one as far as its size deserves.
@@ -1068,7 +1269,7 @@ impl World {
         let eye = renderer.camera_pos();
         // From the air there is much more in sight, and less in front of it.
         let high = if self.map_id == MapId::HiveWorld && !crate::game::voyage::in_space(eye) { ((eye.y - 20.0) / 70.0).clamp(0.0, 2.2) } else { 0.0 };
-        let near = renderer.by_mode([55.0, 90.0]) * (1.0 + high);
+        let near = crate::game::graphics::object_reach(renderer, [55.0, 90.0]) * (1.0 + high);
         for prop in &self.props {
             let reach = near + prop.radius * 20.0;
             if prop.transform.scale == Vec3::ZERO || prop.center.distance_squared(eye) > reach * reach {
@@ -1078,26 +1279,47 @@ impl World {
             if self.roof_hidden && (prop.mesh == MeshId::HiveRoof || over) {
                 renderer.submit_static_shadow(prop.mesh, prop.instance, prop.center, prop.radius);
             } else {
-                renderer.submit_static(prop.mesh, prop.instance, prop.center, prop.radius);
+                self.submit_prop(renderer, prop, prop.mesh, prop.instance, true);
             }
         }
     }
 
-    fn render_whole(&self, renderer: &mut Renderer) {
+    /// Draws a prop. Vehicles that stand near are drawn in pieces.
+    fn submit_prop(&self, renderer: &mut Renderer, prop: &StaticProp, mesh: MeshId, instance: InstanceRaw, still: bool) {
+        if chassis::of(mesh).is_some() {
+            chassis::draw(renderer, mesh, &prop.transform.to_matrix(), prop.color, prop.center, prop.radius, Motion::default(), still);
+        } else if still {
+            renderer.submit_static(mesh, instance, prop.center, prop.radius);
+        } else {
+            renderer.submit(mesh, instance, prop.center, prop.radius);
+        }
+    }
+
+    fn render_whole(&self, renderer: &mut Renderer, scoped: bool) {
         let identity = InstanceRaw::new(glam::Mat4::IDENTITY, self.terrain_tint);
         let terrain = match self.map_id {
-            MapId::EarthOutpost => MeshId::Terrain,
+            MapId::EarthOutpost | MapId::StationTest => MeshId::Terrain,
             MapId::AlienHive => MeshId::TerrainAlien,
             MapId::NeonCity => MeshId::TerrainCity,
             MapId::WallStreet => MeshId::TerrainWall,
             MapId::BigCity | MapId::EmptyCity | MapId::Desert | MapId::Terraformation | MapId::HiveWorld => return,
             MapId::Town => MeshId::TerrainTown,
+            MapId::Siege => MeshId::TerrainSiege,
+            MapId::Hollow => MeshId::HollowFloor,
+            MapId::Vault => MeshId::VaultFloor,
             MapId::Blackstorm => MeshId::TerrainWaste,
             MapId::Refinery => MeshId::TerrainRefinery,
             MapId::Carrier | MapId::Fortress | MapId::Normandy => MeshId::Sea,
             MapId::Antarctica => MeshId::TerrainIce,
-            MapId::Jungle => MeshId::TerrainJungle,
-            MapId::PhysicsLab => MeshId::TerrainLab,
+            MapId::Jungle | MapId::GraphicsLab => MeshId::TerrainJungle,
+            MapId::Chimera => MeshId::TerrainChimera,
+            MapId::Leo => MeshId::TerrainLeo,
+            MapId::ProvingGround => MeshId::TerrainProving,
+            MapId::EffectsLab => MeshId::TerrainEffects,
+            MapId::SnowTown => MeshId::TerrainSnowTown,
+            MapId::Amoeba => MeshId::TerrainAmoeba,
+            MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase => MeshId::TerrainLab,
+            MapId::ModelLab => MeshId::LabFloor,
             MapId::WaterLab => MeshId::TerrainWaterLab,
             MapId::Custom => MeshId::Sea,
         };
@@ -1106,13 +1328,24 @@ impl World {
         } else {
             renderer.submit_uncullable(terrain, identity);
         }
+        if crate::game::models::relief::any() {
+            renderer.submit_uncullable(MeshId::GroundPatches, identity);
+        }
+        if self.map_id == MapId::PhysicsLab {
+            renderer.submit_uncullable(MeshId::LabYard, identity);
+        }
+        if self.map_id == MapId::SnowTown {
+            renderer.submit_uncullable(MeshId::SnowTownDetail, identity);
+            renderer.submit_uncullable(MeshId::SnowTownIce, identity);
+        }
         if let Some(town) = &self.town {
             town.render(renderer);
         }
 
         let eye = renderer.camera_pos();
-        let tree_lod = renderer.by_mode([26.0, 42.0]);
-        let grass_dist = renderer.by_mode([34.0, 52.0]);
+        let tree_lod = crate::game::graphics::object_reach(renderer, [26.0, 42.0]);
+        let grass_dist = crate::game::graphics::plant_reach(renderer, [34.0, 52.0]);
+        let rich = !self.plain_plants && renderer.by_mode([0.0, 1.0]) > 0.5;
         for (i, prop) in self.props.iter().enumerate() {
             if self.roof_hidden && self.roof == Some(i) {
                 renderer.submit_static_shadow(prop.mesh, prop.instance, prop.center, prop.radius);
@@ -1131,10 +1364,17 @@ impl World {
                 Some(t) => prop.instance.with_color([prop.color[0] * t[0], prop.color[1] * t[1], prop.color[2] * t[2], prop.color[3]]),
                 None => prop.instance,
             };
-            if self.held == Some(i) {
-                renderer.submit(mesh, instance, prop.center, prop.radius);
-            } else {
-                renderer.submit_static(mesh, instance, prop.center, prop.radius);
+            // Scrub and cargo remain visible through the long lens beyond the
+            // normal angular cutoff. Keep the original bounds for physics.
+            if scoped && self.map_id == MapId::Leo && far(70.0) && prop.radius < 5.0 && matches!(mesh, MeshId::Rock | MeshId::Boulder | MeshId::Sagebrush | MeshId::LeoRack | MeshId::Cylinder | MeshId::Box) {
+                renderer.submit_static(mesh, instance, prop.center, 5.5);
+                continue;
+            }
+            let detailed = if rich { foliage::detailed(mesh, prop.center.distance_squared(eye), self.leaf_distance) } else { None };
+            match detailed {
+                Some(plant) if self.held.contains(&i) => renderer.submit(plant, instance, prop.center, prop.radius),
+                Some(plant) => renderer.submit_static(plant, instance, prop.center, prop.radius),
+                None => self.submit_prop(renderer, prop, mesh, instance, !self.held.contains(&i)),
             }
         }
 
@@ -1146,6 +1386,10 @@ impl World {
                 continue;
             }
             let k = ((1.0 - d2.sqrt() / grass_dist) / 0.3).min(1.0);
+            // None where the earth was turned over
+            if crate::game::models::relief::dug_near(c.x, c.z, 1.2) {
+                continue;
+            }
             let mut inst = *g;
             inst.scale_local_y(k);
             renderer.submit_static(MeshId::GrassPatch, inst, c, 1.9);
@@ -1162,20 +1406,106 @@ impl World {
             let w = ((time * sign.rate + sign.phase) * std::f32::consts::TAU).sin() * 0.5 + 0.5;
             let k = w * w * (3.0 - 2.0 * w);
             let [a, b] = sign.colors;
-            let inst = prop.instance.with_color([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, prop.color[3]]);
+            let col = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+            let inst = prop.instance.with_color([col[0], col[1], col[2], prop.color[3]]);
             renderer.submit(prop.mesh, inst, prop.center, prop.radius);
+            if renderer.is_advanced() && renderer.quality().area_lights {
+                let s = prop.transform.scale;
+                let rot = prop.transform.rotation;
+                renderer.push_area_light(AreaLight {
+                    center: prop.center,
+                    right: rot * Vec3::X,
+                    up: rot * Vec3::Y,
+                    half_size: [(s.x * 0.5).clamp(0.4, 8.0), (s.y * 0.5).clamp(0.4, 8.0)],
+                    color: col,
+                    intensity: 2.2,
+                    radius: (s.x.max(s.y) * 2.2).clamp(14.0, 28.0),
+                    two_sided: false,
+                });
+            }
         }
 
         // The alarm cuts the lamps of the warehouse.
-        for light in self.spill_lights.iter().filter(|l| !(self.alarm && refinery::inside(Vec2::new(l.pos.x, l.pos.z)))) {
+        for light in self.spill_lights.iter().filter(|l| !(self.alarm && self.map_id == MapId::Refinery && refinery::inside(Vec2::new(l.pos.x, l.pos.z)))) {
             // Only a few fit: on the open maps, those at hand.
             if self.open.is_some() && light.pos.distance_squared(renderer.camera_pos()) > 70.0 * 70.0 {
                 continue;
             }
+            if !self.lamp_counts(light.pos, renderer.camera_pos()) {
+                continue;
+            }
             renderer.push_point_light(light.pos, light.radius, light.color, light.intensity);
+        }
+        for &area in &self.area_lights {
+            renderer.push_area_light(area);
+        }
+        for &spot in &self.spot_lights {
+            renderer.push_spotlight(spot);
+        }
+        if renderer.is_advanced() && renderer.quality().local_probes {
+            use wiel_engine::gi::EnvProbe;
+            match self.map_id {
+                MapId::NeonCity => {
+                    renderer.push_env_probe(EnvProbe {
+                        pos: Vec3::new(0.0, 3.0, 0.0),
+                        radius: 42.0,
+                        sky_color: [0.16, 0.12, 0.28],
+                        ground_color: [0.12, 0.06, 0.14],
+                        accent_color: [0.95, 0.22, 0.72],
+                        accent_dir: Vec3::new(-0.7, 0.0, -0.7).normalize(),
+                        indoor: 0.25,
+                    });
+                    renderer.push_env_probe(EnvProbe {
+                        pos: Vec3::new(16.0, 3.0, 14.0),
+                        radius: 30.0,
+                        sky_color: [0.10, 0.20, 0.30],
+                        ground_color: [0.06, 0.10, 0.14],
+                        accent_color: [0.18, 0.85, 1.0],
+                        accent_dir: Vec3::new(0.8, 0.0, 0.6).normalize(),
+                        indoor: 0.20,
+                    });
+                }
+                MapId::GraphicsLab => {
+                    renderer.push_env_probe(EnvProbe {
+                        pos: Vec3::new(0.0, 2.2, -16.0),
+                        radius: 10.5,
+                        sky_color: [0.12, 0.15, 0.18],
+                        ground_color: [0.06, 0.065, 0.07],
+                        accent_color: [0.45, 0.65, 0.85],
+                        accent_dir: Vec3::Z,
+                        indoor: 0.92,
+                    });
+                    renderer.push_env_probe(EnvProbe {
+                        pos: Vec3::new(-12.0, 2.5, 0.0),
+                        radius: 16.0,
+                        sky_color: [0.24, 0.16, 0.30],
+                        ground_color: [0.12, 0.08, 0.14],
+                        accent_color: [0.95, 0.24, 0.68],
+                        accent_dir: Vec3::NEG_X,
+                        indoor: 0.15,
+                    });
+                }
+                MapId::BigCity | MapId::EmptyCity => {
+                    let cam = renderer.camera_pos();
+                    let snap = Vec3::new((cam.x / 64.0).round() * 64.0, 4.0, (cam.z / 64.0).round() * 64.0);
+                    renderer.push_env_probe(EnvProbe {
+                        pos: snap,
+                        radius: 48.0,
+                        sky_color: [0.22, 0.26, 0.34],
+                        ground_color: [0.12, 0.12, 0.13],
+                        accent_color: [0.30, 0.24, 0.18],
+                        accent_dir: Vec3::Z,
+                        indoor: 0.18,
+                    });
+                }
+                _ => {}
+            }
         }
 
         for (i, siren) in self.sirens.iter().enumerate() {
+            if !self.lamp_counts(siren.pos, renderer.camera_pos()) {
+                continue;
+            }
             if matches!(siren.kind, SirenKind::Red | SirenKind::Orange) {
                 self.render_beacon(renderer, siren, time, i % 3 != 2);
                 continue;

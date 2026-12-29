@@ -1,0 +1,291 @@
+//! What the surroundings do to a body: wet, soaked in fuel, on fire, poisoned, breathing toxins and
+//! irradiated; and the wounds of the legs, which never kill but leave whoever has them crawling.
+//!
+//! The same rules serve the player, the squad and the hostiles; what changes is their `Nature`.
+
+/// What a body is made of, and so what harms it.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Nature {
+    Human,
+    /// Walks without being alive: no poison or radiation stops it, but it burns well.
+    Dead,
+    Beast,
+    /// Of the hive: acid for blood and no use for clean air.
+    Alien,
+    Machine,
+}
+
+impl Nature {
+    fn burns(self) -> f32 {
+        match self {
+            Self::Human | Self::Beast | Self::Alien => 1.0,
+            Self::Dead => 1.25,
+            Self::Machine => 0.35,
+        }
+    }
+
+    fn sickens(self) -> bool {
+        matches!(self, Self::Human | Self::Beast)
+    }
+}
+
+/// Conditions of a body. All of them go from 0 to 1 but `fire`, in seconds.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct Status {
+    pub wet: f32,
+    /// Fuel on the skin and clothes.
+    pub fuel: f32,
+    pub fire: f32,
+    pub poison: f32,
+    pub toxin: f32,
+    pub rads: f32,
+    /// Of icy water: it numbs, and in the end it hurts.
+    pub cold: f32,
+    /// How much what it stands in holds it back; 1 is water up to the chest.
+    pub bog: f32,
+    /// Damage not dealt yet, and seconds until it is.
+    owed: f32,
+    beat: f32,
+}
+
+/// Damage per second of each condition at its worst, on somebody with 100 of health.
+const FIRE: f32 = 9.0;
+const POISON: f32 = 5.0;
+const TOXIN: f32 = 8.0;
+const RADS: f32 = 6.0;
+const SHORT_CIRCUIT: f32 = 4.0;
+const FROST: f32 = 5.0;
+/// Colder than this, a body suffers. Whoever falls in has some eight seconds.
+const NUMB: f32 = 0.6;
+/// Fuel on the body makes the fire this much worse.
+const FUELED: f32 = 1.8;
+/// Dose that a body stands without harm.
+pub const SAFE_DOSE: f32 = 0.35;
+/// Wetter than this, a flame goes out before it takes hold.
+const DAMP: f32 = 0.3;
+/// Seconds between two hits of the same condition.
+const BEAT: f32 = 0.5;
+
+impl Status {
+    pub fn is_clear(&self) -> bool {
+        self.wet <= 0.0 && self.fuel <= 0.0 && self.fire <= 0.0 && self.poison <= 0.0 && self.toxin <= 0.0 && self.rads <= 0.0 && self.cold <= 0.0 && self.bog <= 0.0 && self.owed <= 0.0
+    }
+
+    pub fn burning(&self) -> bool {
+        self.fire > 0.0
+    }
+
+    /// Into the water, or under a splash of it: ordinary fire goes out while burning fuel floats.
+    pub fn douse(&mut self, share: f32) {
+        self.wet = self.wet.max(share);
+        if !self.burning() { self.fuel = (self.fuel - share * 0.5).max(0.0); }
+        self.poison = (self.poison - share * 0.3).max(0.0);
+        if self.wet > DAMP && self.fuel < DAMP {
+            self.fire = 0.0;
+        }
+    }
+
+    /// In icy water for `dt` seconds.
+    pub fn wade(&mut self, dt: f32) {
+        self.douse(1.0);
+        self.bog = 1.0;
+        self.cold = (self.cold + dt * 0.075).min(1.0);
+    }
+
+    pub fn soak(&mut self, share: f32) {
+        self.fuel = (self.fuel + share).min(1.0);
+        // Fuel floats: whoever is covered in it is no longer safe for being wet.
+        self.wet = (self.wet - share * 0.5).max(0.0);
+        if self.burning() {
+            self.ignite();
+        }
+    }
+
+    /// A flame touches the body. Returns whether it catches fire now.
+    pub fn ignite(&mut self) -> bool {
+        if self.wet > DAMP && self.fuel < DAMP {
+            self.wet -= 0.25;
+            return false;
+        }
+        let new = self.fire <= 0.0;
+        self.wet = 0.0;
+        self.fire = self.fire.max(4.0 + 7.0 * self.fuel);
+        new
+    }
+
+    /// Medicine: whatever is in the blood goes away.
+    pub fn cure(&mut self, share: f32) {
+        for v in [&mut self.poison, &mut self.toxin, &mut self.rads] {
+            *v = (*v - share).max(0.0);
+        }
+    }
+
+    /// How fast somebody can still move, from 0 to 1.
+    pub fn pace(&self) -> f32 {
+        let sick = 1.0 - 0.30 * self.toxin - 0.15 * self.poison - 0.20 * ((self.rads - SAFE_DOSE) / (1.0 - SAFE_DOSE)).max(0.0);
+        sick * (1.0 - 0.58 * self.bog) * (1.0 - 0.35 * self.cold)
+    }
+
+    /// Goes on for `dt` seconds. Returns the damage to deal now, in hits half a second apart.
+    pub fn tick(&mut self, dt: f32, nature: Nature) -> f32 {
+        if self.is_clear() {
+            return 0.0;
+        }
+        let mut rate = 0.0;
+        if self.burning() {
+            rate += FIRE * (1.0 + FUELED * self.fuel) * nature.burns();
+            self.fire = (self.fire - dt).max(0.0);
+            self.fuel = (self.fuel - dt * 0.12).max(0.0);
+        }
+        if nature.sickens() {
+            rate += POISON * self.poison + TOXIN * self.toxin;
+            rate += RADS * ((self.rads - SAFE_DOSE) / (1.0 - SAFE_DOSE)).max(0.0);
+            rate += FROST * ((self.cold - NUMB) / (1.0 - NUMB)).max(0.0);
+        }
+        if nature == Nature::Machine {
+            rate += SHORT_CIRCUIT * self.wet;
+        }
+        self.wet = (self.wet - dt / 20.0).max(0.0);
+        self.fuel = (self.fuel - dt / 60.0).max(0.0);
+        self.poison = (self.poison - dt / 12.0).max(0.0);
+        self.toxin = (self.toxin - dt / 4.0).max(0.0);
+        self.rads = (self.rads - dt / 240.0).max(0.0);
+        self.cold = (self.cold - dt / 25.0 * (1.0 - self.bog)).max(0.0);
+        self.bog = (self.bog - dt * 4.0).max(0.0);
+        self.owed += rate * dt;
+        self.beat -= dt;
+        if self.beat > 0.0 || self.owed <= 0.0 {
+            return 0.0;
+        }
+        self.beat = BEAT;
+        std::mem::take(&mut self.owed)
+    }
+}
+
+/// Share of the health that wounds in the legs cannot take away.
+const LEFT: f32 = 0.12;
+/// Share of the health that the legs stand before they give way.
+const LEGS: f32 = 0.42;
+/// Seconds after a hit in the legs until they start to mend by themselves, and seconds that the
+/// whole of `LEGS` takes.
+const SORE: f32 = 4.0;
+const REST: f32 = 18.0;
+
+/// What a body has gone through.
+#[derive(Copy, Clone, Debug, Default)]
+pub struct Harm {
+    pub status: Status,
+    /// Damage to the legs: from 1 on they no longer hold the body.
+    pub legs: f32,
+    /// Seconds until they start to mend by themselves.
+    sore: f32,
+}
+
+impl Harm {
+    pub fn crippled(&self) -> bool {
+        self.legs >= 1.0
+    }
+
+    /// A hit in the legs. Returns the health that is left: it never kills.
+    pub fn hit_legs(&mut self, hp: f32, max: f32, damage: f32) -> f32 {
+        self.legs = (self.legs + damage / (max * LEGS).max(0.01)).min(1.6);
+        self.sore = SORE;
+        (hp - damage).max(hp.min(max * LEFT))
+    }
+
+    /// Wounds or poison that do not heal by themselves in a moment.
+    pub fn needs_care(&self) -> bool {
+        self.legs > 0.25 || self.status.poison > 0.1 || self.status.toxin > 0.3 || self.status.rads > SAFE_DOSE
+    }
+
+    /// The player has no patience for splints: out of trouble the legs hold again in seconds.
+    pub fn rest(&mut self, dt: f32) {
+        self.sore = (self.sore - dt).max(0.0);
+        if self.sore <= 0.0 {
+            self.mend(dt / REST);
+        }
+    }
+
+    /// Seconds of rest until the legs hold the body.
+    pub fn until_up(&self) -> f32 {
+        if self.crippled() { self.sore + (self.legs - 1.0) * REST } else { 0.0 }
+    }
+
+    /// Splints and rest.
+    pub fn mend(&mut self, share: f32) {
+        self.legs = (self.legs - share).max(0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Damage that a status does until it is over.
+    fn whole(mut s: Status, nature: Nature) -> f32 {
+        (0..60 * 60).map(|_| s.tick(1.0 / 60.0, nature)).sum()
+    }
+
+    fn lit(wet: f32, fuel: f32) -> Status {
+        let mut s = Status { wet, fuel, ..Status::default() };
+        s.ignite();
+        s
+    }
+
+    #[test]
+    fn fuel_feeds_the_fire_and_water_stops_it() {
+        let (dry, soaked, wet) = (whole(lit(0.0, 0.0), Nature::Human), whole(lit(0.0, 1.0), Nature::Human), whole(lit(1.0, 0.0), Nature::Human));
+        assert!((30.0..45.0).contains(&dry), "{dry}");
+        assert!(soaked > dry * 3.0, "{soaked} against {dry}");
+        assert_eq!(wet, 0.0);
+        let mut s = lit(0.0, 1.0);
+        s.douse(1.0);
+        assert!(s.burning());
+        let mut ordinary = lit(0.0, 0.0);
+        ordinary.douse(1.0);
+        assert!(!ordinary.burning());
+        // Fuel over wet clothes burns all the same
+        assert!(lit(1.0, 0.8).burning());
+    }
+
+    #[test]
+    fn each_nature_suffers_from_its_own() {
+        let sick = Status { poison: 1.0, toxin: 1.0, rads: 1.0, ..Status::default() };
+        assert!(whole(sick, Nature::Human) > 40.0);
+        for n in [Nature::Dead, Nature::Alien, Nature::Machine] {
+            assert_eq!(whole(sick, n), 0.0, "{n:?}");
+        }
+        assert!(whole(Status { wet: 1.0, ..Status::default() }, Nature::Machine) > 20.0);
+        // Under the safe dose nothing happens
+        assert_eq!(whole(Status { rads: SAFE_DOSE * 0.9, ..Status::default() }, Nature::Human), 0.0);
+        assert!(sick.pace() < 0.5);
+    }
+
+    #[test]
+    fn icy_water_slows_first_and_hurts_later() {
+        let mut s = Status::default();
+        let mut wade = |seconds: usize, nature| (0..seconds * 60).map(|_| { s.wade(1.0 / 60.0); s.tick(1.0 / 60.0, nature) }).sum::<f32>();
+        assert_eq!(wade(6, Nature::Human), 0.0);
+        assert!((20.0..60.0).contains(&wade(14, Nature::Human)));
+        assert!(s.pace() < 0.35);
+        // Out of it, it warms up
+        whole(s, Nature::Human);
+        for _ in 0..30 * 60 {
+            s.tick(1.0 / 60.0, Nature::Dead);
+        }
+        assert!(s.is_clear() && s.pace() == 1.0);
+    }
+
+    #[test]
+    fn legs_give_way_but_never_kill() {
+        let (mut h, mut hp) = (Harm::default(), 100.0);
+        for _ in 0..50 {
+            hp = h.hit_legs(hp, 100.0, 11.0);
+        }
+        assert!(h.crippled() && (11.0..13.0).contains(&hp));
+        // Somebody almost dead does not get better from a shot in the leg
+        assert_eq!(Harm::default().hit_legs(5.0, 100.0, 30.0), 5.0);
+        h.mend(2.0);
+        assert!(!h.crippled());
+    }
+}

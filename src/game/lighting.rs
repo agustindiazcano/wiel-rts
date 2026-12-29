@@ -12,6 +12,13 @@ use crate::game::ids::MapId;
 pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: Option<f32>, view: View, sea: Option<Sea>) -> SceneLook {
     let storm = if map == MapId::Blackstorm { storm.clamp(0.0, 1.0) } else { 0.0 };
     let mut lighting = lighting_preset(time_of_day, map);
+    if map == MapId::Leo && time_of_day == TimeOfDay::Day {
+        lighting.fog_start = 320.0;
+        lighting.fog_end = 675.0;
+        lighting.fog_color = [0.60, 0.65, 0.72];
+        lighting.sun_dir = Vec3::new(0.82, 0.50, -0.28).normalize();
+        lighting.ambient = 0.39;
+    }
     if map == MapId::Blackstorm {
         lighting = lighting.blend(storm_preset(), storm, flash.clamp(0.0, 1.5));
     }
@@ -24,8 +31,8 @@ pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: O
     }
     SceneLook {
         lighting,
-        sky: Sky { time_of_day, alien: matches!(map, MapId::AlienHive | MapId::Terraformation | MapId::HiveWorld), scorched: storm, space },
-        clear_water: matches!(map, MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::WaterLab),
+        sky: Sky { time_of_day, alien: matches!(map, MapId::AlienHive | MapId::Terraformation | MapId::HiveWorld | MapId::Chimera | MapId::Vault), scorched: storm, space },
+        clear_water: matches!(map, MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::WaterLab | MapId::GraphicsLab | MapId::Amoeba),
         waves: 0.0,
         sea,
         view,
@@ -47,9 +54,14 @@ pub fn lift_dark(l: &mut Lighting) {
 }
 
 fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
+    if map_id == MapId::PhysicsLab {
+        // Its stations are up to 200 m away.
+        let l = lighting_preset(time_of_day, MapId::EarthOutpost);
+        return Lighting { fog_start: 140.0, fog_end: 620.0, ..l };
+    }
     match map_id {
         // The maps made in the editor have their own light, see `custom::Plan::look`.
-        MapId::EarthOutpost | MapId::PhysicsLab | MapId::Custom => match time_of_day {
+        MapId::EarthOutpost | MapId::PhysicsLab | MapId::ProvingGround | MapId::Custom => match time_of_day {
             TimeOfDay::Day => Lighting {
                 sun_dir: Vec3::new(0.55, 0.78, 0.30).normalize(),
                 sun_color: [1.05, 0.96, 0.82],
@@ -155,8 +167,31 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
                 flashlight: 1.0,
             },
         },
+        // Under the ground there is no hour: almost nothing but the lamps.
+        MapId::Vault => Lighting {
+            sun_dir: Vec3::new(0.25, 0.94, 0.22).normalize(),
+            sun_color: [0.0; 3],
+            ambient: 0.34,
+            sky_color: [0.085, 0.120, 0.130],
+            ground_color: [0.055, 0.068, 0.066],
+            fog_color: [0.008, 0.015, 0.016],
+            fog_start: 12.0,
+            fog_end: 78.0,
+            flashlight: 1.0,
+        },
+        MapId::Hollow => Lighting {
+            sun_dir: Vec3::new(0.25, 0.94, 0.22).normalize(),
+            sun_color: [0.0; 3],
+            ambient: 0.30,
+            sky_color: [0.075, 0.095, 0.110],
+            ground_color: [0.055, 0.060, 0.062],
+            fog_color: [0.008, 0.011, 0.013],
+            fog_start: 9.0,
+            fog_end: 62.0,
+            flashlight: 1.0,
+        },
         // Clear air: the skyline has to show from one end to the other.
-        MapId::BigCity | MapId::EmptyCity | MapId::Town => match time_of_day {
+        MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Siege | MapId::StationTest | MapId::GraphicsLab | MapId::EffectsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase | MapId::Amoeba => match time_of_day {
             TimeOfDay::Day => Lighting {
                 sun_dir: Vec3::new(0.46, 0.68, -0.57).normalize(),
                 sun_color: [1.30, 1.14, 0.90],
@@ -240,7 +275,7 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
             },
         },
         // Antarctica: low sun and blowing snow.
-        MapId::Antarctica => match time_of_day {
+        MapId::Antarctica | MapId::SnowTown => match time_of_day {
             TimeOfDay::Day => Lighting {
                 sun_dir: Vec3::new(0.62, 0.50, 0.44).normalize(),
                 sun_color: [0.92, 0.88, 0.82],
@@ -420,7 +455,7 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
             },
         },
         // Dry air: the mesas show from one end to the other.
-        MapId::Desert => match time_of_day {
+        MapId::Leo | MapId::Desert => match time_of_day {
             TimeOfDay::Day => Lighting {
                 sun_dir: Vec3::new(0.5, 0.66, 0.42).normalize(),
                 sun_color: [1.42, 1.2, 0.92],
@@ -452,6 +487,42 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
                 fog_color: [0.035, 0.045, 0.085],
                 fog_start: 80.0,
                 fog_end: 620.0,
+                flashlight: 1.0,
+            },
+        },
+        // A weak sun behind rust-colored haze.
+        MapId::Chimera => match time_of_day {
+            TimeOfDay::Day => Lighting {
+                sun_dir: Vec3::new(-0.46, 0.58, -0.52).normalize(),
+                sun_color: [1.10, 0.90, 0.78],
+                ambient: 0.46,
+                sky_color: [0.44, 0.42, 0.52],
+                ground_color: [0.18, 0.13, 0.15],
+                fog_color: [0.40, 0.33, 0.36],
+                fog_start: 58.0,
+                fog_end: 250.0,
+                flashlight: 0.2,
+            },
+            TimeOfDay::Sunset => Lighting {
+                sun_dir: Vec3::new(-0.80, 0.24, -0.46).normalize(),
+                sun_color: [1.40, 0.52, 0.36],
+                ambient: 0.34,
+                sky_color: [0.46, 0.24, 0.36],
+                ground_color: [0.17, 0.08, 0.10],
+                fog_color: [0.42, 0.19, 0.20],
+                fog_start: 46.0,
+                fog_end: 210.0,
+                flashlight: 0.5,
+            },
+            TimeOfDay::Night => Lighting {
+                sun_dir: Vec3::new(0.35, 0.74, -0.52).normalize(),
+                sun_color: [0.24, 0.32, 0.46],
+                ambient: 0.22,
+                sky_color: [0.12, 0.13, 0.22],
+                ground_color: [0.07, 0.04, 0.06],
+                fog_color: [0.07, 0.05, 0.08],
+                fog_start: 30.0,
+                fog_end: 150.0,
                 flashlight: 1.0,
             },
         },
@@ -542,6 +613,46 @@ fn storm_preset() -> Lighting {
         fog_end: 125.0,
         flashlight: 1.0,
     }
+}
+
+/// Eyes that get used to the lake of CHIMERA OUTBREAK, `depth` meters down: more light, and a blue haze.
+pub fn dive(l: &mut Lighting, depth: f32) {
+    let k = (depth / 1.2).clamp(0.0, 1.0);
+    let up = |c: [f32; 3], by: f32| c.map(|v| v * (1.0 + (by - 1.0) * k));
+    l.sun_color = up(l.sun_color, 2.4);
+    l.sky_color = up(l.sky_color, 1.7);
+    l.ground_color = up(l.ground_color, 1.9);
+    // The distance fades into the color of the water
+    let blue = [0.020, 0.105, 0.130];
+    l.fog_color = std::array::from_fn(|i| l.fog_color[i] + (blue[i] - l.fog_color[i]) * k);
+    l.fog_start += (9.0 - l.fog_start) * k;
+    l.fog_end += (85.0 - l.fog_end) * k;
+}
+
+/// The cavern of the nest: no moon, and a dim warm light that comes from everywhere.
+pub fn nest(l: &mut Lighting) {
+    l.sun_color = [0.10, 0.07, 0.07];
+    l.ambient = l.ambient.max(0.62);
+    l.sky_color = [0.34, 0.25, 0.26];
+    l.ground_color = [0.22, 0.14, 0.15];
+    l.fog_color = [0.055, 0.026, 0.032];
+    (l.fog_start, l.fog_end) = (24.0, 90.0);
+}
+
+/// Storm belt of LV-2, over THE VAULT. `flash`: lightning, or something worse.
+pub fn storm_belt(flash: f32) -> Lighting {
+    let calm = Lighting {
+        sun_dir: Vec3::new(0.42, 0.62, 0.66).normalize(),
+        sun_color: [0.46, 0.66, 0.50],
+        ambient: 0.62,
+        sky_color: [0.26, 0.40, 0.33],
+        ground_color: [0.10, 0.15, 0.12],
+        fog_color: [0.085, 0.150, 0.115],
+        fog_start: 26.0,
+        fog_end: 420.0,
+        flashlight: 0.0,
+    };
+    calm.blend(calm, 0.0, flash)
 }
 
 /// Vacuum: hard sun, no haze.

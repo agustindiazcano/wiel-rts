@@ -5,19 +5,37 @@ mod assets;
 mod beasts;
 pub mod bigcity;
 pub mod city_meshes;
+pub mod civic;
 mod carbine;
+mod firearms;
+pub mod arsenal;
+mod blender;
+mod creatures;
+pub mod kits;
+pub mod catalog;
+pub mod chassis;
+pub mod fleet;
+pub mod sherman;
+pub mod tank;
+pub mod family;
+mod food;
+mod furniture;
 mod arms;
 pub mod checkpoint;
 pub mod downtown;
-mod lettering;
+pub mod lettering;
 mod loot;
 pub mod machines;
 pub mod hive_world;
+mod hollow;
+mod vault;
+pub mod exosuit;
 pub mod planet;
 pub mod starship;
 pub mod works;
 pub mod traffic;
 pub mod carrier;
+pub mod chimera;
 pub mod city;
 pub mod antarctica;
 pub mod flak;
@@ -25,12 +43,23 @@ pub mod fortress;
 pub mod jets;
 pub mod jungle;
 pub mod lab;
+pub mod proving;
+pub mod effects_lab;
+pub mod craters;
+pub mod ice;
+pub mod relief;
+pub mod snowtown;
+pub mod amoeba;
+pub mod amoeba_creatures;
+pub mod amoeba_farm;
+pub mod amoeba_ground;
 pub mod landing;
 pub mod drones;
 pub mod custom;
 pub mod desert;
 pub mod dropship;
 mod far;
+pub mod foliage;
 pub mod ground_tiles;
 pub mod heavy;
 mod insects;
@@ -46,21 +75,29 @@ pub mod refinery;
 pub mod soldier;
 mod terrain;
 pub mod town;
+pub mod vanguard;
+pub mod viaduct;
+pub mod model_lab;
 mod weapons;
 mod ww2;
+pub mod gadgets;
+mod gore;
+pub mod remains;
+mod aircraft;
 pub mod vehicles;
 pub mod water_lab;
+#[allow(dead_code)] // the previous alien
 mod xeno;
 mod zombie;
 
-pub use terrain::{grass_cover, raycast_ground, set_ground_profile, terrain_ceiling, terrain_height, GroundProfile};
+pub use terrain::{grass_cover, ground_soil, natural_height, raycast_ground, set_ground_profile, terrain_ceiling, terrain_height, GroundProfile};
 
 use wiel_engine::mesh::flat::tag_material;
 use wiel_engine::mesh::{build_parallel, optimize, MeshKind, MeshTraits, OptimizedMesh};
 use wiel_engine::types::{MeshData, MeshIndex, MAT_CHITIN, MAT_CONCRETE, MAT_GUNMETAL, MAT_PAINT, MAT_PLAIN, MAT_SKIN};
 use crate::game::ids::MeshId;
 
-fn build(id: usize) -> MeshData {
+pub(in crate::game) fn build(id: usize) -> MeshData {
     panes::furnish(raw(id))
 }
 
@@ -86,7 +123,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::DropshipCanopy as usize => dropship::canopy(),
         i if i == MeshId::AlienHiveSpire as usize => props::hive_spire(),
         i if i == MeshId::AlienEgg as usize => props::alien_egg(),
-        i if i == MeshId::XenomorphUnified as usize => xeno::build(0),
+        i if i == MeshId::XenomorphUnified as usize => creatures::alien(false),
         i if i == MeshId::TerrainAlien as usize => terrain::alien(),
         i if i == MeshId::WeaponPistol as usize => weapons::pistol(),
         i if i == MeshId::WeaponSmg as usize => weapons::smg(),
@@ -98,7 +135,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::HumanoidFace as usize => soldier::face(),
         i if i == MeshId::HumanoidShin as usize => soldier::shin(),
         i if i == MeshId::ZombieLod as usize => zombie::build(1),
-        i if i == MeshId::XenomorphLod as usize => xeno::build(1),
+        i if i == MeshId::XenomorphLod as usize => creatures::alien(true),
         i if i == MeshId::TreeLod as usize => props::conifer(1),
         i if i == MeshId::Barrel as usize => props::barrel(),
         i if i == MeshId::Truck as usize => props::truck(),
@@ -157,7 +194,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::MachineSpire as usize => tag_material(city::machine_spire(), MAT_GUNMETAL),
         i if i == MeshId::StormCloud as usize => tag_material(city::storm_cloud(), MAT_PLAIN),
         i if i == MeshId::Raptor as usize => tag_material(beasts::raptor(), MAT_SKIN),
-        i if i == MeshId::Rex as usize => tag_material(beasts::rex(), MAT_SKIN),
+        i if i == MeshId::Rex as usize => creatures::rex(),
         i if i == MeshId::Squid as usize => tag_material(beasts::squid(), MAT_SKIN),
         i if i == MeshId::Android as usize => tag_material(beasts::android(), MAT_GUNMETAL),
         i if i == MeshId::Juggernaut as usize => tag_material(beasts::juggernaut(), MAT_GUNMETAL),
@@ -232,6 +269,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::Parachute as usize => landing::parachute(),
         i if i == MeshId::Cabin as usize => landing::cabin(),
         i if i == MeshId::TerrainLab as usize => lab::floor(),
+        i if i == MeshId::LabYard as usize => lab::yard(),
         i if i == MeshId::LabBall as usize => lab::ball(),
         i if i == MeshId::LabCrate as usize => lab::crate_box(),
         i if i == MeshId::LabHoop as usize => lab::hoop(),
@@ -248,16 +286,16 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::SkylineSlab as usize => downtown::tower_slab(),
         i if i == MeshId::TowerCrane as usize => downtown::crane(),
         i if i == MeshId::RoofBillboard as usize => downtown::roof_billboard(),
-        i if i == MeshId::PoliceCruiser as usize => traffic::car(traffic::Body::Police),
-        i if i == MeshId::PatrolCar as usize => traffic::car(traffic::Body::Patrol),
-        i if i == MeshId::SchoolBus as usize => traffic::school_bus(),
-        i if i == MeshId::BoxTruck as usize => traffic::box_truck(),
-        i if i == MeshId::Cab as usize => traffic::car(traffic::Body::Cab),
-        i if i == MeshId::Saloon as usize => traffic::car(traffic::Body::Saloon),
-        i if i == MeshId::Pickup as usize => traffic::car(traffic::Body::Pickup),
-        i if i == MeshId::BurntCar as usize => traffic::car(traffic::Body::Burnt),
-        i if i == MeshId::Humvee as usize => traffic::humvee(),
-        i if i == MeshId::CargoTruck as usize => traffic::cargo(),
+        i if i == MeshId::PoliceCruiser as usize => traffic::car(traffic::Body::Police, true),
+        i if i == MeshId::PatrolCar as usize => traffic::car(traffic::Body::Patrol, true),
+        i if i == MeshId::SchoolBus as usize => traffic::school_bus(true),
+        i if i == MeshId::BoxTruck as usize => traffic::box_truck(true),
+        i if i == MeshId::Cab as usize => traffic::car(traffic::Body::Cab, true),
+        i if i == MeshId::Saloon as usize => traffic::car(traffic::Body::Saloon, true),
+        i if i == MeshId::Pickup as usize => traffic::car(traffic::Body::Pickup, true),
+        i if i == MeshId::BurntCar as usize => traffic::car(traffic::Body::Burnt, true),
+        i if i == MeshId::Humvee as usize => traffic::humvee(true),
+        i if i == MeshId::CargoTruck as usize => traffic::cargo(true),
         i if i == MeshId::JerseyBarrier as usize => checkpoint::jersey(false),
         i if i == MeshId::StripedBarrier as usize => checkpoint::jersey(true),
         i if i == MeshId::BagWall as usize => checkpoint::bag_wall(),
@@ -297,8 +335,63 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::Bay as usize => bigcity::bay(),
         i if i == MeshId::WeaponRevolver as usize => arms::revolver(),
         i if i == MeshId::WeaponSniper as usize => arms::sniper(),
-        i if i == MeshId::Motorcycle as usize => traffic::motorcycle([0.42, 0.025, 0.02]),
-        i if i == MeshId::MotorcycleBlack as usize => traffic::motorcycle([0.022, 0.023, 0.028]),
+        i if i == MeshId::SaloonBody as usize => traffic::car(traffic::Body::Saloon, false),
+        i if i == MeshId::CabBody as usize => traffic::car(traffic::Body::Cab, false),
+        i if i == MeshId::PatrolBody as usize => traffic::car(traffic::Body::Patrol, false),
+        i if i == MeshId::CruiserBody as usize => traffic::car(traffic::Body::Police, false),
+        i if i == MeshId::PickupBody as usize => traffic::car(traffic::Body::Pickup, false),
+        i if i == MeshId::HumveeBody as usize => traffic::humvee(false),
+        i if i == MeshId::CargoBody as usize => traffic::cargo(false),
+        i if i == MeshId::BoxTruckBody as usize => traffic::box_truck(false),
+        i if i == MeshId::SchoolBody as usize => traffic::school_bus(false),
+        i if i == MeshId::MotorcycleBody as usize => traffic::motorcycle([0.42, 0.025, 0.02], false),
+        i if i == MeshId::MotorcycleBlackBody as usize => traffic::motorcycle([0.022, 0.023, 0.028], false),
+        i if i == MeshId::SedanBody as usize => fleet::sedan(fleet::Livery::Civilian),
+        i if i == MeshId::TaxiBody as usize => fleet::sedan(fleet::Livery::Taxi),
+        i if i == MeshId::PoliceBody as usize => fleet::sedan(fleet::Livery::Police),
+        i if i == MeshId::BusBody as usize => fleet::bus(),
+        i if i == MeshId::AmbulanceBody as usize => fleet::ambulance(),
+        i if i == MeshId::FireTruckBody as usize => fleet::fire_truck(),
+        i if i == MeshId::Tank as usize => tank::whole(),
+        i if i == MeshId::TankHull as usize => tank::hull(),
+        i if i == MeshId::TankTurret as usize => tank::turret(),
+        i if i == MeshId::TankRuin as usize => tank::wreck(),
+        i if i == MeshId::Hatchback as usize => family::whole(family::Kind::Hatchback),
+        i if i == MeshId::HatchbackBody as usize => family::body(family::Kind::Hatchback),
+        i if i == MeshId::Suv as usize => family::whole(family::Kind::Suv),
+        i if i == MeshId::SuvBody as usize => family::body(family::Kind::Suv),
+        i if i == MeshId::PanelVan as usize => family::whole(family::Kind::Van),
+        i if i == MeshId::PanelVanBody as usize => family::body(family::Kind::Van),
+        i if i == MeshId::TankRolling as usize => tank::rolling(),
+        i if i == MeshId::TankGun as usize => tank::gun(),
+        i if i == MeshId::TankLink as usize => tank::track_link(),
+        i if i == MeshId::TankSprocket as usize => tank::drive_wheel(),
+        i if i == MeshId::MediumTank as usize => sherman::whole(),
+        i if i == MeshId::MediumHull as usize => sherman::hull(),
+        i if i == MeshId::MediumRolling as usize => sherman::rolling(),
+        i if i == MeshId::MediumTurret as usize => sherman::turret(),
+        i if i == MeshId::MediumGun as usize => sherman::gun(),
+        i if i == MeshId::MediumLink as usize => sherman::track_link(),
+        i if i == MeshId::MediumWheel as usize => sherman::wheel(),
+        i if i == MeshId::MediumSprocket as usize => sherman::drive_wheel(),
+        i if i == MeshId::SmokeGrenade as usize => arms::smoke_grenade(),
+        i if i == MeshId::StunGrenade as usize => arms::stun_grenade(),
+        i if i == MeshId::MagPistol as usize => firearms::mag_pistol(),
+        i if i == MeshId::MagSmg as usize => firearms::mag_smg(),
+        i if i == MeshId::MagRifle as usize => firearms::mag_rifle(),
+        i if i == MeshId::MagBelt as usize => firearms::mag_belt(),
+        i if i == MeshId::MagShells as usize => firearms::mag_shells(),
+        i if i == MeshId::MagGrenades as usize => firearms::mag_grenades(),
+        i if i == MeshId::MagClip as usize => firearms::mag_clip(),
+        i if i == MeshId::MagCell as usize => firearms::mag_cell(),
+        i if i == MeshId::MagTank as usize => firearms::mag_tank(),
+        i if i == MeshId::WheelCar as usize => chassis::car(),
+        i if i == MeshId::WheelTruck as usize => chassis::truck(),
+        i if i == MeshId::WheelTwin as usize => chassis::twin(),
+        i if i == MeshId::WheelRough as usize => chassis::rough(),
+        i if i == MeshId::WheelBike as usize => chassis::bike(),
+        i if i == MeshId::Motorcycle as usize => traffic::motorcycle([0.42, 0.025, 0.02], true),
+        i if i == MeshId::MotorcycleBlack as usize => traffic::motorcycle([0.022, 0.023, 0.028], true),
         i if i == MeshId::Podium as usize => bigcity::podium(),
         i if i == MeshId::Outskirts as usize => bigcity::outskirts(),
         i if i == MeshId::WeaponColt as usize => ww2::colt(),
@@ -334,11 +427,19 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::RoomStone as usize => rooms::cube(rooms::Stuff::Stone),
         i if i == MeshId::RoomCloth as usize => rooms::cube(rooms::Stuff::Cloth),
         i if i == MeshId::Bulldozer as usize => town::bulldozer(),
-        i if i == MeshId::TerrainTown as usize => town::ground(&crate::game::world::town::LOTS.map(|(a, b)| (a.into(), b.into()))),
+        i if i == MeshId::TerrainTown as usize => town::ground(&town::ROADS, false, &crate::game::world::town::LOTS.map(|(a, b)| (a.into(), b.into()))),
+        i if i == MeshId::TerrainSiege as usize => town::ground(&town::SIEGE_ROADS, true, &crate::game::world::siege::LOTS.map(|(a, b)| (a.into(), b.into()))),
+        i if i == MeshId::SwatTruck as usize => fleet::swat(true),
+        i if i == MeshId::SwatBody as usize => fleet::swat(false),
+        i if i == MeshId::RoadSign as usize => bigcity::road_sign(),
+        i if i == MeshId::Parasol as usize => bigcity::parasol(),
+        i if i == MeshId::Lifeguard as usize => bigcity::lifeguard(),
+        i if i == MeshId::HayBale as usize => bigcity::hay_bale(),
         i if i == MeshId::WeaponGatling as usize => heavy::gatling(),
         i if i == MeshId::GatlingBarrels as usize => heavy::gatling_barrels(),
         i if i == MeshId::WeaponPlasma as usize => heavy::plasma(),
         i if i == MeshId::WeaponSmart as usize => heavy::smart_gun(),
+        i if i == MeshId::WeaponMelta as usize => heavy::melta_gun(),
         i if i == MeshId::ConcreteWall as usize => works::wall(works::Style::Army),
         i if i == MeshId::AlloyWall as usize => works::wall(works::Style::Colony),
         i if i == MeshId::Palisade as usize => works::palisade(works::Style::Army),
@@ -420,6 +521,165 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::Skimmer as usize => hive_world::skimmer(),
         i if i == MeshId::SkimmerWing as usize => hive_world::skimmer_wing(),
         i if i == MeshId::Crawler as usize => hive_world::crawler(),
+        i if i == MeshId::TerrainChimera as usize => chimera::terrain(),
+        i if i == MeshId::ChimeraLake as usize => chimera::water(),
+        i if i == MeshId::Amalgam as usize => tag_material(insects::rounded(chimera::flesh::amalgam()), MAT_SKIN),
+        i if i == MeshId::Sower as usize => tag_material(insects::rounded(chimera::flesh::sower()), MAT_SKIN),
+        i if i == MeshId::Harpy as usize => tag_material(insects::rounded(chimera::flesh::harpy()), MAT_SKIN),
+        i if i == MeshId::Lurker as usize => tag_material(insects::rounded(chimera::flesh::lurker()), MAT_SKIN),
+        i if i == MeshId::BroodSac as usize => tag_material(insects::rounded(chimera::flesh::brood_sac()), MAT_SKIN),
+        i if i == MeshId::ChimeraHeart as usize => tag_material(insects::rounded(chimera::flesh::heart()), MAT_SKIN),
+        i if i == MeshId::Puddle as usize => gore::puddle(wiel_engine::types::MAT_RESIN),
+        i if i == MeshId::PuddleGlow as usize => gore::puddle(wiel_engine::types::MAT_GLOW),
+        i if i == MeshId::BloodDrop as usize => gore::blood_drop(wiel_engine::types::MAT_RESIN),
+        i if i == MeshId::AcidDrop as usize => gore::blood_drop(wiel_engine::types::MAT_GLOW),
+        i if i == MeshId::Meat as usize => gore::meat(),
+        i if i == MeshId::Shrapnel as usize => gore::shrapnel(),
+        i if i == MeshId::DeadHead as usize => gore::dead(&[1], [0.0, 1.60, 0.03]),
+        i if i == MeshId::DeadTorso as usize => gore::dead(&[0], [0.0, 1.18, 0.0]),
+        i if i == MeshId::DeadArm as usize => gore::dead(&[2], [0.20, 1.27, 0.0]),
+        i if i == MeshId::DeadForearm as usize => gore::dead(&[8], [0.205, 0.98, 0.0]),
+        i if i == MeshId::DeadThigh as usize => gore::dead(&[4], [0.10, 0.70, 0.0]),
+        i if i == MeshId::DeadShin as usize => gore::dead(&[6], [0.105, 0.28, 0.0]),
+        i if i == MeshId::DeadArmRight as usize => gore::dead(&[3], [-0.20, 1.27, 0.0]),
+        i if i == MeshId::DeadForearmRight as usize => gore::dead(&[9], [-0.205, 0.98, 0.0]),
+        i if i == MeshId::DeadThighRight as usize => gore::dead(&[5], [-0.10, 0.70, 0.0]),
+        i if i == MeshId::DeadShinRight as usize => gore::dead(&[7], [-0.105, 0.28, 0.0]),
+        i if i == MeshId::XenoHead as usize => gore::xeno(&[1, 8, 9], [0.0, 1.50, 0.20]),
+        i if i == MeshId::XenoTorso as usize => gore::xeno(&[0, 10, 11], [0.0, 1.10, 0.0]),
+        i if i == MeshId::XenoArm as usize => gore::xeno(&[3], [0.30, 1.05, 0.04]),
+        i if i == MeshId::XenoLeg as usize => gore::xeno(&[5], [0.16, 0.40, 0.0]),
+        i if i == MeshId::XenoTail as usize => gore::xeno(&[6, 7], [0.0, 0.85, -1.10]),
+        i if i == MeshId::PlasticCharge as usize => gadgets::c4(),
+        i if i == MeshId::FireCharge as usize => gadgets::fire_charge(),
+        i if i == MeshId::GasCharge as usize => gadgets::gas_charge(),
+        i if i == MeshId::Claymore as usize => gadgets::claymore(),
+        i if i == MeshId::SentryBase as usize => gadgets::sentry_base(),
+        i if i == MeshId::SentryHead as usize => gadgets::sentry_head(),
+        i if i == MeshId::SentryCase as usize => gadgets::sentry_case(),
+        i if i == MeshId::LeoRack as usize => super::leo::rack(),
+        i if i == MeshId::TerrainLeo as usize => super::leo::terrain(),
+        i if i == MeshId::TerrainProving as usize => proving::floor(),
+        i if i == MeshId::ProvingSigns as usize => proving::signs(),
+        i if i == MeshId::TerrainEffects as usize => effects_lab::ground(),
+        i if i == MeshId::EffectsSigns as usize => effects_lab::signs(),
+        i if i == MeshId::TerrainSnowTown as usize => snowtown::ground(),
+        i if i == MeshId::SnowTownIce as usize => ice::sheet(),
+        i if i == MeshId::IceCracks as usize => ice::cracks(),
+        i if i == MeshId::IcePlate as usize => ice::plate(),
+        i if i == MeshId::GroundPatches as usize => {
+            let pool = craters::pool();
+            MeshData { vertices: pool.vertices, indices: pool.indices }
+        }
+        i if i == MeshId::SnowTownDetail as usize => snowtown::detail(),
+        i if i == MeshId::TerrainAmoeba as usize => amoeba::terrain(),
+        i if i == MeshId::AmoebaWater as usize => amoeba::water(),
+        i if i == MeshId::AmoebaBarn as usize => amoeba_farm::barn(),
+        i if i == MeshId::AmoebaRoads as usize => amoeba_ground::roads(),
+        i if i == MeshId::AmoebaShore as usize => amoeba_ground::shore(),
+        i if i == MeshId::AmoebaKelp as usize => amoeba_ground::kelp(),
+        i if i == MeshId::AmoebaReeds as usize => amoeba_ground::reeds(),
+        i if i == MeshId::AmoebaCorn as usize => amoeba_ground::corn(),
+        i if i == MeshId::AmoebaWoods as usize => amoeba_ground::woods(),
+        i if i == MeshId::AmoebaSilo as usize => amoeba_farm::silo(),
+        i if i == MeshId::AmoebaFarHouse as usize => amoeba_farm::far_house(false),
+        i if i == MeshId::AmoebaFarGable as usize => amoeba_farm::far_house(true),
+        i if i == MeshId::AmoebaPane as usize => amoeba_farm::pane(),
+        i if i == MeshId::AmoebaShards as usize => amoeba_farm::shards(),
+        i if i == MeshId::AmoebaSurface as usize => amoeba::surface(),
+        i if i == MeshId::AmoebaCreep as usize => amoeba_ground::creep(),
+        i if i == MeshId::AmoebaCavern as usize => amoeba::cavern(),
+        i if i == MeshId::AmoebaBody as usize => amoeba_creatures::alpha::larva(),
+        i if i == MeshId::AmoebaFish as usize => amoeba_creatures::fish(),
+        i if i == MeshId::AmoebaFrog as usize => amoeba_creatures::frog(),
+        i if i == MeshId::AmoebaInsect as usize => amoeba_creatures::insect(),
+        i if i == MeshId::AmoebaDog as usize => amoeba_creatures::dog(),
+        i if i == MeshId::AmoebaCow as usize => amoeba_creatures::cow(),
+        i if i == MeshId::AmoebaCocoon as usize => amoeba_creatures::wall_cocoon(),
+        i if i == MeshId::AmoebaStalker as usize => amoeba_creatures::alpha::stalker(),
+        i if i == MeshId::AmoebaPredator as usize => amoeba_creatures::alpha::predator(),
+        i if i == MeshId::AmoebaApex as usize => amoeba_creatures::alpha::apex(),
+        i if i == MeshId::AmoebaLeaper as usize => amoeba_creatures::strains::leaper(),
+        i if i == MeshId::AmoebaAbductor as usize => amoeba_creatures::strains::abductor(),
+        i if i == MeshId::AmoebaSpitter as usize => amoeba_creatures::strains::spitter(),
+        i if i == MeshId::AmoebaBrute as usize => amoeba_creatures::strains::brute(),
+        i if i == MeshId::AmoebaFist as usize => amoeba_creatures::strains::fist(),
+        i if i == MeshId::AmoebaMaw as usize => amoeba_creatures::strains::maw(),
+        i if i == MeshId::AmoebaGrowth as usize => amoeba_creatures::strains::growth(),
+        i if i == MeshId::AmoebaLink as usize => amoeba_creatures::parts::link(),
+        i if i == MeshId::AmoebaTip as usize => amoeba_creatures::parts::tip(),
+        i if i == MeshId::AmoebaLimb as usize => amoeba_creatures::parts::limb(),
+        i if i == MeshId::AmoebaFoot as usize => amoeba_creatures::parts::foot(),
+        i if i == MeshId::AmoebaBlade as usize => amoeba_creatures::parts::blade(),
+        i if i == MeshId::AmoebaJaw as usize => amoeba_creatures::parts::jaw(),
+        i if i == MeshId::AmoebaRibs as usize => amoeba_creatures::parts::ribs(),
+        i if i == MeshId::AmoebaRipple as usize => amoeba_creatures::parts::ripple(),
+        i if i == MeshId::AmoebaMark as usize => amoeba_creatures::parts::mark(),
+        i if i == MeshId::AmoebaFishTail as usize => amoeba_creatures::fish_tail(),
+        i if i == MeshId::AmoebaDogLeg as usize => amoeba_creatures::dog_leg(),
+        i if i == MeshId::AmoebaCowLeg as usize => amoeba_creatures::cow_leg(),
+        i if i == MeshId::HollowFloor as usize => hollow::floor(),
+        i if i == MeshId::HollowWalls as usize => hollow::shell(),
+        i if i == MeshId::HollowCeiling as usize => hollow::ceiling(),
+        i if i == MeshId::HollowDig as usize => hollow::dig(),
+        i if i == MeshId::DoorLeaf as usize => hollow::door_leaf(),
+        i if i == MeshId::DoorFrame as usize => hollow::door_frame(),
+        i if i == MeshId::HollowPanel as usize => hollow::panel(),
+        i if i == MeshId::HollowTank as usize => hollow::tank(false),
+        i if i == MeshId::HollowTankBroken as usize => hollow::tank(true),
+        i if i == MeshId::HollowPlinth as usize => hollow::plinth(),
+        i if i == MeshId::HollowCore as usize => hollow::core(),
+        i if i == MeshId::CityPolice as usize => civic::police(),
+        i if i == MeshId::CityHospital as usize => civic::hospital(),
+        i if i == MeshId::CityMall as usize => civic::mall(),
+        i if i == MeshId::CityBarracks as usize => civic::barracks(),
+        i if i == MeshId::BareTorso as usize => passerby::bare_torso(),
+        i if i == MeshId::BareShin as usize => passerby::bare_shin(),
+        i if i == MeshId::Swimsuit as usize => passerby::swimsuit(),
+        i if i == MeshId::Shorts as usize => passerby::shorts(),
+        i if i == MeshId::BeachTowel as usize => bigcity::towel(),
+        i if i == MeshId::VolleyNet as usize => bigcity::volley_net(),
+        i if i == MeshId::BeachBall as usize => bigcity::beach_ball(),
+        i if (MeshId::ArmPistol as usize..=MeshId::ArmLuger as usize).contains(&i) => arsenal::weapon(i - MeshId::ArmPistol as usize),
+        i if i == MeshId::ViaductSpan as usize => viaduct::build(viaduct::Part::Span, 0),
+        i if i == MeshId::ViaductJoin as usize => viaduct::build(viaduct::Part::Join, 0),
+        i if i == MeshId::ViaductRise as usize => viaduct::build(viaduct::Part::Rise, 0),
+        i if i == MeshId::ViaductFoot as usize => viaduct::build(viaduct::Part::Foot, 0),
+        i if i == MeshId::ViaductRamp as usize => viaduct::build(viaduct::Part::Ramp, 0),
+        i if i == MeshId::LabSigns as usize => model_lab::signs(),
+        i if i == MeshId::LabFloor as usize => model_lab::floor(),
+        i if (MeshId::LabRifle as usize..MeshId::LabSigns as usize).contains(&i) => model_lab::imported(i - MeshId::LabRifle as usize),
+        i if i == MeshId::VaultFloor as usize => vault::floor(),
+        i if i == MeshId::VaultUpper as usize => vault::upper(),
+        i if i == MeshId::VaultLower as usize => vault::lower(),
+        i if i == MeshId::VaultHalls as usize => vault::halls(),
+        i if i == MeshId::VaultHall as usize => vault::hall_of_hands(),
+        i if i == MeshId::VaultCeiling as usize => vault::ceiling(),
+        i if i == MeshId::VaultPipes as usize => vault::pipes(),
+        i if i == MeshId::VaultWater as usize => vault::water(),
+        i if i == MeshId::VaultSlab as usize => vault::slab(),
+        i if i == MeshId::VaultHands as usize => vault::hands(),
+        i if i == MeshId::VaultColumn as usize => vault::column(),
+        i if i == MeshId::VaultLeaf as usize => vault::leaf(),
+        i if i == MeshId::VaultPlug as usize => vault::plug(),
+        i if i == MeshId::SuitBody as usize => exosuit::body(),
+        i if i == MeshId::SuitThigh as usize => exosuit::thigh(),
+        i if i == MeshId::SuitShin as usize => exosuit::shin(),
+        i if i == MeshId::SuitArm as usize => exosuit::arm(),
+        i if i == MeshId::SuitCannon as usize => exosuit::cannon(),
+        i if i == MeshId::SuitBarrels as usize => exosuit::barrels(),
+        i if i == MeshId::SuitTorch as usize => exosuit::torch(),
+        i if i == MeshId::SuitCockpit as usize => exosuit::cockpit(),
+        i if i == MeshId::VanguardBody as usize => vanguard::body(),
+        i if i == MeshId::VanguardHead as usize => vanguard::head(),
+        i if i == MeshId::VanguardUpperArm as usize => vanguard::upper_arm(),
+        i if i == MeshId::VanguardForearm as usize => vanguard::forearm(),
+        i if i == MeshId::VanguardThigh as usize => vanguard::thigh(),
+        i if i == MeshId::VanguardShin as usize => vanguard::shin(),
+        i if i == MeshId::VanguardBlade as usize => vanguard::blade(),
+        i if i == MeshId::VanguardCapeSeg as usize => vanguard::cape_segment(),
+        i if i == MeshId::VanguardScarfSeg as usize => vanguard::scarf_segment(),
+        i if i == MeshId::Creep as usize => chimera::flesh::creep(),
         i if i == MeshId::Scarab as usize => tag_material(insects::rounded(insects::scarab()), MAT_CHITIN),
         i if i == MeshId::Mantis as usize => tag_material(insects::rounded(insects::mantis()), MAT_CHITIN),
         i if i == MeshId::HiveQueen as usize => tag_material(insects::rounded(insects::queen()), MAT_CHITIN),
@@ -430,55 +690,92 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::JerryCan as usize => loot::jerry_can(),
         i if i == MeshId::MedCase as usize => loot::med_case(),
         i if i == MeshId::AmmoCan as usize => loot::ammo_can(),
-        _ => unreachable!("mesh id {id} has no builder"),
+        _ => catalog::build(id).unwrap_or_else(|| unreachable!("mesh id {id} has no builder")),
     }
 }
 
 fn traits(id: usize) -> MeshTraits {
     use MeshId::*;
     let any = |list: &[MeshId]| list.iter().any(|&m| m as usize == id);
-    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, TerrainWaterLab]) {
+    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, LabYard, LabFloor, TerrainLeo, TerrainProving, TerrainEffects, TerrainSnowTown, TerrainAmoeba, TerrainWaterLab, TerrainChimera]) {
         MeshKind::Terrain
-    } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid]) {
+    } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature
-    } else if any(&[ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, Drifter, Skimmer, SkimmerWing]) {
+    } else if any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, HollowFloor, HollowWalls, HollowCeiling, HollowDig, ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, IceCracks, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
-    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, LaserWire, Windmill, WaterTower]) {
+    } else if any(&[AmoebaBarn, AmoebaShore, BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, CityPolice, CityHospital, CityMall, CityBarracks, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower, VolleyNet, ViaductSpan, ViaductJoin, ViaductRise, ViaductFoot, ViaductRamp]) {
         MeshKind::Thin
     } else {
-        MeshKind::Static
+        catalog::kind(id).unwrap_or(MeshKind::Static)
     };
-    let flat = any(&[TerrainCity, TerrainWall, TerrainTown, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, AlienRiver, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
+    let flat = any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, SuitCockpit, HollowFloor, HollowWalls, HollowCeiling, HollowDig, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, IceCracks, IcePlate, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, BloodDrop, AcidDrop, Puddle, PuddleGlow, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils, HexComb, HiveTower, HiveMound, RibArch, SporePod, Crawler, Asteroid]),
-        casts_shadow: !flat && !matches!(kind, MeshKind::Terrain | MeshKind::Grass),
-        water: any(&[Sea, WaterLabSea, RiverWater, AlienRiver, Bay]),
+        casts_shadow: !flat && catalog::casts_shadow(id) && !matches!(kind, MeshKind::Terrain | MeshKind::Grass),
+        water: any(&[Sea, WaterLabSea, RiverWater, AlienRiver, ChimeraLake, Bay, VaultWater, SnowTownIce, AmoebaWater, AmoebaPane, AmoebaShards]),
         // Conifer shadows are soft blobs at 8 cm per texel: the LOD tree is enough.
         shadow_mesh: any(&[Tree]).then_some(TreeLod.into()),
     }
 }
 
-/// Mesh of tile `k` of the maps made in the editor. They are the last ones.
+/// Number of dynamic mesh slots reserved for `MODEL SHOWCASE` live `.glb` hot-reload.
+pub const STUDIO_SLOTS: usize = 8;
+
+/// Mesh of tile `k` of the maps made in the editor. The slots of the studio and `kits` go after them.
 pub fn custom_tile(k: usize) -> MeshIndex {
-    MeshIndex(MeshId::ALL_COUNT + city_meshes::count() + town::count() + ground_tiles::count() + k)
+    MeshIndex(foliage::first() + foliage::count() + k)
 }
 
-/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town` the ground tiles and those of the maps made in the editor, and prepares them for the GPU.
+/// Dynamic mesh slot `k` (`0..STUDIO_SLOTS`) reserved for `MODEL SHOWCASE` live `.glb` assets.
+pub fn studio_slot(k: usize) -> MeshIndex {
+    MeshIndex(foliage::first() + foliage::count() + custom::MOST_TILES + k)
+}
+
+/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town`, the ground tiles, the plants of `foliage`, those of the maps made in the editor, the dynamic studio showcase slots, `kits` and `remains`, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
     let first = city_meshes::count();
     let tiles = first + town::count();
-    let made = tiles + ground_tiles::count();
-    build_parallel(MeshId::ALL_COUNT + made + custom::MOST_TILES, |id| match id.checked_sub(MeshId::ALL_COUNT) {
+    let plants = tiles + ground_tiles::count();
+    let made = plants + foliage::count();
+    let kit = made + custom::MOST_TILES + STUDIO_SLOTS;
+    let cut = kit + kits::count();
+    let meshes = build_parallel(MeshId::ALL_COUNT + cut + remains::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+        Some(k) if k >= cut => optimize(remains::piece(k - cut), MeshTraits { casts_shadow: true, ..Default::default() }),
+        Some(k) if k >= kit => optimize(kits::build(k - kit), kits::traits(k - kit)),
         Some(k) if k >= made => custom::placeholder(),
+        Some(k) if k >= plants => optimize(foliage::build(k - plants), foliage::traits(k - plants)),
         Some(k) if k >= tiles => optimize(ground_tiles::build(k - tiles), ground_tiles::traits()),
         Some(k) if k >= first => optimize(town::build(k - first), town::traits(k - first)),
         Some(k) => optimize(city_meshes::build(k), city_meshes::traits(k)),
-        None => optimize(imported[id].clone().unwrap_or_else(|| build(id)), traits(id)),
-    })
+        None if keeps_order(id) => ready(id),
+        // The alien of `assets` was replaced by the one of `creatures`
+        None => optimize(imported[id].clone().filter(|_| id != MeshId::XenomorphUnified as usize && id != MeshId::XenomorphLod as usize).unwrap_or_else(|| build(id)), traits(id)),
+    });
+    for (id, mesh) in meshes.iter().enumerate().take(MeshId::ALL_COUNT) {
+        craters::learn(id, mesh);
+        ice::learn(id, mesh);
+    }
+    meshes
+}
+
+/// Meshes that are written while playing: their vertices stay as they were made.
+fn keeps_order(id: usize) -> bool {
+    [MeshId::GroundPatches, MeshId::SnowTownIce, MeshId::IceCracks].iter().any(|&m| m as usize == id)
+}
+
+/// Mesh `id` as it is sent, for those that no file replaces.
+fn ready(id: usize) -> OptimizedMesh {
+    if id == MeshId::GroundPatches as usize {
+        craters::pool()
+    } else if keeps_order(id) {
+        ice::in_order(build(id), traits(id))
+    } else {
+        optimize(build(id), traits(id))
+    }
 }
 
 #[cfg(test)]
@@ -505,7 +802,7 @@ mod tests {
         // Beast rigs: the part id range selects the species animation in anim_beast.wgsl.
         for (id, lo, hi) in [
             (MeshId::Raptor, 0, 6),
-            (MeshId::Rex, 0, 6),
+            (MeshId::Rex, 116, 121),
             (MeshId::Squid, 16, 27),
             (MeshId::Android, 32, 37),
             (MeshId::Juggernaut, 32, 37),
@@ -515,6 +812,12 @@ mod tests {
             (MeshId::Mantis, 80, 90),
             (MeshId::HiveQueen, 80, 90),
             (MeshId::SandWorm, 96, 98),
+            (MeshId::Amalgam, 32, 37),
+            (MeshId::Sower, 16, 27),
+            (MeshId::Harpy, 100, 103),
+            (MeshId::Lurker, 104, 110),
+            (MeshId::BroodSac, 112, 114),
+            (MeshId::ChimeraHeart, 112, 114),
             (MeshId::Tyrant, 0, 6),
             (MeshId::BuilderDroid, 32, 37),
         ] {

@@ -1,21 +1,23 @@
 //! What lies on the ground and what the dead leave: where it is, how it is drawn, and the rules for
 //! passing things between units, bodies and the floor. The screen is in `bag.rs`.
 
+use crate::game::gait::Breath;
+use crate::game::infection;
 use glam::{Mat4, Vec2, Vec3};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use winit::keyboard::KeyCode;
 
-use wiel_engine::font::{draw_text_centered, measure_width};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 
+use crate::game::allies::rescue::RUSH;
 use crate::game::allies::{Ally, Role, Vital};
 use crate::game::ids::{MapId, MeshId};
-use crate::game::items::{Item, ItemKind, Pack, Spot, CAN_FILLS, CAN_LITERS, CARRY};
+use crate::game::items::{Food, Item, ItemKind, Pack, Spot, CAN_FILLS, CAN_LITERS, CARRY, Gadget};
 use crate::game::models::terrain_height;
 use crate::game::sound::bank::Sfx;
-use crate::game::weapons::{Inventory, WeaponKind};
+use crate::game::weapons::{Detail, Inventory, WeaponKind};
 use crate::game::zombie::ZombieKind;
 use crate::game::Game;
 
@@ -26,7 +28,7 @@ const HAND_OVER: f32 = 3.2;
 const TO_TANK: f32 = 3.0;
 const SAME_FLOOR: f32 = 1.6;
 /// Bags on the map. When there are more, the oldest body goes.
-const MOST: usize = 64;
+const MOST: usize = 128;
 /// Farther than this from the view they are not drawn.
 const SHOWN: f32 = 110.0;
 /// Chance that one of the infected carries something.
@@ -59,16 +61,19 @@ pub type Refusal = &'static str;
 pub struct Loot {
     /// From the oldest to the newest.
     pub list: Vec<Stash>,
+    max_bags: usize,
     next: u32,
     /// The things of the map are already in place.
     scattered: bool,
     note: String,
     note_left: f32,
+    ai_scan: f32,
 }
 
 impl Default for Loot {
     fn default() -> Self {
-        Self { list: Vec::with_capacity(MOST), next: 0, scattered: false, note: String::with_capacity(64), note_left: 0.0 }
+        let max_bags = wiel_engine::memory::MemoryBudget::default().loot_cap().max(MOST);
+        Self { list: Vec::with_capacity(max_bags), max_bags, next: 0, scattered: false, note: String::with_capacity(64), note_left: 0.0, ai_scan: 0.0 }
     }
 }
 
@@ -87,7 +92,7 @@ impl Loot {
     }
 
     pub fn push(&mut self, pos: Vec3, name: &'static str, body: bool, pack: Pack) -> u32 {
-        if self.list.len() >= MOST {
+        if self.list.len() >= self.max_bags {
             let old = self.list.iter().position(|s| s.body).unwrap_or(0);
             self.list.remove(old);
         }
@@ -118,7 +123,7 @@ impl Loot {
     }
 
     /// Message over the game.
-    fn say(&mut self, text: std::fmt::Arguments) {
+    pub(super) fn say(&mut self, text: std::fmt::Arguments) {
         self.note.clear();
         let _ = std::fmt::Write::write_fmt(&mut self.note, text);
         self.note_left = 2.6;
@@ -137,7 +142,7 @@ fn belongings(kind: ZombieKind, xeno: bool, arm: WeaponKind, ammo: u32, hint: We
         for _ in 0..rng.gen_range(1..=3) {
             pack.add(Item::new(ItemKind::mag_of(arm)));
         }
-        for (chance, extra) in [(0.35, ItemKind::Grenade), (0.45, ItemKind::Bandage), (0.30, ItemKind::Ration)] {
+        for (chance, extra) in [(0.35, ItemKind::Grenade), (0.15, if arm.is_1944() { ItemKind::Smoke } else { ItemKind::Stun }), (0.45, ItemKind::Bandage), (0.30, ItemKind::Ration)] {
             if rng.gen_bool(chance) {
                 pack.add(Item::new(extra));
             }
@@ -152,8 +157,10 @@ fn belongings(kind: ZombieKind, xeno: bool, arm: WeaponKind, ammo: u32, hint: We
         pack.add(Item::new(match rng.gen_range(0..100) {
             0..=44 => ItemKind::mag_of(hint),
             45..=64 => ItemKind::Bandage,
-            65..=84 => ItemKind::Ration,
-            85..=92 => ItemKind::Grenade,
+            65..=73 => ItemKind::Ration,
+            74..=84 => ItemKind::Food(Food::ALL[rng.gen_range(0..Food::ALL.len())]),
+            85..=90 => ItemKind::Grenade,
+            91..=92 => ItemKind::Smoke,
             _ => ItemKind::Medkit,
         }));
     }
@@ -163,17 +170,18 @@ fn belongings(kind: ZombieKind, xeno: bool, arm: WeaponKind, ammo: u32, hint: We
 /// What waits for the player around the start of a map, bag by bag.
 fn supplies(k: usize, of_1944: bool) -> [Option<ItemKind>; 4] {
     use ItemKind::*;
+    use super::items::Food as F;
     use WeaponKind as W;
     let arms = if of_1944 { [W::Thompson, W::TrenchGun, W::Kar98] } else { [W::Smg, W::Shotgun, W::Revolver] };
     let armed = |w: W| [Some(Weapon(w)), Some(ItemKind::mag_of(w)), Some(ItemKind::mag_of(w)), None];
     match k % 9 {
         0 => [Some(JerryCan), None, None, None],
         1 => armed(arms[0]),
-        2 => [Some(Medkit), Some(Bandage), None, None],
-        3 => [Some(Grenade), Some(Grenade), None, None],
+        2 => [Some(Medkit), Some(Bandage), Some(Food(F::Water)), None],
+        3 => [Some(Grenade), Some(Grenade), Some(Smoke), Some(if of_1944 { Smoke } else { Stun })],
         4 => armed(arms[1]),
-        5 => [Some(JerryCan), Some(Ration), None, None],
-        6 => [Some(Ration), Some(Bandage), Some(Bandage), None],
+        5 => [Some(JerryCan), Some(Ration), Some(Food(F::Apple)), None],
+        6 => [Some(Ration), Some(Bandage), Some(Adrenaline), Some(Food(F::Can))],
         7 => armed(arms[2]),
         _ => [Some(Medkit), Some(ItemKind::mag_of(if of_1944 { W::Garand } else { W::AssaultRifle })), None, None],
     }
@@ -191,11 +199,17 @@ pub fn ally_name(a: &Ally) -> &'static str {
 
 impl Game {
     pub(super) fn update_loot(&mut self, dt: f32) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         self.loot.note_left -= dt;
+        self.loot.ai_scan -= dt;
+        if self.loot.ai_scan <= 0.0 {
+            self.loot.ai_scan = 0.55;
+            crate::game::squad::arsenal::update_logistics(&mut self.allies.allies, &mut self.allies.squad, &mut self.loot, |a, b| self.world.in_sight(a, b));
+        }
         self.loot.list.retain(|s| !s.pack.is_empty());
         if !std::mem::replace(&mut self.loot.scattered, true) {
             self.scatter();
+            self.set_tables();
         }
         let hint = self.player.inventory.active;
         for i in 0..self.zombies.fallen.len() {
@@ -211,7 +225,7 @@ impl Game {
                 self.loot.push(a.feet(), ally_name(a), true, pack);
             }
         }
-        if self.input.is_key_just_pressed(KeyCode::KeyH) && self.can_pick_up() {
+        if self.input.is_key_just_pressed(KeyCode::KeyH) && self.can_pick_up() && self.patient_at_hand().is_none() {
             self.pick_up();
         }
         if self.player.dry {
@@ -227,7 +241,7 @@ impl Game {
     /// Weapons, supplies and fuel around the start of the map, always in the same places.
     fn scatter(&mut self) {
         let map = self.world.map_id;
-        if self.lab.active || map == MapId::Carrier {
+        if self.lab.active || matches!(map, MapId::Carrier | MapId::Hollow | MapId::Vault | MapId::ModelLab) {
             return;
         }
         let mut rng = StdRng::seed_from_u64(0x1007 + map as u64);
@@ -244,6 +258,21 @@ impl Game {
                 pack.add(Item::new(kind));
             }
             self.loot.push(Vec3::new(p.x, terrain_height(p.x, p.y), p.y), "ON THE GROUND", false, pack);
+        }
+    }
+
+    /// Food on the tables of the buildings of TOWN, always the same.
+    fn set_tables(&mut self) {
+        let Some(town) = &self.world.town else { return };
+        let mut rng = StdRng::seed_from_u64(0xF00D);
+        for at in town.tables() {
+            let mut pack = Pack::default();
+            for _ in 0..rng.gen_range(0..4) {
+                pack.add(Item::new(ItemKind::Food(Food::ALL[rng.gen_range(0..Food::ALL.len())])));
+            }
+            if !pack.is_empty() {
+                self.loot.push(at, "ON THE TABLE", false, pack);
+            }
         }
     }
 
@@ -273,7 +302,7 @@ impl Game {
         }
     }
 
-    fn pack_mut(&mut self, side: Side) -> Option<&mut Pack> {
+    pub(super) fn pack_mut(&mut self, side: Side) -> Option<&mut Pack> {
         match side {
             Side::Player => Some(&mut self.player.inventory.pack),
             Side::Ally(i) => self.allies.allies.get_mut(i).map(|a| &mut a.kit.inventory.pack),
@@ -301,10 +330,11 @@ impl Game {
     }
 
     /// The hands and the weight of a unit after its backpack changed.
-    fn settle(&mut self, side: Side) {
+    pub(super) fn settle(&mut self, side: Side) {
         match side {
             Side::Player => {
                 let p = &mut self.player;
+                p.inventory.loadout.clean(&p.inventory.pack);
                 if !p.inventory.is_owned(p.inventory.active) {
                     let any = |inv: &Inventory| WeaponKind::ALL.into_iter().find(|&w| inv.is_owned(w));
                     if let Some(w) = p.inventory.loaded_weapon().or_else(|| any(&p.inventory)) {
@@ -312,9 +342,13 @@ impl Game {
                     }
                 }
                 p.ammo = p.inventory.active_ammo();
-                p.burdened = p.inventory.pack.weight() > CARRY;
+                p.burdened = p.inventory.total_weight() > CARRY;
             }
-            Side::Ally(i) => self.allies.allies[i].repack(),
+            Side::Ally(i) => {
+                let a = &mut self.allies.allies[i];
+                a.kit.inventory.loadout.clean(&a.kit.inventory.pack);
+                a.repack();
+            }
             Side::Stash(_) => {}
         }
     }
@@ -397,7 +431,7 @@ impl Game {
     /// `who` takes a weapon in their hands, or uses something on themselves or on a vehicle.
     pub fn use_item(&mut self, who: Side, k: usize) -> Result<(), Refusal> {
         let item = *self.pack_of(who).and_then(|p| p.items().get(k)).ok_or("NOTHING THERE")?;
-        let heal = match item.kind {
+        match item.kind {
             ItemKind::Weapon(w) => {
                 match who {
                     Side::Player => {
@@ -413,28 +447,86 @@ impl Game {
                 self.sound.play(Sfx::Reload, self.feet_of(who).unwrap_or_default());
                 return Ok(());
             }
+            ItemKind::Armor(_) => {
+                let ok = match who {
+                    Side::Player => self.player.inventory.equip_armor_from_pack(k),
+                    Side::Ally(i) => self.allies.allies[i].kit.inventory.equip_armor_from_pack(k),
+                    Side::Stash(_) => return Err("PICK IT UP FIRST"),
+                };
+                if !ok {
+                    return Err("CANNOT EQUIP ARMOR");
+                }
+                self.settle(who);
+                self.sound.click();
+                return Ok(());
+            }
+            ItemKind::Welder | ItemKind::RepairKit | ItemKind::Hammer => {
+                let tool = item.kind.tool_kind().unwrap();
+                match who {
+                    Side::Player => {
+                        self.player.inventory.equip_tool(tool);
+                    }
+                    Side::Ally(i) => {
+                        self.allies.allies[i].kit.inventory.equip_tool(tool);
+                    }
+                    Side::Stash(_) => return Err("PICK IT UP FIRST"),
+                }
+                self.sound.click();
+                return Ok(());
+            }
+            ItemKind::Planks => return Err("USE WITH HAMMER AT A WINDOW OR WOOD DOOR"),
             ItemKind::JerryCan => return self.refuel(who, k),
+            ItemKind::Gadget(g) => return self.plant_from(who, k, g),
             ItemKind::Mag(_) => return Err("RELOAD TO USE IT"),
-            ItemKind::Grenade => return Err("G THROWS IT"),
-            ItemKind::Bandage => 25.0,
-            ItemKind::Medkit => 70.0,
-            ItemKind::Ration => 10.0,
+            ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun | ItemKind::Flashbang | ItemKind::BreachCharge if who == Side::Player => {
+                self.player.ready = item.kind;
+                self.sound.play(Sfx::Click, self.feet_of(who).unwrap_or_default());
+                return Ok(());
+            }
+            ItemKind::Grenade | ItemKind::Smoke | ItemKind::Stun | ItemKind::Flashbang | ItemKind::BreachCharge => return Err("ONLY THE ONE YOU CONTROL CAN THROW THAT"),
+            ItemKind::Defibrillator => return Err("HOLD H BY SOMEBODY WITHOUT PULSE"),
+            _ => {}
+        }
+        let (heal, rest) = item.kind.relief().ok_or("NOT NEEDED NOW")?;
+        let clears = match item.kind {
+            ItemKind::Medkit => infection::MEDKIT,
+            ItemKind::Bandage => infection::BANDAGE,
+            _ => 1.0,
         };
         let useful = match who {
             Side::Player if !self.player.alive => false,
+            Side::Player if item.kind == ItemKind::Adrenaline => {
+                let p = &mut self.player;
+                (p.breath, p.hp, p.rush) = (Breath { left: p.max_stamina, spent: false }, (p.hp + heal).min(p.max_hp), RUSH);
+                true
+            }
+            Side::Ally(i) if item.kind == ItemKind::Adrenaline => self.allies.allies[i].jab(),
             Side::Player => {
                 let p = &mut self.player;
-                let tired = item.kind == ItemKind::Ration && p.stamina < p.max_stamina - 1.0;
+                let tired = rest > 0.0 && p.breath.left < p.max_stamina - 1.0;
                 let hurt = p.hp < p.max_hp - 0.5;
+                let ill = p.load > 0.0 && clears < 1.0;
+                let sore = p.harm.needs_care() && clears < 1.0;
+                if clears < 1.0 {
+                    p.treat(0.0, heal / 70.0);
+                }
+                p.load *= clears;
                 if tired {
-                    p.stamina = p.max_stamina;
+                    p.breath.left = (p.breath.left + p.max_stamina * rest).min(p.max_stamina);
                 }
                 if hurt {
                     p.hp = (p.hp + heal).min(p.max_hp);
                 }
-                tired || hurt
+                tired || hurt || ill || sore
             }
-            Side::Ally(i) => self.allies.allies[i].heal(heal),
+            Side::Ally(i) => {
+                let a = &mut self.allies.allies[i];
+                let ill = a.load > 0.0 && clears < 1.0 && !matches!(a.vital, Vital::Dead(_));
+                if ill {
+                    a.load *= clears;
+                }
+                a.heal(heal) || ill
+            }
             Side::Stash(_) => return Err("PICK IT UP FIRST"),
         };
         if !useful {
@@ -448,7 +540,7 @@ impl Game {
         Ok(())
     }
 
-    /// Pours a jerry can in the closest vehicle that is not full.
+    /// Pours a jerry can in the closest vehicle that is not full, or else some of it on the ground.
     fn refuel(&mut self, who: Side, k: usize) -> Result<(), Refusal> {
         let liters = self.pack_of(who).map_or(0, |p| p.items()[k].count);
         if liters == 0 {
@@ -457,7 +549,10 @@ impl Game {
         let at = flat(self.feet_of(who).ok_or("NOTHING THERE")?);
         let list = &mut self.vehicles.list;
         let near = (0..list.len()).filter(|&v| list[v].gap(at) < TO_TANK && list[v].fuel < 0.99).min_by(|&a, &b| list[a].gap(at).total_cmp(&list[b].gap(at)));
-        let v = near.ok_or("NO VEHICLE HERE NEEDS FUEL")?;
+        let Some(v) = near else {
+            self.pour_fuel(who, k);
+            return Ok(());
+        };
         let per_liter = CAN_FILLS / CAN_LITERS as f32;
         let poured = (((1.0 - list[v].fuel) / per_liter).ceil() as u16).min(liters);
         list[v].fuel = (list[v].fuel + poured as f32 * per_liter).min(1.0);
@@ -476,6 +571,7 @@ impl Game {
                 continue;
             }
             let base = Mat4::from_translation(s.pos) * Mat4::from_rotation_y(s.yaw);
+            let detail = Detail::of(renderer);
             let mut submit = |mesh: MeshId, local: Mat4, tint: [f32; 4]| renderer.submit(mesh, InstanceRaw::new(base * local, tint), s.pos, 1.2);
             let (mut small, mut cans) = (0, 0);
             if s.body {
@@ -488,24 +584,48 @@ impl Game {
                         // On its side
                         let at = Vec3::new(guns as f32 * 0.24 - 0.12, 0.035, 0.45 - guns as f32 * 0.2);
                         guns += 1;
-                        submit(w.mesh(), Mat4::from_translation(at) * Mat4::from_rotation_y(guns as f32 * 0.5) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2), [1.0; 4]);
+                        submit(detail.pick(w.mesh()), Mat4::from_translation(at) * Mat4::from_rotation_y(guns as f32 * 0.5) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2), [1.0; 4]);
                     }
                     ItemKind::Weapon(_) => {}
                     // The rest of a body stays in the backpack.
                     _ if s.body || small >= 6 || cans >= 3 => {}
                     kind => {
                         // The cans, taller, behind the rest
-                        let (n, z) = if kind == ItemKind::JerryCan { (&mut cans, -0.62) } else { let row = small / 3; (&mut small, -0.02 - row as f32 * 0.28) };
+                        let (n, z) = if matches!(kind, ItemKind::JerryCan | ItemKind::Gadget(Gadget::Sentry)) { (&mut cans, -0.62) } else { let row = small / 3; (&mut small, -0.02 - row as f32 * 0.28) };
                         let at = Mat4::from_translation(Vec3::new(-0.36 + (*n % 3) as f32 * 0.36, 0.0, z)) * Mat4::from_rotation_y(*n as f32 * 0.5);
                         *n += 1;
                         let boxed = |size: Vec3| at * Mat4::from_translation(Vec3::Y * size.y * 0.5) * Mat4::from_scale(size);
                         match kind {
                             ItemKind::JerryCan => submit(MeshId::JerryCan, at, [1.0; 4]),
+                            ItemKind::Gadget(g) => submit(super::gadgets::mesh_of(g), at, [1.0; 4]),
                             ItemKind::Medkit => submit(MeshId::MedCase, at, [1.0; 4]),
-                            ItemKind::Bandage => submit(MeshId::Box, boxed(Vec3::new(0.10, 0.05, 0.07)), [0.90, 0.88, 0.80, 1.0]),
-                            ItemKind::Ration => submit(MeshId::Box, boxed(Vec3::new(0.17, 0.05, 0.12)), [0.42, 0.34, 0.20, 1.0]),
+                            ItemKind::Defibrillator => submit(MeshId::Box, boxed(Vec3::new(0.30, 0.14, 0.24)), [0.80, 0.36, 0.08, 1.0]),
+                            ItemKind::Adrenaline => submit(MeshId::Box, boxed(Vec3::new(0.05, 0.04, 0.15)), [0.88, 0.74, 0.16, 1.0]),
+                            ItemKind::Bandage => submit(MeshId::BandageRoll, at, [1.0; 4]),
+                            ItemKind::Ration => submit(MeshId::FieldRation, at, [1.0; 4]),
+                            ItemKind::Food(f) => match f {
+                                Food::Can => submit(MeshId::TinCan, at, [1.0; 4]),
+                                Food::Water => submit(MeshId::WaterBottle, at, [1.0; 4]),
+                                Food::Bread => submit(MeshId::Bread, at, [1.0; 4]),
+                                Food::Apple => submit(MeshId::Apple, at, [1.0; 4]),
+                                Food::Bananas => submit(MeshId::Bananas, at, [1.0; 4]),
+                            },
                             ItemKind::Grenade => submit(MeshId::HandGrenade, at * Mat4::from_translation(Vec3::Y * 0.05), [1.0; 4]),
-                            _ => submit(MeshId::AmmoCan, at, [1.0; 4]),
+                            // Standing
+                            ItemKind::Smoke | ItemKind::Stun | ItemKind::Flashbang => submit(if kind == ItemKind::Smoke { MeshId::SmokeGrenade } else { MeshId::StunGrenade }, at * Mat4::from_translation(Vec3::Y * 0.075) * Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2), [1.0; 4]),
+                            ItemKind::BreachCharge => submit(MeshId::Box, boxed(Vec3::new(0.24, 0.08, 0.14)), [0.75, 0.22, 0.16, 1.0]),
+                            ItemKind::Armor(_) => submit(MeshId::Box, boxed(Vec3::new(0.36, 0.14, 0.40)), [0.24, 0.34, 0.46, 1.0]),
+                            ItemKind::Welder => submit(MeshId::Box, boxed(Vec3::new(0.30, 0.12, 0.14)), [0.85, 0.45, 0.12, 1.0]),
+                            ItemKind::RepairKit => submit(MeshId::Box, boxed(Vec3::new(0.34, 0.18, 0.22)), [0.68, 0.18, 0.14, 1.0]),
+                            ItemKind::Hammer => submit(MeshId::Box, boxed(Vec3::new(0.28, 0.06, 0.10)), [0.55, 0.38, 0.22, 1.0]),
+                            ItemKind::Planks => submit(MeshId::Box, boxed(Vec3::new(0.65, 0.08, 0.22)), [0.62, 0.44, 0.24, 1.0]),
+                            ItemKind::Mag(w) => {
+                                let mesh = w.mag_mesh();
+                                // The missile is modelled around its axis.
+                                let up = if mesh == MeshId::GuidedMissile { 0.07 } else { 0.0 };
+                                submit(mesh, at * Mat4::from_translation(Vec3::Y * up), [1.0; 4]);
+                            }
+                            ItemKind::Weapon(_) => {}
                         }
                     }
                 }
@@ -516,9 +636,7 @@ impl Game {
     /// What H would do, and the last message.
     pub(super) fn render_loot_hud(&self, renderer: &mut Renderer) {
         let mut line = |text: &str, y: f32, color: [f32; 4]| {
-            let w = measure_width(text, 0.0072) + 0.03;
-            renderer.submit_hud_rect(0.5 - w * 0.5, y, w, 0.034, [0.03, 0.05, 0.05, 0.62]);
-            draw_text_centered(renderer, text, 0.5, y + 0.0085, 0.0072, 0.018, color);
+            crate::game::ui::notice(renderer, text, y, 0.0175, color);
         };
         if self.loot.note_left > 0.0 {
             line(&self.loot.note, 0.735, [0.98, 0.84, 0.36, 0.96]);
@@ -614,7 +732,7 @@ mod tests {
                 game.zombies.settle(at, ZombieKind::Brute, 0);
             }
             let feet = game.zombies.feet(0);
-            game.zombies.blast(feet, 4.0, 1e6, &mut Vec::new());
+            game.zombies.blast(feet, 4.0, 1e6, &game.world, &mut Vec::new());
             game.step(0.016, 1280.0, 720.0);
             assert_eq!(game.loot.list.len() - before, !xeno as usize, "xeno {xeno}");
         }
@@ -676,6 +794,43 @@ mod tests {
         game.use_item(Side::Player, can).unwrap();
         assert!((game.vehicles.list[v].fuel - 0.6).abs() < 0.01);
         assert_eq!(game.use_item(Side::Player, can), Err("IT IS EMPTY"));
+    }
+
+    #[test]
+    fn food_gives_back_some_stamina_and_health_and_is_gone() {
+        for f in Food::ALL {
+            let mut game = quiet();
+            game.step(0.016, 1280.0, 720.0);
+            let kind = ItemKind::Food(f);
+            let (heal, rest) = kind.relief().unwrap();
+            let ration = ItemKind::Ration.relief().unwrap();
+            assert!(heal > 0.0 && heal < ration.0 && rest > 0.0 && rest <= ration.1, "{f:?}");
+            game.player.inventory.pack.add(Item::new(kind));
+            let k = game.player.inventory.pack.find(kind).unwrap();
+            assert_eq!(game.use_item(Side::Player, k), Err("NOT NEEDED NOW"));
+            (game.player.hp, game.player.breath.left) = (50.0, 0.0);
+            game.use_item(Side::Player, k).unwrap();
+            assert!((game.player.hp - 50.0 - heal).abs() < 1e-3 && (game.player.breath.left - game.player.max_stamina * rest).abs() < 1e-3, "{f:?}");
+            assert!(game.player.inventory.pack.find(kind).is_none());
+        }
+    }
+
+    /// Every table of TOWN is within reach of somebody who stands on its floor.
+    #[test]
+    fn there_is_food_on_the_tables_of_the_town() {
+        let mut game = quiet();
+        game.switch_map(MapId::Town);
+        game.skip_cinematic();
+        game.step(0.016, 1280.0, 720.0);
+        let set: Vec<Stash> = game.loot.list.iter().filter(|s| s.name == "ON THE TABLE").copied().collect();
+        assert!(set.len() >= 20 && game.loot.list.len() < MOST - 16, "{} of {}", set.len(), game.loot.list.len());
+        for s in &set {
+            assert!(s.pack.items().iter().all(|i| matches!(i.kind, ItemKind::Food(_))));
+            let floor = (s.pos.y / 3.2).floor() * 3.2;
+            let stands = (0..16).map(|k| flat(s.pos) + Vec2::from_angle(k as f32 * 0.4) * 1.3).find(|&p| game.world.settle(p, 0.4, floor).distance(p) < 0.01);
+            let p = stands.unwrap_or_else(|| panic!("nobody fits next to {:?}", s.pos));
+            assert_eq!(game.loot.nearest(Vec3::new(p.x, floor, p.y)).map(|n| n.id), Some(s.id));
+        }
     }
 
     #[test]

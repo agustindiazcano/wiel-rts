@@ -3,6 +3,44 @@
 use std::fmt::Write as _;
 
 use glam::Vec2;
+use super::ui;
+
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Display {
+    #[default]
+    Tactical,
+    Suit,
+    Wrist,
+}
+
+impl Display {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Tactical => Self::Suit,
+            Self::Suit => Self::Wrist,
+            Self::Wrist => Self::Tactical,
+        }
+    }
+
+    /// Keep the projected magazine clear of the reticle, tracker and squad strip.
+    pub fn projection(self, chest: Option<Vec2>, width: f32) -> Option<Vec2> {
+        let p = chest?;
+        let pos = Vec2::new(p.x + 0.042, p.y - 0.035);
+        (self == Self::Suit && pos.x >= 0.535 && pos.x + width <= 0.83
+            && (0.25..=0.69).contains(&pos.y)).then_some(pos)
+    }
+}
+
+#[test]
+fn field_displays_cycle_and_fall_back_outside_safe_area() {
+    let d = Display::default();
+    assert_eq!(d.next().next().next(), d);
+    assert!(d.projection(Some(Vec2::splat(0.5)), 0.2).is_none());
+    assert!(d.next().projection(Some(Vec2::splat(0.5)), 0.2).is_some());
+    for chest in [None, Some(Vec2::splat(0.9)), Some(Vec2::ZERO)] {
+        assert!(d.next().projection(chest, 0.2).is_none());
+    }
+}
 
 use wiel_engine::font::{draw_text_centered, StackText};
 use wiel_engine::renderer::Renderer;
@@ -80,8 +118,14 @@ pub struct Contacts<'a> {
 pub fn compass(r: &mut Renderer, c: &Contacts) {
     let (y, h) = (0.018, 0.030);
     let left = 0.5 - COMPASS_W * 0.5;
-    r.submit_hud_rect(left - 0.004, y - 0.006, COMPASS_W + 0.008, h + 0.026, [0.03, 0.05, 0.04, 0.55]);
-    r.submit_hud_rect(left, y + h, COMPASS_W, 0.0016, [0.66, 0.78, 0.60, 0.75]);
+    // It fades toward its ends, like the marks
+    let (dark, none) = ([0.004, 0.007, 0.010, 0.18], [0.004, 0.007, 0.010, 0.0]);
+    let (line, clear) = ([0.62, 0.72, 0.80, 0.75], [0.62, 0.72, 0.80, 0.0]);
+    let half = COMPASS_W * 0.5;
+    for (x, back, thin) in [(left, [none, dark, none, dark], [clear, line, clear, line]), (0.5, [dark, none, dark, none], [line, clear, line, clear])] {
+        r.submit_hud_gradient([x, y - 0.006, half, h + 0.026], back);
+        r.submit_hud_gradient([x, y + h, half, 0.0018], thin);
+    }
     let place = |rel: f32| 0.5 + rel / COMPASS_HALF * COMPASS_W * 0.5;
     // Marks fade toward the ends of the bar.
     let fade = |rel: f32| (1.0 - (rel.abs() / COMPASS_HALF).powi(4)).max(0.0);
@@ -95,10 +139,10 @@ pub fn compass(r: &mut Renderer, c: &Contacts) {
             let name = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][k / 3];
             let big = k % 6 == 0;
             let ch = if big { 0.0185 } else { 0.0125 };
-            let col = if k == 0 { [1.0, 0.62, 0.30, a] } else { [0.90, 0.96, 0.86, a * if big { 1.0 } else { 0.75 }] };
+            let col = if k == 0 { ui::fade(ui::AMBER,a) } else { [0.90, 0.96, 0.86, a * if big { 1.0 } else { 0.75 }] };
             draw_text_centered(r, name, x, y + 0.003, ch * 0.72 / c.aspect, ch, col);
         } else {
-            r.submit_hud_rect(x - 0.0005, y + h - 0.008, 0.001, 0.008, [0.72, 0.80, 0.68, 0.6 * a]);
+            r.submit_hud_rect(x - 0.0005, y + h - 0.008, 0.001, 0.008, [0.62, 0.72, 0.80, 0.6 * a]);
         }
     }
     let mut dot = |offset: Vec2, col: [f32; 3], row: f32| {
@@ -107,12 +151,13 @@ pub fn compass(r: &mut Renderer, c: &Contacts) {
         if d < COMPASS_RANGE && rel.abs() < COMPASS_HALF {
             let s = 0.0095 - 0.005 * (d / COMPASS_RANGE);
             let a = fade(rel) * (1.0 - 0.55 * d / COMPASS_RANGE);
-            r.submit_hud_rect(place(rel) - s * 0.5 / c.aspect, y + h + row - s * 0.5, s / c.aspect, s, [col[0], col[1], col[2], a]);
+            let color = [col[0], col[1], col[2], a];
+            r.submit_hud_round([place(rel) - s * 0.5 / c.aspect, y + h + row - s * 0.5, s / c.aspect, s], s * 0.5, color, color);
         }
     };
     c.friends.iter().for_each(|&f| dot(f, FRIEND, 0.0125));
     c.hostiles.iter().for_each(|&(e, _)| dot(e, ENEMY, 0.0075));
-    r.submit_hud_rect(0.5 - 0.0008, y - 0.006, 0.0016, 0.009, [1.0, 0.85, 0.40, 0.95]);
+    r.submit_hud_rect(0.5 - 0.0008, y - 0.006, 0.0016, 0.009, ui::AMBER);
 }
 
 /// Distance to the closest moving hostile inside the tracker.
@@ -121,33 +166,34 @@ pub fn closest_motion(hostiles: &[(Vec2, bool)]) -> Option<f32> {
 }
 
 pub fn motion_tracker(r: &mut Renderer, c: &Contacts) {
-    let rad = 0.098;
-    let center = Vec2::new(1.0 - 0.018 - rad / c.aspect, 1.0 - 0.075 - rad);
-    let mut rect = |x: f32, y: f32, w: f32, h: f32, col: [f32; 4]| {
-        r.submit_hud_rect(center.x + x / c.aspect, center.y + y, w / c.aspect, h, col);
-    };
-    const ROWS: usize = 26;
-    let step = 2.0 * rad / ROWS as f32;
-    for k in 0..ROWS {
-        let y = -rad + (k as f32 + 0.5) * step;
-        let w = (rad * rad - y * y).max(0.0).sqrt();
-        rect(-w, y - step * 0.5, 2.0 * w, step, [0.02, 0.09, 0.05, 0.66]);
-    }
-    let mut ring = |radius: f32, n: usize, s: f32, col: [f32; 4]| {
-        for k in 0..n {
-            let p = Vec2::from_angle(k as f32 / n as f32 * std::f32::consts::TAU) * radius;
-            rect(p.x - s * 0.5, p.y - s * 0.5, s, s, col);
-        }
-    };
-    let line = [0.30, 0.85, 0.45, 0.42];
-    ring(rad, 72, 0.0034, [0.42, 0.95, 0.55, 0.75]);
-    ring(rad * 0.66, 40, 0.0018, line);
-    ring(rad * 0.33, 22, 0.0018, line);
+    let rad = 0.078;
+    let center = Vec2::new(1.0 - 0.028 - rad / c.aspect, 1.0 - 0.064 - rad);
+    let aspect = c.aspect;
+    let square = |radius: f32| [center.x - radius / aspect, center.y - radius, 2.0 * radius / aspect, 2.0 * radius];
     let sweep = (c.time / SWEEP).fract();
-    ring(rad * sweep, 56, 0.0030, [0.55, 1.0, 0.65, 0.55 * (1.0 - sweep * 0.6)]);
-    rect(-0.0007, -rad, 0.0014, 2.0 * rad, [0.30, 0.85, 0.45, 0.22]);
-    rect(-rad, -0.0007, 2.0 * rad, 0.0014, [0.30, 0.85, 0.45, 0.22]);
-    rect(-0.003, -0.003, 0.006, 0.006, [0.80, 1.0, 0.85, 0.95]);
+    // The engine's round outline scales with its radius. Use fine ticks for range.
+    r.submit_hud_round(square(rad), rad, ui::hex(0x101A23,0.82), ui::hex(0x071015,0.94));
+    let ping = rad * sweep.max(0.02);
+    r.submit_hud_round(square(ping),ping,ui::fade(ui::GREEN,0.08*(1.0-sweep)),ui::fade(ui::GREEN,0.15*(1.0-sweep)));
+    for k in 0..72 {
+        let dir = Vec2::from_angle(k as f32 * std::f32::consts::TAU / 72.0);
+        let major = k % 18 == 0;
+        let size = if major {0.006} else {0.002};
+        let (x,y) = (center.x+dir.x*rad/aspect, center.y+dir.y*rad);
+        r.submit_hud_rect(x-size*0.5/aspect,y-size*0.5,size/aspect,size,if major {ui::AMBER} else {ui::fade(ui::INK,0.67)});
+        if k%2==0 {
+            r.submit_hud_rect(center.x+dir.x*ping/aspect,center.y+dir.y*ping,0.002/aspect,0.002,ui::fade(ui::GREEN,0.75*(1.0-sweep)));
+        }
+    }
+    let mut rect = |x: f32, y: f32, w: f32, h: f32, col: [f32; 4]| {
+        r.submit_hud_round([center.x + x / aspect, center.y + y, w / aspect, h], w.min(h) * 0.5, col, col);
+    };
+    rect(-0.0007, -rad, 0.0014, 2.0 * rad, ui::fade(ui::CYAN,0.18));
+    rect(-rad, -0.0007, 2.0 * rad, 0.0014, ui::fade(ui::CYAN,0.18));
+    for i in 0..6 {
+        let width = 0.0025*(i+1) as f32;
+        rect(-width*0.5,-0.009+i as f32*0.002,width,0.0022,ui::INK);
+    }
 
     for &(offset, moving) in c.hostiles {
         let d = offset.length() / TRACKER_RANGE;
@@ -158,8 +204,8 @@ pub fn motion_tracker(r: &mut Renderer, c: &Contacts) {
         let glow = 1.0 - (sweep - d).rem_euclid(1.0);
         let p = tracker_offset(offset, c.heading) * (rad / TRACKER_RANGE);
         let s = 0.0062 + 0.0045 * glow;
-        rect(p.x - s, -p.y - s, 2.0 * s, 2.0 * s, [0.55, 1.0, 0.55, 0.20 * glow]);
-        rect(p.x - s * 0.5, -p.y - s * 0.5, s, s, [0.88, 1.0, 0.72, 0.30 + 0.70 * glow]);
+        rect(p.x - s, -p.y - s, 2.0 * s, 2.0 * s, ui::fade(ui::RED,0.33*glow));
+        rect(p.x - s * 0.5, -p.y - s * 0.5, s, s, ui::fade(ui::RED,0.45+0.55*glow));
     }
 
     let mut text = StackText::<16>::new();
@@ -168,7 +214,7 @@ pub fn motion_tracker(r: &mut Renderer, c: &Contacts) {
         Some(d) => write!(text, "{d:.0} M"),
         None => write!(text, "CLEAR"),
     };
-    let col = if near.is_some_and(|d| d < 10.0) { [1.0, 0.45, 0.25, 0.98] } else { [0.62, 1.0, 0.70, 0.9] };
+    let col = if near.is_some_and(|d| d < 10.0) { [1.0, 0.45, 0.25, 0.98] } else { ui::AMBER };
     draw_text_centered(r, text.as_str(), center.x, center.y + rad + 0.010, 0.0125 / c.aspect, 0.0165, col);
 }
 

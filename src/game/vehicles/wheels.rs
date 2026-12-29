@@ -2,6 +2,7 @@
 //! street, and how they drive themselves along the paths of the soldiers.
 
 use super::*;
+use crate::game::models::chassis::{self, Motion};
 use crate::game::world::Spot;
 use wiel_engine::math::Aabb;
 
@@ -23,6 +24,9 @@ pub const MOTORCYCLE: Spec = Spec {
     name: "MOTORCYCLE", speed: 40.0, back: 2.0, turn: 0.70, agility: 11.0, room: 2.6,
     body: (0.36, -1.05, 1.05), pick: (0.6, 1.3), seats: &PILLION, helm: Vec3::new(0.0, 0.80, -0.14), ride: Ride::Sitting, ..WHEELS
 };
+pub const HATCHBACK: Spec = Spec { name: "HATCHBACK", speed: 29.0, agility: 7.0, room: 4.0, body: (0.99, -2.3, 2.3), pick: (0.82, 2.3), helm: Vec3::new(0.35, 1.66, 0.45), ..WHEELS };
+pub const SUV: Spec = Spec { name: "SUV", speed: 30.0, agility: 6.8, body: (1.08, -2.68, 2.68), pick: (1.0, 2.6), helm: Vec3::new(0.38, 1.98, 0.65), ..WHEELS };
+pub const PANEL_VAN: Spec = Spec { name: "VAN", speed: 26.0, agility: 5.2, room: 5.0, body: (1.09, -2.9, 2.9), pick: (1.18, 2.9), seats: &VAN_SEATS, helm: Vec3::new(0.40, 2.05, 1.45), ..WHEELS };
 pub const VAN: Spec = Spec { name: "AMBULANCE", speed: 27.0, agility: 5.5, room: 5.2, body: (1.22, -3.4, 3.4), pick: (1.5, 3.2), seats: &VAN_SEATS, helm: Vec3::new(0.4, 2.15, 2.3), ..WHEELS };
 pub const HUMVEE: Spec = Spec { name: "HUMVEE", speed: 26.0, agility: 6.0, body: (1.24, -2.64, 2.64), pick: (1.1, 2.7), helm: Vec3::new(0.45, 1.95, 1.0), ..WHEELS };
 pub const TRUCK: Spec = Spec { name: "TRUCK", speed: 21.0, back: 5.0, turn: 0.55, agility: 3.2, room: 6.6, body: (1.33, -4.15, 4.15), pick: (1.7, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.5, 2.75, 3.6), ..WHEELS };
@@ -34,6 +38,8 @@ pub const DOZER: Spec = Spec { name: "BULLDOZER", speed: 8.0, back: 4.5, turn: 1
 pub const EARTHMOVER: Spec = Spec { name: "BULLDOZER", speed: 10.0, back: 5.5, turn: 0.85, agility: 3.4, room: 6.0, body: (1.72, -2.6, 3.0), pick: (1.6, 3.2), helm: Vec3::new(0.0, 2.6, -0.4), ..WHEELS };
 pub const ROVER: Spec = Spec { name: "ROVER", speed: 29.0, agility: 7.0, body: (1.48, -2.5, 2.45), pick: (1.25, 2.8), helm: Vec3::new(0.4, 2.1, 0.6), ..WHEELS };
 pub const APC: Spec = Spec { name: "ARMORED APC", speed: 21.0, back: 7.0, turn: 0.60, agility: 4.2, room: 6.6, body: (1.56, -4.0, 3.95), pick: (1.4, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.0, 2.45, 2.6), ..WHEELS };
+pub const TANK: Spec = Spec { name: "BATTLE TANK", speed: 17.0, back: 7.0, turn: 0.60, agility: 3.2, room: 7.0, body: (1.84, -3.8, 3.8), pick: (1.25, 4.0), seats: &TRUCK_SEATS, helm: Vec3::new(0.0, 2.75, -0.4), ..WHEELS };
+pub const MEDIUM_TANK: Spec = Spec { name: "MEDIUM TANK", speed: 12.0, back: 4.0, turn: 0.60, agility: 2.8, room: 6.0, body: (1.32, -2.95, 2.95), pick: (1.35, 3.3), seats: &TRUCK_SEATS, helm: Vec3::new(-0.36, 2.95, -0.05), ..WHEELS };
 
 /// Fuel burnt per second at full throttle, as a part of the tank: ten minutes. Jerry cans fill it.
 pub(super) const BURN: f32 = 1.0 / 600.0;
@@ -46,6 +52,9 @@ impl VehicleKind {
         Some(match mesh {
             MeshId::Motorcycle | MeshId::MotorcycleBlack => Self::Motorcycle,
             MeshId::Sedan | MeshId::Taxi | MeshId::Saloon | MeshId::Cab | MeshId::Pickup | MeshId::PoliceCruiser | MeshId::PatrolCar => Self::Car,
+            MeshId::Hatchback => Self::Hatchback,
+            MeshId::Suv => Self::Suv,
+            MeshId::PanelVan => Self::PanelVan,
             MeshId::Ambulance => Self::Van,
             MeshId::Humvee => Self::Humvee,
             MeshId::CargoTruck | MeshId::BoxTruck => Self::Truck,
@@ -53,6 +62,8 @@ impl VehicleKind {
             MeshId::Dozer => Self::Earthmover,
             MeshId::Rover => Self::Rover,
             MeshId::Apc => Self::Apc,
+            MeshId::Tank => Self::Tank,
+            MeshId::MediumTank => Self::MediumTank,
             MeshId::Bus | MeshId::FireTruck => Self::Bus,
             MeshId::Bulldozer => Self::Dozer,
             _ => return None,
@@ -68,6 +79,11 @@ impl VehicleKind {
         !self.flies() && self != Self::Boat
     }
 
+    /// Share of a shot or a blow that reaches whoever drives.
+    pub fn armor(self) -> f32 {
+        match self { Self::Tank | Self::MediumTank => 0.1, Self::Humvee | Self::Apc => 0.32, _ => 1.0 }
+    }
+
     /// The driver sits in the open.
     pub fn shows_driver(self) -> bool {
         matches!(self, Self::Boat | Self::Motorcycle)
@@ -76,14 +92,18 @@ impl VehicleKind {
 
 /// Height of a car along its length: trunk, roof and hood. None for what is as flat as its box.
 pub fn profile(mesh: MeshId, scale: f32, z: f32) -> Option<f32> {
-    let [back, rear, front, base] = match mesh {
-        MeshId::Pickup => [-0.42f32, -0.28, 0.50, 1.22],
-        MeshId::Saloon | MeshId::Cab | MeshId::PoliceCruiser | MeshId::PatrolCar | MeshId::Sedan | MeshId::Taxi => [-1.95, -1.15, 0.42, 1.28],
+    // Where the cabin starts and ends, below and above; height of the hood, and of the roof over it
+    let ([back, rear, front, base], low, rise) = match mesh {
+        MeshId::Hatchback => ([-1.95f32, -1.62, 0.22, 1.05], 0.97, 0.48),
+        MeshId::Suv => ([-2.30, -2.04, 0.42, 1.18], 1.11, 0.63),
+        MeshId::PanelVan => ([-2.60, -2.50, 1.10, 2.02], 1.10, 0.94),
+        MeshId::Pickup => ([-0.42, -0.28, 0.50, 1.22], 0.99, 0.53),
+        MeshId::Saloon | MeshId::Cab | MeshId::PoliceCruiser | MeshId::PatrolCar | MeshId::Sedan | MeshId::Taxi => ([-1.95, -1.15, 0.42, 1.28], 0.99, 0.53),
         _ => return None,
     };
     let z = z / scale;
     let up = ((z - back) / (rear - back)).min((base - z) / (base - front)).clamp(0.0, 1.0);
-    Some((0.99 + 0.53 * up) * scale)
+    Some((low + rise * up) * scale)
 }
 
 /// Something with wheels that stands in the street, ready to be driven.
@@ -107,11 +127,16 @@ fn tail_lamps(mesh: MeshId) -> (Vec3, Vec3) {
     match mesh {
         MeshId::Motorcycle | MeshId::MotorcycleBlack => (Vec3::new(0.0, 0.76, -0.86), Vec3::new(0.12, 0.055, 0.02)),
         MeshId::Sedan | MeshId::Taxi => (Vec3::new(0.70, 0.76, -2.28), Vec3::new(0.32, 0.12, 0.02)),
+        MeshId::Hatchback => (Vec3::new(0.655, 0.80, -2.065), Vec3::new(0.17, 0.27, 0.02)),
+        MeshId::Suv => (Vec3::new(0.75, 0.90, -2.395), Vec3::new(0.14, 0.36, 0.02)),
+        MeshId::PanelVan => (Vec3::new(0.84, 1.02, -2.615), Vec3::new(0.12, 0.40, 0.02)),
         MeshId::Ambulance => (Vec3::new(0.92, 0.75, -3.02), Vec3::new(0.20, 0.32, 0.02)),
         MeshId::Humvee => (Vec3::new(0.80, 0.80, -2.24), Vec3::new(0.19, 0.11, 0.02)),
         MeshId::Dozer => (Vec3::new(0.95, 1.50, -2.70), Vec3::new(0.20, 0.12, 0.02)),
         MeshId::Rover => (Vec3::new(0.62, 1.12, -2.50), Vec3::new(0.24, 0.10, 0.02)),
         MeshId::Apc => (Vec3::new(1.02, 1.90, -3.98), Vec3::new(0.20, 0.14, 0.02)),
+        MeshId::Tank => (Vec3::new(0.95, 1.22, -3.83), Vec3::new(0.19, 0.11, 0.02)),
+        MeshId::MediumTank => (Vec3::new(0.98, 1.46, -2.83), Vec3::new(0.15, 0.09, 0.02)),
         MeshId::CargoTruck => (Vec3::new(1.00, 1.38, -3.92), Vec3::new(0.26, 0.14, 0.03)),
         MeshId::SchoolBus => (Vec3::new(0.98, 1.05, -4.84), Vec3::new(0.24, 0.24, 0.02)),
         MeshId::BoxTruck => (Vec3::new(0.92, 0.84, -3.92), Vec3::new(0.24, 0.24, 0.02)),
@@ -145,7 +170,7 @@ impl Vehicle {
         (self.look.0, self.look.1)
     }
 
-    fn from_parked(p: &Parked) -> Option<Self> {
+    pub(in crate::game) fn from_parked(p: &Parked) -> Option<Self> {
         let mut v = Self::new(VehicleKind::of(p.mesh)?, Vec2::new(p.pos.x, p.pos.z), p.yaw);
         // Nobody drives with the door open.
         let mesh = if p.mesh == MeshId::PoliceCruiser { MeshId::PatrolCar } else { p.mesh };
@@ -171,6 +196,9 @@ impl Vehicle {
     }
 
     pub(super) fn roll_on(&mut self, dt: f32, driven: Option<Controls>, world: &World) {
+        if self.founder(dt) {
+            return;
+        }
         let spec = self.spec();
         let c = driven.unwrap_or_default();
         let mut ahead = Vec2::new(self.yaw.sin(), self.yaw.cos());
@@ -189,8 +217,8 @@ impl Vehicle {
         } else if c.forward * along < -0.2 {
             stop(along, BRAKES * c.forward.abs())
         } else if c.forward != 0.0 {
-            let top = c.forward * if c.forward > 0.0 { spec.speed } else { spec.back };
-            let gain = spec.agility * c.forward.signum() * (1.0 - along / top).clamp(-1.0, 1.0);
+            let top = self.mobility() * c.forward * if c.forward > 0.0 { spec.speed } else { spec.back };
+            let gain = self.mobility() * spec.agility * c.forward.signum() * (1.0 - along / top).clamp(-1.0, 1.0);
             along + gain * dt
         } else {
             stop(along, 1.6 + 0.02 * along.abs())
@@ -198,7 +226,7 @@ impl Vehicle {
 
         // At speed the wheels turn less, or the slightest touch would throw it across the street.
         let grip = 1.0 / (1.0 + (along / 11.0).powi(2));
-        self.steer += (c.turn * spec.turn * grip - self.steer) * (1.0 - (-6.0 * dt).exp());
+        self.steer += (self.mobility().sqrt() * c.turn * spec.turn * grip - self.steer) * (1.0 - (-6.0 * dt).exp());
         let (half, back, front) = spec.body;
         let base = (front - back) * 0.62;
         let turn = along * self.steer.tan() / base;
@@ -214,13 +242,17 @@ impl Vehicle {
             for k in 0..5 {
                 let reach = back + half + (front - back - 2.0 * half) * k as f32 / 4.0;
                 let p = at + ahead * reach;
-                let push = world.resolve_circle(p, half) - p;
+                let push = world.hold(p, half, self.pos) - p;
                 (at, along) = self.bump(at, ahead, along, reach, push);
             }
         }
         self.vel = Vec3::new(ahead.x, 0.0, ahead.y) * along;
+        self.spin = chassis::rolled(self.look.0, self.look.1, self.spin, far);
+        // In a turn the track of the inner side runs less
+        let apart = half * 0.8 * turn * dt;
+        self.belts = [self.belts[0] + far + apart, self.belts[1] + far - apart];
 
-        let ground = |z: f32| terrain_height(at.x + ahead.x * z, at.y + ahead.y * z);
+        let ground = |z: f32| world.road(at + ahead * z, self.pos);
         let (rear, nose) = (ground(back * 0.6), ground(front * 0.6));
         let ease = 1.0 - (-12.0 * dt).exp();
         let y = (rear + nose) * 0.5;
@@ -230,6 +262,41 @@ impl Vehicle {
         let side = along * turn / 9.8;
         let lean = if self.kind == VehicleKind::Motorcycle { -side.atan().clamp(-0.75, 0.75) } else { (side * 0.045).clamp(-0.06, 0.06) };
         self.roll += (lean - self.roll) * (1.0 - (-7.0 * dt).exp());
+    }
+
+    /// Kilos, about those of the real ones.
+    pub fn kilos(&self) -> f32 {
+        use VehicleKind::*;
+        match self.kind {
+            Motorcycle => 250.0,
+            Car | Hatchback | Rover => 1500.0,
+            Suv | Van | PanelVan => 2300.0,
+            Humvee => 3500.0,
+            Truck | Bus | SchoolBus => 11_000.0,
+            Dozer | Earthmover | Apc => 18_000.0,
+            MediumTank => 33_000.0,
+            Tank => 60_000.0,
+            BlackHawk | LittleBird | Osprey | Dropship | Boat => 6000.0,
+        }
+    }
+
+    /// Goes to the bottom when the ice under its middle opens. Returns whether it is in the water.
+    fn founder(&mut self, dt: f32) -> bool {
+        use crate::game::models::{ice, relief};
+        if self.sunk == 0.0 && !relief::is_hole(self.pos.x, self.pos.z) {
+            return false;
+        }
+        let deep = -ice::bed(self.pos.x, self.pos.z);
+        // It floats for a moment, with the nose going down first
+        self.sunk = (self.sunk + dt * (0.35 + 0.5 * self.sunk.min(1.0))).min(deep.max(0.2));
+        self.vel *= (-3.0 * dt).exp();
+        self.pos += self.vel * dt;
+        self.pos.y = -self.sunk;
+        let way = (self.sunk / deep.max(0.2)).min(1.0);
+        self.pitch = 0.36 * (way * std::f32::consts::PI).sin() + 0.06 * way;
+        self.roll = 0.10 * way;
+        (self.power, self.order, self.braking, self.selected) = (0.0, None, false, false);
+        true
     }
 
     /// Something pushes the hull `reach` meters ahead of its middle: it gives way, turns with the
@@ -303,6 +370,14 @@ impl Vehicle {
         None
     }
 
+    /// Another vehicle is right behind, where this one would back off to.
+    fn behind(&self, world: &World, me: usize) -> bool {
+        let (half, back, _) = self.spec().body;
+        let ahead = Vec2::new(self.yaw.sin(), self.yaw.cos());
+        let tail = self.xz() + ahead * (back + half - 0.9);
+        world.hulls.iter().any(|h| h.owner != Owner::Vehicle(me) && (h.xz() - self.xz()).dot(ahead) < 0.0 && h.gap(tail) < half)
+    }
+
     /// Controls to follow `heading`, the way that the paths give to the goal. It always travels nose
     /// first: to turn around it drives in a circle, and backs up a few meters only when something is
     /// in the way or the goal is too close to turn toward it.
@@ -320,6 +395,11 @@ impl Vehicle {
         // With the goal behind, either side is as good: it keeps the one it began with.
         if off.abs() < 2.4 || self.side == 0.0 {
             self.side = 1f32.copysign(off);
+        }
+        if self.stuck < 0.0 && self.behind(world, me) {
+            // Somebody came close behind: it goes no further back
+            self.stuck = 0.0;
+            return Controls { lift: 1.0, ..Default::default() };
         }
         if self.stuck < 0.0 {
             // Backing off with the nose toward the way out
@@ -375,16 +455,41 @@ impl Vehicle {
         })
     }
 
-    pub fn render_wheels(&self, renderer: &mut Renderer) {
+    pub fn render_wheels(&self, renderer: &mut Renderer, dt: f32) {
         let (mesh, scale, tint) = self.look;
-        let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), self.rotation(), self.pos);
+        let mesh = match mesh {
+            MeshId::Tank => MeshId::TankHull,
+            MeshId::MediumTank => MeshId::MediumHull,
+            _ => mesh,
+        };
+        let rot = self.rotation();
+        let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, self.pos);
+        let prev_m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, self.pos - self.vel * dt);
         let (height, _) = self.spec().pick;
-        renderer.submit(mesh, InstanceRaw::new(m, tint), self.pos + Vec3::Y * height, self.spec().body.2 + 1.3);
+        let tint = if self.hp <= 0.0 { [0.14, 0.12, 0.11, 1.0] } else { tint };
+        let custom = self.saloon();
+        if custom { self.draw_saloon(renderer, m); }
+        let motion = Motion { custom, flats: self.faults.flats, roll: self.spin, steer: self.steer, belts: self.belts };
+        chassis::draw_moving(renderer, mesh, &m, &prev_m, tint, self.pos + Vec3::Y * height, self.spec().body.2 + 1.3, motion);
+        if (self.speed() > 0.5 || self.power > 0.1) && renderer.is_advanced() {
+            let nose = self.spec().body.2 * scale;
+            let dir = (rot * Vec3::new(0.0, -0.14, 1.0)).normalize();
+            renderer.push_spotlight(wiel_engine::lights::SpotLight {
+                pos: self.pos + rot * Vec3::new(0.0, 0.85 * scale, nose),
+                dir,
+                range: 34.0,
+                inner_cos: 14.0_f32.to_radians().cos(),
+                outer_cos: 28.0_f32.to_radians().cos(),
+                color: [1.0, 0.94, 0.82],
+                intensity: 2.4,
+                volumetric: 0.75,
+            });
+        }
         if !self.braking {
             return;
         }
-        draw_tail_lamps(renderer, mesh, &m);
-        let at = tail_lamps(mesh).0;
+        draw_tail_lamps(renderer, self.look.0, &m);
+        let at = tail_lamps(self.look.0).0;
         let glow = m.transform_point3(Vec3::new(0.0, at.y, at.z - 0.7));
         renderer.push_point_light(glow, 6.0, [1.0, 0.08, 0.04], 2.2);
     }
@@ -405,9 +510,10 @@ pub fn parked(world: &World, p: Vec2, reach: f32) -> Option<Parked> {
 
 impl Vehicles {
     /// The vehicle with wheels at hand for somebody at `p`.
-    pub fn wheels_near(&self, p: Vec2) -> Option<usize> {
+    pub fn wheels_near(&self, feet: Vec3) -> Option<usize> {
+        let p = Vec2::new(feet.x, feet.z);
         let gap = |i: &usize| self.list[*i].gap(p);
-        (0..self.list.len()).filter(|i| self.list[*i].kind.rolls() && self.list[*i].speed() < 2.0 && gap(i) < 1.6).min_by(|a, b| gap(a).total_cmp(&gap(b)))
+        (0..self.list.len()).filter(|i| self.list[*i].hp > 0.0 && self.list[*i].kind.rolls() && self.list[*i].sunk == 0.0 && (self.list[*i].pos.y - feet.y).abs() < 3.0 && self.list[*i].speed() < 2.0 && gap(i) < 1.6).min_by(|a, b| gap(a).total_cmp(&gap(b)))
     }
 
     /// Takes a parked car off the street and returns its place in the list.
@@ -502,7 +608,7 @@ impl Vehicles {
             let (half, back, front) = v.spec().body;
             for h in &world.hulls {
                 let Owner::Traffic(k) = h.owner else { continue };
-                if h.xz().distance_squared(v.xz()) > 200.0 {
+                if h.xz().distance_squared(v.xz()) > 200.0 || (h.pos.y - v.pos.y).abs() > 3.0 {
                     continue;
                 }
                 let ahead = Vec2::new(v.yaw.sin(), v.yaw.cos());
@@ -527,16 +633,16 @@ impl Vehicles {
     }
 
     /// Distance to the first vehicle with wheels that stops a bullet.
-    pub fn trace(&self, origin: Vec3, dir: Vec3, range: f32) -> Option<f32> {
+    pub fn trace(&self, origin: Vec3, dir: Vec3, range: f32) -> Option<(usize, f32)> {
         let hit = |v: &Vehicle| {
             let turn = v.rotation().inverse();
             let (half, back, front) = v.spec().body;
             let hull = Aabb { min: Vec3::new(-half, 0.1, back), max: Vec3::new(half, v.roof(), front) };
             hull.enter_ray(turn * (origin - v.pos), turn * dir).filter(|&t| t < range)
         };
-        // The guns on the roof of the carrier do not hit it.
-        let own = |v: &Vehicle| v.kind == VehicleKind::Apc && origin.y > v.pos.y + 2.3 && v.xz().distance_squared(Vec2::new(origin.x, origin.z)) < 12.0;
-        self.list.iter().filter(|v| v.kind.rolls() && !own(v)).filter_map(hit).min_by(f32::total_cmp)
+        // The guns of a turret do not hit their own vehicle.
+        let own = |v: &Vehicle| v.kind.mount().is_some_and(|m| origin.y > v.pos.y + m.hinge.y - 0.62 && v.xz().distance(Vec2::new(origin.x, origin.z)) < m.reach + 1.2);
+        self.list.iter().enumerate().filter(|(_, v)| v.kind.rolls() && !own(v)).filter_map(|(i,v)| hit(v).map(|t| (i,t))).min_by(|a,b| a.1.total_cmp(&b.1))
     }
 }
 
@@ -546,6 +652,60 @@ mod tests {
     use crate::game::models::{set_ground_profile, GroundProfile};
 
     const DT: f32 = 1.0 / 60.0;
+
+    /// A tank with its driver turns the turret, fires the machine gun, and one shell for each reload.
+    #[test]
+    fn a_tank_fires_its_guns() {
+        set_ground_profile(GroundProfile::Lab);
+        let world = World::generate(MapId::PhysicsLab);
+        let (mut cars, allies, mut foes) = (Vehicles::default(), AllyManager::new(), crate::game::zombie::ZombieManager::new());
+        let at = Vec2::new(0.0, -30.0);
+        cars.leave(MeshId::Tank, at, 0.0);
+        foes.add(at + Vec2::new(28.0, 0.0), Vec2::NEG_X, crate::game::zombie::ZombieKind::Brute);
+        foes.rebuild_grid();
+        let mut out = Vec::new();
+        let run = |cars: &mut Vehicles, out: &mut Vec<_>, s: f32, foes: &crate::game::zombie::ZombieManager| {
+            for _ in 0..(s / DT) as usize {
+                cars.guns(DT, foes, &world, &allies, Vec3::new(at.x, 0.0, at.y), out);
+            }
+        };
+        run(&mut cars, &mut out, 3.0, &foes);
+        assert!(out.is_empty() && cars.shells.is_empty(), "nobody is inside");
+        cars.driving = Some(0);
+        run(&mut cars, &mut out, 0.5, &foes);
+        assert!(out.is_empty(), "the turret needs time to turn");
+        run(&mut cars, &mut out, 6.0, &foes);
+        assert!(out.len() > 20 && cars.shells.len() == 2, "{} shots, {} shells", out.len(), cars.shells.len());
+        assert!((cars.list[0].gun.0 - std::f32::consts::FRAC_PI_2).abs() < 0.1);
+        // Its own hull does not stop them
+        for s in &out {
+            assert!(cars.trace(s.muzzle, s.dir, 50.0).is_none(), "from {}", s.muzzle);
+        }
+        // Nor does it fire a shell at what is on top of it
+        (cars.shells.clear(), cars.list[0].reload = 0.0);
+        foes.add(at + Vec2::new(9.0, 0.0), Vec2::NEG_X, crate::game::zombie::ZombieKind::Brute);
+        foes.rebuild_grid();
+        run(&mut cars, &mut out, 2.0, &foes);
+        assert!(cars.shells.is_empty());
+    }
+
+    /// Turning, the track of the outer side runs more; straight, both run the same.
+    #[test]
+    fn the_tracks_run_with_the_tank() {
+        set_ground_profile(GroundProfile::Lab);
+        let world = World::generate(MapId::PhysicsLab);
+        let mut cars = Vehicles::default();
+        let v = put(&mut cars, MeshId::Tank, Vec2::new(0.0, -34.0), 0.0);
+        let car = &mut cars.list[v];
+        let start = car.xz();
+        (0..90).for_each(|_| car.roll_on(DT, Some(Controls { forward: 1.0, ..Default::default() }), &world));
+        let far = car.xz().distance(start);
+        assert!(far > 1.0 && (car.belts[0] - far).abs() < 0.05 && car.belts[0] == car.belts[1], "{:?} in {far} m", car.belts);
+        let was = car.belts;
+        (0..90).for_each(|_| car.roll_on(DT, Some(Controls { forward: 1.0, turn: 1.0, ..Default::default() }), &world));
+        // To the left, which is the second one
+        assert!(car.belts[0] - was[0] > car.belts[1] - was[1] + 0.2, "{:?}", car.belts);
+    }
 
     fn city() -> (World, Vehicles, AllyManager, Effects) {
         set_ground_profile(GroundProfile::BigCity);
@@ -559,6 +719,38 @@ mod tests {
     }
 
     #[test]
+    fn a_car_drives_up_to_the_highway_and_a_bus_too() {
+        use crate::game::models::viaduct::{Line, DECK, END, FOOT, WIDE};
+        let (world, ..) = city();
+        for mesh in [MeshId::Saloon, MeshId::Bus] {
+            // By the side ramp of each one, and by the end of the one to the beach
+            for (line, l, u) in [(Line::Beach, WIDE + 2.7, FOOT + 10.0), (Line::Country, WIDE + 2.7, FOOT + 10.0), (Line::Beach, 4.0, END + 8.0)] {
+                let (from, ahead) = (line.world(l, u), line.world(l, u - 1.0) - line.world(l, u));
+                let mut cars = Vehicles::default();
+                let v = put(&mut cars, mesh, from, ahead.x.atan2(ahead.y));
+                let car = &mut cars.list[v];
+                let mut last = car.pos.y;
+                for _ in 0..840 {
+                    // Off the ramp to the deck, where there is no wall between them
+                    let at = line.local(car.xz());
+                    let want = if at.y < 58.0 { 4.0 } else { l };
+                    let turn = ((ahead.x.atan2(ahead.y) + ((at.x - want) * 0.06).clamp(-0.3, 0.3) - car.yaw) * 2.0).clamp(-1.0, 1.0);
+                    car.roll_on(DT, Some(Controls { forward: if car.speed() < 14.0 { 1.0 } else { 0.0 }, turn, ..Default::default() }), &world);
+                    assert!((car.pos.y - last).abs() < 0.5, "{mesh:?} jumped at {}", car.pos);
+                    last = car.pos.y;
+                }
+                assert!(car.pos.y > DECK - 0.1 && world.on_highway(car.pos), "{mesh:?} from {l} {u} of {line:?} ended at {}, {:?}", car.pos, line.local(car.xz()));
+                assert!(line.local(car.xz()).x.abs() < WIDE);
+            }
+            // The road under the deck is still a road
+            let mut cars = Vehicles::default();
+            let v = put(&mut cars, mesh, Line::Beach.world(5.2, 420.0), std::f32::consts::PI);
+            (0..600).for_each(|_| cars.list[v].roll_on(DT, Some(Controls { forward: 1.0, ..Default::default() }), &world));
+            assert!(cars.list[v].pos.y < 0.2 && cars.list[v].pos.z < 370.0, "{}", cars.list[v].pos);
+        }
+    }
+
+    #[test]
     fn everything_with_wheels_runs_turns_and_stops() {
         // On the open concrete of the laboratory
         set_ground_profile(GroundProfile::Lab);
@@ -566,13 +758,14 @@ mod tests {
         world.props.clear();
         world.index_colliders();
         let (mut squad, mut fx) = (AllyManager::new(), Effects::new());
-        for mesh in [MeshId::Motorcycle, MeshId::Saloon, MeshId::Ambulance, MeshId::Humvee, MeshId::CargoTruck, MeshId::Bus] {
+        for mesh in [MeshId::Motorcycle, MeshId::Saloon, MeshId::Hatchback, MeshId::Suv, MeshId::PanelVan, MeshId::Ambulance, MeshId::Humvee, MeshId::CargoTruck, MeshId::Bus] {
             let mut cars = Vehicles::default();
             let v = put(&mut cars, mesh, Vec2::ZERO, 0.0);
             cars.driving = Some(v);
             let mut run = |cars: &mut Vehicles, steps: usize, c: Controls| (0..steps).for_each(|_| cars.update(DT, c, &world, &mut squad, &mut fx));
             run(&mut cars, 90, Controls { forward: 1.0, ..Default::default() });
             let car = cars.list[v];
+            assert!(car.spin != Vehicle::new(car.kind, Vec2::ZERO, 0.0).spin || chassis::of(mesh).is_none(), "the wheels of {} do not turn", car.name());
             assert!(car.pos.z > 2.0 && car.pos.x.abs() < 0.1 && car.speed() > 3.0, "{} did not start: {}", car.name(), car.pos);
             run(&mut cars, 30, Controls { turn: 1.0, ..Default::default() });
             assert!(cars.list[v].yaw > 0.05, "{} did not turn left", car.name());
@@ -640,11 +833,12 @@ mod tests {
     #[test]
     fn an_ordered_car_makes_its_way_through_the_traffic() {
         // Each one in its own city, all at once
-        let trip = |k: usize, mesh: MeshId| {
+        let trip = |k: usize, mesh: MeshId, seed: u64| {
             let (mut world, mut cars, mut squad, mut fx) = city();
             let mut nav = crate::game::nav::Nav::new(&world);
             let mut traffic = crate::game::traffic::Traffic::default();
             traffic.reset(true);
+            traffic.reseed(seed);
             put(&mut cars, mesh, Vec2::new(34.7, 80.0), PI);
             let goal = [Vec2::new(226.0, -130.0), Vec2::new(-160.0, -100.0), Vec2::new(226.0, 170.0), Vec2::new(-98.0, 130.0)][k];
             cars.send(0, goal, &world);
@@ -671,12 +865,15 @@ mod tests {
             (hits, (end.distance(goal) > 12.0) as u32)
         };
         let fleet = [MeshId::Saloon, MeshId::Motorcycle, MeshId::Humvee, MeshId::CargoTruck];
-        let (total, late) = std::thread::scope(|s| {
-            let runs: Vec<_> = fleet.into_iter().enumerate().map(|(k, mesh)| s.spawn(move || trip(k, mesh))).collect();
+        // One traffic says little: from one to another the bumps go from 0 to 10, with 4 on average.
+        const ROUNDS: u64 = 3;
+        let (total, late) = (0..ROUNDS).map(|seed| std::thread::scope(|s| {
+            let trip = &trip;
+            let runs: Vec<_> = fleet.into_iter().enumerate().map(|(k, mesh)| s.spawn(move || trip(k, mesh, seed))).collect();
             runs.into_iter().map(|r| r.join().unwrap()).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
-        });
+        })).fold((0, 0), |a: (u32, u32), b| (a.0 + b.0, a.1 + b.1));
         assert_eq!(late, 0);
-        assert!(total <= 4, "{total} bumps");
+        assert!(total <= 4 * ROUNDS as u32, "{total} bumps");
     }
 
     /// Sends it and returns where it ended and the longest stretch it covered in reverse.

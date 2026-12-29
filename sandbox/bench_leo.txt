@@ -1,0 +1,15 @@
+# Same framing, two burning vehicles. Compare presets in one process.
+map leo
+gfx toaster
+seek 49.2
+freeze on
+frames 20
+bench 3
+gfx high
+frames 20
+bench 3
+gfx toaster
+frames 20
+bench 3
+freeze off
+quit

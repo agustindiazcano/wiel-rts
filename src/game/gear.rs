@@ -71,7 +71,7 @@ impl Game {
 
     /// L lights and N goggles. In the laboratories those keys belong to the experiments.
     pub(super) fn update_gear(&mut self) {
-        if self.lab.active || !self.player.alive {
+        if self.lab.active || self.model_lab.active || !self.player.alive {
             return;
         }
         if self.input.is_key_just_pressed(KeyCode::KeyL) {
@@ -217,7 +217,6 @@ impl Game {
         }
         renderer.submit_hud_rect(0.055, 0.197, 0.009, 0.016, red);
         draw_text(renderer, text.as_str(), 0.070, 0.196, 0.0075, 0.019, white);
-        renderer.submit_hud_rect(0.30, 0.922, 0.40, 0.028, [0.03, 0.05, 0.07, 0.55]);
-        draw_text_centered(renderer, "P NEXT CAMERA   V BACK", 0.5, 0.928, 0.0062, 0.016, white);
+        crate::game::ui::keys_over(renderer, &[("P", "NEXT CAMERA"), ("V", "BACK")], 0.5, 0.928, 0.0140);
     }
 }

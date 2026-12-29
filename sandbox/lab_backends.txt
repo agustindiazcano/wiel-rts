@@ -1,0 +1,31 @@
+# Rust and C17 solvers in both labs. Needs the feature c-kernels, on by default. Run with --maps and an empty folder.
+fixeddt 0.016
+map lab
+cam pose 16 14 -20 0 2 14
+lab backend rust
+wait 3
+lab info
+screenshot sandbox/out/backend_01_rust.png
+lab backend c17
+wait 3
+lab info
+screenshot sandbox/out/backend_02_c17.png
+lab sleep off
+wait 6
+lab info
+screenshot sandbox/out/backend_03_c17_awake.png
+lab blast 0 0.3 11.5
+wait 0.45
+screenshot sandbox/out/backend_04_c17_blast.png
+map waterlab
+cam pose 2 9 24 -3 0 4
+wait 4
+lab info
+screenshot sandbox/out/backend_05_c17_water.png
+lab style golden
+lab waves 0.42
+lab balls 60 -10 -10
+wait 4
+lab info
+screenshot sandbox/out/backend_06_c17_golden.png
+quit

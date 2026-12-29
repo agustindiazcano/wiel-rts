@@ -1,0 +1,41 @@
+# SNOW TOWN against TOWN, in turns: from the street and from above. Run it alone, with --novsync and --maps EMPTY_FOLDER.
+gfx low
+tod day
+god on
+hud off
+map town
+quiet
+wait 2
+cam pose 0 3 -40 0 1.5 10
+wait 0.5
+bench 3
+cam pose 0 60 -60 0 0 4
+wait 0.5
+bench 3
+map snowtown
+quiet
+wait 2
+cam pose 0 3 -40 0 1.5 10
+wait 0.5
+bench 3
+cam pose 0 60 -60 0 0 4
+wait 0.5
+bench 3
+map town
+quiet
+wait 2
+cam pose 0 3 -40 0 1.5 10
+wait 0.5
+bench 3
+cam pose 0 60 -60 0 0 4
+wait 0.5
+bench 3
+map snowtown
+quiet
+wait 2
+cam pose 0 3 -40 0 1.5 10
+wait 0.5
+bench 3
+cam pose 0 60 -60 0 0 4
+wait 0.5
+bench 3

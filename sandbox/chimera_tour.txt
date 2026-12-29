@@ -1,0 +1,70 @@
+# CHIMERA OUTBREAK: landing, colony, creatures one by one and the outbreak.
+fixeddt 0.04
+god on
+map chimera
+wait 2.5
+screenshot sandbox/out/chimera_01_flight.png
+wait 8
+screenshot sandbox/out/chimera_02_landing.png
+wait 7.5
+screenshot sandbox/out/chimera_03_colonists.png
+skip
+frames 10
+screenshot sandbox/out/chimera_04_marines.png
+hud off
+cam pose 0 34 -52 0 0 14
+frames 2
+screenshot sandbox/out/chimera_05_colony.png
+cam pose -20 9 36 -4 2 64
+frames 2
+screenshot sandbox/out/chimera_06_excavation.png
+tp 30 20
+freeze on
+lineup
+cam hostile amalgam
+frames 2
+screenshot sandbox/out/chimera_07_amalgam.png
+cam hostile sower
+frames 2
+screenshot sandbox/out/chimera_08_sower.png
+cam hostile harpy
+frames 2
+screenshot sandbox/out/chimera_09_harpy.png
+freeze off
+# Everything starts again
+map chimera
+skip
+frames 5
+tp -4 48
+hud on
+wait 3
+cam pose -16 8 38 -4 3 64
+frames 2
+screenshot sandbox/out/chimera_10_awake.png
+wait 4
+cam pose -18 7 44 -4 3 66
+frames 2
+screenshot sandbox/out/chimera_11_sacs.png
+# The lake
+tp 28 12
+wait 7
+cam pose 20 4 2 34 0 16
+frames 2
+screenshot sandbox/out/chimera_12_shore.png
+hud off
+cam hostile lurker
+frames 2
+screenshot sandbox/out/chimera_13_lurker.png
+hud on
+chimera dose 0.7
+cam fps
+frames 2
+screenshot sandbox/out/chimera_14_infection.png
+chimera kill
+frames 6
+cam pose -16 8 38 -4 3 64
+frames 2
+screenshot sandbox/out/chimera_15_dead.png
+chimera info
+stats
+quit

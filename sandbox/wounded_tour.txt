@@ -1,0 +1,71 @@
+# The wounded, on SNOW TOWN: a soldier crawls to cover, an enemy soldier too, and the player falls, crawls and is treated.
+# Run: wiel_rts.exe --headless --size 1280x720 --exit-after-script --script sandbox/wounded_tour.txt --maps sandbox/out/empty
+map snowtown
+gfx high
+tod day
+fixeddt 0.016
+quiet
+hud off
+god on
+allies off
+tp 0 -30
+allies 1 rifle
+frames 20
+cam tactical
+orbit 2.4 0.4
+wheel 6
+# An enemy up the street, and a soldier falls in the open
+foe soldier 0 -6
+wound 0
+frames 14
+screenshot sandbox/out/wounded_01_falls.png
+frames 30
+screenshot sandbox/out/wounded_02_turns.png
+wait 2
+wound info
+screenshot sandbox/out/wounded_03_crawls.png
+wait 6
+wound info
+screenshot sandbox/out/wounded_04_cover.png
+# An enemy soldier falls wounded
+quiet
+allies off
+foe soldier 1.5 -27
+wound enemy 1
+frames 30
+cam pose 3.5 1.6 -24.5 1.4 0.3 -27
+frames 2
+screenshot sandbox/out/wounded_05_enemy_falls.png
+wait 2.5
+wound info
+screenshot sandbox/out/wounded_06_enemy_crawls.png
+quiet
+# The player falls, with a medic 20 m away
+cam free
+god off
+hud on
+allies 1 medic
+select all
+order 0 -10
+wait 9
+cam fps
+look 0 0
+wound player
+frames 40
+wound info
+screenshot sandbox/out/wounded_07_player_eyes.png
+key w on
+wait 1
+key w off
+cam tactical
+frames 10
+wound info
+screenshot sandbox/out/wounded_08_player_crawls.png
+wait 3
+wound info
+screenshot sandbox/out/wounded_09_treated.png
+wait 6
+wound info
+screenshot sandbox/out/wounded_10_up.png
+stats
+quit

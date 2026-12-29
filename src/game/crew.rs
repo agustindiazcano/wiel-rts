@@ -10,6 +10,9 @@ use crate::game::allies::make_room;
 use crate::game::build::Works;
 use crate::game::content::CreatureId;
 use crate::game::effects::Effects;
+use crate::game::gait;
+use crate::game::limp::{Frames, Limp};
+use crate::game::ragdoll::{Form, Id};
 use crate::game::ids::MapId;
 use crate::game::models::planet::{COLONY, REFINERY};
 use crate::game::models::terrain_height;
@@ -43,6 +46,8 @@ pub struct Hand {
     phase: f32,
     fear: f32,
     fall: f32,
+    /// Its ragdoll, once dead.
+    limp: Option<Id>,
     hp: f32,
     pub job: Job,
     /// Middle of what it works on, or where it walks to.
@@ -58,6 +63,15 @@ pub struct Hand {
 impl Hand {
     pub fn alive(&self) -> bool {
         self.hp > 0.0
+    }
+
+    /// Identity and fear for nearby dialogue. Androids and construction engineers do not speak civilian lines.
+    pub fn voice(&self) -> Option<(Vec2, bool, bool, bool)> {
+        let Job::Staff(outfit) = self.job else { return None };
+        if !self.alive() { return None; }
+        let female = outfit == Outfit::ScientistF;
+        let scientist = matches!(outfit, Outfit::ScientistM | Outfit::ScientistF);
+        Some((self.pos, female, self.fear > 0.35, scientist))
     }
 
     fn builds(&self) -> bool {
@@ -96,13 +110,19 @@ impl Crew {
     pub fn hire(&mut self, job: Job, at: Vec2) {
         let seed = self.list.len() as u32 * 7919 + 13;
         self.list.push(Hand {
-            pos: at, vel: Vec2::ZERO, yaw: seed as f32, phase: 0.0, fear: 0.0, fall: 0.0, hp: if job == Job::Android { 130.0 } else { 60.0 }, job,
+            pos: at, vel: Vec2::ZERO, yaw: seed as f32, phase: 0.0, fear: 0.0, fall: 0.0, limp: None, hp: if job == Job::Android { 130.0 } else { 60.0 }, job,
             site: None, goal: at, home: at, think: (seed % 10) as f32 * 0.3, busy: false, seed,
         });
     }
 
     pub fn workers(&self) -> usize {
         self.list.iter().filter(|h| h.alive() && h.builds()).count()
+    }
+
+    /// The body at `at` gets up. Returns whether there was one.
+    pub fn take_body(&mut self, at: Vec2) -> bool {
+        let body = self.list.iter().position(|h| !h.alive() && h.job != Job::Android && h.pos.distance_squared(at) < 1.0);
+        body.map(|k| self.list.swap_remove(k)).is_some()
     }
 
     /// Returns whether it died.
@@ -192,7 +212,7 @@ impl Crew {
             }
             h.pos = make_room(next, player);
             let v = h.vel.length();
-            h.phase += v * dt * 1.9;
+            h.phase += gait::pace(v) * dt;
             if v > 0.3 {
                 h.yaw = turn_to(h.yaw, h.vel.x.atan2(h.vel.y), 7.0 * dt);
             }
@@ -211,11 +231,32 @@ impl Crew {
         self.list.retain(|h| h.fall < 25.0);
     }
 
+    fn form(&self, i: usize, death: f32, frames: &Frames) -> Form {
+        let h = &self.list[i];
+        let outfit = if let Job::Staff(o) = h.job { o } else { Outfit::Worker };
+        let p = SoldierPose { death, ..pose(h, Vec3::new(h.pos.x, terrain_height(h.pos.x, h.pos.y), h.pos.y), outfit, 0.0) };
+        Form::soldier(soldier::pose(&p, frames.of(outfit)), outfit, p.tint)
+    }
+
+    /// Gives a ragdoll to whoever has just died. The androids have another skeleton.
+    pub fn go_limp(&mut self, limp: &mut Limp) {
+        for i in 0..self.list.len() {
+            let a = &self.list[i];
+            if a.alive() || a.job == Job::Android {
+                self.list[i].limp = None;
+                continue;
+            }
+            let (mut id, fall, push) = (a.limp, a.fall.min(1.0), Vec3::new(a.vel.x, 0.0, a.vel.y));
+            limp.follow(&mut id, fall, push, false, |frames, death| self.form(i, death, frames));
+            self.list[i].limp = id;
+        }
+    }
+
     pub fn render(&self, renderer: &mut Renderer, time: f32) {
         let eye = renderer.camera_pos();
         for h in &self.list {
             let ground = Vec3::new(h.pos.x, terrain_height(h.pos.x, h.pos.y), h.pos.y);
-            if ground.distance_squared(eye) > 150.0 * 150.0 {
+            if h.limp.is_some() || ground.distance_squared(eye) > 150.0 * 150.0 {
                 continue;
             }
             // Bent over the work, up and down with the hammer
@@ -230,38 +271,37 @@ impl Crew {
                     renderer.submit_creature(CreatureId::BuilderDroid, inst, ground + Vec3::Y, 1.6);
                     continue;
                 }
-                submit(renderer, h, ground, Outfit::Worker, swing);
+                soldier::submit_soldier(renderer, &pose(h, ground, Outfit::Worker, swing));
                 continue;
             };
-            submit(renderer, h, ground, outfit, swing);
+            soldier::submit_soldier(renderer, &pose(h, ground, outfit, swing));
         }
     }
 }
 
-fn submit(renderer: &mut Renderer, h: &Hand, ground: Vec3, outfit: Outfit, swing: f32) {
+fn pose(h: &Hand, ground: Vec3, outfit: Outfit, swing: f32) -> SoldierPose {
     let v = h.vel.length();
-    soldier::submit_soldier(
-        renderer,
-        &SoldierPose {
-            ground,
-            yaw: h.yaw,
-            stride: if v < 0.15 { 0.0 } else { (v / 5.0).clamp(0.0, 1.0).sqrt() },
-            phase: h.phase,
-            move_angle: 0.0,
-            lean: 0.12 * h.fear + if h.busy { 0.16 + 0.18 * swing } else { 0.0 },
-            recoil: 0.0,
-            reload: 0.0,
-            death: h.fall,
-            weapon: WeaponKind::Pistol,
-            unarmed: Some(h.fear.max(swing * 0.35)),
-            seated: false,
-            crouch: if h.busy { 0.35 } else { 0.0 },
-            prone: 0.0,
-            offhand: None,
-            outfit,
-            tint: [1.0; 4],
-        },
-    );
+    SoldierPose {
+        ground,
+        yaw: h.yaw,
+        stride: if v < 0.15 { 0.0 } else { gait::stride(v) },
+        phase: h.phase,
+        move_angle: 0.0,
+        lean: 0.12 * h.fear + if h.busy { 0.16 + 0.18 * swing } else { 0.0 },
+        recoil: 0.0,
+        reload: 0.0,
+        death: h.fall,
+        weapon: WeaponKind::Pistol,
+        unarmed: Some(h.fear.max(swing * 0.35)),
+        seated: false,
+        crouch: if h.busy { 0.35 } else { 0.0 },
+        prone: 0.0,
+        sights: 0.0,
+        tilt: 0.0, offhand: None,
+        haul: None,
+        outfit,
+        tint: [1.0; 4],
+    }
 }
 
 fn turn_to(from: f32, to: f32, step: f32) -> f32 {

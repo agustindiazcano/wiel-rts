@@ -1,4 +1,4 @@
-//! Insides and roofs of the buildings of BIG CITY. Nothing here is a mesh: a floor is a list of boxes
+//! Insides and roofs of the buildings of BIG CITY. A floor is a list of boxes and of models of the catalog
 //! made from a seed when somebody goes in, and forgotten afterwards. Floors and windows are those
 //! of the facade. Local axes: the front looks to +Z, `x` runs along it and `y` = 0 is the ground.
 
@@ -8,8 +8,16 @@ use rand::{Rng, SeedableRng};
 use wiel_engine::mesh::builder::{hash2, mul_rgb, Rgb};
 
 use super::city_meshes::{model, MODELS};
-use super::{bigcity, downtown};
+use super::catalog::{quarter_turn, stock, Placed};
+use super::{bigcity, civic as facades, downtown};
 use crate::game::ids::MeshId;
+
+mod barracks;
+mod civic;
+mod homes;
+mod work;
+
+pub use barracks::Quarters;
 
 /// Meters between the facade and the inner face of the walls: windows are set back into them.
 pub const WALL: f32 = 0.6;
@@ -20,8 +28,14 @@ const SLAB: f32 = 0.2;
 const WELL: f32 = 1.7;
 const HALL: f32 = 1.8;
 /// Boxes of a floor, at most.
-pub const PIECES: usize = 1200;
-const LAMPS: usize = 8;
+pub const PIECES: usize = 3000;
+const LAMPS: usize = 48;
+/// Models of a floor, at most.
+pub const MODELS_MAX: usize = 768;
+/// Doors and people of a floor, at most.
+pub const DOORS_MAX: usize = 64;
+pub const SPOTS_MAX: usize = 48;
+const SIGNS_MAX: usize = 24;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Usage {
@@ -31,6 +45,56 @@ pub enum Usage {
     Store,
     Lobby,
     Depot,
+    Police,
+    Hospital,
+    Mall,
+    Barracks,
+}
+
+impl Usage {
+    /// With a plan of its own instead of one made from the seed.
+    pub fn is_civic(self) -> bool {
+        matches!(self, Self::Police | Self::Hospital | Self::Mall | Self::Barracks)
+    }
+}
+
+/// What takes the place of the shop on the street floor.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Venue {
+    Bar,
+    Disco,
+    Club,
+}
+
+impl Venue {
+    #[cfg(test)]
+    pub const ALL: [Venue; 3] = [Self::Bar, Self::Disco, Self::Club];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Bar => "BAR",
+            Self::Disco => "DISCO",
+            Self::Club => "NIGHT CLUB",
+        }
+    }
+
+    /// Color of its sign and of most of its lights.
+    pub fn color(self) -> Rgb {
+        match self {
+            Self::Bar => [1.0, 0.45, 0.08],
+            Self::Disco => [0.10, 0.75, 1.0],
+            Self::Club => [1.0, 0.08, 0.55],
+        }
+    }
+
+    /// Beats per second of its music.
+    pub fn tempo(self) -> f32 {
+        match self {
+            Self::Bar => 92.0 / 60.0,
+            Self::Disco => 124.0 / 60.0,
+            Self::Club => 112.0 / 60.0,
+        }
+    }
 }
 
 /// Flat roof where somebody can stand, in the measures of the model.
@@ -78,6 +142,18 @@ fn flat_roof(size: Vec3, y: f32, seed: i32, tank: Option<(f32, f32)>) -> Option<
     Some(Roof { y, lo: Vec2::new(-w * 0.5 + 0.34, -d + 0.34), hi: Vec2::new(w * 0.5 - 0.34, -0.34), blocks, hatch: Vec2::new(w * 0.24, -d * 0.62 + 2.4) })
 }
 
+/// Public building of `civic`, and its roof.
+fn public(mesh: MeshId, p: &facades::Plan, usage: Usage) -> Style {
+    let around = |x: f32, z: f32, s: Vec2| (Vec2::new(x, z) - s * 0.5, Vec2::new(x, z) + s * 0.5);
+    let mut blocks = vec![around(p.hut.x, p.hut.y, facades::HUT)];
+    blocks.extend(p.units.iter().map(|&(x, z, w, d)| around(x, z, Vec2::new(w, d))));
+    if usage == Usage::Mall {
+        blocks.push(facades::SKYLIGHT);
+    }
+    let roof = Roof { y: p.deck(), lo: Vec2::new(-p.size.x * 0.5 + 0.34, -p.size.z + 0.34), hi: Vec2::new(p.size.x * 0.5 - 0.34, -0.34), blocks, hatch: p.hut + Vec2::Y * (facades::HUT.y * 0.5 + 0.7) };
+    Style { mesh, first: p.storey, storey: p.storey, upper: p.floors - 1, street: Some(0.0), cols: p.cols, win: p.win, door: p.door, usage, top: p.top(), roof: Some(roof) }
+}
+
 /// Terrace around something of half size `core`.
 fn terrace(y: f32, half: Vec2, core: (Vec2, Vec2), hatch: Vec2) -> Option<Roof> {
     Some(Roof { y, lo: -half, hi: half, blocks: vec![core], hatch })
@@ -110,6 +186,10 @@ static STYLES: std::sync::LazyLock<Vec<Style>> = std::sync::LazyLock::new(|| {
         house(MeshId::HouseGable, -2.4),
         Style { mesh: MeshId::CornerShop, first: 0.0, storey: 0.0, upper: 0, street: Some(0.0), cols: [0; 4], win: (1.0, 1.0, 1.0), door: 1.0, usage: Usage::Store, top: 4.6, roof: Some(Roof { y: bigcity::CORNER.y - 0.25, lo: v(-6.9, -10.7), hi: v(6.9, -0.3), blocks: vec![(v(-4.1, -6.9), v(-1.9, -5.1))], hatch: v(-3.0, -4.4) }) },
         Style { mesh: MeshId::Warehouse, first: 0.0, storey: 0.0, upper: 0, street: Some(0.0), cols: [0; 4], win: (1.0, 1.0, 1.0), door: 0.0, usage: Usage::Depot, top: 7.8, roof: None },
+        public(MeshId::CityPolice, &facades::POLICE, Usage::Police),
+        public(MeshId::CityHospital, &facades::HOSPITAL, Usage::Hospital),
+        public(MeshId::CityMall, &facades::MALL, Usage::Mall),
+        public(MeshId::CityBarracks, &facades::BARRACKS, Usage::Barracks),
     ]
 });
 
@@ -132,6 +212,9 @@ pub struct Shape {
     /// A tower that goes through it.
     pub core: Option<(Vec2, Vec2)>,
     pub seed: u64,
+    pub venue: Option<Venue>,
+    /// What it is for, if it is one of the barracks.
+    pub quarters: Quarters,
 }
 
 impl Shape {
@@ -141,7 +224,24 @@ impl Shape {
         let (w, d) = (m.size.x * scale.x, m.size.z * scale.z);
         let front = if m.front { 0.0 } else { d * 0.5 };
         let outer = (Vec2::new(-w * 0.5, front - d), Vec2::new(w * 0.5, front));
-        Self { style, scale, outer, lo: outer.0 + WALL, hi: outer.1 - WALL, door: s.door * scale.x, blind: [false; 4], core: None, seed }
+        let shop = s.street.is_some() && matches!(s.usage, Usage::Homes | Usage::Offices | Usage::Store);
+        // Splitmix: neighbours have seeds that look alike
+        let mut dice = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        dice = (dice ^ (dice >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        dice = (dice ^ (dice >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        let venue = match (dice ^ (dice >> 31)) % 100 {
+            0..=13 => Some(Venue::Bar),
+            14..=22 => Some(Venue::Disco),
+            23..=29 => Some(Venue::Club),
+            _ => None,
+        };
+        Self { style, scale, outer, lo: outer.0 + WALL, hi: outer.1 - WALL, door: s.door * scale.x, blind: [false; 4], core: None, seed, venue: venue.filter(|_| shop), quarters: Quarters::ALL[(seed % 4) as usize] }
+    }
+
+    /// What the shop of its street floor sells.
+    pub fn trade(&self) -> Option<&'static str> {
+        let shop = self.has_street() && matches!(self.style().usage, Usage::Homes | Usage::Offices | Usage::Store) && self.venue.is_none();
+        shop.then(|| work::Trade::of(self.seed).sign().0)
     }
 
     pub fn style(&self) -> &'static Style {
@@ -177,6 +277,10 @@ impl Shape {
         self.levels() > 1
     }
 
+    pub fn has_lift(&self) -> bool {
+        self.levels() > 2 || self.core.is_some() || !self.has_street()
+    }
+
     /// Stairs: against the left wall, up toward the back. The upper end is `lo.y`.
     pub fn well(&self) -> (Vec2, Vec2) {
         let deep = self.hi.y - self.lo.y;
@@ -190,6 +294,22 @@ impl Shape {
         let (a, b) = self.well();
         let t = ((b.y - p.y) / (b.y - a.y)).clamp(0.0, 1.0);
         self.level(k) + (self.level(k + 1) - self.level(k)) * t
+    }
+
+    /// Hole in the floor `k`, with the floor under it on view.
+    pub fn hole(&self, k: usize) -> Option<Rect> {
+        (self.style().usage == Usage::Mall && k == 1).then_some(facades::SKYLIGHT)
+    }
+
+    /// Whether floors are seen from one another.
+    pub fn is_open(&self) -> bool {
+        self.style().usage == Usage::Mall
+    }
+
+    /// Height at `p` of the moving stairs that leave the street floor.
+    pub fn ramp(&self, p: Vec2) -> Option<f32> {
+        let (a, b) = self.is_open().then(|| civic::RAMPS.into_iter().find(|r| p.cmpge(r.0).all() && p.cmple(r.1).all())).flatten()?;
+        Some(self.level(0) + (self.level(1) - self.level(0)) * (b.y - p.y) / (b.y - a.y))
     }
 
     /// Where somebody calls the lift, on any floor.
@@ -221,6 +341,10 @@ pub enum Stuff {
     Cloth,
     /// Shines by itself.
     Light,
+    /// The same, with a color that changes with the music.
+    Neon,
+    /// Not drawn: the solid box of a model.
+    Void,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -235,22 +359,130 @@ pub struct Piece {
     pub frame: bool,
 }
 
-/// One floor: its boxes and lamps.
+/// Leaf that turns around `hinge`.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Door {
+    pub hinge: Vec3,
+    /// Along the leaf when it is closed, and the side it opens to.
+    pub along: Vec2,
+    pub swing: Vec2,
+    pub width: f32,
+    pub tall: f32,
+    /// The one of the street.
+    pub front: bool,
+    /// Gate of a cell.
+    pub bars: bool,
+    pub open: bool,
+    /// 0 closed, 1 open: on its way to `open`.
+    pub turn: f32,
+}
+
+impl Door {
+    /// The middle of the closed leaf, on the floor.
+    pub fn middle(&self) -> Vec3 {
+        let c = self.along * self.width * 0.5;
+        self.hinge + Vec3::new(c.x, 0.0, c.y)
+    }
+
+    /// Box of the closed leaf.
+    pub fn leaf(&self) -> (Vec3, Vec3) {
+        let (a, b) = (flat(self.hinge), flat(self.hinge) + self.along * self.width);
+        let (lo, hi) = (a.min(b) - 0.04, a.max(b) + 0.04);
+        (Vec3::new(lo.x, self.hinge.y, lo.y), Vec3::new(hi.x, self.hinge.y + self.tall, hi.y))
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Act {
+    Dance,
+    /// Stands with a drink, looking around.
+    Stand,
+    Sit,
+    /// Plays the music.
+    Mix,
+    /// Goes ahead for `span` meters and back.
+    Walk,
+    /// On a bed.
+    Lie,
+}
+
+/// What somebody wears.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Role {
+    Guest,
+    Officer,
+    Inmate,
+    Doctor,
+    Nurse,
+    Patient,
+    Soldier,
+    Cook,
+}
+
+/// Letters of light on a wall.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Sign {
+    /// Middle of the lowest line.
+    pub at: Vec3,
+    /// The side it is read from.
+    pub out: Vec2,
+    pub name: &'static str,
+    /// Side of a dot; a letter has seven of them.
+    pub px: f32,
+    pub col: Rgb,
+}
+
+/// Where somebody is while the floor is on view. `seed` gives the looks.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Spot {
+    pub at: Vec3,
+    pub yaw: f32,
+    pub act: Act,
+    pub seed: u32,
+    pub role: Role,
+    pub span: f32,
+}
+
+/// One floor: its boxes, models, lamps, doors and people.
 pub struct Floor {
     pub level: usize,
     pub pieces: Vec<Piece>,
+    pub models: Vec<Placed>,
     pub lamps: Vec<Vec3>,
+    pub doors: Vec<Door>,
+    pub spots: Vec<Spot>,
+    pub signs: Vec<Sign>,
+    pub venue: Option<Venue>,
 }
 
 impl Floor {
     pub fn new() -> Self {
-        Self { level: usize::MAX, pieces: Vec::with_capacity(PIECES), lamps: Vec::with_capacity(LAMPS) }
+        Self {
+            level: usize::MAX,
+            pieces: Vec::with_capacity(PIECES),
+            models: Vec::with_capacity(MODELS_MAX),
+            lamps: Vec::with_capacity(LAMPS),
+            doors: Vec::with_capacity(DOORS_MAX),
+            spots: Vec::with_capacity(SPOTS_MAX),
+            signs: Vec::with_capacity(SIGNS_MAX),
+            venue: None,
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.level = usize::MAX;
+        self.pieces.clear();
+        self.models.clear();
+        self.lamps.clear();
+        self.doors.clear();
+        self.spots.clear();
+        self.signs.clear();
+        self.venue = None;
     }
 }
 
 const WHITE: Rgb = [0.68, 0.67, 0.64];
 const STEEL: Rgb = [0.34, 0.35, 0.37];
-const DARK: Rgb = [0.040, 0.042, 0.048];
 const OAK: Rgb = [0.30, 0.18, 0.09];
 const PINE: Rgb = [0.46, 0.31, 0.17];
 
@@ -261,9 +493,19 @@ struct Maker<'a> {
     y: f32,
     tall: f32,
     out: &'a mut Floor,
+    /// Where nothing may stand. Empty ones are not used.
+    ways: [Rect; 6],
+    /// The part of the floor in work, and what is solid around it: see `focus`.
+    part: Rect,
+    near: Vec<u16>,
 }
 
-type Rect = (Vec2, Vec2);
+pub type Rect = (Vec2, Vec2);
+const PLAIN: Rgb = [1.0; 3];
+
+fn flat(p: Vec3) -> Vec2 {
+    Vec2::new(p.x, p.z)
+}
 
 impl Maker<'_> {
     #[allow(clippy::too_many_arguments)]
@@ -271,13 +513,11 @@ impl Maker<'_> {
         let (lo, hi) = (a.min(b), a.max(b));
         // Never grows past what was reserved
         if self.out.pieces.len() < PIECES && (hi - lo).min_element() > 0.005 && y.1 - y.0 > 0.005 {
+            if solid && lo.cmplt(self.part.1).all() && hi.cmpgt(self.part.0).all() {
+                self.near.push(self.out.pieces.len() as u16);
+            }
             self.out.pieces.push(Piece { lo: Vec3::new(lo.x, self.y + y.0, lo.y), hi: Vec3::new(hi.x, self.y + y.1, hi.y), col, stuff, solid, frame });
         }
-    }
-
-    fn item(&mut self, at: Vec2, size: (f32, f32, f32), stuff: Stuff, col: Rgb) {
-        let h = Vec2::new(size.0, size.2) * 0.5;
-        self.add(at - h, at + h, (0.0, size.1), stuff, col, true, false);
     }
 
     fn deco(&mut self, at: Vec2, y: f32, size: (f32, f32, f32), stuff: Stuff, col: Rgb) {
@@ -304,10 +544,9 @@ impl Maker<'_> {
         let street = self.k == 0 && s.has_street();
         let (lo, hi) = (s.lo, s.hi);
         // Along the wall from `a` to `b`; `w` goes from the inner face outward.
-        let (a, b, len, mid) = match side {
-            0 | 2 => (lo.x, hi.x, s.outer.1.x - s.outer.0.x, 0.0),
-            _ => (lo.y, hi.y, s.outer.1.y - s.outer.0.y, (s.outer.0.y + s.outer.1.y) * 0.5),
-        };
+        let (a, b) = if side % 2 == 0 { (lo.x, hi.x) } else { (lo.y, hi.y) };
+        // Shops have only the door: the rest of their front is a wall inside
+        let whole = !st.usage.is_civic() && st.usage != Usage::House;
         let at = |u: f32, w: f32| match side {
             0 => Vec2::new(u, hi.y + w),
             1 => Vec2::new(hi.x + w, u),
@@ -319,8 +558,10 @@ impl Maker<'_> {
         if street && side == 0 {
             let (half, head) = DOOR;
             let (l, r) = (s.door - half, s.door + half);
-            self.add(at(a, 0.0), at(l, deep), (0.0, tall), Stuff::Plain, paint, true, true);
-            self.add(at(r, 0.0), at(b, deep), (0.0, tall), Stuff::Plain, paint, true, true);
+            if whole {
+                self.add(at(a, 0.0), at(l, deep), (0.0, tall), Stuff::Plain, paint, true, true);
+                self.add(at(r, 0.0), at(b, deep), (0.0, tall), Stuff::Plain, paint, true, true);
+            }
             self.add(at(l, 0.0), at(r, deep), (head, tall), Stuff::Plain, paint, true, true);
             // Reveal up to the facade
             for u in [(l - 0.1, l), (r, r + 0.1)] {
@@ -328,28 +569,49 @@ impl Maker<'_> {
             }
             self.add(at(l, deep), at(r, WALL), (head, head + 0.1), Stuff::Wood, OAK, false, true);
             self.add(at(l, 0.0), at(r, WALL), (-0.06, 0.02), Stuff::Stone, STEEL, false, true);
-            return;
+            self.door(at(l, WALL - 0.03), Vec2::X, Vec2::Y, r - l, head, true);
+            if whole {
+                return;
+            }
         }
-        let n = if s.blind[side] || street && st.usage != Usage::House { 0 } else { st.cols[side] as usize };
-        let k = if side % 2 == 0 { s.scale.x } else { s.scale.z };
-        let (half, sill, head) = (st.win.0 * k * 0.5, st.win.1 * s.scale.y, ((st.win.1 + st.win.2) * s.scale.y).min(tall - 0.05));
+        let n = self.window_count(side);
+        let (sill, head) = (st.win.1 * s.scale.y, ((st.win.1 + st.win.2) * s.scale.y).min(tall - 0.05));
         if n == 0 {
             return self.add(at(a, 0.0), at(b, deep), (0.0, tall), Stuff::Plain, paint, true, true);
         }
-        self.add(at(a, 0.0), at(b, deep), (0.0, sill), Stuff::Plain, paint, true, true);
-        self.add(at(a, 0.0), at(b, deep), (head, tall), Stuff::Plain, paint, true, true);
+        // The front door of a public building, or of a house, stands between its windows
+        let gap = if street && side == 0 { (s.door - DOOR.0, s.door + DOOR.0) } else { (b, b) };
+        for (a, b) in [(a, gap.0), (gap.1, b)] {
+            self.add(at(a, 0.0), at(b, deep), (0.0, sill), Stuff::Plain, paint, true, true);
+            self.add(at(a, 0.0), at(b, deep), (head, tall), Stuff::Plain, paint, true, true);
+        }
         let mut u = a;
         for c in 0..n {
-            let m = mid - len * 0.5 + (c as f32 + 0.5) * len / n as f32;
-            let (l, r) = (m - half, m + half);
+            let (l, r) = self.window(side, c);
             if l < a + 0.05 || r > b - 0.05 {
                 continue;
+            }
+            if gap.0 < gap.1 {
+                let margin = if st.usage.is_civic() { facades::PORTAL } else { 0.12 };
+                if l < gap.1 + margin && r > gap.0 - margin {
+                    continue;
+                }
+                if u < gap.0 && l > gap.1 {
+                    self.add(at(u, 0.0), at(gap.0, deep), (sill, head), Stuff::Plain, paint, true, true);
+                    u = gap.1;
+                }
             }
             self.add(at(u, 0.0), at(l, deep), (sill, head), Stuff::Plain, paint, true, true);
             self.add(at(l, -0.10), at(r, deep), (sill - 0.05, sill), Stuff::Wood, WHITE, false, true);
             u = r;
         }
         self.add(at(u, 0.0), at(b, deep), (sill, head), Stuff::Plain, paint, true, true);
+    }
+
+    fn door(&mut self, hinge: Vec2, along: Vec2, swing: Vec2, width: f32, tall: f32, front: bool) {
+        if self.out.doors.len() < DOORS_MAX {
+            self.out.doors.push(Door { hinge: Vec3::new(hinge.x, self.y, hinge.y), along, swing, width, tall, front, bars: false, open: false, turn: 0.0 });
+        }
     }
 
     /// Partition on `x = line` (or `z = line`) from `a` to `b`, with a door in the middle if asked.
@@ -366,9 +628,12 @@ impl Maker<'_> {
         for u in [(l, l + 0.05), (r - 0.05, r)] {
             self.add(at(u.0, -h - 0.03), at(u.1, h + 0.03), (0.0, head), Stuff::Wood, OAK, false, true);
         }
+        let (along, swing) = if along_z { (Vec2::Y, Vec2::X) } else { (Vec2::X, Vec2::Y) };
+        self.door(at(l + 0.05, 0.0), along, swing, r - l - 0.10, head, false);
     }
 
-    fn slab(&mut self, y: f32, hole: Option<Rect>, stuff: Stuff, col: Rgb) {
+    /// Floor with its finish. Holes go from left to right.
+    fn slab(&mut self, y: f32, holes: [Option<Rect>; 2], stuff: Stuff, col: Rgb) {
         let (lo, hi) = (self.s.lo - 0.14, self.s.hi + 0.14);
         // The ground of the block is at the height of the street floor: stay over it
         let over = if self.k == 0 && y == 0.0 { 0.02 } else { 0.0 };
@@ -376,14 +641,14 @@ impl Maker<'_> {
             self.add(a, b, (y - SLAB, y - 0.03), Stuff::Plain, WHITE, true, true);
             self.add(a, b, (y - 0.03, y + over), stuff, col, false, true);
         };
-        match hole {
-            None => lay(lo, hi),
-            Some((a, b)) => {
-                lay(lo, Vec2::new(hi.x, a.y));
-                lay(Vec2::new(lo.x, b.y), hi);
-                lay(Vec2::new(b.x, a.y), Vec2::new(hi.x, b.y));
-            }
+        let mut from = lo.x;
+        for (a, b) in holes.into_iter().flatten() {
+            lay(Vec2::new(from, lo.y), Vec2::new(a.x, hi.y));
+            lay(Vec2::new(a.x, lo.y), Vec2::new(b.x, a.y));
+            lay(Vec2::new(a.x, b.y), Vec2::new(b.x, hi.y));
+            from = b.x;
         }
+        lay(Vec2::new(from, lo.y), hi);
     }
 
     fn stairs(&mut self, last: bool) {
@@ -407,7 +672,7 @@ impl Maker<'_> {
             // Nothing goes down from the first floor either
             self.add(a, Vec2::new(b.x, a.y + 0.1), (0.0, tall), Stuff::Plain, grey, true, true);
         }
-        if self.has_lift() {
+        if self.s.has_lift() {
             let (x, z) = (b.x, (a.y + b.y) * 0.5);
             for s in [-1.0f32, 1.0] {
                 self.add(Vec2::new(x, z + s * 0.52 - 0.5), Vec2::new(x + 0.04, z + s * 0.52 + 0.5), (0.0, 2.15), Stuff::Plain, STEEL, false, false);
@@ -417,10 +682,6 @@ impl Maker<'_> {
         if last && self.s.style().roof.is_some() {
             self.roof_door();
         }
-    }
-
-    fn has_lift(&self) -> bool {
-        self.s.levels() > 2 || self.s.core.is_some()
     }
 
     fn roof_door(&mut self) {
@@ -439,111 +700,45 @@ impl Maker<'_> {
 
     // ------------------------------------------------------------------------- furniture
 
-    fn desk(&mut self, at: Vec2, face: f32) {
-        let half = Vec2::new(0.75, 0.40);
-        let chair = at + Vec2::Y * face * 0.75;
-        if !self.free(at - half, at + half) {
-            return;
-        }
-        self.item(at, (1.5, 0.74, 0.75), Stuff::Wood, PINE);
-        self.deco(at - Vec2::Y * face * 0.12, 0.80, (0.55, 0.34, 0.05), Stuff::Plain, DARK);
-        self.deco(at - Vec2::Y * face * 0.085, 0.84, (0.47, 0.25, 0.03), Stuff::Light, [0.10, 0.18, 0.26]);
-        self.deco(chair, 0.42, (0.46, 0.08, 0.46), Stuff::Cloth, DARK);
-        self.deco(chair + Vec2::Y * face * 0.21, 0.50, (0.44, 0.48, 0.06), Stuff::Cloth, DARK);
-    }
-
-    fn bed(&mut self, corner: Vec2, dir: Vec2, cover: Rgb) {
-        let at = corner + dir * Vec2::new(0.80, 1.08);
-        self.item(at, (1.5, 0.48, 2.0), Stuff::Cloth, WHITE);
-        self.deco(at + Vec2::Y * dir.y * 0.3, 0.48, (1.54, 0.05, 1.4), Stuff::Cloth, cover);
-        self.deco(at - Vec2::Y * dir.y * 0.75, 0.48, (1.1, 0.12, 0.36), Stuff::Cloth, [0.78, 0.78, 0.76]);
-        self.deco(at - Vec2::Y * dir.y * 1.02, 0.0, (1.6, 0.95, 0.07), Stuff::Wood, OAK);
-    }
-
-    fn shelves(&mut self, at: Vec2, along_z: bool, len: f32, r: &mut StdRng) {
-        // `less`: the ends of the goods stay inside the ends of the shelves
-        let size = |w: f32, h: f32, less: f32| if along_z { (w, h, len - less) } else { (len - less, h, w) };
-        let (sx, _, sz) = size(0.8, 1.0, 0.0);
-        if !self.free(at - Vec2::new(sx, sz) * 0.5, at + Vec2::new(sx, sz) * 0.5) {
-            return;
-        }
-        self.item(at, size(0.45, 1.75, 0.0), Stuff::Plain, STEEL);
-        for row in 0..4 {
-            let y = 0.12 + row as f32 * 0.42;
-            self.deco(at, y - 0.03, size(0.78, 0.03, 0.04), Stuff::Plain, WHITE);
-            let c = [[0.52, 0.05, 0.03], [0.75, 0.46, 0.04], [0.05, 0.16, 0.45], [0.07, 0.27, 0.07], [0.60, 0.58, 0.52]][r.gen_range(0..5)];
-            self.deco(at, y, size(0.68, r.gen_range(0.18..0.32), 0.12), Stuff::Plain, c);
+    /// Model at `y` over the floor that stops nobody.
+    fn put(&mut self, mesh: MeshId, at: Vec2, y: f32, quarter: u8, tint: Rgb) {
+        if self.out.models.len() < MODELS_MAX {
+            self.out.models.push(Placed { mesh, at: Vec3::new(at.x, self.y + y, at.y), quarter: quarter % 4, tint });
         }
     }
 
-    /// Room with walls all around and doors in the middle of them: furniture stays in the corners.
-    fn furnish(&mut self, room: Rect, r: &mut StdRng) {
-        let (lo, hi) = (room.0 + 0.12, room.1 - 0.12);
-        let size = hi - lo;
-        if size.min_element() < 2.6 {
-            return;
-        }
-        let colors = [[0.05, 0.14, 0.11], [0.22, 0.05, 0.04], [0.05, 0.08, 0.22], [0.26, 0.19, 0.06], [0.14, 0.14, 0.15]];
-        let c: Rgb = colors[r.gen_range(0..colors.len())];
-        let corner = |sx: f32, sy: f32| Vec2::new(if sx < 0.0 { lo.x } else { hi.x }, if sy < 0.0 { lo.y } else { hi.y });
-        let flip = if r.gen_bool(0.5) { 1.0 } else { -1.0 };
-        let deep = size.y > 5.4;
-        match r.gen_range(0..4) {
-            // Bedroom
-            0 | 1 if size.x > 4.0 && deep => {
-                self.bed(corner(flip, -1.0), Vec2::new(-flip, 1.0), mul_rgb(c, 1.6));
-                self.item(corner(-flip, -1.0) + Vec2::new(flip * 0.55, 0.32), (1.0, 2.0, 0.6), Stuff::Wood, OAK);
-                self.item(corner(flip, 1.0) + Vec2::new(-flip * 0.5, -0.25), (0.9, 0.8, 0.45), Stuff::Wood, PINE);
-            }
-            // Kitchen
-            2 => {
-                let at = corner(flip, -1.0);
-                self.item(at + Vec2::new(-flip * 0.32, 0.62), (0.62, 0.92, 1.2), Stuff::Plain, WHITE);
-                self.deco(at + Vec2::new(-flip * 0.32, 0.62), 0.92, (0.66, 0.04, 1.24), Stuff::Stone, DARK);
-                self.item(corner(-flip, -1.0) + Vec2::new(flip * 0.36, 0.36), (0.7, 1.85, 0.7), Stuff::Plain, [0.58, 0.59, 0.60]);
-                self.item(corner(flip, 1.0) + Vec2::new(-flip * 0.55, -0.5), (0.9, 0.74, 0.9), Stuff::Wood, PINE);
-            }
-            // Living room
-            _ => {
-                let at = corner(flip, 1.0) + Vec2::new(-flip * 0.45, -0.62);
-                self.item(at, (0.85, 0.46, 1.2), Stuff::Cloth, c);
-                self.deco(at + Vec2::X * flip * 0.32, 0.46, (0.2, 0.40, 1.2), Stuff::Cloth, mul_rgb(c, 0.85));
-                let tv = corner(-flip, 1.0) + Vec2::new(flip * 0.24, -0.62);
-                self.item(tv, (0.45, 0.5, 1.2), Stuff::Wood, OAK);
-                self.deco(tv, 0.55, (0.06, 0.62, 1.05), Stuff::Plain, DARK);
-                self.shelf(corner(-flip, -1.0) + Vec2::new(flip * 0.6, 0.18), r);
+    /// Model on the floor, with its solid box.
+    fn stand(&mut self, mesh: MeshId, at: Vec2, quarter: u8, tint: Rgb) {
+        self.stack(mesh, at, 0.0, quarter, tint);
+    }
+
+    fn stack(&mut self, mesh: MeshId, at: Vec2, y: f32, quarter: u8, tint: Rgb) {
+        let (lo, hi) = Placed { mesh, at: Vec3::new(at.x, y, at.y), quarter, tint }.bounds();
+        self.add(flat(lo), flat(hi), (lo.y, hi.y), Stuff::Void, tint, true, false);
+        self.put(mesh, at, y, quarter, tint);
+    }
+
+    fn fits(&self, mesh: MeshId, at: Vec2, quarter: u8) -> bool {
+        let (lo, hi) = Placed { mesh, at: Vec3::new(at.x, 0.0, at.y), quarter, tint: PLAIN }.bounds();
+        self.free(flat(lo), flat(hi))
+    }
+
+    /// Whoever works at it sits on the +Z side.
+    fn shelves(&mut self, at: Vec2, len: f32, r: &mut StdRng) {
+        let n = len as i32;
+        for k in 0..n {
+            let p = at + Vec2::Y * (k as f32 + 0.5 - n as f32 * 0.5);
+            if self.fits(MeshId::ShopShelf, p, 1) {
+                self.stand(MeshId::ShopShelf, p, 1, PLAIN);
+                let base = Vec3::new(p.x, self.y, p.y);
+                let models = &mut self.out.models;
+                stock(base, 1, r.gen_range(0..10_000), |g| {
+                    if models.len() < MODELS_MAX {
+                        models.push(g);
+                    }
+                });
             }
         }
-        self.lamp((lo + hi) * 0.5);
-    }
-
-    /// Bookcase against a wall.
-    fn shelf(&mut self, at: Vec2, r: &mut StdRng) {
-        self.item(at, (1.1, 1.9, 0.32), Stuff::Wood, OAK);
-        for row in 0..4 {
-            let c: Rgb = [r.gen_range(0.05..0.5), r.gen_range(0.05..0.3), r.gen_range(0.04..0.3)];
-            self.deco(at, 0.15 + row as f32 * 0.45, (1.0, 0.28, 0.36), Stuff::Plain, c);
-        }
-    }
-
-    /// Homes: a hall by the stairs and rooms in rows, each with a way to the hall.
-    fn rooms(&mut self, paint: Rgb, r: &mut StdRng) {
-        let (lo, hi) = (self.s.lo, self.s.hi);
-        let x0 = lo.x + WELL + HALL;
-        let (nx, nz) = ((((hi.x - x0) / 5.0).round() as usize).max(1), (((hi.y - lo.y) / 4.8).round() as usize).max(1));
-        let step = Vec2::new((hi.x - x0) / nx as f32, (hi.y - lo.y) / nz as f32);
-        for j in 0..nz {
-            let (a, b) = (lo.y + j as f32 * step.y, lo.y + (j + 1) as f32 * step.y);
-            for i in 0..nx {
-                let x = x0 + i as f32 * step.x;
-                self.partition(true, x, (a, b), true, paint);
-                if j > 0 {
-                    self.partition(false, a, (x, x + step.x), r.gen_bool(0.35), paint);
-                }
-                self.furnish((Vec2::new(x, a), Vec2::new(x + step.x, b)), r);
-            }
-        }
-        self.lamp(Vec2::new(x0 - HALL * 0.5, hi.y - 1.2));
     }
 
     fn lamps(&mut self) {
@@ -552,7 +747,9 @@ impl Maker<'_> {
         for i in 0..(n.x * n.y) as i32 {
             let c = Vec2::new((i % n.x as i32) as f32 + 0.5, (i / n.x as i32) as f32 + 0.5);
             let at = lo + (hi - lo) * c / n;
-            if self.s.core.map_or(true, |k| at.cmplt(k.0).any() || at.cmpgt(k.1).any()) {
+            // Nothing hangs from a hole in the ceiling
+            let out = |r: Option<Rect>| r.map_or(true, |k| at.cmplt(k.0).any() || at.cmpgt(k.1).any());
+            if out(self.s.core) && out(self.s.hole(self.k + 1)) {
                 self.lamp(at);
             }
         }
@@ -564,7 +761,7 @@ impl Maker<'_> {
         for i in 1..n.x as i32 {
             for j in 1..n.y as i32 {
                 let at = lo + (hi - lo) * Vec2::new(i as f32, j as f32) / n;
-                if self.free(at - 0.3, at + 0.3) {
+                if self.clear(at - 0.3, at + 0.3) {
                     let tall = self.tall;
                     self.add(at - 0.25, at + 0.25, (0.0, tall), Stuff::Stone, WHITE, true, true);
                 }
@@ -572,54 +769,217 @@ impl Maker<'_> {
         }
     }
 
-    fn offices(&mut self, r: &mut StdRng) {
-        let (lo, hi) = (self.s.lo, self.s.hi);
-        self.columns();
-        let (dx, dz) = (r.gen_range(2.8..3.4), 3.0);
-        let mut z = lo.y + 1.6;
-        while z < hi.y - 1.2 {
-            let mut x = lo.x + WELL + HALL + 1.2;
-            while x < hi.x - 1.0 {
-                if r.gen_bool(0.8) {
-                    self.desk(Vec2::new(x, z), 1.0);
-                } else if r.gen_bool(0.4) {
-                    let at = Vec2::new(x, z);
-                    if self.free(at - 0.6, at + 0.6) {
-                        self.item(at, (0.9, 1.3, 0.5), Stuff::Plain, STEEL);
-                    }
-                }
-                x += dx;
-            }
-            z += dz;
-        }
-        self.lamps();
-    }
-
     fn store(&mut self, r: &mut StdRng) {
         let (lo, hi) = (self.s.lo, self.s.hi);
         let x0 = lo.x + if self.s.has_stairs() { WELL + HALL } else { 0.0 };
-        self.columns();
         let mut x = x0 + 1.8;
         while x < hi.x - 1.2 {
             let len = (hi.y - lo.y - 5.6).min(5.0);
             if len > 1.0 {
-                self.shelves(Vec2::new(x, lo.y + 1.8 + len * 0.5), true, len, r);
+                self.shelves(Vec2::new(x, lo.y + 1.8 + len * 0.5), len, r);
             }
             x += 2.4;
         }
         // Counter with its till, on the side away from the door
         let side = if self.s.door > (x0 + hi.x) * 0.5 { x0 + 1.6 } else { hi.x - 1.8 };
         let at = Vec2::new(side, hi.y - 1.6);
-        if self.free(at - Vec2::new(1.2, 0.4), at + Vec2::new(1.2, 0.4)) {
-            self.item(at, (2.2, 1.0, 0.6), Stuff::Wood, OAK);
-            self.deco(at, 1.0, (0.4, 0.3, 0.35), Stuff::Plain, DARK);
+        if self.fits(MeshId::Checkout, at, 1) {
+            self.stand(MeshId::Checkout, at, 1, PLAIN);
+        }
+        // Drinks along the back wall, away from the door to the roof
+        let mut x = (x0 + 0.75).max(self.s.roof_door().x + 1.5);
+        while x < hi.x - 0.65 {
+            let at = Vec2::new(x, lo.y + 0.38);
+            if self.fits(MeshId::DrinksFridge, at, 0) {
+                self.stand(MeshId::DrinksFridge, at, 0, PLAIN);
+            }
+            x += 1.27;
         }
         self.lamps();
     }
 
+    fn spot(&mut self, at: Vec2, y: f32, yaw: f32, act: Act, r: &mut StdRng) {
+        if self.out.spots.len() < SPOTS_MAX {
+            self.out.spots.push(Spot { at: Vec3::new(at.x, self.y + y, at.y), yaw, act, seed: r.gen(), role: Role::Guest, span: 0.0 });
+        }
+    }
+
+    /// Solid box on the floor, if there is room for it.
+    fn block(&mut self, at: Vec2, size: Vec3, stuff: Stuff, col: Rgb) -> bool {
+        let h = Vec2::new(size.x, size.z) * 0.5;
+        let free = self.free(at - h, at + h);
+        if free {
+            self.add(at - h, at + h, (0.0, size.y), stuff, col, true, false);
+        }
+        free
+    }
+
+    fn speaker(&mut self, at: Vec2, face: Vec2) {
+        if !self.block(at, Vec3::new(0.62, 1.70, 0.62), Stuff::Plain, [0.020, 0.020, 0.024]) {
+            return;
+        }
+        for (y, w) in [(0.22, 0.46), (0.76, 0.46), (1.30, 0.22)] {
+            let (c, side) = (at + face * 0.315, Vec2::new(face.y, face.x).abs());
+            self.add(c - side * w * 0.5 - face * 0.012, c + side * w * 0.5 + face * 0.012, (y, y + w), Stuff::Cloth, [0.075, 0.075, 0.085], false, false);
+        }
+    }
+
+    /// Counter along the back wall with bottles behind it and stools in front. Returns where it ends.
+    fn counter(&mut self, (x0, x1): (f32, f32), v: Venue, r: &mut StdRng) -> f32 {
+        let z = self.s.lo.y;
+        let len = x1 - x0;
+        let (top, wood) = (mul_rgb(OAK, 0.55), mul_rgb(OAK, 0.34));
+        let glow = v.color();
+        self.add(Vec2::new(x0, z + 1.55), Vec2::new(x1, z + 2.05), (0.0, 1.04), Stuff::Wood, wood, true, false);
+        self.add(Vec2::new(x0 - 0.05, z + 1.48), Vec2::new(x1 + 0.05, z + 2.20), (1.04, 1.10), Stuff::Wood, top, true, false);
+        self.add(Vec2::new(x0 + 0.05, z + 2.05), Vec2::new(x1 - 0.05, z + 2.07), (0.90, 0.95), Stuff::Light, glow, false, false);
+        self.add(Vec2::new(x0, z + 2.05), Vec2::new(x1, z + 2.16), (0.16, 0.20), Stuff::Plain, STEEL, false, false);
+        // Shelves with light behind the bottles
+        self.add(Vec2::new(x0, z), Vec2::new(x1, z + 0.42), (0.0, 0.92), Stuff::Wood, wood, true, false);
+        self.add(Vec2::new(x0, z), Vec2::new(x1, z + 0.03), (0.92, 2.25), Stuff::Light, mul_rgb(glow, 0.30), false, false);
+        for y in [1.32f32, 1.74, 2.20] {
+            self.add(Vec2::new(x0, z + 0.03), Vec2::new(x1, z + 0.32), (y, y + 0.03), Stuff::Wood, top, false, false);
+        }
+        let tints = [[0.55, 0.85, 0.45], [0.95, 0.60, 0.25], [0.95, 0.92, 0.80], [0.55, 0.25, 0.18], [0.45, 0.65, 0.95]];
+        for k in 0..(len / 0.98) as i32 {
+            for y in [0.93f32, 1.355, 1.775] {
+                self.put(MeshId::GoodsBottles, Vec2::new(x0 + 0.52 + k as f32 * 0.98, z + 0.18), y, 0, tints[r.gen_range(0..tints.len())]);
+            }
+        }
+        let mut x = x0 + 0.5;
+        while x < x1 - 0.3 {
+            let at = Vec2::new(x, z + 2.66);
+            self.deco(at, 0.0, (0.40, 0.03, 0.40), Stuff::Plain, STEEL);
+            self.deco(at, 0.03, (0.05, 0.68, 0.05), Stuff::Plain, STEEL);
+            self.deco(at, 0.71, (0.36, 0.08, 0.36), Stuff::Cloth, mul_rgb(glow, 0.22));
+            if r.gen_bool(0.35) {
+                self.spot(Vec2::new(x + 0.42, z + 2.62), 0.0, std::f32::consts::PI + r.gen_range(-0.5..0.5), Act::Stand, r);
+            }
+            x += 0.95;
+        }
+        // Who serves
+        for k in 0..if len > 6.0 { 2 } else { 1 } {
+            self.spot(Vec2::new(x0 + len * (0.3 + 0.42 * k as f32), z + 0.98), 0.0, r.gen_range(-0.4..0.4), Act::Stand, r);
+        }
+        z + 3.2
+    }
+
+    /// Table for two with somebody at it.
+    fn table(&mut self, at: Vec2, chance: f64, r: &mut StdRng) {
+        if !self.free(at - Vec2::new(0.8, 1.05), at + Vec2::new(0.8, 1.05)) || !self.fits(MeshId::DiningTable, at, 0) {
+            return;
+        }
+        self.stand(MeshId::DiningTable, at, 0, [0.55, 0.50, 0.48]);
+        self.put(MeshId::WaterBottle, at + Vec2::new(r.gen_range(-0.4..0.4), r.gen_range(-0.2..0.2)), 0.75, 0, [0.9, 0.7, 0.3]);
+        for s in [-1.0f32, 1.0] {
+            let seat = at + Vec2::new(r.gen_range(-0.25..0.25), s * 0.72);
+            self.put(MeshId::WoodChair, seat, 0.0, if s > 0.0 { 2 } else { 0 }, [0.6; 3]);
+            if r.gen_bool(chance) {
+                self.spot(seat, 0.45, if s > 0.0 { std::f32::consts::PI } else { 0.0 }, Act::Sit, r);
+            }
+        }
+    }
+
+    /// Bars, discos and night clubs.
+    fn nightlife(&mut self, v: Venue, r: &mut StdRng) {
+        let (lo, hi) = (self.s.lo, self.s.hi);
+        let x0 = lo.x + if self.s.has_stairs() { WELL + HALL } else { 0.0 };
+        self.out.venue = Some(v);
+        let glow = v.color();
+        // Not in front of the door to the roof; the way behind it is at its right end
+        let start = if self.s.has_stairs() { x0 + 0.5 } else { self.s.roof_door().x + 1.3 };
+        let end = (hi.x - 1.15).min(start + 9.5);
+        let z0 = self.counter((start, end), v, r) + 0.3;
+        // Strips of light along the walls
+        for y in [0.06f32, 2.7] {
+            self.add(Vec2::new(hi.x - 0.04, lo.y), Vec2::new(hi.x - 0.005, hi.y), (y, y + 0.05), Stuff::Neon, glow, false, false);
+        }
+        self.add(Vec2::new(self.s.door + 1.1, hi.y - 0.04), Vec2::new(hi.x, hi.y - 0.005), (2.7, 2.75), Stuff::Neon, glow, false, false);
+        let z1 = hi.y - 2.3;
+        if v == Venue::Bar {
+            let mut z = z0 + 1.0;
+            while z < z1 {
+                let mut x = x0 + 1.3;
+                while x < hi.x - 1.35 {
+                    self.table(Vec2::new(x, z), 0.55, r);
+                    x += 2.7;
+                }
+                z += 3.0;
+            }
+            let tv = Vec2::new(hi.x - 0.25, z0 + 0.4);
+            if self.fits(MeshId::Television, tv, 3) {
+                self.stand(MeshId::Television, tv, 3, PLAIN);
+            }
+            self.lamps();
+            return;
+        }
+        // Who plays, against the right wall, between two speakers
+        let mid = (z0 + z1) * 0.5;
+        let desk = Vec2::new(hi.x - 1.45, mid);
+        if self.block(desk, Vec3::new(0.62, 1.02, 2.0), Stuff::Plain, [0.018, 0.018, 0.022]) {
+            let front = desk.x - 0.31;
+            self.add(Vec2::new(front - 0.02, mid - 0.9), Vec2::new(front, mid + 0.9), (0.30, 0.72), Stuff::Neon, glow, false, false);
+            for s in [-0.55f32, 0.55] {
+                self.deco(desk + Vec2::Y * s, 1.02, (0.40, 0.04, 0.40), Stuff::Plain, STEEL);
+                self.deco(desk + Vec2::Y * s, 1.06, (0.27, 0.012, 0.27), Stuff::Plain, [0.01; 3]);
+            }
+            self.deco(desk, 1.02, (0.36, 0.06, 0.30), Stuff::Light, [0.15, 0.9, 0.35]);
+            self.spot(Vec2::new(hi.x - 0.62, mid), 0.0, -std::f32::consts::FRAC_PI_2, Act::Mix, r);
+            for s in [-1.0f32, 1.0] {
+                self.speaker(Vec2::new(hi.x - 1.35, mid + s * 1.55), Vec2::NEG_X);
+            }
+        }
+        // The floor: tiles that light up
+        let (a, b) = (Vec2::new(x0 + if v == Venue::Club { 2.2 } else { 0.9 }, z0), Vec2::new(hi.x - 2.6, z1));
+        let n = ((b - a) / 1.0).floor().max(Vec2::ZERO);
+        let from = (a + b - n) * 0.5;
+        // All over the floor, however big it is
+        let crowd = (24.0 / (n.x * n.y).max(1.0)).min(0.55) as f64;
+        for i in 0..n.x as i32 {
+            for j in 0..n.y as i32 {
+                let at = from + Vec2::new(i as f32 + 0.5, j as f32 + 0.5);
+                if !self.free(at - 0.5, at + 0.5) {
+                    continue;
+                }
+                let shine = if v == Venue::Disco { 0.42 } else { 0.10 };
+                self.add(at - 0.47, at + 0.47, (0.02, 0.045), Stuff::Neon, mul_rgb(glow, shine), false, false);
+                if r.gen_bool(crowd) {
+                    self.spot(at + Vec2::new(r.gen_range(-0.2..0.2), r.gen_range(-0.2..0.2)), 0.04, r.gen_range(-3.1..3.1), Act::Dance, r);
+                }
+            }
+        }
+        if v == Venue::Club {
+            // Sofas along the hall, and somebody on them
+            let mut z = z0 + 0.9;
+            while z < z1 {
+                let at = Vec2::new(x0 + 0.60, z);
+                if self.fits(MeshId::Sofa, at, 1) {
+                    self.stand(MeshId::Sofa, at, 1, [0.42, 0.06, 0.16]);
+                    if r.gen_bool(0.7) {
+                        self.spot(at + Vec2::new(0.12, r.gen_range(-0.35..0.35)), 0.46, std::f32::consts::FRAC_PI_2, Act::Sit, r);
+                    }
+                }
+                z += 2.1;
+            }
+        }
+        // Truss with the lights over the floor
+        let y = (self.tall - 0.5).min(3.6);
+        for s in [0.25f32, 0.75] {
+            let z = z0 + (z1 - z0) * s;
+            self.add(Vec2::new(x0 + 0.3, z - 0.06), Vec2::new(hi.x - 0.3, z + 0.06), (y, y + 0.12), Stuff::Plain, STEEL, false, false);
+            for k in 0..4 {
+                let at = Vec2::new(x0 + (hi.x - x0) * (k as f32 + 0.5) / 4.0, z);
+                self.deco(at, y - 0.24, (0.20, 0.24, 0.20), Stuff::Neon, glow);
+                if self.out.lamps.len() < LAMPS {
+                    self.out.lamps.push(Vec3::new(at.x, self.y + y - 0.5, at.y));
+                }
+            }
+        }
+    }
+
     fn lobby(&mut self, r: &mut StdRng) {
         let (lo, hi) = (self.s.lo, self.s.hi);
-        let sofa = [[0.20, 0.05, 0.04], [0.05, 0.10, 0.20], [0.12, 0.12, 0.13]][r.gen_range(0..3)];
+        let sofa = [[0.72, 0.26, 0.22], [0.30, 0.44, 0.78], [0.34, 0.34, 0.37]][r.gen_range(0..3)];
         for k in 0..12 {
             // Around the walls
             let u = (k % 3) as f32 * 0.28 + 0.22;
@@ -629,11 +989,10 @@ impl Maker<'_> {
                 2 => Vec2::new(hi.x - 0.7, lo.y + (hi.y - lo.y) * u),
                 _ => continue,
             };
-            let size = if k / 3 == 2 { (0.85, 0.46, 2.0) } else { (2.0, 0.46, 0.85) };
-            let half = Vec2::new(size.0, size.2) * 0.5;
-            if self.free(at - half, at + half) {
-                self.item(at, size, Stuff::Cloth, sofa);
-                self.item(at + if k / 3 == 2 { Vec2::Y * 1.5 } else { Vec2::X * 1.5 }, (0.45, 0.9, 0.45), Stuff::Stone, [0.10, 0.22, 0.08]);
+            let q = [2, 0, 3][k / 3];
+            if self.fits(MeshId::Sofa, at, q) {
+                self.stand(MeshId::Sofa, at, q, sofa);
+                self.stand(MeshId::PottedPlant, at + if q == 3 { Vec2::Y * 1.3 } else { Vec2::X * 1.3 }, 0, PLAIN);
             }
         }
         self.lamps();
@@ -648,10 +1007,12 @@ impl Maker<'_> {
                 if (x - self.s.door).abs() < 2.0 || !self.free(at - Vec2::new(0.7, 2.2), at + Vec2::new(0.7, 2.2)) {
                     continue;
                 }
-                for level in 0..r.gen_range(1..4) {
-                    let c = mul_rgb([0.42, 0.29, 0.15], r.gen_range(0.7..1.2));
-                    let h = Vec2::new(0.6, 2.0) * r.gen_range(0.85..1.0);
-                    self.add(at - h, at + h, (level as f32 * 1.25, level as f32 * 1.25 + 1.15), Stuff::Wood, c, true, false);
+                for k in 0..4 {
+                    let p = at + Vec2::Y * (k as f32 - 1.5) * 1.04;
+                    for level in 0..r.gen_range(0..4) {
+                        let shade = r.gen_range(0.85..1.12);
+                        self.stack(MeshId::PalletLoad, p, level as f32 * 1.152, 0, [shade; 3]);
+                    }
                 }
             }
             x += 3.4;
@@ -662,28 +1023,38 @@ impl Maker<'_> {
 
 /// Builds floor `k` of a building in `out`, always the same for the same building.
 pub fn build(s: &Shape, k: usize, out: &mut Floor) {
+    out.clear();
     out.level = k;
-    out.pieces.clear();
-    out.lamps.clear();
     let mut r = StdRng::seed_from_u64(s.seed ^ (k as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
     let y = s.level(k);
     let last = k + 1 == s.levels();
-    let mut m = Maker { s, k, y, tall: s.level(k + 1) - y - SLAB, out };
+    let mut m = Maker { s, k, y, tall: s.level(k + 1) - y - SLAB, out, ways: [(Vec2::ZERO, Vec2::ZERO); 6], part: (Vec2::MIN, Vec2::MAX), near: Vec::with_capacity(512) };
     let usage = s.style().usage;
     let paints = [[0.62, 0.56, 0.45], [0.47, 0.55, 0.52], [0.58, 0.58, 0.56], [0.55, 0.47, 0.42], [0.42, 0.49, 0.58]];
-    let paint: Rgb = paints[r.gen_range(0..paints.len())];
+    let mut paint: Rgb = paints[r.gen_range(0..paints.len())];
     let street = k == 0 && s.has_street();
+    let venue = s.venue.filter(|_| street);
+    if let Some(v) = venue {
+        paint = if v == Venue::Bar { [0.20, 0.085, 0.045] } else { [0.045, 0.040, 0.060] };
+    }
     let (stuff, col) = match usage {
+        _ if venue == Some(Venue::Bar) => (Stuff::Wood, mul_rgb(OAK, 0.6)),
+        _ if venue.is_some() => (Stuff::Stone, [0.055, 0.052, 0.065]),
+        u if u.is_civic() => {
+            let (stuff, col, wall) = civic::finish(u, k);
+            paint = wall;
+            (stuff, col)
+        }
         Usage::Depot | Usage::Lobby => (Stuff::Stone, [0.30, 0.29, 0.27]),
         Usage::Offices if !street => (Stuff::Cloth, [0.10, 0.12, 0.15]),
         _ if street && usage != Usage::House => (Stuff::Stone, [0.36, 0.33, 0.29]),
         _ => (Stuff::Wood, OAK),
     };
     let hole = (s.has_stairs() && k > 0).then(|| s.well());
-    m.slab(0.0, hole, stuff, col);
+    m.slab(0.0, [hole, s.hole(k)], stuff, col);
     if last {
         let tall = m.tall;
-        m.slab(tall + SLAB, None, Stuff::Stone, STEEL);
+        m.slab(tall + SLAB, [None; 2], Stuff::Stone, STEEL);
     }
     for side in 0..4 {
         m.outer(side, paint);
@@ -696,13 +1067,22 @@ pub fn build(s: &Shape, k: usize, out: &mut Floor) {
     match usage {
         Usage::Depot => m.depot(&mut r),
         Usage::Lobby => m.lobby(&mut r),
+        Usage::Police => m.police(paint, &mut r),
+        Usage::Hospital => m.hospital(paint, &mut r),
+        Usage::Mall => m.mall(paint, &mut r),
+        Usage::Barracks => m.barracks(paint, &mut r),
         Usage::House if street => {
-            let x0 = s.lo.x + WELL + HALL;
-            m.furnish((Vec2::new(x0, s.lo.y), Vec2::new(s.hi.x, s.hi.y - 2.2)), &mut r);
+            m.ground_of_house(paint, &mut r);
         }
-        _ if street => m.store(&mut r),
-        Usage::Offices => m.offices(&mut r),
-        _ => m.rooms(paint, &mut r),
+        _ if street => match venue {
+            Some(v) => {
+                m.front_soffit();
+                m.nightlife(v, &mut r);
+            }
+            None => m.shop(&mut r),
+        },
+        Usage::Offices => m.offices(paint, &mut r),
+        _ => m.homes(paint, &mut r),
     }
 }
 
@@ -710,7 +1090,7 @@ pub fn build(s: &Shape, k: usize, out: &mut Floor) {
 pub fn cube(stuff: Stuff) -> wiel_engine::types::MeshData {
     use wiel_engine::types::{MAT_CLOTH, MAT_CONCRETE, MAT_PLAIN, MAT_WOOD};
     let mat = match stuff {
-        Stuff::Plain | Stuff::Light => MAT_PLAIN,
+        Stuff::Plain | Stuff::Light | Stuff::Neon | Stuff::Void => MAT_PLAIN,
         Stuff::Wood => MAT_WOOD,
         Stuff::Stone => MAT_CONCRETE,
         Stuff::Cloth => MAT_CLOTH,
@@ -724,6 +1104,40 @@ pub fn cube(stuff: Stuff) -> wiel_engine::types::MeshData {
 mod tests {
     use super::*;
 
+    /// Room to dance, to serve and to sit, and nobody inside a wall or on top of somebody else.
+    #[test]
+    fn bars_and_discos_have_people_where_there_is_room() {
+        for (i, st) in STYLES.iter().enumerate() {
+            if st.street.is_none() || !matches!(st.usage, Usage::Homes | Usage::Offices | Usage::Store) {
+                continue;
+            }
+            for v in Venue::ALL {
+                for seed in 0..5 {
+                    let mut s = Shape::new(i, Vec3::new(1.05, 1.0, 1.0), seed);
+                    s.venue = Some(v);
+                    let mut f = Floor::new();
+                    build(&s, 0, &mut f);
+                    let count = |a: Act| f.spots.iter().filter(|p| p.act == a).count();
+                    assert_eq!(f.venue, Some(v));
+                    assert!(f.doors.iter().filter(|d| d.front).count() == 1);
+                    assert!(count(Act::Stand) >= 1, "{:?} {v:?}: nobody serves", st.mesh);
+                    if v != Venue::Bar {
+                        assert!(count(Act::Dance) >= 6 && count(Act::Mix) == 1, "{:?} {v:?}: {} dance, {} play", st.mesh, count(Act::Dance), count(Act::Mix));
+                    }
+                    for (n, p) in f.spots.iter().enumerate() {
+                        let q = flat(p.at);
+                        assert!(q.cmpgt(s.lo + 0.2).all() && q.cmplt(s.hi - 0.2).all(), "{:?} {v:?}: {p:?} is in the wall", st.mesh);
+                        if p.act != Act::Sit {
+                            let hit = f.pieces.iter().find(|b| b.solid && b.hi.y > p.at.y + 0.3 && b.lo.y < p.at.y + 1.6 && flat(p.at.clamp(b.lo, b.hi)).distance(q) < 0.2);
+                            assert!(hit.is_none(), "{:?} {v:?}: {p:?} is in {hit:?}", st.mesh);
+                        }
+                        assert!(f.spots[..n].iter().all(|o| flat(o.at).distance(q) > 0.4), "{:?} {v:?}: two people at {q}", st.mesh);
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn floors_are_repeatable_and_fit_in_what_was_reserved() {
         for (i, st) in STYLES.iter().enumerate() {
@@ -734,7 +1148,8 @@ mod tests {
                 let (mut a, mut b) = (Floor::new(), Floor::new());
                 build(&s, k, &mut a);
                 build(&s, k, &mut b);
-                assert_eq!(a.pieces, b.pieces);
+                assert_eq!((&a.pieces, &a.models), (&b.pieces, &b.models));
+                assert!(a.models.len() < MODELS_MAX, "{:?} floor {k}: {} models", st.mesh, a.models.len());
                 assert!(a.pieces.len() < PIECES, "{:?} floor {k}: {}", st.mesh, a.pieces.len());
                 assert_eq!(s.storey_at(s.level(k) + 0.1), k);
                 for p in &a.pieces {
@@ -745,13 +1160,71 @@ mod tests {
         }
     }
 
+    /// Every usage has its furniture, within the walls and under the ceiling, and no two pieces that stand
+    /// on the floor are in the same place.
+    #[test]
+    fn furniture_stands_inside_and_apart() {
+        for (i, st) in STYLES.iter().enumerate() {
+            let (mut most, mut worst) = ((0, 0), 0.0f32);
+            for seed in 0..6 {
+                let s = Shape::new(i, Vec3::new(1.1, 1.0, 1.05), seed);
+                for k in 0..s.levels() {
+                    let mut f = Floor::new();
+                    let start = std::time::Instant::now();
+                    build(&s, k, &mut f);
+                    worst = worst.max(start.elapsed().as_secs_f32() * 1000.0);
+                    most = most.max((f.models.len(), f.pieces.len()));
+                    for m in &f.models {
+                        let (lo, hi) = m.bounds();
+                        assert!(flat(lo).cmpge(s.lo - 0.02).all() && flat(hi).cmple(s.hi + 0.02).all(), "{:?} {k}: {m:?}", st.mesh);
+                        assert!(lo.y > s.level(k) - 0.01 && hi.y < s.level(k + 1) - SLAB, "{:?} {k}: {m:?}", st.mesh);
+                    }
+                    let solid: Vec<_> = f.pieces.iter().filter(|p| p.stuff == Stuff::Void).collect();
+                    for (n, p) in solid.iter().enumerate() {
+                        let over = |q: &Piece| (p.hi.min(q.hi) - p.lo.max(q.lo)).min_element() > 0.03;
+                        assert!(!solid[..n].iter().any(|q| over(q)), "{:?} {k}: {p:?}", st.mesh);
+                    }
+                }
+            }
+            println!("{:?}: {} models and {} boxes on the fullest floor, {worst:.1} ms to make the slowest", st.mesh, most.0, most.1);
+            assert!(most.0 > 0, "{:?} is empty", st.mesh);
+        }
+    }
+
+    /// A home has what makes it one, whatever the size of the building.
+    #[test]
+    fn homes_have_a_kitchen_a_bathroom_and_somewhere_to_sleep() {
+        use MeshId::*;
+        let sizes = [Vec3::ONE, Vec3::new(1.2, 1.0, 1.1), Vec3::new(0.92, 1.0, 1.0)];
+        for (i, st) in STYLES.iter().enumerate().filter(|(_, st)| matches!(st.usage, Usage::House | Usage::Homes)) {
+            for seed in 0..24 {
+                let s = Shape::new(i, sizes[seed as usize % 3], seed);
+                for k in 0..s.levels() {
+                    let mut f = Floor::new();
+                    build(&s, k, &mut f);
+                    let wanted: &[&[MeshId]] = match (st.usage, k == 0 && s.has_street()) {
+                        (Usage::House, true) => &[&[Sofa], &[Television], &[Stove], &[Fridge], &[KitchenCounter]],
+                        (Usage::House, false) => &[&[BedDouble, BedSingle], &[Toilet], &[Washbasin]],
+                        (_, false) => &[&[BedDouble, BedSingle], &[Toilet], &[Sofa], &[Stove]],
+                        _ => continue,
+                    };
+                    for w in wanted {
+                        assert!(f.models.iter().any(|m| w.contains(&m.mesh)), "{:?} floor {k} seed {seed} has no {w:?}", st.mesh);
+                    }
+                }
+            }
+        }
+    }
+
     /// Floods a grid of 25 cm with the size of the player.
     #[test]
     fn every_floor_can_be_walked_from_the_door_to_the_stairs_the_lift_and_the_rooms() {
         const STEP: f32 = 0.25;
         for (i, st) in STYLES.iter().enumerate() {
-            for (scale, seed) in [(Vec3::ONE, 1u64), (Vec3::new(1.2, 1.0, 1.1), 9), (Vec3::new(0.95, 1.0, 1.0), 40)] {
-                let s = Shape::new(i, scale, seed);
+            for (n, (scale, seed)) in [(Vec3::ONE, 1u64), (Vec3::new(1.2, 1.0, 1.1), 9), (Vec3::new(0.95, 1.0, 1.0), 40)].into_iter().cycle().take(12).enumerate() {
+                let mut s = Shape::new(i, scale, seed);
+                let shop = s.has_street() && matches!(st.usage, Usage::Homes | Usage::Offices | Usage::Store);
+                s.venue = [None, Some(Venue::Bar), Some(Venue::Disco), Some(Venue::Club)][n / 3].filter(|_| shop);
                 for k in [0, 1, s.levels() - 1] {
                     if k >= s.levels() {
                         continue;
@@ -764,7 +1237,8 @@ mod tests {
                     let (a, b) = s.well();
                     let open = |p: Vec2| {
                         let hit = f.pieces.iter().any(|q| q.solid && q.hi.y > y + 0.45 && q.lo.y < y + 1.7 && Vec2::new(p.x.clamp(q.lo.x, q.hi.x), p.y.clamp(q.lo.z, q.hi.z)).distance(p) < 0.40);
-                        !hit && !(s.has_stairs() && p.cmpgt(a).all() && p.cmplt(b).all())
+                        let void = s.hole(k).is_some_and(|h| p.cmpgt(h.0).all() && p.cmplt(h.1).all());
+                        !hit && !void && !(s.has_stairs() && p.cmpgt(a).all() && p.cmplt(b).all())
                     };
                     let start = if s.has_street() && k == 0 { Vec2::new(s.door, s.hi.y - 0.7) } else { s.lift() };
                     let cell = |p: Vec2| ((p - s.lo) / STEP).floor().as_ivec2();
@@ -792,7 +1266,9 @@ mod tests {
                     // Nothing is walled in: most of what is open can be reached
                     let free = (0..n.x * n.y).filter(|&c| open(at(c % n.x, c / n.x))).count();
                     let got = seen.iter().filter(|&&x| x).count();
-                    assert!(got * 100 > free * 93, "{name}: {got} of {free}");
+                    let lost = (0..n.x * n.y).filter(|&c| !seen[c as usize] && open(at(c % n.x, c / n.x))).map(|c| at(c % n.x, c / n.x));
+                    let (from, to) = lost.fold((Vec2::MAX, Vec2::MIN), |(a, b), p| (a.min(p), b.max(p)));
+                    assert!(got * 100 > free * 93, "{name}: {got} of {free}, what is left goes from {from} to {to}");
                 }
             }
         }

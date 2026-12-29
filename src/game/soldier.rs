@@ -7,23 +7,40 @@ use wiel_engine::characters::{Frame, BONES};
 use crate::game::models::soldier::{BOOT, FOREARM, PALM, SHIN, THIGH, UPPER_ARM};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
+use crate::game::allies::Role;
 use crate::game::ids::MeshId;
 use crate::game::content::CharacterId;
-use crate::game::weapons::WeaponKind;
+use crate::game::clip::{self, Moves, Stance};
+use crate::game::{legs, tape};
+use crate::game::weapons::{Detail, WeaponKind};
 
-const HIP_HEIGHT: f32 = THIGH + SHIN + BOOT;
+pub(super) const HIP_HEIGHT: f32 = THIGH + SHIN + BOOT;
 /// Bladed stance: the support (left, +X) shoulder leads.
 const TORSO_YAW: f32 = -0.42;
 /// Joint offsets of the procedural soldier; textured characters bring their own.
-const FRAME: Frame = Frame { shoulder: Vec3::new(0.200, 0.435, -0.005), neck: Vec3::new(0.0, 0.565, 0.010) };
+pub(super) const FRAME: Frame = Frame { shoulder: Vec3::new(0.200, 0.435, -0.005), neck: Vec3::new(0.0, 0.565, 0.010) };
 const CULL_RADIUS: f32 = 1.35;
+
+/// Biological/voice gender of a human unit (used for outfits, names and voice pitch).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+pub enum Gender {
+    #[default]
+    Male,
+    Female,
+}
 
 /// Which set of body meshes a soldier wears. All outfits share one skeleton.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Outfit {
     Marine,
+    /// Female marine in olive/camo uniform.
+    MarineF,
     /// Police tactical officer in navy uniform.
     Officer,
+    /// Female tactical police officer.
+    OfficerF,
+    /// Female combat medic.
+    MedicF,
     // Civilians of the refinery.
     ScientistM,
     ScientistF,
@@ -34,20 +51,165 @@ pub enum Outfit {
     Gi,
     /// German infantry of 1944.
     Wehrmacht,
+    /// Marine in desert camouflage.
+    MarineDesert,
+    /// Police officer in her shirt and cap.
+    Policewoman,
+    /// Marine in woodland camouflage made with the studio.
+    StudioMarine,
+    /// Police officer with short sleeves made with the studio.
+    StudioPolice,
+    // The new marines (`tools/blender-lab/marines.py`): light, medium and heavy.
+    ScoutM,
+    RiflemanM,
+    BreacherM,
+    ScoutF,
+    RiflemanF,
+    BreacherF,
+    // The same six with skin of another tone.
+    ScoutM2,
+    RiflemanM2,
+    BreacherM2,
+    ScoutF2,
+    RiflemanF2,
+    BreacherF2,
 }
 
 impl Outfit {
+    pub const ALL: [Self; 27] = [
+        Self::Officer,
+        Self::OfficerF,
+        Self::Marine,
+        Self::MarineF,
+        Self::MedicF,
+        Self::Garrison,
+        Self::Gi,
+        Self::Wehrmacht,
+        Self::ScientistM,
+        Self::ScientistF,
+        Self::Worker,
+        Self::MarineDesert,
+        Self::Policewoman,
+        Self::StudioMarine,
+        Self::StudioPolice,
+        Self::ScoutM,
+        Self::RiflemanM,
+        Self::BreacherM,
+        Self::ScoutF,
+        Self::RiflemanF,
+        Self::BreacherF,
+        Self::ScoutM2,
+        Self::RiflemanM2,
+        Self::BreacherM2,
+        Self::ScoutF2,
+        Self::RiflemanF2,
+        Self::BreacherF2,
+    ];
+
+    /// The new marines: three builds of the men, three of the women, and the same with another tone of skin.
+    const RECRUITS: [Self; 12] = [
+        Self::ScoutM,
+        Self::RiflemanM,
+        Self::BreacherM,
+        Self::ScoutF,
+        Self::RiflemanF,
+        Self::BreacherF,
+        Self::ScoutM2,
+        Self::RiflemanM2,
+        Self::BreacherM2,
+        Self::ScoutF2,
+        Self::RiflemanF2,
+        Self::BreacherF2,
+    ];
+
+    /// New marine for somebody with this work. `seed` chooses among those that fit.
+    pub fn recruit(gender: Gender, role: Role, seed: usize) -> Self {
+        let build = match role {
+            Role::Medic | Role::Smg => 0,
+            Role::Rifleman => 1,
+            Role::Gunner => 2,
+        };
+        Self::RECRUITS[seed % 2 * 6 + if gender == Gender::Female { 3 } else { 0 } + build]
+    }
+
+    pub fn is_recruit(self) -> bool {
+        Self::RECRUITS.contains(&self)
+    }
+
+    /// `outfit recruit NUMBER` of the console, from 1 to 12.
+    pub fn recruit_at(number: usize) -> Option<Self> {
+        Self::RECRUITS.get(number.wrapping_sub(1)).copied()
+    }
+
+    /// Its joints as they are drawn now: with textures or without them.
+    pub fn frame(self, renderer: &Renderer) -> Frame {
+        renderer.character_frame(self.character()).unwrap_or(FRAME)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Officer => "TACTICAL OFFICER (M)",
+            Self::OfficerF => "TACTICAL OFFICER (F)",
+            Self::Marine => "MARINE (M)",
+            Self::MarineF => "MARINE (F)",
+            Self::MedicF => "COMBAT MEDIC (F)",
+            Self::Garrison => "GARRISON TROOPER",
+            Self::Gi => "1944 US INFANTRY (GI)",
+            Self::Wehrmacht => "1944 WEHRMACHT",
+            Self::ScientistM => "COLONY SCIENTIST (M)",
+            Self::ScientistF => "COLONY SCIENTIST (F)",
+            Self::Worker => "COLONY ENGINEER",
+            Self::MarineDesert => "DESERT MARINE (M)",
+            Self::Policewoman => "POLICE OFFICER (F)",
+            Self::StudioMarine => "WOODLAND MARINE (M)",
+            Self::StudioPolice => "POLICE OFFICER (M)",
+            Self::ScoutM | Self::ScoutM2 => "SCOUT (M)",
+            Self::RiflemanM | Self::RiflemanM2 => "RIFLEMAN (M)",
+            Self::BreacherM | Self::BreacherM2 => "BREACHER (M)",
+            Self::ScoutF | Self::ScoutF2 => "SCOUT (F)",
+            Self::RiflemanF | Self::RiflemanF2 => "RIFLEMAN (F)",
+            Self::BreacherF | Self::BreacherF2 => "BREACHER (F)",
+        }
+    }
+
+    pub fn gender(self) -> Gender {
+        match self {
+            Self::MarineF | Self::OfficerF | Self::MedicF | Self::ScientistF | Self::Policewoman => Gender::Female,
+            Self::ScoutF | Self::RiflemanF | Self::BreacherF | Self::ScoutF2 | Self::RiflemanF2 | Self::BreacherF2 => Gender::Female,
+            _ => Gender::Male,
+        }
+    }
+
     /// Textured model of this outfit.
     fn character(self) -> CharacterId {
         match self {
             Self::Marine => CharacterId::Marine,
+            Self::MarineF => CharacterId::MarineF,
             Self::Officer => CharacterId::Officer,
+            Self::OfficerF => CharacterId::OfficerF,
+            Self::MedicF => CharacterId::MedicF,
             Self::ScientistM => CharacterId::ScientistM,
             Self::ScientistF => CharacterId::ScientistF,
             Self::Worker => CharacterId::Worker,
             Self::Garrison => CharacterId::Garrison,
             Self::Gi => CharacterId::Gi,
             Self::Wehrmacht => CharacterId::Wehrmacht,
+            Self::MarineDesert => CharacterId::MarineDesert,
+            Self::Policewoman => CharacterId::Policewoman,
+            Self::StudioMarine => CharacterId::StudioMarine,
+            Self::StudioPolice => CharacterId::StudioPolice,
+            Self::ScoutM => CharacterId::ScoutM,
+            Self::RiflemanM => CharacterId::RiflemanM,
+            Self::BreacherM => CharacterId::BreacherM,
+            Self::ScoutF => CharacterId::ScoutF,
+            Self::RiflemanF => CharacterId::RiflemanF,
+            Self::BreacherF => CharacterId::BreacherF,
+            Self::ScoutM2 => CharacterId::ScoutM2,
+            Self::RiflemanM2 => CharacterId::RiflemanM2,
+            Self::BreacherM2 => CharacterId::BreacherM2,
+            Self::ScoutF2 => CharacterId::ScoutF2,
+            Self::RiflemanF2 => CharacterId::RiflemanF2,
+            Self::BreacherF2 => CharacterId::BreacherF2,
         }
     }
 
@@ -61,7 +223,7 @@ impl Outfit {
     }
 
     /// Body, face and helmet.
-    fn torso(self) -> [MeshId; 3] {
+    pub fn torso(self) -> [MeshId; 3] {
         match self {
             // Their helmet comes with the rest of the kit.
             Self::Gi | Self::Wehrmacht => [MeshId::HumanoidBody, MeshId::HumanoidFace, MeshId::HumanoidFace],
@@ -72,7 +234,7 @@ impl Outfit {
     }
 
     /// Left thigh, left shin, right thigh, right shin.
-    fn legs(self) -> [MeshId; 4] {
+    pub fn legs(self) -> [MeshId; 4] {
         match self {
             Self::Officer => [MeshId::OfficerThighL, MeshId::OfficerShin, MeshId::OfficerThighR, MeshId::OfficerShin],
             _ => [MeshId::HumanoidThigh, MeshId::HumanoidShin, MeshId::HumanoidThigh, MeshId::HumanoidShin],
@@ -80,7 +242,7 @@ impl Outfit {
     }
 
     /// Right upper arm, right forearm, left upper arm, left forearm.
-    fn arms(self) -> [MeshId; 4] {
+    pub fn arms(self) -> [MeshId; 4] {
         match self {
             Self::Officer => [MeshId::OfficerUpperArmR, MeshId::OfficerForearmR, MeshId::OfficerUpperArmL, MeshId::OfficerForearmL],
             _ => [MeshId::HumanoidUpperArm, MeshId::HumanoidForearmR, MeshId::HumanoidUpperArm, MeshId::HumanoidForearm],
@@ -90,7 +252,7 @@ impl Outfit {
     /// Weapon model: the officer carries a black carbine as the assault rifle.
     pub fn weapon(self, weapon: WeaponKind) -> MeshId {
         match (self, weapon) {
-            (Self::Officer, WeaponKind::AssaultRifle) => MeshId::WeaponCarbine,
+            (Self::Officer | Self::OfficerF, WeaponKind::AssaultRifle) => MeshId::WeaponCarbine,
             _ => weapon.mesh(),
         }
     }
@@ -104,23 +266,70 @@ impl Outfit {
     }
 }
 
+/// Shows somebody who was just posed to the recorder of `tape.rs`. Whoever is drawn `height` times as
+/// tall is recorded with the size of everybody else, in a world that is smaller by as much.
+fn film(p: &SoldierPose, s: &Skeleton, height: f32) {
+    if !tape::on() {
+        return;
+    }
+    tape::offer(p.ground, || {
+        // Hands that let go of the weapon are not measured.
+        let holds = p.shows_weapon() && p.haul.is_none() && p.offhand.is_none() && p.reload == 0.0;
+        let at = |v: Vec3| s.weapon.transform_point3(v);
+        let grips = holds.then(|| [at(RIGHT_GRIP), at(Vec3::from_array(p.weapon.support_local()))]);
+        let ground = p.ground / height;
+        let bones = s.palette().map(|m| Mat4::from_translation(ground - p.ground) * m);
+        tape::Shot { ground, yaw: p.yaw, bones, grips: grips.map(|g| g.map(|v| v + ground - p.ground)) }
+    });
+}
+
 /// Moves of the left hand.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Offhand {
     /// Slash that ends in a push.
     Knife,
-    /// Throws a grenade.
-    Grenade,
+    /// Throws a grenade, whatever its model.
+    Throw(MeshId),
+    /// Reaching down to scavenge supplies or handing a magazine to a teammate.
+    Reach,
+    /// Quick weapon swap transition.
+    Swap,
 }
 
 impl Offhand {
     /// Hand position in weapon space at time `t`.
     fn path(self, t: f32) -> Vec3 {
+        let s = t * t * (3.0 - 2.0 * t);
         match self {
-            Self::Knife => Vec3::new(0.36, 0.12, 0.26).lerp(Vec3::new(-0.04, 0.10, 0.62), t * t * (3.0 - 2.0 * t)),
-            Self::Grenade => Vec3::new(0.30, 0.34, -0.12).lerp(Vec3::new(0.06, 0.20, 0.56), t * t),
+            Self::Knife => Vec3::new(0.36, 0.12, 0.26).lerp(Vec3::new(-0.04, 0.10, 0.62), s),
+            Self::Throw(_) => Vec3::new(0.30, 0.34, -0.12).lerp(Vec3::new(0.06, 0.20, 0.56), t * t),
+            Self::Reach => Vec3::new(0.24, -0.05, 0.12).lerp(Vec3::new(0.08, -0.28, 0.58), (t * std::f32::consts::PI).sin().max(0.0)),
+            Self::Swap => Vec3::new(0.18, -0.18, 0.05).lerp(Vec3::new(0.02, -0.04, 0.24), s),
         }
     }
+}
+
+/// What the arms are busy with, or who is carried.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Hauling {
+    /// Both hands on a box in front, at this height over the feet. No weapon in sight.
+    Load(f32),
+    /// The left hand behind, on the vest of somebody that it drags.
+    Drag,
+    /// Somebody over the left shoulder, held by the legs.
+    Shoulder,
+    /// Limp over a shoulder: `ground` is the point that holds the hips, and `yaw` that of the carrier.
+    Slung,
+    /// Knocked flat on their back by a pouncing predator (0..1 blend), pushing upward defensively.
+    Pinned(f32),
+}
+
+/// Where the hips of somebody slung rest, seen from the feet of the carrier.
+const SHOULDER: Vec3 = Vec3::new(0.21, 1.56, -0.04);
+
+/// The point that holds somebody over the shoulder of a carrier.
+pub fn shoulder_of(feet: Vec3, yaw: f32) -> Vec3 {
+    feet + Quat::from_rotation_y(yaw) * SHOULDER
 }
 
 /// Everything needed to pose one soldier for one frame (all angles in radians).
@@ -146,10 +355,21 @@ pub struct SoldierPose {
     pub crouch: f32,
     /// 0 standing, 1 lying on the belly.
     pub prone: f32,
+    /// 0 from the hip, 1 aiming down the sights.
+    pub sights: f32,
+    /// Leaning out to a side: 1 all the way to the right, -1 to the left.
+    pub tilt: f32,
     /// What the left hand does away from the weapon, and how far along it is (0 to 1).
     pub offhand: Option<(Offhand, f32)>,
+    pub haul: Option<Hauling>,
     pub outfit: Outfit,
     pub tint: [f32; 4],
+}
+
+impl SoldierPose {
+    fn shows_weapon(&self) -> bool {
+        self.unarmed.is_none() && !matches!(self.haul, Some(Hauling::Load(_) | Hauling::Slung | Hauling::Pinned(_)))
+    }
 }
 
 /// Weapon grip position relative to the soldier's ground point, before yaw.
@@ -162,6 +382,9 @@ fn grip_local(weapon: WeaponKind) -> Vec3 {
         _ => Vec3::new(-0.105, 1.385, 0.285),
     }
 }
+
+/// Where the right palm presses the grip, seen from the weapon.
+const RIGHT_GRIP: Vec3 = Vec3::new(-0.012, -0.040, -0.026);
 
 /// How far the weapon comes down with a knee on the ground, and its height lying down.
 const KNEEL_DROP: f32 = 0.39;
@@ -180,12 +403,25 @@ pub fn low_muzzle(ground: Vec3, yaw: f32, weapon: WeaponKind, crouch: f32, prone
     ground + Quat::from_rotation_y(yaw) * (grip + Vec3::new(0.0, y, z))
 }
 
+/// Radians that the legs and the trunk tip when leaning all the way.
+const LEGS_TIP: f32 = 0.13;
+const TRUNK_TIP: f32 = 0.40;
+
+/// `low_muzzle` of somebody who leans to a side.
+pub fn leaning_muzzle(ground: Vec3, yaw: f32, weapon: WeaponKind, crouch: f32, prone: f32, tilt: f32) -> Vec3 {
+    let tilt = tilt * (1.0 - prone);
+    let at = Quat::from_rotation_y(yaw).inverse() * (low_muzzle(ground, yaw, weapon, crouch, prone) - ground);
+    let waist = Vec3::Y * (HIP_HEIGHT - 0.43 * crouch);
+    let at = waist + Quat::from_rotation_z(TRUNK_TIP * tilt) * (at - waist);
+    ground + Quat::from_rotation_y(yaw) * Quat::from_rotation_z(LEGS_TIP * tilt) * at
+}
+
 /// Two-bone IK: elbow position for a chain `a -> elbow -> target`, bending toward `pole`.
-/// Targets out of reach are pulled back onto the reachable sphere (returned as second value).
-fn solve_two_bone(a: Vec3, target: Vec3, l1: f32, l2: f32, pole: Vec3) -> (Vec3, Vec3) {
+/// Targets farther than `longest` are pulled back onto that sphere (returned as second value).
+pub(super) fn solve_two_bone(a: Vec3, target: Vec3, l1: f32, l2: f32, pole: Vec3, longest: f32) -> (Vec3, Vec3) {
     let to = target - a;
     let dir = to.normalize_or(Vec3::Z);
-    let d = to.length().clamp((l1 - l2).abs() + 0.01, l1 + l2 - 0.002);
+    let d = to.length().clamp((l1 - l2).abs() + 0.01, longest);
     let along = (l1 * l1 - l2 * l2 + d * d) / (2.0 * d);
     let height = (l1 * l1 - along * along).max(0.0).sqrt();
     let bend = (pole - dir * pole.dot(dir)).normalize_or(Vec3::NEG_Y);
@@ -199,35 +435,38 @@ fn limb_basis(dir: Vec3, face: Vec3) -> Mat3 {
     Mat3::from_cols(y.cross(z), y, z)
 }
 
-fn limb(origin: Vec3, dir: Vec3, face: Vec3) -> Mat4 {
+pub(super) fn limb(origin: Vec3, dir: Vec3, face: Vec3) -> Mat4 {
     Mat4::from_translation(origin) * Mat4::from_mat3(limb_basis(dir, face))
 }
 
 /// Upper arm and forearm matrices reaching from `shoulder` to a palm contact point.
 /// `palm` is the direction the palm presses toward. The third matrix is the forearm before its
 /// wrist twist, aligned with the elbow hinge.
-fn arm(shoulder: Vec3, contact: Vec3, palm: Vec3, pole: Vec3) -> [Mat4; 3] {
-    let (elbow, hand) = solve_two_bone(shoulder, contact - palm * 0.030, UPPER_ARM, FOREARM + PALM, pole);
+pub(super) fn arm(shoulder: Vec3, contact: Vec3, palm: Vec3, pole: Vec3) -> [Mat4; 3] {
+    let longest = UPPER_ARM + FOREARM + PALM - 0.002;
+    let solve = |under: Vec3| solve_two_bone(shoulder, contact - under * 0.030, UPPER_ARM, FOREARM + PALM, pole, longest);
+    // The palm is square to the forearm, which is only known after solving it: each time gets closer.
+    let (mut elbow, mut hand) = solve(palm);
+    for _ in 0..2 {
+        let along = (hand - elbow).normalize_or(Vec3::NEG_Y);
+        (elbow, hand) = solve((palm - along * palm.dot(along)).normalize_or(palm));
+    }
     [limb(shoulder, elbow - shoulder, pole), limb(elbow, hand - elbow, palm), limb(elbow, hand - elbow, pole)]
 }
 
 /// Both arms gripping a weapon: `[right upper, right fore, left upper, left fore]`, plus the
 /// right and left elbow hinges.
-fn arms(weapon_mat: &Mat4, weapon: WeaponKind, reload: f32, offhand: Option<(Offhand, f32)>, right_shoulder: Vec3, left_shoulder: Vec3) -> ([Mat4; 4], [Mat4; 2]) {
+fn arms(weapon_mat: &Mat4, weapon: WeaponKind, reload: f32, offhand: Option<(Offhand, f32)>, right_shoulder: Vec3, left_shoulder: Vec3, pump_z: f32) -> ([Mat4; 4], [Mat4; 2]) {
     let at = |p: Vec3| weapon_mat.transform_point3(p);
     let dir = |d: Vec3| weapon_mat.transform_vector3(d).normalize_or(d);
     // Right palm presses the grip from -X; the left cups the handguard from below.
-    let [ru, rf, rh] = arm(right_shoulder, at(Vec3::new(-0.012, -0.040, -0.026)), dir(Vec3::X), dir(Vec3::new(-0.75, -1.0, -0.15)));
-    let hold = Vec3::from_array(weapon.support_local());
-    let mag = Vec3::from_array(weapon.reload_local());
-    // While reloading the support hand travels to the magazine and back.
-    let k = (reload * std::f32::consts::PI).sin().max(0.0).powf(0.6);
-    let mut left = hold.lerp(mag, k);
+    let [ru, rf, rh] = arm(right_shoulder, at(RIGHT_GRIP), dir(Vec3::X), dir(Vec3::new(-0.75, -1.0, -0.15)));
+    let rel = crate::game::weapon_anim::reload_pose(weapon, reload);
+    let mut left = rel.left_hand + Vec3::new(0.0, 0.0, if reload <= 0.001 { pump_z } else { 0.0 });
     if let Some((what, t)) = offhand {
         left = left.lerp(what.path(t), (t * std::f32::consts::PI).sin().max(0.0).sqrt());
     }
-    let palm = if weapon.is_handgun() { Vec3::new(-1.0, 0.25, 0.0) } else { Vec3::new(-0.35, 1.0, 0.0) };
-    let [lu, lf, lh] = arm(left_shoulder, at(left), dir(palm.normalize()), dir(Vec3::new(0.70, -1.0, 0.0)));
+    let [lu, lf, lh] = arm(left_shoulder, at(left), dir(rel.left_palm.normalize_or(Vec3::Y)), dir(Vec3::new(0.70, -1.0, 0.0)));
     ([ru, rf, lu, lf], [rh, lh])
 }
 
@@ -246,6 +485,13 @@ fn empty_arms(body: &Mat4, panic: f32, phase: f32, stride: f32, right_shoulder: 
     ([ru, rf, lu, lf], [rh, lh])
 }
 
+/// Which way the hips look: toward the travel (`travel` from the front, up to a right angle).
+pub(super) fn hip_yaw(p: &SoldierPose, travel: f32, stride: f32) -> f32 {
+    let gait = stride.min(1.0);
+    let still = if p.unarmed.is_some() { 0.0 } else { TORSO_YAW * 0.55 * (1.0 - gait) };
+    still + travel.clamp(-1.1, 1.1) * gait.max(0.85 * legs::planted(stride) * (1.0 - p.prone))
+}
+
 /// Leg chain for one side: returns thigh and shin matrices (hip-space) and the lowest sole height.
 fn leg(side: f32, hip_yaw: f32, swing: f32, knee: f32) -> (Mat4, Mat4, f32) {
     let thigh = Mat4::from_rotation_y(hip_yaw + side * 0.10) * Mat4::from_translation(Vec3::new(side * 0.098, 0.0, 0.0)) * Mat4::from_rotation_z(side * 0.045) * Mat4::from_rotation_x(-swing);
@@ -254,32 +500,145 @@ fn leg(side: f32, hip_yaw: f32, swing: f32, knee: f32) -> (Mat4, Mat4, f32) {
     (thigh, shin, sole(-0.07).min(sole(0.16)))
 }
 
+#[derive(Clone)]
 pub struct Skeleton {
     pub weapon: Mat4,
-    body: Mat4,
-    head: Mat4,
-    legs: [Mat4; 4],
+    pub body: Mat4,
+    pub head: Mat4,
+    pub(super) legs: [Mat4; 4],
     arms: [Mat4; 4],
     /// Pelvis, which follows the legs instead of the torso.
-    pelvis: Mat4,
+    pub pelvis: Mat4,
     hinges: [Mat4; 2],
 }
 
+/// Pieces of a skeleton that move on their own in a ragdoll.
+pub const PIECES: usize = 11;
+
 impl Skeleton {
+    /// Head; then right and left shoulder, hip, elbow, hand, knee and ankle: the points of a ragdoll.
+    pub fn joints(&self) -> [Vec3; 13] {
+        let at = |m: &Mat4, p: Vec3| m.transform_point3(p);
+        let ([ru, rf, lu, lf], [lt, ls, rt, rs]) = (&self.arms, &self.legs);
+        let (hand, ankle) = (Vec3::NEG_Y * (FOREARM + PALM * 0.6), Vec3::new(0.0, 0.06 - legs::SOLE, 0.03));
+        let o = Vec3::ZERO;
+        [at(&self.head, Vec3::new(0.0, 0.12, 0.02)), at(ru, o), at(lu, o), at(rt, o), at(lt, o), at(rf, o), at(lf, o), at(rf, hand), at(lf, hand), at(rs, o), at(ls, o), at(rs, ankle), at(ls, ankle)]
+    }
+
+    /// The same one with each piece moved: trunk, head, pelvis, right and left arm with its forearm, right and left leg with its shin.
+    pub fn moved(&self, by: &[Mat4; PIECES]) -> Self {
+        let [trunk, head, pelvis, ru, rf, lu, lf, rt, rs, lt, ls] = *by;
+        let (arms, legs, hinges) = (&self.arms, &self.legs, &self.hinges);
+        Self {
+            weapon: rf * self.weapon,
+            body: trunk * self.body,
+            head: head * self.head,
+            legs: [lt * legs[0], ls * legs[1], rt * legs[2], rs * legs[3]],
+            arms: [ru * arms[0], rf * arms[1], lu * arms[2], lf * arms[3]],
+            pelvis: pelvis * self.pelvis,
+            hinges: [rf * hinges[0], lf * hinges[1]],
+        }
+    }
+
+    /// Matrix of each piece, in the order of `moved`.
+    pub fn pieces(&self) -> [Mat4; PIECES] {
+        let ([lt, ls, rt, rs], [ru, rf, lu, lf]) = (self.legs, self.arms);
+        [self.body, self.head, self.pelvis, ru, rf, lu, lf, rt, rs, lt, ls]
+    }
+
+    /// What the forearms hold comes `k` of the way from how `from` holds it to how `to` does.
+    pub fn hold_like(&mut self, from: &Self, to: &Self, k: f32) {
+        let mix = |fore: usize, a: Mat4, b: Mat4| {
+            let ((sa, ra, ta), (sb, rb, tb)) = ((from.arms[fore].inverse() * a).to_scale_rotation_translation(), (to.arms[fore].inverse() * b).to_scale_rotation_translation());
+            Mat4::from_scale_rotation_translation(sa.lerp(sb, k), ra.slerp(rb, k), ta.lerp(tb, k))
+        };
+        self.weapon = self.arms[1] * mix(1, from.weapon, to.weapon);
+        self.hinges = [self.arms[1] * mix(1, from.hinges[0], to.hinges[0]), self.arms[3] * mix(3, from.hinges[1], to.hinges[1])];
+    }
+
+    /// Without the limbs of `lost` (bits of `zombie::flesh`): each one shrinks into its joint.
+    fn without(mut self, lost: u8) -> Self {
+        use crate::game::zombie::flesh::{HEAD, LEFT_ARM, LEFT_LEG, RIGHT_ARM, RIGHT_LEG};
+        let ([_, left_shin, _, right_shin], [_, right_fore, _, left_fore]) = (&mut self.legs, &mut self.arms);
+        for (bit, m) in [(LEFT_LEG, left_shin), (RIGHT_LEG, right_shin), (RIGHT_ARM, right_fore), (LEFT_ARM, left_fore), (HEAD, &mut self.head)] {
+            if lost & bit != 0 {
+                *m *= Mat4::from_scale(Vec3::splat(1e-3));
+            }
+        }
+        self
+    }
+
+    /// Draws a soldier with these bones, with a weapon in the right hand or nothing.
+    pub fn submit(&self, renderer: &mut Renderer, outfit: Outfit, tint: [f32; 4], weapon: Option<WeaponKind>, lost: u8) {
+        if lost != 0 {
+            return self.clone().without(lost).submit(renderer, outfit, tint, weapon, 0);
+        }
+        let center = self.pelvis.w_axis.truncate();
+        if let Some(w) = weapon {
+            renderer.submit(Detail::of(renderer).pick(outfit.weapon(w)), InstanceRaw::new(self.weapon, tint), center, CULL_RADIUS);
+        }
+        if let Some([helmet, webbing]) = outfit.kit() {
+            renderer.submit(helmet, InstanceRaw::new(self.head, tint), center, CULL_RADIUS);
+            renderer.submit(webbing, InstanceRaw::new(self.body, tint), center, CULL_RADIUS);
+        }
+        let id = outfit.character();
+        if renderer.character_frame(id).is_some() {
+            return renderer.submit_character(id, &self.palette(), tint, center, CULL_RADIUS);
+        }
+        let torso = outfit.torso().into_iter().zip([self.body, self.head, self.head]);
+        for (mesh, m) in torso.chain(outfit.legs().into_iter().zip(self.legs)).chain(outfit.arms().into_iter().zip(self.arms)) {
+            renderer.submit(mesh, InstanceRaw::new(m, tint), center, CULL_RADIUS);
+        }
+    }
+
     /// Matrices in the order of `characters::Bone`.
-    fn palette(&self) -> [Mat4; BONES] {
+    pub fn palette(&self) -> [Mat4; BONES] {
         let ([ru, rf, lu, lf], [rh, lh], [lt, ls, rt, rs]) = (self.arms, self.hinges, self.legs);
         [self.body, self.head, self.pelvis, ru, rh, rf, lu, lh, lf, lt, ls, rt, rs]
     }
 }
 
+/// Somebody who stands with empty hands, to be knocked down.
+pub fn dummy(ground: Vec3, yaw: f32, frame: &Frame) -> Skeleton {
+    pose(&SoldierPose { ground, yaw, stride: 0.0, phase: 0.0, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon: WeaponKind::AssaultRifle, unarmed: Some(0.0), seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None, haul: None, outfit: Outfit::Marine, tint: [1.0; 4] }, frame)
+}
+
+/// Hips on a shoulder, legs down in front of the carrier and the trunk and the arms down its back.
+fn slung(p: &SoldierPose, frame: &Frame) -> Skeleton {
+    let hips = Mat4::from_rotation_translation(Quat::from_rotation_y(p.yaw + std::f32::consts::PI) * Quat::from_rotation_x(1.52), p.ground);
+    // The walk of the carrier shakes what hangs.
+    let sway = p.phase.sin() * 0.06 * p.stride;
+    let body = hips * Mat4::from_rotation_x(0.88 + sway);
+    let (lt, ls, _) = leg(1.0, 0.0, 1.12 - sway, 0.38);
+    let (rt, rs, _) = leg(-1.0, 0.0, 1.02 - sway, 0.30);
+    let side = |s: f32| {
+        let shoulder = body.transform_point3(Vec3::new(s * frame.shoulder.x, frame.shoulder.y, frame.shoulder.z));
+        let out = body.transform_vector3(Vec3::X * s);
+        arm(shoulder, shoulder + Vec3::new(0.0, -0.58, 0.0) + out * 0.05, -out, body.transform_vector3(Vec3::NEG_Z))
+    };
+    let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0), side(1.0));
+    let head = body * Mat4::from_translation(frame.neck) * Mat4::from_rotation_x(0.35);
+    Skeleton { weapon: body, body, head, legs: [hips * lt, hips * ls, hips * rt, hips * rs], arms: [ru, rf, lu, lf], pelvis: hips, hinges: [rh, lh] }
+}
+
 pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
+    pose_on(p, frame, &clip::stance(p))
+}
+
+/// The same with what the body does on the way (`st`), from a clip or from somebody who remembers.
+pub fn pose_on(p: &SoldierPose, frame: &Frame, st: &Stance) -> Skeleton {
+    if p.haul == Some(Hauling::Slung) {
+        return slung(p, frame);
+    }
     let alive = 1.0 - p.death;
     let stride = p.stride * alive;
     let root = Mat4::from_rotation_translation(
         Quat::from_rotation_y(p.yaw) * Quat::from_rotation_x(-p.death * std::f32::consts::FRAC_PI_2),
         p.ground + Vec3::new(0.0, p.death * 0.26, 0.0),
     );
+    // Leaning, the whole body tips a little from the feet, and the trunk much more from the hips.
+    let tilt = p.tilt * alive * (1.0 - p.prone);
+    let root = root * Mat4::from_rotation_z(LEGS_TIP * tilt);
 
     // Hips turn toward the travel direction; past 90 degrees the gait plays backwards instead.
     let mut travel = (p.move_angle + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
@@ -290,16 +649,28 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
     }
     let gait = stride.min(1.0);
     let torso_yaw = if p.unarmed.is_some() { 0.0 } else { TORSO_YAW };
-    let hip_yaw = torso_yaw * 0.55 * (1.0 - gait) + travel.clamp(-1.1, 1.1) * gait;
+    let hip_yaw = hip_yaw(p, travel, stride);
 
-    let swing = |ph: f32| (ph.sin() * 0.62 + 0.10) * stride;
-    let knee = |ph: f32| (0.22 + 0.95 * ph.cos().max(0.0).powf(1.4)) * stride;
+    // Recover the heel early in the swing, then extend the shin before contact.
+    let run = ((stride - 0.52) * 1.65).clamp(0.0, 1.0);
+    let swing = |ph: f32| (ph.sin() * 0.56 + 0.12 + 0.15 * ph.cos().max(0.0)) * stride;
+    let knee = |ph: f32| {
+        let recovery = (0.95 * ph.cos() - 0.31 * ph.sin()).max(0.0);
+        (0.24 + (0.64 + 0.39 * run) * recovery * recovery) * stride
+    };
     // Idle: staggered fighting stance with soft knees.
     let idle = 1.0 - gait;
     let (crouch, prone) = (p.crouch * alive, p.prone);
     // Kneeling folds the left leg in front and the right one behind; crawling keeps both straight.
     let fold = |swing: f32, knee: f32, thigh: f32, bend: f32, ph: f32| {
-        let (s, k) = (swing + (thigh - swing * 0.5) * crouch, knee + (bend - knee * 0.5) * crouch);
+        // Leave the one-knee pose as soon as the soldier starts a low walk.
+        let step = (gait * 2.4).min(1.0);
+        let low_thigh = 0.82 + ph.sin() * 0.43 * gait + ph.cos().max(0.0) * 0.24 * gait;
+        let low_knee = 1.48 + ph.cos().max(0.0) * 0.48 * gait;
+        let rest = thigh + 0.5 * swing;
+        let s = swing + (rest + step * (low_thigh - rest) - swing) * crouch;
+        let rest = bend + 0.5 * knee;
+        let k = knee + (rest + step * (low_knee - rest) - knee) * crouch;
         (s + (ph.sin() * 0.20 * stride - s) * prone, k + (0.08 + 0.25 * ph.cos().max(0.0) * stride - k) * prone)
     };
     let other = phase + std::f32::consts::PI;
@@ -309,32 +680,101 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
     let (rt, rs, r_low) = leg(-1.0, hip_yaw * (1.0 - prone), r_swing, r_knee);
     let (mut lt, mut ls, mut rt, mut rs) = (lt, ls, rt, rs);
     let mut hip_y = (-l_low.min(r_low)).clamp(0.60 - 0.18 * crouch, HIP_HEIGHT + 0.06);
+    let pinned = match p.haul {
+        Some(Hauling::Pinned(k)) => k.clamp(0.0, 1.0),
+        _ => 0.0,
+    };
     if p.seated {
         (lt, ls, _) = leg(1.0, 0.0, 1.42, 1.25);
         (rt, rs, _) = leg(-1.0, 0.0, 1.50, 1.38);
         hip_y = 0.13;
     }
+    // On the way the feet stay where they step; standing still, lying down or dead the legs are those above.
+    let on_foot = if p.seated || pinned > 0.0 { 0.0 } else { st.legs * alive * (1.0 - prone) };
+    let sway_x = Vec3::new(st.hips.x, 0.0, st.hips.z) * on_foot;
+    if on_foot > 0.0 {
+        let hip_was = hip_y;
+        hip_y += (st.hips.y - hip_y) * on_foot;
+        // A leg that does not reach its foot on the ground brings the hips down
+        let mut lowest = hip_y;
+        for (foot, thigh) in st.feet.iter().zip([&lt, &rt]) {
+            let (middle, _) = legs::sole(foot.heel, Vec3::new(foot.face.sin(), 0.0, foot.face.cos()), foot.pitch);
+            let aside = middle - sway_x - thigh.w_axis.truncate();
+            let most = middle.y + ((legs::REACH - 0.001).powi(2) - aside.x * aside.x - aside.z * aside.z).max(0.0).sqrt() + 4.0 * foot.heel.y;
+            lowest = lowest.min(most);
+        }
+        hip_y += (lowest - hip_y).max(-0.12) * on_foot;
+        let plant = |foot: &clip::Foot, thigh: &mut Mat4, shin: &mut Mat4| {
+            let toward = |a: f32| Vec3::new(a.sin(), 0.0, a.cos());
+            let (middle, toe) = legs::sole(foot.heel, toward(foot.face), foot.pitch);
+            let still = shin.transform_point3(-Vec3::Y * legs::SOLE) + Vec3::Y * hip_was;
+            let toe = shin.z_axis.truncate().lerp(toe, on_foot).normalize_or(toe);
+            (*thigh, *shin) = legs::reach(thigh.w_axis.truncate(), still.lerp(middle, on_foot) - Vec3::Y * hip_y - sway_x, toe, toward(foot.knee));
+        };
+        plant(&st.feet[0], &mut lt, &mut ls);
+        plant(&st.feet[1], &mut rt, &mut rs);
+    }
     let drop = hip_y - HIP_HEIGHT;
-    // Lying down the body reaches forward from the hips, belly on the ground.
-    hip_y += (0.17 - hip_y) * prone;
-    let hips = root * Mat4::from_translation(Vec3::new(0.0, hip_y, -0.55 * prone)) * Mat4::from_rotation_x(1.46 * prone);
+    // Lying down the body reaches forward from the hips, belly on the ground;
+    // if pinned by a predator, knocked supine onto the back struggling upward.
+    hip_y += (0.17 - hip_y) * prone.max(pinned);
+    let hips = root
+        * Mat4::from_translation(Vec3::new(0.0, hip_y, -0.55 * prone + 0.35 * pinned) + sway_x)
+        * Mat4::from_rotation_x(1.46 * prone - 1.48 * pinned);
 
     let jab = p.offhand.map_or(0.0, |(_, t)| (t * std::f32::consts::PI).sin().max(0.0));
+    let swap_dip = match p.offhand {
+        Some((Offhand::Swap, t)) => (t * std::f32::consts::PI).sin().max(0.0),
+        _ => 0.0,
+    };
     let lean = p.lean + 0.07 + 0.22 * jab + 0.10 * crouch - 0.34 * prone;
-    let sway = phase.sin() * 0.05 * stride;
-    let body = hips * Mat4::from_rotation_y((torso_yaw + sway) * (1.0 - prone)) * Mat4::from_rotation_x(lean * 0.9);
+    // Shoulder rotation follows the opposite leg. Brace the stock when sighted or leaning out.
+    let motion = stride * (1.0 - prone) * (1.0 - pinned) * (1.0 - 0.67 * p.sights) * (1.0 - 0.55 * tilt.abs());
+    let brace = alive * (1.0 - prone) * (1.0 - pinned) * (1.0 - 0.67 * p.sights) * (1.0 - 0.55 * tilt.abs());
+    let trunk = Quat::IDENTITY.slerp(st.trunk, brace.clamp(0.0, 1.0));
+    let roll = -phase.cos() * 0.048 * motion;
+    let kick = p.recoil * alive * (1.0 - 0.26 * crouch - 0.45 * prone);
+    let lean = lean - 0.037 * kick + 0.025 * run * motion + tilt.abs() * 0.045;
+    let waist = Vec3::Y * hip_y;
+    let bend = Mat4::from_translation(waist) * Mat4::from_rotation_z(TRUNK_TIP * tilt) * Mat4::from_translation(-waist);
+    let body = hips * Mat4::from_rotation_z(TRUNK_TIP * tilt) * Mat4::from_quat(trunk) * Mat4::from_rotation_y(torso_yaw * (1.0 - prone) * (1.0 - pinned)) * Mat4::from_rotation_x(lean * 0.9 * (1.0 - pinned));
+    // With free hands the whole body can be that of a clip
+    let free = match p.unarmed {
+        Some(panic) if p.haul.is_none() && !p.seated && p.offhand.is_none() => st.free * on_foot * (1.0 - panic.clamp(0.0, 1.0)) * (1.0 - tilt.abs()),
+        _ => 0.0,
+    };
+    let root_turn = Quat::from_mat4(&root);
+    let body = if free > 0.0 {
+        let own = Quat::from_mat4(&body);
+        Mat4::from_rotation_translation(own.slerp(root_turn * st.body * Quat::from_rotation_x(p.lean * 0.5), free), body.w_axis.truncate())
+    } else {
+        body
+    };
     let neck = body.transform_point3(frame.neck);
     let long_gun = !p.weapon.is_handgun() && p.unarmed.is_none();
-    let head_rot = Quat::from_rotation_y(p.yaw) * Quat::from_rotation_x(-p.death * std::f32::consts::FRAC_PI_2 + 0.06 + p.lean * 0.3) * Quat::from_rotation_z(if long_gun { 0.10 } else { 0.0 });
+    let aim = if p.unarmed.is_some() { 0.0 } else { p.sights.clamp(0.0, 1.0) * alive };
+    let hip = 1.0 - aim;
+    let head_rot = Quat::from_rotation_y(p.yaw) * Quat::from_rotation_x(-p.death * std::f32::consts::FRAC_PI_2 - pinned * 1.1 + 0.06 + p.lean * 0.3 + 0.04 * aim) * Quat::from_rotation_z(if long_gun { 0.02 + 0.10 * aim } else { 0.0 } + 0.6 * (LEGS_TIP + TRUNK_TIP) * tilt);
     let head = Mat4::from_rotation_translation(head_rot, neck);
 
     let k = (p.reload * std::f32::consts::PI).sin().max(0.0);
     let fall = p.death * 0.35;
-    let grip = grip_local(p.weapon) + Vec3::new(0.0, drop * 0.85 - p.lean * 0.10 - k * 0.06 - fall, p.lean * 0.38 - p.recoil * 0.055 - fall * 0.2);
+    // Hip-fire carries the gun slightly lower and wider; aiming pulls it into the shoulder and sightline.
+    let hip_off = if p.weapon.is_handgun() {
+        Vec3::new(-0.018, -0.055, 0.020) * hip
+    } else if p.weapon.is_heavy() {
+        Vec3::new(-0.022, -0.045, 0.020) * hip
+    } else {
+        Vec3::new(-0.026, -0.068, 0.026) * hip
+    };
+    let grip = grip_local(p.weapon) + hip_off + Vec3::new(0.0, drop * 0.85 - p.lean * 0.10 - k * 0.06 - swap_dip * 0.24 - fall, p.lean * 0.38 - p.recoil * 0.055 - swap_dip * 0.10 - fall * 0.2);
+    let grip = grip + Vec3::new(-roll * 0.36, 0.016 * phase.sin() * phase.cos() * motion, -0.022 * tilt.abs());
     let grip = grip + Vec3::Y * (PRONE_GRIP - grip.y) * prone;
-    let weapon = root * Mat4::from_translation(grip) * Mat4::from_rotation_x(-p.recoil * 0.035 - k * 0.38 + p.death * 0.7) * Mat4::from_rotation_z(k * 0.30);
+    let carry = ((stride - 0.58) * 1.4).clamp(0.0, 1.0) * hip * (1.0 - prone) * (1.0 - k) * alive;
+    let weapon = root * bend * Mat4::from_translation(grip)
+        * Mat4::from_rotation_x(carry * (0.24 + phase.sin() * 0.045)) * Mat4::from_rotation_x(-p.recoil * 0.035 - k * 0.38 + swap_dip * 0.55 + p.death * 0.7 + 0.05 * hip * (1.0 - prone)) * Mat4::from_rotation_z(k * 0.30 - swap_dip * 0.25 + roll * 0.65 - kick * 0.018);
     let shoulder = |s: f32| body.transform_point3(Vec3::new(s * frame.shoulder.x, frame.shoulder.y, frame.shoulder.z));
-    let (arms, hinges) = match p.unarmed {
+    let (mut arms, mut hinges) = match p.unarmed {
         Some(_) if p.seated => {
             let grip = |s: f32| root.transform_point3(Vec3::new(s * 0.33, 0.24, 0.50));
             let dir = |d: Vec3| root.transform_vector3(d).normalize_or(d);
@@ -343,9 +783,44 @@ pub fn pose(p: &SoldierPose, frame: &Frame) -> Skeleton {
             ([ru, rf, lu, lf], [rh, lh])
         }
         Some(panic) => empty_arms(&body, panic * alive, phase, stride, shoulder(-1.0), shoulder(1.0)),
-        None => arms(&weapon, p.weapon, p.reload, p.offhand, shoulder(-1.0), shoulder(1.0)),
+        None => arms(&weapon, p.weapon, p.reload, p.offhand, shoulder(-1.0), shoulder(1.0), 0.0),
     };
-    Skeleton { weapon, body, head, legs: [hips * lt, hips * ls, hips * rt, hips * rs], arms, pelvis: hips * Mat4::from_rotation_y(hip_yaw), hinges }
+    if free > 0.0 {
+        for k in 0..2 {
+            let turn = |own: Mat4, i: usize| Quat::from_mat4(&own).slerp(root_turn * st.arms[3 * k + i], free);
+            let (upper, hinge, fore) = (turn(arms[2 * k], 0), turn(hinges[k], 1), turn(arms[2 * k + 1], 2));
+            let at = arms[2 * k].w_axis.truncate();
+            let elbow = at - upper * Vec3::Y * UPPER_ARM;
+            (arms[2 * k], hinges[k], arms[2 * k + 1]) = (Mat4::from_rotation_translation(upper, at), Mat4::from_rotation_translation(hinge, elbow), Mat4::from_rotation_translation(fore, elbow));
+        }
+    }
+    if let Some(busy) = p.haul {
+        let mut hand = |s: f32, at: Vec3, palm: Vec3, pole: Vec3| {
+            let dir = |d: Vec3| root.transform_vector3(d).normalize_or(d);
+            let [upper, fore, hinge] = arm(shoulder(s), root.transform_point3(at), dir(palm), dir(pole));
+            let k = if s < 0.0 { 0 } else { 1 };
+            (arms[2 * k], arms[2 * k + 1], hinges[k]) = (upper, fore, hinge);
+        };
+        match busy {
+            Hauling::Load(y) => {
+                for s in [-1.0, 1.0] {
+                    hand(s, Vec3::new(s * 0.34, y, 0.58), Vec3::Z, Vec3::new(s, -0.6, 0.0));
+                }
+            }
+            Hauling::Drag => hand(1.0, Vec3::new(0.24, 0.66, -0.44), Vec3::NEG_Y, Vec3::new(0.6, 0.0, -1.0)),
+            Hauling::Shoulder => hand(1.0, Vec3::new(0.20, 1.20, 0.30), Vec3::NEG_Z, Vec3::new(1.0, -0.5, 0.0)),
+            Hauling::Slung => {}
+            Hauling::Pinned(k) if k > 0.1 => {
+                // Both hands raised upward pushing defensively against the predator on top.
+                let push = (p.phase * 2.5).sin() * 0.08 * k;
+                for s in [-1.0, 1.0] {
+                    hand(s, Vec3::new(s * 0.22, 0.62 + push * s, 0.15), Vec3::Y, Vec3::new(s, 0.2, 0.8));
+                }
+            }
+            Hauling::Pinned(_) => {}
+        }
+    }
+    Skeleton { weapon, body, head, legs: [hips * lt, hips * ls, hips * rt, hips * rs], arms, pelvis: hips * Mat4::from_rotation_y(hip_yaw + (st.turn - hip_yaw) * on_foot) * Mat4::from_quat(Quat::IDENTITY.slerp(st.pelvis, free)), hinges }
 }
 
 /// Unarmed T-pose for model inspection: legs straight, arms along X, palms down.
@@ -382,18 +857,62 @@ pub fn submit_bind_pose(renderer: &mut Renderer, ground: Vec3, yaw: f32, outfit:
 fn held(offhand: Option<(Offhand, f32)>, fore: Mat4) -> Option<(MeshId, Mat4)> {
     let mesh = match offhand? {
         (Offhand::Knife, _) => MeshId::CombatKnife,
-        (Offhand::Grenade, t) if t < 0.4 => MeshId::HandGrenade,
+        (Offhand::Throw(mesh), t) if t < 0.4 => mesh,
         _ => return None,
     };
     let hand = Mat4::from_translation(Vec3::new(0.0, -(FOREARM + PALM), 0.035)) * Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);
     Some((mesh, fore * hand))
 }
 
+/// Magazine, shell, clip, or canister visibly held in the support hand during a reload.
+fn held_reload_mag(weapon: WeaponKind, reload: f32, offhand: Option<(Offhand, f32)>, fore: Mat4) -> Option<(MeshId, Mat4)> {
+    if offhand.is_some() || reload <= 0.001 || reload >= 0.999 {
+        return None;
+    }
+    let (off, rot) = crate::game::weapon_anim::reload_pose(weapon, reload).mag_in_hand?;
+    let hand = Mat4::from_translation(Vec3::new(off.x, -(FOREARM + PALM) + off.y, 0.03 + off.z))
+        * Mat4::from_quat(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2 + rot.x) * Quat::from_rotation_y(rot.y) * Quat::from_rotation_z(rot.z));
+    Some((weapon.mag_mesh(), fore * hand))
+}
+
+/// Like `submit_soldier`, for somebody who remembers how they were moving (submits previous-frame
+/// skeletal & weapon transforms for per-object velocity vectors when available).
+pub fn submit_moving(renderer: &mut Renderer, p: &SoldierPose, moves: &Moves) -> Mat4 {
+    submit_on_with_moves(renderer, p, &moves.stance(p), 0, (0, 0.0), Some(moves))
+}
+
 /// Poses and submits a full third-person soldier. Returns the weapon matrix for muzzle effects.
 pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
+    submit_maimed(renderer, p, 0, (0, 0.0))
+}
+
+/// Poses a soldier with living procedural breathing, idle weight-shift and head look-at `(yaw, pitch)`,
+/// submits the character + weapon, and returns the full `Skeleton` so secondary spring rigs can attach.
+pub fn submit_living(renderer: &mut Renderer, p: &SoldierPose, breath_t: f32, look: glam::Vec2) -> Skeleton {
     let id = p.outfit.character();
     let textured = renderer.character_frame(id);
-    let s = pose(p, &textured.unwrap_or(FRAME));
+    let gun = Detail::of(renderer).pick(p.outfit.weapon(p.weapon));
+    let frame = textured.unwrap_or(FRAME);
+    let mut s = pose(p, &frame);
+    film(p, &s, 1.0);
+    let alive = (1.0 - p.death).clamp(0.0, 1.0);
+    let idle = (1.0 - p.stride.min(1.0)) * alive * (1.0 - p.prone);
+    // Ribcage breathing cycle (~0.28 Hz) + subtle idle weight-shift (~0.19 Hz).
+    let breath = (breath_t * 1.75).sin();
+    let shift = (breath_t * 1.15).sin();
+    let chest_pitch = -0.026 * breath * alive;
+    let chest_roll = 0.024 * shift * idle;
+    let chest_lift = Vec3::new(0.012 * shift * idle, 0.010 * breath * alive, 0.0);
+    let breath_mat = Mat4::from_translation(chest_lift) * Mat4::from_rotation_z(chest_roll) * Mat4::from_rotation_x(chest_pitch);
+    s.body = s.body * breath_mat;
+    // Apply smooth head look-at (yaw + pitch) plus subtle breathing nod.
+    let neck_pos = s.body.transform_point3(frame.neck);
+    let base_head_rot = Quat::from_mat4(&s.head);
+    let look_rot = Quat::from_rotation_y(look.x * alive) * Quat::from_rotation_x(look.y * alive + 0.015 * breath * idle);
+    s.head = Mat4::from_rotation_translation(look_rot * base_head_rot, neck_pos);
+    // Keep weapon gently breathing with the shoulders when idle.
+    s.weapon = Mat4::from_translation(chest_lift * 0.85) * s.weapon * Mat4::from_rotation_x(chest_pitch * 0.65);
+
     let center = p.ground + Vec3::new(0.0, 0.9, 0.0);
     if let Some((mesh, m)) = held(p.offhand, s.arms[3]) {
         renderer.submit(mesh, InstanceRaw::new(m, [1.0; 4]), center, CULL_RADIUS);
@@ -404,11 +923,10 @@ pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
     }
     if textured.is_some() {
         renderer.submit_character(id, &s.palette(), p.tint, center, CULL_RADIUS);
-        if p.unarmed.is_none() {
-            let instance = InstanceRaw::new(s.weapon, p.tint);
-            renderer.submit(p.outfit.weapon(p.weapon), instance, center, CULL_RADIUS);
+        if p.shows_weapon() {
+            renderer.submit(gun, InstanceRaw::new(s.weapon, p.tint), center, CULL_RADIUS);
         }
-        return s.weapon;
+        return s;
     }
     let mut part = |mesh: MeshId, model: Mat4| {
         renderer.submit(mesh, InstanceRaw::new(model, p.tint), center, CULL_RADIUS);
@@ -422,8 +940,116 @@ pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
     for (mesh, m) in p.outfit.arms().into_iter().zip(s.arms) {
         part(mesh, m);
     }
-    if p.unarmed.is_none() {
-        part(p.outfit.weapon(p.weapon), s.weapon);
+    if p.shows_weapon() {
+        part(gun, s.weapon);
+    }
+    s
+}
+
+/// The same bones while a blow shakes them: the head on its neck, or the trunk with the arms and the weapon on the hips.
+fn struck(s: &Skeleton, yaw: f32, (mark, far): (u8, f32)) -> Skeleton {
+    use crate::game::zombie::jolt::*;
+    let front = Quat::from_rotation_y(yaw);
+    let about = |at: Vec3, bend: f32, twist: f32, side: f32| {
+        let turn = front * Quat::from_euler(glam::EulerRot::YXZ, twist * far, bend * far, side * far) * front.inverse();
+        Mat4::from_translation(at) * Mat4::from_quat(turn) * Mat4::from_translation(-at)
+    };
+    let (bend, twist, side, nod) = match mark {
+        HEAD_BACK => (-0.10, 0.0, 0.0, -0.60),
+        HEAD_AHEAD => (0.12, 0.0, 0.0, 0.55),
+        LEFT_BACK => (-0.18, 0.42, 0.0, 0.16),
+        RIGHT_BACK => (-0.18, -0.42, 0.0, 0.16),
+        AHEAD => (0.30, 0.0, 0.0, -0.20),
+        LEFT_LEG => (0.22, 0.0, -0.20, 0.0),
+        _ => (0.22, 0.0, 0.20, 0.0),
+    };
+    let trunk = about(s.pelvis.w_axis.truncate(), bend, twist, side);
+    let head = trunk * about(s.head.w_axis.truncate(), nod, 0.0, 0.0);
+    let still = Mat4::IDENTITY;
+    s.moved(&[trunk, head, still, trunk, trunk, trunk, trunk, still, still, still, still])
+}
+
+/// Same, without the limbs of `lost` (bits of `zombie::flesh`): each one shrinks into its joint.
+/// `blow` is where the last one went (`zombie::jolt`) and how far the jerk is.
+pub fn submit_maimed(renderer: &mut Renderer, p: &SoldierPose, lost: u8, blow: (u8, f32)) -> Mat4 {
+    submit_on_with_moves(renderer, p, &clip::stance(p), lost, blow, None)
+}
+
+pub fn submit_on(renderer: &mut Renderer, p: &SoldierPose, st: &Stance, lost: u8) -> Mat4 {
+    submit_on_with_moves(renderer, p, st, lost, (0, 0.0), None)
+}
+
+fn submit_on_with_moves(renderer: &mut Renderer, p: &SoldierPose, st: &Stance, lost: u8, blow: (u8, f32), moves: Option<&Moves>) -> Mat4 {
+    let id = p.outfit.character();
+    let textured = renderer.character_frame(id);
+    let gun = Detail::of(renderer).pick(p.outfit.weapon(p.weapon));
+    let mut s = pose_on(p, &textured.unwrap_or(FRAME), st);
+    film(p, &s, 1.0);
+    if blow.0 != 0 && blow.1 > 0.0 {
+        s = struck(&s, p.yaw, blow);
+    }
+    if lost != 0 {
+        s = s.without(lost);
+    }
+    let bones = s.palette();
+    let prev = moves.and_then(|mv| mv.swap_prev(bones, s.weapon));
+    let center = p.ground + Vec3::new(0.0, 0.9, 0.0);
+    if let Some((mesh, m)) = held(p.offhand, s.arms[3]) {
+        if let Some((pb, _)) = prev {
+            renderer.submit_moving(mesh, InstanceRaw::new(m, [1.0; 4]), pb[8], center, CULL_RADIUS);
+        } else {
+            renderer.submit(mesh, InstanceRaw::new(m, [1.0; 4]), center, CULL_RADIUS);
+        }
+    } else if p.shows_weapon() {
+        if let Some((mesh, m)) = held_reload_mag(p.weapon, p.reload, p.offhand, s.arms[3]) {
+            renderer.submit(mesh, InstanceRaw::new(m, p.tint), center, CULL_RADIUS);
+        }
+    }
+    if let Some([helmet, webbing]) = p.outfit.kit() {
+        if let Some((pb, _)) = prev {
+            renderer.submit_moving(helmet, InstanceRaw::new(s.head, p.tint), pb[1], center, CULL_RADIUS);
+            renderer.submit_moving(webbing, InstanceRaw::new(s.body, p.tint), pb[0], center, CULL_RADIUS);
+        } else {
+            renderer.submit(helmet, InstanceRaw::new(s.head, p.tint), center, CULL_RADIUS);
+            renderer.submit(webbing, InstanceRaw::new(s.body, p.tint), center, CULL_RADIUS);
+        }
+    }
+    if textured.is_some() {
+        if let Some((pb, prev_w)) = prev {
+            renderer.submit_character_moving(id, &bones, &pb, p.tint, center, CULL_RADIUS);
+            if p.shows_weapon() {
+                renderer.submit_moving(gun, InstanceRaw::new(s.weapon, p.tint), prev_w, center, CULL_RADIUS);
+            }
+        } else {
+            renderer.submit_character(id, &bones, p.tint, center, CULL_RADIUS);
+            if p.shows_weapon() {
+                let instance = InstanceRaw::new(s.weapon, p.tint);
+                renderer.submit(gun, instance, center, CULL_RADIUS);
+            }
+        }
+        return s.weapon;
+    }
+    let mut part = |mesh: MeshId, model: Mat4, prev_model: Option<Mat4>| {
+        if let Some(pm) = prev_model {
+            renderer.submit_moving(mesh, InstanceRaw::new(model, p.tint), pm, center, CULL_RADIUS);
+        } else {
+            renderer.submit(mesh, InstanceRaw::new(model, p.tint), center, CULL_RADIUS);
+        }
+    };
+    let prev_torso = prev.map(|(pb, _)| [pb[0], pb[1], pb[1]]);
+    for (k, (mesh, m)) in p.outfit.torso().into_iter().zip([s.body, s.head, s.head]).enumerate() {
+        part(mesh, m, prev_torso.map(|pt| pt[k]));
+    }
+    let prev_legs = prev.map(|(pb, _)| [pb[9], pb[10], pb[11], pb[12]]);
+    for (k, (mesh, m)) in p.outfit.legs().into_iter().zip(s.legs).enumerate() {
+        part(mesh, m, prev_legs.map(|pl| pl[k]));
+    }
+    let prev_arms = prev.map(|(pb, _)| [pb[3], pb[5], pb[6], pb[8]]);
+    for (k, (mesh, m)) in p.outfit.arms().into_iter().zip(s.arms).enumerate() {
+        part(mesh, m, prev_arms.map(|pa| pa[k]));
+    }
+    if p.shows_weapon() {
+        part(gun, s.weapon, prev.map(|(_, pw)| pw));
     }
     s.weapon
 }
@@ -448,17 +1074,103 @@ pub struct Look {
     pub sleeves: bool,
     /// 1 is as tall as a marine.
     pub height: f32,
+    pub wear: Wear,
+}
+
+/// Clothes of the street, or of the beach: barefoot and with bare legs.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Wear {
+    Street,
+    /// Shorts, and a shirt with short sleeves.
+    Tee,
+    Trunks,
+    /// In one piece, the color of the shirt.
+    Swimsuit,
+}
+
+/// Without a vest the arms hang closer.
+const PLAIN: Frame = Frame { shoulder: Vec3::new(0.176, 0.430, -0.005), ..FRAME };
+
+/// How somebody rests with the legs ahead: sitting on the sand or lying back.
+#[derive(Copy, Clone, Debug)]
+pub struct Rest {
+    /// Height of the hips over the ground.
+    pub hip: f32,
+    /// How far back the trunk tips, and the share of it that the head follows.
+    pub back: f32,
+    pub head: f32,
+    /// Swing and bend of the left and of the right leg.
+    pub legs: [[f32; 2]; 2],
+    /// Left hand, seen from the ground under the hips. The right one is its mirror.
+    pub hand: Vec3,
+}
+
+/// Somebody at `ground` on the way from standing (`k` = 0) to `rest` (1). `slope` is how much the ground goes down ahead.
+pub fn resting(ground: Vec3, yaw: f32, slope: f32, k: f32, rest: &Rest) -> Skeleton {
+    let root = Mat4::from_rotation_translation(Quat::from_rotation_y(yaw) * Quat::from_rotation_x(slope * k), ground);
+    let [[ls, lk], [rs, rk]] = rest.legs;
+    let (lt, ls, l_low) = leg(1.0, 0.0, ls * k, lk * k);
+    let (rt, rs, r_low) = leg(-1.0, 0.0, rs * k, rk * k);
+    // The feet stay over the ground all the way down
+    let hips = root * Mat4::from_translation(Vec3::Y * (HIP_HEIGHT + (rest.hip - HIP_HEIGHT) * k).max(-l_low.min(r_low)));
+    let body = hips * Mat4::from_rotation_x(-rest.back * k);
+    let head = body * Mat4::from_translation(PLAIN.neck) * Mat4::from_rotation_x(rest.back * k * (1.0 - rest.head));
+    let side = |s: f32| {
+        let shoulder = body.transform_point3(Vec3::new(s * PLAIN.shoulder.x, PLAIN.shoulder.y, PLAIN.shoulder.z));
+        let at = Vec3::new(0.27, 0.86, 0.05).lerp(rest.hand, k);
+        let dir = |d: Vec3| root.transform_vector3(d).normalize_or(d);
+        arm(shoulder, root.transform_point3(Vec3::new(at.x * s, at.y, at.z)), dir(Vec3::new(-s, -k, 0.0)), dir(Vec3::new(s, 0.1, -0.7)))
+    };
+    let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0), side(1.0));
+    Skeleton { weapon: body, body, head, legs: [hips * lt, hips * ls, hips * rt, hips * rs], arms: [ru, rf, lu, lf], pelvis: hips * Mat4::from_rotation_x(-rest.back * k * 0.5), hinges: [rh, lh] }
+}
+
+/// Somebody who swims the crawl at `surface`, a point of the surface of the water under the hips.
+pub fn swimming(surface: Vec3, yaw: f32, phase: f32) -> Skeleton {
+    let root = Mat4::from_rotation_translation(Quat::from_rotation_y(yaw), surface);
+    let roll = 0.22 * phase.sin();
+    let hips = root * Mat4::from_translation(Vec3::Y * -0.10) * Mat4::from_rotation_x(1.46);
+    let kick = 0.20 * (phase * 3.0).sin();
+    let (lt, ls, _) = leg(1.0, 0.0, kick, 0.16 - kick * 0.6);
+    let (rt, rs, _) = leg(-1.0, 0.0, -kick, 0.16 + kick * 0.6);
+    let body = hips * Mat4::from_rotation_y(roll);
+    let head = body * Mat4::from_translation(PLAIN.neck) * Mat4::from_rotation_x(-0.75);
+    let side = |s: f32| {
+        let shoulder = body.transform_point3(Vec3::new(s * PLAIN.shoulder.x, PLAIN.shoulder.y, PLAIN.shoulder.z));
+        // Ahead over the water and back under it
+        let a = -phase + if s > 0.0 { 0.0 } else { std::f32::consts::PI };
+        let dir = |d: Vec3| root.transform_vector3(d).normalize_or(d);
+        arm(shoulder, shoulder + root.transform_vector3(Vec3::new(s * 0.08, 0.34 * a.sin(), 0.50 * a.cos())), dir(Vec3::NEG_Y), dir(Vec3::new(s, 0.7, 0.0)))
+    };
+    let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0), side(1.0));
+    Skeleton { weapon: body, body, head, legs: [hips * lt, hips * ls, hips * rt, hips * rs], arms: [ru, rf, lu, lf], pelvis: hips, hinges: [rh, lh] }
+}
+
+/// The bones of somebody in plain clothes.
+pub fn plain(p: &SoldierPose) -> Skeleton {
+    pose(p, &PLAIN)
 }
 
 /// Somebody in plain clothes, with the skeleton of a soldier.
 pub fn submit_passerby(renderer: &mut Renderer, p: &SoldierPose, look: &Look) {
-    // Without a vest the arms hang closer
-    let s = pose(p, &Frame { shoulder: Vec3::new(0.176, 0.430, -0.005), ..FRAME });
-    let size = Mat4::from_translation(p.ground) * Mat4::from_scale(Vec3::splat(look.height)) * Mat4::from_translation(-p.ground);
-    let center = p.ground + Vec3::new(0.0, 0.9, 0.0);
+    let s = plain(p);
+    film(p, &s, look.height);
+    submit_figure(renderer, &s, p.ground, look);
+}
+
+/// The clothes and the body of `look` over the bones of somebody at `ground`.
+pub fn submit_figure(renderer: &mut Renderer, s: &Skeleton, ground: Vec3, look: &Look) {
+    let size = Mat4::from_translation(ground) * Mat4::from_scale(Vec3::splat(look.height)) * Mat4::from_translation(-ground);
+    let center = ground + Vec3::new(0.0, 0.9, 0.0);
     let mut part = |mesh: MeshId, m: Mat4, tint: [f32; 4]| renderer.submit(mesh, InstanceRaw::new(size * m, tint), center, CULL_RADIUS);
-    part(if look.coat { MeshId::CivicCoat } else { MeshId::CivicTorso }, s.body, look.shirt);
-    part(MeshId::CivicHips, s.pelvis, look.trousers);
+    let bare = matches!(look.wear, Wear::Trunks | Wear::Swimsuit);
+    part(if bare { MeshId::BareTorso } else if look.coat { MeshId::CivicCoat } else { MeshId::CivicTorso }, s.body, if bare { look.skin } else { look.shirt });
+    if look.wear == Wear::Swimsuit {
+        part(MeshId::Swimsuit, s.body, look.shirt);
+    }
+    // Without a shirt over them, the shorts cover the end of the trunk of whoever sits
+    let pelvis = if look.wear == Wear::Trunks { s.pelvis * Mat4::from_scale_rotation_translation(Vec3::new(1.08, 1.0, 1.10), Quat::IDENTITY, Vec3::Y * -0.045) } else { s.pelvis };
+    part(MeshId::CivicHips, pelvis, if look.wear == Wear::Swimsuit { look.shirt } else { look.trousers });
     part(MeshId::CivicHead, s.head, look.skin);
     match look.cut {
         Hair::None => {}
@@ -467,21 +1179,31 @@ pub fn submit_passerby(renderer: &mut Renderer, p: &SoldierPose, look: &Look) {
         Hair::Cap => part(MeshId::CivicCap, s.head, look.trousers),
     }
     for k in 0..2 {
-        part(MeshId::CivicUpperArm, s.arms[2 * k], look.shirt);
+        part(MeshId::CivicUpperArm, s.arms[2 * k], if bare { look.skin } else { look.shirt });
         part(MeshId::CivicForearm, s.arms[2 * k + 1], if look.sleeves { look.shirt } else { look.skin });
         part(MeshId::CivicHand, s.arms[2 * k + 1], look.skin);
-        part(MeshId::CivicThigh, s.legs[2 * k], look.trousers);
-        part(MeshId::CivicShin, s.legs[2 * k + 1], look.trousers);
+        if look.wear == Wear::Street {
+            part(MeshId::CivicThigh, s.legs[2 * k], look.trousers);
+            part(MeshId::CivicShin, s.legs[2 * k + 1], look.trousers);
+            continue;
+        }
+        part(MeshId::CivicThigh, s.legs[2 * k], look.skin);
+        part(MeshId::BareShin, s.legs[2 * k + 1], look.skin);
+        if look.wear != Wear::Swimsuit {
+            part(MeshId::Shorts, s.legs[2 * k], look.trousers);
+        }
     }
 }
 
 /// First-person arms and weapon. `view` maps (-right, up, forward) eye space to world space and
 /// `weapon_local` places the weapon in that same space.
 #[allow(clippy::too_many_arguments)]
-pub fn submit_viewmodel(renderer: &mut Renderer, view: Mat4, weapon_local: Mat4, weapon: WeaponKind, reload: f32, offhand: Option<(Offhand, f32)>, outfit: Outfit, tint: [f32; 4]) -> Mat4 {
-    let (arms, hinges) = arms(&weapon_local, weapon, reload, offhand, Vec3::new(-0.23, -0.34, 0.02), Vec3::new(0.13, -0.40, 0.14));
+pub fn submit_viewmodel(renderer: &mut Renderer, view: Mat4, weapon_local: Mat4, weapon: WeaponKind, reload: f32, pump_z: f32, offhand: Option<(Offhand, f32)>, outfit: Outfit, tint: [f32; 4]) -> Mat4 {
+    let (arms, hinges) = arms(&weapon_local, weapon, reload, offhand, Vec3::new(-0.23, -0.34, 0.02), Vec3::new(0.13, -0.40, 0.14), pump_z);
     if let Some((mesh, m)) = held(offhand, arms[3]) {
         renderer.submit_uncullable(mesh, InstanceRaw::new(view * m, [1.0; 4]));
+    } else if let Some((mesh, m)) = held_reload_mag(weapon, reload, offhand, arms[3]) {
+        renderer.submit_uncullable(mesh, InstanceRaw::new(view * m, tint));
     }
     let id = outfit.character();
     let textured = renderer.character_frame(id).is_some();
@@ -495,8 +1217,27 @@ pub fn submit_viewmodel(renderer: &mut Renderer, view: Mat4, weapon_local: Mat4,
         renderer.submit_uncullable(mesh, InstanceRaw::new(view * m, tint));
     }
     let world = view * weapon_local;
-    renderer.submit_uncullable(outfit.weapon(weapon), InstanceRaw::new(world, tint));
+    let gun = Detail::of(renderer).pick(outfit.weapon(weapon));
+    renderer.submit_uncullable(gun, InstanceRaw::new(world, tint));
     world
+}
+
+/// First-person arms with nothing in the hands. `hands` are the palms, right and left, in the space of `view`
+/// (-right, up, forward).
+pub fn submit_bare_hands(renderer: &mut Renderer, view: Mat4, hands: [Vec3; 2], outfit: Outfit, tint: [f32; 4]) {
+    let side = |s: f32, at: Vec3| arm(Vec3::new(s * 0.21, -0.36, 0.02), at, Vec3::new(-s * 0.55, -1.0, 0.0).normalize(), Vec3::new(s * 0.80, -1.0, -0.15));
+    let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0, hands[0]), side(1.0, hands[1]));
+    let arms = [ru, rf, lu, lf];
+    let id = outfit.character();
+    if renderer.character_frame(id).is_some() {
+        let still = Mat4::IDENTITY;
+        let s = Skeleton { weapon: still, body: still, head: still, legs: [still; 4], arms, pelvis: still, hinges: [rh, lh] };
+        renderer.submit_character_arms(id, &s.palette().map(|m| view * m), tint);
+        return;
+    }
+    for (mesh, m) in outfit.bind_arms().into_iter().zip(arms) {
+        renderer.submit_uncullable(mesh, InstanceRaw::new(view * m, tint));
+    }
 }
 
 /// Barrels of the rotary gun held at `weapon_mat`, turned by `angle`.
@@ -510,24 +1251,81 @@ pub fn submit_barrels(renderer: &mut Renderer, weapon_mat: Mat4, angle: f32, fps
     }
 }
 
-/// Emissive muzzle flash matrix at the weapon's muzzle.
-pub fn flash_matrix(weapon_mat: Mat4, weapon: WeaponKind, size: f32, spin: f32) -> Mat4 {
+/// Multi-plane volumetric muzzle flash (central hot tongue + crossed flash-hider star petals)
+/// tailored to each weapon's [`MuzzleProfile`](crate::game::weapons::MuzzleProfile).
+pub fn submit_muzzle_flash(renderer: &mut Renderer, weapon_mat: Mat4, weapon: WeaponKind, strength: f32, fps: bool) {
+    let k = strength.clamp(0.0, 1.0);
+    if k <= 0.05 {
+        return;
+    }
+    let p = weapon.muzzle_profile();
     let [y, z] = weapon.muzzle_local();
-    weapon_mat * Mat4::from_translation(Vec3::new(0.0, y, z + size * 0.6)) * Mat4::from_rotation_z(spin) * Mat4::from_scale(Vec3::new(size, size, size * 1.8))
+    let scale_k = if fps { 0.62 } else { 1.0 };
+    let size = p.flash_size * scale_k * (0.45 + 0.65 * k);
+    let spin = k * 5.7 + weapon.index() as f32 * 0.73;
+    let origin = weapon_mat * Mat4::from_translation(Vec3::new(0.0, y, z + size * 0.45));
+    let world_pos = origin.w_axis.truncate();
+
+    // Hot white-tinted inner core + weapon-colored outer flash tongue.
+    let outer = [p.core_color[0], p.core_color[1], p.core_color[2], p.core_color[3] * (0.65 + 0.35 * k)];
+    let core = [
+        (p.core_color[0] + 0.35).min(1.0),
+        (p.core_color[1] + 0.35).min(1.0),
+        (p.core_color[2] + 0.45).min(1.0),
+        (p.core_color[3] + 0.65) * (0.7 + 0.3 * k),
+    ];
+
+    let mut emit = |m: Mat4, color: [f32; 4]| {
+        let inst = InstanceRaw::new(m, color);
+        if fps {
+            renderer.submit_uncullable(MeshId::Particle, inst);
+        } else {
+            renderer.submit(MeshId::Particle, inst, world_pos, size * 3.0 + 0.6);
+        }
+    };
+
+    // 1. Forward elongated central flash tongue.
+    let tongue = origin
+        * Mat4::from_translation(Vec3::new(0.0, 0.0, size * p.flash_stretch * 0.28))
+        * Mat4::from_rotation_z(spin)
+        * Mat4::from_scale(Vec3::new(size * 0.78, size * 0.78, size * p.flash_stretch));
+    emit(tongue, outer);
+
+    // 2. Incandescent inner core right at the muzzle crown.
+    let inner = origin
+        * Mat4::from_rotation_z(-spin * 0.7)
+        * Mat4::from_scale(Vec3::new(size * 0.52, size * 0.52, size * (p.flash_stretch * 0.55)));
+    emit(inner, core);
+
+    // 3. Crossed transverse flash-hider star petals (orthogonal X/Y planes for 3D volume at any angle).
+    if p.petal_scale > 0.1 {
+        let spread = size * p.petal_scale;
+        let thick = size * 0.26;
+        let depth = size * 0.42;
+        let p1 = origin
+            * Mat4::from_rotation_z(spin)
+            * Mat4::from_scale(Vec3::new(spread * 1.45, thick, depth));
+        let p2 = origin
+            * Mat4::from_rotation_z(spin + std::f32::consts::FRAC_PI_2)
+            * Mat4::from_scale(Vec3::new(spread * 1.45, thick, depth));
+        emit(p1, outer);
+        emit(p2, outer);
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::game::gait;
     use super::*;
 
     fn test_pose(weapon: WeaponKind, stride: f32, phase: f32) -> SoldierPose {
-        SoldierPose { ground: Vec3::ZERO, yaw: 0.0, stride, phase, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon, unarmed: None, seated: false, crouch: 0.0, prone: 0.0, offhand: None, outfit: Outfit::Officer, tint: [1.0; 4] }
+        SoldierPose { ground: Vec3::ZERO, yaw: 0.0, stride, phase, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon, unarmed: None, seated: false, crouch: 0.0, prone: 0.0, sights: 1.0, tilt: 0.0, offhand: None, haul: None, outfit: Outfit::Officer, tint: [1.0; 4] }
     }
 
     #[test]
     fn two_bone_ik_preserves_bone_lengths() {
         for t in [Vec3::new(0.2, 0.1, 0.4), Vec3::new(0.0, -0.05, 0.12), Vec3::new(2.0, 0.0, 0.0)] {
-            let (e, h) = solve_two_bone(Vec3::ZERO, t, 0.29, 0.33, Vec3::new(-0.4, -1.0, 0.0));
+            let (e, h) = solve_two_bone(Vec3::ZERO, t, 0.29, 0.33, Vec3::new(-0.4, -1.0, 0.0), 0.618);
             assert!((e.length() - 0.29).abs() < 1e-3);
             assert!((h.distance(e) - 0.33).abs() < 1e-3);
         }
@@ -560,16 +1358,59 @@ mod tests {
         assert!(legs.iter().chain(&arms).all(|m| m.determinant() > 0.99));
     }
 
+    /// A walk always has a foot down. A run flies for a moment, but not much, and no sole goes under the ground.
     #[test]
     fn feet_stay_on_the_ground_through_the_gait() {
-        for stride in [0.0f32, 0.5, 1.0, 1.35] {
-            for i in 0..32 {
-                let s = pose(&test_pose(WeaponKind::AssaultRifle, stride, i as f32 * 0.2), &FRAME);
-                let sole = |m: Mat4| [-0.07f32, 0.16].map(|z| m.transform_point3(Vec3::new(0.0, -(SHIN + BOOT), z)).y).into_iter().fold(f32::MAX, f32::min);
+        for (speed, flies) in [(0.0, 0.02), (0.8, 0.02), (gait::WALK, 0.02), (gait::RUN, 0.13), (gait::SPRINT, 0.22)] {
+            let stride = gait::stride(speed);
+            let mut landed = 0;
+            for i in 0..64 {
+                let s = pose(&test_pose(WeaponKind::AssaultRifle, stride, i as f32 * 0.1), &FRAME);
+                let sole = |m: Mat4| [legs::HEEL, legs::TOE].map(|z| m.transform_point3(Vec3::new(0.0, -legs::SOLE, z)).y).into_iter().fold(f32::MAX, f32::min);
                 let low = sole(s.legs[1]).min(sole(s.legs[3]));
-                assert!(low.abs() < 0.02, "stride {stride} step {i}: sole at {low}");
+                assert!(low > -0.005 && low < flies, "{speed} m/s step {i}: sole at {low}");
+                landed += (low < 0.005) as u32;
+            }
+            assert!(landed > 24, "{speed} m/s: on the ground in {landed} of 64");
+        }
+    }
+
+    /// Walking anywhere while aiming ahead, whoever is planted does not move over the ground.
+    #[test]
+    fn planted_feet_do_not_slide() {
+        for (speed, crouch) in [(gait::WALK, 0.0), (gait::CROUCH, 1.0), (gait::RUN, 0.0), (gait::SPRINT, 0.0)] {
+            for way in [0.0f32, 0.8, 1.57, 2.4, 3.14, -1.0] {
+                let at = |i: i32| {
+                    let phase = i as f32 * 0.02;
+                    let walked = phase / gait::cadence(speed);
+                    let p = SoldierPose { ground: Vec3::new(way.sin(), 0.0, way.cos()) * walked, move_angle: way, crouch, ..test_pose(WeaponKind::AssaultRifle, gait::stride(speed), phase) };
+                    let s = pose(&p, &FRAME);
+                    [s.legs[1], s.legs[3]].map(|m| [legs::HEEL, legs::TOE].map(|z| m.transform_point3(Vec3::new(0.0, -legs::SOLE, z))))
+                };
+                for i in 0..314 {
+                    for (a, b) in at(i).into_iter().zip(at(i + 1)) {
+                        let slip = (0..2).filter(|&k| a[k].y < 0.001 && b[k].y < 0.001).map(|k| a[k].distance(b[k])).fold(f32::MAX, f32::min);
+                        assert!(slip == f32::MAX || slip < 0.0015, "{speed} m/s to {way}, step {i}: {slip} m");
+                    }
+                }
             }
         }
+    }
+
+    #[test]
+    fn low_walk_alternates_support_and_recoil_moves_the_stock() {
+        let mut p = test_pose(WeaponKind::AssaultRifle, 0.55, 0.0);
+        p.crouch = 1.0;
+        let first = pose(&p, &FRAME);
+        p.phase = std::f32::consts::PI;
+        let second = pose(&p, &FRAME);
+        let ankle = |m: Mat4| m.transform_point3(-Vec3::Y * SHIN).y;
+        assert!(ankle(first.legs[1]) > ankle(first.legs[3]) + 0.03);
+        assert!(ankle(second.legs[3]) > ankle(second.legs[1]) + 0.03);
+        p.recoil = 1.0;
+        let fired = pose(&p, &FRAME);
+        assert!(fired.weapon.w_axis.z < second.weapon.w_axis.z - 0.04);
+        assert!(fired.body.z_axis.y > second.body.z_axis.y);
     }
 
     #[test]
@@ -579,6 +1420,37 @@ mod tests {
             let [y, z] = w.muzzle_local();
             assert!(s.weapon.transform_point3(Vec3::new(0.0, y, z)).distance(muzzle_world(Vec3::ZERO, 0.0, w)) < 0.08);
         }
+    }
+
+    #[test]
+    fn somebody_slung_hangs_on_both_sides_of_the_shoulder() {
+        for yaw in [0.0f32, 1.3] {
+            let at = shoulder_of(Vec3::ZERO, yaw);
+            let s = pose(&SoldierPose { ground: at, yaw, haul: Some(Hauling::Slung), ..test_pose(WeaponKind::Smg, 0.0, 0.0) }, &FRAME);
+            // Seen from the carrier
+            let local = |m: Mat4, p: Vec3| Quat::from_rotation_y(-yaw) * m.transform_point3(p);
+            let head = local(s.head, Vec3::Y * 0.15);
+            assert!(head.z < -0.3 && head.y < 1.35 && head.y > 0.5, "head at {head}");
+            for shin in [s.legs[1], s.legs[3]] {
+                let foot = local(shin, Vec3::new(0.0, -(SHIN + BOOT), 0.0));
+                assert!(foot.z > 0.2 && foot.y < 1.1 && foot.y > 0.3, "foot at {foot}");
+            }
+            for fore in [s.arms[1], s.arms[3]] {
+                assert!(local(fore, Vec3::new(0.0, -(FOREARM + PALM), 0.0)).y > 0.05);
+            }
+        }
+    }
+
+    #[test]
+    fn busy_hands_reach_what_they_hold() {
+        let hand = |haul, k: usize| pose(&SoldierPose { haul: Some(haul), ..test_pose(WeaponKind::AssaultRifle, 0.0, 0.0) }, &FRAME).arms[k].transform_point3(Vec3::new(0.0, -(FOREARM + PALM), 0.0));
+        for k in [1, 3] {
+            let at = hand(Hauling::Load(1.0), k);
+            assert!(at.z > 0.4 && (at.y - 1.0).abs() < 0.12, "{at}");
+        }
+        assert!(hand(Hauling::Drag, 3).z < -0.2);
+        let legs = hand(Hauling::Shoulder, 3);
+        assert!(legs.z > 0.2 && legs.y > 1.0, "{legs}");
     }
 
     #[test]

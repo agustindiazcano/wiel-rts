@@ -1,0 +1,96 @@
+# BIG CITY: the soldiers of the military base and the insides of its barracks.
+# Run it with --maps and an empty folder. `sites` lists the buildings.
+fixeddt 0.0166
+god on
+hud off
+map bigcity
+traffic off
+tod day
+skip
+wait 0.5
+cam tactical
+tp 736 -480
+base
+cam pose 700 26 -520 736 0 -566
+wait 2
+screenshot sandbox/out/base_01_barracks.png
+cam pose 637 2.6 -571 643 1.2 -575
+frames 4
+screenshot sandbox/out/base_02_yard.png
+cam pose 700 3.4 -522 704 1.0 -536
+wait 3
+screenshot sandbox/out/base_03_drill.png
+cam pose 638.5 2.6 -571.5 638.5 2.2 -580
+frames 4
+screenshot sandbox/out/base_04_door.png
+cam pose 648 3 -468 638 1 -454
+frames 4
+screenshot sandbox/out/base_05_tanks.png
+cam pose 704 3 -618 704 1.5 -604
+frames 4
+screenshot sandbox/out/base_06_gate.png
+enter barracks 0
+cam pose 642.35 2.75 -585.60 632.25 0.85 -584.60
+frames 4
+screenshot sandbox/out/base_07_bunks.png
+enter barracks 0
+cam pose 643.25 2.75 -585.00 646.45 0.95 -588.20
+frames 4
+screenshot sandbox/out/base_08_washroom.png
+enter mess 0
+cam pose 646.65 2.85 -567.90 636.25 0.95 -563.00
+frames 4
+screenshot sandbox/out/base_09_mess.png
+enter mess 0
+cam pose 635.65 2.55 -567.80 631.75 1.05 -562.00
+frames 4
+screenshot sandbox/out/base_10_mess_line.png
+enter command 0
+cam pose 689.10 2.75 -567.90 696.50 1.05 -561.50
+frames 4
+screenshot sandbox/out/base_11_command.png
+enter command 0
+cam pose 688.00 2.65 -567.40 685.00 0.95 -561.00
+frames 4
+screenshot sandbox/out/base_12_commander.png
+enter armory 0
+cam pose 661.25 2.65 -568.10 658.75 1.35 -560.00
+frames 4
+screenshot sandbox/out/base_13_armory.png
+enter armory 0
+cam pose 652.35 2.65 -564.10 663.25 1.05 -560.80
+frames 4
+screenshot sandbox/out/base_14_armory_back.png
+gfx photoreal
+tp 736 -480
+cam pose 700 3.4 -522 704 1.0 -536
+wait 1
+screenshot sandbox/out/base_20_photo_drill.png
+cam pose 637 2.6 -571 643 1.2 -575
+wait 1
+screenshot sandbox/out/base_23_photo_yard.png
+enter barracks 0
+cam pose 642.35 2.75 -585.60 632.25 0.85 -584.60
+frames 4
+screenshot sandbox/out/base_30_photo_bunks.png
+enter mess 0
+cam pose 646.65 2.85 -567.90 636.25 0.95 -563.00
+frames 4
+screenshot sandbox/out/base_31_photo_mess.png
+enter command 0
+cam pose 689.10 2.75 -567.90 696.50 1.05 -561.50
+frames 4
+screenshot sandbox/out/base_32_photo_command.png
+enter armory 0
+cam pose 661.25 2.65 -568.10 658.75 1.35 -560.00
+frames 4
+screenshot sandbox/out/base_33_photo_armory.png
+# Creatures at the gate
+gfx toaster
+tp 736 -480
+horde infected 6 704 -628
+cam pose 712 5 -596 703 0.8 -614
+wait 2
+screenshot sandbox/out/base_40_fight.png
+base
+quit

@@ -17,6 +17,7 @@ use wiel_engine::types::InstanceRaw;
 use crate::game::allies::AllyShot;
 use crate::game::cinematic::CinematicEvent;
 use crate::game::effects::Effects;
+use crate::game::gait;
 use crate::game::flak::Flak;
 use crate::game::ids::MeshId;
 use crate::game::insertion::rotor_wash;
@@ -179,6 +180,8 @@ pub struct Assault {
     lens: Option<(f32, f32)>,
     /// Sounds of the last update.
     pub noises: Vec<(Sfx, Vec3)>,
+    /// Aircraft lift-offs since the last sound update. `true` marks a rotorcraft.
+    pub takeoffs: Vec<(bool, Vec3)>,
 }
 
 fn on_ground(p: Vec2) -> Vec3 {
@@ -595,7 +598,7 @@ fn cast() -> Vec<Actor> {
 
 impl Assault {
     pub fn new() -> Self {
-        Self { active: false, landed: false, t: 0.0, cast: Vec::new(), tanks: [Tank::default(); 2], lens: None, noises: Vec::with_capacity(32) }
+        Self { active: false, landed: false, t: 0.0, cast: Vec::new(), tanks: [Tank::default(); 2], lens: None, noises: Vec::with_capacity(32), takeoffs: Vec::with_capacity(4) }
     }
 
     pub fn start(&mut self) {
@@ -648,6 +651,18 @@ impl Assault {
         jets.chain(rotors).chain(crafts).chain(drops).min_by(|a, b| a.0.distance_squared(ear).total_cmp(&b.0.distance_squared(ear)))
     }
 
+    /// Closest helicopter and fighter positions in the ongoing assault sequence.
+    pub fn aircraft(&self, ear: Vec3) -> [Option<Vec3>; 2] {
+        if !self.landed || self.t >= GONE {
+            return [None, None];
+        }
+        let t = self.t;
+        [
+            (0..3).filter_map(|k| osprey(t, k)).map(|o| o.0).chain((0..DROP_LANES.len()).filter(|_| self.active).filter_map(|k| dropper(t, k)).map(|d| d.0)).min_by(|a, b| a.distance_squared(ear).total_cmp(&b.distance_squared(ear))),
+            (0..3).filter_map(|k| jet(t, k)).filter(|j| j.thrust > 0.1).map(|j| j.pos).min_by(|a, b| a.distance_squared(ear).total_cmp(&b.distance_squared(ear))),
+        ]
+    }
+
     /// Runs the sequence, and what is left of it afterwards.
     pub fn update(&mut self, dt: f32, skip: bool, camera: &mut TacticalCamera, effects: &mut Effects, ord: &mut Ordnance, flak: &mut Flak) -> CinematicEvent {
         self.noises.clear();
@@ -665,10 +680,23 @@ impl Assault {
         }
         let t = self.t;
         self.wind(before, effects, ord);
+        if !skip && before < LIFT_OFF && t >= LIFT_OFF {
+            if let Some((pos, _, _)) = osprey(t, 0) {
+                self.takeoffs.push((true, pos));
+            }
+        }
         if !self.active {
             return CinematicEvent::None;
         }
         if !skip {
+            for k in 0..3 {
+                let launch = LAUNCH[1].t + LAUNCH_GAP * k as f32;
+                if before < launch && t >= launch {
+                    if let Some(j) = jet(t, k) {
+                        self.takeoffs.push((false, j.pos));
+                    }
+                }
+            }
             // The truck fires in its own shot.
             if before < SHOTS[6] - 0.5 && t >= SHOTS[6] - 0.5 {
                 flak.salvo(8);
@@ -760,7 +788,7 @@ impl Assault {
     fn gunfire(&mut self, before: f32, effects: &mut Effects, ord: &mut Ordnance) {
         const RATE: f32 = 9.0;
         let t = self.t;
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for a in &self.cast {
             let beat = |t: f32| (t * RATE + a.seed * 5.0) as u32;
             if beat(before) == beat(t) {
@@ -827,7 +855,7 @@ impl Assault {
                 self.noises.push((Sfx::M249, muzzle));
                 if (t * 5.5) as u32 % 3 == 0 {
                     let hit = foe + Vec3::new(rng.gen_range(-4.0..4.0), 0.0, rng.gen_range(-1.0..4.0));
-                    ord.explosion(on_ground(Vec2::new(hit.x, hit.z)), 0.45);
+                    ord.burst(on_ground(Vec2::new(hit.x, hit.z)), 0.45);
                 }
             }
         }
@@ -914,7 +942,7 @@ impl Assault {
         const RATE: f32 = 12.0;
         let t = self.t;
         let Some(e) = eyes(t).filter(|e| e.firing && (before * RATE) as u32 != (t * RATE) as u32) else { return };
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let right = e.dir.cross(Vec3::Y).normalize_or(Vec3::X);
         let muzzle = e.eye + e.dir * 1.05 + right * 0.07 - Vec3::Y * 0.10;
         let miss = Vec3::new(rng.gen_range(-0.02..0.02), rng.gen_range(-0.012..0.022), rng.gen_range(-0.02..0.02));
@@ -933,7 +961,7 @@ impl Assault {
         let kick = if e.firing { 1.0 - (t * 12.0).fract() } else { 0.0 };
         let sway = Vec3::new(0.007 * (t * 4.5).sin(), -0.008 * (t * 9.0).sin().abs(), 0.0) * e.stride;
         let local = Mat4::from_translation(Vec3::new(-0.085, -0.165, 0.33 - 0.035 * kick) + sway) * Mat4::from_rotation_x(-0.030 * kick);
-        soldier::submit_viewmodel(renderer, view, local, WeaponKind::AssaultRifle, 0.0, None, Outfit::Marine, [0.72, 0.92, 1.18, 1.0]);
+        soldier::submit_viewmodel(renderer, view, local, WeaponKind::AssaultRifle, 0.0, 0.0, None, Outfit::Marine, [0.72, 0.92, 1.18, 1.0]);
         if self.view() == View::NightVision {
             let from = e.eye + e.dir * 0.9 + right * 0.085 - up * 0.10;
             let to = e.eye + e.dir * 42.0;
@@ -1001,7 +1029,7 @@ impl Assault {
                 self.noises.push((if size > 0.5 { Sfx::Boom } else { Sfx::M249 }, from));
             }
             if before < at && t >= at {
-                ord.explosion(ground, size);
+                ord.burst(ground, size);
             }
         }
     }
@@ -1059,7 +1087,7 @@ impl Assault {
         }
         for (at, x, z, size) in LAND {
             if now(at) {
-                ord.explosion(on_ground(Vec2::new(x, z)), size * 1.35);
+                ord.burst(on_ground(Vec2::new(x, z)), size * 1.35);
             }
         }
     }
@@ -1075,7 +1103,7 @@ impl Assault {
         if !self.landed || self.active {
             return;
         }
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for (k, tank) in self.tanks.iter_mut().enumerate() {
             let (at, rot, _) = armor(GONE, k);
             tank.recoil = (tank.recoil - dt * 9.0).max(0.0);
@@ -1292,9 +1320,9 @@ impl Assault {
                 })) {
                     let moving = s.moving as i32 as f32;
                     soldier::submit_soldier(renderer, &SoldierPose {
-                        ground: s.ground, yaw: s.yaw, stride: 0.9 * moving, phase: s.walked * 1.9 + a.seed * 6.0, move_angle: 0.0, lean: 0.09 * moving,
+                        ground: s.ground, yaw: s.yaw, stride: gait::stride(JOG) * moving, phase: s.walked * gait::cadence(JOG) + a.seed * 6.0, move_angle: 0.0, lean: 0.09 * moving,
                         recoil: if s.burst { (1.0 - (t * 9.0 + a.seed * 5.0).fract() * 1.6).max(0.0) } else { 0.0 },
-                        reload: 0.0, death: s.death, weapon: a.weapon, unarmed: None, seated: false, crouch: 0.0, prone: 0.0, offhand: None, outfit: a.outfit,
+                        reload: 0.0, death: s.death, weapon: a.weapon, unarmed: None, seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None, haul: None, outfit: a.outfit,
                         tint: if a.outfit == Outfit::Marine { [0.72, 0.92, 1.18, 1.0] } else { [1.0; 4] },
                     });
                     // Strobes that tell friends from enemies on the thermal camera
@@ -1385,7 +1413,7 @@ impl Assault {
             let yaw = to.x.atan2(to.z);
             soldier::submit_soldier(renderer, &SoldierPose {
                 ground: g, yaw, stride: 0.0, phase: 0.0, move_angle: 0.0, lean: -0.05, recoil: 0.0, reload: 0.0, death: 0.0, weapon: WeaponKind::AssaultRifle,
-                unarmed: Some(0.75), seated: false, crouch: 0.0, prone: 0.0, offhand: None, outfit: Outfit::Garrison, tint: [1.0; 4],
+                unarmed: Some(0.75), seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None, haul: None, outfit: Outfit::Garrison, tint: [1.0; 4],
             });
             let turn = Quat::from_rotation_y(yaw);
             let aim = turn * Quat::from_rotation_x(-to.y.atan2(to.x.hypot(to.z)));
@@ -1441,7 +1469,7 @@ impl Assault {
                 soldier::submit_soldier(renderer, &SoldierPose {
                     ground: j.pos, yaw: j.yaw, stride: if walking { 0.35 } else { 0.0 }, phase: t * 5.0 + n as f32, move_angle: 0.0, lean: if j.aboard { 0.10 } else { 0.0 },
                     recoil: 0.0, reload: 0.0, death: 0.0, weapon: WeaponKind::Smg, unarmed: if j.landed { None } else { Some(if j.aboard { 0.0 } else { 1.0 }) },
-                    seated: false, crouch: 0.0, prone: 0.0, offhand: None, outfit: Outfit::Marine, tint: [0.72, 0.92, 1.18, 1.0],
+                    seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None, haul: None, outfit: Outfit::Marine, tint: [0.72, 0.92, 1.18, 1.0],
                 });
                 if j.canopy > 0.02 {
                     // Once down, the canopy collapses beside its owner.

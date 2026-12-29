@@ -1,0 +1,84 @@
+# The panel of the map editor: its five tabs, a mission built from nothing, and trying it.
+# Always run it with its own folder, or it replaces your saved maps:
+#   wiel_rts.exe --headless --size 1920x1009 --maps sandbox/out/maps --script sandbox/editor_ui_tour.txt
+fixeddt 0.016
+god on
+make new 2 medium hills grass 3
+make name Two hills
+make brief Hold the crossroads until the machines come. Then take the hill.
+make road asphalt -60 -20 60 20 9
+make road dirt 0 0 -20 60 5
+make lake 45 -45 14 2
+make unit start 0 6 0
+make unit rifleman 3 4
+make unit gunner -3 4
+make unit build_gun 8 14
+make unit build_wall 0 18
+make unit build_tower -9 14
+make unit item_medkit 4 8
+make unit fire -6 9
+make unit rex 30 30 3
+make unit nest_runner -30 40
+make unit goal 40 20
+make unit whirlpool 45 -45
+make set wave_height 0.4
+make set mode mission
+make set goal_kills 20
+make set enemy_waves own_mix
+editor add container 14 4 0.4
+editor add tree 18 -6
+cam orbit 0.6 0.7 60
+frames 5
+screenshot sandbox/out/editorui_01_objects.png
+editor press UNITS
+make unit medic 6 6
+frames 3
+screenshot sandbox/out/editorui_02_unit.png
+editor press TERRAIN
+editor press RAISE
+mouse 0.40 0.55
+frames 3
+screenshot sandbox/out/editorui_03_terrain.png
+editor press SKY
+editor press STORM
+frames 60
+screenshot sandbox/out/editorui_04_storm.png
+editor press FOG
+frames 30
+screenshot sandbox/out/editorui_05_fog.png
+make preset clear
+make set hour 18.25
+make set halo 1.5
+make set sun_heading 200
+frames 3
+screenshot sandbox/out/editorui_06_dusk.png
+editor press RULES
+editor press ENEMY WAVES
+editor press OWN MIX
+frames 3
+screenshot sandbox/out/editorui_07_rules.png
+editor press NEW
+frames 3
+screenshot sandbox/out/editorui_08_new.png
+editor press BACK
+editor press OBJECTS
+editor press SEARCH
+key b on
+frames 1
+key b off
+key a on
+frames 1
+key a off
+key r on
+frames 1
+key r off
+frames 2
+screenshot sandbox/out/editorui_09_search.png
+editor press OBJECTS
+make set hour 13
+editor save
+editor press EXPORT
+editor press PLAY
+frames 90
+screenshot sandbox/out/editorui_10_playing.png
+quit

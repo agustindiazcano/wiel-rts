@@ -5,12 +5,15 @@ use std::time::{Duration, Instant};
 
 use glam::{Vec2, Vec3};
 
+use wiel_engine::memory::{CacheMode, MemoryBudget};
 use wiel_engine::mesh::{build_parallel, OptimizedMesh};
 use wiel_engine::renderer::Renderer;
 
-use super::custom::{Made, Recipe, Season, Waves, Weather, What, SLOTS};
+use super::custom::{Made, Recipe, Season, Waves, What, SLOTS};
+use super::custom::{dials, dials::Dial, Blaze, Gear, Kind};
+use super::items::{Item, ItemKind};
 use super::ids::MapId;
-use super::models::{custom, custom_tile, terrain_height};
+use super::models::{build_all_meshes, custom, custom_tile, terrain_height};
 use super::weapons::WeaponKind;
 use super::weather::WeatherShow;
 use super::world::World;
@@ -26,16 +29,68 @@ const DEFAULT_SQUAD: usize = 4;
 pub struct Workshop {
     /// Map that `switch_map` opens.
     pub slot: usize,
-    /// Every mesh of the game: the renderer takes the whole list when the ground changes.
-    pub meshes: Vec<OptimizedMesh>,
+    /// Every mesh of the game: the renderer takes the whole list when the ground changes. They are some 94 MiB that
+    /// only maps made in the editor use, so a PC with little memory lets go of them on the others.
+    pub(super) meshes: Vec<OptimizedMesh>,
+    /// The list being made again, away from the frame: it takes several seconds.
+    making: Option<std::thread::JoinHandle<Vec<OptimizedMesh>>>,
     /// Large ones of the other maps, out of the list while the ground is sculpted: it is sent whole with every change.
     aside: Vec<(usize, OptimizedMesh)>,
     pub weather: WeatherShow,
     /// When the ground may be sent again, so that sculpting does not take every frame.
     due: Option<Instant>,
+    /// Hours that passed since the battle began, on a map where days pass.
+    pub passed: f32,
+    pub mission: Mission,
+    /// Seconds until the nests and the fires act again.
+    nest_time: f32,
+    fire_time: f32,
     /// Milliseconds that the last change of the ground took.
     pub cost: f32,
 }
+
+impl Workshop {
+    pub fn keep_meshes(&mut self, meshes: Vec<OptimizedMesh>) {
+        self.meshes = meshes;
+    }
+
+    /// Whether every mesh is at hand. If not, somebody starts making them.
+    pub(super) fn has_meshes(&mut self) -> bool {
+        if self.meshes.is_empty() {
+            let job = self.making.get_or_insert_with(|| std::thread::spawn(build_all_meshes));
+            if !job.is_finished() {
+                return false;
+            }
+            self.meshes = self.making.take().and_then(|job| job.join().ok()).unwrap_or_default();
+        }
+        !self.meshes.is_empty()
+    }
+
+    /// Frees the list and what was made of it.
+    fn drop_meshes(&mut self) {
+        self.meshes = Vec::new();
+        self.making.take_if(|job| job.is_finished());
+    }
+}
+
+/// Whether the memory of the meshes is worth more than the seconds of making them again.
+fn is_short_of_memory(budget: &MemoryBudget) -> bool {
+    budget.total_mb <= 8192 || budget.mode == CacheMode::Conservative
+}
+
+/// What has been done of a mission.
+#[derive(Default)]
+pub struct Mission {
+    /// Spots that were reached, in the order of the plan.
+    reached: Vec<bool>,
+    pub done: bool,
+    /// Seconds that the briefing stays on the screen.
+    brief: f32,
+}
+
+/// Seconds between two bites of a fire.
+const SCORCH: f32 = 0.5;
+const BRIEFING: f32 = 12.0;
 
 impl Game {
     pub fn open_made(&mut self, slot: usize) {
@@ -60,6 +115,7 @@ impl Game {
     /// Looks at which maps are saved, for the menu.
     pub(super) fn list_made(&mut self) {
         self.menu.made = std::array::from_fn(|k| self.editor.recipe(k));
+        self.menu.names = std::array::from_fn(|k| self.editor.name_in(k).unwrap_or_default());
         self.menu.made_here = self.world.made.as_ref().map(|m| m.slot);
     }
 
@@ -70,11 +126,18 @@ impl Game {
         let Some(made) = &self.world.made else { return };
         self.storm.wild = made.plan.bolts();
         self.menu.time_of_day = made.plan.time();
+        self.loot.reset();
         self.zombies.set_map(&self.world);
         self.allies.reset();
         self.vehicles.list.clear();
         let (start, yaw) = made.start();
         (self.player.position, self.player.yaw) = (self.world.resolve_circle(start, 0.42), yaw);
+        let own = made.plan.marks.iter().find(|m| m.kind.what == What::Start).map_or(Gear::default(), |m| m.gear);
+        if !self.editor.active {
+            self.player.max_hp *= own.health as f32 / 100.0;
+            self.player.hp = self.player.max_hp;
+            equip(&mut self.player.inventory, own);
+        }
         let mut squad = 0;
         for m in &made.plan.marks {
             let (at, yaw) = (m.pos, m.yaw);
@@ -82,12 +145,27 @@ impl Game {
                 What::Squad(role) => {
                     self.allies.post(role, self.world.resolve_circle(at, 0.42), yaw);
                     squad += 1;
+                    if let (Some(a), true) = (self.allies.allies.last_mut(), m.gear != Gear::default()) {
+                        a.max_hp *= m.gear.health as f32 / 100.0;
+                        a.hp = a.max_hp;
+                        a.stow();
+                        equip(&mut a.kit.inventory, m.gear);
+                        if let Some(w) = m.gear.weapon() {
+                            (a.weapon, a.ammo) = (w, a.kit.inventory.rounds(w));
+                        }
+                    }
                 }
                 What::Foe(kind) => self.zombies.settle(self.world.resolve_circle(at, 0.75), kind, CAMP),
+                What::Loose(kind) => {
+                    self.loot.drop(Vec3::new(at.x, terrain_height(at.x, at.y), at.y), Item::new(kind));
+                }
                 What::Xeno(kind) => self.zombies.settle_xeno(self.world.resolve_circle(at, 0.75), kind, CAMP),
-                What::Guard => self.zombies.station(self.world.resolve_circle(at, 0.42), yaw, WeaponKind::AssaultRifle, Post::Trench),
+                What::Guard => self.zombies.station(self.world.resolve_circle(at, 0.42), yaw, m.gear.weapon().unwrap_or(WeaponKind::AssaultRifle), Post::Trench),
                 What::Ride(kind) => self.vehicles.park(kind, at, yaw),
-                What::Start | What::Entry | What::Blaze(_) | What::Lamp(_) => {}
+                What::Start | What::Entry | What::Blaze(_) | What::Lamp(_) | What::Structure(_) | What::Nest(_) | What::Goal | What::Whirlpool => {}
+            }
+            if m.kind.hostile() && !matches!(m.kind.what, What::Nest(_) | What::Entry) {
+                self.zombies.toughen_last(m.gear.health as f32 / 100.0);
             }
         }
         if squad == 0 && !self.editor.active {
@@ -104,6 +182,133 @@ impl Game {
             self.find_entries(start);
         }
         self.zombies.turn_residents(&made_yaws(&self.world));
+        let w = &mut self.workshop;
+        (w.passed, w.nest_time, w.fire_time) = (0.0, 2.0, SCORCH);
+        let goals = self.world.made.iter().flat_map(|m| &m.plan.marks).filter(|m| m.kind.what == What::Goal).count();
+        w.mission = Mission { reached: vec![false; goals], done: false, brief: BRIEFING };
+    }
+
+    /// Hour of the day on a map made in the editor.
+    pub(super) fn made_hour(&self) -> f32 {
+        self.world.made.as_ref().map_or(12.0, |m| (m.plan.dial(Dial::Hour) + self.workshop.passed).rem_euclid(24.0))
+    }
+
+    /// Rules of a map made in the editor during the battle: hours, nests, fires and the mission.
+    pub(super) fn update_rules(&mut self, dt: f32) {
+        let Some(made) = &self.world.made else { return };
+        let plan = &made.plan;
+        self.workshop.passed += plan.dial(Dial::DayCycle) * dt / 60.0;
+        self.menu.time_of_day = dials::phase(plan.dial(Dial::Hour) + self.workshop.passed);
+        let w = &mut self.workshop;
+        w.mission.brief = (w.mission.brief - dt).max(0.0);
+        w.nest_time -= dt;
+        if w.nest_time <= 0.0 && !w.mission.done {
+            w.nest_time = plan.dial(Dial::NestGap);
+            for m in &plan.marks {
+                let What::Nest(kind) = m.kind.what else { continue };
+                if self.zombies.alive_count() < plan.dial(Dial::MostAlive) as u32 {
+                    self.zombies.hatch_stray(self.world.resolve_circle(m.pos, 0.75), self.player.position, kind);
+                }
+            }
+        }
+        w.fire_time -= dt;
+        let scorch = plan.dial(Dial::FireDamage) * SCORCH;
+        let mut burnt = 0.0;
+        if w.fire_time <= 0.0 {
+            w.fire_time = SCORCH;
+            for m in &plan.marks {
+                let r = match m.kind.what {
+                    What::Blaze(Blaze::Fire) => 0.9,
+                    What::Blaze(Blaze::Big) => 2.4,
+                    _ => continue,
+                };
+                if scorch <= 0.0 {
+                    break;
+                }
+                if self.player.alive && self.player.position.distance(m.pos) < r && self.vehicles.driving.is_none() {
+                    burnt += scorch;
+                }
+                for i in 0..self.allies.allies.len() {
+                    if self.allies.allies[i].pos.distance(m.pos) < r {
+                        self.allies.hurt(i, scorch);
+                    }
+                }
+                self.zombies.snag(m.pos, Vec2::splat(r), 0.0, scorch);
+            }
+        }
+        let mission = &mut w.mission;
+        if plan.mission() && !mission.done && self.player.alive {
+            let spots = plan.marks.iter().filter(|m| m.kind.what == What::Goal);
+            for (m, reached) in spots.zip(&mut mission.reached) {
+                *reached |= m.pos.distance(self.player.position) < plan.dial(Dial::GoalSize);
+            }
+            let (asked, met) = goals(plan, &self.zombies, &mission.reached).fold((0, 0), |(a, m), g| (a + 1, m + (g.have >= g.need) as u32));
+            if asked > 0 && asked == met {
+                mission.done = true;
+                (self.zombies.hold, self.zombies.to_spawn) = (true, 0);
+                self.editor.say("MISSION COMPLETE");
+            }
+        }
+        if burnt > 0.0 && !self.god_mode {
+            self.player.take_damage(burnt);
+            self.effects.trigger_damage(0.3);
+        }
+    }
+
+    /// Says that the ground is on its way, over everything else.
+    pub(super) fn render_ground_notice(&self, renderer: &mut Renderer) {
+        if self.world.made.is_some() && self.workshop.making.is_some() {
+            crate::game::ui::notice(renderer, "PREPARING THE GROUND", 0.45, 0.024, crate::game::ui::INK);
+        }
+    }
+
+    /// Spots that the player still has to reach.
+    pub(super) fn render_goals(&self, renderer: &mut Renderer) {
+        let Some(made) = self.world.made.as_ref().filter(|m| m.plan.mission() && !self.editor.active) else { return };
+        let spots = made.plan.marks.iter().filter(|m| m.kind.what == What::Goal);
+        for (m, _) in spots.zip(&self.workshop.mission.reached).filter(|(_, r)| !**r) {
+            super::editor::scene::ring(renderer, m.pos, made.plan.dial(Dial::GoalSize), m.kind.color());
+            let mid = Vec3::new(m.pos.x, terrain_height(m.pos.x, m.pos.y).max(0.0) + 6.0, m.pos.y);
+            let pole = glam::Mat4::from_scale_rotation_translation(Vec3::new(0.18, 12.0, 0.18), glam::Quat::IDENTITY, mid);
+            renderer.submit(super::ids::MeshId::Particle, wiel_engine::types::InstanceRaw::new(pole, m.kind.color()), mid, 7.0);
+        }
+    }
+
+    /// Briefing, and what is left of the mission.
+    pub(super) fn render_made_hud(&self, renderer: &mut Renderer) {
+        use std::fmt::Write;
+        use wiel_engine::font::{draw_text, draw_text_centered, StackText};
+        if self.editor.testing.is_some() {
+            crate::game::ui::plate(renderer, [0.40, 0.096, 0.20, 0.028], 1.0);
+            draw_text_centered(renderer, "TESTING   F5: BACK TO THE EDITOR", 0.5, 0.103, 0.0050, 0.0135, [1.0, 0.78, 0.30, 1.0]);
+        }
+        let Some(made) = &self.world.made else { return };
+        let (plan, mission) = (&made.plan, &self.workshop.mission);
+        let a = mission.brief.min(1.0);
+        if a > 0.0 && !plan.brief.is_empty() {
+            let lines = super::editor::ui::wrap(&plan.brief, 52).count() as f32;
+            crate::game::ui::plate(renderer, [0.26, 0.60, 0.48, 0.030 + lines * 0.026], a);
+            for (k, line) in super::editor::ui::wrap(&plan.brief, 52).enumerate() {
+                draw_text_centered(renderer, line, 0.5, 0.616 + k as f32 * 0.026, 0.0066, 0.0170, [0.95, 0.93, 0.80, a]);
+            }
+        }
+        if !plan.mission() {
+            return;
+        }
+        let list = || goals(plan, &self.zombies, &mission.reached);
+        let n = list().count();
+        if n == 0 {
+            return;
+        }
+        crate::game::ui::plate(renderer, [0.012, 0.30, 0.19, 0.036 + n as f32 * 0.022], 0.9);
+        let (title, color) = if mission.done { ("MISSION COMPLETE", [0.55, 1.0, 0.62, 1.0]) } else { ("MISSION", [1.0, 0.78, 0.30, 1.0]) };
+        draw_text(renderer, title, 0.019, 0.308, 0.0060, 0.0155, color);
+        for (k, g) in list().enumerate() {
+            let mut text = StackText::<48>::new();
+            let _ = write!(text, "{} {}/{}", g.what, g.have.min(g.need), g.need);
+            let color = if g.have >= g.need { [0.55, 1.0, 0.62, 0.95] } else { [0.88, 0.88, 0.80, 0.95] };
+            draw_text(renderer, text.as_str(), 0.019, 0.332 + k as f32 * 0.022, 0.0052, 0.0140, color);
+        }
     }
 
     /// Places all over the map from where the waves can walk to the player.
@@ -120,6 +325,8 @@ impl Game {
     pub(super) fn update_weather(&mut self, dt: f32) {
         if let Some(made) = &self.world.made {
             self.workshop.weather.update(dt, &made.plan);
+        } else if self.world.map_id == MapId::SnowTown {
+            self.workshop.weather.update(dt, &FLURRY);
         }
     }
 
@@ -127,9 +334,11 @@ impl Game {
     pub(super) fn update_made_in_editor(&mut self, dt: f32) {
         if std::mem::take(&mut self.editor.replant) {
             self.populate();
+            self.raise_structures();
         }
         let Some(made) = &self.world.made else { return };
         self.menu.time_of_day = made.plan.time();
+        self.storm.wild = made.plan.bolts();
         self.camera.far = self.far + self.haze_push();
         let at = Vec2::new(self.camera.target.x, self.camera.target.z);
         self.update_weather(dt);
@@ -139,9 +348,14 @@ impl Game {
     }
 
     pub(super) fn render_weather(&self, renderer: &mut Renderer) {
-        let Some(made) = &self.world.made else { return };
         let ahead: Vec3 = -self.camera.view_matrix().row(2).truncate();
-        self.workshop.weather.render(renderer, &made.plan, self.menu.time_of_day, self.camera.eye_position(), ahead);
+        if self.world.map_id == MapId::SnowTown {
+            let roofed = |p: Vec3| self.world.town.as_ref().is_some_and(|t| t.inside(p).is_some());
+            return self.workshop.weather.snowfall(renderer, &FLURRY, self.menu.time_of_day, self.camera.eye_position(), ahead, &roofed);
+        }
+        let Some(made) = &self.world.made else { return };
+        self.workshop.weather.render(renderer, &made.plan, self.made_hour(), self.camera.eye_position(), ahead);
+        self.render_goals(renderer);
     }
 
     /// Sends the ground to the renderer if it changed. Call it before the frame begins.
@@ -156,6 +370,11 @@ impl Game {
         let Some(made) = &mut self.world.made else {
             if back {
                 renderer.set_meshes(&self.workshop.meshes);
+                self.soil.lost();
+            }
+            // MODEL SHOWCASE changes meshes of the list while it is open.
+            if !self.model_showcase.active && is_short_of_memory(&self.menu.graphics.memory_budget()) {
+                self.workshop.drop_meshes();
             }
             return;
         };
@@ -163,7 +382,10 @@ impl Game {
         if !draft {
             land.stale |= std::mem::take(&mut land.drafts);
         }
-        if land.stale == 0 && !back || self.workshop.meshes.is_empty() || draft && self.workshop.due.is_some_and(|t| Instant::now() < t) {
+        if land.stale == 0 && !back || draft && self.workshop.due.is_some_and(|t| Instant::now() < t) {
+            return;
+        }
+        if !self.workshop.has_meshes() {
             return;
         }
         let begun = Instant::now();
@@ -173,14 +395,15 @@ impl Game {
             }
         }
         let tiles: Vec<usize> = (0..land.size.tiles().pow(2)).filter(|k| land.stale & (1 << k) != 0).collect();
-        let season = made.plan.season();
-        let built = build_parallel(tiles.len(), |i| made.land.mesh(tiles[i], season, draft));
+        let (season, snow) = (made.plan.season(), made.plan.snow_cover());
+        let built = build_parallel(tiles.len(), |i| made.land.mesh(tiles[i], season, snow, draft));
         for (k, mesh) in tiles.into_iter().zip(built) {
             self.workshop.meshes[custom_tile(k).0] = mesh;
             made.land.drafts |= (draft as u16) << k;
         }
         made.land.stale = 0;
         renderer.set_meshes(&self.workshop.meshes);
+        self.soil.lost();
         let took = begun.elapsed();
         self.workshop.cost = took.as_secs_f32() * 1000.0;
         // A third of the time at most
@@ -191,14 +414,66 @@ impl Game {
     pub(super) fn weather_noise(&self) -> Option<(f32, f32)> {
         let plan = &self.world.made.as_ref()?.plan;
         let wind = (plan.wind().length() / 15.0).sqrt();
-        let storm = match plan.weather() {
-            Weather::Rain => 0.20 + 0.25 * plan.force(),
-            Weather::Sand => 0.15 + 0.35 * plan.force(),
-            Weather::Snow => 0.12 * plan.force(),
-            _ => 0.0,
-        };
+        let level = |d: Dial, base: f32, more: f32| if plan.dial(d) > 0.0 { base * (plan.dial(d) * 4.0).min(1.0) + more * plan.dial(d) } else { 0.0 };
+        let storm = level(Dial::Rain, 0.20, 0.25).max(level(Dial::Sand, 0.15, 0.35)).max(level(Dial::Snow, 0.0, 0.12));
         Some((0.10 + 0.40 * wind, storm))
     }
+}
+
+/// Snow and wind of SNOW TOWN.
+static FLURRY: std::sync::LazyLock<super::custom::Plan> = std::sync::LazyLock::new(|| {
+    let mut plan = super::custom::Plan::default();
+    plan.set_dial(Dial::Snow, 0.55);
+    plan
+});
+
+/// One thing that a mission asks for.
+struct Goal {
+    what: &'static str,
+    have: u32,
+    need: u32,
+}
+
+/// What the mission of `plan` asks for, with how much of it is done.
+fn goals<'a>(plan: &'a super::custom::Plan, zombies: &'a super::zombie::ZombieManager, reached: &'a [bool]) -> impl Iterator<Item = Goal> + 'a {
+    let need = |d: Dial| plan.dial(d) as u32;
+    let wave = need(Dial::GoalWave);
+    // The wave that is being fought does not count until it is over.
+    let cleared = if wave > 0 && zombies.cleared(wave) { wave } else { zombies.wave.saturating_sub(1).min(wave.saturating_sub(1)) };
+    [
+        Goal { what: "REACH THE SPOTS", have: reached.iter().filter(|r| **r).count() as u32, need: reached.len() as u32 },
+        Goal { what: "KILL ENEMIES", have: zombies.kills, need: need(Dial::GoalKills) },
+        Goal { what: "CLEAR WAVES", have: cleared, need: wave },
+        Goal { what: "KILL BOSSES", have: zombies.bosses_down, need: need(Dial::GoalBosses) },
+    ]
+    .into_iter()
+    .filter(|g| g.need > 0)
+}
+
+/// What the editor gives to one unit besides what its kind carries.
+fn equip(inventory: &mut super::weapons::Inventory, gear: Gear) {
+    if let Some(w) = gear.weapon() {
+        inventory.unlock_and_equip(w);
+    }
+    let mag = ItemKind::mag_of(inventory.active);
+    for (kind, n) in [(mag, gear.mags), (ItemKind::Grenade, gear.grenades), (ItemKind::Medkit, gear.medkits)] {
+        for _ in 0..n {
+            inventory.pack.add(Item::new(kind));
+        }
+    }
+}
+
+/// Whether health and equipment mean something for a kind.
+pub fn has_health(kind: &Kind) -> bool {
+    matches!(kind.what, What::Start | What::Squad(_) | What::Foe(_) | What::Xeno(_) | What::Guard)
+}
+
+pub fn has_gear(kind: &Kind) -> bool {
+    matches!(kind.what, What::Start | What::Squad(_))
+}
+
+pub fn has_gun(kind: &Kind) -> bool {
+    has_gear(kind) || kind.what == What::Guard
 }
 
 /// Large meshes that are never drawn on a map made in the editor: grounds and buildings of the others.
@@ -206,9 +481,9 @@ fn only_elsewhere() -> impl Iterator<Item = usize> {
     use super::ids::MeshId::*;
     let named = [
         Terrain, TerrainAlien, TerrainCity, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, TerrainLab, TerrainWaterLab, TerrainWall,
-        TerrainTown, TerrainNormandy, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership,
+        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, TerrainEffects, TerrainSnowTown, SnowTownIce, SnowTownDetail, IceCracks, IcePlate, GroundPatches, TerrainAmoeba, AmoebaWater, AmoebaCavern, AmoebaBarn, AmoebaRoads, AmoebaShore, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaSilo, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, AmoebaBody, AmoebaFish, AmoebaFrog, AmoebaInsect, AmoebaDog, AmoebaCow, AmoebaCocoon, HollowFloor, HollowWalls, HollowCeiling, HollowDig, VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall, CityBarracks,
     ];
-    named.into_iter().map(|m| m as usize).chain(super::ids::MeshId::ALL_COUNT..custom_tile(0).0)
+    named.into_iter().map(|m| m as usize).chain(super::ids::MeshId::ALL_COUNT..super::models::foliage::first())
 }
 
 /// Where each hostile placed by hand looks, in the order they were placed.
@@ -230,15 +505,24 @@ pub fn describe(made: &Made) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::editor::palette::PAGES;
+    use crate::game::editor::palette;
 
     #[test]
     fn what_the_editor_places_stays_in_the_list_of_meshes() {
         let out: Vec<usize> = only_elsewhere().collect();
-        for kit in PAGES.iter().flat_map(|p| p.1) {
+        for kit in palette::all() {
             let prop = kit.build(Vec2::ZERO);
             assert!(!out.contains(&(prop.mesh as usize)), "{:?}", prop.mesh);
         }
+    }
+
+    #[test]
+    fn only_a_pc_with_little_memory_lets_go_of_the_meshes() {
+        let budget = |mode, total| MemoryBudget::from_system_mb(mode, total, total / 2);
+        assert!(is_short_of_memory(&budget(CacheMode::Auto, 8_192)));
+        assert!(!is_short_of_memory(&budget(CacheMode::Auto, 16_384)));
+        assert!(!is_short_of_memory(&budget(CacheMode::Unlimited, 32_768)));
+        assert!(is_short_of_memory(&budget(CacheMode::Conservative, 32_768)));
     }
 
     /// A map goes to its file and back with its ground, objects, settings and units, and its units take their places.
@@ -265,16 +549,75 @@ mod tests {
             editor.place(world, super::super::custom::kind_named(name).unwrap(), Vec2::new(x, -8.0), 0.5);
         }
         editor.plan(world, |p| assert!(p.put_named("weather", "snow") && p.put_named("season", "winter")));
-        editor.commit_plan(world);
+        editor.commit(world);
         editor.save(world);
         game.leave_editor();
         game.open_made(2);
         let plan = &game.world.made.as_ref().unwrap().plan;
-        assert!(plan.weather() == Weather::Snow && plan.season() == Season::Winter && plan.marks.len() == 4);
+        assert!(plan.dial(Dial::Snow) == 0.6 && plan.dial(Dial::Rain) == 0.0 && plan.season() == Season::Winter && plan.marks.len() == 4);
         assert!((terrain_height(30.0, 30.0) - raised).abs() < 0.06);
         assert_eq!((game.allies.allies.len(), game.zombies.at_home(CAMP), game.vehicles.list.len()), (1, 2, 1));
         // The one next to it was never made
         assert!(game.editor.recipe(2).is_some() && game.editor.recipe(3).is_none());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    /// Waves, bosses, nests, structures, equipment, fires and goals do what the editor says.
+    #[test]
+    fn a_mission_is_played_until_its_goals_are_met() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.create_made(0, Recipe { size: super::super::custom::Size::Small, shape: super::super::custom::Shape::Flat, ..Recipe::default() });
+        let named = |n: &str| super::super::custom::kind_named(n).unwrap();
+        let (editor, world) = (&mut game.editor, &mut game.world);
+        for (name, at) in [("start", Vec2::ZERO), ("rifleman", Vec2::new(3.0, 0.0)), ("rex", Vec2::new(40.0, -40.0)), ("build_wall", Vec2::new(0.0, -12.0)), ("item_medkit", Vec2::new(2.0, 3.0)), ("nest_runner", Vec2::new(-40.0, 40.0)), ("goal", Vec2::new(10.0, 10.0)), ("fire", Vec2::new(-6.0, 0.0)), ("entry", Vec2::new(45.0, 45.0))] {
+            assert!(editor.place(world, named(name), at, 0.0), "{name}");
+        }
+        editor.plan(world, |p| {
+            for (name, v) in [("mode", "mission"), ("enemy_waves", "own_mix"), ("first_wave", "3"), ("boss_every", "1"), ("goal_bosses", "1"), ("spawn_gap", "0.05"), ("nest_gap", "2")] {
+                assert!(p.put_named(name, v), "{name}");
+            }
+            p.marks[1].gear = Gear { health: 200, gun: WeaponKind::Sniper.index() as u8 + 1, ..Gear::default() };
+            p.marks[2].gear.health = 300;
+        });
+        editor.commit(world);
+        game.leave_editor();
+        game.god_mode = true;
+        let a = &game.allies.allies[0];
+        assert!(a.weapon == WeaponKind::Sniper && a.max_hp > 150.0 && a.ammo > 0);
+        assert!(game.works.list.len() == 1 && !game.works.hired && !game.world.built.blocks.is_empty() && !game.loot.list.is_empty());
+        let run = |game: &mut Game, seconds: f32| (0..(seconds * 30.0) as usize).for_each(|_| game.step(1.0 / 30.0, 1280.0, 720.0));
+        run(&mut game, 5.0);
+        // The one placed by hand, three of the wave with its boss, and at least one out of the nest
+        assert!(game.zombies.alive_count() + game.zombies.kills >= 6, "{} alive", game.zombies.alive_count());
+        assert!(!game.workshop.mission.done);
+        game.player.position = Vec2::new(10.0, 10.0);
+        run(&mut game, 0.2);
+        assert!(!game.workshop.mission.done && game.workshop.mission.reached == [true]);
+        for _ in 0..40 {
+            let mut hits = Vec::new();
+            for i in (0..game.zombies.alive_count() as usize).rev() {
+                let at = game.zombies.feet(i);
+                game.zombies.blast(at + Vec3::Y, 3.0, 5000.0, &game.world, &mut hits);
+            }
+            run(&mut game, 0.1);
+        }
+        assert!(game.zombies.bosses_down >= 1 && game.workshop.mission.done, "{} bosses", game.zombies.bosses_down);
+    }
+
+    #[test]
+    fn a_map_is_shared_and_opened_from_the_folder() {
+        let dir = std::env::temp_dir().join(format!("wiel_shared_{}", std::process::id()));
+        let mut game = Game::new(1280.0, 720.0);
+        game.editor.dir = Some(dir.clone());
+        game.create_made(0, Recipe::default());
+        let (editor, world) = (&mut game.editor, &mut game.world);
+        editor.plan(world, |p| p.name = "TWO HILLS".into());
+        editor.add(world, palette::kit("crate").unwrap(), Vec2::new(5.0, 5.0), 0.0, 1.0);
+        let path = editor.export(world).unwrap();
+        assert!(path.ends_with("shared/two_hills.txt"));
+        let slot = editor.import(&path).unwrap();
+        assert_eq!((slot, editor.name_in(1).as_deref(), editor.name_in(2)), (1, Some("TWO HILLS"), None));
+        game.open_made(slot);
+        assert_eq!(game.world.props.len(), 1);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

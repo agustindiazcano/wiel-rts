@@ -18,7 +18,7 @@ frames 260
 tactics
 screenshot sandbox/out/cover_2_manned.png
 # A fight against riflemen
-key g
+key f3
 frames 60
 soldiers 6 27
 frames 70

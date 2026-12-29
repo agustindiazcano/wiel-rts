@@ -1,0 +1,40 @@
+# The dead as ragdolls where the ground is harder: the floors of TOWN, the people of BIG CITY and OMAHA BEACH.
+# Run: wiel_rts.exe --headless --exit-after-script --script sandbox/dead_places_tour.txt --maps sandbox/out/empty
+fixeddt 0.016
+god on
+hud off
+gfx photoreal
+map town
+wait 1
+quiet
+tp -46 -19 3.2
+wait 0.5
+horde infected 8 -46 -19 3.2
+frames 4
+cam pose -43.5 5.2 -16.5 -46.5 3.4 -19.5
+fell 12
+frames 14
+screenshot sandbox/out/places_00_upstairs.png
+wait 4
+ragdolls
+screenshot sandbox/out/places_00_upstairs_down.png
+map bigcity
+quiet
+wait 3
+cam person 0
+frames 3
+screenshot sandbox/out/places_01_person.png
+fell 500
+frames 16
+screenshot sandbox/out/places_02_blast.png
+wait 4
+screenshot sandbox/out/places_03_people.png
+ragdolls
+map dday
+skip
+wait 6
+ragdolls
+screenshot sandbox/out/places_04_dday.png
+wait 6
+ragdolls
+quit

@@ -1,0 +1,23 @@
+# Cost of the environment with 300 hostiles: the same on EARTH as before, then PROVING GROUND with everything on.
+# Run: wiel_rts.exe --headless --novsync --exit-after-script --script sandbox/bench_environment.txt --maps sandbox/out/empty
+god on
+gfx toaster
+map earth
+spawn 300
+wait 2
+bench 5
+map proving
+quiet
+horde infected 150 0 26
+horde aliens 100 0 -26
+wait 2
+bench 5
+plant sentry -6 14
+plant sentry 6 14
+plant sentry -6 -14 3.14
+plant sentry 6 -14 3.14
+torch -24 28 6
+torch 0 14 12
+wait 1
+bench 5
+quit

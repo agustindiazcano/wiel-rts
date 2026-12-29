@@ -8,9 +8,12 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
 use crate::game::allies::make_room;
+use crate::game::gait;
+use crate::game::limp::Limp;
+use crate::game::ragdoll::{Form, Id};
 use crate::game::models::bigcity::{block_at, sides, BLOCK, BLOCKS};
 use crate::game::models::terrain_height;
-use crate::game::soldier::{self, Hair, Look, Outfit, SoldierPose};
+use crate::game::soldier::{self, Hair, Look, Outfit, SoldierPose, Wear};
 use crate::game::traffic::until_green;
 use crate::game::vehicles::streets::{neighbours, point, Node};
 use crate::game::weapons::WeaponKind;
@@ -42,12 +45,13 @@ struct Corner {
 }
 
 impl Corner {
-    /// Where it is for somebody who walks `off` meters away from the curb. None beside the park paths and the quay.
+    /// Where it is for somebody who walks `off` meters away from the curb. None where one of them is missing: park paths, quay, highway and open country.
     fn at(self, off: f32) -> Option<Vec2> {
         let (ix, iz) = self.block;
         let s = sides(ix, iz);
-        let (a, b) = (s[self.far.0 as usize].road(), s[2 + self.far.1 as usize].road());
-        if a == 0.0 || b == 0.0 {
+        let (a, b) = (s[self.far.0 as usize], s[2 + self.far.1 as usize]);
+        let (walks, a, b) = (a.is_street() && b.is_street(), a.road(), b.road());
+        if !walks {
             return None;
         }
         let low = point((ix as usize, iz as usize));
@@ -82,6 +86,8 @@ pub struct Person {
     /// 0 calm, 1 arms up.
     fear: f32,
     fall: f32,
+    /// Its ragdoll, once dead.
+    limp: Option<Id>,
     hp: f32,
     /// Seconds it keeps running, and from what.
     scared: f32,
@@ -104,8 +110,25 @@ pub struct Person {
 }
 
 impl Person {
+    fn pose(&self) -> SoldierPose {
+        let stride = gait::of_height(self.vel.length(), self.look.height).0;
+        SoldierPose {
+            ground: Vec3::new(self.pos.x, terrain_height(self.pos.x, self.pos.y), self.pos.y),
+            stride,
+            phase: self.phase,
+            lean: 0.12 * self.fear * stride,
+            death: self.fall,
+            ..empty_handed(self.yaw, self.fear)
+        }
+    }
+
     pub fn alive(&self) -> bool {
         self.hp > 0.0
+    }
+
+    /// Pick a consistent voice from a stable part of the pedestrian appearance.
+    pub fn voice(&self) -> Option<(Vec2, bool, bool, bool)> {
+        (self.alive() && self.gone <= 0.0).then_some((self.pos, self.look.shirt[0].to_bits().count_ones() % 2 == 0, self.fear > 0.35, false))
     }
 
     fn target(&self) -> Vec2 {
@@ -120,11 +143,15 @@ pub struct Crowd {
     /// People wanted; the sandbox changes it.
     pub wanted: usize,
     fresh: bool,
+    /// Last scare, and how far it is heard: for whoever is in a building.
+    pub noise: Option<(Vec2, f32)>,
+    /// The one that is heard farthest since the garrison listened.
+    pub heard: Option<(Vec2, f32)>,
 }
 
 impl Default for Crowd {
     fn default() -> Self {
-        Self { list: Vec::with_capacity(PEOPLE * 2 + 8), rng: StdRng::seed_from_u64(0xC20D), on: false, wanted: PEOPLE, fresh: true }
+        Self { list: Vec::with_capacity(PEOPLE * 2 + 8), rng: StdRng::seed_from_u64(0xC20D), on: false, wanted: PEOPLE, fresh: true, noise: None, heard: None }
     }
 }
 
@@ -146,6 +173,7 @@ pub fn dress(r: &mut StdRng) -> Look {
         coat,
         sleeves: coat || r.gen_bool(0.4),
         height: r.gen_range(0.92..1.05),
+        wear: Wear::Street,
     }
 }
 
@@ -170,8 +198,16 @@ impl Crowd {
         before && !c.alive()
     }
 
+    /// The body at `at` gets up. Returns whether there was one.
+    pub fn take_body(&mut self, at: Vec2) -> bool {
+        let body = self.list.iter().position(|c| !c.alive() && c.pos.distance_squared(at) < 1.0);
+        body.map(|k| self.list.swap_remove(k)).is_some()
+    }
+
     /// Everybody within `reach` of `at` runs away from it.
     pub fn alarm(&mut self, at: Vec2, reach: f32) {
+        self.noise = Some((at, reach));
+        self.heard = self.heard.filter(|h| h.1 > reach).or(self.noise);
         for c in &mut self.list {
             if c.alive() && c.pos.distance_squared(at) < reach * reach {
                 if c.scared <= 0.0 && !c.waits && c.light.is_none() && (c.target() - c.pos).dot(at - c.pos) > 0.0 {
@@ -200,7 +236,7 @@ impl Crowd {
     fn person(&mut self, pos: Vec2, last: Corner, goal: Corner, off: f32) -> Person {
         let r = &mut self.rng;
         Person {
-            pos, last, goal, off, vel: Vec2::ZERO, yaw: r.gen_range(0.0..6.28), phase: r.gen_range(0.0..6.28), fear: 0.0, fall: 0.0, hp: HEALTH, scared: 0.0, threat: Vec2::ZERO,
+            pos, last, goal, off, vel: Vec2::ZERO, yaw: r.gen_range(0.0..6.28), phase: r.gen_range(0.0..6.28), fear: 0.0, fall: 0.0, limp: None, hp: HEALTH, scared: 0.0, threat: Vec2::ZERO,
             light: None, waits: false, waited: 0.0, stuck: 0.0, detour: (0.0, 1.0), gone: 0.0, pace: r.gen_range(1.15..1.65), look: dress(r),
         }
     }
@@ -348,7 +384,7 @@ impl Crowd {
             let speed = c.vel.length();
             if speed > 0.25 {
                 c.yaw = turn(c.yaw, c.vel.x.atan2(c.vel.y), 9.0 * dt);
-                c.phase += (2.2 + 1.7 * speed) * dt;
+                c.phase += gait::of_height(speed, c.look.height).1 * dt;
             } else if c.waits {
                 c.yaw = turn(c.yaw, dir.x.atan2(dir.y), 4.0 * dt);
             }
@@ -364,18 +400,28 @@ impl Crowd {
     }
 
     pub fn render(&self, renderer: &mut Renderer) {
-        for c in &self.list {
-            let speed = c.vel.length();
-            let stride = (speed / 5.0).clamp(0.0, 1.0).sqrt();
-            let pose = SoldierPose {
-                ground: Vec3::new(c.pos.x, terrain_height(c.pos.x, c.pos.y), c.pos.y),
-                stride: if speed < 0.14 { 0.0 } else { stride },
-                phase: c.phase,
-                lean: 0.12 * c.fear * stride,
-                death: c.fall,
-                ..empty_handed(c.yaw, c.fear)
-            };
-            soldier::submit_passerby(renderer, &pose, &c.look);
+        for c in self.list.iter().filter(|c| c.limp.is_none()) {
+            soldier::submit_passerby(renderer, &c.pose(), &c.look);
+        }
+    }
+
+    fn form(&self, i: usize, death: f32) -> Form {
+        let c = &self.list[i];
+        let p = SoldierPose { death, ..c.pose() };
+        Form::passerby(soldier::plain(&p), p.ground, c.look)
+    }
+
+    /// Gives a ragdoll to whoever has just died.
+    pub fn go_limp(&mut self, limp: &mut Limp) {
+        for i in 0..self.list.len() {
+            let a = &self.list[i];
+            if a.alive() {
+                self.list[i].limp = None;
+                continue;
+            }
+            let (mut id, fall, push) = (a.limp, a.fall, Vec3::new(a.vel.x, 0.0, a.vel.y));
+            limp.follow(&mut id, fall, push, false, |_, death| self.form(i, death));
+            self.list[i].limp = id;
         }
     }
 }
@@ -384,7 +430,7 @@ impl Crowd {
 pub fn empty_handed(yaw: f32, fear: f32) -> SoldierPose {
     SoldierPose {
         ground: Vec3::ZERO, yaw, stride: 0.0, phase: 0.0, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon: WeaponKind::Pistol,
-        unarmed: Some(fear), seated: false, crouch: 0.0, prone: 0.0, offhand: None, outfit: Outfit::Marine, tint: [1.0; 4],
+        unarmed: Some(fear), seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None, haul: None, outfit: Outfit::Marine, tint: [1.0; 4],
     }
 }
 

@@ -36,6 +36,12 @@ pub enum CreatureId {
     SandWorm,
     Tyrant,
     BuilderDroid,
+    Amalgam,
+    Sower,
+    Harpy,
+    Lurker,
+    BroodSac,
+    ChimeraHeart,
 }
 
 impl From<CreatureId> for CreatureIndex {
@@ -48,7 +54,7 @@ const fn creature(label: &'static str, rig: usize, near: MeshId, far: MeshId) ->
     Creature { label, rig, near: MeshIndex(near as usize), far: MeshIndex(far as usize) }
 }
 
-const CREATURES: [Creature; 15] = [
+const CREATURES: [Creature; 21] = [
     creature("raptor", BEAST, MeshId::Raptor, MeshId::Raptor),
     creature("rex", BEAST, MeshId::Rex, MeshId::Rex),
     creature("squid", BEAST, MeshId::Squid, MeshId::Squid),
@@ -64,6 +70,12 @@ const CREATURES: [Creature; 15] = [
     creature("worm", BEAST, MeshId::SandWorm, MeshId::SandWorm),
     creature("tyrant", BEAST, MeshId::Tyrant, MeshId::Tyrant),
     creature("builder", BEAST, MeshId::BuilderDroid, MeshId::BuilderDroid),
+    creature("amalgam", BEAST, MeshId::Amalgam, MeshId::Amalgam),
+    creature("sower", BEAST, MeshId::Sower, MeshId::Sower),
+    creature("harpy", BEAST, MeshId::Harpy, MeshId::Harpy),
+    creature("lurker", BEAST, MeshId::Lurker, MeshId::Lurker),
+    creature("brood sac", BEAST, MeshId::BroodSac, MeshId::BroodSac),
+    creature("chimera heart", BEAST, MeshId::ChimeraHeart, MeshId::ChimeraHeart),
 ];
 
 /// Textured characters, in the order of `CHARACTERS`.
@@ -75,11 +87,36 @@ pub enum CharacterId {
     ScientistM,
     ScientistF,
     Worker,
+    /// The marine made by `tools/blender-lab/marine_desert.py` (MODEL LAB).
+    MarineDesert,
+    /// The police officer of `tools/blender-lab/policewoman.py`.
+    Policewoman,
+    /// The marine and the police officer of `tools/studio-models`.
+    StudioMarine,
+    StudioPolice,
     /// The marine with an olive drab uniform, made at start-up.
     Garrison,
     /// The same in the colors of 1944.
     Gi,
     Wehrmacht,
+    /// Female tactical variants derived from ScientistF with uniform dyes.
+    MarineF,
+    OfficerF,
+    MedicF,
+    /// The six marines of `tools/blender-lab/marines.py`: light, medium and heavy, men first.
+    ScoutM,
+    RiflemanM,
+    BreacherM,
+    ScoutF,
+    RiflemanF,
+    BreacherF,
+    /// The same six with skin of another tone, made at start-up.
+    ScoutM2,
+    RiflemanM2,
+    BreacherM2,
+    ScoutF2,
+    RiflemanF2,
+    BreacherF2,
 }
 
 impl From<CharacterId> for CharacterIndex {
@@ -97,8 +134,34 @@ macro_rules! character {
     };
 }
 
-const CHARACTERS: [CharacterFiles; 5] =
-    [character!("officer"), character!("marine"), character!("scientist_m"), character!("scientist_f"), character!("worker")];
+const CHARACTERS: [CharacterFiles; 9] = [
+    character!("officer"),
+    character!("marine"),
+    character!("scientist_m"),
+    character!("scientist_f"),
+    character!("worker"),
+    character!("marine_desert"),
+    character!("policewoman"),
+    character!("studio_marine"),
+    character!("studio_police"),
+];
+
+const SQUAD: [CharacterFiles; 6] = [
+    character!("squad_man_light"),
+    character!("squad_man_medium"),
+    character!("squad_man_heavy"),
+    character!("squad_woman_light"),
+    character!("squad_woman_medium"),
+    character!("squad_woman_heavy"),
+];
+
+/// How much of each color the skin of each of the six keeps in its other tone.
+const TONES: [[f32; 3]; 6] = [[0.66, 0.60, 0.56], [1.42, 1.50, 1.52], [0.80, 0.73, 0.66], [0.62, 0.56, 0.53], [1.36, 1.42, 1.40], [0.72, 0.65, 0.60]];
+
+/// Only skin has this hue in those six: nothing that they wear is brown.
+fn is_skin([r, g, b]: [f32; 3]) -> bool {
+    r > g * 1.10 && g > b * 1.02 && r > 0.10
+}
 
 /// Olive drab instead of camouflage.
 fn olive(c: [f32; 3]) -> [f32; 3] {
@@ -111,6 +174,14 @@ fn khaki(c: [f32; 3]) -> [f32; 3] {
 
 fn field_gray(c: [f32; 3]) -> [f32; 3] {
     dyed(c, [0.80, 0.90, 0.80])
+}
+
+fn navy_blue(c: [f32; 3]) -> [f32; 3] {
+    dyed(c, [0.42, 0.56, 0.86])
+}
+
+fn medic_teal(c: [f32; 3]) -> [f32; 3] {
+    dyed(c, [0.68, 0.96, 0.90])
 }
 
 /// Cloth of one color; skin keeps its own.
@@ -130,7 +201,13 @@ fn characters() -> &'static [CharacterFiles] {
     ALL.get_or_init(|| {
         let marine = CHARACTERS[CharacterId::Marine as usize];
         let [garrison, gi, wehrmacht] = [olive as fn([f32; 3]) -> [f32; 3], khaki, field_gray].map(|dye| CharacterFiles { textures: Vec::leak(marine.recolored(dye)), ..marine });
-        CHARACTERS.into_iter().chain([garrison, gi, wehrmacht]).collect()
+        let female = CHARACTERS[CharacterId::ScientistF as usize];
+        let [marine_f, officer_f, medic_f] = [olive as fn([f32; 3]) -> [f32; 3], navy_blue, medic_teal].map(|dye| CharacterFiles { textures: Vec::leak(female.recolored(dye)), ..female });
+        let others = std::array::from_fn::<_, 6, _>(|k| {
+            let tone = |c: [f32; 3]| if is_skin(c) { std::array::from_fn(|i| c[i] * TONES[k][i]) } else { c };
+            CharacterFiles { textures: Vec::leak(SQUAD[k].recolored(tone)), ..SQUAD[k] }
+        });
+        CHARACTERS.into_iter().chain([garrison, gi, wehrmacht, marine_f, officer_f, medic_f]).chain(SQUAD).chain(others).collect()
     })
 }
 

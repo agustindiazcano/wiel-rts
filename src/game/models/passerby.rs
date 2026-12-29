@@ -292,3 +292,99 @@ pub fn shin() -> MeshData {
     );
     b.finish()
 }
+
+/// Trunk of somebody without a shirt.
+pub fn bare_torso() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_SKIN);
+    b.loft(
+        &[
+            ry(0.0, -0.115, -0.002, 0.160, 0.116, WHITE),
+            ry(0.0, -0.030, -0.002, 0.158, 0.114, WHITE),
+            ry(0.0, 0.060, 0.002, 0.146, 0.106, WHITE),
+            ry(0.0, 0.150, 0.006, 0.142, 0.102, WHITE),
+            ry(0.0, 0.260, 0.010, 0.160, 0.112, WHITE),
+            ry(0.0, 0.370, 0.004, 0.178, 0.113, WHITE),
+            ry(0.0, 0.460, -0.006, 0.176, 0.096, WHITE),
+            ry(0.0, 0.512, -0.010, 0.118, 0.074, WHITE),
+            ry(0.0, 0.560, -0.006, 0.058, 0.060, WHITE),
+        ],
+        18,
+        true,
+        true,
+    );
+    b.finish()
+}
+
+/// One-piece swimsuit over `bare_torso`, with its straps.
+pub fn swimsuit() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_CLOTH);
+    b.loft(
+        &[
+            ry(0.0, -0.118, -0.002, 0.166, 0.122, WHITE),
+            ry(0.0, -0.030, -0.002, 0.164, 0.120, WHITE),
+            ry(0.0, 0.060, 0.002, 0.152, 0.112, WHITE),
+            ry(0.0, 0.150, 0.006, 0.148, 0.110, WHITE),
+            ry(0.0, 0.260, 0.012, 0.166, 0.124, WHITE),
+            ry(0.0, 0.350, 0.008, 0.181, 0.122, WHITE),
+        ],
+        18,
+        true,
+        true,
+    );
+    for s in [-1.0f32, 1.0] {
+        let x = s * 0.098;
+        b.tube(&[v3(x, 0.330, 0.112), v3(x, 0.430, 0.096), v3(x, 0.500, 0.040), v3(x, 0.506, -0.040), v3(x, 0.440, -0.094), v3(x, 0.330, -0.104)], 0.013, 0.013, 6, WHITE);
+    }
+    b.finish()
+}
+
+/// Leg of a pair of shorts, over a thigh.
+pub fn shorts() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_CLOTH);
+    let m = b.mark();
+    b.loft(
+        &[
+            ry(0.0, 0.046, 0.0, 0.040, 0.046, WHITE),
+            ry(0.0, 0.020, 0.0, 0.078, 0.089, WHITE),
+            ry(0.0, -0.050, 0.0, 0.092, 0.103, WHITE),
+            ry(0.0, -0.170, 0.003, 0.091, 0.099, WHITE),
+            ry(0.0, -0.285, 0.004, 0.092, 0.099, WHITE),
+        ],
+        14,
+        true,
+        true,
+    );
+    wrinkle(&mut b, m, 0.005);
+    b.finish()
+}
+
+/// `shin` without trousers nor shoe: the sole is at the same height.
+pub fn bare_shin() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_SKIN);
+    b.loft(
+        &[
+            ry(0.0, 0.030, 0.0, 0.034, 0.036, WHITE),
+            ry(0.0, 0.006, 0.0, 0.056, 0.058, WHITE),
+            ry(0.0, -0.110, -0.010, 0.052, 0.060, WHITE),
+            ry(0.0, -0.260, -0.006, 0.040, 0.044, WHITE),
+            ry(0.0, -0.390, 0.0, 0.032, 0.037, WHITE),
+            ry(0.0, -0.430, 0.004, 0.034, 0.042, WHITE),
+        ],
+        14,
+        true,
+        true,
+    );
+    let g = -(SHIN + BOOT);
+    b.loft(
+        &[
+            ry(0.0, -0.405, 0.000, 0.030, 0.036, WHITE),
+            ry(0.0, -0.440, 0.026, 0.037, 0.072, WHITE),
+            ry(0.0, -0.470, 0.044, 0.042, 0.106, WHITE).p(2.3),
+            ry(0.0, g, 0.046, 0.044, 0.110, WHITE).p(2.4),
+        ],
+        14,
+        true,
+        true,
+    );
+    b.finish()
+}

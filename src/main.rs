@@ -1,3 +1,4 @@
+mod alloc_meter;
 mod game;
 
 use std::sync::Arc;
@@ -71,13 +72,21 @@ impl ApplicationHandler for App {
         );
         let size = window.inner_size();
         let meshes = build_all_meshes();
-        let renderer = pollster::block_on(Renderer::new(Some(window.clone()), &content(&meshes), &options()));
+        let mut renderer = pollster::block_on(Renderer::new(Some(window.clone()), &content(&meshes), &options()));
+        register_pictures(&mut renderer, &meshes);
         let mut game = Game::new(size.width.max(1) as f32, size.height.max(1) as f32);
         prepare_editor(&mut game, meshes);
-        // `lv426`, `city`... start on that map. A game without arguments opens with LV-2.
-        let playing = std::env::args().len() == 1;
-        if let Some(map) = map_from_args().or(playing.then_some(crate::game::ids::MapId::Refinery)) {
+        // Scripts always start from the same settings.
+        if !std::env::args().any(|a| a == "--script" || a == "--console") {
+            if let Some(file) = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("graphics.txt"))) {
+                game.menu.graphics.load(file);
+            }
+        }
+        // `lv426`, `city`... start on that map. A game without arguments opens with the main menu.
+        if let Some(map) = map_from_args() {
             game.switch_map(map);
+        } else if std::env::args().len() == 1 {
+            game.open_front();
         }
         game.start_sound();
 
@@ -132,12 +141,16 @@ impl ApplicationHandler for App {
                     state.game.resize(new_size.width, new_size.height);
                 }
             }
-            WindowEvent::KeyboardInput { event, .. } => {
+            WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
                     let pressed = event.state == ElementState::Pressed;
-                    state.game.input.handle_key(code, pressed);
+                    // Keys that were down already when the window got the focus are not for the game.
+                    if !(pressed && is_synthetic) {
+                        state.game.input.handle_key(code, pressed);
+                    }
                 }
             }
+            WindowEvent::Focused(false) => state.game.release_input(),
             WindowEvent::MouseInput {
                 state: btn_state,
                 button,
@@ -223,10 +236,7 @@ impl ApplicationHandler for App {
                     let fps = (1.0 / avg_dt).round() as u32;
                     let ms = avg_dt * 1000.0;
                     let s = state.last_stats;
-                    let mode_tag = match state.game.graphics_mode() {
-                        wiel_engine::types::GraphicsMode::Toaster => "TOASTER",
-                        wiel_engine::types::GraphicsMode::Photoreal => "PHOTOREAL",
-                    };
+                    let mode_tag = state.game.menu.graphics.level().name().to_ascii_uppercase();
                     let tod_tag = state.game.time_of_day().label();
                     let cam_tag = if state.game.camera.is_fps() {
                         "FPS"
@@ -267,10 +277,29 @@ impl ApplicationHandler for App {
     }
 }
 
+/// Registers the pictures that stand for something else: simulated smoke, distant foliage and storm clouds.
+fn register_pictures(renderer: &mut Renderer, meshes: &[wiel_engine::mesh::OptimizedMesh]) {
+    renderer.set_smoke_sheet(game::ordnance::smoke_sheet());
+    use crate::game::ids::MeshId;
+    for (id, dist) in [
+        (MeshId::Tree, 55.0),
+        (MeshId::DeadTree, 52.0),
+        (MeshId::JungleTree, 60.0),
+        (MeshId::Palm, 58.0),
+        (MeshId::StreetTree, 55.0),
+        (MeshId::CapTree, 60.0),
+        (MeshId::StormCloud, 110.0),
+    ] {
+        if let Some(m) = meshes.get(id as usize) {
+            renderer.register_impostor(id, m, dist);
+        }
+    }
+}
+
 /// Edited maps live in `--maps DIR`, by default the folder `maps` next to the executable.
 fn prepare_editor(game: &mut Game, meshes: Vec<wiel_engine::mesh::OptimizedMesh>) {
     game.editor.bounds = crate::game::editor::mesh_bounds(&meshes);
-    game.workshop.meshes = meshes;
+    game.workshop.keep_meshes(meshes);
     let beside = || Some(std::env::current_exe().ok()?.parent()?.join("maps"));
     if let Some(dir) = arg_value("--maps").map(Into::into).or_else(beside) {
         game.use_map_folder(dir);
@@ -282,6 +311,7 @@ fn run_headless() {
     let mut console = DebugConsole::from_args();
     let meshes = build_all_meshes();
     let mut renderer = pollster::block_on(Renderer::new(None, &content(&meshes), &options()));
+    register_pictures(&mut renderer, &meshes);
     let (w, h) = renderer.size();
     let mut game = Game::new(w as f32, h as f32);
     prepare_editor(&mut game, meshes);
@@ -308,6 +338,14 @@ fn run_headless() {
         stats = game.render(&mut renderer);
         console.record_frame(dt, dt, update as f32, start.elapsed().as_secs_f32() * 1000.0, &renderer, game.loading());
     }
+    leave(&renderer);
+}
+
+/// Ends the program without taking the graphics driver apart piece by piece: the one of some Intel
+/// chips crashes there now and then, once everything is done.
+fn leave(renderer: &Renderer) -> ! {
+    renderer.finish();
+    std::process::exit(0)
 }
 
 /// World of HIVE WORLD: `--planet N`, or a different one each time. Scripts always get the same.
@@ -329,9 +367,13 @@ fn main() {
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut app = App::default();
     event_loop.run_app(&mut app).expect("event loop error");
+    if let Some(state) = &mut app.state {
+        state.game.menu.graphics.save();
+        leave(&state.renderer);
+    }
 }
 
-/// Optional start map from the command line (`earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `antarctica`, `jungle`, `fortress`, `dday`, `wallstreet`, `bigcity`, `emptycity`, `town`, `desert`, `terraformation`, `hiveworld`, `lab`).
+/// Optional start map from the command line (`earth`, `lv426`, `city`, `blackstorm`, `lv2`, `carrier`, `antarctica`, `jungle`, `fortress`, `dday`, `wallstreet`, `bigcity`, `emptycity`, `town`, `desert`, `terraformation`, `hiveworld`, `chimera`, `lab`).
 fn map_from_args() -> Option<crate::game::ids::MapId> {
     use crate::game::ids::MapId;
     std::env::args().find_map(|a| match a.to_ascii_lowercase().as_str() {
@@ -346,14 +388,26 @@ fn map_from_args() -> Option<crate::game::ids::MapId> {
         "dday" | "normandy" | "omaha" => Some(MapId::Normandy),
         "wallstreet" | "wall" => Some(MapId::WallStreet),
         "bigcity" => Some(MapId::BigCity),
+        "leo" => Some(MapId::Leo),
         "emptycity" => Some(MapId::EmptyCity),
         "town" => Some(MapId::Town),
+        "snowtown" | "snow" => Some(MapId::SnowTown),
+        "amoeba" | "strain" => Some(MapId::Amoeba),
+        "siege" | "hospital" => Some(MapId::Siege),
+        "hollow" => Some(MapId::Hollow),
+        "vault" => Some(MapId::Vault),
         "desert" | "redmesa" => Some(MapId::Desert),
         "terraformation" => Some(MapId::Terraformation),
+        "chimera" => Some(MapId::Chimera),
         "hiveworld" => Some(MapId::HiveWorld),
         "carrier" | "sea" => Some(MapId::Carrier),
         "lab" => Some(MapId::PhysicsLab),
         "waterlab" => Some(MapId::WaterLab),
+        "fxlab" | "effects" => Some(MapId::EffectsLab),
+        "gfxlab" | "graphics" | "visual" => Some(MapId::GraphicsLab),
+        "modellab" | "blender" => Some(MapId::ModelLab),
+        "animlab" | "anim" => Some(MapId::AnimLab),
+        "showcase" | "models" | "gallery" => Some(MapId::ModelShowcase),
         _ => None,
     })
 }
@@ -381,5 +435,8 @@ fn options() -> Options {
         gpu_timing: flag("--gpu-timing"),
         shader_dir: arg_value("--shader-dir"),
         lazy: false,
+        // The flag keeps the material textures as they were before BC7, to compare.
+        compress_textures: !flag("--rgba-textures"),
+        texture_cache: std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("cache"))),
     }
 }

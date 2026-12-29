@@ -1,6 +1,7 @@
 //! Joins cover, senses and the squad with the game: stealth, noises, orders to cover, and what the
 //! player sees of all that.
 
+use crate::game::wits::Wits;
 use std::fmt::Write as _;
 
 use glam::{Mat4, Quat, Vec2, Vec3};
@@ -37,6 +38,10 @@ pub struct Tactics {
     dark: f32,
     /// Share of the player that is behind something, from the closest hostile.
     pub sheltered: f32,
+    /// Seconds left of the note about a hit on somebody who suspected nothing.
+    ambush: f32,
+    /// How open the eye of the HUD is, from 0 to 1.
+    eye: f32,
 }
 
 fn over(p: Vec2, y: f32) -> Vec3 {
@@ -64,7 +69,7 @@ impl Game {
 
     /// U goes unseen and M shows the cones of view. In the labs those keys belong to the experiments.
     pub(super) fn update_tactics(&mut self) {
-        if self.lab.active || !self.player.alive {
+        if self.lab.active || self.model_lab.active || self.effects_lab.active || !self.player.alive {
             return;
         }
         if self.input.is_key_just_pressed(KeyCode::KeyU) {
@@ -80,7 +85,7 @@ impl Game {
 
     /// Something that the hostiles can hear.
     pub(super) fn noise(&mut self, at: Vec3, reach: f32) {
-        if self.tactics.stealth && self.zombies.noises.len() < NOISES {
+        if (self.tactics.stealth || self.zombies.closed || self.zombies.hunter().is_some()) && self.zombies.noises.len() < NOISES {
             self.zombies.noises.push(Noise { at: Vec2::new(at.x, at.z), reach });
         }
     }
@@ -99,10 +104,14 @@ impl Game {
             radius,
             exposure,
             height,
-            tall: cover::body_height(crouch, prone),
-            stealth: self.tactics.stealth && on_foot,
+            tall: cover::body_height(crouch, prone) + self.player.tall,
+            stealth: (self.tactics.stealth || self.zombies.closed) && on_foot,
             shows: senses::visibility(crouch, prone, speed, self.tactics.dark, lit, self.muzzle_light_timer > 0.0),
             steps: senses::footsteps(speed, crouch, prone),
+            lean: if on_foot { self.player.lean_out() } else { Vec2::ZERO },
+            gaze: if self.camera.is_fps() { { let f = self.camera.fps_forward(); Vec2::new(f.x, f.z).normalize_or(Vec2::Y) } } else { self.player.forward_xz() },
+            down: self.player.down.is_some(),
+            firm: self.player.grip.firm() || self.player.thrown.off(),
         }
     }
 
@@ -115,17 +124,40 @@ impl Game {
             exposure: a.exposure(),
             height: a.lift,
             tall: cover::body_height(a.crouch, a.prone),
-            stealth: self.tactics.stealth,
+            stealth: self.tactics.stealth || self.zombies.closed,
             shows: senses::visibility(a.crouch, a.prone, speed, self.tactics.dark, a.light, a.muzzle_timer > 0.0),
             steps: senses::footsteps(speed, a.crouch, a.prone),
+            lean: super::lean::right_of(a.yaw) * a.tilt * super::lean::OUT,
+            gaze: a.forward_xz(),
+            down: false,
+            firm: a.grip.firm() || a.thrown.off(),
         }
     }
 
     /// Goals of the field of paths of the hostiles: those they know of, and the places where they look.
     pub(super) fn guide_hostiles(&mut self, dt: f32) {
+        self.zombies.tuning = self.menu.threat.senses;
+        self.direct_stalker(dt);
+        // Refresh player & squad view cones on the coarse 4 m tactical grid (zero heap allocs).
+        if self.zombies.alive_count() > 0 {
+            let mut viewers = [crate::game::tactics_grid::Viewer { pos: Vec2::ZERO, forward: Vec2::Y, range: 0.0, cos_half: 0.5 }; 24];
+            let mut nv = 0usize;
+            for p in self.prey.iter().take(24) {
+                if p.gaze.length_squared() > 0.01 {
+                    viewers[nv] = crate::game::tactics_grid::Viewer {
+                        pos: p.pos,
+                        forward: p.gaze.normalize_or(Vec2::Y),
+                        range: 28.0,
+                        cos_half: 0.55, // ~113° forward cone
+                    };
+                    nv += 1;
+                }
+            }
+            self.nav.tactical.refresh_sight(&viewers[..nv]);
+        }
         let hunted = self.prey.len().min(self.zombies.hunted);
         let mut leads = [Vec2::ZERO; 8];
-        let n = if self.tactics.stealth { self.zombies.leads(&mut leads) } else { 0 };
+        let n = if self.tactics.stealth || self.zombies.closed { self.zombies.leads(&mut leads) } else { 0 };
         let known = self.prey[..hunted].iter().filter(|p| !p.stealth).map(|p| Vec3::new(p.pos.x, p.height, p.pos.y));
         if self.zombies.alive_count() > 0 && (n > 0 || known.clone().next().is_some()) {
             self.nav.update_prey(dt, known.chain(leads[..n].iter().map(|l| Vec3::new(l.x, 0.0, l.y))));
@@ -133,7 +165,10 @@ impl Game {
     }
 
     /// After the hostiles: what passed close to the squad, and how covered the player is.
-    pub(super) fn feel_fire(&mut self) {
+    pub(super) fn feel_fire(&mut self, dt: f32) {
+        self.tactics.ambush = if std::mem::take(&mut self.zombies.ambush) { 1.4 } else { (self.tactics.ambush - dt).max(0.0) };
+        let seen = if self.tactics.stealth { self.zombies.suspicion(self.player.position, 70.0) } else { 0.0 };
+        self.tactics.eye += (seen - self.tactics.eye) * (1.0 - (-7.0 * dt).exp());
         for s in &self.zombies.shots {
             self.allies.squad.feel(&mut self.allies.allies, s.muzzle, s.end);
         }
@@ -210,11 +245,19 @@ impl Game {
                 }
                 left -= 1;
                 let (aware, ahead, s) = self.zombies.watch(i);
-                let color = if aware >= 1.0 { [1.5, 0.15, 0.10, 1.9] } else if aware >= 0.35 { [1.4, 0.75, 0.10, 1.9] } else { [0.55, 0.85, 0.75, 1.5] };
+                let color = if aware >= 1.0 { [1.5, 0.15, 0.10, 1.9] } else if aware >= senses::SUSPECT { [1.4, 0.75, 0.10, 1.9] } else { [0.55, 0.85, 0.75, 1.5] };
                 // As far as it would see the player as they are now.
                 let (crouch, prone) = self.player.pose();
                 let shows = senses::visibility(crouch, prone, self.player.velocity.length(), self.tactics.dark, false, false);
                 cone(renderer, self.zombies.position(i), ahead, &s, s.sight * shows, color);
+                // Out of the corner of the eye
+                let yaw = ahead.x.atan2(ahead.y);
+                let wide = senses::CORNER.min(std::f32::consts::PI - s.half) * 0.5;
+                if wide > 0.02 {
+                    for side in [-1.0, 1.0] {
+                        arc(renderer, self.zombies.position(i), yaw + side * (s.half + wide), wide, s.sight * shows * senses::CORNER_SIGHT, 4, color);
+                    }
+                }
             });
         }
         if self.tactics.cones {
@@ -239,6 +282,7 @@ impl Game {
     pub(super) fn render_tactics_hud(&self, renderer: &mut Renderer) {
         let aspect = (self.screen_w / self.screen_h).max(0.5);
         let (h, w) = (0.0155, 0.0155 * 0.72 / aspect);
+        let line = h;
         // Radio: the newest at the bottom
         let calls = self.allies.squad.calls.iter().flatten();
         for (k, c) in calls.enumerate() {
@@ -252,21 +296,29 @@ impl Game {
             let most = self.zombies.suspicion(self.player.position, 70.0);
             let (text, color) = if self.zombies.alarmed {
                 ("SPOTTED", [1.0, 0.25, 0.18, 0.98])
-            } else if most >= 0.35 {
+            } else if most >= senses::SUSPECT {
                 ("THEY SUSPECT", [1.0, 0.74, 0.22, 0.95])
             } else {
                 ("HIDDEN", [0.55, 0.95, 0.75, 0.92])
             };
-            draw_text_centered(renderer, "STEALTH", 0.5, 0.835, w * 0.85, h * 0.85, [0.80, 0.86, 0.82, 0.8]);
-            draw_text_centered(renderer, text, 0.5, 0.852, w * 1.15, h * 1.15, color);
+            draw_text_centered(renderer, "STEALTH", 0.5, LABEL.0, w * LABEL.1 / h, LABEL.1, [0.80, 0.86, 0.82, 0.8]);
+            draw_text_centered(renderer, text, 0.5, STATE.0, w * STATE.1 / h, STATE.1, color);
             let bar = 0.12;
-            renderer.submit_hud_rect(0.5 - bar * 0.5, 0.875, bar, 0.005, [0.04, 0.05, 0.05, 0.7]);
-            renderer.submit_hud_rect(0.5 - bar * 0.5, 0.875, bar * most.clamp(0.0, 1.0), 0.005, color);
+            crate::game::ui::bar(renderer, [0.5 - bar * 0.5, GAUGE.0, bar, GAUGE.1], most, color);
+            eye(renderer, 0.5, EYE.0, EYE.1, aspect, self.tactics.eye, color);
+        }
+        if let Some(h) = self.player.wall.filter(|_| !self.camera.is_command()) {
+            let text = if h.is_low() { "IN COVER   AIM TO RISE   CTRL TO LEAVE" } else { "IN COVER   AIM AT A CORNER TO LEAN OUT   CTRL TO LEAVE" };
+            draw_text_centered(renderer, text, 0.5, 0.912, w * 0.85, line * 0.85, [0.62, 0.92, 1.0, 0.85]);
+        }
+        self.render_stalker_hud(renderer);
+        if self.tactics.ambush > 0.0 {
+            draw_text_centered(renderer, "SNEAK ATTACK", 0.5, 0.560, w * 1.3, h * 1.3, [1.0, 0.86, 0.45, self.tactics.ambush.min(1.0)]);
         }
         if self.tactics.sheltered > 0.2 {
             let mut text = StackText::<24>::new();
             let _ = write!(text, "COVER {:.0}%", self.tactics.sheltered * 100.0);
-            draw_text_centered(renderer, text.as_str(), 0.5, 0.890, w, h, [0.62, 0.92, 1.0, 0.9]);
+            draw_text_centered(renderer, text.as_str(), 0.5, COVERED.0, w, COVERED.1, [0.62, 0.92, 1.0, 0.9]);
         }
     }
 
@@ -281,13 +333,17 @@ impl Game {
                 a.role, a.pos.x, a.pos.y, b.goal.name(), a.stance, b.spot.map_or("no", |s| if s.is_low() { "low" } else { "high" }), b.target, b.pressure, a.hp
             );
         }
-        let (mut n, mut aware, mut nooks) = (0, 0, 0);
+        let (mut n, mut aware, mut nooks, mut wits) = (0, 0, 0, [0; 4]);
         self.zombies.for_each_within(self.player.position, 200.0, |i, _| {
             n += 1;
+            wits[self.zombies.wits(i) as usize] += 1;
             aware += (self.zombies.watch(i).0 >= 1.0) as u32;
             nooks += self.zombies.in_nook(i) as u32;
         });
         println!("[console]   hostiles {n} aware={aware} in_cover={nooks}");
+        for (level, n) in Wits::ALL.iter().zip(wits).filter(|(_, n)| *n > 0) {
+            println!("[console]   {} {n}", level.name());
+        }
         for c in q.calls.iter().flatten() {
             println!("[console]   radio {:.1}s {:?}: {}", c.age, c.who, c.say.text());
         }
@@ -296,6 +352,38 @@ impl Game {
     /// Every battle starts in the open; the cones stay as the player left them.
     pub(super) fn reset_tactics(&mut self) {
         self.tactics = Tactics { cones: self.tactics.cones, ..Tactics::default() };
+        self.stalker = Default::default();
+    }
+}
+
+/// What stealth shows, from top to bottom: the eye (middle and half of its width) and, with their
+/// top and height, the label, what the hostiles know, its gauge and the cover. As shares of the screen.
+const EYE: (f32, f32) = (0.794, 0.034);
+const LABEL: (f32, f32) = (0.824, 0.0132);
+const STATE: (f32, f32) = (0.8455, 0.0178);
+const GAUGE: (f32, f32) = (0.8715, 0.005);
+const COVERED: (f32, f32) = (0.890, 0.0155);
+/// Height of the open eye against its width, and thickness of its lids.
+const EYE_OPEN: f32 = 0.55;
+const EYE_LINE: f32 = 0.0032;
+
+/// The eye of whoever goes unseen: shut while nobody suspects, wide open once they are found.
+fn eye(renderer: &mut Renderer, x: f32, y: f32, half: f32, aspect: f32, open: f32, color: [f32; 4]) {
+    const COLUMNS: usize = 17;
+    let (step, line) = (2.0 * half / COLUMNS as f32 / aspect, EYE_LINE);
+    let lid = |u: f32| (1.0 - u * u).max(0.0) * half * EYE_OPEN * open.clamp(0.0, 1.0);
+    for k in 0..COLUMNS {
+        let u = (k as f32 + 0.5) / COLUMNS as f32 * 2.0 - 1.0;
+        let left = x + u * half / aspect - step * 0.5;
+        for side in [-1.0, 1.0] {
+            renderer.submit_hud_rect(left, y + side * lid(u) - line * 0.5, step * 1.05, line, color);
+        }
+        // What the lids leave of the iris
+        let iris = ((0.30f32).powi(2) - u * u).max(0.0).sqrt() * half;
+        let tall = iris.min(lid(u));
+        if tall > 0.001 {
+            renderer.submit_hud_rect(left, y - tall, step * 1.05, tall * 2.0, color);
+        }
     }
 }
 

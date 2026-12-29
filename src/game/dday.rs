@@ -12,6 +12,9 @@ use wiel_engine::types::InstanceRaw;
 
 use crate::game::ballistics::Zone;
 use crate::game::effects::Effects;
+use crate::game::gait;
+use crate::game::limp::{Frames, Limp};
+use crate::game::ragdoll::{Form, Id};
 use crate::game::ids::{MapId, MeshId};
 use crate::game::models::normandy::{waterline, BOW, DECK, GUNS, GUN_MUZZLE, GUN_PIVOT, NESTS, SHORE};
 use crate::game::models::terrain_height;
@@ -130,6 +133,8 @@ struct Trooper {
     weapon: WeaponKind,
     /// Line it is going to or lying at, and the seconds it still waits there.
     stage: usize,
+    /// Slot behind the Sherman during the second dash up the beach.
+    tank_slot: Option<usize>,
     goal: Vec2,
     wait: f32,
     cool: f32,
@@ -138,6 +143,8 @@ struct Trooper {
     prone: f32,
     low: bool,
     fall: f32,
+    /// Its ragdoll, once dead.
+    limp: Option<Id>,
     /// Seconds since it was killed.
     dead: Option<f32>,
 }
@@ -210,6 +217,24 @@ pub struct Dday {
     pub noises: Vec<(Sfx, Vec3)>,
     pub gunfire: Vec<(WeaponKind, Vec3)>,
     pub blasts: Vec<Blast>,
+}
+
+impl Trooper {
+    fn pose(&self) -> SoldierPose {
+        SoldierPose {
+            ground: on_ground(self.pos),
+            yaw: self.yaw,
+            stride: gait::stride(self.speed),
+            phase: self.phase,
+            lean: 0.16 * (self.speed / 5.0).min(1.0),
+            recoil: self.flash,
+            death: self.fall,
+            weapon: self.weapon,
+            crouch: self.crouch,
+            prone: self.prone,
+            ..standing()
+        }
+    }
 }
 
 impl Default for Dday {
@@ -314,6 +339,11 @@ impl Dday {
         Vec2::new(x, waterline(x) - SHALLOW + 1.6)
     }
 
+    /// The tank that came ashore ahead of the player: past the obstacles, by the gap in the wire.
+    pub fn tank() -> (Vec2, f32) {
+        (Vec2::new(LANES[OURS] + 6.0, SHORE + 58.0), -0.25)
+    }
+
     fn launch(&mut self, x: f32, lands: f32, doom: Option<f32>) {
         self.boats.push(Boat { doom, ..Boat::new(self.next_id, x, lands) });
         self.next_id += 1;
@@ -363,7 +393,7 @@ impl Dday {
 
     /// Four salvos of the fleet around `at`.
     pub fn call_barrage(&mut self, at: Vec2) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for k in 0..12 {
             let off = if k == 5 { Vec2::ZERO } else { Vec2::new(rng.gen_range(-9.0..9.0), rng.gen_range(-6.0..6.0)) };
             self.barrage.push((2.4 + k as f32 * 0.42, on_ground(at + off)));
@@ -415,7 +445,7 @@ impl Dday {
         self.fire_cannons(dt, zombies, ord);
         self.relieve(dt, zombies, player);
         self.rain(dt, player, ord);
-        self.lay_smoke(dt, zombies, ord);
+        self.lay_smoke(dt, ord);
 
         if !self.secured && self.left() == (0, 0) {
             self.secured = true;
@@ -431,7 +461,7 @@ impl Dday {
     /// Waves, wakes, unloading and wrecks.
     fn sail(&mut self, dt: f32, effects: &mut Effects, ord: &mut Ordnance) {
         let t = self.t;
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         if t > self.next_wave - GONE {
             let at = self.next_wave;
             self.next_wave += WAVE_GAP;
@@ -483,32 +513,74 @@ impl Dday {
 
     /// The infantry runs from line to line, lies down and shoots back.
     fn march(&mut self, dt: f32, world: &World, zombies: &mut ZombieManager, effects: &mut Effects) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let quiet = self.nests.iter().filter(|n| n.silent).count() as f32;
         let ease = 1.0 - (-8.0 * dt).exp();
+        // Keep the two close corners free for the player's squad. Two men from
+        // the landing waves can pause a rank farther back, facing the bluff.
+        let tank = world.sherman();
+        let stops = tank.filter(|h| h.vel.length_squared() < 0.25).and_then(|h| {
+            let threat = self.nearest_target(h.xz())?;
+            let away = (h.xz() - threat).normalize_or(Vec2::NEG_Y);
+            let center = h.xz() + away * 4.5;
+            let stops = [center + away.perp() * 0.65, center - away.perp() * 0.65];
+            stops.iter().all(|&p| {
+                let eye = on_ground(threat) + Vec3::Y * 1.6;
+                let ray = on_ground(p) + Vec3::Y - eye;
+                h.gap(p) >= 1.2 && h.hit(eye, ray.normalize(), ray.length()).is_some()
+                    && world.resolve_circle(p, 0.4).distance_squared(p) < 0.01
+            }).then_some(stops)
+        });
+        let mut taken = [false; 2];
+        for k in self.troops.iter().filter(|a| a.dead.is_none()).filter_map(|a| a.tank_slot) {
+            taken[k] = true;
+        }
         for a in &mut self.troops {
             a.flash = (a.flash - dt * 9.0).max(0.0);
             if let Some(t) = &mut a.dead {
                 *t += dt;
-                a.speed = 0.0;
+                // Their ragdoll begins with the speed that they had.
+                if a.fall > 0.0 {
+                    a.speed = 0.0;
+                }
                 a.fall = (a.fall + dt * 2.4).min(1.0);
                 continue;
             }
-            let to = a.goal - a.pos;
+            if a.tank_slot.is_some() && stops.is_none() {
+                a.tank_slot = None;
+                a.wait = 0.0;
+            }
+            if let Some(spots) = stops.filter(|_| a.stage == 1 && a.wait <= 0.0 && a.tank_slot.is_none()) {
+                if let Some(k) = (0..2).find(|&k| !taken[k] && a.pos.y < spots[k].y && a.pos.distance_squared(spots[k]) < 12.0 * 12.0) {
+                    a.tank_slot = Some(k);
+                    taken[k] = true;
+                }
+            }
+            let stop = a.tank_slot.zip(stops).map(|(k, spots)| spots[k]);
+            let to = stop.unwrap_or(a.goal) - a.pos;
             let mut lying = false;
-            if to.length_squared() > 1.0 && a.wait <= 0.0 {
+            let arrival = if stop.is_some() { 0.04 } else { 1.0 };
+            if to.length_squared() > arrival && a.wait <= 0.0 {
                 let wet = a.pos.y < waterline(a.pos.x);
                 a.speed += (if wet { WADING } else { RUN } - a.speed) * ease;
-                let next = world.resolve_circle(a.pos + to.normalize() * a.speed * dt, 0.40);
+                let step = to.normalize() * a.speed * dt;
+                let next = world.resolve_circle(a.pos + step, 0.40);
+                let next = if tank.is_some() {
+                    world.go_around(next, 0.40, terrain_height(a.pos.x, a.pos.y) + 0.05, step, a.speed * dt)
+                } else {
+                    next
+                };
                 // Around whatever blocks the way
                 if next.distance(a.pos) < a.speed * dt * 0.35 {
                     a.goal.x += if a.phase.sin() > 0.0 { 3.0 } else { -3.0 } * dt * 4.0;
                 }
                 a.pos = next;
-                a.phase += a.speed * 1.9 * dt;
+                a.phase += gait::pace(a.speed) * dt;
                 let yaw = to.x.atan2(to.y);
                 a.yaw += crate::game::track::wrap(yaw - a.yaw) * ease;
-                if to.length_squared() < 2.25 {
+                if stop.is_some_and(|p| next.distance_squared(p) <= arrival) {
+                    a.wait = rng.gen_range(3.0..6.0);
+                } else if stop.is_none() && to.length_squared() < 2.25 {
                     a.wait = match a.stage {
                         0 => rng.gen_range(1.5..6.0),
                         // The shingle is the last cover before the wire.
@@ -522,6 +594,7 @@ impl Dday {
                 lying = true;
                 a.wait -= dt;
                 if a.wait <= 0.0 && a.stage + 1 < LINES.len() {
+                    a.tank_slot = None;
                     a.stage += 1;
                     a.goal = Vec2::new((a.pos.x + rng.gen_range(-9.0..9.0f32)).clamp(-128.0, 128.0), LINES[a.stage] + rng.gen_range(-3.0..2.0));
                 }
@@ -542,6 +615,9 @@ impl Dday {
             let mut off = || rng.gen_range(-0.024..0.024f32);
             let dir = (to.normalize_or(Vec3::Z) + Vec3::new(off(), off() * 0.6, off())).normalize();
             let wall = world.trace(muzzle, dir, 130.0);
+            if tank.is_some_and(|h| h.hit(muzzle, dir, to.length()).is_some()) {
+                continue;
+            }
             let reach = wall.map_or(130.0, |w| w.0);
             let hit = zombies.shoot(muzzle, dir, reach, 16.0);
             let end = hit.map_or(muzzle + dir * reach, |h| h.pos);
@@ -561,7 +637,7 @@ impl Dday {
 
     fn fire_cannons(&mut self, dt: f32, zombies: &ZombieManager, ord: &mut Ordnance) {
         let t = self.t;
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for k in 0..self.cannons.len() {
             let from = pivot(k);
             let manned = zombies.manned(Post::Crew(k as u8)) > 0;
@@ -641,7 +717,7 @@ impl Dday {
                     ord.splash(Vec3::new(s.at.x, 0.0, s.at.z), 2.0);
                     self.noises.push((Sfx::Thunder, s.at));
                 }
-                None => ord.explosion(on_ground(Vec2::new(s.at.x, s.at.z)), 0.8),
+                None => ord.burst(on_ground(Vec2::new(s.at.x, s.at.z)), 0.8),
             }
         }
     }
@@ -670,7 +746,7 @@ impl Dday {
 
     /// Mortars on the beach, and the fleet on the fields behind the bluff.
     fn rain(&mut self, dt: f32, player: Vec2, ord: &mut Ordnance) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         if self.t > self.mortar && !self.secured {
             self.mortar = self.t + rng.gen_range(1.1..3.0);
             let at = Vec2::new(rng.gen_range(-105.0..105.0), rng.gen_range(SHORE - 12.0..SHORE + 72.0));
@@ -681,7 +757,7 @@ impl Dday {
                     self.noises.push((Sfx::Thunder, Vec3::new(at.x, 0.0, at.y)));
                 } else {
                     let pos = on_ground(at);
-                    ord.explosion(pos, 0.55);
+                    ord.burst(pos, 0.55);
                     for _ in 0..3 {
                         ord.smoke(pos, Vec3::new(rng.gen_range(-2.0..2.0), rng.gen_range(5.0..11.0), rng.gen_range(-2.0..2.0)), 0.9, 2.0, 0.34);
                     }
@@ -699,22 +775,21 @@ impl Dday {
             self.noises.push((Sfx::Thunder, ship));
             let at = Vec2::new(rng.gen_range(-130.0..130.0), rng.gen_range(88.0..150.0));
             if at.distance(player) > 34.0 {
-                ord.explosion(on_ground(at), 1.1);
+                ord.burst(on_ground(at), 1.1);
             }
         }
         for i in (0..self.barrage.len()).rev() {
             self.barrage[i].0 -= dt;
             if self.barrage[i].0 <= 0.0 {
                 let (_, pos) = self.barrage.swap_remove(i);
-                ord.explosion(pos, 1.3);
+                ord.burst(pos, 1.3);
                 self.blasts.push(Blast { pos, radius: 6.5, damage: 185.0, ours: true });
             }
         }
     }
 
-    fn lay_smoke(&mut self, dt: f32, zombies: &mut ZombieManager, ord: &mut Ordnance) {
-        let mut rng = rand::thread_rng();
-        zombies.haze.clear();
+    fn lay_smoke(&mut self, dt: f32, ord: &mut Ordnance) {
+        let mut rng = crate::game::dice::dice();
         self.screens.retain_mut(|(at, left, puff)| {
             *left -= dt;
             *puff -= dt;
@@ -723,9 +798,12 @@ impl Dday {
                 let off = Vec2::from_angle(rng.gen_range(0.0..std::f32::consts::TAU)) * rng.gen_range(0.0..SMOKE_RADIUS * 0.7);
                 ord.smoke(on_ground(*at + off) + Vec3::Y * 0.9, Vec3::new(0.5, 0.5, 0.2), 2.6, 7.0, 0.80);
             }
-            zombies.haze.push(Haze { at: *at, radius: SMOKE_RADIUS });
             *left > 0.0
         });
+    }
+
+    pub fn haze(&self, out: &mut Vec<Haze>) {
+        out.extend(self.screens.iter().map(|&(at, ..)| Haze { at, radius: SMOKE_RADIUS }));
     }
 
     // ---------------------------------------------------------------- cinematic
@@ -828,6 +906,25 @@ impl Dday {
         (age < time).then(|| (text, smooth(0.0, 0.25, age) * smooth(time, time - 0.8, age)))
     }
 
+    fn form(&self, i: usize, death: f32, frames: &Frames) -> Form {
+        let p = SoldierPose { death, recoil: 0.0, ..self.troops[i].pose() };
+        Form::Soldier { bones: soldier::pose(&p, frames.of(p.outfit)), outfit: p.outfit, tint: p.tint, weapon: Some(p.weapon), lost: 0 }
+    }
+
+    /// Gives a ragdoll to whoever has just died.
+    pub fn go_limp(&mut self, limp: &mut Limp) {
+        for i in 0..self.troops.len() {
+            let a = &self.troops[i];
+            if a.dead.is_none() {
+                self.troops[i].limp = None;
+                continue;
+            }
+            let (mut id, fall, push) = (a.limp, a.fall, Vec3::new(a.yaw.sin(), 0.0, a.yaw.cos()) * a.speed);
+            limp.follow(&mut id, fall, push, false, |frames, death| self.form(i, death, frames));
+            self.troops[i].limp = id;
+        }
+    }
+
     pub fn render(&self, renderer: &mut Renderer) {
         if !self.on {
             return;
@@ -868,24 +965,11 @@ impl Dday {
                 });
             }
         }
-        for a in &self.troops {
-            let pose = SoldierPose {
-                ground: on_ground(a.pos),
-                yaw: a.yaw,
-                stride: (a.speed / 5.0).min(1.0),
-                phase: a.phase,
-                lean: 0.16 * (a.speed / 5.0).min(1.0),
-                recoil: a.flash,
-                death: a.fall,
-                weapon: a.weapon,
-                crouch: a.crouch,
-                prone: a.prone,
-                ..standing()
-            };
+        for a in self.troops.iter().filter(|a| a.limp.is_none()) {
+            let pose = a.pose();
             let m = soldier::submit_soldier(renderer, &pose);
             if a.flash > 0.4 && a.dead.is_none() {
-                let m = soldier::flash_matrix(m, a.weapon, 0.08 + a.flash * 0.18, a.flash * 3.1);
-                renderer.submit(MeshId::Particle, InstanceRaw::new(m, [1.0, 0.86, 0.32, 2.3]), pose.ground, 1.6);
+                soldier::submit_muzzle_flash(renderer, m, a.weapon, a.flash, false);
             }
         }
         for (k, c) in self.cannons.iter().enumerate() {
@@ -910,7 +994,7 @@ fn kit(k: usize) -> WeaponKind {
 fn standing() -> SoldierPose {
     SoldierPose {
         ground: Vec3::ZERO, yaw: 0.0, stride: 0.0, phase: 0.0, move_angle: 0.0, lean: 0.0, recoil: 0.0, reload: 0.0, death: 0.0, weapon: WeaponKind::Garand,
-        unarmed: None, seated: false, crouch: 0.0, prone: 0.0, offhand: None, outfit: Outfit::Gi, tint: [1.0; 4],
+        unarmed: None, seated: false, crouch: 0.0, prone: 0.0, sights: 0.0, tilt: 0.0, offhand: None, haul: None, outfit: Outfit::Gi, tint: [1.0; 4],
     }
 }
 
@@ -924,6 +1008,7 @@ fn recruit(at: Vec2, k: usize, rng: &mut impl Rng) -> Trooper {
         hp: TROOPER_HP * rng.gen_range(0.6..1.5),
         weapon: kit(k),
         stage: 0,
+        tank_slot: None,
         goal: Vec2::new(at.x + spread + rng.gen_range(-2.0..2.0), LINES[0] + rng.gen_range(-6.0..5.0)),
         wait: 0.0,
         cool: rng.gen_range(1.0..4.0),
@@ -932,6 +1017,7 @@ fn recruit(at: Vec2, k: usize, rng: &mut impl Rng) -> Trooper {
         prone: 0.0,
         low: rng.gen_bool(0.6),
         fall: 0.0,
+        limp: None,
         dead: None,
     }
 }
@@ -951,6 +1037,55 @@ mod tests {
         let mut d = Dday::default();
         d.reset(MapId::Normandy, &mut foes);
         (world, foes, d, Effects::new(), Ordnance::default())
+    }
+
+    #[test]
+    fn sherman_shelters_two_squad_corners_and_a_landing_wave_until_it_moves() {
+        use crate::game::{allies::AllyManager, cover, squad, vehicles::Vehicles};
+        let (mut world, mut foes, mut d, mut fx, _) = battle();
+        let (at, yaw) = Dday::tank();
+        let mut vehicles = Vehicles::default();
+        vehicles.leave(MeshId::MediumTank, at, yaw);
+        vehicles.list_hulls(&mut world);
+        let threat = d.nearest_target(at).unwrap();
+        let eye = on_ground(threat) + Vec3::Y * 1.6;
+        let mut platoon = AllyManager::new();
+        platoon.spawn_platoon(Dday::landing());
+        for x in [-1.0, 1.0] {
+            platoon.enlist(1, at + Vec2::new(x, -8.0), 0.0);
+        }
+        platoon.select_all();
+        assert!(squad::man_cover(&mut platoon.allies, &world, at, threat) >= 2);
+        let mut positions = [Vec2::ZERO; 2];
+        for (i, a) in platoon.allies[10..].iter().enumerate() {
+            let s = a.brain.spot.unwrap();
+            assert!(s.tank && !s.is_low());
+            assert_eq!(cover::shelter(&world, eye, on_ground(s.at), 1.3), 1.0);
+            let ray = on_ground(s.peek) + Vec3::Y - eye;
+            assert!(world.sherman().unwrap().hit(eye, ray.normalize(), ray.length()).is_none());
+            positions[i] = s.at;
+        }
+        assert!(positions[0].distance(positions[1]) >= 1.3);
+        for k in 0..2 {
+            let mut a = recruit(at - Vec2::Y * 10.0, k, &mut crate::game::dice::dice());
+            a.stage = 1;
+            a.goal = at + Vec2::Y * 7.0;
+            d.troops.push(a);
+        }
+        for _ in 0..75 {
+            d.march(DT, &world, &mut foes, &mut fx);
+        }
+        for a in &d.troops {
+            assert!(a.tank_slot.is_some() && a.wait > 0.0, "{a:?}");
+            let ray = on_ground(a.pos) + Vec3::Y - eye;
+            assert!(world.sherman().unwrap().hit(eye, ray.normalize(), ray.length()).is_some());
+        }
+        world.hulls[0].vel = Vec2::X;
+        d.march(DT, &world, &mut foes, &mut fx);
+        assert!(d.troops.iter().all(|a| a.tank_slot.is_none()));
+        assert_eq!(squad::man_cover(&mut platoon.allies, &world, at, threat), 0);
+        world.clear_hulls();
+        assert_eq!(cover::shelter(&world, eye, on_ground(positions[0]), 1.3), 0.0);
     }
 
     #[test]
@@ -980,7 +1115,7 @@ mod tests {
         let mut hits = Vec::new();
         for _ in 0..2400 {
             for p in NESTS.iter().map(|n| n.0).chain(GUNS) {
-                foes.blast(on_ground(p), 2.0, 900.0, &mut hits);
+                foes.blast(on_ground(p), 2.0, 900.0, &world, &mut hits);
             }
             d.update(DT, &world, &mut foes, Vec2::new(0.0, -400.0), &mut fx, &mut ord);
             if d.secured {

@@ -1,0 +1,23 @@
+part FrontL 0.95 0.66 1.02 0 1 0 -62
+part FrontR -0.95 0.66 1.02 0 1 0 62
+part BackL 0.955 0.66 -0.016 0 1 0 -60
+part BackR -0.955 0.66 -0.016 0 1 0 60
+pane FrontGlassL FrontL
+pane FrontGlassR FrontR
+pane BackGlassL BackL
+pane BackGlassR BackR
+pane Windshield -
+pane RearGlass -
+pane Partition -
+wheel Wheel 0.8 0.345 1.7
+wheel Wheel -0.8 0.345 1.7
+wheel Wheel 0.8 0.345 -1.21
+wheel Wheel -0.8 0.345 -1.21
+solid - -0.95 0.2 1 0.95 0.98 2.72
+solid - -0.95 0.2 -2.62 0.95 1.01 -1.05
+solid - -0.92 0.2 -1.05 0.92 0.36 1
+solid - -0.66 1.41 -0.98 0.66 1.47 0.3
+solid FrontL 0.86 0.31 -0.01 0.98 1 1
+solid BackL 0.86 0.31 -1.05 0.98 1 -0.01
+solid FrontR -0.98 0.31 -0.01 -0.86 1 1
+solid BackR -0.98 0.31 -1.05 -0.86 1 -0.01

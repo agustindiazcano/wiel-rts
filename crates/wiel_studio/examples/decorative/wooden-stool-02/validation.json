@@ -1,0 +1,29 @@
+{
+  "asset_sha256": "4e414ba0d9de4a27cf3aaf66380b7b8258b0a076a7e23cae8c3ea5b75f0791fe",
+  "native_studio_source": "3ad1c3af7ffb1c972db607baa097b6dcc237e20b",
+  "adapter": "Mesa llvmpipe CPU software Vulkan",
+  "report": {
+    "pass": true,
+    "manifold": true,
+    "boundary_edges": 0,
+    "non_manifold_edges": 0,
+    "degenerate_triangles": 0,
+    "grounded_y0": true,
+    "triangles": 2786,
+    "vertices": 1816,
+    "scale_m": [
+      0.26517713,
+      0.18192849,
+      0.18312731
+    ]
+  },
+  "comparison": {
+    "reference_triangles": 11146,
+    "reference_bytes": 2653736,
+    "selected_bytes": 1597120,
+    "silhouette_iou": 0.99574421,
+    "lossy_map_q95": true,
+    "display_rgb_rmse_vs_exact_map_economy": 0.00426647
+  },
+  "scope": "Standalone decorative asset only; gameplay and hardware FPS unverified."
+}

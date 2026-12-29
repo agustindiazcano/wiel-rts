@@ -1,0 +1,70 @@
+# Cost of the snow and the ice of ANTARCTICA against the plain color, by turns in one process (about a minute).
+# Run: wiel_rts.exe --headless --novsync --gpu-timing --exit-after-script --script sandbox/bench_snow_ice.txt --maps sandbox/out/empty
+map antarctica
+skip
+god on
+hud off
+quiet
+tod day
+wait 1
+gfx low
+# Snow up to the horizon
+cam pose 0 3.4 -30 30 1.5 -90
+wait 1
+gfx set snow 0
+wait 0.4
+bench 2.5
+gfx set snow 1
+wait 0.4
+bench 2.5
+gfx set snow 1
+wait 0.4
+bench 2.5
+gfx set snow 0
+wait 0.4
+bench 2.5
+# The lake
+cam pose 18 2.6 10 40 0 30
+wait 1
+gfx set snow 0
+wait 0.4
+bench 2.5
+gfx set snow 1
+wait 0.4
+bench 2.5
+gfx set snow 1
+wait 0.4
+bench 2.5
+gfx set snow 0
+wait 0.4
+bench 2.5
+gfx high
+cam pose 0 3.4 -30 30 1.5 -90
+wait 1
+gfx set snow 0
+wait 0.4
+bench 2.5
+gfx set snow 1
+wait 0.4
+bench 2.5
+gfx set snow 1
+wait 0.4
+bench 2.5
+gfx set snow 0
+wait 0.4
+bench 2.5
+cam pose 18 2.6 10 40 0 30
+wait 1
+gfx set snow 0
+wait 0.4
+bench 2.5
+gfx set snow 1
+wait 0.4
+bench 2.5
+gfx set snow 1
+wait 0.4
+bench 2.5
+gfx set snow 0
+wait 0.4
+bench 2.5
+quit

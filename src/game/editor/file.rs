@@ -53,9 +53,23 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
         MapId::EmptyCity => "emptycity.txt",
         // Only its props: the buildings are not in a list either.
         MapId::Town => "town.txt",
+        MapId::Siege => "siege.txt",
+        MapId::StationTest => "station_test.txt",
         MapId::Desert => "desert.txt",
         MapId::Terraformation => "terraformation.txt",
         MapId::HiveWorld => "hiveworld.txt",
+        MapId::Chimera => "chimera.txt",
+        MapId::Leo => "leo.txt",
+        MapId::ProvingGround => "proving.txt",
+        MapId::Hollow => "hollow.txt",
+        MapId::Vault => "vault.txt",
+        MapId::GraphicsLab => "graphics_lab.txt",
+        MapId::EffectsLab => "effects_lab.txt",
+        MapId::SnowTown => "snow_town.txt",
+        MapId::Amoeba => "amoeba.txt",
+        MapId::AnimLab => "anim_lab.txt",
+        MapId::ModelLab => "model_lab.txt",
+        MapId::ModelShowcase => "model_showcase.txt",
         MapId::Custom => "custom.txt",
     })
 }
@@ -213,7 +227,7 @@ mod tests {
     use crate::game::editor::Editor;
     use crate::game::models::{set_ground_profile, GroundProfile};
 
-    const MAPS: [(MapId, GroundProfile); 14] = [
+    const MAPS: [(MapId, GroundProfile); 23] = [
         (MapId::EarthOutpost, GroundProfile::Rolling),
         (MapId::AlienHive, GroundProfile::Rolling),
         (MapId::NeonCity, GroundProfile::City),
@@ -228,6 +242,15 @@ mod tests {
         (MapId::WaterLab, GroundProfile::WaterLab),
         (MapId::WallStreet, GroundProfile::WallStreet),
         (MapId::Town, GroundProfile::Town),
+        (MapId::Siege, GroundProfile::Town),
+        (MapId::Hollow, GroundProfile::Town),
+        (MapId::Vault, GroundProfile::Town),
+        (MapId::StationTest, GroundProfile::Rolling),
+        (MapId::Chimera, GroundProfile::Chimera),
+        (MapId::Leo, GroundProfile::Leo),
+        (MapId::ProvingGround, GroundProfile::Proving),
+        (MapId::EffectsLab, GroundProfile::Effects),
+        (MapId::SnowTown, GroundProfile::SnowTown),
     ];
 
     fn same(a: &World, b: &World) {
@@ -257,11 +280,11 @@ mod tests {
             let free: Vec<usize> = (0..world.props.len()).filter(|&i| !world.locked(i)).step_by(if world.props.len() < 30 { 1 } else { 3 }).take(60).collect();
             assert!(free.len() > 5, "{map:?}");
             for (k, &i) in free.iter().enumerate() {
-                ed.selected = Some(i);
+                ed.select(&mut world, i);
                 match k % 4 {
                     0 => ed.delete(&mut world),
-                    1 => ed.change(&mut world, |p| p.slide(Vec2::new(3.0 + k as f32, -7.0))),
-                    2 => ed.change(&mut world, |p| {
+                    1 => ed.change(&mut world, |_, p| p.slide(Vec2::new(3.0 + k as f32, -7.0))),
+                    2 => ed.change(&mut world, |_, p| {
                         p.turn(0.7 + k as f32);
                         p.resize(1.3);
                     }),
@@ -269,7 +292,7 @@ mod tests {
                 }
                 ed.commit(&mut world);
             }
-            for (k, kit) in crate::game::editor::palette::PAGES.iter().flat_map(|p| p.1).enumerate() {
+            for (k, kit) in crate::game::editor::palette::all().enumerate() {
                 ed.add(&mut world, kit, Vec2::new(k as f32 - 12.0, 9.0), k as f32 * 0.4, 1.2);
                 if k % 5 == 0 {
                     ed.delete(&mut world);

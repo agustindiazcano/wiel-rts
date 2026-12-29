@@ -60,7 +60,7 @@ pub fn water() -> MeshData {
 }
 
 /// One leaf from `p` along `d`, folded at the middle and hanging at the tip.
-fn leaf(b: &mut MeshBuilder, p: Vec3, d: Vec3, len: f32, wide: f32, base: Rgb, tip: Rgb, bend: i8) {
+pub(super) fn leaf(b: &mut MeshBuilder, p: Vec3, d: Vec3, len: f32, wide: f32, base: Rgb, tip: Rgb, bend: i8) {
     let side = d.cross(Vec3::Y).normalize_or(Vec3::X) * wide * 0.5;
     let mid = p + d * len * 0.5 + Vec3::Y * len * 0.06;
     let end = p + d * len - Vec3::Y * len * 0.26;

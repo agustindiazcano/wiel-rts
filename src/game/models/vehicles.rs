@@ -50,9 +50,9 @@ pub const OSPREY_RADIUS: f32 = 5.8;
 
 /// Medium transport helicopter, 18 m long, with both side doors open.
 pub fn helicopter() -> MeshData {
-    let mut b = MeshBuilder::new(MAT_PAINT);
-    let hull = srgb(0.40, 0.44, 0.42);
-    let dark = srgb(0.25, 0.27, 0.27);
+    let mut b = MeshBuilder::new(MAT_PLAIN);
+    let hull = srgb(0.27, 0.32, 0.28);
+    let dark = srgb(0.15, 0.17, 0.17);
     let inside = srgb(0.20, 0.21, 0.20);
     let soot = srgb(0.10, 0.10, 0.10);
     let glass = srgb(0.12, 0.18, 0.22);
@@ -76,28 +76,15 @@ pub fn helicopter() -> MeshData {
     }
     b.bx(v3(0.0, 2.0, -3.2), v3(2.8, 2.2, 0.08), inside);
 
-    // Cockpit: hull below, glass above, framed
-    b.loft(
-        &[
-            rz(0.0, 1.95, 2.35, 1.52, 1.52, hull).p(4.0),
-            rz(0.0, 1.88, 3.20, 1.50, 1.44, hull).p(3.6),
-            rz(0.0, 1.62, 4.60, 1.26, 1.10, hull).p(3.0),
-            rz(0.0, 1.40, 5.70, 0.86, 0.74, hull).p(2.6),
-            rz(0.0, 1.28, 6.30, 0.42, 0.38, hull).p(2.2),
-            rz(0.0, 1.25, 6.48, 0.10, 0.10, hull),
-        ],
-        28,
-        true,
-        true,
-    );
-    b.mat(MAT_GUNMETAL);
-    b.loft(&[rz(0.0, 2.42, 3.02, 1.36, 0.90, glass).p(3.4), rz(0.0, 2.36, 3.70, 1.34, 0.86, glass).p(3.2), rz(0.0, 2.02, 4.75, 1.10, 0.72, glass).p(2.8), rz(0.0, 1.70, 5.55, 0.74, 0.46, glass).p(2.4)], 24, true, true);
-    b.mat(MAT_PAINT);
-    for (z, y, rx, ry) in [(3.35f32, 2.39f32, 1.37f32, 0.90f32), (4.40, 2.14, 1.20, 0.78)] {
-        b.loft(&[rz(0.0, y, z - 0.04, rx, ry, dark).p(3.2), rz(0.0, y - 0.02, z + 0.04, rx, ry, dark).p(3.2)], 24, true, true);
-    }
-    b.bx_rot(v3(0.0, 2.62, 4.45), v3(0.09, 0.10, 2.5), Quat::from_rotation_x(0.44), dark);
-
+    b.loft(&[
+        rz(0.0, 1.28, 2.35, 1.52, 0.85, hull).p(4.0),
+        rz(0.0, 1.30, 3.80, 1.46, 0.82, hull).p(3.6),
+        rz(0.0, 1.32, 4.85, 1.24, 0.77, hull).p(3.2),
+        rz(0.0, 1.34, 5.55, 0.96, 0.69, hull),
+        rz(0.0, 1.34, 6.20, 0.54, 0.43, hull),
+        rz(0.0, 1.34, 6.43, 0.12, 0.10, dark),
+    ], 24, true, true);
+    super::aircraft::hawk(&mut b, hull, dark);
     // Aft body, tail boom, fin and stabilizer
     b.loft(
         &[
@@ -117,13 +104,13 @@ pub fn helicopter() -> MeshData {
     for s in [-1.0f32, 1.0] {
         b.rbox(v3(s * 2.28, 3.18, -10.75), v3(0.08, 0.60, 1.05), 0.03, dark);
     }
-    b.bx(v3(0.0, 2.93, -8.6), v3(0.96, 0.98, 0.42), yellow);
+    b.loft(&[rz(0.0, 2.94, -8.42, 0.39, 0.45, yellow), rz(0.0, 2.97, -8.78, 0.37, 0.44, yellow)], 22, false, false);
 
     // Engines, intakes, exhausts and rotor mast
     for s in [-1.0f32, 1.0] {
-        b.loft(&[rz(s * 0.78, 3.78, -3.0, 0.34, 0.34, dark), rz(s * 0.78, 3.88, -1.6, 0.54, 0.50, hull).p(2.8), rz(s * 0.78, 3.88, 0.9, 0.54, 0.50, hull).p(2.8), rz(s * 0.78, 3.86, 1.5, 0.44, 0.42, dark)], 16, true, true);
-        b.cyl(v3(s * 0.78, 3.86, 1.44), v3(s * 0.78, 3.86, 1.54), 0.36, 0.36, 14, soot);
-        b.cyl(v3(s * 0.84, 3.78, -2.8), v3(s * 1.20, 3.92, -3.6), 0.30, 0.34, 12, soot);
+        b.loft(&[rz(s * 0.78, 3.58, -3.0, 0.34, 0.34, dark), rz(s * 0.78, 3.68, -1.6, 0.54, 0.50, hull).p(2.8), rz(s * 0.78, 3.68, 0.9, 0.54, 0.50, hull).p(2.8), rz(s * 0.78, 3.66, 1.5, 0.44, 0.42, dark)], 16, true, true);
+        b.cyl(v3(s * 0.78, 3.66, 1.44), v3(s * 0.78, 3.66, 1.54), 0.36, 0.36, 14, soot);
+        b.cyl(v3(s * 0.84, 3.58, -2.8), v3(s * 1.20, 3.72, -3.6), 0.30, 0.34, 12, soot);
     }
     b.loft(&[ry(0.0, 3.70, -0.2, 0.55, 1.30, hull), ry(0.0, 4.05, -0.2, 0.34, 0.60, dark), ry(0.0, 4.18, -0.2, 0.16, 0.16, dark)], 14, false, true);
     b.mat(MAT_GUNMETAL);
@@ -159,6 +146,8 @@ pub fn rotor() -> MeshData {
     b.mat(MAT_PLAIN);
     for k in 0..4 {
         let q = Quat::from_rotation_y(k as f32 * std::f32::consts::FRAC_PI_2);
+        b.cyl(q * v3(0.18, -0.18, 0.26), q * v3(0.17, 0.08, 1.42), 0.032, 0.032, 6, blade);
+        b.cyl(q * v3(0.0, -0.05, 0.88), q * v3(0.0, 0.16, 0.88), 0.13, 0.13, 10, blade);
         b.bx_rot(q * v3(0.0, 0.05, 0.9), v3(0.16, 0.10, 1.3), q, srgb(0.30, 0.30, 0.30));
         b.bx_rot(q * v3(0.05, 0.06, 4.5), v3(0.52, 0.045, 6.2), q * Quat::from_rotation_z(0.07), blade);
         b.bx_rot(q * v3(0.05, 0.06, 7.9), v3(0.52, 0.045, 0.6), q * Quat::from_rotation_z(0.07), srgb(0.80, 0.62, 0.12));
@@ -173,7 +162,15 @@ pub fn little_bird() -> MeshData {
     let trim = srgb(0.11, 0.12, 0.12);
     let glass = srgb(0.10, 0.16, 0.20);
     let soot = srgb(0.05, 0.05, 0.05);
-    b.blob(v3(0.0, 1.44, 0.45), v3(0.76, 0.84, 1.55), 2.1, Quat::IDENTITY, 24, hull);
+    b.loft(&[
+        rz(0.0, 1.48, -1.10, 0.23, 0.30, hull),
+        rz(0.0, 1.44, -0.48, 0.69, 0.76, hull),
+        rz(0.0, 1.44, 0.62, 0.76, 0.84, hull),
+        rz(0.0, 0.95, 0.83, 0.66, 0.34, hull),
+        rz(0.0, 0.96, 1.55, 0.48, 0.21, hull),
+        rz(0.0, 1.16, 1.95, 0.20, 0.11, hull),
+    ], 24, true, true);
+    super::aircraft::little(&mut b, hull, trim);
     // Bubble canopy with its frames
     b.mat(MAT_GUNMETAL);
     b.loft(&[rz(0.0, 1.60, 0.62, 0.79, 0.72, glass), rz(0.0, 1.55, 1.10, 0.74, 0.70, glass), rz(0.0, 1.48, 1.55, 0.58, 0.56, glass), rz(0.0, 1.42, 1.90, 0.36, 0.35, glass), rz(0.0, 1.38, 2.10, 0.06, 0.06, glass)], 24, true, true);
@@ -181,7 +178,7 @@ pub fn little_bird() -> MeshData {
     for (z, y, rx, ry) in [(0.66f32, 1.60f32, 0.81f32, 0.74f32), (1.24, 1.53, 0.70, 0.67)] {
         b.loft(&[rz(0.0, y, z - 0.035, rx, ry, hull), rz(0.0, y, z + 0.035, rx, ry, hull)], 24, true, true);
     }
-    b.tube(&[v3(0.0, 2.28, 0.75), v3(0.0, 2.10, 1.42), v3(0.0, 1.62, 2.00), v3(0.0, 1.20, 1.96)], 0.035, 0.035, 6, hull);
+    b.tube(&[v3(0.0, 2.28, 0.75), v3(0.0, 2.25, 1.10), v3(0.0, 2.04, 1.55), v3(0.0, 1.77, 1.90), v3(0.0, 1.43, 2.10), v3(0.0, 1.20, 1.96)], 0.035, 0.035, 6, hull);
     for s in [-1.0f32, 1.0] {
         // Open door, dark inside
         b.rbox(v3(s * 0.735, 1.52, 0.05), v3(0.07, 0.98, 0.86), 0.03, soot);
@@ -252,15 +249,16 @@ pub fn osprey() -> MeshData {
     let hull = srgb(0.44, 0.48, 0.50);
     let top = srgb(0.36, 0.40, 0.43);
     let dark = srgb(0.20, 0.22, 0.23);
-    let glass = srgb(0.09, 0.14, 0.18);
     let soot = srgb(0.05, 0.05, 0.05);
     b.loft(
         &[
             rz(0.0, 1.98, -6.40, 1.18, 1.05, hull).p(4.2),
             rz(0.0, 1.90, -4.20, 1.34, 1.28, hull).p(4.5),
             rz(0.0, 1.90, 4.60, 1.34, 1.28, hull).p(4.5),
-            rz(0.0, 1.86, 5.90, 1.26, 1.20, hull).p(3.6),
-            rz(0.0, 1.68, 7.20, 0.95, 0.90, hull).p(2.8),
+            rz(0.0, 1.90, 5.18, 1.32, 1.24, hull).p(4.0),
+            rz(0.0, 1.42, 5.30, 1.29, 0.79, hull).p(3.6),
+            rz(0.0, 1.42, 5.90, 1.26, 0.79, hull).p(3.6),
+            rz(0.0, 1.40, 7.20, 0.95, 0.61, hull).p(2.8),
             rz(0.0, 1.52, 8.20, 0.50, 0.50, hull).p(2.3),
             rz(0.0, 1.46, 8.65, 0.08, 0.08, hull),
         ],
@@ -272,27 +270,16 @@ pub fn osprey() -> MeshData {
     b.loft(&[rz(0.0, 2.36, -6.30, 1.18, 0.66, hull).p(4.0), rz(0.0, 2.62, -7.50, 0.92, 0.48, hull).p(3.4), rz(0.0, 2.90, -8.80, 0.52, 0.28, hull).p(2.6), rz(0.0, 2.98, -9.40, 0.12, 0.10, hull)], 22, true, true);
     b.bx(v3(0.0, 1.62, -6.42), v3(1.95, 1.50, 0.06), soot);
     b.bx_rot(v3(0.0, 0.50, -7.35), v3(1.95, 0.10, 2.25), Quat::from_rotation_x(-0.40), dark);
-    // Cockpit glass and its frames
-    b.mat(MAT_GUNMETAL);
-    b.loft(&[rz(0.0, 2.46, 5.30, 1.12, 0.82, glass).p(3.4), rz(0.0, 2.40, 6.05, 1.06, 0.76, glass).p(3.0), rz(0.0, 2.14, 6.95, 0.80, 0.58, glass).p(2.6), rz(0.0, 1.90, 7.60, 0.48, 0.36, glass).p(2.3)], 24, true, true);
-    b.mat(MAT_PLAIN);
-    for (z, y, rx, ry) in [(5.55f32, 2.45f32, 1.13f32, 0.83f32), (6.45, 2.30, 0.97, 0.71)] {
-        b.loft(&[rz(0.0, y, z - 0.05, rx, ry, top).p(3.0), rz(0.0, y - 0.02, z + 0.05, rx, ry, top).p(3.0)], 24, true, true);
-    }
-    b.tube(&[v3(0.0, 3.26, 5.6), v3(0.0, 2.92, 6.6), v3(0.0, 2.32, 7.55)], 0.05, 0.05, 6, top);
+    super::aircraft::tiltrotor(&mut b, top);
     // Wing, its fairing and the fuel sponsons
     b.rbox(v3(0.0, 3.62, 0.15), v3(13.4, 0.44, 2.35), 0.16, top);
     b.rbox(v3(0.0, 3.44, -1.10), v3(13.0, 0.20, 0.70), 0.05, hull);
     b.loft(&[rz(0.0, 3.22, -3.2, 0.60, 0.20, top), rz(0.0, 3.40, -1.8, 1.10, 0.52, top).p(3.0), rz(0.0, 3.40, 1.9, 1.10, 0.52, top).p(3.0), rz(0.0, 3.20, 3.4, 0.55, 0.20, top)], 20, true, true);
     for s in [-1.0f32, 1.0] {
         b.loft(&[rz(s * 1.42, 1.02, -3.4, 0.20, 0.26, hull), rz(s * 1.55, 1.05, -2.0, 0.46, 0.52, hull).p(2.8), rz(s * 1.55, 1.05, 1.6, 0.46, 0.52, hull).p(2.8), rz(s * 1.42, 1.02, 3.0, 0.16, 0.22, hull)], 16, true, true);
-        for z in [-3.0f32, -0.6, 1.8, 3.9] {
-            b.rbox(v3(s * 1.34, 2.35, z), v3(0.05, 0.46, 0.46), 0.02, glass);
-        }
         b.rbox(v3(s * 1.33, 1.85, 4.75), v3(0.05, 1.75, 0.90), 0.02, mul_rgb(hull, 0.86));
         // Twin fins
         b.rbox_rot(v3(s * 2.75, 3.62, -8.75), v3(0.16, 2.70, 1.60), Quat::from_rotation_x(-0.12), 0.05, hull);
-        b.bx(v3(s * 2.85, 4.35, -8.85), v3(0.03, 0.50, 0.90), srgb(0.75, 0.76, 0.74));
         // Main wheels
         b.cyl(v3(s * 1.55, 0.9, -1.3), v3(s * 1.62, 0.36, -1.3), 0.10, 0.08, 8, dark);
         for z in [-1.62f32, -0.96] {
@@ -322,6 +309,7 @@ pub fn nacelle() -> MeshData {
         true,
     );
     b.cyl(v3(0.0, -1.94, 0.0), v3(0.0, -2.02, 0.0), 0.32, 0.32, 14, srgb(0.03, 0.03, 0.03));
+    super::aircraft::gearbox(&mut b, hull, dark);
     // Air intake under the spinner
     b.rbox(v3(0.0, 1.20, 0.56), v3(0.62, 0.80, 0.36), 0.08, hull);
     b.bx(v3(0.0, 1.62, 0.58), v3(0.46, 0.04, 0.24), srgb(0.03, 0.03, 0.03));

@@ -1,0 +1,47 @@
+# A/B comparison of default procedural textures vs optional HD texture pack.
+# Run: wiel_rts.exe --headless --script sandbox/textures_tour.txt --exit-after-script
+freeze on
+hud off
+
+map earth
+gfx photoreal
+cam pose 12 4.5 18 0 1.2 0
+textures default
+frames 3
+screenshot sandbox/out/tex_earth_default.png
+textures hd
+frames 3
+screenshot sandbox/out/tex_earth_hd.png
+
+map wallstreet
+gfx photoreal
+cam pose 0 6 -28 0 2 10
+textures default
+frames 3
+screenshot sandbox/out/tex_wallstreet_default.png
+textures hd
+frames 3
+screenshot sandbox/out/tex_wallstreet_hd.png
+
+map town
+gfx photoreal
+cam pose -20 5 -20 0 2 0
+textures default
+frames 3
+screenshot sandbox/out/tex_town_default.png
+textures hd
+frames 3
+screenshot sandbox/out/tex_town_hd.png
+
+map lv426
+gfx photoreal
+cam pose 10 4 14 0 1.5 0
+textures default
+frames 3
+screenshot sandbox/out/tex_lv426_default.png
+textures hd
+frames 3
+screenshot sandbox/out/tex_lv426_hd.png
+
+textures default
+quit

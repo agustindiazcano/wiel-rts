@@ -1,0 +1,32 @@
+# HOSPITAL SIEGE against TOWN and WALL STREET, about half a minute.
+# wiel_rts.exe --headless --novsync --maps sandbox/out/empty --script sandbox/bench_siege.txt
+god on
+map town
+tod night
+wait 1
+bench 4
+gfx photoreal
+bench 4
+gfx toaster
+map wallstreet
+tod night
+skip
+wait 1
+bench 4
+gfx photoreal
+bench 4
+gfx toaster
+map siege
+skip
+wait 1
+stats
+bench 4
+gfx photoreal
+bench 4
+# The team goes in
+stack 0
+wait 6
+breach
+bench 4
+siege
+quit

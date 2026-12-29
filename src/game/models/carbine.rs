@@ -32,14 +32,14 @@ fn void() -> Rgb {
 }
 
 /// Side-view profile (z, y) extruded symmetrically to `half` meters on each side.
-fn plate(b: &mut MeshBuilder, profile: &[[f32; 2]], half: f32, bevel: f32, col: Rgb) {
+pub(super) fn plate(b: &mut MeshBuilder, profile: &[[f32; 2]], half: f32, bevel: f32, col: Rgb) {
     for s in [-1.0f32, 1.0] {
         slab(b, &|z, y, h| v3(s * h, y, z), profile, 0.0, half, bevel, 2, false, col);
     }
 }
 
 /// Raised or dark detail on one side (`s` = -1 right, +1 left), from `h0` to `h1`.
-fn detail(b: &mut MeshBuilder, s: f32, outline: &[[f32; 2]], h0: f32, h1: f32, col: Rgb) {
+pub(super) fn detail(b: &mut MeshBuilder, s: f32, outline: &[[f32; 2]], h0: f32, h1: f32, col: Rgb) {
     slab(b, &|z, y, h| v3(s * h, y, z), outline, h0, h1, 0.0008, 1, false, col);
 }
 
@@ -67,7 +67,7 @@ pub fn build() -> MeshData {
     b.finish()
 }
 
-fn receiver(b: &mut MeshBuilder) {
+pub(super) fn receiver(b: &mut MeshBuilder) {
     let (m, w) = (metal(), worn());
     // Lower housing, flared magazine well, stock tower
     let lower = [[-0.0470, 0.0020], [0.0840, -0.0040], [0.1500, 0.0080], [0.1560, 0.0440], [-0.0340, 0.0440], [-0.0340, 0.0800], [-0.0600, 0.0800], [-0.0600, 0.0340]];
@@ -175,7 +175,7 @@ fn rear_sight(b: &mut MeshBuilder) {
 }
 
 /// Flat trigger bow with a straight floor, and a curved blade that tapers to its tip.
-fn trigger_group(b: &mut MeshBuilder) {
+pub(super) fn trigger_group(b: &mut MeshBuilder) {
     let (m, w) = (metal(), worn());
     let bow = round_poly(&[[0.0020, -0.0100], [0.0150, -0.0320], [0.0700, -0.0320], [0.0835, -0.0240], [0.0835, 0.0060], [0.0020, 0.0060]], 0.0090, 4);
     let opening = round_poly(&[[0.0060, -0.0085], [0.0175, -0.0290], [0.0685, -0.0290], [0.0795, -0.0215], [0.0795, 0.0040], [0.0060, 0.0040]], 0.0085, 4);
@@ -197,7 +197,7 @@ fn trigger_group(b: &mut MeshBuilder) {
 }
 
 /// Side view of the grip: (y, front z, back z, half width).
-const GRIP: [[f32; 4]; 13] = [
+pub(super) const GRIP: [[f32; 4]; 13] = [
     [0.0100, 0.0125, -0.0360, 0.0128],
     [0.0010, 0.0115, -0.0400, 0.0132],
     [-0.0070, 0.0070, -0.0430, 0.0130],
@@ -214,12 +214,12 @@ const GRIP: [[f32; 4]; 13] = [
 ];
 
 /// Grip surface: `t` in 0..1 from top to heel, `a` = angle from the front strap toward +X.
-fn grip_point(t: f32, a: f32, h: f32) -> Vec3 {
+fn grip_point(table: &[[f32; 4]], t: f32, a: f32, h: f32) -> Vec3 {
     let at = |t: f32, a: f32| {
-        let x = t.clamp(0.0, 1.0) * (GRIP.len() - 1) as f32;
-        let i = (x as usize).min(GRIP.len() - 2);
+        let x = t.clamp(0.0, 1.0) * (table.len() - 1) as f32;
+        let i = (x as usize).min(table.len() - 2);
         let f = x - i as f32;
-        let k = |j: isize| GRIP[(i as isize + j).clamp(0, GRIP.len() as isize - 1) as usize];
+        let k = |j: isize| table[(i as isize + j).clamp(0, table.len() as isize - 1) as usize];
         let (p, q, r, s) = (k(-1), k(0), k(1), k(2));
         let [y, zf, zb, w] = [0, 1, 2, 3].map(|c| q[c] + 0.5 * f * (r[c] - p[c] + f * (2.0 * p[c] - 5.0 * q[c] + 4.0 * r[c] - s[c] + f * (3.0 * (q[c] - r[c]) + s[c] - p[c]))));
         let (sn, cs) = a.sin_cos();
@@ -239,30 +239,34 @@ fn grip_point(t: f32, a: f32, h: f32) -> Vec3 {
 }
 
 fn grip(b: &mut MeshBuilder) {
+    handle(b, &GRIP, true, poly());
+}
+
+/// Pistol grip that follows `table`; `fine` = the smallest checkering.
+pub(super) fn handle(b: &mut MeshBuilder, table: &[[f32; 4]], fine: bool, p: Rgb) {
     b.mat(MAT_MOLDED);
-    let p = poly();
-    const ROWS: usize = 30;
-    const SIDES: usize = 32;
+    let (rows, sides) = if fine { (30, 32) } else { (18, 20) };
     let ring = |t: f32, k: f32, up: f32| -> Vec<Vec3> {
-        let c = (grip_point(t, 0.0, 0.0) + grip_point(t, PI, 0.0)) * 0.5;
-        (0..SIDES).map(|i| c + (grip_point(t, i as f32 / SIDES as f32 * TAU, 0.0) - c) * k + v3(0.0, up, 0.0)).collect()
+        let c = (grip_point(table, t, 0.0, 0.0) + grip_point(table, t, PI, 0.0)) * 0.5;
+        (0..sides).map(|i| c + (grip_point(table, t, i as f32 / sides as f32 * TAU, 0.0) - c) * k + v3(0.0, up, 0.0)).collect()
     };
-    let mut rows: Vec<Vec<Vec3>> = (0..=ROWS).map(|r| ring(r as f32 / ROWS as f32, 1.0, 0.0)).collect();
-    rows.push(ring(1.0, 0.965, -0.0012));
-    b.skin(&rows, true, true, p);
+    let mut skin: Vec<Vec<Vec3>> = (0..=rows).map(|r| ring(r as f32 / rows as f32, 1.0, 0.0)).collect();
+    skin.push(ring(1.0, 0.965, -0.0012));
+    b.skin(&skin, true, true, p);
     // Hollow heel: flat lip, then a dark well
     b.skin(&[ring(1.0, 0.965, -0.0012), ring(1.0, 0.86, -0.0012)], true, true, mul_rgb(p, 1.2));
     b.skin(&[ring(1.0, 0.86, -0.0012), ring(1.0, 0.82, 0.0100), ring(1.0, 0.02, 0.0110)], true, true, mul_rgb(p, 0.25));
     // Fine diamond checkering on both side panels, clipped to a raked border
-    let (da, dt) = (0.052f32, 0.0148f32);
+    let step = if fine { 1 } else { 2 };
+    let (da, dt) = (0.052 * step as f32, 0.0148 * step as f32);
     for s in [-1.0f32, 1.0] {
-        for r in 0..38 {
-            for c in 0..11 {
+        for r in 0..38 / step {
+            for c in 0..12 / step {
                 let (a, t) = (0.98 + (c as f32 * 2.0 + (r % 2) as f32) * da, 0.455 + r as f32 * dt);
                 if t > 0.955 || a > 2.12 {
                     continue;
                 }
-                let at = |a: f32, t: f32, h: f32| grip_point(t, s * a, h);
+                let at = |a: f32, t: f32, h: f32| grip_point(table, t, s * a, h);
                 let base = [at(a - da, t, 0.0001), at(a, t - dt, 0.0001), at(a + da, t, 0.0001), at(a, t + dt, 0.0001)];
                 let (tip, core) = (at(a, t, 0.0010), at(a, t, -0.0040));
                 for k in 0..4 {
@@ -274,10 +278,10 @@ fn grip(b: &mut MeshBuilder) {
     }
     // Horizontal ribs on the front strap below the finger rest, and on the backstrap
     for (center, half, t0, n) in [(0.0f32, 0.62f32, 0.62f32, 13), (PI, 0.60, 0.36, 21)] {
-        for r in 0..n {
-            let t = t0 + r as f32 * 0.0275;
+        for r in 0..n / step {
+            let t = t0 + (r * step) as f32 * 0.0275;
             let line = |t: f32, h: f32| -> Vec<Vec3> {
-                (0..=4).map(|k| (k as f32 / 2.0 - 1.0, k)).map(|(u, k)| grip_point(t, center + u * half, if k == 0 || k == 4 { -0.0002 } else { h })).collect()
+                (0..=4).map(|k| (k as f32 / 2.0 - 1.0, k)).map(|(u, k)| grip_point(table, t, center + u * half, if k == 0 || k == 4 { -0.0002 } else { h })).collect()
             };
             b.skin(&[line(t - 0.0095, -0.0002), line(t, 0.0009), line(t + 0.0095, -0.0002)], false, true, mul_rgb(p, 1.08));
         }
@@ -285,7 +289,7 @@ fn grip(b: &mut MeshBuilder) {
     b.mat(MAT_ANODIZED);
 }
 
-fn stock(b: &mut MeshBuilder) {
+pub(super) fn stock(b: &mut MeshBuilder) {
     let (m, w, p) = (metal(), worn(), poly());
     let ring = |z: f32, r: f32| rz(0.0, 0.0600, z, r, r, m);
     // Guide tube, end plate and notched castle nut

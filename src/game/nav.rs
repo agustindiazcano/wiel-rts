@@ -5,11 +5,25 @@ use std::collections::VecDeque;
 
 use glam::{Vec2, Vec3};
 
+use crate::game::barriers::{OpeningKind, OpeningState};
 use crate::game::models::bigcity::{BLOCK, BLOCKS, HALF, WALK};
+use crate::game::tactics_grid::TacticalGrid;
+use crate::game::world::built;
 use crate::game::world::World;
 use floors::Floors;
 
 pub mod floors;
+
+/// Wall cost tiers in `Nav::wall_cost`.
+pub const WALL_OPEN: u8 = 0;
+pub const WALL_LIGHT: u8 = 15;   // wire, glass, unbarricaded window
+pub const WALL_WOOD: u8 = 40;    // wooden fence, barricaded window/door, palisade
+pub const WALL_BRICK: u8 = 110;  // wooden door frame, light barricade
+pub const WALL_HEAVY: u8 = 200;  // concrete wall, welded bulkhead, gate, bunker
+pub const WALL_SOLID: u8 = 255;  // indestructible terrain/bedrock
+
+/// Ring-bucket count for zero-alloc Dial's Algorithm weighted flow fields.
+const DIAL_BUCKETS: usize = 128;
 
 /// Clearance kept from walls, about the radius of a soldier.
 const CLEARANCE: f32 = 0.42;
@@ -60,11 +74,26 @@ pub struct Nav {
     /// Open country: long ways go by points on the line to the goal instead of street corners.
     open: bool,
     blocked: Vec<bool>,
+    /// Material-aware breach cost per 1 m cell (`0` open, `1..254` breachable, `255` indestructible).
+    wall_cost: Vec<u8>,
+    /// True if the current map has any breachable walls/barriers/built structures.
+    has_breachable: bool,
     fields: Vec<Field>,
     /// Distance to the closest prey of the hostiles.
     prey: Vec<u16>,
     prey_area: Window,
     prey_timer: f32,
+    /// Half-resolution (2 m) threat-weighted flanking flow field (Dial's Algorithm).
+    flank_span: usize,
+    prey_flank: Vec<u16>,
+    /// Half-resolution (2 m) breach-aware weighted flow field (traverses `wall_cost < 255`).
+    prey_breach: Vec<u16>,
+    /// Alternates flanking vs breach rebuilds so only one weighted flood runs per cycle.
+    prey_cycle: u32,
+    /// Pre-allocated Dial's Algorithm buckets (zero per-frame heap allocations).
+    dial_buckets: Vec<Vec<u32>>,
+    /// Coarse 4 m tactical influence grid (fire lanes, corpse memory, view cones).
+    pub tactical: TacticalGrid,
     queue: VecDeque<u32>,
     clock: u32,
     /// Fields flooded in this frame.
@@ -76,6 +105,18 @@ pub struct Nav {
 fn cell(size: usize, p: Vec2) -> usize {
     let c = |v: f32| ((v + size as f32 * 0.5).max(0.0) as usize).min(size - 1);
     c(p.y) * size + c(p.x)
+}
+
+fn opening_wall_cost(kind: OpeningKind, state: OpeningState) -> u8 {
+    match (kind, state) {
+        (_, OpeningState::Locked) => WALL_SOLID,
+        (OpeningKind::Window, OpeningState::Barricaded) => WALL_WOOD,
+        (OpeningKind::Window, _) => WALL_LIGHT,
+        (OpeningKind::WoodDoor, OpeningState::Barricaded) => WALL_BRICK,
+        (OpeningKind::WoodDoor, _) => WALL_WOOD,
+        (OpeningKind::SciFiDoor, OpeningState::Welded) => WALL_HEAVY,
+        (OpeningKind::SciFiDoor, _) => WALL_BRICK,
+    }
 }
 
 fn center(size: usize, i: usize) -> Vec2 {
@@ -119,6 +160,99 @@ fn flood(size: usize, blocked: &[bool], area: Window, seeds: impl Iterator<Item 
     }
 }
 
+/// Zero-allocation Dial's Algorithm weighted flood on a 2 m half-resolution window.
+/// `breach == false`: impassable wherever `blocked` is true; adds tactical threat cost.
+/// `breach == true`: allows traversing cells with `wall_cost < WALL_SOLID` at `+wall_cost/2`.
+fn flood_weighted(
+    size: usize,
+    blocked: &[bool],
+    wall_cost: &[u8],
+    tactical: &TacticalGrid,
+    area: Window,
+    flank_span: usize,
+    seeds: &[usize],
+    dist: &mut [u16],
+    buckets: &mut [Vec<u32>],
+    breach: bool,
+) {
+    dist.fill(FAR);
+    for b in buckets.iter_mut() {
+        b.clear();
+    }
+    let mut active = 0usize;
+    for &s in seeds {
+        if let Some(l) = area.local(size, s) {
+            let lx = (l % area.span) >> 1;
+            let ly = (l / area.span) >> 1;
+            if lx < flank_span && ly < flank_span {
+                let ci = ly * flank_span + lx;
+                if dist[ci] != 0 {
+                    dist[ci] = 0;
+                    buckets[0].push(ci as u32);
+                    active += 1;
+                }
+            }
+        }
+    }
+    if active == 0 {
+        return;
+    }
+
+    let mut cur_dist = 0usize;
+    let max_dist = (FAR - 256) as usize;
+    while active > 0 && cur_dist < max_dist {
+        let b_idx = cur_dist & (DIAL_BUCKETS - 1);
+        while let Some(ci) = buckets[b_idx].pop() {
+            active -= 1;
+            let ci = ci as usize;
+            let d = dist[ci] as usize;
+            if d != cur_dist {
+                continue;
+            }
+            let (cx, cy) = (ci % flank_span, ci / flank_span);
+            let dirs = [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)];
+            for (dx, dy) in dirs {
+                let (nx, ny) = (cx as i32 + dx, cy as i32 + dy);
+                if nx < 0 || ny < 0 || nx >= flank_span as i32 || ny >= flank_span as i32 {
+                    continue;
+                }
+                let (nx, ny) = (nx as usize, ny as usize);
+                // Sample the 2×2 fine block at (area.x + nx*2, area.y + ny*2).
+                let fx = (area.x + nx * 2).min(size - 1);
+                let fy = (area.y + ny * 2).min(size - 1);
+                let fi = fy * size + fx;
+                let fi_r = fy * size + (fx + 1).min(size - 1);
+                let fi_d = (fy + 1).min(size - 1) * size + fx;
+                // A 2 m cell is passable if at least one of its sub-cells is open, or (in breach mode) has a breachable wall.
+                let min_wall = wall_cost[fi].min(wall_cost[fi_r]).min(wall_cost[fi_d]);
+                let open = !blocked[fi] || !blocked[fi_r] || !blocked[fi_d];
+                let extra_wall = if open {
+                    0usize
+                } else if breach && min_wall < WALL_SOLID {
+                    // Scale wall_cost (15..200) into Dial's bucket step cost (8..100).
+                    ((min_wall as usize) >> 1).clamp(6, DIAL_BUCKETS - 16)
+                } else {
+                    continue;
+                };
+                let world_p = center(size, fi) + Vec2::splat(0.5);
+                let threat = tactical.threat_at(world_p) as usize;
+                // Base step = 4 (2 m); threat adds up to +24; wall adds up to +100.
+                let step = (4 + (threat / if breach { 16 } else { 10 }) + extra_wall).min(DIAL_BUCKETS - 1);
+                let nd = cur_dist + step;
+                if nd < max_dist {
+                    let ni = ny * flank_span + nx;
+                    if (nd as u16) < dist[ni] {
+                        dist[ni] = nd as u16;
+                        buckets[nd & (DIAL_BUCKETS - 1)].push(ni as u32);
+                        active += 1;
+                    }
+                }
+            }
+        }
+        cur_dist += 1;
+    }
+}
+
 impl Nav {
     pub fn new(world: &World) -> Self {
         let mut nav = Self {
@@ -126,10 +260,18 @@ impl Nav {
             span: 0,
             open: false,
             blocked: Vec::new(),
+            wall_cost: Vec::new(),
+            has_breachable: false,
             fields: Vec::with_capacity(FIELDS),
             prey: Vec::new(),
             prey_area: Window::default(),
             prey_timer: 0.0,
+            flank_span: 0,
+            prey_flank: Vec::new(),
+            prey_breach: Vec::new(),
+            prey_cycle: 0,
+            dial_buckets: (0..DIAL_BUCKETS).map(|_| Vec::new()).collect(),
+            tactical: TacticalGrid::default(),
             queue: VecDeque::new(),
             clock: 0,
             floods: 0,
@@ -155,11 +297,47 @@ impl Nav {
         self.prey = vec![FAR; field];
         self.prey_area = Window { x: 0, y: 0, span: self.span };
         self.prey_timer = 0.0;
+        self.flank_span = (self.span + 1) / 2;
+        let fcells = self.flank_span * self.flank_span;
+        self.prey_flank = vec![FAR; fcells];
+        self.prey_breach = vec![FAR; fcells];
+        self.prey_cycle = 0;
+        // Pre-allocate Dial buckets so weighted floods never allocate during gameplay.
+        let per_bucket = (fcells / 8).clamp(64, 2048);
+        for b in &mut self.dial_buckets {
+            b.clear();
+            if b.capacity() < per_bucket {
+                b.reserve(per_bucket - b.capacity());
+            }
+        }
+        self.tactical.rebuild(Vec2::ZERO, self.span as f32);
         self.blocked.clear();
         self.blocked.extend((0..cells).map(|i| !world.walkable(center(size, i))));
-        self.queue.reserve(cells);
+        self.wall_cost.clear();
+        self.wall_cost.extend(self.blocked.iter().map(|&b| if b { WALL_SOLID } else { WALL_OPEN }));
+        self.has_breachable = false;
+        // Whole floods of a large map are only for tests and the editor
+        self.queue.reserve(if large { field } else { cells });
         for c in world.colliders().chain(world.town.iter().flat_map(|t| t.grounded())) {
-            self.block(c, Vec2::NEG_INFINITY, Vec2::INFINITY);
+            self.block_cost(c, Vec2::NEG_INFINITY, Vec2::INFINITY, WALL_SOLID);
+        }
+        // Mark player-built structures with material-aware breach cost.
+        for b in &world.built.blocks {
+            if b.owner != built::MAP && !b.open {
+                let cost = if b.gate { WALL_HEAVY } else if b.bullets { WALL_HEAVY } else { WALL_WOOD };
+                self.block_cost(&b.aabb, Vec2::NEG_INFINITY, Vec2::INFINITY, cost);
+                self.has_breachable = true;
+            }
+        }
+        // Mark interactive doors/windows with material-aware breach cost.
+        for o in &world.barriers.list {
+            if let Some(c) = o.blocking_aabb() {
+                let cost = opening_wall_cost(o.kind, o.state);
+                self.block_cost(&c, Vec2::NEG_INFINITY, Vec2::INFINITY, cost);
+                if cost < WALL_SOLID {
+                    self.has_breachable = true;
+                }
+            }
         }
         self.floors = world.town.as_ref().map(|t| Box::new(Floors::new(t, size, &self.blocked)));
     }
@@ -172,13 +350,18 @@ impl Nav {
         first..if last < 0.0 { 0 } else { (last as usize + 1).min(self.size) }
     }
 
-    /// Blocks the cells that `c` covers, without leaving the box from `lo` to `hi`.
-    fn block(&mut self, c: &wiel_engine::math::Aabb, lo: Vec2, hi: Vec2) {
+    /// Blocks the cells that `c` covers, without leaving the box from `lo` to `hi`, setting `wall_cost`.
+    fn block_cost(&mut self, c: &wiel_engine::math::Aabb, lo: Vec2, hi: Vec2, cost: u8) {
         let lo = (Vec2::new(c.min.x, c.min.z) - CLEARANCE).max(lo);
         let hi = (Vec2::new(c.max.x, c.max.z) + CLEARANCE).min(hi);
         for y in self.range(lo.y, hi.y) {
             for x in self.range(lo.x, hi.x) {
-                self.blocked[y * self.size + x] = true;
+                let i = y * self.size + x;
+                self.blocked[i] = true;
+                // Keep the lowest breach cost if a breakable door/structure overlaps a wall margin.
+                if self.wall_cost[i] == WALL_OPEN || cost < self.wall_cost[i] {
+                    self.wall_cost[i] = cost;
+                }
             }
         }
     }
@@ -211,11 +394,32 @@ impl Nav {
         for y in self.range(lo.y, hi.y) {
             for x in self.range(lo.x, hi.x) {
                 let i = y * self.size + x;
-                self.blocked[i] = !world.walkable(center(self.size, i));
+                let b = !world.walkable(center(self.size, i));
+                self.blocked[i] = b;
+                self.wall_cost[i] = if b { WALL_SOLID } else { WALL_OPEN };
             }
         }
-        for c in world.colliders().filter(|c| c.max.x > lo.x - 1.0 && c.min.x < hi.x + 1.0 && c.max.z > lo.y - 1.0 && c.min.z < hi.y + 1.0) {
-            self.block(c, lo, hi);
+        for c in world.colliders().chain(world.town.iter().flat_map(|t| t.grounded())).filter(|c| c.max.x > lo.x - 1.0 && c.min.x < hi.x + 1.0 && c.max.z > lo.y - 1.0 && c.min.z < hi.y + 1.0) {
+            self.block_cost(c, lo, hi, WALL_SOLID);
+        }
+        for b in &world.built.blocks {
+            if b.owner != built::MAP && !b.open && b.aabb.max.x > lo.x - 1.0 && b.aabb.min.x < hi.x + 1.0 && b.aabb.max.z > lo.y - 1.0 && b.aabb.min.z < hi.y + 1.0 {
+                let cost = if b.gate || b.bullets { WALL_HEAVY } else { WALL_WOOD };
+                self.block_cost(&b.aabb, lo, hi, cost);
+                self.has_breachable = true;
+            }
+        }
+        for o in &world.barriers.list {
+            if let Some(c) = o.blocking_aabb() {
+                let cost = opening_wall_cost(o.kind, o.state);
+                self.block_cost(&c, lo, hi, cost);
+                if cost < WALL_SOLID {
+                    self.has_breachable = true;
+                }
+            }
+        }
+        if let (Some(town), Some(floors)) = (&world.town, &mut self.floors) {
+            floors.touch(town, lo, hi, &self.blocked);
         }
         let (xs, ys) = (self.range(lo.x, hi.x), self.range(lo.y, hi.y));
         for f in &mut self.fields {
@@ -225,6 +429,43 @@ impl Nav {
             }
         }
         self.prey_timer = 0.0;
+    }
+
+    /// The ice opened between `lo` and `hi`: nobody goes that way. Only a new `rebuild` closes it again.
+    pub fn drown(&mut self, lo: Vec2, hi: Vec2) {
+        let (lo, hi) = (lo - 2.0, hi + 2.0);
+        for y in self.range(lo.y, hi.y) {
+            for x in self.range(lo.x, hi.x) {
+                let i = y * self.size + x;
+                let c = center(self.size, i);
+                let wet = [Vec2::ZERO, Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y].iter().any(|d| crate::game::models::relief::is_hole(c.x + d.x * 0.45, c.y + d.y * 0.45));
+                if wet {
+                    self.blocked[i] = true;
+                    self.wall_cost[i] = WALL_SOLID;
+                    if let Some(f) = &mut self.floors {
+                        f.drown(i);
+                    }
+                }
+            }
+        }
+        if let Some(f) = &mut self.floors {
+            f.forget();
+        }
+        for f in &mut self.fields {
+            (f.goal, f.used) = (usize::MAX, 0);
+        }
+        self.prey_timer = 0.0;
+    }
+
+    /// Material breach cost at `p` (`0` = open, `1..254` = breachable, `255` = indestructible).
+    #[inline]
+    pub fn wall_cost_at(&self, p: Vec2) -> u8 {
+        self.wall_cost[cell(self.size, p)]
+    }
+
+    #[inline]
+    pub fn has_breachable(&self) -> bool {
+        self.has_breachable
     }
 
     /// How many of `starts` have no way to `goal`. Meant for the editor: it floods the whole map.
@@ -256,6 +497,14 @@ impl Nav {
 
     pub fn is_blocked(&self, p: Vec2) -> bool {
         self.blocked[cell(self.size, p)]
+    }
+
+    /// Whether somebody can stand at `p`, on the floor at that height.
+    pub fn is_free_at(&self, p: Vec3) -> bool {
+        match &self.floors {
+            Some(f) => f.is_free(p),
+            None => !self.is_blocked(Vec2::new(p.x, p.z)),
+        }
     }
 
     /// Whether a unit can walk straight from `a` to `b`.
@@ -437,6 +686,7 @@ impl Nav {
     /// Refreshes the field that leads hostiles to the nearest of `prey`. In BIG CITY it covers the
     /// surroundings of the first one, the player.
     pub fn update_prey(&mut self, dt: f32, prey: impl Iterator<Item = Vec3>) {
+        self.tactical.step(dt);
         if let Some(f) = &mut self.floors {
             return f.update_prey(dt, prey);
         }
@@ -447,12 +697,127 @@ impl Nav {
             let size = self.size;
             let Some(first) = prey.next() else {
                 self.prey.fill(FAR);
+                self.prey_flank.fill(FAR);
+                self.prey_breach.fill(FAR);
                 return;
             };
+            self.tactical.recenter(first);
             self.prey_area = self.window(cell(size, first));
-            let seeds = std::iter::once(first).chain(prey).map(|p| cell(size, p));
-            flood(size, &self.blocked, self.prey_area, seeds, &mut self.prey, &mut self.queue);
+            // Collect up to 16 prey seeds on the stack (zero heap allocations).
+            let mut seed_buf = [0usize; 16];
+            seed_buf[0] = cell(size, first);
+            let mut n_seeds = 1usize;
+            for p in prey {
+                if n_seeds < seed_buf.len() {
+                    seed_buf[n_seeds] = cell(size, p);
+                    n_seeds += 1;
+                }
+            }
+            let seeds = &seed_buf[..n_seeds];
+            flood(size, &self.blocked, self.prey_area, seeds.iter().copied(), &mut self.prey, &mut self.queue);
+            // Alternate 2 m weighted flanking and breach floods to keep CPU cost tiny.
+            self.prey_cycle = self.prey_cycle.wrapping_add(1);
+            if self.prey_cycle % 2 == 1 || !self.has_breachable {
+                flood_weighted(
+                    size,
+                    &self.blocked,
+                    &self.wall_cost,
+                    &self.tactical,
+                    self.prey_area,
+                    self.flank_span,
+                    seeds,
+                    &mut self.prey_flank,
+                    &mut self.dial_buckets,
+                    false,
+                );
+            } else {
+                flood_weighted(
+                    size,
+                    &self.blocked,
+                    &self.wall_cost,
+                    &self.tactical,
+                    self.prey_area,
+                    self.flank_span,
+                    seeds,
+                    &mut self.prey_breach,
+                    &mut self.dial_buckets,
+                    true,
+                );
+            }
         }
+    }
+
+    /// Direction downhill in a 2 m half-resolution weighted field.
+    fn descend_coarse(&self, dist: &[u16], p: Vec2, allow_breach: bool) -> Option<(Vec2, u8)> {
+        let i = cell(self.size, p);
+        let l = self.prey_area.local(self.size, i)?;
+        let cx = ((l % self.prey_area.span) >> 1).min(self.flank_span.saturating_sub(1));
+        let cy = ((l / self.prey_area.span) >> 1).min(self.flank_span.saturating_sub(1));
+        let here = dist[cy * self.flank_span + cx];
+        if here == FAR && !allow_breach {
+            return None;
+        }
+        let mut best = (here, None::<(usize, usize, u8)>);
+        for dy in -1i32..=1 {
+            for dx in -1i32..=1 {
+                if dx == 0 && dy == 0 {
+                    continue;
+                }
+                let (nx, ny) = (cx as i32 + dx, cy as i32 + dy);
+                if nx < 0 || ny < 0 || nx >= self.flank_span as i32 || ny >= self.flank_span as i32 {
+                    continue;
+                }
+                let (nx, ny) = (nx as usize, ny as usize);
+                let d = dist[ny * self.flank_span + nx];
+                if d < best.0 {
+                    let fx = (self.prey_area.x + nx * 2).min(self.size - 1);
+                    let fy = (self.prey_area.y + ny * 2).min(self.size - 1);
+                    let w = self.wall_cost[fy * self.size + fx];
+                    best = (d, Some((nx, ny, w)));
+                }
+            }
+        }
+        best.1.map(|(nx, ny, w)| {
+            let fx = (self.prey_area.x + nx * 2).min(self.size - 1);
+            let fy = (self.prey_area.y + ny * 2).min(self.size - 1);
+            let target = center(self.size, fy * self.size + fx) + Vec2::splat(0.5);
+            ((target - p).normalize_or_zero(), w)
+        })
+    }
+
+    /// Threat-aware hunting direction: only takes the straight-line `clear()` bypass when the
+    /// tactical threat along `[from, goal]` is below `courage`; otherwise follows `prey_flank`.
+    pub fn hunt_flank(&mut self, from: Vec2, goal: Vec2, courage: u8) -> Vec2 {
+        let direct = (goal - from).normalize_or_zero();
+        if self.clear(from, goal) && self.tactical.line_threat(from, goal) < courage {
+            return direct;
+        }
+        if let Some((way, _)) = self.descend_coarse(&self.prey_flank, from, false) {
+            if way.length_squared() > 0.01 {
+                return way;
+            }
+        }
+        self.hunt(from, goal)
+    }
+
+    /// Breach-aware hunting direction: returns `(dir, needs_heavy)` where `needs_heavy` is true
+    /// when the best breach path goes through a wall tougher than `breach_power`.
+    pub fn hunt_breach(&mut self, from: Vec2, goal: Vec2, breach_power: u8) -> (Vec2, bool) {
+        if self.has_breachable {
+            if let Some((way, wcost)) = self.descend_coarse(&self.prey_breach, from, true) {
+                if way.length_squared() > 0.01 {
+                    let needs_heavy = wcost > WALL_OPEN && wcost < WALL_SOLID && wcost > breach_power;
+                    return (way, needs_heavy);
+                }
+            }
+        }
+        (self.hunt_flank(from, goal, 70), false)
+    }
+
+    /// Whether no path leads from `p` to any of the prey: walls close every way.
+    pub fn is_shut(&self, p: Vec2) -> bool {
+        // Whoever stands against a wall is on one of its cells.
+        !self.is_city() && Self::descend(self.size, &self.blocked, self.prey_area, &self.prey, p).is_none()
     }
 
     /// Direction of a hostile at `from` that wants to reach `goal`, the prey it chose.
@@ -516,5 +881,61 @@ mod tests {
         assert_eq!(nav.fields.len(), FIELDS);
         // A goal inside a wall still leads somewhere.
         assert!(nav.steer(Vec2::new(-10.0, 0.0), Vec2::new(0.5, 0.0)).length() > 0.9);
+    }
+
+    #[test]
+    fn flank_field_routes_around_killzone() {
+        let mut nav = Nav::new(&World::generate(MapId::EarthOutpost));
+        nav.blocked.fill(false);
+        nav.wall_cost.fill(WALL_OPEN);
+        let goal = Vec2::new(0.0, 18.0);
+        let start = Vec2::new(0.0, -14.0);
+        // Stamp heavy gunfire + death heat straight down x = 0 between start and goal.
+        nav.tactical.stamp_fire(Vec2::new(0.0, -8.0), Vec2::new(0.0, 12.0), 220);
+        nav.tactical.stamp_death(Vec2::new(0.0, 2.0), 180);
+        nav.prey_timer = 0.0;
+        nav.update_prey(0.0, std::iter::once(Vec3::new(goal.x, 0.0, goal.y)));
+        let way = nav.hunt_flank(start, goal, 40);
+        // Should deflect laterally off the dead-straight +Y killzone.
+        assert!(way.x.abs() > 0.15, "expected lateral flank around killzone, got {way:?}");
+    }
+
+    #[test]
+    fn breach_field_picks_weak_wall_when_blocked() {
+        let mut nav = Nav::new(&World::generate(MapId::EarthOutpost));
+        nav.blocked.fill(false);
+        nav.wall_cost.fill(WALL_OPEN);
+        // Seal x = 0 completely with concrete (WALL_HEAVY), except a wooden section around y = 0 (WALL_WOOD).
+        for y in 0..nav.size {
+            let i = y * nav.size + nav.size / 2;
+            nav.blocked[i] = true;
+            let wy = y as f32 - nav.size as f32 * 0.5;
+            nav.wall_cost[i] = if wy.abs() < 4.0 { WALL_WOOD } else { WALL_HEAVY };
+        }
+        nav.has_breachable = true;
+        let goal = Vec2::new(10.0, 0.0);
+        let start = Vec2::new(-10.0, 8.0);
+        // Run two update_prey ticks so both prey_flank and prey_breach rebuild.
+        nav.prey_timer = 0.0;
+        nav.update_prey(0.0, std::iter::once(Vec3::new(goal.x, 0.0, goal.y)));
+        nav.prey_timer = 0.0;
+        nav.update_prey(0.0, std::iter::once(Vec3::new(goal.x, 0.0, goal.y)));
+        let (way, needs_heavy) = nav.hunt_breach(start, goal, WALL_WOOD);
+        assert!(way.length() > 0.5, "expected breach path direction");
+        assert!(!needs_heavy, "wooden section should be breachable by WALL_WOOD power");
+    }
+
+    /// Cost of a window of BIG CITY, with a wall every 12 m: runs along with `crowd_cost`.
+    #[test]
+    #[ignore]
+    fn crowd_cost_of_a_field() {
+        let blocked: Vec<bool> = (0..SPAN * SPAN).map(|i| i % 12 == 0 && i / SPAN % 24 > 2).collect();
+        let (mut dist, mut queue) = (vec![FAR; SPAN * SPAN], VecDeque::with_capacity(SPAN * SPAN));
+        let area = Window { x: 0, y: 0, span: SPAN };
+        let t = std::time::Instant::now();
+        for k in 0..200 {
+            flood(SPAN, &blocked, area, std::iter::once((SPAN / 2) * SPAN + SPAN / 2 + 1 + k % 5), &mut dist, &mut queue);
+        }
+        println!("field of {SPAN} x {SPAN}: {:.3} ms, {} cells reached", t.elapsed().as_secs_f64() * 5.0, dist.iter().filter(|&&d| d != FAR).count());
     }
 }

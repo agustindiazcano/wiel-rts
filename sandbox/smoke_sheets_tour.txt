@@ -1,0 +1,32 @@
+# Simulated explosions and fires (`gfx set smokesheets 1`) against the soft puffs of before, in the same place.
+# Run: target/iter/wiel_rts.exe --headless --script sandbox/smoke_sheets_tour.txt --exit-after-script --maps sandbox/out/maps
+map gfxlab
+gfx low
+tod day
+fixeddt 0.016
+god on
+hud off
+quiet
+cam pose 1 3.2 25 8 3.4 9
+gfx set smokesheets 0
+wait 3
+explode 4 9 6 0
+wait 0.1
+screenshot sandbox/out/smoke_old_1.png
+wait 0.35
+screenshot sandbox/out/smoke_old_2.png
+wait 0.7
+screenshot sandbox/out/smoke_old_3.png
+wait 1.6
+screenshot sandbox/out/smoke_old_4.png
+gfx set smokesheets 1
+wait 7
+explode 4 9 6 0
+wait 0.1
+screenshot sandbox/out/smoke_new_1.png
+wait 0.35
+screenshot sandbox/out/smoke_new_2.png
+wait 0.7
+screenshot sandbox/out/smoke_new_3.png
+wait 1.6
+screenshot sandbox/out/smoke_new_4.png

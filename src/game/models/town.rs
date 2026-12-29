@@ -4,11 +4,15 @@
 //! Walls run through the middle of the 1 m cells of the paths (`x` or `z` ending in .5) and doors are
 //! at least 1.6 m wide, so whoever follows the paths fits everywhere.
 
+pub mod panels;
+
 use std::sync::LazyLock;
 
-use glam::{Vec2, Vec3};
+use glam::{Quat, Vec2, Vec3};
 
+use super::catalog::{stock, Placed};
 use super::lettering::text;
+use crate::game::ids::MeshId;
 use wiel_engine::mesh::builder::*;
 use wiel_engine::mesh::{MeshKind, MeshTraits};
 use wiel_engine::types::*;
@@ -35,9 +39,31 @@ pub enum Kind {
     Station,
     Canopy,
     Burger,
+    /// The large hospital of SIEGE.
+    Mercy,
+    /// Houses of SNOW TOWN, each one from its seed.
+    Lodge0,
+    Lodge1,
+    Lodge2,
+    Lodge3,
+    Lodge4,
+    Lodge5,
+    Lodge6,
+    Lodge7,
+    Lodge8,
+    Lodge9,
+    /// The same houses without the snow, for the valley of CHIMERA OUTBREAK.
+    Cabin0,
+    Cabin1,
+    Cabin2,
+    Cabin3,
+    Cabin4,
+    Cabin5,
 }
 
-pub const KINDS: [Kind; 9] = [Kind::HouseA, Kind::HouseB, Kind::Market, Kind::Police, Kind::Hospital, Kind::Flats, Kind::Station, Kind::Canopy, Kind::Burger];
+pub const KINDS: [Kind; 10 + LODGES.len() + CABINS.len()] = [Kind::HouseA, Kind::HouseB, Kind::Market, Kind::Police, Kind::Hospital, Kind::Flats, Kind::Station, Kind::Canopy, Kind::Burger, Kind::Mercy, Kind::Lodge0, Kind::Lodge1, Kind::Lodge2, Kind::Lodge3, Kind::Lodge4, Kind::Lodge5, Kind::Lodge6, Kind::Lodge7, Kind::Lodge8, Kind::Lodge9, Kind::Cabin0, Kind::Cabin1, Kind::Cabin2, Kind::Cabin3, Kind::Cabin4, Kind::Cabin5];
+pub const CABINS: [Kind; 6] = [Kind::Cabin0, Kind::Cabin1, Kind::Cabin2, Kind::Cabin3, Kind::Cabin4, Kind::Cabin5];
+pub const LODGES: [Kind; 10] = [Kind::Lodge0, Kind::Lodge1, Kind::Lodge2, Kind::Lodge3, Kind::Lodge4, Kind::Lodge5, Kind::Lodge6, Kind::Lodge7, Kind::Lodge8, Kind::Lodge9];
 
 /// What is drawn together.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -48,6 +74,10 @@ pub enum Part {
     Inside,
     /// Dark glass and closed doors, in place of the inside.
     Pane,
+    /// Never: the solid box of a model.
+    Hidden,
+    /// Never: the steps that stop bullets under a sloped roof.
+    Slope,
 }
 
 const PARTS: [Part; 3] = [Part::Shell, Part::Inside, Part::Pane];
@@ -112,13 +142,25 @@ pub struct Plan {
     pub half: Vec2,
     /// Floors with a roof over them. The roof is one more; 0 is something without an inside.
     pub storeys: u8,
+    /// Flights of stairs: as many as floors, or one less where the roof is sloped and nobody goes up there.
+    pub flights: u8,
+    /// Height of a sloped roof whose ridge runs along X, or 0 if it is flat.
+    pub gable: f32,
+    /// Snow on the roof, the sills and the foot of the walls.
+    snow: bool,
     pub pieces: Vec<Piece>,
     words: Vec<Word>,
     pub openings: Vec<Opening>,
+    /// Every doorway, inside and outside: floor, middle, a normal (outward in the outer walls) and half width.
+    pub doors: Vec<(u8, Vec2, Vec2, f32)>,
     pub well: Option<Well>,
+    /// Furniture that is drawn with the inside of its floor.
+    pub models: Vec<(u8, Placed)>,
+    /// Tops of the tables where there may be food.
+    pub tables: Vec<Vec3>,
     /// Ceiling lamps.
     pub lamps: Vec<(u8, Vec3)>,
-    wall: (Rgb, u8),
+    pub wall: (Rgb, u8),
     paint: Rgb,
     trim: Rgb,
 }
@@ -146,10 +188,11 @@ const DARK: Rgb = [0.045, 0.046, 0.050];
 const OAK: Rgb = [0.34, 0.20, 0.10];
 const PINE: Rgb = [0.50, 0.34, 0.19];
 const PANE: Rgb = [0.030, 0.042, 0.052];
+const NONE: Rgb = [1.0; 3];
 
 impl Plan {
     fn new(half: (f32, f32), storeys: u8, wall: Rgb, mat: u8, paint: Rgb, trim: Rgb) -> Self {
-        Self { half: Vec2::new(half.0, half.1), storeys, pieces: Vec::new(), words: Vec::new(), openings: Vec::new(), well: None, lamps: Vec::new(), wall: (wall, mat), paint, trim }
+        Self { half: Vec2::new(half.0, half.1), storeys, flights: storeys, gable: 0.0, snow: false, pieces: Vec::new(), words: Vec::new(), openings: Vec::new(), doors: Vec::new(), well: None, models: Vec::new(), tables: Vec::new(), lamps: Vec::new(), wall: (wall, mat), paint, trim }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -196,7 +239,17 @@ impl Plan {
             if outer {
                 // Painted on the inside
                 let (w0, w1) = (line - side * half, line - side * (half + 0.02));
-                p.add(k, Part::Inside, Solid::No, MAT_PLAIN, at(u0, y0, w0), at(u1, y1.min(STOREY - SLAB), w1), p.paint);
+                // Not in the thickness of the walls at both ends, where its edge would show outside
+                let (i0, i1) = if along_x { (u0.max(a + 2.0 * OUT), u1.min(b - 2.0 * OUT)) } else { (u0, u1) };
+                if i1 - i0 > 0.01 {
+                    p.add(k, Part::Inside, Solid::No, MAT_PLAIN, at(i0, y0, w0), at(i1, y1.min(STOREY - SLAB), w1), p.paint);
+                }
+                if p.snow && k == 0 && y0 == 0.0 {
+                    // Drift against the foot of the wall
+                    let h = hash2((u0 * 3.0) as i32, (line * 5.0) as i32);
+                    p.add(k, Part::Shell, Solid::No, MAT_SNOW, at(u0, 0.0, line + side * half), at(u1, 0.10 + 0.10 * h, line + side * (half + 0.34 + 0.2 * h)), SNOW);
+                    p.add(k, Part::Shell, Solid::No, MAT_SNOW, at(u0, 0.0, line + side * half), at(u1, 0.20 + 0.16 * h, line + side * (half + 0.14 + 0.1 * h)), SNOW);
+                }
             }
         };
         let mut u = a;
@@ -208,6 +261,10 @@ impl Plan {
             put(self, l, r, 0.0, sill);
             put(self, l, r, head, top);
             u = r;
+            if sill == 0.0 && w < 5.0 {
+                let (middle, out) = if along_x { (Vec2::new(c, line), Vec2::new(0.0, side)) } else { (Vec2::new(line, c), Vec2::new(side, 0.0)) };
+                self.doors.push((k, middle, out, w * 0.5));
+            }
             if !outer {
                 continue;
             }
@@ -219,6 +276,9 @@ impl Plan {
             let (z0, z1) = (line + side * 0.02, line + side * 0.06);
             let is_door = sill == 0.0;
             self.add(k, Part::Pane, Solid::No, MAT_PLAIN, at(l + f, sill, z0), at(r - f, head - f, z1), if is_door { mul_rgb(trim, 0.55) } else { PANE });
+            if !is_door && self.snow {
+                self.add(k, Part::Shell, Solid::No, MAT_SNOW, at(l - 0.04, sill + f, line + side * 0.04), at(r + 0.04, sill + f + 0.07, line + side * (OUT + 0.09)), SNOW);
+            }
             if !is_door {
                 // Curtain behind some of them, and a cross bar
                 let h = hash2((c * 2.0) as i32 + k as i32 * 17, (line * 2.0) as i32);
@@ -249,7 +309,7 @@ impl Plan {
         let x0 = -self.half.x + 0.5;
         let (lo, hi) = (Vec2::new(x0, -3.0), Vec2::new(x0 + 2.0, 3.0));
         self.well = Some(Well { lo, hi, up: -1.0 });
-        let (n, side) = (self.storeys, x0 + 2.5);
+        let (n, side) = (self.flights, x0 + 2.5);
         let (tread, riser) = (PINE, mul_rgb(WHITE, 0.8));
         for k in 0..n {
             for s in 0..STEPS {
@@ -262,6 +322,12 @@ impl Plan {
         }
         // Closed under the first flight
         self.wall(0, true, lo.y - 0.5, (lo.x - 0.35, side + IN), false, &[]);
+        if n < self.storeys {
+            // The top floor has a railing around the hole
+            let (side, y) = (side - 0.25, 1.0);
+            self.add(n, Part::Inside, Solid::Body, MAT_WOOD, v3(side - 0.05, 0.0, lo.y), v3(side + 0.05, y, hi.y + 0.1), OAK);
+            return self.add(n, Part::Inside, Solid::Body, MAT_WOOD, v3(lo.x - 0.35, 0.0, hi.y), v3(side - 0.05, y, hi.y + 0.1), OAK);
+        }
         // Hut over the last one, open to the back
         let (col, mat) = self.wall;
         let top = 2.4;
@@ -270,6 +336,9 @@ impl Plan {
         put((lo.x - 0.5 - OUT, lo.x - 0.5 + OUT), (lo.y, hi.y + 0.65), (0.0, top));
         put((lo.x - 0.35, side - OUT), (hi.y + 0.35, hi.y + 0.65), (0.0, top));
         put((lo.x - 0.75, side + 0.25), (lo.y - 0.15, hi.y + 0.75), (top, top + 0.14));
+        if self.snow {
+            self.add(n, Part::Shell, Solid::No, MAT_SNOW, v3(lo.x - 0.70, top + 0.14, lo.y - 0.10), v3(side + 0.20, top + 0.36, hi.y + 0.70), SNOW);
+        }
         self.add(n, Part::Pane, Solid::No, MAT_PLAIN, v3(lo.x - 0.35, 0.0, lo.y + 0.06), v3(side - OUT, top, lo.y + 0.10), DARK);
     }
 
@@ -282,7 +351,7 @@ impl Plan {
             return self.add(0, Part::Inside, Solid::No, mat, v3(-e.x, 0.0, -e.y), v3(e.x, 0.02, e.y), col);
         }
         let mut rects = vec![(-e, e)];
-        if let Some(w) = self.well {
+        if let Some(w) = self.well.filter(|_| k <= self.flights) {
             rects = vec![(-e, Vec2::new(e.x, w.lo.y)), (Vec2::new(-e.x, w.hi.y), e), (Vec2::new(w.hi.x, w.lo.y), Vec2::new(e.x, w.hi.y))];
         }
         for (a, b) in rects {
@@ -294,14 +363,27 @@ impl Plan {
     /// Flat roof with a parapet.
     fn roof(&mut self, col: Rgb) {
         let n = self.storeys;
-        self.floor(n, col, MAT_CONCRETE);
+        self.floor(n, col, if self.snow { MAT_SNOW } else { MAT_CONCRETE });
         let Vec2 { x, y: z } = self.half;
         let ((wall, mat), trim) = (self.wall, self.trim);
         for s in [-1.0f32, 1.0] {
             for (a, b) in [((-x - OUT, s * z - OUT), (x + OUT, s * z + OUT)), ((s * x - OUT, -z + OUT), (s * x + OUT, z - OUT))] {
                 self.add(n, Part::Shell, Solid::Body, mat, v3(a.0, 0.0, a.1), v3(b.0, PARAPET - 0.08, b.1), wall);
-                self.add(n, Part::Shell, Solid::Body, MAT_CONCRETE, v3(a.0 - 0.04, PARAPET - 0.08, a.1 - 0.04), v3(b.0 + 0.04, PARAPET, b.1 + 0.04), trim);
+                let (mat, trim, more) = if self.snow { (MAT_SNOW, SNOW, 0.08) } else { (MAT_CONCRETE, trim, 0.0) };
+                self.add(n, Part::Shell, Solid::Body, mat, v3(a.0 - 0.04, PARAPET - 0.08, a.1 - 0.04), v3(b.0 + 0.04, PARAPET + more, b.1 + 0.04), trim);
             }
+        }
+    }
+
+    /// Sloped roof: what is drawn comes from `slopes`, and these are its solid steps.
+    fn pitch(&mut self, h: f32) {
+        let n = self.storeys;
+        self.gable = h;
+        self.floor(n, OAK, MAT_WOOD);
+        let (x, z) = (self.half.x + OUT, self.half.y + OUT);
+        for s in 0..4 {
+            let (y, w) = (s as f32 * h * 0.25, z * (1.0 - (s as f32 + 0.5) * 0.25));
+            self.add(n, Part::Slope, Solid::Body, MAT_PLAIN, v3(-x, y, -w), v3(x, y + h * 0.25, w), OAK);
         }
     }
 
@@ -313,86 +395,60 @@ impl Plan {
 
     // ------------------------------------------------------------------------- furniture
 
-    fn table(&mut self, k: u8, at: (f32, f32), w: f32, d: f32, col: Rgb) {
-        self.item(k, at, (w, 0.74, d), MAT_WOOD, col);
-        // Dark below, so it reads as legs in the shade
-        self.deco(k, (at.0, 0.05, at.1 + d * 0.5), (w - 0.16, 0.60, 0.02), MAT_PLAIN, DARK);
-        self.deco(k, (at.0, 0.05, at.1 - d * 0.5), (w - 0.16, 0.60, 0.02), MAT_PLAIN, DARK);
+    /// Model at `y` over floor `k` that stops nobody. It looks to +Z, and to +X after one quarter.
+    fn put(&mut self, k: u8, mesh: MeshId, (x, y, z): (f32, f32, f32), quarter: u8, tint: Rgb) {
+        self.models.push((k, Placed { mesh, at: v3(x, y + k as f32 * STOREY, z), quarter: quarter % 4, tint }));
     }
 
-    fn chair(&mut self, k: u8, (x, z): (f32, f32), back: (f32, f32), col: Rgb) {
-        self.deco(k, (x, 0.42, z), (0.44, 0.06, 0.44), MAT_PLAIN, col);
-        let (w, d) = if back.0 != 0.0 { (0.05, 0.44) } else { (0.44, 0.05) };
-        self.deco(k, (x + back.0 * 0.2, 0.48, z + back.1 * 0.2), (w, 0.45, d), MAT_PLAIN, col);
-        for (a, b) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-            self.deco(k, (x + a * 0.18, 0.0, z + b * 0.18), (0.04, 0.42, 0.04), MAT_PLAIN, DARK);
+    /// Model with its solid box.
+    fn stack(&mut self, k: u8, mesh: MeshId, (x, y, z): (f32, f32, f32), quarter: u8, tint: Rgb) {
+        let (lo, hi) = Placed { mesh, at: v3(x, y, z), quarter, tint }.bounds();
+        self.add(k, Part::Hidden, Solid::Body, MAT_PLAIN, lo, hi, tint);
+        self.put(k, mesh, (x, y, z), quarter, tint);
+    }
+
+    /// Table to eat at.
+    fn table(&mut self, k: u8, (x, z): (f32, f32), quarter: u8) {
+        self.stand(k, MeshId::DiningTable, (x, z), quarter);
+        self.tables.push(v3(x, k as f32 * STOREY + 0.75, z));
+    }
+
+    fn stand(&mut self, k: u8, mesh: MeshId, (x, z): (f32, f32), quarter: u8) {
+        self.stack(k, mesh, (x, 0.0, z), quarter, NONE);
+    }
+
+    /// Chairs are walked through, so nobody gets stuck among them.
+    fn chair(&mut self, k: u8, (x, z): (f32, f32), quarter: u8) {
+        self.put(k, MeshId::WoodChair, (x, 0.0, z), quarter, NONE);
+    }
+
+    /// Double-sided shelves along Z, full of goods.
+    fn shelves(&mut self, k: u8, (x, z): (f32, f32), n: i32, seed: i32) {
+        for i in 0..n {
+            let z = z + i as f32 + 0.5 - n as f32 * 0.5;
+            self.stand(k, MeshId::ShopShelf, (x, z), 1);
+            stock(v3(x, k as f32 * STOREY, z), 1, seed * 31 + i, |g| self.models.push((k, g)));
         }
     }
 
-    /// Bed with its head toward `head` in Z.
-    fn bed(&mut self, k: u8, (x, z): (f32, f32), w: f32, head: f32, cover: Rgb) {
-        self.item(k, (x, z), (w, 0.50, 2.0), MAT_CLOTH, WHITE);
-        self.deco(k, (x, 0.50, z - head * 0.3), (w + 0.04, 0.05, 1.42), MAT_CLOTH, cover);
-        self.deco(k, (x, 0.50, z + head * 0.72), (w * 0.75, 0.12, 0.36), MAT_CLOTH, [0.80, 0.80, 0.78]);
-        self.deco(k, (x, 0.0, z + head * 1.02), (w + 0.1, 0.95, 0.07), MAT_WOOD, OAK);
-    }
-
-    /// Double-sided shelves along Z, full of boxes.
-    fn shelves(&mut self, k: u8, (x, z): (f32, f32), len: f32, high: f32, seed: i32) {
-        self.item(k, (x, z), (0.5, high, len), MAT_PLAIN, STEEL);
-        let rows = (high / 0.45) as i32;
-        for s in [-1.0f32, 1.0] {
-            for r in 0..rows {
-                let y = 0.08 + r as f32 * 0.45;
-                self.deco(k, (x + s * 0.34, y - 0.03, z), (0.20, 0.03, len), MAT_PLAIN, WHITE);
-                let mut u = -len * 0.5 + 0.05;
-                let mut n = 0;
-                while u < len * 0.5 - 0.3 {
-                    let h = hash2(seed * 31 + n + r * 57, s as i32 * 7 + r);
-                    let w = 0.35 + h * 0.5;
-                    let c = [srgb(0.75, 0.20, 0.15), srgb(0.90, 0.72, 0.18), srgb(0.20, 0.45, 0.70), srgb(0.28, 0.56, 0.28), srgb(0.85, 0.84, 0.80), srgb(0.80, 0.45, 0.15)][(h * 5.99) as usize];
-                    let end = (u + w).min(len * 0.5 - 0.05);
-                    self.deco(k, (x + s * 0.34, y, z + (u + end) * 0.5), (0.17, 0.22 + 0.12 * (h * 7.0).fract(), end - u - 0.03), MAT_PLAIN, c);
-                    u += w;
-                    n += 1;
-                }
+    /// Piles of boxes along Z.
+    fn pallets(&mut self, k: u8, (x, z): (f32, f32), n: i32, seed: i32) {
+        for i in 0..n {
+            let h = hash2(seed, i);
+            for level in 0..(h * 2.7) as i32 {
+                self.stack(k, MeshId::PalletLoad, (x, level as f32 * 1.152, z + (i as f32 + 0.5 - n as f32 * 0.5) * 1.06), 0, [0.85 + h * 0.25; 3]);
             }
         }
     }
 
-    /// Fridge with a lit glass front that looks to `face` in Z.
-    fn cooler(&mut self, k: u8, (x, z): (f32, f32), w: f32, face: f32) {
-        self.item(k, (x, z), (w, 2.0, 0.7), MAT_PLAIN, WHITE);
-        self.add(k, Part::Inside, Solid::No, MAT_GLOW, v3(x - w * 0.5 + 0.06, 0.25, z + face * 0.35), v3(x + w * 0.5 - 0.06, 1.75, z + face * 0.37), [0.20, 0.27, 0.32]);
-        for r in 0..4 {
-            for c in 0..(w / 0.3) as i32 {
-                let h = hash2(c * 3 + r, (x * 2.0) as i32);
-                let col = [srgb(0.75, 0.15, 0.12), srgb(0.20, 0.55, 0.25), srgb(0.85, 0.60, 0.12), srgb(0.15, 0.30, 0.65)][(h * 3.99) as usize];
-                self.deco(k, (x - w * 0.5 + 0.2 + c as f32 * 0.3, 0.32 + r as f32 * 0.36, z + face * 0.385), (0.13, 0.24, 0.02), MAT_PLAIN, col);
-            }
-        }
-    }
-
-    fn desk(&mut self, k: u8, at: (f32, f32), face: f32) {
-        self.table(k, at, 1.6, 0.8, OAK);
-        self.deco(k, (at.0, 0.78, at.1 - face * 0.12), (0.52, 0.34, 0.05), MAT_PLAIN, DARK);
-        self.add(k, Part::Inside, Solid::No, MAT_GLOW, v3(at.0 - 0.23, 0.83, at.1 - face * 0.09), v3(at.0 + 0.23, 1.08, at.1 - face * 0.085), [0.10, 0.17, 0.24]);
-        self.deco(k, (at.0 + 0.5, 0.74, at.1), (0.28, 0.05, 0.36), MAT_PLAIN, [0.70, 0.69, 0.64]);
-        self.chair(k, (at.0, at.1 + face * 0.85), (0.0, face), DARK);
-    }
-
-    fn sofa(&mut self, k: u8, (x, z): (f32, f32), w: f32, back: f32, col: Rgb) {
-        self.item(k, (x, z), (w, 0.50, 0.85), MAT_CLOTH, col);
-        self.deco(k, (x, 0.50, z + back * 0.32), (w, 0.40, 0.21), MAT_CLOTH, mul_rgb(col, 0.9));
-        for s in [-1.0f32, 1.0] {
-            self.deco(k, (x + s * (w * 0.5 - 0.1), 0.50, z), (0.2, 0.18, 0.85), MAT_CLOTH, mul_rgb(col, 0.8));
-        }
+    /// Whoever works at it sits on the +Z side.
+    fn desk(&mut self, k: u8, (x, z): (f32, f32)) {
+        self.stand(k, MeshId::OfficeDesk, (x, z), 0);
+        self.put(k, MeshId::Computer, (x - 0.12, 0.74, z - 0.05), 0, NONE);
+        self.put(k, MeshId::SwivelChair, (x - 0.08, 0.0, z + 0.80), 2, NONE);
     }
 }
 
-// ----------------------------------------------------------------------------------- plans
-
-/// Two floors: living room and kitchen below, two bedrooms above.
 fn house(wide: bool) -> Plan {
     let x = if wide { 6.5 } else { 5.5 };
     let paint = if wide { srgb(0.80, 0.82, 0.78) } else { srgb(0.86, 0.80, 0.70) };
@@ -405,16 +461,16 @@ fn house(wide: bool) -> Plan {
     p.wall(0, true, -0.5, (-x + 3.0, x - OUT), false, &[Op(hall + 1.0, 2.6, 0.0, 2.35)]);
     // Living room
     p.deco(0, (x - 2.6, 0.02, 2.6), (3.0, 0.015, 2.4), MAT_CLOTH, srgb(0.52, 0.20, 0.18));
-    p.sofa(0, (x - 1.9, 0.5), 1.9, -1.0, srgb(0.34, 0.42, 0.48));
-    p.item(0, (x - 3.9, 4.75), (0.9, 0.5, 0.45), MAT_WOOD, OAK);
-    p.deco(0, (x - 3.9, 0.5, 4.8), (0.85, 0.5, 0.06), MAT_PLAIN, DARK);
+    p.stack(0, MeshId::Sofa, (x - 1.9, 0.0, 0.5), 0, [0.42, 0.55, 0.66]);
+    p.stand(0, MeshId::Television, (x - 3.9, 5.1), 2);
+    p.stand(0, MeshId::BroadleafPlant, (x - 0.6, 0.45), 0);
     // Kitchen
-    p.item(0, (x - 0.55, -3.9), (0.65, 0.92, 1.4), MAT_PLAIN, WHITE);
-    p.deco(0, (x - 0.55, 0.92, -3.9), (0.68, 0.04, 1.4), MAT_STONE, [0.12, 0.12, 0.13]);
-    p.item(0, (x - 0.55, -1.0), (0.7, 1.85, 0.62), MAT_PLAIN, [0.60, 0.61, 0.62]);
-    p.table(0, (x - 3.0, -2.5), 0.9, 1.1, PINE);
-    p.chair(0, (x - 3.0, -3.4), (0.0, -1.0), OAK);
-    p.chair(0, (x - 3.0, -1.6), (0.0, 1.0), OAK);
+    p.stand(0, MeshId::KitchenCounter, (x - 0.50, -3.9), 3);
+    p.stand(0, MeshId::Stove, (x - 0.50, -2.99), 3);
+    p.stand(0, MeshId::Fridge, (x - 0.55, -1.0), 3);
+    p.table(0, (x - 3.0, -2.5), 1);
+    p.chair(0, (x - 3.0, -3.4), 0);
+    p.chair(0, (x - 3.0, -1.6), 2);
     p.lamp(0, x - 3.0, 2.5);
     p.lamp(0, x - 3.0, -2.5);
 
@@ -422,12 +478,10 @@ fn house(wide: bool) -> Plan {
     p.floor(1, OAK, MAT_WOOD);
     p.wall(1, false, hall + 1.0, (-5.5 + OUT, 5.5 - OUT), false, &[door(-2.5), door(2.5)]);
     p.wall(1, true, -0.5, (hall + 1.0 + IN, x - OUT), false, &[]);
-    for (z, head, c) in [(1.0f32, -1.0f32, srgb(0.25, 0.36, 0.55)), (-1.6, 1.0, srgb(0.62, 0.45, 0.30))] {
-        let z = z + if head > 0.0 { 0.0 } else { 0.1 };
-        p.bed(1, (x - 1.0, z), 1.0, head, c);
-    }
-    p.item(1, (x - 0.55, -4.9), (0.7, 1.9, 0.7), MAT_WOOD, OAK);
-    p.item(1, (x - 0.55, 4.85), (0.7, 1.9, 0.75), MAT_WOOD, PINE);
+    p.stand(1, MeshId::BedDouble, (x - 1.0, 0.68), 0);
+    p.stand(1, MeshId::BedSingle, (x - 0.75, -1.70), 2);
+    p.stand(1, MeshId::Wardrobe, (x - 0.55, -4.75), 3);
+    p.stand(1, MeshId::Wardrobe, (x - 0.55, 4.75), 3);
     p.lamp(1, x - 2.0, 2.5);
     p.lamp(1, x - 2.0, -2.5);
     p.lamp(1, hall, 0.0);
@@ -453,26 +507,21 @@ fn market() -> Plan {
     );
     p.floor(0, [0.50, 0.50, 0.48], MAT_STONE);
     for (n, x) in [-7.5f32, -4.5, -1.5, 1.5, 4.5, 7.5].into_iter().enumerate() {
-        p.shelves(0, (x, -1.0), 7.0, 1.75, n as i32);
+        p.shelves(0, (x, -1.0), 7, n as i32);
         p.lamp(0, x + 1.5, -1.0);
     }
-    for k in 0..7 {
-        p.cooler(0, (-9.0 + k as f32 * 2.9, -8.85), 2.7, 1.0);
+    for k in 0..15 {
+        p.stand(0, MeshId::DrinksFridge, (-9.6 + k as f32 * 1.35, -8.92), 0);
     }
     // Tills
     for x in [2.5f32, 5.5, 8.5] {
-        p.item(0, (x, 5.5), (0.8, 0.9, 2.2), MAT_PLAIN, srgb(0.80, 0.22, 0.14));
-        p.deco(0, (x, 0.9, 5.7), (0.6, 0.03, 1.5), MAT_PLAIN, DARK);
-        p.deco(0, (x, 0.9, 4.7), (0.35, 0.35, 0.3), MAT_PLAIN, DARK);
+        p.stand(0, MeshId::Checkout, (x, 5.5), 0);
+        p.tables.push(v3(x + 0.05, 0.85, 5.9));
     }
     // Fruit
     for (x, c) in [(-7.5f32, srgb(0.85, 0.45, 0.08)), (-5.5, srgb(0.70, 0.10, 0.08)), (-3.5, srgb(0.35, 0.60, 0.12))] {
-        p.item(0, (x, 5.5), (0.9, 0.75, 1.3), MAT_WOOD, PINE);
-        for i in 0..4 {
-            for j in 0..6 {
-                p.deco(0, (x - 0.3 + i as f32 * 0.2, 0.75, 5.0 + j as f32 * 0.2), (0.15, 0.13, 0.15), MAT_PLAIN, mul_rgb(c, 0.8 + 0.4 * hash2(i, j)));
-            }
-        }
+        p.stand(0, MeshId::FruitStand, (x, 5.5), 0);
+        p.put(0, MeshId::FruitPile, (x, 0.555, 5.5), 0, mul_rgb(c, 1.4));
     }
     // Stock and offices above
     p.around(1, &[window(-12.5), window(-8.5), window(-4.5), window(0.5), window(4.5), window(8.5), window(12.5)], &[window(-8.5), window(-1.5), window(4.5), window(10.5)], &[window(6.5), window(-6.5)], &[window(5.5), window(-5.5)]);
@@ -480,11 +529,11 @@ fn market() -> Plan {
     p.wall(1, false, 3.5, (-9.5 + OUT, 9.5 - OUT), false, &[door(-4.5), door(5.5)]);
     p.wall(1, true, 0.5, (3.5 + IN, 14.5 - OUT), false, &[door(8.5)]);
     for (n, x) in [-6.5f32, -3.5, -0.5].into_iter().enumerate() {
-        p.shelves(1, (x, 0.5), 8.0, 2.2, 20 + n as i32);
+        p.pallets(1, (x, 0.5), 7, 20 + n as i32);
         p.lamp(1, x + 1.5, 1.0);
     }
     for (x, z) in [(6.5f32, 4.0f32), (10.5, 4.0), (6.5, -5.0), (11.5, -5.0)] {
-        p.desk(1, (x, z), 1.0);
+        p.desk(1, (x, z));
         p.lamp(1, x, z + 0.8);
     }
     p.roof([0.30, 0.30, 0.30]);
@@ -509,10 +558,10 @@ fn police() -> Plan {
     // Counter of the front desk
     p.item(0, (-1.5, 2.5), (5.0, 1.05, 0.6), MAT_WOOD, OAK);
     p.deco(0, (-1.5, 1.05, 2.5), (5.1, 0.05, 0.75), MAT_WOOD, PINE);
-    p.desk(0, (-3.0, -1.5), 1.0);
-    p.desk(0, (0.5, -1.5), 1.0);
+    p.desk(0, (-3.0, -1.5));
+    p.desk(0, (0.5, -1.5));
     for z in 0..2 {
-        p.chair(0, (6.5 + z as f32 * 0.7, 5.6), (0.0, 1.0), blue);
+        p.chair(0, (6.5 + z as f32 * 0.7, 5.6), 2);
     }
     // Two cells with bars
     p.wall(0, true, -0.5, (3.5, 10.5 - OUT), false, &[]);
@@ -527,7 +576,7 @@ fn police() -> Plan {
         p.item(0, (9.6, z), (0.8, 0.48, 1.7), MAT_PLAIN, [0.30, 0.31, 0.33]);
     }
     for i in 0..3 {
-        p.item(0, (-2.4 + i as f32 * 0.62, -6.95), (0.6, 1.9, 0.55), MAT_PLAIN, mul_rgb(blue, 1.4));
+        p.stand(0, MeshId::Locker, (-2.4 + i as f32 * 0.62, -7.05), 0);
     }
     p.lamp(0, -1.5, 4.5);
     p.lamp(0, -1.5, -2.5);
@@ -539,15 +588,18 @@ fn police() -> Plan {
     p.floor(1, [0.26, 0.29, 0.34], MAT_CLOTH);
     p.wall(1, false, 1.5, (-7.5 + OUT, 7.5 - OUT), false, &[door(-4.5), door(4.5)]);
     p.wall(1, true, 0.5, (1.5 + IN, 10.5 - OUT), false, &[door(8.5)]);
-    p.table(1, (5.5, 4.0), 3.6, 1.4, OAK);
     for i in 0..4 {
-        p.chair(1, (4.2 + i as f32 * 0.9, 5.1), (0.0, 1.0), DARK);
-        p.chair(1, (4.2 + i as f32 * 0.9, 2.9), (0.0, -1.0), DARK);
+        p.stand(1, MeshId::DiningTable, (4.15 + i as f32 * 0.902, 4.0), 1);
+        p.put(1, MeshId::SwivelChair, (4.2 + i as f32 * 0.9, 0.0, 5.1), 2, NONE);
+        p.put(1, MeshId::SwivelChair, (4.2 + i as f32 * 0.9, 0.0, 2.9), 0, NONE);
     }
+    p.stand(1, MeshId::FilingCabinet, (-1.2, -6.95), 0);
+    p.stand(1, MeshId::FilingCabinet, (-0.7, -6.95), 0);
+    p.stand(1, MeshId::BroadleafPlant, (0.8, 6.8), 0);
     p.deco(1, (5.5, 1.0, 0.62), (2.6, 1.2, 0.04), MAT_PLAIN, [0.80, 0.81, 0.80]);
-    p.desk(1, (-3.5, -3.0), 1.0);
-    p.desk(1, (-3.5, 2.0), 1.0);
-    p.desk(1, (5.5, -3.5), 1.0);
+    p.desk(1, (-3.5, -3.0));
+    p.desk(1, (-3.5, 2.0));
+    p.desk(1, (5.5, -3.5));
     // Gun rack
     p.item(1, (9.9, -6.2), (0.6, 1.9, 1.4), MAT_PLAIN, [0.10, 0.11, 0.12]);
     p.lamp(1, -3.5, 3.0);
@@ -573,19 +625,20 @@ fn hospital() -> Plan {
     p.item(0, (-4.5, 0.5), (3.4, 1.0, 0.6), MAT_PLAIN, WHITE);
     p.deco(0, (-4.5, 1.0, 0.5), (3.5, 0.05, 0.75), MAT_PLAIN, srgb(0.30, 0.55, 0.55));
     for i in 0..5 {
-        p.chair(0, (-6.4 + i as f32 * 0.65, 5.4), (0.0, 1.0), srgb(0.25, 0.50, 0.55));
+        p.chair(0, (-6.4 + i as f32 * 0.65, 5.4), 2);
     }
     p.wall(0, false, 2.5, (-7.5 + OUT, 7.5 - OUT), false, &[door(-4.5), door(4.5)]);
     p.wall(0, true, 0.5, (2.5 + IN, 12.5 - OUT), false, &[door(10.5)]);
-    let blanket = srgb(0.45, 0.65, 0.72);
     for (x, z) in [(5.0f32, 2.0f32), (8.0, 2.0), (5.5, -1.0), (8.5, -1.0)] {
-        p.bed(0, (x, z), 0.95, if z > 0.0 { -1.0 } else { 1.0 }, blanket);
+        p.stand(0, MeshId::HospitalBed, (x, z), if z > 0.0 { 0 } else { 2 });
         // Curtain and drip
         p.deco(0, (x + 1.2, 0.35, z), (0.03, 1.75, 1.9), MAT_CLOTH, srgb(0.72, 0.84, 0.82));
-        p.deco(0, (x - 0.7, 0.0, z - 0.8), (0.03, 1.8, 0.03), MAT_GUNMETAL, STEEL);
-        p.deco(0, (x - 0.7, 1.55, z - 0.8), (0.14, 0.22, 0.05), MAT_PLAIN, [0.75, 0.80, 0.82]);
+        p.put(0, MeshId::DripStand, (x - 0.75, 0.0, z - z.signum() * 0.75), 0, NONE);
     }
-    p.item(0, (0.0, -6.95), (1.8, 1.8, 0.5), MAT_PLAIN, WHITE);
+    for i in 0..3 {
+        p.stand(0, MeshId::Locker, (-0.62 + i as f32 * 0.62, -7.05), 0);
+    }
+    p.stand(0, MeshId::PottedPlant, (-7.2, 5.4), 0);
     p.lamp(0, -4.5, 3.5);
     p.lamp(0, -4.5, -3.5);
     p.lamp(0, 7.0, 4.0);
@@ -597,14 +650,18 @@ fn hospital() -> Plan {
     p.wall(1, true, 0.5, (3.5 + IN, 12.5 - OUT), false, &[door(11.5)]);
     for i in 0..4 {
         let x = -6.5 + i as f32 * 2.6;
-        p.bed(1, (x, 1.5), 0.95, -1.0, blanket);
-        p.bed(1, (x, -1.5), 0.95, 1.0, blanket);
+        p.stand(1, MeshId::HospitalBed, (x, 1.5), 0);
+        p.stand(1, MeshId::HospitalBed, (x, -1.5), 2);
+        p.put(1, MeshId::DripStand, (x + 0.75, 0.0, 0.75), 0, NONE);
+        p.put(1, MeshId::DripStand, (x + 0.75, 0.0, -0.75), 0, NONE);
     }
     p.item(1, (8.0, -3.5), (0.8, 0.95, 2.0), MAT_PLAIN, srgb(0.35, 0.60, 0.58));
     p.deco(1, (8.0, 2.2, -3.5), (1.0, 0.12, 1.0), MAT_PLAIN, WHITE);
     p.add(1, Part::Inside, Solid::No, MAT_GLOW, v3(7.6, 2.17, -3.9), v3(8.4, 2.20, -3.1), [1.0, 0.98, 0.92]);
-    p.item(1, (11.9, -6.0), (0.6, 1.3, 0.8), MAT_PLAIN, WHITE);
-    p.desk(1, (7.5, 3.5), 1.0);
+    p.stand(1, MeshId::FilingCabinet, (11.95, -6.0), 3);
+    p.stand(1, MeshId::Washbasin, (11.95, -2.0), 3);
+    p.put(1, MeshId::DripStand, (7.3, 0.0, -4.6), 0, NONE);
+    p.desk(1, (7.5, 3.5));
     p.lamp(1, -4.0, 4.0);
     p.lamp(1, -4.0, -4.0);
     p.lamp(1, 0.0, 0.0);
@@ -622,6 +679,134 @@ fn hospital() -> Plan {
     p
 }
 
+/// Large hospital: a corridor from side to side on each floor, with rooms at both sides, three ways
+/// in and doors between the rooms, so there is always another way around.
+fn mercy() -> Plan {
+    let red = srgb(0.78, 0.10, 0.10);
+    let teal = srgb(0.30, 0.55, 0.55);
+    let sheet = srgb(0.72, 0.84, 0.82);
+    let mut p = Plan::new((17.5, 10.5), 2, srgb(0.90, 0.90, 0.88), MAT_CONCRETE, srgb(0.80, 0.88, 0.87), srgb(0.42, 0.55, 0.60));
+    p.stairs();
+    let (x, z) = (17.5 - OUT, 10.5 - OUT);
+    p.around(
+        0,
+        &[window(-15.5), window(-11.5), window(-5.5), Op(-2.0, 3.6, 0.0, 2.6), window(1.5), window(5.5), window(8.5), window(12.5), window(15.5)],
+        &[window(-14.5), window(-10.5), door(-3.5), window(2.5), window(6.5), window(10.5), window(14.5)],
+        &[window(6.5), window(-6.5)],
+        &[window(5.5), Op(0.0, 2.0, 0.0, 2.35), window(-5.5)],
+    );
+    p.floor(0, [0.56, 0.60, 0.59], MAT_STONE);
+    p.wall(0, true, 1.5, (-14.5 + IN, x), false, &[door(-10.5), Op(-2.0, 3.6, 0.0, 2.6), door(6.5), door(13.5)]);
+    p.wall(0, true, -1.5, (-14.5 + IN, x), false, &[door(-10.5), door(-3.5), door(4.5), door(12.5)]);
+    p.wall(0, false, -7.5, (1.5 + IN, z), false, &[]);
+    p.wall(0, false, 3.5, (1.5 + IN, z), false, &[door(7.5)]);
+    p.wall(0, false, 10.5, (1.5 + IN, z), false, &[]);
+    p.wall(0, false, -7.5, (-z, -1.5 - IN), false, &[door(-6.5)]);
+    p.wall(0, false, 0.5, (-z, -1.5 - IN), false, &[]);
+    p.wall(0, false, 8.5, (-z, -1.5 - IN), false, &[door(-7.5)]);
+    // Lobby: front desk, chairs and the way to the corridor
+    p.item(0, (-5.5, 4.0), (2.6, 1.0, 0.6), MAT_PLAIN, WHITE);
+    p.deco(0, (-5.5, 1.0, 4.0), (2.7, 0.05, 0.75), MAT_PLAIN, teal);
+    p.put(0, MeshId::Computer, (-5.6, 1.05, 4.0), 2, NONE);
+    p.deco(0, (-2.0, 0.021, 6.0), (3.4, 0.006, 8.0), MAT_PLAIN, mul_rgb(teal, 0.8));
+    for i in 0..4 {
+        p.chair(0, (2.9, 3.2 + i as f32 * 0.7), 3);
+    }
+    p.stand(0, MeshId::BroadleafPlant, (-6.9, 9.8), 0);
+    p.stand(0, MeshId::PottedPlant, (2.9, 9.8), 0);
+    // First aid, an office, the ward and a small operating room
+    for x in [4.9f32, 8.8] {
+        p.stand(0, MeshId::HospitalBed, (x, 3.0), 0);
+        p.deco(0, (x + 0.8, 0.35, 3.0), (0.03, 1.75, 1.9), MAT_CLOTH, sheet);
+        p.put(0, MeshId::DripStand, (x - 0.7, 0.0, 2.2), 0, NONE);
+    }
+    p.desk(0, (13.5, 6.5));
+    p.stand(0, MeshId::FilingCabinet, (11.2, 9.95), 2);
+    p.stand(0, MeshId::Bookcase, (16.2, 1.78), 0);
+    for x in [1.9f32, 7.2] {
+        p.stand(0, MeshId::HospitalBed, (x, -3.0), 2);
+        p.put(0, MeshId::DripStand, (x + 0.7, 0.0, -2.2), 0, NONE);
+    }
+    p.deco(0, (3.0, 0.35, -3.0), (0.03, 1.75, 1.9), MAT_CLOTH, sheet);
+    p.item(0, (13.0, -6.0), (0.8, 0.95, 2.0), MAT_PLAIN, srgb(0.35, 0.60, 0.58));
+    p.deco(0, (13.0, 2.2, -6.0), (1.0, 0.12, 1.0), MAT_PLAIN, WHITE);
+    p.add(0, Part::Inside, Solid::No, MAT_GLOW, v3(12.6, 2.17, -6.4), v3(13.4, 2.20, -5.6), [1.0, 0.98, 0.92]);
+    p.stand(0, MeshId::Washbasin, (16.95, -3.0), 3);
+    for i in 0..3 {
+        p.stand(0, MeshId::Locker, (-13.4 + i as f32 * 0.62, -10.05), 0);
+    }
+    for i in 0..2 {
+        p.stand(0, MeshId::FilingCabinet, (-0.1 - i as f32 * 0.5, -10.0), 0);
+    }
+    // Beds left in the corridors
+    p.stand(0, MeshId::HospitalBed, (10.0, 0.88), 1);
+    p.stand(0, MeshId::HospitalBed, (-7.0, -0.88), 1);
+    for (x, z) in [(-12.0f32, 6.0f32), (-2.0, 6.0), (7.0, 6.0), (14.0, 5.0), (-11.5, -6.0), (-3.5, -6.0), (4.5, -6.5), (13.0, -4.0), (-10.0, 0.0), (0.0, 0.0), (9.0, 0.0)] {
+        p.lamp(0, x, z);
+    }
+
+    p.around(
+        1,
+        &[window(-15.5), window(-11.5), window(-5.5), window(-2.5), window(0.5), window(5.5), window(8.5), window(12.5), window(15.5)],
+        &[window(-14.5), window(-10.5), window(-5.5), window(-2.5), window(0.5), window(5.5), window(9.5), window(14.5)],
+        &[window(6.5), window(-6.5)],
+        &[window(5.5), window(0.5), window(-5.5)],
+    );
+    p.floor(1, [0.50, 0.58, 0.57], MAT_STONE);
+    p.wall(1, true, 1.5, (-14.5 + IN, x), false, &[door(-10.5), door(-2.5), door(6.5), door(13.5)]);
+    p.wall(1, true, -1.5, (-14.5 + IN, x), false, &[door(-10.5), door(-2.5), door(9.5)]);
+    p.wall(1, false, -7.5, (1.5 + IN, z), false, &[door(7.5)]);
+    p.wall(1, false, 3.5, (1.5 + IN, z), false, &[]);
+    p.wall(1, false, 10.5, (1.5 + IN, z), false, &[door(7.5)]);
+    p.wall(1, false, -7.5, (-z, -1.5 - IN), false, &[]);
+    p.wall(1, false, 3.5, (-z, -1.5 - IN), false, &[door(-7.5)]);
+    // Two wards, one at each side of the corridor
+    for (z, head) in [(3.0f32, 0u8), (-3.0, 2)] {
+        for x in [-6.4f32, -4.5, -0.4, 1.7] {
+            p.stand(1, MeshId::HospitalBed, (x, z), head);
+            p.put(1, MeshId::DripStand, (x + 0.72, 0.0, z - z.signum() * 0.75), 0, NONE);
+        }
+    }
+    p.desk(1, (7.0, 6.5));
+    p.stand(1, MeshId::FilingCabinet, (3.95, 3.0), 1);
+    p.stand(1, MeshId::HospitalBed, (16.2, 3.0), 0);
+    p.stand(1, MeshId::HospitalBed, (11.6, 3.0), 0);
+    // Operating theater
+    p.item(1, (7.0, -6.0), (0.8, 0.95, 2.0), MAT_PLAIN, srgb(0.35, 0.60, 0.58));
+    p.item(1, (13.0, -6.0), (0.8, 0.95, 2.0), MAT_PLAIN, srgb(0.35, 0.60, 0.58));
+    for x in [7.0f32, 13.0] {
+        p.deco(1, (x, 2.2, -6.0), (1.0, 0.12, 1.0), MAT_PLAIN, WHITE);
+        p.add(1, Part::Inside, Solid::No, MAT_GLOW, v3(x - 0.4, 2.17, -6.4), v3(x + 0.4, 2.20, -5.6), [1.0, 0.98, 0.92]);
+        p.put(1, MeshId::DripStand, (x - 0.8, 0.0, -7.0), 0, NONE);
+    }
+    p.stand(1, MeshId::Washbasin, (16.95, -3.0), 3);
+    p.stand(1, MeshId::FilingCabinet, (16.95, -8.5), 3);
+    p.stand(1, MeshId::HospitalBed, (3.0, 0.88), 1);
+    for (x, z) in [(-12.0f32, 6.0f32), (-2.5, 6.0), (7.0, 6.0), (14.0, 6.0), (-11.5, -6.0), (-2.5, -6.0), (7.0, -3.5), (13.0, -3.5), (-10.0, 0.0), (0.0, 0.0), (10.0, 0.0)] {
+        p.lamp(1, x, z);
+    }
+    p.roof([0.36, 0.36, 0.36]);
+    for (x, z) in [(-7.0f32, -6.0f32), (-3.5, -6.0), (14.0, -7.0)] {
+        p.add(2, Part::Shell, Solid::Body, MAT_PLAIN, v3(x - 0.9, 0.0, z - 0.7), v3(x + 0.9, 1.2, z + 0.7), [0.42, 0.43, 0.43]);
+        p.trim(2, (x, 1.2, z), (1.1, 0.06, 1.1), MAT_PLAIN, DARK);
+    }
+    // Canopy over the entrance, names and crosses
+    p.trim(0, (-2.0, 2.78, 12.3), (8.4, 0.34, 3.4), MAT_PLAIN, red);
+    p.sign(0, "EMERGENCY", v3(-2.0, 2.83, 14.02), Vec3::X, 0.24, [0.92, 0.92, 0.90], false);
+    for x in [-5.7f32, 1.7] {
+        // Solid as props of the map: the building ends at its walls
+        p.trim(0, (x, 0.0, 13.64), (0.28, 2.78, 0.28), MAT_PLAIN, WHITE);
+    }
+    p.trim(0, (0.0, 3.05, 10.67), (35.3, 0.16, 0.10), MAT_PLAIN, teal);
+    p.trim(1, (-2.0, 2.55, 10.70), (18.0, 1.5, 0.14), MAT_PLAIN, WHITE);
+    p.sign(1, "MERCY HOSPITAL", v3(-2.0, 2.84, 10.79), Vec3::X, 0.95, red, false);
+    for (w, h) in [(2.1f32, 0.66f32), (0.66, 2.1)] {
+        p.trim(1, (12.5, 3.3 - h * 0.5, 10.72), (w, h, 0.18), MAT_PLAIN, red);
+        p.trim(2, (6.5, 0.01, 0.0), (w * 2.6, 0.015, h * 2.6), MAT_PLAIN, red);
+    }
+    p
+}
+
 /// Four floors of flats.
 fn flats() -> Plan {
     let mut p = Plan::new((8.5, 6.5), 4, srgb(0.60, 0.33, 0.25), MAT_STONE, srgb(0.84, 0.80, 0.72), srgb(0.80, 0.78, 0.72));
@@ -633,14 +818,16 @@ fn flats() -> Plan {
         p.floor(k, if k == 0 { [0.40, 0.38, 0.35] } else { OAK }, if k == 0 { MAT_STONE } else { MAT_WOOD });
         p.wall(k, false, 0.5, (-6.5 + OUT, 6.5 - OUT), false, &[door(-3.5), door(3.5)]);
         p.wall(k, true, 0.5, (0.5 + IN, 8.5 - OUT), false, &[]);
-        let c = [srgb(0.30, 0.44, 0.36), srgb(0.50, 0.28, 0.24), srgb(0.28, 0.34, 0.52), srgb(0.55, 0.48, 0.30)][k as usize];
-        p.sofa(k, (4.5, 1.5), 2.0, -1.0, c);
-        p.bed(k, (7.3, 1.75), 1.0, -1.0, mul_rgb(c, 1.3));
-        p.table(k, (5.5, -3.0), 1.4, 0.9, PINE);
-        p.chair(k, (5.5, -3.8), (0.0, -1.0), OAK);
-        p.chair(k, (5.5, -2.2), (0.0, 1.0), OAK);
-        p.item(k, (2.0, -0.1), (1.8, 0.92, 0.65), MAT_PLAIN, WHITE);
-        p.item(k, (7.9, -0.1), (0.7, 1.85, 0.62), MAT_PLAIN, [0.60, 0.61, 0.62]);
+        let c = [[0.36, 0.60, 0.48], [0.85, 0.42, 0.34], [0.38, 0.50, 0.90], [0.95, 0.78, 0.42]][k as usize];
+        p.stack(k, MeshId::Sofa, (4.5, 0.0, 1.5), 0, c);
+        p.stand(k, MeshId::BedSingle, (7.6, 1.75), 0);
+        p.stand(k, MeshId::Bookcase, (3.0, 0.78), 0);
+        p.table(k, (5.5, -3.0), 0);
+        p.chair(k, (5.5, -3.7), 0);
+        p.chair(k, (5.5, -2.3), 2);
+        p.stand(k, MeshId::KitchenCounter, (1.8, 0.05), 2);
+        p.stand(k, MeshId::Stove, (2.72, 0.05), 2);
+        p.stand(k, MeshId::Fridge, (7.9, 0.02), 2);
         p.lamp(k, 4.5, 3.5);
         p.lamp(k, 4.5, -3.0);
         p.lamp(k, -2.0, 0.0);
@@ -665,11 +852,13 @@ fn station() -> Plan {
     p.stairs();
     p.around(0, &[window(-4.5), door(-0.5), front(3.5, 3.6)], &[door(3.5)], &[], &[window(1.5)]);
     p.floor(0, [0.52, 0.52, 0.50], MAT_STONE);
-    p.shelves(0, (0.5, -0.5), 3.0, 1.5, 41);
-    p.shelves(0, (3.5, -0.5), 3.0, 1.5, 42);
-    p.cooler(0, (0.4, -4.85), 2.8, 1.0);
-    p.item(0, (5.75, 4.0), (0.7, 1.0, 1.6), MAT_PLAIN, BRAND);
-    p.deco(0, (5.75, 1.0, 4.0), (0.35, 0.35, 0.35), MAT_PLAIN, DARK);
+    p.shelves(0, (0.5, -0.5), 3, 41);
+    p.shelves(0, (3.5, -0.5), 3, 42);
+    for i in 0..3 {
+        p.stand(0, MeshId::DrinksFridge, (-0.6 + i as f32 * 1.27, -4.92), 0);
+    }
+    p.stand(0, MeshId::Checkout, (5.35, 4.0), 2);
+    p.tables.push(v3(5.30, 0.85, 3.6));
     p.lamp(0, 2.0, 2.0);
     p.lamp(0, 2.0, -2.5);
     p.roof([0.32, 0.32, 0.32]);
@@ -733,20 +922,20 @@ fn burger() -> Plan {
         p.sign(0, s, v3(x, 2.32, -1.05), Vec3::X, 0.24, yellow, true);
     }
     for x in [2.5f32, 5.0] {
-        p.deco(0, (x, 1.1, -0.5), (0.36, 0.30, 0.30), MAT_PLAIN, DARK);
+        p.put(0, MeshId::Computer, (x, 1.1, -0.55), 2, NONE);
     }
     // Kitchen
-    for (x, c) in [(1.0f32, STEEL), (2.6, [0.12, 0.12, 0.13]), (7.6, STEEL)] {
-        p.item(0, (x, -5.0 - 0.75), (1.4, 0.95, 0.75), MAT_GUNMETAL, c);
+    for x in [1.0f32, 2.45] {
+        p.stand(0, MeshId::Grill, (x, -5.9), 0);
     }
+    p.stand(0, MeshId::KitchenCounter, (7.6, -5.9), 0);
+    p.stand(0, MeshId::Fridge, (6.6, -5.9), 0);
     p.deco(0, (2.6, 2.1, -5.8), (1.8, 0.6, 0.9), MAT_GUNMETAL, STEEL);
     // Tables with benches
     for x in [2.5f32, 5.5] {
-        p.table(0, (x, 3.5), 0.8, 1.2, WHITE);
-        for s in [-1.0f32, 1.0] {
-            p.deco(0, (x + s * 0.85, 0.0, 3.5), (0.45, 0.45, 1.2), MAT_PLAIN, red);
-            p.deco(0, (x + s * 1.04, 0.45, 3.5), (0.10, 0.55, 1.2), MAT_PLAIN, yellow);
-        }
+        p.table(0, (x, 3.5), 1);
+        p.put(0, MeshId::Booth, (x - 0.80, 0.0, 3.5), 1, NONE);
+        p.put(0, MeshId::Booth, (x + 0.80, 0.0, 3.5), 3, NONE);
     }
     p.lamp(0, -2.0, 3.5);
     p.lamp(0, 4.0, 2.0);
@@ -766,6 +955,207 @@ fn burger() -> Plan {
     p
 }
 
+const SNOW: Rgb = [0.71, 0.77, 0.85];
+
+/// House of SNOW TOWN: size, floors, roof, walls, windows and what each floor is used for come from the seed.
+fn lodge(seed: i32, snow: bool) -> Plan {
+    let dice = |k: i32| hash2(seed * 13 + 5, k * 7 + 3);
+    let x = 5.5 + (seed * 2 % 3) as f32;
+    let z = if seed % 4 < 2 { 5.5 } else { 6.5 };
+    let storeys = [2u8, 1, 2, 3, 2, 1, 3, 2, 2, 1][seed as usize % 10];
+    let sloped = storeys == 1 || storeys == 2 && seed % 8 != 7;
+    let (wall, mat) = [
+        (srgb(0.45, 0.28, 0.17), MAT_WOOD),
+        (srgb(0.50, 0.16, 0.13), MAT_WOOD),
+        (srgb(0.80, 0.76, 0.68), MAT_PLAIN),
+        (srgb(0.52, 0.51, 0.49), MAT_STONE),
+        (srgb(0.24, 0.36, 0.42), MAT_WOOD),
+        (srgb(0.62, 0.47, 0.30), MAT_WOOD),
+        (srgb(0.74, 0.58, 0.36), MAT_PLAIN),
+    ][seed as usize % 7];
+    let paint = lerp_rgb(srgb(0.86, 0.80, 0.70), srgb(0.72, 0.78, 0.80), dice(1));
+    let trim = if seed % 3 == 0 { srgb(0.24, 0.15, 0.10) } else { srgb(0.86, 0.86, 0.84) };
+    let mut p = Plan::new((x, z), storeys, wall, mat, paint, trim);
+    p.snow = snow;
+    p.flights = storeys - sloped as u8;
+    if p.flights > 0 {
+        p.stairs();
+    }
+    // The rooms keep to the right of the stairs, which end at x - 3
+    let hall = -x + 5.0;
+    let way = hall + 1.0;
+    let left = if p.flights > 0 { -x + 3.0 } else { -x + OUT };
+    let more = |k: i32| x > 7.0 && dice(k) < 0.7;
+    for k in 0..storeys {
+        let n = k as i32 * 10;
+        let mut f = vec![window(-x + 2.0), window(x - 2.0)];
+        let mut b = vec![window(x - 2.0)];
+        if k == 0 {
+            f.push(door(way));
+            b.push(door(way));
+        } else {
+            // Off the partition of the bedrooms
+            f.push(window(hall));
+            b.push(window(-x + 2.0));
+        }
+        if more(n + 11) {
+            f.push(window(way + 3.5));
+        }
+        let mut l = vec![window(4.5)];
+        if k > 0 && dice(n + 12) < 0.6 {
+            l.push(window(-4.5));
+        }
+        // Between the furniture of that wall
+        let back = match (k, seed % 3) {
+            (0, 0) => -2.5,
+            (0, 1) => -4.5,
+            _ => -3.5,
+        };
+        p.around(k, &f, &b, &l, &[window(back), window(2.5)]);
+        p.floor(k, if dice(n + 13) < 0.5 { PINE } else { OAK }, MAT_WOOD);
+        p.lamp(k, x - 3.0, 2.5);
+        p.lamp(k, x - 3.0, -2.5);
+        if k == 0 {
+            p.wall(0, true, -0.5, (left, x - OUT), false, &[Op(way, 2.6, 0.0, 2.35)]);
+            match seed % 3 {
+                // Living room and kitchen
+                0 => {
+                    p.deco(0, (x - 2.6, 0.02, 2.6), (3.0, 0.015, 2.4), MAT_CLOTH, lerp_rgb(srgb(0.52, 0.20, 0.18), srgb(0.18, 0.28, 0.42), dice(20)));
+                    p.stack(0, MeshId::Sofa, (x - 1.9, 0.0, 0.5), 0, [0.42 + 0.3 * dice(21), 0.50, 0.60]);
+                    p.stand(0, MeshId::Television, (x - 3.9, z - 0.4), 2);
+                    p.stand(0, MeshId::KitchenCounter, (x - 0.50, -3.9), 3);
+                    p.stand(0, MeshId::Stove, (x - 0.50, -2.99), 3);
+                    p.stand(0, MeshId::Fridge, (x - 0.55, -1.0), 3);
+                    p.table(0, (x - 3.0, -2.5), 1);
+                    p.chair(0, (x - 3.0, -3.4), 0);
+                    p.chair(0, (x - 3.0, -1.6), 2);
+                }
+                // Shop, with its stock at the back
+                1 => {
+                    p.shelves(0, (x - 2.5, 2.9), 2, seed);
+                    p.stand(0, MeshId::DrinksFridge, (x - 0.9, 0.12), 0);
+                    p.stand(0, MeshId::DrinksFridge, (x - 2.25, 0.12), 0);
+                    p.pallets(0, (x - 1.0, -2.0), 2, seed);
+                    p.sign(0, ["GROCERY", "HARDWARE", "BAKERY"][seed as usize / 3 % 3], v3(way, 2.52, z + OUT + 0.06), Vec3::X, 0.34, srgb(0.95, 0.90, 0.78), false);
+                }
+                // Office of the town, or its doctor
+                _ => {
+                    p.desk(0, (x - 1.9, 1.2));
+                    p.stand(0, MeshId::BedSingle, (x - 0.75, -1.7), 2);
+                    p.stand(0, MeshId::Wardrobe, (x - 0.55, 0.75 - z), 3);
+                    p.sign(0, ["CLINIC", "POST", "RANGERS"][seed as usize / 3 % 3], v3(way, 2.52, z + OUT + 0.06), Vec3::X, 0.34, srgb(0.95, 0.90, 0.78), false);
+                }
+            }
+            if p.flights == 0 {
+                p.stand(0, MeshId::BedSingle, (-x + 0.75, -1.7), 2);
+                p.stand(0, MeshId::BroadleafPlant, (-x + 0.6, 0.45), 0);
+            }
+            continue;
+        }
+        match (seed + k as i32) % 3 {
+            // One open room, for storage
+            0 => p.pallets(k, (x - 1.0, -0.3), 3, seed + 40),
+            // Desks
+            1 => {
+                p.desk(k, (x - 1.9, -1.2));
+                p.stand(k, MeshId::Wardrobe, (x - 0.55, z - 0.75), 3);
+            }
+            // Two bedrooms
+            _ => {
+                p.wall(k, false, way, (-z + OUT, z - OUT), false, &[door(-2.5), door(2.5)]);
+                p.wall(k, true, -0.5, (way + IN, x - OUT), false, &[]);
+                p.stand(k, MeshId::BedDouble, (x - 1.0, 0.68), 0);
+                p.stand(k, MeshId::BedSingle, (x - 0.75, -1.70), 2);
+                p.stand(k, MeshId::Wardrobe, (x - 0.55, 0.75 - z), 3);
+                p.stand(k, MeshId::Wardrobe, (x - 0.55, z - 0.75), 3);
+            }
+        }
+    }
+    let top = if sloped { 2.3 + 0.9 * dice(3) } else { 0.0 };
+    if sloped { p.pitch(top) } else { p.roof(if snow { SNOW } else { srgb(0.30, 0.30, 0.31) }) }
+    // Chimney, against the right wall
+    let (cx, cz, tall) = (x - 1.0, -1.3, if sloped { top + 0.5 } else { 1.7 });
+    p.add(storeys, Part::Shell, Solid::Body, MAT_STONE, v3(cx - 0.4, 0.0, cz - 0.4), v3(cx + 0.4, tall, cz + 0.4), srgb(0.40, 0.33, 0.30));
+    let (cap, white) = if snow { (MAT_SNOW, SNOW) } else { (MAT_STONE, srgb(0.27, 0.25, 0.24)) };
+    p.trim(storeys, (cx, tall, cz), (0.92, 0.14, 0.92), cap, white);
+    // Step and porch
+    p.trim(0, (way, 0.0, z + 0.7), (2.4, 0.03, 1.3), MAT_WOOD, OAK);
+    p.trim(0, (way, 2.80, z + 0.75), (2.7, 0.10, 1.3), MAT_WOOD, OAK);
+    p.trim(0, (way, 2.90, z + 0.75), (2.8, if snow { 0.20 } else { 0.08 }, 1.4), cap, white);
+    for s in [-1.2, 1.2] {
+        p.trim(0, (way + s, 0.0, z + 1.3), (0.12, 2.80, 0.12), MAT_WOOD, OAK);
+    }
+    p
+}
+
+/// Snow on a flat roof, by squares of a meter: one large square would be as dark in the middle as next to the parapet.
+fn roof_snow(b: &mut MeshBuilder, plan: &Plan) {
+    let e = plan.half - OUT;
+    let y = plan.storeys as f32 * STOREY;
+    let (nx, nz) = ((e.x * 2.0).round() as i32, (e.y * 2.0).round() as i32);
+    let at = |i: i32, j: i32| {
+        let (u, w) = (i as f32 / nx as f32, j as f32 / nz as f32);
+        let edge = (u.min(1.0 - u) * 2.0 * e.x).min(w.min(1.0 - w) * 2.0 * e.y);
+        v3((u * 2.0 - 1.0) * e.x, y + 0.02 + 0.16 * smooth(0.9, 0.0, edge) + 0.03 * hash2(i, j), (w * 2.0 - 1.0) * e.y)
+    };
+    b.mat(MAT_SNOW);
+    for i in 0..nx {
+        for j in 0..nz {
+            let mid = (at(i, j) + at(i + 1, j + 1)) * 0.5;
+            // The stairs and their hut
+            if plan.well.is_some_and(|w| mid.x < w.hi.x + 0.8 && mid.z > w.lo.y - 0.9 && mid.z < w.hi.y + 0.9) {
+                continue;
+            }
+            b.quad([at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)], SNOW, Vec3::Y);
+        }
+    }
+}
+
+/// Sloped roof of a plan: gables, boards, the snow over them and icicles.
+fn slopes(b: &mut MeshBuilder, plan: &Plan) {
+    let (y, h) = (plan.storeys as f32 * STOREY, plan.gable);
+    let (x, z) = (plan.half.x + OUT, plan.half.y + OUT);
+    let (col, mat) = plan.wall;
+    b.mat(mat);
+    for s in [-1.0f32, 1.0] {
+        b.tri(v3(s * x, y, -z), v3(s * x, y, z), v3(s * x, y + h, 0.0), col, Vec3::X * s);
+        b.mat(MAT_PLAIN);
+        b.bx(v3(s * x, y + h * 0.36, 0.0), v3(0.10, 0.9, 0.9), plan.trim);
+        b.bx(v3(s * (x + 0.03), y + h * 0.36, 0.0), v3(0.08, 0.72, 0.72), PANE);
+        b.mat(mat);
+    }
+    let long = (z * z + h * h).sqrt();
+    let (reach, wide) = (long + 0.65, 2.0 * x + 1.0);
+    for s in [-1.0f32, 1.0] {
+        let tilt = Quat::from_rotation_x(s * (h / z).atan());
+        let (down, up) = (tilt * v3(0.0, 0.0, s), tilt * Vec3::Y);
+        let ridge = v3(0.0, y + h, 0.0);
+        b.mat(MAT_WOOD);
+        b.bx_rot(ridge + down * reach * 0.5 + up * 0.06, v3(wide, 0.14, reach), tilt, OAK);
+        if !plan.snow {
+            // Rows of shingles, each one over the next
+            let tone = lerp_rgb(srgb(0.25, 0.20, 0.18), srgb(0.22, 0.25, 0.28), hash2(plan.half.x as i32, plan.storeys as i32));
+            let rows = (reach / 0.55).ceil();
+            for i in 0..rows as i32 {
+                let at = ridge + down * ((i as f32 + 0.5) * reach / rows) + up * 0.165;
+                b.bx_rot(at, v3(wide + 0.04, 0.05, reach / rows + 0.04), tilt * Quat::from_rotation_x(s * 0.05), mul_rgb(tone, 0.85 + 0.3 * hash2(i, 7)));
+            }
+            continue;
+        }
+        b.mat(MAT_SNOW);
+        b.rbox_rot(ridge + down * (reach * 0.5 - 0.05) + up * 0.25, v3(wide + 0.04, 0.26, reach + 0.10), tilt, 0.09, SNOW);
+        b.mat(MAT_ICE);
+        let eave = ridge + down * reach;
+        for i in 0..(wide * 2.2) as i32 {
+            let r = hash2(i, (plan.half.x * 7.0 + s * 3.0) as i32 + plan.storeys as i32 * 31);
+            if r > 0.35 {
+                let at = eave + v3((i as f32 + r) / 2.2 - wide * 0.5, 0.0, 0.0);
+                b.cyl(at, at - Vec3::Y * (0.12 + 0.50 * r * r), 0.028, 0.003, 4, [0.55, 0.72, 0.84]);
+            }
+        }
+    }
+}
+
 static PLANS: LazyLock<[Plan; KINDS.len()]> = LazyLock::new(|| {
     KINDS.map(|k| match k {
         Kind::HouseA => house(false),
@@ -777,6 +1167,9 @@ static PLANS: LazyLock<[Plan; KINDS.len()]> = LazyLock::new(|| {
         Kind::Station => station(),
         Kind::Canopy => canopy(),
         Kind::Burger => burger(),
+        Kind::Mercy => mercy(),
+        Kind::Cabin0 | Kind::Cabin1 | Kind::Cabin2 | Kind::Cabin3 | Kind::Cabin4 | Kind::Cabin5 => lodge(k as i32 - Kind::Cabin0 as i32, false),
+        _ => lodge(k as i32 - Kind::Lodge0 as i32, true),
     })
 });
 
@@ -802,7 +1195,7 @@ static MESHES: LazyLock<Vec<(Kind, u8, Part)>> = LazyLock::new(|| {
 });
 
 pub fn count() -> usize {
-    MESHES.len()
+    MESHES.len() + panels::count()
 }
 
 /// Position of a mesh among those of the town.
@@ -811,6 +1204,9 @@ pub fn mesh(kind: Kind, storey: u8, part: Part) -> Option<usize> {
 }
 
 pub fn build(k: usize) -> MeshData {
+    if let Some(k) = k.checked_sub(MESHES.len()) {
+        return panels::build(k);
+    }
     let (kind, storey, part) = MESHES[k];
     let plan = plan(kind);
     let mut b = MeshBuilder::new(MAT_PLAIN);
@@ -822,10 +1218,27 @@ pub fn build(k: usize) -> MeshData {
         b.mat(if w.glow { MAT_GLOW } else { MAT_PLAIN });
         text(&mut b, w.s, w.at, w.right, Vec3::Y, w.h, w.col);
     }
-    if part == Part::Pane { b.finish_raw() } else { b.finish() }
+    if plan.gable > 0.0 && storey == plan.storeys && part == Part::Shell {
+        slopes(&mut b, plan);
+    }
+    if part == Part::Pane {
+        return b.finish_raw();
+    }
+    let mut mesh = b.finish();
+    if plan.snow && plan.gable == 0.0 && storey == plan.storeys && part == Part::Shell {
+        let mut b = MeshBuilder::new(MAT_SNOW);
+        roof_snow(&mut b, plan);
+        let (more, first) = (b.finish_raw(), mesh.vertices.len() as u16);
+        mesh.indices.extend(more.indices.iter().map(|i| i + first));
+        mesh.vertices.extend(more.vertices);
+    }
+    mesh
 }
 
 pub fn traits(k: usize) -> MeshTraits {
+    if let Some(k) = k.checked_sub(MESHES.len()) {
+        return panels::traits(k);
+    }
     MeshTraits { kind: MeshKind::Full, organic: false, casts_shadow: MESHES[k].2 == Part::Shell, water: false, shadow_mesh: None }
 }
 
@@ -839,14 +1252,25 @@ pub const RING_Z: f32 = 60.0;
 pub const SIDEWALK: f32 = 3.0;
 const HALF: f32 = 150.0;
 
-/// Roads as (runs along Z, center, half width, from, to).
-pub const ROADS: [(bool, f32, f32, f32, f32); 6] = [
+/// Road as (runs along Z, center, half width, from, to).
+pub type Road = (bool, f32, f32, f32, f32);
+
+pub const ROADS: [Road; 6] = [
     (true, 0.0, MAIN, -HALF, HALF),
     (false, 0.0, MAIN, -HALF, HALF),
     (true, RING_X, RING, -RING_Z - RING, RING_Z + RING),
     (true, -RING_X, RING, -RING_Z - RING, RING_Z + RING),
     (false, RING_Z, RING, -RING_X - RING, RING_X + RING),
     (false, -RING_Z, RING, -RING_X - RING, RING_X + RING),
+];
+
+/// Streets of SIEGE: the avenue ends in front of the hospital, and four streets go around it.
+pub const SIEGE_ROADS: [Road; 5] = [
+    (true, 0.0, MAIN, 24.0, HALF),
+    (false, 30.0, 6.0, -HALF, HALF),
+    (false, -30.0, 6.0, -HALF, HALF),
+    (true, 42.0, 6.0, -HALF, HALF),
+    (true, -42.0, 6.0, -HALF, HALF),
 ];
 
 /// Distance to the edge of the closest road, negative on the asphalt.
@@ -857,8 +1281,8 @@ pub fn road_gap(x: f32, z: f32) -> f32 {
     }).fold(f32::MAX, f32::min)
 }
 
-/// Lawns, roads with their paint and sidewalks, and the paved lots: (min, max) in XZ.
-pub fn ground(lots: &[(Vec2, Vec2)]) -> MeshData {
+/// Lawns, or slabs in a `city`, roads with their paint and sidewalks, and the paved lots: (min, max) in XZ.
+pub fn ground(roads: &[Road], city: bool, lots: &[(Vec2, Vec2)]) -> MeshData {
     let mut b = MeshBuilder::new(MAT_TERRAIN);
     let flat = |b: &mut MeshBuilder, x0: f32, z0: f32, x1: f32, z1: f32, y: f32, c: Rgb| {
         b.quad([v3(x0, y, z0), v3(x0, y, z1), v3(x1, y, z1), v3(x1, y, z0)], c, Vec3::Y);
@@ -872,7 +1296,7 @@ pub fn ground(lots: &[(Vec2, Vec2)]) -> MeshData {
             flat(&mut b, x, z, x + step, z + step, 0.0, WHITE);
         }
     }
-    let (grass, dry) = (srgb(0.33, 0.42, 0.20), srgb(0.50, 0.47, 0.28));
+    let (grass, dry) = if city { ([0.20, 0.20, 0.195], [0.26, 0.255, 0.24]) } else { (srgb(0.33, 0.42, 0.20), srgb(0.50, 0.47, 0.28)) };
     b.paint(m, |p, _, _| mul_rgb(lerp_rgb(grass, dry, smooth(0.40, 0.68, fbm3(p * 0.05 + Vec3::splat(4.0), 4))), 0.75 + 0.5 * fbm3(p * 0.3, 2)));
 
     b.mat(MAT_CONCRETE);
@@ -886,12 +1310,12 @@ pub fn ground(lots: &[(Vec2, Vec2)]) -> MeshData {
             u = e;
         }
     };
-    for (z, c, half, from, to) in ROADS {
+    for (z, c, half, from, to) in roads.iter().copied() {
         tile(&mut b, z, c, half + SIDEWALK, from, to, 0.012, paving, 2.0);
         // Curb
         tile(&mut b, z, c, half + 0.18, from, to, 0.018, mul_rgb(paving, 1.35), 6.0);
     }
-    for (z, c, half, from, to) in ROADS {
+    for (z, c, half, from, to) in roads.iter().copied() {
         tile(&mut b, z, c, half, from, to, 0.024, asphalt, 10.0);
     }
     for &(lo, hi) in lots {
@@ -904,9 +1328,13 @@ pub fn ground(lots: &[(Vec2, Vec2)]) -> MeshData {
     }
     // Lane paint and crosswalks
     let (yellow, white) = ([0.55, 0.40, 0.06], [0.55, 0.55, 0.52]);
-    let crossings: Vec<(f32, f32, f32, f32)> = vec![(0.0, 0.0, MAIN, MAIN), (RING_X, 0.0, RING, MAIN), (-RING_X, 0.0, RING, MAIN), (0.0, RING_Z, MAIN, RING), (0.0, -RING_Z, MAIN, RING),
-        (RING_X, RING_Z, RING, RING), (-RING_X, RING_Z, RING, RING), (RING_X, -RING_Z, RING, RING), (-RING_X, -RING_Z, RING, RING)];
-    for (along_z, c, half, from, to) in ROADS {
+    let mut crossings: Vec<(f32, f32, f32, f32)> = Vec::new();
+    for v in roads.iter().filter(|r| r.0) {
+        for h in roads.iter().filter(|r| !r.0 && (v.3..=v.4).contains(&r.1) && (r.3..=r.4).contains(&v.1)) {
+            crossings.push((v.1, h.1, v.2, h.2));
+        }
+    }
+    for (along_z, c, half, from, to) in roads.iter().copied() {
         let mut u = from + 1.0;
         while u < to {
             let (x, z) = if along_z { (c, u + 1.2) } else { (u + 1.2, c) };
@@ -935,8 +1363,6 @@ pub fn ground(lots: &[(Vec2, Vec2)]) -> MeshData {
 }
 
 // -------------------------------------------------------------------------------- vehicles
-
-const RUBBER: Rgb = [0.020, 0.020, 0.021];
 
 /// Tracked bulldozer: the blade is part of its 5.6 m.
 pub fn bulldozer() -> MeshData {
@@ -1024,13 +1450,34 @@ mod tests {
     fn plans_have_solid_boxes_and_light_meshes() {
         for k in 0..count() {
             let m = build(k);
-            let (kind, storey, part) = MESHES[k];
-            println!("{kind:?} {storey} {part:?}: {} tris", m.indices.len() / 3);
+            println!("{:?}: {} tris", MESHES.get(k), m.indices.len() / 3);
             assert!(m.vertices.len() < 60_000 && !m.indices.is_empty());
         }
         for kind in KINDS {
             for p in &plan(kind).pieces {
                 assert!((p.hi - p.lo).min_element() > 0.0, "{kind:?}: {p:?}");
+            }
+        }
+    }
+
+    /// Models keep within the walls and under the ceiling, out of partitions, stairs and each other.
+    #[test]
+    fn furniture_stands_inside_and_apart() {
+        for kind in KINDS {
+            let p = plan(kind);
+            println!("{kind:?}: {} models", p.models.len());
+            assert_eq!(p.models.is_empty(), p.storeys == 0, "{kind:?}");
+            for (k, m) in &p.models {
+                let (lo, hi) = m.bounds();
+                let (floor, e) = (*k as f32 * STOREY, p.half - OUT + 0.01);
+                assert!(lo.x > -e.x && hi.x < e.x && lo.z > -e.y && hi.z < e.y && lo.y > floor - 0.01 && hi.y < floor + STOREY - SLAB, "{kind:?} {k}: {m:?}");
+            }
+            let bodies: Vec<_> = p.pieces.iter().filter(|q| q.solid != Solid::No).collect();
+            for (i, a) in bodies.iter().enumerate().filter(|a| a.1.part == Part::Hidden) {
+                for (_, b) in bodies.iter().enumerate().filter(|b| b.0 < i || b.1.part != Part::Hidden) {
+                    let deep = (a.hi.min(b.hi) - a.lo.max(b.lo)).min_element();
+                    assert!(deep < 0.05, "{kind:?} {}: {a:?} runs {deep} into {b:?}", a.storey);
+                }
             }
         }
     }

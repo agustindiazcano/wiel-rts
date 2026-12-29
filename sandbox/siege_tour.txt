@@ -1,0 +1,36 @@
+# HOSPITAL SIEGE: every shot of the cinematic, the police line, and the team at a door and inside.
+# wiel_rts.exe --headless --size 1280x720 --maps sandbox/out/empty --script sandbox/siege_tour.txt --exit-after-script
+gfx photoreal
+fixeddt 0.016
+map siege
+seek 1.5
+frames 8
+screenshot sandbox/out/siege_1.png
+seek 5.8
+frames 8
+screenshot sandbox/out/siege_2.png
+seek 9.6
+frames 8
+screenshot sandbox/out/siege_3.png
+seek 13.0
+frames 8
+screenshot sandbox/out/siege_4.png
+seek 16.0
+frames 170
+screenshot sandbox/out/siege_5.png
+frames 120
+screenshot sandbox/out/siege_6.png
+skip
+frames 30
+siege
+hud off
+cam pose 1.6 1.7 38.5 1.6 1.6 29
+frames 5
+screenshot sandbox/out/siege_7.png
+cam pose -46 26 -44 0 2 -4
+frames 5
+screenshot sandbox/out/siege_8.png
+hud on
+cam tactical
+frames 60
+screenshot sandbox/out/siege_9.png

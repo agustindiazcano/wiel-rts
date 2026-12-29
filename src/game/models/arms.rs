@@ -233,6 +233,54 @@ pub fn grenade() -> MeshData {
     b.finish()
 }
 
+/// Fuse, safety lever along the body and pull ring; `z` = top of the body, `r` = its radius.
+fn fuse(b: &mut MeshBuilder, z: f32, r: f32) {
+    b.mat(MAT_GUNMETAL);
+    b.cyl(v3(0.0, 0.0, z - 0.002), v3(0.0, 0.0, z + 0.010), 0.0125, 0.0115, 12, steel_dark());
+    b.rbox(v3(0.0, 0.002, z + 0.016), v3(0.016, 0.018, 0.014), 0.0025, steel());
+    b.rbox(v3(0.0, 0.5 * r + 0.006, z + 0.0225), v3(0.0130, r + 0.010, 0.0028), 0.001, steel());
+    b.rbox_rot(v3(0.0, r + 0.0075, z - 0.022), v3(0.0130, 0.0024, 0.086), Quat::from_rotation_x(-0.03), 0.001, steel());
+    let ring: Vec<_> = (0..=14).map(|k| (k as f32 / 14.0 * std::f32::consts::TAU).sin_cos()).map(|(s, c)| v3(-0.021 + 0.012 * c, -0.004 + 0.003 * s, z + 0.014 + 0.012 * s)).collect();
+    b.tube(&ring, 0.0014, 0.0014, 6, steel_bright());
+}
+
+/// Smoke grenade: a can with its emission holes at both ends and a band of color.
+pub fn smoke_grenade() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_PAINT);
+    let (body, band) = (srgb(0.36, 0.40, 0.34), srgb(0.78, 0.80, 0.76));
+    let r = |z: f32, r: f32, c: Rgb| rz(0.0, 0.0, z, r, r, c);
+    b.loft(&[r(-0.070, 0.0270, body), r(-0.069, 0.0300, body), r(-0.066, 0.0300, body), r(-0.064, 0.0285, body), r(0.040, 0.0285, body), r(0.042, 0.0300, body), r(0.046, 0.0300, body), r(0.048, 0.0260, body)], 20, true, true);
+    b.cyl(v3(0.0, 0.0, 0.006), v3(0.0, 0.0, 0.022), 0.0291, 0.0291, 20, band);
+    for k in 0..4 {
+        let q = Quat::from_rotation_z((k as f32 + 0.5) * std::f32::consts::FRAC_PI_2);
+        b.cyl(q * v3(0.0, 0.0185, 0.0475), q * v3(0.0, 0.0185, 0.0488), 0.0032, 0.0032, 8, void());
+    }
+    b.cyl(v3(0.0, 0.0, -0.0708), v3(0.0, 0.0, -0.0690), 0.0060, 0.0060, 10, void());
+    fuse(&mut b, 0.048, 0.0285);
+    b.finish()
+}
+
+/// Stun grenade: a perforated steel tube between two hexagonal caps.
+pub fn stun_grenade() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_GUNMETAL);
+    let (s, sd) = (steel(), steel_dark());
+    b.cyl(v3(0.0, 0.0, -0.058), v3(0.0, 0.0, 0.040), 0.0170, 0.0170, 18, mul_rgb(sd, 0.6));
+    b.cyl(v3(0.0, 0.0, -0.058), v3(0.0, 0.0, 0.040), 0.0212, 0.0212, 18, sd);
+    for z in [-0.0600, 0.0420] {
+        b.cyl(v3(0.0, 0.0, z - 0.008), v3(0.0, 0.0, z + 0.008), 0.0262, 0.0262, 6, s);
+    }
+    for k in 0..6 {
+        for row in 0..3 {
+            let a = (k as f32 + 0.5 * (row % 2) as f32) * std::f32::consts::TAU / 6.0;
+            let out = v3(a.cos(), a.sin(), 0.0);
+            let at = out * 0.0208 + v3(0.0, 0.0, -0.036 + row as f32 * 0.027);
+            b.cyl(at, at + out * 0.0008, 0.0062, 0.0062, 10, void());
+        }
+    }
+    fuse(&mut b, 0.050, 0.0212);
+    b.finish()
+}
+
 /// Missile in flight, nose at +Z.
 pub fn missile() -> MeshData {
     let mut b = MeshBuilder::new(MAT_PAINT);

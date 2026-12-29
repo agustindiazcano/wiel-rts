@@ -58,6 +58,7 @@ pub struct Drones {
     pub launched: Vec<Vec3>,
     pub blasts: Vec<Vec3>,
     time: f32,
+    last_dt: f32,
 }
 
 impl Drones {
@@ -89,13 +90,14 @@ impl Drones {
         true
     }
 
-    /// Follows the player at `player`, facing `yaw`. Gunfire goes to `shots`; the caller applies `blasts`.
+    /// Follows the player at `player`, facing `yaw`; if `quiet`, without shooting. Gunfire goes to `shots`; the caller applies `blasts`.
     #[allow(clippy::too_many_arguments)]
-    pub fn update(&mut self, dt: f32, player: Vec3, yaw: f32, zombies: &ZombieManager, world: &World, nav: &mut Nav, shots: &mut Vec<AllyShot>, effects: &mut Effects) {
+    pub fn update(&mut self, dt: f32, player: Vec3, yaw: f32, quiet: bool, zombies: &ZombieManager, world: &World, nav: &mut Nav, shots: &mut Vec<AllyShot>, effects: &mut Effects) {
         self.time += dt;
+        self.last_dt = dt;
         self.launched.clear();
         self.blasts.clear();
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let center = Vec2::new(player.x, player.z);
         for (i, d) in self.units.iter_mut().enumerate() {
             d.cooldown = (d.cooldown - dt).max(0.0);
@@ -118,7 +120,7 @@ impl Drones {
                 d.pos = Vec3::new(slot.x, player.y + HOVER, slot.y);
             }
 
-            let target = zombies.find_nearest_alive(Vec2::new(d.pos.x, d.pos.z), RANGE);
+            let target = zombies.find_nearest_alive(Vec2::new(d.pos.x, d.pos.z), RANGE).filter(|_| !quiet);
             let aim = target.map(|t| zombies.aim_point(t, Zone::Torso));
             let (want_yaw, want_pitch) = match aim {
                 Some(a) => {
@@ -195,12 +197,14 @@ impl Drones {
     }
 
     pub fn render(&self, r: &mut Renderer) {
+        let dt = self.last_dt;
         for d in &self.units {
             // Leans into its motion.
             let local = Quat::from_rotation_y(-d.yaw) * d.vel;
             let rot = Quat::from_rotation_y(d.yaw) * Quat::from_rotation_z(-local.x * 0.035) * Quat::from_rotation_x(-d.pitch * 0.7 + local.z * 0.030);
             let mesh = if d.kind == DroneKind::Gun { MeshId::DroneGun } else { MeshId::DroneMissile };
-            r.submit(mesh, InstanceRaw::new(Mat4::from_rotation_translation(rot, d.pos), [1.0; 4]), d.pos, 0.85);
+            let prev_m = Mat4::from_rotation_translation(rot, d.pos - d.vel * dt);
+            r.submit_moving(mesh, InstanceRaw::new(Mat4::from_rotation_translation(rot, d.pos), [1.0; 4]), prev_m, d.pos, 0.85);
             if d.flash > 0.05 {
                 let at = d.pos + rot * model::MUZZLE;
                 let m = Mat4::from_scale_rotation_translation(Vec3::splat(0.05 + 0.10 * d.flash), Quat::from_rotation_z(d.flash * 3.0), at);
@@ -209,7 +213,8 @@ impl Drones {
         }
         for m in &self.missiles {
             let rot = Quat::from_rotation_arc(Vec3::Z, m.vel.normalize_or(Vec3::Z));
-            r.submit(MeshId::Missile, InstanceRaw::new(Mat4::from_rotation_translation(rot, m.pos), [1.0; 4]), m.pos, 0.4);
+            let prev_m = Mat4::from_rotation_translation(rot, m.pos - m.vel * dt);
+            r.submit_moving(MeshId::Missile, InstanceRaw::new(Mat4::from_rotation_translation(rot, m.pos), [1.0; 4]), prev_m, m.pos, 0.4);
             r.push_point_light(m.pos, 5.0, [1.0, 0.6, 0.25], 1.2);
         }
     }
@@ -235,7 +240,7 @@ mod tests {
         assert!(!drones.spawn(DroneKind::Gun, Vec3::ZERO));
         let (mut shots, mut effects, mut blasts) = (Vec::new(), Effects::new(), 0);
         for _ in 0..400 {
-            drones.update(0.016, Vec3::new(0.0, 0.0, 4.0), 0.0, &zombies, &world, &mut nav, &mut shots, &mut effects);
+            drones.update(0.016, Vec3::new(0.0, 0.0, 4.0), 0.0, false, &zombies, &world, &mut nav, &mut shots, &mut effects);
             blasts += drones.blasts.len();
         }
         assert!(shots.len() > 30 && blasts > 1, "{} shots, {blasts} blasts", shots.len());

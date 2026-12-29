@@ -1,0 +1,120 @@
+# PROVING GROUND and what its bays do: surfaces, torn bodies, crawling, heaps, climbers, charges and sentries.
+# Run: target/iter/wiel_rts.exe --headless --script sandbox/environment_tour.txt --maps sandbox/out/maps
+map proving
+gfx photoreal
+tod day
+fixeddt 0.016
+god on
+hud off
+quiet
+wait 0.5
+# The whole yard, and the bays
+cam pose 46 40 58 0 0 2
+wait 0.3
+screenshot sandbox/out/env_01_yard.png
+cam pose -24 6 14 -24 0.5 30
+wait 0.3
+screenshot sandbox/out/env_02_fuel.png
+cam pose 24 6 14 24 0.5 30
+wait 0.3
+screenshot sandbox/out/env_03_toxic.png
+cam pose -24 6 -14 -24 0.5 -30
+wait 0.3
+screenshot sandbox/out/env_04_radiation.png
+cam pose 0 6 14 0 0.5 31
+wait 0.3
+screenshot sandbox/out/env_05_water.png
+# Fire reaches the fuel and its drums
+cam pose -12 7 12 -24 0.8 29
+torch -27 28 3
+wait 0.7
+screenshot sandbox/out/env_06_fire.png
+wait 2
+screenshot sandbox/out/env_07_drums.png
+# What the squad plants
+plant sentry -3 14 0
+plant claymore 0 14 0
+plant c4 1.6 14 0
+plant firebomb 2.8 14 0
+plant gasbomb 4 14 0
+cam pose 0.6 1.6 17.6 0.6 0.4 14
+wait 0.4
+screenshot sandbox/out/env_08_gadgets.png
+detonate
+wait 0.25
+cam pose 10 5 24 2 0.8 14
+screenshot sandbox/out/env_09_detonate.png
+wait 1
+screenshot sandbox/out/env_10_after.png
+hazards
+gadgets
+# Legs give way: they crawl
+map proving
+quiet
+allies 0
+tp 0 2
+horde infected 10 0 20
+wait 0.3
+cripple 60
+wait 2.2
+cam pose 5 2.2 20 0 0.3 15.5
+wait 0.1
+screenshot sandbox/out/env_11_crawl_infected.png
+explode 0 15 5 260
+wait 0.22
+screenshot sandbox/out/env_12_torn.png
+wait 1.5
+screenshot sandbox/out/env_13_remains.png
+quiet
+cripple squad
+cripple player
+wait 1.6
+cam pose 6 3.4 7 0 0.3 3
+wait 0.1
+screenshot sandbox/out/env_14_crawl_squad.png
+# The infected heap up against the wall
+map proving
+quiet
+squad empty
+select all
+squad empty
+horde infected 60 0 16
+wait 7
+cam pose 13 4.5 20 0 1.6 10.5
+wait 0.1
+screenshot sandbox/out/env_15_heap.png
+wait 5
+screenshot sandbox/out/env_16_heap_over.png
+# Aliens climb it
+quiet
+horde aliens 12 0 -20
+wait 1.9
+cam pose 11 4 -20 0 1.6 -10.5
+screenshot sandbox/out/env_17_climb.png
+wait 0.5
+screenshot sandbox/out/env_18_climb.png
+# Sentry guns and claymores against the horde, and the shop and HUD
+map proving
+quiet
+plant sentry -4 14 0
+plant sentry 4 14 0
+plant claymore 0 17 0
+hud on
+horde infected 40 0 34
+wait 3
+cam pose 9 4 8 0 0.8 24
+wait 0.3
+screenshot sandbox/out/env_19_sentries.png
+gadgets
+cam tactical
+shop on
+wait 0.2
+screenshot sandbox/out/env_20_shop.png
+mouse 0.3 0.8 left
+wait 0.1
+screenshot sandbox/out/env_21_shop_gear.png
+shop off
+bag on
+wait 0.3
+screenshot sandbox/out/env_22_bag.png
+quit

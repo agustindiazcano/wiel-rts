@@ -70,20 +70,12 @@ make set weather snow
 make set force heavy
 make set season winter
 cam orbit 0.6 0.55 60
-mouse 0.193 0.869 left
-frames 1
-mouse 0.193 0.869
-frames 1
-mouse 0.10 0.95 left
-frames 1
-mouse 0.10 0.95
-frames 1
-mouse 0.5 0.6
+editor press TERRAIN
+editor press RAISE
+mouse 0.4 0.6
 frames 2
 screenshot sandbox/out/makeui_03_terrain_tab.png
-mouse 0.70 0.869 left
-frames 1
-mouse 0.70 0.869
+editor press SKY
 frames 60
 screenshot sandbox/out/makeui_04_weather_tab.png
 editor save
@@ -118,6 +110,22 @@ editor off
 cam fps
 frames 200
 screenshot sandbox/out/makeui_07_storm_night_fps.png
+# Waves, a whirlpool and the halo of the sun
+make new 7 medium lakes sand 2
+make lake 0 0 40 3
+make unit whirlpool 0 0
+make set wave_height 0.8
+make set hour 17.5
+make set halo 2
+cam orbit 0.6 0.35 70
+frames 60
+screenshot sandbox/out/makeui_09_waves.png
+hud off
+cam pose 0 12 0 0.70 12.40 -0.70
+frames 2
+screenshot sandbox/out/makeui_10_halo.png
+cam command
+hud on
 make new 6 medium lakes alien 4
 make set sky space
 editor off

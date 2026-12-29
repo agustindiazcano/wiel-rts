@@ -1,0 +1,416 @@
+//! What the bar at the top and the panel on the right show: five tabs of groups that fold, the
+//! properties of what is selected, and the lists of maps.
+use super::palette::{self, PAGE_COUNT};
+use super::tools::{Tool, ROADS};
+use super::ui::{wrap, Act, Look, Sheet, BAR, PANEL, ROW, TABS_H};
+use super::{Editor, Field, Listing, Pick, POWERS, RADII};
+use crate::game::custom::dials::{self, Dial};
+use crate::game::custom::{kind_named, rules, Gear, Ground, Made, Mark, Set, Waves, SETTINGS, SLOTS};
+use crate::game::workshop::{has_gear, has_gun, has_health};
+use crate::game::world::World;
+use glam::Vec2;
+
+pub const TABS: [&str; 5] = ["OBJECTS", "UNITS", "TERRAIN", "SKY", "RULES"];
+/// The groups after those of the models: `Editor::open` has a place for each.
+pub const GROUPS: usize = PAGE_COUNT + 40;
+
+const YOURS: &str = "ONLY ON MAPS OF YOURS: PRESS NEW OR OPEN";
+
+/// Groups of `custom::KINDS` in the tab of objects, and in that of units.
+const THINGS: [(&str, &[&str]); 4] = [
+    ("STRUCTURES", &[
+        "build_wall", "build_fence", "build_wire", "build_gate", "build_tower", "build_gun", "build_cannon", "build_flame", "build_missile", "build_floodlight",
+        "build_mine", "build_bunker", "build_barracks", "build_armory", "build_infirmary", "build_power",
+    ]),
+    ("LOOSE ITEMS", &[
+        "item_medkit", "item_bandage", "item_adrenaline", "item_defibrillator", "item_ration", "item_grenade", "item_smoke", "item_stun", "item_can", "item_mag",
+        "item_rifle", "item_shotgun", "item_sniper", "item_m249", "item_launcher", "item_missiles",
+    ]),
+    ("FIRE AND SMOKE", &["fire", "big_fire", "smoke", "steam"]),
+    ("LIGHTS", &["lamp_white", "lamp_warm", "lamp_red", "lamp_green", "lamp_blue", "lamp_purple"]),
+];
+const UNITS: [(&str, &[&str]); 7] = [
+    ("YOUR SQUAD", &["start", "rifleman", "smg", "gunner", "medic"]),
+    ("VEHICLES", &["black_hawk", "little_bird", "boat", "humvee", "motorcycle", "rover", "apc", "tank", "medium_tank"]),
+    ("ENEMIES", &["shambler", "runner", "brute", "soldier", "guard"]),
+    ("CREATURES", &["raptor", "rex", "squid", "drone", "warrior", "scarab", "mantis", "worm", "tyrant", "queen"]),
+    ("MACHINES", &["android", "juggernaut", "sentinel", "walker"]),
+    ("NESTS: ENEMIES KEEP COMING OUT", &[
+        "nest_shambler", "nest_runner", "nest_brute", "nest_soldier", "nest_raptor", "nest_squid", "nest_android", "nest_sentinel", "nest_scarab", "nest_mantis", "nest_worm",
+    ]),
+    ("WAVES AND MISSION", &["entry", "goal"]),
+];
+
+impl Editor {
+    /// Writes the widgets of the next frame.
+    pub(super) fn layout(&mut self, world: &World) {
+        let mut s = Sheet::new(std::mem::take(&mut self.widgets));
+        self.lay_bar(&mut s, world);
+        let made = world.made.as_deref();
+        for (k, name) in TABS.iter().enumerate() {
+            let wide = (1.0 - PANEL) / TABS.len() as f32;
+            let at = Vec2::new(PANEL + wide * k as f32, BAR);
+            s.put(at, Vec2::new(wide - 0.001, TABS_H - 0.003), Look::Tab, Act::Tab(k), name).on(self.tab == k && matches!(self.listing, Listing::None)).needs(k == 0 || made.is_some(), YOURS);
+        }
+        let bottom = if self.unrolled { f32::MAX } else { 1.0 };
+        let top = BAR + TABS_H;
+        // As far as the last rows reached the last time
+        self.scroll = self.scroll.clamp(0.0, (self.length - ((1.0 - top) / ROW).floor()).max(0.0)).round();
+        s.begin_rows(top, bottom, self.scroll);
+        match self.listing {
+            Listing::None => {
+                self.lay_selection(&mut s, world);
+                match (self.tab, made) {
+                    (1, Some(_)) => self.lay_units(&mut s),
+                    (2, Some(m)) => self.lay_terrain(&mut s, m),
+                    (3, Some(m)) => self.lay_sky(&mut s, m),
+                    (4, Some(m)) => self.lay_rules(&mut s, m),
+                    _ => self.lay_objects(&mut s, made.is_some()),
+                }
+            }
+            _ => self.lay_list(&mut s),
+        }
+        self.length = s.rows();
+        s.rail();
+        self.widgets = s.list;
+    }
+
+    fn lay_bar(&self, s: &mut Sheet, world: &World) {
+        let made = world.made.as_deref();
+        let some = !self.picks.is_empty();
+        const PICK: &str = "SELECT SOMETHING FIRST: CLICK IT, OR DRAG A BOX AROUND IT";
+        let mut x = 0.003;
+        let mut button = |act: Act, label: &str, wide: f32, ok: bool, why: &'static str, help: &'static str| {
+            s.put(Vec2::new(x, 0.006), Vec2::new(wide - 0.002, BAR - 0.012), Look::Button, act, label).needs(ok, why).help(help).on(act == Act::Save && self.dirty);
+            x += wide;
+        };
+        button(Act::Menu, "MENU", 0.036, true, "", "PAUSE MENU   ESC");
+        button(Act::Play, "PLAY", 0.036, true, "", "TRY THE MAP NOW: F5 GOES AND COMES BACK, WITHOUT SAVING");
+        button(Act::New, "NEW", 0.030, true, "", "CREATE A MAP");
+        button(Act::Open, "OPEN", 0.036, true, "", "YOUR MAPS");
+        button(Act::Save, "SAVE", 0.036, true, "", "SAVE THE MAP   CTRL+S");
+        button(Act::Export, "EXPORT", 0.047, made.is_some(), YOURS, "LEAVES A COPY IN MAPS/SHARED TO GIVE TO SOMEBODY");
+        button(Act::Import, "IMPORT", 0.047, true, "", "OPENS A MAP FROM MAPS/SHARED");
+        button(Act::Undo, "UNDO", 0.036, !self.done.is_empty(), "NOTHING TO UNDO", "CTRL+Z");
+        button(Act::Redo, "REDO", 0.036, !self.undone.is_empty(), "NOTHING TO REDO", "CTRL+Y");
+        button(Act::Copy, "COPY", 0.036, some, PICK, "CTRL+C");
+        button(Act::Paste, "PASTE", 0.042, !self.clips.is_empty(), "NOTHING WAS COPIED", "CTRL+V, WHERE THE MOUSE IS");
+        button(Act::Turn, "TURN", 0.036, some || self.brush.is_some(), PICK, "TURN AN EIGHTH   R");
+        button(Act::Delete, "DELETE", 0.047, some, PICK, "DEL");
+        let left = Vec2::new(x + 0.004, 0.006);
+        let size = Vec2::new(0.998 - left.x, BAR - 0.012);
+        match made {
+            Some(m) => {
+                let typing = self.typing == Some(Field::Name);
+                let w = s.put(left, size, Look::Field, Act::Name, "").on(typing).help("NAME OF THE MAP: CLICK TO WRITE IT");
+                use std::fmt::Write;
+                let _ = if m.plan.name.is_empty() && !typing { write!(w.label, "MAP {}: CLICK TO NAME IT", m.slot + 1) } else { w.label.write_str(&m.plan.name) };
+            }
+            None => {
+                s.put(left, size, Look::Caption, Act::None, world.map_id.label());
+            }
+        }
+    }
+
+    fn group(&self, s: &mut Sheet, id: usize, name: &str) -> bool {
+        let open = self.open[id] || self.unrolled;
+        s.row(Look::Header, Act::Group(id), name).on(open).help(if open { "CLICK TO FOLD" } else { "CLICK TO UNFOLD" });
+        open
+    }
+
+    fn dial(&self, s: &mut Sheet, made: &Made, d: Dial, help: &'static str) {
+        let (g, v) = (d.gauge(), made.plan.dial(d));
+        let w = s.row(Look::Slider((v - g.min) / (g.max - g.min)), Act::Dial(d), g.label).help(if help.is_empty() { "DRAG TO CHANGE IT   RIGHT CLICK: VALUE OF A NEW MAP" } else { help });
+        d.show(v, &mut w.value);
+    }
+
+    fn set(&self, s: &mut Sheet, made: &Made, set: Set, help: &'static str) {
+        let w = s.row(Look::Choice, Act::Set(set), SETTINGS[set as usize].label).help(if help.is_empty() { "CLICK: NEXT   RIGHT CLICK: PREVIOUS" } else { help });
+        w.show(format_args!("{}", made.plan.label(set)));
+    }
+
+    /// Properties of what is selected.
+    fn lay_selection(&self, s: &mut Sheet, world: &World) {
+        if self.picks.is_empty() {
+            return;
+        }
+        let marks = world.made.as_deref().map_or(&[][..], |m| &m.plan.marks);
+        let mine = || self.picks.iter().filter_map(|p| if let Pick::Mark(k) = p { marks.get(*k) } else { None });
+        let w = s.row(Look::Caption, Act::None, "");
+        use std::fmt::Write;
+        let _ = match (self.picks.len(), self.picks[0]) {
+            (1, Pick::Mark(k)) => write!(w.label, "SELECTED: {}", marks.get(k).map_or("", |m| m.kind.label)),
+            (1, Pick::Prop(i)) => write!(w.label, "SELECTED: {}", self.name_of(world, i)),
+            (n, _) => write!(w.label, "SELECTED: {n} THINGS"),
+        };
+        let props = self.picks.iter().any(|p| matches!(p, Pick::Prop(_)));
+        for (k, (act, label, help)) in [(Act::Shrink, "SMALLER", "-"), (Act::Grow, "LARGER", "+"), (Act::Deselect, "RELEASE", "ESC")].into_iter().enumerate() {
+            s.cell(k, 3, Look::Button, act, label).help(help).needs(k == 2 || props, "ONLY OBJECTS CHANGE THEIR SIZE");
+        }
+        s.end_row();
+        let first = |has: fn(&crate::game::custom::Kind) -> bool| mine().find(|m| has(m.kind)).map(|m: &Mark| m.gear);
+        if let Some(g) = first(has_health) {
+            let (lo, hi) = (*Gear::HEALTH.start() as f32, *Gear::HEALTH.end() as f32);
+            s.row(Look::Slider(((g.health as f32 - lo) / (hi - lo)).sqrt()), Act::Health, "HEALTH").show(format_args!("{}%", g.health)).help("COMPARED WITH THE OTHERS OF ITS KIND   RIGHT CLICK: 100%");
+        }
+        if let Some(g) = first(has_gun) {
+            s.row(Look::Choice, Act::Gun, "WEAPON").show(format_args!("{}", g.weapon().map_or("USUAL", |w| w.stats().name))).help("CLICK: NEXT   RIGHT CLICK: PREVIOUS");
+        }
+        if let Some(g) = first(has_gear) {
+            for (act, label, n) in [(Act::Mags, "MORE MAGAZINES", g.mags), (Act::Grenades, "MORE GRENADES", g.grenades), (Act::Medkits, "MORE MEDKITS", g.medkits)] {
+                s.row(Look::Slider(n as f32 / Gear::MOST as f32), act, label).show(format_args!("{n}")).help("BESIDES WHAT THEY CARRY ANYWAY");
+            }
+        }
+        s.row(Look::Caption, Act::None, "");
+    }
+
+    fn lay_search(&self, s: &mut Sheet) -> bool {
+        let typing = self.typing == Some(Field::Search);
+        let text = if self.search.is_empty() && !typing { "SEARCH..." } else { &self.search };
+        s.row(Look::Field, Act::Search, text).on(typing).help("CLICK AND WRITE PART OF A NAME   ESC: ALL OF THEM AGAIN");
+        !self.search.is_empty()
+    }
+
+    fn lay_marks(&self, s: &mut Sheet, names: &[&'static str]) {
+        s.grid(2, names.iter().filter_map(|n| kind_named(n)), |s, k, kind| {
+            s.cell(k, 2, Look::Button, Act::Mark(kind.name), kind.label).on(self.brush.as_ref().is_some_and(|b| b.name() == kind.name)).help("CLICK, THEN CLICK ON THE MAP   RIGHT CLICK ON THE MAP: DROP IT");
+        });
+    }
+
+    fn lay_kits<'a>(&self, s: &mut Sheet, kits: impl Iterator<Item = &'a crate::game::world::Kit>) {
+        s.grid(2, kits, |s, k, kit| {
+            s.cell(k, 2, Look::Button, Act::Kit(kit.name), kit.label).on(self.brush.as_ref().is_some_and(|b| b.name() == kit.name)).help("CLICK, THEN CLICK ON THE MAP   RIGHT CLICK ON THE MAP: DROP IT");
+        });
+    }
+
+    /// Everything placeable whose name has what was written.
+    fn lay_found(&self, s: &mut Sheet, groups: &[(&str, &[&'static str])], kits: bool) {
+        let has = |label: &str| label.contains(self.search.as_str());
+        for (_, names) in groups {
+            let found: Vec<&'static str> = names.iter().copied().filter(|n| kind_named(n).is_some_and(|k| has(k.label))).collect();
+            self.lay_marks(s, &found);
+        }
+        if kits {
+            self.lay_kits(s, palette::all().filter(|k| has(k.label)));
+        }
+        if s.rows() < 2.5 {
+            s.row(Look::Caption, Act::None, "NOTHING WITH THAT NAME");
+        }
+    }
+
+    fn lay_objects(&self, s: &mut Sheet, made: bool) {
+        s.row(Look::Check, Act::Snap, "SNAP TO HALF A METER").on(self.snap).help("KEEPS WHAT YOU PLACE AND DRAG IN LINE   G");
+        let groups = if made { &THINGS[..] } else { &[] };
+        if self.lay_search(s) {
+            return self.lay_found(s, groups, true);
+        }
+        for (k, (name, names)) in groups.iter().enumerate() {
+            if self.group(s, PAGE_COUNT + k, name) {
+                self.lay_marks(s, names);
+            }
+        }
+        let mut k = 0;
+        while k < PAGE_COUNT {
+            let name = palette::page(k).0;
+            let end = (k..PAGE_COUNT).find(|&n| palette::page(n).0 != name).unwrap_or(PAGE_COUNT);
+            if self.group(s, k, name) {
+                self.lay_kits(s, (k..end).flat_map(|n| palette::page(n).1));
+            }
+            k = end;
+        }
+    }
+
+    fn lay_units(&self, s: &mut Sheet) {
+        if self.lay_search(s) {
+            return self.lay_found(s, &UNITS, false);
+        }
+        for (k, (name, names)) in UNITS.iter().enumerate() {
+            if self.group(s, PAGE_COUNT + 5 + k, name) {
+                self.lay_marks(s, names);
+            }
+        }
+    }
+
+    fn lay_tools(&self, s: &mut Sheet, columns: usize, tools: &[Tool]) {
+        s.grid(columns, tools.iter(), |s, k, t| {
+            let look = match t {
+                Tool::Paint(g) | Tool::Road(g) => Look::Swatch(g.tones()[0]),
+                _ => Look::Button,
+            };
+            s.cell(k, columns, look, Act::Tool(*t), t.label()).on(self.tool == Some(*t)).help(t.hint());
+        });
+    }
+
+    fn lay_terrain(&self, s: &mut Sheet, made: &Made) {
+        let share = |v: f32, r: std::ops::RangeInclusive<f32>| ((v - r.start()) / (r.end() - r.start())).max(0.0);
+        s.row(Look::Slider(share(self.radius, RADII).sqrt()), Act::Radius, "BRUSH SIZE").show(format_args!("{:.0} M", self.radius * 2.0)).help("ALSO + AND -");
+        s.row(Look::Slider(share(self.power, POWERS)), Act::Power, "BRUSH FORCE").show(format_args!("{:.0}", self.power)).help("ALSO SHIFT AND + OR -");
+        let id = PAGE_COUNT + 12;
+        if self.group(s, id, "SHAPE") {
+            self.lay_tools(s, 2, &[Tool::Raise, Tool::Lower, Tool::Smooth, Tool::Level, Tool::Rough]);
+        }
+        if self.group(s, id + 1, "TEXTURE") {
+            s.grid(2, Ground::ALL.iter(), |s, k, g| {
+                let t = Tool::Paint(*g);
+                s.cell(k, 2, Look::Swatch(g.tones()[0]), Act::Tool(t), t.label()).on(self.tool == Some(t)).help(t.hint());
+            });
+            s.row(Look::Button, Act::Fill, "PAINT THE WHOLE MAP").needs(matches!(self.tool, Some(Tool::Paint(_))), "CHOOSE A TEXTURE FIRST").help("WITH THE TEXTURE THAT IS CHOSEN   F");
+        }
+        if self.group(s, id + 2, "ROADS: BRUSH SIZE IS THE WIDTH") {
+            self.lay_tools(s, 2, &ROADS.map(Tool::Road));
+            let road = if let Some(Tool::Road(g)) = self.tool { g } else { Ground::Asphalt };
+            s.row(Look::Button, Act::Tool(Tool::NoRoads(road, made.recipe.ground)), "REMOVE ALL OF THEM").help("THE SURFACE IN HAND, OR ASPHALT, GOES BACK TO THE GROUND OF THE MAP").needs(road != made.recipe.ground, "THE WHOLE MAP IS MADE OF THIS");
+        }
+        if self.group(s, id + 3, "WATER") {
+            self.lay_tools(s, 2, &[Tool::Lake, Tool::River, Tool::Sea, Tool::Dry, Tool::WaterUp, Tool::WaterDown, Tool::DryAll]);
+            self.set(s, made, Set::WaterLook, "FORMULAS THAT LIGHT THE WATER");
+        }
+        if self.group(s, id + 4, "WAVES") {
+            self.set(s, made, Set::WavePattern, "WHERE EACH WAVE COMES FROM");
+            for d in [Dial::WaveHeight, Dial::WaveLength, Dial::WaveSpeed, Dial::Crests, Dial::CrestPower, Dial::Swell, Dial::Spread, Dial::Chaos, Dial::SeaSeed] {
+                self.dial(s, made, d, "");
+            }
+        }
+        if self.group(s, id + 5, "WHIRLPOOLS: UP TO TWO") {
+            self.lay_marks(s, &["whirlpool"]);
+            self.dial(s, made, Dial::WhirlDepth, "");
+            self.dial(s, made, Dial::WhirlSize, "");
+        }
+    }
+
+    fn lay_sky(&self, s: &mut Sheet, made: &Made) {
+        let id = PAGE_COUNT + 20;
+        s.grid(3, dials::PRESETS.iter().enumerate(), |s, k, (n, (name, _))| {
+            s.cell(k, 3, Look::Button, Act::Preset(n), name).help("CHANGES SEVERAL OF THE VALUES BELOW AT ONCE");
+        });
+        let groups: [(&str, &[Set], &[Dial]); 6] = [
+            ("TIME", &[Set::Sun, Set::Moon, Set::SunHeight], &[Dial::Hour, Dial::DayCycle, Dial::SunHeading, Dial::Halo]),
+            ("LIGHT", &[Set::LightColor], &[Dial::LightPower, Dial::Shade, Dial::NightLight, Dial::Red, Dial::Green, Dial::Blue]),
+            ("CLOUDS AND FOG", &[Set::Sky, Set::FogColor], &[Dial::Clouds, Dial::CloudSize, Dial::Fog, Dial::Mist]),
+            ("RAIN AND OTHERS", &[], &[Dial::Rain, Dial::Snow, Dial::Sand, Dial::Ash, Dial::Leaves]),
+            ("WIND AND LIGHTNING", &[], &[Dial::Wind, Dial::WindFrom, Dial::Lightning]),
+            ("SEASON", &[Set::Season], &[Dial::SnowCover]),
+        ];
+        for (k, (name, sets, gauges)) in groups.into_iter().enumerate() {
+            if !self.group(s, id + k, name) {
+                continue;
+            }
+            for &d in gauges {
+                self.dial(s, made, d, if d == Dial::DayCycle { "DAYS GO BY DURING THE BATTLE" } else { "" });
+                if d == Dial::Hour {
+                    s.grid(4, [("DAWN", 6.0), ("NOON", 13.0), ("DUSK", 18.25), ("NIGHT", 0.0)].into_iter(), |s, k, (name, hour)| {
+                        s.cell(k, 4, Look::Button, Act::Hour(hour), name).on(made.plan.dial(Dial::Hour) == hour);
+                    });
+                }
+            }
+            for &set in sets {
+                self.set(s, made, set, "");
+            }
+        }
+        s.row(Look::Button, Act::Restore(false), "RESET SKY AND WEATHER").help("BACK TO THOSE OF A NEW MAP   UNDO BRINGS THESE BACK");
+    }
+
+    fn lay_rules(&self, s: &mut Sheet, made: &Made) {
+        let (id, plan) = (PAGE_COUNT + 28, &made.plan);
+        self.set(s, made, Set::Mode, "IN A MISSION, THE GOALS BELOW HAVE TO BE MET");
+        self.set(s, made, Set::Difficulty, "HEALTH AND DAMAGE OF THE ENEMIES");
+        self.set(s, made, Set::Building, "THE PLAYER MAY BUILD WITH K");
+        if self.group(s, id, "TEXT AT THE START") {
+            let typing = self.typing == Some(Field::Brief);
+            let from = plan.brief.len().saturating_sub(40);
+            let text = if plan.brief.is_empty() && !typing { "CLICK TO WRITE IT" } else { &plan.brief[from..] };
+            s.row(Look::Field, Act::Brief, text).on(typing).help("WHAT THE PLAYER READS WHEN THE BATTLE BEGINS   ENTER: DONE");
+            for line in wrap(&plan.brief, 34) {
+                s.row(Look::Caption, Act::None, line);
+            }
+        }
+        if self.group(s, id + 1, "ENEMY WAVES") {
+            self.set(s, made, Set::Waves, "WHO COMES: THOSE OF ANOTHER MAP, OR A MIX OF YOURS");
+            for d in [Dial::FirstWave, Dial::ExtraWave, Dial::SpawnGap, Dial::Break, Dial::MostAlive] {
+                self.dial(s, made, d, "");
+            }
+            self.lay_marks(s, &["entry"]);
+        }
+        if self.group(s, id + 2, "OWN MIX") {
+            if plan.waves() != Waves::Mix {
+                s.row(Look::Button, Act::UseMix, "USE A MIX OF MY OWN").help("SETS ENEMY WAVES TO OWN MIX");
+            }
+            for (k, f) in rules::FOES.iter().enumerate() {
+                let p = plan.mix[k];
+                let w = s.cell(0, 2, Look::Slider(p.weight as f32 / rules::MOST_WEIGHT as f32), Act::Weight(k), f.label).help("HOW MANY COMPARED WITH THE OTHERS   0: NONE");
+                w.show(format_args!("{}", p.weight));
+                let share = (p.from - 1) as f32 / (rules::LAST_FROM - 1) as f32;
+                s.cell(1, 2, Look::Slider(share), Act::From(k), "FROM WAVE").show(format_args!("{}", p.from)).help("FIRST WAVE WHERE IT COMES");
+                s.end_row();
+            }
+        }
+        if self.group(s, id + 3, "BOSSES") {
+            self.dial(s, made, Dial::BossEvery, "ONE BOSS COMES IN EACH OF THOSE WAVES, FROM THE KINDS BELOW");
+            s.grid(2, rules::FOES.iter().enumerate(), |s, c, (k, f)| {
+                s.cell(c, 2, Look::Check, Act::Boss(k), f.label).on(plan.mix[k].boss).help("LARGER, AND MUCH HARDER TO KILL");
+            });
+        }
+        if self.group(s, id + 4, "GOALS OF THE MISSION") {
+            if !plan.mission() {
+                s.row(Look::Caption, Act::None, "THEY ONLY COUNT WITH MODE: MISSION");
+            }
+            for d in [Dial::GoalKills, Dial::GoalWave, Dial::GoalBosses, Dial::GoalSize] {
+                self.dial(s, made, d, "");
+            }
+            self.lay_marks(s, &["goal"]);
+        }
+        if self.group(s, id + 5, "NESTS AND FIRES") {
+            self.dial(s, made, Dial::NestGap, "EACH NEST OF THE TAB UNITS LETS ONE OUT THIS OFTEN");
+            self.dial(s, made, Dial::FireDamage, "PER SECOND, TO WHOEVER STANDS IN A FIRE");
+        }
+        s.row(Look::Button, Act::Restore(true), "RESET THE RULES").help("BACK TO THOSE OF A NEW MAP   UNDO BRINGS THESE BACK");
+    }
+
+    /// Lists that take the place of the tabs until something is chosen.
+    fn lay_list(&self, s: &mut Sheet) {
+        match self.listing {
+            Listing::None => {}
+            Listing::Open => {
+                s.row(Look::Caption, Act::None, "OPEN ONE OF YOUR MAPS");
+                for (k, name) in self.names.iter().enumerate() {
+                    let w = s.row(Look::Button, Act::Slot(k), "").needs(name.is_some(), "EMPTY: PRESS NEW").on(false);
+                    use std::fmt::Write;
+                    let _ = match name.as_deref() {
+                        Some("") => write!(w.label, "{}: MAP {}", k + 1, k + 1),
+                        name => write!(w.label, "{}: {}", k + 1, name.unwrap_or("EMPTY")),
+                    };
+                }
+            }
+            Listing::Import => {
+                s.row(Look::Caption, Act::None, "MAPS IN MAPS/SHARED");
+                if self.files.is_empty() {
+                    s.row(Look::Caption, Act::None, "THERE ARE NONE YET");
+                }
+                for (k, (_, name)) in self.files.iter().enumerate() {
+                    s.row(Look::Button, Act::File(k), name).help("COPIES IT TO THE FIRST EMPTY PLACE AND OPENS IT");
+                }
+            }
+            Listing::New { slot, recipe } => {
+                s.row(Look::Caption, Act::None, "NEW MAP");
+                let there = self.names.get(slot).is_some_and(|n| n.is_some());
+                s.row(Look::Choice, Act::DraftSlot, "PLACE").show(format_args!("{} OF {SLOTS}{}", slot + 1, if there { ": TAKEN" } else { "" }));
+                s.row(Look::Choice, Act::DraftSize, "SIZE").show(format_args!("{}", recipe.size.label()));
+                s.row(Look::Choice, Act::DraftShape, "TERRAIN").show(format_args!("{}", recipe.shape.label()));
+                s.row(Look::Choice, Act::DraftGround, "GROUND").show(format_args!("{}", recipe.ground.label()));
+                s.row(Look::Choice, Act::DraftSeed, "VARIANT").show(format_args!("{}", recipe.seed));
+                if there {
+                    s.row(Look::Caption, Act::None, "IT REPLACES THE MAP THAT IS THERE");
+                }
+                s.row(Look::Button, Act::Create, "CREATE").on(true).help("A MAP THAT WAS THERE STAYS AS A .BAK FILE");
+            }
+        }
+        s.row(Look::Button, Act::Back, "BACK").help("ESC");
+    }
+
+    fn name_of(&self, world: &World, i: usize) -> &'static str {
+        match i.checked_sub(world.generated).and_then(|k| self.sources.get(k)) {
+            Some(super::file::Source::Kit(k)) => k.label,
+            _ => palette::all().find(|k| k.mesh == world.props[i].mesh).map_or("OBJECT", |k| k.label),
+        }
+    }
+}

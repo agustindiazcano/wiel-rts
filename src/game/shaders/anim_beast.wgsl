@@ -59,6 +59,63 @@ fn animate_theropod(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32) -> 
     return ps;
 }
 
+// Tyrannosaurus: 116 body, 117 skull, 118 jaw, 119/120 legs, 121 arms. The body is one mesh: how much each
+// point follows a joint depends on its place, so it bends without cuts. Joints of tools/blender-lab/creatures.py.
+fn animate_rex(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32, fight: f32, lost: i32, crawl: f32) -> Posed {
+    var ps = ps_in;
+    let p0 = ps_in.p;
+    if (part == 119 || part == 120) {
+        let left = part == 120;
+        let s = side_of(left);
+        if ((lost & select(2, 1, left)) != 0) {
+            ps.p.y = max(ps.p.y, 0.60);
+        }
+        let ph = phase + select(0.0, PI, left);
+        let hip = -sin(ph) * 0.52 * alive + 1.15 * crawl;
+        let knee = (max(0.0, cos(ph)) * 0.80 + 0.06) * alive;
+        // The foot stays flat while it holds the weight, and hangs in the air
+        let foot = clamp(-hip - knee, -0.9, 0.6) * (1.0 - crawl) + max(0.0, cos(ph)) * 0.45 * alive;
+        ps = turn(ps, vec3<f32>(s * 0.20, 0.300, -0.075), foot * smoothstep(0.36, 0.26, p0.y));
+        ps = turn(ps, vec3<f32>(s * 0.195, 0.62, 0.20), knee * smoothstep(0.70, 0.56, p0.y));
+        ps = turn(ps, vec3<f32>(s * 0.165, 0.98, 0.0), hip);
+        ps.p.y = ps.p.y - 0.60 * crawl;
+    } else {
+        // It breathes, roars now and then, and bites when it fights
+        let calm = 0.05 + 0.035 * sin(time * 1.5);
+        let cycle = fract(time * 0.085 + phase * 0.013);
+        let roar = smoothstep(0.0, 0.05, cycle) * smoothstep(0.24, 0.17, cycle) * (1.0 - fight) * alive;
+        let snap = pow(abs(sin(time * 5.5)), 0.6) * fight;
+        if (part == 118) {
+            let hold = smoothstep(1.03, 1.13, p0.z) * smoothstep(1.375, 1.315, p0.y);
+            ps = turn(ps, vec3<f32>(0.0, 1.335, 1.06), (calm + roar * (0.66 + 0.05 * sin(time * 31.0)) + snap * 0.72 + d * 0.35) * hold);
+        }
+        let head = select(smoothstep(0.86, 1.04, p0.z), 1.0, part == 117 || part == 118);
+        let neck = smoothstep(0.50, 0.95, p0.z);
+        if (part != 121) {
+            ps = turn(ps, vec3<f32>(0.0, 1.36, 0.98), (sin(phase * 2.0 + 0.6) * 0.06 * alive - roar * 0.30 - snap * 0.10) * head);
+            ps = about_y(ps, vec3<f32>(0.0, 1.36, 0.98), (sin(time * 0.43 + phase * 0.05) * 0.24 * (1.0 - fight) + sin(time * 5.5) * 0.12 * fight) * head * alive);
+            ps = turn(ps, vec3<f32>(0.0, 1.10, 0.62), (sin(phase * 2.0) * 0.05 * alive + roar * 0.16 + fight * 0.24 + d * 0.25) * neck);
+            ps = about_y(ps, vec3<f32>(0.0, 1.10, 0.62), sin(time * 0.43 + phase * 0.05 - 0.4) * 0.16 * neck * alive);
+            let t = clamp((-0.28 - p0.z) / 2.05, 0.0, 1.0);
+            ps.p.x = ps.p.x + (sin(phase - t * 2.4) * 0.30 + sin(time * 0.9 - t * 1.8) * 0.12) * t * sqrt(t) * alive;
+            ps.p.y = ps.p.y + (cos(phase * 2.0 - t * 2.0) * 0.06 + 0.05 * roar) * t * alive - d * 0.10 * t;
+            let breath = 0.018 * sin(time * 1.5) * alive * exp(-pow((p0.z - 0.30) * 3.2, 2.0));
+            ps.p.x = ps.p.x * (1.0 + breath);
+        } else {
+            ps = turn(ps, vec3<f32>(sign(p0.x) * 0.12, 0.985, 0.665), (sin(phase * 2.0 + p0.x * 9.0) * 0.16 + sin(time * 1.1 + p0.x * 14.0) * 0.12) * alive);
+        }
+        ps = turn(ps, vec3<f32>(0.0, 0.98, 0.0), sin(phase * 2.0) * 0.025 * alive);
+        ps = about_z(ps, vec3<f32>(0.0, 0.98, 0.0), -sin(phase) * 0.045 * alive);
+        ps.p.y = ps.p.y - 0.60 * crawl;
+    }
+    ps.p.y = ps.p.y + abs(sin(phase)) * 0.045 * alive;
+    if (d > 0.001) {
+        ps = about_z(ps, vec3<f32>(0.0, 0.0, 0.0), d * 1.42 * (1.0 - 0.5 * crawl));
+        ps.p.y = ps.p.y + d * 0.18;
+    }
+    return ps;
+}
+
 // Land squid: parts 16..=31
 fn animate_squid(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32) -> Posed {
     var ps = ps_in;
@@ -229,28 +286,238 @@ fn animate_worm(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f
     return ps;
 }
 
+// Harpy: parts 100..=103 (body, wings, tail). The wings bend more toward the tip
+fn animate_harpy(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32) -> Posed {
+    var ps = ps_in;
+    if (part == 101 || part == 102) {
+        let s = side_of(part == 102);
+        let out = clamp((abs(ps_in.p.x) - 0.20) * 0.5, 0.0, 1.0);
+        let beat = sin(phase) * 0.55 + 0.12 + sin(phase - 1.0) * 0.50 * out;
+        ps = about_z(ps, vec3<f32>(s * 0.20, 1.12, 0.12), s * (beat * alive - d * 1.0));
+    } else if (part == 103) {
+        ps = about_y(ps, vec3<f32>(0.0, 1.0, -0.55), sin(time * 2.1 + phase * 0.3) * 0.20 * alive);
+        ps = turn(ps, vec3<f32>(0.0, 1.0, -0.55), sin(phase - 1.4) * 0.14 * alive);
+    }
+    ps.p.y = ps.p.y - sin(phase) * 0.11 * alive;
+    if (d > 0.001) {
+        ps = about_z(ps, vec3<f32>(0.0, 0.9, 0.0), d * 2.6);
+        ps.p.y = ps.p.y - 0.45 * d;
+    }
+    return ps;
+}
+
+// Lurker: parts 104..=110 (body, jaw, four legs in a trot, tail)
+fn animate_lurker(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32) -> Posed {
+    var ps = ps_in;
+    if (part >= 106 && part <= 109) {
+        let k = part - 106;
+        let s = side_of(k % 2 == 1);
+        let front = k < 2;
+        let ph = phase + select(0.0, PI, (k == 0) || (k == 3));
+        let hip = vec3<f32>(s * 0.34, 0.46, select(-0.55, 0.62, front));
+        ps = about_y(ps, hip, -s * sin(ph) * 0.46 * alive);
+        ps = about_z(ps, hip, s * max(0.0, cos(ph)) * 0.32 * alive);
+    } else if (part == 105) {
+        ps = turn(ps, vec3<f32>(0.0, 0.48, 0.80), (0.14 + 0.14 * sin(time * 3.2 + phase)) * alive + 0.3 * d);
+    } else if (part == 110) {
+        let t = clamp((-0.78 - ps_in.p.z) / 1.8, 0.0, 1.0);
+        ps.p.x = ps.p.x + sin(phase * 0.9 + time * 1.2 - t * 2.6) * 0.62 * t * alive;
+    }
+    ps = about_y(ps, vec3<f32>(0.0, 0.0, 0.0), sin(phase) * 0.07 * alive);
+    if (d > 0.001) {
+        ps = about_z(ps, vec3<f32>(0.0, 0.40, 0.0), d * 2.8);
+    }
+    return ps;
+}
+
+// Brood sac and heart: 112 beats, 113 holds to the ground, 114 are tentacles
+fn animate_growth(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32) -> Posed {
+    var ps = ps_in;
+    if (part == 112) {
+        let beat = pow(max(sin(time * 2.6 + phase - ps_in.p.y * 0.5), 0.0), 3.0);
+        let grow = 1.0 + (0.055 * beat + 0.012 * sin(time * 1.1 + ps_in.p.x * 2.0)) * alive;
+        ps.p.x = ps.p.x * grow;
+        ps.p.z = ps.p.z * grow;
+        ps.p.y = ps.p.y * (1.0 + 0.02 * beat * alive);
+    } else if (part == 114) {
+        let t = clamp(ps_in.p.y / 3.2, 0.0, 2.2);
+        let turn_at = atan2(ps_in.p.z, ps_in.p.x) * 3.0;
+        ps.p.x = ps.p.x + sin(time * 1.5 + turn_at - t * 1.6) * 0.26 * t * t * alive;
+        ps.p.z = ps.p.z + cos(time * 1.2 + turn_at * 1.7 - t * 1.4) * 0.26 * t * t * alive;
+    }
+    if (d > 0.001) {
+        ps.p.y = ps.p.y * (1.0 - 0.82 * d);
+        ps.p.x = ps.p.x * (1.0 + 0.22 * d);
+        ps.p.z = ps.p.z * (1.0 + 0.22 * d);
+    }
+    return ps;
+}
+
+// Takes the limbs that an explosion tore off: what is under the joint folds into it.
+fn maim(part: i32, ps_in: Posed, lost: i32) -> Posed {
+    var ps = ps_in;
+    if (lost == 0) {
+        return ps;
+    }
+    if (part < 16) {
+        if ((part == 2 && (lost & 2) != 0) || (part == 3 && (lost & 1) != 0)) {
+            ps.p.y = max(ps.p.y, 0.56);
+        }
+    } else if (part >= 32 && part < 48) {
+        if ((part == 36 && (lost & 2) != 0) || (part == 37 && (lost & 1) != 0)) {
+            ps.p.y = max(ps.p.y, 0.48);
+        } else if ((part == 34 && (lost & 8) != 0) || (part == 35 && (lost & 4) != 0)) {
+            ps.p.y = max(ps.p.y, 1.18);
+        } else if (part == 33 && (lost & 16) != 0) {
+            ps.p = vec3<f32>(ps.p.x * 0.7, min(ps.p.y, 1.56), ps.p.z * 0.7);
+        }
+    } else if (part >= 82 && part <= 85) {
+        let bit = select(select(2, 1, part % 2 == 1), select(8, 4, part % 2 == 1), part < 84);
+        if ((lost & bit) != 0) {
+            ps.p.x = clamp(ps.p.x, -0.42, 0.42);
+        }
+    }
+    return ps;
+}
+
+// Without legs: people and machines lie face down, the rest drag the belly.
+fn crawl_beast(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32, crawl: f32) -> Posed {
+    var ps = ps_in;
+    if (part < 16) {
+        if (part == 2 || part == 3) {
+            let s = side_of(part == 3);
+            ps = turn(ps, vec3<f32>(s * 0.20, 0.98, 0.0), 1.30 * crawl);
+            ps.p.y = ps.p.y - 0.62 * crawl;
+        } else {
+            ps = animate_theropod(part, ps, phase, 0.0, alive);
+            ps.p.y = ps.p.y - 0.62 * crawl;
+        }
+        if (d > 0.001) {
+            ps = about_z(ps, vec3<f32>(0.0, 0.0, 0.0), d * 0.7);
+        }
+        return ps;
+    } else if (part >= 32 && part < 48) {
+        if (part == 34 || part == 35) {
+            let s = side_of(part == 35);
+            ps = turn(ps, vec3<f32>(s * 0.27, 1.48, 0.0), (-2.35 + sin(phase) * s * 0.55 * alive) * crawl);
+        } else if (part == 33) {
+            ps = turn(ps, vec3<f32>(0.0, 1.52, 0.0), -0.95 * crawl * alive);
+        }
+        ps = turn(ps, vec3<f32>(0.0, 0.95, 0.0), 1.44 * crawl);
+        ps.p.y = ps.p.y - 0.74 * crawl;
+        return ps;
+    } else if (part >= 80) {
+        ps = animate_insect(part, ps, phase, 0.0, alive, time);
+        if (part >= 82 && part <= 87) {
+            let s = side_of(part % 2 == 1);
+            ps = about_z(ps, vec3<f32>(s * 0.30, 0.62, 0.0), s * 0.45 * crawl);
+        }
+        ps.p.y = max(ps.p.y - 0.32 * crawl, 0.02);
+        if (d > 0.001) {
+            ps = about_z(ps, vec3<f32>(0.0, 0.45, 0.0), d * 2.9);
+        }
+        return ps;
+    }
+    return ps;
+}
+
 fn animate_beast(part: i32, pos: vec3<f32>, nrm: vec3<f32>, anim: vec3<f32>, time: f32) -> Posed {
     let phase = anim.y;
-    let d = anim.z;
-    let alive = select(1.0, 0.0, d > 0.001);
-    let ps = Posed(pos, nrm);
-    if (part < 16) {
-        return animate_theropod(part, ps, phase, d, alive);
+    // Crawl in 0..7 and, over it, the limbs that are gone: ids of flesh.rs.
+    // Under zero, a pose of combat of somebody alive in 0..-4, and over it, by eights, the same state.
+    let posed = anim.z < 0.0;
+    let state = i32(select(floor(anim.z * 0.5), floor(-anim.z / 8.0), posed));
+    let raw_d = select(fract(anim.z * 0.5) * 2.0, anim.z + 8.0 * floor(-anim.z / 8.0), posed);
+    let crawl = f32(state & 7) / 7.0;
+    let d = max(raw_d, 0.0);
+    let alive = select(1.0, 0.0, raw_d > 0.001);
+    let ps = maim(part, Posed(pos, nrm), state >> 3u);
+    var out: Posed;
+    if (part >= 116) {
+        out = animate_rex(part, ps, phase, d, alive, time, smoothstep(-1.02, -1.10, raw_d) * smoothstep(-2.1, -2.02, raw_d), state >> 3u, crawl);
+    } else if (crawl > 0.0 && part < 96) {
+        out = crawl_beast(part, ps, phase, d, alive, time, crawl);
+    } else if (part < 16) {
+        out = animate_theropod(part, ps, phase, d, alive);
     } else if (part < 32) {
-        return animate_squid(part, ps, phase, d, alive, time);
+        out = animate_squid(part, ps, phase, d, alive, time);
     } else if (part < 48) {
-        return animate_humanoid(part, ps, phase, d, alive, time);
+        out = animate_humanoid(part, ps, phase, d, alive, time);
     } else if (part < 64) {
-        return animate_sentinel(part, ps, phase, d, alive, time);
+        out = animate_sentinel(part, ps, phase, d, alive, time);
+    } else if (part >= 112) {
+        out = animate_growth(part, ps, phase, d, alive, time);
+    } else if (part >= 104) {
+        out = animate_lurker(part, ps, phase, d, alive, time);
+    } else if (part >= 100) {
+        out = animate_harpy(part, ps, phase, d, alive, time);
     } else if (part >= 96) {
-        return animate_worm(part, ps, phase, d, alive, time);
+        out = animate_worm(part, ps, phase, d, alive, time);
     } else if (part >= 80) {
-        return animate_insect(part, ps, phase, d, alive, time);
+        out = animate_insect(part, ps, phase, d, alive, time);
+    } else {
+        out = animate_walker(part, ps, phase, d, alive);
     }
-    return animate_walker(part, ps, phase, d, alive);
+    if (raw_d < -0.01) {
+        let pivot = vec3<f32>(0.0, 0.85, 0.0);
+        if (raw_d > -1.05) {
+            out = turn(out, pivot, 0.48);
+        } else if (raw_d > -2.05) {
+            let pulse = (-raw_d - 1.5);
+            out = turn(out, pivot, 0.68 + pulse * 0.30);
+            out.p.y = out.p.y - 0.25;
+        } else if (raw_d > -3.05) {
+            out.p.y = out.p.y * 0.80;
+            out = turn(out, pivot, 0.24);
+        } else {
+            out = about_z(out, pivot, 0.30);
+        }
+    }
+    return out;
+}
+
+// Where a blow went (zombie/jolt.rs) in the low three bits of the flash, and how far the jerk is.
+struct Blow {
+    mark: u32,
+    far: f32,
+};
+
+fn blow_of(flash: f32) -> Blow {
+    let bits = u32(round(flash * 255.0));
+    let light = f32(bits >> 3u) / 31.0;
+    return Blow(bits & 7u, sqrt(light) * clamp((1.0 - light) * 6.0, 0.0, 1.0));
+}
+
+// The trunk and what hangs from it, on the hips.
+fn struck(q_in: Posed, hip: vec3<f32>, b: Blow) -> Posed {
+    var q = q_in;
+    let shoulder = select(select(0.0, -0.50, b.mark == 4u), 0.50, b.mark == 3u) * b.far;
+    if (shoulder != 0.0) {
+        let sc = sin_cos(shoulder);
+        q = Posed(hip + rot_y(q.p - hip, sc), rot_y(q.n, sc));
+    }
+    var ahead = array<f32, 8>(0.0, -0.12, 0.14, -0.24, -0.24, 0.36, 0.26, 0.26);
+    q = turn(q, hip, ahead[b.mark] * b.far);
+    if (b.mark >= 6u) {
+        q.p.y = q.p.y - 0.09 * b.far;
+    }
+    return q;
+}
+
+// The head on its neck.
+fn struck_head(q: Posed, neck: vec3<f32>, b: Blow) -> Posed {
+    var nod = array<f32, 8>(0.0, -0.75, 0.65, 0.18, 0.18, -0.25, 0.0, 0.0);
+    return turn(q, neck, nod[b.mark] * b.far);
 }
 
 fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     let part = i32(round(vert.normal.w * 127.0));
-    return animate_beast(part, vert.pos, vert.normal.xyz, inst.anim_params, scene.camera_pos.w);
+    let q = animate_beast(part, vert.pos, vert.normal.xyz, inst.anim_params, scene.camera_pos.w);
+    // Their rigs differ: what is over the knees shakes as one. Whoever dies or crawls does not.
+    var b = blow_of(inst.inst_color.a);
+    if (b.mark == 0u || inst.anim_params.z > 0.001) {
+        return q;
+    }
+    b.far = b.far * 0.6 * smoothstep(0.35, 1.0, q.p.y);
+    return struck(q, vec3<f32>(0.0, 0.85, 0.0), b);
 }

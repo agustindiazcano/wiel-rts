@@ -1,0 +1,43 @@
+# GRAB of the PHYSICS LAB: the station, a crate in the hands, a full throw, a toss, a can and a stack.
+# Run: wiel_rts.exe --headless --exit-after-script --script sandbox/grab_tour.txt --maps sandbox/out/empty
+fixeddt 0.016
+god on
+map lab
+gfx photoreal
+hud off
+cam pose -120 13 -97 -120 1 -121
+frames 4
+screenshot sandbox/out/grab_01_station.png
+hud on
+cam free
+cam fps
+tp -121.5 -130.6
+look 0 -0.1
+frames 5
+screenshot sandbox/out/grab_02_near.png
+key e on
+frames 2
+key e off
+frames 6
+haul
+screenshot sandbox/out/grab_03_held.png
+throw 1
+frames 12
+screenshot sandbox/out/grab_04_thrown.png
+wait 3
+tp -119.1 -130.6
+key e on
+frames 2
+key e off
+frames 6
+throw 0
+wait 2
+screenshot sandbox/out/grab_05_tossed.png
+tp -130 -131.2
+look 0 -0.7
+frames 4
+screenshot sandbox/out/grab_06_small.png
+lab station grab start 1
+frames 4
+lab info
+quit

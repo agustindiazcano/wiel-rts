@@ -1,6 +1,7 @@
 //! Construction on the open maps: what can be built, the ghost under the view, the structures that
 //! stand and the turrets among them. Workers (`crew.rs`) raise what gets placed here.
 
+use crate::game::ui;
 use glam::{Mat4, Quat, Vec2, Vec3};
 
 use wiel_engine::font::{draw_text, draw_text_centered, StackText};
@@ -243,6 +244,8 @@ pub struct Works {
     pub list: Vec<Site>,
     /// The map lets the player build, with the models of the planet.
     pub allowed: bool,
+    /// The player may build here, and does not only find what stands from the start.
+    pub hired: bool,
     pub future: bool,
     /// The player is placing something.
     pub active: bool,
@@ -266,7 +269,7 @@ pub struct Works {
 impl Default for Works {
     fn default() -> Self {
         Self {
-            list: Vec::with_capacity(MOST), allowed: false, future: false, active: false, role: Role::Wall, quarter: 0, ghost: None,
+            list: Vec::with_capacity(MOST), allowed: false, hired: false, future: false, active: false, role: Role::Wall, quarter: 0, ghost: None,
             last: Vec2::ZERO, wheel: 0.0, note: ("", 0.0), volleys: Vec::with_capacity(64), finished: Vec::with_capacity(16),
             blasts: Vec::with_capacity(16), ruins: Vec::with_capacity(16), dirty: None,
         }
@@ -281,6 +284,7 @@ impl Works {
         self.volleys.clear();
         self.finished.clear();
         (self.allowed, self.future, self.active, self.ghost) = (map.has_works(), map == MapId::Terraformation, false, None);
+        self.hired = self.allowed;
         (self.role, self.quarter, self.note) = (Role::Wall, 0, ("", 0.0));
         let base: &[(Role, f32, f32, u8)] = match map {
             MapId::Desert => &[
@@ -303,6 +307,18 @@ impl Works {
             nav.rebuild(world);
         }
         self.dirty = None;
+    }
+
+    /// What stands from the start on a map made in the editor. `building`: more can be built.
+    pub fn raise(&mut self, sites: impl Iterator<Item = (Role, Vec2, u8)>, building: bool, world: &mut World) {
+        self.list.clear();
+        for (role, at, quarter) in sites.take(MOST) {
+            let site = Site { role, at, quarter, progress: 1.0, hp: role.plan().hp, heading: yaw_of(quarter), wait: 0.0, lift: 0.0 };
+            self.soil(&site);
+            self.list.push(site);
+        }
+        (self.allowed, self.hired) = (building || !self.list.is_empty(), building);
+        self.lay(world);
     }
 
     /// Writes the solid boxes of the whole list again.
@@ -627,13 +643,13 @@ impl Works {
     pub fn render_hud(&self, renderer: &mut Renderer, gold: u32) {
         use std::fmt::Write;
         let (x, y, step) = (0.742, 0.225, 0.0262);
-        renderer.submit_hud_rect(x - 0.008, y - 0.044, 0.25, 0.082 + step * 18.6, [0.03, 0.05, 0.07, 0.68]);
+        ui::plate(renderer, [x - 0.008, y - 0.044, 0.25, 0.082 + step * 18.6], 1.0);
         draw_text(renderer, "CONSTRUCTION", x, y - 0.034, 0.0090, 0.022, [1.0, 0.82, 0.36, 1.0]);
         for (k, role) in Role::ALL.into_iter().enumerate() {
             let plan = role.plan();
             let (row, chosen) = (y + k as f32 * step, role == self.role);
             if chosen {
-                renderer.submit_hud_rect(x - 0.005, row - 0.004, 0.244, step * 0.94, [0.95, 0.66, 0.18, 0.32]);
+                let _ = ui::row(renderer, [x - 0.005, row - 0.004, 0.244, step * 0.94], ui::Tone::Plain, true);
             }
             let color = if gold < plan.cost { [0.85, 0.36, 0.30, 0.9] } else if chosen { [1.0, 0.95, 0.8, 1.0] } else { [0.78, 0.82, 0.84, 0.9] };
             draw_text(renderer, role.name(self.future), x, row, 0.0062, 0.016, color);
@@ -646,8 +662,7 @@ impl Works {
         let mut purse = StackText::<24>::new();
         let _ = write!(purse, "GOLD {gold}");
         draw_text(renderer, purse.as_str(), x, foot + step, 0.0070, 0.018, [1.0, 0.82, 0.36, 1.0]);
-        renderer.submit_hud_rect(0.10, 0.922, 0.63, 0.028, [0.03, 0.05, 0.07, 0.62]);
-        draw_text_centered(renderer, "WHEEL SELECT   CLICK BUILD (HOLD: IN A ROW)   R TURN   DEL DISMANTLE   K EXIT", 0.415, 0.928, 0.0060, 0.016, [0.92, 0.92, 0.84, 0.95]);
+        ui::keys_over(renderer, &[("WHEEL", "SELECT"), ("CLICK", "BUILD (HOLD: IN A ROW)"), ("R", "TURN"), ("DEL", "DISMANTLE"), ("K", "EXIT")], 0.415, 0.928, 0.0140);
         if self.note.1 > 0.0 {
             draw_text_centered(renderer, self.note.0, 0.5, 0.60, 0.0090, 0.024, [1.0, 0.36, 0.28, self.note.1.min(1.0)]);
         }

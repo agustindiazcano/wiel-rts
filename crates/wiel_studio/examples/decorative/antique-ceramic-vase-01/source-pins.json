@@ -1,0 +1,72 @@
+{
+  "asset": "Antique Ceramic Vase 01",
+  "author": "James Ray Cock",
+  "license": "CC0 1.0",
+  "source": "https://polyhaven.com/a/antique_ceramic_vase_01",
+  "official_files": "https://api.polyhaven.com/files/antique_ceramic_vase_01",
+  "files": [
+    {
+      "file": "antique_ceramic_vase_01.bin",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+      "bytes": 217216,
+      "md5": "0758bc04ce9826b1ae61c931aed19715",
+      "sha256": "ff3224b67b0a20e5033e651c405382fbfcc26ceb034f8dc59065ea0e0b6b708e"
+    },
+    {
+      "file": "antique_ceramic_vase_01_1k.gltf",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+      "bytes": 2789,
+      "md5": "b5a82c883c3a29b54eccd2f8400bd479",
+      "sha256": "c99f063c1ba4e649e87218265b5ca34f89e3c288ff6560c76b7d9d2dd46aa8cd"
+    },
+    {
+      "file": "antique_ceramic_vase_01_2k.gltf",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/antique_ceramic_vase_01/antique_ceramic_vase_01_2k.gltf",
+      "bytes": 2789,
+      "md5": "02bda74aa264975a1c8747380ab4c19a",
+      "sha256": "08c2254b19143c7b2896ff484104b5c7c9fdc67b94550427abe21d397ac01221"
+    },
+    {
+      "file": "textures/antique_ceramic_vase_01_arm_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/antique_ceramic_vase_01/antique_ceramic_vase_01_arm_1k.jpg",
+      "bytes": 80537,
+      "md5": "ca1d7269913774a351bdf10058d7f06f",
+      "sha256": "d4315346ead607ee6dada9e8e3710c0d804f47942056a2548e083133c0f8b5ce"
+    },
+    {
+      "file": "textures/antique_ceramic_vase_01_arm_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/antique_ceramic_vase_01/antique_ceramic_vase_01_arm_2k.jpg",
+      "bytes": 244006,
+      "md5": "271904c99431806da3e6654bd3054e52",
+      "sha256": "be7908d396587e9eaed4a7a9620865e9546c53dac435f80bfa7f17f2ee639829"
+    },
+    {
+      "file": "textures/antique_ceramic_vase_01_diff_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/antique_ceramic_vase_01/antique_ceramic_vase_01_diff_1k.jpg",
+      "bytes": 192337,
+      "md5": "a3de8212967f9e230364c5948e1581a5",
+      "sha256": "8ee51247bf13d76d3d4da3b99ca7d58bc9b14476250800d98385718887dd58de"
+    },
+    {
+      "file": "textures/antique_ceramic_vase_01_diff_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/antique_ceramic_vase_01/antique_ceramic_vase_01_diff_2k.jpg",
+      "bytes": 590090,
+      "md5": "f6de0d6c8568277054197d8239c3a6e5",
+      "sha256": "e93f8729d3d7271c85ef11833f5027aff3757af876638a2ac4248519a8211517"
+    },
+    {
+      "file": "textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/antique_ceramic_vase_01/antique_ceramic_vase_01_nor_gl_1k.jpg",
+      "bytes": 33062,
+      "md5": "07fef9d384b8e73d1b03604103ed0b65",
+      "sha256": "98cf0dceb4a95b73f41cb63f26ad6c26cf84ff6ff642bd216f4ce5343cb66cf7"
+    },
+    {
+      "file": "textures/antique_ceramic_vase_01_nor_gl_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/antique_ceramic_vase_01/antique_ceramic_vase_01_nor_gl_2k.jpg",
+      "bytes": 110396,
+      "md5": "90aee942389fe100570f92b937842f3d",
+      "sha256": "c49167b796d4cad7411b1b60bcff06367348ddd802031c49c8d00eeaea0649b6"
+    }
+  ]
+}

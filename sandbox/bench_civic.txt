@@ -1,0 +1,34 @@
+# BIG CITY: frame time inside the public buildings against an office of the city, in one session.
+# Run with: --novsync --mute --size 1280x720 --gpu-timing --maps EMPTY_FOLDER --exit-after-script
+god on
+map bigcity
+traffic off
+crowd off
+tod day
+skip
+enter 469 4
+cam pose 82 18.3 80 66 17 66
+wait 1
+bench 3
+enter mall 0
+cam pose 135.7 3.3 120.3 121.9 2.3 136.1
+wait 1
+bench 3
+enter hospital 0
+cam pose -67.2 2.9 189.2 -54 1.3 196
+wait 1
+bench 3
+enter police 1
+cam pose 75.8 6.7 187.2 63.5 4.9 199
+wait 1
+bench 3
+gfx photoreal
+enter 469 4
+cam pose 82 18.3 80 66 17 66
+wait 1
+bench 3
+enter mall 0
+cam pose 135.7 3.3 120.3 121.9 2.3 136.1
+wait 1
+bench 3
+quit

@@ -1,0 +1,392 @@
+# The six new marines of tools/blender-lab/marines.py: T-pose, faces, armed, running, crouched and prone, and the squad.
+# wiel_rts.exe --headless --exit-after-script --maps EMPTY_FOLDER --script sandbox/new_marines_tour.txt
+map proving
+quiet
+god on
+hud off
+gfx high
+tod day
+fixeddt 0.016
+tp 0 0
+wait 0.5
+freeze on
+# --- man_light
+outfit recruit 1
+weapon 3
+stance stand
+tpose on
+yaw 0
+cam lens 45 0.1
+cam pose 0 1.1 2.6 0 0.92 0
+frames 3
+screenshot sandbox/out/marines_1_man_light_tpose.png
+cam pose 1.3 1.4 -2.2 0 0.92 0
+frames 3
+screenshot sandbox/out/marines_1_man_light_back.png
+cam lens 20 0.1
+cam pose 0.35 1.7 1.0 0 1.68 0
+frames 3
+screenshot sandbox/out/marines_1_man_light_face.png
+tpose off
+cam lens 45 0.1
+cam pose 1.2 1.45 1.9 0 1.0 0.1
+frames 3
+screenshot sandbox/out/marines_1_man_light_armed.png
+stance crouch
+freeze off
+wait 0.6
+freeze on
+cam pose 1.2 1.2 1.9 0 0.65 0.1
+frames 3
+screenshot sandbox/out/marines_1_man_light_crouch.png
+stance prone
+freeze off
+wait 1.2
+freeze on
+cam pose 1.7 1.0 1.7 0 0.25 0.2
+frames 3
+screenshot sandbox/out/marines_1_man_light_prone.png
+stance stand
+freeze off
+wait 1.2
+freeze on
+# --- man_medium
+outfit recruit 2
+weapon 3
+stance stand
+tpose on
+yaw 0
+cam lens 45 0.1
+cam pose 0 1.1 2.6 0 0.92 0
+frames 3
+screenshot sandbox/out/marines_2_man_medium_tpose.png
+cam pose 1.3 1.4 -2.2 0 0.92 0
+frames 3
+screenshot sandbox/out/marines_2_man_medium_back.png
+cam lens 20 0.1
+cam pose 0.35 1.7 1.0 0 1.68 0
+frames 3
+screenshot sandbox/out/marines_2_man_medium_face.png
+tpose off
+cam lens 45 0.1
+cam pose 1.2 1.45 1.9 0 1.0 0.1
+frames 3
+screenshot sandbox/out/marines_2_man_medium_armed.png
+stance crouch
+freeze off
+wait 0.6
+freeze on
+cam pose 1.2 1.2 1.9 0 0.65 0.1
+frames 3
+screenshot sandbox/out/marines_2_man_medium_crouch.png
+stance prone
+freeze off
+wait 1.2
+freeze on
+cam pose 1.7 1.0 1.7 0 0.25 0.2
+frames 3
+screenshot sandbox/out/marines_2_man_medium_prone.png
+stance stand
+freeze off
+wait 1.2
+freeze on
+# --- man_heavy
+outfit recruit 3
+weapon 3
+stance stand
+tpose on
+yaw 0
+cam lens 45 0.1
+cam pose 0 1.1 2.6 0 0.92 0
+frames 3
+screenshot sandbox/out/marines_3_man_heavy_tpose.png
+cam pose 1.3 1.4 -2.2 0 0.92 0
+frames 3
+screenshot sandbox/out/marines_3_man_heavy_back.png
+cam lens 20 0.1
+cam pose 0.35 1.7 1.0 0 1.68 0
+frames 3
+screenshot sandbox/out/marines_3_man_heavy_face.png
+tpose off
+cam lens 45 0.1
+cam pose 1.2 1.45 1.9 0 1.0 0.1
+frames 3
+screenshot sandbox/out/marines_3_man_heavy_armed.png
+stance crouch
+freeze off
+wait 0.6
+freeze on
+cam pose 1.2 1.2 1.9 0 0.65 0.1
+frames 3
+screenshot sandbox/out/marines_3_man_heavy_crouch.png
+stance prone
+freeze off
+wait 1.2
+freeze on
+cam pose 1.7 1.0 1.7 0 0.25 0.2
+frames 3
+screenshot sandbox/out/marines_3_man_heavy_prone.png
+stance stand
+freeze off
+wait 1.2
+freeze on
+# --- woman_light
+outfit recruit 4
+weapon 3
+stance stand
+tpose on
+yaw 0
+cam lens 45 0.1
+cam pose 0 1.1 2.6 0 0.92 0
+frames 3
+screenshot sandbox/out/marines_4_woman_light_tpose.png
+cam pose 1.3 1.4 -2.2 0 0.92 0
+frames 3
+screenshot sandbox/out/marines_4_woman_light_back.png
+cam lens 20 0.1
+cam pose 0.35 1.6 1.0 0 1.58 0
+frames 3
+screenshot sandbox/out/marines_4_woman_light_face.png
+tpose off
+cam lens 45 0.1
+cam pose 1.2 1.45 1.9 0 1.0 0.1
+frames 3
+screenshot sandbox/out/marines_4_woman_light_armed.png
+stance crouch
+freeze off
+wait 0.6
+freeze on
+cam pose 1.2 1.2 1.9 0 0.65 0.1
+frames 3
+screenshot sandbox/out/marines_4_woman_light_crouch.png
+stance prone
+freeze off
+wait 1.2
+freeze on
+cam pose 1.7 1.0 1.7 0 0.25 0.2
+frames 3
+screenshot sandbox/out/marines_4_woman_light_prone.png
+stance stand
+freeze off
+wait 1.2
+freeze on
+# --- woman_medium
+outfit recruit 5
+weapon 3
+stance stand
+tpose on
+yaw 0
+cam lens 45 0.1
+cam pose 0 1.1 2.6 0 0.92 0
+frames 3
+screenshot sandbox/out/marines_5_woman_medium_tpose.png
+cam pose 1.3 1.4 -2.2 0 0.92 0
+frames 3
+screenshot sandbox/out/marines_5_woman_medium_back.png
+cam lens 20 0.1
+cam pose 0.35 1.6 1.0 0 1.58 0
+frames 3
+screenshot sandbox/out/marines_5_woman_medium_face.png
+tpose off
+cam lens 45 0.1
+cam pose 1.2 1.45 1.9 0 1.0 0.1
+frames 3
+screenshot sandbox/out/marines_5_woman_medium_armed.png
+stance crouch
+freeze off
+wait 0.6
+freeze on
+cam pose 1.2 1.2 1.9 0 0.65 0.1
+frames 3
+screenshot sandbox/out/marines_5_woman_medium_crouch.png
+stance prone
+freeze off
+wait 1.2
+freeze on
+cam pose 1.7 1.0 1.7 0 0.25 0.2
+frames 3
+screenshot sandbox/out/marines_5_woman_medium_prone.png
+stance stand
+freeze off
+wait 1.2
+freeze on
+# --- woman_heavy
+outfit recruit 6
+weapon 3
+stance stand
+tpose on
+yaw 0
+cam lens 45 0.1
+cam pose 0 1.1 2.6 0 0.92 0
+frames 3
+screenshot sandbox/out/marines_6_woman_heavy_tpose.png
+cam pose 1.3 1.4 -2.2 0 0.92 0
+frames 3
+screenshot sandbox/out/marines_6_woman_heavy_back.png
+cam lens 20 0.1
+cam pose 0.35 1.6 1.0 0 1.58 0
+frames 3
+screenshot sandbox/out/marines_6_woman_heavy_face.png
+tpose off
+cam lens 45 0.1
+cam pose 1.2 1.45 1.9 0 1.0 0.1
+frames 3
+screenshot sandbox/out/marines_6_woman_heavy_armed.png
+stance crouch
+freeze off
+wait 0.6
+freeze on
+cam pose 1.2 1.2 1.9 0 0.65 0.1
+frames 3
+screenshot sandbox/out/marines_6_woman_heavy_crouch.png
+stance prone
+freeze off
+wait 1.2
+freeze on
+cam pose 1.7 1.0 1.7 0 0.25 0.2
+frames 3
+screenshot sandbox/out/marines_6_woman_heavy_prone.png
+stance stand
+freeze off
+wait 1.2
+freeze on
+# --- The present marine and the one of the desert, in the same light
+outfit marine
+yaw 0
+cam lens 45 0.1
+cam pose 1.2 1.45 1.9 0 1.0 0.1
+frames 3
+screenshot sandbox/out/marines_present_armed.png
+cam lens 20 0.1
+cam pose 0.35 1.7 1.0 0 1.68 0
+frames 3
+screenshot sandbox/out/marines_present_face.png
+outfit desert
+frames 3
+screenshot sandbox/out/marines_desert_face.png
+# --- The other tone of skin
+tpose on
+yaw 0
+cam lens 28 0.1
+cam pose 0.35 1.68 1.0 0 1.64 0
+outfit recruit 7
+frames 3
+screenshot sandbox/out/marines_7_other_face2.png
+outfit recruit 8
+frames 3
+screenshot sandbox/out/marines_8_other_face2.png
+outfit recruit 9
+frames 3
+screenshot sandbox/out/marines_9_other_face2.png
+outfit recruit 10
+frames 3
+screenshot sandbox/out/marines_10_other_face2.png
+outfit recruit 11
+frames 3
+screenshot sandbox/out/marines_11_other_face2.png
+outfit recruit 12
+frames 3
+screenshot sandbox/out/marines_12_other_face2.png
+tpose off
+cam lens 45 0.1
+# --- Running past the camera
+outfit recruit 1
+tp 0 -6
+freeze off
+cross 0 14
+wait 1.3
+freeze on
+cam free
+cam tactical
+cam orbit 3.9 0.12 3.4
+frames 3
+screenshot sandbox/out/marines_1_man_light_run.png
+freeze off
+wait 4
+outfit recruit 2
+tp 0 -6
+freeze off
+cross 0 14
+wait 1.3
+freeze on
+cam free
+cam tactical
+cam orbit 3.9 0.12 3.4
+frames 3
+screenshot sandbox/out/marines_2_man_medium_run.png
+freeze off
+wait 4
+outfit recruit 3
+tp 0 -6
+freeze off
+cross 0 14
+wait 1.3
+freeze on
+cam free
+cam tactical
+cam orbit 3.9 0.12 3.4
+frames 3
+screenshot sandbox/out/marines_3_man_heavy_run.png
+freeze off
+wait 4
+outfit recruit 4
+tp 0 -6
+freeze off
+cross 0 14
+wait 1.3
+freeze on
+cam free
+cam tactical
+cam orbit 3.9 0.12 3.4
+frames 3
+screenshot sandbox/out/marines_4_woman_light_run.png
+freeze off
+wait 4
+outfit recruit 5
+tp 0 -6
+freeze off
+cross 0 14
+wait 1.3
+freeze on
+cam free
+cam tactical
+cam orbit 3.9 0.12 3.4
+frames 3
+screenshot sandbox/out/marines_5_woman_medium_run.png
+freeze off
+wait 4
+outfit recruit 6
+tp 0 -6
+freeze off
+cross 0 14
+wait 1.3
+freeze on
+cam free
+cam tactical
+cam orbit 3.9 0.12 3.4
+frames 3
+screenshot sandbox/out/marines_6_woman_heavy_run.png
+freeze off
+wait 4
+# --- The squad with them
+cam lens 45 0.1
+outfit marine
+tp 0 0
+outfit new
+allies 12
+wait 1
+freeze on
+tp 0 -30
+cam pose 0 2.2 7.5 0 0.9 0
+frames 3
+screenshot sandbox/out/marines_squad_front.png
+cam pose 5.5 1.7 4.5 0 0.9 0
+frames 3
+screenshot sandbox/out/marines_squad_side.png
+gfx toaster
+frames 6
+screenshot sandbox/out/marines_squad_toaster.png
+gfx photoreal
+frames 6
+screenshot sandbox/out/marines_squad_photoreal.png
+quit

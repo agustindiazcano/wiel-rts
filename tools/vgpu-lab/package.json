@@ -1,0 +1,7 @@
+{
+  "name": "vgpu-lab",
+  "private": true,
+  "type": "module",
+  "description": "Looks at the exported models without a window, with vgpu",
+  "dependencies": { "pngjs": "7.0.0", "vgpu": "0.7.1" }
+}

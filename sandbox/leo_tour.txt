@@ -1,0 +1,36 @@
+map leo
+fixeddt 0.05
+gfx toaster
+frames 3
+screenshot target/leo-wide.png
+seek 4.25
+frames 2
+screenshot target/leo-boom.png
+seek 14
+frames 2
+screenshot target/leo-close.png
+seek 26
+frames 2
+screenshot target/leo-run.png
+seek 49.2
+frames 2
+screenshot target/leo-smoke.png
+gfx high
+seek 4.25
+frames 2
+screenshot target/leo-high.png
+seek 49.2
+frames 2
+screenshot target/leo-high-smoke.png
+gfx toaster
+skip
+frames 4
+sights on
+frames 16
+wheel 1
+frames 12
+stats
+screenshot target/leo-aim.png
+fire on
+frames 2
+stats

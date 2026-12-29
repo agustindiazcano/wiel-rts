@@ -34,6 +34,9 @@ impl Game {
         });
         (self.build_hold, self.dozer_timer, self.service_timer) = (None, 0.0, 0.0);
         self.dozers.clear();
+        if self.world.made.is_some() {
+            return self.raise_structures();
+        }
         if !map.has_works() {
             return;
         }
@@ -83,9 +86,24 @@ impl Game {
         hit.or_else(|| Some(self.player.position + Vec2::new(ray.dir.x, ray.dir.z).normalize_or(Vec2::Y) * 20.0))
     }
 
+    /// Structures of a map made in the editor.
+    pub(super) fn raise_structures(&mut self) {
+        let Some(made) = &self.world.made else { return };
+        let building = made.plan.building();
+        let sites: Vec<_> = made.plan.marks.iter().filter_map(|m| if let custom::What::Structure(r) = m.kind.what { Some((r, m.pos, m.quarter())) } else { None }).collect();
+        self.works.raise(sites.into_iter(), building, &mut self.world);
+        if self.editor.active {
+            return;
+        }
+        self.works.settle(&mut self.world, &mut self.nav);
+        if building {
+            self.player.gold += PURSE;
+        }
+    }
+
     /// `K` starts and ends the construction; meanwhile the wheel and the left button are its own.
     pub(super) fn update_building(&mut self, dt: f32) {
-        if !self.works.allowed {
+        if !self.works.hired {
             return;
         }
         if self.input.is_key_just_pressed(KeyCode::KeyK) && self.player.alive {
@@ -115,6 +133,10 @@ impl Game {
             Outcome::Nothing => {}
             Outcome::Placed => {
                 self.sound.click();
+                // There are no workers on the maps made in the editor.
+                if self.world.made.is_some() {
+                    self.works.labor(self.works.list.len() - 1, 1.0e4);
+                }
                 if let (Some(at), Some(open)) = (self.works.list.last().map(|s| s.at), &mut self.world.open) {
                     open.regrow(at);
                 }
@@ -162,10 +184,9 @@ impl Game {
         }
         for i in 0..self.works.blasts.len() {
             let at = self.works.blasts[i];
-            self.ordnance.explosion(at, 0.7);
+            self.ordnance.burst(at, 0.7);
             self.detonate(at, 4.4, 190.0);
         }
-        self.vehicles.guns(dt, &self.zombies, &self.world, &self.allies, &mut self.ally_shots_buf);
 
         self.dozers.clear();
         self.dozers.extend(self.vehicles.list.iter().filter(|v| v.kind == VehicleKind::Earthmover).map(|v| v.xz()));
@@ -188,6 +209,21 @@ impl Game {
         }
     }
 
+    /// Turrets of the armored vehicles, on every map.
+    pub(super) fn fire_turrets(&mut self, dt: f32) {
+        self.vehicles.guns(dt, &self.zombies, &self.world, &self.allies, self.player.world_pos(), &mut self.ally_shots_buf);
+        for i in 0..self.vehicles.shells.len() {
+            let crate::game::vehicles::Shell { from: muzzle, to: hit, blast } = self.vehicles.shells[i];
+            let d = (hit - muzzle).normalize_or(Vec3::Z);
+            self.effects.spawn_weapon_muzzle(muzzle, d, WeaponKind::Bazooka);
+            self.effects.spawn_tracer(muzzle, hit, true);
+            self.sound.play(Sfx::Boom, muzzle);
+            self.ordnance.burst(hit, 0.6);
+            self.detonate(hit, blast.0, blast.1);
+        }
+        self.vehicles.shells.clear();
+    }
+
     fn fire_volley(&mut self, v: build::Volley) {
         match v.fire {
             Fire::Bullet(damage) => {
@@ -195,9 +231,9 @@ impl Game {
                 self.ally_shots_buf.push(AllyShot { weapon, muzzle: v.muzzle, dir: v.dir, range: 72.0, damage });
             }
             Fire::Shell => {
-                self.effects.spawn_muzzle_flash(v.muzzle, Vec2::new(v.dir.x, v.dir.z).normalize_or(Vec2::Y));
+                self.effects.spawn_weapon_muzzle(v.muzzle, v.dir, WeaponKind::Bazooka);
                 self.effects.spawn_tracer(v.muzzle, v.target, true);
-                self.ordnance.explosion(v.target, 0.5);
+                self.ordnance.burst(v.target, 0.5);
                 self.detonate(v.target, 3.6, 150.0);
             }
             Fire::Flame => {
@@ -207,10 +243,12 @@ impl Game {
                 self.reward_hits();
             }
             Fire::Arc => {
-                self.effects.spawn_tracer(v.muzzle, v.target, true);
+                self.effects.spawn_weapon_muzzle(v.muzzle, v.dir, WeaponKind::Plasma);
+                self.effects.spawn_plasma_tracer(v.muzzle, v.target);
                 self.burn(v.target, 3.2, 62.0);
             }
             Fire::Missile => {
+                self.effects.spawn_weapon_muzzle(v.muzzle, v.dir, WeaponKind::MissileLauncher);
                 self.munitions.launch(Round::Missile, v.muzzle, (v.dir + Vec3::Y * 0.25).normalize() * Round::Missile.speed());
                 self.sound.play(Sfx::Dash, v.muzzle);
             }
@@ -218,7 +256,7 @@ impl Game {
     }
 
     /// Gold for whoever died among the last area hits.
-    fn reward_hits(&mut self) {
+    pub(super) fn reward_hits(&mut self) {
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];
             if hit.killed {
@@ -280,11 +318,13 @@ impl Game {
         match room.kind {
             RoomKind::Infirmary if self.player.alive => {
                 self.player.hp = (self.player.hp + 14.0 * dt).min(self.player.max_hp);
+                self.player.load = super::infection::cared(self.player.load, dt);
             }
             RoomKind::Armory if self.service_timer > 2.5 => {
                 self.service_timer = 0.0;
                 self.player.inventory.refill_active();
                 self.player.inventory.add_grenades(1, Player::MAX_GRENADES);
+                self.player.inventory.add_special(Player::MAX_SPECIAL);
                 self.player.inventory.resupply(1);
             }
             RoomKind::Quarters | RoomKind::Home if self.player.alive => {
@@ -339,6 +379,9 @@ impl Game {
         if self.works.active {
             self.works.render_hud(renderer, self.player.gold);
         }
+        if self.world.made.is_some() {
+            return;
+        }
         let mut text = StackText::<96>::new();
         let color = if self.nests.cleansed {
             let _ = write!(text, "THE QUEEN IS DEAD: THE HIVE IS CLEAR");
@@ -350,7 +393,7 @@ impl Game {
             let _ = write!(text, "WAVE {}: {} LEFT", self.zombies.wave, self.zombies.remaining_in_wave());
             [1.0, 0.52, 0.40, 0.95]
         };
-        renderer.submit_hud_rect(0.29, 0.066, 0.42, 0.030, [0.03, 0.05, 0.07, 0.55]);
+        crate::game::ui::plate(renderer, [0.29, 0.066, 0.42, 0.030], 0.9);
         draw_text_centered(renderer, text.as_str(), 0.5, 0.073, 0.0070, 0.018, color);
         if self.world.map_id == MapId::Terraformation && self.world.in_hive(self.player.position) && !self.nests.cleansed {
             let mut text = StackText::<48>::new();

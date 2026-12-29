@@ -1,0 +1,26 @@
+# Leaning, on EARTH OUTPOST: the pose, a corner and low cover.
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/lean_tour.txt
+map earth
+skip
+god on
+tod day
+fixeddt 0.016
+frames 30
+# The body on its own: straight, to the right, to the left and kneeling
+hud off
+tp 0 0 0
+yaw 0
+cam pose 0 1.5 3.4 0 1.0 0
+frames 10
+screenshot sandbox/out/lean_1_straight.png
+tilt 1
+frames 30
+screenshot sandbox/out/lean_2_right.png
+tilt -1
+frames 30
+screenshot sandbox/out/lean_3_left.png
+stance crouch
+frames 30
+screenshot sandbox/out/lean_4_kneeling.png
+tilt off
+quit

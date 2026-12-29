@@ -1,4 +1,4 @@
-# BIG CITY crossed from end to end at a run, against WALL STREET, in one session.
+# The old town of BIG CITY crossed from end to end at a run, against WALL STREET, in one session.
 # Run with: --novsync --mute --size 1280x720 --maps EMPTY_FOLDER --exit-after-script
 god on
 map wallstreet

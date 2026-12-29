@@ -1,0 +1,67 @@
+# What SNOW TOWN costs, part by part, in turns (about a minute). Run it alone:
+# wiel_rts.exe --headless --novsync --gpu-timing --exit-after-script --script sandbox/bench_snowtown_parts.txt --maps sandbox/out/empty
+map snowtown
+quiet
+god on
+hud off
+tod day
+gfx low
+freeze on
+cam pose 0 3 -40 0 1.5 10
+wait 1
+# all
+wait 0.4
+bench 2.5
+# plain snow
+gfx set snow 0
+wait 0.4
+bench 2.5
+gfx set snow 1
+# no ground nor ice
+omit terrain
+wait 0.4
+bench 2.5
+omit
+# no props
+omit props
+wait 0.4
+bench 2.5
+omit
+# no people
+omit characters
+wait 0.4
+bench 2.5
+omit
+# no early pass
+omit prepass
+wait 0.4
+bench 2.5
+omit
+# no early pass
+omit prepass
+wait 0.4
+bench 2.5
+omit
+# no people
+omit characters
+wait 0.4
+bench 2.5
+omit
+# no props
+omit props
+wait 0.4
+bench 2.5
+omit
+# no ground nor ice
+omit terrain
+wait 0.4
+bench 2.5
+omit
+# plain snow
+gfx set snow 0
+wait 0.4
+bench 2.5
+gfx set snow 1
+# all
+wait 0.4
+bench 2.5

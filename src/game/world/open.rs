@@ -38,16 +38,18 @@ struct Chunk {
     plants: Vec<(MeshId, InstanceRaw)>,
 }
 
-/// Undergrowth around the camera.
+/// Undergrowth around the camera, ring capacity scaled by automatic RAM budget.
 pub struct Open {
     map: MapId,
+    ring: i32,
     chunks: Vec<Chunk>,
 }
 
 impl Open {
     pub(super) fn new(map: MapId) -> Self {
-        let chunks = (0..RING * RING).map(|_| Chunk { key: (i32::MIN, 0), plants: Vec::with_capacity(PLANTS) }).collect();
-        Self { map, chunks }
+        let ring = wiel_engine::memory::MemoryBudget::default().open_ring_side().max(RING);
+        let chunks = (0..ring * ring).map(|_| Chunk { key: (i32::MIN, 0), plants: Vec::with_capacity(PLANTS) }).collect();
+        Self { map, ring, chunks }
     }
 
     /// Fills in the chunks that came into the ring around `eye`, a few per frame.
@@ -55,10 +57,11 @@ impl Open {
         let at = |v: f32| (v / CHUNK).floor() as i32;
         let (cx, cz) = (at(eye.x), at(eye.z));
         let mut left = PER_FRAME;
+        let ring = self.ring;
         for dz in -RING / 2..=RING / 2 {
             for dx in -RING / 2..=RING / 2 {
                 let key = (cx + dx, cz + dz);
-                let slot = (key.0.rem_euclid(RING) + key.1.rem_euclid(RING) * RING) as usize;
+                let slot = (key.0.rem_euclid(ring) + key.1.rem_euclid(ring) * ring) as usize;
                 if self.chunks[slot].key != key && left > 0 {
                     left -= 1;
                     self.chunks[slot].key = key;
@@ -85,7 +88,7 @@ impl Open {
         ground_tiles::for_each_near(self.map, Vec2::new(eye.x, eye.z), GROUND_REACH + eye.y.max(0.0) * 4.0, |tile| {
             renderer.submit_uncullable(tile, InstanceRaw::new(glam::Mat4::IDENTITY, [1.0; 4]));
         });
-        let reach = renderer.by_mode([60.0, 105.0]);
+        let reach = crate::game::graphics::plant_reach(renderer, [60.0, 105.0]);
         for (mesh, plant) in self.chunks.iter().flat_map(|c| &c.plants) {
             let c = plant.translation();
             let d2 = c.distance_squared(eye);

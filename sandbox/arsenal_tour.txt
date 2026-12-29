@@ -1,0 +1,555 @@
+# The 26 weapons traced over photographs: from the side, in first person and aiming. Run with --maps and an empty folder.
+map earth
+tod day
+god on
+freeze on
+outfit officer
+gfx photoreal
+yaw 0
+hud off
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 1
+frames 2
+cam pose -0.58 1.52 0.31 0 1.42 0.05
+frames 2
+screenshot sandbox/out/arm_pistol.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_pistol_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_pistol_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 2
+frames 2
+cam pose -1.32 1.64 0.76 0 1.42 0.17
+frames 2
+screenshot sandbox/out/arm_smg.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_smg_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_smg_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 3
+frames 2
+cam pose -1.79 1.72 0.98 0 1.42 0.18
+frames 2
+screenshot sandbox/out/arm_rifle.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_rifle_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_rifle_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 4
+frames 2
+cam pose -2.07 1.77 1.19 0 1.42 0.27
+frames 2
+screenshot sandbox/out/arm_flamer.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_flamer_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_flamer_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 5
+frames 2
+cam pose -2.26 1.80 1.23 0 1.42 0.22
+frames 2
+screenshot sandbox/out/arm_m249.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_m249_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_m249_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 6
+frames 2
+cam pose -2.07 1.77 1.11 0 1.42 0.19
+frames 2
+screenshot sandbox/out/arm_shotgun.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_shotgun_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_shotgun_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 7
+frames 2
+cam pose -1.41 1.66 0.72 0 1.42 0.09
+frames 2
+screenshot sandbox/out/arm_launcher.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_launcher_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_launcher_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 8
+frames 2
+cam pose -2.26 1.80 1.01 0 1.42 0
+frames 2
+screenshot sandbox/out/arm_missile.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_missile_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_missile_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 9
+frames 2
+cam pose -0.58 1.52 0.33 0 1.42 0.07
+frames 2
+screenshot sandbox/out/arm_revolver.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_revolver_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_revolver_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 10
+frames 2
+cam pose -2.26 1.80 1.30 0 1.42 0.29
+frames 2
+screenshot sandbox/out/arm_sniper.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_sniper_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_sniper_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 11
+frames 2
+cam pose -2.07 1.77 1.25 0 1.42 0.33
+frames 2
+screenshot sandbox/out/arm_gatling.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_gatling_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_gatling_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 12
+frames 2
+cam pose -1.88 1.74 1.06 0 1.42 0.22
+frames 2
+screenshot sandbox/out/arm_plasma.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_plasma_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_plasma_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 13
+frames 2
+cam pose -2.07 1.77 1.21 0 1.42 0.29
+frames 2
+screenshot sandbox/out/arm_smart.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_smart_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_smart_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 14
+frames 2
+cam pose -0.58 1.52 0.31 0 1.42 0.05
+frames 2
+screenshot sandbox/out/arm_colt.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_colt_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_colt_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 15
+frames 2
+cam pose -1.79 1.72 0.84 0 1.42 0.04
+frames 2
+screenshot sandbox/out/arm_thompson.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_thompson_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_thompson_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 16
+frames 2
+cam pose -2.07 1.77 1.16 0 1.42 0.24
+frames 2
+screenshot sandbox/out/arm_garand.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_garand_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_garand_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 17
+frames 2
+cam pose -1.79 1.72 0.98 0 1.42 0.18
+frames 2
+screenshot sandbox/out/arm_carbine.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_carbine_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_carbine_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 18
+frames 2
+cam pose -2.26 1.80 1.26 0 1.42 0.25
+frames 2
+screenshot sandbox/out/arm_bar.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_bar_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_bar_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 19
+frames 2
+cam pose -2.07 1.77 1.11 0 1.42 0.19
+frames 2
+screenshot sandbox/out/arm_trench.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_trench_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_trench_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 20
+frames 2
+cam pose -2.63 1.87 1.20 0 1.42 0.02
+frames 2
+screenshot sandbox/out/arm_bazooka.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_bazooka_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_bazooka_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 21
+frames 2
+cam pose -2.63 1.87 1.39 0 1.42 0.21
+frames 2
+screenshot sandbox/out/arm_mg42.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_mg42_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_mg42_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 22
+frames 2
+cam pose -2.26 1.80 1.26 0 1.42 0.25
+frames 2
+screenshot sandbox/out/arm_springfield.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_springfield_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_springfield_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 23
+frames 2
+cam pose -2.07 1.77 1.15 0 1.42 0.23
+frames 2
+screenshot sandbox/out/arm_kar98.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_kar98_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_kar98_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 24
+frames 2
+cam pose -2.07 1.77 1.15 0 1.42 0.23
+frames 2
+screenshot sandbox/out/arm_kar98scope.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_kar98scope_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_kar98scope_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 25
+frames 2
+cam pose -1.13 1.61 0.71 0 1.42 0.21
+frames 2
+screenshot sandbox/out/arm_mp40.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_mp40_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_mp40_aim.png
+sights off
+freeze on
+inspect on
+cam tactical
+cam lens 28 0.1
+weapon 26
+frames 2
+cam pose -0.58 1.52 0.32 0 1.42 0.06
+frames 2
+screenshot sandbox/out/arm_luger.png
+inspect off
+cam free
+cam lens 62 0.05
+cam fps
+look 0 0
+frames 20
+screenshot sandbox/out/arm_luger_fps.png
+freeze off
+sights on
+wait 0.6
+screenshot sandbox/out/arm_luger_aim.png
+sights off
+freeze on

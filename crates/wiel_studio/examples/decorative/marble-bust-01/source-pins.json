@@ -1,0 +1,72 @@
+{
+  "asset": "Marble Bust 01",
+  "author": "Rico Cilliers",
+  "license": "CC0 1.0",
+  "source": "https://polyhaven.com/a/marble_bust_01",
+  "official_files": "https://api.polyhaven.com/files/marble_bust_01",
+  "files": [
+    {
+      "file": "marble_bust_01.bin",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/marble_bust_01/marble_bust_01.bin",
+      "bytes": 416608,
+      "md5": "1c62c1189a0e8985618c1662e1bd25a3",
+      "sha256": "0bb757c1bd00bfe42005c84e7f76df98ce04a532e595a2ddda8a0335cd959e33"
+    },
+    {
+      "file": "textures/marble_bust_01_nor_gl_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/marble_bust_01/marble_bust_01_nor_gl_1k.jpg",
+      "bytes": 124627,
+      "md5": "134149a7e8f142fcb605f0bde52b3ff6",
+      "sha256": "3d355904cd54c2de90d5d4310b80d43816fa2dd509f0a3445d654eab8e237c5f"
+    },
+    {
+      "file": "textures/marble_bust_01_diff_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/marble_bust_01/marble_bust_01_diff_1k.jpg",
+      "bytes": 160337,
+      "md5": "aede40cc2b092d91a5f72598c911da4f",
+      "sha256": "cbb7dccdc62d7eaa240eef7b4956969bf6e73c7338b64f1378629838ea22383c"
+    },
+    {
+      "file": "textures/marble_bust_01_rough_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/marble_bust_01/marble_bust_01_rough_1k.jpg",
+      "bytes": 193918,
+      "md5": "9fdff7b2b17d12fcc478de3021f561dd",
+      "sha256": "1c4502352dc936dd1f1c1a81b418706df1ce0445949874215015325f9b8921fb"
+    },
+    {
+      "file": "marble_bust_01_1k.gltf",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/marble_bust_01/marble_bust_01_1k.gltf",
+      "bytes": 2793,
+      "md5": "599d6dd71c2dcdffa064b1c1d85882f4",
+      "sha256": "b6f192fc01be4349470b66f6f6948bd37620267bdbc86f4568e4d078f97ff09b"
+    },
+    {
+      "file": "textures/marble_bust_01_rough_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/marble_bust_01/marble_bust_01_rough_2k.jpg",
+      "bytes": 652231,
+      "md5": "d749fc0de68bbd7b399bb190f9161159",
+      "sha256": "c9280a999c340b82baf06ab3064e3b71786bb328515106595433c63f02703780"
+    },
+    {
+      "file": "textures/marble_bust_01_diff_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/marble_bust_01/marble_bust_01_diff_2k.jpg",
+      "bytes": 524864,
+      "md5": "2aa08c108bd20d958c8ef5abc62cc42d",
+      "sha256": "06b3a65f41942399f78a38a69dc4448c1c84b59f97390ace1fa4711baaef62df"
+    },
+    {
+      "file": "textures/marble_bust_01_nor_gl_2k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/marble_bust_01/marble_bust_01_nor_gl_2k.jpg",
+      "bytes": 426860,
+      "md5": "f04a441103615ba1139f4a1b5fca379a",
+      "sha256": "ab9b989193741d8c2c4de66db3a148c8e88325dedc0158c9ecf3e39a9d636aa9"
+    },
+    {
+      "file": "marble_bust_01_2k.gltf",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/marble_bust_01/marble_bust_01_2k.gltf",
+      "bytes": 2793,
+      "md5": "a25d7fdc8f9d464d40f5025c4993cda3",
+      "sha256": "40ca513e2ef617b0aaecc08653abc0a0fe18db30e04608d061ce96be7d78e7c6"
+    }
+  ]
+}

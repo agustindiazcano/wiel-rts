@@ -1,0 +1,40 @@
+# What is around the old town of BIG CITY: highway, beach, forest, farmland and military base.
+# Run with: --headless --mute --maps EMPTY_FOLDER
+god on
+map bigcity
+tod day
+skip
+hud off
+wait 1
+city
+cam pose 0 420 -900 0 0 100
+wait 1
+screenshot sandbox/out/around_01_north.png
+cam pose 0 330 1150 0 0 300
+wait 1
+screenshot sandbox/out/around_02_south.png
+cam pose 608 7 150 612 4 60
+wait 1
+screenshot sandbox/out/around_03_highway.png
+cam pose -600 5 985 -520 1 950
+wait 1
+screenshot sandbox/out/around_04_beach.png
+cam pose -640 9 915 -600 0 975
+wait 1
+screenshot sandbox/out/around_05_seafront.png
+cam pose -850 3 -300 -820 3 -340
+wait 1
+screenshot sandbox/out/around_06_forest.png
+cam pose 560 60 -520 760 0 -470
+wait 1
+screenshot sandbox/out/around_07_base.png
+cam pose 650 4 -420 700 2 -460
+wait 1
+screenshot sandbox/out/around_08_motor_pool.png
+cam pose 760 12 420 820 2 330
+wait 1
+screenshot sandbox/out/around_09_fields.png
+cam pose 32 11 -660 140 2 -690
+wait 1
+screenshot sandbox/out/around_10_crossing.png
+quit

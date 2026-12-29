@@ -1,0 +1,24 @@
+# The eye of the HUD, the cones with the corner of the eye, and senses set to half, on EARTH OUTPOST.
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/sneak_tour.txt
+map earth
+skip
+god on
+fixeddt 0.016
+stealth on
+soldiers 3 26
+frames 30
+tactics
+cam command
+frames 10
+screenshot sandbox/out/sneak_1_cones.png
+senses sight 50
+senses angle 50
+frames 5
+screenshot sandbox/out/sneak_2_half.png
+senses reset
+cam tactical
+stance stand
+frames 90
+tactics
+screenshot sandbox/out/sneak_3_found.png
+quit

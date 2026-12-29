@@ -1,0 +1,19 @@
+# 18 allies against 60 riflemen and against 80 xenomorphs: cost of the combat AI overhaul.
+# wiel_rts.exe --headless --novsync --maps sandbox/out/empty --script sandbox/bench_combat_ai.txt
+map earth
+skip
+god on
+fixeddt 0.016
+allies 18
+soldiers 60 30
+frames 20
+bench 5
+map lv426
+skip
+god on
+fixeddt 0.016
+allies 18
+spawn 80
+frames 20
+bench 5
+quit

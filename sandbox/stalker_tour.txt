@@ -1,0 +1,36 @@
+# The stalker, its director, the page ENEMIES of the menu and the regulated senses, on EARTH OUTPOST.
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/stalker_tour.txt
+map earth
+skip
+god on
+tod night
+fixeddt 0.033
+hud on
+stalker on
+stealth on
+frames 30
+stalker info
+key esc on
+frames 1
+key esc off
+frames 1
+mouse 0.5 0.456
+frames 2
+screenshot sandbox/out/stalker_1_menu.png
+mouse 0.5 0.456 left
+frames 1
+mouse 0.5 0.456
+frames 2
+screenshot sandbox/out/stalker_2_enemies.png
+menu close
+senses sight 200
+senses info
+frames 300
+stalker info
+frames 600
+stalker info
+screenshot sandbox/out/stalker_3_prowl.png
+frames 100
+stalker info
+senses reset
+quit
