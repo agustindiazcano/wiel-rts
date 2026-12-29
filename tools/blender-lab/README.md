@@ -11,6 +11,7 @@ Each script builds one model from nothing, bakes its color and its occlusion, an
 | `golem.py` | `assets/models/lab/golem.glb`: 15 stiff parts | 46,564 |
 | `marine_desert.py` | `assets/characters/marine_desert.chr` and `.tex`: skinned, 3 levels of detail | 29,800 |
 | `policewoman.py` | `assets/characters/policewoman.chr` and `.tex` | 25,334 |
+| `marines.py` | `assets/characters/squad_{man,woman}_{light,medium,heavy}.chr` and `.tex`: the new marines, one per run (`-- assets/characters woman heavy`). Seed of the face, skin, hair and eyes are rows of `PEOPLE` | 23,070 to 29,800 |
 | `taxi.py`, `ambulance.py`, `firetruck.py`, `house.py` | `assets/models/kits/*.glb` and `.txt`: things with doors, panes of glass and an inside | 36,000 / 40,000 / 61,000 / 156,000 |
 
 `coach.py` has what the police car and the taxi share; `kit.py`, doors, windows, wheels, solid boxes and floors.
@@ -23,7 +24,7 @@ sh tools/blender-lab/run.sh golem some/folder --cols 3        # builds it and dr
 blender -b --factory-startup -P tools/blender-lab/golem.py -- assets/models/lab
 blender -b --factory-startup -P tools/blender-lab/marine_desert.py -- assets/characters 2048
 ```
-It needs Blender 5.3. The marine also needs `etcpak` in `target/pylibs`, installed with the Python of Blender (`python -m pip install --target target/pylibs etcpak`). A `.glb` takes under a minute and the marine about 100 s.
+It needs Blender 5.3 (`marines.py` was run with 5.0). The marine also needs `etcpak` in `target/pylibs`, installed with the Python of Blender (`python -m pip install --target target/pylibs etcpak`). A `.glb` takes under a minute and the marine about 100 s.
 
 ## Conventions
 - Meters, +Y up, +Z front, left at +X. A part of the golem is written from its joint: the joints are in `J` of `golem.py` and again in `GOLEM_JOINTS` of `src/game/models/model_lab.rs`.

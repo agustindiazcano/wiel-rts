@@ -429,15 +429,22 @@ static void load_box(WkPhys *p, const WkBodies *b, uint32_t body) {
     unit(y, 1);
     quat_of(x, y, p->quat + 4 * body);
     place_corners(p, b, body);
-    float l[3] = {0}, size = 0.0f;
+    float l[3] = {0};
     for (uint32_t j = i; j < i + 8; j++) {
         const float *a = p->ball + 8 * j + 4, *v = b->vel + 3 * j;
         l[0] += a[1] * v[2] - a[2] * v[1];
         l[1] += a[2] * v[0] - a[0] * v[2];
         l[2] += a[0] * v[1] - a[1] * v[0];
-        size += a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
     }
-    for (int d = 0; d < 3; d++) m[3 + d] = size > 0.0f ? l[d] * 1.5f / size : 0.0f;
+    /* Exact along each axis of the box. With the average of the three, a flat or long one would turn faster after
+     * every step, until it flew away. */
+    const float *arm = b->arm + 3 * i, z[3] = {x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]};
+    const float *axes[3] = {x, y, z};
+    for (int k = 0; k < 3; k++) {
+        const float *e = axes[k], u = arm[(k + 1) % 3], v = arm[(k + 2) % 3];
+        float turn = (e[0] * l[0] + e[1] * l[1] + e[2] * l[2]) / wk_max(8.0f * (u * u + v * v), 1e-9f);
+        for (int d = 0; d < 3; d++) m[3 + d] += e[d] * turn;
+    }
 }
 
 static void load(WkPhys *p, const WkStep *step, const WkBodies *b) {

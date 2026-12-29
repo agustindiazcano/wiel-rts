@@ -103,6 +103,20 @@ pub enum CharacterId {
     MarineF,
     OfficerF,
     MedicF,
+    /// The six marines of `tools/blender-lab/marines.py`: light, medium and heavy, men first.
+    ScoutM,
+    RiflemanM,
+    BreacherM,
+    ScoutF,
+    RiflemanF,
+    BreacherF,
+    /// The same six with skin of another tone, made at start-up.
+    ScoutM2,
+    RiflemanM2,
+    BreacherM2,
+    ScoutF2,
+    RiflemanF2,
+    BreacherF2,
 }
 
 impl From<CharacterId> for CharacterIndex {
@@ -131,6 +145,23 @@ const CHARACTERS: [CharacterFiles; 9] = [
     character!("studio_marine"),
     character!("studio_police"),
 ];
+
+const SQUAD: [CharacterFiles; 6] = [
+    character!("squad_man_light"),
+    character!("squad_man_medium"),
+    character!("squad_man_heavy"),
+    character!("squad_woman_light"),
+    character!("squad_woman_medium"),
+    character!("squad_woman_heavy"),
+];
+
+/// How much of each color the skin of each of the six keeps in its other tone.
+const TONES: [[f32; 3]; 6] = [[0.66, 0.60, 0.56], [1.42, 1.50, 1.52], [0.80, 0.73, 0.66], [0.62, 0.56, 0.53], [1.36, 1.42, 1.40], [0.72, 0.65, 0.60]];
+
+/// Only skin has this hue in those six: nothing that they wear is brown.
+fn is_skin([r, g, b]: [f32; 3]) -> bool {
+    r > g * 1.10 && g > b * 1.02 && r > 0.10
+}
 
 /// Olive drab instead of camouflage.
 fn olive(c: [f32; 3]) -> [f32; 3] {
@@ -172,7 +203,11 @@ fn characters() -> &'static [CharacterFiles] {
         let [garrison, gi, wehrmacht] = [olive as fn([f32; 3]) -> [f32; 3], khaki, field_gray].map(|dye| CharacterFiles { textures: Vec::leak(marine.recolored(dye)), ..marine });
         let female = CHARACTERS[CharacterId::ScientistF as usize];
         let [marine_f, officer_f, medic_f] = [olive as fn([f32; 3]) -> [f32; 3], navy_blue, medic_teal].map(|dye| CharacterFiles { textures: Vec::leak(female.recolored(dye)), ..female });
-        CHARACTERS.into_iter().chain([garrison, gi, wehrmacht, marine_f, officer_f, medic_f]).collect()
+        let others = std::array::from_fn::<_, 6, _>(|k| {
+            let tone = |c: [f32; 3]| if is_skin(c) { std::array::from_fn(|i| c[i] * TONES[k][i]) } else { c };
+            CharacterFiles { textures: Vec::leak(SQUAD[k].recolored(tone)), ..SQUAD[k] }
+        });
+        CHARACTERS.into_iter().chain([garrison, gi, wehrmacht, marine_f, officer_f, medic_f]).chain(SQUAD).chain(others).collect()
     })
 }
 

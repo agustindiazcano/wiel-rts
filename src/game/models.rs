@@ -45,7 +45,14 @@ pub mod jungle;
 pub mod lab;
 pub mod proving;
 pub mod effects_lab;
+pub mod craters;
+pub mod ice;
+pub mod relief;
 pub mod snowtown;
+pub mod amoeba;
+pub mod amoeba_creatures;
+pub mod amoeba_farm;
+pub mod amoeba_ground;
 pub mod landing;
 pub mod drones;
 pub mod custom;
@@ -75,6 +82,7 @@ mod weapons;
 mod ww2;
 pub mod gadgets;
 mod gore;
+pub mod remains;
 mod aircraft;
 pub mod vehicles;
 pub mod water_lab;
@@ -82,14 +90,14 @@ pub mod water_lab;
 mod xeno;
 mod zombie;
 
-pub use terrain::{grass_cover, ground_soil, raycast_ground, set_ground_profile, terrain_ceiling, terrain_height, GroundProfile};
+pub use terrain::{grass_cover, ground_soil, natural_height, raycast_ground, set_ground_profile, terrain_ceiling, terrain_height, GroundProfile};
 
 use wiel_engine::mesh::flat::tag_material;
 use wiel_engine::mesh::{build_parallel, optimize, MeshKind, MeshTraits, OptimizedMesh};
 use wiel_engine::types::{MeshData, MeshIndex, MAT_CHITIN, MAT_CONCRETE, MAT_GUNMETAL, MAT_PAINT, MAT_PLAIN, MAT_SKIN};
 use crate::game::ids::MeshId;
 
-fn build(id: usize) -> MeshData {
+pub(in crate::game) fn build(id: usize) -> MeshData {
     panes::furnish(raw(id))
 }
 
@@ -556,8 +564,60 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::TerrainEffects as usize => effects_lab::ground(),
         i if i == MeshId::EffectsSigns as usize => effects_lab::signs(),
         i if i == MeshId::TerrainSnowTown as usize => snowtown::ground(),
-        i if i == MeshId::SnowTownIce as usize => snowtown::ice(),
+        i if i == MeshId::SnowTownIce as usize => ice::sheet(),
+        i if i == MeshId::IceCracks as usize => ice::cracks(),
+        i if i == MeshId::IcePlate as usize => ice::plate(),
+        i if i == MeshId::GroundPatches as usize => {
+            let pool = craters::pool();
+            MeshData { vertices: pool.vertices, indices: pool.indices }
+        }
         i if i == MeshId::SnowTownDetail as usize => snowtown::detail(),
+        i if i == MeshId::TerrainAmoeba as usize => amoeba::terrain(),
+        i if i == MeshId::AmoebaWater as usize => amoeba::water(),
+        i if i == MeshId::AmoebaBarn as usize => amoeba_farm::barn(),
+        i if i == MeshId::AmoebaRoads as usize => amoeba_ground::roads(),
+        i if i == MeshId::AmoebaShore as usize => amoeba_ground::shore(),
+        i if i == MeshId::AmoebaKelp as usize => amoeba_ground::kelp(),
+        i if i == MeshId::AmoebaReeds as usize => amoeba_ground::reeds(),
+        i if i == MeshId::AmoebaCorn as usize => amoeba_ground::corn(),
+        i if i == MeshId::AmoebaWoods as usize => amoeba_ground::woods(),
+        i if i == MeshId::AmoebaSilo as usize => amoeba_farm::silo(),
+        i if i == MeshId::AmoebaFarHouse as usize => amoeba_farm::far_house(false),
+        i if i == MeshId::AmoebaFarGable as usize => amoeba_farm::far_house(true),
+        i if i == MeshId::AmoebaPane as usize => amoeba_farm::pane(),
+        i if i == MeshId::AmoebaShards as usize => amoeba_farm::shards(),
+        i if i == MeshId::AmoebaSurface as usize => amoeba::surface(),
+        i if i == MeshId::AmoebaCreep as usize => amoeba_ground::creep(),
+        i if i == MeshId::AmoebaCavern as usize => amoeba::cavern(),
+        i if i == MeshId::AmoebaBody as usize => amoeba_creatures::alpha::larva(),
+        i if i == MeshId::AmoebaFish as usize => amoeba_creatures::fish(),
+        i if i == MeshId::AmoebaFrog as usize => amoeba_creatures::frog(),
+        i if i == MeshId::AmoebaInsect as usize => amoeba_creatures::insect(),
+        i if i == MeshId::AmoebaDog as usize => amoeba_creatures::dog(),
+        i if i == MeshId::AmoebaCow as usize => amoeba_creatures::cow(),
+        i if i == MeshId::AmoebaCocoon as usize => amoeba_creatures::wall_cocoon(),
+        i if i == MeshId::AmoebaStalker as usize => amoeba_creatures::alpha::stalker(),
+        i if i == MeshId::AmoebaPredator as usize => amoeba_creatures::alpha::predator(),
+        i if i == MeshId::AmoebaApex as usize => amoeba_creatures::alpha::apex(),
+        i if i == MeshId::AmoebaLeaper as usize => amoeba_creatures::strains::leaper(),
+        i if i == MeshId::AmoebaAbductor as usize => amoeba_creatures::strains::abductor(),
+        i if i == MeshId::AmoebaSpitter as usize => amoeba_creatures::strains::spitter(),
+        i if i == MeshId::AmoebaBrute as usize => amoeba_creatures::strains::brute(),
+        i if i == MeshId::AmoebaFist as usize => amoeba_creatures::strains::fist(),
+        i if i == MeshId::AmoebaMaw as usize => amoeba_creatures::strains::maw(),
+        i if i == MeshId::AmoebaGrowth as usize => amoeba_creatures::strains::growth(),
+        i if i == MeshId::AmoebaLink as usize => amoeba_creatures::parts::link(),
+        i if i == MeshId::AmoebaTip as usize => amoeba_creatures::parts::tip(),
+        i if i == MeshId::AmoebaLimb as usize => amoeba_creatures::parts::limb(),
+        i if i == MeshId::AmoebaFoot as usize => amoeba_creatures::parts::foot(),
+        i if i == MeshId::AmoebaBlade as usize => amoeba_creatures::parts::blade(),
+        i if i == MeshId::AmoebaJaw as usize => amoeba_creatures::parts::jaw(),
+        i if i == MeshId::AmoebaRibs as usize => amoeba_creatures::parts::ribs(),
+        i if i == MeshId::AmoebaRipple as usize => amoeba_creatures::parts::ripple(),
+        i if i == MeshId::AmoebaMark as usize => amoeba_creatures::parts::mark(),
+        i if i == MeshId::AmoebaFishTail as usize => amoeba_creatures::fish_tail(),
+        i if i == MeshId::AmoebaDogLeg as usize => amoeba_creatures::dog_leg(),
+        i if i == MeshId::AmoebaCowLeg as usize => amoeba_creatures::cow_leg(),
         i if i == MeshId::HollowFloor as usize => hollow::floor(),
         i if i == MeshId::HollowWalls as usize => hollow::shell(),
         i if i == MeshId::HollowCeiling as usize => hollow::ceiling(),
@@ -637,25 +697,25 @@ fn raw(id: usize) -> MeshData {
 fn traits(id: usize) -> MeshTraits {
     use MeshId::*;
     let any = |list: &[MeshId]| list.iter().any(|&m| m as usize == id);
-    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, LabYard, LabFloor, TerrainLeo, TerrainProving, TerrainEffects, TerrainSnowTown, TerrainWaterLab, TerrainChimera]) {
+    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, LabYard, LabFloor, TerrainLeo, TerrainProving, TerrainEffects, TerrainSnowTown, TerrainAmoeba, TerrainWaterLab, TerrainChimera]) {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature
-    } else if any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, HollowFloor, HollowWalls, HollowCeiling, HollowDig, ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
+    } else if any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, HollowFloor, HollowWalls, HollowCeiling, HollowDig, ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, IceCracks, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
-    } else if any(&[BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, CityPolice, CityHospital, CityMall, CityBarracks, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower, VolleyNet, ViaductSpan, ViaductJoin, ViaductRise, ViaductFoot, ViaductRamp]) {
+    } else if any(&[AmoebaBarn, AmoebaShore, BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, CityPolice, CityHospital, CityMall, CityBarracks, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower, VolleyNet, ViaductSpan, ViaductJoin, ViaductRise, ViaductFoot, ViaductRamp]) {
         MeshKind::Thin
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)
     };
-    let flat = any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, SuitCockpit, HollowFloor, HollowWalls, HollowCeiling, HollowDig, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, BloodDrop, AcidDrop, Puddle, PuddleGlow, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
+    let flat = any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, SuitCockpit, HollowFloor, HollowWalls, HollowCeiling, HollowDig, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, IceCracks, IcePlate, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, BloodDrop, AcidDrop, Puddle, PuddleGlow, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils, HexComb, HiveTower, HiveMound, RibArch, SporePod, Crawler, Asteroid]),
         casts_shadow: !flat && catalog::casts_shadow(id) && !matches!(kind, MeshKind::Terrain | MeshKind::Grass),
-        water: any(&[Sea, WaterLabSea, RiverWater, AlienRiver, ChimeraLake, Bay, VaultWater, SnowTownIce]),
+        water: any(&[Sea, WaterLabSea, RiverWater, AlienRiver, ChimeraLake, Bay, VaultWater, SnowTownIce, AmoebaWater, AmoebaPane, AmoebaShards]),
         // Conifer shadows are soft blobs at 8 cm per texel: the LOD tree is enough.
         shadow_mesh: any(&[Tree]).then_some(TreeLod.into()),
     }
@@ -674,7 +734,7 @@ pub fn studio_slot(k: usize) -> MeshIndex {
     MeshIndex(foliage::first() + foliage::count() + custom::MOST_TILES + k)
 }
 
-/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town`, the ground tiles, the plants of `foliage`, those of the maps made in the editor, the dynamic studio showcase slots and `kits`, and prepares them for the GPU.
+/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town`, the ground tiles, the plants of `foliage`, those of the maps made in the editor, the dynamic studio showcase slots, `kits` and `remains`, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
     let first = city_meshes::count();
@@ -682,16 +742,40 @@ pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let plants = tiles + ground_tiles::count();
     let made = plants + foliage::count();
     let kit = made + custom::MOST_TILES + STUDIO_SLOTS;
-    build_parallel(MeshId::ALL_COUNT + kit + kits::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+    let cut = kit + kits::count();
+    let meshes = build_parallel(MeshId::ALL_COUNT + cut + remains::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+        Some(k) if k >= cut => optimize(remains::piece(k - cut), MeshTraits { casts_shadow: true, ..Default::default() }),
         Some(k) if k >= kit => optimize(kits::build(k - kit), kits::traits(k - kit)),
         Some(k) if k >= made => custom::placeholder(),
         Some(k) if k >= plants => optimize(foliage::build(k - plants), foliage::traits(k - plants)),
         Some(k) if k >= tiles => optimize(ground_tiles::build(k - tiles), ground_tiles::traits()),
         Some(k) if k >= first => optimize(town::build(k - first), town::traits(k - first)),
         Some(k) => optimize(city_meshes::build(k), city_meshes::traits(k)),
+        None if keeps_order(id) => ready(id),
         // The alien of `assets` was replaced by the one of `creatures`
         None => optimize(imported[id].clone().filter(|_| id != MeshId::XenomorphUnified as usize && id != MeshId::XenomorphLod as usize).unwrap_or_else(|| build(id)), traits(id)),
-    })
+    });
+    for (id, mesh) in meshes.iter().enumerate().take(MeshId::ALL_COUNT) {
+        craters::learn(id, mesh);
+        ice::learn(id, mesh);
+    }
+    meshes
+}
+
+/// Meshes that are written while playing: their vertices stay as they were made.
+fn keeps_order(id: usize) -> bool {
+    [MeshId::GroundPatches, MeshId::SnowTownIce, MeshId::IceCracks].iter().any(|&m| m as usize == id)
+}
+
+/// Mesh `id` as it is sent, for those that no file replaces.
+fn ready(id: usize) -> OptimizedMesh {
+    if id == MeshId::GroundPatches as usize {
+        craters::pool()
+    } else if keeps_order(id) {
+        ice::in_order(build(id), traits(id))
+    } else {
+        optimize(build(id), traits(id))
+    }
 }
 
 #[cfg(test)]

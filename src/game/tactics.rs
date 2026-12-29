@@ -110,6 +110,8 @@ impl Game {
             steps: senses::footsteps(speed, crouch, prone),
             lean: if on_foot { self.player.lean_out() } else { Vec2::ZERO },
             gaze: if self.camera.is_fps() { { let f = self.camera.fps_forward(); Vec2::new(f.x, f.z).normalize_or(Vec2::Y) } } else { self.player.forward_xz() },
+            down: self.player.down.is_some(),
+            firm: self.player.grip.firm() || self.player.thrown.off(),
         }
     }
 
@@ -127,6 +129,8 @@ impl Game {
             steps: senses::footsteps(speed, a.crouch, a.prone),
             lean: super::lean::right_of(a.yaw) * a.tilt * super::lean::OUT,
             gaze: a.forward_xz(),
+            down: false,
+            firm: a.grip.firm() || a.thrown.off(),
         }
     }
 

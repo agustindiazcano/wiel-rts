@@ -29,7 +29,7 @@ fn run(h: &mut Hazards, world: &mut World, seconds: f32) -> Vec<Event> {
 const AT: Vec3 = Vec3::new(10.0, 0.0, 34.0);
 
 #[test]
-fn fire_runs_over_fuel_and_goes_out_in_water() {
+fn fire_runs_over_fuel_and_floats_on_water() {
     let (mut world, mut h) = yard();
     for k in 0..3 {
         h.spill(Stuff::Fuel, AT + Vec3::X * 3.0 * k as f32, 2.0);
@@ -43,7 +43,25 @@ fn fire_runs_over_fuel_and_goes_out_in_water() {
         h.spill(Stuff::Water, AT + Vec3::X * 3.0 * k as f32, 2.6);
     }
     let seen = run(&mut h, &mut world, 1.0);
+    assert_eq!(h.count(Stuff::Fire), 3);
+    assert!(!seen.iter().any(|e| matches!(e, Event::Steam(_))));
+}
+
+#[test]
+fn ordinary_fire_needs_enough_water_or_rain() {
+    let (mut world, mut h) = yard();
+    h.spill(Stuff::Fire, AT, 2.0);
+    h.spill(Stuff::Water, AT, 0.5);
+    run(&mut h, &mut world, 0.8);
+    assert_eq!(h.count(Stuff::Fire), 1);
+    h.spill(Stuff::Water, AT, 4.0);
+    let seen = run(&mut h, &mut world, 1.0);
     assert_eq!(h.count(Stuff::Fire), 0);
+    world.map_id = MapId::Blackstorm;
+    h.spill(Stuff::Fire, AT + Vec3::X * 8.0, 0.7);
+    h.spill(Stuff::Fire, AT - Vec3::X * 8.0, 2.4);
+    run(&mut h, &mut world, 1.2);
+    assert_eq!(h.count(Stuff::Fire), 1);
     assert!(seen.iter().any(|e| matches!(e, Event::Steam(_))));
 }
 

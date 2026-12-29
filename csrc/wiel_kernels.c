@@ -1,5 +1,6 @@
 /* Memory, scene and choice of instruction set. The hot code is in phys/phys_kernel.c. */
 #include "phys/phys_state.h"
+#include "phys/struct_graph.h"
 
 #include <math.h>
 #include <stdlib.h>

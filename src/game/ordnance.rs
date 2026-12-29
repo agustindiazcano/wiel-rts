@@ -11,7 +11,7 @@ use wiel_engine::smoke::{Plume, SmokeSheet};
 use wiel_engine::types::{InstanceRaw, Sprite};
 
 use crate::game::ids::MeshId;
-use crate::game::models::{ground_soil, terrain_height};
+use crate::game::models::{ground_soil, relief, terrain_height};
 
 const MAX_SHELLS: usize = 900;
 const MAX_ROCKETS: usize = 72;
@@ -200,6 +200,7 @@ struct Decoy {
 
 const MAX_DECOYS: usize = 96;
 const MAX_CRATERS: usize = 64;
+const MAX_DUG: usize = 32;
 const DECOY_LIFE: f32 = 3.2;
 
 /// Something that blew up in the last update.
@@ -220,6 +221,8 @@ pub struct Ordnance {
     flashes: [(Vec3, f32, f32); FLASHES],
     next_flash: usize,
     craters: Vec<(Vec3, f32, f32, f32)>,
+    /// Where the ground has to give way, and the power of each blast: `Game::update_ground` empties it.
+    pub dug: Vec<(Vec3, f32)>,
     gpu_bursts: Vec<ParticleBurst>,
     pub bursts: Vec<Burst>,
     /// Visual rockets and missiles launched since the last sound update. `true` marks missiles.
@@ -238,6 +241,7 @@ impl Default for Ordnance {
             flashes: [(Vec3::ZERO, 0.0, 0.0); FLASHES],
             next_flash: 0,
             craters: Vec::with_capacity(MAX_CRATERS),
+            dug: Vec::with_capacity(MAX_DUG),
             gpu_bursts: Vec::with_capacity(16),
             bursts: Vec::with_capacity(32),
             launches: Vec::with_capacity(MAX_ROCKETS),
@@ -254,6 +258,7 @@ impl Ordnance {
         self.pyres.clear();
         self.decoys.clear();
         self.craters.clear();
+        self.dug.clear();
         self.gpu_bursts.clear();
         self.bursts.clear();
         self.launches.clear();
@@ -364,7 +369,12 @@ impl Ordnance {
         self.flash(pos + Vec3::Y * 2.0 * size, 38.0 * size.max(0.6), 1.0);
         self.bursts.push(Burst { pos, size });
         let gy = terrain_height(pos.x, pos.z);
-        if (pos.y - gy).abs() < 3.5 * size.max(0.7) {
+        if (pos.y - gy).abs() < 1.6 * size.max(0.7) && size >= 0.3 && relief::digs(pos.x, pos.z) {
+            // A hole in the ground instead of a stain on it
+            if self.dug.len() < MAX_DUG {
+                self.dug.push((pos, if charge == Charge::Fuel { size * 0.55 } else { size }));
+            }
+        } else if (pos.y - gy).abs() < 3.5 * size.max(0.7) {
             let entry = (Vec3::new(pos.x, gy + 0.03, pos.z), (1.8 * size).clamp(0.9, 4.5), 65.0, rng.gen_range(0.0..std::f32::consts::TAU));
             if self.craters.len() < MAX_CRATERS {
                 self.craters.push(entry);

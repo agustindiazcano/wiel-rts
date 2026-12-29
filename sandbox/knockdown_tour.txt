@@ -1,0 +1,104 @@
+# Whoever is thrown down, on SNOW TOWN: infected and aliens leap on the player and on a soldier, who struggle, and a
+# grenade that throws them.
+# Run: wiel_rts.exe --headless --size 1280x720 --exit-after-script --script sandbox/knockdown_tour.txt --maps sandbox/out/empty
+map snowtown
+gfx high
+tod day
+fixeddt 0.016
+god on
+quiet
+allies off
+tp 0 -30
+frames 10
+cam tactical
+orbit 2.4 0.4
+wheel 6
+foe runner 0 -24
+frames 2
+knock player 1
+frames 32
+screenshot sandbox/out/knock_01_leap.png
+frames 20
+wound info
+screenshot sandbox/out/knock_02_one.png
+wait 5
+wound info
+screenshot sandbox/out/knock_03_free.png
+quiet
+# Three at once, through the eyes of the player
+wait 8
+foe runner 0 -24
+foe runner 4 -26
+foe warrior -4 -26 alien
+frames 2
+knock player 3
+frames 62
+wound info
+screenshot sandbox/out/knock_04_three.png
+cam fps
+frames 10
+screenshot sandbox/out/knock_05_eyes.png
+key space on
+frames 3
+key space off
+frames 3
+key space on
+frames 3
+key space off
+wound info
+quiet
+# A soldier, whom another one frees
+cam tactical
+allies 2 rifle
+select all
+order 0 -27
+wait 3
+foe runner 2 -23
+foe runner -2 -23
+foe runner 0 -22
+frames 2
+# A bullet stops a leap in the air: their magazines are empty when they come
+squad empty
+knock 0 3
+frames 44
+wound info
+screenshot sandbox/out/knock_06_soldier.png
+frames 20
+wound info
+screenshot sandbox/out/knock_06b_soldier.png
+wait 4
+wound info
+screenshot sandbox/out/knock_07_freed.png
+quiet
+# A charge between them throws the player and the squad
+wait 3
+god off
+tp 0 -28
+frames 2
+explode 0 -30.5 6 110 charge
+frames 16
+wound info
+screenshot sandbox/out/knock_08_blast.png
+frames 40
+screenshot sandbox/out/knock_09_lands.png
+wait 1.2
+screenshot sandbox/out/knock_10_rises.png
+wait 2
+screenshot sandbox/out/knock_11_up.png
+# The same through the eyes of the player
+map snowtown
+quiet
+allies off
+tp 0 -30
+wait 1
+cam fps
+look 0 0
+explode 0.5 -27.5 6 110 charge
+frames 14
+screenshot sandbox/out/knock_12_eyes_fly.png
+wait 1
+screenshot sandbox/out/knock_13_eyes_lie.png
+wait 3
+screenshot sandbox/out/knock_14_eyes_up.png
+wound info
+quit

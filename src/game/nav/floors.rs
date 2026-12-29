@@ -9,11 +9,15 @@ use glam::{Vec2, Vec3};
 
 use super::{cell, center, CLEARANCE, FAR, PREY_PERIOD};
 use crate::game::models::town::STOREY;
-use crate::game::world::town::{layer, Town};
+use crate::game::world::town::{layer, Ramp, Town};
 
 /// Fields kept at once, and how many may be flooded in one frame.
 const FIELDS: usize = 40;
 const FLOODS: u32 = 3;
+/// Over these cells a map is flooded little by little: all at once is a frame of 15 ms or more.
+const LARGE: usize = 80_000;
+/// Cells of a large map looked at in one frame, among all the fields.
+const CELLS: usize = 14_000;
 const NONE: u32 = u32::MAX;
 
 /// Part of a flight in which a cell is.
@@ -33,6 +37,8 @@ struct Field {
     goal: usize,
     used: u32,
     dist: Vec<u16>,
+    /// Border of what is flooded so far; empty when there is nothing left.
+    queue: VecDeque<u32>,
 }
 
 pub struct Floors {
@@ -52,6 +58,22 @@ pub struct Floors {
     queue: VecDeque<u32>,
     clock: u32,
     floods: u32,
+    /// Cells still allowed in this frame, on a large map.
+    cells: usize,
+}
+
+/// Whether nobody can stand at `p` on floor `k`, over the street.
+fn shut(town: &Town, p: Vec2, k: usize) -> bool {
+    let feet = k as f32 * STOREY;
+    let mut wall = town.floor(p, feet) <= feet - 0.1;
+    town.bodies(p, CLEARANCE, feet, |_| wall = true);
+    wall
+}
+
+/// The building of a flight touches the box from `lo` to `hi`.
+fn near_tower(town: &Town, r: &Ramp, lo: Vec2, hi: Vec2) -> bool {
+    let b = &town.buildings[r.building as usize];
+    b.lo.cmple(hi).all() && b.hi.cmpge(lo).all()
 }
 
 impl Floors {
@@ -71,6 +93,7 @@ impl Floors {
             queue: VecDeque::new(),
             clock: 0,
             floods: 0,
+            cells: CELLS,
         };
         let half = size as f32 * 0.5;
         for b in &town.buildings {
@@ -80,12 +103,7 @@ impl Floors {
                 let (w, h) = ((b.hi.x + half).ceil() as usize - x, (b.hi.y + half).ceil() as usize - y);
                 let deck = Deck { x, y, w, h, first: f.blocked.len() };
                 for i in 0..w * h {
-                    let p = center(size, (y + i / w) * size + x + i % w);
-                    let feet = k as f32 * STOREY;
-                    let held = town.floor(p, feet) > feet - 0.1;
-                    let mut wall = !held;
-                    town.bodies(p, CLEARANCE, feet, |_| wall = true);
-                    f.blocked.push(wall);
+                    f.blocked.push(shut(town, center(size, (y + i / w) * size + x + i % w), k));
                     f.stair.push(0);
                     f.deck_of.push(f.decks.len() as u16);
                 }
@@ -94,7 +112,57 @@ impl Floors {
             f.towers.push((b.lo, b.hi, first, b.storeys as usize));
         }
         f.link = vec![NONE; f.blocked.len()];
-        for r in &town.ramps {
+        f.climb(town, |_| true);
+        let cells = f.blocked.len();
+        f.fields.extend((0..FIELDS).map(|_| Field { goal: usize::MAX, used: 0, dist: vec![FAR; cells], queue: VecDeque::with_capacity(4096) }));
+        f.prey = vec![FAR; cells];
+        f.queue.reserve(cells);
+        f
+    }
+
+    /// Looks again at what is between `lo` and `hi`: something has broken there. `ground` as in `new`.
+    pub fn touch(&mut self, town: &Town, lo: Vec2, hi: Vec2, ground: &[bool]) {
+        let size = self.size;
+        let near = |a: Vec2, b: Vec2| a.cmple(hi).all() && b.cmpge(lo).all();
+        // Whole buildings, since the stairs of one join all its floors
+        for t in 0..self.towers.len() {
+            let (a, b, first, storeys) = self.towers[t];
+            if !near(a, b) {
+                continue;
+            }
+            for y in cell(size, a) / size..=cell(size, b) / size {
+                for x in cell(size, a) % size..=cell(size, b) % size {
+                    let i = y * size + x;
+                    (self.blocked[i], self.stair[i], self.link[i]) = (ground[i], 0, NONE);
+                }
+            }
+            for k in 1..=storeys {
+                let Deck { x, y, w, h, first } = self.decks[first + k - 1];
+                for n in 0..w * h {
+                    let i = first + n;
+                    (self.blocked[i], self.stair[i], self.link[i]) = (shut(town, center(size, (y + n / w) * size + x + n % w), k), 0, NONE);
+                }
+            }
+        }
+        let (a, b) = (cell(size, lo), cell(size, hi));
+        for y in a / size..=b / size {
+            for i in y * size + a % size..=y * size + b % size {
+                self.blocked[i] = ground[i];
+            }
+        }
+        self.climb(town, |r| near_tower(town, r, lo, hi));
+        for f in &mut self.fields {
+            (f.goal, f.used) = (usize::MAX, 0);
+            f.queue.clear();
+        }
+        self.prey_timer = 0.0;
+    }
+
+    /// Joins the floors through the flights that `which` says.
+    fn climb(&mut self, town: &Town, which: impl Fn(&Ramp) -> bool) {
+        let size = self.size;
+        let f = self;
+        for r in town.ramps.iter().filter(|r| !r.gone && which(r)) {
             let across = Vec2::new(r.up.y, -r.up.x);
             let mid = (r.lo + r.hi) * 0.5;
             for side in [-0.5f32, 0.5] {
@@ -120,11 +188,20 @@ impl Floors {
                 }
             }
         }
-        let cells = f.blocked.len();
-        f.fields.extend((0..FIELDS).map(|_| Field { goal: usize::MAX, used: 0, dist: vec![FAR; cells] }));
-        f.prey = vec![FAR; cells];
-        f.queue.reserve(cells);
-        f
+    }
+
+    /// Cell `i` of the street is under water.
+    pub fn drown(&mut self, i: usize) {
+        self.blocked[i] = true;
+    }
+
+    /// The paths have to be looked for again.
+    pub fn forget(&mut self) {
+        for f in &mut self.fields {
+            (f.goal, f.used) = (usize::MAX, 0);
+            f.queue.clear();
+        }
+        self.prey_timer = 0.0;
     }
 
     /// Cell at `p` on floor `k`, or `None` where that floor does not exist.
@@ -178,7 +255,16 @@ impl Floors {
     }
 
     fn flood(&self, dist: &mut [u16], queue: &mut VecDeque<u32>) {
-        while let Some(i) = queue.pop_front() {
+        self.flood_to(dist, queue, None, usize::MAX);
+    }
+
+    /// Floods until it gets to the cell `to` or has looked at `cells`, and returns how many it looked at.
+    /// Cells are reached in the order of their distance, so what is flooded already leads to the goal.
+    fn flood_to(&self, dist: &mut [u16], queue: &mut VecDeque<u32>, to: Option<usize>, cells: usize) -> usize {
+        let mut seen = 0;
+        while seen < cells && to.is_none_or(|k| dist[k] == FAR) {
+            let Some(i) = queue.pop_front() else { break };
+            seen += 1;
             let i = i as usize;
             let next = dist[i] + 1;
             let mut visit = |n: usize| {
@@ -196,6 +282,7 @@ impl Floors {
                 visit(self.link[i] as usize);
             }
         }
+        seen
     }
 
     fn descend(&self, dist: &[u16], p: Vec3) -> Option<Vec2> {
@@ -227,7 +314,8 @@ impl Floors {
     /// Whether somebody can walk straight from `a` to `b` without changing floors.
     pub fn clear(&self, a: Vec3, b: Vec3) -> bool {
         let (from, goal) = (self.node(a), self.node(b));
-        if (a.y - b.y).abs() > 0.6 || self.stair[from] != 0 || self.stair[goal] != 0 {
+        // Under the street there are only craters, which are walked across
+        if (a.y.max(0.0) - b.y.max(0.0)).abs() > 0.6 || self.stair[from] != 0 || self.stair[goal] != 0 {
             return from == goal;
         }
         let (p, q) = (Vec2::new(a.x, a.z), Vec2::new(b.x, b.z));
@@ -260,6 +348,7 @@ impl Floors {
 
     pub fn begin_frame(&mut self) {
         self.floods = 0;
+        self.cells = CELLS;
     }
 
     /// Unit direction to walk from `from` to `goal`; zero for who has to wait for the next frame.
@@ -270,28 +359,41 @@ impl Floors {
         }
         let target = self.free_near(goal);
         self.clock += 1;
+        let large = self.blocked.len() > LARGE;
         let slot = match self.fields.iter().position(|f| f.goal == target) {
             Some(k) => k,
-            None if self.floods >= FLOODS => return Vec2::ZERO,
+            None if !large && self.floods >= FLOODS => return Vec2::ZERO,
             None => {
                 self.floods += 1;
                 let k = (0..self.fields.len()).min_by_key(|&k| self.fields[k].used).unwrap_or(0);
-                let mut dist = std::mem::take(&mut self.fields[k].dist);
-                let mut queue = std::mem::take(&mut self.queue);
-                dist.fill(FAR);
-                dist[target] = 0;
-                queue.clear();
-                queue.push_back(target as u32);
-                self.flood(&mut dist, &mut queue);
-                self.queue = queue;
-                (self.fields[k].goal, self.fields[k].dist) = (target, dist);
+                let f = &mut self.fields[k];
+                f.goal = target;
+                f.dist.fill(FAR);
+                f.dist[target] = 0;
+                f.queue.clear();
+                f.queue.push_back(target as u32);
                 k
             }
         };
         self.fields[slot].used = self.clock;
-        let dist = &self.fields[slot].dist;
-        // Pressed against a wall: back to the closest free cell.
         let here = self.node(from);
+        if !self.fields[slot].queue.is_empty() {
+            let mut dist = std::mem::take(&mut self.fields[slot].dist);
+            let mut queue = std::mem::take(&mut self.fields[slot].queue);
+            if large {
+                self.cells -= self.flood_to(&mut dist, &mut queue, Some(here), self.cells);
+            } else {
+                self.flood(&mut dist, &mut queue);
+            }
+            (self.fields[slot].dist, self.fields[slot].queue) = (dist, queue);
+        }
+        let field = &self.fields[slot];
+        if field.dist[here] == FAR && !field.queue.is_empty() {
+            // Not there yet: it goes on in the next frame.
+            return Vec2::ZERO;
+        }
+        let dist = &field.dist;
+        // Pressed against a wall: back to the closest free cell.
         if dist[here] == FAR && self.blocked[here] {
             let out = self.middle(self.free_near(from)) - Vec2::new(from.x, from.z);
             return self.descend(dist, from).unwrap_or(out.normalize_or_zero());
@@ -360,6 +462,11 @@ impl Floors {
     }
 
     #[cfg(test)]
+    pub fn same(&self, other: &Self) -> bool {
+        self.blocked == other.blocked && self.stair == other.stair && self.link == other.link
+    }
+
+    #[cfg(test)]
     pub fn reach(&mut self, goal: Vec3) -> impl Fn(Vec3) -> bool + '_ {
         self.floods = 0;
         // A goal that is never in sight, so the field is made
@@ -369,5 +476,42 @@ impl Floors {
         let mut queue = VecDeque::from([target as u32]);
         self.flood(&mut dist, &mut queue);
         move |p| dist[self.free_near(p)] != FAR
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::ids::MapId;
+    use crate::game::models::{set_ground_profile, GroundProfile};
+    use crate::game::world::{amoeba, World};
+
+    /// The way across a large map comes in a few frames, each with its share of cells, and is that of a whole flood.
+    #[test]
+    fn a_large_map_is_flooded_little_by_little() {
+        set_ground_profile(GroundProfile::Amoeba);
+        let world = World::generate(MapId::Amoeba);
+        let mut nav = super::super::Nav::new(&world);
+        let f = nav.floors.as_mut().expect("the valley has floors");
+        assert!(f.blocked.len() > LARGE);
+        let at = |p: Vec2| Vec3::new(p.x, 0.0, p.y);
+        let (from, goal) = (at(amoeba::FARMERS[0]), at(amoeba::CONVOY_ENTRY));
+        let mut frames = 0;
+        let way = loop {
+            f.begin_frame();
+            let way = f.steer(from, goal);
+            assert!(f.cells <= CELLS);
+            if way != Vec2::ZERO {
+                break way;
+            }
+            frames += 1;
+            assert!(frames < 40, "no way in {frames} frames");
+        };
+        assert!(frames > 0, "all at once");
+        let target = f.free_near(goal);
+        let mut dist = vec![FAR; f.blocked.len()];
+        dist[target] = 0;
+        f.flood(&mut dist, &mut VecDeque::from([target as u32]));
+        assert_eq!(Some(way), f.descend(&dist, from));
     }
 }

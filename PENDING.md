@@ -3,6 +3,26 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## FPS, firefighting and ground vehicles (2026-12-29)
+
+- [x] Tune first-person recoil, spread and rapid semi-auto input. Check tactical grenade smoke.
+- [x] Separate ordinary and fuel fires. Let loose objects cross the shoreline and cool in water.
+- [x] Add hull, engine, tire and armor damage to active ground vehicles. Share work between kits, welders and engineers.
+- [x] Fit the first interactive body to the drivable Saloon and add a test lineup to PROVING STATION.
+- [ ] Extend the saloon panel and glass system to other chassis. Add moving panel colliders, animated hinges and seated occupants. Preserve each original body style.
+- [ ] Extend component hits to background traffic and scripted convoys. Test pressure waves against parked scenery and integrate enemy hits on individual parts.
+- [ ] Tune recoil, tire handling and armor in human playtests. Check rain under custom roofs and distinguish additional water surfaces and ambient map fires.
+
+## Lake Valley (2026-12-29, `map amoeba`)
+
+- [x] Connect the lake, farm, woods and town to the playable organism campaign. Add terrain blocks, distant buildings, breakable windows, three views, body switching, corpse feeding and the police and military response.
+- [ ] 🔴 Play a full campaign by hand: only a scripted player has won it. Difficulty, length, controls, sound, and mouse capture after switching applications on Windows.
+- [ ] 🟡 Run the whole suite on GitHub before merging, and see whether the playthrough test holds on Linux.
+- [ ] 🟡 `CAPTURE` on a host infects instead of dragging. The sac next to the Heart is not solid. Notices show behind the evolution menu.
+- [ ] 🟢 The reception of the hospital is sparse and the back of the market is dim. Armed hosts in first person and the other mutated roles have not been captured.
+- [x] Slow frames of the military wave: they were the paths (`nav/floors.rs`).
+- [x] Moving police and convoy vehicles carry breakable windshields over their stock cabs. The armored carrier has no windshield. Parked kits have individual panes.
+
 ## Master Prioritized Backlog (2026-12-26)
 
 ### 1. SOTA Graphics & Active Pipeline (`feat/nextgen-graphics` → Phases 3–4)
@@ -28,14 +48,21 @@
   - [x] Cost of the map: measured again with nothing else on the UHD 620, in LOW it takes 25.3 ms on the street against 23.1 of TOWN, the same from above (26) and has no long frames. The 41.8 ms of before did not come back; the likely cause is another game open at the same time, which took 88 % of the GPU. `sandbox/bench_snowtown_parts.txt` measures it part by part.
   - [x] Bullets that are felt: a jerk by zone, a step back, a fall if the blow is strong. By weight (`zombie/jolt.rs`, branch `feat/hit-reactions`). The fall uses the pose of whoever crawls, always face down, until the living ragdoll of the next step.
   - [x] Unstable tests (about 1 % of the runs on `main`): they shared the switches of `clip.rs` and `legs.rs` with the tests that ran beside them, and each run had another chance. Now each test has its own switches and a fixed chance (`dice.rs`); `WIEL_SEED` tries others. With seed 47, `tactics::unseen_the_player_is_not_hunted_until_somebody_notices` still fails: the infected that heard the shot does not come 2 m closer in 3 s.
-  - [ ] Flying without dying: a living ragdoll that stays down 1 to 4 s and gets up from that pose. Hostiles, squad and player.
-  - [ ] The wounded crawl and look for cover; they only die if they are finished off. The player too, who waits for a medic (today the player dies at once).
-  - [ ] Infected leap too (today only aliens and beasts, `pounce.rs`). Getting up depends on how many hold, their weight and the blow.
-  - [ ] Blasts in three levels: pushed, thrown, torn. Walls shelter.
-  - [ ] Walls by panels: the whole floor is one mesh until it is hit, and then it is drawn by pieces. Debris in the C17 solver.
-  - [ ] Collapse of what nothing holds, in C17.
-  - [ ] Craters in snow and earth, and ice that breaks.
-  - [ ] Ragdolls: wake up when the floor goes away, pushed by vehicles, and creatures with another skeleton.
+  - [x] Flying without dying: a living ragdoll that stays down 1 to 4 s and gets up from that pose. Hostiles, squad and player.
+  - [x] The wounded crawl and look for cover; they only die if they are finished off. The player too, who waits for a medic (today the player dies at once).
+  - [x] Infected leap too (today only aliens and beasts, `pounce.rs`). Getting up depends on how many hold, their weight and the blow.
+  - [x] Blasts in three levels: pushed, thrown, torn. Walls shelter.
+  - [x] Walls by panels: the whole floor is one mesh until it is hit, and then it is drawn by pieces. Debris in the C17 solver.
+  - [x] Collapse of what nothing holds, in C17.
+  - [x] Craters in snow and earth, on SNOW TOWN, EARTH OUTPOST and ANTARCTICA (`wiel-engine` v0.1.22).
+  - [x] Ice that breaks: cracks, holes with water and plates that float, people that fall in and climb out, vehicles that sink and paths that go around.
+  - [ ] 🟢 The notices of the state of the player (`COLD`, `WET`) are written over the lines of the radio.
+  - [ ] 🔴 Play all of it by hand: behind something solid a blast now does 15 % of its damage on every map, and the player falls wounded instead of dying when the squad can help.
+  - [ ] 🟡 Measure flights and falling buildings with nothing else running. The one of flights was taken while the PC was building.
+  - [x] Test that companions free whoever is held down (`companions_free_whoever_is_under_a_hostile_sooner`).
+  - [ ] 🟡 Forty craters in sight cost some 7 ms per frame on SNOW TOWN in LOW (38 against 31, 1280x720). Look for what is drawn too much: tiles have no simple version from far away.
+  - [ ] 🟢 Ragdolls go through each other. Rex, queen, tyrant, worm, squid, sentinel, walker, harpy, lurker and sower still fall as before.
+  - [x] Ragdolls: wake up when the floor goes away, pushed by vehicles, and creatures with another skeleton.
 - [ ] 🟢 **Shadow of the smoke on the ground**: from the command view it would say how high a plume is.
 - [ ] 🟡 **Simulated smoke** (`feat/smoke-sheets`, game and engine): play it by hand. Denser late smoke and the kinds (fuel, charge, earth) are done in `feat/smoke-variants`; charges in the maps made in the editor always leave gray smoke, whatever their ground.
 - [ ] 🟡 **Snow and ice** (`feat/snow-ice`, game and engine): done on ANTARCTICA. Left: play it by hand; the tracks of the vehicles can hardly be seen among the relief; footprints; the SNOW and ICE grounds of the maps made in the editor still use `MAT_PLAIN`; try another GPU.

@@ -185,6 +185,7 @@ impl Game {
         self.suit.on = true;
         (self.player.hull, self.player.tall) = (HULL, TALL);
         self.player.land();
+        self.player.grip = Default::default();
         self.shoulder_off();
     }
 

@@ -2,14 +2,14 @@
 
 > **Last updated**: 2026-12-29
 
-## Enemy AI Overhaul — Phases 1–5 (2026-12-29)
+## Enemy AI Overhaul — Phases 1–5 (2026-12-29, branch `feat/enemy-ai-overhaul`)
 - Authored [docs/AI_OVERHAUL_PLAN.md](docs/AI_OVERHAUL_PLAN.md) and implemented all 5 phases across [src/game/tactics_grid.rs](src/game/tactics_grid.rs), [src/game/director.rs](src/game/director.rs), [src/game/nav.rs](src/game/nav.rs), [src/game/wits.rs](src/game/wits.rs), [src/game/zombie.rs](src/game/zombie.rs), [src/game/zombie/instinct.rs](src/game/zombie/instinct.rs), [src/game/engineer.rs](src/game/engineer.rs), [src/game/world.rs](src/game/world.rs), [src/game/tactics.rs](src/game/tactics.rs), [src/game/mod.rs](src/game/mod.rs), and [src/game/console.rs](src/game/console.rs):
   - **Phase 1**: Coarse 4 m zero-alloc `TacticalGrid` (`fire`, `death`, `sight`), 2 m half-res Dial's Algorithm weighted `prey_flank` & `prey_breach` flow fields, threat-gated `Nav::clear()` bypass, and `SpatialGrid` fixes for $O(N^2)$ corpse-feasting, alarm-broadcast, and bullet-suppression scans.
   - **Phase 2**: Half-Life 1 `u32` condition bitmasks (`COND_*`) + zero-alloc Utility-scored `ScheduleId` (`PauseAndAssess`, `FlankCommit`, `FallBack`, `WaitForBreach`, `SubsurfaceAmbush`), non-soldier gunfire suppression, staggered `THINK_BUDGET = 16` + 8-slot urgent interrupt ring, and 3-tier distance AI LOD (`<35 m`, `35–80 m`, `>80 m`).
   - **Phase 3**: Macro `TacticalDirector` with 32-entry death ring buffer, 4-pack `Assault -> Stalled -> Regroup -> Adapted` reorganization, safe out-of-LOS rally points, Anvil (30%) + Hammer (70%) split flanking, and `director info` console command.
   - **Phase 4**: Material-aware `Nav::wall_cost` (`WALL_LIGHT`/`WALL_WOOD`/`WALL_BRICK`/`WALL_HEAVY`/`WALL_SOLID`), creature `breach_power`/`breach_dps_mult`, `prey_breach` dynamic wall-breaching flow field, `WaitForBreach`, and upgraded crowd/material-scaled barrier battering in `engineer.rs`.
   - **Phase 5**: Generalized Dead Space-style soft-ground burrowing (`World::soft_ground`) with Ambush Director blind-spot exit selection (`6–16 m` behind forward gaze, low `fire_heat`), mandatory `0.85 s` `Sign::Burst` telegraph, `MAX_AMBUSHERS = 2` cap, and explosive blast force-surfacing + stun.
-- **Verified**: `cargo build --profile iter` compiled with 0 warnings (`target/iter/wiel_rts.exe`), `18/18` targeted AI/nav/wits/director unit tests passed (`0.02 s`), and headless combat verification (`sandbox/ai_overhaul_tour.txt`) passed on `EARTH OUTPOST` and `LV-426`.
+- **Verified**: `cargo build --profile iter` compiled with 0 warnings, `18/18` targeted AI/nav/wits/director unit tests passed, and headless combat verification (`sandbox/ai_overhaul_tour.txt`) passed on `EARTH OUTPOST` and `LV-426` (`reorgs=4`, `ambushes=2`, `heat(fire=99,death=25,sight=159)`).
 
 ## Species-distinct blood/acid gore overhaul, upgraded Plasma & explosion VFX, and W40k-inspired Melta Gun (2026-12-29)
 - **Blood & Alien Acid Overhaul (`src/game/models/gore.rs`, `src/game/effects.rs`, `src/game/gore.rs`, `src/game/mod.rs`, `src/game/ids.rs`, `src/game/models.rs`)**:
@@ -43,6 +43,55 @@
 - **Transient dynamic light pool & blackbody `Sprite` fire/gunsmoke (`src/game/effects.rs`, `src/game/ordnance.rs`)**: zero-allocation `MuzzleLight` pool (`MAX_MUZZLE_LIGHTS = 24`, spatial coalescing within `0.8 m` so rapid fire doesn't starve other shooters, quadratic decay, optional `push_heat_source`) and `FlameSprite` pool (`MAX_FLAME_SPRITES = 256`) using `wiel_engine`'s `sprite.wgsl` physical blackbody fire + 6-way smoke + additive volumetric glow halos. Upgraded `spawn_flame_jet` from 5 octahedra to a roaring blackbody fire stream with travelling firelights, heat shimmer, and downrange `Ordnance::lick`. Added flickering warm point lights + heat shimmer to active simulated `Pyre`s in `ordnance.rs`.
 - **Multi-plane volumetric muzzle flashes & full shooter wiring (`src/game/soldier.rs`, `player.rs`, `allies.rs`, `dday.rs`, `mod.rs`, `exosuit.rs`, `outpost.rs`)**: replaced single octahedron flashes with `soldier::submit_muzzle_flash` (elongated hot core + crossed transverse flash-hider star petals) and wired player, allied squad, enemy riflemen, exosuit (Gatling + rockets + flamer), tank/vehicle cannons, outpost turrets, and plasma cyan tracers. Shotguns emit once per trigger pull instead of once per pellet.
 - **Verified**: `cargo build --profile iter` compiled with 0 warnings; 5/5 targeted unit tests passed (`every_weapon_has_muzzle_profile_and_lighting`, `weapon_muzzle_emits_light_sprites_and_coalesces`, `flame_jet_emits_blackbody_sprites_and_travelling_lights`, `plumes_play_their_part_of_the_sheet`, `muzzle_matches_idle_weapon_matrix`); launched live game window on `EARTH OUTPOST`.
+
+## FPS and ground vehicle service (2026-12-29)
+
+- Verified the iter build and 57 targeted tests. Inspected four PHOTOREAL captures at 960x540. The tire and side window together needed 110 service units and left the hull at 240 HP. The complete suite and manual FPS tuning remain unverified.
+- Read [Field service and small arms](docs/VEHICLE_DAMAGE.md). Run `sandbox/garage_tour.txt` on PROVING STATION. The console command `garage tire` fires across the front wheel and `garage pane` across the front side glass.
+- `vehicles/damage.rs` tracks service work, engine wear, flats and armor. `vehicles/saloon.rs` draws the first drivable hinged body. The original static kits remain independent. Use Backslash beside a panel and Q to equip the repair kit.
+- `player.rs` uses button press events for semi-auto, with a one-shot-per-update limit. `munitions.rs` tests the smoke footprint against sight lines.
+- `hazards.rs` tracks burning fuel separately. `world/loose.rs` lets thrown objects clear the shoreline while preserving obstacles. Permanent decorative fire emitters still use their own rules.
+
+## Ice that breaks (2026-12-29, branch `feat/breaking-ice`)
+- The lake of SNOW TOWN is a sheet of loose cells (`models/ice.rs`). A blast opens a hole with cracks around it; over 450 kg the ice cracks first and then opens. What is left with water on three sides gives way too.
+- Whoever falls floats with the head out, moves slowly, gets cold (it hurts after some 8 s) and climbs out by the edge. Vehicles sink and whoever is inside gets out. Bodies go into the water and rubble disappears.
+- Paths go around the holes (`Nav::drown`). `Floors::forget` has to empty the queue of each field: since large maps are flooded little by little, a path half made would go on across the hole.
+- The lake in TOASTER and PHOTOREAL differs from before in 0.03 % of the pixels (the sheet has other triangles), and looks the same.
+- `sandbox/ice_tour.txt` was looked at. Not played by hand.
+
+## Craters (2026-12-29, branch `feat/live-craters`)
+- Blasts dig the ground on SNOW TOWN, EARTH OUTPOST and ANTARCTICA. `terrain_height` adds what was dug, so feet, wheels, bodies, bullets and props follow it; the mesh is a pool of fine tiles written while playing. Forty craters at most, 1.7 m deep, none under streets and foundations. Restarting fills them.
+- `Game::dig` calls `Limp::disturb`, so bodies at rest fall with the ground, and takes away the rubble that lay there.
+- No earth piles up next to low cover (`Ground::covers`). With the rim, whoever knelt behind sandbags stood 14 cm higher and took 50 % more bullets after the first grenade.
+- A triangle has only one material: in snow it changes to earth where the color is already that of the earth, or the border looks like a saw.
+- TOASTER and PHOTOREAL without the advanced renderer are the same as before, pixel by pixel, in 6 captures of SNOW TOWN and EARTH OUTPOST without craters.
+- Needs `wiel-engine` v0.1.22, already published and pinned. Not played by hand.
+
+## SNOW TOWN that breaks (2026-12-29, branch `feat/destructible-snow-town`)
+Four branches joined: flights, the wounded, walls and the new marines. Craters and ice are apart (see below).
+- **Flights**: `tumble.rs` (a living body falls as a ragdoll, lies and gets up) and `shock.rs` (a blast pushes, throws or tears apart by distance, power and weight; behind something solid, 15 % of the damage and no push). `zombie/stumble.rs` connects the hostiles, `thrown.rs` the squad and the player. Aliens, raptors, android, juggernaut, amalgam, scarab and mantis have a ragdoll (`models/remains.rs`).
+- **The wounded**: `wounded.rs` and `zombie/wounded.rs`. The squad, enemy soldiers and the player fall wounded and crawl; hostiles leap and hold people down (`pounce.rs`).
+- **Walls**: `models/town/panels.rs`, `world/town/breach.rs`, `ruins.rs`, `debris.rs`, `struts.rs` with its twin in `csrc/phys/struct_graph.h`. Panels break on TOWN and SNOW TOWN, and what loses its supports falls. `Ruins::lost` has the boxes that went away, and `Limp::disturb` wakes the bodies on them.
+- **Marines**: `tools/blender-lab/marines.py`, a man and a woman in three builds; `outfit new|old` for the squad.
+- `World::trace` skips the air over the highest ground. Rays in batches with AVX2 were measured and left out: they gained nothing.
+
+### To go on from here
+- Rubble no longer comes to rest hanging beside a wall (branch `feat/rubble-rest`; captures of `breach_tour.txt` compared with the version before).
+- Benchmarks of 2026-12-29, `iter`, 1280x720, `--headless --novsync`, by turns in one process, alone:
+  - `bench_craters.txt` (LOW, three runs): whole 29 to 31 ms per frame, forty craters 38, the lake with a big hole 32. Craters cost some 7 ms, all of it drawing; update stays at 0.3 ms.
+  - `bench_breach.txt` (LOW, one run): whole 25.3 and 27.6 ms, with six houses broken 28.3 and 27.8. The difference is within the drift of the clock.
+  - `bench_flight.txt` (TOASTER, three runs): forty bodies in the air add some 0.35 ms of update. The whole frame drifts too much (13 to 18 ms in the same state) to say what drawing them costs.
+
+## Lake Valley (2026-12-29, CHIMERA OUTBREAK on the front menu)
+- Use `map amoeba` to play as the organism. The older human campaign still uses `map chimera`.
+- `models/amoeba.rs` defines the lake bed, roads and nest. `world/amoeba` groups props by cell, renders distant buildings, and owns the panes and vehicle layouts. The valley uses TOWN floors and parked vehicle kits. A jump toward a window crosses the sill. A host needs a broken pane first.
+- `amoeba/avatar.rs`, `view.rs` and `rts.rs` share the selected body. Use C to switch between first and third person, V for command, T for another body, R for the Alpha and Tab for the nest. Hold E to eat a corpse. See CONTROLS.md for orders and groups.
+- `amoeba/mission.rs` handles the five phases and DNA upgrades. `people.rs` drives the roadblocks and military waves. A vehicle's departure delay is separate from the intervals between passengers. The windshield overlay uses the same rectangle for hits and rendering. The stock cab behind it remains opaque.
+- `sandbox/amoeba_tour.txt` stages the opening, dive, barn, nest, hosts and convoy. The script grants DNA and jumps between phases. `sandbox/bench_amoeba.txt` measures the lake and town in both graphics modes using the alloc-meter feature.
+- `amoeba/playthrough.rs` plays the whole mission with keys and mouse, from the lake to the victory. The author of the test measured 11 victories in 12 starts, in 4:38 to 8:54; it takes 20 to 40 s and has never run on Linux.
+- Paths: over 80,000 cells (`LARGE` in `nav/floors.rs`) a field is flooded little by little, 14,000 cells per frame, and stops when it gets to whoever asked. Before, each new goal looked over the whole valley at once: frames of 30 to 55 ms. TOWN, SNOW TOWN and HOSPITAL SIEGE are smaller and keep the old way.
+- 151 tests of the mode and what it touches passed, and then 81 with the new paths. The whole suite has not run: it goes on GitHub. The 13 captures of the tour were looked at in TOASTER and PHOTOREAL.
+- UHD 620, iter with alloc-meter, 1280x720, `sandbox/bench_amoeba.txt`, second of two runs, TOASTER / PHOTOREAL: lake 78.5 / 50.7 FPS, town in the war 104.9 / 64.4. No hitches, update 0.3 to 0.5 ms, `game_p50=0`. The first run had frames of 170 to 250 ms in the submission to the GPU, which did not come back.
 
 ## Blows that are felt (2026-12-28, branch `feat/hit-reactions`, not published)
 - `zombie/jolt.rs`: each bullet adds to a load that drains fast, measured on somebody of 80 kg. Over 34 a step back, over 95 a fall of 1 to 1.8 s, and at least 3.5 s on its feet before the next one. Legs and head count for more. Bosses and the stalker take 2.5 times as much.

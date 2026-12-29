@@ -7,6 +7,7 @@ use wiel_engine::characters::{Frame, BONES};
 use crate::game::models::soldier::{BOOT, FOREARM, PALM, SHIN, THIGH, UPPER_ARM};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
+use crate::game::allies::Role;
 use crate::game::ids::MeshId;
 use crate::game::content::CharacterId;
 use crate::game::clip::{self, Moves, Stance};
@@ -58,10 +59,24 @@ pub enum Outfit {
     StudioMarine,
     /// Police officer with short sleeves made with the studio.
     StudioPolice,
+    // The new marines (`tools/blender-lab/marines.py`): light, medium and heavy.
+    ScoutM,
+    RiflemanM,
+    BreacherM,
+    ScoutF,
+    RiflemanF,
+    BreacherF,
+    // The same six with skin of another tone.
+    ScoutM2,
+    RiflemanM2,
+    BreacherM2,
+    ScoutF2,
+    RiflemanF2,
+    BreacherF2,
 }
 
 impl Outfit {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 27] = [
         Self::Officer,
         Self::OfficerF,
         Self::Marine,
@@ -77,7 +92,54 @@ impl Outfit {
         Self::Policewoman,
         Self::StudioMarine,
         Self::StudioPolice,
+        Self::ScoutM,
+        Self::RiflemanM,
+        Self::BreacherM,
+        Self::ScoutF,
+        Self::RiflemanF,
+        Self::BreacherF,
+        Self::ScoutM2,
+        Self::RiflemanM2,
+        Self::BreacherM2,
+        Self::ScoutF2,
+        Self::RiflemanF2,
+        Self::BreacherF2,
     ];
+
+    /// The new marines: three builds of the men, three of the women, and the same with another tone of skin.
+    const RECRUITS: [Self; 12] = [
+        Self::ScoutM,
+        Self::RiflemanM,
+        Self::BreacherM,
+        Self::ScoutF,
+        Self::RiflemanF,
+        Self::BreacherF,
+        Self::ScoutM2,
+        Self::RiflemanM2,
+        Self::BreacherM2,
+        Self::ScoutF2,
+        Self::RiflemanF2,
+        Self::BreacherF2,
+    ];
+
+    /// New marine for somebody with this work. `seed` chooses among those that fit.
+    pub fn recruit(gender: Gender, role: Role, seed: usize) -> Self {
+        let build = match role {
+            Role::Medic | Role::Smg => 0,
+            Role::Rifleman => 1,
+            Role::Gunner => 2,
+        };
+        Self::RECRUITS[seed % 2 * 6 + if gender == Gender::Female { 3 } else { 0 } + build]
+    }
+
+    pub fn is_recruit(self) -> bool {
+        Self::RECRUITS.contains(&self)
+    }
+
+    /// `outfit recruit NUMBER` of the console, from 1 to 12.
+    pub fn recruit_at(number: usize) -> Option<Self> {
+        Self::RECRUITS.get(number.wrapping_sub(1)).copied()
+    }
 
     /// Its joints as they are drawn now: with textures or without them.
     pub fn frame(self, renderer: &Renderer) -> Frame {
@@ -101,12 +163,19 @@ impl Outfit {
             Self::Policewoman => "POLICE OFFICER (F)",
             Self::StudioMarine => "WOODLAND MARINE (M)",
             Self::StudioPolice => "POLICE OFFICER (M)",
+            Self::ScoutM | Self::ScoutM2 => "SCOUT (M)",
+            Self::RiflemanM | Self::RiflemanM2 => "RIFLEMAN (M)",
+            Self::BreacherM | Self::BreacherM2 => "BREACHER (M)",
+            Self::ScoutF | Self::ScoutF2 => "SCOUT (F)",
+            Self::RiflemanF | Self::RiflemanF2 => "RIFLEMAN (F)",
+            Self::BreacherF | Self::BreacherF2 => "BREACHER (F)",
         }
     }
 
     pub fn gender(self) -> Gender {
         match self {
             Self::MarineF | Self::OfficerF | Self::MedicF | Self::ScientistF | Self::Policewoman => Gender::Female,
+            Self::ScoutF | Self::RiflemanF | Self::BreacherF | Self::ScoutF2 | Self::RiflemanF2 | Self::BreacherF2 => Gender::Female,
             _ => Gender::Male,
         }
     }
@@ -129,6 +198,18 @@ impl Outfit {
             Self::Policewoman => CharacterId::Policewoman,
             Self::StudioMarine => CharacterId::StudioMarine,
             Self::StudioPolice => CharacterId::StudioPolice,
+            Self::ScoutM => CharacterId::ScoutM,
+            Self::RiflemanM => CharacterId::RiflemanM,
+            Self::BreacherM => CharacterId::BreacherM,
+            Self::ScoutF => CharacterId::ScoutF,
+            Self::RiflemanF => CharacterId::RiflemanF,
+            Self::BreacherF => CharacterId::BreacherF,
+            Self::ScoutM2 => CharacterId::ScoutM2,
+            Self::RiflemanM2 => CharacterId::RiflemanM2,
+            Self::BreacherM2 => CharacterId::BreacherM2,
+            Self::ScoutF2 => CharacterId::ScoutF2,
+            Self::RiflemanF2 => CharacterId::RiflemanF2,
+            Self::BreacherF2 => CharacterId::BreacherF2,
         }
     }
 
@@ -457,6 +538,22 @@ impl Skeleton {
             pelvis: pelvis * self.pelvis,
             hinges: [rf * hinges[0], lf * hinges[1]],
         }
+    }
+
+    /// Matrix of each piece, in the order of `moved`.
+    pub fn pieces(&self) -> [Mat4; PIECES] {
+        let ([lt, ls, rt, rs], [ru, rf, lu, lf]) = (self.legs, self.arms);
+        [self.body, self.head, self.pelvis, ru, rf, lu, lf, rt, rs, lt, ls]
+    }
+
+    /// What the forearms hold comes `k` of the way from how `from` holds it to how `to` does.
+    pub fn hold_like(&mut self, from: &Self, to: &Self, k: f32) {
+        let mix = |fore: usize, a: Mat4, b: Mat4| {
+            let ((sa, ra, ta), (sb, rb, tb)) = ((from.arms[fore].inverse() * a).to_scale_rotation_translation(), (to.arms[fore].inverse() * b).to_scale_rotation_translation());
+            Mat4::from_scale_rotation_translation(sa.lerp(sb, k), ra.slerp(rb, k), ta.lerp(tb, k))
+        };
+        self.weapon = self.arms[1] * mix(1, from.weapon, to.weapon);
+        self.hinges = [self.arms[1] * mix(1, from.hinges[0], to.hinges[0]), self.arms[3] * mix(3, from.hinges[1], to.hinges[1])];
     }
 
     /// Without the limbs of `lost` (bits of `zombie::flesh`): each one shrinks into its joint.
@@ -1123,6 +1220,24 @@ pub fn submit_viewmodel(renderer: &mut Renderer, view: Mat4, weapon_local: Mat4,
     let gun = Detail::of(renderer).pick(outfit.weapon(weapon));
     renderer.submit_uncullable(gun, InstanceRaw::new(world, tint));
     world
+}
+
+/// First-person arms with nothing in the hands. `hands` are the palms, right and left, in the space of `view`
+/// (-right, up, forward).
+pub fn submit_bare_hands(renderer: &mut Renderer, view: Mat4, hands: [Vec3; 2], outfit: Outfit, tint: [f32; 4]) {
+    let side = |s: f32, at: Vec3| arm(Vec3::new(s * 0.21, -0.36, 0.02), at, Vec3::new(-s * 0.55, -1.0, 0.0).normalize(), Vec3::new(s * 0.80, -1.0, -0.15));
+    let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0, hands[0]), side(1.0, hands[1]));
+    let arms = [ru, rf, lu, lf];
+    let id = outfit.character();
+    if renderer.character_frame(id).is_some() {
+        let still = Mat4::IDENTITY;
+        let s = Skeleton { weapon: still, body: still, head: still, legs: [still; 4], arms, pelvis: still, hinges: [rh, lh] };
+        renderer.submit_character_arms(id, &s.palette().map(|m| view * m), tint);
+        return;
+    }
+    for (mesh, m) in outfit.bind_arms().into_iter().zip(arms) {
+        renderer.submit_uncullable(mesh, InstanceRaw::new(view * m, tint));
+    }
 }
 
 /// Barrels of the rotary gun held at `weapon_mat`, turned by `angle`.

@@ -309,7 +309,19 @@ def mips(img, encode, srgb=False, renorm=False):
             a[..., [3, 1]] = xy / np.maximum(1, np.linalg.norm(xy, axis=-1, keepdims=True)) * 0.5 + 0.5
 
 
-def write_character(out, name, skins, shoulder, neck, size=2048):
+def moved(fit, p, n):
+    """Points and normals taken by `fit` from the body that was painted to another one."""
+    n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    side = np.cross(n, np.where(np.abs(n[:, :1]) < 0.7, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)))
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    e = 0.0015
+    a, b = (fit(p + d * e) - fit(p - d * e) for d in (side, np.cross(n, side)))
+    out = np.cross(a, b)
+    return fit(p), (out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)).astype(np.float32)
+
+
+def write_character(out, name, skins, shoulder, neck, size=2048, fit=None, joints=None):
+    """`fit` changes the size of the body when it is written, and `joints` are its shoulder and its neck."""
     ob = assemble(skins)
     print("[lab] triangles of each piece:", *(len(s.bm.faces) for s in skins))
     unwrap(ob, skins)
@@ -417,6 +429,10 @@ def write_character(out, name, skins, shoulder, neck, size=2048):
             at = owner == i
             if at.any():
                 w[at] = weights(pos[at], s.rig, shoulder, neck)
+        if fit is not None:
+            corner = np.empty(normal.shape[0], np.int64)
+            corner[loops.ravel()] = verts.ravel()
+            normal, pos = moved(fit, pos[corner], normal)[1], fit(pos)
         layer = np.array([s.layer for s in skins])[piece]
         u16 = np.round(np.clip(uv * (1, -1) + (0, 1), 0, 1) * 65535).astype(int)
         seen, rows, tris = {}, [], np.empty((len(loops), 3), np.int64)
@@ -443,6 +459,7 @@ def write_character(out, name, skins, shoulder, neck, size=2048):
         print(f"[lab] lod {ratio}: {len(tris)} triangles, {len(rows)} vertices, {arms.sum()} of the arms")
     assert count <= 65535
     index = np.concatenate(indices).astype("<u2")
+    shoulder, neck = joints or (shoulder, neck)
     data = struct.pack("<4s2I", b"WCH1", count, len(index)) + b"".join(struct.pack("<3I", *r) for r in ranges) + struct.pack("<6f", *shoulder, *neck)
     for m in frames(shoulder, neck):
         data += np.array(m.inverted(), "<f4").T.tobytes()

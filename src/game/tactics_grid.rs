@@ -86,20 +86,6 @@ impl TacticalGrid {
         }
     }
 
-    #[cfg(test)]
-    pub fn clear(&mut self) {
-        self.fire.fill(0);
-        self.death.fill(0);
-        self.sight.fill(0);
-        self.timer = 0.0;
-    }
-
-    #[cfg(test)]
-    #[inline]
-    pub fn side(&self) -> usize {
-        self.side
-    }
-
     #[inline]
     fn coords(&self, p: Vec2) -> Option<(usize, usize)> {
         if self.side == 0 {

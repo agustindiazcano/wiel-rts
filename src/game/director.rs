@@ -277,11 +277,6 @@ impl TacticalDirector {
         self.active_ambushers = self.active_ambushers.saturating_sub(1);
     }
 
-    #[cfg(test)]
-    pub fn active_ambushers(&self) -> u8 {
-        self.active_ambushers
-    }
-
     /// Console diagnostic (`director info`).
     pub fn report(&self, tactical: &TacticalGrid) {
         let (fire, death, sight) = tactical.stats();

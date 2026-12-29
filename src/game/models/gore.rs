@@ -7,12 +7,12 @@ use glam::Quat;
 use wiel_engine::mesh::builder::*;
 use wiel_engine::types::*;
 
-/// Parts of a rigged mesh as a mesh of their own, around the joint `at`.
-fn piece(whole: &MeshData, parts: &[i8], at: [f32; 3]) -> MeshData {
+/// The triangles of a rigged mesh that `keep` chooses, from their number and corners, as a mesh that no rig moves.
+pub fn cut(whole: &MeshData, keep: impl Fn(usize, [&Vertex; 3]) -> bool) -> MeshData {
     let mut out = MeshData { vertices: Vec::new(), indices: Vec::new() };
     let mut place = vec![u16::MAX; whole.vertices.len()];
-    for t in whole.indices.chunks_exact(3) {
-        if t.iter().any(|&i| !parts.contains(&whole.vertices[i as usize].normal[3])) {
+    for (k, t) in whole.indices.chunks_exact(3).enumerate() {
+        if !keep(k, std::array::from_fn(|n| &whole.vertices[t[n] as usize])) {
             continue;
         }
         for &i in t {
@@ -20,13 +20,19 @@ fn piece(whole: &MeshData, parts: &[i8], at: [f32; 3]) -> MeshData {
             if *slot == u16::MAX {
                 *slot = out.vertices.len() as u16;
                 let mut v = whole.vertices[i as usize];
-                v.position = std::array::from_fn(|k| v.position[k] - at[k]);
                 v.normal[3] = 0;
                 out.vertices.push(v);
             }
             out.indices.push(*slot);
         }
     }
+    out
+}
+
+/// Parts of a rigged mesh as a mesh of their own, around the joint `at`.
+fn piece(whole: &MeshData, parts: &[i8], at: [f32; 3]) -> MeshData {
+    let mut out = cut(whole, |_, t| t.iter().all(|v| parts.contains(&v.normal[3])));
+    out.vertices.iter_mut().for_each(|v| v.position = std::array::from_fn(|k| v.position[k] - at[k]));
     out
 }
 

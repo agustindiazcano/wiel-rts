@@ -847,6 +847,13 @@ impl Effects {
         }
     }
 
+    /// The trail of somebody who drags themselves, at `at`.
+    pub fn smear(&mut self, at: Vec3) {
+        let mut rng = crate::game::dice::dice();
+        let decal = Decal { pos: at + Vec3::Y * 0.02, normal: Vec3::Y, radius: rng.gen_range(0.15..0.30), rotation: rng.gen_range(0.0..std::f32::consts::TAU), kind: DecalKind::Blood, color: [0.40, 0.022, 0.022, 0.86] };
+        self.push_decal(decal, 40.0);
+    }
+
     fn push_decal(&mut self, decal: Decal, life: f32) {
         let entry = TimedDecal { decal, life, max_life: life.max(0.5) };
         if self.decals.len() < Self::MAX_DECALS {
@@ -1378,7 +1385,7 @@ impl Effects {
         let mut rng = crate::game::dice::dice();
         self.blast = (pos, 1.0);
         let gy = terrain_height(pos.x, pos.z);
-        if (pos.y - gy).abs() < 3.5 {
+        if (pos.y - gy).abs() < 3.5 && !crate::game::models::relief::digs(pos.x, pos.z) {
             self.push_decal(
                 Decal {
                     pos: Vec3::new(pos.x, gy + 0.03, pos.z),
@@ -2383,7 +2390,7 @@ impl Effects {
         }
 
         // 5. The end of the battle
-        if !player.alive {
+        if player.is_dead() {
             if !menu_open {
                 renderer.submit_hud_gradient([0.0, 0.0, 1.0, 1.0], [[0.030, 0.002, 0.002, 0.55], [0.030, 0.002, 0.002, 0.55], [0.004, 0.001, 0.001, 0.88], [0.004, 0.001, 0.001, 0.88]]);
                 let size = 0.070;
@@ -2394,7 +2401,7 @@ impl Effects {
                 ui::center(renderer, text.as_str(), 0.5, 0.503, 0.0200, ui::DIM);
                 ui::keys_centered(renderer, &[("R", "FIGHT AGAIN"), ("ESC", "MENU")], 0.5, 0.560, 0.0170);
             }
-        } else if !menu_open {
+        } else if !menu_open && player.alive && !player.grip.down() && !player.thrown.off() {
             // 6. Crisp dynamic crosshair: centered in FPS mode, at mouse cursor in 3rd-person
             let (mx, my) = if camera.is_fps() {
                 (0.5, 0.5)

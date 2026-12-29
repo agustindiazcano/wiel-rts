@@ -516,7 +516,7 @@ impl Lab {
                 renderer.submit(MeshId::LabCrate, InstanceRaw::new(Mat4::from_scale_rotation_translation(size, rot, at), tint), at, 0.9 * size.x);
             }
         }
-        self.ragdolls.render(renderer, k, |_| true);
+        self.ragdolls.render(renderer, k, |_, _| true);
         self.render_desks(renderer);
         // The chamber: its core and three hoops at the edge
         let core = Mat4::from_scale_rotation_translation(Vec3::splat(0.55), Quat::IDENTITY, CHAMBER.at);

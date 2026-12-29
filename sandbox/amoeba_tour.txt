@@ -1,0 +1,107 @@
+# CHIMERA OUTBREAK (Lake Valley) full visual & gameplay tour
+fixeddt 0.016
+gfx photoreal
+
+# 1. Space meteorite intro (orbital shot)
+map amoeba
+amoeba seek 1.8
+frames 4
+screenshot target/amoeba_shots/01_space_meteor.png
+
+# 2. Atmospheric fall over the valley lake & barn
+amoeba seek 7.05
+frames 4
+screenshot target/amoeba_shots/02_sky_fall.png
+
+# 3. Impact splash & aquatic creature emerging in the lake
+amoeba seek 9.2
+frames 4
+screenshot target/amoeba_shots/03_lake_impact.png
+
+# 4. Sculpted aquatic amoeba swimming in clear lake with fish, frogs & tactical minimap
+amoeba skip
+frames 6
+amoeba info
+amoeba goto -98 -96
+amoeba dive -8
+amoeba look -2.35 -0.48
+frames 5
+amoeba info
+screenshot target/amoeba_shots/04_dive.png
+
+# Approach the east windows from outside the barn.
+amoeba biomass 220
+amoeba stage 3
+amoeba phase 1
+amoeba goto -27 -40
+amoeba look -1.29 -0.14
+frames 6
+amoeba break 4
+frames 3
+screenshot target/amoeba_shots/05_barn.png
+
+amoeba nest -32 -28
+amoeba abduct 0
+amoeba abduct 1
+amoeba abduct 2
+amoeba layer nest
+frames 6
+amoeba info
+screenshot target/amoeba_shots/06_heart.png
+amoeba focus -34 -22 9 0.39
+frames 5
+screenshot target/amoeba_shots/07_wall.png
+
+amoeba layer surface
+amoeba view third
+amoeba goto 35 62
+amoeba nest 35 62
+amoeba phase 2
+amoeba spawn leaper
+frames 12
+amoeba spawn abductor
+frames 12
+amoeba spawn spitter
+frames 12
+amoeba spawn brute
+amoeba drive unit 3
+amoeba view first
+amoeba look 0.4 -0.16
+frames 4
+amoeba info
+screenshot target/amoeba_shots/08_brute.png
+amoeba possess 3
+amoeba goto 94 69
+amoeba look 0.62 -0.14
+amoeba view first
+frames 5
+amoeba info
+screenshot target/amoeba_shots/09_host.png
+amoeba mutate
+amoeba view third
+amoeba goto 96 65
+amoeba frame 25 0.6 3.8
+frames 5
+screenshot target/amoeba_shots/10_mutation.png
+amoeba frame off
+
+# Let the trucks drive the whole approach and unload under their own AI.
+amoeba drive alpha
+amoeba phase 3
+amoeba focus 49 40 29 0.8
+fixeddt 0.05
+frames 210
+amoeba info
+screenshot target/amoeba_shots/10b_roadblock.png
+amoeba phase 4
+amoeba focus 40 62 36 0
+frames 236
+amoeba select all
+amoeba order attack
+frames 16
+amoeba info
+screenshot target/amoeba_shots/11_convoy.png
+amoeba menu on
+frames 2
+screenshot target/amoeba_shots/12_evolution.png
+quit
