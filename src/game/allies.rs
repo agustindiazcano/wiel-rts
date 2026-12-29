@@ -1816,14 +1816,19 @@ impl AllyManager {
         healed
     }
 
-    /// Invokes `f(head_world_pos, hp_ratio, vital)` for every damaged ally (zero allocations).
+    /// Invokes `f(head_world_pos, hp_ratio, vital, selected)` for every damaged, downed, or selected ally (zero allocations).
     #[inline]
-    pub fn for_each_damaged(&self, mut f: impl FnMut(Vec3, f32, Vital)) {
+    pub fn for_each_bar(&self, mut f: impl FnMut(Vec3, f32, Vital, bool)) {
         for ally in &self.allies {
-            if ally.hp < ally.max_hp - 0.5 && !matches!(ally.vital, Vital::Dead(_)) {
-                let head_pos = ally.feet() + Vec3::Y * (1.85 - 1.3 * ally.fall);
+            if matches!(ally.vital, Vital::Dead(_)) {
+                continue;
+            }
+            let damaged = ally.hp < ally.max_hp - 0.5;
+            let downed = !matches!(ally.vital, Vital::Up);
+            if damaged || downed || ally.selected {
+                let head_pos = ally.feet() + Vec3::Y * (1.92 - 1.3 * ally.fall);
                 let ratio = (ally.hp / ally.max_hp.max(0.001)).clamp(0.0, 1.0);
-                f(head_pos, ratio, ally.vital);
+                f(head_pos, ratio, ally.vital, ally.selected);
             }
         }
     }
@@ -1940,8 +1945,7 @@ impl AllyManager {
             }
 
             if ally.muzzle_timer > 0.0 {
-                let m = soldier::flash_matrix(weapon_mat, weapon, 0.08 + pose.recoil * 0.18, pose.recoil * 3.1);
-                submit_part(renderer, MeshId::Particle, m, [1.0, 0.86, 0.32, 2.3], ground);
+                soldier::submit_muzzle_flash(renderer, weapon_mat, weapon, pose.recoil, false);
             }
         }
     }

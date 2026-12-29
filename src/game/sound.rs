@@ -95,7 +95,7 @@ fn weapon_sound(weapon: WeaponKind) -> Option<Sfx> {
         // Continuous, see `Loop::Flame`.
         WeaponKind::Flamethrower => None,
         // See `gunshot`.
-        WeaponKind::Shotgun | WeaponKind::GrenadeLauncher | WeaponKind::MissileLauncher | WeaponKind::Revolver | WeaponKind::Sniper | WeaponKind::Gatling | WeaponKind::Plasma | WeaponKind::SmartGun => None,
+        WeaponKind::Shotgun | WeaponKind::GrenadeLauncher | WeaponKind::MissileLauncher | WeaponKind::Revolver | WeaponKind::Sniper | WeaponKind::Gatling | WeaponKind::Plasma | WeaponKind::SmartGun | WeaponKind::MeltaGun => None,
         _ => None,
     }
 }
@@ -299,6 +299,13 @@ impl Soundscape {
             WeaponKind::Gatling => return self.play_as(Sfx::Heavy, muzzle, 1.0, 1.12),
             WeaponKind::SmartGun => return self.play_as(Sfx::M249, muzzle, 0.85, 1.22),
             WeaponKind::Plasma => return self.play_as(Sfx::Plasma, muzzle, 1.0, 1.0),
+            WeaponKind::MeltaGun => {
+                // Deep thunderous sub-atomic thermal fusion roar: low-pitched plasma + ignition + bass punch
+                self.play_as(Sfx::Plasma, muzzle, 1.25, 0.56);
+                self.play_as(Sfx::Ignition, muzzle, 1.15, 0.85);
+                self.play_as(Sfx::Boom, muzzle, 0.45, 1.48);
+                return;
+            }
             _ => {}
         }
         match weapon_sound(weapon) {

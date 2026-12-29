@@ -1330,7 +1330,7 @@ mod tests {
             frame(menu, input)
         };
         let (mut menu, mut input) = (open_list(), InputState::default());
-        for _ in 0..(MAP_COUNT.saturating_sub(MAP_ROWS) * 2 + 4) {
+        for _ in 0..((MAP_COUNT - MAP_ROWS) * 2 + 4) {
             input.handle_scroll(-0.5);
             assert_eq!(frame(&mut menu, &mut input), MenuAction::None);
         }

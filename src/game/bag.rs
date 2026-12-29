@@ -859,13 +859,20 @@ fn drawing(kind: ItemKind) -> (Strokes, [f32; 3]) {
                 M249 | Mg42 | Bar | SmartGun => HEAVY,
                 MissileLauncher | Bazooka => TUBE,
                 Gatling => ROTARY,
-                GrenadeLauncher | Flamethrower => DRUM,
+                GrenadeLauncher | Flamethrower | MeltaGun => DRUM,
                 AssaultRifle | Plasma => RIFLE,
             },
-            if w == Plasma { [0.45, 0.72, 0.85] } else { STEEL },
+            if w == Plasma {
+                [0.45, 0.72, 0.85]
+            } else if w == MeltaGun {
+                [0.92, 0.56, 0.18]
+            } else {
+                STEEL
+            },
         ),
         ItemKind::Mag(w) => match w {
             M249 | Mg42 | SmartGun | Gatling | Flamethrower => (BELT, [0.42, 0.46, 0.30]),
+            MeltaGun => (BELT, [0.85, 0.46, 0.14]),
             MissileLauncher | Bazooka => (ROCKET, [0.46, 0.50, 0.34]),
             Shotgun | TrenchGun | GrenadeLauncher | Revolver => (SHELLS, if matches!(w, Shotgun | TrenchGun) { [0.70, 0.18, 0.14] } else { [0.56, 0.48, 0.28] }),
             Plasma => (MAG, [0.35, 0.65, 0.85]),

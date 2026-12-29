@@ -7,7 +7,7 @@ use rand::Rng;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 
-use super::effects::Effects;
+use super::effects::{BloodKind, Effects};
 use super::ids::{MapId, MeshId};
 use super::soldier::Outfit;
 use super::world::World;
@@ -16,14 +16,15 @@ use super::zombie::ZombieKind;
 use super::Game;
 
 const MOST: usize = 180;
-const MOST_STAINS: usize = 72;
+const MOST_STAINS: usize = 144;
 /// Seconds that they stay.
 const STAYS: f32 = 26.0;
-const STAIN_STAYS: f32 = 45.0;
+const STAIN_STAYS: f32 = 52.0;
 const GRAVITY: f32 = 13.0;
-const RED: [f32; 3] = [0.16, 0.012, 0.010];
-const ACID: [f32; 3] = [0.17, 0.26, 0.02];
-const OIL: [f32; 3] = [0.018, 0.018, 0.022];
+const RED: [f32; 3] = [0.22, 0.012, 0.010];
+const ZOMBIE_RED: [f32; 3] = [0.14, 0.008, 0.010];
+const ACID: [f32; 3] = [0.68, 0.96, 0.06];
+const OIL: [f32; 3] = [0.016, 0.016, 0.022];
 
 #[derive(Copy, Clone, Debug)]
 struct Gib {
@@ -49,6 +50,7 @@ struct Stain {
     size: f32,
     color: [f32; 3],
     age: f32,
+    glow: bool,
 }
 
 #[derive(Default)]
@@ -92,12 +94,24 @@ impl Gore {
         if self.stains.iter().any(|s| s.at.distance_squared(at) < 0.12 && s.size >= size) {
             return;
         }
-        let stain = Stain { at, size, color, age: 0.0 };
+        let glow = color[1] > color[0] * 1.15 && color[1] > 0.5;
+        let stain = Stain { at, size, color, age: 0.0, glow };
         if self.stains.len() < MOST_STAINS {
             self.stains.push(stain);
         } else if let Some(old) = self.stains.iter_mut().max_by(|a, b| a.age.total_cmp(&b.age)) {
             *old = stain;
         }
+    }
+
+    /// Leaves an expanding wet glossy pool on the floor matching the creature/robot fluid type.
+    pub fn stain_kind(&mut self, at: Vec3, size: f32, kind: BloodKind) {
+        let color = match kind {
+            BloodKind::Human => RED,
+            BloodKind::Zombie => ZOMBIE_RED,
+            BloodKind::AlienAcid => ACID,
+            BloodKind::MachineOil => OIL,
+        };
+        self.stain(at, size, color);
     }
 
     /// Somebody in uniform, whole.
@@ -132,12 +146,13 @@ impl Gore {
         self.stain(feet, 1.1 * scale, blood);
     }
 
-    /// What is left of a machine.
+    /// What is left of a machine: shrapnel and a slick dark oil pool.
     pub fn wreck(&mut self, feet: Vec3, yaw: f32) {
         for k in 0..7 {
             let at = feet + Vec3::new((k % 3) as f32 * 0.2 - 0.2, 0.3 + 0.12 * k as f32, 0.1);
             self.throw(MeshId::Shrapnel, at, yaw + k as f32, feet, 0.8 + 0.1 * (k % 4) as f32, [0.55, 0.60, 0.45, 1.0], OIL, 0.05);
         }
+        self.stain(feet, 1.2, OIL);
     }
 
     /// Whatever an explosion took from a hostile.
@@ -166,10 +181,11 @@ impl Gore {
             for k in 0..if t.whole { 9 } else { 3 } {
                 self.throw(MeshId::Shrapnel, at((k % 3) as f32 * 0.2 - 0.2, 0.5 + 0.15 * k as f32), t.yaw + k as f32, t.from, t.scale * (0.8 + 0.1 * (k % 4) as f32), [0.9, 0.92, 0.96, 1.0], OIL, 0.05);
             }
+            self.stain(t.feet, if t.whole { 1.35 * t.scale } else { 0.75 * t.scale }, OIL);
             return;
         }
         let human = t.kind.beast().is_none() && !t.xeno;
-        let blood = if t.xeno || matches!(t.kind, Scarab | Mantis | Tyrant | Queen) { ACID } else { RED };
+        let blood = if t.xeno || matches!(t.kind, Scarab | Mantis | Tyrant | Queen) { ACID } else { ZOMBIE_RED };
         if t.kind.beast().is_some() {
             // Nothing of theirs comes apart in whole pieces.
             return self.guts(t.feet, t.yaw, t.from, t.scale.clamp(0.8, 2.2), if t.whole { 12 } else { 3 }, blood);
@@ -225,8 +241,8 @@ impl Gore {
             let floor = world.support(Vec2::new(to.x, to.z), g.pos.y + 0.1);
             if to.y - g.half < floor {
                 to.y = floor + g.half;
-                if g.vel.y < -3.0 && n < marks.len() && g.blood != OIL {
-                    marks[n] = (Vec3::new(to.x, floor, to.z), 0.22 + 0.5 * g.half, g.blood);
+                if g.vel.y < -3.0 && n < marks.len() {
+                    marks[n] = (Vec3::new(to.x, floor, to.z), 0.24 + 0.5 * g.half, g.blood);
                     n += 1;
                 }
                 g.vel = Vec3::new(g.vel.x * 0.55, -g.vel.y * 0.28, g.vel.z * 0.55);
@@ -259,10 +275,12 @@ impl Gore {
             if s.at.distance_squared(eye) > 90.0 * 90.0 {
                 continue;
             }
-            let r = s.size * (0.4 + s.age * 1.5).min(1.0) * ((STAIN_STAYS - s.age) / 4.0).clamp(0.0, 1.0);
+            let r = s.size * (0.35 + s.age * 1.4).min(1.0) * ((STAIN_STAYS - s.age) / 4.5).clamp(0.0, 1.0);
             let at = s.at + Vec3::Y * (0.006 + 0.0005 * (k % 12) as f32);
             let m = Mat4::from_scale_rotation_translation(Vec3::new(r, 1.0, r), Quat::from_rotation_y(s.at.x * 5.0), at);
-            renderer.submit(MeshId::Puddle, InstanceRaw::new(m, [s.color[0], s.color[1], s.color[2], 1.0]), at, r + 0.1);
+            let mesh = if s.glow { MeshId::PuddleGlow } else { MeshId::Puddle };
+            let alpha = if s.glow { 1.85 } else { 1.0 };
+            renderer.submit(mesh, InstanceRaw::new(m, [s.color[0], s.color[1], s.color[2], alpha]), at, r + 0.1);
         }
         for g in &self.gibs {
             if g.pos.distance_squared(eye) > 110.0 * 110.0 {
@@ -282,6 +300,16 @@ impl Game {
         for k in 0..self.zombies.torn.len() {
             let t = self.zombies.torn[k];
             self.gore.hostile(&t, self.world.map_id);
+            let kind = if t.kind.is_machine() {
+                BloodKind::MachineOil
+            } else if t.kind == ZombieKind::Soldier {
+                BloodKind::Human
+            } else if t.xeno || matches!(t.kind, ZombieKind::Scarab | ZombieKind::Mantis | ZombieKind::Tyrant | ZombieKind::Queen) {
+                BloodKind::AlienAcid
+            } else {
+                BloodKind::Zombie
+            };
+            self.effects.spawn_gore_burst(t.feet + Vec3::Y * 0.6 * t.scale, t.from, t.scale, kind);
         }
         self.zombies.torn.clear();
     }

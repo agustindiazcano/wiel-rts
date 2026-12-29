@@ -88,6 +88,9 @@ impl ZombieManager {
     /// Under the water or the ground: nobody sees it, nothing reaches it.
     #[inline]
     pub fn hidden(&self, i: usize) -> bool {
+        if self.mind[i].burrow_stage == 2 {
+            return true;
+        }
         match self.kind[i] {
             ZombieKind::Lurker => self.act[i].step == Step::Roam,
             ZombieKind::Worm => self.act[i].step == Step::Hunt,

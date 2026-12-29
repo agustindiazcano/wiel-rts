@@ -28,17 +28,121 @@ fn action(i: usize) -> Rect {
     [0.207 + i as f32 * 0.098, 0.936, 0.096, 0.054]
 }
 
-fn soldier(i: usize, n: usize) -> Rect {
-    let columns = n.min(6);
+/// Selectable unit slot in the fast-access diegetic unit bar.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum UnitSlot {
+    Leader,
+    Ally(usize),
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum UnitIcon {
+    Leader,
+    Rifle,
+    Smg,
+    Gunner,
+    Medic,
+}
+
+fn soldier(i: usize, n: usize, command: bool) -> Rect {
+    let columns = n.min(7);
     let row = i / columns;
     let count = (n - row * columns).min(columns);
-    let step = (0.584 / columns as f32).min(0.131);
+    let step = (0.560 / columns as f32).min(0.086);
+    let base_y = if command { 0.840 } else { 0.868 };
+    let row_gap = 0.094;
     [
-        0.5 + ((i % columns) as f32 - count as f32 * 0.5) * step + 0.002,
-        0.852 - if n > 6 && row == 0 { 0.081 } else { 0.0 },
-        step - 0.004,
-        0.074,
+        0.5 + ((i % columns) as f32 - count as f32 * 0.5) * step + 0.0025,
+        base_y - if n > 7 && row == 0 { row_gap } else { 0.0 },
+        step - 0.005,
+        0.088,
     ]
+}
+
+/// Draws a modeled vector tactical silhouette icon inside `rect` (helmet + role weapon/emblem).
+fn draw_unit_icon(r: &mut Renderer, rect: Rect, kind: UnitIcon, ink: [f32; 4], accent: [f32; 4]) {
+    let [x, y, w, h] = rect;
+    let a = r.hud_aspect();
+    let s = h.min(w * a);
+    let cx = x + w * 0.5;
+    let cy = y + h * 0.5;
+    let sx = |v: f32| v * s / a;
+    let sy = |v: f32| v * s;
+    let box_at = |r: &mut Renderer, ox: f32, oy: f32, bw: f32, bh: f32, col: [f32; 4]| {
+        r.submit_hud_rect(cx + sx(ox - bw * 0.5), cy + sy(oy - bh * 0.5), sx(bw), sy(bh), col);
+    };
+    let round_at = |r: &mut Renderer, ox: f32, oy: f32, bw: f32, bh: f32, rad: f32, col: [f32; 4]| {
+        r.submit_hud_round([cx + sx(ox - bw * 0.5), cy + sy(oy - bh * 0.5), sx(bw), sy(bh)], sy(rad), col, col);
+    };
+
+    // Subtle holographic icon ring backing
+    round_at(r, 0.0, -0.02, 0.92, 0.92, 0.22, ui::hex(0x0B151D, 0.72));
+
+    // Tactical helmet dome + shoulders silhouette
+    round_at(r, 0.0, -0.22, 0.44, 0.34, 0.16, ink);
+    box_at(r, 0.0, -0.11, 0.48, 0.08, ink); // helmet brim
+    round_at(r, 0.0, 0.22, 0.62, 0.30, 0.12, ui::fade(ink, 0.85)); // armored shoulders
+
+    // Visor strip
+    let visor = if kind == UnitIcon::Leader { accent } else { ui::fade(accent, 0.90) };
+    box_at(r, 0.0, -0.18, 0.28, 0.08, visor);
+
+    // Role-specific modeled emblem / weapon silhouette
+    match kind {
+        UnitIcon::Leader => {
+            // Commander star/chevron crest above helmet + carbine silhouette
+            box_at(r, 0.0, -0.44, 0.18, 0.06, accent);
+            box_at(r, 0.0, -0.44, 0.06, 0.18, accent);
+            box_at(r, 0.04, 0.22, 0.68, 0.09, accent);
+            box_at(r, 0.02, 0.31, 0.10, 0.16, accent);
+        }
+        UnitIcon::Rifle => {
+            // Assault rifle across chest: long barrel, receiver, optic, curved mag
+            box_at(r, 0.05, 0.20, 0.74, 0.08, accent);
+            box_at(r, -0.04, 0.13, 0.18, 0.06, ink);
+            box_at(r, 0.04, 0.30, 0.09, 0.16, accent);
+            box_at(r, -0.24, 0.24, 0.16, 0.11, ink);
+        }
+        UnitIcon::Smg => {
+            // Compact SMG: stubby barrel, vertical stick mag, twin speed chevrons
+            box_at(r, 0.02, 0.20, 0.50, 0.10, accent);
+            box_at(r, 0.08, 0.32, 0.07, 0.19, accent);
+            box_at(r, -0.18, 0.20, 0.12, 0.14, ink);
+            box_at(r, 0.34, -0.26, 0.10, 0.05, accent);
+            box_at(r, 0.34, -0.16, 0.10, 0.05, accent);
+        }
+        UnitIcon::Gunner => {
+            // Heavy MG: thick barrel, cooling shroud, wide ammo box, bipod legs
+            box_at(r, 0.06, 0.18, 0.78, 0.11, accent);
+            box_at(r, -0.02, 0.31, 0.24, 0.18, accent);
+            box_at(r, 0.30, 0.30, 0.05, 0.18, ink);
+            box_at(r, 0.38, 0.30, 0.05, 0.18, ink);
+        }
+        UnitIcon::Medic => {
+            // Bold high-contrast medical cross on chest + helmet emblem
+            let cross = ui::GREEN;
+            box_at(r, 0.0, 0.22, 0.34, 0.11, cross);
+            box_at(r, 0.0, 0.22, 0.11, 0.34, cross);
+            box_at(r, 0.0, -0.32, 0.14, 0.05, cross);
+            box_at(r, 0.0, -0.32, 0.05, 0.14, cross);
+        }
+    }
+}
+
+/// 4-segment diegetic health bar for unit cards.
+fn draw_card_hp_bar(r: &mut Renderer, rect: Rect, ratio: f32, col: [f32; 4]) {
+    let [x, y, w, h] = rect;
+    let gap = 0.0018 / r.hud_aspect();
+    let seg_w = (w - gap * 3.0) * 0.25;
+    let ratio = ratio.clamp(0.0, 1.0);
+    for s in 0..4 {
+        let sx = x + s as f32 * (seg_w + gap);
+        r.submit_hud_rect(sx, y, seg_w, h, ui::fade(WHITE, 0.16));
+        let fill = (ratio * 4.0 - s as f32).clamp(0.0, 1.0);
+        if fill > 0.001 {
+            r.submit_hud_rect(sx, y, seg_w * fill, h, col);
+        }
+    }
 }
 
 fn ramp(r: &mut Renderer, rect: Rect, top: f32, bottom: f32) {
@@ -145,18 +249,17 @@ pub(super) fn instruments(
             ui::CYAN,
         );
     }
-    let weapon_w = if command && !wrist { w.min(0.172) } else { w };
-    let projection = display.projection(chest, weapon_w);
+    let projection = display.projection(chest, w);
     let top = if wrist { y + 0.047 } else { 0.864 };
     let origin = projection.unwrap_or(Vec2::new(x, top));
     let (left, top) = (origin.x, origin.y);
     if projection.is_some() {
-        edge(r, [left - 0.01, top - 0.01, weapon_w + 0.065, 0.136], 0.93, false);
+        edge(r, [left - 0.01, top - 0.01, w + 0.065, 0.136], 0.93, false);
         r.submit_hud_rect(left - 0.021, top + 0.033, 0.016, 0.002, ui::CYAN);
     } else {
         edge(
             r,
-            [0.0, top - 0.012, weapon_w + if command { 0.035 } else { 0.10 }, 0.148],
+            [0.0, top - 0.012, w + 0.10, 0.148],
             if wrist { 0.92 } else { 0.63 },
             false,
         );
@@ -164,11 +267,11 @@ pub(super) fn instruments(
     let few = p.ammo <= (p.max_ammo / 5).max(3).min(p.max_ammo);
     let ammo = if few { CORAL } else { WHITE };
     let stat = p.inventory.active_stats();
-    ui::text_in(r, stat.name, left, top, weapon_w, 0.019, LIME);
+    ui::text_in(r, stat.name, left, top, w, 0.019, LIME);
     t.clear();
     let _ = write!(t, "{:02}", p.ammo);
-    ui::text_in(r, t.as_str(), left, top + 0.029, weapon_w * 0.42, 0.049, ammo);
-    let used = ui::width(r, t.as_str(), 0.049).min(weapon_w * 0.42);
+    ui::text_in(r, t.as_str(), left, top + 0.029, w * 0.42, 0.049, ammo);
+    let used = ui::width(r, t.as_str(), 0.049).min(w * 0.42);
     t.clear();
     let _ = write!(t, "/ {}", p.max_ammo);
     ui::text_in(
@@ -176,17 +279,17 @@ pub(super) fn instruments(
         t.as_str(),
         left + used + 0.005,
         top + 0.055,
-        weapon_w * 0.29,
+        w * 0.29,
         0.021,
         MIST,
     );
     t.clear();
     let _ = write!(t, "{} MAG", p.inventory.mags());
-    ui::right(r, t.as_str(), left + weapon_w, top + 0.057, 0.015, WHITE);
+    ui::right(r, t.as_str(), left + w, top + 0.057, 0.015, WHITE);
     ui::right(
         r,
         p.fire_mode.label(),
-        left + weapon_w,
+        left + w,
         top + 0.031,
         0.015,
         ui::CYAN,
@@ -199,7 +302,7 @@ pub(super) fn instruments(
             if few { CORAL } else { LIME },
         )
     };
-    ui::bar(r, [left, top + 0.087, weapon_w, 0.005], fill, ink);
+    ui::bar(r, [left, top + 0.087, w, 0.005], fill, ink);
     t.clear();
     let kind = match p.ready {
         ItemKind::Smoke => "SMOKE",
@@ -207,7 +310,7 @@ pub(super) fn instruments(
         _ => "FRAG",
     };
     let _ = write!(t, "G   {kind}  {}", p.inventory.pack.count(p.ready));
-    ui::text_in(r, t.as_str(), left, top + 0.103, weapon_w * 0.54, 0.015, WHITE);
+    ui::text_in(r, t.as_str(), left, top + 0.103, w * 0.54, 0.015, WHITE);
     let state = if p.is_reloading() {
         "RELOADING"
     } else if p.ammo == 0 && p.inventory.mags() == 0 {
@@ -222,7 +325,7 @@ pub(super) fn instruments(
     ui::right(
         r,
         state,
-        left + weapon_w,
+        left + w,
         top + 0.103,
         0.015,
         if p.is_reloading() { LIME } else { ammo },
@@ -254,9 +357,35 @@ impl Game {
             .map(|(_, o)| o.0)
     }
 
-    pub(super) fn clicked_unit(&self) -> Option<usize> {
-        let n = self.allies.allies.len().min(12);
-        (0..n).find(|&i| contains(soldier(i, n), self.ops_pointer()))
+    /// True when the fast-access diegetic unit bar is shown and clickable.
+    pub(super) fn unit_bar_visible(&self) -> bool {
+        let command = self.camera.is_command();
+        if command {
+            return true;
+        }
+        let aiming = self.camera.is_fps() && self.player.sights > 0.45;
+        !aiming
+            && !self.suit.on
+            && self.vehicles.driving.is_none()
+            && self.cabin.is_none()
+            && !self.works.active
+            && self.allies.count() > 0
+    }
+
+    pub(super) fn clicked_unit_card(&self) -> Option<UnitSlot> {
+        if !self.unit_bar_visible() {
+            return None;
+        }
+        let command = self.camera.is_command();
+        let allies_n = self.allies.allies.len().min(11);
+        let total = 1 + allies_n;
+        let p = self.ops_pointer();
+        for slot in 0..total {
+            if contains(soldier(slot, total, command), p) {
+                return Some(if slot == 0 { UnitSlot::Leader } else { UnitSlot::Ally(slot - 1) });
+            }
+        }
+        None
     }
 
     pub(super) fn operations(&self, r: &mut Renderer) {
@@ -264,29 +393,34 @@ impl Game {
         let help = self.input.is_key_down(KeyCode::F6);
         let aiming = self.camera.is_fps() && self.player.sights > 0.45;
         if command {
-            self.draw_command_strip(r, help);
+            self.draw_command_strip(r);
+        } else if self.unit_bar_visible() {
+            self.draw_unit_bar(r, false);
+            ui::keys_centered(
+                r,
+                &[("J", "ORDERS"), ("V", "COMMAND"), ("I", "PACK"), ("F6", "KEYS")],
+                0.5,
+                0.962,
+                0.014,
+            );
         } else if !aiming
             && !self.suit.on
             && self.vehicles.driving.is_none()
             && self.cabin.is_none()
             && !self.works.active
         {
-            let list: &[(&str, &str)] = if self.allies.count() > 0 {
-                &[
-                    ("J", "ORDERS"),
-                    ("V", "COMMAND"),
-                    ("I", "PACK"),
-                    ("F6", "HOLD FOR KEYS"),
-                ]
-            } else {
+            ui::keys_centered(
+                r,
                 &[
                     ("C", "VIEW"),
                     ("B", "ARMORY"),
                     ("I", "PACK"),
                     ("F6", "HOLD FOR KEYS"),
-                ]
-            };
-            ui::keys_centered(r, list, 0.5, 0.954, 0.016);
+                ],
+                0.5,
+                0.954,
+                0.016,
+            );
         }
         if help {
             let rows: &[(&str, &str)] = if command {
@@ -327,8 +461,8 @@ impl Game {
         }
     }
 
-    fn draw_command_strip(&self, r: &mut Renderer, help: bool) {
-        let n = self.allies.allies.len().min(12);
+    fn draw_command_strip(&self, r: &mut Renderer) {
+        let total = 1 + self.allies.allies.len().min(11);
         let mouse = self.ops_pointer();
         let mut label = StackText::<64>::new();
         let mode = if self.tracking { "TRACKING" } else { "COMMAND" };
@@ -338,11 +472,7 @@ impl Game {
             self.allies.selected_count() + self.player_selected as u32
         );
         ui::center(r, label.as_str(), 0.5, 0.087, 0.017, LIME);
-        let y = match n {
-            0 => 0.89,
-            1..=6 => 0.81,
-            _ => 0.73,
-        };
+        let y = if total > 7 { 0.715 } else { 0.808 };
         ui::keys_centered(
             r,
             &[("RMB", "MOVE"), ("V", "EXIT"), ("F6", "HOLD FOR KEYS")],
@@ -350,130 +480,7 @@ impl Game {
             y,
             0.015,
         );
-        for (i, a) in self.allies.allies.iter().take(n).enumerate() {
-            let rect @ [x, y, w, h] = soldier(i, n);
-            let hover = contains(rect, mouse);
-            let up = a.is_up();
-            let accent = if !up {
-                CORAL
-            } else if a.selected {
-                LIME
-            } else {
-                ui::CYAN
-            };
-            let role = match a.role {
-                Role::Rifleman => "RIFLE",
-                Role::Smg => "SMG",
-                Role::Gunner => "GUNNER",
-                Role::Medic => "MEDIC",
-            };
-            let state = if !up {
-                "DOWN"
-            } else if a.reload > 0.0 {
-                "RELOAD"
-            } else if a.brain.supporting {
-                "SUPPORT"
-            } else if a.brain.hold {
-                "HOLD"
-            } else if a.brain.goal == Goal::Advance {
-                "ADVANCE"
-            } else if a.sights > 0.5 {
-                "AIM"
-            } else if a.brain.goal == Goal::Cover {
-                "COVER"
-            } else {
-                "HIP"
-            };
-            let shade = if hover {
-                0x374858
-            } else if a.selected {
-                0x26382F
-            } else {
-                0x121C25
-            };
-            r.submit_hud_rect(x, y, w, h, ui::hex(shade, 0.94));
-            if a.selected || hover {
-                r.submit_hud_rect(x, y, w, 0.004, accent);
-            }
-            label.clear();
-            let _ = write!(label, "{:02}  {role}", i + 1);
-            ui::text_in(
-                r,
-                label.as_str(),
-                x + 0.006,
-                y + 0.012,
-                w - 0.022,
-                0.016,
-                accent,
-            );
-            if a.selected {
-                r.submit_hud_icon(
-                    Icon::Check,
-                    [x + w - 0.017, y + 0.011, 0.015 / r.hud_aspect(), 0.015],
-                    accent,
-                );
-            }
-            label.clear();
-            let _ = write!(label, "{state}   {}", a.roe.label());
-            ui::text_in(
-                r,
-                label.as_str(),
-                x + 0.006,
-                y + 0.039,
-                w - 0.012,
-                0.014,
-                WHITE,
-            );
-            ui::bar(
-                r,
-                [x + 0.006, y + h - 0.012, w - 0.012, 0.004],
-                a.hp / a.max_hp.max(1.0),
-                if a.hp <= 0.3 * a.max_hp {
-                    CORAL
-                } else {
-                    accent
-                },
-            );
-            if hover && !help {
-                label.clear();
-                let _ = write!(
-                    label,
-                    "{role}    /    {} HP    /    {}    /    {}",
-                    a.hp.max(0.0).ceil(),
-                    a.fire_posture.label(),
-                    a.roe.label()
-                );
-                ui::notice(r, label.as_str(), 0.671, 0.017, WHITE);
-            }
-            if up && (a.selected || hover) {
-                if let Some(pos) = self.camera.world_to_screen01(a.feet() + Vec3::Y * 2.13) {
-                    if (0.14..0.73).contains(&pos.y) && (0.02..0.98).contains(&pos.x) {
-                        let d = 0.031;
-                        r.submit_hud_round(
-                            [
-                                pos.x - 0.5 * d / r.hud_aspect(),
-                                pos.y - d,
-                                d / r.hud_aspect(),
-                                d,
-                            ],
-                            d * 0.5,
-                            if hover { LIME } else { ui::DARK },
-                            if hover { LIME } else { ui::DARK },
-                        );
-                        label.clear();
-                        let _ = write!(label, "{}", i + 1);
-                        ui::center(
-                            r,
-                            label.as_str(),
-                            pos.x,
-                            pos.y - 0.023,
-                            0.015,
-                            if hover { ui::DARK } else { accent },
-                        );
-                    }
-                }
-            }
-        }
+        self.draw_unit_bar(r, true);
         for (i, &(_, key, name)) in ORDERS.iter().enumerate() {
             let rect @ [x, y, w, h] = action(i);
             let over = contains(rect, mouse);
@@ -498,22 +505,213 @@ impl Game {
             );
         }
     }
+
+    /// Diegetic fast-access unit bar (Total War / Dawn of War / Men of War style) with modeled
+    /// unit silhouettes, segmented HP bars, live status readouts, and world-space hover tethers.
+    fn draw_unit_bar(&self, r: &mut Renderer, command: bool) {
+        let allies_n = self.allies.allies.len().min(11);
+        let total = 1 + allies_n;
+        let mouse = self.ops_pointer();
+        let mut label = StackText::<64>::new();
+        let aspect = r.hud_aspect();
+
+        for slot in 0..total {
+            let rect @ [x, y, w, h] = soldier(slot, total, command);
+            let hover = !self.camera.is_fps() && contains(rect, mouse);
+
+            let (selected, up, hp_ratio, icon, callsign, role_txt, state_txt, world_head, detail_hp, detail_posture, detail_roe) =
+                if slot == 0 {
+                    let hp = (self.player.hp / self.player.max_hp.max(1.0)).clamp(0.0, 1.0);
+                    let st = if !self.player.alive {
+                        "KIA"
+                    } else if self.player.is_reloading() {
+                        "RELOAD"
+                    } else if self.player.sights > 0.5 {
+                        "AIM"
+                    } else if self.player.is_sprinting {
+                        "SPRINT"
+                    } else {
+                        "LEAD"
+                    };
+                    (
+                        self.player_selected || !command,
+                        self.player.alive,
+                        hp,
+                        UnitIcon::Leader,
+                        "HQ",
+                        "CDR",
+                        st,
+                        self.player.world_pos() + Vec3::Y * 2.15,
+                        self.player.hp.max(0.0).ceil(),
+                        "COMMANDER",
+                        self.player.fire_mode.label(),
+                    )
+                } else {
+                    let i = slot - 1;
+                    let a = &self.allies.allies[i];
+                    let up = a.is_up();
+                    let (icon, role_txt) = match a.role {
+                        Role::Rifleman => (UnitIcon::Rifle, "RFL"),
+                        Role::Smg => (UnitIcon::Smg, "SMG"),
+                        Role::Gunner => (UnitIcon::Gunner, "HMG"),
+                        Role::Medic => (UnitIcon::Medic, "MED"),
+                    };
+                    let st = if !up {
+                        "DOWN"
+                    } else if a.reload > 0.0 {
+                        "RLD"
+                    } else if a.brain.supporting {
+                        "SUP"
+                    } else if a.brain.hold {
+                        "HLD"
+                    } else if a.brain.goal == Goal::Advance {
+                        "ADV"
+                    } else if a.sights > 0.5 {
+                        "AIM"
+                    } else if a.brain.goal == Goal::Cover {
+                        "COV"
+                    } else {
+                        "RDY"
+                    };
+                    (
+                        a.selected,
+                        up,
+                        (a.hp / a.max_hp.max(1.0)).clamp(0.0, 1.0),
+                        icon,
+                        "",
+                        role_txt,
+                        st,
+                        a.feet() + Vec3::Y * 2.15,
+                        a.hp.max(0.0).ceil(),
+                        a.fire_posture.label(),
+                        a.roe.label(),
+                    )
+                };
+
+            let accent = if !up {
+                CORAL
+            } else if selected {
+                LIME
+            } else if hover {
+                WHITE
+            } else {
+                ui::CYAN
+            };
+
+            // Recessed diegetic holographic card plate + selection/hover glow
+            if selected || hover {
+                r.submit_hud_glow(rect, 0.014, ui::fade(accent, if hover { 0.34 } else { 0.22 }));
+            }
+            let (top_bg, bot_bg) = if hover {
+                (ui::hex(0x283A47, 0.94), ui::hex(0x131E27, 0.96))
+            } else if selected {
+                (ui::hex(0x1E312B, 0.94), ui::hex(0x0E1918, 0.96))
+            } else {
+                (ui::hex(0x111B24, 0.88), ui::hex(0x080E14, 0.92))
+            };
+            r.submit_hud_round(rect, 0.005, top_bg, bot_bg);
+
+            // Diegetic visor corner brackets & top selection bar
+            let bw = 0.006 / aspect;
+            let bt = 0.0016;
+            r.submit_hud_rect(x, y, bw, bt, accent);
+            r.submit_hud_rect(x + w - bw, y, bw, bt, accent);
+            r.submit_hud_rect(x, y + h - bt, bw, bt, ui::fade(accent, 0.65));
+            r.submit_hud_rect(x + w - bw, y + h - bt, bw, bt, ui::fade(accent, 0.65));
+            if selected || hover {
+                r.submit_hud_rect(x + 0.003, y, w - 0.006, 0.0032, accent);
+            }
+
+            // Callsign badge top-left, live state pill top-right
+            label.clear();
+            if slot == 0 {
+                let _ = write!(label, "{callsign}");
+            } else {
+                let _ = write!(label, "{:02}", slot);
+            }
+            ui::text(r, label.as_str(), x + 0.005, y + 0.007, 0.0125, accent);
+            ui::right(r, state_txt, x + w - 0.005, y + 0.007, 0.0115, if !up { CORAL } else { MIST });
+
+            // Modeled procedural unit silhouette icon
+            let icon_rect = [x + 0.004, y + 0.021, w - 0.008, h - 0.044];
+            let icon_ink = if !up { ui::fade(CORAL, 0.85) } else { WHITE };
+            draw_unit_icon(r, icon_rect, icon, icon_ink, accent);
+
+            // Role tag just above segmented HP bar
+            ui::center(r, role_txt, x + w * 0.5, y + h - 0.024, 0.0115, if selected { WHITE } else { MIST });
+
+            // 4-segment diegetic health bar along card bottom
+            let hp_col = if !up || hp_ratio <= 0.30 {
+                CORAL
+            } else if hp_ratio <= 0.60 {
+                ui::hex(0xFFCA66, 1.0)
+            } else if selected {
+                LIME
+            } else {
+                ui::GREEN
+            };
+            draw_card_hp_bar(r, [x + 0.005, y + h - 0.0095, w - 0.010, 0.0048], hp_ratio, hp_col);
+
+            // Hover telemetry bar + diegetic world-space callsign tether over the 3D soldier
+            if hover {
+                label.clear();
+                let _ = write!(
+                    label,
+                    "{}  /  {detail_hp:.0} HP  /  {detail_posture}  /  {detail_roe}",
+                    if slot == 0 { "COMMANDER" } else { role_txt }
+                );
+                ui::notice(r, label.as_str(), if total > 7 { 0.655 } else { 0.745 }, 0.016, WHITE);
+            }
+            if up && (hover || (command && selected)) {
+                if let Some(pos) = self.camera.world_to_screen01(world_head) {
+                    if (0.10..0.82).contains(&pos.y) && (0.02..0.98).contains(&pos.x) {
+                        let d = 0.028;
+                        let badge = [pos.x - 0.5 * d / aspect, pos.y - d - 0.006, d / aspect, d];
+                        r.submit_hud_glow(badge, 0.012, ui::fade(accent, 0.38));
+                        r.submit_hud_round(
+                            badge,
+                            d * 0.5,
+                            if hover { LIME } else { ui::hex(0x0A131A, 0.92) },
+                            if hover { LIME } else { ui::hex(0x060B10, 0.96) },
+                        );
+                        label.clear();
+                        if slot == 0 {
+                            let _ = write!(label, "HQ");
+                        } else {
+                            let _ = write!(label, "{slot}");
+                        }
+                        ui::center(
+                            r,
+                            label.as_str(),
+                            pos.x,
+                            pos.y - d + 0.001,
+                            0.0135,
+                            if hover { ui::DARK } else { accent },
+                        );
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[test]
 fn roster_targets_match_the_visible_slots() {
-    let weapon_right = 0.024 + 0.172;
-    assert!(weapon_right < action(0)[0]);
-    for n in 1..=12 {
-        for i in 0..n {
-            let [x, y, w, h] = soldier(i, n);
-            assert!(x > weapon_right && x > 0.20 && x + w < 0.80 && y + h < action(0)[1]);
-            for p in [
-                Vec2::new(x + w * 0.5, y + h * 0.5),
-                Vec2::new(x + w + 0.001, y + h * 0.5),
-            ] {
-                let hit = (0..n).find(|&j| contains(soldier(j, n), p));
-                assert_eq!(hit, if p.x < x + w { Some(i) } else { None });
+    for command in [false, true] {
+        for n in 1..=12 {
+            for i in 0..n {
+                let [x, y, w, h] = soldier(i, n, command);
+                assert!(x > 0.18 && x + w < 0.82, "slot {i}/{n} out of horizontal bounds: {x}..{}", x + w);
+                if command {
+                    assert!(y + h < action(0)[1], "slot {i}/{n} overlaps command orders");
+                }
+                for p in [
+                    Vec2::new(x + w * 0.5, y + h * 0.5),
+                    Vec2::new(x + w + 0.001, y + h * 0.5),
+                ] {
+                    let hit = (0..n).find(|&j| contains(soldier(j, n, command), p));
+                    assert_eq!(hit, if p.x < x + w { Some(i) } else { None });
+                }
             }
         }
     }

@@ -123,7 +123,7 @@ impl AmoebaGame {
         let outfit = h.role.outfit(h.seed);
         if h.role.armed() {
             let gun = Mat4::from_translation(Vec3::new(-0.15, -0.20 + walk, 0.40 - 0.05 * self.strike)) * Mat4::from_rotation_x(-0.05 * self.strike);
-            soldier::submit_viewmodel(renderer, view, gun, h.role.weapon(), 0.0, None, outfit, [1.0; 4]);
+            soldier::submit_viewmodel(renderer, view, gun, h.role.weapon(), 0.0, 0.0, None, outfit, [1.0; 4]);
             return;
         }
         // A neighbor: loose hands low in the view, palms down, that swing with the steps and grab in a blow
