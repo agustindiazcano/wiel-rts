@@ -3,6 +3,11 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## After joining #114 to #117 (2026-12-29)
+
+- [ ] 🟡 The flash of the melta gun covers the whole screen in first person (`sandbox/weapon_fx_tour.txt`, HIGH, by day). Decide whether it stays.
+- [ ] 🟢 `the_whole_mission_can_be_done_on_foot` (`hollow.rs`) still fails with `WIEL_SEED=12`, 1 of 132 seeds. CI always uses seed 0, which passes.
+
 ## FPS, firefighting and ground vehicles (2026-12-29)
 
 - [x] Tune first-person recoil, spread and rapid semi-auto input. Check tactical grenade smoke.
