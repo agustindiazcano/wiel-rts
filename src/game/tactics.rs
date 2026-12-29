@@ -153,7 +153,7 @@ impl Game {
                     nv += 1;
                 }
             }
-            self.nav.tactical.refresh_sight(&viewers[..nv]);
+            self.nav.refresh_sight(&viewers[..nv]);
         }
         let hunted = self.prey.len().min(self.zombies.hunted);
         let mut leads = [Vec2::ZERO; 8];

@@ -6,14 +6,40 @@
 use glam::Vec2;
 
 use crate::game::tactics_grid::TacticalGrid;
+use crate::game::wits::Wits;
 
 const DEATH_RING: usize = 32;
 pub const PACKS: usize = 4;
 const DIRECTOR_PERIOD: f32 = 0.25;
 /// Maximum simultaneous burrowing/vent ambushers so attacks feel tense, never spammy.
 const MAX_AMBUSHERS: u8 = 2;
-/// Minimum seconds between two subsurface/vent ambush launches.
+/// Base minimum seconds between two subsurface/vent ambush launches (shortens when player camps).
 const AMBUSH_COOLDOWN: f32 = 7.0;
+/// Maximum prey targets tracked for Half-Life 2 style attack/flank slot arbitration.
+const SLOT_TARGETS: usize = 8;
+
+/// Half-Life 2 style tactical attack slot assigned per target so packs split into pincers
+/// instead of conga-lining straight down the center.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum AttackSlot {
+    /// Direct frontal pressure (capped to 2 smart units per target; heavies always qualify).
+    Frontal,
+    /// Left-flank pincer route (`side = -1`).
+    FlankLeft,
+    /// Right-flank pincer route (`side = +1`).
+    FlankRight,
+}
+
+impl AttackSlot {
+    #[inline]
+    pub fn flank_side(self) -> i8 {
+        match self {
+            Self::Frontal => 0,
+            Self::FlankLeft => -1,
+            Self::FlankRight => 1,
+        }
+    }
+}
 
 #[derive(Copy, Clone, Debug, Default)]
 struct DeathRecord {
@@ -44,15 +70,6 @@ impl PackPhase {
             Self::Adapted => "adapted",
         }
     }
-}
-
-/// Split-group role during `PackPhase::Adapted`.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum PackRole {
-    /// Frontal pressure / distraction to lock player gaze forward (~30%).
-    Anvil,
-    /// Flanking / breaching / ambushing group striking from the side or rear (~70%).
-    Hammer,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -94,6 +111,15 @@ pub struct TacticalDirector {
     pub reorganizations: u32,
     /// Total subsurface/vent ambushes launched (for diagnostics/tests).
     pub ambushes_launched: u32,
+    /// Per-frame Half-Life 2 style slot counters per prey target (zero alloc).
+    frontal_used: [u8; SLOT_TARGETS],
+    flank_l_used: [u8; SLOT_TARGETS],
+    flank_r_used: [u8; SLOT_TARGETS],
+    /// Alien: Isolation / MGSV adaptive counter-tactics: detects static camping to escalate ambushes/pincers.
+    camp_pos: Vec2,
+    camp_time: f32,
+    /// 0.0 (mobile player) to 1.0 (heavy camping in a killbox).
+    pub camp_pressure: f32,
 }
 
 impl Default for TacticalDirector {
@@ -112,6 +138,12 @@ impl Default for TacticalDirector {
             last_ambush_time: -20.0,
             reorganizations: 0,
             ambushes_launched: 0,
+            frontal_used: [0; SLOT_TARGETS],
+            flank_l_used: [0; SLOT_TARGETS],
+            flank_r_used: [0; SLOT_TARGETS],
+            camp_pos: Vec2::ZERO,
+            camp_time: 0.0,
+            camp_pressure: 0.0,
         }
     }
 }
@@ -121,32 +153,63 @@ impl TacticalDirector {
         *self = Self::default();
     }
 
-    #[inline]
-    pub fn pack_of(index: usize) -> usize {
-        index % PACKS
+    /// Resets per-frame attack/flank slot counters (zero alloc).
+    pub fn begin_frame(&mut self) {
+        self.frontal_used.fill(0);
+        self.flank_l_used.fill(0);
+        self.flank_r_used.fill(0);
     }
 
-    /// Assigns Anvil (30%) vs Hammer (70%) role for a hostile index during `PackPhase::Adapted`.
-    #[inline]
-    pub fn role_of(index: usize, is_heavy: bool) -> PackRole {
-        if is_heavy || index % 10 < 3 {
-            PackRole::Anvil
+    /// Half-Life 2 style slot arbitration: caps simultaneous frontal chargers per target so
+    /// overflow predators automatically split into left and right flanking pincers.
+    pub fn claim_slot(&mut self, target_idx: usize, is_heavy: bool, prefer_side: i8, wits: Wits) -> AttackSlot {
+        let t = target_idx.min(SLOT_TARGETS - 1);
+        if is_heavy {
+            self.frontal_used[t] = self.frontal_used[t].saturating_add(1);
+            return AttackSlot::Frontal;
+        }
+        let max_frontal = match wits {
+            Wits::Drone => 5,
+            Wits::Beast | Wits::Tactical => 2,
+            Wits::Hunter => 0, // Stalker always prefers flanking/blind-side approaches
+        };
+        if self.frontal_used[t] < max_frontal && prefer_side == 0 {
+            self.frontal_used[t] += 1;
+            return AttackSlot::Frontal;
+        }
+        let left = self.flank_l_used[t];
+        let right = self.flank_r_used[t];
+        let pick_left = if left + 1 < right {
+            true
+        } else if right + 1 < left {
+            false
+        } else if prefer_side < 0 {
+            true
+        } else if prefer_side > 0 {
+            false
         } else {
-            PackRole::Hammer
+            left <= right
+        };
+        if pick_left {
+            self.flank_l_used[t] = left.saturating_add(1);
+            AttackSlot::FlankLeft
+        } else {
+            self.flank_r_used[t] = right.saturating_add(1);
+            AttackSlot::FlankRight
         }
     }
 
-    /// Records a hostile death for attrition & killzone tracking.
-    pub fn record_death(&mut self, pos: Vec2, clock: f32, unit_index: usize) {
-        let pack = Self::pack_of(unit_index) as u8;
+    /// Records a hostile death for attrition & killzone tracking using stable `pack_id`.
+    pub fn record_death(&mut self, pos: Vec2, clock: f32, pack_id: usize) {
+        let pack = (pack_id % PACKS) as u8;
         self.deaths[self.death_head] = DeathRecord { pos, time: clock, pack };
         self.death_head = (self.death_head + 1) % DEATH_RING;
         self.death_count = (self.death_count + 1).min(DEATH_RING);
     }
 
     /// Records that a hostile landed melee/bullet damage on prey (resets stall pressure).
-    pub fn record_hit(&mut self, unit_index: usize, clock: f32) {
-        let p = Self::pack_of(unit_index);
+    pub fn record_hit(&mut self, pack_id: usize, clock: f32) {
+        let p = pack_id % PACKS;
         self.packs[p].last_hit_time = clock;
     }
 
@@ -161,14 +224,36 @@ impl TacticalDirector {
         false
     }
 
-    /// Steps the macro director at 4 Hz.
+    /// Steps the macro director at 4 Hz (unconstrained walkability wrapper for tests).
+    #[cfg(test)]
     pub fn update(&mut self, dt: f32, clock: f32, prey_pos: Vec2, tactical: &TacticalGrid) {
+        self.update_walkable(dt, clock, prey_pos, tactical, |_| true);
+    }
+
+    /// Steps the macro director at 4 Hz, validating rally points with `walkable`.
+    pub fn update_walkable<F: Fn(Vec2) -> bool>(
+        &mut self,
+        dt: f32,
+        clock: f32,
+        prey_pos: Vec2,
+        tactical: &TacticalGrid,
+        walkable: F,
+    ) {
         self.timer += dt;
         if self.timer < DIRECTOR_PERIOD {
             return;
         }
         let step = self.timer;
         self.timer = 0.0;
+
+        // Track static player camping (within 8 m radius) to escalate flanking & ambushes.
+        if prey_pos.distance_squared(self.camp_pos) < 8.0 * 8.0 {
+            self.camp_time = (self.camp_time + step).min(20.0);
+        } else {
+            self.camp_pos = prey_pos;
+            self.camp_time = (self.camp_time - step * 2.0).max(0.0);
+        }
+        self.camp_pressure = ((self.camp_time - 4.0) / 8.0).clamp(0.0, 1.0);
 
         // Count recent deaths (last 8 s) per pack and cluster centroid.
         let mut losses = [0u8; PACKS];
@@ -185,13 +270,14 @@ impl TacticalDirector {
             }
         }
 
+        let loss_threshold = if self.camp_pressure > 0.5 { 2 } else { 3 };
         for idx in 0..PACKS {
             let pack = &mut self.packs[idx];
             pack.recent_losses = losses[idx];
             pack.timer += step;
 
-            // Trigger reorganization if this pack lost >= 3 in 8 s OR the wave lost >= 5 in 8 s without landing hits.
-            let heavy_loss = losses[idx] >= 3 || (total_recent >= 5 && clock - pack.last_hit_time > 5.0);
+            // Trigger reorganization if this pack lost >= threshold in 8 s OR the wave lost >= 5 without landing hits.
+            let heavy_loss = losses[idx] >= loss_threshold || (total_recent >= 5 && clock - pack.last_hit_time > 5.0);
 
             match pack.phase {
                 PackPhase::Assault => {
@@ -208,7 +294,7 @@ impl TacticalDirector {
                             prey_pos + Vec2::new(pack.flank_sign * 20.0, 0.0)
                         };
                         pack.rally = tactical
-                            .safe_rally(anchor, prey_pos, 16.0, 32.0)
+                            .safe_rally_walkable(anchor, prey_pos, 16.0, 32.0, &walkable)
                             .unwrap_or_else(|| {
                                 let away = (anchor - prey_pos).normalize_or(Vec2::X);
                                 prey_pos + (away * 22.0 + away.perp() * (pack.flank_sign * 8.0))
@@ -252,7 +338,8 @@ impl TacticalDirector {
     where
         F: FnMut(Vec2) -> bool,
     {
-        if self.active_ambushers >= MAX_AMBUSHERS || clock - self.last_ambush_time < AMBUSH_COOLDOWN {
+        let cd = AMBUSH_COOLDOWN - 2.5 * self.camp_pressure;
+        if self.active_ambushers >= MAX_AMBUSHERS || clock - self.last_ambush_time < cd {
             return None;
         }
         let gaze = prey_gaze.normalize_or(Vec2::Y);
@@ -347,5 +434,24 @@ mod tests {
         // After cooldown, second claim succeeds; third is blocked by MAX_AMBUSHERS = 2.
         assert!(dir.try_claim_ambush(18.0, prey, gaze, &grid, |_| true).is_some());
         assert!(dir.try_claim_ambush(26.0, prey, gaze, &grid, |_| true).is_none());
+    }
+
+    #[test]
+    fn hl2_slots_cap_frontal_chargers_and_balance_pincer_flanks() {
+        let mut dir = TacticalDirector::default();
+        dir.begin_frame();
+        let mut frontal = 0;
+        let mut left = 0;
+        let mut right = 0;
+        for _ in 0..8 {
+            match dir.claim_slot(0, false, 0, Wits::Beast) {
+                AttackSlot::Frontal => frontal += 1,
+                AttackSlot::FlankLeft => left += 1,
+                AttackSlot::FlankRight => right += 1,
+            }
+        }
+        assert_eq!(frontal, 2, "only 2 non-heavy Beasts may claim direct frontal slots");
+        assert_eq!(left, 3, "overflow should balance left flank");
+        assert_eq!(right, 3, "overflow should balance right flank");
     }
 }

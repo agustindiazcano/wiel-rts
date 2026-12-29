@@ -93,6 +93,7 @@ mod leo;
 pub mod shoulder;
 pub mod shock;
 pub mod siege;
+pub mod steering;
 pub mod hollow;
 pub mod vault;
 pub mod exosuit;
@@ -2175,6 +2176,26 @@ impl Game {
         }
         if self.world.map_id == MapId::Chimera {
             self.update_chimera(dt);
+        } else if !self.zombies.signs.is_empty() {
+            // Render generalized subsurface burrow telegraphs (Furrow / Burst) on all maps.
+            for k in 0..self.zombies.signs.len() {
+                match self.zombies.signs[k] {
+                    crate::game::zombie::Sign::Furrow(at) => {
+                        self.effects.spawn_dirt(at);
+                        self.ordnance.smoke(at + Vec3::Y * 0.2, Vec3::Y * 0.7, 0.7, 0.9, 0.30);
+                    }
+                    crate::game::zombie::Sign::Burst(at) => {
+                        for _ in 0..4 {
+                            self.effects.spawn_dirt(at);
+                        }
+                        self.ordnance.smoke(at + Vec3::Y * 0.6, Vec3::Y * 2.0, 2.0, 1.5, 0.28);
+                        self.sound.play(Sfx::Boom, at);
+                        let near = 1.0 - at.distance(self.player.world_pos()) / 28.0;
+                        self.camera.add_shake(0.45 * near.max(0.0), 0.30);
+                    }
+                    _ => {}
+                }
+            }
         }
 
         self.update_hazards(dt);
@@ -2251,6 +2272,9 @@ impl Game {
     fn flame(&mut self, muzzle: Vec3, dir: Vec3, range: f32, damage: f32) {
         self.effects.spawn_flame_jet(muzzle, dir);
         let reach = self.world.trace(muzzle, dir, range).map_or(range, |(t,_)| t + 0.8);
+        let end = muzzle + dir * reach;
+        self.nav.tactical.stamp_fire(Vec2::new(muzzle.x, muzzle.z), Vec2::new(end.x, end.z), 55);
+        self.zombies.suppress_near(muzzle, end, 0.22);
         for item in &mut self.world.loose {
             let offset = item.middle() - muzzle;
             let along = offset.dot(dir);
@@ -2308,6 +2332,8 @@ impl Game {
         let stop = self.world.trace_traffic(origin, dir, near).map(|t| (t, Surface::Metal)).or(stop);
         let reach = stop.map_or(range, |(t, _)| t);
         let end = origin + dir * reach;
+        self.nav.tactical.stamp_fire(Vec2::new(muzzle.x, muzzle.z), Vec2::new(end.x, end.z), 95);
+        self.zombies.suppress_near(muzzle, end, 0.45);
 
         // Torch ground and ignite pools along the beam
         for k in 1..=4 {
@@ -3312,6 +3338,7 @@ impl Game {
 
     fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.noise(at, senses::EXPLOSION);
+        self.nav.tactical.stamp_blast(Vec2::new(at.x, at.z), radius * 1.4, 140);
         self.vehicles.blast(at, radius, damage, &mut self.ordnance);
         self.lab.blast(at);
         self.limp.blast(at, radius);

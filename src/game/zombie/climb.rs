@@ -103,6 +103,15 @@ impl ZombieManager {
         if !climber && !self.heaps(i) {
             return false;
         }
+        // Do not let straight-line obstacle climbing override active flanking or retreat schedules
+        // while far from the target or exposed to gunfire/view cones.
+        if climber && !nav.is_shut(self.position(i)) && rise <= CLAW_REACH {
+            let sched = self.mind[i].schedule;
+            if matches!(sched, crate::game::wits::ScheduleId::FlankCommit | crate::game::wits::ScheduleId::FallBack) {
+                self.flesh[i].hold.bold = false;
+                return false;
+            }
+        }
         let pos = self.position(i);
         let mut hold = self.flesh[i].hold;
         hold.look -= dt;
@@ -110,13 +119,20 @@ impl ZombieManager {
             hold.look = LOOK * (0.8 + 0.4 * self.tint_var[i]);
             let to = goal - pos;
             let d = to.length();
+            let hot_lane = nav.tactical.line_threat(pos, goal) >= 24;
             hold.bold = if nav.clear(pos, goal) && rise <= CLAW_REACH {
                 false
             } else if climber {
-                // Anything higher than it can climb makes it go around.
-                let eye = self.feet(i) + Vec3::Y * TOP;
-                let way = Vec3::new(to.x, 0.0, to.y) / d.max(0.1);
-                world.trace(eye, way, d.min(18.0)).is_none()
+                // Only vault straight over cover when shut in, target is elevated, or close/unwatched;
+                // otherwise let `chase()` route around the flank first!
+                let may_vault = rise > CLAW_REACH || nav.is_shut(pos) || (d < 10.5 && !hot_lane);
+                if may_vault {
+                    let eye = self.feet(i) + Vec3::Y * TOP;
+                    let way = Vec3::new(to.x, 0.0, to.y) / d.max(0.1);
+                    world.trace(eye, way, d.min(18.0)).is_none()
+                } else {
+                    false
+                }
             } else {
                 rise > CLAW_REACH && d < 5.0 || nav.is_shut(pos)
             };

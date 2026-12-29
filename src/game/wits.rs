@@ -52,7 +52,7 @@ impl Wits {
 
     /// Angle between its way and the straight one when it closes in, in radians.
     pub fn flank(self) -> f32 {
-        [0.0, 0.6, 0.0, 0.0][self as usize]
+        [0.0, 0.72, 0.25, 0.72][self as usize]
     }
 
     /// Tactical threat threshold (`0..=255`) above which this tier refuses to walk straight down
@@ -60,9 +60,9 @@ impl Wits {
     pub fn courage(self) -> u8 {
         match self {
             Wits::Drone => 145,    // Mostly fearless, only spills around extreme meatgrinders
-            Wits::Beast => 55,     // Agile predators flank around fire lanes and view cones
-            Wits::Tactical => 45,  // Soldiers/machines respect fire corridors and sightlines
-            Wits::Hunter => 40,
+            Wits::Beast => 22,     // Agile predators immediately flank around view cones and fire lanes
+            Wits::Tactical => 20,  // Soldiers/machines respect fire corridors and sightlines
+            Wits::Hunter => 18,    // Stalker strongly avoids walking down the player's barrel
         }
     }
 }
@@ -102,9 +102,9 @@ impl ScheduleId {
     #[inline]
     pub const fn interrupt_mask(self) -> u32 {
         match self {
-            Self::Advance => COND_UNDER_FIRE | COND_IN_KILLZONE | COND_ALLY_DIED_NEAR | COND_PACK_REGROUP | COND_WALL_AHEAD | COND_CAN_BURROW,
-            Self::PauseAndAssess => COND_CLOSE_COMBAT,
-            Self::FlankCommit => COND_CLOSE_COMBAT | COND_PACK_REGROUP,
+            Self::Advance => COND_UNDER_FIRE | COND_IN_KILLZONE | COND_ALLY_DIED_NEAR | COND_PACK_REGROUP | COND_WALL_AHEAD | COND_CAN_BURROW | COND_EXPOSED_GAZE | COND_WOUNDED,
+            Self::PauseAndAssess => COND_CLOSE_COMBAT | COND_PACK_REGROUP,
+            Self::FlankCommit => COND_CLOSE_COMBAT | COND_PACK_REGROUP | COND_IN_KILLZONE | COND_WOUNDED | COND_CAN_BURROW,
             Self::FallBack => COND_CLOSE_COMBAT,
             Self::WaitForBreach => COND_CLOSE_COMBAT | COND_UNDER_FIRE,
             Self::SubsurfaceAmbush => COND_CLOSE_COMBAT,
@@ -132,13 +132,15 @@ pub fn choose_schedule(wits: Wits, cond: u32, bias: f32) -> ScheduleId {
     if wits != Wits::Drone {
         let mut s = 0.0f32;
         if has(COND_PACK_REGROUP) {
-            s += 0.85;
+            s += 0.92;
         }
         if has(COND_IN_KILLZONE) && has(COND_WOUNDED) {
-            s += 0.55;
+            s += 0.90;
+        } else if has(COND_UNDER_FIRE) && has(COND_WOUNDED) {
+            s += 0.74;
         }
         if has(COND_UNDER_FIRE) && has(COND_ALLY_DIED_NEAR) {
-            s += 0.45;
+            s += 0.62;
         }
         if s > best_score {
             best_score = s;
@@ -148,12 +150,12 @@ pub fn choose_schedule(wits: Wits, cond: u32, bias: f32) -> ScheduleId {
 
     // 2. SubsurfaceAmbush: Dead Space-style dig/vent when eligible and under pressure or exposed.
     if has(COND_CAN_BURROW) {
-        let mut s = 0.42 + bias * 0.20;
+        let mut s = 0.44 + bias * 0.20;
         if has(COND_UNDER_FIRE) || has(COND_IN_KILLZONE) {
             s += 0.40;
         }
         if has(COND_EXPOSED_GAZE) {
-            s += 0.25;
+            s += 0.26;
         }
         if s > best_score {
             best_score = s;
@@ -161,22 +163,22 @@ pub fn choose_schedule(wits: Wits, cond: u32, bias: f32) -> ScheduleId {
         }
     }
 
-    // 3. FlankCommit: route around killzone / view cone via weighted flow field.
+    // 3. FlankCommit: route around killzone / view cone via dual-side weighted flow fields.
     {
         let mut s = match wits {
             Wits::Drone => if has(COND_IN_KILLZONE) && has(COND_ALLY_DIED_NEAR) { 0.62 } else { 0.0 },
-            Wits::Beast => 0.20 + bias * 0.15,
+            Wits::Beast => 0.20 + bias * 0.14,
             Wits::Tactical => 0.18 + bias * 0.12,
-            Wits::Hunter => 0.25,
+            Wits::Hunter => 0.26,
         };
         if has(COND_IN_KILLZONE) {
-            s += 0.42;
+            s += 0.36;
         }
         if has(COND_EXPOSED_GAZE) {
-            s += 0.28;
+            s += 0.34;
         }
         if has(COND_UNDER_FIRE) {
-            s += 0.24;
+            s += 0.22;
         }
         if s > best_score {
             best_score = s;
@@ -184,9 +186,9 @@ pub fn choose_schedule(wits: Wits, cond: u32, bias: f32) -> ScheduleId {
         }
     }
 
-    // 4. PauseAndAssess: brief stop to react when suddenly hitting fire or watching a buddy die.
-    if wits != Wits::Drone && (has(COND_ALLY_DIED_NEAR) || (has(COND_UNDER_FIRE) && !has(COND_IN_KILLZONE))) {
-        let s = 0.50 + bias * 0.25 + if has(COND_ALLY_DIED_NEAR) { 0.22 } else { 0.0 };
+    // 4. PauseAndAssess: quick crouch/evasive sidestep when a buddy dies nearby or first taking fire.
+    if wits != Wits::Drone && (has(COND_ALLY_DIED_NEAR) || (has(COND_UNDER_FIRE) && !has(COND_IN_KILLZONE) && !has(COND_WOUNDED))) {
+        let s = 0.48 + bias * 0.24 + if has(COND_ALLY_DIED_NEAR) { 0.24 } else { 0.0 };
         if s > best_score {
             best_score = s;
             best_id = ScheduleId::PauseAndAssess;
