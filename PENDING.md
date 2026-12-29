@@ -48,6 +48,14 @@
 - [ ] **Dedicated GPU & `--release` benchmarks**: run all presets and `sandbox/bench_graphics.txt` on a dedicated GPU (only Intel UHD 620 measured so far).
 
 - [ ] 🟡 **EFFECTS LAB** (`map fxlab`): the author walks through it and says what to change in the smoke, the snow and the ice.
+- [ ] 🔴 **Phase 2: cover and soldiers** (one pull request per step):
+  - [x] Diagnosis: fixed scenes and numbers (`drill`, `docs/TACTICS.md`).
+  - [ ] 🔴 Ways of following: close, by bounds and stay. One notice of what changed in the map, for cover and paths.
+  - [ ] 🔴 Stillness: who is in cover stays there but for a flank, a grenade, broken cover or an order; `H` keeps the cover.
+  - [ ] 🔴 Placing soldiers in the command view: right click for the place, drag to face.
+  - [ ] 🟡 Lampposts, trees and signs that fall; more cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
+  - [ ] 🟡 Crashes with mass; vehicles by zones and wrecks that stay.
+  - [ ] 🟢 Houses: damage that shows, furniture that breaks, creaks and fire.
 - [ ] 🔴 **SNOW TOWN, a village that can be destroyed** (sections 2, 3, 9.D and 12 of `docs/GAMEPLAY_SYSTEMS_PLAN.md`), in this order:
   - [x] The map: houses from seeds with insides, lake of clear ice, new ambulance and fire engine.
   - [x] Cost of the map: measured again with nothing else on the UHD 620, in LOW it takes 25.3 ms on the street against 23.1 of TOWN, the same from above (26) and has no long frames. The 41.8 ms of before did not come back; the likely cause is another game open at the same time, which took 88 % of the GPU. `sandbox/bench_snowtown_parts.txt` measures it part by part.

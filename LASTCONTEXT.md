@@ -55,6 +55,11 @@
 - **Multi-plane volumetric muzzle flashes & full shooter wiring (`src/game/soldier.rs`, `player.rs`, `allies.rs`, `dday.rs`, `mod.rs`, `exosuit.rs`, `outpost.rs`)**: replaced single octahedron flashes with `soldier::submit_muzzle_flash` (elongated hot core + crossed transverse flash-hider star petals) and wired player, allied squad, enemy riflemen, exosuit (Gatling + rockets + flamer), tank/vehicle cannons, outpost turrets, and plasma cyan tracers. Shotguns emit once per trigger pull instead of once per pellet.
 - **Verified**: `cargo build --profile iter` compiled with 0 warnings; 5/5 targeted unit tests passed (`every_weapon_has_muzzle_profile_and_lighting`, `weapon_muzzle_emits_light_sprites_and_coalesces`, `flame_jet_emits_blackbody_sprites_and_travelling_lights`, `plumes_play_their_part_of_the_sheet`, `muzzle_matches_idle_weapon_matrix`); launched live game window on `EARTH OUTPOST`.
 
+## How the squad uses cover, measured (2026-12-29, branch `feat/cover-diagnosis`)
+- Step 1 of phase 2 (cover, AI and destruction). Nothing changes in the game: `drill.rs` has four fixed scenes and a meter. Numbers and causes in `docs/TACTICS.md`.
+- Causes: the squad follows the player before keeping its cover; `calm` ends the fight when nobody is in sight for 4 s; `hold` calls `leave_cover`.
+- Next: ways of following (close, by bounds, stay), then stillness, then placing soldiers with a drag of the right button.
+
 ## FPS and ground vehicle service (2026-12-29)
 
 - Verified the iter build and 57 targeted tests. Inspected four PHOTOREAL captures at 960x540. The tire and side window together needed 110 service units and left the hull at 240 HP. The complete suite and manual FPS tuning remain unverified.

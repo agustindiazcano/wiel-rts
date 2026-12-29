@@ -33,6 +33,7 @@ pub mod dday;
 pub mod debris;
 pub mod director;
 pub mod dodge;
+pub mod drill;
 pub mod traffic;
 pub mod console;
 pub mod cover;
@@ -367,6 +368,8 @@ pub struct Game {
     // RTS squad control state
     prev_left_down: bool,
     prev_right_down: bool,
+    /// Scene that measures the squad (`drill` in the console)
+    pub drill: drill::Drill,
     select_drag_start: Option<Vec2>,
     /// The player's own soldier in the command view.
     player_selected: bool,
@@ -558,6 +561,7 @@ impl Game {
             pending_skip: false,
             prev_left_down: false,
             prev_right_down: false,
+            drill: drill::Drill::default(),
             select_drag_start: None,
             player_selected: false,
             player_order: None,
@@ -2372,6 +2376,7 @@ impl Game {
         }
         self.feel_fire(dt);
         self.take_bites();
+        self.run_drill(dt);
         self.update_infection(dt);
     }
 

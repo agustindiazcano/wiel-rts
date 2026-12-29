@@ -1,0 +1,25 @@
+# What the fight among cars costs, by turns in one process: the reference for the next changes to the squad.
+# wiel_rts.exe --headless --novsync --maps sandbox/out/empty --script sandbox/bench_drill.txt
+fixeddt 0.016
+god on
+gfx toaster
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 60
+bench 5
+gfx low
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 60
+bench 5
+gfx toaster
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 60
+bench 5
+gfx low
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 60
+bench 5
+quit
