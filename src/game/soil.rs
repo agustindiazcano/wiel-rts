@@ -6,7 +6,7 @@ use glam::{Vec2, Vec3};
 use wiel_engine::renderer::Renderer;
 
 use super::harm::Status;
-use super::models::craters::{Ground, RIM};
+use super::models::craters::{Ground, DEEPEST, RIM};
 use super::models::{relief, terrain_height};
 use super::world::World;
 use super::Game;
@@ -143,6 +143,12 @@ impl Game {
         for s in self.loot.list.iter_mut().filter(|s| near(s.pos) && (s.pos.y - super::models::natural_height(s.pos.x, s.pos.z)).abs() < 2.0) {
             s.pos.y = terrain_height(s.pos.x, s.pos.z);
         }
+        // Bodies fall to the new ground, and the blast takes the rubble that lay on what sank
+        let y = terrain_height(mid.x, mid.y);
+        let wide = Vec2::splat(reach + 0.5);
+        let (lo, hi) = (mid - wide, mid + wide);
+        self.limp.disturb(Vec3::new(lo.x, y - DEEPEST - 1.0, lo.y), Vec3::new(hi.x, y + DEEPEST + 1.0, hi.y));
+        self.ruins.debris.forget(|at| near(at) && relief::change(at.x, at.z) < -0.05 && at.y - super::models::natural_height(at.x, at.z) < 1.5);
         self.world_changed = true;
     }
 
@@ -160,6 +166,7 @@ impl Game {
     /// `ground restore`: as it was made, with the battle going on.
     pub fn restore_ground(&mut self) {
         self.open_ground();
+        self.limp.disturb(Vec3::splat(-1e4), Vec3::splat(1e4));
     }
 }
 

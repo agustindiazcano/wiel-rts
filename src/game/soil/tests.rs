@@ -68,3 +68,30 @@ fn everybody_walks_down_a_crater_and_out() {
     assert!(!game.world.seen(from, to), "who lies in a crater is covered");
     assert!(game.world.seen(from + Vec3::Y * 1.6, to + Vec3::Y * 1.2));
 }
+
+/// `run`, with the bodies too: the game moves them when it draws.
+fn rest(game: &mut Game, seconds: f32) {
+    for _ in 0..(seconds / DT) as usize {
+        game.step(DT, 1280.0, 720.0);
+        game.update_limp();
+    }
+}
+
+#[test]
+fn a_body_at_rest_falls_with_the_ground_under_it() {
+    let mut game = snow();
+    game.allies.allies.clear();
+    game.god_mode = true;
+    game.zombies.settle(FIELD, ZombieKind::Shambler, 254);
+    run(&mut game, 0.1);
+    assert!(game.zombies.hurt(0, 1e6));
+    rest(&mut game, 8.0);
+    let k = game.limp.pool.slot(game.zombies.limp_of(0).expect("a ragdoll")).unwrap();
+    assert!(!game.limp.pool.is_moving(k), "it lies still");
+    let was = game.limp.pool.lies(k).0;
+    game.dig(Vec2::new(was.x, was.z), 2.0);
+    rest(&mut game, 4.0);
+    let hips = game.limp.pool.lies(k).0;
+    let floor = terrain_height(hips.x, hips.z);
+    assert!(hips.y < was.y - 0.3 && (-0.05..0.6).contains(&(hips.y - floor)), "from {was} to {hips}, over a ground at {floor}");
+}
