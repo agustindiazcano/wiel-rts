@@ -54,6 +54,7 @@ pub(super) fn step(game: &Game, feet: Vec3) -> Sfx {
             Some(crate::game::world::vault::LIFT) => Sfx::StepMetal,
             _ => Sfx::StepHard,
         },
+        MapId::SnowTown if crate::game::models::relief::is_hole(p.x, p.y) => Sfx::StepWater,
         MapId::SnowTown if crate::game::models::snowtown::lake(p.x, p.y) < 1.0 => Sfx::StepHard,
         MapId::Amoeba if crate::game::models::amoeba::lake_dist(p.x, p.y) < 1.0 => Sfx::StepWater,
         MapId::Antarctica | MapId::SnowTown => Sfx::StepSnow,

@@ -1669,6 +1669,11 @@ impl AllyManager {
             } else {
                 next
             };
+            if let Some(y) = super::soil::climb_out(ally.pos, next, feet, dt) {
+                ally.lift = y - terrain_height(ally.pos.x, ally.pos.y);
+                (self.velocities[i], ally.vel) = (clamped_vel, clamped_vel);
+                continue;
+            }
             ally.pos = world.settle(next, ALLY_RADIUS, feet);
             if world.town.is_some() || world.city.is_some() {
                 ally.lift = world.tread(ally.pos, feet, dt) - terrain_height(ally.pos.x, ally.pos.y);

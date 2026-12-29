@@ -1,4 +1,4 @@
-# What the craters cost: SNOW TOWN whole and with as many as there can be, in turns (A B B A).
+# What the craters and the broken ice cost: SNOW TOWN whole and with as many as there can be, in turns (A B B A).
 # Run it alone, with --novsync and --maps EMPTY_FOLDER.
 map snowtown
 gfx low
@@ -10,7 +10,7 @@ hud off
 wait 2
 cam pose 20 30 -90 25 0 -40
 wait 0.5
-bench 6
+bench 5
 crater 14 -84.0 2
 crater 21 -84.0 2
 crater 28 -84.0 2
@@ -73,9 +73,14 @@ crater 28 -31.5 2
 crater 35 -31.5 2
 wait 9
 ground info
-bench 6
-bench 6
+bench 5
+bench 5
+ground restore
+ice break 41 32 9
+wait 9
+ground info
+bench 5
+bench 5
 ground restore
 wait 1
-bench 6
-ground info
+bench 5

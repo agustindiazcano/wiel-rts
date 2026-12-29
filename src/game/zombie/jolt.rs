@@ -85,6 +85,25 @@ impl ZombieKind {
 }
 
 impl ZombieManager {
+    /// Those that may be too heavy for ice, with their radius and kilos.
+    pub fn loads(&self, mut f: impl FnMut(Vec2, f32, f32)) {
+        for i in 0..self.death_timer.len() {
+            let kilos = self.kind[i].weight(self.kind[i].is_xeno(self.kin(i)));
+            if kilos > 300.0 && self.death_timer[i] < 0.0 && self.lift[i].abs() < 0.1 && !self.hidden(i) {
+                f(self.position(i), self.radius[i], kilos);
+            }
+        }
+    }
+
+    /// Those that `falls` says, by their place and how much the water holds them, had the ice under the feet.
+    pub fn drop_in(&mut self, falls: impl Fn(Vec2, f32) -> bool) {
+        for i in 0..self.death_timer.len() {
+            if self.lift[i] == 0.0 && falls(self.position(i), self.flesh[i].harm.status.bog) {
+                self.lift[i] = -crate::game::models::ice::AFLOAT;
+            }
+        }
+    }
+
     /// Whoever lives feels a blow of `damage` points that came along `dir` and met it at `at`.
     pub(super) fn feel(&mut self, i: usize, zone: Zone, at: Vec3, dir: Vec3, damage: f32) {
         let kind = self.kind[i];

@@ -280,6 +280,8 @@ pub struct Vehicle {
     landed: bool,
     /// Flies without leaning, for who stands inside.
     pub steady: bool,
+    /// Meters that it went down in the water; what sinks does not come back.
+    pub sunk: f32,
 }
 
 impl Vehicle {
@@ -296,7 +298,7 @@ impl Vehicle {
             kind, pos: Vec3::new(at.x, y, at.y), vel: Vec3::ZERO, yaw, pitch: 0.0, roll: 0.0, power: 0.0, spin: 0.6, tilt: 0.0,
             selected: false, order: None, route: sea_route::Route::default(),
             fuel: 1.0, hp: max_hp, max_hp, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
-            ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, steady: false,
+            ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, steady: false, sunk: 0.0,
         }
     }
 
@@ -1277,7 +1279,7 @@ impl Vehicles {
     pub fn push_out(&self, p: Vec2, radius: f32, world: &World) -> Vec2 {
         let floor = terrain_height(p.x, p.y);
         let mut p = p;
-        for v in self.list.iter().filter(|v| v.kind != VehicleKind::Boat && v.pos.y - floor < 1.5) {
+        for v in self.list.iter().filter(|v| v.kind != VehicleKind::Boat && v.pos.y - floor < 1.5 && v.sunk < 0.5) {
             if let Some(out) = v.hull(p, radius) {
                 p = world.resolve_circle(out, radius);
             }
@@ -1287,7 +1289,7 @@ impl Vehicles {
 
     /// Boxes of all of them, for who walks around or stands on top.
     pub fn list_hulls(&self, world: &mut World) {
-        for (i, v) in self.list.iter().enumerate().filter(|(_, v)| v.kind != VehicleKind::Boat) {
+        for (i, v) in self.list.iter().enumerate().filter(|(_, v)| v.kind != VehicleKind::Boat && v.sunk < 0.5) {
             world.add_hull(Hull::new(Owner::Vehicle(i), v.pos, v.yaw, v.spec().body, v.roof(), Vec2::new(v.vel.x, v.vel.z)).shaped(v.model()));
         }
     }

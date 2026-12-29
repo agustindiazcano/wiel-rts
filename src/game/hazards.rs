@@ -160,6 +160,8 @@ pub struct Hazards {
     pub kegs: Vec<Keg>,
     thrown: Vec<Thrown>,
     pub events: Vec<Event>,
+    /// Where somebody fell into the water in this frame.
+    pub plunges: Vec<Vec3>,
     /// Units hurt in this frame.
     hits: Vec<Hurt>,
     beat: f32,
@@ -198,6 +200,7 @@ impl Default for Hazards {
             kegs: Vec::with_capacity(MOST_KEGS),
             thrown: Vec::with_capacity(MOST_THROWN),
             events: Vec::with_capacity(32),
+            plunges: Vec::with_capacity(32),
             hits: Vec::with_capacity(128),
             beat: 0.0,
             lick: false,
@@ -415,7 +418,9 @@ impl Hazards {
     pub fn touch(&mut self, feet: Vec3, status: &mut Status, dt: f32) -> bool {
         let p = Vec2::new(feet.x, feet.z);
         let mut sick = false;
-        crate::game::soil::stand(feet, status);
+        if crate::game::soil::stand(feet, status, dt) && self.plunges.len() < self.plunges.capacity() {
+            self.plunges.push(feet);
+        }
         for q in &mut self.pools {
             if !q.holds(p, feet.y) {
                 continue;
@@ -591,7 +596,7 @@ impl Game {
             let mut status = self.player.harm.status;
             let sick = self.hazards.touch(feet, &mut status, dt);
             if self.god_mode {
-                (status.fire, status.poison, status.toxin, status.rads) = (0.0, 0.0, 0.0, 0.0);
+                (status.fire, status.poison, status.toxin, status.rads, status.cold) = (0.0, 0.0, 0.0, 0.0, 0.0);
             } else if sick && sickens {
                 self.player.load = infection::bitten(self.player.load, dt * 4.0);
             }
@@ -735,6 +740,7 @@ impl Game {
         line(s.burning(), [1.0, 0.55, 0.16, 0.98], format_args!("ON FIRE   GET INTO WATER"));
         line(s.fuel > 0.05, [0.86, 0.70, 0.46, 0.95], format_args!("SOAKED IN FUEL {:.0}%", s.fuel * 100.0));
         line(s.wet > 0.05, [0.50, 0.78, 1.0, 0.95], format_args!("WET {:.0}%", s.wet * 100.0));
+        line(s.cold > 0.05, [0.72, 0.90, 1.0, 0.98], format_args!("COLD {:.0}%{}", s.cold * 100.0, if s.bog > 0.6 { "   GET OUT OF THE WATER" } else { "" }));
         line(s.poison > 0.05, [0.55, 0.95, 0.30, 0.95], format_args!("POISONED {:.0}%", s.poison * 100.0));
         line(s.toxin > 0.05, [0.74, 0.90, 0.30, 0.95], format_args!("BREATHING TOXINS"));
         line(s.rads > 0.03, if s.rads > SAFE_DOSE { [1.0, 0.86, 0.20, 0.98] } else { [0.80, 0.80, 0.50, 0.85] }, format_args!("RADIATION {:.0}%", s.rads * 100.0));

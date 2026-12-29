@@ -1,0 +1,75 @@
+# The ice of SNOW TOWN: cracks, holes, whoever falls in and a tank that goes down.
+# Run: target/iter/wiel_rts.exe --headless --size 1280x720 --script sandbox/ice_tour.txt --exit-after-script --maps sandbox/out/empty
+map snowtown
+gfx high
+tod day
+fixeddt 0.016
+god on
+quiet
+hud off
+wait 1
+cam pose 38 5 20 39 -0.5 30
+wait 0.3
+screenshot sandbox/out/ice_whole.png
+ice crack 39 30 5
+wait 0.5
+screenshot sandbox/out/ice_cracks.png
+explode 39 30 9 200 charge
+wait 0.3
+screenshot sandbox/out/ice_blast.png
+wait 7
+ground info
+screenshot sandbox/out/ice_hole.png
+cam pose 37.5 1.4 24.5 39 -0.4 30
+wait 0.3
+screenshot sandbox/out/ice_edge.png
+cam pose 39 24 29.9 39 0 30
+wait 0.3
+screenshot sandbox/out/ice_above.png
+# Hostiles and the player in the water
+foe Shambler 40 30
+tp 38.5 29
+wait 1.5
+ground info
+cam pose 36 2.2 24 39 -0.4 30
+screenshot sandbox/out/ice_swim.png
+hud on
+cam free
+cam fps
+look 0 0
+wait 0.3
+screenshot sandbox/out/ice_eyes.png
+hud off
+gfx toaster
+cam shoulder
+cam free
+cam pose 38 5 20 39 -0.5 30
+wait 0.3
+screenshot sandbox/out/ice_toaster.png
+gfx photoreal
+wait 0.3
+screenshot sandbox/out/ice_photoreal.png
+gfx high
+# Everything as it was, and then a tank stops on it: cracks first, and the bottom
+ground restore
+wait 0.5
+ground info
+screenshot sandbox/out/ice_restored.png
+ice tank 39 30
+wait 0.25
+screenshot sandbox/out/ice_tank_cracks.png
+wait 0.8
+screenshot sandbox/out/ice_tank_sinks.png
+wait 6
+ground info
+screenshot sandbox/out/ice_tank_gone.png
+# Somebody without god in the water: the cold and its notice
+ice break 46 30 3
+god off
+hud on
+tp 46 30
+cam free
+cam fps
+wait 4
+ground info
+screenshot sandbox/out/ice_cold.png

@@ -1,9 +1,11 @@
-//! What battle changes in the ground: its craters. `terrain_height` asks here, so feet, wheels, bullets
+//! What battle changes in the ground: craters and holes in the ice. `terrain_height` asks here, so feet, wheels, bullets
 //! and falling bodies meet the same surface that is drawn. Without any of it this costs one read of memory.
 
 use std::sync::atomic::{AtomicU32, AtomicU8, Ordering::Relaxed};
 
-use super::craters;
+use glam::Vec2;
+
+use super::{craters, ice};
 
 /// Tiles of fine ground at once. They share one mesh, whose indices have 16 bits.
 pub const SLOTS: usize = 224;
@@ -14,6 +16,7 @@ pub const NODES: usize = QUADS + 1;
 pub const MOST_SIDE: usize = 40;
 
 const DUG: u32 = 1;
+const BROKEN: u32 = 2;
 const NO_MAP: u8 = u8::MAX;
 
 /// Copy that anybody reads without a lock.
@@ -27,6 +30,7 @@ pub struct Relief {
     slots: [AtomicU8; MOST_SIDE * MOST_SIDE],
     /// Meters over the untouched ground.
     change: [AtomicU32; SLOTS * NODES * NODES],
+    holes: [AtomicU32; ice::SIDE * ice::SIDE / 32 + 1],
 }
 
 #[cfg(not(test))]
@@ -37,6 +41,7 @@ static RELIEF: Relief = Relief {
     tile: AtomicU32::new(0),
     slots: [const { AtomicU8::new(0) }; MOST_SIDE * MOST_SIDE],
     change: [const { AtomicU32::new(0) }; SLOTS * NODES * NODES],
+    holes: [const { AtomicU32::new(0) }; ice::SIDE * ice::SIDE / 32 + 1],
 };
 
 #[cfg(not(test))]
@@ -67,7 +72,7 @@ pub fn bend(natural: f32, x: f32, z: f32) -> f32 {
     }
 }
 
-/// Whether something was dug on this map.
+/// Whether something was dug or broken on this map.
 #[inline]
 pub fn any() -> bool {
     relief().on.load(Relaxed) != 0
@@ -79,6 +84,13 @@ pub fn change(x: f32, z: f32) -> f32 {
     if r.on.load(Relaxed) & DUG == 0 { 0.0 } else { r.change_at(x, z) }
 }
 
+/// Whether there is open water at a point of the frozen lake.
+#[inline]
+pub fn is_hole(x: f32, z: f32) -> bool {
+    let r = relief();
+    r.on.load(Relaxed) & BROKEN != 0 && r.hole(x, z)
+}
+
 /// Whether the ground changed at a point or `r` meters around it.
 pub fn dug_near(x: f32, z: f32, r: f32) -> bool {
     relief().on.load(Relaxed) & DUG != 0 && [(0.0, 0.0), (r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)].iter().any(|d| change(x + d.0, z + d.1).abs() > 0.12)
@@ -87,12 +99,20 @@ pub fn dug_near(x: f32, z: f32, r: f32) -> bool {
 /// Explosions dig at this point, instead of leaving a mark.
 pub fn digs(x: f32, z: f32) -> bool {
     let map = relief().map.load(Relaxed);
-    map != NO_MAP && craters::looseness(map as usize, x, z) > 0.5
+    map != NO_MAP && (craters::looseness(map as usize, x, z) > 0.5 || on_ice(x, z))
+}
+
+/// On the ice of SNOW TOWN.
+pub fn on_ice(x: f32, z: f32) -> bool {
+    relief().map.load(Relaxed) == craters::SNOW_TOWN as u8 && super::snowtown::lake(x, z) < 1.0
 }
 
 impl Relief {
     #[cold]
     fn bent(&self, on: u32, natural: f32, x: f32, z: f32) -> f32 {
+        if on & BROKEN != 0 && self.hole(x, z) {
+            return ice::AFLOAT;
+        }
         if on & DUG != 0 { natural + self.change_at(x, z) } else { natural }
     }
 
@@ -119,14 +139,19 @@ impl Relief {
             h00 + (h10 - h00) * fx + (h11 - h10) * fz
         }
     }
+
+    fn hole(&self, x: f32, z: f32) -> bool {
+        ice::cells_at(Vec2::new(x, z)).any(|k| self.holes[k / 32].load(Relaxed) & (1 << (k % 32)) != 0 && ice::holds(k, Vec2::new(x, z)))
+    }
 }
 
-/// Another ground: nothing dug. `map` is its index in `craters::MAPS`, if it can be dug.
+/// Another ground: nothing dug and nothing broken. `map` is its index in `craters::MAPS`, if it can be dug.
 pub(super) fn open(map: Option<(usize, usize, f32)>) {
     let r = relief();
     r.on.store(0, Relaxed);
     r.map.store(map.map_or(NO_MAP, |m| m.0 as u8), Relaxed);
     r.slots.iter().for_each(|s| s.store(0, Relaxed));
+    r.holes.iter().for_each(|h| h.store(0, Relaxed));
     if let Some((_, side, tile)) = map {
         r.side.store(side as u32, Relaxed);
         r.tile.store(tile.to_bits(), Relaxed);
@@ -149,4 +174,10 @@ pub(super) fn set_slot(tile: usize, slot: Option<usize>) {
 
 pub(super) fn set_change(slot: usize, node: usize, meters: f32) {
     relief().change[slot * NODES * NODES + node].store(meters.to_bits(), Relaxed);
+}
+
+/// Opens cell `k` of the ice.
+pub(super) fn set_hole(k: usize) {
+    relief().holes[k / 32].fetch_or(1 << (k % 32), Relaxed);
+    set(BROKEN, true);
 }

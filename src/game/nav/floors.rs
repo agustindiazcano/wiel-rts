@@ -190,6 +190,20 @@ impl Floors {
         }
     }
 
+    /// Cell `i` of the street is under water.
+    pub fn drown(&mut self, i: usize) {
+        self.blocked[i] = true;
+    }
+
+    /// The paths have to be looked for again.
+    pub fn forget(&mut self) {
+        for f in &mut self.fields {
+            (f.goal, f.used) = (usize::MAX, 0);
+            f.queue.clear();
+        }
+        self.prey_timer = 0.0;
+    }
+
     /// Cell at `p` on floor `k`, or `None` where that floor does not exist.
     fn node_on(&self, p: Vec2, k: usize) -> Option<usize> {
         if k == 0 {

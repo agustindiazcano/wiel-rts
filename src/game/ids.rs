@@ -904,8 +904,10 @@ pub enum MeshId {
     AmoebaShards,
     AmoebaSurface,
     AmoebaCreep,
-    /// Tiles of fine ground around the craters.
+    /// Tiles of fine ground around the craters, cracks of the ice and a piece of it that floats.
     GroundPatches,
+    IceCracks,
+    IcePlate,
     COUNT,
 }
 

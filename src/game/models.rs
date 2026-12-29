@@ -46,6 +46,7 @@ pub mod lab;
 pub mod proving;
 pub mod effects_lab;
 pub mod craters;
+pub mod ice;
 pub mod relief;
 pub mod snowtown;
 pub mod amoeba;
@@ -560,7 +561,9 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::TerrainEffects as usize => effects_lab::ground(),
         i if i == MeshId::EffectsSigns as usize => effects_lab::signs(),
         i if i == MeshId::TerrainSnowTown as usize => snowtown::ground(),
-        i if i == MeshId::SnowTownIce as usize => snowtown::ice(),
+        i if i == MeshId::SnowTownIce as usize => ice::sheet(),
+        i if i == MeshId::IceCracks as usize => ice::cracks(),
+        i if i == MeshId::IcePlate as usize => ice::plate(),
         i if i == MeshId::GroundPatches as usize => {
             let pool = craters::pool();
             MeshData { vertices: pool.vertices, indices: pool.indices }
@@ -695,7 +698,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature
-    } else if any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, HollowFloor, HollowWalls, HollowCeiling, HollowDig, ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
+    } else if any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, HollowFloor, HollowWalls, HollowCeiling, HollowDig, ZombieUnified, XenomorphUnified, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, IceCracks, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
@@ -704,7 +707,7 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)
     };
-    let flat = any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, SuitCockpit, HollowFloor, HollowWalls, HollowCeiling, HollowDig, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
+    let flat = any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, SuitCockpit, HollowFloor, HollowWalls, HollowCeiling, HollowDig, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, IceCracks, IcePlate, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils, HexComb, HiveTower, HiveMound, RibArch, SporePod, Crawler, Asteroid]),
@@ -745,20 +748,28 @@ pub fn build_all_meshes() -> Vec<OptimizedMesh> {
         Some(k) if k >= tiles => optimize(ground_tiles::build(k - tiles), ground_tiles::traits()),
         Some(k) if k >= first => optimize(town::build(k - first), town::traits(k - first)),
         Some(k) => optimize(city_meshes::build(k), city_meshes::traits(k)),
-        None if id == MeshId::GroundPatches as usize => ready(id),
+        None if keeps_order(id) => ready(id),
         // The alien of `assets` was replaced by the one of `creatures`
         None => optimize(imported[id].clone().filter(|_| id != MeshId::XenomorphUnified as usize && id != MeshId::XenomorphLod as usize).unwrap_or_else(|| build(id)), traits(id)),
     });
     for (id, mesh) in meshes.iter().enumerate().take(MeshId::ALL_COUNT) {
         craters::learn(id, mesh);
+        ice::learn(id, mesh);
     }
     meshes
+}
+
+/// Meshes that are written while playing: their vertices stay as they were made.
+fn keeps_order(id: usize) -> bool {
+    [MeshId::GroundPatches, MeshId::SnowTownIce, MeshId::IceCracks].iter().any(|&m| m as usize == id)
 }
 
 /// Mesh `id` as it is sent, for those that no file replaces.
 fn ready(id: usize) -> OptimizedMesh {
     if id == MeshId::GroundPatches as usize {
         craters::pool()
+    } else if keeps_order(id) {
+        ice::in_order(build(id), traits(id))
     } else {
         optimize(build(id), traits(id))
     }

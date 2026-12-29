@@ -39,7 +39,9 @@ pub struct Status {
     pub poison: f32,
     pub toxin: f32,
     pub rads: f32,
-    /// How much the loose earth of a deep crater holds it back.
+    /// Of icy water: it numbs, and in the end it hurts.
+    pub cold: f32,
+    /// How much what it stands in holds it back; 1 is water up to the chest.
     pub bog: f32,
     /// Damage not dealt yet, and seconds until it is.
     owed: f32,
@@ -52,6 +54,9 @@ const POISON: f32 = 5.0;
 const TOXIN: f32 = 8.0;
 const RADS: f32 = 6.0;
 const SHORT_CIRCUIT: f32 = 4.0;
+const FROST: f32 = 5.0;
+/// Colder than this, a body suffers. Whoever falls in has some eight seconds.
+const NUMB: f32 = 0.6;
 /// Fuel on the body makes the fire this much worse.
 const FUELED: f32 = 1.8;
 /// Dose that a body stands without harm.
@@ -63,7 +68,7 @@ const BEAT: f32 = 0.5;
 
 impl Status {
     pub fn is_clear(&self) -> bool {
-        self.wet <= 0.0 && self.fuel <= 0.0 && self.fire <= 0.0 && self.poison <= 0.0 && self.toxin <= 0.0 && self.rads <= 0.0 && self.bog <= 0.0 && self.owed <= 0.0
+        self.wet <= 0.0 && self.fuel <= 0.0 && self.fire <= 0.0 && self.poison <= 0.0 && self.toxin <= 0.0 && self.rads <= 0.0 && self.cold <= 0.0 && self.bog <= 0.0 && self.owed <= 0.0
     }
 
     pub fn burning(&self) -> bool {
@@ -78,6 +83,13 @@ impl Status {
         if self.wet > DAMP {
             self.fire = 0.0;
         }
+    }
+
+    /// In icy water for `dt` seconds.
+    pub fn wade(&mut self, dt: f32) {
+        self.douse(1.0);
+        self.bog = 1.0;
+        self.cold = (self.cold + dt * 0.075).min(1.0);
     }
 
     pub fn soak(&mut self, share: f32) {
@@ -111,7 +123,7 @@ impl Status {
     /// How fast somebody can still move, from 0 to 1.
     pub fn pace(&self) -> f32 {
         let sick = 1.0 - 0.30 * self.toxin - 0.15 * self.poison - 0.20 * ((self.rads - SAFE_DOSE) / (1.0 - SAFE_DOSE)).max(0.0);
-        sick * (1.0 - 0.58 * self.bog)
+        sick * (1.0 - 0.58 * self.bog) * (1.0 - 0.35 * self.cold)
     }
 
     /// Goes on for `dt` seconds. Returns the damage to deal now, in hits half a second apart.
@@ -128,6 +140,7 @@ impl Status {
         if nature.sickens() {
             rate += POISON * self.poison + TOXIN * self.toxin;
             rate += RADS * ((self.rads - SAFE_DOSE) / (1.0 - SAFE_DOSE)).max(0.0);
+            rate += FROST * ((self.cold - NUMB) / (1.0 - NUMB)).max(0.0);
         }
         if nature == Nature::Machine {
             rate += SHORT_CIRCUIT * self.wet;
@@ -137,6 +150,7 @@ impl Status {
         self.poison = (self.poison - dt / 12.0).max(0.0);
         self.toxin = (self.toxin - dt / 4.0).max(0.0);
         self.rads = (self.rads - dt / 240.0).max(0.0);
+        self.cold = (self.cold - dt / 25.0 * (1.0 - self.bog)).max(0.0);
         self.bog = (self.bog - dt * 4.0).max(0.0);
         self.owed += rate * dt;
         self.beat -= dt;
@@ -242,6 +256,21 @@ mod tests {
         // Under the safe dose nothing happens
         assert_eq!(whole(Status { rads: SAFE_DOSE * 0.9, ..Status::default() }, Nature::Human), 0.0);
         assert!(sick.pace() < 0.5);
+    }
+
+    #[test]
+    fn icy_water_slows_first_and_hurts_later() {
+        let mut s = Status::default();
+        let mut wade = |seconds: usize, nature| (0..seconds * 60).map(|_| { s.wade(1.0 / 60.0); s.tick(1.0 / 60.0, nature) }).sum::<f32>();
+        assert_eq!(wade(6, Nature::Human), 0.0);
+        assert!((20.0..60.0).contains(&wade(14, Nature::Human)));
+        assert!(s.pace() < 0.35);
+        // Out of it, it warms up
+        whole(s, Nature::Human);
+        for _ in 0..30 * 60 {
+            s.tick(1.0 / 60.0, Nature::Dead);
+        }
+        assert!(s.is_clear() && s.pace() == 1.0);
     }
 
     #[test]
