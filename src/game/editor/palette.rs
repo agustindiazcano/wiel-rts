@@ -126,6 +126,6 @@ mod tests {
             assert!(all[..i].iter().all(|o| o.name != k.name), "{}", k.name);
             assert!(k.label.len() <= 12 && !k.name.contains(' '), "{}", k.name);
         }
-        assert!((0..PAGE_COUNT).all(|k| page(k).1.len() <= super::super::SLOTS));
+        assert!((0..PAGE_COUNT).all(|k| page(k).1.len() <= 8));
     }
 }

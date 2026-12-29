@@ -24,6 +24,14 @@ key w on
 frames 1
 key w off
 frames 1
+key w on
+frames 1
+key w off
+frames 1
+key w on
+frames 1
+key w off
+frames 1
 frames 2
 screenshot sandbox/out/makeui_01_menu.png
 key enter on
@@ -31,10 +39,6 @@ frames 1
 key enter off
 frames 1
 screenshot sandbox/out/makeui_01b_places.png
-key s on
-frames 1
-key s off
-frames 1
 key enter on
 frames 1
 key enter off
