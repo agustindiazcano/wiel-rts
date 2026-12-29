@@ -16,15 +16,17 @@ use super::zombie::ZombieKind;
 use super::Game;
 
 const MOST: usize = 180;
-const MOST_STAINS: usize = 144;
+const MOST_STAINS: usize = 220;
 /// Seconds that they stay.
-const STAYS: f32 = 26.0;
-const STAIN_STAYS: f32 = 52.0;
+const STAYS: f32 = 28.0;
+const STAIN_STAYS: f32 = 85.0;
 const GRAVITY: f32 = 13.0;
-const RED: [f32; 3] = [0.22, 0.012, 0.010];
-const ZOMBIE_RED: [f32; 3] = [0.14, 0.008, 0.010];
+/// EBT-inspired deep arterial crimson (fresh wet blood, oxidizes darker over time).
+const RED: [f32; 3] = [0.24, 0.008, 0.007];
+/// Thick dark coagulated necrotic burgundy-maroon.
+const ZOMBIE_RED: [f32; 3] = [0.13, 0.006, 0.008];
 const ACID: [f32; 3] = [0.32, 0.48, 0.03];
-const OIL: [f32; 3] = [0.016, 0.016, 0.022];
+const OIL: [f32; 3] = [0.014, 0.014, 0.020];
 
 #[derive(Copy, Clone, Debug)]
 struct Gib {
@@ -50,6 +52,14 @@ struct Stain {
     size: f32,
     color: [f32; 3],
     age: f32,
+    /// Seconds to seep/expand to full radius (slow ~3.2s for EBT death pools, fast ~0.25s for splatters).
+    grow_secs: f32,
+    /// Orientation on the ground plane.
+    yaw: f32,
+    /// Directional elongation along local +Z (1.0 = organic pool, >1.0 = directional impact splatter).
+    stretch: f32,
+    /// True for organic blood that darkens/oxidizes slightly as it dries.
+    oxidizes: bool,
 }
 
 #[derive(Default)]
@@ -90,10 +100,15 @@ impl Gore {
     }
 
     pub fn stain(&mut self, at: Vec3, size: f32, color: [f32; 3]) {
-        if self.stains.iter().any(|s| s.at.distance_squared(at) < 0.12 && s.size >= size) {
+        self.push_stain(at, size, color, 1.4, at.x * 5.0 + at.z * 3.1, 1.0, color == RED || color == ZOMBIE_RED);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn push_stain(&mut self, at: Vec3, size: f32, color: [f32; 3], grow_secs: f32, yaw: f32, stretch: f32, oxidizes: bool) {
+        if self.stains.iter().any(|s| s.at.distance_squared(at) < 0.10 && s.size >= size) {
             return;
         }
-        let stain = Stain { at, size, color, age: 0.0 };
+        let stain = Stain { at, size, color, age: 0.0, grow_secs: grow_secs.max(0.1), yaw, stretch, oxidizes };
         if self.stains.len() < MOST_STAINS {
             self.stains.push(stain);
         } else if let Some(old) = self.stains.iter_mut().max_by(|a, b| a.age.total_cmp(&b.age)) {
@@ -101,15 +116,33 @@ impl Gore {
         }
     }
 
-    /// Leaves an expanding wet glossy pool on the floor matching the creature/robot fluid type.
-    pub fn stain_kind(&mut self, at: Vec3, size: f32, kind: BloodKind) {
-        let color = match kind {
+    fn kind_color(kind: BloodKind) -> [f32; 3] {
+        match kind {
             BloodKind::Human => RED,
             BloodKind::Zombie => ZOMBIE_RED,
             BloodKind::AlienAcid => ACID,
             BloodKind::MachineOil => OIL,
-        };
-        self.stain(at, size, color);
+        }
+    }
+
+    /// Leaves an expanding wet glossy pool on the floor matching the creature/robot fluid type.
+    pub fn stain_kind(&mut self, at: Vec3, size: f32, kind: BloodKind) {
+        let oxidizes = matches!(kind, BloodKind::Human | BloodKind::Zombie);
+        self.push_stain(at, size, Self::kind_color(kind), 1.2, at.x * 5.0 + at.z * 3.1, 1.0, oxidizes);
+    }
+
+    /// EBT-style slowly expanding death pool that seeps outward under a fallen body over ~3.2 s.
+    pub fn stain_pool(&mut self, at: Vec3, size: f32, kind: BloodKind) {
+        let oxidizes = matches!(kind, BloodKind::Human | BloodKind::Zombie);
+        self.push_stain(at, size, Self::kind_color(kind), 3.2, at.x * 7.3 + at.z * 4.1, 1.06, oxidizes);
+    }
+
+    /// Directional high-velocity impact splatter elongated along `dir_xz`.
+    pub fn stain_splatter(&mut self, at: Vec3, size: f32, dir_xz: Vec2, kind: BloodKind) {
+        let d = dir_xz.normalize_or(Vec2::Y);
+        let yaw = d.x.atan2(d.y);
+        let oxidizes = matches!(kind, BloodKind::Human | BloodKind::Zombie);
+        self.push_stain(at, size, Self::kind_color(kind), 0.28, yaw, 1.68, oxidizes);
     }
 
     /// Somebody in uniform, whole.
@@ -273,10 +306,28 @@ impl Gore {
             if s.at.distance_squared(eye) > 90.0 * 90.0 {
                 continue;
             }
-            let r = s.size * (0.35 + s.age * 1.4).min(1.0) * ((STAIN_STAYS - s.age) / 4.5).clamp(0.0, 1.0);
-            let at = s.at + Vec3::Y * (0.006 + 0.0005 * (k % 12) as f32);
-            let m = Mat4::from_scale_rotation_translation(Vec3::new(r, 1.0, r), Quat::from_rotation_y(s.at.x * 5.0), at);
-            renderer.submit(MeshId::Puddle, InstanceRaw::new(m, [s.color[0], s.color[1], s.color[2], 1.0]), at, r + 0.1);
+            // Smooth cubic ease-out seeping expansion (EBT expanding blood pools)
+            let g = (s.age / s.grow_secs).clamp(0.0, 1.0);
+            let seep = 0.24 + 0.76 * (1.0 - (1.0 - g).powi(3));
+            let fade = ((STAIN_STAYS - s.age) / 6.0).clamp(0.0, 1.0);
+            let r = s.size * seep * fade;
+            // Organic blood oxidizes and darkens slightly as it dries (10..48s)
+            let dry = if s.oxidizes {
+                let d = ((s.age - 10.0) / 38.0).clamp(0.0, 1.0);
+                1.0 - 0.44 * d
+            } else {
+                1.0
+            };
+            let at = s.at + Vec3::Y * (0.006 + 0.0005 * (k % 16) as f32);
+            let sx = r / s.stretch.sqrt();
+            let sz = r * s.stretch.sqrt();
+            let m = Mat4::from_scale_rotation_translation(Vec3::new(sx, 1.0, sz), Quat::from_rotation_y(s.yaw), at);
+            renderer.submit(
+                MeshId::Puddle,
+                InstanceRaw::new(m, [s.color[0] * dry, s.color[1] * dry, s.color[2] * dry, 1.0]),
+                at,
+                sz + 0.2,
+            );
         }
         for g in &self.gibs {
             if g.pos.distance_squared(eye) > 110.0 * 110.0 {

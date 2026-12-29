@@ -69,18 +69,51 @@ pub fn shrapnel() -> MeshData {
     b.finish()
 }
 
-/// Liquid on the ground: a disc of radius 1 with a wavy edge.
+/// Organic EBT-inspired blood pool on the ground: asymmetric multi-lobed silhouette,
+/// deep pooled dark core, wet crimson body, darker coagulated outer meniscus, and detached
+/// satellite splatter droplets around the perimeter.
 pub fn puddle(material: u8) -> MeshData {
-    const SIDES: usize = 36;
+    const SIDES: usize = 40;
     let mut b = MeshBuilder::new(material);
+    let n = v3(0.0, 1.0, 0.0);
     let edge = |k: usize, r: f32| {
         let a = (k % SIDES) as f32 / SIDES as f32 * std::f32::consts::TAU;
-        let wave = 0.92 + 0.05 * (a * 3.0 + 0.7).sin() + 0.035 * (a * 7.0).sin();
-        v3(a.cos() * r * wave, 0.0, a.sin() * r * wave)
+        let lobe = 0.84
+            + 0.14 * (a * 2.0 + 0.4).sin()
+            + 0.11 * (a * 3.0 - 0.8).cos()
+            + 0.06 * (a * 5.0 + 1.3).sin()
+            + 0.035 * (a * 9.0).cos();
+        v3(a.cos() * r * lobe, 0.0, a.sin() * r * lobe)
     };
+    let core = [0.58; 3];
+    let body = [1.0; 3];
+    let rim = [0.52; 3];
     for k in 0..SIDES {
-        b.tri(v3(0.0, 0.0, 0.0), edge(k, 0.6), edge(k + 1, 0.6), [1.0; 3], v3(0.0, 1.0, 0.0));
-        b.quad([edge(k, 0.6), edge(k, 1.0), edge(k + 1, 1.0), edge(k + 1, 0.6)], [0.86; 3], v3(0.0, 1.0, 0.0));
+        b.tri(v3(0.0, 0.0, 0.0), edge(k, 0.42), edge(k + 1, 0.42), core, n);
+        b.quad([edge(k, 0.42), edge(k, 0.82), edge(k + 1, 0.82), edge(k + 1, 0.42)], body, n);
+        b.quad([edge(k, 0.82), edge(k, 1.0), edge(k + 1, 1.0), edge(k + 1, 0.82)], rim, n);
+    }
+    // Detached satellite splatter droplets around the main pool (classic EBT silhouette)
+    const SATS: [(f32, f32, f32, f32); 5] = [
+        (0.45, 1.18, 0.13, 0.08),
+        (1.62, 1.26, 0.10, 0.065),
+        (2.85, 1.14, 0.15, 0.095),
+        (4.10, 1.32, 0.09, 0.055),
+        (5.38, 1.20, 0.12, 0.075),
+    ];
+    for &(ang, dist, rx, rz) in &SATS {
+        let (ca, sa) = (ang.cos(), ang.sin());
+        let cx = ca * dist;
+        let cz = sa * dist;
+        let pt = |j: usize| {
+            let t = (j % 8) as f32 / 8.0 * std::f32::consts::TAU;
+            let lx = t.cos() * rx;
+            let lz = t.sin() * rz;
+            v3(cx + lx * ca - lz * sa, 0.0, cz + lx * sa + lz * ca)
+        };
+        for j in 0..8 {
+            b.tri(v3(cx, 0.0, cz), pt(j), pt(j + 1), [0.85; 3], n);
+        }
     }
     b.finish_raw()
 }

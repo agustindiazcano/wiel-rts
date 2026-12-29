@@ -1336,6 +1336,7 @@ impl Game {
                 self.camera.mode = wiel_engine::camera::CameraMode::Tactical3rd;
             }
             self.amoeba.active = false;
+            self.amoeba.intro = None;
         }
         if self.world.map_id == MapId::GraphicsLab {
             // Peaceful visual gallery: no hostiles, player faces the showcase plaza & squad.
@@ -3869,16 +3870,28 @@ impl Game {
                 self.effects.splatter_wall(wall_at, normal, radius, kind);
             }
         }
-        // Expanding glossy blood / yellow-green acid / dark oil pool on the floor under killed or headshotted targets!
+        // EBT-style slowly expanding death pool + directional exit-wound splatter behind the target!
         if heavy {
             let gy = terrain_height(hit_pos.x, hit_pos.z);
             if (hit_pos.y - gy).abs() < 3.0 {
                 let pool_r = match kind {
                     effects::BloodKind::MachineOil => rng.gen_range(0.85..1.25),
-                    effects::BloodKind::AlienAcid => rng.gen_range(0.80..1.20),
-                    _ => rng.gen_range(0.75..1.15),
+                    effects::BloodKind::AlienAcid => rng.gen_range(0.85..1.30),
+                    _ => rng.gen_range(0.90..1.40),
                 };
-                self.gore.stain_kind(Vec3::new(hit_pos.x, gy, hit_pos.z), pool_r, kind);
+                self.gore.stain_pool(Vec3::new(hit_pos.x, gy, hit_pos.z), pool_r, kind);
+                let dir_xz = Vec2::new(fwd.x, fwd.z).normalize_or(Vec2::Y);
+                let behind = hit_pos + Vec3::new(dir_xz.x, 0.0, dir_xz.y) * rng.gen_range(0.85..1.75);
+                let bgy = terrain_height(behind.x, behind.z);
+                if (bgy - gy).abs() < 1.0 {
+                    self.gore.stain_splatter(Vec3::new(behind.x, bgy, behind.z), rng.gen_range(0.45..0.78), dir_xz, kind);
+                }
+            }
+            // Close-quarters kill/headshot splashes EBT blood droplets onto the camera lens!
+            let cam_d2 = hit_pos.distance_squared(self.camera.eye_position());
+            if cam_d2 < 5.5 * 5.5 {
+                let proximity = (1.0 - cam_d2.sqrt() / 5.5).clamp(0.25, 1.0);
+                self.effects.spawn_screen_blood(if proximity > 0.6 { 5 } else { 3 }, proximity, kind);
             }
         }
     }
@@ -5752,6 +5765,21 @@ mod editor_tests {
         game.menu.ask(MenuAction::Leave, false);
         press(&mut game, KeyCode::Enter);
         assert!(game.menu.open && game.menu.front && game.map_id() == front::SCENES[1].map);
+    }
+
+    #[test]
+    fn leaving_amoeba_during_intro_clears_space_sky_and_cinematic() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::Amoeba);
+        assert!(game.amoeba.active && game.amoeba.space().is_some() && game.cinematic_active());
+        // Leaving mid-intro to another map must restore normal sky and gameplay HUD
+        game.switch_map(MapId::EarthOutpost);
+        assert!(!game.amoeba.active && game.amoeba.space().is_none() && !game.cinematic_active());
+        // Same when returning to the main menu
+        game.switch_map(MapId::Amoeba);
+        assert!(game.amoeba.space().is_some() && game.cinematic_active());
+        game.open_front();
+        assert!(!game.amoeba.active && game.amoeba.space().is_none() && !game.cinematic_active());
     }
 
     #[test]

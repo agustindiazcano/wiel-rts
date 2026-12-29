@@ -166,6 +166,8 @@ pub(super) fn instruments(
     chest: Option<Vec2>,
     command: bool,
     first: bool,
+    hp_ghost: f32,
+    hit_flash: f32,
 ) {
     let a = r.hud_aspect();
     let aiming = first && p.sights > 0.45;
@@ -189,15 +191,29 @@ pub(super) fn instruments(
     // Floating health readout. The thin lower tracks show stamina and dash.
     let _ = write!(t, "{:.0}", p.hp.max(0.0).ceil());
     let h = 0.033;
-    r.submit_hud_icon(Icon::Heart, [x, 0.037, 0.022 / a, 0.022], color);
-    ui::text(r, t.as_str(), x + 0.032 / a, 0.029, h, WHITE);
+    let flash = hit_flash.clamp(0.0, 1.0);
+    let heart_col = if flash > 0.15 { CORAL } else { color };
+    let num_col = if flash > 0.20 {
+        [1.0, 1.0 - 0.65 * flash, 1.0 - 0.65 * flash, 1.0]
+    } else {
+        WHITE
+    };
+    let heart_scale = 1.0 + 0.18 * flash;
+    let hs = 0.022 * heart_scale;
+    r.submit_hud_icon(Icon::Heart, [x - (hs - 0.022) * 0.5 / a, 0.037 - (hs - 0.022) * 0.5, hs / a, hs], heart_col);
+    ui::text(r, t.as_str(), x + 0.032 / a, 0.029, h, num_col);
     let from = x + 0.116 / a;
     let width = x + w - from;
+    let ghost = hp_ghost.clamp(hp, 1.0);
     for i in 0..5 {
         let step = width / 5.0;
         let full = step - 0.003 / a;
         let pos = from + i as f32 * step;
         r.submit_hud_rect(pos, 0.036, full, 0.011, ui::fade(WHITE, 0.24));
+        let ghost_fill = (ghost * 5.0 - i as f32).clamp(0.0, 1.0);
+        if ghost_fill > 0.001 {
+            r.submit_hud_rect(pos, 0.036, full * ghost_fill, 0.011, [1.0, 0.88, 0.64, 0.88]);
+        }
         r.submit_hud_rect(
             pos,
             0.036,

@@ -1108,6 +1108,25 @@ impl ZombieManager {
         }
     }
 
+    /// Damaged visible hostiles with their slot index and heavy-target flag for ghost-HP bars.
+    pub fn for_each_damaged_hud(&self, mut f: impl FnMut(usize, Vec3, f32, bool)) {
+        let len = self.death_timer.len();
+        for i in 0..len {
+            if !self.fights(i) || self.hidden(i) || !self.known(i) {
+                continue;
+            }
+            let max_hp = self.max_hp[i];
+            let hp = self.hp[i];
+            if hp >= max_hp - 0.1 {
+                continue;
+            }
+            let h = profile(self.kin(i), self.kind[i]).head_h;
+            let head_pos = self.feet(i) + Vec3::Y * h;
+            let hp_ratio = (hp / max_hp.max(0.001)).clamp(0.0, 1.0);
+            f(i, head_pos, hp_ratio, max_hp >= 180.0);
+        }
+    }
+
     fn wave_size(wave: u32) -> u32 {
         match wave {
             0 => 12,

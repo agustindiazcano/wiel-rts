@@ -23,7 +23,7 @@
 - [x] Layer of the agent with ids, validator, one step of undo, reload from disk, and the link (`wiel_studio mcp`).
 - [x] Camera and drone of the agent, brushes (`scatter`, `line`, `curve`, `ragged`, `rough`) and soft borders of the ground.
 - [ ] 🟡 Buildings with insides, live models of `wiel_studio`, the agent walking the map to check it, and marks of the author.
-- [ ] 🔴 Rest of phase 1: the map of the author in a folder (`human_layer.json`, `heights.r16`, `paint.r8`), older files imported without touching them, and more than eight maps. Things of the author have no id of their own yet.
+- [x] Rest of phase 1: the map of the author in a folder with an id for each thing, older files imported without touching them, and any number of maps.
 - [ ] 🟡 Phase 2A: surfaces that change how one moves, gizmos, zones, own lights, color and level of the water, more weather.
 - [ ] 🟡 Phase 2B: players 0 to 20 and Nature, relations, orders, whole inventories and corpses.
 - [ ] 🟡 Phase 2C: triggers, and units and lights on the maps of the game.
@@ -85,7 +85,9 @@
   - [ ] 🔴 Play all of it by hand: behind something solid a blast now does 15 % of its damage on every map, and the player falls wounded instead of dying when the squad can help.
   - [ ] 🟡 Measure flights and falling buildings with nothing else running. The one of flights was taken while the PC was building.
   - [x] Test that companions free whoever is held down (`companions_free_whoever_is_under_a_hostile_sooner`).
-  - [ ] 🟡 Forty craters in sight cost some 7 ms per frame on SNOW TOWN in LOW (38 against 31, 1280x720). Look for what is drawn too much: tiles have no simple version from far away.
+  - [x] Distant houses as a single mesh, 70 m away and more (`perf/snowtown-draw`, `town far METERS|0`).
+  - [ ] 🟡 Forty craters in sight cost some 7 ms per frame on SNOW TOWN in LOW (1280x720). Their triangles and shadows hardly count: without pixels the main pass takes the same with and without them. In the only clean run so far, the difference goes away with `gfx set hexblend 0` (the hexagons that hide the repetition of the earth texture). Confirm it with more runs of `sandbox/bench_crater_parts.txt`, then use the plain texture from afar. Goal: 3 ms.
+  - [ ] 🟡 Measure in ms what the distant houses save, and `gpucull` again (`sandbox/bench_snowtown_cull.txt`), with nothing else running: other games and builds spoiled every try of 2026-12-29.
   - [ ] 🟢 Ragdolls go through each other. Rex, queen, tyrant, worm, squid, sentinel, walker, harpy, lurker and sower still fall as before.
   - [x] Ragdolls: wake up when the floor goes away, pushed by vehicles, and creatures with another skeleton.
 - [ ] 🟢 **Shadow of the smoke on the ground**: from the command view it would say how high a plume is.

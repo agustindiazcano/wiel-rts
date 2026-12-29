@@ -1,0 +1,54 @@
+# SNOW TOWN with whole houses and with those that are a single mesh from afar (`town far`), from the same places.
+# Run: target/iter/wiel_rts.exe --headless --size 1280x720 --script sandbox/far_houses_tour.txt --exit-after-script --maps sandbox/out/empty
+map snowtown
+gfx low
+tod day
+fixeddt 0.016
+god on
+quiet
+freeze on
+hud off
+wait 2
+cam pose 0 3 -72 0 2 10
+town far 0
+wait 0.7
+stats
+screenshot sandbox/out/far_street_whole.png
+town far 70
+wait 0.7
+stats
+screenshot sandbox/out/far_street_far.png
+cam pose 0 60 -100 0 0 4
+town far 0
+wait 0.7
+stats
+screenshot sandbox/out/far_above_whole.png
+town far 70
+wait 0.7
+stats
+screenshot sandbox/out/far_above_far.png
+cam pose 70 12 60 -20 2 0
+town far 0
+wait 0.7
+stats
+screenshot sandbox/out/far_side_whole.png
+town far 70
+wait 0.7
+stats
+screenshot sandbox/out/far_side_far.png
+cam pose 0 1.7 -10 -16 3 65
+town far 0
+wait 0.7
+stats
+screenshot sandbox/out/far_limit_whole.png
+town far 70
+wait 0.7
+stats
+screenshot sandbox/out/far_limit_far.png
+cam pose -2 5 28 -16 4 47
+town far 0
+wait 0.7
+screenshot sandbox/out/far_close_whole.png
+town far 1
+wait 0.7
+screenshot sandbox/out/far_close_far.png
