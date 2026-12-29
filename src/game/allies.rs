@@ -1281,7 +1281,7 @@ impl AllyManager {
 
         let accel = 1.0 - (-7.0 * dt).exp();
         let yaw_blend = (12.0 * dt).min(1.0);
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
 
         for i in 0..len {
             let sep = self.sep_buf[i];

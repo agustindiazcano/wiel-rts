@@ -393,7 +393,7 @@ impl Dday {
 
     /// Four salvos of the fleet around `at`.
     pub fn call_barrage(&mut self, at: Vec2) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for k in 0..12 {
             let off = if k == 5 { Vec2::ZERO } else { Vec2::new(rng.gen_range(-9.0..9.0), rng.gen_range(-6.0..6.0)) };
             self.barrage.push((2.4 + k as f32 * 0.42, on_ground(at + off)));
@@ -461,7 +461,7 @@ impl Dday {
     /// Waves, wakes, unloading and wrecks.
     fn sail(&mut self, dt: f32, effects: &mut Effects, ord: &mut Ordnance) {
         let t = self.t;
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         if t > self.next_wave - GONE {
             let at = self.next_wave;
             self.next_wave += WAVE_GAP;
@@ -513,7 +513,7 @@ impl Dday {
 
     /// The infantry runs from line to line, lies down and shoots back.
     fn march(&mut self, dt: f32, world: &World, zombies: &mut ZombieManager, effects: &mut Effects) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let quiet = self.nests.iter().filter(|n| n.silent).count() as f32;
         let ease = 1.0 - (-8.0 * dt).exp();
         // Keep the two close corners free for the player's squad. Two men from
@@ -637,7 +637,7 @@ impl Dday {
 
     fn fire_cannons(&mut self, dt: f32, zombies: &ZombieManager, ord: &mut Ordnance) {
         let t = self.t;
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for k in 0..self.cannons.len() {
             let from = pivot(k);
             let manned = zombies.manned(Post::Crew(k as u8)) > 0;
@@ -746,7 +746,7 @@ impl Dday {
 
     /// Mortars on the beach, and the fleet on the fields behind the bluff.
     fn rain(&mut self, dt: f32, player: Vec2, ord: &mut Ordnance) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         if self.t > self.mortar && !self.secured {
             self.mortar = self.t + rng.gen_range(1.1..3.0);
             let at = Vec2::new(rng.gen_range(-105.0..105.0), rng.gen_range(SHORE - 12.0..SHORE + 72.0));
@@ -789,7 +789,7 @@ impl Dday {
     }
 
     fn lay_smoke(&mut self, dt: f32, ord: &mut Ordnance) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         self.screens.retain_mut(|(at, left, puff)| {
             *left -= dt;
             *puff -= dt;
@@ -1068,7 +1068,7 @@ mod tests {
         }
         assert!(positions[0].distance(positions[1]) >= 1.3);
         for k in 0..2 {
-            let mut a = recruit(at - Vec2::Y * 10.0, k, &mut rand::thread_rng());
+            let mut a = recruit(at - Vec2::Y * 10.0, k, &mut crate::game::dice::dice());
             a.stage = 1;
             a.goal = at + Vec2::Y * 7.0;
             d.troops.push(a);

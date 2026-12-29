@@ -402,7 +402,7 @@ impl Game {
 
     /// The first spores reach the colony before the alarm makes sense to anybody.
     fn volley(&mut self) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for _ in 0..VOLLEY {
             let n = self.civilians.list.len().max(1);
             let Some(c) = self.civilians.list.get(rng.gen_range(0..n)) else { return };
@@ -437,7 +437,7 @@ impl Game {
                     self.camera.add_shake(0.5 * near.max(0.0), 0.35);
                 }
                 Sign::Spit(from, to) => {
-                    let mut rng = rand::thread_rng();
+                    let mut rng = crate::game::dice::dice();
                     let off = Vec3::new(rng.gen_range(-1.6..1.6), 0.0, rng.gen_range(-1.6..1.6));
                     self.chimera.launch(from, to + off);
                     self.ordnance.spores(from, Vec3::Y * 1.5, 0.7, 0.8);
@@ -522,7 +522,7 @@ impl Game {
             c.age < CLOUD_LIFE
         });
         if puff {
-            let mut rng = rand::thread_rng();
+            let mut rng = crate::game::dice::dice();
             for c in &self.chimera.clouds {
                 let p = c.pos + Vec2::from_angle(rng.gen_range(0.0..6.28)) * c.size * rng.gen_range(0.0f32..0.85);
                 self.ordnance.spores(on_ground(p, rng.gen_range(0.3..1.5)), Vec3::new(0.3, 0.22, 0.1), 1.5, 2.4);
@@ -538,7 +538,7 @@ impl Game {
     /// The spores contaminate whoever breathes them. How the load goes on from there, and what cures
     /// it, is in `infection.rs`.
     fn infect(&mut self, dt: f32) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let doctor = |p: Vec2, list: &[super::allies::Ally]| list.iter().any(|a| a.role == super::allies::Role::Medic && a.is_up() && a.pos.distance_squared(p) < 30.0);
         // Player
         let thick = self.chimera.thick(self.player.position);
@@ -616,14 +616,14 @@ impl Game {
             if let Some(i) = b.who {
                 self.civilians.turn(i);
             }
-            let kind = risen(&mut rand::thread_rng());
+            let kind = risen(&mut crate::game::dice::dice());
             self.turn_into(b.pos, kind);
         }
     }
 
     /// The sacs send out creatures, the lake gives birth to others and the biomass makes it grow.
     fn brew(&mut self, dt: f32) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         self.chimera.biomass += ROOTS * self.zombies.count_of(ZombieKind::Sac) as f32 * dt;
         self.chimera.brew -= dt;
         if self.chimera.brew <= 0.0 {

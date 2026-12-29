@@ -310,13 +310,13 @@ impl Ordnance {
     }
 
     pub fn smoke(&mut self, pos: Vec3, vel: Vec3, size: f32, life: f32, shade: f32) {
-        let turn = rand::thread_rng().gen_range(0.0..6.28);
+        let turn = crate::game::dice::dice().gen_range(0.0..6.28);
         self.puff(Puff { pos, vel, size, grow: size * 0.8 / life.max(0.5), age: 0.0, life, color: [shade, shade * 0.98, shade * 0.95], fire: 0.0, turn, dense: 0.62, plume: false });
     }
 
     /// One lick of a fire that keeps burning.
     pub fn blaze(&mut self, pos: Vec3, size: f32) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         // Whoever burns calls this again and again: the same fire goes on
         let room = self.pyres.len() < MAX_PYRES;
         match self.pyres.iter_mut().find(|p| p.pos.distance_squared(pos) < 1.5 * size * size) {
@@ -331,13 +331,13 @@ impl Ordnance {
 
     /// Spray thrown up by a hull.
     pub fn mist(&mut self, pos: Vec3, vel: Vec3, size: f32, life: f32) {
-        let turn = rand::thread_rng().gen_range(0.0..6.28);
+        let turn = crate::game::dice::dice().gen_range(0.0..6.28);
         self.puff(Puff { pos, vel, size, grow: size * 1.3, age: 0.0, life, color: [0.86, 0.92, 0.95], fire: 0.0, turn, dense: 0.30, plume: false });
     }
 
     /// Black burst of an anti-aircraft shell.
     pub fn flak(&mut self, pos: Vec3) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         self.flash(pos, 26.0, 1.0);
         self.bursts.push(Burst { pos, size: 0.45 });
         for k in 0..4 {
@@ -360,7 +360,7 @@ impl Ordnance {
     }
 
     fn blow(&mut self, pos: Vec3, size: f32, charge: Charge) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         self.flash(pos + Vec3::Y * 2.0 * size, 38.0 * size.max(0.6), 1.0);
         self.bursts.push(Burst { pos, size });
         let gy = terrain_height(pos.x, pos.z);
@@ -420,7 +420,7 @@ impl Ordnance {
 
     /// A flame low on the ground, without the heavy smoke of a wreck.
     pub fn lick(&mut self, pos: Vec3, size: f32) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let shade = rng.gen_range(0.05..0.10);
         let life = rng.gen_range(0.55..0.95);
         self.puff(Puff { pos, vel: Vec3::new(rng.gen_range(-0.2..0.5), rng.gen_range(1.4..2.6), rng.gen_range(-0.2..0.4)), size: size * rng.gen_range(0.5..0.8), grow: 0.25 * size, age: 0.0, life, color: [shade; 3], fire: life * 0.8, turn: rng.gen_range(0.0..6.28), dense: 0.75, plume: false });
@@ -428,21 +428,21 @@ impl Ordnance {
 
     /// Heavy gas that hangs over the ground.
     pub fn fume(&mut self, pos: Vec3, size: f32, color: [f32; 3]) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let k = rng.gen_range(0.8..1.1);
         self.puff(Puff { pos, vel: Vec3::new(rng.gen_range(-0.3..0.3), rng.gen_range(0.05..0.35), rng.gen_range(-0.3..0.3)), size, grow: size * 0.18, age: 0.0, life: rng.gen_range(1.6..2.6), color: color.map(|c| c * k), fire: 0.0, turn: rng.gen_range(0.0..6.28), dense: 0.30, plume: false });
     }
 
     /// Cloud of spores.
     pub fn spores(&mut self, pos: Vec3, vel: Vec3, size: f32, life: f32) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let k = rng.gen_range(0.75..1.1);
         self.puff(Puff { pos, vel, size, grow: size * 0.5 / life.max(0.5), age: 0.0, life, color: [0.44 * k, 0.50 * k, 0.12 * k], fire: 0.0, turn: rng.gen_range(0.0..6.28), dense: 0.42, plume: false });
     }
 
     /// Column of water.
     pub fn splash(&mut self, pos: Vec3, size: f32) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for k in 0..7 {
             let up = 6.0 + k as f32 * 2.2;
             let off = Vec3::new(rng.gen_range(-0.7..0.7), 0.0, rng.gen_range(-0.7..0.7)) * size;

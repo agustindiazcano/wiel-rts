@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use glam::{Mat3, Mat4, Vec3};
 
+use crate::game::dice::shared;
 use crate::game::models::soldier::{BOOT, SHIN, THIGH};
 
 /// How far the hips come down to walk crouched.
@@ -23,20 +24,22 @@ pub const HEEL: f32 = -0.07;
 pub const TOE: f32 = 0.16;
 pub const REACH: f32 = THIGH + SOLE - 0.002;
 
-/// The legs from before slide over the ground: they stay only to compare (console: `legs sliding`).
-static SLIDING: AtomicBool = AtomicBool::new(false);
+shared!(
+    /// The legs from before slide over the ground: they stay only to compare (console: `legs sliding`).
+    old_legs: AtomicBool = AtomicBool::new(false)
+);
 
 pub fn slide(on: bool) {
-    SLIDING.store(on, Ordering::Relaxed);
+    old_legs(|v| v.store(on, Ordering::Relaxed));
 }
 
 pub fn sliding() -> bool {
-    SLIDING.load(Ordering::Relaxed)
+    old_legs(|v| v.load(Ordering::Relaxed))
 }
 
 /// How much the feet hold the ground at this stride: all of it from a slow walk on.
 pub fn planted(stride: f32) -> f32 {
-    if SLIDING.load(Ordering::Relaxed) { 0.0 } else { smooth((stride - 0.08) / 0.30) }
+    if sliding() { 0.0 } else { smooth((stride - 0.08) / 0.30) }
 }
 
 /// Numbers of a gait at one speed.

@@ -74,7 +74,7 @@ impl Gore {
 
     #[allow(clippy::too_many_arguments)]
     fn throw(&mut self, mesh: MeshId, pos: Vec3, yaw: f32, from: Vec3, scale: f32, tint: [f32; 4], blood: [f32; 3], half: f32) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let mut any = |k: f32| Vec3::new(rng.gen_range(-k..k), rng.gen_range(-k..k), rng.gen_range(-k..k));
         // The closer, the harder.
         let away = pos - from;
@@ -123,7 +123,7 @@ impl Gore {
     }
 
     fn guts(&mut self, feet: Vec3, yaw: f32, from: Vec3, scale: f32, n: usize, blood: [f32; 3]) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let [r, g, b] = blood.map(|c| c * 2.6);
         for _ in 0..n {
             let at = feet + Vec3::new(rng.gen_range(-0.25..0.25), rng.gen_range(0.7..1.4), rng.gen_range(-0.25..0.25)) * scale;

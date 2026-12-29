@@ -130,7 +130,7 @@ impl Effects {
 
     /// Ejects a small spinning brass casing particle to the right of the weapon.
     pub fn spawn_shell_casing(&mut self, origin: Vec3, right: Vec3) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let vel = right * rng.gen_range(1.6..3.0)
             + Vec3::new(rng.gen_range(-0.4..0.4), rng.gen_range(1.2..2.2), rng.gen_range(-0.4..0.4));
         self.push_particle(Particle {
@@ -187,7 +187,7 @@ impl Effects {
     }
 
     pub fn spawn_muzzle_flash(&mut self, muzzle_pos: Vec3, dir_xz: Vec2) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let fwd = Vec3::new(dir_xz.x, 0.0, dir_xz.y);
         for _ in 0..4 {
             let spread = Vec3::new(
@@ -209,7 +209,7 @@ impl Effects {
     }
 
     pub fn spawn_flame_jet(&mut self, origin: Vec3, dir_3d: Vec3) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let fwd = dir_3d.normalize_or(Vec3::Z);
         let ref_up = if fwd.y.abs() > 0.92 { Vec3::X } else { Vec3::Y };
         let right = fwd.cross(ref_up).normalize_or(Vec3::X);
@@ -266,7 +266,7 @@ impl Effects {
     }
 
     fn splash(&mut self, pos: Vec3, impact_dir_xz: Vec2, is_kill: bool, acid: bool) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let count = if is_kill { 16 } else { 7 };
         let base_dir = Vec3::new(impact_dir_xz.x, 0.25, impact_dir_xz.y);
         let gy = terrain_height(pos.x, pos.z);
@@ -328,7 +328,7 @@ impl Effects {
 
     /// A pane of glass falls in pieces; `sides` go from its middle to its edges.
     pub fn spawn_shards(&mut self, mid: Vec3, sides: [Vec3; 2]) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let out = sides[0].cross(sides[1]).normalize_or(Vec3::Z);
         let area = sides[0].length() * sides[1].length() * 4.0;
         for _ in 0..(24.0 + area * 45.0).min(80.0) as usize {
@@ -348,7 +348,7 @@ impl Effects {
     }
 
     pub fn spawn_sparks(&mut self, pos: Vec3, out_dir_xz: Vec2, count: usize) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let base = Vec3::new(out_dir_xz.x, 0.45, out_dir_xz.y);
         self.push_decal(
             Decal {
@@ -404,7 +404,7 @@ impl Effects {
     }
 
     pub fn spawn_smoke(&mut self, pos: Vec3, size: f32) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let life = rng.gen_range(0.35..0.75);
         let g = rng.gen_range(0.34..0.52);
         self.push_particle(Particle {
@@ -421,7 +421,7 @@ impl Effects {
 
     /// Fireball, shrapnel and smoke.
     pub fn spawn_explosion(&mut self, pos: Vec3) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         self.blast = (pos, 1.0);
         let gy = terrain_height(pos.x, pos.z);
         if (pos.y - gy).abs() < 3.5 {
@@ -470,7 +470,7 @@ impl Effects {
 
     /// Where a bolt of plasma lands.
     pub fn spawn_plasma(&mut self, pos: Vec3) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         self.push_decal(
             Decal {
                 pos,
@@ -510,7 +510,7 @@ impl Effects {
 
     /// A bullet that reached the ground.
     pub fn spawn_dirt(&mut self, pos: Vec3) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         self.push_decal(
             Decal {
                 pos: pos + Vec3::Y * 0.02,
@@ -538,7 +538,7 @@ impl Effects {
     }
 
     pub fn spawn_dash_dust(&mut self, pos_xz: Vec2, move_dir_xz: Vec2) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let y = terrain_height(pos_xz.x, pos_xz.y) + 0.12;
         for _ in 0..6 {
             let max_life = rng.gen_range(0.22..0.42);
@@ -569,7 +569,7 @@ impl Effects {
         if self.particles.len() > Self::MAX_PARTICLES / 2 {
             return;
         }
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for _ in 0..2 {
             let mut around = |r: f32| rng.gen_range(-r..r);
             let pos = center + Vec3::new(around(16.0) - 6.0, 5.0 + around(4.0), around(16.0));
@@ -580,7 +580,7 @@ impl Effects {
 
     /// Water thrown up by a hull or a rotor.
     pub fn spawn_spray(&mut self, pos: Vec3, vel: Vec3, size: f32) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for _ in 0..2 {
             let mut around = || rng.gen_range(-0.5..0.5_f32);
             let (jitter, kick) = (Vec3::new(around(), 0.0, around()) * size, Vec3::new(around(), around(), around()) * 1.6);
