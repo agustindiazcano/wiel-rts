@@ -656,7 +656,7 @@ impl Game {
     /// is torn apart.
     pub(super) fn hurt_friends(&mut self, at: Vec3, radius: f32, damage: f32, part: f32) {
         let from = at + Vec3::Y * 0.35;
-        if self.player.alive && self.player.aboard.is_none() && !self.god_mode {
+        if !self.player.is_dead() && self.player.aboard.is_none() && !self.god_mode {
             let feet = self.player.world_pos();
             let d = (feet + Vec3::Y * 0.8).distance(at) - self.player.radius;
             let hit = damage * part * share(d, radius);
@@ -664,10 +664,12 @@ impl Game {
                 let hp = self.player.hp;
                 if self.wound_player(hit, 0.5) {
                     if hit > hp * 1.6 && d < radius * 0.5 {
+                        // There is nobody left to treat.
+                        self.player.finish();
                         self.player.torn = true;
                         self.gore.soldier(feet, self.player.yaw, at, self.player.outfit);
                     }
-                } else if hit > hp * 0.45 {
+                } else if self.player.alive && hit > hp * 0.45 {
                     self.player.harm.legs = self.player.harm.legs.max(1.2);
                 }
             }

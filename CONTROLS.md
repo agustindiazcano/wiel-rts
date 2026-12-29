@@ -62,6 +62,10 @@ Nobody lifts what they stand on, and stacked crates hold whoever climbs them. So
 
 What you carry weighs: up to 45 kg, and the heavier it is, the slower you walk and the shorter it flies. The HUD shows the weight of what is in front of you. With something in your hands you cannot shoot, run or dash. Bodies up to 125 kg go over the shoulder and up to 175 kg can be dragged; dragging is slower, but it leaves one hand for a pistol. A thrown crate, drum or body hurts whoever it hits, and wherever a crate or a drum stops it is as solid as before: it gives cover and blocks the way.
 
+With somebody of the squad on their feet, you do not die at once: you fall wounded for 45 s, less with each hit, and the medic comes for you, or the closest companion. You can crawl slowly, and `V` still commands the squad. You die if nobody is left who can come. The wounded of the squad crawl to cover by themselves, and stop when somebody reaches them.
+
+Some hostiles leap and throw you down. The more there are on top, the heavier they are and the harder they landed, the longer it takes to throw them off; companions free you by killing or shoving them.
+
 The wounded are never thrown. They bleed for 28 s, about three times slower out of the line of fire; then the heart stops (white cross) and there are 20 s left to start it again. What `H` does depends on them and on your backpack:
 - **No pulse**: the **defibrillator** starts the heart in 2.5 s and needs 8 s to charge again. A medic without one needs 9 s of chest compressions. Anybody else only wins time.
 - **Wounded**: **adrenaline** raises them in 1.2 s and gives them 12 s of extra speed. Without it, a medkit or bandages, or the hands of a medic.
@@ -110,6 +114,9 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 | Bring the eye closer to the sights, or back, with any weapon without a scope (while aiming; over the shoulder it goes to look through them) | Mouse wheel |
 | Switch between the two zooms (sniper rifle, while aiming through the scope) | Mouse wheel |
 | Shop | `B` or `Tab` |
+| Throw off whoever holds you down | Tap `Space` |
+| Crawl while you lie wounded | `W` `A` `S` `D` |
+| Give up while you lie wounded | Hold `R` |
 | Start again after dying | `R` or `Enter` |
 
 | Key | Weapon | Price |

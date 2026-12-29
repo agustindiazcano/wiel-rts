@@ -22,6 +22,8 @@ use crate::game::leap::{self, Leap};
 use crate::game::limp::Loose;
 use crate::game::ragdoll::Id;
 use crate::game::nav::Nav;
+use crate::game::pounce::Grip;
+use crate::game::wounded::Crawl;
 use crate::game::player::Stance;
 use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::ballistics::Zone;
@@ -49,10 +51,13 @@ const REST_AFTER: f32 = 6.0;
 pub const BLEED_OUT: f32 = 28.0;
 pub const CORPSE_TIME: f32 = 12.0;
 const MEDIC_RANGE: f32 = 32.0;
+/// How far somebody comes from for the player, and what those who are not medics can do.
+const LEADER_RANGE: f32 = 80.0;
+const MATE_HEAL_PER_SEC: f32 = 12.0;
 const MEDIC_REACH: f32 = 1.7;
 const MEDIC_HEAL_PER_SEC: f32 = 20.0;
 /// Health at which a wounded soldier stands up again.
-const REVIVE_AT: f32 = 32.0;
+pub(super) const REVIVE_AT: f32 = 32.0;
 /// Next to a player who walks, a little faster than them to keep the place.
 const ALLY_STROLL: f32 = gait::WALK * 1.3;
 /// Stepping back with the weapon up.
@@ -328,6 +333,10 @@ pub struct Ally {
     /// Hostile currently pinning this soldier on the ground, and 0..1 pose blend.
     pub pinned_by: Option<usize>,
     pub pinned: f32,
+    /// The struggle with whoever threw it down.
+    pub grip: Grip,
+    /// How it drags itself while it lies wounded.
+    pub crawl: Crawl,
     /// Seconds left in a quick weapon swap, ground scavenge reach, or ammo handoff animation.
     pub swap: f32,
     pub scavenge_anim: f32,
@@ -446,7 +455,7 @@ impl Ally {
 
     /// On its feet and free to fight.
     pub fn ready(&self) -> bool {
-        self.is_up() && self.pinned_by.is_none() && self.seat.is_none() && self.boarding.is_none() && self.climbing.is_none() && self.errand.is_none()
+        self.is_up() && !self.grip.down() && self.pinned_by.is_none() && self.seat.is_none() && self.boarding.is_none() && self.climbing.is_none() && self.errand.is_none()
     }
 
     pub fn velocity(&self) -> Vec2 {
@@ -530,6 +539,8 @@ impl Ally {
             dodge: Dodge::default(),
             pinned_by: None,
             pinned: 0.0,
+            grip: Grip::default(),
+            crawl: Crawl::default(),
             swap: 0.0,
             scavenge_anim: 0.0,
             handoff: 0.0,
@@ -706,6 +717,11 @@ pub struct AllyManager {
     /// The squad is a S.W.A.T. team.
     pub police: bool,
     pub squad: Squad,
+    /// Where the wounded left blood, until somebody paints it.
+    pub stains: Vec<Vec3>,
+    /// The player lies wounded, and who goes for them.
+    pub leader_down: bool,
+    pub helper: Option<usize>,
 }
 
 impl Default for AllyManager {
@@ -735,6 +751,9 @@ impl AllyManager {
             of_1944: false,
             police: false,
             squad: Squad::default(),
+            stains: Vec::with_capacity(16),
+            leader_down: false,
+            helper: None,
         }
     }
 
@@ -1126,6 +1145,7 @@ impl AllyManager {
                     return false;
                 }
                 a.vital = Vital::Down(BLEED_OUT);
+                a.crawl = Crawl::default();
                 a.selected = false;
                 a.burst = 0;
                 self.squad.mourn(&self.allies, i);
@@ -1183,6 +1203,9 @@ impl AllyManager {
             }
         }
         let d = medic.apart(leader.pos, leader.y);
+        if self.leader_down && d < LEADER_RANGE {
+            consider(-1.0, None);
+        }
         if leader.health > 0.0 && (leader.health < 0.75 || leader.load > 0.0) && d < range {
             consider(0.8 + leader.health.min(1.0 - leader.load) + d * 0.02, None);
         }
@@ -1286,6 +1309,8 @@ impl AllyManager {
         for i in 0..len {
             let sep = self.sep_buf[i];
             let patient = if self.allies[i].role == Role::Medic && self.allies[i].is_up() && self.allies[i].seat.is_none() && self.allies[i].errand.is_none() { self.patient(i, leader) } else { None };
+            // Without a medic, whoever is closest does what they can.
+            let patient = patient.or((self.leader_down && self.helper == Some(i) && self.allies[i].ready()).then_some(None));
             let patient_pos = patient.map(|p| p.map_or(player_pos, |k| self.allies[k].pos));
             let patient_y = patient.map_or(0.0, |p| p.map_or(leader.y, |k| self.allies[k].feet().y));
             let treating = patient_pos.is_some_and(|p| self.allies[i].apart(p, patient_y) < MEDIC_REACH);
@@ -1303,12 +1328,16 @@ impl AllyManager {
                         }
                         (self.allies[i].kit.inventory.pack, self.allies[i].recharge) = (pack, recharge);
                     }
-                    Some(None) => healed += MEDIC_HEAL_PER_SEC * dt,
+                    Some(None) => {
+                        kneels = self.leader_down;
+                        healed += if self.allies[i].role == Role::Medic { MEDIC_HEAL_PER_SEC } else { MATE_HEAL_PER_SEC } * dt;
+                    }
                     None => {}
                 }
                 self.allies[i].healing = 0.25;
             }
             let errand = self.allies[i].errand.map(|e| (e.to.map_or(self.allies[e.patient].pos, |t| t.at), e.to.map_or(self.allies[e.patient].feet().y, |t| t.bed.map_or(self.allies[i].feet().y, |b| b.y)), e.speed()));
+            let held = !self.allies[i].is_up() && self.is_reached(i);
             let ally = &mut self.allies[i];
             if ally.role == Role::Medic && ally.is_up() && patient.is_none() {
                 // With nobody else to look after
@@ -1316,7 +1345,7 @@ impl AllyManager {
             }
             ally.healing = (ally.healing - dt).max(0.0);
             ally.unhurt += dt;
-            let pinned = ally.pinned_by.is_some();
+            let pinned = ally.pinned_by.is_some() || ally.grip.down();
             ally.pinned = if pinned { (ally.pinned + dt * 6.0).min(1.0) } else { (ally.pinned - dt * 4.5).max(0.0) };
             let lying = !ally.is_up();
             ally.fall = if lying { (ally.fall + dt * 2.6).min(1.0) } else { (ally.fall - dt * 1.8).max(0.0) };
@@ -1434,9 +1463,13 @@ impl AllyManager {
             if (lying || ally.seat.is_some()) && ally.leap.take().is_some() && ally.lift < CLEARED {
                 ally.lift = 0.0;
             }
+            if !lying {
+                ally.crawl.turned = (ally.crawl.turned - dt * 1.8).max(0.0);
+            }
             if lying || pinned || ally.seat.is_some() {
                 ally.breath.go(dt, 0.0, gait::FULL);
-                (self.velocities[i], ally.vel) = (Vec2::ZERO, Vec2::ZERO);
+                let vel = if lying { ally.lie_wounded(dt, held, world, &mut self.stains) } else { Vec2::ZERO };
+                (self.velocities[i], ally.vel) = (vel, vel);
                 continue;
             }
             if ally.unhurt > REST_AFTER {
@@ -1790,12 +1823,13 @@ impl AllyManager {
                 lean: 0.09 * stride,
                 recoil,
                 reload: ally.reload_progress(),
-                death: ally.fall,
+                death: ally.fall * (1.0 - ally.crawl.turned),
                 weapon,
-                unarmed: hands.then_some(0.8),
+                // Whoever crawls lets go of the weapon.
+                unarmed: if ally.crawl.turned > 0.3 { Some(0.0) } else { hands.then_some(0.8) },
                 seated: ally.seat.is_some() && ally.ride == Ride::Sitting,
                 crouch: ally.crouch.max(tuck).max(dodge_tuck),
-                prone: ally.prone,
+                prone: ally.prone.max(ally.crawl.turned),
                 sights: ally.sights,
                 tilt: (ally.tilt + ally.dodge.bank(ally.yaw) * 0.85).clamp(-1.0, 1.0),
                 offhand,

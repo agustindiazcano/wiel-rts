@@ -53,7 +53,7 @@ impl Jolt {
 
 impl ZombieKind {
     /// Kilos of one of the usual size.
-    fn weight(self, xeno: bool) -> f32 {
+    pub(super) fn weight(self, xeno: bool) -> f32 {
         match self {
             Self::Shambler => if xeno { 85.0 } else { 70.0 },
             Self::Runner => if xeno { 65.0 } else { 58.0 },
@@ -86,7 +86,7 @@ impl ZombieManager {
         // Nothing stops the one that hunts nor a boss for long.
         let tough = if self.boss[i] || self.home[i] == super::HUNTER { 2.5 } else { 1.0 };
         let force = damage * PERSON / (kind.weight(kind.is_xeno(self.kin(i))) * tough);
-        if self.death_timer[i] >= 0.0 || force < FELT {
+        if !self.fights(i) || force < FELT {
             return;
         }
         let front = Vec2::new(self.yaw[i].sin(), self.yaw[i].cos());

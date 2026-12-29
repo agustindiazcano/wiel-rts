@@ -150,8 +150,11 @@ commands (one per line, '#' comments):
   sights on|off | fire on|off  hold the right / left mouse button
   key NAME on|off              hold a key (w a s d space shift ctrl c v g h i r f j m u q e x y z tab esc enter delete plus minus comma period backspace)
   allies N [ROLE]              hire N soldiers: rifle|smg|gunner|medic, or one of each in turn
+  allies off                   the squad leaves
   mouse X Y [left|right]       move the cursor (0..1) and hold a button
   wound N | arrest N | rescue N   wounds ally N, stops their heart, sends the closest selected soldier for them
+  wound player|enemy [N]|info  the player or N enemy soldiers fall wounded, or says how the wounded do
+  knock player|N [COUNT]       the first COUNT hostiles leap on the player or on ally N
   throw SECONDS                lets go of what the hands hold as if the button had been down that long
   haul [near N|crate]          what the player holds, the wounded, and who carries them; or goes next to ally N or a crate
   drone gun|missile | shop on|off   get a drone, open the shop
@@ -1138,6 +1141,7 @@ impl DebugConsole {
                 }
             }
             "yaw" => game.player.yaw = num(1).unwrap_or(0.0),
+            "allies" if parts.get(1) == Some(&"off") => game.allies.reset(),
             "allies" => {
                 let role = match parts.get(2).copied() {
                     Some("rifle") => Some(Role::Rifleman),
@@ -1269,9 +1273,15 @@ impl DebugConsole {
                 game.input.handle_mouse_button(MouseButton::Left, held == Some("left"));
                 game.input.handle_mouse_button(MouseButton::Right, held == Some("right"));
             }
-            "wound" => {
-                game.allies.hurt(num(1).unwrap_or(0.0) as usize, 1e4);
-            }
+            "wound" => match parts.get(1).copied() {
+                Some("player") => game.wound_the_player(),
+                Some("enemy") => println!("[console] {} soldiers fell wounded", game.wound_soldiers(num(2).unwrap_or(1.0) as usize)),
+                Some("info") => game.report_wounded(),
+                _ => {
+                    game.allies.hurt(num(1).unwrap_or(0.0) as usize, 1e4);
+                }
+            },
+            "knock" => println!("[console] {} leap", game.knock_down(num(1).map(|n| n as usize), num(2).unwrap_or(1.0) as usize)),
             "arrest" => {
                 let i = num(1).unwrap_or(0.0) as usize;
                 if i < game.allies.allies.len() {

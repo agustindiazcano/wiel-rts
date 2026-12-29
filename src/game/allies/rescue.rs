@@ -16,6 +16,7 @@ use crate::game::ragdoll::Form;
 use crate::game::soldier::{self, Hauling};
 use crate::game::squad::Say;
 use crate::game::world::World;
+use crate::game::wounded::refuge;
 use crate::game::zombie::bodies::{trail, ARM, TO_VEST};
 use crate::game::zombie::ZombieManager;
 
@@ -62,6 +63,8 @@ pub const LOAD: f32 = 2.6;
 const LOOK: f32 = 0.4;
 const PATIENCE: f32 = 30.0;
 const SETTLED: f32 = 12.0;
+/// The wounded stop crawling when somebody comes this close to take them.
+const REACHED: f32 = 3.0;
 const THIN: f32 = 0.25;
 /// Health per second inside a medical vehicle, and share of it to get off.
 const ABOARD: f32 = 6.0;
@@ -338,6 +341,7 @@ impl AllyManager {
             }
         }
         self.flying = self.flying.and_then(|(k, v)| now(k).map(|k| (k, v)));
+        self.helper = self.helper.and_then(now);
     }
 
     /// Whoever the player carries or drags.
@@ -349,8 +353,9 @@ impl AllyManager {
     pub fn fallen_near(&self, feet: Vec3, reach: f32) -> Option<(usize, f32)> {
         let p = Vec2::new(feet.x, feet.z);
         let away = |a: &Ally| {
-            // From the feet to the head: they lie on their backs.
-            let t = (a.pos - p).dot(a.forward_xz()).clamp(0.0, 1.7);
+            // From the feet to the head: they lie on their backs, unless they crawl.
+            let (low, high) = if a.crawl.turned > 0.5 { (-0.4, 1.0) } else { (0.0, 1.7) };
+            let t = (a.pos - p).dot(a.forward_xz()).clamp(low, high);
             (a.pos - a.forward_xz() * t).distance(p)
         };
         let list = self.allies.iter().enumerate().filter(|(_, a)| a.liftable() && (a.feet().y - feet.y).abs() < 1.2);
@@ -428,7 +433,7 @@ impl AllyManager {
             let push = loose.map_or(Vec3::new(vel.x, 0.0, vel.y), |l| l.vel);
             let body = limp.follow(&mut id, a.fall, push, loose.is_some(), |frames, death| {
                 let mut p = self.pose(i, Self::ground_of(a));
-                p.death = death;
+                p.death = death * (1.0 - a.crawl.turned);
                 p.offhand = None;
                 if let Some(l) = loose {
                     (p.ground, p.yaw, p.haul) = (soldier::shoulder_of(l.feet, l.yaw), l.yaw, Some(Hauling::Slung));
@@ -532,6 +537,8 @@ impl AllyManager {
         if self.look <= 0.0 {
             self.look = LOOK;
             self.watch_wounded(world, zombies);
+            self.seek_refuge(world, zombies, nav);
+            self.choose_helper(leader);
             self.volunteer(world, zombies);
         }
         for i in 0..self.allies.len() {
@@ -594,6 +601,30 @@ impl AllyManager {
             }
         }
         self.allies[i].errand = Some(e);
+    }
+
+    /// Somebody is about to take wounded `i` in hand.
+    pub(super) fn is_reached(&self, i: usize) -> bool {
+        let p = self.allies[i].pos;
+        self.allies.iter().any(|o| o.is_up() && o.pos.distance(p) < REACHED && (o.role == Role::Medic || o.errand.is_some_and(|e| e.patient == i)))
+    }
+
+    /// One of the wounded in the line of fire finds somewhere to drag themselves to.
+    fn seek_refuge(&mut self, world: &World, zombies: &ZombieManager, nav: &Nav) {
+        for a in self.allies.iter_mut().filter(|a| !a.safe && a.may_crawl() && a.crawl.wants()) {
+            let Some(t) = self.squad.threat.or_else(|| zombies.find_nearest_alive(a.pos, 60.0).map(|z| zombies.position(z))) else { continue };
+            a.crawl.to = refuge(a.feet(), up(t, 0.0), world, nav);
+            // Nowhere to go: it looks again in a while.
+            a.crawl.lain = 0.0;
+            return;
+        }
+    }
+
+    /// Who goes for the player on the ground: a medic, or the closest one who can.
+    fn choose_helper(&mut self, leader: Leader) {
+        let away = |a: &Ally| a.apart(leader.pos, leader.y) + if a.role == Role::Medic { 0.0 } else { 500.0 };
+        let free = |a: &Ally| a.ready() && a.stun.is_none();
+        self.helper = if self.leader_down { (0..self.allies.len()).filter(|&k| free(&self.allies[k])).min_by(|&a, &b| away(&self.allies[a]).total_cmp(&away(&self.allies[b]))) } else { None };
     }
 
     /// Whether each wounded lies out of the line of fire.
