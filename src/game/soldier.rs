@@ -463,6 +463,22 @@ impl Skeleton {
         }
     }
 
+    /// Matrix of each piece, in the order of `moved`.
+    pub fn pieces(&self) -> [Mat4; PIECES] {
+        let ([lt, ls, rt, rs], [ru, rf, lu, lf]) = (self.legs, self.arms);
+        [self.body, self.head, self.pelvis, ru, rf, lu, lf, rt, rs, lt, ls]
+    }
+
+    /// What the forearms hold comes `k` of the way from how `from` holds it to how `to` does.
+    pub fn hold_like(&mut self, from: &Self, to: &Self, k: f32) {
+        let mix = |fore: usize, a: Mat4, b: Mat4| {
+            let ((sa, ra, ta), (sb, rb, tb)) = ((from.arms[fore].inverse() * a).to_scale_rotation_translation(), (to.arms[fore].inverse() * b).to_scale_rotation_translation());
+            Mat4::from_scale_rotation_translation(sa.lerp(sb, k), ra.slerp(rb, k), ta.lerp(tb, k))
+        };
+        self.weapon = self.arms[1] * mix(1, from.weapon, to.weapon);
+        self.hinges = [self.arms[1] * mix(1, from.hinges[0], to.hinges[0]), self.arms[3] * mix(3, from.hinges[1], to.hinges[1])];
+    }
+
     /// Without the limbs of `lost` (bits of `zombie::flesh`): each one shrinks into its joint.
     fn without(mut self, lost: u8) -> Self {
         use crate::game::zombie::flesh::{HEAD, LEFT_ARM, LEFT_LEG, RIGHT_ARM, RIGHT_LEG};

@@ -366,6 +366,13 @@ struct Body {
     size: f32,
     /// Somebody has said that it is still needed.
     kept: bool,
+    /// It is getting up, or was when something threw it: `first` is how it lay.
+    risen: bool,
+    /// It belongs to somebody alive, who said so in the last frame, and in this one.
+    alive: bool,
+    said: bool,
+    /// How much of a push it takes, over that of a person.
+    light: f32,
     turn: u32,
     /// Where its ground was asked, and the boxes around.
     asked: Vec3,
@@ -376,7 +383,7 @@ struct Body {
 /// A body of the pool, that nobody else gets when it leaves.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Id {
-    slot: u32,
+    pub(super) slot: u32,
     turn: u32,
 }
 
@@ -489,9 +496,9 @@ impl Ragdolls {
         };
         let joints = form.joints();
         self.turn = self.turn.wrapping_add(1);
-        let size = form.size();
+        let (size, light) = (form.size(), (80.0 / form.weight()).powf(0.6).clamp(0.2, 1.4));
         let around = [(NOWHERE, NOWHERE); AROUND];
-        self.bodies[i] = Some(Body { frozen: form.clone(), first: form, joints, still: joints, lane: None, age: 0.0, slow_for: 0.0, size, kept: true, turn: self.turn, asked: NOWHERE, around, known: 0 });
+        self.bodies[i] = Some(Body { frozen: form.clone(), first: form, joints, still: joints, lane: None, age: 0.0, slow_for: 0.0, size, kept: true, risen: false, alive: false, said: false, light, turn: self.turn, asked: NOWHERE, around, known: 0 });
         if let Some(v) = push {
             self.wake(i, true);
             self.set_speed(i, |_, _| v);
@@ -515,8 +522,98 @@ impl Ragdolls {
         for i in 0..self.bodies.len() {
             if self.bodies[i].as_mut().is_some_and(|b| !std::mem::take(&mut b.kept)) {
                 self.remove(i);
+            } else if let Some(b) = &mut self.bodies[i] {
+                b.alive = std::mem::take(&mut b.said);
             }
         }
+    }
+
+    /// Those that move and belong to somebody alive.
+    pub fn living(&self) -> usize {
+        self.lanes.iter().flatten().filter(|i| self.body(**i).alive).count()
+    }
+
+    /// Somebody alive falls with `push` as speed, the feet first: before the dead, whose place it can take, but only if
+    /// nobody has to freeze in the air for it. Some places are always left for the dead.
+    pub fn throw(&mut self, form: Form, push: Vec3) -> Option<Id> {
+        if self.living() * 4 >= self.most.min(self.lanes.len()) * 3 || !self.has_room() {
+            return None;
+        }
+        let id = self.add(form, Some(push))?;
+        self.keep_alive(id.slot as usize);
+        self.body_mut(id.slot as usize).alive = true;
+        let mid = self.place(id.slot as usize).0;
+        self.set_speed(id.slot as usize, |p, v| v * (1.0 - 0.3 * (p.y - mid.y)).clamp(0.6, 1.4));
+        Some(id)
+    }
+
+    /// Like `keep`, by somebody who is alive.
+    pub fn keep_alive(&mut self, i: usize) {
+        let b = self.body_mut(i);
+        (b.kept, b.said) = (true, true);
+    }
+
+    /// Its owner died: if it was getting up, it falls.
+    pub fn drop_again(&mut self, i: usize) {
+        let b = self.body_mut(i);
+        b.said = false;
+        if b.risen {
+            self.wake(i, true);
+        }
+    }
+
+    /// Whoever lies in `i` gets up: `k` of the way from how it lay to `to`.
+    pub fn raise(&mut self, i: usize, to: &Form, k: f32) {
+        self.freeze(i);
+        let b = self.body_mut(i);
+        if !std::mem::replace(&mut b.risen, true) {
+            (b.first, b.joints) = (b.frozen.clone(), b.still);
+        }
+        b.frozen = b.first.toward(to, k);
+        b.still = b.frozen.joints();
+    }
+
+    /// Speed of the trunk of `i`: 0 if it is still.
+    pub fn speed(&self, i: usize) -> f32 {
+        self.place(i).1.length()
+    }
+
+    /// Head, neck, hips, right and left knee and foot of `i`, and its size.
+    pub fn outline(&self, i: usize) -> ([Vec3; 7], f32) {
+        let p = self.points(i);
+        ([p[HEAD], (p[R_ARM] + p[L_ARM]) * 0.5, (p[R_HIP] + p[L_HIP]) * 0.5, p[R_KNEE], p[L_KNEE], p[R_FOOT], p[L_FOOT]], self.body(i).size)
+    }
+
+    /// Where `i` lies and where it would face on its feet: toward its feet if it lies on its back, toward its head if
+    /// not.
+    pub fn lies_facing(&self, i: usize) -> super::tumble::Lies {
+        let p = self.points(i);
+        let (hips, low, up) = self.lies(i);
+        let front = (p[L_ARM] - p[R_ARM] + p[L_HIP] - p[R_HIP]).cross(p[R_ARM] + p[L_ARM] - p[R_HIP] - p[L_HIP]);
+        let way = if up.y > Vec3::new(up.x, 0.0, up.z).length() { front } else if front.y > 0.0 { -up } else { up };
+        super::tumble::Lies { hips, low, yaw: way.x.atan2(way.z) }
+    }
+
+    /// Changes the color of `i`.
+    pub fn tint(&mut self, i: usize, tint: [f32; 4]) {
+        let b = self.body_mut(i);
+        b.first.set_tint(tint);
+        b.frozen.set_tint(tint);
+    }
+
+    /// A hit at `at` on whoever is alive and not getting up, or was until now. `true` if it met somebody.
+    pub fn sting(&mut self, at: Vec3, impulse: Vec3, touch: f32) -> bool {
+        for i in 0..self.bodies.len() {
+            if self.bodies[i].as_ref().is_none_or(|b| !b.alive || b.risen && b.said) || self.place(i).0.distance_squared(at) > 6.0 {
+                continue;
+            }
+            let (part, away) = self.closest_part(i, at);
+            if away < touch * self.body(i).size {
+                self.shove(i, part, impulse);
+                return true;
+            }
+        }
+        false
     }
 
     /// The one that makes room for another: of those on the ground, the one that has moved the longest.
@@ -525,7 +622,7 @@ impl Ragdolls {
             let (batch, k) = (&self.batches[l / 8], l % 8);
             let b = self.body(i);
             let mid = middle(&take(&batch.pos, k));
-            forced || b.age > DOWN_AFTER && (batch.speed[k] < SLEEP_SPEED * 2.0 || mid.y - batch.ground_at(k, mid.x, mid.z).0 < DOWN * b.size)
+            !b.alive && !b.said && (forced || b.age > DOWN_AFTER && (batch.speed[k] < SLEEP_SPEED * 2.0 || mid.y - batch.ground_at(k, mid.x, mid.z).0 < DOWN * b.size))
         };
         let moving = self.lanes.iter().enumerate().filter_map(|(l, i)| Some((l, (*i)?)));
         moving.filter(down).max_by(|a, b| self.body(a.1).age.total_cmp(&self.body(b.1).age)).map(|m| m.1)
@@ -546,14 +643,14 @@ impl Ragdolls {
         }
         let most = self.most.min(self.lanes.len());
         while self.moving() >= most {
-            let oldest = self.oldest(forced)?;
+            let oldest = self.oldest(false).or_else(|| self.oldest(true).filter(|_| forced))?;
             self.freeze(oldest);
         }
         let l = self.lanes.iter().position(Option::is_none)?;
         self.lanes[l] = Some(i);
         let b = self.bodies[i].as_mut()?;
         // Something may have changed around it since it froze.
-        (b.lane, b.asked, b.age, b.slow_for) = (Some(l), NOWHERE, 0.0, 0.0);
+        (b.lane, b.asked, b.age, b.slow_for, b.risen) = (Some(l), NOWHERE, 0.0, 0.0, false);
         let (batch, k) = (&mut self.batches[l / 8], l % 8);
         put(&mut batch.pos, k, &b.still);
         put(&mut batch.vel, k, &[Vec3::ZERO; LIMBS]);
@@ -634,15 +731,31 @@ impl Ragdolls {
 
     /// Everybody in reach flies, each point by its own distance. `power` in meters per second at one meter.
     pub fn blast(&mut self, at: Vec3, reach: f32, power: f32) {
+        self.blast_through(at, reach, power, |_, _| 1.0);
+    }
+
+    /// The same, with something in between: `open` says how much gets to a body, from its lowest point and its height.
+    pub fn blast_through(&mut self, at: Vec3, reach: f32, power: f32, open: impl Fn(Vec3, f32) -> f32) {
         // If not all of them can move, those that are closer do.
         for (near, far) in [(-1.0, reach * 0.35), (reach * 0.35, reach)] {
-            self.blast_ring(at, near..far, reach, power);
+            self.blast_ring(at, near..far, reach, power, &open);
         }
     }
 
-    fn blast_ring(&mut self, at: Vec3, ring: std::ops::Range<f32>, reach: f32, power: f32) {
+    fn blast_ring(&mut self, at: Vec3, ring: std::ops::Range<f32>, reach: f32, power: f32, open: &impl Fn(Vec3, f32) -> f32) {
         for i in 0..self.bodies.len() {
             if self.bodies[i].is_none() || !ring.contains(&middle(&self.points(i)).distance(at)) {
+                continue;
+            }
+            let b = self.body(i);
+            // Whoever this same blast has just thrown already has its speed.
+            if b.alive && b.lane.is_some() && b.age == 0.0 {
+                continue;
+            }
+            let (_, low, _) = self.lies(i);
+            let mid = middle(&self.points(i));
+            let power = power * self.body(i).light * open(Vec3::new(mid.x, low, mid.z), ((mid.y - low) * 1.3).max(0.35));
+            if power < 0.05 {
                 continue;
             }
             self.set_speed(i, |p, v| {
@@ -654,10 +767,10 @@ impl Ragdolls {
         }
     }
 
-    /// The body that a ray meets: distance, which one and what part.
+    /// The body of somebody dead that a ray meets: distance, which one and what part.
     pub fn trace(&self, origin: Vec3, dir: Vec3, range: f32) -> Option<(f32, usize, usize)> {
         let mut best: Option<(f32, usize, usize)> = None;
-        for (i, b) in self.all() {
+        for (i, b) in self.all().filter(|(_, b)| !b.alive) {
             let pos = self.points(i);
             if closest(origin, dir, pos[R_HIP], pos[L_ARM]).1 > REACH * b.size {
                 continue;
@@ -694,6 +807,7 @@ impl Ragdolls {
     /// A hit in a part, in newton seconds: some of it stays there and the rest pushes the trunk.
     pub fn shove(&mut self, i: usize, part: usize, impulse: Vec3) {
         let Some(l) = self.wake(i, false) else { return };
+        let impulse = impulse * self.body(i).light;
         let batch = &mut self.batches[l / 8];
         let mut vel = take(&batch.vel, l % 8);
         let (a, b, _) = FLESH[part];
