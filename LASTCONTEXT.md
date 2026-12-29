@@ -2,6 +2,11 @@
 
 > **Last updated**: 2026-12-29
 
+## How the squad uses cover, measured (2026-12-29, branch `feat/cover-diagnosis`)
+- Step 1 of phase 2 (cover, AI and destruction). Nothing changes in the game: `drill.rs` has four fixed scenes and a meter. Numbers and causes in `docs/TACTICS.md`.
+- Causes: the squad follows the player before keeping its cover; `calm` ends the fight when nobody is in sight for 4 s; `hold` calls `leave_cover`.
+- Next: ways of following (close, by bounds, stay), then stillness, then placing soldiers with a drag of the right button.
+
 ## Ice that breaks (2026-12-29, branch `feat/breaking-ice`)
 - The lake of SNOW TOWN is a sheet of loose cells (`models/ice.rs`). A blast opens a hole with cracks around it; over 450 kg the ice cracks first and then opens. What is left with water on three sides gives way too.
 - Whoever falls floats with the head out, moves slowly, gets cold (it hurts after some 8 s) and climbs out by the edge. Vehicles sink and whoever is inside gets out. Bodies go into the water and rubble disappears.
