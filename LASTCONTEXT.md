@@ -2,6 +2,12 @@
 
 > **Last updated**: 2026-12-29
 
+## Live Main Menu Backdrop (2026-12-29, branch `feat/live-menu-backdrop`)
+- Added `src/game/front.rs` (`Backdrop`, `Scene`, `Shot`, `SCENES`) to drive a Half-Life 2-style live 3D main menu backdrop across five maps (`WALL STREET`, `EARTH OUTPOST`, `JUNGLE`, `ANTARCTICA`, `RED MESA`), rotating scenes on each launch/return with multi-shot slow camera drift, subtle handheld breathing, smooth pointer parallax, and black fades on open and shot cuts.
+- Restyled the main menu overlay in `src/game/menu.rs` and `src/game/ui.rs` (`ui::shade`): removed opaque row boxes in favor of floating typography over a soft directional vignette, smooth selection glow/slide, staggered entrance, and a bottom-right scene caption.
+- Extended the `menu main [N]` console command in `src/game/console.rs` and added `sandbox/front_tour.txt` for repeatable headless captures.
+- **Verified**: `cargo check --all-targets`, `cargo build --profile iter` (0 warnings), `20/20` targeted `front`/`menu` tests passed, and headless captures inspected across all 5 scenes (`1280x720`).
+
 ## Enemy AI Overhaul — Phases 1–5 (2026-12-29, branch `feat/enemy-ai-overhaul`)
 - Authored [docs/AI_OVERHAUL_PLAN.md](docs/AI_OVERHAUL_PLAN.md) and implemented all 5 phases across [src/game/tactics_grid.rs](src/game/tactics_grid.rs), [src/game/director.rs](src/game/director.rs), [src/game/nav.rs](src/game/nav.rs), [src/game/wits.rs](src/game/wits.rs), [src/game/zombie.rs](src/game/zombie.rs), [src/game/zombie/instinct.rs](src/game/zombie/instinct.rs), [src/game/engineer.rs](src/game/engineer.rs), [src/game/world.rs](src/game/world.rs), [src/game/tactics.rs](src/game/tactics.rs), [src/game/mod.rs](src/game/mod.rs), and [src/game/console.rs](src/game/console.rs):
   - **Phase 1**: Coarse 4 m zero-alloc `TacticalGrid` (`fire`, `death`, `sight`), 2 m half-res Dial's Algorithm weighted `prey_flank` & `prey_breach` flow fields, threat-gated `Nav::clear()` bypass, and `SpatialGrid` fixes for $O(N^2)$ corpse-feasting, alarm-broadcast, and bullet-suppression scans.

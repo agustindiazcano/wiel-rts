@@ -94,6 +94,20 @@ pub fn curtain(r: &mut Renderer, dark: f32) {
     r.submit_hud_gradient([0.0, 0.80, 1.0, 0.20], [clear, clear, foot, foot]);
 }
 
+/// Main menu over its live picture: a soft shadow on the left for the words, darker edges, and
+/// the rest of the scene left in sight.
+pub fn shade(r: &mut Renderer) {
+    let ink = |a: f32| hex(0x05080B, a);
+    // Left, where the title and the rows are
+    r.submit_hud_gradient([0.0, 0.0, 0.30, 1.0], [ink(0.78), ink(0.54), ink(0.82), ink(0.58)]);
+    r.submit_hud_gradient([0.30, 0.0, 0.30, 1.0], [ink(0.54), ink(0.0), ink(0.58), ink(0.0)]);
+    // Top and bottom edges, like a lens
+    r.submit_hud_gradient([0.0, 0.0, 1.0, 0.16], [ink(0.45), ink(0.45), ink(0.0), ink(0.0)]);
+    r.submit_hud_gradient([0.0, 0.76, 1.0, 0.24], [ink(0.0), ink(0.0), ink(0.82), ink(0.82)]);
+    // And the right one, lightly
+    r.submit_hud_gradient([0.86, 0.0, 0.14, 1.0], [ink(0.0), ink(0.32), ink(0.0), ink(0.32)]);
+}
+
 /// Window with its shadow.
 pub fn panel(r: &mut Renderer, rect: [f32; 4]) {
     r.submit_hud_glow(rect, 0.09, hex(0x000000, 0.60));

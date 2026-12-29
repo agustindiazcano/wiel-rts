@@ -1457,7 +1457,11 @@ impl DebugConsole {
             "menu" => {
                 let page = parts.get(1).copied();
                 if page == Some("main") {
-                    game.open_front();
+                    // `menu main N` opens on the picture N of `front::SCENES`
+                    match num(2) {
+                        Some(n) => game.open_front_on(n.max(0.0) as usize),
+                        None => game.open_front(),
+                    }
                 } else {
                     game.menu.close_pages();
                     game.menu.open = matches!(page, Some("open" | "graphics"));

@@ -10,6 +10,7 @@ use wiel_engine::input::InputState;
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::TimeOfDay;
 use crate::game::custom::{Recipe, SLOTS};
+use crate::game::front::Backdrop;
 use crate::game::graphics::{Graphics, Level, Page};
 use crate::game::ids::MapId;
 use crate::game::mapcard;
@@ -88,6 +89,11 @@ const BAR_W: f32 = 0.006;
 const BAR_H: f32 = (MAP_ROWS - 1) as f32 * ROW_STEP + ROW_H;
 /// What the right side tells.
 const CARD: [f32; 4] = [0.520, 0.205, 0.425, 0.600];
+/// Rows of the main menu: plain words over the picture, low on the left.
+const FRONT_Y: f32 = 0.470;
+const FRONT_STEP: f32 = 0.0500;
+const FRONT_H: f32 = 0.0440;
+const FRONT_TEXT: f32 = 0.0250;
 
 /// List of maps, open over the menu.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -382,6 +388,12 @@ pub struct PauseMenu {
     pub ask: Option<Ask>,
     /// Seconds that it has been open, for what moves in it.
     pub time: f32,
+    /// The picture behind the main menu.
+    pub backdrop: Backdrop,
+    /// How lit each row of the main menu is, following the cursor, from 0 to 1.
+    glow: [f32; FRONT.len()],
+    /// `time` when `glow` last moved.
+    glow_at: f32,
 }
 
 impl Default for PauseMenu {
@@ -421,6 +433,9 @@ impl PauseMenu {
             warning: "",
             ask: None,
             time: 0.0,
+            backdrop: Backdrop::first(),
+            glow: [0.0; FRONT.len()],
+            glow_at: 0.0,
         }
     }
 
@@ -613,7 +628,7 @@ impl PauseMenu {
         if self.on_page() {
             Self::page_rect(i)
         } else if self.front {
-            [NAV_X, 0.385 + i as f32 * 0.0560, NAV_W, 0.0490]
+            [NAV_X, FRONT_Y + i as f32 * FRONT_STEP, NAV_W, FRONT_H]
         } else {
             [NAV_X, 0.255 + i as f32 * 0.0545, NAV_W, 0.0480]
         }
@@ -747,6 +762,7 @@ impl PauseMenu {
             return MenuAction::None;
         }
         let mouse = (input.mouse_pos.x / screen_w.max(1.0), input.mouse_pos.y / screen_h.max(1.0));
+        self.light_rows();
         if let Some(ask) = self.ask {
             return self.update_ask(ask, input, mouse);
         }
@@ -906,11 +922,24 @@ impl PauseMenu {
             return;
         }
         let r = renderer;
-        ui::curtain(r, if self.front { 0.55 } else { 1.0 });
+        if self.front {
+            // Black over the picture when it opens and at its cuts; the menu stays
+            let black = self.backdrop.fade();
+            if black > 1e-3 {
+                r.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.0, 0.0, 0.0, black]);
+            }
+        }
+        if self.front && !self.on_page() {
+            ui::shade(r);
+        } else {
+            ui::curtain(r, if self.front { 0.55 } else { 1.0 });
+        }
         self.render_title(r);
 
         if let Some(m) = self.maps {
             self.render_maps(r, m);
+        } else if self.front && !self.on_page() {
+            self.render_front(r);
         } else {
             let Rows { count, selected } = self.rows();
             for i in 0..count {
@@ -945,7 +974,10 @@ impl PauseMenu {
             &[("ENTER", "CONFIRM"), ("W/S", "CHOOSE"), ("M", "MUSIC"), ("ESC", "RESUME")]
         };
         ui::keys(r, hints, NAV_X, 0.944, 0.0140);
-        ui::right(r, "WIEL ENGINE", 0.945, 0.944, 0.0140, ui::FAINT);
+        if self.front {
+            ui::right(r, self.backdrop.scene().caption, 0.945, 0.914, 0.0135, ui::fade(ui::INK, 0.80));
+        }
+        ui::right(r, "WIEL ENGINE", 0.945, 0.944, 0.0140, if self.front { ui::DIM } else { ui::FAINT });
 
         if let Some(ask) = self.ask {
             let (icon, title, text, yes) = match ask.action {
@@ -960,9 +992,9 @@ impl PauseMenu {
 
     fn render_title(&self, r: &mut Renderer) {
         if self.front && !self.on_page() {
-            // A line that grows when the menu opens
-            let k = 1.0 - (1.0 - (self.time / 0.9).min(1.0)).powi(3);
-            ui::game_brand(r, NAV_X, 0.150, k);
+            // A line that grows when the menu opens, after the picture starts to show
+            let k = 1.0 - (1.0 - ((self.time - 0.35) / 1.1).clamp(0.0, 1.0)).powi(3);
+            ui::game_brand(r, NAV_X, 0.215, k);
             return;
         }
         let (small, title) = match (self.front, &self.workshop) {
@@ -995,6 +1027,60 @@ impl PauseMenu {
         if let Some(&map) = MapId::ALL.get(m.selected) {
             self.render_map(r, map);
         }
+    }
+
+    /// Moves the light of the rows of the main menu toward the one under the cursor.
+    fn light_rows(&mut self) {
+        let dt = (self.time - self.glow_at).clamp(0.0, 0.1);
+        self.glow_at = self.time;
+        let k = 1.0 - (-dt * 14.0).exp();
+        let lit = (self.front && !self.on_page()).then_some(self.selected);
+        for (i, g) in self.glow.iter_mut().enumerate() {
+            *g += (if lit == Some(i) { 1.0 } else { 0.0 } - *g) * k;
+        }
+    }
+
+    /// The rows of the main menu: words over the picture, the chosen one lit and a little ahead.
+    fn render_front(&self, r: &mut Renderer) {
+        for (i, &item) in self.items().iter().enumerate() {
+            // One after another when the menu opens
+            let show = ((self.time - 0.75 - i as f32 * 0.07) / 0.45).clamp(0.0, 1.0);
+            let show = show * show * (3.0 - 2.0 * show);
+            if show <= 1e-3 {
+                continue;
+            }
+            let lit = if i == self.selected { self.glow[i].max(0.35) } else { self.glow[i] };
+            let line = self.item_line(item);
+            let accent = match line.tone {
+                Tone::Danger => ui::RED,
+                _ => ui::AMBER,
+            };
+            let [x, y, w, h] = self.rect(i);
+            // A band of light that fades toward the picture, and a mark at the start
+            if lit > 1e-3 {
+                let (bright, clear) = (ui::fade(accent, 0.16 * lit * show), ui::fade(accent, 0.0));
+                r.submit_hud_gradient([x, y, w * (0.55 + 0.45 * lit), h], [bright, clear, bright, clear]);
+                r.submit_hud_round([x, y + h * (0.5 - 0.30 * lit), 0.0032, h * 0.60 * lit], 0.002, ui::fade(accent, show), ui::fade(accent, show));
+            }
+            let rest = match line.tone {
+                Tone::Danger => ui::hex(0xD9A39B, 1.0),
+                _ => ui::hex(0xC9D3DB, 1.0),
+            };
+            let ink = mix(rest, ui::INK, lit);
+            let ink = ui::fade(ink, (0.72 + 0.28 * lit) * show);
+            let ty = y + (h - FRONT_TEXT) * 0.5;
+            ui::text(r, line.label.as_str(), x + 0.018 + 0.010 * lit - 0.012 * (1.0 - show), ty, FRONT_TEXT, ink);
+            if line.tone == Tone::Active {
+                // What is new is told apart without a box
+                let at = x + 0.018 + 0.010 * lit + ui::width(r, line.label.as_str(), FRONT_TEXT) + 0.012;
+                r.submit_hud_round([at, y + h * 0.5 - 0.0045, 0.009 / r.hud_aspect(), 0.009], 0.0045, ui::fade(ui::GREEN, show), ui::fade(ui::GREEN, show));
+            }
+        }
+        // What the chosen one is about, under the rows
+        let k = self.selected.min(self.items().len() - 1);
+        let [_, y, _, h] = self.rect(self.items().len() - 1);
+        let show = ((self.time - 1.4) / 0.6).clamp(0.0, 1.0);
+        ui::text(r, self.item_about(self.items()[k]), NAV_X + 0.018, y + h + 0.022, 0.0170, ui::fade(ui::DIM, 0.85 * show));
     }
 
     /// Picture of a map with its name and what happens there.
@@ -1048,6 +1134,11 @@ impl PauseMenu {
         ui::panel(r, [x, y, w, 0.150]);
         ui::paragraph(r, about, x + 0.024, y + 0.036, w - 0.048, 0.0215, ui::INK);
     }
+}
+
+fn mix(a: wiel_engine::hud::Color, b: wiel_engine::hud::Color, k: f32) -> wiel_engine::hud::Color {
+    let k = k.clamp(0.0, 1.0);
+    [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k]
 }
 
 fn draw_line(r: &mut Renderer, rect: [f32; 4], line: &Line, selected: bool) {
