@@ -1,0 +1,36 @@
+# The layer of an agent on a made map: applied, refused, changed and undone, in both graphics modes.
+# wiel_rts.exe --headless --script sandbox/agent_layer_tour.txt --exit-after-script --maps sandbox/out/agent_maps
+fixeddt 0.016
+make new 1 small flat grass 1
+frames 10
+cam pose 44 46 58 0 0 0
+gfx photoreal
+frames 60
+screenshot sandbox/out/agent_0_empty.png
+agent apply sandbox/agent/camp.json
+frames 60
+screenshot sandbox/out/agent_1_camp.png
+gfx toaster
+frames 20
+screenshot sandbox/out/agent_1_camp_toaster.png
+gfx photoreal
+agent apply sandbox/agent/broken.json
+agent apply sandbox/agent/dusk.json
+frames 60
+screenshot sandbox/out/agent_2_dusk.png
+agent undo
+frames 60
+screenshot sandbox/out/agent_3_undone.png
+agent undo
+agent undo
+frames 60
+screenshot sandbox/out/agent_4_empty.png
+agent apply sandbox/agent/camp.json
+frames 10
+editor save
+agent map
+map made 1
+frames 60
+cam pose 44 46 58 0 0 0
+frames 10
+screenshot sandbox/out/agent_5_opened.png

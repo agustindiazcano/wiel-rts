@@ -1,0 +1,1 @@
+{ "upsert": [ { "id": "sky", "type": "environment", "set": { "hour": 18.5, "rain": 0.4, "sky": "overcast" } } ], "remove": ["enemies", "wreck", "fire"] }

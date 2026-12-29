@@ -78,7 +78,7 @@ editor press OBJECTS
 make set hour 13
 editor save
 editor press EXPORT
-editor press PLAY
+editor press START
 frames 90
 screenshot sandbox/out/editorui_10_playing.png
 quit

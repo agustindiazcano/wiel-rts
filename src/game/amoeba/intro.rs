@@ -6,6 +6,9 @@ use crate::game::models::amoeba::LAKE_RADIUS;
 impl AmoebaGame {
     /// Returns space-sky planet angular radius while the opening shot is still in orbit.
     pub fn space(&self) -> Option<f32> {
+        if !self.active {
+            return None;
+        }
         let t = self.intro?;
         (t < SPACE_END).then(|| {
             let k = (t / SPACE_END).clamp(0.0, 1.0);
@@ -14,7 +17,7 @@ impl AmoebaGame {
     }
 
     pub fn intro_active(&self) -> bool {
-        self.intro.is_some()
+        self.active && self.intro.is_some()
     }
 
     pub fn skip_intro(&mut self) {

@@ -1,3 +1,4 @@
+pub mod agent_link;
 pub mod allies;
 pub mod amoeba;
 pub mod amoeba_hud;
@@ -45,6 +46,7 @@ pub mod effects;
 pub mod effects_lab;
 pub mod fauna;
 pub mod flak;
+pub mod front;
 pub mod gadgets;
 pub mod gait;
 pub mod garrison;
@@ -73,6 +75,7 @@ pub mod lighting;
 pub mod loot;
 pub mod medevac;
 pub mod mapcard;
+pub mod mapfile;
 pub mod menu;
 pub mod textures;
 pub mod models;
@@ -225,9 +228,6 @@ impl CpuAssist {
 }
 
 /// Camera of the main menu around the squad: angle, height and distance of the eye, and height and side of what it looks at.
-const FRONT_ANGLE: f32 = 0.30;
-const FRONT_EYE: (f32, f32) = (1.55, 6.8);
-const FRONT_LOOK: (f32, f32) = (1.55, 2.3);
 /// Where the squad stands there: right and ahead of the player, and how much each one turns.
 const FRONT_SQUAD: [(f32, f32, f32); 5] = [(-1.7, -1.0, 0.35), (1.8, -1.2, -0.40), (-3.3, -2.8, 0.70), (3.5, -3.0, -0.75), (0.5, -3.6, 0.10)];
 
@@ -364,6 +364,8 @@ pub struct Game {
     /// Sandbox captures without HUD.
     pub hide_hud: bool,
     pub display: hud::Display,
+    /// Orders of an agent while the editor is open.
+    pub link: agent_link::AgentLink,
     pending_skip: bool,
     // RTS squad control state
     prev_left_down: bool,
@@ -558,6 +560,7 @@ impl Game {
             god_mode: false,
             hide_hud: false,
             display: hud::Display::default(),
+            link: Default::default(),
             pending_skip: false,
             prev_left_down: false,
             prev_right_down: false,
@@ -995,9 +998,16 @@ impl Game {
         self.nav.cut_off(self.world.spawn_points.iter().copied().chain(ring), self.player.position)
     }
 
-    /// Main menu, over a quiet street where the squad waits.
+    /// Main menu, over one of the maps where the squad waits. Each time it opens it shows the next.
     pub fn open_front(&mut self) {
-        self.switch_map(MapId::WallStreet);
+        let b = self.menu.backdrop;
+        self.open_front_on(if b.time > 0.0 { b.next().scene } else { b.scene });
+    }
+
+    /// The same, on the picture `scene` of `front::SCENES`.
+    pub fn open_front_on(&mut self, scene: usize) {
+        let backdrop = front::Backdrop::new(scene);
+        self.switch_map(backdrop.scene().map);
         // Already on the ground, without the flight that brings them
         self.deploy(false);
         // In a wedge that looks at the camera
@@ -1010,28 +1020,28 @@ impl Game {
         self.menu.close_pages();
         (self.menu.open, self.menu.front, self.menu.selected, self.menu.time) = (true, true, 0, 0.0);
         self.menu.warning = "";
-        self.menu.time_of_day = TimeOfDay::Sunset;
+        self.menu.time_of_day = backdrop.scene().time;
+        self.menu.backdrop = backdrop;
         self.list_made();
         self.frame_front(0.0);
     }
 
-    /// Moves what is alive behind the main menu: the time, for the wind and the smoke, and the camera.
+    /// Moves what is alive behind the main menu: the time, for the wind and the smoke, and the camera,
+    /// which drifts through the shots of the picture and leans a little after the pointer.
     fn frame_front(&mut self, dt: f32) {
         self.elapsed += dt;
-        let turn = (self.menu.time * 0.045).sin();
-        let at = self.player.world_pos();
-        let eye = at + Quat::from_rotation_y(self.player.yaw + FRONT_ANGLE + turn * 0.30) * Vec3::new(0.0, FRONT_EYE.0, FRONT_EYE.1);
+        let pointer = self.input.mouse_pos / self.screen_size().max(Vec2::ONE);
+        self.menu.backdrop.step(dt, pointer);
         // The squad stays on the right, free of the rows
-        let side = (at - eye).cross(Vec3::Y).normalize_or(Vec3::X);
-        self.camera.cinematic = Some((eye, at + Vec3::Y * FRONT_LOOK.0 - side * FRONT_LOOK.1));
+        self.camera.cinematic = Some(self.menu.backdrop.pose(self.player.world_pos(), self.player.yaw));
     }
 
     /// From the main menu to a battle.
     fn leave_front(&mut self) {
         if std::mem::take(&mut self.menu.front) {
             self.camera.cinematic = None;
-            // The sunset was of the menu, unless another light was chosen there
-            if self.menu.time_of_day == TimeOfDay::Sunset {
+            // The light was of the picture, unless another one was chosen there
+            if self.menu.time_of_day == self.menu.backdrop.scene().time {
                 self.menu.time_of_day = TimeOfDay::Day;
             }
         }
@@ -1070,6 +1080,13 @@ impl Game {
             self.turn_wheel();
         }
         self.place_command_view(dt);
+        self.editor.presence.tick(dt);
+        let i = &self.input;
+        let moves = [KeyCode::KeyW, KeyCode::KeyA, KeyCode::KeyS, KeyCode::KeyD].into_iter().any(|k| i.is_key_down(k)) && !self.editor.is_typing();
+        // The author takes the view back by using it.
+        if !over && (i.right_down || i.middle_down || i.left_down || i.scroll_delta.abs() > 1e-4) || moves {
+            self.editor.presence.follow = false;
+        }
         self.editor.update(&mut self.world, &self.input, &self.camera, screen, dt);
         self.update_made_in_editor(dt);
         if let Some(request) = self.editor.request.take() {
@@ -1110,6 +1127,8 @@ impl Game {
     /// Back from trying the map. `false` if it was not being tried.
     fn end_trial(&mut self) -> bool {
         let Some(view) = self.editor.testing.filter(|_| !self.editor.active) else { return false };
+        // Nothing of the battle stays: neither the dead nor what it broke.
+        self.restart();
         if !self.enter_editor() {
             return false;
         }
@@ -1316,6 +1335,7 @@ impl Game {
                 self.camera.mode = wiel_engine::camera::CameraMode::Tactical3rd;
             }
             self.amoeba.active = false;
+            self.amoeba.intro = None;
         }
         if self.world.map_id == MapId::GraphicsLab {
             // Peaceful visual gallery: no hostiles, player faces the showcase plaza & squad.
@@ -1376,6 +1396,7 @@ impl Game {
 
     pub fn update(&mut self, raw_dt: f32, screen_w: f32, screen_h: f32) {
         enter(Phase::Update);
+        self.serve_agent(raw_dt);
         self.step(raw_dt, screen_w, screen_h);
         self.update_ruins();
         self.update_limp();
@@ -1498,7 +1519,8 @@ impl Game {
             return;
         }
 
-        if self.input.is_key_just_pressed(KeyCode::F5) && !self.menu.open && self.end_trial() {
+        let finish = self.input.is_key_just_pressed(KeyCode::F5) && !self.menu.open || self.input.left_just_pressed && self.over_finish();
+        if finish && self.end_trial() {
             self.sound.click();
             self.input.end_frame();
             return;
@@ -1525,7 +1547,7 @@ impl Game {
                     self.menu.open = false;
                 }
                 MenuAction::ToggleEditor => {
-                    if self.enter_editor() {
+                    if self.end_trial() || self.enter_editor() {
                         self.menu.open = false;
                     } else {
                         self.menu.warning = if self.world.city.is_some() { "THE EDITOR DOES NOT WORK IN BIG CITY: ITS BLOCKS LOAD AS YOU MOVE" } else if self.world.open.is_some() { "HERE YOU BUILD DURING THE BATTLE: PRESS K" } else { "SKIP THE CINEMATIC BEFORE EDITING" };
@@ -2549,11 +2571,10 @@ impl Game {
         self.friends.extend(self.drones.positions().map(|p| Vec2::new(p.x, p.z) - at));
     }
 
-    pub fn render(&mut self, renderer: &mut Renderer) -> RenderStats {
+    /// Draws a frame from where the camera is. `Game::render` calls it.
+    fn draw(&mut self, renderer: &mut Renderer) -> RenderStats {
         enter(Phase::Submit);
-        if !self.editor.bounds.is_empty() && (((self.bag.open || self.shop.open) && !self.menu.open)
-            || (self.menu.open && self.menu.front && self.menu.graphics.page.is_none()))
-        {
+        if !self.editor.bounds.is_empty() && (self.bag.open || self.shop.open) && !self.menu.open {
             return self.studio(renderer);
         }
         if self.limp.frames.learn(renderer) {
@@ -2738,7 +2759,7 @@ impl Game {
         }
         if !self.hide_hud && self.editor.active {
             if !self.menu.open {
-                self.editor.render_hud(renderer, self.input.mouse_pos, self.screen_size());
+                self.editor.render_hud(renderer, &self.camera, self.input.mouse_pos, self.screen_size());
                 self.editor.render_note(renderer);
             }
         } else if self.amoeba.active && !self.menu.open && !self.hide_hud {
@@ -2805,6 +2826,9 @@ impl Game {
             if !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 self.editor.render_note(renderer);
             }
+        }
+        if !self.hide_hud {
+            self.render_finish(renderer);
         }
         self.shop.ill = self.player.load > 0.0 || self.player.harm.needs_care();
         self.draw_shop(renderer);
@@ -3832,16 +3856,28 @@ impl Game {
                 self.effects.splatter_wall(wall_at, normal, radius, kind);
             }
         }
-        // Expanding glossy blood / yellow-green acid / dark oil pool on the floor under killed or headshotted targets!
+        // EBT-style slowly expanding death pool + directional exit-wound splatter behind the target!
         if heavy {
             let gy = terrain_height(hit_pos.x, hit_pos.z);
             if (hit_pos.y - gy).abs() < 3.0 {
                 let pool_r = match kind {
                     effects::BloodKind::MachineOil => rng.gen_range(0.85..1.25),
-                    effects::BloodKind::AlienAcid => rng.gen_range(0.80..1.20),
-                    _ => rng.gen_range(0.75..1.15),
+                    effects::BloodKind::AlienAcid => rng.gen_range(0.85..1.30),
+                    _ => rng.gen_range(0.90..1.40),
                 };
-                self.gore.stain_kind(Vec3::new(hit_pos.x, gy, hit_pos.z), pool_r, kind);
+                self.gore.stain_pool(Vec3::new(hit_pos.x, gy, hit_pos.z), pool_r, kind);
+                let dir_xz = Vec2::new(fwd.x, fwd.z).normalize_or(Vec2::Y);
+                let behind = hit_pos + Vec3::new(dir_xz.x, 0.0, dir_xz.y) * rng.gen_range(0.85..1.75);
+                let bgy = terrain_height(behind.x, behind.z);
+                if (bgy - gy).abs() < 1.0 {
+                    self.gore.stain_splatter(Vec3::new(behind.x, bgy, behind.z), rng.gen_range(0.45..0.78), dir_xz, kind);
+                }
+            }
+            // Close-quarters kill/headshot splashes EBT blood droplets onto the camera lens!
+            let cam_d2 = hit_pos.distance_squared(self.camera.eye_position());
+            if cam_d2 < 5.5 * 5.5 {
+                let proximity = (1.0 - cam_d2.sqrt() / 5.5).clamp(0.25, 1.0);
+                self.effects.spawn_screen_blood(if proximity > 0.6 { 5 } else { 3 }, proximity, kind);
             }
         }
     }
@@ -5715,12 +5751,27 @@ mod editor_tests {
         press(&mut game, KeyCode::Enter);
         assert!(!game.menu.open && !game.menu.front && game.map_id() == MapId::Refinery);
         assert!(game.menu.time_of_day == TimeOfDay::Day);
-        // And back to it from the pause menu
+        // And back to it from the pause menu: it moves on to the next scene
         game.skip_cinematic();
         press(&mut game, KeyCode::Escape);
         game.menu.ask(MenuAction::Leave, false);
         press(&mut game, KeyCode::Enter);
-        assert!(game.menu.open && game.menu.front && game.map_id() == MapId::WallStreet);
+        assert!(game.menu.open && game.menu.front && game.map_id() == front::SCENES[1].map);
+    }
+
+    #[test]
+    fn leaving_amoeba_during_intro_clears_space_sky_and_cinematic() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::Amoeba);
+        assert!(game.amoeba.active && game.amoeba.space().is_some() && game.cinematic_active());
+        // Leaving mid-intro to another map must restore normal sky and gameplay HUD
+        game.switch_map(MapId::EarthOutpost);
+        assert!(!game.amoeba.active && game.amoeba.space().is_none() && !game.cinematic_active());
+        // Same when returning to the main menu
+        game.switch_map(MapId::Amoeba);
+        assert!(game.amoeba.space().is_some() && game.cinematic_active());
+        game.open_front();
+        assert!(!game.amoeba.active && game.amoeba.space().is_none() && !game.cinematic_active());
     }
 
     #[test]
@@ -5836,6 +5887,55 @@ mod editor_tests {
         game.editor.undo(&mut game.world);
         assert_eq!(game.world.props.len(), n - 1);
         assert!(!game.end_trial());
+    }
+
+    /// While a map is edited nobody moves, shoots nor is hurt. `START` wakes them up and `FINISH` puts everything back.
+    #[test]
+    fn units_only_fight_between_start_and_finish() {
+        use crate::game::custom::{kind_named, Ground, Recipe, Shape, Size};
+        let dir = std::env::temp_dir().join(format!("wiel_start_{}", std::process::id()));
+        let mut game = Game::new(1280.0, 720.0);
+        game.editor.dir = Some(dir.clone());
+        game.create_made(0, Recipe { size: Size::Small, shape: Shape::Flat, ground: Ground::Grass, seed: 1 });
+        for (name, x) in [("rifleman", -2.0), ("gunner", 0.0), ("soldier", 2.0), ("shambler", 4.0)] {
+            let z = if x < 1.0 { 6.0 } else { 14.0 };
+            game.editor.place(&mut game.world, kind_named(name).unwrap(), Vec2::new(x, z), 0.0);
+        }
+        g_step(&mut game);
+        let units = |g: &Game| {
+            let squad: Vec<_> = g.allies.allies.iter().map(|a| (a.pos, a.yaw, a.hp)).collect();
+            let foes: Vec<_> = (0..g.zombies.slot_count()).map(|i| (g.zombies.position(i), g.zombies.health(i))).collect();
+            (squad, foes, g.player.hp)
+        };
+        let before = units(&game);
+        assert!(before.0.len() == 2 && before.1.len() == 2);
+        (0..1800).for_each(|_| g_step(&mut game));
+        assert!(units(&game) == before, "somebody acted while the map was edited");
+
+        let start = editor_button(&game, "START") * game.screen_size();
+        game.input.mouse_pos = start;
+        game.input.handle_mouse_button(winit::event::MouseButton::Left, true);
+        g_step(&mut game);
+        game.input.handle_mouse_button(winit::event::MouseButton::Left, false);
+        assert!(!game.editor.active && game.editor.testing.is_some());
+        game.god_mode = true;
+        (0..900).for_each(|_| g_step(&mut game));
+        assert!(units(&game) != before, "nobody fought");
+
+        // On foot the mouse is held: the button works from the command view.
+        if !game.camera.is_command() {
+            game.toggle_command();
+        }
+        let [x, y, w, h] = workshop::FINISH;
+        game.input.mouse_pos = Vec2::new(x + w * 0.5, y + h * 0.5) * game.screen_size();
+        assert!(game.over_finish());
+        game.input.handle_mouse_button(winit::event::MouseButton::Left, true);
+        g_step(&mut game);
+        game.input.handle_mouse_button(winit::event::MouseButton::Left, false);
+        assert!(game.editor.active && !game.over_finish());
+        g_step(&mut game);
+        assert!(units(&game) == before, "the battle left something behind");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     fn town() -> Game {
