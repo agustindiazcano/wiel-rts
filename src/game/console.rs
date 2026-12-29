@@ -45,6 +45,7 @@ commands (one per line, '#' comments):
   lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | backend rust|c17 | info   labs
   lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
   town                         TOWN: list of buildings and how many insides are drawn
+  town far METERS|0            SNOW TOWN: from how far a house is a single mesh (0: never)
   stack [DOOR] | breach | entry       lines the squad up at a door (the closest one), sends it in, reports
   modellab act 0-11|golem 0-6|at SECONDS|turn DEGREES|play|car parked|siren|drive   MODEL LAB: what each model does (at stops the time there)
   hollow [stage 0-4|doors|count S]   HOLLOW STATION: goes to a stage of the mission, opens every door, reports
@@ -921,6 +922,10 @@ impl DebugConsole {
                     println!("[console] usage: garrison BUILDING FLOOR [windows]   (TOWN; the roof is one floor more)");
                 }
             }
+            "town" if parts.get(1) == Some(&"far") => match (&mut game.world.town, num(2)) {
+                (Some(town), d) => town.whole_from = d.filter(|d| *d > 0.0),
+                _ => println!("[console] this map has no buildings to enter"),
+            },
             "town" => match &game.world.town {
                 Some(town) => {
                     for (i, b) in town.buildings.iter().enumerate() {

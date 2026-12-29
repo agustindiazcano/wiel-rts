@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-29
 
+## Distant houses of SNOW TOWN (2026-12-29, branch `perf/snowtown-draw`)
+- From 70 m (times `draw_distance`) a house is one mesh made from its own plan: `far` in `models/town.rs`, `Town::whole_from`. The color of each wall is the average of the full one (`shade`), so its baked shade does not jump. Broken houses, those with somebody of the squad inside, the night, the cut floors of the command view, TOASTER and PHOTOREAL without the advanced renderer keep the full house. Shadows always come from the full one.
+- Village from above: 217 to 145 draw calls, 302,056 to 218,924 triangles. From the end of the street: 307 to 271. The milliseconds have not been measured.
+- Captures of `sandbox/far_houses_tour.txt` were looked at: 0.2 to 1.1 % of the pixels differ by more than 24 of 255. TOASTER and PHOTOREAL (CLASSIC) are the same pixel by pixel. Not played by hand.
+- Craters: what their 7 ms are is still to be confirmed (see `PENDING.md`). `gpu_ms main` without pixels was 3.1 to 3.8 without craters and 3.2 to 3.5 with forty.
+- To measure on a PC that is shared: short samples in turns, compare the lowest ones, and watch for other games **while** it runs, not only before and after.
+
 ## Maps of the author in folders (2026-12-29, branch `feat/map-folders`)
 - Each map made in the editor is saved in `maps/custom<N>/` (`custom/folder.rs`): `human_layer.json`, `heights.r16` and `paint.r8`. Saving what an agent did leaves those three the same, byte by byte. The older `custom<N>.txt` opens as before and is never written; the first `SAVE` makes the folder. `EXPORT` still writes one `.txt` to share.
 - Up to 999 maps. `MY MAPS` lists the ones that exist, by pages, and a new one takes the first free number. Replacing one moves its folder to `.bak1`, `.bak2`...
