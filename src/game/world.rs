@@ -197,6 +197,8 @@ pub struct World {
     taken: Vec<(usize, StaticProp)>,
     /// Crates and drums that somebody moved.
     pub loose: Vec<loose::Loose>,
+    /// Props that went down with a crater, and how much.
+    pub settled: Vec<(usize, f32)>,
     taken_sirens: Vec<Siren>,
     /// Prop that the editor is moving: drawn without the cached shadows.
     pub held: Vec<usize>,
@@ -787,6 +789,7 @@ impl World {
             fixed: Vec::new(),
             taken: Vec::new(),
             loose: Vec::with_capacity(loose::MOST),
+            settled: Vec::with_capacity(64),
             taken_sirens: Vec::new(),
             held: Vec::new(),
             city: None,
@@ -1266,6 +1269,9 @@ impl World {
         } else {
             renderer.submit_uncullable(terrain, identity);
         }
+        if crate::game::models::relief::any() {
+            renderer.submit_uncullable(MeshId::GroundPatches, identity);
+        }
         if self.map_id == MapId::PhysicsLab {
             renderer.submit_uncullable(MeshId::LabYard, identity);
         }
@@ -1321,6 +1327,10 @@ impl World {
                 continue;
             }
             let k = ((1.0 - d2.sqrt() / grass_dist) / 0.3).min(1.0);
+            // None where the earth was turned over
+            if crate::game::models::relief::dug_near(c.x, c.z, 1.2) {
+                continue;
+            }
             let mut inst = *g;
             inst.scale_local_y(k);
             renderer.submit_static(MeshId::GrassPatch, inst, c, 1.9);

@@ -117,7 +117,7 @@ pub struct Player {
     pub dash_cooldown: f32,
     pub dash_dir: Vec2,
     /// Feet over the ground: jumping, or standing on a prop.
-    height: f32,
+    pub(super) height: f32,
     climb: f32,
     pub airborne: bool,
     grab: Option<Grab>,

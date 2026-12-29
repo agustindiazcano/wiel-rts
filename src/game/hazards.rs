@@ -414,6 +414,7 @@ impl Hazards {
     pub fn touch(&mut self, feet: Vec3, status: &mut Status, dt: f32) -> bool {
         let p = Vec2::new(feet.x, feet.z);
         let mut sick = false;
+        crate::game::soil::stand(feet, status);
         for q in &mut self.pools {
             if !q.holds(p, feet.y) {
                 continue;

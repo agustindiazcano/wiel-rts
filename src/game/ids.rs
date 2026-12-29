@@ -851,6 +851,8 @@ pub enum MeshId {
     TerrainSnowTown,
     SnowTownIce,
     SnowTownDetail,
+    /// Tiles of fine ground around the craters.
+    GroundPatches,
     COUNT,
 }
 

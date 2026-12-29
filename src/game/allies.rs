@@ -1607,9 +1607,7 @@ impl AllyManager {
                 next
             };
             ally.pos = world.settle(next, ALLY_RADIUS, feet);
-            if world.town.is_some() {
-                ally.lift = world.tread(ally.pos, feet, dt);
-            } else if world.city.is_some() {
+            if world.town.is_some() || world.city.is_some() {
                 ally.lift = world.tread(ally.pos, feet, dt) - terrain_height(ally.pos.x, ally.pos.y);
             }
             self.velocities[i] = clamped_vel;

@@ -1,0 +1,86 @@
+# Craters that sink the ground for real: SNOW TOWN, EARTH OUTPOST and ANTARCTICA.
+# Run: target/iter/wiel_rts.exe --headless --size 1280x720 --script sandbox/craters_tour.txt --exit-after-script --maps sandbox/out/empty
+map snowtown
+gfx high
+tod day
+fixeddt 0.016
+god on
+quiet
+hud off
+wait 1
+# The same field before and after three blasts of a different size
+cam pose 30 6 -40 30 -1 -53
+wait 0.3
+screenshot sandbox/out/crater_before.png
+explode 24 -52 4 200 charge
+explode 31 -53 6 200 charge
+explode 39 -52 10 200 charge
+wait 0.25
+screenshot sandbox/out/crater_blast.png
+wait 7
+ground info
+screenshot sandbox/out/crater_three.png
+cam pose 31 1.6 -47.5 31 -0.6 -53
+wait 0.3
+screenshot sandbox/out/crater_close.png
+cam pose 31 22 -52.9 31 0 -53
+wait 0.3
+screenshot sandbox/out/crater_above.png
+# Again on the same place: deeper, up to a limit
+explode 31 -53 6 200 charge
+explode 31 -53 6 200 charge
+explode 31 -53 6 200 charge
+wait 7
+ground info
+cam pose 30 6 -40 30 -1 -53
+wait 0.3
+screenshot sandbox/out/crater_deep.png
+# The street and the houses hold
+explode 6 -30 8 200 charge
+explode 2 -30 8 200 charge
+wait 7
+cam pose 0 7 -20 6 0 -31
+wait 0.3
+screenshot sandbox/out/crater_street.png
+# Somebody in the hole, in first person
+tp 39 -52
+cam free
+cam fps
+look 0 0
+wait 0.5
+ground info
+screenshot sandbox/out/crater_inside.png
+cam free
+cam pose 30 6 -40 30 -1 -53
+gfx toaster
+wait 0.3
+screenshot sandbox/out/crater_toaster.png
+gfx photoreal
+wait 0.3
+screenshot sandbox/out/crater_photoreal.png
+gfx high
+ground restore
+wait 0.3
+screenshot sandbox/out/crater_restored.png
+map earth
+quiet
+wait 1
+explode 24 -52 6 200 charge
+explode 31 -53 8 200 charge
+wait 7
+ground info
+cam pose 28 7 -38 28 0 -53
+wait 0.3
+screenshot sandbox/out/crater_earth.png
+map antarctica
+wait 1
+skip
+wait 1
+quiet
+explode 24 -52 6 200 charge
+explode 31 -53 8 200 charge
+wait 7
+ground info
+cam pose 28 7 -38 28 0 -53
+wait 0.3
+screenshot sandbox/out/crater_antarctica.png
