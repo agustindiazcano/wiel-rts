@@ -1,6 +1,11 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-28
+> **Last updated**: 2026-12-29
+
+## Field interface (2026-12-29, branch `feat/field-interface`)
+- Inventory first. Six focus tabs keep the spatial grid intact, a load report fills the unused second pane, and quick slots and action buttons use the selected item. See `CONTROLS.md`.
+- F8 cycles Tactical, Suit and Wrist. Tactical is the default. See `docs/UI_PLAN.md` for research and trade-offs. The map browser supports category filters. Shared controls, graphics settings, shop and editor use the field palette.
+- The iter build and 35 focused tests passed. The full suite passed 641 with 10 ignored before a small adjustment to clear command hints. Headless tour at 1280x720 and 960x720 with `sandbox/field_tour.txt`. Physical mouse and movement playtesting remains open.
 
 ## Blows that are felt (2026-12-28, branch `feat/hit-reactions`, not published)
 - `zombie/jolt.rs`: each bullet adds to a load that drains fast, measured on somebody of 80 kg. Over 34 a step back, over 95 a fall of 1 to 1.8 s, and at least 3.5 s on its feet before the next one. Legs and head count for more. Bosses and the stalker take 2.5 times as much.

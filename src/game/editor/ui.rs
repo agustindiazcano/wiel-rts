@@ -25,13 +25,13 @@ const GAP: f32 = 0.0018;
 /// Strip for the scroll bar.
 const RAIL: f32 = 0.007;
 /// Radius of the corners of a widget.
-const CORNER: f32 = 0.005;
+const CORNER: f32 = ui::R_SMALL;
 const LETTER: Vec2 = Vec2::new(0.0049, 0.0135);
 
 pub const AMBER: [f32; 4] = ui::AMBER;
-pub const PALE: [f32; 4] = hex(0xD5DDE4, 1.0);
+pub const PALE: [f32; 4] = ui::INK;
 const FAINT: [f32; 4] = ui::FAINT;
-const BACK: [f32; 4] = hex(0x0C1217, 0.94);
+const BACK: [f32; 4] = fade(ui::DARK, 0.97);
 
 /// What a widget does.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -176,10 +176,19 @@ impl Widget {
         let hover = hover && !off && self.act != Act::None;
         let rect = [at.x, at.y, size.x, size.y];
         let face = |r: &mut Renderer, on: bool| {
-            let (top, low) = if on { (hex(0x6B4F1E, 0.98), hex(0x4A3714, 0.98)) } else if hover { (hex(0x33404B, 0.98), hex(0x26313A, 0.98)) } else { (hex(0x1C262E, 0.96), hex(0x161E25, 0.96)) };
+            let (top, low) = if on {
+                (hex(0x6B4F1E, 0.98), hex(0x4A3714, 0.98))
+            } else if hover {
+                (hex(0x254944, 0.98), hex(0x16312D, 0.98))
+            } else {
+                (hex(0x1C2B2D, 0.96), hex(0x162123, 0.96))
+            };
             r.submit_hud_round(rect, CORNER, top, low);
             if on || hover {
-                r.submit_hud_ring(rect, CORNER, fade(AMBER, if on { 0.85 } else { 0.45 }));
+                r.submit_hud_ring(rect, CORNER, if on { AMBER } else { ui::CYAN });
+                if on {
+                    r.submit_hud_rect(at.x + 0.002, at.y + size.y - 0.003, size.x - 0.004, 0.002, AMBER);
+                }
             }
         };
         let ink = if off { FAINT } else if self.on || hover { [1.0; 4] } else { PALE };
@@ -353,7 +362,7 @@ pub fn render(r: &mut Renderer, list: &[Widget], mouse: Vec2, help: &str, state:
     r.submit_hud_rect(0.0, 0.0, 1.0, BAR, BACK);
     r.submit_hud_rect(PANEL, BAR, 1.0 - PANEL, 1.0 - BAR, BACK);
     r.submit_hud_rect(0.0, 1.0 - FOOT, PANEL, FOOT, BACK);
-    let edge = fade(AMBER, 0.45);
+    let edge = fade(ui::CYAN, 0.55);
     r.submit_hud_rect(0.0, BAR, PANEL, 0.0016, edge);
     r.submit_hud_rect(PANEL, BAR, 0.0010, 1.0 - BAR, edge);
     let over = list.iter().position(|w| w.has(mouse));

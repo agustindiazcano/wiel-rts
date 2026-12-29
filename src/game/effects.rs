@@ -715,15 +715,28 @@ impl Effects {
 
     #[allow(clippy::too_many_arguments)]
     /// Health, breath, weapon and belongings.
-    fn status_card(&self, r: &mut Renderer, player: &Player, squad: u32, hp: f32, brief: bool) {
+    fn status_card(&self, r: &mut Renderer, player: &Player, squad: u32, hp: f32, brief: bool, display: super::hud::Display, chest: Option<Vec2>) {
+        use super::hud::Display;
         let aspect = r.hud_aspect();
-        let (x, w) = (0.012, 0.205);
+        let (x, w) = (0.012, 0.213);
         let (left, inner) = (x + 0.011, w - 0.022);
         let loadout = &player.inventory.loadout;
         let armor = loadout.armor.map_or(0.0, |_| 0.022);
         let tool = loadout.active_tool.map_or(0.0, |_| 0.022);
         let mut y = 0.016;
-        ui::plate(r, [x, y, w, if brief { 0.050 + armor } else { 0.180 + armor + tool }], 1.0);
+        let wrist = !brief && display == Display::Wrist;
+        let height = if brief { 0.050 } else if wrist { 0.210 + tool } else { 0.133 };
+        ui::plate(r, [x, y, w, height + armor], 1.0);
+        if !brief {
+            let label = match display {
+                Display::Tactical => "TACTICAL",
+                Display::Suit => "SUIT",
+                Display::Wrist => "WRIST",
+            };
+            ui::text(r, label, left, y + 0.010, 0.014, ui::CYAN);
+            ui::right(r, "F8", left + inner, y + 0.010, 0.014, ui::DIM);
+            y += 0.025;
+        }
         y += 0.012;
 
         let mut text = StackText::<64>::new();
@@ -752,8 +765,23 @@ impl Effects {
             return;
         }
 
-        // Weapon and what is left in it
-        y += 0.021;
+        // Keep resources with vitals when the weapon moves to a separate instrument.
+        let resources_y = y + 0.014;
+        let projected = display.projection(chest, w);
+        // The command shortcuts start at y = 0.84, even without a squad.
+        let origin = projected.unwrap_or(Vec2::new(x, 0.745 - tool));
+        let left = if wrist {
+            y += 0.021;
+            left
+        } else {
+            y = origin.y + 0.012;
+            ui::plate(r, [origin.x, origin.y, w, 0.079 + tool], 1.0);
+            if projected.is_some() {
+                r.submit_hud_rect(origin.x - 0.021, origin.y + 0.034, 0.021, 0.003, ui::CYAN);
+                r.submit_hud_rect(origin.x, origin.y, 0.002, 0.079 + tool, ui::CYAN);
+            }
+            origin.x + 0.011
+        };
         let few = player.ammo <= (player.max_ammo / 5).max(3).min(player.max_ammo);
         text.clear();
         let _ = write!(text, "{}", player.ammo);
@@ -796,6 +824,10 @@ impl Effects {
         }
 
         // Belongings
+        let left = x + 0.011;
+        if !wrist {
+            y = resources_y;
+        }
         ui::line(r, left, y, inner);
         y += 0.011;
         let thrown = match player.ready {
@@ -815,7 +847,7 @@ impl Effects {
             let _ = write!(text, "{value}");
             ui::center(r, text.as_str(), middle, y, 0.0185, color);
             // Narrow screens have less room for a name
-            let size = 0.0105f32.min(0.0105 * (inner * 0.25 - 0.005) / ui::width(r, name, 0.0105));
+            let size = 0.013f32.min(0.013 * (inner * 0.25 - 0.003) / ui::width(r, name, 0.013));
             ui::center(r, name, middle, y + 0.0245, size, ui::DIM);
         }
         let share = player.xp as f32 / player.xp_to_next.max(1) as f32;
@@ -826,6 +858,7 @@ impl Effects {
     pub fn submit_hud(
         &self,
         renderer: &mut Renderer,
+        display: super::hud::Display,
         camera: &TacticalCamera,
         player: &Player,
         zombies: &ZombieManager,
@@ -901,7 +934,14 @@ impl Effects {
 
         // 2. Status of the player, top left
         let hp_ratio = (player.hp / player.max_hp).clamp(0.0, 1.0);
-        self.status_card(renderer, player, allies.count(), hp_ratio, menu_open);
+        let chest = if display == super::hud::Display::Suit && !camera.is_fps()
+            && !camera.is_command() && player.alive && !player.riding
+        {
+            camera.world_to_screen01(player.world_pos().lerp(player.eye_world_pos(), 0.72))
+        } else {
+            None
+        };
+        self.status_card(renderer, player, allies.count(), hp_ratio, menu_open, display, chest);
         if !menu_open {
             // Command view RTS squad roster strip (bottom, above key hints)
             if camera.is_command() && !allies.allies.is_empty() {

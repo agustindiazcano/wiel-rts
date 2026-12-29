@@ -732,7 +732,8 @@ impl Graphics {
         let Some(page) = self.page else { return };
         ui::panel(renderer, [X, Y, W, H]);
         let left = X + 0.018;
-        ui::text(renderer, "GRAPHICS", left, Y + 0.022, 0.036, INK);
+        ui::text(renderer, "SETTINGS", left, Y + 0.012, 0.013, ui::CYAN);
+        ui::text(renderer, "GRAPHICS", left, Y + 0.035, 0.031, INK);
 
         // Live FPS, resolution and time of the GPU
         let end = X + W - 0.018;
@@ -765,9 +766,11 @@ impl Graphics {
             let y = ROW_Y + i as f32 * ROW_H;
             let selected = row == page.selected;
             let ty = y + (ROW_H - 0.0165) * 0.5;
-            let mut color = if selected { INK } else { ui::hex(0xCBD5DD, 1.0) };
+            let mut color = INK;
             if selected {
                 color = ui::row(renderer, [X + 0.008, y + 0.002, W - 0.026, ROW_H - 0.004], ui::Tone::Plain, true);
+            } else if row % 2 == 0 {
+                renderer.submit_hud_rect(X + 0.008, y, W - 0.026, ROW_H, ui::fade(ui::CYAN, 0.045));
             }
             if row == BACK {
                 ui::text(renderer, "BACK", left, ty, 0.0165, color);
@@ -790,7 +793,8 @@ impl Graphics {
                     let step = VALUE_W / n as f32;
                     for k in 0..n {
                         let on = k <= s.place(self);
-                        renderer.submit_hud_rect(VALUE_X + k as f32 * step, y + ROW_H - 0.0068, step - 0.002, 0.0026, if on { AMBER } else { ui::fade(FAINT, 0.40) });
+                        let tint = if selected { AMBER } else { ui::CYAN };
+                        renderer.submit_hud_rect(VALUE_X + k as f32 * step, y + ROW_H - 0.0068, step - 0.002, 0.0026, if on { tint } else { ui::fade(FAINT, 0.40) });
                     }
                 }
             }

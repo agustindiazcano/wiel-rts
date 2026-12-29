@@ -3,6 +3,44 @@
 use std::fmt::Write as _;
 
 use glam::Vec2;
+use super::ui;
+
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Display {
+    #[default]
+    Tactical,
+    Suit,
+    Wrist,
+}
+
+impl Display {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Tactical => Self::Suit,
+            Self::Suit => Self::Wrist,
+            Self::Wrist => Self::Tactical,
+        }
+    }
+
+    /// Keep the projected magazine clear of the reticle, tracker and squad strip.
+    pub fn projection(self, chest: Option<Vec2>, width: f32) -> Option<Vec2> {
+        let p = chest?;
+        let pos = Vec2::new(p.x + 0.042, p.y - 0.035);
+        (self == Self::Suit && pos.x >= 0.535 && pos.x + width <= 0.83
+            && (0.25..=0.69).contains(&pos.y)).then_some(pos)
+    }
+}
+
+#[test]
+fn field_displays_cycle_and_fall_back_outside_safe_area() {
+    let d = Display::default();
+    assert_eq!(d.next().next().next(), d);
+    assert!(d.projection(Some(Vec2::splat(0.5)), 0.2).is_none());
+    assert!(d.next().projection(Some(Vec2::splat(0.5)), 0.2).is_some());
+    for chest in [None, Some(Vec2::splat(0.9)), Some(Vec2::ZERO)] {
+        assert!(d.next().projection(chest, 0.2).is_none());
+    }
+}
 
 use wiel_engine::font::{draw_text_centered, StackText};
 use wiel_engine::renderer::Renderer;
@@ -133,8 +171,8 @@ pub fn motion_tracker(r: &mut Renderer, c: &Contacts) {
     let aspect = c.aspect;
     let square = |radius: f32| [center.x - radius / aspect, center.y - radius, 2.0 * radius / aspect, 2.0 * radius];
     r.submit_hud_glow(square(rad), 0.030, [0.0, 0.0, 0.0, 0.35]);
-    r.submit_hud_round(square(rad), rad, [0.006, 0.030, 0.018, 0.80], [0.002, 0.012, 0.008, 0.86]);
-    let line = [0.10, 0.62, 0.26, 0.42];
+    r.submit_hud_round(square(rad), rad, ui::hex(0x112F30, 0.90), ui::hex(0x051112, 0.94));
+    let line = ui::fade(ui::CYAN, 0.48);
     let mut ring = |radius: f32, n: usize, s: f32, col: [f32; 4]| {
         for k in 0..n {
             let p = Vec2::from_angle(k as f32 / n as f32 * std::f32::consts::TAU) * radius;

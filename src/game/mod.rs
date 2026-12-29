@@ -343,6 +343,7 @@ pub struct Game {
     pub god_mode: bool,
     /// Sandbox captures without HUD.
     pub hide_hud: bool,
+    pub display: hud::Display,
     pending_skip: bool,
     // RTS squad control state
     prev_left_down: bool,
@@ -529,6 +530,7 @@ impl Game {
             sound: Soundscape::new(),
             god_mode: false,
             hide_hud: false,
+            display: hud::Display::default(),
             pending_skip: false,
             prev_left_down: false,
             prev_right_down: false,
@@ -1355,6 +1357,11 @@ impl Game {
     }
 
     fn step(&mut self, raw_dt: f32, screen_w: f32, screen_h: f32) {
+        if self.input.is_key_just_pressed(KeyCode::F8)
+            && !(self.menu.open || self.shop.open || self.bag.open || self.editor.active)
+        {
+            self.display = self.display.next();
+        }
         let boarded = self.board_suit();
         if !self.suited() && !boarded {
             return self.step_soldier(raw_dt, screen_w, screen_h);
@@ -2559,6 +2566,7 @@ impl Game {
             if !self.arrival.active && !self.assault.active && !self.dday.active && !self.touchdown.active && !self.chimera.landing.active && !self.vault.active() {
                 self.effects.submit_hud(
                     renderer,
+                    self.display,
                     &self.camera,
                     &self.player,
                     &self.zombies,

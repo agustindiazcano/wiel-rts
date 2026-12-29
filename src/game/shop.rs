@@ -8,7 +8,7 @@ use crate::game::allies::Role;
 use crate::game::ids::MapId;
 use crate::game::drones::{DroneKind, MAX_EACH};
 use crate::game::gear::GOGGLES;
-use crate::game::items::{Gadget, ItemKind};
+use crate::game::items::{Gadget, ItemKind, CARRY, COLS, ROWS};
 use crate::game::player::Player;
 use crate::game::ui::{self, Tone, AMBER, CYAN, DIM, GREEN, INK, RED};
 use crate::game::weapons::{Inventory, WeaponKind};
@@ -279,10 +279,19 @@ impl ShopMenu {
         ui::veil(renderer);
         ui::panel(renderer, [PANEL_X, PANEL_Y, PANEL_W, PANEL_H]);
         ui::text(renderer, if self.gear { "GEAR" } else { "ARMORY" }, BTN_X, 0.108, 0.040, INK);
-        ui::text(renderer, if self.gear { "EXPLOSIVES, SENTRY GUNS AND SUPPLIES" } else { "WEAPONS, SQUAD AND SUPPORT" }, BTN_X, 0.162, 0.0150, AMBER);
+        let mut buf = StackBuf::<96>::new();
+        let kg = inv.total_weight();
+        let occupied: u8 = inv.pack.items().iter().map(|item| {
+            let (w, h) = item.extent();
+            w * h
+        }).sum();
+        let free = COLS * ROWS - occupied;
+        let _ = write!(buf, "LOAD  {kg:.1} / {CARRY:.0} KG     {free} FREE CELLS");
+        let load_color = if kg > CARRY || free == 0 { RED } else { CYAN };
+        ui::text_in(renderer, buf.as_str(), BTN_X, 0.157, BTN_W - 0.035, 0.0150, load_color);
+        ui::segments(renderer, [BTN_X, 0.181, BTN_W - 0.035, 0.005], 20, kg / CARRY, load_color);
 
         // What the player has, from right to left
-        let mut buf = StackBuf::<96>::new();
         let mut x = BTN_X2 + BTN_W;
         for k in 0..4 {
             buf.clear();
@@ -470,7 +479,7 @@ impl ShopMenu {
     }
 
     fn render_gear(&self, renderer: &mut Renderer, gold: u32, inv: &Inventory) {
-        ui::section(renderer, "FOR THE BACKPACK", BTN_X + 0.002, 0.222, PANEL_W - 0.06);
+        ui::section(renderer, "EXPLOSIVES AND SUPPLIES", BTN_X + 0.002, 0.222, PANEL_W - 0.06);
         for (k, &(name, cost, what)) in GEAR.iter().enumerate() {
             let [x, y, w, h] = rect_of(Self::gear_rect(k));
             let kind = gear_item(k);

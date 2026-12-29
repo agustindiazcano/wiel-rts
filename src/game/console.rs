@@ -89,6 +89,7 @@ commands (one per line, '#' comments):
   abshaders ROUNDS DIR..       GPU time of shader folders, interleaved (use --gpu-timing --novsync)
   omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels
   god on|off                   ignore player damage
+  display tactical|suit|wrist  select combat instruments (F8 cycles)
   hud on|off                   show or hide the HUD (clean captures)
   volume 0-100                 sound level (0 = mute)
   music 0-100                  music volume, independent of the master level
@@ -854,6 +855,16 @@ impl DebugConsole {
             #[cfg(not(feature = "alloc-meter"))]
             "allocs" => println!("[console] allocs needs a build with --features alloc-meter"),
             "god" => game.god_mode = on(1),
+            "display" => {
+                use super::hud::Display;
+                match parts.get(1).copied() {
+                    Some("tactical") => game.display = Display::Tactical,
+                    Some("suit") => game.display = Display::Suit,
+                    Some("wrist") => game.display = Display::Wrist,
+                    _ => {}
+                }
+                println!("[console] display {:?}", game.display);
+            }
             "hud" => game.hide_hud = !on(1),
             "freeze" => self.frozen = on(1),
             "timescale" => self.timescale = num(1).unwrap_or(1.0).clamp(0.0, 20.0),
@@ -1668,6 +1679,7 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "v" => KeyCode::KeyV,
         "g" => KeyCode::KeyG,
         "f3" => KeyCode::F3,
+        "f8" => KeyCode::F8,
         "h" => KeyCode::KeyH,
         "i" => KeyCode::KeyI,
         "r" => KeyCode::KeyR,
