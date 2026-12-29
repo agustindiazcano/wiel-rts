@@ -2,6 +2,10 @@
 
 > **Last updated**: 2026-12-29
 
+## The game closed at start: C kernels of another worktree (2026-12-29)
+- `target/iter/wiel_rts.exe` panicked in `kernels.rs` (`left: 4, right: 3`). The worktree `../wiel-rts-ai-pr` (`WK_ABI` 4) had been built into the `target/` of this checkout (`WK_ABI` 3). Cargo reused its C objects because the files of `csrc/` here were older than that build. The blood changes had nothing to do with it.
+- Fix: `touch csrc/wiel_kernels.c` and build again. **Never build one worktree with the `target/` of another.** After building, start the game: this does not show when compiling.
+
 ## Combat HUD, command strip & FPS/shoulder UI pass (2026-12-29, branch `feat/field-interface-ops`)
 - Unified the battle instruments and command strip in `src/game/combat_ui.rs` so the squad roster cards and their click targets share one geometry (`soldier`, `action`, `clicked_unit`, `clicked_order`), paired each selected/hovered soldier card with a numbered world-space marker, wired clickable command buttons (`F1 ALL`, `F2 CLEAR`, `F3 REGROUP`, `H HOLD`, `T AIM`, `R FIRE RULES`) through the same keyboard handlers in `src/game/mod.rs`, and moved the longer shortcut lists behind hold-`F6` (`CONTROLS` overlay).
 - Refined the tactical/FPS/shoulder/scoped HUD (`combat_ui.rs`, `hud.rs`, `effects.rs`, `ui.rs`, `bag.rs`, `shop.rs`, `menu.rs`): shortcut prompts and squad/gold/level strip hide when aiming down sights or scoped, compass and motion tracker use a lighter slate palette, and `combat_ui.rs` clamps the bottom-left weapon block to `0.172` in Command view so it clears `01 RIFLE` and `F1 ALL` at 4:3 (`960x720`) as well as 16:9 (`1280x720`) and hides the unit hover notice while `F6` is held.
