@@ -208,7 +208,7 @@ fn an_explosion_tears_a_soldier_apart() {
     steps(&mut game, 0.05);
     let things = game.loot.list.len();
     let feet = Vec3::new(game.allies.allies[0].pos.x, feet.y, game.allies.allies[0].pos.y);
-    game.blow_up(feet, 6.0, 400.0);
+    game.blow_up(feet, 6.0, 400.0, true);
     assert!(game.allies.allies[0].torn && game.gore.count() > 8);
     steps(&mut game, 0.5);
     assert!(game.allies.allies.is_empty());

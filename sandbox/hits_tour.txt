@@ -1,0 +1,81 @@
+# How the hostiles feel what hits them: a jerk by zone, a step back and a fall, by weight.
+# Run: wiel_rts.exe --headless --exit-after-script --script sandbox/hits_tour.txt --maps sandbox/out/empty
+fixeddt 0.016
+god on
+hud off
+gfx photoreal
+map proving
+quiet
+tp 0 -6
+cam pose 1.6 1.7 -4.6 0 0.95 0
+quiet
+# shambler: head, torso and legs
+foe shambler 1.9 0
+foe shambler 0 0
+foe shambler -1.9 0
+frames 3
+screenshot sandbox/out/hits_01_shambler_before.png
+hit 0 head 20
+hit 1 torso 28
+hit 2 legs 20
+frames 3
+screenshot sandbox/out/hits_02_shambler_jerk.png
+quiet
+# warrior alien: head, torso and legs
+foe warrior 1.9 0 alien
+foe warrior 0 0 alien
+foe warrior -1.9 0 alien
+frames 3
+screenshot sandbox/out/hits_03_warrior_before.png
+hit 0 head 20
+hit 1 torso 28
+hit 2 legs 20
+frames 3
+screenshot sandbox/out/hits_04_warrior_jerk.png
+quiet
+# soldier: head, torso and legs
+foe soldier 1.9 0
+foe soldier 0 0
+foe soldier -1.9 0
+frames 3
+screenshot sandbox/out/hits_05_soldier_before.png
+hit 0 head 20
+hit 1 torso 28
+hit 2 legs 20
+frames 3
+screenshot sandbox/out/hits_06_soldier_jerk.png
+quiet
+# raptor: head, torso and legs
+foe raptor 1.9 0
+foe raptor 0 0
+foe raptor -1.9 0
+frames 3
+screenshot sandbox/out/hits_07_raptor_before.png
+hit 0 head 20
+hit 1 torso 28
+hit 2 legs 20
+frames 3
+screenshot sandbox/out/hits_08_raptor_jerk.png
+quiet
+# A shotgun from close: the warrior and the soldier fall, the brute steps back and the tyrant does not notice
+cam pose 0 2.6 -8.5 0 0.9 1.5
+foe warrior 2.6 0
+foe brute 0 0
+foe tyrant -4.6 3
+foe soldier 4.6 0
+frames 2
+hit 0 torso 17 9
+hit 1 torso 17 9
+hit 2 torso 17 9
+hit 3 torso 17 9
+frames 5
+screenshot sandbox/out/hits_09_shotgun.png
+hazards
+frames 25
+screenshot sandbox/out/hits_10_falling.png
+hazards
+frames 40
+screenshot sandbox/out/hits_11_down.png
+frames 70
+screenshot sandbox/out/hits_12_up_again.png
+hazards

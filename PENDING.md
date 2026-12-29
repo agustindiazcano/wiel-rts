@@ -3,6 +3,31 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## After joining #114 to #117 (2026-12-29)
+
+- [ ] 🟡 The flash of the melta gun covers the whole screen in first person (`sandbox/weapon_fx_tour.txt`, HIGH, by day). Decide whether it stays.
+- [ ] 🟢 `the_whole_mission_can_be_done_on_foot` (`hollow.rs`) still fails with `WIEL_SEED=12`, 1 of 132 seeds. CI always uses seed 0, which passes.
+
+## FPS, firefighting and ground vehicles (2026-12-29)
+
+- [x] Tune first-person recoil, spread and rapid semi-auto input. Check tactical grenade smoke.
+- [x] Separate ordinary and fuel fires. Let loose objects cross the shoreline and cool in water.
+- [x] Add hull, engine, tire and armor damage to active ground vehicles. Share work between kits, welders and engineers.
+- [x] Fit the first interactive body to the drivable Saloon and add a test lineup to PROVING STATION.
+- [ ] Extend the saloon panel and glass system to other chassis. Add moving panel colliders, animated hinges and seated occupants. Preserve each original body style.
+- [ ] Extend component hits to background traffic and scripted convoys. Test pressure waves against parked scenery and integrate enemy hits on individual parts.
+- [ ] Tune recoil, tire handling and armor in human playtests. Check rain under custom roofs and distinguish additional water surfaces and ambient map fires.
+
+## Lake Valley (2026-12-29, `map amoeba`)
+
+- [x] Connect the lake, farm, woods and town to the playable organism campaign. Add terrain blocks, distant buildings, breakable windows, three views, body switching, corpse feeding and the police and military response.
+- [ ] 🔴 Play a full campaign by hand: only a scripted player has won it. Difficulty, length, controls, sound, and mouse capture after switching applications on Windows.
+- [ ] 🟡 Run the whole suite on GitHub before merging, and see whether the playthrough test holds on Linux.
+- [ ] 🟡 `CAPTURE` on a host infects instead of dragging. The sac next to the Heart is not solid. Notices show behind the evolution menu.
+- [ ] 🟢 The reception of the hospital is sparse and the back of the market is dim. Armed hosts in first person and the other mutated roles have not been captured.
+- [x] Slow frames of the military wave: they were the paths (`nav/floors.rs`).
+- [x] Moving police and convoy vehicles carry breakable windshields over their stock cabs. The armored carrier has no windshield. Parked kits have individual panes.
+
 ## Master Prioritized Backlog (2026-12-26)
 
 ### 1. SOTA Graphics & Active Pipeline (`feat/nextgen-graphics` → Phases 3–4)
@@ -22,8 +47,30 @@
   - [ ] Planar water reflections + interactive wakes, **FFT Convolution Bloom** (aperture diffraction), cinematic **Bokeh DOF**, full-resolution GI (SDF GI / Radiance Cascades), and Windows TDR-safe dispatch splitting.
 - [ ] **Dedicated GPU & `--release` benchmarks**: run all presets and `sandbox/bench_graphics.txt` on a dedicated GPU (only Intel UHD 620 measured so far).
 
-- [ ] 🟡 **Simulated smoke** (`feat/smoke-sheets`, game and engine): play it by hand, make the late smoke denser, and add variants (fuel, grenade, dust).
-- [ ] 🟡 **Snow and ice**: ANTARCTICA uses `MAT_PLAIN`, a flat color. It needs materials of snow and ice in the engine: relief at several scales that fades with the size of the pixel, light through the snow, glints, and ice seen in depth.
+- [ ] 🟡 **EFFECTS LAB** (`map fxlab`): the author walks through it and says what to change in the smoke, the snow and the ice.
+- [ ] 🔴 **SNOW TOWN, a village that can be destroyed** (sections 2, 3, 9.D and 12 of `docs/GAMEPLAY_SYSTEMS_PLAN.md`), in this order:
+  - [x] The map: houses from seeds with insides, lake of clear ice, new ambulance and fire engine.
+  - [x] Cost of the map: measured again with nothing else on the UHD 620, in LOW it takes 25.3 ms on the street against 23.1 of TOWN, the same from above (26) and has no long frames. The 41.8 ms of before did not come back; the likely cause is another game open at the same time, which took 88 % of the GPU. `sandbox/bench_snowtown_parts.txt` measures it part by part.
+  - [x] Bullets that are felt: a jerk by zone, a step back, a fall if the blow is strong. By weight (`zombie/jolt.rs`, branch `feat/hit-reactions`). The fall uses the pose of whoever crawls, always face down, until the living ragdoll of the next step.
+  - [x] Unstable tests (about 1 % of the runs on `main`): they shared the switches of `clip.rs` and `legs.rs` with the tests that ran beside them, and each run had another chance. Now each test has its own switches and a fixed chance (`dice.rs`); `WIEL_SEED` tries others. With seed 47, `tactics::unseen_the_player_is_not_hunted_until_somebody_notices` still fails: the infected that heard the shot does not come 2 m closer in 3 s.
+  - [x] Flying without dying: a living ragdoll that stays down 1 to 4 s and gets up from that pose. Hostiles, squad and player.
+  - [x] The wounded crawl and look for cover; they only die if they are finished off. The player too, who waits for a medic (today the player dies at once).
+  - [x] Infected leap too (today only aliens and beasts, `pounce.rs`). Getting up depends on how many hold, their weight and the blow.
+  - [x] Blasts in three levels: pushed, thrown, torn. Walls shelter.
+  - [x] Walls by panels: the whole floor is one mesh until it is hit, and then it is drawn by pieces. Debris in the C17 solver.
+  - [x] Collapse of what nothing holds, in C17.
+  - [x] Craters in snow and earth, on SNOW TOWN, EARTH OUTPOST and ANTARCTICA (`wiel-engine` v0.1.22).
+  - [x] Ice that breaks: cracks, holes with water and plates that float, people that fall in and climb out, vehicles that sink and paths that go around.
+  - [ ] 🟢 The notices of the state of the player (`COLD`, `WET`) are written over the lines of the radio.
+  - [ ] 🔴 Play all of it by hand: behind something solid a blast now does 15 % of its damage on every map, and the player falls wounded instead of dying when the squad can help.
+  - [ ] 🟡 Measure flights and falling buildings with nothing else running. The one of flights was taken while the PC was building.
+  - [x] Test that companions free whoever is held down (`companions_free_whoever_is_under_a_hostile_sooner`).
+  - [ ] 🟡 Forty craters in sight cost some 7 ms per frame on SNOW TOWN in LOW (38 against 31, 1280x720). Look for what is drawn too much: tiles have no simple version from far away.
+  - [ ] 🟢 Ragdolls go through each other. Rex, queen, tyrant, worm, squid, sentinel, walker, harpy, lurker and sower still fall as before.
+  - [x] Ragdolls: wake up when the floor goes away, pushed by vehicles, and creatures with another skeleton.
+- [ ] 🟢 **Shadow of the smoke on the ground**: from the command view it would say how high a plume is.
+- [ ] 🟡 **Simulated smoke** (`feat/smoke-sheets`, game and engine): play it by hand. Denser late smoke and the kinds (fuel, charge, earth) are done in `feat/smoke-variants`; charges in the maps made in the editor always leave gray smoke, whatever their ground.
+- [ ] 🟡 **Snow and ice** (`feat/snow-ice`, game and engine): done on ANTARCTICA. Left: play it by hand; the tracks of the vehicles can hardly be seen among the relief; footprints; the SNOW and ICE grounds of the maps made in the editor still use `MAT_PLAIN`; try another GPU.
 
 ### 2. High-Priority Manual Playtesting, Missions, UI & Audio
 - [ ] **`HOLLOW STATION`**: play full mission by hand (stage difficulty, 110 s escape, squad through doors, `J` radial orders, stalking/ceiling aliens), and decide whether large close creatures should fade in over-the-shoulder view. (`sandbox/bench_hollow.txt` `--release` baseline recorded in `LASTCONTEXT.md`.)
@@ -68,6 +115,7 @@
 - [ ] Repeat sandbox/bench_leaves.txt in release and on a dedicated GPU, including a moving camera at the distance thresholds. Keep Lucas's experimental offline tree separate.
 
 ## Interface
+- [ ] Playtest the 3D inventory and armory with a mouse. Check rotation after selecting a rifle and inspect small supplies at low resolution. Compare F8 layouts while aiming and moving, check quick slots and transfers with a full pack, and try a distant stash in command view. See [the comparison plan](docs/UI_PLAN.md).
 - [ ] Try the menus, the shop, the inventory and the editor by hand with a mouse. Only seen in headless captures.
 - [ ] Final name and logo of the game for the main menu. It shows the code name.
 - [x] The dash of the exosuit and the titles of HOLLOW STATION and THE VAULT are unified in `ui.rs` (`fix/sprint-1-stability-ui`).
@@ -160,12 +208,14 @@
   - [ ] **Fire Propagation & Material Consumption** (`fire.rs`, `hazards.rs`): wind-driven spread with BVH4 stone firebreaks, progressive charring & collapse of wood/fuel/trees, and water/rain extinction.
 
 ## Combat playtesting
+- [ ] Playtest the new Enemy AI Overhaul ([docs/AI_OVERHAUL_PLAN.md](docs/AI_OVERHAUL_PLAN.md)) by hand on `EARTH OUTPOST`, `LV-426`, `PROVING STATION`, and `SNOW TOWN` (flanking around fire lanes, tactical pauses, pack regrouping under heavy losses, material-aware barrier breaching, and soft-ground burrow ambushes).
 - [ ] Check the feel of rifle tracking, movement, corner peeks and alternating fire on EARTH OUTPOST and crowded maps with a keyboard and mouse.
 
 ## Omaha Beach
 - [x] Use the stationary Sherman as cover for squad orders and landing waves. Check the rotated hull against infantry shots and release the cover when the tank moves.
 
 ## Completed
+- [x] **Blood/acid gore overhaul, upgraded Plasma & explosion VFX, and W40k Melta Gun** (`models/gore.rs`, `models/heavy.rs`, `effects.rs`, `gore.rs`, `munitions.rs`, `weapons.rs`, `zombie.rs`, `shop.rs`, `sound.rs`, `mod.rs`): glossy velocity-stretched `BloodDrop`/`AcidDrop` fluid streaks, species-distinct `BloodKind` (`Human`/`Zombie`/`AlienAcid`/`MachineOil`) with volumetric blood mist, glowing alien acid steam/lights/pools, clean blackbody explosion fireballs, multi-layered Plasma Rifle bolts & ion detonations, and the new W40k-inspired `MELTA GUN` with piercing superheated thermal beam & 2x Melta Range rule.
 - [x] Combat pacing, infected crowd steering, alien flanks, fire rules, covering fire and intermediate shelter on ground orders. See [CONTROLS.md](CONTROLS.md) and [docs/TACTICS.md](docs/TACTICS.md).
 - [x] **Graphics settings** (`graphics.rs`, `Esc` → `GRAPHICS`): seven presets, thirty settings, live GPU time and a saved file. See [docs/GRAPHICS.md](docs/GRAPHICS.md).
 - [x] **Environment** (`harm.rs`, `hazards.rs`, `gore.rs`, `zombie/climb.rs`, `gadgets.rs`, map PROVING GROUND): surfaces and conditions, drums by color, torn bodies, crawling, climbing aliens, heaps of infected, C4, incendiary and gas charges, claymores and sentry guns. See [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).

@@ -158,7 +158,7 @@ impl Game {
 
     /// What happens between two moments of a scene.
     fn happen(&mut self, scene: Scene, was: f32, t: f32) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let passed = |at: f32| was < at && t >= at;
         match scene {
             Scene::Drop => {

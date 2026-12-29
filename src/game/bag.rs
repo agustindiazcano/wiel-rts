@@ -23,8 +23,58 @@ const TWICE: f32 = 0.35;
 const POINTED: f32 = 1.6;
 
 const ORDERS: [(&str, KeyCode); 5] = [("ENTER: USE", KeyCode::Enter), ("F: PASS", KeyCode::KeyF), ("X: DROP", KeyCode::KeyX), ("T: TAKE ALL", KeyCode::KeyT), ("I: CLOSE", KeyCode::KeyI)];
-const ORDERS_Y: f32 = 0.845;
-const ORDER_W: f32 = 0.125;
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+enum Focus {
+    All,
+    Weapons,
+    Ammo,
+    Ordnance,
+    Aid,
+    Gear,
+}
+
+const TABS: [(Focus, &str); 6] = [
+    (Focus::All, "ALL"),
+    (Focus::Weapons, "WEAPONS"),
+    (Focus::Ammo, "AMMO"),
+    (Focus::Ordnance, "ORDNANCE"),
+    (Focus::Aid, "AID"),
+    (Focus::Gear, "GEAR"),
+];
+
+impl Focus {
+    fn matches(self, kind: ItemKind) -> bool {
+        use ItemKind::*;
+        self == Self::All || self == match kind {
+            Weapon(_) => Self::Weapons,
+            Mag(_) => Self::Ammo,
+            Grenade | Smoke | Stun | Flashbang | BreachCharge | Gadget(_) => Self::Ordnance,
+            Food(_) | Ration | Bandage | Medkit | Defibrillator | Adrenaline => Self::Aid,
+            Armor(_) | JerryCan | Welder | RepairKit | Hammer | Planks => Self::Gear,
+        }
+    }
+}
+
+pub(super) fn model(kind:ItemKind) -> Option<super::ids::MeshId> {
+            use super::ids::MeshId as M;
+            use ItemKind::*;
+            Some(match kind {
+                Weapon(w)=>w.mesh(), Mag(w)=>w.mag_mesh(), Grenade=>M::HandGrenade,
+                Stun | Flashbang=>M::StunGrenade, Smoke=>M::SmokeGrenade,
+                Medkit=>M::MedCase, Bandage=>M::BandageRoll, JerryCan=>M::JerryCan,
+                Ration=>M::FieldRation, Gadget(g)=>super::gadgets::mesh_of(g),
+                Food(f)=>match f {
+                    super::items::Food::Can=>M::TinCan, super::items::Food::Water=>M::WaterBottle,
+                    super::items::Food::Bread=>M::Bread, super::items::Food::Apple=>M::Apple,
+                    super::items::Food::Bananas=>M::Bananas,
+                },
+                _=>return None,
+            })
+        }
+
+fn inside([x, y, w, h]: [f32; 4], at: Vec2) -> bool {
+    (x..x + w).contains(&at.x) && (y..y + h).contains(&at.y)
+}
 
 /// An item on its way with the mouse.
 #[derive(Copy, Clone, Debug)]
@@ -41,19 +91,20 @@ struct Held {
 #[derive(Debug)]
 pub struct Bag {
     pub open: bool,
+    focus: Focus,
     who: Side,
     other: Option<Side>,
     held: Option<Held>,
     picked: Option<(Side, usize)>,
     note: Refusal,
-    clock: f32,
+    pub(super) clock: f32,
     last_click: (f32, Option<(Side, usize)>),
     was: (bool, bool),
 }
 
 impl Default for Bag {
     fn default() -> Self {
-        Self { open: false, who: Side::Player, other: None, held: None, picked: None, note: "", clock: 0.0, last_click: (-1.0, None), was: (false, false) }
+        Self { open: false, focus: Focus::All, who: Side::Player, other: None, held: None, picked: None, note: "", clock: 0.0, last_click: (-1.0, None), was: (false, false) }
     }
 }
 
@@ -70,8 +121,33 @@ impl Layout {
         // Square cells, smaller on narrow screens
         let w = (0.060 / aspect).min(0.90 / (COLS as f32 * 2.0 + 1.5));
         let cell = Vec2::new(w, w * aspect);
-        let (width, top) = (w * COLS as f32, 0.255);
+        let (width, top) = (w * COLS as f32, 0.252);
         Self { left: Vec2::new(0.5 - w * 0.75 - width, top), right: Vec2::new(0.5 + w * 0.75, top), cell }
+    }
+
+    fn span(&self) -> f32 {
+        1.0 - 2.0 * self.left.x
+    }
+
+    fn panel(&self) -> [f32; 4] {
+        [self.left.x - 0.016, 0.028, self.span() + 0.032, 0.944]
+    }
+
+    fn strip(&self, i: usize, count: usize, y: f32, h: f32) -> [f32; 4] {
+        let step = (self.span() + 0.004) / count as f32;
+        [self.left.x + i as f32 * step, y, step - 0.004, h]
+    }
+
+    fn tab(&self, i: usize) -> [f32; 4] {
+        self.strip(i, TABS.len(), 0.105, 0.047)
+    }
+
+    fn slot(&self, i: usize) -> [f32; 4] {
+        self.strip(i, 7, 0.689, 0.067)
+    }
+
+    fn action(&self, i: usize) -> [f32; 4] {
+        self.strip(i, ORDERS.len(), 0.861, 0.048)
     }
 
     /// Cell of the grid at `corner` under `at`, also outside of it.
@@ -248,12 +324,16 @@ impl Game {
                 lo.assign_weapon(slot, w);
             }
         } else if let Some(t) = kind.tool_kind() {
+            if slot >= 3 {
+                return Err("USE SLOTS 1 TO 3 FOR TOOLS");
+            }
             if let Some(lo) = self.loadout_mut(side) {
-                lo.assign_tool(slot.min(2), t);
+                lo.assign_tool(slot, t);
             }
         } else {
             return Err("ONLY WEAPONS OR TOOLS FIT HERE");
         }
+        self.bag.note = "";
         self.sound.click();
         Ok(())
     }
@@ -306,12 +386,13 @@ impl Game {
             }
         }
 
-        // Clicking the loadout bar (right below the weight bar, above the left grid: y in 0.226..0.252)
-        if left && !was.0 && under.is_none() {
-            let l = Layout::new(self.aspect());
-            let width = l.cell.x * COLS as f32;
-            if at.x >= l.left.x && at.x <= l.left.x + width && at.y >= 0.226 && at.y <= 0.253 {
-                let idx = (((at.x - l.left.x) / width) * 7.0).floor() as usize;
+        let layout = Layout::new(self.aspect());
+        if left && !was.0 {
+            if let Some(i) = (0..TABS.len()).find(|&i| inside(layout.tab(i), at)) {
+                self.bag.focus = TABS[i].0;
+                self.bag.last_click.1 = None;
+                self.sound.click();
+            } else if let Some(idx) = (0..7).find(|&i| inside(layout.slot(i), at)) {
                 match idx {
                     0..=3 => {
                         if self.bag.picked.is_some() {
@@ -329,12 +410,16 @@ impl Game {
                     }
                     6 => {
                         // Armor slot: unequip worn armor if nothing is picked, or equip picked armor
-                        if let Some((s, k)) = self.bag.picked.filter(|&(s, _)| s == self.bag.who) {
-                            if matches!(self.pack_of(s).and_then(|p| p.items().get(k)).map(|i| i.kind), Some(ItemKind::Armor(_))) {
+                        if let Some((s, k)) = self.bag.picked {
+                            if s != self.bag.who {
+                                result = Err("TAKE IT INTO YOUR BACKPACK FIRST");
+                            } else if matches!(self.pack_of(s).and_then(|p| p.items().get(k)).map(|i| i.kind), Some(ItemKind::Armor(_))) {
                                 result = self.use_item(s, k);
                                 if result.is_ok() {
                                     self.bag.picked = None;
                                 }
+                            } else {
+                                result = Err("SELECT ARMOR TO EQUIP IT");
                             }
                         } else {
                             let ok = match self.bag.who {
@@ -351,17 +436,15 @@ impl Game {
                     }
                     _ => {}
                 }
-            }
-        }
-
-        if left && !was.0 {
-            self.bag.picked = under.map(|(s, k, _)| (s, k));
-            if let Some((from, item, cell)) = under {
-                let i = self.pack_of(from).map_or(Item::new(ItemKind::Bandage), |p| p.items()[item]);
-                self.bag.held = Some(Held { from, item, turned: i.turned, press: mouse, grip: cell - Vec2::new(i.x as f32, i.y as f32), moved: false });
-            } else if at.y > ORDERS_Y && at.y < ORDERS_Y + 0.040 {
-                let k = ((at.x - 0.5) / ORDER_W + ORDERS.len() as f32 * 0.5).floor();
-                order = ORDERS.get(k as usize).filter(|_| k >= 0.0).map(|o| o.1);
+            } else if let Some(i) = (0..ORDERS.len()).find(|&i| inside(layout.action(i), at)) {
+                // Keep the selected item until the command has consumed it.
+                order = Some(ORDERS[i].1);
+            } else {
+                self.bag.picked = under.map(|(s, k, _)| (s, k));
+                if let Some((from, item, cell)) = under {
+                    let i = self.pack_of(from).map_or(Item::new(ItemKind::Bandage), |p| p.items()[item]);
+                    self.bag.held = Some(Held { from, item, turned: i.turned, press: mouse, grip: cell - Vec2::new(i.x as f32, i.y as f32), moved: false });
+                }
             }
         }
         if let Some(h) = &mut self.bag.held {
@@ -414,8 +497,7 @@ impl Game {
             return self.pass(h.from, h.item, to, Some(spot));
         }
         let l = Layout::new(self.aspect());
-        let inside = at.x > l.left.x && at.x < l.right.x + l.cell.x * COLS as f32 && at.y > 0.08 && at.y < 0.92;
-        if inside { Ok(()) } else { self.drop_picked(h.from, h.item) }
+        if inside(l.panel(), at) { Ok(()) } else { self.drop_picked(h.from, h.item) }
     }
 
     fn side_name(&self, side: Side, out: &mut StackText<64>) {
@@ -446,79 +528,77 @@ impl Game {
         let l = Layout::new(aspect);
         let width = l.cell.x * COLS as f32;
         let (amber, pale, muted, warn) = (ui::AMBER, ui::INK, ui::DIM, ui::RED);
-        ui::veil(renderer);
-        let (x0, x1) = (l.left.x - 0.02, l.right.x + width + 0.02);
-        ui::panel(renderer, [x0, 0.08, x1 - x0, 0.84]);
-        ui::text(renderer, "INVENTORY", l.left.x, 0.100, 0.034, pale);
+        let bg=l.panel();
+        renderer.submit_hud_round(bg,ui::R,ui::hex(0x437184,0.08),ui::hex(0x12202B,0.04));
+
+        let start = l.left.x;
+        let end = start + l.span();
+        ui::heading(renderer, "INVENTORY", start, 0.040, l.span() * 0.50, 0.055, pale);
+        ui::right(renderer, "BATTLE PAUSED", end, 0.061, 0.017, ui::CYAN);
 
         let mouse = self.input.mouse_pos / Vec2::new(self.screen_w, self.screen_h);
         let under = self.pointed_cell(mouse);
         let held = self.bag.held.filter(|h| h.moved);
-        for (side, corner, keys) in [(Some(self.bag.who), l.left, ("A/D", "NEXT UNIT")), (self.bag.other, l.right, ("Q/E", "NEXT AT HAND"))] {
+        let selected = self.bag.picked;
+        let shown = self.bag.held.map(|h| (h.from, h.item))
+            .or_else(|| under.and_then(|(s, c)| Some((s, self.pack_of(s)?.at(c.x as u8, c.y as u8)?))))
+            .or(selected);
+        let current = self.inspected();
+        let sides = [Some(self.bag.who), self.bag.other];
+        for (i, &(category, label)) in TABS.iter().enumerate() {
+            let count = sides.iter().flatten().filter_map(|s| self.pack_of(*s))
+                .flat_map(|p| p.items()).filter(|item| category.matches(item.kind)).count();
+            let mut text = StackText::<32>::new();
+            let _ = write!(text, "{label}  {count}");
+            let rect = l.tab(i);
+            let active = self.bag.focus == category;
+            let over = inside(rect, mouse);
+            let ink = if active { ui::AMBER } else if over { ui::INK } else { ui::DIM };
+            ui::center(renderer, text.as_str(), rect[0]+rect[2]*0.5, rect[1]+0.012, 0.0165, ink);
+            renderer.submit_hud_rect(rect[0],rect[1]+rect[3]-0.004,rect[2],if active {0.004} else {0.0016},
+                if active || over {ink} else {ui::fade(ink,0.3)});
+
+        }
+
+        for (side, corner, keys) in [(sides[0], l.left, "A/D   UNIT"), (sides[1], l.right, "Q/E   NEARBY")] {
             let mut name = StackText::<64>::new();
             match side {
                 Some(s) => self.side_name(s, &mut name),
-                None => drop(name.write_str("NOTHING AT HAND")),
+                None => drop(name.write_str("INSPECTION")),
             }
-            let long: f32 = ui::width(renderer, keys.0, 0.0130) + ui::width(renderer, keys.1, 0.0130) + 0.017;
-            ui::text_in(renderer, name.as_str(), corner.x, 0.157, width - long - 0.010, 0.0210, amber);
-            ui::keys(renderer, &[keys], corner.x + width - long, 0.161, 0.0130);
-            let Some((side, pack)) = side.and_then(|s| Some((s, self.pack_of(s)?))) else { continue };
+            ui::heading(renderer, name.as_str(), corner.x, 0.173, width * 0.70, 0.022, pale);
+            ui::right(renderer, keys, corner.x + width, 0.176, 0.015, ui::CYAN);
+            let Some((side, pack)) = side.and_then(|s| Some((s, self.pack_of(s)?))) else {
+                self.pack_report(renderer, &l);
+                continue;
+            };
             let far = !self.reaches(self.bag.who, side);
-
-            // Weight, against what can be carried
-            let mut text = StackText::<64>::new();
+            let stash = matches!(side, Side::Stash(_));
             let kilos = pack.weight() + self.loadout_of(side).map_or(0.0, Loadout::armor_weight);
-            if matches!(side, Side::Stash(_)) {
-                let _ = write!(text, "{kilos:.1} KG{}", if far { "   TOO FAR: ONLY LOOKING" } else { "" });
+            let occupied: u8 = pack.items().iter().map(|i| {
+                let (w, h) = i.extent();
+                w * h
+            }).sum();
+            let mut text = StackText::<64>::new();
+            let share = if stash {
+                let _ = write!(text, "{kilos:.1} KG");
+                occupied as f32 / (COLS * ROWS) as f32
             } else {
-                let share = (kilos / CARRY).min(1.0);
-                let color = if kilos > CARRY { warn } else if share > 0.8 { amber } else { ui::GREEN };
-                ui::bar(renderer, [corner.x, 0.213, width, 0.008], share, color);
-                let _ = write!(text, "{kilos:.1} / {CARRY:.0} KG{}", if kilos > CARRY { "   TOO HEAVY TO RUN" } else { "" });
-            }
-            ui::text(renderer, text.as_str(), corner.x, 0.189, 0.0155, if far || kilos > CARRY { warn } else { muted });
-
-            // Loadout & Armor bar for the active unit (Q-wheel slots + equipped armor)
-            if side == self.bag.who {
-                if let Some(lo) = self.loadout_of(side) {
-                    let sw = width / 7.0;
-                    for slot in 0..7usize {
-                        let sx = corner.x + slot as f32 * sw;
-                        let hover = mouse.x >= sx && mouse.x < sx + sw && mouse.y >= 0.226 && mouse.y <= 0.252;
-                        let is_active_g = (slot == 4 && lo.active_grenade == 0) || (slot == 5 && lo.active_grenade == 1);
-                        let worn = slot == 6 && lo.armor.is_some();
-                        let rect = [sx + 0.001, 0.226, sw - 0.002, 0.026];
-                        ui::row(renderer, rect, ui::Tone::Plain, hover);
-                        let mut lbl = StackText::<16>::new();
-                        match slot {
-                            0..=3 => {
-                                let w = lo.weapons[slot].map_or("---", |w| &w.stats().name[..w.stats().name.len().min(4)]);
-                                let _ = write!(lbl, "W{}:{}", slot + 1, w);
-                            }
-                            4..=5 => {
-                                let g = lo.grenades[slot - 4].map_or("---", |g| g.short());
-                                let _ = write!(lbl, "G{}:{}", slot - 3, g);
-                            }
-                            _ => {
-                                if let Some((_, dur)) = lo.armor {
-                                    let _ = write!(lbl, "AR:{:.0}", dur);
-                                } else {
-                                    let _ = write!(lbl, "AR:NONE");
-                                }
-                            }
-                        }
-                        let col = if worn { ui::CYAN } else if is_active_g { ui::GREEN } else if hover { amber } else { pale };
-                        let size = 0.0125f32.min(0.0125 * (sw - 0.007) / ui::width(renderer, lbl.as_str(), 0.0125).max(0.001));
-                        ui::center(renderer, lbl.as_str(), sx + sw * 0.5, 0.239 - size * 0.5, size, col);
-                    }
-                }
-            }
+                let _ = write!(text, "{kilos:.1} / {CARRY:.0} KG");
+                kilos / CARRY
+            };
+            let color = if far || share > 1.0 { warn } else if share > 0.8 { amber } else { ui::CYAN };
+            ui::text_in(renderer, text.as_str(), corner.x, 0.207, width * 0.45, 0.017, color);
+            let mut space = StackText::<32>::new();
+            let _ = write!(space, "{} FREE CELLS", COLS * ROWS - occupied);
+            let status = if far { "TOO FAR / VIEW ONLY" } else if share > 1.0 { "TOO HEAVY TO RUN" } else { space.as_str() };
+            ui::right(renderer, status, corner.x + width, 0.207, 0.015, if far || share > 1.0 { warn } else { muted });
+            ui::segments(renderer, [corner.x, 0.233, width, 0.007], 30, share, color);
 
             for y in 0..ROWS {
                 for x in 0..COLS {
                     let at = corner + Vec2::new(x as f32, y as f32) * l.cell;
-                    ui::well(renderer, [at.x + l.cell.x * 0.025, at.y + l.cell.y * 0.025, l.cell.x * 0.95, l.cell.y * 0.95]);
+                    renderer.submit_hud_round([at.x + l.cell.x * 0.035, at.y + l.cell.y * 0.035, l.cell.x * 0.93, l.cell.y * 0.93],0.002,ui::hex(0xBBD5DB,0.045),ui::hex(0x738E93,0.025));
                 }
             }
             // Where the held item would lie
@@ -543,35 +623,166 @@ impl Game {
                     continue;
                 }
                 let hover = under.is_some_and(|(s, c)| s == side && pack.at(c.x as u8, c.y as u8) == Some(k));
-                let edge = if self.bag.picked == Some((side, k)) { amber } else if hands == Some(k) { ui::GREEN } else if hover { ui::DIM } else { ui::hex(0x465462, 1.0) };
-                draw_item(renderer, item, corner + Vec2::new(item.x as f32, item.y as f32) * l.cell, l.cell, edge);
+                let picked = selected == Some((side, k));
+                let focused = self.bag.focus.matches(item.kind);
+                let edge = if picked || hover { amber } else if hands == Some(k) { ui::CYAN } else { ui::hex(0xA7C9CD, 0.38) };
+                let at = corner + Vec2::new(item.x as f32, item.y as f32) * l.cell;
+                draw_item(renderer, item, at, l.cell, edge, self.editor.bounds.is_empty());
+                let (w, h) = item.extent();
+                if hands == Some(k) || picked {
+                    renderer.submit_hud_rect(at.x + 0.002, at.y + 0.002, w as f32 * l.cell.x - 0.004, 0.004, edge);
+                }
+                if !focused && !hover && !picked {
+                    renderer.submit_hud_rect(at.x, at.y, w as f32 * l.cell.x, h as f32 * l.cell.y, ui::fade(ui::DARK, 0.72));
+                }
             }
         }
 
-        // What it is
-        let shown = self.bag.held.map(|h| (h.from, h.item)).or_else(|| under.and_then(|(s, c)| Some((s, self.pack_of(s)?.at(c.x as u8, c.y as u8)?)))).or(self.bag.picked);
-        let below = l.left.y + l.cell.y * ROWS as f32 + 0.022;
-        if let Some(i) = shown.and_then(|(s, k)| self.pack_of(s)?.items().get(k)) {
-            let mut text = StackText::<128>::new();
-            let _ = write!(text, "{}   {:.1} KG", i.kind.name(), i.weight());
-            ui::text(renderer, text.as_str(), l.left.x, below, 0.0210, pale);
-            let mut text = StackText::<128>::new();
-            let _ = describe(i, &mut text);
-            ui::text_in(renderer, text.as_str(), l.left.x, below + 0.031, x1 - 0.02 - l.left.x, 0.0160, muted);
+        self.quick_slots(renderer, &l, mouse);
+
+        ui::well(renderer, [start, 0.769, l.span(), 0.078]);
+        let (x, span) = (start + 0.010, l.span() - 0.020);
+        if let Some(item) = current {
+            let mut caption = StackText::<128>::new();
+            let (w, h) = item.extent();
+            let _ = write!(caption, "{}    {:.1} KG    {} X {}", item.kind.name(), item.weight(), w, h);
+            let chosen = shown == selected;
+            ui::text_in(renderer, caption.as_str(), x, 0.778, span * 0.61, 0.022, if chosen { amber } else { pale });
+            let mut detail = StackText::<128>::new();
+            let _ = describe(item, &mut detail);
+            ui::text_in(renderer, detail.as_str(), x, 0.814, span, 0.018, muted);
+        } else {
+            ui::text_in(renderer, "SELECT AN ITEM", x, 0.778, span * 0.55, 0.020, pale);
+            ui::text_in(renderer, "CLICK A CATEGORY TO HIGHLIGHT ITEMS   /   CLICK A SLOT TO ASSIGN", x, 0.814, span, 0.017, muted);
         }
         if !self.bag.note.is_empty() {
-            ui::right(renderer, self.bag.note, x1 - 0.02, below, 0.0185, warn);
+            ui::text_in(renderer, self.bag.note, x + span * 0.62, 0.780, span * 0.38, 0.017, warn);
+        } else if let Some((s, k)) = selected {
+            if let Some(item) = self.pack_of(s).and_then(|p| p.items().get(k)) {
+                let mut label = StackText::<64>::new();
+                let _ = write!(label, "SELECTED   {}", item.kind.name());
+                ui::text_in(renderer, label.as_str(), x + span * 0.62, 0.780, span * 0.38, 0.016, amber);
+            }
         }
 
-        for (k, (label, _)) in ORDERS.iter().enumerate() {
-            let x = 0.5 + (k as f32 - ORDERS.len() as f32 * 0.5) * ORDER_W + 0.004;
-            let over = mouse.x > x && mouse.x < x + ORDER_W - 0.008 && mouse.y > ORDERS_Y && mouse.y < ORDERS_Y + 0.040;
-            ui::button(renderer, [x, ORDERS_Y, ORDER_W - 0.008, 0.040], label, 0.0160, ui::Tone::Plain, over);
+        for (k, &(label, key)) in ORDERS.iter().enumerate() {
+            let rect = l.action(k);
+            let tone = match key {
+                KeyCode::KeyX => ui::Tone::Danger,
+                KeyCode::KeyF if self.bag.other.is_some() => ui::Tone::Active,
+                _ => ui::Tone::Plain,
+            };
+            let label = if key == KeyCode::KeyF && selected.is_some_and(|(s, _)| s != self.bag.who) { "F: TAKE" } else { label };
+            ui::button(renderer, rect, label, 0.018, tone, inside(rect, mouse));
         }
-        ui::keys_centered(renderer, &[("DRAG", "MOVE"), ("R", "TURN"), ("1-4", "WEAPON SLOT"), ("5-6", "GRENADE SLOT"), ("DOUBLE CLICK", "USE")], 0.5, 0.8975, 0.0125);
+        ui::text_in(renderer, "DRAG TO MOVE     R  ROTATE     RIGHT CLICK  PASS     DOUBLE CLICK  USE", start, 0.932, l.span(), 0.016, muted);
 
         if let Some((h, item)) = held.and_then(|h| Some((h, *self.pack_of(h.from)?.items().get(h.item)?))) {
-            draw_item(renderer, &Item { turned: h.turned, ..item }, mouse - h.grip * l.cell, l.cell, amber);
+            draw_item(renderer, &Item { turned: h.turned, ..item }, mouse - h.grip * l.cell, l.cell, amber, true);
+        }
+    }
+
+    /// The object under the mouse takes priority over the selected slot.
+    fn inspected(&self) -> Option<&Item> {
+        let hover = self.pointed_cell(self.input.mouse_pos / self.screen_size())
+            .and_then(|(s,c)| Some((s,self.pack_of(s)?.at(c.x as u8,c.y as u8)?)));
+        let (s,k)=self.bag.held.map(|h|(h.from,h.item)).or(hover)
+            .or(self.bag.picked).unwrap_or((self.bag.who,0));
+        self.pack_of(s)?.items().get(k)
+    }
+
+    pub(super) fn catalogue(&self, stage:&mut super::studio::Studio<'_>) {
+        use glam::Quat;
+        use super::ids::MeshId as M;
+        let l=Layout::new(self.aspect());
+        for (side,corner) in [(Some(self.bag.who),l.left),(self.bag.other,l.right)] {
+            let Some(s)=side else {continue};
+            let Some(pack)=self.pack_of(s) else {continue};
+            for (k,item) in pack.items().iter().enumerate() {
+                if self.bag.held.is_some_and(|h| h.moved && h.from==s && h.item==k) {continue}
+                let Some(m)=model(item.kind) else {continue};
+                let at=corner+Vec2::new(item.x as f32,item.y as f32)*l.cell;
+                let (w,h)=item.extent();
+                let angle=if matches!(item.kind, ItemKind::Weapon(_)) {1.49} else {0.53};
+                let q=Quat::from_rotation_z(if item.turned {-1.5708} else {0.0})
+                    *Quat::from_rotation_x(0.26)*Quat::from_rotation_y(angle);
+                stage.object(m,[at.x+l.cell.x*0.10,at.y+l.cell.y*0.08,
+                    (w as f32-0.20)*l.cell.x,(h as f32-0.20)*l.cell.y],q,[1.38,1.38,1.48,1.0]);
+            }
+        }
+        if self.bag.other.is_none() {
+            let item=self.inspected();
+            let Some(m)=item.map_or(Some(M::Backpack), |i|model(i.kind)) else {return};
+            let cursor=self.input.mouse_pos/self.screen_size();
+            let yaw=1.16+0.47*(self.bag.clock*1.37).sin()
+                +((cursor.x-l.right.x)/(l.cell.x*10.0)).clamp(0.0,1.0)*6.283185;
+            let q=Quat::from_rotation_z(0.22)*Quat::from_rotation_x(0.35)*Quat::from_rotation_y(yaw);
+            stage.object(m,[l.right.x+0.012,0.26,10.0*l.cell.x-0.024,0.277],q,[1.45,1.40,1.51,1.0]);
+            stage.r.push_point_light(Vec3::new(0.2,0.21,0.18),0.52,[0.25,0.48,1.0],1.5);
+            stage.r.push_point_light(Vec3::new(0.56,0.0,0.1),0.38,[1.0,0.16,0.31],1.4);
+        }
+    }
+
+    fn pack_report(&self, r: &mut Renderer, l: &Layout) {
+        let Some(pack)=self.pack_of(self.bag.who) else {return};
+        let width = l.cell.x * COLS as f32;
+        let x=l.right.x;
+        let name=self.inspected().map_or("BACKPACK",|i|i.kind.name());
+        ui::text_in(r,name,x,0.209,width*0.63,0.021,ui::INK);
+        if let Some(item)=self.inspected().filter(|i|model(i.kind).is_none()) {
+            let (w,h)=item.extent();
+            let scale=(0.21/h as f32).min(width*self.aspect()*0.65/w as f32);
+            let cell=Vec2::new(scale/self.aspect(),scale);
+            let center=Vec2::new(x+width*0.5,0.40);
+            draw_item(r,item,center-Vec2::new(w as f32,h as f32)*cell*0.5,cell,ui::CYAN,true);
+        } else {
+            ui::right(r,"MOVE TO ROTATE",x+width,0.212,0.013,ui::DIM);
+        }
+        let well=[x,0.246,width,0.309];
+        r.submit_hud_round(well,ui::R,ui::hex(0x7DDCD6,0.08),ui::hex(0x235865,0.04));
+
+        let armor=self.loadout_of(self.bag.who).map_or(0.0,Loadout::armor_weight);
+        let total=(pack.weight()+armor).max(0.01);
+        let palette=[ui::CYAN,ui::AMBER,ui::RED,ui::GREEN,ui::hex(0xC390FF,1.0)];
+        for (i,&(focus,label)) in TABS.iter().skip(1).enumerate() {
+            let kg=pack.items().iter().filter(|t|focus.matches(t.kind)).map(Item::weight).sum::<f32>()
+                + if focus==Focus::Gear {armor} else {0.0};
+            let w=width/5.0;
+            let left=x+w*i as f32;
+            let mut mass=StackText::<16>::new();
+            let _=write!(mass,"{kg:.1} KG");
+            ui::bar(r,[left,0.577,w*0.92,0.007],kg/total,palette[i]);
+            ui::text_in(r,label,left,0.597,w*0.94,0.0135,palette[i]);
+            ui::text_in(r,mass.as_str(),left,0.625,w*0.94,0.017,ui::INK);
+        }
+    }
+
+    fn quick_slots(&self, r: &mut Renderer, l: &Layout, mouse: Vec2) {
+        let Some(lo) = self.loadout_of(self.bag.who) else { return };
+        let tool = self.bag.picked.and_then(|(s, k)| self.pack_of(s)?.items().get(k))
+            .is_some_and(|i| i.kind.tool_kind().is_some());
+        for i in 0..7 {
+            let rect = l.slot(i);
+            let hover = inside(rect, mouse);
+            let active = i == 4 + lo.active_grenade as usize || i == 6 && lo.armor.is_some();
+            ui::row(r, rect, if active { ui::Tone::Active } else { ui::Tone::Plain }, hover);
+            let mut title = StackText::<32>::new();
+            let (kind, name) = match i {
+                0..=2 if tool => ("TOOL", lo.tools[i].map(|t| t.short())),
+                0..=3 => ("WEAPON", lo.weapons[i].map(|w| w.stats().name)),
+                4..=5 => ("GRENADE", lo.grenades[i - 4].map(|g| g.short())),
+                _ => ("ARMOR", lo.armor.map(|(a, _)| a.name())),
+            };
+            if i < 6 {
+                let _ = write!(title, "{}  {kind}", i + 1);
+            } else if let Some((_, hp)) = lo.armor {
+                let _ = write!(title, "ARMOR  {hp:.0}");
+            } else {
+                let _ = title.write_str(kind);
+            }
+            let (x, w) = (rect[0] + 0.006, rect[2] - 0.010);
+            ui::text_in(r, title.as_str(), x, rect[1] + 0.009, w, 0.014, if hover { ui::AMBER } else { ui::CYAN });
+            ui::text_in(r, name.unwrap_or("EMPTY"), x, rect[1] + 0.035, w, 0.017, if name.is_some() { ui::INK } else { ui::DIM });
         }
     }
 
@@ -648,13 +859,20 @@ fn drawing(kind: ItemKind) -> (Strokes, [f32; 3]) {
                 M249 | Mg42 | Bar | SmartGun => HEAVY,
                 MissileLauncher | Bazooka => TUBE,
                 Gatling => ROTARY,
-                GrenadeLauncher | Flamethrower => DRUM,
+                GrenadeLauncher | Flamethrower | MeltaGun => DRUM,
                 AssaultRifle | Plasma => RIFLE,
             },
-            if w == Plasma { [0.45, 0.72, 0.85] } else { STEEL },
+            if w == Plasma {
+                [0.45, 0.72, 0.85]
+            } else if w == MeltaGun {
+                [0.92, 0.56, 0.18]
+            } else {
+                STEEL
+            },
         ),
         ItemKind::Mag(w) => match w {
             M249 | Mg42 | SmartGun | Gatling | Flamethrower => (BELT, [0.42, 0.46, 0.30]),
+            MeltaGun => (BELT, [0.85, 0.46, 0.14]),
             MissileLauncher | Bazooka => (ROCKET, [0.46, 0.50, 0.34]),
             Shotgun | TrenchGun | GrenadeLauncher | Revolver => (SHELLS, if matches!(w, Shotgun | TrenchGun) { [0.70, 0.18, 0.14] } else { [0.56, 0.48, 0.28] }),
             Plasma => (MAG, [0.35, 0.65, 0.85]),
@@ -700,13 +918,14 @@ fn drawing(kind: ItemKind) -> (Strokes, [f32; 3]) {
     }
 }
 
-fn draw_item(renderer: &mut Renderer, item: &Item, at: Vec2, cell: Vec2, edge: [f32; 4]) {
+fn draw_item(renderer: &mut Renderer, item: &Item, at: Vec2, cell: Vec2, edge: [f32; 4], floating: bool) {
     let (w, h) = item.extent();
     let size = Vec2::new(w as f32, h as f32) * cell;
     let rim = cell * 0.04;
     let rect = [at.x + rim.x * 0.5, at.y + rim.y * 0.5, size.x - rim.x, size.y - rim.y];
-    renderer.submit_hud_round(rect, ui::R_SMALL, ui::hex(0x2C3843, 1.0), ui::hex(0x1C252D, 1.0));
+    renderer.submit_hud_round(rect, ui::R_SMALL, ui::hex(0x85C9C5, 0.13), ui::hex(0x20414A, 0.06));
     renderer.submit_hud_ring(rect, ui::R_SMALL, edge);
+    if floating || model(item.kind).is_none() {
     let (strokes, color) = drawing(item.kind);
     for &[x, y, sw, sh, shade] in strokes {
         // Lying on its side it points down.
@@ -715,12 +934,17 @@ fn draw_item(renderer: &mut Renderer, item: &Item, at: Vec2, cell: Vec2, edge: [
         let c = if shade == 0.0 { [0.80, 0.08, 0.07, 1.0] } else { [(color[0] * shade).min(1.0), (color[1] * shade).min(1.0), (color[2] * shade).min(1.0), 1.0] };
         renderer.submit_hud_rect(at.x + x * size.x, at.y + y * size.y, sw * size.x, sh * size.y, c);
     }
+    }
     if matches!(item.kind, ItemKind::Weapon(_) | ItemKind::Mag(_) | ItemKind::JerryCan | ItemKind::Gadget(Gadget::Sentry) | ItemKind::Armor(_) | ItemKind::Welder | ItemKind::RepairKit | ItemKind::Planks) {
         let mut text = StackText::<8>::new();
         let _ = write!(text, "{}", item.count);
         let (cw, ch) = (cell.x * 0.17, cell.y * 0.23);
         let color = if item.count == 0 { [0.98, 0.40, 0.26, 1.0] } else { [0.96, 0.94, 0.80, 1.0] };
-        draw_text(renderer, text.as_str(), at.x + size.x - measure_width(text.as_str(), cw) - rim.x * 2.0, at.y + size.y - ch - rim.y * 2.0, cw, ch, color);
+        let label_width = measure_width(text.as_str(), cw);
+        let x = at.x + size.x - label_width - rim.x * 2.0;
+        let y = at.y + size.y - ch - rim.y * 2.0;
+        renderer.submit_hud_rect(x - rim.x, y - rim.y, label_width + 2.0 * rim.x, ch + 2.0 * rim.y, ui::fade(ui::DARK, 0.90));
+        draw_text(renderer, text.as_str(), x, y, cw, ch, color);
     }
 }
 
@@ -751,6 +975,45 @@ mod tests {
         pack.add(Item::new(ItemKind::Medkit));
         game.loot.push(game.player.world_pos(), "ENEMY SOLDIER", true, pack);
         game
+    }
+
+    #[test]
+    fn focus_preserves_selection_and_the_take_button_transfers_the_selected_item() {
+        let mut game = open_with_a_body();
+        press(&mut game, KeyCode::KeyH);
+        assert!(game.point_at_item(true, 1));
+        let click = |game: &mut Game| {
+            game.input.left_down = true;
+            frame(game);
+            game.input.left_down = false;
+            frame(game);
+        };
+        click(&mut game);
+        let picked = game.bag.picked;
+        let layout = Layout::new(game.aspect());
+        let center = |[x, y, w, h]: [f32; 4]| Vec2::new((x + w * 0.5) * 1280.0, (y + h * 0.5) * 720.0);
+        game.input.mouse_pos = center(layout.tab(4));
+        click(&mut game);
+        assert_eq!(game.bag.focus, Focus::Aid);
+        assert_eq!(game.bag.picked, picked);
+        assert!(game.bag.focus.matches(ItemKind::Medkit));
+        assert!(!game.bag.focus.matches(ItemKind::Mag(WeaponKind::Pistol)));
+        let count = game.player.inventory.pack.count(ItemKind::Medkit);
+        game.input.mouse_pos = center(layout.action(1));
+        click(&mut game);
+        assert_eq!(game.player.inventory.pack.count(ItemKind::Medkit), count + 1);
+        assert_eq!(game.bag.picked, None);
+    }
+
+    #[test]
+    fn controls_clear_both_grids_from_four_by_three_to_ultrawide() {
+        for aspect in [4.0 / 3.0, 16.0 / 9.0, 21.0 / 9.0, 32.0 / 9.0] {
+            let layout = Layout::new(aspect);
+            assert!(layout.left.x > 0.0 && layout.right.x + layout.cell.x * (COLS as f32) < 1.0);
+            assert!(layout.left.y + layout.cell.y * ROWS as f32 <= layout.slot(0)[1]);
+            assert!(layout.tab(0)[1] + layout.tab(0)[3] <= layout.left.y);
+            assert!(layout.slot(0)[1] + layout.slot(0)[3] <= layout.action(0)[1]);
+        }
     }
 
     #[test]

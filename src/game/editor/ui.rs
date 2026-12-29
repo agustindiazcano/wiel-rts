@@ -25,13 +25,13 @@ const GAP: f32 = 0.0018;
 /// Strip for the scroll bar.
 const RAIL: f32 = 0.007;
 /// Radius of the corners of a widget.
-const CORNER: f32 = 0.005;
+const CORNER: f32 = ui::R_SMALL;
 const LETTER: Vec2 = Vec2::new(0.0049, 0.0135);
 
 pub const AMBER: [f32; 4] = ui::AMBER;
-pub const PALE: [f32; 4] = hex(0xD5DDE4, 1.0);
+pub const PALE: [f32; 4] = ui::INK;
 const FAINT: [f32; 4] = ui::FAINT;
-const BACK: [f32; 4] = hex(0x0C1217, 0.94);
+const BACK: [f32; 4] = fade(ui::DARK, 0.97);
 
 /// What a widget does.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -176,10 +176,19 @@ impl Widget {
         let hover = hover && !off && self.act != Act::None;
         let rect = [at.x, at.y, size.x, size.y];
         let face = |r: &mut Renderer, on: bool| {
-            let (top, low) = if on { (hex(0x6B4F1E, 0.98), hex(0x4A3714, 0.98)) } else if hover { (hex(0x33404B, 0.98), hex(0x26313A, 0.98)) } else { (hex(0x1C262E, 0.96), hex(0x161E25, 0.96)) };
+            let (top, low) = if on {
+                (hex(0x5455A8, 0.98), hex(0x373273, 0.98))
+            } else if hover {
+                (hex(0x35437C, 0.98), hex(0x292D58, 0.98))
+            } else {
+                (hex(0x22284A, 0.96), hex(0x171B37, 0.96))
+            };
             r.submit_hud_round(rect, CORNER, top, low);
             if on || hover {
-                r.submit_hud_ring(rect, CORNER, fade(AMBER, if on { 0.85 } else { 0.45 }));
+                r.submit_hud_ring(rect, CORNER, if on { AMBER } else { ui::CYAN });
+                if on {
+                    r.submit_hud_rect(at.x + 0.002, at.y + size.y - 0.003, size.x - 0.004, 0.002, AMBER);
+                }
             }
         };
         let ink = if off { FAINT } else if self.on || hover { [1.0; 4] } else { PALE };
@@ -195,7 +204,7 @@ impl Widget {
                 draw_text_centered(r, &label[..cut(label, size.x - 0.003)], at.x + size.x * 0.5, y, LETTER.x, LETTER.y, ink);
             }
             Look::Header => {
-                r.submit_hud_round(rect, CORNER, hex(if hover { 0x3A3222 } else { 0x2B271D }, 0.97), hex(0x211F19, 0.97));
+                r.submit_hud_round(rect, CORNER, hex(if hover { 0x44356F } else { 0x292849 }, 0.97), hex(0x1B1D38, 0.97));
                 left(r, at.x + 0.004, 0.01, if self.on { "-" } else { "+" }, AMBER);
                 left(r, at.x + 0.014, size.x - 0.016, label, AMBER);
             }
@@ -204,7 +213,7 @@ impl Widget {
                 face(r, false);
                 let long = size.x * k.clamp(0.0, 1.0);
                 if long > 0.002 {
-                    let fill = if off { hex(0x2A3036, 0.9) } else { hex(0x7A5A20, 0.95) };
+                    let fill = if off { hex(0x2A3036, 0.9) } else { hex(0x5451AA, 0.95) };
                     r.submit_hud_round([at.x, at.y, long, size.y], CORNER, fill, fade(fill, 0.70));
                 }
                 let mark = if off { FAINT } else { AMBER };
@@ -353,7 +362,7 @@ pub fn render(r: &mut Renderer, list: &[Widget], mouse: Vec2, help: &str, state:
     r.submit_hud_rect(0.0, 0.0, 1.0, BAR, BACK);
     r.submit_hud_rect(PANEL, BAR, 1.0 - PANEL, 1.0 - BAR, BACK);
     r.submit_hud_rect(0.0, 1.0 - FOOT, PANEL, FOOT, BACK);
-    let edge = fade(AMBER, 0.45);
+    let edge = fade(ui::CYAN, 0.55);
     r.submit_hud_rect(0.0, BAR, PANEL, 0.0016, edge);
     r.submit_hud_rect(PANEL, BAR, 0.0010, 1.0 - BAR, edge);
     let over = list.iter().position(|w| w.has(mouse));

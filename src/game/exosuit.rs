@@ -185,6 +185,7 @@ impl Game {
         self.suit.on = true;
         (self.player.hull, self.player.tall) = (HULL, TALL);
         self.player.land();
+        self.player.grip = Default::default();
         self.shoulder_off();
     }
 
@@ -316,9 +317,9 @@ impl Game {
                 self.suit.next_round += EVERY;
                 self.suit.rounds -= 1;
                 self.suit.kick = 1.0;
-                let off = || rand::thread_rng().gen_range(-0.013..0.013f32);
+                let off = || crate::game::dice::dice().gen_range(-0.013..0.013f32);
                 let dir = (view + self.camera.fps_right() * off() + Vec3::Y * off()).normalize();
-                if let Some(hit) = self.fire_bullet(muzzle, eye + view * 0.8, dir, REACH, BULLET * self.player.damage_multiplier(), None) {
+                if let Some(hit) = self.fire_bullet(muzzle, eye + view * 0.8, dir, REACH, BULLET * self.player.damage_multiplier(), Some(WeaponKind::Gatling), true) {
                     any = Some(any.unwrap_or(false) || hit.killed);
                 }
                 self.sound.gunshot(WeaponKind::Gatling, muzzle);
@@ -347,6 +348,7 @@ impl Game {
             // Out of the wall that the launcher may touch
             let from = if self.world.in_sight(eye, from) { from } else { eye + view * 0.6 };
             let way = (eye + view * reach - from).normalize_or(view);
+            self.effects.spawn_weapon_muzzle(from, way, WeaponKind::MissileLauncher);
             self.munitions.launch(Round::Rocket, from, way * Round::Rocket.speed());
             self.sound.play(Sfx::Rocket, from);
             self.camera.add_shake(0.25, 0.15);
@@ -354,7 +356,7 @@ impl Game {
         if self.suit.welding {
             self.suit.gas = (self.suit.gas - WELD_GAS * dt).max(0.0);
             self.player.hull = (self.player.hull + WELD * dt).min(HULL);
-            if rand::thread_rng().gen_bool((dt as f64 * 14.0).min(1.0)) {
+            if crate::game::dice::dice().gen_bool((dt as f64 * 14.0).min(1.0)) {
                 let at = self.cockpit_view().transform_point3(Vec3::new(0.34, -0.30, 0.75));
                 self.effects.spawn_sparks(at, -Vec2::new(view.x, view.z).normalize_or(Vec2::Y), 3);
                 self.sound.play(Sfx::Click, at);

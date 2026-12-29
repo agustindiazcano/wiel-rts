@@ -81,7 +81,7 @@ pub fn body(map: MapId, kind: ZombieKind) -> Body {
 }
 
 /// Distance along the ray (`dir` is a unit vector) where it enters a capsule, if it does.
-fn enter_capsule(origin: Vec3, dir: Vec3, a: Vec3, b: Vec3, radius: f32) -> Option<f32> {
+pub(super) fn enter_capsule(origin: Vec3, dir: Vec3, a: Vec3, b: Vec3, radius: f32) -> Option<f32> {
     // Closest points between the ray and the axis of the capsule.
     let (axis, w) = (b - a, origin - a);
     let (e, f, g) = (axis.length_squared(), axis.dot(w), axis.dot(dir));

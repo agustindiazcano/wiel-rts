@@ -184,7 +184,7 @@ impl Game {
         }
         for i in 0..self.works.blasts.len() {
             let at = self.works.blasts[i];
-            self.ordnance.explosion(at, 0.7);
+            self.ordnance.burst(at, 0.7);
             self.detonate(at, 4.4, 190.0);
         }
 
@@ -215,10 +215,10 @@ impl Game {
         for i in 0..self.vehicles.shells.len() {
             let crate::game::vehicles::Shell { from: muzzle, to: hit, blast } = self.vehicles.shells[i];
             let d = (hit - muzzle).normalize_or(Vec3::Z);
-            self.effects.spawn_muzzle_flash(muzzle, Vec2::new(d.x, d.z).normalize_or(Vec2::Y));
+            self.effects.spawn_weapon_muzzle(muzzle, d, WeaponKind::Bazooka);
             self.effects.spawn_tracer(muzzle, hit, true);
             self.sound.play(Sfx::Boom, muzzle);
-            self.ordnance.explosion(hit, 0.6);
+            self.ordnance.burst(hit, 0.6);
             self.detonate(hit, blast.0, blast.1);
         }
         self.vehicles.shells.clear();
@@ -231,9 +231,9 @@ impl Game {
                 self.ally_shots_buf.push(AllyShot { weapon, muzzle: v.muzzle, dir: v.dir, range: 72.0, damage });
             }
             Fire::Shell => {
-                self.effects.spawn_muzzle_flash(v.muzzle, Vec2::new(v.dir.x, v.dir.z).normalize_or(Vec2::Y));
+                self.effects.spawn_weapon_muzzle(v.muzzle, v.dir, WeaponKind::Bazooka);
                 self.effects.spawn_tracer(v.muzzle, v.target, true);
-                self.ordnance.explosion(v.target, 0.5);
+                self.ordnance.burst(v.target, 0.5);
                 self.detonate(v.target, 3.6, 150.0);
             }
             Fire::Flame => {
@@ -243,10 +243,12 @@ impl Game {
                 self.reward_hits();
             }
             Fire::Arc => {
-                self.effects.spawn_tracer(v.muzzle, v.target, true);
+                self.effects.spawn_weapon_muzzle(v.muzzle, v.dir, WeaponKind::Plasma);
+                self.effects.spawn_plasma_tracer(v.muzzle, v.target);
                 self.burn(v.target, 3.2, 62.0);
             }
             Fire::Missile => {
+                self.effects.spawn_weapon_muzzle(v.muzzle, v.dir, WeaponKind::MissileLauncher);
                 self.munitions.launch(Round::Missile, v.muzzle, (v.dir + Vec3::Y * 0.25).normalize() * Round::Missile.speed());
                 self.sound.play(Sfx::Dash, v.muzzle);
             }

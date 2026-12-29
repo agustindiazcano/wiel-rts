@@ -1,0 +1,87 @@
+# What the craters and the broken ice cost: SNOW TOWN whole and with as many as there can be, in turns (A B B A).
+# Run it alone, with --novsync and --maps EMPTY_FOLDER.
+map snowtown
+gfx low
+tod day
+fixeddt off
+god on
+quiet
+hud off
+wait 2
+cam pose 20 30 -90 25 0 -40
+wait 0.5
+bench 5
+crater 14 -84.0 2
+crater 21 -84.0 2
+crater 28 -84.0 2
+crater 35 -84.0 2
+crater 42 -84.0 2
+crater 49 -84.0 2
+crater 56 -84.0 2
+crater 63 -84.0 2
+crater 14 -76.5 2
+crater 21 -76.5 2
+crater 28 -76.5 2
+crater 35 -76.5 2
+crater 42 -76.5 2
+crater 49 -76.5 2
+crater 56 -76.5 2
+crater 63 -76.5 2
+crater 14 -69.0 2
+crater 21 -69.0 2
+crater 28 -69.0 2
+crater 35 -69.0 2
+crater 42 -69.0 2
+crater 49 -69.0 2
+crater 56 -69.0 2
+crater 63 -69.0 2
+crater 14 -61.5 2
+crater 21 -61.5 2
+crater 28 -61.5 2
+crater 35 -61.5 2
+crater 42 -61.5 2
+crater 49 -61.5 2
+crater 56 -61.5 2
+crater 63 -61.5 2
+crater 14 -54.0 2
+crater 21 -54.0 2
+crater 28 -54.0 2
+crater 35 -54.0 2
+crater 42 -54.0 2
+crater 49 -54.0 2
+crater 56 -54.0 2
+crater 63 -54.0 2
+crater 14 -46.5 2
+crater 21 -46.5 2
+crater 28 -46.5 2
+crater 35 -46.5 2
+crater 42 -46.5 2
+crater 49 -46.5 2
+crater 56 -46.5 2
+crater 63 -46.5 2
+crater 14 -39.0 2
+crater 21 -39.0 2
+crater 28 -39.0 2
+crater 35 -39.0 2
+crater 42 -39.0 2
+crater 49 -39.0 2
+crater 56 -39.0 2
+crater 63 -39.0 2
+crater 14 -31.5 2
+crater 21 -31.5 2
+crater 28 -31.5 2
+crater 35 -31.5 2
+wait 9
+ground info
+bench 5
+bench 5
+ground restore
+ice break 41 32 9
+wait 9
+ground info
+bench 5
+bench 5
+ground restore
+wait 1
+bench 5
+wait 1

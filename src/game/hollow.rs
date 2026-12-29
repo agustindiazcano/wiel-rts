@@ -363,7 +363,7 @@ impl Game {
             self.nav.keep_reachable(&mut self.hollow.holes, self.player.position);
         }
         let (me, eye) = (self.player.position, self.player.eye_world_pos());
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let mut best: Option<(f32, Vec2)> = None;
         for &at in &self.hollow.holes {
             let d = at.distance(me);
@@ -625,6 +625,8 @@ mod tests {
     fn work_at(game: &mut Game, at: Vec2) {
         game.player.position = at;
         game.player.hp = game.player.max_hp;
+        // Nobody works a panel with a creature on top.
+        game.player.grip.brace();
         game.input.handle_key(KeyCode::KeyE, true);
         run(game, WORK + 0.3);
         game.input.handle_key(KeyCode::KeyE, false);
@@ -717,6 +719,8 @@ mod tests {
         ] {
             let t: f32 = way.iter().map(|&at| walk(&mut game, at, 60.0)).sum();
             println!("{next:?}: {t:.0} s on foot");
+            // Nobody works a panel with a creature on top.
+            game.player.grip.brace();
             game.input.handle_key(KeyCode::KeyE, true);
             run(&mut game, WORK + 0.3);
             game.input.handle_key(KeyCode::KeyE, false);

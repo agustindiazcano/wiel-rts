@@ -139,7 +139,7 @@ macro_rules! setting {
 }
 
 /// Rows of the page, after the preset.
-static SETTINGS: [Setting; 60] = [
+static SETTINGS: [Setting; 61] = [
     setting!("scale", "RENDER SCALE", 3, Unit::Percent, [0.5, 0.6, 0.65, 0.7, 0.8, 0.85, 1.0, 1.25, 1.5, 2.0], render_scale: f32, "PIXELS DRAWN. ABOVE 100% = SUPERSAMPLING (VERY HEAVY)"),
     setting!("fps", "HOLD FRAME RATE", 0, Unit::Rate, [0.0, 30.0, 45.0, 60.0, 90.0, 120.0], target_fps: f32, "SMART GOVERNOR: TRIMS HEAVY PASSES THEN RESOLUTION TO HOLD FPS"),
     Setting {
@@ -238,6 +238,7 @@ static SETTINGS: [Setting; 60] = [
     setting!("relief", "SURFACE RELIEF (POM)", 2, parallax, "PARALLAX OCCLUSION DEPTH ON GROUND AND WALLS NEAR YOU"),
     setting!("pomshadow", "POM SELF-SHADOW", 1, pom_self_shadow, "HEIGHTFIELD SELF-SHADOWING ON ROCKS - BRICKS AND TRENCHES"),
     setting!("smokesheets", "SIMULATED EXPLOSIONS", 1, smoke_sheets, "EXPLOSIONS AND FIRES FROM A GAS SIMULATION. OFF GOES BACK TO SOFT PUFFS"),
+    setting!("snow", "SNOW AND ICE", 1, snow_ice, "WIND RIPPLES - GLINTS AND SNOW ON THE ROCKS. CRACKS AND BUBBLES INSIDE THE ICE"),
     setting!("smokeshadow", "SMOKE SHADOWS", 0, smoke_shadows, "SOFT ANALYTICAL SHADOWS CAST BY DENSE SMOKE PLUMES ONTO GROUND"),
     setting!("grasscoll", "GRASS COLLISION", 0, grass_collision, "GRASS BENDS AROUND SOLDIERS AND VEHICLES + WIND SWAY IN SHADOWS"),
     setting!("impostors", "OCTAHEDRAL IMPOSTORS", 0, impostors, "RAM-CACHED BILLBOARD IMPOSTORS FOR DISTANT TREES AND STORM CLOUDS"),
@@ -644,6 +645,7 @@ impl Graphics {
         renderer.time_gpu(self.page.is_some());
         renderer.set_gpu_culling(self.gpu_culling);
         renderer.set_wetness(wetness(map).max(rain));
+        renderer.set_snow_cover(matches!(map, MapId::Antarctica | MapId::EffectsLab | MapId::SnowTown) as u8 as f32);
         renderer.set_sea_scatter(sea_scatter(map));
         renderer.set_ocean_config(ocean_config(map));
         if self.page.is_some_and(|p| p.comparing) {
@@ -730,7 +732,8 @@ impl Graphics {
         let Some(page) = self.page else { return };
         ui::panel(renderer, [X, Y, W, H]);
         let left = X + 0.018;
-        ui::text(renderer, "GRAPHICS", left, Y + 0.022, 0.036, INK);
+        ui::text(renderer, "SETTINGS", left, Y + 0.012, 0.013, ui::CYAN);
+        ui::heading(renderer, "GRAPHICS", left, Y + 0.032, 0.18, 0.038, INK);
 
         // Live FPS, resolution and time of the GPU
         let end = X + W - 0.018;
@@ -763,9 +766,11 @@ impl Graphics {
             let y = ROW_Y + i as f32 * ROW_H;
             let selected = row == page.selected;
             let ty = y + (ROW_H - 0.0165) * 0.5;
-            let mut color = if selected { INK } else { ui::hex(0xCBD5DD, 1.0) };
+            let mut color = INK;
             if selected {
                 color = ui::row(renderer, [X + 0.008, y + 0.002, W - 0.026, ROW_H - 0.004], ui::Tone::Plain, true);
+            } else if row % 2 == 0 {
+                renderer.submit_hud_rect(X + 0.008, y, W - 0.026, ROW_H, ui::fade(ui::CYAN, 0.045));
             }
             if row == BACK {
                 ui::text(renderer, "BACK", left, ty, 0.0165, color);
@@ -788,7 +793,8 @@ impl Graphics {
                     let step = VALUE_W / n as f32;
                     for k in 0..n {
                         let on = k <= s.place(self);
-                        renderer.submit_hud_rect(VALUE_X + k as f32 * step, y + ROW_H - 0.0068, step - 0.002, 0.0026, if on { AMBER } else { ui::fade(FAINT, 0.40) });
+                        let tint = if selected { AMBER } else { ui::CYAN };
+                        renderer.submit_hud_rect(VALUE_X + k as f32 * step, y + ROW_H - 0.0068, step - 0.002, 0.0026, if on { tint } else { ui::fade(FAINT, 0.40) });
                     }
                 }
             }
@@ -850,6 +856,7 @@ fn wetness(map: MapId) -> f32 {
         MapId::Normandy => 0.30,
         MapId::AnimLab => 0.28,
         MapId::ModelShowcase => 0.22,
+        MapId::Amoeba => 0.25,
         _ => 0.0,
     }
 }
@@ -867,6 +874,7 @@ fn sea_scatter(map: MapId) -> Option<[f32; 3]> {
         MapId::Antarctica => Some([0.012, 0.042, 0.072]),
         // Alien mineral sea.
         MapId::HiveWorld | MapId::Chimera | MapId::Terraformation => Some([0.022, 0.095, 0.088]),
+        MapId::Amoeba => Some([0.010, 0.046, 0.046]),
         _ => None,
     }
 }
@@ -876,7 +884,7 @@ fn ocean_config(map: MapId) -> Option<OceanConfig> {
     match map {
         MapId::Carrier | MapId::Fortress => Some(OceanConfig::open_sea()),
         MapId::Normandy => Some(OceanConfig::coastal_shoaling()),
-        MapId::BigCity | MapId::EmptyCity | MapId::GraphicsLab => Some(OceanConfig::calm_beach()),
+        MapId::BigCity | MapId::EmptyCity | MapId::GraphicsLab | MapId::Amoeba => Some(OceanConfig::calm_beach()),
         _ => None,
     }
 }

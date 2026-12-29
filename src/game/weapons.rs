@@ -35,6 +35,8 @@ pub enum WeaponKind {
     Kar98Scope = 23,
     Mp40 = 24,
     Luger = 25,
+    /// Warhammer 40k-inspired heavy thermal fusion Melta Gun: devastating short-range anti-armor beam.
+    MeltaGun = 26,
 }
 
 /// Fire selector mode for a weapon.
@@ -62,6 +64,45 @@ pub struct Brace {
     pub damage: f32,
 }
 
+/// Per-weapon muzzle flash, dynamic lighting, smoke, and spark profile.
+#[derive(Copy, Clone, Debug)]
+pub struct MuzzleProfile {
+    /// Core emissive color `[r, g, b, hdr_alpha]` for the 3D flash geometry.
+    pub core_color: [f32; 4],
+    /// Dynamic point light color `[r, g, b]`.
+    pub light_color: [f32; 3],
+    /// Additive glow halo tint `[r, g, b]` (0..255).
+    pub glow_color: [u8; 3],
+    /// Point light radius in meters.
+    pub light_radius: f32,
+    /// Peak point light intensity.
+    pub light_intensity: f32,
+    /// Point light decay time in seconds (typically 2-5 frames, 0.05..0.14 s).
+    pub light_life: f32,
+    /// Base 3D flash mesh scale in meters (third-person; scaled down slightly in FPS).
+    pub flash_size: f32,
+    /// Forward elongation of the central flash tongue relative to `flash_size`.
+    pub flash_stretch: f32,
+    /// Transverse star-petal spread relative to `flash_size` (0 = no side petals).
+    pub petal_scale: f32,
+    /// Volumetric glow halo radius in meters.
+    pub glow_size: f32,
+    /// Volumetric glow halo additive strength.
+    pub glow_strength: f32,
+    /// Blackbody fire-to-smoke puff scale in meters (0 = no soot/fire puff, e.g. Plasma).
+    pub fire_puff_size: f32,
+    /// Gunsmoke wisp opacity (0..1; 0 for Plasma).
+    pub smoke_alpha: f32,
+    /// Number of hot muzzle spark flecks (0..6).
+    pub sparks: u8,
+    /// GPU compute depth-colliding ember burst count (0 = skip for light weapons).
+    pub gpu_sparks: u8,
+    /// Heat shimmer distortion strength (0 = none).
+    pub heat_shimmer: f32,
+    /// Whether firing emits a rearward rocket/recoilless backblast plume.
+    pub backblast: bool,
+}
+
 #[derive(Copy, Clone, Debug)]
 pub struct WeaponStats {
     pub name: &'static str,
@@ -87,9 +128,9 @@ pub struct WeaponStats {
 }
 
 impl WeaponKind {
-    pub const COUNT: usize = 26;
+    pub const COUNT: usize = 27;
     /// Weapons that the shop of a map sells.
-    pub const SLOTS: usize = 13;
+    pub const SLOTS: usize = 14;
 
     pub const ALL: [WeaponKind; Self::COUNT] = [
         Self::Pistol,
@@ -118,6 +159,24 @@ impl WeaponKind {
         Self::Kar98Scope,
         Self::Mp40,
         Self::Luger,
+        Self::MeltaGun,
+    ];
+
+    const MODERN: [WeaponKind; Self::SLOTS] = [
+        Self::Pistol,
+        Self::Smg,
+        Self::AssaultRifle,
+        Self::Flamethrower,
+        Self::M249,
+        Self::Shotgun,
+        Self::GrenadeLauncher,
+        Self::MissileLauncher,
+        Self::Revolver,
+        Self::Sniper,
+        Self::Gatling,
+        Self::Plasma,
+        Self::SmartGun,
+        Self::MeltaGun,
     ];
 
     const OF_1944: [WeaponKind; Self::SLOTS] = [
@@ -134,15 +193,21 @@ impl WeaponKind {
         Self::Kar98,
         Self::Mp40,
         Self::Luger,
+        Self::Luger, // slot 13 is hidden in 1944 shop
     ];
 
     /// What the shop offers on `map`.
     pub fn arsenal(map: MapId) -> [WeaponKind; Self::SLOTS] {
-        if map == MapId::Normandy { Self::OF_1944 } else { std::array::from_fn(|i| Self::ALL[i]) }
+        if map == MapId::Normandy { Self::OF_1944 } else { Self::MODERN }
     }
 
     pub fn is_1944(self) -> bool {
-        self as usize >= Self::Colt as usize
+        self as usize >= Self::Colt as usize && self != Self::MeltaGun
+    }
+
+    /// True for the W40k-inspired short-range superheated thermal fusion beam weapon.
+    pub fn is_melta(self) -> bool {
+        self == Self::MeltaGun
     }
 
 
@@ -151,7 +216,7 @@ impl WeaponKind {
     pub fn digit(self) -> usize {
         match self {
             Self::SmartGun => 3,
-            Self::Plasma => 4,
+            Self::Plasma | Self::MeltaGun => 4,
             Self::Gatling => 5,
             Self::Colt | Self::Luger => 1,
             Self::Thompson | Self::Mp40 => 2,
@@ -170,10 +235,10 @@ impl WeaponKind {
         self as usize
     }
 
-    /// Neither flames nor anything that explodes.
+    /// Neither flames, thermal beams, nor anything that explodes.
     pub fn fires_bullets(self) -> bool {
         let stats = self.stats();
-        stats.round.is_none() && !stats.is_flame
+        stats.round.is_none() && !stats.is_flame && !self.is_melta()
     }
 
     /// Held with both hands on the grip instead of against the shoulder.
@@ -188,6 +253,7 @@ impl WeaponKind {
             Self::Sniper => [0.0, -0.100, 0.110],
             Self::Gatling => [0.050, -0.128, 0.090],
             Self::SmartGun => [0.026, -0.100, 0.110],
+            Self::MeltaGun => [0.0, -0.090, 0.180],
             _ => [0.0, -0.130, 0.090],
         }
     }
@@ -221,6 +287,7 @@ impl WeaponKind {
             Self::Kar98Scope => MeshId::WeaponKar98Scope,
             Self::Mp40 => MeshId::WeaponMp40,
             Self::Luger => MeshId::WeaponLuger,
+            Self::MeltaGun => MeshId::WeaponMelta,
         }
     }
 
@@ -253,6 +320,253 @@ impl WeaponKind {
             Self::Kar98Scope => [0.055, 0.76],
             Self::Mp40 => [0.056, 0.48],
             Self::Luger => [0.038, 0.19],
+            Self::MeltaGun => [0.052, 0.72],
+        }
+    }
+
+    /// Muzzle flash geometry, blackbody fire/smoke puff, spark, and dynamic lighting profile.
+    pub fn muzzle_profile(self) -> MuzzleProfile {
+        match self {
+            // Compact handguns
+            Self::Pistol | Self::Colt | Self::Luger => MuzzleProfile {
+                core_color: [1.0, 0.86, 0.36, 2.3],
+                light_color: [1.0, 0.72, 0.32],
+                glow_color: [255, 198, 102],
+                light_radius: 5.5,
+                light_intensity: 2.1,
+                light_life: 0.060,
+                flash_size: 0.11,
+                flash_stretch: 1.5,
+                petal_scale: 0.75,
+                glow_size: 0.34,
+                glow_strength: 0.95,
+                fire_puff_size: 0.11,
+                smoke_alpha: 0.24,
+                sparks: 2,
+                gpu_sparks: 0,
+                heat_shimmer: 0.0,
+                backblast: false,
+            },
+            // Heavy magnum revolver: bright cylinder + muzzle bark
+            Self::Revolver => MuzzleProfile {
+                core_color: [1.0, 0.82, 0.28, 2.7],
+                light_color: [1.0, 0.68, 0.26],
+                glow_color: [255, 184, 86],
+                light_radius: 7.0,
+                light_intensity: 2.9,
+                light_life: 0.075,
+                flash_size: 0.15,
+                flash_stretch: 1.6,
+                petal_scale: 1.25,
+                glow_size: 0.48,
+                glow_strength: 1.35,
+                fire_puff_size: 0.16,
+                smoke_alpha: 0.34,
+                sparks: 4,
+                gpu_sparks: 6,
+                heat_shimmer: 0.15,
+                backblast: false,
+            },
+            // SMGs: crisp high-cadence flash, light smoke so full-auto stays clear
+            Self::Smg | Self::Thompson | Self::Mp40 => MuzzleProfile {
+                core_color: [1.0, 0.88, 0.38, 2.4],
+                light_color: [1.0, 0.74, 0.32],
+                glow_color: [255, 204, 112],
+                light_radius: 6.5,
+                light_intensity: 2.4,
+                light_life: 0.055,
+                flash_size: 0.13,
+                flash_stretch: 1.75,
+                petal_scale: 0.95,
+                glow_size: 0.42,
+                glow_strength: 1.10,
+                fire_puff_size: 0.12,
+                smoke_alpha: 0.20,
+                sparks: 2,
+                gpu_sparks: 0,
+                heat_shimmer: 0.0,
+                backblast: false,
+            },
+            // Assault rifles, carbines, and battle rifles
+            Self::AssaultRifle | Self::CarbineM1 | Self::Garand | Self::Kar98 => MuzzleProfile {
+                core_color: [1.0, 0.86, 0.32, 2.6],
+                light_color: [1.0, 0.70, 0.28],
+                glow_color: [255, 192, 92],
+                light_radius: 8.5,
+                light_intensity: 3.1,
+                light_life: 0.072,
+                flash_size: 0.16,
+                flash_stretch: 1.95,
+                petal_scale: 1.20,
+                glow_size: 0.56,
+                glow_strength: 1.40,
+                fire_puff_size: 0.17,
+                smoke_alpha: 0.30,
+                sparks: 3,
+                gpu_sparks: 4,
+                heat_shimmer: 0.15,
+                backblast: false,
+            },
+            // Belt-fed LMGs, BAR, SmartGun, and rotary Gatling
+            Self::M249 | Self::Bar | Self::Mg42 | Self::SmartGun | Self::Gatling => MuzzleProfile {
+                core_color: [1.0, 0.90, 0.40, 2.9],
+                light_color: [1.0, 0.72, 0.28],
+                glow_color: [255, 196, 98],
+                light_radius: 10.0,
+                light_intensity: 3.7,
+                light_life: 0.078,
+                flash_size: 0.20,
+                flash_stretch: 2.15,
+                petal_scale: 1.40,
+                glow_size: 0.70,
+                glow_strength: 1.65,
+                fire_puff_size: 0.20,
+                smoke_alpha: 0.32,
+                sparks: 4,
+                gpu_sparks: 6,
+                heat_shimmer: 0.28,
+                backblast: false,
+            },
+            // Shotguns: wide booming fireball + dense smoke + hot embers
+            Self::Shotgun | Self::TrenchGun => MuzzleProfile {
+                core_color: [1.0, 0.74, 0.22, 3.0],
+                light_color: [1.0, 0.62, 0.20],
+                glow_color: [255, 168, 68],
+                light_radius: 9.8,
+                light_intensity: 4.0,
+                light_life: 0.095,
+                flash_size: 0.23,
+                flash_stretch: 1.45,
+                petal_scale: 1.65,
+                glow_size: 0.82,
+                glow_strength: 1.90,
+                fire_puff_size: 0.28,
+                smoke_alpha: 0.48,
+                sparks: 6,
+                gpu_sparks: 12,
+                heat_shimmer: 0.35,
+                backblast: false,
+            },
+            // Scoped high-velocity sniper rifles: fierce muzzle brake blast
+            Self::Sniper | Self::Springfield | Self::Kar98Scope => MuzzleProfile {
+                core_color: [1.0, 0.94, 0.56, 3.1],
+                light_color: [1.0, 0.78, 0.38],
+                glow_color: [255, 214, 128],
+                light_radius: 11.2,
+                light_intensity: 4.2,
+                light_life: 0.090,
+                flash_size: 0.21,
+                flash_stretch: 2.35,
+                petal_scale: 1.70,
+                glow_size: 0.76,
+                glow_strength: 1.80,
+                fire_puff_size: 0.24,
+                smoke_alpha: 0.44,
+                sparks: 5,
+                gpu_sparks: 8,
+                heat_shimmer: 0.35,
+                backblast: false,
+            },
+            // 40 mm grenade launcher: deep propellant puff + warm flash
+            Self::GrenadeLauncher => MuzzleProfile {
+                core_color: [1.0, 0.70, 0.22, 2.7],
+                light_color: [1.0, 0.60, 0.22],
+                glow_color: [255, 165, 72],
+                light_radius: 10.5,
+                light_intensity: 3.8,
+                light_life: 0.110,
+                flash_size: 0.22,
+                flash_stretch: 1.40,
+                petal_scale: 1.25,
+                glow_size: 0.78,
+                glow_strength: 1.70,
+                fire_puff_size: 0.34,
+                smoke_alpha: 0.56,
+                sparks: 5,
+                gpu_sparks: 10,
+                heat_shimmer: 0.45,
+                backblast: false,
+            },
+            // Guided missile launcher & WW2 bazooka: rocket ignition + rearward backblast
+            Self::MissileLauncher | Self::Bazooka => MuzzleProfile {
+                core_color: [1.0, 0.66, 0.18, 3.2],
+                light_color: [1.0, 0.58, 0.18],
+                glow_color: [255, 158, 62],
+                light_radius: 14.0,
+                light_intensity: 4.8,
+                light_life: 0.135,
+                flash_size: 0.28,
+                flash_stretch: 1.65,
+                petal_scale: 1.55,
+                glow_size: 1.15,
+                glow_strength: 2.20,
+                fire_puff_size: 0.42,
+                smoke_alpha: 0.65,
+                sparks: 6,
+                gpu_sparks: 14,
+                heat_shimmer: 0.75,
+                backblast: true,
+            },
+            // Directed plasma rifle: electric cyan discharge, ion sparks, zero soot
+            Self::Plasma => MuzzleProfile {
+                core_color: [0.28, 0.92, 1.0, 3.1],
+                light_color: [0.22, 0.85, 1.0],
+                glow_color: [72, 224, 255],
+                light_radius: 10.5,
+                light_intensity: 4.0,
+                light_life: 0.095,
+                flash_size: 0.19,
+                flash_stretch: 2.10,
+                petal_scale: 1.35,
+                glow_size: 0.78,
+                glow_strength: 2.05,
+                fire_puff_size: 0.0,
+                smoke_alpha: 0.0,
+                sparks: 4,
+                gpu_sparks: 10,
+                heat_shimmer: 0.30,
+                backblast: false,
+            },
+            // Flamethrower: roaring blackbody nozzle flame + warm flickering light
+            Self::Flamethrower => MuzzleProfile {
+                core_color: [1.0, 0.56, 0.12, 3.0],
+                light_color: [1.0, 0.54, 0.14],
+                glow_color: [255, 146, 48],
+                light_radius: 12.0,
+                light_intensity: 3.8,
+                light_life: 0.145,
+                flash_size: 0.25,
+                flash_stretch: 1.90,
+                petal_scale: 1.15,
+                glow_size: 0.95,
+                glow_strength: 1.85,
+                fire_puff_size: 0.30,
+                smoke_alpha: 0.42,
+                sparks: 4,
+                gpu_sparks: 8,
+                heat_shimmer: 0.85,
+                backblast: false,
+            },
+            // Warhammer 40k-inspired Melta Gun: blinding sub-atomic thermal fusion flare + heat shimmer
+            Self::MeltaGun => MuzzleProfile {
+                core_color: [1.0, 0.88, 0.42, 3.8],
+                light_color: [1.0, 0.64, 0.16],
+                glow_color: [255, 186, 62],
+                light_radius: 15.0,
+                light_intensity: 5.2,
+                light_life: 0.15,
+                flash_size: 0.28,
+                flash_stretch: 2.25,
+                petal_scale: 1.80,
+                glow_size: 1.25,
+                glow_strength: 2.60,
+                fire_puff_size: 0.36,
+                smoke_alpha: 0.48,
+                sparks: 6,
+                gpu_sparks: 16,
+                heat_shimmer: 1.25,
+                backblast: false,
+            },
         }
     }
 
@@ -269,7 +583,7 @@ impl WeaponKind {
             Self::MissileLauncher | Self::Bazooka => MeshId::GuidedMissile,
             Self::Revolver | Self::Garand | Self::Springfield | Self::Kar98 | Self::Kar98Scope => MeshId::MagClip,
             Self::Plasma => MeshId::MagCell,
-            Self::Flamethrower => MeshId::MagTank,
+            Self::Flamethrower | Self::MeltaGun => MeshId::MagTank,
         }
     }
 
@@ -302,6 +616,7 @@ impl WeaponKind {
             Self::Kar98Scope => 0.108,
             Self::Mp40 => 0.094,
             Self::Luger => 0.060,
+            Self::MeltaGun => 0.145,
         }
     }
 
@@ -334,6 +649,7 @@ impl WeaponKind {
             Self::Kar98Scope => (1, 1.80),
             Self::Mp40 => (6, 0.60),
             Self::Luger => (2, 0.55),
+            Self::MeltaGun => (1, 1.40),
         }
     }
 
@@ -492,6 +808,7 @@ impl WeaponKind {
             Self::Kar98Scope => [0.000, 0.008, 0.26],
             Self::Mp40 => [0.000, 0.006, 0.18],
             Self::Luger => [0.022, -0.060, 0.00],
+            Self::MeltaGun => [0.000, -0.015, 0.27],
         }
     }
 
@@ -939,6 +1256,23 @@ impl WeaponKind {
                 pellets: 1,
                 round: None,
             },
+            Self::MeltaGun => WeaponStats {
+                name: "MELTA GUN",
+                cost: 950,
+                mag: 6,
+                fire_interval: 0.85,
+                damage: 210.0,
+                spread: 0.012,
+                reload_time: 2.35,
+                range: 18.0,
+                shake: 0.38,
+                kick: [0.055, 0.012],
+                sight_fov: 48.0,
+                zoom_fov: None,
+                is_flame: false,
+                pellets: 1,
+                round: None,
+            },
         }
     }
 }
@@ -1023,6 +1357,7 @@ impl Detail {
             WeaponKind::Kar98Scope => 0.080,
             WeaponKind::Mp40 => 0.083,
             WeaponKind::Luger => 0.055,
+            WeaponKind::MeltaGun => 0.145,
         }
     }
 }
@@ -1388,5 +1723,18 @@ mod tests {
             inv.unlock_and_equip(w);
             assert!(inv.is_owned(w) && inv.active == w && inv.active_ammo() == w.stats().mag);
         }
+    }
+
+    #[test]
+    fn every_weapon_has_muzzle_profile_and_lighting() {
+        for w in WeaponKind::ALL {
+            let p = w.muzzle_profile();
+            assert!(p.light_radius >= 4.0 && p.light_intensity >= 1.5 && p.light_life >= 0.04, "{w:?} light: {p:?}");
+            assert!(p.flash_size > 0.05 && p.glow_size > 0.1 && p.glow_strength > 0.5, "{w:?} flash: {p:?}");
+        }
+        assert!(WeaponKind::Plasma.muzzle_profile().light_color[2] > WeaponKind::Plasma.muzzle_profile().light_color[0]);
+        assert!(WeaponKind::Bazooka.muzzle_profile().backblast);
+        assert!(WeaponKind::MissileLauncher.muzzle_profile().backblast);
+        assert!(!WeaponKind::Pistol.muzzle_profile().backblast);
     }
 }

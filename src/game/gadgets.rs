@@ -361,7 +361,7 @@ impl Game {
                 continue;
             }
             self.gadgets.sentries.swap_remove(k);
-            self.ordnance.explosion(s.at + Vec3::Y * 0.6, 0.35);
+            self.ordnance.burst(s.at + Vec3::Y * 0.6, 0.35);
             self.gore.wreck(s.at, s.yaw);
             self.sound.play(Sfx::Boom, s.at);
             self.loot.say(format_args!("A SENTRY GUN WAS DESTROYED"));
@@ -372,7 +372,11 @@ impl Game {
         let at = p.at + p.rot * Vec3::Y * 0.2;
         let ground = Vec3::new(at.x, terrain_height(at.x, at.z), at.z);
         let blast = |g: &mut Self, (radius, damage, fireball): (f32, f32, f32)| {
-            g.ordnance.explosion(at, fireball);
+            if p.kind == Gadget::C4 {
+                g.ordnance.burst(at, fireball);
+            } else {
+                g.ordnance.explosion(at, fireball);
+            }
             g.detonate(at, radius, damage);
             g.hurt_friends(at, radius, damage, 0.8);
         };
@@ -397,7 +401,7 @@ impl Game {
             }
             Gadget::Claymore => {
                 let from = p.at + Vec3::Y * 0.25;
-                self.ordnance.explosion(from, 0.45);
+                self.ordnance.burst(from, 0.45);
                 self.noise(from, super::senses::EXPLOSION);
                 self.sound.play(Sfx::Boom, from);
                 self.camera.add_shake(0.35 * (1.0 - (from.distance(self.player.world_pos()) / 25.0).min(1.0)), 0.2);
@@ -409,7 +413,8 @@ impl Game {
                 self.zombies.fragments(from, p.front, FAN, BALLS, |q| world.in_sight(from, q), &mut self.flame_hits_buf);
                 for i in 0..self.flame_hits_buf.len() {
                     let hit = self.flame_hits_buf[i];
-                    self.effects.spawn_hit(hit.pos, p.front, hit.killed, hit.kind.is_machine());
+                    let bkind = super::effects::BloodKind::of_hostile(hit.kind, hit.xeno);
+                    self.effects.spawn_hit_kind(hit.pos, p.front, hit.killed, false, bkind);
                 }
                 self.reward_hits();
             }
@@ -696,9 +701,13 @@ impl Game {
         }
     }
 
-    /// Sandbox: an explosion that spares nobody.
-    pub fn blow_up(&mut self, at: Vec3, radius: f32, damage: f32) {
-        self.ordnance.explosion(at, radius / 6.0);
+    /// Sandbox: an explosion that spares nobody, of fuel or of a plain charge.
+    pub fn blow_up(&mut self, at: Vec3, radius: f32, damage: f32, fuel: bool) {
+        if fuel {
+            self.ordnance.explosion(at, radius / 6.0);
+        } else {
+            self.ordnance.burst(at, radius / 6.0);
+        }
         self.detonate(at, radius, damage);
         self.hurt_friends(at, radius, damage, 1.0);
     }

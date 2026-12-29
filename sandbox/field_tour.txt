@@ -1,0 +1,83 @@
+# Compare the three displays without changing the camera or loadout.
+map earth
+god on
+fixeddt 0.016
+frames 12
+freeze on
+display tactical
+frames 3
+screenshot sandbox/out/field_tactical.png
+display suit
+frames 3
+screenshot sandbox/out/field_suit.png
+display wrist
+frames 3
+screenshot sandbox/out/field_wrist.png
+display suit
+cam fps
+frames 3
+screenshot sandbox/out/field_fps.png
+cam command
+frames 3
+screenshot sandbox/out/field_command.png
+cam tactical
+freeze off
+give gun3
+give mag3 3
+give medkit
+give can
+bag on
+bag at left 0
+frames 3
+screenshot sandbox/out/field_pack.png
+mouse 0.69 0.129 left
+frames 2
+mouse 0.69 0.129
+frames 2
+screenshot sandbox/out/field_aid.png
+bag off
+lay gun5
+lay mag5
+lay can
+frames 3
+bag on
+bag at right 0
+frames 2
+screenshot sandbox/out/field_transfer.png
+bag info
+key t on
+frames 2
+key t off
+frames 2
+bag info
+bag off
+menu open
+frames 3
+screenshot sandbox/out/field_pause.png
+menu graphics
+frames 3
+screenshot sandbox/out/field_graphics.png
+menu close
+frames 2
+shop
+frames 3
+screenshot sandbox/out/field_shop.png
+shop off
+editor on
+frames 3
+screenshot sandbox/out/field_editor.png
+editor off
+menu main
+frames 5
+screenshot sandbox/out/field_main.png
+key enter on
+frames 2
+key enter off
+frames 2
+screenshot sandbox/out/field_maps.png
+key d on
+frames 2
+key d off
+frames 2
+screenshot sandbox/out/field_filter.png
+quit

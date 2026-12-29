@@ -7,6 +7,7 @@ use wiel_engine::characters::{Frame, BONES};
 use crate::game::models::soldier::{BOOT, FOREARM, PALM, SHIN, THIGH, UPPER_ARM};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
+use crate::game::allies::Role;
 use crate::game::ids::MeshId;
 use crate::game::content::CharacterId;
 use crate::game::clip::{self, Moves, Stance};
@@ -58,10 +59,24 @@ pub enum Outfit {
     StudioMarine,
     /// Police officer with short sleeves made with the studio.
     StudioPolice,
+    // The new marines (`tools/blender-lab/marines.py`): light, medium and heavy.
+    ScoutM,
+    RiflemanM,
+    BreacherM,
+    ScoutF,
+    RiflemanF,
+    BreacherF,
+    // The same six with skin of another tone.
+    ScoutM2,
+    RiflemanM2,
+    BreacherM2,
+    ScoutF2,
+    RiflemanF2,
+    BreacherF2,
 }
 
 impl Outfit {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 27] = [
         Self::Officer,
         Self::OfficerF,
         Self::Marine,
@@ -77,7 +92,54 @@ impl Outfit {
         Self::Policewoman,
         Self::StudioMarine,
         Self::StudioPolice,
+        Self::ScoutM,
+        Self::RiflemanM,
+        Self::BreacherM,
+        Self::ScoutF,
+        Self::RiflemanF,
+        Self::BreacherF,
+        Self::ScoutM2,
+        Self::RiflemanM2,
+        Self::BreacherM2,
+        Self::ScoutF2,
+        Self::RiflemanF2,
+        Self::BreacherF2,
     ];
+
+    /// The new marines: three builds of the men, three of the women, and the same with another tone of skin.
+    const RECRUITS: [Self; 12] = [
+        Self::ScoutM,
+        Self::RiflemanM,
+        Self::BreacherM,
+        Self::ScoutF,
+        Self::RiflemanF,
+        Self::BreacherF,
+        Self::ScoutM2,
+        Self::RiflemanM2,
+        Self::BreacherM2,
+        Self::ScoutF2,
+        Self::RiflemanF2,
+        Self::BreacherF2,
+    ];
+
+    /// New marine for somebody with this work. `seed` chooses among those that fit.
+    pub fn recruit(gender: Gender, role: Role, seed: usize) -> Self {
+        let build = match role {
+            Role::Medic | Role::Smg => 0,
+            Role::Rifleman => 1,
+            Role::Gunner => 2,
+        };
+        Self::RECRUITS[seed % 2 * 6 + if gender == Gender::Female { 3 } else { 0 } + build]
+    }
+
+    pub fn is_recruit(self) -> bool {
+        Self::RECRUITS.contains(&self)
+    }
+
+    /// `outfit recruit NUMBER` of the console, from 1 to 12.
+    pub fn recruit_at(number: usize) -> Option<Self> {
+        Self::RECRUITS.get(number.wrapping_sub(1)).copied()
+    }
 
     /// Its joints as they are drawn now: with textures or without them.
     pub fn frame(self, renderer: &Renderer) -> Frame {
@@ -101,12 +163,19 @@ impl Outfit {
             Self::Policewoman => "POLICE OFFICER (F)",
             Self::StudioMarine => "WOODLAND MARINE (M)",
             Self::StudioPolice => "POLICE OFFICER (M)",
+            Self::ScoutM | Self::ScoutM2 => "SCOUT (M)",
+            Self::RiflemanM | Self::RiflemanM2 => "RIFLEMAN (M)",
+            Self::BreacherM | Self::BreacherM2 => "BREACHER (M)",
+            Self::ScoutF | Self::ScoutF2 => "SCOUT (F)",
+            Self::RiflemanF | Self::RiflemanF2 => "RIFLEMAN (F)",
+            Self::BreacherF | Self::BreacherF2 => "BREACHER (F)",
         }
     }
 
     pub fn gender(self) -> Gender {
         match self {
             Self::MarineF | Self::OfficerF | Self::MedicF | Self::ScientistF | Self::Policewoman => Gender::Female,
+            Self::ScoutF | Self::RiflemanF | Self::BreacherF | Self::ScoutF2 | Self::RiflemanF2 | Self::BreacherF2 => Gender::Female,
             _ => Gender::Male,
         }
     }
@@ -129,6 +198,18 @@ impl Outfit {
             Self::Policewoman => CharacterId::Policewoman,
             Self::StudioMarine => CharacterId::StudioMarine,
             Self::StudioPolice => CharacterId::StudioPolice,
+            Self::ScoutM => CharacterId::ScoutM,
+            Self::RiflemanM => CharacterId::RiflemanM,
+            Self::BreacherM => CharacterId::BreacherM,
+            Self::ScoutF => CharacterId::ScoutF,
+            Self::RiflemanF => CharacterId::RiflemanF,
+            Self::BreacherF => CharacterId::BreacherF,
+            Self::ScoutM2 => CharacterId::ScoutM2,
+            Self::RiflemanM2 => CharacterId::RiflemanM2,
+            Self::BreacherM2 => CharacterId::BreacherM2,
+            Self::ScoutF2 => CharacterId::ScoutF2,
+            Self::RiflemanF2 => CharacterId::RiflemanF2,
+            Self::BreacherF2 => CharacterId::BreacherF2,
         }
     }
 
@@ -375,21 +456,17 @@ pub(super) fn arm(shoulder: Vec3, contact: Vec3, palm: Vec3, pole: Vec3) -> [Mat
 
 /// Both arms gripping a weapon: `[right upper, right fore, left upper, left fore]`, plus the
 /// right and left elbow hinges.
-fn arms(weapon_mat: &Mat4, weapon: WeaponKind, reload: f32, offhand: Option<(Offhand, f32)>, right_shoulder: Vec3, left_shoulder: Vec3) -> ([Mat4; 4], [Mat4; 2]) {
+fn arms(weapon_mat: &Mat4, weapon: WeaponKind, reload: f32, offhand: Option<(Offhand, f32)>, right_shoulder: Vec3, left_shoulder: Vec3, pump_z: f32) -> ([Mat4; 4], [Mat4; 2]) {
     let at = |p: Vec3| weapon_mat.transform_point3(p);
     let dir = |d: Vec3| weapon_mat.transform_vector3(d).normalize_or(d);
     // Right palm presses the grip from -X; the left cups the handguard from below.
     let [ru, rf, rh] = arm(right_shoulder, at(RIGHT_GRIP), dir(Vec3::X), dir(Vec3::new(-0.75, -1.0, -0.15)));
-    let hold = Vec3::from_array(weapon.support_local());
-    let mag = Vec3::from_array(weapon.reload_local());
-    // While reloading the support hand travels to the magazine and back.
-    let k = (reload * std::f32::consts::PI).sin().max(0.0).powf(0.6);
-    let mut left = hold.lerp(mag, k);
+    let rel = crate::game::weapon_anim::reload_pose(weapon, reload);
+    let mut left = rel.left_hand + Vec3::new(0.0, 0.0, if reload <= 0.001 { pump_z } else { 0.0 });
     if let Some((what, t)) = offhand {
         left = left.lerp(what.path(t), (t * std::f32::consts::PI).sin().max(0.0).sqrt());
     }
-    let palm = if weapon.is_handgun() { Vec3::new(-1.0, 0.25, 0.0) } else { Vec3::new(-0.35, 1.0, 0.0) };
-    let [lu, lf, lh] = arm(left_shoulder, at(left), dir(palm.normalize()), dir(Vec3::new(0.70, -1.0, 0.0)));
+    let [lu, lf, lh] = arm(left_shoulder, at(left), dir(rel.left_palm.normalize_or(Vec3::Y)), dir(Vec3::new(0.70, -1.0, 0.0)));
     ([ru, rf, lu, lf], [rh, lh])
 }
 
@@ -461,6 +538,22 @@ impl Skeleton {
             pelvis: pelvis * self.pelvis,
             hinges: [rf * hinges[0], lf * hinges[1]],
         }
+    }
+
+    /// Matrix of each piece, in the order of `moved`.
+    pub fn pieces(&self) -> [Mat4; PIECES] {
+        let ([lt, ls, rt, rs], [ru, rf, lu, lf]) = (self.legs, self.arms);
+        [self.body, self.head, self.pelvis, ru, rf, lu, lf, rt, rs, lt, ls]
+    }
+
+    /// What the forearms hold comes `k` of the way from how `from` holds it to how `to` does.
+    pub fn hold_like(&mut self, from: &Self, to: &Self, k: f32) {
+        let mix = |fore: usize, a: Mat4, b: Mat4| {
+            let ((sa, ra, ta), (sb, rb, tb)) = ((from.arms[fore].inverse() * a).to_scale_rotation_translation(), (to.arms[fore].inverse() * b).to_scale_rotation_translation());
+            Mat4::from_scale_rotation_translation(sa.lerp(sb, k), ra.slerp(rb, k), ta.lerp(tb, k))
+        };
+        self.weapon = self.arms[1] * mix(1, from.weapon, to.weapon);
+        self.hinges = [self.arms[1] * mix(1, from.hinges[0], to.hinges[0]), self.arms[3] * mix(3, from.hinges[1], to.hinges[1])];
     }
 
     /// Without the limbs of `lost` (bits of `zombie::flesh`): each one shrinks into its joint.
@@ -690,7 +783,7 @@ pub fn pose_on(p: &SoldierPose, frame: &Frame, st: &Stance) -> Skeleton {
             ([ru, rf, lu, lf], [rh, lh])
         }
         Some(panic) => empty_arms(&body, panic * alive, phase, stride, shoulder(-1.0), shoulder(1.0)),
-        None => arms(&weapon, p.weapon, p.reload, p.offhand, shoulder(-1.0), shoulder(1.0)),
+        None => arms(&weapon, p.weapon, p.reload, p.offhand, shoulder(-1.0), shoulder(1.0), 0.0),
     };
     if free > 0.0 {
         for k in 0..2 {
@@ -771,15 +864,26 @@ fn held(offhand: Option<(Offhand, f32)>, fore: Mat4) -> Option<(MeshId, Mat4)> {
     Some((mesh, fore * hand))
 }
 
+/// Magazine, shell, clip, or canister visibly held in the support hand during a reload.
+fn held_reload_mag(weapon: WeaponKind, reload: f32, offhand: Option<(Offhand, f32)>, fore: Mat4) -> Option<(MeshId, Mat4)> {
+    if offhand.is_some() || reload <= 0.001 || reload >= 0.999 {
+        return None;
+    }
+    let (off, rot) = crate::game::weapon_anim::reload_pose(weapon, reload).mag_in_hand?;
+    let hand = Mat4::from_translation(Vec3::new(off.x, -(FOREARM + PALM) + off.y, 0.03 + off.z))
+        * Mat4::from_quat(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2 + rot.x) * Quat::from_rotation_y(rot.y) * Quat::from_rotation_z(rot.z));
+    Some((weapon.mag_mesh(), fore * hand))
+}
+
 /// Like `submit_soldier`, for somebody who remembers how they were moving (submits previous-frame
 /// skeletal & weapon transforms for per-object velocity vectors when available).
 pub fn submit_moving(renderer: &mut Renderer, p: &SoldierPose, moves: &Moves) -> Mat4 {
-    submit_on_with_moves(renderer, p, &moves.stance(p), 0, Some(moves))
+    submit_on_with_moves(renderer, p, &moves.stance(p), 0, (0, 0.0), Some(moves))
 }
 
 /// Poses and submits a full third-person soldier. Returns the weapon matrix for muzzle effects.
 pub fn submit_soldier(renderer: &mut Renderer, p: &SoldierPose) -> Mat4 {
-    submit_maimed(renderer, p, 0)
+    submit_maimed(renderer, p, 0, (0, 0.0))
 }
 
 /// Poses a soldier with living procedural breathing, idle weight-shift and head look-at `(yaw, pitch)`,
@@ -842,21 +946,48 @@ pub fn submit_living(renderer: &mut Renderer, p: &SoldierPose, breath_t: f32, lo
     s
 }
 
+/// The same bones while a blow shakes them: the head on its neck, or the trunk with the arms and the weapon on the hips.
+fn struck(s: &Skeleton, yaw: f32, (mark, far): (u8, f32)) -> Skeleton {
+    use crate::game::zombie::jolt::*;
+    let front = Quat::from_rotation_y(yaw);
+    let about = |at: Vec3, bend: f32, twist: f32, side: f32| {
+        let turn = front * Quat::from_euler(glam::EulerRot::YXZ, twist * far, bend * far, side * far) * front.inverse();
+        Mat4::from_translation(at) * Mat4::from_quat(turn) * Mat4::from_translation(-at)
+    };
+    let (bend, twist, side, nod) = match mark {
+        HEAD_BACK => (-0.10, 0.0, 0.0, -0.60),
+        HEAD_AHEAD => (0.12, 0.0, 0.0, 0.55),
+        LEFT_BACK => (-0.18, 0.42, 0.0, 0.16),
+        RIGHT_BACK => (-0.18, -0.42, 0.0, 0.16),
+        AHEAD => (0.30, 0.0, 0.0, -0.20),
+        LEFT_LEG => (0.22, 0.0, -0.20, 0.0),
+        _ => (0.22, 0.0, 0.20, 0.0),
+    };
+    let trunk = about(s.pelvis.w_axis.truncate(), bend, twist, side);
+    let head = trunk * about(s.head.w_axis.truncate(), nod, 0.0, 0.0);
+    let still = Mat4::IDENTITY;
+    s.moved(&[trunk, head, still, trunk, trunk, trunk, trunk, still, still, still, still])
+}
+
 /// Same, without the limbs of `lost` (bits of `zombie::flesh`): each one shrinks into its joint.
-pub fn submit_maimed(renderer: &mut Renderer, p: &SoldierPose, lost: u8) -> Mat4 {
-    submit_on(renderer, p, &clip::stance(p), lost)
+/// `blow` is where the last one went (`zombie::jolt`) and how far the jerk is.
+pub fn submit_maimed(renderer: &mut Renderer, p: &SoldierPose, lost: u8, blow: (u8, f32)) -> Mat4 {
+    submit_on_with_moves(renderer, p, &clip::stance(p), lost, blow, None)
 }
 
 pub fn submit_on(renderer: &mut Renderer, p: &SoldierPose, st: &Stance, lost: u8) -> Mat4 {
-    submit_on_with_moves(renderer, p, st, lost, None)
+    submit_on_with_moves(renderer, p, st, lost, (0, 0.0), None)
 }
 
-fn submit_on_with_moves(renderer: &mut Renderer, p: &SoldierPose, st: &Stance, lost: u8, moves: Option<&Moves>) -> Mat4 {
+fn submit_on_with_moves(renderer: &mut Renderer, p: &SoldierPose, st: &Stance, lost: u8, blow: (u8, f32), moves: Option<&Moves>) -> Mat4 {
     let id = p.outfit.character();
     let textured = renderer.character_frame(id);
     let gun = Detail::of(renderer).pick(p.outfit.weapon(p.weapon));
     let mut s = pose_on(p, &textured.unwrap_or(FRAME), st);
     film(p, &s, 1.0);
+    if blow.0 != 0 && blow.1 > 0.0 {
+        s = struck(&s, p.yaw, blow);
+    }
     if lost != 0 {
         s = s.without(lost);
     }
@@ -868,6 +999,10 @@ fn submit_on_with_moves(renderer: &mut Renderer, p: &SoldierPose, st: &Stance, l
             renderer.submit_moving(mesh, InstanceRaw::new(m, [1.0; 4]), pb[8], center, CULL_RADIUS);
         } else {
             renderer.submit(mesh, InstanceRaw::new(m, [1.0; 4]), center, CULL_RADIUS);
+        }
+    } else if p.shows_weapon() {
+        if let Some((mesh, m)) = held_reload_mag(p.weapon, p.reload, p.offhand, s.arms[3]) {
+            renderer.submit(mesh, InstanceRaw::new(m, p.tint), center, CULL_RADIUS);
         }
     }
     if let Some([helmet, webbing]) = p.outfit.kit() {
@@ -1063,10 +1198,12 @@ pub fn submit_figure(renderer: &mut Renderer, s: &Skeleton, ground: Vec3, look: 
 /// First-person arms and weapon. `view` maps (-right, up, forward) eye space to world space and
 /// `weapon_local` places the weapon in that same space.
 #[allow(clippy::too_many_arguments)]
-pub fn submit_viewmodel(renderer: &mut Renderer, view: Mat4, weapon_local: Mat4, weapon: WeaponKind, reload: f32, offhand: Option<(Offhand, f32)>, outfit: Outfit, tint: [f32; 4]) -> Mat4 {
-    let (arms, hinges) = arms(&weapon_local, weapon, reload, offhand, Vec3::new(-0.23, -0.34, 0.02), Vec3::new(0.13, -0.40, 0.14));
+pub fn submit_viewmodel(renderer: &mut Renderer, view: Mat4, weapon_local: Mat4, weapon: WeaponKind, reload: f32, pump_z: f32, offhand: Option<(Offhand, f32)>, outfit: Outfit, tint: [f32; 4]) -> Mat4 {
+    let (arms, hinges) = arms(&weapon_local, weapon, reload, offhand, Vec3::new(-0.23, -0.34, 0.02), Vec3::new(0.13, -0.40, 0.14), pump_z);
     if let Some((mesh, m)) = held(offhand, arms[3]) {
         renderer.submit_uncullable(mesh, InstanceRaw::new(view * m, [1.0; 4]));
+    } else if let Some((mesh, m)) = held_reload_mag(weapon, reload, offhand, arms[3]) {
+        renderer.submit_uncullable(mesh, InstanceRaw::new(view * m, tint));
     }
     let id = outfit.character();
     let textured = renderer.character_frame(id).is_some();
@@ -1085,6 +1222,24 @@ pub fn submit_viewmodel(renderer: &mut Renderer, view: Mat4, weapon_local: Mat4,
     world
 }
 
+/// First-person arms with nothing in the hands. `hands` are the palms, right and left, in the space of `view`
+/// (-right, up, forward).
+pub fn submit_bare_hands(renderer: &mut Renderer, view: Mat4, hands: [Vec3; 2], outfit: Outfit, tint: [f32; 4]) {
+    let side = |s: f32, at: Vec3| arm(Vec3::new(s * 0.21, -0.36, 0.02), at, Vec3::new(-s * 0.55, -1.0, 0.0).normalize(), Vec3::new(s * 0.80, -1.0, -0.15));
+    let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0, hands[0]), side(1.0, hands[1]));
+    let arms = [ru, rf, lu, lf];
+    let id = outfit.character();
+    if renderer.character_frame(id).is_some() {
+        let still = Mat4::IDENTITY;
+        let s = Skeleton { weapon: still, body: still, head: still, legs: [still; 4], arms, pelvis: still, hinges: [rh, lh] };
+        renderer.submit_character_arms(id, &s.palette().map(|m| view * m), tint);
+        return;
+    }
+    for (mesh, m) in outfit.bind_arms().into_iter().zip(arms) {
+        renderer.submit_uncullable(mesh, InstanceRaw::new(view * m, tint));
+    }
+}
+
 /// Barrels of the rotary gun held at `weapon_mat`, turned by `angle`.
 pub fn submit_barrels(renderer: &mut Renderer, weapon_mat: Mat4, angle: f32, fps: bool) {
     let m = weapon_mat * Mat4::from_translation(Vec3::Y * crate::game::models::heavy::BARREL_AXIS) * Mat4::from_rotation_z(angle);
@@ -1096,10 +1251,66 @@ pub fn submit_barrels(renderer: &mut Renderer, weapon_mat: Mat4, angle: f32, fps
     }
 }
 
-/// Emissive muzzle flash matrix at the weapon's muzzle.
-pub fn flash_matrix(weapon_mat: Mat4, weapon: WeaponKind, size: f32, spin: f32) -> Mat4 {
+/// Multi-plane volumetric muzzle flash (central hot tongue + crossed flash-hider star petals)
+/// tailored to each weapon's [`MuzzleProfile`](crate::game::weapons::MuzzleProfile).
+pub fn submit_muzzle_flash(renderer: &mut Renderer, weapon_mat: Mat4, weapon: WeaponKind, strength: f32, fps: bool) {
+    let k = strength.clamp(0.0, 1.0);
+    if k <= 0.05 {
+        return;
+    }
+    let p = weapon.muzzle_profile();
     let [y, z] = weapon.muzzle_local();
-    weapon_mat * Mat4::from_translation(Vec3::new(0.0, y, z + size * 0.6)) * Mat4::from_rotation_z(spin) * Mat4::from_scale(Vec3::new(size, size, size * 1.8))
+    let scale_k = if fps { 0.62 } else { 1.0 };
+    let size = p.flash_size * scale_k * (0.45 + 0.65 * k);
+    let spin = k * 5.7 + weapon.index() as f32 * 0.73;
+    let origin = weapon_mat * Mat4::from_translation(Vec3::new(0.0, y, z + size * 0.45));
+    let world_pos = origin.w_axis.truncate();
+
+    // Hot white-tinted inner core + weapon-colored outer flash tongue.
+    let outer = [p.core_color[0], p.core_color[1], p.core_color[2], p.core_color[3] * (0.65 + 0.35 * k)];
+    let core = [
+        (p.core_color[0] + 0.35).min(1.0),
+        (p.core_color[1] + 0.35).min(1.0),
+        (p.core_color[2] + 0.45).min(1.0),
+        (p.core_color[3] + 0.65) * (0.7 + 0.3 * k),
+    ];
+
+    let mut emit = |m: Mat4, color: [f32; 4]| {
+        let inst = InstanceRaw::new(m, color);
+        if fps {
+            renderer.submit_uncullable(MeshId::Particle, inst);
+        } else {
+            renderer.submit(MeshId::Particle, inst, world_pos, size * 3.0 + 0.6);
+        }
+    };
+
+    // 1. Forward elongated central flash tongue.
+    let tongue = origin
+        * Mat4::from_translation(Vec3::new(0.0, 0.0, size * p.flash_stretch * 0.28))
+        * Mat4::from_rotation_z(spin)
+        * Mat4::from_scale(Vec3::new(size * 0.78, size * 0.78, size * p.flash_stretch));
+    emit(tongue, outer);
+
+    // 2. Incandescent inner core right at the muzzle crown.
+    let inner = origin
+        * Mat4::from_rotation_z(-spin * 0.7)
+        * Mat4::from_scale(Vec3::new(size * 0.52, size * 0.52, size * (p.flash_stretch * 0.55)));
+    emit(inner, core);
+
+    // 3. Crossed transverse flash-hider star petals (orthogonal X/Y planes for 3D volume at any angle).
+    if p.petal_scale > 0.1 {
+        let spread = size * p.petal_scale;
+        let thick = size * 0.26;
+        let depth = size * 0.42;
+        let p1 = origin
+            * Mat4::from_rotation_z(spin)
+            * Mat4::from_scale(Vec3::new(spread * 1.45, thick, depth));
+        let p2 = origin
+            * Mat4::from_rotation_z(spin + std::f32::consts::FRAC_PI_2)
+            * Mat4::from_scale(Vec3::new(spread * 1.45, thick, depth));
+        emit(p1, outer);
+        emit(p2, outer);
+    }
 }
 
 #[cfg(test)]

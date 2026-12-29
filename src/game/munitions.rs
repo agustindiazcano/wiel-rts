@@ -208,7 +208,7 @@ impl Munitions {
         live.min_by(|a, b| a.distance_squared(p).total_cmp(&b.distance_squared(p)))
     }
 
-    pub fn update(&mut self, dt: f32, world: &World, zombies: &ZombieManager, ordnance: &mut Ordnance) {
+    pub fn update(&mut self, dt: f32, world: &World, zombies: &ZombieManager, ordnance: &mut Ordnance, effects: &mut crate::game::effects::Effects) {
         self.blasts.clear();
         self.drift(dt, ordnance);
         let blasts = &mut self.blasts;
@@ -234,7 +234,13 @@ impl Munitions {
                     let back = -m.vel.normalize_or(Vec3::Z);
                     ordnance.smoke(m.pos + back * 0.5, back * 2.0, 0.22, 0.9, 0.62);
                 }
-            } else if m.round != Round::Plasma {
+            } else if m.round == Round::Plasma {
+                m.trail -= dt;
+                if m.trail <= 0.0 {
+                    m.trail = 0.016;
+                    effects.spawn_plasma_trail(m.pos, m.vel);
+                }
+            } else {
                 m.vel.y -= G * dt;
             }
             let step = m.vel.length() * dt;
@@ -279,7 +285,7 @@ impl Munitions {
     }
 
     fn drift(&mut self, dt: f32, ordnance: &mut Ordnance) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         self.clouds.retain_mut(|c| {
             c.left -= dt;
             c.puff -= dt;
@@ -306,10 +312,16 @@ impl Munitions {
         for m in &self.live {
             let dir = m.vel.normalize_or(Vec3::Z);
             if m.round == Round::Plasma {
-                let bolt = Mat4::from_scale_rotation_translation(Vec3::new(0.09, 0.09, 0.62), Quat::from_rotation_arc(Vec3::Z, dir), m.pos);
-                renderer.submit(MeshId::Particle, InstanceRaw::new(bolt, [0.25, 0.85, 1.0, 3.2]), m.pos, 0.8);
-                glow(renderer, m.pos, 0.55, [60, 190, 255], 2.4);
-                renderer.push_point_light(m.pos, 7.0, [0.25, 0.75, 1.0], 1.9);
+                // Multi-layered superheated plasma projectile: blinding white core + electric cyan sheath + ionized glow + heat shimmer
+                let rot = Quat::from_rotation_arc(Vec3::Z, dir);
+                let core = Mat4::from_scale_rotation_translation(Vec3::new(0.065, 0.065, 0.72), rot, m.pos);
+                renderer.submit(MeshId::AcidDrop, InstanceRaw::new(core, [0.82, 0.98, 1.0, 3.8]), m.pos, 0.9);
+                let sheath = Mat4::from_scale_rotation_translation(Vec3::new(0.14, 0.14, 0.92), rot, m.pos - dir * 0.10);
+                renderer.submit(MeshId::AcidDrop, InstanceRaw::new(sheath, [0.16, 0.82, 1.0, 2.8]), m.pos, 1.1);
+                glow(renderer, m.pos, 0.95, [60, 210, 255], 3.2);
+                glow(renderer, m.pos + dir * 0.14, 0.42, [220, 250, 255], 4.2);
+                renderer.push_point_light(m.pos, 11.0, [0.22, 0.85, 1.0], 3.2);
+                renderer.push_heat_source(m.pos, 2.2, 0.65);
                 continue;
             }
             let (mesh, scale, rot) = match m.round {
@@ -341,18 +353,22 @@ mod tests {
     fn smoke_hides_and_then_clears() {
         set_ground_profile(GroundProfile::WallStreet);
         let world = World::generate(MapId::WallStreet);
-        let (foes, mut smoke) = (ZombieManager::new(), Ordnance::default());
+        let (foes, mut smoke, mut fx) = (ZombieManager::new(), Ordnance::default(), crate::game::effects::Effects::new());
         let mut m = Munitions::default();
         m.smoke(Vec3::new(1.0, 0.0, -24.0));
-        let mut haze = Vec::new();
+        let mut observer = ZombieManager::new();
         let mut thick = 0;
         for _ in 0..(CLOUD_TIME * 60.0) as usize + 2 {
-            m.update(1.0 / 60.0, &world, &foes, &mut smoke);
-            haze.clear();
-            m.haze(&mut haze);
-            thick += haze.iter().any(|h| h.radius > 4.0) as u32;
+            m.update(1.0 / 60.0, &world, &foes, &mut smoke, &mut fx);
+            observer.haze.clear();
+            m.haze(&mut observer.haze);
+            if observer.haze.iter().any(|h| h.radius > 4.0) {
+                assert!(observer.hazy(Vec2::new(-9.0,-24.0), Vec2::new(9.0,-24.0)));
+                assert!(!observer.hazy(Vec2::new(-9.0,-4.0), Vec2::new(9.0,-4.0)));
+                thick += 1;
+            }
         }
-        assert!(thick > 60 * 12 && haze.is_empty(), "{thick}");
+        assert!(thick > 60 * 12 && observer.haze.is_empty(), "{thick}");
         for _ in 0..20 {
             m.smoke(Vec3::ZERO);
         }
@@ -366,11 +382,11 @@ mod tests {
         let foes = ZombieManager::new();
         let from = Vec3::new(0.0, 1.4, -14.0);
         for (round, target) in [(Round::Shell, Vec3::new(2.0, 0.1, -38.0)), (Round::Missile, Vec3::new(0.0, 0.1, -40.0)), (Round::Hand, Vec3::new(1.0, 0.1, -24.0)), (Round::Plasma, Vec3::new(1.0, 0.1, -36.0))] {
-            let (mut m, mut smoke) = (Munitions::default(), Ordnance::default());
+            let (mut m, mut smoke, mut fx) = (Munitions::default(), Ordnance::default(), crate::game::effects::Effects::new());
             m.launch(round, from, round.lob(from, target));
             let mut end = None;
             for _ in 0..400 {
-                m.update(1.0 / 60.0, &world, &foes, &mut smoke);
+                m.update(1.0 / 60.0, &world, &foes, &mut smoke, &mut fx);
                 if let Some(b) = m.blasts.first() {
                     end = Some(b.pos);
                     break;

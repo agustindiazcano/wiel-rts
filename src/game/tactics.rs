@@ -69,7 +69,7 @@ impl Game {
 
     /// U goes unseen and M shows the cones of view. In the labs those keys belong to the experiments.
     pub(super) fn update_tactics(&mut self) {
-        if self.lab.active || self.model_lab.active || !self.player.alive {
+        if self.lab.active || self.model_lab.active || self.effects_lab.active || !self.player.alive {
             return;
         }
         if self.input.is_key_just_pressed(KeyCode::KeyU) {
@@ -110,6 +110,8 @@ impl Game {
             steps: senses::footsteps(speed, crouch, prone),
             lean: if on_foot { self.player.lean_out() } else { Vec2::ZERO },
             gaze: if self.camera.is_fps() { { let f = self.camera.fps_forward(); Vec2::new(f.x, f.z).normalize_or(Vec2::Y) } } else { self.player.forward_xz() },
+            down: self.player.down.is_some(),
+            firm: self.player.grip.firm() || self.player.thrown.off(),
         }
     }
 
@@ -127,6 +129,8 @@ impl Game {
             steps: senses::footsteps(speed, a.crouch, a.prone),
             lean: super::lean::right_of(a.yaw) * a.tilt * super::lean::OUT,
             gaze: a.forward_xz(),
+            down: false,
+            firm: a.grip.firm() || a.thrown.off(),
         }
     }
 
@@ -134,6 +138,23 @@ impl Game {
     pub(super) fn guide_hostiles(&mut self, dt: f32) {
         self.zombies.tuning = self.menu.threat.senses;
         self.direct_stalker(dt);
+        // Refresh player & squad view cones on the coarse 4 m tactical grid (zero heap allocs).
+        if self.zombies.alive_count() > 0 {
+            let mut viewers = [crate::game::tactics_grid::Viewer { pos: Vec2::ZERO, forward: Vec2::Y, range: 0.0, cos_half: 0.5 }; 24];
+            let mut nv = 0usize;
+            for p in self.prey.iter().take(24) {
+                if p.gaze.length_squared() > 0.01 {
+                    viewers[nv] = crate::game::tactics_grid::Viewer {
+                        pos: p.pos,
+                        forward: p.gaze.normalize_or(Vec2::Y),
+                        range: 28.0,
+                        cos_half: 0.55, // ~113° forward cone
+                    };
+                    nv += 1;
+                }
+            }
+            self.nav.tactical.refresh_sight(&viewers[..nv]);
+        }
         let hunted = self.prey.len().min(self.zombies.hunted);
         let mut leads = [Vec2::ZERO; 8];
         let n = if self.tactics.stealth || self.zombies.closed { self.zombies.leads(&mut leads) } else { 0 };

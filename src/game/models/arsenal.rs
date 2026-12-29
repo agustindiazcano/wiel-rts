@@ -48,7 +48,7 @@ mod tests {
 
     #[test]
     fn traced_weapons_match_the_anchors_and_their_budget() {
-        for (i, k) in WeaponKind::ALL.into_iter().enumerate() {
+        for (i, k) in WeaponKind::ALL.into_iter().take(FILES.len()).enumerate() {
             assert_eq!(Detail::FINE.pick(k.mesh()) as usize, MeshId::ArmPistol as usize + i, "{k:?}");
             let m = weapon(i);
             let tris = m.indices.len() / 3;

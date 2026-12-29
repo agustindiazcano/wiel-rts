@@ -434,7 +434,7 @@ impl Game {
                 Stage::Queen if !self.zombies.any_alive(ZombieKind::Queen) => self.advance_vault(),
                 Stage::Escape => {
                     self.vault.count -= dt;
-                    if rand::thread_rng().gen_bool((dt as f64 * 0.5).min(1.0)) {
+                    if crate::game::dice::dice().gen_bool((dt as f64 * 0.5).min(1.0)) {
                         self.shake_the_vault();
                     }
                     if me.distance(RAMP) < 3.6 {
@@ -468,7 +468,7 @@ impl Game {
     }
 
     fn shake_the_vault(&mut self) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let at = self.player.world_pos() + Vec3::new(rng.gen_range(-9.0..9.0), 0.0, rng.gen_range(-14.0..4.0));
         self.camera.add_shake(0.28, 0.5);
         self.sound.play(Sfx::Thunder, at);
@@ -497,7 +497,7 @@ impl Game {
             self.vault.puff = 0.07;
         }
         let me = self.player.world_pos();
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         if puff && (Stage::Steam..=Stage::Gallery).contains(&self.vault.stage) {
             for k in 0..3 {
                 let (p, out) = PLUGS[k];
@@ -633,7 +633,7 @@ impl Game {
             self.nav.keep_reachable(&mut self.vault.holes, self.player.position);
         }
         let (me, eye) = (self.player.position, self.player.eye_world_pos());
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let mut best: Option<(f32, Vec2)> = None;
         for &at in &self.vault.holes {
             let d = at.distance(me);

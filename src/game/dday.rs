@@ -393,7 +393,7 @@ impl Dday {
 
     /// Four salvos of the fleet around `at`.
     pub fn call_barrage(&mut self, at: Vec2) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for k in 0..12 {
             let off = if k == 5 { Vec2::ZERO } else { Vec2::new(rng.gen_range(-9.0..9.0), rng.gen_range(-6.0..6.0)) };
             self.barrage.push((2.4 + k as f32 * 0.42, on_ground(at + off)));
@@ -461,7 +461,7 @@ impl Dday {
     /// Waves, wakes, unloading and wrecks.
     fn sail(&mut self, dt: f32, effects: &mut Effects, ord: &mut Ordnance) {
         let t = self.t;
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         if t > self.next_wave - GONE {
             let at = self.next_wave;
             self.next_wave += WAVE_GAP;
@@ -513,7 +513,7 @@ impl Dday {
 
     /// The infantry runs from line to line, lies down and shoots back.
     fn march(&mut self, dt: f32, world: &World, zombies: &mut ZombieManager, effects: &mut Effects) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let quiet = self.nests.iter().filter(|n| n.silent).count() as f32;
         let ease = 1.0 - (-8.0 * dt).exp();
         // Keep the two close corners free for the player's squad. Two men from
@@ -637,7 +637,7 @@ impl Dday {
 
     fn fire_cannons(&mut self, dt: f32, zombies: &ZombieManager, ord: &mut Ordnance) {
         let t = self.t;
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for k in 0..self.cannons.len() {
             let from = pivot(k);
             let manned = zombies.manned(Post::Crew(k as u8)) > 0;
@@ -717,7 +717,7 @@ impl Dday {
                     ord.splash(Vec3::new(s.at.x, 0.0, s.at.z), 2.0);
                     self.noises.push((Sfx::Thunder, s.at));
                 }
-                None => ord.explosion(on_ground(Vec2::new(s.at.x, s.at.z)), 0.8),
+                None => ord.burst(on_ground(Vec2::new(s.at.x, s.at.z)), 0.8),
             }
         }
     }
@@ -746,7 +746,7 @@ impl Dday {
 
     /// Mortars on the beach, and the fleet on the fields behind the bluff.
     fn rain(&mut self, dt: f32, player: Vec2, ord: &mut Ordnance) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         if self.t > self.mortar && !self.secured {
             self.mortar = self.t + rng.gen_range(1.1..3.0);
             let at = Vec2::new(rng.gen_range(-105.0..105.0), rng.gen_range(SHORE - 12.0..SHORE + 72.0));
@@ -757,7 +757,7 @@ impl Dday {
                     self.noises.push((Sfx::Thunder, Vec3::new(at.x, 0.0, at.y)));
                 } else {
                     let pos = on_ground(at);
-                    ord.explosion(pos, 0.55);
+                    ord.burst(pos, 0.55);
                     for _ in 0..3 {
                         ord.smoke(pos, Vec3::new(rng.gen_range(-2.0..2.0), rng.gen_range(5.0..11.0), rng.gen_range(-2.0..2.0)), 0.9, 2.0, 0.34);
                     }
@@ -775,21 +775,21 @@ impl Dday {
             self.noises.push((Sfx::Thunder, ship));
             let at = Vec2::new(rng.gen_range(-130.0..130.0), rng.gen_range(88.0..150.0));
             if at.distance(player) > 34.0 {
-                ord.explosion(on_ground(at), 1.1);
+                ord.burst(on_ground(at), 1.1);
             }
         }
         for i in (0..self.barrage.len()).rev() {
             self.barrage[i].0 -= dt;
             if self.barrage[i].0 <= 0.0 {
                 let (_, pos) = self.barrage.swap_remove(i);
-                ord.explosion(pos, 1.3);
+                ord.burst(pos, 1.3);
                 self.blasts.push(Blast { pos, radius: 6.5, damage: 185.0, ours: true });
             }
         }
     }
 
     fn lay_smoke(&mut self, dt: f32, ord: &mut Ordnance) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         self.screens.retain_mut(|(at, left, puff)| {
             *left -= dt;
             *puff -= dt;
@@ -969,8 +969,7 @@ impl Dday {
             let pose = a.pose();
             let m = soldier::submit_soldier(renderer, &pose);
             if a.flash > 0.4 && a.dead.is_none() {
-                let m = soldier::flash_matrix(m, a.weapon, 0.08 + a.flash * 0.18, a.flash * 3.1);
-                renderer.submit(MeshId::Particle, InstanceRaw::new(m, [1.0, 0.86, 0.32, 2.3]), pose.ground, 1.6);
+                soldier::submit_muzzle_flash(renderer, m, a.weapon, a.flash, false);
             }
         }
         for (k, c) in self.cannons.iter().enumerate() {
@@ -1068,7 +1067,7 @@ mod tests {
         }
         assert!(positions[0].distance(positions[1]) >= 1.3);
         for k in 0..2 {
-            let mut a = recruit(at - Vec2::Y * 10.0, k, &mut rand::thread_rng());
+            let mut a = recruit(at - Vec2::Y * 10.0, k, &mut crate::game::dice::dice());
             a.stage = 1;
             a.goal = at + Vec2::Y * 7.0;
             d.troops.push(a);
@@ -1116,7 +1115,7 @@ mod tests {
         let mut hits = Vec::new();
         for _ in 0..2400 {
             for p in NESTS.iter().map(|n| n.0).chain(GUNS) {
-                foes.blast(on_ground(p), 2.0, 900.0, &mut hits);
+                foes.blast(on_ground(p), 2.0, 900.0, &world, &mut hits);
             }
             d.update(DT, &world, &mut foes, Vec2::new(0.0, -400.0), &mut fx, &mut ord);
             if d.secured {

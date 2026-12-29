@@ -97,7 +97,7 @@ impl Drones {
         self.last_dt = dt;
         self.launched.clear();
         self.blasts.clear();
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let center = Vec2::new(player.x, player.z);
         for (i, d) in self.units.iter_mut().enumerate() {
             d.cooldown = (d.cooldown - dt).max(0.0);

@@ -33,6 +33,8 @@ use crate::game::world::hull::{Hull, Owner};
 use crate::game::world::World;
 
 pub mod streets;
+mod damage;
+mod saloon;
 pub mod wheels;
 pub use wheels::{draw_tail_lamps, parked, profile, Parked};
 
@@ -116,7 +118,7 @@ pub struct Spec {
     /// Distance it keeps from walls in flight.
     clearance: f32,
     /// Half width, tail and nose of the part that blocks people.
-    body: (f32, f32, f32),
+    pub body: (f32, f32, f32),
     /// Center height and radius of what the cursor can click.
     pick: (f32, f32),
     pub seats: &'static [Vec3],
@@ -252,6 +254,7 @@ pub struct Vehicle {
     /// Structural health of the vehicle (repaired with Repair Kit or Welder).
     pub hp: f32,
     pub max_hp: f32,
+    pub faults: damage::Faults,
     /// Model, size and color of what has wheels.
     look: (MeshId, f32, [f32; 4]),
     /// Red lights on, for the brake and for the reverse.
@@ -280,6 +283,8 @@ pub struct Vehicle {
     landed: bool,
     /// Flies without leaning, for who stands inside.
     pub steady: bool,
+    /// Meters that it went down in the water; what sinks does not come back.
+    pub sunk: f32,
 }
 
 impl Vehicle {
@@ -295,21 +300,22 @@ impl Vehicle {
         Self {
             kind, pos: Vec3::new(at.x, y, at.y), vel: Vec3::ZERO, yaw, pitch: 0.0, roll: 0.0, power: 0.0, spin: 0.6, tilt: 0.0,
             selected: false, order: None, route: sea_route::Route::default(),
-            fuel: 1.0, hp: max_hp, max_hp, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
-            ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, steady: false,
+            faults: Default::default(), fuel: 1.0, hp: max_hp, max_hp, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
+            ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, steady: false, sunk: 0.0,
         }
     }
 
     pub fn repair(&mut self, amount: f32) -> bool {
-        if self.hp >= self.max_hp - 0.5 || amount <= 0.0 {
+        if !self.needs_repair() || amount <= 0.0 {
             return false;
         }
-        self.hp = (self.hp + amount).min(self.max_hp);
+        let rest = self.faults.service(amount);
+        self.hp = (self.hp + rest).min(self.max_hp);
         true
     }
 
     pub fn needs_repair(&self) -> bool {
-        self.hp < self.max_hp - 0.5
+        self.hp > 0.0 && self.work_left() > 0.001
     }
 
     pub fn spec(&self) -> &'static Spec {
@@ -1130,7 +1136,7 @@ impl Vehicles {
             if mine && v.kind.rolls() {
                 v.fuel = (v.fuel - wheels::BURN * effort * dt).max(0.0);
             }
-            let driven = driven.filter(|_| v.fuel > 0.0);
+            let driven = driven.filter(|_| v.fuel > 0.0 && v.hp > 0.0 && v.faults.engine < 110.0);
             if v.kind.rolls() {
                 v.roll_on(dt, driven, world);
             } else if v.kind.flies() {
@@ -1200,6 +1206,7 @@ impl Vehicles {
     /// The turret of an armored vehicle with somebody inside fires on its own at what comes close.
     pub fn guns(&mut self, dt: f32, zombies: &ZombieManager, world: &World, allies: &AllyManager, leader: Vec3, out: &mut Vec<AllyShot>) {
         for i in 0..self.list.len() {
+            if self.list[i].hp <= 0.0 { continue; }
             let Some(mount) = self.list[i].kind.mount() else { continue };
             let manned = self.driving == Some(i) || self.aboard(i, allies) > 0;
             let v = &mut self.list[i];
@@ -1277,7 +1284,7 @@ impl Vehicles {
     pub fn push_out(&self, p: Vec2, radius: f32, world: &World) -> Vec2 {
         let floor = terrain_height(p.x, p.y);
         let mut p = p;
-        for v in self.list.iter().filter(|v| v.kind != VehicleKind::Boat && v.pos.y - floor < 1.5) {
+        for v in self.list.iter().filter(|v| v.kind != VehicleKind::Boat && v.pos.y - floor < 1.5 && v.sunk < 0.5) {
             if let Some(out) = v.hull(p, radius) {
                 p = world.resolve_circle(out, radius);
             }
@@ -1287,7 +1294,7 @@ impl Vehicles {
 
     /// Boxes of all of them, for who walks around or stands on top.
     pub fn list_hulls(&self, world: &mut World) {
-        for (i, v) in self.list.iter().enumerate().filter(|(_, v)| v.kind != VehicleKind::Boat) {
+        for (i, v) in self.list.iter().enumerate().filter(|(_, v)| v.kind != VehicleKind::Boat && v.sunk < 0.5) {
             world.add_hull(Hull::new(Owner::Vehicle(i), v.pos, v.yaw, v.spec().body, v.roof(), Vec2::new(v.vel.x, v.vel.z)).shaped(v.model()));
         }
     }

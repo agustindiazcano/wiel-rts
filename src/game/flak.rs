@@ -101,7 +101,7 @@ impl Battery {
     }
 
     fn fire(&mut self, target: Option<Vec3>, ord: &mut Ordnance, noises: &mut Vec<(Sfx, Vec3)>) {
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let (rot, pivot) = (self.aim(), self.pivot());
         let (fuse, luck) = (rng.gen_range(3.4..9.0), rng.gen_range(0.0..1.0_f32));
         let mut spray = |a: f32| Vec3::new(rng.gen_range(-a..a), rng.gen_range(-a..a), rng.gen_range(-a..a));

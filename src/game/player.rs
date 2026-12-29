@@ -17,8 +17,12 @@ use crate::game::munitions::Round;
 use crate::game::allies::rescue::RUSH_SPEED;
 use crate::game::shoulder;
 use crate::game::soldier::{self, Hauling, Offhand, Outfit, SoldierPose};
+use crate::game::weapon_anim::WeaponAnim;
 use crate::game::weapons::{Detail, FireMode, Inventory, WeaponKind};
 use crate::game::world::hull::Owner;
+use crate::game::pounce::Grip;
+use crate::game::thrown::Toss;
+use crate::game::wounded::Down;
 use crate::game::world::World;
 
 pub struct ShotFired {
@@ -117,7 +121,7 @@ pub struct Player {
     pub dash_cooldown: f32,
     pub dash_dir: Vec2,
     /// Feet over the ground: jumping, or standing on a prop.
-    height: f32,
+    pub(super) height: f32,
     climb: f32,
     pub airborne: bool,
     grab: Option<Grab>,
@@ -138,6 +142,14 @@ pub struct Player {
     pub haul_pace: f32,
     /// Pinned to the ground by a pouncing predator (0 free, 1 pinned).
     pub pinned: f32,
+    /// The struggle with whoever threw them down.
+    pub grip: Grip,
+    /// What a blast or a heavy blow does to them.
+    pub thrown: Toss,
+    /// On the ground, waiting for somebody. `alive` is false meanwhile.
+    pub down: Option<Down>,
+    /// Somebody of the squad could come: nobody dies at once.
+    pub help: bool,
     /// Seconds of adrenaline left.
     pub rush: f32,
     /// How it holds that.
@@ -151,7 +163,7 @@ pub struct Player {
     /// The trigger was pulled in the last update without anything left to fire.
     pub dry: bool,
     /// Move of the left hand and how far along it is.
-    offhand: Option<(Offhand, f32)>,
+    pub(super) offhand: Option<(Offhand, f32)>,
     /// What the next throw takes from the belt.
     pub ready: ItemKind,
     offhand_cooldown: f32,
@@ -199,6 +211,8 @@ pub struct Player {
     peer: f32,
     pub peer_to: f32,
     recoil_kick: f32,
+    /// Smooth spring-damper first-person weapon animation rig (sway, recoil, draw, cycle, reload).
+    pub anim: WeaponAnim,
     pub death_progress: f32,
     pub gold: u32,
     pub xp: u32,
@@ -286,6 +300,10 @@ impl Player {
             burdened: false,
             haul_pace: 1.0,
             pinned: 0.0,
+            grip: Grip::default(),
+            thrown: Toss::default(),
+            down: None,
+            help: false,
             rush: 0.0,
             haul: None,
             load: 0.0,
@@ -322,6 +340,7 @@ impl Player {
             peer: 0.0,
             peer_to: 0.0,
             recoil_kick: 0.0,
+            anim: WeaponAnim::default(),
             death_progress: 0.0,
             gold: 120,
             xp: 0,
@@ -365,6 +384,7 @@ impl Player {
         (self.burdened, self.dry) = (false, false);
         (self.haul_pace, self.haul, self.rush) = (1.0, None, 0.0);
         self.pinned = 0.0;
+        (self.grip, self.thrown, self.down, self.help) = (Grip::default(), Toss::default(), None, false);
         self.offhand = None;
         self.offhand_cooldown = 0.0;
         self.alive = true;
@@ -384,6 +404,7 @@ impl Player {
         (self.peer, self.peer_to) = (0.0, 0.0);
         self.light = None;
         self.recoil_kick = 0.0;
+        self.anim.reset();
         self.death_progress = 0.0;
         self.gold = 120;
         self.xp = 0;
@@ -485,7 +506,7 @@ impl Player {
             return self.world_pos() + Vec3::Y * 0.80;
         }
         let side = self.lean_out();
-        self.world_pos() + Vec3::new(side.x, 1.52 + self.tall - 0.40 * self.crouch - 1.08 * self.prone - 0.07 * self.tilt.abs(), side.y)
+        self.world_pos() + Vec3::new(side.x, 1.52 + self.tall - (0.40 * self.crouch + 1.08 * self.prone).max(1.12 * self.grip.laid.max(self.thrown.sunk)) - 0.07 * self.tilt.abs(), side.y)
     }
 
     /// How far to a side the head is, leaning.
@@ -606,6 +627,7 @@ impl Player {
             self.ammo = self.inventory.active_ammo();
             self.fire_mode = w.fire_modes()[0];
             self.burst_left = 0;
+            self.anim.trigger_draw(w);
             true
         } else {
             false
@@ -668,7 +690,7 @@ impl Player {
 
     pub fn take_damage(&mut self, amount: f32) -> bool {
         if !self.alive {
-            return false;
+            return self.hurt_down(amount);
         }
         if self.hull > 0.0 {
             // Whoever loses the suit does not lose anything else with it.
@@ -686,6 +708,7 @@ impl Player {
         self.hit_flash = 1.0;
         if self.hp <= 0.0 {
             self.alive = false;
+            self.falls_wounded(amount);
             return true;
         }
         false
@@ -695,6 +718,8 @@ impl Player {
     pub fn hurt_legs(&mut self, amount: f32) {
         if self.hull > 0.0 {
             self.take_damage(amount);
+        } else if self.down.is_some() {
+            self.hurt_down(amount);
         } else if self.alive {
             self.hp = self.harm.hit_legs(self.hp, self.max_hp, amount);
             self.hit_flash = 1.0;
@@ -900,7 +925,7 @@ impl Player {
     }
 
     /// Moves to `next`, over what the feet clear, and lets gravity act.
-    fn travel(&mut self, dt: f32, next: Vec2, world: &World) {
+    pub(super) fn travel(&mut self, dt: f32, next: Vec2, world: &World) {
         let mut next = next;
         // What it stands on may have moved
         if let Some(owner) = self.perch.take() {
@@ -947,6 +972,10 @@ impl Player {
     /// down when it walks off an edge.
     fn travel_floors(&mut self, dt: f32, next: Vec2, feet: f32, world: &World) {
         let low = feet + 0.05;
+        if let Some(y) = super::soil::climb_out(self.position, next, feet, dt).filter(|_| !self.airborne) {
+            self.height = y - terrain_height(self.position.x, self.position.y);
+            return;
+        }
         self.position = world.leave_hulls(world.settle(next, self.radius, feet), self.radius, low);
         let roof = world.hull_roof(self.position, low);
         let base = terrain_height(self.position.x, self.position.y);
@@ -987,13 +1016,15 @@ impl Player {
         drive: Option<Drive>,
     ) -> Option<ShotFired> {
         let aim = drive.map_or(aim, |d| d.aim);
-        let trigger = drive.map_or(input.left_down, |d| d.fire);
+        let tap = drive.is_none() && self.fire_mode == FireMode::Semi && input.left_just_pressed;
+        let trigger = drive.map_or(input.left_down || tap, |d| d.fire);
+        let was_airborne = self.airborne;
         self.dry = false;
         self.burdened = self.inventory.pack.weight() > items::CARRY;
         let (_, recoil_recover) = self.inventory.active.recoil_profile();
         self.hit_flash = (self.hit_flash - dt * 4.5).max(0.0);
         self.muzzle_flash = (self.muzzle_flash - dt * 16.0).max(0.0);
-        self.recoil = (self.recoil - dt * recoil_recover).max(0.0);
+        self.recoil = (self.recoil - dt * recoil_recover * if camera.is_fps() { 0.39 } else { 1.0 }).max(0.0);
         self.recoil_kick = (self.recoil_kick - dt * 11.0).max(0.0);
         self.fire_cooldown = (self.fire_cooldown - dt).max(0.0);
         self.dash_cooldown = (self.dash_cooldown - dt).max(0.0);
@@ -1015,6 +1046,13 @@ impl Player {
         self.crouch += ((self.stance == Stance::Crouched) as u32 as f32 - self.crouch) * ease;
         self.prone += ((self.stance == Stance::Prone) as u32 as f32 - self.prone) * ease;
 
+        if self.is_tossed(dt, world) {
+            return None;
+        }
+        if self.down.is_some() {
+            self.drag(dt, drive.map_or(Vec2::ZERO, |d| d.dir), camera, world);
+            return None;
+        }
         if !self.alive {
             self.velocity = Vec2::ZERO;
             self.travel(dt, self.position, world);
@@ -1259,6 +1297,22 @@ impl Player {
 
         self.travel(dt, self.position + self.velocity * dt, world);
         self.settle(dt, world);
+        if was_airborne && !self.airborne {
+            self.anim.trigger_land(1.0);
+        }
+        let r_xz = camera.fps_right();
+        let strafe = self.velocity.dot(Vec2::new(r_xz.x, r_xz.z).normalize_or(Vec2::X));
+        let reload_prog = self.reload_progress();
+        self.anim.update(
+            dt,
+            self.inventory.active,
+            camera.fps_yaw,
+            camera.fps_pitch,
+            strafe,
+            self.is_sprinting,
+            self.sights,
+            reload_prog,
+        );
 
         let speed = self.velocity.length();
         if self.airborne {
@@ -1297,7 +1351,7 @@ impl Player {
         }
 
         // Shooting (LMB) with fire mode selector (Auto / Burst / Semi)
-        let just_pulled = trigger && !self.trigger_held;
+        let just_pulled = trigger && (tap || !self.trigger_held);
         self.trigger_held = trigger;
         if just_pulled && self.fire_mode == FireMode::Burst && drive.is_none() {
             self.burst_left = 3;
@@ -1321,7 +1375,8 @@ impl Player {
         // Through a telescopic sight the bullet goes where the cross points.
         let steady = if stats.zoom_fov.is_some() { 0.985 } else { 0.82 };
         let steady_scope = world.map_id == super::ids::MapId::Leo && self.scoped();
-        let max_spread = (if steady_scope { 0.001 } else { stats.spread }) * move_mult * (0.55 + self.recoil * 1.25) * (1.0 - steady * self.sights) * self.steadiness();
+        let cone = if camera.is_fps() && stats.pellets == 1 { 0.36 + self.recoil * 1.42 } else { 0.55 + self.recoil * 1.25 };
+        let max_spread = (if steady_scope { 0.001 } else { stats.spread }) * move_mult * cone * (1.0 - steady * self.sights) * self.steadiness();
         self.last_spread = max_spread;
 
         let ready = self.inventory.active != WeaponKind::Gatling || self.spin >= 1.0;
@@ -1343,17 +1398,23 @@ impl Player {
 
             self.ammo = self.inventory.active_ammo();
             self.burst_left = self.burst_left.saturating_sub(1);
-            self.fire_cooldown = stats.fire_interval;
+            // Self-loading actions cycle between clicks. Pumps, bolts and launchers still need time.
+            let click = drive.is_none() && self.fire_mode == FireMode::Semi && matches!(self.inventory.active,
+                WeaponKind::Pistol | WeaponKind::Colt | WeaponKind::Luger | WeaponKind::Garand | WeaponKind::CarbineM1 |
+                WeaponKind::AssaultRifle | WeaponKind::Smg | WeaponKind::Thompson | WeaponKind::Mp40);
+            self.fire_cooldown = if click { 0.0 } else { stats.fire_interval };
             self.muzzle_flash = 1.0;
             let (recoil_step, _) = self.inventory.active.recoil_profile();
             self.recoil = (self.recoil + recoil_step).min(1.0);
             self.recoil_kick = 1.0;
+            let jitter = crate::game::dice::dice().gen_range(-1.0..1.0f32);
+            self.anim.trigger_shot(self.inventory.active, self.sights, jitter);
 
             if self.ammo == 0 && self.inventory.can_reload() {
                 self.start_reload();
             }
 
-            let mut rng = rand::thread_rng();
+            let mut rng = crate::game::dice::dice();
             let damage = stats.damage * self.damage_multiplier() * self.brace().damage;
 
             let (muzzle, origin, base) = if camera.is_fps() && self.behind {
@@ -1393,11 +1454,14 @@ impl Player {
                 (muzzle, muzzle, dir.normalize())
             };
             let side = base.cross(Vec3::Y).normalize_or(Vec3::X);
-            let mut off = || rng.gen_range(-max_spread..max_spread);
-            let dir = (base + side * off() + side.cross(base) * off()).normalize_or(base);
+            let offset = Vec2::from_angle(rng.gen_range(0.0..std::f32::consts::TAU)) * max_spread * rng.gen::<f32>().sqrt();
+            let dir = (base + side * offset.x + side.cross(base) * offset.y).normalize_or(base);
             let grip = (1.0 - 0.45 * self.sights) * self.steadiness() * if steady_scope { 0.20 } else { 1.0 };
             let kick = Vec2::new(rng.gen_range(-1.0..1.0) * stats.kick[1], rng.gen_range(0.75..1.25) * stats.kick[0]) * grip;
-            self.recoil_recover_pitch = (self.recoil_recover_pitch + kick.y * 0.55).min(0.14);
+            let kick = if camera.is_fps() {
+                self.recoil_recover_pitch = (self.recoil_recover_pitch + kick.y * 0.78).min(0.14);
+                kick * Vec2::new(0.38 + self.recoil, 1.0 + 0.36 * self.recoil)
+            } else { kick };
 
             return Some(ShotFired {
                 muzzle,
@@ -1427,8 +1491,36 @@ impl Player {
         }
     }
 
+    /// How the body is now, with this stride.
+    pub(super) fn pose_now(&self, stride: f32) -> SoldierPose {
+        let plain = if self.role.is_some() { squad_tint(self.outfit) } else { [1.0; 4] };
+        let tint = if !self.is_dead() { lerp_col(plain, [1.65, 0.35, 0.25, 1.0], self.hit_flash) } else { [0.62, 0.55, 0.54, 1.0] };
+        SoldierPose {
+            ground: self.world_pos(),
+            yaw: self.yaw,
+            stride,
+            phase: self.walk_phase,
+            move_angle: self.velocity.x.atan2(self.velocity.y) - self.yaw,
+            lean: if self.riding { 0.30 } else if self.dash_timer > 0.0 { 0.38 } else { 0.10 * stride },
+            recoil: self.recoil_kick,
+            reload: self.reload_progress(),
+            death: self.death_progress,
+            weapon: self.inventory.active,
+            // Hands up to the edge, and down again to push on it
+            unarmed: if let Some(g) = self.grab { Some((1.5 - 1.7 * g.t).clamp(0.0, 1.0)) } else if self.down.is_some() { Some(0.0) } else { self.riding.then_some(0.0) },
+            seated: self.riding,
+            crouch: self.crouch,
+            prone: self.prone,
+            sights: self.sights,
+            tilt: self.tilt,
+            offhand: self.offhand,
+            haul: if self.grip.laid > 0.05 { Some(Hauling::Pinned(self.grip.laid)) } else { self.haul },
+            outfit: self.outfit,
+            tint,
+        }
+    }
+
     pub fn render(&self, renderer: &mut Renderer, camera: &TacticalCamera) {
-        let stats = self.inventory.active_stats();
         let weapon = self.inventory.active;
         let flash_col = [1.65, 0.35, 0.25, 1.0];
         let fps = camera.is_fps() && !self.behind;
@@ -1437,7 +1529,7 @@ impl Player {
         let stride = if self.climbing() { 0.5 } else if self.airborne && !fps { 0.9 } else { run };
 
         let weapon_mat = if fps {
-            if !self.alive {
+            if !self.alive || self.thrown.off() {
                 return;
             }
             if self.scoped() || matches!(self.haul, Some(Hauling::Load(_) | Hauling::Shoulder)) {
@@ -1449,10 +1541,6 @@ impl Player {
             // Eye space (-right, up, forward): determinant +1 keeps front-face winding.
             let view = Mat4::from_cols((-right).extend(0.0), up.extend(0.0), fwd.extend(0.0), camera.eye_position().extend(1.0));
 
-            let bob = (self.walk_phase * 2.0).sin() * 0.010 * stride;
-            let sway = self.walk_phase.sin() * 0.008 * stride;
-            let hip = 1.0 - 0.85 * self.sights;
-            let dip = (self.reload_progress() * std::f32::consts::PI).sin().max(0.0);
             let base = match weapon {
                 w if w.is_handgun() => Vec3::new(-0.105, -0.155, 0.42),
                 WeaponKind::Flamethrower | WeaponKind::M249 | WeaponKind::Gatling | WeaponKind::SmartGun | WeaponKind::Bar | WeaponKind::Mg42 => Vec3::new(-0.150, -0.225, 0.34),
@@ -1462,10 +1550,8 @@ impl Player {
             let sight_y = Detail::of(renderer).sight_height(weapon, self.outfit.weapon(weapon));
             let k = self.sights * self.sights * (3.0 - 2.0 * self.sights);
             let base = base.lerp(Vec3::new(0.0, -sight_y, if weapon.is_handgun() { 0.44 - 0.14 * self.peer } else { 0.26 - 0.10 * self.peer }), k);
-            let carry = ((stride - 0.58) * 1.4).clamp(0.0, 1.0) * (1.0 - k) * (1.0 - dip);
-            let local = Mat4::from_translation(base + Vec3::new(sway * hip, -bob * hip - carry * 0.032 - dip * 0.07, -self.recoil_kick * 0.045))
-                * Mat4::from_rotation_x(-self.recoil_kick * 0.05 * hip - dip * 0.35 + carry * 0.24)
-                * Mat4::from_rotation_z(dip * 0.45 + carry * 0.12);
+            let hip = 1.0 - 0.85 * self.sights;
+            let local = self.anim.viewmodel_matrix(weapon, base, self.walk_phase, stride, k, self.reload_progress());
             // The smart gun turns by itself toward its target.
             let local = match self.lock {
                 Some(at) => {
@@ -1474,10 +1560,12 @@ impl Player {
                 }
                 None => local,
             };
-            soldier::submit_viewmodel(renderer, view, local, weapon, self.reload_progress(), self.offhand, self.outfit, lerp_col([1.0; 4], flash_col, self.hit_flash * 0.5))
+            soldier::submit_viewmodel(renderer, view, local, weapon, self.reload_progress(), self.anim.pump_offset(weapon), self.offhand, self.outfit, lerp_col([1.0; 4], flash_col, self.hit_flash * 0.5))
+        } else if self.thrown.drawn() {
+            return;
         } else {
             let plain = if self.role.is_some() { squad_tint(self.outfit) } else { [1.0; 4] };
-            let tint = if self.alive { lerp_col(plain, flash_col, self.hit_flash) } else { [0.62, 0.55, 0.54, 1.0] };
+            let tint = if !self.is_dead() { lerp_col(plain, flash_col, self.hit_flash) } else { [0.62, 0.55, 0.54, 1.0] };
             if self.inspect_weapon {
                 let at = self.world_pos() + Vec3::Y * 1.4;
                 let model = Mat4::from_translation(at) * Mat4::from_rotation_y(self.yaw);
@@ -1489,29 +1577,7 @@ impl Player {
             }
             soldier::submit_moving(
                 renderer,
-                &SoldierPose {
-                    ground: self.world_pos(),
-                    yaw: self.yaw,
-                    stride,
-                    phase: self.walk_phase,
-                    move_angle: self.velocity.x.atan2(self.velocity.y) - self.yaw,
-                    lean: if self.riding { 0.30 } else if self.dash_timer > 0.0 { 0.38 } else { 0.10 * stride },
-                    recoil: self.recoil_kick,
-                    reload: self.reload_progress(),
-                    death: self.death_progress,
-                    weapon,
-                    // Hands up to the edge, and down again to push on it
-                    unarmed: if let Some(g) = self.grab { Some((1.5 - 1.7 * g.t).clamp(0.0, 1.0)) } else { self.riding.then_some(0.0) },
-                    seated: self.riding,
-                    crouch: self.crouch,
-                    prone: self.prone,
-                    sights: self.sights,
-                    tilt: self.tilt,
-                    offhand: self.offhand,
-                    haul: self.haul,
-                    outfit: self.outfit,
-                    tint,
-                },
+                &self.pose_now(stride),
                 &self.moves,
             )
         };
@@ -1520,13 +1586,7 @@ impl Player {
             soldier::submit_barrels(renderer, weapon_mat, self.barrel, fps);
         }
         if self.muzzle_flash > 0.05 && self.alive {
-            let (size, color) = if stats.is_flame {
-                (0.16 + self.muzzle_flash * 0.24, [1.0, 0.52, 0.10, 2.8])
-            } else {
-                (0.07 + self.muzzle_flash * if fps { 0.11 } else { 0.20 }, if weapon == WeaponKind::Plasma { [0.25, 0.85, 1.0, 2.6] } else { [1.0, 0.85, 0.28, 2.4] })
-            };
-            let m = soldier::flash_matrix(weapon_mat, weapon, size, self.muzzle_flash * 3.1);
-            renderer.submit(MeshId::Particle, InstanceRaw::new(m, color), weapon_mat.w_axis.truncate(), 1.6);
+            soldier::submit_muzzle_flash(renderer, weapon_mat, weapon, self.muzzle_flash, fps);
         }
     }
 }
@@ -1558,6 +1618,20 @@ mod tests {
 
     fn walk(p: &mut Player, world: &World, camera: &TacticalCamera, dir: Vec2) {
         p.update(DT, &InputState::new(), camera, world, None, Some(Drive { dir, ..Drive::default() }));
+    }
+
+    #[test]
+    fn rapid_pistol_clicks_and_held_trigger() {
+        let (world, camera, mut p) = street();
+        let mut input = InputState::new();
+        input.left_down = true;
+        let before = p.ammo;
+        assert!(p.update(DT, &input, &camera, &world, None, None).is_some());
+        assert!(p.update(DT, &input, &camera, &world, None, None).is_none());
+        input.left_just_pressed = true;
+        input.left_down = false;
+        assert!(p.update(DT, &input, &camera, &world, None, None).is_some());
+        assert_eq!(p.ammo, before - 2);
     }
 
     #[test]

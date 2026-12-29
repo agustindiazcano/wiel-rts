@@ -62,6 +62,10 @@ Nobody lifts what they stand on, and stacked crates hold whoever climbs them. So
 
 What you carry weighs: up to 45 kg, and the heavier it is, the slower you walk and the shorter it flies. The HUD shows the weight of what is in front of you. With something in your hands you cannot shoot, run or dash. Bodies up to 125 kg go over the shoulder and up to 175 kg can be dragged; dragging is slower, but it leaves one hand for a pistol. A thrown crate, drum or body hurts whoever it hits, and wherever a crate or a drum stops it is as solid as before: it gives cover and blocks the way.
 
+With somebody of the squad on their feet, you do not die at once: you fall wounded for 45 s, less with each hit, and the medic comes for you, or the closest companion. You can crawl slowly, and `V` still commands the squad. You die if nobody is left who can come. The wounded of the squad crawl to cover by themselves, and stop when somebody reaches them.
+
+Some hostiles leap and throw you down. The more there are on top, the heavier they are and the harder they landed, the longer it takes to throw them off; companions free you by killing or shoving them.
+
 The wounded are never thrown. They bleed for 28 s, about three times slower out of the line of fire; then the heart stops (white cross) and there are 20 s left to start it again. What `H` does depends on them and on your backpack:
 - **No pulse**: the **defibrillator** starts the heart in 2.5 s and needs 8 s to charge again. A medic without one needs 9 s of chest compressions. Anybody else only wins time.
 - **Wounded**: **adrenaline** raises them in 1.2 s and gives them 12 s of extra speed. Without it, a medkit or bandages, or the hands of a medic.
@@ -102,6 +106,7 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 | Reload, if you have a magazine left for that weapon | `R` |
 | Take what is on the ground, or search a body | `H` |
 | Inventory | `I` |
+| Cycle combat displays (Tactical, Suit, Wrist) | `F8` |
 | Throw a grenade | `G` |
 | Choose what `G` throws: hand grenade, smoke or stun (the flashbang and the breach charge, only with `Q` or the inventory) | `Ctrl` + `G`, `Q`, or use it in the inventory |
 | Knife strike, which pushes back | `F` (in first person, only with no soldiers selected: with them it is an order) |
@@ -110,6 +115,9 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 | Bring the eye closer to the sights, or back, with any weapon without a scope (while aiming; over the shoulder it goes to look through them) | Mouse wheel |
 | Switch between the two zooms (sniper rifle, while aiming through the scope) | Mouse wheel |
 | Shop | `B` or `Tab` |
+| Throw off whoever holds you down | Tap `Space` |
+| Crawl while you lie wounded | `W` `A` `S` `D` |
+| Give up while you lie wounded | Hold `R` |
 | Start again after dying | `R` or `Enter` |
 
 | Key | Weapon | Price |
@@ -149,14 +157,20 @@ The shop on that map also has naval fire on the nearest nest or cannon (260) and
 
 You start with 3 hand grenades and carry 6 at most; each wave gives you one and the shop sells 3 for 60 gold. You also start with one smoke grenade and one stun grenade (on OMAHA BEACH, two of smoke), and each wave gives you one of them, up to 3 of each. Nobody sees through the smoke, neither the enemy nor your squad: it lasts about 16 seconds. The stun grenade stops for up to 5 seconds the enemies that see it go off within 9 meters, and they forget who they were after; it does nothing to machines, and in first person it blinds you too if you look at it. The soldiers of the squad stab and push back whoever gets close to them on their own, and then keep firing. While nobody controls them, they reload by themselves and never run out of ammo; enemy soldiers have to reload too. In the command view, your character also defends itself.
 
+## Field displays and maps
+
+Press `F8` during play to switch displays for this session. Tactical places the weapon at the lower left. Suit projects the weapon readout beside the soldier when the camera has space. It returns to the edge in first person or command view. Wrist groups the readouts at the upper left.
+
+In the map browser, click a category or use `A` and `D` or the left and right arrows. Choose ALL to see the full list again.
+
 ## Inventory (`I`)
 Every unit has a backpack of 10 by 7 cells: yours, those of the squad, and those that enemy soldiers and some of the infected leave when they die. Each thing takes up cells and weighs. With more than 40 kg on, a unit cannot run or dash and walks slower. The battle stops while the screen is open.
 
 | Action | Control |
 |---|---|
 | Open or close | `I` (`Esc` also closes) |
-| Assign weapon/tool to `Q` slots 1–4 / grenade to `Q` slots 1–2 | `1`–`4` / `5`–`6` (or click the Loadout bar) |
-| Equip or swap armor | Double click armor (click `AR` box to unequip) |
+| Assign weapons, tools or grenades | Weapons `1` to `4`, tools `1` to `3`, grenades `5` and `6`, or click a slot |
+| Equip or swap armor | Double click armor (click ARMOR with nothing selected to unequip) |
 | Move something inside a backpack, or to the other one | Drag |
 | Turn it while you drag | `R` |
 | Pass it to the other side | Right click, or `F` |
@@ -164,6 +178,8 @@ Every unit has a backpack of 10 by 7 cells: yours, those of the squad, and those
 | Leave it on the ground | `X`, or drag it out of the screen |
 | Take everything from the other side | `T` |
 | Next unit of the squad / next body, bag or soldier at hand | `A` `D` / `Q` `E` |
+
+The category tabs highlight matching items across both packs. Everything stays in its original cells and remains usable. Choose ALL to remove the highlight. When no other pack is nearby, the right panel shows an item preview and weight by category, including worn armor under gear. Click an item to pin it, then move the pointer across the preview to turn its 3D model. Items with a flat illustration do not rotate. Hover to inspect an item. The selected item stays marked for the action buttons.
 
 In the command view, `I` opens the backpack of the selected soldier, or shows the bag or body under the cursor. From far away you can only look: somebody has to go there to take things.
 
@@ -371,11 +387,57 @@ There are no new keys. The colonists and the marines land, and nothing attacks u
 - The heart cannot be hurt until its five brood sacs are destroyed. When the heart dies, the waves end.
 - Something lives in the lake: it comes out for whoever walks along the shore.
 
+## CHIMERA EVOLUTION (main menu → `CHIMERA OUTBREAK`)
+You are the organism. `Esc` closes the evolution menu, or opens the menu of the game. `Space` or `Enter` skips the opening.
+
+### In a body (first and third person)
+| Action | Control |
+|---|---|
+| Move, sprint | `W` `A` `S` `D` or arrows, `Shift` |
+| Look | Mouse; the wheel moves the third person closer or farther |
+| First or third person | `C` |
+| Command view | `V` |
+| Jump on land; under water, go up; at the surface, jump out | `Space` |
+| Vault a window from either side | Move toward the pane and press `Space`. Hosts must break the glass first |
+| Dive | `Ctrl`, or swim forward looking down. `Shift` + `Space` from below breaches the surface |
+| Strike. An armed host in disguise shoots | Left button |
+| What only this body does: lunge (Alpha, mutated host), leap (Leaper), grab or lunge (Abductor), spit spores (Spitter), charge (Brute), infect in secret (host in disguise) | Right button |
+| Devour, grab alive, release, enter or leave the nest, change the fate of a prisoner. The screen says which one | `E` |
+| Eat a corpse | Hold `E` |
+| Go into somebody (Alpha); mutate (host in disguise) | `F` |
+| Ability of the DNA | `Q` |
+| Take the next body of ours | `T` |
+| Back to the Alpha | `R` |
+| Dig the nest, or a tunnel mouth | `N` |
+| Go down to the nest or up to the surface | `Tab` |
+| Evolution menu, and its rows | `B`, then `1` to `9` |
+
+Whoever drags somebody alive only has to get to a tunnel mouth: the nest takes them. When the body under control dies, the player is back in the Alpha. Only the Alpha and the Leaper swim.
+
+### Command view
+| Action | Control |
+|---|---|
+| Slide, faster | `W` `A` `S` `D` or arrows, `Shift` |
+| Turn, zoom | `Q` and `E`, wheel |
+| Center on the selection | `Space` |
+| Select one, several | Left click, drag a box |
+| Add or take away | `Shift` + click or box |
+| Everybody of the same kind | Double click |
+| All, none | `F1`, `F2` |
+| Save a group, call it | `Ctrl` + `1` to `5`, `1` to `5` (with the evolution menu closed) |
+| Move, attack whoever is healthy, eat a corpse, regroup next to one of ours | Right click on it |
+| Capture alive | `Shift` + right click on somebody, or `G` to change what the right click does |
+| Send the closest one selected to dig a tunnel mouth | `N` |
+| Regroup around the Alpha, stop | `H`, `X` |
+| Go into the selected one, or the closest | `T` |
+| Back to the body, back to the Alpha | `V`, `R` |
+
 ## Engineering, Doors, Barricades and NPCs (`PROVING STATION`)
 | Action | Control |
 |---|---|
 | Open or close an unwelded door | `E` (with no tool active) |
 | Weld / unweld a sci-fi door (`Shift` to unweld) | Equip **Welding Torch** (`Q`) and hold Left Click or `E` |
+| Toggle a saloon door, hood or trunk | On foot, stand beside the panel and press **Backslash**. See [vehicle damage and field service](docs/VEHICLE_DAMAGE.md). |
 | Repair a damaged vehicle or construction | Equip **Repair Kit** or **Welding Torch** (`Q`) and hold Left Click or `E` |
 | Barricade a window or wooden door (up to 4 planks) | Equip **Hammer** (`Q`, with **Wood Planks** in backpack) and hold Left Click or `E` |
 | Order selected soldiers to weld, unweld, barricade or repair | Right click the door, window, vehicle or construction in Command view (`V`) |

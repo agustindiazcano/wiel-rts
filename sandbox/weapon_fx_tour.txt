@@ -1,0 +1,52 @@
+# Visual verification of upgraded weapon muzzle flashes, per-weapon dynamic lights, and blackbody flamethrower fire.
+map earth
+gfx high
+tod night
+light off
+quiet
+god on
+fixeddt 0.016
+cam fps
+frames 8
+
+# 1. Assault Rifle firing at night (cross-plane flash + warm point light + gunsmoke)
+weapon 3
+fire on
+frames 1
+screenshot sandbox/out/fx_rifle_night.png
+fire off
+frames 8
+
+# 2. Shotgun firing at night (wide fireball + dense smoke + bright light)
+weapon 6
+fire on
+frames 1
+screenshot sandbox/out/fx_shotgun_night.png
+fire off
+frames 10
+
+# 3. Plasma rifle firing at night (electric cyan flash + cyan point light + cyan tracer)
+weapon 12
+fire on
+frames 1
+screenshot sandbox/out/fx_plasma_night.png
+fire off
+frames 10
+
+# 4. Flamethrower stream at night (blackbody fire sprite stream + travelling firelight)
+weapon 4
+fire on
+frames 8
+screenshot sandbox/out/fx_flame_night.png
+fire off
+frames 12
+
+# 5. Third-person Bazooka firing at night (muzzle flash + rearward backblast + dual lights)
+cam tactical
+weapon 20
+fire on
+frames 2
+screenshot sandbox/out/fx_bazooka_3p_night.png
+fire off
+
+quit

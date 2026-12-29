@@ -42,6 +42,7 @@ fn density(mesh: MeshId) -> Option<f32> {
 /// Something off its place.
 #[derive(Clone, Debug)]
 pub struct Loose {
+    pub burning: f32,
     prop: StaticProp,
     pub mass: f32,
     /// Middle of its bottom.
@@ -241,6 +242,7 @@ impl World {
                 let ahead = t.rotation * Vec3::Z;
                 let pos = Vec3::new(t.position.x, solid.min.y, t.position.z);
                 let thing = Loose {
+                    burning: 0.0,
                     prop: StaticProp { collider: None, ..prop.clone() },
                     mass: g.mass,
                     pos,
@@ -313,7 +315,12 @@ impl World {
         let next = l.pos + l.vel * dt;
         let radius = l.size.x.min(l.size.z) * TIGHT;
         let wish = Vec2::new(next.x, next.z);
-        let free = if self.has_floors() { self.settle(wish, radius, next.y) } else { self.resolve_circle_above(wish, radius, l.pos.y + STEP) };
+        // The shoreline limits walkers. A thrown object can go over the edge.
+        let free = if self.has_floors() {
+            self.settle(wish, radius, next.y)
+        } else {
+            self.resolve_object(wish, radius, l.pos.y + STEP)
+        };
         let out = free - wish;
         if out.length_squared() > 1e-6 {
             let n = out.normalize();
@@ -511,5 +518,27 @@ mod tests {
             assert!(world.loose[0].is_still() && at.z < 6.8, "{at} at {speed} m/s");
             world.put_back();
         }
+    }
+
+    #[test]
+    fn burning_crate_crosses_the_shore_and_goes_out_at_sea() {
+        use crate::game::Game;
+        let mut game = Game::new(1280.0, 720.0);
+        let (mut yard, _) = yard();
+        let g = yard.grip(Vec3::ZERO, Vec2::Y, 1.8).unwrap();
+        let mut item = yard.lift(&g).unwrap();
+        game.switch_map(crate::game::ids::MapId::Carrier);
+        item.pos = Vec3::new(39.8, 14.0, 0.0);
+        item.burning = 5.0;
+        item.launch(Vec3::X * 4.0);
+        game.world.release(item);
+        for i in 0..210 {
+            game.world.tumble(DT, |_| {}, |_, _| {});
+            game.update_hazards(DT);
+            if i == 10 { assert!(game.world.loose[0].burning > 0.0); }
+        }
+        let item = &game.world.loose[0];
+        assert!(item.pos.x > 40.0 && item.pos.y < 0.1, "{:?}", item.pos);
+        assert_eq!(item.burning, 0.0);
     }
 }

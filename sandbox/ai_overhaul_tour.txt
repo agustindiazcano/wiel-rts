@@ -1,0 +1,18 @@
+# Verifies the AI overhaul: tactical grid, pack director reorganization, flanking, and performance
+map earth
+god on
+allies 6
+spawn 24
+wait 3.0
+director info
+tactics
+stats
+map lv426
+skip
+god on
+allies 8
+spawn 28
+wait 10.0
+director info
+stats
+quit

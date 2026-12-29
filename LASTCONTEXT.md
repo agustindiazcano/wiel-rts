@@ -1,13 +1,154 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-28
+> **Last updated**: 2026-12-29
+
+## The game closed at start: C kernels of another worktree (2026-12-29)
+- `target/iter/wiel_rts.exe` panicked in `kernels.rs` (`left: 4, right: 3`). The worktree `../wiel-rts-ai-pr` (`WK_ABI` 4) had been built into the `target/` of this checkout (`WK_ABI` 3). Cargo reused its C objects because the files of `csrc/` here were older than that build. The blood changes had nothing to do with it.
+- Fix: `touch csrc/wiel_kernels.c` and build again. **Never build one worktree with the `target/` of another.** After building, start the game: this does not show when compiling.
+
+## Combat HUD, command strip & FPS/shoulder UI pass (2026-12-29, branch `feat/field-interface-ops`)
+- Unified the battle instruments and command strip in `src/game/combat_ui.rs` so the squad roster cards and their click targets share one geometry (`soldier`, `action`, `clicked_unit`, `clicked_order`), paired each selected/hovered soldier card with a numbered world-space marker, wired clickable command buttons (`F1 ALL`, `F2 CLEAR`, `F3 REGROUP`, `H HOLD`, `T AIM`, `R FIRE RULES`) through the same keyboard handlers in `src/game/mod.rs`, and moved the longer shortcut lists behind hold-`F6` (`CONTROLS` overlay).
+- Refined the tactical/FPS/shoulder/scoped HUD (`combat_ui.rs`, `hud.rs`, `effects.rs`, `ui.rs`, `bag.rs`, `shop.rs`, `menu.rs`): shortcut prompts and squad/gold/level strip hide when aiming down sights or scoped, compass and motion tracker use a lighter slate palette, and `combat_ui.rs` clamps the bottom-left weapon block to `0.172` in Command view so it clears `01 RIFLE` and `F1 ALL` at 4:3 (`960x720`) as well as 16:9 (`1280x720`) and hides the unit hover notice while `F6` is held.
+- Fixed module wiring in `src/game/mod.rs` (declared `combat_ui` and `studio`, removed stray `weapon_anim` from the concurrent branch).
+- Verified in `C:\Users\lucas\Downloads\wiel-ui-check`: `cargo build --profile iter` passed (0 warnings), 28/28 focused UI tests passed (`combat_ui`, `hud`, `bag`, `menu`, `workshop`, `ui`), and all 14 views of `sandbox/operations_tour.txt` were captured and visually verified at both `1280x720` and `960x720`.
+- When it was joined with #114, the squad cards of #114 stayed (`clicked_unit_card`, with the leader); the rest of this pass was already in it.
+
+## Enemy AI Overhaul — Phases 1–5 (2026-12-29, branch `feat/enemy-ai-overhaul`)
+- Authored [docs/AI_OVERHAUL_PLAN.md](docs/AI_OVERHAUL_PLAN.md) and implemented all 5 phases across [src/game/tactics_grid.rs](src/game/tactics_grid.rs), [src/game/director.rs](src/game/director.rs), [src/game/nav.rs](src/game/nav.rs), [src/game/wits.rs](src/game/wits.rs), [src/game/zombie.rs](src/game/zombie.rs), [src/game/zombie/instinct.rs](src/game/zombie/instinct.rs), [src/game/engineer.rs](src/game/engineer.rs), [src/game/world.rs](src/game/world.rs), [src/game/tactics.rs](src/game/tactics.rs), [src/game/mod.rs](src/game/mod.rs), and [src/game/console.rs](src/game/console.rs):
+  - **Phase 1**: Coarse 4 m zero-alloc `TacticalGrid` (`fire`, `death`, `sight`), 2 m half-res Dial's Algorithm weighted `prey_flank` & `prey_breach` flow fields, threat-gated `Nav::clear()` bypass, and `SpatialGrid` fixes for $O(N^2)$ corpse-feasting, alarm-broadcast, and bullet-suppression scans.
+  - **Phase 2**: Half-Life 1 `u32` condition bitmasks (`COND_*`) + zero-alloc Utility-scored `ScheduleId` (`PauseAndAssess`, `FlankCommit`, `FallBack`, `WaitForBreach`, `SubsurfaceAmbush`), non-soldier gunfire suppression, staggered `THINK_BUDGET = 16` + 8-slot urgent interrupt ring, and 3-tier distance AI LOD (`<35 m`, `35–80 m`, `>80 m`).
+  - **Phase 3**: Macro `TacticalDirector` with 32-entry death ring buffer, 4-pack `Assault -> Stalled -> Regroup -> Adapted` reorganization, safe out-of-LOS rally points, Anvil (30%) + Hammer (70%) split flanking, and `director info` console command.
+  - **Phase 4**: Material-aware `Nav::wall_cost` (`WALL_LIGHT`/`WALL_WOOD`/`WALL_BRICK`/`WALL_HEAVY`/`WALL_SOLID`), creature `breach_power`/`breach_dps_mult`, `prey_breach` dynamic wall-breaching flow field, `WaitForBreach`, and upgraded crowd/material-scaled barrier battering in `engineer.rs`.
+  - **Phase 5**: Generalized Dead Space-style soft-ground burrowing (`World::soft_ground`) with Ambush Director blind-spot exit selection (`6–16 m` behind forward gaze, low `fire_heat`), mandatory `0.85 s` `Sign::Burst` telegraph, `MAX_AMBUSHERS = 2` cap, and explosive blast force-surfacing + stun.
+- **Verified**: `cargo build --profile iter` compiled with 0 warnings, `18/18` targeted AI/nav/wits/director unit tests passed, and headless combat verification (`sandbox/ai_overhaul_tour.txt`) passed on `EARTH OUTPOST` and `LV-426` (`reorgs=4`, `ambushes=2`, `heat(fire=99,death=25,sight=159)`).
+
+## Species-distinct blood/acid gore overhaul, upgraded Plasma & explosion VFX, and W40k-inspired Melta Gun (2026-12-29)
+- **Blood & Alien Acid Overhaul (`src/game/models/gore.rs`, `src/game/effects.rs`, `src/game/gore.rs`, `src/game/mod.rs`, `src/game/ids.rs`, `src/game/models.rs`)**:
+  - Replaced generic `MAT_PLAIN` diamond blood cubes with dedicated velocity-stretched wet liquid teardrop meshes (`MeshId::BloodDrop` using glossy `MAT_RESIN`, `MeshId::AcidDrop` using emissive `MAT_GLOW`) in a zero-allocation `FluidDrop` pool (`MAX_FLUID_DROPS = 512`) that splatter into wet ground decals on impact instead of bouncing.
+  - Added species-distinct `BloodKind` (`Human` oxygenated crimson, `Zombie` thick dark necrotic crimson-maroon, `AlienAcid` pressurized glowing neon-green molecular acid with corrosive rising vapor, dynamic green point lights & glowing `MeshId::PuddleGlow` floor pools, and `MachineOil` hydraulic oil + incandescent sparks).
+  - Upgraded ballistic hits (`spawn_blood_kind`) with billowing volumetric aerosol blood mist / corrosive acid vapor clouds (`FlameSprite`), directional exit-wound spray cones, depth-colliding GPU droplet sprays (`ParticleBurst`), and directional satellite splatter decals.
+  - Upgraded dismemberment & explosions (`spawn_gore_burst` + `spawn_explosion` + `spawn_smoke`) to emit massive radial fluid-streak fountains, 6+ blood/acid mist clouds, staggered floor splatter rings, and billowing blackbody fireballs (eliminating blocky octahedron explosion polygons). Raised `Gore::MOST_STAINS` to 144 with glowing acid pools.
+- **Upgraded Plasma Rifle & Weapon Impact VFX (`src/game/munitions.rs`, `src/game/effects.rs`, `src/game/mod.rs`)**:
+  - Multi-layered in-flight plasma bolts (white-hot core + electric cyan sheath + ionized cyan vapor & spark wake + dynamic cyan light + heat shimmer) and blinding plasma impacts (`spawn_plasma` + `burn`: white-cyan ion flash core, expanding cyan shockwave halo, dynamic cyan point light & heat shimmer, scorch decals, GPU ion sparks, stretched plasma arcs, and species hit reactions on seared enemies).
+  - Upgraded impact sparks (`spawn_sparks`) with transient flash lights, additive spark halos, and dust puffs.
+- **New Weapon: W40k-inspired Melta Gun (`WeaponKind::MeltaGun`, `MeshId::WeaponMelta`)**:
+  - Built high-detail procedural model (`models/heavy.rs::melta_gun`): chunky armored receiver with crimson plates & brass rivets, underslung hazard-striped fuel canister with brass collars & hose, perforated thermal barrel shroud revealing glowing fusion coils (`MAT_GLOW`), twin coolant pipes, and flared thermal diffuser muzzle.
+  - Wired across shop (`14` modern weapon slots, key `4`, console `weapon melta`), inventory (`MagTank`, `ReloadStyle::CanisterTube`), thunderous layered thermal discharge audio (`sound.rs`), and `ZombieManager::melta_beam` / `Game::fire_melta`: instantaneous piercing superheated thermal fusion beam (`18 m` range) with the **W40k Melta Range Rule** (`<= 9 m` deals **2.0x** catastrophic thermal damage, igniting targets & ground and vaporizing/dismembering kills).
+  - Rendered via dedicated `ThermalBeam` pool (white-gold core + molten orange sheath + expanding thermal shockwave rings + triple dynamic point lights + heavy heat shimmer + molten slag fountain + blackbody fire plumes + glowing scorch crater).
+  - **Verified**: `cargo build --profile iter` compiled cleanly (`target/iter/wiel_rts.exe`); visually verified via headless Vulkan GPU captures (`1280×720`, `HIGH`) covering the Melta Gun model, Armory shop, zombie glossy crimson blood pools & clean blackbody explosion gore, per-entity `BulletHit::xeno` yellowish-green alien molecular acid & glowing acid puddles on any map, Skyrim/Fallout-style `project_splatter` wall/terrain blood/acid/oil decals & `bleed_trails` wounded bleeding/dripping, robot electric short-circuit arcs + golden sparks (`chispas`) + dark glossy death oil pools, Plasma Rifle, and Melta Gun FPS thermal beam.
+
+## 3D interface (2026-12-29, branch `feat/field-interface`)
+- The first interface looked too similar to the previous one. The new direction follows the author's portfolio. See `docs/UI_PLAN.md`. The menu now stages a VTOL over a coral disc. Inventory and armory previews use the actual game models through `studio.rs`. Dynamic values retain the engine font, with fixed titles generated from `tools/interface_titles.py`.
+- Inventory keeps the two-pack interaction. With one pack, click to pin an item and move across the right pane to turn its model. A flat illustration stands in for items without meshes and for the dragged item.
+- Iter build and 36 focused tests passed. Checked the field tour at 1280x720 and 960x720, plus the inventory and return to combat on High. Mouse playtesting, frame pacing and specialist mission screens still need review.
+
+## Field interface (2026-12-29, branch `feat/field-interface`)
+- Inventory first. Six focus tabs keep the spatial grid intact, a load report fills the unused second pane, and quick slots and action buttons use the selected item. See `CONTROLS.md`.
+- F8 cycles Tactical, Suit and Wrist. Tactical is the default. See `docs/UI_PLAN.md` for research and trade-offs. The map browser supports category filters. Shared controls, graphics settings, shop and editor use the field palette.
+- The iter build and 35 focused tests passed. The full suite passed 641 with 10 ignored before a small adjustment to clear command hints. Headless tour at 1280x720 and 960x720 with `sandbox/field_tour.txt`. Physical mouse and movement playtesting remains open.
+
+## Upgraded weapon muzzle effects, per-weapon dynamic lighting, blackbody fire, procedural weapon animations & diegetic unit UI (2026-12-29, branch `feat/weapon-fire-effects`)
+- **Diegetic unit health bars & fast-access unit card bar (`src/game/effects.rs`, `src/game/combat_ui.rs`, `src/game/allies.rs`, `src/game/mod.rs`)**: replaced flat world-space HP rectangles with distance-scaled 4-segment diegetic visor health bars (corner L-brackets, specular top highlight, dynamic health color ramp, bright damage tip pip, selection glow, and downed medical badge); added an always-accessible diegetic fast-access unit bar (Total War / Dawn of War / Men of War style) with modeled procedural vector unit icons (`Leader`, `Rifle`, `Smg`, `Gunner`, `Medic`), callsign + live combat state pills, 4-segment HP bars, world-space hover/selection callsign tethers, and click/`Shift`-click selection in both tactical and command views.
+- **Smooth procedural weapon animations (`src/game/weapon_anim.rs`, `player.rs`, `soldier.rs`)**: second-order spring-damper physics (MW2019 / Tarkov style, zero heap allocations) for weapon-weighted mouse-look sway & strafe banking, snappy recoil kick & recovery, landing dip impulses, smooth equip/draw raise arcs, figure-8 walk/run bob + idle breathing, tactical sprint cant, post-shot shotgun pump & bolt-action cycling, and 6-family multi-phase reload choreography (`BoxMag`, `ShellTube`, `Revolver`, `HeavyBox`, `TopClip`, `CanisterTube`) with tactile spring jolts on mag release/seat/bolt rack and visible `weapon.mag_mesh()` held in the support hand in both FPS and 3rd-person.
+- **Per-weapon `MuzzleProfile` (`src/game/weapons.rs`)**: tailored muzzle flash geometry, blackbody fire-to-smoke puff scale, spark/GPU-ember counts, dynamic point light color/radius/intensity/decay, heat shimmer, and launcher backblast across all 26 `WeaponKind`s (handguns, magnum revolver, SMGs, rifles, belt-fed LMGs/Gatling, shotguns, snipers, 40 mm grenade launcher, MissileLauncher/Bazooka with rearward backblast, electric cyan Plasma, and roaring Flamethrower).
+- **Transient dynamic light pool & blackbody `Sprite` fire/gunsmoke (`src/game/effects.rs`, `src/game/ordnance.rs`)**: zero-allocation `MuzzleLight` pool (`MAX_MUZZLE_LIGHTS = 24`, spatial coalescing within `0.8 m` so rapid fire doesn't starve other shooters, quadratic decay, optional `push_heat_source`) and `FlameSprite` pool (`MAX_FLAME_SPRITES = 256`) using `wiel_engine`'s `sprite.wgsl` physical blackbody fire + 6-way smoke + additive volumetric glow halos. Upgraded `spawn_flame_jet` from 5 octahedra to a roaring blackbody fire stream with travelling firelights, heat shimmer, and downrange `Ordnance::lick`. Added flickering warm point lights + heat shimmer to active simulated `Pyre`s in `ordnance.rs`.
+- **Multi-plane volumetric muzzle flashes & full shooter wiring (`src/game/soldier.rs`, `player.rs`, `allies.rs`, `dday.rs`, `mod.rs`, `exosuit.rs`, `outpost.rs`)**: replaced single octahedron flashes with `soldier::submit_muzzle_flash` (elongated hot core + crossed transverse flash-hider star petals) and wired player, allied squad, enemy riflemen, exosuit (Gatling + rockets + flamer), tank/vehicle cannons, outpost turrets, and plasma cyan tracers. Shotguns emit once per trigger pull instead of once per pellet.
+- **Verified**: `cargo build --profile iter` compiled with 0 warnings; 5/5 targeted unit tests passed (`every_weapon_has_muzzle_profile_and_lighting`, `weapon_muzzle_emits_light_sprites_and_coalesces`, `flame_jet_emits_blackbody_sprites_and_travelling_lights`, `plumes_play_their_part_of_the_sheet`, `muzzle_matches_idle_weapon_matrix`); launched live game window on `EARTH OUTPOST`.
+
+## FPS and ground vehicle service (2026-12-29)
+
+- Verified the iter build and 57 targeted tests. Inspected four PHOTOREAL captures at 960x540. The tire and side window together needed 110 service units and left the hull at 240 HP. The complete suite and manual FPS tuning remain unverified.
+- Read [Field service and small arms](docs/VEHICLE_DAMAGE.md). Run `sandbox/garage_tour.txt` on PROVING STATION. The console command `garage tire` fires across the front wheel and `garage pane` across the front side glass.
+- `vehicles/damage.rs` tracks service work, engine wear, flats and armor. `vehicles/saloon.rs` draws the first drivable hinged body. The original static kits remain independent. Use Backslash beside a panel and Q to equip the repair kit.
+- `player.rs` uses button press events for semi-auto, with a one-shot-per-update limit. `munitions.rs` tests the smoke footprint against sight lines.
+- `hazards.rs` tracks burning fuel separately. `world/loose.rs` lets thrown objects clear the shoreline while preserving obstacles. Permanent decorative fire emitters still use their own rules.
+
+## Ice that breaks (2026-12-29, branch `feat/breaking-ice`)
+- The lake of SNOW TOWN is a sheet of loose cells (`models/ice.rs`). A blast opens a hole with cracks around it; over 450 kg the ice cracks first and then opens. What is left with water on three sides gives way too.
+- Whoever falls floats with the head out, moves slowly, gets cold (it hurts after some 8 s) and climbs out by the edge. Vehicles sink and whoever is inside gets out. Bodies go into the water and rubble disappears.
+- Paths go around the holes (`Nav::drown`). `Floors::forget` has to empty the queue of each field: since large maps are flooded little by little, a path half made would go on across the hole.
+- The lake in TOASTER and PHOTOREAL differs from before in 0.03 % of the pixels (the sheet has other triangles), and looks the same.
+- `sandbox/ice_tour.txt` was looked at. Not played by hand.
+
+## Craters (2026-12-29, branch `feat/live-craters`)
+- Blasts dig the ground on SNOW TOWN, EARTH OUTPOST and ANTARCTICA. `terrain_height` adds what was dug, so feet, wheels, bodies, bullets and props follow it; the mesh is a pool of fine tiles written while playing. Forty craters at most, 1.7 m deep, none under streets and foundations. Restarting fills them.
+- `Game::dig` calls `Limp::disturb`, so bodies at rest fall with the ground, and takes away the rubble that lay there.
+- No earth piles up next to low cover (`Ground::covers`). With the rim, whoever knelt behind sandbags stood 14 cm higher and took 50 % more bullets after the first grenade.
+- A triangle has only one material: in snow it changes to earth where the color is already that of the earth, or the border looks like a saw.
+- TOASTER and PHOTOREAL without the advanced renderer are the same as before, pixel by pixel, in 6 captures of SNOW TOWN and EARTH OUTPOST without craters.
+- Needs `wiel-engine` v0.1.22, already published and pinned. Not played by hand.
+
+## SNOW TOWN that breaks (2026-12-29, branch `feat/destructible-snow-town`)
+Four branches joined: flights, the wounded, walls and the new marines. Craters and ice are apart (see below).
+- **Flights**: `tumble.rs` (a living body falls as a ragdoll, lies and gets up) and `shock.rs` (a blast pushes, throws or tears apart by distance, power and weight; behind something solid, 15 % of the damage and no push). `zombie/stumble.rs` connects the hostiles, `thrown.rs` the squad and the player. Aliens, raptors, android, juggernaut, amalgam, scarab and mantis have a ragdoll (`models/remains.rs`).
+- **The wounded**: `wounded.rs` and `zombie/wounded.rs`. The squad, enemy soldiers and the player fall wounded and crawl; hostiles leap and hold people down (`pounce.rs`).
+- **Walls**: `models/town/panels.rs`, `world/town/breach.rs`, `ruins.rs`, `debris.rs`, `struts.rs` with its twin in `csrc/phys/struct_graph.h`. Panels break on TOWN and SNOW TOWN, and what loses its supports falls. `Ruins::lost` has the boxes that went away, and `Limp::disturb` wakes the bodies on them.
+- **Marines**: `tools/blender-lab/marines.py`, a man and a woman in three builds; `outfit new|old` for the squad.
+- `World::trace` skips the air over the highest ground. Rays in batches with AVX2 were measured and left out: they gained nothing.
+
+### To go on from here
+- Rubble no longer comes to rest hanging beside a wall (branch `feat/rubble-rest`; captures of `breach_tour.txt` compared with the version before).
+- Benchmarks of 2026-12-29, `iter`, 1280x720, `--headless --novsync`, by turns in one process, alone:
+  - `bench_craters.txt` (LOW, three runs): whole 29 to 31 ms per frame, forty craters 38, the lake with a big hole 32. Craters cost some 7 ms, all of it drawing; update stays at 0.3 ms.
+  - `bench_breach.txt` (LOW, one run): whole 25.3 and 27.6 ms, with six houses broken 28.3 and 27.8. The difference is within the drift of the clock.
+  - `bench_flight.txt` (TOASTER, three runs): forty bodies in the air add some 0.35 ms of update. The whole frame drifts too much (13 to 18 ms in the same state) to say what drawing them costs.
+
+## Lake Valley (2026-12-29, CHIMERA OUTBREAK on the front menu)
+- Use `map amoeba` to play as the organism. The older human campaign still uses `map chimera`.
+- `models/amoeba.rs` defines the lake bed, roads and nest. `world/amoeba` groups props by cell, renders distant buildings, and owns the panes and vehicle layouts. The valley uses TOWN floors and parked vehicle kits. A jump toward a window crosses the sill. A host needs a broken pane first.
+- `amoeba/avatar.rs`, `view.rs` and `rts.rs` share the selected body. Use C to switch between first and third person, V for command, T for another body, R for the Alpha and Tab for the nest. Hold E to eat a corpse. See CONTROLS.md for orders and groups.
+- `amoeba/mission.rs` handles the five phases and DNA upgrades. `people.rs` drives the roadblocks and military waves. A vehicle's departure delay is separate from the intervals between passengers. The windshield overlay uses the same rectangle for hits and rendering. The stock cab behind it remains opaque.
+- `sandbox/amoeba_tour.txt` stages the opening, dive, barn, nest, hosts and convoy. The script grants DNA and jumps between phases. `sandbox/bench_amoeba.txt` measures the lake and town in both graphics modes using the alloc-meter feature.
+- `amoeba/playthrough.rs` plays the whole mission with keys and mouse, from the lake to the victory. The author of the test measured 11 victories in 12 starts, in 4:38 to 8:54; it takes 20 to 40 s and has never run on Linux.
+- Paths: over 80,000 cells (`LARGE` in `nav/floors.rs`) a field is flooded little by little, 14,000 cells per frame, and stops when it gets to whoever asked. Before, each new goal looked over the whole valley at once: frames of 30 to 55 ms. TOWN, SNOW TOWN and HOSPITAL SIEGE are smaller and keep the old way.
+- 151 tests of the mode and what it touches passed, and then 81 with the new paths. The whole suite has not run: it goes on GitHub. The 13 captures of the tour were looked at in TOASTER and PHOTOREAL.
+- UHD 620, iter with alloc-meter, 1280x720, `sandbox/bench_amoeba.txt`, second of two runs, TOASTER / PHOTOREAL: lake 78.5 / 50.7 FPS, town in the war 104.9 / 64.4. No hitches, update 0.3 to 0.5 ms, `game_p50=0`. The first run had frames of 170 to 250 ms in the submission to the GPU, which did not come back.
+
+## Blows that are felt (2026-12-28, branch `feat/hit-reactions`, not published)
+- `zombie/jolt.rs`: each bullet adds to a load that drains fast, measured on somebody of 80 kg. Over 34 a step back, over 95 a fall of 1 to 1.8 s, and at least 3.5 s on its feet before the next one. Legs and head count for more. Bosses and the stalker take 2.5 times as much.
+- The jerk is drawn in the three `anim_*.wgsl` (infected, aliens, beasts) and in `soldier::struck`. Its mark goes in three bits of the flash, so the engine did not change.
+- Only bullets for now: blasts and blows by hand keep what they did. The squad and the player do not jerk yet.
+- New commands: `foe` and `hit`. Captured in PHOTOREAL only (`sandbox/hits_tour.txt`).
+- SNOW TOWN is not heavy: 25.3 ms against 23.1 of TOWN. Close every other game before measuring.
+
+## SNOW TOWN (2026-12-28, merged in PR #105)
+- Step 1 of the village that can be destroyed: the map (`map snowtown`). 16 houses out of ten plans made from seeds, with 1 to 3 floors and insides drawn from near; a lake of clear ice; the ambulance, the fire engine and the taxi of `models/kits.rs`; waves of infected, aliens that leap (from the second) and soldiers (from the third).
+- Nothing breaks yet but doors and glass of the vehicles. Next, in order: how bullets are felt, flying without dying, the wounded that crawl (the player too), infected that knock down, three levels of blast, walls by panels, collapse, craters and ice that breaks. The plan is in `PENDING.md`.
+- `World::rest`, `tread`, `ground_of_bodies` and `indoors` now accept a map with buildings and kits at once.
+
+## Smoke seen from above (2026-12-28, branches `feat/smoke-above` of the game and of the engine)
+- From the command view a plume looked lying on the ground and cut: it was a picture taken from the side. `smoke.py` also looks at the same gas from 60 degrees over the ground, in half the frames, and `draw_plume` (`ordnance.rs`) goes from one view to the other between 30 and 43 degrees.
+- `assets/smoke/sheet.wsm`: 192 frames, 35.1 MB (23.4 before).
+- Captured at 30, 45, 65 and 85 degrees (`sandbox/smoke_above_tour.txt`). A plume casts no shadow on the ground yet. The cost of the crossing, where both views are drawn, has not been measured.
+- Needs `wiel-engine` v0.1.21, already published and pinned.
+
+## EFFECTS LAB (2026-12-28, branch `feat/effects-lab`)
+- New map (`map fxlab`, `Esc` → maps → `EFFECTS LAB`): fuel, charge, earth, sand and snow go off by turns every 2.4 s and hurt nobody; a car burns; to +Z, snow, a frozen lake, seracs and rocks with snow on top. `O` next one, `U` stop.
+- One flat mesh with a material per vertex: the first vertex of a triangle decides, so curbs cover the edges.
+- `MapId::Custom` moved from 30 to 31: the numbers are not saved anywhere, only the names of the files.
+
+## Kinds of explosion (2026-12-28, branches `feat/smoke-variants` of the game and `feat/smoke-kinds` of the engine)
+- `Ordnance::explosion` is fuel: a ball of fire that leaves black smoke. `Ordnance::burst` is a charge, a grenade or a shell: gray smoke, or earth, sand or snow where `ground_soil` (`models/terrain.rs`) gives a color. Sandbox: `explode X Z R DAMAGE charge`.
+- The late smoke is denser: the simulation loses less, and the game only starts to erase it at 60 % of its life.
+- `assets/smoke/sheet.wsm` has 128 frames and takes 23.4 MB (11.7 before); the executable grows the same.
+- UHD 620, `iter`, 1280x720, `sandbox/bench_smoke_sheets.txt`, alone: 85.9 and 59.1 ms per frame with the simulation, 77.9 with puffs. The first round, with puffs (124.4), was still warming up.
+- Needs `wiel-engine` v0.1.20, already published and pinned.
+- Not played by hand.
+
+## Snow and ice of ANTARCTICA (2026-12-28, branches `feat/snow-ice` of the game and of the engine)
+- The ground, the lake, the seracs and the roofs of the station use `MAT_SNOW` and `MAT_ICE`, new in the engine; the rocks get snow on top. `SNOW AND ICE` in the menu, `gfx set snow 0|1`. The textures are made by code, nothing comes from outside.
+- The lake is `MAT_ICE` up to 1.3 of its radius: past the shore its color is that of the snow, which covers it, so there is no border.
+- TOASTER and PHOTOREAL (CLASSIC) are the same, pixel by pixel, in 4 captures of ANTARCTICA and 2 of other maps.
+- UHD 620, `iter`, 1280x720, by turns in one process (`sandbox/bench_snow_ice.txt`), GPU time, off / on. `LOW`: dunes 11.9 and 13.0 / 13.3 and 13.5 ms; lake 13.1 and 13.1 / 14.4 and 14.4. `HIGH`: dunes 36.6 and 41.5 / 30.3 and 30.0; lake 46.6 and 41.6 / 41.7 and 40.2.
+- Needs `wiel-engine` v0.1.19, already published and pinned.
+- Not played by hand.
 
 ## Simulated explosions and fires (2026-12-28, branches `feat/smoke-sheets` of the game and of the engine)
 - `tools/smoke-lab` simulates a gas (Python, with its loops in `gas.c`) and writes `assets/smoke/sheet.wsm` (11.7 MB): 32 frames of an explosion and 32 of a fire that repeats, with light from six sides, heat and motion. The engine plays it in `smoke.rs` and `smoke.wgsl`: one quad per plume, sorted among the soft puffs.
 - `ordnance.rs`: `explosion` from size 0.3 up adds a `Blast`, and whoever calls `blaze` again and again feeds one `Pyre`. The puffs are still there for TOASTER and PHOTOREAL without the advanced renderer.
 - UHD 620, `iter`, 1280x720, `GRAPHICS LAB` in `LOW`, by turns in one process (`sandbox/bench_smoke_sheets.txt`). Four explosions close to the camera: 93.5 and 80.9 ms per frame with puffs, 74.9 and 61.2 with the simulation. Only the two fires, one run: 45.8 and 42.2 ms. `cpu_update_ms` 0.20 to 0.28 in all of them.
 - Needs `wiel-engine` v0.1.18, already published and pinned.
-- Not played by hand. The late smoke of an explosion looks thin.
+- Not played by hand.
 
 ## Sprint 3 — SOTA Graphics Phase 3B (`wiel-engine v0.1.17` + `wiel-rts` branch `feat/graphics-phase3b`)
 - **Graphics UI & Ocean Presets (`src/game/graphics.rs`)**:

@@ -67,8 +67,11 @@ impl Native {
         let extent = (scene.half + 1.0).ceil();
         let side = (2.0 * extent / CELL) as usize + 1;
         let at = |k: usize| k as f32 * CELL - extent;
-        self.heights.clear();
-        self.heights.extend((0..side * side).map(|k| (scene.height)(at(k % side), at(k / side))));
+        // On the maps the boxes change with every wall that breaks, and the ground does not
+        if self.known != Some(key) {
+            self.heights.clear();
+            self.heights.extend((0..side * side).map(|k| (scene.height)(at(k % side), at(k / side))));
+        }
         assert!(self.phys.scene(&self.heights, side, extent, &self.boxes), "the lab is too big for the kernels");
         self.known = Some(key);
     }
@@ -190,6 +193,30 @@ mod tests {
             assert!(p.distance(place(k) + Vec3::Y * (top(k) + 0.4)) < 0.02, "{k}: {p}");
         }
         assert_eq!(s.census(), (400, 400));
+    }
+
+    /// Boards and plates, much longer than thick, tumble and stop.
+    #[test]
+    fn flat_boxes_do_not_spin_up() {
+        for isa in [Isa::Scalar, Isa::Sse2, Isa::Avx2] {
+            let mut s = Solver::new(Scene { height: |_, _| 0.0, half: 40.0, boxes: Vec::new() }, 30 * 8);
+            s.use_isa(isa);
+            for k in 0..30 {
+                let half = [Vec3::new(0.06, 0.04, 0.55), Vec3::new(0.30, 0.04, 0.30), Vec3::new(0.10, 0.17, 0.24)][k % 3];
+                let turn = Quat::from_euler(glam::EulerRot::XYZ, k as f32 * 0.7, k as f32 * 1.3, 0.4);
+                let i = s.add_crate(Vec3::new((k % 6) as f32 * 1.6, 1.5, (k / 6) as f32 * 1.6), half, turn, 8.0).unwrap();
+                s.shove(i, Vec3::new(30.0, 20.0, -25.0), s.pose(i, 1.0).0 + Vec3::splat(0.1));
+            }
+            let mut fastest = 0.0f32;
+            for t in 0..360 {
+                s.step(DT);
+                if t > 180 {
+                    fastest = s.vel.iter().fold(fastest, |m, v| m.max(v.length()));
+                }
+            }
+            assert!(fastest < 3.0, "{isa:?}: {fastest} m/s");
+            assert!(s.pos.iter().all(|p| p.y > 0.0 && p.y < 1.5));
+        }
     }
 
     #[test]

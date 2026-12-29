@@ -81,7 +81,7 @@ impl VehicleKind {
 
     /// Share of a shot or a blow that reaches whoever drives.
     pub fn armor(self) -> f32 {
-        if matches!(self, Self::Tank | Self::MediumTank) { 0.1 } else { 1.0 }
+        match self { Self::Tank | Self::MediumTank => 0.1, Self::Humvee | Self::Apc => 0.32, _ => 1.0 }
     }
 
     /// The driver sits in the open.
@@ -196,6 +196,9 @@ impl Vehicle {
     }
 
     pub(super) fn roll_on(&mut self, dt: f32, driven: Option<Controls>, world: &World) {
+        if self.founder(dt) {
+            return;
+        }
         let spec = self.spec();
         let c = driven.unwrap_or_default();
         let mut ahead = Vec2::new(self.yaw.sin(), self.yaw.cos());
@@ -214,8 +217,8 @@ impl Vehicle {
         } else if c.forward * along < -0.2 {
             stop(along, BRAKES * c.forward.abs())
         } else if c.forward != 0.0 {
-            let top = c.forward * if c.forward > 0.0 { spec.speed } else { spec.back };
-            let gain = spec.agility * c.forward.signum() * (1.0 - along / top).clamp(-1.0, 1.0);
+            let top = self.mobility() * c.forward * if c.forward > 0.0 { spec.speed } else { spec.back };
+            let gain = self.mobility() * spec.agility * c.forward.signum() * (1.0 - along / top).clamp(-1.0, 1.0);
             along + gain * dt
         } else {
             stop(along, 1.6 + 0.02 * along.abs())
@@ -223,7 +226,7 @@ impl Vehicle {
 
         // At speed the wheels turn less, or the slightest touch would throw it across the street.
         let grip = 1.0 / (1.0 + (along / 11.0).powi(2));
-        self.steer += (c.turn * spec.turn * grip - self.steer) * (1.0 - (-6.0 * dt).exp());
+        self.steer += (self.mobility().sqrt() * c.turn * spec.turn * grip - self.steer) * (1.0 - (-6.0 * dt).exp());
         let (half, back, front) = spec.body;
         let base = (front - back) * 0.62;
         let turn = along * self.steer.tan() / base;
@@ -259,6 +262,41 @@ impl Vehicle {
         let side = along * turn / 9.8;
         let lean = if self.kind == VehicleKind::Motorcycle { -side.atan().clamp(-0.75, 0.75) } else { (side * 0.045).clamp(-0.06, 0.06) };
         self.roll += (lean - self.roll) * (1.0 - (-7.0 * dt).exp());
+    }
+
+    /// Kilos, about those of the real ones.
+    pub fn kilos(&self) -> f32 {
+        use VehicleKind::*;
+        match self.kind {
+            Motorcycle => 250.0,
+            Car | Hatchback | Rover => 1500.0,
+            Suv | Van | PanelVan => 2300.0,
+            Humvee => 3500.0,
+            Truck | Bus | SchoolBus => 11_000.0,
+            Dozer | Earthmover | Apc => 18_000.0,
+            MediumTank => 33_000.0,
+            Tank => 60_000.0,
+            BlackHawk | LittleBird | Osprey | Dropship | Boat => 6000.0,
+        }
+    }
+
+    /// Goes to the bottom when the ice under its middle opens. Returns whether it is in the water.
+    fn founder(&mut self, dt: f32) -> bool {
+        use crate::game::models::{ice, relief};
+        if self.sunk == 0.0 && !relief::is_hole(self.pos.x, self.pos.z) {
+            return false;
+        }
+        let deep = -ice::bed(self.pos.x, self.pos.z);
+        // It floats for a moment, with the nose going down first
+        self.sunk = (self.sunk + dt * (0.35 + 0.5 * self.sunk.min(1.0))).min(deep.max(0.2));
+        self.vel *= (-3.0 * dt).exp();
+        self.pos += self.vel * dt;
+        self.pos.y = -self.sunk;
+        let way = (self.sunk / deep.max(0.2)).min(1.0);
+        self.pitch = 0.36 * (way * std::f32::consts::PI).sin() + 0.06 * way;
+        self.roll = 0.10 * way;
+        (self.power, self.order, self.braking, self.selected) = (0.0, None, false, false);
+        true
     }
 
     /// Something pushes the hull `reach` meters ahead of its middle: it gives way, turns with the
@@ -428,7 +466,10 @@ impl Vehicle {
         let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, self.pos);
         let prev_m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, self.pos - self.vel * dt);
         let (height, _) = self.spec().pick;
-        let motion = Motion { roll: self.spin, steer: self.steer, belts: self.belts };
+        let tint = if self.hp <= 0.0 { [0.14, 0.12, 0.11, 1.0] } else { tint };
+        let custom = self.saloon();
+        if custom { self.draw_saloon(renderer, m); }
+        let motion = Motion { custom, flats: self.faults.flats, roll: self.spin, steer: self.steer, belts: self.belts };
         chassis::draw_moving(renderer, mesh, &m, &prev_m, tint, self.pos + Vec3::Y * height, self.spec().body.2 + 1.3, motion);
         if (self.speed() > 0.5 || self.power > 0.1) && renderer.is_advanced() {
             let nose = self.spec().body.2 * scale;
@@ -472,7 +513,7 @@ impl Vehicles {
     pub fn wheels_near(&self, feet: Vec3) -> Option<usize> {
         let p = Vec2::new(feet.x, feet.z);
         let gap = |i: &usize| self.list[*i].gap(p);
-        (0..self.list.len()).filter(|i| self.list[*i].kind.rolls() && (self.list[*i].pos.y - feet.y).abs() < 3.0 && self.list[*i].speed() < 2.0 && gap(i) < 1.6).min_by(|a, b| gap(a).total_cmp(&gap(b)))
+        (0..self.list.len()).filter(|i| self.list[*i].hp > 0.0 && self.list[*i].kind.rolls() && self.list[*i].sunk == 0.0 && (self.list[*i].pos.y - feet.y).abs() < 3.0 && self.list[*i].speed() < 2.0 && gap(i) < 1.6).min_by(|a, b| gap(a).total_cmp(&gap(b)))
     }
 
     /// Takes a parked car off the street and returns its place in the list.
@@ -592,7 +633,7 @@ impl Vehicles {
     }
 
     /// Distance to the first vehicle with wheels that stops a bullet.
-    pub fn trace(&self, origin: Vec3, dir: Vec3, range: f32) -> Option<f32> {
+    pub fn trace(&self, origin: Vec3, dir: Vec3, range: f32) -> Option<(usize, f32)> {
         let hit = |v: &Vehicle| {
             let turn = v.rotation().inverse();
             let (half, back, front) = v.spec().body;
@@ -601,7 +642,7 @@ impl Vehicles {
         };
         // The guns of a turret do not hit their own vehicle.
         let own = |v: &Vehicle| v.kind.mount().is_some_and(|m| origin.y > v.pos.y + m.hinge.y - 0.62 && v.xz().distance(Vec2::new(origin.x, origin.z)) < m.reach + 1.2);
-        self.list.iter().filter(|v| v.kind.rolls() && !own(v)).filter_map(hit).min_by(f32::total_cmp)
+        self.list.iter().enumerate().filter(|(_, v)| v.kind.rolls() && !own(v)).filter_map(|(i,v)| hit(v).map(|t| (i,t))).min_by(|a,b| a.1.total_cmp(&b.1))
     }
 }
 

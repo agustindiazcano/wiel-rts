@@ -5,7 +5,7 @@ use rand::{Rng, SeedableRng};
 use wiel_engine::lights::{AreaLight, SpotLight};
 use wiel_engine::math::{Aabb, Transform};
 use crate::game::models::chassis::{self, Motion};
-use crate::game::models::{foliage, grass_cover, terrain_height};
+use crate::game::models::{foliage, grass_cover, terrain_ceiling, terrain_height};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::spatial::SpatialGrid;
 use wiel_engine::types::InstanceRaw;
@@ -25,6 +25,9 @@ pub mod chimera;
 pub mod fortress;
 mod antarctica;
 mod jungle;
+pub mod effects_lab;
+pub mod snowtown;
+pub mod amoeba;
 pub mod graphics_lab;
 pub mod anim_lab;
 pub mod model_lab;
@@ -39,6 +42,8 @@ pub mod siege;
 pub mod station_test;
 pub mod town;
 mod edit;
+#[cfg(test)]
+mod traces;
 pub mod hull;
 pub mod loose;
 pub mod proving;
@@ -195,11 +200,15 @@ pub struct World {
     taken: Vec<(usize, StaticProp)>,
     /// Crates and drums that somebody moved.
     pub loose: Vec<loose::Loose>,
+    /// Props that went down with a crater, and how much.
+    pub settled: Vec<(usize, f32)>,
     taken_sirens: Vec<Siren>,
     /// Prop that the editor is moving: drawn without the cached shadows.
     pub held: Vec<usize>,
     /// BIG CITY keeps its buildings and streets here instead of in `props`.
     pub city: Option<Box<bigcity::City>>,
+    /// Blocks, plants and glass of the valley of CHIMERA OUTBREAK.
+    pub valley: Option<Box<amoeba::Valley>>,
     /// Buildings of TOWN, with their floors.
     pub town: Option<Box<town::Town>>,
     /// Kits with doors, glass and floors (MODEL LAB).
@@ -257,6 +266,9 @@ impl World {
             MapId::Leo => super::leo::generate(),
             MapId::ProvingGround => proving::generate(),
             MapId::GraphicsLab => graphics_lab::generate(),
+            MapId::EffectsLab => effects_lab::generate(),
+            MapId::SnowTown => snowtown::generate(),
+            MapId::Amoeba => amoeba::generate(),
             MapId::AnimLab => anim_lab::generate(),
             MapId::ModelLab => model_lab::generate(),
             MapId::ModelShowcase => model_showcase::generate(),
@@ -783,9 +795,11 @@ impl World {
             fixed: Vec::new(),
             taken: Vec::new(),
             loose: Vec::with_capacity(loose::MOST),
+            settled: Vec::with_capacity(64),
             taken_sirens: Vec::new(),
             held: Vec::new(),
             city: None,
+            valley: None,
             town: None,
             yard: None,
             built: built::Built::new(cell_for(arena_half_size, 2.0), map_id.is_open() || map_id == MapId::Custom),
@@ -814,6 +828,9 @@ impl World {
             }
         }
         self.collider_grid.finalize();
+        if let Some(valley) = &mut self.valley {
+            valley.measure(&self.props);
+        }
         if self.map_id == MapId::EarthOutpost {
             self.grass = scatter_grass(&self.props);
         }
@@ -866,11 +883,14 @@ impl World {
     /// Every vehicle, crate and drum back where the map had it.
     /// Something that was part of the map is no longer in its place.
     pub fn is_missing_props(&self) -> bool {
-        !self.taken.is_empty()
+        !self.taken.is_empty() || self.town.as_ref().is_some_and(|t| t.is_damaged())
     }
 
     pub fn put_back(&mut self) {
         self.loose.clear();
+        if let Some(town) = &mut self.town {
+            town.restore();
+        }
         for (i, prop) in self.taken.drain(..) {
             self.props[i] = prop;
         }
@@ -948,6 +968,30 @@ impl World {
         nearest.1
     }
 
+    /// Whether `p` is natural/soft ground (soil, sand, snow, mud, grass, biomass) that burrowing
+    /// creatures can dig into and emerge from, as opposed to concrete/asphalt/metal decking.
+    pub fn soft_ground(&self, p: Vec2) -> bool {
+        if !self.walkable(p) || self.indoors(Vec3::new(p.x, terrain_height(p.x, p.y), p.y)) {
+            return false;
+        }
+        let natural = matches!(
+            self.map_id,
+            MapId::EarthOutpost
+                | MapId::AlienHive
+                | MapId::Jungle
+                | MapId::Antarctica
+                | MapId::Desert
+                | MapId::Terraformation
+                | MapId::HiveWorld
+                | MapId::Chimera
+                | MapId::Normandy
+                | MapId::SnowTown
+                | MapId::Town
+                | MapId::Custom
+        );
+        natural && self.resolve_circle(p, 0.55).distance_squared(p) < 0.04
+    }
+
     /// Solid boxes around `p`. Some may come more than once.
     pub fn near(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
         if let Some(city) = &self.city {
@@ -981,6 +1025,9 @@ impl World {
             }
         });
         self.loose_solids().for_each(&mut close);
+        if let Some(town) = &self.town {
+            town.low_walls(p, radius, &mut close);
+        }
         self.built.near(p, radius, close);
     }
 
@@ -1018,6 +1065,9 @@ impl World {
 
     /// Whether the ground at `p` can carry somebody on foot, props aside.
     pub fn walkable(&self, p: Vec2) -> bool {
+        if crate::game::models::relief::is_hole(p.x, p.y) {
+            return false;
+        }
         // Straight to the answer: looking for the closest shore from every cell of a lake takes minutes.
         if self.made.is_some() {
             return crate::game::models::custom::standable(p);
@@ -1045,7 +1095,11 @@ impl World {
     }
 
     /// `resolve_circle` for somebody who clears whatever ends below `reach`.
-    pub fn resolve_circle_above(&self, mut pos: Vec2, radius: f32, reach: f32) -> Vec2 {
+    pub fn resolve_circle_above(&self, pos: Vec2, radius: f32, reach: f32) -> Vec2 {
+        self.foothold(self.resolve_object(pos, radius, reach), 0.3)
+    }
+
+    fn resolve_object(&self, mut pos: Vec2, radius: f32, reach: f32) -> Vec2 {
         // Two relaxation passes keep corner sliding silky smooth.
         for _ in 0..2 {
             let cur = pos;
@@ -1064,7 +1118,7 @@ impl World {
         let limit = if self.city.is_some() { self.walk_half } else { self.arena_half_size } - radius;
         pos.x = pos.x.clamp(-limit, limit);
         pos.y = pos.y.clamp(-limit, limit);
-        self.foothold(pos, 0.3)
+        pos
     }
 
     /// `resolve_circle` for whoever swims or flies: walls stop it, water does not.
@@ -1126,11 +1180,19 @@ impl World {
                 (best, surface) = (t, Some(Surface::Wall));
             }
         }
-        // Only a falling bullet, or one that starts low, can reach the ground.
+        // Only a falling bullet, or one that starts low, can reach the ground: the meters over its highest point are
+        // not looked at. The ones that are left are the same whole meters as from the start.
+        let top = terrain_ceiling();
         let mut s = 0.0_f32;
+        if origin.y > top && dir.y < 0.0 {
+            s = ((origin.y - top) / -dir.y - 1.0).floor().clamp(0.0, best.floor().max(0.0));
+        }
         while s < best {
             s = (s + 1.0).min(best);
             let p = origin + dir * s;
+            if p.y > top && dir.y >= 0.0 {
+                break;
+            }
             let under = terrain_height(p.x, p.z) - p.y;
             if under > 0.0 {
                 let prev = origin + dir * (s - 1.0).max(0.0);
@@ -1186,6 +1248,9 @@ impl World {
             self.built.render(renderer, !self.roof_hidden, crate::game::graphics::object_reach(renderer, [240.0, 330.0]));
             self.barriers.render(renderer);
             self.render_far_apart(renderer);
+        } else if let Some(valley) = &self.valley {
+            self.barriers.render(renderer);
+            self.render_valley(renderer, valley);
         } else {
             self.barriers.render(renderer);
             self.render_whole(renderer, scoped);
@@ -1250,6 +1315,9 @@ impl World {
             MapId::Chimera => MeshId::TerrainChimera,
             MapId::Leo => MeshId::TerrainLeo,
             MapId::ProvingGround => MeshId::TerrainProving,
+            MapId::EffectsLab => MeshId::TerrainEffects,
+            MapId::SnowTown => MeshId::TerrainSnowTown,
+            MapId::Amoeba => MeshId::TerrainAmoeba,
             MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase => MeshId::TerrainLab,
             MapId::ModelLab => MeshId::LabFloor,
             MapId::WaterLab => MeshId::TerrainWaterLab,
@@ -1260,8 +1328,15 @@ impl World {
         } else {
             renderer.submit_uncullable(terrain, identity);
         }
+        if crate::game::models::relief::any() {
+            renderer.submit_uncullable(MeshId::GroundPatches, identity);
+        }
         if self.map_id == MapId::PhysicsLab {
             renderer.submit_uncullable(MeshId::LabYard, identity);
+        }
+        if self.map_id == MapId::SnowTown {
+            renderer.submit_uncullable(MeshId::SnowTownDetail, identity);
+            renderer.submit_uncullable(MeshId::SnowTownIce, identity);
         }
         if let Some(town) = &self.town {
             town.render(renderer);
@@ -1311,6 +1386,10 @@ impl World {
                 continue;
             }
             let k = ((1.0 - d2.sqrt() / grass_dist) / 0.3).min(1.0);
+            // None where the earth was turned over
+            if crate::game::models::relief::dug_near(c.x, c.z, 1.2) {
+                continue;
+            }
             let mut inst = *g;
             inst.scale_local_y(k);
             renderer.submit_static(MeshId::GrassPatch, inst, c, 1.9);
@@ -1350,6 +1429,9 @@ impl World {
         for light in self.spill_lights.iter().filter(|l| !(self.alarm && self.map_id == MapId::Refinery && refinery::inside(Vec2::new(l.pos.x, l.pos.z)))) {
             // Only a few fit: on the open maps, those at hand.
             if self.open.is_some() && light.pos.distance_squared(renderer.camera_pos()) > 70.0 * 70.0 {
+                continue;
+            }
+            if !self.lamp_counts(light.pos, renderer.camera_pos()) {
                 continue;
             }
             renderer.push_point_light(light.pos, light.radius, light.color, light.intensity);
@@ -1421,6 +1503,9 @@ impl World {
         }
 
         for (i, siren) in self.sirens.iter().enumerate() {
+            if !self.lamp_counts(siren.pos, renderer.camera_pos()) {
+                continue;
+            }
             if matches!(siren.kind, SirenKind::Red | SirenKind::Orange) {
                 self.render_beacon(renderer, siren, time, i % 3 != 2);
                 continue;

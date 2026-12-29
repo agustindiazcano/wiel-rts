@@ -788,7 +788,7 @@ impl Assault {
     fn gunfire(&mut self, before: f32, effects: &mut Effects, ord: &mut Ordnance) {
         const RATE: f32 = 9.0;
         let t = self.t;
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for a in &self.cast {
             let beat = |t: f32| (t * RATE + a.seed * 5.0) as u32;
             if beat(before) == beat(t) {
@@ -855,7 +855,7 @@ impl Assault {
                 self.noises.push((Sfx::M249, muzzle));
                 if (t * 5.5) as u32 % 3 == 0 {
                     let hit = foe + Vec3::new(rng.gen_range(-4.0..4.0), 0.0, rng.gen_range(-1.0..4.0));
-                    ord.explosion(on_ground(Vec2::new(hit.x, hit.z)), 0.45);
+                    ord.burst(on_ground(Vec2::new(hit.x, hit.z)), 0.45);
                 }
             }
         }
@@ -942,7 +942,7 @@ impl Assault {
         const RATE: f32 = 12.0;
         let t = self.t;
         let Some(e) = eyes(t).filter(|e| e.firing && (before * RATE) as u32 != (t * RATE) as u32) else { return };
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         let right = e.dir.cross(Vec3::Y).normalize_or(Vec3::X);
         let muzzle = e.eye + e.dir * 1.05 + right * 0.07 - Vec3::Y * 0.10;
         let miss = Vec3::new(rng.gen_range(-0.02..0.02), rng.gen_range(-0.012..0.022), rng.gen_range(-0.02..0.02));
@@ -961,7 +961,7 @@ impl Assault {
         let kick = if e.firing { 1.0 - (t * 12.0).fract() } else { 0.0 };
         let sway = Vec3::new(0.007 * (t * 4.5).sin(), -0.008 * (t * 9.0).sin().abs(), 0.0) * e.stride;
         let local = Mat4::from_translation(Vec3::new(-0.085, -0.165, 0.33 - 0.035 * kick) + sway) * Mat4::from_rotation_x(-0.030 * kick);
-        soldier::submit_viewmodel(renderer, view, local, WeaponKind::AssaultRifle, 0.0, None, Outfit::Marine, [0.72, 0.92, 1.18, 1.0]);
+        soldier::submit_viewmodel(renderer, view, local, WeaponKind::AssaultRifle, 0.0, 0.0, None, Outfit::Marine, [0.72, 0.92, 1.18, 1.0]);
         if self.view() == View::NightVision {
             let from = e.eye + e.dir * 0.9 + right * 0.085 - up * 0.10;
             let to = e.eye + e.dir * 42.0;
@@ -1029,7 +1029,7 @@ impl Assault {
                 self.noises.push((if size > 0.5 { Sfx::Boom } else { Sfx::M249 }, from));
             }
             if before < at && t >= at {
-                ord.explosion(ground, size);
+                ord.burst(ground, size);
             }
         }
     }
@@ -1087,7 +1087,7 @@ impl Assault {
         }
         for (at, x, z, size) in LAND {
             if now(at) {
-                ord.explosion(on_ground(Vec2::new(x, z)), size * 1.35);
+                ord.burst(on_ground(Vec2::new(x, z)), size * 1.35);
             }
         }
     }
@@ -1103,7 +1103,7 @@ impl Assault {
         if !self.landed || self.active {
             return;
         }
-        let mut rng = rand::thread_rng();
+        let mut rng = crate::game::dice::dice();
         for (k, tank) in self.tanks.iter_mut().enumerate() {
             let (at, rot, _) = armor(GONE, k);
             tank.recoil = (tank.recoil - dt * 9.0).max(0.0);

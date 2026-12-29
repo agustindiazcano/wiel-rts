@@ -441,8 +441,8 @@ impl AnimLab {
             submit_living(renderer, &p, self.time + i as f32 * 0.7, look);
         }
 
-        // 3. West Wing: all 11 character outfits breathing & looking at the player as you walk past
-        for (k, &outfit) in Outfit::ALL.iter().enumerate() {
+        // 3. West Wing: the first 15 outfits breathing & looking at the player as you walk past
+        for (k, &outfit) in Outfit::ALL.iter().take(15).enumerate() {
             let ground = Vec3::new(-15.5, 0.14, -4.5 + k as f32 * 2.0);
             let yaw = std::f32::consts::FRAC_PI_2;
             let p = Self::build_pose(AnimClip::IdleBreath, self.time + k as f32 * 0.5, ground, yaw, outfit, Some(WeaponKind::AssaultRifle));

@@ -17,6 +17,7 @@ use std::sync::OnceLock;
 use glam::{Mat4, Quat, Vec2, Vec3};
 use wiel_engine::characters::BONES;
 
+use super::dice::shared;
 use super::gait;
 use super::legs::{self, Gait};
 use super::models::soldier::THIGH;
@@ -247,26 +248,29 @@ pub fn load() {
     all();
 }
 
-static ON: AtomicBool = AtomicBool::new(true);
-/// Seconds of game, as bits: what `Moves` measures its time with.
-static CLOCK: AtomicU32 = AtomicU32::new(0);
+shared!(on: AtomicBool = AtomicBool::new(true));
+shared!(
+    /// Seconds of game, as bits: what `Moves` measures its time with.
+    clock: AtomicU32 = AtomicU32::new(0)
+);
 
 /// Clips, or only the formulas (console: `clips on|off`).
-pub fn enable(on: bool) {
-    ON.store(on, Ordering::Relaxed);
+pub fn enable(yes: bool) {
+    on(|v| v.store(yes, Ordering::Relaxed));
 }
 
 pub fn enabled() -> bool {
-    ON.load(Ordering::Relaxed) && !legs::sliding()
+    on(|v| v.load(Ordering::Relaxed)) && !legs::sliding()
 }
 
 /// Once per frame.
 pub fn tick(dt: f32) {
-    CLOCK.store((now() + dt).to_bits(), Ordering::Relaxed);
+    let then = (now() + dt).to_bits();
+    clock(|v| v.store(then, Ordering::Relaxed));
 }
 
 fn now() -> f32 {
-    f32::from_bits(CLOCK.load(Ordering::Relaxed))
+    f32::from_bits(clock(|v| v.load(Ordering::Relaxed)))
 }
 
 /// One foot, seen from the ground under the body and with the body looking at +Z.
@@ -344,7 +348,7 @@ fn target_with(p: &SoldierPose, stride: f32, only: Option<Motion>, rest: f32, cl
     let mut clip = 0.0;
     if clips && planted > 0.0 || only.is_some() {
         let free = p.unarmed.is_some();
-        let women = matches!(p.outfit, super::soldier::Outfit::MarineF | super::soldier::Outfit::OfficerF);
+        let women = matches!(p.outfit, super::soldier::Outfit::MarineF | super::soldier::Outfit::OfficerF) || p.outfit.is_recruit() && p.outfit.gender() == super::soldier::Gender::Female;
         let (walk, run) = match only {
             Some(m) => (get(m), None),
             None if back => (get(Motion::SwatBack), None),
