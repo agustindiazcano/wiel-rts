@@ -19,6 +19,9 @@ use crate::game::shoulder;
 use crate::game::soldier::{self, Hauling, Offhand, Outfit, SoldierPose};
 use crate::game::weapons::{Detail, FireMode, Inventory, WeaponKind};
 use crate::game::world::hull::Owner;
+use crate::game::pounce::Grip;
+use crate::game::thrown::Toss;
+use crate::game::wounded::Down;
 use crate::game::world::World;
 
 pub struct ShotFired {
@@ -117,7 +120,7 @@ pub struct Player {
     pub dash_cooldown: f32,
     pub dash_dir: Vec2,
     /// Feet over the ground: jumping, or standing on a prop.
-    height: f32,
+    pub(super) height: f32,
     climb: f32,
     pub airborne: bool,
     grab: Option<Grab>,
@@ -138,6 +141,14 @@ pub struct Player {
     pub haul_pace: f32,
     /// Pinned to the ground by a pouncing predator (0 free, 1 pinned).
     pub pinned: f32,
+    /// The struggle with whoever threw them down.
+    pub grip: Grip,
+    /// What a blast or a heavy blow does to them.
+    pub thrown: Toss,
+    /// On the ground, waiting for somebody. `alive` is false meanwhile.
+    pub down: Option<Down>,
+    /// Somebody of the squad could come: nobody dies at once.
+    pub help: bool,
     /// Seconds of adrenaline left.
     pub rush: f32,
     /// How it holds that.
@@ -151,7 +162,7 @@ pub struct Player {
     /// The trigger was pulled in the last update without anything left to fire.
     pub dry: bool,
     /// Move of the left hand and how far along it is.
-    offhand: Option<(Offhand, f32)>,
+    pub(super) offhand: Option<(Offhand, f32)>,
     /// What the next throw takes from the belt.
     pub ready: ItemKind,
     offhand_cooldown: f32,
@@ -286,6 +297,10 @@ impl Player {
             burdened: false,
             haul_pace: 1.0,
             pinned: 0.0,
+            grip: Grip::default(),
+            thrown: Toss::default(),
+            down: None,
+            help: false,
             rush: 0.0,
             haul: None,
             load: 0.0,
@@ -365,6 +380,7 @@ impl Player {
         (self.burdened, self.dry) = (false, false);
         (self.haul_pace, self.haul, self.rush) = (1.0, None, 0.0);
         self.pinned = 0.0;
+        (self.grip, self.thrown, self.down, self.help) = (Grip::default(), Toss::default(), None, false);
         self.offhand = None;
         self.offhand_cooldown = 0.0;
         self.alive = true;
@@ -485,7 +501,7 @@ impl Player {
             return self.world_pos() + Vec3::Y * 0.80;
         }
         let side = self.lean_out();
-        self.world_pos() + Vec3::new(side.x, 1.52 + self.tall - 0.40 * self.crouch - 1.08 * self.prone - 0.07 * self.tilt.abs(), side.y)
+        self.world_pos() + Vec3::new(side.x, 1.52 + self.tall - (0.40 * self.crouch + 1.08 * self.prone).max(1.12 * self.grip.laid.max(self.thrown.sunk)) - 0.07 * self.tilt.abs(), side.y)
     }
 
     /// How far to a side the head is, leaning.
@@ -668,7 +684,7 @@ impl Player {
 
     pub fn take_damage(&mut self, amount: f32) -> bool {
         if !self.alive {
-            return false;
+            return self.hurt_down(amount);
         }
         if self.hull > 0.0 {
             // Whoever loses the suit does not lose anything else with it.
@@ -686,6 +702,7 @@ impl Player {
         self.hit_flash = 1.0;
         if self.hp <= 0.0 {
             self.alive = false;
+            self.falls_wounded(amount);
             return true;
         }
         false
@@ -695,6 +712,8 @@ impl Player {
     pub fn hurt_legs(&mut self, amount: f32) {
         if self.hull > 0.0 {
             self.take_damage(amount);
+        } else if self.down.is_some() {
+            self.hurt_down(amount);
         } else if self.alive {
             self.hp = self.harm.hit_legs(self.hp, self.max_hp, amount);
             self.hit_flash = 1.0;
@@ -900,7 +919,7 @@ impl Player {
     }
 
     /// Moves to `next`, over what the feet clear, and lets gravity act.
-    fn travel(&mut self, dt: f32, next: Vec2, world: &World) {
+    pub(super) fn travel(&mut self, dt: f32, next: Vec2, world: &World) {
         let mut next = next;
         // What it stands on may have moved
         if let Some(owner) = self.perch.take() {
@@ -1015,6 +1034,13 @@ impl Player {
         self.crouch += ((self.stance == Stance::Crouched) as u32 as f32 - self.crouch) * ease;
         self.prone += ((self.stance == Stance::Prone) as u32 as f32 - self.prone) * ease;
 
+        if self.is_tossed(dt, world) {
+            return None;
+        }
+        if self.down.is_some() {
+            self.drag(dt, drive.map_or(Vec2::ZERO, |d| d.dir), camera, world);
+            return None;
+        }
         if !self.alive {
             self.velocity = Vec2::ZERO;
             self.travel(dt, self.position, world);
@@ -1427,6 +1453,35 @@ impl Player {
         }
     }
 
+    /// How the body is now, with this stride.
+    pub(super) fn pose_now(&self, stride: f32) -> SoldierPose {
+        let plain = if self.role.is_some() { squad_tint(self.outfit) } else { [1.0; 4] };
+        let tint = if !self.is_dead() { lerp_col(plain, [1.65, 0.35, 0.25, 1.0], self.hit_flash) } else { [0.62, 0.55, 0.54, 1.0] };
+        SoldierPose {
+            ground: self.world_pos(),
+            yaw: self.yaw,
+            stride,
+            phase: self.walk_phase,
+            move_angle: self.velocity.x.atan2(self.velocity.y) - self.yaw,
+            lean: if self.riding { 0.30 } else if self.dash_timer > 0.0 { 0.38 } else { 0.10 * stride },
+            recoil: self.recoil_kick,
+            reload: self.reload_progress(),
+            death: self.death_progress,
+            weapon: self.inventory.active,
+            // Hands up to the edge, and down again to push on it
+            unarmed: if let Some(g) = self.grab { Some((1.5 - 1.7 * g.t).clamp(0.0, 1.0)) } else if self.down.is_some() { Some(0.0) } else { self.riding.then_some(0.0) },
+            seated: self.riding,
+            crouch: self.crouch,
+            prone: self.prone,
+            sights: self.sights,
+            tilt: self.tilt,
+            offhand: self.offhand,
+            haul: if self.grip.laid > 0.05 { Some(Hauling::Pinned(self.grip.laid)) } else { self.haul },
+            outfit: self.outfit,
+            tint,
+        }
+    }
+
     pub fn render(&self, renderer: &mut Renderer, camera: &TacticalCamera) {
         let stats = self.inventory.active_stats();
         let weapon = self.inventory.active;
@@ -1437,7 +1492,7 @@ impl Player {
         let stride = if self.climbing() { 0.5 } else if self.airborne && !fps { 0.9 } else { run };
 
         let weapon_mat = if fps {
-            if !self.alive {
+            if !self.alive || self.thrown.off() {
                 return;
             }
             if self.scoped() || matches!(self.haul, Some(Hauling::Load(_) | Hauling::Shoulder)) {
@@ -1475,9 +1530,11 @@ impl Player {
                 None => local,
             };
             soldier::submit_viewmodel(renderer, view, local, weapon, self.reload_progress(), self.offhand, self.outfit, lerp_col([1.0; 4], flash_col, self.hit_flash * 0.5))
+        } else if self.thrown.drawn() {
+            return;
         } else {
             let plain = if self.role.is_some() { squad_tint(self.outfit) } else { [1.0; 4] };
-            let tint = if self.alive { lerp_col(plain, flash_col, self.hit_flash) } else { [0.62, 0.55, 0.54, 1.0] };
+            let tint = if !self.is_dead() { lerp_col(plain, flash_col, self.hit_flash) } else { [0.62, 0.55, 0.54, 1.0] };
             if self.inspect_weapon {
                 let at = self.world_pos() + Vec3::Y * 1.4;
                 let model = Mat4::from_translation(at) * Mat4::from_rotation_y(self.yaw);
@@ -1489,29 +1546,7 @@ impl Player {
             }
             soldier::submit_moving(
                 renderer,
-                &SoldierPose {
-                    ground: self.world_pos(),
-                    yaw: self.yaw,
-                    stride,
-                    phase: self.walk_phase,
-                    move_angle: self.velocity.x.atan2(self.velocity.y) - self.yaw,
-                    lean: if self.riding { 0.30 } else if self.dash_timer > 0.0 { 0.38 } else { 0.10 * stride },
-                    recoil: self.recoil_kick,
-                    reload: self.reload_progress(),
-                    death: self.death_progress,
-                    weapon,
-                    // Hands up to the edge, and down again to push on it
-                    unarmed: if let Some(g) = self.grab { Some((1.5 - 1.7 * g.t).clamp(0.0, 1.0)) } else { self.riding.then_some(0.0) },
-                    seated: self.riding,
-                    crouch: self.crouch,
-                    prone: self.prone,
-                    sights: self.sights,
-                    tilt: self.tilt,
-                    offhand: self.offhand,
-                    haul: self.haul,
-                    outfit: self.outfit,
-                    tint,
-                },
+                &self.pose_now(stride),
                 &self.moves,
             )
         };

@@ -625,6 +625,8 @@ mod tests {
     fn work_at(game: &mut Game, at: Vec2) {
         game.player.position = at;
         game.player.hp = game.player.max_hp;
+        // Nobody works a panel with a creature on top.
+        game.player.grip.brace();
         game.input.handle_key(KeyCode::KeyE, true);
         run(game, WORK + 0.3);
         game.input.handle_key(KeyCode::KeyE, false);

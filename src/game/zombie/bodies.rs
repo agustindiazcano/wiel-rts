@@ -69,7 +69,7 @@ impl ZombieManager {
         let (p, mut looks) = (Vec2::new(at.x, at.z), 8);
         for i in 0..self.death_timer.len() {
             let d = self.position(i).distance(p);
-            if self.death_timer[i] >= 0.0 || d > SEEN {
+            if !self.fights(i) || d > SEEN {
                 continue;
             }
             if d < CLOSE {

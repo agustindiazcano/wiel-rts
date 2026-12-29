@@ -90,7 +90,7 @@ impl ZombieManager {
         let kind = self.kind[i];
         let force = damage * PERSON / self.kilos(i);
         // Whoever is a ragdoll is pushed as one: `Limp::hit`.
-        if self.death_timer[i] >= 0.0 || force < FELT || self.flesh[i].tumble.active() {
+        if !self.fights(i) || force < FELT || self.flesh[i].tumble.active() {
             return;
         }
         let front = Vec2::new(self.yaw[i].sin(), self.yaw[i].cos());

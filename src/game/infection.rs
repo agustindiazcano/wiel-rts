@@ -217,7 +217,7 @@ impl Game {
         let mut text = StackText::<64>::new();
         let spores = self.world.map_id == MapId::Chimera && self.chimera.thick(self.player.position) > 0.0;
         let _ = match left(v, self.clears()) {
-            _ if !self.player.alive => write!(text, "THE INFECTION TOOK YOU"),
+            _ if self.player.is_dead() => write!(text, "THE INFECTION TOOK YOU"),
             Some(s) => write!(text, "{} {:.0}%   {:.0} S   USE A MEDKIT", if sick { "FEVER" } else { "INFECTED" }, v * 100.0, s),
             None if spores => write!(text, "INFECTED {:.0}%   LEAVE THE SPORES", v * 100.0),
             None => write!(text, "INFECTION RECEDING"),

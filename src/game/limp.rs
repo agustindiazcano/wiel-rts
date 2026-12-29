@@ -322,6 +322,7 @@ impl Game {
         self.limp.pool.most = if self.menu.graphics.mode() == wiel_engine::types::GraphicsMode::Toaster { MOVING_TOASTER } else { MOVING };
         let limp = &mut self.limp;
         self.zombies.go_limp(limp);
+        self.player.tumble(limp);
         self.allies.go_limp(limp);
         self.civilians.go_limp(limp);
         self.crew.go_limp(limp);
