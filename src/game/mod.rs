@@ -3141,7 +3141,7 @@ impl Game {
         let near = 1.0 - (at.distance(self.player.world_pos()) / 30.0).min(1.0);
         self.camera.add_shake(0.45 * near, 0.25);
         self.blast_growths(at, radius, damage);
-        self.zombies.blast(at, radius, damage, &mut self.flame_hits_buf);
+        self.zombies.blast(at, radius, damage, &self.world, &mut self.flame_hits_buf);
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];
             if hit.killed {
@@ -3203,7 +3203,7 @@ impl Game {
         self.effects.spawn_plasma(at);
         self.hazards.torch(Vec2::new(at.x, at.z), radius, &self.world);
         self.sound.play(impact_sfx(self.world.impact_material(at)), at);
-        self.zombies.blast(at, radius, damage, &mut self.flame_hits_buf);
+        self.zombies.blast(at, radius, damage, &self.world, &mut self.flame_hits_buf);
         let mut killed = false;
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];

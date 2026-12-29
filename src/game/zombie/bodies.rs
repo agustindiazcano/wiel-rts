@@ -169,17 +169,19 @@ impl ZombieManager {
     }
 
     /// Hostiles with the body of a person: the others fall in their own way.
-    fn falls_limp(&self, i: usize) -> bool {
+    pub(super) fn falls_limp(&self, i: usize) -> bool {
         use ZombieKind::*;
         matches!(self.kind[i], Shambler | Runner | Warrior | Brute | Soldier) && !self.kind[i].is_xeno(self.kin(i))
     }
 
     /// What falls when `i` does: from where it stands, or from the shoulder that it leaves.
-    fn form(&self, i: usize, from: Option<Loose>, death: f32, frames: &crate::game::limp::Frames) -> Form {
+    /// `bent` is how crouched it is because it is getting up.
+    pub(super) fn form(&self, i: usize, from: Option<Loose>, death: f32, bent: f32, frames: &crate::game::limp::Frames) -> Form {
         let (feet, yaw) = from.map_or((self.feet(i), self.yaw[i]), |l| (l.feet, l.yaw));
         let flesh = &self.flesh[i];
         if self.kind[i] == ZombieKind::Soldier {
             let mut p = self.soldier_pose(i, feet);
+            p.crouch = p.crouch.max(bent);
             (p.stride, p.death, p.reload, p.recoil) = (0.0, death * (1.0 - flesh.crawl), 0.0, 0.0);
             // Without the flash of the hit, which would stay.
             let shade = 1.0 - 0.30 * flesh.harm.status.wet.max(flesh.harm.status.fuel);
@@ -191,14 +193,15 @@ impl ZombieManager {
             return Form::Soldier { bones: soldier::pose(&p, frames.of(p.outfit)), outfit: p.outfit, tint: p.tint, weapon, lost: flesh.lost };
         }
         let feet = if from.is_some() { self.plank(i, feet, yaw) } else { feet };
-        let (crawl, flat) = if from.is_some() { (0.0, 1.0) } else { (flesh.crawl, death * (1.0 - flesh.crawl)) };
+        let (crawl, flat) = if from.is_some() { (0.0, 1.0) } else { (flesh.crawl.max(bent * 0.8), death * (1.0 - flesh.crawl)) };
         let [r, g, b] = self.skin(i);
         Form::infected(&Corpse { feet, yaw, size: self.scale[i], crawl, flat, lost: flesh.lost, tint: [r, g, b, 1.0] })
     }
 
-    /// Gives a ragdoll to the hostiles that have just died, and takes each one to where its body is.
+    /// Gives a ragdoll to the hostiles that have just died or been thrown, and takes each one to where its body is.
     pub fn go_limp(&mut self, limp: &mut Limp) {
         for i in 0..self.death_timer.len() {
+            self.stumble(i, limp);
             if self.death_timer[i] < 0.0 || self.flesh[i].torn || !self.falls_limp(i) {
                 self.flesh[i].limp = None;
                 continue;
@@ -214,7 +217,7 @@ impl ZombieManager {
             let mut id = self.flesh[i].limp;
             // Off a wall, it has to get to the ground first.
             let fallen = if self.flesh[i].hold.fall > 0.0 { 0.9 } else { (self.death_timer[i] / FALL).min(1.0) };
-            let body = limp.follow(&mut id, fallen, push, loose.is_some(), |frames, death| self.form(i, loose, death, frames));
+            let body = limp.follow(&mut id, fallen, push, loose.is_some(), |frames, death| self.form(i, loose, death, 0.0, frames));
             self.flesh[i].limp = id;
             let Some(k) = body else { continue };
             limp.pool.maim(k, self.flesh[i].lost);

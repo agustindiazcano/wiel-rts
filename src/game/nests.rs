@@ -98,14 +98,14 @@ mod tests {
         assert!(!nests.update(door, &world, &mut zombies));
         let awake = zombies.alive_count();
         assert!(awake >= 9 && zombies.remaining_in_wave() == 0 && nests.left(&zombies) == all);
-        zombies.blast(glam::Vec3::new(door.x, 0.5, door.y), 3.0, 1.0e5, &mut Vec::new());
+        zombies.blast(glam::Vec3::new(door.x, 0.5, door.y), 3.0, 1.0e5, &world, &mut Vec::new());
         let left = nests.left(&zombies);
         assert!(left < all);
         nests.update(away, &world, &mut zombies);
         assert_eq!((zombies.alive_count(), nests.left(&zombies)), (0, left));
         assert!(!nests.update(hive_mark(b'Q'), &world, &mut zombies) && zombies.any_alive(ZombieKind::Queen));
         let q = hive_mark(b'Q');
-        zombies.blast(glam::Vec3::new(q.x, 0.5, q.y), 12.0, 1.0e6, &mut Vec::new());
+        zombies.blast(glam::Vec3::new(q.x, 0.5, q.y), 12.0, 1.0e6, &world, &mut Vec::new());
         assert!(nests.update(q, &world, &mut zombies) && nests.cleansed);
         assert!(!nests.update(q, &world, &mut zombies));
     }

@@ -23,6 +23,7 @@ use crate::game::ballistics::{self, Zone};
 use crate::game::lean;
 use crate::game::leap::{self, Leap};
 use crate::game::munitions;
+use crate::game::shock::{Level, Shock};
 use crate::game::nav::Nav;
 use crate::game::pounce::{self, Pounce, Stage as PounceStage};
 use crate::game::targeting::Mark;
@@ -34,6 +35,7 @@ pub mod bodies;
 pub mod climb;
 pub mod flesh;
 pub mod jolt;
+mod stumble;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -1726,7 +1728,7 @@ impl ZombieManager {
                     self.death_timer[i] = f32::INFINITY;
                     continue;
                 }
-                if self.flesh[i].limp.is_none() {
+                if self.flesh[i].limp.is_none() && !self.flesh[i].tumble.active() {
                     self.drop_body(i, dt);
                     self.topple(i, world, dt);
                 }
@@ -1745,6 +1747,10 @@ impl ZombieManager {
             self.hit_flash[i] = (self.hit_flash[i] - dt * 5.5).max(0.0);
             self.attack_cooldown[i] = (self.attack_cooldown[i] - dt).max(0.0);
 
+            if self.flesh[i].tumble.active() {
+                self.find_feet(i, world);
+                continue;
+            }
             if self.instinct(i, dt, prey, world, bites) {
                 continue;
             }
@@ -2472,8 +2478,7 @@ impl ZombieManager {
                 if i >= len || self.death_timer[i] >= 0.0 {
                     return;
                 }
-                let (body, ground) = self.volumes(i);
-                if let Some((zone, t)) = ballistics::hit(&body, ground, self.yaw[i], self.scale[i], origin, dir) {
+                if let Some((zone, t)) = self.met(i, origin, dir) {
                     if t <= range && best.map_or(true, |b| t < b.2) {
                         best = Some((i, zone, t));
                     }
@@ -2482,6 +2487,15 @@ impl ZombieManager {
             s += STEP;
         }
         best
+    }
+
+    /// Where a ray meets hostile `i`.
+    fn met(&self, i: usize, origin: Vec3, dir: Vec3) -> Option<(Zone, f32)> {
+        if self.flesh[i].tumble.active() {
+            return self.flesh[i].tumble.trace(origin, dir);
+        }
+        let (body, ground) = self.volumes(i);
+        ballistics::hit(&body, ground, self.yaw[i], self.scale[i], origin, dir)
     }
 
     fn volumes(&self, i: usize) -> (ballistics::Body, Vec3) {
@@ -2969,6 +2983,9 @@ impl ZombieManager {
 
     /// Where to aim to hit a zone of hostile `i`.
     pub fn aim_point(&self, i: usize, zone: Zone) -> Vec3 {
+        if self.flesh[i].tumble.active() {
+            return self.flesh[i].tumble.aim(zone);
+        }
         let (body, ground) = self.volumes(i);
         ballistics::aim_point(&body, ground, self.yaw[i], self.scale[i], zone)
     }
@@ -3049,8 +3066,9 @@ impl ZombieManager {
         killed
     }
 
-    /// Explosion at `center`: full damage in the middle, a third at the edge.
-    pub fn blast(&mut self, center: Vec3, radius: f32, damage: f32, out_hits: &mut Vec<BulletHit>) {
+    /// Explosion at `center`: full damage in the middle, a third at the edge, and little behind something solid. Those
+    /// that live take a step back or fly: `Shock::level`.
+    pub fn blast(&mut self, center: Vec3, radius: f32, damage: f32, world: &World, out_hits: &mut Vec<BulletHit>) {
         out_hits.clear();
         let c = Vec2::new(center.x, center.z);
         for i in 0..self.death_timer.len() {
@@ -3065,15 +3083,27 @@ impl ZombieManager {
             if self.death_timer[i] >= 0.0 || d > radius || self.hidden(i) {
                 continue;
             }
-            let push = (self.position(i) - c).normalize_or(Vec2::Y) * profile(self.kin(i), self.kind[i]).knockback * 1.6;
+            let shock = Shock { at: center, radius, damage };
+            // Bunkers count apart, and nothing hides the giants.
+            let nest = matches!(self.post[i], Post::Nest(_));
+            let kilos = self.kilos(i);
+            let open = if nest || kilos > 1000.0 { 1.0 } else { shock.open(world, self.feet(i), if self.is_down(i) { 0.6 } else { 1.8 * self.scale[i] }) };
+            let push = (self.position(i) - c).normalize_or(Vec2::Y) * profile(self.kin(i), self.kind[i]).knockback * 1.6 * open;
             self.vel_x[i] += push.x;
             self.vel_z[i] += push.y;
-            self.stagger[i] = self.stagger[i].max(0.45 * self.weight(i));
-            let cover = if matches!(self.post[i], Post::Nest(_)) && d > 2.6 { 0.35 } else { 1.0 };
+            self.stagger[i] = self.stagger[i].max(0.45 * self.weight(i) * open);
+            let cover = if nest && d > 2.6 { 0.35 } else { 1.0 };
             let share = (d / radius).clamp(0.0, 1.0);
-            let hit = damage * cover * (1.0 - 0.67 * share);
+            let hit = shock.hurts(share, open) * cover;
             let killed = self.hurt(i, hit);
-            self.rend(i, center, hit, share, killed);
+            if open > 0.5 {
+                self.rend(i, center, hit, share, killed);
+            }
+            if !killed && self.can_fly(i) {
+                if let Level::Thrown(v) = shock.level(self.feet(i) + Vec3::Y, share, open, kilos, hit / self.max_hp[i].max(1.0), false) {
+                    self.knock_down(i, v, 0.0);
+                }
+            }
             out_hits.push(BulletHit { pos: self.aim_point(i, Zone::Torso), killed, kind: self.kind[i], zone: Zone::Torso });
         }
     }
@@ -3346,7 +3376,7 @@ impl ZombieManager {
         let len = self.death_timer.len();
         for i in 0..len {
             // Whoever has a ragdoll is drawn with the others: `Limp`.
-            if self.flesh[i].torn || self.ducted(i) || self.flesh[i].limp.is_some() {
+            if self.flesh[i].torn || self.ducted(i) || self.flesh[i].limp.is_some() || self.flesh[i].tumble.active() {
                 continue;
             }
             let px = self.pos_x[i];
