@@ -138,22 +138,38 @@ impl Game {
             }
         }
 
-        // 2. Hostiles near closed/welded/barricaded openings batter them down
+        // 2. Hostiles near closed/welded/barricaded openings batter them down (scaled by material & breach power)
         if !self.world.barriers.list.is_empty() {
             let n_open = self.world.barriers.list.len();
             for oi in 0..n_open {
-                if !self.world.barriers.list[oi].blocks_enemies() {
+                let open = self.world.barriers.list[oi];
+                if !open.blocks_enemies() {
                     continue;
                 }
-                let opos = self.world.barriers.list[oi].flat();
-                if let Some(zi) = self.zombies.find_nearest_alive(opos, 2.1) {
-                    let zpos = self.zombies.position(zi);
-                    if zpos.distance(opos) < 2.1 {
-                        if self.world.barriers.list[oi].damage(26.0 * dt) {
-                            nav_dirty = true;
-                            self.engineer.say("BARRIER BREACHED!");
-                        }
+                let opos = open.flat();
+                let mat_req: u8 = match (open.kind, open.state) {
+                    (OpeningKind::SciFiDoor, OpeningState::Welded) => crate::game::nav::WALL_HEAVY,
+                    (OpeningKind::SciFiDoor, _) | (OpeningKind::WoodDoor, OpeningState::Barricaded) => crate::game::nav::WALL_BRICK,
+                    (OpeningKind::WoodDoor, _) | (OpeningKind::Window, OpeningState::Barricaded) => crate::game::nav::WALL_WOOD,
+                    _ => crate::game::nav::WALL_LIGHT,
+                };
+                let mut dps = 0.0_f32;
+                let mut hitters = 0u32;
+                self.zombies.for_each_within(opos, 2.4, |zi, _| {
+                    if hitters >= 4 {
+                        return;
                     }
+                    let kind = self.zombies.kind_of(zi);
+                    let xeno = self.zombies.is_xeno_at(zi);
+                    let bp = crate::game::wits::breach_power(kind, xeno);
+                    let mult = crate::game::wits::breach_dps_mult(kind);
+                    let eff = if bp >= mat_req { 1.0 } else { 0.25 };
+                    dps += 22.0 * mult * eff;
+                    hitters += 1;
+                });
+                if dps > 0.0 && self.world.barriers.list[oi].damage(dps * dt) {
+                    nav_dirty = true;
+                    self.engineer.say("BARRIER BREACHED!");
                 }
             }
         }
@@ -637,7 +653,7 @@ impl Game {
             .find(|v| v.needs_repair() && Vec2::new(v.pos.x, v.pos.z).distance(ppos) <= VEHICLE_REACH)
         {
             let mut msg = StackText::<96>::new();
-            let _ = write!(msg, "{} [{:.0}/{:.0} HP]  EQUIP REPAIR KIT OR WELDER (Q) TO REPAIR", v.spec().name, v.hp, v.max_hp);
+            let _ = write!(msg, "{} {:.0} HP  FLATS {}  ENGINE {:.0}%  KIT (Q) {:.1} S", v.name(), v.hp, v.faults.flats.count_ones(), 100.0 - v.faults.engine / 1.1, v.work_left()/55.0);
             draw_text_centered(renderer, msg.as_str(), 0.5, 0.78, 0.0056, 0.015, [0.55, 0.88, 1.0, 0.95]);
         }
     }

@@ -1003,6 +1003,7 @@ impl DebugConsole {
             }
             "tactics" => game.report_tactics(),
             "drill" => game.drill_command(parts.get(1).copied().unwrap_or("info"), parts.get(2).copied().unwrap_or("still")),
+            "director" => game.zombies.director.report(&game.nav.tactical),
             "soldiers" => {
                 let (n, d) = (num(1).unwrap_or(4.0) as usize, num(2).unwrap_or(28.0));
                 let (at, ahead) = (game.player.position, game.player.forward_xz());
@@ -1141,6 +1142,30 @@ impl DebugConsole {
             "tpose" => game.player.bind_pose = on(1),
             "inspect" => game.player.inspect_weapon = on(1),
             "sights" => game.input.right_down = on(1),
+            "garage" => {
+                if let Some(car) = game.vehicles.list.iter().find(|v| v.saloon()) {
+                    let shot = match parts.get(1).copied() {
+                        Some("tire") => Some(Vec3::new(3.0,0.35,1.62)),
+                        Some("pane") => Some(Vec3::new(3.0,1.28,0.59)),
+                        _ => None,
+                    };
+                    if let Some(offset) = shot {
+                        let origin = car.pos + car.rotation() * offset;
+                        let dir = car.rotation() * -Vec3::X;
+                        game.fire_bullet(origin, origin, dir, 10.0, 45.0, Some(WeaponKind::Pistol));
+                    }
+                }
+                for v in game.vehicles.list.iter_mut().filter(|v| v.kind.rolls()) {
+                    if v.saloon() {
+                        match parts.get(1).copied() {
+                            Some("open") => v.faults.open = 63,
+                            Some("close") => v.faults.open = 0,
+                            _ => {}
+                        }
+                    }
+                    println!("[console] {} hp={} flats={} glass={} open={} work={}",v.name(),v.hp,v.faults.flats,v.faults.glass,v.faults.open,v.work_left());
+                }
+            }
             "fire" => game.input.left_down = on(1),
             "key" => {
                 if let Some(code) = parts.get(1).copied().and_then(key_code) {

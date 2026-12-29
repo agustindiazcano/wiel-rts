@@ -138,6 +138,23 @@ impl Game {
     pub(super) fn guide_hostiles(&mut self, dt: f32) {
         self.zombies.tuning = self.menu.threat.senses;
         self.direct_stalker(dt);
+        // Refresh player & squad view cones on the coarse 4 m tactical grid (zero heap allocs).
+        if self.zombies.alive_count() > 0 {
+            let mut viewers = [crate::game::tactics_grid::Viewer { pos: Vec2::ZERO, forward: Vec2::Y, range: 0.0, cos_half: 0.5 }; 24];
+            let mut nv = 0usize;
+            for p in self.prey.iter().take(24) {
+                if p.gaze.length_squared() > 0.01 {
+                    viewers[nv] = crate::game::tactics_grid::Viewer {
+                        pos: p.pos,
+                        forward: p.gaze.normalize_or(Vec2::Y),
+                        range: 28.0,
+                        cos_half: 0.55, // ~113° forward cone
+                    };
+                    nv += 1;
+                }
+            }
+            self.nav.tactical.refresh_sight(&viewers[..nv]);
+        }
         let hunted = self.prey.len().min(self.zombies.hunted);
         let mut leads = [Vec2::ZERO; 8];
         let n = if self.tactics.stealth || self.zombies.closed { self.zombies.leads(&mut leads) } else { 0 };

@@ -75,12 +75,12 @@ impl Status {
         self.fire > 0.0
     }
 
-    /// Into the water, or under a splash of it: the fire goes out and the rest washes off.
+    /// Into the water, or under a splash of it: ordinary fire goes out while burning fuel floats.
     pub fn douse(&mut self, share: f32) {
         self.wet = self.wet.max(share);
-        self.fuel = (self.fuel - share * 0.5).max(0.0);
+        if !self.burning() { self.fuel = (self.fuel - share * 0.5).max(0.0); }
         self.poison = (self.poison - share * 0.3).max(0.0);
-        if self.wet > DAMP {
+        if self.wet > DAMP && self.fuel < DAMP {
             self.fire = 0.0;
         }
     }
@@ -240,7 +240,10 @@ mod tests {
         assert_eq!(wet, 0.0);
         let mut s = lit(0.0, 1.0);
         s.douse(1.0);
-        assert!(!s.burning() && s.fuel < 0.6);
+        assert!(s.burning());
+        let mut ordinary = lit(0.0, 0.0);
+        ordinary.douse(1.0);
+        assert!(!ordinary.burning());
         // Fuel over wet clothes burns all the same
         assert!(lit(1.0, 0.8).burning());
     }

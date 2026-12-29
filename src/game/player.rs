@@ -1010,13 +1010,14 @@ impl Player {
         drive: Option<Drive>,
     ) -> Option<ShotFired> {
         let aim = drive.map_or(aim, |d| d.aim);
-        let trigger = drive.map_or(input.left_down, |d| d.fire);
+        let tap = drive.is_none() && self.fire_mode == FireMode::Semi && input.left_just_pressed;
+        let trigger = drive.map_or(input.left_down || tap, |d| d.fire);
         self.dry = false;
         self.burdened = self.inventory.pack.weight() > items::CARRY;
         let (_, recoil_recover) = self.inventory.active.recoil_profile();
         self.hit_flash = (self.hit_flash - dt * 4.5).max(0.0);
         self.muzzle_flash = (self.muzzle_flash - dt * 16.0).max(0.0);
-        self.recoil = (self.recoil - dt * recoil_recover).max(0.0);
+        self.recoil = (self.recoil - dt * recoil_recover * if camera.is_fps() { 0.39 } else { 1.0 }).max(0.0);
         self.recoil_kick = (self.recoil_kick - dt * 11.0).max(0.0);
         self.fire_cooldown = (self.fire_cooldown - dt).max(0.0);
         self.dash_cooldown = (self.dash_cooldown - dt).max(0.0);
@@ -1327,7 +1328,7 @@ impl Player {
         }
 
         // Shooting (LMB) with fire mode selector (Auto / Burst / Semi)
-        let just_pulled = trigger && !self.trigger_held;
+        let just_pulled = trigger && (tap || !self.trigger_held);
         self.trigger_held = trigger;
         if just_pulled && self.fire_mode == FireMode::Burst && drive.is_none() {
             self.burst_left = 3;
@@ -1351,7 +1352,8 @@ impl Player {
         // Through a telescopic sight the bullet goes where the cross points.
         let steady = if stats.zoom_fov.is_some() { 0.985 } else { 0.82 };
         let steady_scope = world.map_id == super::ids::MapId::Leo && self.scoped();
-        let max_spread = (if steady_scope { 0.001 } else { stats.spread }) * move_mult * (0.55 + self.recoil * 1.25) * (1.0 - steady * self.sights) * self.steadiness();
+        let cone = if camera.is_fps() && stats.pellets == 1 { 0.36 + self.recoil * 1.42 } else { 0.55 + self.recoil * 1.25 };
+        let max_spread = (if steady_scope { 0.001 } else { stats.spread }) * move_mult * cone * (1.0 - steady * self.sights) * self.steadiness();
         self.last_spread = max_spread;
 
         let ready = self.inventory.active != WeaponKind::Gatling || self.spin >= 1.0;
@@ -1373,7 +1375,11 @@ impl Player {
 
             self.ammo = self.inventory.active_ammo();
             self.burst_left = self.burst_left.saturating_sub(1);
-            self.fire_cooldown = stats.fire_interval;
+            // Self-loading actions cycle between clicks. Pumps, bolts and launchers still need time.
+            let click = drive.is_none() && self.fire_mode == FireMode::Semi && matches!(self.inventory.active,
+                WeaponKind::Pistol | WeaponKind::Colt | WeaponKind::Luger | WeaponKind::Garand | WeaponKind::CarbineM1 |
+                WeaponKind::AssaultRifle | WeaponKind::Smg | WeaponKind::Thompson | WeaponKind::Mp40);
+            self.fire_cooldown = if click { 0.0 } else { stats.fire_interval };
             self.muzzle_flash = 1.0;
             let (recoil_step, _) = self.inventory.active.recoil_profile();
             self.recoil = (self.recoil + recoil_step).min(1.0);
@@ -1423,11 +1429,14 @@ impl Player {
                 (muzzle, muzzle, dir.normalize())
             };
             let side = base.cross(Vec3::Y).normalize_or(Vec3::X);
-            let mut off = || rng.gen_range(-max_spread..max_spread);
-            let dir = (base + side * off() + side.cross(base) * off()).normalize_or(base);
+            let offset = Vec2::from_angle(rng.gen_range(0.0..std::f32::consts::TAU)) * max_spread * rng.gen::<f32>().sqrt();
+            let dir = (base + side * offset.x + side.cross(base) * offset.y).normalize_or(base);
             let grip = (1.0 - 0.45 * self.sights) * self.steadiness() * if steady_scope { 0.20 } else { 1.0 };
             let kick = Vec2::new(rng.gen_range(-1.0..1.0) * stats.kick[1], rng.gen_range(0.75..1.25) * stats.kick[0]) * grip;
-            self.recoil_recover_pitch = (self.recoil_recover_pitch + kick.y * 0.55).min(0.14);
+            let kick = if camera.is_fps() {
+                self.recoil_recover_pitch = (self.recoil_recover_pitch + kick.y * 0.78).min(0.14);
+                kick * Vec2::new(0.38 + self.recoil, 1.0 + 0.36 * self.recoil)
+            } else { kick };
 
             return Some(ShotFired {
                 muzzle,
@@ -1597,6 +1606,20 @@ mod tests {
 
     fn walk(p: &mut Player, world: &World, camera: &TacticalCamera, dir: Vec2) {
         p.update(DT, &InputState::new(), camera, world, None, Some(Drive { dir, ..Drive::default() }));
+    }
+
+    #[test]
+    fn rapid_pistol_clicks_and_held_trigger() {
+        let (world, camera, mut p) = street();
+        let mut input = InputState::new();
+        input.left_down = true;
+        let before = p.ammo;
+        assert!(p.update(DT, &input, &camera, &world, None, None).is_some());
+        assert!(p.update(DT, &input, &camera, &world, None, None).is_none());
+        input.left_just_pressed = true;
+        input.left_down = false;
+        assert!(p.update(DT, &input, &camera, &world, None, None).is_some());
+        assert_eq!(p.ammo, before - 2);
     }
 
     #[test]

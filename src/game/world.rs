@@ -968,6 +968,30 @@ impl World {
         nearest.1
     }
 
+    /// Whether `p` is natural/soft ground (soil, sand, snow, mud, grass, biomass) that burrowing
+    /// creatures can dig into and emerge from, as opposed to concrete/asphalt/metal decking.
+    pub fn soft_ground(&self, p: Vec2) -> bool {
+        if !self.walkable(p) || self.indoors(Vec3::new(p.x, terrain_height(p.x, p.y), p.y)) {
+            return false;
+        }
+        let natural = matches!(
+            self.map_id,
+            MapId::EarthOutpost
+                | MapId::AlienHive
+                | MapId::Jungle
+                | MapId::Antarctica
+                | MapId::Desert
+                | MapId::Terraformation
+                | MapId::HiveWorld
+                | MapId::Chimera
+                | MapId::Normandy
+                | MapId::SnowTown
+                | MapId::Town
+                | MapId::Custom
+        );
+        natural && self.resolve_circle(p, 0.55).distance_squared(p) < 0.04
+    }
+
     /// Solid boxes around `p`. Some may come more than once.
     pub fn near(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
         if let Some(city) = &self.city {
@@ -1071,7 +1095,11 @@ impl World {
     }
 
     /// `resolve_circle` for somebody who clears whatever ends below `reach`.
-    pub fn resolve_circle_above(&self, mut pos: Vec2, radius: f32, reach: f32) -> Vec2 {
+    pub fn resolve_circle_above(&self, pos: Vec2, radius: f32, reach: f32) -> Vec2 {
+        self.foothold(self.resolve_object(pos, radius, reach), 0.3)
+    }
+
+    fn resolve_object(&self, mut pos: Vec2, radius: f32, reach: f32) -> Vec2 {
         // Two relaxation passes keep corner sliding silky smooth.
         for _ in 0..2 {
             let cur = pos;
@@ -1090,7 +1118,7 @@ impl World {
         let limit = if self.city.is_some() { self.walk_half } else { self.arena_half_size } - radius;
         pos.x = pos.x.clamp(-limit, limit);
         pos.y = pos.y.clamp(-limit, limit);
-        self.foothold(pos, 0.3)
+        pos
     }
 
     /// `resolve_circle` for whoever swims or flies: walls stop it, water does not.

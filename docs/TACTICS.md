@@ -110,30 +110,30 @@ There is **no planner** (GOAP) here: with a list of goals this short, a fixed or
 ## How well the squad uses cover today
 `drill SCENE [still|moves|holds]` sets a fixed fight and measures it: five soldiers against eight riflemen 30 m away, replaced as they fall. `still`: the player does not move. `moves`: they run 9 m to a side and back, with stops. `holds`: everybody is told to hold after six seconds. The scenes are a street, a car park and the ground floor of the flats of TOWN, and a field of RED MESA.
 
-Before any change, 12 fights of 30 s of each kind, with fixed seeds:
+Before any change to the squad, with the enemies of pull request 116, 12 fights of 30 s of each kind, with fixed seeds:
 
 | Scene | Player | Protected | In a place of cover | Walked to follow, m per minute | Places left per fight | Hurt |
 |---|---|---|---|---|---|---|
-| Street | still | 14% | 14% | 8 | 1 | 23 |
-| Street | moves | 0% | 0% | 178 | 5 | 37 |
-| Street | holds | 13% | 1% | 8 | 1 | 23 |
-| Cars | still | 89% | 80% | 6 | 17 | 93 |
-| Cars | moves | 83% | 52% | 43 | 20 | 85 |
-| Cars | holds | 95% | 14% | 2 | 5 | 28 |
-| House | still | 94% | 0% | 2 | 0 | 0 |
-| House | moves | 78% | 4% | 126 | 9 | 97 |
-| House | holds | 94% | 0% | 2 | 0 | 0 |
-| Field | still | 64% | 17% | 4 | 0 | 21 |
-| Field | moves | 50% | 6% | 107 | 13 | 31 |
-| Field | holds | 68% | 3% | 4 | 1 | 20 |
+| Street | still | 14% | 14% | 9 | 1 | 23 |
+| Street | moves | 0% | 0% | 171 | 5 | 35 |
+| Street | holds | 12% | 1% | 9 | 1 | 23 |
+| Cars | still | 89% | 80% | 7 | 19 | 100 |
+| Cars | moves | 65% | 41% | 52 | 17 | 133 |
+| Cars | holds | 95% | 14% | 2 | 5 | 43 |
+| House | still | 96% | 0% | 2 | 0 | 3 |
+| House | moves | 78% | 4% | 126 | 8 | 115 |
+| House | holds | 96% | 0% | 2 | 0 | 3 |
+| Field | still | 81% | 18% | 3 | 0 | 29 |
+| Field | moves | 57% | 6% | 101 | 13 | 41 |
+| Field | holds | 83% | 2% | 3 | 1 | 28 |
 
 *Protected*: at least half of the body is hidden from the closest rifleman. *Hurt*: health lost by the whole squad in a fight.
 
 - When the player moves, following wins over cover: 20 times more meters or so in the street, and most of the places are left because the player got away from them.
-- Among cars, 11 of the 17 places are left because the squad takes the fight for over: `calm` only counts whom somebody sees, and riflemen behind a car are not seen for 4 s.
-- Told to hold (`H`), everybody forgets the place of cover (5 of 5). They stay where they are, so here they were not hurt more, but they stop rising and hiding, and shoot down half as many.
+- Among cars, 12 of the 19 places are left because the squad takes the fight for over: `calm` only counts whom somebody sees, and riflemen behind a car are not seen for 4 s.
+- Told to hold (`H`), everybody forgets the place of cover (5 of 5). They stay where they are, so here they were not hurt more, but they stop rising and hiding, and among cars they shoot down 4.5 instead of 7.8.
 - Going up to a closer cover without an order happens once per fight: it is not what makes them wander.
-- Hardly anybody falls in 30 s (0.2 per fight at most): compare health lost and not the fallen.
+- Hardly anybody falls in 30 s (0.4 per fight at most): compare health lost and not the fallen.
 
 Run it again with `cargo test --profile iter drill::tests::numbers -- --ignored --nocapture` (`DRILL_SEEDS`, 6 by default; 12 take two minutes).
 
