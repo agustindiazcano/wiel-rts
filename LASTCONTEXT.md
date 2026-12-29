@@ -2,15 +2,13 @@
 
 > **Last updated**: 2026-12-29
 
-<<<<<<< HEAD
 ## Combat HUD, command strip & FPS/shoulder UI pass (2026-12-29, branch `feat/field-interface-ops`)
 - Unified the battle instruments and command strip in `src/game/combat_ui.rs` so the squad roster cards and their click targets share one geometry (`soldier`, `action`, `clicked_unit`, `clicked_order`), paired each selected/hovered soldier card with a numbered world-space marker, wired clickable command buttons (`F1 ALL`, `F2 CLEAR`, `F3 REGROUP`, `H HOLD`, `T AIM`, `R FIRE RULES`) through the same keyboard handlers in `src/game/mod.rs`, and moved the longer shortcut lists behind hold-`F6` (`CONTROLS` overlay).
 - Refined the tactical/FPS/shoulder/scoped HUD (`combat_ui.rs`, `hud.rs`, `effects.rs`, `ui.rs`, `bag.rs`, `shop.rs`, `menu.rs`): shortcut prompts and squad/gold/level strip hide when aiming down sights or scoped, compass and motion tracker use a lighter slate palette, and `combat_ui.rs` clamps the bottom-left weapon block to `0.172` in Command view so it clears `01 RIFLE` and `F1 ALL` at 4:3 (`960x720`) as well as 16:9 (`1280x720`) and hides the unit hover notice while `F6` is held.
 - Fixed module wiring in `src/game/mod.rs` (declared `combat_ui` and `studio`, removed stray `weapon_anim` from the concurrent branch).
 - Verified in `C:\Users\lucas\Downloads\wiel-ui-check`: `cargo build --profile iter` passed (0 warnings), 28/28 focused UI tests passed (`combat_ui`, `hud`, `bag`, `menu`, `workshop`, `ui`), and all 14 views of `sandbox/operations_tour.txt` were captured and visually verified at both `1280x720` and `960x720`.
+- When it was joined with #114, the squad cards of #114 stayed (`clicked_unit_card`, with the leader); the rest of this pass was already in it.
 
-||||||| merged common ancestors
-=======
 ## Enemy AI Overhaul — Phases 1–5 (2026-12-29, branch `feat/enemy-ai-overhaul`)
 - Authored [docs/AI_OVERHAUL_PLAN.md](docs/AI_OVERHAUL_PLAN.md) and implemented all 5 phases across [src/game/tactics_grid.rs](src/game/tactics_grid.rs), [src/game/director.rs](src/game/director.rs), [src/game/nav.rs](src/game/nav.rs), [src/game/wits.rs](src/game/wits.rs), [src/game/zombie.rs](src/game/zombie.rs), [src/game/zombie/instinct.rs](src/game/zombie/instinct.rs), [src/game/engineer.rs](src/game/engineer.rs), [src/game/world.rs](src/game/world.rs), [src/game/tactics.rs](src/game/tactics.rs), [src/game/mod.rs](src/game/mod.rs), and [src/game/console.rs](src/game/console.rs):
   - **Phase 1**: Coarse 4 m zero-alloc `TacticalGrid` (`fire`, `death`, `sight`), 2 m half-res Dial's Algorithm weighted `prey_flank` & `prey_breach` flow fields, threat-gated `Nav::clear()` bypass, and `SpatialGrid` fixes for $O(N^2)$ corpse-feasting, alarm-broadcast, and bullet-suppression scans.
@@ -35,7 +33,6 @@
   - Rendered via dedicated `ThermalBeam` pool (white-gold core + molten orange sheath + expanding thermal shockwave rings + triple dynamic point lights + heavy heat shimmer + molten slag fountain + blackbody fire plumes + glowing scorch crater).
   - **Verified**: `cargo build --profile iter` compiled cleanly (`target/iter/wiel_rts.exe`); visually verified via headless Vulkan GPU captures (`1280×720`, `HIGH`) covering the Melta Gun model, Armory shop, zombie glossy crimson blood pools & clean blackbody explosion gore, per-entity `BulletHit::xeno` yellowish-green alien molecular acid & glowing acid puddles on any map, Skyrim/Fallout-style `project_splatter` wall/terrain blood/acid/oil decals & `bleed_trails` wounded bleeding/dripping, robot electric short-circuit arcs + golden sparks (`chispas`) + dark glossy death oil pools, Plasma Rifle, and Melta Gun FPS thermal beam.
 
->>>>>>> origin/main
 ## 3D interface (2026-12-29, branch `feat/field-interface`)
 - The first interface looked too similar to the previous one. The new direction follows the author's portfolio. See `docs/UI_PLAN.md`. The menu now stages a VTOL over a coral disc. Inventory and armory previews use the actual game models through `studio.rs`. Dynamic values retain the engine font, with fixed titles generated from `tools/interface_titles.py`.
 - Inventory keeps the two-pack interaction. With one pack, click to pin an item and move across the right pane to turn its model. A flat illustration stands in for items without meshes and for the dragged item.
@@ -45,13 +42,6 @@
 - Inventory first. Six focus tabs keep the spatial grid intact, a load report fills the unused second pane, and quick slots and action buttons use the selected item. See `CONTROLS.md`.
 - F8 cycles Tactical, Suit and Wrist. Tactical is the default. See `docs/UI_PLAN.md` for research and trade-offs. The map browser supports category filters. Shared controls, graphics settings, shop and editor use the field palette.
 - The iter build and 35 focused tests passed. The full suite passed 641 with 10 ignored before a small adjustment to clear command hints. Headless tour at 1280x720 and 960x720 with `sandbox/field_tour.txt`. Physical mouse and movement playtesting remains open.
-<<<<<<< HEAD
-||||||| merged common ancestors
-||||||||| af52b25
-> **Last updated**: 2026-12-28
-=========
-> **Last updated**: 2026-12-29
-=======
 
 ## Upgraded weapon muzzle effects, per-weapon dynamic lighting, blackbody fire, procedural weapon animations & diegetic unit UI (2026-12-29, branch `feat/weapon-fire-effects`)
 - **Diegetic unit health bars & fast-access unit card bar (`src/game/effects.rs`, `src/game/combat_ui.rs`, `src/game/allies.rs`, `src/game/mod.rs`)**: replaced flat world-space HP rectangles with distance-scaled 4-segment diegetic visor health bars (corner L-brackets, specular top highlight, dynamic health color ramp, bright damage tip pip, selection glow, and downed medical badge); added an always-accessible diegetic fast-access unit bar (Total War / Dawn of War / Men of War style) with modeled procedural vector unit icons (`Leader`, `Rifle`, `Smg`, `Gunner`, `Medic`), callsign + live combat state pills, 4-segment HP bars, world-space hover/selection callsign tethers, and click/`Shift`-click selection in both tactical and command views.
@@ -60,7 +50,6 @@
 - **Transient dynamic light pool & blackbody `Sprite` fire/gunsmoke (`src/game/effects.rs`, `src/game/ordnance.rs`)**: zero-allocation `MuzzleLight` pool (`MAX_MUZZLE_LIGHTS = 24`, spatial coalescing within `0.8 m` so rapid fire doesn't starve other shooters, quadratic decay, optional `push_heat_source`) and `FlameSprite` pool (`MAX_FLAME_SPRITES = 256`) using `wiel_engine`'s `sprite.wgsl` physical blackbody fire + 6-way smoke + additive volumetric glow halos. Upgraded `spawn_flame_jet` from 5 octahedra to a roaring blackbody fire stream with travelling firelights, heat shimmer, and downrange `Ordnance::lick`. Added flickering warm point lights + heat shimmer to active simulated `Pyre`s in `ordnance.rs`.
 - **Multi-plane volumetric muzzle flashes & full shooter wiring (`src/game/soldier.rs`, `player.rs`, `allies.rs`, `dday.rs`, `mod.rs`, `exosuit.rs`, `outpost.rs`)**: replaced single octahedron flashes with `soldier::submit_muzzle_flash` (elongated hot core + crossed transverse flash-hider star petals) and wired player, allied squad, enemy riflemen, exosuit (Gatling + rockets + flamer), tank/vehicle cannons, outpost turrets, and plasma cyan tracers. Shotguns emit once per trigger pull instead of once per pellet.
 - **Verified**: `cargo build --profile iter` compiled with 0 warnings; 5/5 targeted unit tests passed (`every_weapon_has_muzzle_profile_and_lighting`, `weapon_muzzle_emits_light_sprites_and_coalesces`, `flame_jet_emits_blackbody_sprites_and_travelling_lights`, `plumes_play_their_part_of_the_sheet`, `muzzle_matches_idle_weapon_matrix`); launched live game window on `EARTH OUTPOST`.
->>>>>>> origin/main
 
 ## FPS and ground vehicle service (2026-12-29)
 
