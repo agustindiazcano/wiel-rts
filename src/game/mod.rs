@@ -95,6 +95,7 @@ pub mod sound;
 mod terrain_tests;
 pub mod sea_route;
 pub mod squad;
+pub mod struts;
 pub mod stalker;
 pub mod tactics;
 pub mod targeting;

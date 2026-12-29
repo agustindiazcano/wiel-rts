@@ -4,6 +4,8 @@
 //! Walls run through the middle of the 1 m cells of the paths (`x` or `z` ending in .5) and doors are
 //! at least 1.6 m wide, so whoever follows the paths fits everywhere.
 
+pub mod panels;
+
 use std::sync::LazyLock;
 
 use glam::{Quat, Vec2, Vec3};
@@ -1169,7 +1171,7 @@ static MESHES: LazyLock<Vec<(Kind, u8, Part)>> = LazyLock::new(|| {
 });
 
 pub fn count() -> usize {
-    MESHES.len()
+    MESHES.len() + panels::count()
 }
 
 /// Position of a mesh among those of the town.
@@ -1178,6 +1180,9 @@ pub fn mesh(kind: Kind, storey: u8, part: Part) -> Option<usize> {
 }
 
 pub fn build(k: usize) -> MeshData {
+    if let Some(k) = k.checked_sub(MESHES.len()) {
+        return panels::build(k);
+    }
     let (kind, storey, part) = MESHES[k];
     let plan = plan(kind);
     let mut b = MeshBuilder::new(MAT_PLAIN);
@@ -1207,6 +1212,9 @@ pub fn build(k: usize) -> MeshData {
 }
 
 pub fn traits(k: usize) -> MeshTraits {
+    if let Some(k) = k.checked_sub(MESHES.len()) {
+        return panels::traits(k);
+    }
     MeshTraits { kind: MeshKind::Full, organic: false, casts_shadow: MESHES[k].2 == Part::Shell, water: false, shadow_mesh: None }
 }
 
@@ -1418,8 +1426,7 @@ mod tests {
     fn plans_have_solid_boxes_and_light_meshes() {
         for k in 0..count() {
             let m = build(k);
-            let (kind, storey, part) = MESHES[k];
-            println!("{kind:?} {storey} {part:?}: {} tris", m.indices.len() / 3);
+            println!("{:?}: {} tris", MESHES.get(k), m.indices.len() / 3);
             assert!(m.vertices.len() < 60_000 && !m.indices.is_empty());
         }
         for kind in KINDS {
