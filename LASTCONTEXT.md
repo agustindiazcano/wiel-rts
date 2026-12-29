@@ -2,10 +2,9 @@
 
 > **Last updated**: 2026-12-29
 
-## How the squad uses cover, measured (2026-12-29, branch `feat/cover-diagnosis`)
-- Step 1 of phase 2 (cover, AI and destruction). Nothing changes in the game: `drill.rs` has four fixed scenes and a meter. Numbers and causes in `docs/TACTICS.md`.
-- Causes: the squad follows the player before keeping its cover; `calm` ends the fight when nobody is in sight for 4 s; `hold` calls `leave_cover`.
-- Next: ways of following (close, by bounds, stay), then stillness, then placing soldiers with a drag of the right button.
+## The game closed at start: C kernels of another worktree (2026-12-29)
+- `target/iter/wiel_rts.exe` panicked in `kernels.rs` (`left: 4, right: 3`). The worktree `../wiel-rts-ai-pr` (`WK_ABI` 4) had been built into the `target/` of this checkout (`WK_ABI` 3). Cargo reused its C objects because the files of `csrc/` here were older than that build. The blood changes had nothing to do with it.
+- Fix: `touch csrc/wiel_kernels.c` and build again. **Never build one worktree with the `target/` of another.** After building, start the game: this does not show when compiling.
 
 ## Combat HUD, command strip & FPS/shoulder UI pass (2026-12-29, branch `feat/field-interface-ops`)
 - Unified the battle instruments and command strip in `src/game/combat_ui.rs` so the squad roster cards and their click targets share one geometry (`soldier`, `action`, `clicked_unit`, `clicked_order`), paired each selected/hovered soldier card with a numbered world-space marker, wired clickable command buttons (`F1 ALL`, `F2 CLEAR`, `F3 REGROUP`, `H HOLD`, `T AIM`, `R FIRE RULES`) through the same keyboard handlers in `src/game/mod.rs`, and moved the longer shortcut lists behind hold-`F6` (`CONTROLS` overlay).
@@ -55,6 +54,11 @@
 - **Transient dynamic light pool & blackbody `Sprite` fire/gunsmoke (`src/game/effects.rs`, `src/game/ordnance.rs`)**: zero-allocation `MuzzleLight` pool (`MAX_MUZZLE_LIGHTS = 24`, spatial coalescing within `0.8 m` so rapid fire doesn't starve other shooters, quadratic decay, optional `push_heat_source`) and `FlameSprite` pool (`MAX_FLAME_SPRITES = 256`) using `wiel_engine`'s `sprite.wgsl` physical blackbody fire + 6-way smoke + additive volumetric glow halos. Upgraded `spawn_flame_jet` from 5 octahedra to a roaring blackbody fire stream with travelling firelights, heat shimmer, and downrange `Ordnance::lick`. Added flickering warm point lights + heat shimmer to active simulated `Pyre`s in `ordnance.rs`.
 - **Multi-plane volumetric muzzle flashes & full shooter wiring (`src/game/soldier.rs`, `player.rs`, `allies.rs`, `dday.rs`, `mod.rs`, `exosuit.rs`, `outpost.rs`)**: replaced single octahedron flashes with `soldier::submit_muzzle_flash` (elongated hot core + crossed transverse flash-hider star petals) and wired player, allied squad, enemy riflemen, exosuit (Gatling + rockets + flamer), tank/vehicle cannons, outpost turrets, and plasma cyan tracers. Shotguns emit once per trigger pull instead of once per pellet.
 - **Verified**: `cargo build --profile iter` compiled with 0 warnings; 5/5 targeted unit tests passed (`every_weapon_has_muzzle_profile_and_lighting`, `weapon_muzzle_emits_light_sprites_and_coalesces`, `flame_jet_emits_blackbody_sprites_and_travelling_lights`, `plumes_play_their_part_of_the_sheet`, `muzzle_matches_idle_weapon_matrix`); launched live game window on `EARTH OUTPOST`.
+
+## How the squad uses cover, measured (2026-12-29, branch `feat/cover-diagnosis`)
+- Step 1 of phase 2 (cover, AI and destruction). Nothing changes in the game: `drill.rs` has four fixed scenes and a meter. Numbers and causes in `docs/TACTICS.md`.
+- Causes: the squad follows the player before keeping its cover; `calm` ends the fight when nobody is in sight for 4 s; `hold` calls `leave_cover`.
+- Next: ways of following (close, by bounds, stay), then stillness, then placing soldiers with a drag of the right button.
 
 ## FPS and ground vehicle service (2026-12-29)
 

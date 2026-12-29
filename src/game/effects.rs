@@ -732,7 +732,7 @@ impl Effects {
     pub fn splatter_wall(&mut self, pos: Vec3, normal: Vec3, radius: f32, kind: BloodKind) {
         let mut rng = crate::game::dice::dice();
         let (dkind, dcol) = match kind {
-            BloodKind::AlienAcid => (DecalKind::Acid, [0.72, 0.98, 0.07, 0.95]),
+            BloodKind::AlienAcid => (DecalKind::Blood, [0.64, 0.92, 0.06, 0.95]),
             BloodKind::Zombie => (DecalKind::Blood, [0.24, 0.012, 0.015, 0.95]),
             BloodKind::Human => (DecalKind::Blood, [0.50, 0.022, 0.022, 0.94]),
             BloodKind::MachineOil => (DecalKind::Blood, [0.03, 0.03, 0.04, 0.93]),
@@ -750,7 +750,7 @@ impl Effects {
         );
         // Wet streak running down the wall face
         let drop_col = match kind {
-            BloodKind::AlienAcid => [0.72, 1.0, 0.06, 2.2],
+            BloodKind::AlienAcid => [0.62, 0.88, 0.06, 1.0],
             BloodKind::Zombie => [0.30, 0.012, 0.016, 1.0],
             BloodKind::Human => [0.62, 0.024, 0.022, 1.0],
             BloodKind::MachineOil => [0.03, 0.03, 0.04, 1.0],
@@ -811,7 +811,7 @@ impl Effects {
         }
         let acid = kind == BloodKind::AlienAcid;
         let col = if acid {
-            [0.72, 1.0, 0.06, 2.2]
+            [0.64, 0.90, 0.06, 1.0]
         } else if kind == BloodKind::Zombie {
             [0.32, 0.014, 0.016, 1.0]
         } else {
@@ -902,7 +902,7 @@ impl Effects {
         if (pos.y - gy).abs() < 3.0 {
             let main_r = if heavy { rng.gen_range(0.65..1.15) } else { rng.gen_range(0.32..0.55) };
             let (dkind, dcol) = if acid {
-                (DecalKind::Acid, [0.72, 0.98, 0.07, 0.96])
+                (DecalKind::Blood, [0.64, 0.92, 0.06, 0.96])
             } else if zombie {
                 (DecalKind::Blood, [0.26, 0.014, 0.016, 0.95])
             } else {
@@ -972,36 +972,7 @@ impl Effects {
             });
         }
 
-        // 3. Alien yellowish-green molecular acid glow flash & dynamic point light!
-        if acid {
-            self.push_muzzle_light(MuzzleLight {
-                pos,
-                vel: fwd * 0.8,
-                radius: if heavy { 7.5 } else { 4.8 },
-                color: [0.70, 1.0, 0.08],
-                intensity: if heavy { 2.8 } else { 1.7 },
-                life: if heavy { 0.24 } else { 0.14 },
-                max_life: if heavy { 0.24 } else { 0.14 },
-                heat: if heavy { 0.45 } else { 0.20 },
-            });
-            self.push_flame_sprite(FlameSprite {
-                pos: pos + fwd * 0.12,
-                vel: fwd * 1.2,
-                size: if heavy { 0.75 } else { 0.44 },
-                grow: 1.4,
-                age: 0.0,
-                life: 0.12,
-                color: [0.76, 1.0, 0.10],
-                fire: if heavy { -1.65 } else { -1.10 },
-                turn: 0.0,
-                spin: 0.0,
-                dense: 1.0,
-                buoyancy: 0.0,
-                drag: 3.0,
-            });
-        }
-
-        // 4. Velocity-stretched glossy arterial fluid streaks (`BloodDrop` / `AcidDrop`).
+        // 3. Velocity-stretched glossy arterial fluid streaks (`BloodDrop`, non-glowing wet liquid).
         let drop_count = if headshot { 22 } else if is_kill { 18 } else { 9 };
         for k in 0..drop_count {
             // 70% forward exit-wound jet, 30% upward/back-spray droplets
@@ -1015,10 +986,11 @@ impl Effects {
                     + right * rng.gen_range(-2.8..2.8)
                     + Vec3::Y * rng.gen_range(2.0..5.8)
             };
-            let dark = rng.gen_range(0.65..1.10);
+            let dark = rng.gen_range(0.65..1.05);
             let max_life = rng.gen_range(0.36..0.85);
             let col = if acid {
-                [0.72 * dark, 1.0 * dark, 0.06 * dark, 2.3]
+                // Yellowish-green xenomorph acid blood (non-emissive wet liquid)
+                [0.64 * dark, 0.92 * dark, 0.06 * dark, 1.0]
             } else if zombie {
                 // Thick dark necrotic crimson-maroon
                 [0.34 * dark, 0.014 * dark, 0.018 * dark, 1.0]
@@ -1040,9 +1012,9 @@ impl Effects {
             });
         }
 
-        // 5. High-count depth-colliding GPU fine droplet mist spray.
+        // 4. High-count depth-colliding GPU fine droplet mist spray (non-glowing).
         let gpu_col = if acid {
-            [1.55, 2.35, 0.12, 0.98]
+            [0.64, 0.92, 0.06, 0.96]
         } else if zombie {
             [0.34, 0.015, 0.018, 0.96]
         } else {
@@ -1103,43 +1075,14 @@ impl Effects {
             });
         }
 
-        // 2. Yellowish-green corrosive acid light burst for exploding aliens
-        if acid {
-            self.push_muzzle_light(MuzzleLight {
-                pos: pos + Vec3::Y * 0.6,
-                vel: Vec3::Y * 0.6,
-                radius: 10.5 * sc,
-                color: [0.70, 1.0, 0.08],
-                intensity: 3.8,
-                life: 0.36,
-                max_life: 0.36,
-                heat: 0.75,
-            });
-            self.push_flame_sprite(FlameSprite {
-                pos: pos + Vec3::Y * 0.6,
-                vel: Vec3::Y * 0.8,
-                size: 1.35 * sc,
-                grow: 2.2 * sc,
-                age: 0.0,
-                life: 0.18,
-                color: [0.76, 1.0, 0.10],
-                fire: -2.2,
-                turn: 0.0,
-                spin: 0.0,
-                dense: 1.0,
-                buoyancy: 0.0,
-                drag: 2.5,
-            });
-        }
-
-        // 3. Radial fountain of 30 velocity-stretched liquid streaks
+        // 2. Radial fountain of 30 velocity-stretched liquid streaks (non-glowing wet blood/acid)
         for k in 0..30 {
             let dir = Vec3::new(rng.gen_range(-1.0..1.0), rng.gen_range(0.15..1.35), rng.gen_range(-1.0..1.0)).normalize_or(Vec3::Y);
             let vel = (dir * 0.7 + away * 0.3).normalize_or(Vec3::Y) * rng.gen_range(4.0..12.5);
-            let dark = rng.gen_range(0.65..1.12);
+            let dark = rng.gen_range(0.65..1.05);
             let max_life = rng.gen_range(0.45..1.05);
             let col = if acid {
-                [0.72 * dark, 1.0 * dark, 0.06 * dark, 2.5]
+                [0.64 * dark, 0.92 * dark, 0.06 * dark, 1.0]
             } else if zombie {
                 [0.32 * dark, 0.013 * dark, 0.016 * dark, 1.0]
             } else {
@@ -1158,24 +1101,24 @@ impl Effects {
             });
         }
 
-        // 4. Dense GPU fine spray burst
+        // 3. Dense GPU fine spray burst (non-glowing)
         self.push_gpu_burst(ParticleBurst {
             pos: pos + Vec3::Y * 0.6 * sc,
             vel: away * 3.5 + Vec3::Y * 3.2,
             spread: 7.2 * sc.sqrt(),
             count: 56,
-            color: if acid { [1.55, 2.35, 0.12, 0.98] } else if zombie { [0.32, 0.014, 0.016, 0.98] } else { [0.64, 0.024, 0.022, 0.96] },
+            color: if acid { [0.64, 0.92, 0.06, 0.96] } else if zombie { [0.32, 0.014, 0.016, 0.98] } else { [0.64, 0.024, 0.022, 0.96] },
             size: 0.048,
             lifetime: 0.95,
             gravity: 13.5,
             bounce: 0.12,
         });
 
-        // 5. Staggered floor splatter ring decals
+        // 4. Staggered floor splatter ring decals
         let gy = terrain_height(pos.x, pos.z);
         if (pos.y - gy).abs() < 3.5 {
             let (dkind, dcol) = if acid {
-                (DecalKind::Acid, [0.72, 0.98, 0.07, 0.96])
+                (DecalKind::Blood, [0.64, 0.92, 0.06, 0.96])
             } else if zombie {
                 (DecalKind::Blood, [0.24, 0.012, 0.015, 0.96])
             } else {
@@ -1206,10 +1149,10 @@ impl Effects {
 
     /// A glossy wet blood/acid drop that falls from a flying gib.
     pub fn spawn_drop(&mut self, pos: Vec3, vel: Vec3, blood: [f32; 3]) {
-        let acid = blood[1] > blood[0] * 1.15 && blood[1] > 0.5;
+        let acid = blood[1] > blood[0] * 1.15 && blood[1] > 0.3;
         let kind = if acid { BloodKind::AlienAcid } else { BloodKind::Zombie };
         let col = if acid {
-            [0.72, 1.0, 0.06, 2.2]
+            [0.64, 0.92, 0.06, 1.0]
         } else {
             let c = blood.map(|v| (v * 2.4).min(1.0));
             [c[0], c[1], c[2], 1.0]
@@ -1953,7 +1896,7 @@ impl Effects {
         }
         for &(at, radius, kind) in &splats[..n_splats] {
             let (dkind, dcol) = match kind {
-                BloodKind::AlienAcid => (DecalKind::Acid, [0.72, 0.98, 0.07, 0.92]),
+                BloodKind::AlienAcid => (DecalKind::Blood, [0.64, 0.92, 0.06, 0.94]),
                 BloodKind::Zombie => (DecalKind::Blood, [0.24, 0.012, 0.015, 0.92]),
                 BloodKind::MachineOil => (DecalKind::Blood, [0.03, 0.03, 0.04, 0.92]),
                 BloodKind::Human => (DecalKind::Blood, [0.48, 0.022, 0.022, 0.90]),
@@ -2130,7 +2073,9 @@ impl Effects {
             let r = d.size * (0.55 + 0.45 * frac);
             let stretch = (1.0 + speed * 0.24).clamp(0.85, 4.4);
             let model = Mat4::from_scale_rotation_translation(Vec3::new(r, r, r * stretch), rot, d.pos);
-            let mesh = if d.kind == BloodKind::AlienAcid { MeshId::AcidDrop } else { MeshId::BloodDrop };
+            // Only HDR/emissive energy streaks (plasma arcs, molten melta slag, robot electric arcs) use MAT_GLOW.
+            // Organic blood and yellowish-green alien acid use wet non-glowing MAT_RESIN (`BloodDrop`).
+            let mesh = if d.color[3] > 1.0 { MeshId::AcidDrop } else { MeshId::BloodDrop };
             let col = if d.color[3] > 1.0 {
                 [d.color[0], d.color[1], d.color[2], 1.1 + (d.color[3] - 1.0) * frac]
             } else {
@@ -2516,11 +2461,11 @@ mod tests {
     #[test]
     fn species_blood_and_gore_bursts_emit_fluid_drops_mist_and_decals() {
         let mut fx = Effects::new();
-        // Alien acid hit emits glowing light, acid mist, fluid drops, and acid decals.
+        // Alien yellowish-green acid blood emits wet droplets, corrosive vapor mist, and decals (without glowing/shining).
         fx.spawn_blood_kind(Vec3::new(0.0, 1.2, 0.0), Vec2::Y, true, true, BloodKind::AlienAcid);
         assert!(!fx.fluid_drops.is_empty());
-        assert!(!fx.muzzle_lights.is_empty(), "alien acid should emit dynamic green light");
-        assert!(fx.flames.len() >= 4, "alien acid should emit vapor + glow halo");
+        assert!(fx.muzzle_lights.is_empty(), "alien blood should not emit light/shine");
+        assert!(fx.flames.len() >= 3, "alien acid should emit non-glowing corrosive vapor mist");
         assert!(!fx.decals.is_empty());
 
         // Zombie explosion gore burst emits dense blood mist, 30+ fluid streaks, and splatter decals.

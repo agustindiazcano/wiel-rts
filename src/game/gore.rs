@@ -23,7 +23,7 @@ const STAIN_STAYS: f32 = 52.0;
 const GRAVITY: f32 = 13.0;
 const RED: [f32; 3] = [0.22, 0.012, 0.010];
 const ZOMBIE_RED: [f32; 3] = [0.14, 0.008, 0.010];
-const ACID: [f32; 3] = [0.68, 0.96, 0.06];
+const ACID: [f32; 3] = [0.32, 0.48, 0.03];
 const OIL: [f32; 3] = [0.016, 0.016, 0.022];
 
 #[derive(Copy, Clone, Debug)]
@@ -50,7 +50,6 @@ struct Stain {
     size: f32,
     color: [f32; 3],
     age: f32,
-    glow: bool,
 }
 
 #[derive(Default)]
@@ -94,8 +93,7 @@ impl Gore {
         if self.stains.iter().any(|s| s.at.distance_squared(at) < 0.12 && s.size >= size) {
             return;
         }
-        let glow = color[1] > color[0] * 1.15 && color[1] > 0.5;
-        let stain = Stain { at, size, color, age: 0.0, glow };
+        let stain = Stain { at, size, color, age: 0.0 };
         if self.stains.len() < MOST_STAINS {
             self.stains.push(stain);
         } else if let Some(old) = self.stains.iter_mut().max_by(|a, b| a.age.total_cmp(&b.age)) {
@@ -278,9 +276,7 @@ impl Gore {
             let r = s.size * (0.35 + s.age * 1.4).min(1.0) * ((STAIN_STAYS - s.age) / 4.5).clamp(0.0, 1.0);
             let at = s.at + Vec3::Y * (0.006 + 0.0005 * (k % 12) as f32);
             let m = Mat4::from_scale_rotation_translation(Vec3::new(r, 1.0, r), Quat::from_rotation_y(s.at.x * 5.0), at);
-            let mesh = if s.glow { MeshId::PuddleGlow } else { MeshId::Puddle };
-            let alpha = if s.glow { 1.85 } else { 1.0 };
-            renderer.submit(mesh, InstanceRaw::new(m, [s.color[0], s.color[1], s.color[2], alpha]), at, r + 0.1);
+            renderer.submit(MeshId::Puddle, InstanceRaw::new(m, [s.color[0], s.color[1], s.color[2], 1.0]), at, r + 0.1);
         }
         for g in &self.gibs {
             if g.pos.distance_squared(eye) > 110.0 * 110.0 {
