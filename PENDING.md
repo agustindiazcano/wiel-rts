@@ -44,7 +44,8 @@
   - [x] Blasts in three levels: pushed, thrown, torn. Walls shelter.
   - [x] Walls by panels: the whole floor is one mesh until it is hit, and then it is drawn by pieces. Debris in the C17 solver.
   - [x] Collapse of what nothing holds, in C17.
-  - [ ] 🔴 Craters in snow and earth (branch `feat/craters`, needs the engine branch `feat/live-ground` published with a tag) and ice that breaks (`wip/ice`, not finished). See `LASTCONTEXT.md`.
+  - [x] Craters in snow and earth, on SNOW TOWN, EARTH OUTPOST and ANTARCTICA (`wiel-engine` v0.1.22).
+  - [ ] 🔴 Ice that breaks (`wip/ice`, only on the PC of the author, not verified). See `LASTCONTEXT.md`.
   - [ ] 🔴 Play all of it by hand: behind something solid a blast now does 15 % of its damage on every map, and the player falls wounded instead of dying when the squad can help.
   - [ ] 🟡 Measure flights and falling buildings with nothing else running. The one of flights was taken while the PC was building.
   - [ ] 🟡 That companions free whoever is held down has no test: the one there was depended on chance (8 of 25 seeds failed: the leap was shot down, or nobody killed the brute in 30 s). Try it by hand on SNOW TOWN.

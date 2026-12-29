@@ -370,6 +370,7 @@ impl Game {
         let Some(made) = &mut self.world.made else {
             if back {
                 renderer.set_meshes(&self.workshop.meshes);
+                self.soil.lost();
             }
             // MODEL SHOWCASE changes meshes of the list while it is open.
             if !self.model_showcase.active && is_short_of_memory(&self.menu.graphics.memory_budget()) {
@@ -402,6 +403,7 @@ impl Game {
         }
         made.land.stale = 0;
         renderer.set_meshes(&self.workshop.meshes);
+        self.soil.lost();
         let took = begun.elapsed();
         self.workshop.cost = took.as_secs_f32() * 1000.0;
         // A third of the time at most
@@ -479,7 +481,7 @@ fn only_elsewhere() -> impl Iterator<Item = usize> {
     use super::ids::MeshId::*;
     let named = [
         Terrain, TerrainAlien, TerrainCity, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, TerrainLab, TerrainWaterLab, TerrainWall,
-        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, TerrainEffects, TerrainSnowTown, SnowTownIce, SnowTownDetail, TerrainAmoeba, AmoebaWater, AmoebaCavern, AmoebaBarn, AmoebaRoads, AmoebaShore, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaSilo, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, AmoebaBody, AmoebaFish, AmoebaFrog, AmoebaInsect, AmoebaDog, AmoebaCow, AmoebaCocoon, HollowFloor, HollowWalls, HollowCeiling, HollowDig, VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall, CityBarracks,
+        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, TerrainEffects, TerrainSnowTown, SnowTownIce, SnowTownDetail, GroundPatches, TerrainAmoeba, AmoebaWater, AmoebaCavern, AmoebaBarn, AmoebaRoads, AmoebaShore, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaSilo, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, AmoebaBody, AmoebaFish, AmoebaFrog, AmoebaInsect, AmoebaDog, AmoebaCow, AmoebaCocoon, HollowFloor, HollowWalls, HollowCeiling, HollowDig, VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall, CityBarracks,
     ];
     named.into_iter().map(|m| m as usize).chain(super::ids::MeshId::ALL_COUNT..super::models::foliage::first())
 }

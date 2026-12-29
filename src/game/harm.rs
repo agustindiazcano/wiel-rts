@@ -39,6 +39,8 @@ pub struct Status {
     pub poison: f32,
     pub toxin: f32,
     pub rads: f32,
+    /// How much the loose earth of a deep crater holds it back.
+    pub bog: f32,
     /// Damage not dealt yet, and seconds until it is.
     owed: f32,
     beat: f32,
@@ -61,7 +63,7 @@ const BEAT: f32 = 0.5;
 
 impl Status {
     pub fn is_clear(&self) -> bool {
-        self.wet <= 0.0 && self.fuel <= 0.0 && self.fire <= 0.0 && self.poison <= 0.0 && self.toxin <= 0.0 && self.rads <= 0.0 && self.owed <= 0.0
+        self.wet <= 0.0 && self.fuel <= 0.0 && self.fire <= 0.0 && self.poison <= 0.0 && self.toxin <= 0.0 && self.rads <= 0.0 && self.bog <= 0.0 && self.owed <= 0.0
     }
 
     pub fn burning(&self) -> bool {
@@ -108,7 +110,8 @@ impl Status {
 
     /// How fast somebody can still move, from 0 to 1.
     pub fn pace(&self) -> f32 {
-        1.0 - 0.30 * self.toxin - 0.15 * self.poison - 0.20 * ((self.rads - SAFE_DOSE) / (1.0 - SAFE_DOSE)).max(0.0)
+        let sick = 1.0 - 0.30 * self.toxin - 0.15 * self.poison - 0.20 * ((self.rads - SAFE_DOSE) / (1.0 - SAFE_DOSE)).max(0.0);
+        sick * (1.0 - 0.58 * self.bog)
     }
 
     /// Goes on for `dt` seconds. Returns the damage to deal now, in hits half a second apart.
@@ -134,6 +137,7 @@ impl Status {
         self.poison = (self.poison - dt / 12.0).max(0.0);
         self.toxin = (self.toxin - dt / 4.0).max(0.0);
         self.rads = (self.rads - dt / 240.0).max(0.0);
+        self.bog = (self.bog - dt * 4.0).max(0.0);
         self.owed += rate * dt;
         self.beat -= dt;
         if self.beat > 0.0 || self.owed <= 0.0 {

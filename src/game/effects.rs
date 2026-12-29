@@ -431,7 +431,7 @@ impl Effects {
         let mut rng = crate::game::dice::dice();
         self.blast = (pos, 1.0);
         let gy = terrain_height(pos.x, pos.z);
-        if (pos.y - gy).abs() < 3.5 {
+        if (pos.y - gy).abs() < 3.5 && !crate::game::models::relief::digs(pos.x, pos.z) {
             self.push_decal(
                 Decal {
                     pos: Vec3::new(pos.x, gy + 0.03, pos.z),

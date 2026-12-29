@@ -90,6 +90,8 @@ commands (one per line, '#' comments):
   plants simple|detailed       trees and palms of PHOTOREAL: those of TOASTER or their own (default)
   abshaders ROUNDS DIR..       GPU time of shader folders, interleaved (use --gpu-timing --novsync)
   omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels
+  crater X Z [POWER]           dig a crater, 1 being that of a charge (SNOW TOWN, EARTH OUTPOST, ANTARCTICA)
+  ground info|restore          craters there are, or the ground as it was made
   god on|off                   ignore player damage
   hud on|off                   show or hide the HUD (clean captures)
   volume 0-100                 sound level (0 = mute)
@@ -1278,6 +1280,21 @@ impl DebugConsole {
                     // Without a place, where `cam` looks.
                     game.blow_up(Vec3::new(at.x, terrain_height(at.x, at.z) + 0.4, at.z), 5.0, 200.0, true);
                 }
+            }
+            "crater" => match (num(1), num(2)) {
+                (Some(x), Some(z)) => {
+                    game.dig(Vec2::new(x, z), num(3).unwrap_or(1.0));
+                    game.report_ground();
+                }
+                _ => println!("[console] usage: crater X Z [POWER]"),
+            },
+            "ground" => {
+                match parts.get(1).copied() {
+                    Some("restore") => game.restore_ground(),
+                    Some("info") | None => {}
+                    _ => println!("[console] usage: ground info|restore"),
+                }
+                game.report_ground();
             }
             "chimera" => game.chimera_command(parts.get(1).copied(), num(2)),
             "mouse" => {

@@ -45,6 +45,8 @@ pub mod jungle;
 pub mod lab;
 pub mod proving;
 pub mod effects_lab;
+pub mod craters;
+pub mod relief;
 pub mod snowtown;
 pub mod amoeba;
 pub mod amoeba_creatures;
@@ -87,7 +89,7 @@ pub mod water_lab;
 mod xeno;
 mod zombie;
 
-pub use terrain::{grass_cover, ground_soil, raycast_ground, set_ground_profile, terrain_ceiling, terrain_height, GroundProfile};
+pub use terrain::{grass_cover, ground_soil, natural_height, raycast_ground, set_ground_profile, terrain_ceiling, terrain_height, GroundProfile};
 
 use wiel_engine::mesh::flat::tag_material;
 use wiel_engine::mesh::{build_parallel, optimize, MeshKind, MeshTraits, OptimizedMesh};
@@ -559,6 +561,10 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::EffectsSigns as usize => effects_lab::signs(),
         i if i == MeshId::TerrainSnowTown as usize => snowtown::ground(),
         i if i == MeshId::SnowTownIce as usize => snowtown::ice(),
+        i if i == MeshId::GroundPatches as usize => {
+            let pool = craters::pool();
+            MeshData { vertices: pool.vertices, indices: pool.indices }
+        }
         i if i == MeshId::SnowTownDetail as usize => snowtown::detail(),
         i if i == MeshId::TerrainAmoeba as usize => amoeba::terrain(),
         i if i == MeshId::AmoebaWater as usize => amoeba::water(),
@@ -731,7 +737,7 @@ pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let made = plants + foliage::count();
     let kit = made + custom::MOST_TILES + STUDIO_SLOTS;
     let cut = kit + kits::count();
-    build_parallel(MeshId::ALL_COUNT + cut + remains::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+    let meshes = build_parallel(MeshId::ALL_COUNT + cut + remains::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
         Some(k) if k >= cut => optimize(remains::piece(k - cut), MeshTraits { casts_shadow: true, ..Default::default() }),
         Some(k) if k >= kit => optimize(kits::build(k - kit), kits::traits(k - kit)),
         Some(k) if k >= made => custom::placeholder(),
@@ -739,9 +745,23 @@ pub fn build_all_meshes() -> Vec<OptimizedMesh> {
         Some(k) if k >= tiles => optimize(ground_tiles::build(k - tiles), ground_tiles::traits()),
         Some(k) if k >= first => optimize(town::build(k - first), town::traits(k - first)),
         Some(k) => optimize(city_meshes::build(k), city_meshes::traits(k)),
+        None if id == MeshId::GroundPatches as usize => ready(id),
         // The alien of `assets` was replaced by the one of `creatures`
         None => optimize(imported[id].clone().filter(|_| id != MeshId::XenomorphUnified as usize && id != MeshId::XenomorphLod as usize).unwrap_or_else(|| build(id)), traits(id)),
-    })
+    });
+    for (id, mesh) in meshes.iter().enumerate().take(MeshId::ALL_COUNT) {
+        craters::learn(id, mesh);
+    }
+    meshes
+}
+
+/// Mesh `id` as it is sent, for those that no file replaces.
+fn ready(id: usize) -> OptimizedMesh {
+    if id == MeshId::GroundPatches as usize {
+        craters::pool()
+    } else {
+        optimize(build(id), traits(id))
+    }
 }
 
 #[cfg(test)]

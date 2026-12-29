@@ -93,6 +93,7 @@ pub mod vault;
 pub mod exosuit;
 pub mod clip;
 pub mod legs;
+pub mod soil;
 pub mod soldier;
 pub mod tape;
 pub mod sound;
@@ -288,6 +289,8 @@ pub struct Game {
     /// Light of a stun grenade that has just gone off, from 1 to 0.
     flash: Option<(Vec3, f32)>,
     last_wave: u32,
+    /// Craters.
+    pub soil: soil::Soil,
     /// Props changed since the last rendered frame.
     world_changed: bool,
     /// Seconds until the free RAM is looked at again.
@@ -441,6 +444,7 @@ impl Game {
         let zombies = ZombieManager::new();
         let last_wave = zombies.wave;
         let world = World::generate(MapId::EarthOutpost);
+        let soil = soil::Soil::of(&world);
         Self {
             memory_check: 0.0,
             nav: Nav::new(&world),
@@ -493,6 +497,7 @@ impl Game {
             muzzle_light_timer: 0.0,
             entry: Default::default(),
             flash: None,
+            soil,
             world_changed: false,
             drawn_rich: false,
             drawn_hd_textures: false,
@@ -906,6 +911,7 @@ impl Game {
         self.editor.dir = Some(dir);
         self.world = if self.world.made.is_some() { self.editor.load_made(self.workshop.slot) } else { World::generate(self.world.map_id) };
         self.editor.open_map(&mut self.world);
+        self.open_ground();
         self.nav.rebuild(&self.world);
         self.world_changed = true;
     }
@@ -927,6 +933,7 @@ impl Game {
             self.vehicles.list.retain(|v| !v.kind.rolls());
             self.haul = Default::default();
             self.world.put_back();
+            self.open_ground();
             self.world_changed = true;
             self.editor.active = true;
             self.editor.testing = None;
@@ -1149,6 +1156,7 @@ impl Game {
         self.close_bag();
         let moved = std::mem::take(&mut self.haul).moved | self.world.is_missing_props();
         self.world.put_back();
+        self.open_ground();
         if moved {
             self.nav.rebuild(&self.world);
         }
@@ -2134,6 +2142,7 @@ impl Game {
         }
 
         self.update_hazards(dt);
+        self.update_ground();
         self.update_dday(dt);
         self.show_torn();
         self.gore.update(dt, &self.world, &mut self.effects);
@@ -2477,7 +2486,9 @@ impl Game {
         self.refresh_ground(renderer);
         if self.model_showcase.has_pending() && self.workshop.has_meshes() && self.model_showcase.flush_uploads(&mut self.workshop.meshes, renderer) {
             self.world_changed = true;
+            self.soil.lost();
         }
+        self.soil.send(renderer);
         let rich = mode == GraphicsMode::Photoreal && !self.world.plain_plants;
         self.world_changed |= std::mem::replace(&mut self.drawn_rich, rich) != rich;
         if self.drawn_hd_textures != self.menu.hd_textures {

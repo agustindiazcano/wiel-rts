@@ -2999,7 +2999,7 @@ impl ZombieManager {
     #[inline]
     fn tread(&mut self, i: usize, p: Vec2, feet: f32, world: &World, dt: f32) {
         if self.storeys {
-            self.lift[i] = world.tread(p, feet, dt);
+            self.lift[i] = world.tread(p, feet, dt) - terrain_height(p.x, p.y);
         }
     }
 

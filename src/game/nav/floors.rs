@@ -300,7 +300,8 @@ impl Floors {
     /// Whether somebody can walk straight from `a` to `b` without changing floors.
     pub fn clear(&self, a: Vec3, b: Vec3) -> bool {
         let (from, goal) = (self.node(a), self.node(b));
-        if (a.y - b.y).abs() > 0.6 || self.stair[from] != 0 || self.stair[goal] != 0 {
+        // Under the street there are only craters, which are walked across
+        if (a.y.max(0.0) - b.y.max(0.0)).abs() > 0.6 || self.stair[from] != 0 || self.stair[goal] != 0 {
             return from == goal;
         }
         let (p, q) = (Vec2::new(a.x, a.z), Vec2::new(b.x, b.z));
