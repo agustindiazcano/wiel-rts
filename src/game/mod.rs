@@ -1919,7 +1919,7 @@ impl Game {
         let watching = self.gear.camera.is_some();
         let rts_consumed_fire = !watching && self.update_rts(dt) || pointing;
         let saved_left = (self.input.left_down, self.input.left_just_pressed);
-        if rts_consumed_fire {
+        if rts_consumed_fire || self.player.inventory.loadout.active_tool.is_some() {
             self.input.left_down = false;
             self.input.left_just_pressed = false;
         }
@@ -1932,6 +1932,16 @@ impl Game {
         self.update_lab(dt);
         self.anim_lab.update(dt, &self.input);
         self.model_lab.update(dt, &self.input);
+        if self.vehicles.driving.is_none() && self.input.is_key_just_pressed(KeyCode::Backslash) {
+            let feet = self.player.world_pos();
+            if let Some(i) = self.vehicles.wheels_near(feet) {
+                let car = &mut self.vehicles.list[i];
+                if car.saloon() {
+                    car.faults.open ^= 1 << car.panel(feet);
+                    self.sound.play(Sfx::StepMetal, car.pos);
+                }
+            }
+        }
         self.use_kits(dt);
         tape::tick(dt);
         clip::tick(dt);
@@ -2034,7 +2044,7 @@ impl Game {
                     }
                 }
             }
-        } else if self.camera.is_fps() && !self.input.left_down && self.player.recoil_recover_pitch > 1e-4 {
+        } else if self.camera.is_fps() && (!self.input.left_down || self.player.fire_mode == weapons::FireMode::Semi) && self.player.recoil_recover_pitch > 1e-4 {
             // Elastic vertical recoil recovery when the trigger is released in FPS.
             let step = (self.player.recoil_recover_pitch * dt * 6.5).min(self.player.recoil_recover_pitch);
             self.player.recoil_recover_pitch -= step;
@@ -2087,6 +2097,7 @@ impl Game {
                 continue;
             }
             if b.foe {
+                self.vehicles.blast(b.pos, radius, damage, &mut self.ordnance);
                 // Who it hurts is seen to with the rest of the hits of the enemy.
                 self.ordnance.burst(b.pos, fireball);
                 self.ruins.blast(b.pos, radius, damage);
@@ -2214,6 +2225,14 @@ impl Game {
     /// One lick of a flamethrower.
     fn flame(&mut self, muzzle: Vec3, dir: Vec3, range: f32, damage: f32) {
         self.effects.spawn_flame_jet(muzzle, dir);
+        let reach = self.world.trace(muzzle, dir, range).map_or(range, |(t,_)| t + 0.8);
+        for item in &mut self.world.loose {
+            let offset = item.middle() - muzzle;
+            let along = offset.dot(dir);
+            if along > 0.0 && along <= reach && (offset - dir * along).length() < item.reach() + 0.3 {
+                item.burning = 5.0;
+            }
+        }
         for k in 1..=4 {
             let p = muzzle + dir * range * 0.25 * k as f32;
             if self.world.in_sight(muzzle, p) {
@@ -3210,6 +3229,7 @@ impl Game {
 
     fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.noise(at, senses::EXPLOSION);
+        self.vehicles.blast(at, radius, damage, &mut self.ordnance);
         self.lab.blast(at);
         self.limp.blast(at, radius);
         self.break_glass(at, radius * 1.6);
@@ -3692,7 +3712,8 @@ impl Game {
         // Low walls take the bullets that come under their top.
         let stop = self.world.trace_low(origin, dir, near).map(|t| (t, Surface::Wall)).or(stop);
         let near = stop.map_or(range, |s| s.0);
-        let stop = self.vehicles.trace(origin, dir, near).map(|t| (t, Surface::Metal)).or(stop);
+        let mut vehicle = self.vehicles.trace(origin, dir, near);
+        let stop = vehicle.map(|(_,t)| (t, Surface::Metal)).or(stop);
         let near = stop.map_or(range, |s| s.0);
         let stop = self.world.trace_traffic(origin, dir, near).map(|t| (t, Surface::Metal)).or(stop);
         let reach = stop.map_or(range, |(t, _)| t);
@@ -3733,6 +3754,23 @@ impl Game {
             return None;
         }
         let end = origin + dir * reach;
+        // Promote a parked car only after the shot has cleared all closer targets.
+        if vehicle.is_none() && matches!(stop, Some((_, Surface::Wall))) {
+            if let Some(car) = vehicles::parked(&self.world, Vec2::new(end.x, end.z), 0.18) {
+                if let Some(v) = vehicles::Vehicle::from_parked(&car) {
+                    if (end.y - car.pos.y).abs() < v.roof() + 0.1 {
+                        vehicle = self.vehicles.take(&car, &mut self.world, &self.allies).map(|i| (i,reach));
+                        self.world_changed = true;
+                    }
+                }
+            }
+        }
+        if let Some((i,_)) = vehicle.filter(|(_,t)| *t == reach) {
+            let v = &mut self.vehicles.list[i];
+            if let Some(crash) = v.shoot_pane(origin, dir, range) {
+                shatter(&mut self.effects, &mut self.sound, crash);
+            } else if v.strike(end, dir, dmg) { self.ordnance.explosion(v.pos, 1.0); }
+        }
         self.zombies.suppress_near(muzzle, end, 0.14);
         self.effects.spawn_tracer(muzzle, end, false);
         match stop {
@@ -4280,7 +4318,7 @@ impl Game {
         use crate::game::items::{ArmorKind, Item, ItemKind, Pack, ToolKind};
         use crate::game::npc::{Npc, NpcRole, RecruitRule};
         use crate::game::soldier::{Gender, Outfit};
-        use crate::game::vehicles::{Vehicle, VehicleKind};
+
 
         self.allies.reset();
         self.engineer.reset();
@@ -4334,9 +4372,11 @@ impl Game {
         }
 
         // Damaged APC in the central yard ready for Repair Kit / Welder (player or RTS)
-        let mut apc = Vehicle::new(VehicleKind::Apc, Vec2::new(12.0, 2.0), -0.6);
-        apc.hp = 200.0;
-        self.vehicles.list.push(apc);
+        self.vehicles.leave(MeshId::Apc, Vec2::new(12.0, 2.0), -0.6);
+        self.vehicles.list.last_mut().unwrap().hp = 200.0;
+        self.vehicles.leave(MeshId::Saloon, Vec2::new(-12.0, 2.0), 0.0);
+        self.vehicles.leave(MeshId::Humvee, Vec2::new(-18.0, 2.0), 0.0);
+        self.vehicles.leave(MeshId::Tank, Vec2::new(-25.0, 2.0), 0.0);
 
         // Two rich supply stashes in the yard (armors, weapons, grenades, tools, planks)
         let mut gear = Pack::default();
@@ -4971,6 +5011,23 @@ mod editor_tests {
         game.input.handle_key(key, true);
         game.step(0.016, 1280.0, 720.0);
         game.input.handle_key(key, false);
+    }
+
+    #[test]
+    fn garage_shots_reach_a_tire_then_a_pane() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::StationTest);
+        let i = game.vehicles.list.iter().position(|v| v.saloon()).unwrap();
+        let car = game.vehicles.list[i].pos;
+        for offset in [Vec3::new(3.0,0.35,1.62), Vec3::new(3.0,1.28,0.59)] {
+            let origin = car + offset;
+            game.fire_bullet(origin, origin, -Vec3::X, 10.0, 45.0, Some(WeaponKind::Pistol));
+        }
+        let v = &mut game.vehicles.list[i];
+        assert_eq!((v.faults.flats,v.faults.glass), (2,2));
+        assert_eq!(v.work_left(), 110.0);
+        assert!(v.repair(110.0));
+        assert!(!v.needs_repair());
     }
 
     #[test]

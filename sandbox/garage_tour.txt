@@ -1,0 +1,25 @@
+map station
+fixeddt 0.016
+god on
+hud off
+gfx photoreal
+cam pose -7.6 2.6 7.7 -12 0.85 2
+frames 8
+garage
+screenshot target/garage-closed.png
+garage open
+frames 6
+screenshot target/garage-open.png
+garage close
+cam pose -5 2.3 2 -12 0.35 3.62
+frames 5
+garage tire
+frames 2
+garage pane
+frames 3
+garage
+screenshot target/garage-hit.png
+cam pose -11 6 15 -18 0.6 2
+frames 5
+screenshot target/garage-line.png
+stats

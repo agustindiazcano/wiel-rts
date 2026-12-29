@@ -1071,7 +1071,11 @@ impl World {
     }
 
     /// `resolve_circle` for somebody who clears whatever ends below `reach`.
-    pub fn resolve_circle_above(&self, mut pos: Vec2, radius: f32, reach: f32) -> Vec2 {
+    pub fn resolve_circle_above(&self, pos: Vec2, radius: f32, reach: f32) -> Vec2 {
+        self.foothold(self.resolve_object(pos, radius, reach), 0.3)
+    }
+
+    fn resolve_object(&self, mut pos: Vec2, radius: f32, reach: f32) -> Vec2 {
         // Two relaxation passes keep corner sliding silky smooth.
         for _ in 0..2 {
             let cur = pos;
@@ -1090,7 +1094,7 @@ impl World {
         let limit = if self.city.is_some() { self.walk_half } else { self.arena_half_size } - radius;
         pos.x = pos.x.clamp(-limit, limit);
         pos.y = pos.y.clamp(-limit, limit);
-        self.foothold(pos, 0.3)
+        pos
     }
 
     /// `resolve_circle` for whoever swims or flies: walls stop it, water does not.

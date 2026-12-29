@@ -1,5 +1,5 @@
 //! Surfaces and clouds that harm whoever is in them, drums that hold them, and how they react to each
-//! other: fire runs over fuel, water puts it out, toxic gas blows up, and an explosion sets off the
+//! other: fire runs over fuel, water cools ordinary fires, toxic gas blows up, and an explosion sets off the
 //! drums around. What they leave on a body is in `harm.rs`.
 //!
 //! The lists have a fixed size: when one is full, the oldest thing that somebody spilled gives way.
@@ -74,6 +74,7 @@ impl Stuff {
 /// A round stain on the ground, or a cloud over it.
 #[derive(Copy, Clone, Debug)]
 pub struct Pool {
+    fueled: bool,
     pub stuff: Stuff,
     pub at: Vec3,
     pub radius: f32,
@@ -216,15 +217,19 @@ impl Hazards {
         self.events.clear();
         self.kegs.clear();
         for &(stuff, p, radius) in world.stains.iter().take(MOST / 2) {
-            self.pools.push(Pool { stuff, at: on_ground(p), radius, left: f32::INFINITY, heat: 0.0, age: 9.0 });
+            self.pools.push(Pool { fueled: false, stuff, at: on_ground(p), radius, left: f32::INFINITY, heat: 0.0, age: 9.0 });
         }
         let full = world.props.iter().enumerate().filter(|(_, p)| is_there(p)).filter_map(|(k, p)| inside(p.color).map(|s| (k, s)));
         self.kegs.extend(full.take(MOST_KEGS).map(|(prop, stuff)| Keg { prop, stuff, hp: KEG, fuse: None, leaked: false }));
     }
 
     pub fn spill(&mut self, stuff: Stuff, at: Vec3, radius: f32) {
+        self.deposit(stuff, at, radius, false);
+    }
+
+    fn deposit(&mut self, stuff: Stuff, at: Vec3, radius: f32, fueled: bool) {
         // More of the same on the same place makes it larger.
-        if let Some(p) = self.pools.iter_mut().find(|p| p.stuff == stuff && p.left.is_finite() && p.at.distance(at) < p.radius * 0.5) {
+        if let Some(p) = self.pools.iter_mut().find(|p| p.stuff == stuff && p.fueled == fueled && p.left.is_finite() && p.at.distance(at) < p.radius * 0.5) {
             p.radius = (p.radius.powi(2) + radius.powi(2) * 0.5).sqrt().min(6.0);
             p.left = p.left.max(stuff.lasts());
             return;
@@ -234,7 +239,7 @@ impl Hazards {
             let Some((k, _)) = old else { return };
             self.pools.swap_remove(k);
         }
-        self.pools.push(Pool { stuff, at, radius, left: stuff.lasts(), heat: 0.0, age: 0.0 });
+        self.pools.push(Pool { fueled, stuff, at, radius, left: stuff.lasts(), heat: 0.0, age: 0.0 });
     }
 
     /// Something in the air: it spills where it lands.
@@ -303,6 +308,15 @@ impl Hazards {
             self.beat = FLAME;
         }
         self.fly(dt, world);
+        let rain = rainfall(world);
+        for p in &mut self.pools {
+            if p.stuff != Stuff::Fire || p.fueled { continue; }
+            if submerged(world.map_id, p.at) || (rain > 0.0 && p.radius <= 1.5 && p.age * rain >= p.radius
+                && world.trace(p.at + Vec3::Y * 0.2, Vec3::Y, 50.0).is_none()) {
+                p.left = 0.0;
+                self.events.push(Event::Steam(p.at));
+            }
+        }
         self.react(dt);
         for i in 0..self.kegs.len() {
             let Some(left) = self.kegs[i].fuse else { continue };
@@ -343,9 +357,10 @@ impl Hazards {
         for i in 0..n {
             self.pools[i].left -= dt;
             self.pools[i].age += dt;
-            if self.pools[i].stuff != Stuff::Fire {
+            if self.pools[i].stuff != Stuff::Fire || self.pools[i].left <= 0.0 {
                 continue;
             }
+            let fire = self.pools[i];
             let (at, reach, y) = (self.pools[i].xz(), self.pools[i].reach(), self.pools[i].at.y);
             for j in 0..n {
                 let q = &mut self.pools[j];
@@ -356,7 +371,7 @@ impl Hazards {
                 match q.stuff {
                     Stuff::Fuel | Stuff::Toxin => q.heat += dt,
                     // Deep enough in the water, the fire goes out.
-                    Stuff::Water if d < q.reach() * 0.9 => {
+                    Stuff::Water if !fire.fueled && d + fire.radius <= q.reach() && q.left > 0.0 => {
                         q.left -= dt * 6.0;
                         if self.pools[i].left > 0.0 {
                             self.pools[i].left = 0.0;
@@ -374,7 +389,7 @@ impl Hazards {
             }
             match p.stuff {
                 Stuff::Fuel => {
-                    self.pools[i] = Pool { stuff: Stuff::Fire, left: 7.0 + 2.2 * p.radius, heat: 0.0, age: 0.3, ..p };
+                    self.pools[i] = Pool { fueled: true, stuff: Stuff::Fire, left: 7.0 + 2.2 * p.radius, heat: 0.0, age: 0.3, ..p };
                     self.events.push(Event::Lit(p.at));
                 }
                 Stuff::Toxin => {
@@ -396,12 +411,12 @@ impl Hazards {
         match stuff {
             Stuff::Fuel => {
                 self.events.push(Event::Blast(at, KEG_BLAST.0, KEG_BLAST.1, 1.1));
-                self.spill(Stuff::Fire, floor, 3.2);
+                self.deposit(Stuff::Fire, floor, 3.2, true);
                 // Burning fuel all around
                 for k in 0..3 {
                     let a = at.x * 3.1 + at.z + k as f32 * 2.1;
                     let to = floor + Vec3::new(a.cos(), 0.0, a.sin()) * 3.4;
-                    self.spill(Stuff::Fire, on_ground(Vec2::new(to.x, to.z)), 1.3);
+                    self.deposit(Stuff::Fire, on_ground(Vec2::new(to.x, to.z)), 1.3, true);
                 }
             }
             Stuff::Poison => {
@@ -540,6 +555,20 @@ impl Hazards {
     }
 }
 
+fn rainfall(world: &World) -> f32 {
+    world.made.as_ref().map_or(if world.map_id == super::ids::MapId::Blackstorm { 1.0 } else { 0.0 },
+        |m| m.plan.dial(super::custom::dials::Dial::Rain))
+}
+
+fn submerged(map: super::ids::MapId, at: Vec3) -> bool {
+    use super::ids::MapId::*;
+    at.y <= 0.05 && match map {
+        Carrier | Fortress | Normandy => terrain_height(at.x, at.z) <= 0.0,
+        BigCity | EmptyCity => terrain_height(at.x, at.z) < -0.01,
+        _ => false,
+    }
+}
+
 /// Share of a blast that reaches somebody at `d` meters from it.
 pub fn share(d: f32, radius: f32) -> f32 {
     if d > radius { 0.0 } else { 1.0 - 0.67 * (d / radius).clamp(0.0, 1.0) }
@@ -549,6 +578,25 @@ impl Game {
     /// Pools, drums and what they do to everybody.
     pub(super) fn update_hazards(&mut self, dt: f32) {
         self.hazards.update(dt, &mut self.world);
+        let rain = rainfall(&self.world);
+        let map = self.world.map_id;
+        if let Some(pos) = self.haul.thing.as_ref().map(|item| self.held_place(item)) {
+            self.haul.thing.as_mut().unwrap().pos = pos;
+        }
+        for item in self.world.loose.iter_mut().chain(self.haul.thing.iter_mut()) {
+            let at = item.pos;
+            let touches = |stuff| self.hazards.pools.iter().any(|p| p.stuff == stuff && p.holds(Vec2::new(at.x, at.z), at.y));
+            if submerged(map, at) || touches(Stuff::Water) {
+                if item.burning > 0.0 { self.hazards.events.push(Event::Steam(at)); }
+                item.burning = 0.0;
+            } else {
+                if touches(Stuff::Fire) { item.burning = 5.0; }
+                item.burning = (item.burning - dt * (1.0 + 4.0 * rain)).max(0.0);
+                if self.hazards.lick && item.burning > 0.0 {
+                    self.ordnance.lick(item.middle() + Vec3::Y * item.half().y, 0.8);
+                }
+            }
+        }
         for k in 0..self.hazards.events.len() {
             match self.hazards.events[k] {
                 Event::Blast(at, radius, damage, size) => {
