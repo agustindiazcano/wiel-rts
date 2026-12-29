@@ -5,7 +5,7 @@ use rand::{Rng, SeedableRng};
 use wiel_engine::lights::{AreaLight, SpotLight};
 use wiel_engine::math::{Aabb, Transform};
 use crate::game::models::chassis::{self, Motion};
-use crate::game::models::{foliage, grass_cover, terrain_height};
+use crate::game::models::{foliage, grass_cover, terrain_ceiling, terrain_height};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::spatial::SpatialGrid;
 use wiel_engine::types::InstanceRaw;
@@ -41,6 +41,8 @@ pub mod siege;
 pub mod station_test;
 pub mod town;
 mod edit;
+#[cfg(test)]
+mod traces;
 pub mod hull;
 pub mod loose;
 pub mod proving;
@@ -1130,11 +1132,19 @@ impl World {
                 (best, surface) = (t, Some(Surface::Wall));
             }
         }
-        // Only a falling bullet, or one that starts low, can reach the ground.
+        // Only a falling bullet, or one that starts low, can reach the ground: the meters over its highest point are
+        // not looked at. The ones that are left are the same whole meters as from the start.
+        let top = terrain_ceiling();
         let mut s = 0.0_f32;
+        if origin.y > top && dir.y < 0.0 {
+            s = ((origin.y - top) / -dir.y - 1.0).floor().clamp(0.0, best.floor());
+        }
         while s < best {
             s = (s + 1.0).min(best);
             let p = origin + dir * s;
+            if p.y > top && dir.y >= 0.0 {
+                break;
+            }
             let under = terrain_height(p.x, p.z) - p.y;
             if under > 0.0 {
                 let prev = origin + dir * (s - 1.0).max(0.0);
