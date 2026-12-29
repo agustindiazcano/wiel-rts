@@ -13,7 +13,7 @@ use super::limp::{Frames, Limp};
 use super::ragdoll::{Form, Id};
 
 /// Seconds on the ground at least, and what getting up takes.
-const LEAST: f32 = 0.9;
+const LEAST: f32 = 1.4;
 pub const RISE: f32 = 0.85;
 /// Past this they get up even if something still moves them, as long as they do not fly.
 const MOST: f32 = 4.0;
