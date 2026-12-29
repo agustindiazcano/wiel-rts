@@ -50,6 +50,7 @@ look 0 0
 wait 0.5
 ground info
 screenshot sandbox/out/crater_inside.png
+cam shoulder
 cam free
 cam pose 30 6 -40 30 -1 -53
 gfx toaster

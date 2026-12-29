@@ -1,10 +1,10 @@
 use super::*;
-use crate::game::ids::MapId;
 use crate::game::models::craters::DEEPEST;
 use crate::game::zombie::ZombieKind;
 
 const DT: f32 = 1.0 / 60.0;
 const FIELD: Vec2 = Vec2::new(30.0, -52.0);
+const LAKE: Vec2 = Vec2::new(39.0, 30.0);
 
 fn snow() -> Game {
     let mut game = Game::new(1280.0, 720.0);
@@ -37,8 +37,11 @@ fn explosions_dig_and_a_restart_fills_everything() {
     assert_eq!(game.soil.ground.craters().len(), 2);
     assert!(ground(FIELD) < -0.4 && ground(FIELD) > -DEEPEST - 0.01, "{}", ground(FIELD));
     assert!(!game.world.settled.is_empty(), "the tree goes down with its ground");
+    game.soil.ice.blast(LAKE, 1.0);
+    run(&mut game, 1.5);
+    assert!(ground(LAKE) == AFLOAT && game.nav.is_blocked(LAKE));
     game.restart();
-    assert!(!relief::any() && ground(FIELD) == 0.0);
+    assert!(!relief::any() && ground(FIELD) == 0.0 && ground(LAKE) == 0.0 && !game.nav.is_blocked(LAKE));
     let after: Vec<u32> = game.world.props.iter().map(|p| p.transform.position.y.to_bits()).collect();
     let off = heights.iter().zip(&after).filter(|(a, b)| (f32::from_bits(**a) - f32::from_bits(**b)).abs() > 1e-4).count();
     assert_eq!(off, 0);
@@ -110,4 +113,116 @@ fn a_body_at_rest_falls_with_the_ground_under_it() {
     let hips = game.limp.pool.lies(k).0;
     let floor = terrain_height(hips.x, hips.z);
     assert!(hips.y < was.y - 0.3 && (-0.05..0.6).contains(&(hips.y - floor)), "from {was} to {hips}, over a ground at {floor}");
+}
+
+#[test]
+fn a_body_on_the_ice_goes_into_the_water() {
+    let mut game = snow();
+    game.allies.allies.clear();
+    game.god_mode = true;
+    game.zombies.settle(LAKE, ZombieKind::Shambler, 254);
+    run(&mut game, 0.1);
+    assert!(game.zombies.hurt(0, 1e6));
+    rest(&mut game, 8.0);
+    let k = game.limp.pool.slot(game.zombies.limp_of(0).expect("a ragdoll")).unwrap();
+    let was = game.limp.pool.lies(k).0;
+    assert!(was.y > 0.0);
+    game.soil.ice.shatter(Vec2::new(was.x, was.z), 2.5, 3.0);
+    rest(&mut game, 5.0);
+    let hips = game.limp.pool.lies(k).0;
+    assert!(hips.y < AFLOAT + 0.6, "from {was} to {hips}");
+}
+
+#[test]
+fn whoever_falls_through_the_ice_gets_out() {
+    let mut game = snow();
+    game.allies.allies.clear();
+    game.player.position = LAKE;
+    game.soil.ice.shatter(LAKE, 1.6, 2.4);
+    let mut heights = Vec::new();
+    for _ in 0..90 {
+        game.step(DT, 1280.0, 720.0);
+        heights.push(game.player.world_pos().y);
+    }
+    assert!((game.player.world_pos().y - AFLOAT).abs() < 0.05, "{}", game.player.world_pos().y);
+    assert!(heights.windows(2).all(|w| w[1] - w[0] > -0.35), "it fell all at once");
+    let s = game.player.harm.status;
+    assert!(s.wet > 0.9 && s.cold > 0.0 && s.pace() < 0.5, "{s:?}");
+    // To the shore, as somebody who keeps the key down
+    game.input.handle_key(winit::keyboard::KeyCode::KeyW, true);
+    run(&mut game, 9.0);
+    let p = game.player.position;
+    assert!(!relief::is_hole(p.x, p.y) && game.player.world_pos().y > -0.1, "still in the water at {p}");
+    assert!(game.player.alive && game.player.harm.status.wet > 0.0);
+}
+
+#[test]
+fn hostiles_and_soldiers_follow_the_same_rule() {
+    let mut game = snow();
+    game.god_mode = true;
+    game.player.position = LAKE + Vec2::new(0.0, -34.0);
+    game.zombies.settle(LAKE, ZombieKind::Shambler, 254);
+    game.zombies.multiply_health(ZombieKind::Shambler, 1e5);
+    game.allies.allies.truncate(1);
+    let spot = LAKE + Vec2::X;
+    game.soil.ice.shatter(LAKE, 2.0, 2.6);
+    let (mut low, mut sunk) = (0.0f32, 0.0f32);
+    for _ in 0..150 {
+        // It runs after the player as soon as it can, before the ice opens
+        if !relief::is_hole(spot.x, spot.y) {
+            game.allies.allies[0].pos = spot;
+        }
+        game.step(DT, 1280.0, 720.0);
+        low = low.min(game.zombies.feet(0).y);
+        sunk = sunk.min(game.allies.allies[0].feet().y);
+    }
+    assert!((low - AFLOAT).abs() < 0.05, "{low}");
+    let s = game.allies.allies[0].harm.status;
+    assert!((sunk - AFLOAT).abs() < 0.05 && s.wet > 0.5, "{sunk} {s:?}");
+    game.zombies.hold = false;
+    run(&mut game, 14.0);
+    let foe = game.zombies.position(0);
+    let friend = game.allies.allies[0].pos;
+    assert!(!relief::is_hole(foe.x, foe.y), "the hostile is still at {foe}");
+    assert!(!relief::is_hole(friend.x, friend.y), "the soldier is still at {friend}");
+}
+
+#[test]
+fn a_tank_goes_down_and_its_driver_gets_out() {
+    use crate::game::vehicles::{Vehicle, VehicleKind};
+    let mut game = snow();
+    game.vehicles.list.push(Vehicle::new(VehicleKind::Tank, LAKE, 0.0));
+    let v = game.vehicles.list.len() - 1;
+    game.player.position = LAKE;
+    game.drive_vehicle(v);
+    assert_eq!(game.vehicles.driving, Some(v));
+    run(&mut game, 0.2);
+    assert_eq!(game.vehicles.list[v].sunk, 0.0, "the cracks come first");
+    run(&mut game, 7.0);
+    let tank = game.vehicles.list[v];
+    assert!(tank.sunk > 1.4 && tank.pos.y < -1.4, "{}", tank.sunk);
+    assert!(game.player.aboard.is_none() && game.vehicles.driving.is_none() && game.player.alive);
+    assert!(game.vehicles.wheels_near(game.player.world_pos()).is_none());
+    // On land nothing happens to it
+    game.vehicles.list.push(Vehicle::new(VehicleKind::Tank, FIELD, 0.0));
+    run(&mut game, 2.0);
+    assert_eq!(game.vehicles.list[v + 1].sunk, 0.0);
+}
+
+#[test]
+fn paths_go_around_a_hole() {
+    let mut game = snow();
+    let (from, to) = (LAKE - Vec2::X * 9.0, LAKE + Vec2::X * 9.0);
+    let at = |p: Vec2| Vec3::new(p.x, 0.0, p.y);
+    assert!(game.nav.clear_to(at(from), at(to)));
+    game.soil.ice.shatter(LAKE, 4.0, 5.0);
+    run(&mut game, 2.5);
+    assert!(!game.nav.clear_to(at(from), at(to)));
+    let mut p = from;
+    for _ in 0..900 {
+        game.nav.begin_frame();
+        p += game.nav.steer_to(at(p), at(to)) * 4.0 * DT;
+        assert!(!relief::is_hole(p.x, p.y), "into the water at {p}");
+    }
+    assert!(p.distance(to) < 1.0, "stopped at {p}");
 }

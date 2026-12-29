@@ -1041,6 +1041,9 @@ impl World {
 
     /// Whether the ground at `p` can carry somebody on foot, props aside.
     pub fn walkable(&self, p: Vec2) -> bool {
+        if crate::game::models::relief::is_hole(p.x, p.y) {
+            return false;
+        }
         // Straight to the answer: looking for the closest shore from every cell of a lake takes minutes.
         if self.made.is_some() {
             return crate::game::models::custom::standable(p);

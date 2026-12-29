@@ -132,6 +132,10 @@ impl ZombieManager {
         let mut hold = self.flesh[i].hold;
         let grounded = self.lift[i] <= 0.02 && hold.edge.is_none();
         if self.storeys || grounded && !hold.bold {
+            if let Some(y) = crate::game::soil::climb_out(pos, pos + vel * dt, feet, dt) {
+                self.lift[i] = y - terrain_height(pos.x, pos.y);
+                return pos;
+            }
             let p = world.settle(pos + vel * dt, radius, feet);
             self.tread(i, p, feet, world, dt);
             self.flesh[i].hold.press = 0.0;

@@ -966,6 +966,10 @@ impl Player {
     /// down when it walks off an edge.
     fn travel_floors(&mut self, dt: f32, next: Vec2, feet: f32, world: &World) {
         let low = feet + 0.05;
+        if let Some(y) = super::soil::climb_out(self.position, next, feet, dt).filter(|_| !self.airborne) {
+            self.height = y - terrain_height(self.position.x, self.position.y);
+            return;
+        }
         self.position = world.leave_hulls(world.settle(next, self.radius, feet), self.radius, low);
         let roof = world.hull_roof(self.position, low);
         let base = terrain_height(self.position.x, self.position.y);

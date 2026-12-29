@@ -289,7 +289,7 @@ pub struct Game {
     /// Light of a stun grenade that has just gone off, from 1 to 0.
     flash: Option<(Vec3, f32)>,
     last_wave: u32,
-    /// Craters.
+    /// Craters and broken ice.
     pub soil: soil::Soil,
     /// Props changed since the last rendered frame.
     world_changed: bool,
@@ -933,7 +933,9 @@ impl Game {
             self.vehicles.list.retain(|v| !v.kind.rolls());
             self.haul = Default::default();
             self.world.put_back();
-            self.open_ground();
+            if self.open_ground() {
+                self.nav.rebuild(&self.world);
+            }
             self.world_changed = true;
             self.editor.active = true;
             self.editor.testing = None;
@@ -1156,8 +1158,7 @@ impl Game {
         self.close_bag();
         let moved = std::mem::take(&mut self.haul).moved | self.world.is_missing_props();
         self.world.put_back();
-        self.open_ground();
-        if moved {
+        if self.open_ground() | moved {
             self.nav.rebuild(&self.world);
         }
         self.hazards.reset(&self.world);
@@ -2142,7 +2143,7 @@ impl Game {
         }
 
         self.update_hazards(dt);
-        self.update_ground();
+        self.update_ground(dt);
         self.update_dday(dt);
         self.show_torn();
         self.gore.update(dt, &self.world, &mut self.effects);
@@ -2544,6 +2545,7 @@ impl Game {
         self.world.roof_hidden = self.roofed(target) && self.camera.cinematic.is_none() && !self.camera.is_fps();
         self.look_into_town();
         self.world.render(renderer, self.elapsed, self.leo.optic() || lens < 1.0);
+        self.soil.ice.render(renderer);
         self.render_weather(renderer);
         if self.world.map_id == MapId::AlienHive {
             self.cinematic.render(renderer);

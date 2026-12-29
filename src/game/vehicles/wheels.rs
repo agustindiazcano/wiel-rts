@@ -196,6 +196,9 @@ impl Vehicle {
     }
 
     pub(super) fn roll_on(&mut self, dt: f32, driven: Option<Controls>, world: &World) {
+        if self.founder(dt) {
+            return;
+        }
         let spec = self.spec();
         let c = driven.unwrap_or_default();
         let mut ahead = Vec2::new(self.yaw.sin(), self.yaw.cos());
@@ -259,6 +262,41 @@ impl Vehicle {
         let side = along * turn / 9.8;
         let lean = if self.kind == VehicleKind::Motorcycle { -side.atan().clamp(-0.75, 0.75) } else { (side * 0.045).clamp(-0.06, 0.06) };
         self.roll += (lean - self.roll) * (1.0 - (-7.0 * dt).exp());
+    }
+
+    /// Kilos, about those of the real ones.
+    pub fn kilos(&self) -> f32 {
+        use VehicleKind::*;
+        match self.kind {
+            Motorcycle => 250.0,
+            Car | Hatchback | Rover => 1500.0,
+            Suv | Van | PanelVan => 2300.0,
+            Humvee => 3500.0,
+            Truck | Bus | SchoolBus => 11_000.0,
+            Dozer | Earthmover | Apc => 18_000.0,
+            MediumTank => 33_000.0,
+            Tank => 60_000.0,
+            BlackHawk | LittleBird | Osprey | Dropship | Boat => 6000.0,
+        }
+    }
+
+    /// Goes to the bottom when the ice under its middle opens. Returns whether it is in the water.
+    fn founder(&mut self, dt: f32) -> bool {
+        use crate::game::models::{ice, relief};
+        if self.sunk == 0.0 && !relief::is_hole(self.pos.x, self.pos.z) {
+            return false;
+        }
+        let deep = -ice::bed(self.pos.x, self.pos.z);
+        // It floats for a moment, with the nose going down first
+        self.sunk = (self.sunk + dt * (0.35 + 0.5 * self.sunk.min(1.0))).min(deep.max(0.2));
+        self.vel *= (-3.0 * dt).exp();
+        self.pos += self.vel * dt;
+        self.pos.y = -self.sunk;
+        let way = (self.sunk / deep.max(0.2)).min(1.0);
+        self.pitch = 0.36 * (way * std::f32::consts::PI).sin() + 0.06 * way;
+        self.roll = 0.10 * way;
+        (self.power, self.order, self.braking, self.selected) = (0.0, None, false, false);
+        true
     }
 
     /// Something pushes the hull `reach` meters ahead of its middle: it gives way, turns with the
@@ -472,7 +510,7 @@ impl Vehicles {
     pub fn wheels_near(&self, feet: Vec3) -> Option<usize> {
         let p = Vec2::new(feet.x, feet.z);
         let gap = |i: &usize| self.list[*i].gap(p);
-        (0..self.list.len()).filter(|i| self.list[*i].kind.rolls() && (self.list[*i].pos.y - feet.y).abs() < 3.0 && self.list[*i].speed() < 2.0 && gap(i) < 1.6).min_by(|a, b| gap(a).total_cmp(&gap(b)))
+        (0..self.list.len()).filter(|i| self.list[*i].kind.rolls() && self.list[*i].sunk == 0.0 && (self.list[*i].pos.y - feet.y).abs() < 3.0 && self.list[*i].speed() < 2.0 && gap(i) < 1.6).min_by(|a, b| gap(a).total_cmp(&gap(b)))
     }
 
     /// Takes a parked car off the street and returns its place in the list.

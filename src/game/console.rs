@@ -91,7 +91,9 @@ commands (one per line, '#' comments):
   abshaders ROUNDS DIR..       GPU time of shader folders, interleaved (use --gpu-timing --novsync)
   omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels
   crater X Z [POWER]           dig a crater, 1 being that of a charge (SNOW TOWN, EARTH OUTPOST, ANTARCTICA)
-  ground info|restore          craters there are, or the ground as it was made
+  ice crack|break X Z [R]      crack or open the ice of SNOW TOWN
+  ice tank X Z                 leave a tank on it
+  ground info|restore          craters and holes there are, or the ground as it was made
   god on|off                   ignore player damage
   hud on|off                   show or hide the HUD (clean captures)
   volume 0-100                 sound level (0 = mute)
@@ -1287,6 +1289,17 @@ impl DebugConsole {
                     game.report_ground();
                 }
                 _ => println!("[console] usage: crater X Z [POWER]"),
+            },
+            "ice" => match (parts.get(1).copied(), num(2), num(3)) {
+                (Some(way @ ("crack" | "break")), Some(x), Some(z)) => {
+                    let r = num(4).unwrap_or(2.0);
+                    let (open, cracks) = if way == "break" { (r, r * 1.8) } else { (0.0, r) };
+                    game.soil.ice.shatter(Vec2::new(x, z), open, cracks);
+                }
+                (Some("tank"), Some(x), Some(z)) => {
+                    game.vehicles.park(super::vehicles::VehicleKind::Tank, Vec2::new(x, z), 0.5);
+                }
+                _ => println!("[console] usage: ice crack|break|tank X Z [R]"),
             },
             "ground" => {
                 match parts.get(1).copied() {
