@@ -1475,7 +1475,7 @@ impl DebugConsole {
             // follow | follow close|bounds|stay [METERS]
             "follow" => match crate::game::squad::follow::Follow::ALL.into_iter().find(|f| parts.get(1).is_some_and(|p| f.name().eq_ignore_ascii_case(p))) {
                 Some(f) => {
-                    game.allies.squad.follow = f;
+                    (game.allies.squad.follow, game.allies.squad.chosen) = (f, true);
                     game.allies.squad.reach = num(2).unwrap_or(game.allies.squad.reach).clamp(5.0, 60.0);
                     println!("[console] follow {} reach={:.0}", f.name(), game.allies.squad.reach);
                 }

@@ -663,6 +663,7 @@ impl Game {
             self.menu.time_of_day = made.plan.time();
         }
         self.menu.editing = false;
+        self.allies.squad.enter(map);
         self.nav.rebuild(&self.world);
         self.zombies.set_map(&self.world);
         self.camera.reach = self.world.arena_half_size + 2.0;
@@ -3488,6 +3489,7 @@ impl Game {
     fn change_following(&mut self, far: bool) {
         use squad::follow::{Follow, REACHES};
         let q = &mut self.allies.squad;
+        q.chosen = true;
         if far {
             q.reach = REACHES.into_iter().find(|r| *r > q.reach + 0.1).unwrap_or(REACHES[0]);
             q.follow = Follow::Bounds;

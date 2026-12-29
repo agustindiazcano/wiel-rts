@@ -78,7 +78,7 @@ On escort duty the squad limits how many people run for cover at once. Targets a
 They say what they do on the radio (bottom left): contact, moving, covering, reloading, man down, pinned, low ammo, mag handoff and resupplied.
 
 ### Following the player (`F4`)
-What soldiers without an order do when the player walks away. The choice lasts from one map to the next.
+What soldiers without an order do when the player walks away. The choice lasts from one map to the next. Until the player makes one, THE VAULT and HOLLOW STATION start in `CLOSE`: they count who is inside a lift or behind a gate when it closes.
 
 | Mode | What they do |
 |---|---|

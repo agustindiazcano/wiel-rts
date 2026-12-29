@@ -659,6 +659,7 @@ impl Ally {
     /// Comes out of a building at `to`.
     pub fn appear(&mut self, to: Vec3) {
         (self.climbing, self.brain.post) = (None, None);
+        self.brain.leave_cover();
         (self.pos, self.was) = (Vec2::new(to.x, to.z), Vec2::new(to.x, to.z));
         self.lift = to.y - terrain_height(to.x, to.z);
     }

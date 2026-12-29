@@ -1,6 +1,5 @@
 use super::*;
 use crate::game::allies::Role;
-use crate::game::ids::MapId;
 use crate::game::Game;
 
 const START: Vec2 = Vec2::new(0.0, 12.0);
@@ -83,11 +82,36 @@ fn close_they_come_along_and_told_to_stay_they_do_until_called() {
 }
 
 #[test]
+fn whoever_the_map_takes_somewhere_else_does_not_walk_back() {
+    let mut game = street(Follow::Bounds);
+    let to = START + Vec2::Y * 10.0;
+    for (k, a) in game.allies.allies.iter_mut().enumerate() {
+        a.pos = to + Vec2::X * (k as f32 * 1.2 - 1.8);
+    }
+    rest(&mut game, 0.02);
+    let from = places(&game);
+    rest(&mut game, 2.0);
+    assert!(moved(&game, &from) < 0.6, "{} m", moved(&game, &from));
+}
+
+#[test]
 fn a_new_battle_keeps_the_way_of_following() {
     let mut game = street(Follow::Stay);
     game.allies.squad.reach = 15.0;
     game.allies.reset();
     assert_eq!((game.allies.squad.follow, game.allies.squad.reach), (Follow::Stay, 15.0));
+}
+
+#[test]
+fn in_the_missions_of_corridors_they_go_together_unless_the_player_chose() {
+    let mut squad = Squad::default();
+    squad.enter(MapId::Vault);
+    assert_eq!(squad.follow, Follow::Close);
+    squad.enter(MapId::Town);
+    assert_eq!(squad.follow, Follow::Bounds);
+    (squad.follow, squad.chosen) = (Follow::Stay, true);
+    squad.enter(MapId::Hollow);
+    assert_eq!(squad.renewed().follow, Follow::Stay);
 }
 
 #[test]

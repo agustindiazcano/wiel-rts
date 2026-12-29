@@ -6,7 +6,7 @@ const STEP: f32 = 0.02;
 fn play(scene: Scene, lead: Lead, follow: Follow, seed: u64, seconds: f32) -> Game {
     crate::game::dice::reseed(seed);
     let mut game = Game::new(1280.0, 720.0);
-    game.allies.squad.follow = follow;
+    (game.allies.squad.follow, game.allies.squad.chosen) = (follow, true);
     game.start_drill(scene, lead);
     for _ in 0..(seconds / STEP) as usize {
         game.god_mode = true;

@@ -6,6 +6,7 @@ use glam::{Vec2, Vec3};
 
 use super::{Goal, Squad, CALM};
 use crate::game::allies::{Ally, Leader, ALLY_ROOF};
+use crate::game::ids::MapId;
 use crate::game::models::terrain_height;
 use crate::game::nav::Nav;
 use crate::game::world::World;
@@ -14,6 +15,8 @@ use crate::game::world::World;
 pub const REACHES: [f32; 3] = [15.0, 20.0, 25.0];
 /// How close to the player the new places are looked for.
 const NEAR: f32 = 9.0;
+/// Nobody goes this far between two frames on foot.
+const JUMP: f32 = 2.0;
 /// Going up or down counts more than going away: somebody on another floor is out of touch sooner.
 const UPWARD: f32 = 2.0;
 
@@ -57,7 +60,15 @@ fn on_ground(p: Vec2, y: f32) -> Vec3 {
 impl Squad {
     /// For another battle: nothing of the last one but how they follow.
     pub fn renewed(&self) -> Self {
-        Self { follow: self.follow, reach: self.reach, ..Self::default() }
+        Self { follow: self.follow, chosen: self.chosen, reach: self.reach, ..Self::default() }
+    }
+
+    /// How the squad follows on `map` until the player says otherwise. The missions of corridors count who is inside a
+    /// lift or behind a gate when it closes: there they go together.
+    pub fn enter(&mut self, map: MapId) {
+        if !self.chosen {
+            self.follow = if matches!(map, MapId::Hollow | MapId::Vault) { Follow::Close } else { Follow::default() };
+        }
     }
 
     /// Gives every soldier without an order its post, or takes it away.
@@ -67,6 +78,11 @@ impl Squad {
         let there = on_ground(leader.pos, leader.y);
         for i in 0..allies.len() {
             let a = &mut allies[i];
+            let jumped = std::mem::replace(&mut a.brain.seen, a.pos).distance(a.pos) > JUMP;
+            if jumped && a.brain.post.take().is_some() {
+                // The map put it somewhere else: it belongs there now.
+                a.brain.leave_cover();
+            }
             if together || a.order_pos.is_some() || !a.ready() {
                 (a.brain.post, a.brain.summoned) = (None, false);
                 continue;

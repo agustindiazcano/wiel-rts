@@ -124,6 +124,8 @@ pub struct Brain {
     pub hold: bool,
     /// Where it stays while the player is in reach, with its height; `None` for whoever goes along step by step.
     pub post: Option<Vec3>,
+    /// Where it was the last time its post was looked at.
+    seen: Vec2,
     /// Called back to the player.
     pub summoned: bool,
     /// Something changed next to its cover.
@@ -143,7 +145,7 @@ impl Default for Brain {
     fn default() -> Self {
         Self {
             goal: Goal::Escort, spot: None, target: None, target_at: Vec2::ZERO, focus: None, focus_at: Vec2::ZERO, look: 0.0, think: 0.0, pressure: 0.0, return_fire: 0.0, supporting: false, interim: false, since: 0.0, beat: 0.0,
-            rise: 0.0, manual: false, posted: false, hold: false, post: None, summoned: false, shaken: false, go: None, up: false, lean: 0.0, toss: 3.0, flees: false,
+            rise: 0.0, manual: false, posted: false, hold: false, post: None, seen: Vec2::ZERO, summoned: false, shaken: false, go: None, up: false, lean: 0.0, toss: 3.0, flees: false,
         }
     }
 }
@@ -293,6 +295,8 @@ pub struct Squad {
     pub found: bool,
     /// What those without an order do when the player goes away, and how far is away.
     pub follow: follow::Follow,
+    /// The player chose it, instead of the map.
+    pub chosen: bool,
     pub reach: f32,
     /// Changes of the map already looked at.
     heeded: u32,
@@ -303,7 +307,7 @@ impl Default for Squad {
     fn default() -> Self {
         Self {
             calls: [None; 4], fresh: 0, sequence: 0, rest: [0.0; Say::COUNT], calm: 60.0, threat: None, armed: false, chased: None, chase_look: 0.0,
-            advance: 6.0, bound: 0.0, toss: 4.0, grenade: None, searches: 0, starved: false, leader_was: Vec2::ZERO, pace: 0.0, stealth: false, found: false, follow: follow::Follow::default(), reach: follow::REACHES[1], heeded: 0, taken: [Vec2::INFINITY; 32],
+            advance: 6.0, bound: 0.0, toss: 4.0, grenade: None, searches: 0, starved: false, leader_was: Vec2::ZERO, pace: 0.0, stealth: false, found: false, follow: follow::Follow::default(), chosen: false, reach: follow::REACHES[1], heeded: 0, taken: [Vec2::INFINITY; 32],
         }
     }
 }
