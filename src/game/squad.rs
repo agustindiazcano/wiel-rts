@@ -9,6 +9,7 @@ use glam::{Vec2, Vec3};
 
 pub mod arsenal;
 pub mod evade;
+pub mod follow;
 mod grenades;
 
 use evade::Biters;
@@ -121,6 +122,12 @@ pub struct Brain {
     pub posted: bool,
     /// It was told to stay where it is.
     pub hold: bool,
+    /// Where it stays while the player is in reach, with its height; `None` for whoever goes along step by step.
+    pub post: Option<Vec3>,
+    /// Called back to the player.
+    pub summoned: bool,
+    /// Something changed next to its cover.
+    shaken: bool,
     /// Where it wants to be, when it is not where the order or the formation say.
     pub go: Option<Vec2>,
     pub up: bool,
@@ -136,7 +143,7 @@ impl Default for Brain {
     fn default() -> Self {
         Self {
             goal: Goal::Escort, spot: None, target: None, target_at: Vec2::ZERO, focus: None, focus_at: Vec2::ZERO, look: 0.0, think: 0.0, pressure: 0.0, return_fire: 0.0, supporting: false, interim: false, since: 0.0, beat: 0.0,
-            rise: 0.0, manual: false, posted: false, hold: false, go: None, up: false, lean: 0.0, toss: 3.0, flees: false,
+            rise: 0.0, manual: false, posted: false, hold: false, post: None, summoned: false, shaken: false, go: None, up: false, lean: 0.0, toss: 3.0, flees: false,
         }
     }
 }
@@ -284,6 +291,11 @@ pub struct Squad {
     /// Unseen: nobody shoots until they are found.
     pub stealth: bool,
     pub found: bool,
+    /// What those without an order do when the player goes away, and how far is away.
+    pub follow: follow::Follow,
+    pub reach: f32,
+    /// Changes of the map already looked at.
+    heeded: u32,
     taken: [Vec2; 32],
 }
 
@@ -291,7 +303,7 @@ impl Default for Squad {
     fn default() -> Self {
         Self {
             calls: [None; 4], fresh: 0, sequence: 0, rest: [0.0; Say::COUNT], calm: 60.0, threat: None, armed: false, chased: None, chase_look: 0.0,
-            advance: 6.0, bound: 0.0, toss: 4.0, grenade: None, searches: 0, starved: false, leader_was: Vec2::ZERO, pace: 0.0, stealth: false, found: false, taken: [Vec2::INFINITY; 32],
+            advance: 6.0, bound: 0.0, toss: 4.0, grenade: None, searches: 0, starved: false, leader_was: Vec2::ZERO, pace: 0.0, stealth: false, found: false, follow: follow::Follow::default(), reach: follow::REACHES[1], heeded: 0, taken: [Vec2::INFINITY; 32],
         }
     }
 }
@@ -361,6 +373,8 @@ impl Squad {
             self.aim(i, dt, allies, leader, world, zombies, beach);
         }
         self.weigh_threat(allies, leader, zombies);
+        self.heed_changes(allies, world);
+        self.hold_posts(allies, leader, world, nav);
         for i in 0..allies.len() {
             self.decide(i, dt, allies, leader, world, zombies, nav);
             self.consider_grenade(i, dt, allies, leader, world, zombies);
@@ -523,7 +537,7 @@ impl Squad {
             allies[i].brain = b;
             return;
         }
-        let anchor = a.order_pos.unwrap_or(leader.pos);
+        let anchor = a.anchor().unwrap_or(leader.pos);
         let foe_dist = b.target.map_or(f32::INFINITY, |t| zombies.position(t).distance(a.pos));
         let was = b.goal;
         let comfort = if b.goal == Goal::Guard { GUARD_COMFORT } else { evade::comfort(a.weapon) };
@@ -585,7 +599,7 @@ impl Squad {
 
         let speed = a.velocity().length();
         allies[i].brain = b;
-        if allies[i].order_pos.is_none() && allies[i].pos.distance(leader.pos) > super::allies::LEFT_BEHIND && !self.stealth {
+        if allies[i].tied() && allies[i].pos.distance(leader.pos) > super::allies::LEFT_BEHIND && !self.stealth {
             allies[i].brain.manual = false;
         }
         if !allies[i].brain.manual {
@@ -609,6 +623,9 @@ impl Squad {
     fn choose(&mut self, i: usize, b: &mut Brain, allies: &[Ally], leader: Leader, anchor: Vec2, biters: Option<Biters>, world: &World, nav: &Nav) {
         let a = &allies[i];
         let ordered = a.order_pos.is_some();
+        // Sent there or told to stay: it does not go far from it.
+        let fixed = ordered || b.post.is_some() && self.follow == follow::Follow::Stay;
+        let shaken = std::mem::take(&mut b.shaken);
         if b.spot.is_some_and(|s| s.tank && world.sherman().is_none_or(|h| {
             h.vel.length_squared() >= 0.25 || (h.gap(s.at) - 0.48).abs() > 0.15 || h.gap(s.peek) < 0.42
         })) {
@@ -627,7 +644,7 @@ impl Squad {
         // 1. Something that only bites is coming: it gives ground and goes on shooting, and only stands
         // to fight when it was told to stay or has nowhere to go.
         if let Some(c) = biters.filter(|_| !self.holds_fire()) {
-            let leash = if ordered { POST_YIELD } else { YIELD };
+            let leash = if fixed { POST_YIELD } else { YIELD };
             b.go = if b.hold { None } else { evade::way_out(&c, a.feet(), anchor, leash, nav) };
             if b.go.is_some() || c.nearest < CLOSE * 0.65 {
                 if !b.hold {
@@ -649,9 +666,10 @@ impl Squad {
             return;
         }
         // 2. The player is being chased: the two that are closest go.
-        if let Some(chaser) = self.chased.filter(|_| !ordered && !self.holds_fire()) {
-            let rank = |a: &Ally| a.pos.distance_squared(leader.pos);
-            let closer = allies.iter().enumerate().filter(|(k, o)| *k != i && o.ready() && o.order_pos.is_none() && o.role != Role::Medic && rank(o) < rank(a)).count();
+        if let Some(chaser) = self.chased.filter(|_| !fixed && !self.holds_fire()) {
+            // At the same distance, the first of the list.
+            let rank = |k: usize| (allies[k].pos.distance_squared(leader.pos), k);
+            let closer = allies.iter().enumerate().filter(|(k, o)| *k != i && o.ready() && o.order_pos.is_none() && o.role != Role::Medic && rank(*k) < rank(i)).count();
             if a.role != Role::Medic && closer < 2 && chaser.distance(leader.pos) < CHASE {
                 (b.goal, b.spot) = (Goal::Guard, None);
                 return;
@@ -711,14 +729,18 @@ impl Squad {
         // 3. The place it has goes on being useful.
         if let Some(s) = b.spot {
             // When the player leaves, so do they.
-            let far = s.at.distance(anchor) > if ordered { POST_LEASH + 3.0 } else if self.pace > PACE || !self.armed { SHORT_LEASH } else { LEASH + 3.0 };
+            let far = if !fixed && b.post.is_some() {
+                s.at.distance(leader.pos) > self.reach
+            } else {
+                s.at.distance(anchor) > if fixed { POST_LEASH + 3.0 } else if self.pace > PACE || !self.armed { SHORT_LEASH } else { LEASH + 3.0 }
+            };
             let late = b.goal.moves() && b.since > 6.0;
             let flanked = self.threat.is_some_and(|t| b.goal == Goal::Cover && {
                 let eye = Vec3::new(t.x, terrain_height(t.x, t.y) + 1.45, t.y);
                 cover::shelter(world, eye, Vec3::new(s.at.x, terrain_height(s.at.x, s.at.y) + a.lift, s.at.y), cover::body_height(1.0, 0.0)) < 0.25
             });
             // A place that the player chose is left only when bullets come from its open side.
-            if b.posted && !(flanked && self.armed && b.pressure > 0.3) {
+            if b.posted && !(flanked && self.armed && (b.pressure > 0.3 || shaken)) {
                 return;
             }
             if far || late || flanked || self.calm > CALM {
@@ -733,7 +755,7 @@ impl Squad {
         let up = allies.iter().filter(|o| o.ready()).count();
         let movers = allies.iter().enumerate().filter(|(k, o)| *k != i && o.ready() && o.brain.goal.moves()).count();
         let near_tank = self.armed && world.sherman().is_some_and(|h| h.gap(a.pos) < 9.0 && h.gap(anchor) < 10.0);
-        if !ordered && self.pace > PACE && !near_tank && !(self.armed && b.pressure > 0.5) {
+        if a.tied() && self.pace > PACE && !near_tank && !(self.armed && b.pressure > 0.5) {
             return;
         }
         // At least one keeps on firing while the others run.
@@ -744,7 +766,7 @@ impl Squad {
             if close || !settled || !(room || b.pressure > 0.6) {
                 return;
             }
-            let leash = if ordered { POST_LEASH } else if self.armed { LEASH } else { SHORT_LEASH };
+            let leash = if fixed { POST_LEASH } else if self.armed { LEASH } else { SHORT_LEASH };
             match self.search(i, allies, threat, anchor, leash, 0.0, world, nav) {
                 Some(s) => {
                     (b.spot, b.goal) = (Some(s), Goal::Dash);
@@ -763,7 +785,7 @@ impl Squad {
         }
         // 5. In cover against riflemen, and nobody else on the move: one goes up to a closer one.
         let steady = b.goal == Goal::Cover && b.since > 3.5 && b.pressure < 0.3 && a.reload <= 0.0;
-        if steady && self.armed && !ordered && movers == 0 && self.advance <= 0.0 && up > 2 && !is_steady(a.weapon) && a.role != Role::Medic && threat.distance(a.pos) > 16.0 {
+        if steady && self.armed && a.tied() && movers == 0 && self.advance <= 0.0 && up > 2 && !is_steady(a.weapon) && a.role != Role::Medic && threat.distance(a.pos) > 16.0 {
             self.advance = 5.0;
             if let Some(s) = self.search(i, allies, threat, anchor, LEASH, 3.5, world, nav) {
                 (b.spot, b.goal) = (Some(s), Goal::Advance);
@@ -780,9 +802,9 @@ impl Squad {
         }
         self.searches -= 1;
         let mut n = 0;
-        for (_, s) in allies.iter().enumerate().filter(|(k, _)| *k != i).filter_map(|(k, o)| o.brain.spot.map(|s| (k, s))) {
+        for at in allies.iter().enumerate().filter(|(k, _)| *k != i).flat_map(|(_, o)| [o.brain.spot.map(|s| s.at), o.brain.post.map(|p| Vec2::new(p.x, p.z))]).flatten() {
             if n < self.taken.len() {
-                self.taken[n] = s.at;
+                self.taken[n] = at;
                 n += 1;
             }
         }
@@ -790,8 +812,10 @@ impl Squad {
         let s = Search { from, threat, anchor, leash, gap: CLOSE + 1.0, low_only: false, advance };
         // Better what is reached in a straight run.
         let destination = allies[i].order_pos.filter(|&goal| goal != anchor && allies[i].brain.pressure < 0.65);
+        // Not out of the reach of the player, or it would come back at once.
+        let tie = allies[i].brain.post.filter(|_| self.follow == follow::Follow::Bounds).map(|_| (self.leader_was, self.reach - 1.0));
         cover::find(world, &s, &self.taken[..n], |at| {
-            if destination.is_some_and(|goal| at.distance(goal) + 1.5 >= from.distance(goal)) {
+            if tie.is_some_and(|(p, reach)| at.distance(p) > reach) || destination.is_some_and(|goal| at.distance(goal) + 1.5 >= from.distance(goal)) {
                 f32::INFINITY
             } else if nav.clear(from, at) {
                 0.0
@@ -806,7 +830,7 @@ impl Squad {
         let lower = |s: Stance| if b.rise > 0.0 { if s == Stance::Prone { Stance::Crouched } else { Stance::Standing } } else { s };
         if self.holds_fire() {
             // Quiet, but it does not stay behind.
-            let late = a.order_pos.is_none() && a.pos.distance(leader.pos) > 18.0;
+            let late = a.strays(leader.pos, 18.0);
             return if a.run || late { Stance::Standing } else { Stance::Crouched };
         }
         if b.supporting && b.goal != Goal::Cover {
@@ -826,7 +850,7 @@ impl Squad {
                     return if self.calm < CALM && speed < 0.6 && b.pressure > 0.2 { Stance::Crouched } else { Stance::Standing };
                 };
                 // On the move, or with somebody coming, on its feet. Nobody kneels while the player leaves.
-                let left = a.order_pos.is_none() && (self.pace > 1.0 || a.pos.distance(leader.pos) > 9.0);
+                let left = a.tied() && self.pace > 1.0 || a.strays(leader.pos, 9.0);
                 if left || speed > 1.2 || foe < CLOSE + 2.0 {
                     return Stance::Standing;
                 }

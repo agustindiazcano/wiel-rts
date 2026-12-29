@@ -222,7 +222,7 @@ impl Game {
         }
         d.tally.kills = self.zombies.kills - d.kills;
 
-        let calm = self.allies.squad.calm;
+        let (calm, reach) = (self.allies.squad.calm, self.allies.squad.reach);
         for (a, was) in self.allies.allies.iter().zip(&mut d.was) {
             let up = a.vital == Vital::Up;
             d.tally.downs += u32::from(was.up && !up);
@@ -237,7 +237,7 @@ impl Game {
                     Left::Advance
                 } else if calm > 4.0 {
                     Left::Calm
-                } else if old.distance(a.order_pos.unwrap_or(self.player.position)) > 10.0 {
+                } else if old.distance(a.order_pos.unwrap_or(self.player.position)) > if a.brain.post.is_some() { reach } else { 10.0 } {
                     Left::Far
                 } else {
                     Left::Other

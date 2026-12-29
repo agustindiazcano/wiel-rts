@@ -28,6 +28,7 @@ use crate::game::wounded::Crawl;
 use crate::game::player::Stance;
 use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::ballistics::Zone;
+use crate::game::squad::follow::Follow;
 use crate::game::squad::{Brain, Goal, Say, Squad};
 use crate::game::world::bigcity::inside::Way;
 use crate::game::world::{Surface, World};
@@ -466,6 +467,21 @@ impl Ally {
     }
 
     /// Nobody can see it, touch it or shoot at it.
+    /// Goes with the player step by step: no order and no post of its own.
+    pub fn tied(&self) -> bool {
+        self.order_pos.is_none() && self.brain.post.is_none()
+    }
+
+    /// The place it does not go far from, but for the player.
+    pub fn anchor(&self) -> Option<Vec2> {
+        self.order_pos.or(self.brain.post.map(|p| Vec2::new(p.x, p.z)))
+    }
+
+    /// Without an order, over `far` meters from where it belongs: its post, or the player.
+    pub fn strays(&self, player: Vec2, far: f32) -> bool {
+        self.order_pos.is_none() && self.pos.distance(self.anchor().unwrap_or(player)) > far
+    }
+
     pub fn hidden(&self) -> bool {
         self.torn || self.climbing.is_some() || self.seat.is_some() && self.ride == Ride::Inside
     }
@@ -642,7 +658,7 @@ impl Ally {
 
     /// Comes out of a building at `to`.
     pub fn appear(&mut self, to: Vec3) {
-        self.climbing = None;
+        (self.climbing, self.brain.post) = (None, None);
         (self.pos, self.was) = (Vec2::new(to.x, to.z), Vec2::new(to.x, to.z));
         self.lift = to.y - terrain_height(to.x, to.z);
     }
@@ -773,7 +789,8 @@ impl AllyManager {
         self.cues.clear();
         self.dangers.clear();
         self.flying = None;
-        self.squad = Squad::default();
+        // How they follow is a choice of the player, not of the battle.
+        self.squad = self.squad.renewed();
         self.spawn_counter = 0;
     }
 
@@ -1134,7 +1151,9 @@ impl AllyManager {
         for a in self.allies.iter_mut().filter(|a| a.is_up() && a.seat.is_none() && a.boarding.is_none()) {
             if a.selected {
                 (a.order_pos, a.work) = (None, None);
-                a.brain.leave_cover();
+                if self.squad.follow == Follow::Close {
+                    a.brain.leave_cover();
+                }
             } else if a.order_pos.is_none() {
                 a.order(a.pos, a.pos);
             }
@@ -1154,7 +1173,7 @@ impl AllyManager {
                 ally.stance = Stance::Standing;
                 (ally.order_pos, ally.work) = (None, None);
                 ally.attack_move = false;
-                ally.brain.manual = false;
+                (ally.brain.manual, ally.brain.summoned) = (false, true);
                 ally.brain.leave_cover();
             }
         }
@@ -1409,7 +1428,7 @@ impl AllyManager {
             if let Some(next_w) = crate::game::squad::arsenal::choose_weapon(ally, foe_dist) {
                 crate::game::squad::arsenal::swap_to(ally, next_w);
             }
-            if lying || ally.seat.is_some() || ally.boarding.is_some() || errand.is_some() || patient_pos.is_some() || ally.order_pos.is_none() && ally.pos.distance(player_pos) > LEFT_BEHIND && !quiet {
+            if lying || ally.seat.is_some() || ally.boarding.is_some() || errand.is_some() || patient_pos.is_some() || ally.strays(player_pos, LEFT_BEHIND) && !quiet {
                 ally.stance = if kneels { Stance::Crouched } else { Stance::Standing };
             }
             if ally.harm.crippled() && !lying && ally.seat.is_none() {
@@ -1449,7 +1468,7 @@ impl AllyManager {
             let target_dist = ally.brain.target.map(|t| zombies.position(t).distance(ally.pos));
             // Whoever follows the player does not stay behind to aim when the player runs or pulls ahead.
             let dist_to_player = ally.pos.distance(player_pos);
-            let behind = ally.order_pos.is_none() && (dist_to_player > CATCH_UP || (!self.squad.leader_strolls() && dist_to_player > 4.5));
+            let behind = if ally.tied() { dist_to_player > CATCH_UP || !self.squad.leader_strolls() && dist_to_player > 4.5 } else { ally.strays(player_pos, 4.5) };
             let busy_moving = behind || ally.run || ally.brain.flees || (ally.brain.goal.moves() && !ally.brain.supporting) || errand.is_some() || patient_pos.is_some();
             let can_engage = !quiet && ally.may_fire();
             let wants_aim = can_engage
@@ -1515,6 +1534,7 @@ impl AllyManager {
                 let (goal, rank) = match (errand.map(|e| e.0).or(patient_pos), ally.order_pos) {
                     (Some(p), _) => (up(p, errand.map_or(patient_y, |e| e.1)), None),
                     (None, Some(p)) => (up(p, ally.order_y), None),
+                    (None, None) if ally.brain.post.is_some() => (ally.brain.post.unwrap_or_default(), None),
                     (None, None) => {
                         let around = Vec2::from_angle(ally.formation_angle) * 3.0;
                         (up(player_pos + around * (leader.y > ALLY_ROOF && c.on_deck(up(player_pos, leader.y))) as u32 as f32, leader.y), Some(i))
@@ -1565,6 +1585,14 @@ impl AllyManager {
                 } else {
                     Vec2::ZERO
                 }
+            } else if let Some(post) = ally.brain.post {
+                let d = Vec2::new(post.x, post.z).distance(ally.pos).max((ally.lift - post.y).abs());
+                if d > 0.35 {
+                    wanted = Some(Vec2::new(post.x, post.z));
+                    nav.steer_to(ally.feet(), post) * (d * 3.0).min(if d > 4.0 { gait::SPRINT } else { gait::RUN })
+                } else {
+                    Vec2::ZERO
+                }
             } else {
                 let slot_radius = 3.4 + (i as f32).sqrt() * 0.85;
                 let slot_offset =
@@ -1600,7 +1628,7 @@ impl AllyManager {
             ally.leap_look -= dt;
             if ally.leap.is_none() && ally.leap_look <= 0.0 && ally.stance == Stance::Standing && ally.lift == 0.0 && !ally.burdened {
                 ally.leap_look = 0.35 + 0.02 * (i % 8) as f32;
-                let level = ally.order_pos.map_or(leader.y - terrain_height(player_pos.x, player_pos.y), |_| ally.order_y).abs() < 1.0;
+                let level = ally.order_pos.map(|_| ally.order_y).or(ally.brain.post.map(|p| p.y)).unwrap_or(leader.y - terrain_height(player_pos.x, player_pos.y)).abs() < 1.0;
                 ally.leap = wanted.filter(|_| level).and_then(|goal| leap::plan(world, nav, ally.pos, goal, leap::CLIMB));
             }
             let mut seek_vel = seek_vel;
@@ -1641,7 +1669,7 @@ impl AllyManager {
             let dodge_vel = ally.dodge.step(dt);
 
             // Behind cover nobody gets pushed out of it, and whoever has a job squeezes past the others.
-            let sep = if ally.brain.hold || ally.brain.supporting { Vec2::ZERO } else if ally.brain.goal == Goal::Cover || ally.work.is_some() && ally.vel.length() < 1.2 { sep * 0.15 } else { sep };
+            let sep = if ally.brain.hold || ally.brain.supporting { Vec2::ZERO } else if ally.brain.goal == Goal::Cover || (ally.work.is_some() || ally.brain.post.is_some()) && ally.vel.length() < 1.2 { sep * 0.15 } else { sep };
             let desired_vel = dodge_vel.unwrap_or(seek_vel + sep);
             let blend = if dodge_vel.is_some() { 1.0 - (-22.0 * dt).exp() } else { accel };
             let vel = self.velocities[i].lerp(desired_vel, blend);

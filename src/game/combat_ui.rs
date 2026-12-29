@@ -15,17 +15,18 @@ fn contains([x, y, w, h]: Rect, p: Vec2) -> bool {
     (x..x + w).contains(&p.x) && (y..y + h).contains(&p.y)
 }
 
-const ORDERS: [(KeyCode, &str, &str); 6] = [
+const ORDERS: [(KeyCode, &str, &str); 7] = [
     (KeyCode::F1, "F1", "ALL"),
     (KeyCode::F2, "F2", "CLEAR"),
     (KeyCode::F3, "F3", "REGROUP"),
+    (KeyCode::F4, "F4", "FOLLOW"),
     (KeyCode::KeyH, "H", "HOLD"),
     (KeyCode::KeyT, "T", "AIM"),
     (KeyCode::KeyR, "R", "FIRE RULES"),
 ];
 
 fn action(i: usize) -> Rect {
-    [0.207 + i as f32 * 0.098, 0.936, 0.096, 0.054]
+    [0.207 + i as f32 * 0.084, 0.936, 0.082, 0.054]
 }
 
 /// Selectable unit slot in the fast-access diegetic unit bar.
@@ -398,7 +399,7 @@ impl Game {
             self.draw_unit_bar(r, false);
             ui::keys_centered(
                 r,
-                &[("J", "ORDERS"), ("V", "COMMAND"), ("I", "PACK"), ("F6", "KEYS")],
+                &[("J", "ORDERS"), ("F4", self.allies.squad.follow.name()), ("V", "COMMAND"), ("I", "PACK"), ("F6", "KEYS")],
                 0.5,
                 0.962,
                 0.014,
@@ -432,6 +433,7 @@ impl Game {
                     ("CTRL + 1-5", "SAVE GROUP"),
                     ("ENTER", "TAKE CONTROL"),
                     ("F", "TRACK"),
+                    ("F4 / SHIFT + F4", "FOLLOWING / HOW FAR"),
                     ("M", "VIEW CONES"),
                     ("X / Z", "STANCE"),
                     ("V", "EXIT COMMAND"),
@@ -444,13 +446,14 @@ impl Game {
                     ("J", "SQUAD ORDERS"),
                     ("CTRL + DRAG", "SELECT"),
                     ("F1 / F2 / F3", "ALL / CLEAR / REGROUP"),
+                    ("F4 / SHIFT + F4", "FOLLOWING / HOW FAR"),
                     ("G / F", "GRENADE / MELEE"),
                     ("X / Z", "STANCE"),
                     ("U", "STEALTH"),
                     ("F8", "CYCLE HUD"),
                 ]
             };
-            ui::panel(r, [0.282, 0.183, 0.436, 0.525]);
+            ui::panel(r, [0.282, 0.183, 0.436, 0.566]);
             ui::text(r, "CONTROLS", 0.308, 0.215, 0.027, LIME);
             ui::right(r, "RELEASE F6", 0.692, 0.222, 0.016, MIST);
             for (i, &(key, label)) in rows.iter().enumerate() {
@@ -481,7 +484,9 @@ impl Game {
             0.015,
         );
         self.draw_unit_bar(r, true);
-        for (i, &(_, key, name)) in ORDERS.iter().enumerate() {
+        for (i, &(code, key, name)) in ORDERS.iter().enumerate() {
+            // This one says what it is now.
+            let name = if code == KeyCode::F4 { self.allies.squad.follow.name() } else { name };
             let rect @ [x, y, w, h] = action(i);
             let over = contains(rect, mouse);
             let bg = if over { LIME } else { ui::hex(0x19242E, 0.97) };
