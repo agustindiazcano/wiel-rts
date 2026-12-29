@@ -7,6 +7,7 @@ use wiel_engine::characters::{Frame, BONES};
 use crate::game::models::soldier::{BOOT, FOREARM, PALM, SHIN, THIGH, UPPER_ARM};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
+use crate::game::allies::Role;
 use crate::game::ids::MeshId;
 use crate::game::content::CharacterId;
 use crate::game::clip::{self, Moves, Stance};
@@ -58,10 +59,24 @@ pub enum Outfit {
     StudioMarine,
     /// Police officer with short sleeves made with the studio.
     StudioPolice,
+    // The new marines (`tools/blender-lab/marines.py`): light, medium and heavy.
+    ScoutM,
+    RiflemanM,
+    BreacherM,
+    ScoutF,
+    RiflemanF,
+    BreacherF,
+    // The same six with skin of another tone.
+    ScoutM2,
+    RiflemanM2,
+    BreacherM2,
+    ScoutF2,
+    RiflemanF2,
+    BreacherF2,
 }
 
 impl Outfit {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 27] = [
         Self::Officer,
         Self::OfficerF,
         Self::Marine,
@@ -77,7 +92,54 @@ impl Outfit {
         Self::Policewoman,
         Self::StudioMarine,
         Self::StudioPolice,
+        Self::ScoutM,
+        Self::RiflemanM,
+        Self::BreacherM,
+        Self::ScoutF,
+        Self::RiflemanF,
+        Self::BreacherF,
+        Self::ScoutM2,
+        Self::RiflemanM2,
+        Self::BreacherM2,
+        Self::ScoutF2,
+        Self::RiflemanF2,
+        Self::BreacherF2,
     ];
+
+    /// The new marines: three builds of the men, three of the women, and the same with another tone of skin.
+    const RECRUITS: [Self; 12] = [
+        Self::ScoutM,
+        Self::RiflemanM,
+        Self::BreacherM,
+        Self::ScoutF,
+        Self::RiflemanF,
+        Self::BreacherF,
+        Self::ScoutM2,
+        Self::RiflemanM2,
+        Self::BreacherM2,
+        Self::ScoutF2,
+        Self::RiflemanF2,
+        Self::BreacherF2,
+    ];
+
+    /// New marine for somebody with this work. `seed` chooses among those that fit.
+    pub fn recruit(gender: Gender, role: Role, seed: usize) -> Self {
+        let build = match role {
+            Role::Medic | Role::Smg => 0,
+            Role::Rifleman => 1,
+            Role::Gunner => 2,
+        };
+        Self::RECRUITS[seed % 2 * 6 + if gender == Gender::Female { 3 } else { 0 } + build]
+    }
+
+    pub fn is_recruit(self) -> bool {
+        Self::RECRUITS.contains(&self)
+    }
+
+    /// `outfit recruit NUMBER` of the console, from 1 to 12.
+    pub fn recruit_at(number: usize) -> Option<Self> {
+        Self::RECRUITS.get(number.wrapping_sub(1)).copied()
+    }
 
     /// Its joints as they are drawn now: with textures or without them.
     pub fn frame(self, renderer: &Renderer) -> Frame {
@@ -101,12 +163,19 @@ impl Outfit {
             Self::Policewoman => "POLICE OFFICER (F)",
             Self::StudioMarine => "WOODLAND MARINE (M)",
             Self::StudioPolice => "POLICE OFFICER (M)",
+            Self::ScoutM | Self::ScoutM2 => "SCOUT (M)",
+            Self::RiflemanM | Self::RiflemanM2 => "RIFLEMAN (M)",
+            Self::BreacherM | Self::BreacherM2 => "BREACHER (M)",
+            Self::ScoutF | Self::ScoutF2 => "SCOUT (F)",
+            Self::RiflemanF | Self::RiflemanF2 => "RIFLEMAN (F)",
+            Self::BreacherF | Self::BreacherF2 => "BREACHER (F)",
         }
     }
 
     pub fn gender(self) -> Gender {
         match self {
             Self::MarineF | Self::OfficerF | Self::MedicF | Self::ScientistF | Self::Policewoman => Gender::Female,
+            Self::ScoutF | Self::RiflemanF | Self::BreacherF | Self::ScoutF2 | Self::RiflemanF2 | Self::BreacherF2 => Gender::Female,
             _ => Gender::Male,
         }
     }
@@ -129,6 +198,18 @@ impl Outfit {
             Self::Policewoman => CharacterId::Policewoman,
             Self::StudioMarine => CharacterId::StudioMarine,
             Self::StudioPolice => CharacterId::StudioPolice,
+            Self::ScoutM => CharacterId::ScoutM,
+            Self::RiflemanM => CharacterId::RiflemanM,
+            Self::BreacherM => CharacterId::BreacherM,
+            Self::ScoutF => CharacterId::ScoutF,
+            Self::RiflemanF => CharacterId::RiflemanF,
+            Self::BreacherF => CharacterId::BreacherF,
+            Self::ScoutM2 => CharacterId::ScoutM2,
+            Self::RiflemanM2 => CharacterId::RiflemanM2,
+            Self::BreacherM2 => CharacterId::BreacherM2,
+            Self::ScoutF2 => CharacterId::ScoutF2,
+            Self::RiflemanF2 => CharacterId::RiflemanF2,
+            Self::BreacherF2 => CharacterId::BreacherF2,
         }
     }
 

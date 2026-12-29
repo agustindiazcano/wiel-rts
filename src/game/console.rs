@@ -1084,7 +1084,12 @@ impl DebugConsole {
                 Some("police") => game.player.outfit = Outfit::Policewoman,
                 Some("marine2") => game.player.outfit = Outfit::StudioMarine,
                 Some("police2") => game.player.outfit = Outfit::StudioPolice,
-                _ => println!("[console] usage: outfit marine|marine2|desert|officer|police|police2|gi|wehrmacht|scientist|scientist2|worker"),
+                Some("recruit") => match Outfit::recruit_at(num(2).unwrap_or(1.0) as usize) {
+                    Some(o) => game.player.outfit = o,
+                    None => println!("[console] usage: outfit recruit 1-12"),
+                },
+                Some(way @ ("new" | "old")) => game.allies.enroll(way == "new"),
+                _ => println!("[console] usage: outfit new|old (the squad) | recruit 1-12 | marine|marine2|desert|officer|police|police2|gi|wehrmacht|scientist|scientist2|worker"),
             },
             "models" => match parts.get(1).copied() {
                 Some("textured") => renderer.procedural_soldiers = false,

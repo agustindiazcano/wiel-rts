@@ -705,6 +705,8 @@ pub struct AllyManager {
     pub of_1944: bool,
     /// The squad is a S.W.A.T. team.
     pub police: bool,
+    /// Its marines are the new ones (`outfit new|old`). They stay off until the author says so.
+    pub recruits: bool,
     pub squad: Squad,
 }
 
@@ -733,6 +735,7 @@ impl AllyManager {
             look: 0.0,
             spawn_counter: 0,
             of_1944: false,
+            recruits: false,
             police: false,
             squad: Squad::default(),
         }
@@ -799,6 +802,25 @@ impl AllyManager {
             (a.ammo, a.outfit) = (a.weapon.stats().mag, Outfit::Gi);
             a.kit = Kit::of(a.role, a.weapon);
         }
+        if self.recruits {
+            self.enroll(true);
+        }
+    }
+
+    /// Changes the marines of the squad for the new ones, or back.
+    pub fn enroll(&mut self, new: bool) {
+        self.recruits = new;
+        for a in &mut self.allies {
+            if new && matches!(a.outfit, Outfit::Marine | Outfit::MarineF | Outfit::MedicF) {
+                a.outfit = Outfit::recruit(a.gender, a.role, (a.formation_angle * 7.0) as usize);
+            } else if !new && a.outfit.is_recruit() {
+                a.outfit = match (a.gender, a.role) {
+                    (Gender::Male, _) => Outfit::Marine,
+                    (_, Role::Medic) => Outfit::MedicF,
+                    _ => Outfit::MarineF,
+                };
+            }
+        }
     }
 
     /// Spawns a platoon of ten in two ranks per side in front of `origin`.
@@ -847,6 +869,9 @@ impl AllyManager {
 
             self.allies.push(Ally::new(role, pos, facing.x.atan2(facing.y), angle));
             self.velocities.push(Vec2::ZERO);
+        }
+        if self.recruits {
+            self.enroll(true);
         }
     }
 
@@ -1955,6 +1980,24 @@ mod tests {
         assert!(squad.allies[0].is_up() && squad.allies[0].hp > REVIVE_AT);
         let healed: f32 = (0..600).map(|_| squad.update(0.016, leader(0.3), &world, &zombies, &mut nav, &mut shots)).sum();
         assert!(healed > 10.0, "{healed}");
+    }
+
+    #[test]
+    fn the_new_marines_come_and_go_with_their_gender() {
+        let world = World::generate(MapId::EarthOutpost);
+        let mut squad = AllyManager::new();
+        squad.spawn_marine_squad(Vec2::ZERO, &world);
+        let looks = |s: &AllyManager| s.allies.iter().map(|a| (a.gender, a.outfit)).collect::<Vec<_>>();
+        let before = looks(&squad);
+        assert!(before.iter().all(|(_, o)| !o.is_recruit()));
+        squad.enroll(true);
+        for role in [Role::Rifleman, Role::Smg, Role::Gunner, Role::Medic] {
+            squad.spawn_near(role, Vec2::ZERO, &world);
+        }
+        assert!(looks(&squad).iter().all(|(g, o)| o.is_recruit() && o.gender() == *g));
+        squad.enroll(false);
+        assert_eq!(looks(&squad)[..4], before);
+        assert!(looks(&squad).iter().all(|(_, o)| !o.is_recruit()));
     }
 
     #[test]
