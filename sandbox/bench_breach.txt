@@ -10,6 +10,7 @@ freeze on
 cam pose 0 4 -40 0 1.5 10
 wait 3
 bench 5
+freeze off
 # Two houses down and four with holes
 breach -10.2 5 1 900
 breach -10.2 13 1 900
@@ -26,6 +27,8 @@ breach -10.4 -27 1.3
 breach 10.4 -45 1.3
 breach -10.4 -46 1.3
 wait 9
+freeze on
+wait 0.5
 building info
 bench 5
 bench 5
@@ -33,3 +36,4 @@ building restore
 wait 3
 building info
 bench 5
+wait 1

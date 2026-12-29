@@ -84,3 +84,4 @@ bench 5
 ground restore
 wait 1
 bench 5
+wait 1
