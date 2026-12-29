@@ -40,7 +40,7 @@ impl ZombieManager {
         match now {
             Now::Down(lies) | Now::GetsUp(lies) => {
                 if begins {
-                    self.let_go(i);
+                    self.drop_plans(i);
                 }
                 (self.pos_x[i], self.pos_z[i], self.yaw[i]) = (lies.hips.x, lies.hips.z, lies.yaw);
                 (self.vel_x[i], self.vel_z[i]) = (0.0, 0.0);
@@ -59,7 +59,7 @@ impl ZombieManager {
     }
 
     /// Whatever it was doing is over.
-    fn let_go(&mut self, i: usize) {
+    fn drop_plans(&mut self, i: usize) {
         self.clear_abduct(i);
         let m = &mut self.mind[i];
         m.pounce.cancel(super::pounce::COOLDOWN);

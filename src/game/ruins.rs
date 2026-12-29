@@ -130,6 +130,9 @@ impl Game {
             let News { notes, lost, stale, changed } = town.news();
             self.ruins.notes.append(notes);
             self.ruins.lost.append(lost);
+            for b in &self.ruins.lost {
+                self.limp.disturb(b.min, b.max);
+            }
             self.world_changed |= changed;
             if let Some((lo, hi)) = stale {
                 self.nav.touch(&self.world, lo, hi);

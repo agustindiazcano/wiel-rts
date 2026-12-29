@@ -214,7 +214,6 @@ impl Limp {
 
     /// The floor, the wall or the ground between `lo` and `hi` changed: whoever lay there falls. For walls that break and
     /// craters.
-    #[allow(dead_code)]
     pub fn disturb(&mut self, lo: Vec3, hi: Vec3) {
         self.pool.disturb(lo, hi);
     }
@@ -266,8 +265,10 @@ impl Limp {
         }
     }
 
-    pub fn render(&self, renderer: &mut Renderer, world: &World) {
-        self.pool.render(renderer, self.behind / STEP, |at| !world.veiled(at));
+    /// `own` is the body through whose eyes it is seen: it would fill the view.
+    pub fn render(&self, renderer: &mut Renderer, world: &World, own: Option<Id>) {
+        let own = own.and_then(|id| self.pool.slot(id));
+        self.pool.render(renderer, self.behind / STEP, |i, at| Some(i) != own && !world.veiled(at));
     }
 }
 

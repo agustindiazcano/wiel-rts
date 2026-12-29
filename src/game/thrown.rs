@@ -46,6 +46,11 @@ impl Toss {
         self.tumble.active() || self.corpse.is_some()
     }
 
+    /// The one that the pool draws.
+    pub fn body(&self) -> Option<Id> {
+        self.tumble.id().or(self.corpse)
+    }
+
     pub fn throw(&mut self, push: Vec3) {
         self.tumble.fall(push, (push.length() * STAY).min(LONGEST));
     }

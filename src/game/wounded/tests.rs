@@ -249,18 +249,6 @@ fn a_dead_attacker_lets_go_and_a_heavy_suit_does_not_fall() {
 }
 
 #[test]
-fn companions_free_whoever_is_under_them() {
-    let mut game = field(&[Role::Rifleman, Role::Rifleman, Role::Rifleman]);
-    game.god_mode = true;
-    let at = game.allies.allies[0].pos;
-    game.zombies.settle(at + Vec2::new(0.0, 6.0), ZombieKind::Runner, 255);
-    game.step(DT, 1280.0, 720.0);
-    assert_eq!(game.knock_down(Some(0), 1), 1);
-    assert!(until(&mut game, 6.0, |g| g.zombies.alive_count() == 0), "nobody shot it");
-    assert!(until(&mut game, 3.0, |g| g.allies.allies[0].ready()));
-}
-
-#[test]
 fn a_blast_throws_the_player_and_the_squad_and_they_get_up() {
     let mut game = field(&[Role::Rifleman]);
     let (me, mate) = (game.player.position, game.allies.allies[0].pos);

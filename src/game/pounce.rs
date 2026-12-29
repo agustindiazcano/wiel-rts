@@ -33,6 +33,10 @@ const SHAMBLER_ODDS: f32 = 0.04;
 pub const RETHINK: f32 = 4.0;
 /// Share of the odds that is left when somebody is already on top, or on its way.
 pub const JOINING: f32 = 0.5;
+/// Share of what the victim will walk during the flight that the leap foresees, and the most meters: whoever runs on
+/// from far away or changes direction still dodges it.
+const LEAD: f32 = 0.5;
+const LEAD_MOST: f32 = 1.5;
 /// Peak arc height (meters) over the line between takeoff and landing.
 const ARC: f32 = 1.65;
 
@@ -130,12 +134,15 @@ impl Pounce {
     pub fn step_coil(&mut self, dt: f32, from: Vec2, goal: Vec2) -> bool {
         self.t += dt;
         self.from = Vec3::new(from.x, terrain_height(from.x, from.y), from.y);
+        let step = goal - Vec2::new(self.to.x, self.to.z);
         self.to = Vec3::new(goal.x, terrain_height(goal.x, goal.y), goal.y);
         if self.t >= COIL {
             self.stage = Stage::Fly;
             self.t = 0.0;
             let d = from.distance(goal).max(1.0);
             self.dur = (d / 16.5).clamp(0.36, 0.62);
+            let goal = goal + (step / dt.max(1e-3) * self.dur * LEAD).clamp_length_max(LEAD_MOST);
+            self.to = Vec3::new(goal.x, terrain_height(goal.x, goal.y), goal.y);
             return true;
         }
         false

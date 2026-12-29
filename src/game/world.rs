@@ -1151,7 +1151,7 @@ impl World {
         let top = terrain_ceiling();
         let mut s = 0.0_f32;
         if origin.y > top && dir.y < 0.0 {
-            s = ((origin.y - top) / -dir.y - 1.0).floor().clamp(0.0, best.floor());
+            s = ((origin.y - top) / -dir.y - 1.0).floor().clamp(0.0, best.floor().max(0.0));
         }
         while s < best {
             s = (s + 1.0).min(best);

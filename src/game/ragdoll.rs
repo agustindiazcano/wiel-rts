@@ -961,8 +961,8 @@ impl Ragdolls {
     }
 
     /// `k` goes from the step before (0) to the last one (1). `seen` says which ones, from their middle.
-    pub fn render(&self, renderer: &mut Renderer, k: f32, seen: impl Fn(Vec3) -> bool) {
-        for (i, b) in self.all().filter(|(i, _)| seen(self.place(*i).0)) {
+    pub fn render(&self, renderer: &mut Renderer, k: f32, seen: impl Fn(usize, Vec3) -> bool) {
+        for (i, b) in self.all().filter(|(i, _)| seen(*i, self.place(*i).0)) {
             if b.lane.is_some() {
                 self.pose(i, self.dt * (1.0 - k)).submit(renderer);
             } else {

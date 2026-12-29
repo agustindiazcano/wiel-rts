@@ -2565,8 +2565,8 @@ impl Game {
         self.flak.render(renderer);
         self.hazards.render(renderer, self.elapsed);
         self.gore.render(renderer);
-        self.limp.render(renderer, &self.world);
         self.ruins.render(renderer);
+        self.limp.render(renderer, &self.world, self.player.thrown.body().filter(|_| self.through_eyes()));
         self.gadgets.render(renderer, &self.world);
         self.ordnance.render(renderer, self.assault.thermal());
         if self.map_id() == MapId::Leo {
@@ -5322,16 +5322,20 @@ mod editor_tests {
         let full = game.zombies.alive_count();
         assert_eq!(full, 1);
         game.input.handle_key(KeyCode::KeyW, true);
-        // Straight at the infected, from where nothing is in between
+        // Straight at the infected, from where nothing is in between. A blow makes it fly, maybe behind something: it
+        // is put back, and the car comes again.
         let foe = game.zombies.position(0);
         let clear = |p: Vec2| (0..14).all(|k| { let q = p.lerp(foe, k as f32 / 14.0); game.world.resolve_circle(q, 1.6).distance(q) < 0.01 });
         let start = (0..64).map(|k| foe + Vec2::from_angle(k as f32 * 0.0982) * 14.0).find(|&p| clear(p)).expect("a clear way to it");
-        game.vehicles.list[0].pos = Vec3::new(start.x, terrain_height(start.x, start.y), start.y);
-        for _ in 0..400 {
-            let to = game.zombies.nth_alive(0).map(|i| game.zombies.position(i) - game.vehicles.list[0].xz());
-            let Some(to) = to else { break };
-            game.vehicles.list[0].yaw = to.x.atan2(to.y);
-            game.step(0.016, 1280.0, 720.0);
+        for _ in 0..8 {
+            game.zombies.keep_out(|_, _, _| foe);
+            game.vehicles.list[0].pos = Vec3::new(start.x, terrain_height(start.x, start.y), start.y);
+            for _ in 0..250 {
+                let Some(to) = game.zombies.nth_alive(0).map(|i| game.zombies.position(i) - game.vehicles.list[0].xz()) else { break };
+                game.vehicles.list[0].yaw = to.x.atan2(to.y);
+                game.step(0.016, 1280.0, 720.0);
+                game.update_limp();
+            }
         }
         assert_eq!(game.zombies.alive_count(), 0, "it survived the car");
         game.restart();
