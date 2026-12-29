@@ -29,6 +29,7 @@ pub mod crowd;
 pub mod custom;
 pub mod dday;
 pub mod debris;
+pub mod director;
 pub mod dodge;
 pub mod traffic;
 pub mod console;
@@ -104,6 +105,7 @@ pub mod squad;
 pub mod struts;
 pub mod stalker;
 pub mod tactics;
+pub mod tactics_grid;
 pub mod targeting;
 pub mod touchdown;
 pub mod track;
@@ -3729,6 +3731,7 @@ impl Game {
         if let Some(hit) = self.zombies.shoot(origin, dir, reach, dmg) {
             self.limp.bullet(hit.pos, dir, dmg);
             self.zombies.suppress_near(muzzle, hit.pos, 0.16);
+            self.nav.tactical.stamp_fire(Vec2::new(muzzle.x, muzzle.z), Vec2::new(hit.pos.x, hit.pos.z), 42);
             self.effects.spawn_tracer(muzzle, hit.pos, true);
             self.effects.acid_blood = hit.kind.is_xeno(self.world.map_id);
             self.effects.spawn_hit(hit.pos, dir_xz, hit.killed, hit.kind.is_machine());
@@ -3772,6 +3775,7 @@ impl Game {
             } else if v.strike(end, dir, dmg) { self.ordnance.explosion(v.pos, 1.0); }
         }
         self.zombies.suppress_near(muzzle, end, 0.14);
+        self.nav.tactical.stamp_fire(Vec2::new(muzzle.x, muzzle.z), Vec2::new(end.x, end.z), 32);
         self.effects.spawn_tracer(muzzle, end, false);
         match stop {
             Some((_, Surface::Wall)) => {

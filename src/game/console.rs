@@ -1001,6 +1001,7 @@ impl DebugConsole {
                 game.report_stalker();
             }
             "tactics" => game.report_tactics(),
+            "director" => game.zombies.director.report(&game.nav.tactical),
             "soldiers" => {
                 let (n, d) = (num(1).unwrap_or(4.0) as usize, num(2).unwrap_or(28.0));
                 let (at, ahead) = (game.player.position, game.player.forward_xz());
