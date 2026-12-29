@@ -27,6 +27,7 @@ mod antarctica;
 mod jungle;
 pub mod effects_lab;
 pub mod snowtown;
+pub mod amoeba;
 pub mod graphics_lab;
 pub mod anim_lab;
 pub mod model_lab;
@@ -202,6 +203,8 @@ pub struct World {
     pub held: Vec<usize>,
     /// BIG CITY keeps its buildings and streets here instead of in `props`.
     pub city: Option<Box<bigcity::City>>,
+    /// Blocks, plants and glass of the valley of CHIMERA OUTBREAK.
+    pub valley: Option<Box<amoeba::Valley>>,
     /// Buildings of TOWN, with their floors.
     pub town: Option<Box<town::Town>>,
     /// Kits with doors, glass and floors (MODEL LAB).
@@ -261,6 +264,7 @@ impl World {
             MapId::GraphicsLab => graphics_lab::generate(),
             MapId::EffectsLab => effects_lab::generate(),
             MapId::SnowTown => snowtown::generate(),
+            MapId::Amoeba => amoeba::generate(),
             MapId::AnimLab => anim_lab::generate(),
             MapId::ModelLab => model_lab::generate(),
             MapId::ModelShowcase => model_showcase::generate(),
@@ -790,6 +794,7 @@ impl World {
             taken_sirens: Vec::new(),
             held: Vec::new(),
             city: None,
+            valley: None,
             town: None,
             yard: None,
             built: built::Built::new(cell_for(arena_half_size, 2.0), map_id.is_open() || map_id == MapId::Custom),
@@ -818,6 +823,9 @@ impl World {
             }
         }
         self.collider_grid.finalize();
+        if let Some(valley) = &mut self.valley {
+            valley.measure(&self.props);
+        }
         if self.map_id == MapId::EarthOutpost {
             self.grass = scatter_grass(&self.props);
         }
@@ -1190,6 +1198,9 @@ impl World {
             self.built.render(renderer, !self.roof_hidden, crate::game::graphics::object_reach(renderer, [240.0, 330.0]));
             self.barriers.render(renderer);
             self.render_far_apart(renderer);
+        } else if let Some(valley) = &self.valley {
+            self.barriers.render(renderer);
+            self.render_valley(renderer, valley);
         } else {
             self.barriers.render(renderer);
             self.render_whole(renderer, scoped);
@@ -1256,6 +1267,7 @@ impl World {
             MapId::ProvingGround => MeshId::TerrainProving,
             MapId::EffectsLab => MeshId::TerrainEffects,
             MapId::SnowTown => MeshId::TerrainSnowTown,
+            MapId::Amoeba => MeshId::TerrainAmoeba,
             MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase => MeshId::TerrainLab,
             MapId::ModelLab => MeshId::LabFloor,
             MapId::WaterLab => MeshId::TerrainWaterLab,
@@ -1362,6 +1374,9 @@ impl World {
             if self.open.is_some() && light.pos.distance_squared(renderer.camera_pos()) > 70.0 * 70.0 {
                 continue;
             }
+            if !self.lamp_counts(light.pos, renderer.camera_pos()) {
+                continue;
+            }
             renderer.push_point_light(light.pos, light.radius, light.color, light.intensity);
         }
         for &area in &self.area_lights {
@@ -1431,6 +1446,9 @@ impl World {
         }
 
         for (i, siren) in self.sirens.iter().enumerate() {
+            if !self.lamp_counts(siren.pos, renderer.camera_pos()) {
+                continue;
+            }
             if matches!(siren.kind, SirenKind::Red | SirenKind::Orange) {
                 self.render_beacon(renderer, siren, time, i % 3 != 2);
                 continue;

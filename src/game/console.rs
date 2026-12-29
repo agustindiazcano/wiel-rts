@@ -510,6 +510,7 @@ impl DebugConsole {
                 Some("lab") => game.switch_map(MapId::PhysicsLab),
                 Some("waterlab") => game.switch_map(MapId::WaterLab),
                 Some("snowtown" | "snow") => game.switch_map(MapId::SnowTown),
+                Some("amoeba" | "strain") => game.switch_map(MapId::Amoeba),
                 Some("fxlab" | "effects") => game.switch_map(MapId::EffectsLab),
                 Some("gfxlab" | "graphics" | "visual") => game.switch_map(MapId::GraphicsLab),
                 Some("modellab" | "blender") => game.switch_map(MapId::ModelLab),
@@ -517,13 +518,14 @@ impl DebugConsole {
                 Some("showcase" | "models" | "gallery") => game.switch_map(MapId::ModelShowcase),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
-                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|snowtown|siege|hollow|vault|desert|terraformation|hiveworld|chimera|lab|waterlab|modellab|fxlab"),
+                _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|snowtown|siege|hollow|vault|desert|terraformation|hiveworld|chimera|amoeba|lab|waterlab|modellab|fxlab"),
             },
             "fxlab" => match (parts.get(1).copied(), num(2)) {
                 (Some("auto"), _) => game.effects_lab.by_hand = !on(2),
                 (Some("blow"), Some(k)) => game.blow_bay(k as usize),
                 _ => println!("[console] usage: fxlab auto on|off | fxlab blow 0-4"),
             },
+            "amoeba" => crate::game::amoeba::sandbox::run(game, &parts),
             "showcase" => match parts.get(1).copied() {
                 Some("bay") => match parts.get(2).copied() {
                     Some(q) if game.model_showcase.select_bay_by_name(q) => {

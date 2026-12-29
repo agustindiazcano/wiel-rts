@@ -14,6 +14,10 @@ use crate::game::world::town::{layer, Town};
 /// Fields kept at once, and how many may be flooded in one frame.
 const FIELDS: usize = 40;
 const FLOODS: u32 = 3;
+/// Over these cells a map is flooded little by little: all at once is a frame of 15 ms or more.
+const LARGE: usize = 80_000;
+/// Cells of a large map looked at in one frame, among all the fields.
+const CELLS: usize = 14_000;
 const NONE: u32 = u32::MAX;
 
 /// Part of a flight in which a cell is.
@@ -33,6 +37,8 @@ struct Field {
     goal: usize,
     used: u32,
     dist: Vec<u16>,
+    /// Border of what is flooded so far; empty when there is nothing left.
+    queue: VecDeque<u32>,
 }
 
 pub struct Floors {
@@ -52,6 +58,8 @@ pub struct Floors {
     queue: VecDeque<u32>,
     clock: u32,
     floods: u32,
+    /// Cells still allowed in this frame, on a large map.
+    cells: usize,
 }
 
 impl Floors {
@@ -71,6 +79,7 @@ impl Floors {
             queue: VecDeque::new(),
             clock: 0,
             floods: 0,
+            cells: CELLS,
         };
         let half = size as f32 * 0.5;
         for b in &town.buildings {
@@ -121,7 +130,7 @@ impl Floors {
             }
         }
         let cells = f.blocked.len();
-        f.fields.extend((0..FIELDS).map(|_| Field { goal: usize::MAX, used: 0, dist: vec![FAR; cells] }));
+        f.fields.extend((0..FIELDS).map(|_| Field { goal: usize::MAX, used: 0, dist: vec![FAR; cells], queue: VecDeque::with_capacity(4096) }));
         f.prey = vec![FAR; cells];
         f.queue.reserve(cells);
         f
@@ -178,7 +187,16 @@ impl Floors {
     }
 
     fn flood(&self, dist: &mut [u16], queue: &mut VecDeque<u32>) {
-        while let Some(i) = queue.pop_front() {
+        self.flood_to(dist, queue, None, usize::MAX);
+    }
+
+    /// Floods until it gets to the cell `to` or has looked at `cells`, and returns how many it looked at.
+    /// Cells are reached in the order of their distance, so what is flooded already leads to the goal.
+    fn flood_to(&self, dist: &mut [u16], queue: &mut VecDeque<u32>, to: Option<usize>, cells: usize) -> usize {
+        let mut seen = 0;
+        while seen < cells && to.is_none_or(|k| dist[k] == FAR) {
+            let Some(i) = queue.pop_front() else { break };
+            seen += 1;
             let i = i as usize;
             let next = dist[i] + 1;
             let mut visit = |n: usize| {
@@ -196,6 +214,7 @@ impl Floors {
                 visit(self.link[i] as usize);
             }
         }
+        seen
     }
 
     fn descend(&self, dist: &[u16], p: Vec3) -> Option<Vec2> {
@@ -260,6 +279,7 @@ impl Floors {
 
     pub fn begin_frame(&mut self) {
         self.floods = 0;
+        self.cells = CELLS;
     }
 
     /// Unit direction to walk from `from` to `goal`; zero for who has to wait for the next frame.
@@ -270,28 +290,41 @@ impl Floors {
         }
         let target = self.free_near(goal);
         self.clock += 1;
+        let large = self.blocked.len() > LARGE;
         let slot = match self.fields.iter().position(|f| f.goal == target) {
             Some(k) => k,
-            None if self.floods >= FLOODS => return Vec2::ZERO,
+            None if !large && self.floods >= FLOODS => return Vec2::ZERO,
             None => {
                 self.floods += 1;
                 let k = (0..self.fields.len()).min_by_key(|&k| self.fields[k].used).unwrap_or(0);
-                let mut dist = std::mem::take(&mut self.fields[k].dist);
-                let mut queue = std::mem::take(&mut self.queue);
-                dist.fill(FAR);
-                dist[target] = 0;
-                queue.clear();
-                queue.push_back(target as u32);
-                self.flood(&mut dist, &mut queue);
-                self.queue = queue;
-                (self.fields[k].goal, self.fields[k].dist) = (target, dist);
+                let f = &mut self.fields[k];
+                f.goal = target;
+                f.dist.fill(FAR);
+                f.dist[target] = 0;
+                f.queue.clear();
+                f.queue.push_back(target as u32);
                 k
             }
         };
         self.fields[slot].used = self.clock;
-        let dist = &self.fields[slot].dist;
-        // Pressed against a wall: back to the closest free cell.
         let here = self.node(from);
+        if !self.fields[slot].queue.is_empty() {
+            let mut dist = std::mem::take(&mut self.fields[slot].dist);
+            let mut queue = std::mem::take(&mut self.fields[slot].queue);
+            if large {
+                self.cells -= self.flood_to(&mut dist, &mut queue, Some(here), self.cells);
+            } else {
+                self.flood(&mut dist, &mut queue);
+            }
+            (self.fields[slot].dist, self.fields[slot].queue) = (dist, queue);
+        }
+        let field = &self.fields[slot];
+        if field.dist[here] == FAR && !field.queue.is_empty() {
+            // Not there yet: it goes on in the next frame.
+            return Vec2::ZERO;
+        }
+        let dist = &field.dist;
+        // Pressed against a wall: back to the closest free cell.
         if dist[here] == FAR && self.blocked[here] {
             let out = self.middle(self.free_near(from)) - Vec2::new(from.x, from.z);
             return self.descend(dist, from).unwrap_or(out.normalize_or_zero());
@@ -369,5 +402,42 @@ impl Floors {
         let mut queue = VecDeque::from([target as u32]);
         self.flood(&mut dist, &mut queue);
         move |p| dist[self.free_near(p)] != FAR
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::ids::MapId;
+    use crate::game::models::{set_ground_profile, GroundProfile};
+    use crate::game::world::{amoeba, World};
+
+    /// The way across a large map comes in a few frames, each with its share of cells, and is that of a whole flood.
+    #[test]
+    fn a_large_map_is_flooded_little_by_little() {
+        set_ground_profile(GroundProfile::Amoeba);
+        let world = World::generate(MapId::Amoeba);
+        let mut nav = super::super::Nav::new(&world);
+        let f = nav.floors.as_mut().expect("the valley has floors");
+        assert!(f.blocked.len() > LARGE);
+        let at = |p: Vec2| Vec3::new(p.x, 0.0, p.y);
+        let (from, goal) = (at(amoeba::FARMERS[0]), at(amoeba::CONVOY_ENTRY));
+        let mut frames = 0;
+        let way = loop {
+            f.begin_frame();
+            let way = f.steer(from, goal);
+            assert!(f.cells <= CELLS);
+            if way != Vec2::ZERO {
+                break way;
+            }
+            frames += 1;
+            assert!(frames < 40, "no way in {frames} frames");
+        };
+        assert!(frames > 0, "all at once");
+        let target = f.free_near(goal);
+        let mut dist = vec![FAR; f.blocked.len()];
+        dist[target] = 0;
+        f.flood(&mut dist, &mut VecDeque::from([target as u32]));
+        assert_eq!(Some(way), f.descend(&dist, from));
     }
 }

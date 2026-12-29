@@ -371,6 +371,51 @@ There are no new keys. The colonists and the marines land, and nothing attacks u
 - The heart cannot be hurt until its five brood sacs are destroyed. When the heart dies, the waves end.
 - Something lives in the lake: it comes out for whoever walks along the shore.
 
+## CHIMERA EVOLUTION (main menu → `CHIMERA OUTBREAK`)
+You are the organism. `Esc` closes the evolution menu, or opens the menu of the game. `Space` or `Enter` skips the opening.
+
+### In a body (first and third person)
+| Action | Control |
+|---|---|
+| Move, sprint | `W` `A` `S` `D` or arrows, `Shift` |
+| Look | Mouse; the wheel moves the third person closer or farther |
+| First or third person | `C` |
+| Command view | `V` |
+| Jump on land; under water, go up; at the surface, jump out | `Space` |
+| Vault a window from either side | Move toward the pane and press `Space`. Hosts must break the glass first |
+| Dive | `Ctrl`, or swim forward looking down. `Shift` + `Space` from below breaches the surface |
+| Strike. An armed host in disguise shoots | Left button |
+| What only this body does: lunge (Alpha, mutated host), leap (Leaper), grab or lunge (Abductor), spit spores (Spitter), charge (Brute), infect in secret (host in disguise) | Right button |
+| Devour, grab alive, release, enter or leave the nest, change the fate of a prisoner. The screen says which one | `E` |
+| Eat a corpse | Hold `E` |
+| Go into somebody (Alpha); mutate (host in disguise) | `F` |
+| Ability of the DNA | `Q` |
+| Take the next body of ours | `T` |
+| Back to the Alpha | `R` |
+| Dig the nest, or a tunnel mouth | `N` |
+| Go down to the nest or up to the surface | `Tab` |
+| Evolution menu, and its rows | `B`, then `1` to `9` |
+
+Whoever drags somebody alive only has to get to a tunnel mouth: the nest takes them. When the body under control dies, the player is back in the Alpha. Only the Alpha and the Leaper swim.
+
+### Command view
+| Action | Control |
+|---|---|
+| Slide, faster | `W` `A` `S` `D` or arrows, `Shift` |
+| Turn, zoom | `Q` and `E`, wheel |
+| Center on the selection | `Space` |
+| Select one, several | Left click, drag a box |
+| Add or take away | `Shift` + click or box |
+| Everybody of the same kind | Double click |
+| All, none | `F1`, `F2` |
+| Save a group, call it | `Ctrl` + `1` to `5`, `1` to `5` (with the evolution menu closed) |
+| Move, attack whoever is healthy, eat a corpse, regroup next to one of ours | Right click on it |
+| Capture alive | `Shift` + right click on somebody, or `G` to change what the right click does |
+| Send the closest one selected to dig a tunnel mouth | `N` |
+| Regroup around the Alpha, stop | `H`, `X` |
+| Go into the selected one, or the closest | `T` |
+| Back to the body, back to the Alpha | `V`, `R` |
+
 ## Engineering, Doors, Barricades and NPCs (`PROVING STATION`)
 | Action | Control |
 |---|---|

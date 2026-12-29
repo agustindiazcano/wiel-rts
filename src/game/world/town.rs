@@ -50,6 +50,8 @@ pub struct Building {
     /// Boxes of each floor in `Town::solids`.
     floors: [(u32, u32); FLOORS],
     look: Look,
+    /// Model of the whole building for the distance, if it has walls.
+    plain: Option<(MeshId, InstanceRaw)>,
 }
 
 impl Building {
@@ -113,7 +115,7 @@ impl Ramp {
 pub struct Port {
     pub building: u16,
     pub storey: u8,
-    hole: Aabb,
+    pub hole: Aabb,
     pub post: Vec3,
     pub out: Vec2,
     pub door: bool,
@@ -161,6 +163,8 @@ pub struct Town {
     /// Last visible floor of every building in the command view.
     pub level: Option<u8>,
     pub night: bool,
+    /// Meters from which a building is a single box with windows, for each graphics mode.
+    pub far: Option<[f32; 2]>,
     /// What the camera sees: the inside of anything else is not even sent.
     pub view: Frustum,
     /// Insides drawn in the last frame: (buildings, floors).
@@ -174,7 +178,7 @@ pub fn layer(y: f32) -> usize {
 
 impl Town {
     pub(super) fn new() -> Self {
-        Self { buildings: Vec::new(), solids: Vec::new(), ramps: Vec::new(), ports: Vec::new(), doors: Vec::new(), crowd: Vec::new(), cut: None, level: None, night: false, view: Frustum::from_view_proj(Mat4::IDENTITY), shown: Default::default() }
+        Self { buildings: Vec::new(), solids: Vec::new(), ramps: Vec::new(), ports: Vec::new(), doors: Vec::new(), crowd: Vec::new(), cut: None, level: None, night: false, far: None, view: Frustum::from_view_proj(Mat4::IDENTITY), shown: Default::default() }
     }
 
     pub(super) fn build(&mut self, kind: Kind, at: (f32, f32), turn: u8, tint: [f32; 3]) {
@@ -189,7 +193,7 @@ impl Town {
                 parts[n] = model::mesh(kind, k as u8, part).map(|m| MeshIndex(base + m));
             }
         }
-        let mut b = Building { kind, at, turn, instance: InstanceRaw::new(model, [tint[0], tint[1], tint[2], 1.0]), lo: at, hi: at, storeys: p.storeys, sloped: p.flights < p.storeys, top: 0.0, floors: [(0, 0); FLOORS], look };
+        let mut b = Building { kind, at, turn, instance: InstanceRaw::new(model, [tint[0], tint[1], tint[2], 1.0]), lo: at, hi: at, storeys: p.storeys, sloped: p.flights < p.storeys, top: 0.0, floors: [(0, 0); FLOORS], look, plain: None };
         for k in 0..FLOORS {
             let first = self.solids.len() as u32;
             for piece in p.pieces.iter().filter(|q| q.storey as usize == k && q.solid != Solid::No) {
@@ -200,6 +204,13 @@ impl Town {
                 self.solids.push(Body { aabb, step: piece.solid == Solid::Step, wall: piece.is_outer() });
             }
             b.floors[k] = (first, self.solids.len() as u32);
+        }
+        if p.storeys > 0 {
+            let (walls, tall) = (Vec3::new(p.half.x * 2.0 + 0.3, 1.0, p.half.y * 2.0 + 0.3), p.storeys as f32 * STOREY);
+            // Its sloped roof is half as high as its walls
+            let (mesh, tall) = if p.gable > 0.0 { (MeshId::AmoebaFarGable, (tall + p.gable) / 1.5) } else { (MeshId::AmoebaFarHouse, tall + 0.6) };
+            let c = p.wall.0;
+            b.plain = Some((mesh, InstanceRaw::new(model * Mat4::from_scale(walls * Vec3::new(1.0, tall, 1.0)), [c[0] * tint[0], c[1] * tint[1], c[2] * tint[2], 1.0])));
         }
         if let Some(w) = p.well {
             let q = b.boxed(Vec3::new(w.lo.x, 0.0, w.lo.y), Vec3::new(w.hi.x, 0.0, w.hi.y));
@@ -370,9 +381,15 @@ impl Town {
     pub fn render(&self, renderer: &mut Renderer) {
         let eye = renderer.camera_pos();
         let near = renderer.by_mode(NEAR);
+        let far = self.far.map(|d| crate::game::graphics::object_reach(renderer, d));
         let mut shown = (0, 0);
         for (i, b) in self.buildings.iter().enumerate() {
             let gap = b.gap(eye);
+            if let Some((mesh, place)) = b.plain.filter(|_| far.is_some_and(|d| gap > d)) {
+                let half = Vec3::new(b.hi.x - b.lo.x, b.top, b.hi.y - b.lo.y) * 0.5;
+                renderer.submit(mesh, place, Vec3::new(b.lo.x, 0.0, b.lo.y) + half, half.length() + 1.0);
+                continue;
+            }
             let cut = self.cut.filter(|c| c.0 == i).map(|c| c.1).or(self.level.filter(|l| *l < b.storeys));
             let within = b.holds(Vec2::new(eye.x, eye.z), 0.0) && eye.y < b.storeys as f32 * STOREY;
             let mut floors = 0;
