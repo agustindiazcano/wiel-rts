@@ -1,0 +1,33 @@
+# The scenes that measure how the squad uses cover, from the command view, and their numbers.
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/drill_tour.txt
+gfx toaster
+fixeddt 0.02
+god on
+drill street still
+cam pose 0 26 34 0 0 4
+frames 400
+screenshot sandbox/out/drill_1_street.png
+drill info
+drill cars still
+cam pose 8 22 52 -13 0 33
+frames 400
+screenshot sandbox/out/drill_2_cars.png
+frames 1100
+drill info
+drill cars holds
+cam pose 8 22 52 -13 0 33
+frames 1000
+screenshot sandbox/out/drill_3_cars_hold.png
+tactics
+drill info
+drill house still
+cam pose -22 26 24 -22 2 -14
+frames 400
+screenshot sandbox/out/drill_4_house.png
+drill info
+drill field moves
+cam pose -60 26 40 -60 0 68
+frames 400
+screenshot sandbox/out/drill_5_field.png
+drill info
+quit
