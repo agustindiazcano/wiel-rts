@@ -9,6 +9,7 @@ mod geom;
 mod glb;
 mod gui;
 mod ir;
+mod map_tools;
 mod matgraph;
 mod mcp;
 mod mesh_ops;

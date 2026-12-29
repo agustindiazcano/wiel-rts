@@ -403,11 +403,13 @@ pub struct Mark {
     pub pos: Vec2,
     pub yaw: f32,
     pub gear: Gear,
+    /// Number that the layer of the agent knows it by, or 0 if the author placed it.
+    pub id: u32,
 }
 
 impl Mark {
     pub fn new(kind: &'static Kind, pos: Vec2, yaw: f32) -> Self {
-        Self { kind, pos, yaw, gear: Gear::default() }
+        Self { kind, pos, yaw, gear: Gear::default(), id: 0 }
     }
 
     /// Structures only stand in quarter turns.
@@ -418,7 +420,7 @@ impl Mark {
 
 impl PartialEq for Mark {
     fn eq(&self, o: &Self) -> bool {
-        self.kind.name == o.kind.name && self.pos == o.pos && self.yaw == o.yaw && self.gear == o.gear
+        self.kind.name == o.kind.name && self.pos == o.pos && self.yaw == o.yaw && self.gear == o.gear && self.id == o.id
     }
 }
 
@@ -539,6 +541,15 @@ impl Plan {
         let Some(v) = find(SETTINGS[k].values, value) else { return false };
         self.values[k] = v as u8;
         true
+    }
+
+    /// Value of a setting or a dial, as `put_named` takes it.
+    pub fn setting(&self, name: &str) -> Option<String> {
+        if let Some(d) = dials::named(name) {
+            return Some(self.dial(d).to_string());
+        }
+        let k = SETTINGS.iter().position(|s| find(&[s.label], name).is_some())?;
+        Some(Code(SETTINGS[k].values[self.values[k] as usize]).to_string())
     }
 
     pub fn season(&self) -> Season {

@@ -1,0 +1,19 @@
+{"upsert": [
+  {"id": "ridge", "type": "terrain_op", "op": "raise", "height": 9, "rough": 3, "ragged": 4, "feather": 16, "curve": true, "polygon": [[8, -50], [48, -50], [50, -16], [30, -10], [16, -24]]},
+  {"id": "crag", "type": "terrain_op", "op": "raise", "height": 4, "rough": 2.5, "surface": "rock", "ragged": 3, "feather": 6, "pos": [36, 0, -36], "radius": 10},
+  {"id": "river", "type": "terrain_op", "op": "lake", "height": 2.2, "surface": "sand", "feather": 5, "ragged": 1.2, "curve": true, "width": 13, "path": [[-50, -30], [-34, -18], [-30, 2], [-38, 22], [-28, 50]]},
+  {"id": "mud", "type": "terrain_op", "op": "surface", "surface": "mud", "ragged": 3, "pos": [-14, 0, 24], "radius": 8},
+  {"id": "road", "type": "terrain_op", "op": "surface", "surface": "asphalt", "ragged": 0.3, "curve": true, "width": 7, "path": [[-6, 50], [2, 30], [-6, 8], [0, -14], [-10, -34], [-6, -50]]},
+  {"id": "yard", "type": "terrain_op", "op": "surface", "surface": "concrete", "polygon": [[12, 6], [34, 6], [34, 28], [12, 28]]},
+  {"id": "track", "type": "terrain_op", "op": "surface", "surface": "dirt", "ragged": 0.8, "curve": true, "width": 4, "path": [[-1, 18], [6, 16], [13, 17]]},
+  {"id": "north_wood", "type": "scatter", "prefabs": ["tree", "tree", "tree", "dead_tree"], "polygon": [[-50, -50], [50, -50], [50, -4], [10, -4], [-20, -10]], "spacing": 3.6, "clumps": 0.7, "vary": 0.35},
+  {"id": "south_wood", "type": "scatter", "prefabs": ["tree", "tree", "dead_tree"], "polygon": [[-50, 0], [50, 32], [50, 50], [-50, 50]], "spacing": 4, "clumps": 0.8, "vary": 0.35, "seed": 4},
+  {"id": "ferns", "type": "scatter", "prefab": "fern", "pos": [0, 0, 0], "radius": 48, "spacing": 3, "clumps": 0.9, "vary": 0.4, "seed": 2},
+  {"id": "rocks", "type": "scatter", "prefab": "rock", "path": [[-42, -20], [-22, 2], [-46, 22]], "width": 16, "spacing": 6, "clumps": 0.4, "vary": 0.5},
+  {"id": "fence", "type": "line", "prefab": "razor_wire", "path": [[36, 4], [36, 30], [10, 30]]},
+  {"id": "bags", "type": "line", "prefab": "bag_wall", "curve": true, "path": [[-10, 2], [-3, -2], [5, 3]]},
+  {"id": "box_1", "type": "prop", "prefab": "container", "pos": [29, 0, 11]},
+  {"id": "box_2", "type": "prop", "prefab": "med_container", "pos": [28, 0, 23]},
+  {"id": "jeep", "type": "unit", "unit": "humvee", "pos": [17, 0, 12], "yaw_deg": 180},
+  {"id": "sky", "type": "environment", "set": {"hour": 16.5}}
+]}

@@ -1,0 +1,17 @@
+{
+  "upsert": [
+    { "id": "lake", "type": "terrain_op", "op": "lake", "surface": "sand", "height": 3, "feather": 7, "polygon": [[-40, 6], [-16, 2], [-12, 24], [-34, 34]] },
+    { "id": "hill", "type": "terrain_op", "op": "raise", "pos": [24, 0, -20], "radius": 16, "height": 6, "feather": 12 },
+    { "id": "ice", "type": "terrain_op", "op": "surface", "surface": "ice", "polygon": [[-38, -36], [-14, -38], [-12, -16], [-34, -14]] },
+    { "id": "road", "type": "terrain_op", "op": "surface", "surface": "asphalt", "path": [[0, 48], [2, 10], [6, -14], [4, -48]], "width": 6 },
+    { "id": "bags_1", "type": "prop", "prefab": "bag_wall", "pos": [-2, 0, 16], "yaw_deg": 0 },
+    { "id": "bags_2", "type": "prop", "prefab": "bag_wall", "pos": [6, 0, 16], "yaw_deg": 0 },
+    { "id": "tower", "type": "prop", "prefab": "guard_tower", "pos": [24, 0, -20] },
+    { "id": "container", "type": "prop", "prefab": "container", "pos": [14, 0, 14], "yaw_deg": 25 },
+    { "id": "wreck", "type": "prop", "prefab": "tank_wreck", "pos": [8, 0, -4], "yaw_deg": 40 },
+    { "id": "fire", "type": "unit", "unit": "big_fire", "pos": [8, 0, -4] },
+    { "id": "lamp", "type": "unit", "unit": "lamp_warm", "pos": [-5, 0, 15] },
+    { "id": "enemies", "type": "squad", "unit": "soldier", "count": 6, "pos": [2, 0, -30], "yaw_deg": 0 },
+    { "id": "friends", "type": "squad", "unit": "rifleman", "count": 4, "pos": [2, 0, 20], "yaw_deg": 180 }
+  ]
+}
