@@ -2,6 +2,10 @@
 
 > **Last updated**: 2026-12-29
 
+## The game closed at start: C kernels of another worktree (2026-12-29)
+- `target/iter/wiel_rts.exe` panicked in `kernels.rs` (`left: 4, right: 3`). The worktree `../wiel-rts-ai-pr` (`WK_ABI` 4) had been built into the `target/` of this checkout (`WK_ABI` 3). Cargo reused its C objects because the files of `csrc/` here were older than that build. The blood changes had nothing to do with it.
+- Fix: `touch csrc/wiel_kernels.c` and build again. **Never build one worktree with the `target/` of another.** After building, start the game: this does not show when compiling.
+
 ## Enemy AI Overhaul — Phases 1–5 (2026-12-29, branch `feat/enemy-ai-overhaul`)
 - Authored [docs/AI_OVERHAUL_PLAN.md](docs/AI_OVERHAUL_PLAN.md) and implemented all 5 phases across [src/game/tactics_grid.rs](src/game/tactics_grid.rs), [src/game/director.rs](src/game/director.rs), [src/game/nav.rs](src/game/nav.rs), [src/game/wits.rs](src/game/wits.rs), [src/game/zombie.rs](src/game/zombie.rs), [src/game/zombie/instinct.rs](src/game/zombie/instinct.rs), [src/game/engineer.rs](src/game/engineer.rs), [src/game/world.rs](src/game/world.rs), [src/game/tactics.rs](src/game/tactics.rs), [src/game/mod.rs](src/game/mod.rs), and [src/game/console.rs](src/game/console.rs):
   - **Phase 1**: Coarse 4 m zero-alloc `TacticalGrid` (`fire`, `death`, `sight`), 2 m half-res Dial's Algorithm weighted `prey_flank` & `prey_breach` flow fields, threat-gated `Nav::clear()` bypass, and `SpatialGrid` fixes for $O(N^2)$ corpse-feasting, alarm-broadcast, and bullet-suppression scans.
