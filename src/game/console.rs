@@ -160,6 +160,7 @@ commands (one per line, '#' comments):
   quiet                        removes the hostiles, and no more waves come
   horde infected|aliens N X Z [Y]   N of them in rows from that point; with Y, infected on a floor of TOWN
   foe KIND X Z [alien]         one hostile by the name of its kind, facing the player and with ten times its health
+  hurl N X Y Z  throws live hostile N alive, at that speed
   hit N ZONE DAMAGE [BULLETS]  the player shoots live hostile N in the head, torso or legs, whatever is in the hands
   select all|none | order X Z [run] | follow   RTS squad commands
   editor on|off|undo|redo|save|delete|copy   map editor (`--maps DIR` sets the folder of saved maps)
@@ -1343,6 +1344,10 @@ impl DebugConsole {
                     _ => println!("[console] usage: foe KIND X Z [alien]"),
                 }
             }
+            "hurl" => match (num(1), num(2), num(3), num(4)) {
+                (Some(n), Some(x), Some(y), Some(z)) if game.zombies.hurl(n as usize, Vec3::new(x, y, z)) => {}
+                _ => println!("[console] usage: hurl N X Y Z, of a live hostile that can fly"),
+            },
             "hit" => {
                 let zone = match parts.get(2).copied() {
                     Some("head") => Zone::Head,

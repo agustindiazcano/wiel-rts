@@ -8,6 +8,7 @@ use wiel_engine::renderer::Renderer;
 
 use super::lab::solver::Backend;
 use super::ragdoll::{Form, Id, Land, Ragdolls};
+use super::shock::Shock;
 use super::soldier::{Outfit, FRAME};
 use super::world::World;
 use super::{terrain_height, Game};
@@ -87,6 +88,8 @@ pub struct Limp {
     pub pool: Ragdolls,
     pub on: bool,
     pub frames: Frames,
+    /// Seconds of this frame, or of the last one.
+    pub dt: f32,
     behind: f32,
     clock: f32,
     /// Where bullets and blows met somebody since the last update, and their impulse.
@@ -101,7 +104,7 @@ impl Default for Limp {
     fn default() -> Self {
         let mut pool = Ragdolls::new(CAPACITY, MOVING);
         pool.set_backend(Backend::default());
-        Self { pool, on: true, frames: Frames::default(), behind: 0.0, clock: 0.0, hits: Vec::with_capacity(128), blasts: Vec::with_capacity(32), ms: 0.0 }
+        Self { pool, on: true, frames: Frames::default(), dt: STEP, behind: 0.0, clock: 0.0, hits: Vec::with_capacity(128), blasts: Vec::with_capacity(32), ms: 0.0 }
     }
 }
 
@@ -186,6 +189,14 @@ impl Limp {
         Some(i)
     }
 
+    /// The body of somebody alive who falls with `push` as speed. `None` if there is no place: see `Ragdolls::throw`.
+    pub fn throw(&mut self, form: impl FnOnce(&Frames) -> Form, push: Vec3) -> Option<Id> {
+        if !self.on || self.pool.living() * 4 >= self.pool.most * 3 || !self.pool.has_room() {
+            return None;
+        }
+        self.pool.throw(form(&self.frames), push)
+    }
+
     /// Somebody at `feet` pulls the body in slot `i`.
     pub fn drag(&mut self, i: usize, feet: Vec3) {
         let neck = self.pool.neck(i);
@@ -201,9 +212,31 @@ impl Limp {
         Lying { feet: Vec2::new(hips.x, hips.z) - along * LEGS, low, head: (!stands).then(|| along.x.atan2(along.y)) }
     }
 
+    /// The floor, the wall or the ground between `lo` and `hi` changed: whoever lay there falls. For walls that break and
+    /// craters.
+    #[allow(dead_code)]
+    pub fn disturb(&mut self, lo: Vec3, hi: Vec3) {
+        self.pool.disturb(lo, hi);
+    }
+
+    /// What drives over the bodies pushes them.
+    fn plow(&mut self, world: &World) {
+        for h in world.hulls.iter().filter(|h| h.vel.length_squared() > 1.0) {
+            let long = h.front.max(-h.back) + 1.5;
+            for i in 0..self.pool.slots() {
+                let Some(at) = self.pool.middle_of(i).filter(|p| Vec2::new(p.x, p.z).distance_squared(h.xz()) < long * long) else { continue };
+                if at.y > h.pos.y + h.top + 1.0 || at.y < h.pos.y - 1.0 {
+                    continue;
+                }
+                let to = Vec3::new(h.vel.x, 0.12 * h.vel.length().min(8.0), h.vel.y) * 1.05;
+                self.pool.plow(i, |p| (h.gap(Vec2::new(p.x, p.z)) < 0.12 && (-0.3..h.top).contains(&(p.y - h.pos.y))).then_some(to));
+            }
+        }
+    }
+
     /// What the console says of them.
     pub fn report(&self) {
-        println!("[console] ragdolls={} bodies={} moving={} most={} ms={:.3}", if self.on { "on" } else { "off" }, self.pool.len(), self.pool.moving(), self.pool.most, self.ms);
+        println!("[console] ragdolls={} bodies={} moving={} living={} most={} ms={:.3}", if self.on { "on" } else { "off" }, self.pool.len(), self.pool.moving(), self.pool.living(), self.pool.most, self.ms);
     }
 
     /// Without them, who dies falls as before: to compare both.
@@ -214,12 +247,18 @@ impl Limp {
         }
     }
 
-    fn step(&mut self, dt: f32, world: &World) {
-        for (at, reach, power) in self.blasts.drain(..) {
-            self.pool.blast(at, reach, power);
+    pub(super) fn step(&mut self, dt: f32, world: &World) {
+        self.dt = dt;
+        // Those that hit somebody alive on the ground, or who has just died there.
+        for (at, impulse) in self.hits.drain(..) {
+            self.pool.sting(at, impulse.clamp_length_max(MOST_IMPULSE), TOUCH);
         }
-        self.hits.clear();
+        for (at, reach, power) in self.blasts.drain(..) {
+            let shock = Shock { at, radius: reach, damage: 0.0 };
+            self.pool.blast_through(at, reach, power, |feet, tall| shock.open(world, feet, tall));
+        }
         self.pool.sweep();
+        self.plow(world);
         self.behind = (self.behind + dt).min(STEP * MAX_STEPS);
         while self.behind >= STEP {
             self.behind -= STEP;
@@ -279,6 +318,7 @@ impl Game {
         if dt == 0.0 {
             return;
         }
+        self.limp.dt = dt;
         self.limp.pool.most = if self.menu.graphics.mode() == wiel_engine::types::GraphicsMode::Toaster { MOVING_TOASTER } else { MOVING };
         let limp = &mut self.limp;
         self.zombies.go_limp(limp);

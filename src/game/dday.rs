@@ -1116,7 +1116,7 @@ mod tests {
         let mut hits = Vec::new();
         for _ in 0..2400 {
             for p in NESTS.iter().map(|n| n.0).chain(GUNS) {
-                foes.blast(on_ground(p), 2.0, 900.0, &mut hits);
+                foes.blast(on_ground(p), 2.0, 900.0, &world, &mut hits);
             }
             d.update(DT, &world, &mut foes, Vec2::new(0.0, -400.0), &mut fx, &mut ord);
             if d.secured {

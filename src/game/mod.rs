@@ -84,6 +84,7 @@ pub mod senses;
 pub mod shop;
 mod leo;
 pub mod shoulder;
+pub mod shock;
 pub mod siege;
 pub mod hollow;
 pub mod vault;
@@ -102,6 +103,7 @@ pub mod tactics;
 pub mod targeting;
 pub mod touchdown;
 pub mod track;
+pub mod tumble;
 pub mod ui;
 pub mod vehicles;
 pub mod voyage;
@@ -2892,6 +2894,7 @@ impl Game {
             let from = Vec2::new(nose.x, nose.z) - dir * 0.7;
             if self.strike(Vec3::new(from.x, car.pos.y, from.y), dir, car.half_width() + 0.7, car.speed() * if car.kind == VehicleKind::Dozer { 30.0 } else { 9.0 }) {
                 self.ram = 0.12;
+                self.zombies.ram(from, car.pos.y, dir, car.half_width() + 0.7, car.speed());
                 self.camera.add_shake(0.14, 0.10);
             }
         }
@@ -3203,7 +3206,7 @@ impl Game {
         let near = 1.0 - (at.distance(self.player.world_pos()) / 30.0).min(1.0);
         self.camera.add_shake(0.45 * near, 0.25);
         self.blast_growths(at, radius, damage);
-        self.zombies.blast(at, radius, damage, &mut self.flame_hits_buf);
+        self.zombies.blast(at, radius, damage, &self.world, &mut self.flame_hits_buf);
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];
             if hit.killed {
@@ -3265,7 +3268,7 @@ impl Game {
         self.effects.spawn_plasma(at);
         self.hazards.torch(Vec2::new(at.x, at.z), radius, &self.world);
         self.sound.play(impact_sfx(self.world.impact_material(at)), at);
-        self.zombies.blast(at, radius, damage, &mut self.flame_hits_buf);
+        self.zombies.blast(at, radius, damage, &self.world, &mut self.flame_hits_buf);
         let mut killed = false;
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];

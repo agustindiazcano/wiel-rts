@@ -594,7 +594,7 @@ mod tests {
             let mut hits = Vec::new();
             for i in (0..game.zombies.alive_count() as usize).rev() {
                 let at = game.zombies.feet(i);
-                game.zombies.blast(at + Vec3::Y, 3.0, 5000.0, &mut hits);
+                game.zombies.blast(at + Vec3::Y, 3.0, 5000.0, &game.world, &mut hits);
             }
             run(&mut game, 0.1);
         }

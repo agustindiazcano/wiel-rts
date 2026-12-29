@@ -79,6 +79,7 @@ mod weapons;
 mod ww2;
 pub mod gadgets;
 mod gore;
+pub mod remains;
 mod aircraft;
 pub mod vehicles;
 pub mod water_lab;
@@ -721,7 +722,7 @@ pub fn studio_slot(k: usize) -> MeshIndex {
     MeshIndex(foliage::first() + foliage::count() + custom::MOST_TILES + k)
 }
 
-/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town`, the ground tiles, the plants of `foliage`, those of the maps made in the editor, the dynamic studio showcase slots and `kits`, and prepares them for the GPU.
+/// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town`, the ground tiles, the plants of `foliage`, those of the maps made in the editor, the dynamic studio showcase slots, `kits` and `remains`, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
     let first = city_meshes::count();
@@ -729,7 +730,9 @@ pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let plants = tiles + ground_tiles::count();
     let made = plants + foliage::count();
     let kit = made + custom::MOST_TILES + STUDIO_SLOTS;
-    build_parallel(MeshId::ALL_COUNT + kit + kits::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+    let cut = kit + kits::count();
+    build_parallel(MeshId::ALL_COUNT + cut + remains::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+        Some(k) if k >= cut => optimize(remains::piece(k - cut), MeshTraits { casts_shadow: true, ..Default::default() }),
         Some(k) if k >= kit => optimize(kits::build(k - kit), kits::traits(k - kit)),
         Some(k) if k >= made => custom::placeholder(),
         Some(k) if k >= plants => optimize(foliage::build(k - plants), foliage::traits(k - plants)),
