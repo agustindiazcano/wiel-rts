@@ -5,8 +5,9 @@ use glam::{Vec2, Vec3};
 
 use super::{ZombieKind, ZombieManager};
 use crate::game::limp::{Limp, Loose};
+use crate::game::models::remains::Species;
 use crate::game::models::terrain_height;
-use crate::game::ragdoll::{Form, form::Corpse};
+use crate::game::ragdoll::{Form, form::{Beast, Corpse}};
 use crate::game::soldier::{self, Hauling};
 use crate::game::world::World;
 
@@ -168,10 +169,13 @@ impl ZombieManager {
         self.flesh.iter().filter(|f| f.limp.is_some()).count()
     }
 
-    /// Hostiles with the body of a person: the others fall in their own way.
+    /// Hostiles with two legs, or a body that can be thought of as such: the giants, and those that fly or have no
+    /// legs, fall in their own way.
     pub(super) fn falls_limp(&self, i: usize) -> bool {
         use ZombieKind::*;
-        matches!(self.kind[i], Shambler | Runner | Warrior | Brute | Soldier) && !self.kind[i].is_xeno(self.kin(i))
+        let alien = self.kind[i].is_xeno(self.kin(i));
+        // Up a wall or on a ceiling, or inside a duct, its shader draws it.
+        !self.ducted(i) && (matches!(self.kind[i], Shambler | Runner | Warrior | Brute | Soldier) || Species::of(self.kind[i], alien).is_some())
     }
 
     /// What falls when `i` does: from where it stands, or from the shoulder that it leaves.
@@ -193,6 +197,12 @@ impl ZombieManager {
             return Form::Soldier { bones: soldier::pose(&p, frames.of(p.outfit)), outfit: p.outfit, tint: p.tint, weapon, lost: flesh.lost };
         }
         let feet = if from.is_some() { self.plank(i, feet, yaw) } else { feet };
+        let alien = self.kind[i].is_xeno(self.kin(i));
+        if let Some(species) = Species::of(self.kind[i], alien) {
+            let [r, g, b] = self.coat(i);
+            let quad = alien && self.kind[i] == ZombieKind::Runner;
+            return Form::creature(&Beast { species, feet, yaw, size: self.scale[i], bent: bent.max(flesh.crawl), quad, lost: flesh.lost, tint: [r, g, b, 1.0] });
+        }
         let (crawl, flat) = if from.is_some() { (0.0, 1.0) } else { (flesh.crawl.max(bent * 0.8), death * (1.0 - flesh.crawl)) };
         let [r, g, b] = self.skin(i);
         Form::infected(&Corpse { feet, yaw, size: self.scale[i], crawl, flat, lost: flesh.lost, tint: [r, g, b, 1.0] })
@@ -270,7 +280,7 @@ impl ZombieManager {
                 i += 1;
                 continue;
             }
-            if t >= LINGER || self.body_mass(i).is_none() {
+            if t >= LINGER || (self.body_mass(i).is_none() && self.flesh[i].limp.is_none()) {
                 self.swap_remove_zombie(i);
                 continue;
             }

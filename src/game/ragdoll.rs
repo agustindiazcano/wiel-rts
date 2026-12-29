@@ -590,7 +590,7 @@ impl Ragdolls {
         let p = self.points(i);
         let (hips, low, up) = self.lies(i);
         let front = (p[L_ARM] - p[R_ARM] + p[L_HIP] - p[R_HIP]).cross(p[R_ARM] + p[L_ARM] - p[R_HIP] - p[L_HIP]);
-        let way = if up.y > Vec3::new(up.x, 0.0, up.z).length() { front } else if front.y > 0.0 { -up } else { up };
+        let way = if self.body(i).first.sprawls() { up } else if up.y > Vec3::new(up.x, 0.0, up.z).length() { front } else if front.y > 0.0 { -up } else { up };
         super::tumble::Lies { hips, low, yaw: way.x.atan2(way.z) }
     }
 
@@ -705,7 +705,7 @@ impl Ragdolls {
     pub fn maim(&mut self, i: usize, limbs: u8) {
         let b = self.body_mut(i);
         for form in [&mut b.first, &mut b.frozen] {
-            if let Form::Soldier { lost, .. } | Form::Infected { lost, .. } = form {
+            if let Form::Soldier { lost, .. } | Form::Infected { lost, .. } | Form::Creature { lost, .. } = form {
                 *lost = limbs;
             }
         }

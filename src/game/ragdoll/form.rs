@@ -5,6 +5,7 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 
 use crate::game::ids::MeshId;
+use crate::game::models::remains::{self, Species};
 use crate::game::soldier::{self, Look, Outfit, Skeleton, PIECES};
 use crate::game::weapons::WeaponKind;
 use crate::game::zombie::flesh::{HEAD, LEFT_ARM, LEFT_LEG, RIGHT_ARM, RIGHT_LEG};
@@ -27,7 +28,74 @@ pub enum Form {
     /// Somebody of the street, whose bones already have their height.
     Passerby { bones: Skeleton, look: Look },
     Infected { parts: [Mat4; PARTS], tint: [f32; 4], lost: u8, size: f32 },
+    /// Aliens, beasts, machines and insects: a matrix for each piece, in the order of `Skeleton::moved`.
+    Creature { bones: [Mat4; PIECES], species: Species, tint: [f32; 4], lost: u8, size: f32 },
 }
+
+/// How a creature stands when it dies or falls.
+#[derive(Copy, Clone, Debug)]
+pub struct Beast {
+    pub species: Species,
+    pub feet: Vec3,
+    pub yaw: f32,
+    pub size: f32,
+    /// How crouched it is, from 0 to 1.
+    pub bent: f32,
+    /// On four legs.
+    pub quad: bool,
+    pub lost: u8,
+    pub tint: [f32; 4],
+}
+
+/// Of each piece of `remains`, the limb of `zombie::flesh` that takes it away.
+const GONE: [u8; remains::SLOTS] = [0, HEAD, 0, 0, RIGHT_ARM, 0, LEFT_ARM, 0, RIGHT_LEG, 0, LEFT_LEG, 0];
+
+/// Turns the part of a tail between `from` and `to` about `from`: over `floor`, and on it the less it is `held` (0 to 1).
+fn droop(from: Vec3, to: Vec3, away: Vec3, floor: f32, held: f32) -> Mat4 {
+    let (d, long) = (to - from, from.distance(to));
+    let low = floor - from.y;
+    let y = (d.y.min(low) * (1.0 - held) + d.y * held).max(low).clamp(-0.98 * long, 0.98 * long);
+    // One that points up falls away from the body.
+    let flat = (Vec3::new(d.x, 0.0, d.z) + away * (0.3 * long * (1.0 - held))).normalize_or(away);
+    let to = flat * (long * long - y * y).max(0.0).sqrt() + Vec3::Y * y;
+    let turn = Quat::from_rotation_arc(d.normalize_or(Vec3::X), to.normalize_or(Vec3::X));
+    Mat4::from_translation(from) * Mat4::from_quat(turn) * Mat4::from_translation(-from)
+}
+
+/// The pieces of a creature, with its tail: the ragdoll does not know it, so it goes with the hips and falls to the
+/// ground when they do.
+fn with_tail(bones: &[Mat4; PIECES], species: Species, size: f32) -> [Mat4; remains::SLOTS] {
+    let mut at = [Mat4::IDENTITY; remains::SLOTS];
+    at[..PIECES].copy_from_slice(bones);
+    if let Some(points) = species.tail() {
+        let joints = species.joints();
+        let floor = joints.iter().enumerate().fold(f32::MAX, |y, (k, p)| y.min(bones[BONE[k]].transform_point3(*p).y));
+        let [root, bend, end] = points.map(|p| bones[remains::TAIL].transform_point3(p));
+        let held = (((root.y - floor) / (points[0].y * size) - 0.35) / 0.3).clamp(0.0, 1.0);
+        let chest = bones[0].transform_point3((joints[1] + joints[2]) * 0.5);
+        let away = Vec3::new(root.x - chest.x, 0.0, root.z - chest.z).normalize_or(Vec3::X);
+        let first = droop(root, bend, away, floor + 0.05 * size, held);
+        let (bend, end) = (first.transform_point3(bend), first.transform_point3(end));
+        at[remains::TAIL] = first * bones[remains::TAIL];
+        at[remains::TIP] = droop(bend, end, away, floor + 0.03 * size, held) * at[remains::TAIL];
+    }
+    at
+}
+
+/// Draws a creature.
+fn submit_creature(renderer: &mut Renderer, bones: &[Mat4; PIECES], species: Species, tint: [f32; 4], lost: u8, size: f32) {
+    let at = with_tail(bones, species, size);
+    let center = at[0].transform_point3((species.joints()[3] + species.joints()[1]) * 0.5);
+    let has = remains::has(species);
+    for (slot, m) in at.iter().enumerate() {
+        if has >> slot & 1 != 0 && lost & GONE[slot] == 0 {
+            renderer.submit(remains::mesh(species, slot), InstanceRaw::new(*m, tint), center, 2.8 * size);
+        }
+    }
+}
+
+/// The piece that each point of the ragdoll belongs to.
+const BONE: [usize; LIMBS] = [1, 3, 5, 7, 9, 4, 6, 4, 6, 8, 10, 8, 10];
 
 /// How an infected stands or crawls when it dies: what its shader does with somebody who no longer walks.
 #[derive(Copy, Clone, Debug)]
@@ -103,12 +171,23 @@ impl Form {
         Self::Infected { parts: infected_parts(c), tint: c.tint, lost: c.lost, size: c.size }
     }
 
+    pub fn creature(b: &Beast) -> Self {
+        let root = Mat4::from_scale_rotation_translation(Vec3::splat(b.size), Quat::from_rotation_y(b.yaw), b.feet);
+        Self::Creature { bones: b.species.stand(b.bent, b.quad).map(|m| root * m), species: b.species, tint: b.tint, lost: b.lost, size: b.size }
+    }
+
+    /// It has its belly to the ground even on its feet, so it always looks where its head is.
+    pub fn sprawls(&self) -> bool {
+        matches!(self, Self::Creature { species, .. } if species.insect())
+    }
+
     /// Times the size of a person.
     pub fn size(&self) -> f32 {
         match self {
             Self::Soldier { .. } => 1.0,
             Self::Passerby { look, .. } => look.height,
             Self::Infected { size, .. } => *size,
+            Self::Creature { species, size, .. } => species.girth() * size,
         }
     }
 
@@ -116,6 +195,10 @@ impl Form {
     pub fn joints(&self) -> [Vec3; LIMBS] {
         match self {
             Self::Soldier { bones, .. } | Self::Passerby { bones, .. } => bones.joints(),
+            Self::Creature { bones, species, .. } => {
+                let at = species.joints();
+                std::array::from_fn(|k| bones[BONE[k]].transform_point3(at[k]))
+            }
             Self::Infected { parts, .. } => {
                 let at = |part: usize, x: f32, y: f32, z: f32| parts[part].transform_point3(Vec3::new(x, y, z));
                 [
@@ -136,6 +219,7 @@ impl Form {
         let mut to = self.clone();
         match &mut to {
             Self::Soldier { bones, .. } | Self::Passerby { bones, .. } => *bones = bones.moved(by),
+            Self::Creature { bones, .. } => bones.iter_mut().zip(by).for_each(|(m, by)| *m = *by * *m),
             Self::Infected { parts, .. } => parts.iter_mut().zip(MOVER).for_each(|(m, k)| *m = by[k] * *m),
         }
         to
@@ -145,6 +229,7 @@ impl Form {
     fn pieces(&self) -> [Mat4; PIECES] {
         match self {
             Self::Soldier { bones, .. } | Self::Passerby { bones, .. } => bones.pieces(),
+            Self::Creature { bones, .. } => *bones,
             Self::Infected { parts, .. } => std::array::from_fn(|p| parts[MOVER.iter().position(|m| *m == p).unwrap_or(0)]),
         }
     }
@@ -155,11 +240,19 @@ impl Form {
             Self::Soldier { .. } => 90.0,
             Self::Passerby { look, .. } => 75.0 * look.height.powi(3),
             Self::Infected { size, .. } => 70.0 * size.powi(3),
+            Self::Creature { species, size, .. } => size.powi(3) * match species {
+                Species::Scarab => 40.0,
+                Species::Raptor | Species::Alien => 75.0,
+                Species::Android => 120.0,
+                Species::Amalgam => 140.0,
+                Species::Mantis => 170.0,
+                Species::Juggernaut => 380.0,
+            },
         }
     }
 
     pub fn set_tint(&mut self, to: [f32; 4]) {
-        if let Self::Soldier { tint, .. } | Self::Infected { tint, .. } = self {
+        if let Self::Soldier { tint, .. } | Self::Infected { tint, .. } | Self::Creature { tint, .. } = self {
             *tint = to;
         }
     }
@@ -202,6 +295,7 @@ impl Form {
         match self {
             Self::Soldier { bones, outfit, tint, weapon, lost } => bones.submit(renderer, *outfit, *tint, *weapon, *lost),
             Self::Passerby { bones, look } => soldier::submit_figure(renderer, bones, bones.pelvis.w_axis.truncate() - Vec3::Y * 0.9, &Look { height: 1.0, ..*look }),
+            Self::Creature { bones, species, tint, lost, size } => submit_creature(renderer, bones, *species, *tint, *lost, *size),
             Self::Infected { parts, tint, lost, size } => {
                 let center = parts[0].transform_point3(PIECE[0].1);
                 for ((mesh, at, bit), m) in PIECE.into_iter().zip(parts) {
@@ -238,6 +332,28 @@ mod tests {
     }
 
     /// Whoever gets up leaves from how it lies, ends on its feet and does not come apart on the way.
+    /// On its feet a creature carries its tail; lying, in any position, all of it is near the ground and in one piece.
+    #[test]
+    fn tails_lie_down_with_the_body() {
+        for species in [Species::Alien, Species::Raptor] {
+            let points = species.tail().unwrap();
+            let bones = species.stand(0.0, false);
+            let up = with_tail(&bones, species, 1.0);
+            assert!(up[remains::TIP].transform_point3(points[2]).distance(bones[remains::TAIL].transform_point3(points[2])) < 1e-3);
+            for k in 0..16 {
+                let over = Mat4::from_translation(Vec3::Y * 0.25) * Mat4::from_quat(Quat::from_rotation_z(k as f32 * 0.4) * Quat::from_rotation_x(1.5)) * Mat4::from_translation(-points[0]);
+                let lying = bones.map(|m| over * m);
+                let floor = species.joints().iter().enumerate().fold(f32::MAX, |y, (k, p)| y.min(lying[BONE[k]].transform_point3(*p).y));
+                let at = with_tail(&lying, species, 1.0);
+                let (bend, same) = (at[remains::TAIL].transform_point3(points[1]), at[remains::TIP].transform_point3(points[1]));
+                assert!(bend.distance(same) < 1e-3 && (at[remains::TAIL].transform_point3(points[0]).distance(lying[remains::TAIL].transform_point3(points[0]))) < 1e-3);
+                let root = lying[remains::TAIL].transform_point3(points[0]).y - floor;
+                let end = at[remains::TIP].transform_point3(points[2]).y - floor;
+                assert!(root > 0.35 * points[0].y || (-0.02..0.3).contains(&end), "{species:?} {k}: the end at {end}, the root at {root}");
+            }
+        }
+    }
+
     #[test]
     fn a_pose_goes_to_another_without_coming_apart() {
         use super::super::HEAD as SKULL;

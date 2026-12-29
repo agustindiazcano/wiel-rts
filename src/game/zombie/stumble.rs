@@ -4,6 +4,7 @@ use glam::{Vec2, Vec3};
 
 use super::{Post, ZombieManager};
 use crate::game::limp::Limp;
+use crate::game::models::remains::Species;
 use crate::game::models::terrain_height;
 use crate::game::tumble::Now;
 use crate::game::world::World;
@@ -82,7 +83,8 @@ impl ZombieManager {
 
     fn color_body(&self, i: usize, k: usize, limp: &mut Limp) {
         if self.kind[i] != super::ZombieKind::Soldier {
-            let [r, g, b] = self.skin(i);
+            let creature = Species::of(self.kind[i], self.kind[i].is_xeno(self.kin(i))).is_some();
+            let [r, g, b] = if creature { self.coat(i) } else { self.skin(i) };
             limp.pool.tint(k, [r, g, b, 1.0]);
         }
     }
