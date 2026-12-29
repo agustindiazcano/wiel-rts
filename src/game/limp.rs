@@ -212,6 +212,28 @@ impl Limp {
         Lying { feet: Vec2::new(hips.x, hips.z) - along * LEGS, low, head: (!stands).then(|| along.x.atan2(along.y)) }
     }
 
+    /// The floor, the wall or the ground between `lo` and `hi` changed: whoever lay there falls. For walls that break and
+    /// craters.
+    #[allow(dead_code)]
+    pub fn disturb(&mut self, lo: Vec3, hi: Vec3) {
+        self.pool.disturb(lo, hi);
+    }
+
+    /// What drives over the bodies pushes them.
+    fn plow(&mut self, world: &World) {
+        for h in world.hulls.iter().filter(|h| h.vel.length_squared() > 1.0) {
+            let long = h.front.max(-h.back) + 1.5;
+            for i in 0..self.pool.slots() {
+                let Some(at) = self.pool.middle_of(i).filter(|p| Vec2::new(p.x, p.z).distance_squared(h.xz()) < long * long) else { continue };
+                if at.y > h.pos.y + h.top + 1.0 || at.y < h.pos.y - 1.0 {
+                    continue;
+                }
+                let to = Vec3::new(h.vel.x, 0.12 * h.vel.length().min(8.0), h.vel.y) * 1.05;
+                self.pool.plow(i, |p| (h.gap(Vec2::new(p.x, p.z)) < 0.12 && (-0.3..h.top).contains(&(p.y - h.pos.y))).then_some(to));
+            }
+        }
+    }
+
     /// What the console says of them.
     pub fn report(&self) {
         println!("[console] ragdolls={} bodies={} moving={} living={} most={} ms={:.3}", if self.on { "on" } else { "off" }, self.pool.len(), self.pool.moving(), self.pool.living(), self.pool.most, self.ms);
@@ -236,6 +258,7 @@ impl Limp {
             self.pool.blast_through(at, reach, power, |feet, tall| shock.open(world, feet, tall));
         }
         self.pool.sweep();
+        self.plow(world);
         self.behind = (self.behind + dt).min(STEP * MAX_STEPS);
         while self.behind >= STEP {
             self.behind -= STEP;

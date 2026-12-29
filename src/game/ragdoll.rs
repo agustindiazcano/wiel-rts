@@ -366,6 +366,8 @@ struct Body {
     size: f32,
     /// Somebody has said that it is still needed.
     kept: bool,
+    /// Something near it changed: it wakes up as soon as there is a place.
+    stirred: bool,
     /// It is getting up, or was when something threw it: `first` is how it lay.
     risen: bool,
     /// It belongs to somebody alive, who said so in the last frame, and in this one.
@@ -498,7 +500,7 @@ impl Ragdolls {
         self.turn = self.turn.wrapping_add(1);
         let (size, light) = (form.size(), (80.0 / form.weight()).powf(0.6).clamp(0.2, 1.4));
         let around = [(NOWHERE, NOWHERE); AROUND];
-        self.bodies[i] = Some(Body { frozen: form.clone(), first: form, joints, still: joints, lane: None, age: 0.0, slow_for: 0.0, size, kept: true, risen: false, alive: false, said: false, light, turn: self.turn, asked: NOWHERE, around, known: 0 });
+        self.bodies[i] = Some(Body { frozen: form.clone(), first: form, joints, still: joints, lane: None, age: 0.0, slow_for: 0.0, size, kept: true, stirred: false, risen: false, alive: false, said: false, light, turn: self.turn, asked: NOWHERE, around, known: 0 });
         if let Some(v) = push {
             self.wake(i, true);
             self.set_speed(i, |_, _| v);
@@ -571,6 +573,28 @@ impl Ragdolls {
         }
         b.frozen = b.first.toward(to, k);
         b.still = b.frozen.joints();
+    }
+
+    /// What held the bodies between `lo` and `hi` is gone, or something else is there: those that lie wake up and those
+    /// that move look at the ground again. If they do not all fit at once, the others follow when there is room.
+    pub fn disturb(&mut self, lo: Vec3, hi: Vec3) {
+        for i in 0..self.bodies.len() {
+            let Some(b) = &self.bodies[i] else { continue };
+            let room = Vec3::splat(0.25 * b.size);
+            if !b.risen && self.points(i).iter().any(|p| p.cmpge(lo - room).all() && p.cmple(hi + room).all()) {
+                let b = self.body_mut(i);
+                (b.asked, b.stirred) = (NOWHERE, b.lane.is_none());
+            }
+        }
+    }
+
+    /// Something solid goes through the bodies: `f` gives the speed of what is at a point, if there is anything.
+    pub fn plow(&mut self, i: usize, f: impl Fn(Vec3) -> Option<Vec3>) {
+        if self.points(i).iter().any(|p| f(*p).is_some()) {
+            // It drags all of it, not only what it touches.
+            let speed = self.points(i).iter().find_map(|p| f(*p)).unwrap_or_default();
+            self.set_speed(i, |p, v| f(p).map_or(v.lerp(speed, 0.12), |to| Vec3::new(to.x, v.y.max(to.y), to.z)));
+        }
     }
 
     /// Speed of the trunk of `i`: 0 if it is still.
@@ -891,6 +915,11 @@ impl Ragdolls {
 
     pub fn step(&mut self, dt: f32, land: &dyn Land) {
         self.dt = dt;
+        for i in 0..self.bodies.len() {
+            if self.bodies[i].as_ref().is_some_and(|b| b.stirred) && self.wake(i, false).is_some() {
+                self.body_mut(i).stirred = false;
+            }
+        }
         if self.moving() == 0 {
             return;
         }
@@ -1164,6 +1193,32 @@ mod tests {
             for _ in 0..300 {
                 r.step(DT, &yard);
                 assert!(r.points(0).iter().all(|p| p.y < 1.0), "{backend:?}: {:?}", r.points(0));
+            }
+        }
+    }
+
+    /// The floor goes away: those who lay on it fall, all of them, even if they do not fit at once.
+    #[test]
+    fn they_fall_when_the_floor_goes() {
+        for backend in backends() {
+            let floor = (Vec3::new(-8.0, 2.0, -8.0), Vec3::new(8.0, 2.3, 8.0));
+            let mut yard = Yard { height: |_, _| 0.0, boxes: vec![floor] };
+            let mut r = Ragdolls::new(16, 8);
+            r.set_backend(*backend);
+            for k in 0..12 {
+                r.add(someone(Vec3::new((k % 4) as f32 * 2.0 - 3.0, 2.3, (k / 4) as f32 * 2.0 - 2.0), k as f32), None);
+            }
+            for k in 0..12 {
+                r.shove(k, 1, Vec3::X * 60.0);
+                (0..90).for_each(|_| r.step(DT, &yard));
+            }
+            (0..700).for_each(|_| r.step(DT, &yard));
+            assert!((0..12).all(|i| r.lies(i).0.y > 2.2) && r.moving() == 0);
+            yard.boxes.clear();
+            r.disturb(floor.0, floor.1);
+            (0..1500).for_each(|_| r.step(DT, &yard));
+            for i in 0..12 {
+                assert!(r.lies(i).0.y < 0.7, "{i} floats at {}", r.lies(i).0);
             }
         }
     }

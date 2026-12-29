@@ -81,6 +81,19 @@ impl ZombieManager {
         self.lift[i] = if self.storeys { (world.rest(Vec3::new(p.x, feet.y + 0.35, p.y)) - terrain_height(p.x, p.y)).max(0.0) } else { 0.0 };
     }
 
+    /// A car at `speed` has just hit whoever is in front of `from`: those that live fly, by their weight.
+    pub fn ram(&mut self, from: Vec2, y: f32, dir: Vec2, reach: f32, speed: f32) {
+        for i in 0..self.death_timer.len() {
+            let light = (80.0 / self.kilos(i)).min(1.2);
+            let to = self.position(i) - from;
+            if self.death_timer[i] >= 0.0 || self.gap(i, from) > reach || to.dot(dir) < 0.3 * to.length() || light < 0.3 || !self.level_with(i, y) || !self.can_fly(i) || self.is_down(i) {
+                continue;
+            }
+            let v = to.normalize_or(dir).lerp(dir, 0.6).normalize_or(dir) * (speed * 0.9 * light.sqrt()).min(12.0);
+            self.knock_down(i, Vec3::new(v.x, 1.5 + 0.12 * speed, v.y), 0.0);
+        }
+    }
+
     fn color_body(&self, i: usize, k: usize, limp: &mut Limp) {
         if self.kind[i] != super::ZombieKind::Soldier {
             let creature = Species::of(self.kind[i], self.kind[i].is_xeno(self.kin(i))).is_some();

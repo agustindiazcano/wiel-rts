@@ -96,6 +96,29 @@ fn the_heavy_ones_only_step_back() {
 }
 
 #[test]
+fn a_car_throws_who_lives_and_pushes_who_lies() {
+    use crate::game::world::hull::{Hull, Owner};
+    let mut f = Field::new(MapId::EarthOutpost, &[ZombieKind::Shambler], Vec2::new(0.0, 6.0));
+    f.foes.ram(Vec2::new(0.0, 5.0), 0.0, Vec2::Y, 1.7, 9.0);
+    f.frame();
+    assert!(f.foes.flesh[0].tumble.active());
+    f.foes.hurt(0, 1e6);
+    (0..260).for_each(|_| f.frame());
+    assert_eq!(f.limp.pool.moving(), 0);
+    let k = f.limp.pool.slot(f.foes.limp_of(0).expect("a ragdoll")).unwrap();
+    let was = f.limp.pool.lies(k).0;
+    // Over it at 8 m/s, back to where it came from
+    for k in 0..90 {
+        let at = Vec3::new(was.x, terrain_height(was.x, was.z), was.z + 6.0 - k as f32 * 8.0 * DT);
+        f.world.hulls.clear();
+        f.world.hulls.push(Hull::new(Owner::Vehicle(0), at, std::f32::consts::PI, (1.0, -2.3, 2.3), 1.5, Vec2::Y * -8.0));
+        f.frame();
+    }
+    let now = f.limp.pool.lies(k).0;
+    assert!(now.z < was.z - 1.0, "from {was} to {now}");
+}
+
+#[test]
 fn a_wall_protects_from_the_blast() {
     let world = World::generate(MapId::SnowTown);
     let b = &world.town.as_ref().unwrap().buildings[0];
