@@ -100,10 +100,11 @@ pub mod tactics;
 pub mod targeting;
 pub mod touchdown;
 pub mod track;
+pub mod combat_ui;
+pub mod studio;
 pub mod ui;
 pub mod vehicles;
 pub mod voyage;
-pub mod weapon_anim;
 pub mod weapons;
 pub mod weather;
 pub mod workshop;
@@ -3956,16 +3957,17 @@ impl Game {
         let shift = self.input.is_key_down(KeyCode::ShiftLeft)
             || self.input.is_key_down(KeyCode::ShiftRight);
 
-        if self.input.is_key_just_pressed(KeyCode::F1) {
+        let clicked = self.clicked_order();
+        if clicked == Some(KeyCode::F1) || self.input.is_key_just_pressed(KeyCode::F1) {
             self.allies.select_all();
             self.player_selected = true;
         }
-        if self.input.is_key_just_pressed(KeyCode::F2) {
+        if clicked == Some(KeyCode::F2) || self.input.is_key_just_pressed(KeyCode::F2) {
             self.allies.deselect_all();
             self.vehicles.select(None, false);
             self.player_selected = false;
         }
-        if self.input.is_key_just_pressed(KeyCode::F3) {
+        if clicked == Some(KeyCode::F3) || self.input.is_key_just_pressed(KeyCode::F3) {
             if self.allies.selected_count() == 0 {
                 self.allies.select_all();
             }
@@ -4012,14 +4014,14 @@ impl Game {
                     }
                 }
             }
-            if self.input.is_key_just_pressed(KeyCode::KeyT) && self.allies.cycle_fire_posture_selected().is_some() {
+            if (clicked == Some(KeyCode::KeyT) || self.input.is_key_just_pressed(KeyCode::KeyT)) && self.allies.cycle_fire_posture_selected().is_some() {
                 self.sound.click();
             }
-            if self.input.is_key_just_pressed(KeyCode::KeyR) && self.allies.cycle_roe_selected().is_some() {
+            if (clicked == Some(KeyCode::KeyR) || self.input.is_key_just_pressed(KeyCode::KeyR)) && self.allies.cycle_roe_selected().is_some() {
                 self.sound.click();
             }
         }
-        if command && self.input.is_key_just_pressed(KeyCode::KeyH) {
+        if command && (clicked == Some(KeyCode::KeyH) || self.input.is_key_just_pressed(KeyCode::KeyH)) {
             self.allies.command_hold_selected();
             self.vehicles.halt_selected();
             if self.player_selected {
@@ -4030,30 +4032,21 @@ impl Game {
         self.last_order.0 += dt;
         let mut consumed = false;
         if !self.camera.is_fps() {
-            // Clicking a squad roster card at the bottom in Command view selects that soldier.
-            if command && left && !self.prev_left_down && !self.allies.allies.is_empty() {
-                let shown = self.allies.allies.len().min(12);
-                let uv = Vec2::new(mouse.x / self.screen_w.max(1.0), mouse.y / self.screen_h.max(1.0));
-                let card_w = 0.068;
-                let gap = 0.005;
-                let total_w = shown as f32 * card_w + (shown.saturating_sub(1)) as f32 * gap;
-                let start_x = 0.5 - total_w * 0.5;
-                if uv.y >= 0.885 && uv.y <= 0.941 && uv.x >= start_x && uv.x <= start_x + total_w {
-                    let idx = ((uv.x - start_x) / (card_w + gap)) as usize;
-                    if idx < shown {
-                        if !shift {
-                            self.allies.deselect_all();
-                            self.player_selected = false;
-                        }
-                        if self.allies.allies[idx].is_up() {
-                            self.allies.allies[idx].selected = true;
-                            let p = self.allies.allies[idx].pos;
-                            self.focus = Vec3::new(p.x, terrain_height(p.x, p.y) + 0.9, p.y);
-                        }
-                        self.prev_left_down = left;
-                        self.prev_right_down = right;
-                        return true;
+            if command && left && !self.prev_left_down && self.select_drag_start.is_none() {
+                let unit = self.clicked_unit();
+                if let Some(idx) = unit.filter(|&i| self.allies.allies[i].is_up()) {
+                    if !shift {
+                        self.allies.deselect_all();
+                        self.player_selected = false;
                     }
+                    self.allies.allies[idx].selected = true;
+                    let p = self.allies.allies[idx].pos;
+                    self.focus = Vec3::new(p.x, terrain_height(p.x, p.y) + 0.9, p.y);
+                }
+                if clicked.is_some() || unit.is_some() {
+                    self.prev_left_down = true;
+                    self.prev_right_down = right;
+                    return true;
                 }
             }
             if left && !self.prev_left_down && (ctrl || command) {
@@ -4461,16 +4454,8 @@ impl Game {
             renderer.submit_hud_rect(lo.x + size.x - t, lo.y, t, size.y, c);
         }
 
-        if self.camera.is_command() {
-            draw_text_centered(renderer, if self.tracking { "COMMAND VIEW - TRACKING" } else { "COMMAND VIEW" }, 0.5, 0.085, 0.0080, 0.020, [0.45, 0.85, 1.0, 0.9]);
-            let list: &[(&str, &str)] = if self.vehicles.list.is_empty() {
-                &[("RMB TWICE", "RUN"), ("M", "VIEW"), ("ENTER", "CONTROL"), ("F", "TRACK"), ("F3", "REGROUP"), ("CTRL+1-5", "GROUPS")]
-            } else {
-                &[("RMB", "SEND/BOARD"), ("ENTER", "CONTROL"), ("F", "TRACK"), ("Z", "LOAD/UNLOAD"), ("F3", "REGROUP")]
-            };
-            ui::keys_over(renderer, list, 0.5, 0.846, 0.0125);
-        } else if self.allies.count() > 0 && self.vehicles.driving.is_none() && self.cabin.is_none() && !self.works.active && !self.suit.on {
-            ui::keys_over(renderer, &[("J", "SQUAD ORDERS"), ("CTRL+DRAG", "SELECT"), ("ENTER", "CONTROL"), ("F1", "ALL"), ("F2", "NONE"), ("F3", "REGROUP")], 0.5, 0.921, 0.0125);
+        if self.player.alive && !self.bag.open && !self.editor.active {
+            self.operations(renderer);
         }
     }
 

@@ -2,6 +2,12 @@
 
 > **Last updated**: 2026-12-29
 
+## Combat HUD, command strip & FPS/shoulder UI pass (2026-12-29, worktree `wiel-ui-check` on `feat/field-interface`)
+- Unified the battle instruments and command strip in `src/game/combat_ui.rs` so the squad roster cards and their click targets share one geometry (`soldier`, `action`, `clicked_unit`, `clicked_order`), paired each selected/hovered soldier card with a numbered world-space marker, wired clickable command buttons (`F1 ALL`, `F2 CLEAR`, `F3 REGROUP`, `H HOLD`, `T AIM`, `R FIRE RULES`) through the same keyboard handlers in `src/game/mod.rs`, and moved the longer shortcut lists behind hold-`F6` (`CONTROLS` overlay).
+- Refined the tactical/FPS/shoulder/scoped HUD (`combat_ui.rs`, `hud.rs`, `effects.rs`, `ui.rs`, `bag.rs`, `shop.rs`, `menu.rs`): shortcut prompts and squad/gold/level strip hide when aiming down sights or scoped, compass and motion tracker use a lighter slate palette, and `combat_ui.rs` clamps the bottom-left weapon block to `0.172` in Command view so it clears `01 RIFLE` and `F1 ALL` at 4:3 (`960x720`) as well as 16:9 (`1280x720`) and hides the unit hover notice while `F6` is held.
+- Fixed module wiring in `src/game/mod.rs` (declared `combat_ui` and `studio`, removed stray `weapon_anim` from the concurrent branch).
+- Verified in `C:\Users\lucas\Downloads\wiel-ui-check`: `cargo build --profile iter` passed (0 warnings), 28/28 focused UI tests passed (`combat_ui`, `hud`, `bag`, `menu`, `workshop`, `ui`), and all 14 views of `sandbox/operations_tour.txt` were captured and visually verified at both `1280x720` and `960x720`.
+
 ## 3D interface (2026-12-29, branch `feat/field-interface`)
 - The first interface looked too similar to the previous one. The new direction follows the author's portfolio. See `docs/UI_PLAN.md`. The menu now stages a VTOL over a coral disc. Inventory and armory previews use the actual game models through `studio.rs`. Dynamic values retain the engine font, with fixed titles generated from `tools/interface_titles.py`.
 - Inventory keeps the two-pack interaction. With one pack, click to pin an item and move across the right pane to turn its model. A flat illustration stands in for items without meshes and for the dragged item.

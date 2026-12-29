@@ -12,7 +12,6 @@ use crate::game::models::{terrain_ceiling, terrain_height};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 use crate::game::ids::{MapId, MeshId};
-use crate::game::items::ItemKind;
 use crate::game::allies::{AllyManager, Vital};
 use crate::game::player::Player;
 use crate::game::ui;
@@ -714,156 +713,6 @@ impl Effects {
     }
 
     #[allow(clippy::too_many_arguments)]
-    /// Health, breath, weapon and belongings.
-    fn status_card(&self, r: &mut Renderer, player: &Player, squad: u32, hp: f32, brief: bool, display: super::hud::Display, chest: Option<Vec2>) {
-        use super::hud::Display;
-        let aspect = r.hud_aspect();
-        let (x, w) = (0.012, 0.213);
-        let (left, inner) = (x + 0.011, w - 0.022);
-        let loadout = &player.inventory.loadout;
-        let armor = loadout.armor.map_or(0.0, |_| 0.022);
-        let tool = loadout.active_tool.map_or(0.0, |_| 0.022);
-        let mut y = 0.016;
-        let wrist = !brief && display == Display::Wrist;
-        let height = if brief { 0.050 } else if wrist { 0.210 + tool } else { 0.133 };
-        let glass = [x, y, w, height + armor];
-        let tint = match display {
-            Display::Wrist => ui::hex(0x224447,0.95),
-            Display::Suit => ui::hex(0x383469,0.93),
-            Display::Tactical => ui::hex(0x17213D,0.94),
-        };
-        r.submit_hud_round(glass,0.023,tint,ui::fade(ui::DARK,0.94));
-        r.submit_hud_ring(glass,0.023,ui::fade(ui::CYAN,0.42));
-        if !brief {
-            let label = match display {
-                Display::Tactical => "TACTICAL",
-                Display::Suit => "SUIT",
-                Display::Wrist => "WRIST",
-            };
-            ui::text(r, label, left, y + 0.010, 0.014, ui::CYAN);
-            ui::right(r, "F8", left + inner, y + 0.010, 0.014, ui::DIM);
-            y += 0.025;
-        }
-        y += 0.012;
-
-        let mut text = StackText::<64>::new();
-        let long = inner - 0.052;
-        let hurt = if hp > 0.55 { ui::GREEN } else if hp > 0.25 { ui::AMBER } else { ui::RED };
-        let icon = |r: &mut Renderer, icon, y: f32, color| r.submit_hud_icon(icon, [left, y - 0.001, 0.018 / aspect, 0.018], color);
-        icon(r, Icon::Heart, y, hurt);
-        ui::segments(r, [left + 0.017, y + 0.003, long, 0.011], 10, hp, hurt);
-        let _ = write!(text, "{:.0}", player.hp.max(0.0).ceil());
-        ui::right(r, text.as_str(), left + inner, y - 0.001, 0.0190, ui::INK);
-        y += 0.022;
-        if let Some((_, left_of_it)) = loadout.armor {
-            icon(r, Icon::Shield, y, ui::CYAN);
-            ui::bar(r, [left + 0.017, y + 0.004, long, 0.008], loadout.armor_ratio(), ui::CYAN);
-            text.clear();
-            let _ = write!(text, "{left_of_it:.0}");
-            ui::right(r, text.as_str(), left + inner, y, 0.0165, ui::CYAN);
-            y += armor;
-        }
-        // Red until there is enough breath to sprint again
-        let breath = (player.breath.left / player.max_stamina).clamp(0.0, 1.0);
-        ui::bar(r, [left + 0.017, y, long * 0.76, 0.005], breath, if player.breath.spent { ui::RED } else { ui::INK });
-        let dash = 1.0 - (player.dash_cooldown / Player::DASH_COOLDOWN).clamp(0.0, 1.0);
-        ui::bar(r, [left + 0.017 + long * 0.79, y, long * 0.21, 0.005], dash, if dash > 0.999 { ui::AMBER } else { ui::FAINT });
-        if brief {
-            return;
-        }
-
-        // Keep resources with vitals when the weapon moves to a separate instrument.
-        let resources_y = y + 0.014;
-        let projected = display.projection(chest, w);
-        // The command shortcuts start at y = 0.84, even without a squad.
-        let origin = projected.unwrap_or(Vec2::new(x, 0.745 - tool));
-        let left = if wrist {
-            y += 0.021;
-            left
-        } else {
-            y = origin.y + 0.012;
-            let weapon = [origin.x, origin.y, w, 0.079 + tool];
-            r.submit_hud_round(weapon,0.020,tint,ui::fade(ui::DARK,0.95));
-            r.submit_hud_ring(weapon,0.020,ui::fade(ui::CYAN,0.48));
-            if projected.is_some() {
-                r.submit_hud_rect(origin.x - 0.021, origin.y + 0.034, 0.021, 0.003, ui::CYAN);
-                r.submit_hud_rect(origin.x, origin.y, 0.002, 0.079 + tool, ui::CYAN);
-            }
-            origin.x + 0.011
-        };
-        let few = player.ammo <= (player.max_ammo / 5).max(3).min(player.max_ammo);
-        text.clear();
-        let _ = write!(text, "{}", player.ammo);
-        let big = ui::width(r, text.as_str(), 0.034);
-        text.clear();
-        let _ = write!(text, "/{}", player.max_ammo);
-        let small = ui::width(r, text.as_str(), 0.0170);
-        ui::right(r, text.as_str(), left + inner, y + 0.0145, 0.0170, ui::DIM);
-        text.clear();
-        let _ = write!(text, "{}", player.ammo);
-        ui::text(r, text.as_str(), left + inner - small - big - 0.002, y, 0.034, if few { ui::RED } else { ui::INK });
-        let room = inner - small - big - 0.012;
-        ui::text_in(r, player.inventory.active_stats().name, left, y, room, 0.0180, ui::INK);
-        text.clear();
-        let _ = match player.inventory.mags() {
-            _ if player.is_reloading() => write!(text, "RELOADING"),
-            _ if player.holding_breath => write!(text, "STEADY"),
-            0 => write!(text, "{}  NO MAGS", player.fire_mode.label()),
-            n => write!(text, "{}  +{n} MAGS", player.fire_mode.label()),
-        };
-        ui::text_in(r, text.as_str(), left, y + 0.0235, room, 0.0135, if player.is_reloading() { ui::AMBER } else { ui::DIM });
-        y += 0.046;
-        if player.is_reloading() {
-            ui::bar(r, [left, y, inner, 0.008], player.reload_progress(), ui::AMBER);
-        } else if (1..=32).contains(&player.max_ammo) {
-            let step = inner / player.max_ammo as f32;
-            for i in 0..player.max_ammo {
-                let color = if i >= player.ammo { ui::fade(ui::FAINT, 0.35) } else if few { ui::RED } else { ui::AMBER };
-                r.submit_hud_rect(left + i as f32 * step, y, step - (step * 0.28).min(0.0018), 0.008, color);
-            }
-        } else {
-            ui::bar(r, [left, y, inner, 0.008], player.ammo as f32 / player.max_ammo.max(1) as f32, if few { ui::RED } else { ui::AMBER });
-        }
-        y += 0.019;
-        if let Some(tool) = loadout.active_tool {
-            text.clear();
-            let _ = write!(text, "TOOL: {} (LMB/E)", tool.short());
-            ui::text(r, text.as_str(), left, y, 0.0145, ui::CYAN);
-            y += 0.022;
-        }
-
-        // Belongings
-        let left = x + 0.011;
-        if !wrist {
-            y = resources_y;
-        }
-        ui::line(r, left, y, inner);
-        y += 0.011;
-        let thrown = match player.ready {
-            ItemKind::Smoke => "SMOKE",
-            ItemKind::Stun => "STUN",
-            _ => "GRENADES",
-        };
-        let each = [
-            ("GOLD", player.gold, ui::AMBER),
-            ("SQUAD", squad, ui::GREEN),
-            (thrown, player.inventory.pack.count(player.ready), ui::INK),
-            ("LEVEL", player.level, ui::CYAN),
-        ];
-        for (k, (name, value, color)) in each.into_iter().enumerate() {
-            let middle = left + inner * (k as f32 + 0.5) / 4.0;
-            text.clear();
-            let _ = write!(text, "{value}");
-            ui::center(r, text.as_str(), middle, y, 0.0185, color);
-            // Narrow screens have less room for a name
-            let size = 0.013f32.min(0.013 * (inner * 0.25 - 0.003) / ui::width(r, name, 0.013));
-            ui::center(r, name, middle, y + 0.0245, size, ui::DIM);
-        }
-        let share = player.xp as f32 / player.xp_to_next.max(1) as f32;
-        ui::bar(r, [left + inner * 0.77, y + 0.0400, inner * 0.21, 0.003], share, ui::CYAN);
-    }
-
-    #[allow(clippy::too_many_arguments)]
     pub fn submit_hud(
         &self,
         renderer: &mut Renderer,
@@ -942,7 +791,6 @@ impl Effects {
         });
 
         // 2. Status of the player, top left
-        let hp_ratio = (player.hp / player.max_hp).clamp(0.0, 1.0);
         let chest = if display == super::hud::Display::Suit && !camera.is_fps()
             && !camera.is_command() && player.alive && !player.riding
         {
@@ -950,84 +798,19 @@ impl Effects {
         } else {
             None
         };
-        self.status_card(renderer, player, allies.count(), hp_ratio, menu_open, display, chest);
-        if !menu_open {
-            // Command view RTS squad roster strip (bottom, above key hints)
-            if camera.is_command() && !allies.allies.is_empty() {
-                let shown = allies.allies.len().min(12);
-                let card_w = 0.068;
-                let gap = 0.005;
-                let total_w = shown as f32 * card_w + (shown.saturating_sub(1)) as f32 * gap;
-                let start_x = 0.5 - total_w * 0.5;
-                let card_y = 0.885;
-                let card_h = 0.056;
-                let ch = 0.0125;
-                let cw = (ch * 5.2 / 7.0) / aspect;
-                for (k, a) in allies.allies.iter().take(shown).enumerate() {
-                    let x = start_x + k as f32 * (card_w + gap);
-                    let rect = [x, card_y, card_w, card_h];
-                    ui::plate(renderer, rect, 1.0);
-                    if a.selected || !a.is_up() {
-                        let color = if a.is_up() { ui::GREEN } else { ui::RED };
-                        renderer.submit_hud_round(rect, ui::R_SMALL, ui::fade(color, 0.20), ui::fade(color, 0.08));
-                        renderer.submit_hud_ring(rect, ui::R_SMALL, ui::fade(color, 0.85));
-                    }
-                    let role = match a.role {
-                        crate::game::allies::Role::Rifleman => "RFL",
-                        crate::game::allies::Role::Smg => "SMG",
-                        crate::game::allies::Role::Gunner => "MG",
-                        crate::game::allies::Role::Medic => "MED",
-                    };
-                    let state = if !a.is_up() {
-                        "DWN"
-                    } else if a.reload > 0.0 {
-                        "RLD"
-                    } else if a.brain.supporting {
-                        "SUP"
-                    } else if a.brain.hold {
-                        "STAY"
-                    } else if a.brain.goal == crate::game::squad::Goal::Advance {
-                        "ADV"
-                    } else if a.sights > 0.5 {
-                        "AIM"
-                    } else if a.brain.goal == crate::game::squad::Goal::Cover {
-                        "COV"
-                    } else {
-                        "HIP"
-                    };
-                    let mut tag = StackText::<16>::new();
-                    let _ = write!(tag, "{role} {state}");
-                    draw_text(renderer, tag.as_str(), x + 0.003, card_y + 0.006, cw, ch, [0.92, 0.95, 0.88, 0.95]);
-                    let mut sub = StackText::<16>::new();
-                    if a.roe != crate::game::allies::Roe::Hold {
-                        let _ = write!(sub, "{} ", a.fire_posture.label().get(..3).unwrap_or("AUT"));
-                    }
-                    let _ = write!(sub, "{}", a.roe.label());
-                    draw_text(renderer, sub.as_str(), x + 0.003, card_y + 0.025, (cw * 0.94).min(0.0048), ch * 0.94, [0.68, 0.84, 0.78, 0.9]);
-                    let hp = (a.hp / a.max_hp.max(1.0)).clamp(0.0, 1.0);
-                    let color = if !a.is_up() { ui::RED } else if hp > 0.5 { ui::GREEN } else { ui::AMBER };
-                    ui::bar(renderer, [x + 0.004, card_y + card_h - 0.012, card_w - 0.008, 0.006], hp, color);
-                }
-            }
-
-            // What the keys do, at the bottom
-            if camera.is_command() {
-                let list = [("V", "EXIT"), ("LMB", "SELECT"), ("RMB", "MOVE"), ("SHIFT+RMB", "QUEUE"), ("ALT+RMB", "ADVANCE"), ("T", "AIM/HIP"), ("R", "FIRE ORDERS"), ("H", "STAY"), ("X/Z", "STANCE")];
-                ui::keys_over(renderer, &list, 0.5, 0.965, 0.0125);
-            } else {
-                let list = [("C", "VIEW"), ("V", "COMMAND"), ("B", "SHOP"), ("Q", "LOADOUT"), ("I", "BAG"), ("G", "GRENADE"), ("F", "MELEE"), ("X/Z", "STANCE"), ("U", "STEALTH"), ("ESC", "MENU")];
-                ui::keys_over(renderer, &list, 0.5, 0.965, 0.0125);
-            }
-        }
+        super::combat_ui::instruments(renderer, player, allies.count(), menu_open,
+            display, chest, camera.is_command(), camera.is_fps());
 
         // 3. Top-right wave progress bar & wave pips (nobody attacks on the open sea)
         if !matches!(zombies.map_id, MapId::Carrier | MapId::ModelLab) {
             // The wave, or the pause before the next one
             let (w, x, y) = (0.165, 0.988 - 0.165, 0.016);
-            ui::plate(renderer, [x, y, w, 0.066], 1.0);
+            let clear = ui::fade(ui::DARK, 0.0);
+            let dark = ui::fade(ui::DARK, 0.68);
+            renderer.submit_hud_gradient([x - 0.044, 0.0, w + 0.056, 0.092], [clear, dark, clear, clear]);
             let mut text = StackText::<24>::new();
             let _ = write!(text, "WAVE {}", zombies.wave);
-            ui::text(renderer, text.as_str(), x + 0.012, y + 0.011, 0.0190, ui::INK);
+            ui::text(renderer, text.as_str(), x + 0.012, y + 0.012, 0.0210, ui::INK);
             text.clear();
             let (share, color) = if zombies.wave_pause > 0.0 {
                 let _ = write!(text, "INCOMING");
@@ -1037,11 +820,12 @@ impl Effects {
                 let _ = write!(text, "{left} LEFT");
                 (left as f32 / zombies.total_wave_zombies.max(1) as f32, ui::RED)
             };
-            ui::right(renderer, text.as_str(), x + w - 0.012, y + 0.0135, 0.0150, color);
-            ui::bar(renderer, [x + 0.012, y + 0.043, w - 0.024, 0.009], share, color);
+            ui::right(renderer, text.as_str(), x + w - 0.012, y + 0.015, 0.017, color);
+            ui::bar(renderer, [x + 0.012, y + 0.043, w - 0.024, 0.004], share, color);
         }
 
         // 4. Red screen vignette on player damage (or subtle low-HP pulse)
+        let hp_ratio = (player.hp / player.max_hp.max(1.0)).clamp(0.0, 1.0);
         let low_hp_pulse = if player.alive && hp_ratio < 0.30 {
             ((1.0 - hp_ratio / 0.30) * 0.32).clamp(0.0, 0.32)
         } else {
@@ -1101,6 +885,9 @@ impl Effects {
                     (mouse_pos.y / screen_h.max(1.0)).clamp(0.0, 1.0),
                 )
             };
+            if camera.is_command() {
+                return;
+            }
             let spread = (0.005 + player.last_spread * 0.48).clamp(0.004, 0.065);
             let len_y = 0.011;
             let len_x = len_y / aspect;
@@ -1126,8 +913,16 @@ impl Effects {
             // With the sights up they are the crosshair: only the dot stays.
             if player.sights > 0.6 {
                 let d = 0.0040;
+                renderer.submit_hud_round([mx - d / aspect, my - d, 2.0*d/aspect, 2.0*d], d, ui::DARK, ui::DARK);
                 renderer.submit_hud_rect(mx - d * 0.5 / aspect, my - d * 0.5, d / aspect, d, [1.0, 0.16, 0.10, 0.95]);
                 return;
+            }
+            // A fine dark keyline keeps the reticle visible against snow and flashes.
+            let shadow = ui::fade(ui::DARK, 0.88);
+            for sign in [-1.0f32, 1.0] {
+                let arm = sign * (spread + len_y * 0.5);
+                renderer.submit_hud_rect(mx + (arm - len_y * 0.5 - 0.0013) / aspect, my - th_y, len_x + th_x, th_y * 2.0, shadow);
+                renderer.submit_hud_rect(mx - th_x, my + arm - len_y * 0.5 - 0.0013, th_x * 2.0, len_y + th_y, shadow);
             }
             // Horizontal arms
             renderer.submit_hud_rect(mx - gap_x - len_x, my - th_y * 0.5, len_x, th_y, col);

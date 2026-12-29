@@ -1679,6 +1679,7 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "v" => KeyCode::KeyV,
         "g" => KeyCode::KeyG,
         "f3" => KeyCode::F3,
+        "f6" => KeyCode::F6,
         "f8" => KeyCode::F8,
         "h" => KeyCode::KeyH,
         "i" => KeyCode::KeyI,

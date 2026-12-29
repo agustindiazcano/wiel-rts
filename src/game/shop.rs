@@ -292,8 +292,8 @@ impl ShopMenu {
         }
 
         let panel = [PANEL_X, PANEL_Y, PANEL_W, PANEL_H];
-        renderer.submit_hud_round(panel, ui::R, ui::hex(0x6068CA,0.08), ui::hex(0x2A2B73,0.13));
-        renderer.submit_hud_round([PANEL_X,0.199,PANEL_W,0.716],ui::R,ui::hex(0x1B1F3D,0.98),ui::hex(0x0F1022,0.99));
+        renderer.submit_hud_round(panel, ui::R, ui::hex(0x579EAA,0.08), ui::hex(0x163942,0.13));
+        renderer.submit_hud_round([PANEL_X,0.199,PANEL_W,0.716],ui::R,ui::hex(0x14232B,0.98),ui::hex(0x091014,0.99));
         ui::heading(renderer, if self.gear { "GEAR" } else { "ARMORY" }, BTN_X, 0.085, 0.207, 0.058, INK);
         let mut buf = StackBuf::<96>::new();
         let kg = inv.total_weight();

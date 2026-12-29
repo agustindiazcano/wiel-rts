@@ -988,8 +988,7 @@ impl PauseMenu {
                     let active=i==selected;
                     let color=if active {ui::DARK} else if line.tone==Tone::Danger {ui::RED} else {ui::INK};
                     if active {
-                        r.submit_hud_glow([x,y,w,h],0.027,ui::fade(ui::AMBER,0.12));
-                        r.submit_hud_round([x,y,w,h],0.019,ui::AMBER,ui::AMBER);
+                        r.submit_hud_round([x,y,w,h],ui::R_SMALL,ui::AMBER,ui::AMBER);
                         ui::right(r,">",x+w-0.015,y+0.016,0.021,color);
                     }
                     let mut num=StackText::<8>::new();
