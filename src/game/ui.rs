@@ -94,6 +94,20 @@ pub fn curtain(r: &mut Renderer, dark: f32) {
     r.submit_hud_gradient([0.0, 0.80, 1.0, 0.20], [clear, clear, foot, foot]);
 }
 
+/// Main menu over its live picture: a soft shadow on the left for the words, darker edges, and
+/// the rest of the scene left in sight.
+pub fn shade(r: &mut Renderer) {
+    let ink = |a: f32| hex(0x05080B, a);
+    // Left, where the title and the rows are
+    r.submit_hud_gradient([0.0, 0.0, 0.30, 1.0], [ink(0.78), ink(0.54), ink(0.82), ink(0.58)]);
+    r.submit_hud_gradient([0.30, 0.0, 0.30, 1.0], [ink(0.54), ink(0.0), ink(0.58), ink(0.0)]);
+    // Top and bottom edges, like a lens
+    r.submit_hud_gradient([0.0, 0.0, 1.0, 0.16], [ink(0.45), ink(0.45), ink(0.0), ink(0.0)]);
+    r.submit_hud_gradient([0.0, 0.76, 1.0, 0.24], [ink(0.0), ink(0.0), ink(0.82), ink(0.82)]);
+    // And the right one, lightly
+    r.submit_hud_gradient([0.86, 0.0, 0.14, 1.0], [ink(0.0), ink(0.32), ink(0.0), ink(0.32)]);
+}
+
 /// Window with its shadow.
 pub fn panel(r: &mut Renderer, rect: [f32; 4]) {
     r.submit_hud_glow(rect, 0.09, hex(0x000000, 0.60));
@@ -204,7 +218,7 @@ pub fn game_brand(r: &mut Renderer, x: f32, y: f32, k: f32) {
     let a=r.hud_aspect();
     let h=(0.116_f32).min(0.49*a/3.9);
     let u=h/a;
-    let ink=INK;
+    let ink=fade(INK,k);
     for i in 0..76 {
         let t=i as f32/76.0;
         for p in [0.0,0.61] {
@@ -218,9 +232,9 @@ pub fn game_brand(r: &mut Renderer, x: f32, y: f32, k: f32) {
         (2.88,0.0,0.26,1.0),(3.13,0.78,0.55,0.22)] {
         r.submit_hud_rect(x+dx*u,y+dy*h,w*u,t*h,ink);
     }
-    r.submit_hud_round([x+3.79*u,y+0.77*h,0.23*u,0.23*h],0.12*h,AMBER,AMBER);
-    text(r,"R T S   /   0 1",x,y-0.052,0.016,fade(AMBER,0.7+0.3*k));
-    text_in(r,GAME_TAGLINE,x,y+h+0.028,0.39,0.018,DIM);
+    r.submit_hud_round([x+3.79*u,y+0.77*h,0.23*u,0.23*h],0.12*h,fade(AMBER,k),fade(AMBER,k));
+    text(r,"R T S   /   0 1",x,y-0.052,0.016,fade(AMBER,k));
+    text_in(r,GAME_TAGLINE,x,y+h+0.028,0.39,0.018,fade(DIM,k));
 }
 
 /// Centered mission title card with optional callout line (e.g., HOLLOW STATION, THE VAULT).
