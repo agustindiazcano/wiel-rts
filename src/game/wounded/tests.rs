@@ -248,6 +248,34 @@ fn a_dead_attacker_lets_go_and_a_heavy_suit_does_not_fall() {
     assert!(!until(&mut game, 3.0, |g| g.player.grip.down()));
 }
 
+/// Steps that the player spends under a hostile without struggling, with `mates` companions some 6 m away. Until it lands
+/// they neither shoot nor move: a bullet stops a leap in the air.
+fn held(mates: usize) -> usize {
+    let mut game = field(&[Role::Rifleman; 3][..mates]);
+    (game.player.hp, game.player.max_hp) = (1e5, 1e5);
+    let places: Vec<Vec2> = game.allies.allies.iter().map(|a| a.pos).collect();
+    let wait = |game: &mut Game| {
+        for (a, &at) in game.allies.allies.iter_mut().zip(&places) {
+            (a.ammo, a.reload, a.pos) = (0, 1.0, at);
+        }
+    };
+    game.zombies.settle(Vec2::new(0.0, -6.0), ZombieKind::Runner, 255);
+    wait(&mut game);
+    game.step(DT, 1280.0, 720.0);
+    assert_eq!(game.knock_down(None, 1), 1);
+    assert!(until(&mut game, 3.0, |g| { wait(g); g.player.grip.on > 0 }), "it never landed");
+    game.allies.allies.iter_mut().for_each(|a| (a.ammo, a.reload) = (30, 0.0));
+    let mut n = 0;
+    assert!(until(&mut game, 12.0, |g| { n += 1; g.player.grip.on == 0 }), "never free");
+    n
+}
+
+#[test]
+fn companions_free_whoever_is_under_a_hostile_sooner() {
+    let (alone, helped) = (held(0), held(3));
+    assert!(helped * 4 < alone * 3, "{helped} steps with companions, {alone} without");
+}
+
 #[test]
 fn a_blast_throws_the_player_and_the_squad_and_they_get_up() {
     let mut game = field(&[Role::Rifleman]);
