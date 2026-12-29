@@ -1,0 +1,60 @@
+# What culling on the GPU (gpucull) saves on SNOW TOWN, from three places. Short samples in turns: compare the lowest ones
+# (`gpu_ms main` and `p50_ms`) of several runs, never the averages, as the clock of a laptop drifts. Run it alone:
+# wiel_rts.exe --headless --novsync --gpu-timing --size 1280x720 --exit-after-script --script sandbox/bench_snowtown_cull.txt --maps EMPTY_FOLDER
+map snowtown
+gfx low
+tod day
+god on
+quiet
+hud off
+freeze on
+wait 2
+# ---- street
+cam pose 0 3 -40 0 1.5 10
+gpucull off
+wait 0.3
+bench 0.8
+gpucull on
+wait 0.3
+bench 0.8
+# ---- above
+cam pose 0 60 -60 0 0 4
+gpucull off
+wait 0.3
+bench 0.8
+gpucull on
+wait 0.3
+bench 0.8
+# ---- behind a house
+cam pose 14 1.7 -14 24 1.4 -5
+gpucull off
+wait 0.3
+bench 0.8
+gpucull on
+wait 0.3
+bench 0.8
+# ---- street
+cam pose 0 3 -40 0 1.5 10
+gpucull on
+wait 0.3
+bench 0.8
+gpucull off
+wait 0.3
+bench 0.8
+# ---- above
+cam pose 0 60 -60 0 0 4
+gpucull on
+wait 0.3
+bench 0.8
+gpucull off
+wait 0.3
+bench 0.8
+# ---- behind a house
+cam pose 14 1.7 -14 24 1.4 -5
+gpucull on
+wait 0.3
+bench 0.8
+gpucull off
+wait 0.3
+bench 0.8
+wait 0.5

@@ -65,3 +65,4 @@ gfx set snow 1
 # all
 wait 0.4
 bench 2.5
+wait 0.5

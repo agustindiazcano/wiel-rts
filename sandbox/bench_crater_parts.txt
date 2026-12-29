@@ -1,0 +1,235 @@
+# What forty craters cost on SNOW TOWN, part by part. The clock of a laptop drifts, so the samples are short, many and in
+# turns: run it several times and compare the lowest ones of each part (`gpu_ms main`), never the averages. Run it alone:
+# wiel_rts.exe --headless --novsync --gpu-timing --size 1280x720 --exit-after-script --script sandbox/bench_crater_parts.txt --maps EMPTY_FOLDER
+map snowtown
+gfx low
+tod day
+god on
+quiet
+hud off
+freeze on
+cam pose 20 30 -90 25 0 -40
+wait 2
+# ---- whole ground
+ground restore
+wait 0.4
+# all
+wait 0.12
+bench 0.6
+# corners of the triangles only, almost no pixels
+omit pixels
+wait 0.12
+bench 0.6
+omit
+# no ground
+omit terrain
+wait 0.12
+bench 0.6
+omit
+# plain snow
+gfx set snow 0
+wait 0.12
+bench 0.6
+gfx set snow 1
+# ground texture without hexagons
+gfx set hexblend 0
+wait 0.12
+bench 0.6
+gfx set hexblend 1
+# ---- forty craters
+crater 14 -84.0 2
+crater 21 -84.0 2
+crater 28 -84.0 2
+crater 35 -84.0 2
+crater 42 -84.0 2
+crater 49 -84.0 2
+crater 56 -84.0 2
+crater 63 -84.0 2
+crater 14 -76.5 2
+crater 21 -76.5 2
+crater 28 -76.5 2
+crater 35 -76.5 2
+crater 42 -76.5 2
+crater 49 -76.5 2
+crater 56 -76.5 2
+crater 63 -76.5 2
+crater 14 -69.0 2
+crater 21 -69.0 2
+crater 28 -69.0 2
+crater 35 -69.0 2
+crater 42 -69.0 2
+crater 49 -69.0 2
+crater 56 -69.0 2
+crater 63 -69.0 2
+crater 14 -61.5 2
+crater 21 -61.5 2
+crater 28 -61.5 2
+crater 35 -61.5 2
+crater 42 -61.5 2
+crater 49 -61.5 2
+crater 56 -61.5 2
+crater 63 -61.5 2
+crater 14 -54.0 2
+crater 21 -54.0 2
+crater 28 -54.0 2
+crater 35 -54.0 2
+crater 42 -54.0 2
+crater 49 -54.0 2
+crater 56 -54.0 2
+crater 63 -54.0 2
+crater 14 -46.5 2
+crater 21 -46.5 2
+crater 28 -46.5 2
+crater 35 -46.5 2
+crater 42 -46.5 2
+crater 49 -46.5 2
+crater 56 -46.5 2
+crater 63 -46.5 2
+crater 14 -39.0 2
+crater 21 -39.0 2
+crater 28 -39.0 2
+crater 35 -39.0 2
+crater 42 -39.0 2
+crater 49 -39.0 2
+crater 56 -39.0 2
+crater 63 -39.0 2
+crater 14 -31.5 2
+crater 21 -31.5 2
+crater 28 -31.5 2
+crater 35 -31.5 2
+wait 0.4
+# all
+wait 0.12
+bench 0.6
+# corners of the triangles only, almost no pixels
+omit pixels
+wait 0.12
+bench 0.6
+omit
+# no ground
+omit terrain
+wait 0.12
+bench 0.6
+omit
+# plain snow
+gfx set snow 0
+wait 0.12
+bench 0.6
+gfx set snow 1
+# ground texture without hexagons
+gfx set hexblend 0
+wait 0.12
+bench 0.6
+gfx set hexblend 1
+# ---- forty craters
+crater 14 -84.0 2
+crater 21 -84.0 2
+crater 28 -84.0 2
+crater 35 -84.0 2
+crater 42 -84.0 2
+crater 49 -84.0 2
+crater 56 -84.0 2
+crater 63 -84.0 2
+crater 14 -76.5 2
+crater 21 -76.5 2
+crater 28 -76.5 2
+crater 35 -76.5 2
+crater 42 -76.5 2
+crater 49 -76.5 2
+crater 56 -76.5 2
+crater 63 -76.5 2
+crater 14 -69.0 2
+crater 21 -69.0 2
+crater 28 -69.0 2
+crater 35 -69.0 2
+crater 42 -69.0 2
+crater 49 -69.0 2
+crater 56 -69.0 2
+crater 63 -69.0 2
+crater 14 -61.5 2
+crater 21 -61.5 2
+crater 28 -61.5 2
+crater 35 -61.5 2
+crater 42 -61.5 2
+crater 49 -61.5 2
+crater 56 -61.5 2
+crater 63 -61.5 2
+crater 14 -54.0 2
+crater 21 -54.0 2
+crater 28 -54.0 2
+crater 35 -54.0 2
+crater 42 -54.0 2
+crater 49 -54.0 2
+crater 56 -54.0 2
+crater 63 -54.0 2
+crater 14 -46.5 2
+crater 21 -46.5 2
+crater 28 -46.5 2
+crater 35 -46.5 2
+crater 42 -46.5 2
+crater 49 -46.5 2
+crater 56 -46.5 2
+crater 63 -46.5 2
+crater 14 -39.0 2
+crater 21 -39.0 2
+crater 28 -39.0 2
+crater 35 -39.0 2
+crater 42 -39.0 2
+crater 49 -39.0 2
+crater 56 -39.0 2
+crater 63 -39.0 2
+crater 14 -31.5 2
+crater 21 -31.5 2
+crater 28 -31.5 2
+crater 35 -31.5 2
+wait 0.4
+# ground texture without hexagons
+gfx set hexblend 0
+wait 0.12
+bench 0.6
+gfx set hexblend 1
+# plain snow
+gfx set snow 0
+wait 0.12
+bench 0.6
+gfx set snow 1
+# no ground
+omit terrain
+wait 0.12
+bench 0.6
+omit
+# corners of the triangles only, almost no pixels
+omit pixels
+wait 0.12
+bench 0.6
+omit
+# all
+wait 0.12
+bench 0.6
+# ---- whole ground
+ground restore
+wait 0.4
+# ground texture without hexagons
+gfx set hexblend 0
+wait 0.12
+bench 0.6
+gfx set hexblend 1
+# plain snow
+gfx set snow 0
+wait 0.12
+bench 0.6
+gfx set snow 1
+# no ground
+omit terrain
+wait 0.12
+bench 0.6
+omit
+# corners of the triangles only, almost no pixels
+omit pixels
+wait 0.12
+bench 0.6
+omit
+# all
+wait 0.12
+bench 0.6
+wait 0.5
