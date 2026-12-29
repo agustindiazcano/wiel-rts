@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-29
 
+## Ice that breaks (2026-12-29, branch `feat/breaking-ice`)
+- The lake of SNOW TOWN is a sheet of loose cells (`models/ice.rs`). A blast opens a hole with cracks around it; over 450 kg the ice cracks first and then opens. What is left with water on three sides gives way too.
+- Whoever falls floats with the head out, moves slowly, gets cold (it hurts after some 8 s) and climbs out by the edge. Vehicles sink and whoever is inside gets out. Bodies go into the water and rubble disappears.
+- Paths go around the holes (`Nav::drown`). `Floors::forget` has to empty the queue of each field: since large maps are flooded little by little, a path half made would go on across the hole.
+- The lake in TOASTER and PHOTOREAL differs from before in 0.03 % of the pixels (the sheet has other triangles), and looks the same.
+- `sandbox/ice_tour.txt` was looked at. Not played by hand.
+
 ## Craters (2026-12-29, branch `feat/live-craters`)
 - Blasts dig the ground on SNOW TOWN, EARTH OUTPOST and ANTARCTICA. `terrain_height` adds what was dug, so feet, wheels, bodies, bullets and props follow it; the mesh is a pool of fine tiles written while playing. Forty craters at most, 1.7 m deep, none under streets and foundations. Restarting fills them.
 - `Game::dig` calls `Limp::disturb`, so bodies at rest fall with the ground, and takes away the rubble that lay there.
@@ -19,7 +26,6 @@ Four branches joined: flights, the wounded, walls and the new marines. Craters a
 - `World::trace` skips the air over the highest ground. Rays in batches with AVX2 were measured and left out: they gained nothing.
 
 ### To go on from here
-- `wip/ice`: on top of the craters, ice that cracks and breaks (`models/ice.rs`). Not finished nor verified.
 - `wip/breaking-walls`: a last change to where rubble comes to rest and to `bench_breach.txt`, not verified.
 - These branches are only on the PC of the author.
 
