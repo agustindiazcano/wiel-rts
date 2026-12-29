@@ -1,3 +1,4 @@
+pub mod agent_link;
 pub mod allies;
 pub mod amoeba;
 pub mod amoeba_hud;
@@ -72,6 +73,7 @@ pub mod lighting;
 pub mod loot;
 pub mod medevac;
 pub mod mapcard;
+pub mod mapfile;
 pub mod menu;
 pub mod textures;
 pub mod models;
@@ -363,6 +365,8 @@ pub struct Game {
     /// Sandbox captures without HUD.
     pub hide_hud: bool,
     pub display: hud::Display,
+    /// Orders of an agent while the editor is open.
+    pub link: agent_link::AgentLink,
     pending_skip: bool,
     // RTS squad control state
     prev_left_down: bool,
@@ -555,6 +559,7 @@ impl Game {
             god_mode: false,
             hide_hud: false,
             display: hud::Display::default(),
+            link: Default::default(),
             pending_skip: false,
             prev_left_down: false,
             prev_right_down: false,
@@ -1374,6 +1379,7 @@ impl Game {
 
     pub fn update(&mut self, raw_dt: f32, screen_w: f32, screen_h: f32) {
         enter(Phase::Update);
+        self.serve_agent(raw_dt);
         self.step(raw_dt, screen_w, screen_h);
         self.update_ruins();
         self.update_limp();
@@ -2547,7 +2553,8 @@ impl Game {
         self.friends.extend(self.drones.positions().map(|p| Vec2::new(p.x, p.z) - at));
     }
 
-    pub fn render(&mut self, renderer: &mut Renderer) -> RenderStats {
+    /// Draws a frame from where the camera is. `Game::render` calls it.
+    fn draw(&mut self, renderer: &mut Renderer) -> RenderStats {
         enter(Phase::Submit);
         if !self.editor.bounds.is_empty() && (((self.bag.open || self.shop.open) && !self.menu.open)
             || (self.menu.open && self.menu.front && self.menu.graphics.page.is_none()))

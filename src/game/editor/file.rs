@@ -15,6 +15,7 @@ use glam::{Vec2, Vec3};
 use super::palette::kit;
 use crate::game::custom::owns;
 use crate::game::ids::MapId;
+use crate::game::mapfile::Layer;
 use crate::game::world::{Kit, StaticProp, World};
 
 /// Where an added prop comes from.
@@ -99,12 +100,23 @@ fn pose(out: &mut String, prop: &StaticProp, original: &StaticProp) {
     let _ = writeln!(out, " {} {} {} {turn} {scale}", p.x, p.y, p.z);
 }
 
+/// The whole map in one file, with what the agent put on it.
 pub fn write(world: &World, sources: &[Source]) -> String {
+    write_author(world, sources, &Layer::default())
+}
+
+/// Only what the author made: without the layer of the agent, which has its own file.
+pub fn write_author(world: &World, sources: &[Source], layer: &Layer) -> String {
     let generated = World::generate(world.map_id);
     let original = &generated.props;
     let mut out = format!("# Wiel RTS map changes\nbase {:x}\n", fingerprint(original));
     if let Some(made) = &world.made {
-        made.write(&mut out);
+        if layer.items.is_empty() {
+            made.write(&mut out);
+        } else {
+            super::agent::without_agent(made, layer).write(&mut out);
+            made.land.publish_all();
+        }
     }
     for (i, (now, was)) in world.props.iter().zip(original).enumerate() {
         if generated.locked(i) || now.transform == was.transform {
@@ -117,8 +129,8 @@ pub fn write(world: &World, sources: &[Source]) -> String {
             pose(&mut out, now, was);
         }
     }
-    for (prop, source) in world.props[original.len()..].iter().zip(sources) {
-        if prop.is_removed() {
+    for (k, (prop, source)) in world.props[original.len()..].iter().zip(sources).enumerate() {
+        if prop.is_removed() || layer.owns_prop(original.len() + k) {
             continue;
         }
         match source {

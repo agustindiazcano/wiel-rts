@@ -177,6 +177,7 @@ commands (one per line, '#' comments):
   map made N                        opens map N of those made in the editor
   make new N SIZE TERRAIN GROUND [SEED]      creates it and opens the editor (small|medium|large|huge)
   make raise|lower|smooth|level|rough|lake|river|dry X Z [RADIUS SECONDS X2 Z2]   |  make sea X Z  |  make water up|down
+  agent apply|check FILE|undo|map|assets|selection|allow on|off|link   layer of the agent on the map that is edited
   make paint GROUND [X Z ...]  |  make set NAME VALUE  |  make unit NAME X Z [YAW]  |  make info
   editor add NAME X Z [TURN] [SCALE]   place a model of the palette and select it
   editor select N | move X Z | turn RADIANS | scale K | info   change prop N
@@ -1482,6 +1483,7 @@ impl DebugConsole {
             }
             "editor" => editor_command(&parts[1..], game),
             "make" => make_command(&parts[1..], game),
+            "agent" => agent_command(&parts[1..], game),
             "lab" => {
                 let spot = glam::Vec2::new(num(3).unwrap_or(0.0), num(4).unwrap_or(4.0));
                 let n = num(2).unwrap_or(100.0) as usize;
@@ -1655,6 +1657,26 @@ fn item_kind(name: &str) -> Option<ItemKind> {
             _ => return None,
         },
     })
+}
+
+/// The layer of the agent and its link, without the agent.
+fn agent_command(parts: &[&str], game: &mut Game) {
+    let word = |i: usize| parts.get(i).copied().unwrap_or("");
+    let answer = match word(0) {
+        "link" => return println!("[console] link={:?}", game.link.open(&crate::game::agent_link::folder())),
+        "allow" => return game.editor.allow_agent(&mut game.world, word(1) != "off"),
+        "map" | "assets" | "selection" | "undo" => game.obey(word(0), serde_json::Value::Null),
+        // A file with a patch
+        "apply" | "check" => match std::fs::read_to_string(word(1)).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
+            Ok(with) => game.obey(word(0), with),
+            Err(e) => Err(vec![e]),
+        },
+        _ => return println!("[console] usage: agent apply|check FILE|undo|map|assets|selection|allow on|off|link"),
+    };
+    match answer {
+        Ok(v) => println!("[console] agent {v}"),
+        Err(e) => println!("[console] agent refused: {}", e.join(" / ")),
+    }
 }
 
 /// Maps made in the editor: `make` creates one, and changes its ground, settings and units.

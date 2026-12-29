@@ -161,6 +161,8 @@ impl Editor {
                 s.row(Look::Slider(n as f32 / Gear::MOST as f32), act, label).show(format_args!("{n}")).help("BESIDES WHAT THEY CARRY ANYWAY");
             }
         }
+        let (can, allowed) = self.agent_may(world);
+        s.row(Look::Check, Act::Agent, "AI MAY CHANGE IT").on(allowed).needs(can, "WHAT CAME WITH THE MAP STAYS AS IT IS").help("OFF: THE AI CANNOT MOVE NOR DELETE IT");
         s.row(Look::Caption, Act::None, "");
     }
 

@@ -222,8 +222,13 @@ impl Land {
 
     /// Nodes in the square of half side `reach` around `p`, or `None` off the map.
     pub fn around(&self, p: Vec2, reach: f32) -> Option<Area> {
+        self.within(p - reach, p + reach)
+    }
+
+    /// Nodes in the box from `lo` to `hi`, or `None` off the map.
+    pub fn within(&self, lo: Vec2, hi: Vec2) -> Option<Area> {
         let (last, half, step) = ((self.size.nodes() - 1) as f32, self.size.side() * 0.5, self.size.step());
-        let (lo, hi) = (((p - reach + half) / step).ceil(), ((p + reach + half) / step).floor());
+        let (lo, hi) = (((lo + half) / step).ceil(), ((hi + half) / step).floor());
         if hi.min_element() < 0.0 || lo.max_element() > last || lo.x > hi.x || lo.y > hi.y {
             return None;
         }

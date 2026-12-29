@@ -78,6 +78,8 @@ pub enum Act {
     Grow,
     Shrink,
     Deselect,
+    /// The agent may change what is selected.
+    Agent,
     Health,
     Gun,
     Mags,

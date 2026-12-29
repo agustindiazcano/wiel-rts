@@ -3272,6 +3272,8 @@ dependencies = [
  "glam",
  "pollster",
  "rand",
+ "serde",
+ "serde_json",
  "wiel_engine",
  "winit",
 ]

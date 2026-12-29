@@ -1,6 +1,7 @@
 //! Map editor: places, moves, turns, scales and removes what is on a map, and on the maps made here
 //! also its ground, sky, weather, units and rules. The battle is stopped while it is open, so
 //! colliders and paths are only rebuilt on the way out.
+pub mod agent;
 pub mod file;
 pub mod palette;
 mod panel;
@@ -10,10 +11,12 @@ pub mod tools;
 pub mod ui;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use glam::{Vec2, Vec3};
 
 use crate::game::custom::{self, Kind, Made, Mark, Plan, Recipe, MOST_MARKS, SLOTS};
+use crate::game::mapfile::Layer;
 use crate::game::models::custom::{Area, Land, Patch};
 use crate::game::models::terrain_height;
 use crate::game::world::{Kit, StaticProp, World};
@@ -39,6 +42,8 @@ struct Step {
     land: Option<(Patch, Patch)>,
     /// Settings and units, before and after.
     plan: Option<Box<(Plan, Plan)>>,
+    /// Layer of the agent, before and after.
+    agent: Option<(Arc<Layer>, Arc<Layer>)>,
 }
 
 /// Change of an object.
@@ -165,6 +170,15 @@ pub struct Editor {
     pub picks: Vec<Pick>,
     /// Origin of the props after `World::generated`.
     sources: Vec<Source>,
+    /// Ground under the mouse, for an agent that is told "here".
+    pub pointed: Option<Vec2>,
+    /// What the agent put on the map, and the last number given to one of its units.
+    pub layer: Arc<Layer>,
+    last_id: u32,
+    /// Its file when it was last read or written, whether it had errors, and seconds until the next look.
+    agent_stamp: Option<agent::Stamp>,
+    agent_bad: bool,
+    look_time: f32,
     /// The file had lines that could not be used: the next save keeps a copy of it.
     keep_old: bool,
     done: Vec<Step>,
@@ -237,6 +251,12 @@ impl Default for Editor {
             redraw: false,
             picks: Vec::new(),
             sources: Vec::new(),
+            pointed: None,
+            layer: Arc::default(),
+            last_id: 0,
+            agent_stamp: None,
+            agent_bad: false,
+            look_time: 0.0,
             keep_old: false,
             done: Vec::new(),
             undone: Vec::new(),
@@ -313,9 +333,16 @@ impl Editor {
             self.tab = 0;
         }
         self.clips.retain(|c| matches!(c, Clip::Prop(_, Source::Kit(_))) || world.made.is_some() && matches!(c, Clip::Mark(_)));
+        self.layer = Arc::default();
         if world.city.is_some() {
             return;
         }
+        self.read_author(world);
+        self.open_layer(world);
+    }
+
+    /// Applies what the author saved.
+    fn read_author(&mut self, world: &mut World) {
         let Some(path) = self.dir.as_ref().map(|d| file::place(d, world)) else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
@@ -342,7 +369,10 @@ impl Editor {
             self.say("NO FOLDER FOR MAPS");
             return false;
         };
-        match file::store(&path, &file::write(world, &self.sources), self.keep_old) {
+        // Whoever changed the file of the layer since the last look does not lose it.
+        self.reload_layer(world);
+        let stored = file::store(&path, &file::write_author(world, &self.sources, &self.layer), self.keep_old).and_then(|()| self.save_layer(world));
+        match stored {
             Ok(()) => {
                 (self.dirty, self.warned, self.keep_old) = (false, false, false);
                 self.say("MAP SAVED");
@@ -597,7 +627,7 @@ impl Editor {
                     prop.dynamic = false;
                     self.clips.push(Clip::Prop(prop, i.checked_sub(world.generated).map_or(Source::Copy(i), |k| self.sources[k])));
                 }
-                Pick::Mark(k) => self.clips.extend(world.made.as_ref().and_then(|m| m.plan.marks.get(k)).filter(|m| m.kind.name != "start").map(|m| Clip::Mark(*m))),
+                Pick::Mark(k) => self.clips.extend(world.made.as_ref().and_then(|m| m.plan.marks.get(k)).filter(|m| m.kind.name != "start").map(|m| Clip::Mark(Mark { id: 0, ..*m }))),
             }
         }
     }
@@ -689,6 +719,8 @@ impl Editor {
         self.commit(world);
         let Some(step) = self.done.pop() else { return };
         self.picks.clear();
+        // The ground first: it takes along whatever stands on it, and each object has the height of its own side.
+        self.apply(world, &step, true);
         for c in step.props.iter().rev() {
             match &c.before {
                 Some(p) => {
@@ -702,7 +734,7 @@ impl Editor {
                 }
             }
         }
-        self.apply(world, &step, true);
+        self.end_apply(&step);
         self.undone.push(step);
     }
 
@@ -710,6 +742,7 @@ impl Editor {
         self.commit(world);
         let Some(step) = self.undone.pop() else { return };
         self.picks.clear();
+        self.apply(world, &step, false);
         for c in &step.props {
             match c.source {
                 Some(source) => {
@@ -722,7 +755,7 @@ impl Editor {
                 self.picks.push(Pick::Prop(c.index));
             }
         }
-        self.apply(world, &step, false);
+        self.end_apply(&step);
         self.done.push(step);
     }
 
@@ -738,7 +771,17 @@ impl Editor {
             self.set_plan(world, if back { plans.0.clone() } else { plans.1.clone() });
             self.replant = true;
         }
+        if let Some((before, after)) = &step.agent {
+            self.layer = if back { before } else { after }.clone();
+        }
         (self.dirty, self.warned, self.redraw, self.grab) = (true, false, true, None);
+    }
+
+    /// A patch may bring back hundreds of things: they are not left selected.
+    fn end_apply(&mut self, step: &Step) {
+        if step.agent.is_some() {
+            self.picks.clear();
+        }
     }
 
     fn set_plan(&mut self, world: &mut World, plan: Plan) {

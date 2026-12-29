@@ -103,6 +103,9 @@ impl Editor {
         let mouse = input.mouse_pos;
         let over = covers(mouse / screen);
         let ground = self.aim(world, cam, mouse, screen);
+        self.watch_layer(world, dt);
+        // It stays when the mouse leaves the map: whoever goes to write to the agent still means that place.
+        self.pointed = ground.filter(|_| !over).or(self.pointed);
         let keys = Keys(input);
         if self.typing.is_some() {
             self.write(world, input, dt);
@@ -335,6 +338,10 @@ impl Editor {
                     self.turn(world, by);
                     self.commit(world);
                 }
+            }
+            Act::Agent => {
+                let (_, allowed) = self.agent_may(world);
+                self.allow_agent(world, !allowed);
             }
             Act::Delete => self.delete(world),
             Act::Grow | Act::Shrink => {
