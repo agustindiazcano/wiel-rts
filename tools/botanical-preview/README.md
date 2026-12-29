@@ -1,6 +1,7 @@
 # Experimental close-view decorative tree art
 
-Opt-in: `cargo ... --features art-foliage-preview`. Default path, distant detail
+The game already has these sprigs as one more level of its tree
+(`src/game/models/foliage.rs`); this tool keeps the first version of them. Default path, distant detail
 meshes and shared shadow mesh are unchanged. The candidate replaces 117 large
 leaf blades with sprigs of 585 tapered leaves and visible stems. No changes to
 scene behavior, physics or input.

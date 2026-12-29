@@ -5,7 +5,7 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 use wiel_engine::mesh::builder::*;
 use wiel_engine::types::*;
-#[path = "../../../src/game/models/foliage_tree_art.rs"]
+#[path = "foliage_tree_art.rs"]
 mod art;
 
 // Same generic folded blade construction used by the game tree generator.
