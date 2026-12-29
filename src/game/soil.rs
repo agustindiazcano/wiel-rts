@@ -13,6 +13,8 @@ use super::Game;
 
 /// Something wider than this has foundations.
 const WIDE: f32 = 2.6;
+/// Heights of what covers somebody who kneels, and who stands sees over.
+const COVER: std::ops::Range<f32> = 0.5..1.6;
 const MOST_AREAS: usize = 64;
 
 #[derive(Default)]
@@ -33,6 +35,7 @@ impl Soil {
     fn open(&mut self, world: &World) {
         self.ground.open(world.map_id);
         world.foundations(&mut self.ground.blocks);
+        world.covers(&mut self.ground.covers);
         self.moved.clear();
     }
 
@@ -96,6 +99,12 @@ impl World {
                 prop.shift(prop.transform.position - Vec3::Y * by);
             }
         }
+    }
+
+    /// What somebody kneels behind, in `out`.
+    fn covers(&self, out: &mut Vec<(Vec2, Vec2)>) {
+        let low = |b: &&wiel_engine::math::Aabb| COVER.contains(&(b.max.y - super::models::natural_height((b.min.x + b.max.x) * 0.5, (b.min.z + b.max.z) * 0.5)));
+        out.extend(self.props.iter().filter_map(|p| p.collider.as_ref()).filter(low).map(|b| (Vec2::new(b.min.x, b.min.z), Vec2::new(b.max.x, b.max.z))));
     }
 
     /// What has foundations, in `out`: the ground under it does not sink.

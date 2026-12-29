@@ -179,6 +179,9 @@ pub struct Ground {
     changed: bool,
     /// Houses and other things with foundations, which keep the ground under them: lowest and highest corner.
     pub blocks: Vec<(Vec2, Vec2)>,
+    /// Low things that somebody kneels behind. No earth piles up around them: whoever is there would stand higher than the
+    /// cover, and it would no longer be one.
+    pub covers: Vec<(Vec2, Vec2)>,
     vertices: Vec<Vertex>,
 }
 
@@ -194,6 +197,7 @@ impl Default for Ground {
             sent: Sent { map: None, sunk: vec![false; STRIDE * STRIDE], used: [false; SLOTS] },
             changed: false,
             blocks: Vec::with_capacity(64),
+            covers: Vec::with_capacity(64),
             vertices: Vec::with_capacity(NODES * NODES),
         }
     }
@@ -210,6 +214,7 @@ impl Ground {
         self.sunk.fill(false);
         self.changed = true;
         self.blocks.clear();
+        self.covers.clear();
         relief::open(self.map.map(|k| (k, base(k).side(), base(k).tile())));
     }
 
@@ -245,6 +250,9 @@ impl Ground {
             return (0.0, REACH);
         }
         let down = (most + 0.4 * (sum - most)).min(DEEPEST);
+        if rim > 0.0 {
+            rim *= self.covers.iter().fold(1.0, |k, &(lo, hi)| k * smooth(0.75, 1.75, p.distance(p.clamp(lo, hi))));
+        }
         // The next blast takes away the rim of the one before
         ((rim * (1.0 - smooth(0.0, 0.3, down)) - down) * self.room(map, p), near)
     }

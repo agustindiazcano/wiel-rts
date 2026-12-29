@@ -69,6 +69,22 @@ fn everybody_walks_down_a_crater_and_out() {
     assert!(game.world.seen(from + Vec3::Y * 1.6, to + Vec3::Y * 1.2));
 }
 
+#[test]
+fn no_earth_piles_up_behind_a_cover() {
+    let mut game = Game::new(1280.0, 720.0);
+    game.switch_map(MapId::EarthOutpost);
+    let bags = game.world.props.iter().filter(|p| p.mesh == crate::game::ids::MeshId::Sandbag).find_map(|p| p.collider).unwrap();
+    let (lo, hi) = (Vec2::new(bags.min.x, bags.min.z), Vec2::new(bags.max.x, bags.max.z));
+    let mid = (lo + hi) * 0.5;
+    game.dig(mid + Vec2::X * 3.2, 1.5);
+    assert_eq!(game.soil.ground.craters().len(), 1);
+    for k in 0..16 {
+        let around = mid + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0) * 4.0;
+        let p = around.clamp(lo - 0.5, hi + 0.5);
+        assert!(relief::change(p.x, p.y) < 0.03, "{} at {p}", relief::change(p.x, p.y));
+    }
+}
+
 /// `run`, with the bodies too: the game moves them when it draws.
 fn rest(game: &mut Game, seconds: f32) {
     for _ in 0..(seconds / DT) as usize {

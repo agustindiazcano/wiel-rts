@@ -5,6 +5,7 @@
 ## Craters (2026-12-29, branch `feat/live-craters`)
 - Blasts dig the ground on SNOW TOWN, EARTH OUTPOST and ANTARCTICA. `terrain_height` adds what was dug, so feet, wheels, bodies, bullets and props follow it; the mesh is a pool of fine tiles written while playing. Forty craters at most, 1.7 m deep, none under streets and foundations. Restarting fills them.
 - `Game::dig` calls `Limp::disturb`, so bodies at rest fall with the ground, and takes away the rubble that lay there.
+- No earth piles up next to low cover (`Ground::covers`). With the rim, whoever knelt behind sandbags stood 14 cm higher and took 50 % more bullets after the first grenade.
 - A triangle has only one material: in snow it changes to earth where the color is already that of the earth, or the border looks like a saw.
 - TOASTER and PHOTOREAL without the advanced renderer are the same as before, pixel by pixel, in 6 captures of SNOW TOWN and EARTH OUTPOST without craters.
 - Needs `wiel-engine` v0.1.22, already published and pinned. Not played by hand.
