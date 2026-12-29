@@ -22,6 +22,9 @@ use crate::game::leap::{self, Leap};
 use crate::game::limp::Loose;
 use crate::game::ragdoll::Id;
 use crate::game::nav::Nav;
+use crate::game::pounce::Grip;
+use crate::game::thrown::Toss;
+use crate::game::wounded::Crawl;
 use crate::game::player::Stance;
 use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::ballistics::Zone;
@@ -49,10 +52,13 @@ const REST_AFTER: f32 = 6.0;
 pub const BLEED_OUT: f32 = 28.0;
 pub const CORPSE_TIME: f32 = 12.0;
 const MEDIC_RANGE: f32 = 32.0;
+/// How far somebody comes from for the player, and what those who are not medics can do.
+const LEADER_RANGE: f32 = 80.0;
+const MATE_HEAL_PER_SEC: f32 = 12.0;
 const MEDIC_REACH: f32 = 1.7;
 const MEDIC_HEAL_PER_SEC: f32 = 20.0;
 /// Health at which a wounded soldier stands up again.
-const REVIVE_AT: f32 = 32.0;
+pub(super) const REVIVE_AT: f32 = 32.0;
 /// Next to a player who walks, a little faster than them to keep the place.
 const ALLY_STROLL: f32 = gait::WALK * 1.3;
 /// Stepping back with the weapon up.
@@ -224,7 +230,7 @@ pub struct Ally {
     pub weapon: WeaponKind,
     pub vital: Vital,
     /// 0 standing, 1 on the ground.
-    fall: f32,
+    pub(super) fall: f32,
     /// Seconds since the last wound.
     unhurt: f32,
     /// Being treated or treating somebody.
@@ -328,6 +334,12 @@ pub struct Ally {
     /// Hostile currently pinning this soldier on the ground, and 0..1 pose blend.
     pub pinned_by: Option<usize>,
     pub pinned: f32,
+    /// The struggle with whoever threw it down.
+    pub grip: Grip,
+    /// What a blast or a heavy blow does to it.
+    pub thrown: Toss,
+    /// How it drags itself while it lies wounded.
+    pub crawl: Crawl,
     /// Seconds left in a quick weapon swap, ground scavenge reach, or ammo handoff animation.
     pub swap: f32,
     pub scavenge_anim: f32,
@@ -446,7 +458,7 @@ impl Ally {
 
     /// On its feet and free to fight.
     pub fn ready(&self) -> bool {
-        self.is_up() && self.pinned_by.is_none() && self.seat.is_none() && self.boarding.is_none() && self.climbing.is_none() && self.errand.is_none()
+        self.is_up() && !self.grip.down() && !self.thrown.off() && self.pinned_by.is_none() && self.seat.is_none() && self.boarding.is_none() && self.climbing.is_none() && self.errand.is_none()
     }
 
     pub fn velocity(&self) -> Vec2 {
@@ -530,6 +542,9 @@ impl Ally {
             dodge: Dodge::default(),
             pinned_by: None,
             pinned: 0.0,
+            grip: Grip::default(),
+            thrown: Toss::default(),
+            crawl: Crawl::default(),
             swap: 0.0,
             scavenge_anim: 0.0,
             handoff: 0.0,
@@ -705,7 +720,14 @@ pub struct AllyManager {
     pub of_1944: bool,
     /// The squad is a S.W.A.T. team.
     pub police: bool,
+    /// Its marines are the new ones (`outfit new|old`). They stay off until the author says so.
+    pub recruits: bool,
     pub squad: Squad,
+    /// Where the wounded left blood, until somebody paints it.
+    pub stains: Vec<Vec3>,
+    /// The player lies wounded, and who goes for them.
+    pub leader_down: bool,
+    pub helper: Option<usize>,
 }
 
 impl Default for AllyManager {
@@ -733,8 +755,12 @@ impl AllyManager {
             look: 0.0,
             spawn_counter: 0,
             of_1944: false,
+            recruits: false,
             police: false,
             squad: Squad::default(),
+            stains: Vec::with_capacity(16),
+            leader_down: false,
+            helper: None,
         }
     }
 
@@ -799,6 +825,25 @@ impl AllyManager {
             (a.ammo, a.outfit) = (a.weapon.stats().mag, Outfit::Gi);
             a.kit = Kit::of(a.role, a.weapon);
         }
+        if self.recruits {
+            self.enroll(true);
+        }
+    }
+
+    /// Changes the marines of the squad for the new ones, or back.
+    pub fn enroll(&mut self, new: bool) {
+        self.recruits = new;
+        for a in &mut self.allies {
+            if new && matches!(a.outfit, Outfit::Marine | Outfit::MarineF | Outfit::MedicF) {
+                a.outfit = Outfit::recruit(a.gender, a.role, (a.formation_angle * 7.0) as usize);
+            } else if !new && a.outfit.is_recruit() {
+                a.outfit = match (a.gender, a.role) {
+                    (Gender::Male, _) => Outfit::Marine,
+                    (_, Role::Medic) => Outfit::MedicF,
+                    _ => Outfit::MarineF,
+                };
+            }
+        }
     }
 
     /// Spawns a platoon of ten in two ranks per side in front of `origin`.
@@ -847,6 +892,9 @@ impl AllyManager {
 
             self.allies.push(Ally::new(role, pos, facing.x.atan2(facing.y), angle));
             self.velocities.push(Vec2::ZERO);
+        }
+        if self.recruits {
+            self.enroll(true);
         }
     }
 
@@ -1126,6 +1174,7 @@ impl AllyManager {
                     return false;
                 }
                 a.vital = Vital::Down(BLEED_OUT);
+                a.crawl = Crawl::default();
                 a.selected = false;
                 a.burst = 0;
                 self.squad.mourn(&self.allies, i);
@@ -1183,6 +1232,9 @@ impl AllyManager {
             }
         }
         let d = medic.apart(leader.pos, leader.y);
+        if self.leader_down && d < LEADER_RANGE {
+            consider(-1.0, None);
+        }
         if leader.health > 0.0 && (leader.health < 0.75 || leader.load > 0.0) && d < range {
             consider(0.8 + leader.health.min(1.0 - leader.load) + d * 0.02, None);
         }
@@ -1286,6 +1338,8 @@ impl AllyManager {
         for i in 0..len {
             let sep = self.sep_buf[i];
             let patient = if self.allies[i].role == Role::Medic && self.allies[i].is_up() && self.allies[i].seat.is_none() && self.allies[i].errand.is_none() { self.patient(i, leader) } else { None };
+            // Without a medic, whoever is closest does what they can.
+            let patient = patient.or((self.leader_down && self.helper == Some(i) && self.allies[i].ready()).then_some(None));
             let patient_pos = patient.map(|p| p.map_or(player_pos, |k| self.allies[k].pos));
             let patient_y = patient.map_or(0.0, |p| p.map_or(leader.y, |k| self.allies[k].feet().y));
             let treating = patient_pos.is_some_and(|p| self.allies[i].apart(p, patient_y) < MEDIC_REACH);
@@ -1303,12 +1357,16 @@ impl AllyManager {
                         }
                         (self.allies[i].kit.inventory.pack, self.allies[i].recharge) = (pack, recharge);
                     }
-                    Some(None) => healed += MEDIC_HEAL_PER_SEC * dt,
+                    Some(None) => {
+                        kneels = self.leader_down;
+                        healed += if self.allies[i].role == Role::Medic { MEDIC_HEAL_PER_SEC } else { MATE_HEAL_PER_SEC } * dt;
+                    }
                     None => {}
                 }
                 self.allies[i].healing = 0.25;
             }
             let errand = self.allies[i].errand.map(|e| (e.to.map_or(self.allies[e.patient].pos, |t| t.at), e.to.map_or(self.allies[e.patient].feet().y, |t| t.bed.map_or(self.allies[i].feet().y, |b| b.y)), e.speed()));
+            let held = !self.allies[i].is_up() && self.is_reached(i);
             let ally = &mut self.allies[i];
             if ally.role == Role::Medic && ally.is_up() && patient.is_none() {
                 // With nobody else to look after
@@ -1316,7 +1374,7 @@ impl AllyManager {
             }
             ally.healing = (ally.healing - dt).max(0.0);
             ally.unhurt += dt;
-            let pinned = ally.pinned_by.is_some();
+            let pinned = ally.pinned_by.is_some() || ally.grip.down();
             ally.pinned = if pinned { (ally.pinned + dt * 6.0).min(1.0) } else { (ally.pinned - dt * 4.5).max(0.0) };
             let lying = !ally.is_up();
             ally.fall = if lying { (ally.fall + dt * 2.6).min(1.0) } else { (ally.fall - dt * 1.8).max(0.0) };
@@ -1360,7 +1418,7 @@ impl AllyManager {
             let ease = 1.0 - (-9.0 * dt).exp();
             ally.crouch += ((ally.stance == Stance::Crouched || ally.scavenge_anim > 0.0) as u32 as f32 - ally.crouch) * ease;
             ally.prone += ((ally.stance == Stance::Prone) as u32 as f32 - ally.prone) * ease;
-            if lying || pinned {
+            if lying || pinned || ally.thrown.off() {
                 ally.reload = 0.0;
             } else if ally.reload > 0.0 {
                 ally.reload -= dt;
@@ -1434,9 +1492,14 @@ impl AllyManager {
             if (lying || ally.seat.is_some()) && ally.leap.take().is_some() && ally.lift < CLEARED {
                 ally.lift = 0.0;
             }
-            if lying || pinned || ally.seat.is_some() {
+            if !lying {
+                ally.crawl.turned = (ally.crawl.turned - dt * 1.8).max(0.0);
+            }
+            if lying || pinned || ally.thrown.off() || ally.seat.is_some() {
                 ally.breath.go(dt, 0.0, gait::FULL);
-                (self.velocities[i], ally.vel) = (Vec2::ZERO, Vec2::ZERO);
+                ally.find_feet(world);
+                let vel = if lying && !ally.thrown.off() { ally.lie_wounded(dt, held, world, &mut self.stains) } else { Vec2::ZERO };
+                (self.velocities[i], ally.vel) = (vel, vel);
                 continue;
             }
             if ally.unhurt > REST_AFTER {
@@ -1790,12 +1853,13 @@ impl AllyManager {
                 lean: 0.09 * stride,
                 recoil,
                 reload: ally.reload_progress(),
-                death: ally.fall,
+                death: ally.fall * (1.0 - ally.crawl.turned),
                 weapon,
-                unarmed: hands.then_some(0.8),
+                // Whoever crawls lets go of the weapon.
+                unarmed: if ally.crawl.turned > 0.3 { Some(0.0) } else { hands.then_some(0.8) },
                 seated: ally.seat.is_some() && ally.ride == Ride::Sitting,
                 crouch: ally.crouch.max(tuck).max(dodge_tuck),
-                prone: ally.prone,
+                prone: ally.prone.max(ally.crawl.turned),
                 sights: ally.sights,
                 tilt: (ally.tilt + ally.dodge.bank(ally.yaw) * 0.85).clamp(-1.0, 1.0),
                 offhand,
@@ -1810,11 +1874,23 @@ impl AllyManager {
         }
     }
 
+    /// Soldier `i` as it stands now.
+    pub(super) fn standing(&self, i: usize) -> SoldierPose {
+        self.pose(i, Self::ground_of(&self.allies[i]))
+    }
+
+    /// A push of `v` m/s along the ground.
+    pub(super) fn nudge(&mut self, i: usize, v: Vec3) {
+        if let Some(vel) = self.velocities.get_mut(i) {
+            *vel += Vec2::new(v.x, v.z);
+        }
+    }
+
     /// Renders articulated friendly soldiers with blue-gray fatigues.
     pub fn render(&self, renderer: &mut Renderer, world: &World) {
         for (i, ally) in self.allies.iter().enumerate() {
             // The dead with a ragdoll are drawn with the others: `Limp`.
-            if ally.hidden() || ally.limp.is_some() || ally.carried.is_some_and(|c| c.unseen) {
+            if ally.hidden() || ally.limp.is_some() || ally.thrown.drawn() || ally.carried.is_some_and(|c| c.unseen) {
                 continue;
             }
             let ground = Self::ground_of(ally);
@@ -1955,6 +2031,24 @@ mod tests {
         assert!(squad.allies[0].is_up() && squad.allies[0].hp > REVIVE_AT);
         let healed: f32 = (0..600).map(|_| squad.update(0.016, leader(0.3), &world, &zombies, &mut nav, &mut shots)).sum();
         assert!(healed > 10.0, "{healed}");
+    }
+
+    #[test]
+    fn the_new_marines_come_and_go_with_their_gender() {
+        let world = World::generate(MapId::EarthOutpost);
+        let mut squad = AllyManager::new();
+        squad.spawn_marine_squad(Vec2::ZERO, &world);
+        let looks = |s: &AllyManager| s.allies.iter().map(|a| (a.gender, a.outfit)).collect::<Vec<_>>();
+        let before = looks(&squad);
+        assert!(before.iter().all(|(_, o)| !o.is_recruit()));
+        squad.enroll(true);
+        for role in [Role::Rifleman, Role::Smg, Role::Gunner, Role::Medic] {
+            squad.spawn_near(role, Vec2::ZERO, &world);
+        }
+        assert!(looks(&squad).iter().all(|(g, o)| o.is_recruit() && o.gender() == *g));
+        squad.enroll(false);
+        assert_eq!(looks(&squad)[..4], before);
+        assert!(looks(&squad).iter().all(|(_, o)| !o.is_recruit()));
     }
 
     #[test]

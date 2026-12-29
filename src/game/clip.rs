@@ -348,7 +348,7 @@ fn target_with(p: &SoldierPose, stride: f32, only: Option<Motion>, rest: f32, cl
     let mut clip = 0.0;
     if clips && planted > 0.0 || only.is_some() {
         let free = p.unarmed.is_some();
-        let women = matches!(p.outfit, super::soldier::Outfit::MarineF | super::soldier::Outfit::OfficerF);
+        let women = matches!(p.outfit, super::soldier::Outfit::MarineF | super::soldier::Outfit::OfficerF) || p.outfit.is_recruit() && p.outfit.gender() == super::soldier::Gender::Female;
         let (walk, run) = match only {
             Some(m) => (get(m), None),
             None if back => (get(Motion::SwatBack), None),

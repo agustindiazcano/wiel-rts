@@ -732,7 +732,7 @@ mod tests {
                 game.zombies.settle(at, ZombieKind::Brute, 0);
             }
             let feet = game.zombies.feet(0);
-            game.zombies.blast(feet, 4.0, 1e6, &mut Vec::new());
+            game.zombies.blast(feet, 4.0, 1e6, &game.world, &mut Vec::new());
             game.step(0.016, 1280.0, 720.0);
             assert_eq!(game.loot.list.len() - before, !xeno as usize, "xeno {xeno}");
         }

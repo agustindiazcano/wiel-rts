@@ -112,10 +112,10 @@ fn killing_the_heart_ends_the_infection() {
     g.player.position = HEART - Vec2::Y * 14.0;
     step(&mut g, 6.0);
     let mut hits = Vec::new();
-    g.zombies.blast(on_ground(HEART, 1.0), 60.0, 1e6, &mut hits);
+    g.zombies.blast(on_ground(HEART, 1.0), 60.0, 1e6, &g.world, &mut hits);
     step(&mut g, 0.1);
     assert_eq!(g.zombies.count_of(ZombieKind::Heart), 1, "it was not shielded");
-    g.zombies.blast(on_ground(HEART, 1.0), 60.0, 1e6, &mut hits);
+    g.zombies.blast(on_ground(HEART, 1.0), 60.0, 1e6, &g.world, &mut hits);
     step(&mut g, 0.1);
     assert!(matches!(g.chimera.stage, Stage::Won(_)) && g.zombies.hold);
     // And everything starts again

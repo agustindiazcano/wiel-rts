@@ -28,6 +28,7 @@ pub mod dice;
 pub mod crowd;
 pub mod custom;
 pub mod dday;
+pub mod debris;
 pub mod dodge;
 pub mod traffic;
 pub mod console;
@@ -78,12 +79,14 @@ pub mod ordnance;
 mod outpost;
 pub mod player;
 pub mod ragdoll;
+pub mod ruins;
 pub mod pointing;
 pub mod pounce;
 pub mod senses;
 pub mod shop;
 mod leo;
 pub mod shoulder;
+pub mod shock;
 pub mod siege;
 pub mod hollow;
 pub mod vault;
@@ -97,11 +100,14 @@ pub mod sound;
 mod terrain_tests;
 pub mod sea_route;
 pub mod squad;
+pub mod struts;
 pub mod stalker;
 pub mod tactics;
 pub mod targeting;
 pub mod touchdown;
 pub mod track;
+pub mod thrown;
+pub mod tumble;
 pub mod ui;
 pub mod vehicles;
 pub mod voyage;
@@ -110,6 +116,7 @@ pub mod weather;
 pub mod workshop;
 pub mod wits;
 pub mod world;
+pub mod wounded;
 pub mod zombie;
 
 fn impact_sfx(material: ImpactMaterial) -> Sfx {
@@ -166,7 +173,7 @@ use crate::game::world::{bigcity, fortress, refinery, town, ImpactMaterial, Surf
 use crate::game::zombie::{Bite, BulletHit, Prey, ZombieKind, ZombieManager};
 
 /// Who each entry of the prey list is.
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 enum Victim {
     Player,
     Ally(usize),
@@ -232,6 +239,7 @@ pub struct Game {
     pub hazards: hazards::Hazards,
     pub gore: gore::Gore,
     pub limp: limp::Limp,
+    pub ruins: ruins::Ruins,
     pub gadgets: gadgets::Gadgets,
     nav: Nav,
     pub zombies: ZombieManager,
@@ -308,6 +316,7 @@ pub struct Game {
     pub hollow: hollow::Hollow,
     pub vault: vault::Vault,
     pub suit: exosuit::Exosuit,
+    helpless: wounded::Helpless,
     pub jets: Jets,
     pub lab: Lab,
     pub ordnance: Ordnance,
@@ -449,6 +458,7 @@ impl Game {
             hazards: hazards::Hazards::default(),
             gore: gore::Gore::new(),
             limp: limp::Limp::default(),
+            ruins: ruins::Ruins::default(),
             gadgets: gadgets::Gadgets::default(),
             zombies,
             effects: Effects::new(),
@@ -504,6 +514,7 @@ impl Game {
             hollow: hollow::Hollow::new(),
             vault: vault::Vault::new(),
             suit: exosuit::Exosuit::new(),
+            helpless: Default::default(),
             vehicles: Vehicles::default(),
             works: build::Works::default(),
             crew: crew::Crew::default(),
@@ -801,7 +812,7 @@ impl Game {
             }
         }
         let hurt = damage * share(self.player.position) * self.player.exposure();
-        if hurt > 0.0 && self.player.alive && !self.god_mode && !sheltered(self.player.world_pos(), self.player_climb.is_some()) {
+        if hurt > 0.0 && !self.player.is_dead() && !self.god_mode && !sheltered(self.player.world_pos(), self.player_climb.is_some()) {
             self.player.take_damage(hurt);
             self.effects.trigger_damage(0.7);
             self.sound.play(Sfx::Hurt, self.player.eye_world_pos());
@@ -1119,6 +1130,7 @@ impl Game {
         self.sound.reset_scene();
         self.world_changed = true;
         self.cabin = None;
+        self.ruins.reset();
         self.player.reset();
         self.player.dress(self.world.map_id);
         self.allies.of_1944 = self.world.map_id == MapId::Normandy;
@@ -1345,6 +1357,7 @@ impl Game {
     pub fn update(&mut self, raw_dt: f32, screen_w: f32, screen_h: f32) {
         enter(Phase::Update);
         self.step(raw_dt, screen_w, screen_h);
+        self.update_ruins();
         self.update_limp();
         self.collect_contacts();
         self.list_marks();
@@ -1406,6 +1419,12 @@ impl Game {
             self.input.end_frame();
             return;
         }
+        if self.helpless() {
+            self.hide_keys(raw_dt.clamp(0.0, 0.05));
+            self.step_soldier(raw_dt, screen_w, screen_h);
+            return self.give_keys_back();
+        }
+        self.helpless.rest();
         let boarded = self.board_suit();
         if !self.suited() && !boarded {
             return self.step_soldier(raw_dt, screen_w, screen_h);
@@ -1876,7 +1895,7 @@ impl Game {
         }
 
         // Restart prompt when dead
-        if !self.player.alive
+        if self.player.is_dead()
             && (self.input.is_key_just_pressed(KeyCode::KeyR)
                 || self.input.is_key_just_pressed(KeyCode::Enter))
         {
@@ -1884,6 +1903,8 @@ impl Game {
             self.input.end_frame();
             return;
         }
+
+        self.update_wounded(dt);
 
         // RTS squad control (selection + move orders). Suppresses firing while selecting.
         let watching = self.gear.camera.is_some();
@@ -1929,7 +1950,7 @@ impl Game {
 
         // Player update (movement, aiming, weapons, firing)
         let held = self.held();
-        let drive = if watching { Some(Drive::default()) } else if held.is_some() { held } else if self.camera.is_command() { Some(self.drive_player()) } else { self.run_across(dt) };
+        let drive = if let Some(d) = self.helpless_drive() { Some(d) } else if watching { Some(Drive::default()) } else if held.is_some() { held } else if self.camera.is_command() { Some(self.drive_player()) } else { self.run_across(dt) };
         let aim = if self.camera.is_fps() || drive.is_some() { None } else { self.cursor_aim() };
         self.update_targeting();
         self.player.building = self.works.active;
@@ -2022,6 +2043,8 @@ impl Game {
                 self.player.load = infection::cared(self.player.load, dt);
                 self.player.treat(0.0, dt * 0.16);
             }
+        } else {
+            self.tend_player(healed);
         }
         self.update_medevac(dt);
         for i in 0..self.allies.strikes.len() {
@@ -2057,6 +2080,7 @@ impl Game {
             if b.foe {
                 // Who it hurts is seen to with the rest of the hits of the enemy.
                 self.ordnance.burst(b.pos, fireball);
+                self.ruins.blast(b.pos, radius, damage);
                 self.effects.spawn_explosion(b.pos);
                 self.sound.play(Sfx::Boom, b.pos);
                 self.noise(b.pos, senses::EXPLOSION);
@@ -2218,27 +2242,7 @@ impl Game {
         self.zombies.keep = self.menu.graphics.memory_budget().corpse_cap(self.menu.graphics.mode() == GraphicsMode::Toaster);
         self.zombies.update(dt, self.player.position, &self.prey, &self.world, &mut self.nav, &mut self.bites);
         // Sync active predator pins onto allies and the player.
-        for a in &mut self.allies.allies {
-            a.pinned_by = None;
-        }
-        self.player.pinned = (self.player.pinned - dt * 4.0).max(0.0);
-        for &(hostile, prey_idx) in &self.zombies.pins {
-            if let Some(v) = self.victims.get(prey_idx).copied() {
-                match v {
-                    Victim::Ally(a) => {
-                        if let Some(ally) = self.allies.allies.get_mut(a) {
-                            ally.pinned_by = Some(hostile);
-                            let role = ally.role;
-                            self.allies.squad.say(role, squad::Say::Pinned);
-                        }
-                    }
-                    Victim::Player => {
-                        self.player.pinned = 1.0;
-                    }
-                    _ => {}
-                }
-            }
-        }
+        self.update_grips(dt);
         self.cocoons.update(dt, self.player.position, &mut self.allies, &mut self.zombies, &self.world);
         self.feel_blasts();
         for i in 0..self.zombies.throws.len() {
@@ -2268,6 +2272,9 @@ impl Game {
         let armed = !self.zombies.shots.is_empty();
         for i in 0..self.bites.len() {
             let bite = self.bites[i];
+            if !armed && !(self.god_mode && self.victims[bite.prey] == Victim::Player) {
+                self.feel_blow(self.victims[bite.prey], bite.damage);
+            }
             let low = rand::Rng::gen_bool(&mut crate::game::dice::dice(), if armed { LEG_SHOTS } else { LEG_BITES });
             let sick = bite.infected && self.menu.threat.infection;
             match self.victims[bite.prey] {
@@ -2558,7 +2565,8 @@ impl Game {
         self.flak.render(renderer);
         self.hazards.render(renderer, self.elapsed);
         self.gore.render(renderer);
-        self.limp.render(renderer, &self.world);
+        self.ruins.render(renderer);
+        self.limp.render(renderer, &self.world, self.player.thrown.body().filter(|_| self.through_eyes()));
         self.gadgets.render(renderer, &self.world);
         self.ordnance.render(renderer, self.assault.thermal());
         if self.map_id() == MapId::Leo {
@@ -2652,6 +2660,7 @@ impl Game {
                     self.render_suit_hud(renderer);
                     self.render_infection_hud(renderer);
                     self.render_status_hud(renderer);
+                    self.render_wounded_hud(renderer);
                 }
             }
             if self.gear.camera.is_none() {
@@ -2892,6 +2901,7 @@ impl Game {
             let from = Vec2::new(nose.x, nose.z) - dir * 0.7;
             if self.strike(Vec3::new(from.x, car.pos.y, from.y), dir, car.half_width() + 0.7, car.speed() * if car.kind == VehicleKind::Dozer { 30.0 } else { 9.0 }) {
                 self.ram = 0.12;
+                self.zombies.ram(from, car.pos.y, dir, car.half_width() + 0.7, car.speed());
                 self.camera.add_shake(0.14, 0.10);
             }
         }
@@ -3004,7 +3014,7 @@ impl Game {
         self.victims.clear();
         // At the wheel it is still in reach, half covered unless it rides a motorcycle.
         let wheels = self.vehicles.driving.map(|v| &self.vehicles.list[v]).filter(|v| v.kind.rolls());
-        if self.player.alive && !self.dday.active && self.player_climb.is_none() && (self.player.aboard.is_none() || wheels.is_some()) {
+        if !self.player.is_dead() && !self.dday.active && self.player_climb.is_none() && (self.player.aboard.is_none() || wheels.is_some()) {
             let (radius, exposure) = wheels.map_or((self.player.radius, self.player.exposure()), |v| (v.half_width() + 0.3, if v.kind.shows_driver() { 1.0 } else { 0.45 }));
             let feet = self.player.world_pos().y - terrain_height(self.player.position.x, self.player.position.y);
             let height = if wheels.is_some() { 0.0 } else { feet };
@@ -3190,6 +3200,7 @@ impl Game {
         self.lab.blast(at);
         self.limp.blast(at, radius);
         self.break_glass(at, radius * 1.6);
+        self.ruins.blast(at, radius, damage);
         self.hazards.jolt(at, radius, &self.world);
         self.gadgets.jolt(at, radius, damage);
         self.crowd.alarm(Vec2::new(at.x, at.z), SHOT_ALARM * 1.5);
@@ -3203,7 +3214,7 @@ impl Game {
         let near = 1.0 - (at.distance(self.player.world_pos()) / 30.0).min(1.0);
         self.camera.add_shake(0.45 * near, 0.25);
         self.blast_growths(at, radius, damage);
-        self.zombies.blast(at, radius, damage, &mut self.flame_hits_buf);
+        self.zombies.blast(at, radius, damage, &self.world, &mut self.flame_hits_buf);
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];
             if hit.killed {
@@ -3265,7 +3276,7 @@ impl Game {
         self.effects.spawn_plasma(at);
         self.hazards.torch(Vec2::new(at.x, at.z), radius, &self.world);
         self.sound.play(impact_sfx(self.world.impact_material(at)), at);
-        self.zombies.blast(at, radius, damage, &mut self.flame_hits_buf);
+        self.zombies.blast(at, radius, damage, &self.world, &mut self.flame_hits_buf);
         let mut killed = false;
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];
@@ -3716,6 +3727,7 @@ impl Game {
                 self.effects.spawn_sparks(end, -dir_xz, 7);
                 // What a drum does when it is hit depends on what it holds.
                 let drum = self.hazards.pierce(end, damage, &self.world);
+                self.chip(end, damage);
                 self.sound.play(if drum { Sfx::HitMetal } else { impact_sfx(self.world.impact_material(end)) }, end);
             }
             Some((_, Surface::Metal)) => {
@@ -5310,16 +5322,20 @@ mod editor_tests {
         let full = game.zombies.alive_count();
         assert_eq!(full, 1);
         game.input.handle_key(KeyCode::KeyW, true);
-        // Straight at the infected, from where nothing is in between
+        // Straight at the infected, from where nothing is in between. A blow makes it fly, maybe behind something: it
+        // is put back, and the car comes again.
         let foe = game.zombies.position(0);
         let clear = |p: Vec2| (0..14).all(|k| { let q = p.lerp(foe, k as f32 / 14.0); game.world.resolve_circle(q, 1.6).distance(q) < 0.01 });
         let start = (0..64).map(|k| foe + Vec2::from_angle(k as f32 * 0.0982) * 14.0).find(|&p| clear(p)).expect("a clear way to it");
-        game.vehicles.list[0].pos = Vec3::new(start.x, terrain_height(start.x, start.y), start.y);
-        for _ in 0..400 {
-            let to = game.zombies.nth_alive(0).map(|i| game.zombies.position(i) - game.vehicles.list[0].xz());
-            let Some(to) = to else { break };
-            game.vehicles.list[0].yaw = to.x.atan2(to.y);
-            game.step(0.016, 1280.0, 720.0);
+        for _ in 0..8 {
+            game.zombies.keep_out(|_, _, _| foe);
+            game.vehicles.list[0].pos = Vec3::new(start.x, terrain_height(start.x, start.y), start.y);
+            for _ in 0..250 {
+                let Some(to) = game.zombies.nth_alive(0).map(|i| game.zombies.position(i) - game.vehicles.list[0].xz()) else { break };
+                game.vehicles.list[0].yaw = to.x.atan2(to.y);
+                game.step(0.016, 1280.0, 720.0);
+                game.update_limp();
+            }
         }
         assert_eq!(game.zombies.alive_count(), 0, "it survived the car");
         game.restart();

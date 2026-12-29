@@ -2,6 +2,20 @@
 
 > **Last updated**: 2026-12-29
 
+## SNOW TOWN that breaks (2026-12-29, branch `feat/destructible-snow-town`)
+Four branches joined: flights, the wounded, walls and the new marines. Craters and ice are apart (see below).
+- **Flights**: `tumble.rs` (a living body falls as a ragdoll, lies and gets up) and `shock.rs` (a blast pushes, throws or tears apart by distance, power and weight; behind something solid, 15 % of the damage and no push). `zombie/stumble.rs` connects the hostiles, `thrown.rs` the squad and the player. Aliens, raptors, android, juggernaut, amalgam, scarab and mantis have a ragdoll (`models/remains.rs`).
+- **The wounded**: `wounded.rs` and `zombie/wounded.rs`. The squad, enemy soldiers and the player fall wounded and crawl; hostiles leap and hold people down (`pounce.rs`).
+- **Walls**: `models/town/panels.rs`, `world/town/breach.rs`, `ruins.rs`, `debris.rs`, `struts.rs` with its twin in `csrc/phys/struct_graph.h`. Panels break on TOWN and SNOW TOWN, and what loses its supports falls. `Ruins::lost` has the boxes that went away, and `Limp::disturb` wakes the bodies on them.
+- **Marines**: `tools/blender-lab/marines.py`, a man and a woman in three builds; `outfit new|old` for the squad.
+- `World::trace` skips the air over the highest ground. Rays in batches with AVX2 were measured and left out: they gained nothing.
+
+### To go on from here
+- `feat/craters` (78e2f48): craters that dig the ground on SNOW TOWN, EARTH OUTPOST and ANTARCTICA. It needs the engine branch `feat/live-ground` (b8d1d4b, `Renderer::write_vertices` and `shape_chunk`), local and without a tag: first pull request, merge and tag of the engine, then `Cargo.toml` here, then this branch.
+- `wip/ice`: on top of the craters, ice that cracks and breaks (`models/ice.rs`). Not finished nor verified.
+- `wip/breaking-walls`: a last change to where rubble comes to rest and to `bench_breach.txt`, not verified.
+- These branches are only on the PC of the author. When craters are in, call `Limp::disturb` with the ground that changed.
+
 ## Lake Valley (2026-12-29, CHIMERA OUTBREAK on the front menu)
 - Use `map amoeba` to play as the organism. The older human campaign still uses `map chimera`.
 - `models/amoeba.rs` defines the lake bed, roads and nest. `world/amoeba` groups props by cell, renders distant buildings, and owns the panes and vehicle layouts. The valley uses TOWN floors and parked vehicle kits. A jump toward a window crosses the sill. A host needs a broken pane first.

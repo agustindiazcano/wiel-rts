@@ -38,14 +38,18 @@
   - [x] Cost of the map: measured again with nothing else on the UHD 620, in LOW it takes 25.3 ms on the street against 23.1 of TOWN, the same from above (26) and has no long frames. The 41.8 ms of before did not come back; the likely cause is another game open at the same time, which took 88 % of the GPU. `sandbox/bench_snowtown_parts.txt` measures it part by part.
   - [x] Bullets that are felt: a jerk by zone, a step back, a fall if the blow is strong. By weight (`zombie/jolt.rs`, branch `feat/hit-reactions`). The fall uses the pose of whoever crawls, always face down, until the living ragdoll of the next step.
   - [x] Unstable tests (about 1 % of the runs on `main`): they shared the switches of `clip.rs` and `legs.rs` with the tests that ran beside them, and each run had another chance. Now each test has its own switches and a fixed chance (`dice.rs`); `WIEL_SEED` tries others. With seed 47, `tactics::unseen_the_player_is_not_hunted_until_somebody_notices` still fails: the infected that heard the shot does not come 2 m closer in 3 s.
-  - [ ] Flying without dying: a living ragdoll that stays down 1 to 4 s and gets up from that pose. Hostiles, squad and player.
-  - [ ] The wounded crawl and look for cover; they only die if they are finished off. The player too, who waits for a medic (today the player dies at once).
-  - [ ] Infected leap too (today only aliens and beasts, `pounce.rs`). Getting up depends on how many hold, their weight and the blow.
-  - [ ] Blasts in three levels: pushed, thrown, torn. Walls shelter.
-  - [ ] Walls by panels: the whole floor is one mesh until it is hit, and then it is drawn by pieces. Debris in the C17 solver.
-  - [ ] Collapse of what nothing holds, in C17.
-  - [ ] Craters in snow and earth, and ice that breaks.
-  - [ ] Ragdolls: wake up when the floor goes away, pushed by vehicles, and creatures with another skeleton.
+  - [x] Flying without dying: a living ragdoll that stays down 1 to 4 s and gets up from that pose. Hostiles, squad and player.
+  - [x] The wounded crawl and look for cover; they only die if they are finished off. The player too, who waits for a medic (today the player dies at once).
+  - [x] Infected leap too (today only aliens and beasts, `pounce.rs`). Getting up depends on how many hold, their weight and the blow.
+  - [x] Blasts in three levels: pushed, thrown, torn. Walls shelter.
+  - [x] Walls by panels: the whole floor is one mesh until it is hit, and then it is drawn by pieces. Debris in the C17 solver.
+  - [x] Collapse of what nothing holds, in C17.
+  - [ ] 🔴 Craters in snow and earth (branch `feat/craters`, needs the engine branch `feat/live-ground` published with a tag) and ice that breaks (`wip/ice`, not finished). See `LASTCONTEXT.md`.
+  - [ ] 🔴 Play all of it by hand: behind something solid a blast now does 15 % of its damage on every map, and the player falls wounded instead of dying when the squad can help.
+  - [ ] 🟡 Measure flights and falling buildings with nothing else running. The one of flights was taken while the PC was building.
+  - [ ] 🟡 That companions free whoever is held down has no test: the one there was depended on chance (8 of 25 seeds failed: the leap was shot down, or nobody killed the brute in 30 s). Try it by hand on SNOW TOWN.
+  - [ ] 🟢 Ragdolls go through each other. Rex, queen, tyrant, worm, squid, sentinel, walker, harpy, lurker and sower still fall as before.
+  - [x] Ragdolls: wake up when the floor goes away, pushed by vehicles, and creatures with another skeleton.
 - [ ] 🟢 **Shadow of the smoke on the ground**: from the command view it would say how high a plume is.
 - [ ] 🟡 **Simulated smoke** (`feat/smoke-sheets`, game and engine): play it by hand. Denser late smoke and the kinds (fuel, charge, earth) are done in `feat/smoke-variants`; charges in the maps made in the editor always leave gray smoke, whatever their ground.
 - [ ] 🟡 **Snow and ice** (`feat/snow-ice`, game and engine): done on ANTARCTICA. Left: play it by hand; the tracks of the vehicles can hardly be seen among the relief; footprints; the SNOW and ICE grounds of the maps made in the editor still use `MAT_PLAIN`; try another GPU.

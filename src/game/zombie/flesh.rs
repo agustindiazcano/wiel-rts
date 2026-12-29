@@ -6,6 +6,7 @@ use glam::Vec3;
 use super::{BulletHit, ZombieKind, ZombieManager, Zone};
 use crate::game::ballistics;
 use crate::game::harm::{Harm, Nature, Status};
+use crate::game::shock::{NEAR, TEARS};
 use rand::Rng;
 
 /// Limbs in `Flesh::lost`: the left ones are on the +X side.
@@ -18,11 +19,8 @@ pub const LIMBS: [u8; 5] = [LEFT_LEG, RIGHT_LEG, LEFT_ARM, RIGHT_ARM, HEAD];
 
 /// Share of its speed that somebody without legs keeps.
 const CRAWL: f32 = 0.34;
-/// A blast that takes this share of the health of whoever it kills leaves no body, if it is close
-/// enough; and this other one takes a limb.
-const TEARS: f32 = 0.60;
+/// A blast that takes this share of the health takes a limb, and `TEARS`, everything.
 const MAIMS: f32 = 0.30;
-const NEAR: f32 = 0.55;
 
 /// State of a body beyond its health.
 #[derive(Copy, Clone, Debug, Default)]
@@ -35,6 +33,10 @@ pub(super) struct Flesh {
     pub crawl: f32,
     pub hold: super::climb::Hold,
     pub jolt: super::jolt::Jolt,
+    /// Its ragdoll while it lives: thrown, on the ground or getting up.
+    pub tumble: crate::game::tumble::Tumble,
+    /// Out of the fight, but still alive.
+    pub wound: Option<super::wounded::Wound>,
     /// Its ragdoll, once dead.
     pub limp: Option<crate::game::ragdoll::Id>,
     /// Somebody has just let go of it from their shoulder.
@@ -98,7 +100,7 @@ impl ZombieManager {
         if self.proof(i) {
             return false;
         }
-        if !self.kind[i].crawls() {
+        if !self.kind[i].crawls() || self.flesh[i].wound.is_some() {
             return self.hurt(i, damage);
         }
         self.hp[i] = self.flesh[i].harm.hit_legs(self.hp[i], self.max_hp[i], damage);
@@ -117,6 +119,9 @@ impl ZombieManager {
         let whole = killed && part > TEARS && share < NEAR;
         let mut limbs = 0;
         if whole {
+            if self.flesh[i].wound.is_some() {
+                self.expire(i);
+            }
             self.flesh[i].torn = true;
         } else if part > MAIMS && kind.crawls() {
             let mut rng = crate::game::dice::dice();
@@ -157,6 +162,10 @@ impl ZombieManager {
             let killed = self.hurt(i, hit);
             self.rend(i, from, hit, share, killed);
             (self.vel_x[i], self.vel_z[i]) = (self.vel_x[i] + dir.x * 5.0, self.vel_z[i] + dir.y * 5.0);
+            let light = 80.0 / self.kilos(i);
+            if !killed && share < 0.5 && light > 0.5 && self.can_fly(i) {
+                self.knock_down(i, Vec3::new(dir.x, 0.35, dir.y) * (7.0 * light.min(1.2)), 0.0);
+            }
             hits.push(BulletHit { pos: chest, killed, kind: self.kind[i], zone: Zone::Torso });
         }
     }
@@ -201,7 +210,7 @@ impl ZombieManager {
         let f = &mut self.flesh[i];
         f.jolt.tick(dt);
         let fell = f.jolt.down > 0.0;
-        let to = (fell || f.harm.crippled()) as u32 as f32;
+        let to = (fell || f.wound.is_some() || f.harm.crippled()) as u32 as f32;
         f.crawl += (to - f.crawl).clamp(-3.0 * dt, if fell { 5.5 } else { 3.0 } * dt);
     }
 
