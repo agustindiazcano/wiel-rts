@@ -218,3 +218,39 @@ fn a_place_knows_its_height_its_side_and_what_holds_it() {
     world.props.iter_mut().filter(|p| p.collider == Some(own)).for_each(|p| p.collider = None);
     assert!(!s.stands(&world));
 }
+
+#[test]
+fn everybody_gets_to_the_place_that_was_shown() {
+    let mut stuck = String::new();
+    for corner in [Vec2::new(8.5, 8.5), Vec2::new(-8.5, 8.5), Vec2::new(8.5, -8.5), Vec2::new(-8.5, -8.5)] {
+        for face in [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y, corner.normalize(), -corner.normalize()] {
+            let mut game = command(MapId::EarthOutpost, Vec2::ZERO, 4);
+            game.place_selected(corner, face);
+            run(&mut game, 10.0);
+            for a in &game.allies.allies {
+                let Some(s) = a.brain.place.filter(|s| s.at.distance(a.pos) > 0.6) else { continue };
+                stuck += &format!("\n{corner} {face}: at {} for {} ({:?})", a.pos, s.at, a.brain.goal);
+            }
+        }
+    }
+    assert!(stuck.is_empty(), "{stuck}");
+}
+
+#[test]
+fn the_preview_asks_for_no_memory() {
+    use crate::alloc_meter::{enter, tally, Phase};
+    let mut game = command(MapId::EarthOutpost, Vec2::ZERO, 8);
+    enter(Phase::Update);
+    let before = tally()[Phase::Update as usize].count;
+    for k in 0..200 {
+        // Always somewhere else, so that every frame looks for places.
+        let goal = Vec2::new(7.5, 7.5) + Vec2::from_angle(k as f32 * 0.4) * 2.0;
+        let ask = Asked { goal, face: Some(Vec2::X), threat: goal + Vec2::X * AHEAD, soldiers: 8, lead: true };
+        (game.placing.asked, game.placing.done, game.placing.open) = (Some(ask), 0, false);
+        game.work_out(ask, MOST);
+        assert_eq!(game.placing.places().len(), 9);
+    }
+    let asked = tally()[Phase::Update as usize].count - before;
+    enter(Phase::Outside);
+    assert_eq!(asked, 0);
+}

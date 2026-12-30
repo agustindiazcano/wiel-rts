@@ -74,6 +74,19 @@ pub struct Spot {
     pub holder: Holder,
 }
 
+/// Somebody can walk to `at`, first of all from the side away from what protects it. Between the bags, the crate and the
+/// drum of a corner there are holes with room for a body and no way in.
+fn has_way_in(world: &World, at: Vec2, away: Vec2) -> bool {
+    const TURNS: [f32; 8] = [0.0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, std::f32::consts::PI];
+    TURNS.into_iter().any(|t| {
+        let dir = Vec2::from_angle(t).rotate(away);
+        [0.3, 0.6, 0.9, 1.2, 1.5].into_iter().all(|d| {
+            let p = at + dir * d;
+            world.resolve_circle(p, BODY).distance_squared(p) < 0.05 * 0.05
+        })
+    })
+}
+
 impl Spot {
     /// Low enough to shoot over it.
     pub fn is_low(&self) -> bool {
@@ -249,6 +262,9 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                 }
                 let peek = if top <= CHEST { at } else { at + along * t.signum() * (half - t.abs() + OFF) };
                 if peek != at && world.resolve_circle(peek, BODY).distance_squared(peek) > 0.04 {
+                    continue;
+                }
+                if !has_way_in(world, at, n) {
                     continue;
                 }
                 let score = score + detour(at);

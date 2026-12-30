@@ -21,6 +21,7 @@ How soldiers of both sides use cover, what each unit sees and hears, and how the
 ## Cover
 - Nothing is marked by hand. `cover::find` walks the colliders of the map (sandbags, crates, walls, cars and whatever was built) and looks at the side away from the enemy.
 - There are three heights (`Spot::height`). **Low** (0.55 to 0.80 m): it only hides somebody lying down. **Medium** (up to 1.35 m): the soldier hides kneeling and rises to shoot. **High**: it hides next to an end and steps out to shoot.
+- A place needs a way in (`has_way_in`): a straight meter and a half with room for a body, to some side. The holes between the bags, the crate and the drum of a corner are not offered, since nobody gets into them.
 - A place also knows which way it protects (`Spot::face`: where whoever hides there looks with nobody to shoot at) and what it depends on (`Spot::holder`: a box of the map or the tank). `Spot::stands` says whether that is still there.
 - `cover::shelter` gives the share of the body, from 0 to 1, that is hidden from a shooter. Enemy rifles hit less in that proportion. It applies to the player too, and the HUD shows it as `COVER 60%`.
 - Low walls also stop the bullets that come under their top (`World::trace_low`). Whoever leans on one shoots over it. This is the same for both sides: an enemy rifleman with a low wall halfway looks for a clear line.
