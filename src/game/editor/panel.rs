@@ -31,7 +31,7 @@ const THINGS: [(&str, &[&str]); 6] = [
         "build_mine", "build_bunker", "build_barracks", "build_armory", "build_infirmary", "build_power",
     ]),
     ("LOOSE ITEMS", &[
-        "item_medkit", "item_bandage", "item_adrenaline", "item_defibrillator", "item_ration", "item_grenade", "item_smoke", "item_stun", "item_can", "item_mag",
+        "item_medkit", "item_bandage", "item_adrenaline", "item_defibrillator", "item_ration", "item_grenade", "item_smoke", "item_stun", "item_can", "item_extinguisher", "item_mag",
         "item_rifle", "item_shotgun", "item_sniper", "item_m249", "item_launcher", "item_missiles",
     ]),
     ("FIRE AND SMOKE", &["fire", "big_fire", "smoke", "steam"]),

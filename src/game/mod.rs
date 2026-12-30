@@ -2381,7 +2381,8 @@ impl Game {
                 continue;
             }
             if b.foe {
-                self.vehicles.blast(b.pos, radius, damage, &mut self.ordnance);
+                self.rouse_parked(b.pos, radius * 0.7);
+                self.vehicles.blast(b.pos, radius, damage);
                 // Who it hurts is seen to with the rest of the hits of the enemy.
                 self.ordnance.burst(b.pos, fireball);
                 self.ruins.blast(b.pos, radius, damage);
@@ -2598,6 +2599,8 @@ impl Game {
                 }
             }
         }
+        // Some two seconds of flames on a car
+        self.scorch_vehicles(muzzle, dir, reach.min(range), 0.03);
         self.burn_growths(muzzle, dir, range, damage);
         let dir_xz = Vec2::new(dir.x, dir.z).normalize_or(Vec2::Y);
         let start = Vec2::new(muzzle.x, muzzle.z);
@@ -2643,6 +2646,7 @@ impl Game {
         for k in 1..=4 {
             let p = muzzle.lerp(end, k as f32 * 0.25);
             self.hazards.torch(Vec2::new(p.x, p.z), 1.2, &self.world);
+            self.warm_vehicles(p, 0.6, 0.35);
             let gy = terrain_height(p.x, p.z);
             if (p.y - gy).abs() < 2.4 {
                 self.ordnance.lick(Vec3::new(p.x, gy + 0.15, p.z), 0.95);
@@ -3471,6 +3475,15 @@ impl Game {
             renderer.submit_hud_rect(0.16, 0.922, 0.68, 0.028, [0.03, 0.05, 0.07, 0.55]);
             let keys = if car.kind.rolls() { "W/S ACCELERATE AND BRAKE   A/D STEER   SPACE FULL BRAKE   L LIGHTS   Z SQUAD   ENTER GET OUT" } else if car.has_ramp() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   R RAMP   F TO THE CABIN   X EXIT" } else if car.kind.flies() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   X EXIT" } else { "W/S THROTTLE   A/D RUDDER   Z SQUAD   X EXIT" };
             draw_text_centered(renderer, keys, 0.5, 0.928, 0.0062, 0.016, [0.92, 0.92, 0.84, 0.9]);
+            if car.on_fire() {
+                let mut alarm = wiel_engine::font::StackText::<64>::new();
+                let _ = match car.until_blast() {
+                    Some(left) => write!(alarm, "ON FIRE   ENTER: GET OUT   BLOWS UP IN {:.0} S", left.ceil()),
+                    None => write!(alarm, "ON FIRE   ENTER: GET OUT"),
+                };
+                renderer.submit_hud_rect(0.25, 0.150, 0.50, 0.036, [0.30, 0.05, 0.02, 0.75]);
+                draw_text_centered(renderer, alarm.as_str(), 0.5, 0.158, 0.0078, 0.020, [1.0, 0.72, 0.30, 1.0]);
+            }
         } else if self.world.indoors(self.player.world_pos()) && !self.world.on_highway(self.player.world_pos()) {
             // Nothing to drive in there
         } else if let Some(v) = self.vehicles.near(self.player.position, &self.world) {
@@ -3685,7 +3698,8 @@ impl Game {
     fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.noise(at, senses::EXPLOSION);
         self.nav.tactical.stamp_blast(Vec2::new(at.x, at.z), radius * 1.4, 140);
-        self.vehicles.blast(at, radius, damage, &mut self.ordnance);
+        self.rouse_parked(at, radius * 0.7);
+        self.vehicles.blast(at, radius, damage);
         self.lab.blast(at);
         self.limp.blast(at, radius);
         self.break_glass(at, radius * 1.6);
@@ -3774,6 +3788,7 @@ impl Game {
     fn burn(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.effects.spawn_plasma(at);
         self.hazards.torch(Vec2::new(at.x, at.z), radius, &self.world);
+        self.warm_vehicles(at, radius * 0.5, 0.25);
         self.sound.play(impact_sfx(self.world.impact_material(at)), at);
         let near = 1.0 - (at.distance(self.player.world_pos()) / 18.0).min(1.0);
         if near > 0.05 {
@@ -4353,7 +4368,9 @@ impl Game {
             let v = &mut self.vehicles.list[i];
             if let Some(crash) = v.shoot_pane(origin, dir, range) {
                 shatter(&mut self.effects, &mut self.sound, crash);
-            } else if v.strike(end, dir, dmg) { self.ordnance.explosion(v.pos, 1.0); }
+            } else {
+                v.strike(end, dir, dmg);
+            }
         }
         self.zombies.suppress_near(muzzle, end, 0.14);
         self.nav.tactical.stamp_fire(Vec2::new(muzzle.x, muzzle.z), Vec2::new(end.x, end.z), 32);
@@ -5021,6 +5038,7 @@ impl Game {
             ItemKind::Welder,
             ItemKind::RepairKit,
             ItemKind::Hammer,
+            ItemKind::Extinguisher,
             ItemKind::Planks,
             ItemKind::Planks,
         ] {

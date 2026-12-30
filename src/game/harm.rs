@@ -87,6 +87,11 @@ impl Status {
         }
     }
 
+    /// Powder of an extinguisher: it also chokes fuel that burns, and leaves nobody wet.
+    pub fn smother(&mut self) {
+        (self.fire, self.fuel) = (0.0, 0.0);
+    }
+
     /// In icy water for `dt` seconds.
     pub fn wade(&mut self, dt: f32) {
         self.douse(1.0);

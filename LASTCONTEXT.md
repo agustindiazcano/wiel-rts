@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-30
 
+## Vehicles that catch fire (2026-12-30, branch `feat/vehicle-fire`)
+- `vehicles/fire.rs` has the heat, the fuse of 8 to 12 s and the burnt wreck of each vehicle; `hazards/motors.rs`, what heats it, who gets out, the blast and the extinguisher. Rules and numbers in `docs/VEHICLE_DAMAGE.md`.
+- A vehicle that loses its hull no longer blows up at once: it burns first, and only goes off with fuel.
+- The fire extinguisher is a new tool (shop, map editor, crate of PROVING STATION).
+- Flat wheels were flattened around the middle of the car, which moved them outwards. Now each one keeps its place and the body comes down.
+- Not played by hand.
+
 ## Placing soldiers (2026-12-30, branch `feat/place-soldiers`)
 - Step 4 and 4b of phase 2. `placing.rs`: the right button marks the place and, dragged, where they look; silhouettes, posture and share covered. With soldiers selected the middle button turns the camera. Rules in `docs/TACTICS.md`.
 - `Brain::place` is the place that the player chose, and soldiers go back to it. `Spot` has `height()`, `face` and `holder`, for the next steps (things that fall, more cover).

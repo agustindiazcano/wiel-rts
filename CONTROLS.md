@@ -454,6 +454,7 @@ Whoever drags somebody alive only has to get to a tunnel mouth: the nest takes t
 | Weld / unweld a sci-fi door (`Shift` to unweld) | Equip **Welding Torch** (`Q`) and hold Left Click or `E` |
 | Toggle a saloon door, hood or trunk | On foot, stand beside the panel and press **Backslash**. See [vehicle damage and field service](docs/VEHICLE_DAMAGE.md). |
 | Repair a damaged vehicle or construction | Equip **Repair Kit** or **Welding Torch** (`Q`) and hold Left Click or `E` |
+| Put out a vehicle, burning ground or a person | Buy a **Fire Extinguisher** (`B`, `GEAR`), equip it from the backpack (`I`, `Enter`) and hold Left Click or `E` close to the fire |
 | Barricade a window or wooden door (up to 4 planks) | Equip **Hammer** (`Q`, with **Wood Planks** in backpack) and hold Left Click or `E` |
 | Order selected soldiers to weld, unweld, barricade or repair | Right click the door, window, vehicle or construction in Command view (`V`) |
 | Talk to an NPC and recruit them (free, persuade, gold or item trade) | `E` near the NPC (`1` recruit, `2` intel, `3`/`Esc` leave) |

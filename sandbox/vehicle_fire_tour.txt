@@ -1,0 +1,22 @@
+# A saloon that burns with fuel, what is left of it, and one that an extinguisher saves (--maps with an empty folder)
+map station
+fixeddt 0.016
+god on
+quiet
+hud off
+gfx photoreal
+cam pose -5.5 2.6 8.5 -12 0.9 2
+frames 8
+screenshot sandbox/out/vfire_0_before.png
+garage burn
+frames 90
+screenshot sandbox/out/vfire_1_smoke.png
+frames 270
+garage
+screenshot sandbox/out/vfire_2_flames.png
+frames 440
+garage
+screenshot sandbox/out/vfire_3_wreck.png
+frames 1000
+garage
+screenshot sandbox/out/vfire_4_burnt.png

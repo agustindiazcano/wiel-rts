@@ -1184,11 +1184,13 @@ impl DebugConsole {
                     if v.saloon() {
                         match parts.get(1).copied() {
                             Some("open") => v.faults.open = 63,
+                            Some("fuel") => v.fuel = num(2).unwrap_or(100.0).clamp(0.0, 100.0) / 100.0,
+                            Some("burn") => v.ignite(),
                             Some("close") => v.faults.open = 0,
                             _ => {}
                         }
                     }
-                    println!("[console] {} hp={} flats={} glass={} open={} work={}",v.name(),v.hp,v.faults.flats,v.faults.glass,v.faults.open,v.work_left());
+                    println!("[console] {} hp={} flats={} glass={} open={} work={} fuel={:.2} fire={:?} blast={:?} burnt={}",v.name(),v.hp,v.faults.flats,v.faults.glass,v.faults.open,v.work_left(),v.fuel,v.blaze.age,v.until_blast(),v.blaze.burnt);
                 }
             }
             "fire" => game.input.left_down = on(1),
@@ -1682,6 +1684,7 @@ fn item_kind(name: &str) -> Option<ItemKind> {
         "welder" => ItemKind::Welder,
         "repair" | "repairkit" => ItemKind::RepairKit,
         "hammer" => ItemKind::Hammer,
+        "extinguisher" => ItemKind::Extinguisher,
         "planks" => ItemKind::Planks,
         "can" => ItemKind::JerryCan,
         _ if gadget(name).is_some() => ItemKind::Gadget(gadget(name)?),
