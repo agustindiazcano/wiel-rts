@@ -1074,16 +1074,25 @@ impl World {
             }
         };
         if let Some(city) = &self.city {
-            return city.near(p, radius, close);
-        }
-        self.collider_grid.for_each_in_radius(p, radius, |idx| {
-            let prop = &self.props[idx];
-            if let Some(c) = prop.collider.as_ref().filter(|_| prop.blocks_bullets || is_low_wall(prop.mesh)) {
-                close(c);
+            city.near(p, radius, &mut close);
+        } else {
+            self.collider_grid.for_each_in_radius(p, radius, |idx| {
+                let prop = &self.props[idx];
+                if let Some(c) = prop.collider.as_ref().filter(|_| prop.blocks_bullets || is_low_wall(prop.mesh)) {
+                    close(c);
+                }
+            });
+            if let Some(town) = &self.town {
+                town.low_walls(p, radius, &mut close);
+                // Building exterior walls & corners on TOWN, SNOW TOWN, HOSPITAL SIEGE, and AMOEBA.
+                for wall in town.grounded() {
+                    close(wall);
+                }
             }
-        });
+        }
         self.loose_solids().for_each(&mut close);
-        // Parked & stationary vehicles (cars, trucks, APCs, ambulances, taxis) are valid cover on every map.
+        // Parked & stationary vehicles (cars, trucks, APCs, ambulances, taxis) are valid cover on every map,
+        // including BIG CITY and WALL STREET.
         for h in &self.hulls {
             if h.vel.length_squared() < 0.25 && !h.queued && h.top >= 0.7 {
                 let fwd = h.ahead();
@@ -1099,13 +1108,6 @@ impl World {
                     max: Vec3::new(max_xz.x, h.pos.y + h.top, max_xz.y),
                 };
                 close(&box_h);
-            }
-        }
-        if let Some(town) = &self.town {
-            town.low_walls(p, radius, &mut close);
-            // Building exterior walls & corners on TOWN, SNOW TOWN, HOSPITAL SIEGE, and AMOEBA.
-            for wall in town.grounded() {
-                close(wall);
             }
         }
         self.built.near(p, radius, close);

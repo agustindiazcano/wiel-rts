@@ -225,36 +225,66 @@ impl ZombieManager {
         self.stagger[i] = (self.stagger[i] - dt).max(0.0);
         // Whoever walks near the shore, and how far from this one
         let ashore = near.filter(|&(k, _)| lake(prey[k].pos) < SHORE && prey[k].height < CLAW_REACH);
+        let suppressed = self.mind[i].suppressed > 0.30;
+        let wounded = self.hp[i] < self.max_hp[i] * 0.65;
         let (want, grip) = match act.step {
             Step::Roam => {
                 self.hp[i] = (self.hp[i] + 6.0 * dt).min(self.max_hp[i]);
                 match ashore.filter(|_| !self.hold && act.time > BREATH) {
-                    Some((k, d)) if d < 24.0 => {
-                        self.go(i, Step::Hunt);
-                        self.signs.push(Sign::Splash(Vec3::new(pos.x, 0.0, pos.y)));
-                        ((prey[k].pos - pos).normalize_or(Vec2::Y) * speed, 5.0)
+                    Some((k, d)) => {
+                        let p = &prey[k];
+                        let gaze = p.gaze.normalize_or_zero();
+                        let from_prey = (pos - p.pos).normalize_or_zero();
+                        // Prefer emerging from behind or on the flank of the target's gaze cone.
+                        let in_front = gaze != Vec2::ZERO && gaze.dot(from_prey) > 0.45;
+                        let ready_to_emerge = d < 24.0 && (!in_front || d < 13.0 || act.time > BREATH + 4.5);
+                        if ready_to_emerge {
+                            self.go(i, Step::Hunt);
+                            self.signs.push(Sign::Splash(Vec3::new(pos.x, 0.0, pos.y)));
+                            ((p.pos - pos).normalize_or(Vec2::Y) * speed, 5.0)
+                        } else {
+                            // Stalk swiftly underwater toward the shoreline behind/flank of the target.
+                            let side = if self.tint_var[i] > 1.0 { 1.0 } else { -1.0 };
+                            let ambush = if gaze != Vec2::ZERO {
+                                p.pos - gaze * 6.0 + gaze.perp() * side * 4.5
+                            } else {
+                                p.pos
+                            };
+                            (self.swim(pos, ambush, middle) * speed * 1.25, 2.6)
+                        }
                     }
-                    // Toward the shore closest to them, without a sound
-                    Some((k, _)) => (self.swim(pos, prey[k].pos, middle) * speed * 0.8, 1.6),
                     None => {
                         let a = (pos - middle).to_angle() + 0.5;
                         let ring = 11.0 + 4.0 * (self.tint_var[i] - 1.0) * 6.0;
-                        ((middle + Vec2::from_angle(a) * ring - pos).normalize_or_zero() * speed * 0.4, 1.4)
+                        ((middle + Vec2::from_angle(a) * ring - pos).normalize_or_zero() * speed * 0.55, 1.4)
                     }
                 }
             }
-            Step::Hunt => match ashore.filter(|_| act.time < OUTING && self.hp[i] > self.max_hp[i] * 0.35) {
+            Step::Hunt => match ashore.filter(|_| {
+                act.time < OUTING
+                    && !suppressed
+                    && self.hp[i] > self.max_hp[i] * 0.35
+                    && !(act.fall > 0.0 && wounded)
+            }) {
                 Some((k, d)) => {
                     let p = &prey[k];
                     if d < self.radius[i] + p.radius + 0.75 && self.attack_cooldown[i] <= 0.0 && self.stagger[i] <= 0.0 {
                         self.strike(i, k, bites);
+                        self.act[i].fall = 1.0;
+                        if wounded || suppressed {
+                            self.go(i, Step::Leave);
+                        }
                     }
-                    let close = d < self.radius[i] + p.radius + 0.3;
-                    ((p.pos - pos).normalize_or(Vec2::Y) * if close { 0.3 } else { speed }, 5.0)
+                    if self.act[i].step == Step::Leave {
+                        ((middle - pos).normalize_or(Vec2::X) * speed * 1.15, 5.0)
+                    } else {
+                        let close = d < self.radius[i] + p.radius + 0.3;
+                        ((p.pos - pos).normalize_or(Vec2::Y) * if close { 0.3 } else { speed }, 5.0)
+                    }
                 }
                 None => {
                     self.go(i, Step::Leave);
-                    (Vec2::ZERO, 5.0)
+                    ((middle - pos).normalize_or(Vec2::X) * speed * 1.15, 5.0)
                 }
             },
             Step::Leave => {
@@ -262,7 +292,8 @@ impl ZombieManager {
                     self.go(i, Step::Roam);
                     self.signs.push(Sign::Splash(Vec3::new(pos.x, 0.0, pos.y)));
                 }
-                ((middle - pos).normalize_or(Vec2::X) * speed, 4.0)
+                let boost = if lake(pos) < 0.0 { 1.25 } else { 1.15 };
+                ((middle - pos).normalize_or(Vec2::X) * speed * boost, 4.0)
             }
         };
         let want = if self.stagger[i] > 0.0 { Vec2::ZERO } else { want };

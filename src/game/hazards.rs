@@ -645,7 +645,7 @@ impl Game {
             let mut status = self.player.harm.status;
             let sick = self.hazards.touch(feet, &mut status, dt);
             if self.god_mode {
-                (status.fire, status.poison, status.toxin, status.rads, status.cold) = (0.0, 0.0, 0.0, 0.0, 0.0);
+                (status.fire, status.poison, status.toxin, status.venom, status.rads, status.cold) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
             } else if sick && sickens {
                 self.player.load = infection::bitten(self.player.load, dt * 4.0);
             }

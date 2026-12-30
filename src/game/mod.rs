@@ -232,6 +232,23 @@ impl CpuAssist {
 /// Where the squad stands there: right and ahead of the player, and how much each one turns.
 const FRONT_SQUAD: [(f32, f32, f32); 5] = [(-1.7, -1.0, 0.35), (1.8, -1.2, -0.40), (-3.3, -2.8, 0.70), (3.5, -3.0, -0.75), (0.5, -3.6, 0.10)];
 
+/// Pressurized glowing liquid venom/acid glob spat by Xenomorph Spitters (pure acid, zero debris).
+#[derive(Copy, Clone, Debug)]
+struct AcidGlob {
+    pos: Vec3,
+    vel: Vec3,
+    life: f32,
+}
+
+/// Heavy spinning boulder/rubble chunk hurled by Brutes and Tyrants.
+#[derive(Copy, Clone, Debug)]
+struct ThrownRock {
+    pos: Vec3,
+    vel: Vec3,
+    spin: f32,
+    life: f32,
+}
+
 pub struct Game {
     pub world: World,
     pub workshop: workshop::Workshop,
@@ -245,6 +262,10 @@ pub struct Game {
     pub beach: beach::Beach,
     pub outbreak: Outbreak,
     pub hazards: hazards::Hazards,
+    /// Pressurized glowing liquid venom/acid globs spat by Xenomorph Spitters (zero-alloc pool).
+    acid_globs: Vec<AcidGlob>,
+    /// Spinning heavy rubble/boulders hurled by Brutes and Tyrants (zero-alloc pool).
+    thrown_rocks: Vec<ThrownRock>,
     pub gore: gore::Gore,
     pub limp: limp::Limp,
     pub ruins: ruins::Ruins,
@@ -472,6 +493,8 @@ impl Game {
             beach: beach::Beach::default(),
             outbreak: Outbreak::new(),
             hazards: hazards::Hazards::default(),
+            acid_globs: Vec::with_capacity(24),
+            thrown_rocks: Vec::with_capacity(12),
             gore: gore::Gore::new(),
             limp: limp::Limp::default(),
             ruins: ruins::Ruins::default(),
@@ -1194,6 +1217,8 @@ impl Game {
             self.nav.rebuild(&self.world);
         }
         self.hazards.reset(&self.world);
+        self.acid_globs.clear();
+        self.thrown_rocks.clear();
         self.gore.clear();
         self.limp.reset();
         self.gadgets.reset();
@@ -1394,6 +1419,124 @@ impl Game {
             ZombieKind::Sac => (180, 140),
             ZombieKind::Heart => (1500, 1200),
             ZombieKind::Spitter => (48, 38),
+        }
+    }
+
+    /// Steps pressurized Spitter venom globs (3.2 s slow/poison status + liquid acid puddle)
+    /// and Brute/Tyrant spinning rubble/boulder throws.
+    fn step_acid_and_rocks(&mut self, dt: f32) {
+        const GRAV: f32 = 14.0;
+        let player_pos = self.player.world_pos();
+        let mut i = 0;
+        while i < self.acid_globs.len() {
+            let mut g = self.acid_globs[i];
+            g.life -= dt;
+            let prev = g.pos;
+            g.vel.y -= GRAV * dt;
+            g.pos += g.vel * dt;
+            let step = g.pos - prev;
+            let step_len = step.length();
+            let ground_y = terrain_height(g.pos.x, g.pos.z);
+            let hit_world = g.pos.y <= ground_y + 0.08
+                || (step_len > 1e-4 && self.world.trace(prev, step / step_len, step_len).is_some());
+            let hit_player = self.player.alive && g.pos.distance_squared(player_pos + Vec3::Y * 0.9) < 1.15 * 1.15;
+            let hit_ally = self.allies.allies.iter().any(|a| a.hp > 0.0 && g.pos.distance_squared(Vec3::new(a.pos.x, terrain_height(a.pos.x, a.pos.y) + a.lift + 0.9, a.pos.y)) < 1.15 * 1.15);
+            if g.life <= 0.0 || hit_world || hit_player || hit_ally {
+                let at = Vec3::new(g.pos.x, g.pos.y.max(ground_y + 0.05), g.pos.z);
+                let out_xz = Vec2::new(g.vel.x, g.vel.z).normalize_or(Vec2::Y);
+                self.effects.spawn_blood_kind(at, out_xz, true, false, effects::BloodKind::AlienAcid);
+                self.hazards.spill(hazards::Stuff::Toxin, at, 2.2);
+                self.sound.play(Sfx::Dash, at);
+                // Splash damage + 3.2 s VENOM slow/poison debuff on player & allies within 2.6 m!
+                if self.player.alive && at.distance_squared(player_pos + Vec3::Y * 0.8) < 2.6 * 2.6 {
+                    if !self.god_mode {
+                        self.player.hp = (self.player.hp - 12.0).max(1.0);
+                        self.player.harm.status.venom = self.player.harm.status.venom.max(3.2);
+                    }
+                    self.camera.add_shake(0.28, 0.22);
+                }
+                for a in &mut self.allies.allies {
+                    if a.hp > 0.0 {
+                        let ap = Vec3::new(a.pos.x, terrain_height(a.pos.x, a.pos.y) + a.lift + 0.8, a.pos.y);
+                        if at.distance_squared(ap) < 2.6 * 2.6 {
+                            a.hp = (a.hp - 12.0).max(1.0);
+                            a.harm.status.venom = a.harm.status.venom.max(3.2);
+                        }
+                    }
+                }
+                self.acid_globs.swap_remove(i);
+            } else {
+                self.acid_globs[i] = g;
+                i += 1;
+            }
+        }
+
+        let mut j = 0;
+        while j < self.thrown_rocks.len() {
+            let mut r = self.thrown_rocks[j];
+            r.life -= dt;
+            r.spin += dt * 7.5;
+            let prev = r.pos;
+            r.vel.y -= GRAV * dt;
+            r.pos += r.vel * dt;
+            let step = r.pos - prev;
+            let step_len = step.length();
+            let ground_y = terrain_height(r.pos.x, r.pos.z);
+            let hit_world = r.pos.y <= ground_y + 0.18
+                || (step_len > 1e-4 && self.world.trace(prev, step / step_len, step_len).is_some());
+            let hit_player = self.player.alive && r.pos.distance_squared(player_pos + Vec3::Y * 0.9) < 1.25 * 1.25;
+            let hit_ally = self.allies.allies.iter().any(|a| a.hp > 0.0 && r.pos.distance_squared(Vec3::new(a.pos.x, terrain_height(a.pos.x, a.pos.y) + a.lift + 0.9, a.pos.y)) < 1.25 * 1.25);
+            if r.life <= 0.0 || hit_world || hit_player || hit_ally {
+                let at = Vec3::new(r.pos.x, r.pos.y.max(ground_y + 0.1), r.pos.z);
+                for _ in 0..4 {
+                    self.effects.spawn_dirt(at);
+                }
+                self.ordnance.smoke(at + Vec3::Y * 0.4, Vec3::Y * 1.8, 1.8, 1.4, 0.30);
+                self.sound.play(Sfx::Boom, at);
+                if self.player.alive && at.distance_squared(player_pos + Vec3::Y * 0.8) < 2.8 * 2.8 {
+                    if !self.god_mode {
+                        self.player.hp = (self.player.hp - 24.0).max(1.0);
+                    }
+                    self.camera.add_shake(0.55, 0.32);
+                }
+                for a in &mut self.allies.allies {
+                    if a.hp > 0.0 {
+                        let ap = Vec3::new(a.pos.x, terrain_height(a.pos.x, a.pos.y) + a.lift + 0.8, a.pos.y);
+                        if at.distance_squared(ap) < 2.8 * 2.8 {
+                            a.hp = (a.hp - 24.0).max(1.0);
+                        }
+                    }
+                }
+                self.thrown_rocks.swap_remove(j);
+            } else {
+                self.thrown_rocks[j] = r;
+                j += 1;
+            }
+        }
+    }
+
+    /// Renders glowing liquid Spitter acid comets (`MeshId::AcidDrop` + dynamic green glow light)
+    /// and spinning Brute/Tyrant boulders (`MeshId::Rock`).
+    fn render_acid_and_rocks(&self, renderer: &mut Renderer) {
+        for g in &self.acid_globs {
+            let dir = g.vel.normalize_or(Vec3::Z);
+            let rot = Quat::from_rotation_arc(Vec3::Z, dir);
+            // Main glowing liquid venom comet
+            let model = Mat4::from_scale_rotation_translation(Vec3::new(2.8, 2.8, 4.4), rot, g.pos);
+            renderer.submit(MeshId::AcidDrop, InstanceRaw::new(model, [0.42, 1.0, 0.14, 1.0]), g.pos, 0.6);
+            // Two trailing neon-green acid droplets for a fluid liquid-spit look
+            for (k, back) in [(0.35_f32, 0.32_f32), (0.68, 0.58)] {
+                let p = g.pos - dir * back;
+                let s = 2.0 - k;
+                let m = Mat4::from_scale_rotation_translation(Vec3::new(s, s, s * 1.6), rot, p);
+                renderer.submit(MeshId::AcidDrop, InstanceRaw::new(m, [0.55, 1.0, 0.22, 0.9]), p, 0.4);
+            }
+            renderer.push_point_light(g.pos, 5.5, [0.35, 1.0, 0.15], 2.2);
+        }
+        for r in &self.thrown_rocks {
+            let rot = Quat::from_euler(glam::EulerRot::XYZ, r.spin, r.spin * 0.7, r.spin * 0.4);
+            let model = Mat4::from_scale_rotation_translation(Vec3::splat(0.58), rot, r.pos);
+            renderer.submit(MeshId::Rock, InstanceRaw::new(model, [0.46, 0.43, 0.39, 1.0]), r.pos, 0.8);
         }
     }
 
@@ -2225,22 +2368,42 @@ impl Game {
         if let Some((at, shriek)) = self.zombies.pack_hiss.take() {
             self.sound.play(if shriek { Sfx::XenoAttack } else { Sfx::XenoIdle }, at);
         }
-        // Launch pressurized Xenomorph Spitter acid globs on a fast ballistic arc -> corrosive Toxin pools!
+        // Launch pressurized Xenomorph Spitter liquid venom/acid globs (pure glowing acid, NO barrels/rubble!).
         for k in 0..self.zombies.acid_spits.len() {
             let (from, to) = self.zombies.acid_spits[k];
             let delta = to - from;
             let horiz = Vec2::new(delta.x, delta.z);
             let dist = horiz.length().max(1.0);
-            let flight_t = (dist / 17.5).clamp(0.32, 1.45);
+            let flight_t = (dist / 19.0).clamp(0.28, 1.35);
             let vel = Vec3::new(
                 delta.x / flight_t,
                 delta.y / flight_t + 0.5 * 14.0 * flight_t,
                 delta.z / flight_t,
             );
-            self.hazards.throw(hazards::Stuff::Toxin, from, vel, 0.36);
+            if self.acid_globs.len() < 24 {
+                self.acid_globs.push(AcidGlob { pos: from, vel, life: 2.2 });
+            }
             self.effects.spawn_blood_kind(from, horiz.normalize_or(Vec2::Y), false, false, effects::BloodKind::AlienAcid);
             self.sound.play(Sfx::XenoAttack, from);
         }
+        // Launch heavy spinning rubble/boulders hurled by Brutes and Tyrants!
+        for k in 0..self.zombies.rock_throws.len() {
+            let (from, to) = self.zombies.rock_throws[k];
+            let delta = to - from;
+            let horiz = Vec2::new(delta.x, delta.z);
+            let dist = horiz.length().max(1.0);
+            let flight_t = (dist / 15.5).clamp(0.40, 1.65);
+            let vel = Vec3::new(
+                delta.x / flight_t,
+                delta.y / flight_t + 0.5 * 14.0 * flight_t,
+                delta.z / flight_t,
+            );
+            if self.thrown_rocks.len() < 12 {
+                self.thrown_rocks.push(ThrownRock { pos: from, vel, spin: 0.0, life: 2.5 });
+            }
+            self.sound.play(Sfx::Boom, from);
+        }
+        self.step_acid_and_rocks(dt);
         self.update_hazards(dt);
         self.update_ground(dt);
         self.update_dday(dt);
@@ -2761,6 +2924,7 @@ impl Game {
         self.dday.render(renderer);
         self.flak.render(renderer);
         self.hazards.render(renderer, self.elapsed);
+        self.render_acid_and_rocks(renderer);
         self.gore.render(renderer);
         self.ruins.render(renderer);
         self.limp.render(renderer, &self.world, self.player.thrown.body().filter(|_| self.through_eyes()));

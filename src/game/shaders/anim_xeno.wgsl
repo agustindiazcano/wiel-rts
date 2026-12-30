@@ -79,7 +79,8 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     var q = Posed(vert.pos, vert.normal.xyz);
     var blow = blow_of(inst.inst_color.a);
     blow.far = blow.far * alive_mult * (1.0 - crawl);
-    let fights = !is_dying && death_t < -1.02 && death_t > -2.08;
+    let spitting = !is_dying && death_t < -2.75 && death_t > -3.05;
+    let fights = (!is_dying && death_t < -1.02 && death_t > -2.08) || spitting;
     let beat = scene.camera_pos.w + inst.pos_scale.x * 0.37 + inst.pos_scale.z * 0.53;
     if (baked == 8 || baked == 9) {
         // Predatory inner jaws/mandibles snap faster and wider while hunting/mauling.
@@ -196,10 +197,22 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
             let pulse = (-death_t - 1.5);
             q = turn(q, hip_pivot, 1.05 + pulse * 0.42);
             q.p.y = q.p.y - 0.42;
-        } else if (death_t > -3.05) {
+        } else if (death_t > -2.75) {
             // Coiled ambush / stalking predator crouch.
             q.p.y = q.p.y * 0.70;
             q = turn(q, hip_pivot, 0.54);
+        } else if (death_t > -3.05) {
+            // Acid-Spitter rearing-back & whip-forward spit heave animation!
+            let spit_phase = clamp((-death_t - 2.75) * 3.8, 0.0, 1.0);
+            let heave = mix(0.45, -0.34, spit_phase);
+            q = turn(q, hip_pivot, heave);
+            if (part == 1) {
+                q = turn(q, neck_pivot, mix(0.28, -0.45, spit_phase));
+                q.p.z = q.p.z + (1.0 - spit_phase) * 0.18;
+            } else if (part == 6 || part == 7) {
+                // Tail whips high overhead like a scorpion while spitting!
+                q = turn(q, tail_root, 0.55);
+            }
         } else {
             // Athletic lateral dodge bank.
             q.p.x = q.p.x + (q.p.y - 0.45) * 0.42;

@@ -66,7 +66,7 @@ const PATIENCE: f32 = 11.0;
 const CLIMB: f32 = 6.8;
 /// Speed inside the ducts, in m/s, and seconds to squeeze into a hole.
 const CRAWL: f32 = 10.5;
-const SQUEEZE: f32 = 0.24;
+const SQUEEZE: f32 = 0.18;
 /// Seconds between two escapes or wall-climbs (short enough for fluid AvP verticality).
 const REST: f32 = 7.0;
 /// Seconds on a ceiling before it comes down.
@@ -187,16 +187,33 @@ impl ZombieManager {
     }
 
     /// Best hole to come out by, for one that goes in by `from`. `flees`: far from whoever it leaves.
+    /// When hunting (`!flees`), prefers unwatched exits ahead of or behind the target's gaze to cut them off.
     fn way_through(&self, from: usize, lead: Vec2, flees: bool, prey: &[Prey], world: &World) -> Option<(usize, f32)> {
         let there = room_at(lead);
+        let gaze = prey
+            .iter()
+            .min_by(|a, b| a.pos.distance_squared(lead).total_cmp(&b.pos.distance_squared(lead)))
+            .map_or(Vec2::ZERO, |p| p.gaze.normalize_or_zero());
+        let ahead = lead + gaze * 5.0;
+        let behind = lead - gaze * 5.0;
         (0..VENTS.len())
             .filter(|&k| k != from)
             .map(|k| {
                 let at = hole(k).0;
                 let d = at.distance(lead);
-                let near = if flees { (d - 13.0).abs() } else { d + if there == Some(VENTS[k].2) { 0.0 } else { 9.0 } };
                 let eyes = Vec3::new(at.x, 0.8, at.y);
-                (k, near + if d < 3.5 || prey.iter().any(|p| spots(p, eyes, world)) { 30.0 } else { 0.0 })
+                let watched = prey.iter().any(|p| spots(p, eyes, world));
+                let near = if flees {
+                    (d - 13.0).abs()
+                } else {
+                    let ambush = if !watched && gaze != Vec2::ZERO {
+                        at.distance(ahead).min(at.distance(behind))
+                    } else {
+                        d
+                    };
+                    ambush + if there == Some(VENTS[k].2) { 0.0 } else { 9.0 }
+                };
+                (k, near + if d < 3.5 || watched { 30.0 } else { 0.0 })
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
@@ -248,10 +265,13 @@ impl ZombieManager {
         }
         let pos = self.position(i);
         let m = self.mind[i];
-        let target = prey
+        let target_pair = prey
             .iter()
-            .filter(|p| m.aware >= 1.0 && p.pos.distance_squared(m.lead) < 36.0)
-            .min_by(|a, b| a.pos.distance_squared(pos).total_cmp(&b.pos.distance_squared(pos)));
+            .enumerate()
+            .filter(|(_, p)| m.aware >= 1.0 && p.pos.distance_squared(m.lead) < 36.0)
+            .min_by(|(_, a), (_, b)| a.pos.distance_squared(pos).total_cmp(&b.pos.distance_squared(pos)));
+        let target = target_pair.map(|(_, p)| p);
+        let target_reloading = target_pair.is_some_and(|(k, _)| k < 32 && (self.prey_reloading & (1u32 << k)) != 0);
         let lead = target.map(|p| p.pos).or((m.trail > 0.0).then_some(m.lead));
         let pace = self.speed[i] * self.flesh[i].pace();
         match self.creep[i].step {
@@ -265,7 +285,8 @@ impl ZombieManager {
                     self.start(i, Step::Floor);
                 } else {
                     let way = nav.steer(pos, at);
-                    let hurry = if c.unseen < 1.5 { 1.35 } else { 0.8 };
+                    let fleeing = c.unseen < 1.5 || self.mind[i].suppressed > 0.2 || self.hp[i] < self.max_hp[i] * 0.55;
+                    let hurry = if fleeing { 1.4 } else { 0.85 };
                     let to = world.resolve_circle(pos + way * (pace * hurry * dt).min(pos.distance(at)), self.radius[i].min(0.42));
                     self.turn_to(i, way, dt);
                     self.shift(i, to, dt);
@@ -274,7 +295,8 @@ impl ZombieManager {
             Step::In | Step::Out => {
                 let k = if c.step == Step::In { c.hole } else { c.exit } as usize;
                 let (at, out) = hole(k);
-                let u = (c.time / SQUEEZE).min(1.0);
+                let squeeze = if c.step == Step::Out && c.unseen > 1.0 { SQUEEZE * 0.7 } else { SQUEEZE };
+                let u = (c.time / squeeze).min(1.0);
                 let depth = if c.step == Step::In { u } else { 1.0 - u };
                 self.turn_to(i, if c.step == Step::In { -out } else { out }, dt * 2.0);
                 self.shift(i, at - out * 0.9 * depth, dt);
@@ -282,7 +304,7 @@ impl ZombieManager {
                     let far = hole(c.exit as usize).0;
                     self.start(i, Step::Duct);
                     // From here on it counts as being at the other end.
-                    self.creep[i].fall = 0.8 + at.distance(far) / CRAWL;
+                    self.creep[i].fall = 0.45 + at.distance(far) / CRAWL;
                     (self.pos_x[i], self.pos_z[i], self.vel_x[i], self.vel_z[i]) = (far.x, far.y, 0.0, 0.0);
                     self.grid_stale = true;
                 } else if u >= 1.0 {
@@ -292,9 +314,13 @@ impl ZombieManager {
             }
             Step::Duct => {
                 // It does not come out in front of a barrel, unless it waits for too long.
+                // When unseen behind a target's gaze, it bursts out snappily to ambush.
                 let (at, out) = hole(c.exit as usize);
                 let left = c.fall - c.time;
-                if left <= 0.0 && (left < -4.0 || !prey.iter().any(|p| spots(p, Vec3::new(at.x, 0.8, at.y), world))) {
+                let watched = prey.iter().any(|p| spots(p, Vec3::new(at.x, 0.8, at.y), world));
+                let behind_prey = !watched && prey.iter().any(|p| p.gaze != Vec2::ZERO && p.gaze.dot(at - p.pos) < 0.0);
+                let ready = if behind_prey { left <= 0.25 } else { left <= 0.0 };
+                if ready && (left < -4.0 || !watched) {
                     let back = at - out * 0.9;
                     (self.pos_x[i], self.pos_z[i]) = (back.x, back.y);
                     self.start(i, Step::Out);
@@ -311,7 +337,8 @@ impl ZombieManager {
                     self.start(i, Step::Floor);
                 } else {
                     let way = to.normalize_or_zero();
-                    let next = world.resolve_circle(pos + way * pace * 1.3 * dt, self.radius[i].min(0.42));
+                    let dash = if self.mind[i].suppressed > 0.2 || self.hp[i] < self.max_hp[i] * 0.55 { 1.45 } else { 1.3 };
+                    let next = world.resolve_circle(pos + way * pace * dash * dt, self.radius[i].min(0.42));
                     self.turn_to(i, way, dt);
                     self.shift(i, next, dt);
                 }
@@ -326,7 +353,7 @@ impl ZombieManager {
                     self.start(i, Step::Ceiling);
                 }
             }
-            Step::Ceiling => self.hang(i, dt, pos, target, lead, pace),
+            Step::Ceiling => self.hang(i, dt, pos, target, target_reloading, lead, pace),
             Step::Fall => {
                 let c = &mut self.creep[i];
                 c.fall += 16.0 * dt;
@@ -350,14 +377,21 @@ impl ZombieManager {
         room_at(at).map_or(0.0, |k| (ROOMS[k].h - 0.12 - HANG * self.scale[i]).max(0.0))
     }
 
-    /// On the ceiling: over somebody it hunts, or to a hole.
-    fn hang(&mut self, i: usize, dt: f32, pos: Vec2, target: Option<&Prey>, lead: Option<Vec2>, pace: f32) {
+    /// On the ceiling: stalks toward the target's blind spot to drop-ambush, or retreats to a hole.
+    #[allow(clippy::too_many_arguments)]
+    fn hang(&mut self, i: usize, dt: f32, pos: Vec2, target: Option<&Prey>, target_reloading: bool, lead: Option<Vec2>, pace: f32) {
         let c = self.creep[i];
         let Some(k) = room_at(pos) else { return self.start(i, Step::Fall) };
         let r = &ROOMS[k];
         let same = |p: Vec2| r.holds(p);
+        // Drop early if shot or suppressed on the ceiling.
+        if self.mind[i].suppressed > 0.25 || self.hit_flash[i] > 0.05 {
+            self.start(i, Step::Fall);
+            return;
+        }
         // The one it sees, or the last place it knew of.
-        let hunted = target.map(|p| p.pos).or(lead).filter(|p| same(*p));
+        let hunted_target = target.filter(|p| same(p.pos));
+        let hunted = hunted_target.map(|p| p.pos).or(lead).filter(|p| same(*p));
         // Somebody who shoots at it is no longer a surprise: it goes to a hole.
         let caught = c.unseen < 0.4 && self.hp[i] < self.max_hp[i] * 0.6;
         let refuge = self.closest_hole(pos).filter(|_| hunted.is_none() || caught);
@@ -367,6 +401,16 @@ impl ZombieManager {
                 return;
             }
             hole(h).0
+        } else if let Some(p) = hunted_target {
+            let dist = p.pos.distance(pos);
+            let gaze = p.gaze.normalize_or_zero();
+            let behind = gaze == Vec2::ZERO || gaze.dot(pos - p.pos) < 0.0;
+            if dist < 1.9 || (dist < 4.5 && behind) || target_reloading {
+                self.start(i, Step::Fall);
+                return;
+            }
+            // Actively steer toward the target's blind spot instead of hovering in front of their sights.
+            if gaze != Vec2::ZERO { p.pos - gaze * 3.0 } else { p.pos }
         } else if let Some(p) = hunted {
             if p.distance(pos) < 1.9 {
                 self.start(i, Step::Fall);
@@ -381,7 +425,7 @@ impl ZombieManager {
         }
         let goal = goal.clamp(r.min + 0.8, r.max - 0.8);
         let way = (goal - pos).normalize_or_zero();
-        let fast = if c.unseen < 1.0 { 1.25 } else { 0.75 };
+        let fast = if c.unseen < 1.0 { 1.30 } else { 1.15 };
         let to = pos + way * (pace * fast * dt).min(goal.distance(pos));
         self.turn_to(i, way, dt);
         self.shift(i, to, dt);
@@ -412,12 +456,13 @@ impl ZombieManager {
             // AvP / Alien: Isolation reset: if a bold alien breaks sight for > 3.5 s, is wounded,
             // or is taking heavy fire near a wall, drop `bold` so it climbs walls/ceilings or vents!
             let under_fire = self.mind[i].suppressed > 0.22;
-            if c.bold && (c.unseen > 3.5 || ((weak || under_fire) && c.rest <= 0.0 && d > 5.0)) {
+            let escape_dist = if weak || under_fire { 3.5 } else { 5.0 };
+            if c.bold && (c.unseen > 3.5 || ((weak || under_fire) && c.rest <= 0.0 && d > escape_dist)) {
                 self.creep[i].bold = false;
             }
-            // AvP combat verticality: when spotted or taking gunfire near a wall, actively scramble
-            // UP onto the wall/ceiling to break the player's horizontal aim instead of running straight!
-            if (watched || under_fire) && c.rest <= 0.0 && d > 5.0 {
+            // AvP combat verticality: when spotted, wounded, or taking gunfire, actively scramble
+            // UP onto the wall/ceiling or into a duct to break the player's horizontal aim!
+            if (watched || under_fire || weak) && c.rest <= 0.0 && d > escape_dist {
                 if let Some((spot, into)) = self.foothold(pos).filter(|(s, _)| s.distance(pos) < 5.0) {
                     if under_fire || weak || !self.creep[i].bold {
                         self.creep[i].rest = REST;
@@ -426,7 +471,7 @@ impl ZombieManager {
                         return true;
                     }
                 }
-                if weak || (!self.creep[i].bold && d > 8.0) {
+                if weak || under_fire || (!self.creep[i].bold && d > 8.0) {
                     self.creep[i].rest = REST;
                     if self.slip_away(i, pos, p.pos, prey, world) {
                         return true;
