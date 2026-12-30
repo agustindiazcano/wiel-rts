@@ -34,8 +34,10 @@ use crate::game::world::World;
 
 pub mod streets;
 mod damage;
+mod fire;
 mod saloon;
 pub mod wheels;
+pub use fire::Flare;
 pub use wheels::{draw_tail_lamps, parked, profile, Parked};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -255,6 +257,7 @@ pub struct Vehicle {
     pub hp: f32,
     pub max_hp: f32,
     pub faults: damage::Faults,
+    pub blaze: fire::Blaze,
     /// Model, size and color of what has wheels.
     look: (MeshId, f32, [f32; 4]),
     /// Red lights on, for the brake and for the reverse.
@@ -300,7 +303,7 @@ impl Vehicle {
         Self {
             kind, pos: Vec3::new(at.x, y, at.y), vel: Vec3::ZERO, yaw, pitch: 0.0, roll: 0.0, power: 0.0, spin: 0.6, tilt: 0.0,
             selected: false, order: None, route: sea_route::Route::default(),
-            faults: Default::default(), fuel: 1.0, hp: max_hp, max_hp, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
+            faults: Default::default(), blaze: Default::default(), fuel: 1.0, hp: max_hp, max_hp, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
             ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, steady: false, sunk: 0.0,
         }
     }
@@ -315,7 +318,7 @@ impl Vehicle {
     }
 
     pub fn needs_repair(&self) -> bool {
-        self.hp > 0.0 && self.work_left() > 0.001
+        self.hp > 0.0 && !self.on_fire() && self.work_left() > 0.001
     }
 
     pub fn spec(&self) -> &'static Spec {
@@ -1321,6 +1324,11 @@ impl Vehicles {
     pub fn render(&self, renderer: &mut Renderer) {
         const MARK: [f32; 4] = [0.15, 1.3, 0.35, 1.8];
         let dt = self.last_dt;
+        // The engine has room for a few lights
+        let eye = renderer.camera_pos();
+        for v in self.list.iter().filter(|v| v.on_fire() && v.pos.distance_squared(eye) < 70.0 * 70.0).take(3) {
+            renderer.push_point_light(v.pos + Vec3::Y * 1.8, 11.0, [1.0, 0.48, 0.14], 3.0 + 0.6 * (self.time * 11.0 + v.pos.x).sin());
+        }
         for (i, v) in self.list.iter().enumerate() {
             let (rot, spin) = (v.rotation(), v.spin + i as f32 * 0.5);
             renderer.push_capsule_shadow(v.pos + Vec3::Y * 0.9, v.spec().body.0.clamp(0.9, 2.2));

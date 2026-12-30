@@ -180,7 +180,7 @@ pub const SETTINGS: [Setting; 13] = [
     setting("BUILDING", &["OFF", "ON"], 0),
 ];
 
-const KIND_COUNT: usize = 119;
+const KIND_COUNT: usize = 120;
 
 /// Something placed on the map that is not an object.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -300,6 +300,7 @@ pub const KINDS: [Kind; KIND_COUNT] = [
     kind("item_smoke", "SMOKE GREN.", What::Loose(ItemKind::Smoke)),
     kind("item_stun", "STUN GREN.", What::Loose(ItemKind::Stun)),
     kind("item_can", "JERRY CAN", What::Loose(ItemKind::JerryCan)),
+    kind("item_extinguisher", "EXTINGUISHER", What::Loose(ItemKind::Extinguisher)),
     kind("item_mag", "RIFLE MAG.", What::Loose(ItemKind::Mag(WeaponKind::AssaultRifle))),
     kind("item_rifle", "RIFLE", What::Loose(ItemKind::Weapon(WeaponKind::AssaultRifle))),
     kind("item_shotgun", "SHOTGUN", What::Loose(ItemKind::Weapon(WeaponKind::Shotgun))),

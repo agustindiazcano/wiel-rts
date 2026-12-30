@@ -1,0 +1,44 @@
+# The player inside a car that burns, then with the extinguisher, and the shop (--maps with an empty folder)
+fixeddt 0.016
+god on
+gfx photoreal
+map station
+quiet
+hud on
+tp -9.7 2
+drive
+frames 10
+garage burn
+frames 130
+cam fps
+frames 4
+screenshot sandbox/out/vfire_5_warning.png
+map station
+quiet
+tp -9.4 2
+give extinguisher
+bag on
+mouse 0.458 0.52 left
+frames 2
+screenshot sandbox/out/vfire_6_bag.png
+key enter on
+frames 2
+key enter off
+bag off
+cam fps
+look -1.57 -0.14
+garage burn
+frames 90
+fire on
+frames 40
+screenshot sandbox/out/vfire_7_spray.png
+frames 160
+fire off
+garage
+bag
+screenshot sandbox/out/vfire_8_saved.png
+shop on
+frames 12
+mouse 0.3 0.8 left
+frames 6
+screenshot sandbox/out/vfire_9_shop.png

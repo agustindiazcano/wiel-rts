@@ -1,6 +1,6 @@
 //! Damage and service of drivable ground vehicles. One unit of work is one hull point.
 use super::*;
-use crate::game::{models::chassis, ordnance::Ordnance};
+use crate::game::models::chassis;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Faults {
@@ -70,6 +70,8 @@ impl Vehicle {
         self.order = None;
         self.power = 0.0;
         self.faults.glass = 63;
+        // Its tank goes off later, if it has fuel (`fire.rs`)
+        self.ignite();
         true
     }
 
@@ -105,7 +107,7 @@ impl Vehicle {
 }
 
 impl Vehicles {
-    pub fn blast(&mut self, at: Vec3, radius: f32, damage: f32, ord: &mut Ordnance) {
+    pub fn blast(&mut self, at: Vec3, radius: f32, damage: f32) {
         use VehicleKind::*;
         if radius <= 0.0 || damage <= 0.0 {
             return;
@@ -130,9 +132,8 @@ impl Vehicles {
             if loss > 50.0 && v.saloon() {
                 v.faults.glass = 63;
             }
-            if v.hurt_hull(loss, closest.z > f * 0.6) {
-                ord.explosion(v.pos + Vec3::Y, 1.4);
-            }
+            v.hurt_hull(loss, closest.z > f * 0.6);
+            v.warm(loss / v.max_hp);
         }
     }
 }
@@ -171,7 +172,7 @@ mod tests {
         assert_eq!(cars.list[0].hp, 900.0);
         assert_eq!(cars.list[1].hp, 360.0);
         let at = cars.list[0].pos;
-        cars.blast(at, 5.0, 130.0, &mut Ordnance::default());
+        cars.blast(at, 5.0, 130.0);
         assert!(cars.list[0].hp > 890.0 && cars.list[1].hp > 290.0 && cars.list[2].hp < 100.0);
     }
 }

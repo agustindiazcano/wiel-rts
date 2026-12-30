@@ -87,16 +87,18 @@ pub enum ToolKind {
     Welder,
     RepairKit,
     Hammer,
+    Extinguisher,
 }
 
 impl ToolKind {
-    pub const ALL: [Self; 3] = [Self::Welder, Self::RepairKit, Self::Hammer];
+    pub const ALL: [Self; 4] = [Self::Welder, Self::RepairKit, Self::Hammer, Self::Extinguisher];
 
     pub fn item_kind(self) -> ItemKind {
         match self {
             Self::Welder => ItemKind::Welder,
             Self::RepairKit => ItemKind::RepairKit,
             Self::Hammer => ItemKind::Hammer,
+            Self::Extinguisher => ItemKind::Extinguisher,
         }
     }
 
@@ -105,6 +107,7 @@ impl ToolKind {
             Self::Welder => "WELDER",
             Self::RepairKit => "REPAIR",
             Self::Hammer => "HAMMER",
+            Self::Extinguisher => "EXTING.",
         }
     }
 }
@@ -125,6 +128,8 @@ pub enum ItemKind {
     Welder,
     RepairKit,
     Hammer,
+    /// Puts out vehicles, fires on the ground and people.
+    Extinguisher,
     /// Wooden planks for barricading windows and wooden doors.
     Planks,
     Bandage,
@@ -214,7 +219,7 @@ impl ItemKind {
         match self {
             Self::Weapon(w) | Self::Mag(w) => w.stats().mag as u16,
             Self::Armor(a) => a.max_durability(),
-            Self::Welder | Self::RepairKit => 100,
+            Self::Welder | Self::RepairKit | Self::Extinguisher => 100,
             Self::Planks => 4,
             Self::JerryCan => CAN_LITERS,
             Self::Gadget(Gadget::Sentry) => SENTRY_ROUNDS,
@@ -248,6 +253,7 @@ impl ItemKind {
             Self::Planks => (3, 1),
             Self::Medkit | Self::Defibrillator => (2, 2),
             Self::Food(Food::Water) => (1, 2),
+            Self::Extinguisher => (1, 3),
             Self::Food(Food::Bread) => (2, 1),
             Self::JerryCan => (2, 3),
             Self::Gadget(Gadget::Sentry) => (4, 3),
@@ -297,6 +303,7 @@ impl ItemKind {
             Self::Welder => (1.5, 0.5),
             Self::RepairKit => (2.0, 1.5),
             Self::Hammer => (1.2, 0.0),
+            Self::Extinguisher => (3.0, 6.0),
             Self::Planks => (0.0, 4.0),
             Self::Bandage => (0.1, 0.0),
             Self::Medkit => (1.5, 0.0),
@@ -361,6 +368,7 @@ impl ItemKind {
             Self::Welder => "WELDING TORCH",
             Self::RepairKit => "REPAIR KIT",
             Self::Hammer => "HAMMER",
+            Self::Extinguisher => "FIRE EXTINGUISHER",
             Self::Planks => "WOOD PLANKS",
             Self::Bandage => "BANDAGE",
             Self::Defibrillator => "DEFIBRILLATOR",
@@ -421,6 +429,7 @@ impl ItemKind {
             Self::Welder => Some(ToolKind::Welder),
             Self::RepairKit => Some(ToolKind::RepairKit),
             Self::Hammer => Some(ToolKind::Hammer),
+            Self::Extinguisher => Some(ToolKind::Extinguisher),
             _ => None,
         }
     }

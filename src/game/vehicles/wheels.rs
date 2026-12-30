@@ -463,13 +463,15 @@ impl Vehicle {
             _ => mesh,
         };
         let rot = self.rotation();
-        let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, self.pos);
-        let prev_m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, self.pos - self.vel * dt);
+        let sag = 0.025 * self.faults.flats.count_ones().min(4) as f32;
+        let at = self.pos - Vec3::Y * sag * scale;
+        let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, at);
+        let prev_m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, at - self.vel * dt);
         let (height, _) = self.spec().pick;
-        let tint = if self.hp <= 0.0 { [0.14, 0.12, 0.11, 1.0] } else { tint };
+        let tint = self.sooty(tint);
         let custom = self.saloon();
         if custom { self.draw_saloon(renderer, m); }
-        let motion = Motion { custom, flats: self.faults.flats, roll: self.spin, steer: self.steer, belts: self.belts };
+        let motion = Motion { custom, soot: self.blaze.char, sag, flats: self.faults.flats, roll: self.spin, steer: self.steer, belts: self.belts };
         chassis::draw_moving(renderer, mesh, &m, &prev_m, tint, self.pos + Vec3::Y * height, self.spec().body.2 + 1.3, motion);
         if (self.speed() > 0.5 || self.power > 0.1) && renderer.is_advanced() {
             let nose = self.spec().body.2 * scale;
@@ -513,14 +515,14 @@ impl Vehicles {
     pub fn wheels_near(&self, feet: Vec3) -> Option<usize> {
         let p = Vec2::new(feet.x, feet.z);
         let gap = |i: &usize| self.list[*i].gap(p);
-        (0..self.list.len()).filter(|i| self.list[*i].hp > 0.0 && self.list[*i].kind.rolls() && self.list[*i].sunk == 0.0 && (self.list[*i].pos.y - feet.y).abs() < 3.0 && self.list[*i].speed() < 2.0 && gap(i) < 1.6).min_by(|a, b| gap(a).total_cmp(&gap(b)))
+        (0..self.list.len()).filter(|i| self.list[*i].hp > 0.0 && !self.list[*i].on_fire() && self.list[*i].kind.rolls() && self.list[*i].sunk == 0.0 && (self.list[*i].pos.y - feet.y).abs() < 3.0 && self.list[*i].speed() < 2.0 && gap(i) < 1.6).min_by(|a, b| gap(a).total_cmp(&gap(b)))
     }
 
     /// Takes a parked car off the street and returns its place in the list.
     pub fn take(&mut self, car: &Parked, world: &mut World, allies: &AllyManager) -> Option<usize> {
         let v = Vehicle::from_parked(car)?;
         world.take(&car.spot);
-        let idle = |i: &usize| self.list[*i].kind.rolls() && self.driving != Some(*i) && allies.allies.iter().all(|a| a.seat.map(|s| s.0 as usize) != Some(*i) && a.boarding != Some(*i as u8));
+        let idle = |i: &usize| self.list[*i].kind.rolls() && !self.list[*i].on_fire() && self.driving != Some(*i) && allies.allies.iter().all(|a| a.seat.map(|s| s.0 as usize) != Some(*i) && a.boarding != Some(*i as u8));
         let far = |i: &usize| self.list[*i].xz().distance_squared(v.xz());
         let old = (0..self.list.len()).filter(idle).max_by(|a, b| far(a).total_cmp(&far(b))).filter(|_| self.list.len() >= LEFT_BEHIND);
         Some(match old {

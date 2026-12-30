@@ -50,7 +50,7 @@ impl Focus {
             Mag(_) => Self::Ammo,
             Grenade | Smoke | Stun | Flashbang | BreachCharge | Gadget(_) => Self::Ordnance,
             Food(_) | Ration | Bandage | Medkit | Defibrillator | Adrenaline => Self::Aid,
-            Armor(_) | JerryCan | Welder | RepairKit | Hammer | Planks => Self::Gear,
+            Armor(_) | JerryCan | Welder | RepairKit | Hammer | Extinguisher | Planks => Self::Gear,
         }
     }
 }
@@ -817,6 +817,7 @@ fn describe(i: &Item, out: &mut StackText<128>) -> std::fmt::Result {
         ItemKind::Welder => write!(out, "FUEL {}/100   WELD/UNWELD DOORS AND REPAIR METAL", i.count),
         ItemKind::RepairKit => write!(out, "PARTS {}/100   REPAIRS VEHICLES AND CONSTRUCTIONS", i.count),
         ItemKind::Hammer => out.write_str("BARRICADE WINDOWS AND WOOD DOORS WITH PLANKS"),
+        ItemKind::Extinguisher => write!(out, "LEFT {}/100   PUTS OUT VEHICLES, FIRES AND PEOPLE", i.count),
         ItemKind::Planks => write!(out, "{} PLANKS   USED BY HAMMER TO BARRICADE OPENINGS", i.count),
         ItemKind::Food(_) => {
             let (heal, rest) = i.kind.relief().unwrap_or_default();
@@ -894,6 +895,7 @@ fn drawing(kind: ItemKind) -> (Strokes, [f32; 3]) {
         ItemKind::Welder => (&[[0.14, 0.42, 0.52, 0.22, 1.0], [0.66, 0.46, 0.24, 0.10, 1.5], [0.26, 0.64, 0.14, 0.24, 0.7], [0.84, 0.42, 0.10, 0.18, 2.0]], [0.86, 0.46, 0.14]),
         ItemKind::RepairKit => (&[[0.12, 0.28, 0.76, 0.54, 1.0], [0.36, 0.16, 0.28, 0.12, 0.7], [0.24, 0.48, 0.52, 0.10, 1.6], [0.44, 0.36, 0.12, 0.34, 1.4]], [0.72, 0.22, 0.18]),
         ItemKind::Hammer => (&[[0.16, 0.48, 0.54, 0.14, 1.0], [0.66, 0.22, 0.20, 0.56, 1.4]], [0.58, 0.40, 0.22]),
+        ItemKind::Extinguisher => (&[[0.30, 0.24, 0.40, 0.66, 1.0], [0.40, 0.14, 0.20, 0.10, 0.4], [0.58, 0.10, 0.22, 0.06, 0.3], [0.30, 0.44, 0.40, 0.16, 2.0]], [0.78, 0.10, 0.08]),
         ItemKind::Planks => (&[[0.08, 0.22, 0.84, 0.18, 1.0], [0.08, 0.44, 0.84, 0.18, 0.85], [0.08, 0.66, 0.84, 0.18, 1.1]], [0.64, 0.46, 0.24]),
         ItemKind::Bandage => (&[[0.18, 0.30, 0.64, 0.40, 1.0], [0.44, 0.36, 0.12, 0.28, 0.0], [0.36, 0.44, 0.28, 0.12, 0.0]], [0.88, 0.86, 0.78]),
         ItemKind::Medkit => (&[[0.12, 0.26, 0.76, 0.56, 1.0], [0.38, 0.17, 0.24, 0.09, 0.6], [0.44, 0.36, 0.12, 0.36, 0.0], [0.32, 0.48, 0.36, 0.12, 0.0]], [0.88, 0.88, 0.84]),

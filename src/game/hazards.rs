@@ -21,7 +21,10 @@ use super::ordnance::Ordnance;
 use super::sound::bank::Sfx;
 use super::world::{Spot, StaticProp, World};
 use super::zombie::Hurt;
+use super::items::ItemKind;
 use super::{infection, Game};
+
+mod motors;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Stuff {
@@ -168,6 +171,9 @@ pub struct Hazards {
     beat: f32,
     /// Time for the next flames.
     lick: bool,
+    /// Pool that is looked at for parked cars, and part of a unit of the extinguisher that was spent.
+    turn: usize,
+    spent: f32,
 }
 
 /// What a drum holds, by its color.
@@ -205,6 +211,8 @@ impl Default for Hazards {
             hits: Vec::with_capacity(128),
             beat: 0.0,
             lick: false,
+            turn: 0,
+            spent: 0.0,
         }
     }
 }
@@ -597,6 +605,7 @@ impl Game {
                 }
             }
         }
+        self.burn_vehicles(dt);
         for k in 0..self.hazards.events.len() {
             match self.hazards.events[k] {
                 Event::Blast(at, radius, damage, size) => {
@@ -632,7 +641,8 @@ impl Game {
         let eye = self.camera.eye_position();
         self.hazards.breathe(&mut self.ordnance, &self.world, eye);
         self.allies.dangers.clear();
-        self.allies.dangers.extend(self.hazards.dangers().take(48));
+        let cars = self.vehicles.list.iter().filter(|v| v.on_fire()).map(|v| (v.xz(), if v.until_blast().is_some() { 7.0 } else { 3.0 }));
+        self.allies.dangers.extend(cars.chain(self.hazards.dangers()).take(48));
     }
 
     /// Conditions of every body, and the damage they do.

@@ -469,6 +469,10 @@ impl Game {
                 self.repair_nearest(ppos, 55.0 * dt);
                 false
             }
+            ToolKind::Extinguisher => {
+                self.spray_extinguisher(dt);
+                false
+            }
             ToolKind::Hammer => {
                 if let Some(oi) = self.world.barriers.nearest(ppos, WORK_REACH) {
                     if self.world.barriers.list[oi].is_barricadable() {
