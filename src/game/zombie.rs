@@ -575,7 +575,7 @@ pub struct ZombieManager {
     /// Active `(hostile_idx, prey_idx)` pairs where a predator has pinned a victim to the ground.
     pub pins: Vec<(usize, usize)>,
     /// Where the wounded left blood, until somebody paints it.
-    pub stains: Vec<Vec3>,
+    pub stains: Vec<(Vec3, Vec2)>,
     /// Macro Pack Tactical Director (attrition reorganization + Dead Space Ambush Director).
     pub director: TacticalDirector,
     /// Round-robin cursor & frame counter for staggered meso AI think budgets and LOD.

@@ -38,6 +38,13 @@ pub struct Load {
 }
 
 impl ZombieManager {
+    /// Position and blood type of the foe corpse currently held/dragged by the player.
+    pub fn held_drag_info(&self) -> Option<(Vec3, crate::game::effects::BloodKind)> {
+        let i = self.held?.index;
+        let k = *self.kind.get(i)?;
+        Some((self.feet(i), crate::game::effects::BloodKind::of_hostile(k, k.is_xeno(self.kin(i)))))
+    }
+
     /// Alive and in the fight.
     pub(super) fn fights(&self, i: usize) -> bool {
         self.death_timer[i] < 0.0 && self.flesh[i].wound.is_none()
@@ -96,7 +103,7 @@ impl ZombieManager {
             self.yaw[i] = turn_to(self.yaw[i], vel, dt);
             self.walk_phase[i] += dt * vel.length() * 5.0;
             if w.crawl.moved(dt, next.distance(pos)) && self.stains.len() < self.stains.capacity() {
-                self.stains.push(self.feet(i));
+                self.stains.push((self.feet(i), vel.normalize_or(glam::Vec2::Y)));
             }
         }
         self.flesh[i].wound = Some(w);
