@@ -3,6 +3,14 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## AI Training Maps & Playstyle Imitation (2026-12-30, [docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md))
+
+- [ ] 🟡 **AI training from the main menu (3-level pipeline across Zombies, Aliens, Chimeras, and Humans)** ([docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md)):
+  - **Menu entry & training maps**: add an `AI TRAINING` button in `src/game/menu.rs` opening a selector for focused training maps (**Human Squads vs. Human Squads** as the initial pilot map, plus Bottleneck, Open Field with Cover & Elevation, Urban / Close-Quarters, and Macro / Multi-Front), faction (`Humans | Zombies | Aliens | Chimeras`), mode (`Imitate` / `Counter-Tactic`), and active profile, with quick restart.
+  - **Level 1 (Telemetry + Heatmaps)**: zero-alloc tactical event recorder (absolute map coordinates + context-relative features, `game_p50 == 0`) and offline CLI analyzer for per-faction heatmaps and playstyle reports.
+  - **Level 2 (Calibrated Utility AI)**: per-faction `FactionProfile` parameter sets over `TacticalDirector`, `Wits`/`ScheduleId`, and `squad.rs`, calibrated offline against recorded player sessions.
+  - **Level 3 (Hybrid Behavioral Cloning)**: compact offline-trained model (GBDT or small `f32` MLP exported to static pure-Rust weights, zero heap) predicting high-level tactical intent with confidence-gated fallback to Level 2 and a lightweight DAgger correction loop.
+
 ## Enemy AI (2026-12-30, PR #144)
 
 - [x] Enemy riflemen fight again: one bullet close by no longer pins them, they leave cover from where they cannot fire, and at most three take windows, only within the reach of their weapon.

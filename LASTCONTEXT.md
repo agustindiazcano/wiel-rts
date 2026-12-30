@@ -9,6 +9,10 @@
 - Joined with `main`: the previous position of the creatures comes from `creature_previous`, and the new creatures use it too.
 - Not played by hand after joining `main`: the author tries it on another PC.
 
+## AI training maps & playstyle imitation plan (2026-12-30, branch `docs/ai-training-plan`)
+- Added [docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md) and logged the roadmap in `PENDING.md` for a main-menu `AI TRAINING` flow with dedicated training maps (starting with a **Human Squads vs. Human Squads** pilot map, plus Bottleneck, Open Field, Urban, and Macro) and a 3-level progressive pipeline (Level 1 zero-alloc telemetry/heatmaps -> Level 2 calibrated per-faction Utility AI profiles -> Level 3 compact hybrid Behavioral Cloning) tailored to Humans, Zombies, Aliens, and Chimeras.
+- Documentation-only change; no code or runtime behavior was modified.
+
 ## Locomotion with contact and recovery memory (2026-12-30, branch `feat/locomotion-weight-transfer`)
 - The existing human clip/IK solver keeps the clips, weapons, game movement speeds and AI. Feet remember their targets in world axes; the pelvis can lag a sharp heading change, the centre of mass responds to acceleration/braking by at most 32 mm, and recovery limits both the rise of the pelvis and extension of the airborne knee. The latter fades out at sprint speed and at ground contact. Seated, prone, carried, swimming/resting and maimed special paths retain their own poses or reset the contact history.
 - The same memory now applies to human field units in addition to the player and squad: civilians, crowd, crew, garrison, beach walkers, venue guests, Normandy troops and hostile riflemen. For civilian clothing/body scales, foot locking uses normalized skeleton units. The gun heading is tested against the pose without memory. No heap allocation inside the per-person pose update.
