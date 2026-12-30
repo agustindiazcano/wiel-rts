@@ -873,7 +873,7 @@ impl Squad {
             }
         }
         let from = allies[i].pos;
-        let s = Search { from, threat, anchor, leash, gap: CLOSE + 1.0, low_only: false, advance };
+        let s = Search { from, threat, anchor, leash, gap: CLOSE + 1.0, low_only: false, advance, foe: false };
         // Better what is reached in a straight run.
         let destination = allies[i].order_pos.filter(|&goal| goal != anchor && allies[i].brain.pressure < 0.65);
         // Not out of the reach of the player, or it would come back at once.
@@ -973,7 +973,7 @@ pub fn man_cover(allies: &mut [Ally], world: &World, goal: Vec2, threat: Vec2) -
     let mut assigned = [usize::MAX; 32];
     let mut next = 0;
     for _ in 0..n {
-        let s = Search { from: goal, threat, anchor: goal, leash: order_reach(n), gap: 6.0, low_only: false, advance: 0.0 };
+        let s = Search { from: goal, threat, anchor: goal, leash: order_reach(n), gap: 6.0, low_only: false, advance: 0.0, foe: false };
         let Some(spot) = cover::find(world, &s, &taken[..got.min(taken.len())], |_| 0.0) else { break };
         // Nearby soldiers get the tank corners even when the rest of the
         // selected landing platoon is still coming up from the water.

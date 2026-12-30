@@ -59,43 +59,49 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     let is_dying = death_t > 0.001;
     let alive_mult = select(1.0, 0.0, is_dying);
     let gait = sin(walk_phase);
+    let gait_c = cos(walk_phase);
     let swing = gait * alive_mult;
-    let bob = abs(gait) * select(0.055, 0.075, is_quad) * alive_mult;
+    // Cheetah-like vertical bound for quadruped Runners; springy feline stride for bipeds.
+    let bob = select(abs(gait) * 0.075, max(0.0, -gait_c) * 0.13 + abs(gait) * 0.04, is_quad) * alive_mult;
 
     let hip_pivot = vec3<f32>(0.0, 0.76, 0.0);
     let neck_pivot = vec3<f32>(0.0, 1.44, 0.02);
     let tail_root = vec3<f32>(0.0, 0.78, -0.18);
     let tail_mid = vec3<f32>(0.0, 0.86, -1.15);
 
-    // Crawling, all of them lie on the belly and pull with the arms.
-    let lean = mix(select(0.24, 1.18, is_quad), 1.36, crawl);
-    let body_drop = mix(select(0.0, 0.28, is_quad), 0.50, crawl);
+    // Dynamic spine flexion: bipeds hunch aggressively forward and twist hips; quadrupeds flex/extend like panthers!
+    let spine_flex = select(gait_c * 0.07, gait_c * 0.24, is_quad) * alive_mult * (1.0 - crawl);
+    let torso_yaw = select(swing * 0.17, swing * 0.09, is_quad) * (1.0 - crawl);
+    let torso_sc = sin_cos(torso_yaw);
+    let lean = mix(select(0.50, 1.16, is_quad) + spine_flex, 1.38, crawl);
+    let body_drop = mix(select(0.08, 0.30, is_quad), 0.50, crawl);
 
     var q = Posed(vert.pos, vert.normal.xyz);
     var blow = blow_of(inst.inst_color.a);
     blow.far = blow.far * alive_mult * (1.0 - crawl);
-    let fights = !is_dying && death_t < -1.02 && death_t > -2.08;
+    let spitting = !is_dying && death_t < -2.75 && death_t > -3.05;
+    let fights = (!is_dying && death_t < -1.02 && death_t > -2.08) || spitting;
     let beat = scene.camera_pos.w + inst.pos_scale.x * 0.37 + inst.pos_scale.z * 0.53;
     if (baked == 8 || baked == 9) {
-        // They open slowly, shut at once, and do not stop while it eats
+        // Predatory inner jaws/mandibles snap faster and wider while hunting/mauling.
         let s = select(-1.0, 1.0, baked == 9);
-        let t = fract(beat * select(0.55, 2.6, fights));
-        let open = smoothstep(0.0, 0.55, t) * smoothstep(1.0, 0.86, t);
-        let a = s * (open * select(0.42, 0.68, fights) - 0.05) * alive_mult;
+        let t = fract(beat * select(0.95, 3.4, fights));
+        let open = smoothstep(0.0, 0.45, t) * smoothstep(1.0, 0.84, t);
+        let a = s * (open * select(0.50, 0.76, fights) - 0.04) * alive_mult;
         let joint = vec3<f32>(s * 0.052, 1.545, 0.285);
         q.p = joint + rot_y(q.p - joint, sin_cos(a));
         q.n = rot_y(q.n, sin_cos(a));
     } else if (baked == 10 || baked == 11) {
         let s = select(-1.0, 1.0, baked == 11);
-        q = turn(q, vec3<f32>(s * 0.115, 1.12, 0.06), (sin(beat * 3.1 + s) * 0.16 + select(0.0, sin(beat * 15.0 + s * 1.5) * 0.45, fights)) * alive_mult);
+        q = turn(q, vec3<f32>(s * 0.115, 1.12, 0.06), (sin(beat * 4.2 + s) * 0.22 + select(0.0, sin(beat * 18.0 + s * 1.5) * 0.55, fights)) * alive_mult);
     } else if (baked == 1) {
-        // The feelers taste the air
+        // Sensory feelers twitch alertly
         let far = smoothstep(0.30, 0.60, q.p.z) * smoothstep(1.60, 1.68, q.p.y + max(q.p.z - 0.40, 0.0) * 0.6);
-        q.p.x = q.p.x + sin(beat * 4.3 + sign(q.p.x) * 1.4) * 0.05 * far * alive_mult;
-        q.p.y = q.p.y + cos(beat * 3.7 + sign(q.p.x) * 0.8) * 0.045 * far * alive_mult;
+        q.p.x = q.p.x + sin(beat * 5.2 + sign(q.p.x) * 1.4) * 0.055 * far * alive_mult;
+        q.p.y = q.p.y + cos(beat * 4.4 + sign(q.p.x) * 0.8) * 0.05 * far * alive_mult;
     } else if (baked == 0) {
-        // The thorax pumps
-        let k = 1.0 + 0.022 * sin(beat * 2.3) * alive_mult * smoothstep(1.00, 1.16, q.p.y) * smoothstep(1.36, 1.28, q.p.y);
+        // Heaving predatory thorax
+        let k = 1.0 + 0.028 * sin(beat * 3.1) * alive_mult * smoothstep(1.00, 1.16, q.p.y) * smoothstep(1.36, 1.28, q.p.y);
         q.p.x = q.p.x * k;
         q.p.z = q.p.z * k;
     }
@@ -114,38 +120,44 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
         let sign_s = select(1.0, -1.0, part == 5);
         let pivot = vec3<f32>(side, 0.76, -0.02);
         if (is_quad) {
-            let gallop_leg = -sin(walk_phase + select(0.0, 0.16, part == 5)) * 0.85 * alive_mult;
-            // Crouch: compress the leg below the hip before rotating it.
+            let gallop_leg = -sin(walk_phase + select(0.0, 0.22, part == 5)) * 1.15 * alive_mult;
+            let knee_tuck = max(0.0, cos(walk_phase + select(0.0, 0.22, part == 5))) * 0.55 * alive_mult * (1.0 - crawl);
             q.p.y = pivot.y + (q.p.y - pivot.y) * 0.72;
-            q = turn(q, pivot, mix(0.42 + gallop_leg, 1.40 + gallop_leg * 0.15, crawl));
-            q.p.y = q.p.y - body_drop + bob * 0.5;
+            q = turn(q, vec3<f32>(side * 1.15, 0.48, 0.12), knee_tuck * smoothstep(0.54, 0.36, vert.pos.y));
+            q = turn(q, pivot, mix(0.46 + gallop_leg, 1.40 + gallop_leg * 0.15, crawl));
+            q.p.y = q.p.y - body_drop + bob * 0.55;
         } else {
-            // The knee folds while the leg comes ahead
+            // High feline knee lift + long sprint stride
             let lift = max(0.0, cos(walk_phase + select(PI, 0.0, part == 5))) * alive_mult * (1.0 - crawl);
-            q = turn(q, vec3<f32>(side * 1.28, 0.455, 0.175), lift * 0.55 * smoothstep(0.54, 0.40, vert.pos.y));
-            q = turn(q, pivot, mix(sign_s * swing * 0.62, 1.40 + sign_s * swing * 0.10, crawl));
-            q.p.y = q.p.y - body_drop;
+            q = turn(q, vec3<f32>(side * 1.28, 0.455, 0.175), lift * 0.82 * smoothstep(0.54, 0.38, vert.pos.y));
+            q = turn(q, pivot, mix(sign_s * swing * 0.84, 1.40 + sign_s * swing * 0.10, crawl));
+            q.p.y = q.p.y - body_drop + bob * 0.35;
         }
     } else if (part == 2 || part == 3) {
         let side = select(-0.30, 0.30, part == 3);
         let sign_s = select(1.0, -1.0, part == 3);
         let pivot = vec3<f32>(side, 1.32, 0.04);
         if (is_quad) {
-            let gallop_arm = sin(walk_phase + 0.6 + select(0.0, 0.15, part == 3)) * 0.75 * alive_mult;
+            let gallop_arm = sin(walk_phase + 0.55 + select(0.0, 0.20, part == 3)) * 1.05 * alive_mult;
             q = turn(q, pivot, -lean + gallop_arm);
         } else {
-            q = turn(q, pivot, mix(-0.85 + sign_s * swing * 0.35, -2.2 + sign_s * swing * 0.6, crawl));
+            // Predatory reaching claws with aggressive alternating slash-pump
+            let slash = select(sign_s * swing * 0.62, sin(beat * 16.0 + sign_s * 1.6) * 0.85, fights);
+            q = turn(q, pivot, mix(-1.12 + slash, -2.2 + sign_s * swing * 0.6, crawl));
         }
+        q = Posed(hip_pivot + rot_y(q.p - hip_pivot, torso_sc), rot_y(q.n, torso_sc));
         q = struck(turn(q, hip_pivot, lean), hip_pivot, blow);
         q.p.y = q.p.y - body_drop + bob;
     } else if (part == 6 || part == 7) {
-        let yaw1 = sin_cos(sin(walk_phase * 1.65) * 0.48 * alive_mult);
+        // Scorpion counter-balancing whip tail: arches up menacingly during combat poses!
+        let tail_arch = select(0.0, 0.55, !is_dying && death_t < -0.01);
+        let yaw1 = sin_cos(sin(walk_phase * 1.45) * 0.58 * alive_mult);
         // Dying: cancel the body fall so the tail drops flat behind the corpse.
-        let pitch1 = sin_cos(cos(walk_phase * 1.3) * 0.22 * alive_mult - max(death_t, 0.0) * 1.42);
+        let pitch1 = sin_cos((cos(walk_phase * 1.45) * 0.28 + tail_arch) * alive_mult - max(death_t, 0.0) * 1.42);
 
         if (part == 7) {
-            let yaw2 = sin_cos(sin(walk_phase * 1.65 - 1.1) * 0.72 * alive_mult);
-            let pitch2 = sin_cos(cos(walk_phase * 1.3 - 0.8) * 0.35 * alive_mult);
+            let yaw2 = sin_cos(sin(walk_phase * 1.45 - 1.25) * 0.88 * alive_mult);
+            let pitch2 = sin_cos((cos(walk_phase * 1.45 - 0.9) * 0.42 + tail_arch * 0.7) * alive_mult);
             q.p = tail_mid + rot_y(rot_x(q.p - tail_mid, pitch2), yaw2);
             q.n = rot_y(rot_x(q.n, pitch2), yaw2);
         }
@@ -155,12 +167,17 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
 
         let attached_root = hip_pivot + rot_x(tail_root - hip_pivot, sin_cos(lean));
         q.p = q.p + (attached_root - tail_root);
-        q.p.y = q.p.y - body_drop + bob * 0.8;
+        q.p.y = q.p.y - body_drop + bob * 0.85;
     } else {
         if (part == 1) {
             q = struck_head(q, neck_pivot, blow);
-            q = turn(q, neck_pivot, mix(select(-0.14, -0.82, is_quad), -0.95, crawl));
+            // Stabilize predator head against torso lean & twist so eyes stay locked onto prey!
+            let head_pitch = mix(select(-0.36 - spine_flex * 0.7, -0.92 - spine_flex * 0.85, is_quad), -0.95, crawl);
+            q = turn(q, neck_pivot, head_pitch);
+            let head_counter = sin_cos(-torso_yaw * 0.75);
+            q = Posed(neck_pivot + rot_y(q.p - neck_pivot, head_counter), rot_y(q.n, head_counter));
         }
+        q = Posed(hip_pivot + rot_y(q.p - hip_pivot, torso_sc), rot_y(q.n, torso_sc));
         q = struck(turn(q, hip_pivot, lean), hip_pivot, blow);
         q.p.y = q.p.y - body_drop + bob;
     }
@@ -171,21 +188,35 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     } else if (death_t < -0.01) {
         // Negative anim_params.z encodes alive combat poses: pounce, pin-maul, coil/climb, lateral dodge.
         if (death_t > -1.05) {
-            // Mid-air pounce lunge: body stretches horizontally forward.
-            q = turn(q, hip_pivot, 0.65);
-            q.p.z = q.p.z + 0.12;
+            // Mid-air pounce lunge: full horizontal aerodynamic stretch!
+            q = turn(q, hip_pivot, 0.92);
+            q.p.z = q.p.z + 0.18;
+            q.p.y = q.p.y - 0.10;
         } else if (death_t > -2.05) {
-            // Pinning maul frenzy: low over victim, lunging downward with rapid strikes.
+            // Pinning maul frenzy: low over victim, rapid vicious strikes.
             let pulse = (-death_t - 1.5);
-            q = turn(q, hip_pivot, 0.95 + pulse * 0.35);
-            q.p.y = q.p.y - 0.38;
+            q = turn(q, hip_pivot, 1.05 + pulse * 0.42);
+            q.p.y = q.p.y - 0.42;
+        } else if (death_t > -2.75) {
+            // Coiled ambush / stalking predator crouch.
+            q.p.y = q.p.y * 0.70;
+            q = turn(q, hip_pivot, 0.54);
         } else if (death_t > -3.05) {
-            // Coiled ambush / wall-climb crouch.
-            q.p.y = q.p.y * 0.78;
-            q = turn(q, hip_pivot, 0.32);
+            // Acid-Spitter rearing-back & whip-forward spit heave animation!
+            let spit_phase = clamp((-death_t - 2.75) * 3.8, 0.0, 1.0);
+            let heave = mix(0.45, -0.34, spit_phase);
+            q = turn(q, hip_pivot, heave);
+            if (part == 1) {
+                q = turn(q, neck_pivot, mix(0.28, -0.45, spit_phase));
+                q.p.z = q.p.z + (1.0 - spit_phase) * 0.18;
+            } else if (part == 6 || part == 7) {
+                // Tail whips high overhead like a scorpion while spitting!
+                q = turn(q, tail_root, 0.55);
+            }
         } else {
-            // Lateral dodge bank.
-            q.p.x = q.p.x + (q.p.y - 0.5) * 0.28;
+            // Athletic lateral dodge bank.
+            q.p.x = q.p.x + (q.p.y - 0.45) * 0.42;
+            q.p.y = q.p.y * 0.88;
         }
     }
     // Marks of lurk.rs. Up a wall that it has in front, and hanging from a ceiling 1.35 over its place.

@@ -83,9 +83,11 @@ pub struct Nav {
     prey: Vec<u16>,
     prey_area: Window,
     prey_timer: f32,
-    /// Half-resolution (2 m) threat-weighted flanking flow field (Dial's Algorithm).
+    /// Half-resolution (2 m) threat-weighted flanking flow fields (Dial's Algorithm):
+    /// `prey_flank` favors the left pincer, `prey_flank_r` favors the right pincer.
     flank_span: usize,
     prey_flank: Vec<u16>,
+    prey_flank_r: Vec<u16>,
     /// Half-resolution (2 m) breach-aware weighted flow field (traverses `wall_cost < 255`).
     prey_breach: Vec<u16>,
     /// Alternates flanking vs breach rebuilds so only one weighted flood runs per cycle.
@@ -161,8 +163,10 @@ fn flood(size: usize, blocked: &[bool], area: Window, seeds: impl Iterator<Item 
 }
 
 /// Zero-allocation Dial's Algorithm weighted flood on a 2 m half-resolution window.
-/// `breach == false`: impassable wherever `blocked` is true; adds tactical threat cost.
+/// `breach == false`: impassable wherever `blocked` is true; adds tactical threat cost + optional
+/// left/right pincer half-plane bias (`flank_bias`: `-1` left, `+1` right, `0` neutral).
 /// `breach == true`: allows traversing cells with `wall_cost < WALL_SOLID` at `+wall_cost/2`.
+#[allow(clippy::too_many_arguments)]
 fn flood_weighted(
     size: usize,
     blocked: &[bool],
@@ -174,6 +178,7 @@ fn flood_weighted(
     dist: &mut [u16],
     buckets: &mut [Vec<u32>],
     breach: bool,
+    flank_bias: i8,
 ) {
     dist.fill(FAR);
     for b in buckets.iter_mut() {
@@ -198,6 +203,8 @@ fn flood_weighted(
         return;
     }
 
+    let (v_pos, v_fwd) = tactical.primary_viewer();
+    let v_perp = v_fwd.perp();
     let mut cur_dist = 0usize;
     let max_dist = (FAR - 256) as usize;
     while active > 0 && cur_dist < max_dist {
@@ -236,8 +243,20 @@ fn flood_weighted(
                 };
                 let world_p = center(size, fi) + Vec2::splat(0.5);
                 let threat = tactical.threat_at(world_p) as usize;
-                // Base step = 4 (2 m); threat adds up to +24; wall adds up to +100.
-                let step = (4 + (threat / if breach { 16 } else { 10 }) + extra_wall).min(DIAL_BUCKETS - 1);
+                // Dual-pincer half-plane bias: penalize the opposite flank side so left & right
+                // fields split packs into two distinct flanking prongs instead of one conga line.
+                let side_pen = if flank_bias != 0 {
+                    let rel = world_p - v_pos;
+                    if rel.length_squared() > 25.0 && rel.dot(v_perp) * (flank_bias as f32) < 0.0 {
+                        7usize
+                    } else {
+                        0usize
+                    }
+                } else {
+                    0usize
+                };
+                // Base step = 4 (2 m); threat adds up to +85 (strong enough to route around sight/fire cones!).
+                let step = (4 + (threat / if breach { 12 } else { 3 }) + side_pen + extra_wall).min(DIAL_BUCKETS - 1);
                 let nd = cur_dist + step;
                 if nd < max_dist {
                     let ni = ny * flank_span + nx;
@@ -268,6 +287,7 @@ impl Nav {
             prey_timer: 0.0,
             flank_span: 0,
             prey_flank: Vec::new(),
+            prey_flank_r: Vec::new(),
             prey_breach: Vec::new(),
             prey_cycle: 0,
             dial_buckets: (0..DIAL_BUCKETS).map(|_| Vec::new()).collect(),
@@ -300,6 +320,7 @@ impl Nav {
         self.flank_span = (self.span + 1) / 2;
         let fcells = self.flank_span * self.flank_span;
         self.prey_flank = vec![FAR; fcells];
+        self.prey_flank_r = vec![FAR; fcells];
         self.prey_breach = vec![FAR; fcells];
         self.prey_cycle = 0;
         // Pre-allocate Dial buckets so weighted floods never allocate during gameplay.
@@ -698,6 +719,7 @@ impl Nav {
             let Some(first) = prey.next() else {
                 self.prey.fill(FAR);
                 self.prey_flank.fill(FAR);
+                self.prey_flank_r.fill(FAR);
                 self.prey_breach.fill(FAR);
                 return;
             };
@@ -715,9 +737,10 @@ impl Nav {
             }
             let seeds = &seed_buf[..n_seeds];
             flood(size, &self.blocked, self.prey_area, seeds.iter().copied(), &mut self.prey, &mut self.queue);
-            // Alternate 2 m weighted flanking and breach floods to keep CPU cost tiny.
+            // Alternate left-flank, right-flank, and breach floods so only one weighted flood runs per cycle.
             self.prey_cycle = self.prey_cycle.wrapping_add(1);
-            if self.prey_cycle % 2 == 1 || !self.has_breachable {
+            let phase = if self.has_breachable { self.prey_cycle % 3 } else { self.prey_cycle % 2 };
+            if phase == 1 {
                 flood_weighted(
                     size,
                     &self.blocked,
@@ -729,6 +752,21 @@ impl Nav {
                     &mut self.prey_flank,
                     &mut self.dial_buckets,
                     false,
+                    -1,
+                );
+            } else if phase == 0 {
+                flood_weighted(
+                    size,
+                    &self.blocked,
+                    &self.wall_cost,
+                    &self.tactical,
+                    self.prey_area,
+                    self.flank_span,
+                    seeds,
+                    &mut self.prey_flank_r,
+                    &mut self.dial_buckets,
+                    false,
+                    1,
                 );
             } else {
                 flood_weighted(
@@ -742,12 +780,20 @@ impl Nav {
                     &mut self.prey_breach,
                     &mut self.dial_buckets,
                     true,
+                    0,
                 );
             }
         }
     }
 
-    /// Direction downhill in a 2 m half-resolution weighted field.
+    /// Refreshes tactical sight cones using `Nav`'s 2D wall occlusion so cover blocks sight heat.
+    pub fn refresh_sight(&mut self, viewers: &[crate::game::tactics_grid::Viewer]) {
+        let size = self.size;
+        let blocked = &self.blocked;
+        self.tactical.refresh_sight_occluded(viewers, |p| size > 0 && blocked[cell(size, p)]);
+    }
+
+    /// Direction downhill in a 2 m half-resolution weighted field with obstacle & corner-cutting guards.
     fn descend_coarse(&self, dist: &[u16], p: Vec2, allow_breach: bool) -> Option<(Vec2, u8)> {
         let i = cell(self.size, p);
         let l = self.prey_area.local(self.size, i)?;
@@ -757,6 +803,14 @@ impl Nav {
         if here == FAR && !allow_breach {
             return None;
         }
+        let coarse_open = |qx: usize, qy: usize| -> bool {
+            let fx = (self.prey_area.x + qx * 2).min(self.size - 1);
+            let fy = (self.prey_area.y + qy * 2).min(self.size - 1);
+            let fi = fy * self.size + fx;
+            let fi_r = fy * self.size + (fx + 1).min(self.size - 1);
+            let fi_d = (fy + 1).min(self.size - 1) * self.size + fx;
+            !self.blocked[fi] || !self.blocked[fi_r] || !self.blocked[fi_d]
+        };
         let mut best = (here, None::<(usize, usize, u8)>);
         for dy in -1i32..=1 {
             for dx in -1i32..=1 {
@@ -768,6 +822,14 @@ impl Nav {
                     continue;
                 }
                 let (nx, ny) = (nx as usize, ny as usize);
+                if !allow_breach {
+                    if !coarse_open(nx, ny) {
+                        continue;
+                    }
+                    if dx != 0 && dy != 0 && (!coarse_open(nx, cy) || !coarse_open(cx, ny)) {
+                        continue;
+                    }
+                }
                 let d = dist[ny * self.flank_span + nx];
                 if d < best.0 {
                     let fx = (self.prey_area.x + nx * 2).min(self.size - 1);
@@ -788,11 +850,24 @@ impl Nav {
     /// Threat-aware hunting direction: only takes the straight-line `clear()` bypass when the
     /// tactical threat along `[from, goal]` is below `courage`; otherwise follows `prey_flank`.
     pub fn hunt_flank(&mut self, from: Vec2, goal: Vec2, courage: u8) -> Vec2 {
+        self.hunt_flank_side(from, goal, courage, -1)
+    }
+
+    /// Dual-pincer threat-aware hunting direction (`side < 0`: left field, `side > 0`: right field).
+    pub fn hunt_flank_side(&mut self, from: Vec2, goal: Vec2, courage: u8, side: i8) -> Vec2 {
         let direct = (goal - from).normalize_or_zero();
         if self.clear(from, goal) && self.tactical.line_threat(from, goal) < courage {
             return direct;
         }
-        if let Some((way, _)) = self.descend_coarse(&self.prey_flank, from, false) {
+        let primary = if side > 0 { &self.prey_flank_r } else { &self.prey_flank };
+        if let Some((way, _)) = self.descend_coarse(primary, from, false) {
+            if way.length_squared() > 0.01 {
+                return way;
+            }
+        }
+        // Fallback to the opposite flank field if the preferred side has not rebuilt yet.
+        let fallback = if side > 0 { &self.prey_flank } else { &self.prey_flank_r };
+        if let Some((way, _)) = self.descend_coarse(fallback, from, false) {
             if way.length_squared() > 0.01 {
                 return way;
             }

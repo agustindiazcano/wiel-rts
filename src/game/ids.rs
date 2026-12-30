@@ -917,6 +917,9 @@ pub enum MeshId {
     AcidDrop,
     /// Warhammer 40k-inspired heavy thermal fusion Melta Gun.
     WeaponMelta,
+    /// Cobra-crested bioluminescent Acid-Spitter Xenomorph and its far LOD.
+    XenoSpitter,
+    XenoSpitterLod,
     /// XENOMORPH PRIME: alien homeworld terrain and classic biomechanical Xenomorphs.
     TerrainXenoPrime,
     XenoPrimeDrone,

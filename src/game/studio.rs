@@ -120,6 +120,12 @@ impl Game {
     }
 
     pub(super) fn studio(&mut self, r: &mut Renderer) -> RenderStats {
+        // The studio uses an orthographic camera and fixed tabletop lighting; always draw it in
+        // classic Photoreal so world presets (e.g. Medium SSILVB AO) cannot black out 3D previews.
+        r.set_quality(wiel_engine::quality::Quality {
+            cache_mode: r.quality().cache_mode,
+            ..wiel_engine::quality::Quality::default()
+        });
         let a = (self.screen_w / self.screen_h).max(0.5);
         let eye = Vec3::Z * 3.0;
         let vp = Mat4::orthographic_rh(-a * 0.5, a * 0.5, -0.5, 0.5, 0.05, 10.0)

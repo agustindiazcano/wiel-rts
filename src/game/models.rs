@@ -125,6 +125,8 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::AlienHiveSpire as usize => props::hive_spire(),
         i if i == MeshId::AlienEgg as usize => props::alien_egg(),
         i if i == MeshId::XenomorphUnified as usize => creatures::alien(false),
+        i if i == MeshId::XenoSpitter as usize => xeno::build_spitter(0),
+        i if i == MeshId::XenoSpitterLod as usize => xeno::build_spitter(1),
         i if i == MeshId::TerrainAlien as usize => terrain::alien(),
         i if i == MeshId::WeaponPistol as usize => weapons::pistol(),
         i if i == MeshId::WeaponSmg as usize => weapons::smg(),
@@ -707,9 +709,9 @@ fn traits(id: usize) -> MeshTraits {
     let any = |list: &[MeshId]| list.iter().any(|&m| m as usize == id);
     let kind = if any(&[Terrain, TerrainAlien, TerrainXenoPrime, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, LabYard, LabFloor, TerrainLeo, TerrainProving, TerrainEffects, TerrainSnowTown, TerrainAmoeba, TerrainWaterLab, TerrainChimera]) {
         MeshKind::Terrain
-    } else if any(&[ZombieLod, XenomorphLod, XenoPrimeWarriorLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
+    } else if any(&[ZombieLod, XenomorphLod, XenoSpitterLod, XenoPrimeWarriorLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature
-    } else if any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, HollowFloor, HollowWalls, HollowCeiling, HollowDig, ZombieUnified, XenomorphUnified, XenoPrimeDrone, XenoPrimeWarrior, XenoPrimeQueen, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, IceCracks, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
+    } else if any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, HollowFloor, HollowWalls, HollowCeiling, HollowDig, ZombieUnified, XenomorphUnified, XenoSpitter, XenoPrimeDrone, XenoPrimeWarrior, XenoPrimeQueen, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, IceCracks, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass

@@ -12,9 +12,9 @@ use crate::game::nav::Nav;
 use crate::game::zombie::ZombieKind;
 
 /// Distance range (meters) from which a predator can launch a pounce.
-pub const RANGE: std::ops::Range<f32> = 4.5..10.8;
+pub const RANGE: std::ops::Range<f32> = 4.2..12.2;
 /// Seconds the predator coils/telegraphs before launching.
-pub const COIL: f32 = 0.28;
+pub const COIL: f32 = 0.20;
 /// Landing hit radius (meters) to successfully pin the target.
 pub const CATCH: f32 = 1.65;
 /// How far (meters) a pinned victim can be from its attacker, and one it coils at.

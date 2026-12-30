@@ -730,7 +730,7 @@ impl AllyManager {
                 return near(world.resolve_circle(m + (p - m).normalize_or(Vec2::X) * 1.4, 0.45));
             }
         }
-        let search = Search { from: p, threat, anchor: p, leash: 16.0, gap: 9.0, low_only: false, advance: 0.0 };
+        let search = Search { from: p, threat, anchor: p, leash: 16.0, gap: 9.0, low_only: false, advance: 0.0, foe: false };
         if let Some(s) = cover::find(world, &search, &[], |at| if nav.clear(p, at) { 0.0 } else { 6.0 }) {
             // The end of a wall is a place to shoot from: farther in, away from the corner.
             let inner = s.at + (s.at - s.peek).normalize_or_zero() * 1.2;
