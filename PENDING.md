@@ -8,6 +8,19 @@
 - [ ] 🟡 The flash of the melta gun covers the whole screen in first person (`sandbox/weapon_fx_tour.txt`, HIGH, by day). Decide whether it stays.
 - [ ] 🟢 `the_whole_mission_can_be_done_on_foot` (`hollow.rs`) still fails with `WIEL_SEED=12`, 1 of 132 seeds. CI always uses seed 0, which passes.
 
+## Buildings and scenes made by an agent (2026-12-29)
+
+- [ ] 🔴 **Buildings with insides in the map editor**: today it only has the bunker, the barracks, the armory and the infirmary, with one floor. Houses, flats, a police station, a hospital, a market and a station, ready to place, with rooms, furniture, stairs, doors and windows.
+  - [ ] The plans of TOWN are already made (`models/town.rs`: `HouseA`, `HouseB`, `Police`, `Hospital`, `Mercy`, `Flats`, `Market`, `Station`, `Lodge0` to `Lodge9`). Let a made map have a `World::town`, with its floors, paths, bullets and cut of the storeys.
+  - [ ] A page of buildings in the palette, and the same names in `map_list_assets`, for the agent.
+  - [ ] Procedural ones: a kind, a size and a seed give another plan and another facade (as `lodge` does), with the furniture of `models/rooms/`. Police station and hospital too.
+  - [ ] Test that every room of every seed can be reached, and that the squad and the enemies go in and out.
+- [ ] 🟡 Enemy riflemen and buildings: on the village of `sandbox/agent/village.json`, see whether they go in to clear the rooms or only fire from outside.
+- [ ] 🟡 The squad placed by hand leaves its building when the battle starts: a setting for each unit, to stay or to follow.
+- [ ] 🟡 The rules of the waves in the patch of an agent, and not only with `make set`.
+- [ ] 🟡 **Scenes for videos**: a file with shots, actors and times that an agent writes, a command that plays it and one that records numbered frames. Until then, a script or a module (`AGENTS.md`).
+- [x] The buildings of a made map were invisible: they had walls, but only the open maps drew them (`World::render`).
+
 ## FPS, firefighting and ground vehicles (2026-12-29)
 
 - [x] Tune first-person recoil, spread and rapid semi-auto input. Check tactical grenade smoke.

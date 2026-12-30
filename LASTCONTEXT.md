@@ -2,6 +2,11 @@
 
 > **Last updated**: 2026-12-29
 
+## A village made live by an agent (2026-12-29, branch `fix/made-map-buildings`)
+- Bunkers, barracks, armories and infirmaries placed in the map editor could not be seen, in the editor nor in the battle: `World::render` only drew `World::built` on the open maps. It draws it on every map now.
+- `AGENTS.md` and `docs/MAP_AGENT.md` say that an agent opens the editor and makes whole maps with the author watching, when to ask for the way, how to feed the window from a file and how to make scenes for videos. `sandbox/agent/village.json` is the example.
+- Seen in the window of the author, MEDIUM, UHD 620: 14 to 20 fps with 30 to 74 enemies, with the PC shared. Infected went for the soldiers inside the buildings; whether riflemen go in is still to be seen.
+
 ## Distant houses of SNOW TOWN (2026-12-29, branch `perf/snowtown-draw`)
 - From 70 m (times `draw_distance`) a house is one mesh made from its own plan: `far` in `models/town.rs`, `Town::whole_from`. The color of each wall is the average of the full one (`shade`), so its baked shade does not jump. Broken houses, those with somebody of the squad inside, the night, the cut floors of the command view, TOASTER and PHOTOREAL without the advanced renderer keep the full house. Shadows always come from the full one.
 - Village from above: 217 to 145 draw calls, 302,056 to 218,924 triangles. From the end of the street: 307 to 271. The milliseconds have not been measured.
