@@ -95,6 +95,12 @@
 - **Multi-plane volumetric muzzle flashes & full shooter wiring (`src/game/soldier.rs`, `player.rs`, `allies.rs`, `dday.rs`, `mod.rs`, `exosuit.rs`, `outpost.rs`)**: replaced single octahedron flashes with `soldier::submit_muzzle_flash` (elongated hot core + crossed transverse flash-hider star petals) and wired player, allied squad, enemy riflemen, exosuit (Gatling + rockets + flamer), tank/vehicle cannons, outpost turrets, and plasma cyan tracers. Shotguns emit once per trigger pull instead of once per pellet.
 - **Verified**: `cargo build --profile iter` compiled with 0 warnings; 5/5 targeted unit tests passed (`every_weapon_has_muzzle_profile_and_lighting`, `weapon_muzzle_emits_light_sprites_and_coalesces`, `flame_jet_emits_blackbody_sprites_and_travelling_lights`, `plumes_play_their_part_of_the_sheet`, `muzzle_matches_idle_weapon_matrix`); launched live game window on `EARTH OUTPOST`.
 
+## Keeping still in cover (2026-12-29, branch `feat/stillness`)
+- Step 3 of phase 2. Reasons to leave a cover and numbers in `docs/TACTICS.md`. `H` keeps the cover (`command_hold_selected`); `Shift` + `H` sets `Brain::free`, the only ones that go up to closer cover without an order.
+- Tried and left out: choosing only places with a line of fire. It did not make them see nor shoot down more.
+- Among cars both sides hide and hardly anybody falls: steps 6 to 8 (suppression, fight or flee, same rules for enemies) have to break it.
+- Next: placing soldiers in the command view with a drag of the right button.
+
 ## Ways of following (2026-12-29, branch `feat/follow-modes`)
 - Step 2 of phase 2. `F4` changes between `CLOSE`, `BOUNDS` (by default, 20 m) and `STAY`; `Shift` + `F4` changes the distance. Rules and numbers in `docs/TACTICS.md`.
 - `Brain::post` is the place of a soldier without an order. Ask `Ally::tied`, `anchor` and `strays` instead of `order_pos.is_none()` when what matters is whether it goes next to the player.

@@ -175,7 +175,7 @@ commands (one per line, '#' comments):
   foe KIND X Z [alien]         one hostile by the name of its kind, facing the player and with ten times its health
   hurl N X Y Z  throws live hostile N alive, at that speed
   hit N ZONE DAMAGE [BULLETS]  the player shoots live hostile N in the head, torso or legs, whatever is in the hands
-  select all|none | order X Z [run] | follow [close|bounds|stay [METERS]]   RTS squad commands
+  select all|none | order X Z [run] | follow [close|bounds|stay [METERS]] | hold | free   RTS squad commands
   editor on|off|undo|redo|save|delete|copy   map editor (`--maps DIR` sets the folder of saved maps)
   map made N                        opens map N of those made in the editor
   make new N SIZE TERRAIN GROUND [SEED]      creates it and opens the editor (small|medium|large|huge)
@@ -1478,6 +1478,9 @@ impl DebugConsole {
                     game.order_cover(Vec2::new(x, z));
                 }
             }
+            // The selected soldiers hold their place and their cover, or may go up to a closer one
+            "hold" => game.allies.command_hold_selected(),
+            "free" => println!("[console] free {:?}", game.allies.toggle_free_selected()),
             // follow | follow close|bounds|stay [METERS]
             "follow" => match crate::game::squad::follow::Follow::ALL.into_iter().find(|f| parts.get(1).is_some_and(|p| f.name().eq_ignore_ascii_case(p))) {
                 Some(f) => {
