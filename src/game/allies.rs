@@ -745,6 +745,9 @@ pub struct AllyManager {
     /// The player lies wounded, and who goes for them.
     pub leader_down: bool,
     pub helper: Option<usize>,
+    /// Tactical smoke requests queued by medics before hot rescues.
+    pub smoke_requests: Vec<Vec3>,
+    pub(super) smoke_cd: f32,
 }
 
 impl Default for AllyManager {
@@ -778,6 +781,8 @@ impl AllyManager {
             stains: Vec::with_capacity(16),
             leader_down: false,
             helper: None,
+            smoke_requests: Vec::with_capacity(4),
+            smoke_cd: 0.0,
         }
     }
 
@@ -789,6 +794,8 @@ impl AllyManager {
         self.loads.clear();
         self.cues.clear();
         self.dangers.clear();
+        self.smoke_requests.clear();
+        self.smoke_cd = 0.0;
         self.flying = None;
         // How they follow is a choice of the player, not of the battle.
         self.squad = self.squad.renewed();
@@ -1045,6 +1052,35 @@ impl AllyManager {
                 Vec2::new(ox, oz)
             };
             ally.order(target_xz + offset, target_xz);
+            k += 1;
+        }
+    }
+
+    /// Issues a Company of Heroes-style oriented move order: arranges selected troops in a firing
+    /// line perpendicular to `facing` around `target_xz`, facing toward `facing`.
+    pub fn command_move_selected_facing(&mut self, target_xz: Vec2, facing: Vec2) {
+        let sel_count = self.selected_count() as usize;
+        if sel_count == 0 {
+            return;
+        }
+        let dir = facing.normalize_or(Vec2::NEG_Y);
+        let right = Vec2::new(-dir.y, dir.x);
+        let yaw = dir.x.atan2(dir.y);
+        let per_row = sel_count.min(6);
+        let spacing = 1.85_f32;
+        let mut k = 0usize;
+        for ally in &mut self.allies {
+            if !ally.selected {
+                continue;
+            }
+            let row = k / per_row;
+            let col = k % per_row;
+            let row_len = (sel_count - row * per_row).min(per_row);
+            let along = (col as f32 - (row_len.saturating_sub(1) as f32) * 0.5) * spacing;
+            let back = -(row as f32) * 1.75;
+            let offset = right * along + dir * back;
+            ally.order(target_xz + offset, target_xz);
+            ally.yaw = yaw;
             k += 1;
         }
     }
