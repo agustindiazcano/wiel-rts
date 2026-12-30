@@ -35,7 +35,7 @@ enum Item {
 
 const PAUSE: [Item; 10] = [Item::Resume, Item::Restart, Item::Maps, Item::Made, Item::Labs, Item::Studio, Item::Editor, Item::Settings, Item::Leave, Item::Exit];
 /// The main menu, before a battle.
-const FRONT: [Item; 7] = [Item::Maps, Item::Amoeba, Item::Made, Item::Labs, Item::Studio, Item::Settings, Item::Exit];
+const FRONT: [Item; 8] = [Item::Maps, Item::Amoeba, Item::Made, Item::Editor, Item::Labs, Item::Studio, Item::Settings, Item::Exit];
 /// Row of the maps in the pause menu.
 #[cfg(test)]
 pub(super) const MAP_INDEX: usize = 2;
@@ -102,10 +102,10 @@ const BAR_H: f32 = (MAP_ROWS - 1) as f32 * ROW_STEP + ROW_H;
 /// What the right side tells.
 const CARD: [f32; 4] = [0.520, 0.205, 0.425, 0.600];
 /// Rows of the main menu: plain words over the picture, low on the left.
-const FRONT_Y: f32 = 0.470;
-const FRONT_STEP: f32 = 0.0500;
-const FRONT_H: f32 = 0.0440;
-const FRONT_TEXT: f32 = 0.0250;
+const FRONT_Y: f32 = 0.435;
+const FRONT_STEP: f32 = 0.0455;
+const FRONT_H: f32 = 0.0405;
+const FRONT_TEXT: f32 = 0.0235;
 
 /// List of maps, open over the menu.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -907,6 +907,7 @@ impl PauseMenu {
                 _ => "Experiments with physics and with water.",
             },
             Item::Studio => "Open Wiel 3D Studio to build and test models.",
+            Item::Editor if self.front => "Open the map editor to build terrain, place units, props and custom scenes.",
             Item::Editor if self.editing => "Back to the battle, with the changes.",
             Item::Editor if self.trying => "Back to the editor, with the map as it was.",
             Item::Editor if self.map_id.is_big_city() => "It does not work in BIG CITY: its blocks load as you move.",

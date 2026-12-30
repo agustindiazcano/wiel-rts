@@ -106,7 +106,7 @@ impl ZombieKind {
     /// Drawn as a xenomorph instead of an infected human on this map.
     pub fn is_xeno(self, map: MapId) -> bool {
         let infected = map == MapId::Refinery && self == Self::Shambler;
-        matches!(map, MapId::AlienHive | MapId::Refinery | MapId::Terraformation | MapId::HiveWorld | MapId::Vault) && !infected && self.beast().is_none()
+        matches!(map, MapId::AlienHive | MapId::XenomorphPrime | MapId::Refinery | MapId::Terraformation | MapId::HiveWorld | MapId::Vault) && !infected && self.beast().is_none()
     }
 
     /// Its bite spreads the infection.
@@ -170,6 +170,7 @@ fn profile(map: MapId, kind: ZombieKind) -> Profile {
         (_, Mantis) => (115.0, (4.2, 5.0), 0.80, 19.0, (1.25, 1.42), 1.75),
         (_, Worm) => (330.0, (1.7, 2.1), 1.05, 30.0, (1.35, 1.60), 2.95),
         (_, Tyrant) => (780.0, (3.0, 3.5), 1.50, 42.0, (2.35, 2.55), 1.85),
+        (MapId::XenomorphPrime, Queen) => (2600.0, (2.5, 2.9), 2.10, 54.0, (2.25, 2.40), 4.60),
         (_, Queen) => (3400.0, (2.0, 2.2), 2.40, 58.0, (2.85, 2.90), 2.10),
         (_, Amalgam) => (125.0, (2.7, 3.5), 0.62, 18.0, (1.08, 1.32), 2.05),
         (_, Sower) => (165.0, (1.9, 2.3), 0.95, 14.0, (0.95, 1.12), 2.60),
@@ -1280,7 +1281,7 @@ impl ZombieManager {
                 let mantis = if self.wave >= 2 { (0.06 + 0.025 * w).min(0.22) } else { 0.0 };
                 pick(rng.gen(), &[(tyrant, ZombieKind::Tyrant), (worm, ZombieKind::Worm), (brute, ZombieKind::Brute), (mantis, ZombieKind::Mantis), (0.30, ZombieKind::Scarab), (0.12, ZombieKind::Warrior), (0.12, ZombieKind::Runner)], ZombieKind::Shambler)
             }
-            MapId::AlienHive => match self.wave {
+            MapId::AlienHive | MapId::XenomorphPrime => match self.wave {
                 // Immediately showcase Drones, Bipedal Warriors, and 4-legged Runners on Wave 1!
                 1 => {
                     let roll: f32 = rng.gen();
@@ -3926,7 +3927,12 @@ impl ZombieManager {
                 } else {
                     inst
                 };
-                renderer.submit_creature_moving(beast, inst, prev_inst, cull_center, cull_radius * reach);
+                let creature = if self.map_id == MapId::XenomorphPrime && beast == CreatureId::HiveQueen {
+                    CreatureId::XenoPrimeQueen
+                } else {
+                    beast
+                };
+                renderer.submit_creature_moving(creature, inst, prev_inst, cull_center, cull_radius * reach);
             } else if self.kind[i].is_xeno(self.kin(i)) {
                 let kind = self.kind[i];
                 let [r, g, b] = self.coat(i).map(|c| (c * 255.0).round() as u8);
@@ -3952,7 +3958,12 @@ impl ZombieManager {
                 } else {
                     inst
                 };
-                renderer.submit_creature_moving(CreatureId::Xenomorph, inst, prev_inst, cull_center, cull_radius);
+                let xeno_id = if self.map_id == MapId::XenomorphPrime {
+                    if kind == ZombieKind::Shambler { CreatureId::XenoPrimeDrone } else { CreatureId::XenoPrimeWarrior }
+                } else {
+                    CreatureId::Xenomorph
+                };
+                renderer.submit_creature_moving(xeno_id, inst, prev_inst, cull_center, cull_radius);
             } else {
                 let [r, g, b] = self.skin(i).map(|c| (c * 255.0).round() as u8);
                 let inst = CreatureInstance {

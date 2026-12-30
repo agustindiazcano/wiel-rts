@@ -1,0 +1,77 @@
+# Visual verification tour for Main Menu Map Editor button, Xenomorph Prime map
+# ("The Drop Ship - Aliens" cinematic + "The Marines Make Entry - Aliens" Colony Complex),
+# and classic Xenomorph models (Queen, Warrior, Drone, Ovomorph, Facehugger).
+fixeddt 0.016
+gfx high
+god on
+
+# 1. Main menu with the new MAP EDITOR button
+menu main 0
+frames 140
+screenshot target/shots/xp_01_main_menu.png
+
+# 2. Switch to XENOMORPH PRIME and inspect the Dropship cinematic shots
+map xenoprime
+frames 4
+
+# Shot 1: Orbital troopship over Xenomorph Prime
+seek 2.2
+frames 6
+screenshot target/shots/xp_02_orbit.png
+
+# Shot 2: Drop Bay 02 — Marines + APC + UD-4L Dropship
+seek 7.0
+frames 6
+screenshot target/shots/xp_03_drop_bay.png
+
+# Shot 3: Bay release into space
+seek 13.0
+frames 6
+screenshot target/shots/xp_04_bay_drop.png
+
+# Shot 4: "Express elevator to hell!" — atmospheric reentry
+seek 17.2
+frames 6
+screenshot target/shots/xp_05_reentry.png
+
+# Shot 5: Storm clouds & lightning dive
+seek 20.0
+frames 6
+screenshot target/shots/xp_06_storm_dive.png
+
+# Shot 6: Low pass over Colony Operations & Hive Citadel with classic Xenomorphs & Queen
+seek 27.2
+frames 6
+screenshot target/shots/xp_07_hive_pass.png
+
+# Shot 7: Touchdown & ramp deployment outside Hadley's Hope Colony Operations
+seek 35.5
+frames 6
+screenshot target/shots/xp_08_landing.png
+
+# 3. Playable level ("The Marines Make Entry - Aliens") + close-ups of our new Xenomorph models
+skip
+freeze on
+frames 6
+
+# Marines & APC approaching the Colony Operations main entry gate
+cam pose -9.0 5.5 -21.0 0.0 2.5 2.0
+frames 8
+screenshot target/shots/xp_09_colony_entry.png
+
+# Close-up of the towering 4-armed Xenomorph Queen
+cam pose -2.5 4.0 41.0 1.5 2.8 48.0
+frames 8
+screenshot target/shots/xp_10_queen_closeup.png
+
+# Close-up of the ridged Xenomorph Warrior & smooth-dome Drone
+cam pose -2.2 2.0 30.0 -5.5 1.3 36.0
+frames 8
+screenshot target/shots/xp_11_warrior_closeup.png
+
+# Close-up of Ovomorph eggs & Facehuggers
+cam pose -11.5 1.4 29.0 -14.0 0.6 32.0
+frames 8
+screenshot target/shots/xp_12_ovomorph_facehugger.png
+
+quit

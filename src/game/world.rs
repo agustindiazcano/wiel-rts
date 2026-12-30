@@ -48,6 +48,7 @@ pub mod hull;
 pub mod loose;
 pub mod proving;
 pub mod refinery;
+pub mod xenoprime;
 
 pub use blackstorm::MACHINE_CITY_Z;
 pub use edit::Kit;
@@ -243,6 +244,7 @@ impl World {
         let mut world = match map {
             MapId::EarthOutpost => Self::generate_earth(),
             MapId::AlienHive => Self::generate_alien_hive(),
+            MapId::XenomorphPrime => xenoprime::generate(),
             MapId::NeonCity => city::generate(),
             MapId::Blackstorm => blackstorm::generate(),
             MapId::Refinery => refinery::generate(),
@@ -978,6 +980,7 @@ impl World {
             self.map_id,
             MapId::EarthOutpost
                 | MapId::AlienHive
+                | MapId::XenomorphPrime
                 | MapId::Jungle
                 | MapId::Antarctica
                 | MapId::Desert
@@ -1300,6 +1303,7 @@ impl World {
         let terrain = match self.map_id {
             MapId::EarthOutpost | MapId::StationTest => MeshId::Terrain,
             MapId::AlienHive => MeshId::TerrainAlien,
+            MapId::XenomorphPrime => MeshId::TerrainXenoPrime,
             MapId::NeonCity => MeshId::TerrainCity,
             MapId::WallStreet => MeshId::TerrainWall,
             MapId::BigCity | MapId::EmptyCity | MapId::Desert | MapId::Terraformation | MapId::HiveWorld => return,

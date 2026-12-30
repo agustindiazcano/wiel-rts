@@ -498,6 +498,7 @@ impl DebugConsole {
             "map" => match parts.get(1).copied() {
                 Some("earth") => game.switch_map(MapId::EarthOutpost),
                 Some("lv426" | "alien" | "hive") => game.switch_map(MapId::AlienHive),
+                Some("xenoprime" | "xenomorphprime" | "xeno") => game.switch_map(MapId::XenomorphPrime),
                 Some("city" | "neon") => game.switch_map(MapId::NeonCity),
                 Some("blackstorm" | "storm" | "matrix") => game.switch_map(MapId::Blackstorm),
                 Some("lv2" | "refinery") => game.switch_map(MapId::Refinery),
@@ -708,6 +709,7 @@ impl DebugConsole {
             "skip" => game.skip_cinematic(),
             // Any moment of the assault on the island
             "seek" if game.map_id() == MapId::Leo => game.seek_leo(num(1).unwrap_or(0.0)),
+            "seek" if game.map_id() == MapId::XenomorphPrime => game.seek_xeno_drop(num(1).unwrap_or(0.0)),
             "seek" if game.dday.on => game.seek_landing(num(1).unwrap_or(0.0)),
             "seek" if game.siege.on => game.seek_siege(num(1).unwrap_or(0.0)),
             "siege" => game.report_siege(),
