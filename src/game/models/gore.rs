@@ -69,31 +69,48 @@ pub fn shrapnel() -> MeshData {
     b.finish()
 }
 
-/// Organic EBT-inspired blood pool on the ground: asymmetric multi-lobed silhouette,
-/// deep pooled dark core, wet crimson body, darker coagulated outer meniscus, and detached
-/// satellite splatter droplets around the perimeter.
+/// Organic 3D domed liquid blood pool: asymmetric multi-lobed silhouette, gentle liquid meniscus
+/// dome with radially curved normals so specular light and reflections catch across every viewing
+/// angle, deep dark pooled core, wet crimson body, darker outer meniscus, and detached satellite
+/// droplets around the perimeter.
 pub fn puddle(material: u8) -> MeshData {
     const SIDES: usize = 40;
     let mut b = MeshBuilder::new(material);
-    let n = v3(0.0, 1.0, 0.0);
-    let edge = |k: usize, r: f32| {
-        let a = (k % SIDES) as f32 / SIDES as f32 * std::f32::consts::TAU;
-        let lobe = 0.84
+    let lobe_at = |a: f32| {
+        0.84
             + 0.14 * (a * 2.0 + 0.4).sin()
             + 0.11 * (a * 3.0 - 0.8).cos()
             + 0.06 * (a * 5.0 + 1.3).sin()
-            + 0.035 * (a * 9.0).cos();
-        v3(a.cos() * r * lobe, 0.0, a.sin() * r * lobe)
+            + 0.035 * (a * 9.0).cos()
     };
-    let core = [0.58; 3];
-    let body = [1.0; 3];
-    let rim = [0.52; 3];
+    let ring = |k: usize, r: f32, y: f32| {
+        let a = (k % SIDES) as f32 / SIDES as f32 * std::f32::consts::TAU;
+        let lobe = lobe_at(a);
+        v3(a.cos() * r * lobe, y, a.sin() * r * lobe)
+    };
+    // Curved meniscus normals + subtle organic ripple so sky & sun glints shimmer across the pool
+    let norm = |k: usize, tilt: f32| {
+        let a = (k % SIDES) as f32 / SIDES as f32 * std::f32::consts::TAU;
+        let rip = 0.065 * (a * 4.0 + 0.5).sin() + 0.045 * (a * 7.0 - 0.9).cos();
+        let t = (tilt + rip).max(0.02);
+        v3(a.cos() * t, 1.0, a.sin() * t).normalize()
+    };
+    let c0 = [0.58; 3];
+    let c1 = [0.76; 3];
+    let c2 = [0.95; 3];
+    let c3 = [0.52; 3];
+    let center = v3(0.0, 0.012, 0.0);
+    let n_up = v3(0.04, 1.0, -0.03).normalize();
     for k in 0..SIDES {
-        b.tri(v3(0.0, 0.0, 0.0), edge(k, 0.42), edge(k + 1, 0.42), core, n);
-        b.quad([edge(k, 0.42), edge(k, 0.82), edge(k + 1, 0.82), edge(k + 1, 0.42)], body, n);
-        b.quad([edge(k, 0.82), edge(k, 1.0), edge(k + 1, 1.0), edge(k + 1, 0.82)], rim, n);
+        let n1 = norm(k, 0.06);
+        let n2 = norm(k, 0.14);
+        let n3 = norm(k, 0.46);
+        b.tri(center, ring(k, 0.34, 0.0115), ring(k + 1, 0.34, 0.0115), c0, n_up);
+        b.quad([ring(k, 0.34, 0.0115), ring(k, 0.62, 0.0105), ring(k + 1, 0.62, 0.0105), ring(k + 1, 0.34, 0.0115)], c1, n1);
+        b.quad([ring(k, 0.62, 0.0105), ring(k, 0.86, 0.0085), ring(k + 1, 0.86, 0.0085), ring(k + 1, 0.62, 0.0105)], c2, n2);
+        b.quad([ring(k, 0.86, 0.0085), ring(k, 1.0, 0.001), ring(k + 1, 1.0, 0.001), ring(k + 1, 0.86, 0.0085)], c3, n3);
     }
-    // Detached satellite splatter droplets around the main pool (classic EBT silhouette)
+    // Detached satellite domed droplets around the main pool (classic EBT silhouette)
     const SATS: [(f32, f32, f32, f32); 5] = [
         (0.45, 1.18, 0.13, 0.08),
         (1.62, 1.26, 0.10, 0.065),
@@ -109,10 +126,11 @@ pub fn puddle(material: u8) -> MeshData {
             let t = (j % 8) as f32 / 8.0 * std::f32::consts::TAU;
             let lx = t.cos() * rx;
             let lz = t.sin() * rz;
-            v3(cx + lx * ca - lz * sa, 0.0, cz + lx * sa + lz * ca)
+            v3(cx + lx * ca - lz * sa, 0.001, cz + lx * sa + lz * ca)
         };
+        let sat_n = v3(ca * 0.28, 1.0, sa * 0.28).normalize();
         for j in 0..8 {
-            b.tri(v3(cx, 0.0, cz), pt(j), pt(j + 1), [0.85; 3], n);
+            b.tri(v3(cx, 0.008, cz), pt(j), pt(j + 1), [0.85; 3], sat_n);
         }
     }
     b.finish_raw()
