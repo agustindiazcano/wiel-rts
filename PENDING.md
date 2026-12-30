@@ -212,8 +212,10 @@
 - [ ] **Author**: look at the clips against the formulas (`B` in ANIMATION LAB, `clips on|off`) and say whether A6 goes on.
 - [ ] Name 100STYLE (Ian Mason, Sebastian Starke, Taku Komura, CC BY 4.0) in the credits of the game: there is no credits page yet.
 - [ ] Clips fast enough for crouching, going back, going sideways and sprinting: the free ones are not.
-- [ ] A turn of 90 degrees in one frame still moves the knees too fast (1351 degrees/s, limit 714).
-- [ ] Civilians and crowd have no memory of their feet (`Moves`): a sudden stop may slide.
+- [ ] A turn of 90 degrees in one frame still moves the knees too fast. The same synthetic stress test fell from 1619 to 1023 degrees/s at its worst frame; the in-game corner fell from 1114 to 1057 (limit 714), with no extra contact slip. The remaining knee/toe/snap violations and the existing sprint snap remain in the motion meter.
+- [x] Give civilians, crowd, crew, garrison, beach walkers, guests, Normandy troops and hostile riflemen the common foot and transition memory. The synthetic civilian stop went from 32.28 to 0.17 mm of supported-foot slip per frame; body scale is respected.
+- [x] Track the exact previous GPU creature pose (infected, xenomorph and beast rigs) for temporal rendering rather than reconstructing it from an assumed phase rate.
+- [ ] Review locomotion in motion on the author's Windows GPU and measure a large crowd; specialty poses and scripted cinematics were not reauthored.
 - [ ] **Motion clips** ([docs/ANIMATION_AND_MODELS_PLAN.md](docs/ANIMATION_AND_MODELS_PLAN.md), part A; [research](docs/ANIMATION_AND_MODELS_RESEARCH.md)): meter of foot sliding, feet planted with IK, free clips of Rocketbox and 100STYLE, reader of clips, and then clips taken from our own video.
 - [ ] **Models by an agent** (part B): Blender to model and bake, vgpu to look and measure, LODs by error in pixels, and a test of UV and normal map before touching the engine.
 - [ ] 🟡 **Decisions of the author**: GPU account and who is filmed; whether the game will be sold, which decides which tools may be used.
