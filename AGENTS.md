@@ -167,6 +167,7 @@ src/game/
 ├── senses.rs            # Sight, angle and hearing of each unit; noises; how much somebody shows
 ├── squad.rs             # What each allied soldier decides, targets, turns to move and radio (docs/TACTICS.md)
 │                        #   squad/evade.rs: giving ground to what only bites; squad/follow.rs: how the squad goes with the player
+├── placing.rs           # Placing soldiers in the command view: drag of the right button, preview and silhouettes
 ├── tactics.rs           # Joins the three above with the game: stealth, orders to cover, cones and HUD
 ├── wits.rs              # Levels of intelligence of the hostiles: how each kind chases, searches and warns (docs/ENEMIES.md)
 ├── stalker.rs           # The creature that hunts by its senses and its director (docs/ENEMIES.md)
@@ -266,6 +267,7 @@ The executable accepts commands between frames. Run it from the root of the repo
 - WATER LAB (`map waterlab`): the same commands and `lab waves H|current X Z|whirl on|off [X Z]|style standard|golden|sapito`. `sandbox/water_lab_tour.txt` captures it and `sandbox/water_styles_tour.txt` compares the standard formulas with the author's. In public texts they are called "the author's formula", never "invented" or "novel".
 - Tactics (`docs/TACTICS.md`): `stealth on|off`, `cones on|off`, `soldiers N DIST` (enemy riflemen in front of the player) and `tactics` (what each soldier does, who is aware, radio). `order X Z` also sends to cover. `sandbox/cover_tour.txt` and `stealth_tour.txt` capture them; `sandbox/bench_tactics.txt` measures them.
 - Following: `follow close|bounds|stay [METERS]` (`F4`); `follow` alone calls the selected ones back, `hold` tells them to keep their place and cover, and `free` lets them go up to closer cover. `sandbox/follow_tour.txt` captures the three and `sandbox/bench_follow.txt` measures them. Whoever changes the shape of the map calls `World::changes.note` next to `nav.touch`.
+- Placing soldiers: `place X Z FX FZ` sends the selected ones there looking towards the second point, and `place` alone prints what the preview shows. `mouse X Y right` twice drags like the player, and `sandbox/placing_tour.txt` captures it.
 - Cover of the squad: `drill street|cars|house|field [still|moves|holds]` sets a fixed fight and `drill info` says how long the squad is protected, how far it walks and why, and what makes it leave its cover. `sandbox/drill_tour.txt` captures the scenes; the numbers are in `docs/TACTICS.md`. A change to how the squad moves has to improve them.
 - Enemies (`docs/ENEMIES.md`): `senses sight|angle|hearing|memory|reaction PERCENT`, `senses info|reset`, `stalker on|off|info`, `infection on|off|info` and `infect PERCENT [ALLY]`. `sandbox/sneak_tour.txt`, `stalker_tour.txt` and `infection_tour.txt` capture them. The infection is on by default: turn it off to compare battles with older versions.
 - A new `ZombieKind` needs its level in `Wits::of` besides its senses. Only the stalker is `Hunter`.

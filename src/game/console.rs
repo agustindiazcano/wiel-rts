@@ -175,7 +175,7 @@ commands (one per line, '#' comments):
   foe KIND X Z [alien]         one hostile by the name of its kind, facing the player and with ten times its health
   hurl N X Y Z  throws live hostile N alive, at that speed
   hit N ZONE DAMAGE [BULLETS]  the player shoots live hostile N in the head, torso or legs, whatever is in the hands
-  select all|none | order X Z [run] | follow [close|bounds|stay [METERS]] | hold | free   RTS squad commands
+  select all|none | order X Z [run] | place [X Z FX FZ] | follow [close|bounds|stay [METERS]] | hold | free   RTS squad commands
   editor on|off|undo|redo|save|delete|copy   map editor (`--maps DIR` sets the folder of saved maps)
   map made N                        opens map N of those made in the editor
   make new N SIZE TERRAIN GROUND [SEED]      creates it and opens the editor (small|medium|large|huge)
@@ -1371,6 +1371,7 @@ impl DebugConsole {
                 let held = parts.get(3).copied();
                 game.input.handle_mouse_button(MouseButton::Left, held == Some("left"));
                 game.input.handle_mouse_button(MouseButton::Right, held == Some("right"));
+                game.input.handle_mouse_button(MouseButton::Middle, held == Some("middle"));
             }
             "wound" => match parts.get(1).copied() {
                 Some("player") => game.wound_the_player(),
@@ -1477,9 +1478,17 @@ impl DebugConsole {
                         game.allies.command_run_selected();
                     }
                     // Like the order of the player: whoever finds cover there takes it.
-                    game.order_cover(Vec2::new(x, z));
+                    game.order_cover(Vec2::new(x, z), None);
                 }
             }
+            // place X Z FX FZ: the selected soldiers go there and look towards the second point. Alone, what the preview shows
+            "place" => match (num(1), num(2), num(3), num(4)) {
+                (Some(x), Some(z), Some(fx), Some(fz)) => {
+                    let at = Vec2::new(x, z);
+                    game.place_selected(at, (Vec2::new(fx, fz) - at).normalize_or(Vec2::Y));
+                }
+                _ => game.report_places(),
+            },
             // The selected soldiers hold their place and their cover, or may go up to a closer one
             "hold" => game.allies.command_hold_selected(),
             "free" => println!("[console] free {:?}", game.allies.toggle_free_selected()),

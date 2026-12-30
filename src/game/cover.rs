@@ -31,6 +31,36 @@ pub fn body_height(crouch: f32, prone: f32) -> f32 {
     1.75 - 0.45 * crouch - 1.30 * prone
 }
 
+/// How much of a body something hides.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Height {
+    /// Only somebody lying down.
+    Low,
+    /// Somebody on their knees, who rises to shoot over it.
+    Medium,
+    /// Somebody standing, who steps out by its end to shoot.
+    High,
+}
+
+impl Height {
+    pub fn name(self) -> &'static str {
+        match self {
+            Height::Low => "low",
+            Height::Medium => "medium",
+            Height::High => "high",
+        }
+    }
+}
+
+/// What a place behind cover depends on.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Holder {
+    /// A solid box of the map.
+    Solid(Aabb),
+    /// The tank that moves: the place has to be looked at again before walking to it.
+    Tank,
+}
+
 /// A place behind something.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Spot {
@@ -39,13 +69,53 @@ pub struct Spot {
     pub peek: Vec2,
     /// Height of what protects it, from the ground.
     pub top: f32,
-    /// Mobile cover must be rechecked before walking to the old position.
-    pub tank: bool,
+    /// From the place to what protects it: where whoever hides there looks.
+    pub face: Vec2,
+    pub holder: Holder,
+}
+
+/// Somebody can walk to `at`, first of all from the side away from what protects it. Between the bags, the crate and the
+/// drum of a corner there are holes with room for a body and no way in.
+fn has_way_in(world: &World, at: Vec2, away: Vec2) -> bool {
+    const TURNS: [f32; 8] = [0.0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, std::f32::consts::PI];
+    TURNS.into_iter().any(|t| {
+        let dir = Vec2::from_angle(t).rotate(away);
+        [0.3, 0.6, 0.9, 1.2, 1.5].into_iter().all(|d| {
+            let p = at + dir * d;
+            world.resolve_circle(p, BODY).distance_squared(p) < 0.05 * 0.05
+        })
+    })
 }
 
 impl Spot {
+    /// Low enough to shoot over it.
     pub fn is_low(&self) -> bool {
         self.top <= CHEST
+    }
+
+    pub fn height(&self) -> Height {
+        if self.top < KNEE { Height::Low } else if self.is_low() { Height::Medium } else { Height::High }
+    }
+
+    pub fn is_tank(&self) -> bool {
+        self.holder == Holder::Tank
+    }
+
+    /// Whether what protects it is still there: the same box, or another one in its place.
+    pub fn stands(&self, world: &World) -> bool {
+        match self.holder {
+            Holder::Tank => world.sherman().is_some_and(|h| h.vel.length_squared() < 0.25 && (h.gap(self.at) - BODY - GAP).abs() <= 0.15 && h.gap(self.peek) >= 0.42),
+            Holder::Solid(own) => {
+                let p = self.at + self.face * (BODY + GAP + 0.12);
+                // Halfway up: a blast lowers the ground under it a little.
+                let y = (own.min.y + own.max.y) * 0.5;
+                let mut there = false;
+                world.shields(self.at, HUG, |c| {
+                    there |= *c == own || c.min.x <= p.x && p.x <= c.max.x && c.min.z <= p.y && p.y <= c.max.z && c.min.y <= y && y <= c.max.y;
+                });
+                there
+            }
+        }
     }
 
     /// Which way to lean at `peek` for somebody who looks along `yaw`: 1 to the right, -1 to the left.
@@ -144,7 +214,7 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                 }
                 let score = at.distance(s.from) + 0.3 * at.distance(s.anchor) + detour(at) - 2.0;
                 if score < best.map_or(f32::INFINITY, |b| b.0) {
-                    best = Some((score, Spot { at, peek, top: h.top, tank: true }));
+                    best = Some((score, Spot { at, peek, top: h.top, face: (h.at(local - n) - at).normalize_or(Vec2::Y), holder: Holder::Tank }));
                 }
             }
         }
@@ -195,6 +265,9 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                 if tank.is_some_and(|h| h.gap(at) < BODY) || world.resolve_circle(at, BODY).distance_squared(at) > 0.02 {
                     continue;
                 }
+                if !has_way_in(world, at, n) {
+                    continue;
+                }
                 // EQS / Killzone 2 LOF scoring: strongly prefer cover with clear line-of-fire from `peek`,
                 // without hard-vetoing shelter when every nearby spot is partially occluded.
                 // For high cover corners, probe wider step-out offsets if the tight peek is blocked or occluded.
@@ -229,7 +302,7 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                 };
                 let score = score + blind_pen + detour(at);
                 if score < best.map_or(f32::INFINITY, |b| b.0) {
-                    best = Some((score, Spot { at, peek, top, tank: false }));
+                    best = Some((score, Spot { at, peek, top, face: -n, holder: Holder::Solid(*c) }));
                 }
             }
         }
@@ -277,9 +350,12 @@ pub fn find_hide(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2
                 if tank.is_some_and(|h| h.gap(at) < BODY) || world.resolve_circle(at, BODY).distance_squared(at) > 0.02 {
                     continue;
                 }
+                if !has_way_in(world, at, n) {
+                    continue;
+                }
                 let score = base + detour(at);
                 if score < best.map_or(f32::INFINITY, |b| b.0) {
-                    best = Some((score, Spot { at, peek: at, top, tank: false }));
+                    best = Some((score, Spot { at, peek: at, top, face: -n, holder: Holder::Solid(*c) }));
                 }
             }
         }
