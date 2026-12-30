@@ -472,11 +472,22 @@ impl Editor {
     /// What the author made, as the files of its folder.
     fn folder_files(&self, world: &World) -> Vec<(&'static str, Vec<u8>)> {
         let Some(made) = &world.made else { return Vec::new() };
-        let models = file::models(world, &self.sources, &self.layer, &self.numbers);
+        let mut models = file::models(world, &self.sources, &self.layer, &self.numbers);
         if self.layer.items.is_empty() {
             return custom::folder::write(made, models, self.next_number);
         }
-        let files = custom::folder::write(&agent::without_agent(made, &self.layer), models, self.next_number);
+        // On the ground of the author: the layer moves them again when the map opens.
+        let ground = |m: &custom::folder::Model| crate::game::models::terrain_height(m.pos[0], m.pos[2]);
+        let whole: Vec<f32> = models.iter().map(ground).collect();
+        let author = agent::without_agent(made, &self.layer);
+        author.land.publish_all();
+        for (m, was) in models.iter_mut().zip(whole) {
+            let now = ground(m);
+            if (now - was).abs() > 1e-4 {
+                m.pos[1] += now - was;
+            }
+        }
+        let files = custom::folder::write(&author, models, self.next_number);
         made.land.publish_all();
         files
     }
@@ -704,6 +715,7 @@ impl Editor {
             }
             if plan != before {
                 self.set_plan(world, plan.clone());
+                Self::level_with(&mut step, world);
                 step.plan = Some(Box::new((before, plan)));
                 self.replant = true;
             }
@@ -902,6 +914,14 @@ impl Editor {
             made.land.stale = u16::MAX;
         }
         made.plan = plan;
+        self.redraw |= world.raise_buildings();
+    }
+
+    /// What this step placed is where the ground of a new building left it.
+    fn level_with(step: &mut Step, world: &World) {
+        for c in &mut step.props {
+            c.after = world.props[c.index].clone();
+        }
     }
 
     fn reach_of(&self, world: &World, area: Area) -> Option<(Vec2, Vec2)> {

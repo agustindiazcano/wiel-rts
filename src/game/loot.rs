@@ -262,7 +262,7 @@ impl Game {
     }
 
     /// Food on the tables of the buildings of TOWN, always the same.
-    fn set_tables(&mut self) {
+    pub(super) fn set_tables(&mut self) {
         let Some(town) = &self.world.town else { return };
         let mut rng = StdRng::seed_from_u64(0xF00D);
         for at in town.tables() {

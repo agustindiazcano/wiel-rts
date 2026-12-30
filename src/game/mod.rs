@@ -4251,7 +4251,7 @@ impl Game {
     }
 
     /// Page Up and Page Down choose the last floor that the command view shows.
-    fn choose_storey(&mut self) {
+    pub(super) fn choose_storey(&mut self) {
         const MOST: u8 = 4;
         if self.world.town.is_none() || !self.camera.is_command() {
             self.storey = None;

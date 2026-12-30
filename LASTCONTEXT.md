@@ -1,6 +1,14 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-29
+> **Last updated**: 2026-12-30
+
+## Buildings with insides in the map editor (2026-12-30, branch `feat/made-buildings`)
+- The thirty buildings of TOWN, SNOW TOWN, SIEGE and the valley can be placed on the maps made in the editor, by hand (`OBJECTS`, first two groups) and by an agent (`buildings` in `map_list_assets`). Each one is a `Mark` (`What::Building`), so undo, saving and the layer of the agent work as with any unit.
+- `World::raise_buildings` makes `World::town` from the marks. `Building::base` is the height of its ground: floors, stairs, paths, orders, ruins and bullets count from there. It is 0 on the maps of the game.
+- `Land::set_pads` levels the ground under each one without touching what was sculpted, which is what is saved.
+- A model of the author on a hill of the agent was saved with the height of that hill and rose twice when the map opened: `Editor::folder_files` saves it over the ground of the author.
+- On large maps the way to the prey (`nav/floors.rs`) is flooded in several frames: with 48 buildings on a LARGE map it took 105 to 130 ms at once, and now 2 ms in each frame. Hostiles farther than some 170 m walk straight until they are near.
+- Checked: focused tests and the captures of `sandbox/buildings_tour.txt`. Not played by hand. Units placed inside stand on the ground floor.
 
 ## A village made live by an agent (2026-12-29, branch `fix/made-map-buildings`)
 - Bunkers, barracks, armories and infirmaries placed in the map editor could not be seen, in the editor nor in the battle: `World::render` only drew `World::built` on the open maps. It draws it on every map now.

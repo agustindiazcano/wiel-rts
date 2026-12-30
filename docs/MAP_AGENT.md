@@ -33,7 +33,8 @@ editor press START
 - To show the work, split the patch into steps (roads, buildings, cover, units, waves), each with its `agent show X Z ACROSS TEXT`. `village.json` is the whole of one.
 - `editor on` goes back to the editor from the battle, as `FINISH` does. The rules of the waves are not in a patch: they go with `make set`.
 - `enemy_waves` takes `off`, `infected`, `aliens`, `machines`, `dinosaurs`, `frozen`, `insects`, `soldiers`, `wehrmacht` or `own_mix`, whose mix starts with infected.
-- Buildings that can be entered: `build_barracks` (15 x 10 m), `build_bunker`, `build_armory` and `build_infirmary` (9 x 7 m), as a `unit`. With `yaw_deg` 0 the door looks to +Z; only quarter turns. Seen from above, the roof opens where the player is.
+- Buildings with rooms, stairs and furniture: `house_cream`, `flats`, `market`, `hospital`, `cabin_1`, `lodge_1` and the rest of `buildings` in `map_list_assets`, which gives their size and floors. See "Buildings" below.
+- Structures of the base that can be entered: `build_barracks` (15 x 10 m), `build_bunker`, `build_armory` and `build_infirmary` (9 x 7 m), as a `unit`. With `yaw_deg` 0 the door looks to +Z; only quarter turns. Seen from above, the roof opens where the player is.
 - The squad escorts the player and leaves the buildings. To keep each one in its place, just after `START`: `cam command`, `select all`, `key h on`, `frames 2`, `key h off`.
 - `tactics` says where each soldier is, and `screenshot FILE` what is on the screen.
 
@@ -71,6 +72,18 @@ The agent has a camera of its own. A drone with its name flies to what it works 
 | `rough` | Meters of bumps on `raise`, `lower` and `level` |
 
 A `scatter` or a `line` is saved as one `prop` for each model, with its `group`. Sending the same `id` again replaces all of them, and removing it removes them all. `sandbox/agent/valley.json` uses every one, and `sandbox/agent_brushes_tour.txt` captures it.
+
+## Buildings
+Each one is an entry with `type` `unit` and the name of the building in `unit`:
+```json
+{ "id": "home", "type": "unit", "unit": "house_blue", "pos": [-22, 0, 17], "yaw_deg": 180 }
+```
+- With `yaw_deg` 0 the front looks to +Z. They turn by quarters and stand on whole meters.
+- The ground gets level under each one, also on a hill, and what stands next to it goes up or down. The sculpted land is not touched: without the building it is as it was.
+- Two that are closer than 3 to 4 m share the height of their ground. The answer of a patch warns about buildings over each other or past the edge.
+- What is placed inside stands on the ground floor. For a model upstairs, `y` is 3.2 for each floor.
+- In the editor `Page Down` takes the upper floors away to look inside, and `Page Up` brings them back.
+- `sandbox/agent/hamlet.json` has eight of them, and `sandbox/buildings_tour.txt` captures it.
 
 ## The file
 An agent without MCP can write `agent_layer.json` while the map is open. The game looks at it twice a second, takes all of it or nothing, and leaves the answer in `agent_report.json`.

@@ -630,12 +630,19 @@ impl Editor {
     fn pick(&self, world: &World, cam: &TacticalCamera, mouse: Vec2, screen: Vec2, ground: Option<Vec2>) -> Option<Pick> {
         if let Some((made, at)) = world.made.as_ref().zip(ground) {
             let gap = |m: &Mark| m.pos.distance(at) - m.kind.reach();
-            let near = made.plan.marks.iter().map(gap).enumerate().min_by(|a, b| a.1.total_cmp(&b.1));
+            let near = made.plan.marks.iter().enumerate().filter(|(_, m)| m.plot().is_none()).map(|(k, m)| (k, gap(m))).min_by(|a, b| a.1.total_cmp(&b.1));
             if let Some((k, _)) = near.filter(|n| n.1 < 0.0) {
                 return Some(Pick::Mark(k));
             }
         }
-        world.pick_prop(&cam.screen_to_ray(mouse.x, mouse.y, screen.x, screen.y), REACH, &self.bounds).map(Pick::Prop)
+        // Then a model or a building, the one that is in front.
+        let ray = cam.screen_to_ray(mouse.x, mouse.y, screen.x, screen.y);
+        let wall = world.town.as_ref().and_then(|t| t.struck(&ray, REACH));
+        if let Some(i) = world.pick_prop(&ray, wall.map_or(REACH, |w| w.0), &self.bounds) {
+            return Some(Pick::Prop(i));
+        }
+        let marks = &world.made.as_ref()?.plan.marks;
+        marks.iter().enumerate().filter(|(_, m)| m.plot().is_some()).nth(wall?.1).map(|(k, _)| Pick::Mark(k))
     }
 
     fn use_hands(&mut self, world: &mut World, input: &InputState, cam: &TacticalCamera, screen: Vec2, ground: Option<Vec2>, click: bool, dt: f32) {

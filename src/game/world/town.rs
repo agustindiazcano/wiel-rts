@@ -58,7 +58,7 @@ pub struct Building {
     plain: Option<(MeshId, InstanceRaw)>,
     /// The same with its own windows and roof, for the maps whose houses have it.
     whole: Option<MeshIndex>,
-    tint: [f32; 3],
+    pub tint: [f32; 3],
     /// Its damage, if it has any.
     wreck: Option<Box<breach::Wreck>>,
 }
@@ -365,6 +365,24 @@ impl Town {
             }
         }
         best.1.map(|(i, k, s)| (best.0, i, k, s))
+    }
+
+    /// Building that a ray meets, and how far, with only the floors that are drawn.
+    pub fn struck(&self, ray: &Ray, range: f32) -> Option<(f32, usize)> {
+        self.hit(ray, range, self.level.unwrap_or(FLOORS as u8)).map(|h| (h.0, h.1))
+    }
+
+    /// A building that is not there yet, from outside.
+    pub fn sketch(renderer: &mut Renderer, kind: Kind, at: Vec3, turn: u8, tint: [f32; 3]) {
+        let model = Mat4::from_rotation_translation(Quat::from_rotation_y(turn as f32 * std::f32::consts::FRAC_PI_2), at);
+        let radius = plan(kind).half.length() + STOREY * FLOORS as f32;
+        for k in 0..FLOORS as u8 {
+            for (part, tint) in [(Part::Shell, tint), (Part::Pane, [1.0; 3])] {
+                if let Some(m) = model::mesh(kind, k, part) {
+                    renderer.submit(MeshIndex(MeshId::ALL_COUNT + city_meshes::count() + m), InstanceRaw::new(model, [tint[0], tint[1], tint[2], 1.0]), at, radius);
+                }
+            }
+        }
     }
 
     /// Distance to the wall that stops a bullet.
@@ -879,7 +897,7 @@ pub(super) mod tests {
 
     pub fn all_within_reach(world: &World, mut nav: Nav, start: Vec2) {
         let town = world.town.as_ref().unwrap();
-        let reach = nav.floors.as_mut().unwrap().reach(Vec3::new(start.x, 0.0, start.y));
+        let reach = nav.floors.as_mut().unwrap().reach(Vec3::new(start.x, super::super::terrain_height(start.x, start.y), start.y));
         let mut lost = Vec::new();
         for p in &town.ports {
             if !reach(p.post) {
@@ -890,7 +908,7 @@ pub(super) mod tests {
             for k in 0..=b.storeys - b.sloped as u8 {
                 // Every corner of the floor
                 for c in [b.lo + 1.7, b.hi - 1.7, Vec2::new(b.lo.x + 1.7, b.hi.y - 1.7), Vec2::new(b.hi.x - 1.7, b.lo.y + 1.7)] {
-                    if !reach(Vec3::new(c.x, k as f32 * STOREY, c.y)) {
+                    if !reach(Vec3::new(c.x, b.base + k as f32 * STOREY, c.y)) {
                         lost.push(format!("{:?} {} floor {k} corner {c}", b.kind, b.at));
                     }
                 }
@@ -924,7 +942,7 @@ pub(super) mod tests {
         }
         assert!(blocked.is_empty(), "furniture in the place of the shooter:\n{}", blocked.join("\n"));
         for b in town.buildings.iter().filter(|b| b.storeys > 0) {
-            let corner = Vec3::new(b.lo.x - 2.0, 0.4, b.lo.y + 0.6);
+            let corner = Vec3::new(b.lo.x - 2.0, b.base + 0.4, b.lo.y + 0.6);
             assert!(town.trace(corner, Vec3::X, 5.0).is_some_and(|t| t < 2.5), "{:?}", b.kind);
         }
     }
