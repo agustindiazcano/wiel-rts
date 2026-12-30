@@ -45,6 +45,8 @@
 - [x] Add hull, engine, tire and armor damage to active ground vehicles. Share work between kits, welders and engineers.
 - [x] Fit the first interactive body to the drivable Saloon and add a test lineup to PROVING STATION.
 - [x] Vehicles with wheels that catch fire, blow up if they have fuel and are put out with water or an extinguisher (`feat/vehicle-fire`).
+- [x] Vehicles that roll over from mass-based crashes, explosions, steep slopes or sharp high-speed turns, settle on side or roof as cover, and can be righted by several people (`E` / `J`) or another vehicle (`feat/vehicle-rollover`).
+- [ ] 🟡 Play vehicle rollover by hand: tuning of sharp-turn threshold, blast flip impulse, and righting feel with squad or another vehicle; background traffic and scripted convoys still do not roll over.
 - [ ] 🟡 Play the vehicle fires by hand: time to get out, reach of the blast, price and duration of the extinguisher.
 - [ ] 🟢 Vehicle fires: rain does not put them out yet; the squad does not use the extinguisher by itself nor under orders; the traffic of BIG CITY and scripted convoys do not burn.
 - [ ] Extend the saloon panel and glass system to other chassis. Add moving panel colliders, animated hinges and seated occupants. Preserve each original body style.
