@@ -128,6 +128,7 @@ pub mod workshop;
 pub mod wits;
 pub mod world;
 pub mod wounded;
+pub mod xeno_drop;
 pub mod zombie;
 
 fn impact_sfx(material: ImpactMaterial) -> Sfx {
@@ -344,6 +345,7 @@ pub struct Game {
     screen_w: f32,
     screen_h: f32,
     pub cinematic: DropshipCinematic,
+    pub xeno_drop: xeno_drop::XenoDrop,
     /// Set while the player is on foot, or on a bench, inside a dropship.
     pub cabin: Option<cabin::Cabin>,
     pub voyage: voyage::Voyage,
@@ -452,12 +454,12 @@ const CLICK_SLOP_PX: f32 = 6.0;
 const FPS_LOOK_UP: f32 = 1.50;
 /// Third person: below `LOW_VIEW` the camera comes closer, and it looks up to `LOOK_UP`.
 const LOW_VIEW: f32 = 0.45;
-const LOOK_UP: f32 = -1.10;
+const LOOK_UP: f32 = -1.45;
 /// Seconds the view at the wheel stays where the player left it, before it goes back behind the vehicle.
 const LOOK_HOLD: f32 = 2.0;
 /// Zoom of the third person, and the closest one of the command view.
 const CHASE_ZOOM: (f32, f32) = (3.0, 90.0);
-const COMMAND_NEAR: f32 = 3.5;
+const COMMAND_NEAR: f32 = 1.5;
 const ALLY_MELEE_DAMAGE: f32 = 24.0;
 /// Share of the damage of a grenade that one of the enemy does, and seconds that a stun grenade lasts.
 const FOE_BLAST: f32 = 0.55;
@@ -558,6 +560,7 @@ impl Game {
             screen_w: width.max(1.0),
             screen_h: height.max(1.0),
             cinematic: DropshipCinematic::new(),
+            xeno_drop: xeno_drop::XenoDrop::new(),
             cabin: None,
             voyage: voyage::Voyage::default(),
             insertion: Insertion::new(),
@@ -645,9 +648,13 @@ impl Game {
         self.pending_skip = self.cinematic_active();
     }
 
+    pub fn seek_xeno_drop(&mut self, t: f32) {
+        self.xeno_drop.seek(t, &mut self.camera);
+    }
+
     /// Any scripted sequence (dropship insertion or Operation Blackstorm) is playing.
     pub fn cinematic_active(&self) -> bool {
-        self.leo.active || self.cinematic.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.siege.active || self.vault.active() || self.amoeba.intro_active()
+        self.leo.active || self.cinematic.active || self.xeno_drop.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.siege.active || self.vault.active() || self.amoeba.intro_active()
     }
 
     pub fn map_id(&self) -> MapId {
@@ -679,6 +686,7 @@ impl Game {
             MapId::EffectsLab => crate::game::models::GroundProfile::Effects,
             MapId::SnowTown => crate::game::models::GroundProfile::SnowTown,
             MapId::Amoeba => crate::game::models::GroundProfile::Amoeba,
+            MapId::XenomorphPrime => crate::game::models::GroundProfile::XenoPrime,
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
         });
@@ -716,14 +724,15 @@ impl Game {
             MapId::HiveWorld => 3600.0,
             MapId::Amoeba => 2600.0,
             MapId::Chimera => 330.0,
+            MapId::XenomorphPrime => 340.0,
             MapId::GraphicsLab => 360.0,
             MapId::Custom => 1500.0,
             _ => 220.0,
         };
         self.camera.command_reach = match map {
-            MapId::Carrier => 320.0,
-            MapId::Fortress | MapId::Normandy | MapId::Custom => 240.0,
-            _ => 150.0,
+            MapId::Carrier => 360.0,
+            MapId::Fortress | MapId::Normandy | MapId::Custom => 320.0,
+            _ => 220.0,
         };
         self.menu.map_id = map;
         self.menu.close_pages();
@@ -733,6 +742,12 @@ impl Game {
             self.allies.reset();
             self.player.position = DropshipCinematic::ramp_foot() + Vec2::new(0.0, 1.5);
             self.cinematic.start();
+        }
+        if map == MapId::XenomorphPrime {
+            self.allies.reset();
+            self.vehicles.list.clear();
+            self.player.position = world::xenoprime::RAMP + Vec2::new(0.0, 1.5);
+            self.xeno_drop.start();
         }
         if Insertion::serves(map) {
             self.allies.reset();
@@ -878,13 +893,42 @@ impl Game {
     /// Places the player and a 4-marine squad on the ramp, marching into a firing arc.
     fn deploy_marines(&mut self) {
         let lv2 = self.world.map_id == MapId::Refinery;
-        let foot = if lv2 { refinery::RAMP } else { DropshipCinematic::ramp_foot() };
+        let xprime = self.world.map_id == MapId::XenomorphPrime;
+        let foot = if lv2 {
+            refinery::RAMP
+        } else if xprime {
+            world::xenoprime::RAMP
+        } else {
+            DropshipCinematic::ramp_foot()
+        };
         self.player.position = foot + Vec2::new(0.0, 1.5);
         self.player.yaw = 0.0;
         let first = self.allies.allies.len();
         if lv2 {
             self.allies.spawn_platoon(foot);
             self.spawn_drone(DroneKind::Gun);
+        } else if xprime {
+            self.allies.spawn_marine_squad(foot, &self.world);
+            if self.vehicles.list.is_empty() {
+                self.vehicles.park(vehicles::VehicleKind::Apc, world::xenoprime::APC_AT, 0.0);
+            }
+            if self.zombies.alive_count() == 0 {
+                // Vanguard inside the breached Colony Operations hall + Hive Citadel mouth.
+                self.zombies.settle(Vec2::new(1.5, 48.0), zombie::ZombieKind::Queen, 0);
+                for (pos, kind) in [
+                    // Lurking inside the dark Colony Operations complex ("The Marines Make Entry")
+                    (Vec2::new(-8.5, 11.0), zombie::ZombieKind::Shambler),
+                    (Vec2::new(9.5, 12.5), zombie::ZombieKind::Warrior),
+                    (Vec2::new(0.0, 15.5), zombie::ZombieKind::Runner),
+                    // Flanking out of the Hive Citadel beyond the complex
+                    (Vec2::new(-5.5, 36.0), zombie::ZombieKind::Warrior),
+                    (Vec2::new(6.0, 35.0), zombie::ZombieKind::Warrior),
+                    (Vec2::new(-14.0, 30.0), zombie::ZombieKind::Shambler),
+                    (Vec2::new(14.5, 29.0), zombie::ZombieKind::Runner),
+                ] {
+                    self.zombies.settle_xeno(pos, kind, 0);
+                }
+            }
         } else {
             self.allies.spawn_marine_squad(foot, &self.world);
         }
@@ -1111,7 +1155,7 @@ impl Game {
             self.drag_command_view();
         }
         if self.editor.orbits(&self.input) {
-            self.camera.orbit(-self.input.mouse_delta.x * 0.0065, -self.input.mouse_delta.y * 0.0045);
+            self.turn_command_view(-self.input.mouse_delta.x * 0.0065, -self.input.mouse_delta.y * 0.0045);
         }
         if self.input.scroll_delta.abs() > 1e-4 && !over {
             self.turn_wheel();
@@ -1240,7 +1284,7 @@ impl Game {
         self.flak.reset(self.world.map_id);
         self.zombies.reset();
         self.effects.reset();
-        self.effects.acid_blood = self.world.map_id == MapId::AlienHive;
+        self.effects.acid_blood = matches!(self.world.map_id, MapId::AlienHive | MapId::XenomorphPrime);
         self.civilians.list.clear();
         self.traffic.reset(self.world.map_id == MapId::BigCity);
         self.crowd.reset(self.world.map_id == MapId::BigCity);
@@ -1250,6 +1294,7 @@ impl Game {
         self.world.hulls.clear();
         self.outbreak = Outbreak::new();
         self.cinematic.settle();
+        self.xeno_drop.settle();
         self.insertion.settle();
         self.arrival.settle();
         let fortress = self.world.map_id == MapId::Fortress;
@@ -1268,7 +1313,7 @@ impl Game {
         if Insertion::serves(self.world.map_id) {
             self.deploy_from_helicopters();
         }
-        if matches!(self.world.map_id, MapId::AlienHive | MapId::Refinery) {
+        if matches!(self.world.map_id, MapId::AlienHive | MapId::XenomorphPrime | MapId::Refinery) {
             self.deploy_marines();
         }
         if self.world.map_id == MapId::Carrier {
@@ -1704,6 +1749,13 @@ impl Game {
                     self.leave_editor();
                     self.menu.open = false;
                 }
+                MenuAction::ToggleEditor if self.menu.front => {
+                    let slot = self.menu.free_slot;
+                    self.leave_front();
+                    self.open_made(slot);
+                    self.enter_editor();
+                    self.menu.open = false;
+                }
                 MenuAction::ToggleEditor => {
                     if self.end_trial() || self.enter_editor() {
                         self.menu.open = false;
@@ -1980,7 +2032,7 @@ impl Game {
             return;
         }
 
-        if self.cinematic.active || self.arrival.active || self.insertion.active || self.touchdown.active {
+        if self.cinematic.active || self.xeno_drop.active || self.arrival.active || self.insertion.active || self.touchdown.active {
             let skip = self.input.is_key_just_pressed(KeyCode::Space)
                 || self.input.is_key_just_pressed(KeyCode::Enter)
                 || std::mem::take(&mut self.pending_skip);
@@ -1988,6 +2040,8 @@ impl Game {
             let big = self.touchdown.active;
             let event = if big {
                 self.touchdown.update(dt, skip, &mut self.camera, &mut self.effects, &mut self.ordnance)
+            } else if self.xeno_drop.active {
+                self.xeno_drop.update(dt, skip, &mut self.camera, &mut self.effects)
             } else if self.arrival.active {
                 self.civilians.update(dt, &self.world, &mut self.nav, self.player.position);
                 self.arrival.update(dt, skip, &mut self.camera, &mut self.effects)
@@ -2869,7 +2923,7 @@ impl Game {
             self.lab.dress(&self.limp.frames);
         }
         // Shadows and light follow what the opening shows, far from the player.
-        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.amoeba.active || self.leo.optic() || self.arrival.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.vault.active() || self.gear.camera.is_some()) {
+        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.amoeba.active || self.leo.optic() || self.arrival.active || self.xeno_drop.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.vault.active() || self.gear.camera.is_some()) {
             look
         } else if self.camera.is_command() { self.camera.target } else { self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0) };
         let eye = self.camera.eye_position();
@@ -2920,7 +2974,7 @@ impl Game {
             renderer.invalidate_static_shadows();
         }
         let view = if self.cinematic_active() || self.editor.active { self.assault.view() } else { self.gear.on.view() };
-        let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space().or(self.voyage.space(eye)).or(self.vault_space()).or(self.amoeba.space()), view, self.lab.sea());
+        let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash.max(self.xeno_drop.flash), self.arrival.space().or(self.xeno_drop.space()).or(self.voyage.space(eye)).or(self.vault_space()).or(self.amoeba.space()), view, self.lab.sea());
         self.tint_voyage(eye, &mut look);
         if view == wiel_engine::lighting::View::Eye {
             if let Some(flash) = self.vault_storm() {
@@ -2971,6 +3025,9 @@ impl Game {
         self.render_weather(renderer);
         if self.world.map_id == MapId::AlienHive {
             self.cinematic.render(renderer);
+        }
+        if self.world.map_id == MapId::XenomorphPrime {
+            self.xeno_drop.render(renderer);
         }
         if self.world.map_id == MapId::Refinery {
             self.arrival.render(renderer);
@@ -3024,7 +3081,7 @@ impl Game {
         self.render_chimera(renderer);
         self.amoeba.render(renderer, &self.camera);
         self.render_lights(renderer, lit);
-        if !self.amoeba.active && !self.leo.optic() && !self.player.torn && !self.suit.on && !self.vault.active() && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+        if !self.amoeba.active && !self.leo.optic() && !self.player.torn && !self.suit.on && !self.vault.active() && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.xeno_drop.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             renderer.push_capsule_shadow(self.player.world_pos() + Vec3::Y * 0.72, 0.44);
             self.player.render(renderer, &self.camera);
         }
@@ -3064,7 +3121,7 @@ impl Game {
             if self.player.scoped() && self.player.alive && self.camera.is_fps() && self.gear.camera.is_none() && !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 hud::scope(renderer, (self.screen_w / self.screen_h).max(0.5), self.player.far_zoom);
             }
-            if !self.arrival.active && !self.assault.active && !self.dday.active && !self.touchdown.active && !self.chimera.landing.active && !self.vault.active() {
+            if !self.arrival.active && !self.xeno_drop.active && !self.assault.active && !self.dday.active && !self.touchdown.active && !self.chimera.landing.active && !self.vault.active() {
                 self.effects.submit_hud(
                     renderer,
                     self.display,
@@ -5128,6 +5185,10 @@ impl Game {
         if self.chimera.landing.active {
             return ui::letterbox(renderer, 1.0, "CHIMERA - THE COLONISTS LAND", [0.70, 0.90, 0.18, 1.0]);
         }
+        if self.xeno_drop.active {
+            renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.0, 0.0, 0.0, self.xeno_drop.fade()]);
+            return ui::letterbox(renderer, self.xeno_drop.letterbox(), self.xeno_drop.caption(), [0.26, 0.94, 0.64, 1.0]);
+        }
         if self.arrival.active {
             renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.0, 0.0, 0.0, self.arrival.fade()]);
             return ui::letterbox(renderer, self.arrival.letterbox(), self.arrival.caption(), [0.90, 0.57, 0.18, 1.0]);
@@ -5277,7 +5338,7 @@ mod mission_tests {
         game.skip_cinematic();
         game.zombies.to_spawn = 0;
         game.input.handle_cursor_moved(640.0, 360.0);
-        for (command, farthest) in [(false, CHASE_ZOOM.1), (true, 150.0)] {
+        for (command, farthest) in [(false, CHASE_ZOOM.1), (true, 220.0)] {
             if command {
                 game.toggle_command();
             }

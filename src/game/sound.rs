@@ -411,7 +411,7 @@ impl Game {
         sound.layer(2, Sfx::Ambulance, sirens[1], level, dt);
         let police = sirens[0].filter(|_| !self.world.alarm);
         sound.layer(3, Sfx::Police, police, self.outbreak.siren_gain() * level, dt);
-        let hive = matches!(map, MapId::AlienHive | MapId::Terraformation | MapId::Chimera)
+        let hive = matches!(map, MapId::AlienHive | MapId::XenomorphPrime | MapId::Terraformation | MapId::Chimera)
             || map == MapId::HiveWorld && !super::voyage::in_space(listener);
         sound.layer(4, Sfx::Hive, hive.then_some(listener), 0.23 * level, dt);
         sound.layer(5, Sfx::City, (map == MapId::NeonCity).then_some(listener), 0.27 * level, dt);
@@ -419,7 +419,14 @@ impl Game {
 
         // Dropship in its landing, bombers in the opening of BLACKSTORM.
         let lv2 = self.arrival.active;
-        let (ship, thrust) = if lv2 { self.arrival.engine() } else { self.cinematic.engine() };
+        let xdrop = self.xeno_drop.active;
+        let (ship, thrust) = if xdrop {
+            self.xeno_drop.engine()
+        } else if lv2 {
+            self.arrival.engine()
+        } else {
+            self.cinematic.engine()
+        };
         if let Some((ship, power)) = self.touchdown.engine().or(self.chimera.landing.engine()) {
             sound.set_loop_at(Loop::Engine, ship, 1.6 * power * level, 55.0, 0.50);
         } else if let Some((ship, power)) = vault {
@@ -438,13 +445,13 @@ impl Game {
             sound.set_loop_at(Loop::Engine, at, gain * level, 24.0, pitch);
         } else if let Some((at, gain, pitch)) = self.traffic.engine(sound.listener) {
             sound.set_loop_at(Loop::Engine, at, gain * level, 9.0, pitch);
-        } else if self.cinematic.active || lv2 {
+        } else if self.cinematic.active || lv2 || xdrop {
             sound.set_loop_at(Loop::Engine, ship, 1.1 * thrust * level, 30.0, 0.8 + 0.3 * thrust);
         } else {
             sound.set_loop(Loop::Engine, if self.storm.active { 0.22 * level } else { 0.0 });
         }
-        let airborne = self.cinematic.active && self.cinematic.airborne() || self.arrival.airborne();
-        if std::mem::replace(&mut sound.airborne, airborne) && (self.cinematic.active || lv2) && !airborne {
+        let airborne = self.cinematic.active && self.cinematic.airborne() || self.arrival.airborne() || self.xeno_drop.airborne();
+        if std::mem::replace(&mut sound.airborne, airborne) && (self.cinematic.active || lv2 || xdrop) && !airborne {
             sound.play(Sfx::Boom, ship);
         }
 

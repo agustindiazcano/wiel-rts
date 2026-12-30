@@ -22,6 +22,12 @@ pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: O
     if map == MapId::Blackstorm {
         lighting = lighting.blend(storm_preset(), storm, flash.clamp(0.0, 1.5));
     }
+    if map == MapId::XenomorphPrime && flash > 0.001 {
+        let f = flash.clamp(0.0, 1.5);
+        lighting.sun_color = [lighting.sun_color[0] + 0.55 * f, lighting.sun_color[1] + 0.72 * f, lighting.sun_color[2] + 0.85 * f];
+        lighting.sky_color = [lighting.sky_color[0] + 0.35 * f, lighting.sky_color[1] + 0.55 * f, lighting.sky_color[2] + 0.65 * f];
+        lighting.ambient = (lighting.ambient + 0.35 * f).min(1.0);
+    }
     if space.is_some() {
         lighting = space_preset();
     }
@@ -31,7 +37,7 @@ pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: O
     }
     SceneLook {
         lighting,
-        sky: Sky { time_of_day, alien: matches!(map, MapId::AlienHive | MapId::Terraformation | MapId::HiveWorld | MapId::Chimera | MapId::Vault), scorched: storm, space },
+        sky: Sky { time_of_day, alien: matches!(map, MapId::AlienHive | MapId::XenomorphPrime | MapId::Terraformation | MapId::HiveWorld | MapId::Chimera | MapId::Vault), scorched: storm, space },
         clear_water: matches!(map, MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::WaterLab | MapId::GraphicsLab | MapId::Amoeba),
         waves: 0.0,
         sea,
@@ -562,7 +568,7 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
                 flashlight: 1.0,
             },
         },
-        MapId::AlienHive => match time_of_day {
+        MapId::AlienHive | MapId::XenomorphPrime => match time_of_day {
             TimeOfDay::Day => Lighting {
                 sun_dir: Vec3::new(0.45, 0.72, 0.38).normalize(),
                 sun_color: [0.68, 0.86, 0.84],

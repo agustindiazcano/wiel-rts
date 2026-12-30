@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-30
 
+## XENOMORPH PRIME (2026-12-30, branch `feat/xenomorph-prime`)
+- New map: cinematic of the combat drop (`xeno_drop.rs`), a colony complex to enter and a hive with its own drones, warriors and queen (`models/xenoprime.rs`).
+- `MAP EDITOR` in the main menu opens the first free map. The palette of the editor has the group `XENO PRIME`.
+- The command view gets closer, farther and lower on every map (`LOOK_UP`, `COMMAND_NEAR` and the farthest zoom of each map in `mod.rs`).
+- Joined with `main`: the previous position of the creatures comes from `creature_previous`, and the new creatures use it too.
+- Not played by hand after joining `main`: the author tries it on another PC.
+
 ## AI training maps & playstyle imitation plan (2026-12-30, branch `docs/ai-training-plan`)
 - Added [docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md) and logged the roadmap in `PENDING.md` for a main-menu `AI TRAINING` flow with dedicated training maps (starting with a **Human Squads vs. Human Squads** pilot map, plus Bottleneck, Open Field, Urban, and Macro) and a 3-level progressive pipeline (Level 1 zero-alloc telemetry/heatmaps -> Level 2 calibrated per-faction Utility AI profiles -> Level 3 compact hybrid Behavioral Cloning) tailored to Humans, Zombies, Aliens, and Chimeras.
 - Documentation-only change; no code or runtime behavior was modified.

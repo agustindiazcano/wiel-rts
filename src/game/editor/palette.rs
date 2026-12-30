@@ -25,7 +25,7 @@ const CAR_SIZE: Vec3 = v(2.26, 1.83, 5.49);
 const STREET: Vec3 = v(1.10, 1.10, 1.10);
 const STREET_SIZE: Vec3 = v(2.145, 1.705, 5.83);
 
-const PAGES: [(&str, &[Kit]); 9] = [
+const PAGES: [(&str, &[Kit]); 10] = [
     ("COVER", &[
         solid("sandbag", "SANDBAGS", MeshId::Sandbag, Vec3::ONE, WHITE, v(2.3, 1.0, 0.82), false),
         solid("crate", "CRATE", MeshId::Crate, Vec3::ONE, [0.80, 0.84, 0.66, 1.0], v(1.4, 1.2, 1.4), true),
@@ -97,6 +97,16 @@ const PAGES: [(&str, &[Kit]); 9] = [
         solid("striped", "LANE BARRIER", MeshId::StripedBarrier, Vec3::ONE, WHITE, v(3.0, 0.95, 0.62), false),
         solid("gate_wall", "GATE WALL", MeshId::GateWall, Vec3::ONE, WHITE, v(6.5, 4.6, 1.1), true),
         solid("gate_mark", "CP 01 WALL", MeshId::GateWallMark, Vec3::ONE, WHITE, v(6.5, 4.6, 1.1), true),
+    ]),
+    ("XENO PRIME", &[
+        solid("xeno_egg", "OVOMORPH", MeshId::XenoPrimeEgg, Vec3::ONE, WHITE, v(0.85, 1.05, 0.85), false),
+        Kit { name: "facehugger", label: "FACEHUGGER", mesh: MeshId::XenoPrimeFacehugger, scale: Vec3::ONE, color: WHITE, solid: None, stops_bullets: false, bounds: Some((0.2, 0.9)) },
+        tall(solid("hive_spire", "HIVE SPIRE", MeshId::AlienHiveSpire, Vec3::ONE, [0.46, 0.58, 0.60, 1.0], v(1.9, 7.0, 1.9), true), 3.5, 4.5),
+        tall(solid("hive_tower", "HIVE TOWER", MeshId::HiveTower, Vec3::ONE, [0.44, 0.56, 0.58, 1.0], v(4.8, 14.0, 4.8), true), 7.0, 9.0),
+        Kit { name: "rib_arch", label: "RIB ARCH", mesh: MeshId::RibArch, scale: Vec3::ONE, color: [0.52, 0.64, 0.64, 1.0], solid: None, stops_bullets: false, bounds: Some((4.0, 9.0)) },
+        solid("hex_comb", "HEX COMB", MeshId::HexComb, Vec3::ONE, [0.46, 0.56, 0.56, 1.0], v(4.6, 2.2, 4.6), true),
+        Kit { name: "hive_mouth", label: "HIVE MOUTH", mesh: MeshId::HiveMouth, scale: Vec3::ONE, color: [0.50, 0.60, 0.62, 1.0], solid: None, stops_bullets: false, bounds: Some((3.8, 8.5)) },
+        tall(solid("dropship_prop", "DROPSHIP", MeshId::Dropship, Vec3::ONE, [0.76, 0.82, 0.84, 1.0], v(11.0, 4.6, 12.2), true), 2.5, 9.5),
     ]),
 ];
 
