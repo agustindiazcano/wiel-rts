@@ -2711,6 +2711,7 @@ impl Game {
         let lit = look.lighting.flashlight > 0.0;
         look.lighting.fog_start += push;
         look.lighting.fog_end += push;
+        enter(Phase::Engine);
         renderer.begin_frame(
             eye,
             target,
@@ -2723,6 +2724,7 @@ impl Game {
             flash_dir,
             muzzle_intensity,
         );
+        enter(Phase::Submit);
         // From above, the warehouse opens like a doll's house when the view is inside it.
         self.world.roof_hidden = self.roofed(target) && self.camera.cinematic.is_none() && !self.camera.is_fps();
         self.look_into_town();
