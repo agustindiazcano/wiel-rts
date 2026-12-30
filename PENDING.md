@@ -106,7 +106,7 @@
   - [ ] 🟢 A coarser level for the craters (half the triangles per side) would take them to 1.0 ms. Its borders have to be sewn to the ground around.
   - [x] `gpucull` measured again on SNOW TOWN: it stays off (the same from above, 2.2 and 2.8 ms slower from the street and behind a house).
   - [x] Distant houses measured: 0.16 ms from the street and 0.65 from above, in LOW.
-  - [ ] 🔴 Dark pines in HIGH: fixed in the engine (`fix/impostor-size`); move the tag of `Cargo.toml` when it is published.
+  - [x] Dark pines in HIGH: fixed in the engine (`v0.1.28`).
   - [ ] 🟢 Ragdolls go through each other. Rex, queen, tyrant, worm, squid, sentinel, walker, harpy, lurker and sower still fall as before.
   - [x] Ragdolls: wake up when the floor goes away, pushed by vehicles, and creatures with another skeleton.
 - [ ] 🟢 **Shadow of the smoke on the ground**: from the command view it would say how high a plume is.
