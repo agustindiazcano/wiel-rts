@@ -37,6 +37,9 @@ pub struct TacticalGrid {
     scratch: Vec<u8>,
     /// Accumulator for 4 Hz decay/diffusion.
     timer: f32,
+    /// Primary viewer (player) position & forward direction for dual-axis flank fields.
+    primary_pos: Vec2,
+    primary_fwd: Vec2,
 }
 
 impl Default for TacticalGrid {
@@ -49,6 +52,8 @@ impl Default for TacticalGrid {
             sight: Vec::new(),
             scratch: Vec::new(),
             timer: 0.0,
+            primary_pos: Vec2::ZERO,
+            primary_fwd: Vec2::Y,
         }
     }
 }
@@ -149,13 +154,59 @@ impl TacticalGrid {
         }
     }
 
-    /// Rebuilds `sight` from the current viewers (player, allies, turrets).
-    /// Zero-alloc: loops only over the bounding box of each viewer's range.
+    /// Primary viewer `(pos, forward)` captured by the latest `refresh_sight` call.
+    #[inline]
+    pub fn primary_viewer(&self) -> (Vec2, Vec2) {
+        (self.primary_pos, self.primary_fwd)
+    }
+
+    /// Stamps radial blast/flamer/melta heat onto the `fire` layer.
+    pub fn stamp_blast(&mut self, center: Vec2, radius: f32, strength: u8) {
+        if self.side == 0 || strength == 0 {
+            return;
+        }
+        let r = radius.clamp(2.0, 24.0);
+        let r2 = r * r;
+        let side = self.side;
+        let lo = ((center - Vec2::splat(r) - self.origin) * INV_CELL).floor();
+        let hi = ((center + Vec2::splat(r) - self.origin) * INV_CELL).ceil();
+        let x0 = (lo.x.max(0.0) as usize).min(side);
+        let x1 = (hi.x.max(0.0) as usize).min(side);
+        let y0 = (lo.y.max(0.0) as usize).min(side);
+        let y1 = (hi.y.max(0.0) as usize).min(side);
+        for y in y0..y1 {
+            let wy = self.origin.y + (y as f32 + 0.5) * CELL;
+            let row = y * side;
+            for x in x0..x1 {
+                let wx = self.origin.x + (x as f32 + 0.5) * CELL;
+                let d2 = Vec2::new(wx - center.x, wy - center.y).length_squared();
+                if d2 <= r2 {
+                    let falloff = (1.0 - d2.sqrt() / r).clamp(0.25, 1.0);
+                    let add = (strength as f32 * falloff) as u8;
+                    let idx = row + x;
+                    self.fire[idx] = self.fire[idx].saturating_add(add);
+                }
+            }
+        }
+    }
+
+    /// Rebuilds `sight` from the current viewers (player, allies, turrets) without wall occlusion.
+    #[cfg(test)]
     pub fn refresh_sight(&mut self, viewers: &[Viewer]) {
+        self.refresh_sight_occluded(viewers, |_| false);
+    }
+
+    /// Rebuilds `sight` from the current viewers with 2D LOS occlusion against `is_blocked`.
+    /// Zero-alloc: loops only over the bounding box of each viewer's range.
+    pub fn refresh_sight_occluded<F: Fn(Vec2) -> bool>(&mut self, viewers: &[Viewer], is_blocked: F) {
         if self.side == 0 {
             return;
         }
         self.sight.fill(0);
+        if let Some(first) = viewers.first() {
+            self.primary_pos = first.pos;
+            self.primary_fwd = first.forward.normalize_or(Vec2::Y);
+        }
         let side = self.side;
         for v in viewers {
             let r = v.range.min(36.0);
@@ -179,12 +230,25 @@ impl TacticalGrid {
                     let d = d2.sqrt();
                     let dot = delta.dot(v.forward) / d;
                     if dot >= v.cos_half {
-                        // Stronger weight directly down the center of the view cone and closer.
-                        let falloff = (1.0 - d / r).clamp(0.15, 1.0);
-                        let center_bias = ((dot - v.cos_half) / (1.0 - v.cos_half).max(0.05)).clamp(0.25, 1.0);
-                        let val = (85.0 * falloff * center_bias) as u8;
+                        // Cheap 2D LOS occlusion check so units safely behind walls are not marked exposed.
+                        let steps = ((d / 2.0).ceil() as usize).clamp(1, 14);
+                        let mut occluded = false;
+                        for s in 1..steps {
+                            let t = s as f32 / steps as f32;
+                            if is_blocked(v.pos + delta * t) {
+                                occluded = true;
+                                break;
+                            }
+                        }
+                        if occluded {
+                            continue;
+                        }
+                        // Strong weight directly down the center of the view cone and closer.
+                        let falloff = (1.0 - d / r).clamp(0.25, 1.0);
+                        let center_bias = ((dot - v.cos_half) / (1.0 - v.cos_half).max(0.05)).clamp(0.35, 1.0);
+                        let val = (130.0 * falloff * center_bias) as u8;
                         let idx = row + x;
-                        self.sight[idx] = self.sight[idx].saturating_add(val).min(180);
+                        self.sight[idx] = self.sight[idx].saturating_add(val).min(210);
                     }
                 }
             }
@@ -202,8 +266,8 @@ impl TacticalGrid {
         }
         self.timer -= STEP_PERIOD;
         let side = self.side;
-        // Fire decays fast (~0.74 per 0.25s => ~0.6s half-life after bursts stop) with slight blur.
-        diffuse_decay(&mut self.fire, &mut self.scratch, side, 190, 2);
+        // Fire decays at ~0.844 per 0.25s (~1.1s half-life) so firing lanes stay hot between bursts.
+        diffuse_decay(&mut self.fire, &mut self.scratch, side, 216, 2);
         // Death decays slowly (~0.955 per 0.25s => ~15s memory) with minimal blur.
         diffuse_decay(&mut self.death, &mut self.scratch, side, 244, 0);
     }
@@ -213,7 +277,6 @@ impl TacticalGrid {
         self.idx(p).map_or(0, |i| self.fire[i])
     }
 
-    #[cfg(test)]
     #[inline]
     pub fn death_at(&self, p: Vec2) -> u8 {
         self.idx(p).map_or(0, |i| self.death[i])
@@ -236,7 +299,7 @@ impl TacticalGrid {
         self.idx(p).map_or(0, |i| {
             self.fire[i]
                 .saturating_add(self.death[i])
-                .saturating_add(self.sight[i] / 2)
+                .saturating_add(((self.sight[i] as u16 * 3) >> 2) as u8)
         })
     }
 
@@ -280,8 +343,15 @@ impl TacticalGrid {
         Vec2::new(-gx, -gy).normalize_or_zero()
     }
 
-    /// Finds a low-threat, out-of-sight rally point near `anchor` at `[min_dist, max_dist]` from `threat_pos`.
-    pub fn safe_rally(&self, anchor: Vec2, threat_pos: Vec2, min_dist: f32, max_dist: f32) -> Option<Vec2> {
+    /// Finds a walkable, low-threat, out-of-sight rally point near `anchor`.
+    pub fn safe_rally_walkable<F: Fn(Vec2) -> bool>(
+        &self,
+        anchor: Vec2,
+        threat_pos: Vec2,
+        min_dist: f32,
+        max_dist: f32,
+        walkable: F,
+    ) -> Option<Vec2> {
         let (ax, ay) = self.coords(anchor)?;
         let side = self.side;
         let r_cells = 6usize;
@@ -294,7 +364,7 @@ impl TacticalGrid {
             for x in x0..x1 {
                 let c = self.cell_center(x, y);
                 let dt = c.distance(threat_pos);
-                if dt < min_dist || dt > max_dist {
+                if dt < min_dist || dt > max_dist || !walkable(c) {
                     continue;
                 }
                 let i = y * side + x;

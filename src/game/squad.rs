@@ -893,7 +893,7 @@ impl Squad {
             }
         }
         let from = allies[i].pos;
-        let s = Search { from, threat, anchor, leash, gap: CLOSE + 1.0, low_only: false, advance };
+        let s = Search { from, threat, anchor, leash, gap: CLOSE + 1.0, low_only: false, advance, foe: false };
         // Better what is reached in a straight run.
         let destination = allies[i].order_pos.filter(|&goal| goal != anchor && allies[i].brain.pressure < 0.65);
         // Not out of the reach of the player, or it would come back at once.
@@ -1030,7 +1030,7 @@ pub fn man_cover(allies: &mut [Ally], world: &World, goal: Vec2, threat: Vec2) -
 /// The next place behind cover around `goal` for an order to `n` soldiers. In a town, only out in the street: floors and
 /// windows have orders of their own.
 pub fn order_spot(world: &World, goal: Vec2, threat: Vec2, n: usize, taken: &[Vec2]) -> Option<Spot> {
-    let s = Search { from: goal, threat, anchor: goal, leash: order_reach(n), gap: 6.0, low_only: false, advance: 0.0 };
+    let s = Search { from: goal, threat, anchor: goal, leash: order_reach(n), gap: 6.0, low_only: false, advance: 0.0, foe: false };
     let indoors = |at: Vec2| world.town.as_ref().is_some_and(|t| t.inside(Vec3::new(at.x, terrain_height(at.x, at.y), at.y)).is_some());
     cover::find(world, &s, taken, |at| if indoors(at) { f32::INFINITY } else { 0.0 })
 }

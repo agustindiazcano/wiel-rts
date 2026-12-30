@@ -3,6 +3,22 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## AI Training Maps & Playstyle Imitation (2026-12-30, [docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md))
+
+- [ ] 🟡 **AI training from the main menu (3-level pipeline across Zombies, Aliens, Chimeras, and Humans)** ([docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md)):
+  - **Menu entry & training maps**: add an `AI TRAINING` button in `src/game/menu.rs` opening a selector for focused training maps (**Human Squads vs. Human Squads** as the initial pilot map, plus Bottleneck, Open Field with Cover & Elevation, Urban / Close-Quarters, and Macro / Multi-Front), faction (`Humans | Zombies | Aliens | Chimeras`), mode (`Imitate` / `Counter-Tactic`), and active profile, with quick restart.
+  - **Level 1 (Telemetry + Heatmaps)**: zero-alloc tactical event recorder (absolute map coordinates + context-relative features, `game_p50 == 0`) and offline CLI analyzer for per-faction heatmaps and playstyle reports.
+  - **Level 2 (Calibrated Utility AI)**: per-faction `FactionProfile` parameter sets over `TacticalDirector`, `Wits`/`ScheduleId`, and `squad.rs`, calibrated offline against recorded player sessions.
+  - **Level 3 (Hybrid Behavioral Cloning)**: compact offline-trained model (GBDT or small `f32` MLP exported to static pure-Rust weights, zero heap) predicting high-level tactical intent with confidence-gated fallback to Level 2 and a lightweight DAgger correction loop.
+
+## Enemy AI (2026-12-30, PR #144)
+
+- [x] Enemy riflemen fight again: one bullet close by no longer pins them, they leave cover from where they cannot fire, and at most three take windows, only within the reach of their weapon.
+- [x] The squad chooses its cover as before (`Search::foe` is for hostiles). Aliens no longer climb out of the room they got into.
+- [ ] 🟡 With other seeds (`WIEL_SEED` 0 to 23) some tests still fail that never did before: `a_flanked_soldier_changes_sides_without_leaving_its_order` and `the_squad_and_the_riflemen_lean_out_of_corners` 6 of 24, `aliens_climb_a_wall_alone` 1 of 24. CI uses seed 0, which passes. Enemies in cover fire less, so the squad is hardly pushed.
+- [ ] 🟡 Aliens do twice the damage per second: two of them kill a player who stands still in about a second. Decide it by playing.
+- [ ] 🟡 `agustindiazcano/feat-alien-ai-movement` changes the same speeds, pounces and dodges: choose one of the two.
+
 ## After joining #114 to #117 (2026-12-29)
 
 - [ ] 🟡 The flash of the melta gun covers the whole screen in first person (`sandbox/weapon_fx_tour.txt`, HIGH, by day). Decide whether it stays.
@@ -109,7 +125,7 @@
   - [ ] 🟢 A coarser level for the craters (half the triangles per side) would take them to 1.0 ms. Its borders have to be sewn to the ground around.
   - [x] `gpucull` measured again on SNOW TOWN: it stays off (the same from above, 2.2 and 2.8 ms slower from the street and behind a house).
   - [x] Distant houses measured: 0.16 ms from the street and 0.65 from above, in LOW.
-  - [ ] 🔴 Dark pines in HIGH: fixed in the engine (`fix/impostor-size`); move the tag of `Cargo.toml` when it is published.
+  - [x] Dark pines in HIGH: fixed in the engine (`v0.1.28`).
   - [ ] 🟢 Ragdolls go through each other. Rex, queen, tyrant, worm, squid, sentinel, walker, harpy, lurker and sower still fall as before.
   - [x] Ragdolls: wake up when the floor goes away, pushed by vehicles, and creatures with another skeleton.
 - [ ] 🟢 **Shadow of the smoke on the ground**: from the command view it would say how high a plume is.
@@ -219,8 +235,10 @@
 - [ ] **Author**: look at the clips against the formulas (`B` in ANIMATION LAB, `clips on|off`) and say whether A6 goes on.
 - [ ] Name 100STYLE (Ian Mason, Sebastian Starke, Taku Komura, CC BY 4.0) in the credits of the game: there is no credits page yet.
 - [ ] Clips fast enough for crouching, going back, going sideways and sprinting: the free ones are not.
-- [ ] A turn of 90 degrees in one frame still moves the knees too fast (1351 degrees/s, limit 714).
-- [ ] Civilians and crowd have no memory of their feet (`Moves`): a sudden stop may slide.
+- [ ] A turn of 90 degrees in one frame still moves the knees too fast. The same synthetic stress test fell from 1619 to 1023 degrees/s at its worst frame; the in-game corner fell from 1114 to 1057 (limit 714), with no extra contact slip. The remaining knee/toe/snap violations and the existing sprint snap remain in the motion meter.
+- [x] Give civilians, crowd, crew, garrison, beach walkers, guests, Normandy troops and hostile riflemen the common foot and transition memory. The synthetic civilian stop went from 32.28 to 0.17 mm of supported-foot slip per frame; body scale is respected.
+- [x] Track the exact previous GPU creature pose (infected, xenomorph and beast rigs) for temporal rendering rather than reconstructing it from an assumed phase rate.
+- [ ] Review locomotion in motion on the author's Windows GPU and measure a large crowd; specialty poses and scripted cinematics were not reauthored.
 - [ ] **Motion clips** ([docs/ANIMATION_AND_MODELS_PLAN.md](docs/ANIMATION_AND_MODELS_PLAN.md), part A; [research](docs/ANIMATION_AND_MODELS_RESEARCH.md)): meter of foot sliding, feet planted with IK, free clips of Rocketbox and 100STYLE, reader of clips, and then clips taken from our own video.
 - [ ] **Models by an agent** (part B): Blender to model and bake, vgpu to look and measure, LODs by error in pixels, and a test of UV and normal map before touching the engine.
 - [ ] 🟡 **Decisions of the author**: GPU account and who is filmed; whether the game will be sold, which decides which tools may be used.
@@ -252,7 +270,8 @@
   - [ ] **Fire Propagation & Material Consumption** (`fire.rs`, `hazards.rs`): wind-driven spread with BVH4 stone firebreaks, progressive charring & collapse of wood/fuel/trees, and water/rain extinction.
 
 ## Combat playtesting
-- [ ] Playtest the new Enemy AI Overhaul ([docs/AI_OVERHAUL_PLAN.md](docs/AI_OVERHAUL_PLAN.md)) by hand on `EARTH OUTPOST`, `LV-426`, `PROVING STATION`, and `SNOW TOWN` (flanking around fire lanes, tactical pauses, pack regrouping under heavy losses, material-aware barrier breaching, and soft-ground burrow ambushes).
+- [ ] Playtest the Enemy AI Phase A + B upgrades (fixed `goes_over` frontal climb bypass, LOS-occluded `TacticalGrid`, dual-side `prey_flank`/`prey_flank_r` pincer fields, HL2 attack/flank slots, 8-dir Context Steering in `steering.rs`, real `FlankCommit` + near-miss dodges + healthy alien cover-hopping + global burrow telegraphs) by hand on `LV-426`, `EARTH OUTPOST`, `PROVING STATION`, and `SNOW TOWN`.
+- [ ] Next AI phases: Friendly Squad AI Phases C & D (cover stillness, follow modes, bidirectional enemy-fire `TacticalGrid`, roles/formations, priority radio queue & tactical overlays).
 - [ ] Check the feel of rifle tracking, movement, corner peeks and alternating fire on EARTH OUTPOST and crowded maps with a keyboard and mouse.
 
 ## Omaha Beach

@@ -625,12 +625,14 @@ mod tests {
     fn work_at(game: &mut Game, at: Vec2) {
         game.player.position = at;
         game.player.hp = game.player.max_hp;
-        // Nobody works a panel with a creature on top.
+        // Nobody works a panel with a creature on top, nor alone against two of them: this is about the stages.
         game.player.grip.brace();
+        game.god_mode = true;
         game.input.handle_key(KeyCode::KeyE, true);
         run(game, WORK + 0.3);
         game.input.handle_key(KeyCode::KeyE, false);
         run(game, 0.1);
+        game.god_mode = false;
     }
 
     fn state(game: &Game, sign: &str) -> OpeningState {

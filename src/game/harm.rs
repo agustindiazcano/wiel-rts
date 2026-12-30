@@ -38,6 +38,8 @@ pub struct Status {
     pub fire: f32,
     pub poison: f32,
     pub toxin: f32,
+    /// Acid-Spitter venom slow/curse timer (seconds): slows movement up to -42% and burns for ~3 s.
+    pub venom: f32,
     pub rads: f32,
     /// Of icy water: it numbs, and in the end it hurts.
     pub cold: f32,
@@ -68,7 +70,7 @@ const BEAT: f32 = 0.5;
 
 impl Status {
     pub fn is_clear(&self) -> bool {
-        self.wet <= 0.0 && self.fuel <= 0.0 && self.fire <= 0.0 && self.poison <= 0.0 && self.toxin <= 0.0 && self.rads <= 0.0 && self.cold <= 0.0 && self.bog <= 0.0 && self.owed <= 0.0
+        self.wet <= 0.0 && self.fuel <= 0.0 && self.fire <= 0.0 && self.poison <= 0.0 && self.toxin <= 0.0 && self.venom <= 0.0 && self.rads <= 0.0 && self.cold <= 0.0 && self.bog <= 0.0 && self.owed <= 0.0
     }
 
     pub fn burning(&self) -> bool {
@@ -118,11 +120,13 @@ impl Status {
         for v in [&mut self.poison, &mut self.toxin, &mut self.rads] {
             *v = (*v - share).max(0.0);
         }
+        self.venom = (self.venom - share * 3.0).max(0.0);
     }
 
     /// How fast somebody can still move, from 0 to 1.
     pub fn pace(&self) -> f32 {
-        let sick = 1.0 - 0.30 * self.toxin - 0.15 * self.poison - 0.20 * ((self.rads - SAFE_DOSE) / (1.0 - SAFE_DOSE)).max(0.0);
+        let venom_slow = 0.42 * (self.venom / 3.0).clamp(0.0, 1.0);
+        let sick = (1.0 - 0.30 * self.toxin - 0.15 * self.poison - venom_slow - 0.20 * ((self.rads - SAFE_DOSE) / (1.0 - SAFE_DOSE)).max(0.0)).max(0.28);
         sick * (1.0 - 0.58 * self.bog) * (1.0 - 0.35 * self.cold)
     }
 
@@ -139,6 +143,9 @@ impl Status {
         }
         if nature.sickens() {
             rate += POISON * self.poison + TOXIN * self.toxin;
+            if self.venom > 0.0 {
+                rate += 6.0;
+            }
             rate += RADS * ((self.rads - SAFE_DOSE) / (1.0 - SAFE_DOSE)).max(0.0);
             rate += FROST * ((self.cold - NUMB) / (1.0 - NUMB)).max(0.0);
         }
@@ -149,6 +156,7 @@ impl Status {
         self.fuel = (self.fuel - dt / 60.0).max(0.0);
         self.poison = (self.poison - dt / 12.0).max(0.0);
         self.toxin = (self.toxin - dt / 4.0).max(0.0);
+        self.venom = (self.venom - dt).max(0.0);
         self.rads = (self.rads - dt / 240.0).max(0.0);
         self.cold = (self.cold - dt / 25.0 * (1.0 - self.bog)).max(0.0);
         self.bog = (self.bog - dt * 4.0).max(0.0);
@@ -195,7 +203,7 @@ impl Harm {
 
     /// Wounds or poison that do not heal by themselves in a moment.
     pub fn needs_care(&self) -> bool {
-        self.legs > 0.25 || self.status.poison > 0.1 || self.status.toxin > 0.3 || self.status.rads > SAFE_DOSE
+        self.legs > 0.25 || self.status.poison > 0.1 || self.status.toxin > 0.3 || self.status.venom > 0.2 || self.status.rads > SAFE_DOSE
     }
 
     /// The player has no patience for splints: out of trouble the legs hold again in seconds.

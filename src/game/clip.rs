@@ -269,7 +269,7 @@ pub fn tick(dt: f32) {
     clock(|v| v.store(then, Ordering::Relaxed));
 }
 
-fn now() -> f32 {
+pub(super) fn now() -> f32 {
     f32::from_bits(clock(|v| v.load(Ordering::Relaxed)))
 }
 
@@ -288,6 +288,10 @@ pub struct Foot {
 #[derive(Copy, Clone)]
 pub struct Stance {
     pub hips: Vec3,
+    /// Upper bound on the solved pelvis height during recovery, not a new pose.
+    pub hip_limit: f32,
+    /// Reserve a little knee flexion for the airborne foot, in metres of reach.
+    pub swing_margin: f32,
     pub feet: [Foot; 2],
     /// Turn of the trunk with each step.
     pub trunk: Quat,
@@ -424,6 +428,8 @@ fn show(p: &SoldierPose, t: &Target, f: &Frame, clips: bool) -> Stance {
     let turn_of = |i: usize| if free > 0.0 { f.quat(BODY + 4 * i) } else { Quat::IDENTITY };
     Stance {
         hips: Vec3::from_slice(&f.0[..3]),
+        hip_limit: f32::INFINITY,
+        swing_margin: 0.0,
         feet,
         trunk: f.quat(TRUNK),
         body: turn_of(0),
@@ -471,14 +477,21 @@ struct Hold {
     twist: f32,
     /// Seconds left of a small step to catch up.
     step: f32,
-    /// Where the body wanted it in the last frame, seen from the body.
+    /// Previous desired heel in world axes, relative to the root.
     was: Vec2,
+    wanted_face: f32,
 }
 
 #[derive(Copy, Clone)]
 struct Memory {
     time: f32,
     ground: Vec2,
+    scale: f32,
+    on_foot: bool,
+    pelvis: f32,
+    hip_height: f32,
+    fast_velocity: Vec2,
+    slow_velocity: Vec2,
     stride: f32,
     rest: f32,
     key: u8,
@@ -502,9 +515,9 @@ pub struct Moves(Cell<Memory>, Cell<Option<PrevPose>>);
 
 impl Default for Moves {
     fn default() -> Self {
-        let foot = Hold { held: false, at: Vec2::ZERO, face: 0.0, off: Vec2::ZERO, twist: 0.0, step: 0.0, was: Vec2::ZERO };
+        let foot = Hold { held: false, at: Vec2::ZERO, face: 0.0, off: Vec2::ZERO, twist: 0.0, step: 0.0, was: Vec2::ZERO, wanted_face: 0.0 };
         Self(
-            Cell::new(Memory { time: -1.0, ground: Vec2::ZERO, stride: 0.0, rest: 0.0, key: 0, shown: Frame([0.0; SIZE]), speed: [0.0; SIZE], off: [0.0; SIZE], drift: [0.0; SIZE], feet: [foot; 2] }),
+            Cell::new(Memory { time: -1.0, ground: Vec2::ZERO, scale: 1.0, on_foot: false, pelvis: 0.0, hip_height: 0.0, fast_velocity: Vec2::ZERO, slow_velocity: Vec2::ZERO, stride: 0.0, rest: 0.0, key: 0, shown: Frame([0.0; SIZE]), speed: [0.0; SIZE], off: [0.0; SIZE], drift: [0.0; SIZE], feet: [foot; 2] }),
             Cell::new(None),
         )
     }
@@ -528,22 +541,46 @@ impl Moves {
         (curr_hip.distance_squared(prev_hip) < 9.0).then_some((prev.bones, prev.weapon))
     }
 
+    /// Discontinuous pose/visibility changes start a new history.
+    pub fn reset(&self) {
+        let m = self.0.get();
+        if m.time >= 0.0 {
+            self.0.set(Moves::default().0.get());
+            self.1.set(None);
+        }
+    }
+
     pub fn stance(&self, p: &SoldierPose) -> Stance {
-        self.stance_at(p, now())
+        self.stance_scaled(p, 1.0)
+    }
+
+    /// Clothes can scale the whole skeleton about the root. Lock feet in that skeleton's units.
+    pub fn stance_scaled(&self, p: &SoldierPose, scale: f32) -> Stance {
+        self.stance_scaled_at(p, now(), scale)
+    }
+
+    #[cfg(test)]
+    fn stance_at(&self, p: &SoldierPose, time: f32) -> Stance {
+        self.stance_scaled_at(p, time, 1.0)
     }
 
     /// At a second of the game.
-    fn stance_at(&self, p: &SoldierPose, time: f32) -> Stance {
+    fn stance_scaled_at(&self, p: &SoldierPose, time: f32, scale: f32) -> Stance {
         let mut m = self.0.get();
         let dt = time - m.time;
-        let ground = Vec2::new(p.ground.x, p.ground.z);
-        let fresh = m.time < 0.0 || !(0.0..0.25).contains(&dt) || ground.distance(m.ground) > 1.0;
+        let ground = Vec2::new(p.ground.x, p.ground.z) / scale;
+        let ordinary = !p.seated && p.death == 0.0 && p.prone == 0.0 && p.haul.is_none();
+        let fresh = m.time < 0.0 || !(0.0..0.25).contains(&dt) || ground.distance(m.ground) > 1.0
+            || scale != m.scale || ordinary != m.on_foot;
         if fresh {
             m = Moves::default().0.get();
             (m.stride, m.rest) = (p.stride, (p.ground.x * 7.3 + p.ground.z * 3.1).rem_euclid(3.0));
         } else if dt > 0.0 {
             m.stride += (p.stride - m.stride).clamp(-dt / 0.22, dt / 0.16);
             m.rest += dt;
+            let v = ((ground - m.ground) / dt).clamp_length_max(10.0);
+            m.fast_velocity = m.fast_velocity.lerp(v, 1.0 - (-dt / 0.065).exp());
+            m.slow_velocity = m.slow_velocity.lerp(v, 1.0 - (-dt / 0.19).exp());
         }
         let t = target(p, m.stride, None, m.rest);
         let key = course(p.move_angle).1 as u8 | (p.unarmed.is_some() as u8) << 1 | (enabled() as u8) << 2;
@@ -562,15 +599,69 @@ impl Moves {
                 let push = (m.drift[i] + y * m.off[i]) * dt;
                 m.off[i] = e * (m.off[i] + push);
                 m.drift[i] = e * (m.drift[i] - y * push);
-                f.0[i] += m.off[i];
-                m.speed[i] = (f.0[i] - m.shown.0[i]) / dt;
+                m.speed[i] = (f.0[i] + m.off[i] - m.shown.0[i]) / dt;
             }
         }
-        (m.key, m.shown) = (key, f);
+        if !fresh {
+            for i in 0..SIZE {
+                f.0[i] += m.off[i];
+            }
+        }
+        if fresh || dt > 0.0 {
+            (m.key, m.shown) = (key, f);
+        }
         let mut s = show(p, &t, &f, enabled());
-        self.hold(&mut m, &mut s, p, ground, dt, fresh);
-        (m.time, m.ground) = (time, ground);
-        self.0.set(m);
+        let on_foot = ordinary && s.legs > 0.99;
+        let wanted_pelvis = p.yaw + s.turn;
+        if fresh || !on_foot {
+            m.pelvis = wanted_pelvis;
+        } else if dt > 0.0 {
+            // The pelvis follows the heading, while the weapon and head still track it immediately.
+            let delta = wrap(wanted_pelvis - m.pelvis);
+            m.pelvis = wanted_pelvis - (delta * (-dt / 0.095).exp()).clamp(-1.30, 1.30);
+        }
+        if on_foot {
+            s.turn = wrap(m.pelvis - p.yaw);
+            // A small, transient lean of the centre of mass into acceleration and braking.
+            // IK solves the legs around this displacement; it does not move the root or the gun.
+            let balance = turned((m.fast_velocity - m.slow_velocity) * 0.016, -p.yaw)
+                .clamp_length_max(0.032) * (1.0 - 0.65 * p.crouch) * (1.0 - 0.8 * p.tilt.abs());
+            s.hips += Vec3::new(balance.x, 0.0, balance.y);
+        }
+        self.hold(&mut m, &mut s, p, ground, dt, fresh || !on_foot);
+        if on_foot {
+            // Estimate the same reach ceiling as pose_on, in unscaled skeleton coordinates.
+            // A bent leg absorbs a turn better than a nearly straight one. Only lower the pelvis
+            // when a correction step is active, then let it rise continuously as the foot catches up.
+            let change = m.fast_velocity - m.slow_velocity;
+            let recovering = m.feet.iter().any(|h| h.step > 0.0 || h.off.length_squared() > 0.07 * 0.07);
+            let recovery = if recovering { 1.0 } else { smooth((change.length() - 0.4) / 1.5) };
+            let margin = 0.001 + 0.021 * recovery;
+            // A near-straight knee is an ill-conditioned two-bone solve. Leave a small
+            // reserve in the airborne leg; at contact the original full reach is restored.
+            // A sprint already has a deliberately extended flight pose; do not shorten it.
+            let sprint = smooth((gait::speed_of(m.stride) - gait::RUN - 0.30) / 0.80);
+            s.swing_margin = (0.018 + 0.008 * recovery) * (1.0 - sprint);
+            let sway = Vec3::new(s.hips.x, 0.0, s.hips.z);
+            let mut ceiling = s.hips.y;
+            for (k, foot) in s.feet.iter().enumerate() {
+                let base = super::soldier::hip_attachment(s.turn, if k == 0 { 1.0 } else { -1.0 });
+                let (middle, _) = legs::sole(foot.heel, Vec3::new(foot.face.sin(), 0.0, foot.face.cos()), foot.pitch);
+                let aside = middle - sway - base;
+                let reach = ((legs::REACH - margin).powi(2) - aside.x * aside.x - aside.z * aside.z).max(0.0).sqrt();
+                ceiling = ceiling.min(middle.y + reach + 4.0 * (1.0 - recovery) * foot.heel.y);
+            }
+            let height = ceiling.max(s.hips.y - 0.12);
+            let rise = if change.dot(m.fast_velocity) < 0.0 || recovering { 0.70 } else { 1.10 };
+            m.hip_height = if fresh { height } else { height.min(m.hip_height + rise * dt) };
+            s.hip_limit = m.hip_height;
+        } else {
+            m.hip_height = s.hips.y;
+        }
+        (m.time, m.ground, m.scale, m.on_foot) = (time, ground, scale, ordinary);
+        if fresh || dt > 0.0 {
+            self.0.set(m);
+        }
         s
     }
 
@@ -580,22 +671,29 @@ impl Moves {
         let out = |v: Vec2| turned(v, p.yaw);
         let back = |v: Vec2| Vec2::new(v.x * cos - v.y * sin, v.y * cos + v.x * sin);
         // Lying down, dead or in the middle of something else, the feet are not on the ground
-        let on_foot = s.legs > 0.99 && p.death == 0.0 && p.prone == 0.0 && p.haul.is_none();
+        let on_foot = s.legs > 0.99 && !p.seated && p.death == 0.0 && p.prone == 0.0 && p.haul.is_none();
         let busy = [m.feet[0].step > 0.0, m.feet[1].step > 0.0];
         for k in 0..2 {
             let (foot, h) = (&mut s.feet[k], &mut m.feet[k]);
             let local = Vec2::new(foot.heel.x, foot.heel.z);
-            let want = ground + out(local);
+            let relative = out(local);
+            let want = ground + relative;
             let face = p.yaw + foot.face;
             if fresh || !on_foot {
-                *h = Hold { held: foot.heel.y < 0.004, at: want, face, off: Vec2::ZERO, twist: 0.0, step: 0.0, was: local };
+                *h = Hold { held: foot.heel.y < 0.004, at: want, face, off: Vec2::ZERO, twist: 0.0, step: 0.0, was: relative, wanted_face: face };
                 continue;
             }
             // A jump of what the body wants (a new direction) is not a jump of the foot
-            if local.distance(h.was) > (3.0 + 5.0 * m.stride) * dt {
-                h.off += out(h.was - local);
+            if dt > 0.0 {
+                if relative.distance(h.was) > (3.0 + 5.0 * m.stride) * dt {
+                    h.off += h.was - relative;
+                }
+                let turn = wrap(face - h.wanted_face);
+                if turn.abs() > 9.0 * dt {
+                    h.twist = wrap(h.twist - turn);
+                }
+                (h.was, h.wanted_face) = (relative, face);
             }
-            h.was = local;
             let down = foot.heel.y < 0.004;
             if h.step > 0.0 {
                 // A small step to catch up
@@ -619,7 +717,7 @@ impl Moves {
                 }
             } else {
                 h.held = false;
-                let e = (-dt / FADE).exp();
+                let e = (-dt / 0.13).exp();
                 (h.off, h.twist) = (h.off * e, h.twist * e);
             }
             let at = back(want + h.off - ground);
@@ -706,6 +804,85 @@ mod tests {
         println!("microseconds per person: formulas {:.2}, clips {:.2}, clips with memory {:.2}", best[0], best[1], best[2]);
     }
 
+    /// A civilian is scaled about its root after posing. Compare actual world soles against
+    /// the unscaled reference for the same normalized stride and direction.
+    #[test]
+    fn scaled_people_keep_the_same_contacts() {
+        for scale in [0.82, 1.0, 1.18] {
+            let reference = Moves::default();
+            let scaled = Moves::default();
+            for i in 0..180 {
+                let time = i as f32 / 60.0;
+                let p = SoldierPose { unarmed: Some(0.0), ..walker(gait::WALK, time * gait::WALK, 0.4) };
+                let q = SoldierPose { ground: p.ground * scale, ..p };
+                let a = pose_on(&p, &JOINTS, &reference.stance_at(&p, time));
+                let b = pose_on(&q, &JOINTS, &scaled.stance_scaled_at(&q, time, scale));
+                for (a, b) in soles(&a).into_iter().flatten().zip(soles(&b).into_iter().flatten()) {
+                    assert!(a.distance(q.ground / scale + (b - q.ground)) < 0.001);
+                }
+            }
+        }
+    }
+
+    /// The old crowd path was stateless. A sudden stop must no longer pull a planted shoe
+    /// along with the root as the idle clip takes over.
+    #[test]
+    fn civilian_stopping_keeps_contacts_better_than_the_stateless_pose() {
+        let memory = Moves::default();
+        let mut prev: Option<(Skeleton, Skeleton)> = None;
+        let mut phase = 0.0;
+        let mut walked = 0.0;
+        let mut worst = [0.0f32; 2];
+        let dt = 1.0 / 60.0;
+        for i in 0..180 {
+            let speed = if i < 90 { gait::WALK } else { (gait::WALK - (i - 90) as f32 * 0.30).max(0.0) };
+            walked += speed * dt;
+            phase += gait::pace(speed) * dt;
+            let p = SoldierPose { phase, unarmed: Some(0.0), ..walker(speed, walked, 0.0) };
+            let a = pose(&p, &JOINTS);
+            let b = pose_on(&p, &JOINTS, &memory.stance_at(&p, i as f32 * dt));
+            if let Some((last_a, last_b)) = &prev {
+                worst[0] = worst[0].max(slip(last_a, &a));
+                worst[1] = worst[1].max(slip(last_b, &b));
+            }
+            prev = Some((a, b));
+        }
+        println!("civilian stop, maximum contact slip: stateless {:.2} mm, remembered {:.2} mm", worst[0] * 1000.0, worst[1] * 1000.0);
+        assert!(worst[1] < worst[0] && worst[1] < 0.012, "{worst:?}");
+    }
+
+    #[test]
+    fn repeated_draw_and_special_pose_do_not_reuse_stale_steps() {
+        let m = Moves::default();
+        for i in 0..80 {
+            let time = i as f32 / 60.0;
+            let mut p = walker(gait::WALK, time * gait::WALK, 0.0);
+            if i >= 50 { p.yaw = FRAC_PI_2; }
+            let a = pose_on(&p, &JOINTS, &m.stance_at(&p, time));
+            let b = pose_on(&p, &JOINTS, &m.stance_at(&p, time));
+            for (a, b) in soles(&a).into_iter().flatten().zip(soles(&b).into_iter().flatten()) {
+                assert!(a.distance(b) < 0.0001, "duplicate at frame {i}");
+            }
+            let direct = pose(&p, &JOINTS);
+            // The body can redistribute weight, but the gun's heading stays immediate.
+            assert!(a.weapon.z_axis.distance(direct.weapon.z_axis) < 1e-5);
+        }
+        let mut p = walker(0.0, 2.0, 0.0);
+        p.seated = true;
+        let a = pose_on(&p, &JOINTS, &m.stance_at(&p, 80.0 / 60.0));
+        let b = pose(&p, &JOINTS);
+        for (a, b) in soles(&a).into_iter().flatten().zip(soles(&b).into_iter().flatten()) {
+            assert!(a.distance(b) < 0.0001);
+        }
+        p.seated = false;
+        p.ground += Vec3::X * 50.0;
+        let a = pose_on(&p, &JOINTS, &m.stance_at(&p, 81.0 / 60.0));
+        let b = pose_on(&p, &JOINTS, &Moves::default().stance_at(&p, 81.0 / 60.0));
+        for (a, b) in soles(&a).into_iter().flatten().zip(soles(&b).into_iter().flatten()) {
+            assert!(a.distance(b) < 0.0001);
+        }
+    }
+
     /// Walking, turning at once to a side and stopping: whoever remembers keeps the feet where they stepped.
     #[test]
     fn whoever_remembers_turns_without_sliding() {
@@ -713,6 +890,8 @@ mod tests {
         let (mut at, mut phase, mut speed, mut worst) = (Vec3::ZERO, 0.0, 0.0f32, 0.0f32);
         let dt = 1.0 / 60.0;
         let mut last: Option<Skeleton> = None;
+        let mut peak = 0.0f32;
+        let mut corner = 0.0f32;
         for i in 0..360 {
             let (yaw, wanted) = if i < 90 { (0.0, gait::WALK) } else if i < 200 { (FRAC_PI_2, gait::WALK) } else { (FRAC_PI_2 + (i - 200) as f32 * 0.012, 0.0) };
             speed += (wanted - speed).clamp(-0.15, 0.15);
@@ -722,6 +901,12 @@ mod tests {
             let s = pose_on(&p, &JOINTS, &moves.stance_at(&p, i as f32 * dt));
             if let Some(last) = &last {
                 let d = slip(last, &s);
+                for k in [0, 2] {
+                    let angle = |p: &Skeleton| p.legs[k].y_axis.truncate().angle_between(p.legs[k + 1].y_axis.truncate());
+                    let rate = (angle(last) - angle(&s)).abs().to_degrees() / dt;
+                    peak = peak.max(rate);
+                    if (85..105).contains(&i) { corner = corner.max(rate); }
+                }
                 if d > 0.002 {
                     println!("frame {i}: {:.1} mm, hips {:.3}, {:.3?} to {:.3?}, held {:?}", d * 1000.0, s.legs[0].w_axis.y, soles(last), soles(&s), moves.0.get().feet.map(|h| (h.held, h.step, h.off, h.twist)));
                 }
@@ -729,6 +914,8 @@ mod tests {
             }
             last = Some(s);
         }
+        println!("turn audit: peak knee {peak:.1} deg/s, corner {corner:.1} deg/s, worst slip {:.2} mm", worst * 1000.0);
         assert!(worst < 0.012, "a planted foot moved {worst} m in a frame");
+        assert!(peak < 1100.0 && corner < 1100.0, "knee speed {peak:.1}, corner {corner:.1} degrees/s");
     }
 }

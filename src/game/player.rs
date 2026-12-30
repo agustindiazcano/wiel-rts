@@ -1541,17 +1541,27 @@ impl Player {
             // Eye space (-right, up, forward): determinant +1 keeps front-face winding.
             let view = Mat4::from_cols((-right).extend(0.0), up.extend(0.0), fwd.extend(0.0), camera.eye_position().extend(1.0));
 
-            let base = match weapon {
-                w if w.is_handgun() => Vec3::new(-0.105, -0.155, 0.42),
-                WeaponKind::Flamethrower | WeaponKind::M249 | WeaponKind::Gatling | WeaponKind::SmartGun | WeaponKind::Bar | WeaponKind::Mg42 => Vec3::new(-0.150, -0.225, 0.34),
-                WeaponKind::MissileLauncher | WeaponKind::Bazooka => Vec3::new(-0.200, -0.300, 0.36),
-                _ => Vec3::new(-0.125, -0.190, 0.34),
+            // First-person viewmodels are scaled up and framed closer to the eye so weapons feel
+            // substantial and readable against the wide FPS field of view, while keeping iron
+            // sights dead-center on the crosshair in ADS.
+            let fps_scale = match weapon {
+                w if w.is_handgun() => 1.32,
+                WeaponKind::MissileLauncher | WeaponKind::Bazooka => 1.15,
+                WeaponKind::Flamethrower | WeaponKind::M249 | WeaponKind::Gatling | WeaponKind::SmartGun | WeaponKind::Bar | WeaponKind::Mg42 => 1.18,
+                _ => 1.24,
             };
-            let sight_y = Detail::of(renderer).sight_height(weapon, self.outfit.weapon(weapon));
+            let base = match weapon {
+                w if w.is_handgun() => Vec3::new(-0.115, -0.140, 0.35),
+                WeaponKind::Flamethrower | WeaponKind::M249 | WeaponKind::Gatling | WeaponKind::SmartGun | WeaponKind::Bar | WeaponKind::Mg42 => Vec3::new(-0.165, -0.220, 0.31),
+                WeaponKind::MissileLauncher | WeaponKind::Bazooka => Vec3::new(-0.215, -0.295, 0.34),
+                _ => Vec3::new(-0.138, -0.180, 0.30),
+            };
+            let sight_y = Detail::of(renderer).sight_height(weapon, self.outfit.weapon(weapon)) * fps_scale;
             let k = self.sights * self.sights * (3.0 - 2.0 * self.sights);
-            let base = base.lerp(Vec3::new(0.0, -sight_y, if weapon.is_handgun() { 0.44 - 0.14 * self.peer } else { 0.26 - 0.10 * self.peer }), k);
+            let base = base.lerp(Vec3::new(0.0, -sight_y, if weapon.is_handgun() { 0.45 - 0.14 * self.peer } else { 0.28 - 0.10 * self.peer }), k);
             let hip = 1.0 - 0.85 * self.sights;
-            let local = self.anim.viewmodel_matrix(weapon, base, self.walk_phase, stride, k, self.reload_progress());
+            let local = self.anim.viewmodel_matrix(weapon, base, self.walk_phase, stride, k, self.reload_progress())
+                * Mat4::from_scale(Vec3::splat(fps_scale));
             // The smart gun turns by itself toward its target.
             let local = match self.lock {
                 Some(at) => {

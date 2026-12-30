@@ -178,7 +178,7 @@ fn in_a_town_the_places_are_out_in_the_street() {
         game.allies.select_all();
         // Next to one of the cars
         let from = Vec2::new(-13.0, 38.0);
-        let s = cover::Search { from, threat: from + face * AHEAD, anchor: from, leash: 13.0, gap: 6.0, low_only: false, advance: 0.0 };
+        let s = cover::Search { from, threat: from + face * AHEAD, anchor: from, leash: 13.0, gap: 6.0, low_only: false, advance: 0.0, foe: false };
         let goal = cover::find(&game.world, &s, &[], |_| 0.0).expect("no cars").at;
         for p in drag(&mut game, goal, face) {
             assert!(game.world.town.as_ref().unwrap().inside(over(p.at, 0.0)).is_none(), "{} is inside a house", p.at);

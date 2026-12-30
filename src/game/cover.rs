@@ -150,6 +150,8 @@ pub struct Search {
     pub low_only: bool,
     /// Only places at least this much closer to the threat than `from`. 0: anywhere.
     pub advance: f32,
+    /// For a hostile: it also looks for a clear line of fire, and likes high walls more than the squad does.
+    pub foe: bool,
 }
 
 /// The four sides of a box: outward normal, middle of the side and half of its length.
@@ -252,7 +254,10 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                     continue;
                 }
                 let toward = if s.advance > 0.0 { 0.0 } else { (here - gap).max(0.0) * 0.6 };
-                let score = at.distance(s.from) + 0.3 * far + toward + if top > CHEST { 2.0 } else { 0.0 };
+                let width_bonus = if s.foe && half >= 0.9 { 0.8 } else { 0.0 };
+                // For the hostiles corners and high walls are nearly as good as low cover. The squad prefers to shoot over it.
+                let tall = if s.foe { 0.35 } else { 2.0 };
+                let score = at.distance(s.from) + 0.3 * far + toward + if top > CHEST { tall } else { 0.0 } - width_bonus;
                 if best.is_some_and(|b| b.0 <= score) || !between(c, s.threat, at, ground, top) {
                     continue;
                 }
@@ -260,16 +265,97 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                 if tank.is_some_and(|h| h.gap(at) < BODY) || world.resolve_circle(at, BODY).distance_squared(at) > 0.02 {
                     continue;
                 }
-                let peek = if top <= CHEST { at } else { at + along * t.signum() * (half - t.abs() + OFF) };
-                if peek != at && world.resolve_circle(peek, BODY).distance_squared(peek) > 0.04 {
+                if !has_way_in(world, at, n) {
+                    continue;
+                }
+                // EQS / Killzone 2 LOF scoring: strongly prefer cover with clear line-of-fire from `peek`,
+                // without hard-vetoing shelter when every nearby spot is partially occluded.
+                // For high cover corners, probe wider step-out offsets if the tight peek is blocked or occluded.
+                let threat_chest = Vec3::new(s.threat.x, terrain_height(s.threat.x, s.threat.y) + 1.25, s.threat.y);
+                let (peek, blind_pen) = if !s.foe {
+                    let peek = if top <= CHEST { at } else { at + along * t.signum() * (half - t.abs() + OFF) };
+                    if peek != at && world.resolve_circle(peek, BODY).distance_squared(peek) > 0.04 {
+                        continue;
+                    }
+                    (peek, 0.0)
+                } else if top <= CHEST {
+                    let peek_eye = Vec3::new(at.x, terrain_height(at.x, at.y) + 1.55, at.y);
+                    (at, if world.in_sight(peek_eye, threat_chest) { 0.0 } else { 6.0 })
+                } else {
+                    let mut chosen: Option<(Vec2, f32)> = None;
+                    for off in [0.36, 0.54, 0.72] {
+                        let cand = at + along * t.signum() * (half - t.abs() + off);
+                        if world.resolve_circle(cand, BODY).distance_squared(cand) > 0.04 {
+                            continue;
+                        }
+                        let peek_eye = Vec3::new(cand.x, terrain_height(cand.x, cand.y) + 1.45, cand.y);
+                        if world.in_sight(peek_eye, threat_chest) {
+                            chosen = Some((cand, 0.0));
+                            break;
+                        }
+                        if chosen.is_none() {
+                            chosen = Some((cand, 6.0));
+                        }
+                    }
+                    let Some(pair) = chosen else { continue };
+                    pair
+                };
+                let score = score + blind_pen + detour(at);
+                if score < best.map_or(f32::INFINITY, |b| b.0) {
+                    best = Some((score, Spot { at, peek, top, face: -n, holder: Holder::Solid(*c) }));
+                }
+            }
+        }
+    });
+    best.map(|b| b.1)
+}
+
+/// Best solid shelter around `s.anchor` that breaks line-of-sight from `s.threat`, without
+/// requiring a clear rifle `peek` line-of-fire (`peek == at`). Zero allocations.
+pub fn find_hide(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> f32) -> Option<Spot> {
+    let mut best: Option<(f32, Spot)> = None;
+    let here = s.from.distance(s.threat);
+    let tank = world.sherman();
+    world.shields(s.anchor, s.leash, |c| {
+        let middle = Vec2::new(c.min.x + c.max.x, c.min.z + c.max.z) * 0.5;
+        let ground = terrain_height(middle.x, middle.y);
+        let top = c.max.y - ground;
+        if top < LOW || c.min.y - ground > 0.4 || s.low_only && top > CHEST {
+            return;
+        }
+        for (n, face, half) in sides(c) {
+            let to = s.threat - face;
+            if n.dot(to) > -0.35 * to.length() || half < 0.28 {
+                continue;
+            }
+            let along = n.perp();
+            let out = face + n * (BODY + GAP);
+            let mine = (s.from - out).dot(along);
+            let reach = (half - 0.25).max(0.0);
+            let near = mine.clamp(-reach, reach);
+            let width_bonus = if half >= 0.9 { 0.8 } else { 0.0 };
+            for t in [near, (near + 1.5).min(reach), (near - 1.5).max(-reach)] {
+                let at = out + along * t;
+                let (far, gap) = (at.distance(s.anchor), at.distance(s.threat));
+                if far > s.leash || gap < s.gap || s.advance > 0.0 && gap > here - s.advance {
+                    continue;
+                }
+                if taken.iter().any(|p| p.distance_squared(at) < 1.1 * 1.1) {
+                    continue;
+                }
+                let base = at.distance(s.from) + 0.3 * far - width_bonus;
+                if best.is_some_and(|b| b.0 <= base) || !between(c, s.threat, at, ground, top) {
+                    continue;
+                }
+                if tank.is_some_and(|h| h.gap(at) < BODY) || world.resolve_circle(at, BODY).distance_squared(at) > 0.02 {
                     continue;
                 }
                 if !has_way_in(world, at, n) {
                     continue;
                 }
-                let score = score + detour(at);
+                let score = base + detour(at);
                 if score < best.map_or(f32::INFINITY, |b| b.0) {
-                    best = Some((score, Spot { at, peek, top, face: -n, holder: Holder::Solid(*c) }));
+                    best = Some((score, Spot { at, peek: at, top, face: -n, holder: Holder::Solid(*c) }));
                 }
             }
         }
@@ -310,7 +396,7 @@ mod tests {
     use crate::game::ids::MapId;
 
     fn search(from: Vec2, threat: Vec2, leash: f32) -> Search {
-        Search { from, threat, anchor: from, leash, gap: 5.0, low_only: false, advance: 0.0 }
+        Search { from, threat, anchor: from, leash, gap: 5.0, low_only: false, advance: 0.0, foe: false }
     }
 
     #[test]
@@ -343,6 +429,17 @@ mod tests {
         let a = find(&world, &s, &[], |_| 0.0).unwrap();
         let b = find(&world, &s, &[a.at], |_| 0.0).unwrap();
         assert!(a.at.distance(b.at) >= 1.3);
+    }
+
+    #[test]
+    fn find_hide_finds_shelter_without_peek_and_spaces_units() {
+        let world = World::generate(MapId::EarthOutpost);
+        let s = search(Vec2::new(7.0, 7.0), Vec2::new(30.0, 30.0), 8.0);
+        let a = find_hide(&world, &s, &[], |_| 0.0).unwrap();
+        assert_eq!(a.peek, a.at);
+        let b = find_hide(&world, &s, &[a.at], |_| 0.0).unwrap();
+        assert_eq!(b.peek, b.at);
+        assert!(a.at.distance(b.at) >= 1.1);
     }
 
     #[test]

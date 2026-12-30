@@ -137,6 +137,15 @@ impl Game {
     /// Goals of the field of paths of the hostiles: those they know of, and the places where they look.
     pub(super) fn guide_hostiles(&mut self, dt: f32) {
         self.zombies.tuning = self.menu.threat.senses;
+        self.zombies.dark = self.tactics.dark;
+        // Pack reload bitmask (bit 0 = player, bits 1.. = allies) so smart predators punish reloads.
+        let mut rmask = u32::from(self.player.is_reloading());
+        for (idx, a) in self.allies.allies.iter().enumerate().take(31) {
+            if a.hp > 0.0 && a.reload > 0.0 {
+                rmask |= 1u32 << (idx + 1);
+            }
+        }
+        self.zombies.prey_reloading = rmask;
         self.direct_stalker(dt);
         // Refresh player & squad view cones on the coarse 4 m tactical grid (zero heap allocs).
         if self.zombies.alive_count() > 0 {
@@ -153,7 +162,16 @@ impl Game {
                     nv += 1;
                 }
             }
-            self.nav.tactical.refresh_sight(&viewers[..nv]);
+            self.nav.refresh_sight(&viewers[..nv]);
+            // Stamp active fire/toxin/radiation hazards into TacticalGrid so smart hostiles route around them.
+            for pool in self.hazards.pools.iter().take(16) {
+                if matches!(pool.stuff, super::hazards::Stuff::Fire | super::hazards::Stuff::Toxin | super::hazards::Stuff::Radiation) {
+                    let r = pool.reach();
+                    if r > 0.5 {
+                        self.nav.tactical.stamp_blast(Vec2::new(pool.at.x, pool.at.z), r + 1.5, 42);
+                    }
+                }
+            }
         }
         let hunted = self.prey.len().min(self.zombies.hunted);
         let mut leads = [Vec2::ZERO; 8];
