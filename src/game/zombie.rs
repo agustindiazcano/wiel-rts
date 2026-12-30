@@ -1105,6 +1105,22 @@ impl ZombieManager {
         }
     }
 
+    /// Visible fighting hostiles currently suppressed or pinned by gunfire (`0.42..=1.0`).
+    pub fn for_each_suppressed(&self, mut f: impl FnMut(Vec3, f32)) {
+        let len = self.death_timer.len();
+        for i in 0..len {
+            if !self.fights(i) || self.hidden(i) || !self.known(i) {
+                continue;
+            }
+            let sup = self.mind[i].suppressed;
+            if sup < 0.42 {
+                continue;
+            }
+            let h = profile(self.kin(i), self.kind[i]).head_h;
+            f(self.feet(i) + Vec3::Y * (h + 0.34), sup.clamp(0.0, 1.0));
+        }
+    }
+
     fn wave_size(wave: u32) -> u32 {
         match wave {
             0 => 12,

@@ -1,0 +1,167 @@
+# What it saves on SNOW TOWN to draw the ground of the craters before the ground under it (`omit order` is the old order).
+# Run it alone, several times, and compare the lowest `gpu_ms main` of each part: see bench_crater_parts.txt
+map snowtown
+gfx low
+tod day
+god on
+quiet
+hud off
+freeze on
+cam pose 38 24 -72 38 0 -70
+wait 2
+# ---- whole ground
+ground restore
+wait 0.4
+omit order
+# under first
+wait 0.12
+bench 0.6
+omit
+# over first
+wait 0.12
+bench 0.6
+omit
+# over first
+wait 0.12
+bench 0.6
+omit order
+# under first
+wait 0.12
+bench 0.6
+# ---- forty craters
+crater 14 -84.0 2
+crater 21 -84.0 2
+crater 28 -84.0 2
+crater 35 -84.0 2
+crater 42 -84.0 2
+crater 49 -84.0 2
+crater 56 -84.0 2
+crater 63 -84.0 2
+crater 14 -76.5 2
+crater 21 -76.5 2
+crater 28 -76.5 2
+crater 35 -76.5 2
+crater 42 -76.5 2
+crater 49 -76.5 2
+crater 56 -76.5 2
+crater 63 -76.5 2
+crater 14 -69.0 2
+crater 21 -69.0 2
+crater 28 -69.0 2
+crater 35 -69.0 2
+crater 42 -69.0 2
+crater 49 -69.0 2
+crater 56 -69.0 2
+crater 63 -69.0 2
+crater 14 -61.5 2
+crater 21 -61.5 2
+crater 28 -61.5 2
+crater 35 -61.5 2
+crater 42 -61.5 2
+crater 49 -61.5 2
+crater 56 -61.5 2
+crater 63 -61.5 2
+crater 14 -54.0 2
+crater 21 -54.0 2
+crater 28 -54.0 2
+crater 35 -54.0 2
+crater 42 -54.0 2
+crater 49 -54.0 2
+crater 56 -54.0 2
+crater 63 -54.0 2
+wait 0.6
+omit order
+# under first
+wait 0.12
+bench 0.6
+omit
+# over first
+wait 0.12
+bench 0.6
+omit
+# over first
+wait 0.12
+bench 0.6
+omit order
+# under first
+wait 0.12
+bench 0.6
+# ---- whole ground
+ground restore
+wait 0.4
+omit order
+# under first
+wait 0.12
+bench 0.6
+omit
+# over first
+wait 0.12
+bench 0.6
+omit
+# over first
+wait 0.12
+bench 0.6
+omit order
+# under first
+wait 0.12
+bench 0.6
+# ---- forty craters
+crater 14 -84.0 2
+crater 21 -84.0 2
+crater 28 -84.0 2
+crater 35 -84.0 2
+crater 42 -84.0 2
+crater 49 -84.0 2
+crater 56 -84.0 2
+crater 63 -84.0 2
+crater 14 -76.5 2
+crater 21 -76.5 2
+crater 28 -76.5 2
+crater 35 -76.5 2
+crater 42 -76.5 2
+crater 49 -76.5 2
+crater 56 -76.5 2
+crater 63 -76.5 2
+crater 14 -69.0 2
+crater 21 -69.0 2
+crater 28 -69.0 2
+crater 35 -69.0 2
+crater 42 -69.0 2
+crater 49 -69.0 2
+crater 56 -69.0 2
+crater 63 -69.0 2
+crater 14 -61.5 2
+crater 21 -61.5 2
+crater 28 -61.5 2
+crater 35 -61.5 2
+crater 42 -61.5 2
+crater 49 -61.5 2
+crater 56 -61.5 2
+crater 63 -61.5 2
+crater 14 -54.0 2
+crater 21 -54.0 2
+crater 28 -54.0 2
+crater 35 -54.0 2
+crater 42 -54.0 2
+crater 49 -54.0 2
+crater 56 -54.0 2
+crater 63 -54.0 2
+wait 0.6
+omit order
+# under first
+wait 0.12
+bench 0.6
+omit
+# over first
+wait 0.12
+bench 0.6
+omit
+# over first
+wait 0.12
+bench 0.6
+omit order
+# under first
+wait 0.12
+bench 0.6
+omit
+wait 0.5

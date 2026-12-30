@@ -53,5 +53,15 @@ cam free
 cam fps
 tp 24 20 8.2
 look 2.6 -0.1
-frames 20
+wait 2
 screenshot sandbox/out/build_8_inside.png
+# A wall of the flats, broken by a charge, and infected that the squad shoots at from the floor above
+breach 24 14 6
+horde infected 12 24 -4
+wait 3
+cam pose 24 9 -2 24 5 20
+frames 10
+screenshot sandbox/out/build_9_broken.png
+building info
+stats
+tactics

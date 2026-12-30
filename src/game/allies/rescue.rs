@@ -534,6 +534,7 @@ impl AllyManager {
     /// Who goes for the wounded, and how those who already did are getting on.
     pub(super) fn rescues(&mut self, dt: f32, leader: Leader, world: &World, zombies: &ZombieManager, nav: &Nav) {
         self.fly_body(dt, world);
+        self.smoke_cd = (self.smoke_cd - dt).max(0.0);
         self.look -= dt;
         if self.look <= 0.0 {
             self.look = LOOK;
@@ -629,9 +630,23 @@ impl AllyManager {
     }
 
     /// Who goes for the player on the ground: a medic, or the closest one who can,
-    /// unless the spot is currently an active lethal swarm.
+    /// unless the spot is currently an active lethal swarm. If blocked by ranged fire, a nearby
+    /// medic deploys tactical smoke to screen the rescue.
     fn choose_helper(&mut self, leader: Leader, world: &World, zombies: &ZombieManager) {
-        if !self.leader_down || zombies.danger_at(up(leader.pos, leader.y), world) >= 3.8 {
+        if !self.leader_down {
+            self.helper = None;
+            return;
+        }
+        let spot = up(leader.pos, leader.y);
+        let risk = zombies.danger_at(spot, world);
+        if risk >= 3.8 {
+            if self.smoke_cd <= 0.0
+                && self.smoke_requests.len() < self.smoke_requests.capacity()
+                && self.allies.iter().any(|a| a.role == Role::Medic && a.ready() && a.pos.distance(leader.pos) < 24.0)
+            {
+                self.smoke_requests.push(spot);
+                self.smoke_cd = 18.0;
+            }
             self.helper = None;
             return;
         }
@@ -665,8 +680,17 @@ impl AllyManager {
                 continue;
             }
             // Evaluate tactical risk: do not suicide into a swarm or crossfire covering the wounded.
+            // If a medic is nearby and the spot is too hot, pop tactical smoke to screen the rescue!
             let risk = zombies.danger_at(p.feet(), world);
             if risk >= 2.5 || world.veiled(p.feet()) {
+                if risk >= 2.5
+                    && self.smoke_cd <= 0.0
+                    && self.smoke_requests.len() < self.smoke_requests.capacity()
+                    && self.allies.iter().any(|a| a.role == Role::Medic && a.ready() && a.pos.distance(p.pos) < 24.0)
+                {
+                    self.smoke_requests.push(p.feet());
+                    self.smoke_cd = 18.0;
+                }
                 continue;
             }
             let away = |a: &Ally| a.apart(p.pos, p.feet().y);

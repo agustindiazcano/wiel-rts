@@ -750,6 +750,9 @@ pub struct AllyManager {
     /// The player lies wounded, and who goes for them.
     pub leader_down: bool,
     pub helper: Option<usize>,
+    /// Tactical smoke requests queued by medics before hot rescues.
+    pub smoke_requests: Vec<Vec3>,
+    pub(super) smoke_cd: f32,
 }
 
 impl Default for AllyManager {
@@ -783,6 +786,8 @@ impl AllyManager {
             stains: Vec::with_capacity(16),
             leader_down: false,
             helper: None,
+            smoke_requests: Vec::with_capacity(4),
+            smoke_cd: 0.0,
         }
     }
 
@@ -794,6 +799,8 @@ impl AllyManager {
         self.loads.clear();
         self.cues.clear();
         self.dangers.clear();
+        self.smoke_requests.clear();
+        self.smoke_cd = 0.0;
         self.flying = None;
         // How they follow is a choice of the player, not of the battle.
         self.squad = self.squad.renewed();
@@ -1054,6 +1061,35 @@ impl AllyManager {
         }
     }
 
+    /// Issues a Company of Heroes-style oriented move order: arranges selected troops in a firing
+    /// line perpendicular to `facing` around `target_xz`, facing toward `facing`.
+    pub fn command_move_selected_facing(&mut self, target_xz: Vec2, facing: Vec2) {
+        let sel_count = self.selected_count() as usize;
+        if sel_count == 0 {
+            return;
+        }
+        let dir = facing.normalize_or(Vec2::NEG_Y);
+        let right = Vec2::new(-dir.y, dir.x);
+        let yaw = dir.x.atan2(dir.y);
+        let per_row = sel_count.min(6);
+        let spacing = 1.85_f32;
+        let mut k = 0usize;
+        for ally in &mut self.allies {
+            if !ally.selected {
+                continue;
+            }
+            let row = k / per_row;
+            let col = k % per_row;
+            let row_len = (sel_count - row * per_row).min(per_row);
+            let along = (col as f32 - (row_len.saturating_sub(1) as f32) * 0.5) * spacing;
+            let back = -(row as f32) * 1.75;
+            let offset = right * along + dir * back;
+            ally.order(target_xz + offset, target_xz);
+            ally.yaw = yaw;
+            k += 1;
+        }
+    }
+
     /// Queues a waypoint for all selected allies (up to 4 queued waypoints).
     pub fn command_queue_waypoint(&mut self, target_xz: Vec2) {
         let sel_count = self.selected_count() as usize;
@@ -1147,9 +1183,22 @@ impl AllyManager {
 
     pub fn command_hold_selected(&mut self) {
         for ally in self.allies.iter_mut().filter(|a| a.selected) {
+            // Whoever is behind something, on the way there or away from it for a grenade, holds that place.
+            let (spot, goal, posted) = (ally.brain.spot, ally.brain.goal, ally.brain.posted);
             let at = ally.pos;
             ally.order(at, at);
+            if let Some(s) = spot.filter(|_| matches!(goal, Goal::Cover | Goal::Evade) || goal.moves()) {
+                (ally.brain.spot, ally.brain.goal, ally.brain.posted) = (Some(s), goal, posted);
+                (ally.order_pos, ally.order_center) = (Some(s.at), s.at);
+            }
         }
+    }
+
+    /// Lets the selected soldiers go up to closer cover on their own, or not. Returns what they do now.
+    pub fn toggle_free_selected(&mut self) -> Option<bool> {
+        let free = !self.allies.iter().find(|a| a.selected)?.brain.free;
+        self.allies.iter_mut().filter(|a| a.selected).for_each(|a| a.brain.free = free);
+        Some(free)
     }
 
     /// The player takes direct control: whoever is selected comes along, the rest hold their ground.

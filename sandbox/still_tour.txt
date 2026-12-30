@@ -1,0 +1,21 @@
+# Told to hold, everybody keeps the cover it had: the same fight before the order and after it.
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/still_tour.txt
+gfx toaster
+fixeddt 0.02
+god on
+follow bounds 20
+drill cars still
+cam command
+cam pose 8 22 52 -13 0 33
+frames 500
+screenshot sandbox/out/still_1_cover.png
+tactics
+select all
+hold
+frames 300
+cam pose 8 22 52 -13 0 33
+frames 2
+screenshot sandbox/out/still_2_hold.png
+tactics
+drill info
+quit

@@ -313,6 +313,12 @@ pub struct Game {
     /// Hostiles and friends relative to the player, for the compass and the motion tracker.
     contacts: Vec<(Vec2, bool)>,
     friends: Vec<Vec2>,
+    /// Distressed squadmates (`(offset_xz, critical)`) for radar alert markers.
+    alert_friends: Vec<(Vec2, bool)>,
+    /// Active enemy gunfire/explosion pings in world XZ with elapsed age (seconds).
+    radar_pings: Vec<(Vec2, f32)>,
+    /// Relative radar pings `(offset_xz, normalized_age)` for the HUD.
+    radar_pings_rel: Vec<(Vec2, f32)>,
     screen_w: f32,
     screen_h: f32,
     pub cinematic: DropshipCinematic,
@@ -397,6 +403,8 @@ pub struct Game {
     /// Where the sandbox makes the player run.
     pub crossing: Option<Vec2>,
     right_press_pos: Vec2,
+    /// Active RMB drag in Command View: `(anchor_xz, current_xz)` for oriented cover/formation orders.
+    command_drag: Option<(Vec2, Vec2)>,
     order_marker: Vec3,
     order_marker_timer: f32,
     order_marker_hostile: bool,
@@ -520,6 +528,9 @@ impl Game {
             bites: Vec::with_capacity(64),
             contacts: Vec::with_capacity(512),
             friends: Vec::with_capacity(64),
+            alert_friends: Vec::with_capacity(16),
+            radar_pings: Vec::with_capacity(16),
+            radar_pings_rel: Vec::with_capacity(16),
             screen_w: width.max(1.0),
             screen_h: height.max(1.0),
             cinematic: DropshipCinematic::new(),
@@ -580,6 +591,7 @@ impl Game {
             last_order: (f32::MAX, Vec2::ZERO),
             crossing: None,
             right_press_pos: Vec2::ZERO,
+            command_drag: None,
             order_marker: Vec3::ZERO,
             order_marker_timer: 0.0,
             order_marker_hostile: false,
@@ -1927,7 +1939,8 @@ impl Game {
                 self.pan_command_view(dt);
                 self.track_selected(dt);
             }
-            if self.input.right_down || command && self.input.middle_down {
+            let drag_order = command && self.command_drag.is_some();
+            if (self.input.right_down && !drag_order) || command && self.input.middle_down {
                 dyaw -= self.input.mouse_delta.x * 0.0065;
                 dpitch -= self.input.mouse_delta.y * 0.0045;
             }
@@ -2117,6 +2130,12 @@ impl Game {
             self.munitions.launch(Round::Hand, from, Round::Hand.lob(from, to));
             self.sound.swing(from);
         }
+        for i in 0..self.allies.smoke_requests.len() {
+            let at = self.allies.smoke_requests[i];
+            self.munitions.smoke(at);
+            self.sound.play(Sfx::Click, at);
+        }
+        self.allies.smoke_requests.clear();
         self.munitions.update(dt, &self.world, &self.zombies, &mut self.ordnance, &mut self.effects);
         self.flash = self.flash.map(|(at, k)| (at, k - dt * 5.0)).filter(|f| f.1 > 0.0);
         for i in 0..self.munitions.blasts.len() {
@@ -2144,6 +2163,7 @@ impl Game {
                 self.ordnance.burst(b.pos, fireball);
                 self.ruins.blast(b.pos, radius, damage);
                 self.effects.spawn_explosion(b.pos);
+                self.stamp_radar_ping(Vec2::new(b.pos.x, b.pos.z));
                 self.sound.play(Sfx::Boom, b.pos);
                 self.noise(b.pos, senses::EXPLOSION);
                 let near = 1.0 - (b.pos.distance(self.player.world_pos()) / 25.0).min(1.0);
@@ -2395,8 +2415,13 @@ impl Game {
             self.hazards.pierce(s.end, 9.0, &self.world);
             self.effects.spawn_weapon_muzzle(s.muzzle, (s.end - s.muzzle).normalize_or(Vec3::Z), s.arm);
             self.sound.gunshot(s.arm, s.muzzle);
+            self.stamp_radar_ping(Vec2::new(s.muzzle.x, s.muzzle.z));
             self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
         }
+        self.radar_pings.retain_mut(|p| {
+            p.1 += dt;
+            p.1 < 1.35
+        });
         self.feel_fire(dt);
         self.take_bites();
         self.run_drill(dt);
@@ -2561,15 +2586,39 @@ impl Game {
         }
     }
 
+    fn stamp_radar_ping(&mut self, world_xz: Vec2) {
+        if self.radar_pings.iter().any(|&(p, age)| age < 0.25 && p.distance_squared(world_xz) < 6.25) {
+            return;
+        }
+        if self.radar_pings.len() >= 16 {
+            self.radar_pings.remove(0);
+        }
+        self.radar_pings.push((world_xz, 0.0));
+    }
+
     fn collect_contacts(&mut self) {
         let at = self.player.position;
         self.contacts.clear();
         self.friends.clear();
+        self.alert_friends.clear();
+        self.radar_pings_rel.clear();
         self.zombies.for_each_alive(|p, moving| self.contacts.push((p - at, moving)));
-        self.friends.extend(self.allies.allies.iter().filter(|a| a.is_up()).map(|a| a.pos - at));
+        for a in &self.allies.allies {
+            let up = a.is_up();
+            if up {
+                self.friends.push(a.pos - at);
+            }
+            let critical = !up || a.harm.status.burning();
+            if critical || a.brain.pressure > 0.55 {
+                self.alert_friends.push((a.pos - at, critical));
+            }
+        }
         self.friends.extend(self.crew.list.iter().filter(|h| h.alive() && h.pos.distance_squared(at) < 6400.0).map(|h| h.pos - at));
         self.friends.extend(self.civilians.list.iter().filter(|c| c.exposed()).map(|c| c.pos - at));
         self.friends.extend(self.drones.positions().map(|p| Vec2::new(p.x, p.z) - at));
+        for &(pos, age) in &self.radar_pings {
+            self.radar_pings_rel.push((pos - at, (age / 1.35).clamp(0.0, 1.0)));
+        }
     }
 
     /// Draws a frame from where the camera is. `Game::render` calls it.
@@ -2795,6 +2844,8 @@ impl Game {
                     aspect: (self.screen_w / self.screen_h).max(0.5),
                     hostiles: &self.contacts,
                     friends: &self.friends,
+                    alert_friends: &self.alert_friends,
+                    pings: &self.radar_pings_rel,
                 };
                 hud::compass(renderer, &contacts);
                 hud::motion_tracker(renderer, &contacts);
@@ -4407,7 +4458,12 @@ impl Game {
                 self.sound.click();
             }
         }
-        if command && (clicked == Some(KeyCode::KeyH) || self.input.is_key_just_pressed(KeyCode::KeyH)) {
+        if command && shift && self.input.is_key_just_pressed(KeyCode::KeyH) {
+            if let Some(free) = self.allies.toggle_free_selected() {
+                self.editor.say(if free { "SELECTED: MAY MOVE UP" } else { "SELECTED: KEEP THEIR COVER" });
+                self.sound.click();
+            }
+        } else if command && (clicked == Some(KeyCode::KeyH) || self.input.is_key_just_pressed(KeyCode::KeyH)) {
             self.allies.command_hold_selected();
             self.vehicles.halt_selected();
             if self.player_selected {
@@ -4492,19 +4548,49 @@ impl Game {
             }
         }
 
+        let lead = command && self.player_selected;
+        let troops = self.allies.selected_count() > 0;
+        let fleet = command && self.vehicles.selected().next().is_some();
+
         if right && !self.prev_right_down {
             self.right_press_pos = mouse;
+            if command && troops && !self.menu.open {
+                self.command_drag = self.pick_ground().map(|g| (g, g));
+            } else {
+                self.command_drag = None;
+            }
+        } else if right {
+            if let Some((anchor, prev)) = self.command_drag {
+                if command && troops {
+                    self.command_drag = Some((anchor, self.pick_ground().unwrap_or(prev)));
+                } else {
+                    self.command_drag = None;
+                }
+            }
         }
         let right_released = !right && self.prev_right_down;
+        let drag_release = if right_released {
+            self.command_drag
+                .take()
+                .filter(|&(a, b)| (mouse - self.right_press_pos).length() >= CLICK_SLOP_PX && (b - a).length_squared() >= 0.64)
+        } else {
+            None
+        };
+        if let Some((anchor, end)) = drag_release {
+            let g = self.world.resolve_circle(anchor, 0.5);
+            let dir = (end - anchor).normalize_or(Vec2::NEG_Y);
+            self.order_walk_facing(g, dir, lead);
+            self.order_marker = Vec3::new(g.x, terrain_height(g.x, g.y), g.y);
+            self.order_marker_timer = 1.0;
+            self.order_marker_hostile = false;
+            self.sound.click();
+        }
         // In first person the right button raises the sights, so F gives the order.
         let ordered = if self.camera.is_fps() {
             self.input.is_key_just_pressed(KeyCode::KeyF) && self.ship_inside().is_none()
         } else {
-            right_released && (mouse - self.right_press_pos).length() < CLICK_SLOP_PX
+            right_released && drag_release.is_none() && (mouse - self.right_press_pos).length() < CLICK_SLOP_PX
         };
-        let lead = command && self.player_selected;
-        let troops = self.allies.selected_count() > 0;
-        let fleet = command && self.vehicles.selected().next().is_some();
         // Soldiers sent to a vehicle get on it; the leader alone sends whoever is near.
         let boarded = ordered && (lead || troops) && self.vehicle_at_cursor().is_some_and(|v| {
             let v_docked = self.vehicles.list[v].docked(&self.world);
@@ -4739,6 +4825,19 @@ impl Game {
             if again {
                 self.player.stance = Stance::Standing;
             }
+        }
+    }
+
+    /// Sends selected soldiers to `g` oriented toward `facing`, taking cover on the side facing `facing`.
+    fn order_walk_facing(&mut self, g: Vec2, facing: Vec2, lead: bool) {
+        if self.try_order_engineering(g) {
+            return;
+        }
+        self.allies.command_move_selected_facing(g, facing);
+        self.order_cover_facing(g, g + facing * 35.0);
+        if lead {
+            let ground = if self.world.town.is_some() { terrain_height(g.x, g.y) } else { 0.0 };
+            (self.player_order, self.player_order_y, self.player_run) = (Some(g), ground, false);
         }
     }
 

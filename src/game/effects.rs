@@ -2495,6 +2495,34 @@ impl Effects {
             draw_unit_bar(renderer, uv, dist, ratio, ghost, flash, false, false, false, heavy);
         });
 
+        // 1a-ii. Diegetic Company-of-Heroes-style suppression indicator (`PINNED` / amber chevron)
+        zombies.for_each_suppressed(|pos, sup| {
+            let Some(uv) = camera.world_to_screen01(pos) else {
+                return;
+            };
+            if !(0.03..=0.97).contains(&uv.x) || !(0.05..=0.93).contains(&uv.y) {
+                return;
+            }
+            let dist = pos.distance(cam_pos);
+            if dist > 62.0 {
+                return;
+            }
+            let pinned = sup >= 0.72;
+            let col = if pinned { [1.0, 0.24, 0.16, 0.96] } else { [1.0, 0.76, 0.22, 0.92] };
+            let tag = if pinned { "PINNED" } else { "SUPP" };
+            let ch = if pinned { 0.0125 } else { 0.0105 };
+            let w = (if pinned { 0.048 } else { 0.036 }) / aspect;
+            let h = ch + 0.006;
+            renderer.submit_hud_round(
+                [uv.x - w * 0.5, uv.y - h * 0.5, w, h],
+                0.003,
+                ui::hex(0x0A1016, 0.84),
+                ui::hex(0x05090E, 0.90),
+            );
+            renderer.submit_hud_rect(uv.x - w * 0.5, uv.y - h * 0.5, w, 0.0014, col);
+            draw_text_centered(renderer, tag, uv.x, uv.y - ch * 0.5, ch * 0.68 / aspect, ch, col);
+        });
+
         // 1b. Diegetic visor-style world-space health bars above damaged, downed, or selected allies
         allies.for_each_bar(|head_pos, ratio, vital, selected| {
             let Some(uv) = camera.world_to_screen01(head_pos) else {

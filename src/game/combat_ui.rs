@@ -452,6 +452,7 @@ impl Game {
                     ("F4 / SHIFT + F4", "FOLLOWING / HOW FAR"),
                     ("M", "VIEW CONES"),
                     ("X / Z", "STANCE"),
+                    ("H / SHIFT + H", "HOLD / MAY MOVE UP"),
                     ("V", "EXIT COMMAND"),
                 ]
             } else {
@@ -469,7 +470,7 @@ impl Game {
                     ("F8", "CYCLE HUD"),
                 ]
             };
-            ui::panel(r, [0.282, 0.183, 0.436, 0.566]);
+            ui::panel(r, [0.282, 0.183, 0.436, 0.607]);
             ui::text(r, "CONTROLS", 0.308, 0.215, 0.027, LIME);
             ui::right(r, "RELEASE F6", 0.692, 0.222, 0.016, MIST);
             for (i, &(key, label)) in rows.iter().enumerate() {
@@ -535,16 +536,21 @@ impl Game {
         let mouse = self.ops_pointer();
         let mut label = StackText::<64>::new();
         let aspect = r.hud_aspect();
+        let pulse = (self.elapsed * 7.5).sin() * 0.5 + 0.5;
 
         for slot in 0..total {
             let rect @ [x, y, w, h] = soldier(slot, total, command);
             let hover = !self.camera.is_fps() && contains(rect, mouse);
 
-            let (selected, up, hp_ratio, icon, callsign, role_txt, state_txt, world_head, detail_hp, detail_posture, detail_roe) =
+            // alert: 0 = nominal, 1 = pinned/warning (amber), 2 = burning/down/critical HP (pulsing red-orange)
+            let (selected, up, hp_ratio, alert, icon, callsign, role_txt, state_txt, world_head, detail_hp, detail_posture, detail_roe) =
                 if slot == 0 {
                     let hp = (self.player.hp / self.player.max_hp.max(1.0)).clamp(0.0, 1.0);
+                    let burning = self.player.harm.status.burning();
                     let st = if !self.player.alive {
                         "KIA"
+                    } else if burning {
+                        "BURN"
                     } else if self.player.is_reloading() {
                         "RELOAD"
                     } else if self.player.sights > 0.5 {
@@ -554,10 +560,12 @@ impl Game {
                     } else {
                         "LEAD"
                     };
+                    let al = if !self.player.alive || burning || hp <= 0.30 { 2u8 } else { 0u8 };
                     (
                         self.player_selected || !command,
                         self.player.alive,
                         hp,
+                        al,
                         UnitIcon::Leader,
                         "HQ",
                         "CDR",
@@ -571,6 +579,9 @@ impl Game {
                     let i = slot - 1;
                     let a = &self.allies.allies[i];
                     let up = a.is_up();
+                    let hp = (a.hp / a.max_hp.max(1.0)).clamp(0.0, 1.0);
+                    let burning = a.harm.status.burning();
+                    let pinned = a.brain.pressure > 0.55;
                     let (icon, role_txt) = match a.role {
                         Role::Rifleman => (UnitIcon::Rifle, "RFL"),
                         Role::Smg => (UnitIcon::Smg, "SMG"),
@@ -579,6 +590,10 @@ impl Game {
                     };
                     let st = if !up {
                         "DOWN"
+                    } else if burning {
+                        "BURN"
+                    } else if pinned {
+                        "PIN!"
                     } else if a.reload > 0.0 {
                         "RLD"
                     } else if a.brain.supporting {
@@ -591,13 +606,23 @@ impl Game {
                         "AIM"
                     } else if a.brain.goal == Goal::Cover {
                         "COV"
+                    } else if a.brain.free {
+                        "FRE"
                     } else {
                         "RDY"
+                    };
+                    let al = if !up || burning || hp <= 0.30 {
+                        2u8
+                    } else if pinned {
+                        1u8
+                    } else {
+                        0u8
                     };
                     (
                         a.selected,
                         up,
-                        (a.hp / a.max_hp.max(1.0)).clamp(0.0, 1.0),
+                        hp,
+                        al,
                         icon,
                         "",
                         role_txt,
@@ -609,8 +634,14 @@ impl Game {
                     )
                 };
 
-            let accent = if !up {
+            let alert_amber = ui::hex(0xFFBE3B, 1.0);
+            let alert_fire = ui::hex(0xFF5A2A, 1.0);
+            let accent = if !up || state_txt == "BURN" {
+                if state_txt == "BURN" { alert_fire } else { CORAL }
+            } else if alert == 2 {
                 CORAL
+            } else if alert == 1 {
+                alert_amber
             } else if selected {
                 LIME
             } else if hover {
@@ -619,11 +650,18 @@ impl Game {
                 ui::CYAN
             };
 
-            // Recessed diegetic holographic card plate + selection/hover glow
-            if selected || hover {
+            // Recessed diegetic holographic card plate + selection/hover/alert pulse glow
+            if alert > 0 {
+                let glow_col = if alert == 2 { accent } else { alert_amber };
+                r.submit_hud_glow(rect, 0.016, ui::fade(glow_col, 0.14 + 0.34 * pulse));
+            } else if selected || hover {
                 r.submit_hud_glow(rect, 0.014, ui::fade(accent, if hover { 0.34 } else { 0.22 }));
             }
-            let (top_bg, bot_bg) = if hover {
+            let (top_bg, bot_bg) = if alert == 2 {
+                (ui::hex(0x3A171B, 0.94), ui::hex(0x1C0A0E, 0.96))
+            } else if alert == 1 {
+                (ui::hex(0x322714, 0.92), ui::hex(0x17110A, 0.95))
+            } else if hover {
                 (ui::hex(0x283A47, 0.94), ui::hex(0x131E27, 0.96))
             } else if selected {
                 (ui::hex(0x1E312B, 0.94), ui::hex(0x0E1918, 0.96))
@@ -632,14 +670,16 @@ impl Game {
             };
             r.submit_hud_round(rect, 0.005, top_bg, bot_bg);
 
-            // Diegetic visor corner brackets & top selection bar
+            // Diegetic visor corner brackets & top selection/alert bar
             let bw = 0.006 / aspect;
             let bt = 0.0016;
             r.submit_hud_rect(x, y, bw, bt, accent);
             r.submit_hud_rect(x + w - bw, y, bw, bt, accent);
             r.submit_hud_rect(x, y + h - bt, bw, bt, ui::fade(accent, 0.65));
             r.submit_hud_rect(x + w - bw, y + h - bt, bw, bt, ui::fade(accent, 0.65));
-            if selected || hover {
+            if alert > 0 {
+                r.submit_hud_rect(x + 0.003, y, w - 0.006, 0.0034, ui::fade(accent, 0.45 + 0.55 * pulse));
+            } else if selected || hover {
                 r.submit_hud_rect(x + 0.003, y, w - 0.006, 0.0032, accent);
             }
 
@@ -651,7 +691,16 @@ impl Game {
                 let _ = write!(label, "{:02}", slot);
             }
             ui::text(r, label.as_str(), x + 0.005, y + 0.007, 0.0125, accent);
-            ui::right(r, state_txt, x + w - 0.005, y + 0.007, 0.0115, if !up { CORAL } else { MIST });
+            let state_col = if !up || state_txt == "BURN" {
+                ui::fade(accent, 0.65 + 0.35 * pulse)
+            } else if alert == 1 {
+                alert_amber
+            } else if state_txt == "RLD" {
+                ui::hex(0x88D4FF, 0.95)
+            } else {
+                MIST
+            };
+            ui::right(r, state_txt, x + w - 0.005, y + 0.007, 0.0115, state_col);
 
             // Modeled procedural unit silhouette icon
             let icon_rect = [x + 0.004, y + 0.021, w - 0.008, h - 0.044];

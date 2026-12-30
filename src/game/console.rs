@@ -90,7 +90,8 @@ commands (one per line, '#' comments):
   allocs [FRAMES] [EVERY]      heap allocations per frame, and who makes one of every EVERY (feature alloc-meter)
   plants simple|detailed       trees and palms of PHOTOREAL: those of TOASTER or their own (default)
   abshaders ROUNDS DIR..       GPU time of shader folders, interleaved (use --gpu-timing --novsync)
-  omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels
+  omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels,
+                               or turn off prepass order (same image)
   crater X Z [POWER]           dig a crater, 1 being that of a charge (SNOW TOWN, EARTH OUTPOST, ANTARCTICA)
   ice crack|break X Z [R]      crack or open the ice of SNOW TOWN
   ice tank X Z                 leave a tank on it
@@ -174,7 +175,7 @@ commands (one per line, '#' comments):
   foe KIND X Z [alien]         one hostile by the name of its kind, facing the player and with ten times its health
   hurl N X Y Z  throws live hostile N alive, at that speed
   hit N ZONE DAMAGE [BULLETS]  the player shoots live hostile N in the head, torso or legs, whatever is in the hands
-  select all|none | order X Z [run] | follow [close|bounds|stay [METERS]]   RTS squad commands
+  select all|none | order X Z [run] | follow [close|bounds|stay [METERS]] | hold | free   RTS squad commands
   editor on|off|undo|redo|save|delete|copy   map editor (`--maps DIR` sets the folder of saved maps)
   map made N                        opens map N of those made in the editor
   make new N SIZE TERRAIN GROUND [SEED]      creates it and opens the editor (small|medium|large|huge)
@@ -1477,6 +1478,9 @@ impl DebugConsole {
                     game.order_cover(Vec2::new(x, z));
                 }
             }
+            // The selected soldiers hold their place and their cover, or may go up to a closer one
+            "hold" => game.allies.command_hold_selected(),
+            "free" => println!("[console] free {:?}", game.allies.toggle_free_selected()),
             // follow | follow close|bounds|stay [METERS]
             "follow" => match crate::game::squad::follow::Follow::ALL.into_iter().find(|f| parts.get(1).is_some_and(|p| f.name().eq_ignore_ascii_case(p))) {
                 Some(f) => {
