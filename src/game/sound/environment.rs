@@ -44,7 +44,7 @@ pub(super) fn step(game: &Game, feet: Vec3) -> Sfx {
         MapId::Jungle | MapId::GraphicsLab if terrain_height(p.x, p.y) < 0.0 => Sfx::StepWater,
         // The sand by the sea, and the water
         MapId::BigCity | MapId::EmptyCity if bigcity::on_sand(p) => if terrain_height(p.x, p.y) < bigcity::WATER_Y { Sfx::StepWater } else { Sfx::StepSand },
-        MapId::NeonCity | MapId::AlienHive | MapId::Refinery | MapId::WallStreet
+        MapId::NeonCity | MapId::AlienHive | MapId::XenomorphPrime | MapId::Refinery | MapId::WallStreet
         | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::PhysicsLab
         | MapId::WaterLab | MapId::AnimLab | MapId::ModelLab | MapId::Carrier => Sfx::StepHard,
         // Plates in the station, resin in the dig

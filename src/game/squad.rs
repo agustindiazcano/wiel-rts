@@ -124,6 +124,8 @@ pub struct Brain {
     /// The player chose its posture or its place behind cover.
     pub manual: bool,
     pub posted: bool,
+    /// The place that the player chose for it. Whatever takes it away from there, it goes back while that order lasts.
+    pub place: Option<Spot>,
     /// It was told to stay where it is.
     pub hold: bool,
     /// It may go up to a closer cover without an order.
@@ -154,7 +156,7 @@ impl Default for Brain {
     fn default() -> Self {
         Self {
             goal: Goal::Escort, spot: None, target: None, target_at: Vec2::ZERO, focus: None, focus_at: Vec2::ZERO, look: 0.0, think: 0.0, pressure: 0.0, return_fire: 0.0, supporting: false, interim: false, since: 0.0, beat: 0.0,
-            rise: 0.0, manual: false, posted: false, hold: false, free: false, flanked: false, flank: 0.0, post: None, seen: Vec2::ZERO, summoned: false, shaken: false, go: None, up: false, lean: 0.0, toss: 3.0, flees: false,
+            rise: 0.0, manual: false, posted: false, place: None, hold: false, free: false, flanked: false, flank: 0.0, post: None, seen: Vec2::ZERO, summoned: false, shaken: false, go: None, up: false, lean: 0.0, toss: 3.0, flees: false,
         }
     }
 }
@@ -537,6 +539,7 @@ impl Squad {
         let mut b = allies[i].brain;
         // Only an order keeps somebody in a place.
         b.hold &= allies[i].order_pos.is_some();
+        b.place = b.place.filter(|_| allies[i].order_pos.is_some());
         b.return_fire = (b.return_fire - dt).max(0.0);
         b.pressure = (b.pressure - dt * 0.35).max(0.0);
         b.since += dt;
@@ -642,10 +645,9 @@ impl Squad {
         // Sent there or told to stay: it does not go far from it.
         let fixed = ordered || b.post.is_some() && self.follow == follow::Follow::Stay;
         let shaken = std::mem::take(&mut b.shaken);
-        if b.spot.is_some_and(|s| s.tank && world.sherman().is_none_or(|h| {
-            h.vel.length_squared() >= 0.25 || (h.gap(s.at) - 0.48).abs() > 0.15 || h.gap(s.peek) < 0.42
-        })) {
+        if b.spot.is_some_and(|s| s.is_tank() && !s.stands(world)) {
             b.leave_cover();
+            b.place = None;
         }
         let was_supporting = b.supporting;
         b.supporting = false;
@@ -689,8 +691,9 @@ impl Squad {
         // 1b. Self-preservation: if exposed (not in cover) and facing high danger or badly hurt,
         // prioritize taking nearby cover or falling back instead of suiciding in the open,
         // while keeping at least one healthy teammate laying down covering fire.
+        // Whoever runs to the place that the player chose is already on the way to safety.
         let hurt = a.hp < a.max_hp * 0.50;
-        let endangered = b.goal != Goal::Cover && !b.hold && !self.holds_fire() && (risk >= 2.6 || (hurt && (risk >= 1.2 || b.pressure > 0.35)));
+        let endangered = b.goal != Goal::Cover && !b.posted && !b.hold && !self.holds_fire() && (risk >= 2.6 || (hurt && (risk >= 1.2 || b.pressure > 0.35)));
         if endangered {
             let up = allies.iter().filter(|o| o.ready()).count();
             let movers = allies.iter().enumerate().filter(|(k, o)| *k != i && o.ready() && o.brain.goal.moves()).count();
@@ -729,7 +732,7 @@ impl Squad {
         }
         // Finish the last bound to assigned armor instead of stopping behind
         // a beach obstacle or trading this corner for a second temporary one.
-        if b.posted && b.goal == Goal::Dash && b.spot.is_some_and(|s| s.tank && s.at.distance_squared(a.pos) < 144.0) {
+        if b.posted && b.goal == Goal::Dash && b.spot.is_some_and(|s| s.is_tank() && s.at.distance_squared(a.pos) < 144.0) {
             return;
         }
         // Alternate by rank within this order, even for nonconsecutive selections.
@@ -775,6 +778,16 @@ impl Squad {
                 }
             }
         }
+        // Back to the place that the player chose, if it still protects.
+        if b.spot.is_none() {
+            if let Some(s) = b.place {
+                if s.stands(world) {
+                    (b.spot, b.goal, b.posted, b.since) = (Some(s), Goal::Dash, true, 0.0);
+                    return;
+                }
+                b.place = None;
+            }
+        }
         let leash = if fixed { POST_LEASH } else if self.armed { LEASH } else { SHORT_LEASH };
         // 3. The place it has goes on being useful.
         b.flanked = false;
@@ -791,22 +804,29 @@ impl Squad {
                 cover::shelter(world, eye, Vec3::new(s.at.x, terrain_height(s.at.x, s.at.y) + a.lift, s.at.y), cover::body_height(1.0, 0.0)) < 0.25
             });
             b.flanked = flanked;
-            // A place that the player chose is left only when bullets come from its open side.
-            if b.posted && !(flanked && self.armed && (b.pressure > 0.3 || shaken)) {
+            let gone = shaken && !flanked && !s.stands(world);
+            // A place that the player chose is left only when bullets come from its open side, or when nothing is left of it.
+            if b.posted && !gone && !(flanked && self.armed && (b.pressure > 0.3 || shaken)) {
                 return;
             }
             // Riflemen behind something are out of sight for a while: the fight is not over yet.
             let lull = if a.tied() && self.pace > 1.0 { CALM } else { LULL };
-            if far || late || self.calm > lull {
+            if gone || far || late || self.calm > lull {
+                if gone {
+                    b.place = None;
+                }
                 b.leave_cover();
             } else if flanked && (shaken || b.flank > if b.pressure > 0.3 { FLANKED * 0.2 } else { FLANKED }) {
                 // Whoever comes closest changes all the time: only when it lasts, and only towards something better.
                 let threat = self.threat.unwrap_or(anchor);
                 // A step along the same side is the same place.
                 match self.search(i, allies, threat, anchor, leash, 0.0, world, nav).filter(|n| n.at.distance(s.at) > 1.3) {
-                    Some(s) => (b.spot, b.goal, b.posted, b.flanked) = (Some(s), Goal::Dash, false, false),
+                    Some(s) => (b.spot, b.goal, b.posted, b.place, b.flanked) = (Some(s), Goal::Dash, false, None, false),
                     None if self.starved => b.shaken = shaken,
-                    None if shaken => b.leave_cover(),
+                    None if shaken => {
+                        b.leave_cover();
+                        b.place = None;
+                    }
                     None => b.flank = 0.0,
                 }
                 return;
@@ -973,14 +993,13 @@ pub fn man_cover(allies: &mut [Ally], world: &World, goal: Vec2, threat: Vec2) -
     let mut assigned = [usize::MAX; 32];
     let mut next = 0;
     for _ in 0..n {
-        let s = Search { from: goal, threat, anchor: goal, leash: order_reach(n), gap: 6.0, low_only: false, advance: 0.0, foe: false };
-        let Some(spot) = cover::find(world, &s, &taken[..got.min(taken.len())], |_| 0.0) else { break };
+        let Some(spot) = order_spot(world, goal, threat, n, &taken[..got.min(taken.len())]) else { break };
         // Nearby soldiers get the tank corners even when the rest of the
         // selected landing platoon is still coming up from the water.
         let mut available = allies.iter().enumerate().skip(next).filter(|(i, a)| {
             a.selected && a.ready() && !assigned[..got.min(assigned.len())].contains(i)
         });
-        let nearest = spot.tank && got < assigned.len();
+        let nearest = spot.is_tank() && got < assigned.len();
         let pick = if nearest {
             available.min_by(|(_, a), (_, b)| {
                 a.pos.distance_squared(spot.at).total_cmp(&b.pos.distance_squared(spot.at))
@@ -1003,9 +1022,37 @@ pub fn man_cover(allies: &mut [Ally], world: &World, goal: Vec2, threat: Vec2) -
         a.order(spot.at, goal);
         a.run = run;
         // The posture that the player gave them lasts on the way and behind the cover.
-        (a.brain.spot, a.brain.posted, a.brain.goal) = (Some(spot), true, Goal::Dash);
+        (a.brain.spot, a.brain.place, a.brain.posted, a.brain.goal) = (Some(spot), Some(spot), true, Goal::Dash);
     }
     got
+}
+
+/// The next place behind cover around `goal` for an order to `n` soldiers. In a town, only out in the street: floors and
+/// windows have orders of their own.
+pub fn order_spot(world: &World, goal: Vec2, threat: Vec2, n: usize, taken: &[Vec2]) -> Option<Spot> {
+    let s = Search { from: goal, threat, anchor: goal, leash: order_reach(n), gap: 6.0, low_only: false, advance: 0.0, foe: false };
+    let indoors = |at: Vec2| world.town.as_ref().is_some_and(|t| t.inside(Vec3::new(at.x, terrain_height(at.x, at.y), at.y)).is_some());
+    cover::find(world, &s, taken, |at| if indoors(at) { f32::INFINITY } else { 0.0 })
+}
+
+/// Place of number `k` of `n` in the formation of an order to `goal`: rows across `face`, or along the axes of the map.
+pub fn formation(goal: Vec2, k: usize, n: usize, face: Option<Vec2>) -> Vec2 {
+    const SPACING: f32 = 1.75;
+    if n <= 1 {
+        return goal;
+    }
+    let cols = (n as f32).sqrt().ceil().max(1.0) as usize;
+    let rows = n.div_ceil(cols);
+    let x = ((k % cols) as f32 - (cols - 1) as f32 * 0.5) * SPACING;
+    let y = ((k / cols) as f32 - (rows - 1) as f32 * 0.5) * SPACING;
+    // The first row is the closest one to where they look.
+    goal + face.map_or(Vec2::new(x, y), |f| f.perp() * x - f * y)
+}
+
+/// The same, where whoever goes there ends: with a side to look at, never inside a wall.
+pub fn formation_place(world: &World, goal: Vec2, k: usize, n: usize, face: Option<Vec2>) -> Vec2 {
+    let at = formation(goal, k, n, face);
+    if face.is_some() { world.resolve_circle(at, 0.5) } else { at }
 }
 
 /// How far from the place of an order `n` soldiers look for cover.

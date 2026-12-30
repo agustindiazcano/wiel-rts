@@ -1060,7 +1060,7 @@ mod tests {
         let mut positions = [Vec2::ZERO; 2];
         for (i, a) in platoon.allies[10..].iter().enumerate() {
             let s = a.brain.spot.unwrap();
-            assert!(s.tank && !s.is_low());
+            assert!(s.is_tank() && !s.is_low());
             assert_eq!(cover::shelter(&world, eye, on_ground(s.at), 1.3), 1.0);
             let ray = on_ground(s.peek) + Vec3::Y - eye;
             assert!(world.sherman().unwrap().hit(eye, ray.normalize(), ray.length()).is_none());

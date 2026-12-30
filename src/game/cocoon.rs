@@ -41,7 +41,7 @@ pub struct CocoonManager {
 
 /// Returns the hive/cocoon destination on Xenomorph maps, if applicable.
 pub fn hive_zone(world: &World) -> Option<Vec2> {
-    if !matches!(world.map_id, MapId::AlienHive | MapId::Refinery | MapId::Terraformation | MapId::HiveWorld) {
+    if !matches!(world.map_id, MapId::AlienHive | MapId::XenomorphPrime | MapId::Refinery | MapId::Terraformation | MapId::HiveWorld) {
         return None;
     }
     // Prefer an existing AlienHiveSpire or AlienEgg prop away from the center, offset clear of its collider.

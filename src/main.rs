@@ -380,6 +380,7 @@ fn map_from_args() -> Option<crate::game::ids::MapId> {
     std::env::args().find_map(|a| match a.to_ascii_lowercase().as_str() {
         "earth" => Some(MapId::EarthOutpost),
         "lv426" => Some(MapId::AlienHive),
+        "xenoprime" | "xenomorphprime" | "xeno" => Some(MapId::XenomorphPrime),
         "city" | "neon" => Some(MapId::NeonCity),
         "blackstorm" => Some(MapId::Blackstorm),
         "lv2" => Some(MapId::Refinery),

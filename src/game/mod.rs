@@ -88,6 +88,7 @@ pub mod player;
 pub mod ragdoll;
 pub mod ruins;
 pub mod pointing;
+pub mod placing;
 pub mod pounce;
 pub mod senses;
 pub mod shop;
@@ -129,6 +130,7 @@ pub mod workshop;
 pub mod wits;
 pub mod world;
 pub mod wounded;
+pub mod xeno_drop;
 pub mod zombie;
 
 fn impact_sfx(material: ImpactMaterial) -> Sfx {
@@ -345,6 +347,7 @@ pub struct Game {
     screen_w: f32,
     screen_h: f32,
     pub cinematic: DropshipCinematic,
+    pub xeno_drop: xeno_drop::XenoDrop,
     /// Set while the player is on foot, or on a bench, inside a dropship.
     pub cabin: Option<cabin::Cabin>,
     pub voyage: voyage::Voyage,
@@ -427,8 +430,7 @@ pub struct Game {
     /// Where the sandbox makes the player run.
     pub crossing: Option<Vec2>,
     right_press_pos: Vec2,
-    /// Active RMB drag in Command View: `(anchor_xz, current_xz)` for oriented cover/formation orders.
-    command_drag: Option<(Vec2, Vec2)>,
+    placing: placing::Placing,
     order_marker: Vec3,
     order_marker_timer: f32,
     order_marker_hostile: bool,
@@ -454,12 +456,12 @@ const CLICK_SLOP_PX: f32 = 6.0;
 const FPS_LOOK_UP: f32 = 1.50;
 /// Third person: below `LOW_VIEW` the camera comes closer, and it looks up to `LOOK_UP`.
 const LOW_VIEW: f32 = 0.45;
-const LOOK_UP: f32 = -1.10;
+const LOOK_UP: f32 = -1.45;
 /// Seconds the view at the wheel stays where the player left it, before it goes back behind the vehicle.
 const LOOK_HOLD: f32 = 2.0;
 /// Zoom of the third person, and the closest one of the command view.
 const CHASE_ZOOM: (f32, f32) = (3.0, 90.0);
-const COMMAND_NEAR: f32 = 3.5;
+const COMMAND_NEAR: f32 = 1.5;
 const ALLY_MELEE_DAMAGE: f32 = 24.0;
 /// Share of the damage of a grenade that one of the enemy does, and seconds that a stun grenade lasts.
 const FOE_BLAST: f32 = 0.55;
@@ -560,6 +562,7 @@ impl Game {
             screen_w: width.max(1.0),
             screen_h: height.max(1.0),
             cinematic: DropshipCinematic::new(),
+            xeno_drop: xeno_drop::XenoDrop::new(),
             cabin: None,
             voyage: voyage::Voyage::default(),
             insertion: Insertion::new(),
@@ -618,7 +621,7 @@ impl Game {
             last_order: (f32::MAX, Vec2::ZERO),
             crossing: None,
             right_press_pos: Vec2::ZERO,
-            command_drag: None,
+            placing: Default::default(),
             order_marker: Vec3::ZERO,
             order_marker_timer: 0.0,
             order_marker_hostile: false,
@@ -648,9 +651,13 @@ impl Game {
         self.pending_skip = self.cinematic_active();
     }
 
+    pub fn seek_xeno_drop(&mut self, t: f32) {
+        self.xeno_drop.seek(t, &mut self.camera);
+    }
+
     /// Any scripted sequence (dropship insertion or Operation Blackstorm) is playing.
     pub fn cinematic_active(&self) -> bool {
-        self.leo.active || self.cinematic.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.siege.active || self.vault.active() || self.amoeba.intro_active()
+        self.leo.active || self.cinematic.active || self.xeno_drop.active || self.storm.active || self.arrival.active || self.insertion.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.siege.active || self.vault.active() || self.amoeba.intro_active()
     }
 
     pub fn map_id(&self) -> MapId {
@@ -682,6 +689,7 @@ impl Game {
             MapId::EffectsLab => crate::game::models::GroundProfile::Effects,
             MapId::SnowTown => crate::game::models::GroundProfile::SnowTown,
             MapId::Amoeba => crate::game::models::GroundProfile::Amoeba,
+            MapId::XenomorphPrime => crate::game::models::GroundProfile::XenoPrime,
             MapId::Redline => crate::game::models::GroundProfile::Redline,
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
@@ -720,14 +728,15 @@ impl Game {
             MapId::HiveWorld => 3600.0,
             MapId::Amoeba => 2600.0,
             MapId::Chimera => 330.0,
+            MapId::XenomorphPrime => 340.0,
             MapId::GraphicsLab => 360.0,
             MapId::Custom => 1500.0,
             _ => 220.0,
         };
         self.camera.command_reach = match map {
-            MapId::Carrier => 320.0,
-            MapId::Fortress | MapId::Normandy | MapId::Custom => 240.0,
-            _ => 150.0,
+            MapId::Carrier => 360.0,
+            MapId::Fortress | MapId::Normandy | MapId::Custom => 320.0,
+            _ => 220.0,
         };
         self.menu.map_id = map;
         self.menu.close_pages();
@@ -737,6 +746,12 @@ impl Game {
             self.allies.reset();
             self.player.position = DropshipCinematic::ramp_foot() + Vec2::new(0.0, 1.5);
             self.cinematic.start();
+        }
+        if map == MapId::XenomorphPrime {
+            self.allies.reset();
+            self.vehicles.list.clear();
+            self.player.position = world::xenoprime::RAMP + Vec2::new(0.0, 1.5);
+            self.xeno_drop.start();
         }
         if Insertion::serves(map) {
             self.allies.reset();
@@ -882,13 +897,42 @@ impl Game {
     /// Places the player and a 4-marine squad on the ramp, marching into a firing arc.
     fn deploy_marines(&mut self) {
         let lv2 = self.world.map_id == MapId::Refinery;
-        let foot = if lv2 { refinery::RAMP } else { DropshipCinematic::ramp_foot() };
+        let xprime = self.world.map_id == MapId::XenomorphPrime;
+        let foot = if lv2 {
+            refinery::RAMP
+        } else if xprime {
+            world::xenoprime::RAMP
+        } else {
+            DropshipCinematic::ramp_foot()
+        };
         self.player.position = foot + Vec2::new(0.0, 1.5);
         self.player.yaw = 0.0;
         let first = self.allies.allies.len();
         if lv2 {
             self.allies.spawn_platoon(foot);
             self.spawn_drone(DroneKind::Gun);
+        } else if xprime {
+            self.allies.spawn_marine_squad(foot, &self.world);
+            if self.vehicles.list.is_empty() {
+                self.vehicles.park(vehicles::VehicleKind::Apc, world::xenoprime::APC_AT, 0.0);
+            }
+            if self.zombies.alive_count() == 0 {
+                // Vanguard inside the breached Colony Operations hall + Hive Citadel mouth.
+                self.zombies.settle(Vec2::new(1.5, 48.0), zombie::ZombieKind::Queen, 0);
+                for (pos, kind) in [
+                    // Lurking inside the dark Colony Operations complex ("The Marines Make Entry")
+                    (Vec2::new(-8.5, 11.0), zombie::ZombieKind::Shambler),
+                    (Vec2::new(9.5, 12.5), zombie::ZombieKind::Warrior),
+                    (Vec2::new(0.0, 15.5), zombie::ZombieKind::Runner),
+                    // Flanking out of the Hive Citadel beyond the complex
+                    (Vec2::new(-5.5, 36.0), zombie::ZombieKind::Warrior),
+                    (Vec2::new(6.0, 35.0), zombie::ZombieKind::Warrior),
+                    (Vec2::new(-14.0, 30.0), zombie::ZombieKind::Shambler),
+                    (Vec2::new(14.5, 29.0), zombie::ZombieKind::Runner),
+                ] {
+                    self.zombies.settle_xeno(pos, kind, 0);
+                }
+            }
         } else {
             self.allies.spawn_marine_squad(foot, &self.world);
         }
@@ -1115,7 +1159,7 @@ impl Game {
             self.drag_command_view();
         }
         if self.editor.orbits(&self.input) {
-            self.camera.orbit(-self.input.mouse_delta.x * 0.0065, -self.input.mouse_delta.y * 0.0045);
+            self.turn_command_view(-self.input.mouse_delta.x * 0.0065, -self.input.mouse_delta.y * 0.0045);
         }
         if self.input.scroll_delta.abs() > 1e-4 && !over {
             self.turn_wheel();
@@ -1244,7 +1288,7 @@ impl Game {
         self.flak.reset(self.world.map_id);
         self.zombies.reset();
         self.effects.reset();
-        self.effects.acid_blood = self.world.map_id == MapId::AlienHive;
+        self.effects.acid_blood = matches!(self.world.map_id, MapId::AlienHive | MapId::XenomorphPrime);
         self.civilians.list.clear();
         self.traffic.reset(self.world.map_id == MapId::BigCity);
         self.crowd.reset(self.world.map_id == MapId::BigCity);
@@ -1254,6 +1298,7 @@ impl Game {
         self.world.hulls.clear();
         self.outbreak = Outbreak::new();
         self.cinematic.settle();
+        self.xeno_drop.settle();
         self.insertion.settle();
         self.arrival.settle();
         let fortress = self.world.map_id == MapId::Fortress;
@@ -1272,7 +1317,7 @@ impl Game {
         if Insertion::serves(self.world.map_id) {
             self.deploy_from_helicopters();
         }
-        if matches!(self.world.map_id, MapId::AlienHive | MapId::Refinery) {
+        if matches!(self.world.map_id, MapId::AlienHive | MapId::XenomorphPrime | MapId::Refinery) {
             self.deploy_marines();
         }
         if self.world.map_id == MapId::Carrier {
@@ -1709,6 +1754,13 @@ impl Game {
                     self.leave_editor();
                     self.menu.open = false;
                 }
+                MenuAction::ToggleEditor if self.menu.front => {
+                    let slot = self.menu.free_slot;
+                    self.leave_front();
+                    self.open_made(slot);
+                    self.enter_editor();
+                    self.menu.open = false;
+                }
                 MenuAction::ToggleEditor => {
                     if self.end_trial() || self.enter_editor() {
                         self.menu.open = false;
@@ -1985,7 +2037,7 @@ impl Game {
             return;
         }
 
-        if self.cinematic.active || self.arrival.active || self.insertion.active || self.touchdown.active {
+        if self.cinematic.active || self.xeno_drop.active || self.arrival.active || self.insertion.active || self.touchdown.active {
             let skip = self.input.is_key_just_pressed(KeyCode::Space)
                 || self.input.is_key_just_pressed(KeyCode::Enter)
                 || std::mem::take(&mut self.pending_skip);
@@ -1993,6 +2045,8 @@ impl Game {
             let big = self.touchdown.active;
             let event = if big {
                 self.touchdown.update(dt, skip, &mut self.camera, &mut self.effects, &mut self.ordnance)
+            } else if self.xeno_drop.active {
+                self.xeno_drop.update(dt, skip, &mut self.camera, &mut self.effects)
             } else if self.arrival.active {
                 self.civilians.update(dt, &self.world, &mut self.nav, self.player.position);
                 self.arrival.update(dt, skip, &mut self.camera, &mut self.effects)
@@ -2090,8 +2144,8 @@ impl Game {
                 self.pan_command_view(dt);
                 self.track_selected(dt);
             }
-            let drag_order = command && self.command_drag.is_some();
-            if (self.input.right_down && !drag_order) || command && self.input.middle_down {
+            // With soldiers selected the right button places them, and the middle one turns the view.
+            if self.input.right_down && !self.places_soldiers() || command && self.input.middle_down {
                 dyaw -= self.input.mouse_delta.x * 0.0065;
                 dpitch -= self.input.mouse_delta.y * 0.0045;
             }
@@ -2183,7 +2237,7 @@ impl Game {
 
         // Player update (movement, aiming, weapons, firing)
         let held = self.held();
-        let drive = if let Some(d) = self.helpless_drive() { Some(d) } else if watching { Some(Drive::default()) } else if held.is_some() { held } else if self.camera.is_command() { Some(self.drive_player()) } else { self.run_across(dt) };
+        let drive = if let Some(d) = self.helpless_drive() { Some(d) } else if watching { Some(Drive::default()) } else if held.is_some() { held } else if self.camera.is_command() { Some(self.drive_player(dt)) } else { self.run_across(dt) };
         let aim = if self.camera.is_fps() || drive.is_some() { None } else { self.cursor_aim() };
         self.update_targeting();
         self.player.building = self.works.active;
@@ -2875,7 +2929,7 @@ impl Game {
             self.lab.dress(&self.limp.frames);
         }
         // Shadows and light follow what the opening shows, far from the player.
-        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.amoeba.active || self.leo.optic() || self.arrival.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.vault.active() || self.gear.camera.is_some()) {
+        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.amoeba.active || self.leo.optic() || self.arrival.active || self.xeno_drop.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.vault.active() || self.gear.camera.is_some()) {
             look
         } else if self.camera.is_command() { self.camera.target } else { self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0) };
         let eye = self.camera.eye_position();
@@ -2926,7 +2980,7 @@ impl Game {
             renderer.invalidate_static_shadows();
         }
         let view = if self.cinematic_active() || self.editor.active { self.assault.view() } else { self.gear.on.view() };
-        let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash, self.arrival.space().or(self.voyage.space(eye)).or(self.vault_space()).or(self.amoeba.space()), view, self.lab.sea());
+        let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash.max(self.xeno_drop.flash), self.arrival.space().or(self.xeno_drop.space()).or(self.voyage.space(eye)).or(self.vault_space()).or(self.amoeba.space()), view, self.lab.sea());
         self.tint_voyage(eye, &mut look);
         if view == wiel_engine::lighting::View::Eye {
             if let Some(flash) = self.vault_storm() {
@@ -2977,6 +3031,9 @@ impl Game {
         self.render_weather(renderer);
         if self.world.map_id == MapId::AlienHive {
             self.cinematic.render(renderer);
+        }
+        if self.world.map_id == MapId::XenomorphPrime {
+            self.xeno_drop.render(renderer);
         }
         if self.world.map_id == MapId::Refinery {
             self.arrival.render(renderer);
@@ -3030,7 +3087,7 @@ impl Game {
         self.render_chimera(renderer);
         self.amoeba.render(renderer, &self.camera);
         self.render_lights(renderer, lit);
-        if !self.amoeba.active && !self.leo.optic() && !self.player.torn && !self.suit.on && !self.vault.active() && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+        if !self.amoeba.active && !self.leo.optic() && !self.player.torn && !self.suit.on && !self.vault.active() && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.xeno_drop.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             renderer.push_capsule_shadow(self.player.world_pos() + Vec3::Y * 0.72, 0.44);
             self.player.render(renderer, &self.camera);
         }
@@ -3048,7 +3105,7 @@ impl Game {
         }
         self.render_order_marker(renderer);
         self.render_pointing(renderer);
-        self.render_cover(renderer);
+        self.render_places(renderer);
         self.render_entry(renderer);
         self.render_cones(renderer);
         if self.editor.active && !self.menu.open {
@@ -3070,7 +3127,7 @@ impl Game {
             if self.player.scoped() && self.player.alive && self.camera.is_fps() && self.gear.camera.is_none() && !(self.menu.open || self.shop.open || self.bag.open || self.cinematic_active()) {
                 hud::scope(renderer, (self.screen_w / self.screen_h).max(0.5), self.player.far_zoom);
             }
-            if !self.arrival.active && !self.assault.active && !self.dday.active && !self.touchdown.active && !self.chimera.landing.active && !self.vault.active() {
+            if !self.arrival.active && !self.xeno_drop.active && !self.assault.active && !self.dday.active && !self.touchdown.active && !self.chimera.landing.active && !self.vault.active() {
                 self.effects.submit_hud(
                     renderer,
                     self.display,
@@ -3097,6 +3154,7 @@ impl Game {
                 hud::compass(renderer, &contacts);
                 hud::motion_tracker(renderer, &contacts);
                 if !self.editor.active && !self.lab.active && self.gear.camera.is_none() {
+                    self.render_places_hud(renderer);
                     self.render_tactics_hud(renderer);
                     self.render_entry_hud(renderer);
                     self.render_siege_hud(renderer);
@@ -4400,7 +4458,7 @@ impl Game {
     }
 
     /// In the command view the player's soldier walks to its order and fires at what it sees.
-    fn drive_player(&mut self) -> Drive {
+    fn drive_player(&mut self, dt: f32) -> Drive {
         let at = self.player.position;
         let feet = self.player.world_pos();
         let rise = if self.world.town.is_some() || self.player_order_y > 2.0 || self.world.indoors(feet) { (feet.y - self.player_order_y).abs() * 2.0 } else { 0.0 };
@@ -4433,6 +4491,12 @@ impl Game {
                 let flees = evade::breaks(&b, self.player.is_sprinting) && self.player.breath.can_sprint();
                 let dir = (out - at).normalize_or_zero();
                 return Drive { dir, run: flees, aim: aim.filter(|_| !flees), fire: aim.is_some() && !flees && !(self.tactics.stealth && !self.zombies.alarmed), aim_sights: false };
+            }
+        }
+        if let Some(f) = self.placing.leader.filter(|_| aim.is_none() && self.player_order.is_none()) {
+            self.player.yaw = gait::track(self.player.yaw, f.x.atan2(f.y), 0.0, dt);
+            if self.player.forward_xz().dot(f) > 0.999 {
+                self.placing.leader = None;
             }
         }
         // Unseen it holds its fire, like the squad.
@@ -4628,7 +4692,8 @@ impl Game {
     /// RTS controls:
     /// - V: command view. LMB selects without CTRL, the player included; H holds the position
     /// - CTRL + LMB click / drag: select soldier / box-select (SHIFT adds)
-    /// - RMB click (F in first person): move selected soldiers there (RMB drag still orbits the camera)
+    /// - RMB click (F in first person): move selected soldiers there. Dragged in the command view, it also says where
+    ///   they look; with nobody selected it turns the camera
     /// - F1: select whole squad, F2: deselect, F3: the selected ones, or everybody, regroup on the player
     /// Returns `true` when the left mouse button is being used for selection.
     fn update_rts(&mut self, dt: f32) -> bool {
@@ -4805,45 +4870,22 @@ impl Game {
 
         if right && !self.prev_right_down {
             self.right_press_pos = mouse;
-            if command && troops && !self.menu.open {
-                self.command_drag = self.pick_ground().map(|g| (g, g));
-            } else {
-                self.command_drag = None;
-            }
-        } else if right {
-            if let Some((anchor, prev)) = self.command_drag {
-                if command && troops {
-                    self.command_drag = Some((anchor, self.pick_ground().unwrap_or(prev)));
-                } else {
-                    self.command_drag = None;
-                }
-            }
+            self.start_placing();
+        }
+        if right {
+            self.turn_placing();
         }
         let right_released = !right && self.prev_right_down;
-        let drag_release = if right_released {
-            self.command_drag
-                .take()
-                .filter(|&(a, b)| (mouse - self.right_press_pos).length() >= CLICK_SLOP_PX && (b - a).length_squared() >= 0.64)
-        } else {
-            None
-        };
-        if let Some((anchor, end)) = drag_release {
-            let g = self.world.resolve_circle(anchor, 0.5);
-            let dir = (end - anchor).normalize_or(Vec2::NEG_Y);
-            self.order_walk_facing(g, dir, lead);
-            self.order_marker = Vec3::new(g.x, terrain_height(g.x, g.y), g.y);
-            self.order_marker_timer = 1.0;
-            self.order_marker_hostile = false;
-            self.sound.click();
-        }
+        let placed = if right_released { self.end_placing() } else { None };
+        let face = placed.and_then(|p| p.1).filter(|_| !shift);
         // In first person the right button raises the sights, so F gives the order.
         let ordered = if self.camera.is_fps() {
             self.input.is_key_just_pressed(KeyCode::KeyF) && self.ship_inside().is_none()
         } else {
-            right_released && drag_release.is_none() && (mouse - self.right_press_pos).length() < CLICK_SLOP_PX
+            placed.is_some() || right_released && (mouse - self.right_press_pos).length() < CLICK_SLOP_PX
         };
         // Soldiers sent to a vehicle get on it; the leader alone sends whoever is near.
-        let boarded = ordered && (lead || troops) && self.vehicle_at_cursor().is_some_and(|v| {
+        let boarded = ordered && face.is_none() && (lead || troops) && self.vehicle_at_cursor().is_some_and(|v| {
             let v_docked = self.vehicles.list[v].docked(&self.world);
             v_docked && self.vehicles.call(v, &mut self.allies) > 0
         });
@@ -4854,7 +4896,7 @@ impl Game {
                 self.order_marker_timer = 1.0;
             }
         }
-        let hostile_hit = if ordered && !boarded && troops && command {
+        let hostile_hit = if ordered && !boarded && face.is_none() && troops && command {
             let r = self.cursor_ray();
             self.zombies.trace(r.origin, r.dir, 140.0).map(|(h, _, _)| (h, self.zombies.position(h)))
         } else {
@@ -4875,8 +4917,8 @@ impl Game {
             self.order_roof(target, lead);
             self.order_marker_hostile = false;
         } else if ordered && !boarded && (lead || troops) {
-            if let Some(g) = self.order_target() {
-                let rescue = troops && self.order_rescue_at(g);
+            if let Some(g) = placed.filter(|_| face.is_some()).map(|p| p.0).or_else(|| self.order_target()) {
+                let rescue = troops && face.is_none() && self.order_rescue_at(g);
                 let g = self.world.resolve_circle(g, 0.5);
                 let alt = self.input.is_key_down(KeyCode::AltLeft) || self.input.is_key_down(KeyCode::AltRight);
                 if !rescue {
@@ -4884,8 +4926,12 @@ impl Game {
                         self.allies.command_queue_waypoint(g);
                     } else if alt && troops {
                         self.allies.command_attack_move_selected(g);
+                        if let Some(f) = face {
+                            self.allies.command_face_selected(&self.world, g, f);
+                            self.allies.allies.iter_mut().filter(|a| a.selected).for_each(|a| a.attack_move = true);
+                        }
                     } else {
-                        self.order_walk(g, lead);
+                        self.order_walk(g, lead, face);
                     }
                 }
                 self.order_marker = Vec3::new(g.x, terrain_height(g.x, g.y), g.y);
@@ -4894,6 +4940,10 @@ impl Game {
             }
         }
 
+        if placed.is_some() {
+            self.input.mouse_pos = mouse;
+        }
+        self.preview_places(dt);
         self.prev_left_down = left;
         self.prev_right_down = right;
         consumed
@@ -5059,36 +5109,31 @@ impl Game {
 
     /// Sends the selected soldiers, and the player's if `lead`, to a point in the posture they have.
     /// A second order at once on the same place gets them up to run.
-    fn order_walk(&mut self, g: Vec2, lead: bool) {
-        if self.try_order_engineering(g) {
+    /// With `face` they stay there looking that way.
+    fn order_walk(&mut self, g: Vec2, lead: bool, face: Option<Vec2>) {
+        if face.is_none() && self.try_order_engineering(g) {
             return;
         }
         let again = self.last_order.0 < DOUBLE_CLICK && self.last_order.1.distance(g) < 3.0;
         self.last_order = (if again { f32::MAX } else { 0.0 }, g);
-        self.allies.command_move_selected(g);
-        if again {
-            self.allies.command_run_selected();
+        match face {
+            Some(f) => self.place_selected(g, f),
+            None => {
+                self.allies.command_move_selected(g);
+                if again {
+                    self.allies.command_run_selected();
+                }
+                self.order_cover(g, None);
+            }
         }
-        self.order_cover(g);
         if lead {
+            let g = self.leader_order(g, face);
             let ground = if self.world.town.is_some() { terrain_height(g.x, g.y) } else { 0.0 };
             (self.player_order, self.player_order_y, self.player_run) = (Some(g), ground, again);
+            self.placing.leader = face;
             if again {
                 self.player.stance = Stance::Standing;
             }
-        }
-    }
-
-    /// Sends selected soldiers to `g` oriented toward `facing`, taking cover on the side facing `facing`.
-    fn order_walk_facing(&mut self, g: Vec2, facing: Vec2, lead: bool) {
-        if self.try_order_engineering(g) {
-            return;
-        }
-        self.allies.command_move_selected_facing(g, facing);
-        self.order_cover_facing(g, g + facing * 35.0);
-        if lead {
-            let ground = if self.world.town.is_some() { terrain_height(g.x, g.y) } else { 0.0 };
-            (self.player_order, self.player_order_y, self.player_run) = (Some(g), ground, false);
         }
     }
 
@@ -5134,6 +5179,10 @@ impl Game {
         }
         if self.chimera.landing.active {
             return ui::letterbox(renderer, 1.0, "CHIMERA - THE COLONISTS LAND", [0.70, 0.90, 0.18, 1.0]);
+        }
+        if self.xeno_drop.active {
+            renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.0, 0.0, 0.0, self.xeno_drop.fade()]);
+            return ui::letterbox(renderer, self.xeno_drop.letterbox(), self.xeno_drop.caption(), [0.26, 0.94, 0.64, 1.0]);
         }
         if self.arrival.active {
             renderer.submit_hud_rect(0.0, 0.0, 1.0, 1.0, [0.0, 0.0, 0.0, self.arrival.fade()]);
@@ -5284,7 +5333,7 @@ mod mission_tests {
         game.skip_cinematic();
         game.zombies.to_spawn = 0;
         game.input.handle_cursor_moved(640.0, 360.0);
-        for (command, farthest) in [(false, CHASE_ZOOM.1), (true, 150.0)] {
+        for (command, farthest) in [(false, CHASE_ZOOM.1), (true, 220.0)] {
             if command {
                 game.toggle_command();
             }

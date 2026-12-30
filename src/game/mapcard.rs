@@ -35,6 +35,7 @@ pub fn card(map: MapId) -> Card {
     match map {
         MapId::EarthOutpost => new("SURVIVAL", "Hold a ruined outpost behind sandbags and crates while the waves of infected grow.", [0x4C7FA8, 0xE8D9A8, 0xFFF2C4, 0x5C5230], [0.72, 0.34], Hills),
         MapId::AlienHive => new("SURVIVAL", "A dropship leaves the marines on LV-426, among eggs, spires and what hatched there.", [0x0B1B22, 0x3E7168, 0x9BE8C8, 0x14211F], [0.30, 0.30], Spires),
+        MapId::XenomorphPrime => new("MISSION", "Orbital combat drop onto Xenomorph Prime. Hold the LZ against Drones, Warriors and the Queen.", [0x050E14, 0x184844, 0x62F5C8, 0x0B1618], [0.34, 0.28], Spires),
         MapId::NeonCity => new("SURVIVAL", "Night fight at a crossing between neon signs. Helicopters bring the squad to the avenue.", [0x180A33, 0xB33C9E, 0xFF9AE6, 0x140B22], [0.66, 0.40], Towers),
         MapId::Blackstorm => new("OPERATION", "Bombers clear the way under a black sky. Then the machines arrive, and they adapt.", [0x0A0C12, 0x6A2A20, 0xFF6A3C, 0x16110F], [0.50, 0.62], Towers),
         MapId::Refinery => new("MISSION", "A colony and its refinery on LV-2. Inspect the warehouse, and evacuate it when it goes wrong.", [0x23303F, 0xD98B4A, 0xFFD59A, 0x2A2420], [0.24, 0.50], Plant),
