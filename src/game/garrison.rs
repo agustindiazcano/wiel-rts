@@ -59,6 +59,7 @@ enum Duty {
 }
 
 pub struct Trooper {
+    moves: crate::game::clip::Moves,
     pub pos: Vec2,
     home: Vec2,
     face: f32,
@@ -214,6 +215,7 @@ impl Garrison {
             _ => Outfit::Marine,
         };
         self.list.push(Trooper {
+            moves: Default::default(),
             pos: home, home, face, duty, outfit, yaw: face, phase: if duty == Duty::Drill { 0.0 } else { k as f32 * 1.3 }, speed: 0.0, hp: HEALTH, fall: 0.0, limp: None,
             wary: 0.0, threat: Vec2::ZERO, target: None, look: k as f32 * 0.037 % 0.4, cooldown: 0.0, burst: BURST, aim: 0.0, recoil: 0.0,
         });
@@ -327,7 +329,7 @@ impl Garrison {
     pub fn render(&self, renderer: &mut Renderer) {
         let eye = renderer.camera_pos();
         for t in self.list.iter().filter(|t| t.limp.is_none() && t.pos.distance_squared(Vec2::new(eye.x, eye.z)) < SHOWN * SHOWN) {
-            soldier::submit_soldier(renderer, &self.pose(t));
+            soldier::submit_moving(renderer, &self.pose(t), &t.moves);
         }
     }
 

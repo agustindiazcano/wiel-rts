@@ -104,6 +104,7 @@ impl Act {
 }
 
 pub struct Bather {
+    moves: crate::game::clip::Moves,
     pub pos: Vec2,
     home: Vec2,
     face: f32,
@@ -363,6 +364,7 @@ impl Beach {
             look = Look { shirt: [0.75, 0.52, 0.04, 1.0], trousers: [0.62, 0.04, 0.03, 1.0], wear: Wear::Tee, cut: Hair::Cap, ..look };
         }
         self.list.push(Bather {
+            moves: Default::default(),
             pos: home, home, face, act, look, yaw: face, phase: r.gen_range(0.0..6.28), speed: 0.0, walked: r.gen_range(0.0..30.0), hp: HEALTH, fall: 0.0, limp: None, scared: 0.0, threat: Vec2::ZERO,
             fear: 0.0, rest: act.rest().is_some() as u32 as f32, aside: 0.0, stuck: 0.0, detour: (0.0, 1.0),
         });
@@ -554,15 +556,17 @@ impl Beach {
         let bob = (self.clock * 1.7 + b.home.x).sin();
         if b.alive() {
             if b.swims() {
+                b.moves.reset();
                 let at = Vec3::new(ground.x, WATER_Y + 0.02 * bob, ground.z);
                 return soldier::submit_figure(renderer, &soldier::swimming(at, b.yaw, b.phase), at, &b.look);
             }
             if let Some(rest) = b.act.rest().filter(|_| b.rest > 0.0) {
+                b.moves.reset();
                 let k = b.rest * b.rest * (3.0 - 2.0 * b.rest);
                 return soldier::submit_figure(renderer, &soldier::resting(ground, b.yaw, slope(b.pos), k, rest), ground, &b.look);
             }
         }
-        soldier::submit_passerby(renderer, &self.pose(b, ground, bob), &b.look);
+        soldier::submit_passerby_moving(renderer, &self.pose(b, ground, bob), &b.look, &b.moves);
     }
 
     /// Somebody on their feet at `ground`; `bob` goes with the waves.

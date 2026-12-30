@@ -173,7 +173,11 @@ pub fn heel_of(middle: Vec3, toe: Vec3, face: Vec3, pitch: f32) -> Vec3 {
 
 /// Thigh and shin from the hip to the middle of a sole. The knee bends toward `face`.
 pub fn reach(hip: Vec3, middle: Vec3, toe: Vec3, face: Vec3) -> (Mat4, Mat4) {
-    let (knee, end) = super::soldier::solve_two_bone(hip, middle, THIGH, SOLE, face, REACH);
+    reach_with_margin(hip, middle, toe, face, 0.0)
+}
+
+pub(super) fn reach_with_margin(hip: Vec3, middle: Vec3, toe: Vec3, face: Vec3, margin: f32) -> (Mat4, Mat4) {
+    let (knee, end) = super::soldier::solve_two_bone(hip, middle, THIGH, SOLE, face, REACH - margin);
     let thigh = super::soldier::limb(hip, knee - hip, face);
     let up = (knee - end) / SOLE;
     let side = up.cross(toe).normalize_or(thigh.x_axis.truncate());

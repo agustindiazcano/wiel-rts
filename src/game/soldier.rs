@@ -492,6 +492,11 @@ pub(super) fn hip_yaw(p: &SoldierPose, travel: f32, stride: f32) -> f32 {
     still + travel.clamp(-1.1, 1.1) * gait.max(0.85 * legs::planted(stride) * (1.0 - p.prone))
 }
 
+/// Position of the hip joint in the pelvis plane, shared with the reach preview.
+pub(super) fn hip_attachment(yaw: f32, side: f32) -> Vec3 {
+    Quat::from_rotation_y(yaw + side * 0.10) * Vec3::new(side * 0.098, 0.0, 0.0)
+}
+
 /// Leg chain for one side: returns thigh and shin matrices (hip-space) and the lowest sole height.
 fn leg(side: f32, hip_yaw: f32, swing: f32, knee: f32) -> (Mat4, Mat4, f32) {
     let thigh = Mat4::from_rotation_y(hip_yaw + side * 0.10) * Mat4::from_translation(Vec3::new(side * 0.098, 0.0, 0.0)) * Mat4::from_rotation_z(side * 0.045) * Mat4::from_rotation_x(-swing);
@@ -650,6 +655,8 @@ pub fn pose_on(p: &SoldierPose, frame: &Frame, st: &Stance) -> Skeleton {
     let gait = stride.min(1.0);
     let torso_yaw = if p.unarmed.is_some() { 0.0 } else { TORSO_YAW };
     let hip_yaw = hip_yaw(p, travel, stride);
+    let grounded = if p.seated || p.haul.is_some() || p.death > 0.0 || p.prone > 0.0 { 0.0 } else { st.legs };
+    let leg_yaw = hip_yaw + (st.turn - hip_yaw) * grounded;
 
     // Recover the heel early in the swing, then extend the shin before contact.
     let run = ((stride - 0.52) * 1.65).clamp(0.0, 1.0);
@@ -676,8 +683,8 @@ pub fn pose_on(p: &SoldierPose, frame: &Frame, st: &Stance) -> Skeleton {
     let other = phase + std::f32::consts::PI;
     let (l_swing, l_knee) = fold(swing(phase) + 0.30 * idle, knee(phase) + 0.26 * idle, 1.40, 1.47, phase);
     let (r_swing, r_knee) = fold(swing(other) - 0.14 * idle, knee(other) + 0.12 * idle, 0.02, 1.54, other);
-    let (lt, ls, l_low) = leg(1.0, hip_yaw * (1.0 - prone), l_swing, l_knee);
-    let (rt, rs, r_low) = leg(-1.0, hip_yaw * (1.0 - prone), r_swing, r_knee);
+    let (lt, ls, l_low) = leg(1.0, leg_yaw * (1.0 - prone), l_swing, l_knee);
+    let (rt, rs, r_low) = leg(-1.0, leg_yaw * (1.0 - prone), r_swing, r_knee);
     let (mut lt, mut ls, mut rt, mut rs) = (lt, ls, rt, rs);
     let mut hip_y = (-l_low.min(r_low)).clamp(0.60 - 0.18 * crouch, HIP_HEIGHT + 0.06);
     let pinned = match p.haul {
@@ -704,12 +711,20 @@ pub fn pose_on(p: &SoldierPose, frame: &Frame, st: &Stance) -> Skeleton {
             lowest = lowest.min(most);
         }
         hip_y += (lowest - hip_y).max(-0.12) * on_foot;
+        hip_y = hip_y.min(st.hip_limit);
         let plant = |foot: &clip::Foot, thigh: &mut Mat4, shin: &mut Mat4| {
             let toward = |a: f32| Vec3::new(a.sin(), 0.0, a.cos());
             let (middle, toe) = legs::sole(foot.heel, toward(foot.face), foot.pitch);
             let still = shin.transform_point3(-Vec3::Y * legs::SOLE) + Vec3::Y * hip_was;
             let toe = shin.z_axis.truncate().lerp(toe, on_foot).normalize_or(toe);
-            (*thigh, *shin) = legs::reach(thigh.w_axis.truncate(), still.lerp(middle, on_foot) - Vec3::Y * hip_y - sway_x, toe, toward(foot.knee));
+            let air = ((foot.heel.y - 0.012) / 0.035).clamp(0.0, 1.0);
+            let margin = st.swing_margin * air * air * (3.0 - 2.0 * air);
+            let target = still.lerp(middle, on_foot) - Vec3::Y * hip_y - sway_x;
+            (*thigh, *shin) = if margin > 0.0 {
+                legs::reach_with_margin(thigh.w_axis.truncate(), target, toe, toward(foot.knee), margin)
+            } else {
+                legs::reach(thigh.w_axis.truncate(), target, toe, toward(foot.knee))
+            };
         };
         plant(&st.feet[0], &mut lt, &mut ls);
         plant(&st.feet[1], &mut rt, &mut rs);
@@ -971,6 +986,10 @@ fn struck(s: &Skeleton, yaw: f32, (mark, far): (u8, f32)) -> Skeleton {
 
 /// Same, without the limbs of `lost` (bits of `zombie::flesh`): each one shrinks into its joint.
 /// `blow` is where the last one went (`zombie::jolt`) and how far the jerk is.
+pub fn submit_maimed_moving(renderer: &mut Renderer, p: &SoldierPose, lost: u8, blow: (u8, f32), moves: &Moves) -> Mat4 {
+    submit_on_with_moves(renderer, p, &moves.stance(p), lost, blow, Some(moves))
+}
+
 pub fn submit_maimed(renderer: &mut Renderer, p: &SoldierPose, lost: u8, blow: (u8, f32)) -> Mat4 {
     submit_on_with_moves(renderer, p, &clip::stance(p), lost, blow, None)
 }
@@ -1154,6 +1173,13 @@ pub fn plain(p: &SoldierPose) -> Skeleton {
 /// Somebody in plain clothes, with the skeleton of a soldier.
 pub fn submit_passerby(renderer: &mut Renderer, p: &SoldierPose, look: &Look) {
     let s = plain(p);
+    film(p, &s, look.height);
+    submit_figure(renderer, &s, p.ground, look);
+}
+
+/// The same dressed skeleton, with contact and transition memory at its own scale.
+pub fn submit_passerby_moving(renderer: &mut Renderer, p: &SoldierPose, look: &Look, moves: &Moves) {
+    let s = pose_on(p, &PLAIN, &moves.stance_scaled(p, look.height));
     film(p, &s, look.height);
     submit_figure(renderer, &s, p.ground, look);
 }

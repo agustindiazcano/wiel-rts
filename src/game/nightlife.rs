@@ -45,6 +45,7 @@ fn clothes(role: Role, seed: u32) -> Look {
 }
 
 struct Guest {
+    moves: crate::game::clip::Moves,
     spot: Spot,
     look: Look,
     /// 0 calm, 1 on the floor with the arms over the head.
@@ -142,7 +143,7 @@ impl Company {
 
     pub fn render(&self, renderer: &mut Renderer) {
         for g in &self.guests {
-            soldier::submit_passerby(renderer, &self.pose(g), &g.look);
+            soldier::submit_passerby_moving(renderer, &self.pose(g), &g.look, &g.moves);
         }
     }
 }
@@ -161,7 +162,7 @@ impl Game {
         if c.at != Some(at) {
             (c.at, c.scared) = (Some(at), 0.0);
             c.guests.clear();
-            c.guests.extend(spots.map(|&spot| Guest { spot, look: clothes(spot.role, spot.seed), fear: 0.0, walked: 0.0 }));
+            c.guests.extend(spots.map(|&spot| Guest { moves: Default::default(), spot, look: clothes(spot.role, spot.seed), fear: 0.0, walked: 0.0 }));
         }
         c.clock = clock;
         c.tempo = venue.unwrap_or(Venue::Bar).tempo();
