@@ -261,6 +261,8 @@ pub struct Ally {
     melee_cooldown: f32,
     strike: f32,
     pub hit_flash: f32,
+    /// Brief upper-body impact flinch `(pitch_back, shoulder_twist)` decayed exponentially.
+    pub hit_flinch: Vec2,
     /// The chimera has taken its body.
     pub taken: bool,
     pub formation_angle: f32,
@@ -523,6 +525,7 @@ impl Ally {
             melee_cooldown: 0.0,
             strike: 1.0,
             hit_flash: 0.0,
+            hit_flinch: Vec2::ZERO,
             taken: false,
             formation_angle: angle,
             selected: false,
@@ -1244,6 +1247,8 @@ impl AllyManager {
                 a.hp = (a.hp - damage).max(0.0);
                 a.hit_flash = 1.0;
                 a.unhurt = 0.0;
+                let twist = if (a.pos.x * 13.7 + a.hp * 3.1).sin() >= 0.0 { 0.32 } else { -0.32 };
+                a.hit_flinch = Vec2::new(-0.28, twist);
                 if a.hp > 0.0 {
                     return false;
                 }
@@ -1272,6 +1277,7 @@ impl AllyManager {
         if a.is_up() {
             a.hp = a.harm.hit_legs(a.hp, a.max_hp, damage);
             (a.hit_flash, a.unhurt) = (1.0, 0.0);
+            a.hit_flinch = Vec2::new(-0.18, if a.pos.x.sin() >= 0.0 { 0.22 } else { -0.22 });
         }
     }
 
@@ -1475,6 +1481,7 @@ impl AllyManager {
             ally.melee_cooldown = (ally.melee_cooldown - dt).max(0.0);
             ally.strike = (ally.strike + dt / STRIKE_TIME).min(1.0);
             ally.hit_flash = (ally.hit_flash - dt * 4.5).max(0.0);
+            ally.hit_flinch *= (-9.5 * dt).exp();
             ally.swap = (ally.swap - dt).max(0.0);
             ally.scavenge_anim = (ally.scavenge_anim - dt).max(0.0);
             ally.handoff = (ally.handoff - dt).max(0.0);
@@ -1951,8 +1958,8 @@ impl AllyManager {
                 stride,
                 phase: ally.walk_phase,
                 move_angle: if ally.seat.is_some() { 0.0 } else { vel.x.atan2(vel.y) - ally.yaw },
-                lean: 0.09 * stride,
-                recoil,
+                lean: 0.09 * stride + ally.hit_flinch.x,
+                recoil: recoil.max(ally.hit_flinch.x.abs() * 1.4),
                 reload: ally.reload_progress(),
                 death: ally.fall * (1.0 - ally.crawl.turned),
                 weapon,
@@ -1962,7 +1969,7 @@ impl AllyManager {
                 crouch: ally.crouch.max(tuck).max(dodge_tuck),
                 prone: ally.prone.max(ally.crawl.turned),
                 sights: ally.sights,
-                tilt: (ally.tilt + ally.dodge.bank(ally.yaw) * 0.85).clamp(-1.0, 1.0),
+                tilt: (ally.tilt + ally.dodge.bank(ally.yaw) * 0.85 + ally.hit_flinch.y).clamp(-1.0, 1.0),
                 offhand,
                 haul: match (ally.pinned > 0.05, ally.carried, ally.errand) {
                     (true, _, _) => Some(Hauling::Pinned(ally.pinned)),
