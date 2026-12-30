@@ -29,7 +29,7 @@ use crate::game::player::Stance;
 use crate::game::weapons::{Inventory, WeaponKind};
 use crate::game::ballistics::Zone;
 use crate::game::squad::follow::Follow;
-use crate::game::squad::{Brain, Goal, Say, Squad};
+use crate::game::squad::{self, Brain, Goal, Say, Squad};
 use crate::game::world::bigcity::inside::Way;
 use crate::game::world::{Surface, World};
 use crate::game::zombie::ZombieManager;
@@ -595,6 +595,7 @@ impl Ally {
         self.attack_move = false;
         self.errand = None;
         self.brain.leave_cover();
+        self.brain.place = None;
         self.brain.hold = goal == self.pos;
     }
 
@@ -1022,64 +1023,32 @@ impl AllyManager {
 
     /// Issues an RTS move-and-hold order to all selected allies with neat formation offsets.
     pub fn command_move_selected(&mut self, target_xz: Vec2) {
-        let sel_count = self.selected_count() as usize;
-        if sel_count == 0 {
-            return;
+        let n = self.selected_count() as usize;
+        for (k, ally) in self.allies.iter_mut().filter(|a| a.selected).enumerate() {
+            ally.order(squad::formation(target_xz, k, n, None), target_xz);
         }
-        let cols = (sel_count as f32).sqrt().ceil().max(1.0) as usize;
-        let rows = (sel_count + cols - 1) / cols;
-        let spacing = 1.75_f32;
+    }
 
-        let mut k = 0usize;
-        for ally in &mut self.allies {
-            if !ally.selected {
-                continue;
-            }
-            let offset = if sel_count == 1 {
-                Vec2::ZERO
-            } else {
-                let col = k % cols;
-                let row = k / cols;
-                let ox = (col as f32 - (cols.saturating_sub(1) as f32) * 0.5) * spacing;
-                let oz = (row as f32 - (rows.saturating_sub(1) as f32) * 0.5) * spacing;
-                Vec2::new(ox, oz)
-            };
-            ally.order(target_xz + offset, target_xz);
-            k += 1;
+    /// The same, in rows that look along `face`.
+    pub fn command_face_selected(&mut self, world: &World, target_xz: Vec2, face: Vec2) {
+        let n = self.selected_count() as usize;
+        for (k, ally) in self.allies.iter_mut().filter(|a| a.selected).enumerate() {
+            ally.order(squad::formation_place(world, target_xz, k, n, Some(face)), target_xz);
+            // Also where it already is: this is a place to go to, not an order to stay.
+            (ally.brain.hold, ally.watch) = (false, Some(face));
         }
     }
 
     /// Queues a waypoint for all selected allies (up to 4 queued waypoints).
     pub fn command_queue_waypoint(&mut self, target_xz: Vec2) {
-        let sel_count = self.selected_count() as usize;
-        if sel_count == 0 {
-            return;
-        }
-        let cols = (sel_count as f32).sqrt().ceil().max(1.0) as usize;
-        let rows = (sel_count + cols - 1) / cols;
-        let spacing = 1.75_f32;
-        let mut k = 0usize;
-        for ally in &mut self.allies {
-            if !ally.selected {
-                continue;
-            }
-            let offset = if sel_count == 1 {
-                Vec2::ZERO
-            } else {
-                let col = k % cols;
-                let row = k / cols;
-                Vec2::new(
-                    (col as f32 - (cols.saturating_sub(1) as f32) * 0.5) * spacing,
-                    (row as f32 - (rows.saturating_sub(1) as f32) * 0.5) * spacing,
-                )
-            };
-            let pt = target_xz + offset;
+        let n = self.selected_count() as usize;
+        for (k, ally) in self.allies.iter_mut().filter(|a| a.selected).enumerate() {
+            let pt = squad::formation(target_xz, k, n, None);
             if ally.order_pos.is_none() {
                 ally.order(pt, target_xz);
             } else if let Some(slot) = ally.waypoints.iter_mut().find(|w| w.is_none()) {
                 *slot = Some(pt);
             }
-            k += 1;
         }
     }
 
@@ -1590,7 +1559,9 @@ impl AllyManager {
                 let d = at.distance(ally.pos);
                 let most = if ally.brain.goal == Goal::Cover { gait::WALK } else if ally.brain.goal == Goal::Evade && !ally.brain.flees { BACKPEDAL } else { gait::SPRINT };
                 wanted = Some(at);
-                if d > 0.12 { nav.steer_to(ally.feet(), up(at, ally.lift)) * (d * 5.0).min(most) } else { Vec2::ZERO }
+                // From a floor of a house, the place that the player chose is down in the street.
+                let y = if ally.brain.posted && ally.order_pos.is_some() { ally.order_y } else { ally.lift };
+                if d > 0.12 { nav.steer_to(ally.feet(), up(at, y)) * (d * 5.0).min(most) } else { Vec2::ZERO }
             } else if let Some(at) = ally.scavenge_go {
                 let d = at.distance(ally.pos);
                 wanted = Some(at);
@@ -1747,6 +1718,9 @@ impl AllyManager {
                     ally.order_pos = Some(next_wp);
                     ally.order_center = next_wp;
                     ally.brain.hold = false;
+                    // The cover of this stop does not hold it back, nor the side it looked to.
+                    ally.brain.leave_cover();
+                    (ally.brain.place, ally.watch) = (None, None);
                 }
             }
             // Update hip-fire vs aimed sights: aiming requires stationary or walking speed.
@@ -1856,6 +1830,8 @@ impl AllyManager {
             } else if speed > 0.45 {
                 let move_yaw = clamped_vel.x.atan2(clamped_vel.y);
                 ally.yaw = lerp_angle(ally.yaw, move_yaw, (8.0 * dt).min(1.0));
+            } else if let Some(s) = ally.brain.spot.filter(|_| ally.brain.goal == Goal::Cover) {
+                ally.yaw = lerp_angle(ally.yaw, s.face.x.atan2(s.face.y), (8.0 * dt).min(1.0));
             } else if let Some(out) = world.town.as_ref().filter(|_| ally.order_pos.is_some()).and_then(|t| t.window_at(ally.feet())) {
                 // At a window it watches the street.
                 ally.yaw = lerp_angle(ally.yaw, out.x.atan2(out.y), (8.0 * dt).min(1.0));

@@ -444,8 +444,8 @@ impl Game {
                 &[
                     ("LMB / SHIFT", "SELECT / ADD"),
                     ("RMB / TWICE", "MOVE / RUN"),
-                    ("SHIFT + RMB", "QUEUE MOVE"),
-                    ("ALT + RMB", "ADVANCE"),
+                    ("RMB + DRAG", "PLACE AND FACE"),
+                    ("SHIFT / ALT + RMB", "QUEUE / ADVANCE"),
                     ("CTRL + 1-5", "SAVE GROUP"),
                     ("ENTER", "TAKE CONTROL"),
                     ("F", "TRACK"),
@@ -495,7 +495,7 @@ impl Game {
         let y = if total > 7 { 0.715 } else { 0.808 };
         ui::keys_centered(
             r,
-            &[("RMB", "MOVE"), ("V", "EXIT"), ("F6", "HOLD FOR KEYS")],
+            &[("RMB", "MOVE"), ("RMB + DRAG", "FACE"), ("V", "EXIT"), ("F6", "HOLD FOR KEYS")],
             0.5,
             y,
             0.015,

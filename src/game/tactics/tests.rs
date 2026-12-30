@@ -100,7 +100,7 @@ fn an_order_next_to_sandbags_puts_the_soldiers_behind_them() {
     game.allies.select_all();
     // From the middle to the bags of the corner: they hide from what is beyond.
     let goal = Vec2::new(7.5, 7.5);
-    game.order_walk(goal, false);
+    game.order_walk(goal, false, None);
     assert!(game.allies.allies.iter().all(|a| a.brain.posted), "nobody got a place");
     run(&mut game, 6.0);
     let far = goal + Vec2::ONE.normalize() * 30.0;
@@ -120,7 +120,7 @@ fn a_flanked_soldier_changes_sides_without_leaving_its_order() {
     let mut game = camp(2);
     game.allies.select_all();
     let goal = Vec2::new(7.5, 7.5);
-    game.order_walk(goal, false);
+    game.order_walk(goal, false, None);
     run(&mut game, 5.0);
     let before: Vec<Vec2> = game.allies.allies.iter().map(|a| a.brain.spot.unwrap().at).collect();
     // From the side where nothing protects them
@@ -457,15 +457,15 @@ fn a_posture_from_the_player_lasts_on_the_way_to_cover() {
         let mut game = camp(2);
         game.allies.select_all();
         game.posture_selected(stance);
-        game.order_walk(Vec2::new(7.5, 7.5), false);
+        game.order_walk(Vec2::new(7.5, 7.5), false, None);
         assert!(game.allies.allies.iter().all(|a| a.brain.posted), "nobody got a place");
         for _ in 0..100 {
             game.step(0.02, 1280.0, 720.0);
             assert!(game.allies.allies.iter().all(|a| a.stance == stance), "somebody left {stance:?}");
         }
         // A second click at once still gets them up to run.
-        game.order_walk(Vec2::new(-7.5, 7.5), false);
-        game.order_walk(Vec2::new(-7.5, 7.5), false);
+        game.order_walk(Vec2::new(-7.5, 7.5), false, None);
+        game.order_walk(Vec2::new(-7.5, 7.5), false, None);
         game.step(0.02, 1280.0, 720.0);
         assert!(game.allies.allies.iter().all(|a| a.stance == Stance::Standing));
     }

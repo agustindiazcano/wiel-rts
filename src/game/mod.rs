@@ -88,6 +88,7 @@ pub mod player;
 pub mod ragdoll;
 pub mod ruins;
 pub mod pointing;
+pub mod placing;
 pub mod pounce;
 pub mod senses;
 pub mod shop;
@@ -397,6 +398,7 @@ pub struct Game {
     /// Where the sandbox makes the player run.
     pub crossing: Option<Vec2>,
     right_press_pos: Vec2,
+    placing: placing::Placing,
     order_marker: Vec3,
     order_marker_timer: f32,
     order_marker_hostile: bool,
@@ -580,6 +582,7 @@ impl Game {
             last_order: (f32::MAX, Vec2::ZERO),
             crossing: None,
             right_press_pos: Vec2::ZERO,
+            placing: Default::default(),
             order_marker: Vec3::ZERO,
             order_marker_timer: 0.0,
             order_marker_hostile: false,
@@ -1927,7 +1930,8 @@ impl Game {
                 self.pan_command_view(dt);
                 self.track_selected(dt);
             }
-            if self.input.right_down || command && self.input.middle_down {
+            // With soldiers selected the right button places them, and the middle one turns the view.
+            if self.input.right_down && !self.places_soldiers() || command && self.input.middle_down {
                 dyaw -= self.input.mouse_delta.x * 0.0065;
                 dpitch -= self.input.mouse_delta.y * 0.0045;
             }
@@ -2008,7 +2012,7 @@ impl Game {
 
         // Player update (movement, aiming, weapons, firing)
         let held = self.held();
-        let drive = if let Some(d) = self.helpless_drive() { Some(d) } else if watching { Some(Drive::default()) } else if held.is_some() { held } else if self.camera.is_command() { Some(self.drive_player()) } else { self.run_across(dt) };
+        let drive = if let Some(d) = self.helpless_drive() { Some(d) } else if watching { Some(Drive::default()) } else if held.is_some() { held } else if self.camera.is_command() { Some(self.drive_player(dt)) } else { self.run_across(dt) };
         let aim = if self.camera.is_fps() || drive.is_some() { None } else { self.cursor_aim() };
         self.update_targeting();
         self.player.building = self.works.active;
@@ -2752,7 +2756,7 @@ impl Game {
         }
         self.render_order_marker(renderer);
         self.render_pointing(renderer);
-        self.render_cover(renderer);
+        self.render_places(renderer);
         self.render_entry(renderer);
         self.render_cones(renderer);
         if self.editor.active && !self.menu.open {
@@ -2799,6 +2803,7 @@ impl Game {
                 hud::compass(renderer, &contacts);
                 hud::motion_tracker(renderer, &contacts);
                 if !self.editor.active && !self.lab.active && self.gear.camera.is_none() {
+                    self.render_places_hud(renderer);
                     self.render_tactics_hud(renderer);
                     self.render_entry_hud(renderer);
                     self.render_siege_hud(renderer);
@@ -4098,7 +4103,7 @@ impl Game {
     }
 
     /// In the command view the player's soldier walks to its order and fires at what it sees.
-    fn drive_player(&mut self) -> Drive {
+    fn drive_player(&mut self, dt: f32) -> Drive {
         let at = self.player.position;
         let feet = self.player.world_pos();
         let rise = if self.world.town.is_some() || self.player_order_y > 2.0 || self.world.indoors(feet) { (feet.y - self.player_order_y).abs() * 2.0 } else { 0.0 };
@@ -4131,6 +4136,12 @@ impl Game {
                 let flees = evade::breaks(&b, self.player.is_sprinting) && self.player.breath.can_sprint();
                 let dir = (out - at).normalize_or_zero();
                 return Drive { dir, run: flees, aim: aim.filter(|_| !flees), fire: aim.is_some() && !flees && !(self.tactics.stealth && !self.zombies.alarmed), aim_sights: false };
+            }
+        }
+        if let Some(f) = self.placing.leader.filter(|_| aim.is_none() && self.player_order.is_none()) {
+            self.player.yaw = gait::track(self.player.yaw, f.x.atan2(f.y), 0.0, dt);
+            if self.player.forward_xz().dot(f) > 0.999 {
+                self.placing.leader = None;
             }
         }
         // Unseen it holds its fire, like the squad.
@@ -4326,7 +4337,8 @@ impl Game {
     /// RTS controls:
     /// - V: command view. LMB selects without CTRL, the player included; H holds the position
     /// - CTRL + LMB click / drag: select soldier / box-select (SHIFT adds)
-    /// - RMB click (F in first person): move selected soldiers there (RMB drag still orbits the camera)
+    /// - RMB click (F in first person): move selected soldiers there. Dragged in the command view, it also says where
+    ///   they look; with nobody selected it turns the camera
     /// - F1: select whole squad, F2: deselect, F3: the selected ones, or everybody, regroup on the player
     /// Returns `true` when the left mouse button is being used for selection.
     fn update_rts(&mut self, dt: f32) -> bool {
@@ -4499,19 +4511,25 @@ impl Game {
 
         if right && !self.prev_right_down {
             self.right_press_pos = mouse;
+            self.start_placing();
+        }
+        if right {
+            self.turn_placing();
         }
         let right_released = !right && self.prev_right_down;
+        let placed = if right_released { self.end_placing() } else { None };
+        let face = placed.and_then(|p| p.1).filter(|_| !shift);
         // In first person the right button raises the sights, so F gives the order.
         let ordered = if self.camera.is_fps() {
             self.input.is_key_just_pressed(KeyCode::KeyF) && self.ship_inside().is_none()
         } else {
-            right_released && (mouse - self.right_press_pos).length() < CLICK_SLOP_PX
+            placed.is_some() || right_released && (mouse - self.right_press_pos).length() < CLICK_SLOP_PX
         };
         let lead = command && self.player_selected;
         let troops = self.allies.selected_count() > 0;
         let fleet = command && self.vehicles.selected().next().is_some();
         // Soldiers sent to a vehicle get on it; the leader alone sends whoever is near.
-        let boarded = ordered && (lead || troops) && self.vehicle_at_cursor().is_some_and(|v| {
+        let boarded = ordered && face.is_none() && (lead || troops) && self.vehicle_at_cursor().is_some_and(|v| {
             let v_docked = self.vehicles.list[v].docked(&self.world);
             v_docked && self.vehicles.call(v, &mut self.allies) > 0
         });
@@ -4522,7 +4540,7 @@ impl Game {
                 self.order_marker_timer = 1.0;
             }
         }
-        let hostile_hit = if ordered && !boarded && troops && command {
+        let hostile_hit = if ordered && !boarded && face.is_none() && troops && command {
             let r = self.cursor_ray();
             self.zombies.trace(r.origin, r.dir, 140.0).map(|(h, _, _)| (h, self.zombies.position(h)))
         } else {
@@ -4543,8 +4561,8 @@ impl Game {
             self.order_roof(target, lead);
             self.order_marker_hostile = false;
         } else if ordered && !boarded && (lead || troops) {
-            if let Some(g) = self.order_target() {
-                let rescue = troops && self.order_rescue_at(g);
+            if let Some(g) = placed.filter(|_| face.is_some()).map(|p| p.0).or_else(|| self.order_target()) {
+                let rescue = troops && face.is_none() && self.order_rescue_at(g);
                 let g = self.world.resolve_circle(g, 0.5);
                 let alt = self.input.is_key_down(KeyCode::AltLeft) || self.input.is_key_down(KeyCode::AltRight);
                 if !rescue {
@@ -4552,8 +4570,12 @@ impl Game {
                         self.allies.command_queue_waypoint(g);
                     } else if alt && troops {
                         self.allies.command_attack_move_selected(g);
+                        if let Some(f) = face {
+                            self.allies.command_face_selected(&self.world, g, f);
+                            self.allies.allies.iter_mut().filter(|a| a.selected).for_each(|a| a.attack_move = true);
+                        }
                     } else {
-                        self.order_walk(g, lead);
+                        self.order_walk(g, lead, face);
                     }
                 }
                 self.order_marker = Vec3::new(g.x, terrain_height(g.x, g.y), g.y);
@@ -4562,6 +4584,10 @@ impl Game {
             }
         }
 
+        if placed.is_some() {
+            self.input.mouse_pos = mouse;
+        }
+        self.preview_places(dt);
         self.prev_left_down = left;
         self.prev_right_down = right;
         consumed
@@ -4727,19 +4753,27 @@ impl Game {
 
     /// Sends the selected soldiers, and the player's if `lead`, to a point in the posture they have.
     /// A second order at once on the same place gets them up to run.
-    fn order_walk(&mut self, g: Vec2, lead: bool) {
-        if self.try_order_engineering(g) {
+    /// With `face` they stay there looking that way.
+    fn order_walk(&mut self, g: Vec2, lead: bool, face: Option<Vec2>) {
+        if face.is_none() && self.try_order_engineering(g) {
             return;
         }
         let again = self.last_order.0 < DOUBLE_CLICK && self.last_order.1.distance(g) < 3.0;
         self.last_order = (if again { f32::MAX } else { 0.0 }, g);
-        self.allies.command_move_selected(g);
-        if again {
-            self.allies.command_run_selected();
+        match face {
+            Some(f) => self.place_selected(g, f),
+            None => {
+                self.allies.command_move_selected(g);
+                if again {
+                    self.allies.command_run_selected();
+                }
+                self.order_cover(g, None);
+            }
         }
-        self.order_cover(g);
         if lead {
+            let g = self.leader_order(g, face);
             (self.player_order, self.player_order_y, self.player_run) = (Some(g), 0.0, again);
+            self.placing.leader = face;
             if again {
                 self.player.stance = Stance::Standing;
             }

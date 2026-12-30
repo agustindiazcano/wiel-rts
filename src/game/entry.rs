@@ -168,7 +168,7 @@ pub fn hostiles(world: &World, zombies: &ZombieManager, door: &Door, inward: Vec
 }
 
 impl Entry {
-    fn members<'a>(&'a self, allies: &'a AllyManager) -> impl Iterator<Item = usize> + 'a {
+    pub(super) fn members<'a>(&'a self, allies: &'a AllyManager) -> impl Iterator<Item = usize> + 'a {
         self.who[..self.n].iter().copied().filter(|&i| allies.allies.get(i).is_some_and(|a| a.ready()))
     }
 

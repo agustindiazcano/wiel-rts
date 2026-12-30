@@ -975,6 +975,18 @@ pub fn submit_maimed(renderer: &mut Renderer, p: &SoldierPose, lost: u8, blow: (
     submit_on_with_moves(renderer, p, &clip::stance(p), lost, blow, None)
 }
 
+/// The shape of a marine in one flat color that glows, the same in every mode: where somebody would be.
+pub fn submit_silhouette(renderer: &mut Renderer, p: &SoldierPose) {
+    let s = pose(p, &FRAME);
+    let center = p.ground + Vec3::Y * 0.9;
+    let marine = Outfit::Marine;
+    let torso = marine.torso().into_iter().zip([s.body, s.head, s.head]);
+    for (mesh, m) in torso.chain(marine.legs().into_iter().zip(s.legs)).chain(marine.arms().into_iter().zip(s.arms)) {
+        renderer.submit(mesh, InstanceRaw::new(m, p.tint), center, CULL_RADIUS);
+    }
+    renderer.submit(Detail::of(renderer).pick(marine.weapon(p.weapon)), InstanceRaw::new(s.weapon, p.tint), center, CULL_RADIUS);
+}
+
 pub fn submit_on(renderer: &mut Renderer, p: &SoldierPose, st: &Stance, lost: u8) -> Mat4 {
     submit_on_with_moves(renderer, p, st, lost, (0, 0.0), None)
 }

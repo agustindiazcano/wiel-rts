@@ -12,7 +12,7 @@ use wiel_engine::types::InstanceRaw;
 use winit::keyboard::KeyCode;
 
 use super::allies::Role;
-use super::cover::{self, Search};
+use super::cover;
 use super::ids::MeshId;
 use super::models::terrain_height;
 use super::player::Stance;
@@ -179,7 +179,7 @@ impl Game {
     }
 
     /// Where the enemy of an order comes from: the closest one to `goal`, or else beyond it.
-    fn threat_to(&self, goal: Vec2) -> Vec2 {
+    pub(super) fn threat_to(&self, goal: Vec2) -> Vec2 {
         // Nobody knows about an enemy that nobody has seen.
         if let Some(t) = self.allies.squad.threat.filter(|t| t.distance(goal) < 80.0) {
             return t;
@@ -191,44 +191,22 @@ impl Game {
         goal + (goal - sum / n).normalize_or(Vec2::NEG_Y) * 40.0
     }
 
-    fn can_man_cover(&self) -> bool {
-        // In TOWN the orders already lead to floors and windows.
-        self.nav.floors.is_none()
+    /// In a town, floors and windows have orders of their own: cover is for the street.
+    pub(super) fn can_man_cover(&self, goal: Vec2) -> bool {
+        self.nav.floors.is_none() || self.world.town.as_ref().is_some_and(|t| t.inside(over(goal, 0.0)).is_none())
     }
 
-    /// The soldiers just sent to `goal` take the places behind cover around it.
-    pub fn order_cover(&mut self, goal: Vec2) -> usize {
-        if !self.can_man_cover() {
+    /// The soldiers just sent to `goal` take the places behind cover around it, from whoever comes along `face`.
+    pub fn order_cover(&mut self, goal: Vec2, face: Option<Vec2>) -> usize {
+        if !self.can_man_cover(goal) {
             return 0;
         }
-        let threat = self.threat_to(goal);
-        squad::man_cover(&mut self.allies.allies, &self.world, goal, threat)
-    }
-
-    /// Places behind cover that an order at the cursor would fill, on the ground.
-    pub(super) fn render_cover(&self, renderer: &mut Renderer) {
-        let n = self.allies.selected_count() as usize;
-        if !self.camera.is_command() || n == 0 || self.input.right_down || self.menu.open || !self.can_man_cover() {
-            return;
+        let threat = self.threat_from(goal, face);
+        let n = squad::man_cover(&mut self.allies.allies, &self.world, goal, threat);
+        if face.is_some() {
+            self.allies.allies.iter_mut().filter(|a| a.selected).for_each(|a| a.watch = face);
         }
-        let Some(goal) = self.pick_ground() else { return };
-        let threat = self.threat_to(goal);
-        let mut taken = [Vec2::INFINITY; 8];
-        for k in 0..n.min(taken.len()) {
-            let s = Search { from: goal, threat, anchor: goal, leash: squad::order_reach(n), gap: 6.0, low_only: false, advance: 0.0 };
-            let Some(spot) = cover::find(&self.world, &s, &taken[..k], |_| 0.0) else { break };
-            taken[k] = spot.at;
-            // Blue behind a wall, green behind something to shoot over; the bar is on the side of the enemy.
-            let color = if spot.is_low() { [0.25, 1.35, 0.45, 1.9] } else { [0.25, 0.75, 1.5, 1.9] };
-            let at = over(spot.at, 0.05);
-            let to = threat - spot.at;
-            let turn = Quat::from_rotation_y(to.x.atan2(to.y));
-            for (off, size) in [(Vec3::ZERO, Vec3::new(0.55, 0.03, 0.55)), (Vec3::Z * 0.42, Vec3::new(0.95, 0.05, 0.10))] {
-                let mesh = if off == Vec3::ZERO { MeshId::Cylinder } else { MeshId::Box };
-                let p = at + turn * off;
-                renderer.submit(mesh, InstanceRaw::new(Mat4::from_scale_rotation_translation(size, turn, p), color), p, 1.0);
-            }
-        }
+        n
     }
 
     /// What hostiles see while the player goes unseen, and what one's own see with M.
@@ -330,7 +308,7 @@ impl Game {
             let b = &a.brain;
             println!(
                 "[console]   ally {i} {:?} at {:.1} {:.1} goal={} stance={:?} cover={} target={:?} pressure={:.2} hp={:.0}",
-                a.role, a.pos.x, a.pos.y, b.goal.name(), a.stance, b.spot.map_or("no", |s| if s.is_low() { "low" } else { "high" }), b.target, b.pressure, a.hp
+                a.role, a.pos.x, a.pos.y, b.goal.name(), a.stance, b.spot.map_or("no", |s| s.height().name()), b.target, b.pressure, a.hp
             );
         }
         let (mut n, mut aware, mut nooks, mut wits) = (0, 0, 0, [0; 4]);
