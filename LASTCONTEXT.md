@@ -1,6 +1,13 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-29
+> **Last updated**: 2026-12-30
+
+## Placing soldiers (2026-12-30, branch `feat/place-soldiers`)
+- Step 4 and 4b of phase 2. `placing.rs`: the right button marks the place and, dragged, where they look; silhouettes, posture and share covered. With soldiers selected the middle button turns the camera. Rules in `docs/TACTICS.md`.
+- `Brain::place` is the place that the player chose, and soldiers go back to it. `Spot` has `height()`, `face` and `holder`, for the next steps (things that fall, more cover).
+- `drill` by bounds gives the same as `main` before this step: whoever has no order does not change.
+- `main` itself lost part of the stillness with #134 (measured before merging #131): in the field 10.7 places left per fight against 0.8, and 10 shot down against 18; in the street 8 against 22. The author has to decide (see `PENDING.md`).
+- Next: lampposts, trees and signs that fall (step 10).
 
 ## A village made live by an agent (2026-12-29, branch `fix/made-map-buildings`)
 - Bunkers, barracks, armories and infirmaries placed in the map editor could not be seen, in the editor nor in the battle: `World::render` only drew `World::built` on the open maps. It draws it on every map now.

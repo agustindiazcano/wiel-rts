@@ -14,12 +14,14 @@ How soldiers of both sides use cover, what each unit sees and hears, and how the
 | `src/game/squad/follow.rs` | How the squad goes with the player: close, by bounds or staying |
 | `src/game/world/changes.rs` | The last places where the shape of the map changed |
 | `src/game/squad/arsenal.rs` | Autonomous weapon switching, emergency sidearm draw, scavenging and ammo sharing |
+| `src/game/placing.rs` | Placing soldiers with the right button: the drag, the preview and its silhouettes |
 | `src/game/tactics.rs` | Joins all that with the game: keys, orders to cover, cones and HUD |
 | `src/game/zombie.rs` | Perception, cover, flanking, meat-shielding and ambush behavior of hostiles |
 
 ## Cover
 - Nothing is marked by hand. `cover::find` walks the colliders of the map (sandbags, crates, walls, cars and whatever was built) and looks at the side away from the enemy.
-- **Low cover** (up to 1.35 m): the soldier hides kneeling, or lying down if it is very low, and rises to shoot. **High cover**: it hides next to an end and steps out to shoot.
+- There are three heights (`Spot::height`). **Low** (0.55 to 0.80 m): it only hides somebody lying down. **Medium** (up to 1.35 m): the soldier hides kneeling and rises to shoot. **High**: it hides next to an end and steps out to shoot.
+- A place also knows which way it protects (`Spot::face`: where whoever hides there looks with nobody to shoot at) and what it depends on (`Spot::holder`: a box of the map or the tank). `Spot::stands` says whether that is still there.
 - `cover::shelter` gives the share of the body, from 0 to 1, that is hidden from a shooter. Enemy rifles hit less in that proportion. It applies to the player too, and the HUD shows it as `COVER 60%`.
 - Low walls also stop the bullets that come under their top (`World::trace_low`). Whoever leans on one shoots over it. This is the same for both sides: an enemy rifleman with a low wall halfway looks for a clear line.
 - In a test with six riflemen, kneeling behind sandbags took 36% of the hits of standing in the same place (average of 600 runs).
@@ -113,7 +115,17 @@ For a shared ground order against riflemen, alternate ranks provide covering fir
 
 AI soldiers turn at up to 4.6 radians per second from the hip and 2.7 with sights raised. An aimed shot requires at least 80% sight alignment and near-walking speed. A full raise takes about 0.20 s for a pistol, 0.26 s for a compact weapon, 0.35 s for a rifle and 0.53 s for a heavy or scoped weapon. The player keeps direct mouse control.
 
-A move order next to cover places each soldier behind it; the command view marks the places at the cursor before you click. A posture given by the player (`X`, `Z`) is kept in combat, and on the way to cover.
+### Placing soldiers
+In the command view the right button marks the place and, dragged, where they look (`placing.rs`). What the silhouettes show is what the order does: both use `squad::order_spot` for cover and `squad::formation_place` for the rest.
+
+- With a side to look at, cover is chosen against an enemy 40 m away on that side. Without one, against the closest known enemy, or beyond the place.
+- The percentage is `cover::shelter` in the posture of the silhouette.
+- The place that the player chose is `Brain::place`. Whatever takes the soldier away (an advance by bounds, something that bites, a grenade), it goes back while the order lasts. Another order, a flank under fire or broken cover end it.
+- The soldier of the player gets a place of its own, that nobody else has. Before, it went to the point of the click, on top of whoever had cover there.
+- On TOWN, SNOW TOWN and HOSPITAL SIEGE orders to the street use cover too, never inside a house.
+- The preview makes two searches for cover in each frame, at most: with eight soldiers it is complete in four.
+
+A posture given by the player (`X`, `Z`) is kept in combat, and on the way to cover.
 
 Enemy riflemen that are not at a fixed post seek cover immediately on contact, kneel between bursts and to reload, check `cover::shelter` to relocate right away when flanked, and abandon cover to evade or sidestep if rushed inside 5.5 m.
 
@@ -208,13 +220,14 @@ Run it again with `cargo test --profile iter drill::tests::numbers -- --ignored 
 ```sh
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/cover_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/follow_tour.txt
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/placing_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/stealth_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/lean_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/combat_ai_tour.txt
 wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_tactics.txt
 wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_combat_ai.txt
 ```
-Console: `follow close|bounds|stay [METERS]`, `hold` and `free` for the selected ones, `stealth on|off`, `cones on|off`, `soldiers N DIST` and `tactics`, which prints what every soldier is doing.
+Console: `place X Z FX FZ` (go there and look towards the second point; alone, what the preview shows), `follow close|bounds|stay [METERS]`, `hold` and `free` for the selected ones, `stealth on|off`, `cones on|off`, `soldiers N DIST` and `tactics`, which prints what every soldier is doing.
 
 ## Cost
 Eighteen soldiers against infected on EARTH OUTPOST at night, TOASTER, Intel UHD 620, `iter` profile, `--headless --novsync`, six alternating runs of 4 s per version:
