@@ -54,7 +54,7 @@ fn apart(a: Vec3, b: Vec3) -> f32 {
 
 /// Feet of somebody at `p`, `y` over the ground.
 fn on_ground(p: Vec2, y: f32) -> Vec3 {
-    Vec3::new(p.x, y, p.y)
+    Vec3::new(p.x, terrain_height(p.x, p.y) + y, p.y)
 }
 
 impl Squad {
@@ -74,8 +74,8 @@ impl Squad {
     /// Gives every soldier without an order its post, or takes it away.
     pub(super) fn hold_posts(&mut self, allies: &mut [Ally], leader: Leader, world: &World, nav: &Nav) {
         // Over the roofs and through the lifts of BIG CITY they go together.
-        let together = self.follow == Follow::Close || world.city.is_some() && (leader.y > ALLY_ROOF || world.indoors(on_ground(leader.pos, terrain_height(leader.pos.x, leader.pos.y) + leader.y)));
-        let there = on_ground(leader.pos, leader.y);
+        let together = self.follow == Follow::Close || world.city.is_some() && (leader.y > ALLY_ROOF || world.indoors(on_ground(leader.pos, leader.y)));
+        let there = Vec3::new(leader.pos.x, leader.y, leader.pos.y);
         for i in 0..allies.len() {
             let a = &mut allies[i];
             let jumped = std::mem::replace(&mut a.brain.seen, a.pos).distance(a.pos) > JUMP;
@@ -102,7 +102,9 @@ impl Squad {
     fn join(&mut self, i: usize, allies: &mut [Ally], leader: Leader, world: &World, nav: &Nav) {
         let a = &allies[i];
         let inside = |p: Vec2, y: f32| world.town.as_ref().is_some_and(|t| t.inside(on_ground(p, y)).is_some());
-        let level = a.lift == 0.0 && leader.y == 0.0 && !inside(leader.pos, 0.0);
+        // Of the leader, over the ground
+        let height = leader.y - terrain_height(leader.pos.x, leader.pos.y);
+        let level = a.lift == 0.0 && height.abs() < 0.01 && !inside(leader.pos, 0.0);
         let mut post = None;
         if level {
             // Where the enemy is, or what lies ahead
@@ -125,8 +127,8 @@ impl Squad {
         let a = &mut allies[i];
         let post = post.unwrap_or_else(|| {
             let ring = leader.pos + Vec2::from_angle(a.formation_angle) * (3.4 + (i as f32).sqrt() * 0.85);
-            let free = nav.clear_to(on_ground(leader.pos, leader.y), on_ground(ring, leader.y));
-            on_ground(if free { ring } else { leader.pos }, leader.y)
+            let free = nav.clear_to(on_ground(leader.pos, height), on_ground(ring, height));
+            on_ground(if free { ring } else { leader.pos }, height)
         });
         if !level || self.calm >= CALM {
             a.brain.leave_cover();

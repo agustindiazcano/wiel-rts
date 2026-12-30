@@ -8,11 +8,19 @@ use std::collections::VecDeque;
 use glam::{Vec2, Vec3};
 
 use super::{cell, center, CLEARANCE, FAR, PREY_PERIOD};
+use crate::game::models::terrain_height;
 use crate::game::models::town::STOREY;
 use crate::game::world::town::{layer, Ramp, Town};
 
 /// Fields kept at once, and how many may be flooded in one frame.
 const FIELDS: usize = 40;
+/// Over these cells fewer fields are kept, for the memory, and the way to the prey is only known this near to it, some
+/// 170 m around.
+const HUGE: usize = 200_000;
+const HUNT: usize = 60_000;
+/// Cells of a large map looked at in one frame for the way to the prey.
+const PREY_CELLS: usize = 8_000;
+const FEW_FIELDS: usize = 16;
 const FLOODS: u32 = 3;
 /// Over these cells a map is flooded little by little: all at once is a frame of 15 ms or more.
 const LARGE: usize = 80_000;
@@ -33,6 +41,9 @@ struct Deck {
     first: usize,
 }
 
+/// Corners of a building, its first deck, its floors and the height of the ground under it.
+type Tower = (Vec2, Vec2, usize, usize, f32);
+
 struct Field {
     goal: usize,
     used: u32,
@@ -51,9 +62,12 @@ pub struct Floors {
     deck_of: Vec<u16>,
     decks: Vec<Deck>,
     /// First deck and floors of each building.
-    towers: Vec<(Vec2, Vec2, usize, usize)>,
+    towers: Vec<Tower>,
     fields: Vec<Field>,
     prey: Vec<u16>,
+    /// The next `prey`, while it is flooded little by little, and the cells it has left.
+    prey_next: Vec<u16>,
+    prey_left: usize,
     prey_timer: f32,
     queue: VecDeque<u32>,
     clock: u32,
@@ -62,9 +76,9 @@ pub struct Floors {
     cells: usize,
 }
 
-/// Whether nobody can stand at `p` on floor `k`, over the street.
-fn shut(town: &Town, p: Vec2, k: usize) -> bool {
-    let feet = k as f32 * STOREY;
+/// Whether nobody can stand at `p` on floor `k`, over the street at the height `base`.
+fn shut(town: &Town, p: Vec2, k: usize, base: f32) -> bool {
+    let feet = base + k as f32 * STOREY;
     let mut wall = town.floor(p, feet) <= feet - 0.1;
     town.bodies(p, CLEARANCE, feet, |_| wall = true);
     wall
@@ -89,6 +103,8 @@ impl Floors {
             towers: Vec::new(),
             fields: Vec::new(),
             prey: Vec::new(),
+            prey_next: Vec::new(),
+            prey_left: 0,
             prey_timer: 0.0,
             queue: VecDeque::new(),
             clock: 0,
@@ -103,19 +119,20 @@ impl Floors {
                 let (w, h) = ((b.hi.x + half).ceil() as usize - x, (b.hi.y + half).ceil() as usize - y);
                 let deck = Deck { x, y, w, h, first: f.blocked.len() };
                 for i in 0..w * h {
-                    f.blocked.push(shut(town, center(size, (y + i / w) * size + x + i % w), k));
+                    f.blocked.push(shut(town, center(size, (y + i / w) * size + x + i % w), k, b.base));
                     f.stair.push(0);
                     f.deck_of.push(f.decks.len() as u16);
                 }
                 f.decks.push(deck);
             }
-            f.towers.push((b.lo, b.hi, first, b.storeys as usize));
+            f.towers.push((b.lo, b.hi, first, b.storeys as usize, b.base));
         }
         f.link = vec![NONE; f.blocked.len()];
         f.climb(town, |_| true);
         let cells = f.blocked.len();
-        f.fields.extend((0..FIELDS).map(|_| Field { goal: usize::MAX, used: 0, dist: vec![FAR; cells], queue: VecDeque::with_capacity(4096) }));
+        f.fields.extend((0..if cells > HUGE { FEW_FIELDS } else { FIELDS }).map(|_| Field { goal: usize::MAX, used: 0, dist: vec![FAR; cells], queue: VecDeque::with_capacity(4096) }));
         f.prey = vec![FAR; cells];
+        f.prey_next = vec![FAR; cells];
         f.queue.reserve(cells);
         f
     }
@@ -126,7 +143,7 @@ impl Floors {
         let near = |a: Vec2, b: Vec2| a.cmple(hi).all() && b.cmpge(lo).all();
         // Whole buildings, since the stairs of one join all its floors
         for t in 0..self.towers.len() {
-            let (a, b, first, storeys) = self.towers[t];
+            let (a, b, first, storeys, base) = self.towers[t];
             if !near(a, b) {
                 continue;
             }
@@ -140,7 +157,7 @@ impl Floors {
                 let Deck { x, y, w, h, first } = self.decks[first + k - 1];
                 for n in 0..w * h {
                     let i = first + n;
-                    (self.blocked[i], self.stair[i], self.link[i]) = (shut(town, center(size, (y + n / w) * size + x + n % w), k), 0, NONE);
+                    (self.blocked[i], self.stair[i], self.link[i]) = (shut(town, center(size, (y + n / w) * size + x + n % w), k, base), 0, NONE);
                 }
             }
         }
@@ -155,7 +172,7 @@ impl Floors {
             (f.goal, f.used) = (usize::MAX, 0);
             f.queue.clear();
         }
-        self.prey_timer = 0.0;
+        (self.prey_timer, self.prey_left) = (0.0, 0);
     }
 
     /// Joins the floors through the flights that `which` says.
@@ -201,7 +218,7 @@ impl Floors {
             (f.goal, f.used) = (usize::MAX, 0);
             f.queue.clear();
         }
-        self.prey_timer = 0.0;
+        (self.prey_timer, self.prey_left) = (0.0, 0);
     }
 
     /// Cell at `p` on floor `k`, or `None` where that floor does not exist.
@@ -216,9 +233,15 @@ impl Floors {
         (x < d.w && y < d.h).then(|| d.first + y * d.w + x)
     }
 
+    /// Floor of whoever has the feet at `p`. Out of the buildings there is only the street, on any hill.
+    fn layer_at(&self, p: Vec3) -> usize {
+        let within = |t: &&Tower| p.x >= t.0.x && p.z >= t.0.y && p.x <= t.1.x && p.z <= t.1.y;
+        self.towers.iter().find(within).map_or(0, |t| layer(p.y - t.4))
+    }
+
     fn node(&self, p: Vec3) -> usize {
         let xz = Vec2::new(p.x, p.z);
-        (0..=layer(p.y)).rev().find_map(|k| self.node_on(xz, k)).unwrap_or(0)
+        (0..=self.layer_at(p)).rev().find_map(|k| self.node_on(xz, k)).unwrap_or(0)
     }
 
     /// Cell of the grid of the map over or under node `i`, and its floor.
@@ -314,13 +337,14 @@ impl Floors {
     /// Whether somebody can walk straight from `a` to `b` without changing floors.
     pub fn clear(&self, a: Vec3, b: Vec3) -> bool {
         let (from, goal) = (self.node(a), self.node(b));
-        // Under the street there are only craters, which are walked across
-        if (a.y.max(0.0) - b.y.max(0.0)).abs() > 0.6 || self.stair[from] != 0 || self.stair[goal] != 0 {
+        // Over the ground: hills and craters are walked across
+        let over = |p: Vec3| (p.y - terrain_height(p.x, p.z)).max(0.0);
+        if (over(a) - over(b)).abs() > 0.6 || self.stair[from] != 0 || self.stair[goal] != 0 {
             return from == goal;
         }
         let (p, q) = (Vec2::new(a.x, a.z), Vec2::new(b.x, b.z));
         let steps = (p.distance(q) / 0.25).ceil().max(1.0) as usize;
-        let k = layer(a.y);
+        let k = self.layer_at(a);
         // The ends may touch a wall: units stand next to them.
         (1..steps).all(|s| self.node_on(p.lerp(q, s as f32 / steps as f32), k).is_some_and(|i| i == from || i == goal || !self.blocked[i] && self.stair[i] == 0))
     }
@@ -331,7 +355,7 @@ impl Floors {
         if !self.blocked[i] {
             return i;
         }
-        let (xz, k) = (Vec2::new(p.x, p.z), layer(p.y));
+        let (xz, k) = (Vec2::new(p.x, p.z), self.layer_at(p));
         for r in 1..9 {
             let around = (0..r * 8).map(|k| xz + Vec2::from_angle(k as f32 / (r * 8) as f32 * std::f32::consts::TAU) * r as f32);
             if let Some(n) = around.filter_map(|q| self.node_on(q, k)).find(|&n| !self.blocked[n]) {
@@ -343,7 +367,7 @@ impl Floors {
 
     /// Whether somebody can stand at `p`: neither in a wall nor on the stairs.
     pub fn is_free(&self, p: Vec3) -> bool {
-        self.node_on(Vec2::new(p.x, p.z), layer(p.y)).is_some_and(|i| !self.blocked[i] && self.stair[i] == 0)
+        self.node_on(Vec2::new(p.x, p.z), self.layer_at(p)).is_some_and(|i| !self.blocked[i] && self.stair[i] == 0)
     }
 
     pub fn begin_frame(&mut self) {
@@ -403,23 +427,33 @@ impl Floors {
 
     pub fn update_prey(&mut self, dt: f32, prey: impl Iterator<Item = Vec3>) {
         self.prey_timer -= dt;
-        if self.prey_timer > 0.0 {
+        if self.prey_left == 0 && self.prey_timer > 0.0 {
             return;
         }
-        self.prey_timer = PREY_PERIOD;
-        let mut dist = std::mem::take(&mut self.prey);
+        let mut dist = std::mem::take(&mut self.prey_next);
         let mut queue = std::mem::take(&mut self.queue);
-        dist.fill(FAR);
-        queue.clear();
-        for p in prey {
-            let i = self.free_near(p);
-            if dist[i] != 0 {
-                dist[i] = 0;
-                queue.push_back(i as u32);
+        let cells = self.blocked.len();
+        if self.prey_left == 0 {
+            self.prey_timer = PREY_PERIOD;
+            self.prey_left = if cells > HUGE { HUNT } else { cells };
+            dist.fill(FAR);
+            queue.clear();
+            for p in prey {
+                let i = self.free_near(p);
+                if dist[i] != 0 {
+                    dist[i] = 0;
+                    queue.push_back(i as u32);
+                }
             }
         }
-        self.flood(&mut dist, &mut queue);
-        (self.prey, self.queue) = (dist, queue);
+        // Until the new one is whole, whoever hunts follows the one of before.
+        let share = if cells > LARGE { PREY_CELLS.min(self.prey_left) } else { self.prey_left };
+        self.flood_to(&mut dist, &mut queue, None, share);
+        self.prey_left = if queue.is_empty() { 0 } else { self.prey_left - share };
+        if self.prey_left == 0 {
+            std::mem::swap(&mut self.prey, &mut dist);
+        }
+        (self.prey_next, self.queue) = (dist, queue);
     }
 
     pub fn hunt(&self, from: Vec3, goal: Vec3) -> Vec2 {
@@ -437,7 +471,7 @@ impl Floors {
     /// prefer the edge, where they can shoot down.
     pub fn spread(&self, goal: Vec3, n: usize, out: &mut Vec<Vec3>) {
         let xz = Vec2::new(goal.x, goal.z);
-        let k = layer(goal.y);
+        let k = self.layer_at(goal);
         let Some(t) = self.towers.iter().find(|t| t.3 >= k && xz.cmpge(t.0).all() && xz.cmple(t.1).all()) else { return };
         let roof = k == t.3;
         while out.len() < n {
@@ -457,7 +491,7 @@ impl Floors {
                 }
             }
             let Some(p) = best.1 else { return };
-            out.push(Vec3::new(p.x, k as f32 * STOREY, p.y));
+            out.push(Vec3::new(p.x, t.4 + k as f32 * STOREY, p.y));
         }
     }
 

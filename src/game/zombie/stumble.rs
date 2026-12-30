@@ -95,7 +95,7 @@ impl ZombieManager {
         for i in 0..self.death_timer.len() {
             let light = (80.0 / self.kilos(i)).min(1.2);
             let to = self.position(i) - from;
-            if self.death_timer[i] >= 0.0 || self.gap(i, from) > reach || to.dot(dir) < 0.3 * to.length() || light < 0.3 || !self.level_with(i, y) || !self.can_fly(i) || self.is_down(i) {
+            if self.death_timer[i] >= 0.0 || self.gap(i, from) > reach || to.dot(dir) < 0.3 * to.length() || light < 0.3 || !self.level_at(i, Vec3::new(from.x, y, from.y)) || !self.can_fly(i) || self.is_down(i) {
                 continue;
             }
             let v = to.normalize_or(dir).lerp(dir, 0.6).normalize_or(dir) * (speed * 0.9 * light.sqrt()).min(12.0);

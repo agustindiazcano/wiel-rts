@@ -2018,6 +2018,17 @@ impl Game {
         }
         let was_dashing = self.player.dash_timer > 0.0;
         let was_airborne = self.player.airborne;
+        let prev_walk_phase = self.player.walk_phase;
+
+        // Prevailing map wind drives smoke screens, fire plumes, and dust drift.
+        let map_wind = match self.world.map_id {
+            MapId::Antarctica | MapId::Desert | MapId::Blackstorm => Vec2::new(2.6, 0.9),
+            MapId::Normandy => Vec2::new(2.1, -0.7),
+            MapId::AlienHive | MapId::HiveWorld | MapId::Vault | MapId::Chimera => Vec2::ZERO,
+            _ => Vec2::new(1.15, 0.45),
+        };
+        self.effects.wind = map_wind;
+        self.ordnance.wind = map_wind;
 
         // Player update (movement, aiming, weapons, firing)
         let held = self.held();
@@ -2038,6 +2049,19 @@ impl Game {
 
         if self.player.airborne != was_airborne {
             self.footfall();
+        }
+        // Subtle boot dust on natural/soft ground when sprinting across step phase PI.
+        if self.player.is_sprinting
+            && !self.player.airborne
+            && self.vehicles.driving.is_none()
+            && self.cabin.is_none()
+            && self.world.soft_ground(self.player.position)
+        {
+            let step_a = (prev_walk_phase / std::f32::consts::PI).floor();
+            let step_b = (self.player.walk_phase / std::f32::consts::PI).floor();
+            if step_b != step_a {
+                self.effects.spawn_step_dust(self.player.world_pos(), self.player.velocity);
+            }
         }
 
         // Resolve player shot (Flamethrower cone OR ballistic raycast)
@@ -3789,7 +3813,7 @@ impl Game {
             return;
         }
         let squad = self.allies.selected_count() > 0;
-        let close = self.zombies.find_nearest_alive(at, 4.0).filter(|&i| self.zombies.gap(i, at) < MELEE_REACH && self.zombies.level_with(i, self.player.world_pos().y));
+        let close = self.zombies.find_nearest_alive(at, 4.0).filter(|&i| self.zombies.gap(i, at) < MELEE_REACH && self.zombies.level_at(i, self.player.world_pos()));
         let blow = if self.camera.is_command() {
             // Nobody holds its hand: it defends itself like the rest of the squad.
             close.is_some_and(|i| self.zombies.gap(i, at) < MELEE_ALARM)
@@ -3990,8 +4014,9 @@ impl Game {
             } else {
                 self.effects.spawn_tracer(muzzle, at, false);
             }
-            self.effects.spawn_sparks(at, -dir_xz, 5);
-            self.sound.play(impact_sfx(self.world.impact_material(at)), at);
+            let mat = self.world.impact_material(at);
+            self.effects.spawn_surface_impact(at, -dir_xz, mat, 5);
+            self.sound.play(impact_sfx(mat), at);
             return None;
         }
         // Apply realistic distance falloff if weapon is known.
@@ -4065,14 +4090,15 @@ impl Game {
         }
         match stop {
             Some((_, Surface::Wall)) => {
-                self.effects.spawn_sparks(end, -dir_xz, 7);
                 // What a drum does when it is hit depends on what it holds.
                 let drum = self.hazards.pierce(end, damage, &self.world);
+                let mat = if drum { world::ImpactMaterial::Metal } else { self.world.impact_material(end) };
+                self.effects.spawn_surface_impact(end, -dir_xz, mat, 7);
                 self.chip(end, damage);
-                self.sound.play(if drum { Sfx::HitMetal } else { impact_sfx(self.world.impact_material(end)) }, end);
+                self.sound.play(impact_sfx(mat), end);
             }
             Some((_, Surface::Metal)) => {
-                self.effects.spawn_sparks(end, -dir_xz, 7);
+                self.effects.spawn_surface_impact(end, -dir_xz, world::ImpactMaterial::Metal, 7);
                 self.sound.play(Sfx::HitMetal, end);
             }
             Some((_, Surface::Ground)) => self.effects.spawn_dirt(end),
@@ -4304,7 +4330,7 @@ impl Game {
     }
 
     /// Page Up and Page Down choose the last floor that the command view shows.
-    fn choose_storey(&mut self) {
+    pub(super) fn choose_storey(&mut self) {
         const MOST: u8 = 4;
         if self.world.town.is_none() || !self.camera.is_command() {
             self.storey = None;
@@ -4330,7 +4356,7 @@ impl Game {
         let window = town.ports.iter().position(|p| p.building as usize == building && p.storey == k && !p.door);
         let target = match window.filter(|_| windows) {
             Some(i) => town::Target::Window(i),
-            None => town::Target::Floor(Vec3::new(at.x, k as f32 * crate::game::models::town::STOREY, at.y)),
+            None => town::Target::Floor(Vec3::new(at.x, b.base + k as f32 * crate::game::models::town::STOREY, at.y)),
         };
         let ok = k <= b.storeys && b.storeys > 0;
         if ok {
@@ -4822,7 +4848,8 @@ impl Game {
         }
         self.order_cover(g);
         if lead {
-            (self.player_order, self.player_order_y, self.player_run) = (Some(g), 0.0, again);
+            let ground = if self.world.town.is_some() { terrain_height(g.x, g.y) } else { 0.0 };
+            (self.player_order, self.player_order_y, self.player_run) = (Some(g), ground, again);
             if again {
                 self.player.stance = Stance::Standing;
             }
@@ -4837,7 +4864,8 @@ impl Game {
         self.allies.command_move_selected_facing(g, facing);
         self.order_cover_facing(g, g + facing * 35.0);
         if lead {
-            (self.player_order, self.player_order_y, self.player_run) = (Some(g), 0.0, false);
+            let ground = if self.world.town.is_some() { terrain_height(g.x, g.y) } else { 0.0 };
+            (self.player_order, self.player_order_y, self.player_run) = (Some(g), ground, false);
         }
     }
 

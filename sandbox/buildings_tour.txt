@@ -1,0 +1,67 @@
+# Buildings with insides on a made map with hills: placed by the agent, cut by floors, undone, and entered while playing.
+# wiel_rts.exe --headless --script sandbox/buildings_tour.txt --exit-after-script --maps sandbox/out/building_maps
+fixeddt 0.016
+make new 1 medium hills grass 4
+frames 10
+gfx photoreal
+cam pose 70 62 78 0 2 0
+frames 60
+screenshot sandbox/out/build_0_land.png
+agent apply sandbox/agent/hamlet.json
+frames 90
+screenshot sandbox/out/build_1_hamlet.png
+cam pose -4 16 -8 -12 4 18
+frames 10
+screenshot sandbox/out/build_2_houses.png
+storey 0
+frames 10
+screenshot sandbox/out/build_3_ground_floor.png
+cam pose -2 26 4 -8 2 17
+frames 10
+screenshot sandbox/out/build_3_from_above.png
+storey all
+editor press MINT HOUSE
+mouse 0.40 0.62
+frames 10
+screenshot sandbox/out/build_3_preview.png
+frames 3
+gfx toaster
+cam pose 70 62 78 0 2 0
+frames 20
+screenshot sandbox/out/build_4_toaster.png
+gfx photoreal
+editor save
+agent undo
+frames 60
+screenshot sandbox/out/build_5_undone.png
+map made 1
+frames 60
+town
+quiet
+cam pose 30 14 -2 24 5 18
+frames 20
+screenshot sandbox/out/build_6_playing.png
+select all
+garrison 3 1
+wait 25
+town
+tactics
+cam pose 24 12 0 24 5 20
+frames 10
+screenshot sandbox/out/build_7_garrison.png
+cam free
+cam fps
+tp 24 20 8.2
+look 2.6 -0.1
+wait 2
+screenshot sandbox/out/build_8_inside.png
+# A wall of the flats, broken by a charge, and infected that the squad shoots at from the floor above
+breach 24 14 6
+horde infected 12 24 -4
+wait 3
+cam pose 24 9 -2 24 5 20
+frames 10
+screenshot sandbox/out/build_9_broken.png
+building info
+stats
+tactics
