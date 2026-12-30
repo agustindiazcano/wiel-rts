@@ -3988,8 +3988,9 @@ impl Game {
             } else {
                 self.effects.spawn_tracer(muzzle, at, false);
             }
-            self.effects.spawn_sparks(at, -dir_xz, 5);
-            self.sound.play(impact_sfx(self.world.impact_material(at)), at);
+            let mat = self.world.impact_material(at);
+            self.effects.spawn_surface_impact(at, -dir_xz, mat, 5);
+            self.sound.play(impact_sfx(mat), at);
             return None;
         }
         // Apply realistic distance falloff if weapon is known.
@@ -4063,14 +4064,15 @@ impl Game {
         }
         match stop {
             Some((_, Surface::Wall)) => {
-                self.effects.spawn_sparks(end, -dir_xz, 7);
                 // What a drum does when it is hit depends on what it holds.
                 let drum = self.hazards.pierce(end, damage, &self.world);
+                let mat = if drum { world::ImpactMaterial::Metal } else { self.world.impact_material(end) };
+                self.effects.spawn_surface_impact(end, -dir_xz, mat, 7);
                 self.chip(end, damage);
-                self.sound.play(if drum { Sfx::HitMetal } else { impact_sfx(self.world.impact_material(end)) }, end);
+                self.sound.play(impact_sfx(mat), end);
             }
             Some((_, Surface::Metal)) => {
-                self.effects.spawn_sparks(end, -dir_xz, 7);
+                self.effects.spawn_surface_impact(end, -dir_xz, world::ImpactMaterial::Metal, 7);
                 self.sound.play(Sfx::HitMetal, end);
             }
             Some((_, Surface::Ground)) => self.effects.spawn_dirt(end),
