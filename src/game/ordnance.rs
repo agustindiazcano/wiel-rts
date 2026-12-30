@@ -1,7 +1,7 @@
 //! Fire that crosses the sky: tracer shells, rockets, missiles, flak bursts and big smoke. It is a
 //! show: nothing here hurts anybody by itself, but `bursts` tells the game where things blew up.
 
-use glam::{Mat4, Quat, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3};
 use rand::Rng;
 
 use wiel_engine::decals::{Decal, DecalKind};
@@ -227,6 +227,9 @@ pub struct Ordnance {
     pub bursts: Vec<Burst>,
     /// Visual rockets and missiles launched since the last sound update. `true` marks missiles.
     pub launches: Vec<(bool, Vec3)>,
+    /// Ambient wind vector (m/s XZ) drifting smoke screens and blast plumes.
+    pub wind: Vec2,
+    clock: f32,
 }
 
 impl Default for Ordnance {
@@ -245,6 +248,8 @@ impl Default for Ordnance {
             gpu_bursts: Vec::with_capacity(16),
             bursts: Vec::with_capacity(32),
             launches: Vec::with_capacity(MAX_ROCKETS),
+            wind: Vec2::new(1.15, 0.45),
+            clock: 0.0,
         }
     }
 }
@@ -552,10 +557,16 @@ impl Ordnance {
             p.hungry += dt;
             p.hungry < PYRE_FADE
         });
+        self.clock += dt;
+        let wind = self.wind;
+        let clock = self.clock;
         self.puffs.retain_mut(|p| {
             p.age += dt;
             p.vel *= 1.0 - (1.1 * dt).min(1.0);
             p.vel.y += 0.7 * dt;
+            let gust = 0.85 + 0.30 * (clock * 1.1 + p.pos.x * 0.14 + p.pos.z * 0.11).sin();
+            p.vel.x += wind.x * gust * 0.65 * dt;
+            p.vel.z += wind.y * gust * 0.65 * dt;
             p.pos += p.vel * dt;
             p.size += p.grow * dt;
             p.age < p.life

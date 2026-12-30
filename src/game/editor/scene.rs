@@ -3,9 +3,10 @@ use glam::{Mat4, Quat, Vec2, Vec3};
 
 use super::tools::Tool;
 use super::{Brush, Editor, Pick, What};
-use crate::game::custom::What as Marked;
+use crate::game::custom::{Mark, Plot, What as Marked};
 use crate::game::ids::MeshId;
 use crate::game::models::terrain_height;
+use crate::game::world::town::Town;
 use crate::game::world::{StaticProp, World};
 use wiel_engine::camera::TacticalCamera;
 use wiel_engine::renderer::Renderer;
@@ -67,6 +68,11 @@ impl Editor {
                     renderer.submit(p.mesh, p.instance, p.center, p.radius);
                 }
                 What::Mark(kind) => {
+                    if let (Some(p), Marked::Building(house, tint)) = (Mark::new(kind, at, Brush::facing(b, kind, at)).plot(), kind.what) {
+                        let y = terrain_height(p.at.x, p.at.y).max(0.0);
+                        Town::sketch(renderer, house, Vec3::new(p.at.x, y, p.at.y), p.turn, tint);
+                        return frame(renderer, &p, y, CHOSEN);
+                    }
                     ring(renderer, at, kind.reach(), kind.color());
                     nose(renderer, at, Brush::facing(b, kind, at), kind.reach(), kind.color());
                 }
@@ -98,6 +104,10 @@ impl Editor {
         let Some(made) = &world.made else { return };
         for (k, m) in made.plan.marks.iter().enumerate() {
             let c = if self.picks.contains(&Pick::Mark(k)) { CHOSEN } else { m.kind.color() };
+            if let Some(p) = m.plot() {
+                frame(renderer, &p, terrain_height(p.at.x, p.at.y), c);
+                continue;
+            }
             let yaw = if matches!(m.kind.what, Marked::Structure(_)) { m.quarter() as f32 * std::f32::consts::FRAC_PI_2 } else { m.yaw };
             ring(renderer, m.pos, m.kind.reach(), c);
             nose(renderer, m.pos, yaw, m.kind.reach(), c);
@@ -140,6 +150,19 @@ impl Editor {
         }
         super::ui::render(renderer, &self.widgets, mouse, help, state.as_str());
     }
+}
+
+/// Lines around the foot of a building, and which way its front looks.
+fn frame(renderer: &mut Renderer, p: &Plot, y: f32, c: [f32; 4]) {
+    let (mid, size) = ((p.lo + p.hi) * 0.5, p.hi - p.lo + 0.6);
+    for side in [-0.5, 0.5] {
+        piece(renderer, Vec3::new(size.x, 0.12, 0.16), Quat::IDENTITY, Vec3::new(mid.x, y + 0.12, mid.y + side * size.y), c);
+        piece(renderer, Vec3::new(0.16, 0.12, size.y), Quat::IDENTITY, Vec3::new(mid.x + side * size.x, y + 0.12, mid.y), c);
+    }
+    let out = crate::game::models::catalog::quarter_turn(p.turn, Vec2::Y);
+    let at = mid + out * (size * 0.5 * out.abs() + 0.6).length();
+    let rot = Quat::from_rotation_y(p.turn as f32 * std::f32::consts::FRAC_PI_2);
+    piece(renderer, Vec3::new(0.30, 0.12, 1.4), rot, Vec3::new(at.x, y + 0.12, at.y), c);
 }
 
 fn nose(renderer: &mut Renderer, p: Vec2, yaw: f32, reach: f32, c: [f32; 4]) {

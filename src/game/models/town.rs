@@ -1180,6 +1180,17 @@ static PLANS: LazyLock<[Plan; KINDS.len()]> = LazyLock::new(|| {
     })
 });
 
+/// Corners of what is solid of a building that looks to +Z, with its place in the middle.
+pub fn footprint(kind: Kind) -> (Vec2, Vec2) {
+    static ALL: LazyLock<Vec<(Vec2, Vec2)>> = LazyLock::new(|| {
+        let whole = |k: &Kind| {
+            plan(*k).pieces.iter().filter(|q| q.solid != Solid::No).fold((Vec2::ZERO, Vec2::ZERO), |(lo, hi), q| (lo.min(Vec2::new(q.lo.x, q.lo.z)), hi.max(Vec2::new(q.hi.x, q.hi.z))))
+        };
+        KINDS.iter().map(whole).collect()
+    });
+    ALL[kind as usize]
+}
+
 pub fn plan(kind: Kind) -> &'static Plan {
     &PLANS[kind as usize]
 }

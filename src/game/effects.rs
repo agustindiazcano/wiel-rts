@@ -218,6 +218,8 @@ pub struct Effects {
     pub acid_blood: bool,
     /// Light of the last explosion: place and strength.
     blast: (Vec3, f32),
+    /// Prevailing ambient wind vector (m/s XZ) applied to rising smoke, fire, and dust plumes.
+    pub wind: Vec2,
 }
 
 impl Default for Effects {
@@ -264,6 +266,7 @@ impl Effects {
             head_marker: 0.0,
             acid_blood: false,
             blast: (Vec3::ZERO, 0.0),
+            wind: Vec2::new(1.15, 0.45),
         }
     }
 
@@ -405,6 +408,10 @@ impl Effects {
 
     fn push_tracer(&mut self, start: Vec3, end: Vec3, color: [f32; 4]) {
         let life = (start.distance(end) / BULLET_SPEED).max(0.02);
+        self.push_streak(start, end, color, life);
+    }
+
+    fn push_streak(&mut self, start: Vec3, end: Vec3, color: [f32; 4], life: f32) {
         let tracer = Tracer {
             start,
             end,
@@ -423,7 +430,16 @@ impl Effects {
     fn push_muzzle_light(&mut self, light: MuzzleLight) {
         // Spatial coalescing: rapid-fire weapons at the same barrel refresh their slot instead of starving other shooters.
         if let Some(near) = self.muzzle_lights.iter_mut().find(|l| l.pos.distance_squared(light.pos) < 0.64) {
-            *near = light;
+            if light.intensity >= near.intensity {
+                near.pos = light.pos;
+                near.vel = light.vel;
+                near.color = light.color;
+            }
+            near.radius = near.radius.max(light.radius);
+            near.intensity = near.intensity.max(light.intensity);
+            near.life = near.life.max(light.life);
+            near.max_life = near.max_life.max(light.max_life);
+            near.heat = near.heat.max(light.heat);
             return;
         }
         if self.muzzle_lights.len() < Self::MAX_MUZZLE_LIGHTS {
@@ -1061,8 +1077,52 @@ impl Effects {
             }
         }
 
-        // 2. Volumetric aerosol blood mist / fine spray ("polvo/aerosol") + sizzling alien acid vapor.
-        let mist_count = if heavy { 6 } else { 3 };
+        // 1b. Kinetic ballistic impact punch: brief additive flash halo + directional light streak
+        // so every hit on enemies and allies visibly "lands" even from tactical distance.
+        let (flash_col, streak_col) = if acid {
+            ([0.76, 1.0, 0.16], [0.72, 1.0, 0.14, 2.5])
+        } else if zombie {
+            ([1.0, 0.34, 0.22], [1.0, 0.42, 0.24, 2.2])
+        } else {
+            ([1.0, 0.44, 0.26], [1.0, 0.56, 0.30, 2.3])
+        };
+        self.push_flame_sprite(FlameSprite {
+            pos: pos + fwd * 0.04,
+            vel: fwd * 1.1,
+            size: if heavy { 0.34 } else { 0.22 },
+            grow: if heavy { 1.8 } else { 1.2 },
+            age: 0.0,
+            life: if heavy { 0.075 } else { 0.052 },
+            color: flash_col,
+            fire: if heavy { -2.4 } else { -1.55 },
+            turn: 0.0,
+            spin: 0.0,
+            dense: 1.0,
+            buoyancy: 0.0,
+            drag: 4.0,
+        });
+        let streak_len = if heavy { rng.gen_range(1.05..1.65) } else { rng.gen_range(0.60..1.05) };
+        self.push_streak(pos - fwd * 0.06, pos + fwd * streak_len, streak_col, if heavy { 0.075 } else { 0.052 });
+        if heavy {
+            let side = if rng.gen_bool(0.5) { 1.0 } else { -1.0 };
+            let deflect = (fwd * 0.8 + right * (side * 0.45) + Vec3::Y * 0.35).normalize_or(fwd);
+            self.push_streak(pos, pos + deflect * rng.gen_range(0.85..1.40), streak_col, 0.068);
+            if !acid {
+                self.push_muzzle_light(MuzzleLight {
+                    pos,
+                    vel: Vec3::ZERO,
+                    radius: 3.8,
+                    color: flash_col,
+                    intensity: 1.9,
+                    life: 0.065,
+                    max_life: 0.065,
+                    heat: 0.0,
+                });
+            }
+        }
+
+        // 2. Crisp directional aerosol mist (compact so fine GPU blood droplets stay clearly readable).
+        let mist_count = if heavy { 4 } else { 2 };
         for k in 0..mist_count {
             let mist_col = if acid {
                 [rng.gen_range(0.56..0.76), rng.gen_range(0.88..1.0), rng.gen_range(0.04..0.12)]
@@ -1071,83 +1131,91 @@ impl Effects {
             } else {
                 [rng.gen_range(0.48..0.66), rng.gen_range(0.015..0.032), rng.gen_range(0.015..0.030)]
             };
-            let spread = right * rng.gen_range(-0.75..0.75) + Vec3::Y * rng.gen_range(-0.2..0.65);
-            let life = if acid { rng.gen_range(0.50..0.90) } else { rng.gen_range(0.32..0.65) };
+            let spread = right * rng.gen_range(-0.55..0.55) + Vec3::Y * rng.gen_range(-0.15..0.50);
+            let life = if acid { rng.gen_range(0.40..0.72) } else { rng.gen_range(0.24..0.46) };
             self.push_flame_sprite(FlameSprite {
-                pos: pos + fwd * (0.06 + k as f32 * 0.12) + spread * 0.22,
-                vel: fwd * rng.gen_range(1.4..4.0) + spread * 1.5,
-                size: rng.gen_range(0.18..0.36) * if heavy { 1.30 } else { 1.0 },
-                grow: rng.gen_range(0.70..1.35),
+                pos: pos + fwd * (0.05 + k as f32 * 0.10) + spread * 0.18,
+                vel: fwd * rng.gen_range(1.6..4.2) + spread * 1.4,
+                size: rng.gen_range(0.12..0.22) * if heavy { 1.20 } else { 1.0 },
+                grow: rng.gen_range(0.50..0.95),
                 age: 0.0,
                 life,
                 color: mist_col,
                 fire: 0.0,
                 turn: rng.gen_range(0.0..std::f32::consts::TAU),
                 spin: rng.gen_range(-2.2..2.2),
-                dense: if acid { 0.64 } else if heavy { 0.68 } else { 0.52 },
+                dense: if acid { 0.56 } else if heavy { 0.54 } else { 0.40 },
                 buoyancy: if acid { 1.35 } else { -0.35 },
-                drag: 4.2,
+                drag: 4.6,
             });
         }
 
-        // 3. Fine velocity-stretched liquid arterial threads (`BloodDrop`, compact & realistic, not giant blobs).
-        let drop_count = if headshot { 14 } else if is_kill { 11 } else { 6 };
+        // 3. Lightweight razor-thin arterial streaks (fewer & much finer CPU meshes; bulk of splash runs on GPU).
+        let drop_count = if headshot { 6 } else if is_kill { 5 } else { 3 };
         for k in 0..drop_count {
-            // 70% forward exit-wound spray, 30% upward/back-spray micro-threads
             let exit = k * 10 < drop_count * 7;
             let vel = if exit {
-                fwd * rng.gen_range(4.2..10.5)
-                    + right * rng.gen_range(-2.6..2.6)
-                    + Vec3::Y * rng.gen_range(0.5..3.6)
+                fwd * rng.gen_range(4.8..11.2)
+                    + right * rng.gen_range(-2.2..2.2)
+                    + Vec3::Y * rng.gen_range(0.5..3.4)
             } else {
-                -fwd * rng.gen_range(1.0..3.6)
-                    + right * rng.gen_range(-2.4..2.4)
-                    + Vec3::Y * rng.gen_range(1.6..4.8)
+                -fwd * rng.gen_range(1.2..3.4)
+                    + right * rng.gen_range(-2.0..2.0)
+                    + Vec3::Y * rng.gen_range(1.4..4.2)
             };
-            let dark = rng.gen_range(0.50..1.05);
-            let max_life = rng.gen_range(0.28..0.68);
+            let dark = rng.gen_range(0.52..1.05);
+            let max_life = rng.gen_range(0.24..0.54);
             let col = if acid {
-                // Yellowish-green xenomorph acid blood (non-emissive wet liquid)
                 [0.60 * dark, 0.90 * dark, 0.05 * dark, 1.0]
             } else if zombie {
-                // EBT thick dark necrotic crimson-burgundy
                 [0.24 * dark, 0.009 * dark, 0.012 * dark, 1.0]
             } else {
-                // EBT deep oxygenated arterial crimson (never cartoonish pink)
                 [0.52 * dark, 0.014 * dark, 0.012 * dark, 1.0]
             };
-            let sz = rng.gen_range(0.020..if heavy { 0.054 } else { 0.042 });
+            let sz = rng.gen_range(0.012..if heavy { 0.026 } else { 0.021 });
             self.push_fluid_drop(FluidDrop {
-                pos: pos + Vec3::new(rng.gen_range(-0.08..0.08), rng.gen_range(-0.08..0.08), rng.gen_range(-0.08..0.08)),
+                pos: pos + Vec3::new(rng.gen_range(-0.06..0.06), rng.gen_range(-0.06..0.06), rng.gen_range(-0.06..0.06)),
                 vel,
                 size: sz,
                 life: max_life,
                 max_life,
                 color: col,
                 kind,
-                gravity: if acid { 13.5 } else { 16.5 },
-                can_decal: k < 4 && sz > 0.032,
+                gravity: if acid { 14.0 } else { 17.5 },
+                can_decal: k < 3,
             });
         }
 
-        // 4. High-count fine aerosol GPU mist spray ("polvo" of tiny droplets, non-glowing).
+        // 4. Two-layer GPU compute blood particle splash (fast, crisp, fine droplets instead of big blobs):
+        //    Layer A: tight high-velocity exit-wound directional jet; Layer B: fine atomized entry scatter.
         let gpu_col = if acid {
             [0.60, 0.90, 0.05, 0.96]
         } else if zombie {
-            [0.24, 0.009, 0.012, 0.96]
+            [0.26, 0.010, 0.014, 0.96]
         } else {
-            [0.52, 0.014, 0.012, 0.95]
+            [0.56, 0.016, 0.014, 0.96]
         };
         self.push_gpu_burst(ParticleBurst {
-            pos,
-            vel: fwd * 4.5 + Vec3::Y * 1.2,
-            spread: if heavy { 4.8 } else { 3.4 },
-            count: if heavy { 48 } else { 26 },
+            pos: pos + fwd * 0.06,
+            vel: fwd * 6.8 + Vec3::Y * 1.4,
+            spread: if heavy { 2.8 } else { 2.1 },
+            count: if heavy { 76 } else { 42 },
             color: gpu_col,
-            size: if acid { 0.024 } else { 0.019 },
-            lifetime: if heavy { 0.68 } else { 0.45 },
-            gravity: 13.5,
-            bounce: 0.10,
+            size: if acid { 0.017 } else { 0.014 },
+            lifetime: if heavy { 0.65 } else { 0.44 },
+            gravity: 15.0,
+            bounce: 0.08,
+        });
+        self.push_gpu_burst(ParticleBurst {
+            pos,
+            vel: -fwd * 1.6 + Vec3::Y * 1.8,
+            spread: if heavy { 4.2 } else { 3.2 },
+            count: if heavy { 44 } else { 24 },
+            color: gpu_col,
+            size: if acid { 0.013 } else { 0.011 },
+            lifetime: if heavy { 0.50 } else { 0.34 },
+            gravity: 11.5,
+            bounce: 0.05,
         });
 
         // 5. EBT rhythmic arterial spurt on headshots and fatal hits
@@ -1426,6 +1494,139 @@ impl Effects {
         }
     }
 
+    /// Surface-differentiated ballistic impact: metal ricochet sparks, wooden splinters & sawdust,
+    /// or dense concrete/masonry dust plumes & rubble chips.
+    pub fn spawn_surface_impact(
+        &mut self,
+        pos: Vec3,
+        out_dir_xz: Vec2,
+        material: crate::game::world::ImpactMaterial,
+        count: usize,
+    ) {
+        use crate::game::world::ImpactMaterial;
+        match material {
+            ImpactMaterial::Metal => self.spawn_sparks(pos, out_dir_xz, count),
+            ImpactMaterial::Wood => {
+                let mut rng = crate::game::dice::dice();
+                let base = Vec3::new(out_dir_xz.x, 0.38, out_dir_xz.y).normalize_or(Vec3::Y);
+                // Dry sawdust puff (no incandescent orange flash on timber)
+                self.push_flame_sprite(FlameSprite {
+                    pos: pos + base * 0.05,
+                    vel: base * 1.15 + Vec3::Y * 0.45,
+                    size: 0.18,
+                    grow: 0.58,
+                    age: 0.0,
+                    life: rng.gen_range(0.32..0.54),
+                    color: [0.56, 0.43, 0.26],
+                    fire: 0.0,
+                    turn: rng.gen_range(0.0..std::f32::consts::TAU),
+                    spin: rng.gen_range(-1.8..1.8),
+                    dense: 0.44,
+                    buoyancy: 0.35,
+                    drag: 3.4,
+                });
+                self.push_decal(
+                    Decal {
+                        pos,
+                        normal: Vec3::new(out_dir_xz.x, 0.35, out_dir_xz.y).normalize_or(Vec3::Y),
+                        radius: rng.gen_range(0.11..0.20),
+                        rotation: rng.gen_range(0.0..std::f32::consts::TAU),
+                        kind: DecalKind::BulletHole,
+                        color: [0.24, 0.15, 0.08, 0.88],
+                    },
+                    24.0,
+                );
+                self.push_gpu_burst(ParticleBurst {
+                    pos,
+                    vel: base * 3.6,
+                    spread: 3.8,
+                    count: (count as u32 * 2 + 4).clamp(10, 28),
+                    color: [0.58, 0.39, 0.20, 0.96],
+                    size: 0.048,
+                    lifetime: 0.68,
+                    gravity: 13.5,
+                    bounce: 0.18,
+                });
+                for _ in 0..count.min(6) {
+                    let life = rng.gen_range(0.24..0.52);
+                    let tint = rng.gen_range(0.78..1.18);
+                    self.push_particle(Particle {
+                        pos: pos + base * 0.04,
+                        vel: base * rng.gen_range(1.8..5.4)
+                            + Vec3::new(rng.gen_range(-2.6..2.6), rng.gen_range(0.8..3.8), rng.gen_range(-2.6..2.6)),
+                        size: rng.gen_range(0.045..0.095),
+                        life,
+                        max_life: life,
+                        color: [0.52 * tint, 0.35 * tint, 0.17 * tint, 0.95],
+                        gravity: 14.0,
+                        bounce: 0.16,
+                    });
+                }
+            }
+            ImpactMaterial::Wall => {
+                let mut rng = crate::game::dice::dice();
+                let base = Vec3::new(out_dir_xz.x, 0.36, out_dir_xz.y).normalize_or(Vec3::Y);
+                // Two-stage pale concrete/masonry dust plume
+                for k in 0..2 {
+                    let shade = rng.gen_range(0.54..0.68);
+                    let life = rng.gen_range(0.42..0.76) + k as f32 * 0.16;
+                    self.push_flame_sprite(FlameSprite {
+                        pos: pos + base * (0.05 + k as f32 * 0.08),
+                        vel: base * (1.55 - k as f32 * 0.45) + Vec3::Y * (0.45 + k as f32 * 0.35),
+                        size: 0.22 + k as f32 * 0.10,
+                        grow: 0.78 + k as f32 * 0.35,
+                        age: 0.0,
+                        life,
+                        color: [shade, shade * 0.98, shade * 0.94],
+                        fire: 0.0,
+                        turn: rng.gen_range(0.0..std::f32::consts::TAU),
+                        spin: rng.gen_range(-1.4..1.4),
+                        dense: 0.52 - k as f32 * 0.12,
+                        buoyancy: 0.55,
+                        drag: 2.9,
+                    });
+                }
+                self.push_decal(
+                    Decal {
+                        pos,
+                        normal: Vec3::new(out_dir_xz.x, 0.35, out_dir_xz.y).normalize_or(Vec3::Y),
+                        radius: rng.gen_range(0.12..0.22),
+                        rotation: rng.gen_range(0.0..std::f32::consts::TAU),
+                        kind: DecalKind::BulletHole,
+                        color: [0.42, 0.40, 0.38, 0.90],
+                    },
+                    26.0,
+                );
+                self.push_gpu_burst(ParticleBurst {
+                    pos,
+                    vel: base * 3.8,
+                    spread: 4.2,
+                    count: (count as u32 * 2 + 4).clamp(10, 30),
+                    color: [0.68, 0.66, 0.62, 0.95],
+                    size: 0.050,
+                    lifetime: 0.66,
+                    gravity: 16.5,
+                    bounce: 0.24,
+                });
+                for _ in 0..count.min(5) {
+                    let life = rng.gen_range(0.22..0.48);
+                    let g = rng.gen_range(0.46..0.68);
+                    self.push_particle(Particle {
+                        pos: pos + base * 0.04,
+                        vel: base * rng.gen_range(1.6..5.0)
+                            + Vec3::new(rng.gen_range(-2.8..2.8), rng.gen_range(0.6..3.6), rng.gen_range(-2.8..2.8)),
+                        size: rng.gen_range(0.05..0.10),
+                        life,
+                        max_life: life,
+                        color: [g, g * 0.98, g * 0.94, 0.94],
+                        gravity: 17.5,
+                        bounce: 0.25,
+                    });
+                }
+            }
+        }
+    }
+
     pub fn spawn_smoke(&mut self, pos: Vec3, size: f32) {
         let mut rng = crate::game::dice::dice();
         let life = rng.gen_range(0.55..1.10);
@@ -1465,6 +1666,17 @@ impl Effects {
                 55.0,
             );
         }
+        // Crisp 65ms white-hot overpressure flash light + heat shimmer
+        self.push_muzzle_light(MuzzleLight {
+            pos: pos + Vec3::Y * 0.65,
+            vel: Vec3::Y * 1.2,
+            radius: 16.5,
+            color: [1.0, 0.80, 0.42],
+            intensity: 6.2,
+            life: 0.22,
+            max_life: 0.22,
+            heat: 1.45,
+        });
         // Additive flash core halo
         self.push_flame_sprite(FlameSprite {
             pos: pos + Vec3::Y * 0.45,
@@ -1481,6 +1693,55 @@ impl Effects {
             buoyancy: 0.0,
             drag: 2.5,
         });
+        // Expanding additive overpressure shock-halo + radial kinetic light streaks
+        self.push_flame_sprite(FlameSprite {
+            pos: pos + Vec3::Y * 0.35,
+            vel: Vec3::ZERO,
+            size: 2.2,
+            grow: 14.0,
+            age: 0.0,
+            life: 0.12,
+            color: [1.0, 0.88, 0.56],
+            fire: -2.4,
+            turn: 0.0,
+            spin: 0.0,
+            dense: 1.0,
+            buoyancy: 0.0,
+            drag: 1.5,
+        });
+        for k in 0..6 {
+            let ang = k as f32 * (std::f32::consts::TAU / 6.0) + rng.gen_range(-0.22..0.22);
+            let dir = Vec3::new(ang.cos(), rng.gen_range(0.08..0.48), ang.sin()).normalize_or(Vec3::X);
+            let len = rng.gen_range(3.8..6.8);
+            self.push_streak(
+                pos + Vec3::Y * 0.35 + dir * 0.4,
+                pos + Vec3::Y * 0.35 + dir * len,
+                [1.0, 0.84, 0.44, 2.6],
+                rng.gen_range(0.085..0.125),
+            );
+        }
+        // Ground-hugging radial pressure/dust shockwave ring
+        let ring_y = if (pos.y - gy).abs() < 4.0 { gy + 0.28 } else { pos.y };
+        for k in 0..14 {
+            let ang = k as f32 * (std::f32::consts::TAU / 14.0) + rng.gen_range(-0.12..0.12);
+            let radial = Vec3::new(ang.cos(), 0.0, ang.sin());
+            let shade = rng.gen_range(0.34..0.48);
+            self.push_flame_sprite(FlameSprite {
+                pos: Vec3::new(pos.x, ring_y, pos.z) + radial * 0.55,
+                vel: radial * rng.gen_range(9.0..12.8) + Vec3::Y * rng.gen_range(0.25..0.85),
+                size: rng.gen_range(0.38..0.56),
+                grow: rng.gen_range(1.6..2.4),
+                age: 0.0,
+                life: rng.gen_range(0.38..0.58),
+                color: [shade, shade * 0.94, shade * 0.85],
+                fire: 0.0,
+                turn: rng.gen_range(0.0..std::f32::consts::TAU),
+                spin: rng.gen_range(-2.2..2.2),
+                dense: 0.56,
+                buoyancy: 0.45,
+                drag: 5.2,
+            });
+        }
         // Billowing blackbody fireballs cooling into dark rolling soot (no blocky diamond polygons!)
         for _ in 0..10 {
             let dir = Vec3::new(rng.gen_range(-1.0..1.0), rng.gen_range(0.15..1.1), rng.gen_range(-1.0..1.0)).normalize_or(Vec3::Y);
@@ -1512,6 +1773,18 @@ impl Effects {
             lifetime: 1.15,
             gravity: 12.5,
             bounce: 0.54,
+        });
+        // Secondary dark rubble & charred soil chunks lofted by the blast
+        self.push_gpu_burst(ParticleBurst {
+            pos: pos + Vec3::Y * 0.20,
+            vel: Vec3::new(0.0, 7.2, 0.0),
+            spread: 6.5,
+            count: 28,
+            color: [0.26, 0.24, 0.21, 0.96],
+            size: 0.072,
+            lifetime: 1.05,
+            gravity: 16.5,
+            bounce: 0.22,
         });
         self.spawn_sparks(pos, Vec2::ZERO, 14);
     }
@@ -1833,20 +2106,46 @@ impl Effects {
         }
     }
 
-    /// A bullet that reached the ground.
+    /// A bullet that reached the ground: earthen impact decal, billowing dust puff, and soil clods.
     pub fn spawn_dirt(&mut self, pos: Vec3) {
         let mut rng = crate::game::dice::dice();
         self.push_decal(
             Decal {
                 pos: pos + Vec3::Y * 0.02,
                 normal: Vec3::Y,
-                radius: rng.gen_range(0.11..0.18),
+                radius: rng.gen_range(0.12..0.20),
                 rotation: rng.gen_range(0.0..std::f32::consts::TAU),
                 kind: DecalKind::BulletHole,
-                color: [0.32, 0.28, 0.22, 0.80],
+                color: [0.30, 0.25, 0.19, 0.84],
             },
             20.0,
         );
+        self.push_flame_sprite(FlameSprite {
+            pos: pos + Vec3::Y * 0.10,
+            vel: Vec3::new(rng.gen_range(-0.35..0.35), rng.gen_range(1.2..2.2), rng.gen_range(-0.35..0.35)),
+            size: 0.22,
+            grow: 0.72,
+            age: 0.0,
+            life: rng.gen_range(0.36..0.62),
+            color: [0.48, 0.42, 0.32],
+            fire: 0.0,
+            turn: rng.gen_range(0.0..std::f32::consts::TAU),
+            spin: rng.gen_range(-1.5..1.5),
+            dense: 0.46,
+            buoyancy: 0.4,
+            drag: 3.0,
+        });
+        self.push_gpu_burst(ParticleBurst {
+            pos: pos + Vec3::Y * 0.06,
+            vel: Vec3::new(0.0, 3.8, 0.0),
+            spread: 2.8,
+            count: 14,
+            color: [0.42, 0.35, 0.25, 0.94],
+            size: 0.052,
+            lifetime: 0.58,
+            gravity: 15.0,
+            bounce: 0.08,
+        });
         for _ in 0..4 {
             let life = rng.gen_range(0.18..0.40);
             self.push_particle(Particle {
@@ -1857,6 +2156,41 @@ impl Effects {
                 max_life: life,
                 color: [0.50, 0.45, 0.36, 0.85],
                 gravity: 9.0,
+                bounce: 0.0,
+            });
+        }
+    }
+
+    /// Subtle ground-hugging dust puff kicked up by sprinting boots on natural/soft ground.
+    pub fn spawn_step_dust(&mut self, pos: Vec3, vel_xz: Vec2) {
+        let mut rng = crate::game::dice::dice();
+        let back = -vel_xz.normalize_or_zero();
+        let shade = rng.gen_range(0.42..0.54);
+        self.push_flame_sprite(FlameSprite {
+            pos: pos + Vec3::new(rng.gen_range(-0.12..0.12), 0.08, rng.gen_range(-0.12..0.12)),
+            vel: Vec3::new(back.x * 0.75 + rng.gen_range(-0.25..0.25), rng.gen_range(0.35..0.75), back.y * 0.75 + rng.gen_range(-0.25..0.25)),
+            size: rng.gen_range(0.12..0.18),
+            grow: 0.48,
+            age: 0.0,
+            life: rng.gen_range(0.28..0.44),
+            color: [shade, shade * 0.92, shade * 0.78],
+            fire: 0.0,
+            turn: rng.gen_range(0.0..std::f32::consts::TAU),
+            spin: rng.gen_range(-1.8..1.8),
+            dense: 0.28,
+            buoyancy: 0.25,
+            drag: 3.4,
+        });
+        for _ in 0..2 {
+            let life = rng.gen_range(0.16..0.30);
+            self.push_particle(Particle {
+                pos: pos + Vec3::Y * 0.06,
+                vel: Vec3::new(back.x * rng.gen_range(0.6..1.6) + rng.gen_range(-0.5..0.5), rng.gen_range(0.6..1.6), back.y * rng.gen_range(0.6..1.6) + rng.gen_range(-0.5..0.5)),
+                size: rng.gen_range(0.035..0.065),
+                life,
+                max_life: life,
+                color: [0.48, 0.42, 0.32, 0.80],
+                gravity: 11.0,
                 bounce: 0.0,
             });
         }
@@ -1972,6 +2306,12 @@ impl Effects {
             if f.age < f.life {
                 f.vel *= (1.0 - f.drag * dt).max(0.0);
                 f.vel.y += f.buoyancy * dt;
+                if f.fire >= 0.0 && f.buoyancy > 0.0 {
+                    let gust = 0.85 + 0.30 * (self.hud_clock * 1.4 + f.pos.x * 0.17 + f.pos.z * 0.13).sin();
+                    let w = self.wind * gust * (0.45 + 0.55 * (f.age / f.life));
+                    f.vel.x += w.x * dt;
+                    f.vel.z += w.y * dt;
+                }
                 f.pos += f.vel * dt;
                 f.size += f.grow * dt;
                 f.turn += f.spin * dt;
@@ -2050,13 +2390,24 @@ impl Effects {
                 self.push_fluid_drop(FluidDrop {
                     pos,
                     vel,
-                    size: rng.gen_range(0.055..0.11),
+                    size: rng.gen_range(0.016..0.032),
                     life,
                     max_life: life,
                     color: col,
                     kind,
-                    gravity: 16.0,
+                    gravity: 16.5,
                     can_decal: true,
+                });
+                self.push_gpu_burst(ParticleBurst {
+                    pos,
+                    vel: base_vel * 1.1,
+                    spread: 1.8,
+                    count: 14,
+                    color: [col[0], col[1], col[2], 0.95],
+                    size: 0.012,
+                    lifetime: 0.36,
+                    gravity: 15.0,
+                    bounce: 0.05,
                 });
             }
         }
@@ -2929,5 +3280,49 @@ mod tests {
         }
         assert!(fx.beams.is_empty());
         assert!(fx.muzzle_lights.is_empty());
+    }
+
+    #[test]
+    fn surface_impacts_differentiate_metal_wood_and_concrete() {
+        use crate::game::world::ImpactMaterial;
+
+        let mut fx = Effects::new();
+        let pos = Vec3::new(2.0, 1.2, 4.0);
+
+        fx.spawn_surface_impact(pos, Vec2::NEG_Y, ImpactMaterial::Metal, 6);
+        assert!(!fx.muzzle_lights.is_empty(), "metal impact should emit an incandescent spark flash");
+        assert_eq!(fx.decals.len(), 1);
+        assert_eq!(fx.gpu_bursts.len(), 1);
+
+        fx.reset();
+        fx.spawn_surface_impact(pos, Vec2::NEG_Y, ImpactMaterial::Wood, 6);
+        assert!(fx.muzzle_lights.is_empty(), "wood impact must not emit metallic orange flash light");
+        assert_eq!(fx.flames.len(), 1, "wood impact should emit a dry sawdust puff");
+        assert_eq!(fx.decals.len(), 1);
+        assert_eq!(fx.gpu_bursts.len(), 1);
+
+        fx.reset();
+        fx.spawn_surface_impact(pos, Vec2::NEG_Y, ImpactMaterial::Wall, 6);
+        assert!(fx.muzzle_lights.is_empty(), "concrete wall impact must not emit metallic flash light");
+        assert_eq!(fx.flames.len(), 2, "concrete impact should emit a two-stage dust plume");
+        assert_eq!(fx.decals.len(), 1);
+        assert_eq!(fx.gpu_bursts.len(), 1);
+    }
+
+    #[test]
+    fn explosion_emits_overpressure_flash_and_shockwave_ring() {
+        let mut fx = Effects::new();
+        fx.spawn_explosion(Vec3::new(0.0, 0.5, 0.0));
+        assert!(
+            !fx.muzzle_lights.is_empty() && fx.muzzle_lights[0].radius >= 15.0,
+            "explosion should emit a wide overpressure flash light (coalesced with spark flash)"
+        );
+        assert!(fx.flames.len() >= 24, "explosion should emit shockwave ring + fireballs");
+        assert!(fx.gpu_bursts.len() >= 3, "explosion should emit embers, rubble, and sparks");
+        for _ in 0..120 {
+            fx.update(0.02);
+        }
+        assert!(fx.muzzle_lights.is_empty());
+        assert!(fx.flames.is_empty());
     }
 }

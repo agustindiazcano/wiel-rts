@@ -1,0 +1,126 @@
+# What the distant houses of SNOW TOWN save (`town far 0` is whole houses, `70` the simple ones), from the end of the
+# street and from above, in turns A B B A. Run it alone, several times.
+map snowtown
+gfx low
+tod day
+god on
+quiet
+hud off
+freeze on
+wait 2
+# ---- street
+cam pose 0 3 -72 0 2 10
+wait 0.4
+town far 0
+# far 0
+wait 0.15
+bench 0.8
+town far 70
+# far 70
+wait 0.15
+bench 0.8
+town far 70
+# far 70
+wait 0.15
+bench 0.8
+town far 0
+# far 0
+wait 0.15
+bench 0.8
+# ---- above
+cam pose 0 60 -100 0 0 4
+wait 0.4
+town far 0
+# far 0
+wait 0.15
+bench 0.8
+town far 70
+# far 70
+wait 0.15
+bench 0.8
+town far 70
+# far 70
+wait 0.15
+bench 0.8
+town far 0
+# far 0
+wait 0.15
+bench 0.8
+# ---- street
+cam pose 0 3 -72 0 2 10
+wait 0.4
+town far 0
+# far 0
+wait 0.15
+bench 0.8
+town far 70
+# far 70
+wait 0.15
+bench 0.8
+town far 70
+# far 70
+wait 0.15
+bench 0.8
+town far 0
+# far 0
+wait 0.15
+bench 0.8
+# ---- above
+cam pose 0 60 -100 0 0 4
+wait 0.4
+town far 0
+# far 0
+wait 0.15
+bench 0.8
+town far 70
+# far 70
+wait 0.15
+bench 0.8
+town far 70
+# far 70
+wait 0.15
+bench 0.8
+town far 0
+# far 0
+wait 0.15
+bench 0.8
+# ---- street
+cam pose 0 3 -72 0 2 10
+wait 0.4
+town far 0
+# far 0
+wait 0.15
+bench 0.8
+town far 70
+# far 70
+wait 0.15
+bench 0.8
+town far 70
+# far 70
+wait 0.15
+bench 0.8
+town far 0
+# far 0
+wait 0.15
+bench 0.8
+# ---- above
+cam pose 0 60 -100 0 0 4
+wait 0.4
+town far 0
+# far 0
+wait 0.15
+bench 0.8
+town far 70
+# far 70
+wait 0.15
+bench 0.8
+town far 70
+# far 70
+wait 0.15
+bench 0.8
+town far 0
+# far 0
+wait 0.15
+bench 0.8
+# The last one is only reported if something comes after it
+wait 0.5

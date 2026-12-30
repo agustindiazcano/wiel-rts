@@ -1,0 +1,21 @@
+# Heap allocations per frame on SNOW TOWN, with distant houses, craters and combat. `game_p50` has to stay at 0.
+# Build with --features alloc-meter and run with: --headless --mute --maps EMPTY_FOLDER
+god on
+fixeddt 0.016
+map snowtown
+allies 12
+spawn 60
+crater 14 -76 2
+crater 28 -76 2
+crater 42 -76 2
+frames 240
+gfx toaster
+frames 10
+allocs 300
+gfx low
+frames 10
+allocs 300
+gfx high
+frames 10
+allocs 300
+quit
