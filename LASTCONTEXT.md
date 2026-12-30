@@ -8,6 +8,13 @@
 - Added `self_preservation_only_acts_when_uncovered_and_not_dashing_to_cover` in `src/game/tactics/tests.rs` (12/12 `WIEL_SEED=0..11`), verified `cargo check --all-targets`, and inspected headless captures from `sandbox/self_preservation_tour.txt` (`MEDIUM`, `TOASTER`, `PHOTOREAL`).
 - Next: step 10 (falling lampposts, trees and signs).
 
+## Vehicles that roll over (2026-12-30, branch `feat/vehicle-rollover`)
+- Added `src/game/vehicles/rollover.rs` (`Tip` inline on `Vehicle`, zero heap allocations): center-of-mass height (`cg_height`) and Static Stability Factor (`half_width / cg_height`) by vehicle class, tumbling integration around the center of mass with exact rotated-box ground contact (`box_min_y`), settling flush on side (`±PI/2`) or roof (`±PI`).
+- Mass-based vehicle-vs-vehicle collisions (`Vehicle::collide_pair` in `Vehicles::crash`) and mass-weighted `ram_traffic`; inverse-mass blast rollover impulses in `Vehicles::blast` (nearby blasts flip light vehicles while 60t tanks stay upright); steep side-slope and high-speed sharp-turn tipping in `roll_on`.
+- Overturned vehicles export their rotated footprint and height via `Vehicle::hull_box` into `World::hulls` / `World::shields` (providing cover), prevent boarding/turret fire, eject open-seat riders immediately and squad passengers on slowdown, and still burn/explode with fuel.
+- Righting: hold `E` beside an overturned vehicle with enough nearby people (1–4 by weight; exosuit counts as 2), order the squad via `J` (`RIGHT VEHICLE`, `WorkOrder::RightVehicle`), or push it back onto its wheels with another vehicle.
+- Added `garage flip [roof]` console command and `sandbox/vehicle_rollover_tour.txt`. Verified `cargo check --all-targets` (0 new warnings), 18/18 targeted tests (`rollover`, `damage`, `fire`, `hazards::motors`) plus 22/22 pre-existing `vehicles::` tests, and inspected all 6 TOASTER/PHOTOREAL captures (`upright`, `side`, `roof`, `roof_burn`). Not played by hand yet.
+
 ## Vehicles that catch fire (2026-12-30, branch `feat/vehicle-fire`)
 - `vehicles/fire.rs` has the heat, the fuse of 8 to 12 s and the burnt wreck of each vehicle; `hazards/motors.rs`, what heats it, who gets out, the blast and the extinguisher. Rules and numbers in `docs/VEHICLE_DAMAGE.md`.
 - A vehicle that loses its hull no longer blows up at once: it burns first, and only goes off with fuel.
