@@ -22,7 +22,7 @@ const CHEST: f32 = 1.35;
 /// Under this top a kneeling soldier shoots over it.
 const OVER: f32 = 0.92;
 /// How far past the end of a wall somebody steps to lean out of it.
-const OFF: f32 = 0.30;
+const OFF: f32 = 0.36;
 /// Parts of the body, from the feet to the head, that are looked at one by one.
 const PARTS: usize = 4;
 
@@ -182,7 +182,8 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                     continue;
                 }
                 let toward = if s.advance > 0.0 { 0.0 } else { (here - gap).max(0.0) * 0.6 };
-                let score = at.distance(s.from) + 0.3 * far + toward + if top > CHEST { 2.0 } else { 0.0 };
+                // Building corners & high walls are prime hard cover (Killzone 2 TPS): minimal penalty vs low cover.
+                let score = at.distance(s.from) + 0.3 * far + toward + if top > CHEST { 0.35 } else { 0.0 };
                 if best.is_some_and(|b| b.0 <= score) || !between(c, s.threat, at, ground, top) {
                     continue;
                 }
@@ -194,7 +195,12 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                 if peek != at && world.resolve_circle(peek, BODY).distance_squared(peek) > 0.04 {
                     continue;
                 }
-                let score = score + detour(at);
+                // EQS / Killzone 2 LOF scoring: strongly prefer cover with clear line-of-fire from `peek`,
+                // without hard-vetoing shelter when every nearby spot is partially occluded.
+                let peek_eye = Vec3::new(peek.x, terrain_height(peek.x, peek.y) + if top <= CHEST { 1.55 } else { 1.45 }, peek.y);
+                let threat_chest = Vec3::new(s.threat.x, terrain_height(s.threat.x, s.threat.y) + 1.25, s.threat.y);
+                let blind_pen = if world.in_sight(peek_eye, threat_chest) { 0.0 } else { 6.0 };
+                let score = score + blind_pen + detour(at);
                 if score < best.map_or(f32::INFINITY, |b| b.0) {
                     best = Some((score, Spot { at, peek, top, tank: false }));
                 }

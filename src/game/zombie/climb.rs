@@ -56,6 +56,7 @@ impl ZombieManager {
     pub(super) fn climber(&self, i: usize) -> bool {
         let kind = self.kind[i];
         let agile = kind == ZombieKind::Mantis
+            || kind == ZombieKind::Spitter
             || kind.is_xeno(self.kin(i)) && matches!(kind, ZombieKind::Shambler | ZombieKind::Runner | ZombieKind::Warrior);
         agile && !self.flesh[i].harm.crippled()
     }

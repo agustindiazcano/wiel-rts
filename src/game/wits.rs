@@ -25,6 +25,7 @@ impl Wits {
         use ZombieKind::*;
         match kind {
             Shambler | Runner | Brute | Warrior if xeno => Wits::Beast,
+            Spitter => Wits::Beast,
             Shambler | Runner | Brute | Warrior | Scarab | Worm | Amalgam | Sower | Sac | Heart => Wits::Drone,
             Raptor | Rex | Squid | Mantis | Tyrant | Queen | Harpy | Lurker => Wits::Beast,
             Soldier | Android | Juggernaut | Sentinel | Walker => Wits::Tactical,
@@ -211,7 +212,7 @@ pub fn breach_power(kind: ZombieKind, xeno: bool) -> u8 {
     use ZombieKind::*;
     match kind {
         Brute | Tyrant | Rex | Juggernaut | Walker | Queen => 255, // Can smash concrete/gates
-        Warrior | Mantis | Amalgam | Raptor | Squid => 120,         // Brick/wood doors/fences
+        Warrior | Mantis | Amalgam | Raptor | Squid | Spitter => 120,         // Brick/wood doors/fences
         Shambler | Runner if xeno => 120,
         Shambler | Runner | Scarab | Worm | Sower | Lurker | Harpy => 45, // Wood/wire/windows
         Soldier | Android | Sentinel => 115,                        // Breaches doors/barricades

@@ -1392,6 +1392,7 @@ impl Game {
             ZombieKind::Lurker => (55, 44),
             ZombieKind::Sac => (180, 140),
             ZombieKind::Heart => (1500, 1200),
+            ZombieKind::Spitter => (48, 38),
         }
     }
 
@@ -2222,6 +2223,22 @@ impl Game {
 
         if let Some((at, shriek)) = self.zombies.pack_hiss.take() {
             self.sound.play(if shriek { Sfx::XenoAttack } else { Sfx::XenoIdle }, at);
+        }
+        // Launch pressurized Xenomorph Spitter acid globs on a fast ballistic arc -> corrosive Toxin pools!
+        for k in 0..self.zombies.acid_spits.len() {
+            let (from, to) = self.zombies.acid_spits[k];
+            let delta = to - from;
+            let horiz = Vec2::new(delta.x, delta.z);
+            let dist = horiz.length().max(1.0);
+            let flight_t = (dist / 17.5).clamp(0.32, 1.45);
+            let vel = Vec3::new(
+                delta.x / flight_t,
+                delta.y / flight_t + 0.5 * 14.0 * flight_t,
+                delta.z / flight_t,
+            );
+            self.hazards.throw(hazards::Stuff::Toxin, from, vel, 0.36);
+            self.effects.spawn_blood_kind(from, horiz.normalize_or(Vec2::Y), false, false, effects::BloodKind::AlienAcid);
+            self.sound.play(Sfx::XenoAttack, from);
         }
         self.update_hazards(dt);
         self.update_ground(dt);
