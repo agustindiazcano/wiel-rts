@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-30
 
+## SNOW TOWN: end of the drawing stage (2026-12-30, branch `perf/snowtown-close`, engine branch `fix/impostor-size`)
+- UHD 620, 1280x720, LOW, three clean runs each, PC with nothing else, `gpu_ms main`.
+- Distant houses (`sandbox/bench_far_houses.txt`, blocks A B B A): they save 0.16 ms from the end of the street (9 blocks, 0.07 to 0.30) and 0.65 from above (6 blocks, 0.39 to 0.77). The gain is small; they stay because they also draw a third fewer calls.
+- Forty craters all over the screen cost 2.5 ms (medians of 18, 10.3 to 12.8), under the goal of 3. With half the triangles per side they would cost 1.0, and without the material of the earth the same 2.5: small triangles are the cost. Not done: a coarser level needs its borders sewn to the ground around it.
+- The dark pines of HIGH were the impostors: pictures of 32 pixels stretched to 130, without the tint of the map and with black mixed into their borders. The engine now keeps the mesh until the tree looks as small as its picture. It needs the next tag of the engine.
+- `allocs` counted as of the game the four that `wgpu` makes inside `begin_frame` with the advanced renderer. They count as of the engine now. `sandbox/allocs_snowtown.txt` measures the map.
+
 ## Craters no longer shade the ground twice (2026-12-30, branch `perf/crater-ground`, engine `v0.1.25`)
 - The coarse ground under the craters is sunk 8 m, not removed. It was drawn first, so its pixels were shaded and then covered. The engine now draws terrain meshes from the last `MeshId` to the first: **what lies over a ground goes after it in `MeshId`**.
 - `sandbox/bench_ground_order.txt`, forty craters all over the screen, LOW, 1280x720, UHD 620, medians of 6 blocks A B B A: they cost 19.1 ms before and 4.8 now. From afar, 8 blocks: some 0.8 ms less, within the noise of 2.

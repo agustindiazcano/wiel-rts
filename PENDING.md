@@ -100,9 +100,11 @@
   - [x] Test that companions free whoever is held down (`companions_free_whoever_is_under_a_hostile_sooner`).
   - [x] Distant houses as a single mesh, 70 m away and more (`perf/snowtown-draw`, `town far METERS|0`).
   - [x] Craters drawn before the ground under them (engine `v0.1.25`, `omit order` for the old order). The hexagons of the texture were not the cause: the coarse ground, sunk under the craters, was shaded and then covered.
-  - [ ] 🟡 Craters all over the screen still cost 4.8 ms in LOW (19.1 before); the goal is 3. The village seen from afar has no clear gain. Suspect, not measured: tiny triangles shade their borders twice.
+  - [x] Craters all over the screen cost 2.5 ms in LOW on a quiet PC, under the goal of 3.
+  - [ ] 🟢 A coarser level for the craters (half the triangles per side) would take them to 1.0 ms. Its borders have to be sewn to the ground around.
   - [x] `gpucull` measured again on SNOW TOWN: it stays off (the same from above, 2.2 and 2.8 ms slower from the street and behind a house).
-  - [ ] 🟡 Measure in ms what the distant houses save (`town far 0` against `70`, in turns).
+  - [x] Distant houses measured: 0.16 ms from the street and 0.65 from above, in LOW.
+  - [ ] 🔴 Dark pines in HIGH: fixed in the engine (`fix/impostor-size`); move the tag of `Cargo.toml` when it is published.
   - [ ] 🟢 Ragdolls go through each other. Rex, queen, tyrant, worm, squid, sentinel, walker, harpy, lurker and sower still fall as before.
   - [x] Ragdolls: wake up when the floor goes away, pushed by vehicles, and creatures with another skeleton.
 - [ ] 🟢 **Shadow of the smoke on the ground**: from the command view it would say how high a plume is.
