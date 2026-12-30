@@ -189,7 +189,11 @@ impl Game {
             let ray = self.cursor_ray();
             let far = town.trace(ray.origin, ray.dir, 400.0).or_else(|| self.world.trace(ray.origin, ray.dir, 400.0).map(|h| h.0))?;
             let p = ray.origin + ray.dir * far;
-            (Vec3::new(p.x, (p.y / crate::game::models::town::STOREY + 0.1).floor().max(0.0) * crate::game::models::town::STOREY, p.z), Vec2::ZERO)
+            {
+                use crate::game::models::town::STOREY;
+                let ground = crate::game::models::terrain_height(p.x, p.z);
+                (Vec3::new(p.x, ground + ((p.y - ground) / STOREY + 0.1).floor().max(0.0) * STOREY, p.z), Vec2::ZERO)
+            }
         } else {
             let ahead = if self.camera.is_fps() { self.camera.forward_xz().normalize_or_zero() } else { self.player.forward_xz() };
             (self.player.world_pos(), ahead)

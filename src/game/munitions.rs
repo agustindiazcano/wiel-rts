@@ -251,7 +251,7 @@ impl Munitions {
                 // A floor inside a building is no wall: it bounces on it.
                 let floor = world.rest(m.pos) + 0.04;
                 let lands = m.vel.y < 0.0 && m.pos.y + m.vel.y * dt <= floor;
-                if wall.is_some() && !(lands && floor > 0.1) {
+                if wall.is_some() && !(lands && floor > crate::game::models::terrain_height(m.pos.x, m.pos.z) + 0.1) {
                     m.vel = Vec3::new(m.vel.x * -0.35, m.vel.y * 0.6, m.vel.z * -0.35);
                 } else {
                     m.pos += m.vel * dt;

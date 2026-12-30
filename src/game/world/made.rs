@@ -5,8 +5,9 @@ use glam::{Mat4, Quat, Vec2, Vec3};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::InstanceRaw;
 
+use super::town::Town;
 use super::{on_slope, Burn, Fire, SpillLight, World};
-use crate::game::custom::{Blaze, Ground, Made, Season, What};
+use crate::game::custom::{Blaze, Ground, Made, Mark, Season, What};
 use crate::game::ids::{MapId, MeshId};
 use crate::game::models::{custom, custom_tile, terrain_height};
 
@@ -14,6 +15,9 @@ use crate::game::models::{custom, custom_tile, terrain_height};
 const BEYOND: f32 = 1600.0;
 /// Maps with an arena larger than this find their way by parts.
 const WIDE: f32 = 150.0;
+/// Meters from which a building is drawn as a plain one, in each graphics mode, and as a single mesh if it has it.
+const PLAIN: [f32; 2] = [220.0, 420.0];
+const WHOLE: f32 = 60.0;
 
 impl World {
     /// The map as it was saved, without its objects.
@@ -21,6 +25,7 @@ impl World {
         made.land.publish_all();
         let mut world = Self::finalize(Vec::new(), made.land.size.arena(), MapId::Custom, [1.0; 4]);
         world.made = Some(Box::new(made));
+        world.raise_buildings();
         world.light_up();
         world
     }
@@ -28,6 +33,35 @@ impl World {
     /// Too large for paths over the whole map.
     pub fn wide(&self) -> bool {
         self.map_id.is_open() || self.made.is_some() && self.arena_half_size > WIDE
+    }
+
+    /// Puts up the buildings of the map as its marks say, on level ground; what stands around goes up or down with it.
+    /// Returns whether any of them changed.
+    pub fn raise_buildings(&mut self) -> bool {
+        let Some(made) = &self.made else { return false };
+        let plots = || made.plan.marks.iter().filter_map(Mark::plot);
+        if !plots().map(|p| (p.lo, p.hi)).eq(made.land.pads().iter().map(|p| (p.lo, p.hi))) {
+            let boxes: Vec<_> = plots().map(|p| (p.lo, p.hi)).collect();
+            self.shift(&mut Vec::new(), None, |land| land.set_pads(boxes.into_iter()));
+        }
+        self.settle_buildings()
+    }
+
+    /// Makes the town again if its buildings are others or the ground under them moved.
+    fn settle_buildings(&mut self) -> bool {
+        let Some(made) = &self.made else { return false };
+        let list = || made.plan.marks.iter().filter_map(Mark::plot).zip(made.land.pads());
+        let there = self.town.iter().flat_map(|t| &t.buildings).map(|b| (b.kind, b.at, b.turn, b.base, b.tint));
+        if list().map(|(p, pad)| (p.kind, p.at, p.turn, pad.y, p.tint)).eq(there) {
+            return false;
+        }
+        let mut town = Town::new();
+        for (p, pad) in list() {
+            town.build_on(p.kind, p.at.into(), p.turn, p.tint, pad.y);
+        }
+        (town.far, town.whole_from) = (Some(PLAIN), Some(WHOLE));
+        self.town = (!town.buildings.is_empty()).then(|| town.into());
+        true
     }
 
     /// Fires, smoke and lamps of the map, after they were changed.
@@ -61,8 +95,15 @@ impl World {
         }
     }
 
-    /// Changes the ground with `f`; the objects on it go up and down with it.
+    /// Changes the ground with `f`; the objects and the buildings on it go up and down with it.
     pub fn reshape(&mut self, lifts: &mut Vec<(usize, f32)>, reach: Option<(Vec2, Vec2)>, f: impl FnOnce(&mut custom::Land)) {
+        // A building takes along the ground around it, past the reach of the brush.
+        let built = self.made.as_ref().is_some_and(|m| !m.land.pads().is_empty());
+        self.shift(lifts, reach.filter(|_| !built), f);
+        self.settle_buildings();
+    }
+
+    fn shift(&mut self, lifts: &mut Vec<(usize, f32)>, reach: Option<(Vec2, Vec2)>, f: impl FnOnce(&mut custom::Land)) {
         let Some(made) = &mut self.made else { return };
         lifts.clear();
         for (i, p) in self.props.iter().enumerate().filter(|(_, p)| !p.is_removed()) {
@@ -110,12 +151,12 @@ impl World {
     fn render_beyond(&self, renderer: &mut Renderer) {
         let Some(made) = &self.made else { return };
         let (land, half) = (&made.land, made.land.size.side() * 0.5);
-        let n = land.size.nodes();
+        let (n, heights) = (land.size.nodes(), land.level());
         let (mut low, mut ground) = (f32::MAX, Ground::Grass);
         for k in 0..n {
             for i in [k, (n - 1) * n + k, k * n, k * n + n - 1] {
-                if land.heights[i] < low {
-                    (low, ground) = (land.heights[i], land.paint[i]);
+                if heights[i] < low {
+                    (low, ground) = (heights[i], land.paint[i]);
                 }
             }
         }
@@ -167,6 +208,9 @@ impl World {
                 if y < 0.45 || d2 > reach * reach {
                     continue;
                 }
+                if self.town.as_ref().is_some_and(|t| t.buildings.iter().any(|b| b.holds(p, 0.5))) {
+                    continue;
+                }
                 let (pos, rot) = on_slope(p, roll(4) * 6.28);
                 if (rot * Vec3::Y).y < 0.86 {
                     continue;
@@ -200,9 +244,68 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::custom::{Recipe, Shape, Size};
+    use crate::game::custom::{kind_named, Recipe, Shape, Size, KINDS};
+    use crate::game::models::town;
+    use crate::game::nav::Nav;
+    use crate::game::world::town::tests::{all_within_reach, windows_open};
     use crate::game::editor::palette::kit;
     use crate::game::models::{set_ground_profile, GroundProfile};
+
+    /// Every building, each on its own hill: somebody on foot gets to all its floors and windows, and shoots out of them.
+    #[test]
+    fn buildings_stand_on_hills_and_every_floor_can_be_reached() {
+        set_ground_profile(GroundProfile::Custom);
+        let recipe = Recipe { size: Size::Large, shape: Shape::Hills, ground: Ground::Grass, seed: 4 };
+        let mut made = Made::new(0, recipe);
+        let kinds = KINDS.iter().filter(|k| matches!(k.what, What::Building(..)));
+        for (n, k) in kinds.enumerate() {
+            let at = Vec2::new((n % 6) as f32 * 76.0 - 190.0, (n / 6) as f32 * 84.0 - 170.0);
+            made.plan.marks.push(Mark::new(k, at + 0.3, n as f32 * std::f32::consts::FRAC_PI_2));
+        }
+        let raw = made.land.heights.clone();
+        let mut world = World::made(made);
+        let town = world.town.as_ref().unwrap();
+        assert_eq!(town.buildings.len(), 30);
+        let (low, high) = town.buildings.iter().fold((f32::MAX, f32::MIN), |(a, b), t| (a.min(t.base), b.max(t.base)));
+        assert!(high - low > 4.0, "they are not on hills: {low} {high}");
+        for b in &town.buildings {
+            for c in [b.lo, b.hi, (b.lo + b.hi) * 0.5] {
+                assert!((terrain_height(c.x, c.y) - b.base).abs() < 1e-3, "{:?} {}", b.kind, b.at);
+            }
+        }
+        let nav = Nav::new(&world);
+        all_within_reach(&world, nav, Vec2::ZERO);
+        windows_open(&world);
+        assert!(world.made.as_ref().unwrap().land.heights == raw);
+        // Without them the land is what it was
+        world.made.as_mut().unwrap().plan.marks.clear();
+        assert!(world.raise_buildings() && world.town.is_none() && !world.raise_buildings());
+        assert!(world.made.as_ref().unwrap().land.level() == raw);
+    }
+
+    #[test]
+    fn what_stands_next_to_a_building_goes_with_its_ground() {
+        set_ground_profile(GroundProfile::Custom);
+        let recipe = Recipe { size: Size::Medium, shape: Shape::Hills, ground: Ground::Grass, seed: 9 };
+        let mut world = World::made(Made::new(0, recipe));
+        let spots = [Vec2::new(60.0, 40.0), Vec2::new(68.0, 47.0), Vec2::new(52.0, 40.0)];
+        world.props.extend(spots.map(|p| kit("crate").unwrap().build(p)));
+        let lift = |w: &World| spots.iter().zip(&w.props).map(|(p, q)| q.transform.position.y - terrain_height(p.x, p.y)).collect::<Vec<_>>();
+        let (was, y) = (lift(&world), world.props[0].transform.position.y);
+        world.made.as_mut().unwrap().plan.marks.push(Mark::new(kind_named("flats").unwrap(), Vec2::new(60.0, 40.0), 0.0));
+        assert!(world.raise_buildings());
+        assert!((world.props[0].transform.position.y - y).abs() > 0.05, "it was level already");
+        assert!(lift(&world).iter().zip(&was).all(|(a, b)| (a - b).abs() < 1e-3));
+        // The brush raises the building too
+        let base = world.town.as_ref().unwrap().buildings[0].base;
+        world.reshape(&mut Vec::new(), Some((Vec2::new(50.0, 30.0), Vec2::new(70.0, 50.0))), |land| {
+            let area = land.around(Vec2::new(60.0, 40.0), 24.0).unwrap();
+            land.alter(area, |_, h, g| (h + 3.0, g));
+        });
+        assert!((world.town.as_ref().unwrap().buildings[0].base - base - 3.0).abs() < 1e-3);
+        assert!(lift(&world).iter().zip(&was).all(|(a, b)| (a - b).abs() < 1e-3));
+        assert_eq!(town::plan(town::Kind::Flats).storeys, world.town.as_ref().unwrap().buildings[0].storeys);
+    }
 
     #[test]
     fn objects_follow_the_ground_and_nobody_walks_into_a_lake() {

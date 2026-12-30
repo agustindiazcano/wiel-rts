@@ -1105,6 +1105,22 @@ impl ZombieManager {
         }
     }
 
+    /// Visible fighting hostiles currently suppressed or pinned by gunfire (`0.42..=1.0`).
+    pub fn for_each_suppressed(&self, mut f: impl FnMut(Vec3, f32)) {
+        let len = self.death_timer.len();
+        for i in 0..len {
+            if !self.fights(i) || self.hidden(i) || !self.known(i) {
+                continue;
+            }
+            let sup = self.mind[i].suppressed;
+            if sup < 0.42 {
+                continue;
+            }
+            let h = profile(self.kin(i), self.kind[i]).head_h;
+            f(self.feet(i) + Vec3::Y * (h + 0.34), sup.clamp(0.0, 1.0));
+        }
+    }
+
     fn wave_size(wave: u32) -> u32 {
         match wave {
             0 => 12,
@@ -3348,6 +3364,11 @@ impl ZombieManager {
         if self.storeys { (self.lift[i] - y).abs() < BODY } else { y - self.lift[i] < 2.0 * BODY && (self.lift[i] <= 0.0 || self.lift[i] - y < 2.0 * BODY) }
     }
 
+    /// `level_with` for a place in the world.
+    pub fn level_at(&self, i: usize, p: Vec3) -> bool {
+        self.level_with(i, p.y - terrain_height(p.x, p.z))
+    }
+
     /// Steps on whatever holds hostile `i` at `p`.
     #[inline]
     fn tread(&mut self, i: usize, p: Vec2, feet: f32, world: &World, dt: f32) {
@@ -3463,7 +3484,7 @@ impl ZombieManager {
             let mut d = self.position(i).distance(c) - self.radius[i];
             if self.storeys {
                 // The floors in between take most of it.
-                let rise = (self.lift[i] + 0.9 - center.y).abs() - 0.9;
+                let rise = (self.feet(i).y + 0.9 - center.y).abs() - 0.9;
                 d += 2.0 * rise.max(0.0);
             } else if self.lift[i] > BODY {
                 d = d.max(0.0).hypot((self.feet(i).y + 0.9 - center.y).abs());
@@ -3561,7 +3582,7 @@ impl ZombieManager {
         const SPEED: f32 = 10.0;
         out_hits.clear();
         for i in 0..self.death_timer.len() {
-            if self.death_timer[i] >= 0.0 || self.gap(i, from) > reach || !self.level_with(i, y) || self.hidden(i) {
+            if self.death_timer[i] >= 0.0 || self.gap(i, from) > reach || !self.level_at(i, Vec3::new(from.x, y, from.y)) || self.hidden(i) {
                 continue;
             }
             let away = (self.position(i) - from).normalize_or(dir);

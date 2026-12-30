@@ -7,7 +7,33 @@
 - `Brain::place` is the place that the player chose, and soldiers go back to it. `Spot` has `height()`, `face` and `holder`, for the next steps (things that fall, more cover).
 - `drill` by bounds gives the same as `main` before this step: whoever has no order does not change.
 - `main` itself lost part of the stillness with #134 (measured before merging #131): in the field 10.7 places left per fight against 0.8, and 10 shot down against 18; in the street 8 against 22. The author has to decide (see `PENDING.md`).
+- Some soldiers stopped a meter from their cover: `cover::find` offered holes that nobody fits into. It asks for a way in now, for everybody and not only for the orders of the player.
+- #136 brought another drag of the right button at the same time. There is one now, this one; the smoke of the medics, the alerts and the radar of #136 stay.
+- `a_lull_does_not_take_them_out_of_their_cover_and_the_end_does` depends on the chance: with `WIEL_SEED` 1 to 12 it failed with 2 seeds on `main` and 1 here. Somebody flanked by the last bullets changes places during the lull. With the fixed seed of CI it passes.
 - Next: lampposts, trees and signs that fall (step 10).
+
+## SNOW TOWN: end of the drawing stage (2026-12-30, branch `perf/snowtown-close`, engine branch `fix/impostor-size`)
+- UHD 620, 1280x720, LOW, three clean runs each, PC with nothing else, `gpu_ms main`.
+- Distant houses (`sandbox/bench_far_houses.txt`, blocks A B B A): they save 0.16 ms from the end of the street (9 blocks, 0.07 to 0.30) and 0.65 from above (6 blocks, 0.39 to 0.77). The gain is small; they stay because they also draw a third fewer calls.
+- Forty craters all over the screen cost 2.5 ms (medians of 18, 10.3 to 12.8), under the goal of 3. With half the triangles per side they would cost 1.0, and without the material of the earth the same 2.5: small triangles are the cost. Not done: a coarser level needs its borders sewn to the ground around it.
+- The dark pines of HIGH were the impostors: pictures of 32 pixels stretched to 130, without the tint of the map and with black mixed into their borders. The engine now keeps the mesh until the tree looks as small as its picture. It needs the next tag of the engine.
+- `allocs` counted as of the game the four that `wgpu` makes inside `begin_frame` with the advanced renderer. They count as of the engine now. `sandbox/allocs_snowtown.txt` measures the map.
+
+## Buildings with insides in the map editor (2026-12-30, branch `feat/made-buildings`)
+- The thirty buildings of TOWN, SNOW TOWN, SIEGE and the valley can be placed on the maps made in the editor, by hand (`OBJECTS`, first two groups) and by an agent (`buildings` in `map_list_assets`). Each one is a `Mark` (`What::Building`), so undo, saving and the layer of the agent work as with any unit.
+- `World::raise_buildings` makes `World::town` from the marks. `Building::base` is the height of its ground: floors, stairs, paths, orders, ruins and bullets count from there. It is 0 on the maps of the game.
+- `Land::set_pads` levels the ground under each one without touching what was sculpted, which is what is saved.
+- A model of the author on a hill of the agent was saved with the height of that hill and rose twice when the map opened: `Editor::folder_files` saves it over the ground of the author.
+- On large maps the way to the prey (`nav/floors.rs`) is flooded in several frames: with 48 buildings on a LARGE map it took 105 to 130 ms at once, and now 2 ms in each frame. Hostiles farther than some 170 m walk straight until they are near.
+- Measured with 40 infected on a LARGE map, TOASTER, UHD 620, in turns: 6.8 ms a frame with 48 buildings and 6.6 without them (second round; the first one had a single stall of 288 ms).
+- Checked: focused tests, `sandbox/agent_link_check.py` and the captures of `sandbox/buildings_tour.txt` (floors, first person inside, a broken wall, the squad on a floor). Not played by hand, nor seen at night. Units placed inside stand on the ground floor.
+
+## Craters no longer shade the ground twice (2026-12-30, branch `perf/crater-ground`, engine `v0.1.25`)
+- The coarse ground under the craters is sunk 8 m, not removed. It was drawn first, so its pixels were shaded and then covered. The engine now draws terrain meshes from the last `MeshId` to the first: **what lies over a ground goes after it in `MeshId`**.
+- `sandbox/bench_ground_order.txt`, forty craters all over the screen, LOW, 1280x720, UHD 620, medians of 6 blocks A B B A: they cost 19.1 ms before and 4.8 now. From afar, 8 blocks: some 0.8 ms less, within the noise of 2.
+- Ruled out with four clean runs: the hexagons of the earth texture, triangles and shadows. What `LASTCONTEXT` and `PENDING` said about the hexagons came from one run.
+- `gpucull` stays off on SNOW TOWN: four clean runs, never faster.
+- Captures: 12 pixels at most change in TOASTER and plain PHOTOREAL, by 1 or 2 levels. LOW and HIGH differ between two captures of the same order, so they were only compared by eye. Not played by hand.
 
 ## A village made live by an agent (2026-12-29, branch `fix/made-map-buildings`)
 - Bunkers, barracks, armories and infirmaries placed in the map editor could not be seen, in the editor nor in the battle: `World::render` only drew `World::built` on the open maps. It draws it on every map now.

@@ -314,6 +314,12 @@ pub struct Game {
     /// Hostiles and friends relative to the player, for the compass and the motion tracker.
     contacts: Vec<(Vec2, bool)>,
     friends: Vec<Vec2>,
+    /// Distressed squadmates (`(offset_xz, critical)`) for radar alert markers.
+    alert_friends: Vec<(Vec2, bool)>,
+    /// Active enemy gunfire/explosion pings in world XZ with elapsed age (seconds).
+    radar_pings: Vec<(Vec2, f32)>,
+    /// Relative radar pings `(offset_xz, normalized_age)` for the HUD.
+    radar_pings_rel: Vec<(Vec2, f32)>,
     screen_w: f32,
     screen_h: f32,
     pub cinematic: DropshipCinematic,
@@ -522,6 +528,9 @@ impl Game {
             bites: Vec::with_capacity(64),
             contacts: Vec::with_capacity(512),
             friends: Vec::with_capacity(64),
+            alert_friends: Vec::with_capacity(16),
+            radar_pings: Vec::with_capacity(16),
+            radar_pings_rel: Vec::with_capacity(16),
             screen_w: width.max(1.0),
             screen_h: height.max(1.0),
             cinematic: DropshipCinematic::new(),
@@ -2009,6 +2018,17 @@ impl Game {
         }
         let was_dashing = self.player.dash_timer > 0.0;
         let was_airborne = self.player.airborne;
+        let prev_walk_phase = self.player.walk_phase;
+
+        // Prevailing map wind drives smoke screens, fire plumes, and dust drift.
+        let map_wind = match self.world.map_id {
+            MapId::Antarctica | MapId::Desert | MapId::Blackstorm => Vec2::new(2.6, 0.9),
+            MapId::Normandy => Vec2::new(2.1, -0.7),
+            MapId::AlienHive | MapId::HiveWorld | MapId::Vault | MapId::Chimera => Vec2::ZERO,
+            _ => Vec2::new(1.15, 0.45),
+        };
+        self.effects.wind = map_wind;
+        self.ordnance.wind = map_wind;
 
         // Player update (movement, aiming, weapons, firing)
         let held = self.held();
@@ -2029,6 +2049,19 @@ impl Game {
 
         if self.player.airborne != was_airborne {
             self.footfall();
+        }
+        // Subtle boot dust on natural/soft ground when sprinting across step phase PI.
+        if self.player.is_sprinting
+            && !self.player.airborne
+            && self.vehicles.driving.is_none()
+            && self.cabin.is_none()
+            && self.world.soft_ground(self.player.position)
+        {
+            let step_a = (prev_walk_phase / std::f32::consts::PI).floor();
+            let step_b = (self.player.walk_phase / std::f32::consts::PI).floor();
+            if step_b != step_a {
+                self.effects.spawn_step_dust(self.player.world_pos(), self.player.velocity);
+            }
         }
 
         // Resolve player shot (Flamethrower cone OR ballistic raycast)
@@ -2121,6 +2154,12 @@ impl Game {
             self.munitions.launch(Round::Hand, from, Round::Hand.lob(from, to));
             self.sound.swing(from);
         }
+        for i in 0..self.allies.smoke_requests.len() {
+            let at = self.allies.smoke_requests[i];
+            self.munitions.smoke(at);
+            self.sound.play(Sfx::Click, at);
+        }
+        self.allies.smoke_requests.clear();
         self.munitions.update(dt, &self.world, &self.zombies, &mut self.ordnance, &mut self.effects);
         self.flash = self.flash.map(|(at, k)| (at, k - dt * 5.0)).filter(|f| f.1 > 0.0);
         for i in 0..self.munitions.blasts.len() {
@@ -2148,6 +2187,7 @@ impl Game {
                 self.ordnance.burst(b.pos, fireball);
                 self.ruins.blast(b.pos, radius, damage);
                 self.effects.spawn_explosion(b.pos);
+                self.stamp_radar_ping(Vec2::new(b.pos.x, b.pos.z));
                 self.sound.play(Sfx::Boom, b.pos);
                 self.noise(b.pos, senses::EXPLOSION);
                 let near = 1.0 - (b.pos.distance(self.player.world_pos()) / 25.0).min(1.0);
@@ -2399,8 +2439,13 @@ impl Game {
             self.hazards.pierce(s.end, 9.0, &self.world);
             self.effects.spawn_weapon_muzzle(s.muzzle, (s.end - s.muzzle).normalize_or(Vec3::Z), s.arm);
             self.sound.gunshot(s.arm, s.muzzle);
+            self.stamp_radar_ping(Vec2::new(s.muzzle.x, s.muzzle.z));
             self.crowd.alarm(Vec2::new(s.muzzle.x, s.muzzle.z), SHOT_ALARM);
         }
+        self.radar_pings.retain_mut(|p| {
+            p.1 += dt;
+            p.1 < 1.35
+        });
         self.feel_fire(dt);
         self.take_bites();
         self.run_drill(dt);
@@ -2565,15 +2610,39 @@ impl Game {
         }
     }
 
+    fn stamp_radar_ping(&mut self, world_xz: Vec2) {
+        if self.radar_pings.iter().any(|&(p, age)| age < 0.25 && p.distance_squared(world_xz) < 6.25) {
+            return;
+        }
+        if self.radar_pings.len() >= 16 {
+            self.radar_pings.remove(0);
+        }
+        self.radar_pings.push((world_xz, 0.0));
+    }
+
     fn collect_contacts(&mut self) {
         let at = self.player.position;
         self.contacts.clear();
         self.friends.clear();
+        self.alert_friends.clear();
+        self.radar_pings_rel.clear();
         self.zombies.for_each_alive(|p, moving| self.contacts.push((p - at, moving)));
-        self.friends.extend(self.allies.allies.iter().filter(|a| a.is_up()).map(|a| a.pos - at));
+        for a in &self.allies.allies {
+            let up = a.is_up();
+            if up {
+                self.friends.push(a.pos - at);
+            }
+            let critical = !up || a.harm.status.burning();
+            if critical || a.brain.pressure > 0.55 {
+                self.alert_friends.push((a.pos - at, critical));
+            }
+        }
         self.friends.extend(self.crew.list.iter().filter(|h| h.alive() && h.pos.distance_squared(at) < 6400.0).map(|h| h.pos - at));
         self.friends.extend(self.civilians.list.iter().filter(|c| c.exposed()).map(|c| c.pos - at));
         self.friends.extend(self.drones.positions().map(|p| Vec2::new(p.x, p.z) - at));
+        for &(pos, age) in &self.radar_pings {
+            self.radar_pings_rel.push((pos - at, (age / 1.35).clamp(0.0, 1.0)));
+        }
     }
 
     /// Draws a frame from where the camera is. `Game::render` calls it.
@@ -2666,6 +2735,7 @@ impl Game {
         let lit = look.lighting.flashlight > 0.0;
         look.lighting.fog_start += push;
         look.lighting.fog_end += push;
+        enter(Phase::Engine);
         renderer.begin_frame(
             eye,
             target,
@@ -2678,6 +2748,7 @@ impl Game {
             flash_dir,
             muzzle_intensity,
         );
+        enter(Phase::Submit);
         // From above, the warehouse opens like a doll's house when the view is inside it.
         self.world.roof_hidden = self.roofed(target) && self.camera.cinematic.is_none() && !self.camera.is_fps();
         self.look_into_town();
@@ -2799,6 +2870,8 @@ impl Game {
                     aspect: (self.screen_w / self.screen_h).max(0.5),
                     hostiles: &self.contacts,
                     friends: &self.friends,
+                    alert_friends: &self.alert_friends,
+                    pings: &self.radar_pings_rel,
                 };
                 hud::compass(renderer, &contacts);
                 hud::motion_tracker(renderer, &contacts);
@@ -3741,7 +3814,7 @@ impl Game {
             return;
         }
         let squad = self.allies.selected_count() > 0;
-        let close = self.zombies.find_nearest_alive(at, 4.0).filter(|&i| self.zombies.gap(i, at) < MELEE_REACH && self.zombies.level_with(i, self.player.world_pos().y));
+        let close = self.zombies.find_nearest_alive(at, 4.0).filter(|&i| self.zombies.gap(i, at) < MELEE_REACH && self.zombies.level_at(i, self.player.world_pos()));
         let blow = if self.camera.is_command() {
             // Nobody holds its hand: it defends itself like the rest of the squad.
             close.is_some_and(|i| self.zombies.gap(i, at) < MELEE_ALARM)
@@ -3942,8 +4015,9 @@ impl Game {
             } else {
                 self.effects.spawn_tracer(muzzle, at, false);
             }
-            self.effects.spawn_sparks(at, -dir_xz, 5);
-            self.sound.play(impact_sfx(self.world.impact_material(at)), at);
+            let mat = self.world.impact_material(at);
+            self.effects.spawn_surface_impact(at, -dir_xz, mat, 5);
+            self.sound.play(impact_sfx(mat), at);
             return None;
         }
         // Apply realistic distance falloff if weapon is known.
@@ -4017,14 +4091,15 @@ impl Game {
         }
         match stop {
             Some((_, Surface::Wall)) => {
-                self.effects.spawn_sparks(end, -dir_xz, 7);
                 // What a drum does when it is hit depends on what it holds.
                 let drum = self.hazards.pierce(end, damage, &self.world);
+                let mat = if drum { world::ImpactMaterial::Metal } else { self.world.impact_material(end) };
+                self.effects.spawn_surface_impact(end, -dir_xz, mat, 7);
                 self.chip(end, damage);
-                self.sound.play(if drum { Sfx::HitMetal } else { impact_sfx(self.world.impact_material(end)) }, end);
+                self.sound.play(impact_sfx(mat), end);
             }
             Some((_, Surface::Metal)) => {
-                self.effects.spawn_sparks(end, -dir_xz, 7);
+                self.effects.spawn_surface_impact(end, -dir_xz, world::ImpactMaterial::Metal, 7);
                 self.sound.play(Sfx::HitMetal, end);
             }
             Some((_, Surface::Ground)) => self.effects.spawn_dirt(end),
@@ -4262,7 +4337,7 @@ impl Game {
     }
 
     /// Page Up and Page Down choose the last floor that the command view shows.
-    fn choose_storey(&mut self) {
+    pub(super) fn choose_storey(&mut self) {
         const MOST: u8 = 4;
         if self.world.town.is_none() || !self.camera.is_command() {
             self.storey = None;
@@ -4288,7 +4363,7 @@ impl Game {
         let window = town.ports.iter().position(|p| p.building as usize == building && p.storey == k && !p.door);
         let target = match window.filter(|_| windows) {
             Some(i) => town::Target::Window(i),
-            None => town::Target::Floor(Vec3::new(at.x, k as f32 * crate::game::models::town::STOREY, at.y)),
+            None => town::Target::Floor(Vec3::new(at.x, b.base + k as f32 * crate::game::models::town::STOREY, at.y)),
         };
         let ok = k <= b.storeys && b.storeys > 0;
         if ok {
@@ -4509,6 +4584,10 @@ impl Game {
             }
         }
 
+        let lead = command && self.player_selected;
+        let troops = self.allies.selected_count() > 0;
+        let fleet = command && self.vehicles.selected().next().is_some();
+
         if right && !self.prev_right_down {
             self.right_press_pos = mouse;
             self.start_placing();
@@ -4525,9 +4604,6 @@ impl Game {
         } else {
             placed.is_some() || right_released && (mouse - self.right_press_pos).length() < CLICK_SLOP_PX
         };
-        let lead = command && self.player_selected;
-        let troops = self.allies.selected_count() > 0;
-        let fleet = command && self.vehicles.selected().next().is_some();
         // Soldiers sent to a vehicle get on it; the leader alone sends whoever is near.
         let boarded = ordered && face.is_none() && (lead || troops) && self.vehicle_at_cursor().is_some_and(|v| {
             let v_docked = self.vehicles.list[v].docked(&self.world);
@@ -4772,7 +4848,8 @@ impl Game {
         }
         if lead {
             let g = self.leader_order(g, face);
-            (self.player_order, self.player_order_y, self.player_run) = (Some(g), 0.0, again);
+            let ground = if self.world.town.is_some() { terrain_height(g.x, g.y) } else { 0.0 };
+            (self.player_order, self.player_order_y, self.player_run) = (Some(g), ground, again);
             self.placing.leader = face;
             if again {
                 self.player.stance = Stance::Standing;

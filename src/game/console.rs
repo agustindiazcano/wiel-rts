@@ -90,7 +90,8 @@ commands (one per line, '#' comments):
   allocs [FRAMES] [EVERY]      heap allocations per frame, and who makes one of every EVERY (feature alloc-meter)
   plants simple|detailed       trees and palms of PHOTOREAL: those of TOASTER or their own (default)
   abshaders ROUNDS DIR..       GPU time of shader folders, interleaved (use --gpu-timing --novsync)
-  omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels
+  omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels,
+                               or turn off prepass order (same image)
   crater X Z [POWER]           dig a crater, 1 being that of a charge (SNOW TOWN, EARTH OUTPOST, ANTARCTICA)
   ice crack|break X Z [R]      crack or open the ice of SNOW TOWN
   ice tank X Z                 leave a tank on it

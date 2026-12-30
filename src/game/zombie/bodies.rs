@@ -97,29 +97,43 @@ impl ZombieManager {
         const ARMED_CLOSE: f32 = 16.0;
         const SEEN: f32 = 38.0;
         let (p, mut looks, mut risk) = (Vec2::new(at.x, at.z), 10usize, 0.0f32);
+        // Active tactical smoke covering `at` blinds ranged fire and cuts rescue risk dramatically.
+        let in_smoke = self.haze.iter().any(|h| h.at.distance_squared(p) < h.radius * h.radius);
         for i in 0..self.death_timer.len() {
             if !self.fights(i) {
                 continue;
             }
-            let d = self.position(i).distance(p);
+            let zpos = self.position(i);
+            let d = zpos.distance(p);
             if d > SEEN {
                 continue;
             }
             let armed = self.kind[i] == ZombieKind::Soldier;
             if d < ON_TOP {
                 risk += 3.0;
-            } else if armed && d < ARMED_CLOSE {
-                risk += 1.6;
-            } else if d < CLOSE {
-                risk += 1.15;
-            } else if looks > 0 {
-                looks -= 1;
-                let (eye, target) = (self.feet(i) + Vec3::Y * 1.5, at + Vec3::Y * 0.9);
-                if world.in_sight(eye, target) {
-                    if armed {
-                        risk += 1.35;
-                    } else if d < 22.0 {
-                        risk += 0.70;
+            } else {
+                // Check if smoke blankets the target or sits along the line of fire
+                let smoked = in_smoke
+                    || self.haze.iter().any(|h| {
+                        let ab = p - zpos;
+                        let len2 = ab.length_squared().max(1e-4);
+                        let t = ((h.at - zpos).dot(ab) / len2).clamp(0.0, 1.0);
+                        (zpos + ab * t).distance_squared(h.at) < h.radius * h.radius
+                    });
+                let smoke_mult = if smoked { 0.25 } else { 1.0 };
+                if armed && d < ARMED_CLOSE {
+                    risk += 1.6 * smoke_mult;
+                } else if d < CLOSE {
+                    risk += 1.15 * if smoked { 0.45 } else { 1.0 };
+                } else if looks > 0 {
+                    looks -= 1;
+                    let (eye, target) = (self.feet(i) + Vec3::Y * 1.5, at + Vec3::Y * 0.9);
+                    if world.in_sight(eye, target) {
+                        if armed {
+                            risk += 1.35 * smoke_mult;
+                        } else if d < 22.0 {
+                            risk += 0.70 * smoke_mult;
+                        }
                     }
                 }
             }

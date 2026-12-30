@@ -152,7 +152,7 @@ impl Game {
             return;
         }
         for a in self.allies.allies.iter_mut().filter(|a| !a.is_up() && a.seat.is_none() && a.carried.is_none()) {
-            a.lift = self.world.tread(a.pos, a.lift, dt);
+            a.lift = self.world.tread(a.pos, a.feet().y, dt) - super::models::terrain_height(a.pos.x, a.pos.y);
         }
     }
 
@@ -165,7 +165,7 @@ impl Game {
         let lost = &self.ruins.lost;
         let hurt = |feet: Vec3| {
             let on = |c: &Aabb| (c.max.y - feet.y).abs() < 0.35 && feet.x >= c.min.x - 0.1 && feet.x <= c.max.x + 0.1 && feet.z >= c.min.z - 0.1 && feet.z <= c.max.z + 0.1;
-            if feet.y < SAFE_FALL || !lost.iter().any(on) {
+            if feet.y - super::models::terrain_height(feet.x, feet.z) < SAFE_FALL || !lost.iter().any(on) {
                 return 0.0;
             }
             (feet.y - town.floor(Vec2::new(feet.x, feet.z), feet.y) - SAFE_FALL).max(0.0) * PER_METER
