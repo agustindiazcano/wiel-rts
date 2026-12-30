@@ -408,6 +408,10 @@ impl Effects {
 
     fn push_tracer(&mut self, start: Vec3, end: Vec3, color: [f32; 4]) {
         let life = (start.distance(end) / BULLET_SPEED).max(0.02);
+        self.push_streak(start, end, color, life);
+    }
+
+    fn push_streak(&mut self, start: Vec3, end: Vec3, color: [f32; 4], life: f32) {
         let tracer = Tracer {
             start,
             end,
@@ -1073,8 +1077,52 @@ impl Effects {
             }
         }
 
-        // 2. Volumetric aerosol blood mist / fine spray ("polvo/aerosol") + sizzling alien acid vapor.
-        let mist_count = if heavy { 6 } else { 3 };
+        // 1b. Kinetic ballistic impact punch: brief additive flash halo + directional light streak
+        // so every hit on enemies and allies visibly "lands" even from tactical distance.
+        let (flash_col, streak_col) = if acid {
+            ([0.76, 1.0, 0.16], [0.72, 1.0, 0.14, 2.5])
+        } else if zombie {
+            ([1.0, 0.34, 0.22], [1.0, 0.42, 0.24, 2.2])
+        } else {
+            ([1.0, 0.44, 0.26], [1.0, 0.56, 0.30, 2.3])
+        };
+        self.push_flame_sprite(FlameSprite {
+            pos: pos + fwd * 0.04,
+            vel: fwd * 1.1,
+            size: if heavy { 0.34 } else { 0.22 },
+            grow: if heavy { 1.8 } else { 1.2 },
+            age: 0.0,
+            life: if heavy { 0.075 } else { 0.052 },
+            color: flash_col,
+            fire: if heavy { -2.4 } else { -1.55 },
+            turn: 0.0,
+            spin: 0.0,
+            dense: 1.0,
+            buoyancy: 0.0,
+            drag: 4.0,
+        });
+        let streak_len = if heavy { rng.gen_range(1.05..1.65) } else { rng.gen_range(0.60..1.05) };
+        self.push_streak(pos - fwd * 0.06, pos + fwd * streak_len, streak_col, if heavy { 0.075 } else { 0.052 });
+        if heavy {
+            let side = if rng.gen_bool(0.5) { 1.0 } else { -1.0 };
+            let deflect = (fwd * 0.8 + right * (side * 0.45) + Vec3::Y * 0.35).normalize_or(fwd);
+            self.push_streak(pos, pos + deflect * rng.gen_range(0.85..1.40), streak_col, 0.068);
+            if !acid {
+                self.push_muzzle_light(MuzzleLight {
+                    pos,
+                    vel: Vec3::ZERO,
+                    radius: 3.8,
+                    color: flash_col,
+                    intensity: 1.9,
+                    life: 0.065,
+                    max_life: 0.065,
+                    heat: 0.0,
+                });
+            }
+        }
+
+        // 2. Crisp directional aerosol mist (compact so fine GPU blood droplets stay clearly readable).
+        let mist_count = if heavy { 4 } else { 2 };
         for k in 0..mist_count {
             let mist_col = if acid {
                 [rng.gen_range(0.56..0.76), rng.gen_range(0.88..1.0), rng.gen_range(0.04..0.12)]
@@ -1083,83 +1131,91 @@ impl Effects {
             } else {
                 [rng.gen_range(0.48..0.66), rng.gen_range(0.015..0.032), rng.gen_range(0.015..0.030)]
             };
-            let spread = right * rng.gen_range(-0.75..0.75) + Vec3::Y * rng.gen_range(-0.2..0.65);
-            let life = if acid { rng.gen_range(0.50..0.90) } else { rng.gen_range(0.32..0.65) };
+            let spread = right * rng.gen_range(-0.55..0.55) + Vec3::Y * rng.gen_range(-0.15..0.50);
+            let life = if acid { rng.gen_range(0.40..0.72) } else { rng.gen_range(0.24..0.46) };
             self.push_flame_sprite(FlameSprite {
-                pos: pos + fwd * (0.06 + k as f32 * 0.12) + spread * 0.22,
-                vel: fwd * rng.gen_range(1.4..4.0) + spread * 1.5,
-                size: rng.gen_range(0.18..0.36) * if heavy { 1.30 } else { 1.0 },
-                grow: rng.gen_range(0.70..1.35),
+                pos: pos + fwd * (0.05 + k as f32 * 0.10) + spread * 0.18,
+                vel: fwd * rng.gen_range(1.6..4.2) + spread * 1.4,
+                size: rng.gen_range(0.12..0.22) * if heavy { 1.20 } else { 1.0 },
+                grow: rng.gen_range(0.50..0.95),
                 age: 0.0,
                 life,
                 color: mist_col,
                 fire: 0.0,
                 turn: rng.gen_range(0.0..std::f32::consts::TAU),
                 spin: rng.gen_range(-2.2..2.2),
-                dense: if acid { 0.64 } else if heavy { 0.68 } else { 0.52 },
+                dense: if acid { 0.56 } else if heavy { 0.54 } else { 0.40 },
                 buoyancy: if acid { 1.35 } else { -0.35 },
-                drag: 4.2,
+                drag: 4.6,
             });
         }
 
-        // 3. Fine velocity-stretched liquid arterial threads (`BloodDrop`, compact & realistic, not giant blobs).
-        let drop_count = if headshot { 14 } else if is_kill { 11 } else { 6 };
+        // 3. Lightweight razor-thin arterial streaks (fewer & much finer CPU meshes; bulk of splash runs on GPU).
+        let drop_count = if headshot { 6 } else if is_kill { 5 } else { 3 };
         for k in 0..drop_count {
-            // 70% forward exit-wound spray, 30% upward/back-spray micro-threads
             let exit = k * 10 < drop_count * 7;
             let vel = if exit {
-                fwd * rng.gen_range(4.2..10.5)
-                    + right * rng.gen_range(-2.6..2.6)
-                    + Vec3::Y * rng.gen_range(0.5..3.6)
+                fwd * rng.gen_range(4.8..11.2)
+                    + right * rng.gen_range(-2.2..2.2)
+                    + Vec3::Y * rng.gen_range(0.5..3.4)
             } else {
-                -fwd * rng.gen_range(1.0..3.6)
-                    + right * rng.gen_range(-2.4..2.4)
-                    + Vec3::Y * rng.gen_range(1.6..4.8)
+                -fwd * rng.gen_range(1.2..3.4)
+                    + right * rng.gen_range(-2.0..2.0)
+                    + Vec3::Y * rng.gen_range(1.4..4.2)
             };
-            let dark = rng.gen_range(0.50..1.05);
-            let max_life = rng.gen_range(0.28..0.68);
+            let dark = rng.gen_range(0.52..1.05);
+            let max_life = rng.gen_range(0.24..0.54);
             let col = if acid {
-                // Yellowish-green xenomorph acid blood (non-emissive wet liquid)
                 [0.60 * dark, 0.90 * dark, 0.05 * dark, 1.0]
             } else if zombie {
-                // EBT thick dark necrotic crimson-burgundy
                 [0.24 * dark, 0.009 * dark, 0.012 * dark, 1.0]
             } else {
-                // EBT deep oxygenated arterial crimson (never cartoonish pink)
                 [0.52 * dark, 0.014 * dark, 0.012 * dark, 1.0]
             };
-            let sz = rng.gen_range(0.020..if heavy { 0.054 } else { 0.042 });
+            let sz = rng.gen_range(0.012..if heavy { 0.026 } else { 0.021 });
             self.push_fluid_drop(FluidDrop {
-                pos: pos + Vec3::new(rng.gen_range(-0.08..0.08), rng.gen_range(-0.08..0.08), rng.gen_range(-0.08..0.08)),
+                pos: pos + Vec3::new(rng.gen_range(-0.06..0.06), rng.gen_range(-0.06..0.06), rng.gen_range(-0.06..0.06)),
                 vel,
                 size: sz,
                 life: max_life,
                 max_life,
                 color: col,
                 kind,
-                gravity: if acid { 13.5 } else { 16.5 },
-                can_decal: k < 4 && sz > 0.032,
+                gravity: if acid { 14.0 } else { 17.5 },
+                can_decal: k < 3,
             });
         }
 
-        // 4. High-count fine aerosol GPU mist spray ("polvo" of tiny droplets, non-glowing).
+        // 4. Two-layer GPU compute blood particle splash (fast, crisp, fine droplets instead of big blobs):
+        //    Layer A: tight high-velocity exit-wound directional jet; Layer B: fine atomized entry scatter.
         let gpu_col = if acid {
             [0.60, 0.90, 0.05, 0.96]
         } else if zombie {
-            [0.24, 0.009, 0.012, 0.96]
+            [0.26, 0.010, 0.014, 0.96]
         } else {
-            [0.52, 0.014, 0.012, 0.95]
+            [0.56, 0.016, 0.014, 0.96]
         };
         self.push_gpu_burst(ParticleBurst {
-            pos,
-            vel: fwd * 4.5 + Vec3::Y * 1.2,
-            spread: if heavy { 4.8 } else { 3.4 },
-            count: if heavy { 48 } else { 26 },
+            pos: pos + fwd * 0.06,
+            vel: fwd * 6.8 + Vec3::Y * 1.4,
+            spread: if heavy { 2.8 } else { 2.1 },
+            count: if heavy { 76 } else { 42 },
             color: gpu_col,
-            size: if acid { 0.024 } else { 0.019 },
-            lifetime: if heavy { 0.68 } else { 0.45 },
-            gravity: 13.5,
-            bounce: 0.10,
+            size: if acid { 0.017 } else { 0.014 },
+            lifetime: if heavy { 0.65 } else { 0.44 },
+            gravity: 15.0,
+            bounce: 0.08,
+        });
+        self.push_gpu_burst(ParticleBurst {
+            pos,
+            vel: -fwd * 1.6 + Vec3::Y * 1.8,
+            spread: if heavy { 4.2 } else { 3.2 },
+            count: if heavy { 44 } else { 24 },
+            color: gpu_col,
+            size: if acid { 0.013 } else { 0.011 },
+            lifetime: if heavy { 0.50 } else { 0.34 },
+            gravity: 11.5,
+            bounce: 0.05,
         });
 
         // 5. EBT rhythmic arterial spurt on headshots and fatal hits
@@ -1637,6 +1693,33 @@ impl Effects {
             buoyancy: 0.0,
             drag: 2.5,
         });
+        // Expanding additive overpressure shock-halo + radial kinetic light streaks
+        self.push_flame_sprite(FlameSprite {
+            pos: pos + Vec3::Y * 0.35,
+            vel: Vec3::ZERO,
+            size: 2.2,
+            grow: 14.0,
+            age: 0.0,
+            life: 0.12,
+            color: [1.0, 0.88, 0.56],
+            fire: -2.4,
+            turn: 0.0,
+            spin: 0.0,
+            dense: 1.0,
+            buoyancy: 0.0,
+            drag: 1.5,
+        });
+        for k in 0..6 {
+            let ang = k as f32 * (std::f32::consts::TAU / 6.0) + rng.gen_range(-0.22..0.22);
+            let dir = Vec3::new(ang.cos(), rng.gen_range(0.08..0.48), ang.sin()).normalize_or(Vec3::X);
+            let len = rng.gen_range(3.8..6.8);
+            self.push_streak(
+                pos + Vec3::Y * 0.35 + dir * 0.4,
+                pos + Vec3::Y * 0.35 + dir * len,
+                [1.0, 0.84, 0.44, 2.6],
+                rng.gen_range(0.085..0.125),
+            );
+        }
         // Ground-hugging radial pressure/dust shockwave ring
         let ring_y = if (pos.y - gy).abs() < 4.0 { gy + 0.28 } else { pos.y };
         for k in 0..14 {
@@ -2307,13 +2390,24 @@ impl Effects {
                 self.push_fluid_drop(FluidDrop {
                     pos,
                     vel,
-                    size: rng.gen_range(0.055..0.11),
+                    size: rng.gen_range(0.016..0.032),
                     life,
                     max_life: life,
                     color: col,
                     kind,
-                    gravity: 16.0,
+                    gravity: 16.5,
                     can_decal: true,
+                });
+                self.push_gpu_burst(ParticleBurst {
+                    pos,
+                    vel: base_vel * 1.1,
+                    spread: 1.8,
+                    count: 14,
+                    color: [col[0], col[1], col[2], 0.95],
+                    size: 0.012,
+                    lifetime: 0.36,
+                    gravity: 15.0,
+                    bounce: 0.05,
                 });
             }
         }
