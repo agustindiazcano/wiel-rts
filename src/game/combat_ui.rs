@@ -452,6 +452,7 @@ impl Game {
                     ("F4 / SHIFT + F4", "FOLLOWING / HOW FAR"),
                     ("M", "VIEW CONES"),
                     ("X / Z", "STANCE"),
+                    ("H / SHIFT + H", "HOLD / MAY MOVE UP"),
                     ("V", "EXIT COMMAND"),
                 ]
             } else {
@@ -469,7 +470,7 @@ impl Game {
                     ("F8", "CYCLE HUD"),
                 ]
             };
-            ui::panel(r, [0.282, 0.183, 0.436, 0.566]);
+            ui::panel(r, [0.282, 0.183, 0.436, 0.607]);
             ui::text(r, "CONTROLS", 0.308, 0.215, 0.027, LIME);
             ui::right(r, "RELEASE F6", 0.692, 0.222, 0.016, MIST);
             for (i, &(key, label)) in rows.iter().enumerate() {
@@ -591,6 +592,8 @@ impl Game {
                         "AIM"
                     } else if a.brain.goal == Goal::Cover {
                         "COV"
+                    } else if a.brain.free {
+                        "FRE"
                     } else {
                         "RDY"
                     };

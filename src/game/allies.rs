@@ -1142,9 +1142,22 @@ impl AllyManager {
 
     pub fn command_hold_selected(&mut self) {
         for ally in self.allies.iter_mut().filter(|a| a.selected) {
+            // Whoever is behind something, on the way there or away from it for a grenade, holds that place.
+            let (spot, goal, posted) = (ally.brain.spot, ally.brain.goal, ally.brain.posted);
             let at = ally.pos;
             ally.order(at, at);
+            if let Some(s) = spot.filter(|_| matches!(goal, Goal::Cover | Goal::Evade) || goal.moves()) {
+                (ally.brain.spot, ally.brain.goal, ally.brain.posted) = (Some(s), goal, posted);
+                (ally.order_pos, ally.order_center) = (Some(s.at), s.at);
+            }
         }
+    }
+
+    /// Lets the selected soldiers go up to closer cover on their own, or not. Returns what they do now.
+    pub fn toggle_free_selected(&mut self) -> Option<bool> {
+        let free = !self.allies.iter().find(|a| a.selected)?.brain.free;
+        self.allies.iter_mut().filter(|a| a.selected).for_each(|a| a.brain.free = free);
+        Some(free)
     }
 
     /// The player takes direct control: whoever is selected comes along, the rest hold their ground.

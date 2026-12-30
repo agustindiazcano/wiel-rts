@@ -255,7 +255,8 @@ By themselves, soldiers short of ammo (one spare magazine or less, or two and th
 | Selected soldiers prone | `Z` (again to stand them up) |
 | Take control of the selected unit, also a vehicle | `Enter` |
 | Have the camera follow the selection | `F` (again, or moving the camera, releases it) |
-| Hold position | `H` |
+| Hold position, keeping the cover they have | `H` |
+| Let them go up to closer cover on their own, or not | `Shift` + `H` |
 | Move the camera | `W` `A` `S` `D`, arrows or push the mouse to the edge |
 | Turn the camera and look up, up to the sky | Right click or middle button + drag |
 | Turn the camera | `Q` / `E` |

@@ -4376,7 +4376,12 @@ impl Game {
                 self.sound.click();
             }
         }
-        if command && (clicked == Some(KeyCode::KeyH) || self.input.is_key_just_pressed(KeyCode::KeyH)) {
+        if command && shift && self.input.is_key_just_pressed(KeyCode::KeyH) {
+            if let Some(free) = self.allies.toggle_free_selected() {
+                self.editor.say(if free { "SELECTED: MAY MOVE UP" } else { "SELECTED: KEEP THEIR COVER" });
+                self.sound.click();
+            }
+        } else if command && (clicked == Some(KeyCode::KeyH) || self.input.is_key_just_pressed(KeyCode::KeyH)) {
             self.allies.command_hold_selected();
             self.vehicles.halt_selected();
             if self.player_selected {

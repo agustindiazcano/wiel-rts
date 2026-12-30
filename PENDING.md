@@ -63,7 +63,7 @@
 - [ ] 🔴 **Phase 2: cover and soldiers** (one pull request per step):
   - [x] Diagnosis: fixed scenes and numbers (`drill`, `docs/TACTICS.md`).
   - [x] Ways of following (`F4`): close, by bounds and stay. One notice of what changed in the map, for cover and paths.
-  - [ ] 🔴 Stillness: who is in cover stays there but for a flank, a grenade, broken cover or an order; `H` keeps the cover.
+  - [x] Stillness: who is in cover stays there but for a flank, a grenade, broken cover or an order; `H` keeps the cover.
   - [ ] 🔴 Placing soldiers in the command view: right click for the place, drag to face.
   - [ ] 🟡 Lampposts, trees and signs that fall; more cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
   - [ ] 🟡 Crashes with mass; vehicles by zones and wrecks that stay.
