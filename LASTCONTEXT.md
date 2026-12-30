@@ -2,6 +2,12 @@
 
 > **Last updated**: 2026-12-30
 
+## Self-preservation scoped to uncovered soldiers (2026-12-30, branch `fix/squad-self-preservation`)
+- Scoped rule 1b in `src/game/squad.rs` to `b.spot.is_none() && !b.goal.moves()` so self-preservation no longer interrupts soldiers already in cover or dashing to a cover spot.
+- Isolated against `origin/main` (`d2765fe`) with `DRILL_SEEDS=12 DRILL_FOLLOW=bounds`: abandoned cover spots per fight dropped across all cover scenes (`Field/Still` 2.8 → 1.2, `Field/Moves` 6.4 → 3.7, `Field/Holds` 1.2 → 0.0, `Cars/Still` 4.6 → 2.8, `Cars/Moves` 7.4 → 3.9, `Street/Still` 1.0 → 0.1, `Street/Holds` 1.0 → 0.0), with zero extra heap allocations or cover searches.
+- Added `self_preservation_only_acts_when_uncovered_and_not_dashing_to_cover` in `src/game/tactics/tests.rs` (12/12 `WIEL_SEED=0..11`), verified `cargo check --all-targets`, and inspected headless captures from `sandbox/self_preservation_tour.txt` (`MEDIUM`, `TOASTER`, `PHOTOREAL`).
+- Next: step 10 (falling lampposts, trees and signs).
+
 ## Vehicles that roll over (2026-12-30, branch `feat/vehicle-rollover`)
 - Added `src/game/vehicles/rollover.rs` (`Tip` inline on `Vehicle`, zero heap allocations): center-of-mass height (`cg_height`) and Static Stability Factor (`half_width / cg_height`) by vehicle class, tumbling integration around the center of mass with exact rotated-box ground contact (`box_min_y`), settling flush on side (`±PI/2`) or roof (`±PI`).
 - Mass-based vehicle-vs-vehicle collisions (`Vehicle::collide_pair` in `Vehicles::crash`) and mass-weighted `ram_traffic`; inverse-mass blast rollover impulses in `Vehicles::blast` (nearby blasts flip light vehicles while 60t tanks stay upright); steep side-slope and high-speed sharp-turn tipping in `roll_on`.

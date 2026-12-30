@@ -103,7 +103,7 @@
   - [x] Placing soldiers in the command view: right click for the place, drag to face, with silhouettes. Three heights of cover.
   - [ ] 🟢 Whoever is left without cover may get a place of the formation in a hole between bags and crates, and stops a meter away (`formation_place`).
   - [ ] 🟢 Somebody flanked by the last bullets leaves the cover during a lull (`a_lull_does_not_take_them_out_of_their_cover_and_the_end_does` fails with some seeds, on `main` too).
-  - [ ] 🔴 The self-preservation of #134 undoes part of the stillness (`squad.rs`, rule 1b): places left in the field go from 0.8 to 10 per fight. Decide whether it only applies to whoever has no cover nor runs to one.
+  - [x] The self-preservation of #134 (`squad.rs`, rule 1b) now applies only to whoever has no cover and is not running to one (`fix/squad-self-preservation`): abandoned spots per fight dropped from 2.8 to 1.2 in `Field/Still` and 7.4 to 3.9 in `Cars/Moves` (`DRILL_SEEDS=12`, `BOUNDS`).
   - [ ] 🟡 Lampposts, trees and signs that fall; more cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
   - [ ] 🟡 Crashes with mass; vehicles by zones and wrecks that stay.
   - [ ] 🟢 Houses: damage that shows, furniture that breaks, creaks and fire.
