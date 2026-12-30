@@ -2381,7 +2381,7 @@ impl Game {
                 continue;
             }
             if b.foe {
-                self.rouse_parked(b.pos, radius * 0.7);
+                self.rouse_parked(b.pos, radius);
                 self.vehicles.blast(b.pos, radius, damage);
                 // Who it hurts is seen to with the rest of the hits of the enemy.
                 self.ordnance.burst(b.pos, fireball);
@@ -3483,6 +3483,9 @@ impl Game {
                 };
                 renderer.submit_hud_rect(0.25, 0.150, 0.50, 0.036, [0.30, 0.05, 0.02, 0.75]);
                 draw_text_centered(renderer, alarm.as_str(), 0.5, 0.158, 0.0078, 0.020, [1.0, 0.72, 0.30, 1.0]);
+            } else if car.on_side_or_roof() {
+                renderer.submit_hud_rect(0.30, 0.150, 0.40, 0.036, [0.24, 0.12, 0.02, 0.72]);
+                draw_text_centered(renderer, "OVERTURNED   ENTER: GET OUT", 0.5, 0.158, 0.0078, 0.020, [1.0, 0.82, 0.36, 1.0]);
             }
         } else if self.world.indoors(self.player.world_pos()) && !self.world.on_highway(self.player.world_pos()) {
             // Nothing to drive in there
@@ -3500,6 +3503,29 @@ impl Game {
                 renderer.submit_hud_rect(0.34, 0.105, 0.32, 0.040, [0.03, 0.05, 0.07, 0.55]);
                 let _ = write!(text, "ENTER: DRIVE {name}");
                 draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
+            } else if let Some(vi) = self.vehicles.overturned_near(feet) {
+                let car = &self.vehicles.list[vi];
+                let name = car.name();
+                match car.right_need() {
+                    Some(need) => {
+                        let have = self.righting_helpers(vi, true);
+                        renderer.submit_hud_rect(0.22, 0.105, 0.56, 0.040, [0.03, 0.05, 0.07, 0.60]);
+                        if have >= need {
+                            let _ = write!(text, "HOLD E: RIGHT {name} ({have}/{need})");
+                        } else {
+                            let _ = write!(text, "NEED {need} TO RIGHT {name} ({have}/{need}) — BRING SQUAD OR VEHICLE");
+                        }
+                        draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0074, 0.019, [1.0, 0.86, 0.42, 0.95]);
+                        if car.tip.righting > 0.0 {
+                            crate::game::ui::bar(renderer, [0.40, 0.148, 0.20, 0.010], car.tip.righting, crate::game::ui::AMBER);
+                        }
+                    }
+                    None => {
+                        renderer.submit_hud_rect(0.24, 0.105, 0.52, 0.040, [0.03, 0.05, 0.07, 0.60]);
+                        let _ = write!(text, "{name} OVERTURNED — PUSH WITH ANOTHER VEHICLE");
+                        draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0074, 0.019, [1.0, 0.72, 0.36, 0.95]);
+                    }
+                }
             }
             if self.player.can_climb(&self.world) {
                 renderer.submit_hud_rect(0.34, 0.148, 0.32, 0.030, [0.03, 0.05, 0.07, 0.55]);
@@ -3698,7 +3724,7 @@ impl Game {
     fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.noise(at, senses::EXPLOSION);
         self.nav.tactical.stamp_blast(Vec2::new(at.x, at.z), radius * 1.4, 140);
-        self.rouse_parked(at, radius * 0.7);
+        self.rouse_parked(at, radius);
         self.vehicles.blast(at, radius, damage);
         self.lab.blast(at);
         self.limp.blast(at, radius);

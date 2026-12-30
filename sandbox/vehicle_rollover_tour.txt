@@ -1,0 +1,29 @@
+# Saloon upright, rolled onto its side, onto its roof, burning overturned, and HUD prompt (--maps sandbox/out/empty)
+map station
+fixeddt 0.016
+god on
+quiet
+hud off
+gfx toaster
+cam pose -5.5 2.6 8.5 -12 0.9 2
+frames 8
+screenshot sandbox/out/vroll_0_upright_toaster.png
+gfx photoreal
+frames 8
+screenshot sandbox/out/vroll_1_upright_photoreal.png
+garage flip
+frames 10
+garage
+screenshot sandbox/out/vroll_2_side_photoreal.png
+gfx toaster
+frames 8
+screenshot sandbox/out/vroll_3_side_toaster.png
+gfx photoreal
+garage flip roof
+frames 10
+garage
+screenshot sandbox/out/vroll_4_roof_photoreal.png
+garage burn
+frames 210
+garage
+screenshot sandbox/out/vroll_5_roof_burn.png

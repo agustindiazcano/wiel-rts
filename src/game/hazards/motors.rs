@@ -88,8 +88,10 @@ impl Game {
             let (v, speed) = (*v, v.speed());
             if v.on_fire() && (speed < 3.0 || flare == Flare::Blast) {
                 self.bail_out(i, flare == Flare::Blast);
+            } else if v.on_side_or_roof() && (v.kind.shows_driver() || speed < 3.0) {
+                self.bail_out(i, v.kind.shows_driver());
             }
-            let up = car.pos + Vec3::Y * car.roof() * 0.6;
+            let up = if car.overturned() { car.center() } else { car.pos + Vec3::Y * car.roof() * 0.6 };
             match flare {
                 Flare::Lit => self.hazards.events.push(Event::Lit(up)),
                 Flare::Blast => {
