@@ -1,6 +1,13 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-29
+> **Last updated**: 2026-12-30
+
+## Craters no longer shade the ground twice (2026-12-30, branch `perf/crater-ground`, engine `v0.1.25`)
+- The coarse ground under the craters is sunk 8 m, not removed. It was drawn first, so its pixels were shaded and then covered. The engine now draws terrain meshes from the last `MeshId` to the first: **what lies over a ground goes after it in `MeshId`**.
+- `sandbox/bench_ground_order.txt`, forty craters all over the screen, LOW, 1280x720, UHD 620, medians of 6 blocks A B B A: they cost 19.1 ms before and 4.8 now. From afar, 8 blocks: some 0.8 ms less, within the noise of 2.
+- Ruled out with four clean runs: the hexagons of the earth texture, triangles and shadows. What `LASTCONTEXT` and `PENDING` said about the hexagons came from one run.
+- `gpucull` stays off on SNOW TOWN: four clean runs, never faster.
+- Captures: 12 pixels at most change in TOASTER and plain PHOTOREAL, by 1 or 2 levels. LOW and HIGH differ between two captures of the same order, so they were only compared by eye. Not played by hand.
 
 ## A village made live by an agent (2026-12-29, branch `fix/made-map-buildings`)
 - Bunkers, barracks, armories and infirmaries placed in the map editor could not be seen, in the editor nor in the battle: `World::render` only drew `World::built` on the open maps. It draws it on every map now.

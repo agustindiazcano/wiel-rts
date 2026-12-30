@@ -99,8 +99,10 @@
   - [ ] 🟡 Measure flights and falling buildings with nothing else running. The one of flights was taken while the PC was building.
   - [x] Test that companions free whoever is held down (`companions_free_whoever_is_under_a_hostile_sooner`).
   - [x] Distant houses as a single mesh, 70 m away and more (`perf/snowtown-draw`, `town far METERS|0`).
-  - [ ] 🟡 Forty craters in sight cost some 7 ms per frame on SNOW TOWN in LOW (1280x720). Their triangles and shadows hardly count: without pixels the main pass takes the same with and without them. In the only clean run so far, the difference goes away with `gfx set hexblend 0` (the hexagons that hide the repetition of the earth texture). Confirm it with more runs of `sandbox/bench_crater_parts.txt`, then use the plain texture from afar. Goal: 3 ms.
-  - [ ] 🟡 Measure in ms what the distant houses save, and `gpucull` again (`sandbox/bench_snowtown_cull.txt`), with nothing else running: other games and builds spoiled every try of 2026-12-29.
+  - [x] Craters drawn before the ground under them (engine `v0.1.25`, `omit order` for the old order). The hexagons of the texture were not the cause: the coarse ground, sunk under the craters, was shaded and then covered.
+  - [ ] 🟡 Craters all over the screen still cost 4.8 ms in LOW (19.1 before); the goal is 3. The village seen from afar has no clear gain. Suspect, not measured: tiny triangles shade their borders twice.
+  - [x] `gpucull` measured again on SNOW TOWN: it stays off (the same from above, 2.2 and 2.8 ms slower from the street and behind a house).
+  - [ ] 🟡 Measure in ms what the distant houses save (`town far 0` against `70`, in turns).
   - [ ] 🟢 Ragdolls go through each other. Rex, queen, tyrant, worm, squid, sentinel, walker, harpy, lurker and sower still fall as before.
   - [x] Ragdolls: wake up when the floor goes away, pushed by vehicles, and creatures with another skeleton.
 - [ ] 🟢 **Shadow of the smoke on the ground**: from the command view it would say how high a plume is.
