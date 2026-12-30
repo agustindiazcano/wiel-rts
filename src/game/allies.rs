@@ -741,7 +741,7 @@ pub struct AllyManager {
     pub recruits: bool,
     pub squad: Squad,
     /// Where the wounded left blood, until somebody paints it.
-    pub stains: Vec<Vec3>,
+    pub stains: Vec<(Vec3, Vec2)>,
     /// The player lies wounded, and who goes for them.
     pub leader_down: bool,
     pub helper: Option<usize>,
@@ -1556,9 +1556,19 @@ impl AllyManager {
                 };
                 c.way(ally.feet(), goal, rank)
             });
+            // Burning panic: a soldier caught on fire sprints erratically until the flames go out!
+            let burning_panic = ally.harm.status.burning() && !ally.harm.crippled();
             // Medics go to their patient; the rest hold an RTS order or follow the player in a ring.
             let mut wanted = None;
-            let seek_vel = if let Some(way) = apart {
+            let seek_vel = if burning_panic {
+                let phase = ally.harm.status.fire * 3.3 + i as f32 * 2.1;
+                ally.yaw += phase.sin() * 2.5 * dt;
+                let dir = Vec2::new(ally.yaw.sin(), ally.yaw.cos());
+                if ally.vel.length() < 0.6 {
+                    ally.yaw += 2.1;
+                }
+                dir * (gait::SPRINT * 1.05)
+            } else if let Some(way) = apart {
                 match way {
                     Way::Stay => Vec2::ZERO,
                     Way::Toward(dir) => dir * if ally.run || ally.order_pos.is_none() { gait::SPRINT * 0.85 } else { steady },

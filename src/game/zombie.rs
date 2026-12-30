@@ -575,7 +575,7 @@ pub struct ZombieManager {
     /// Active `(hostile_idx, prey_idx)` pairs where a predator has pinned a victim to the ground.
     pub pins: Vec<(usize, usize)>,
     /// Where the wounded left blood, until somebody paints it.
-    pub stains: Vec<Vec3>,
+    pub stains: Vec<(Vec3, Vec2)>,
     /// Macro Pack Tactical Director (attrition reorganization + Dead Space Ambush Director).
     pub director: TacticalDirector,
     /// Round-robin cursor & frame counter for staggered meso AI think budgets and LOD.
@@ -1062,6 +1062,12 @@ impl ZombieManager {
     /// Zero-allocation iterator helper invoking `f(head_world_pos, hp_ratio)` for every
     /// alive zombie that has taken damage.
     #[inline]
+    #[cfg(test)]
+    pub fn burning_at(&self, i: usize) -> bool {
+        self.flesh.get(i).is_some_and(|f| f.harm.status.burning())
+    }
+
+    #[cfg(test)]
     pub fn for_each_damaged(&self, mut f: impl FnMut(Vec3, f32)) {
         let len = self.death_timer.len();
         for i in 0..len {
@@ -1852,6 +1858,28 @@ impl ZombieManager {
                 if self.step_burrow_ambush(i, dt, world) {
                     continue;
                 }
+            }
+
+            // Burning panic: organic hostiles (soldiers, zombies, aliens) caught on fire run erratically
+            // until the flames burn out (or they hit water), unable to aim or attack calmly.
+            if self.flesh[i].harm.status.burning() && !kind.is_machine() && !self.boss[i] && self.stagger[i] <= 0.0 && !self.flesh[i].harm.crippled() {
+                let phase = self.flesh[i].harm.status.fire * 3.1 + i as f32 * 1.9;
+                let turn = phase.sin() * 2.4 * dt;
+                self.yaw[i] += turn;
+                let dir = Vec2::new(self.yaw[i].sin(), self.yaw[i].cos());
+                let spd = (self.speed[i] * 1.38).max(4.4);
+                let feet = self.feet(i);
+                let next = world.settle(pos + dir * spd * dt, self.radius[i], feet.y);
+                let moved = next.distance(pos);
+                if moved < spd * dt * 0.25 {
+                    // Bounce off walls/obstacles while panicking
+                    self.yaw[i] += 2.15;
+                }
+                self.tread(i, next, feet.y, world, dt);
+                (self.pos_x[i], self.pos_z[i]) = next.into();
+                (self.vel_x[i], self.vel_z[i]) = ((next - pos) / dt.max(1e-3)).into();
+                self.walk_phase[i] += dt * spd * 2.8;
+                continue;
             }
 
             // Decay suppression for non-soldiers too (soldiers decay it inside their fire block).
@@ -3470,6 +3498,9 @@ impl ZombieManager {
             let killed = self.hurt(i, hit);
             if open > 0.5 {
                 self.rend(i, center, hit, share, killed);
+            }
+            if !killed && !self.kind[i].is_machine() && open > 0.35 && share < 0.90 {
+                self.flesh[i].harm.status.ignite();
             }
             if !killed && self.can_fly(i) {
                 if let Level::Thrown(v) = shock.level(self.feet(i) + Vec3::Y, share, open, kilos, hit / self.max_hp[i].max(1.0), false) {

@@ -3353,6 +3353,16 @@ impl Game {
         self.camera.add_shake(0.45 * near, 0.25);
         self.blast_growths(at, radius, damage);
         self.zombies.blast(at, radius, damage, &self.world, &mut self.flame_hits_buf);
+        // Explosions can also ignite surviving allies and the unarmored player nearby.
+        let blast_xz = Vec2::new(at.x, at.z);
+        for ally in &mut self.allies.allies {
+            if ally.is_up() && ally.seat.is_none() && ally.pos.distance(blast_xz) < radius * 0.80 && self.world.in_sight(at + Vec3::Y * 0.3, ally.feet() + Vec3::Y * 1.0) {
+                ally.harm.status.ignite();
+            }
+        }
+        if self.player.alive && !self.suit.on && self.player.aboard.is_none() && self.player.position.distance(blast_xz) < radius * 0.75 && self.world.in_sight(at + Vec3::Y * 0.3, self.player.world_pos() + Vec3::Y * 1.0) {
+            self.player.harm.status.ignite();
+        }
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];
             if hit.killed {
@@ -3419,6 +3429,16 @@ impl Game {
             self.camera.add_shake(0.24 * near, 0.14);
         }
         self.zombies.blast(at, radius, damage, &self.world, &mut self.flame_hits_buf);
+        // Explosions can also ignite surviving allies and the unarmored player nearby.
+        let blast_xz = Vec2::new(at.x, at.z);
+        for ally in &mut self.allies.allies {
+            if ally.is_up() && ally.seat.is_none() && ally.pos.distance(blast_xz) < radius * 0.80 && self.world.in_sight(at + Vec3::Y * 0.3, ally.feet() + Vec3::Y * 1.0) {
+                ally.harm.status.ignite();
+            }
+        }
+        if self.player.alive && !self.suit.on && self.player.aboard.is_none() && self.player.position.distance(blast_xz) < radius * 0.75 && self.world.in_sight(at + Vec3::Y * 0.3, self.player.world_pos() + Vec3::Y * 1.0) {
+            self.player.harm.status.ignite();
+        }
         let mut killed = false;
         for i in 0..self.flame_hits_buf.len() {
             let hit = self.flame_hits_buf[i];
@@ -3858,23 +3878,33 @@ impl Game {
                 self.effects.splatter_wall(wall_at, normal, radius, kind);
             }
         }
-        // EBT-style slowly expanding death pool + directional exit-wound splatter behind the target!
-        if heavy {
-            let gy = terrain_height(hit_pos.x, hit_pos.z);
-            if (hit_pos.y - gy).abs() < 3.0 {
+        // Glossy reflective 3D liquid blood / acid / oil pools on the floor!
+        // Heavy hits (kills/headshots) seep into a wide expanding death pool + exit-wound streak;
+        // non-lethal hits still leave a crisp directional wet splatter so every shot looks liquid.
+        let gy = terrain_height(hit_pos.x, hit_pos.z);
+        if (hit_pos.y - gy).abs() < 3.0 {
+            let dir_xz = Vec2::new(fwd.x, fwd.z).normalize_or(Vec2::Y);
+            if heavy {
                 let pool_r = match kind {
                     effects::BloodKind::MachineOil => rng.gen_range(0.85..1.25),
                     effects::BloodKind::AlienAcid => rng.gen_range(0.85..1.30),
-                    _ => rng.gen_range(0.90..1.40),
+                    _ => rng.gen_range(0.95..1.45),
                 };
                 self.gore.stain_pool(Vec3::new(hit_pos.x, gy, hit_pos.z), pool_r, kind);
-                let dir_xz = Vec2::new(fwd.x, fwd.z).normalize_or(Vec2::Y);
                 let behind = hit_pos + Vec3::new(dir_xz.x, 0.0, dir_xz.y) * rng.gen_range(0.85..1.75);
                 let bgy = terrain_height(behind.x, behind.z);
                 if (bgy - gy).abs() < 1.0 {
                     self.gore.stain_splatter(Vec3::new(behind.x, bgy, behind.z), rng.gen_range(0.45..0.78), dir_xz, kind);
                 }
+            } else {
+                let spot = hit_pos + Vec3::new(dir_xz.x, 0.0, dir_xz.y) * rng.gen_range(0.25..0.85);
+                let sgy = terrain_height(spot.x, spot.z);
+                if (sgy - gy).abs() < 1.0 {
+                    self.gore.stain_splatter(Vec3::new(spot.x, sgy, spot.z), rng.gen_range(0.30..0.52), dir_xz, kind);
+                }
             }
+        }
+        if heavy {
             // Close-quarters kill/headshot splashes EBT blood droplets onto the camera lens!
             let cam_d2 = hit_pos.distance_squared(self.camera.eye_position());
             if cam_d2 < 5.5 * 5.5 {
@@ -3938,7 +3968,8 @@ impl Game {
             } else {
                 self.effects.spawn_tracer(muzzle, at, true);
             }
-            self.effects.acid_blood = false;
+            let alien_map = matches!(self.world.map_id, MapId::AlienHive | MapId::Terraformation | MapId::HiveWorld | MapId::Chimera | MapId::Vault);
+            self.effects.acid_blood = alien_map;
             self.effects.spawn_blood(at, -dir_xz, false);
             self.sound.play(Sfx::HitFlesh, at);
             return None;
@@ -5764,6 +5795,34 @@ mod editor_tests {
         game.menu.ask(MenuAction::Leave, false);
         press(&mut game, KeyCode::Enter);
         assert!(game.menu.open && game.menu.front && game.map_id() == front::SCENES[1].map);
+    }
+
+    #[test]
+    fn explosion_ignites_survivors_and_burning_units_panic_run() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.switch_map(MapId::EarthOutpost);
+        game.zombies.reset();
+        game.zombies.hold = true;
+        // Spawn a tough zombie/brute and an ally near an explosion that wounds without killing
+        let spot = Vec2::new(6.0, 6.0);
+        game.zombies.settle(spot, ZombieKind::Brute, 0);
+        game.allies.enlist(0, Vec2::new(8.0, 6.0), 0.0);
+        let z0 = game.zombies.position(0);
+        let a0 = game.allies.allies[0].pos;
+        game.detonate(Vec3::new(7.0, 0.2, 10.0), 6.5, 45.0);
+        assert!(game.zombies.burning_at(0), "explosion should ignite surviving organic hostile");
+        assert!(game.allies.allies[0].harm.status.burning(), "explosion should ignite nearby ally");
+        // Step 1.5 seconds: both burning units should panic-run away from their starting spots
+        for _ in 0..75 {
+            game.step(0.02, 1280.0, 720.0);
+        }
+        assert!(game.zombies.position(0).distance(z0) > 1.5, "burning hostile should panic-run");
+        assert!(game.allies.allies[0].pos.distance(a0) > 1.5, "burning ally should panic-run");
+        // After fire burns out (~4.5s total), flames extinguish
+        for _ in 0..200 {
+            game.step(0.02, 1280.0, 720.0);
+        }
+        assert!(!game.allies.allies[0].harm.status.burning(), "fire should eventually extinguish");
     }
 
     #[test]

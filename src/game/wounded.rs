@@ -36,8 +36,8 @@ const STUNNED: f32 = 1.3;
 const STRENGTH: f32 = 14.0;
 /// Bled to this share of `BLEED_OUT`, nobody moves any more.
 const FAINT: f32 = 0.3;
-/// Meters between two stains of blood.
-const DRIP: f32 = 0.45;
+/// Meters between overlapping blood drag smear segments.
+const DRIP: f32 = 0.18;
 /// Seconds without getting any closer until it gives up.
 const STUCK: f32 = 0.6;
 
@@ -126,7 +126,7 @@ impl Ally {
     }
 
     /// One frame on the ground. `waits`: somebody is about to take them. Returns the velocity.
-    pub(super) fn lie_wounded(&mut self, dt: f32, waits: bool, world: &World, stains: &mut Vec<Vec3>) -> Vec2 {
+    pub(super) fn lie_wounded(&mut self, dt: f32, waits: bool, world: &World, stains: &mut Vec<(Vec3, Vec2)>) -> Vec2 {
         let belly = matches!(self.vital, Vital::Down(_)) && self.treatable() && self.healing <= 0.0;
         let turn = if belly { 2.6 } else { -1.8 };
         self.crawl.turned = (self.crawl.turned + turn * dt).clamp(0.0, 1.0);
@@ -151,7 +151,8 @@ impl Ally {
         self.yaw = turn_to(self.yaw, vel, dt);
         self.walk_phase += dt * PACE * 5.0;
         if self.crawl.moved(dt, was.distance(self.pos)) && stains.len() < stains.capacity() {
-            stains.push(self.feet() - Vec3::new(self.yaw.sin(), 0.0, self.yaw.cos()) * 0.6);
+            let dir = Vec2::new(self.yaw.sin(), self.yaw.cos());
+            stains.push((self.feet() - Vec3::new(dir.x, 0.0, dir.y) * 0.45, dir));
         }
         vel
     }
@@ -332,15 +333,20 @@ impl Game {
         self.player.help = self.player.down.is_some() || free && self.somebody_left();
         self.allies.leader_down = self.player.down.is_some();
         for k in 0..self.allies.stains.len() {
-            self.effects.smear(self.allies.stains[k]);
+            let (at, dir) = self.allies.stains[k];
+            self.gore.stain_drag(at, dir, super::effects::BloodKind::Human);
+            self.effects.smear(at);
         }
         self.allies.stains.clear();
         for k in 0..self.zombies.stains.len() {
-            self.effects.smear(self.zombies.stains[k]);
+            let (at, dir) = self.zombies.stains[k];
+            self.gore.stain_drag(at, dir, super::effects::BloodKind::Human);
+            self.effects.smear(at);
         }
         self.zombies.stains.clear();
         let alone = self.player.down.is_some() && !self.somebody_left();
         let at = self.player.world_pos();
+        let pdir = self.player.forward_xz();
         let Some(d) = &mut self.player.down else {
             return;
         };
@@ -351,6 +357,7 @@ impl Game {
         }
         if d.drip > DRIP {
             d.drip = 0.0;
+            self.gore.stain_drag(at, pdir, super::effects::BloodKind::Human);
             self.effects.smear(at);
         }
         if d.left <= 0.0 || alone || self.helpless.quit >= GIVE_UP {

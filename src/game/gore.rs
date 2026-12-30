@@ -22,9 +22,9 @@ const STAYS: f32 = 28.0;
 const STAIN_STAYS: f32 = 85.0;
 const GRAVITY: f32 = 13.0;
 /// EBT-inspired deep arterial crimson (fresh wet blood, oxidizes darker over time).
-const RED: [f32; 3] = [0.24, 0.008, 0.007];
+const RED: [f32; 3] = [0.16, 0.0025, 0.0025];
 /// Thick dark coagulated necrotic burgundy-maroon.
-const ZOMBIE_RED: [f32; 3] = [0.13, 0.006, 0.008];
+const ZOMBIE_RED: [f32; 3] = [0.085, 0.002, 0.003];
 const ACID: [f32; 3] = [0.32, 0.48, 0.03];
 const OIL: [f32; 3] = [0.014, 0.014, 0.020];
 
@@ -105,10 +105,11 @@ impl Gore {
 
     #[allow(clippy::too_many_arguments)]
     fn push_stain(&mut self, at: Vec3, size: f32, color: [f32; 3], grow_secs: f32, yaw: f32, stretch: f32, oxidizes: bool) {
-        if self.stains.iter().any(|s| s.at.distance_squared(at) < 0.10 && s.size >= size) {
+        let min_d2 = if stretch > 2.0 { 0.018 } else { 0.10 };
+        if self.stains.iter().any(|s| s.at.distance_squared(at) < min_d2 && s.size >= size * 0.9) {
             return;
         }
-        let stain = Stain { at, size, color, age: 0.0, grow_secs: grow_secs.max(0.1), yaw, stretch, oxidizes };
+        let stain = Stain { at, size, color, age: 0.0, grow_secs: grow_secs.max(0.05), yaw, stretch, oxidizes };
         if self.stains.len() < MOST_STAINS {
             self.stains.push(stain);
         } else if let Some(old) = self.stains.iter_mut().max_by(|a, b| a.age.total_cmp(&b.age)) {
@@ -143,6 +144,15 @@ impl Gore {
         let yaw = d.x.atan2(d.y);
         let oxidizes = matches!(kind, BloodKind::Human | BloodKind::Zombie);
         self.push_stain(at, size, Self::kind_color(kind), 0.28, yaw, 1.68, oxidizes);
+    }
+
+    /// Continuous smeared blood trail left by a crawling wounded soldier or a dragged body.
+    /// Tightly overlapped, heavily elongated glossy streak aligned along `dir_xz`.
+    pub fn stain_drag(&mut self, at: Vec3, dir_xz: Vec2, kind: BloodKind) {
+        let d = dir_xz.normalize_or(Vec2::Y);
+        let yaw = d.x.atan2(d.y);
+        let oxidizes = matches!(kind, BloodKind::Human | BloodKind::Zombie);
+        self.push_stain(at, 0.26, Self::kind_color(kind), 0.08, yaw, 3.1, oxidizes);
     }
 
     /// Somebody in uniform, whole.
@@ -216,7 +226,12 @@ impl Gore {
             return;
         }
         let human = t.kind.beast().is_none() && !t.xeno;
-        let blood = if t.xeno || matches!(t.kind, Scarab | Mantis | Tyrant | Queen) { ACID } else { ZOMBIE_RED };
+        let blood = match BloodKind::of_hostile(t.kind, t.xeno) {
+            BloodKind::AlienAcid => ACID,
+            BloodKind::Human => RED,
+            BloodKind::MachineOil => OIL,
+            BloodKind::Zombie => ZOMBIE_RED,
+        };
         if t.kind.beast().is_some() {
             // Nothing of theirs comes apart in whole pieces.
             return self.guts(t.feet, t.yaw, t.from, t.scale.clamp(0.8, 2.2), if t.whole { 12 } else { 3 }, blood);
@@ -318,16 +333,12 @@ impl Gore {
             } else {
                 1.0
             };
-            let at = s.at + Vec3::Y * (0.006 + 0.0005 * (k % 16) as f32);
+            let at = s.at + Vec3::Y * (0.004 + 0.0005 * (k % 16) as f32);
             let sx = r / s.stretch.sqrt();
             let sz = r * s.stretch.sqrt();
             let m = Mat4::from_scale_rotation_translation(Vec3::new(sx, 1.0, sz), Quat::from_rotation_y(s.yaw), at);
-            renderer.submit(
-                MeshId::Puddle,
-                InstanceRaw::new(m, [s.color[0] * dry, s.color[1] * dry, s.color[2] * dry, 1.0]),
-                at,
-                sz + 0.2,
-            );
+            let col = [s.color[0] * dry, s.color[1] * dry, s.color[2] * dry, 1.0];
+            renderer.submit(MeshId::Puddle, InstanceRaw::new(m, col), at, sz + 0.2);
         }
         for g in &self.gibs {
             if g.pos.distance_squared(eye) > 110.0 * 110.0 {
@@ -347,15 +358,7 @@ impl Game {
         for k in 0..self.zombies.torn.len() {
             let t = self.zombies.torn[k];
             self.gore.hostile(&t, self.world.map_id);
-            let kind = if t.kind.is_machine() {
-                BloodKind::MachineOil
-            } else if t.kind == ZombieKind::Soldier {
-                BloodKind::Human
-            } else if t.xeno || matches!(t.kind, ZombieKind::Scarab | ZombieKind::Mantis | ZombieKind::Tyrant | ZombieKind::Queen) {
-                BloodKind::AlienAcid
-            } else {
-                BloodKind::Zombie
-            };
+            let kind = BloodKind::of_hostile(t.kind, t.xeno);
             self.effects.spawn_gore_burst(t.feet + Vec3::Y * 0.6 * t.scale, t.from, t.scale, kind);
         }
         self.zombies.torn.clear();

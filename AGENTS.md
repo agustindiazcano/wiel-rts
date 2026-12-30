@@ -41,6 +41,22 @@ The tools: [Rust](https://www.rust-lang.org/) and a C compiler for the kernels o
 
 This is not a permission for everything: publishing, merging, and deleting work or saved maps are still the author's decision.
 
+## Maps and Scenes: the Agent Makes Them, With the Author Watching
+The game has a map editor with controls of its own for an AI: a layer, a drone that shows where it works, brushes, undo and pictures. **You can open the editor and make a whole map yourself**: ground, roads, buildings, units, waves, weather, and try it. How: [docs/MAP_AGENT.md](docs/MAP_AGENT.md).
+
+1. **Choose the way.** If the author says "editor", or that they want to watch, open it at once and do not ask. If the request does not say how, ask once, with these options:
+   - **The editor, live** (the usual one): a map to play or to try something. The author sees each change in the window.
+   - **A map in code** (`src/game/world/`): when it needs rules, missions or buildings that the editor does not have.
+   - **A scene in code**, for a video or a cinematic: see below.
+2. **Read the request for who fights.** "Enemies with weapons" or "soldiers" is `make set enemy_waves soldiers`; `own_mix` starts with infected. If it is not clear who comes, ask in the same question.
+3. **Work in the window, by steps**, with `agent show` before each one, and not in a hidden game that is shown at the end. Try the steps first with `--headless` and `--maps` in an empty folder.
+4. **Never replace a map of the author**: look in `maps/` for a free number before `make new N`.
+5. **Look at the result**: a capture in the editor and others of the battle. What was placed and is not seen is a bug to fix, not to hide.
+
+**Scenes for videos** are written as code too. The agent writes what they need, without waiting for a tool:
+- A short one is a script of `sandbox/`: `fixeddt 0.0333`, `hud off`, `cam pose` for each shot and `order`, `spawn`, `explode` for what happens. A video is `frames 1` and a numbered `screenshot` each time, written by a small Python script (`sandbox/graphics_shots.py` is an example), and joined with `ffmpeg` at 30 fps.
+- One that stays in the game is a module such as `touchdown.rs` or `assault.rs`: shots and actors by time, paths with `track.rs`, `seek S` to go to any second, and a tour in `sandbox/`.
+
 ## Mandatory Session Start and End Protocol
 1. **When starting ANY session**: read [PENDING.md](PENDING.md) and [LASTCONTEXT.md](LASTCONTEXT.md) before planning or touching code.
 2. **When closing a milestone or session**: update both.

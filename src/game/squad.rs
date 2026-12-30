@@ -566,7 +566,8 @@ impl Squad {
             b.think = THINK;
             self.starved = false;
             let close = biters.filter(|c| evade::wants(c, comfort, b.goal == Goal::Evade));
-            self.choose(i, &mut b, allies, leader, anchor, close, world, nav);
+            let risk = zombies.danger_at(a.feet(), world);
+            self.choose(i, &mut b, allies, leader, anchor, close, risk, world, nav);
             // No search left in this frame: the first ones do not take the turn of the rest.
             if self.starved {
                 b.think = 0.0;
@@ -595,9 +596,10 @@ impl Squad {
             (b.goal, b.since, b.beat) = (Goal::Cover, 0.0, 0.0);
         }
 
-        // Behind cover: up to shoot, down to reload or when the bullets come close.
+        // Behind cover: up to shoot, down to reload, when low HP under fire, or when bullets come close.
         if let Some(s) = b.spot.filter(|_| b.goal == Goal::Cover) {
-            let hidden = self.armed && (b.pressure > 0.65 || !b.supporting && {
+            let hurt_duck = a.hp < a.max_hp * 0.40 && b.pressure > 0.28;
+            let hidden = hurt_duck || self.armed && (b.pressure > 0.65 || !b.supporting && {
                 // A share of the time up; the less, the more fire it takes.
                 let cycle = 3.4;
                 let up = 2.4 - 1.2 * b.pressure;
@@ -634,7 +636,7 @@ impl Squad {
 
     /// The most urgent goal that applies to soldier `i`.
     #[allow(clippy::too_many_arguments)]
-    fn choose(&mut self, i: usize, b: &mut Brain, allies: &[Ally], leader: Leader, anchor: Vec2, biters: Option<Biters>, world: &World, nav: &Nav) {
+    fn choose(&mut self, i: usize, b: &mut Brain, allies: &[Ally], leader: Leader, anchor: Vec2, biters: Option<Biters>, risk: f32, world: &World, nav: &Nav) {
         let a = &allies[i];
         let ordered = a.order_pos.is_some();
         // Sent there or told to stay: it does not go far from it.
@@ -683,6 +685,34 @@ impl Squad {
                 None => Goal::Escort,
             };
             return;
+        }
+        // 1b. Self-preservation: if exposed (not in cover) and facing high danger or badly hurt,
+        // prioritize taking nearby cover or falling back instead of suiciding in the open,
+        // while keeping at least one healthy teammate laying down covering fire.
+        let hurt = a.hp < a.max_hp * 0.50;
+        let endangered = b.goal != Goal::Cover && !b.hold && !self.holds_fire() && (risk >= 2.6 || (hurt && (risk >= 1.2 || b.pressure > 0.35)));
+        if endangered {
+            let up = allies.iter().filter(|o| o.ready()).count();
+            let movers = allies.iter().enumerate().filter(|(k, o)| *k != i && o.ready() && o.brain.goal.moves()).count();
+            let may_move = hurt || up <= 1 || movers + 1 < up;
+            if let Some(threat) = self.threat.filter(|_| may_move) {
+                if a.lift == 0.0 && !b.manual && !world.indoors(a.feet()) && !world.town.as_ref().is_some_and(|t| t.inside(a.feet()).is_some()) {
+                    if let Some(s) = self.search(i, allies, threat, a.pos, 11.0, 0.0, world, nav) {
+                        (b.spot, b.goal, b.posted, b.interim, b.since) = (Some(s), Goal::Dash, false, ordered, 0.0);
+                        return;
+                    }
+                }
+                // No cover reachable: fall back tactically when heavily outnumbered or critically hurt
+                if risk >= 3.2 || (a.hp < a.max_hp * 0.35 && risk >= 1.6) {
+                    let away = Biters { nearest: 4.0, away: (a.pos - threat).normalize_or(Vec2::Y) };
+                    if let Some(to) = evade::way_out(&away, a.feet(), anchor, YIELD, nav) {
+                        b.go = Some(to);
+                        (b.goal, b.spot, b.posted) = (Goal::Evade, None, false);
+                        self.say(a.role, Say::FallingBack);
+                        return;
+                    }
+                }
+            }
         }
         // 2. The player is being chased: the two that are closest go.
         if let Some(chaser) = self.chased.filter(|_| !fixed && !self.holds_fire()) {

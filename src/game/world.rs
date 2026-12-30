@@ -1249,7 +1249,6 @@ impl World {
         }
         if let Some(open) = &self.open {
             open.render(renderer);
-            self.built.render(renderer, !self.roof_hidden, crate::game::graphics::object_reach(renderer, [240.0, 330.0]));
             self.barriers.render(renderer);
             self.render_far_apart(renderer);
         } else if let Some(valley) = &self.valley {
@@ -1259,6 +1258,8 @@ impl World {
             self.barriers.render(renderer);
             self.render_whole(renderer, scoped);
         }
+        // Maps made in the editor have buildings too; on the others the list is empty.
+        self.built.render(renderer, !self.roof_hidden, crate::game::graphics::object_reach(renderer, [240.0, 330.0]));
         self.render_loose(renderer);
         self.render_lamps(renderer, time);
         for f in &self.fires {
