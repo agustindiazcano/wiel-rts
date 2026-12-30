@@ -142,7 +142,7 @@ impl Building {
             2 => -v,
             _ => Vec2::new(v.y, -v.x),
         };
-        Vec3::new(q.x, p.y, q.y)
+        Vec3::new(q.x, p.y - self.base, q.y)
     }
 }
 
@@ -340,7 +340,7 @@ impl Town {
             let mut hits: Vec<(usize, f32)> = Vec::new();
             for (n, q) in p.list.iter().enumerate() {
                 let hp = b.wreck.as_ref().map_or(q.hp, |w| w.hp[n]);
-                if hp <= 0.0 || hp.is_infinite() || q.solid != Solid::Body || q.lo.y > at.y + 2.2 || q.hi.y < at.y + STEP {
+                if hp <= 0.0 || hp.is_infinite() || q.solid != Solid::Body || q.lo.y > at.y - b.base + 2.2 || q.hi.y < at.y - b.base + STEP {
                     continue;
                 }
                 let c = b.boxed(q.lo, q.hi);
@@ -361,10 +361,10 @@ impl Town {
         if !self.ruins.any {
             return;
         }
-        let Some(i) = self.at(Vec2::new(at.x, at.z)).filter(|i| self.is_open(*i, (at.y / STOREY).max(0.0) as usize)) else { return };
+        let Some(i) = self.at(Vec2::new(at.x, at.z)).filter(|i| self.is_open(*i, self.buildings[*i].storey(at.y))) else { return };
         let b = &self.buildings[i];
         let (p, local) = (panels(b.kind), b.local(at));
-        let (from, to) = p.floors[((at.y / STOREY).max(0.0) as usize).min(FLOORS - 1)];
+        let (from, to) = p.floors[b.storey(at.y).min(FLOORS - 1)];
         let hp = &b.wreck.as_ref().expect("an open floor").hp;
         let on = |q: &Panel| q.solid == Solid::Body && local.clamp(q.lo, q.hi).distance_squared(local) < 0.01;
         if let Some(n) = (from as usize..to as usize).find(|&n| hp[n] > 0.0 && on(&p.list[n])) {
@@ -563,7 +563,7 @@ impl Town {
         for &(storey, host, slot) in &p.signs {
             if w.open >> storey & 1 == 1 && (host == NOBODY || w.hp[host as usize] > 0.0) {
                 let center = (b.lo + b.hi) * 0.5;
-                w.shown.push((MeshIndex(first_mesh() + panels::sign(slot)), b.instance.with_color([1.0; 4]), Vec3::new(center.x, storey as f32 * STOREY + 1.6, center.y), (b.hi - b.lo).length() * 0.5 + 2.0, true));
+                w.shown.push((MeshIndex(first_mesh() + panels::sign(slot)), b.instance.with_color([1.0; 4]), Vec3::new(center.x, b.base + storey as f32 * STOREY + 1.6, center.y), (b.hi - b.lo).length() * 0.5 + 2.0, true));
             }
         }
         let wooden = p.list.iter().any(|q| q.beam && q.outer && q.storey == 0 && q.stuff == Stuff::Wood);
@@ -601,7 +601,7 @@ impl Town {
             let mid = (c.min + c.max) * 0.5 + Vec3::new(f.drift.x, 0.0, f.drift.y) * f.drop;
             let half = (c.max - c.min) * 0.5;
             let bottom = c.min.y - f.drop;
-            let ground = self.floor(Vec2::new(mid.x, mid.z), bottom.max(0.0) + 0.05);
+            let ground = self.floor(Vec2::new(mid.x, mid.z), bottom.max(b.base) + 0.05);
             if bottom > ground {
                 k += 1;
                 continue;
@@ -612,11 +612,11 @@ impl Town {
             if self.ruins.notes.len() < NOTES {
                 self.ruins.notes.push(Broken { at, half, stuff: q.stuff, mat: q.mat, col: tint(b, q), push: Vec3::NEG_Y * speed, mass, landed: true });
             }
-            let local = b.local(at);
+            let (local, over) = (b.local(at), ground - b.base);
             let flat = Vec3::new(1.0, 0.0, 1.0);
             let size = (q.hi - q.lo) * 0.5;
             falls.swap_remove(k);
-            if ground < HEAP + 0.1 {
+            if over < HEAP + 0.1 {
                 // Broken things take more room than whole ones
                 let w = self.buildings[i].wreck.as_mut().expect("it fell from there");
                 w.heap.add(local - size * flat, local + size * flat, q.volume() * 1.25);
@@ -625,7 +625,7 @@ impl Town {
                 // On a floor that is still there: it may bring it down too
                 let p = panels(self.buildings[i].kind);
                 let w = self.buildings[i].wreck.as_ref().expect("it fell from there");
-                let under = |q: &Panel| q.is_slab() && (q.hi.y - ground).abs() < 0.12 && q.beam && local.x >= q.lo.x && local.x <= q.hi.x && local.z >= q.lo.z && local.z <= q.hi.z;
+                let under = |q: &Panel| q.is_slab() && (q.hi.y - over).abs() < 0.12 && q.beam && local.x >= q.lo.x && local.x <= q.hi.x && local.z >= q.lo.z && local.z <= q.hi.z;
                 if let Some(n) = p.list.iter().enumerate().position(|(n, q)| w.hp[n] > 0.0 && under(q)) {
                     // `damage` may add more of them
                     self.ruins.falls = falls;
@@ -666,21 +666,21 @@ impl Town {
             return;
         }
         for b in self.buildings.iter().filter(|b| b.wreck.is_some() && b.holds(p, radius)) {
-            for s in self.boxes(b, 0..1).filter(|s| !s.step && s.aabb.min.y < 0.3 && s.aabb.max.y > 0.6 && s.aabb.max.y < 1.7) {
+            for s in self.boxes(b, 0..1).filter(|s| !s.step && s.aabb.min.y < b.base + 0.3 && s.aabb.max.y > b.base + 0.6 && s.aabb.max.y < b.base + 1.7) {
                 f(&s.aabb);
             }
         }
     }
 
-    /// Height of the rubble at `p`, or 0.
+    /// Height of the top of the rubble at `p`, or `f32::MIN` where there is none.
     pub fn heap(&self, p: Vec2) -> f32 {
         if !self.ruins.any {
-            return 0.0;
+            return f32::MIN;
         }
-        let Some(b) = self.buildings.iter().find(|b| b.wreck.is_some() && b.holds(p, 0.0)) else { return 0.0 };
+        let Some(b) = self.buildings.iter().find(|b| b.wreck.is_some() && b.holds(p, 0.0)) else { return f32::MIN };
         let q = b.local(Vec3::new(p.x, 0.0, p.y));
         let h = &b.wreck.as_ref().expect("checked").heap;
-        h.cell(Vec2::new(q.x, q.z)).map_or(0.0, |c| h.height[c]).max(0.0)
+        b.base + h.cell(Vec2::new(q.x, q.z)).map_or(0.0, |c| h.height[c]).max(0.0)
     }
 
     /// Whether something solid is over somebody at `p`, on a building with damage.
@@ -711,7 +711,7 @@ impl Town {
     pub(super) fn draw_wreck(&self, b: &Building, renderer: &mut Renderer, last: Option<u8>, inside: bool) {
         let Some(w) = b.wreck.as_ref() else { return };
         for (mesh, instance, center, radius, outer) in &w.shown {
-            if last.is_some_and(|l| center.y > (l + 1) as f32 * STOREY - 0.05) {
+            if last.is_some_and(|l| center.y > b.base + (l + 1) as f32 * STOREY - 0.05) {
                 if *outer {
                     renderer.submit_static_shadow(*mesh, *instance, *center, *radius);
                 }

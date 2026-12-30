@@ -695,6 +695,11 @@ fn up(p: Vec2, y: f32) -> Vec3 {
     Vec3::new(p.x, y, p.y)
 }
 
+/// `p` at `y` over its ground.
+fn over(p: Vec2, y: f32) -> Vec3 {
+    up(p, terrain_height(p.x, p.y) + y)
+}
+
 /// Nobody walks through the player: in first person that is through the camera.
 pub fn make_room(p: Vec2, player: Vec2) -> Vec2 {
     const ROOM: f32 = 1.0;
@@ -1001,7 +1006,7 @@ impl AllyManager {
     /// Sends each selected soldier to one of `posts`, floors and roofs included.
     pub fn command_posts(&mut self, posts: &[Vec3]) {
         for (a, &post) in self.allies.iter_mut().filter(|a| a.selected).zip(posts) {
-            a.order_up(post);
+            a.order_up(Vec3::new(post.x, post.y - terrain_height(post.x, post.z), post.z));
         }
     }
 
@@ -1341,7 +1346,7 @@ impl AllyManager {
             let from_player = pi - player_pos;
             let pd2 = from_player.length_squared();
             let min_player_dist = 1.75_f32;
-            let beside = !world.has_floors() || (self.allies[i].lift - leader.y).abs() < SAME_FLOOR;
+            let beside = !world.has_floors() || (self.allies[i].feet().y - leader.y).abs() < SAME_FLOOR;
             if beside && pd2 < min_player_dist * min_player_dist && pd2 > 1e-5 {
                 let d = pd2.sqrt();
                 let strength = (min_player_dist - d) / min_player_dist;
@@ -1577,11 +1582,11 @@ impl AllyManager {
                 let d = at.distance(ally.pos);
                 let most = if ally.brain.goal == Goal::Cover { gait::WALK } else if ally.brain.goal == Goal::Evade && !ally.brain.flees { BACKPEDAL } else { gait::SPRINT };
                 wanted = Some(at);
-                if d > 0.12 { nav.steer_to(ally.feet(), up(at, ally.lift)) * (d * 5.0).min(most) } else { Vec2::ZERO }
+                if d > 0.12 { nav.steer_to(ally.feet(), over(at, ally.lift)) * (d * 5.0).min(most) } else { Vec2::ZERO }
             } else if let Some(at) = ally.scavenge_go {
                 let d = at.distance(ally.pos);
                 wanted = Some(at);
-                if d > 1.2 { nav.steer_to(ally.feet(), up(at, ally.lift)) * (d * 4.0).min(gait::RUN) } else { Vec2::ZERO }
+                if d > 1.2 { nav.steer_to(ally.feet(), over(at, ally.lift)) * (d * 4.0).min(gait::RUN) } else { Vec2::ZERO }
             } else if let Some(goal) = ally.order_pos {
                 let to_goal = goal - ally.pos;
                 // From another floor the way is longer than it looks.
@@ -1591,13 +1596,13 @@ impl AllyManager {
                     let desired_speed = (goal_dist * 3.0).min(max_speed);
                     let (feet, y) = (ally.feet(), ally.order_y);
                     wanted = Some(goal);
-                    let way = if nav.clear_to(feet, up(goal, y)) { goal } else { ally.order_center };
-                    nav.steer_to(feet, up(way, y)) * desired_speed
+                    let way = if nav.clear_to(feet, over(goal, y)) { goal } else { ally.order_center };
+                    nav.steer_to(feet, over(way, y)) * desired_speed
                 } else {
                     Vec2::ZERO
                 }
             } else if let Some(post) = ally.brain.post {
-                let d = Vec2::new(post.x, post.z).distance(ally.pos).max((ally.lift - post.y).abs());
+                let d = Vec2::new(post.x, post.z).distance(ally.pos).max((ally.feet().y - post.y).abs());
                 if d > 0.35 {
                     wanted = Some(Vec2::new(post.x, post.z));
                     nav.steer_to(ally.feet(), post) * (d * 3.0).min(if d > 4.0 { gait::SPRINT } else { gait::RUN })
@@ -1639,7 +1644,7 @@ impl AllyManager {
             ally.leap_look -= dt;
             if ally.leap.is_none() && ally.leap_look <= 0.0 && ally.stance == Stance::Standing && ally.lift == 0.0 && !ally.burdened {
                 ally.leap_look = 0.35 + 0.02 * (i % 8) as f32;
-                let level = ally.order_pos.map(|_| ally.order_y).or(ally.brain.post.map(|p| p.y)).unwrap_or(leader.y - terrain_height(player_pos.x, player_pos.y)).abs() < 1.0;
+                let level = ally.order_pos.map(|_| ally.order_y).or(ally.brain.post.map(|p| p.y - terrain_height(p.x, p.z))).unwrap_or(leader.y - terrain_height(player_pos.x, player_pos.y)).abs() < 1.0;
                 ally.leap = wanted.filter(|_| level).and_then(|goal| leap::plan(world, nav, ally.pos, goal, leap::CLIMB));
             }
             let mut seek_vel = seek_vel;
@@ -1695,7 +1700,7 @@ impl AllyManager {
             let feet = ally.feet().y;
             let next = ally.pos + clamped_vel * dt;
             let flat = world.town.is_none() && (world.city.is_none() || (feet - leader.y).abs() < SAME_FLOOR);
-            let next = if flat || (ally.lift - leader.y).abs() < SAME_FLOOR {
+            let next = if flat || (feet - leader.y).abs() < SAME_FLOOR {
                 // In a corridor the player may stand right in the way: around, always by the same side.
                 let round = make_room(next, player_pos);
                 let ahead = clamped_vel.dot(player_pos - ally.pos) > 0.0;
