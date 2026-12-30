@@ -3835,23 +3835,33 @@ impl Game {
                 self.effects.splatter_wall(wall_at, normal, radius, kind);
             }
         }
-        // EBT-style slowly expanding death pool + directional exit-wound splatter behind the target!
-        if heavy {
-            let gy = terrain_height(hit_pos.x, hit_pos.z);
-            if (hit_pos.y - gy).abs() < 3.0 {
+        // Glossy reflective 3D liquid blood / acid / oil pools on the floor!
+        // Heavy hits (kills/headshots) seep into a wide expanding death pool + exit-wound streak;
+        // non-lethal hits still leave a crisp directional wet splatter so every shot looks liquid.
+        let gy = terrain_height(hit_pos.x, hit_pos.z);
+        if (hit_pos.y - gy).abs() < 3.0 {
+            let dir_xz = Vec2::new(fwd.x, fwd.z).normalize_or(Vec2::Y);
+            if heavy {
                 let pool_r = match kind {
                     effects::BloodKind::MachineOil => rng.gen_range(0.85..1.25),
                     effects::BloodKind::AlienAcid => rng.gen_range(0.85..1.30),
-                    _ => rng.gen_range(0.90..1.40),
+                    _ => rng.gen_range(0.95..1.45),
                 };
                 self.gore.stain_pool(Vec3::new(hit_pos.x, gy, hit_pos.z), pool_r, kind);
-                let dir_xz = Vec2::new(fwd.x, fwd.z).normalize_or(Vec2::Y);
                 let behind = hit_pos + Vec3::new(dir_xz.x, 0.0, dir_xz.y) * rng.gen_range(0.85..1.75);
                 let bgy = terrain_height(behind.x, behind.z);
                 if (bgy - gy).abs() < 1.0 {
                     self.gore.stain_splatter(Vec3::new(behind.x, bgy, behind.z), rng.gen_range(0.45..0.78), dir_xz, kind);
                 }
+            } else {
+                let spot = hit_pos + Vec3::new(dir_xz.x, 0.0, dir_xz.y) * rng.gen_range(0.25..0.85);
+                let sgy = terrain_height(spot.x, spot.z);
+                if (sgy - gy).abs() < 1.0 {
+                    self.gore.stain_splatter(Vec3::new(spot.x, sgy, spot.z), rng.gen_range(0.30..0.52), dir_xz, kind);
+                }
             }
+        }
+        if heavy {
             // Close-quarters kill/headshot splashes EBT blood droplets onto the camera lens!
             let cam_d2 = hit_pos.distance_squared(self.camera.eye_position());
             if cam_d2 < 5.5 * 5.5 {

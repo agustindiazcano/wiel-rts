@@ -1062,6 +1062,7 @@ impl ZombieManager {
     /// Zero-allocation iterator helper invoking `f(head_world_pos, hp_ratio)` for every
     /// alive zombie that has taken damage.
     #[inline]
+    #[cfg(test)]
     pub fn for_each_damaged(&self, mut f: impl FnMut(Vec3, f32)) {
         let len = self.death_timer.len();
         for i in 0..len {

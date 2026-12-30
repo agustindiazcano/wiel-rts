@@ -22,9 +22,9 @@ const STAYS: f32 = 28.0;
 const STAIN_STAYS: f32 = 85.0;
 const GRAVITY: f32 = 13.0;
 /// EBT-inspired deep arterial crimson (fresh wet blood, oxidizes darker over time).
-const RED: [f32; 3] = [0.24, 0.008, 0.007];
+const RED: [f32; 3] = [0.16, 0.0025, 0.0025];
 /// Thick dark coagulated necrotic burgundy-maroon.
-const ZOMBIE_RED: [f32; 3] = [0.13, 0.006, 0.008];
+const ZOMBIE_RED: [f32; 3] = [0.085, 0.002, 0.003];
 const ACID: [f32; 3] = [0.32, 0.48, 0.03];
 const OIL: [f32; 3] = [0.014, 0.014, 0.020];
 
@@ -318,16 +318,12 @@ impl Gore {
             } else {
                 1.0
             };
-            let at = s.at + Vec3::Y * (0.006 + 0.0005 * (k % 16) as f32);
+            let at = s.at + Vec3::Y * (0.004 + 0.0005 * (k % 16) as f32);
             let sx = r / s.stretch.sqrt();
             let sz = r * s.stretch.sqrt();
             let m = Mat4::from_scale_rotation_translation(Vec3::new(sx, 1.0, sz), Quat::from_rotation_y(s.yaw), at);
-            renderer.submit(
-                MeshId::Puddle,
-                InstanceRaw::new(m, [s.color[0] * dry, s.color[1] * dry, s.color[2] * dry, 1.0]),
-                at,
-                sz + 0.2,
-            );
+            let col = [s.color[0] * dry, s.color[1] * dry, s.color[2] * dry, 1.0];
+            renderer.submit(MeshId::Puddle, InstanceRaw::new(m, col), at, sz + 0.2);
         }
         for g in &self.gibs {
             if g.pos.distance_squared(eye) > 110.0 * 110.0 {
