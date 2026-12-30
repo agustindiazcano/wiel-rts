@@ -779,3 +779,71 @@ fn the_squad_and_the_riflemen_lean_out_of_corners() {
     }
     assert!(ours > 0.8 && theirs > 0.8, "{ours} {theirs}");
 }
+
+/// Five soldiers in cover against riflemen, after `seconds` of fight.
+fn dug_in(seconds: f32) -> Game {
+    let mut game = camp(5);
+    for t in 0..(seconds / 0.02) as usize {
+        if t % 25 == 0 && game.zombies.alive_count() < 4 {
+            game.zombies.add_soldier(game.world.resolve_circle(Vec2::new((t % 7) as f32 * 2.0 - 6.0, -30.0), 0.5), Vec2::ZERO);
+        }
+        game.allies.allies.iter_mut().for_each(|a| a.hp = a.max_hp);
+        game.god_mode = true;
+        game.step(0.02, 1280.0, 720.0);
+    }
+    game
+}
+
+fn in_cover(game: &Game) -> Vec<Option<Vec2>> {
+    game.allies.allies.iter().map(|a| a.brain.spot.filter(|_| a.brain.goal == Goal::Cover).map(|s| s.at)).collect()
+}
+
+#[test]
+fn told_to_hold_they_keep_the_cover_they_have() {
+    let mut game = dug_in(8.0);
+    let had = in_cover(&game);
+    assert!(had.iter().flatten().count() >= 3, "{had:?}");
+    game.allies.select_all();
+    game.allies.command_hold_selected();
+    for _ in 0..300 {
+        game.god_mode = true;
+        game.allies.allies.iter_mut().for_each(|a| a.hp = a.max_hp);
+        game.step(0.02, 1280.0, 720.0);
+    }
+    let has = in_cover(&game);
+    assert!(had.iter().zip(&has).all(|(a, b)| a.is_none() || a == b), "{had:?} {has:?}");
+}
+
+#[test]
+fn whoever_runs_from_a_grenade_goes_back_to_the_same_cover() {
+    let mut game = dug_in(8.0);
+    game.zombies.reset();
+    (game.zombies.to_spawn, game.zombies.hold) = (0, true);
+    let had = in_cover(&game);
+    let k = had.iter().position(|s| s.is_some()).expect("somebody in cover");
+    game.allies.allies[k].brain.goal = Goal::Evade;
+    game.allies.allies[k].selected = true;
+    game.allies.command_hold_selected();
+    for _ in 0..200 {
+        game.god_mode = true;
+        game.step(0.02, 1280.0, 720.0);
+    }
+    assert_eq!(in_cover(&game)[k], had[k]);
+}
+
+#[test]
+fn a_lull_does_not_take_them_out_of_their_cover_and_the_end_does() {
+    let mut game = dug_in(8.0);
+    let had = in_cover(&game);
+    assert!(had.iter().flatten().count() >= 3, "{had:?}");
+    game.zombies.reset();
+    (game.zombies.to_spawn, game.zombies.hold) = (0, true);
+    for (seconds, covered) in [(10.0, true), (13.0, false)] {
+        for _ in 0..(seconds / 0.02) as usize {
+            game.god_mode = true;
+            game.step(0.02, 1280.0, 720.0);
+        }
+        let has = in_cover(&game);
+        assert!(had.iter().zip(&has).filter(|(a, _)| a.is_some()).all(|(a, b)| if covered { a == b } else { b.is_none() }), "{had:?} {has:?}");
+    }
+}
