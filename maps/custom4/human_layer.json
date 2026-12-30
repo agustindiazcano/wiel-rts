@@ -1,0 +1,164 @@
+{
+  "version": 1,
+  "next_id": 1,
+  "created": {
+    "size": "medium",
+    "shape": "hills",
+    "ground": "grass",
+    "seed": 4
+  },
+  "name": "BUILDINGS SHOWCASE",
+  "brief": "",
+  "settings": {
+    "building": "off",
+    "difficulty": "normal",
+    "enemy_waves": "off",
+    "fog_color": "natural",
+    "light_color": "natural",
+    "mode": "survival",
+    "moon": "on",
+    "pattern": "swell",
+    "season": "summer",
+    "sky": "fair",
+    "sun": "on",
+    "sun_height": "by_the_hour",
+    "water_look": "standard"
+  },
+  "numbers": {
+    "ash": 0.0,
+    "blue": 1.0,
+    "bolts": 0.0,
+    "boss_every": 0.0,
+    "break": 3.0,
+    "chaos": 0.2,
+    "cloud_cover": 0.15,
+    "cloud_size": 1.0,
+    "crest_power": 1.0,
+    "crests": 0.0,
+    "day_cycle": 0.0,
+    "extra_wave": 14.0,
+    "fire_damage": 12.0,
+    "first_wave": 12.0,
+    "goal_bosses": 0.0,
+    "goal_kills": 0.0,
+    "goal_size": 5.0,
+    "goal_wave": 0.0,
+    "green": 1.0,
+    "halo": 0.0,
+    "haze": 0.35,
+    "hour": 13.0,
+    "leaves": 0.0,
+    "light": 1.0,
+    "mist": 0.0,
+    "most_alive": 300.0,
+    "nest_gap": 10.0,
+    "night_light": 0.5,
+    "rain": 0.0,
+    "red": 1.0,
+    "sand": 0.0,
+    "sea_seed": 1.0,
+    "shade": 1.0,
+    "snow": 0.0,
+    "snow_cover": 0.0,
+    "spawn_gap": 0.4,
+    "sun_heading": 45.0,
+    "swell_heading": 90.0,
+    "swell_spread": 25.0,
+    "wave_height": 0.1,
+    "wave_length": 27.0,
+    "wave_speed": 1.0,
+    "whirl_depth": 2.0,
+    "whirl_size": 10.0,
+    "wind_force": 0.2,
+    "wind_heading": 270.0
+  },
+  "foes": {
+    "android": {
+      "boss": false,
+      "from": 1,
+      "weight": 0
+    },
+    "brute": {
+      "boss": true,
+      "from": 3,
+      "weight": 2
+    },
+    "drone": {
+      "boss": false,
+      "from": 1,
+      "weight": 0
+    },
+    "juggernaut": {
+      "boss": false,
+      "from": 1,
+      "weight": 0
+    },
+    "mantis": {
+      "boss": false,
+      "from": 1,
+      "weight": 0
+    },
+    "raptor": {
+      "boss": false,
+      "from": 1,
+      "weight": 0
+    },
+    "rex": {
+      "boss": false,
+      "from": 1,
+      "weight": 0
+    },
+    "runner": {
+      "boss": false,
+      "from": 2,
+      "weight": 4
+    },
+    "scarab": {
+      "boss": false,
+      "from": 1,
+      "weight": 0
+    },
+    "sentinel": {
+      "boss": false,
+      "from": 1,
+      "weight": 0
+    },
+    "shambler": {
+      "boss": false,
+      "from": 1,
+      "weight": 10
+    },
+    "soldier": {
+      "boss": false,
+      "from": 1,
+      "weight": 0
+    },
+    "squid": {
+      "boss": false,
+      "from": 1,
+      "weight": 0
+    },
+    "tyrant": {
+      "boss": false,
+      "from": 1,
+      "weight": 0
+    },
+    "walker": {
+      "boss": false,
+      "from": 1,
+      "weight": 0
+    },
+    "warrior": {
+      "boss": false,
+      "from": 1,
+      "weight": 0
+    },
+    "worm": {
+      "boss": false,
+      "from": 1,
+      "weight": 0
+    }
+  },
+  "models": [],
+  "units": []
+}

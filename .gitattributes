@@ -1,0 +1,2 @@
+# Saved maps are read byte by byte: git never changes their line ends
+maps/** -text
