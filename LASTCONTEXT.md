@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-30
 
+## Vehicles that catch fire (2026-12-30, branch `feat/vehicle-fire`)
+- `vehicles/fire.rs` has the heat, the fuse of 8 to 12 s and the burnt wreck of each vehicle; `hazards/motors.rs`, what heats it, who gets out, the blast and the extinguisher. Rules and numbers in `docs/VEHICLE_DAMAGE.md`.
+- A vehicle that loses its hull no longer blows up at once: it burns first, and only goes off with fuel.
+- The fire extinguisher is a new tool (shop, map editor, crate of PROVING STATION).
+- Flat wheels were flattened around the middle of the car, which moved them outwards. Now each one keeps its place and the body comes down.
+- Not played by hand.
+
 ## AI training maps & playstyle imitation plan (2026-12-30, branch `docs/ai-training-plan`)
 - Added [docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md) and logged the roadmap in `PENDING.md` for a main-menu `AI TRAINING` flow with dedicated training maps (starting with a **Human Squads vs. Human Squads** pilot map, plus Bottleneck, Open Field, Urban, and Macro) and a 3-level progressive pipeline (Level 1 zero-alloc telemetry/heatmaps -> Level 2 calibrated per-faction Utility AI profiles -> Level 3 compact hybrid Behavioral Cloning) tailored to Humans, Zombies, Aliens, and Chimeras.
 - Documentation-only change; no code or runtime behavior was modified.
