@@ -113,6 +113,10 @@ pub struct Contacts<'a> {
     /// Offsets of the living hostiles and whether they move.
     pub hostiles: &'a [(Vec2, bool)],
     pub friends: &'a [Vec2],
+    /// Offsets of squadmates in distress (`true` = downed/burning critical, `false` = pinned).
+    pub alert_friends: &'a [(Vec2, bool)],
+    /// Recent enemy gunfire or explosion pings: `(offset_xz, normalized_age_0_to_1)`.
+    pub pings: &'a [(Vec2, f32)],
 }
 
 pub fn compass(r: &mut Renderer, c: &Contacts) {
@@ -185,14 +189,77 @@ pub fn motion_tracker(r: &mut Renderer, c: &Contacts) {
             r.submit_hud_rect(center.x+dir.x*ping/aspect,center.y+dir.y*ping,0.002/aspect,0.002,ui::fade(ui::GREEN,0.75*(1.0-sweep)));
         }
     }
+    // Subtle camera-facing FOV cone pointing upward in tracker space.
+    for step in 1..=7 {
+        let frac = step as f32 / 7.0;
+        let dist = rad * 0.78 * frac;
+        let width = dist * 1.08;
+        let band_h = rad * 0.105;
+        let alpha = 0.11 * (1.0 - frac * 0.65);
+        r.submit_hud_rect(
+            center.x - width * 0.5 / aspect,
+            center.y - dist,
+            width / aspect,
+            band_h,
+            ui::fade(ui::CYAN, alpha),
+        );
+    }
+
     let mut rect = |x: f32, y: f32, w: f32, h: f32, col: [f32; 4]| {
         r.submit_hud_round([center.x + x / aspect, center.y + y, w / aspect, h], w.min(h) * 0.5, col, col);
     };
     rect(-0.0007, -rad, 0.0014, 2.0 * rad, ui::fade(ui::CYAN,0.18));
     rect(-rad, -0.0007, 2.0 * rad, 0.0014, ui::fade(ui::CYAN,0.18));
+
     for i in 0..6 {
         let width = 0.0025*(i+1) as f32;
         rect(-width*0.5,-0.009+i as f32*0.002,width,0.0022,ui::INK);
+    }
+
+    // Friendly squad blips inside tracker range.
+    let friend_col = [FRIEND[0], FRIEND[1], FRIEND[2], 0.85];
+    for &offset in c.friends {
+        let d = offset.length() / TRACKER_RANGE;
+        if d >= 0.96 || d < 0.03 {
+            continue;
+        }
+        let p = tracker_offset(offset, c.heading) * (rad / TRACKER_RANGE);
+        let s = 0.0048;
+        rect(p.x - s * 0.5, -p.y - s * 0.5, s, s, friend_col);
+    }
+
+    // Ephemeral enemy gunfire & explosion ping rings.
+    for &(offset, age) in c.pings {
+        let d = offset.length() / TRACKER_RANGE;
+        if d >= 1.10 {
+            continue;
+        }
+        let p = tracker_offset(offset, c.heading) * (rad / TRACKER_RANGE).min(rad / offset.length().max(1e-3) * 0.94);
+        let ring_r = 0.004 + 0.017 * age;
+        let alpha = (1.0 - age).clamp(0.0, 1.0) * 0.92;
+        let col = [1.0, 0.44, 0.16, alpha];
+        for k in 0..8 {
+            let dir = Vec2::from_angle(k as f32 * std::f32::consts::TAU / 8.0);
+            let px = p.x + dir.x * ring_r;
+            let py = -p.y + dir.y * ring_r;
+            rect(px - 0.0014, py - 0.0014, 0.0028, 0.0028, col);
+        }
+    }
+
+    // Pulsing distress markers for downed, burning, or pinned squadmates (clamped to rim if far).
+    let alert_pulse = (c.time * 8.0).sin() * 0.5 + 0.5;
+    for &(offset, critical) in c.alert_friends {
+        let dist = offset.length();
+        if dist < 0.25 {
+            continue;
+        }
+        let scale = (rad / TRACKER_RANGE).min((rad * 0.92) / dist);
+        let p = tracker_offset(offset, c.heading) * scale;
+        let base = if critical { [1.0, 0.24, 0.22, 1.0] } else { [1.0, 0.76, 0.20, 1.0] };
+        let halo = 0.009 + 0.006 * alert_pulse;
+        rect(p.x - halo * 0.5, -p.y - halo * 0.5, halo, halo, ui::fade(base, 0.25 + 0.35 * alert_pulse));
+        let core = 0.0056;
+        rect(p.x - core * 0.5, -p.y - core * 0.5, core, core, ui::fade(base, 0.75 + 0.25 * alert_pulse));
     }
 
     for &(offset, moving) in c.hostiles {
