@@ -22,7 +22,7 @@ const CHEST: f32 = 1.35;
 /// Under this top a kneeling soldier shoots over it.
 const OVER: f32 = 0.92;
 /// How far past the end of a wall somebody steps to lean out of it.
-const OFF: f32 = 0.36;
+const OFF: f32 = 0.30;
 /// Parts of the body, from the feet to the head, that are looked at one by one.
 const PARTS: usize = 4;
 
@@ -80,6 +80,8 @@ pub struct Search {
     pub low_only: bool,
     /// Only places at least this much closer to the threat than `from`. 0: anywhere.
     pub advance: f32,
+    /// For a hostile: it also looks for a clear line of fire, and likes high walls more than the squad does.
+    pub foe: bool,
 }
 
 /// The four sides of a box: outward normal, middle of the side and half of its length.
@@ -182,9 +184,10 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                     continue;
                 }
                 let toward = if s.advance > 0.0 { 0.0 } else { (here - gap).max(0.0) * 0.6 };
-                let width_bonus = if half >= 0.9 { 0.8 } else { 0.0 };
-                // Building corners & high walls are prime hard cover (Killzone 2 TPS): minimal penalty vs low cover.
-                let score = at.distance(s.from) + 0.3 * far + toward + if top > CHEST { 0.35 } else { 0.0 } - width_bonus;
+                let width_bonus = if s.foe && half >= 0.9 { 0.8 } else { 0.0 };
+                // For the hostiles corners and high walls are nearly as good as low cover. The squad prefers to shoot over it.
+                let tall = if s.foe { 0.35 } else { 2.0 };
+                let score = at.distance(s.from) + 0.3 * far + toward + if top > CHEST { tall } else { 0.0 } - width_bonus;
                 if best.is_some_and(|b| b.0 <= score) || !between(c, s.threat, at, ground, top) {
                     continue;
                 }
@@ -196,12 +199,18 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                 // without hard-vetoing shelter when every nearby spot is partially occluded.
                 // For high cover corners, probe wider step-out offsets if the tight peek is blocked or occluded.
                 let threat_chest = Vec3::new(s.threat.x, terrain_height(s.threat.x, s.threat.y) + 1.25, s.threat.y);
-                let (peek, blind_pen) = if top <= CHEST {
+                let (peek, blind_pen) = if !s.foe {
+                    let peek = if top <= CHEST { at } else { at + along * t.signum() * (half - t.abs() + OFF) };
+                    if peek != at && world.resolve_circle(peek, BODY).distance_squared(peek) > 0.04 {
+                        continue;
+                    }
+                    (peek, 0.0)
+                } else if top <= CHEST {
                     let peek_eye = Vec3::new(at.x, terrain_height(at.x, at.y) + 1.55, at.y);
                     (at, if world.in_sight(peek_eye, threat_chest) { 0.0 } else { 6.0 })
                 } else {
                     let mut chosen: Option<(Vec2, f32)> = None;
-                    for off in [OFF, 0.54, 0.72] {
+                    for off in [0.36, 0.54, 0.72] {
                         let cand = at + along * t.signum() * (half - t.abs() + off);
                         if world.resolve_circle(cand, BODY).distance_squared(cand) > 0.04 {
                             continue;
@@ -311,7 +320,7 @@ mod tests {
     use crate::game::ids::MapId;
 
     fn search(from: Vec2, threat: Vec2, leash: f32) -> Search {
-        Search { from, threat, anchor: from, leash, gap: 5.0, low_only: false, advance: 0.0 }
+        Search { from, threat, anchor: from, leash, gap: 5.0, low_only: false, advance: 0.0, foe: false }
     }
 
     #[test]

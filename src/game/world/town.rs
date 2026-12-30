@@ -436,7 +436,7 @@ impl Town {
 
     /// Best unbroken building window within `max_dist` of `pos` that faces `threat` and is not in `taken`.
     /// Zero-alloc: lets enemy soldiers enter buildings, hide inside, and fire out of windows!
-    pub fn best_window(&self, pos: Vec2, threat: Vec2, max_dist: f32, taken: &[Vec3]) -> Option<Vec3> {
+    pub fn best_window(&self, pos: Vec2, threat: Vec2, max_dist: f32, reach: f32, taken: &[Vec3]) -> Option<Vec3> {
         let max_d2 = max_dist * max_dist;
         let mut best: Option<(f32, Vec3)> = None;
         for w in &self.ports {
@@ -450,7 +450,7 @@ impl Town {
             }
             let to_threat = threat - p2;
             let td = to_threat.length();
-            if td < 6.5 || td > 58.0 || w.out.dot(to_threat / td) < 0.25 {
+            if td < 6.5 || td > reach || w.out.dot(to_threat / td) < 0.25 {
                 continue;
             }
             if taken.iter().any(|t| t.distance_squared(w.post) < 1.5 * 1.5) {

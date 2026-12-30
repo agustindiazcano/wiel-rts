@@ -151,7 +151,8 @@ impl ZombieManager {
         let grounded = self.lift[i] <= 0.02 && hold.edge.is_none();
         // AvP flank-wall climbing: agile climbers scale walls, crates, trucks, and hive rocks
         // along their FLANKING movement vector too—not only when charging dead straight!
-        let can_climb_flank = self.has_walls() && self.climber(i) && vel.length_squared() > 0.25;
+        let flanks = self.climber(i) && vel.length_squared() > 0.25;
+        let can_climb_flank = self.has_walls() && flanks;
         if self.storeys || (grounded && !hold.bold && !can_climb_flank) {
             if let Some(y) = crate::game::soil::climb_out(pos, pos + vel * dt, feet, dt) {
                 self.lift[i] = y - terrain_height(pos.x, pos.y);
@@ -187,14 +188,16 @@ impl ZombieManager {
         let thick = if self.lift[i] > 0.3 { radius.min(0.4) } else { radius };
         let p = world.resolve_circle_above(wish, thick, feet + STEP);
         let mut pressed = false;
-        let climb_dir = if vel.length_squared() > 0.25 && self.climber(i) {
+        let climb_dir = if flanks {
             Some(vel.normalize_or_zero())
         } else {
             goal.map(|g| (g - pos).normalize_or_zero())
         };
         if let Some(to) = climb_dir {
             let into = (wish - p).normalize_or_zero();
-            if (wish - p).length() > 0.25 * vel.length() * dt && into.dot(to) > 0.2 {
+            // Only walls on the side of the prey: after a slash it would climb out of the room it had got into.
+            let inward = goal.is_none_or(|g| into.dot(g - pos) > 0.0);
+            if (wish - p).length() > 0.25 * vel.length() * dt && into.dot(to) > 0.2 && inward {
                 let ahead = pos + into * (radius + 0.35);
                 let edge = world.support(ahead, feet + TOP);
                 let rise = edge - feet;

@@ -5,8 +5,10 @@
 
 ## Enemy AI (2026-12-30, PR #144)
 
-- [ ] 🔴 Six tests fail, so it is not merged. Enemy riflemen stay in cover and hardly fight: `a_low_wall_halfway_stops_the_bullets_of_the_enemy_too`, `the_squad_and_the_riflemen_lean_out_of_corners`, `a_grenade_goes_to_a_rifleman_behind_cover_and_never_close_to_a_friend` and `every_scene_has_a_fight_and_is_measured` (scene `Cars`).
-- [ ] 🔴 Also `aliens_climb_a_wall_alone` (two of three get in) and `the_mission_goes_from_the_dark_to_the_lift` (the core of HOLLOW STATION is not worked).
+- [x] Enemy riflemen fight again: one bullet close by no longer pins them, they leave cover from where they cannot fire, and at most three take windows, only within the reach of their weapon.
+- [x] The squad chooses its cover as before (`Search::foe` is for hostiles). Aliens no longer climb out of the room they got into.
+- [ ] 🟡 With other seeds (`WIEL_SEED` 0 to 23) some tests still fail that never did before: `a_flanked_soldier_changes_sides_without_leaving_its_order` and `the_squad_and_the_riflemen_lean_out_of_corners` 6 of 24, `aliens_climb_a_wall_alone` 1 of 24. CI uses seed 0, which passes. Enemies in cover fire less, so the squad is hardly pushed.
+- [ ] 🟡 Aliens do twice the damage per second: two of them kill a player who stands still in about a second. Decide it by playing.
 - [ ] 🟡 `agustindiazcano/feat-alien-ai-movement` changes the same speeds, pounces and dodges: choose one of the two.
 
 ## After joining #114 to #117 (2026-12-29)

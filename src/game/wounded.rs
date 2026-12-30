@@ -67,7 +67,7 @@ pub fn refuge(feet: Vec3, threat: Vec3, world: &World, nav: &Nav) -> Option<Vec2
     if !world.in_sight(threat + Vec3::Y * 1.45, feet + Vec3::Y * 0.35) {
         return None;
     }
-    let search = Search { from: p, threat: t, anchor: p, leash: REACH, gap: GAP, low_only: false, advance: 0.0 };
+    let search = Search { from: p, threat: t, anchor: p, leash: REACH, gap: GAP, low_only: false, advance: 0.0, foe: false };
     let open = |at: Vec2| nav.clear_to(feet, up(at, lift));
     if let Some(s) = cover::find(world, &search, &[], |at| if open(at) { 0.0 } else { f32::INFINITY }).filter(|s| open(s.at)) {
         return Some(s.at);

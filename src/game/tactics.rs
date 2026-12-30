@@ -253,7 +253,7 @@ impl Game {
         let mut taken = [Vec2::INFINITY; 8];
         let mut found = 0usize;
         for k in 0..n.min(taken.len()) {
-            let s = Search { from: goal, threat, anchor: goal, leash: squad::order_reach(n), gap: 6.0, low_only: false, advance: 0.0 };
+            let s = Search { from: goal, threat, anchor: goal, leash: squad::order_reach(n), gap: 6.0, low_only: false, advance: 0.0, foe: false };
             let Some(spot) = cover::find(&self.world, &s, &taken[..k], |_| 0.0) else { break };
             taken[k] = spot.at;
             found += 1;

@@ -276,6 +276,8 @@ struct Mind {
     nook_time: f32,
     /// Seconds to stay ducked behind cover between firing bursts.
     peek_cd: f32,
+    /// Seconds with a threat in range since it last fired or spat.
+    quiet: f32,
     crouch: f32,
     breath: Breath,
     /// Jumping over something, and seconds until it looks for the next one.
@@ -342,6 +344,12 @@ struct Mind {
 
 /// Seconds between two looks of a hostile.
 const LOOK: f32 = 0.2;
+/// Riflemen at the windows of a map at the same time.
+const AT_WINDOWS: usize = 3;
+/// Suppression over which a rifleman stays down. One bullet close by is not enough.
+const PINNED: f32 = 0.50;
+/// Cover from where nobody could fire for this long is left behind.
+const USELESS: f32 = 5.0;
 /// Distances between which a beast closes in from the side, and open meters it needs ahead.
 const FLANK: std::ops::Range<f32> = 6.0..32.0;
 const FLANK_ROOM: f32 = 3.0;
@@ -2250,11 +2258,11 @@ impl ZombieManager {
                 m.suppressed = (m.suppressed - dt * 0.22).max(0.0);
                 let sheltered = m.nook.is_some_and(|n| n.at.distance_squared(pos) < 0.55 || n.peek.distance_squared(pos) < 0.55);
                 let running_to_cover = m.nook.is_some() && !sheltered;
-                // Duck immediately when suppressed (> 0.25), reloading, or resting between bursts behind cover!
-                let hidden = sheltered && (m.suppressed > 0.25 || self.reload[i] > 0.0 || m.peek_cd > 0.0
+                // Duck when pinned down, reloading, or resting between bursts behind cover!
+                let hidden = sheltered && (m.suppressed > PINNED || self.reload[i] > 0.0 || m.peek_cd > 0.0
                     || m.nook.is_some_and(|n| !n.is_low() && n.peek.distance_squared(n.at) > 0.01 && m.tilt.abs() < 0.45));
                 let contact = target.is_some() && self.reload[i] <= 0.0 && dist_to_target < drill(arm).range;
-                let deliberate = dist_to_target > arm.hip_range() && m.suppressed <= 0.35;
+                let deliberate = dist_to_target > arm.hip_range() && m.suppressed <= PINNED;
                 let raise = contact && deliberate && !running_to_cover && pace <= gait::WALK * 1.25 && self.attack_cooldown[i] <= 0.55;
                 m.sights = arm.update_sights(m.sights, raise, dt);
                 let acquire = contact && self.attack_cooldown[i] <= 0.0;
@@ -2271,7 +2279,7 @@ impl ZombieManager {
                 }
                 // Never freeze in the open (`aiming = true`) while sprinting to cover, reloading, or suppressed without cover!
                 aiming = !running_to_cover && (sheltered && (acquire || self.hold_fire[i] > 0.0 || self.reload[i] > 0.0)
-                    || (!sheltered && self.mind[i].nook.is_none() && self.mind[i].suppressed <= 0.20 && (acquire || self.hold_fire[i] > 0.0) && self.reload[i] <= 0.0));
+                    || (!sheltered && self.mind[i].nook.is_none() && self.mind[i].suppressed <= PINNED && (acquire || self.hold_fire[i] > 0.0) && self.reload[i] <= 0.0));
             }
             if kind == ZombieKind::Sower {
                 aiming = self.sow(i, dt, target.map(|_| target_pos));
@@ -2289,6 +2297,7 @@ impl ZombieManager {
                         let aim_t = up_from(target_pos, prey[k].height + 0.65);
                         if world.in_sight(mouth, aim_t) {
                             self.acid_spits.push((mouth, aim_t));
+                            self.mind[i].quiet = 0.0;
                             self.attack_cooldown[i] = 2.35 + 0.85 * self.tint_var[i];
                             self.hold_fire[i] = 0.44;
                             self.director.record_hit(self.mind[i].pack_id as usize, self.clock);
@@ -2352,7 +2361,9 @@ impl ZombieManager {
                                     }
                                 }
                             }
-                            if let Some(win) = town.best_window(pos, tpos, 26.0, &taken_w[..nw]) {
+                            // From there it has to reach its target, without falling back; the rest hold the street.
+                            let reach = (drill(self.arm[i]).range * 0.9).min(tpos.distance(pos) + 4.0);
+                            if let Some(win) = town.best_window(pos, tpos, 26.0, reach, &taken_w[..nw]).filter(|_| nw < AT_WINDOWS) {
                                 self.mind[i].window_post = Some(win);
                                 self.mind[i].nook = None;
                                 self.mind[i].nook_time = 8.0;
@@ -2369,7 +2380,7 @@ impl ZombieManager {
                             aiming = false;
                         } else {
                             // At the window: duck & conceal between bursts, when suppressed, or reloading!
-                            let hide = self.reload[i] > 0.0 || self.mind[i].suppressed > 0.25 || self.attack_cooldown[i] > 0.35;
+                            let hide = self.reload[i] > 0.0 || self.mind[i].suppressed > PINNED || self.attack_cooldown[i] > 0.35;
                             self.mind[i].crouch += (hide as u32 as f32 - self.mind[i].crouch) * (1.0 - (-9.0 * dt).exp());
                             window_move = Some(win);
                         }
@@ -2483,7 +2494,7 @@ impl ZombieManager {
             {
                 self.mind[i].ambush_cd = if dark_stalk { 3.2 } else { 4.0 };
                 nooks -= 1;
-                let s = Search { from: pos, threat: target_pos, anchor: pos, leash: 11.0, gap: 5.5, low_only: false, advance: 0.0 };
+                let s = Search { from: pos, threat: target_pos, anchor: pos, leash: 11.0, gap: 5.5, low_only: false, advance: 0.0, foe: true };
                 if let Some(spot) = cover::find_hide(world, &s, &[], |at| {
                     if nav.is_blocked(at) {
                         f32::INFINITY
@@ -2506,7 +2517,7 @@ impl ZombieManager {
             {
                 self.mind[i].ambush_cd = 5.5;
                 nooks -= 1;
-                let s = Search { from: pos, threat: target_pos, anchor: pos, leash: 9.0, gap: 5.0, low_only: false, advance: 0.0 };
+                let s = Search { from: pos, threat: target_pos, anchor: pos, leash: 9.0, gap: 5.0, low_only: false, advance: 0.0, foe: true };
                 if let Some(spot) = cover::find_hide(world, &s, &[], |at| {
                     if nav.is_blocked(at) {
                         f32::INFINITY
@@ -3211,6 +3222,7 @@ impl ZombieManager {
         };
         self.ammo[i] = self.ammo[i].saturating_sub(1);
         self.shots.push(EnemyShot { arm, muzzle, end });
+        self.mind[i].quiet = 0.0;
         self.hold_fire[i] = 1.6;
         // Short bursts
         self.attack_cooldown[i] = if rng.gen::<f32>() < how.pause.0 { rng.gen_range(how.pause.1..how.pause.2) } else { how.beat };
@@ -3533,7 +3545,7 @@ impl ZombieManager {
     /// Killzone 2 / EQS Dynamic Tactical Position cover for enemy soldiers, tactical machines, and spitters:
     /// uses building corners, parked cars, rubble, crates, and sandbags; routes around obstacles;
     /// falls back to `cover::find_hide` within 22 m so units never stand exposed; avoids bullet/corpse killzones;
-    /// ducks rhythmically between bursts, under suppression (> 0.25), or while reloading; leans out of corners;
+    /// ducks rhythmically between bursts, when pinned down, or while reloading; leans out of corners;
     /// and bounds cover-to-cover on flank slots.
     fn take_nook(&mut self, i: usize, dt: f32, target: Option<Vec2>, world: &World, nav: &Nav, budget: &mut u32) -> Option<Vec2> {
         const NEAR: f32 = 18.0;
@@ -3552,9 +3564,12 @@ impl ZombieManager {
             cover::shelter(world, eye, spot_feet, cover::body_height(1.0, 0.0)) < 0.25
         });
         // Reloading or suppressed in the open: search for cover immediately!
-        if m.nook.is_none() && (self.reload[i] > 0.0 || m.suppressed > 0.22) {
+        if m.nook.is_none() && (self.reload[i] > 0.0 || m.suppressed > PINNED) {
             m.nook_time = m.nook_time.min(0.0);
         }
+        m.quiet = if threat.is_some() { m.quiet + dt } else { 0.0 };
+        // After cover that was useless it goes forward until it can fire, or until it is pinned down.
+        let wants = m.quiet < USELESS || self.reload[i] > 0.0 || m.suppressed > PINNED;
         if threat.is_none() || flanked {
             if m.nook.take().is_some() {
                 // Flanked: search for fresh cover right away on this same frame!
@@ -3562,15 +3577,13 @@ impl ZombieManager {
             }
         }
         let cost = |at: Vec2| {
-            if nav.is_blocked(at) {
-                f32::INFINITY
-            } else {
-                (if nav.clear(pos, at) { 0.0 } else { 2.5 }) + nav.tactical.lethal_at(at) as f32 * 0.08
-            }
+            // Whoever hugs a wall stands on one of its blocked cells: that is fine with a clear way there.
+            let way = if nav.clear(pos, at) { 0.0 } else if nav.is_blocked(at) { f32::INFINITY } else { 2.5 };
+            way + nav.tactical.lethal_at(at) as f32 * 0.08
         };
-        if let Some(threat) = threat.filter(|_| m.nook.is_none() && m.nook_time <= 0.0 && *budget > 0 && self.lift[i] <= 0.1) {
+        if let Some(threat) = threat.filter(|_| wants && m.nook.is_none() && m.nook_time <= 0.0 && *budget > 0 && self.lift[i] <= 0.1) {
             *budget -= 1;
-            let s = Search { from: pos, threat, anchor: pos, leash: NEAR, gap: 6.0, low_only: false, advance: 0.0 };
+            let s = Search { from: pos, threat, anchor: pos, leash: NEAR, gap: 6.0, low_only: false, advance: 0.0, foe: true };
             let mut others = [Vec2::INFINITY; 8];
             let near = self.mind.iter().enumerate().filter(|(j, _)| *j != i).filter_map(|(_, m)| m.nook).filter(|n| n.at.distance_squared(pos) < 256.0);
             others.iter_mut().zip(near).for_each(|(o, n)| *o = n.at);
@@ -3581,6 +3594,10 @@ impl ZombieManager {
                 cover::find_hide(world, &hide, &others, &cost)
             });
             m.nook_time = if m.nook.is_some() { 6.0 + 4.0 * self.tint_var[i] } else { 0.8 };
+        } else if m.nook.is_some() && !flanked && !wants {
+            // Nothing to shoot at from there.
+            m.nook = None;
+            m.nook_time = 0.0;
         } else if m.nook.is_some() && m.nook_time <= 0.0 && !flanked {
             // Hold good cover instead of walking into the open; flank-slot soldiers bound cover-to-cover
             // (`advance: 4.5`) when unsuppressed, while frontal soldiers only upgrade pure-hide spots to firing cover.
@@ -3590,7 +3607,7 @@ impl ZombieManager {
                 let min_bound = if adv > 0.0 { 13.0 } else { min_d };
                 if let Some(t) = threat.filter(|t| t.distance(pos) > min_bound) {
                     *budget -= 1;
-                    let s = Search { from: pos, threat: t, anchor: pos, leash: NEAR, gap: 6.5, low_only: false, advance: adv };
+                    let s = Search { from: pos, threat: t, anchor: pos, leash: NEAR, gap: 6.5, low_only: false, advance: adv, foe: true };
                     let mut others = [Vec2::INFINITY; 8];
                     let near = self.mind.iter().enumerate().filter(|(j, _)| *j != i).filter_map(|(_, m)| m.nook).filter(|n| n.at.distance_squared(pos) < 256.0);
                     others.iter_mut().zip(near).for_each(|(o, n)| *o = n.at);
@@ -3603,10 +3620,11 @@ impl ZombieManager {
         }
         let there = m.nook.is_some_and(|n| n.at.distance_squared(pos) < 0.55 || n.peek.distance_squared(pos) < 0.55);
         let cd_limit = if is_spitter { 0.45 } else { 0.35 };
-        let must_duck = self.reload[i] > 0.0 || m.suppressed > 0.25 || self.attack_cooldown[i] > cd_limit;
+        let must_duck = self.reload[i] > 0.0 || m.suppressed > PINNED || self.attack_cooldown[i] > cd_limit;
         if there && self.attack_cooldown[i] > cd_limit && m.peek_cd <= 0.0 {
             let jitter = ((self.tint_var[i] - 0.86) / 0.28).clamp(0.0, 1.0);
-            m.peek_cd = 0.65 + 0.50 * jitter;
+            // Not longer than the pause itself, or it would stay down through the next burst.
+            m.peek_cd = (0.65 + 0.50 * jitter).min(self.attack_cooldown[i]);
         }
         let peeking = there && !must_duck && m.peek_cd <= 0.0;
         // Behind cover: crouch fully (`1.0`) and untilt (`0.0`) whenever not actively peeking to fire.
@@ -3614,7 +3632,7 @@ impl ZombieManager {
         let down = if there {
             !peeking || m.nook.is_some_and(|n| n.fire() == crate::game::player::Stance::Crouched)
         } else {
-            m.nook.is_none() && (self.reload[i] > 0.0 || m.suppressed > 0.25) && threat.is_some_and(|t| t.distance(pos) > 10.0)
+            m.nook.is_none() && (self.reload[i] > 0.0 || m.suppressed > PINNED) && threat.is_some_and(|t| t.distance(pos) > 10.0)
         };
         let out = m.nook.filter(|n| peeking && !n.is_low() && n.peek.distance_squared(n.at) > 0.01);
         let down = down && out.is_none();
