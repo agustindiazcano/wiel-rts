@@ -2018,6 +2018,17 @@ impl Game {
         }
         let was_dashing = self.player.dash_timer > 0.0;
         let was_airborne = self.player.airborne;
+        let prev_walk_phase = self.player.walk_phase;
+
+        // Prevailing map wind drives smoke screens, fire plumes, and dust drift.
+        let map_wind = match self.world.map_id {
+            MapId::Antarctica | MapId::Desert | MapId::Blackstorm => Vec2::new(2.6, 0.9),
+            MapId::Normandy => Vec2::new(2.1, -0.7),
+            MapId::AlienHive | MapId::HiveWorld | MapId::Vault | MapId::Chimera => Vec2::ZERO,
+            _ => Vec2::new(1.15, 0.45),
+        };
+        self.effects.wind = map_wind;
+        self.ordnance.wind = map_wind;
 
         // Player update (movement, aiming, weapons, firing)
         let held = self.held();
@@ -2038,6 +2049,19 @@ impl Game {
 
         if self.player.airborne != was_airborne {
             self.footfall();
+        }
+        // Subtle boot dust on natural/soft ground when sprinting across step phase PI.
+        if self.player.is_sprinting
+            && !self.player.airborne
+            && self.vehicles.driving.is_none()
+            && self.cabin.is_none()
+            && self.world.soft_ground(self.player.position)
+        {
+            let step_a = (prev_walk_phase / std::f32::consts::PI).floor();
+            let step_b = (self.player.walk_phase / std::f32::consts::PI).floor();
+            if step_b != step_a {
+                self.effects.spawn_step_dust(self.player.world_pos(), self.player.velocity);
+            }
         }
 
         // Resolve player shot (Flamethrower cone OR ballistic raycast)

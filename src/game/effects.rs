@@ -218,6 +218,8 @@ pub struct Effects {
     pub acid_blood: bool,
     /// Light of the last explosion: place and strength.
     blast: (Vec3, f32),
+    /// Prevailing ambient wind vector (m/s XZ) applied to rising smoke, fire, and dust plumes.
+    pub wind: Vec2,
 }
 
 impl Default for Effects {
@@ -264,6 +266,7 @@ impl Effects {
             head_marker: 0.0,
             acid_blood: false,
             blast: (Vec3::ZERO, 0.0),
+            wind: Vec2::new(1.15, 0.45),
         }
     }
 
@@ -2075,6 +2078,41 @@ impl Effects {
         }
     }
 
+    /// Subtle ground-hugging dust puff kicked up by sprinting boots on natural/soft ground.
+    pub fn spawn_step_dust(&mut self, pos: Vec3, vel_xz: Vec2) {
+        let mut rng = crate::game::dice::dice();
+        let back = -vel_xz.normalize_or_zero();
+        let shade = rng.gen_range(0.42..0.54);
+        self.push_flame_sprite(FlameSprite {
+            pos: pos + Vec3::new(rng.gen_range(-0.12..0.12), 0.08, rng.gen_range(-0.12..0.12)),
+            vel: Vec3::new(back.x * 0.75 + rng.gen_range(-0.25..0.25), rng.gen_range(0.35..0.75), back.y * 0.75 + rng.gen_range(-0.25..0.25)),
+            size: rng.gen_range(0.12..0.18),
+            grow: 0.48,
+            age: 0.0,
+            life: rng.gen_range(0.28..0.44),
+            color: [shade, shade * 0.92, shade * 0.78],
+            fire: 0.0,
+            turn: rng.gen_range(0.0..std::f32::consts::TAU),
+            spin: rng.gen_range(-1.8..1.8),
+            dense: 0.28,
+            buoyancy: 0.25,
+            drag: 3.4,
+        });
+        for _ in 0..2 {
+            let life = rng.gen_range(0.16..0.30);
+            self.push_particle(Particle {
+                pos: pos + Vec3::Y * 0.06,
+                vel: Vec3::new(back.x * rng.gen_range(0.6..1.6) + rng.gen_range(-0.5..0.5), rng.gen_range(0.6..1.6), back.y * rng.gen_range(0.6..1.6) + rng.gen_range(-0.5..0.5)),
+                size: rng.gen_range(0.035..0.065),
+                life,
+                max_life: life,
+                color: [0.48, 0.42, 0.32, 0.80],
+                gravity: 11.0,
+                bounce: 0.0,
+            });
+        }
+    }
+
     pub fn spawn_dash_dust(&mut self, pos_xz: Vec2, move_dir_xz: Vec2) {
         let mut rng = crate::game::dice::dice();
         let y = terrain_height(pos_xz.x, pos_xz.y) + 0.12;
@@ -2185,6 +2223,12 @@ impl Effects {
             if f.age < f.life {
                 f.vel *= (1.0 - f.drag * dt).max(0.0);
                 f.vel.y += f.buoyancy * dt;
+                if f.fire >= 0.0 && f.buoyancy > 0.0 {
+                    let gust = 0.85 + 0.30 * (self.hud_clock * 1.4 + f.pos.x * 0.17 + f.pos.z * 0.13).sin();
+                    let w = self.wind * gust * (0.45 + 0.55 * (f.age / f.life));
+                    f.vel.x += w.x * dt;
+                    f.vel.z += w.y * dt;
+                }
                 f.pos += f.vel * dt;
                 f.size += f.grow * dt;
                 f.turn += f.spin * dt;
