@@ -56,7 +56,7 @@ impl Vehicle {
             * 0.61_f32.powi(self.faults.flats.count_ones() as i32)
     }
 
-    fn hurt_hull(&mut self, loss: f32, motor: bool) -> bool {
+    pub(super) fn hurt_hull(&mut self, loss: f32, motor: bool) -> bool {
         if self.hp <= 0.0 || loss <= 0.0 {
             return false;
         }
@@ -115,25 +115,28 @@ impl Vehicles {
         for v in self
             .list
             .iter_mut()
-            .filter(|v| v.kind.rolls() && v.hp > 0.0)
+            .filter(|v| v.kind.rolls())
         {
-            let p = v.rotation().inverse() * (at - v.pos);
-            let (w, b, f) = v.spec().body;
-            let closest = p.clamp(Vec3::new(-w, 0.0, b), Vec3::new(w, v.roof(), f));
-            let hit = damage * (1.0 - p.distance(closest) / radius).max(0.0);
-            let loss = match v.kind {
-                Tank | MediumTank => {
-                    (hit - 120.0).max(0.0) * if p.z < b * 0.6 { 1.4 } else { 0.72 }
+            if v.hp > 0.0 {
+                let p = v.rotation().inverse() * (at - v.pos);
+                let (w, b, f) = v.spec().body;
+                let closest = p.clamp(Vec3::new(-w, 0.0, b), Vec3::new(w, v.roof(), f));
+                let hit = damage * (1.0 - p.distance(closest) / radius).max(0.0);
+                let loss = match v.kind {
+                    Tank | MediumTank => {
+                        (hit - 120.0).max(0.0) * if p.z < b * 0.6 { 1.4 } else { 0.72 }
+                    }
+                    Apc => hit * 0.39,
+                    Humvee => hit * 0.52,
+                    _ => hit,
+                };
+                if loss > 50.0 && v.saloon() {
+                    v.faults.glass = 63;
                 }
-                Apc => hit * 0.39,
-                Humvee => hit * 0.52,
-                _ => hit,
-            };
-            if loss > 50.0 && v.saloon() {
-                v.faults.glass = 63;
+                v.hurt_hull(loss, closest.z > f * 0.6);
+                v.warm(loss / v.max_hp);
             }
-            v.hurt_hull(loss, closest.z > f * 0.6);
-            v.warm(loss / v.max_hp);
+            v.blast_impulse(at, radius, damage);
         }
     }
 }

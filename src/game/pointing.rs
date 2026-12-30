@@ -72,6 +72,7 @@ pub enum Act {
     Barricade,
     Board,
     Repair,
+    Right,
 }
 
 impl Act {
@@ -102,6 +103,7 @@ impl Act {
             Act::Barricade => "BARRICADE",
             Act::Board => "GET IN",
             Act::Repair => "REPAIR",
+            Act::Right => "RIGHT VEHICLE",
         }
     }
 }
@@ -319,7 +321,20 @@ impl Game {
                     _ => Acts::default(),
                 }
             }
-            Target::Vehicle(v) => if self.vehicles.list[v].needs_repair() { Acts::of(&[Act::Board, Act::Repair]) } else { Acts::of(&[Act::Board]) },
+            Target::Vehicle(v) => {
+                let car = &self.vehicles.list[v];
+                if car.on_side_or_roof() {
+                    if !car.on_fire() && car.right_need().is_some() {
+                        Acts::of(&[Act::Right])
+                    } else {
+                        Acts::default()
+                    }
+                } else if car.needs_repair() {
+                    Acts::of(&[Act::Board, Act::Repair])
+                } else {
+                    Acts::of(&[Act::Board])
+                }
+            }
             Target::Ground(_) if some => Acts::of(&[Act::Go, Act::Run, Act::GoCrouched, Act::GoProne, Act::Follow]),
             Target::Ground(_) => Acts::default(),
         }
@@ -369,7 +384,8 @@ impl Game {
                 self.send_to(p, act);
                 Ok(())
             }
-            Target::Vehicle(v) if act == Act::Board => if self.vehicles.list[v].docked(&self.world) && self.vehicles.call(v, &mut self.allies) > 0 { Ok(()) } else { Err("NO ROOM IN IT") },
+            Target::Vehicle(v) if act == Act::Board => if self.vehicles.list[v].docked(&self.world) && !self.vehicles.list[v].overturned() && self.vehicles.call(v, &mut self.allies) > 0 { Ok(()) } else { Err("NO ROOM IN IT") },
+            Target::Vehicle(v) if act == Act::Right => self.send_righting_team(v),
             Target::Vehicle(v) => self.send_worker(WorkOrder::RepairVehicle(v)),
             Target::Console(_) => self.send_worker(WorkOrder::Console(self.hollow.stage as u8)),
             Target::Stash(id) => self.send_worker(WorkOrder::Take(id, match act {
@@ -442,7 +458,7 @@ impl Game {
         let mut y = 0.0;
         let mut spots: Vec<Vec2> = Vec::with_capacity(8);
         match work {
-            WorkOrder::RepairVehicle(v) => return self.vehicles.list.get(v).map(|v| Vec3::new(v.pos.x, 0.0, v.pos.z)),
+            WorkOrder::RepairVehicle(v) | WorkOrder::RightVehicle(v) => return self.vehicles.list.get(v).map(|v| Vec3::new(v.pos.x, 0.0, v.pos.z)),
             WorkOrder::RepairWork(w) => return self.works.list.get(w).map(|w| Vec3::new(w.at.x, 0.0, w.at.y)),
             WorkOrder::Take(id, _) => {
                 let s = self.loot.get(id)?;
@@ -479,7 +495,7 @@ impl Game {
             WorkOrder::Door { id, .. } | WorkOrder::Hack(id) | WorkOrder::WeldOpening { id, .. } | WorkOrder::BarricadeOpening(id) => self.world.barriers.list.get(id).map(|o| o.flat()),
             WorkOrder::Take(id, _) => self.loot.get(id).map(|s| Vec2::new(s.pos.x, s.pos.z)),
             WorkOrder::Console(_) => self.hollow.console().map(|p| Vec2::new(p.x, p.z)),
-            WorkOrder::RepairVehicle(v) => self.vehicles.list.get(v).map(|v| Vec2::new(v.pos.x, v.pos.z)),
+            WorkOrder::RepairVehicle(v) | WorkOrder::RightVehicle(v) => self.vehicles.list.get(v).map(|v| Vec2::new(v.pos.x, v.pos.z)),
             WorkOrder::RepairWork(w) => self.works.list.get(w).map(|w| w.at),
         }
         .ok_or("NOTHING THERE")?;
@@ -518,6 +534,39 @@ impl Game {
             }
         }
         Err("THERE IS NO WAY THERE")
+    }
+
+    /// Sends enough free or selected soldiers to heave an overturned vehicle back onto its wheels.
+    pub fn send_righting_team(&mut self, v: usize) -> Result<(), &'static str> {
+        let Some(car) = self.vehicles.list.get(v).filter(|c| c.on_side_or_roof() && !c.on_fire()) else {
+            return Err("NOTHING TO RIGHT");
+        };
+        let Some(need) = car.right_need() else {
+            return Err("TOO HEAVY — USE ANOTHER VEHICLE");
+        };
+        let at = car.xz();
+        let any = self.allies.selected_count() == 0;
+        let mut who: Vec<usize> = (0..self.allies.allies.len())
+            .filter(|&i| {
+                let a = &self.allies.allies[i];
+                a.ready() && (a.selected || any && a.work.is_none())
+            })
+            .collect();
+        if who.is_empty() {
+            return Err("NOBODY IS FREE TO DO IT");
+        }
+        who.sort_by(|&a, &b| self.allies.allies[a].pos.distance_squared(at).total_cmp(&self.allies.allies[b].pos.distance_squared(at)));
+        let mut sent = 0;
+        for i in who.into_iter().take(need) {
+            let a = &mut self.allies.allies[i];
+            a.put_to_work(WorkOrder::RightVehicle(v), Vec3::new(at.x, 0.0, at.y));
+            if sent == 0 {
+                let role = a.role;
+                self.allies.squad.say(role, Say::OnMyWay);
+            }
+            sent += 1;
+        }
+        if sent > 0 { Ok(()) } else { Err("NOBODY IS FREE TO DO IT") }
     }
 
     /// Ring on the ground where the click would send them.
