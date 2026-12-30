@@ -79,6 +79,7 @@ impl Corner {
 }
 
 pub struct Person {
+    moves: crate::game::clip::Moves,
     pub pos: Vec2,
     vel: Vec2,
     yaw: f32,
@@ -236,6 +237,7 @@ impl Crowd {
     fn person(&mut self, pos: Vec2, last: Corner, goal: Corner, off: f32) -> Person {
         let r = &mut self.rng;
         Person {
+            moves: Default::default(),
             pos, last, goal, off, vel: Vec2::ZERO, yaw: r.gen_range(0.0..6.28), phase: r.gen_range(0.0..6.28), fear: 0.0, fall: 0.0, limp: None, hp: HEALTH, scared: 0.0, threat: Vec2::ZERO,
             light: None, waits: false, waited: 0.0, stuck: 0.0, detour: (0.0, 1.0), gone: 0.0, pace: r.gen_range(1.15..1.65), look: dress(r),
         }
@@ -401,7 +403,7 @@ impl Crowd {
 
     pub fn render(&self, renderer: &mut Renderer) {
         for c in self.list.iter().filter(|c| c.limp.is_none()) {
-            soldier::submit_passerby(renderer, &c.pose(), &c.look);
+            soldier::submit_passerby_moving(renderer, &c.pose(), &c.look, &c.moves);
         }
     }
 

@@ -3,6 +3,12 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Enemy AI (2026-12-30, PR #144)
+
+- [ ] 🔴 Six tests fail, so it is not merged. Enemy riflemen stay in cover and hardly fight: `a_low_wall_halfway_stops_the_bullets_of_the_enemy_too`, `the_squad_and_the_riflemen_lean_out_of_corners`, `a_grenade_goes_to_a_rifleman_behind_cover_and_never_close_to_a_friend` and `every_scene_has_a_fight_and_is_measured` (scene `Cars`).
+- [ ] 🔴 Also `aliens_climb_a_wall_alone` (two of three get in) and `the_mission_goes_from_the_dark_to_the_lift` (the core of HOLLOW STATION is not worked).
+- [ ] 🟡 `agustindiazcano/feat-alien-ai-movement` changes the same speeds, pounces and dodges: choose one of the two.
+
 ## After joining #114 to #117 (2026-12-29)
 
 - [ ] 🟡 The flash of the melta gun covers the whole screen in first person (`sandbox/weapon_fx_tour.txt`, HIGH, by day). Decide whether it stays.
@@ -216,8 +222,10 @@
 - [ ] **Author**: look at the clips against the formulas (`B` in ANIMATION LAB, `clips on|off`) and say whether A6 goes on.
 - [ ] Name 100STYLE (Ian Mason, Sebastian Starke, Taku Komura, CC BY 4.0) in the credits of the game: there is no credits page yet.
 - [ ] Clips fast enough for crouching, going back, going sideways and sprinting: the free ones are not.
-- [ ] A turn of 90 degrees in one frame still moves the knees too fast (1351 degrees/s, limit 714).
-- [ ] Civilians and crowd have no memory of their feet (`Moves`): a sudden stop may slide.
+- [ ] A turn of 90 degrees in one frame still moves the knees too fast. The same synthetic stress test fell from 1619 to 1023 degrees/s at its worst frame; the in-game corner fell from 1114 to 1057 (limit 714), with no extra contact slip. The remaining knee/toe/snap violations and the existing sprint snap remain in the motion meter.
+- [x] Give civilians, crowd, crew, garrison, beach walkers, guests, Normandy troops and hostile riflemen the common foot and transition memory. The synthetic civilian stop went from 32.28 to 0.17 mm of supported-foot slip per frame; body scale is respected.
+- [x] Track the exact previous GPU creature pose (infected, xenomorph and beast rigs) for temporal rendering rather than reconstructing it from an assumed phase rate.
+- [ ] Review locomotion in motion on the author's Windows GPU and measure a large crowd; specialty poses and scripted cinematics were not reauthored.
 - [ ] **Motion clips** ([docs/ANIMATION_AND_MODELS_PLAN.md](docs/ANIMATION_AND_MODELS_PLAN.md), part A; [research](docs/ANIMATION_AND_MODELS_RESEARCH.md)): meter of foot sliding, feet planted with IK, free clips of Rocketbox and 100STYLE, reader of clips, and then clips taken from our own video.
 - [ ] **Models by an agent** (part B): Blender to model and bake, vgpu to look and measure, LODs by error in pixels, and a test of UV and normal map before touching the engine.
 - [ ] 🟡 **Decisions of the author**: GPU account and who is filmed; whether the game will be sold, which decides which tools may be used.

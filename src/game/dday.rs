@@ -123,8 +123,8 @@ impl Boat {
     }
 }
 
-#[derive(Copy, Clone, Debug)]
 struct Trooper {
+    moves: crate::game::clip::Moves,
     pos: Vec2,
     yaw: f32,
     speed: f32,
@@ -967,7 +967,7 @@ impl Dday {
         }
         for a in self.troops.iter().filter(|a| a.limp.is_none()) {
             let pose = a.pose();
-            let m = soldier::submit_soldier(renderer, &pose);
+            let m = soldier::submit_moving(renderer, &pose, &a.moves);
             if a.flash > 0.4 && a.dead.is_none() {
                 soldier::submit_muzzle_flash(renderer, m, a.weapon, a.flash, false);
             }
@@ -1001,6 +1001,7 @@ fn standing() -> SoldierPose {
 fn recruit(at: Vec2, k: usize, rng: &mut impl Rng) -> Trooper {
     let spread = (k as f32 - CARGO as f32 * 0.5) * 1.6;
     Trooper {
+        moves: Default::default(),
         pos: at,
         yaw: 0.0,
         speed: 1.5,
@@ -1076,7 +1077,7 @@ mod tests {
             d.march(DT, &world, &mut foes, &mut fx);
         }
         for a in &d.troops {
-            assert!(a.tank_slot.is_some() && a.wait > 0.0, "{a:?}");
+            assert!(a.tank_slot.is_some() && a.wait > 0.0, "tank slot {:?}, wait {}", a.tank_slot, a.wait);
             let ray = on_ground(a.pos) + Vec3::Y - eye;
             assert!(world.sherman().unwrap().hit(eye, ray.normalize(), ray.length()).is_some());
         }

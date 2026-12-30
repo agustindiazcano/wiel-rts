@@ -40,6 +40,7 @@ pub enum Job {
 }
 
 pub struct Hand {
+    moves: crate::game::clip::Moves,
     pub pos: Vec2,
     vel: Vec2,
     yaw: f32,
@@ -110,6 +111,7 @@ impl Crew {
     pub fn hire(&mut self, job: Job, at: Vec2) {
         let seed = self.list.len() as u32 * 7919 + 13;
         self.list.push(Hand {
+            moves: Default::default(),
             pos: at, vel: Vec2::ZERO, yaw: seed as f32, phase: 0.0, fear: 0.0, fall: 0.0, limp: None, hp: if job == Job::Android { 130.0 } else { 60.0 }, job,
             site: None, goal: at, home: at, think: (seed % 10) as f32 * 0.3, busy: false, seed,
         });
@@ -271,10 +273,10 @@ impl Crew {
                     renderer.submit_creature(CreatureId::BuilderDroid, inst, ground + Vec3::Y, 1.6);
                     continue;
                 }
-                soldier::submit_soldier(renderer, &pose(h, ground, Outfit::Worker, swing));
+                soldier::submit_moving(renderer, &pose(h, ground, Outfit::Worker, swing), &h.moves);
                 continue;
             };
-            soldier::submit_soldier(renderer, &pose(h, ground, outfit, swing));
+            soldier::submit_moving(renderer, &pose(h, ground, outfit, swing), &h.moves);
         }
     }
 }
