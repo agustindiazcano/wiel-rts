@@ -741,7 +741,7 @@ pub struct AllyManager {
     pub recruits: bool,
     pub squad: Squad,
     /// Where the wounded left blood, until somebody paints it.
-    pub stains: Vec<Vec3>,
+    pub stains: Vec<(Vec3, Vec2)>,
     /// The player lies wounded, and who goes for them.
     pub leader_down: bool,
     pub helper: Option<usize>,

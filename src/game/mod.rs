@@ -3948,7 +3948,8 @@ impl Game {
             } else {
                 self.effects.spawn_tracer(muzzle, at, true);
             }
-            self.effects.acid_blood = false;
+            let alien_map = matches!(self.world.map_id, MapId::AlienHive | MapId::Terraformation | MapId::HiveWorld | MapId::Chimera | MapId::Vault);
+            self.effects.acid_blood = alien_map;
             self.effects.spawn_blood(at, -dir_xz, false);
             self.sound.play(Sfx::HitFlesh, at);
             return None;

@@ -9,6 +9,34 @@ The author keeps the game open in the editor and talks to an agent. What the age
 
 The game listens only on `127.0.0.1`, on a port and with a key that change every time. They are in `agent_link.json`, in `%LOCALAPPDATA%\WielRTS` (`WIEL_LINK_DIR` changes the folder). Pictures are left there too, eight at most for each game.
 
+## Making a whole map while the author watches
+The game takes commands from its standard input, so an agent with a terminal needs nothing else. This opens the window and leaves it waiting for the lines that are added to a file (Git Bash, from the root):
+```sh
+: > live.txt
+tail -n +1 -f live.txt | target/iter/wiel_rts.exe --console > live.log 2>&1   # in the background
+```
+Then add lines to `live.txt`, a few seconds apart, and read the answers in `live.log`:
+```text
+gfx medium
+make new 1 medium flat grass 7
+make name VILLAGE
+agent follow on
+agent show 0 0 90 A VILLAGE WITH EIGHT BUILDINGS
+agent apply sandbox/agent/village.json
+make set enemy_waves soldiers
+make set first_wave 40
+make set extra_wave 15
+editor save
+editor press START
+```
+- `make new N` replaces map `N`: use a free number (`maps/custom<N>` next to the executable).
+- To show the work, split the patch into steps (roads, buildings, cover, units, waves), each with its `agent show X Z ACROSS TEXT`. `village.json` is the whole of one.
+- `editor on` goes back to the editor from the battle, as `FINISH` does. The rules of the waves are not in a patch: they go with `make set`.
+- `enemy_waves` takes `off`, `infected`, `aliens`, `machines`, `dinosaurs`, `frozen`, `insects`, `soldiers`, `wehrmacht` or `own_mix`, whose mix starts with infected.
+- Buildings that can be entered: `build_barracks` (15 x 10 m), `build_bunker`, `build_armory` and `build_infirmary` (9 x 7 m), as a `unit`. With `yaw_deg` 0 the door looks to +Z; only quarter turns. Seen from above, the roof opens where the player is.
+- The squad escorts the player and leaves the buildings. To keep each one in its place, just after `START`: `cam command`, `select all`, `key h on`, `frames 2`, `key h off`.
+- `tactics` says where each soldier is, and `screenshot FILE` what is on the screen.
+
 ## Tools
 | Tool | What it does |
 |---|---|
