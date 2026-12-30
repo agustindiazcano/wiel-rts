@@ -287,9 +287,29 @@ impl Game {
         let Some(b) = self.body_held() else { return };
         let (feet, yaw) = (self.player.world_pos(), self.player.yaw);
         match b {
-            Body::Friend(i) => self.allies.bring(i, feet, yaw, self.haul.slung, self.haul.slung && self.through_eyes(), &self.world),
+            Body::Friend(i) => {
+                let before = self.allies.allies.get(i).map(|a| a.pos);
+                self.allies.bring(i, feet, yaw, self.haul.slung, self.haul.slung && self.through_eyes(), &self.world);
+                if !self.haul.slung {
+                    if let (Some(was), Some(ally)) = (before, self.allies.allies.get(i)) {
+                        let moved = ally.pos - was;
+                        if moved.length_squared() > 0.002 {
+                            self.gore.stain_drag(ally.feet(), moved, super::effects::BloodKind::Human);
+                        }
+                    }
+                }
+            }
             Body::Foe(_) if self.haul.slung => self.zombies.sling_body(feet, yaw, self.through_eyes()),
-            Body::Foe(_) => self.zombies.drag_body(feet, &self.world),
+            Body::Foe(_) => {
+                let before = self.zombies.held_drag_info();
+                self.zombies.drag_body(feet, &self.world);
+                if let (Some((was, _)), Some((now, kind))) = (before, self.zombies.held_drag_info()) {
+                    let moved = Vec2::new(now.x - was.x, now.z - was.z);
+                    if moved.length_squared() > 0.002 {
+                        self.gore.stain_drag(now, moved, kind);
+                    }
+                }
+            }
         }
     }
 
@@ -439,7 +459,7 @@ impl Game {
             }
             let (at, reach, mass) = (l.pos, l.reach(), l.mass * l.hardness());
             let p = Vec2::new(at.x, at.z);
-            let struck = self.zombies.find_nearest_alive(p, reach + 3.0).is_some_and(|z| self.zombies.gap(z, p) < reach + 0.1 && self.zombies.level_with(z, at.y));
+            let struck = self.zombies.find_nearest_alive(p, reach + 3.0).is_some_and(|z| self.zombies.gap(z, p) < reach + 0.1 && self.zombies.level_at(z, at));
             if struck {
                 self.crush(at, v, reach, mass);
                 let l = &mut self.world.loose[i];
@@ -454,7 +474,7 @@ impl Game {
         let friend = self.allies.body_in_flight().map(|(at, v)| (at, v, rescue::MASS));
         let Some((at, vel, mass)) = self.zombies.body_in_flight().or(friend) else { return };
         let (v, p) = (Vec2::new(vel.x, vel.z), Vec2::new(at.x, at.z));
-        if v.length() < 2.0 || !self.zombies.find_nearest_alive(p, 3.5).is_some_and(|z| self.zombies.gap(z, p) < 0.8 && self.zombies.level_with(z, at.y)) {
+        if v.length() < 2.0 || !self.zombies.find_nearest_alive(p, 3.5).is_some_and(|z| self.zombies.gap(z, p) < 0.8 && self.zombies.level_at(z, at)) {
             return;
         }
         self.crush(at, v, 0.8, mass);

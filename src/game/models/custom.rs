@@ -23,6 +23,11 @@ pub const DEEPEST: f32 = -12.0;
 pub const HIGHEST: f32 = 70.0;
 /// Deeper than this nobody can wade.
 pub const WADE: f32 = -1.1;
+/// Level ground around a building, at least, and the meters in which it meets the land.
+const APRON: f32 = 1.5;
+const BLEND: f32 = 6.0;
+/// No building stands lower than this: the water is at 0.
+const DRY: f32 = 0.6;
 /// Rise per meter that is too steep to walk.
 const STEEP: f32 = 1.25;
 
@@ -182,10 +187,24 @@ pub struct Patch {
     paint: Vec<Ground>,
 }
 
+/// Level ground under a building. It is not saved: it comes from the buildings of the map, and without them the land is
+/// as it was.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Pad {
+    /// Corners of the building.
+    pub lo: Vec2,
+    pub hi: Vec2,
+    pub y: f32,
+}
+
 #[derive(Clone)]
 pub struct Land {
     pub size: Size,
+    /// The land as it was sculpted, which is what is saved.
     pub heights: Vec<f32>,
+    pads: Vec<Pad>,
+    /// Heights with the level ground of the buildings; empty while there are none.
+    shown: Vec<f32>,
     pub paint: Vec<Ground>,
     /// Tiles whose mesh is older than the ground, one bit each.
     pub stale: u16,
@@ -206,7 +225,7 @@ impl Land {
     pub fn blank(size: Size, ground: Ground) -> Self {
         let nodes = size.nodes();
         let tiles = size.tiles();
-        Self { size, heights: vec![LEVEL; nodes * nodes], paint: vec![ground; nodes * nodes], stale: ((1u32 << (tiles * tiles)) - 1) as u16, drafts: 0 }
+        Self { size, heights: vec![LEVEL; nodes * nodes], pads: Vec::new(), shown: Vec::new(), paint: vec![ground; nodes * nodes], stale: ((1u32 << (tiles * tiles)) - 1) as u16, drafts: 0 }
     }
 
     pub fn whole(&self) -> Area {
@@ -266,9 +285,106 @@ impl Land {
         self.touch(patch.area);
     }
 
+    /// The ground that is walked and drawn: the land, level under the buildings.
+    pub fn level(&self) -> &[f32] {
+        if self.pads.is_empty() { &self.heights } else { &self.shown }
+    }
+
+    pub fn pads(&self) -> &[Pad] {
+        &self.pads
+    }
+
+    /// Levels the ground under these buildings, and only under these.
+    pub fn set_pads(&mut self, boxes: impl Iterator<Item = (Vec2, Vec2)>) {
+        let old = std::mem::take(&mut self.pads);
+        self.pads.extend(boxes.map(|(lo, hi)| Pad { lo, hi, y: LEVEL }));
+        self.bed();
+        let changed = old.iter().filter(|p| !self.pads.contains(p)).chain(self.pads.iter().filter(|p| !old.contains(p)));
+        let area = changed.filter_map(|p| self.under(p)).reduce(Area::join);
+        if let Some(area) = area {
+            self.show(area);
+        }
+    }
+
+    /// Meters of level ground around a building: the triangles that touch it have to be level whole.
+    fn apron(&self) -> f32 {
+        APRON.max(self.size.step())
+    }
+
+    /// Nodes that a building may move.
+    fn under(&self, p: &Pad) -> Option<Area> {
+        let reach = self.apron() + BLEND;
+        self.within(p.lo - reach, p.hi + reach)
+    }
+
+    /// Height of each building: the average of the land under it, shared by those that stand next to each other.
+    fn bed(&mut self) {
+        let n = self.pads.len();
+        let apron = self.apron();
+        let mut row: Vec<usize> = (0..n).collect();
+        for i in 0..n {
+            for j in 0..i {
+                let (a, b) = (self.pads[i], self.pads[j]);
+                if (a.lo - apron * 2.0).cmplt(b.hi).all() && (a.hi + apron * 2.0).cmpgt(b.lo).all() && row[i] != row[j] {
+                    let (keep, gone) = (row[j], row[i]);
+                    row.iter_mut().filter(|r| **r == gone).for_each(|r| *r = keep);
+                }
+            }
+        }
+        let nodes = self.size.nodes();
+        let mut sums = vec![(0.0f32, 0usize); n];
+        for (p, r) in self.pads.iter().zip(&row) {
+            for i in self.within(p.lo, p.hi).into_iter().flat_map(|a| a.rows(nodes)).flatten() {
+                sums[*r] = (sums[*r].0 + self.heights[i], sums[*r].1 + 1);
+            }
+        }
+        for (p, r) in self.pads.iter_mut().zip(&row) {
+            p.y = if sums[*r].1 > 0 { (sums[*r].0 / sums[*r].1 as f32).max(DRY) } else { LEVEL };
+        }
+    }
+
+    /// Writes `shown` again.
+    fn flatten(&mut self) {
+        self.shown.clear();
+        if self.pads.is_empty() {
+            return;
+        }
+        self.shown.extend_from_slice(&self.heights);
+        let (nodes, apron) = (self.size.nodes(), self.apron());
+        // First where they meet the land, and then what is level, which nobody else may move
+        for level in [false, true] {
+            for p in &self.pads {
+                for i in self.under(p).into_iter().flat_map(|a| a.rows(nodes)).flatten() {
+                    let q = self.spot(i);
+                    let out = (p.lo - q).max(q - p.hi).max(Vec2::ZERO);
+                    let on = out.max_element() <= apron + 1e-3;
+                    if on && level {
+                        self.shown[i] = p.y;
+                    } else if !on && !level {
+                        self.shown[i] += (p.y - self.shown[i]) * smooth(apron + BLEND, apron, out.length());
+                    }
+                }
+            }
+        }
+    }
+
+    /// The land of `area` has changed.
+    fn touch(&mut self, mut area: Area) {
+        if !self.pads.is_empty() {
+            let old = self.pads.clone();
+            self.bed();
+            // A building that goes up or down takes along all the ground around it.
+            for a in old.iter().zip(&self.pads).filter(|(a, b)| a != b).filter_map(|(_, p)| self.under(p)) {
+                area = area.join(a);
+            }
+        }
+        self.show(area);
+    }
+
     /// Publishes the heights of `area` and marks the tiles that show it, with their neighbors, which
     /// share the normals of the border.
-    fn touch(&mut self, area: Area) {
+    fn show(&mut self, area: Area) {
+        self.flatten();
         self.publish(area);
         let tiles = self.size.tiles();
         for tz in 0..tiles {
@@ -284,12 +400,13 @@ impl Land {
     fn publish(&self, area: Area) {
         let r = relief();
         let nodes = self.size.nodes();
+        let level = self.level();
         for i in area.rows(nodes).flatten() {
-            r.heights[i].store(self.heights[i].to_bits(), Relaxed);
+            r.heights[i].store(level[i].to_bits(), Relaxed);
         }
         r.nodes.store(nodes as u32, Relaxed);
         r.step.store(self.size.step().to_bits(), Relaxed);
-        let (lo, hi) = self.heights.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &h| (lo.min(h), hi.max(h)));
+        let (lo, hi) = level.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &h| (lo.min(h), hi.max(h)));
         r.top.store((hi + 0.01).to_bits(), Relaxed);
         r.wet.store(lo < 0.0, Relaxed);
     }
@@ -334,12 +451,13 @@ impl Land {
     pub fn mesh(&self, k: usize, season: Season, snow: f32, draft: bool) -> OptimizedMesh {
         let (tiles, nodes, step) = (self.size.tiles(), self.size.nodes(), self.size.step());
         let (ox, oz) = (k % tiles * QUADS, k / tiles * QUADS);
-        let h = |x: usize, z: usize| self.heights[z.min(nodes - 1) * nodes + x.min(nodes - 1)];
+        let level = self.level();
+        let h = |x: usize, z: usize| level[z.min(nodes - 1) * nodes + x.min(nodes - 1)];
         let mut vertices = Vec::with_capacity((QUADS + 1) * (QUADS + 1));
         for z in oz..=oz + QUADS {
             for x in ox..=ox + QUADS {
                 let i = z * nodes + x;
-                let (p, y) = (self.spot(i), self.heights[i]);
+                let (p, y) = (self.spot(i), level[i]);
                 let normal = Vec3::new(h(x.saturating_sub(1), z) - h(x + 1, z), 2.0 * step, h(x, z.saturating_sub(1)) - h(x, z + 1)).normalize();
                 vertices.push(self.vertex(x, z, Vec3::new(p.x, y, p.y), normal, season, snow));
             }
@@ -556,6 +674,37 @@ mod tests {
                 let watery = matches!(shape, Shape::Valley | Shape::Lakes | Shape::Island);
                 assert!(wet() || !watery, "{shape:?} {seed} has no water");
             }
+        }
+    }
+
+    /// It is level under a building and around it, meets the land without a step, and is not in what is saved.
+    #[test]
+    fn the_ground_is_level_under_a_building_and_the_land_stays_as_it_was() {
+        for size in [Size::Medium, Size::Large] {
+            let mut land = Land::new(size, Shape::Hills, Ground::Grass, 5);
+            land.publish_all();
+            let (raw, was) = (land.heights.clone(), |p: Vec2| height(p.x, p.y));
+            let (lo, hi) = (Vec2::new(41.0, 48.0), Vec2::new(55.0, 58.0));
+            let before = was(Vec2::new(60.0, 53.0));
+            // The last two stand together, and share their height
+            let boxes = [(lo, hi), (Vec2::new(-60.0, 50.0), Vec2::new(-50.0, 60.0)), (Vec2::new(-49.0, 50.0), Vec2::new(-39.0, 60.0))];
+            land.set_pads(boxes.into_iter());
+            assert!(land.pads()[1].y == land.pads()[2].y && land.pads()[0].y != land.pads()[1].y);
+            for (p, (lo, hi)) in land.pads().iter().zip(boxes) {
+                for k in 0..400 {
+                    let q = (lo - 0.4).lerp(hi + 0.4, 0.0) + (hi - lo + 0.8) * Vec2::new((k % 20) as f32, (k / 20) as f32) / 19.0;
+                    assert!((height(q.x, q.y) - p.y).abs() < 1e-3, "{size:?} {q}");
+                }
+            }
+            assert!(land.heights == raw);
+            // Sculpting around it takes it along
+            let y = land.pads()[0].y;
+            let area = land.around((lo + hi) * 0.5, 14.0).unwrap();
+            land.alter(area, |_, h, g| (h + 2.0, g));
+            assert!((land.pads()[0].y - y - 2.0).abs() < 1e-3 && (height(48.0, 53.0) - y - 2.0).abs() < 1e-3);
+            land.alter(area, |_, h, g| (h - 2.0, g));
+            land.set_pads(std::iter::empty());
+            assert!(land.heights.iter().zip(&raw).all(|(a, b)| (a - b).abs() < 1e-4) && (was(Vec2::new(60.0, 53.0)) - before).abs() < 1e-3);
         }
     }
 

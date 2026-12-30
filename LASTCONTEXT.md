@@ -1,6 +1,34 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-29
+> **Last updated**: 2026-12-30
+
+## SNOW TOWN: end of the drawing stage (2026-12-30, branch `perf/snowtown-close`, engine branch `fix/impostor-size`)
+- UHD 620, 1280x720, LOW, three clean runs each, PC with nothing else, `gpu_ms main`.
+- Distant houses (`sandbox/bench_far_houses.txt`, blocks A B B A): they save 0.16 ms from the end of the street (9 blocks, 0.07 to 0.30) and 0.65 from above (6 blocks, 0.39 to 0.77). The gain is small; they stay because they also draw a third fewer calls.
+- Forty craters all over the screen cost 2.5 ms (medians of 18, 10.3 to 12.8), under the goal of 3. With half the triangles per side they would cost 1.0, and without the material of the earth the same 2.5: small triangles are the cost. Not done: a coarser level needs its borders sewn to the ground around it.
+- The dark pines of HIGH were the impostors: pictures of 32 pixels stretched to 130, without the tint of the map and with black mixed into their borders. The engine now keeps the mesh until the tree looks as small as its picture. It needs the next tag of the engine.
+- `allocs` counted as of the game the four that `wgpu` makes inside `begin_frame` with the advanced renderer. They count as of the engine now. `sandbox/allocs_snowtown.txt` measures the map.
+
+## Buildings with insides in the map editor (2026-12-30, branch `feat/made-buildings`)
+- The thirty buildings of TOWN, SNOW TOWN, SIEGE and the valley can be placed on the maps made in the editor, by hand (`OBJECTS`, first two groups) and by an agent (`buildings` in `map_list_assets`). Each one is a `Mark` (`What::Building`), so undo, saving and the layer of the agent work as with any unit.
+- `World::raise_buildings` makes `World::town` from the marks. `Building::base` is the height of its ground: floors, stairs, paths, orders, ruins and bullets count from there. It is 0 on the maps of the game.
+- `Land::set_pads` levels the ground under each one without touching what was sculpted, which is what is saved.
+- A model of the author on a hill of the agent was saved with the height of that hill and rose twice when the map opened: `Editor::folder_files` saves it over the ground of the author.
+- On large maps the way to the prey (`nav/floors.rs`) is flooded in several frames: with 48 buildings on a LARGE map it took 105 to 130 ms at once, and now 2 ms in each frame. Hostiles farther than some 170 m walk straight until they are near.
+- Measured with 40 infected on a LARGE map, TOASTER, UHD 620, in turns: 6.8 ms a frame with 48 buildings and 6.6 without them (second round; the first one had a single stall of 288 ms).
+- Checked: focused tests, `sandbox/agent_link_check.py` and the captures of `sandbox/buildings_tour.txt` (floors, first person inside, a broken wall, the squad on a floor). Not played by hand, nor seen at night. Units placed inside stand on the ground floor.
+
+## Craters no longer shade the ground twice (2026-12-30, branch `perf/crater-ground`, engine `v0.1.25`)
+- The coarse ground under the craters is sunk 8 m, not removed. It was drawn first, so its pixels were shaded and then covered. The engine now draws terrain meshes from the last `MeshId` to the first: **what lies over a ground goes after it in `MeshId`**.
+- `sandbox/bench_ground_order.txt`, forty craters all over the screen, LOW, 1280x720, UHD 620, medians of 6 blocks A B B A: they cost 19.1 ms before and 4.8 now. From afar, 8 blocks: some 0.8 ms less, within the noise of 2.
+- Ruled out with four clean runs: the hexagons of the earth texture, triangles and shadows. What `LASTCONTEXT` and `PENDING` said about the hexagons came from one run.
+- `gpucull` stays off on SNOW TOWN: four clean runs, never faster.
+- Captures: 12 pixels at most change in TOASTER and plain PHOTOREAL, by 1 or 2 levels. LOW and HIGH differ between two captures of the same order, so they were only compared by eye. Not played by hand.
+
+## A village made live by an agent (2026-12-29, branch `fix/made-map-buildings`)
+- Bunkers, barracks, armories and infirmaries placed in the map editor could not be seen, in the editor nor in the battle: `World::render` only drew `World::built` on the open maps. It draws it on every map now.
+- `AGENTS.md` and `docs/MAP_AGENT.md` say that an agent opens the editor and makes whole maps with the author watching, when to ask for the way, how to feed the window from a file and how to make scenes for videos. `sandbox/agent/village.json` is the example.
+- Seen in the window of the author, MEDIUM, UHD 620: 14 to 20 fps with 30 to 74 enemies, with the PC shared. Infected went for the soldiers inside the buildings; whether riflemen go in is still to be seen.
 
 ## Enemy AI Phases A & B — Pincer Flanks, HL2 Slots & Context Steering (2026-12-29)
 - Diagnosed why aliens still ran straight into bullets after the earlier Phase 1–5 overhaul and implemented Phases A & B across [src/game/tactics_grid.rs](src/game/tactics_grid.rs), [src/game/nav.rs](src/game/nav.rs), [src/game/wits.rs](src/game/wits.rs), [src/game/director.rs](src/game/director.rs), [src/game/steering.rs](src/game/steering.rs), [src/game/zombie/climb.rs](src/game/zombie/climb.rs), [src/game/zombie.rs](src/game/zombie.rs), [src/game/tactics.rs](src/game/tactics.rs), and [src/game/mod.rs](src/game/mod.rs):
@@ -98,6 +126,12 @@
 - **Transient dynamic light pool & blackbody `Sprite` fire/gunsmoke (`src/game/effects.rs`, `src/game/ordnance.rs`)**: zero-allocation `MuzzleLight` pool (`MAX_MUZZLE_LIGHTS = 24`, spatial coalescing within `0.8 m` so rapid fire doesn't starve other shooters, quadratic decay, optional `push_heat_source`) and `FlameSprite` pool (`MAX_FLAME_SPRITES = 256`) using `wiel_engine`'s `sprite.wgsl` physical blackbody fire + 6-way smoke + additive volumetric glow halos. Upgraded `spawn_flame_jet` from 5 octahedra to a roaring blackbody fire stream with travelling firelights, heat shimmer, and downrange `Ordnance::lick`. Added flickering warm point lights + heat shimmer to active simulated `Pyre`s in `ordnance.rs`.
 - **Multi-plane volumetric muzzle flashes & full shooter wiring (`src/game/soldier.rs`, `player.rs`, `allies.rs`, `dday.rs`, `mod.rs`, `exosuit.rs`, `outpost.rs`)**: replaced single octahedron flashes with `soldier::submit_muzzle_flash` (elongated hot core + crossed transverse flash-hider star petals) and wired player, allied squad, enemy riflemen, exosuit (Gatling + rockets + flamer), tank/vehicle cannons, outpost turrets, and plasma cyan tracers. Shotguns emit once per trigger pull instead of once per pellet.
 - **Verified**: `cargo build --profile iter` compiled with 0 warnings; 5/5 targeted unit tests passed (`every_weapon_has_muzzle_profile_and_lighting`, `weapon_muzzle_emits_light_sprites_and_coalesces`, `flame_jet_emits_blackbody_sprites_and_travelling_lights`, `plumes_play_their_part_of_the_sheet`, `muzzle_matches_idle_weapon_matrix`); launched live game window on `EARTH OUTPOST`.
+
+## Keeping still in cover (2026-12-29, branch `feat/stillness`)
+- Step 3 of phase 2. Reasons to leave a cover and numbers in `docs/TACTICS.md`. `H` keeps the cover (`command_hold_selected`); `Shift` + `H` sets `Brain::free`, the only ones that go up to closer cover without an order.
+- Tried and left out: choosing only places with a line of fire. It did not make them see nor shoot down more.
+- Among cars both sides hide and hardly anybody falls: steps 6 to 8 (suppression, fight or flee, same rules for enemies) have to break it.
+- Next: placing soldiers in the command view with a drag of the right button.
 
 ## Ways of following (2026-12-29, branch `feat/follow-modes`)
 - Step 2 of phase 2. `F4` changes between `CLOSE`, `BOUNDS` (by default, 20 m) and `STAY`; `Shift` + `F4` changes the distance. Rules and numbers in `docs/TACTICS.md`.

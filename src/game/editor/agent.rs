@@ -162,6 +162,8 @@ pub(super) fn without_agent(made: &Made, layer: &Layer) -> Made {
     made.plan.marks.retain(|m| !layer.owns_mark(m.id));
     // The heights that the game reads are those of the whole map: they are published again.
     unwind_ground(&mut made.land, &mut items);
+    let boxes: Vec<_> = made.plan.marks.iter().filter_map(Mark::plot).map(|p| (p.lo, p.hi)).collect();
+    made.land.set_pads(boxes.into_iter());
     made
 }
 
@@ -377,6 +379,14 @@ impl Editor {
                     if world.made.is_some() && !crate::game::models::custom::standable(mark.pos) && !matches!(mark.kind.name, "boat" | "whirlpool" | "squid") {
                         report.warnings.push(format!("{}: it stands in deep water or on a cliff; the game will put it on the closest ground", e.id));
                     }
+                    if let Some(p) = mark.plot() {
+                        if let Some(o) = plan.marks.iter().find(|m| m.plot().is_some_and(|o| o.overlaps(&p))) {
+                            report.warnings.push(format!("{}: it stands over another building, the {} at {:.0}, {:.0}", e.id, o.kind.name, o.pos.x, o.pos.y));
+                        }
+                        if p.lo.min(-p.hi).min_element() < -world.arena_half_size {
+                            report.warnings.push(format!("{}: part of it is past the edge of the map", e.id));
+                        }
+                    }
                     plan.marks.push(mark);
                     items[k].hold = Hold::Mark(self.last_id);
                 }
@@ -388,6 +398,7 @@ impl Editor {
         if let Some(old) = old_plan.filter(|p| *p != plan) {
             self.replant |= old.marks != plan.marks;
             self.set_plan(world, plan.clone());
+            Self::level_with(&mut step, world);
             step.plan = Some(Box::new((old, plan)));
         }
         let after = Arc::new(Layer { items });
@@ -802,6 +813,52 @@ mod tests {
         assert!(!w.made.as_ref().unwrap().plan.marks.iter().any(|m| m.kind.name == "medic"));
         ed.undo(w);
         assert!(w.made.as_ref().unwrap().plan.marks.iter().any(|m| m.kind.name == "medic"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A house on the side of a hill: undone, redone, saved and opened again, the land and what the author has next to it
+    /// are where they were.
+    #[test]
+    fn a_building_levels_the_ground_and_nothing_else_moves() {
+        let (mut g, dir) = game("house");
+        let (ed, w) = (&mut g.editor, &mut g.world);
+        ed.add(w, palette::kit("crate").unwrap(), Vec2::new(27.0, 20.0), 0.0, 1.0);
+        ed.save(w);
+        let state = |g: &Game| {
+            let y: Vec<f32> = g.world.props.iter().filter(|p| !p.is_removed()).map(|p| p.transform.position.y).collect();
+            let town = g.world.town.iter().flat_map(|t| &t.buildings).map(|b| (b.at, b.turn, b.base)).collect::<Vec<_>>();
+            (y, town, terrain_height(24.0, 22.0), g.world.made.as_ref().unwrap().land.heights.clone())
+        };
+        let same = |a: &(Vec<f32>, Vec<(Vec2, u8, f32)>, f32, Vec<f32>), b: &(Vec<f32>, Vec<(Vec2, u8, f32)>, f32, Vec<f32>)| {
+            let near = |a: &[f32], b: &[f32]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() < 5e-3);
+            near(&a.0, &b.0) && a.1.len() == b.1.len() && a.1.iter().zip(&b.1).all(|(a, b)| a.0 == b.0 && a.1 == b.1 && (a.2 - b.2).abs() < 5e-3) && (a.2 - b.2).abs() < 5e-3 && near(&a.3, &b.3)
+        };
+        let before = state(&g);
+        let r = g.editor.patch(&mut g.world, patch(r#"{"upsert": [
+            {"id": "hill", "type": "terrain_op", "op": "raise", "pos": [40, 0, 20], "radius": 34, "height": 8, "feather": 26},
+            {"id": "home", "type": "unit", "unit": "house_blue", "pos": [18.2, 0, 20], "yaw_deg": 90},
+            {"id": "shed", "type": "unit", "unit": "cabin_1", "pos": [20, 0, 22]},
+            {"id": "drum", "type": "prop", "prefab": "barrel", "pos": [26, 0, 22]}
+        ]}"#)).unwrap();
+        assert!(r.warnings.iter().any(|w| w.contains("shed") && w.contains("house_blue")), "{:?}", r.warnings);
+        g.editor.patch(&mut g.world, patch(r#"{"remove": ["shed"]}"#)).unwrap();
+        let after = state(&g);
+        assert!(after.1.len() == 1 && after.1[0].0 == Vec2::new(18.0, 20.0) && after.1[0].1 == 1 && after.1[0].2 > 2.0, "{:?}", after.1);
+        assert!(after.0[0] > before.0[0] + 0.5);
+        for _ in 0..2 {
+            g.editor.undo(&mut g.world);
+        }
+        assert!(same(&state(&g), &before));
+        for _ in 0..2 {
+            g.editor.redo(&mut g.world);
+        }
+        assert!(same(&state(&g), &after), "{:?} {:?}", state(&g).0, after.0);
+        // Twice, since what is wrong by a little would add up
+        for _ in 0..2 {
+            assert!(g.editor.save(&mut g.world));
+            g.open_made(0);
+            assert!(same(&state(&g), &after), "{:?} {:?}", (state(&g).0, state(&g).1), (&after.0, &after.1));
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 

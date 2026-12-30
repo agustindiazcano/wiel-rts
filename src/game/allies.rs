@@ -261,6 +261,8 @@ pub struct Ally {
     melee_cooldown: f32,
     strike: f32,
     pub hit_flash: f32,
+    /// Brief upper-body impact flinch `(pitch_back, shoulder_twist)` decayed exponentially.
+    pub hit_flinch: Vec2,
     /// The chimera has taken its body.
     pub taken: bool,
     pub formation_angle: f32,
@@ -523,6 +525,7 @@ impl Ally {
             melee_cooldown: 0.0,
             strike: 1.0,
             hit_flash: 0.0,
+            hit_flinch: Vec2::ZERO,
             taken: false,
             formation_angle: angle,
             selected: false,
@@ -695,6 +698,11 @@ fn up(p: Vec2, y: f32) -> Vec3 {
     Vec3::new(p.x, y, p.y)
 }
 
+/// `p` at `y` over its ground.
+fn over(p: Vec2, y: f32) -> Vec3 {
+    up(p, terrain_height(p.x, p.y) + y)
+}
+
 /// Nobody walks through the player: in first person that is through the camera.
 pub fn make_room(p: Vec2, player: Vec2) -> Vec2 {
     const ROOM: f32 = 1.0;
@@ -741,10 +749,13 @@ pub struct AllyManager {
     pub recruits: bool,
     pub squad: Squad,
     /// Where the wounded left blood, until somebody paints it.
-    pub stains: Vec<Vec3>,
+    pub stains: Vec<(Vec3, Vec2)>,
     /// The player lies wounded, and who goes for them.
     pub leader_down: bool,
     pub helper: Option<usize>,
+    /// Tactical smoke requests queued by medics before hot rescues.
+    pub smoke_requests: Vec<Vec3>,
+    pub(super) smoke_cd: f32,
 }
 
 impl Default for AllyManager {
@@ -778,6 +789,8 @@ impl AllyManager {
             stains: Vec::with_capacity(16),
             leader_down: false,
             helper: None,
+            smoke_requests: Vec::with_capacity(4),
+            smoke_cd: 0.0,
         }
     }
 
@@ -789,6 +802,8 @@ impl AllyManager {
         self.loads.clear();
         self.cues.clear();
         self.dangers.clear();
+        self.smoke_requests.clear();
+        self.smoke_cd = 0.0;
         self.flying = None;
         // How they follow is a choice of the player, not of the battle.
         self.squad = self.squad.renewed();
@@ -1001,7 +1016,7 @@ impl AllyManager {
     /// Sends each selected soldier to one of `posts`, floors and roofs included.
     pub fn command_posts(&mut self, posts: &[Vec3]) {
         for (a, &post) in self.allies.iter_mut().filter(|a| a.selected).zip(posts) {
-            a.order_up(post);
+            a.order_up(Vec3::new(post.x, post.y - terrain_height(post.x, post.z), post.z));
         }
     }
 
@@ -1045,6 +1060,35 @@ impl AllyManager {
                 Vec2::new(ox, oz)
             };
             ally.order(target_xz + offset, target_xz);
+            k += 1;
+        }
+    }
+
+    /// Issues a Company of Heroes-style oriented move order: arranges selected troops in a firing
+    /// line perpendicular to `facing` around `target_xz`, facing toward `facing`.
+    pub fn command_move_selected_facing(&mut self, target_xz: Vec2, facing: Vec2) {
+        let sel_count = self.selected_count() as usize;
+        if sel_count == 0 {
+            return;
+        }
+        let dir = facing.normalize_or(Vec2::NEG_Y);
+        let right = Vec2::new(-dir.y, dir.x);
+        let yaw = dir.x.atan2(dir.y);
+        let per_row = sel_count.min(6);
+        let spacing = 1.85_f32;
+        let mut k = 0usize;
+        for ally in &mut self.allies {
+            if !ally.selected {
+                continue;
+            }
+            let row = k / per_row;
+            let col = k % per_row;
+            let row_len = (sel_count - row * per_row).min(per_row);
+            let along = (col as f32 - (row_len.saturating_sub(1) as f32) * 0.5) * spacing;
+            let back = -(row as f32) * 1.75;
+            let offset = right * along + dir * back;
+            ally.order(target_xz + offset, target_xz);
+            ally.yaw = yaw;
             k += 1;
         }
     }
@@ -1142,9 +1186,22 @@ impl AllyManager {
 
     pub fn command_hold_selected(&mut self) {
         for ally in self.allies.iter_mut().filter(|a| a.selected) {
+            // Whoever is behind something, on the way there or away from it for a grenade, holds that place.
+            let (spot, goal, posted) = (ally.brain.spot, ally.brain.goal, ally.brain.posted);
             let at = ally.pos;
             ally.order(at, at);
+            if let Some(s) = spot.filter(|_| matches!(goal, Goal::Cover | Goal::Evade) || goal.moves()) {
+                (ally.brain.spot, ally.brain.goal, ally.brain.posted) = (Some(s), goal, posted);
+                (ally.order_pos, ally.order_center) = (Some(s.at), s.at);
+            }
         }
+    }
+
+    /// Lets the selected soldiers go up to closer cover on their own, or not. Returns what they do now.
+    pub fn toggle_free_selected(&mut self) -> Option<bool> {
+        let free = !self.allies.iter().find(|a| a.selected)?.brain.free;
+        self.allies.iter_mut().filter(|a| a.selected).for_each(|a| a.brain.free = free);
+        Some(free)
     }
 
     /// The player takes direct control: whoever is selected comes along, the rest hold their ground.
@@ -1190,6 +1247,8 @@ impl AllyManager {
                 a.hp = (a.hp - damage).max(0.0);
                 a.hit_flash = 1.0;
                 a.unhurt = 0.0;
+                let twist = if (a.pos.x * 13.7 + a.hp * 3.1).sin() >= 0.0 { 0.32 } else { -0.32 };
+                a.hit_flinch = Vec2::new(-0.28, twist);
                 if a.hp > 0.0 {
                     return false;
                 }
@@ -1218,6 +1277,7 @@ impl AllyManager {
         if a.is_up() {
             a.hp = a.harm.hit_legs(a.hp, a.max_hp, damage);
             (a.hit_flash, a.unhurt) = (1.0, 0.0);
+            a.hit_flinch = Vec2::new(-0.18, if a.pos.x.sin() >= 0.0 { 0.22 } else { -0.22 });
         }
     }
 
@@ -1341,7 +1401,7 @@ impl AllyManager {
             let from_player = pi - player_pos;
             let pd2 = from_player.length_squared();
             let min_player_dist = 1.75_f32;
-            let beside = !world.has_floors() || (self.allies[i].lift - leader.y).abs() < SAME_FLOOR;
+            let beside = !world.has_floors() || (self.allies[i].feet().y - leader.y).abs() < SAME_FLOOR;
             if beside && pd2 < min_player_dist * min_player_dist && pd2 > 1e-5 {
                 let d = pd2.sqrt();
                 let strength = (min_player_dist - d) / min_player_dist;
@@ -1421,6 +1481,7 @@ impl AllyManager {
             ally.melee_cooldown = (ally.melee_cooldown - dt).max(0.0);
             ally.strike = (ally.strike + dt / STRIKE_TIME).min(1.0);
             ally.hit_flash = (ally.hit_flash - dt * 4.5).max(0.0);
+            ally.hit_flinch *= (-9.5 * dt).exp();
             ally.swap = (ally.swap - dt).max(0.0);
             ally.scavenge_anim = (ally.scavenge_anim - dt).max(0.0);
             ally.handoff = (ally.handoff - dt).max(0.0);
@@ -1543,9 +1604,19 @@ impl AllyManager {
                 };
                 c.way(ally.feet(), goal, rank)
             });
+            // Burning panic: a soldier caught on fire sprints erratically until the flames go out!
+            let burning_panic = ally.harm.status.burning() && !ally.harm.crippled();
             // Medics go to their patient; the rest hold an RTS order or follow the player in a ring.
             let mut wanted = None;
-            let seek_vel = if let Some(way) = apart {
+            let seek_vel = if burning_panic {
+                let phase = ally.harm.status.fire * 3.3 + i as f32 * 2.1;
+                ally.yaw += phase.sin() * 2.5 * dt;
+                let dir = Vec2::new(ally.yaw.sin(), ally.yaw.cos());
+                if ally.vel.length() < 0.6 {
+                    ally.yaw += 2.1;
+                }
+                dir * (gait::SPRINT * 1.05)
+            } else if let Some(way) = apart {
                 match way {
                     Way::Stay => Vec2::ZERO,
                     Way::Toward(dir) => dir * if ally.run || ally.order_pos.is_none() { gait::SPRINT * 0.85 } else { steady },
@@ -1567,11 +1638,11 @@ impl AllyManager {
                 let d = at.distance(ally.pos);
                 let most = if ally.brain.goal == Goal::Cover { gait::WALK } else if ally.brain.goal == Goal::Evade && !ally.brain.flees { BACKPEDAL } else { gait::SPRINT };
                 wanted = Some(at);
-                if d > 0.12 { nav.steer_to(ally.feet(), up(at, ally.lift)) * (d * 5.0).min(most) } else { Vec2::ZERO }
+                if d > 0.12 { nav.steer_to(ally.feet(), over(at, ally.lift)) * (d * 5.0).min(most) } else { Vec2::ZERO }
             } else if let Some(at) = ally.scavenge_go {
                 let d = at.distance(ally.pos);
                 wanted = Some(at);
-                if d > 1.2 { nav.steer_to(ally.feet(), up(at, ally.lift)) * (d * 4.0).min(gait::RUN) } else { Vec2::ZERO }
+                if d > 1.2 { nav.steer_to(ally.feet(), over(at, ally.lift)) * (d * 4.0).min(gait::RUN) } else { Vec2::ZERO }
             } else if let Some(goal) = ally.order_pos {
                 let to_goal = goal - ally.pos;
                 // From another floor the way is longer than it looks.
@@ -1581,13 +1652,13 @@ impl AllyManager {
                     let desired_speed = (goal_dist * 3.0).min(max_speed);
                     let (feet, y) = (ally.feet(), ally.order_y);
                     wanted = Some(goal);
-                    let way = if nav.clear_to(feet, up(goal, y)) { goal } else { ally.order_center };
-                    nav.steer_to(feet, up(way, y)) * desired_speed
+                    let way = if nav.clear_to(feet, over(goal, y)) { goal } else { ally.order_center };
+                    nav.steer_to(feet, over(way, y)) * desired_speed
                 } else {
                     Vec2::ZERO
                 }
             } else if let Some(post) = ally.brain.post {
-                let d = Vec2::new(post.x, post.z).distance(ally.pos).max((ally.lift - post.y).abs());
+                let d = Vec2::new(post.x, post.z).distance(ally.pos).max((ally.feet().y - post.y).abs());
                 if d > 0.35 {
                     wanted = Some(Vec2::new(post.x, post.z));
                     nav.steer_to(ally.feet(), post) * (d * 3.0).min(if d > 4.0 { gait::SPRINT } else { gait::RUN })
@@ -1629,7 +1700,7 @@ impl AllyManager {
             ally.leap_look -= dt;
             if ally.leap.is_none() && ally.leap_look <= 0.0 && ally.stance == Stance::Standing && ally.lift == 0.0 && !ally.burdened {
                 ally.leap_look = 0.35 + 0.02 * (i % 8) as f32;
-                let level = ally.order_pos.map(|_| ally.order_y).or(ally.brain.post.map(|p| p.y)).unwrap_or(leader.y - terrain_height(player_pos.x, player_pos.y)).abs() < 1.0;
+                let level = ally.order_pos.map(|_| ally.order_y).or(ally.brain.post.map(|p| p.y - terrain_height(p.x, p.z))).unwrap_or(leader.y - terrain_height(player_pos.x, player_pos.y)).abs() < 1.0;
                 ally.leap = wanted.filter(|_| level).and_then(|goal| leap::plan(world, nav, ally.pos, goal, leap::CLIMB));
             }
             let mut seek_vel = seek_vel;
@@ -1685,7 +1756,7 @@ impl AllyManager {
             let feet = ally.feet().y;
             let next = ally.pos + clamped_vel * dt;
             let flat = world.town.is_none() && (world.city.is_none() || (feet - leader.y).abs() < SAME_FLOOR);
-            let next = if flat || (ally.lift - leader.y).abs() < SAME_FLOOR {
+            let next = if flat || (feet - leader.y).abs() < SAME_FLOOR {
                 // In a corridor the player may stand right in the way: around, always by the same side.
                 let round = make_room(next, player_pos);
                 let ahead = clamped_vel.dot(player_pos - ally.pos) > 0.0;
@@ -1887,8 +1958,8 @@ impl AllyManager {
                 stride,
                 phase: ally.walk_phase,
                 move_angle: if ally.seat.is_some() { 0.0 } else { vel.x.atan2(vel.y) - ally.yaw },
-                lean: 0.09 * stride,
-                recoil,
+                lean: 0.09 * stride + ally.hit_flinch.x,
+                recoil: recoil.max(ally.hit_flinch.x.abs() * 1.4),
                 reload: ally.reload_progress(),
                 death: ally.fall * (1.0 - ally.crawl.turned),
                 weapon,
@@ -1898,7 +1969,7 @@ impl AllyManager {
                 crouch: ally.crouch.max(tuck).max(dodge_tuck),
                 prone: ally.prone.max(ally.crawl.turned),
                 sights: ally.sights,
-                tilt: (ally.tilt + ally.dodge.bank(ally.yaw) * 0.85).clamp(-1.0, 1.0),
+                tilt: (ally.tilt + ally.dodge.bank(ally.yaw) * 0.85 + ally.hit_flinch.y).clamp(-1.0, 1.0),
                 offhand,
                 haul: match (ally.pinned > 0.05, ally.carried, ally.errand) {
                     (true, _, _) => Some(Hauling::Pinned(ally.pinned)),

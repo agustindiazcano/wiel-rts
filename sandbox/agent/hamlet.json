@@ -1,0 +1,19 @@
+{
+  "upsert": [
+    {"id": "street", "type": "terrain_op", "op": "surface", "surface": "asphalt", "path": [[-60, -6], [-20, 0], [20, -2], [64, 6]], "width": 7, "curve": true},
+    {"id": "yards", "type": "terrain_op", "op": "surface", "surface": "dirt", "polygon": [[-50, 6], [52, 10], [50, 34], [-48, 30]], "feather": 4, "ragged": 2},
+    {"id": "b0", "type": "unit", "unit": "house_cream", "pos": [-42, 0, 17], "yaw_deg": 180},
+    {"id": "b1", "type": "unit", "unit": "house_blue", "pos": [-22, 0, 17], "yaw_deg": 180},
+    {"id": "b2", "type": "unit", "unit": "house_brick", "pos": [-2, 0, 17], "yaw_deg": 180},
+    {"id": "b3", "type": "unit", "unit": "flats", "pos": [24, 0, 20], "yaw_deg": 180},
+    {"id": "b4", "type": "unit", "unit": "market", "pos": [-30, 0, -24], "yaw_deg": 0},
+    {"id": "b5", "type": "unit", "unit": "burger_bar", "pos": [0, 0, -20], "yaw_deg": 0},
+    {"id": "b6", "type": "unit", "unit": "cabin_2", "pos": [28, 0, -20], "yaw_deg": 0},
+    {"id": "b7", "type": "unit", "unit": "cabin_4", "pos": [48, 0, -16], "yaw_deg": 0},
+    {"id": "lamp_a", "type": "unit", "unit": "lamp_warm", "pos": [-12, 0, 6]},
+    {"id": "lamp_b", "type": "unit", "unit": "lamp_warm", "pos": [12, 0, 5]},
+    {"id": "guards", "type": "squad", "unit": "soldier", "count": 4, "pos": [24, 0, 6], "yaw_deg": 180},
+    {"id": "friends", "type": "squad", "unit": "rifleman", "count": 4, "pos": [-14, 0, 2], "yaw_deg": 90},
+    {"id": "begin", "type": "unit", "unit": "start", "pos": [-18, 0, 0], "yaw_deg": 90}
+  ]
+}

@@ -68,7 +68,7 @@ Each soldier takes the most urgent goal of this list:
 1. **Evade**: something that only bites comes closer than 5 to 9 m, depending on the weapon. The soldier steps back and goes on shooting; under 3 m it turns around and sprints, and then fires again. It stays within 16 m of the player, or 7 m of the place of its order. **Melee**: told to hold (`H`), or cornered, it fights on the spot.
 2. **Guard**: an enemy chases the player. The two closest soldiers stand between them; the rest shoot the chaser first.
 3. **Dash / Cover**: runs to cover, then alternates between shooting and hiding. The more fire it takes, the longer it hides. If it is flanked, it looks for another place.
-4. **Advance**: with nobody else on the move, one goes up to a closer cover while the rest fire.
+4. **Advance**: only whoever may move up (`Shift` + `H`). With nobody else on the move, one goes up to a closer cover while the rest fire.
 5. **Escort**: next to the player, or where it was sent. It crouches to shoot, and lies down with a heavy or scoped weapon or under heavy fire.
 
 Creatures and riflemen are fought differently: distance is what protects from claws, and cover from bullets. Nobody backs away from a rifleman, and nobody waits behind a wall for something that bites. The soldier of the player does the same in the command view when it has no order.
@@ -90,6 +90,19 @@ What soldiers without an order do when the player walks away. The choice lasts f
 - In the last two nobody goes up to a closer cover without an order. The rest of the goals above still apply: evading, and by bounds also guarding.
 - A floor up or down counts double. On the roofs and inside the buildings of BIG CITY, and towards another floor or a room of TOWN, there is no search for cover.
 - Direct control (`Enter`) no longer takes out of its cover whoever comes along, except in `CLOSE`.
+
+### Keeping still
+Whoever is in cover leaves it only for one of these reasons:
+
+| Reason | Detail |
+|---|---|
+| Order | Any but `H`: told to hold, a soldier keeps the cover it has, or the one it runs to |
+| Grenade | It goes back to the same cover afterwards |
+| Something that bites | Told to hold, it goes back too |
+| Flanked | For 2.5 s, or 0.5 s under fire, and only when there is a better place to go |
+| Broken cover | At once |
+| The player leaves | See the table above |
+| The end of the fight | 20 s with nobody in sight (`LULL`); 4 s in `CLOSE` when the player walks away |
 
 ### When the map changes
 A wall that falls, a crater, broken ice, a drum that blows up and a crate that is lifted or lands are noted in `World::changes`, which keeps the last 16 without asking for memory. Whoever has its cover within 1.5 m of one decides again at once, also in a place that the player chose. A new thing that changes the map calls `changes.note` next to `nav.touch`.
@@ -168,10 +181,21 @@ The same 12 fights with the two ways of following (`F4`), in one build:
 | Field | still | 77% → 92% | 3 → 0 | 30 → 27 | 20 → 19 |
 | Field | moves | 58% → 76% | 102 → 20 | 33 → 38 | 20 → 21 |
 
-- In the car park they shoot down half as many: they no longer go up to closer cars on their own, and riflemen behind a car are out of sight.
-- They still change places: 8 per fight among cars because the fight is taken for over (`calm`), and 10 in the field, mostly flanked. That is for the next step.
+- In the car park they shoot down half as many: both sides stay behind the cars, out of sight.
 
-Run it again with `cargo test --profile iter drill::tests::numbers -- --ignored --nocapture` (`DRILL_SEEDS`, 6 by default; 12 take two minutes; `DRILL_FOLLOW=close|bounds|stay`).
+### Keeping still, against before
+By bounds, with the player still, the same 12 fights:
+
+| Scene | Places left per fight | In a place of cover | Hurt | Shot down |
+|---|---|---|---|---|
+| Street | 1.0 → 0 | 32% → 32% | 15 → 19 | 22 → 22 |
+| Cars | 10.6 → 0.7 | 47% → 90% | 59 → 64 | 4.1 → 2.8 |
+| Cars, told to hold | 5.0 → 0 | 13% → 91% | 45 → 48 | 6.2 → 3.6 |
+| Field | 9.8 → 0.8 | 56% → 70% | 27 → 36 | 19 → 18 |
+
+- Among cars the fight gets stuck: both sides hide, and the squad sees somebody 7% of the time. Neither moving up on their own nor choosing only places with a line of fire changed that (3.2 and 2.2 shot down, against 2.8). Step by step with the player on the move they shoot down 8.6, but they lose twice the health. It is for suppression and flanking.
+
+Run it again with `cargo test --profile iter drill::tests::numbers -- --ignored --nocapture` (`DRILL_SEEDS`, 6 by default; 12 take two minutes; `DRILL_FOLLOW=close|bounds|stay`; `DRILL_FREE=1` lets them move up).
 
 ## Limits
 - Inside the buildings of TOWN soldiers do not look for cover: orders to floors and windows (`garrison`) still apply.
@@ -190,7 +214,7 @@ wiel_rts --headless --maps sandbox/out/empty --script sandbox/combat_ai_tour.txt
 wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_tactics.txt
 wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_combat_ai.txt
 ```
-Console: `follow close|bounds|stay [METERS]`, `stealth on|off`, `cones on|off`, `soldiers N DIST` and `tactics`, which prints what every soldier is doing.
+Console: `follow close|bounds|stay [METERS]`, `hold` and `free` for the selected ones, `stealth on|off`, `cones on|off`, `soldiers N DIST` and `tactics`, which prints what every soldier is doing.
 
 ## Cost
 Eighteen soldiers against infected on EARTH OUTPOST at night, TOASTER, Intel UHD 620, `iter` profile, `--headless --novsync`, six alternating runs of 4 s per version:

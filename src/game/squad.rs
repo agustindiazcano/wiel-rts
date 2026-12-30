@@ -50,6 +50,10 @@ const POST_YIELD: f32 = 7.0;
 const GUARD_COMFORT: f32 = 3.0;
 /// Seconds without hostiles after which the squad leaves its cover.
 const CALM: f32 = 4.0;
+/// And this long until they leave their cover.
+const LULL: f32 = 20.0;
+/// Seconds that somebody has to be on the open side of a cover for it to be left.
+const FLANKED: f32 = 2.5;
 /// Hostiles this close to the player that go after them are the first to be shot.
 const CHASE: f32 = 15.0;
 /// Seconds that a message stays on the screen.
@@ -122,6 +126,11 @@ pub struct Brain {
     pub posted: bool,
     /// It was told to stay where it is.
     pub hold: bool,
+    /// It may go up to a closer cover without an order.
+    pub free: bool,
+    /// Its cover does not hide it from the threat, and for how many seconds.
+    flanked: bool,
+    flank: f32,
     /// Where it stays while the player is in reach, with its height; `None` for whoever goes along step by step.
     pub post: Option<Vec3>,
     /// Where it was the last time its post was looked at.
@@ -145,7 +154,7 @@ impl Default for Brain {
     fn default() -> Self {
         Self {
             goal: Goal::Escort, spot: None, target: None, target_at: Vec2::ZERO, focus: None, focus_at: Vec2::ZERO, look: 0.0, think: 0.0, pressure: 0.0, return_fire: 0.0, supporting: false, interim: false, since: 0.0, beat: 0.0,
-            rise: 0.0, manual: false, posted: false, hold: false, post: None, seen: Vec2::ZERO, summoned: false, shaken: false, go: None, up: false, lean: 0.0, toss: 3.0, flees: false,
+            rise: 0.0, manual: false, posted: false, hold: false, free: false, flanked: false, flank: 0.0, post: None, seen: Vec2::ZERO, summoned: false, shaken: false, go: None, up: false, lean: 0.0, toss: 3.0, flees: false,
         }
     }
 }
@@ -390,7 +399,7 @@ impl Squad {
         let mut close: Option<(f32, Vec2)> = None;
         if leader.health > 0.0 {
             zombies.for_each_within(leader.pos, CHASE, |i, d| {
-                if zombies.kind_of(i) != ZombieKind::Soldier && zombies.known(i) && zombies.level_with(i, leader.y) && chases(zombies, i, leader.pos, d) && close.is_none_or(|c| d < c.0) {
+                if zombies.kind_of(i) != ZombieKind::Soldier && zombies.known(i) && zombies.level_at(i, Vec3::new(leader.pos.x, leader.y, leader.pos.y)) && chases(zombies, i, leader.pos, d) && close.is_none_or(|c| d < c.0) {
                     close = Some((d, zombies.position(i)));
                 }
             });
@@ -532,6 +541,7 @@ impl Squad {
         b.pressure = (b.pressure - dt * 0.35).max(0.0);
         b.since += dt;
         b.beat += dt;
+        b.flank = if b.flanked { b.flank + dt } else { 0.0 };
         b.rise = (b.rise - dt).max(0.0);
         b.think -= dt;
         let a = &allies[i];
@@ -556,7 +566,8 @@ impl Squad {
             b.think = THINK;
             self.starved = false;
             let close = biters.filter(|c| evade::wants(c, comfort, b.goal == Goal::Evade));
-            self.choose(i, &mut b, allies, leader, anchor, close, world, nav);
+            let risk = zombies.danger_at(a.feet(), world);
+            self.choose(i, &mut b, allies, leader, anchor, close, risk, world, nav);
             // No search left in this frame: the first ones do not take the turn of the rest.
             if self.starved {
                 b.think = 0.0;
@@ -585,9 +596,10 @@ impl Squad {
             (b.goal, b.since, b.beat) = (Goal::Cover, 0.0, 0.0);
         }
 
-        // Behind cover: up to shoot, down to reload or when the bullets come close.
+        // Behind cover: up to shoot, down to reload, when low HP under fire, or when bullets come close.
         if let Some(s) = b.spot.filter(|_| b.goal == Goal::Cover) {
-            let hidden = self.armed && (b.pressure > 0.65 || !b.supporting && {
+            let hurt_duck = a.hp < a.max_hp * 0.40 && b.pressure > 0.28;
+            let hidden = hurt_duck || self.armed && (b.pressure > 0.65 || !b.supporting && {
                 // A share of the time up; the less, the more fire it takes.
                 let cycle = 3.4;
                 let up = 2.4 - 1.2 * b.pressure;
@@ -624,7 +636,7 @@ impl Squad {
 
     /// The most urgent goal that applies to soldier `i`.
     #[allow(clippy::too_many_arguments)]
-    fn choose(&mut self, i: usize, b: &mut Brain, allies: &[Ally], leader: Leader, anchor: Vec2, biters: Option<Biters>, world: &World, nav: &Nav) {
+    fn choose(&mut self, i: usize, b: &mut Brain, allies: &[Ally], leader: Leader, anchor: Vec2, biters: Option<Biters>, risk: f32, world: &World, nav: &Nav) {
         let a = &allies[i];
         let ordered = a.order_pos.is_some();
         // Sent there or told to stay: it does not go far from it.
@@ -641,7 +653,8 @@ impl Squad {
         if let Some(at) = self.grenade.filter(|g| g.distance_squared(a.pos) < grenades::NEAR * grenades::NEAR) {
             let away = Biters { nearest: 0.5, away: (a.pos - at).normalize_or(Vec2::Y) };
             b.go = evade::way_out(&away, a.feet(), a.pos, YIELD, nav);
-            (b.goal, b.spot) = (Goal::Evade, None);
+            // Its cover waits for it: it goes back when the grenade is gone.
+            b.goal = Goal::Evade;
             self.say(a.role, Say::Grenade);
             return;
         }
@@ -665,9 +678,41 @@ impl Squad {
             b.goal = if b.spot.is_some() { Goal::Dash } else { Goal::Escort };
         }
         if b.hold {
-            b.leave_cover();
-            b.goal = Goal::Escort;
+            // With the cover it had, if any.
+            b.goal = match b.spot {
+                Some(_) if b.goal == Goal::Cover => Goal::Cover,
+                Some(_) => Goal::Dash,
+                None => Goal::Escort,
+            };
             return;
+        }
+        // 1b. Self-preservation: if exposed (not in cover) and facing high danger or badly hurt,
+        // prioritize taking nearby cover or falling back instead of suiciding in the open,
+        // while keeping at least one healthy teammate laying down covering fire.
+        let hurt = a.hp < a.max_hp * 0.50;
+        let endangered = b.goal != Goal::Cover && !b.hold && !self.holds_fire() && (risk >= 2.6 || (hurt && (risk >= 1.2 || b.pressure > 0.35)));
+        if endangered {
+            let up = allies.iter().filter(|o| o.ready()).count();
+            let movers = allies.iter().enumerate().filter(|(k, o)| *k != i && o.ready() && o.brain.goal.moves()).count();
+            let may_move = hurt || up <= 1 || movers + 1 < up;
+            if let Some(threat) = self.threat.filter(|_| may_move) {
+                if a.lift == 0.0 && !b.manual && !world.indoors(a.feet()) && !world.town.as_ref().is_some_and(|t| t.inside(a.feet()).is_some()) {
+                    if let Some(s) = self.search(i, allies, threat, a.pos, 11.0, 0.0, world, nav) {
+                        (b.spot, b.goal, b.posted, b.interim, b.since) = (Some(s), Goal::Dash, false, ordered, 0.0);
+                        return;
+                    }
+                }
+                // No cover reachable: fall back tactically when heavily outnumbered or critically hurt
+                if risk >= 3.2 || (a.hp < a.max_hp * 0.35 && risk >= 1.6) {
+                    let away = Biters { nearest: 4.0, away: (a.pos - threat).normalize_or(Vec2::Y) };
+                    if let Some(to) = evade::way_out(&away, a.feet(), anchor, YIELD, nav) {
+                        b.go = Some(to);
+                        (b.goal, b.spot, b.posted) = (Goal::Evade, None, false);
+                        self.say(a.role, Say::FallingBack);
+                        return;
+                    }
+                }
+            }
         }
         // 2. The player is being chased: the two that are closest go.
         if let Some(chaser) = self.chased.filter(|_| !fixed && !self.holds_fire()) {
@@ -730,7 +775,9 @@ impl Squad {
                 }
             }
         }
+        let leash = if fixed { POST_LEASH } else if self.armed { LEASH } else { SHORT_LEASH };
         // 3. The place it has goes on being useful.
+        b.flanked = false;
         if let Some(s) = b.spot {
             // When the player leaves, so do they.
             let far = if !fixed && b.post.is_some() {
@@ -743,12 +790,26 @@ impl Squad {
                 let eye = Vec3::new(t.x, terrain_height(t.x, t.y) + 1.45, t.y);
                 cover::shelter(world, eye, Vec3::new(s.at.x, terrain_height(s.at.x, s.at.y) + a.lift, s.at.y), cover::body_height(1.0, 0.0)) < 0.25
             });
+            b.flanked = flanked;
             // A place that the player chose is left only when bullets come from its open side.
             if b.posted && !(flanked && self.armed && (b.pressure > 0.3 || shaken)) {
                 return;
             }
-            if far || late || flanked || self.calm > CALM {
+            // Riflemen behind something are out of sight for a while: the fight is not over yet.
+            let lull = if a.tied() && self.pace > 1.0 { CALM } else { LULL };
+            if far || late || self.calm > lull {
                 b.leave_cover();
+            } else if flanked && (shaken || b.flank > if b.pressure > 0.3 { FLANKED * 0.2 } else { FLANKED }) {
+                // Whoever comes closest changes all the time: only when it lasts, and only towards something better.
+                let threat = self.threat.unwrap_or(anchor);
+                // A step along the same side is the same place.
+                match self.search(i, allies, threat, anchor, leash, 0.0, world, nav).filter(|n| n.at.distance(s.at) > 1.3) {
+                    Some(s) => (b.spot, b.goal, b.posted, b.flanked) = (Some(s), Goal::Dash, false, false),
+                    None if self.starved => b.shaken = shaken,
+                    None if shaken => b.leave_cover(),
+                    None => b.flank = 0.0,
+                }
+                return;
             }
         }
         // 4. Cover, for whoever has none. Unseen, nobody runs around.
@@ -770,7 +831,6 @@ impl Squad {
             if close || !settled || !(room || b.pressure > 0.6) {
                 return;
             }
-            let leash = if fixed { POST_LEASH } else if self.armed { LEASH } else { SHORT_LEASH };
             match self.search(i, allies, threat, anchor, leash, 0.0, world, nav) {
                 Some(s) => {
                     (b.spot, b.goal) = (Some(s), Goal::Dash);
@@ -787,9 +847,9 @@ impl Squad {
             }
             return;
         }
-        // 5. In cover against riflemen, and nobody else on the move: one goes up to a closer one.
+        // 5. Free to do it, in cover against riflemen, and nobody else on the move: one goes up to a closer one.
         let steady = b.goal == Goal::Cover && b.since > 3.5 && b.pressure < 0.3 && a.reload <= 0.0;
-        if steady && self.armed && a.tied() && movers == 0 && self.advance <= 0.0 && up > 2 && !is_steady(a.weapon) && a.role != Role::Medic && threat.distance(a.pos) > 16.0 {
+        if steady && self.armed && b.free && !fixed && movers == 0 && self.advance <= 0.0 && up > 2 && !is_steady(a.weapon) && a.role != Role::Medic && threat.distance(a.pos) > 16.0 {
             self.advance = 5.0;
             if let Some(s) = self.search(i, allies, threat, anchor, LEASH, 3.5, world, nav) {
                 (b.spot, b.goal) = (Some(s), Goal::Advance);

@@ -223,19 +223,40 @@ impl Game {
         squad::man_cover(&mut self.allies.allies, &self.world, goal, threat)
     }
 
+    /// Same as `order_cover`, but with an explicit threat/facing target chosen by RMB-drag.
+    pub fn order_cover_facing(&mut self, goal: Vec2, threat: Vec2) -> usize {
+        if !self.can_man_cover() {
+            return 0;
+        }
+        squad::man_cover(&mut self.allies.allies, &self.world, goal, threat)
+    }
+
     /// Places behind cover that an order at the cursor would fill, on the ground.
+    /// When dragging RMB in Command View, previews oriented cover + firing line + facing arrow.
     pub(super) fn render_cover(&self, renderer: &mut Renderer) {
         let n = self.allies.selected_count() as usize;
-        if !self.camera.is_command() || n == 0 || self.input.right_down || self.menu.open || !self.can_man_cover() {
+        if !self.camera.is_command() || n == 0 || self.menu.open || !self.can_man_cover() {
             return;
         }
-        let Some(goal) = self.pick_ground() else { return };
-        let threat = self.threat_to(goal);
+        let drag = self.command_drag.filter(|&(a, b)| (b - a).length_squared() >= 0.64);
+        if self.input.right_down && drag.is_none() {
+            return;
+        }
+        let (goal, threat, drag_dir) = if let Some((anchor, end)) = drag {
+            let dir = (end - anchor).normalize_or(Vec2::NEG_Y);
+            (anchor, anchor + dir * 35.0, Some((dir, (end - anchor).length().clamp(1.4, 7.5))))
+        } else {
+            let Some(g) = self.pick_ground() else { return };
+            (g, self.threat_to(g), None)
+        };
+
         let mut taken = [Vec2::INFINITY; 8];
+        let mut found = 0usize;
         for k in 0..n.min(taken.len()) {
             let s = Search { from: goal, threat, anchor: goal, leash: squad::order_reach(n), gap: 6.0, low_only: false, advance: 0.0 };
             let Some(spot) = cover::find(&self.world, &s, &taken[..k], |_| 0.0) else { break };
             taken[k] = spot.at;
+            found += 1;
             // Blue behind a wall, green behind something to shoot over; the bar is on the side of the enemy.
             let color = if spot.is_low() { [0.25, 1.35, 0.45, 1.9] } else { [0.25, 0.75, 1.5, 1.9] };
             let at = over(spot.at, 0.05);
@@ -245,6 +266,60 @@ impl Game {
                 let mesh = if off == Vec3::ZERO { MeshId::Cylinder } else { MeshId::Box };
                 let p = at + turn * off;
                 renderer.submit(mesh, InstanceRaw::new(Mat4::from_scale_rotation_translation(size, turn, p), color), p, 1.0);
+            }
+        }
+
+        // During an RMB facing drag, show open-ground firing-line ghosts for remaining troops + facing arrow.
+        if let Some((dir, len)) = drag_dir {
+            let right = Vec2::new(-dir.y, dir.x);
+            let turn = Quat::from_rotation_y(dir.x.atan2(dir.y));
+            let remaining = n.saturating_sub(found).min(12);
+            if remaining > 0 {
+                let per_row = remaining.min(6);
+                let spacing = 1.85_f32;
+                let ghost = [0.35, 1.25, 0.55, 1.55];
+                for k in 0..remaining {
+                    let row = k / per_row;
+                    let col = k % per_row;
+                    let row_len = (remaining - row * per_row).min(per_row);
+                    let along = (col as f32 - (row_len.saturating_sub(1) as f32) * 0.5) * spacing;
+                    let back = -(row as f32) * 1.75;
+                    let pos = self.world.resolve_circle(goal + right * along + dir * back, 0.45);
+                    let at = over(pos, 0.05);
+                    renderer.submit(
+                        MeshId::Cylinder,
+                        InstanceRaw::new(Mat4::from_scale_rotation_translation(Vec3::new(0.46, 0.03, 0.46), turn, at), ghost),
+                        at,
+                        0.8,
+                    );
+                    let tick = at + turn * (Vec3::Z * 0.36);
+                    renderer.submit(
+                        MeshId::Box,
+                        InstanceRaw::new(Mat4::from_scale_rotation_translation(Vec3::new(0.20, 0.04, 0.28), turn, tick), ghost),
+                        tick,
+                        0.6,
+                    );
+                }
+            }
+            // Directional facing arrow from anchor toward drag direction.
+            let arrow_col = [0.45, 1.55, 0.55, 1.9];
+            let mid = over(goal + dir * (len * 0.5), 0.07);
+            renderer.submit(
+                MeshId::Box,
+                InstanceRaw::new(Mat4::from_scale_rotation_translation(Vec3::new(0.16, 0.04, len), turn, mid), arrow_col),
+                mid,
+                len * 0.5 + 0.5,
+            );
+            let tip = goal + dir * len;
+            for side in [-1.0_f32, 1.0] {
+                let wing_turn = Quat::from_rotation_y(dir.x.atan2(dir.y) + side * 0.65);
+                let wing_pos = over(tip - dir * 0.38 + right * (side * 0.28), 0.07);
+                renderer.submit(
+                    MeshId::Box,
+                    InstanceRaw::new(Mat4::from_scale_rotation_translation(Vec3::new(0.14, 0.04, 0.85), wing_turn, wing_pos), arrow_col),
+                    wing_pos,
+                    0.9,
+                );
             }
         }
     }

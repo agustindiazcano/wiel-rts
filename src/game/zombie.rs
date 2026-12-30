@@ -618,7 +618,7 @@ pub struct ZombieManager {
     /// Active `(hostile_idx, prey_idx)` pairs where a predator has pinned a victim to the ground.
     pub pins: Vec<(usize, usize)>,
     /// Where the wounded left blood, until somebody paints it.
-    pub stains: Vec<Vec3>,
+    pub stains: Vec<(Vec3, Vec2)>,
     /// Macro Pack Tactical Director (attrition reorganization + Dead Space Ambush Director).
     pub director: TacticalDirector,
     /// Round-robin cursor & frame counter for staggered meso AI think budgets and LOD.
@@ -1112,6 +1112,11 @@ impl ZombieManager {
     /// alive zombie that has taken damage.
     #[inline]
     #[cfg(test)]
+    pub fn burning_at(&self, i: usize) -> bool {
+        self.flesh.get(i).is_some_and(|f| f.harm.status.burning())
+    }
+
+    #[cfg(test)]
     pub fn for_each_damaged(&self, mut f: impl FnMut(Vec3, f32)) {
         let len = self.death_timer.len();
         for i in 0..len {
@@ -1146,6 +1151,22 @@ impl ZombieManager {
             let head_pos = self.feet(i) + Vec3::Y * h;
             let hp_ratio = (hp / max_hp.max(0.001)).clamp(0.0, 1.0);
             f(i, head_pos, hp_ratio, max_hp >= 180.0);
+        }
+    }
+
+    /// Visible fighting hostiles currently suppressed or pinned by gunfire (`0.42..=1.0`).
+    pub fn for_each_suppressed(&self, mut f: impl FnMut(Vec3, f32)) {
+        let len = self.death_timer.len();
+        for i in 0..len {
+            if !self.fights(i) || self.hidden(i) || !self.known(i) {
+                continue;
+            }
+            let sup = self.mind[i].suppressed;
+            if sup < 0.42 {
+                continue;
+            }
+            let h = profile(self.kin(i), self.kind[i]).head_h;
+            f(self.feet(i) + Vec3::Y * (h + 0.34), sup.clamp(0.0, 1.0));
         }
     }
 
@@ -1961,6 +1982,28 @@ impl ZombieManager {
                 if self.step_burrow_ambush(i, dt, prey, world) {
                     continue;
                 }
+            }
+
+            // Burning panic: organic hostiles (soldiers, zombies, aliens) caught on fire run erratically
+            // until the flames burn out (or they hit water), unable to aim or attack calmly.
+            if self.flesh[i].harm.status.burning() && !kind.is_machine() && !self.boss[i] && self.stagger[i] <= 0.0 && !self.flesh[i].harm.crippled() {
+                let phase = self.flesh[i].harm.status.fire * 3.1 + i as f32 * 1.9;
+                let turn = phase.sin() * 2.4 * dt;
+                self.yaw[i] += turn;
+                let dir = Vec2::new(self.yaw[i].sin(), self.yaw[i].cos());
+                let spd = (self.speed[i] * 1.38).max(4.4);
+                let feet = self.feet(i);
+                let next = world.settle(pos + dir * spd * dt, self.radius[i], feet.y);
+                let moved = next.distance(pos);
+                if moved < spd * dt * 0.25 {
+                    // Bounce off walls/obstacles while panicking
+                    self.yaw[i] += 2.15;
+                }
+                self.tread(i, next, feet.y, world, dt);
+                (self.pos_x[i], self.pos_z[i]) = next.into();
+                (self.vel_x[i], self.vel_z[i]) = ((next - pos) / dt.max(1e-3)).into();
+                self.walk_phase[i] += dt * spd * 2.8;
+                continue;
             }
 
             // Decay suppression for non-soldiers too (soldiers decay it inside their fire block).
@@ -3880,6 +3923,11 @@ impl ZombieManager {
         if self.storeys { (self.lift[i] - y).abs() < BODY } else { y - self.lift[i] < 2.0 * BODY && (self.lift[i] <= 0.0 || self.lift[i] - y < 2.0 * BODY) }
     }
 
+    /// `level_with` for a place in the world.
+    pub fn level_at(&self, i: usize, p: Vec3) -> bool {
+        self.level_with(i, p.y - terrain_height(p.x, p.z))
+    }
+
     /// Steps on whatever holds hostile `i` at `p`.
     #[inline]
     fn tread(&mut self, i: usize, p: Vec2, feet: f32, world: &World, dt: f32) {
@@ -4004,7 +4052,7 @@ impl ZombieManager {
             let mut d = self.position(i).distance(c) - self.radius[i];
             if self.storeys {
                 // The floors in between take most of it.
-                let rise = (self.lift[i] + 0.9 - center.y).abs() - 0.9;
+                let rise = (self.feet(i).y + 0.9 - center.y).abs() - 0.9;
                 d += 2.0 * rise.max(0.0);
             } else if self.lift[i] > BODY {
                 d = d.max(0.0).hypot((self.feet(i).y + 0.9 - center.y).abs());
@@ -4039,6 +4087,9 @@ impl ZombieManager {
             let killed = self.hurt(i, hit);
             if open > 0.5 {
                 self.rend(i, center, hit, share, killed);
+            }
+            if !killed && !self.kind[i].is_machine() && open > 0.35 && share < 0.90 {
+                self.flesh[i].harm.status.ignite();
             }
             if !killed && self.can_fly(i) {
                 if let Level::Thrown(v) = shock.level(self.feet(i) + Vec3::Y, share, open, kilos, hit / self.max_hp[i].max(1.0), false) {
@@ -4099,7 +4150,7 @@ impl ZombieManager {
         const SPEED: f32 = 10.0;
         out_hits.clear();
         for i in 0..self.death_timer.len() {
-            if self.death_timer[i] >= 0.0 || self.gap(i, from) > reach || !self.level_with(i, y) || self.hidden(i) {
+            if self.death_timer[i] >= 0.0 || self.gap(i, from) > reach || !self.level_at(i, Vec3::new(from.x, y, from.y)) || self.hidden(i) {
                 continue;
             }
             let away = (self.position(i) - from).normalize_or(dir);

@@ -8,6 +8,20 @@
 - [ ] 🟡 The flash of the melta gun covers the whole screen in first person (`sandbox/weapon_fx_tour.txt`, HIGH, by day). Decide whether it stays.
 - [ ] 🟢 `the_whole_mission_can_be_done_on_foot` (`hollow.rs`) still fails with `WIEL_SEED=12`, 1 of 132 seeds. CI always uses seed 0, which passes.
 
+## Buildings and scenes made by an agent (2026-12-29)
+
+- [ ] 🟡 **Buildings with insides in the map editor**: the thirty of TOWN, SNOW TOWN, SIEGE and the valley can be placed.
+  - [x] A made map has a `World::town` made from its marks, with its floors, paths, bullets, ruins and cut of the storeys, on level ground of its own.
+  - [x] Two groups in the palette, and the same names in `map_list_assets`, for the agent.
+  - [ ] Procedural ones: a kind, a size and a seed give another plan and another facade (as `lodge` does), with the furniture of `models/rooms/`. Police station and hospital too.
+  - [x] Test that every floor and window of the thirty can be reached, each on its own hill.
+  - [ ] Place units on an upper floor: today they stand on the ground floor.
+- [ ] 🟡 Enemy riflemen and buildings: on the village of `sandbox/agent/village.json`, see whether they go in to clear the rooms or only fire from outside.
+- [ ] 🟡 The squad placed by hand leaves its building when the battle starts: a setting for each unit, to stay or to follow.
+- [ ] 🟡 The rules of the waves in the patch of an agent, and not only with `make set`.
+- [ ] 🟡 **Scenes for videos**: a file with shots, actors and times that an agent writes, a command that plays it and one that records numbered frames. Until then, a script or a module (`AGENTS.md`).
+- [x] The buildings of a made map were invisible: they had walls, but only the open maps drew them (`World::render`).
+
 ## FPS, firefighting and ground vehicles (2026-12-29)
 
 - [x] Tune first-person recoil, spread and rapid semi-auto input. Check tactical grenade smoke.
@@ -22,7 +36,8 @@
 - [x] `START` and `FINISH`, with the units still while the map is edited.
 - [x] Layer of the agent with ids, validator, one step of undo, reload from disk, and the link (`wiel_studio mcp`).
 - [x] Camera and drone of the agent, brushes (`scatter`, `line`, `curve`, `ragged`, `rough`) and soft borders of the ground.
-- [ ] 🟡 Buildings with insides, live models of `wiel_studio`, the agent walking the map to check it, and marks of the author.
+- [x] Buildings with insides.
+- [ ] 🟡 Live models of `wiel_studio`, the agent walking the map to check it, and marks of the author.
 - [x] Rest of phase 1: the map of the author in a folder with an id for each thing, older files imported without touching them, and any number of maps.
 - [ ] 🟡 Phase 2A: surfaces that change how one moves, gizmos, zones, own lights, color and level of the water, more weather.
 - [ ] 🟡 Phase 2B: players 0 to 20 and Nature, relations, orders, whole inventories and corpses.
@@ -63,7 +78,7 @@
 - [ ] 🔴 **Phase 2: cover and soldiers** (one pull request per step):
   - [x] Diagnosis: fixed scenes and numbers (`drill`, `docs/TACTICS.md`).
   - [x] Ways of following (`F4`): close, by bounds and stay. One notice of what changed in the map, for cover and paths.
-  - [ ] 🔴 Stillness: who is in cover stays there but for a flank, a grenade, broken cover or an order; `H` keeps the cover.
+  - [x] Stillness: who is in cover stays there but for a flank, a grenade, broken cover or an order; `H` keeps the cover.
   - [ ] 🔴 Placing soldiers in the command view: right click for the place, drag to face.
   - [ ] 🟡 Lampposts, trees and signs that fall; more cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
   - [ ] 🟡 Crashes with mass; vehicles by zones and wrecks that stay.
@@ -86,8 +101,12 @@
   - [ ] 🟡 Measure flights and falling buildings with nothing else running. The one of flights was taken while the PC was building.
   - [x] Test that companions free whoever is held down (`companions_free_whoever_is_under_a_hostile_sooner`).
   - [x] Distant houses as a single mesh, 70 m away and more (`perf/snowtown-draw`, `town far METERS|0`).
-  - [ ] 🟡 Forty craters in sight cost some 7 ms per frame on SNOW TOWN in LOW (1280x720). Their triangles and shadows hardly count: without pixels the main pass takes the same with and without them. In the only clean run so far, the difference goes away with `gfx set hexblend 0` (the hexagons that hide the repetition of the earth texture). Confirm it with more runs of `sandbox/bench_crater_parts.txt`, then use the plain texture from afar. Goal: 3 ms.
-  - [ ] 🟡 Measure in ms what the distant houses save, and `gpucull` again (`sandbox/bench_snowtown_cull.txt`), with nothing else running: other games and builds spoiled every try of 2026-12-29.
+  - [x] Craters drawn before the ground under them (engine `v0.1.25`, `omit order` for the old order). The hexagons of the texture were not the cause: the coarse ground, sunk under the craters, was shaded and then covered.
+  - [x] Craters all over the screen cost 2.5 ms in LOW on a quiet PC, under the goal of 3.
+  - [ ] 🟢 A coarser level for the craters (half the triangles per side) would take them to 1.0 ms. Its borders have to be sewn to the ground around.
+  - [x] `gpucull` measured again on SNOW TOWN: it stays off (the same from above, 2.2 and 2.8 ms slower from the street and behind a house).
+  - [x] Distant houses measured: 0.16 ms from the street and 0.65 from above, in LOW.
+  - [ ] 🔴 Dark pines in HIGH: fixed in the engine (`fix/impostor-size`); move the tag of `Cargo.toml` when it is published.
   - [ ] 🟢 Ragdolls go through each other. Rex, queen, tyrant, worm, squid, sentinel, walker, harpy, lurker and sower still fall as before.
   - [x] Ragdolls: wake up when the floor goes away, pushed by vehicles, and creatures with another skeleton.
 - [ ] 🟢 **Shadow of the smoke on the ground**: from the command view it would say how high a plume is.

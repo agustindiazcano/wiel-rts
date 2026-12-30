@@ -358,12 +358,20 @@ fn zone_of(p: &Patch) -> Option<(Vec2, Vec2)> {
 fn assets() -> Value {
     let size = |k: &super::world::Kit| k.solid.map(|s| s.to_array());
     let prefabs: Vec<Value> = palette::all().map(|k| json!({ "prefab": k.name, "is": k.label, "size": size(k) })).collect();
-    let units: Vec<Value> = KINDS.iter().map(|k| json!([k.name, k.label, if k.hostile() { "hostile" } else { "" }])).collect();
+    let units: Vec<Value> = KINDS.iter().filter(|k| !matches!(k.what, super::custom::What::Building(..))).map(|k| json!([k.name, k.label, if k.hostile() { "hostile" } else { "" }])).collect();
+    let buildings: Vec<Value> = KINDS.iter().filter_map(|k| {
+        let super::custom::What::Building(house, _) = k.what else { return None };
+        let (lo, hi) = super::models::town::footprint(house);
+        let round = |v: f32| (v * 10.0).round() / 10.0;
+        Some(json!({ "unit": k.name, "is": k.label, "across": round(hi.x - lo.x), "deep": round(hi.y - lo.y), "floors": super::models::town::plan(house).storeys }))
+    }).collect();
     let numbers: Vec<Value> = dials::GAUGES.iter().map(|g| json!([g.name, g.min, g.max])).collect();
     let choices: serde_json::Map<String, Value> = SETTINGS.iter().map(|s| (validate::code(s.label), s.values.iter().map(|v| validate::code(v)).collect())).collect();
     json!({
         "prefabs": prefabs,
         "units": units,
+        "buildings": buildings,
+        "building_rules": "each one is an entry with type unit and its name in 'unit'. They have rooms, stairs and furniture, people go in, and their walls break. The front looks to +z with yaw_deg 0; they turn by 90 and stand on whole meters. The ground gets level under each one by itself. Leave 3 meters or more between two",
         "weapons": validate::weapons().map(|w| w.1).collect::<Vec<_>>(),
         "surfaces": Ground::LABELS.iter().map(|g| validate::code(g)).collect::<Vec<_>>(),
         "terrain_ops": { "surface": "only the texture, in 'surface'", "raise": "up by 'height'", "lower": "down by 'height'", "level": "flat at 'height'", "lake": "'height' meters under the water, which is at 0" },
@@ -371,6 +379,6 @@ fn assets() -> Value {
         "ground_limits": { "lowest": custom::DEEPEST, "highest": custom::HIGHEST },
         "environment_numbers": numbers,
         "environment_choices": choices,
-        "not_yet": "surfaces only change the look: ice does not slip yet. There are no buildings by parameters, no triggers and no sides but the squad and the hostiles",
+        "not_yet": "surfaces only change the look: ice does not slip yet. There are no buildings with other plans, no triggers and no sides but the squad and the hostiles",
     })
 }

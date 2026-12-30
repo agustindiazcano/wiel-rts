@@ -127,6 +127,7 @@ impl Game {
     /// Units and effects of the map in their places.
     pub(super) fn populate(&mut self) {
         self.storm.wild = None;
+        self.world_changed |= self.world.raise_buildings();
         self.world.light_up();
         let Some(made) = &self.world.made else { return };
         self.storm.wild = made.plan.bolts();
@@ -167,7 +168,7 @@ impl Game {
                 What::Xeno(kind) => self.zombies.settle_xeno(self.world.resolve_circle(at, 0.75), kind, CAMP),
                 What::Guard => self.zombies.station(self.world.resolve_circle(at, 0.42), yaw, m.gear.weapon().unwrap_or(WeaponKind::AssaultRifle), Post::Trench),
                 What::Ride(kind) => self.vehicles.park(kind, at, yaw),
-                What::Start | What::Entry | What::Blaze(_) | What::Lamp(_) | What::Structure(_) | What::Nest(_) | What::Goal | What::Whirlpool => {}
+                What::Start | What::Entry | What::Blaze(_) | What::Lamp(_) | What::Structure(_) | What::Nest(_) | What::Goal | What::Whirlpool | What::Building(..) => {}
             }
             if m.kind.hostile() && !matches!(m.kind.what, What::Nest(_) | What::Entry) {
                 self.zombies.toughen_last(m.gear.health as f32 / 100.0);
@@ -187,6 +188,7 @@ impl Game {
             self.find_entries(start);
         }
         self.zombies.turn_residents(&made_yaws(&self.world));
+        self.set_tables();
         let w = &mut self.workshop;
         (w.passed, w.nest_time, w.fire_time) = (0.0, 2.0, SCORCH);
         let goals = self.world.made.iter().flat_map(|m| &m.plan.marks).filter(|m| m.kind.what == What::Goal).count();
@@ -356,6 +358,8 @@ impl Game {
             self.populate();
             self.raise_structures();
         }
+        // To place things inside a building, the floors over them are taken away.
+        self.choose_storey();
         let Some(made) = &self.world.made else { return };
         self.menu.time_of_day = made.plan.time();
         self.storm.wild = made.plan.bolts();
@@ -374,7 +378,7 @@ impl Game {
             return self.workshop.weather.snowfall(renderer, &FLURRY, self.menu.time_of_day, self.camera.eye_position(), ahead, &roofed);
         }
         let Some(made) = &self.world.made else { return };
-        self.workshop.weather.render(renderer, &made.plan, self.made_hour(), self.camera.eye_position(), ahead);
+        self.workshop.weather.render(renderer, &made.plan, self.made_hour(), self.camera.eye_position(), ahead, &|p| self.world.town.as_ref().is_some_and(|t| t.inside(p).is_some()));
         self.render_goals(renderer);
     }
 
@@ -501,9 +505,9 @@ fn only_elsewhere() -> impl Iterator<Item = usize> {
     use super::ids::MeshId::*;
     let named = [
         Terrain, TerrainAlien, TerrainCity, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, TerrainLab, TerrainWaterLab, TerrainWall,
-        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, TerrainEffects, TerrainSnowTown, SnowTownIce, SnowTownDetail, IceCracks, IcePlate, GroundPatches, TerrainAmoeba, AmoebaWater, AmoebaCavern, AmoebaBarn, AmoebaRoads, AmoebaShore, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaSilo, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, AmoebaBody, AmoebaFish, AmoebaFrog, AmoebaInsect, AmoebaDog, AmoebaCow, AmoebaCocoon, HollowFloor, HollowWalls, HollowCeiling, HollowDig, VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall, CityBarracks,
+        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, TerrainEffects, TerrainSnowTown, SnowTownIce, SnowTownDetail, IceCracks, IcePlate, GroundPatches, TerrainAmoeba, AmoebaWater, AmoebaCavern, AmoebaBarn, AmoebaRoads, AmoebaShore, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaSilo, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, AmoebaBody, AmoebaFish, AmoebaFrog, AmoebaInsect, AmoebaDog, AmoebaCow, AmoebaCocoon, HollowFloor, HollowWalls, HollowCeiling, HollowDig, VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall, CityBarracks,
     ];
-    named.into_iter().map(|m| m as usize).chain(super::ids::MeshId::ALL_COUNT..super::models::foliage::first())
+    named.into_iter().map(|m| m as usize).chain(super::ids::MeshId::ALL_COUNT..super::ids::MeshId::ALL_COUNT + super::models::city_meshes::count())
 }
 
 /// Where each hostile placed by hand looks, in the order they were placed.
@@ -534,6 +538,9 @@ mod tests {
         for kit in palette::all() {
             let prop = kit.build(Vec2::ZERO);
             assert!(!out.contains(&(prop.mesh as usize)), "{:?}", prop.mesh);
+        }
+        for kind in super::super::models::town::KINDS {
+            assert!(super::super::models::town::plan(kind).models.iter().all(|(_, m)| !out.contains(&(m.mesh as usize))), "{kind:?}");
         }
     }
 
