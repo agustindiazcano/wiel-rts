@@ -1,0 +1,50 @@
+# Runtime inspection of the shared humanoid animation and GPU creature pose history.
+# Run with --headless --maps EMPTY_FOLDER --script sandbox/locomotion_units_tour.txt --exit-after-script.
+fixeddt 0.0333333
+god on
+hud off
+map earth
+skip
+allies 6
+spawn 12
+frames 45
+cam hostile 0
+frames 8
+screenshot sandbox/out/locomotion_infected.png
+foe soldier 3 8
+frames 8
+cam hostile soldier
+frames 8
+screenshot sandbox/out/locomotion_rifleman.png
+foe rex 8 10
+frames 8
+cam hostile rex
+frames 8
+screenshot sandbox/out/locomotion_beast.png
+map lv426
+skip
+spawn 8
+frames 45
+cam hostile 0
+frames 8
+screenshot sandbox/out/locomotion_alien.png
+map bigcity
+skip
+traffic off
+tod day
+tp -350 942
+frames 30
+cam bather wade
+frames 8
+screenshot sandbox/out/locomotion_bather.png
+cam bather swim
+frames 8
+screenshot sandbox/out/locomotion_swim.png
+cam person 0
+frames 8
+screenshot sandbox/out/locomotion_crowd.png
+map dday
+skip
+frames 60
+screenshot sandbox/out/locomotion_dday.png
+quit
