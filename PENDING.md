@@ -10,11 +10,12 @@
 
 ## Buildings and scenes made by an agent (2026-12-29)
 
-- [ ] 🔴 **Buildings with insides in the map editor**: today it only has the bunker, the barracks, the armory and the infirmary, with one floor. Houses, flats, a police station, a hospital, a market and a station, ready to place, with rooms, furniture, stairs, doors and windows.
-  - [ ] The plans of TOWN are already made (`models/town.rs`: `HouseA`, `HouseB`, `Police`, `Hospital`, `Mercy`, `Flats`, `Market`, `Station`, `Lodge0` to `Lodge9`). Let a made map have a `World::town`, with its floors, paths, bullets and cut of the storeys.
-  - [ ] A page of buildings in the palette, and the same names in `map_list_assets`, for the agent.
+- [ ] 🟡 **Buildings with insides in the map editor**: the thirty of TOWN, SNOW TOWN, SIEGE and the valley can be placed.
+  - [x] A made map has a `World::town` made from its marks, with its floors, paths, bullets, ruins and cut of the storeys, on level ground of its own.
+  - [x] Two groups in the palette, and the same names in `map_list_assets`, for the agent.
   - [ ] Procedural ones: a kind, a size and a seed give another plan and another facade (as `lodge` does), with the furniture of `models/rooms/`. Police station and hospital too.
-  - [ ] Test that every room of every seed can be reached, and that the squad and the enemies go in and out.
+  - [x] Test that every floor and window of the thirty can be reached, each on its own hill.
+  - [ ] Place units on an upper floor: today they stand on the ground floor.
 - [ ] 🟡 Enemy riflemen and buildings: on the village of `sandbox/agent/village.json`, see whether they go in to clear the rooms or only fire from outside.
 - [ ] 🟡 The squad placed by hand leaves its building when the battle starts: a setting for each unit, to stay or to follow.
 - [ ] 🟡 The rules of the waves in the patch of an agent, and not only with `make set`.
@@ -35,7 +36,8 @@
 - [x] `START` and `FINISH`, with the units still while the map is edited.
 - [x] Layer of the agent with ids, validator, one step of undo, reload from disk, and the link (`wiel_studio mcp`).
 - [x] Camera and drone of the agent, brushes (`scatter`, `line`, `curve`, `ragged`, `rough`) and soft borders of the ground.
-- [ ] 🟡 Buildings with insides, live models of `wiel_studio`, the agent walking the map to check it, and marks of the author.
+- [x] Buildings with insides.
+- [ ] 🟡 Live models of `wiel_studio`, the agent walking the map to check it, and marks of the author.
 - [x] Rest of phase 1: the map of the author in a folder with an id for each thing, older files imported without touching them, and any number of maps.
 - [ ] 🟡 Phase 2A: surfaces that change how one moves, gizmos, zones, own lights, color and level of the water, more weather.
 - [ ] 🟡 Phase 2B: players 0 to 20 and Nature, relations, orders, whole inventories and corpses.

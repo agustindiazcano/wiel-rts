@@ -3787,7 +3787,7 @@ impl Game {
             return;
         }
         let squad = self.allies.selected_count() > 0;
-        let close = self.zombies.find_nearest_alive(at, 4.0).filter(|&i| self.zombies.gap(i, at) < MELEE_REACH && self.zombies.level_with(i, self.player.world_pos().y));
+        let close = self.zombies.find_nearest_alive(at, 4.0).filter(|&i| self.zombies.gap(i, at) < MELEE_REACH && self.zombies.level_at(i, self.player.world_pos()));
         let blow = if self.camera.is_command() {
             // Nobody holds its hand: it defends itself like the rest of the squad.
             close.is_some_and(|i| self.zombies.gap(i, at) < MELEE_ALARM)
@@ -4302,7 +4302,7 @@ impl Game {
     }
 
     /// Page Up and Page Down choose the last floor that the command view shows.
-    fn choose_storey(&mut self) {
+    pub(super) fn choose_storey(&mut self) {
         const MOST: u8 = 4;
         if self.world.town.is_none() || !self.camera.is_command() {
             self.storey = None;
@@ -4328,7 +4328,7 @@ impl Game {
         let window = town.ports.iter().position(|p| p.building as usize == building && p.storey == k && !p.door);
         let target = match window.filter(|_| windows) {
             Some(i) => town::Target::Window(i),
-            None => town::Target::Floor(Vec3::new(at.x, k as f32 * crate::game::models::town::STOREY, at.y)),
+            None => town::Target::Floor(Vec3::new(at.x, b.base + k as f32 * crate::game::models::town::STOREY, at.y)),
         };
         let ok = k <= b.storeys && b.storeys > 0;
         if ok {
@@ -4820,7 +4820,8 @@ impl Game {
         }
         self.order_cover(g);
         if lead {
-            (self.player_order, self.player_order_y, self.player_run) = (Some(g), 0.0, again);
+            let ground = if self.world.town.is_some() { terrain_height(g.x, g.y) } else { 0.0 };
+            (self.player_order, self.player_order_y, self.player_run) = (Some(g), ground, again);
             if again {
                 self.player.stance = Stance::Standing;
             }
@@ -4835,7 +4836,8 @@ impl Game {
         self.allies.command_move_selected_facing(g, facing);
         self.order_cover_facing(g, g + facing * 35.0);
         if lead {
-            (self.player_order, self.player_order_y, self.player_run) = (Some(g), 0.0, false);
+            let ground = if self.world.town.is_some() { terrain_height(g.x, g.y) } else { 0.0 };
+            (self.player_order, self.player_order_y, self.player_run) = (Some(g), ground, false);
         }
     }
 

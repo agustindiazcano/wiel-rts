@@ -17,7 +17,15 @@ pub const GROUPS: usize = PAGE_COUNT + 40;
 const YOURS: &str = "ONLY ON MAPS OF YOURS: PRESS NEW OR OPEN";
 
 /// Groups of `custom::KINDS` in the tab of objects, and in that of units.
-const THINGS: [(&str, &[&str]); 4] = [
+const THINGS: [(&str, &[&str]); 6] = [
+    ("BUILDINGS WITH INSIDES", &[
+        "house_cream", "house_blue", "house_mint", "house_brick", "house_sand", "house_lilac",
+        "flats", "market", "police_station", "hospital", "large_hospital", "burger_bar", "gas_station", "gas_canopy",
+    ]),
+    ("COUNTRY HOUSES", &[
+        "cabin_1", "cabin_2", "cabin_3", "cabin_4", "cabin_5", "cabin_6",
+        "lodge_1", "lodge_2", "lodge_3", "lodge_4", "lodge_5", "lodge_6", "lodge_7", "lodge_8", "lodge_9", "lodge_10",
+    ]),
     ("STRUCTURES", &[
         "build_wall", "build_fence", "build_wire", "build_gate", "build_tower", "build_gun", "build_cannon", "build_flame", "build_missile", "build_floodlight",
         "build_mine", "build_bunker", "build_barracks", "build_armory", "build_infirmary", "build_power",

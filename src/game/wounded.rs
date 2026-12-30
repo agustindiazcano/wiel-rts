@@ -143,9 +143,7 @@ impl Ally {
         }
         let (was, feet) = (self.pos, self.feet().y);
         self.pos = world.settle(self.pos + vel * dt, 0.42, feet);
-        if world.town.is_some() {
-            self.lift = world.tread(self.pos, feet, dt);
-        } else if world.city.is_some() {
+        if world.town.is_some() || world.city.is_some() {
             self.lift = world.tread(self.pos, feet, dt) - terrain_height(self.pos.x, self.pos.y);
         }
         self.yaw = turn_to(self.yaw, vel, dt);

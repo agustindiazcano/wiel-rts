@@ -2,6 +2,15 @@
 
 > **Last updated**: 2026-12-30
 
+## Buildings with insides in the map editor (2026-12-30, branch `feat/made-buildings`)
+- The thirty buildings of TOWN, SNOW TOWN, SIEGE and the valley can be placed on the maps made in the editor, by hand (`OBJECTS`, first two groups) and by an agent (`buildings` in `map_list_assets`). Each one is a `Mark` (`What::Building`), so undo, saving and the layer of the agent work as with any unit.
+- `World::raise_buildings` makes `World::town` from the marks. `Building::base` is the height of its ground: floors, stairs, paths, orders, ruins and bullets count from there. It is 0 on the maps of the game.
+- `Land::set_pads` levels the ground under each one without touching what was sculpted, which is what is saved.
+- A model of the author on a hill of the agent was saved with the height of that hill and rose twice when the map opened: `Editor::folder_files` saves it over the ground of the author.
+- On large maps the way to the prey (`nav/floors.rs`) is flooded in several frames: with 48 buildings on a LARGE map it took 105 to 130 ms at once, and now 2 ms in each frame. Hostiles farther than some 170 m walk straight until they are near.
+- Measured with 40 infected on a LARGE map, TOASTER, UHD 620, in turns: 6.8 ms a frame with 48 buildings and 6.6 without them (second round; the first one had a single stall of 288 ms).
+- Checked: focused tests, `sandbox/agent_link_check.py` and the captures of `sandbox/buildings_tour.txt` (floors, first person inside, a broken wall, the squad on a floor). Not played by hand, nor seen at night. Units placed inside stand on the ground floor.
+
 ## Craters no longer shade the ground twice (2026-12-30, branch `perf/crater-ground`, engine `v0.1.25`)
 - The coarse ground under the craters is sunk 8 m, not removed. It was drawn first, so its pixels were shaded and then covered. The engine now draws terrain meshes from the last `MeshId` to the first: **what lies over a ground goes after it in `MeshId`**.
 - `sandbox/bench_ground_order.txt`, forty craters all over the screen, LOW, 1280x720, UHD 620, medians of 6 blocks A B B A: they cost 19.1 ms before and 4.8 now. From afar, 8 blocks: some 0.8 ms less, within the noise of 2.
