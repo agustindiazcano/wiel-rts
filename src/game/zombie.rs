@@ -1530,7 +1530,7 @@ impl ZombieManager {
                     pick(rng.gen(), &[(soldier, ZombieKind::Soldier), ((0.03 * w).min(0.14), ZombieKind::Brute), ((0.10 * w).min(0.32), ZombieKind::Runner)], ZombieKind::Shambler)
                 }
             }
-            MapId::Fortress | MapId::Normandy | MapId::Siege => ZombieKind::Soldier,
+            MapId::Fortress | MapId::Normandy | MapId::Siege | MapId::Redline => ZombieKind::Soldier,
             MapId::Hollow | MapId::Vault => {
                 self.hatch = true;
                 ZombieKind::Runner

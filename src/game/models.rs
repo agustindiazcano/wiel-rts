@@ -42,6 +42,7 @@ pub mod flak;
 pub mod fortress;
 pub mod jets;
 pub mod jungle;
+pub mod redline;
 pub mod lab;
 pub mod proving;
 pub mod effects_lab;
@@ -431,6 +432,8 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::Bulldozer as usize => town::bulldozer(),
         i if i == MeshId::TerrainTown as usize => town::ground(&town::ROADS, false, &crate::game::world::town::LOTS.map(|(a, b)| (a.into(), b.into()))),
         i if i == MeshId::TerrainSiege as usize => town::ground(&town::SIEGE_ROADS, true, &crate::game::world::siege::LOTS.map(|(a, b)| (a.into(), b.into()))),
+        i if i == MeshId::TerrainRedline as usize => redline::terrain(),
+        i if i == MeshId::WaterRedline as usize => redline::water(),
         i if i == MeshId::SwatTruck as usize => fleet::swat(true),
         i if i == MeshId::SwatBody as usize => fleet::swat(false),
         i if i == MeshId::RoadSign as usize => bigcity::road_sign(),
@@ -699,11 +702,11 @@ fn raw(id: usize) -> MeshData {
 fn traits(id: usize) -> MeshTraits {
     use MeshId::*;
     let any = |list: &[MeshId]| list.iter().any(|&m| m as usize == id);
-    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, LabYard, LabFloor, TerrainLeo, TerrainProving, TerrainEffects, TerrainSnowTown, TerrainAmoeba, TerrainWaterLab, TerrainChimera]) {
+    let kind = if any(&[Terrain, TerrainAlien, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, LabYard, LabFloor, TerrainLeo, TerrainProving, TerrainEffects, TerrainSnowTown, TerrainAmoeba, TerrainRedline, TerrainWaterLab, TerrainChimera]) {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, XenoSpitterLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature
-    } else if any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, HollowFloor, HollowWalls, HollowCeiling, HollowDig, ZombieUnified, XenomorphUnified, XenoSpitter, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, IceCracks, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
+    } else if any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, HollowFloor, HollowWalls, HollowCeiling, HollowDig, ZombieUnified, XenomorphUnified, XenoSpitter, Tree, TreeLod, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, IceCracks, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, OfficeRibs, Carrier, Sea, WaterLabSea, Seabed, Islet, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, WaterRedline, JungleTree, Palm, Fern, StreetTree, Bay, Outskirts, Sagebrush, Yucca, Frond, AlienRiver, ChimeraLake, Drifter, Skimmer, SkimmerWing]) {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
@@ -712,12 +715,12 @@ fn traits(id: usize) -> MeshTraits {
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)
     };
-    let flat = any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, SuitCockpit, HollowFloor, HollowWalls, HollowCeiling, HollowDig, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, IceCracks, IcePlate, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, BloodDrop, AcidDrop, Puddle, PuddleGlow, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
+    let flat = any(&[VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, SuitCockpit, HollowFloor, HollowWalls, HollowCeiling, HollowDig, TerrainCity, TerrainWall, TerrainTown, TerrainSiege, SnowTownIce, SnowTownDetail, IceCracks, IcePlate, AmoebaWater, AmoebaCavern, AmoebaRoads, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, TerrainProving, RazorWire, LooseBags, FallenA, FallenB, ColonyGround, Islet, Sea, WaterLabSea, Seabed, SelectRing, AmoebaRipple, AmoebaMark, RiverWater, WaterRedline, AlienRiver, ChimeraLake, Asteroid, Fern, StormCloud, Tracer, Particle, BloodDrop, AcidDrop, Puddle, PuddleGlow, HiveTendrils, BarbedWire, Rubble, Cabin, DropshipCabin, LabHoop, Bay, Outskirts, Sagebrush, Yucca, Frond, Highway, LaserWire, Mines, MinesAlloy, RoomWood, RoomStone, RoomCloth]);
     MeshTraits {
         kind,
         organic: any(&[Mesa, Butte, RockArch, Boulder, HiveBlock, HiveRoof, HiveMouth, AlienHiveSpire, HiveArch, ResinWall, HiveTendrils, HexComb, HiveTower, HiveMound, RibArch, SporePod, Crawler, Asteroid]),
         casts_shadow: !flat && catalog::casts_shadow(id) && !matches!(kind, MeshKind::Terrain | MeshKind::Grass),
-        water: any(&[Sea, WaterLabSea, RiverWater, AlienRiver, ChimeraLake, Bay, VaultWater, SnowTownIce, AmoebaWater, AmoebaPane, AmoebaShards]),
+        water: any(&[Sea, WaterLabSea, RiverWater, WaterRedline, AlienRiver, ChimeraLake, Bay, VaultWater, SnowTownIce, AmoebaWater, AmoebaPane, AmoebaShards]),
         // Conifer shadows are soft blobs at 8 cm per texel: the LOD tree is enough.
         shadow_mesh: any(&[Tree]).then_some(TreeLod.into()),
     }

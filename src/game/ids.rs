@@ -69,8 +69,10 @@ pub enum MapId {
     SnowTown = 31,
     /// Play as the alien organism: meteorite into a lake, devour wildlife, dig a nest, abduct humans and overrun the town.
     Amoeba = 32,
+    /// Highland creek valley with hills, an enemy soldier garrison in buildings, and 3 alien hives.
+    Redline = 33,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 33,
+    Custom = 34,
 }
 
 impl MapId {
@@ -94,7 +96,8 @@ impl MapId {
             Self::EmptyCity => Self::Town,
             Self::Town => Self::SnowTown,
             Self::SnowTown => Self::Siege,
-            Self::Siege => Self::StationTest,
+            Self::Siege => Self::Redline,
+            Self::Redline => Self::StationTest,
             Self::StationTest => Self::Desert,
             Self::Desert => Self::Terraformation,
             Self::Terraformation => Self::HiveWorld,
@@ -169,6 +172,7 @@ impl MapId {
             Self::EmptyCity => "BIG CITY (DESERTED)",
             Self::Town => "TOWN",
             Self::Siege => "HOSPITAL SIEGE",
+            Self::Redline => "REDLINE RIDGE",
             Self::StationTest => "PROVING STATION",
             Self::Desert => "RED MESA",
             Self::Terraformation => "TERRAFORMATION",
@@ -653,6 +657,8 @@ pub enum MeshId {
     MagCell,
     MagTank,
     TerrainSiege,
+    TerrainRedline,
+    WaterRedline,
     SwatTruck,
     SwatBody,
     // Around BIG CITY.

@@ -95,6 +95,7 @@ mod leo;
 pub mod shoulder;
 pub mod shock;
 pub mod siege;
+pub mod redline;
 pub mod steering;
 pub mod hollow;
 pub mod vault;
@@ -350,6 +351,7 @@ pub struct Game {
     /// Helicopters that bring the squad to the maps on Earth.
     pub insertion: Insertion,
     pub siege: siege::Siege,
+    pub redline: redline::Redline,
     pub hollow: hollow::Hollow,
     pub vault: vault::Vault,
     pub suit: exosuit::Exosuit,
@@ -562,6 +564,7 @@ impl Game {
             voyage: voyage::Voyage::default(),
             insertion: Insertion::new(),
             siege: siege::Siege::new(),
+            redline: redline::Redline::new(),
             hollow: hollow::Hollow::new(),
             vault: vault::Vault::new(),
             suit: exosuit::Exosuit::new(),
@@ -679,6 +682,7 @@ impl Game {
             MapId::EffectsLab => crate::game::models::GroundProfile::Effects,
             MapId::SnowTown => crate::game::models::GroundProfile::SnowTown,
             MapId::Amoeba => crate::game::models::GroundProfile::Amoeba,
+            MapId::Redline => crate::game::models::GroundProfile::Redline,
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
         });
@@ -1302,6 +1306,7 @@ impl Game {
             self.man_fort();
         }
         self.begin_siege();
+        self.begin_redline();
         self.begin_hollow();
         self.begin_vault(opening);
         if self.world.map_id == MapId::Fortress {
@@ -2029,6 +2034,7 @@ impl Game {
         self.update_tactics();
         self.update_entry(dt);
         self.update_siege(dt);
+        self.update_redline(dt);
         self.update_hollow(dt);
         self.update_vault(dt);
         if self.in_vault_scene() {
@@ -3094,6 +3100,7 @@ impl Game {
                     self.render_tactics_hud(renderer);
                     self.render_entry_hud(renderer);
                     self.render_siege_hud(renderer);
+                    self.render_redline_hud(renderer);
                     self.render_hollow_hud(renderer);
                     self.render_vault_hud(renderer);
                     self.render_suit_hud(renderer);

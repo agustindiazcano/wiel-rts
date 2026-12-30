@@ -513,6 +513,7 @@ impl DebugConsole {
                 Some("emptycity") => game.switch_map(MapId::EmptyCity),
                 Some("town") => game.switch_map(MapId::Town),
                 Some("siege" | "hospital") => game.switch_map(MapId::Siege),
+                Some("redline" | "ridge") => game.switch_map(MapId::Redline),
                 Some("hollow") => game.switch_map(MapId::Hollow),
                 Some("vault") => game.switch_map(MapId::Vault),
                 Some("station" | "testbase") => game.switch_map(MapId::StationTest),

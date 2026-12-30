@@ -50,6 +50,7 @@ pub fn card(map: MapId) -> Card {
         MapId::EmptyCity => new("FREE ROAM", "The same city with nobody left in it.", [0x5A6670, 0xB9BDB8, 0xE8E8E0, 0x2D3032], [0.62, 0.36], Towers),
         MapId::Town => new("TACTICAL", "A small town where every building can be entered, floor by floor. Garrison its windows.", [0x4F8CC0, 0xF2E2B8, 0xFFF6D6, 0x4A5A34], [0.30, 0.32], Houses),
         MapId::Siege => new("RESCUE", "Gunmen hold a hospital. Line up at the doors, breach and clear it room by room.", [0x0B1424, 0x3D5A86, 0xCFE0FF, 0x15191F], [0.70, 0.24], Houses),
+        MapId::Redline => new("ASSAULT", "Cross the creek, clear the hilltop soldier garrison and purge three alien hives on the east ridge.", [0x3F6D98, 0xE6CF9E, 0xFFF3D4, 0x324628], [0.58, 0.34], Hills),
         MapId::StationTest => new("TRAINING", "Doors to weld, windows to board up, things to repair and people to talk to.", [0x1B2B36, 0x5D8794, 0xCFF3FF, 0x20272C], [0.50, 0.34], Plant),
         MapId::Desert => new("CONSTRUCTION", "Build a base on the red desert, with workers, turrets and mines, before each wave.", [0x7A4A34, 0xF0A868, 0xFFE2B0, 0x8A4426], [0.68, 0.46], Peaks),
         MapId::Terraformation => new("CONSTRUCTION", "Land the big ship, raise a colony on another world and go down into its hive.", [0x1C2E4A, 0x7FB0A0, 0xE4FFF0, 0x2F3F36], [0.32, 0.28], Spires),

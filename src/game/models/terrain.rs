@@ -6,7 +6,7 @@ use glam::Vec3;
 
 use wiel_engine::mesh::builder::*;
 use wiel_engine::mesh::grid::grid;
-use super::{antarctica, bigcity, carrier, chimera, city, custom, desert, downtown, fortress, hive_world, jungle, lab, normandy, planet, relief, starship, water_lab};
+use super::{antarctica, bigcity, carrier, chimera, city, custom, desert, downtown, fortress, hive_world, jungle, lab, normandy, planet, redline, relief, starship, water_lab};
 use wiel_engine::math::Ray;
 use wiel_engine::types::*;
 
@@ -44,6 +44,8 @@ pub enum GroundProfile {
     SnowTown = 21,
     /// Valley with a deep lake, barn and flat town.
     Amoeba = 22,
+    /// Highland valley with rolling hills, shallow creek, garrison buildings, and alien hives.
+    Redline = 23,
 }
 
 #[cfg(not(test))]
@@ -99,6 +101,7 @@ fn natural_ceiling() -> f32 {
         p if p == GroundProfile::Antarctica as u8 => antarctica::MAX_HEIGHT,
         p if p == GroundProfile::SnowTown as u8 => super::snowtown::MAX_HEIGHT,
         p if p == GroundProfile::Amoeba as u8 => super::amoeba::MAX_HEIGHT,
+        p if p == GroundProfile::Redline as u8 => redline::MAX_HEIGHT,
         p if p == GroundProfile::Fortress as u8 => fortress::MAX_HEIGHT,
         p if p == GroundProfile::Lab as u8 => lab::MAX_HEIGHT,
         p if p == GroundProfile::Normandy as u8 => normandy::MAX_HEIGHT,
@@ -163,6 +166,7 @@ pub fn natural_height(x: f32, z: f32) -> f32 {
         p if p == GroundProfile::Antarctica as u8 => antarctica::height(x, z),
         p if p == GroundProfile::SnowTown as u8 => super::snowtown::height(x, z),
         p if p == GroundProfile::Amoeba as u8 => super::amoeba::height(x, z),
+        p if p == GroundProfile::Redline as u8 => redline::height(x, z),
         p if p == GroundProfile::Fortress as u8 => fortress::height(x, z),
         p if p == GroundProfile::Lab as u8 => lab::height(x, z),
         p if p == GroundProfile::Normandy as u8 => normandy::height(x, z),
@@ -196,6 +200,8 @@ pub fn ground_soil(x: f32, z: f32) -> Option<[u8; 3]> {
         super::snowtown::soil(x, z)
     } else if is(GroundProfile::Amoeba) {
         super::amoeba::soil(x, z)
+    } else if is(GroundProfile::Redline) {
+        redline::soil(x, z)
     } else if is(GroundProfile::Planet) || is(GroundProfile::Chimera) {
         Some([40, 37, 35])
     } else {

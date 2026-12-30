@@ -40,6 +40,7 @@ mod city;
 mod wallstreet;
 pub mod normandy;
 pub mod siege;
+pub mod redline;
 pub mod station_test;
 pub mod town;
 mod edit;
@@ -262,6 +263,7 @@ impl World {
             MapId::BigCity | MapId::EmptyCity => bigcity::generate(map),
             MapId::Town => town::generate(),
             MapId::Siege => siege::generate(),
+            MapId::Redline => redline::generate(),
             MapId::StationTest => station_test::generate(),
             MapId::Hollow => hollow::generate(),
             MapId::Vault => vault::generate(),
@@ -1014,6 +1016,7 @@ impl World {
                 | MapId::Normandy
                 | MapId::SnowTown
                 | MapId::Town
+                | MapId::Redline
                 | MapId::Custom
         );
         natural && self.resolve_circle(p, 0.55).distance_squared(p) < 0.04
@@ -1388,6 +1391,7 @@ impl World {
             MapId::BigCity | MapId::EmptyCity | MapId::Desert | MapId::Terraformation | MapId::HiveWorld => return,
             MapId::Town => MeshId::TerrainTown,
             MapId::Siege => MeshId::TerrainSiege,
+            MapId::Redline => MeshId::TerrainRedline,
             MapId::Hollow => MeshId::HollowFloor,
             MapId::Vault => MeshId::VaultFloor,
             MapId::Blackstorm => MeshId::TerrainWaste,
@@ -1420,6 +1424,9 @@ impl World {
         if self.map_id == MapId::SnowTown {
             renderer.submit_uncullable(MeshId::SnowTownDetail, identity);
             renderer.submit_uncullable(MeshId::SnowTownIce, identity);
+        }
+        if self.map_id == MapId::Redline {
+            renderer.submit_uncullable(MeshId::WaterRedline, identity);
         }
         if let Some(town) = &self.town {
             town.render(renderer);
