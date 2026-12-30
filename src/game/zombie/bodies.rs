@@ -88,6 +88,48 @@ impl ZombieManager {
         false
     }
 
+    /// Tactical danger score around `at`: counts close hostiles and visible armed enemies covering
+    /// the spot. Used by rescuers and squad AI to avoid suiciding into a killzone.
+    /// Roughly: >= 2.5 is a hot killzone (2+ armed enemies with LOS, or 3+ close hostiles, or 1 right on top).
+    pub fn danger_at(&self, at: Vec3, world: &World) -> f32 {
+        const ON_TOP: f32 = 4.5;
+        const CLOSE: f32 = 12.0;
+        const ARMED_CLOSE: f32 = 16.0;
+        const SEEN: f32 = 38.0;
+        let (p, mut looks, mut risk) = (Vec2::new(at.x, at.z), 10usize, 0.0f32);
+        for i in 0..self.death_timer.len() {
+            if !self.fights(i) {
+                continue;
+            }
+            let d = self.position(i).distance(p);
+            if d > SEEN {
+                continue;
+            }
+            let armed = self.kind[i] == ZombieKind::Soldier;
+            if d < ON_TOP {
+                risk += 3.0;
+            } else if armed && d < ARMED_CLOSE {
+                risk += 1.6;
+            } else if d < CLOSE {
+                risk += 1.15;
+            } else if looks > 0 {
+                looks -= 1;
+                let (eye, target) = (self.feet(i) + Vec3::Y * 1.5, at + Vec3::Y * 0.9);
+                if world.in_sight(eye, target) {
+                    if armed {
+                        risk += 1.35;
+                    } else if d < 22.0 {
+                        risk += 0.70;
+                    }
+                }
+            }
+            if risk >= 6.0 {
+                break;
+            }
+        }
+        risk
+    }
+
     /// The closest body to `feet` that hands could move.
     pub fn body_near(&self, feet: Vec3, reach: f32) -> Option<(usize, f32)> {
         let p = Vec2::new(feet.x, feet.z);

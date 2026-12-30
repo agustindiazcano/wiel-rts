@@ -170,3 +170,26 @@ fn a_medic_leaves_alone_who_is_being_carried() {
     f.squad.release(0, Vec3::ZERO);
     assert!(f.until(6.0, |s| s.allies[0].is_up()));
 }
+
+#[test]
+fn rescuers_do_not_suicide_into_a_killzone_and_rescue_once_cleared() {
+    let mut f = Field::new(&[Role::Rifleman, Role::Rifleman]);
+    f.fell(0, Vec2::new(0.0, 4.0));
+    f.squad.allies[1].pos = Vec2::new(-5.0, 4.0);
+    // Three armed enemy soldiers covering the wounded marine in clear sight -> lethal killzone
+    for k in 0..3 {
+        f.zombies.settle(Vec2::new(8.0 + k as f32 * 2.0, 4.0 + k as f32), ZombieKind::Soldier, 0);
+    }
+    f.until(2.5, |s| s.allies[1].errand.is_some());
+    assert!(
+        f.squad.allies[1].errand.is_none(),
+        "rescuer should not volunteer to suicide into 3 armed enemies covering the wounded"
+    );
+    // Clear the killzone and add a medical vehicle -> now the rescuer should volunteer
+    f.zombies.reset();
+    f.squad.beds.push(Bed { door: Vec2::new(-10.0, 4.0), y: 0.0, vehicle: None });
+    assert!(
+        f.until(2.5, |s| s.allies[1].errand.is_some_and(|e| e.patient == 0)),
+        "once the killzone is cleared, the rescuer should volunteer"
+    );
+}
