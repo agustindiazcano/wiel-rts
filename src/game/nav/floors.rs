@@ -14,8 +14,12 @@ use crate::game::world::town::{layer, Ramp, Town};
 
 /// Fields kept at once, and how many may be flooded in one frame.
 const FIELDS: usize = 40;
-/// Over these cells fewer fields are kept, for the memory, and only these around the prey are looked at for who hunts it.
+/// Over these cells fewer fields are kept, for the memory, and the way to the prey is only known this near to it, some
+/// 170 m around.
 const HUGE: usize = 200_000;
+const HUNT: usize = 60_000;
+/// Cells of a large map looked at in one frame for the way to the prey.
+const PREY_CELLS: usize = 8_000;
 const FEW_FIELDS: usize = 16;
 const FLOODS: u32 = 3;
 /// Over these cells a map is flooded little by little: all at once is a frame of 15 ms or more.
@@ -61,6 +65,9 @@ pub struct Floors {
     towers: Vec<Tower>,
     fields: Vec<Field>,
     prey: Vec<u16>,
+    /// The next `prey`, while it is flooded little by little, and the cells it has left.
+    prey_next: Vec<u16>,
+    prey_left: usize,
     prey_timer: f32,
     queue: VecDeque<u32>,
     clock: u32,
@@ -96,6 +103,8 @@ impl Floors {
             towers: Vec::new(),
             fields: Vec::new(),
             prey: Vec::new(),
+            prey_next: Vec::new(),
+            prey_left: 0,
             prey_timer: 0.0,
             queue: VecDeque::new(),
             clock: 0,
@@ -123,6 +132,7 @@ impl Floors {
         let cells = f.blocked.len();
         f.fields.extend((0..if cells > HUGE { FEW_FIELDS } else { FIELDS }).map(|_| Field { goal: usize::MAX, used: 0, dist: vec![FAR; cells], queue: VecDeque::with_capacity(4096) }));
         f.prey = vec![FAR; cells];
+        f.prey_next = vec![FAR; cells];
         f.queue.reserve(cells);
         f
     }
@@ -162,7 +172,7 @@ impl Floors {
             (f.goal, f.used) = (usize::MAX, 0);
             f.queue.clear();
         }
-        self.prey_timer = 0.0;
+        (self.prey_timer, self.prey_left) = (0.0, 0);
     }
 
     /// Joins the floors through the flights that `which` says.
@@ -208,7 +218,7 @@ impl Floors {
             (f.goal, f.used) = (usize::MAX, 0);
             f.queue.clear();
         }
-        self.prey_timer = 0.0;
+        (self.prey_timer, self.prey_left) = (0.0, 0);
     }
 
     /// Cell at `p` on floor `k`, or `None` where that floor does not exist.
@@ -417,23 +427,33 @@ impl Floors {
 
     pub fn update_prey(&mut self, dt: f32, prey: impl Iterator<Item = Vec3>) {
         self.prey_timer -= dt;
-        if self.prey_timer > 0.0 {
+        if self.prey_left == 0 && self.prey_timer > 0.0 {
             return;
         }
-        self.prey_timer = PREY_PERIOD;
-        let mut dist = std::mem::take(&mut self.prey);
+        let mut dist = std::mem::take(&mut self.prey_next);
         let mut queue = std::mem::take(&mut self.queue);
-        dist.fill(FAR);
-        queue.clear();
-        for p in prey {
-            let i = self.free_near(p);
-            if dist[i] != 0 {
-                dist[i] = 0;
-                queue.push_back(i as u32);
+        let cells = self.blocked.len();
+        if self.prey_left == 0 {
+            self.prey_timer = PREY_PERIOD;
+            self.prey_left = if cells > HUGE { HUNT } else { cells };
+            dist.fill(FAR);
+            queue.clear();
+            for p in prey {
+                let i = self.free_near(p);
+                if dist[i] != 0 {
+                    dist[i] = 0;
+                    queue.push_back(i as u32);
+                }
             }
         }
-        self.flood_to(&mut dist, &mut queue, None, HUGE);
-        (self.prey, self.queue) = (dist, queue);
+        // Until the new one is whole, whoever hunts follows the one of before.
+        let share = if cells > LARGE { PREY_CELLS.min(self.prey_left) } else { self.prey_left };
+        self.flood_to(&mut dist, &mut queue, None, share);
+        self.prey_left = if queue.is_empty() { 0 } else { self.prey_left - share };
+        if self.prey_left == 0 {
+            std::mem::swap(&mut self.prey, &mut dist);
+        }
+        (self.prey_next, self.queue) = (dist, queue);
     }
 
     pub fn hunt(&self, from: Vec3, goal: Vec3) -> Vec2 {
