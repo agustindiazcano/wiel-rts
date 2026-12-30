@@ -1,0 +1,1402 @@
+{
+  "version": 1,
+  "entities": [
+    {
+      "id": "street",
+      "type": "terrain_op",
+      "op": "surface",
+      "surface": "asphalt",
+      "path": [
+        [
+          -60.0,
+          -6.0
+        ],
+        [
+          -20.0,
+          0.0
+        ],
+        [
+          20.0,
+          -2.0
+        ],
+        [
+          64.0,
+          6.0
+        ]
+      ],
+      "width": 7.0,
+      "curve": true
+    },
+    {
+      "id": "yards",
+      "type": "terrain_op",
+      "op": "surface",
+      "surface": "dirt",
+      "polygon": [
+        [
+          -50.0,
+          6.0
+        ],
+        [
+          52.0,
+          10.0
+        ],
+        [
+          50.0,
+          34.0
+        ],
+        [
+          -48.0,
+          30.0
+        ]
+      ],
+      "feather": 4.0,
+      "ragged": 2.0
+    },
+    {
+      "id": "b0",
+      "type": "unit",
+      "unit": "house_cream",
+      "pos": [
+        -42.0,
+        0.0,
+        17.0
+      ],
+      "yaw_deg": 180.0
+    },
+    {
+      "id": "b1",
+      "type": "unit",
+      "unit": "house_blue",
+      "pos": [
+        -22.0,
+        0.0,
+        17.0
+      ],
+      "yaw_deg": 180.0
+    },
+    {
+      "id": "b2",
+      "type": "unit",
+      "unit": "house_brick",
+      "pos": [
+        -2.0,
+        0.0,
+        17.0
+      ],
+      "yaw_deg": 180.0
+    },
+    {
+      "id": "b3",
+      "type": "unit",
+      "unit": "flats",
+      "pos": [
+        24.0,
+        0.0,
+        20.0
+      ],
+      "yaw_deg": 180.0
+    },
+    {
+      "id": "b4",
+      "type": "unit",
+      "unit": "market",
+      "pos": [
+        -30.0,
+        0.0,
+        -24.0
+      ],
+      "yaw_deg": 0.0
+    },
+    {
+      "id": "b5",
+      "type": "unit",
+      "unit": "burger_bar",
+      "pos": [
+        0.0,
+        0.0,
+        -20.0
+      ],
+      "yaw_deg": 0.0
+    },
+    {
+      "id": "b6",
+      "type": "unit",
+      "unit": "cabin_2",
+      "pos": [
+        28.0,
+        0.0,
+        -20.0
+      ],
+      "yaw_deg": 0.0
+    },
+    {
+      "id": "b7",
+      "type": "unit",
+      "unit": "cabin_4",
+      "pos": [
+        48.0,
+        0.0,
+        -16.0
+      ],
+      "yaw_deg": 0.0
+    },
+    {
+      "id": "lamp_a",
+      "type": "unit",
+      "unit": "lamp_warm",
+      "pos": [
+        -12.0,
+        0.0,
+        6.0
+      ]
+    },
+    {
+      "id": "lamp_b",
+      "type": "unit",
+      "unit": "lamp_warm",
+      "pos": [
+        12.0,
+        0.0,
+        5.0
+      ]
+    },
+    {
+      "id": "friends.1",
+      "type": "unit",
+      "group": "friends",
+      "unit": "rifleman",
+      "pos": [
+        -12.8,
+        0.0,
+        3.2
+      ],
+      "yaw_deg": 90.0
+    },
+    {
+      "id": "friends.2",
+      "type": "unit",
+      "group": "friends",
+      "unit": "rifleman",
+      "pos": [
+        -12.8,
+        0.0,
+        0.8
+      ],
+      "yaw_deg": 90.0
+    },
+    {
+      "id": "friends.3",
+      "type": "unit",
+      "group": "friends",
+      "unit": "rifleman",
+      "pos": [
+        -15.2,
+        0.0,
+        3.2
+      ],
+      "yaw_deg": 90.0
+    },
+    {
+      "id": "friends.4",
+      "type": "unit",
+      "group": "friends",
+      "unit": "rifleman",
+      "pos": [
+        -15.2,
+        0.0,
+        0.8
+      ],
+      "yaw_deg": 90.0
+    },
+    {
+      "id": "begin",
+      "type": "unit",
+      "unit": "start",
+      "pos": [
+        -18.0,
+        0.0,
+        0.0
+      ],
+      "yaw_deg": 90.0
+    },
+    {
+      "id": "pond",
+      "type": "terrain_op",
+      "op": "lake",
+      "polygon": [
+        [
+          -62.0,
+          -62.0
+        ],
+        [
+          -34.0,
+          -66.0
+        ],
+        [
+          -24.0,
+          -52.0
+        ],
+        [
+          -40.0,
+          -44.0
+        ],
+        [
+          -60.0,
+          -48.0
+        ]
+      ],
+      "height": 2.0,
+      "feather": 6.0,
+      "curve": true,
+      "ragged": 2.0
+    },
+    {
+      "id": "path",
+      "type": "terrain_op",
+      "op": "surface",
+      "surface": "dirt",
+      "path": [
+        [
+          2.0,
+          -4.0
+        ],
+        [
+          8.0,
+          30.0
+        ],
+        [
+          4.0,
+          48.0
+        ]
+      ],
+      "width": 4.0,
+      "curve": true,
+      "ragged": 0.3
+    },
+    {
+      "id": "h",
+      "type": "unit",
+      "unit": "police_station",
+      "pos": [
+        4.0,
+        0.0,
+        62.0
+      ],
+      "yaw_deg": 180.0
+    },
+    {
+      "id": "l1",
+      "type": "unit",
+      "unit": "lodge_3",
+      "pos": [
+        -40.0,
+        0.0,
+        58.0
+      ],
+      "yaw_deg": 180.0
+    },
+    {
+      "id": "l2",
+      "type": "unit",
+      "unit": "house_mint",
+      "pos": [
+        46.0,
+        0.0,
+        58.0
+      ],
+      "yaw_deg": 180.0
+    },
+    {
+      "id": "foes_a.1",
+      "type": "unit",
+      "group": "foes_a",
+      "unit": "soldier",
+      "pos": [
+        32.8,
+        0.0,
+        3.6
+      ],
+      "yaw_deg": 270.0
+    },
+    {
+      "id": "foes_a.2",
+      "type": "unit",
+      "group": "foes_a",
+      "unit": "soldier",
+      "pos": [
+        32.8,
+        0.0,
+        6.0
+      ],
+      "yaw_deg": 270.0
+    },
+    {
+      "id": "foes_a.3",
+      "type": "unit",
+      "group": "foes_a",
+      "unit": "soldier",
+      "pos": [
+        32.8,
+        0.0,
+        8.4
+      ],
+      "yaw_deg": 270.0
+    },
+    {
+      "id": "foes_a.4",
+      "type": "unit",
+      "group": "foes_a",
+      "unit": "soldier",
+      "pos": [
+        35.2,
+        0.0,
+        3.6
+      ],
+      "yaw_deg": 270.0
+    },
+    {
+      "id": "foes_a.5",
+      "type": "unit",
+      "group": "foes_a",
+      "unit": "soldier",
+      "pos": [
+        35.2,
+        0.0,
+        6.0
+      ],
+      "yaw_deg": 270.0
+    },
+    {
+      "id": "foes_a.6",
+      "type": "unit",
+      "group": "foes_a",
+      "unit": "soldier",
+      "pos": [
+        35.2,
+        0.0,
+        8.4
+      ],
+      "yaw_deg": 270.0
+    },
+    {
+      "id": "foes_b.1",
+      "type": "unit",
+      "group": "foes_b",
+      "unit": "runner",
+      "pos": [
+        16.4,
+        0.0,
+        48.4
+      ]
+    },
+    {
+      "id": "foes_b.2",
+      "type": "unit",
+      "group": "foes_b",
+      "unit": "runner",
+      "pos": [
+        18.8,
+        0.0,
+        48.4
+      ]
+    },
+    {
+      "id": "foes_b.3",
+      "type": "unit",
+      "group": "foes_b",
+      "unit": "runner",
+      "pos": [
+        21.2,
+        0.0,
+        48.4
+      ]
+    },
+    {
+      "id": "foes_b.4",
+      "type": "unit",
+      "group": "foes_b",
+      "unit": "runner",
+      "pos": [
+        23.6,
+        0.0,
+        48.4
+      ]
+    },
+    {
+      "id": "foes_b.5",
+      "type": "unit",
+      "group": "foes_b",
+      "unit": "runner",
+      "pos": [
+        16.4,
+        0.0,
+        46.0
+      ]
+    },
+    {
+      "id": "foes_b.6",
+      "type": "unit",
+      "group": "foes_b",
+      "unit": "runner",
+      "pos": [
+        18.8,
+        0.0,
+        46.0
+      ]
+    },
+    {
+      "id": "foes_b.7",
+      "type": "unit",
+      "group": "foes_b",
+      "unit": "runner",
+      "pos": [
+        21.2,
+        0.0,
+        46.0
+      ]
+    },
+    {
+      "id": "foes_b.8",
+      "type": "unit",
+      "group": "foes_b",
+      "unit": "runner",
+      "pos": [
+        23.6,
+        0.0,
+        46.0
+      ]
+    },
+    {
+      "id": "foes_b.9",
+      "type": "unit",
+      "group": "foes_b",
+      "unit": "runner",
+      "pos": [
+        16.4,
+        0.0,
+        43.6
+      ]
+    },
+    {
+      "id": "foes_b.10",
+      "type": "unit",
+      "group": "foes_b",
+      "unit": "runner",
+      "pos": [
+        18.8,
+        0.0,
+        43.6
+      ]
+    },
+    {
+      "id": "wood_n.1",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        13.41,
+        0.0,
+        -74.31
+      ],
+      "yaw_deg": 99.57,
+      "scale": 1.02
+    },
+    {
+      "id": "wood_n.2",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "dead_tree",
+      "pos": [
+        35.0,
+        0.0,
+        -74.03
+      ],
+      "yaw_deg": 117.4,
+      "scale": 0.97
+    },
+    {
+      "id": "wood_n.3",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        37.14,
+        0.0,
+        -74.83
+      ],
+      "yaw_deg": 283.5,
+      "scale": 1.05
+    },
+    {
+      "id": "wood_n.4",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        46.92,
+        0.0,
+        -74.33
+      ],
+      "yaw_deg": 99.51,
+      "scale": 1.07
+    },
+    {
+      "id": "wood_n.5",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        50.16,
+        0.0,
+        -74.15
+      ],
+      "yaw_deg": 135.83,
+      "scale": 0.92
+    },
+    {
+      "id": "wood_n.6",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "dead_tree",
+      "pos": [
+        57.66,
+        0.0,
+        -76.71
+      ],
+      "yaw_deg": 228.26,
+      "scale": 1.09
+    },
+    {
+      "id": "wood_n.7",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "dead_tree",
+      "pos": [
+        72.96,
+        0.0,
+        -73.61
+      ],
+      "yaw_deg": 319.98,
+      "scale": 0.87
+    },
+    {
+      "id": "wood_n.8",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        16.81,
+        0.0,
+        -70.22
+      ],
+      "yaw_deg": 235.92,
+      "scale": 1.07
+    },
+    {
+      "id": "wood_n.9",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        23.19,
+        0.0,
+        -66.88
+      ],
+      "yaw_deg": 49.08,
+      "scale": 1.06
+    },
+    {
+      "id": "wood_n.10",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        26.36,
+        0.0,
+        -70.39
+      ],
+      "yaw_deg": 238.5,
+      "scale": 0.92
+    },
+    {
+      "id": "wood_n.11",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        34.23,
+        0.0,
+        -70.04
+      ],
+      "yaw_deg": 276.01,
+      "scale": 1.02
+    },
+    {
+      "id": "wood_n.12",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        44.94,
+        0.0,
+        -68.03
+      ],
+      "yaw_deg": 192.58,
+      "scale": 1.1
+    },
+    {
+      "id": "wood_n.13",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "dead_tree",
+      "pos": [
+        52.82,
+        0.0,
+        -68.56
+      ],
+      "yaw_deg": 164.57
+    },
+    {
+      "id": "wood_n.14",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        63.01,
+        0.0,
+        -68.84
+      ],
+      "yaw_deg": 234.82,
+      "scale": 0.97
+    },
+    {
+      "id": "wood_n.15",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        69.83,
+        0.0,
+        -71.15
+      ],
+      "yaw_deg": 268.88,
+      "scale": 1.03
+    },
+    {
+      "id": "wood_n.16",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        76.48,
+        0.0,
+        -69.99
+      ],
+      "yaw_deg": 209.41,
+      "scale": 1.11
+    },
+    {
+      "id": "wood_n.17",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        25.84,
+        0.0,
+        -63.15
+      ],
+      "yaw_deg": 124.82,
+      "scale": 1.18
+    },
+    {
+      "id": "wood_n.18",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        32.16,
+        0.0,
+        -63.39
+      ],
+      "yaw_deg": 301.74,
+      "scale": 1.19
+    },
+    {
+      "id": "wood_n.19",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        39.32,
+        0.0,
+        -65.05
+      ],
+      "yaw_deg": 345.22,
+      "scale": 0.75
+    },
+    {
+      "id": "wood_n.20",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        45.78,
+        0.0,
+        -61.58
+      ],
+      "yaw_deg": 303.31,
+      "scale": 1.15
+    },
+    {
+      "id": "wood_n.21",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        52.58,
+        0.0,
+        -63.84
+      ],
+      "yaw_deg": 170.23,
+      "scale": 1.07
+    },
+    {
+      "id": "wood_n.22",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        61.1,
+        0.0,
+        -63.39
+      ],
+      "yaw_deg": 247.59,
+      "scale": 1.04
+    },
+    {
+      "id": "wood_n.23",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        66.87,
+        0.0,
+        -62.12
+      ],
+      "yaw_deg": 342.68,
+      "scale": 0.99
+    },
+    {
+      "id": "wood_n.24",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        22.25,
+        0.0,
+        -57.48
+      ],
+      "yaw_deg": 257.76,
+      "scale": 0.94
+    },
+    {
+      "id": "wood_n.25",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        28.92,
+        0.0,
+        -58.09
+      ],
+      "yaw_deg": 164.79,
+      "scale": 0.99
+    },
+    {
+      "id": "wood_n.26",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        33.25,
+        0.0,
+        -56.49
+      ],
+      "yaw_deg": 17.45,
+      "scale": 0.9
+    },
+    {
+      "id": "wood_n.27",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        38.84,
+        0.0,
+        -57.23
+      ],
+      "yaw_deg": 336.28,
+      "scale": 0.9
+    },
+    {
+      "id": "wood_n.28",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        46.65,
+        0.0,
+        -54.85
+      ],
+      "yaw_deg": 29.0,
+      "scale": 1.1
+    },
+    {
+      "id": "wood_n.29",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        52.89,
+        0.0,
+        -56.7
+      ],
+      "yaw_deg": 276.47,
+      "scale": 0.89
+    },
+    {
+      "id": "wood_n.30",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        57.44,
+        0.0,
+        -57.16
+      ],
+      "yaw_deg": 321.21,
+      "scale": 1.01
+    },
+    {
+      "id": "wood_n.31",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        60.95,
+        0.0,
+        -57.7
+      ],
+      "yaw_deg": 131.29,
+      "scale": 1.01
+    },
+    {
+      "id": "wood_n.32",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        67.84,
+        0.0,
+        -55.7
+      ],
+      "yaw_deg": 165.26,
+      "scale": 1.18
+    },
+    {
+      "id": "wood_n.33",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "dead_tree",
+      "pos": [
+        73.03,
+        0.0,
+        -54.83
+      ],
+      "yaw_deg": 234.78,
+      "scale": 0.89
+    },
+    {
+      "id": "wood_n.34",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        26.58,
+        0.0,
+        -52.04
+      ],
+      "yaw_deg": 265.49,
+      "scale": 1.1
+    },
+    {
+      "id": "wood_n.35",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "dead_tree",
+      "pos": [
+        33.59,
+        0.0,
+        -51.45
+      ],
+      "yaw_deg": 126.05,
+      "scale": 1.11
+    },
+    {
+      "id": "wood_n.36",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        41.02,
+        0.0,
+        -53.01
+      ],
+      "yaw_deg": 308.3,
+      "scale": 0.98
+    },
+    {
+      "id": "wood_n.37",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        45.96,
+        0.0,
+        -50.71
+      ],
+      "yaw_deg": 160.28,
+      "scale": 0.93
+    },
+    {
+      "id": "wood_n.38",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        63.64,
+        0.0,
+        -53.21
+      ],
+      "yaw_deg": 230.5,
+      "scale": 1.1
+    },
+    {
+      "id": "wood_n.39",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        68.94,
+        0.0,
+        -48.91
+      ],
+      "yaw_deg": 296.56,
+      "scale": 0.91
+    },
+    {
+      "id": "wood_n.40",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        73.8,
+        0.0,
+        -49.6
+      ],
+      "yaw_deg": 94.09,
+      "scale": 1.22
+    },
+    {
+      "id": "wood_n.41",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        22.73,
+        0.0,
+        -45.91
+      ],
+      "yaw_deg": 128.92,
+      "scale": 0.98
+    },
+    {
+      "id": "wood_n.42",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        32.12,
+        0.0,
+        -46.15
+      ],
+      "yaw_deg": 280.38,
+      "scale": 0.96
+    },
+    {
+      "id": "wood_n.43",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "dead_tree",
+      "pos": [
+        38.53,
+        0.0,
+        -43.15
+      ],
+      "yaw_deg": 153.34,
+      "scale": 1.03
+    },
+    {
+      "id": "wood_n.44",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        46.4,
+        0.0,
+        -45.91
+      ],
+      "yaw_deg": 1.73,
+      "scale": 0.86
+    },
+    {
+      "id": "wood_n.45",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "dead_tree",
+      "pos": [
+        49.8,
+        0.0,
+        -43.78
+      ],
+      "yaw_deg": 202.22,
+      "scale": 1.06
+    },
+    {
+      "id": "wood_n.46",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        58.9,
+        0.0,
+        -44.7
+      ],
+      "yaw_deg": 264.08,
+      "scale": 0.85
+    },
+    {
+      "id": "wood_n.47",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        73.47,
+        0.0,
+        -43.85
+      ],
+      "yaw_deg": 309.29,
+      "scale": 1.03
+    },
+    {
+      "id": "wood_n.48",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        20.83,
+        0.0,
+        -41.09
+      ],
+      "yaw_deg": 137.96,
+      "scale": 1.17
+    },
+    {
+      "id": "wood_n.49",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        26.12,
+        0.0,
+        -37.5
+      ],
+      "yaw_deg": 357.4,
+      "scale": 0.98
+    },
+    {
+      "id": "wood_n.50",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        31.58,
+        0.0,
+        -39.3
+      ],
+      "yaw_deg": 172.88,
+      "scale": 0.94
+    },
+    {
+      "id": "wood_n.51",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        53.15,
+        0.0,
+        -39.57
+      ],
+      "yaw_deg": 273.42,
+      "scale": 0.96
+    },
+    {
+      "id": "wood_n.52",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        57.11,
+        0.0,
+        -38.28
+      ],
+      "yaw_deg": 318.26,
+      "scale": 1.1
+    },
+    {
+      "id": "wood_n.53",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "dead_tree",
+      "pos": [
+        71.24,
+        0.0,
+        -41.02
+      ],
+      "yaw_deg": 214.75,
+      "scale": 1.01
+    },
+    {
+      "id": "wood_n.54",
+      "type": "prop",
+      "group": "wood_n",
+      "prefab": "tree",
+      "pos": [
+        73.7,
+        0.0,
+        -38.33
+      ],
+      "yaw_deg": 145.91,
+      "scale": 0.96
+    },
+    {
+      "id": "wood_s.1",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "tree",
+      "pos": [
+        -74.6,
+        0.0,
+        46.34
+      ],
+      "yaw_deg": 175.19,
+      "scale": 1.03
+    },
+    {
+      "id": "wood_s.2",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "dead_tree",
+      "pos": [
+        -67.8,
+        0.0,
+        51.4
+      ],
+      "yaw_deg": 185.67,
+      "scale": 0.89
+    },
+    {
+      "id": "wood_s.3",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "tree",
+      "pos": [
+        -63.93,
+        0.0,
+        51.82
+      ],
+      "yaw_deg": 172.34,
+      "scale": 0.85
+    },
+    {
+      "id": "wood_s.4",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "tree",
+      "pos": [
+        -76.35,
+        0.0,
+        58.34
+      ],
+      "yaw_deg": 112.35,
+      "scale": 0.92
+    },
+    {
+      "id": "wood_s.5",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "tree",
+      "pos": [
+        -69.84,
+        0.0,
+        57.78
+      ],
+      "yaw_deg": 325.93,
+      "scale": 0.89
+    },
+    {
+      "id": "wood_s.6",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "tree",
+      "pos": [
+        -63.58,
+        0.0,
+        58.4
+      ],
+      "yaw_deg": 248.95,
+      "scale": 0.89
+    },
+    {
+      "id": "wood_s.7",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "tree",
+      "pos": [
+        -59.11,
+        0.0,
+        57.14
+      ],
+      "yaw_deg": 172.54,
+      "scale": 1.08
+    },
+    {
+      "id": "wood_s.8",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "dead_tree",
+      "pos": [
+        -75.84,
+        0.0,
+        64.25
+      ],
+      "yaw_deg": 71.25,
+      "scale": 1.19
+    },
+    {
+      "id": "wood_s.9",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "dead_tree",
+      "pos": [
+        -70.36,
+        0.0,
+        63.3
+      ],
+      "yaw_deg": 241.02,
+      "scale": 0.95
+    },
+    {
+      "id": "wood_s.10",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "dead_tree",
+      "pos": [
+        -61.9,
+        0.0,
+        62.11
+      ],
+      "yaw_deg": 105.34,
+      "scale": 0.9
+    },
+    {
+      "id": "wood_s.11",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "tree",
+      "pos": [
+        -70.76,
+        0.0,
+        68.13
+      ],
+      "yaw_deg": 15.45,
+      "scale": 1.14
+    },
+    {
+      "id": "wood_s.12",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "tree",
+      "pos": [
+        -63.68,
+        0.0,
+        70.27
+      ],
+      "yaw_deg": 44.05,
+      "scale": 0.9
+    },
+    {
+      "id": "wood_s.13",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "tree",
+      "pos": [
+        -57.36,
+        0.0,
+        69.04
+      ],
+      "yaw_deg": 322.73,
+      "scale": 1.18
+    },
+    {
+      "id": "wood_s.14",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "tree",
+      "pos": [
+        -76.07,
+        0.0,
+        73.36
+      ],
+      "yaw_deg": 285.45,
+      "scale": 1.16
+    },
+    {
+      "id": "wood_s.15",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "tree",
+      "pos": [
+        -64.43,
+        0.0,
+        73.66
+      ],
+      "yaw_deg": 277.84,
+      "scale": 0.81
+    },
+    {
+      "id": "wood_s.16",
+      "type": "prop",
+      "group": "wood_s",
+      "prefab": "tree",
+      "pos": [
+        -58.52,
+        0.0,
+        75.67
+      ],
+      "yaw_deg": 223.6,
+      "scale": 1.13
+    }
+  ]
+}

@@ -43,6 +43,9 @@ pub enum CreatureId {
     BroodSac,
     ChimeraHeart,
     XenoSpitter,
+    XenoPrimeDrone,
+    XenoPrimeWarrior,
+    XenoPrimeQueen,
 }
 
 impl From<CreatureId> for CreatureIndex {
@@ -55,7 +58,7 @@ const fn creature(label: &'static str, rig: usize, near: MeshId, far: MeshId) ->
     Creature { label, rig, near: MeshIndex(near as usize), far: MeshIndex(far as usize) }
 }
 
-const CREATURES: [Creature; 22] = [
+const CREATURES: [Creature; 25] = [
     creature("raptor", BEAST, MeshId::Raptor, MeshId::Raptor),
     creature("rex", BEAST, MeshId::Rex, MeshId::Rex),
     creature("squid", BEAST, MeshId::Squid, MeshId::Squid),
@@ -78,6 +81,9 @@ const CREATURES: [Creature; 22] = [
     creature("brood sac", BEAST, MeshId::BroodSac, MeshId::BroodSac),
     creature("chimera heart", BEAST, MeshId::ChimeraHeart, MeshId::ChimeraHeart),
     creature("xeno spitter", XENO, MeshId::XenoSpitter, MeshId::XenoSpitterLod),
+    creature("xeno prime drone", XENO, MeshId::XenoPrimeDrone, MeshId::XenoPrimeWarriorLod),
+    creature("xeno prime warrior", XENO, MeshId::XenoPrimeWarrior, MeshId::XenoPrimeWarriorLod),
+    creature("xeno prime queen", XENO, MeshId::XenoPrimeQueen, MeshId::XenoPrimeQueen),
 ];
 
 /// Textured characters, in the order of `CHARACTERS`.

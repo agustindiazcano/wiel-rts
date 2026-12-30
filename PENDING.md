@@ -98,7 +98,10 @@
   - [x] Diagnosis: fixed scenes and numbers (`drill`, `docs/TACTICS.md`).
   - [x] Ways of following (`F4`): close, by bounds and stay. One notice of what changed in the map, for cover and paths.
   - [x] Stillness: who is in cover stays there but for a flank, a grenade, broken cover or an order; `H` keeps the cover.
-  - [ ] 🔴 Placing soldiers in the command view: right click for the place, drag to face.
+  - [x] Placing soldiers in the command view: right click for the place, drag to face, with silhouettes. Three heights of cover.
+  - [ ] 🟢 Whoever is left without cover may get a place of the formation in a hole between bags and crates, and stops a meter away (`formation_place`).
+  - [ ] 🟢 Somebody flanked by the last bullets leaves the cover during a lull (`a_lull_does_not_take_them_out_of_their_cover_and_the_end_does` fails with some seeds, on `main` too).
+  - [ ] 🔴 The self-preservation of #134 undoes part of the stillness (`squad.rs`, rule 1b): places left in the field go from 0.8 to 10 per fight. Decide whether it only applies to whoever has no cover nor runs to one.
   - [ ] 🟡 Lampposts, trees and signs that fall; more cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
   - [ ] 🟡 Crashes with mass; vehicles by zones and wrecks that stay.
   - [ ] 🟢 Houses: damage that shows, furniture that breaks, creaks and fire.

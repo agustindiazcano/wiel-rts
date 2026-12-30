@@ -244,6 +244,7 @@ By themselves, soldiers short of ammo (one spare magazine or less, or two and th
 |---|---|
 | Select soldiers, your character or vehicles | Click or drag |
 | Send, or board a vehicle | Right click without dragging |
+| Place the selected soldiers and say where they look | Right click on the place, drag and release |
 | Focus fire on an enemy | Right click on the enemy |
 | Queue waypoints (up to 4) | `Shift` + right click |
 | Attack-Move (walk and aim at contacts) | `Alt` + right click |
@@ -258,7 +259,7 @@ By themselves, soldiers short of ammo (one spare magazine or less, or two and th
 | Hold position, keeping the cover they have | `H` |
 | Let them go up to closer cover on their own, or not | `Shift` + `H` |
 | Move the camera | `W` `A` `S` `D`, arrows or push the mouse to the edge |
-| Turn the camera and look up, up to the sky | Right click or middle button + drag |
+| Turn the camera and look up, up to the sky | Middle button + drag, or right click + drag with no soldier selected |
 | Turn the camera | `Q` / `E` |
 | Zoom in toward the cursor / zoom out | Mouse wheel |
 | Go back to your character | `Space` |
@@ -277,7 +278,18 @@ A single right click sends the group forward. Against riflemen they take turns m
 
 On OMAHA BEACH, right click the sand just behind the stopped Sherman to use its armor. The blue markers show where soldiers can shelter and step out to shoot. Clicking the vehicle itself orders boarding. When it drives away the old positions lose their protection.
 
-With soldiers selected, the marks on the ground next to the cursor are the places behind cover that they would take there: green to shoot over it, blue behind a wall. They crouch, stand up and lie down by themselves in combat; a posture that you give them is kept until you stand them up.
+With soldiers selected, silhouettes next to the cursor show where each one would go, in which posture and how much of the body it would hide. The color is the kind of cover:
+
+| Color | Cover |
+|---|---|
+| Amber | Low: it only hides whoever lies down |
+| Green | Medium: on their knees, and they rise to shoot over it |
+| Blue | High: standing behind it, and they step out by its end to shoot |
+| White | None: in the open |
+
+Hold the right button and drag to choose where they look: they take the cover that protects them from that side, and the rest form rows facing it. Back at the start, or without dragging, it is a plain order. With `Shift` the place is added to the route, without a side. Whoever is driven away from the place that you chose (a grenade, something that bites, shelter on the way) goes back to it. They leave it for good only with another order, if they are flanked under fire or if the cover is gone.
+
+They crouch, stand up and lie down by themselves in combat; a posture that you give them is kept until you stand them up.
 
 With one right click, crouched or prone soldiers advance in that stance. They stand up by themselves if they are called back (`F3`), if they board a vehicle or if they go to heal somebody.
 

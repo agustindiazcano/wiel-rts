@@ -9,6 +9,23 @@
 - Flat wheels were flattened around the middle of the car, which moved them outwards. Now each one keeps its place and the body comes down.
 - Not played by hand.
 
+## Placing soldiers (2026-12-30, branch `feat/place-soldiers`)
+- Step 4 and 4b of phase 2. `placing.rs`: the right button marks the place and, dragged, where they look; silhouettes, posture and share covered. With soldiers selected the middle button turns the camera. Rules in `docs/TACTICS.md`.
+- `Brain::place` is the place that the player chose, and soldiers go back to it. `Spot` has `height()`, `face` and `holder`, for the next steps (things that fall, more cover).
+- `drill` by bounds gives the same as `main` before this step: whoever has no order does not change.
+- `main` itself lost part of the stillness with #134 (measured before merging #131): in the field 10.7 places left per fight against 0.8, and 10 shot down against 18; in the street 8 against 22. The author has to decide (see `PENDING.md`).
+- Some soldiers stopped a meter from their cover: `cover::find` offered holes that nobody fits into. It asks for a way in now, for everybody and not only for the orders of the player.
+- #136 brought another drag of the right button at the same time. There is one now, this one; the smoke of the medics, the alerts and the radar of #136 stay.
+- `a_lull_does_not_take_them_out_of_their_cover_and_the_end_does` depends on the chance: with `WIEL_SEED` 1 to 12 it failed with 2 seeds on `main` and 1 here. Somebody flanked by the last bullets changes places during the lull. With the fixed seed of CI it passes.
+- Next: lampposts, trees and signs that fall (step 10).
+
+## XENOMORPH PRIME (2026-12-30, branch `feat/xenomorph-prime`)
+- New map: cinematic of the combat drop (`xeno_drop.rs`), a colony complex to enter and a hive with its own drones, warriors and queen (`models/xenoprime.rs`).
+- `MAP EDITOR` in the main menu opens the first free map. The palette of the editor has the group `XENO PRIME`.
+- The command view gets closer, farther and lower on every map (`LOOK_UP`, `COMMAND_NEAR` and the farthest zoom of each map in `mod.rs`).
+- Joined with `main`: the previous position of the creatures comes from `creature_previous`, and the new creatures use it too.
+- Not played by hand after joining `main`: the author tries it on another PC.
+
 ## AI training maps & playstyle imitation plan (2026-12-30, branch `docs/ai-training-plan`)
 - Added [docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md) and logged the roadmap in `PENDING.md` for a main-menu `AI TRAINING` flow with dedicated training maps (starting with a **Human Squads vs. Human Squads** pilot map, plus Bottleneck, Open Field, Urban, and Macro) and a 3-level progressive pipeline (Level 1 zero-alloc telemetry/heatmaps -> Level 2 calibrated per-faction Utility AI profiles -> Level 3 compact hybrid Behavioral Cloning) tailored to Humans, Zombies, Aliens, and Chimeras.
 - Documentation-only change; no code or runtime behavior was modified.

@@ -39,6 +39,7 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
     dir.join(match map {
         MapId::EarthOutpost => "earth.txt",
         MapId::AlienHive => "lv426.txt",
+        MapId::XenomorphPrime => "xenoprime.txt",
         MapId::NeonCity => "city.txt",
         MapId::Blackstorm => "blackstorm.txt",
         MapId::Refinery => "lv2.txt",
@@ -337,9 +338,10 @@ mod tests {
     use crate::game::editor::Editor;
     use crate::game::models::{set_ground_profile, GroundProfile};
 
-    const MAPS: [(MapId, GroundProfile); 23] = [
+    const MAPS: [(MapId, GroundProfile); 24] = [
         (MapId::EarthOutpost, GroundProfile::Rolling),
         (MapId::AlienHive, GroundProfile::Rolling),
+        (MapId::XenomorphPrime, GroundProfile::XenoPrime),
         (MapId::NeonCity, GroundProfile::City),
         (MapId::Blackstorm, GroundProfile::Rolling),
         (MapId::Refinery, GroundProfile::Refinery),

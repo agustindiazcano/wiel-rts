@@ -850,7 +850,7 @@ fn wetness(map: MapId) -> f32 {
         MapId::NeonCity => 0.85,
         MapId::GraphicsLab => 0.72,
         MapId::Refinery => 0.55,
-        MapId::AlienHive | MapId::Blackstorm => 0.45,
+        MapId::AlienHive | MapId::XenomorphPrime | MapId::Blackstorm => 0.45,
         MapId::Jungle => 0.40,
         MapId::Fortress => 0.35,
         MapId::Normandy => 0.30,

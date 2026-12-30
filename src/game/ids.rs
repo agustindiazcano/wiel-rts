@@ -69,8 +69,10 @@ pub enum MapId {
     SnowTown = 31,
     /// Play as the alien organism: meteorite into a lake, devour wildlife, dig a nest, abduct humans and overrun the town.
     Amoeba = 32,
+    /// Orbital combat drop onto Xenomorph Prime: classic Drones, Warriors, Ovomorphs and the Queen.
+    XenomorphPrime = 33,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
-    Custom = 33,
+    Custom = 34,
 }
 
 impl MapId {
@@ -78,7 +80,8 @@ impl MapId {
     const fn next(self) -> Self {
         match self {
             Self::EarthOutpost => Self::AlienHive,
-            Self::AlienHive => Self::NeonCity,
+            Self::AlienHive => Self::XenomorphPrime,
+            Self::XenomorphPrime => Self::NeonCity,
             Self::NeonCity => Self::Blackstorm,
             Self::Blackstorm => Self::Refinery,
             Self::Refinery => Self::Hollow,
@@ -152,6 +155,7 @@ impl MapId {
         match self {
             Self::EarthOutpost => "EARTH OUTPOST",
             Self::AlienHive => "LV-426 ALIEN HIVE",
+            Self::XenomorphPrime => "XENOMORPH PRIME",
             Self::NeonCity => "NEON SQUARE",
             Self::Blackstorm => "BLACKSTORM FRONT",
             Self::Refinery => "LV-2 REFINERY",
@@ -916,6 +920,14 @@ pub enum MeshId {
     /// Cobra-crested bioluminescent Acid-Spitter Xenomorph and its far LOD.
     XenoSpitter,
     XenoSpitterLod,
+    /// XENOMORPH PRIME: alien homeworld terrain and classic biomechanical Xenomorphs.
+    TerrainXenoPrime,
+    XenoPrimeDrone,
+    XenoPrimeWarrior,
+    XenoPrimeWarriorLod,
+    XenoPrimeQueen,
+    XenoPrimeEgg,
+    XenoPrimeFacehugger,
     COUNT,
 }
 
