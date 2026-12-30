@@ -1009,16 +1009,16 @@ impl Effects {
         let right = Vec3::new(-dir2.y, 0.0, dir2.x);
         let heavy = is_kill || headshot;
 
-        // 1. Directional ground splatter decals (under victim + exit-wound spray behind them).
+        // 1. Subtle soaked-into-ground decal underneath the 3D reflective liquid pool.
         let gy = terrain_height(pos.x, pos.z);
         if (pos.y - gy).abs() < 3.0 {
-            let main_r = if heavy { rng.gen_range(0.65..1.15) } else { rng.gen_range(0.32..0.55) };
+            let main_r = if heavy { rng.gen_range(0.55..0.95) } else { rng.gen_range(0.24..0.42) };
             let (dkind, dcol) = if acid {
-                (DecalKind::Blood, [0.64, 0.92, 0.06, 0.96])
+                (DecalKind::Blood, [0.52, 0.78, 0.04, 0.72])
             } else if zombie {
-                (DecalKind::Blood, [0.26, 0.014, 0.016, 0.95])
+                (DecalKind::Blood, [0.16, 0.007, 0.009, 0.62])
             } else {
-                (DecalKind::Blood, [0.48, 0.022, 0.022, 0.94])
+                (DecalKind::Blood, [0.32, 0.011, 0.010, 0.60])
             };
             self.push_decal(
                 Decal {

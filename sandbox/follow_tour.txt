@@ -1,0 +1,32 @@
+# The three ways of following: the same walk of the player among the cars, step by step, by bounds and staying.
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/follow_tour.txt
+gfx toaster
+fixeddt 0.02
+god on
+follow close
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 1000
+screenshot sandbox/out/follow_1_close.png
+drill info
+follow bounds 20
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 1000
+screenshot sandbox/out/follow_2_bounds.png
+drill info
+follow stay
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 1000
+screenshot sandbox/out/follow_3_stay.png
+drill info
+# The strip of orders and the notice, in the command view
+follow close
+cam command
+frames 30
+key f4 on
+frames 10
+screenshot sandbox/out/follow_4_strip.png
+key f4 off
+quit

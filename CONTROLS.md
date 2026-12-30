@@ -209,6 +209,8 @@ Your flashlight turns on by itself on dark maps; the squad's start off. In the c
 | Add to the selection | `Shift` with the above |
 | Select all / none | `F1` / `F2` |
 | Send them somewhere | Right click (in first person, `F`) |
+| How the squad follows you: by bounds (it keeps its cover and runs to the next one when you get away), stay, or close (step by step) | `F4` |
+| How far you get before it moves: 15, 20 or 25 m | `Shift` + `F4` |
 | Have them follow you again | `F3` (the selected ones, or everybody if nobody is selected) |
 | Take control of the selected soldier | `Enter` |
 

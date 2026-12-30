@@ -22,6 +22,9 @@
 - Craters: what their 7 ms are is still to be confirmed (see `PENDING.md`). `gpu_ms main` without pixels was 3.1 to 3.8 without craters and 3.2 to 3.5 with forty.
 - To measure on a PC that is shared: short samples in turns, compare the lowest ones, and watch for other games **while** it runs, not only before and after.
 
+## Grass without a pattern under the sun (2026-12-29, branch `fix/ground-shine`, `wiel_engine` `v0.1.24`)
+- The tiles that were still seen on the grass came from its shine, not its color. The soil turns matte from a few meters on, in every mode and on every map. Compared at 20 and 50 m over a made map in TOASTER and PHOTOREAL, and at 20 m in HIGH.
+
 ## Maps of the author in folders (2026-12-29, branch `feat/map-folders`)
 - Each map made in the editor is saved in `maps/custom<N>/` (`custom/folder.rs`): `human_layer.json`, `heights.r16` and `paint.r8`. Saving what an agent did leaves those three the same, byte by byte. The older `custom<N>.txt` opens as before and is never written; the first `SAVE` makes the folder. `EXPORT` still writes one `.txt` to share.
 - Up to 999 maps. `MY MAPS` lists the ones that exist, by pages, and a new one takes the first free number. Replacing one moves its folder to `.bak1`, `.bak2`...
@@ -92,6 +95,13 @@
 - **Transient dynamic light pool & blackbody `Sprite` fire/gunsmoke (`src/game/effects.rs`, `src/game/ordnance.rs`)**: zero-allocation `MuzzleLight` pool (`MAX_MUZZLE_LIGHTS = 24`, spatial coalescing within `0.8 m` so rapid fire doesn't starve other shooters, quadratic decay, optional `push_heat_source`) and `FlameSprite` pool (`MAX_FLAME_SPRITES = 256`) using `wiel_engine`'s `sprite.wgsl` physical blackbody fire + 6-way smoke + additive volumetric glow halos. Upgraded `spawn_flame_jet` from 5 octahedra to a roaring blackbody fire stream with travelling firelights, heat shimmer, and downrange `Ordnance::lick`. Added flickering warm point lights + heat shimmer to active simulated `Pyre`s in `ordnance.rs`.
 - **Multi-plane volumetric muzzle flashes & full shooter wiring (`src/game/soldier.rs`, `player.rs`, `allies.rs`, `dday.rs`, `mod.rs`, `exosuit.rs`, `outpost.rs`)**: replaced single octahedron flashes with `soldier::submit_muzzle_flash` (elongated hot core + crossed transverse flash-hider star petals) and wired player, allied squad, enemy riflemen, exosuit (Gatling + rockets + flamer), tank/vehicle cannons, outpost turrets, and plasma cyan tracers. Shotguns emit once per trigger pull instead of once per pellet.
 - **Verified**: `cargo build --profile iter` compiled with 0 warnings; 5/5 targeted unit tests passed (`every_weapon_has_muzzle_profile_and_lighting`, `weapon_muzzle_emits_light_sprites_and_coalesces`, `flame_jet_emits_blackbody_sprites_and_travelling_lights`, `plumes_play_their_part_of_the_sheet`, `muzzle_matches_idle_weapon_matrix`); launched live game window on `EARTH OUTPOST`.
+
+## Ways of following (2026-12-29, branch `feat/follow-modes`)
+- Step 2 of phase 2. `F4` changes between `CLOSE`, `BOUNDS` (by default, 20 m) and `STAY`; `Shift` + `F4` changes the distance. Rules and numbers in `docs/TACTICS.md`.
+- `Brain::post` is the place of a soldier without an order. Ask `Ally::tied`, `anchor` and `strays` instead of `order_pos.is_none()` when what matters is whether it goes next to the player.
+- `World::changes` is the notice of what changed in the map. Building (`build.rs`, `outpost.rs`) does not call it yet.
+- The two soldiers that guard the player could be four when all were at the same distance: ties go by the order of the list.
+- Frame times in LOW and TOASTER are still to be measured with nothing else running (`sandbox/bench_follow.txt`): other builds were using the PC. The CPU time of the logic was lower by bounds in the four pairs.
 
 ## How the squad uses cover, measured (2026-12-29, branch `feat/cover-diagnosis`)
 - Step 1 of phase 2 (cover, AI and destruction). Nothing changes in the game: `drill.rs` has four fixed scenes and a meter. Numbers and causes in `docs/TACTICS.md`.

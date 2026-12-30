@@ -174,7 +174,7 @@ commands (one per line, '#' comments):
   foe KIND X Z [alien]         one hostile by the name of its kind, facing the player and with ten times its health
   hurl N X Y Z  throws live hostile N alive, at that speed
   hit N ZONE DAMAGE [BULLETS]  the player shoots live hostile N in the head, torso or legs, whatever is in the hands
-  select all|none | order X Z [run] | follow   RTS squad commands
+  select all|none | order X Z [run] | follow [close|bounds|stay [METERS]]   RTS squad commands
   editor on|off|undo|redo|save|delete|copy   map editor (`--maps DIR` sets the folder of saved maps)
   map made N                        opens map N of those made in the editor
   make new N SIZE TERRAIN GROUND [SEED]      creates it and opens the editor (small|medium|large|huge)
@@ -1477,7 +1477,15 @@ impl DebugConsole {
                     game.order_cover(Vec2::new(x, z));
                 }
             }
-            "follow" => game.allies.command_follow_selected(),
+            // follow | follow close|bounds|stay [METERS]
+            "follow" => match crate::game::squad::follow::Follow::ALL.into_iter().find(|f| parts.get(1).is_some_and(|p| f.name().eq_ignore_ascii_case(p))) {
+                Some(f) => {
+                    (game.allies.squad.follow, game.allies.squad.chosen) = (f, true);
+                    game.allies.squad.reach = num(2).unwrap_or(game.allies.squad.reach).clamp(5.0, 60.0);
+                    println!("[console] follow {} reach={:.0}", f.name(), game.allies.squad.reach);
+                }
+                None => game.allies.command_follow_selected(),
+            },
             "menu" => {
                 let page = parts.get(1).copied();
                 if page == Some("main") {
@@ -1808,6 +1816,7 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "v" => KeyCode::KeyV,
         "g" => KeyCode::KeyG,
         "f3" => KeyCode::F3,
+        "f4" => KeyCode::F4,
         "f6" => KeyCode::F6,
         "f8" => KeyCode::F8,
         "h" => KeyCode::KeyH,

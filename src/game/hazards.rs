@@ -616,6 +616,7 @@ impl Game {
                     self.world_changed = true;
                     let p = Vec2::new(at.x, at.z);
                     self.nav.touch(&self.world, p - 1.0, p + 1.0);
+                    self.world.changes.note(p - 1.0, p + 1.0);
                     self.sound.play(Sfx::HitMetal, at);
                     let hazards = &mut self.hazards;
                     hazards.splash(at, stuff, self.player.world_pos(), &mut self.player.harm.status);

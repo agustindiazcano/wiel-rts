@@ -136,6 +136,7 @@ impl Game {
             self.world_changed |= changed;
             if let Some((lo, hi)) = stale {
                 self.nav.touch(&self.world, lo, hi);
+                self.world.changes.note(lo, hi);
             }
             self.drop_people();
             self.tell_breaks();
