@@ -11,6 +11,8 @@ How soldiers of both sides use cover, what each unit sees and hears, and how the
 | `src/game/dodge.rs` | Lateral combat sidesteps and torso bank for soldiers and agile creatures |
 | `src/game/pounce.rs` | Predator pounce-and-pin leap, maul cycle and rescue rules |
 | `src/game/squad.rs` | What each allied soldier does, the targets, the turns to move and the radio |
+| `src/game/squad/follow.rs` | How the squad goes with the player: close, by bounds or staying |
+| `src/game/world/changes.rs` | The last places where the shape of the map changed |
 | `src/game/squad/arsenal.rs` | Autonomous weapon switching, emergency sidearm draw, scavenging and ammo sharing |
 | `src/game/tactics.rs` | Joins all that with the game: keys, orders to cover, cones and HUD |
 | `src/game/zombie.rs` | Perception, cover, flanking, meat-shielding and ambush behavior of hostiles |
@@ -66,7 +68,7 @@ Each soldier takes the most urgent goal of this list:
 1. **Evade**: something that only bites comes closer than 5 to 9 m, depending on the weapon. The soldier steps back and goes on shooting; under 3 m it turns around and sprints, and then fires again. It stays within 16 m of the player, or 7 m of the place of its order. **Melee**: told to hold (`H`), or cornered, it fights on the spot.
 2. **Guard**: an enemy chases the player. The two closest soldiers stand between them; the rest shoot the chaser first.
 3. **Dash / Cover**: runs to cover, then alternates between shooting and hiding. The more fire it takes, the longer it hides. If it is flanked, it looks for another place.
-4. **Advance**: with nobody else on the move, one goes up to a closer cover while the rest fire.
+4. **Advance**: only whoever may move up (`Shift` + `H`). With nobody else on the move, one goes up to a closer cover while the rest fire.
 5. **Escort**: next to the player, or where it was sent. It crouches to shoot, and lies down with a heavy or scoped weapon or under heavy fire.
 
 Creatures and riflemen are fought differently: distance is what protects from claws, and cover from bullets. Nobody backs away from a rifleman, and nobody waits behind a wall for something that bites. The soldier of the player does the same in the command view when it has no order.
@@ -74,6 +76,36 @@ Creatures and riflemen are fought differently: distance is what protects from cl
 On escort duty the squad limits how many people run for cover at once. Targets are shared out, with top priority on predators pinning a teammate or the player. Soldiers now take cover on contact against melee hostiles as well (within a 10 m leash) and abandon cover immediately to evade if melee creatures rush inside comfort range. When the player leaves, they leave.
 
 They say what they do on the radio (bottom left): contact, moving, covering, reloading, man down, pinned, low ammo, mag handoff and resupplied.
+
+### Following the player (`F4`)
+What soldiers without an order do when the player walks away. The choice lasts from one map to the next. Until the player makes one, THE VAULT and HOLLOW STATION start in `CLOSE`: they count who is inside a lift or behind a gate when it closes.
+
+| Mode | What they do |
+|---|---|
+| `CLOSE` | They go along step by step, in a ring around the player |
+| `BOUNDS` (by default) | Each one has a post: the last cover it took, or where it stood. It stays there until the player is over 20 m from it (`Shift` + `F4`: 15, 20 or 25 m), and then runs to cover near the player, or to a place next to them when there is none |
+| `STAY` | They keep their post, and take cover only within 4 m of it. `F3` calls them once, and they stay again where they arrive |
+
+- By bounds, a place out of the reach of the player is never chosen: they would have to come back from it at once.
+- In the last two nobody goes up to a closer cover without an order. The rest of the goals above still apply: evading, and by bounds also guarding.
+- A floor up or down counts double. On the roofs and inside the buildings of BIG CITY, and towards another floor or a room of TOWN, there is no search for cover.
+- Direct control (`Enter`) no longer takes out of its cover whoever comes along, except in `CLOSE`.
+
+### Keeping still
+Whoever is in cover leaves it only for one of these reasons:
+
+| Reason | Detail |
+|---|---|
+| Order | Any but `H`: told to hold, a soldier keeps the cover it has, or the one it runs to |
+| Grenade | It goes back to the same cover afterwards |
+| Something that bites | Told to hold, it goes back too |
+| Flanked | For 2.5 s, or 0.5 s under fire, and only when there is a better place to go |
+| Broken cover | At once |
+| The player leaves | See the table above |
+| The end of the fight | 20 s with nobody in sight (`LULL`); 4 s in `CLOSE` when the player walks away |
+
+### When the map changes
+A wall that falls, a crater, broken ice, a drum that blows up and a crate that is lifted or lands are noted in `World::changes`, which keeps the last 16 without asking for memory. Whoever has its cover within 1.5 m of one decides again at once, also in a place that the player chose. A new thing that changes the map calls `changes.note` next to `nav.touch`.
 
 ### Movement under fire
 
@@ -135,7 +167,35 @@ Before any change to the squad, with the enemies of pull request 116, 12 fights 
 - Going up to a closer cover without an order happens once per fight: it is not what makes them wander.
 - Hardly anybody falls in 30 s (0.4 per fight at most): compare health lost and not the fallen.
 
-Run it again with `cargo test --profile iter drill::tests::numbers -- --ignored --nocapture` (`DRILL_SEEDS`, 6 by default; 12 take two minutes).
+### By bounds, against step by step
+The same 12 fights with the two ways of following (`F4`), in one build:
+
+| Scene | Player | Protected | Walked to follow, m per minute | Hurt | Shot down |
+|---|---|---|---|---|---|
+| Street | still | 14% → 30% | 9 → 0 | 27 → 15 | 22 → 22 |
+| Street | moves | 0% → 17% | 169 → 42 | 40 → 13 | 21 → 22 |
+| Cars | still | 89% → 95% | 7 → 0 | 104 → 59 | 9.0 → 4.1 |
+| Cars | moves | 65% → 95% | 52 → 0 | 173 → 57 | 8.2 → 3.6 |
+| House | still | 95% → 94% | 2 → 0 | 0 → 15 | 16 → 19 |
+| House | moves | 76% → 93% | 124 → 0 | 128 → 16 | 12 → 20 |
+| Field | still | 77% → 92% | 3 → 0 | 30 → 27 | 20 → 19 |
+| Field | moves | 58% → 76% | 102 → 20 | 33 → 38 | 20 → 21 |
+
+- In the car park they shoot down half as many: both sides stay behind the cars, out of sight.
+
+### Keeping still, against before
+By bounds, with the player still, the same 12 fights:
+
+| Scene | Places left per fight | In a place of cover | Hurt | Shot down |
+|---|---|---|---|---|
+| Street | 1.0 → 0 | 32% → 32% | 15 → 19 | 22 → 22 |
+| Cars | 10.6 → 0.7 | 47% → 90% | 59 → 64 | 4.1 → 2.8 |
+| Cars, told to hold | 5.0 → 0 | 13% → 91% | 45 → 48 | 6.2 → 3.6 |
+| Field | 9.8 → 0.8 | 56% → 70% | 27 → 36 | 19 → 18 |
+
+- Among cars the fight gets stuck: both sides hide, and the squad sees somebody 7% of the time. Neither moving up on their own nor choosing only places with a line of fire changed that (3.2 and 2.2 shot down, against 2.8). Step by step with the player on the move they shoot down 8.6, but they lose twice the health. It is for suppression and flanking.
+
+Run it again with `cargo test --profile iter drill::tests::numbers -- --ignored --nocapture` (`DRILL_SEEDS`, 6 by default; 12 take two minutes; `DRILL_FOLLOW=close|bounds|stay`; `DRILL_FREE=1` lets them move up).
 
 ## Limits
 - Inside the buildings of TOWN soldiers do not look for cover: orders to floors and windows (`garrison`) still apply.
@@ -147,13 +207,14 @@ Run it again with `cargo test --profile iter drill::tests::numbers -- --ignored 
 ## Try it
 ```sh
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/cover_tour.txt
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/follow_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/stealth_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/lean_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/combat_ai_tour.txt
 wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_tactics.txt
 wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_combat_ai.txt
 ```
-Console: `stealth on|off`, `cones on|off`, `soldiers N DIST` and `tactics`, which prints what every soldier is doing.
+Console: `follow close|bounds|stay [METERS]`, `hold` and `free` for the selected ones, `stealth on|off`, `cones on|off`, `soldiers N DIST` and `tactics`, which prints what every soldier is doing.
 
 ## Cost
 Eighteen soldiers against infected on EARTH OUTPOST at night, TOASTER, Intel UHD 620, `iter` profile, `--headless --novsync`, six alternating runs of 4 s per version:

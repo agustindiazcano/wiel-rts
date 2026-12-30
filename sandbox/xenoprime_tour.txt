@@ -11,6 +11,7 @@ frames 140
 screenshot target/shots/xp_01_main_menu.png
 
 # 2. Switch to XENOMORPH PRIME and inspect the Dropship cinematic shots
+menu close
 map xenoprime
 frames 4
 
@@ -51,6 +52,7 @@ screenshot target/shots/xp_08_landing.png
 
 # 3. Playable level ("The Marines Make Entry - Aliens") + close-ups of our new Xenomorph models
 skip
+wait 1
 freeze on
 frames 6
 
@@ -74,4 +76,7 @@ cam pose -11.5 1.4 29.0 -14.0 0.6 32.0
 frames 8
 screenshot target/shots/xp_12_ovomorph_facehugger.png
 
+stats
+bench 5
+tactics
 quit

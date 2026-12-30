@@ -1,6 +1,64 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-29
+> **Last updated**: 2026-12-30
+
+## XENOMORPH PRIME (2026-12-30, branch `feat/xenomorph-prime`)
+- New map: cinematic of the combat drop (`xeno_drop.rs`), a colony complex to enter and a hive with its own drones, warriors and queen (`models/xenoprime.rs`).
+- `MAP EDITOR` in the main menu opens the first free map. The palette of the editor has the group `XENO PRIME`.
+- The command view gets closer, farther and lower on every map (`LOOK_UP`, `COMMAND_NEAR` and the farthest zoom of each map in `mod.rs`).
+- Joined with `main`: the previous position of the creatures comes from `creature_previous`, and the new creatures use it too.
+- Not played by hand after joining `main`: the author tries it on another PC.
+
+## Locomotion with contact and recovery memory (2026-12-30, branch `feat/locomotion-weight-transfer`)
+- The existing human clip/IK solver keeps the clips, weapons, game movement speeds and AI. Feet remember their targets in world axes; the pelvis can lag a sharp heading change, the centre of mass responds to acceleration/braking by at most 32 mm, and recovery limits both the rise of the pelvis and extension of the airborne knee. The latter fades out at sprint speed and at ground contact. Seated, prone, carried, swimming/resting and maimed special paths retain their own poses or reset the contact history.
+- The same memory now applies to human field units in addition to the player and squad: civilians, crowd, crew, garrison, beach walkers, venue guests, Normandy troops and hostile riflemen. For civilian clothing/body scales, foot locking uses normalized skeleton units. The gun heading is tested against the pose without memory. No heap allocation inside the per-person pose update.
+- Infected, xenomorph and beast motion vectors now use the exact previous rendered instance (position, yaw, phase, action), not a reconstruction based on one phase rate for all rigs. History stays with swap-removed slots, resets on visibility gaps, teleports and incompatible topology, and is tested.
+- Measurements from the original `dec22b3` and candidate, both initially with engine v0.1.24: synthetic 90-degree turn peak knee speed 1619 -> 1023 degrees/s; worst frame contact slip 1.15 mm in both. Unarmed civilian stop, stateless -> remembered, 32.28 -> 0.17 mm worst frame contact slip. Actual `sandbox/motion_record.txt`: corner knee 1113.61 -> 1056.58 degrees/s, snap 5.172 -> 4.708, contact slide 0.393 -> 0.388 mm. Seven steady recordings passed; sprint's pre-existing snap 3.057 and corner's three pre-existing violations remain. The candidate introduces no new violations and does not worsen any inherited violation (see `tools/motion/compare.py`); thresholds in `check.py` are unchanged. This is an improvement, not a claim that all recorded motion passes.
+- Optimized CPU pose microbenchmark on the cloud host: formulas 1.03, clips 1.09, clips with memory 1.24 microseconds/person (minimum of repeated 200-person batches; not FPS). The new code was rebased over PR #137 and built with engine v0.1.25; focused tests and all-target check passed, and the nine recordings still pass the A/B regression comparator. Runtime frames inspected on Mesa llvmpipe Vulkan, including HIGH creatures; no Windows dedicated GPU or manual play-through was available. `sandbox/locomotion_units_tour.txt` reproduces the unit inspection.
+
+## SNOW TOWN: end of the drawing stage (2026-12-30, branch `perf/snowtown-close`, engine branch `fix/impostor-size`)
+- UHD 620, 1280x720, LOW, three clean runs each, PC with nothing else, `gpu_ms main`.
+- Distant houses (`sandbox/bench_far_houses.txt`, blocks A B B A): they save 0.16 ms from the end of the street (9 blocks, 0.07 to 0.30) and 0.65 from above (6 blocks, 0.39 to 0.77). The gain is small; they stay because they also draw a third fewer calls.
+- Forty craters all over the screen cost 2.5 ms (medians of 18, 10.3 to 12.8), under the goal of 3. With half the triangles per side they would cost 1.0, and without the material of the earth the same 2.5: small triangles are the cost. Not done: a coarser level needs its borders sewn to the ground around it.
+- The dark pines of HIGH were the impostors: pictures of 32 pixels stretched to 130, without the tint of the map and with black mixed into their borders. The engine now keeps the mesh until the tree looks as small as its picture. It needs the next tag of the engine.
+- `allocs` counted as of the game the four that `wgpu` makes inside `begin_frame` with the advanced renderer. They count as of the engine now. `sandbox/allocs_snowtown.txt` measures the map.
+
+## Buildings with insides in the map editor (2026-12-30, branch `feat/made-buildings`)
+- The thirty buildings of TOWN, SNOW TOWN, SIEGE and the valley can be placed on the maps made in the editor, by hand (`OBJECTS`, first two groups) and by an agent (`buildings` in `map_list_assets`). Each one is a `Mark` (`What::Building`), so undo, saving and the layer of the agent work as with any unit.
+- `World::raise_buildings` makes `World::town` from the marks. `Building::base` is the height of its ground: floors, stairs, paths, orders, ruins and bullets count from there. It is 0 on the maps of the game.
+- `Land::set_pads` levels the ground under each one without touching what was sculpted, which is what is saved.
+- A model of the author on a hill of the agent was saved with the height of that hill and rose twice when the map opened: `Editor::folder_files` saves it over the ground of the author.
+- On large maps the way to the prey (`nav/floors.rs`) is flooded in several frames: with 48 buildings on a LARGE map it took 105 to 130 ms at once, and now 2 ms in each frame. Hostiles farther than some 170 m walk straight until they are near.
+- Measured with 40 infected on a LARGE map, TOASTER, UHD 620, in turns: 6.8 ms a frame with 48 buildings and 6.6 without them (second round; the first one had a single stall of 288 ms).
+- Checked: focused tests, `sandbox/agent_link_check.py` and the captures of `sandbox/buildings_tour.txt` (floors, first person inside, a broken wall, the squad on a floor). Not played by hand, nor seen at night. Units placed inside stand on the ground floor.
+
+## Craters no longer shade the ground twice (2026-12-30, branch `perf/crater-ground`, engine `v0.1.25`)
+- The coarse ground under the craters is sunk 8 m, not removed. It was drawn first, so its pixels were shaded and then covered. The engine now draws terrain meshes from the last `MeshId` to the first: **what lies over a ground goes after it in `MeshId`**.
+- `sandbox/bench_ground_order.txt`, forty craters all over the screen, LOW, 1280x720, UHD 620, medians of 6 blocks A B B A: they cost 19.1 ms before and 4.8 now. From afar, 8 blocks: some 0.8 ms less, within the noise of 2.
+- Ruled out with four clean runs: the hexagons of the earth texture, triangles and shadows. What `LASTCONTEXT` and `PENDING` said about the hexagons came from one run.
+- `gpucull` stays off on SNOW TOWN: four clean runs, never faster.
+- Captures: 12 pixels at most change in TOASTER and plain PHOTOREAL, by 1 or 2 levels. LOW and HIGH differ between two captures of the same order, so they were only compared by eye. Not played by hand.
+
+## A village made live by an agent (2026-12-29, branch `fix/made-map-buildings`)
+- Bunkers, barracks, armories and infirmaries placed in the map editor could not be seen, in the editor nor in the battle: `World::render` only drew `World::built` on the open maps. It draws it on every map now.
+- `AGENTS.md` and `docs/MAP_AGENT.md` say that an agent opens the editor and makes whole maps with the author watching, when to ask for the way, how to feed the window from a file and how to make scenes for videos. `sandbox/agent/village.json` is the example.
+- Seen in the window of the author, MEDIUM, UHD 620: 14 to 20 fps with 30 to 74 enemies, with the PC shared. Infected went for the soldiers inside the buildings; whether riflemen go in is still to be seen.
+
+## Distant houses of SNOW TOWN (2026-12-29, branch `perf/snowtown-draw`)
+- From 70 m (times `draw_distance`) a house is one mesh made from its own plan: `far` in `models/town.rs`, `Town::whole_from`. The color of each wall is the average of the full one (`shade`), so its baked shade does not jump. Broken houses, those with somebody of the squad inside, the night, the cut floors of the command view, TOASTER and PHOTOREAL without the advanced renderer keep the full house. Shadows always come from the full one.
+- Village from above: 217 to 145 draw calls, 302,056 to 218,924 triangles. From the end of the street: 307 to 271. The milliseconds have not been measured.
+- Captures of `sandbox/far_houses_tour.txt` were looked at: 0.2 to 1.1 % of the pixels differ by more than 24 of 255. TOASTER and PHOTOREAL (CLASSIC) are the same pixel by pixel. Not played by hand.
+- Craters: what their 7 ms are is still to be confirmed (see `PENDING.md`). `gpu_ms main` without pixels was 3.1 to 3.8 without craters and 3.2 to 3.5 with forty.
+- To measure on a PC that is shared: short samples in turns, compare the lowest ones, and watch for other games **while** it runs, not only before and after.
+
+## Grass without a pattern under the sun (2026-12-29, branch `fix/ground-shine`, `wiel_engine` `v0.1.24`)
+- The tiles that were still seen on the grass came from its shine, not its color. The soil turns matte from a few meters on, in every mode and on every map. Compared at 20 and 50 m over a made map in TOASTER and PHOTOREAL, and at 20 m in HIGH.
+
+## Maps of the author in folders (2026-12-29, branch `feat/map-folders`)
+- Each map made in the editor is saved in `maps/custom<N>/` (`custom/folder.rs`): `human_layer.json`, `heights.r16` and `paint.r8`. Saving what an agent did leaves those three the same, byte by byte. The older `custom<N>.txt` opens as before and is never written; the first `SAVE` makes the folder. `EXPORT` still writes one `.txt` to share.
+- Up to 999 maps. `MY MAPS` lists the ones that exist, by pages, and a new one takes the first free number. Replacing one moves its folder to `.bak1`, `.bak2`...
+- Models and units of the author have an id (`h12`), kept through saving and undoing.
+- An older version of the game does not see the folders: it goes on reading the `.txt`.
 
 ## Live map editor: a camera for the agent, brushes and soft borders (2026-12-29, branch `feat/live-map-editor`)
 - The agent has a drone and a camera of its own (`editor/presence.rs`); `FOLLOW AI` shows its view and `map_show` moves it. Its pictures no longer touch the view of the author.
@@ -66,6 +124,19 @@
 - **Transient dynamic light pool & blackbody `Sprite` fire/gunsmoke (`src/game/effects.rs`, `src/game/ordnance.rs`)**: zero-allocation `MuzzleLight` pool (`MAX_MUZZLE_LIGHTS = 24`, spatial coalescing within `0.8 m` so rapid fire doesn't starve other shooters, quadratic decay, optional `push_heat_source`) and `FlameSprite` pool (`MAX_FLAME_SPRITES = 256`) using `wiel_engine`'s `sprite.wgsl` physical blackbody fire + 6-way smoke + additive volumetric glow halos. Upgraded `spawn_flame_jet` from 5 octahedra to a roaring blackbody fire stream with travelling firelights, heat shimmer, and downrange `Ordnance::lick`. Added flickering warm point lights + heat shimmer to active simulated `Pyre`s in `ordnance.rs`.
 - **Multi-plane volumetric muzzle flashes & full shooter wiring (`src/game/soldier.rs`, `player.rs`, `allies.rs`, `dday.rs`, `mod.rs`, `exosuit.rs`, `outpost.rs`)**: replaced single octahedron flashes with `soldier::submit_muzzle_flash` (elongated hot core + crossed transverse flash-hider star petals) and wired player, allied squad, enemy riflemen, exosuit (Gatling + rockets + flamer), tank/vehicle cannons, outpost turrets, and plasma cyan tracers. Shotguns emit once per trigger pull instead of once per pellet.
 - **Verified**: `cargo build --profile iter` compiled with 0 warnings; 5/5 targeted unit tests passed (`every_weapon_has_muzzle_profile_and_lighting`, `weapon_muzzle_emits_light_sprites_and_coalesces`, `flame_jet_emits_blackbody_sprites_and_travelling_lights`, `plumes_play_their_part_of_the_sheet`, `muzzle_matches_idle_weapon_matrix`); launched live game window on `EARTH OUTPOST`.
+
+## Keeping still in cover (2026-12-29, branch `feat/stillness`)
+- Step 3 of phase 2. Reasons to leave a cover and numbers in `docs/TACTICS.md`. `H` keeps the cover (`command_hold_selected`); `Shift` + `H` sets `Brain::free`, the only ones that go up to closer cover without an order.
+- Tried and left out: choosing only places with a line of fire. It did not make them see nor shoot down more.
+- Among cars both sides hide and hardly anybody falls: steps 6 to 8 (suppression, fight or flee, same rules for enemies) have to break it.
+- Next: placing soldiers in the command view with a drag of the right button.
+
+## Ways of following (2026-12-29, branch `feat/follow-modes`)
+- Step 2 of phase 2. `F4` changes between `CLOSE`, `BOUNDS` (by default, 20 m) and `STAY`; `Shift` + `F4` changes the distance. Rules and numbers in `docs/TACTICS.md`.
+- `Brain::post` is the place of a soldier without an order. Ask `Ally::tied`, `anchor` and `strays` instead of `order_pos.is_none()` when what matters is whether it goes next to the player.
+- `World::changes` is the notice of what changed in the map. Building (`build.rs`, `outpost.rs`) does not call it yet.
+- The two soldiers that guard the player could be four when all were at the same distance: ties go by the order of the list.
+- Frame times in LOW and TOASTER are still to be measured with nothing else running (`sandbox/bench_follow.txt`): other builds were using the PC. The CPU time of the logic was lower by bounds in the four pairs.
 
 ## How the squad uses cover, measured (2026-12-29, branch `feat/cover-diagnosis`)
 - Step 1 of phase 2 (cover, AI and destruction). Nothing changes in the game: `drill.rs` has four fixed scenes and a meter. Numbers and causes in `docs/TACTICS.md`.

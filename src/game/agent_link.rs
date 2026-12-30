@@ -19,7 +19,7 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::types::RenderStats;
 
 use super::custom::{dials, Ground, KINDS, SETTINGS};
-use super::editor::palette;
+use super::editor::{palette, Pick};
 use super::mapfile::ground;
 use super::mapfile::schema::{Patch, Type};
 use super::mapfile::validate;
@@ -264,12 +264,12 @@ impl Game {
             "your_layer": self.editor.agent_entities(world),
         });
         let objects: Vec<Value> = world.props.iter().enumerate().filter(|(i, p)| !p.is_removed() && !self.editor.layer.owns_prop(*i)).take(400)
-            .map(|(_, p)| json!([format!("{:?}", p.mesh), p.xz().x.round(), p.xz().y.round()])).collect();
+            .map(|(i, p)| json!([format!("{:?}", p.mesh), p.xz().x.round(), p.xz().y.round(), self.editor.own_id(world, Pick::Prop(i))])).collect();
         v["objects_of_the_author"] = json!(objects);
         let Some(made) = &world.made else { return v };
         v["name"] = json!(made.plan.name);
         v["ground"] = json!(validate::code(made.recipe.ground.label()));
-        v["units_of_the_author"] = made.plan.marks.iter().filter(|m| !self.editor.layer.owns_mark(m.id)).map(|m| json!([m.kind.name, m.pos.x, m.pos.y, m.yaw.to_degrees().round()])).collect();
+        v["units_of_the_author"] = made.plan.marks.iter().enumerate().filter(|(_, m)| !self.editor.layer.owns_mark(m.id)).map(|(k, m)| json!([m.kind.name, m.pos.x, m.pos.y, m.yaw.to_degrees().round(), self.editor.own_id(world, Pick::Mark(k))])).collect();
         let names = SETTINGS.iter().map(|s| validate::code(s.label)).chain(dials::GAUGES.iter().map(|g| g.name.to_string()));
         v["settings"] = names.filter_map(|n| made.plan.setting(&n).map(|s| (n, json!(s)))).collect::<serde_json::Map<_, _>>().into();
         // A grid of heights, enough to know where the hills and the water are.
@@ -358,12 +358,20 @@ fn zone_of(p: &Patch) -> Option<(Vec2, Vec2)> {
 fn assets() -> Value {
     let size = |k: &super::world::Kit| k.solid.map(|s| s.to_array());
     let prefabs: Vec<Value> = palette::all().map(|k| json!({ "prefab": k.name, "is": k.label, "size": size(k) })).collect();
-    let units: Vec<Value> = KINDS.iter().map(|k| json!([k.name, k.label, if k.hostile() { "hostile" } else { "" }])).collect();
+    let units: Vec<Value> = KINDS.iter().filter(|k| !matches!(k.what, super::custom::What::Building(..))).map(|k| json!([k.name, k.label, if k.hostile() { "hostile" } else { "" }])).collect();
+    let buildings: Vec<Value> = KINDS.iter().filter_map(|k| {
+        let super::custom::What::Building(house, _) = k.what else { return None };
+        let (lo, hi) = super::models::town::footprint(house);
+        let round = |v: f32| (v * 10.0).round() / 10.0;
+        Some(json!({ "unit": k.name, "is": k.label, "across": round(hi.x - lo.x), "deep": round(hi.y - lo.y), "floors": super::models::town::plan(house).storeys }))
+    }).collect();
     let numbers: Vec<Value> = dials::GAUGES.iter().map(|g| json!([g.name, g.min, g.max])).collect();
     let choices: serde_json::Map<String, Value> = SETTINGS.iter().map(|s| (validate::code(s.label), s.values.iter().map(|v| validate::code(v)).collect())).collect();
     json!({
         "prefabs": prefabs,
         "units": units,
+        "buildings": buildings,
+        "building_rules": "each one is an entry with type unit and its name in 'unit'. They have rooms, stairs and furniture, people go in, and their walls break. The front looks to +z with yaw_deg 0; they turn by 90 and stand on whole meters. The ground gets level under each one by itself. Leave 3 meters or more between two",
         "weapons": validate::weapons().map(|w| w.1).collect::<Vec<_>>(),
         "surfaces": Ground::LABELS.iter().map(|g| validate::code(g)).collect::<Vec<_>>(),
         "terrain_ops": { "surface": "only the texture, in 'surface'", "raise": "up by 'height'", "lower": "down by 'height'", "level": "flat at 'height'", "lake": "'height' meters under the water, which is at 0" },
@@ -371,6 +379,6 @@ fn assets() -> Value {
         "ground_limits": { "lowest": custom::DEEPEST, "highest": custom::HIGHEST },
         "environment_numbers": numbers,
         "environment_choices": choices,
-        "not_yet": "surfaces only change the look: ice does not slip yet. There are no buildings by parameters, no triggers and no sides but the squad and the hostiles",
+        "not_yet": "surfaces only change the look: ice does not slip yet. There are no buildings with other plans, no triggers and no sides but the squad and the hostiles",
     })
 }

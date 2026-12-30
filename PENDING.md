@@ -8,6 +8,20 @@
 - [ ] 🟡 The flash of the melta gun covers the whole screen in first person (`sandbox/weapon_fx_tour.txt`, HIGH, by day). Decide whether it stays.
 - [ ] 🟢 `the_whole_mission_can_be_done_on_foot` (`hollow.rs`) still fails with `WIEL_SEED=12`, 1 of 132 seeds. CI always uses seed 0, which passes.
 
+## Buildings and scenes made by an agent (2026-12-29)
+
+- [ ] 🟡 **Buildings with insides in the map editor**: the thirty of TOWN, SNOW TOWN, SIEGE and the valley can be placed.
+  - [x] A made map has a `World::town` made from its marks, with its floors, paths, bullets, ruins and cut of the storeys, on level ground of its own.
+  - [x] Two groups in the palette, and the same names in `map_list_assets`, for the agent.
+  - [ ] Procedural ones: a kind, a size and a seed give another plan and another facade (as `lodge` does), with the furniture of `models/rooms/`. Police station and hospital too.
+  - [x] Test that every floor and window of the thirty can be reached, each on its own hill.
+  - [ ] Place units on an upper floor: today they stand on the ground floor.
+- [ ] 🟡 Enemy riflemen and buildings: on the village of `sandbox/agent/village.json`, see whether they go in to clear the rooms or only fire from outside.
+- [ ] 🟡 The squad placed by hand leaves its building when the battle starts: a setting for each unit, to stay or to follow.
+- [ ] 🟡 The rules of the waves in the patch of an agent, and not only with `make set`.
+- [ ] 🟡 **Scenes for videos**: a file with shots, actors and times that an agent writes, a command that plays it and one that records numbered frames. Until then, a script or a module (`AGENTS.md`).
+- [x] The buildings of a made map were invisible: they had walls, but only the open maps drew them (`World::render`).
+
 ## FPS, firefighting and ground vehicles (2026-12-29)
 
 - [x] Tune first-person recoil, spread and rapid semi-auto input. Check tactical grenade smoke.
@@ -22,8 +36,9 @@
 - [x] `START` and `FINISH`, with the units still while the map is edited.
 - [x] Layer of the agent with ids, validator, one step of undo, reload from disk, and the link (`wiel_studio mcp`).
 - [x] Camera and drone of the agent, brushes (`scatter`, `line`, `curve`, `ragged`, `rough`) and soft borders of the ground.
-- [ ] 🟡 Buildings with insides, live models of `wiel_studio`, the agent walking the map to check it, and marks of the author.
-- [ ] 🔴 Rest of phase 1: the map of the author in a folder (`human_layer.json`, `heights.r16`, `paint.r8`), older files imported without touching them, and more than eight maps. Things of the author have no id of their own yet.
+- [x] Buildings with insides.
+- [ ] 🟡 Live models of `wiel_studio`, the agent walking the map to check it, and marks of the author.
+- [x] Rest of phase 1: the map of the author in a folder with an id for each thing, older files imported without touching them, and any number of maps.
 - [ ] 🟡 Phase 2A: surfaces that change how one moves, gizmos, zones, own lights, color and level of the water, more weather.
 - [ ] 🟡 Phase 2B: players 0 to 20 and Nature, relations, orders, whole inventories and corpses.
 - [ ] 🟡 Phase 2C: triggers, and units and lights on the maps of the game.
@@ -62,8 +77,8 @@
 - [ ] 🟡 **EFFECTS LAB** (`map fxlab`): the author walks through it and says what to change in the smoke, the snow and the ice.
 - [ ] 🔴 **Phase 2: cover and soldiers** (one pull request per step):
   - [x] Diagnosis: fixed scenes and numbers (`drill`, `docs/TACTICS.md`).
-  - [ ] 🔴 Ways of following: close, by bounds and stay. One notice of what changed in the map, for cover and paths.
-  - [ ] 🔴 Stillness: who is in cover stays there but for a flank, a grenade, broken cover or an order; `H` keeps the cover.
+  - [x] Ways of following (`F4`): close, by bounds and stay. One notice of what changed in the map, for cover and paths.
+  - [x] Stillness: who is in cover stays there but for a flank, a grenade, broken cover or an order; `H` keeps the cover.
   - [ ] 🔴 Placing soldiers in the command view: right click for the place, drag to face.
   - [ ] 🟡 Lampposts, trees and signs that fall; more cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
   - [ ] 🟡 Crashes with mass; vehicles by zones and wrecks that stay.
@@ -85,7 +100,13 @@
   - [ ] 🔴 Play all of it by hand: behind something solid a blast now does 15 % of its damage on every map, and the player falls wounded instead of dying when the squad can help.
   - [ ] 🟡 Measure flights and falling buildings with nothing else running. The one of flights was taken while the PC was building.
   - [x] Test that companions free whoever is held down (`companions_free_whoever_is_under_a_hostile_sooner`).
-  - [ ] 🟡 Forty craters in sight cost some 7 ms per frame on SNOW TOWN in LOW (38 against 31, 1280x720). Look for what is drawn too much: tiles have no simple version from far away.
+  - [x] Distant houses as a single mesh, 70 m away and more (`perf/snowtown-draw`, `town far METERS|0`).
+  - [x] Craters drawn before the ground under them (engine `v0.1.25`, `omit order` for the old order). The hexagons of the texture were not the cause: the coarse ground, sunk under the craters, was shaded and then covered.
+  - [x] Craters all over the screen cost 2.5 ms in LOW on a quiet PC, under the goal of 3.
+  - [ ] 🟢 A coarser level for the craters (half the triangles per side) would take them to 1.0 ms. Its borders have to be sewn to the ground around.
+  - [x] `gpucull` measured again on SNOW TOWN: it stays off (the same from above, 2.2 and 2.8 ms slower from the street and behind a house).
+  - [x] Distant houses measured: 0.16 ms from the street and 0.65 from above, in LOW.
+  - [ ] 🔴 Dark pines in HIGH: fixed in the engine (`fix/impostor-size`); move the tag of `Cargo.toml` when it is published.
   - [ ] 🟢 Ragdolls go through each other. Rex, queen, tyrant, worm, squid, sentinel, walker, harpy, lurker and sower still fall as before.
   - [x] Ragdolls: wake up when the floor goes away, pushed by vehicles, and creatures with another skeleton.
 - [ ] 🟢 **Shadow of the smoke on the ground**: from the command view it would say how high a plume is.
@@ -195,8 +216,10 @@
 - [ ] **Author**: look at the clips against the formulas (`B` in ANIMATION LAB, `clips on|off`) and say whether A6 goes on.
 - [ ] Name 100STYLE (Ian Mason, Sebastian Starke, Taku Komura, CC BY 4.0) in the credits of the game: there is no credits page yet.
 - [ ] Clips fast enough for crouching, going back, going sideways and sprinting: the free ones are not.
-- [ ] A turn of 90 degrees in one frame still moves the knees too fast (1351 degrees/s, limit 714).
-- [ ] Civilians and crowd have no memory of their feet (`Moves`): a sudden stop may slide.
+- [ ] A turn of 90 degrees in one frame still moves the knees too fast. The same synthetic stress test fell from 1619 to 1023 degrees/s at its worst frame; the in-game corner fell from 1114 to 1057 (limit 714), with no extra contact slip. The remaining knee/toe/snap violations and the existing sprint snap remain in the motion meter.
+- [x] Give civilians, crowd, crew, garrison, beach walkers, guests, Normandy troops and hostile riflemen the common foot and transition memory. The synthetic civilian stop went from 32.28 to 0.17 mm of supported-foot slip per frame; body scale is respected.
+- [x] Track the exact previous GPU creature pose (infected, xenomorph and beast rigs) for temporal rendering rather than reconstructing it from an assumed phase rate.
+- [ ] Review locomotion in motion on the author's Windows GPU and measure a large crowd; specialty poses and scripted cinematics were not reauthored.
 - [ ] **Motion clips** ([docs/ANIMATION_AND_MODELS_PLAN.md](docs/ANIMATION_AND_MODELS_PLAN.md), part A; [research](docs/ANIMATION_AND_MODELS_RESEARCH.md)): meter of foot sliding, feet planted with IK, free clips of Rocketbox and 100STYLE, reader of clips, and then clips taken from our own video.
 - [ ] **Models by an agent** (part B): Blender to model and bake, vgpu to look and measure, LODs by error in pixels, and a test of UV and normal map before touching the engine.
 - [ ] 🟡 **Decisions of the author**: GPU account and who is filmed; whether the game will be sold, which decides which tools may be used.

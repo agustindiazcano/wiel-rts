@@ -73,7 +73,7 @@ impl WeatherShow {
     }
 
     /// `ahead` is where the camera looks.
-    pub fn render(&self, renderer: &mut Renderer, plan: &Plan, hour: f32, eye: Vec3, ahead: Vec3) {
+    pub fn render(&self, renderer: &mut Renderer, plan: &Plan, hour: f32, eye: Vec3, ahead: Vec3, roofed: &dyn Fn(Vec3) -> bool) {
         let time = dials::phase(hour);
         self.clouds(renderer, plan, time, eye);
         halo(renderer, plan, hour, eye);
@@ -85,7 +85,7 @@ impl WeatherShow {
         for (k, (dial, speed)) in FALLS.into_iter().enumerate() {
             let force = plan.dial(dial);
             if force > 0.0 {
-                self.falling(renderer, plan, time, eye, ahead, (dial, force, speed, self.fall[k]), &|_| false);
+                self.falling(renderer, plan, time, eye, ahead, (dial, force, speed, self.fall[k]), roofed);
             }
         }
     }

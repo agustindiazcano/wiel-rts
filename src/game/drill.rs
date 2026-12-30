@@ -91,6 +91,8 @@ pub struct Tally {
     pub covered: f32,
     /// Seconds behind cover of their own choice.
     pub posted: f32,
+    /// Seconds with somebody to shoot at.
+    pub sees: f32,
     pub meters: [f32; 6],
     pub left: [u32; 6],
     pub downs: u32,
@@ -109,6 +111,7 @@ impl Tally {
         self.time += o.time;
         self.covered += o.covered;
         self.posted += o.posted;
+        self.sees += o.sees;
         self.meters.iter_mut().zip(o.meters).for_each(|(a, b)| *a += b);
         self.left.iter_mut().zip(o.left).for_each(|(a, b)| *a += b);
         self.downs += o.downs;
@@ -222,7 +225,7 @@ impl Game {
         }
         d.tally.kills = self.zombies.kills - d.kills;
 
-        let calm = self.allies.squad.calm;
+        let (calm, reach) = (self.allies.squad.calm, self.allies.squad.reach);
         for (a, was) in self.allies.allies.iter().zip(&mut d.was) {
             let up = a.vital == Vital::Up;
             d.tally.downs += u32::from(was.up && !up);
@@ -237,7 +240,7 @@ impl Game {
                     Left::Advance
                 } else if calm > 4.0 {
                     Left::Calm
-                } else if old.distance(a.order_pos.unwrap_or(self.player.position)) > 10.0 {
+                } else if old.distance(a.order_pos.unwrap_or(self.player.position)) > if a.brain.post.is_some() { reach } else { 10.0 } {
                     Left::Far
                 } else {
                     Left::Other
@@ -257,6 +260,7 @@ impl Game {
                     d.tally.time += dt;
                     d.tally.covered += if hid { dt } else { 0.0 };
                     d.tally.posted += if a.brain.goal == Goal::Cover { dt } else { 0.0 };
+                    d.tally.sees += if a.brain.target.is_some() { dt } else { 0.0 };
                 }
             }
             *was = Was { pos: a.pos, spot, hp: a.hp, up };
@@ -267,8 +271,8 @@ impl Game {
     pub fn report_drill(&self) {
         let (d, t) = (&self.drill, &self.drill.tally);
         println!(
-            "[console] drill {:?} {:?} {:.0}s covered={:.0}% posted={:.0}% idle_m={:.0} meters={:.0?} left={:?} downs={} hurt={:.0} kills={}",
-            d.scene, d.lead, d.clock, 100.0 * t.covered / t.time.max(0.01), 100.0 * t.posted / t.time.max(0.01), t.idle_meters(), t.meters, t.left, t.downs, t.hurt, t.kills
+            "[console] drill {:?} {:?} {:.0}s covered={:.0}% posted={:.0}% sees={:.0}% idle_m={:.0} meters={:.0?} left={:?} downs={} hurt={:.0} kills={}",
+            d.scene, d.lead, d.clock, 100.0 * t.covered / t.time.max(0.01), 100.0 * t.posted / t.time.max(0.01), 100.0 * t.sees / t.time.max(0.01), t.idle_meters(), t.meters, t.left, t.downs, t.hurt, t.kills
         );
     }
 

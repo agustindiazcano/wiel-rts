@@ -1,5 +1,7 @@
 use crate::game::custom::rules::{Rules, FOES};
 use glam::{Vec2, Vec3};
+use std::cell::Cell;
+use crate::game::clip::{self, Moves};
 
 mod instinct;
 mod lurk;
@@ -484,8 +486,10 @@ pub struct ZombieManager {
     pub signs: Vec<Sign>,
     /// The heart has sacs left.
     shielded: bool,
-    /// Last simulation timestep for per-object velocity reconstruction (zero extra SoA arrays).
-    last_dt: f32,
+    /// Render history stays with the slot, including after swap-removal.
+    previous_creature: Vec<Cell<Option<(f32, CreatureInstance)>>>,
+    /// Only the human riflemen need a CPU skeletal palette and foot memory.
+    rifle_moves: Vec<Option<Box<Moves>>>,
     /// Of the species of LV-426, whatever the map.
     alien: Vec<bool>,
     /// Wounds, conditions and what it holds on to.
@@ -576,7 +580,7 @@ pub struct ZombieManager {
     /// Active `(hostile_idx, prey_idx)` pairs where a predator has pinned a victim to the ground.
     pub pins: Vec<(usize, usize)>,
     /// Where the wounded left blood, until somebody paints it.
-    pub stains: Vec<Vec3>,
+    pub stains: Vec<(Vec3, Vec2)>,
     /// Macro Pack Tactical Director (attrition reorganization + Dead Space Ambush Director).
     pub director: TacticalDirector,
     /// Round-robin cursor & frame counter for staggered meso AI think budgets and LOD.
@@ -686,7 +690,8 @@ impl ZombieManager {
             vaulted: false,
             signs: Vec::with_capacity(64),
             shielded: false,
-            last_dt: 0.0,
+            previous_creature: Vec::with_capacity(cap),
+            rifle_moves: Vec::with_capacity(cap),
             alien: Vec::with_capacity(cap),
             flesh: Vec::with_capacity(cap),
             torn: Vec::with_capacity(48),
@@ -785,6 +790,8 @@ impl ZombieManager {
         self.scale.clear();
         self.tint_var.clear();
         self.walk_phase.clear();
+        self.previous_creature.clear();
+        self.rifle_moves.clear();
         self.hit_flash.clear();
         self.attack_cooldown.clear();
         self.hold_fire.clear();
@@ -1039,6 +1046,8 @@ impl ZombieManager {
         self.scale.swap_remove(idx);
         self.tint_var.swap_remove(idx);
         self.walk_phase.swap_remove(idx);
+        self.previous_creature.swap_remove(idx);
+        self.rifle_moves.swap_remove(idx);
         self.hit_flash.swap_remove(idx);
         self.attack_cooldown.swap_remove(idx);
         self.hold_fire.swap_remove(idx);
@@ -1063,6 +1072,12 @@ impl ZombieManager {
     /// Zero-allocation iterator helper invoking `f(head_world_pos, hp_ratio)` for every
     /// alive zombie that has taken damage.
     #[inline]
+    #[cfg(test)]
+    pub fn burning_at(&self, i: usize) -> bool {
+        self.flesh.get(i).is_some_and(|f| f.harm.status.burning())
+    }
+
+    #[cfg(test)]
     pub fn for_each_damaged(&self, mut f: impl FnMut(Vec3, f32)) {
         let len = self.death_timer.len();
         for i in 0..len {
@@ -1078,6 +1093,41 @@ impl ZombieManager {
             let head_pos = self.feet(i) + Vec3::Y * h;
             let hp_ratio = (hp / max_hp.max(0.001)).clamp(0.0, 1.0);
             f(head_pos, hp_ratio);
+        }
+    }
+
+    /// Damaged visible hostiles with their slot index and heavy-target flag for ghost-HP bars.
+    pub fn for_each_damaged_hud(&self, mut f: impl FnMut(usize, Vec3, f32, bool)) {
+        let len = self.death_timer.len();
+        for i in 0..len {
+            if !self.fights(i) || self.hidden(i) || !self.known(i) {
+                continue;
+            }
+            let max_hp = self.max_hp[i];
+            let hp = self.hp[i];
+            if hp >= max_hp - 0.1 {
+                continue;
+            }
+            let h = profile(self.kin(i), self.kind[i]).head_h;
+            let head_pos = self.feet(i) + Vec3::Y * h;
+            let hp_ratio = (hp / max_hp.max(0.001)).clamp(0.0, 1.0);
+            f(i, head_pos, hp_ratio, max_hp >= 180.0);
+        }
+    }
+
+    /// Visible fighting hostiles currently suppressed or pinned by gunfire (`0.42..=1.0`).
+    pub fn for_each_suppressed(&self, mut f: impl FnMut(Vec3, f32)) {
+        let len = self.death_timer.len();
+        for i in 0..len {
+            if !self.fights(i) || self.hidden(i) || !self.known(i) {
+                continue;
+            }
+            let sup = self.mind[i].suppressed;
+            if sup < 0.42 {
+                continue;
+            }
+            let h = profile(self.kin(i), self.kind[i]).head_h;
+            f(self.feet(i) + Vec3::Y * (h + 0.34), sup.clamp(0.0, 1.0));
         }
     }
 
@@ -1553,6 +1603,8 @@ impl ZombieManager {
         self.scale.push(scale);
         self.tint_var.push(rng.gen_range(0.86..1.14));
         self.walk_phase.push(rng.gen_range(0.0..std::f32::consts::TAU));
+        self.previous_creature.push(Cell::new(None));
+        self.rifle_moves.push((kind == ZombieKind::Soldier).then(|| Box::new(Moves::default())));
         self.hit_flash.push(0.0);
         self.attack_cooldown.push(rng.gen_range(0.0..0.3));
         self.hold_fire.push(0.0);
@@ -1695,7 +1747,6 @@ impl ZombieManager {
         bites: &mut Vec<Bite>,
     ) {
         self.last_attack = None;
-        self.last_dt = dt;
         self.throws.clear();
         self.pins.clear();
         self.toss -= dt;
@@ -1834,6 +1885,28 @@ impl ZombieManager {
                 if self.step_burrow_ambush(i, dt, world) {
                     continue;
                 }
+            }
+
+            // Burning panic: organic hostiles (soldiers, zombies, aliens) caught on fire run erratically
+            // until the flames burn out (or they hit water), unable to aim or attack calmly.
+            if self.flesh[i].harm.status.burning() && !kind.is_machine() && !self.boss[i] && self.stagger[i] <= 0.0 && !self.flesh[i].harm.crippled() {
+                let phase = self.flesh[i].harm.status.fire * 3.1 + i as f32 * 1.9;
+                let turn = phase.sin() * 2.4 * dt;
+                self.yaw[i] += turn;
+                let dir = Vec2::new(self.yaw[i].sin(), self.yaw[i].cos());
+                let spd = (self.speed[i] * 1.38).max(4.4);
+                let feet = self.feet(i);
+                let next = world.settle(pos + dir * spd * dt, self.radius[i], feet.y);
+                let moved = next.distance(pos);
+                if moved < spd * dt * 0.25 {
+                    // Bounce off walls/obstacles while panicking
+                    self.yaw[i] += 2.15;
+                }
+                self.tread(i, next, feet.y, world, dt);
+                (self.pos_x[i], self.pos_z[i]) = next.into();
+                (self.vel_x[i], self.vel_z[i]) = ((next - pos) / dt.max(1e-3)).into();
+                self.walk_phase[i] += dt * spd * 2.8;
+                continue;
             }
 
             // Decay suppression for non-soldiers too (soldiers decay it inside their fire block).
@@ -3302,6 +3375,11 @@ impl ZombieManager {
         if self.storeys { (self.lift[i] - y).abs() < BODY } else { y - self.lift[i] < 2.0 * BODY && (self.lift[i] <= 0.0 || self.lift[i] - y < 2.0 * BODY) }
     }
 
+    /// `level_with` for a place in the world.
+    pub fn level_at(&self, i: usize, p: Vec3) -> bool {
+        self.level_with(i, p.y - terrain_height(p.x, p.z))
+    }
+
     /// Steps on whatever holds hostile `i` at `p`.
     #[inline]
     fn tread(&mut self, i: usize, p: Vec2, feet: f32, world: &World, dt: f32) {
@@ -3417,7 +3495,7 @@ impl ZombieManager {
             let mut d = self.position(i).distance(c) - self.radius[i];
             if self.storeys {
                 // The floors in between take most of it.
-                let rise = (self.lift[i] + 0.9 - center.y).abs() - 0.9;
+                let rise = (self.feet(i).y + 0.9 - center.y).abs() - 0.9;
                 d += 2.0 * rise.max(0.0);
             } else if self.lift[i] > BODY {
                 d = d.max(0.0).hypot((self.feet(i).y + 0.9 - center.y).abs());
@@ -3452,6 +3530,9 @@ impl ZombieManager {
             let killed = self.hurt(i, hit);
             if open > 0.5 {
                 self.rend(i, center, hit, share, killed);
+            }
+            if !killed && !self.kind[i].is_machine() && open > 0.35 && share < 0.90 {
+                self.flesh[i].harm.status.ignite();
             }
             if !killed && self.can_fly(i) {
                 if let Level::Thrown(v) = shock.level(self.feet(i) + Vec3::Y, share, open, kilos, hit / self.max_hp[i].max(1.0), false) {
@@ -3512,7 +3593,7 @@ impl ZombieManager {
         const SPEED: f32 = 10.0;
         out_hits.clear();
         for i in 0..self.death_timer.len() {
-            if self.death_timer[i] >= 0.0 || self.gap(i, from) > reach || !self.level_with(i, y) || self.hidden(i) {
+            if self.death_timer[i] >= 0.0 || self.gap(i, from) > reach || !self.level_at(i, Vec3::new(from.x, y, from.y)) || self.hidden(i) {
                 continue;
             }
             let away = (self.position(i) - from).normalize_or(dir);
@@ -3842,22 +3923,32 @@ impl ZombieManager {
         base.map(|c| (c * self.tint_var[i] * fade).clamp(0.0, 1.0))
     }
 
+    fn forget_pose(&self, i: usize) {
+        self.previous_creature[i].set(None);
+        if let Some(moves) = self.rifle_moves[i].as_deref() {
+            moves.reset();
+        }
+    }
+
     pub fn render(&self, renderer: &mut Renderer, world: &World) {
         let len = self.death_timer.len();
         for i in 0..len {
             // Whoever has a ragdoll is drawn with the others: `Limp`.
             if self.flesh[i].torn || self.ducted(i) || self.flesh[i].limp.is_some() || self.flesh[i].tumble.active() {
+                self.forget_pose(i);
                 continue;
             }
             let px = self.pos_x[i];
             let pz = self.pos_z[i];
             let base_y = terrain_height(px, pz) + self.lift[i];
             if world.veiled(Vec3::new(px, base_y, pz)) {
+                self.forget_pose(i);
                 continue;
             }
             let held = self.held.filter(|h| h.index == i);
             let slung = held.and_then(|h| h.slung);
             if slung.is_some() && held.is_some_and(|h| h.unseen) {
+                self.forget_pose(i);
                 continue;
             }
             // Over a shoulder, a creature is drawn away from its place.
@@ -3900,7 +3991,14 @@ impl ZombieManager {
                     (pose.ground, pose.haul) = (soldier::shoulder_of(feet, yaw), Some(Hauling::Slung));
                 }
                 let blow = if death_timer < 0.0 { (self.flesh[i].jolt.mark, jolt::swing(self.hit_flash[i]) * (1.0 - self.flesh[i].crawl)) } else { (0, 0.0) };
-                soldier::submit_maimed(renderer, &pose, self.flesh[i].lost, blow);
+                if let Some(moves) = self.rifle_moves[i].as_deref().filter(|_| self.flesh[i].lost == 0 && self.mind[i].leap.is_none()) {
+                    soldier::submit_maimed_moving(renderer, &pose, 0, blow, moves);
+                } else {
+                    if let Some(moves) = self.rifle_moves[i].as_deref() {
+                        moves.reset();
+                    }
+                    soldier::submit_maimed(renderer, &pose, self.flesh[i].lost, blow);
+                }
             } else if let Some(beast) = self.kind[i].beast() {
                 let [r, g, b] = self.coat(i).map(|c| (c * 255.0).round() as u8);
                 let reach = match self.kind[i] {
@@ -3917,16 +4015,7 @@ impl ZombieManager {
                     anim_params: [self.yaw[i], self.walk_phase[i], state],
                     color: [r, g, b, flash],
                 };
-                let prev_inst = if death_timer < 0.0 && self.last_dt > 0.0 {
-                    let speed = Vec2::new(self.vel_x[i], self.vel_z[i]).length();
-                    CreatureInstance {
-                        pos_scale: [px - self.vel_x[i] * self.last_dt, base_y, pz - self.vel_z[i] * self.last_dt, scale],
-                        anim_params: [self.yaw[i], self.walk_phase[i] - speed * 2.4 * self.last_dt, state],
-                        color: inst.color,
-                    }
-                } else {
-                    inst
-                };
+                let prev_inst = creature_previous(&self.previous_creature[i], clip::now(), inst);
                 let creature = if self.map_id == MapId::XenomorphPrime && beast == CreatureId::HiveQueen {
                     CreatureId::XenoPrimeQueen
                 } else {
@@ -3948,16 +4037,7 @@ impl ZombieManager {
                     anim_params: [self.yaw[i], self.walk_phase[i], state],
                     color: [r, g, b, flash],
                 };
-                let prev_inst = if death_timer < 0.0 && self.last_dt > 0.0 {
-                    let speed = Vec2::new(self.vel_x[i], self.vel_z[i]).length();
-                    CreatureInstance {
-                        pos_scale: [px - self.vel_x[i] * self.last_dt, base_y, pz - self.vel_z[i] * self.last_dt, packed_scale],
-                        anim_params: [self.yaw[i], self.walk_phase[i] - speed * 2.4 * self.last_dt, state],
-                        color: inst.color,
-                    }
-                } else {
-                    inst
-                };
+                let prev_inst = creature_previous(&self.previous_creature[i], clip::now(), inst);
                 let xeno_id = if self.map_id == MapId::XenomorphPrime {
                     if kind == ZombieKind::Shambler { CreatureId::XenoPrimeDrone } else { CreatureId::XenoPrimeWarrior }
                 } else {
@@ -3971,20 +4051,30 @@ impl ZombieManager {
                     anim_params: [self.yaw[i], self.walk_phase[i], state],
                     color: [r, g, b, flash],
                 };
-                let prev_inst = if death_timer < 0.0 && self.last_dt > 0.0 {
-                    let speed = Vec2::new(self.vel_x[i], self.vel_z[i]).length();
-                    CreatureInstance {
-                        pos_scale: [px - self.vel_x[i] * self.last_dt, base_y, pz - self.vel_z[i] * self.last_dt, scale],
-                        anim_params: [self.yaw[i], self.walk_phase[i] - speed * 2.4 * self.last_dt, state],
-                        color: inst.color,
-                    }
-                } else {
-                    inst
-                };
+                let prev_inst = creature_previous(&self.previous_creature[i], clip::now(), inst);
                 renderer.submit_creature_moving(CreatureId::Infected, inst, prev_inst, cull_center, cull_radius);
             }
         }
     }
+}
+
+/// Previous rendered pose, not an estimate from velocity. All GPU rigs use different phase
+/// rates and action poses; the exact sample also preserves turns and vertical motion.
+fn creature_previous(history: &Cell<Option<(f32, CreatureInstance)>>, time: f32, current: CreatureInstance) -> CreatureInstance {
+    let Some((then, previous)) = history.replace(Some((time, current))) else { return current };
+    let dt = time - then;
+    let position = |i: CreatureInstance| Vec3::from_slice(&i.pos_scale[..3]);
+    // A packed state contains topology bits (lost limbs, crawl and cling). Do not reproject
+    // vertices from an incompatible configuration across that discontinuity.
+    let flags = |i: CreatureInstance| {
+        let z = i.anim_params[2];
+        if z < 0.0 { (-z / 8.0).floor() } else { (z / 2.0).floor() }
+    };
+    if dt <= 0.0 || dt >= 0.25 || position(current).distance_squared(position(previous)) > 9.0
+        || current.pos_scale[3].signum() != previous.pos_scale[3].signum() || flags(current) != flags(previous) {
+        return current;
+    }
+    previous
 }
 
 #[inline]
@@ -4007,6 +4097,42 @@ fn lerp_angle(a: f32, b: f32, t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn creature_history_uses_exact_pose_and_resets_at_discontinuities() {
+        let history = Cell::new(None);
+        let a = CreatureInstance { pos_scale: [0.0, 1.0, 2.0, 1.0], anim_params: [0.1, 2.4, -0.6], color: [1, 2, 3, 4] };
+        let b = CreatureInstance { pos_scale: [0.2, 1.4, 2.1, 1.0], anim_params: [1.2, 2.7, -1.4], ..a };
+        assert_eq!(creature_previous(&history, 1.0, a).anim_params, a.anim_params);
+        let previous = creature_previous(&history, 1.016, b);
+        assert_eq!(previous.anim_params, a.anim_params);
+        assert_eq!(previous.pos_scale, a.pos_scale);
+        assert_eq!(creature_previous(&history, 2.0, b).anim_params, b.anim_params);
+        let teleported = CreatureInstance { pos_scale: [20.0, 0.0, 0.0, 1.0], ..b };
+        assert_eq!(creature_previous(&history, 2.016, teleported).pos_scale, teleported.pos_scale);
+        let changed = CreatureInstance { anim_params: [1.2, 2.8, 16.0], ..teleported };
+        assert_eq!(creature_previous(&history, 2.032, changed).anim_params, changed.anim_params);
+    }
+
+    #[test]
+    fn animation_history_follows_the_unit_after_swap_remove_and_reset() {
+        let mut z = ZombieManager::new();
+        z.settle(Vec2::ZERO, ZombieKind::Shambler, 0);
+        z.settle(Vec2::Y, ZombieKind::Soldier, 0);
+        z.settle(Vec2::X, ZombieKind::Rex, 0);
+        let sample = CreatureInstance { pos_scale: [1.0, 0.0, 0.0, 1.0], anim_params: [0.2, 7.0, 0.0], color: [1; 4] };
+        z.previous_creature[2].set(Some((1.0, sample)));
+        assert!(z.rifle_moves[1].is_some());
+        z.swap_remove_zombie(0);
+        assert_eq!(z.kind[0], ZombieKind::Rex);
+        assert_eq!(z.previous_creature[0].get().unwrap().1.anim_params, sample.anim_params);
+        assert!(z.rifle_moves[0].is_none() && z.rifle_moves[1].is_some());
+        z.swap_remove_zombie(0);
+        assert_eq!(z.kind[0], ZombieKind::Soldier);
+        assert!(z.rifle_moves[0].is_some() && z.previous_creature[0].get().is_none());
+        z.reset();
+        assert!(z.rifle_moves.is_empty() && z.previous_creature.is_empty());
+    }
 
     /// Every alive zombie is found once at its position, and no index is out of range.
     fn assert_grid_matches(mgr: &ZombieManager) {

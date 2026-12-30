@@ -21,6 +21,7 @@ pub mod hollow;
 pub mod vault;
 pub mod open;
 mod carrier;
+pub mod changes;
 pub mod chimera;
 pub mod fortress;
 mod antarctica;
@@ -225,6 +226,8 @@ pub struct World {
     /// What drives around, this frame and the one before.
     pub hulls: Vec<hull::Hull>,
     old_hulls: Vec<hull::Hull>,
+    /// Where the shape of the map changed
+    pub changes: changes::Changes,
     /// Whoever is on foot, for those who drive.
     pub people: Vec<Vec2>,
     /// The same up on the highways of BIG CITY.
@@ -810,6 +813,7 @@ impl World {
             made: None,
             hulls: Vec::with_capacity(hull::MOST),
             old_hulls: Vec::with_capacity(hull::MOST),
+            changes: changes::Changes::default(),
             people: Vec::with_capacity(192),
             people_up: Vec::with_capacity(64),
         };
@@ -1248,7 +1252,6 @@ impl World {
         }
         if let Some(open) = &self.open {
             open.render(renderer);
-            self.built.render(renderer, !self.roof_hidden, crate::game::graphics::object_reach(renderer, [240.0, 330.0]));
             self.barriers.render(renderer);
             self.render_far_apart(renderer);
         } else if let Some(valley) = &self.valley {
@@ -1258,6 +1261,8 @@ impl World {
             self.barriers.render(renderer);
             self.render_whole(renderer, scoped);
         }
+        // Maps made in the editor have buildings too; on the others the list is empty.
+        self.built.render(renderer, !self.roof_hidden, crate::game::graphics::object_reach(renderer, [240.0, 330.0]));
         self.render_loose(renderer);
         self.render_lamps(renderer, time);
         for f in &self.fires {

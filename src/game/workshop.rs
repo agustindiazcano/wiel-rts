@@ -9,7 +9,7 @@ use wiel_engine::memory::{CacheMode, MemoryBudget};
 use wiel_engine::mesh::{build_parallel, OptimizedMesh};
 use wiel_engine::renderer::Renderer;
 
-use super::custom::{Made, Recipe, Season, Waves, What, SLOTS};
+use super::custom::{Made, Recipe, Season, Waves, What, MOST_MAPS};
 use super::custom::{dials, dials::Dial, Blaze, Gear, Kind};
 use super::items::{Item, ItemKind};
 use super::ids::MapId;
@@ -96,18 +96,20 @@ pub(super) const FINISH: [f32; 4] = [0.823, 0.092, 0.165, 0.040];
 
 impl Game {
     pub fn open_made(&mut self, slot: usize) {
-        self.workshop.slot = slot.min(SLOTS - 1);
+        self.workshop.slot = slot.min(MOST_MAPS - 1);
         self.switch_map(MapId::Custom);
     }
 
-    /// Replaces the map in `slot` with a new one and opens the editor on it. A map that was there is kept as `.bak`.
+    /// Replaces the map in `slot` with a new one and opens the editor on it. The folder of a map that was there is kept as `.bak1`, `.bak2`...
     pub fn create_made(&mut self, slot: usize, recipe: Recipe) {
-        let slot = slot.min(SLOTS - 1);
+        use super::editor::file;
+        let slot = slot.min(MOST_MAPS - 1);
         if let Some(dir) = &self.editor.dir {
-            let world = World::made(Made::new(slot, recipe));
-            let text = super::editor::file::write(&world, &[]);
-            if let Err(e) = super::editor::file::store(&super::editor::file::slot_path(dir, slot), &text, true) {
+            let files = super::custom::folder::write(&Made::new(slot, recipe), Vec::new(), 1);
+            if let Err(e) = file::set_aside(dir, slot).and_then(|()| file::store_all(&file::folder_path(dir, slot), &files, false)) {
                 println!("cannot write map {}: {e}", slot + 1);
+                self.editor.say("THE NEW MAP COULD NOT BE WRITTEN");
+                return;
             }
         }
         self.open_made(slot);
@@ -116,8 +118,8 @@ impl Game {
 
     /// Looks at which maps are saved, for the menu.
     pub(super) fn list_made(&mut self) {
-        self.menu.made = std::array::from_fn(|k| self.editor.recipe(k));
-        self.menu.names = std::array::from_fn(|k| self.editor.name_in(k).unwrap_or_default());
+        self.menu.made = self.editor.made_maps();
+        self.menu.free_slot = self.editor.free_slot();
         self.menu.made_here = self.world.made.as_ref().map(|m| m.slot);
         self.menu.trying = self.editor.testing.is_some() && !self.editor.active;
     }
@@ -125,6 +127,7 @@ impl Game {
     /// Units and effects of the map in their places.
     pub(super) fn populate(&mut self) {
         self.storm.wild = None;
+        self.world_changed |= self.world.raise_buildings();
         self.world.light_up();
         let Some(made) = &self.world.made else { return };
         self.storm.wild = made.plan.bolts();
@@ -165,7 +168,7 @@ impl Game {
                 What::Xeno(kind) => self.zombies.settle_xeno(self.world.resolve_circle(at, 0.75), kind, CAMP),
                 What::Guard => self.zombies.station(self.world.resolve_circle(at, 0.42), yaw, m.gear.weapon().unwrap_or(WeaponKind::AssaultRifle), Post::Trench),
                 What::Ride(kind) => self.vehicles.park(kind, at, yaw),
-                What::Start | What::Entry | What::Blaze(_) | What::Lamp(_) | What::Structure(_) | What::Nest(_) | What::Goal | What::Whirlpool => {}
+                What::Start | What::Entry | What::Blaze(_) | What::Lamp(_) | What::Structure(_) | What::Nest(_) | What::Goal | What::Whirlpool | What::Building(..) => {}
             }
             if m.kind.hostile() && !matches!(m.kind.what, What::Nest(_) | What::Entry) {
                 self.zombies.toughen_last(m.gear.health as f32 / 100.0);
@@ -185,6 +188,7 @@ impl Game {
             self.find_entries(start);
         }
         self.zombies.turn_residents(&made_yaws(&self.world));
+        self.set_tables();
         let w = &mut self.workshop;
         (w.passed, w.nest_time, w.fire_time) = (0.0, 2.0, SCORCH);
         let goals = self.world.made.iter().flat_map(|m| &m.plan.marks).filter(|m| m.kind.what == What::Goal).count();
@@ -354,6 +358,8 @@ impl Game {
             self.populate();
             self.raise_structures();
         }
+        // To place things inside a building, the floors over them are taken away.
+        self.choose_storey();
         let Some(made) = &self.world.made else { return };
         self.menu.time_of_day = made.plan.time();
         self.storm.wild = made.plan.bolts();
@@ -372,7 +378,7 @@ impl Game {
             return self.workshop.weather.snowfall(renderer, &FLURRY, self.menu.time_of_day, self.camera.eye_position(), ahead, &roofed);
         }
         let Some(made) = &self.world.made else { return };
-        self.workshop.weather.render(renderer, &made.plan, self.made_hour(), self.camera.eye_position(), ahead);
+        self.workshop.weather.render(renderer, &made.plan, self.made_hour(), self.camera.eye_position(), ahead, &|p| self.world.town.as_ref().is_some_and(|t| t.inside(p).is_some()));
         self.render_goals(renderer);
     }
 
@@ -499,9 +505,9 @@ fn only_elsewhere() -> impl Iterator<Item = usize> {
     use super::ids::MeshId::*;
     let named = [
         Terrain, TerrainAlien, TerrainCity, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, TerrainLab, TerrainWaterLab, TerrainWall,
-        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, TerrainEffects, TerrainSnowTown, SnowTownIce, SnowTownDetail, IceCracks, IcePlate, GroundPatches, TerrainAmoeba, AmoebaWater, AmoebaCavern, AmoebaBarn, AmoebaRoads, AmoebaShore, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaSilo, AmoebaFarHouse, AmoebaFarGable, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, AmoebaBody, AmoebaFish, AmoebaFrog, AmoebaInsect, AmoebaDog, AmoebaCow, AmoebaCocoon, HollowFloor, HollowWalls, HollowCeiling, HollowDig, VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall, CityBarracks,
+        TerrainTown, TerrainNormandy, TerrainChimera, TerrainProving, TerrainEffects, TerrainSnowTown, SnowTownIce, SnowTownDetail, IceCracks, IcePlate, GroundPatches, TerrainAmoeba, AmoebaWater, AmoebaCavern, AmoebaBarn, AmoebaRoads, AmoebaShore, AmoebaKelp, AmoebaReeds, AmoebaCorn, AmoebaWoods, AmoebaSilo, AmoebaPane, AmoebaShards, AmoebaSurface, AmoebaCreep, AmoebaBody, AmoebaFish, AmoebaFrog, AmoebaInsect, AmoebaDog, AmoebaCow, AmoebaCocoon, HollowFloor, HollowWalls, HollowCeiling, HollowDig, VaultFloor, VaultUpper, VaultLower, VaultHalls, VaultHall, VaultCeiling, VaultWater, VaultPipes, ColonyGround, FortressIsle, WaterLabSea, Masonry, HallTop, HallBase, Exchange, Tenement, Podium, Brownstone, Mothership, CityPolice, CityHospital, CityMall, CityBarracks,
     ];
-    named.into_iter().map(|m| m as usize).chain(super::ids::MeshId::ALL_COUNT..super::models::foliage::first())
+    named.into_iter().map(|m| m as usize).chain(super::ids::MeshId::ALL_COUNT..super::ids::MeshId::ALL_COUNT + super::models::city_meshes::count())
 }
 
 /// Where each hostile placed by hand looks, in the order they were placed.
@@ -523,7 +529,8 @@ pub fn describe(made: &Made) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::editor::palette;
+    use crate::game::custom::folder;
+    use crate::game::editor::{palette, Pick};
 
     #[test]
     fn what_the_editor_places_stays_in_the_list_of_meshes() {
@@ -531,6 +538,9 @@ mod tests {
         for kit in palette::all() {
             let prop = kit.build(Vec2::ZERO);
             assert!(!out.contains(&(prop.mesh as usize)), "{:?}", prop.mesh);
+        }
+        for kind in super::super::models::town::KINDS {
+            assert!(super::super::models::town::plan(kind).models.iter().all(|(_, m)| !out.contains(&(m.mesh as usize))), "{kind:?}");
         }
     }
 
@@ -576,7 +586,7 @@ mod tests {
         assert!((terrain_height(30.0, 30.0) - raised).abs() < 0.06);
         assert_eq!((game.allies.allies.len(), game.zombies.at_home(CAMP), game.vehicles.list.len()), (1, 2, 1));
         // The one next to it was never made
-        assert!(game.editor.recipe(2).is_some() && game.editor.recipe(3).is_none());
+        assert!(game.editor.summary(2).is_some() && game.editor.summary(3).is_none());
         std::fs::remove_dir_all(dir).unwrap();
     }
     /// Waves, bosses, nests, structures, equipment, fires and goals do what the editor says.
@@ -621,6 +631,73 @@ mod tests {
         assert!(game.zombies.bosses_down >= 1 && game.workshop.mission.done, "{} bosses", game.zombies.bosses_down);
     }
 
+    /// A map of before opens the same, its file is never touched, and saving it makes its folder.
+    #[test]
+    fn older_files_open_and_stay_as_they_are() {
+        use super::super::editor::file;
+        let dir = std::env::temp_dir().join(format!("wiel_older_{}", std::process::id()));
+        let mut game = Game::new(1280.0, 720.0);
+        game.editor.dir = Some(dir.clone());
+        let mut made = Made::new(11, Recipe { size: super::super::custom::Size::Small, ..Recipe::default() });
+        made.plan.name = "OLD ONE".into();
+        for (name, x) in [("start", 0.0), ("gunner", 4.0)] {
+            made.plan.marks.push(super::super::custom::Mark::new(super::super::custom::kind_named(name).unwrap(), Vec2::new(x, -8.0), 0.5));
+        }
+        let mut text = String::from("base cbf29ce484222325\n");
+        made.write(&mut text);
+        text.push_str("add crate 5.5 0.4 6.25 0.3 1.2\n");
+        let old = file::slot_path(&dir, 11);
+        file::store(&old, &text, false).unwrap();
+
+        assert_eq!(game.editor.made_maps().iter().map(|m| (m.0, m.2.as_str())).collect::<Vec<_>>(), [(11, "OLD ONE")]);
+        game.open_made(11);
+        let state = |g: &Game| (g.world.made.as_ref().unwrap().plan.clone(), g.world.made.as_ref().unwrap().land.heights.clone(), g.world.props[0].transform);
+        let before = state(&game);
+        assert!(before.0.marks.len() == 2 && game.world.props.len() == 1);
+        game.enter_editor();
+        assert!(game.editor.save(&mut game.world));
+        let layer = file::folder_path(&dir, 11).join(folder::LAYER);
+        let saved = std::fs::read_to_string(&layer).unwrap();
+        game.open_made(11);
+        let after = state(&game);
+        assert!(before.0 == after.0 && before.1 == after.1 && before.2 == after.2);
+        // Ids stay through saving, moving and deleting, and nobody gets the one of another
+        game.enter_editor();
+        let crate_id = game.editor.own_id(&game.world, Pick::Prop(0)).unwrap();
+        assert!(saved.contains(&format!("\"{crate_id}\"")));
+        game.editor.add(&mut game.world, palette::kit("rock").unwrap(), Vec2::new(-9.0, 9.0), 0.0, 1.0);
+        let rock_id = game.editor.own_id(&game.world, Pick::Prop(1)).unwrap();
+        game.editor.undo(&mut game.world);
+        game.editor.redo(&mut game.world);
+        assert_eq!(game.editor.own_id(&game.world, Pick::Prop(1)).as_ref(), Some(&rock_id));
+        game.editor.save(&mut game.world);
+        game.open_made(11);
+        game.enter_editor();
+        assert_eq!((game.editor.own_id(&game.world, Pick::Prop(0)), game.editor.own_id(&game.world, Pick::Prop(1))), (Some(crate_id.clone()), Some(rock_id.clone())));
+        game.editor.select(&mut game.world, 1);
+        game.editor.delete(&mut game.world);
+        game.editor.save(&mut game.world);
+        game.open_made(11);
+        game.enter_editor();
+        game.editor.add(&mut game.world, palette::kit("rock").unwrap(), Vec2::new(-9.0, 9.0), 0.0, 1.0);
+        assert!(![Some(crate_id), Some(rock_id)].contains(&game.editor.own_id(&game.world, Pick::Prop(1))));
+
+        // Another map in its place keeps the folder, and a new one goes to a place of its own
+        assert_eq!(game.editor.free_slot(), 0);
+        game.create_made(11, Recipe::default());
+        assert!(game.world.props.is_empty() && file::folder_path(&dir, 11).with_extension("bak1").join(folder::LAYER).exists());
+        assert_eq!(game.editor.made_maps().len(), 1);
+        assert!(std::fs::read_to_string(&old).unwrap() == text);
+
+        // A damaged file is not lost when the map is saved over it
+        std::fs::write(&layer, "{ half a file").unwrap();
+        game.open_made(11);
+        game.enter_editor();
+        assert!(game.editor.made_maps().len() == 1 && game.editor.save(&mut game.world));
+        assert_eq!(std::fs::read_to_string(layer.with_file_name("human_layer.json.bak")).unwrap(), "{ half a file");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn a_map_is_shared_and_opened_from_the_folder() {
         let dir = std::env::temp_dir().join(format!("wiel_shared_{}", std::process::id()));
@@ -633,7 +710,7 @@ mod tests {
         let path = editor.export(world).unwrap();
         assert!(path.ends_with("shared/two_hills.txt"));
         let slot = editor.import(&path).unwrap();
-        assert_eq!((slot, editor.name_in(1).as_deref(), editor.name_in(2)), (1, Some("TWO HILLS"), None));
+        assert_eq!((slot, editor.summary(1).map(|m| m.1).as_deref(), editor.summary(2)), (1, Some("TWO HILLS"), None));
         game.open_made(slot);
         assert_eq!(game.world.props.len(), 1);
         std::fs::remove_dir_all(dir).unwrap();

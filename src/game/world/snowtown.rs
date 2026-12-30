@@ -16,6 +16,8 @@ use crate::game::models::town::LODGES;
 
 pub const ARENA: f32 = 74.0;
 pub const START: Vec2 = Vec2::new(0.0, -22.0);
+/// Meters from which a house is a single mesh.
+pub const WHOLE_FROM: f32 = 70.0;
 const PI: f32 = std::f32::consts::PI;
 
 /// Houses: index in `LODGES`, place and quarter turns (0 looks to +Z and 1 to +X).
@@ -45,6 +47,7 @@ const ENTRIES: [Vec2; 8] = [
 pub(super) fn generate() -> World {
     let mut rng = StdRng::seed_from_u64(0x5110_2026);
     let mut town = Box::new(Town::new());
+    town.whole_from = Some(WHOLE_FROM);
     for (k, &(house, x, z, turn)) in HOUSES.iter().enumerate() {
         let t = 0.86 + 0.14 * (k as f32 * 2.4).sin().abs();
         town.build(LODGES[house], (x, z), turn, [t, t, t]);

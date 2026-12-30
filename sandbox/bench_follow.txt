@@ -1,0 +1,53 @@
+# What following by bounds costs against step by step, by turns in one process.
+# wiel_rts.exe --headless --novsync --maps sandbox/out/empty --script sandbox/bench_follow.txt
+fixeddt 0.016
+god on
+gfx toaster
+follow close
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 60
+bench 5
+gfx toaster
+follow bounds
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 60
+bench 5
+gfx low
+follow close
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 60
+bench 5
+gfx low
+follow bounds
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 60
+bench 5
+gfx toaster
+follow close
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 60
+bench 5
+gfx toaster
+follow bounds
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 60
+bench 5
+gfx low
+follow close
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 60
+bench 5
+gfx low
+follow bounds
+drill cars moves
+cam pose 8 22 52 -13 0 33
+frames 60
+bench 5
+quit

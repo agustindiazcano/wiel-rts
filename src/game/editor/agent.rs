@@ -162,6 +162,8 @@ pub(super) fn without_agent(made: &Made, layer: &Layer) -> Made {
     made.plan.marks.retain(|m| !layer.owns_mark(m.id));
     // The heights that the game reads are those of the whole map: they are published again.
     unwind_ground(&mut made.land, &mut items);
+    let boxes: Vec<_> = made.plan.marks.iter().filter_map(Mark::plot).map(|p| (p.lo, p.hi)).collect();
+    made.land.set_pads(boxes.into_iter());
     made
 }
 
@@ -377,6 +379,14 @@ impl Editor {
                     if world.made.is_some() && !crate::game::models::custom::standable(mark.pos) && !matches!(mark.kind.name, "boat" | "whirlpool" | "squid") {
                         report.warnings.push(format!("{}: it stands in deep water or on a cliff; the game will put it on the closest ground", e.id));
                     }
+                    if let Some(p) = mark.plot() {
+                        if let Some(o) = plan.marks.iter().find(|m| m.plot().is_some_and(|o| o.overlaps(&p))) {
+                            report.warnings.push(format!("{}: it stands over another building, the {} at {:.0}, {:.0}", e.id, o.kind.name, o.pos.x, o.pos.y));
+                        }
+                        if p.lo.min(-p.hi).min_element() < -world.arena_half_size {
+                            report.warnings.push(format!("{}: part of it is past the edge of the map", e.id));
+                        }
+                    }
                     plan.marks.push(mark);
                     items[k].hold = Hold::Mark(self.last_id);
                 }
@@ -388,6 +398,7 @@ impl Editor {
         if let Some(old) = old_plan.filter(|p| *p != plan) {
             self.replant |= old.marks != plan.marks;
             self.set_plan(world, plan.clone());
+            Self::level_with(&mut step, world);
             step.plan = Some(Box::new((old, plan)));
         }
         let after = Arc::new(Layer { items });
@@ -482,7 +493,7 @@ impl Editor {
             let mut e = item.and_then(|t| now(t, world));
             let allowed = e.as_ref().is_some_and(|e| !e.locked);
             if e.is_none() {
-                let mut new = Entity::new(String::new(), if matches!(p, Pick::Prop(_)) { Type::Prop } else { Type::Unit });
+                let mut new = Entity::new(self.own_id(world, *p).unwrap_or_default(), if matches!(p, Pick::Prop(_)) { Type::Prop } else { Type::Unit });
                 match *p {
                     Pick::Prop(i) => match i.checked_sub(world.generated).and_then(|k| self.sources.get(k)) {
                         Some(Source::Kit(kit)) => copy_prop(&mut new, &world.props[i], kit),
@@ -638,6 +649,7 @@ fn parse(text: &str) -> Result<File, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::custom::folder::{HEIGHTS, LAYER, PAINT};
     use crate::game::custom::{Ground, Recipe, Shape, Size};
     use crate::game::editor::tools::Tool;
     use crate::game::models::terrain_height;
@@ -723,18 +735,23 @@ mod tests {
         let (mut g, dir) = game("files");
         g.editor.add(&mut g.world, palette::kit("rock").unwrap(), Vec2::new(-20.0, 20.0), 0.0, 1.0);
         g.editor.save(&mut g.world);
-        let mine = std::fs::read_to_string(file::slot_path(&dir, 0)).unwrap();
+        let read = |name: &str| std::fs::read(file::folder_path(&dir, 0).join(name)).unwrap();
+        let mine = [LAYER, HEIGHTS, PAINT].map(read);
+        // Saving what an agent did leaves the files of the author as they were, byte by byte.
         g.editor.patch(&mut g.world, patch(CAMP)).unwrap();
+        assert!(g.editor.save(&mut g.world));
+        for (name, was) in [LAYER, HEIGHTS, PAINT].iter().zip(&mine) {
+            assert!(read(name) == *was, "{name}");
+        }
         // Work of the author on top of what the agent did
         for _ in 0..30 {
             g.editor.sculpt(&mut g.world, Tool::Raise, Vec2::new(20.0, 20.0), 1.0 / 60.0);
         }
         g.editor.end_stroke(&g.world);
         assert!(g.editor.save(&mut g.world));
-        let sculpted = std::fs::read_to_string(file::slot_path(&dir, 0)).unwrap();
-        assert!(!sculpted.contains("mark ") && !sculpted.contains("bag_wall") && sculpted.contains("rock") && sculpted.contains("dial rain 0\n"));
-        let rows = |t: &str| t.lines().zip(mine.lines()).filter(|(a, b)| a != b).map(|(a, _)| a.split(' ').next().unwrap().to_string()).collect::<Vec<_>>();
-        assert!(rows(&sculpted).iter().all(|w| w == "heights"), "{:?}", rows(&sculpted));
+        let sculpted = [LAYER, HEIGHTS, PAINT].map(read);
+        assert!(sculpted[0] == mine[0] && sculpted[1] != mine[1] && sculpted[2] == mine[2]);
+        assert!(!file::slot_path(&dir, 0).exists());
 
         let (peak, entities) = (terrain_height(20.0, 20.0), g.editor.agent_entities(&g.world));
         g.open_made(0);
@@ -747,7 +764,7 @@ mod tests {
             assert!(g.editor.save(&mut g.world));
             g.open_made(0);
         }
-        assert!(std::fs::read_to_string(file::slot_path(&dir, 0)).unwrap() == sculpted);
+        assert!([LAYER, HEIGHTS, PAINT].map(read) == sculpted);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -796,6 +813,52 @@ mod tests {
         assert!(!w.made.as_ref().unwrap().plan.marks.iter().any(|m| m.kind.name == "medic"));
         ed.undo(w);
         assert!(w.made.as_ref().unwrap().plan.marks.iter().any(|m| m.kind.name == "medic"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A house on the side of a hill: undone, redone, saved and opened again, the land and what the author has next to it
+    /// are where they were.
+    #[test]
+    fn a_building_levels_the_ground_and_nothing_else_moves() {
+        let (mut g, dir) = game("house");
+        let (ed, w) = (&mut g.editor, &mut g.world);
+        ed.add(w, palette::kit("crate").unwrap(), Vec2::new(27.0, 20.0), 0.0, 1.0);
+        ed.save(w);
+        let state = |g: &Game| {
+            let y: Vec<f32> = g.world.props.iter().filter(|p| !p.is_removed()).map(|p| p.transform.position.y).collect();
+            let town = g.world.town.iter().flat_map(|t| &t.buildings).map(|b| (b.at, b.turn, b.base)).collect::<Vec<_>>();
+            (y, town, terrain_height(24.0, 22.0), g.world.made.as_ref().unwrap().land.heights.clone())
+        };
+        let same = |a: &(Vec<f32>, Vec<(Vec2, u8, f32)>, f32, Vec<f32>), b: &(Vec<f32>, Vec<(Vec2, u8, f32)>, f32, Vec<f32>)| {
+            let near = |a: &[f32], b: &[f32]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() < 5e-3);
+            near(&a.0, &b.0) && a.1.len() == b.1.len() && a.1.iter().zip(&b.1).all(|(a, b)| a.0 == b.0 && a.1 == b.1 && (a.2 - b.2).abs() < 5e-3) && (a.2 - b.2).abs() < 5e-3 && near(&a.3, &b.3)
+        };
+        let before = state(&g);
+        let r = g.editor.patch(&mut g.world, patch(r#"{"upsert": [
+            {"id": "hill", "type": "terrain_op", "op": "raise", "pos": [40, 0, 20], "radius": 34, "height": 8, "feather": 26},
+            {"id": "home", "type": "unit", "unit": "house_blue", "pos": [18.2, 0, 20], "yaw_deg": 90},
+            {"id": "shed", "type": "unit", "unit": "cabin_1", "pos": [20, 0, 22]},
+            {"id": "drum", "type": "prop", "prefab": "barrel", "pos": [26, 0, 22]}
+        ]}"#)).unwrap();
+        assert!(r.warnings.iter().any(|w| w.contains("shed") && w.contains("house_blue")), "{:?}", r.warnings);
+        g.editor.patch(&mut g.world, patch(r#"{"remove": ["shed"]}"#)).unwrap();
+        let after = state(&g);
+        assert!(after.1.len() == 1 && after.1[0].0 == Vec2::new(18.0, 20.0) && after.1[0].1 == 1 && after.1[0].2 > 2.0, "{:?}", after.1);
+        assert!(after.0[0] > before.0[0] + 0.5);
+        for _ in 0..2 {
+            g.editor.undo(&mut g.world);
+        }
+        assert!(same(&state(&g), &before));
+        for _ in 0..2 {
+            g.editor.redo(&mut g.world);
+        }
+        assert!(same(&state(&g), &after), "{:?} {:?}", state(&g).0, after.0);
+        // Twice, since what is wrong by a little would add up
+        for _ in 0..2 {
+            assert!(g.editor.save(&mut g.world));
+            g.open_made(0);
+            assert!(same(&state(&g), &after), "{:?} {:?}", (state(&g).0, state(&g).1), (&after.0, &after.1));
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 

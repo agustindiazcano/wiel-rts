@@ -12,8 +12,12 @@
 //! paint 12 a40b3 ...              row 12: one letter per texture
 //! ```
 //! The objects are saved like the changes of any other map, see `editor/file.rs`.
+//!
+//! That is the file to share a map, and how all of them were saved before. In `maps/` each one has a
+//! folder now, see `custom/folder.rs`.
 
 pub mod dials;
+pub mod folder;
 pub mod rules;
 
 use std::fmt::Write;
@@ -28,7 +32,9 @@ use crate::game::allies::Role;
 use crate::game::build::Role as Works;
 use crate::game::ids::MapId;
 use crate::game::items::ItemKind;
+use crate::game::models::catalog::quarter_turn;
 use crate::game::models::custom::{Land, DEEPEST, HIGHEST};
+use crate::game::models::town::{footprint, Kind as House};
 use crate::game::vehicles::VehicleKind;
 use crate::game::weapons::WeaponKind;
 use crate::game::zombie::ZombieKind;
@@ -36,7 +42,7 @@ use dials::Dial;
 use rules::{Mix, Rules, FOES};
 
 /// Maps that can be saved.
-pub const SLOTS: usize = 8;
+pub const MOST_MAPS: usize = 999;
 /// Most units and effects on one map.
 pub const MOST_MARKS: usize = 320;
 /// Longest name of a map and longest text of a mission.
@@ -174,7 +180,7 @@ pub const SETTINGS: [Setting; 13] = [
     setting("BUILDING", &["OFF", "ON"], 0),
 ];
 
-const KIND_COUNT: usize = 89;
+const KIND_COUNT: usize = 119;
 
 /// Something placed on the map that is not an object.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -200,6 +206,8 @@ pub enum What {
     /// Spot that has to be reached.
     Goal,
     Whirlpool,
+    /// Building with its inside, and the color of its walls. The ground gets level under it.
+    Building(House, [f32; 3]),
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -312,6 +320,36 @@ pub const KINDS: [Kind; KIND_COUNT] = [
     kind("nest_worm", "WORM", What::Nest(ZombieKind::Worm)),
     kind("goal", "REACH SPOT", What::Goal),
     kind("whirlpool", "WHIRLPOOL", What::Whirlpool),
+    kind("house_cream", "CREAM HOUSE", What::Building(House::HouseA, [1.0, 0.97, 0.86])),
+    kind("house_blue", "BLUE HOUSE", What::Building(House::HouseB, [0.70, 0.84, 1.0])),
+    kind("house_mint", "MINT HOUSE", What::Building(House::HouseA, [0.76, 0.98, 0.80])),
+    kind("house_brick", "BRICK HOUSE", What::Building(House::HouseB, [0.92, 0.58, 0.48])),
+    kind("house_sand", "SAND HOUSE", What::Building(House::HouseA, [0.95, 0.82, 0.58])),
+    kind("house_lilac", "LILAC HOUSE", What::Building(House::HouseB, [0.88, 0.80, 0.98])),
+    kind("cabin_1", "CABIN 1", What::Building(House::Cabin0, [1.0; 3])),
+    kind("cabin_2", "CABIN 2", What::Building(House::Cabin1, [1.0; 3])),
+    kind("cabin_3", "CABIN 3", What::Building(House::Cabin2, [1.0; 3])),
+    kind("cabin_4", "CABIN 4", What::Building(House::Cabin3, [1.0; 3])),
+    kind("cabin_5", "CABIN 5", What::Building(House::Cabin4, [1.0; 3])),
+    kind("cabin_6", "CABIN 6", What::Building(House::Cabin5, [1.0; 3])),
+    kind("lodge_1", "SNOW HOUSE 1", What::Building(House::Lodge0, [1.0; 3])),
+    kind("lodge_2", "SNOW HOUSE 2", What::Building(House::Lodge1, [1.0; 3])),
+    kind("lodge_3", "SNOW HOUSE 3", What::Building(House::Lodge2, [1.0; 3])),
+    kind("lodge_4", "SNOW HOUSE 4", What::Building(House::Lodge3, [1.0; 3])),
+    kind("lodge_5", "SNOW HOUSE 5", What::Building(House::Lodge4, [1.0; 3])),
+    kind("lodge_6", "SNOW HOUSE 6", What::Building(House::Lodge5, [1.0; 3])),
+    kind("lodge_7", "SNOW HOUSE 7", What::Building(House::Lodge6, [1.0; 3])),
+    kind("lodge_8", "SNOW HOUSE 8", What::Building(House::Lodge7, [1.0; 3])),
+    kind("lodge_9", "SNOW HOUSE 9", What::Building(House::Lodge8, [1.0; 3])),
+    kind("lodge_10", "SNOW HOUSE10", What::Building(House::Lodge9, [1.0; 3])),
+    kind("flats", "FLATS", What::Building(House::Flats, [1.0; 3])),
+    kind("market", "MARKET", What::Building(House::Market, [1.0; 3])),
+    kind("police_station", "POLICE", What::Building(House::Police, [1.0; 3])),
+    kind("hospital", "HOSPITAL", What::Building(House::Hospital, [1.0; 3])),
+    kind("large_hospital", "BIG HOSPITAL", What::Building(House::Mercy, [1.0; 3])),
+    kind("burger_bar", "BURGER BAR", What::Building(House::Burger, [1.0; 3])),
+    kind("gas_station", "GAS STATION", What::Building(House::Station, [1.0; 3])),
+    kind("gas_canopy", "GAS PUMPS", What::Building(House::Canopy, [1.0; 3])),
 ];
 
 impl Kind {
@@ -335,6 +373,10 @@ impl Kind {
             What::Whirlpool => 5.0,
             What::Structure(r) => (r.plan().size.x.max(r.plan().size.z) * 0.5).max(1.0),
             What::Loose(_) => 0.6,
+            What::Building(k, _) => {
+                let (lo, hi) = footprint(k);
+                lo.abs().max(hi).length()
+            }
             _ => 0.9,
         }
     }
@@ -345,7 +387,7 @@ impl Kind {
             What::Squad(_) | What::Ride(_) => [0.20, 0.75, 1.0, 1.8],
             What::Lamp(c) => [c[0], c[1], c[2], 1.6],
             What::Blaze(_) => [1.0, 0.55, 0.15, 1.8],
-            What::Structure(_) => [0.55, 0.62, 0.70, 1.8],
+            What::Structure(_) | What::Building(..) => [0.55, 0.62, 0.70, 1.8],
             What::Loose(_) => [0.40, 1.0, 0.45, 1.8],
             What::Goal => [1.0, 0.85, 0.20, 2.2],
             What::Whirlpool => [0.20, 0.55, 1.0, 1.8],
@@ -397,6 +439,23 @@ impl Gear {
     }
 }
 
+/// Place of a building on the map.
+#[derive(Copy, Clone, Debug)]
+pub struct Plot {
+    pub kind: House,
+    pub tint: [f32; 3],
+    pub at: Vec2,
+    pub turn: u8,
+    pub lo: Vec2,
+    pub hi: Vec2,
+}
+
+impl Plot {
+    pub fn overlaps(&self, o: &Plot) -> bool {
+        self.lo.max(o.lo).cmplt(self.hi.min(o.hi)).all()
+    }
+}
+
 #[derive(Copy, Clone)]
 pub struct Mark {
     pub kind: &'static Kind,
@@ -405,16 +464,27 @@ pub struct Mark {
     pub gear: Gear,
     /// Number that the layer of the agent knows it by, or 0 if the author placed it.
     pub id: u32,
+    /// Number of the author's file, the same for as long as the unit exists. It does not count when comparing.
+    pub own: u32,
 }
 
 impl Mark {
     pub fn new(kind: &'static Kind, pos: Vec2, yaw: f32) -> Self {
-        Self { kind, pos, yaw, gear: Gear::default(), id: 0 }
+        Self { kind, pos, yaw, gear: Gear::default(), id: 0, own: 0 }
     }
 
     /// Structures only stand in quarter turns.
     pub fn quarter(&self) -> u8 {
         (self.yaw / std::f32::consts::FRAC_PI_2).round().rem_euclid(4.0) as u8
+    }
+
+    /// Where it stands, if it is a building.
+    pub fn plot(&self) -> Option<Plot> {
+        let What::Building(kind, tint) = self.kind.what else { return None };
+        // On whole meters, as the cells of the paths
+        let (at, turn, (lo, hi)) = (self.pos.round(), self.quarter(), footprint(kind));
+        let (a, b) = (at + quarter_turn(turn, lo), at + quarter_turn(turn, hi));
+        Some(Plot { kind, tint, at, turn, lo: a.min(b), hi: a.max(b) })
     }
 }
 

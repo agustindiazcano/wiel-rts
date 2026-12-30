@@ -40,6 +40,8 @@ pub struct Building {
     pub at: Vec2,
     /// Quarter turns; 0 looks to +Z and 1 to +X.
     pub turn: u8,
+    /// Height of the ground under it, which is level.
+    pub base: f32,
     instance: InstanceRaw,
     /// Outer faces of the walls.
     pub lo: Vec2,
@@ -54,12 +56,20 @@ pub struct Building {
     look: Look,
     /// Model of the whole building for the distance, if it has walls.
     plain: Option<(MeshId, InstanceRaw)>,
-    tint: [f32; 3],
+    /// The same with its own windows and roof, for the maps whose houses have it.
+    whole: Option<MeshIndex>,
+    pub tint: [f32; 3],
     /// Its damage, if it has any.
     wreck: Option<Box<breach::Wreck>>,
 }
 
 impl Building {
+    /// Ball around floor `k`: middle and radius.
+    fn around(&self, k: usize) -> (Vec3, f32) {
+        let center = Vec3::new((self.lo.x + self.hi.x) * 0.5, self.base + (k as f32 + 0.5) * STOREY, (self.lo.y + self.hi.y) * 0.5);
+        (center, ((self.hi - self.lo) * 0.5 + 1.5).length() + STOREY * 0.7)
+    }
+
     fn turned(&self, v: Vec2) -> Vec2 {
         match self.turn {
             0 => v,
@@ -70,12 +80,17 @@ impl Building {
     }
 
     fn model(&self) -> Mat4 {
-        Mat4::from_rotation_translation(Quat::from_rotation_y(self.turn as f32 * std::f32::consts::FRAC_PI_2), Vec3::new(self.at.x, 0.0, self.at.y))
+        Mat4::from_rotation_translation(Quat::from_rotation_y(self.turn as f32 * std::f32::consts::FRAC_PI_2), Vec3::new(self.at.x, self.base, self.at.y))
     }
 
     fn place(&self, v: Vec3) -> Vec3 {
         let p = self.at + self.turned(Vec2::new(v.x, v.z));
-        Vec3::new(p.x, v.y, p.y)
+        Vec3::new(p.x, self.base + v.y, p.y)
+    }
+
+    /// Floor of whoever has the feet at `y`, from the ground up.
+    fn storey(&self, y: f32) -> usize {
+        ((y - self.base) / STOREY).max(0.0) as usize
     }
 
     fn boxed(&self, lo: Vec3, hi: Vec3) -> Aabb {
@@ -88,7 +103,7 @@ impl Building {
     }
 
     fn gap(&self, p: Vec3) -> f32 {
-        let q = Vec3::new(p.x.clamp(self.lo.x, self.hi.x), p.y.clamp(0.0, self.top), p.z.clamp(self.lo.y, self.hi.y));
+        let q = Vec3::new(p.x.clamp(self.lo.x, self.hi.x), p.y.clamp(self.base, self.top), p.z.clamp(self.lo.y, self.hi.y));
         q.distance(p)
     }
 }
@@ -98,6 +113,8 @@ impl Building {
 pub struct Ramp {
     pub building: u16,
     pub storey: u8,
+    /// Height of the ground floor.
+    pub base: f32,
     pub lo: Vec2,
     pub hi: Vec2,
     /// Way up.
@@ -117,7 +134,7 @@ impl Ramp {
     }
 
     pub fn height(&self, p: Vec2) -> f32 {
-        (self.storey as f32 + self.along(p) / FLIGHT as f32) * STOREY
+        self.base + (self.storey as f32 + self.along(p) / FLIGHT as f32) * STOREY
     }
 }
 
@@ -180,6 +197,9 @@ pub struct Town {
     pub night: bool,
     /// Meters from which a building is a single box with windows, for each graphics mode.
     pub far: Option<[f32; 2]>,
+    /// Meters from which a house that has a mesh of the whole of it is drawn with that one. Only with the advanced renderer:
+    /// TOASTER and PHOTOREAL without it stay as they were.
+    pub whole_from: Option<f32>,
     /// What the camera sees: the inside of anything else is not even sent.
     pub view: Frustum,
     /// Insides drawn in the last frame: (buildings, floors).
@@ -187,21 +207,27 @@ pub struct Town {
     ruins: breach::Ruins,
 }
 
-/// Floor of somebody with the feet at `y`. The middle of a flight is the border.
+/// Floor of somebody with the feet at `y` over the ground. The middle of a flight is the border.
 pub fn layer(y: f32) -> usize {
     ((y + STOREY * 0.5) / STOREY).max(0.0) as usize
 }
 
 impl Town {
     pub(super) fn new() -> Self {
-        Self { buildings: Vec::new(), solids: Vec::new(), ramps: Vec::new(), ports: Vec::new(), doors: Vec::new(), crowd: Vec::new(), cut: None, level: None, night: false, far: None, view: Frustum::from_view_proj(Mat4::IDENTITY), shown: Default::default(), ruins: Default::default() }
+        Self { buildings: Vec::new(), solids: Vec::new(), ramps: Vec::new(), ports: Vec::new(), doors: Vec::new(), crowd: Vec::new(), cut: None, level: None, night: false, far: None, whole_from: None, view: Frustum::from_view_proj(Mat4::IDENTITY), shown: Default::default(), ruins: Default::default() }
     }
 
     pub(super) fn build(&mut self, kind: Kind, at: (f32, f32), turn: u8, tint: [f32; 3]) {
+        self.build_on(kind, at, turn, tint, 0.0);
+    }
+
+    /// `build` on level ground at the height `base`.
+    pub(super) fn build_on(&mut self, kind: Kind, at: (f32, f32), turn: u8, tint: [f32; 3], base: f32) {
+        let ground = base;
         let p = plan(kind);
         let id = self.buildings.len() as u16;
         let at = Vec2::from(at);
-        let model = Mat4::from_rotation_translation(Quat::from_rotation_y(turn as f32 * std::f32::consts::FRAC_PI_2), Vec3::new(at.x, 0.0, at.y));
+        let model = Mat4::from_rotation_translation(Quat::from_rotation_y(turn as f32 * std::f32::consts::FRAC_PI_2), Vec3::new(at.x, ground, at.y));
         let base = MeshId::ALL_COUNT + city_meshes::count();
         let mut look: Look = Default::default();
         for (k, parts) in look.iter_mut().enumerate() {
@@ -209,7 +235,7 @@ impl Town {
                 parts[n] = model::mesh(kind, k as u8, part).map(|m| MeshIndex(base + m));
             }
         }
-        let mut b = Building { kind, at, turn, instance: InstanceRaw::new(model, [tint[0], tint[1], tint[2], 1.0]), lo: at, hi: at, storeys: p.storeys, sloped: p.flights < p.storeys, top: 0.0, floors: [(0, 0); FLOORS], look, plain: None, tint, wreck: None };
+        let mut b = Building { kind, at, turn, base: ground, instance: InstanceRaw::new(model, [tint[0], tint[1], tint[2], 1.0]), lo: at, hi: at, storeys: p.storeys, sloped: p.flights < p.storeys, top: ground, floors: [(0, 0); FLOORS], look, plain: None, whole: model::mesh(kind, 0, Part::Far).map(|m| MeshIndex(base + m)), tint, wreck: None };
         for k in 0..FLOORS {
             let first = self.solids.len() as u32;
             for piece in p.pieces.iter().filter(|q| q.storey as usize == k && q.solid != Solid::No) {
@@ -231,16 +257,16 @@ impl Town {
         if let Some(w) = p.well {
             let q = b.boxed(Vec3::new(w.lo.x, 0.0, w.lo.y), Vec3::new(w.hi.x, 0.0, w.hi.y));
             for storey in 0..p.flights {
-                self.ramps.push(Ramp { building: id, storey, lo: Vec2::new(q.min.x, q.min.z), hi: Vec2::new(q.max.x, q.max.z), up: b.turned(Vec2::new(0.0, w.up)), gone: false });
+                self.ramps.push(Ramp { building: id, storey, base: ground, lo: Vec2::new(q.min.x, q.min.z), hi: Vec2::new(q.max.x, q.max.z), up: b.turned(Vec2::new(0.0, w.up)), gone: false });
             }
         }
         for &(storey, middle, out, half) in &p.doors {
             let q = b.at + b.turned(middle);
-            self.doors.push(Door { building: id, at: Vec3::new(q.x, storey as f32 * STOREY, q.y), out: b.turned(out), half });
+            self.doors.push(Door { building: id, at: Vec3::new(q.x, ground + storey as f32 * STOREY, q.y), out: b.turned(out), half });
         }
         for o in &p.openings {
             let post = b.at + b.turned(o.post);
-            self.ports.push(Port { building: id, storey: o.storey, hole: b.boxed(o.lo, o.hi), post: Vec3::new(post.x, o.storey as f32 * STOREY, post.y), out: b.turned(o.out), door: o.door, gone: false });
+            self.ports.push(Port { building: id, storey: o.storey, hole: b.boxed(o.lo, o.hi), post: Vec3::new(post.x, ground + o.storey as f32 * STOREY, post.y), out: b.turned(o.out), door: o.door, gone: false });
         }
         self.buildings.push(b);
         self.crowd.push(0);
@@ -260,8 +286,8 @@ impl Town {
     /// Whether somebody with the feet at `p` has a roof overhead, and which building it is.
     pub fn inside(&self, p: Vec3) -> Option<(usize, u8)> {
         let i = self.at(Vec2::new(p.x, p.z))?;
-        let k = ((p.y + STEP) / STOREY) as u8;
         let b = &self.buildings[i];
+        let k = b.storey(p.y + STEP) as u8;
         (k < b.storeys && (b.wreck.is_none() || self.covered(b, p))).then_some((i, k))
     }
 
@@ -269,7 +295,7 @@ impl Town {
     pub fn bodies(&self, p: Vec2, radius: f32, feet: f32, mut f: impl FnMut(&Aabb)) {
         let (low, high) = (feet + STEP, feet + BODY);
         for b in self.buildings.iter().filter(|b| b.holds(p, radius) && low < b.top) {
-            let k = (feet / STOREY).max(0.0) as usize;
+            let k = b.storey(feet);
             // The slab over the head belongs to the next floor.
             for s in self.boxes(b, k.saturating_sub(1).min(FLOORS - 1)..(k + 2).min(FLOORS)) {
                 let on = s.heap && p.x >= s.aabb.min.x && p.x <= s.aabb.max.x && p.y >= s.aabb.min.z && p.y <= s.aabb.max.z;
@@ -284,7 +310,7 @@ impl Town {
     pub fn floor(&self, p: Vec2, feet: f32) -> f32 {
         let reach = feet + STEP;
         let Some(b) = self.buildings.iter().position(|b| b.holds(p, 0.0)) else { return crate::game::models::terrain_height(p.x, p.y) };
-        let mut top = 0.0f32;
+        let mut top = self.buildings[b].base;
         for r in self.ramps.iter().filter(|r| r.building as usize == b && r.holds(p)) {
             let h = r.height(p);
             if h <= reach {
@@ -302,21 +328,22 @@ impl Town {
 
     /// Solid at the level of the street, for what drives: whole buildings' walls and their stairs.
     pub fn street(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
-        self.bodies(p, radius, 0.0, &mut f);
+        let ground = self.buildings.iter().find(|b| b.holds(p, radius)).map_or(0.0, |b| b.base);
+        self.bodies(p, radius, ground, &mut f);
         for r in self.ramps.iter().filter(|r| r.storey == 0 && !r.gone) {
-            f(&Aabb { min: Vec3::new(r.lo.x, 0.0, r.lo.y), max: Vec3::new(r.hi.x, STOREY, r.hi.y) });
+            f(&Aabb { min: Vec3::new(r.lo.x, r.base, r.lo.y), max: Vec3::new(r.hi.x, r.base + STOREY, r.hi.y) });
         }
     }
 
     /// Every box at the level of the street that stops somebody on foot.
     pub fn grounded(&self) -> impl Iterator<Item = &Aabb> {
-        self.buildings.iter().flat_map(|b| self.boxes(b, 0..FLOORS)).filter(|s| !s.step && !s.heap && s.aabb.max.y > STEP && s.aabb.min.y < BODY).map(|s| &s.aabb)
+        self.buildings.iter().flat_map(|b| self.boxes(b, 0..FLOORS).filter(|s| !s.step && !s.heap && s.aabb.max.y > b.base + STEP && s.aabb.min.y < b.base + BODY)).map(|s| &s.aabb)
     }
 
     fn hit(&self, ray: &Ray, range: f32, last: u8) -> Option<(f32, usize, usize, &Body)> {
         let mut best = (range, None);
         for (i, b) in self.buildings.iter().enumerate() {
-            let whole = Aabb { min: Vec3::new(b.lo.x, -0.1, b.lo.y), max: Vec3::new(b.hi.x, b.top, b.hi.y) };
+            let whole = Aabb { min: Vec3::new(b.lo.x, b.base - 0.1, b.lo.y), max: Vec3::new(b.hi.x, b.top, b.hi.y) };
             if !whole.enter_ray(ray.origin, ray.dir).is_some_and(|t| t < best.0) {
                 continue;
             }
@@ -326,7 +353,7 @@ impl Town {
                 }
             }
             for (k, &(from, to)) in b.floors.iter().enumerate().take(last as usize + 1) {
-                let slab = Aabb { min: Vec3::new(b.lo.x, k as f32 * STOREY - 0.25, b.lo.y), max: Vec3::new(b.hi.x, (k + 1) as f32 * STOREY, b.hi.y) };
+                let slab = Aabb { min: Vec3::new(b.lo.x, b.base + k as f32 * STOREY - 0.25, b.lo.y), max: Vec3::new(b.hi.x, b.base + (k + 1) as f32 * STOREY, b.hi.y) };
                 if from == to || !slab.enter_ray(ray.origin, ray.dir).is_some_and(|t| t < best.0) {
                     continue;
                 }
@@ -338,6 +365,24 @@ impl Town {
             }
         }
         best.1.map(|(i, k, s)| (best.0, i, k, s))
+    }
+
+    /// Building that a ray meets, and how far, with only the floors that are drawn.
+    pub fn struck(&self, ray: &Ray, range: f32) -> Option<(f32, usize)> {
+        self.hit(ray, range, self.level.unwrap_or(FLOORS as u8)).map(|h| (h.0, h.1))
+    }
+
+    /// A building that is not there yet, from outside.
+    pub fn sketch(renderer: &mut Renderer, kind: Kind, at: Vec3, turn: u8, tint: [f32; 3]) {
+        let model = Mat4::from_rotation_translation(Quat::from_rotation_y(turn as f32 * std::f32::consts::FRAC_PI_2), at);
+        let radius = plan(kind).half.length() + STOREY * FLOORS as f32;
+        for k in 0..FLOORS as u8 {
+            for (part, tint) in [(Part::Shell, tint), (Part::Pane, [1.0; 3])] {
+                if let Some(m) = model::mesh(kind, k, part) {
+                    renderer.submit(MeshIndex(MeshId::ALL_COUNT + city_meshes::count() + m), InstanceRaw::new(model, [tint[0], tint[1], tint[2], 1.0]), at, radius);
+                }
+            }
+        }
     }
 
     /// Distance to the wall that stops a bullet.
@@ -362,7 +407,7 @@ impl Town {
         let at = ray.origin + ray.dir * t;
         let floor = |k: usize| {
             let p = Vec2::new(at.x, at.z).clamp(b.lo + 1.0, b.hi - 1.0);
-            Target::Floor(Vec3::new(p.x, k as f32 * STOREY, p.y))
+            Target::Floor(Vec3::new(p.x, b.base + k as f32 * STOREY, p.y))
         };
         if k == b.storeys as usize && b.sloped {
             return Some(floor(k - 1));
@@ -404,16 +449,28 @@ impl Town {
         let eye = renderer.camera_pos();
         let near = renderer.by_mode(NEAR);
         let far = self.far.map(|d| crate::game::graphics::object_reach(renderer, d));
+        let whole = self.whole_from.filter(|_| renderer.is_advanced() && !self.night && self.level.is_none()).map(|d| crate::game::graphics::object_reach(renderer, [d; 2]));
         let mut shown = (0, 0);
         for (i, b) in self.buildings.iter().enumerate() {
             let gap = b.gap(eye);
             if let Some((mesh, place)) = b.plain.filter(|_| b.wreck.is_none() && far.is_some_and(|d| gap > d)) {
-                let half = Vec3::new(b.hi.x - b.lo.x, b.top, b.hi.y - b.lo.y) * 0.5;
-                renderer.submit(mesh, place, Vec3::new(b.lo.x, 0.0, b.lo.y) + half, half.length() + 1.0);
+                let half = Vec3::new(b.hi.x - b.lo.x, b.top - b.base, b.hi.y - b.lo.y) * 0.5;
+                renderer.submit(mesh, place, Vec3::new(b.lo.x, b.base, b.lo.y) + half, half.length() + 1.0);
+                continue;
+            }
+            if let Some(mesh) = b.whole.filter(|_| b.wreck.is_none() && self.crowd[i] == 0 && self.cut.is_none_or(|c| c.0 != i) && whole.is_some_and(|d| gap > d)) {
+                let half = Vec3::new(b.hi.x - b.lo.x + 2.0, b.top - b.base + 1.0, b.hi.y - b.lo.y + 2.0) * 0.5;
+                let middle = Vec3::new((b.lo.x + b.hi.x) * 0.5, b.base + half.y, (b.lo.y + b.hi.y) * 0.5);
+                renderer.submit_static(mesh, b.instance, middle, half.length());
+                // Its shadow is still that of its floors, so that the kept one does not change
+                for (k, shell) in b.look.iter().enumerate().filter_map(|(k, l)| Some((k, l[0]?))) {
+                    let (center, radius) = b.around(k);
+                    renderer.submit_static_shadow(shell, b.instance, center, radius);
+                }
                 continue;
             }
             let cut = self.cut.filter(|c| c.0 == i).map(|c| c.1).or(self.level.filter(|l| *l < b.storeys));
-            let within = b.holds(Vec2::new(eye.x, eye.z), 0.0) && eye.y < b.storeys as f32 * STOREY;
+            let within = b.holds(Vec2::new(eye.x, eye.z), 0.0) && eye.y < b.base + b.storeys as f32 * STOREY;
             let mut floors = 0;
             if b.wreck.is_some() {
                 self.draw_wreck(b, renderer, cut, gap < NEAR_SQUAD);
@@ -422,12 +479,11 @@ impl Town {
                 let about = |j: u8| (k as i32 - j as i32).abs() <= 1;
                 let inside = match cut {
                     Some(c) => about(c),
-                    None if within => about((eye.y / STOREY) as u8),
+                    None if within => about(b.storey(eye.y) as u8),
                     None => gap < near || self.crowd[i] >> k & 1 == 1 && gap < NEAR_SQUAD,
                 };
                 let hidden = cut.is_some_and(|c| k > c as usize);
-                let center = Vec3::new((b.lo.x + b.hi.x) * 0.5, (k as f32 + 0.5) * STOREY, (b.lo.y + b.hi.y) * 0.5);
-                let radius = ((b.hi - b.lo) * 0.5 + 1.5).length() + STOREY * 0.7;
+                let (center, radius) = b.around(k);
                 let open = self.is_open(i, k);
                 if let Some(shell) = look[0].filter(|_| !open) {
                     if hidden {
@@ -444,7 +500,7 @@ impl Town {
                         renderer.submit_static(rooms, b.instance.with_color([1.0; 4]), center, radius);
                         floors += 1;
                     }
-                    let at = Vec3::new(b.at.x, 0.0, b.at.y);
+                    let at = Vec3::new(b.at.x, b.base, b.at.y);
                     for (_, (_, m)) in plan(b.kind).models.iter().enumerate().filter(|(n, m)| m.0 as usize == k && (!open || self.has_model(b, *n))) {
                         m.moved(at, b.turn).submit(renderer);
                     }
@@ -567,7 +623,7 @@ impl World {
     /// Highest that the feet get under the ceiling over somebody at `p`.
     pub fn ceiling(&self, p: Vec2, feet: f32) -> Option<f32> {
         match &self.town {
-            Some(town) => town.inside(Vec3::new(p.x, feet, p.y)).map(|(_, k)| (k + 1) as f32 * STOREY - 1.95),
+            Some(town) => town.inside(Vec3::new(p.x, feet, p.y)).map(|(i, k)| town.buildings[i].base + (k + 1) as f32 * STOREY - 1.95),
             None => self.city.as_ref().and_then(|c| c.ceiling(p, feet)),
         }
     }
@@ -575,8 +631,9 @@ impl World {
     /// Somebody at `p` is on a floor that is taken away to look inside a building.
     pub fn veiled(&self, p: Vec3) -> bool {
         self.town.as_ref().is_some_and(|t| {
-            let over = |k: u8| p.y > (k + 1) as f32 * STOREY - 1.0;
-            t.level.is_some_and(over) && t.at(Vec2::new(p.x, p.z)).is_some() || t.cut.is_some_and(|(i, k)| over(k) && t.buildings[i].holds(Vec2::new(p.x, p.z), 0.0))
+            let over = |b: &Building, k: u8| p.y > b.base + (k + 1) as f32 * STOREY - 1.0;
+            let at = Vec2::new(p.x, p.z);
+            t.level.is_some_and(|k| t.at(at).is_some_and(|i| over(&t.buildings[i], k))) || t.cut.is_some_and(|(i, k)| over(&t.buildings[i], k) && t.buildings[i].holds(at, 0.0))
         })
     }
 
@@ -840,7 +897,7 @@ pub(super) mod tests {
 
     pub fn all_within_reach(world: &World, mut nav: Nav, start: Vec2) {
         let town = world.town.as_ref().unwrap();
-        let reach = nav.floors.as_mut().unwrap().reach(Vec3::new(start.x, 0.0, start.y));
+        let reach = nav.floors.as_mut().unwrap().reach(Vec3::new(start.x, super::super::terrain_height(start.x, start.y), start.y));
         let mut lost = Vec::new();
         for p in &town.ports {
             if !reach(p.post) {
@@ -851,7 +908,7 @@ pub(super) mod tests {
             for k in 0..=b.storeys - b.sloped as u8 {
                 // Every corner of the floor
                 for c in [b.lo + 1.7, b.hi - 1.7, Vec2::new(b.lo.x + 1.7, b.hi.y - 1.7), Vec2::new(b.hi.x - 1.7, b.lo.y + 1.7)] {
-                    if !reach(Vec3::new(c.x, k as f32 * STOREY, c.y)) {
+                    if !reach(Vec3::new(c.x, b.base + k as f32 * STOREY, c.y)) {
                         lost.push(format!("{:?} {} floor {k} corner {c}", b.kind, b.at));
                     }
                 }
@@ -885,7 +942,7 @@ pub(super) mod tests {
         }
         assert!(blocked.is_empty(), "furniture in the place of the shooter:\n{}", blocked.join("\n"));
         for b in town.buildings.iter().filter(|b| b.storeys > 0) {
-            let corner = Vec3::new(b.lo.x - 2.0, 0.4, b.lo.y + 0.6);
+            let corner = Vec3::new(b.lo.x - 2.0, b.base + 0.4, b.lo.y + 0.6);
             assert!(town.trace(corner, Vec3::X, 5.0).is_some_and(|t| t < 2.5), "{:?}", b.kind);
         }
     }

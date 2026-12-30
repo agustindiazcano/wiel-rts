@@ -7,13 +7,14 @@
 //! add crate X Y Z TURN SCALE
 //! copy 44 X Y Z TURN SCALE  another one like prop 44
 //! ```
+use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
 use glam::{Vec2, Vec3};
 
 use super::palette::kit;
-use crate::game::custom::owns;
+use crate::game::custom::{folder, owns, MOST_MAPS};
 use crate::game::ids::MapId;
 use crate::game::mapfile::Layer;
 use crate::game::world::{Kit, StaticProp, World};
@@ -76,7 +77,96 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
     })
 }
 
-/// File of one of the maps made in the editor.
+/// Folder of one of the maps made in the editor.
+pub fn folder_path(dir: &Path, slot: usize) -> PathBuf {
+    dir.join(format!("custom{}", slot + 1))
+}
+
+/// Places where there is a map, in order.
+pub fn slots(dir: &Path) -> Vec<usize> {
+    let slot = |e: std::fs::DirEntry| {
+        let name = e.file_name().into_string().ok()?;
+        let name = name.strip_prefix("custom")?;
+        let digits = if e.path().join(folder::LAYER).exists() { name } else { name.strip_suffix(".txt")? };
+        let n = digits.parse::<usize>().ok().filter(|n| (1..=MOST_MAPS).contains(n) && n.to_string() == digits)?;
+        Some(n - 1)
+    };
+    let mut slots: Vec<usize> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(slot).collect();
+    slots.sort_unstable();
+    slots.dedup();
+    slots
+}
+
+/// The first place with nothing in it.
+pub fn free_slot(dir: &Path) -> Option<usize> {
+    (0..MOST_MAPS).find(|&k| !folder_path(dir, k).exists() && !slot_path(dir, k).exists())
+}
+
+/// Reads the folder of a map, or `None` if it has none yet.
+pub fn read_folder(dir: &Path, slot: usize) -> Option<Result<folder::Read, String>> {
+    let at = folder_path(dir, slot);
+    let text = match std::fs::read_to_string(at.join(folder::LAYER)) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) => return Some(Err(e.to_string())),
+    };
+    let bytes = |name| std::fs::read(at.join(name)).unwrap_or_default();
+    Some(folder::read(slot, &text, &bytes(folder::HEIGHTS), &bytes(folder::PAINT)))
+}
+
+/// Moves the folder of a map aside, so that another one takes its place. Nothing is deleted.
+pub fn set_aside(dir: &Path, slot: usize) -> std::io::Result<()> {
+    let at = folder_path(dir, slot);
+    if !at.exists() {
+        return Ok(());
+    }
+    let free = (1..).map(|n| at.with_extension(format!("bak{n}"))).find(|p| !p.exists());
+    std::fs::rename(&at, free.expect("there is always another number"))
+}
+
+/// The models of the author on a map that was made here, with their numbers.
+pub fn models(world: &World, sources: &[Source], layer: &Layer, numbers: &BTreeMap<usize, u32>) -> Vec<folder::Model> {
+    let own = |(i, prop): (usize, &StaticProp)| {
+        let Source::Kit(k) = sources.get(i.checked_sub(world.generated)?)? else { return None };
+        if prop.is_removed() || layer.owns_prop(i) {
+            return None;
+        }
+        let (at, was) = (prop.transform.position, k.build(prop.xz()));
+        Some(folder::Model {
+            id: folder::id(*numbers.get(&i)?),
+            model: k.name.into(),
+            pos: at.to_array(),
+            turn: prop.yaw() - was.yaw(),
+            scale: prop.transform.scale.max_element() / was.transform.scale.max_element(),
+        })
+    };
+    world.props.iter().enumerate().filter_map(own).collect()
+}
+
+/// Puts a saved model on the map, and says which number it has.
+pub fn put_model(m: &folder::Model, world: &mut World, sources: &mut Vec<Source>) -> Option<u32> {
+    let number = folder::number(&m.id)?;
+    let k = kit(&m.model)?;
+    let [x, y, z] = m.pos;
+    if [x, y, z, m.turn, m.scale].iter().any(|v| !v.is_finite() || v.abs() >= 5000.0) {
+        return None;
+    }
+    world.props.push(posed(k.build(Vec2::new(x, z)), [x, y, z, m.turn, m.scale])?);
+    sources.push(Source::Kit(k));
+    Some(number)
+}
+
+/// Turns, sizes and moves a model as `pose` wrote it.
+fn posed(mut prop: StaticProp, [x, y, z, turn, scale]: [f32; 5]) -> Option<StaticProp> {
+    prop.turn(turn);
+    if !(scale > 0.0 && prop.resize(scale)) {
+        return None;
+    }
+    prop.shift(Vec3::new(x, y, z));
+    Some(prop)
+}
+
+/// Older file of one of the maps made in the editor. It is read while the map has no folder, and never written.
 pub fn slot_path(dir: &Path, slot: usize) -> PathBuf {
     dir.join(format!("custom{}.txt", slot + 1))
 }
@@ -184,15 +274,7 @@ fn change(words: &[&str], world: &mut World, original: &[StaticProp], same_base:
         }
         Some(n)
     };
-    let posed = |mut prop: StaticProp| {
-        let [x, y, z, turn, scale] = numbers()?;
-        prop.turn(turn);
-        if !(scale > 0.0 && prop.resize(scale)) {
-            return None;
-        }
-        prop.shift(Vec3::new(x, y, z));
-        Some(prop)
-    };
+    let posed = |prop: StaticProp| posed(prop, numbers()?);
     match words[0] {
         "delete" => {
             let i = index()?;
@@ -232,6 +314,22 @@ pub fn store(path: &Path, text: &str, keep_old: bool) -> std::io::Result<()> {
     let temp = path.with_extension("tmp");
     std::fs::write(&temp, text)?;
     std::fs::rename(&temp, path)
+}
+
+/// Replaces several files that go together. All of them are written before the first one is replaced.
+pub fn store_all(dir: &Path, files: &[(&str, Vec<u8>)], keep_old: bool) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    for (name, bytes) in files {
+        std::fs::write(dir.join(format!("{name}.tmp")), bytes)?;
+    }
+    for (name, _) in files {
+        let path = dir.join(name);
+        if keep_old && path.exists() {
+            std::fs::copy(&path, dir.join(format!("{name}.bak")))?;
+        }
+        std::fs::rename(dir.join(format!("{name}.tmp")), &path)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

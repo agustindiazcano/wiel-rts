@@ -8,7 +8,7 @@ use super::tools::Tool;
 use super::ui::{covers, Act, FOOT, PANEL};
 use super::{Brush, Editor, Field, Grab, Listing, Pick, Request, What, POWERS, RADII};
 use crate::game::custom::dials::Dial;
-use crate::game::custom::{kind_named, plain, rules, Gear, Mark, Recipe, Set, Waves, BRIEF, NAME, SLOTS};
+use crate::game::custom::{kind_named, plain, rules, Gear, Mark, Recipe, Set, Waves, BRIEF, NAME};
 use crate::game::models::raycast_ground;
 use crate::game::workshop::{has_gear, has_gun, has_health};
 use crate::game::world::World;
@@ -295,7 +295,7 @@ impl Editor {
     pub(super) fn act(&mut self, world: &mut World, act: Act, back: bool) {
         self.commit(world);
         // The right button only goes back through values.
-        let turns = matches!(act, Act::Set(_) | Act::Gun | Act::Turn | Act::DraftSlot | Act::DraftSize | Act::DraftShape | Act::DraftGround | Act::DraftSeed);
+        let turns = matches!(act, Act::Set(_) | Act::Gun | Act::Turn | Act::DraftSize | Act::DraftShape | Act::DraftGround | Act::DraftSeed);
         if back && !turns {
             return;
         }
@@ -303,8 +303,7 @@ impl Editor {
             Act::Menu => self.request = Some(Request::Menu),
             Act::Play => self.request = Some(Request::Play),
             Act::New => {
-                self.list_names();
-                let slot = self.names.iter().position(|n| n.is_none()).unwrap_or(0);
+                let slot = self.free_slot();
                 self.show(Listing::New { slot, recipe: Recipe { seed: slot as u32 + 1, ..Recipe::default() } });
             }
             Act::Open => {
@@ -398,10 +397,9 @@ impl Editor {
                     self.request = self.import(&path).map(Request::Open);
                 }
             }
-            Act::DraftSlot | Act::DraftSize | Act::DraftShape | Act::DraftGround | Act::DraftSeed => {
-                if let Listing::New { slot, recipe } = &mut self.listing {
+            Act::DraftSize | Act::DraftShape | Act::DraftGround | Act::DraftSeed => {
+                if let Listing::New { recipe, .. } = &mut self.listing {
                     match act {
-                        Act::DraftSlot => *slot = (*slot + if back { SLOTS - 1 } else { 1 }) % SLOTS,
                         Act::DraftSize => recipe.size = recipe.size.next(back),
                         Act::DraftShape => recipe.shape = recipe.shape.next(back),
                         Act::DraftGround => recipe.ground = recipe.ground.next(back),
@@ -632,12 +630,19 @@ impl Editor {
     fn pick(&self, world: &World, cam: &TacticalCamera, mouse: Vec2, screen: Vec2, ground: Option<Vec2>) -> Option<Pick> {
         if let Some((made, at)) = world.made.as_ref().zip(ground) {
             let gap = |m: &Mark| m.pos.distance(at) - m.kind.reach();
-            let near = made.plan.marks.iter().map(gap).enumerate().min_by(|a, b| a.1.total_cmp(&b.1));
+            let near = made.plan.marks.iter().enumerate().filter(|(_, m)| m.plot().is_none()).map(|(k, m)| (k, gap(m))).min_by(|a, b| a.1.total_cmp(&b.1));
             if let Some((k, _)) = near.filter(|n| n.1 < 0.0) {
                 return Some(Pick::Mark(k));
             }
         }
-        world.pick_prop(&cam.screen_to_ray(mouse.x, mouse.y, screen.x, screen.y), REACH, &self.bounds).map(Pick::Prop)
+        // Then a model or a building, the one that is in front.
+        let ray = cam.screen_to_ray(mouse.x, mouse.y, screen.x, screen.y);
+        let wall = world.town.as_ref().and_then(|t| t.struck(&ray, REACH));
+        if let Some(i) = world.pick_prop(&ray, wall.map_or(REACH, |w| w.0), &self.bounds) {
+            return Some(Pick::Prop(i));
+        }
+        let marks = &world.made.as_ref()?.plan.marks;
+        marks.iter().enumerate().filter(|(_, m)| m.plot().is_some()).nth(wall?.1).map(|(k, _)| Pick::Mark(k))
     }
 
     fn use_hands(&mut self, world: &mut World, input: &InputState, cam: &TacticalCamera, screen: Vec2, ground: Option<Vec2>, click: bool, dt: f32) {

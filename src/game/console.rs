@@ -45,6 +45,7 @@ commands (one per line, '#' comments):
   lab balls N [X Z] | crates N [X Z] | blast X Y Z | gravity G | ice on|off | sleep on|off | backend rust|c17 | info   labs
   lab waves H | current X Z | whirl on|off [X Z] | style standard|golden|sapito   water lab
   town                         TOWN: list of buildings and how many insides are drawn
+  town far METERS|0            SNOW TOWN: from how far a house is a single mesh (0: never)
   stack [DOOR] | breach | entry       lines the squad up at a door (the closest one), sends it in, reports
   modellab act 0-11|golem 0-6|at SECONDS|turn DEGREES|play|car parked|siren|drive   MODEL LAB: what each model does (at stops the time there)
   hollow [stage 0-4|doors|count S]   HOLLOW STATION: goes to a stage of the mission, opens every door, reports
@@ -89,7 +90,8 @@ commands (one per line, '#' comments):
   allocs [FRAMES] [EVERY]      heap allocations per frame, and who makes one of every EVERY (feature alloc-meter)
   plants simple|detailed       trees and palms of PHOTOREAL: those of TOASTER or their own (default)
   abshaders ROUNDS DIR..       GPU time of shader folders, interleaved (use --gpu-timing --novsync)
-  omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels
+  omit PART..                  cost tests: leave out terrain grass props characters creatures sky pixels,
+                               or turn off prepass order (same image)
   crater X Z [POWER]           dig a crater, 1 being that of a charge (SNOW TOWN, EARTH OUTPOST, ANTARCTICA)
   ice crack|break X Z [R]      crack or open the ice of SNOW TOWN
   ice tank X Z                 leave a tank on it
@@ -173,7 +175,7 @@ commands (one per line, '#' comments):
   foe KIND X Z [alien]         one hostile by the name of its kind, facing the player and with ten times its health
   hurl N X Y Z  throws live hostile N alive, at that speed
   hit N ZONE DAMAGE [BULLETS]  the player shoots live hostile N in the head, torso or legs, whatever is in the hands
-  select all|none | order X Z [run] | follow   RTS squad commands
+  select all|none | order X Z [run] | follow [close|bounds|stay [METERS]] | hold | free   RTS squad commands
   editor on|off|undo|redo|save|delete|copy   map editor (`--maps DIR` sets the folder of saved maps)
   map made N                        opens map N of those made in the editor
   make new N SIZE TERRAIN GROUND [SEED]      creates it and opens the editor (small|medium|large|huge)
@@ -923,6 +925,10 @@ impl DebugConsole {
                     println!("[console] usage: garrison BUILDING FLOOR [windows]   (TOWN; the roof is one floor more)");
                 }
             }
+            "town" if parts.get(1) == Some(&"far") => match (&mut game.world.town, num(2)) {
+                (Some(town), d) => town.whole_from = d.filter(|d| *d > 0.0),
+                _ => println!("[console] this map has no buildings to enter"),
+            },
             "town" => match &game.world.town {
                 Some(town) => {
                     for (i, b) in town.buildings.iter().enumerate() {
@@ -1474,7 +1480,18 @@ impl DebugConsole {
                     game.order_cover(Vec2::new(x, z));
                 }
             }
-            "follow" => game.allies.command_follow_selected(),
+            // The selected soldiers hold their place and their cover, or may go up to a closer one
+            "hold" => game.allies.command_hold_selected(),
+            "free" => println!("[console] free {:?}", game.allies.toggle_free_selected()),
+            // follow | follow close|bounds|stay [METERS]
+            "follow" => match crate::game::squad::follow::Follow::ALL.into_iter().find(|f| parts.get(1).is_some_and(|p| f.name().eq_ignore_ascii_case(p))) {
+                Some(f) => {
+                    (game.allies.squad.follow, game.allies.squad.chosen) = (f, true);
+                    game.allies.squad.reach = num(2).unwrap_or(game.allies.squad.reach).clamp(5.0, 60.0);
+                    println!("[console] follow {} reach={:.0}", f.name(), game.allies.squad.reach);
+                }
+                None => game.allies.command_follow_selected(),
+            },
             "menu" => {
                 let page = parts.get(1).copied();
                 if page == Some("main") {
@@ -1709,7 +1726,7 @@ fn make_command(parts: &[&str], game: &mut Game) {
         return game.create_made((num(1).unwrap_or(1.0) as usize).saturating_sub(1), recipe);
     }
     let Some(made) = &game.world.made else {
-        println!("[console] not on a map made in the editor: map made 1-8, or make new 1-8 SIZE TERRAIN GROUND [SEED]");
+        println!("[console] not on a map made in the editor: map made N, or make new N SIZE TERRAIN GROUND [SEED]");
         return;
     };
     if word(0) == "info" {
@@ -1805,6 +1822,7 @@ fn key_code(name: &str) -> Option<KeyCode> {
         "v" => KeyCode::KeyV,
         "g" => KeyCode::KeyG,
         "f3" => KeyCode::F3,
+        "f4" => KeyCode::F4,
         "f6" => KeyCode::F6,
         "f8" => KeyCode::F8,
         "h" => KeyCode::KeyH,

@@ -90,7 +90,6 @@ pub enum Act {
     /// Rows of the lists that take the place of the panel.
     Slot(usize),
     File(usize),
-    DraftSlot,
     DraftSize,
     DraftShape,
     DraftGround,

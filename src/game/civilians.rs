@@ -45,6 +45,7 @@ enum State {
 }
 
 pub struct Civilian {
+    moves: crate::game::clip::Moves,
     pub pos: Vec2,
     vel: Vec2,
     yaw: f32,
@@ -154,6 +155,7 @@ impl Civilians {
         let k = self.list.len();
         let shade = self.rng.gen_range(0.86..1.08);
         self.list.push(Civilian {
+            moves: Default::default(),
             pos,
             vel: Vec2::ZERO,
             yaw,
@@ -355,7 +357,7 @@ impl Civilians {
             if matches!(c.state, State::Safe | State::Turned) || c.limp.is_some() {
                 continue;
             }
-            soldier::submit_soldier(renderer, &self.pose(c));
+            soldier::submit_moving(renderer, &self.pose(c), &c.moves);
         }
     }
 }

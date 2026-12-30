@@ -74,6 +74,8 @@ pub enum Part {
     Inside,
     /// Dark glass and closed doors, in place of the inside.
     Pane,
+    /// The whole house in one mesh, from afar.
+    Far,
     /// Never: the solid box of a model.
     Hidden,
     /// Never: the steps that stop bullets under a sloped roof.
@@ -1111,11 +1113,12 @@ fn roof_snow(b: &mut MeshBuilder, plan: &Plan) {
     }
 }
 
-/// Sloped roof of a plan: gables, boards, the snow over them and icicles.
-fn slopes(b: &mut MeshBuilder, plan: &Plan) {
+/// Sloped roof of a plan: gables, boards, the snow over them and icicles. `far` is the color of the
+/// gables when it is seen from afar, without the icicles.
+fn slopes(b: &mut MeshBuilder, plan: &Plan, far: Option<Rgb>) {
     let (y, h) = (plan.storeys as f32 * STOREY, plan.gable);
     let (x, z) = (plan.half.x + OUT, plan.half.y + OUT);
-    let (col, mat) = plan.wall;
+    let (col, mat) = (far.unwrap_or(plan.wall.0), plan.wall.1);
     b.mat(mat);
     for s in [-1.0f32, 1.0] {
         b.tri(v3(s * x, y, -z), v3(s * x, y, z), v3(s * x, y + h, 0.0), col, Vec3::X * s);
@@ -1143,6 +1146,10 @@ fn slopes(b: &mut MeshBuilder, plan: &Plan) {
             continue;
         }
         b.mat(MAT_SNOW);
+        if far.is_some() {
+            b.bx_rot(ridge + down * (reach * 0.5 - 0.05) + up * 0.25, v3(wide + 0.04, 0.26, reach + 0.10), tilt, SNOW);
+            continue;
+        }
         b.rbox_rot(ridge + down * (reach * 0.5 - 0.05) + up * 0.25, v3(wide + 0.04, 0.26, reach + 0.10), tilt, 0.09, SNOW);
         b.mat(MAT_ICE);
         let eave = ridge + down * reach;
@@ -1173,6 +1180,17 @@ static PLANS: LazyLock<[Plan; KINDS.len()]> = LazyLock::new(|| {
     })
 });
 
+/// Corners of what is solid of a building that looks to +Z, with its place in the middle.
+pub fn footprint(kind: Kind) -> (Vec2, Vec2) {
+    static ALL: LazyLock<Vec<(Vec2, Vec2)>> = LazyLock::new(|| {
+        let whole = |k: &Kind| {
+            plan(*k).pieces.iter().filter(|q| q.solid != Solid::No).fold((Vec2::ZERO, Vec2::ZERO), |(lo, hi), q| (lo.min(Vec2::new(q.lo.x, q.lo.z)), hi.max(Vec2::new(q.hi.x, q.hi.z))))
+        };
+        KINDS.iter().map(whole).collect()
+    });
+    ALL[kind as usize]
+}
+
 pub fn plan(kind: Kind) -> &'static Plan {
     &PLANS[kind as usize]
 }
@@ -1190,12 +1208,98 @@ static MESHES: LazyLock<Vec<(Kind, u8, Part)>> = LazyLock::new(|| {
                 }
             }
         }
+        if plan(kind).snow {
+            list.push((kind, 0, Part::Far));
+        }
     }
     list
 });
 
 pub fn count() -> usize {
     MESHES.len() + panels::count()
+}
+
+/// Color of the outer face of a wall of `shell` that looks to `out`, between two heights, with the shade that was baked in
+/// its vertices.
+fn shade(shell: &MeshData, plan: &Plan, out: Vec3, (y0, y1): (f32, f32)) -> Rgb {
+    let face = (plan.half + OUT).dot(Vec2::new(out.x.abs(), out.z.abs()));
+    let (mut sum, mut area) = (Vec3::ZERO, 0.0);
+    for t in shell.indices.chunks_exact(3) {
+        let v = [0, 1, 2].map(|k| &shell.vertices[t[k] as usize]);
+        let p = v.map(|v| Vec3::from(v.position));
+        let there = |p: Vec3| (p.dot(out) - face).abs() < 0.005 && p.y > y0 - 0.01 && p.y < y1 + 0.01;
+        let cross = (p[1] - p[0]).cross(p[2] - p[0]);
+        if v[0].color[3] == plan.wall.1 && p.into_iter().all(there) && cross.dot(out) > 0.0 {
+            let a = cross.length();
+            sum += v.map(|v| Vec3::from([0, 1, 2].map(|c| v.color[c] as f32 / 255.0))).iter().sum::<Vec3>() * (a / 3.0);
+            area += a;
+        }
+    }
+    if area > 0.0 { (sum / area).to_array() } else { plan.wall.0 }
+}
+
+/// The house from afar, all its floors at once: a box with its windows where they are, painted over the walls, and what
+/// sticks out enough to be seen. It leaves out the frames, the sills, the icicles and the letters.
+fn far(kind: Kind, plan: &Plan) -> MeshData {
+    let n = plan.storeys;
+    let face = plan.half + OUT;
+    let mat = plan.wall.1;
+    let mut b = MeshBuilder::new(mat);
+    let shells: Vec<_> = (0..n).filter_map(|k| mesh(kind, k, Part::Shell).map(build)).collect();
+    for out in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+        let (middle, side) = (out * v3(face.x, 0.0, face.y), out.cross(Vec3::Y) * v3(face.x, 0.0, face.y));
+        let tones: Vec<Rgb> = shells.iter().enumerate().map(|(k, shell)| shade(shell, plan, out, (k as f32 * STOREY, (k + 1) as f32 * STOREY))).collect();
+        for k in 0..tones.len() {
+            let at = |s: f32, k: usize| middle + side * s + Vec3::Y * k as f32 * STOREY;
+            let m = b.mark();
+            b.quad([at(-1.0, k), at(1.0, k), at(1.0, k + 1), at(-1.0, k + 1)], WHITE, out);
+            // From one floor to the next little by little
+            b.paint(m, |p, _, _| {
+                let next = if p.y > (k as f32 + 0.5) * STOREY { k + 1 } else { k.saturating_sub(1) };
+                lerp_rgb(tones[k], tones[next.min(tones.len() - 1)], 0.5)
+            });
+        }
+    }
+    // The roof with its hut and its chimney, and the porch and the drifts of below
+    let bulky = |p: &&Piece| p.storey == n && p.part != Part::Inside || p.storey == 0 && p.solid == Solid::No && p.mat != MAT_PLAIN && (p.hi - p.lo).max_element() > 1.65;
+    for p in plan.pieces.iter().filter(|p| matches!(p.part, Part::Shell | Part::Pane)).filter(bulky) {
+        b.mat(p.mat);
+        // A bit of the shade that corners have from near
+        let dim = if p.mat == MAT_SNOW { 1.0 } else { 0.75 };
+        b.bx((p.lo + p.hi) * 0.5, p.hi - p.lo, mul_rgb(p.col, dim));
+    }
+    if plan.gable > 0.0 {
+        let top = n as f32 * STOREY;
+        let col = mesh(kind, n, Part::Shell).map(build).map(|shell| shade(&shell, plan, Vec3::X, (top, top + plan.gable)));
+        slopes(&mut b, plan, col);
+    }
+    // Far enough from each other for the depth of a distant pixel
+    let mut paint = |lo: Vec3, hi: Vec3, out: Vec2, off: f32, mat: u8, col: Rgb| {
+        b.mat(mat);
+        let at = if out.x != 0.0 {
+            let x = out.x * (face.x + off);
+            [v3(x, lo.y, lo.z), v3(x, lo.y, hi.z), v3(x, hi.y, hi.z), v3(x, hi.y, lo.z)]
+        } else {
+            let z = out.y * (face.y + off);
+            [v3(lo.x, lo.y, z), v3(hi.x, lo.y, z), v3(hi.x, hi.y, z), v3(lo.x, hi.y, z)]
+        };
+        b.quad(at, col, v3(out.x, 0.0, out.y));
+    };
+    for o in &plan.openings {
+        paint(o.lo, o.hi, o.out, 0.03, MAT_PLAIN, plan.trim);
+        for p in plan.pieces.iter().filter(|p| p.part == Part::Pane && p.storey == o.storey) {
+            // The glass or the door of this hole, and its curtain
+            let c = (p.lo + p.hi) * 0.5;
+            if c.cmpge(o.lo).all() && c.cmple(o.hi).all() {
+                // They are in the shade of the wall
+                paint(p.lo, p.hi, o.out, if p.mat == MAT_CLOTH { 0.09 } else { 0.06 }, p.mat, mul_rgb(p.col, 0.7));
+            }
+        }
+        if plan.snow && !o.door {
+            paint(o.lo, v3(o.hi.x, o.lo.y + 0.12, o.hi.z), o.out, 0.12, MAT_SNOW, SNOW);
+        }
+    }
+    b.finish_raw()
 }
 
 /// Position of a mesh among those of the town.
@@ -1209,6 +1313,9 @@ pub fn build(k: usize) -> MeshData {
     }
     let (kind, storey, part) = MESHES[k];
     let plan = plan(kind);
+    if part == Part::Far {
+        return far(kind, plan);
+    }
     let mut b = MeshBuilder::new(MAT_PLAIN);
     for p in plan.pieces.iter().filter(|p| p.storey == storey && p.part == part) {
         b.mat(p.mat);
@@ -1219,7 +1326,7 @@ pub fn build(k: usize) -> MeshData {
         text(&mut b, w.s, w.at, w.right, Vec3::Y, w.h, w.col);
     }
     if plan.gable > 0.0 && storey == plan.storeys && part == Part::Shell {
-        slopes(&mut b, plan);
+        slopes(&mut b, plan, None);
     }
     if part == Part::Pane {
         return b.finish_raw();
@@ -1457,6 +1564,26 @@ mod tests {
             for p in &plan(kind).pieces {
                 assert!((p.hi - p.lo).min_element() > 0.0, "{kind:?}: {p:?}");
             }
+        }
+    }
+
+    /// From afar a house is one light mesh that fills the same place, so that the change does not show.
+    #[test]
+    fn far_houses_are_light_and_as_big_as_the_whole_ones() {
+        let around = |ids: &[usize]| {
+            let mut list = ids.iter().flat_map(|&k| build(k).vertices).map(|v| Vec3::from(v.position)).collect::<Vec<_>>();
+            let first = list.pop().unwrap();
+            list.into_iter().fold((first, first), |(lo, hi), p| (lo.min(p), hi.max(p)))
+        };
+        for kind in LODGES {
+            let far = mesh(kind, 0, Part::Far).unwrap();
+            let whole: Vec<_> = (0..=plan(kind).storeys).flat_map(|s| [mesh(kind, s, Part::Shell), mesh(kind, s, Part::Pane)]).flatten().collect();
+            let tris = |k: usize| build(k).indices.len() / 3;
+            let all: usize = whole.iter().map(|&k| tris(k)).sum();
+            println!("{kind:?}: {} tris against {all} in {} meshes", tris(far), whole.len());
+            assert!(tris(far) * 2 < all);
+            let ((a, b), (c, d)) = (around(&[far]), around(&whole));
+            assert!((a - c).abs().max_element() < 0.3 && (b - d).abs().max_element() < 0.3, "{kind:?}: {a} {b} against {c} {d}");
         }
     }
 

@@ -170,3 +170,56 @@ fn a_medic_leaves_alone_who_is_being_carried() {
     f.squad.release(0, Vec3::ZERO);
     assert!(f.until(6.0, |s| s.allies[0].is_up()));
 }
+
+#[test]
+fn rescuers_do_not_suicide_into_a_killzone_and_rescue_once_cleared() {
+    let mut f = Field::new(&[Role::Rifleman, Role::Rifleman]);
+    f.fell(0, Vec2::new(0.0, 4.0));
+    f.squad.allies[1].pos = Vec2::new(-5.0, 4.0);
+    // Three armed enemy soldiers covering the wounded marine in clear sight -> lethal killzone
+    for k in 0..3 {
+        f.zombies.settle(Vec2::new(8.0 + k as f32 * 2.0, 4.0 + k as f32), ZombieKind::Soldier, 0);
+    }
+    f.until(2.5, |s| s.allies[1].errand.is_some());
+    assert!(
+        f.squad.allies[1].errand.is_none(),
+        "rescuer should not volunteer to suicide into 3 armed enemies covering the wounded"
+    );
+    // Clear the killzone and add a medical vehicle -> now the rescuer should volunteer
+    f.zombies.reset();
+    f.squad.beds.push(Bed { door: Vec2::new(-10.0, 4.0), y: 0.0, vehicle: None });
+    assert!(
+        f.until(2.5, |s| s.allies[1].errand.is_some_and(|e| e.patient == 0)),
+        "once the killzone is cleared, the rescuer should volunteer"
+    );
+}
+
+#[test]
+fn medic_requests_smoke_for_hot_rescue_and_smoke_reduces_danger() {
+    let mut f = Field::new(&[Role::Rifleman, Role::Medic, Role::Rifleman]);
+    let spot = Vec2::new(0.0, 4.0);
+    f.fell(0, spot);
+    f.squad.allies[1].pos = Vec2::new(-14.0, 4.0);
+    f.squad.allies[2].pos = Vec2::new(-5.0, 4.0);
+    for k in 0..3 {
+        f.zombies.settle(Vec2::new(10.0 + k as f32 * 2.0, 4.0 + k as f32), ZombieKind::Soldier, 0);
+    }
+    let spot3 = Vec3::new(spot.x, 0.0, spot.y);
+    let hot_risk = f.zombies.danger_at(spot3, &f.world);
+    assert!(hot_risk >= 2.5, "killzone should be hot: {hot_risk}");
+
+    // Step once: medic queues a smoke request and the rifleman stays out of the killzone
+    f.until(0.5, |s| !s.smoke_requests.is_empty());
+    assert!(!f.squad.smoke_requests.is_empty(), "medic should request smoke before a hot rescue");
+    assert!(f.squad.allies[2].errand.is_none(), "rescuer should not rush in before smoke lands");
+
+    // Once smoke covers the casualty, ranged risk drops sharply and the rescuer volunteers
+    f.zombies.haze.push(crate::game::zombie::Haze { at: spot, radius: 7.0 });
+    let smoked_risk = f.zombies.danger_at(spot3, &f.world);
+    assert!(smoked_risk < hot_risk * 0.5, "smoke should cut ranged danger ({smoked_risk} vs {hot_risk})");
+    f.squad.beds.push(Bed { door: Vec2::new(-10.0, 4.0), y: 0.0, vehicle: None });
+    assert!(
+        f.until(2.5, |s| s.allies[2].errand.is_some_and(|e| e.patient == 0)),
+        "once smoked, the rescuer should volunteer for the rescue"
+    );
+}
