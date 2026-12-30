@@ -9,6 +9,9 @@
 - Craters: what their 7 ms are is still to be confirmed (see `PENDING.md`). `gpu_ms main` without pixels was 3.1 to 3.8 without craters and 3.2 to 3.5 with forty.
 - To measure on a PC that is shared: short samples in turns, compare the lowest ones, and watch for other games **while** it runs, not only before and after.
 
+## Grass without a pattern under the sun (2026-12-29, branch `fix/ground-shine`, `wiel_engine` `v0.1.24`)
+- The tiles that were still seen on the grass came from its shine, not its color. The soil turns matte from a few meters on, in every mode and on every map. Compared at 20 and 50 m over a made map in TOASTER and PHOTOREAL, and at 20 m in HIGH.
+
 ## Maps of the author in folders (2026-12-29, branch `feat/map-folders`)
 - Each map made in the editor is saved in `maps/custom<N>/` (`custom/folder.rs`): `human_layer.json`, `heights.r16` and `paint.r8`. Saving what an agent did leaves those three the same, byte by byte. The older `custom<N>.txt` opens as before and is never written; the first `SAVE` makes the folder. `EXPORT` still writes one `.txt` to share.
 - Up to 999 maps. `MY MAPS` lists the ones that exist, by pages, and a new one takes the first free number. Replacing one moves its folder to `.bak1`, `.bak2`...
