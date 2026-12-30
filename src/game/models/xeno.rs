@@ -199,3 +199,141 @@ pub fn build(lod: u8) -> MeshData {
     b.loft(&[blade(-0.08, 0.018, 0.018), blade(0.10, 0.016, 0.030), blade(0.24, 0.015, 0.072), blade(0.45, 0.012, 0.056), blade(0.75, 0.008, 0.030), blade(1.0, 0.001, 0.002)], 10, true, true);
     b.finish()
 }
+
+/// Acid-Spitter Xenomorph: cobra-hooded crested skull, swollen bioluminescent dorsal acid bladder,
+/// glowing cheek venom sacs, and a bulbous glowing venom tail tip. Shares `anim_xeno.wgsl` pivots.
+pub fn build_spitter(lod: u8) -> MeshData {
+    const ACID: Rgb = [0.42, 1.0, 0.16];
+    const ACID_HOT: Rgb = [0.72, 1.0, 0.35];
+    let mut b = MeshBuilder::with_lod(MAT_CHITIN, lod);
+
+    // --- Torso: sleeker waist flaring into a hunched, sac-laden thorax.
+    b.part(0);
+    b.loft(
+        &[
+            ry(0.0, 0.660, -0.045, 0.046, 0.050, LOW),
+            ry(0.0, 0.720, -0.040, 0.116, 0.090, MID),
+            ry(0.0, 0.800, -0.032, 0.120, 0.092, HI),
+            ry(0.0, 0.900, -0.018, 0.080, 0.072, LOW),
+            ry(0.0, 1.020, 0.006, 0.108, 0.098, MID),
+            ry(0.0, 1.160, 0.022, 0.152, 0.130, MID),
+            ry(0.0, 1.300, 0.018, 0.172, 0.124, HI),
+            ry(0.0, 1.400, 0.012, 0.125, 0.088, MID),
+            ry(0.0, 1.440, 0.014, 0.068, 0.062, LOW),
+        ],
+        14,
+        true,
+        true,
+    );
+    for s in [-1.0f32, 1.0] {
+        b.blob(v3(s * 0.100, 0.780, -0.015), v3(0.046, 0.064, 0.072), 2.5, Quat::from_rotation_z(s * 0.35), 10, HI);
+        b.tube_c(&[(v3(s * 0.030, 1.365, 0.085), 0.018, MID), (v3(s * 0.160, 1.385, 0.080), 0.022, HI), (v3(s * 0.275, 1.345, 0.045), 0.028, HI)], 7, true);
+        // Wide flared dorsal vent tubes framing the glowing acid bladder
+        let root = v3(s * 0.145, 1.300, -0.060);
+        let mid = root + v3(s * 0.12, 0.20, -0.18);
+        let tip = root + v3(s * 0.22, 0.34, -0.38);
+        b.tube_c(&[(root, 0.038, LOW), (mid, 0.034, HI), (tip, 0.028, MID)], 8, true);
+    }
+    // Glowing dorsal acid bladder & pressurized venom nodes (MAT_GLOW!)
+    b.mat(MAT_GLOW);
+    b.blob(v3(0.0, 1.240, -0.155), v3(0.115, 0.135, 0.110), 2.2, Quat::from_rotation_x(0.35), 12, ACID);
+    b.blob(v3(0.0, 1.050, -0.120), v3(0.078, 0.092, 0.078), 2.2, Quat::from_rotation_x(0.25), 10, ACID_HOT);
+    for s in [-1.0f32, 1.0] {
+        b.blob(v3(s * 0.095, 1.180, -0.115), v3(0.056, 0.074, 0.060), 2.2, Quat::from_rotation_z(-s * 0.3), 10, ACID_HOT);
+    }
+    b.mat(MAT_CHITIN);
+
+    // --- Head: flared cobra-like chitin crest + bulging glowing acid cheek sacs + open venom nozzle.
+    b.part(1);
+    b.tube_c(&[(v3(0.0, 1.360, 0.000), 0.068, LOW), (v3(0.0, 1.445, 0.042), 0.060, MID), (v3(0.0, 1.530, 0.085), 0.064, LOW)], 10, true);
+    let dome = [
+        (0.440f32, 1.545f32, 0.036f32, 0.030f32),
+        (0.360, 1.582, 0.082, 0.072),
+        (0.220, 1.618, 0.104, 0.092),
+        (0.040, 1.658, 0.112, 0.098),
+        (-0.160, 1.685, 0.106, 0.092),
+        (-0.360, 1.675, 0.086, 0.074),
+        (-0.520, 1.640, 0.040, 0.036),
+    ];
+    let rings: Vec<Ring> = dome.iter().map(|&(z, y, rx, ryy)| rz(0.0, y, z, rx, ryy, HI)).collect();
+    b.loft(&rings, 16, true, true);
+    // Flared cobra-hood crest ribs on both sides of the skull (instantly unmistakable silhouette!)
+    for s in [-1.0f32, 1.0] {
+        b.tube_c(
+            &[
+                (v3(s * 0.085, 1.585, 0.240), 0.022, HI),
+                (v3(s * 0.205, 1.635, 0.060), 0.032, HI),
+                (v3(s * 0.245, 1.665, -0.180), 0.028, MID),
+                (v3(s * 0.160, 1.655, -0.440), 0.014, LOW),
+            ],
+            8,
+            true,
+        );
+        b.tube_c(
+            &[
+                (v3(s * 0.075, 1.540, 0.280), 0.018, MID),
+                (v3(s * 0.170, 1.565, 0.040), 0.024, HI),
+                (v3(s * 0.190, 1.590, -0.240), 0.018, LOW),
+            ],
+            7,
+            true,
+        );
+    }
+    // Open lower jaw + fangs
+    b.loft(&[rz(0.0, 1.495, 0.120, 0.060, 0.032, LOW), rz(0.0, 1.462, 0.260, 0.056, 0.024, MID), rz(0.0, 1.448, 0.395, 0.034, 0.016, HI)], 10, true, true);
+    // Glowing neon-green venom cheek glands, throat sac & acid nozzle inside jaws!
+    b.mat(MAT_GLOW);
+    for s in [-1.0f32, 1.0] {
+        b.blob(v3(s * 0.115, 1.535, 0.160), v3(0.054, 0.048, 0.082), 2.2, Quat::from_rotation_y(s * 0.25), 10, ACID_HOT);
+    }
+    b.blob(v3(0.0, 1.440, 0.145), v3(0.062, 0.052, 0.068), 2.2, Quat::IDENTITY, 10, ACID);
+    b.blob(v3(0.0, 1.515, 0.365), v3(0.032, 0.026, 0.044), 2.0, Quat::IDENTITY, 8, ACID_HOT);
+    b.mat(MAT_CHITIN);
+
+    // --- Arms and legs (lean, agile skirmisher build)
+    for (k, s) in [-1.0f32, 1.0].into_iter().enumerate() {
+        let k = k as i8;
+        b.set_xf(if s > 0.0 { Mat4::IDENTITY } else { mirror_x() });
+        b.part(2 + k);
+        let (sh, el, wr) = (v3(0.300, 1.340, 0.040), v3(0.355, 1.010, -0.025), v3(0.330, 0.700, 0.055));
+        limb(&mut b, sh, el, 0.048, 0.032, 9);
+        limb(&mut b, el, wr, 0.036, 0.024, 9);
+        for f in (0..3).step_by(if b.detail() { 1 } else { 2 }) {
+            let z = -0.024 + f as f32 * 0.024;
+            let p = wr + v3(0.0, -0.065, z + 0.008);
+            b.tube_c(&[(p, 0.010, MID), (p + v3(0.006, -0.085, 0.032), 0.007, HI), (p + v3(-0.016, -0.155, 0.062), 0.0012, HI)], 6, true);
+        }
+
+        b.part(4 + k);
+        let (hip, kn, an, toe) = (v3(0.160, 0.760, -0.020), v3(0.200, 0.450, 0.170), v3(0.200, 0.170, -0.130), v3(0.192, 0.028, 0.060));
+        limb(&mut b, hip + v3(0.0, 0.020, 0.0), kn, 0.074, 0.042, 10);
+        limb(&mut b, kn, an, 0.048, 0.028, 9);
+        limb(&mut b, an, toe, 0.032, 0.026, 8);
+        for x in [-0.042f32, 0.042, 0.0].into_iter().take(if b.detail() { 3 } else { 2 }) {
+            b.tube_c(&[(toe, 0.020, MID), (toe + v3(x * 1.1, -0.008, 0.095), 0.012, HI), (toe + v3(x * 1.4, -0.026, 0.145), 0.0015, HI)], 6, true);
+        }
+    }
+    b.set_xf(Mat4::IDENTITY);
+
+    // --- Tail with bulbous glowing venom bulb at tip!
+    let root = |t: f32| v3(0.0, 0.780 + 0.080 * t, -0.180 - 0.970 * t);
+    let tip = |t: f32| v3(0.0, 0.860 + 0.240 * t.powf(1.2), -1.150 - 0.920 * t);
+    for (part, r0, r1, n, curve) in [(6i8, 0.076f32, 0.046f32, 8usize, &root as &dyn Fn(f32) -> Vec3), (7, 0.046, 0.022, 8, &tip)] {
+        b.part(part);
+        let n = if b.detail() { n } else { 3 };
+        let mut pts = Vec::with_capacity(n * 2 + 2);
+        if part == 6 {
+            pts.push((v3(0.0, 0.775, -0.060), 0.064, LOW));
+        }
+        for k in 0..=n * 2 {
+            let t = k as f32 / (n * 2) as f32;
+            let r = r0 + (r1 - r0) * t;
+            pts.push(if k % 2 == 0 { (curve(t), r * 0.76, LOW) } else { (curve(t), r * 1.04, HI) });
+        }
+        b.tube_c(&pts, 8, true);
+    }
+    b.part(7);
+    b.mat(MAT_GLOW);
+    b.blob(v3(0.0, 1.120, -2.140), v3(0.068, 0.062, 0.115), 2.1, Quat::from_rotation_x(0.28), 10, ACID_HOT);
+    b.finish()
+}

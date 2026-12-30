@@ -63,6 +63,7 @@ impl ZombieKind {
             Self::Shambler => if xeno { 85.0 } else { 70.0 },
             Self::Runner => if xeno { 65.0 } else { 58.0 },
             Self::Warrior => if xeno { 110.0 } else { 90.0 },
+            Self::Spitter => 92.0,
             Self::Brute => if xeno { 260.0 } else { 190.0 },
             // With all they wear
             Self::Soldier => 95.0,

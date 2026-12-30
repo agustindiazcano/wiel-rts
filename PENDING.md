@@ -3,6 +3,14 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Enemy AI (2026-12-30, PR #144)
+
+- [x] Enemy riflemen fight again: one bullet close by no longer pins them, they leave cover from where they cannot fire, and at most three take windows, only within the reach of their weapon.
+- [x] The squad chooses its cover as before (`Search::foe` is for hostiles). Aliens no longer climb out of the room they got into.
+- [ ] 🟡 With other seeds (`WIEL_SEED` 0 to 23) some tests still fail that never did before: `a_flanked_soldier_changes_sides_without_leaving_its_order` and `the_squad_and_the_riflemen_lean_out_of_corners` 6 of 24, `aliens_climb_a_wall_alone` 1 of 24. CI uses seed 0, which passes. Enemies in cover fire less, so the squad is hardly pushed.
+- [ ] 🟡 Aliens do twice the damage per second: two of them kill a player who stands still in about a second. Decide it by playing.
+- [ ] 🟡 `agustindiazcano/feat-alien-ai-movement` changes the same speeds, pounces and dodges: choose one of the two.
+
 ## After joining #114 to #117 (2026-12-29)
 
 - [ ] 🟡 The flash of the melta gun covers the whole screen in first person (`sandbox/weapon_fx_tour.txt`, HIGH, by day). Decide whether it stays.
@@ -251,7 +259,8 @@
   - [ ] **Fire Propagation & Material Consumption** (`fire.rs`, `hazards.rs`): wind-driven spread with BVH4 stone firebreaks, progressive charring & collapse of wood/fuel/trees, and water/rain extinction.
 
 ## Combat playtesting
-- [ ] Playtest the new Enemy AI Overhaul ([docs/AI_OVERHAUL_PLAN.md](docs/AI_OVERHAUL_PLAN.md)) by hand on `EARTH OUTPOST`, `LV-426`, `PROVING STATION`, and `SNOW TOWN` (flanking around fire lanes, tactical pauses, pack regrouping under heavy losses, material-aware barrier breaching, and soft-ground burrow ambushes).
+- [ ] Playtest the Enemy AI Phase A + B upgrades (fixed `goes_over` frontal climb bypass, LOS-occluded `TacticalGrid`, dual-side `prey_flank`/`prey_flank_r` pincer fields, HL2 attack/flank slots, 8-dir Context Steering in `steering.rs`, real `FlankCommit` + near-miss dodges + healthy alien cover-hopping + global burrow telegraphs) by hand on `LV-426`, `EARTH OUTPOST`, `PROVING STATION`, and `SNOW TOWN`.
+- [ ] Next AI phases: Friendly Squad AI Phases C & D (cover stillness, follow modes, bidirectional enemy-fire `TacticalGrid`, roles/formations, priority radio queue & tactical overlays).
 - [ ] Check the feel of rifle tracking, movement, corner peeks and alternating fire on EARTH OUTPOST and crowded maps with a keyboard and mouse.
 
 ## Omaha Beach

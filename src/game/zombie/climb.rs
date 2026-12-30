@@ -15,7 +15,7 @@ use crate::game::world::World;
 /// Highest wall that anybody gets over.
 const TOP: f32 = 4.6;
 /// Meters per second that an alien climbs, and somebody of a heap.
-const SCALE: f32 = 3.2;
+const SCALE: f32 = 5.6;
 const HAUL: f32 = 1.7;
 /// Edge that an infected pulls itself over.
 const PULL: f32 = 1.25;
@@ -32,7 +32,7 @@ const GRAVITY: f32 = 12.0;
 #[derive(Copy, Clone, Debug, Default)]
 pub(crate) struct Hold {
     /// Height of the edge that it is climbing to, and the way over it.
-    edge: Option<(f32, Vec2)>,
+    pub(super) edge: Option<(f32, Vec2)>,
     /// How long it has pressed against a wall, up to 1.
     pub press: f32,
     pub(super) fall: f32,
@@ -52,10 +52,12 @@ pub(super) struct Heap {
 }
 
 impl ZombieManager {
-    /// Climbs a wall by itself.
+    /// Climbs walls, crates, vehicles, and hive spires by itself (Xeno Shambler/Runner/Warrior & Mantis).
     pub(super) fn climber(&self, i: usize) -> bool {
         let kind = self.kind[i];
-        let agile = kind == ZombieKind::Mantis || kind.is_xeno(self.kin(i)) && matches!(kind, ZombieKind::Shambler | ZombieKind::Runner);
+        let agile = kind == ZombieKind::Mantis
+            || kind == ZombieKind::Spitter
+            || kind.is_xeno(self.kin(i)) && matches!(kind, ZombieKind::Shambler | ZombieKind::Runner | ZombieKind::Warrior);
         agile && !self.flesh[i].harm.crippled()
     }
 
@@ -103,6 +105,15 @@ impl ZombieManager {
         if !climber && !self.heaps(i) {
             return false;
         }
+        // Do not let straight-line obstacle climbing override active flanking or retreat schedules
+        // while far from the target or exposed to gunfire/view cones.
+        if climber && !nav.is_shut(self.position(i)) && rise <= CLAW_REACH {
+            let sched = self.mind[i].schedule;
+            if matches!(sched, crate::game::wits::ScheduleId::FlankCommit | crate::game::wits::ScheduleId::FallBack) {
+                self.flesh[i].hold.bold = false;
+                return false;
+            }
+        }
         let pos = self.position(i);
         let mut hold = self.flesh[i].hold;
         hold.look -= dt;
@@ -110,13 +121,20 @@ impl ZombieManager {
             hold.look = LOOK * (0.8 + 0.4 * self.tint_var[i]);
             let to = goal - pos;
             let d = to.length();
+            let hot_lane = nav.tactical.line_threat(pos, goal) >= 24;
             hold.bold = if nav.clear(pos, goal) && rise <= CLAW_REACH {
                 false
             } else if climber {
-                // Anything higher than it can climb makes it go around.
-                let eye = self.feet(i) + Vec3::Y * TOP;
-                let way = Vec3::new(to.x, 0.0, to.y) / d.max(0.1);
-                world.trace(eye, way, d.min(18.0)).is_none()
+                // Only vault straight over cover when shut in, target is elevated, or close/unwatched;
+                // otherwise let `chase()` route around the flank first!
+                let may_vault = rise > CLAW_REACH || nav.is_shut(pos) || (d < 10.5 && !hot_lane);
+                if may_vault {
+                    let eye = self.feet(i) + Vec3::Y * TOP;
+                    let way = Vec3::new(to.x, 0.0, to.y) / d.max(0.1);
+                    world.trace(eye, way, d.min(18.0)).is_none()
+                } else {
+                    false
+                }
             } else {
                 rise > CLAW_REACH && d < 5.0 || nav.is_shut(pos)
             };
@@ -131,7 +149,11 @@ impl ZombieManager {
         let (radius, feet) = (self.radius[i], self.feet(i).y);
         let mut hold = self.flesh[i].hold;
         let grounded = self.lift[i] <= 0.02 && hold.edge.is_none();
-        if self.storeys || grounded && !hold.bold {
+        // AvP flank-wall climbing: agile climbers scale walls, crates, trucks, and hive rocks
+        // along their FLANKING movement vector too—not only when charging dead straight!
+        let flanks = self.climber(i) && vel.length_squared() > 0.25;
+        let can_climb_flank = self.has_walls() && flanks;
+        if self.storeys || (grounded && !hold.bold && !can_climb_flank) {
             if let Some(y) = crate::game::soil::climb_out(pos, pos + vel * dt, feet, dt) {
                 self.lift[i] = y - terrain_height(pos.x, pos.y);
                 return pos;
@@ -166,9 +188,16 @@ impl ZombieManager {
         let thick = if self.lift[i] > 0.3 { radius.min(0.4) } else { radius };
         let p = world.resolve_circle_above(wish, thick, feet + STEP);
         let mut pressed = false;
-        if let Some(to) = goal.map(|g| (g - pos).normalize_or_zero()) {
+        let climb_dir = if flanks {
+            Some(vel.normalize_or_zero())
+        } else {
+            goal.map(|g| (g - pos).normalize_or_zero())
+        };
+        if let Some(to) = climb_dir {
             let into = (wish - p).normalize_or_zero();
-            if (wish - p).length() > 0.25 * vel.length() * dt && into.dot(to) > 0.2 {
+            // Only walls on the side of the prey: after a slash it would climb out of the room it had got into.
+            let inward = goal.is_none_or(|g| into.dot(g - pos) > 0.0);
+            if (wish - p).length() > 0.25 * vel.length() * dt && into.dot(to) > 0.2 && inward {
                 let ahead = pos + into * (radius + 0.35);
                 let edge = world.support(ahead, feet + TOP);
                 let rise = edge - feet;

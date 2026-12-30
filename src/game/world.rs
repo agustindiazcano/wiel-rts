@@ -193,6 +193,8 @@ pub struct World {
     pub plain_plants: bool,
     pub leaf_distance: f32,
     collider_grid: SpatialGrid,
+    /// Pre-indexed foliage/bush centers & radii `(pos_xz, radius_sq)` for zero-alloc `in_foliage` concealment checks.
+    foliage: Vec<(Vec2, f32)>,
     /// Props of the map as generated; the editor adds its own after them.
     pub generated: usize,
     /// Generated props that the editor leaves alone.
@@ -794,6 +796,7 @@ impl World {
             plain_plants: false,
             leaf_distance: 0.0,
             collider_grid: SpatialGrid::new(cell_for(arena_half_size, 2.0)),
+            foliage: Vec::new(),
             generated,
             fixed: Vec::new(),
             taken: Vec::new(),
@@ -822,6 +825,7 @@ impl World {
     /// Rebuilds what depends on where the props are: the grid of colliders and the grass around them.
     pub fn index_colliders(&mut self) {
         self.collider_grid.clear();
+        self.foliage.clear();
         for (idx, prop) in self.props.iter().enumerate() {
             if let Some(aabb) = &prop.collider {
                 self.collider_grid.insert_aabb(
@@ -829,6 +833,25 @@ impl World {
                     Vec2::new(aabb.min.x, aabb.min.z),
                     Vec2::new(aabb.max.x, aabb.max.z),
                 );
+            }
+            if matches!(
+                prop.mesh,
+                MeshId::Tree
+                    | MeshId::TreeLod
+                    | MeshId::DeadTree
+                    | MeshId::JungleTree
+                    | MeshId::Palm
+                    | MeshId::Fern
+                    | MeshId::GrassPatch
+                    | MeshId::StreetTree
+                    | MeshId::CapTree
+            ) {
+                let p = prop.transform.position;
+                let r = match prop.mesh {
+                    MeshId::Fern | MeshId::GrassPatch => 2.2_f32,
+                    _ => 3.0_f32,
+                };
+                self.foliage.push((Vec2::new(p.x, p.z), r * r));
             }
         }
         self.collider_grid.finalize();
@@ -996,6 +1019,37 @@ impl World {
         natural && self.resolve_circle(p, 0.55).distance_squared(p) < 0.04
     }
 
+    /// Whether `p` is a valid surprise ambush entry/exit: either soft natural ground (burrowing)
+    /// or a station/vault/refinery/city vent, grate, or wall-adjacent shadow.
+    pub fn ambush_spot(&self, p: Vec2) -> bool {
+        if self.soft_ground(p) {
+            return true;
+        }
+        if !self.walkable(p) || self.resolve_circle(p, 0.55).distance_squared(p) >= 0.04 {
+            return false;
+        }
+        let has_vents = matches!(
+            self.map_id,
+            MapId::Refinery
+                | MapId::Vault
+                | MapId::Hollow
+                | MapId::Blackstorm
+                | MapId::NeonCity
+                | MapId::WallStreet
+                | MapId::BigCity
+                | MapId::EmptyCity
+                | MapId::ProvingGround
+                | MapId::StationTest
+        );
+        // On station/city/vault maps, emerge near a wall, grate, or prop (within 4.2 m) for realistic vent ambushes.
+        has_vents && self.resolve_circle(p, 4.2).distance_squared(p) > 0.02
+    }
+
+    /// True if `p` is inside a bush, fern, grass patch, or under tree canopy (for `concealed` radar/visual stealth).
+    pub fn in_foliage(&self, p: Vec2) -> bool {
+        self.foliage.iter().any(|&(c, r2)| c.distance_squared(p) <= r2)
+    }
+
     /// Solid boxes around `p`. Some may come more than once.
     pub fn near(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
         if let Some(city) = &self.city {
@@ -1020,17 +1074,41 @@ impl World {
             }
         };
         if let Some(city) = &self.city {
-            return city.near(p, radius, close);
-        }
-        self.collider_grid.for_each_in_radius(p, radius, |idx| {
-            let prop = &self.props[idx];
-            if let Some(c) = prop.collider.as_ref().filter(|_| prop.blocks_bullets || is_low_wall(prop.mesh)) {
-                close(c);
+            city.near(p, radius, &mut close);
+        } else {
+            self.collider_grid.for_each_in_radius(p, radius, |idx| {
+                let prop = &self.props[idx];
+                if let Some(c) = prop.collider.as_ref().filter(|_| prop.blocks_bullets || is_low_wall(prop.mesh)) {
+                    close(c);
+                }
+            });
+            if let Some(town) = &self.town {
+                town.low_walls(p, radius, &mut close);
+                // Building exterior walls & corners on TOWN, SNOW TOWN, HOSPITAL SIEGE, and AMOEBA.
+                for wall in town.grounded() {
+                    close(wall);
+                }
             }
-        });
+        }
         self.loose_solids().for_each(&mut close);
-        if let Some(town) = &self.town {
-            town.low_walls(p, radius, &mut close);
+        // Parked & stationary vehicles (cars, trucks, APCs, ambulances, taxis) are valid cover on every map,
+        // including BIG CITY and WALL STREET.
+        for h in &self.hulls {
+            if h.vel.length_squared() < 0.25 && !h.queued && h.top >= 0.7 {
+                let fwd = h.ahead();
+                let right = Vec2::new(fwd.y, -fwd.x);
+                let c0 = h.xz() + fwd * h.front + right * h.half;
+                let c1 = h.xz() + fwd * h.front - right * h.half;
+                let c2 = h.xz() + fwd * h.back + right * h.half;
+                let c3 = h.xz() + fwd * h.back - right * h.half;
+                let min_xz = c0.min(c1).min(c2).min(c3);
+                let max_xz = c0.max(c1).max(c2).max(c3);
+                let box_h = Aabb {
+                    min: Vec3::new(min_xz.x, h.pos.y, min_xz.y),
+                    max: Vec3::new(max_xz.x, h.pos.y + h.top, max_xz.y),
+                };
+                close(&box_h);
+            }
         }
         self.built.near(p, radius, close);
     }

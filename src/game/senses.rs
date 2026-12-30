@@ -118,6 +118,7 @@ pub fn hostile(map: MapId, kind: ZombieKind, arm: WeaponKind) -> Senses {
     match kind {
         Soldier => soldier(arm),
         Shambler | Runner | Brute | Warrior if kind.is_xeno(map) => senses(23.0, 140.0, 0.85, 8.0),
+        Spitter => senses(26.0, 140.0, 0.85, 9.0),
         // The infected see and hear little, and forget soon.
         Shambler | Warrior => senses(15.0, 95.0, 0.50, 5.0),
         Runner => senses(18.0, 100.0, 0.60, 6.0),

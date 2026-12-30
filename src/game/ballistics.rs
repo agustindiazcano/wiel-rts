@@ -55,7 +55,8 @@ pub fn body(map: MapId, kind: ZombieKind) -> Body {
     let xeno = kind.is_xeno(map);
     let (head, torso, legs) = match kind {
         Runner if xeno => ([0.70, 0.85, 0.30], [0.62, -0.15, 0.66, 0.55, 0.30], [0.45, 0.28]),
-        Shambler | Runner | Brute | Warrior if xeno => ([1.44, 0.36, 0.28], [0.90, 0.00, 1.25, 0.18, 0.32], [0.76, 0.24]),
+        Shambler | Runner | Brute | Warrior | Spitter if xeno => ([1.44, 0.36, 0.28], [0.90, 0.00, 1.25, 0.18, 0.32], [0.76, 0.24]),
+        Spitter => ([1.44, 0.36, 0.28], [0.90, 0.00, 1.25, 0.18, 0.32], [0.76, 0.24]),
         Shambler | Runner | Brute | Warrior => ([1.58, 0.16, 0.19], [1.02, 0.03, 1.28, 0.08, 0.28], [0.90, 0.22]),
         Raptor => ([1.40, 1.05, 0.24], [1.05, -0.50, 1.15, 0.70, 0.30], [0.75, 0.26]),
         Rex => ([1.38, 1.22, 0.28], [1.04, -0.55, 1.06, 0.60, 0.34], [0.72, 0.34]),

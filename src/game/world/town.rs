@@ -434,6 +434,36 @@ impl Town {
         self.ports.iter().find(|w| !w.door && !w.gone && w.post.distance_squared(p) < 1.0).map(|w| w.out)
     }
 
+    /// Best unbroken building window within `max_dist` of `pos` that faces `threat` and is not in `taken`.
+    /// Zero-alloc: lets enemy soldiers enter buildings, hide inside, and fire out of windows!
+    pub fn best_window(&self, pos: Vec2, threat: Vec2, max_dist: f32, reach: f32, taken: &[Vec3]) -> Option<Vec3> {
+        let max_d2 = max_dist * max_dist;
+        let mut best: Option<(f32, Vec3)> = None;
+        for w in &self.ports {
+            if w.door || w.gone {
+                continue;
+            }
+            let p2 = Vec2::new(w.post.x, w.post.z);
+            let d2 = p2.distance_squared(pos);
+            if d2 > max_d2 {
+                continue;
+            }
+            let to_threat = threat - p2;
+            let td = to_threat.length();
+            if td < 6.5 || td > reach || w.out.dot(to_threat / td) < 0.25 {
+                continue;
+            }
+            if taken.iter().any(|t| t.distance_squared(w.post) < 1.5 * 1.5) {
+                continue;
+            }
+            let score = d2.sqrt() + (w.storey as f32) * 3.5;
+            if best.is_none_or(|b| score < b.0) {
+                best = Some((score, w.post));
+            }
+        }
+        best.map(|(_, p)| p)
+    }
+
     pub fn clear_crowd(&mut self) {
         self.crowd.fill(0);
     }
