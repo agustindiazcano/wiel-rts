@@ -2,6 +2,16 @@
 
 > **Last updated**: 2026-12-31
 
+## Stage 5: 500/2,000-enemy profiling and C-kernel candidate audit (2026-12-31, branch `perf/c-kernels-500-2000`)
+- Added `stage5_profile` (`#[ignore]` in `src/game/zombie.rs`) to profile all Stage 5 candidates on `wiel_physics v0.1.30` (`--profile iter`):
+  - **500 & 2,000 enemies**: total `ZombieManager::update` median `2.904 ms` (500) / `11.157 ms` (2,000) on the quieter run (vs `4.331 ms` / `15.234 ms` pre-C17), with C17 AVX2 `crowd_sep` taking `0.537–0.550 ms` (500) and `2.318–2.869 ms` (2,000). Remaining time is tactical AI/steering kept 100% in Rust.
+  - **Particles (`Effects::update`, full pools)**: `0.0024–0.0043 ms` median — far too small to justify C.
+  - **Vehicle rollover/collisions (`Vehicles::update`, 16 rolling/colliding)**: `0.0624–0.0887 ms` median — far too small to justify C.
+  - **Building fire (`Town::update_fires`, 5 Hz tick)**: `~0.20 ms/frame` amortized @ 60 Hz; pre-filtered non-combustible firebreak AABBs once per fire in `src/game/world/town/fire.rs` instead of scanning all panels per target. Does not justify a C kernel.
+  - **Flow-field BFS (`Nav::flood`, 288×288)**: replaced `VecDeque` + per-cell integer divisions with a flat `Vec<u32>` packing `(x | (y << 16))` in `src/game/nav.rs`. Clean idle-PC A B B A timing is still needed because the second run ran under heavy background CPU contention (`2000 enemies` rose 1.85×).
+  - **Line of sight**: stays in Rust per plan.
+- Verified `cargo check --all-targets` (0 new warnings), `nav::` 6/6, `world::town::fire::` 3/3, and `cargo build --profile iter` (`sandbox/out/stage5.exe`).
+
 ## Burning houses and improved floor destruction (2026-12-31, branch `feat/burning-houses-and-floors`)
 - Added `src/game/world/town/fire.rs`: panel-level fire simulation at 5 Hz with a strict `MAX_FIRES = 48` cap and spatial coalescing (`1.15 m`). Wood and furniture (`Stuff::Wood`, `Stuff::Soft`) ignite from flamethrowers, melta/incendiaries, ground fire pools and burning vehicles, darken progressively (`char` bands in `Wreck::redraw`), spread upward and downwind (including downwind to neighboring wooden houses), and collapse via `breach.rs` + `struts.rs` (a full wooden house burns down in ~2–3 min). Brick, concrete and metal never ignite and block radiant heat spread. Rain, water pools and the Fire Extinguisher put panel fires out.
 - Improved floor destruction (`models/town/panels.rs`, `world/town/breach.rs`, `ruins.rs`, `struts.rs`): smaller floor slab tiles (`FLOOR_TILE = 1.55 m`), jagged splintered shards along surviving panel edges bordering holes, wooden floor slabs that visibly sag and creak (`Sfx::HitWood`) before snapping, and `Town::weigh_floor` so heavy vehicles, the Breacher Exosuit or heavy creatures break weakened/upper wooden floors.
