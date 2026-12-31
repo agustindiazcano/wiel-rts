@@ -106,3 +106,20 @@ Same profiling build as P0. Twelve allies and 120 infected at the market entranc
 | B | 26.0–35.3 | 4.575 | 34.39 | 37.56 / 240.63 | 1261 | 446289 | 108, 96, 101 |
 
 Reject B. CPU time did not improve consistently. Even control repetitions ended with different survivors, so the FPS and GPU differences cannot establish a benefit. The main pass still accounts for most GPU time. Before further AI experiments, isolate map resets and compare targets and paths frame by frame. Nav::field already caches flow fields by destination. No additional cache was introduced without movement and invalidation coverage.
+
+## P2 fresh-view streaming (2026-12-31)
+
+PR #173 uses a preallocated min-priority queue only for fresh views. All three initial views loaded 59 blocks and 2,479 pieces with one shadow redraw. Median streaming time fell from 5.623 to 2.830 ms. Ordinary updates retain the original selection and stage budget.
+
+The local P0 release build alternated full scans and a heap in ABBAAB order on EMPTY CITY, with no squad or hostiles. At the same initial location the scan took 4.678, 5.623 and 7.531 ms. The queue took 2.479, 2.830 and 3.566 ms. This is City::stream time, excluding map generation and presentation. The gain is 2.793 ms (49.7%) on the median fresh view. Queue storage reserves one 16-byte entry per block on this machine, about 21.4 KiB including the surrounding ring. Lower block indices win equal distances.
+
+The following medians describe the broader experimental switch including ordinary updates. Times are in ms. The crossing covers 720 frames. The jump window starts after the first frame.
+
+| Route | Selector | FPS range | CPU update | GPU | p95 / p99 | WS MiB | B/frame |
+|---|---|---|---|---|---|---|---|
+| Crossing | Scan | 71.4–134.9 | 0.338 | 9.72 | 16.81 / 28.85 | 1256 | 9926 |
+| Crossing | Queue | 55.3–146.4 | 0.268 | 7.69 | 11.31 / 13.54 | 1253 | 9926 |
+| Jump recovery | Scan | 75.9–146.9 | 0.283 | 11.21 | 10.50 / 19.69 | 1255 | 7056 |
+| Jump recovery | Queue | 75.7–160.8 | 0.260 | 9.73 | 9.35 / 195.64 | 1254 | 7039 |
+
+Reject queueing every frame. The jump tail regressed and crossing FPS ranges overlap. The retained code leaves slot eviction, taken vehicles, shadows, the six stages and speculative work unchanged. It rebuilds the queue after eviction on each fresh view and uses the existing linear scan on all timed calls. The ordering test checks equal priorities against stable sorting and verifies capacity. Existing traversal tests exercise repeated fresh views, eviction and memory stability.
