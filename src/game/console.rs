@@ -1708,12 +1708,20 @@ fn agent_command(parts: &[&str], game: &mut Game) {
             let at = |i: usize| word(i).parse::<f32>().unwrap_or(0.0);
             game.obey("show", serde_json::json!({ "center": [at(1), at(2)], "across": at(3).max(10.0), "say": parts.get(4..).unwrap_or_default().join(" ") }))
         }
+        // A `.glb` and its name; with three numbers, the size of its solid box
+        "model" => {
+            let mut card = serde_json::json!({ "name": word(2) });
+            if let [x, y, z] = parts.iter().skip(3).filter_map(|p| p.parse::<f32>().ok()).collect::<Vec<_>>()[..] {
+                card["solid"] = serde_json::json!([x, y, z]);
+            }
+            game.change_models(card, |_| std::fs::read(word(1)).map(|glb| (glb, Vec::new())).map_err(|e| format!("{}: {e}", word(1))))
+        }
         // A file with a patch
         "apply" | "check" => match std::fs::read_to_string(word(1)).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
             Ok(with) => game.obey(word(0), with),
             Err(e) => Err(vec![e]),
         },
-        _ => return println!("[console] usage: agent apply|check FILE|undo|map|assets|selection|allow on|off|show X Z ACROSS TEXT|follow on|off|link"),
+        _ => return println!("[console] usage: agent apply|check FILE|model FILE.glb NAME [X Y Z]|undo|map|assets|selection|allow on|off|show X Z ACROSS TEXT|follow on|off|link"),
     };
     match answer {
         Ok(v) => println!("[console] agent {v}"),

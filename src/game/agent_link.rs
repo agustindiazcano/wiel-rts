@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::RenderStats;
 
+use super::crafted;
 use super::custom::{dials, Ground, KINDS, SETTINGS};
 use super::editor::{palette, Pick};
 use super::mapfile::ground;
@@ -164,7 +165,7 @@ impl Game {
         }
         // One per frame: each one may move the whole ground.
         let Some(r) = self.link.held.take().or_else(|| self.link.inbox.as_ref()?.try_recv().ok()) else { return };
-        if self.editor.active && self.editor.is_busy() && matches!(r.verb.as_str(), "apply" | "undo" | "play") {
+        if self.editor.active && self.editor.is_busy() && matches!(r.verb.as_str(), "apply" | "undo" | "play" | "model") {
             self.link.held = Some(r);
             return;
         }
@@ -225,6 +226,14 @@ impl Game {
                 }
                 Ok(json!({ "shown": true }))
             }
+            "model" if self.editor.active => {
+                // It was left in the folder of the link, never anywhere else.
+                let at = |name: &str, ext: &str| folder().join("models").join(format!("{name}.{ext}"));
+                self.change_models(with, |name| {
+                    let glb = std::fs::read(at(name, "glb")).map_err(|e| format!("the file of the model: {e}"))?;
+                    Ok((glb, std::fs::read(at(name, "json")).unwrap_or_default()))
+                })
+            }
             "undo" if self.editor.active => {
                 if self.editor.undo_patch(&mut self.world) {
                     Ok(json!({ "undone": true }))
@@ -246,10 +255,32 @@ impl Game {
                 Some("finish") => no("the map is not being played"),
                 _ => no("'action' is start or finish"),
             },
-            "selection" | "check" | "apply" | "undo" | "show" if trying => no("the author is playing the map: it can only be changed after FINISH"),
-            "selection" | "check" | "apply" | "undo" | "show" => no(CLOSED),
+            "selection" | "check" | "apply" | "undo" | "show" | "model" if trying => no("the author is playing the map: it can only be changed after FINISH"),
+            "selection" | "check" | "apply" | "undo" | "show" | "model" => no(CLOSED),
             _ => no("unknown order"),
         }
+    }
+
+    /// Takes a model for the map that is open, or takes it away with `remove`. `read` gives its `.glb` and its recipe.
+    pub(super) fn change_models(&mut self, with: Value, read: impl FnOnce(&str) -> Result<(Vec<u8>, Vec<u8>), String>) -> Answer {
+        if self.world.made.is_none() {
+            return no("only the maps made in the editor take models of their own");
+        }
+        if let Some(name) = with["remove"].as_str() {
+            if self.editor.uses(name) {
+                return no("that model was placed on the map since it was opened. Send another version of it with the same name instead");
+            }
+            if !crafted::remove(name) {
+                return no("this map has no model with that name");
+            }
+            self.editor.dirty = true;
+            return Ok(json!({ "removed": name }));
+        }
+        let card: crafted::Card = serde_json::from_value(with).map_err(|e| vec![format!("the model cannot be read: {e}")])?;
+        let kit = crafted::check_name(&card.name).and_then(|()| read(&card.name)).and_then(|(glb, recipe)| crafted::add(card, glb, recipe)).map_err(|e| vec![e])?;
+        let changed = self.editor.refit(&mut self.world, kit);
+        self.editor.say(format!("AI: NEW MODEL, {}", kit.label));
+        Ok(json!({ "prefab": kit.name, "is": kit.label, "solid": kit.solid.map(|s| s.to_array()), "changed_on_the_map": changed, "next": "place it with map_apply_patch, as a prop with this prefab" }))
     }
 
     fn describe_map(&self) -> Value {
@@ -307,7 +338,7 @@ impl Game {
 
     /// Whether the ground on the screen is the one of the map.
     fn ground_is_drawn(&self) -> bool {
-        self.world.made.as_ref().is_none_or(|m| m.land.stale == 0)
+        !crafted::is_waiting() && self.world.made.as_ref().is_none_or(|m| m.land.stale == 0)
     }
 
     /// Draws the frame of the window, and before it the picture that the agent waits for, from its own camera.

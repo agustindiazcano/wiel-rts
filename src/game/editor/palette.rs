@@ -1,6 +1,7 @@
 //! Models that the editor can place. Sizes and colliders are the ones that the maps use.
 use glam::Vec3;
 
+use crate::game::crafted;
 use crate::game::ids::MeshId;
 use crate::game::models::catalog;
 use crate::game::world::Kit;
@@ -117,12 +118,17 @@ pub fn page(k: usize) -> (&'static str, &'static [Kit]) {
     PAGES.get(k).copied().unwrap_or_else(|| catalog::page(k - PAGES.len()))
 }
 
-pub fn all() -> impl Iterator<Item = &'static Kit> {
+fn of_the_game() -> impl Iterator<Item = &'static Kit> {
     (0..PAGE_COUNT).flat_map(|k| page(k).1)
 }
 
+/// Those of the game, and those that were made for the map that is open.
+pub fn all() -> impl Iterator<Item = &'static Kit> {
+    of_the_game().chain(crafted::kits())
+}
+
 pub fn kit(name: &str) -> Option<&'static Kit> {
-    all().find(|k| k.name == name)
+    of_the_game().find(|k| k.name == name).or_else(|| crafted::kit(name))
 }
 
 #[cfg(test)]
