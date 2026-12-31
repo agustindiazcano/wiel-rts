@@ -339,30 +339,37 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                         0.0
                     };
                     (at, pen)
-                } else {
+                } else if !s.foe {
                     let mut chosen: Option<(Vec2, f32)> = None;
                     for off in [0.36, 0.54, 0.72, 0.96, 1.25] {
                         let cand = at + along * corner_sign * (half - t.abs() + off);
                         if in_other_hull(world, cand, None) || world.resolve_circle(cand, BODY).distance_squared(cand) > 0.04 {
                             continue;
                         }
-                        if !s.foe {
-                            if !between(c, s.threat, cand, ground, top) {
-                                chosen = Some((cand, 0.0));
-                                break;
-                            }
-                            if chosen.is_none() {
-                                chosen = Some((cand, 6.0));
-                            }
-                        } else {
-                            let peek_eye = Vec3::new(cand.x, terrain_height(cand.x, cand.y) + 1.45, cand.y);
-                            if world.in_sight(peek_eye, threat_chest) {
-                                chosen = Some((cand, 0.0));
-                                break;
-                            }
-                            if chosen.is_none() {
-                                chosen = Some((cand, 6.0));
-                            }
+                        if !between(c, s.threat, cand, ground, top) {
+                            chosen = Some((cand, 0.0));
+                            break;
+                        }
+                        if chosen.is_none() {
+                            chosen = Some((cand, 6.0));
+                        }
+                    }
+                    let Some(pair) = chosen else { continue };
+                    pair
+                } else {
+                    let mut chosen: Option<(Vec2, f32)> = None;
+                    for off in [0.36, 0.54, 0.72] {
+                        let cand = at + along * corner_sign * (half - t.abs() + off);
+                        if in_other_hull(world, cand, None) || world.resolve_circle(cand, BODY).distance_squared(cand) > 0.04 {
+                            continue;
+                        }
+                        let peek_eye = Vec3::new(cand.x, terrain_height(cand.x, cand.y) + 1.45, cand.y);
+                        if world.in_sight(peek_eye, threat_chest) {
+                            chosen = Some((cand, 0.0));
+                            break;
+                        }
+                        if chosen.is_none() {
+                            chosen = Some((cand, 6.0));
                         }
                     }
                     let Some(pair) = chosen else { continue };
