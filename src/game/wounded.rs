@@ -48,8 +48,6 @@ const GRACE: f32 = 1.5;
 const DRAIN: f32 = 0.65;
 /// A blow like this leaves nobody to treat: the end of a countdown, or the infection.
 const FATAL: f32 = 1000.0;
-/// How far somebody of the squad can come from.
-const CALL: f32 = 80.0;
 /// Share of what hands give to somebody standing that they give to the player on the ground.
 const TENDED: f32 = 0.3;
 /// Seconds that `R` is held to give up.
@@ -182,7 +180,7 @@ impl Player {
 
     /// Whether a blow of `amount` that leaves no health puts them on the ground instead of killing them.
     pub(super) fn falls_wounded(&mut self, amount: f32) -> bool {
-        if !self.help || amount >= FATAL || self.aboard.is_some() {
+        if !self.help || (self.role.is_some() && (amount >= FATAL || self.aboard.is_some())) {
             return false;
         }
         self.down = Some(Down { left: PLAYER_BLEEDS, grace: GRACE, tended: 0.0, drip: 0.0 });
@@ -197,6 +195,7 @@ impl Player {
     /// A hit on the ground. Returns whether it finishes them off.
     pub(super) fn hurt_down(&mut self, amount: f32) -> bool {
         let Some(d) = &mut self.down else { return false };
+        if self.role.is_none() && self.help { return false; }
         if amount < FATAL {
             if d.grace > 0.0 {
                 return false;
@@ -290,7 +289,7 @@ impl Game {
         let axis = |plus: [KeyCode; 2], minus: [KeyCode; 2]| plus.into_iter().any(key) as i32 as f32 - minus.into_iter().any(key) as i32 as f32;
         let dir = self.camera.forward_xz() * axis([KeyCode::KeyW, KeyCode::ArrowUp], [KeyCode::KeyS, KeyCode::ArrowDown])
             + self.camera.right_xz() * axis([KeyCode::KeyD, KeyCode::ArrowRight], [KeyCode::KeyA, KeyCode::ArrowLeft]);
-        let quits = self.player.down.is_some() && key(KeyCode::KeyR);
+        let quits = self.player.role.is_some() && self.player.down.is_some() && key(KeyCode::KeyR);
         let h = &mut self.helpless;
         h.dir = dir.normalize_or_zero();
         h.strokes += self.input.is_key_just_pressed(KeyCode::Space) as u32;
@@ -319,16 +318,29 @@ impl Game {
         self.off_feet().then(|| Drive { dir: if self.player.down.is_some() { self.helpless.dir } else { Vec2::ZERO }, ..Drive::default() })
     }
 
-    /// Whether somebody of the squad could come for the player.
-    fn somebody_left(&self) -> bool {
-        let p = self.player.position;
-        self.allies.allies.iter().any(|a| a.is_up() && a.seat.is_none() && a.climbing.is_none() && a.pos.distance(p) < CALL)
+    /// Keep control of the surviving squad even after a fatal scripted hit.
+    pub(super) fn retain_command(&mut self) {
+        if !self.player.is_dead() { return; }
+        let Some(i) = self.allies.allies.iter().position(|a| a.is_up() && a.seat.is_none() && a.climbing.is_none())
+            .or_else(|| self.allies.allies.iter().position(|a| a.is_up())) else { return };
+        self.vehicles.driving = None;
+        self.cabin = None;
+        self.player.aboard = None;
+        let a = &mut self.allies.allies[i];
+        self.player.trade_places(a);
+        self.player_order = None;
+        self.player_selected = false;
+        self.camera.target = self.player.world_pos();
+        if !self.camera.is_command() { self.toggle_command(); }
     }
 
-    /// The wounded player bleeds, gives up or stays alone.
     pub(super) fn update_wounded(&mut self, dt: f32) {
-        let free = !self.suit.on && self.cabin.is_none() && self.player.aboard.is_none() && self.player_climb.is_none() && self.elevator.is_none() && !self.lab.active;
-        self.player.help = self.player.down.is_some() || free && self.somebody_left();
+        self.player.help = self.allies.allies.iter().any(|a| a.is_up());
+        if self.player.down.is_some() && self.player.aboard.is_some() {
+            self.vehicles.driving = None;
+            self.cabin = None;
+            self.player.aboard = None;
+        }
         self.allies.leader_down = self.player.down.is_some();
         for k in 0..self.allies.stains.len() {
             let (at, dir) = self.allies.stains[k];
@@ -342,7 +354,7 @@ impl Game {
             self.effects.smear(at);
         }
         self.zombies.stains.clear();
-        let alone = self.player.down.is_some() && !self.somebody_left();
+        let alone = !self.player.help;
         let at = self.player.world_pos();
         let pdir = self.player.forward_xz();
         let Some(d) = &mut self.player.down else {
@@ -350,7 +362,7 @@ impl Game {
         };
         d.grace -= dt;
         d.tended -= dt;
-        if d.tended <= 0.0 {
+        if self.player.role.is_some() && d.tended <= 0.0 {
             d.left -= dt;
         }
         if d.drip > DRIP {
@@ -358,7 +370,7 @@ impl Game {
             self.gore.stain_drag(at, pdir, super::effects::BloodKind::Human);
             self.effects.smear(at);
         }
-        if d.left <= 0.0 || alone || self.helpless.quit >= GIVE_UP {
+        if alone || self.player.role.is_some() && (d.left <= 0.0 || self.helpless.quit >= GIVE_UP) {
             self.player.finish();
             self.helpless.quit = 0.0;
             self.allies.leader_down = false;
@@ -434,10 +446,14 @@ impl Game {
             let share = if treated { self.player.hp / REVIVE_AT } else { d.left / PLAYER_BLEEDS };
             ui::bar(r, [x, 0.312, w, 0.010], share.clamp(0.0, 1.0), if treated { ui::GREEN } else { ui::RED });
             text.clear();
-            let _ = write!(text, "{:.0} S", d.left.max(0.0).ceil());
+            if self.player.role.is_none() {
+                let _ = write!(text, "AWAITING REVIVAL");
+            } else {
+                let _ = write!(text, "{:.0} S", d.left.max(0.0).ceil());
+            }
             ui::center(r, text.as_str(), 0.5, 0.330, 0.022, ui::INK);
             if !self.camera.is_command() {
-                ui::keys_centered(r, &[("WASD", "CRAWL"), ("V", "COMMAND THE SQUAD"), ("HOLD R", "GIVE UP")], 0.5, 0.372, 0.0150);
+                ui::keys_centered(r, &[("WASD", "CRAWL"), ("V", "COMMAND THE SQUAD"), if self.player.role.is_none() { ("C", "CONTROL SELECTION") } else { ("HOLD R", "GIVE UP") }], 0.5, 0.372, 0.0150);
                 if self.helpless.quit > 0.0 {
                     ui::bar(r, [x, 0.404, w, 0.006], self.helpless.quit / GIVE_UP, ui::AMBER);
                 }

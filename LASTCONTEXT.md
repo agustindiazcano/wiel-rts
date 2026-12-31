@@ -12,6 +12,35 @@
 - Added 5 unit tests in `cover::tests` covering all five cover sources, added `sandbox/more_cover_tour.txt`, updated `docs/TACTICS.md`, `AGENTS.md` (parallel GitHub CI testing rule), `PENDING.md`, and `LASTCONTEXT.md`.
 - Next: step 6 (suppression and morale, behind a toggle until approved).
 
+## Squad control and infected behavior (2026-12-31)
+
+- See [CONTROLS.md](CONTROLS.md) for squad selection, hero recovery and dropship controls. The infected behavior plan is in [docs/ENEMIES.md](docs/ENEMIES.md). Run `sandbox/squad_control_tour.txt` to inspect a wounded hero, direct control and the cockpit in space. Unit marks no longer count against the agent prop budget.
+
+## Texture Lab (2026-12-31)
+
+- Launch with `texturelab`. From spawn, the north rows show Banana Pro, spectral and organic surfaces in order. The south pads show 26 editor grounds and 18 engine materials. Press R to reload and T to change lighting.
+- The lab reads `assets/textures/library/library.json` and the GLBs from disk. Regenerate with `python tools/textures/image_proc_gen.py --input assets/textures/library/banana --include-source-as banana_pro`. All rows use normal strength 6.8 and pack height in alpha at 512x512.
+- Engine v0.1.33 uses 12 to 32 parallax layers, depth scale 0.105 and ten shadow steps. The editor's ten new terrain brushes use procedural color and relief, separate from the gallery GLBs.
+- Run `sandbox/texture_lab_tour.txt` for the gallery and grazing-angle Hive Bone captures.
+
+## Live physics (2026-12-31, branch `feat/live-physics`)
+
+- The shared exposure pass in `hazards.rs` advances submersion once per tick for the player, allies and hostiles. The HUD shows remaining oxygen. Grounded movement uses `harm::footing` to apply traction and slope.
+- The ninth PHYSICS LAB desk runs a bounded SpaceFleet in local coordinates. Try `lab station zerog go`, then `lab station zerog start 1` or `start 2` for assist. Hub clean/reset includes the fleet.
+- `voyage 6dof on` enables manual HIVE WORLD dropship flight away from the deck. The arrow keys pitch and roll. The existing berth and flight boundaries still apply. The setting resets on a map change.
+- A lifted or toppled prop can leave a stale BVH leaf. When that leaf wins the trace, the collider grid resolves the next live blocker. A regression test places a second crate behind the first.
+- Ignore the first 5% of grade to preserve movement timing over small bumps. In tests, guard submissions from concurrent games to the engine pool's single shared job slot.
+- See [the TOASTER tour](sandbox/live_physics.txt) and [physics notes](docs/PHYSICS.md). The isolated engine benchmarks do not measure total game frame time.
+
+## 4-Wide Static BVH4 for World Raycasts (`wiel-engine v0.1.32`, 2026-12-31, branch `perf/bvh4-world-trace`)
+- Published and pinned `wiel-engine` `v0.1.32` (`30f517a`) adding `wiel_physics::bvh::Bvh4` (4-wide leaf-inline SAH BVH, zero-alloc stack traversal, bit-for-bit deterministic 1T & 4T `trace_batch_parallel` / `any_hit_batch_parallel`, pure-Rust & `wasm32`-compatible).
+- Wired `bullet_bvh: Bvh4` into `World::index_colliders` and `World::trace` (`src/game/world.rs`), replacing the diagonal `collider_grid.for_each_in_aabb` sweep with $O(\log N)$ 4-wide BVH traversal.
+- Measured on Intel i5-8365U (`--release`, `bvh4_bench`, 2,000 city boxes, 10,000 rays): `Bvh4::build` `10.42 ms`, `trace` 1T `36.12 ms` (`30.1×` vs brute), `trace_batch_parallel` 4T `14.91 ms` (`72.8×`), `any_hit_batch_parallel` 4T `8.42 ms` (`128.9×`); exact parity with brute force in both `--release` and `--no-default-features`.
+
+## 192×108 Hierarchical 8×8 HiZ CPU Occlusion Culling (`wiel-engine v0.1.31`, 2026-12-31, branch `perf/hiz-cpu-occlusion`)
+- Published and pinned `wiel-engine` `v0.1.31` (`728e99b`) upgrading CPU occlusion culling (`src/occlusion.rs`, wired in `src/renderer.rs`) from `96×54` scalar to `192×108` (4× finer resolution) with an L1-resident `24×14` (`8×8` tile) `tile_max` HiZ pyramid (`build_hierarchy()`), 8-wide unrolled span fill & row tests, and `hidden_batch` parallel query.
+- Measured on Intel i5-8365U (`--release`, `occlusion_bench`, 200 city buildings, 10,000 spheres): `0.356 ms` raster+HiZ, `1.041 ms` for 10,000 queries (`0.10 µs`/object), `6,392/10,000 (63.9%)` culled before reaching the Intel UHD 620 iGPU; 8/8 `occlusion` unit tests pass including `hierarchical_batch_matches_single_queries`.
+
 ## Burning houses and improved floor destruction (2026-12-31, branch `feat/burning-houses-and-floors`)
 - Added `src/game/world/town/fire.rs`: panel-level fire simulation at 5 Hz with a strict `MAX_FIRES = 48` cap and spatial coalescing (`1.15 m`). Wood and furniture (`Stuff::Wood`, `Stuff::Soft`) ignite from flamethrowers, melta/incendiaries, ground fire pools and burning vehicles, darken progressively (`char` bands in `Wreck::redraw`), spread upward and downwind (including downwind to neighboring wooden houses), and collapse via `breach.rs` + `struts.rs` (a full wooden house burns down in ~2–3 min). Brick, concrete and metal never ignite and block radiant heat spread. Rain, water pools and the Fire Extinguisher put panel fires out.
 - Improved floor destruction (`models/town/panels.rs`, `world/town/breach.rs`, `ruins.rs`, `struts.rs`): smaller floor slab tiles (`FLOOR_TILE = 1.55 m`), jagged splintered shards along surviving panel edges bordering holes, wooden floor slabs that visibly sag and creak (`Sfx::HitWood`) before snapping, and `Town::weigh_floor` so heavy vehicles, the Breacher Exosuit or heavy creatures break weakened/upper wooden floors.

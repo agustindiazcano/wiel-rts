@@ -410,6 +410,7 @@ fn map_from_args() -> Option<crate::game::ids::MapId> {
         "modellab" | "blender" => Some(MapId::ModelLab),
         "animlab" | "anim" => Some(MapId::AnimLab),
         "showcase" | "models" | "gallery" => Some(MapId::ModelShowcase),
+        "texturelab" | "texlab" | "textures" => Some(MapId::TextureLab),
         _ => None,
     })
 }

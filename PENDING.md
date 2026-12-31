@@ -3,6 +3,14 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Squad control and infected behavior (2026-12-31)
+
+- [x] Remove the editor unit cap in placement, agent layers and saved maps. Give infected a separate pursuit policy and restrict infected jumps to Runners. Support selection-based direct control, hero recovery and dropship fire.
+
+## Texture Lab (2026-12-31)
+
+- [x] Add the three gallery rows, ten procedural terrain brushes and 512x512 swatches with height in normal alpha. Pin Wiel Engine v0.1.33 for parallax and self-shadowing.
+
 ## Engine Physics Extraction (`wiel_physics` workspace crate, 2026-12-30, [docs/WIEL_PHYSICS_PLAN.md](docs/WIEL_PHYSICS_PLAN.md), [docs/PHYSICS.md](docs/PHYSICS.md))
 
 - [x] **Extract C17 SIMD physics kernels and generic Rust physics core into `wiel-engine/crates/wiel_physics`** ([docs/WIEL_PHYSICS_PLAN.md](docs/WIEL_PHYSICS_PLAN.md)):
@@ -12,7 +20,10 @@
 - [x] **Publish & pin `wiel-engine` tag for `wiel_physics`**: pushed and tagged `wiel-engine` `v0.1.29` and pinned `tag = "v0.1.29"` in `wiel-rts/Cargo.toml` with clean GitHub `Cargo.lock`.
 - [x] **C17 AVX2 Crowd Separation (`crowd_sep`), Zero-G 6-DoF `SpaceFleet`, Gameplay Physics Helpers & [docs/PHYSICS.md](docs/PHYSICS.md)**: wired `crowd_sep` into `ZombieManager::update`, wired `SpaceFleet` into `PHYSICS LAB` (`lab zerog|assist|zerog_gravity`), added `Status::submerge`/drowning, `slope_speed_mult`, `GroundSurface::traction` (`harm.rs`), `wind`/`frozen` ocean coupling (`lab/water.rs`), and 5-point `ride_waves_5pt` boat tilt (`vehicles.rs`).
 - [x] **Multithreaded C17 AVX2 Physics (`wiel-engine v0.1.30`) & Parallel Flow-Field Flood (`nav.rs`)**: persistent zero-alloc worker pool (`pool.rs`, bit-for-bit identical to 1T), `128×128` fine-grid `crowd_sep_parallel` (`3.39 ms` for 10,000 units = 26× faster than initial 5m Rust; `1.66 ms` for 5,000), `SpaceFleet::step_parallel`, `ragdolls_parallel`, and parallel base+flank/breach flood in `Nav::update_prey` for large maps (`span >= 128`).
-- [ ] 🟡 **Remaining physics wiring**: wire `Status::submerge`, `slope_speed_mult`, and `GroundSurface::traction` into `player.rs`, `allies.rs`, and `zombie.rs`; add a dedicated `ZERO-G ARENA` station desk in `PHYSICS LAB` and optional 6-DoF mode in `HIVE WORLD`.
+- [x] **192×108 Hierarchical 8×8 HiZ CPU Occlusion Culling (`wiel-engine v0.1.31`)**: 4× finer CPU occlusion buffer with L1-resident `24×14` `tile_max` pyramid and 8-wide unrolled row tests (`0.356 ms` raster+HiZ, `1.041 ms` for 10k queries, `63.9%` culled before reaching the iGPU).
+- [x] **4-Wide Static BVH4 for World Raycasts (`wiel-engine v0.1.32`)**: leaf-inline 4-wide SAH BVH (`wiel_physics::bvh::Bvh4`) wired into `World::index_colliders` and `World::trace` (`72.8×` `trace_batch_parallel` 4T, `128.9×` `any_hit_batch_parallel` 4T on 2,000 boxes × 10,000 rays).
+- [x] **Live physics** — Ground traction and slope response for the player, allies and hostiles, water exposure and oxygen HUD, ZERO-G ARENA desk in PHYSICS LAB and optional manual six-axis dropship flight in HIVE WORLD. See [the tour](sandbox/live_physics.txt).
+- [ ] **Follow-up** — Independent dive and EVA controls. Measure frame pacing with large crowds on rolling terrain before quoting a TOASTER unit limit.
 
 ## AI Training Maps & Playstyle Imitation (2026-12-30, [docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md))
 

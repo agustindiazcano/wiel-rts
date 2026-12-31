@@ -86,6 +86,36 @@ fn whoever_bled_too_much_or_is_treated_stays_where_they_are() {
 }
 
 #[test]
+fn direct_control_leaves_the_hero_revivable() {
+    let mut game = field(&[Role::Rifleman, Role::Medic, Role::Gunner, Role::Rifleman]);
+    game.player.take_damage(5000.0);
+    game.toggle_command();
+    game.player_selected = false;
+    for a in &mut game.allies.allies[..3] { a.selected = true; }
+    for a in &mut game.allies.allies[..2] { a.outfit = crate::game::soldier::Outfit::Marine; }
+    game.allies.allies[2].outfit = crate::game::soldier::Outfit::Officer;
+    game.input.handle_key(KeyCode::KeyC, true);
+    game.step(DT, 1280.0, 720.0);
+    assert!(game.camera.is_fps() && game.player.alive);
+    assert_eq!(game.player.role, Some(Role::Gunner));
+    assert_eq!(game.allies.allies.iter().filter(|a| a.is_up() && a.order_pos.is_none()).count(), 2);
+    assert!(game.allies.allies[3].order_pos.is_some());
+    let hero = &mut game.allies.allies[2];
+    assert!(hero.kit.role.is_none() && !hero.is_up());
+    assert!(hero.jab() && hero.is_up());
+}
+
+#[test]
+fn loss_of_a_controlled_soldier_transfers_command_to_a_survivor() {
+    let mut game = field(&[Role::Gunner, Role::Medic]);
+    game.player.trade_places(&mut game.allies.allies[0]);
+    game.player.finish();
+    game.step(DT, 1280.0, 720.0);
+    assert!(game.player.alive && game.camera.is_command());
+    assert!(game.allies.allies.iter().any(|a| a.vital.is_dead()));
+}
+
+#[test]
 fn alone_the_player_dies_as_always() {
     let mut game = field(&[]);
     assert!(game.player.take_damage(500.0));
@@ -117,7 +147,7 @@ fn without_a_medic_a_companion_does_it_slower() {
 }
 
 #[test]
-fn a_wounded_player_dies_if_finished_off_out_of_time_or_left_alone() {
+fn hero_remains_revivable_until_the_squad_is_lost() {
     let fallen = || {
         let mut game = field(&[Role::Rifleman]);
         // Up on their feet, but too far to arrive soon
@@ -128,26 +158,26 @@ fn a_wounded_player_dies_if_finished_off_out_of_time_or_left_alone() {
     let mut game = fallen();
     until(&mut game, GRACE + 0.1, |_| false);
     assert!(!game.player.is_dead() && !game.player.take_damage(10.0));
-    assert!(game.player.take_damage(90.0) && game.player.is_dead());
+    assert!(!game.player.take_damage(90.0) && game.player.down.is_some());
 
     let mut game = fallen();
     game.player.down.as_mut().unwrap().left = 0.05;
     until(&mut game, 0.2, |_| false);
-    assert!(game.player.is_dead());
+    assert!(game.player.down.is_some());
 
     let mut game = fallen();
     game.allies.hurt(0, 1e4);
     until(&mut game, 0.1, |_| false);
     assert!(game.player.is_dead());
 
-    // Not even the end of a countdown waits.
+    // Even a fatal hit leaves the hero revivable.
     let mut game = field(&[Role::Rifleman]);
     game.player.take_damage(1.0e6);
-    assert!(game.player.is_dead());
+    assert!(game.player.down.is_some());
 }
 
 #[test]
-fn the_player_crawls_and_gives_up_with_the_key_held() {
+fn the_hero_crawls_and_cannot_forfeit_the_squad() {
     let mut game = field(&[Role::Rifleman]);
     game.allies.allies[0].pos = Vec2::new(70.0, 0.0);
     game.player.take_damage(500.0);
@@ -163,12 +193,12 @@ fn the_player_crawls_and_gives_up_with_the_key_held() {
     assert!(!game.player.is_dead(), "a tap is not enough");
     // The same press does not start the battle again.
     until(&mut game, 1.5, |_| false);
-    assert!(game.player.is_dead() && game.zombies.kills == kills);
+    assert!(game.player.down.is_some() && game.zombies.kills == kills);
     game.input.handle_key(KeyCode::KeyR, false);
     until(&mut game, 0.1, |_| false);
     game.input.handle_key(KeyCode::KeyR, true);
     until(&mut game, 0.1, |_| false);
-    assert!(game.player.alive);
+    assert!(game.player.down.is_some());
 }
 
 #[test]
