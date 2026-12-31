@@ -3,6 +3,10 @@
 > **Last updated**: 2026-12-31
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
 
+## P2 fresh-view streaming
+
+PR #173 uses a preallocated min-priority queue only for fresh views. All three initial views loaded 59 blocks and 2,479 pieces with one shadow redraw. Median streaming time fell from 5.623 to 2.830 ms. Ordinary updates retain the original selection and stage budget.
+
 ## P1 visibility trial
 
 The TOWN doorway trial showed no repeatable CPU gain. No runtime change retained. Compare full snapshots before another combat trial. Navigation already shares fields by target cell. Movement constraints and obstacle revisions still need coverage before broader reuse.
