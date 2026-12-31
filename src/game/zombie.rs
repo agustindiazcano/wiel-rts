@@ -640,6 +640,15 @@ pub struct ZombieManager {
     /// Fixed-size urgent interrupt queue (zero alloc) for units just suppressed or hurt.
     urgent_think: [usize; 8],
     urgent_len: usize,
+    /// Batched C17 AVX2 crowd separation buffers (zero per-frame allocs in steady state).
+    pub crowd_mode: wiel_engine::physics::crowd::CrowdMode,
+    crowd_scratch: wiel_engine::physics::crowd::CrowdScratch,
+    crowd_active: Vec<u8>,
+    crowd_sep_x: Vec<f32>,
+    crowd_sep_z: Vec<f32>,
+    crowd_push_x: Vec<f32>,
+    crowd_push_z: Vec<f32>,
+    crowd_pack: Vec<u32>,
 }
 
 /// What the director of the stalker orders.
@@ -809,6 +818,14 @@ impl ZombieManager {
             frame_tick: 0,
             urgent_think: [0; 8],
             urgent_len: 0,
+            crowd_mode: wiel_engine::physics::crowd::CrowdMode::Linear,
+            crowd_scratch: wiel_engine::physics::crowd::CrowdScratch::with_capacity(cap),
+            crowd_active: Vec::with_capacity(cap),
+            crowd_sep_x: Vec::with_capacity(cap),
+            crowd_sep_z: Vec::with_capacity(cap),
+            crowd_push_x: Vec::with_capacity(cap),
+            crowd_push_z: Vec::with_capacity(cap),
+            crowd_pack: Vec::with_capacity(cap),
         };
         mgr.start_next_wave();
         mgr
@@ -1555,7 +1572,7 @@ impl ZombieManager {
                 let harpy = (0.06 + 0.04 * w).min(0.22);
                 pick(rng.gen(), &[(worm, ZombieKind::Worm), (sower, ZombieKind::Sower), (harpy, ZombieKind::Harpy), (0.28, ZombieKind::Amalgam), (0.18, ZombieKind::Runner)], ZombieKind::Shambler)
             }
-            MapId::EarthOutpost | MapId::StationTest | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::GraphicsLab | MapId::EffectsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase | MapId::Custom => match self.wave {
+            MapId::EarthOutpost | MapId::StationTest | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::GraphicsLab | MapId::EffectsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase | MapId::TextureLab | MapId::Custom => match self.wave {
                 1 => ZombieKind::Shambler,
                 2 => {
                     if rng.gen_bool(0.28) {
@@ -1907,6 +1924,45 @@ impl ZombieManager {
         let urgent_buf = self.urgent_think;
         self.urgent_len = 0;
 
+        // Batched C17 AVX2 crowd separation + soft dispersion + pack count (1 call per tick).
+        if len > 0 {
+            if self.crowd_active.len() < len {
+                self.crowd_active.resize(len, 0);
+                self.crowd_sep_x.resize(len, 0.0);
+                self.crowd_sep_z.resize(len, 0.0);
+                self.crowd_push_x.resize(len, 0.0);
+                self.crowd_push_z.resize(len, 0.0);
+                self.crowd_pack.resize(len, 0);
+            }
+            for idx in 0..len {
+                self.crowd_active[idx] = u8::from(self.fights(idx));
+            }
+            let c_params = wiel_engine::physics::crowd::CrowdParams {
+                mode: self.crowd_mode,
+                crowd_radius: 2.6,
+                pack_radius: 5.0,
+                height_limit: BODY,
+                stiffness: 4.5,
+            };
+            let mut c_out = wiel_engine::physics::crowd::CrowdOut {
+                sep_x: &mut self.crowd_sep_x[..len],
+                sep_z: &mut self.crowd_sep_z[..len],
+                crowd_x: &mut self.crowd_push_x[..len],
+                crowd_z: &mut self.crowd_push_z[..len],
+                pack_near: &mut self.crowd_pack[..len],
+            };
+            wiel_engine::physics::crowd::crowd_sep(
+                &c_params,
+                &self.pos_x[..len],
+                &self.pos_z[..len],
+                &self.lift[..len],
+                &self.radius[..len],
+                &self.crowd_active[..len],
+                &mut c_out,
+                &mut self.crowd_scratch,
+            );
+        }
+
         // Compute steering & separation forces over tightly packed SoA slices.
         let blend = 1.0 - (-8.0 * dt).exp();
         let yaw_blend = (10.0 * dt).min(1.0);
@@ -2149,7 +2205,14 @@ impl ZombieManager {
             let mut crowd_z = 0.0_f32;
             let mut heap = climb::Heap::default();
             let (off, heading) = (self.off_ground(i) || self.flesh[i].hold.press > 0.0, Vec2::new(self.yaw[i].sin(), self.yaw[i].cos()));
-            if lod == 0 || (lod == 1 && (i + self.frame_tick as usize) % 2 == 0) {
+            if !off {
+                if lod == 0 || (lod == 1 && (i + self.frame_tick as usize) % 2 == 0) {
+                    sep_x = self.crowd_sep_x[i];
+                    sep_z = self.crowd_sep_z[i];
+                    crowd_x = self.crowd_push_x[i];
+                    crowd_z = self.crowd_push_z[i];
+                }
+            } else if lod == 0 || (lod == 1 && (i + self.frame_tick as usize) % 2 == 0) {
                 self.grid.for_each_in_radius(pos - self.grid_at, sep_radius, |j| {
                     if j == i || j >= len || !self.fights(j) {
                         return;

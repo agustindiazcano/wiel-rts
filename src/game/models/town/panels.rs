@@ -132,6 +132,17 @@ pub struct Panels {
     pub signs: Vec<(u8, u16, usize)>,
     /// What holds what.
     pub struts: Struts,
+    /// CSR adjacency list of structural neighbors for splintered-edge queries.
+    adj_first: Vec<u32>,
+    adj_to: Vec<u16>,
+}
+
+impl Panels {
+    pub fn neighbors(&self, i: usize) -> &[u16] {
+        let a = self.adj_first[i] as usize;
+        let b = self.adj_first[i + 1] as usize;
+        &self.adj_to[a..b]
+    }
 }
 
 static CUT: [OnceLock<Panels>; KINDS.len()] = [const { OnceLock::new() }; KINDS.len()];
@@ -194,9 +205,10 @@ fn cut(kind: Kind) -> Panels {
         }
         floors[k as usize].1 = list.len() as u32;
     }
-    let mut p = Panels { list, floors, models, flights, signs: Vec::new(), struts: Struts::default() };
+    let mut p = Panels { list, floors, models, flights, signs: Vec::new(), struts: Struts::default(), adj_first: Vec::new(), adj_to: Vec::new() };
     hang(&mut p, plan);
-    p.struts = struts(&p.list);
+    let (s, adj_first, adj_to) = struts(&p.list);
+    (p.struts, p.adj_first, p.adj_to) = (s, adj_first, adj_to);
     p
 }
 
@@ -329,7 +341,7 @@ fn hang(p: &mut Panels, plan: &Plan) {
 }
 
 /// Who holds whom: resting on something costs nothing, and hanging from the side of something costs one.
-fn struts(list: &[Panel]) -> Struts {
+fn struts(list: &[Panel]) -> (Struts, Vec<u32>, Vec<u16>) {
     let mut edges: Vec<(u16, u16, u8)> = Vec::new();
     for i in 0..list.len() {
         for j in 0..i {
@@ -364,7 +376,21 @@ fn struts(list: &[Panel]) -> Struts {
         s.limit[i] = if *d == struts::NEVER { struts::NEVER } else { (d + 1).max(HANG) };
     }
     s.feet = feet.iter().zip(&s.limit).map(|(f, l)| if *f != struts::GONE && *l == struts::NEVER { struts::ROOTED } else { *f }).collect();
-    s
+    let mut adj_first = vec![0u32; list.len() + 1];
+    for &(from, _, _) in &edges {
+        adj_first[from as usize + 1] += 1;
+    }
+    for i in 0..list.len() {
+        adj_first[i + 1] += adj_first[i];
+    }
+    let mut adj_to = vec![0u16; edges.len()];
+    let mut cursor = adj_first.clone();
+    for &(from, to, _) in &edges {
+        let k = &mut cursor[from as usize];
+        adj_to[*k as usize] = to;
+        *k += 1;
+    }
+    (s, adj_first, adj_to)
 }
 
 // ---------------------------------------------------------------------------------- meshes

@@ -680,7 +680,7 @@ impl Town {
             if q.beam && q.shape == Shape::Block {
                 let mut splinters = 0u8;
                 let qmid = q.middle();
-                for &nb in p.struts.neighbors(n) {
+                for &nb in p.neighbors(n) {
                     let j = nb as usize;
                     if w.hp[j] > 0.0 || splinters >= 2 {
                         continue;
