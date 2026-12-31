@@ -108,6 +108,7 @@ pub struct Lab {
     pub step_ms: f32,
     /// 6-DoF Zero-G / tunable-gravity spacecraft fleet (Diaz-Cano Tech. 8 + Inverse-Archimedes 3D).
     pub fleet: SpaceFleet,
+    arena: bool,
     pub space_params: SpaceParams,
 }
 
@@ -130,6 +131,7 @@ impl Default for Lab {
             frames: Frames::default(),
             blast_scale: 1.0,
             step_ms: 0.0,
+            arena: false,
             fleet: SpaceFleet::with_capacity(256),
             space_params: SpaceParams { bounds_half: 180.0, ..SpaceParams::default() },
         }
@@ -159,7 +161,7 @@ impl Lab {
         self.solver.water = None;
         self.solver.clear();
         self.ragdolls.clear();
-        self.fleet.clear();
+        self.clear_fleet();
         self.solver.wells.clear();
         self.solver.walker = None;
         self.behind = 0.0;
@@ -384,9 +386,22 @@ impl Lab {
                 Vec3::new(160.0, 160.0, 120.0),
                 1.1,
             );
-            self.fleet.set_controls(idx, Vec3::new(0.0, 0.0, 0.2), Vec3::ZERO);
+            if !self.arena || self.space_params.assist > 0.0 {
+                self.fleet.set_controls(idx, Vec3::new(0.0, 0.0, 0.2), Vec3::ZERO);
+            }
         }
         self.fleet.len()
+    }
+
+    fn clear_fleet(&mut self) {
+        self.fleet.clear();
+        self.arena = false;
+        self.space_params = SpaceParams { bounds_half: 180.0, ..SpaceParams::default() };
+    }
+
+    pub fn launch_in_chamber(&mut self, count: usize) -> usize {
+        if self.arena { self.clear_fleet(); }
+        self.spawn_zero_g_fleet(CHAMBER.at, count)
     }
 
     pub fn set_zero_g_assist(&mut self, assist: f32) {
@@ -421,7 +436,7 @@ impl Lab {
     pub fn census(&self) -> (usize, usize, usize) {
         let (n, asleep) = self.solver.census();
         let people = self.ragdolls.len();
-        (n + people, asleep + people - self.ragdolls.moving(), self.solver.len())
+        (n + people + self.fleet.len(), asleep + people - self.ragdolls.moving(), self.solver.len())
     }
 
     /// Keys of the lab. `aim` is what the cursor or the sights point at. Returns where something blew up.
@@ -504,10 +519,12 @@ impl Lab {
             if !self.fleet.is_empty() {
                 self.space_params.dt = STEP;
                 let mut wells = [SpaceWell { at: Vec3::ZERO, strength: 0.0, reach: 0.0 }; 8];
-                let wc = self.solver.wells.len().min(wells.len());
+                let wc = if self.arena { 0 } else { self.solver.wells.len().min(wells.len()) };
                 for (dst, src) in wells[..wc].iter_mut().zip(&self.solver.wells) {
                     *dst = SpaceWell { at: src.at, strength: src.strength, reach: src.reach };
                 }
+                #[cfg(test)]
+                let _job = crate::game::PHYSICS_JOB.lock().unwrap();
                 self.fleet.step_parallel(crate::game::workers(), &self.space_params, &wells[..wc]);
             }
             let ms = start.elapsed().as_secs_f32() * 1e3;
@@ -566,7 +583,11 @@ impl Lab {
         }
         self.ragdolls.render(renderer, k, |_, _| true);
         for i in 0..self.fleet.len() {
-            let at = self.fleet.pos(i);
+            let mut at = self.fleet.pos(i);
+            if self.arena {
+                let center = stations::STATIONS[stations::ZERO_G].at;
+                at += Vec3::new(center.x, 12.0, center.y);
+            }
             let rot = self.fleet.rot(i);
             let m = Mat4::from_scale_rotation_translation(Vec3::splat(1.1), rot, at);
             renderer.submit(MeshId::DroneGun, InstanceRaw::new(m, [0.75, 0.90, 1.0, 1.0]), at, 1.2);

@@ -28,8 +28,6 @@ pub const COOLDOWN: f32 = 10.5;
 pub const MOST: usize = 3;
 /// Chance that somebody who has the distance to leap does it, and seconds until it thinks about it again.
 const RUNNER_ODDS: f32 = 0.35;
-const WARRIOR_ODDS: f32 = 0.12;
-const SHAMBLER_ODDS: f32 = 0.04;
 pub const RETHINK: f32 = 4.0;
 /// Share of the odds that is left when somebody is already on top, or on its way.
 pub const JOINING: f32 = 0.5;
@@ -66,12 +64,21 @@ pub struct Pounce {
 /// Chance that one of this species leaps when it has the distance: 0 for those that never do.
 pub fn odds(kind: ZombieKind, xeno: bool, infects: bool, hunter: bool) -> f32 {
     match kind {
+        _ if infects && kind != ZombieKind::Runner => 0.0,
         _ if capable(kind, xeno, hunter) => 1.0,
         ZombieKind::Runner if infects => RUNNER_ODDS,
-        ZombieKind::Warrior if infects => WARRIOR_ODDS,
-        ZombieKind::Shambler if infects => SHAMBLER_ODDS,
         _ => 0.0,
     }
+}
+
+#[test]
+fn only_infected_runners_pounce() {
+    use ZombieKind::*;
+    for kind in [Shambler, Warrior, Brute, Amalgam] {
+        assert_eq!(odds(kind, false, true, false), 0.0);
+    }
+    assert!(odds(Runner, false, true, false) > 0.0);
+    assert!(odds(Warrior, true, false, false) > 0.0);
 }
 
 /// Whether this creature species lives by its pounce-and-pin attack.

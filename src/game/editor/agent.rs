@@ -13,7 +13,7 @@ use serde_json::json;
 
 use super::file::{self, Source};
 use super::{palette, Change, Editor, Pick, Step};
-use crate::game::custom::{kind_named, Made, Mark, Plan, What, MOST_MARKS};
+use crate::game::custom::{kind_named, Made, Mark, Plan, What};
 use crate::game::mapfile::brush::{self, Site};
 use crate::game::mapfile::ground::Cells;
 use crate::game::mapfile::schema::{Entity, File, Patch, Type, VERSION};
@@ -242,11 +242,8 @@ impl Editor {
             }
         }
         let left = |f: fn(&Entity) -> bool| there.iter().filter(|e| f(e) && !gone.contains(&e.id) && !upsert.iter().any(|u| u.id == e.id)).count() + upsert.iter().filter(|e| f(e)).count();
-        if left(|_| true) > MOST {
-            wrong.push(format!("the layer takes {MOST} entries"));
-        }
-        if others.count() + left(|e| e.what == Type::Unit) > MOST_MARKS {
-            wrong.push(format!("the map takes {MOST_MARKS} units, lights and effects, with those of the author"));
+        if left(|e| e.what != Type::Unit) > MOST {
+            wrong.push(format!("the layer takes {MOST} non-unit entries"));
         }
         if wrong.is_empty() { Ok((upsert, gone)) } else { Err(wrong) }
     }
@@ -537,12 +534,10 @@ impl Editor {
                     seen.push(e.id.clone());
                     wrong.len() == n
                 });
-                entities.truncate(MOST);
-                let room = MOST_MARKS - world.made.as_ref().map_or(0, |m| m.plan.marks.len()).min(MOST_MARKS);
-                let mut units = 0;
+                let mut props = 0;
                 entities.retain(|e| {
-                    units += (e.what == Type::Unit) as usize;
-                    e.what != Type::Unit || units <= room
+                    props += usize::from(e.what != Type::Unit);
+                    e.what == Type::Unit || props <= MOST
                 });
                 let baked = std::fs::read_to_string(cells_path(&path)).unwrap_or_default();
                 let report = self.put(world, entities, &[], &baked);

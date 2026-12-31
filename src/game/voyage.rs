@@ -101,7 +101,6 @@ impl Voyage {
         (self.on, self.landed, self.crossing) = (true, false, None);
     }
 
-    #[cfg(test)]
     pub fn crossing(&self) -> bool {
         self.crossing.is_some()
     }
@@ -251,6 +250,7 @@ impl Game {
             _ => return false,
         };
         self.voyage.crossing = None;
+        if let Some(fleet) = &mut self.vehicles.six_dof { fleet.clear(); }
         self.vehicles.list[v].warp(to, yaw);
         self.world_changed = true;
         if self.cabin.is_none() && self.vehicles.driving.is_none() {
@@ -383,6 +383,9 @@ impl Game {
         let mut color = cold;
         if in_space(at) {
             if aloft {
+                if self.vehicles.six_dof.is_some() && self.vehicles.driving.is_some() && !on_deck(at) {
+                    let _ = write!(text, "6-DOF   ");
+                }
                 let far = (1.0 - progress(at)) * WAY;
                 let eye = self.camera.eye_position();
                 self.mark_place(renderer, planet.name(), eye + Vec3::new(TOWARD.x * 0.94, DOWNWARD, TOWARD.y * 0.94) * 900.0, far * 10.0, cold);
@@ -459,6 +462,37 @@ mod tests {
         game.input.handle_key(key, true);
         run(game, seconds);
         game.input.handle_key(key, false);
+    }
+
+    #[test]
+    fn dropship_cannon_fires_in_space_and_respects_cooldown() {
+        let mut game = aboard_ship();
+        game.take_controls(0);
+        assert!(game.jump_voyage("space", 40));
+        game.input.left_down = true;
+        game.step(0.016, 1280.0, 720.0);
+        assert!(!game.effects.tracers.is_empty());
+        let delay = game.vehicles.list[0].cannon_delay;
+        assert!(delay > 0.0);
+        game.step(0.016, 1280.0, 720.0);
+        assert!(game.vehicles.list[0].cannon_delay < delay);
+    }
+
+    #[test]
+    fn manual_space_flight_rotates_and_warp_clears_spin() {
+        let mut game = aboard_ship();
+        game.take_controls(0);
+        assert!(game.jump_voyage("space", 40));
+        game.vehicles.six_dof = Some(wiel_engine::physics::space::SpaceFleet::with_capacity(1));
+        let start = game.vehicles.list[0].pos;
+        held(&mut game, KeyCode::ArrowLeft, 0.4);
+        assert!(game.vehicles.list[0].roll.abs() > 0.05);
+        held(&mut game, KeyCode::ArrowUp, 0.4);
+        let ship = &game.vehicles.list[0];
+        assert!(ship.rotation().mul_vec3(Vec3::Z).y > 0.05);
+        assert!(ship.pos.distance(start) > 1.0);
+        assert!(game.jump_voyage("sky", 0));
+        assert!(game.vehicles.six_dof.as_ref().unwrap().is_empty());
     }
 
     #[test]

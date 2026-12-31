@@ -35,6 +35,14 @@ The senses say how far each hostile perceives; its level says what it does with 
 
 Closing in from the sides also happens outside stealth. Searching only matters in stealth, and to the stalker. `tactics` counts the hostiles of each level.
 
+## Infected behavior plan
+
+1. **Detect.** Keep existing sight and hearing gates. Only score targets that pass detection. Prefer reachable, standing prey. Footsteps can draw several infected toward the same target.
+2. **Pursue.** Shamblers and Warriors press toward nearby prey. Brutes and Amalgams favor larger targets. Runners react most strongly to footsteps. Infected do not use an opponent's reload state or facing to choose a victim.
+3. **Navigate.** Ordinary infected walk around obstacles or pile up at a wall. Only the infected Runner can vault or hide briefly under heavy fire.
+4. **Attack.** Only the Runner attempts a jumping pin, with a 35% chance per eligible attempt and a cooldown. Other infected attack on foot. Aliens and animal predators keep their separate leap rules. Armed soldiers retain tactical targeting and cover.
+5. **Verify.** Check the infected target scores, pounce rules, heap navigation and squad rescue tests after changing these behaviors.
+
 ## Combat AI behaviors (`dodge.rs`, `pounce.rs`, `zombie.rs`)
 - Infected shamblers and runners steer around a body blocking the front of the crowd when the side path is clear. A lone shambler keeps a direct route.
 - Social predators wait up to 2.5 seconds for nearby packmates. Heavy beasts press the center and alien runners take the widest flanks, turning inward as they approach.

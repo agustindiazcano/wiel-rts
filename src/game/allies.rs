@@ -655,6 +655,7 @@ impl Ally {
     /// Nobody will raise it, bury it nor carry it: there is no body.
     pub fn tear(&mut self) {
         self.succumb();
+        if self.kit.role.is_none() { return; }
         // Its belongings fall to the ground before it goes off the list.
         self.vital = Vital::Dead(0.2);
         (self.torn, self.load, self.fall) = (true, 0.0, 1.0);
@@ -670,7 +671,12 @@ impl Ally {
 
     /// The infection takes it: nobody can raise it any more.
     pub fn succumb(&mut self) {
-        self.vital = Vital::Dead(CORPSE_TIME);
+        self.vital = if self.kit.role.is_none() {
+            self.load = 0.0;
+            Vital::Down(BLEED_OUT)
+        } else {
+            Vital::Dead(CORPSE_TIME)
+        };
         (self.hp, self.selected, self.burst) = (0.0, false, 0);
     }
 
@@ -1200,6 +1206,7 @@ impl AllyManager {
                 true
             }
             Vital::Down(t) => {
+                if a.kit.role.is_none() { return false; }
                 *t -= damage * 0.65;
                 a.hit_flash = 1.0;
                 if *t <= 0.0 {
@@ -1684,10 +1691,11 @@ impl AllyManager {
 
             // Behind cover nobody gets pushed out of it, and whoever has a job squeezes past the others.
             let sep = if ally.brain.hold || ally.brain.supporting { Vec2::ZERO } else if ally.brain.goal == Goal::Cover || (ally.work.is_some() || ally.brain.post.is_some()) && ally.vel.length() < 1.2 { sep * 0.15 } else { sep };
-            let desired_vel = dodge_vel.unwrap_or(seek_vel + sep);
-            let blend = if dodge_vel.is_some() { 1.0 - (-22.0 * dt).exp() } else { accel };
+            let (grip, pace) = super::harm::footing(world.map_id, ally.pos, ally.lift, seek_vel);
+            let desired_vel = dodge_vel.unwrap_or(seek_vel * pace + sep);
+            let blend = if dodge_vel.is_some() { 1.0 - (-22.0 * dt).exp() } else { accel * grip };
             let vel = self.velocities[i].lerp(desired_vel, blend);
-            let max_vel = dodge_vel.map_or(top_speed, |v| top_speed.max(v.length()));
+            let max_vel = dodge_vel.map_or(top_speed * pace, |v| top_speed.max(v.length()));
             let vel_sq = vel.length_squared();
             let clamped_vel = if vel_sq > max_vel * max_vel {
                 vel * (max_vel / vel_sq.sqrt())

@@ -38,6 +38,7 @@ pub const CRASH: usize = 4;
 pub const CRUSHING: usize = 5;
 pub const RAGDOLLS: usize = 6;
 pub const GRAB: usize = 7;
+pub const ZERO_G: usize = 8;
 
 /// Stairs of RAGDOLLS, from the first step: how many, and how long, tall and wide each one is. They go up towards +X
 /// to a landing of `LANDING` meters.
@@ -46,7 +47,7 @@ pub const LANDING: f32 = 4.0;
 /// What the people of RAGDOLLS wear, in turns.
 const CLOTHES: [Outfit; 6] = [Outfit::Marine, Outfit::Worker, Outfit::MarineF, Outfit::Garrison, Outfit::ScientistM, Outfit::Policewoman];
 
-pub const STATIONS: [Station; 8] = [
+pub const STATIONS: [Station; 9] = [
     Station {
         name: "PYRAMIDS",
         at: Vec2::new(3.5, 20.0),
@@ -111,6 +112,14 @@ pub const STATIONS: [Station; 8] = [
         desk: Vec2::new(-120.0, -100.0),
         starts: &["TIDY UP"],
         dial: Dial { name: "STRENGTH", steps: [0.5, 1.0, 2.0, 4.0, 8.0], first: 1 },
+    },
+    Station {
+        name: "ZERO-G ARENA",
+        at: Vec2::new(60.0, -60.0),
+        half: Vec2::splat(14.0),
+        desk: Vec2::new(60.0, -43.0),
+        starts: &["DRIFT", "ASSIST"],
+        dial: Dial { name: "SHIPS", steps: [4.0, 8.0, 16.0, 32.0, 64.0], first: 2 },
     },
 ];
 /// The general desk comes after those of the stations.
@@ -259,6 +268,7 @@ impl Desks {
 }
 
 pub fn station_named(name: &str) -> Option<usize> {
+    if name.eq_ignore_ascii_case("zerog") { return Some(ZERO_G); }
     STATIONS.iter().position(|s| s.name.eq_ignore_ascii_case(name))
 }
 
@@ -283,6 +293,7 @@ impl Lab {
             Action::Ice => self.set_ice(!self.ice),
             Action::Go(k) => self.desks.requests.trip = Some(STATIONS[k].desk + Vec2::Y * 2.2),
             Action::Clean if desk == HUB => {
+                self.clear_fleet();
                 self.solver.clear();
                 self.ragdolls.clear();
             }
@@ -297,6 +308,7 @@ impl Lab {
 
     /// Every station as new.
     pub(super) fn reset_all(&mut self) {
+        self.clear_fleet();
         self.solver.clear();
         self.added = 0;
         if self.ice {
@@ -307,6 +319,7 @@ impl Lab {
 
     /// Takes away what a station put in the lab, wherever it is, and what is loose on its ground.
     pub fn clean(&mut self, station: usize) {
+        if station == ZERO_G { self.clear_fleet(); }
         let s = &STATIONS[station];
         let mark = station as u8 + 1;
         if station == RAGDOLLS {
@@ -320,6 +333,7 @@ impl Lab {
 
     /// Bodies of a station.
     pub fn count(&self, station: usize) -> usize {
+        if station == ZERO_G { return self.fleet.len(); }
         if station == RAGDOLLS {
             return self.ragdolls.len();
         }
@@ -347,6 +361,14 @@ impl Lab {
 
     fn start(&mut self, station: usize, k: usize) {
         let value = self.desks.dial(station);
+        if station == ZERO_G {
+            self.clear_fleet();
+            self.arena = true;
+            self.space_params.bounds_half = 12.0;
+            self.set_zero_g_assist(if k == 0 { 0.0 } else { 0.65 });
+            self.spawn_zero_g_fleet(Vec3::ZERO, value as usize);
+            return;
+        }
         let at = STATIONS[station].at;
         self.solver.mark = station as u8 + 1;
         match (station, k) {
@@ -467,6 +489,24 @@ mod tests {
     use crate::game::lab::STEP;
     use crate::game::lab::tests::{backends, lab};
     use crate::game::world::World;
+
+    #[test]
+    fn arena_stays_bounded_and_resets_from_the_hub() {
+        let mut lab = lab(*backends().last().unwrap());
+        lab.press(ZERO_G, Action::More);
+        lab.press(ZERO_G, Action::Start(0));
+        assert_eq!(lab.count(ZERO_G), 32);
+        assert_eq!(lab.space_params.assist, 0.0);
+        for _ in 0..240 { lab.update(STEP * 1.001, None); }
+        for i in 0..lab.fleet.len() {
+            assert!(lab.fleet.pos(i).abs().max_element() <= 12.0);
+        }
+        lab.press(ZERO_G, Action::Start(1));
+        assert!(lab.space_params.assist > 0.0);
+        assert_eq!(lab.count(ZERO_G), 32);
+        lab.press(HUB, Action::Reset);
+        assert_eq!(lab.count(ZERO_G), 0);
+    }
 
     #[test]
     fn stations_and_desks_keep_out_of_each_other() {

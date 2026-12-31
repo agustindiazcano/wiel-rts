@@ -145,6 +145,9 @@ impl Game {
             self.player.load = if self.god_mode { 0.0 } else { grow(self.player.load, dt, clear) };
             if self.player.load >= TURN {
                 self.player.take_damage(f32::INFINITY);
+                if self.player.role.is_none() && self.player.down.is_some() {
+                    self.player.load = 0.0;
+                }
                 self.sound.play(Sfx::ZombieDeath, self.player.eye_world_pos());
                 self.camera.add_shake(0.85, 0.22);
             }

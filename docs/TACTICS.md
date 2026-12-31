@@ -108,7 +108,7 @@ Whoever is in cover leaves it only for one of these reasons:
 | The end of the fight | 20 s with nobody in sight (`LULL`); 4 s in `CLOSE` when the player walks away |
 
 ### When the map changes
-A wall that falls, a crater, broken ice, a drum that blows up and a crate that is lifted or lands are noted in `World::changes`, which keeps the last 16 without asking for memory. Whoever has its cover within 1.5 m of one decides again at once, also in a place that the player chose. A new thing that changes the map calls `changes.note` next to `nav.touch`.
+A wall that falls, a crater, broken ice, a drum that blows up, a crate that is lifted or lands, and a lamppost, tree or sign that topples are noted in `World::changes`, which keeps the last 16 without asking for memory. Whoever has its cover within 1.5 m of one decides again at once, also in a place that the player chose. Fallen trees settle into low trunk cover (`0.78 m`) and call `changes.note` and `nav.touch` again once at rest. A new thing that changes the map calls `changes.note` next to `nav.touch`.
 
 ### Movement under fire
 
@@ -232,13 +232,14 @@ wiel_rts --headless --maps sandbox/out/empty --script sandbox/cover_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/follow_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/placing_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/self_preservation_tour.txt
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/falling_props_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/stealth_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/lean_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/combat_ai_tour.txt
 wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_tactics.txt
 wiel_rts --headless --novsync --maps sandbox/out/empty --script sandbox/bench_combat_ai.txt
 ```
-Console: `place X Z FX FZ` (go there and look towards the second point; alone, what the preview shows), `follow close|bounds|stay [METERS]`, `hold` and `free` for the selected ones, `stealth on|off`, `cones on|off`, `soldiers N DIST` and `tactics`, which prints what every soldier is doing.
+Console: `place X Z FX FZ` (go there and look towards the second point; alone, what the preview shows), `follow close|bounds|stay [METERS]`, `hold` and `free` for the selected ones, `stealth on|off`, `cones on|off`, `soldiers N DIST`, `topple [RADIUS|info]` and `tactics`, which prints what every soldier is doing.
 
 ## Cost
 Eighteen soldiers against infected on EARTH OUTPOST at night, TOASTER, Intel UHD 620, `iter` profile, `--headless --novsync`, six alternating runs of 4 s per version:
