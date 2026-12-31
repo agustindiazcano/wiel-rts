@@ -1340,6 +1340,16 @@ impl DebugConsole {
                     game.blow_up(Vec3::new(at.x, terrain_height(at.x, at.z) + 0.4, at.z), 5.0, 200.0, true);
                 }
             }
+            "topple" => {
+                if parts.get(1).copied() == Some("info") {
+                    let still = game.world.fallen.iter().filter(|f| f.is_still()).count();
+                    println!("[console] fallen={} still={still}", game.world.fallen.len());
+                } else {
+                    let r = num(1).unwrap_or(14.0);
+                    let n = game.topple_near(game.player.position, r);
+                    println!("[console] topple {n} fallen={}", game.world.fallen.len());
+                }
+            }
             "crater" => match (num(1), num(2)) {
                 (Some(x), Some(z)) => {
                     game.dig(Vec2::new(x, z), num(3).unwrap_or(1.0));

@@ -2,11 +2,22 @@
 
 > **Last updated**: 2026-12-31
 
+## 192×108 Hierarchical 8×8 HiZ CPU Occlusion Culling (`wiel-engine v0.1.31`, 2026-12-31, branch `perf/hiz-cpu-occlusion`)
+- Published and pinned `wiel-engine` `v0.1.31` (`728e99b`) upgrading CPU occlusion culling (`src/occlusion.rs`, wired in `src/renderer.rs`) from `96×54` scalar to `192×108` (4× finer resolution) with an L1-resident `24×14` (`8×8` tile) `tile_max` HiZ pyramid (`build_hierarchy()`), 8-wide unrolled span fill & row tests, and `hidden_batch` parallel query.
+- Measured on Intel i5-8365U (`--release`, `occlusion_bench`, 200 city buildings, 10,000 spheres): `0.356 ms` raster+HiZ, `1.041 ms` for 10,000 queries (`0.10 µs`/object), `6,392/10,000 (63.9%)` culled before reaching the Intel UHD 620 iGPU; 8/8 `occlusion` unit tests pass including `hierarchical_batch_matches_single_queries`.
+
 ## Burning houses and improved floor destruction (2026-12-31, branch `feat/burning-houses-and-floors`)
 - Added `src/game/world/town/fire.rs`: panel-level fire simulation at 5 Hz with a strict `MAX_FIRES = 48` cap and spatial coalescing (`1.15 m`). Wood and furniture (`Stuff::Wood`, `Stuff::Soft`) ignite from flamethrowers, melta/incendiaries, ground fire pools and burning vehicles, darken progressively (`char` bands in `Wreck::redraw`), spread upward and downwind (including downwind to neighboring wooden houses), and collapse via `breach.rs` + `struts.rs` (a full wooden house burns down in ~2–3 min). Brick, concrete and metal never ignite and block radiant heat spread. Rain, water pools and the Fire Extinguisher put panel fires out.
 - Improved floor destruction (`models/town/panels.rs`, `world/town/breach.rs`, `ruins.rs`, `struts.rs`): smaller floor slab tiles (`FLOOR_TILE = 1.55 m`), jagged splintered shards along surviving panel edges bordering holes, wooden floor slabs that visibly sag and creak (`Sfx::HitWood`) before snapping, and `Town::weigh_floor` so heavy vehicles, the Breacher Exosuit or heavy creatures break weakened/upper wooden floors.
 - Added `Ruins::render` fire point lights (up to 4 nearest active fires), `building burn [INDEX]` console command, and `sandbox/house_fire_tour.txt`.
 - Verified `cargo check --all-targets` (0 new warnings), 19/19 targeted tests (`panels` 3/3, `fire` 3/3, `breach` 5/5, `ruins` 6/6 including `ruins_at_rest_cost_nothing` with 0 per-frame allocs, `struts` 2/2 including `both_find_the_same`), and inspected TOASTER/PHOTOREAL captures of untouched and burning SNOW TOWN buildings. Not played by hand yet.
+
+## Lampposts, trees and signs that fall (2026-12-30, branch `feat/falling-props`)
+- Step 10 of phase 2. Added `src/game/world/fall.rs` (`Fallen`, `FallKind`, bounded pool `MOST = 48`, zero per-frame heap allocations) wired into `world.rs`, `vehicles.rs`, `mod.rs` and `console.rs` (`topple [RADIUS|info]`).
+- Blasts (`detonate` and hostile grenades) and rolling vehicles (`Game::ram_props`, by momentum `kilos * speed` with per-kind speed drag) topple `StreetLamp`, `TrafficLight`, `TrafficPost`, `FloodLamp*`, `RoadSign`, `Tree`, `DeadTree`, `StreetTree`, `JungleTree`, `Palm` and `CapTree`.
+- Toppled props detach from `World::props` into `World::taken` (fully restored by `World::put_back`), extinguish nearby `SpillLight`s for lamps, call `nav.touch` + `world.changes.note` immediately (invalidating `Spot::stands`), can crush hostiles underneath while falling, and—for trees—settle into low trunk cover (`0.78 m`) on the local terrain slope.
+- Verified `cargo check --all-targets` (0 new warnings), `world::fall::tests` across 6 seeds (`WIEL_SEED=0..5`, 18/18), `world::loose::tests` (8/8), and inspected all 5 headless captures from `sandbox/falling_props_tour.txt` (`MEDIUM`, `TOASTER`, `PHOTOREAL`). Not played by hand yet.
+- Next: step 5 (more cover: parked vehicles, windows, corners, rubble, craters).
 
 ## Multithreaded Physics (`wiel-engine v0.1.30`) & Parallel Nav Flood (2026-12-30, branch `feat/physics-multithread`)
 - Published and pinned `wiel-engine` `v0.1.30` (`cda33ac`) adding a zero-alloc persistent worker pool (`wiel_physics::pool`, targeting physical cores via `default_threads()`), `128×128` fine-grid `phys_crowd.h`, and lock-free bit-for-bit deterministic parallel dispatch (`crowd_sep_parallel`, `SpaceFleet::step_parallel`, `ragdolls_parallel`, `WK_ABI = 6`).

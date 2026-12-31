@@ -12,6 +12,7 @@
 - [x] **Publish & pin `wiel-engine` tag for `wiel_physics`**: pushed and tagged `wiel-engine` `v0.1.29` and pinned `tag = "v0.1.29"` in `wiel-rts/Cargo.toml` with clean GitHub `Cargo.lock`.
 - [x] **C17 AVX2 Crowd Separation (`crowd_sep`), Zero-G 6-DoF `SpaceFleet`, Gameplay Physics Helpers & [docs/PHYSICS.md](docs/PHYSICS.md)**: wired `crowd_sep` into `ZombieManager::update`, wired `SpaceFleet` into `PHYSICS LAB` (`lab zerog|assist|zerog_gravity`), added `Status::submerge`/drowning, `slope_speed_mult`, `GroundSurface::traction` (`harm.rs`), `wind`/`frozen` ocean coupling (`lab/water.rs`), and 5-point `ride_waves_5pt` boat tilt (`vehicles.rs`).
 - [x] **Multithreaded C17 AVX2 Physics (`wiel-engine v0.1.30`) & Parallel Flow-Field Flood (`nav.rs`)**: persistent zero-alloc worker pool (`pool.rs`, bit-for-bit identical to 1T), `128×128` fine-grid `crowd_sep_parallel` (`3.39 ms` for 10,000 units = 26× faster than initial 5m Rust; `1.66 ms` for 5,000), `SpaceFleet::step_parallel`, `ragdolls_parallel`, and parallel base+flank/breach flood in `Nav::update_prey` for large maps (`span >= 128`).
+- [x] **192×108 Hierarchical 8×8 HiZ CPU Occlusion Culling (`wiel-engine v0.1.31`)**: 4× finer CPU occlusion buffer with L1-resident `24×14` `tile_max` pyramid and 8-wide unrolled row tests (`0.356 ms` raster+HiZ, `1.041 ms` for 10k queries, `63.9%` culled before reaching the iGPU).
 - [ ] 🟡 **Remaining physics wiring**: wire `Status::submerge`, `slope_speed_mult`, and `GroundSurface::traction` into `player.rs`, `allies.rs`, and `zombie.rs`; add a dedicated `ZERO-G ARENA` station desk in `PHYSICS LAB` and optional 6-DoF mode in `HIVE WORLD`.
 
 ## AI Training Maps & Playstyle Imitation (2026-12-30, [docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md))
@@ -121,7 +122,8 @@
   - [ ] 🟢 Whoever is left without cover may get a place of the formation in a hole between bags and crates, and stops a meter away (`formation_place`).
   - [ ] 🟢 Somebody flanked by the last bullets leaves the cover during a lull (`a_lull_does_not_take_them_out_of_their_cover_and_the_end_does` fails with some seeds, on `main` too).
   - [x] The self-preservation of #134 (`squad.rs`, rule 1b) now applies only to whoever has no cover and is not running to one (`fix/squad-self-preservation`): abandoned spots per fight dropped from 2.8 to 1.2 in `Field/Still` and 7.4 to 3.9 in `Cars/Moves` (`DRILL_SEEDS=12`, `BOUNDS`).
-  - [ ] 🟡 Lampposts, trees and signs that fall; more cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
+  - [x] Lampposts, trees and signs that fall (`world/fall.rs`, `feat/falling-props`): blasts and moving vehicles topple them by momentum, lampposts extinguish their spill lights, falling trunks crush hostiles underneath, and fallen trees settle into low cover (`changes.note` + `nav.touch`). Left: more cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
+  - [ ] 🟡 More cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
   - [ ] 🟡 Crashes with mass; vehicles by zones and wrecks that stay.
   - [ ] 🟢 Houses: damage that shows, furniture that breaks, creaks and fire.
 - [ ] 🔴 **SNOW TOWN, a village that can be destroyed** (sections 2, 3, 9.D and 12 of `docs/GAMEPLAY_SYSTEMS_PLAN.md`), in this order:
