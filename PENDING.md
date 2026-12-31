@@ -3,6 +3,10 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Texture Lab (2026-12-31)
+
+- [x] Add the three gallery rows, ten procedural terrain brushes and 512x512 swatches with height in normal alpha. Pin Wiel Engine v0.1.33 for parallax and self-shadowing.
+
 ## Engine Physics Extraction (`wiel_physics` workspace crate, 2026-12-30, [docs/WIEL_PHYSICS_PLAN.md](docs/WIEL_PHYSICS_PLAN.md), [docs/PHYSICS.md](docs/PHYSICS.md))
 
 - [x] **Extract C17 SIMD physics kernels and generic Rust physics core into `wiel-engine/crates/wiel_physics`** ([docs/WIEL_PHYSICS_PLAN.md](docs/WIEL_PHYSICS_PLAN.md)):

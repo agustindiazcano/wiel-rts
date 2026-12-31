@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-31
 
+## Texture Lab (2026-12-31)
+
+- Launch with `texturelab`. From spawn, the north rows show Banana Pro, spectral and organic surfaces in order. The south pads show 26 editor grounds and 18 engine materials. Press R to reload and T to change lighting.
+- The lab reads `assets/textures/library/library.json` and the GLBs from disk. Regenerate with `python tools/textures/image_proc_gen.py --input assets/textures/library/banana --include-source-as banana_pro`. All rows use normal strength 6.8 and pack height in alpha at 512x512.
+- Engine v0.1.33 uses 12 to 32 parallax layers, depth scale 0.105 and ten shadow steps. The editor's ten new terrain brushes use procedural color and relief, separate from the gallery GLBs.
+- Run `sandbox/texture_lab_tour.txt` for the gallery and grazing-angle Hive Bone captures.
+
 ## Live physics (2026-12-31, branch `feat/live-physics`)
 
 - The shared exposure pass in `hazards.rs` advances submersion once per tick for the player, allies and hostiles. The HUD shows remaining oxygen. Grounded movement uses `harm::footing` to apply traction and slope.

@@ -3249,8 +3249,8 @@ dependencies = [
 
 [[package]]
 name = "wiel_engine"
-version = "0.1.32"
-source = "git+https://github.com/agustindiazcano/wiel-engine?tag=v0.1.32#30f517a05c84596b98af394db3761f07d32ad855"
+version = "0.1.33"
+source = "git+https://github.com/agustindiazcano/wiel-engine?tag=v0.1.33#634bc69c85555cae55bd34b5557eb24074790065"
 dependencies = [
  "bytemuck",
  "cpal",
@@ -3268,7 +3268,7 @@ dependencies = [
 [[package]]
 name = "wiel_physics"
 version = "0.1.0"
-source = "git+https://github.com/agustindiazcano/wiel-engine?tag=v0.1.32#30f517a05c84596b98af394db3761f07d32ad855"
+source = "git+https://github.com/agustindiazcano/wiel-engine?tag=v0.1.33#634bc69c85555cae55bd34b5557eb24074790065"
 dependencies = [
  "cc",
  "glam",

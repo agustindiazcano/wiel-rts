@@ -750,6 +750,11 @@ pub fn studio_slot(k: usize) -> MeshIndex {
     MeshIndex(foliage::first() + foliage::count() + custom::MOST_TILES + k)
 }
 
+/// Material IDs live on vertices, so each gallery cube needs a distinct mesh.
+pub fn gallery_cube(k: usize) -> MeshIndex {
+    MeshIndex(kits::first() + kits::count() + remains::count() + k)
+}
+
 /// Builds every mesh in `MeshId` order, then those of `city_meshes`, of `town`, the ground tiles, the plants of `foliage`, those of the maps made in the editor, the dynamic studio showcase slots, `kits` and `remains`, and prepares them for the GPU.
 pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let imported = assets::load();
@@ -759,7 +764,14 @@ pub fn build_all_meshes() -> Vec<OptimizedMesh> {
     let made = plants + foliage::count();
     let kit = made + custom::MOST_TILES + STUDIO_SLOTS;
     let cut = kit + kits::count();
-    let meshes = build_parallel(MeshId::ALL_COUNT + cut + remains::count(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+    let gallery = cut + remains::count();
+    let materials = &super::texture_lab::ENGINE_MATS;
+    let meshes = build_parallel(MeshId::ALL_COUNT + gallery + materials.len(), |id| match id.checked_sub(MeshId::ALL_COUNT) {
+        Some(k) if k >= gallery => {
+            let mut cube = wiel_engine::mesh::builder::MeshBuilder::new(materials[k - gallery].1);
+            cube.bx(glam::Vec3::ZERO, glam::Vec3::ONE, [1.0; 3]);
+            optimize(cube.finish_raw(), MeshTraits { casts_shadow: true, ..Default::default() })
+        }
         Some(k) if k >= cut => optimize(remains::piece(k - cut), MeshTraits { casts_shadow: true, ..Default::default() }),
         Some(k) if k >= kit => optimize(kits::build(k - kit), kits::traits(k - kit)),
         Some(k) if k >= made => custom::placeholder(),
