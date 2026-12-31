@@ -12,6 +12,16 @@
 - Added 5 unit tests in `cover::tests` covering all five cover sources, added `sandbox/more_cover_tour.txt`, updated `docs/TACTICS.md`, `AGENTS.md` (parallel GitHub CI testing rule), `PENDING.md`, and `LASTCONTEXT.md`.
 - Next: step 6 (suppression and morale, behind a toggle until approved).
 
+## Stage 5: 500/2,000-enemy profiling and C-kernel candidate audit (2026-12-31, branch `perf/c-kernels-500-2000`)
+- Added `stage5_profile` (`#[ignore]` in `src/game/zombie.rs`) to profile all Stage 5 candidates on `wiel_physics v0.1.30` (`--profile iter`):
+  - **500 & 2,000 enemies**: total `ZombieManager::update` median `2.904 ms` (500) / `11.157 ms` (2,000) on the quieter run (vs `4.331 ms` / `15.234 ms` pre-C17), with C17 AVX2 `crowd_sep` taking `0.537–0.550 ms` (500) and `2.318–2.869 ms` (2,000). Remaining time is tactical AI/steering kept 100% in Rust.
+  - **Particles (`Effects::update`, full pools)**: `0.0024–0.0043 ms` median — far too small to justify C.
+  - **Vehicle rollover/collisions (`Vehicles::update`, 16 rolling/colliding)**: `0.0624–0.0887 ms` median — far too small to justify C.
+  - **Building fire (`Town::update_fires`, 5 Hz tick)**: `~0.20 ms/frame` amortized @ 60 Hz; pre-filtered non-combustible firebreak AABBs once per fire in `src/game/world/town/fire.rs` instead of scanning all panels per target. Does not justify a C kernel.
+  - **Flow-field BFS (`Nav::flood`, 288×288)**: replaced `VecDeque` + per-cell integer divisions with a flat `Vec<u32>` packing `(x | (y << 16))` in `src/game/nav.rs`. Clean idle-PC A B B A timing is still needed because the second run ran under heavy background CPU contention (`2000 enemies` rose 1.85×).
+  - **Line of sight**: stays in Rust per plan.
+- Verified `cargo check --all-targets` (0 new warnings), `nav::` 6/6, `world::town::fire::` 3/3, and `cargo build --profile iter` (`sandbox/out/stage5.exe`).
+
 ## Squad control and infected behavior (2026-12-31)
 
 - See [CONTROLS.md](CONTROLS.md) for squad selection, hero recovery and dropship controls. The infected behavior plan is in [docs/ENEMIES.md](docs/ENEMIES.md). Run `sandbox/squad_control_tour.txt` to inspect a wounded hero, direct control and the cockpit in space. Unit marks no longer count against the agent prop budget.

@@ -4988,4 +4988,149 @@ mod tests {
             println!("{n} hostiles: update mean {:.3} ms p99 {:.3}, of which the grid {grid:.4} ms", ms.iter().sum::<f64>() / 180.0, ms[178]);
         }
     }
+
+    /// Stage 5 profiling of all C-kernel candidates at 500 and 2,000 enemies plus particles,
+    /// building fire (48 fires) and vehicle rollover (16 vehicles).
+    #[test]
+    #[ignore]
+    fn stage5_profile() {
+        use crate::game::effects::{BloodKind, Effects};
+        use crate::game::ids::MeshId;
+        use crate::game::models::{set_ground_profile, GroundProfile};
+        use crate::game::vehicles::{Controls, Vehicles};
+        use crate::game::allies::AllyManager;
+
+        // 1. 500 & 2,000 enemies: full update vs C17 crowd_sep vs grid rebuild (3 rounds, median).
+        let world = World::generate(MapId::EarthOutpost);
+        for n in [500usize, 2000] {
+            let mut medians = Vec::new();
+            let mut sep_medians = Vec::new();
+            for _ in 0..3 {
+                let (mut nav, mut bites) = (Nav::new(&world), Vec::new());
+                let prey = [Prey { radius: 0.5, ..Prey::default() }];
+                let mut mgr = ZombieManager::new();
+                mgr.hold = true;
+                for k in 0..n {
+                    let at = Vec2::from_angle(k as f32 * 2.399_963) * (4.0 + (k as f32).sqrt() * 0.75);
+                    mgr.add(at, Vec2::ZERO, if k % 7 == 0 { ZombieKind::Runner } else { ZombieKind::Shambler });
+                }
+                let mut ms: Vec<f64> = (0..120)
+                    .map(|_| {
+                        let t = std::time::Instant::now();
+                        nav.update_prey(1.0 / 60.0, std::iter::once(Vec3::ZERO));
+                        mgr.update(1.0 / 60.0, Vec2::ZERO, &prey, &world, &mut nav, &mut bites);
+                        t.elapsed().as_secs_f64() * 1e3
+                    })
+                    .collect();
+                ms.sort_by(f64::total_cmp);
+                medians.push(ms[ms.len() / 2]);
+
+                // Measure C17 crowd_sep alone for the same population.
+                let len = mgr.pos_x.len();
+                let mut sep_ms: Vec<f64> = (0..60)
+                    .map(|_| {
+                        let t = std::time::Instant::now();
+                        let c_params = wiel_engine::physics::crowd::CrowdParams {
+                            mode: mgr.crowd_mode,
+                            crowd_radius: 2.6,
+                            pack_radius: 5.0,
+                            height_limit: BODY,
+                            stiffness: 4.5,
+                        };
+                        let mut c_out = wiel_engine::physics::crowd::CrowdOut {
+                            sep_x: &mut mgr.crowd_sep_x[..len],
+                            sep_z: &mut mgr.crowd_sep_z[..len],
+                            crowd_x: &mut mgr.crowd_push_x[..len],
+                            crowd_z: &mut mgr.crowd_push_z[..len],
+                            pack_near: &mut mgr.crowd_pack[..len],
+                        };
+                        wiel_engine::physics::crowd::crowd_sep(
+                            &c_params,
+                            &mgr.pos_x[..len],
+                            &mgr.pos_z[..len],
+                            &mgr.lift[..len],
+                            &mgr.radius[..len],
+                            &mgr.crowd_active[..len],
+                            &mut c_out,
+                            &mut mgr.crowd_scratch,
+                        );
+                        t.elapsed().as_secs_f64() * 1e3
+                    })
+                    .collect();
+                sep_ms.sort_by(f64::total_cmp);
+                sep_medians.push(sep_ms[sep_ms.len() / 2]);
+            }
+            medians.sort_by(f64::total_cmp);
+            sep_medians.sort_by(f64::total_cmp);
+            println!(
+                "[stage5] {n} enemies: total median={:.3} ms (runs: {:.3}/{:.3}/{:.3}), C17 crowd_sep={:.3} ms",
+                medians[1], medians[0], medians[1], medians[2], sep_medians[1]
+            );
+        }
+
+        // 2. Effects::update (full particle/fluid/flame pool).
+        let mut fx = Effects::new();
+        for k in 0..40 {
+            let p = Vec3::new((k % 8) as f32 * 2.0, 1.0, (k / 8) as f32 * 2.0);
+            fx.spawn_explosion(p);
+            fx.spawn_blood_kind(p, Vec2::X, true, false, BloodKind::Zombie);
+        }
+        let mut fx_ms: Vec<f64> = (0..180)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                fx.update(1.0 / 60.0);
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        fx_ms.sort_by(f64::total_cmp);
+        println!("[stage5] Effects::update (full pools): median={:.4} ms p99={:.4} ms", fx_ms[90], fx_ms[178]);
+
+        // 3. Town::update_fires at the 48-fire cap (5 Hz tick).
+        set_ground_profile(GroundProfile::SnowTown);
+        let mut snow = World::generate(MapId::SnowTown);
+        let town = snow.town.as_mut().unwrap();
+        for i in 0..town.buildings.len() {
+            town.ignite_building(i);
+        }
+        for _ in 0..30 {
+            town.update_fires(0.2, Vec3::new(3.0, 0.0, 1.0), 0.0);
+        }
+        let active_fires = town.fire_count();
+        let mut fire_ms: Vec<f64> = (0..60)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                town.update_fires(0.2, Vec3::new(3.0, 0.0, 1.0), 0.0);
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        fire_ms.sort_by(f64::total_cmp);
+        println!(
+            "[stage5] Town::update_fires ({active_fires} fires, 5 Hz tick): median={:.4} ms/tick ({:.4} ms/frame @60Hz)",
+            fire_ms[30],
+            fire_ms[30] / 12.0
+        );
+
+        // 4. Vehicles::update + crash + rollover with 16 vehicles.
+        set_ground_profile(GroundProfile::Lab);
+        let mut lab = World::generate(MapId::PhysicsLab);
+        lab.props.clear();
+        lab.index_colliders();
+        let mut cars = Vehicles::default();
+        for k in 0..16 {
+            let a = k as f32 * std::f32::consts::TAU / 16.0;
+            let at = Vec2::from_angle(a) * 14.0;
+            cars.leave(if k % 4 == 0 { MeshId::Tank } else { MeshId::Saloon }, at, a + std::f32::consts::PI);
+        }
+        cars.blast(Vec3::ZERO, 20.0, 260.0);
+        let (mut squad, mut fx2) = (AllyManager::new(), Effects::new());
+        let mut veh_ms: Vec<f64> = (0..180)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                cars.update(1.0 / 60.0, Controls::default(), &lab, &mut squad, &mut fx2);
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        veh_ms.sort_by(f64::total_cmp);
+        println!("[stage5] Vehicles::update (16 rolling/colliding): median={:.4} ms p99={:.4} ms", veh_ms[90], veh_ms[178]);
+    }
 }
