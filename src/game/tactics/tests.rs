@@ -847,3 +847,59 @@ fn a_lull_does_not_take_them_out_of_their_cover_and_the_end_does() {
         assert!(had.iter().zip(&has).filter(|(a, _)| a.is_some()).all(|(a, b)| if covered { a == b } else { b.is_none() }), "{had:?} {has:?}");
     }
 }
+
+#[test]
+fn self_preservation_only_acts_when_uncovered_and_not_dashing_to_cover() {
+    let mut game = dug_in(6.0);
+    let k = game.allies.allies.iter().position(|a| a.brain.spot.is_some()).expect("somebody with cover");
+    let spot = game.allies.allies[k].brain.spot.unwrap();
+    // Pull the soldier 5 m back from its cover and make it badly hurt under heavy fire, still dashing to that spot.
+    let back = game.world.resolve_circle(spot.at + Vec2::new(0.0, 5.0), 0.5);
+    let a = &mut game.allies.allies[k];
+    let post = a.brain.post;
+    a.pos = back;
+    a.brain = crate::game::squad::Brain::default();
+    a.brain.goal = Goal::Dash;
+    a.brain.spot = Some(spot);
+    a.brain.post = post;
+    a.brain.pressure = 0.6;
+    // Ensure high danger around the soldier with several riflemen in view.
+    for x in [-6.0, -3.0, 0.0, 3.0, 6.0] {
+        game.zombies.add_soldier(game.world.resolve_circle(Vec2::new(x, -18.0), 0.5), Vec2::ZERO);
+    }
+    for _ in 0..60 {
+        game.god_mode = true;
+        for (idx, ally) in game.allies.allies.iter_mut().enumerate() {
+            if idx == k {
+                ally.hp = ally.max_hp * 0.30;
+                ally.brain.pressure = 0.6;
+            } else {
+                ally.hp = ally.max_hp;
+            }
+        }
+        game.step(0.02, 1280.0, 720.0);
+        let b = &game.allies.allies[k].brain;
+        assert_eq!(b.spot.map(|s| s.at), Some(spot.at), "rule 1b interrupted a dash to cover (goal={:?})", b.goal);
+        assert!(matches!(b.goal, Goal::Dash | Goal::Cover), "unexpected goal {:?} while dashing to cover", b.goal);
+    }
+
+    // Without a spot, a badly hurt soldier under fire still reacts via self-preservation.
+    let a = &mut game.allies.allies[k];
+    a.brain.leave_cover();
+    a.brain.goal = Goal::Escort;
+    a.hp = a.max_hp * 0.30;
+    a.brain.pressure = 0.6;
+    let mut reacted = false;
+    for _ in 0..40 {
+        game.god_mode = true;
+        game.allies.allies[k].hp = game.allies.allies[k].max_hp * 0.30;
+        game.allies.allies[k].brain.pressure = 0.6;
+        game.step(0.02, 1280.0, 720.0);
+        let b = &game.allies.allies[k].brain;
+        if b.spot.is_some() || matches!(b.goal, Goal::Dash | Goal::Cover | Goal::Evade) {
+            reacted = true;
+            break;
+        }
+    }
+    assert!(reacted, "uncovered hurt soldier did not seek cover or fall back");
+}

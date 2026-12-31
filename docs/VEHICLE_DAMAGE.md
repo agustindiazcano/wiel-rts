@@ -61,6 +61,18 @@ The state of each vehicle is in `vehicles/fire.rs` and what happens around it in
 
 `garage burn` lights the saloon, `garage fuel 0-100` sets its tank and `garage` says how long is left. `sandbox/vehicle_fire_tour.txt` captures the fire and `sandbox/extinguisher_tour.txt` the warning, the extinguisher and the shop.
 
+## Vehicles that roll over
+
+Rollover physics live in `vehicles/rollover.rs`. Each wheeled or tracked vehicle has a mass (`kilos`) and a center-of-mass height (`cg_height`); its Static Stability Factor (`half_width / cg_height`) decides how easily it tips.
+
+- **Crashes**: collisions between vehicles exchange momentum by mass. A heavy vehicle or high-speed side impact launches a lighter vehicle into a roll; a tank (60,000 kg) barely slows when T-boning a saloon (1,500 kg).
+- **Explosions**: `Vehicles::blast` applies an inverse-mass impulse. Nearby rockets or fuel blasts flip light cars, vans and motorcycles onto their side or roof while leaving heavy tanks upright.
+- **Slopes and fast turns**: steep side slopes beyond the stability angle tip a vehicle downhill; tall vans, ambulances, trucks and buses can also roll in a sustained full-lock turn at high speed.
+- **Resting and cover**: an overturned vehicle settles flush on its side or roof (matching its rotated bounding box in `World::hulls` and `World::shields`), so infantry can take cover behind it. It cannot be driven or boarded, squad passengers bail out when it slows, open-seat riders are thrown immediately, and it can still catch fire and explode if it has fuel.
+- **Righting**: on foot, hold `E` beside an overturned vehicle with enough nearby people (1 for a motorcycle, 2 for a car/SUV/van, 3 for a Humvee, 4 for a truck/bus; the Breacher Exosuit counts as 2), or order the squad with `J` (`RIGHT VEHICLE`). Heavy armor (> 14,000 kg) or any overturned vehicle can also be flipped back onto its wheels by pushing it with another vehicle.
+
+`garage flip` rolls the saloon onto its side, `garage flip roof` onto its roof, and `sandbox/vehicle_rollover_tour.txt` captures both poses and overturned burning in TOASTER and PHOTOREAL.
+
 ## Fire and concealment
 
 Smoke grenades and the Normandy screen interfere with enemy sight and squad target selection. Smoke does not stop rounds. Decorative exhaust, blast puffs and individual fire particles do not create a tactical screen.

@@ -2,6 +2,25 @@
 
 > **Last updated**: 2026-12-30
 
+## `wiel_physics` extraction into `wiel-engine` `v0.1.29` (2026-12-30)
+- Implemented [docs/WIEL_PHYSICS_PLAN.md](docs/WIEL_PHYSICS_PLAN.md):
+  - **`wiel-engine` (`v0.1.29`)**: added `crates/wiel_physics` workspace crate (`csrc/`, `build.rs` with `wasm32` guard, `ffi.rs`, `ragdoll.rs`, `struts.rs`) with zero `wgpu`/`winit` dependency, optionally re-exported by `wiel_engine` behind `features = ["physics"]` and `features = ["physics-c-kernels"]`.
+  - **`wiel-rts`**: removed `csrc/`, `build.rs`, `cc`, and `src/game/kernels.rs`; migrated `Cargo.toml` (pinned to `tag = "v0.1.29"`), `Cargo.lock`, `src/game/mod.rs`, `src/game/struts.rs`, `src/game/ragdoll.rs`, `src/game/lab/solver/native.rs`, and `src/game/lab/water.rs` to `wiel_engine::physics`.
+  - **Verified**: `cargo test -p wiel_physics` (4/4), `cargo test -p wiel_physics --no-default-features` (1/1), `cargo check` on `wiel_engine` with and without `physics-c-kernels`; and in `wiel-rts` `cargo build --profile iter` against GitHub `v0.1.29`, `town_panels_agree_between_c17_and_rust`, `all_of_them_agree`, `the_kernels_see_the_same_water`, `every_instruction_set_holds_a_tower`, and `cargo check --profile iter --no-default-features --features cpu-assist`.
+
+## Self-preservation scoped to uncovered soldiers (2026-12-30, branch `fix/squad-self-preservation`)
+- Scoped rule 1b in `src/game/squad.rs` to `b.spot.is_none() && !b.goal.moves()` so self-preservation no longer interrupts soldiers already in cover or dashing to a cover spot.
+- Isolated against `origin/main` (`d2765fe`) with `DRILL_SEEDS=12 DRILL_FOLLOW=bounds`: abandoned cover spots per fight dropped across all cover scenes (`Field/Still` 2.8 → 1.2, `Field/Moves` 6.4 → 3.7, `Field/Holds` 1.2 → 0.0, `Cars/Still` 4.6 → 2.8, `Cars/Moves` 7.4 → 3.9, `Street/Still` 1.0 → 0.1, `Street/Holds` 1.0 → 0.0), with zero extra heap allocations or cover searches.
+- Added `self_preservation_only_acts_when_uncovered_and_not_dashing_to_cover` in `src/game/tactics/tests.rs` (12/12 `WIEL_SEED=0..11`), verified `cargo check --all-targets`, and inspected headless captures from `sandbox/self_preservation_tour.txt` (`MEDIUM`, `TOASTER`, `PHOTOREAL`).
+- Next: step 10 (falling lampposts, trees and signs).
+
+## Vehicles that roll over (2026-12-30, branch `feat/vehicle-rollover`)
+- Added `src/game/vehicles/rollover.rs` (`Tip` inline on `Vehicle`, zero heap allocations): center-of-mass height (`cg_height`) and Static Stability Factor (`half_width / cg_height`) by vehicle class, tumbling integration around the center of mass with exact rotated-box ground contact (`box_min_y`), settling flush on side (`±PI/2`) or roof (`±PI`).
+- Mass-based vehicle-vs-vehicle collisions (`Vehicle::collide_pair` in `Vehicles::crash`) and mass-weighted `ram_traffic`; inverse-mass blast rollover impulses in `Vehicles::blast` (nearby blasts flip light vehicles while 60t tanks stay upright); steep side-slope and high-speed sharp-turn tipping in `roll_on`.
+- Overturned vehicles export their rotated footprint and height via `Vehicle::hull_box` into `World::hulls` / `World::shields` (providing cover), prevent boarding/turret fire, eject open-seat riders immediately and squad passengers on slowdown, and still burn/explode with fuel.
+- Righting: hold `E` beside an overturned vehicle with enough nearby people (1–4 by weight; exosuit counts as 2), order the squad via `J` (`RIGHT VEHICLE`, `WorkOrder::RightVehicle`), or push it back onto its wheels with another vehicle.
+- Added `garage flip [roof]` console command and `sandbox/vehicle_rollover_tour.txt`. Verified `cargo check --all-targets` (0 new warnings), 18/18 targeted tests (`rollover`, `damage`, `fire`, `hazards::motors`) plus 22/22 pre-existing `vehicles::` tests, and inspected all 6 TOASTER/PHOTOREAL captures (`upright`, `side`, `roof`, `roof_burn`). Not played by hand yet.
+
 ## Models sculpted for a map while it is edited (2026-12-30, branch `feat/live-studio-models`)
 - `map_make_model` (MCP) or `agent model FILE.glb NAME` add a model to the open map without building nor closing it. `crafted.rs`: 24 places at the end of `MeshId`, kits `made_<name>`, files in `maps/custom<N>/models/`. Sending the same name again changes it where it was placed.
 - Checked with `sandbox/agent_models_tour.txt` (placed, replaced, saved, opened again) and `sandbox/agent_link_check.py`. Not used by hand yet.

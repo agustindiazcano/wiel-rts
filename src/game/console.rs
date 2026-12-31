@@ -1186,11 +1186,12 @@ impl DebugConsole {
                             Some("open") => v.faults.open = 63,
                             Some("fuel") => v.fuel = num(2).unwrap_or(100.0).clamp(0.0, 100.0) / 100.0,
                             Some("burn") => v.ignite(),
+                            Some("flip") => v.flip(parts.get(2) == Some(&"roof"), &game.world),
                             Some("close") => v.faults.open = 0,
                             _ => {}
                         }
                     }
-                    println!("[console] {} hp={} flats={} glass={} open={} work={} fuel={:.2} fire={:?} blast={:?} burnt={}",v.name(),v.hp,v.faults.flats,v.faults.glass,v.faults.open,v.work_left(),v.fuel,v.blaze.age,v.until_blast(),v.blaze.burnt);
+                    println!("[console] {} hp={} flats={} glass={} open={} work={} fuel={:.2} fire={:?} blast={:?} burnt={} over={} roll={:.2}",v.name(),v.hp,v.faults.flats,v.faults.glass,v.faults.open,v.work_left(),v.fuel,v.blaze.age,v.until_blast(),v.blaze.burnt,v.overturned(),v.roll);
                 }
             }
             "fire" => game.input.left_down = on(1),

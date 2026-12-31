@@ -1,0 +1,32 @@
+# Rule 1b self-preservation scoped to uncovered soldiers: field and cars drills plus plain graphics modes.
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/self_preservation_tour.txt
+gfx medium
+fixeddt 0.02
+god on
+follow bounds
+drill field still
+cam command
+frames 250
+screenshot sandbox/out/rule1b_1_field_mid.png
+drill info
+tactics
+frames 250
+screenshot sandbox/out/rule1b_2_field_late.png
+drill info
+# Cars with moving player
+drill cars moves
+cam command
+frames 350
+screenshot sandbox/out/rule1b_3_cars.png
+drill info
+tactics
+# Plain graphics modes (unchanged)
+drill field still
+cam command
+gfx toaster
+frames 120
+screenshot sandbox/out/rule1b_4_toaster.png
+gfx photoreal
+frames 20
+screenshot sandbox/out/rule1b_5_photoreal.png
+quit
