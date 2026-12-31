@@ -2,6 +2,15 @@
 
 > **Last updated**: 2026-12-31
 
+## Live physics (2026-12-31, branch `feat/live-physics`)
+
+- The shared exposure pass in `hazards.rs` advances submersion once per tick for the player, allies and hostiles. The HUD shows remaining oxygen. Grounded movement uses `harm::footing` to apply traction and slope.
+- The ninth PHYSICS LAB desk runs a bounded SpaceFleet in local coordinates. Try `lab station zerog go`, then `lab station zerog start 1` or `start 2` for assist. Hub clean/reset includes the fleet.
+- `voyage 6dof on` enables manual HIVE WORLD dropship flight away from the deck. The arrow keys pitch and roll. The existing berth and flight boundaries still apply. The setting resets on a map change.
+- A lifted or toppled prop can leave a stale BVH leaf. When that leaf wins the trace, the collider grid resolves the next live blocker. A regression test places a second crate behind the first.
+- Ignore the first 5% of grade to preserve movement timing over small bumps. In tests, guard submissions from concurrent games to the engine pool's single shared job slot.
+- See [the TOASTER tour](sandbox/live_physics.txt) and [physics notes](docs/PHYSICS.md). The isolated engine benchmarks do not measure total game frame time.
+
 ## 4-Wide Static BVH4 for World Raycasts (`wiel-engine v0.1.32`, 2026-12-31, branch `perf/bvh4-world-trace`)
 - Published and pinned `wiel-engine` `v0.1.32` (`30f517a`) adding `wiel_physics::bvh::Bvh4` (4-wide leaf-inline SAH BVH, zero-alloc stack traversal, bit-for-bit deterministic 1T & 4T `trace_batch_parallel` / `any_hit_batch_parallel`, pure-Rust & `wasm32`-compatible).
 - Wired `bullet_bvh: Bvh4` into `World::index_colliders` and `World::trace` (`src/game/world.rs`), replacing the diagonal `collider_grid.for_each_in_aabb` sweep with $O(\log N)$ 4-wide BVH traversal.

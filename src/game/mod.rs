@@ -131,6 +131,11 @@ pub mod wounded;
 pub mod xeno_drop;
 pub mod zombie;
 
+/// The engine pool has one shared job slot. Concurrent tests can run multiple
+/// games, whereas the normal event loop submits one physics job at a time.
+#[cfg(test)]
+static PHYSICS_JOB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Threads for the kernels of the engine, counted once: on Linux each count opens files and asks for memory.
 pub fn workers() -> usize {
     static COUNT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
@@ -3255,10 +3260,16 @@ impl Game {
         };
         // The command view uses the same keys to move over the map.
         let controls = if self.camera.is_command() || self.gear.camera.is_some() { Controls::default() } else {
+            let free = self.vehicles.six_dof.is_some() && self.vehicles.driving.is_some_and(|i| {
+                let p = self.vehicles.list[i].pos;
+                voyage::in_space(p) && !voyage::on_deck(p)
+            });
             Controls {
-                forward: axis(&[KeyCode::KeyW, KeyCode::ArrowUp], &[KeyCode::KeyS, KeyCode::ArrowDown]),
+                pitch: if free { axis(&[KeyCode::ArrowDown], &[KeyCode::ArrowUp]) } else { 0.0 },
+                roll: if free { axis(&[KeyCode::ArrowLeft], &[KeyCode::ArrowRight]) } else { 0.0 },
+                forward: if free { axis(&[KeyCode::KeyW], &[KeyCode::KeyS]) } else { axis(&[KeyCode::KeyW, KeyCode::ArrowUp], &[KeyCode::KeyS, KeyCode::ArrowDown]) },
                 strafe: axis(&[KeyCode::KeyQ], &[KeyCode::KeyE]),
-                turn: axis(&[KeyCode::KeyA, KeyCode::ArrowLeft], &[KeyCode::KeyD, KeyCode::ArrowRight]),
+                turn: if free { axis(&[KeyCode::KeyA], &[KeyCode::KeyD]) } else { axis(&[KeyCode::KeyA, KeyCode::ArrowLeft], &[KeyCode::KeyD, KeyCode::ArrowRight]) },
                 lift: axis(&[KeyCode::Space], &[KeyCode::ShiftLeft, KeyCode::ShiftRight]),
             }
         };

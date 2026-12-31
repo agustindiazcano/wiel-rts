@@ -394,6 +394,8 @@ On RED MESA and TERRAFORMATION you can also drive the bulldozer, the rover and t
 | Fly | `W/S` forward and back, `A/D` turn, `Q/E` strafe, `Space` up, `Shift` down |
 | Leave the controls and walk around the cabin in flight | `F` |
 
+For optional six-axis flight in HIVE WORLD, enter `voyage 6dof on` in the sandbox console. Once clear of the deck in space, use W/S for thrust, Q/E for sideways motion, Space/Shift for lift, A/D for yaw, Up/Down for pitch and Left/Right for roll. Use `voyage 6dof off` to return to standard flight. Autopilot, takeoff and atmospheric flight keep their usual controls.
+
 The ramp closes by itself before taking off. On HIVE WORLD you start in the hangar of the big ship with ten marines: board a dropship, fly out through the mouth of the hangar and towards the planet. The game takes the ship through the atmosphere. To go back to orbit, climb over 330 m. The planet is different every time the game starts; `--planet N` repeats one. The swarms wait until you land.
 
 ## CHIMERA OUTBREAK
@@ -544,7 +546,9 @@ Sliders are dragged. In the rows with arrows, the left half goes back and the ri
 | `T` | Everything as new | Reset |
 | `E` | Presses the button of a desk that you aim at (a shot does it too) | |
 
-PHYSICS LAB is 400 x 400 m with eight stations: pyramids, ramp, orbits, rain, crash, crushing, ragdolls (people that a blast throws, that fall from high up or down some stairs, and that a shot knocks down) and grab (things of every weight to lift, throw and stack, and a wall that only a stack climbs; `TIDY UP` puts them back and `+` makes you stronger). Nothing starts by itself: each one has a desk with its green buttons to start, `-` and `+` for its amount, power, speed or height, `CLEAN`, which takes away what is loose, and `RESET`, which leaves it as new. The desk where you come in cleans or resets all of them, turns on slow motion or ice, and takes you to each station.
+At the ZERO-G ARENA desk, use the minus and plus buttons to select 4, 8, 16, 32 or 64 ships. DRIFT launches them without flight assist. ASSIST launches a new fleet with damping. Look above the marked square to watch them bounce inside the arena. CLEAN removes the fleet.
+
+PHYSICS LAB is 400 x 400 m with nine stations: zero-g arena, pyramids, ramp, orbits, rain, crash, crushing, ragdolls (people that a blast throws, that fall from high up or down some stairs, and that a shot knocks down) and grab (things of every weight to lift, throw and stack, and a wall that only a stack climbs; `TIDY UP` puts them back and `+` makes you stronger). Nothing starts by itself: each one has a desk with its green buttons to start, `-` and `+` for its amount, power, speed or height, `CLEAN`, which takes away what is loose, and `RESET`, which leaves it as new. The desk where you come in cleans or resets all of them, turns on slow motion or ice, and takes you to each station.
 
 ## MODEL LAB (`PLAY` → `MODEL LAB`)
 | Key | What it does |

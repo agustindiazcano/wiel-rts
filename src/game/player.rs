@@ -1290,7 +1290,11 @@ impl Player {
             if raise || drive.is_some_and(|d| d.aim_sights) || self.sights > 0.4 {
                 target_vel = target_vel.clamp_length_max(gait::WALK);
             }
-            let accel = 1.0 - (if self.airborne { -4.0 } else { -7.0 } * dt).exp();
+            let (grip, pace) = if self.airborne { (1.0, 1.0) } else {
+                super::harm::footing(world.map_id, self.position, self.height, target_vel)
+            };
+            target_vel *= pace;
+            let accel = 1.0 - (if self.airborne { -4.0 } else { -7.0 * grip } * dt).exp();
             // Along a wall there is no momentum that takes anybody past its end.
             self.velocity = slide.map_or(self.velocity.lerp(target_vel, accel), |s| s * gait::WALK);
         }

@@ -1295,9 +1295,24 @@ impl World {
             (best, surface) = (t, Some(Surface::Wall));
         }
         if let Some(hit) = self.bullet_bvh.trace(origin.to_array(), dir.to_array(), best) {
-            if hit.t < best {
-                best = hit.t;
-                surface = Some(Surface::Wall);
+            let prop = &self.props[hit.id as usize];
+            if prop.blocks_bullets && prop.collider.is_some() {
+                if hit.t < best {
+                    (best, surface) = (hit.t, Some(Surface::Wall));
+                }
+            } else {
+                // Lifting or toppling a prop clears its collider without rebuilding the
+                // static index. Recover the next live blocker, even if boxes overlap.
+                let end = origin + dir * best;
+                let (a, b) = (Vec2::new(origin.x, origin.z), Vec2::new(end.x, end.z));
+                self.collider_grid.for_each_in_aabb(a.min(b), a.max(b), |idx| {
+                    let prop = &self.props[idx];
+                    if prop.blocks_bullets {
+                        if let Some(t) = prop.collider.as_ref().and_then(|c| c.enter_ray(origin, dir)).filter(|&t| t < best) {
+                            (best, surface) = (t, Some(Surface::Wall));
+                        }
+                    }
+                });
             }
         }
         if let Some(t) = self.trace_loose(origin, dir, false).filter(|&t| t < best) {

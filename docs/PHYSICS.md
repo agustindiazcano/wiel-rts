@@ -138,10 +138,17 @@ Zero-alloc persistent worker pool (`src/pool.rs`, bit-for-bit identical to 1 thr
 
 ---
 
-## 4. What Remains (Tracked in `PENDING.md`)
+## 4. Live physics
 
-- Wire `wiel_physics::crowd::crowd_sep` into `ZombieManager::update` (`src/game/zombie.rs`) with live A/B toggle and >45 m AI LOD.
-- Wire `wiel_physics::space::SpaceFleet` into a live `ZERO-G ARENA` station in `PHYSICS LAB` and optional 6-DoF mode for `HIVE WORLD` dropships/EVA.
-- Wire `Status::submerge`, `slope_speed_mult`, and `GroundSurface::traction` into `player.rs`, `allies.rs`, and `zombie.rs` movement loops.
+Grounded movement samples the grade one meter ahead. Sand, snow, ice and loose crater soil change acceleration and speed. Raised floors use normal traction. The player, squad and hostiles share the same surface rules.
+
+The exposure update measures water depth at the feet. Broken lake ice in SNOW TOWN, wet custom maps, sea maps and the BIG CITY shoreline use their respective water levels. At 0.9 m or deeper the oxygen display counts down over 18 seconds. Humans and land beasts take damage at zero oxygen. Shallower water or dry ground restores a full supply in four seconds. This is automatic exposure, with no separate dive control.
+
+In PHYSICS LAB, use `lab station zerog go` and then `lab station zerog start 1` (drift) or `lab station zerog start 2` (assist). The 24 m cube uses local coordinates and no gravity wells. The arena and the legacy `lab zerog N` chamber experiment share a fleet. Switching experiments replaces it. In HIVE WORLD, `voyage 6dof on` enables manual dropship controls in open space. See [controls](../CONTROLS.md) and [the sandbox tour](../sandbox/live_physics.txt).
+
+## 5. Remaining work
+
+- Live crowd A/B toggle and AI LOD beyond 45 m.
+- Free diving and EVA controls.
 - Static **BVH4** batched LOS/ballistics (`world_bvh4.c`) + bit-packed `Nav::flood` (`crowd_nav.c`).
 - True 3×3 world inertia tensor + native OBB Box-Box SAT in `phys_solve.h`, 3D CSR broadphase for tall rigid heaps, ragdoll buoyancy & ragdoll-ragdoll collisions.
