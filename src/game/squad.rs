@@ -693,7 +693,7 @@ impl Squad {
         // while keeping at least one healthy teammate laying down covering fire.
         // Whoever runs to the place that the player chose is already on the way to safety.
         let hurt = a.hp < a.max_hp * 0.50;
-        let endangered = b.goal != Goal::Cover && !b.posted && !b.hold && !self.holds_fire() && (risk >= 2.6 || (hurt && (risk >= 1.2 || b.pressure > 0.35)));
+        let endangered = b.spot.is_none() && !b.goal.moves() && !b.posted && !b.hold && !self.holds_fire() && (risk >= 2.6 || (hurt && (risk >= 1.2 || b.pressure > 0.35)));
         if endangered {
             let up = allies.iter().filter(|o| o.ready()).count();
             let movers = allies.iter().enumerate().filter(|(k, o)| *k != i && o.ready() && o.brain.goal.moves()).count();

@@ -45,10 +45,24 @@ pub struct Status {
     pub cold: f32,
     /// How much what it stands in holds it back; 1 is water up to the chest.
     pub bog: f32,
+    /// Breath spent underwater, from 0 (full lungs) to 1 (drowning).
+    pub oxygen_spent: f32,
     /// Damage not dealt yet, and seconds until it is.
     owed: f32,
     beat: f32,
 }
+
+/// Swimming and diving parameters (from `swim.ts` specification).
+#[allow(dead_code)]
+pub const SWIM_DEPTH: f32 = 0.9;
+#[allow(dead_code)]
+pub const MAX_DIVE_DEPTH: f32 = 8.0;
+#[allow(dead_code)]
+pub const DIVE_SPEED: f32 = 2.4;
+#[allow(dead_code)]
+const BREATH_SECONDS: f32 = 18.0;
+const BREATH_RECOVER_SECONDS: f32 = 4.0;
+const DROWN: f32 = 12.0;
 
 /// Damage per second of each condition at its worst, on somebody with 100 of health.
 const FIRE: f32 = 9.0;
@@ -70,7 +84,7 @@ const BEAT: f32 = 0.5;
 
 impl Status {
     pub fn is_clear(&self) -> bool {
-        self.wet <= 0.0 && self.fuel <= 0.0 && self.fire <= 0.0 && self.poison <= 0.0 && self.toxin <= 0.0 && self.venom <= 0.0 && self.rads <= 0.0 && self.cold <= 0.0 && self.bog <= 0.0 && self.owed <= 0.0
+        self.wet <= 0.0 && self.fuel <= 0.0 && self.fire <= 0.0 && self.poison <= 0.0 && self.toxin <= 0.0 && self.venom <= 0.0 && self.rads <= 0.0 && self.cold <= 0.0 && self.bog <= 0.0 && self.oxygen_spent <= 0.0 && self.owed <= 0.0
     }
 
     pub fn burning(&self) -> bool {
@@ -87,11 +101,37 @@ impl Status {
         }
     }
 
+    /// Powder of an extinguisher: it also chokes fuel that burns, and leaves nobody wet.
+    pub fn smother(&mut self) {
+        (self.fire, self.fuel) = (0.0, 0.0);
+    }
+
     /// In icy water for `dt` seconds.
     pub fn wade(&mut self, dt: f32) {
         self.douse(1.0);
         self.bog = 1.0;
         self.cold = (self.cold + dt * 0.075).min(1.0);
+    }
+
+    /// Underwater swimming/diving at `depth` meters below the surface for `dt` seconds.
+    /// Above `SWIM_DEPTH`, lungs refill; deeper than `SWIM_DEPTH`, breath drains toward drowning.
+    #[allow(dead_code)]
+    pub fn submerge(&mut self, dt: f32, depth: f32) {
+        let clamped = depth.clamp(0.0, MAX_DIVE_DEPTH);
+        if clamped > 0.15 {
+            self.douse(1.0);
+        }
+        if clamped >= SWIM_DEPTH {
+            self.oxygen_spent = (self.oxygen_spent + dt / BREATH_SECONDS).min(1.0);
+        } else {
+            self.oxygen_spent = (self.oxygen_spent - dt / BREATH_RECOVER_SECONDS).max(0.0);
+        }
+    }
+
+    /// Remaining breath fraction from 1 (full) to 0 (drowning).
+    #[allow(dead_code)]
+    pub fn breath(&self) -> f32 {
+        (1.0 - self.oxygen_spent).clamp(0.0, 1.0)
     }
 
     pub fn soak(&mut self, share: f32) {
@@ -148,6 +188,9 @@ impl Status {
             }
             rate += RADS * ((self.rads - SAFE_DOSE) / (1.0 - SAFE_DOSE)).max(0.0);
             rate += FROST * ((self.cold - NUMB) / (1.0 - NUMB)).max(0.0);
+            if self.oxygen_spent >= 1.0 {
+                rate += DROWN;
+            }
         }
         if nature == Nature::Machine {
             rate += SHORT_CIRCUIT * self.wet;
@@ -160,6 +203,9 @@ impl Status {
         self.rads = (self.rads - dt / 240.0).max(0.0);
         self.cold = (self.cold - dt / 25.0 * (1.0 - self.bog)).max(0.0);
         self.bog = (self.bog - dt * 4.0).max(0.0);
+        if self.wet < 0.05 {
+            self.oxygen_spent = (self.oxygen_spent - dt / BREATH_RECOVER_SECONDS).max(0.0);
+        }
         self.owed += rate * dt;
         self.beat -= dt;
         if self.beat > 0.0 || self.owed <= 0.0 {
@@ -222,6 +268,40 @@ impl Harm {
     /// Splints and rest.
     pub fn mend(&mut self, share: f32) {
         self.legs = (self.legs - share).max(0.0);
+    }
+}
+
+/// Speed multiplier for a unit walking on a terrain slope (`slope_along_move > 0` is uphill).
+#[allow(dead_code)]
+pub fn slope_speed_mult(slope_along_move: f32) -> f32 {
+    if slope_along_move > 0.0 {
+        (1.0 - 0.65 * slope_along_move).clamp(0.55, 1.0)
+    } else {
+        (1.0 - 0.28 * slope_along_move).clamp(1.0, 1.18)
+    }
+}
+
+/// Surface traction multipliers `(acceleration_mult, top_speed_mult)` for ground materials.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
+pub enum GroundSurface {
+    Dry,
+    Snow,
+    Mud,
+    Sand,
+    Ice,
+}
+
+impl GroundSurface {
+    #[allow(dead_code)]
+    pub fn traction(self) -> (f32, f32) {
+        match self {
+            Self::Dry => (1.0, 1.0),
+            Self::Snow => (0.65, 0.86),
+            Self::Mud => (0.55, 0.72),
+            Self::Sand => (0.75, 0.90),
+            Self::Ice => (0.18, 0.95),
+        }
     }
 }
 
@@ -295,5 +375,37 @@ mod tests {
         assert_eq!(Harm::default().hit_legs(5.0, 100.0, 30.0), 5.0);
         h.mend(2.0);
         assert!(!h.crippled());
+    }
+
+    #[test]
+    fn drowning_drains_breath_and_hurts_at_zero() {
+        let mut s = Status::default();
+        // Shallow water: no breath loss.
+        for _ in 0..120 {
+            s.submerge(1.0 / 60.0, 0.5);
+        }
+        assert_eq!(s.breath(), 1.0);
+        // Deep water (> SWIM_DEPTH) for 20 seconds: breath reaches 0 and deals drowning damage.
+        let mut dmg = 0.0;
+        for _ in 0..20 * 60 {
+            s.submerge(1.0 / 60.0, 3.0);
+            dmg += s.tick(1.0 / 60.0, Nature::Human);
+        }
+        assert_eq!(s.breath(), 0.0);
+        assert!(dmg > 15.0, "expected drowning damage, got {dmg}");
+        // Back at the surface: lungs recover cleanly.
+        for _ in 0..5 * 60 {
+            s.submerge(1.0 / 60.0, 0.2);
+        }
+        assert!((s.breath() - 1.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn slopes_and_surface_traction_behave_monotonically() {
+        assert!(slope_speed_mult(0.4) < 1.0 && slope_speed_mult(0.4) >= 0.55);
+        assert!(slope_speed_mult(-0.4) > 1.0 && slope_speed_mult(-0.4) <= 1.18);
+        assert_eq!(slope_speed_mult(0.0), 1.0);
+        assert!(GroundSurface::Ice.traction().0 < GroundSurface::Dry.traction().0);
+        assert!(GroundSurface::Mud.traction().1 < GroundSurface::Dry.traction().1);
     }
 }

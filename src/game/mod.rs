@@ -65,8 +65,6 @@ pub mod infection;
 pub mod insertion;
 pub mod items;
 pub mod jets;
-#[cfg(feature = "c-kernels")]
-pub mod kernels;
 pub mod lab;
 pub mod lean;
 pub mod leap;
@@ -2387,7 +2385,8 @@ impl Game {
                 continue;
             }
             if b.foe {
-                self.vehicles.blast(b.pos, radius, damage, &mut self.ordnance);
+                self.rouse_parked(b.pos, radius);
+                self.vehicles.blast(b.pos, radius, damage);
                 // Who it hurts is seen to with the rest of the hits of the enemy.
                 self.ordnance.burst(b.pos, fireball);
                 self.ruins.blast(b.pos, radius, damage);
@@ -2604,6 +2603,8 @@ impl Game {
                 }
             }
         }
+        // Some two seconds of flames on a car
+        self.scorch_vehicles(muzzle, dir, reach.min(range), 0.03);
         self.burn_growths(muzzle, dir, range, damage);
         let dir_xz = Vec2::new(dir.x, dir.z).normalize_or(Vec2::Y);
         let start = Vec2::new(muzzle.x, muzzle.z);
@@ -2649,6 +2650,7 @@ impl Game {
         for k in 1..=4 {
             let p = muzzle.lerp(end, k as f32 * 0.25);
             self.hazards.torch(Vec2::new(p.x, p.z), 1.2, &self.world);
+            self.warm_vehicles(p, 0.6, 0.35);
             let gy = terrain_height(p.x, p.z);
             if (p.y - gy).abs() < 2.4 {
                 self.ordnance.lick(Vec3::new(p.x, gy + 0.15, p.z), 0.95);
@@ -3478,6 +3480,18 @@ impl Game {
             renderer.submit_hud_rect(0.16, 0.922, 0.68, 0.028, [0.03, 0.05, 0.07, 0.55]);
             let keys = if car.kind.rolls() { "W/S ACCELERATE AND BRAKE   A/D STEER   SPACE FULL BRAKE   L LIGHTS   Z SQUAD   ENTER GET OUT" } else if car.has_ramp() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   R RAMP   F TO THE CABIN   X EXIT" } else if car.kind.flies() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   X EXIT" } else { "W/S THROTTLE   A/D RUDDER   Z SQUAD   X EXIT" };
             draw_text_centered(renderer, keys, 0.5, 0.928, 0.0062, 0.016, [0.92, 0.92, 0.84, 0.9]);
+            if car.on_fire() {
+                let mut alarm = wiel_engine::font::StackText::<64>::new();
+                let _ = match car.until_blast() {
+                    Some(left) => write!(alarm, "ON FIRE   ENTER: GET OUT   BLOWS UP IN {:.0} S", left.ceil()),
+                    None => write!(alarm, "ON FIRE   ENTER: GET OUT"),
+                };
+                renderer.submit_hud_rect(0.25, 0.150, 0.50, 0.036, [0.30, 0.05, 0.02, 0.75]);
+                draw_text_centered(renderer, alarm.as_str(), 0.5, 0.158, 0.0078, 0.020, [1.0, 0.72, 0.30, 1.0]);
+            } else if car.on_side_or_roof() {
+                renderer.submit_hud_rect(0.30, 0.150, 0.40, 0.036, [0.24, 0.12, 0.02, 0.72]);
+                draw_text_centered(renderer, "OVERTURNED   ENTER: GET OUT", 0.5, 0.158, 0.0078, 0.020, [1.0, 0.82, 0.36, 1.0]);
+            }
         } else if self.world.indoors(self.player.world_pos()) && !self.world.on_highway(self.player.world_pos()) {
             // Nothing to drive in there
         } else if let Some(v) = self.vehicles.near(self.player.position, &self.world) {
@@ -3494,6 +3508,29 @@ impl Game {
                 renderer.submit_hud_rect(0.34, 0.105, 0.32, 0.040, [0.03, 0.05, 0.07, 0.55]);
                 let _ = write!(text, "ENTER: DRIVE {name}");
                 draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
+            } else if let Some(vi) = self.vehicles.overturned_near(feet) {
+                let car = &self.vehicles.list[vi];
+                let name = car.name();
+                match car.right_need() {
+                    Some(need) => {
+                        let have = self.righting_helpers(vi, true);
+                        renderer.submit_hud_rect(0.22, 0.105, 0.56, 0.040, [0.03, 0.05, 0.07, 0.60]);
+                        if have >= need {
+                            let _ = write!(text, "HOLD E: RIGHT {name} ({have}/{need})");
+                        } else {
+                            let _ = write!(text, "NEED {need} TO RIGHT {name} ({have}/{need}) — BRING SQUAD OR VEHICLE");
+                        }
+                        draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0074, 0.019, [1.0, 0.86, 0.42, 0.95]);
+                        if car.tip.righting > 0.0 {
+                            crate::game::ui::bar(renderer, [0.40, 0.148, 0.20, 0.010], car.tip.righting, crate::game::ui::AMBER);
+                        }
+                    }
+                    None => {
+                        renderer.submit_hud_rect(0.24, 0.105, 0.52, 0.040, [0.03, 0.05, 0.07, 0.60]);
+                        let _ = write!(text, "{name} OVERTURNED — PUSH WITH ANOTHER VEHICLE");
+                        draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0074, 0.019, [1.0, 0.72, 0.36, 0.95]);
+                    }
+                }
             }
             if self.player.can_climb(&self.world) {
                 renderer.submit_hud_rect(0.34, 0.148, 0.32, 0.030, [0.03, 0.05, 0.07, 0.55]);
@@ -3692,7 +3729,8 @@ impl Game {
     fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.noise(at, senses::EXPLOSION);
         self.nav.tactical.stamp_blast(Vec2::new(at.x, at.z), radius * 1.4, 140);
-        self.vehicles.blast(at, radius, damage, &mut self.ordnance);
+        self.rouse_parked(at, radius);
+        self.vehicles.blast(at, radius, damage);
         self.lab.blast(at);
         self.limp.blast(at, radius);
         self.break_glass(at, radius * 1.6);
@@ -3781,6 +3819,7 @@ impl Game {
     fn burn(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.effects.spawn_plasma(at);
         self.hazards.torch(Vec2::new(at.x, at.z), radius, &self.world);
+        self.warm_vehicles(at, radius * 0.5, 0.25);
         self.sound.play(impact_sfx(self.world.impact_material(at)), at);
         let near = 1.0 - (at.distance(self.player.world_pos()) / 18.0).min(1.0);
         if near > 0.05 {
@@ -4360,7 +4399,9 @@ impl Game {
             let v = &mut self.vehicles.list[i];
             if let Some(crash) = v.shoot_pane(origin, dir, range) {
                 shatter(&mut self.effects, &mut self.sound, crash);
-            } else if v.strike(end, dir, dmg) { self.ordnance.explosion(v.pos, 1.0); }
+            } else {
+                v.strike(end, dir, dmg);
+            }
         }
         self.zombies.suppress_near(muzzle, end, 0.14);
         self.nav.tactical.stamp_fire(Vec2::new(muzzle.x, muzzle.z), Vec2::new(end.x, end.z), 32);
@@ -5028,6 +5069,7 @@ impl Game {
             ItemKind::Welder,
             ItemKind::RepairKit,
             ItemKind::Hammer,
+            ItemKind::Extinguisher,
             ItemKind::Planks,
             ItemKind::Planks,
         ] {

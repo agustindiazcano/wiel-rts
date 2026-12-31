@@ -44,7 +44,7 @@ impl Vehicle {
             let tint = if self.hp <= 0.0 {
                 [0.07, 0.06, 0.05, 1.0]
             } else {
-                color
+                std::array::from_fn(|c| color[c] + ([0.07, 0.06, 0.05, 1.0][c] - color[c]) * self.blaze.char)
             };
             renderer.submit(
                 mesh,

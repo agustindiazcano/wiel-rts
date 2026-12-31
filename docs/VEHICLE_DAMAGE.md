@@ -36,6 +36,43 @@ A grenade of strength 130 against the hull costs the Humvee 67.6 HP and a tank 7
 - The kit completes 55 work units per second. It spends 1.5 seconds per flat, then 0.5 seconds per broken pane, then up to two seconds on the engine and finally one second per 55 missing HP. A welder does 35 units per second and a squad engineer does 42.
 - The detailed cab is the first implementation on the drivable Saloon chassis. Panels pivot visually and the vehicle keeps its driving collision box. Other chassis retain their own body meshes. Moving background traffic and scripted convoys use separate systems.
 
+## Vehicles that burn
+
+The state of each vehicle is in `vehicles/fire.rs` and what happens around it in `hazards/motors.rs`. Aircraft and boats are left out.
+
+- **Heat** adds up and goes away at 0.12 per second. At 1 the vehicle catches fire. Tanks and the APC take five times as much.
+
+| Source | Heat |
+| --- | --- |
+| Flamethrower | About two seconds of flames on it |
+| Standing over burning ground | 0.6 per second |
+| Another vehicle burning beside it | 0.26 per second |
+| Melta gun, incendiaries and burning blasts | At once: 0.25 or more each |
+| Explosion | The share of the hull that it takes away |
+
+- A hull at zero HP catches fire too: it no longer blows up on the spot.
+- **With fuel** (over 3%) it blows up once, 8 to 12 seconds after the first flames, with radius 6.5 m and strength 240, and leaves burning fuel. It can light what stands next to it. **Without fuel** it burns out in 20 seconds without a blast.
+- While it burns, it cannot be driven off by orders, repaired or boarded. The engine lasts five seconds.
+- The squad gets out as soon as it slows down. The player reads the seconds left and decides when to leave: the blast throws the player out, and it kills.
+- Soldiers on foot keep 7 m away if it is going to blow up.
+- Water that covers all of it puts it out at once, also a river or the sea. The **fire extinguisher** takes 1.6 seconds at the beginning and up to 4 later; a fire half put out grows again. It also works on burning ground and people. A full one lasts some 8 seconds.
+- A car parked on the map becomes a vehicle like the others when fire or a blast reaches it.
+- What was saved can be repaired. A burnt wreck cannot.
+
+`garage burn` lights the saloon, `garage fuel 0-100` sets its tank and `garage` says how long is left. `sandbox/vehicle_fire_tour.txt` captures the fire and `sandbox/extinguisher_tour.txt` the warning, the extinguisher and the shop.
+
+## Vehicles that roll over
+
+Rollover physics live in `vehicles/rollover.rs`. Each wheeled or tracked vehicle has a mass (`kilos`) and a center-of-mass height (`cg_height`); its Static Stability Factor (`half_width / cg_height`) decides how easily it tips.
+
+- **Crashes**: collisions between vehicles exchange momentum by mass. A heavy vehicle or high-speed side impact launches a lighter vehicle into a roll; a tank (60,000 kg) barely slows when T-boning a saloon (1,500 kg).
+- **Explosions**: `Vehicles::blast` applies an inverse-mass impulse. Nearby rockets or fuel blasts flip light cars, vans and motorcycles onto their side or roof while leaving heavy tanks upright.
+- **Slopes and fast turns**: steep side slopes beyond the stability angle tip a vehicle downhill; tall vans, ambulances, trucks and buses can also roll in a sustained full-lock turn at high speed.
+- **Resting and cover**: an overturned vehicle settles flush on its side or roof (matching its rotated bounding box in `World::hulls` and `World::shields`), so infantry can take cover behind it. It cannot be driven or boarded, squad passengers bail out when it slows, open-seat riders are thrown immediately, and it can still catch fire and explode if it has fuel.
+- **Righting**: on foot, hold `E` beside an overturned vehicle with enough nearby people (1 for a motorcycle, 2 for a car/SUV/van, 3 for a Humvee, 4 for a truck/bus; the Breacher Exosuit counts as 2), or order the squad with `J` (`RIGHT VEHICLE`). Heavy armor (> 14,000 kg) or any overturned vehicle can also be flipped back onto its wheels by pushing it with another vehicle.
+
+`garage flip` rolls the saloon onto its side, `garage flip roof` onto its roof, and `sandbox/vehicle_rollover_tour.txt` captures both poses and overturned burning in TOASTER and PHOTOREAL.
+
 ## Fire and concealment
 
 Smoke grenades and the Normandy screen interfere with enemy sight and squad target selection. Smoke does not stop rounds. Decorative exhaust, blast puffs and individual fire particles do not create a tactical screen.

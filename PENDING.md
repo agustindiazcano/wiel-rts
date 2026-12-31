@@ -3,6 +3,16 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Engine Physics Extraction (`wiel_physics` workspace crate, 2026-12-30, [docs/WIEL_PHYSICS_PLAN.md](docs/WIEL_PHYSICS_PLAN.md), [docs/PHYSICS.md](docs/PHYSICS.md))
+
+- [x] **Extract C17 SIMD physics kernels and generic Rust physics core into `wiel-engine/crates/wiel_physics`** ([docs/WIEL_PHYSICS_PLAN.md](docs/WIEL_PHYSICS_PLAN.md)):
+  - Added `crates/wiel_physics` as a workspace member in `wiel-engine` (zero dependency on `wgpu`/`winit`), moving `csrc/`, `build.rs`, `ffi.rs`, `ragdoll.rs` (`Batch`, `Motion`), and `struts.rs` (`Struts` + zero-alloc `hold_into`), with pure-Rust / `wasm32` fallback.
+  - Re-exported optionally from `wiel_engine` behind feature flags (`physics` and `physics-c-kernels`).
+  - Migrated `wiel-rts` to consume `wiel_engine::physics` and verified C17 + pure-Rust builds and multi-ISA parity tests (`struts`, `ragdoll`, `water`, `solver`).
+- [x] **Publish & pin `wiel-engine` tag for `wiel_physics`**: pushed and tagged `wiel-engine` `v0.1.29` and pinned `tag = "v0.1.29"` in `wiel-rts/Cargo.toml` with clean GitHub `Cargo.lock`.
+- [x] **C17 AVX2 Crowd Separation (`crowd_sep`), Zero-G 6-DoF `SpaceFleet`, Gameplay Physics Helpers & [docs/PHYSICS.md](docs/PHYSICS.md)**: wired `crowd_sep` into `ZombieManager::update`, wired `SpaceFleet` into `PHYSICS LAB` (`lab zerog|assist|zerog_gravity`), added `Status::submerge`/drowning, `slope_speed_mult`, `GroundSurface::traction` (`harm.rs`), `wind`/`frozen` ocean coupling (`lab/water.rs`), and 5-point `ride_waves_5pt` boat tilt (`vehicles.rs`).
+- [ ] 🟡 **Remaining physics wiring**: wire `Status::submerge`, `slope_speed_mult`, and `GroundSurface::traction` into `player.rs`, `allies.rs`, and `zombie.rs`; add a dedicated `ZERO-G ARENA` station desk in `PHYSICS LAB` and optional 6-DoF mode in `HIVE WORLD`.
+
 ## AI Training Maps & Playstyle Imitation (2026-12-30, [docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md))
 
 - [ ] 🟡 **AI training from the main menu (3-level pipeline across Zombies, Aliens, Chimeras, and Humans)** ([docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md)):
@@ -44,6 +54,11 @@
 - [x] Separate ordinary and fuel fires. Let loose objects cross the shoreline and cool in water.
 - [x] Add hull, engine, tire and armor damage to active ground vehicles. Share work between kits, welders and engineers.
 - [x] Fit the first interactive body to the drivable Saloon and add a test lineup to PROVING STATION.
+- [x] Vehicles with wheels that catch fire, blow up if they have fuel and are put out with water or an extinguisher (`feat/vehicle-fire`).
+- [x] Vehicles that roll over from mass-based crashes, explosions, steep slopes or sharp high-speed turns, settle on side or roof as cover, and can be righted by several people (`E` / `J`) or another vehicle (`feat/vehicle-rollover`).
+- [ ] 🟡 Play vehicle rollover by hand: tuning of sharp-turn threshold, blast flip impulse, and righting feel with squad or another vehicle; background traffic and scripted convoys still do not roll over.
+- [ ] 🟡 Play the vehicle fires by hand: time to get out, reach of the blast, price and duration of the extinguisher.
+- [ ] 🟢 Vehicle fires: rain does not put them out yet; the squad does not use the extinguisher by itself nor under orders; the traffic of BIG CITY and scripted convoys do not burn.
 - [ ] Extend the saloon panel and glass system to other chassis. Add moving panel colliders, animated hinges and seated occupants. Preserve each original body style.
 - [ ] Extend component hits to background traffic and scripted convoys. Test pressure waves against parked scenery and integrate enemy hits on individual parts.
 - [ ] Tune recoil, tire handling and armor in human playtests. Check rain under custom roofs and distinguish additional water surfaces and ambient map fires.
@@ -98,7 +113,7 @@
   - [x] Placing soldiers in the command view: right click for the place, drag to face, with silhouettes. Three heights of cover.
   - [ ] 🟢 Whoever is left without cover may get a place of the formation in a hole between bags and crates, and stops a meter away (`formation_place`).
   - [ ] 🟢 Somebody flanked by the last bullets leaves the cover during a lull (`a_lull_does_not_take_them_out_of_their_cover_and_the_end_does` fails with some seeds, on `main` too).
-  - [ ] 🔴 The self-preservation of #134 undoes part of the stillness (`squad.rs`, rule 1b): places left in the field go from 0.8 to 10 per fight. Decide whether it only applies to whoever has no cover nor runs to one.
+  - [x] The self-preservation of #134 (`squad.rs`, rule 1b) now applies only to whoever has no cover and is not running to one (`fix/squad-self-preservation`): abandoned spots per fight dropped from 2.8 to 1.2 in `Field/Still` and 7.4 to 3.9 in `Cars/Moves` (`DRILL_SEEDS=12`, `BOUNDS`).
   - [ ] 🟡 Lampposts, trees and signs that fall; more cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
   - [ ] 🟡 Crashes with mass; vehicles by zones and wrecks that stay.
   - [ ] 🟢 Houses: damage that shows, furniture that breaks, creaks and fire.

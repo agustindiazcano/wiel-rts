@@ -40,6 +40,7 @@ pub enum Take {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum WorkOrder {
     RepairVehicle(usize),
+    RightVehicle(usize),
     RepairWork(usize),
     WeldOpening { id: usize, unweld: bool },
     BarricadeOpening(usize),
@@ -56,6 +57,7 @@ impl WorkOrder {
     pub fn label(self) -> &'static str {
         match self {
             Self::RepairVehicle(_) | Self::RepairWork(_) => "REPAIRING",
+            Self::RightVehicle(_) => "RIGHTING",
             Self::WeldOpening { unweld: true, .. } => "CUTTING THE WELD",
             Self::WeldOpening { .. } => "WELDING",
             Self::BarricadeOpening(_) => "BARRICADING",
@@ -207,11 +209,72 @@ impl Game {
             }
         }
 
-        // 4. Squad jobs
+        // 4. Squad jobs & righting overturned vehicles
         nav_dirty |= self.work_squad(dt);
+        self.update_righting(dt);
 
         if nav_dirty {
             self.nav.rebuild(&self.world);
+        }
+    }
+
+    /// Counts how many people (player + nearby/assigned squadmates) are pushing an overturned
+    /// vehicle back onto its wheels.
+    pub(super) fn righting_helpers(&self, vi: usize, player_pushing: bool) -> usize {
+        let Some(v) = self.vehicles.list.get(vi) else { return 0 };
+        let at = v.xz();
+        let mut helpers = if player_pushing {
+            if self.suit.on { 2 } else { 1 }
+        } else {
+            0
+        };
+        for a in &self.allies.allies {
+            if !a.is_up() || a.seat.is_some() || a.boarding.is_some() {
+                continue;
+            }
+            let assigned = a.work == Some(WorkOrder::RightVehicle(vi));
+            let reach = if assigned { VEHICLE_REACH } else { 4.5 };
+            if (assigned || player_pushing) && a.pos.distance(at) <= reach {
+                helpers += 1;
+            }
+        }
+        helpers
+    }
+
+    fn update_righting(&mut self, dt: f32) {
+        let can_push = self.player.alive
+            && self.vehicles.driving.is_none()
+            && !self.camera.is_command()
+            && !self.menu.open
+            && !self.shop.open
+            && !self.bag.open
+            && !self.quickslot.open
+            && !self.npc_dialog_open()
+            && self.player.inventory.loadout.active_tool.is_none()
+            && self.input.is_key_down(KeyCode::KeyE)
+            && !(self.camera.is_fps() && self.player.leans(&self.input));
+        let player_near = can_push.then(|| self.vehicles.overturned_near(self.player.world_pos())).flatten();
+
+        for vi in 0..self.vehicles.list.len() {
+            if !self.vehicles.list[vi].on_side_or_roof() {
+                continue;
+            }
+            let helpers = self.righting_helpers(vi, player_near == Some(vi));
+            let righted = self.vehicles.list[vi].heave(helpers, dt);
+            let done = self.vehicles.list[vi].tip.righting;
+            for a in &mut self.allies.allies {
+                if a.work == Some(WorkOrder::RightVehicle(vi)) {
+                    a.work_done = done;
+                    if righted {
+                        a.end_work();
+                    }
+                }
+            }
+            if righted {
+                let at = self.vehicles.list[vi].pos;
+                self.sound.play(Sfx::Dash, at + Vec3::Y * 0.8);
+                self.engineer.say("VEHICLE RIGHTED");
+            }
         }
     }
 
@@ -245,6 +308,19 @@ impl Game {
                         let spark_pos = v.pos + Vec3::Y * 0.9;
                         v.repair(42.0 * dt);
                         self.emit_work_spark(spark_pos);
+                    } else {
+                        a.order_pos = Some(at);
+                    }
+                }
+                WorkOrder::RightVehicle(vi) => {
+                    let Some(v) = self.vehicles.list.get(vi).filter(|v| v.on_side_or_roof() && !v.on_fire()) else {
+                        self.allies.allies[ai].end_work();
+                        continue;
+                    };
+                    let at = v.xz();
+                    if a.pos.distance(at) <= VEHICLE_REACH {
+                        a.stop_at_work(at);
+                        a.work_time = 0.0;
                     } else {
                         a.order_pos = Some(at);
                     }
@@ -467,6 +543,10 @@ impl Game {
             }
             ToolKind::RepairKit => {
                 self.repair_nearest(ppos, 55.0 * dt);
+                false
+            }
+            ToolKind::Extinguisher => {
+                self.spray_extinguisher(dt);
                 false
             }
             ToolKind::Hammer => {

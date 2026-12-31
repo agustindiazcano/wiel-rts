@@ -1,6 +1,6 @@
 //! Damage and service of drivable ground vehicles. One unit of work is one hull point.
 use super::*;
-use crate::game::{models::chassis, ordnance::Ordnance};
+use crate::game::models::chassis;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Faults {
@@ -56,7 +56,7 @@ impl Vehicle {
             * 0.61_f32.powi(self.faults.flats.count_ones() as i32)
     }
 
-    fn hurt_hull(&mut self, loss: f32, motor: bool) -> bool {
+    pub(super) fn hurt_hull(&mut self, loss: f32, motor: bool) -> bool {
         if self.hp <= 0.0 || loss <= 0.0 {
             return false;
         }
@@ -70,6 +70,8 @@ impl Vehicle {
         self.order = None;
         self.power = 0.0;
         self.faults.glass = 63;
+        // Its tank goes off later, if it has fuel (`fire.rs`)
+        self.ignite();
         true
     }
 
@@ -105,7 +107,7 @@ impl Vehicle {
 }
 
 impl Vehicles {
-    pub fn blast(&mut self, at: Vec3, radius: f32, damage: f32, ord: &mut Ordnance) {
+    pub fn blast(&mut self, at: Vec3, radius: f32, damage: f32) {
         use VehicleKind::*;
         if radius <= 0.0 || damage <= 0.0 {
             return;
@@ -113,26 +115,28 @@ impl Vehicles {
         for v in self
             .list
             .iter_mut()
-            .filter(|v| v.kind.rolls() && v.hp > 0.0)
+            .filter(|v| v.kind.rolls())
         {
-            let p = v.rotation().inverse() * (at - v.pos);
-            let (w, b, f) = v.spec().body;
-            let closest = p.clamp(Vec3::new(-w, 0.0, b), Vec3::new(w, v.roof(), f));
-            let hit = damage * (1.0 - p.distance(closest) / radius).max(0.0);
-            let loss = match v.kind {
-                Tank | MediumTank => {
-                    (hit - 120.0).max(0.0) * if p.z < b * 0.6 { 1.4 } else { 0.72 }
+            if v.hp > 0.0 {
+                let p = v.rotation().inverse() * (at - v.pos);
+                let (w, b, f) = v.spec().body;
+                let closest = p.clamp(Vec3::new(-w, 0.0, b), Vec3::new(w, v.roof(), f));
+                let hit = damage * (1.0 - p.distance(closest) / radius).max(0.0);
+                let loss = match v.kind {
+                    Tank | MediumTank => {
+                        (hit - 120.0).max(0.0) * if p.z < b * 0.6 { 1.4 } else { 0.72 }
+                    }
+                    Apc => hit * 0.39,
+                    Humvee => hit * 0.52,
+                    _ => hit,
+                };
+                if loss > 50.0 && v.saloon() {
+                    v.faults.glass = 63;
                 }
-                Apc => hit * 0.39,
-                Humvee => hit * 0.52,
-                _ => hit,
-            };
-            if loss > 50.0 && v.saloon() {
-                v.faults.glass = 63;
+                v.hurt_hull(loss, closest.z > f * 0.6);
+                v.warm(loss / v.max_hp);
             }
-            if v.hurt_hull(loss, closest.z > f * 0.6) {
-                ord.explosion(v.pos + Vec3::Y, 1.4);
-            }
+            v.blast_impulse(at, radius, damage);
         }
     }
 }
@@ -171,7 +175,7 @@ mod tests {
         assert_eq!(cars.list[0].hp, 900.0);
         assert_eq!(cars.list[1].hp, 360.0);
         let at = cars.list[0].pos;
-        cars.blast(at, 5.0, 130.0, &mut Ordnance::default());
+        cars.blast(at, 5.0, 130.0);
         assert!(cars.list[0].hp > 890.0 && cars.list[1].hp > 290.0 && cars.list[2].hp < 100.0);
     }
 }

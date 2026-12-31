@@ -196,6 +196,10 @@ impl Vehicle {
     }
 
     pub(super) fn roll_on(&mut self, dt: f32, driven: Option<Controls>, world: &World) {
+        if self.tip.over {
+            self.step_rollover(dt, world);
+            return;
+        }
         if self.founder(dt) {
             return;
         }
@@ -254,14 +258,21 @@ impl Vehicle {
 
         let ground = |z: f32| world.road(at + ahead * z, self.pos);
         let (rear, nose) = (ground(back * 0.6), ground(front * 0.6));
+        let left_dir = Vec2::new(ahead.y, -ahead.x);
+        let (left_y, right_y) = (world.road(at + left_dir * half, self.pos), world.road(at - left_dir * half, self.pos));
+        let slope_roll = (left_y - right_y).atan2(2.0 * half);
         let ease = 1.0 - (-12.0 * dt).exp();
         let y = (rear + nose) * 0.5;
         self.pos = Vec3::new(at.x, self.pos.y + (y - self.pos.y) * ease, at.y);
         self.pitch += ((rear - nose).atan2((front - back) * 0.6) - self.pitch) * ease;
-        // A motorcycle leans into the turn; the rest, a little to the outside.
+        if self.check_tip_drive(dt, along, turn, slope_roll) {
+            self.step_rollover(dt, world);
+            return;
+        }
+        // A motorcycle leans into the turn; the rest, a little to the outside, plus ground slope.
         let side = along * turn / 9.8;
         let lean = if self.kind == VehicleKind::Motorcycle { -side.atan().clamp(-0.75, 0.75) } else { (side * 0.045).clamp(-0.06, 0.06) };
-        self.roll += (lean - self.roll) * (1.0 - (-7.0 * dt).exp());
+        self.roll += ((slope_roll + lean) - self.roll) * (1.0 - (-7.0 * dt).exp());
     }
 
     /// Kilos, about those of the real ones.
@@ -281,7 +292,7 @@ impl Vehicle {
     }
 
     /// Goes to the bottom when the ice under its middle opens. Returns whether it is in the water.
-    fn founder(&mut self, dt: f32) -> bool {
+    pub(super) fn founder(&mut self, dt: f32) -> bool {
         use crate::game::models::{ice, relief};
         if self.sunk == 0.0 && !relief::is_hole(self.pos.x, self.pos.z) {
             return false;
@@ -441,17 +452,20 @@ impl Vehicle {
 
     /// Where the hull pushes somebody at `p`, on the ground plane.
     pub(super) fn hull(&self, p: Vec2, radius: f32) -> Option<Vec2> {
-        let d = self.local(p);
-        let (half, back, front) = self.spec().body;
+        let (center, (half, back, front), _, _) = self.hull_box();
+        let d3 = Quat::from_rotation_y(-self.yaw) * Vec3::new(p.x - center.x, 0.0, p.y - center.y);
+        let d = Vec2::new(d3.x, d3.z);
         let (half, back, front) = (half + radius, back - radius, front + radius);
         (d.x.abs() < half && d.y > back && d.y < front).then(|| {
             let side = half - d.x.abs();
-            self.at(if side < front - d.y && side < d.y - back {
+            let loc = if side < front - d.y && side < d.y - back {
                 Vec2::new(half.copysign(d.x), d.y)
             } else {
                 // Sideways too, or somebody who walks straight at the nose would never get around.
                 Vec2::new(d.x + 0.05f32.copysign(d.x), if front - d.y < d.y - back { front } else { back })
-            })
+            };
+            let w = Quat::from_rotation_y(self.yaw) * Vec3::new(loc.x, 0.0, loc.y);
+            center + Vec2::new(w.x, w.z)
         })
     }
 
@@ -463,15 +477,18 @@ impl Vehicle {
             _ => mesh,
         };
         let rot = self.rotation();
-        let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, self.pos);
-        let prev_m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, self.pos - self.vel * dt);
+        let sag = if self.overturned() { 0.0 } else { 0.025 * self.faults.flats.count_ones().min(4) as f32 };
+        let at = self.pos - Vec3::Y * sag * scale;
+        let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, at);
+        let prev_m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, at - self.vel * dt);
         let (height, _) = self.spec().pick;
-        let tint = if self.hp <= 0.0 { [0.14, 0.12, 0.11, 1.0] } else { tint };
+        let tint = self.sooty(tint);
         let custom = self.saloon();
         if custom { self.draw_saloon(renderer, m); }
-        let motion = Motion { custom, flats: self.faults.flats, roll: self.spin, steer: self.steer, belts: self.belts };
-        chassis::draw_moving(renderer, mesh, &m, &prev_m, tint, self.pos + Vec3::Y * height, self.spec().body.2 + 1.3, motion);
-        if (self.speed() > 0.5 || self.power > 0.1) && renderer.is_advanced() {
+        let motion = Motion { custom, soot: self.blaze.char, sag, flats: self.faults.flats, roll: self.spin, steer: self.steer, belts: self.belts };
+        let bound_center = if self.overturned() { self.center() } else { self.pos + Vec3::Y * height };
+        chassis::draw_moving(renderer, mesh, &m, &prev_m, tint, bound_center, self.spec().body.2 + 1.3, motion);
+        if !self.overturned() && (self.speed() > 0.5 || self.power > 0.1) && renderer.is_advanced() {
             let nose = self.spec().body.2 * scale;
             let dir = (rot * Vec3::new(0.0, -0.14, 1.0)).normalize();
             renderer.push_spotlight(wiel_engine::lights::SpotLight {
@@ -513,14 +530,26 @@ impl Vehicles {
     pub fn wheels_near(&self, feet: Vec3) -> Option<usize> {
         let p = Vec2::new(feet.x, feet.z);
         let gap = |i: &usize| self.list[*i].gap(p);
-        (0..self.list.len()).filter(|i| self.list[*i].hp > 0.0 && self.list[*i].kind.rolls() && self.list[*i].sunk == 0.0 && (self.list[*i].pos.y - feet.y).abs() < 3.0 && self.list[*i].speed() < 2.0 && gap(i) < 1.6).min_by(|a, b| gap(a).total_cmp(&gap(b)))
+        (0..self.list.len()).filter(|i| self.list[*i].hp > 0.0 && !self.list[*i].on_fire() && !self.list[*i].overturned() && self.list[*i].kind.rolls() && self.list[*i].sunk == 0.0 && (self.list[*i].pos.y - feet.y).abs() < 3.0 && self.list[*i].speed() < 2.0 && gap(i) < 1.6).min_by(|a, b| gap(a).total_cmp(&gap(b)))
+    }
+
+    /// An overturned vehicle at hand for somebody at `feet` to right.
+    pub fn overturned_near(&self, feet: Vec3) -> Option<usize> {
+        let p = Vec2::new(feet.x, feet.z);
+        let gap = |i: &usize| self.list[*i].gap(p);
+        (0..self.list.len())
+            .filter(|i| {
+                let v = &self.list[*i];
+                v.kind.rolls() && v.on_side_or_roof() && !v.on_fire() && v.sunk == 0.0 && (v.pos.y - feet.y).abs() < 3.5 && v.speed() < 0.8 && gap(i) < 2.2
+            })
+            .min_by(|a, b| gap(a).total_cmp(&gap(b)))
     }
 
     /// Takes a parked car off the street and returns its place in the list.
     pub fn take(&mut self, car: &Parked, world: &mut World, allies: &AllyManager) -> Option<usize> {
         let v = Vehicle::from_parked(car)?;
         world.take(&car.spot);
-        let idle = |i: &usize| self.list[*i].kind.rolls() && self.driving != Some(*i) && allies.allies.iter().all(|a| a.seat.map(|s| s.0 as usize) != Some(*i) && a.boarding != Some(*i as u8));
+        let idle = |i: &usize| self.list[*i].kind.rolls() && !self.list[*i].on_fire() && self.driving != Some(*i) && allies.allies.iter().all(|a| a.seat.map(|s| s.0 as usize) != Some(*i) && a.boarding != Some(*i as u8));
         let far = |i: &usize| self.list[*i].xz().distance_squared(v.xz());
         let old = (0..self.list.len()).filter(idle).max_by(|a, b| far(a).total_cmp(&far(b))).filter(|_| self.list.len() >= LEFT_BEHIND);
         Some(match old {
@@ -571,55 +600,52 @@ impl Vehicles {
         }
     }
 
-    /// Vehicles do not go through each other.
+    /// Vehicles collide by mass and speed: heavy pushes or flips light, and can right overturned ones.
     pub(super) fn crash(&mut self) {
-        for i in 0..self.list.len() {
-            if !self.list[i].kind.rolls() || self.list[i].speed() < 0.05 {
+        let n = self.list.len();
+        for i in 1..n {
+            if !self.list[i].kind.rolls() || self.list[i].sunk > 0.0 {
                 continue;
             }
-            for k in 0..self.list.len() {
-                if k == i || !self.list[k].kind.rolls() {
+            let (left, right) = self.list.split_at_mut(i);
+            let a = &mut right[0];
+            for b in left.iter_mut() {
+                if !b.kind.rolls() || b.sunk > 0.0 {
                     continue;
                 }
-                let (mut v, other) = (self.list[i], self.list[k]);
-                let (half, back, front) = v.spec().body;
-                let ahead = Vec2::new(v.yaw.sin(), v.yaw.cos());
-                let (mut at, mut along) = (v.xz(), Vec2::new(v.vel.x, v.vel.z).dot(ahead));
-                for reach in [front - half, 0.0, back + half] {
-                    let p = at + ahead * reach;
-                    if let Some(q) = other.hull(p, half) {
-                        (at, along) = v.bump(at, ahead, along, reach, q - p);
-                    }
+                if a.speed() < 0.05 && b.speed() < 0.05 {
+                    continue;
                 }
-                (v.pos.x, v.pos.z) = (at.x, at.y);
-                v.vel = Vec3::new(ahead.x, 0.0, ahead.y) * along;
-                self.list[i] = v;
+                Vehicle::collide_pair(a, b);
             }
         }
     }
 
-    /// Runs into the cars of the traffic: they give way and stop.
+    /// Runs into the cars of the traffic: mass decides how much each side yields.
     pub(super) fn ram_traffic(&mut self, world: &World) {
         for i in 0..self.list.len() {
             let mut v = self.list[i];
-            if !v.kind.rolls() {
+            if !v.kind.rolls() || v.sunk > 0.0 {
                 continue;
             }
             let (half, back, front) = v.spec().body;
+            let my_mass = v.kilos().max(200.0);
             for h in &world.hulls {
                 let Owner::Traffic(k) = h.owner else { continue };
                 if h.xz().distance_squared(v.xz()) > 200.0 || (h.pos.y - v.pos.y).abs() > 3.0 {
                     continue;
                 }
+                let other_mass = if h.half > 1.32 { 11_000.0 } else if h.half > 1.15 { 2_500.0 } else { 1_500.0 };
+                let my_share = other_mass / (my_mass + other_mass);
+                let other_share = 1.0 - my_share;
                 let ahead = Vec2::new(v.yaw.sin(), v.yaw.cos());
                 let (mut at, mut along) = (v.xz(), Vec2::new(v.vel.x, v.vel.z).dot(ahead));
                 let mut push = Vec2::ZERO;
                 for reach in [front - half, 0.0, back + half] {
                     let p = at + ahead * reach;
                     if let Some(q) = h.push(p, half) {
-                        // Half each
-                        push += (p - q) * 0.5;
-                        (at, along) = v.bump(at, ahead, along, reach, (q - p) * 0.5);
+                        push += (p - q) * other_share;
+                        (at, along) = v.bump(at, ahead, along, reach, (q - p) * my_share);
                     }
                 }
                 if push != Vec2::ZERO {

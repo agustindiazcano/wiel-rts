@@ -48,7 +48,7 @@ const TURN: usize = VISOR + 1;
 const CLOSE: usize = VISOR + 2;
 
 /// Second page: what is planted, thrown or used. The last one fills up a sentry gun.
-const GEAR: [(&str, u32, &str); 9] = [
+const GEAR: [(&str, u32, &str); 10] = [
     ("C4 CHARGE", Gadget::C4.price(), "BACKSPACE SETS IT OFF. STICKS TO WALLS IN FIRST PERSON"),
     ("INCENDIARY CHARGE", Gadget::Fire.price(), "BACKSPACE SETS IT OFF. LEAVES BURNING FUEL"),
     ("GAS CHARGE", Gadget::Gas.price(), "BACKSPACE SETS IT OFF. TOXIC. A FLAME BLOWS IT UP"),
@@ -58,12 +58,13 @@ const GEAR: [(&str, u32, &str); 9] = [
     ("JERRY CAN", 45, "THROW IT - OR USE IT TO POUR FUEL OR FILL A VEHICLE"),
     ("BANDAGE", 15, "HEALS 25. HELPS THE LEGS"),
     ("MEDKIT", 70, "HEALS 70. MENDS LEGS. CLEANS POISON AND RADIATION"),
+    ("FIRE EXTINGUISHER", 40, "PUTS OUT VEHICLES, FIRES AND PEOPLE. USE IT AS A TOOL"),
 ];
 const GEAR_ROUNDS: usize = 5;
 const GEAR_TURN: usize = GEAR.len();
 const GEAR_CLOSE: usize = GEAR.len() + 1;
 const GEAR_START_Y: f32 = 0.252;
-const GEAR_STEP_Y: f32 = 0.0560;
+const GEAR_STEP_Y: f32 = 0.0498;
 
 /// What row `k` of `GEAR` puts in the backpack.
 fn gear_item(k: usize) -> ItemKind {
@@ -72,7 +73,8 @@ fn gear_item(k: usize) -> ItemKind {
         GEAR_ROUNDS => ItemKind::Gadget(Gadget::Sentry),
         6 => ItemKind::JerryCan,
         7 => ItemKind::Bandage,
-        _ => ItemKind::Medkit,
+        8 => ItemKind::Medkit,
+        _ => ItemKind::Extinguisher,
     }
 }
 
@@ -453,7 +455,7 @@ impl ShopMenu {
         match k {
             GEAR_TURN => Self::button_rect(TURN),
             GEAR_CLOSE => Self::button_rect(CLOSE),
-            _ => (BTN_X, GEAR_START_Y + k as f32 * GEAR_STEP_Y, BTN_X2 + BTN_W - BTN_X, 0.046),
+            _ => (BTN_X, GEAR_START_Y + k as f32 * GEAR_STEP_Y, BTN_X2 + BTN_W - BTN_X, 0.044),
         }
     }
 

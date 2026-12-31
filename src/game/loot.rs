@@ -460,7 +460,7 @@ impl Game {
                 self.sound.click();
                 return Ok(());
             }
-            ItemKind::Welder | ItemKind::RepairKit | ItemKind::Hammer => {
+            ItemKind::Welder | ItemKind::RepairKit | ItemKind::Hammer | ItemKind::Extinguisher => {
                 let tool = item.kind.tool_kind().unwrap();
                 match who {
                     Side::Player => {
@@ -618,6 +618,7 @@ impl Game {
                             ItemKind::Welder => submit(MeshId::Box, boxed(Vec3::new(0.30, 0.12, 0.14)), [0.85, 0.45, 0.12, 1.0]),
                             ItemKind::RepairKit => submit(MeshId::Box, boxed(Vec3::new(0.34, 0.18, 0.22)), [0.68, 0.18, 0.14, 1.0]),
                             ItemKind::Hammer => submit(MeshId::Box, boxed(Vec3::new(0.28, 0.06, 0.10)), [0.55, 0.38, 0.22, 1.0]),
+                            ItemKind::Extinguisher => submit(MeshId::Cylinder, boxed(Vec3::new(0.16, 0.50, 0.16)), [0.78, 0.05, 0.04, 1.0]),
                             ItemKind::Planks => submit(MeshId::Box, boxed(Vec3::new(0.65, 0.08, 0.22)), [0.62, 0.44, 0.24, 1.0]),
                             ItemKind::Mag(w) => {
                                 let mesh = w.mag_mesh();
