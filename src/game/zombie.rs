@@ -253,7 +253,26 @@ impl Default for Prey {
     }
 }
 
+#[test]
+fn infected_follow_footsteps_and_runners_react_most() {
+    let quiet = Prey::default();
+    let loud = Prey { steps: 1.0, ..quiet };
+    assert!(loud.infected_attraction(ZombieKind::Shambler) > quiet.infected_attraction(ZombieKind::Shambler));
+    assert!(loud.infected_attraction(ZombieKind::Runner) > loud.infected_attraction(ZombieKind::Shambler));
+}
+
 impl Prey {
+    /// Infected react to footsteps instead of reading weapon or aim state.
+    /// Keep the bonus short so nearby prey still wins over distant noise.
+    fn infected_attraction(&self, kind: ZombieKind) -> f32 {
+        let sound = self.steps.clamp(0.0, 1.0);
+        match kind {
+            ZombieKind::Runner => sound * 5.0,
+            ZombieKind::Brute | ZombieKind::Amalgam => sound + self.radius.min(1.5),
+            _ => sound * 2.5,
+        }
+    }
+
     /// Too big to be knocked down.
     fn heavy(&self) -> bool {
         self.tall > 2.3
@@ -1572,7 +1591,7 @@ impl ZombieManager {
                 let harpy = (0.06 + 0.04 * w).min(0.22);
                 pick(rng.gen(), &[(worm, ZombieKind::Worm), (sower, ZombieKind::Sower), (harpy, ZombieKind::Harpy), (0.28, ZombieKind::Amalgam), (0.18, ZombieKind::Runner)], ZombieKind::Shambler)
             }
-            MapId::EarthOutpost | MapId::StationTest | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::GraphicsLab | MapId::EffectsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase | MapId::Custom => match self.wave {
+            MapId::EarthOutpost | MapId::StationTest | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::GraphicsLab | MapId::EffectsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase | MapId::TextureLab | MapId::Custom => match self.wave {
                 1 => ZombieKind::Shambler,
                 2 => {
                     if rng.gen_bool(0.28) {
@@ -1953,6 +1972,8 @@ impl ZombieManager {
                 crowd_z: &mut self.crowd_push_z[..len],
                 pack_near: &mut self.crowd_pack[..len],
             };
+            #[cfg(test)]
+            let _job = crate::game::PHYSICS_JOB.lock().unwrap();
             wiel_engine::physics::crowd::crowd_sep_parallel(
                 crate::game::workers(),
                 &c_params,
@@ -2257,6 +2278,7 @@ impl ZombieManager {
             if hunter && self.stalk.heal {
                 self.hp[i] = (self.hp[i] + self.max_hp[i] * dt / HUNTER_HEALS).min(self.max_hp[i]);
             }
+            let infected = kind.infects(self.kin(i)) && !hunter;
             for (k, p) in prey.iter().enumerate() {
                 if (p.stealth || hunter) && (hunter && self.stalk.blind || !(mind.aware >= 1.0 && p.pos.distance_squared(mind.lead) < 36.0)) {
                     continue;
@@ -2277,10 +2299,10 @@ impl ZombieManager {
                 };
                 let prey_reloading = k < 32 && (self.prey_reloading & (1u32 << k)) != 0;
                 let back_turned = to.length_squared() > 4.0 && (-to.normalize_or_zero()).dot(p.gaze.normalize_or(Vec2::Y)) < -0.25;
-                let vuln_bias = if self.wits(i) != Wits::Drone {
+                let vuln_bias = if infected {
+                    -p.infected_attraction(kind)
+                } else if self.wits(i) != Wits::Drone {
                     (if prey_reloading { -5.5 } else { 0.0 }) + (if back_turned { -3.0 } else { 0.0 })
-                } else if prey_reloading && kind == ZombieKind::Runner {
-                    -3.0
                 } else {
                     0.0
                 };
@@ -2573,12 +2595,9 @@ impl ZombieManager {
                     self.mind[i].ambush = Some((spot.at, 0.7 + 0.7 * jitter));
                 }
             }
-            // Infected cover-ducking under heavy gunfire or killzones: Runners, Warriors, and wounded Shamblers
-            // briefly duck behind nearby cars, crates, rubble, or corners before lunging back out from the side!
-            if self.wits(i) == Wits::Drone && self.mind[i].ambush.is_none() && self.mind[i].ambush_cd <= 0.0
+            // Only the special runner breaks a pursuit to set up a short ambush.
+            if kind == ZombieKind::Runner && kind.infects(self.kin(i)) && self.mind[i].ambush.is_none() && self.mind[i].ambush_cd <= 0.0
                 && nooks > 0 && self.lift[i] == 0.0 && !self.storeys
-                && (matches!(kind, ZombieKind::Runner | ZombieKind::Warrior)
-                    || (kind == ZombieKind::Shambler && self.hp[i] < self.max_hp[i] * 0.65))
                 && target.is_some() && (8.0..28.0).contains(&dist_to_target)
                 && (self.mind[i].suppressed > 0.30 || nav.tactical.lethal_at(pos) >= 45)
             {
@@ -3043,9 +3062,14 @@ impl ZombieManager {
             // Whoever is as big as a car bites from where it is, instead of walking over its prey.
             let closing = desired_vel.dot(dir_to_target);
             let desired_vel = if radius > 1.4 && target.is_some() && dist_to_target < radius * 0.9 && closing > 0.0 { desired_vel - dir_to_target * closing } else { desired_vel };
-            let eff_blend = if dodge_vel.is_some() { 1.0 - (-20.0 * dt).exp() } else { blend };
-            let vel = cur_vel.lerp(desired_vel * (turn_factor * burst), eff_blend);
-            let base_max = speed * if kind == ZombieKind::Soldier { HURRY } else if self.is_agile(i) { 1.60 } else { 1.35 };
+            let (grip, pace) = if dodge_vel.is_some() || off || kind == ZombieKind::Squid {
+                (1.0, 1.0)
+            } else {
+                super::harm::footing(world.map_id, pos, self.lift[i], desired_vel)
+            };
+            let eff_blend = if dodge_vel.is_some() { 1.0 - (-20.0 * dt).exp() } else { blend * grip };
+            let vel = cur_vel.lerp(desired_vel * (turn_factor * burst * pace), eff_blend);
+            let base_max = speed * pace * if kind == ZombieKind::Soldier { HURRY } else if self.is_agile(i) { 1.60 } else { 1.35 };
             let max_speed = dodge_vel.map_or(base_max, |v| base_max.max(v.length()));
             let vel_len_sq = vel.length_squared();
             let clamped_vel = if vel_len_sq > max_speed * max_speed {

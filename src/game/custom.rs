@@ -43,8 +43,6 @@ use rules::{Mix, Rules, FOES};
 
 /// Maps that can be saved.
 pub const MOST_MAPS: usize = 999;
-/// Most units and effects on one map.
-pub const MOST_MARKS: usize = 320;
 /// Longest name of a map and longest text of a mission.
 pub const NAME: usize = 24;
 pub const BRIEF: usize = 180;
@@ -103,7 +101,13 @@ choices!(
 choices!(Ground {
     Grass = "GRASS", DryGrass = "DRY GRASS", Forest = "FOREST", Dirt = "DIRT", Mud = "MUD", Sand = "SAND", RedSand = "RED SAND", Gravel = "GRAVEL",
     Rock = "ROCK", Snow = "SNOW", Ice = "ICE", Concrete = "CONCRETE", Asphalt = "ASPHALT", Ash = "ASH", Lava = "LAVA", Alien = "ALIEN",
+    EmeraldMembrane = "EMERALD MEMBRANE", GigerBone = "HIVE BONE", CarapaceWave = "CARAPACE WAVE", BiomechTendon = "BIOMECH TENDON",
+    BiolumBasalt = "BIOLUM BASALT", CorrodedCrust = "CORRODED CRUST", BronzeRibs = "BRONZE RIBS", ReptileFlesh = "REPTILE FLESH",
+    CrimsonViscera = "CRIMSON VISCERA", PaleTissue = "PALE TISSUE",
 });
+
+/// First index in `Ground::ALL` belonging to the procedural/Banana Pro texture library.
+pub const LIBRARY_GROUND_START: usize = 16;
 choices!(Sky { Fair = "FAIR", Overcast = "OVERCAST", Storm = "STORM", Alien = "ALIEN", Space = "SPACE" });
 choices!(Season { Spring = "SPRING", Summer = "SUMMER", Autumn = "AUTUMN", Winter = "WINTER" });
 choices!(
@@ -838,7 +842,17 @@ impl Made {
         let mut plan = Plan::default();
         match recipe.ground {
             Ground::Snow | Ground::Ice => plan.put(Set::Season, Season::Winter as usize),
-            Ground::Alien => plan.put(Set::Sky, Sky::Alien as usize),
+            Ground::Alien
+            | Ground::EmeraldMembrane
+            | Ground::GigerBone
+            | Ground::CarapaceWave
+            | Ground::BiomechTendon
+            | Ground::BiolumBasalt
+            | Ground::CorrodedCrust
+            | Ground::BronzeRibs
+            | Ground::ReptileFlesh
+            | Ground::CrimsonViscera
+            | Ground::PaleTissue => plan.put(Set::Sky, Sky::Alien as usize),
             _ => {}
         }
         Self { slot, recipe, plan, land: Land::new(recipe.size, recipe.shape, recipe.ground, recipe.seed) }
@@ -908,7 +922,7 @@ impl Made {
                     made.plan.brief = plain(&line[5..], BRIEF);
                     true
                 }
-                Some("mark") => mark_of(&words).filter(|_| made.plan.marks.len() < MOST_MARKS).map(|m| made.plan.marks.push(m)).is_some(),
+                Some("mark") => mark_of(&words).map(|m| made.plan.marks.push(m)).is_some(),
                 Some("heights") => row().is_some_and(|z| {
                     rows += 1;
                     unroll(&mut made.land.heights[z * nodes..(z + 1) * nodes], words[2..].iter().map(|w| {
@@ -1028,6 +1042,16 @@ fn unroll<T: Copy>(row: &mut [T], runs: impl Iterator<Item = Option<(T, usize)>>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_unit_roster_round_trips() {
+        let text = format!("made small flat sand 1\n{}", "mark rex 1 2 3\n".repeat(2500));
+        let (made, bad) = Made::read(0, &text).unwrap();
+        assert_eq!((made.plan.marks.len(), bad), (2500, 0));
+        let mut saved = String::new();
+        made.write(&mut saved);
+        assert_eq!(Made::read(0, &saved).unwrap().0.plan.marks.len(), 2500);
+    }
 
     #[test]
     fn a_made_map_reads_back_the_same() {

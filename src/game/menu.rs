@@ -1393,8 +1393,8 @@ mod tests {
     #[test]
     fn every_map_is_in_the_list_and_the_arrows_reach_it() {
         for (k, &map) in MapId::ALL.iter().enumerate() {
-            // Without gaps nor repeated ones: none was left out of the ring
-            assert_eq!(map as usize, MapId::ALL.iter().filter(|&&m| (m as usize) < map as usize).count());
+            // Custom keeps its saved scene ID but is listed separately.
+            assert_eq!(map as usize, MapId::ALL.iter().chain([&MapId::Custom]).filter(|&&m| (m as usize) < map as usize).count());
             let mut menu = open_list();
             for _ in 0..k {
                 key(&mut menu, KeyCode::ArrowDown);
@@ -1416,7 +1416,7 @@ mod tests {
             assert_eq!(list.filter, i);
             assert!(list.len > 0);
             for &map in &list.entries[..list.len] {
-                seen[map as usize] += 1;
+                seen[MapId::ALL.iter().position(|&m| m == map).unwrap()] += 1;
             }
         }
         assert_eq!(seen, [1; MAP_COUNT]);

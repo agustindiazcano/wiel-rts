@@ -18,7 +18,7 @@ use std::sync::Arc;
 use glam::{Vec2, Vec3};
 
 use crate::game::crafted;
-use crate::game::custom::{self, Kind, Made, Mark, Plan, Recipe, MOST_MARKS};
+use crate::game::custom::{self, Kind, Made, Mark, Plan, Recipe};
 use crate::game::mapfile::{Hold, Layer};
 use crate::game::models::custom::{Area, Land, Patch};
 use crate::game::models::terrain_height;
@@ -747,12 +747,9 @@ impl Editor {
                 if let Some(k) = plan.marks.iter().position(|m| m.kind.name == "start" && mark.kind.name == "start") {
                     plan.marks[k] = mark;
                     self.picks.push(Pick::Mark(k));
-                } else if plan.marks.len() < MOST_MARKS {
+                } else {
                     self.picks.push(Pick::Mark(plan.marks.len()));
                     plan.marks.push(mark);
-                } else {
-                    self.say("THERE IS NO ROOM FOR MORE UNITS");
-                    break;
                 }
             }
             if plan != before {

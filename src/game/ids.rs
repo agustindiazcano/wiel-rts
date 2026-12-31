@@ -73,6 +73,8 @@ pub enum MapId {
     XenomorphPrime = 33,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
     Custom = 34,
+    /// Texture gallery displaying Nano Banana Pro textures, image-based procedural textures, editor grounds, and engine materials.
+    TextureLab = 35,
 }
 
 impl MapId {
@@ -110,7 +112,8 @@ impl MapId {
             Self::GraphicsLab => Self::AnimLab,
             Self::AnimLab => Self::ModelLab,
             Self::ModelLab => Self::ModelShowcase,
-            Self::ModelShowcase => Self::PhysicsLab,
+            Self::ModelShowcase => Self::TextureLab,
+            Self::TextureLab => Self::PhysicsLab,
             Self::PhysicsLab => Self::WaterLab,
             Self::WaterLab | Self::Custom => Self::EarthOutpost,
         }
@@ -187,6 +190,7 @@ impl MapId {
             Self::AnimLab => "ANIMATION LAB",
             Self::ModelLab => "MODEL LAB",
             Self::ModelShowcase => "MODEL SHOWCASE",
+            Self::TextureLab => "TEXTURE LAB",
             Self::Custom => "MY MAP",
         }
     }

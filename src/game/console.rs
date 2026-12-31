@@ -112,6 +112,7 @@ commands (one per line, '#' comments):
   build on|off                 construction mode of the open maps
   build ROLE X Z [Q] [done]    place a structure turned Q quarters, finished with done
   hive M|a..g|Q                teleport to the mouth, a nest or the queen of TERRAFORMATION or HIVE WORLD
+  voyage 6dof on|off           HIVE WORLD manual space flight, arrows pitch and roll
   voyage hangar|space PCT|sky|site 0-2|river|info   takes the dropship of HIVE WORLD along its trip
   chimera wake|open|kill|dose N|info   wakes up the organism of CHIMERA, opens its sacs, kills it
   wave | outpost               call the next wave | state of the camp and the hive
@@ -532,6 +533,7 @@ impl DebugConsole {
                 Some("modellab" | "blender") => game.switch_map(MapId::ModelLab),
                 Some("animlab" | "anim") => game.switch_map(MapId::AnimLab),
                 Some("showcase" | "models" | "gallery") => game.switch_map(MapId::ModelShowcase),
+                Some("texturelab" | "texlab" | "textures") => game.switch_map(MapId::TextureLab),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
                 _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|snowtown|siege|hollow|vault|desert|terraformation|hiveworld|chimera|amoeba|lab|waterlab|modellab|fxlab"),
@@ -1258,6 +1260,19 @@ impl DebugConsole {
             }
             // HIVE WORLD: the dropship, with the player at the controls, somewhere on the trip
             "voyage" => {
+                if parts.get(1) == Some(&"6dof") {
+                    if !game.voyage.on {
+                        println!("[console] 6dof requires HIVE WORLD");
+                        return false;
+                    }
+                    match parts.get(2).copied() {
+                        Some("on") => game.vehicles.six_dof = Some(wiel_engine::physics::space::SpaceFleet::with_capacity(1)),
+                        Some("off") => game.vehicles.six_dof = None,
+                        _ => {}
+                    }
+                    println!("[console] voyage 6dof={}", game.vehicles.six_dof.is_some());
+                    return false;
+                }
                 if parts.get(1) == Some(&"river") {
                     // By the closest bank, looking along the water
                     let w = crate::game::models::hive_world::world();
@@ -1546,7 +1561,7 @@ impl DebugConsole {
                     Some("reset") => game.lab.press(HUB, Action::Reset),
                     Some("gravity") => game.lab.set_gravity(num(2).unwrap_or(20.0)),
                     Some("zerog") => {
-                        let total = game.lab.spawn_zero_g_fleet(crate::game::lab::CHAMBER.at, num(2).unwrap_or(24.0) as usize);
+                        let total = game.lab.launch_in_chamber(num(2).unwrap_or(24.0) as usize);
                         println!("[console] lab 0g ships={total} assist={:.2}", game.lab.space_params.assist);
                     }
                     Some("assist") => {

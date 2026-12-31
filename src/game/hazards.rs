@@ -438,7 +438,18 @@ impl Hazards {
 
     /// Leaves its mark on a body with the feet at `feet`. Returns whether it stands on something
     /// that spreads the infection.
-    pub fn touch(&mut self, feet: Vec3, status: &mut Status, dt: f32) -> bool {
+    pub fn touch(&mut self, map: super::ids::MapId, feet: Vec3, status: &mut Status, dt: f32) -> bool {
+        use super::{ids::MapId, models};
+        // Only actual water surfaces count. Underground rooms also have negative Y.
+        let depth = match map {
+            MapId::SnowTown if models::relief::is_hole(feet.x, feet.z) => -feet.y,
+            MapId::Custom if models::custom::wet() => -feet.y,
+            MapId::BigCity | MapId::EmptyCity => models::bigcity::WATER_Y - feet.y,
+            MapId::Carrier | MapId::Fortress => -feet.y,
+            MapId::Normandy if feet.z < models::normandy::waterline(feet.x) => -feet.y,
+            _ => 0.0,
+        };
+        status.submerge(dt, depth);
         let p = Vec2::new(feet.x, feet.z);
         let mut sick = false;
         if crate::game::soil::stand(feet, status, dt) && self.plunges.len() < self.plunges.capacity() {
@@ -653,7 +664,7 @@ impl Game {
         if self.player.alive && self.player.aboard.is_none() {
             let feet = self.player.world_pos();
             let mut status = self.player.harm.status;
-            let sick = self.hazards.touch(feet, &mut status, dt);
+            let sick = self.hazards.touch(self.world.map_id, feet, &mut status, dt);
             if self.god_mode {
                 (status.fire, status.poison, status.toxin, status.venom, status.rads, status.cold) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
             } else if sick && sickens {
@@ -678,7 +689,7 @@ impl Game {
                 continue;
             }
             let feet = a.feet();
-            let sick = self.hazards.touch(feet, &mut a.harm.status, dt);
+            let sick = self.hazards.touch(self.world.map_id, feet, &mut a.harm.status, dt);
             if sick && sickens {
                 a.load = infection::bitten(a.load, dt * 4.0);
             }
@@ -694,7 +705,7 @@ impl Game {
         let (hazards, ordnance) = (&mut self.hazards, &mut self.ordnance);
         let mut hits = std::mem::take(&mut hazards.hits);
         self.zombies.suffer(dt, &mut hits, |feet, status| {
-            hazards.touch(feet, status, dt);
+            hazards.touch(self.world.map_id, feet, status, dt);
             if status.burning() && lick && feet.distance_squared(eye) < SHOWN * SHOWN {
                 ordnance.lick(feet + Vec3::Y * 0.8, 0.5);
             }
@@ -799,6 +810,7 @@ impl Game {
         line(s.burning(), [1.0, 0.55, 0.16, 0.98], format_args!("ON FIRE   GET INTO WATER"));
         line(s.fuel > 0.05, [0.86, 0.70, 0.46, 0.95], format_args!("SOAKED IN FUEL {:.0}%", s.fuel * 100.0));
         line(s.wet > 0.05, [0.50, 0.78, 1.0, 0.95], format_args!("WET {:.0}%", s.wet * 100.0));
+        line(s.oxygen_spent > 0.0, [0.55, 0.85, 1.0, 0.98], format_args!("OXYGEN {:.0}%", s.breath() * 100.0));
         line(s.cold > 0.05, [0.72, 0.90, 1.0, 0.98], format_args!("COLD {:.0}%{}", s.cold * 100.0, if s.bog > 0.6 { "   GET OUT OF THE WATER" } else { "" }));
         line(s.poison > 0.05, [0.55, 0.95, 0.30, 0.95], format_args!("POISONED {:.0}%", s.poison * 100.0));
         line(s.toxin > 0.05, [0.74, 0.90, 0.30, 0.95], format_args!("BREATHING TOXINS"));
