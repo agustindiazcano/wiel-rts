@@ -184,13 +184,14 @@ pub const SETTINGS: [Setting; 13] = [
     setting("BUILDING", &["OFF", "ON"], 0),
 ];
 
-const KIND_COUNT: usize = 120;
+const KIND_COUNT: usize = 121;
 
 /// Something placed on the map that is not an object.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum What {
     Start,
     Squad(Role),
+    Civilian,
     Foe(ZombieKind),
     /// The same creature, of the species of LV-426.
     Xeno(ZombieKind),
@@ -240,6 +241,7 @@ pub const KINDS: [Kind; KIND_COUNT] = [
     kind("smg", "SMG", What::Squad(Role::Smg)),
     kind("gunner", "GUNNER", What::Squad(Role::Gunner)),
     kind("medic", "MEDIC", What::Squad(Role::Medic)),
+    kind("civilian", "CIVILIAN", What::Civilian),
     kind("black_hawk", "BLACK HAWK", What::Ride(VehicleKind::BlackHawk)),
     kind("little_bird", "LITTLE BIRD", What::Ride(VehicleKind::LittleBird)),
     kind("boat", "BOAT", What::Ride(VehicleKind::Boat)),
@@ -393,6 +395,7 @@ impl Kind {
             What::Lamp(c) => [c[0], c[1], c[2], 1.6],
             What::Blaze(_) => [1.0, 0.55, 0.15, 1.8],
             What::Structure(_) | What::Building(..) => [0.55, 0.62, 0.70, 1.8],
+            What::Civilian => [0.48, 1.0, 0.73, 1.5],
             What::Loose(_) => [0.40, 1.0, 0.45, 1.8],
             What::Goal => [1.0, 0.85, 0.20, 2.2],
             What::Whirlpool => [0.20, 0.55, 1.0, 1.8],

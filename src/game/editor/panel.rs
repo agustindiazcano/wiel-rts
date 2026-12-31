@@ -37,8 +37,9 @@ const THINGS: [(&str, &[&str]); 6] = [
     ("FIRE AND SMOKE", &["fire", "big_fire", "smoke", "steam"]),
     ("LIGHTS", &["lamp_white", "lamp_warm", "lamp_red", "lamp_green", "lamp_blue", "lamp_purple"]),
 ];
-const UNITS: [(&str, &[&str]); 7] = [
+const UNITS: [(&str, &[&str]); 8] = [
     ("YOUR SQUAD", &["start", "rifleman", "smg", "gunner", "medic"]),
+    ("CIVILIANS", &["civilian"]),
     ("VEHICLES", &["black_hawk", "little_bird", "boat", "humvee", "motorcycle", "rover", "apc", "tank", "medium_tank"]),
     ("ENEMIES", &["shambler", "runner", "brute", "soldier", "guard"]),
     ("CREATURES", &["raptor", "rex", "squid", "drone", "warrior", "scarab", "mantis", "worm", "tyrant", "queen"]),

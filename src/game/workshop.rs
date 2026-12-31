@@ -28,6 +28,8 @@ const DEFAULT_SQUAD: usize = 4;
 
 #[derive(Default)]
 pub struct Workshop {
+    civilian_loaded: bool,
+    pub(super) civilian_time: f32,
     /// Map that `switch_map` opens.
     pub slot: usize,
     /// Every mesh of the game: the renderer takes the whole list when the ground changes. They are some 94 MiB that
@@ -170,7 +172,7 @@ impl Game {
                 What::Xeno(kind) => self.zombies.settle_xeno(self.world.resolve_circle(at, 0.75), kind, CAMP),
                 What::Guard => self.zombies.station(self.world.resolve_circle(at, 0.42), yaw, m.gear.weapon().unwrap_or(WeaponKind::AssaultRifle), Post::Trench),
                 What::Ride(kind) => self.vehicles.park(kind, at, yaw),
-                What::Start | What::Entry | What::Blaze(_) | What::Lamp(_) | What::Structure(_) | What::Nest(_) | What::Goal | What::Whirlpool | What::Building(..) => {}
+                What::Civilian | What::Start | What::Entry | What::Blaze(_) | What::Lamp(_) | What::Structure(_) | What::Nest(_) | What::Goal | What::Whirlpool | What::Building(..) => {}
             }
             if m.kind.hostile() && !matches!(m.kind.what, What::Nest(_) | What::Entry) {
                 self.zombies.toughen_last(m.gear.health as f32 / 100.0);
@@ -734,4 +736,46 @@ mod tests {
         assert_eq!(game.world.props.len(), 1);
         std::fs::remove_dir_all(dir).unwrap();
     }
+}
+
+// Slots 0..48 are shared by the studio and texture gallery.
+const CIVILIAN_SLOT: usize = 48;
+const CIVILIAN: &[u8] = include_bytes!("../../assets/characters/civilian.glb");
+
+impl Game {
+    pub(super) fn prepare_civilian(&mut self, renderer: &mut Renderer) {
+        let needed = self.world.made.as_ref().is_some_and(|map| map.plan.marks.iter().any(|m| m.kind.what == What::Civilian));
+        if needed == self.workshop.civilian_loaded { return; }
+        let asset = needed.then(|| wiel_engine::pbr_asset::PbrAssetData::from_glb(CIVILIAN).expect("embedded civilian"));
+        renderer.set_pbr_asset(CIVILIAN_SLOT, asset.as_ref());
+        self.workshop.civilian_loaded = needed;
+    }
+
+    pub(super) fn draw_civilians(&self, renderer: &mut Renderer, eye: Vec3) {
+        if !self.workshop.civilian_loaded { return; }
+        let Some(map) = &self.world.made else { return };
+        for mark in map.plan.marks.iter().filter(|m| m.kind.what == What::Civilian) {
+            let p = mark.pos;
+            let center = Vec3::new(p.x, terrain_height(p.x, p.y) + 0.95225, p.y);
+            if eye.distance_squared(center) > 160.0 * 160.0 { continue; }
+            let model = glam::Mat4::from_rotation_translation(glam::Quat::from_rotation_y(mark.yaw), center);
+            let phase = self.workshop.civilian_time + (p.x * 0.73 + p.y * 0.31).rem_euclid(8.0);
+            renderer.submit_pbr_asset(CIVILIAN_SLOT, model, [1.0; 4], Some(phase), 0, center, 1.2);
+        }
+    }
+}
+
+#[test]
+fn civilian_has_a_looping_skeleton_and_round_trips() {
+    let asset = wiel_engine::pbr_asset::PbrAssetData::from_glb(CIVILIAN).unwrap();
+    assert!(asset.skin.is_some() && asset.has_textures());
+    let pose = |t| asset.evaluate_joints(0, Some(t));
+    assert_ne!(pose(0.0), pose(2.0));
+    assert_eq!(pose(0.0), pose(8.0));
+    let (made, bad) = Made::read(0, "made small flat grass 1\nmark civilian 1 2 0.5").unwrap();
+    assert_eq!(bad, 0);
+    let mut saved = String::new();
+    made.write(&mut saved);
+    let mark = Made::read(0, &saved).unwrap().0.plan.marks[0].clone();
+    assert!(mark.kind.what == What::Civilian && mark.yaw == 0.5);
 }

@@ -1,0 +1,32 @@
+# Use an empty --maps directory.
+gfx photoreal
+fixeddt 0.033333
+make new 1 small flat grass 4
+make unit start 0 -8
+make unit civilian 0 0 0
+make unit civilian 2 0 3.14159
+make unit civilian -2 0 1.5708
+frames 8
+make info
+cam pose 0 2.85 5 0 2.5 0
+frames 3
+screenshot sandbox/out/civilian_editor.png
+editor save
+editor off
+frames 3
+map earth
+frames 2
+map made 1
+frames 3
+make info
+hud off
+cam pose 0 2.85 4.8 0 2.5 0
+frames 4
+screenshot sandbox/out/civilian_line.png
+cam pose 0 3.06 1.7 0 2.88 0
+frames 3
+screenshot sandbox/out/civilian_idle.png
+frames 90
+screenshot sandbox/out/civilian_turn.png
+stats
+
