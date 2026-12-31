@@ -1953,7 +1953,8 @@ impl ZombieManager {
                 crowd_z: &mut self.crowd_push_z[..len],
                 pack_near: &mut self.crowd_pack[..len],
             };
-            wiel_engine::physics::crowd::crowd_sep(
+            wiel_engine::physics::crowd::crowd_sep_parallel(
+                wiel_engine::physics::default_threads(),
                 &c_params,
                 &self.pos_x[..len],
                 &self.pos_z[..len],
