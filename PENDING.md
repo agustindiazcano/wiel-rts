@@ -3,6 +3,18 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Performance on shared memory (2026-12-31)
+
+[Architecture, owners, experiments and acceptance criteria](docs/PERFORMANCE_ARCHITECTURE.md). Start with P0 on the i5-8365U / UHD 620. Track reusable changes in the engine backlog when work starts there.
+
+- [ ] P0 — Establish repeatable unit, city traversal and GPU baselines. Record actual active counts and current caps.
+- [ ] P1 — Specialize visibility queries and validate navigation reuse in combat.
+- [ ] P2 — Select BIG CITY streaming candidates once per update and bound speculative work.
+- [ ] P3 — Measure and reduce redundant uploads on shared memory.
+- [ ] P4 — Compare fixed partitions, dynamic batches and work stealing on uneven crowds.
+- [ ] P5 — Test adaptive worker counts against the best fixed setting under sustained CPU and GPU load.
+- [ ] P6 — Publish before/after capacity, frame times, parity checks and decisions for each experiment.
+
 ## Recent Infrastructure & Editor Additions (2026-12-31)
 
 - [x] **Parallel CI with `cargo-nextest` (`PR #167`, `ci/parallel-nextest`)**: 4 parallel game-test shards + path filters (skipping `models` and `kernels` when unchanged), plus `Church` sloped roof/gable panel fixes (`panels.rs`) and enemy corner probe offset fix (`cover.rs`).

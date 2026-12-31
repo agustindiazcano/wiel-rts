@@ -3,6 +3,10 @@
 > **Last updated**: 2026-12-31
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
 
+## Performance planning (2026-12-31)
+
+Added [performance architecture and rollout](docs/PERFORMANCE_ARCHITECTURE.md) to the agent guide and execution plan. P0 is next in [PENDING.md](PENDING.md). This is a documentation milestone. The existing physics measurements cover individual kernels. Full-game capacity and the proposed changes remain unmeasured.
+
 ## Current Baseline (`main` at `15ab186`)
 - **Engine**: `wiel-engine` pinned to `v0.1.33` (includes `wiel_physics` C17 AVX2/SSE2/scalar workspace crate, multithreaded worker pool, `192×108` HiZ CPU occlusion, 4-wide static `Bvh4`, and PBR asset Steep POM + soft self-shadowing).
 - **CI (`PR #167`, `ci/parallel-nextest`)**: Game tests run across 4 parallel `cargo-nextest` shards with path filters (`models` and `kernels` jobs are skipped when untouched). Full CI validated PR #168 in 4m 19s. Also fixed `Church` sloped roof/gable panels (`models/town/panels.rs`) and preserved enemy corner probe offsets (`cover.rs`).

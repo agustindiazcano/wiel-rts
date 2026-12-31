@@ -7,6 +7,8 @@
 
 ## Overview & Sequencing
 
+The [shared-memory performance track](PERFORMANCE_ARCHITECTURE.md) starts with P0 measurement. Use its results to prioritize P1–P4. Evaluate P5 after P4 and record the outcome in P6. Track status in [PENDING.md](../PENDING.md).
+
 ```mermaid
 flowchart LR
     S0["Sprint 0<br/>Release v0.1.10 &<br/>Stability Baseline"] --> S1["Sprint 1<br/>Playtesting, UI Polish,<br/>Bug & Test Fixes"]
