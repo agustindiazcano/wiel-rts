@@ -4,6 +4,7 @@ use rand::{Rng, SeedableRng};
 
 use wiel_engine::lights::{AreaLight, SpotLight};
 use wiel_engine::math::{Aabb, Transform};
+use wiel_engine::physics::bvh::{Bvh4, BvhBox};
 use crate::game::models::chassis::{self, Motion};
 use crate::game::models::{foliage, grass_cover, terrain_ceiling, terrain_height};
 use wiel_engine::renderer::Renderer;
@@ -195,6 +196,8 @@ pub struct World {
     pub plain_plants: bool,
     pub leaf_distance: f32,
     collider_grid: SpatialGrid,
+    /// 4-wide static AABB BVH for bullet-blocking props (O(log N) raycasts & parallel LOS batches).
+    bullet_bvh: Bvh4,
     /// Pre-indexed foliage/bush centers & radii `(pos_xz, radius_sq)` for zero-alloc `in_foliage` concealment checks.
     foliage: Vec<(Vec2, f32)>,
     /// Props of the map as generated; the editor adds its own after them.
@@ -805,6 +808,7 @@ impl World {
             plain_plants: false,
             leaf_distance: 0.0,
             collider_grid: SpatialGrid::new(cell_for(arena_half_size, 2.0)),
+            bullet_bvh: Bvh4::default(),
             foliage: Vec::new(),
             generated,
             fixed: Vec::new(),
@@ -834,11 +838,13 @@ impl World {
         world
     }
 
-    /// Rebuilds what depends on where the props are: the grid of colliders and the grass around them.
+    /// Rebuilds what depends on where the props are: the grid of colliders, the static bullet BVH4,
+    /// and the grass around them.
     pub fn index_colliders(&mut self) {
         self.collider_grid.clear();
         self.foliage.clear();
         self.fall_signs.clear();
+        let mut bvh_boxes = Vec::with_capacity(self.props.len());
         for (idx, prop) in self.props.iter().enumerate() {
             if let Some(aabb) = &prop.collider {
                 self.collider_grid.insert_aabb(
@@ -846,6 +852,13 @@ impl World {
                     Vec2::new(aabb.min.x, aabb.min.z),
                     Vec2::new(aabb.max.x, aabb.max.z),
                 );
+                if prop.blocks_bullets {
+                    bvh_boxes.push(BvhBox {
+                        min: aabb.min.to_array(),
+                        max: aabb.max.to_array(),
+                        id: idx as u32,
+                    });
+                }
             } else if fall::classify(prop.mesh).is_some() {
                 self.fall_signs.push(idx);
             }
@@ -876,6 +889,7 @@ impl World {
             }
         }
         self.collider_grid.finalize();
+        self.bullet_bvh = Bvh4::build(&bvh_boxes);
         if let Some(valley) = &mut self.valley {
             valley.measure(&self.props);
         }
@@ -1258,9 +1272,14 @@ impl World {
         top
     }
 
+    /// 4-wide static AABB BVH of bullet-blocking props (for batched parallel LOS/ballistics queries).
+    #[allow(dead_code)]
+    pub fn bullet_bvh(&self) -> &Bvh4 {
+        &self.bullet_bvh
+    }
+
     /// Distance to the wall or ground that stops a bullet, if it is closer than `range`.
     pub fn trace(&self, origin: Vec3, dir: Vec3, range: f32) -> Option<(f32, Surface)> {
-        let end = origin + dir * range;
         let mut best = range;
         let mut surface = None;
         if let Some(t) = self.city.as_ref().and_then(|c| c.trace(origin, dir, range)) {
@@ -1275,18 +1294,12 @@ impl World {
         if let Some((t, _)) = self.barriers.trace(origin, dir, best) {
             (best, surface) = (t, Some(Surface::Wall));
         }
-        self.collider_grid.for_each_in_aabb(Vec2::new(origin.x, origin.z), Vec2::new(end.x, end.z), |idx| {
-            let prop = &self.props[idx];
-            if !prop.blocks_bullets {
-                return;
+        if let Some(hit) = self.bullet_bvh.trace(origin.to_array(), dir.to_array(), best) {
+            if hit.t < best {
+                best = hit.t;
+                surface = Some(Surface::Wall);
             }
-            if let Some(t) = prop.collider.as_ref().and_then(|c| c.enter_ray(origin, dir)) {
-                if t < best {
-                    best = t;
-                    surface = Some(Surface::Wall);
-                }
-            }
-        });
+        }
         if let Some(t) = self.trace_loose(origin, dir, false).filter(|&t| t < best) {
             (best, surface) = (t, Some(Surface::Wall));
         }

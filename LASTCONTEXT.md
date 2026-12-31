@@ -2,6 +2,11 @@
 
 > **Last updated**: 2026-12-31
 
+## 4-Wide Static BVH4 for World Raycasts (`wiel-engine v0.1.32`, 2026-12-31, branch `perf/bvh4-world-trace`)
+- Published and pinned `wiel-engine` `v0.1.32` (`30f517a`) adding `wiel_physics::bvh::Bvh4` (4-wide leaf-inline SAH BVH, zero-alloc stack traversal, bit-for-bit deterministic 1T & 4T `trace_batch_parallel` / `any_hit_batch_parallel`, pure-Rust & `wasm32`-compatible).
+- Wired `bullet_bvh: Bvh4` into `World::index_colliders` and `World::trace` (`src/game/world.rs`), replacing the diagonal `collider_grid.for_each_in_aabb` sweep with $O(\log N)$ 4-wide BVH traversal.
+- Measured on Intel i5-8365U (`--release`, `bvh4_bench`, 2,000 city boxes, 10,000 rays): `Bvh4::build` `10.42 ms`, `trace` 1T `36.12 ms` (`30.1×` vs brute), `trace_batch_parallel` 4T `14.91 ms` (`72.8×`), `any_hit_batch_parallel` 4T `8.42 ms` (`128.9×`); exact parity with brute force in both `--release` and `--no-default-features`.
+
 ## 192×108 Hierarchical 8×8 HiZ CPU Occlusion Culling (`wiel-engine v0.1.31`, 2026-12-31, branch `perf/hiz-cpu-occlusion`)
 - Published and pinned `wiel-engine` `v0.1.31` (`728e99b`) upgrading CPU occlusion culling (`src/occlusion.rs`, wired in `src/renderer.rs`) from `96×54` scalar to `192×108` (4× finer resolution) with an L1-resident `24×14` (`8×8` tile) `tile_max` HiZ pyramid (`build_hierarchy()`), 8-wide unrolled span fill & row tests, and `hidden_batch` parallel query.
 - Measured on Intel i5-8365U (`--release`, `occlusion_bench`, 200 city buildings, 10,000 spheres): `0.356 ms` raster+HiZ, `1.041 ms` for 10,000 queries (`0.10 µs`/object), `6,392/10,000 (63.9%)` culled before reaching the Intel UHD 620 iGPU; 8/8 `occlusion` unit tests pass including `hierarchical_batch_matches_single_queries`.
