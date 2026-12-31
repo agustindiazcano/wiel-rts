@@ -2179,6 +2179,7 @@ impl Game {
             self.input.left_down = false;
             self.input.left_just_pressed = false;
         }
+        self.step_fallen(dt);
 
         self.update_lab(dt);
         self.anim_lab.update(dt, &self.input);
@@ -2386,6 +2387,7 @@ impl Game {
                 // Who it hurts is seen to with the rest of the hits of the enemy.
                 self.ordnance.burst(b.pos, fireball);
                 self.ruins.blast(b.pos, radius, damage);
+                self.topple_blast(b.pos, radius, damage);
                 self.effects.spawn_explosion(b.pos);
                 self.stamp_radar_ping(Vec2::new(b.pos.x, b.pos.z));
                 self.sound.play(Sfx::Boom, b.pos);
@@ -3246,6 +3248,7 @@ impl Game {
         let heading = |g: &Self| g.vehicles.driving.map(|v| g.vehicles.list[v].yaw);
         let before = heading(self);
         let ship = self.cabin.map(|c| (c.ship, self.vehicles.list[c.ship].yaw));
+        self.ram_props();
         self.vehicles.update(dt, controls, &self.world, &mut self.allies, &mut self.effects);
         let turned = ship.map_or(0.0, |(v, yaw)| self.vehicles.list[v].yaw - yaw);
         if self.update_cabin(dt, turned) {
@@ -3721,6 +3724,148 @@ impl Game {
         self.detonate(at, BLAST_RADIUS, BLAST_DAMAGE);
     }
 
+    fn note_fallen(&mut self, boxes: &[(Vec2, Vec2)]) {
+        for &(lo, hi) in boxes {
+            self.nav.touch(&self.world, lo, hi);
+            self.world.changes.note(lo, hi);
+        }
+        if !boxes.is_empty() {
+            self.world_changed = true;
+        }
+    }
+
+    fn topple_blast(&mut self, at: Vec3, radius: f32, damage: f32) {
+        let mut boxes = [(Vec2::ZERO, Vec2::ZERO); 16];
+        let mut n = 0usize;
+        let (sound, effects) = (&mut self.sound, &mut self.effects);
+        self.world.blast_props(at, radius, damage, |lo, hi, kind, base| {
+            if n < boxes.len() {
+                boxes[n] = (lo, hi);
+                n += 1;
+            }
+            sound.play(if kind.is_wood() { Sfx::HitWood } else { Sfx::HitMetal }, base);
+            if !kind.is_wood() {
+                effects.spawn_sparks(base + Vec3::Y * 0.6, Vec2::Y, 6);
+            }
+        });
+        self.note_fallen(&boxes[..n]);
+    }
+
+    pub fn topple_near(&mut self, center: Vec2, radius: f32) -> usize {
+        let mut boxes = [(Vec2::ZERO, Vec2::ZERO); 16];
+        let mut n = 0usize;
+        let (sound, effects) = (&mut self.sound, &mut self.effects);
+        let count = self.world.topple_near(center, radius, |lo, hi, kind, base| {
+            if n < boxes.len() {
+                boxes[n] = (lo, hi);
+                n += 1;
+            }
+            sound.play(if kind.is_wood() { Sfx::HitWood } else { Sfx::HitMetal }, base);
+            if !kind.is_wood() {
+                effects.spawn_sparks(base + Vec3::Y * 0.6, Vec2::Y, 6);
+            }
+        });
+        self.note_fallen(&boxes[..n]);
+        count
+    }
+
+    fn ram_props(&mut self) {
+        let mut boxes = [(Vec2::ZERO, Vec2::ZERO); 16];
+        let mut n = 0usize;
+        let mut loudest: Option<Vec3> = None;
+        for i in 0..self.vehicles.list.len() {
+            let v = &self.vehicles.list[i];
+            if !v.kind.rolls() || v.overturned() || v.hp <= 0.0 {
+                continue;
+            }
+            let vel3 = v.velocity();
+            let vel = Vec2::new(vel3.x, vel3.z);
+            if vel.length_squared() < 2.2 * 2.2 {
+                continue;
+            }
+            let spec = v.spec();
+            let ahead = Vec2::new(v.yaw.sin(), v.yaw.cos());
+            let front = v.xz() + ahead * (spec.body.2 + 0.35);
+            let kilos = v.kilos();
+            let (sound, effects) = (&mut self.sound, &mut self.effects);
+            let drag = self.world.ram_props(front, spec.body.0 + 0.35, vel, kilos, |lo, hi, kind, base| {
+                if n < boxes.len() {
+                    boxes[n] = (lo, hi);
+                    n += 1;
+                }
+                loudest = Some(base);
+                sound.play(if kind.is_wood() { Sfx::HitWood } else { Sfx::HitMetal }, base);
+                if !kind.is_wood() {
+                    effects.spawn_sparks(base + Vec3::Y * 0.8, ahead, 8);
+                }
+            });
+            if drag > 0.0 {
+                self.vehicles.list[i].slow_by(drag);
+            }
+        }
+        self.note_fallen(&boxes[..n]);
+        if let Some(at) = loudest {
+            self.noise(at, 22.0);
+        }
+    }
+
+    fn step_fallen(&mut self, dt: f32) {
+        if self.world.fallen.is_empty() {
+            return;
+        }
+        let mut boxes = [(Vec2::ZERO, Vec2::ZERO); 8];
+        let mut n = 0usize;
+        let mut loudest: Option<(Vec3, f32)> = None;
+        let sound = &mut self.sound;
+        self.world.step_fallen(
+            dt,
+            |k| {
+                if k.speed > 1.4 {
+                    if loudest.is_none_or(|l| k.speed > l.1) {
+                        loudest = Some((k.at, k.speed));
+                    }
+                    sound.play(if k.wood { Sfx::HitWood } else { Sfx::HitMetal }, k.at);
+                }
+            },
+            |lo, hi| {
+                if n < boxes.len() {
+                    boxes[n] = (lo, hi);
+                    n += 1;
+                }
+            },
+        );
+        self.note_fallen(&boxes[..n]);
+        if let Some((at, speed)) = loudest {
+            self.noise(at, (speed * 2.5).min(24.0));
+        }
+        // Falling trunks and poles can crush hostiles standing underneath.
+        for i in 0..self.world.fallen.len() {
+            let f = &self.world.fallen[i];
+            if f.still || f.struck || f.angle < 0.65 || f.omega < 0.7 {
+                continue;
+            }
+            let (mid, tip, dir, speed, mass) = (
+                f.point_along(0.48),
+                f.point_along(0.78),
+                f.dir,
+                f.omega * f.length * 0.55,
+                f.mass.min(180.0),
+            );
+            let mut hit_at = None;
+            for sample in [mid, tip] {
+                let p = Vec2::new(sample.x, sample.z);
+                if self.zombies.find_nearest_alive(p, 2.0).is_some_and(|z| self.zombies.gap(z, p) < 0.95 && self.zombies.level_at(z, sample)) {
+                    hit_at = Some(sample);
+                    break;
+                }
+            }
+            if let Some(at) = hit_at {
+                self.crush(at, dir * speed, 1.0, mass);
+                self.world.fallen[i].struck = true;
+            }
+        }
+    }
+
     fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.noise(at, senses::EXPLOSION);
         self.nav.tactical.stamp_blast(Vec2::new(at.x, at.z), radius * 1.4, 140);
@@ -3730,6 +3875,7 @@ impl Game {
         self.limp.blast(at, radius);
         self.break_glass(at, radius * 1.6);
         self.ruins.blast(at, radius, damage);
+        self.topple_blast(at, radius, damage);
         self.hazards.jolt(at, radius, &self.world);
         self.gadgets.jolt(at, radius, damage);
         self.crowd.alarm(Vec2::new(at.x, at.z), SHOT_ALARM * 1.5);

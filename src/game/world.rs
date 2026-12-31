@@ -45,6 +45,7 @@ pub mod town;
 mod edit;
 #[cfg(test)]
 mod traces;
+pub mod fall;
 pub mod hull;
 pub mod loose;
 pub mod proving;
@@ -204,6 +205,12 @@ pub struct World {
     taken: Vec<(usize, StaticProp)>,
     /// Crates and drums that somebody moved.
     pub loose: Vec<loose::Loose>,
+    /// Lampposts, trees and signs that fell from blasts or vehicles.
+    pub fallen: Vec<fall::Fallen>,
+    /// Spill lights extinguished when their lamppost fell.
+    taken_lights: Vec<(usize, f32)>,
+    /// Collider-less fallable props (such as street signs), indexed once at map load.
+    fall_signs: Vec<usize>,
     /// Props that went down with a crater, and how much.
     pub settled: Vec<(usize, f32)>,
     taken_sirens: Vec<Siren>,
@@ -801,8 +808,11 @@ impl World {
             foliage: Vec::new(),
             generated,
             fixed: Vec::new(),
-            taken: Vec::new(),
+            taken: Vec::with_capacity(loose::MOST + fall::MOST),
             loose: Vec::with_capacity(loose::MOST),
+            fallen: Vec::with_capacity(fall::MOST),
+            taken_lights: Vec::with_capacity(fall::MOST),
+            fall_signs: Vec::new(),
             settled: Vec::with_capacity(64),
             taken_sirens: Vec::new(),
             held: Vec::new(),
@@ -828,6 +838,7 @@ impl World {
     pub fn index_colliders(&mut self) {
         self.collider_grid.clear();
         self.foliage.clear();
+        self.fall_signs.clear();
         for (idx, prop) in self.props.iter().enumerate() {
             if let Some(aabb) = &prop.collider {
                 self.collider_grid.insert_aabb(
@@ -835,6 +846,8 @@ impl World {
                     Vec2::new(aabb.min.x, aabb.min.z),
                     Vec2::new(aabb.max.x, aabb.max.z),
                 );
+            } else if fall::classify(prop.mesh).is_some() {
+                self.fall_signs.push(idx);
             }
             if matches!(
                 prop.mesh,
@@ -917,6 +930,12 @@ impl World {
 
     pub fn put_back(&mut self) {
         self.loose.clear();
+        self.fallen.clear();
+        for (li, intensity) in self.taken_lights.drain(..) {
+            if let Some(l) = self.spill_lights.get_mut(li) {
+                l.intensity = intensity;
+            }
+        }
         if let Some(town) = &mut self.town {
             town.restore();
         }
@@ -961,7 +980,13 @@ impl World {
 
     /// Every solid box of the map.
     pub fn colliders(&self) -> impl Iterator<Item = &Aabb> {
-        self.props.iter().filter_map(|p| p.collider.as_ref()).chain(self.loose_solids()).chain(self.city.iter().flat_map(|c| c.solids())).chain(self.built.blocks.iter().filter(|b| !b.gate).map(|b| &b.aabb))
+        self.props
+            .iter()
+            .filter_map(|p| p.collider.as_ref())
+            .chain(self.loose_solids())
+            .chain(self.fallen_solids())
+            .chain(self.city.iter().flat_map(|c| c.solids()))
+            .chain(self.built.blocks.iter().filter(|b| !b.gate).map(|b| &b.aabb))
     }
 
     /// Finds the material of a prop box touching `at`; unknown structural colliders stay stone.
@@ -1064,6 +1089,7 @@ impl World {
             }
         });
         self.loose_solids().filter(|c| c.intersects_circle_xz(p, radius)).for_each(&mut f);
+        self.fallen_solids().filter(|c| c.intersects_circle_xz(p, radius)).for_each(&mut f);
         self.built.near(p, radius, f);
     }
 
@@ -1094,6 +1120,7 @@ impl World {
             }
         }
         self.loose_solids().for_each(&mut close);
+        self.fallen_solids().for_each(&mut close);
         // Parked & stationary vehicles (cars, trucks, APCs, ambulances, taxis) are valid cover on every map,
         // including BIG CITY and WALL STREET.
         for h in &self.hulls {
@@ -1257,6 +1284,9 @@ impl World {
         if let Some(t) = self.trace_loose(origin, dir, false).filter(|&t| t < best) {
             (best, surface) = (t, Some(Surface::Wall));
         }
+        if let Some(t) = self.trace_fallen(origin, dir).filter(|&t| t < best) {
+            (best, surface) = (t, Some(Surface::Wall));
+        }
         if let Some(t) = self.city.as_ref().and_then(|_| crate::game::models::viaduct::trace(origin, dir, best)) {
             (best, surface) = (t, Some(Surface::Wall));
         }
@@ -1342,6 +1372,7 @@ impl World {
         // Maps made in the editor have buildings too; on the others the list is empty.
         self.built.render(renderer, !self.roof_hidden, crate::game::graphics::object_reach(renderer, [240.0, 330.0]));
         self.render_loose(renderer);
+        self.render_fallen(renderer);
         self.render_lamps(renderer, time);
         for f in &self.fires {
             if matches!(f.burn, Burn::Wreck | Burn::Camp) {
