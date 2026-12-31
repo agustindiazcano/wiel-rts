@@ -1924,6 +1924,7 @@ impl ZombieManager {
         let urgent_buf = self.urgent_think;
         self.urgent_len = 0;
 
+        let mut any_piled = false;
         // Batched C17 AVX2 crowd separation + soft dispersion + pack count (1 call per tick).
         if len > 0 {
             if self.crowd_active.len() < len {
@@ -1935,7 +1936,11 @@ impl ZombieManager {
                 self.crowd_pack.resize(len, 0);
             }
             for idx in 0..len {
-                self.crowd_active[idx] = u8::from(self.fights(idx));
+                let fights = self.fights(idx);
+                self.crowd_active[idx] = u8::from(fights);
+                if fights && self.off_ground(idx) {
+                    any_piled = true;
+                }
             }
             let c_params = wiel_engine::physics::crowd::CrowdParams {
                 mode: self.crowd_mode,
@@ -2205,7 +2210,7 @@ impl ZombieManager {
             let mut crowd_z = 0.0_f32;
             let mut heap = climb::Heap::default();
             let (off, heading) = (self.off_ground(i) || self.flesh[i].hold.press > 0.0, Vec2::new(self.yaw[i].sin(), self.yaw[i].cos()));
-            if !off {
+            if !off && !any_piled {
                 if lod == 0 || (lod == 1 && (i + self.frame_tick as usize) % 2 == 0) {
                     sep_x = self.crowd_sep_x[i];
                     sep_z = self.crowd_sep_z[i];
