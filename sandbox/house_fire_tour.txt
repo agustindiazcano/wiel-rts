@@ -1,0 +1,20 @@
+# Wooden house (building 4 at 16 -26) in SNOW TOWN: pristine, burning, charred/spreading, and collapsing (--maps sandbox/out/empty)
+map snowtown
+fixeddt 0.05
+god on
+quiet
+hud off
+gfx photoreal
+cam pose 2 7.5 -10 16 3.5 -26
+frames 4
+screenshot sandbox/out/hfire_1_photoreal_pristine.png
+building burn 4
+frames 60
+building info
+screenshot sandbox/out/hfire_2_burning.png
+frames 600
+building info
+screenshot sandbox/out/hfire_3_char_and_spread.png
+frames 1000
+building info
+screenshot sandbox/out/hfire_4_collapsed.png

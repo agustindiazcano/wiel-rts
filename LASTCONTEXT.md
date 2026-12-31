@@ -1,6 +1,12 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-30
+> **Last updated**: 2026-12-31
+
+## Burning houses and improved floor destruction (2026-12-31, branch `feat/burning-houses-and-floors`)
+- Added `src/game/world/town/fire.rs`: panel-level fire simulation at 5 Hz with a strict `MAX_FIRES = 48` cap and spatial coalescing (`1.15 m`). Wood and furniture (`Stuff::Wood`, `Stuff::Soft`) ignite from flamethrowers, melta/incendiaries, ground fire pools and burning vehicles, darken progressively (`char` bands in `Wreck::redraw`), spread upward and downwind (including downwind to neighboring wooden houses), and collapse via `breach.rs` + `struts.rs` (a full wooden house burns down in ~2–3 min). Brick, concrete and metal never ignite and block radiant heat spread. Rain, water pools and the Fire Extinguisher put panel fires out.
+- Improved floor destruction (`models/town/panels.rs`, `world/town/breach.rs`, `ruins.rs`, `struts.rs`): smaller floor slab tiles (`FLOOR_TILE = 1.55 m`), jagged splintered shards along surviving panel edges bordering holes, wooden floor slabs that visibly sag and creak (`Sfx::HitWood`) before snapping, and `Town::weigh_floor` so heavy vehicles, the Breacher Exosuit or heavy creatures break weakened/upper wooden floors.
+- Added `Ruins::render` fire point lights (up to 4 nearest active fires), `building burn [INDEX]` console command, and `sandbox/house_fire_tour.txt`.
+- Verified `cargo check --all-targets` (0 new warnings), 19/19 targeted tests (`panels` 3/3, `fire` 3/3, `breach` 5/5, `ruins` 6/6 including `ruins_at_rest_cost_nothing` with 0 per-frame allocs, `struts` 2/2 including `both_find_the_same`), and inspected TOASTER/PHOTOREAL captures of untouched and burning SNOW TOWN buildings. Not played by hand yet.
 
 ## Multithreaded Physics (`wiel-engine v0.1.30`) & Parallel Nav Flood (2026-12-30, branch `feat/physics-multithread`)
 - Published and pinned `wiel-engine` `v0.1.30` (`cda33ac`) adding a zero-alloc persistent worker pool (`wiel_physics::pool`, targeting physical cores via `default_threads()`), `128×128` fine-grid `phys_crowd.h`, and lock-free bit-for-bit deterministic parallel dispatch (`crowd_sep_parallel`, `SpaceFleet::step_parallel`, `ragdolls_parallel`, `WK_ABI = 6`).

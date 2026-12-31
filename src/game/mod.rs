@@ -2611,8 +2611,11 @@ impl Game {
                 }
             }
         }
-        // Some two seconds of flames on a car
+        // Some two seconds of flames on a car, and heats wooden buildings along the jet
         self.scorch_vehicles(muzzle, dir, reach.min(range), 0.03);
+        if let Some(town) = &mut self.world.town {
+            town.heat_fire(end, 2.2, 0.18);
+        }
         self.burn_growths(muzzle, dir, range, damage);
         let dir_xz = Vec2::new(dir.x, dir.z).normalize_or(Vec2::Y);
         let start = Vec2::new(muzzle.x, muzzle.z);
@@ -2659,6 +2662,9 @@ impl Game {
             let p = muzzle.lerp(end, k as f32 * 0.25);
             self.hazards.torch(Vec2::new(p.x, p.z), 1.2, &self.world);
             self.warm_vehicles(p, 0.6, 0.35);
+            if let Some(town) = &mut self.world.town {
+                town.heat_fire(p, 1.8, 0.45);
+            }
             let gy = terrain_height(p.x, p.z);
             if (p.y - gy).abs() < 2.4 {
                 self.ordnance.lick(Vec3::new(p.x, gy + 0.15, p.z), 0.95);
@@ -3075,7 +3081,7 @@ impl Game {
         self.hazards.render(renderer, self.elapsed);
         self.render_acid_and_rocks(renderer);
         self.gore.render(renderer);
-        self.ruins.render(renderer);
+        self.ruins.render(renderer, &self.world, self.elapsed);
         self.limp.render(renderer, &self.world, self.player.thrown.body().filter(|_| self.through_eyes()));
         self.gadgets.render(renderer, &self.world);
         self.ordnance.render(renderer, self.assault.thermal());
@@ -3828,6 +3834,9 @@ impl Game {
         self.effects.spawn_plasma(at);
         self.hazards.torch(Vec2::new(at.x, at.z), radius, &self.world);
         self.warm_vehicles(at, radius * 0.5, 0.25);
+        if let Some(town) = &mut self.world.town {
+            town.heat_fire(at, radius.max(2.0), 0.45);
+        }
         self.sound.play(impact_sfx(self.world.impact_material(at)), at);
         let near = 1.0 - (at.distance(self.player.world_pos()) / 18.0).min(1.0);
         if near > 0.05 {
