@@ -67,6 +67,9 @@ The game has a map editor with controls of its own for an AI: a layer, a drone t
 `TOASTER` and `PHOTOREAL` are the engine's two graphics modes: the fast one and the detailed one. The presets from `LOW` to `MAXIMUM` are PHOTOREAL with the advanced renderer (`Quality` in the engine, [docs/GRAPHICS.md](docs/GRAPHICS.md)); without it, both modes must keep looking the same.
 
 ## Architecture
+
+For performance work, read [Performance architecture and rollout](docs/PERFORMANCE_ARCHITECTURE.md) and the engineering principles below. Check the current phase in [PENDING.md](PENDING.md). The proposed scheduling policies are experiments until measured in the game.
+
 ```text
 src/main.rs              # winit 0.30 event loop, command-line options, telemetry in the window
 src/alloc_meter.rs       # Counts heap allocations per frame, only in tests and with `alloc-meter`
