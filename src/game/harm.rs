@@ -53,9 +53,7 @@ pub struct Status {
 }
 
 /// Swimming and diving parameters (from `swim.ts` specification).
-#[allow(dead_code)]
 pub const SWIM_DEPTH: f32 = 0.9;
-#[allow(dead_code)]
 pub const MAX_DIVE_DEPTH: f32 = 8.0;
 #[allow(dead_code)]
 pub const DIVE_SPEED: f32 = 2.4;
@@ -115,7 +113,6 @@ impl Status {
 
     /// Underwater swimming/diving at `depth` meters below the surface for `dt` seconds.
     /// Above `SWIM_DEPTH`, lungs refill; deeper than `SWIM_DEPTH`, breath drains toward drowning.
-    #[allow(dead_code)]
     pub fn submerge(&mut self, dt: f32, depth: f32) {
         let clamped = depth.clamp(0.0, MAX_DIVE_DEPTH);
         if clamped > 0.15 {
@@ -129,7 +126,6 @@ impl Status {
     }
 
     /// Remaining breath fraction from 1 (full) to 0 (drowning).
-    #[allow(dead_code)]
     pub fn breath(&self) -> f32 {
         (1.0 - self.oxygen_spent).clamp(0.0, 1.0)
     }
@@ -203,9 +199,6 @@ impl Status {
         self.rads = (self.rads - dt / 240.0).max(0.0);
         self.cold = (self.cold - dt / 25.0 * (1.0 - self.bog)).max(0.0);
         self.bog = (self.bog - dt * 4.0).max(0.0);
-        if self.wet < 0.05 {
-            self.oxygen_spent = (self.oxygen_spent - dt / BREATH_RECOVER_SECONDS).max(0.0);
-        }
         self.owed += rate * dt;
         self.beat -= dt;
         if self.beat > 0.0 || self.owed <= 0.0 {
@@ -272,7 +265,6 @@ impl Harm {
 }
 
 /// Speed multiplier for a unit walking on a terrain slope (`slope_along_move > 0` is uphill).
-#[allow(dead_code)]
 pub fn slope_speed_mult(slope_along_move: f32) -> f32 {
     if slope_along_move > 0.0 {
         (1.0 - 0.65 * slope_along_move).clamp(0.55, 1.0)
@@ -281,9 +273,34 @@ pub fn slope_speed_mult(slope_along_move: f32) -> f32 {
     }
 }
 
+/// Acceleration and speed for a grounded step. Sample a meter ahead so the
+/// grade is independent of frame rate and the unit's gait.
+pub fn footing(map: super::ids::MapId, p: glam::Vec2, lift: f32, motion: glam::Vec2) -> (f32, f32) {
+    use super::{ids::MapId, models::{self, relief, terrain_height}};
+    if lift.abs() > 0.05 {
+        return (1.0, 1.0);
+    }
+    let surface = match map {
+        MapId::SnowTown if relief::on_ice(p.x, p.y) && !relief::is_hole(p.x, p.y) => GroundSurface::Ice,
+        MapId::Antarctica if models::antarctica::lake(p.x, p.y) < 1.0 => GroundSurface::Ice,
+        _ if relief::change(p.x, p.y) < -0.6 => GroundSurface::Mud,
+        MapId::SnowTown | MapId::Antarctica => GroundSurface::Snow,
+        MapId::Desert => GroundSurface::Sand,
+        MapId::Normandy if p.y < models::normandy::waterline(p.x) + 55.0 => GroundSurface::Sand,
+        MapId::BigCity | MapId::EmptyCity if models::bigcity::on_sand(p) => GroundSurface::Sand,
+        _ => GroundSurface::Dry,
+    };
+    let (grip, pace) = surface.traction();
+    if motion.length_squared() < 1e-6 || matches!(map, MapId::BigCity | MapId::EmptyCity | MapId::PhysicsLab | MapId::WaterLab | MapId::Town) {
+        return (grip, pace);
+    }
+    let next = p + motion.normalize();
+    let slope = terrain_height(next.x, next.y) - terrain_height(p.x, p.y);
+    (grip, pace * slope_speed_mult(slope))
+}
+
 /// Surface traction multipliers `(acceleration_mult, top_speed_mult)` for ground materials.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
 pub enum GroundSurface {
     Dry,
     Snow,
@@ -293,7 +310,6 @@ pub enum GroundSurface {
 }
 
 impl GroundSurface {
-    #[allow(dead_code)]
     pub fn traction(self) -> (f32, f32) {
         match self {
             Self::Dry => (1.0, 1.0),
@@ -398,6 +414,16 @@ mod tests {
             s.submerge(1.0 / 60.0, 0.2);
         }
         assert!((s.breath() - 1.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn footing_respects_ice_and_raised_floors() {
+        use crate::game::ids::MapId;
+        use glam::Vec2;
+        let lake = Vec2::new(34.0, 24.0);
+        assert_eq!(footing(MapId::Antarctica, lake, 0.0, Vec2::ZERO), GroundSurface::Ice.traction());
+        assert_eq!(footing(MapId::Antarctica, lake, 3.0, Vec2::X), (1.0, 1.0));
+        assert_eq!(footing(MapId::Desert, lake, 0.0, Vec2::ZERO), GroundSurface::Sand.traction());
     }
 
     #[test]

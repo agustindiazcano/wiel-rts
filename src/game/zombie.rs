@@ -3043,9 +3043,14 @@ impl ZombieManager {
             // Whoever is as big as a car bites from where it is, instead of walking over its prey.
             let closing = desired_vel.dot(dir_to_target);
             let desired_vel = if radius > 1.4 && target.is_some() && dist_to_target < radius * 0.9 && closing > 0.0 { desired_vel - dir_to_target * closing } else { desired_vel };
-            let eff_blend = if dodge_vel.is_some() { 1.0 - (-20.0 * dt).exp() } else { blend };
-            let vel = cur_vel.lerp(desired_vel * (turn_factor * burst), eff_blend);
-            let base_max = speed * if kind == ZombieKind::Soldier { HURRY } else if self.is_agile(i) { 1.60 } else { 1.35 };
+            let (grip, pace) = if dodge_vel.is_some() || off || kind == ZombieKind::Squid {
+                (1.0, 1.0)
+            } else {
+                super::harm::footing(world.map_id, pos, self.lift[i], desired_vel)
+            };
+            let eff_blend = if dodge_vel.is_some() { 1.0 - (-20.0 * dt).exp() } else { blend * grip };
+            let vel = cur_vel.lerp(desired_vel * (turn_factor * burst * pace), eff_blend);
+            let base_max = speed * pace * if kind == ZombieKind::Soldier { HURRY } else if self.is_agile(i) { 1.60 } else { 1.35 };
             let max_speed = dodge_vel.map_or(base_max, |v| base_max.max(v.length()));
             let vel_len_sq = vel.length_squared();
             let clamped_vel = if vel_len_sq > max_speed * max_speed {

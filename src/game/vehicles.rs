@@ -11,6 +11,7 @@ use crate::game::models::carrier::{off_shore, DECK, DECK_H, HELI_SPOTS, TOWER, T
 use crate::game::models::dropship::{ramp_height, BENCH_X, BENCH_Y, BENCH_Z, FLOOR, PILOT};
 use crate::game::models::{hive_world, starship, terrain_height};
 use crate::game::voyage::{self, in_space};
+use wiel_engine::physics::space::{SpaceCollision, SpaceFleet, SpaceParams};
 use crate::game::gait;
 use crate::game::models::vehicles::*;
 use crate::game::models::desert::STRIP;
@@ -206,6 +207,8 @@ pub struct Controls {
     pub strafe: f32,
     pub turn: f32,
     pub lift: f32,
+    pub pitch: f32,
+    pub roll: f32,
 }
 
 /// Rotor power needed to leave the ground.
@@ -493,7 +496,35 @@ impl Vehicle {
         (self.ramp, self.ramp_down) = if aloft { (0.0, false) } else { (1.0, true) };
     }
 
-    fn fly(&mut self, dt: f32, driven: Option<Controls>, world: &World) {
+    // The vehicle owns its pose, even across warps and atmosphere transitions.
+    // Reuse the one-body buffer and carry angular momentum between manual steps.
+    fn free_flight(&mut self, dt: f32, c: Controls, fleet: &mut SpaceFleet) {
+        let omega = if fleet.is_empty() { Vec3::ZERO } else { fleet.omega(0) };
+        fleet.clear();
+        let fast = voyage::boost(self.pos);
+        fleet.push(self.pos, self.vel, self.rotation(), 1.0, Vec3::splat(1.0),
+            Vec3::new(18.0, 18.0, 38.0) * fast, Vec3::splat(2.5), 1.0);
+        (fleet.wx[0], fleet.wy[0], fleet.wz[0]) = (omega.x, omega.y, omega.z);
+        fleet.set_controls(0, Vec3::new(c.strafe, c.lift, c.forward), Vec3::new(c.pitch, c.turn, c.roll));
+        fleet.step(&SpaceParams {
+            dt, bounds_half: 0.0, collision_mode: SpaceCollision::None,
+            assist: 0.8, lin_damp: 0.85, max_speed: self.spec().speed * fast,
+            ..SpaceParams::default()
+        }, &[]);
+        self.vel = fleet.vel(0);
+        (self.yaw, self.pitch, self.roll) = fleet.rot(0).to_euler(EulerRot::YXZ);
+        self.move_in_space(fleet.pos(0));
+    }
+
+    fn move_in_space(&mut self, asked: Vec3) {
+        self.pos = voyage::confine(starship::berth(self.pos, asked));
+        if self.pos != asked {
+            let n = (self.pos - asked).normalize();
+            self.vel -= n * self.vel.dot(n).min(0.0);
+        }
+    }
+
+    fn fly(&mut self, dt: f32, driven: Option<Controls>, world: &World, fleet: Option<&mut SpaceFleet>) {
         let spec = self.spec();
         let floor = terrain_height(self.pos.x, self.pos.z);
         let grounded = self.grounded(world);
@@ -513,6 +544,10 @@ impl Vehicle {
             self.roll *= (-6.0 * dt).exp();
             return;
         }
+        if let Some(fleet) = fleet {
+            self.free_flight(dt, c, fleet);
+            return;
+        }
         self.yaw += c.turn * spec.turn * dt;
         let heading = Quat::from_rotation_y(self.yaw);
         let fast = if in_space(self.pos) { voyage::boost(self.pos) } else { 1.0 };
@@ -530,17 +565,11 @@ impl Vehicle {
         self.roll += (most * (-accel.x * 0.016 - c.turn * (0.05 + local.z.max(0.0) * 0.009)).clamp(-0.40, 0.40) - self.roll) * lean;
 
         let from = self.pos;
-        self.pos += self.vel * dt;
         if in_space(from) {
-            let asked = self.pos;
-            self.pos = voyage::confine(starship::berth(from, asked));
-            if self.pos != asked {
-                // Slides along whatever it touched
-                let n = (self.pos - asked).normalize();
-                self.vel -= n * self.vel.dot(n).min(0.0);
-            }
+            self.move_in_space(from + self.vel * dt);
             return;
         }
+        self.pos += self.vel * dt;
         // Under the level of the deck, its side is a wall.
         let clear = keep_off_hull(self.xz(), spec.clearance);
         if self.pos.y < DECK_H - 0.4 && from.y < DECK_H - 0.4 && clear != self.xz() && world.map_id == MapId::Carrier {
@@ -632,6 +661,7 @@ impl Vehicle {
         let v = Quat::from_rotation_y(-self.yaw) * Vec3::new(v.x, 0.0, v.y);
         let off = wrap(to.x.atan2(to.y) - self.yaw);
         Controls {
+            pitch: 0.0, roll: 0.0,
             forward: (v.z / if v.z > 0.0 { spec.speed } else { spec.back }).clamp(-1.0, 1.0),
             strafe: (v.x / spec.strafe).clamp(-1.0, 1.0),
             turn: if d > 12.0 && go > 0.0 { (off * 1.6).clamp(-1.0, 1.0) } else { 0.0 },
@@ -707,6 +737,7 @@ const BOARD_REACH: f32 = 8.0;
 
 #[derive(Default)]
 pub struct Vehicles {
+    pub six_dof: Option<SpaceFleet>,
     pub list: Vec<Vehicle>,
     /// The one the player drives.
     pub driving: Option<usize>,
@@ -749,6 +780,7 @@ impl Vehicles {
     }
 
     pub fn reset(&mut self, map: MapId, allies: &mut AllyManager) {
+        self.six_dof = None;
         self.list.clear();
         self.takeoffs.clear();
         self.takeoffs.reserve(4);
@@ -1162,7 +1194,13 @@ impl Vehicles {
                 v.roll_on(dt, driven, world);
             } else if v.kind.flies() {
                 let was_grounded = v.grounded(world);
-                v.fly(dt, driven, world);
+                let manual = mine && driven.is_some() && v.order.is_none() && v.kind == VehicleKind::Dropship
+                    && world.map_id == MapId::HiveWorld && in_space(v.pos) && !voyage::on_deck(v.pos);
+                let fleet = self.six_dof.as_mut().filter(|_| manual);
+                v.fly(dt, driven, world, fleet);
+                if mine && !manual {
+                    if let Some(fleet) = &mut self.six_dof { fleet.clear(); }
+                }
                 if was_grounded && !v.grounded(world) && takeoffs.len() < 4 && v.kind != VehicleKind::Dropship {
                     takeoffs.push(v.pos);
                 }

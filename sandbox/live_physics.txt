@@ -1,0 +1,43 @@
+# Launch the arena through the same actions as the desk, then check recovery on the lake.
+gfx toaster
+fixeddt 0.03333
+map lab
+lab station zerog go
+lab station zerog start 1
+frames 15
+lab info
+screenshot sandbox/out/live-desk.png
+hud off
+cam pose 60 11 -29 60 12 -60
+frames 20
+screenshot sandbox/out/live-arena.png
+lab station zerog more
+lab station zerog start 2
+frames 5
+lab info
+lab station zerog clean
+lab info
+map snowtown
+god on
+quiet
+ice crack 39 30 5
+explode 39 30 9 200 charge
+frames 30
+tp 38.5 29
+frames 45
+ground info
+cam free
+cam fps
+hud on
+frames 5
+screenshot sandbox/out/live-oxygen.png
+tp 0 0
+frames 20
+ground info
+map hiveworld
+voyage space 40
+voyage 6dof on
+frames 10
+voyage info
+screenshot sandbox/out/live-orbit.png
+voyage 6dof off
