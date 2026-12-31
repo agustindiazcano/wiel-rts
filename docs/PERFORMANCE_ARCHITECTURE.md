@@ -123,3 +123,18 @@ The following medians describe the broader experimental switch including ordinar
 | Jump recovery | Queue | 75.7–160.8 | 0.260 | 9.73 | 9.35 / 195.64 | 1254 | 7039 |
 
 Reject queueing every frame. The jump tail regressed and crossing FPS ranges overlap. The retained code leaves slot eviction, taken vehicles, shadows, the six stages and speculative work unchanged. It rebuilds the queue after eviction on each fresh view and uses the existing linear scan on all timed calls. The ordering test checks equal priorities against stable sorting and verifies capacity. Existing traversal tests exercise repeated fresh views, eviction and memory stability.
+
+## P3 creature uploads (2026-12-31)
+
+Reject the creature buffer cache. It saved 32,000 B/frame when frozen, with matching captures. Moving crowds showed little saving and worse p95. Keep the optional engine counters.
+
+Local engine a744d05 with a temporary buffer mirror. Each near, far and shadow group was compared byte for byte. A single write spanned the first and last changed groups. Buffer growth invalidated history and forced a full refresh. The control wrote the full buffer and cleared history. Both variants reserved mirror capacity. The 500-enemy scene had all 500 spheres in view and no HUD. ABBAAB order, 180 frames per window, three repetitions each. Peak process WS was 1,358 MiB.
+
+| Scene | Write policy | FPS (range) | CPU update ms | GPU ms | p95 / p99 ms | WS MiB | B/frame |
+|---|---|---|---|---|---|---|---|
+| Frozen | Full | 47.5 (45.9–69.5) | 0 | 20.54 | 25.63 / 216.39 | 1226 | 47096 |
+| Frozen | Cached | 62.1 (38.7–73.4) | 0 | 15.39 | 25.71 / 40.07 | 1226 | 15096 |
+| Moving | Full | 73.0 (35.5–73.3) | 5.18 | 13.44 | 17.55 / 19.32 | 1226 | 47176 |
+| Moving | Cached | 64.0 (34.7–64.1) | 6.54 | 15.12 | 22.74 / 27.32 | 1226 | 47118 |
+
+Frozen screenshots matched byte for byte. No reliable pacing improvement met the acceptance rule. The frozen path skipped one staging call. The main GPU pass remains the larger cost. Since the candidate failed the moving control, it was removed before testing more buffer classes or shipping any retained mirror.
