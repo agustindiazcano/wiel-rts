@@ -265,7 +265,16 @@ impl Editor {
             self.lay_tools(s, 2, &[Tool::Raise, Tool::Lower, Tool::Smooth, Tool::Level, Tool::Rough]);
         }
         if self.group(s, id + 1, "TEXTURE") {
-            s.grid(2, Ground::ALL.iter(), |s, k, g| {
+            let split = crate::game::custom::LIBRARY_GROUND_START.min(Ground::ALL.len());
+            s.grid(2, Ground::ALL[..split].iter(), |s, k, g| {
+                let t = Tool::Paint(*g);
+                s.cell(k, 2, Look::Swatch(g.tones()[0]), Act::Tool(t), t.label()).on(self.tool == Some(t)).help(t.hint());
+            });
+            s.row(Look::Button, Act::Fill, "PAINT THE WHOLE MAP").needs(matches!(self.tool, Some(Tool::Paint(_))), "CHOOSE A TEXTURE FIRST").help("WITH THE TEXTURE THAT IS CHOSEN   F");
+        }
+        if self.group(s, id + 6, "TEXTURE LIBRARY") {
+            let split = crate::game::custom::LIBRARY_GROUND_START.min(Ground::ALL.len());
+            s.grid(2, Ground::ALL[split..].iter(), |s, k, g| {
                 let t = Tool::Paint(*g);
                 s.cell(k, 2, Look::Swatch(g.tones()[0]), Act::Tool(t), t.label()).on(self.tool == Some(t)).help(t.hint());
             });
