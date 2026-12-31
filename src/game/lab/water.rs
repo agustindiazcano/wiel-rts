@@ -68,6 +68,10 @@ pub struct Water {
     level: f32,
     pub target_level: f32,
     pub target_depth: f32,
+    /// Weather wind coupling in `[0, 1]`: scales wave height `(1 + 0.9*w)`, speed `(1 + 0.35*w)` and `+3*w` current.
+    pub wind: f32,
+    /// Ice freeze factor in `[0, 1]`: scales waves and flow by `(1 - frozen)`.
+    pub frozen: f32,
 }
 
 /// The water around a body.
@@ -97,6 +101,8 @@ impl Water {
             level: 0.0,
             target_level: 0.0,
             target_depth: 0.0,
+            wind: 0.0,
+            frozen: 0.0,
         };
         if style != Style::Standard {
             water.golden_waves();
@@ -133,6 +139,7 @@ impl Water {
         let old = std::mem::replace(self, Self::new(style));
         (self.current, self.level) = (old.current, old.level);
         (self.target_level, self.target_depth) = (old.target_level, old.target_depth);
+        (self.wind, self.frozen) = (old.wind, old.frozen);
         for (w, o) in self.sea.whirlpools.iter_mut().zip(old.sea.whirlpools) {
             *w = Whirlpool { saturation: w.saturation, ..o };
         }
@@ -174,22 +181,33 @@ impl Water {
         Some(Vec3::new(out.x, GEYSER.2 + 8.0 * w.depth * STRENGTH, out.y))
     }
 
+    /// Effective current including wind drift (`+3 * wind` along +X) and freeze damping (`1 - frozen`).
+    pub fn effective_current(&self) -> Vec2 {
+        let melt = (1.0 - self.frozen.clamp(0.0, 1.0)).max(0.0);
+        let wind = self.wind.clamp(0.0, 1.0);
+        (self.current + Vec2::new(3.0 * wind, 0.0)) * melt
+    }
+
     /// Moves the surface.
     pub fn advance(&mut self, dt: f32) {
-        let drift = self.current * self.drift();
+        let wind = self.wind.clamp(0.0, 1.0);
+        let melt = (1.0 - self.frozen.clamp(0.0, 1.0)).max(0.0);
+        let speed_scale = 1.0 + 0.35 * wind;
+        let height_scale = (1.0 + 0.9 * wind) * melt;
+        let drift = self.effective_current() * self.drift();
         for (w, speed) in self.sea.waves.iter_mut().zip(self.speed) {
             // The current carries the waves.
-            w.phase = (w.phase + (speed + w.number.dot(drift)) * dt).rem_euclid(std::f32::consts::TAU);
+            w.phase = (w.phase + (speed * speed_scale + w.number.dot(drift)) * dt).rem_euclid(std::f32::consts::TAU);
         }
         let near = 1.0 - (-dt / SETTLE * 3.0).exp();
         self.level += (self.target_level - self.level) * near;
         for (w, share) in self.sea.waves.iter_mut().zip(self.share) {
-            w.height = share * self.level;
+            w.height = share * self.level * height_scale;
         }
         let turn = whirl_speed(&self.sea.whirlpools[0]) / self.sea.whirlpools[0].radius.max(0.01);
         let w = &mut self.sea.whirlpools[0];
-        w.depth += (self.target_depth - w.depth) * near;
-        if self.target_depth == 0.0 && w.depth < 0.01 {
+        w.depth += (self.target_depth * melt - w.depth) * near;
+        if self.target_depth * melt == 0.0 && w.depth < 0.01 {
             w.depth = 0.0;
         }
         let turn = if self.style == Style::Standard { 3.0 * turn } else { 3.4 };
@@ -198,9 +216,10 @@ impl Water {
 
     /// What the C17 kernels need to know about the water at this moment.
     #[cfg(feature = "c-kernels")]
-    pub fn shape(&self) -> crate::game::kernels::WaterShape {
-        use crate::game::kernels::{WaterShape, Whirl};
+    pub fn shape(&self) -> wiel_engine::physics::WaterShape {
+        use wiel_engine::physics::{WaterShape, Whirl};
         let each = |f: fn(&Wave) -> f32| std::array::from_fn(|i| f(&self.sea.waves[i]));
+        let cur = self.effective_current();
         WaterShape {
             number_x: each(|w| w.number.x),
             number_z: each(|w| w.number.y),
@@ -211,7 +230,7 @@ impl Water {
             whirlpools: self.sea.whirlpools.map(|w| Whirl { x: w.at.x, z: w.at.y, radius: w.radius, depth: w.depth, turn: w.turn, saturation: w.saturation }),
             hooke: self.sea.hooke,
             silk: self.sea.silk,
-            current: self.current.to_array(),
+            current: cur.to_array(),
             density: DENSITY,
             gravity: GRAVITY,
             standard: (self.style == Style::Standard) as u32,
@@ -282,6 +301,28 @@ fn golden_whirl(w: &Whirlpool, p: Vec2) -> Vec3 {
     Vec3::new(v.x, 0.0, v.y)
 }
 
+/// 5-point wave riding (`rideWaves`): samples center, bow, stern, port, and starboard heights
+/// to return `(mean_height, pitch_rad, roll_rad)` for a boat or ship hull.
+pub fn ride_waves_5pt(
+    center: Vec2,
+    forward: Vec2,
+    half_len: f32,
+    half_beam: f32,
+    surface: impl Fn(Vec2) -> f32,
+) -> (f32, f32, f32) {
+    let fwd = forward.normalize_or(Vec2::Y);
+    let right = Vec2::new(fwd.y, -fwd.x);
+    let hc = surface(center);
+    let h_bow = surface(center + fwd * half_len);
+    let h_stern = surface(center - fwd * half_len);
+    let h_port = surface(center - right * half_beam);
+    let h_stbd = surface(center + right * half_beam);
+    let mean = (hc + h_bow + h_stern + h_port + h_stbd) * 0.2;
+    let pitch = ((h_stern - h_bow) / (2.0 * half_len).max(0.1)).atan();
+    let roll = ((h_port - h_stbd) / (2.0 * half_beam).max(0.1)).atan();
+    (mean, pitch, roll)
+}
+
 #[cfg(test)]
 mod tests {
     #[cfg(feature = "c-kernels")]
@@ -338,7 +379,7 @@ mod tests {
     #[cfg(feature = "c-kernels")]
     #[test]
     fn the_kernels_see_the_same_water() {
-        use crate::game::kernels::{sample_water, Isa};
+        use wiel_engine::physics::{sample_water, Isa};
         for style in Style::ALL {
             let mut w = Water::new(style);
             (w.target_level, w.target_depth, w.current) = (0.42, 4.5, Vec2::new(1.5, -0.4));
@@ -353,5 +394,26 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn wind_amplifies_and_frozen_calms_water() {
+        let mut w = Water { target_level: 0.4, wind: 0.5, ..Water::default() };
+        (0..400).for_each(|_| w.advance(1.0 / 60.0));
+        let top_wind = w.sea.waves[0].height;
+        assert!(w.effective_current().x > 1.4);
+        w.frozen = 1.0;
+        (0..400).for_each(|_| w.advance(1.0 / 60.0));
+        assert!(w.sea.waves[0].height < 1e-4 && top_wind > 0.1);
+        assert!(w.effective_current().length() < 1e-5);
+    }
+
+    #[test]
+    fn boat_rides_5pt_wave_slope() {
+        // Sloped surface rising along +Z (+Y in Vec2): bow higher than stern -> negative pitch.
+        let (mean, pitch, roll) = ride_waves_5pt(Vec2::ZERO, Vec2::Y, 4.0, 1.5, |p| 0.25 * p.y + 0.1 * p.x);
+        assert!(mean.abs() < 1e-5);
+        assert!(pitch < -0.20, "expected bow-up pitch, got {pitch}");
+        assert!(roll < -0.05, "expected roll from cross-slope, got {roll}");
     }
 }

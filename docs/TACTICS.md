@@ -208,6 +208,15 @@ By bounds, with the player still, the same 12 fights:
 
 - Among cars the fight gets stuck: both sides hide, and the squad sees somebody 7% of the time. Neither moving up on their own nor choosing only places with a line of fire changed that (3.2 and 2.2 shot down, against 2.8). Step by step with the player on the move they shoot down 8.6, but they lose twice the health. It is for suppression and flanking.
 
+### Self-preservation scoped to uncovered soldiers
+Rule 1b (`squad.rs`) now applies only to soldiers with no cover spot and not running to one (`b.spot.is_none() && !b.goal.moves()`), so it no longer interrupts a dash to cover. Measured against `main` (`d2765fe`), 12 fights per scene, `DRILL_FOLLOW=bounds`:
+
+| Scene | Places left per fight | In a place of cover | Hurt | Shot down |
+|---|---|---|---|---|
+| Street (still / moves / holds) | 1.0 → 0.1 / 3.7 → 2.2 / 1.0 → 0.0 | 52% → 54% / 40% → 40% / 51% → 53% | 19 → 26 / 17 → 17 / 15 → 11 | 8.8 → 6.3 / 14.3 → 15.9 / 13.1 → 10.3 |
+| Cars (still / moves / holds) | 4.6 → 2.8 / 7.4 → 3.9 / 0.7 → 0.7 | 88% → 88% / 84% → 85% / 93% → 93% | 128 → 123 / 93 → 84 / 128 → 128 | 5.7 → 5.7 / 6.0 → 5.8 / 5.0 → 5.0 |
+| Field (still / moves / holds) | 2.8 → 1.2 / 6.4 → 3.7 / 1.2 → 0.0 | 60% → 61% / 41% → 41% / 59% → 62% | 0 → 0 / 5 → 1 / 0 → 0 | 10.7 → 11.3 / 12.4 → 12.5 / 13.0 → 12.9 |
+
 Run it again with `cargo test --profile iter drill::tests::numbers -- --ignored --nocapture` (`DRILL_SEEDS`, 6 by default; 12 take two minutes; `DRILL_FOLLOW=close|bounds|stay`; `DRILL_FREE=1` lets them move up).
 
 ## Limits
@@ -222,6 +231,7 @@ Run it again with `cargo test --profile iter drill::tests::numbers -- --ignored 
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/cover_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/follow_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/placing_tour.txt
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/self_preservation_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/stealth_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/lean_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/combat_ai_tour.txt

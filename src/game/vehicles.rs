@@ -35,6 +35,7 @@ use crate::game::world::World;
 pub mod streets;
 mod damage;
 mod fire;
+mod rollover;
 mod saloon;
 pub mod wheels;
 pub use fire::Flare;
@@ -242,7 +243,7 @@ pub struct Vehicle {
     vel: Vec3,
     pub yaw: f32,
     pitch: f32,
-    roll: f32,
+    pub roll: f32,
     /// 0 stopped, 1 ready to fly.
     pub power: f32,
     spin: f32,
@@ -258,6 +259,7 @@ pub struct Vehicle {
     pub max_hp: f32,
     pub faults: damage::Faults,
     pub blaze: fire::Blaze,
+    pub tip: rollover::Tip,
     /// Model, size and color of what has wheels.
     look: (MeshId, f32, [f32; 4]),
     /// Red lights on, for the brake and for the reverse.
@@ -303,7 +305,7 @@ impl Vehicle {
         Self {
             kind, pos: Vec3::new(at.x, y, at.y), vel: Vec3::ZERO, yaw, pitch: 0.0, roll: 0.0, power: 0.0, spin: 0.6, tilt: 0.0,
             selected: false, order: None, route: sea_route::Route::default(),
-            faults: Default::default(), blaze: Default::default(), fuel: 1.0, hp: max_hp, max_hp, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
+            faults: Default::default(), blaze: Default::default(), tip: Default::default(), fuel: 1.0, hp: max_hp, max_hp, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
             ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, steady: false, sunk: 0.0,
         }
     }
@@ -340,7 +342,12 @@ impl Vehicle {
     }
 
     pub fn rotation(&self) -> Quat {
-        Quat::from_euler(EulerRot::YXZ, self.yaw, self.pitch, self.roll)
+        let roll = if self.tip.righting > 0.0 {
+            self.roll * (1.0 - 0.30 * self.tip.righting)
+        } else {
+            self.roll
+        };
+        Quat::from_euler(EulerRot::YXZ, self.yaw, self.pitch, roll)
     }
 
     pub fn xz(&self) -> Vec2 {
@@ -429,11 +436,6 @@ impl Vehicle {
         world.foothold(self.xz(), 0.5)
     }
 
-    fn local(&self, p: Vec2) -> Vec2 {
-        let d = Quat::from_rotation_y(-self.yaw) * Vec3::new(p.x - self.pos.x, 0.0, p.y - self.pos.z);
-        Vec2::new(d.x, d.z)
-    }
-
     fn at(&self, local: Vec2) -> Vec2 {
         let d = Quat::from_rotation_y(self.yaw) * Vec3::new(local.x, 0.0, local.y);
         self.xz() + Vec2::new(d.x, d.z)
@@ -441,9 +443,9 @@ impl Vehicle {
 
     /// Distance from `p` to the hull, on the ground plane.
     pub(super) fn gap(&self, p: Vec2) -> f32 {
-        let d = self.local(p);
-        let (half, back, front) = self.spec().body;
-        Vec2::new((d.x.abs() - half).max(0.0), (d.y - front).max(back - d.y).max(0.0)).length()
+        let (center, (half, back, front), _, _) = self.hull_box();
+        let d = Quat::from_rotation_y(-self.yaw) * Vec3::new(p.x - center.x, 0.0, p.y - center.y);
+        Vec2::new((d.x.abs() - half).max(0.0), (d.z - front).max(back - d.z).max(0.0)).length()
     }
 
     /// Takes in the wounded and looks after them: ambulances, and the big aircraft with a cabin.
@@ -477,7 +479,7 @@ impl Vehicle {
     /// Takes it to `at`, still on the ground or on its way in the air.
     pub fn warp(&mut self, at: Vec3, yaw: f32) {
         let aloft = at.y - terrain_height(at.x, at.z) > 0.1;
-        (self.pos, self.yaw, self.pitch, self.roll, self.order) = (at, yaw, 0.0, 0.0, None);
+        (self.pos, self.yaw, self.pitch, self.roll, self.order, self.tip) = (at, yaw, 0.0, 0.0, None, Default::default());
         self.vel = if aloft { Quat::from_rotation_y(yaw) * Vec3::new(0.0, 0.0, 46.0) } else { Vec3::ZERO };
         (self.power, self.landed) = (if aloft { 1.0 } else { self.power }, !aloft);
         (self.ramp, self.ramp_down) = if aloft { (0.0, false) } else { (1.0, true) };
@@ -588,10 +590,18 @@ impl Vehicle {
         self.pos.x = self.pos.x.clamp(-limit, limit);
         self.pos.z = self.pos.z.clamp(-limit, limit);
         let fast = (along / BOAT.speed).clamp(0.0, 1.0);
-        self.pos.y = 0.07 * (time * 1.3).sin() + 0.04 * (time * 2.1 + 1.0).sin() + 0.12 * fast;
+        // 5-point wave riding (`rideWaves`): hull lifts to mean wave height and tilts with wave slope.
+        let (wave_y, wave_pitch, wave_roll) = crate::game::lab::water::ride_waves_5pt(
+            self.xz(),
+            Vec2::new(ahead.x, ahead.z),
+            4.5,
+            1.6,
+            |p| 0.07 * (time * 1.3 + p.x * 0.22 + p.y * 0.18).sin() + 0.04 * (time * 2.1 + 1.0 - p.x * 0.15 + p.y * 0.28).sin(),
+        );
+        self.pos.y = wave_y + 0.12 * fast;
         let ease = 1.0 - (-3.0 * dt).exp();
-        self.pitch += (-0.10 * fast + 0.018 * (time * (1.1 + 4.0 * fast)).sin() - self.pitch) * ease;
-        self.roll += (-c.turn * 0.24 * fast + 0.025 * (time * 0.9).sin() - self.roll) * ease;
+        self.pitch += (-0.10 * fast + wave_pitch - self.pitch) * ease;
+        self.roll += (-c.turn * 0.24 * fast + wave_roll - self.roll) * ease;
     }
 
     /// Controls that carry out the order of an aircraft. Drops the order once it is done.
@@ -1136,10 +1146,10 @@ impl Vehicles {
             };
             let effort = driven.map_or(0.0, |c| c.forward.abs().max(c.lift.abs()));
             // Only what the player drives on wheels: nobody is left hanging in the air or halfway through an order.
-            if mine && v.kind.rolls() {
+            if mine && v.kind.rolls() && !v.overturned() {
                 v.fuel = (v.fuel - wheels::BURN * effort * dt).max(0.0);
             }
-            let driven = driven.filter(|_| v.fuel > 0.0 && v.hp > 0.0 && v.faults.engine < 110.0);
+            let driven = driven.filter(|_| v.fuel > 0.0 && v.hp > 0.0 && v.faults.engine < 110.0 && !v.overturned());
             if v.kind.rolls() {
                 v.roll_on(dt, driven, world);
             } else if v.kind.flies() {
@@ -1209,7 +1219,7 @@ impl Vehicles {
     /// The turret of an armored vehicle with somebody inside fires on its own at what comes close.
     pub fn guns(&mut self, dt: f32, zombies: &ZombieManager, world: &World, allies: &AllyManager, leader: Vec3, out: &mut Vec<AllyShot>) {
         for i in 0..self.list.len() {
-            if self.list[i].hp <= 0.0 { continue; }
+            if self.list[i].hp <= 0.0 || self.list[i].overturned() { continue; }
             let Some(mount) = self.list[i].kind.mount() else { continue };
             let manned = self.driving == Some(i) || self.aboard(i, allies) > 0;
             let v = &mut self.list[i];
@@ -1298,7 +1308,8 @@ impl Vehicles {
     /// Boxes of all of them, for who walks around or stands on top.
     pub fn list_hulls(&self, world: &mut World) {
         for (i, v) in self.list.iter().enumerate().filter(|(_, v)| v.kind != VehicleKind::Boat && v.sunk < 0.5) {
-            world.add_hull(Hull::new(Owner::Vehicle(i), v.pos, v.yaw, v.spec().body, v.roof(), Vec2::new(v.vel.x, v.vel.z)).shaped(v.model()));
+            let (center, body, top, base_y) = v.hull_box();
+            world.add_hull(Hull::new(Owner::Vehicle(i), Vec3::new(center.x, base_y, center.y), v.yaw, body, top, Vec2::new(v.vel.x, v.vel.z)).shaped(v.model()));
         }
     }
 
