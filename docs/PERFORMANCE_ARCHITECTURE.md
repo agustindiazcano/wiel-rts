@@ -95,3 +95,14 @@ Allocation control with the iter alloc-meter build and sandbox/allocs.txt covere
 The legacy squad, big_maps and bigcity scripts also ran in release, but overlapped compilation. Exclude those numbers from acceptance. On the long crossing all ten worst frames reported loading=false, with up to 590 ms in submit. Rerun without compilation before attributing the stalls. A short run cannot establish sustained capacity, energy use or performance on discrete GPUs.
 
 **Decision.** In the three short dispersed trials, 2,000 was the highest count tested under 33.33 ms p95 (23.31, 28.25 and 21.90 ms). No nonzero count stayed within 16.67 ms p95 on all repeats. The market main pass consumed a median 35.57 ms against 5.82 ms for CPU update. Investigate the main pass before predicting benefits from CPU scheduling. Shadow resolution alone did not reliably meet either budget. The repeated 1024 control drifted materially. Peak working set ranged from 1,475 to 1,513 MiB. This is a baseline with no claimed speedup.
+
+## P1 visibility trial (2026-12-31)
+
+Same profiling build as P0. Twelve allies and 120 infected at the market entrance, 56 hostile spheres in view, 30 warmup frames and 180 timed frames. Repeated the same map and seed in ABBAAB order. A used the existing closest-hit implementation. B returned early in World::seen after finding a live obstruction in each group of colliders. World::in_sight still requires the nearest surface kind. Weapons and the recovery path for moved colliders stayed unchanged.
+
+| Variant | FPS range | CPU update ms | GPU ms | p95 / p99 ms | WS MiB | B/frame | Survivors |
+|---|---|---|---|---|---|---|---|
+| A | 23.3–36.9 | 4.542 | 38.00 | 43.67 / 306.00 | 1261 | 444574 | 106, 100, 100 |
+| B | 26.0–35.3 | 4.575 | 34.39 | 37.56 / 240.63 | 1261 | 446289 | 108, 96, 101 |
+
+Reject B. CPU time did not improve consistently. Even control repetitions ended with different survivors, so the FPS and GPU differences cannot establish a benefit. The main pass still accounts for most GPU time. Before further AI experiments, isolate map resets and compare targets and paths frame by frame. Nav::field already caches flow fields by destination. No additional cache was introduced without movement and invalidation coverage.

@@ -9,6 +9,7 @@
 
 - [x] P0 — Three 720p release trials of 19 cases with active populations and caps documented. See [trial data](docs/PERFORMANCE_P0.csv).
 - [ ] Extend P0 with sustained capacity, pending-block and fully occlusion-tested counts. Investigate allocation spikes and long GPU submission stalls.
+- [x] P1 visibility trial — Rejected early returns with no consistent CPU gain. Replay state diverged on repeated map loads.
 - [ ] P1 — Specialize visibility queries and validate navigation reuse in combat.
 - [ ] P2 — Select BIG CITY streaming candidates once per update and bound speculative work.
 - [ ] P3 — Measure and reduce redundant uploads on shared memory.
