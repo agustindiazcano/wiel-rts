@@ -1416,7 +1416,7 @@ mod tests {
             assert_eq!(list.filter, i);
             assert!(list.len > 0);
             for &map in &list.entries[..list.len] {
-                seen[map as usize] += 1;
+                seen[MapId::ALL.iter().position(|&m| m == map).unwrap()] += 1;
             }
         }
         assert_eq!(seen, [1; MAP_COUNT]);
