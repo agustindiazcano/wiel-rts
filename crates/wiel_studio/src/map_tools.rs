@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
+use crate::sculpt;
+
 /// Widest picture that is sent to the agent.
 const WIDEST: u32 = 1024;
 
@@ -41,6 +43,9 @@ fn ask(verb: &str, with: &Value) -> Result<Value, String> {
 
 /// Content of the answer to one of these tools, or `None` if it is not one of them.
 pub fn call(name: &str, args: &Value) -> Option<Result<Vec<Value>, String>> {
+    if name == "map_make_model" {
+        return Some(make_model(args).map(|v| vec![json!({ "type": "text", "text": v.to_string() })]));
+    }
     let verb = match name {
         "map_get" => "map",
         "map_list_assets" => "assets",
@@ -60,6 +65,45 @@ pub fn call(name: &str, args: &Value) -> Option<Result<Vec<Value>, String>> {
         }
         Ok(vec![picture(v["png"].as_str().unwrap_or(""))?, text])
     }))
+}
+
+/// Sculpts a model and hands it to the game, or takes one away.
+fn make_model(args: &Value) -> Result<Value, String> {
+    if args["remove"].is_string() {
+        return ask("model", &json!({ "remove": args["remove"] }));
+    }
+    let name = args["name"].as_str().unwrap_or("");
+    // It becomes the name of a file
+    if name.is_empty() || name.len() > 24 || !name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') {
+        return Err("'name' takes up to 24 small letters, numbers and _".into());
+    }
+    // A game that is not there says so before the slow part
+    ask("map", &Value::Null)?;
+    let mut recipe = args["sculpt"].clone();
+    let doc = recipe.as_object_mut().ok_or("it needs 'sculpt': an object with 'looks' and 'parts'. Read studio_docs_cat sculpt")?;
+    doc.insert("name".into(), json!("Model"));
+    doc.insert("kind".into(), json!("kit"));
+    doc.remove("plan");
+    let folder = folder().join("models");
+    let failed = |e: std::io::Error| format!("{}: {e}", folder.display());
+    std::fs::create_dir_all(&folder).map_err(failed)?;
+    let ir = serde_json::from_value(recipe.clone()).map_err(|e| format!("'sculpt' cannot be read: {e}"))?;
+    let began = std::time::Instant::now();
+    // A formula that breaks the sculptor does not take the tools with it
+    let made = std::panic::catch_unwind(|| sculpt::kit::pack(&sculpt::model(ir, &folder, &sculpt::Cache::none())?));
+    let glb = made.map_err(|_| "the sculptor could not make that model".to_string())??;
+    let seconds = began.elapsed().as_secs_f32();
+    std::fs::write(folder.join(format!("{name}.glb")), glb).map_err(failed)?;
+    std::fs::write(folder.join(format!("{name}.json")), recipe.to_string()).map_err(failed)?;
+    let mut card = json!({ "name": name });
+    for key in ["label", "solid", "stops_bullets"] {
+        if !args[key].is_null() {
+            card[key] = args[key].clone();
+        }
+    }
+    let mut answer = ask("model", &card)?;
+    answer["seconds"] = json!((seconds * 10.0).round() / 10.0);
+    Ok(answer)
 }
 
 fn picture(path: &str) -> Result<Value, String> {
@@ -137,6 +181,17 @@ pub fn definitions() -> Vec<Value> {
         tool("map_get_selection", "What the author means by 'this' and 'here': what is selected, where the mouse was and where the view looks.", nothing()),
         tool("map_validate_patch", "Says what is wrong with a patch without applying it.", patch.clone()),
         tool("map_apply_patch", "Changes your layer of the open map. The author sees it at once and can undo it with Ctrl+Z. All of it is applied, or nothing. You cannot change what the author placed. The author saves the map, not you.", patch),
+        tool("map_make_model", "Sculpts a model for the open map and adds it to its palette at once: use it when no prefab fits. The answer has the 'prefab' to place with map_apply_patch. The same name again replaces it everywhere on the map. Up to 24 for each map; they are saved with it. Look at it with map_capture.", json!({
+            "type": "object",
+            "properties": {
+                "name": { "type": "string", "description": "small letters, numbers and _" },
+                "label": { "type": "string", "description": "text of its button, up to 12 letters" },
+                "sculpt": { "type": "object", "description": "{looks, parts, fields, curves} as studio_docs_cat 'sculpt' says. Meters; y = 0 is the ground; the front looks to +z; the origin in the middle. Cells of 0.02 to 0.08; 30000 triangles at most, 3000 or less if there will be many. Example: {\"looks\":{\"oak\":{\"base\":\"#7A5A3A\",\"layers\":[{\"tone\":\"1 + noise(30, 1)*0.2\"}]}},\"parts\":[{\"source\":{\"from\":\"box\",\"size\":[2,0.1,0.3],\"round\":0.02},\"at\":[0,0.5,0],\"look\":\"oak\",\"material\":\"wood\"}]}" },
+                "solid": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "box in meters that nobody walks through; the whole model if missing, [0,0,0] for nothing" },
+                "stops_bullets": { "type": "boolean", "description": "true if missing" },
+                "remove": { "type": "string", "description": "instead of the rest: prefab of a model that was never placed" }
+            }
+        })),
         tool("map_undo_patch", "Takes back your last patch, if the author did nothing after it.", nothing()),
         tool("map_capture", "Picture of the open map from your own camera; the view of the author does not move. Look at it after each change.", json!({
             "type": "object",

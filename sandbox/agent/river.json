@@ -1,0 +1,13 @@
+{ "upsert": [
+  { "id": "river", "type": "terrain_op", "op": "lake", "path": [[-70, -14], [-20, -6], [10, 0], [40, 10], [70, 8]], "curve": true, "width": 9, "height": 3, "feather": 2, "ragged": 0.6, "surface": "sand" },
+  { "id": "track", "type": "terrain_op", "op": "surface", "path": [[-8, 60], [-9, 8], [-8, -4], [-10, -60]], "curve": true, "width": 4, "ragged": 0.4, "surface": "dirt" },
+  { "id": "wood", "type": "prop", "prefab": "bridge_wood", "pos": [-9, 0, -4], "yaw_deg": -10 },
+  { "id": "stone", "type": "prop", "prefab": "bridge_stone", "pos": [22, 0, 4], "yaw_deg": -18 },
+  { "id": "pier", "type": "prop", "prefab": "pier", "pos": [46, 0, 14], "yaw_deg": 0 },
+  { "id": "pasture", "type": "line", "prefabs": ["fence_wood"], "path": [[-14, 12], [-32, 12], [-32, 30], [-14, 30]] },
+  { "id": "gate", "type": "prop", "prefab": "gate_farm", "pos": [-14, 0, 17], "yaw_deg": 90 },
+  { "id": "garden", "type": "line", "prefabs": ["fence_picket"], "path": [[2, 14], [14, 14], [14, 26]] },
+  { "id": "wall", "type": "line", "prefabs": ["wall_stone"], "path": [[20, 16], [38, 20]] },
+  { "id": "iron", "type": "line", "prefabs": ["fence_iron"], "path": [[2, 30], [20, 30]] },
+  { "id": "start", "type": "unit", "unit": "start", "pos": [-9, 0, 22], "yaw_deg": 180 },
+  { "id": "guards", "type": "squad", "unit": "soldier", "count": 3, "pos": [-10, 0, -34], "yaw_deg": 0 } ] }

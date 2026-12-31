@@ -220,6 +220,10 @@ impl Editor {
                 self.lay_marks(s, names);
             }
         }
+        let crafted = crate::game::crafted::kits();
+        if !crafted.is_empty() && self.group(s, PAGE_COUNT + 38, "MADE FOR THIS MAP") {
+            self.lay_kits(s, crafted.into_iter());
+        }
         let mut k = 0;
         while k < PAGE_COUNT {
             let name = palette::page(k).0;

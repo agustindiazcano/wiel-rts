@@ -9,6 +9,7 @@ use wiel_engine::memory::{CacheMode, MemoryBudget};
 use wiel_engine::mesh::{build_parallel, OptimizedMesh};
 use wiel_engine::renderer::Renderer;
 
+use super::crafted;
 use super::custom::{Made, Recipe, Season, Waves, What, MOST_MAPS};
 use super::custom::{dials, dials::Dial, Blaze, Gear, Kind};
 use super::items::{Item, ItemKind};
@@ -62,6 +63,7 @@ impl Workshop {
                 return false;
             }
             self.meshes = self.making.take().and_then(|job| job.join().ok()).unwrap_or_default();
+            crafted::send_again();
         }
         !self.meshes.is_empty()
     }
@@ -380,6 +382,23 @@ impl Game {
         let Some(made) = &self.world.made else { return };
         self.workshop.weather.render(renderer, &made.plan, self.made_hour(), self.camera.eye_position(), ahead, &|p| self.world.town.as_ref().is_some_and(|t| t.inside(p).is_some()));
         self.render_goals(renderer);
+    }
+
+    /// Sends the models that were made for this map, if there is a new one.
+    pub(super) fn refresh_crafted(&mut self, renderer: &mut Renderer) {
+        if self.world.made.is_none() || !crafted::is_waiting() || !self.workshop.has_meshes() {
+            return;
+        }
+        for (id, mesh) in crafted::take_fresh() {
+            let k = id as usize;
+            if let Some((b, new)) = self.editor.bounds.get_mut(k).zip(super::editor::mesh_bounds(std::slice::from_ref(&mesh)).pop()) {
+                *b = new;
+            }
+            self.workshop.meshes[k] = mesh;
+        }
+        renderer.set_meshes(&self.workshop.meshes);
+        self.soil.lost();
+        self.world_changed = true;
     }
 
     /// Sends the ground to the renderer if it changed. Call it before the frame begins.

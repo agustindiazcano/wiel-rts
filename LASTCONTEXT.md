@@ -8,6 +8,12 @@
 - Added `Ruins::render` fire point lights (up to 4 nearest active fires), `building burn [INDEX]` console command, and `sandbox/house_fire_tour.txt`.
 - Verified `cargo check --all-targets` (0 new warnings), 19/19 targeted tests (`panels` 3/3, `fire` 3/3, `breach` 5/5, `ruins` 6/6 including `ruins_at_rest_cost_nothing` with 0 per-frame allocs, `struts` 2/2 including `both_find_the_same`), and inspected TOASTER/PHOTOREAL captures of untouched and burning SNOW TOWN buildings. Not played by hand yet.
 
+## Multithreaded Physics (`wiel-engine v0.1.30`) & Parallel Nav Flood (2026-12-30, branch `feat/physics-multithread`)
+- Published and pinned `wiel-engine` `v0.1.30` (`cda33ac`) adding a zero-alloc persistent worker pool (`wiel_physics::pool`, targeting physical cores via `default_threads()`), `128×128` fine-grid `phys_crowd.h`, and lock-free bit-for-bit deterministic parallel dispatch (`crowd_sep_parallel`, `SpaceFleet::step_parallel`, `ragdolls_parallel`, `WK_ABI = 6`).
+- Wired `crowd_sep_parallel` in `src/game/zombie.rs`, `SpaceFleet::step_parallel` in `src/game/lab.rs`, and `ragdolls_parallel` in `src/game/ragdoll.rs`.
+- Parallelized base `flood` and weighted flank/breach `flood_weighted` in `Nav::update_prey` (`src/game/nav.rs`) on large maps (`span >= 128`, e.g. `BIG CITY` `288×288`) over disjoint output buffers with zero heap allocations and bit-for-bit determinism.
+- Updated [docs/PHYSICS.md](docs/PHYSICS.md) with 4-thread `--release` benchmarks: 10,000 living units `3.39 ms` (`Linear`) / `3.47 ms` (`InverseArchimedes`), 5,000 living units `1.66–1.81 ms`, 10,000 full-tactical units `8.49 ms` (`11.47×` vs Rust 1T), 10,000 6-DoF ships `9.40–12.37 ms` (`7.0×` vs Rust 1T).
+
 ## C17 Crowd & Zero-G 6-DoF Physics, & `docs/PHYSICS.md` (2026-12-30, branch `feat/physics-crowd-zerog`)
 - Wired C17 AVX2 `wiel_engine::physics::crowd::crowd_sep` into `ZombieManager::update` (`src/game/zombie.rs`, zero per-frame heap allocs; `--release` standalone benchmarks: `1.13–1.24 ms` for 1,000 units = 4.6×, `5.93 ms` for 5,000 = **8.44×**, `14.13 ms` for 10,000 = 6.35×).
 - Wired C17 AVX2 6-DoF `wiel_engine::physics::space::SpaceFleet` into `PHYSICS LAB` (`src/game/lab.rs`, `src/game/console.rs`: `lab zerog [N]`, `lab assist <0..1>`, `lab zerog_gravity <g>`) using Díaz-Cano Tech. 8 wells + Díaz-Cano Inverse-Archimedes 3D volumetric pressure (`4.63 ms` for 5,000 ships, `11.05 ms` for 10,000 ships in `--release`, 30% faster than linear 3D).
@@ -32,6 +38,17 @@
 - Overturned vehicles export their rotated footprint and height via `Vehicle::hull_box` into `World::hulls` / `World::shields` (providing cover), prevent boarding/turret fire, eject open-seat riders immediately and squad passengers on slowdown, and still burn/explode with fuel.
 - Righting: hold `E` beside an overturned vehicle with enough nearby people (1–4 by weight; exosuit counts as 2), order the squad via `J` (`RIGHT VEHICLE`, `WorkOrder::RightVehicle`), or push it back onto its wheels with another vehicle.
 - Added `garage flip [roof]` console command and `sandbox/vehicle_rollover_tour.txt`. Verified `cargo check --all-targets` (0 new warnings), 18/18 targeted tests (`rollover`, `damage`, `fire`, `hazards::motors`) plus 22/22 pre-existing `vehicles::` tests, and inspected all 6 TOASTER/PHOTOREAL captures (`upright`, `side`, `roof`, `roof_burn`). Not played by hand yet.
+
+## Bridges, fences, plants, rocks and street furniture (2026-12-30, branch `feat/bridges-and-fences`)
+- 28 new models in five groups of the palette. `models/decks.rs`: while a made map is played, bridges and piers count in `terrain_height`, so the squad, wheels and paths cross the water; nobody goes under one.
+- `plants.rs` is Rust, for the wind and the levels of detail; the rest is sculpted (`tools/studio-models/props.py`, `rocks.py`, `street.py`).
+- Checked with tests and with `sandbox/bridges_tour.txt` (the squad crosses alone) and `plants_tour.txt`. Not played by hand, and no vehicle was driven over a bridge.
+- #153 and #156 had left `main` red: a map that was not there, the infected no longer climbed over each other, and processors counted in every frame. Fixed in #152.
+
+## Models sculpted for a map while it is edited (2026-12-30, branch `feat/live-studio-models`)
+- `map_make_model` (MCP) or `agent model FILE.glb NAME` add a model to the open map without building nor closing it. `crafted.rs`: 24 places at the end of `MeshId`, kits `made_<name>`, files in `maps/custom<N>/models/`. Sending the same name again changes it where it was placed.
+- Checked with `sandbox/agent_models_tour.txt` (placed, replaced, saved, opened again) and `sandbox/agent_link_check.py`. Not used by hand yet.
+- Next: the list of new models in `PENDING.md`.
 
 ## Vehicles that catch fire (2026-12-30, branch `feat/vehicle-fire`)
 - `vehicles/fire.rs` has the heat, the fuse of 8 to 12 s and the burnt wreck of each vehicle; `hazards/motors.rs`, what heats it, who gets out, the blast and the extinguisher. Rules and numbers in `docs/VEHICLE_DAMAGE.md`.

@@ -11,6 +11,7 @@
   - Migrated `wiel-rts` to consume `wiel_engine::physics` and verified C17 + pure-Rust builds and multi-ISA parity tests (`struts`, `ragdoll`, `water`, `solver`).
 - [x] **Publish & pin `wiel-engine` tag for `wiel_physics`**: pushed and tagged `wiel-engine` `v0.1.29` and pinned `tag = "v0.1.29"` in `wiel-rts/Cargo.toml` with clean GitHub `Cargo.lock`.
 - [x] **C17 AVX2 Crowd Separation (`crowd_sep`), Zero-G 6-DoF `SpaceFleet`, Gameplay Physics Helpers & [docs/PHYSICS.md](docs/PHYSICS.md)**: wired `crowd_sep` into `ZombieManager::update`, wired `SpaceFleet` into `PHYSICS LAB` (`lab zerog|assist|zerog_gravity`), added `Status::submerge`/drowning, `slope_speed_mult`, `GroundSurface::traction` (`harm.rs`), `wind`/`frozen` ocean coupling (`lab/water.rs`), and 5-point `ride_waves_5pt` boat tilt (`vehicles.rs`).
+- [x] **Multithreaded C17 AVX2 Physics (`wiel-engine v0.1.30`) & Parallel Flow-Field Flood (`nav.rs`)**: persistent zero-alloc worker pool (`pool.rs`, bit-for-bit identical to 1T), `128×128` fine-grid `crowd_sep_parallel` (`3.39 ms` for 10,000 units = 26× faster than initial 5m Rust; `1.66 ms` for 5,000), `SpaceFleet::step_parallel`, `ragdolls_parallel`, and parallel base+flank/breach flood in `Nav::update_prey` for large maps (`span >= 128`).
 - [ ] 🟡 **Remaining physics wiring**: wire `Status::submerge`, `slope_speed_mult`, and `GroundSurface::traction` into `player.rs`, `allies.rs`, and `zombie.rs`; add a dedicated `ZERO-G ARENA` station desk in `PHYSICS LAB` and optional 6-DoF mode in `HIVE WORLD`.
 
 ## AI Training Maps & Playstyle Imitation (2026-12-30, [docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md))
@@ -70,12 +71,16 @@
 - [x] Layer of the agent with ids, validator, one step of undo, reload from disk, and the link (`wiel_studio mcp`).
 - [x] Camera and drone of the agent, brushes (`scatter`, `line`, `curve`, `ragged`, `rough`) and soft borders of the ground.
 - [x] Buildings with insides.
-- [ ] 🟡 Live models of `wiel_studio`, the agent walking the map to check it, and marks of the author.
+- [x] Live models of `wiel_studio`: `map_make_model` sculpts one, and it is in the palette of the open map and in its folder (`crafted.rs`).
+- [ ] 🟡 The agent walking the map to check it, and marks of the author.
+- [x] New models for the palette: bridges and a pier to walk on, fences, trees, bushes, rocks, and street furniture.
+- [ ] 🟡 Shed, barn, church and factory, with insides, as kinds of `models/town.rs`. After #155, which changes that file.
+- [ ] 🟢 While a map is edited there are no decks: grass comes out through the planks of a bridge, and units cannot be placed on it. No light comes from the lantern, only its glass shines.
 - [x] Rest of phase 1: the map of the author in a folder with an id for each thing, older files imported without touching them, and any number of maps.
 - [ ] 🟡 Phase 2A: surfaces that change how one moves, gizmos, zones, own lights, color and level of the water, more weather.
 - [ ] 🟡 Phase 2B: players 0 to 20 and Nature, relations, orders, whole inventories and corpses.
 - [ ] 🟡 Phase 2C: triggers, and units and lights on the maps of the game.
-- [ ] 🟡 Phase 3: sketches with directives, and models of `wiel_studio` straight on the map.
+- [ ] 🟡 Phase 3: sketches with directives.
 - [ ] 🟢 Phase 4: the agent that runs by itself from the editor.
 
 ## Lake Valley (2026-12-29, `map amoeba`)

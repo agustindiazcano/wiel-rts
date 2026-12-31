@@ -736,52 +736,48 @@ impl Nav {
                 }
             }
             let seeds = &seed_buf[..n_seeds];
-            flood(size, &self.blocked, self.prey_area, seeds.iter().copied(), &mut self.prey, &mut self.queue);
             // Alternate left-flank, right-flank, and breach floods so only one weighted flood runs per cycle.
             self.prey_cycle = self.prey_cycle.wrapping_add(1);
             let phase = if self.has_breachable { self.prey_cycle % 3 } else { self.prey_cycle % 2 };
-            if phase == 1 {
-                flood_weighted(
-                    size,
-                    &self.blocked,
-                    &self.wall_cost,
-                    &self.tactical,
-                    self.prey_area,
-                    self.flank_span,
-                    seeds,
-                    &mut self.prey_flank,
-                    &mut self.dial_buckets,
-                    false,
-                    -1,
-                );
+            let (out_weighted, breach, bias) = if phase == 1 {
+                (&mut self.prey_flank, false, -1i8)
             } else if phase == 0 {
-                flood_weighted(
-                    size,
-                    &self.blocked,
-                    &self.wall_cost,
-                    &self.tactical,
-                    self.prey_area,
-                    self.flank_span,
-                    seeds,
-                    &mut self.prey_flank_r,
-                    &mut self.dial_buckets,
-                    false,
-                    1,
-                );
+                (&mut self.prey_flank_r, false, 1i8)
             } else {
-                flood_weighted(
-                    size,
-                    &self.blocked,
-                    &self.wall_cost,
-                    &self.tactical,
-                    self.prey_area,
-                    self.flank_span,
-                    seeds,
-                    &mut self.prey_breach,
-                    &mut self.dial_buckets,
-                    true,
-                    0,
-                );
+                (&mut self.prey_breach, true, 0i8)
+            };
+            // On large maps (span >= 128, e.g. BIG CITY 288x288), run base flood and weighted flank/breach
+            // flood in parallel over disjoint output buffers (bit-for-bit identical to sequential).
+            let blocked = &self.blocked;
+            let wall_cost = &self.wall_cost;
+            let tactical = &self.tactical;
+            let prey_area = self.prey_area;
+            let flank_span = self.flank_span;
+            let prey_out = &mut self.prey;
+            let queue = &mut self.queue;
+            let dial_buckets = &mut self.dial_buckets;
+            if self.span >= 128 {
+                std::thread::scope(|s| {
+                    s.spawn(|| {
+                        flood_weighted(
+                            size,
+                            blocked,
+                            wall_cost,
+                            tactical,
+                            prey_area,
+                            flank_span,
+                            seeds,
+                            out_weighted,
+                            dial_buckets,
+                            breach,
+                            bias,
+                        );
+                    });
+                    flood(size, blocked, prey_area, seeds.iter().copied(), prey_out, queue);
+                });
+            } else {
+                flood(size, blocked, prey_area, seeds.iter().copied(), prey_out, queue);
+                flood_weighted(size, blocked, wall_cost, tactical, prey_area, flank_span, seeds, out_weighted, dial_buckets, breach, bias);
             }
         }
     }
