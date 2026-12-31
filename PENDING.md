@@ -3,6 +3,11 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Recent Infrastructure & Editor Additions (2026-12-31)
+
+- [x] **Parallel CI with `cargo-nextest` (`PR #167`, `ci/parallel-nextest`)**: 4 parallel game-test shards + path filters (skipping `models` and `kernels` when unchanged), plus `Church` sloped roof/gable panel fixes (`panels.rs`) and enemy corner probe offset fix (`cover.rs`).
+- [x] **Animated civilian model (`PR #168`, `feat/civilian`)**: rigged 8 s loop (`assets/characters/civilian.glb`, 1024×1024 PNG PBR textures, 3.06 MB) in `UNITS -> CIVILIANS -> CIVILIAN` + incoming-view block reservation (`6d1e71b`).
+
 ## Squad control and infected behavior (2026-12-31)
 
 - [x] Remove the editor unit cap in placement, agent layers and saved maps. Give infected a separate pursuit policy and restrict infected jumps to Runners. Support selection-based direct control, hero recovery and dropship fire.
@@ -133,10 +138,13 @@
   - [ ] 🟢 Somebody flanked by the last bullets leaves the cover during a lull (`a_lull_does_not_take_them_out_of_their_cover_and_the_end_does` fails with some seeds, on `main` too).
   - [x] The self-preservation of #134 (`squad.rs`, rule 1b) now applies only to whoever has no cover and is not running to one (`fix/squad-self-preservation`): abandoned spots per fight dropped from 2.8 to 1.2 in `Field/Still` and 7.4 to 3.9 in `Cars/Moves` (`DRILL_SEEDS=12`, `BOUNDS`).
   - [x] Lampposts, trees and signs that fall (`world/fall.rs`, `feat/falling-props`): blasts and moving vehicles topple them by momentum, lampposts extinguish their spill lights, falling trunks crush hostiles underneath, and fallen trees settle into low cover (`changes.note` + `nav.touch`).
-  - [x] More cover (`feat/more-cover`): stationary vehicles with exact rotated hulls (releasing cover immediately when they move), building/wall corners with oblique step-out probing, building windows (`Holder::Window`, `cover::find_window`, multi-floor sill `shelter`), collapsed building rubble heaps (`low_walls` from 0.55 m), and dug craters (`Holder::Crater`, rim `shelter`).
-  - [ ] 🟡 Morale and suppression (behind a toggle until approved); fight or flee (behind a toggle until approved); the same rules for enemy soldiers.
-  - [ ] 🟡 Crashes with mass; vehicles by zones and wrecks that stay.
-  - [ ] 🟢 Houses: damage that shows, furniture that breaks, creaks and fire.
+  - [x] More cover (`PR #165`, `feat/more-cover` + fix in `PR #167`): stationary vehicles with exact rotated hulls (releasing cover immediately when they move), building/wall corners with oblique step-out probing, building windows (`Holder::Window`, `cover::find_window`, multi-floor sill `shelter`), collapsed building rubble heaps (`low_walls` from 0.55 m), and dug craters (`Holder::Crater`, rim `shelter`).
+  - [ ] 🟡 Step 6 — Suppression and morale (behind a toggle until approved).
+  - [ ] 🟡 Step 7 — Fight or flee (behind a toggle until approved).
+  - [ ] 🟡 Step 8 — Same rules for enemy soldiers.
+  - [ ] 🟡 Step 11 — Crashes with mass (review what `PR #150` `feat/vehicle-rollover` already covers vs remaining dents/crushing/traffic gaps).
+  - [ ] 🟡 Step 12 — Vehicles by zones and wrecks that stay (review what `PR #149` `feat/vehicle-fire` and `PR #150` already cover vs remaining chassis/zone gaps).
+  - [ ] 🟢 Step 13 — Houses: damage that shows, furniture that breaks, creaks and fire (panel fire, sagging/creaking wooden floors and heavy-weight breakthrough landed in `PR #155`; review remaining visible damage & breakable furniture).
 - [ ] 🔴 **SNOW TOWN, a village that can be destroyed** (sections 2, 3, 9.D and 12 of `docs/GAMEPLAY_SYSTEMS_PLAN.md`), in this order:
   - [x] The map: houses from seeds with insides, lake of clear ice, new ambulance and fire engine.
   - [x] Cost of the map: measured again with nothing else on the UHD 620, in LOW it takes 25.3 ms on the street against 23.1 of TOWN, the same from above (26) and has no long frames. The 41.8 ms of before did not come back; the likely cause is another game open at the same time, which took 88 % of the GPU. `sandbox/bench_snowtown_parts.txt` measures it part by part.
