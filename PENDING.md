@@ -46,6 +46,8 @@
 - [x] Fit the first interactive body to the drivable Saloon and add a test lineup to PROVING STATION.
 - [x] Vehicles with wheels that catch fire, blow up if they have fuel and are put out with water or an extinguisher (`feat/vehicle-fire`).
 - [x] Vehicles that roll over from mass-based crashes, explosions, steep slopes or sharp high-speed turns, settle on side or roof as cover, and can be righted by several people (`E` / `J`) or another vehicle (`feat/vehicle-rollover`).
+- [x] Burning houses and improved floor destruction (`feat/burning-houses-and-floors`): panel-level fire (wood & furniture ignite, char, spread with wind and collapse in ~2–3 min; brick/concrete/metal act as firebreaks; 48-fire cap; quenched by water, rain or extinguisher) plus smaller floor panels (1.55 m), splintered hole edges, sagging/creaking wooden planks and heavy-weight floor damage.
+- [ ] 🟡 Play burning houses and floor collapse by hand: tuning of fire spread pace, wind jump distance, creak timing and heavy-vehicle floor breakthrough; burning trees/foliage still pending.
 - [ ] 🟡 Play vehicle rollover by hand: tuning of sharp-turn threshold, blast flip impulse, and righting feel with squad or another vehicle; background traffic and scripted convoys still do not roll over.
 - [ ] 🟡 Play the vehicle fires by hand: time to get out, reach of the blast, price and duration of the extinguisher.
 - [ ] 🟢 Vehicle fires: rain does not put them out yet; the squad does not use the extinguisher by itself nor under orders; the traffic of BIG CITY and scripted convoys do not burn.
