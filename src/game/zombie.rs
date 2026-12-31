@@ -1925,7 +1925,9 @@ impl ZombieManager {
         self.urgent_len = 0;
 
         // Batched C17 AVX2 crowd separation + soft dispersion + pack count (1 call per tick).
-        if len > 0 {
+        // It knows nothing of heaps: while somebody is off the ground, each one looks at its neighbors.
+        let piles = (0..len).any(|i| self.fights(i) && self.off_ground(i));
+        if len > 0 && !piles {
             if self.crowd_active.len() < len {
                 self.crowd_active.resize(len, 0);
                 self.crowd_sep_x.resize(len, 0.0);
@@ -2205,7 +2207,7 @@ impl ZombieManager {
             let mut crowd_z = 0.0_f32;
             let mut heap = climb::Heap::default();
             let (off, heading) = (self.off_ground(i) || self.flesh[i].hold.press > 0.0, Vec2::new(self.yaw[i].sin(), self.yaw[i].cos()));
-            if !off {
+            if !off && !piles {
                 if lod == 0 || (lod == 1 && (i + self.frame_tick as usize) % 2 == 0) {
                     sep_x = self.crowd_sep_x[i];
                     sep_z = self.crowd_sep_z[i];
