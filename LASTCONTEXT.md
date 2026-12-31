@@ -3,6 +3,10 @@
 > **Last updated**: 2026-12-31
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
 
+## P1 visibility trial
+
+The TOWN doorway trial showed no repeatable CPU gain. No runtime change retained. Compare full snapshots before another combat trial. Navigation already shares fields by target cell. Movement constraints and obstacle revisions still need coverage before broader reuse.
+
 ## P0 baseline (2026-12-31)
 
 Game PR #171 adds seeded fixed-frame measurements. Engine PR #81 meters logical writes and guards the shared physics job against concurrent dispatch after a zero-G parity failure. CI passed after the fix. The tag is unchanged. See [results and limitations](docs/PERFORMANCE_ARCHITECTURE.md) and [57 measurements](docs/PERFORMANCE_P0.csv).
