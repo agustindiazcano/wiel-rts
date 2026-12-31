@@ -425,6 +425,18 @@ mod tests {
     }
 
     #[test]
+    fn lifting_a_crate_reveals_the_next_bullet_blocker() {
+        let (mut world, _) = yard();
+        super::super::push_prop(&mut world.props, MeshId::Crate, Vec2::new(0.0, 6.0), 0.0,
+            Vec3::ONE, [1.0; 4], Some(Vec3::ONE), true);
+        world.index_colliders();
+        let grip = world.grip(Vec3::ZERO, Vec2::Y, 1.8).unwrap();
+        let _held = world.lift(&grip).unwrap();
+        let (distance, _) = world.trace(Vec3::new(0.0, 0.5, 0.0), Vec3::Z, 10.0).unwrap();
+        assert!((distance - 5.5).abs() < 0.001);
+    }
+
+    #[test]
     fn a_thrown_crate_flies_lands_and_is_solid_again() {
         let (mut world, first) = yard();
         let g = world.grip(Vec3::ZERO, Vec2::Y, 1.8).unwrap();

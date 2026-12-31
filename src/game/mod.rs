@@ -131,6 +131,11 @@ pub mod wounded;
 pub mod xeno_drop;
 pub mod zombie;
 
+/// The engine pool has one shared job slot. Concurrent tests can run multiple
+/// games, whereas the normal event loop submits one physics job at a time.
+#[cfg(test)]
+static PHYSICS_JOB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Threads for the kernels of the engine, counted once: on Linux each count opens files and asks for memory.
 pub fn workers() -> usize {
     static COUNT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();

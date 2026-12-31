@@ -523,6 +523,8 @@ impl Lab {
                 for (dst, src) in wells[..wc].iter_mut().zip(&self.solver.wells) {
                     *dst = SpaceWell { at: src.at, strength: src.strength, reach: src.reach };
                 }
+                #[cfg(test)]
+                let _job = crate::game::PHYSICS_JOB.lock().unwrap();
                 self.fleet.step_parallel(crate::game::workers(), &self.space_params, &wells[..wc]);
             }
             let ms = start.elapsed().as_secs_f32() * 1e3;

@@ -296,7 +296,10 @@ pub fn footing(map: super::ids::MapId, p: glam::Vec2, lift: f32, motion: glam::V
     }
     let next = p + motion.normalize();
     let slope = terrain_height(next.x, next.y) - terrain_height(p.x, p.y);
-    (grip, pace * slope_speed_mult(slope))
+    // Ignore gentle undulations that would otherwise change formation timing
+    // on nearly level ground. Apply the response continuously past a 5% grade.
+    let grade = slope.signum() * (slope.abs() - 0.05).max(0.0);
+    (grip, pace * slope_speed_mult(grade))
 }
 
 /// Surface traction multipliers `(acceleration_mult, top_speed_mult)` for ground materials.

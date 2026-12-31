@@ -1953,6 +1953,8 @@ impl ZombieManager {
                 crowd_z: &mut self.crowd_push_z[..len],
                 pack_near: &mut self.crowd_pack[..len],
             };
+            #[cfg(test)]
+            let _job = crate::game::PHYSICS_JOB.lock().unwrap();
             wiel_engine::physics::crowd::crowd_sep_parallel(
                 crate::game::workers(),
                 &c_params,
