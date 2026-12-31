@@ -138,6 +138,9 @@ pub fn wet() -> bool {
 /// Whether somebody can stand at `p`: neither deep water nor a cliff.
 pub fn standable(p: Vec2) -> bool {
     let h = height(p.x, p.y);
+    if let Some(can) = super::decks::footing(h, p) {
+        return can;
+    }
     if h < WADE {
         return false;
     }

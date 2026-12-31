@@ -953,6 +953,15 @@ pub enum MeshId {
     Crafted21,
     Crafted22,
     Crafted23,
+    /// Bridges, piers and fences (`models/studio_props.rs`).
+    WoodBridge,
+    StoneBridge,
+    Pier,
+    WoodFence,
+    PicketFence,
+    StoneFence,
+    IronFence,
+    FarmGate,
     COUNT,
 }
 

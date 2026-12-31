@@ -110,7 +110,7 @@ fn natural_ceiling() -> f32 {
         p if p == GroundProfile::Planet as u8 => planet::MAX_HEIGHT,
         p if p == GroundProfile::HiveWorld as u8 => starship::ALTITUDE + 0.1,
         p if p == GroundProfile::Chimera as u8 => chimera::MAX_HEIGHT,
-        p if p == GroundProfile::Custom as u8 => custom::ceiling(),
+        p if p == GroundProfile::Custom as u8 => custom::ceiling().max(super::decks::top().unwrap_or(f32::MIN)),
         _ => ROLLING_MAX,
     }
 }
@@ -149,7 +149,7 @@ pub fn raycast_ground(ray: &Ray, range: f32) -> Option<Vec3> {
 /// Ground height of the active map, with its craters and the holes of its ice.
 #[inline]
 pub fn terrain_height(x: f32, z: f32) -> f32 {
-    relief::bend(natural_height(x, z), x, z)
+    super::decks::raise(relief::bend(natural_height(x, z), x, z), x, z)
 }
 
 /// Ground height as the map was made.

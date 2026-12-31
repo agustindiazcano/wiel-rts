@@ -16,6 +16,11 @@ const fn tall(kit: Kit, mid: f32, radius: f32) -> Kit {
     Kit { bounds: Some((mid, radius)), ..kit }
 }
 
+/// Something to walk on: it stops nobody.
+const fn over(name: &'static str, label: &'static str, mesh: MeshId, radius: f32) -> Kit {
+    Kit { name, label, mesh, scale: Vec3::ONE, color: WHITE, solid: None, stops_bullets: false, bounds: Some((-1.0, radius)) }
+}
+
 const fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
@@ -26,7 +31,7 @@ const CAR_SIZE: Vec3 = v(2.26, 1.83, 5.49);
 const STREET: Vec3 = v(1.10, 1.10, 1.10);
 const STREET_SIZE: Vec3 = v(2.145, 1.705, 5.83);
 
-const PAGES: [(&str, &[Kit]); 10] = [
+const PAGES: [(&str, &[Kit]); 12] = [
     ("COVER", &[
         solid("sandbag", "SANDBAGS", MeshId::Sandbag, Vec3::ONE, WHITE, v(2.3, 1.0, 0.82), false),
         solid("crate", "CRATE", MeshId::Crate, Vec3::ONE, [0.80, 0.84, 0.66, 1.0], v(1.4, 1.2, 1.4), true),
@@ -108,6 +113,18 @@ const PAGES: [(&str, &[Kit]); 10] = [
         solid("hex_comb", "HEX COMB", MeshId::HexComb, Vec3::ONE, [0.46, 0.56, 0.56, 1.0], v(4.6, 2.2, 4.6), true),
         Kit { name: "hive_mouth", label: "HIVE MOUTH", mesh: MeshId::HiveMouth, scale: Vec3::ONE, color: [0.50, 0.60, 0.62, 1.0], solid: None, stops_bullets: false, bounds: Some((3.8, 8.5)) },
         tall(solid("dropship_prop", "DROPSHIP", MeshId::Dropship, Vec3::ONE, [0.76, 0.82, 0.84, 1.0], v(11.0, 4.6, 12.2), true), 2.5, 9.5),
+    ]),
+    ("BRIDGES", &[
+        over("bridge_wood", "WOOD BRIDGE", MeshId::WoodBridge, 9.0),
+        over("bridge_stone", "STONE BRIDGE", MeshId::StoneBridge, 11.0),
+        over("pier", "PIER", MeshId::Pier, 8.0),
+    ]),
+    ("FENCES", &[
+        solid("fence_wood", "WOOD FENCE", MeshId::WoodFence, Vec3::ONE, WHITE, v(3.0, 1.2, 0.35), false),
+        solid("fence_picket", "PICKET FENCE", MeshId::PicketFence, Vec3::ONE, WHITE, v(3.0, 1.1, 0.30), false),
+        solid("wall_stone", "STONE WALL", MeshId::StoneFence, Vec3::ONE, WHITE, v(3.0, 0.9, 0.55), true),
+        tall(solid("fence_iron", "IRON FENCE", MeshId::IronFence, Vec3::ONE, WHITE, v(3.0, 1.95, 0.35), false), 1.0, 1.9),
+        tall(solid("gate_farm", "FARM GATE", MeshId::FarmGate, Vec3::ONE, WHITE, v(4.1, 1.5, 0.35), false), 0.8, 2.3),
     ]),
 ];
 

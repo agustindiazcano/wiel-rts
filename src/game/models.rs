@@ -10,6 +10,8 @@ mod carbine;
 mod firearms;
 pub mod arsenal;
 pub(super) mod blender;
+pub mod decks;
+pub mod studio_props;
 mod creatures;
 pub mod kits;
 pub mod catalog;
@@ -535,6 +537,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::Puddle as usize => gore::puddle(wiel_engine::types::MAT_GLAZED_CERAMIC),
         i if i == MeshId::PuddleGlow as usize => gore::puddle(wiel_engine::types::MAT_GLOW),
         i if i == MeshId::BloodDrop as usize => gore::blood_drop(wiel_engine::types::MAT_GLAZED_CERAMIC),
+        i if studio_props::is_one(i) => studio_props::build(i),
         i if (MeshId::Crafted0 as usize..=MeshId::Crafted23 as usize).contains(&i) => custom::empty(),
         i if i == MeshId::AcidDrop as usize => gore::blood_drop(wiel_engine::types::MAT_GLOW),
         i if i == MeshId::Meat as usize => gore::meat(),
@@ -716,7 +719,7 @@ fn traits(id: usize) -> MeshTraits {
         MeshKind::Full
     } else if any(&[GrassPatch]) {
         MeshKind::Grass
-    } else if any(&[AmoebaBarn, AmoebaShore, BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, CityPolice, CityHospital, CityMall, CityBarracks, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower, VolleyNet, ViaductSpan, ViaductJoin, ViaductRise, ViaductFoot, ViaductRamp]) {
+    } else if any(&[AmoebaBarn, AmoebaShore, BarbedWire, RazorWire, Tenement, Brownstone, Masonry, AdBlock, Exchange, House, HouseGable, Fence, CornerShop, Gantry, Podium, CityPolice, CityHospital, CityMall, CityBarracks, RoadSign, Parasol, Lifeguard, LaserWire, Windmill, WaterTower, VolleyNet, ViaductSpan, ViaductJoin, ViaductRise, ViaductFoot, ViaductRamp]) || studio_props::is_one(id) {
         MeshKind::Thin
     } else {
         catalog::kind(id).unwrap_or(MeshKind::Static)

@@ -9,6 +9,8 @@ Each script writes a JSON file in `target/studio-models/`, and `wiel_studio scul
 | `marine.py` | `assets/characters/studio_marine.chr` and `.tex` | 29,719 |
 | `police.py` | `assets/characters/studio_police.chr` and `.tex` | 26,614 |
 
+`props.py` makes what the map editor places: `python props.py SCULPTOR [NAME..]` writes and sculpts `assets/models/studio/*.glb`, bridges, a pier and fences, of 750 to 6,700 triangles. The origin of what crosses water is the level of the water, and the heights of its deck are written again in `src/game/models/studio_props.rs`, whose test compares them.
+
 `studio.py` has the shapes, the drawings, the colors and what the vehicles share (doors, panes, seats, wheels); `person.py`, the skeleton, the head, the hands, the boots, the pouches and the cloth.
 
 ## Use

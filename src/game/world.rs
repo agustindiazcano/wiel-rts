@@ -52,7 +52,7 @@ pub mod refinery;
 pub mod xenoprime;
 
 pub use blackstorm::MACHINE_CITY_Z;
-pub use edit::Kit;
+pub use edit::{base_of, Kit};
 
 #[derive(Clone, Debug)]
 pub struct StaticProp {

@@ -87,6 +87,8 @@ Each one is an entry with `type` `unit` and the name of the building in `unit`:
 - `sandbox/agent/hamlet.json` has eight of them, and `sandbox/buildings_tour.txt` captures it.
 
 ## Models of the map
+Bridges and piers (`bridge_wood`, 14 m; `bridge_stone`, 18 m; `pier`, 12 m) go along their z: turn them with `yaw_deg` so that both ends lie on the land, which has to be about 1.5 m over the water. `scale` makes them longer. While the map is played, people, wheels and paths go over them (`models/decks.rs`) and nobody goes under. While it is edited there are no decks, so do not place units on them. Fences are pieces of 3 m for `line`; `gate_farm` takes 4 m.
+
 When no prefab fits, the agent makes one: `map_make_model` takes a `name` and a `sculpt` (the `looks`, `parts`, `fields` and `curves` of `studio_docs_cat sculpt`), sculpts it on the CPU and hands it to the game. It answers with the `prefab`, `made_<name>`, which goes in a patch like any other, also in `scatter` and `line`.
 - The author has it too, in `OBJECTS` → `MADE FOR THIS MAP`.
 - The same `name` again replaces it, also where it was placed: that is how to correct it after a `map_capture`.

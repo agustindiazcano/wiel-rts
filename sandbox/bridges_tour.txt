@@ -1,0 +1,47 @@
+# Bridges, a pier and fences of the map editor, and the squad going over a river.
+# wiel_rts.exe --headless --script sandbox/bridges_tour.txt --exit-after-script --maps sandbox/out/agent_maps
+fixeddt 0.016
+make new 4 medium flat grass 3
+frames 10
+gfx medium
+agent apply sandbox/agent/river.json
+cam pose -28 13 18 -8 1 -4
+frames 30
+screenshot sandbox/out/bridges_0_wood.png
+cam pose 36 7 20 22 1 4
+frames 20
+screenshot sandbox/out/bridges_1_stone.png
+cam pose 34 9 30 46 1 14
+frames 20
+screenshot sandbox/out/bridges_2_pier.png
+cam pose -10 9 42 -20 0 20
+frames 20
+screenshot sandbox/out/bridges_3_fences.png
+cam pose 24 7 40 14 0 20
+frames 20
+screenshot sandbox/out/bridges_4_walls.png
+editor press START
+god on
+quiet
+gfx toaster
+frames 30
+cam command
+select all
+order -9 -20
+fixeddt 0.033
+frames 200
+gfx medium
+cam pose -19 7 4 -9 2 -4
+frames 5
+screenshot sandbox/out/bridges_5_crossing.png
+gfx toaster
+frames 250
+tactics
+gfx medium
+cam pose -28 13 -28 -9 1 -14
+frames 5
+screenshot sandbox/out/bridges_6_across.png
+gfx toaster
+cam pose 36 7 20 22 1 4
+frames 20
+screenshot sandbox/out/bridges_7_toaster.png

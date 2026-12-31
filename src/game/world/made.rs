@@ -109,13 +109,13 @@ impl World {
         for (i, p) in self.props.iter().enumerate().filter(|(_, p)| !p.is_removed()) {
             let at = p.xz();
             if reach.is_none_or(|(lo, hi)| at.cmpge(lo - 2.5).all() && at.cmple(hi + 2.5).all()) {
-                lifts.push((i, p.transform.position.y - terrain_height(at.x, at.y)));
+                lifts.push((i, p.transform.position.y - super::edit::base_of(p.mesh, at)));
             }
         }
         f(&mut made.land);
         for &(i, lift) in lifts.iter() {
             let at = self.props[i].transform.position;
-            let y = terrain_height(at.x, at.z) + lift;
+            let y = super::edit::base_of(self.props[i].mesh, Vec2::new(at.x, at.z)) + lift;
             if (y - at.y).abs() > 1e-5 {
                 self.props[i].shift(Vec3::new(at.x, y, at.z));
             }
@@ -209,6 +209,9 @@ impl World {
                     continue;
                 }
                 if self.town.as_ref().is_some_and(|t| t.buildings.iter().any(|b| b.holds(p, 0.5))) {
+                    continue;
+                }
+                if crate::game::models::decks::covers(p, 0.8) {
                     continue;
                 }
                 let (pos, rot) = on_slope(p, roll(4) * 6.28);
