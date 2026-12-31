@@ -10,7 +10,7 @@ use wiel_engine::mesh::{MeshKind, MeshTraits};
 use wiel_engine::types::*;
 
 use super::jungle::leaf;
-use super::{city_meshes, ground_tiles, town};
+use super::{city_meshes, ground_tiles, plants, town};
 use crate::game::ids::MeshId;
 
 const LEVELS: usize = 3;
@@ -18,7 +18,8 @@ const LEVELS: usize = 3;
 const SWITCH: [f32; 2] = [32.0, 60.0];
 
 pub fn count() -> usize {
-    2 * LEVELS + 1
+    // Tree, palm, the leaves close by, and the trees of `plants.rs`
+    2 * LEVELS + 1 + plants::TREES.len() * LEVELS
 }
 
 /// Position of the first one in the list of the renderer.
@@ -32,13 +33,22 @@ pub fn detailed(mesh: MeshId, d2: f32, leaves: f32) -> Option<MeshIndex> {
         MeshId::JungleTree if leaves > 0.0 && d2 <= leaves * leaves => return Some(MeshIndex(first() + LEVELS * 2)),
         MeshId::JungleTree => 0,
         MeshId::Palm => 1,
-        _ => return None,
+        _ => {
+            let k = plants::TREES.iter().position(|&t| t == mesh)?;
+            return Some(MeshIndex(first() + 2 * LEVELS + 1 + k * LEVELS + level(d2)));
+        }
     };
-    let level = SWITCH.iter().filter(|&&d| d2 > d * d).count();
-    Some(MeshIndex(first() + kind * LEVELS + level))
+    Some(MeshIndex(first() + kind * LEVELS + level(d2)))
+}
+
+fn level(d2: f32) -> usize {
+    SWITCH.iter().filter(|&&d| d2 > d * d).count()
 }
 
 pub fn build(k: usize) -> MeshData {
+    if let Some(k) = k.checked_sub(2 * LEVELS + 1) {
+        return plants::tree(k / LEVELS, k % LEVELS);
+    }
     match k / LEVELS {
         0 => tree(k % LEVELS, false),
         2 => tree(0, true),
@@ -48,7 +58,10 @@ pub fn build(k: usize) -> MeshData {
 
 /// The last level casts the shadow of all of them: the cached shadow does not change with the distance.
 pub fn traits(k: usize) -> MeshTraits {
-    let last = first() + (k / LEVELS % 2) * LEVELS + LEVELS - 1;
+    let last = match k.checked_sub(2 * LEVELS + 1) {
+        Some(k) => first() + 2 * LEVELS + 1 + (k / LEVELS) * LEVELS + LEVELS - 1,
+        None => first() + (k / LEVELS % 2) * LEVELS + LEVELS - 1,
+    };
     MeshTraits { kind: MeshKind::Full, shadow_mesh: Some(MeshIndex(last)), ..Default::default() }
 }
 
@@ -279,7 +292,7 @@ mod tests {
 
     #[test]
     fn detailed_leaves_only_replace_nearby_trees() {
-        let dense = count() - 1;
+        let dense = 2 * LEVELS;
         assert_eq!(build(dense).indices.len() / 3, 5464);
         assert_eq!(traits(dense).shadow_mesh, traits(0).shadow_mesh);
         assert_eq!(detailed(MeshId::JungleTree, 121.0, 12.0), Some(MeshIndex(first() + dense)));

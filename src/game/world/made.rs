@@ -230,7 +230,7 @@ impl World {
     /// Color that the season gives to a plant.
     pub(super) fn season_tint(&self, mesh: MeshId) -> Option<[f32; 3]> {
         let season = self.made.as_ref()?.plan.season();
-        if !matches!(mesh, MeshId::Tree | MeshId::TreeLod | MeshId::StreetTree | MeshId::JungleTree | MeshId::Fern | MeshId::Palm) {
+        if !matches!(mesh, MeshId::Tree | MeshId::TreeLod | MeshId::StreetTree | MeshId::JungleTree | MeshId::Fern | MeshId::Palm | MeshId::Oak | MeshId::Birch | MeshId::Willow | MeshId::Bush | MeshId::FlowerBush | MeshId::Reeds) {
             return None;
         }
         match season {

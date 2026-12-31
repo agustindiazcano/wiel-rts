@@ -1,0 +1,31 @@
+# Trees, bushes, rocks and street furniture of the map editor: one of each, and a wood with a pond.
+# wiel_rts.exe --headless --script sandbox/plants_tour.txt --exit-after-script --maps sandbox/out/agent_maps
+fixeddt 0.016
+make new 5 medium flat grass 3
+frames 5
+gfx medium
+hud off
+agent apply sandbox/agent/forest.json
+cam pose -14 5 18 -14 4 0
+frames 20
+screenshot sandbox/out/plants_0_trees.png
+cam pose -16.5 3.6 14 -16.5 1.8 9
+frames 15
+screenshot sandbox/out/plants_1_bushes.png
+cam pose -15.5 4.5 24 -15.5 2.4 16
+frames 15
+screenshot sandbox/out/plants_2_rocks.png
+cam pose -17 3 41 -17 2.2 32
+frames 15
+screenshot sandbox/out/plants_6_street.png
+cam pose 12 8 26 34 2 4
+frames 15
+screenshot sandbox/out/plants_3_pond.png
+cam pose -50 5 2 -10 3 -34
+frames 15
+stats
+screenshot sandbox/out/plants_4_wood.png
+gfx toaster
+frames 10
+stats
+screenshot sandbox/out/plants_5_toaster.png

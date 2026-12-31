@@ -1,5 +1,5 @@
-//! Bridges, piers and fences of the map editor. `tools/studio-models/props.py` writes them, and `wiel_studio
-//! sculpt` makes the `.glb`: change them there.
+//! Bridges, piers, fences, rocks and street furniture of the map editor. `props.py`, `rocks.py` and `street.py` of `tools/studio-models` write them,
+//! and `wiel_studio sculpt` makes the `.glb`: change them there.
 
 use wiel_engine::types::MeshData;
 
@@ -14,7 +14,7 @@ macro_rules! glb {
 }
 
 /// Each mesh, its file and its node.
-const MODELS: [(MeshId, &[u8], &str); 8] = [
+const MODELS: [(MeshId, &[u8], &str); 20] = [
     (MeshId::WoodBridge, glb!("bridge_wood"), "Bridge"),
     (MeshId::StoneBridge, glb!("bridge_stone"), "Bridge"),
     (MeshId::Pier, glb!("pier"), "Pier"),
@@ -23,10 +23,27 @@ const MODELS: [(MeshId, &[u8], &str); 8] = [
     (MeshId::StoneFence, glb!("wall_stone"), "Wall"),
     (MeshId::IronFence, glb!("fence_iron"), "Fence"),
     (MeshId::FarmGate, glb!("gate_farm"), "Gate"),
+    (MeshId::MossRock, glb!("boulder"), "Rock"),
+    (MeshId::RockSlab, glb!("rock_slab"), "Rock"),
+    (MeshId::RockSpire, glb!("rock_spire"), "Rock"),
+    (MeshId::RockPile, glb!("rock_pile"), "Rock"),
+    (MeshId::ParkBench, glb!("bench"), "Bench"),
+    (MeshId::Signpost, glb!("signpost"), "Sign"),
+    (MeshId::DangerSign, glb!("danger_sign"), "Sign"),
+    (MeshId::Lantern, glb!("lantern"), "Lantern"),
+    (MeshId::PowerPole, glb!("power_pole"), "Pole"),
+    (MeshId::TrashCan, glb!("trash_can"), "Bin"),
+    (MeshId::SteelDumpster, glb!("dumpster"), "Dumpster"),
+    (MeshId::TirePile, glb!("tires"), "Tires"),
 ];
 
 pub fn is_one(id: usize) -> bool {
     MODELS.iter().any(|m| m.0 as usize == id)
+}
+
+/// Seen from both sides, so it is not simplified as something solid.
+pub fn is_thin(id: usize) -> bool {
+    is_one(id) && !(MeshId::MossRock as usize..=MeshId::RockPile as usize).contains(&id)
 }
 
 pub fn build(id: usize) -> MeshData {

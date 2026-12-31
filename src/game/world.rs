@@ -847,10 +847,16 @@ impl World {
                     | MeshId::GrassPatch
                     | MeshId::StreetTree
                     | MeshId::CapTree
+                    | MeshId::Oak
+                    | MeshId::Birch
+                    | MeshId::Willow
+                    | MeshId::Bush
+                    | MeshId::FlowerBush
+                    | MeshId::Reeds
             ) {
                 let p = prop.transform.position;
                 let r = match prop.mesh {
-                    MeshId::Fern | MeshId::GrassPatch => 2.2_f32,
+                    MeshId::Fern | MeshId::GrassPatch | MeshId::Bush | MeshId::FlowerBush | MeshId::Reeds => 2.2_f32,
                     _ => 3.0_f32,
                 };
                 self.foliage.push((Vec2::new(p.x, p.z), r * r));

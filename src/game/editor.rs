@@ -34,7 +34,7 @@ const RADII: std::ops::RangeInclusive<f32> = 1.5..=60.0;
 const POWERS: std::ops::RangeInclusive<f32> = 1.0..=9.0;
 const NOTE_TIME: f32 = 5.0;
 /// Steps that can be undone. Each one of the ground may keep a large patch.
-const MOST_STEPS: usize = 200;
+const MOST_STEPS: usize = 400;
 
 /// One step of the undo list: everything that one action changed.
 #[derive(Default)]

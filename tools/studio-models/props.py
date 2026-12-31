@@ -200,11 +200,16 @@ def gate_farm():
 
 ALL = [bridge_wood, bridge_stone, pier, fence_wood, fence_picket, wall_stone, fence_iron, gate_farm]
 
-if __name__ == "__main__":
+
+def main(everything):
     OUT.mkdir(parents=True, exist_ok=True)
     wanted = sys.argv[2:]
-    for make in (m for m in ALL if not wanted or m.__name__ in wanted):
+    for make in (m for m in everything if not wanted or m.__name__ in wanted):
         make().save(make.__name__)
         if len(sys.argv) > 1:
             subprocess.run([sys.argv[1], "sculpt", str(ROOT / "target" / "studio-models" / f"{make.__name__}.json"), "--out", str(OUT), "--name", make.__name__], check=True)
             (OUT / f"{make.__name__}.txt").unlink()  # nothing in it moves
+
+
+if __name__ == "__main__":
+    main(ALL)

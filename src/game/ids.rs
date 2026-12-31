@@ -962,6 +962,28 @@ pub enum MeshId {
     StoneFence,
     IronFence,
     FarmGate,
+    /// Trees, bushes and wood (`models/plants.rs`), and rocks (`models/studio_props.rs`).
+    Oak,
+    Birch,
+    Willow,
+    Bush,
+    FlowerBush,
+    Reeds,
+    FallenLog,
+    Stump,
+    MossRock,
+    RockSlab,
+    RockSpire,
+    RockPile,
+    /// Benches, signs, posts and rubbish (`models/studio_props.rs`).
+    ParkBench,
+    Signpost,
+    DangerSign,
+    Lantern,
+    PowerPole,
+    TrashCan,
+    SteelDumpster,
+    TirePile,
     COUNT,
 }
 
