@@ -5,9 +5,10 @@
 
 ## Performance on shared memory (2026-12-31)
 
-[Architecture, owners, experiments and acceptance criteria](docs/PERFORMANCE_ARCHITECTURE.md). Start with P0 on the i5-8365U / UHD 620. Track reusable changes in the engine backlog when work starts there.
+[Architecture, owners, experiments and acceptance criteria](docs/PERFORMANCE_ARCHITECTURE.md). See game PR #171 and engine PR #81. Both await review.
 
-- [ ] P0 — Establish repeatable unit, city traversal and GPU baselines. Record actual active counts and current caps.
+- [x] P0 — Three 720p release trials of 19 cases with active populations and caps documented. See [trial data](docs/PERFORMANCE_P0.csv).
+- [ ] Extend P0 with sustained capacity, pending-block and fully occlusion-tested counts. Investigate allocation spikes and long GPU submission stalls.
 - [ ] P1 — Specialize visibility queries and validate navigation reuse in combat.
 - [ ] P2 — Select BIG CITY streaming candidates once per update and bound speculative work.
 - [ ] P3 — Measure and reduce redundant uploads on shared memory.
