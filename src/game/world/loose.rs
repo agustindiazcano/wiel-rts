@@ -433,7 +433,9 @@ mod tests {
         let grip = world.grip(Vec3::ZERO, Vec2::Y, 1.8).unwrap();
         let _held = world.lift(&grip).unwrap();
         let (distance, _) = world.trace(Vec3::new(0.0, 0.5, 0.0), Vec3::Z, 10.0).unwrap();
-        assert!((distance - 5.5).abs() < 0.001);
+        // The collider is slightly tighter than the visual box.
+        let front = world.props.last().unwrap().collider.as_ref().unwrap().min.z;
+        assert!((distance - front).abs() < 0.001, "hit at {distance}, expected {front}");
     }
 
     #[test]
