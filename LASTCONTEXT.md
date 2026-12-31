@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-30
 
+## `wiel_physics` (`v0.1.29`), C17 Crowd & Zero-G 6-DoF Physics, & `docs/PHYSICS.md` (2026-12-30, branch `feat/physics-crowd-zerog`)
+- Migrated `wiel-rts` to consume standalone `wiel_engine::physics` (`wiel-engine` `v0.1.29`), removing duplicated `csrc/`, `build.rs`, `cc`, and `src/game/kernels.rs`.
+- Wired C17 AVX2 `wiel_engine::physics::crowd::crowd_sep` into `ZombieManager::update` (`src/game/zombie.rs`, zero per-frame heap allocs; `--release` standalone benchmarks: `1.13–1.24 ms` for 1,000 units = 4.6×, `5.93 ms` for 5,000 = **8.44×**, `14.13 ms` for 10,000 = 6.35×).
+- Wired C17 AVX2 6-DoF `wiel_engine::physics::space::SpaceFleet` into `PHYSICS LAB` (`src/game/lab.rs`, `src/game/console.rs`: `lab zerog [N]`, `lab assist <0..1>`, `lab zerog_gravity <g>`) using Díaz-Cano Tech. 8 wells + Díaz-Cano Inverse-Archimedes 3D volumetric pressure (`4.63 ms` for 5,000 ships, `11.05 ms` for 10,000 ships in `--release`, 30% faster than linear 3D).
+- Added [docs/PHYSICS.md](docs/PHYSICS.md) with the complete 20-formula Díaz-Cano Physics register and cross-generation benchmarks (TS `world.ts` vs. Rapier3D vs. Rust vs. C17 AVX2), plus `Status::submerge`/drowning, `slope_speed_mult`, `GroundSurface::traction` (`harm.rs`), `wind`/`frozen` ocean coupling (`lab/water.rs`), and 5-point `ride_waves_5pt` boat tilt (`vehicles.rs`).
+- **Verified**: `wiel_physics` `--release` (8/8) & `--no-default-features` (5/5), `wiel-rts` `--profile iter` build + `lab::tests` (11/11), `harm::tests` (6/6), `lab::water::tests` (6/6), and `crowd_cost`.
+
 ## Self-preservation scoped to uncovered soldiers (2026-12-30, branch `fix/squad-self-preservation`)
 - Scoped rule 1b in `src/game/squad.rs` to `b.spot.is_none() && !b.goal.moves()` so self-preservation no longer interrupts soldiers already in cover or dashing to a cover spot.
 - Isolated against `origin/main` (`d2765fe`) with `DRILL_SEEDS=12 DRILL_FOLLOW=bounds`: abandoned cover spots per fight dropped across all cover scenes (`Field/Still` 2.8 → 1.2, `Field/Moves` 6.4 → 3.7, `Field/Holds` 1.2 → 0.0, `Cars/Still` 4.6 → 2.8, `Cars/Moves` 7.4 → 3.9, `Street/Still` 1.0 → 0.1, `Street/Holds` 1.0 → 0.0), with zero extra heap allocations or cover searches.

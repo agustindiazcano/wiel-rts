@@ -8,6 +8,8 @@
 //! `csrc/phys/phys_ragdoll.h` does the same, eight at a time: whoever changes a rule here changes it there.
 
 use glam::{Mat3, Mat4, Quat, Vec3};
+use wiel_engine::physics::ragdoll::{put, take, NEAR, NOWHERE, PATCH, PER_METER};
+pub use wiel_engine::physics::ragdoll::{Batch, Motion, LIMBS, LINKS};
 use wiel_engine::renderer::Renderer;
 
 use super::lab::solver::Backend;
@@ -17,8 +19,6 @@ pub mod form;
 
 pub use form::Form;
 
-pub const LIMBS: usize = 13;
-pub const LINKS: usize = 34;
 /// Per second, in every point.
 const AIR_DRAG: f32 = 0.35;
 const SUBSTEPS: u32 = 8;
@@ -29,11 +29,6 @@ const SETTLED: f32 = 0.4;
 const LONGEST: f32 = 10.0;
 /// Whoever gets inside a box with less than this over them comes out by the top, or would go from step to step.
 const STEP_UP: f32 = 0.3;
-/// Points on a side of the ground that each one carries, how many go in a meter, and the boxes that it can touch in a
-/// step. The same numbers are in `wiel_kernels.h`.
-const PATCH: usize = 13;
-const PER_METER: f32 = 2.0;
-const NEAR: usize = 8;
 /// Boxes around it that it remembers, to choose from them in each step.
 const AROUND: usize = 40;
 /// Its ground is asked again when it has gone this far from the middle, or up or down this much.
@@ -50,8 +45,6 @@ const DOWN_AFTER: f32 = 0.6;
 const DOWN: f32 = 0.65;
 /// From the middle of a body to the end of its limbs.
 const REACH: f32 = 1.3;
-/// A box that nobody touches.
-const NOWHERE: Vec3 = Vec3::splat(1e5);
 
 /// What the bodies fall on.
 pub trait Land {
@@ -97,94 +90,6 @@ const FLESH: [(usize, usize, f32); 11] = [
     (HEAD, HEAD, 0.14), (R_ARM, L_HIP, 0.16), (L_ARM, R_HIP, 0.16), (R_ARM, R_ELBOW, 0.07), (L_ARM, L_ELBOW, 0.07), (R_ELBOW, R_HAND, 0.06),
     (L_ELBOW, L_HAND, 0.06), (R_HIP, R_KNEE, 0.09), (L_HIP, L_KNEE, 0.09), (R_KNEE, R_FOOT, 0.08), (L_KNEE, L_FOOT, 0.08),
 ];
-
-/// Eight bodies, a number of each one together. The same struct is in `wiel_kernels.h`.
-#[repr(C)]
-#[derive(Clone)]
-pub struct Batch {
-    pos: [[[f32; 8]; 3]; LIMBS],
-    vel: [[[f32; 8]; 3]; LIMBS],
-    least: [[f32; 8]; LINKS],
-    most: [[f32; 8]; LINKS],
-    awake: [f32; 8],
-    speed: [f32; 8],
-    size: [f32; 8],
-    corner: [[f32; 8]; 2],
-    ground: [[f32; 8]; PATCH * PATCH],
-    lo: [[[f32; 8]; 3]; NEAR],
-    hi: [[[f32; 8]; 3]; NEAR],
-    boxes: u32,
-}
-
-impl Batch {
-    const EMPTY: Self = Self {
-        pos: [[[0.0; 8]; 3]; LIMBS],
-        vel: [[[0.0; 8]; 3]; LIMBS],
-        least: [[0.0; 8]; LINKS],
-        most: [[f32::MAX; 8]; LINKS],
-        awake: [0.0; 8],
-        speed: [0.0; 8],
-        size: [1.0; 8],
-        corner: [[0.0; 8]; 2],
-        ground: [[0.0; 8]; PATCH * PATCH],
-        lo: [[[NOWHERE.x; 8]; 3]; NEAR],
-        hi: [[[NOWHERE.x; 8]; 3]; NEAR],
-        boxes: 0,
-    };
-
-    /// The number of boxes is one that C can walk.
-    #[cfg(feature = "c-kernels")]
-    pub fn fits(&self) -> bool {
-        self.boxes as usize <= NEAR
-    }
-
-    /// Height of the ground of `k` and its slopes along x and z.
-    fn ground_at(&self, k: usize, x: f32, z: f32) -> (f32, f32, f32) {
-        let cell = |v: f32| {
-            let v = (v * PER_METER).clamp(0.0, (PATCH - 1) as f32);
-            let i = (v as usize).min(PATCH - 2);
-            (i, v - i as f32)
-        };
-        let ((i, s), (j, t)) = (cell(x - self.corner[0][k]), cell(z - self.corner[1][k]));
-        let at = |i: usize, j: usize| self.ground[j * PATCH + i][k];
-        let (a, b, c, d) = (at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
-        let both = a - b + d - c;
-        (a + (b - a) * s + (c - a) * t + both * s * t, (b - a + both * t) * PER_METER, (c - a + both * s) * PER_METER)
-    }
-
-    fn box_of(&self, n: usize, k: usize) -> (Vec3, Vec3) {
-        let at = |b: &[[f32; 8]; 3]| Vec3::new(b[0][k], b[1][k], b[2][k]);
-        (at(&self.lo[n]), at(&self.hi[n]))
-    }
-
-    fn set_box(&mut self, n: usize, k: usize, (lo, hi): (Vec3, Vec3)) {
-        for a in 0..3 {
-            (self.lo[n][a][k], self.hi[n][a][k]) = (lo[a], hi[a]);
-        }
-    }
-}
-
-fn take(of: &[[[f32; 8]; 3]; LIMBS], k: usize) -> [Vec3; LIMBS] {
-    std::array::from_fn(|i| Vec3::new(of[i][0][k], of[i][1][k], of[i][2][k]))
-}
-
-fn put(of: &mut [[[f32; 8]; 3]; LIMBS], k: usize, v: &[Vec3; LIMBS]) {
-    for (to, v) in of.iter_mut().zip(v) {
-        (to[0][k], to[1][k], to[2][k]) = (v.x, v.y, v.z);
-    }
-}
-
-#[repr(C)]
-#[derive(Copy, Clone, Debug)]
-pub struct Motion {
-    dt: f32,
-    substeps: u32,
-    gravity: f32,
-    friction: f32,
-    air_drag: f32,
-    half: f32,
-    max_speed: f32,
-}
 
 /// Out along `n` by `deep`, and held by friction.
 fn push_out(at: Vec3, from: Vec3, n: Vec3, deep: f32, friction: f32) -> Vec3 {
@@ -405,7 +310,7 @@ pub struct Ragdolls {
     dt: f32,
     backend: Backend,
     #[cfg(feature = "c-kernels")]
-    isa: super::kernels::Isa,
+    isa: wiel_engine::physics::Isa,
 }
 
 impl Ragdolls {
@@ -424,7 +329,7 @@ impl Ragdolls {
             dt: 0.0,
             backend: Backend::Rust,
             #[cfg(feature = "c-kernels")]
-            isa: super::kernels::best_isa(),
+            isa: wiel_engine::physics::best_isa(),
         }
     }
 
@@ -949,7 +854,7 @@ impl Ragdolls {
     fn advance(&mut self, m: &Motion) {
         #[cfg(feature = "c-kernels")]
         if self.backend == Backend::C17 {
-            return super::kernels::ragdolls(self.isa, m, &mut self.batches);
+            return wiel_engine::physics::ragdolls(self.isa, m, &mut self.batches);
         }
         for batch in &mut self.batches {
             for k in 0..8 {
@@ -1266,7 +1171,7 @@ mod tests {
     #[cfg(feature = "c-kernels")]
     #[test]
     fn all_of_them_agree() {
-        use crate::game::kernels::Isa;
+        use wiel_engine::physics::Isa;
         let run = |isa: Option<Isa>| {
             let (mut r, yard) = crowd(20, hills, if isa.is_some() { Backend::C17 } else { Backend::Rust });
             r.isa = isa.unwrap_or(r.isa);

@@ -3,6 +3,11 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Engine Physics (`wiel_physics` v0.1.29), C17 Crowd & Zero-G 6-DoF (2026-12-30, [docs/PHYSICS.md](docs/PHYSICS.md))
+
+- [x] **Migrated `wiel-rts` to `wiel-engine` `v0.1.29` (`wiel_physics`)** and wired **C17 AVX2 `crowd_sep`** (`ZombieManager::update`), **Zero-G 6-DoF `SpaceFleet`** (`PHYSICS LAB` + `lab zerog|assist|zerog_gravity`), **Díaz-Cano Tech. 8** infinite-reach/repulsor wells, `Status::submerge`/drowning, `slope_speed_mult`, `GroundSurface::traction`, `wind`/`frozen` ocean coupling, 5-point `ride_waves_5pt` boat tilt, and [docs/PHYSICS.md](docs/PHYSICS.md).
+- [ ] 🟡 **Remaining physics wiring**: wire `Status::submerge`, `slope_speed_mult`, and `GroundSurface::traction` into `player.rs`, `allies.rs`, and `zombie.rs`; add a dedicated `ZERO-G ARENA` station desk in `PHYSICS LAB` and optional 6-DoF mode in `HIVE WORLD`.
+
 ## AI Training Maps & Playstyle Imitation (2026-12-30, [docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md))
 
 - [ ] 🟡 **AI training from the main menu (3-level pipeline across Zombies, Aliens, Chimeras, and Humans)** ([docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md)):
