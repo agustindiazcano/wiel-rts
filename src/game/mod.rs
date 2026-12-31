@@ -1957,6 +1957,9 @@ impl Game {
             return;
         }
 
+        if self.world.made.is_some() {
+            self.workshop.civilian_time = (self.workshop.civilian_time + dt).rem_euclid(8.0);
+        }
         if self.editor.active {
             self.update_editor(dt);
             self.input.end_frame();
@@ -3006,6 +3009,7 @@ impl Game {
         let mode = self.menu.graphics.apply(renderer, self.world.map_id, rain);
         self.world.leaf_distance = self.menu.graphics.leaves;
         self.grow_plants(eye);
+        self.prepare_civilian(renderer);
         self.refresh_crafted(renderer);
         self.refresh_ground(renderer);
         if self.model_showcase.has_pending() && self.workshop.has_meshes() && self.model_showcase.flush_uploads(&mut self.workshop.meshes, renderer) {
@@ -3090,6 +3094,7 @@ impl Game {
         self.kits.render(renderer, eye);
         self.model_showcase.render(renderer, eye);
         self.texture_lab.render(renderer);
+        self.draw_civilians(renderer, eye);
         self.render_voyage(renderer);
         self.insertion.render(renderer);
         self.siege.render(renderer, self.elapsed);

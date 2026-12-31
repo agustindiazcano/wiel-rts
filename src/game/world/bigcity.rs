@@ -1382,8 +1382,15 @@ impl City {
         };
         let shaded = |b: &Block| gap(b.ix, b.iz, focus) < 64.0;
         let (mut shadows, mut busy) = (false, false);
-        // On high-RAM systems, retain already-built blocks in memory unless free slots run low.
-        if !self.retain_visited || self.free.len() < 24 {
+        // A fresh view can replace the whole visible set in one frame. Reserve
+        // enough slots for that jump before retaining distant blocks.
+        let reserve = if self.fresh && self.retain_visited {
+            let missing = self.blocks.iter().filter(|b| b.tile.is_some() && b.slot == NO_SLOT && outside(b, 0.0) <= 0.0).count();
+            (missing + 1).max(24)
+        } else {
+            24
+        };
+        if !self.retain_visited || self.free.len() < reserve {
             for k in 0..self.slots.len() {
                 let slot = &mut self.slots[k];
                 let block = &mut self.blocks[slot.block as usize];
@@ -1396,7 +1403,7 @@ impl City {
                     shadows |= shaded(block);
                     slot.pieces.clear();
                     self.free.push(k as u16);
-                    if self.retain_visited && self.free.len() >= 48 {
+                    if self.retain_visited && self.free.len() >= reserve.max(48) {
                         break;
                     }
                 }
