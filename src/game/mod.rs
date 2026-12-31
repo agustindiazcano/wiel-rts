@@ -2119,7 +2119,11 @@ impl Game {
 
         // C: first person, over the shoulder, free third person
         if self.input.is_key_just_pressed(KeyCode::KeyC) {
-            self.change_view();
+            if self.allies.selected_count() > 0 || self.camera.is_command() && (self.player_selected || self.vehicles.selected().next().is_some()) {
+                self.take_control(true);
+            } else {
+                self.change_view();
+            }
         }
 
         // V enters and leaves the command view
@@ -2181,6 +2185,7 @@ impl Game {
             }
         }
 
+        self.retain_command();
         // Restart prompt when dead
         if self.player.is_dead()
             && (self.input.is_key_just_pressed(KeyCode::KeyR)
@@ -2192,6 +2197,7 @@ impl Game {
         }
 
         self.update_wounded(dt);
+        self.retain_command();
 
         // RTS squad control (selection + move orders). Suppresses firing while selecting.
         let watching = self.gear.camera.is_some();
@@ -2233,7 +2239,7 @@ impl Game {
         }
         self.visit_buildings(dt);
         if !self.use_passage() && !self.update_wheels() {
-            self.take_control();
+            self.take_control(false);
         }
         self.update_stance();
         self.update_vehicles(dt);
@@ -3255,6 +3261,7 @@ impl Game {
     fn update_vehicles(&mut self, dt: f32) {
         if !self.vehicles.list.is_empty() {
             self.drive_vehicles(dt);
+            self.fire_dropship(dt);
         }
         self.update_streets(dt);
     }
@@ -3494,6 +3501,7 @@ impl Game {
     /// What the keys do near or inside a vehicle.
     fn render_vehicle_hud(&self, renderer: &mut Renderer) {
         use std::fmt::Write;
+        self.cannon_sight(renderer);
         if self.cabin.is_some() && !self.camera.is_command() {
             return self.render_cabin_hud(renderer);
         }
@@ -3523,7 +3531,7 @@ impl Game {
             renderer.submit_hud_rect(0.19, 0.105, 0.62, 0.040, [0.03, 0.05, 0.07, 0.55]);
             draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
             renderer.submit_hud_rect(0.16, 0.922, 0.68, 0.028, [0.03, 0.05, 0.07, 0.55]);
-            let keys = if car.kind.rolls() { "W/S ACCELERATE AND BRAKE   A/D STEER   SPACE FULL BRAKE   L LIGHTS   Z SQUAD   ENTER GET OUT" } else if car.has_ramp() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   R RAMP   F TO THE CABIN   X EXIT" } else if car.kind.flies() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   X EXIT" } else { "W/S THROTTLE   A/D RUDDER   Z SQUAD   X EXIT" };
+            let keys = if car.kind.rolls() { "W/S ACCELERATE AND BRAKE   A/D STEER   SPACE FULL BRAKE   L LIGHTS   Z SQUAD   ENTER GET OUT" } else if car.has_ramp() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   LMB FIRE   R RAMP   F CABIN   X EXIT" } else if car.kind.flies() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   X EXIT" } else { "W/S THROTTLE   A/D RUDDER   Z SQUAD   X EXIT" };
             draw_text_centered(renderer, keys, 0.5, 0.928, 0.0062, 0.016, [0.92, 0.92, 0.84, 0.9]);
             if car.on_fire() {
                 let mut alarm = wiel_engine::font::StackText::<64>::new();
@@ -4115,29 +4123,40 @@ impl Game {
         self.sound.click();
     }
 
-    /// ENTER takes direct control of the selected unit. The rest of the selection goes along.
-    fn take_control(&mut self) {
-        if !self.input.is_key_just_pressed(KeyCode::Enter) || !self.player.alive || self.player.airborne || self.vehicles.driving.is_some() || self.cabin.is_some() {
+    /// C or Enter takes direct control of the selected unit. The rest of the selection goes along.
+    fn take_control(&mut self, direct: bool) {
+        if (!direct && !self.input.is_key_just_pressed(KeyCode::Enter)) || self.player.is_dead() || self.player.airborne || self.vehicles.driving.is_some() || self.cabin.is_some() {
             return;
         }
         let command = self.camera.is_command();
         let picked = self.vehicles.selected().next().filter(|_| command);
-        if let Some(v) = picked {
+        if let Some(v) = picked.filter(|_| self.player.alive) {
             self.vehicles.halt_selected();
             self.allies.split_group();
             self.toggle_command();
             self.drive_vehicle(v);
             return;
         }
-        let stays = command && self.player_selected;
-        if !stays {
-            // The one closest to the middle leads.
-            let Some(center) = self.selected_center() else { return };
-            let near = |a: &allies::Ally| a.pos.distance_squared(center);
-            let list = &mut self.allies.allies;
-            let Some(i) = (0..list.len()).filter(|&i| list[i].selected && list[i].is_up() && list[i].seat.is_none() && list[i].climbing.is_none() && list[i].boarding.is_none()).min_by(|&a, &b| near(&list[a]).total_cmp(&near(&list[b]))) else { return };
+        let stays = command && self.player_selected && self.player.alive;
+        let Some(center) = self.selected_center() else { return };
+        // C uses rank then proximity. Enter keeps the original center preference.
+        let rank = |hero: bool, outfit| if !direct { 0 } else if hero { 2 } else {
+            u8::from(matches!(outfit, soldier::Outfit::Officer | soldier::Outfit::OfficerF))
+        };
+        let chosen = self.allies.allies.iter().enumerate()
+            .filter(|(_, a)| a.selected && a.is_up() && a.seat.is_none() && a.climbing.is_none() && a.boarding.is_none())
+            .min_by(|(_, a), (_, b)| rank(b.kit.role.is_none(), b.outfit).cmp(&rank(a.kit.role.is_none(), a.outfit))
+                .then_with(|| a.pos.distance_squared(center).total_cmp(&b.pos.distance_squared(center))))
+            .map(|(i, a)| (i, rank(a.kit.role.is_none(), a.outfit)));
+        if let Some((i, _)) = chosen.filter(|&(_, r)| !stays || r > rank(self.player.role.is_none(), self.player.outfit)) {
             self.set_down();
             self.player.trade_places(&mut self.allies.allies[i]);
+            self.allies.allies[i].selected = stays;
+        } else if !stays {
+            return;
+        }
+        if direct {
+            self.allies.squad.follow = squad::follow::Follow::Close;
         }
         self.allies.split_group();
         self.player_order = None;
@@ -4147,7 +4166,10 @@ impl Game {
             self.camera.distance = 14.0;
             self.camera.pitch = 0.6;
         }
-        // Seen from behind
+        if direct {
+            self.shoulder_off();
+            self.camera.fps_pitch = 0.0;
+        }
         self.camera.yaw = self.player.yaw + std::f32::consts::PI;
         self.camera.fps_yaw = self.player.yaw;
         self.camera.target = self.player.world_pos() + Vec3::Y * 0.9;

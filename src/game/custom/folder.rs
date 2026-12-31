@@ -180,7 +180,7 @@ pub fn read(slot: usize, text: &str, heights: &[u8], paint: &[u8]) -> Result<Rea
         check(rules::foe_named(&name).zip(foe).map(|(k, f)| plan.mix[k] = rules::Part { weight: f.weight, from: f.from.max(1), boss: f.boss }).is_some());
     }
     for v in file.units {
-        let mark = serde_json::from_value::<Unit>(v).ok().and_then(|u| mark_of(&u)).filter(|_| plan.marks.len() < MOST_MARKS);
+        let mark = serde_json::from_value::<Unit>(v).ok().and_then(|u| mark_of(&u));
         check(mark.map(|m| plan.marks.push(m)).is_some());
     }
     let mut models = Vec::with_capacity(file.models.len());
@@ -240,6 +240,19 @@ mod tests {
 
     fn part<'a>(files: &'a [(&str, Vec<u8>)], name: &str) -> &'a [u8] {
         &files.iter().find(|f| f.0 == name).unwrap().1
+    }
+
+    #[test]
+    fn large_unit_folder_keeps_every_mark() {
+        let mut made = some_map();
+        made.plan.marks = (1..=2500).map(|own| {
+            let mut mark = Mark::new(kind_named("rex").unwrap(), glam::Vec2::ZERO, 0.0);
+            mark.own = own;
+            mark
+        }).collect();
+        let files = write(&made, vec![], 2501);
+        let back = read(3, std::str::from_utf8(part(&files, LAYER)).unwrap(), part(&files, HEIGHTS), part(&files, PAINT)).unwrap();
+        assert_eq!((back.bad, back.made.plan.marks.len()), (0, 2500));
     }
 
     #[test]

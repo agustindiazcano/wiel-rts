@@ -571,6 +571,10 @@ impl Game {
             let a = &mut self.allies.allies[i];
             a.load = load.clamp(0.0, 1.0);
             if a.load >= TURN && a.seat.is_none() && a.climbing.is_none() {
+                if a.kit.role.is_none() {
+                    a.succumb();
+                    continue;
+                }
                 (a.vital, a.load, a.taken, a.selected) = (Vital::Dead(0.0), 0.0, true, false);
                 self.turn_into(at, ZombieKind::Amalgam);
             }
