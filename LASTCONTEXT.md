@@ -2,6 +2,12 @@
 
 > **Last updated**: 2026-12-30
 
+## Multithreaded Physics (`wiel-engine v0.1.30`) & Parallel Nav Flood (2026-12-30, branch `feat/physics-multithread`)
+- Published and pinned `wiel-engine` `v0.1.30` (`cda33ac`) adding a zero-alloc persistent worker pool (`wiel_physics::pool`, targeting physical cores via `default_threads()`), `128×128` fine-grid `phys_crowd.h`, and lock-free bit-for-bit deterministic parallel dispatch (`crowd_sep_parallel`, `SpaceFleet::step_parallel`, `ragdolls_parallel`, `WK_ABI = 6`).
+- Wired `crowd_sep_parallel` in `src/game/zombie.rs`, `SpaceFleet::step_parallel` in `src/game/lab.rs`, and `ragdolls_parallel` in `src/game/ragdoll.rs`.
+- Parallelized base `flood` and weighted flank/breach `flood_weighted` in `Nav::update_prey` (`src/game/nav.rs`) on large maps (`span >= 128`, e.g. `BIG CITY` `288×288`) over disjoint output buffers with zero heap allocations and bit-for-bit determinism.
+- Updated [docs/PHYSICS.md](docs/PHYSICS.md) with 4-thread `--release` benchmarks: 10,000 living units `3.39 ms` (`Linear`) / `3.47 ms` (`InverseArchimedes`), 5,000 living units `1.66–1.81 ms`, 10,000 full-tactical units `8.49 ms` (`11.47×` vs Rust 1T), 10,000 6-DoF ships `9.40–12.37 ms` (`7.0×` vs Rust 1T).
+
 ## C17 Crowd & Zero-G 6-DoF Physics, & `docs/PHYSICS.md` (2026-12-30, branch `feat/physics-crowd-zerog`)
 - Wired C17 AVX2 `wiel_engine::physics::crowd::crowd_sep` into `ZombieManager::update` (`src/game/zombie.rs`, zero per-frame heap allocs; `--release` standalone benchmarks: `1.13–1.24 ms` for 1,000 units = 4.6×, `5.93 ms` for 5,000 = **8.44×**, `14.13 ms` for 10,000 = 6.35×).
 - Wired C17 AVX2 6-DoF `wiel_engine::physics::space::SpaceFleet` into `PHYSICS LAB` (`src/game/lab.rs`, `src/game/console.rs`: `lab zerog [N]`, `lab assist <0..1>`, `lab zerog_gravity <g>`) using Díaz-Cano Tech. 8 wells + Díaz-Cano Inverse-Archimedes 3D volumetric pressure (`4.63 ms` for 5,000 ships, `11.05 ms` for 10,000 ships in `--release`, 30% faster than linear 3D).
