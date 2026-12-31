@@ -1954,7 +1954,7 @@ impl ZombieManager {
                 pack_near: &mut self.crowd_pack[..len],
             };
             wiel_engine::physics::crowd::crowd_sep_parallel(
-                wiel_engine::physics::default_threads(),
+                crate::game::workers(),
                 &c_params,
                 &self.pos_x[..len],
                 &self.pos_z[..len],
