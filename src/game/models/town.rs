@@ -59,9 +59,14 @@ pub enum Kind {
     Cabin3,
     Cabin4,
     Cabin5,
+    /// Rural and industrial buildings for the map editor.
+    Shed,
+    Barn,
+    Church,
+    Factory,
 }
 
-pub const KINDS: [Kind; 10 + LODGES.len() + CABINS.len()] = [Kind::HouseA, Kind::HouseB, Kind::Market, Kind::Police, Kind::Hospital, Kind::Flats, Kind::Station, Kind::Canopy, Kind::Burger, Kind::Mercy, Kind::Lodge0, Kind::Lodge1, Kind::Lodge2, Kind::Lodge3, Kind::Lodge4, Kind::Lodge5, Kind::Lodge6, Kind::Lodge7, Kind::Lodge8, Kind::Lodge9, Kind::Cabin0, Kind::Cabin1, Kind::Cabin2, Kind::Cabin3, Kind::Cabin4, Kind::Cabin5];
+pub const KINDS: [Kind; 10 + LODGES.len() + CABINS.len() + 4] = [Kind::HouseA, Kind::HouseB, Kind::Market, Kind::Police, Kind::Hospital, Kind::Flats, Kind::Station, Kind::Canopy, Kind::Burger, Kind::Mercy, Kind::Lodge0, Kind::Lodge1, Kind::Lodge2, Kind::Lodge3, Kind::Lodge4, Kind::Lodge5, Kind::Lodge6, Kind::Lodge7, Kind::Lodge8, Kind::Lodge9, Kind::Cabin0, Kind::Cabin1, Kind::Cabin2, Kind::Cabin3, Kind::Cabin4, Kind::Cabin5, Kind::Shed, Kind::Barn, Kind::Church, Kind::Factory];
 pub const CABINS: [Kind; 6] = [Kind::Cabin0, Kind::Cabin1, Kind::Cabin2, Kind::Cabin3, Kind::Cabin4, Kind::Cabin5];
 pub const LODGES: [Kind; 10] = [Kind::Lodge0, Kind::Lodge1, Kind::Lodge2, Kind::Lodge3, Kind::Lodge4, Kind::Lodge5, Kind::Lodge6, Kind::Lodge7, Kind::Lodge8, Kind::Lodge9];
 
@@ -1090,6 +1095,189 @@ fn lodge(seed: i32, snow: bool) -> Plan {
     p
 }
 
+/// Small wooden tool and storage shed with a pitched timber roof.
+fn shed() -> Plan {
+    let wood = srgb(0.46, 0.34, 0.22);
+    let paint = srgb(0.68, 0.60, 0.48);
+    let mut p = Plan::new((4.5, 3.5), 1, wood, MAT_WOOD, paint, OAK);
+    p.flights = 0;
+    p.around(0, &[window(-2.5), Op(0.5, 2.0, 0.0, 2.35)], &[window(0.5)], &[window(0.5)], &[window(0.5)]);
+    p.floor(0, PINE, MAT_WOOD);
+    p.stack(0, MeshId::PalletLoad, (-2.6, 0.0, -2.5), 0, [0.92; 3]);
+    p.stack(0, MeshId::PalletLoad, (2.6, 0.0, -2.5), 0, [0.85; 3]);
+    p.table(0, (-0.3, -0.2), 0);
+    p.chair(0, (-0.3, 0.7), 2);
+    p.lamp(0, 0.0, 0.0);
+    p.pitch(1.5);
+    p.trim(0, (0.5, 0.0, 4.05), (2.2, 0.05, 0.9), MAT_WOOD, OAK);
+    p
+}
+
+/// Two-storey red timber barn with stalls below and a hayloft above.
+fn barn() -> Plan {
+    let red = srgb(0.56, 0.14, 0.11);
+    let trim = srgb(0.90, 0.90, 0.88);
+    let paint = srgb(0.66, 0.56, 0.42);
+    let mut p = Plan::new((7.5, 5.5), 2, red, MAT_WOOD, paint, trim);
+    p.flights = 1;
+    p.stairs();
+    p.around(
+        0,
+        &[window(-5.5), Op(0.5, 3.2, 0.0, 2.55), window(5.5)],
+        &[window(-5.5), Op(0.5, 2.6, 0.0, 2.55), window(5.5)],
+        &[window(4.5)],
+        &[window(-3.5), window(3.5)],
+    );
+    p.floor(0, PINE, MAT_WOOD);
+    // Open-front stall dividers on the right side
+    p.wall(0, true, -1.5, (4.5, 7.5 - OUT), false, &[]);
+    p.wall(0, true, 1.5, (4.5, 7.5 - OUT), false, &[]);
+    p.pallets(0, (-2.5, 0.0), 3, 7);
+    p.stack(0, MeshId::PalletLoad, (5.8, 0.0, 0.0), 0, [0.95, 0.85, 0.55]);
+    p.table(0, (-2.0, 3.6), 0);
+    p.chair(0, (-2.0, 4.4), 2);
+    p.lamp(0, 0.5, 2.5);
+    p.lamp(0, 0.5, -2.5);
+    p.lamp(0, 5.0, 0.0);
+
+    // Hayloft
+    p.around(
+        1,
+        &[window(-5.5), window(0.5), window(5.5)],
+        &[window(-5.5), window(0.5), window(5.5)],
+        &[window(-4.5), window(4.5)],
+        &[window(-3.5), window(3.5)],
+    );
+    p.floor(1, OAK, MAT_WOOD);
+    p.pallets(1, (3.0, 0.0), 4, 19);
+    p.pallets(1, (-1.5, -0.5), 2, 23);
+    p.lamp(1, 0.5, 2.5);
+    p.lamp(1, 0.5, -2.5);
+
+    p.pitch(3.1);
+    // White corner battens (split by storey so cutaway views stay clean) and front hoist beam
+    for k in 0..2u8 {
+        for sx in [-7.66f32, 7.66] {
+            for sz in [-5.66f32, 5.66] {
+                p.trim(k, (sx, 0.0, sz), (0.18, STOREY, 0.18), MAT_WOOD, trim);
+            }
+        }
+    }
+    p.trim(1, (0.5, 3.0, 6.2), (0.24, 0.24, 1.3), MAT_WOOD, trim);
+    p
+}
+
+/// Stone country church with pews, sanctuary altar, pitched roof and front bell tower.
+fn church() -> Plan {
+    let stone = srgb(0.84, 0.81, 0.75);
+    let paint = srgb(0.88, 0.85, 0.78);
+    let mut p = Plan::new((6.5, 9.5), 1, stone, MAT_STONE, paint, OAK);
+    p.flights = 0;
+    p.around(
+        0,
+        &[Op(-3.5, 1.2, 1.0, 2.55), Op(0.5, 2.6, 0.0, 2.6), Op(4.5, 1.2, 1.0, 2.55)],
+        &[Op(-3.5, 1.2, 1.0, 2.55), Op(3.5, 1.2, 1.0, 2.55)],
+        &[window(-6.5), window(-2.5), window(1.5), window(5.5)],
+        &[window(-6.5), window(-2.5), window(1.5), window(5.5)],
+    );
+    p.floor(0, [0.52, 0.50, 0.46], MAT_STONE);
+    // Center aisle carpet and oak wooden pews
+    p.deco(0, (0.5, 0.02, 0.5), (1.8, 0.015, 14.5), MAT_CLOTH, srgb(0.54, 0.14, 0.14));
+    for z in [-3.5f32, -1.5, 0.5, 2.5, 4.5] {
+        for x in [-2.6f32, 3.4] {
+            p.deco(0, (x, 0.44, z), (2.6, 0.08, 0.46), MAT_WOOD, OAK);
+            p.deco(0, (x, 0.52, z + 0.19), (2.6, 0.48, 0.08), MAT_WOOD, OAK);
+            p.deco(0, (x - 1.18, 0.0, z), (0.10, 0.52, 0.46), MAT_WOOD, OAK);
+            p.deco(0, (x + 1.18, 0.0, z), (0.10, 0.52, 0.46), MAT_WOOD, OAK);
+        }
+    }
+    // Sanctuary platform and altar
+    p.deco(0, (0.0, 0.02, -7.2), (7.0, 0.14, 3.2), MAT_WOOD, OAK);
+    p.stand(0, MeshId::DiningTable, (0.0, -7.4), 0);
+    p.stand(0, MeshId::BroadleafPlant, (-2.6, -8.3), 0);
+    p.stand(0, MeshId::BroadleafPlant, (2.6, -8.3), 0);
+    p.lamp(0, 0.5, 5.0);
+    p.lamp(0, 0.5, 0.0);
+    p.lamp(0, 0.5, -5.0);
+
+    p.pitch(3.4);
+    // Front stone bell tower and spire rising above the gable
+    let (tx, tz) = (0.0, 6.2);
+    p.add(1, Part::Shell, Solid::Body, MAT_STONE, v3(tx - 1.6, 0.0, tz - 1.6), v3(tx + 1.6, 7.4, tz + 1.6), stone);
+    p.trim(1, (tx, 5.5, tz + 1.62), (1.2, 1.5, 0.08), MAT_WOOD, DARK);
+    p.trim(1, (tx, 5.5, tz - 1.62), (1.2, 1.5, 0.08), MAT_WOOD, DARK);
+    p.trim(1, (tx + 1.62, 5.5, tz), (0.08, 1.5, 1.2), MAT_WOOD, DARK);
+    p.trim(1, (tx - 1.62, 5.5, tz), (0.08, 1.5, 1.2), MAT_WOOD, DARK);
+    let slate = srgb(0.24, 0.25, 0.28);
+    p.trim(1, (tx, 7.4, tz), (3.6, 0.22, 3.6), MAT_STONE, OAK);
+    for (k, (w, h)) in [(3.0f32, 0.9f32), (2.3, 0.9), (1.6, 0.9), (0.95, 0.9), (0.45, 0.8)].into_iter().enumerate() {
+        p.trim(1, (tx, 7.62 + k as f32 * 0.88, tz), (w, h, w), MAT_PLAIN, slate);
+    }
+    // Cross atop the spire
+    p.trim(1, (tx, 12.0, tz), (0.14, 1.6, 0.14), MAT_GUNMETAL, srgb(0.82, 0.72, 0.36));
+    p.trim(1, (tx, 12.95, tz), (0.95, 0.14, 0.14), MAT_GUNMETAL, srgb(0.82, 0.72, 0.36));
+    // Front stone steps
+    p.trim(0, (0.5, 0.0, 10.2), (3.2, 0.08, 1.3), MAT_STONE, [0.58, 0.56, 0.52]);
+    p
+}
+
+/// Two-storey brick factory with loading bays, workshop floor, foreman offices and twin smokestacks.
+fn factory() -> Plan {
+    let brick = srgb(0.54, 0.25, 0.20);
+    let paint = srgb(0.72, 0.72, 0.70);
+    let mut p = Plan::new((12.5, 8.5), 2, brick, MAT_STONE, paint, STEEL);
+    p.stairs();
+    p.around(
+        0,
+        &[window(-9.5), Op(-3.5, 3.6, 0.0, 2.65), window(1.0), Op(5.5, 3.6, 0.0, 2.65), window(9.5)],
+        &[window(-8.5), window(-2.5), window(3.5), door(8.5)],
+        &[window(-6.5), window(6.5)],
+        &[window(-5.5), window(-0.5), window(4.5)],
+    );
+    p.floor(0, [0.34, 0.34, 0.33], MAT_CONCRETE);
+    p.pallets(0, (-6.5, -1.0), 5, 31);
+    p.pallets(0, (1.5, -1.5), 4, 37);
+    p.shelves(0, (8.5, -0.5), 5, 41);
+    p.item(0, (-2.5, -4.5), (2.4, 1.8, 1.6), MAT_GUNMETAL, STEEL);
+    p.item(0, (5.5, -4.5), (2.4, 1.8, 1.6), MAT_GUNMETAL, STEEL);
+    for (x, z) in [(-5.0f32, 3.0f32), (2.0, 3.0), (8.0, 3.0), (-5.0, -4.0), (4.0, -4.0)] {
+        p.lamp(0, x, z);
+    }
+
+    // Upper floor: storage bay + foreman offices
+    p.around(
+        1,
+        &[window(-9.5), window(-4.5), window(0.5), window(5.5), window(9.5)],
+        &[window(-8.5), window(-3.5), window(1.0), window(6.5)],
+        &[window(-6.5), window(6.5)],
+        &[window(-5.5), window(-0.5), window(4.5)],
+    );
+    p.floor(1, [0.38, 0.38, 0.37], MAT_CONCRETE);
+    p.wall(1, false, 3.5, (-8.5 + OUT, 8.5 - OUT), false, &[door(-4.5), door(4.5)]);
+    p.pallets(1, (-4.5, 0.0), 5, 53);
+    p.pallets(1, (-0.5, 0.0), 4, 59);
+    p.desk(1, (7.0, 3.0));
+    p.desk(1, (7.0, -3.5));
+    for (x, z) in [(-4.5f32, 4.0f32), (-4.5, -4.0), (7.5, 3.0), (7.5, -3.5)] {
+        p.lamp(1, x, z);
+    }
+
+    p.roof([0.24, 0.24, 0.25]);
+    // Twin smokestacks on rear-right roof
+    for x in [6.5f32, 9.0] {
+        p.add(2, Part::Shell, Solid::Body, MAT_STONE, v3(x - 0.7, 0.0, -4.7), v3(x + 0.7, 7.6, -3.3), brick);
+        p.trim(2, (x, 7.6, -4.0), (1.56, 0.35, 1.56), MAT_GUNMETAL, DARK);
+    }
+    // Rooftop ventilation housings
+    for z in [-2.8f32, 2.8] {
+        p.add(2, Part::Shell, Solid::Body, MAT_GUNMETAL, v3(-2.0, 0.0, z - 0.9), v3(2.0, 1.2, z + 0.9), STEEL);
+    }
+    // Industrial fascia and sign
+    p.trim(1, (0.0, 2.55, 8.72), (10.5, 1.25, 0.14), MAT_GUNMETAL, DARK);
+    p.sign(1, "FACTORY", v3(0.0, 2.75, 8.80), Vec3::X, 0.85, srgb(0.92, 0.86, 0.72), false);
+    p
+}
+
 /// Snow on a flat roof, by squares of a meter: one large square would be as dark in the middle as next to the parapet.
 fn roof_snow(b: &mut MeshBuilder, plan: &Plan) {
     let e = plan.half - OUT;
@@ -1176,6 +1364,10 @@ static PLANS: LazyLock<[Plan; KINDS.len()]> = LazyLock::new(|| {
         Kind::Burger => burger(),
         Kind::Mercy => mercy(),
         Kind::Cabin0 | Kind::Cabin1 | Kind::Cabin2 | Kind::Cabin3 | Kind::Cabin4 | Kind::Cabin5 => lodge(k as i32 - Kind::Cabin0 as i32, false),
+        Kind::Shed => shed(),
+        Kind::Barn => barn(),
+        Kind::Church => church(),
+        Kind::Factory => factory(),
         _ => lodge(k as i32 - Kind::Lodge0 as i32, true),
     })
 });

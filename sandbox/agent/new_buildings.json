@@ -1,0 +1,8 @@
+{
+  "upsert": [
+    { "id": "shed1", "type": "unit", "unit": "shed", "pos": [-26, 0, -14], "yaw_deg": 0 },
+    { "id": "barn1", "type": "unit", "unit": "barn", "pos": [-8, 0, -14], "yaw_deg": 0 },
+    { "id": "church1", "type": "unit", "unit": "church", "pos": [14, 0, -12], "yaw_deg": 0 },
+    { "id": "factory1", "type": "unit", "unit": "factory", "pos": [0, 0, 18], "yaw_deg": 180 }
+  ]
+}
