@@ -131,6 +131,12 @@ pub mod wounded;
 pub mod xeno_drop;
 pub mod zombie;
 
+/// Threads for the kernels of the engine, counted once: on Linux each count opens files and asks for memory.
+pub fn workers() -> usize {
+    static COUNT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *COUNT.get_or_init(wiel_engine::physics::default_threads)
+}
+
 fn impact_sfx(material: ImpactMaterial) -> Sfx {
     match material {
         ImpactMaterial::Wood => Sfx::HitWood,
