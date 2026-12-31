@@ -3,6 +3,14 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Engine Physics Extraction (`wiel_physics` workspace crate, 2026-12-30, [docs/WIEL_PHYSICS_PLAN.md](docs/WIEL_PHYSICS_PLAN.md))
+
+- [x] **Extract C17 SIMD physics kernels and generic Rust physics core into `wiel-engine/crates/wiel_physics`** ([docs/WIEL_PHYSICS_PLAN.md](docs/WIEL_PHYSICS_PLAN.md)):
+  - Added `crates/wiel_physics` as a workspace member in `wiel-engine` (zero dependency on `wgpu`/`winit`), moving `csrc/`, `build.rs`, `ffi.rs`, `ragdoll.rs` (`Batch`, `Motion`), and `struts.rs` (`Struts` + zero-alloc `hold_into`), with pure-Rust / `wasm32` fallback.
+  - Re-exported optionally from `wiel_engine` behind feature flags (`physics` and `physics-c-kernels`).
+  - Migrated `wiel-rts` to consume `wiel_engine::physics` and verified C17 + pure-Rust builds and multi-ISA parity tests (`struts`, `ragdoll`, `water`, `solver`).
+- [x] **Publish & pin `wiel-engine` tag for `wiel_physics`**: pushed and tagged `wiel-engine` `v0.1.29` and pinned `tag = "v0.1.29"` in `wiel-rts/Cargo.toml` with clean GitHub `Cargo.lock`.
+
 ## AI Training Maps & Playstyle Imitation (2026-12-30, [docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md))
 
 - [ ] 🟡 **AI training from the main menu (3-level pipeline across Zombies, Aliens, Chimeras, and Humans)** ([docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md)):
