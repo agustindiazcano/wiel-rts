@@ -34,7 +34,7 @@ const RADII: std::ops::RangeInclusive<f32> = 1.5..=60.0;
 const POWERS: std::ops::RangeInclusive<f32> = 1.0..=9.0;
 const NOTE_TIME: f32 = 5.0;
 /// Steps that can be undone. Each one of the ground may keep a large patch.
-const MOST_STEPS: usize = 200;
+const MOST_STEPS: usize = 400;
 
 /// One step of the undo list: everything that one action changed.
 #[derive(Default)]
@@ -519,7 +519,7 @@ impl Editor {
             return custom::folder::write(made, models, self.next_number);
         }
         // On the ground of the author: the layer moves them again when the map opens.
-        let ground = |m: &custom::folder::Model| crate::game::models::terrain_height(m.pos[0], m.pos[2]);
+        let ground = |m: &custom::folder::Model| palette::kit(&m.model).map_or(0.0, |k| crate::game::world::base_of(k.mesh, Vec2::new(m.pos[0], m.pos[2])));
         let whole: Vec<f32> = models.iter().map(ground).collect();
         let author = agent::without_agent(made, &self.layer);
         author.land.publish_all();

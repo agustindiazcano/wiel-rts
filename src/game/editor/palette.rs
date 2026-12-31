@@ -16,6 +16,16 @@ const fn tall(kit: Kit, mid: f32, radius: f32) -> Kit {
     Kit { bounds: Some((mid, radius)), ..kit }
 }
 
+/// Hides and stops nobody.
+const fn plant(name: &'static str, label: &'static str, mesh: MeshId, up: f32, radius: f32) -> Kit {
+    Kit { name, label, mesh, scale: Vec3::ONE, color: WHITE, solid: None, stops_bullets: false, bounds: Some((up, radius)) }
+}
+
+/// Something to walk on: it stops nobody.
+const fn over(name: &'static str, label: &'static str, mesh: MeshId, radius: f32) -> Kit {
+    Kit { name, label, mesh, scale: Vec3::ONE, color: WHITE, solid: None, stops_bullets: false, bounds: Some((-1.0, radius)) }
+}
+
 const fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
@@ -26,7 +36,7 @@ const CAR_SIZE: Vec3 = v(2.26, 1.83, 5.49);
 const STREET: Vec3 = v(1.10, 1.10, 1.10);
 const STREET_SIZE: Vec3 = v(2.145, 1.705, 5.83);
 
-const PAGES: [(&str, &[Kit]); 10] = [
+const PAGES: [(&str, &[Kit]); 15] = [
     ("COVER", &[
         solid("sandbag", "SANDBAGS", MeshId::Sandbag, Vec3::ONE, WHITE, v(2.3, 1.0, 0.82), false),
         solid("crate", "CRATE", MeshId::Crate, Vec3::ONE, [0.80, 0.84, 0.66, 1.0], v(1.4, 1.2, 1.4), true),
@@ -108,6 +118,44 @@ const PAGES: [(&str, &[Kit]); 10] = [
         solid("hex_comb", "HEX COMB", MeshId::HexComb, Vec3::ONE, [0.46, 0.56, 0.56, 1.0], v(4.6, 2.2, 4.6), true),
         Kit { name: "hive_mouth", label: "HIVE MOUTH", mesh: MeshId::HiveMouth, scale: Vec3::ONE, color: [0.50, 0.60, 0.62, 1.0], solid: None, stops_bullets: false, bounds: Some((3.8, 8.5)) },
         tall(solid("dropship_prop", "DROPSHIP", MeshId::Dropship, Vec3::ONE, [0.76, 0.82, 0.84, 1.0], v(11.0, 4.6, 12.2), true), 2.5, 9.5),
+    ]),
+    ("TREES AND BUSHES", &[
+        tall(solid("oak", "OAK", MeshId::Oak, Vec3::ONE, WHITE, v(0.75, 6.0, 0.75), true), 4.5, 6.2),
+        tall(solid("birch", "BIRCH", MeshId::Birch, Vec3::ONE, WHITE, v(0.36, 6.0, 0.36), true), 5.0, 5.8),
+        tall(solid("willow", "WILLOW", MeshId::Willow, Vec3::ONE, WHITE, v(0.8, 5.0, 0.8), true), 4.0, 5.8),
+        plant("bush", "BUSH", MeshId::Bush, 0.7, 1.6),
+        plant("flower_bush", "FLOWER BUSH", MeshId::FlowerBush, 0.7, 1.6),
+        plant("reeds", "REEDS", MeshId::Reeds, 1.0, 1.8),
+        solid("fallen_log", "FALLEN LOG", MeshId::FallenLog, Vec3::ONE, WHITE, v(3.9, 0.66, 0.66), true),
+        solid("stump", "STUMP", MeshId::Stump, Vec3::ONE, WHITE, v(0.78, 0.58, 0.78), true),
+    ]),
+    ("ROCKS", &[
+        tall(solid("boulder", "BOULDER", MeshId::MossRock, Vec3::ONE, WHITE, v(2.6, 1.9, 2.2), true), 0.8, 2.2),
+        solid("rock_slab", "ROCK SLAB", MeshId::RockSlab, Vec3::ONE, WHITE, v(3.6, 0.95, 2.4), true),
+        tall(solid("rock_spire", "ROCK SPIRE", MeshId::RockSpire, Vec3::ONE, WHITE, v(2.8, 4.4, 1.7), true), 2.0, 3.8),
+        Kit { name: "rock_pile", label: "SMALL ROCKS", mesh: MeshId::RockPile, scale: Vec3::ONE, color: WHITE, solid: None, stops_bullets: false, bounds: Some((0.3, 1.5)) },
+    ]),
+    ("STREET THINGS", &[
+        solid("bench", "BENCH", MeshId::ParkBench, Vec3::ONE, WHITE, v(1.7, 0.9, 0.6), false),
+        solid("signpost", "SIGNPOST", MeshId::Signpost, Vec3::ONE, WHITE, v(0.2, 2.4, 0.2), false),
+        solid("danger_sign", "MINES SIGN", MeshId::DangerSign, Vec3::ONE, WHITE, v(0.3, 1.5, 0.2), false),
+        solid("lantern", "LANTERN", MeshId::Lantern, Vec3::ONE, WHITE, v(0.4, 3.6, 0.4), false),
+        tall(solid("power_pole", "POWER POLE", MeshId::PowerPole, Vec3::ONE, WHITE, v(0.4, 8.2, 0.4), false), 4.0, 4.6),
+        solid("trash_can", "RUBBISH", MeshId::TrashCan, Vec3::ONE, WHITE, v(1.1, 0.9, 0.9), false),
+        solid("dumpster", "DUMPSTER", MeshId::SteelDumpster, Vec3::ONE, WHITE, v(1.95, 1.3, 1.2), true),
+        solid("tires", "OLD TIRES", MeshId::TirePile, Vec3::ONE, WHITE, v(1.3, 0.8, 0.9), true),
+    ]),
+    ("BRIDGES", &[
+        over("bridge_wood", "WOOD BRIDGE", MeshId::WoodBridge, 9.0),
+        over("bridge_stone", "STONE BRIDGE", MeshId::StoneBridge, 11.0),
+        over("pier", "PIER", MeshId::Pier, 8.0),
+    ]),
+    ("FENCES", &[
+        solid("fence_wood", "WOOD FENCE", MeshId::WoodFence, Vec3::ONE, WHITE, v(3.0, 1.2, 0.35), false),
+        solid("fence_picket", "PICKET FENCE", MeshId::PicketFence, Vec3::ONE, WHITE, v(3.0, 1.1, 0.30), false),
+        solid("wall_stone", "STONE WALL", MeshId::StoneFence, Vec3::ONE, WHITE, v(3.0, 0.9, 0.55), true),
+        tall(solid("fence_iron", "IRON FENCE", MeshId::IronFence, Vec3::ONE, WHITE, v(3.0, 1.95, 0.35), false), 1.0, 1.9),
+        tall(solid("gate_farm", "FARM GATE", MeshId::FarmGate, Vec3::ONE, WHITE, v(4.1, 1.5, 0.35), false), 0.8, 2.3),
     ]),
 ];
 
