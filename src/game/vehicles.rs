@@ -598,10 +598,18 @@ impl Vehicle {
         self.pos.x = self.pos.x.clamp(-limit, limit);
         self.pos.z = self.pos.z.clamp(-limit, limit);
         let fast = (along / BOAT.speed).clamp(0.0, 1.0);
-        self.pos.y = 0.07 * (time * 1.3).sin() + 0.04 * (time * 2.1 + 1.0).sin() + 0.12 * fast;
+        // 5-point wave riding (`rideWaves`): hull lifts to mean wave height and tilts with wave slope.
+        let (wave_y, wave_pitch, wave_roll) = crate::game::lab::water::ride_waves_5pt(
+            self.xz(),
+            Vec2::new(ahead.x, ahead.z),
+            4.5,
+            1.6,
+            |p| 0.07 * (time * 1.3 + p.x * 0.22 + p.y * 0.18).sin() + 0.04 * (time * 2.1 + 1.0 - p.x * 0.15 + p.y * 0.28).sin(),
+        );
+        self.pos.y = wave_y + 0.12 * fast;
         let ease = 1.0 - (-3.0 * dt).exp();
-        self.pitch += (-0.10 * fast + 0.018 * (time * (1.1 + 4.0 * fast)).sin() - self.pitch) * ease;
-        self.roll += (-c.turn * 0.24 * fast + 0.025 * (time * 0.9).sin() - self.roll) * ease;
+        self.pitch += (-0.10 * fast + wave_pitch - self.pitch) * ease;
+        self.roll += (-c.turn * 0.24 * fast + wave_roll - self.roll) * ease;
     }
 
     /// Controls that carry out the order of an aircraft. Drops the order once it is done.

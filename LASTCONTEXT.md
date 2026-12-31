@@ -2,6 +2,18 @@
 
 > **Last updated**: 2026-12-30
 
+## C17 Crowd & Zero-G 6-DoF Physics, & `docs/PHYSICS.md` (2026-12-30, branch `feat/physics-crowd-zerog`)
+- Wired C17 AVX2 `wiel_engine::physics::crowd::crowd_sep` into `ZombieManager::update` (`src/game/zombie.rs`, zero per-frame heap allocs; `--release` standalone benchmarks: `1.13–1.24 ms` for 1,000 units = 4.6×, `5.93 ms` for 5,000 = **8.44×**, `14.13 ms` for 10,000 = 6.35×).
+- Wired C17 AVX2 6-DoF `wiel_engine::physics::space::SpaceFleet` into `PHYSICS LAB` (`src/game/lab.rs`, `src/game/console.rs`: `lab zerog [N]`, `lab assist <0..1>`, `lab zerog_gravity <g>`) using Díaz-Cano Tech. 8 wells + Díaz-Cano Inverse-Archimedes 3D volumetric pressure (`4.63 ms` for 5,000 ships, `11.05 ms` for 10,000 ships in `--release`, 30% faster than linear 3D).
+- Added [docs/PHYSICS.md](docs/PHYSICS.md) with the complete 20-formula Díaz-Cano Physics register and cross-generation benchmarks (TS `world.ts` vs. Rapier3D vs. Rust vs. C17 AVX2), plus `Status::submerge`/drowning, `slope_speed_mult`, `GroundSurface::traction` (`harm.rs`), `wind`/`frozen` ocean coupling (`lab/water.rs`), and 5-point `ride_waves_5pt` boat tilt (`vehicles.rs`).
+- **Verified**: `wiel_physics` `--release` (8/8) & `--no-default-features` (5/5), `wiel-rts` `--profile iter` build + `lab::tests` (11/11), `harm::tests` (6/6), `lab::water::tests` (6/6), and `crowd_cost`.
+
+## `wiel_physics` extraction into `wiel-engine` `v0.1.29` (2026-12-30)
+- Implemented [docs/WIEL_PHYSICS_PLAN.md](docs/WIEL_PHYSICS_PLAN.md):
+  - **`wiel-engine` (`v0.1.29`)**: added `crates/wiel_physics` workspace crate (`csrc/`, `build.rs` with `wasm32` guard, `ffi.rs`, `ragdoll.rs`, `struts.rs`) with zero `wgpu`/`winit` dependency, optionally re-exported by `wiel_engine` behind `features = ["physics"]` and `features = ["physics-c-kernels"]`.
+  - **`wiel-rts`**: removed `csrc/`, `build.rs`, `cc`, and `src/game/kernels.rs`; migrated `Cargo.toml` (pinned to `tag = "v0.1.29"`), `Cargo.lock`, `src/game/mod.rs`, `src/game/struts.rs`, `src/game/ragdoll.rs`, `src/game/lab/solver/native.rs`, and `src/game/lab/water.rs` to `wiel_engine::physics`.
+  - **Verified**: `cargo test -p wiel_physics` (4/4), `cargo test -p wiel_physics --no-default-features` (1/1), `cargo check` on `wiel_engine` with and without `physics-c-kernels`; and in `wiel-rts` `cargo build --profile iter` against GitHub `v0.1.29`, `town_panels_agree_between_c17_and_rust`, `all_of_them_agree`, `the_kernels_see_the_same_water`, `every_instruction_set_holds_a_tower`, and `cargo check --profile iter --no-default-features --features cpu-assist`.
+
 ## Self-preservation scoped to uncovered soldiers (2026-12-30, branch `fix/squad-self-preservation`)
 - Scoped rule 1b in `src/game/squad.rs` to `b.spot.is_none() && !b.goal.moves()` so self-preservation no longer interrupts soldiers already in cover or dashing to a cover spot.
 - Isolated against `origin/main` (`d2765fe`) with `DRILL_SEEDS=12 DRILL_FOLLOW=bounds`: abandoned cover spots per fight dropped across all cover scenes (`Field/Still` 2.8 → 1.2, `Field/Moves` 6.4 → 3.7, `Field/Holds` 1.2 → 0.0, `Cars/Still` 4.6 → 2.8, `Cars/Moves` 7.4 → 3.9, `Street/Still` 1.0 → 0.1, `Street/Holds` 1.0 → 0.0), with zero extra heap allocations or cover searches.

@@ -3249,8 +3249,8 @@ dependencies = [
 
 [[package]]
 name = "wiel_engine"
-version = "0.1.28"
-source = "git+https://github.com/agustindiazcano/wiel-engine?tag=v0.1.28#fd9edaec9ab9c2166d3fc9e7c2a556de1084d2e2"
+version = "0.1.29"
+source = "git+https://github.com/agustindiazcano/wiel-engine?tag=v0.1.29#e6495fa197db088df72af09ef1335bf0332cb1de"
 dependencies = [
  "bytemuck",
  "cpal",
@@ -3260,15 +3260,24 @@ dependencies = [
  "png 0.17.16",
  "web-time",
  "wgpu",
+ "wiel_physics",
  "windows-sys 0.52.0",
  "winit",
+]
+
+[[package]]
+name = "wiel_physics"
+version = "0.1.0"
+source = "git+https://github.com/agustindiazcano/wiel-engine?tag=v0.1.29#e6495fa197db088df72af09ef1335bf0332cb1de"
+dependencies = [
+ "cc",
+ "glam",
 ]
 
 [[package]]
 name = "wiel_rts"
 version = "0.1.0"
 dependencies = [
- "cc",
  "glam",
  "pollster",
  "rand",

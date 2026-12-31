@@ -1544,6 +1544,19 @@ impl DebugConsole {
                     Some("clean") => game.lab.press(HUB, Action::Clean),
                     Some("reset") => game.lab.press(HUB, Action::Reset),
                     Some("gravity") => game.lab.set_gravity(num(2).unwrap_or(20.0)),
+                    Some("zerog") => {
+                        let total = game.lab.spawn_zero_g_fleet(crate::game::lab::CHAMBER.at, num(2).unwrap_or(24.0) as usize);
+                        println!("[console] lab 0g ships={total} assist={:.2}", game.lab.space_params.assist);
+                    }
+                    Some("assist") => {
+                        game.lab.set_zero_g_assist(num(2).unwrap_or(0.65));
+                        println!("[console] lab 0g assist={:.2}", game.lab.space_params.assist);
+                    }
+                    Some("zerog_gravity") => {
+                        let g = num(2).unwrap_or(0.0);
+                        game.lab.set_zero_g_gravity(Vec3::new(0.0, -g, 0.0));
+                        println!("[console] lab 0g gravity={g:.2}");
+                    }
                     Some("ice") => game.lab.set_ice(on(2)),
                     Some("sleep") => game.lab.set_sleep(on(2)),
                     Some("backend") => {
@@ -1567,9 +1580,9 @@ impl DebugConsole {
                     Some("whirl") => game.lab.set_whirlpool(on(2).then(|| num(3).zip(num(4)).map_or(crate::game::lab::WHIRLPOOL_AT, |(x, z)| glam::Vec2::new(x, z)))),
                     Some("info") => {
                         let (bodies, asleep, spheres) = game.lab.census();
-                        println!("[console] lab bodies={bodies} asleep={asleep} spheres={spheres} backend={:?} step_ms={:.3}", game.lab.backend(), game.lab.step_ms);
+                        println!("[console] lab bodies={bodies} asleep={asleep} spheres={spheres} ships={} backend={:?} step_ms={:.3}", game.lab.fleet.len(), game.lab.backend(), game.lab.step_ms);
                     }
-                    _ => println!("[console] usage: lab station|slow|clean|reset|balls|crates|blast|gravity|ice|sleep|backend|waves|current|whirl|style|info"),
+                    _ => println!("[console] usage: lab station|slow|clean|reset|balls|crates|blast|gravity|zerog|assist|zerog_gravity|ice|sleep|backend|waves|current|whirl|style|info"),
                 }
             }
             "restart" => game.restart(),

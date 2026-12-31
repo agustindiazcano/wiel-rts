@@ -65,8 +65,6 @@ pub mod infection;
 pub mod insertion;
 pub mod items;
 pub mod jets;
-#[cfg(feature = "c-kernels")]
-pub mod kernels;
 pub mod lab;
 pub mod lean;
 pub mod leap;

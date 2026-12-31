@@ -1,10 +1,10 @@
-//! The C17 backend of the solver: what `Solver` hands over to `csrc/phys` in each step.
+//! The C17 backend of the solver: what `Solver` hands over to `wiel_engine::physics` in each step.
 
 use glam::Vec3;
 
 use super::super::water::Water;
 use super::{Shape, Solver, BLAST_LIFT, BLAST_MAX_SPEED};
-use crate::game::kernels::{self, Bodies, Blast, Box3, Isa, Phys, Step, WellAt};
+use wiel_engine::physics::{self, Blast, Bodies, Box3, Isa, Phys, Step, WellAt};
 
 /// Its contacts keep their impulses, so it needs fewer passes over them than the other backend.
 const SUBSTEPS: u32 = 4;
@@ -28,7 +28,7 @@ pub(super) struct Native {
 
 impl Native {
     pub fn new(capacity: usize) -> Self {
-        Self::with(capacity, kernels::best_isa())
+        Self::with(capacity, physics::best_isa())
     }
 
     pub fn with(capacity: usize, isa: Isa) -> Self {
@@ -139,7 +139,7 @@ impl Solver {
         native.kick.clear();
         native.kick.resize(self.pos.len(), Vec3::ZERO);
         let blast = Blast { at, reach, power: self.params.blast_power, lift: BLAST_LIFT, max_speed: BLAST_MAX_SPEED };
-        kernels::blast(&self.pos, &native.share, blast, &mut native.kick);
+        physics::blast(&self.pos, &native.share, blast, &mut native.kick);
         for i in 0..self.pos.len() {
             if native.kick[i] != Vec3::ZERO {
                 self.wake(i);

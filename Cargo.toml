@@ -16,15 +16,15 @@ publish = false
 default = ["cpu-assist", "c-kernels"]
 # Include the menu option. The runtime setting starts at OFF.
 cpu-assist = []
-# C17 kernels of csrc/: the physics of the labs starts on them. The compiler is the one that the
-# engine already needs. Only Rust: `cargo build --no-default-features --features cpu-assist`.
-c-kernels = ["dep:cc"]
+# C17 kernels in `wiel_engine::physics`: the physics of the labs starts on them.
+# Only Rust: `cargo build --no-default-features --features cpu-assist`.
+c-kernels = ["wiel_engine/physics-c-kernels"]
 # Counts the heap allocations of each frame (`allocs` in the console). Never in what is published.
 alloc-meter = []
 
 [dependencies]
 # The engine is another repository. To try local changes to it, see AGENTS.md.
-wiel_engine = { git = "https://github.com/agustindiazcano/wiel-engine", tag = "v0.1.28" }
+wiel_engine = { git = "https://github.com/agustindiazcano/wiel-engine", tag = "v0.1.29", features = ["physics"] }
 glam = "0.29"
 pollster = "0.4"
 rand = "0.8"
@@ -32,9 +32,6 @@ rand = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 winit = "0.30"
-
-[build-dependencies]
-cc = { version = "1", optional = true }
 
 [profile.release]
 opt-level = 3

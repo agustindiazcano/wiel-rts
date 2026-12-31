@@ -17,6 +17,7 @@ use solver::{Backend, Params, Scene, Shape, Solver, Well};
 use water::{Style, Water};
 use wiel_engine::font::{draw_text_centered, StackText};
 use wiel_engine::input::InputState;
+use wiel_engine::physics::space::{SpaceFleet, SpaceParams, SpaceWell};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::sea::Sea;
 use wiel_engine::types::InstanceRaw;
@@ -105,6 +106,9 @@ pub struct Lab {
     blast_scale: f32,
     /// Cost of a step, smoothed.
     pub step_ms: f32,
+    /// 6-DoF Zero-G / tunable-gravity spacecraft fleet (Diaz-Cano Tech. 8 + Inverse-Archimedes 3D).
+    pub fleet: SpaceFleet,
+    pub space_params: SpaceParams,
 }
 
 impl Default for Lab {
@@ -126,6 +130,8 @@ impl Default for Lab {
             frames: Frames::default(),
             blast_scale: 1.0,
             step_ms: 0.0,
+            fleet: SpaceFleet::with_capacity(256),
+            space_params: SpaceParams { bounds_half: 180.0, ..SpaceParams::default() },
         }
     }
 }
@@ -153,6 +159,7 @@ impl Lab {
         self.solver.water = None;
         self.solver.clear();
         self.ragdolls.clear();
+        self.fleet.clear();
         self.solver.wells.clear();
         self.solver.walker = None;
         self.behind = 0.0;
@@ -358,6 +365,38 @@ impl Lab {
         self.solver.params.gravity = g;
     }
 
+    /// Spawns `count` 6-DoF zero-G spacecraft around `center` (orbiting or free-floating).
+    pub fn spawn_zero_g_fleet(&mut self, center: Vec3, count: usize) -> usize {
+        let n = count.min(1024);
+        for k in 0..n {
+            let a = k as f32 * 2.399_963_2;
+            let r = 3.5 + (k as f32).cbrt() * 2.2;
+            let y = ((k % 9) as f32 - 4.0) * 1.4;
+            let offset = Vec3::new(a.cos() * r, y, a.sin() * r);
+            let tangent = Vec3::new(-a.sin(), 0.0, a.cos()) * 4.5;
+            let idx = self.fleet.push(
+                center + offset,
+                tangent,
+                Quat::from_rotation_y(-a),
+                120.0,
+                Vec3::new(1.2, 0.7, 2.0),
+                Vec3::new(600.0, 600.0, 1400.0),
+                Vec3::new(160.0, 160.0, 120.0),
+                1.1,
+            );
+            self.fleet.set_controls(idx, Vec3::new(0.0, 0.0, 0.2), Vec3::ZERO);
+        }
+        self.fleet.len()
+    }
+
+    pub fn set_zero_g_assist(&mut self, assist: f32) {
+        self.space_params.assist = assist.clamp(0.0, 1.0);
+    }
+
+    pub fn set_zero_g_gravity(&mut self, gravity: Vec3) {
+        self.space_params.gravity = gravity;
+    }
+
     pub fn set_sleep(&mut self, on: bool) {
         self.solver.params.sleep = on;
     }
@@ -462,6 +501,15 @@ impl Lab {
             let start = Instant::now();
             self.solver.step(STEP);
             self.ragdolls.step(STEP, &self.solver.scene);
+            if !self.fleet.is_empty() {
+                self.space_params.dt = STEP;
+                let mut wells = [SpaceWell { at: Vec3::ZERO, strength: 0.0, reach: 0.0 }; 8];
+                let wc = self.solver.wells.len().min(wells.len());
+                for (dst, src) in wells[..wc].iter_mut().zip(&self.solver.wells) {
+                    *dst = SpaceWell { at: src.at, strength: src.strength, reach: src.reach };
+                }
+                self.fleet.step(&self.space_params, &wells[..wc]);
+            }
             let ms = start.elapsed().as_secs_f32() * 1e3;
             // The first one after a change starts the mean again.
             self.step_ms += (ms - self.step_ms) * if self.step_ms == 0.0 { 1.0 } else { 0.05 };
@@ -517,6 +565,12 @@ impl Lab {
             }
         }
         self.ragdolls.render(renderer, k, |_, _| true);
+        for i in 0..self.fleet.len() {
+            let at = self.fleet.pos(i);
+            let rot = self.fleet.rot(i);
+            let m = Mat4::from_scale_rotation_translation(Vec3::splat(1.1), rot, at);
+            renderer.submit(MeshId::DroneGun, InstanceRaw::new(m, [0.75, 0.90, 1.0, 1.0]), at, 1.2);
+        }
         self.render_desks(renderer);
         // The chamber: its core and three hoops at the edge
         let core = Mat4::from_scale_rotation_translation(Vec3::splat(0.55), Quat::IDENTITY, CHAMBER.at);
@@ -597,6 +651,9 @@ impl Lab {
             return;
         }
         let _ = write!(text, "N GRAVITY {:.1}   Y ICE {}   I SLEEP {}", p.gravity, on(self.ice), on(p.sleep));
+        if !self.fleet.is_empty() {
+            let _ = write!(text, "   0G SHIPS {} (ASSIST {:.2})", self.fleet.len(), self.space_params.assist);
+        }
         if self.desks.slow {
             let _ = write!(text, "   SLOW MOTION");
         }
