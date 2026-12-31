@@ -28,7 +28,7 @@ The path is the folder where the engine is cloned; on the author's PC it is `../
 ## Building and Running: the Agent Does It, Without Asking
 Building, testing and opening the game are basic steps of any task. **Do them yourself, always, in the same turn**: do not ask for permission, do not hand commands to the author and do not leave "now build it" as a next step.
 
-1. **After pulling, changing branch or touching code**: build with `cargo build --profile iter`, run the tests of what changed (`cargo test --profile iter NAME`) and fix what fails.
+1. **After pulling, changing branch or touching code**: run `cargo check --all-targets` locally; **always run the full test suite in parallel on GitHub Actions (CI)** instead of spending local time on broad test runs (locally, run only narrow tests for what changed when needed, or let GitHub CI run them in parallel on the PR). Build with `cargo build --profile iter` when checking in-game or opening the executable.
 2. **Check it in the game**: `target/iter/wiel_rts.exe --headless --script X --exit-after-script --maps EMPTY_FOLDER`, and look at the captures and the `[console]` answers.
 3. **When the author wants to play or see it**: build first, then open `target/iter/wiel_rts.exe` with its window, on the map in question (`wiel_rts.exe bigcity`).
 4. **If a tool is missing**: look for it, install it if it is not there, and go on. Only ask when it needs administrator rights, money or a password.

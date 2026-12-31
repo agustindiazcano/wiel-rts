@@ -6,7 +6,7 @@ use glam::{Vec2, Vec3};
 
 use super::breach::passes;
 use super::{Town, FLOORS};
-use crate::game::models::town::panels::{panels, Panel, Stuff};
+use crate::game::models::town::panels::{panels, Stuff};
 use crate::game::models::town::Solid;
 
 /// Hard cap on simultaneous burning panels across the map.
@@ -267,34 +267,35 @@ impl Town {
         // 2. Radiate heat to neighboring panels (and downwind houses) while below MAX_FIRES.
         if self.ruins.fires.len() < MAX_FIRES {
             let fire_count = self.ruins.fires.len();
+            let mut blockers: Vec<wiel_engine::math::Aabb> = Vec::with_capacity(32);
+            let mut heated: Vec<(usize, f32)> = Vec::with_capacity(32);
             for fi in 0..fire_count {
                 let f = self.ruins.fires[fi];
                 let (bi, pn) = (f.building as usize, f.panel as usize);
                 let p = panels(self.buildings[bi].kind);
 
-                // Collect nearby non-combustible firebreak boxes in this building.
+                // Pre-filter nearby non-combustible firebreak boxes ONCE per fire (avoids O(P^2)).
                 let b = &self.buildings[bi];
                 let src_local = p.list[pn].middle();
-                let firebreak = |target_local: Vec3| -> bool {
-                    let dir = target_local - src_local;
-                    let dist = dir.length();
-                    if dist < 0.25 {
-                        return false;
-                    }
-                    let ray_dir = dir / dist;
-                    let Some(w) = b.wreck.as_ref() else { return false };
-                    p.list.iter().enumerate().any(|(k, r): (usize, &Panel)| {
-                        k != pn
+                let src_storey = p.list[pn].storey;
+                blockers.clear();
+                if let Some(w) = b.wreck.as_ref() {
+                    for (k, r) in p.list.iter().enumerate() {
+                        if k != pn
                             && !r.stuff.flammable()
                             && r.solid == Solid::Body
                             && w.hp[k] > 0.0
-                            && r.storey.abs_diff(p.list[pn].storey) <= 1
-                            && passes(&wiel_engine::math::Aabb { min: r.lo, max: r.hi }, src_local, ray_dir, dist)
-                    })
-                };
+                            && r.storey.abs_diff(src_storey) <= 1
+                            && src_local.clamp(r.lo, r.hi).distance_squared(src_local) <= SPREAD_IN * SPREAD_IN
+                        {
+                            blockers.push(wiel_engine::math::Aabb { min: r.lo, max: r.hi });
+                        }
+                    }
+                }
 
                 // Radiate inside the same building.
-                let mut heated: Vec<(usize, f32)> = Vec::new();
+                heated.clear();
+                let spread_sq = SPREAD_IN * SPREAD_IN;
                 for (m, r) in p.list.iter().enumerate() {
                     if m == pn || !r.stuff.flammable() || r.hp.is_infinite() {
                         continue;
@@ -304,12 +305,16 @@ impl Town {
                     }
                     let rm = r.middle();
                     let diff = rm - src_local;
-                    let d = diff.length();
-                    if d > SPREAD_IN {
+                    let d2 = diff.length_squared();
+                    if d2 > spread_sq {
                         continue;
                     }
-                    if firebreak(rm) {
-                        continue;
+                    let d = d2.sqrt();
+                    if d >= 0.25 && !blockers.is_empty() {
+                        let ray_dir = diff / d;
+                        if blockers.iter().any(|box_r| passes(box_r, src_local, ray_dir, d)) {
+                            continue;
+                        }
                     }
                     // Heat rises strongly to upper floors/ceilings; wind biases horizontally.
                     let rise = if diff.y > 0.4 { 1.45 } else if diff.y < -0.4 { 0.72 } else { 1.0 };
@@ -325,7 +330,7 @@ impl Town {
                     heated.push((m, gain));
                 }
                 if let Some(w) = self.buildings[bi].wreck.as_mut() {
-                    for (m, gain) in heated {
+                    for &(m, gain) in &heated {
                         w.heat[m] = (w.heat[m] + gain).min(1.5);
                         if w.heat[m] >= 1.0 {
                             to_ignite.push((bi, m));

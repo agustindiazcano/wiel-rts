@@ -21,6 +21,7 @@ const THINGS: [(&str, &[&str]); 6] = [
     ("BUILDINGS WITH INSIDES", &[
         "house_cream", "house_blue", "house_mint", "house_brick", "house_sand", "house_lilac",
         "flats", "market", "police_station", "hospital", "large_hospital", "burger_bar", "gas_station", "gas_canopy",
+        "shed", "barn", "church", "factory",
     ]),
     ("COUNTRY HOUSES", &[
         "cabin_1", "cabin_2", "cabin_3", "cabin_4", "cabin_5", "cabin_6",
