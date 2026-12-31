@@ -155,3 +155,33 @@ Three 120-frame repeats per variant at four threads, with 1,000 active hostiles,
 | 128 | 407 | 77.3 (58.3–80.4) | 6.74 | 12.63 | 15.53 / 17.70 |
 
 The second workload used four groups of 250 infected. With bodies off the ground the game follows its heap-aware physics path. The measured parallel call count was zero in all twelve windows. Those FPS differences cannot be attributed to the scheduler. Per-worker finish times and an uneven workload that actually enters the kernel remain open. No evidence yet justifies adding stealing queues.
+
+## P5 crowd concurrency (2026-12-31)
+
+No adaptive policy retained. The short fixed sweep favored one thread for total frame pacing. Four threads finished the range kernel faster. The sustained controller trial did not isolate a repeatable whole-frame gain. The shipped worker policy stays unchanged.
+
+### Fixed sweep
+
+1,000 active hostiles on Earth with 364 in the frustum, Toaster, 120 frames per window. Three repeats in one process in forward, reverse and mixed order. All sent 243,901 B/frame with 1,228 MiB resident and 1,359 MiB peak process WS. Only the separation range worker count changed. One thread ran the entire range after the same grid build.
+
+| Threads including caller | FPS (range) | Kernel µs | CPU update ms | GPU ms | p95 / p99 ms |
+|---|---|---|---|---|---|
+| 1 | 92.6 (85.6–106.0) | 824 | 6.46 | 10.45 | 12.27 / 14.01 |
+| 2 | 89.2 (84.9–90.6) | 585 | 6.56 | 10.73 | 14.19 / 15.60 |
+| 3 | 86.2 (83.0–88.5) | 481 | 6.74 | 11.07 | 14.02 / 15.70 |
+| 4 | 84.0 (81.6–84.7) | 443 | 7.10 | 11.32 | 15.24 / 16.78 |
+
+### Warm runs
+
+After warmup, alternate fixed one-thread and adaptive ranges in ABBAAB order. Each block includes at least 50 timed seconds. Each workload runs for over five measured minutes across both policies. Reset hostiles between 240-frame windows. Fight with 18 allies on Earth or move from the same starting point with 500 hostiles on Big City. Report medians of window statistics, including medians of window percentiles. Duration is estimated from frame counts and rounded FPS. For travel this measures repeated short crossings. State outside the wave, such as accumulated rewards, persists. This is a policy screen, not a deterministic replay.
+
+An external sandbox driver averaged the last three adaptive windows of update and GPU time. Above a 15% difference it added one thread if CPU update took longer or removed one if GPU time was higher. Start at four, clamp to one through four, wait three windows between adjustments. Changes apply between jobs. This driver exercises only crowd range dispatch.
+
+| Scene | Policy | Timed s | Changes | Active / frustum | FPS | CPU ms | GPU ms | p95 ms | p99 ms | WS MiB | B/frame |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| combat | fixed | 160.2 | 0 | 1000 / 358 | 58.30 | 9.98 | 15.93 | 20.66 | 154.34 | 1206 | 396286 |
+| combat | adaptive | 157.6 | 3 | 1000 / 359 | 53.60 | 10.65 | 17.03 | 24.70 | 45.79 | 1206 | 396622 |
+| travel | fixed | 154.4 | 0 | 500 / 8 | 93.25 | 5.23 | 9.32 | 15.54 | 20.77 | 1172 | 153016 |
+| travel | adaptive | 152.8 | 3 | 500 / 8 | 85.10 | 5.80 | 9.88 | 16.88 | 31.61 | 1172 | 153390 |
+
+The controller stepped down from four threads to one in each workload and stayed there. Travel p95 and p99 worsened. Combat p99 improved but p95 and median throughput worsened. Differences after convergence include run-to-run noise. No basis for changing the default or claiming energy savings. The next target is the main render pass, particularly on TOWN.
