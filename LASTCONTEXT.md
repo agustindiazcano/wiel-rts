@@ -2,6 +2,16 @@
 
 > **Last updated**: 2026-12-31
 
+## More cover: stationary vehicles, windows, corners, rubble and craters (2026-12-31, branch `feat/more-cover`)
+- Step 5 of phase 2. Extended `src/game/cover.rs`, `src/game/world.rs`, `src/game/world/town.rs`, `src/game/world/town/breach.rs`, `src/game/soil.rs`, `src/game/squad.rs`, and `src/game/zombie.rs` with zero per-frame heap allocations:
+  - **Stationary vehicles (`Holder::Vehicle`)**: `cover::find`, `cover::find_hide`, and `cover::shelter` now evaluate all stationary non-queued `World::hulls` using their exact rotated hull OBB (low/medium shoot-over along cars, corner peeks around tall trucks/APCs/tanks); `Spot::stands` + `squad.rs` immediately release cover whenever a vehicle starts moving; `World::static_shields` separates static boxes from hulls while preserving `World::shields` for `lean.rs`/`drill.rs`; enemy riflemen bullet traces (`zombie.rs`) now block against any stationary hull.
+  - **Building & wall corners**: fixed narrow-pillar corner peeking to both sides, added oblique step-out probing (`0.36..1.25 m`) clearing the corner for squad cover, and added spatially-filtered `Town::grounded_near`.
+  - **Building windows (`Holder::Window`)**: added `cover::find_window` for soldiers inside `TOWN`/`SNOW TOWN`/`HOSPITAL SIEGE`/made-map buildings on any floor, multi-floor sill/wall `cover::shelter` via `Town::bodies`, and automatic invalidation when a window is blown out.
+  - **Rubble heaps**: lowered `Town::low_walls` minimum height to `0.55 m` (`cover::LOW`) so collapsed building rubble heaps serve as low/medium cover.
+  - **Craters (`Holder::Crater`)**: mirrored active `Soil::ground.craters()` into `World::craters` (pre-allocated), added crater rim cover in `cover::find`/`find_hide`, crater rim ray occlusion in `cover::shelter`, and `relief` checks in `Spot::stands`.
+- Added 5 unit tests in `cover::tests` covering all five cover sources, added `sandbox/more_cover_tour.txt`, updated `docs/TACTICS.md`, `AGENTS.md` (parallel GitHub CI testing rule), `PENDING.md`, and `LASTCONTEXT.md`.
+- Next: step 6 (suppression and morale, behind a toggle until approved).
+
 ## Stage 5: 500/2,000-enemy profiling and C-kernel candidate audit (2026-12-31, branch `perf/c-kernels-500-2000`)
 - Added `stage5_profile` (`#[ignore]` in `src/game/zombie.rs`) to profile all Stage 5 candidates on `wiel_physics v0.1.30` (`--profile iter`):
   - **500 & 2,000 enemies**: total `ZombieManager::update` median `2.904 ms` (500) / `11.157 ms` (2,000) on the quieter run (vs `4.331 ms` / `15.234 ms` pre-C17), with C17 AVX2 `crowd_sep` taking `0.537–0.550 ms` (500) and `2.318–2.869 ms` (2,000). Remaining time is tactical AI/steering kept 100% in Rust.

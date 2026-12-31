@@ -814,7 +814,7 @@ impl Town {
             return;
         }
         for b in self.buildings.iter().filter(|b| b.wreck.is_some() && b.holds(p, radius)) {
-            for s in self.boxes(b, 0..1).filter(|s| !s.step && s.aabb.min.y < b.base + 0.3 && s.aabb.max.y > b.base + 0.6 && s.aabb.max.y < b.base + 1.7) {
+            for s in self.boxes(b, 0..1).filter(|s| !s.step && s.aabb.min.y < b.base + 0.4 && s.aabb.max.y > b.base + 0.55 && s.aabb.max.y < b.base + 1.7) {
                 f(&s.aabb);
             }
         }

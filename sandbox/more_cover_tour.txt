@@ -1,0 +1,61 @@
+# More cover (Step 5): stationary vehicles, building corners, windows, rubble heaps and craters.
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/more_cover_tour.txt
+map earth
+skip
+quiet
+god on
+tod day
+gfx medium
+fixeddt 0.02
+# 1. Crater cover on EARTH OUTPOST
+allies off
+allies 4 rifle
+tp 22 0
+frames 10
+explode 26 0 7 320
+frames 20
+soldiers 5 26
+cam command
+frames 160
+tactics
+screenshot sandbox/out/more_cover_1_crater.png
+# 2. Stationary vehicles in the TOWN car park
+drill cars still
+cam command
+frames 240
+tactics
+screenshot sandbox/out/more_cover_2_cars.png
+# 3. Window cover inside the TOWN flats
+drill house still
+cam command
+frames 240
+tactics
+screenshot sandbox/out/more_cover_3_windows.png
+# 4. Building corners on TOWN street
+drill street still
+cam command
+frames 240
+tactics
+screenshot sandbox/out/more_cover_4_corners.png
+# 5. Rubble heap cover from a blasted building on TOWN
+map town
+skip
+quiet
+god on
+allies off
+allies 4 rifle
+tp -14 -20
+frames 10
+explode -20 -20 7 900
+explode -20 -18 7 900
+frames 120
+soldiers 5 28
+cam command
+frames 180
+tactics
+screenshot sandbox/out/more_cover_5_rubble.png
+# Plain TOASTER check
+gfx toaster
+frames 5
+screenshot sandbox/out/more_cover_6_toaster.png
+quit
