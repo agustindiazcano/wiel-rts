@@ -93,6 +93,20 @@ impl World {
                 _ => {}
             }
         }
+        // Lamp props placed directly from the palette cast real light around them.
+        for p in self.props.iter().filter(|p| !p.is_removed()) {
+            let (up, color, radius, intensity) = match p.mesh {
+                MeshId::Lantern => (3.35, [1.0, 0.78, 0.42], 13.0, 2.2),
+                MeshId::StreetLamp => (5.2, [1.0, 0.86, 0.62], 18.0, 2.6),
+                _ => continue,
+            };
+            self.spill_lights.push(SpillLight {
+                pos: p.transform.position + Vec3::Y * (up * p.transform.scale.y),
+                color,
+                radius,
+                intensity,
+            });
+        }
     }
 
     /// Changes the ground with `f`; the objects and the buildings on it go up and down with it.
@@ -211,7 +225,13 @@ impl World {
                 if self.town.as_ref().is_some_and(|t| t.buildings.iter().any(|b| b.holds(p, 0.5))) {
                     continue;
                 }
-                if crate::game::models::decks::covers(p, 0.8) {
+                if crate::game::models::decks::covers(p, 0.8)
+                    || self.props.iter().any(|q| {
+                        !q.is_removed()
+                            && crate::game::models::studio_props::deck(q.mesh)
+                                .is_some_and(|d| crate::game::models::decks::covers_prop(d, q.xz(), q.yaw(), q.transform.scale.x, p, 0.8))
+                    })
+                {
                     continue;
                 }
                 let (pos, rot) = on_slope(p, roll(4) * 6.28);
@@ -262,13 +282,13 @@ mod tests {
         let mut made = Made::new(0, recipe);
         let kinds = KINDS.iter().filter(|k| matches!(k.what, What::Building(..)));
         for (n, k) in kinds.enumerate() {
-            let at = Vec2::new((n % 6) as f32 * 76.0 - 190.0, (n / 6) as f32 * 84.0 - 170.0);
+            let at = Vec2::new((n % 6) as f32 * 76.0 - 190.0, (n / 6) as f32 * 72.0 - 180.0);
             made.plan.marks.push(Mark::new(k, at + 0.3, n as f32 * std::f32::consts::FRAC_PI_2));
         }
         let raw = made.land.heights.clone();
         let mut world = World::made(made);
         let town = world.town.as_ref().unwrap();
-        assert_eq!(town.buildings.len(), 30);
+        assert_eq!(town.buildings.len(), 34);
         let (low, high) = town.buildings.iter().fold((f32::MAX, f32::MIN), |(a, b), t| (a.min(t.base), b.max(t.base)));
         assert!(high - low > 4.0, "they are not on hills: {low} {high}");
         for b in &town.buildings {
@@ -329,5 +349,50 @@ mod tests {
         assert!(!world.walkable(Vec2::new(-20.0, 0.0)) && world.walkable(Vec2::ZERO));
         let shore = world.resolve_circle(Vec2::new(-20.0, 0.0), 0.4);
         assert!(world.walkable(shore) && shore.distance(Vec2::new(-20.0, 0.0)) < 14.0, "{shore}");
+    }
+
+    #[test]
+    fn lantern_prop_casts_spill_light_and_bridge_hides_editor_grass() {
+        set_ground_profile(GroundProfile::Custom);
+        let mut world = World::made(Made::new(0, Recipe { size: Size::Small, shape: Shape::Flat, ground: Ground::Grass, seed: 2 }));
+        assert!(world.spill_lights.is_empty());
+        world.props.push(kit("lantern").unwrap().build(Vec2::new(6.0, 4.0)));
+        world.light_up();
+        assert_eq!(world.spill_lights.len(), 1);
+        assert!((world.spill_lights[0].pos.x - 6.0).abs() < 1e-3 && world.spill_lights[0].pos.y > 2.5);
+
+        // Even with decks cleared (editor mode), grass tufts over a bridge prop are suppressed.
+        crate::game::models::decks::clear();
+        let deck = crate::game::models::studio_props::deck(MeshId::WoodBridge).unwrap();
+        assert!(crate::game::models::decks::covers_prop(deck, Vec2::ZERO, 0.0, 1.0, Vec2::new(0.0, 2.0), 0.8));
+        assert!(!crate::game::models::decks::covers_prop(deck, Vec2::ZERO, 0.0, 1.0, Vec2::new(10.0, 2.0), 0.8));
+    }
+
+    #[test]
+    fn vehicle_crosses_wood_bridge_over_river() {
+        set_ground_profile(GroundProfile::Custom);
+        let mut made = Made::new(0, Recipe { size: Size::Small, shape: Shape::Flat, ground: Ground::Grass, seed: 3 });
+        // Dig a river channel along X (z in -4..4) with banks at y = 1.6 m.
+        made.land.heights.fill(1.6);
+        let river = made.land.around(Vec2::ZERO, 6.0).unwrap();
+        made.land.alter(river, |p, h, g| if p.y.abs() < 3.8 { (-1.6, g) } else { (h, g) });
+        let mut world = World::made(made);
+        let mut bridge = kit("bridge_wood").unwrap().build(Vec2::ZERO);
+        bridge.shift(Vec3::new(0.0, 0.0, 0.0));
+        world.props.push(bridge);
+        world.index_colliders();
+        // Activate decks as in play mode and verify terrain_height carries a vehicle across.
+        let deck = crate::game::models::studio_props::deck(MeshId::WoodBridge).unwrap();
+        crate::game::models::decks::clear();
+        crate::game::models::decks::lay(deck, Vec2::ZERO, 0.0, 0.0, 1.0);
+        // Sample the wheel track of a Humvee (track half-width ~1.0 m) from south bank (+8) to north bank (-8).
+        for step in -8..=8 {
+            let z = step as f32;
+            for side in [-0.95f32, 0.0, 0.95] {
+                let h = terrain_height(side, z);
+                assert!(h > 1.2, "wheel at ({side}, {z}) dipped into river: y={h}");
+            }
+        }
+        crate::game::models::decks::clear();
     }
 }

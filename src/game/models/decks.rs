@@ -119,6 +119,15 @@ pub fn covers(p: Vec2, wide: f32) -> bool {
     found
 }
 
+/// Same footprint check against a single deck prop (used while editing, when `decks` is cleared).
+pub fn covers_prop(deck: &Deck, at: Vec2, yaw: f32, scale: f32, p: Vec2, wide: f32) -> bool {
+    let Some(&(end, _)) = deck.line.last() else { return false };
+    let (sin, cos) = yaw.sin_cos();
+    let (dx, dz) = (p.x - at.x, p.y - at.y);
+    let (across, along) = ((dx * cos - dz * sin).abs(), (dx * sin + dz * cos).abs());
+    (deck.half * scale - across).min(end * scale - along) >= -wide
+}
+
 /// Whether somebody can stand there because of a deck, or cannot because of its border. `None`: the ground decides.
 pub fn footing(ground: f32, p: Vec2) -> Option<bool> {
     let mut found = None;

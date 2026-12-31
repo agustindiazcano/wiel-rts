@@ -184,7 +184,7 @@ pub const SETTINGS: [Setting; 13] = [
     setting("BUILDING", &["OFF", "ON"], 0),
 ];
 
-const KIND_COUNT: usize = 120;
+const KIND_COUNT: usize = 124;
 
 /// Something placed on the map that is not an object.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -355,6 +355,10 @@ pub const KINDS: [Kind; KIND_COUNT] = [
     kind("burger_bar", "BURGER BAR", What::Building(House::Burger, [1.0; 3])),
     kind("gas_station", "GAS STATION", What::Building(House::Station, [1.0; 3])),
     kind("gas_canopy", "GAS PUMPS", What::Building(House::Canopy, [1.0; 3])),
+    kind("shed", "SHED", What::Building(House::Shed, [1.0; 3])),
+    kind("barn", "BARN", What::Building(House::Barn, [1.0; 3])),
+    kind("church", "CHURCH", What::Building(House::Church, [1.0; 3])),
+    kind("factory", "FACTORY", What::Building(House::Factory, [1.0; 3])),
 ];
 
 impl Kind {
