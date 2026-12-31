@@ -87,6 +87,7 @@ commands (one per line, '#' comments):
   gpucull on|off               leaves out on the GPU what others hide (off by default)
   dumpscene DIR                export the frame for bench/realmap
   bench SECONDS [FILE.csv]     frame pacing, CPU and (with --gpu-timing) GPU pass times
+  benchframes N [FILE.csv]     same measurements over 1 to 100000 frames
   allocs [FRAMES] [EVERY]      heap allocations per frame, and who makes one of every EVERY (feature alloc-meter)
   plants simple|detailed       trees and palms of PHOTOREAL: those of TOASTER or their own (default)
   abshaders ROUNDS DIR..       GPU time of shader folders, interleaved (use --gpu-timing --novsync)
@@ -248,6 +249,7 @@ pub struct DebugConsole {
     pub quit: bool,
     exit_when_done: bool,
     bench_left: f32,
+    bench_count: Option<usize>,
     bench_frames: Vec<FrameSample>,
     bench_csv: Option<PathBuf>,
     ab: Option<AbTest>,
@@ -310,6 +312,7 @@ impl DebugConsole {
             quit: false,
             exit_when_done,
             bench_left: 0.0,
+            bench_count: None,
             bench_frames: Vec::new(),
             bench_csv: None,
             ab: None,
@@ -330,7 +333,13 @@ impl DebugConsole {
             prev.frame = frame_dt * 1000.0;
             // The wait for the display closes a frame, after its sample was stored.
             prev.cpu.acquire = renderer.timings.acquire;
-            self.bench_left -= frame_dt;
+            if let Some(limit) = self.bench_count {
+                if self.bench_frames.len() >= limit {
+                    self.bench_left = 0.0;
+                }
+            } else {
+                self.bench_left -= frame_dt;
+            }
         }
         if self.bench_left <= 0.0 {
             self.report_bench();
@@ -393,7 +402,8 @@ impl DebugConsole {
             1000.0 / low1.max(1e-6),
         );
         println!(
-            "[console] pacing p50_ms={p50:.2} p99_ms={:.2} p999_ms={:.2} max_ms={:.2} hitches={} frame_jitter_ms={frame_jitter:.2} step_jitter_ms={step_jitter:.2}",
+            "[console] pacing p50_ms={p50:.2} p95_ms={:.2} p99_ms={:.2} p999_ms={:.2} max_ms={:.2} hitches={} frame_jitter_ms={frame_jitter:.2} step_jitter_ms={step_jitter:.2}",
+            at(0.95),
             at(0.99),
             at(0.999),
             frames.first().map_or(0.0, |f| f.frame),
@@ -819,6 +829,8 @@ impl DebugConsole {
                 return true;
             }
             "stats" => {
+                let (active, in_view) = game.zombies.bench_population(&game.camera);
+                println!("[console] workers={} active_hostiles={active} in_frustum={in_view}", super::workers());
                 #[cfg(feature = "cpu-assist")]
                 println!("[console] assist_active={} occluded={}", renderer.cpu_assist_active(), renderer.occluded_instances());
                 let p = game.player.position;
@@ -860,10 +872,13 @@ impl DebugConsole {
                     mb(gpu.dynamic)
                 );
             }
-            "bench" => {
+            "bench" | "benchframes" => {
+                self.bench_count = (parts[0] == "benchframes").then(|| {
+                    parts.get(1).and_then(|s| s.parse::<usize>().ok()).unwrap_or(300).clamp(1, 100_000)
+                });
                 self.bench_left = num(1).unwrap_or(5.0).max(0.1);
                 self.bench_frames.clear();
-                self.bench_frames.reserve(20_000);
+                self.bench_frames.reserve(self.bench_count.unwrap_or(20_000));
                 self.bench_csv = parts.get(2).map(PathBuf::from);
                 return true;
             }

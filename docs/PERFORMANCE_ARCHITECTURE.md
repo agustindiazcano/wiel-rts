@@ -55,3 +55,43 @@ After P4, benchmark fixed counts of 1, 2, 3 and 4 threads including the caller. 
 For each phase report revision, scenario, baseline, variant, active and visible counts, CPU/GPU times, p95/p99, peak memory, correctness evidence and keep/revert decision in this document. Require a repeatable gain beyond baseline variation without a material regression in control scenes. Update [PENDING.md](../PENDING.md) and [LASTCONTEXT.md](../LASTCONTEXT.md).
 
 Report simulation capacity, visible density and traversable area separately. A larger world with the same visible radius can still increase grid scans, navigation cost and residency. Test larger grids at constant local density before claiming map-size gains. Changing spawn caps or map dimensions is a separate gameplay decision. The 10,000-body results in [PHYSICS.md](PHYSICS.md) exclude the cost of running and drawing a full battle.
+
+## P0 measurements on the UHD 620 (2026-12-31)
+
+Game 39cdc24 on b900877, local engine a744d05 based on v0.1.33. Windows, i5-8365U, 32 GB shared system RAM, Intel 31.0.101.2135 Vulkan, Balanced power plan, four physics threads including the caller. Release with bench-seed, default seed 0, fixed 16 ms simulation steps, no frame cap, audio off, empty maps, 1280 × 720. This measures headless throughput, excluding display presentation.
+
+Run sandbox/bench_shared.txt in a fresh process three times. Each row gives the median of three run summaries with the FPS range. Each sample has 120 frames, or 360 on the short city crossing. A and B suffixes identify identical settings before and after a detail change in the same process. Each graphics comparison uses a frozen scene. The city jump row covers recovery after the first frame. It does not measure teleport latency. Cold startup and the initial block build are excluded from steady-state throughput.
+
+Update, GPU, main GPU pass and percentiles are milliseconds. GPU timestamps arrive asynchronously. CPU and GPU overlap. WS is the resident snapshot before measurement. The frustum count tests fighting hostiles against body spheres and includes occluded actors. Active counts exclude wounded units and allies. The market starts with twelve allies, and the city has ten. The [trial data](PERFORMANCE_P0.csv) include instances, draw calls, per-run peak working set and logical write paths. The GPU column in the table sums pass times. In the CSV, total denotes this sum and gpu_mb is the renderer's memory estimate.
+
+| Scenario | Active / frustum | FPS (range) | Update | GPU | Main | p50 | p95 | p99 | WS MiB | B/frame |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Earth control | 0 / 0 | 74.1 (50.9–74.9) | 0.22 | 12.83 | 12.30 | 12.15 | 19.38 | 23.57 | 1353 | 62536 |
+| Earth 100 | 100 / 38 | 81.4 (65.0–83.0) | 2.12 | 11.88 | 11.18 | 11.54 | 15.08 | 18.26 | 1353 | 79999 |
+| Earth 500 | 500 / 161 | 54.9 (51.4–58.7) | 6.97 | 16.22 | 15.15 | 13.76 | 20.97 | 34.08 | 1354 | 153510 |
+| Earth 1000 | 1000 / 368 | 60.8 (46.2–69.5) | 9.47 | 14.74 | 13.15 | 14.27 | 21.86 | 23.00 | 1227 | 237107 |
+| Earth 2000 | 2000 / 719 | 52.5 (48.8–53.4) | 11.46 | 17.15 | 14.75 | 16.85 | 23.31 | 27.63 | 1236 | 404854 |
+| Cluster 500 | 500 / 500 | 59.4 (49.2–83.1) | 4.56 | 16.16 | 14.06 | 15.36 | 24.48 | 27.48 | 1244 | 408457 |
+| Frozen Toaster A | 500 / 500 | 62.4 (59.7–77.1) | 0.00 | 15.34 | 13.29 | 14.87 | 20.90 | 27.25 | 1244 | 405656 |
+| Frozen Classic | 500 / 500 | 26.8 (19.8–46.3) | 0.00 | 36.15 | 32.53 | 31.49 | 46.65 | 59.41 | 1281 | 409240 |
+| Frozen Toaster B | 500 / 500 | 51.7 (49.5–76.7) | 0.00 | 18.51 | 16.38 | 15.73 | 20.42 | 25.83 | 1283 | 405656 |
+| Low shadows 1024 A | 500 / 500 | 23.1 (20.4–28.3) | 0.00 | 41.75 | 31.10 | 42.53 | 57.55 | 80.22 | 1446 | 407632 |
+| Low shadows 2048 | 500 / 500 | 20.7 (19.3–20.8) | 0.00 | 46.68 | 35.60 | 46.63 | 60.57 | 89.33 | 1478 | 407632 |
+| Low shadows 1024 B | 500 / 500 | 15.2 (14.3–24.4) | 0.00 | 63.53 | 50.18 | 52.90 | 69.63 | 469.81 | 1478 | 407632 |
+| Town market | 120 / 52 | 26.5 (16.7–32.1) | 5.82 | 36.75 | 35.57 | 31.89 | 45.26 | 398.35 | 1411 | 419549 |
+| Empty stationary | 0 / 0 | 76.5 (42.2–156.3) | 0.76 | 10.75 | 10.27 | 8.05 | 22.11 | 64.28 | 1441 | 134304 |
+| Empty cross | 0 / 0 | 97.6 (70.0–150.7) | 0.50 | 9.64 | 9.09 | 8.43 | 14.01 | 19.74 | 1441 | 135746 |
+| Empty jump | 0 / 0 | 153.4 (129.7–188.7) | 0.50 | 6.34 | 5.80 | 6.47 | 7.91 | 9.23 | 1441 | 128828 |
+| City stationary | 0 / 0 | 112.9 (87.1–130.9) | 2.23 | 8.65 | 8.05 | 8.89 | 10.39 | 12.44 | 1444 | 148293 |
+| City cross | 0 / 0 | 101.8 (73.7–103.9) | 2.58 | 9.50 | 8.91 | 8.54 | 12.06 | 14.03 | 1444 | 150149 |
+| City jump | 0 / 0 | 187.2 (118.9–195.3) | 1.01 | 5.09 | 4.65 | 5.22 | 6.30 | 7.63 | 1444 | 128678 |
+
+The profiling binary used local counters and inactive experimental switches. The game PR keeps the published tag. With engine PR #81 and upload-meter enabled locally, drain uploads::take() before the window and after each submitted frame. B/frame sums payload lengths for the staging belt and explicit buffer and texture writes. This excludes mapped initialization, GPU copies, driver overhead and physical bandwidth. The experimental build reserves extra scratch for queue and buffer comparisons even with switches off. Treat memory numbers as profiling-build observations. The crowd job counter includes the frame that closes the timing window.
+
+The sandbox spawn command bypasses wave pacing. Regular waves add up to four per frame, subject to map rules. Fortress and Normandy limit additional soldiers to 32 and the open-wave size is capped at 110. These are separate from simulation capacity. No caps changed.
+
+Allocation control with the iter alloc-meter build and sandbox/allocs.txt covered 2,400 frames. All six medians were zero. Game maxima in Toaster / Classic were 10 / 223 on Earth, 7 / 2 on Big City and 0 / 0 on Town. Engine and wgpu allocations are counted separately. Zero median does not establish zero allocations on every frame.
+
+The legacy squad, big_maps and bigcity scripts also ran in release, but overlapped compilation. Exclude those numbers from acceptance. On the long crossing all ten worst frames reported loading=false, with up to 590 ms in submit. Rerun without compilation before attributing the stalls. A short run cannot establish sustained capacity, energy use or performance on discrete GPUs.
+
+**Decision.** In the three short dispersed trials, 2,000 was the highest count tested under 33.33 ms p95 (23.31, 28.25 and 21.90 ms). No nonzero count stayed within 16.67 ms p95 on all repeats. The market main pass consumed a median 35.57 ms against 5.82 ms for CPU update. Investigate the main pass before predicting benefits from CPU scheduling. Shadow resolution alone did not reliably meet either budget. The repeated 1024 control drifted materially. Peak working set ranged from 1,475 to 1,513 MiB. This is a baseline with no claimed speedup.

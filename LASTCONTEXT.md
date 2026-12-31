@@ -3,9 +3,11 @@
 > **Last updated**: 2026-12-31
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
 
-## Performance planning (2026-12-31)
+## P0 baseline (2026-12-31)
 
-Added [performance architecture and rollout](docs/PERFORMANCE_ARCHITECTURE.md) to the agent guide and execution plan. P0 is next in [PENDING.md](PENDING.md). This is a documentation milestone. The existing physics measurements cover individual kernels. Full-game capacity and the proposed changes remain unmeasured.
+Game PR #171 adds seeded fixed-frame measurements. Engine PR #81 meters logical writes and guards the shared physics job against concurrent dispatch after a zero-G parity failure. CI passed after the fix. The tag is unchanged. See [results and limitations](docs/PERFORMANCE_ARCHITECTURE.md) and [57 measurements](docs/PERFORMANCE_P0.csv).
+
+The highest tested dispersed population was 2,000 active hostiles. All three short trials met 33.33 ms p95. No tested population consistently met 16.67 ms. TOWN market was dominated by its main GPU pass. The six allocation medians were zero, with a peak of 223. No merge or release.
 
 ## Current Baseline (`main` at `15ab186`)
 - **Engine**: `wiel-engine` pinned to `v0.1.33` (includes `wiel_physics` C17 AVX2/SSE2/scalar workspace crate, multithreaded worker pool, `192×108` HiZ CPU occlusion, 4-wide static `Bvh4`, and PBR asset Steep POM + soft self-shadowing).

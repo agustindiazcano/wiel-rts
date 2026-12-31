@@ -3881,6 +3881,22 @@ impl ZombieManager {
         self.death_timer.len()
     }
 
+    /// Sandbox snapshot only. A body sphere in the frustum can still be occluded.
+    pub fn bench_population(&self, camera: &wiel_engine::camera::TacticalCamera) -> (usize, usize) {
+        let view = camera.frustum();
+        let mut active = 0;
+        let mut inside = 0;
+        for i in 0..self.count_all() {
+            if self.fights(i) {
+                active += 1;
+                let (x, z) = (self.pos_x[i], self.pos_z[i]);
+                let center = Vec3::new(x, terrain_height(x, z) + self.lift[i] + self.scale[i], z);
+                inside += usize::from(view.contains_sphere(center, self.scale[i]));
+            }
+        }
+        (active, inside)
+    }
+
     pub fn is_alive(&self, i: usize) -> bool {
         i < self.death_timer.len() && self.fights(i)
     }
