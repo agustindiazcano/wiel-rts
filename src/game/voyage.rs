@@ -101,7 +101,6 @@ impl Voyage {
         (self.on, self.landed, self.crossing) = (true, false, None);
     }
 
-    #[cfg(test)]
     pub fn crossing(&self) -> bool {
         self.crossing.is_some()
     }
@@ -463,6 +462,20 @@ mod tests {
         game.input.handle_key(key, true);
         run(game, seconds);
         game.input.handle_key(key, false);
+    }
+
+    #[test]
+    fn dropship_cannon_fires_in_space_and_respects_cooldown() {
+        let mut game = aboard_ship();
+        game.take_controls(0);
+        assert!(game.jump_voyage("space", 40));
+        game.input.left_down = true;
+        game.step(0.016, 1280.0, 720.0);
+        assert!(!game.effects.tracers.is_empty());
+        let delay = game.vehicles.list[0].cannon_delay;
+        assert!(delay > 0.0);
+        game.step(0.016, 1280.0, 720.0);
+        assert!(game.vehicles.list[0].cannon_delay < delay);
     }
 
     #[test]

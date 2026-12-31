@@ -2,6 +2,10 @@
 
 > **Last updated**: 2026-12-31
 
+## Squad control and infected behavior (2026-12-31)
+
+- See [CONTROLS.md](CONTROLS.md) for squad selection, hero recovery and dropship controls. The infected behavior plan is in [docs/ENEMIES.md](docs/ENEMIES.md). Run `sandbox/squad_control_tour.txt` to inspect a wounded hero, direct control and the cockpit in space. Unit marks no longer count against the agent prop budget.
+
 ## Texture Lab (2026-12-31)
 
 - Launch with `texturelab`. From spawn, the north rows show Banana Pro, spectral and organic surfaces in order. The south pads show 26 editor grounds and 18 engine materials. Press R to reload and T to change lighting.

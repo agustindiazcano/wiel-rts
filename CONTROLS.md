@@ -62,7 +62,7 @@ Nobody lifts what they stand on, and stacked crates hold whoever climbs them. So
 
 What you carry weighs: up to 45 kg, and the heavier it is, the slower you walk and the shorter it flies. The HUD shows the weight of what is in front of you. With something in your hands you cannot shoot, run or dash. Bodies up to 125 kg go over the shoulder and up to 175 kg can be dragged; dragging is slower, but it leaves one hand for a pistol. A thrown crate, drum or body hurts whoever it hits, and wherever a crate or a drum stops it is as solid as before: it gives cover and blocks the way.
 
-With somebody of the squad on their feet, you do not die at once: you fall wounded for 45 s, less with each hit, and the medic comes for you, or the closest companion. You can crawl slowly, and `V` still commands the squad. You die if nobody is left who can come. The wounded of the squad crawl to cover by themselves, and stop when somebody reaches them.
+The original hero remains revivable while a squad member can fight. If you fall, crawl to safety or press `V` and choose a rescuer. A medic or another teammate can revive you. If a different soldier dies under direct control, command passes to a survivor. Losing the last combat-capable squad member ends the battle. Mission objectives still apply.
 
 Some hostiles leap and throw you down. The more there are on top, the heavier they are and the harder they landed, the longer it takes to throw them off; companions free you by killing or shoving them.
 
@@ -117,7 +117,7 @@ If an infected bites you, use a medkit from the inventory (`I`) or stay close to
 | Shop | `B` or `Tab` |
 | Throw off whoever holds you down | Tap `Space` |
 | Crawl while you lie wounded | `W` `A` `S` `D` |
-| Give up while you lie wounded | Hold `R` |
+| Give up while controlling a wounded non-hero soldier | Hold `R` |
 | Start again after dying | `R` or `Enter` |
 
 | Key | Weapon | Price |
@@ -212,9 +212,12 @@ Your flashlight turns on by itself on dark maps; the squad's start off. In the c
 | How the squad follows you: by bounds (it keeps its cover and runs to the next one when you get away), stay, or close (step by step) | `F4` |
 | How far you get before it moves: 15, 20 or 25 m | `Shift` + `F4` |
 | Have them follow you again | `F3` (the selected ones, or everybody if nobody is selected) |
-| Take control of the selected soldier | `Enter` |
+| Take direct control by rank | `C` |
+| Take control by proximity to the selection center | `Enter` |
 
-With several selected, `Enter` gives you control of one and the others go with you; the ones you did not select stay where they are (`F3` calls them back). Each soldier has their own health, weapons and grenades. Gold and experience are shared by all. To go back to the officer, select them and press `Enter`. If the soldier you control dies, you lose.
+Press `V`, select soldiers, then press `C` to control the highest-ranking available soldier in first person. The original hero takes precedence over other officers, then enlisted soldiers. Among tied candidates the current soldier keeps command if selected. Otherwise the soldier nearest the group center leads. Only the other selected soldiers follow. Unselected soldiers keep their orders or hold position. Use `F3` to call them back.
+
+Each soldier keeps their own health, weapons and grenades. Gold and experience are shared. Select the hero and press `C` to return to them after revival. With no squad selection, `C` cycles the camera views.
 
 ### Orders without leaving your view (`J`)
 Works in first person, over the shoulder and in the free third person, and the game does not stop. While it is on, the left button is for orders and not for shooting.
@@ -254,7 +257,7 @@ By themselves, soldiers short of ammo (one spare magazine or less, or two and th
 | Have them advance standing and running | Double right click on the place |
 | Crouch the selected soldiers | `X` (again to stand them up) |
 | Selected soldiers prone | `Z` (again to stand them up) |
-| Take control of the selected unit, also a vehicle | `Enter` |
+| Take control of the selected unit, including a vehicle | `C` or `Enter` |
 | Have the camera follow the selection | `F` (again, or moving the camera, releases it) |
 | Hold position, keeping the cover they have | `H` |
 | Let them go up to closer cover on their own, or not | `Shift` + `H` |
@@ -392,6 +395,7 @@ On RED MESA and TERRAFORMATION you can also drive the bulldozer, the rover and t
 | Open or close the ramp | `R` (only on the ground) |
 | Get straight to the controls, or out | `X` |
 | Fly | `W/S` forward and back, `A/D` turn, `Q/E` strafe, `Space` up, `Shift` down |
+| Fire the fixed forward cannon from the pilot or copilot seat | Hold the left mouse button and aim with the ship |
 | Leave the controls and walk around the cabin in flight | `F` |
 
 For optional six-axis flight in HIVE WORLD, enter `voyage 6dof on` in the sandbox console. Once clear of the deck in space, use W/S for thrust, Q/E for sideways motion, Space/Shift for lift, A/D for yaw, Up/Down for pitch and Left/Right for roll. Use `voyage 6dof off` to return to standard flight. Autopilot, takeoff and atmospheric flight keep their usual controls.

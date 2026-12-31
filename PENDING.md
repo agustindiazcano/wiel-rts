@@ -3,6 +3,10 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Squad control and infected behavior (2026-12-31)
+
+- [x] Remove the editor unit cap in placement, agent layers and saved maps. Give infected a separate pursuit policy and restrict infected jumps to Runners. Support selection-based direct control, hero recovery and dropship fire.
+
 ## Texture Lab (2026-12-31)
 
 - [x] Add the three gallery rows, ten procedural terrain brushes and 512x512 swatches with height in normal alpha. Pin Wiel Engine v0.1.33 for parallax and self-shadowing.

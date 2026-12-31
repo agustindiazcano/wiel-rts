@@ -447,6 +447,15 @@ impl Player {
         left.lift = self.height;
         left.kit = Kit { inventory: self.inventory, role: self.role };
         left.repack();
+        if !self.alive {
+            left.vital = if self.down.take().is_some() || self.role.is_none() {
+                super::allies::Vital::Down(super::allies::BLEED_OUT)
+            } else {
+                super::allies::Vital::Dead(10.0)
+            };
+            self.alive = true;
+            self.death_progress = 0.0;
+        }
         let mut took = std::mem::replace(a, left);
         took.stow();
 

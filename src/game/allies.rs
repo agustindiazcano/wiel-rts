@@ -655,6 +655,7 @@ impl Ally {
     /// Nobody will raise it, bury it nor carry it: there is no body.
     pub fn tear(&mut self) {
         self.succumb();
+        if self.kit.role.is_none() { return; }
         // Its belongings fall to the ground before it goes off the list.
         self.vital = Vital::Dead(0.2);
         (self.torn, self.load, self.fall) = (true, 0.0, 1.0);
@@ -670,7 +671,12 @@ impl Ally {
 
     /// The infection takes it: nobody can raise it any more.
     pub fn succumb(&mut self) {
-        self.vital = Vital::Dead(CORPSE_TIME);
+        self.vital = if self.kit.role.is_none() {
+            self.load = 0.0;
+            Vital::Down(BLEED_OUT)
+        } else {
+            Vital::Dead(CORPSE_TIME)
+        };
         (self.hp, self.selected, self.burst) = (0.0, false, 0);
     }
 
@@ -1200,6 +1206,7 @@ impl AllyManager {
                 true
             }
             Vital::Down(t) => {
+                if a.kit.role.is_none() { return false; }
                 *t -= damage * 0.65;
                 a.hit_flash = 1.0;
                 if *t <= 0.0 {

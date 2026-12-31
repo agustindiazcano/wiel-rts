@@ -18,6 +18,7 @@ const PACE: f32 = 3.4;
 const REACH: f32 = 1.5;
 /// Front of the seats of the cockpit.
 const FRONT: f32 = 2.30;
+const CANNON: Vec3 = Vec3::new(1.7, 2.4, 8.2);
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Place {
@@ -67,6 +68,43 @@ fn floor(z: f32) -> f32 {
 }
 
 impl Game {
+    pub(super) fn fire_dropship(&mut self, dt: f32) {
+        let seat = self.cabin.filter(|c| c.place == Place::Copilot).map(|c| c.ship);
+        let Some(i) = self.vehicles.driving.or(seat) else { return };
+        let ship = &mut self.vehicles.list[i];
+        if !ship.has_ramp() { return; }
+        ship.cannon_delay = (ship.cannon_delay - dt).max(0.0);
+        if ship.cannon_delay > 0.0 || ship.hp <= 0.0 || !self.player.alive || self.camera.is_command()
+            || self.gear.camera.is_some() || !self.input.left_down || self.voyage.crossing() { return; }
+        // The fixed cannon starts beyond the nose, clear of the ship's own hull.
+        let rot = ship.rotation();
+        let muzzle = ship.pos + rot * CANNON;
+        let dir = rot * Vec3::Z;
+        ship.cannon_delay = 0.10;
+        let gun = super::weapons::WeaponKind::M249;
+        self.sound.gunshot(gun, muzzle);
+        self.shot_noise(gun, muzzle);
+        self.fire_bullet(muzzle, muzzle, dir, 750.0, 60.0, Some(gun), true);
+    }
+
+    /// Show the bore line even when the pilot looks away from the nose.
+    pub(super) fn cannon_sight(&self, renderer: &mut Renderer) {
+        if self.camera.is_command() || self.gear.camera.is_some() || !self.player.alive { return; }
+        let seat = self.cabin.filter(|c| c.place == Place::Copilot).map(|c| c.ship);
+        let Some(i) = self.vehicles.driving.or(seat) else { return };
+        let ship = &self.vehicles.list[i];
+        if !ship.has_ramp() || ship.hp <= 0.0 || self.voyage.crossing() { return; }
+        let line = ship.pos + ship.rotation() * (CANNON + Vec3::Z * 180.0);
+        let Some(p) = self.camera.world_to_screen01(line) else { return };
+        if !(0.04..0.96).contains(&p.x) || !(0.12..0.87).contains(&p.y) { return; }
+        let firing = ship.cannon_delay > 0.0;
+        let color = if firing { [1.0, 0.66, 0.18, 1.0] } else { [0.45, 1.0, 0.85, 0.95] };
+        for x in [p.x - 0.018, p.x + 0.016] {
+            renderer.submit_hud_rect(x, p.y - 0.011, 0.002, 0.022, color);
+        }
+        draw_text_centered(renderer, if firing { "FIRING" } else { "CANNON" }, p.x, p.y + 0.024, 0.005, 0.013, color);
+    }
+
     /// Ship that the player is in, on foot or at the controls.
     pub fn ship_inside(&self) -> Option<usize> {
         self.cabin.map(|c| c.ship).or(self.vehicles.driving.filter(|&v| self.vehicles.list[v].has_ramp()))
@@ -252,6 +290,7 @@ impl Game {
                 (None, Some(_)) => "F: SIT DOWN",
                 _ => "",
             },
+            Place::Copilot => "LMB: FIRE   F: STAND UP",
             _ => "F: STAND UP",
         };
         if !hint.is_empty() {
@@ -327,6 +366,19 @@ mod tests {
             p = step(p, to, false);
             assert!(p.x.abs() <= half(p.y) + 1e-3 && p.y >= SILL && p.y <= FRONT, "{p}");
         }
+    }
+
+    #[test]
+    fn copilot_can_fire_but_a_passenger_cannot() {
+        let (mut game, v) = landed();
+        game.enter_cabin(v, Vec2::new(-0.4, 2.2));
+        game.input.left_down = true;
+        game.fire_dropship(DT);
+        assert_eq!(game.vehicles.list[v].cannon_delay, 0.0);
+        game.cabin.as_mut().unwrap().place = Place::Copilot;
+        game.fire_dropship(DT);
+        assert!(game.vehicles.list[v].cannon_delay > 0.0);
+        assert!(!game.effects.tracers.is_empty());
     }
 
     #[test]

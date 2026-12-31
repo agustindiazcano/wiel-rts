@@ -1,0 +1,33 @@
+# Run with --maps pointing to an empty directory.
+fixeddt 0.016
+gfx toaster
+map earth
+skip
+quiet
+allies off
+allies 3 rifle
+frames 5
+wound player
+cam command
+select all
+frames 2
+wound info
+screenshot squad_wounded.png
+key c on
+frames 1
+key c off
+frames 5
+stats
+wound info
+screenshot squad_direct.png
+map hiveworld
+frames 4
+voyage space 40
+voyage 6dof on
+cam fps
+frames 5
+fire on
+frames 2
+screenshot squad_cannon.png
+fire off
+stats
