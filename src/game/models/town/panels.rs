@@ -281,14 +281,14 @@ fn pitched(plan: &Plan, k: u8, out: &mut Vec<Panel>) {
         }
     }
     let (reach, wide) = ((z * z + h * h).sqrt() + 0.65, 2.0 * x + 1.0);
-    let n = (wide / TILE).ceil() as usize;
+    let (n, rows) = ((wide / TILE).ceil() as usize, (reach / TILE).ceil().max(3.0) as usize);
     for s in [-1.0f32, 1.0] {
         let tilt = Quat::from_rotation_x(s * (h / z).atan());
         let (down, up) = (tilt * v3(0.0, 0.0, s), tilt * Vec3::Y);
-        for i in 0..n * 3 {
-            let along = v3((i / 3) as f32 + 0.5 - n as f32 * 0.5, 0.0, 0.0) * (wide / n as f32);
-            let mid = v3(0.0, y + h, 0.0) + along + down * reach * ((i % 3) as f32 + 0.5) / 3.0;
-            let side = v3(wide / n as f32, 1.0, reach / 3.0);
+        for i in 0..n * rows {
+            let along = v3((i / rows) as f32 + 0.5 - n as f32 * 0.5, 0.0, 0.0) * (wide / n as f32);
+            let mid = v3(0.0, y + h, 0.0) + along + down * reach * ((i % rows) as f32 + 0.5) / rows as f32;
+            let side = v3(wide / n as f32, 1.0, reach / rows as f32);
             put(Shape::Block, Mat4::from_scale_rotation_translation(v3(side.x, 0.14, side.z), tilt, mid + up * 0.06), None, OAK, MAT_WOOD, Stuff::Wood, true);
             put(Shape::Block, Mat4::from_scale_rotation_translation(v3(side.x, 0.26, side.z), tilt, mid + up * 0.25), None, SNOW, MAT_SNOW, Stuff::Wood, false);
         }
