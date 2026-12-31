@@ -533,6 +533,7 @@ impl DebugConsole {
                 Some("modellab" | "blender") => game.switch_map(MapId::ModelLab),
                 Some("animlab" | "anim") => game.switch_map(MapId::AnimLab),
                 Some("showcase" | "models" | "gallery") => game.switch_map(MapId::ModelShowcase),
+                Some("texturelab" | "texlab" | "textures") => game.switch_map(MapId::TextureLab),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
                 _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|snowtown|siege|hollow|vault|desert|terraformation|hiveworld|chimera|amoeba|lab|waterlab|modellab|fxlab"),

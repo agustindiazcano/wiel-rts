@@ -91,9 +91,11 @@ fn ground_step(ground: Ground) -> Sfx {
     match ground {
         Ground::Snow | Ground::Ice => Sfx::StepSnow,
         Ground::Sand | Ground::RedSand => Sfx::StepSand,
-        Ground::Concrete | Ground::Asphalt | Ground::Rock | Ground::Gravel | Ground::Lava => Sfx::StepHard,
-        Ground::Alien => Sfx::StepMetal,
-        Ground::Grass | Ground::DryGrass | Ground::Forest | Ground::Dirt | Ground::Mud | Ground::Ash => Sfx::StepDirt,
+        Ground::Concrete | Ground::Asphalt | Ground::Rock | Ground::Gravel | Ground::Lava
+        | Ground::GigerBone | Ground::CarapaceWave | Ground::BiolumBasalt | Ground::CorrodedCrust => Sfx::StepHard,
+        Ground::Alien | Ground::BronzeRibs => Sfx::StepMetal,
+        Ground::Grass | Ground::DryGrass | Ground::Forest | Ground::Dirt | Ground::Mud | Ground::Ash
+        | Ground::EmeraldMembrane | Ground::BiomechTendon | Ground::ReptileFlesh | Ground::CrimsonViscera | Ground::PaleTissue => Sfx::StepDirt,
     }
 }
 

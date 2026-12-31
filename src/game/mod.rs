@@ -7,6 +7,7 @@ pub mod anim_lab;
 pub mod kits;
 pub mod model_lab;
 pub mod model_showcase;
+pub mod texture_lab;
 pub mod studio_launch;
 pub mod vanguard;
 pub mod arrival;
@@ -450,6 +451,7 @@ pub struct Game {
     model_lab: model_lab::ModelLab,
     kits: kits::Kits,
     pub model_showcase: model_showcase::ModelShowcase,
+    pub texture_lab: texture_lab::TextureLab,
     pub effects_lab: effects_lab::EffectsLab,
     pub amoeba: amoeba::AmoebaGame,
 }
@@ -638,6 +640,7 @@ impl Game {
             model_lab: model_lab::ModelLab::default(),
             kits: kits::Kits::default(),
             model_showcase: model_showcase::ModelShowcase::default(),
+            texture_lab: texture_lab::TextureLab::default(),
             effects_lab: effects_lab::EffectsLab::default(),
             amoeba: amoeba::AmoebaGame::default(),
         }
@@ -682,7 +685,7 @@ impl Game {
             MapId::Jungle | MapId::GraphicsLab => crate::game::models::GroundProfile::Jungle,
             MapId::Fortress => crate::game::models::GroundProfile::Fortress,
             MapId::Normandy => crate::game::models::GroundProfile::Normandy,
-            MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase => crate::game::models::GroundProfile::Lab,
+            MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase | MapId::TextureLab => crate::game::models::GroundProfile::Lab,
             MapId::WaterLab => crate::game::models::GroundProfile::WaterLab,
             MapId::WallStreet => crate::game::models::GroundProfile::WallStreet,
             MapId::BigCity => crate::game::models::GroundProfile::BigCity,
@@ -1083,7 +1086,7 @@ impl Game {
     /// Places where hostiles come from without a way to the player.
     fn cut_off_entries(&mut self) -> usize {
         // The fort of PROVING GROUND is closed on purpose: hostiles go over its wall.
-        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault | MapId::GraphicsLab | MapId::EffectsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase) || self.lab.active {
+        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault | MapId::GraphicsLab | MapId::EffectsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase | MapId::TextureLab) || self.lab.active {
             return 0;
         }
         // Without entries, the waves of these maps only come from places that reach the player.
@@ -1415,6 +1418,13 @@ impl Game {
             // Peaceful model showroom: no hostiles, player faces the central hero turntable.
             self.zombies.hold = true;
             self.player.position = world::model_showcase::START;
+            self.player.yaw = std::f32::consts::PI;
+            self.allies.reset();
+        }
+        self.texture_lab.reset(self.world.map_id == MapId::TextureLab);
+        if self.world.map_id == MapId::TextureLab {
+            self.zombies.hold = true;
+            self.player.position = world::texture_lab::START;
             self.player.yaw = std::f32::consts::PI;
             self.allies.reset();
         }
@@ -2218,6 +2228,9 @@ impl Game {
         if self.model_showcase.update(dt, &self.input) {
             self.menu.time_of_day = self.menu.time_of_day.next();
         }
+        if self.texture_lab.update(dt, &self.input) {
+            self.menu.time_of_day = self.menu.time_of_day.next();
+        }
         self.visit_buildings(dt);
         if !self.use_passage() && !self.update_wheels() {
             self.take_control();
@@ -2993,6 +3006,9 @@ impl Game {
             self.world_changed = true;
             self.soil.lost();
         }
+        if self.texture_lab.has_pending() {
+            self.texture_lab.flush_uploads(renderer);
+        }
         self.soil.send(renderer);
         let rich = mode == GraphicsMode::Photoreal && !self.world.plain_plants;
         self.world_changed |= std::mem::replace(&mut self.drawn_rich, rich) != rich;
@@ -3067,6 +3083,7 @@ impl Game {
         self.model_lab.render(renderer);
         self.kits.render(renderer, eye);
         self.model_showcase.render(renderer, eye);
+        self.texture_lab.render(renderer);
         self.render_voyage(renderer);
         self.insertion.render(renderer);
         self.siege.render(renderer, self.elapsed);
@@ -5453,6 +5470,9 @@ impl Game {
         }
         if self.model_showcase.active && !self.camera.is_command() {
             self.model_showcase.render_hud(renderer);
+        }
+        if self.texture_lab.active {
+            self.texture_lab.render_hud(renderer, Vec3::new(self.player.position.x, 0.0, self.player.position.y), self.menu.hd_textures);
         }
         self.render_vehicle_hud(renderer);
         self.render_passage_hud(renderer);

@@ -103,7 +103,13 @@ choices!(
 choices!(Ground {
     Grass = "GRASS", DryGrass = "DRY GRASS", Forest = "FOREST", Dirt = "DIRT", Mud = "MUD", Sand = "SAND", RedSand = "RED SAND", Gravel = "GRAVEL",
     Rock = "ROCK", Snow = "SNOW", Ice = "ICE", Concrete = "CONCRETE", Asphalt = "ASPHALT", Ash = "ASH", Lava = "LAVA", Alien = "ALIEN",
+    EmeraldMembrane = "EMERALD MEMBRANE", GigerBone = "HIVE BONE", CarapaceWave = "CARAPACE WAVE", BiomechTendon = "BIOMECH TENDON",
+    BiolumBasalt = "BIOLUM BASALT", CorrodedCrust = "CORRODED CRUST", BronzeRibs = "BRONZE RIBS", ReptileFlesh = "REPTILE FLESH",
+    CrimsonViscera = "CRIMSON VISCERA", PaleTissue = "PALE TISSUE",
 });
+
+/// First index in `Ground::ALL` belonging to the procedural/Banana Pro texture library.
+pub const LIBRARY_GROUND_START: usize = 16;
 choices!(Sky { Fair = "FAIR", Overcast = "OVERCAST", Storm = "STORM", Alien = "ALIEN", Space = "SPACE" });
 choices!(Season { Spring = "SPRING", Summer = "SUMMER", Autumn = "AUTUMN", Winter = "WINTER" });
 choices!(
@@ -834,7 +840,17 @@ impl Made {
         let mut plan = Plan::default();
         match recipe.ground {
             Ground::Snow | Ground::Ice => plan.put(Set::Season, Season::Winter as usize),
-            Ground::Alien => plan.put(Set::Sky, Sky::Alien as usize),
+            Ground::Alien
+            | Ground::EmeraldMembrane
+            | Ground::GigerBone
+            | Ground::CarapaceWave
+            | Ground::BiomechTendon
+            | Ground::BiolumBasalt
+            | Ground::CorrodedCrust
+            | Ground::BronzeRibs
+            | Ground::ReptileFlesh
+            | Ground::CrimsonViscera
+            | Ground::PaleTissue => plan.put(Set::Sky, Sky::Alien as usize),
             _ => {}
         }
         Self { slot, recipe, plan, land: Land::new(recipe.size, recipe.shape, recipe.ground, recipe.seed) }
