@@ -13,6 +13,15 @@ fn material(part: i8) -> Option<u8> {
     })
 }
 
+pub fn mark_materials(m: &mut MeshData) {
+    for v in &mut m.vertices {
+        if let Some(mat) = material(v.normal[3]) {
+            v.color[3] = mat;
+            v.normal[3] = 0;
+        }
+    }
+}
+
 /// The nodes `names` of `files`, in that order.
 pub fn load(files: &[&[u8]], names: &[&str]) -> Vec<MeshData> {
     let mut out: Vec<Option<MeshData>> = (0..names.len()).map(|_| None).collect();
@@ -23,12 +32,7 @@ pub fn load(files: &[&[u8]], names: &[&str]) -> Vec<MeshData> {
         .zip(names)
         .map(|(m, name)| {
             let mut m = m.unwrap_or_else(|| panic!("{name} is missing"));
-            for v in &mut m.vertices {
-                if let Some(mat) = material(v.normal[3]) {
-                    v.color[3] = mat;
-                    v.normal[3] = 0;
-                }
-            }
+            mark_materials(&mut m);
             m
         })
         .collect()

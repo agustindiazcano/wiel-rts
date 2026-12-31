@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use glam::{Vec2, Vec3};
 
+use crate::game::crafted;
 use crate::game::custom::{self, Kind, Made, Mark, Plan, Recipe, MOST_MARKS};
 use crate::game::mapfile::{Hold, Layer};
 use crate::game::models::custom::{Area, Land, Patch};
@@ -245,7 +246,7 @@ impl Default for Editor {
     fn default() -> Self {
         let mut open = [false; panel::GROUPS];
         // The first group of each tab, and all the units
-        for k in [0, 5, 6, 7, 12, 13, 20, 21, 29, 32].map(|k| k + palette::PAGE_COUNT) {
+        for k in [0, 5, 6, 7, 12, 13, 20, 21, 29, 32, 38].map(|k| k + palette::PAGE_COUNT) {
             open[k] = true;
         }
         open[0] = true;
@@ -347,11 +348,48 @@ impl Editor {
         self.clips.retain(|c| matches!(c, Clip::Prop(_, Source::Kit(_))) || world.made.is_some() && matches!(c, Clip::Mark(_)));
         self.layer = Arc::default();
         self.presence = Default::default();
+        let folder = world.made.as_ref().zip(self.dir.as_ref()).map(|(m, d)| file::folder_path(d, m.slot));
+        let bad_models = crafted::open(folder.as_deref());
+        bad_models.iter().for_each(|why| println!("models of the map: {why}"));
         if world.city.is_some() {
             return;
         }
         self.read_author(world);
         self.open_layer(world);
+        if !bad_models.is_empty() {
+            // Saving would leave them out: what was there stays aside.
+            self.keep_old = true;
+            self.say(format!("{} MODELS OF THIS MAP COULD NOT BE READ", bad_models.len()));
+        }
+    }
+
+    /// Puts the new version of a model wherever the old one is, with its place, turn and size.
+    pub fn refit(&mut self, world: &mut World, kit: &'static Kit) -> usize {
+        self.commit(world);
+        let mut n = 0;
+        for (k, source) in self.sources.iter_mut().enumerate() {
+            let i = world.generated + k;
+            let Source::Kit(old) = *source else { continue };
+            if old.name != kit.name {
+                continue;
+            }
+            *source = Source::Kit(kit);
+            let Some(prop) = world.props.get_mut(i).filter(|p| !p.is_removed()) else { continue };
+            let t = prop.transform;
+            if let Some(new) = file::posed(kit.build(prop.xz()), [t.position.x, t.position.y, t.position.z, prop.yaw(), t.scale.max_element()]) {
+                *prop = new;
+                n += 1;
+            }
+        }
+        world.index_colliders();
+        self.dirty = true;
+        n
+    }
+
+    /// Whether the model `name` was placed since the map was opened. If it is not there now, `Ctrl+Z` could bring it back.
+    pub fn uses(&self, name: &str) -> bool {
+        let is = |s: &Source| matches!(s, Source::Kit(kit) if kit.name == name);
+        self.sources.iter().any(is) || self.clips.iter().any(|c| matches!(c, Clip::Prop(_, s) if is(s)))
     }
 
     /// Applies what the author saved.
@@ -449,7 +487,11 @@ impl Editor {
         let path = slot.map_or_else(|| file::place(&dir, world), |s| file::folder_path(&dir, s));
         let stored = if slot.is_some() {
             self.number(world);
-            file::store_all(&path, &self.folder_files(world), self.keep_old)
+            // The models first: the map names them.
+            let models = crafted::files(&path);
+            let models: Vec<(&str, Vec<u8>)> = models.iter().map(|(n, b)| (n.as_str(), b.clone())).collect();
+            let stored = if models.is_empty() { Ok(()) } else { file::store_all(&path.join("models"), &models, self.keep_old) };
+            stored.and_then(|()| file::store_all(&path, &self.folder_files(world), self.keep_old))
         } else {
             file::store(&path, &file::write_author(world, &self.sources, &self.layer), self.keep_old)
         };

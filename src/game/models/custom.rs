@@ -495,9 +495,13 @@ fn traits() -> MeshTraits {
 }
 
 /// Holds the place of a tile in the list of meshes until a map needs it.
-pub fn placeholder() -> OptimizedMesh {
+pub fn empty() -> MeshData {
     let vertices = [[0.0, -50.0, 0.0], [0.0, -50.0, 0.1], [0.1, -50.0, 0.0]].map(|p| Vertex::pack_full(p, [0.0, 1.0, 0.0], [0.5; 3], 0, MAT_TERRAIN)).to_vec();
-    optimize(MeshData { vertices, indices: vec![0, 1, 2] }, MeshTraits { kind: MeshKind::Full, casts_shadow: false, ..Default::default() })
+    MeshData { vertices, indices: vec![0, 1, 2] }
+}
+
+pub fn placeholder() -> OptimizedMesh {
+    optimize(empty(), MeshTraits { kind: MeshKind::Full, casts_shadow: false, ..Default::default() })
 }
 
 /// Height of a new map at `p`. The middle, where the player starts, is dry and almost level.

@@ -12,6 +12,7 @@ use wiel_engine::types::InstanceRaw;
 const RADII: std::ops::RangeInclusive<f32> = 0.35..=40.0;
 
 /// A model of the editor's palette, with the size and the collision that the maps give it.
+#[derive(Debug)]
 pub struct Kit {
     /// Name in saved maps: never change it.
     pub name: &'static str,

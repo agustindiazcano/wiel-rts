@@ -26,6 +26,7 @@ pub mod cinematic;
 pub mod chimera;
 pub mod civilians;
 pub mod cocoon;
+pub mod crafted;
 pub mod crew;
 pub mod dice;
 pub mod crowd;
@@ -129,6 +130,12 @@ pub mod world;
 pub mod wounded;
 pub mod xeno_drop;
 pub mod zombie;
+
+/// Threads for the kernels of the engine, counted once: on Linux each count opens files and asks for memory.
+pub fn workers() -> usize {
+    static COUNT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *COUNT.get_or_init(wiel_engine::physics::default_threads)
+}
 
 fn impact_sfx(material: ImpactMaterial) -> Sfx {
     match material {
@@ -2960,6 +2967,7 @@ impl Game {
         let mode = self.menu.graphics.apply(renderer, self.world.map_id, rain);
         self.world.leaf_distance = self.menu.graphics.leaves;
         self.grow_plants(eye);
+        self.refresh_crafted(renderer);
         self.refresh_ground(renderer);
         if self.model_showcase.has_pending() && self.workshop.has_meshes() && self.model_showcase.flush_uploads(&mut self.workshop.meshes, renderer) {
             self.world_changed = true;

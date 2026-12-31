@@ -9,7 +9,7 @@ pub mod civic;
 mod carbine;
 mod firearms;
 pub mod arsenal;
-mod blender;
+pub(super) mod blender;
 mod creatures;
 pub mod kits;
 pub mod catalog;
@@ -535,6 +535,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::Puddle as usize => gore::puddle(wiel_engine::types::MAT_GLAZED_CERAMIC),
         i if i == MeshId::PuddleGlow as usize => gore::puddle(wiel_engine::types::MAT_GLOW),
         i if i == MeshId::BloodDrop as usize => gore::blood_drop(wiel_engine::types::MAT_GLAZED_CERAMIC),
+        i if (MeshId::Crafted0 as usize..=MeshId::Crafted23 as usize).contains(&i) => custom::empty(),
         i if i == MeshId::AcidDrop as usize => gore::blood_drop(wiel_engine::types::MAT_GLOW),
         i if i == MeshId::Meat as usize => gore::meat(),
         i if i == MeshId::Shrapnel as usize => gore::shrapnel(),

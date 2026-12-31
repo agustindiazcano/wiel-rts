@@ -69,12 +69,14 @@
 - [x] Layer of the agent with ids, validator, one step of undo, reload from disk, and the link (`wiel_studio mcp`).
 - [x] Camera and drone of the agent, brushes (`scatter`, `line`, `curve`, `ragged`, `rough`) and soft borders of the ground.
 - [x] Buildings with insides.
-- [ ] 🟡 Live models of `wiel_studio`, the agent walking the map to check it, and marks of the author.
+- [x] Live models of `wiel_studio`: `map_make_model` sculpts one, and it is in the palette of the open map and in its folder (`crafted.rs`).
+- [ ] 🟡 The agent walking the map to check it, and marks of the author.
+- [ ] 🟡 New models for the palette, sculpted with `tools/studio-models/props.py`, in this order: bridges, piers and fences (bridges and piers can be walked on); trees, bushes and rocks; shed, barn, church and factory; signs, benches, light posts and rubbish.
 - [x] Rest of phase 1: the map of the author in a folder with an id for each thing, older files imported without touching them, and any number of maps.
 - [ ] 🟡 Phase 2A: surfaces that change how one moves, gizmos, zones, own lights, color and level of the water, more weather.
 - [ ] 🟡 Phase 2B: players 0 to 20 and Nature, relations, orders, whole inventories and corpses.
 - [ ] 🟡 Phase 2C: triggers, and units and lights on the maps of the game.
-- [ ] 🟡 Phase 3: sketches with directives, and models of `wiel_studio` straight on the map.
+- [ ] 🟡 Phase 3: sketches with directives.
 - [ ] 🟢 Phase 4: the agent that runs by itself from the editor.
 
 ## Lake Valley (2026-12-29, `map amoeba`)

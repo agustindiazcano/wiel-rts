@@ -33,6 +33,11 @@
 - Righting: hold `E` beside an overturned vehicle with enough nearby people (1–4 by weight; exosuit counts as 2), order the squad via `J` (`RIGHT VEHICLE`, `WorkOrder::RightVehicle`), or push it back onto its wheels with another vehicle.
 - Added `garage flip [roof]` console command and `sandbox/vehicle_rollover_tour.txt`. Verified `cargo check --all-targets` (0 new warnings), 18/18 targeted tests (`rollover`, `damage`, `fire`, `hazards::motors`) plus 22/22 pre-existing `vehicles::` tests, and inspected all 6 TOASTER/PHOTOREAL captures (`upright`, `side`, `roof`, `roof_burn`). Not played by hand yet.
 
+## Models sculpted for a map while it is edited (2026-12-30, branch `feat/live-studio-models`)
+- `map_make_model` (MCP) or `agent model FILE.glb NAME` add a model to the open map without building nor closing it. `crafted.rs`: 24 places at the end of `MeshId`, kits `made_<name>`, files in `maps/custom<N>/models/`. Sending the same name again changes it where it was placed.
+- Checked with `sandbox/agent_models_tour.txt` (placed, replaced, saved, opened again) and `sandbox/agent_link_check.py`. Not used by hand yet.
+- Next: the list of new models in `PENDING.md`.
+
 ## Vehicles that catch fire (2026-12-30, branch `feat/vehicle-fire`)
 - `vehicles/fire.rs` has the heat, the fuse of 8 to 12 s and the burnt wreck of each vehicle; `hazards/motors.rs`, what heats it, who gets out, the blast and the extinguisher. Rules and numbers in `docs/VEHICLE_DAMAGE.md`.
 - A vehicle that loses its hull no longer blows up at once: it burns first, and only goes off with fuel.
