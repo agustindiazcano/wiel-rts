@@ -100,6 +100,11 @@ impl Game {
                 }
                 Flare::Nothing => {}
             }
+            if v.on_fire() {
+                if let Some(town) = &mut self.world.town {
+                    town.heat_fire(car.pos, 3.2, 0.14 * dt);
+                }
+            }
             if !lick || car.pos.distance_squared(eye) > 160.0 * 160.0 {
                 continue;
             }
@@ -161,6 +166,11 @@ impl Game {
         for a in self.allies.allies.iter_mut().filter(|a| a.harm.status.burning() && a.pos.distance(p) < SPRAY_REACH) {
             a.harm.status.smother();
             worked = true;
+        }
+        if let Some(town) = &mut self.world.town {
+            if town.quench_fire(from, SPRAY_REACH + 1.5, dt * 1.4) {
+                worked = true;
+            }
         }
         worked
     }

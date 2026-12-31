@@ -945,6 +945,7 @@ impl DebugConsole {
             },
             "building" => match parts.get(1) {
                 Some(&"restore") => game.restore_buildings(),
+                Some(&"burn") => game.burn_building(parts.get(2).and_then(|s| s.parse().ok())),
                 _ => game.tell_buildings(),
             },
             "squad" => match parts.get(1).copied() {

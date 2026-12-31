@@ -40,6 +40,13 @@ impl Struts {
         s
     }
 
+    /// Adjacent structural panels in the CSR graph.
+    pub fn neighbors(&self, i: usize) -> &[u16] {
+        let a = self.first[i] as usize;
+        let b = self.first[i + 1] as usize;
+        &self.to[a..b]
+    }
+
     /// Fills `depth` with how far each part hangs, or `NEVER`, and says how many are held.
     pub fn hold(&self, feet: &[u8], depth: &mut [u8]) -> usize {
         #[cfg(feature = "c-kernels")]
