@@ -341,6 +341,15 @@ impl Town {
         self.buildings.iter().flat_map(|b| self.boxes(b, 0..FLOORS).filter(|s| !s.step && !s.heap && s.aabb.max.y > b.base + STEP && s.aabb.min.y < b.base + BODY)).map(|s| &s.aabb)
     }
 
+    /// Ground-floor walls and corners of buildings within `radius` of `p`.
+    pub fn grounded_near(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
+        for b in self.buildings.iter().filter(|b| b.holds(p, radius)) {
+            for s in self.boxes(b, 0..FLOORS).filter(|s| !s.step && !s.heap && s.aabb.max.y > b.base + STEP && s.aabb.min.y < b.base + BODY) {
+                f(&s.aabb);
+            }
+        }
+    }
+
     fn hit(&self, ray: &Ray, range: f32, last: u8) -> Option<(f32, usize, usize, &Body)> {
         let mut best = (range, None);
         for (i, b) in self.buildings.iter().enumerate() {

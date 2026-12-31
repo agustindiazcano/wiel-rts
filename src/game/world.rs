@@ -235,6 +235,8 @@ pub struct World {
     /// What drives around, this frame and the one before.
     pub hulls: Vec<hull::Hull>,
     old_hulls: Vec<hull::Hull>,
+    /// Active craters on maps whose ground can be dug (mirror of `Soil::ground.craters()`).
+    pub craters: Vec<crate::game::models::craters::Crater>,
     /// Where the shape of the map changed
     pub changes: changes::Changes,
     /// Whoever is on foot, for those who drive.
@@ -826,6 +828,7 @@ impl World {
             made: None,
             hulls: Vec::with_capacity(hull::MOST),
             old_hulls: Vec::with_capacity(hull::MOST),
+            craters: Vec::with_capacity(crate::game::models::craters::MOST + 1),
             changes: changes::Changes::default(),
             people: Vec::with_capacity(192),
             people_up: Vec::with_capacity(64),
@@ -1099,9 +1102,9 @@ impl World {
         self.built.near(p, radius, f);
     }
 
-    /// Solid boxes around `p` that a bullet does not go through, sandbags included. Some may come
-    /// more than once.
-    pub fn shields(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
+    /// Static and building boxes around `p` that stop bullets, sandbags, rubble and fallen trunks
+    /// included (everything except vehicle hulls, which have rotated OBBs in `self.hulls`).
+    pub fn static_shields(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
         let mut close = |c: &Aabb| {
             let d = Vec2::new(p.x.clamp(c.min.x, c.max.x), p.y.clamp(c.min.z, c.max.z)) - p;
             if d.length_squared() <= radius * radius {
@@ -1120,17 +1123,28 @@ impl World {
             if let Some(town) = &self.town {
                 town.low_walls(p, radius, &mut close);
                 // Building exterior walls & corners on TOWN, SNOW TOWN, HOSPITAL SIEGE, and AMOEBA.
-                for wall in town.grounded() {
-                    close(wall);
-                }
+                town.grounded_near(p, radius, &mut close);
             }
         }
         self.loose_solids().for_each(&mut close);
         self.fallen_solids().for_each(&mut close);
+        self.built.near(p, radius, close);
+    }
+
+    /// Solid boxes around `p` that a bullet does not go through, sandbags and stationary vehicles
+    /// included. Some may come more than once.
+    pub fn shields(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
+        self.static_shields(p, radius, &mut f);
+        let mut close = |c: &Aabb| {
+            let d = Vec2::new(p.x.clamp(c.min.x, c.max.x), p.y.clamp(c.min.z, c.max.z)) - p;
+            if d.length_squared() <= radius * radius {
+                f(c);
+            }
+        };
         // Parked & stationary vehicles (cars, trucks, APCs, ambulances, taxis) are valid cover on every map,
         // including BIG CITY and WALL STREET.
         for h in &self.hulls {
-            if h.vel.length_squared() < 0.25 && !h.queued && h.top >= 0.7 {
+            if h.vel.length_squared() < 0.25 && !h.queued && h.top >= 0.55 {
                 let fwd = h.ahead();
                 let right = Vec2::new(fwd.y, -fwd.x);
                 let c0 = h.xz() + fwd * h.front + right * h.half;
@@ -1146,7 +1160,6 @@ impl World {
                 close(&box_h);
             }
         }
-        self.built.near(p, radius, close);
     }
 
     /// Distance at which a bullet meets a low wall that `trace` lets it fly over. Whoever leans on

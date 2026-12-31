@@ -19,11 +19,11 @@ How soldiers of both sides use cover, what each unit sees and hears, and how the
 | `src/game/zombie.rs` | Perception, cover, flanking, meat-shielding and ambush behavior of hostiles |
 
 ## Cover
-- Nothing is marked by hand. `cover::find` walks the colliders of the map (sandbags, crates, walls, cars and whatever was built) and looks at the side away from the enemy.
-- There are three heights (`Spot::height`). **Low** (0.55 to 0.80 m): it only hides somebody lying down. **Medium** (up to 1.35 m): the soldier hides kneeling and rises to shoot. **High**: it hides next to an end and steps out to shoot.
+- Nothing is marked by hand. `cover::find` walks the colliders of the map (sandbags, crates, walls, building corners, rubble heaps, fallen tree trunks and whatever was built), stationary vehicles (`World::hulls`, using their exact rotated box), and active craters (`World::craters`), looking at the side away from the enemy. Inside `TOWN`, `SNOW TOWN`, `HOSPITAL SIEGE` and made-map buildings, `cover::find_window` finds unbroken windows on the soldier's current floor facing the threat.
+- There are three heights (`Spot::height`). **Low** (0.55 to 0.80 m): it only hides somebody lying down. **Medium** (up to 1.35 m): the soldier hides kneeling and rises to shoot. **High**: it hides next to an end and steps out to shoot, probing step-out offsets (`0.36..0.96 m`) so oblique fire clears the corner.
 - A place needs a way in (`has_way_in`): a straight meter and a half with room for a body, to some side. The holes between the bags, the crate and the drum of a corner are not offered, since nobody gets into them.
-- A place also knows which way it protects (`Spot::face`: where whoever hides there looks with nobody to shoot at) and what it depends on (`Spot::holder`: a box of the map or the tank). `Spot::stands` says whether that is still there.
-- `cover::shelter` gives the share of the body, from 0 to 1, that is hidden from a shooter. Enemy rifles hit less in that proportion. It applies to the player too, and the HUD shows it as `COVER 60%`.
+- A place also knows which way it protects (`Spot::face`: where whoever hides there looks with nobody to shoot at) and what it depends on (`Spot::holder`: a solid box, a stationary vehicle, a building window or a crater). `Spot::stands` says whether that is still there; if a vehicle drives away, a window is blown out or a crater is restored, soldiers leave the spot at once.
+- `cover::shelter` gives the share of the body, from 0 to 1, that is hidden from a shooter by static boxes, stationary vehicles (exact rotated hull), interior walls and window sills on any floor, or a crater rim. Enemy rifles hit less in that proportion. It applies to the player too, and the HUD shows it as `COVER 60%`.
 - Low walls also stop the bullets that come under their top (`World::trace_low`). Whoever leans on one shoots over it. This is the same for both sides: an enemy rifleman with a low wall halfway looks for a clear line.
 - In a test with six riflemen, kneeling behind sandbags took 36% of the hits of standing in the same place (average of 600 runs).
 
@@ -229,6 +229,7 @@ Run it again with `cargo test --profile iter drill::tests::numbers -- --ignored 
 ## Try it
 ```sh
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/cover_tour.txt
+wiel_rts --headless --maps sandbox/out/empty --script sandbox/more_cover_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/follow_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/placing_tour.txt
 wiel_rts --headless --maps sandbox/out/empty --script sandbox/self_preservation_tour.txt

@@ -117,7 +117,7 @@ fn in_the_missions_of_corridors_they_go_together_unless_the_player_chose() {
 #[test]
 fn a_change_of_the_map_makes_only_those_next_to_it_look_again() {
     let mut game = street(Follow::Bounds);
-    let spot = |at| crate::game::cover::Spot { at, peek: at, top: 1.0, face: Vec2::Y, holder: crate::game::cover::Holder::Tank };
+    let spot = |at| crate::game::cover::Spot { at, peek: at, top: 1.0, face: Vec2::Y, holder: crate::game::cover::Holder::Vehicle { owner: crate::game::world::hull::Owner::Vehicle(0), tank: true } };
     for (k, a) in game.allies.allies.iter_mut().enumerate() {
         a.brain.spot = Some(spot(Vec2::new(k as f32 * 20.0, 0.0)));
         a.brain.think = 1.0;

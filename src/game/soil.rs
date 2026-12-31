@@ -153,6 +153,7 @@ impl Game {
         let holes = self.soil.ice.holes() > 0;
         self.world.raise_props();
         self.soil.open(&self.world);
+        self.world.craters.clear();
         self.world_changed = true;
         holes
     }
@@ -179,6 +180,8 @@ impl Game {
         self.soil.ice.blast(p, power);
         let before = terrain_height(self.player.position.x, self.player.position.y);
         let Some((mid, reach)) = self.soil.ground.dig(p, power) else { return };
+        self.world.craters.clear();
+        self.world.craters.extend_from_slice(self.soil.ground.craters());
         self.soil.note((mid, reach));
         let after = terrain_height(self.player.position.x, self.player.position.y);
         if self.player.aboard.is_none() && after < before - 0.05 {
