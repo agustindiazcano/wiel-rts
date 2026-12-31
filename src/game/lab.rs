@@ -508,7 +508,7 @@ impl Lab {
                 for (dst, src) in wells[..wc].iter_mut().zip(&self.solver.wells) {
                     *dst = SpaceWell { at: src.at, strength: src.strength, reach: src.reach };
                 }
-                self.fleet.step(&self.space_params, &wells[..wc]);
+                self.fleet.step_parallel(wiel_engine::physics::default_threads(), &self.space_params, &wells[..wc]);
             }
             let ms = start.elapsed().as_secs_f32() * 1e3;
             // The first one after a change starts the mean again.
