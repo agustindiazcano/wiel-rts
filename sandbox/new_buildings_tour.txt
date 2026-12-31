@@ -1,0 +1,50 @@
+# Exterior and interior captures of shed, barn, church and factory in MEDIUM and TOASTER.
+# wiel_rts.exe --headless --script sandbox/new_buildings_tour.txt --exit-after-script --maps sandbox/out/agent_maps
+fixeddt 0.016
+make new 9 medium flat grass 5
+frames 10
+gfx medium
+agent apply sandbox/agent/new_buildings.json
+frames 60
+cam pose -6 24 44 0 4 0
+frames 15
+screenshot sandbox/out/nb_0_ext_medium.png
+cam pose 22 14 6 4 4 -12
+frames 15
+screenshot sandbox/out/nb_1_church_barn_medium.png
+storey 0
+cam pose -6 24 30 0 2 0
+frames 15
+screenshot sandbox/out/nb_2_inside_medium.png
+storey all
+gfx toaster
+cam pose -6 24 44 0 4 0
+frames 15
+screenshot sandbox/out/nb_3_ext_toaster.png
+storey 0
+cam pose -6 24 30 0 2 0
+frames 15
+screenshot sandbox/out/nb_4_inside_toaster.png
+storey all
+editor press START
+quiet
+gfx medium
+frames 20
+cam free
+cam fps
+tp -26 -14 1.6
+look 3.14 0.0
+frames 10
+screenshot sandbox/out/nb_5_shed_in.png
+tp -8 -14 1.6
+look 3.14 0.0
+frames 10
+screenshot sandbox/out/nb_6_barn_in.png
+tp 14 -6 1.6
+look 3.14 0.0
+frames 10
+screenshot sandbox/out/nb_7_church_in.png
+tp 0 22 1.6
+look 3.14 0.0
+frames 10
+screenshot sandbox/out/nb_8_factory_in.png

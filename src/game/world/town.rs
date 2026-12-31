@@ -6,6 +6,7 @@
 //! squad there. From afar its windows are dark panes.
 
 pub mod breach;
+pub mod fire;
 
 use glam::{Mat4, Quat, Vec2, Vec3};
 use rand::rngs::StdRng;
@@ -83,7 +84,7 @@ impl Building {
         Mat4::from_rotation_translation(Quat::from_rotation_y(self.turn as f32 * std::f32::consts::FRAC_PI_2), Vec3::new(self.at.x, self.base, self.at.y))
     }
 
-    fn place(&self, v: Vec3) -> Vec3 {
+    pub(crate) fn place(&self, v: Vec3) -> Vec3 {
         let p = self.at + self.turned(Vec2::new(v.x, v.z));
         Vec3::new(p.x, self.base + v.y, p.y)
     }
@@ -338,6 +339,15 @@ impl Town {
     /// Every box at the level of the street that stops somebody on foot.
     pub fn grounded(&self) -> impl Iterator<Item = &Aabb> {
         self.buildings.iter().flat_map(|b| self.boxes(b, 0..FLOORS).filter(|s| !s.step && !s.heap && s.aabb.max.y > b.base + STEP && s.aabb.min.y < b.base + BODY)).map(|s| &s.aabb)
+    }
+
+    /// Ground-floor walls and corners of buildings within `radius` of `p`.
+    pub fn grounded_near(&self, p: Vec2, radius: f32, mut f: impl FnMut(&Aabb)) {
+        for b in self.buildings.iter().filter(|b| b.holds(p, radius)) {
+            for s in self.boxes(b, 0..FLOORS).filter(|s| !s.step && !s.heap && s.aabb.max.y > b.base + STEP && s.aabb.min.y < b.base + BODY) {
+                f(&s.aabb);
+            }
+        }
     }
 
     fn hit(&self, ray: &Ray, range: f32, last: u8) -> Option<(f32, usize, usize, &Body)> {

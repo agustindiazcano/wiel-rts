@@ -122,14 +122,33 @@ Symbols: $h$ sub-step, $w = 1/m$, $\hat{n}$ unit normal, $\varphi = 1.618034$, $
 | 5,000 | **Inverse-Archimedes 3D** | 9.571 / 13.954 ms | **4.634** / 6.789 ms | **2.07×** |
 | 10,000 | **Inverse-Archimedes 3D** | 25.828 / 35.216 ms | **11.054** / 15.254 ms | **2.34×** |
 
-> **Key takeaway**: In 3D zero-G collisions, **Inverse-Archimedes volumetric overlap pressure ($V_{\text{cap}}$)** is **25–30% faster** than linear repulsion (`4.63 ms` vs `6.61 ms` at 5,000 ships; `11.05 ms` vs `15.69 ms` at 10,000 ships) because its $C^1$-smooth cubic-hardening curve avoids stiff rebound oscillations and keeps 3D cell density lower.
+> **Key takeaway**: In 3D zero-G collisions, **Díaz-Cano Inverse-Archimedes volumetric overlap pressure ($V_{\text{cap}}$)** is **25–30% faster** than linear repulsion in single-threaded runs (`4.63 ms` vs `6.61 ms` at 5,000 ships; `11.05 ms` vs `15.69 ms` at 10,000 ships) because its $C^1$-smooth cubic-hardening curve avoids stiff rebound oscillations and keeps 3D cell density lower.
+
+### 3.5 Multithreaded Persistent Pool + Fine `128×128` Grid (`wiel_physics` `WK_ABI = 6`, `--release`, 4 threads on i5-8365U 15 W)
+
+Zero-alloc persistent worker pool (`src/pool.rs`, bit-for-bit identical to 1 thread) + lock-free C17 AVX2 range kernels (`wk_crowd_sep_range`, `wk_space_integrate_range`, `wk_space_collide_range`, `ragdolls_parallel`):
+
+| Workload | 500 | 1,000 | 5,000 | 10,000 | Speedup vs Rust 1T (at 10k) |
+|---|---:|---:|---:|---:|---:|
+| **Crowd Pure Collision (`128×128` fine-grid, Linear, 4T)** | **0.482 ms** | **0.569 ms** | **1.662 ms** | **3.391 ms** | **3.36×** *(26× vs original 5m Rust)* |
+| **Crowd Pure Collision (`128×128` fine-grid, Díaz-Cano Inverse-Archimedes, 4T)** | **0.420 ms** | **0.548 ms** | **1.814 ms** | **3.466 ms** | **3.67×** *(18× vs original 5m Rust)* |
+| **Crowd Full Tactical (`5 m` pack + `2.6 m` crowd, Inverse-Archimedes, 4T)** | **0.682 ms** | **1.039 ms** | **3.557 ms** | **8.494 ms** | **11.47×** |
+| **Zero-G 6-DoF Fleet (`Linear3D`, RCS + Tech. 8 well, 4T)** | **0.820 ms** | **0.944 ms** | **4.286 ms** | **9.404 ms** | **7.04×** |
+| **Zero-G 6-DoF Fleet (`InverseArchimedes3D`, RCS + Tech. 8 well, 4T)** | **0.745 ms** | **1.210 ms** | **5.680 ms** | **12.369 ms** | **7.06×** |
 
 ---
 
-## 4. What Remains (Tracked in `PENDING.md`)
+## 4. Live physics
 
-- Wire `wiel_physics::crowd::crowd_sep` into `ZombieManager::update` (`src/game/zombie.rs`) with live A/B toggle and >45 m AI LOD.
-- Wire `wiel_physics::space::SpaceFleet` into a live `ZERO-G ARENA` station in `PHYSICS LAB` and optional 6-DoF mode for `HIVE WORLD` dropships/EVA.
-- Wire `Status::submerge`, `slope_speed_mult`, and `GroundSurface::traction` into `player.rs`, `allies.rs`, and `zombie.rs` movement loops.
+Grounded movement samples the grade one meter ahead. Sand, snow, ice and loose crater soil change acceleration and speed. Raised floors use normal traction. The player, squad and hostiles share the same surface rules.
+
+The exposure update measures water depth at the feet. Broken lake ice in SNOW TOWN, wet custom maps, sea maps and the BIG CITY shoreline use their respective water levels. At 0.9 m or deeper the oxygen display counts down over 18 seconds. Humans and land beasts take damage at zero oxygen. Shallower water or dry ground restores a full supply in four seconds. This is automatic exposure, with no separate dive control.
+
+In PHYSICS LAB, use `lab station zerog go` and then `lab station zerog start 1` (drift) or `lab station zerog start 2` (assist). The 24 m cube uses local coordinates and no gravity wells. The arena and the legacy `lab zerog N` chamber experiment share a fleet. Switching experiments replaces it. In HIVE WORLD, `voyage 6dof on` enables manual dropship controls in open space. See [controls](../CONTROLS.md) and [the sandbox tour](../sandbox/live_physics.txt).
+
+## 5. Remaining work
+
+- Live crowd A/B toggle and AI LOD beyond 45 m.
+- Free diving and EVA controls.
 - Static **BVH4** batched LOS/ballistics (`world_bvh4.c`) + bit-packed `Nav::flood` (`crowd_nav.c`).
 - True 3×3 world inertia tensor + native OBB Box-Box SAT in `phys_solve.h`, 3D CSR broadphase for tall rigid heaps, ragdoll buoyancy & ragdoll-ragdoll collisions.

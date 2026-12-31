@@ -6,9 +6,9 @@
 use glam::{Vec2, Vec3};
 use wiel_engine::math::Aabb;
 
-use crate::game::models::terrain_height;
+use crate::game::models::{relief, terrain_height};
 use crate::game::player::Stance;
-use crate::game::world::World;
+use crate::game::world::{hull, World};
 
 /// Radius of a soldier, and the gap left to the wall so that nobody rubs against it.
 const BODY: f32 = 0.42;
@@ -55,10 +55,14 @@ impl Height {
 /// What a place behind cover depends on.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Holder {
-    /// A solid box of the map.
+    /// A solid box of the map (walls, sandbags, crates, rubble heaps, fallen trunks).
     Solid(Aabb),
-    /// The tank that moves: the place has to be looked at again before walking to it.
-    Tank,
+    /// A stationary vehicle (exact rotated hull): checked again whenever it starts moving.
+    Vehicle { owner: hull::Owner, tank: bool },
+    /// A building window on `World::town` (index into `Town::ports`).
+    Window(usize),
+    /// A crater dug into the ground (`models::relief`).
+    Crater,
 }
 
 /// A place behind something.
@@ -98,19 +102,27 @@ impl Spot {
     }
 
     pub fn is_tank(&self) -> bool {
-        self.holder == Holder::Tank
+        matches!(self.holder, Holder::Vehicle { tank: true, .. })
     }
 
-    /// Whether what protects it is still there: the same box, or another one in its place.
+    pub fn is_vehicle(&self) -> bool {
+        matches!(self.holder, Holder::Vehicle { .. })
+    }
+
+    /// Whether what protects it is still there: the same box, vehicle, window or crater.
     pub fn stands(&self, world: &World) -> bool {
         match self.holder {
-            Holder::Tank => world.sherman().is_some_and(|h| h.vel.length_squared() < 0.25 && (h.gap(self.at) - BODY - GAP).abs() <= 0.15 && h.gap(self.peek) >= 0.42),
+            Holder::Vehicle { owner, .. } => world.hulls.iter().find(|h| h.owner == owner).is_some_and(|h| {
+                h.vel.length_squared() < 0.25 && !h.queued && (h.gap(self.at) - BODY - GAP).abs() <= 0.20 && (self.is_low() || h.gap(self.peek) >= 0.35)
+            }),
+            Holder::Window(idx) => world.town.as_ref().and_then(|t| t.ports.get(idx)).is_some_and(|w| !w.gone),
+            Holder::Crater => relief::any() && relief::change(self.at.x, self.at.y) <= -0.35 && !relief::is_hole(self.at.x, self.at.y),
             Holder::Solid(own) => {
                 let p = self.at + self.face * (BODY + GAP + 0.12);
                 // Halfway up: a blast lowers the ground under it a little.
                 let y = (own.min.y + own.max.y) * 0.5;
                 let mut there = false;
-                world.shields(self.at, HUG, |c| {
+                world.static_shields(self.at, HUG, |c| {
                     there |= *c == own || c.min.x <= p.x && p.x <= c.max.x && c.min.z <= p.y && p.y <= c.max.z && c.min.y <= y && y <= c.max.y;
                 });
                 there
@@ -175,51 +187,103 @@ fn between(c: &Aabb, threat: Vec2, at: Vec2, ground: f32, top: f32) -> bool {
     c.enter_ray(eye, to / d).is_some_and(|t| t < d)
 }
 
+/// Whether `p` overlaps any vehicle hull other than `skip`.
+fn in_other_hull(world: &World, p: Vec2, skip: Option<hull::Owner>) -> bool {
+    world.hulls.iter().any(|h| Some(h.owner) != skip && h.gap(p) < BODY)
+}
+
 /// Best place to hide around `s.anchor` that is not next to one of `taken`. No allocations.
 /// `detour` says how many meters more it costs to get to a place: infinity rules it out, and then
 /// the next best one is taken.
 pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> f32) -> Option<Spot> {
     let mut best: Option<(f32, Spot)> = None;
     let here = s.from.distance(s.threat);
-    let tank = world.sherman();
-    // A rotated hull has two firing corners on the face away from the threat.
-    // Use the actual armor for the visibility test, not its enclosing world box.
-    if let Some(h) = tank.filter(|h| !s.low_only && h.vel.length_squared() < 0.25 && h.gap(s.anchor) <= s.leash) {
+    let sherman_owner = world.sherman().map(|h| h.owner);
+    let threat_chest = Vec3::new(s.threat.x, terrain_height(s.threat.x, s.threat.y) + 1.25, s.threat.y);
+    let tall_pen = if s.foe { 0.35 } else { 2.0 };
+
+    // 1. Stationary vehicles (exact rotated hull OBB): cars, trucks, APCs, tanks and stopped traffic.
+    for h in &world.hulls {
+        if h.vel.length_squared() >= 0.25 || h.queued || h.top < LOW || (s.low_only && h.top > CHEST) || h.gap(s.anchor) > s.leash {
+            continue;
+        }
+        let is_tank = sherman_owner == Some(h.owner);
         let body = Aabb { min: Vec3::new(-h.half, 0.0, h.back), max: Vec3::new(h.half, h.top, h.front) };
         let threat = h.local(s.threat);
-        let leash = if h.gap(s.anchor) < 0.5 { s.leash.max(4.5) } else { s.leash };
+        let leash = if is_tank && h.gap(s.anchor) < 0.5 { s.leash.max(4.5) } else { s.leash };
         for (n, face, half) in sides(&body) {
             let to = threat - face;
-            if n.dot(to) > -0.35 * to.length() {
+            if n.dot(to) > -0.35 * to.length() || half < 0.28 {
                 continue;
             }
             let out = face + n * (BODY + GAP);
-            for sign in [-1.0, 1.0] {
-                let along = n.perp() * sign;
-                let local = out + along * (half - 0.35);
-                let at = h.at(local);
-                // Oblique fire can still clip the far corner after a short step.
-                let Some(peek) = (1..=5).find_map(|step| {
-                    let p = out + along * (half + OFF * step as f32);
-                    (!between(&body, threat, p, 0.0, h.top)).then(|| h.at(p))
-                }) else { continue };
-                let gap = at.distance(s.threat);
-                if at.distance(s.anchor) > leash || gap < s.gap || s.advance > 0.0 && gap > here - s.advance
-                    || taken.iter().any(|p| p.distance_squared(at) < 1.3 * 1.3)
-                    || !between(&body, threat, local, 0.0, h.top)
-                    || world.resolve_circle(at, BODY).distance_squared(at) > 0.02
-                    || world.resolve_circle(peek, BODY).distance_squared(peek) > 0.04
-                {
-                    continue;
+            if h.top <= CHEST {
+                let along = n.perp();
+                let mine = (h.local(s.from) - out).dot(along);
+                let reach = (half - 0.25).max(0.0);
+                let near = mine.clamp(-reach, reach);
+                for t in [near, (near + 1.5).min(reach), (near - 1.5).max(-reach)] {
+                    let local = out + along * t;
+                    let at = h.at(local);
+                    let (far, gap) = (at.distance(s.anchor), at.distance(s.threat));
+                    if far > leash || gap < s.gap || s.advance > 0.0 && gap > here - s.advance
+                        || taken.iter().any(|p| p.distance_squared(at) < 1.3 * 1.3)
+                        || !between(&body, threat, local, 0.0, h.top)
+                        || in_other_hull(world, at, Some(h.owner))
+                        || world.resolve_circle(at, BODY).distance_squared(at) > 0.02
+                    {
+                        continue;
+                    }
+                    let away = (h.at(local + n) - at).normalize_or(Vec2::Y);
+                    if !has_way_in(world, at, away) {
+                        continue;
+                    }
+                    let toward = if s.advance > 0.0 { 0.0 } else { (here - gap).max(0.0) * 0.6 };
+                    let blind_pen = if s.foe {
+                        let peek_eye = Vec3::new(at.x, terrain_height(at.x, at.y) + 1.55, at.y);
+                        if world.in_sight(peek_eye, threat_chest) { 0.0 } else { 6.0 }
+                    } else {
+                        0.0
+                    };
+                    let score = at.distance(s.from) + 0.3 * far + toward + blind_pen + detour(at);
+                    if score < best.map_or(f32::INFINITY, |b| b.0) {
+                        best = Some((score, Spot { at, peek: at, top: h.top, face: -away, holder: Holder::Vehicle { owner: h.owner, tank: is_tank } }));
+                    }
                 }
-                let score = at.distance(s.from) + 0.3 * at.distance(s.anchor) + detour(at) - 2.0;
-                if score < best.map_or(f32::INFINITY, |b| b.0) {
-                    best = Some((score, Spot { at, peek, top: h.top, face: (h.at(local - n) - at).normalize_or(Vec2::Y), holder: Holder::Tank }));
+            } else {
+                for sign in [-1.0, 1.0] {
+                    let along = n.perp() * sign;
+                    let local = out + along * (half - 0.35).max(0.0);
+                    let at = h.at(local);
+                    // Oblique fire can still clip the far corner after a short step.
+                    let Some(peek) = (1..=5).find_map(|step| {
+                        let p = out + along * (half + OFF * step as f32);
+                        (!between(&body, threat, p, 0.0, h.top)).then(|| h.at(p))
+                    }) else { continue };
+                    let (far, gap) = (at.distance(s.anchor), at.distance(s.threat));
+                    if far > leash || gap < s.gap || s.advance > 0.0 && gap > here - s.advance
+                        || taken.iter().any(|p| p.distance_squared(at) < 1.3 * 1.3)
+                        || !between(&body, threat, local, 0.0, h.top)
+                        || in_other_hull(world, at, Some(h.owner))
+                        || in_other_hull(world, peek, Some(h.owner))
+                        || world.resolve_circle(at, BODY).distance_squared(at) > 0.02
+                        || world.resolve_circle(peek, BODY).distance_squared(peek) > 0.04
+                    {
+                        continue;
+                    }
+                    let toward = if s.advance > 0.0 || is_tank { 0.0 } else { (here - gap).max(0.0) * 0.6 };
+                    let bonus = if is_tank { -2.0 } else { tall_pen };
+                    let score = at.distance(s.from) + 0.3 * far + toward + detour(at) + bonus;
+                    if score < best.map_or(f32::INFINITY, |b| b.0) {
+                        best = Some((score, Spot { at, peek, top: h.top, face: (h.at(local - n) - at).normalize_or(Vec2::Y), holder: Holder::Vehicle { owner: h.owner, tank: is_tank } }));
+                    }
                 }
             }
         }
     }
-    world.shields(s.anchor, s.leash, |c| {
+
+    // 2. Static walls, sandbags, crates, building corners, rubble heaps and fallen trunks.
+    world.static_shields(s.anchor, s.leash, |c| {
         let middle = Vec2::new(c.min.x + c.max.x, c.min.z + c.max.z) * 0.5;
         let ground = terrain_height(middle.x, middle.y);
         let top = c.max.y - ground;
@@ -235,16 +299,16 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
             let along = n.perp();
             let out = face + n * (BODY + GAP);
             let mine = (s.from - out).dot(along);
-            let tries = if top <= CHEST {
+            let tries: [(f32, f32); 3] = if top <= CHEST {
                 let reach = (half - 0.25).max(0.0);
                 let near = mine.clamp(-reach, reach);
-                [near, (near + 1.5).min(reach), (near - 1.5).max(-reach)]
+                [(near, 0.0), ((near + 1.5).min(reach), 0.0), ((near - 1.5).max(-reach), 0.0)]
             } else {
-                // Behind a wall only the ends let you shoot.
+                // Behind a high wall or building corner only the ends let you lean out and shoot.
                 let end = (half - 0.25).max(0.0);
-                [end, -end, f32::NAN]
+                [(end, 1.0), (-end, -1.0), (f32::NAN, 0.0)]
             };
-            for t in tries.into_iter().filter(|t| t.is_finite()) {
+            for (t, corner_sign) in tries.into_iter().filter(|(t, _)| t.is_finite()) {
                 let at = out + along * t;
                 let (far, gap) = (at.distance(s.anchor), at.distance(s.threat));
                 if far > s.leash || gap < s.gap || s.advance > 0.0 && gap > here - s.advance {
@@ -255,37 +319,48 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
                 }
                 let toward = if s.advance > 0.0 { 0.0 } else { (here - gap).max(0.0) * 0.6 };
                 let width_bonus = if s.foe && half >= 0.9 { 0.8 } else { 0.0 };
-                // For the hostiles corners and high walls are nearly as good as low cover. The squad prefers to shoot over it.
-                let tall = if s.foe { 0.35 } else { 2.0 };
-                let score = at.distance(s.from) + 0.3 * far + toward + if top > CHEST { tall } else { 0.0 } - width_bonus;
+                let score = at.distance(s.from) + 0.3 * far + toward + if top > CHEST { tall_pen } else { 0.0 } - width_bonus;
                 if best.is_some_and(|b| b.0 <= score) || !between(c, s.threat, at, ground, top) {
                     continue;
                 }
                 // Room for a body, on firm ground.
-                if tank.is_some_and(|h| h.gap(at) < BODY) || world.resolve_circle(at, BODY).distance_squared(at) > 0.02 {
+                if in_other_hull(world, at, None) || world.resolve_circle(at, BODY).distance_squared(at) > 0.02 {
                     continue;
                 }
                 if !has_way_in(world, at, n) {
                     continue;
                 }
-                // EQS / Killzone 2 LOF scoring: strongly prefer cover with clear line-of-fire from `peek`,
-                // without hard-vetoing shelter when every nearby spot is partially occluded.
-                // For high cover corners, probe wider step-out offsets if the tight peek is blocked or occluded.
-                let threat_chest = Vec3::new(s.threat.x, terrain_height(s.threat.x, s.threat.y) + 1.25, s.threat.y);
-                let (peek, blind_pen) = if !s.foe {
-                    let peek = if top <= CHEST { at } else { at + along * t.signum() * (half - t.abs() + OFF) };
-                    if peek != at && world.resolve_circle(peek, BODY).distance_squared(peek) > 0.04 {
-                        continue;
+                // For high cover corners, probe step-out offsets so oblique fire clears the corner cleanly.
+                let (peek, blind_pen) = if top <= CHEST {
+                    let pen = if s.foe {
+                        let peek_eye = Vec3::new(at.x, terrain_height(at.x, at.y) + 1.55, at.y);
+                        if world.in_sight(peek_eye, threat_chest) { 0.0 } else { 6.0 }
+                    } else {
+                        0.0
+                    };
+                    (at, pen)
+                } else if !s.foe {
+                    let mut chosen: Option<(Vec2, f32)> = None;
+                    for off in [0.36, 0.54, 0.72, 0.96, 1.25] {
+                        let cand = at + along * corner_sign * (half - t.abs() + off);
+                        if in_other_hull(world, cand, None) || world.resolve_circle(cand, BODY).distance_squared(cand) > 0.04 {
+                            continue;
+                        }
+                        if !between(c, s.threat, cand, ground, top) {
+                            chosen = Some((cand, 0.0));
+                            break;
+                        }
+                        if chosen.is_none() {
+                            chosen = Some((cand, 6.0));
+                        }
                     }
-                    (peek, 0.0)
-                } else if top <= CHEST {
-                    let peek_eye = Vec3::new(at.x, terrain_height(at.x, at.y) + 1.55, at.y);
-                    (at, if world.in_sight(peek_eye, threat_chest) { 0.0 } else { 6.0 })
+                    let Some(pair) = chosen else { continue };
+                    pair
                 } else {
                     let mut chosen: Option<(Vec2, f32)> = None;
                     for off in [0.36, 0.54, 0.72] {
-                        let cand = at + along * t.signum() * (half - t.abs() + off);
-                        if world.resolve_circle(cand, BODY).distance_squared(cand) > 0.04 {
+                        let cand = at + along * corner_sign * (half - t.abs() + off);
+                        if in_other_hull(world, cand, None) || world.resolve_circle(cand, BODY).distance_squared(cand) > 0.04 {
                             continue;
                         }
                         let peek_eye = Vec3::new(cand.x, terrain_height(cand.x, cand.y) + 1.45, cand.y);
@@ -307,6 +382,90 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
             }
         }
     });
+
+    // 3. Craters dug into the ground: low/medium shoot-over cover tucked against the threat-facing rim.
+    if !world.craters.is_empty() && relief::any() {
+        for cr in &world.craters {
+            if cr.depth < 0.45 || cr.at.distance(s.anchor) > s.leash + cr.radius {
+                continue;
+            }
+            let to_threat = (s.threat - cr.at).normalize_or(Vec2::Y);
+            let perp = to_threat.perp();
+            let rim_p = cr.at + to_threat * (cr.radius * 0.98);
+            let rim_y = terrain_height(rim_p.x, rim_p.y);
+            for off in [0.0_f32, 0.42, -0.42] {
+                let at = cr.at + to_threat * (cr.radius * 0.32) + perp * (cr.radius * off);
+                if relief::is_hole(at.x, at.y) || relief::change(at.x, at.y) > -0.35 {
+                    continue;
+                }
+                let top = (rim_y - terrain_height(at.x, at.y)).min(CHEST);
+                if top < LOW {
+                    continue;
+                }
+                let (far, gap) = (at.distance(s.anchor), at.distance(s.threat));
+                if far > s.leash || gap < s.gap || s.advance > 0.0 && gap > here - s.advance {
+                    continue;
+                }
+                if taken.iter().any(|p| p.distance_squared(at) < 1.3 * 1.3) {
+                    continue;
+                }
+                let toward = if s.advance > 0.0 { 0.0 } else { (here - gap).max(0.0) * 0.6 };
+                let base = at.distance(s.from) + 0.3 * far + toward;
+                if best.is_some_and(|b| b.0 <= base) {
+                    continue;
+                }
+                if in_other_hull(world, at, None) || world.resolve_circle(at, BODY).distance_squared(at) > 0.02 {
+                    continue;
+                }
+                if !has_way_in(world, at, -to_threat) {
+                    continue;
+                }
+                let blind_pen = if s.foe {
+                    let peek_eye = Vec3::new(at.x, terrain_height(at.x, at.y) + 1.55, at.y);
+                    if world.in_sight(peek_eye, threat_chest) { 0.0 } else { 6.0 }
+                } else {
+                    0.0
+                };
+                let score = base + blind_pen + detour(at);
+                if score < best.map_or(f32::INFINITY, |b| b.0) {
+                    best = Some((score, Spot { at, peek: at, top, face: to_threat, holder: Holder::Crater }));
+                }
+            }
+        }
+    }
+
+    best.map(|b| b.1)
+}
+
+/// Best unbroken window on the soldier's current building and floor facing `threat`. Zero allocations.
+pub fn find_window(world: &World, feet: Vec3, threat: Vec2, anchor: Vec2, leash: f32, taken: &[Vec2]) -> Option<Spot> {
+    let town = world.town.as_ref()?;
+    let (building, storey) = town.inside(feet)?;
+    let from = Vec2::new(feet.x, feet.z);
+    let mut best: Option<(f32, Spot)> = None;
+    for (idx, w) in town.ports.iter().enumerate() {
+        if w.door || w.gone || w.building as usize != building || w.storey != storey {
+            continue;
+        }
+        let at = Vec2::new(w.post.x, w.post.z);
+        let far = at.distance(anchor);
+        if far > leash {
+            continue;
+        }
+        let to = threat - at;
+        let td = to.length();
+        if td < 4.0 || w.out.dot(to / td) < 0.25 {
+            continue;
+        }
+        if taken.iter().any(|p| p.distance_squared(at) < 1.3 * 1.3) {
+            continue;
+        }
+        let top = (w.hole.min.y - w.post.y).clamp(0.85, 1.25);
+        let score = at.distance(from) + 0.3 * far;
+        if score < best.map_or(f32::INFINITY, |b| b.0) {
+            best = Some((score, Spot { at, peek: at, top, face: w.out, holder: Holder::Window(idx) }));
+        }
+    }
     best.map(|b| b.1)
 }
 
@@ -315,8 +474,48 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
 pub fn find_hide(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> f32) -> Option<Spot> {
     let mut best: Option<(f32, Spot)> = None;
     let here = s.from.distance(s.threat);
-    let tank = world.sherman();
-    world.shields(s.anchor, s.leash, |c| {
+    let sherman_owner = world.sherman().map(|h| h.owner);
+    for h in &world.hulls {
+        if h.vel.length_squared() >= 0.25 || h.queued || h.top < LOW || (s.low_only && h.top > CHEST) || h.gap(s.anchor) > s.leash {
+            continue;
+        }
+        let is_tank = sherman_owner == Some(h.owner);
+        let body = Aabb { min: Vec3::new(-h.half, 0.0, h.back), max: Vec3::new(h.half, h.top, h.front) };
+        let threat = h.local(s.threat);
+        for (n, face, half) in sides(&body) {
+            let to = threat - face;
+            if n.dot(to) > -0.35 * to.length() || half < 0.28 {
+                continue;
+            }
+            let along = n.perp();
+            let out = face + n * (BODY + GAP);
+            let mine = (h.local(s.from) - out).dot(along);
+            let reach = (half - 0.25).max(0.0);
+            let near = mine.clamp(-reach, reach);
+            for t in [near, (near + 1.5).min(reach), (near - 1.5).max(-reach)] {
+                let local = out + along * t;
+                let at = h.at(local);
+                let (far, gap) = (at.distance(s.anchor), at.distance(s.threat));
+                if far > s.leash || gap < s.gap || s.advance > 0.0 && gap > here - s.advance
+                    || taken.iter().any(|p| p.distance_squared(at) < 1.1 * 1.1)
+                    || !between(&body, threat, local, 0.0, h.top)
+                    || in_other_hull(world, at, Some(h.owner))
+                    || world.resolve_circle(at, BODY).distance_squared(at) > 0.02
+                {
+                    continue;
+                }
+                let away = (h.at(local + n) - at).normalize_or(Vec2::Y);
+                if !has_way_in(world, at, away) {
+                    continue;
+                }
+                let score = at.distance(s.from) + 0.3 * far + detour(at);
+                if score < best.map_or(f32::INFINITY, |b| b.0) {
+                    best = Some((score, Spot { at, peek: at, top: h.top, face: -away, holder: Holder::Vehicle { owner: h.owner, tank: is_tank } }));
+                }
+            }
+        }
+    }
+    world.static_shields(s.anchor, s.leash, |c| {
         let middle = Vec2::new(c.min.x + c.max.x, c.min.z + c.max.z) * 0.5;
         let ground = terrain_height(middle.x, middle.y);
         let top = c.max.y - ground;
@@ -347,7 +546,7 @@ pub fn find_hide(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2
                 if best.is_some_and(|b| b.0 <= base) || !between(c, s.threat, at, ground, top) {
                     continue;
                 }
-                if tank.is_some_and(|h| h.gap(at) < BODY) || world.resolve_circle(at, BODY).distance_squared(at) > 0.02 {
+                if in_other_hull(world, at, None) || world.resolve_circle(at, BODY).distance_squared(at) > 0.02 {
                     continue;
                 }
                 if !has_way_in(world, at, n) {
@@ -360,22 +559,53 @@ pub fn find_hide(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2
             }
         }
     });
+    if !world.craters.is_empty() && relief::any() {
+        for cr in &world.craters {
+            if cr.depth < 0.45 || cr.at.distance(s.anchor) > s.leash + cr.radius {
+                continue;
+            }
+            let to_threat = (s.threat - cr.at).normalize_or(Vec2::Y);
+            let rim_p = cr.at + to_threat * (cr.radius * 0.98);
+            let rim_y = terrain_height(rim_p.x, rim_p.y);
+            let at = cr.at + to_threat * (cr.radius * 0.32);
+            if relief::is_hole(at.x, at.y) || relief::change(at.x, at.y) > -0.35 {
+                continue;
+            }
+            let top = (rim_y - terrain_height(at.x, at.y)).min(CHEST);
+            if top < LOW {
+                continue;
+            }
+            let (far, gap) = (at.distance(s.anchor), at.distance(s.threat));
+            if far > s.leash || gap < s.gap || s.advance > 0.0 && gap > here - s.advance
+                || taken.iter().any(|p| p.distance_squared(at) < 1.1 * 1.1)
+                || in_other_hull(world, at, None)
+                || world.resolve_circle(at, BODY).distance_squared(at) > 0.02
+                || !has_way_in(world, at, -to_threat)
+            {
+                continue;
+            }
+            let score = at.distance(s.from) + 0.3 * far + detour(at);
+            if score < best.map_or(f32::INFINITY, |b| b.0) {
+                best = Some((score, Spot { at, peek: at, top, face: to_threat, holder: Holder::Crater }));
+            }
+        }
+    }
     best.map(|b| b.1)
 }
 
-/// Share of a body, from 0 to 1, that the boxes next to it hide from somebody looking or shooting
-/// from `eye`. Walls farther away are for `World::trace`.
+/// Share of a body, from 0 to 1, that the boxes, vehicles, window sills or crater rim next to it
+/// hide from somebody looking or shooting from `eye`. Walls farther away are for `World::trace`.
 pub fn shelter(world: &World, eye: Vec3, feet: Vec3, height: f32) -> f32 {
     let at = Vec2::new(feet.x, feet.z);
     let mut hid = [false; PARTS];
-    if let Some(h) = world.sherman().filter(|h| h.gap(at) <= HUG) {
-        for (k, hidden) in hid.iter_mut().enumerate() {
+    for h in world.hulls.iter().filter(|h| h.vel.length_squared() < 0.25 && h.gap(at) <= HUG) {
+        for (k, hidden) in hid.iter_mut().enumerate().filter(|(_, h)| !**h) {
             let to = feet + Vec3::Y * height * (0.12 + 0.84 * k as f32 / (PARTS - 1) as f32) - eye;
             let d = to.length().max(0.01);
             *hidden = h.hit(eye, to / d, d).is_some();
         }
     }
-    world.shields(at, HUG, |c| {
+    let mut check_box = |c: &Aabb| {
         // On top of it, it protects from nobody.
         if c.max.y <= feet.y + 0.1 {
             return;
@@ -386,7 +616,33 @@ pub fn shelter(world: &World, eye: Vec3, feet: Vec3, height: f32) -> f32 {
             let d = to.length().max(0.01);
             *h = c.enter_ray(eye, to / d).is_some_and(|t| t < d);
         }
-    });
+    };
+    world.static_shields(at, HUG, &mut check_box);
+    // Interior walls and window sills on any floor of TOWN / SNOW TOWN / SIEGE.
+    if let Some(town) = &world.town {
+        if town.inside(feet).is_some() {
+            town.bodies(at, HUG, feet.y, &mut check_box);
+        }
+    }
+    // Crater rim occlusion when standing or lying inside a dug crater.
+    if relief::any() && relief::change(at.x, at.y) < -0.20 {
+        for (k, h) in hid.iter_mut().enumerate().filter(|(_, h)| !**h) {
+            let part = feet + Vec3::Y * height * (0.12 + 0.84 * k as f32 / (PARTS - 1) as f32);
+            let to = eye - part;
+            let d = to.length();
+            if d < 0.8 {
+                continue;
+            }
+            let dir = to / d;
+            *h = [0.6_f32, 1.2, 1.9, 2.7].into_iter().any(|step| {
+                if step >= d {
+                    return false;
+                }
+                let p = part + dir * step;
+                terrain_height(p.x, p.z) > p.y + 0.02
+            });
+        }
+    }
     hid.iter().filter(|h| **h).count() as f32 / PARTS as f32
 }
 
@@ -458,5 +714,126 @@ mod tests {
         assert_eq!(shelter(&world, eye(feet.x - 25.0), feet, kneeling), 0.0);
         assert!(shelter(&world, eye(feet.x + 25.0), feet, body_height(0.0, 0.0)) < shelter(&world, eye(feet.x + 25.0), feet, kneeling));
         assert_eq!(shelter(&world, eye(feet.x + 25.0), feet, body_height(0.0, 1.0)), 1.0);
+    }
+
+    #[test]
+    fn stationary_vehicle_rotated_hull_is_cover_until_it_moves() {
+        let mut world = World::generate(MapId::EarthOutpost);
+        world.props.retain(|p| p.center.length() > 30.0);
+        world.index_colliders();
+        let owner = hull::Owner::Vehicle(0);
+        let pos = Vec3::new(0.0, terrain_height(0.0, 0.0), 0.0);
+        // Sedan rotated 45 degrees: low/medium shoot-over cover.
+        world.add_hull(hull::Hull::new(owner, pos, std::f32::consts::FRAC_PI_4, (0.95, -2.2, 2.2), 1.25, Vec2::ZERO));
+        let threat = Vec2::new(20.0, 20.0);
+        let s = find(&world, &search(Vec2::new(-3.0, -3.0), threat, 8.0), &[], |_| 0.0).expect("cover behind rotated car");
+        assert!(s.is_vehicle() && !s.is_tank() && s.is_low());
+        assert!(s.stands(&world));
+        let g = |p: Vec2, h: f32| Vec3::new(p.x, terrain_height(p.x, p.y) + h, p.y);
+        assert!(shelter(&world, g(threat, 1.45), g(s.at, 0.0), body_height(1.0, 0.0)) >= 0.5);
+
+        // Once the car starts moving, the cover no longer holds and is not offered.
+        world.hulls[0].vel = Vec2::new(3.0, 0.0);
+        assert!(!s.stands(&world));
+        assert!(find(&world, &search(Vec2::new(-3.0, -3.0), threat, 8.0), &[], |_| 0.0).is_none());
+
+        // Tall stationary truck: high cover with corner peek clearing the hull.
+        world.hulls[0] = hull::Hull::new(owner, pos, std::f32::consts::FRAC_PI_4, (1.2, -3.0, 3.0), 2.4, Vec2::ZERO);
+        let tall = find(&world, &search(Vec2::new(-3.0, -3.0), threat, 8.0), &[], |_| 0.0).expect("corner cover behind tall truck");
+        assert!(tall.is_vehicle() && !tall.is_low() && tall.peek != tall.at);
+        assert!(tall.stands(&world));
+    }
+
+    #[test]
+    fn high_corner_peek_clears_oblique_wall() {
+        let mut world = World::generate(MapId::EarthOutpost);
+        world.props.retain(|p| p.center.length() > 30.0);
+        let y = terrain_height(0.0, 0.0);
+        crate::game::world::push_prop(
+            &mut world.props,
+            crate::game::ids::MeshId::HouseWall,
+            Vec2::ZERO,
+            0.0,
+            Vec3::ONE,
+            [1.0; 4],
+            Some(Vec3::new(4.0, 2.8, 0.6)),
+            true,
+        );
+        world.index_colliders();
+        // Oblique threat at 45 degrees: stepping out must clear the wall.
+        let threat = Vec2::new(18.0, 18.0);
+        let s = find(&world, &search(Vec2::new(-1.5, -2.0), threat, 8.0), &[], |_| 0.0).expect("corner cover");
+        assert_eq!(s.height(), Height::High);
+        assert!(s.peek != s.at);
+        let Holder::Solid(wall) = s.holder else { panic!("expected wall box") };
+        assert!(!between(&wall, threat, s.peek, y, s.top), "peek must clear oblique wall corner");
+    }
+
+    #[test]
+    fn building_window_gives_cover_and_shelter_until_blown_out() {
+        let mut world = World::generate(MapId::Town);
+        let town = world.town.as_ref().expect("town");
+        // Pick any ground-floor unbroken window.
+        let (idx, port) = town.ports.iter().enumerate().find(|(_, p)| !p.door && !p.gone && p.storey == 0).expect("window");
+        let post_xz = Vec2::new(port.post.x, port.post.z);
+        let threat = post_xz + port.out * 22.0;
+        let spot = find_window(&world, port.post, threat, post_xz, 10.0, &[]).expect("window cover");
+        assert_eq!(spot.holder, Holder::Window(idx));
+        assert!(spot.stands(&world));
+        let eye = Vec3::new(threat.x, port.post.y + 1.45, threat.y);
+        let hid = shelter(&world, eye, port.post, body_height(1.0, 0.0));
+        assert!(hid >= 0.5, "crouching behind window sill should shelter ({hid})");
+
+        // Blowing out the window invalidates the cover spot.
+        world.town.as_mut().unwrap().ports[idx].gone = true;
+        assert!(!spot.stands(&world));
+    }
+
+    #[test]
+    fn collapsed_building_rubble_heap_gives_cover() {
+        let mut world = World::generate(MapId::Town);
+        let town = world.town.as_mut().expect("town");
+        let b_at = town.buildings[0].at;
+        let b_base = town.buildings[0].base;
+        // Blast the first building until rubble piles up.
+        for k in 0..4 {
+            let off = Vec3::new((k % 2) as f32 * 2.5 - 1.2, b_base + 1.2, (k / 2) as f32 * 2.5 - 1.2);
+            town.blast(Vec3::new(b_at.x, 0.0, b_at.y) + off, 7.0, 900.0);
+        }
+        for _ in 0..240 {
+            town.update_ruins(1.0 / 60.0);
+        }
+        let mut heaps = 0;
+        world.town.as_ref().unwrap().low_walls(b_at, 20.0, |_| heaps += 1);
+        assert!(heaps > 0, "damaged building should produce low_walls/rubble cover boxes");
+        let threat = b_at + Vec2::new(26.0, 0.0);
+        let from = b_at - Vec2::new(8.0, 0.0);
+        let s = find(&world, &search(from, threat, 14.0), &[], |_| 0.0).expect("cover behind rubble");
+        assert!(s.stands(&world));
+    }
+
+    #[test]
+    fn crater_gives_low_or_medium_cover_and_rim_shelter() {
+        let mut world = World::generate(MapId::EarthOutpost);
+        world.props.retain(|p| p.center.length() > 30.0);
+        world.index_colliders();
+        let mut soil = crate::game::soil::Soil::of(&world);
+        // Dig a deep crater at origin (power = 2.5 => radius ~2.77 m, depth ~1.11 m).
+        soil.ground.dig(Vec2::ZERO, 2.5).expect("dig crater");
+        world.craters.clear();
+        world.craters.extend_from_slice(soil.ground.craters());
+        let threat = Vec2::new(25.0, 0.0);
+        let s = find(&world, &search(Vec2::new(-3.0, 0.0), threat, 10.0), &[], |_| 0.0).expect("cover inside crater");
+        assert_eq!(s.holder, Holder::Crater);
+        assert!(s.stands(&world));
+        let g = |p: Vec2, h: f32| Vec3::new(p.x, terrain_height(p.x, p.y) + h, p.y);
+        let h_body = match s.hide() { Stance::Prone => body_height(0.0, 1.0), _ => body_height(1.0, 0.0) };
+        let hid = shelter(&world, g(threat, 1.45), g(s.at, 0.0), h_body);
+        assert!(hid >= 0.5, "crater rim should shelter {hid}");
+
+        // Restoring the ground removes the crater cover.
+        soil.ground.open(MapId::EarthOutpost);
+        world.craters.clear();
+        assert!(!s.stands(&world));
     }
 }

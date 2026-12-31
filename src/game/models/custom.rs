@@ -138,6 +138,9 @@ pub fn wet() -> bool {
 /// Whether somebody can stand at `p`: neither deep water nor a cliff.
 pub fn standable(p: Vec2) -> bool {
     let h = height(p.x, p.y);
+    if let Some(can) = super::decks::footing(h, p) {
+        return can;
+    }
     if h < WADE {
         return false;
     }
@@ -495,9 +498,13 @@ fn traits() -> MeshTraits {
 }
 
 /// Holds the place of a tile in the list of meshes until a map needs it.
-pub fn placeholder() -> OptimizedMesh {
+pub fn empty() -> MeshData {
     let vertices = [[0.0, -50.0, 0.0], [0.0, -50.0, 0.1], [0.1, -50.0, 0.0]].map(|p| Vertex::pack_full(p, [0.0, 1.0, 0.0], [0.5; 3], 0, MAT_TERRAIN)).to_vec();
-    optimize(MeshData { vertices, indices: vec![0, 1, 2] }, MeshTraits { kind: MeshKind::Full, casts_shadow: false, ..Default::default() })
+    MeshData { vertices, indices: vec![0, 1, 2] }
+}
+
+pub fn placeholder() -> OptimizedMesh {
+    optimize(empty(), MeshTraits { kind: MeshKind::Full, casts_shadow: false, ..Default::default() })
 }
 
 /// Height of a new map at `p`. The middle, where the player starts, is dry and almost level.
@@ -547,18 +554,41 @@ fn relief_of(shape: Shape, seed: u32, p: Vec2, arena: f32) -> f32 {
 impl Ground {
     pub fn material(self) -> u8 {
         match self {
-            Self::Rock | Self::Gravel => MAT_ROCK,
-            Self::Snow | Self::Ice => MAT_PLAIN,
+            Self::Rock | Self::Gravel | Self::GigerBone | Self::CorrodedCrust | Self::BiolumBasalt => MAT_ROCK,
+            Self::Snow | Self::Ice | Self::PaleTissue => MAT_PLAIN,
             Self::Concrete | Self::Asphalt => MAT_CONCRETE,
             Self::Lava => MAT_GLOW,
-            Self::Alien => MAT_RESIN,
+            Self::Alien
+            | Self::EmeraldMembrane
+            | Self::CarapaceWave
+            | Self::BiomechTendon
+            | Self::BronzeRibs
+            | Self::ReptileFlesh
+            | Self::CrimsonViscera => MAT_RESIN,
             _ => MAT_TERRAIN,
         }
     }
 
     /// Changes with the seasons, and shows rock where it is steep.
     fn natural(self) -> bool {
-        !matches!(self, Self::Concrete | Self::Asphalt | Self::Lava | Self::Ice | Self::Alien)
+        !matches!(
+            self,
+            Self::Concrete
+                | Self::Asphalt
+                | Self::Lava
+                | Self::Ice
+                | Self::Alien
+                | Self::EmeraldMembrane
+                | Self::GigerBone
+                | Self::CarapaceWave
+                | Self::BiomechTendon
+                | Self::BiolumBasalt
+                | Self::CorrodedCrust
+                | Self::BronzeRibs
+                | Self::ReptileFlesh
+                | Self::CrimsonViscera
+                | Self::PaleTissue
+        )
     }
 
     pub fn grows(self) -> bool {
@@ -584,6 +614,16 @@ impl Ground {
             Self::Ash => [srgb(0.21, 0.20, 0.20), srgb(0.31, 0.30, 0.29)],
             Self::Lava => [srgb(1.0, 0.42, 0.06), srgb(0.24, 0.05, 0.02)],
             Self::Alien => [srgb(0.30, 0.24, 0.36), srgb(0.20, 0.30, 0.30)],
+            Self::EmeraldMembrane => [srgb(0.06, 0.34, 0.14), srgb(0.18, 0.58, 0.26)],
+            Self::GigerBone => [srgb(0.36, 0.33, 0.27), srgb(0.58, 0.54, 0.45)],
+            Self::CarapaceWave => [srgb(0.12, 0.16, 0.22), srgb(0.36, 0.34, 0.28)],
+            Self::BiomechTendon => [srgb(0.16, 0.13, 0.12), srgb(0.36, 0.30, 0.26)],
+            Self::BiolumBasalt => [srgb(0.14, 0.14, 0.19), srgb(0.18, 0.68, 0.82)],
+            Self::CorrodedCrust => [srgb(0.14, 0.15, 0.16), srgb(0.48, 0.32, 0.20)],
+            Self::BronzeRibs => [srgb(0.16, 0.15, 0.10), srgb(0.46, 0.42, 0.24)],
+            Self::ReptileFlesh => [srgb(0.14, 0.34, 0.32), srgb(0.42, 0.62, 0.60)],
+            Self::CrimsonViscera => [srgb(0.28, 0.06, 0.06), srgb(0.58, 0.46, 0.48)],
+            Self::PaleTissue => [srgb(0.46, 0.46, 0.42), srgb(0.70, 0.70, 0.66)],
         }
     }
 }
@@ -596,6 +636,22 @@ fn color(ground: Ground, season: Season, snow_cover: f32, p: Vec3, n: Vec3) -> R
     let mut c = lerp_rgb(a, b, smooth(0.38, 0.62, n1));
     if ground == Ground::Lava {
         return lerp_rgb(b, a, smooth(0.40, 0.56, n2));
+    }
+    if (ground as usize) >= crate::game::custom::LIBRARY_GROUND_START {
+        // Multi-scale ridged organic/biomechanical veining for library paint brushes
+        let ridge = 1.0 - (fbm3(flat * 0.42 + Vec3::new(n1 * 2.4, 0.0, n2 * 2.4), 3) * 2.0 - 1.0).abs();
+        let vein = smooth(0.55, 0.90, ridge);
+        let base = lerp_rgb(a, b, smooth(0.30, 0.72, n1 * 0.55 + n2 * 0.45));
+        let styled = if ground == Ground::BiolumBasalt {
+            let glow = lerp_rgb(b, srgb(0.68, 0.24, 0.92), smooth(0.35, 0.65, n1));
+            lerp_rgb(a, glow, vein * 0.85)
+        } else if ground == Ground::CarapaceWave || ground == Ground::BronzeRibs {
+            let wave = ((p.x * 1.1 + p.z * 0.7 + n1 * 5.0).sin() * 0.5 + 0.5).powf(2.0);
+            lerp_rgb(base, b, wave * 0.55 + vein * 0.35)
+        } else {
+            lerp_rgb(base, b, vein * 0.48)
+        };
+        return mul_rgb(styled, 0.78 + 0.44 * n2);
     }
     if ground.natural() {
         if ground.grows() {

@@ -7,6 +7,7 @@ pub mod anim_lab;
 pub mod kits;
 pub mod model_lab;
 pub mod model_showcase;
+pub mod texture_lab;
 pub mod studio_launch;
 pub mod vanguard;
 pub mod arrival;
@@ -26,6 +27,7 @@ pub mod cinematic;
 pub mod chimera;
 pub mod civilians;
 pub mod cocoon;
+pub mod crafted;
 pub mod crew;
 pub mod dice;
 pub mod crowd;
@@ -130,6 +132,17 @@ pub mod world;
 pub mod wounded;
 pub mod xeno_drop;
 pub mod zombie;
+
+/// The engine pool has one shared job slot. Concurrent tests can run multiple
+/// games, whereas the normal event loop submits one physics job at a time.
+#[cfg(test)]
+static PHYSICS_JOB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Threads for the kernels of the engine, counted once: on Linux each count opens files and asks for memory.
+pub fn workers() -> usize {
+    static COUNT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *COUNT.get_or_init(wiel_engine::physics::default_threads)
+}
 
 fn impact_sfx(material: ImpactMaterial) -> Sfx {
     match material {
@@ -440,6 +453,7 @@ pub struct Game {
     model_lab: model_lab::ModelLab,
     kits: kits::Kits,
     pub model_showcase: model_showcase::ModelShowcase,
+    pub texture_lab: texture_lab::TextureLab,
     pub effects_lab: effects_lab::EffectsLab,
     pub amoeba: amoeba::AmoebaGame,
 }
@@ -629,6 +643,7 @@ impl Game {
             model_lab: model_lab::ModelLab::default(),
             kits: kits::Kits::default(),
             model_showcase: model_showcase::ModelShowcase::default(),
+            texture_lab: texture_lab::TextureLab::default(),
             effects_lab: effects_lab::EffectsLab::default(),
             amoeba: amoeba::AmoebaGame::default(),
         }
@@ -673,7 +688,7 @@ impl Game {
             MapId::Jungle | MapId::GraphicsLab => crate::game::models::GroundProfile::Jungle,
             MapId::Fortress => crate::game::models::GroundProfile::Fortress,
             MapId::Normandy => crate::game::models::GroundProfile::Normandy,
-            MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase => crate::game::models::GroundProfile::Lab,
+            MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase | MapId::TextureLab => crate::game::models::GroundProfile::Lab,
             MapId::WaterLab => crate::game::models::GroundProfile::WaterLab,
             MapId::WallStreet => crate::game::models::GroundProfile::WallStreet,
             MapId::BigCity => crate::game::models::GroundProfile::BigCity,
@@ -703,8 +718,10 @@ impl Game {
         if self.editor.active && self.camera.is_command() {
             self.toggle_command();
         }
+        models::decks::clear();
         self.world = if map == MapId::Custom { self.editor.load_made(self.workshop.slot) } else { World::generate(map) };
         self.editor.open_map(&mut self.world);
+        self.world.lay_decks();
         if let Some(made) = &self.world.made {
             self.menu.time_of_day = made.plan.time();
         }
@@ -1006,8 +1023,10 @@ impl Game {
     /// Reads and saves the changes of the editor in `dir`, and applies those of the current map.
     pub fn use_map_folder(&mut self, dir: std::path::PathBuf) {
         self.editor.dir = Some(dir);
+        models::decks::clear();
         self.world = if self.world.made.is_some() { self.editor.load_made(self.workshop.slot) } else { World::generate(self.world.map_id) };
         self.editor.open_map(&mut self.world);
+        self.world.lay_decks();
         self.open_ground();
         self.nav.rebuild(&self.world);
         self.world_changed = true;
@@ -1030,6 +1049,8 @@ impl Game {
             self.vehicles.list.retain(|v| !v.kind.rolls());
             self.haul = Default::default();
             self.world.put_back();
+            // What is placed stands on the ground itself.
+            models::decks::clear();
             if self.open_ground() {
                 self.nav.rebuild(&self.world);
             }
@@ -1050,6 +1071,7 @@ impl Game {
         self.editor.close(&mut self.world);
         self.menu.editing = false;
         self.world.index_colliders();
+        self.world.lay_decks();
         self.nav.rebuild(&self.world);
         if self.camera.is_command() {
             self.toggle_command();
@@ -1068,7 +1090,7 @@ impl Game {
     /// Places where hostiles come from without a way to the player.
     fn cut_off_entries(&mut self) -> usize {
         // The fort of PROVING GROUND is closed on purpose: hostiles go over its wall.
-        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault | MapId::GraphicsLab | MapId::EffectsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase) || self.lab.active {
+        if self.world.map_id == MapId::Carrier || self.world.map_id == MapId::ProvingGround || matches!(self.world.map_id, MapId::Hollow | MapId::Vault | MapId::GraphicsLab | MapId::EffectsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase | MapId::TextureLab) || self.lab.active {
             return 0;
         }
         // Without entries, the waves of these maps only come from places that reach the player.
@@ -1401,6 +1423,13 @@ impl Game {
             // Peaceful model showroom: no hostiles, player faces the central hero turntable.
             self.zombies.hold = true;
             self.player.position = world::model_showcase::START;
+            self.player.yaw = std::f32::consts::PI;
+            self.allies.reset();
+        }
+        self.texture_lab.reset(self.world.map_id == MapId::TextureLab);
+        if self.world.map_id == MapId::TextureLab {
+            self.zombies.hold = true;
+            self.player.position = world::texture_lab::START;
             self.player.yaw = std::f32::consts::PI;
             self.allies.reset();
         }
@@ -1933,6 +1962,9 @@ impl Game {
             return;
         }
 
+        if self.world.made.is_some() {
+            self.workshop.civilian_time = (self.workshop.civilian_time + dt).rem_euclid(8.0);
+        }
         if self.editor.active {
             self.update_editor(dt);
             self.input.end_frame();
@@ -2096,7 +2128,11 @@ impl Game {
 
         // C: first person, over the shoulder, free third person
         if self.input.is_key_just_pressed(KeyCode::KeyC) {
-            self.change_view();
+            if self.allies.selected_count() > 0 || self.camera.is_command() && (self.player_selected || self.vehicles.selected().next().is_some()) {
+                self.take_control(true);
+            } else {
+                self.change_view();
+            }
         }
 
         // V enters and leaves the command view
@@ -2158,6 +2194,7 @@ impl Game {
             }
         }
 
+        self.retain_command();
         // Restart prompt when dead
         if self.player.is_dead()
             && (self.input.is_key_just_pressed(KeyCode::KeyR)
@@ -2169,6 +2206,7 @@ impl Game {
         }
 
         self.update_wounded(dt);
+        self.retain_command();
 
         // RTS squad control (selection + move orders). Suppresses firing while selecting.
         let watching = self.gear.camera.is_some();
@@ -2183,6 +2221,7 @@ impl Game {
             self.input.left_down = false;
             self.input.left_just_pressed = false;
         }
+        self.step_fallen(dt);
 
         self.update_lab(dt);
         self.anim_lab.update(dt, &self.input);
@@ -2204,9 +2243,12 @@ impl Game {
         if self.model_showcase.update(dt, &self.input) {
             self.menu.time_of_day = self.menu.time_of_day.next();
         }
+        if self.texture_lab.update(dt, &self.input) {
+            self.menu.time_of_day = self.menu.time_of_day.next();
+        }
         self.visit_buildings(dt);
         if !self.use_passage() && !self.update_wheels() {
-            self.take_control();
+            self.take_control(false);
         }
         self.update_stance();
         self.update_vehicles(dt);
@@ -2390,6 +2432,7 @@ impl Game {
                 // Who it hurts is seen to with the rest of the hits of the enemy.
                 self.ordnance.burst(b.pos, fireball);
                 self.ruins.blast(b.pos, radius, damage);
+                self.topple_blast(b.pos, radius, damage);
                 self.effects.spawn_explosion(b.pos);
                 self.stamp_radar_ping(Vec2::new(b.pos.x, b.pos.z));
                 self.sound.play(Sfx::Boom, b.pos);
@@ -2603,8 +2646,11 @@ impl Game {
                 }
             }
         }
-        // Some two seconds of flames on a car
+        // Some two seconds of flames on a car, and heats wooden buildings along the jet
         self.scorch_vehicles(muzzle, dir, reach.min(range), 0.03);
+        if let Some(town) = &mut self.world.town {
+            town.heat_fire(end, 2.2, 0.18);
+        }
         self.burn_growths(muzzle, dir, range, damage);
         let dir_xz = Vec2::new(dir.x, dir.z).normalize_or(Vec2::Y);
         let start = Vec2::new(muzzle.x, muzzle.z);
@@ -2651,6 +2697,9 @@ impl Game {
             let p = muzzle.lerp(end, k as f32 * 0.25);
             self.hazards.torch(Vec2::new(p.x, p.z), 1.2, &self.world);
             self.warm_vehicles(p, 0.6, 0.35);
+            if let Some(town) = &mut self.world.town {
+                town.heat_fire(p, 1.8, 0.45);
+            }
             let gy = terrain_height(p.x, p.z);
             if (p.y - gy).abs() < 2.4 {
                 self.ordnance.lick(Vec3::new(p.x, gy + 0.15, p.z), 0.95);
@@ -2966,10 +3015,15 @@ impl Game {
         let mode = self.menu.graphics.apply(renderer, self.world.map_id, rain);
         self.world.leaf_distance = self.menu.graphics.leaves;
         self.grow_plants(eye);
+        self.prepare_civilian(renderer);
+        self.refresh_crafted(renderer);
         self.refresh_ground(renderer);
         if self.model_showcase.has_pending() && self.workshop.has_meshes() && self.model_showcase.flush_uploads(&mut self.workshop.meshes, renderer) {
             self.world_changed = true;
             self.soil.lost();
+        }
+        if self.texture_lab.has_pending() {
+            self.texture_lab.flush_uploads(renderer);
         }
         self.soil.send(renderer);
         let rich = mode == GraphicsMode::Photoreal && !self.world.plain_plants;
@@ -3045,6 +3099,8 @@ impl Game {
         self.model_lab.render(renderer);
         self.kits.render(renderer, eye);
         self.model_showcase.render(renderer, eye);
+        self.texture_lab.render(renderer);
+        self.draw_civilians(renderer, eye);
         self.render_voyage(renderer);
         self.insertion.render(renderer);
         self.siege.render(renderer, self.elapsed);
@@ -3066,7 +3122,7 @@ impl Game {
         self.hazards.render(renderer, self.elapsed);
         self.render_acid_and_rocks(renderer);
         self.gore.render(renderer);
-        self.ruins.render(renderer);
+        self.ruins.render(renderer, &self.world, self.elapsed);
         self.limp.render(renderer, &self.world, self.player.thrown.body().filter(|_| self.through_eyes()));
         self.gadgets.render(renderer, &self.world);
         self.ordnance.render(renderer, self.assault.thermal());
@@ -3217,6 +3273,7 @@ impl Game {
     fn update_vehicles(&mut self, dt: f32) {
         if !self.vehicles.list.is_empty() {
             self.drive_vehicles(dt);
+            self.fire_dropship(dt);
         }
         self.update_streets(dt);
     }
@@ -3239,10 +3296,16 @@ impl Game {
         };
         // The command view uses the same keys to move over the map.
         let controls = if self.camera.is_command() || self.gear.camera.is_some() { Controls::default() } else {
+            let free = self.vehicles.six_dof.is_some() && self.vehicles.driving.is_some_and(|i| {
+                let p = self.vehicles.list[i].pos;
+                voyage::in_space(p) && !voyage::on_deck(p)
+            });
             Controls {
-                forward: axis(&[KeyCode::KeyW, KeyCode::ArrowUp], &[KeyCode::KeyS, KeyCode::ArrowDown]),
+                pitch: if free { axis(&[KeyCode::ArrowDown], &[KeyCode::ArrowUp]) } else { 0.0 },
+                roll: if free { axis(&[KeyCode::ArrowLeft], &[KeyCode::ArrowRight]) } else { 0.0 },
+                forward: if free { axis(&[KeyCode::KeyW], &[KeyCode::KeyS]) } else { axis(&[KeyCode::KeyW, KeyCode::ArrowUp], &[KeyCode::KeyS, KeyCode::ArrowDown]) },
                 strafe: axis(&[KeyCode::KeyQ], &[KeyCode::KeyE]),
-                turn: axis(&[KeyCode::KeyA, KeyCode::ArrowLeft], &[KeyCode::KeyD, KeyCode::ArrowRight]),
+                turn: if free { axis(&[KeyCode::KeyA], &[KeyCode::KeyD]) } else { axis(&[KeyCode::KeyA, KeyCode::ArrowLeft], &[KeyCode::KeyD, KeyCode::ArrowRight]) },
                 lift: axis(&[KeyCode::Space], &[KeyCode::ShiftLeft, KeyCode::ShiftRight]),
             }
         };
@@ -3251,6 +3314,7 @@ impl Game {
         let heading = |g: &Self| g.vehicles.driving.map(|v| g.vehicles.list[v].yaw);
         let before = heading(self);
         let ship = self.cabin.map(|c| (c.ship, self.vehicles.list[c.ship].yaw));
+        self.ram_props();
         self.vehicles.update(dt, controls, &self.world, &mut self.allies, &mut self.effects);
         let turned = ship.map_or(0.0, |(v, yaw)| self.vehicles.list[v].yaw - yaw);
         if self.update_cabin(dt, turned) {
@@ -3449,6 +3513,7 @@ impl Game {
     /// What the keys do near or inside a vehicle.
     fn render_vehicle_hud(&self, renderer: &mut Renderer) {
         use std::fmt::Write;
+        self.cannon_sight(renderer);
         if self.cabin.is_some() && !self.camera.is_command() {
             return self.render_cabin_hud(renderer);
         }
@@ -3478,7 +3543,7 @@ impl Game {
             renderer.submit_hud_rect(0.19, 0.105, 0.62, 0.040, [0.03, 0.05, 0.07, 0.55]);
             draw_text_centered(renderer, text.as_str(), 0.5, 0.115, 0.0080, 0.020, [0.62, 0.92, 1.0, 0.95]);
             renderer.submit_hud_rect(0.16, 0.922, 0.68, 0.028, [0.03, 0.05, 0.07, 0.55]);
-            let keys = if car.kind.rolls() { "W/S ACCELERATE AND BRAKE   A/D STEER   SPACE FULL BRAKE   L LIGHTS   Z SQUAD   ENTER GET OUT" } else if car.has_ramp() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   R RAMP   F TO THE CABIN   X EXIT" } else if car.kind.flies() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   X EXIT" } else { "W/S THROTTLE   A/D RUDDER   Z SQUAD   X EXIT" };
+            let keys = if car.kind.rolls() { "W/S ACCELERATE AND BRAKE   A/D STEER   SPACE FULL BRAKE   L LIGHTS   Z SQUAD   ENTER GET OUT" } else if car.has_ramp() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   LMB FIRE   R RAMP   F CABIN   X EXIT" } else if car.kind.flies() { "W/S FLY   A/D TURN   Q/E STRAFE   SPACE UP   SHIFT DOWN   Z SQUAD   X EXIT" } else { "W/S THROTTLE   A/D RUDDER   Z SQUAD   X EXIT" };
             draw_text_centered(renderer, keys, 0.5, 0.928, 0.0062, 0.016, [0.92, 0.92, 0.84, 0.9]);
             if car.on_fire() {
                 let mut alarm = wiel_engine::font::StackText::<64>::new();
@@ -3726,6 +3791,148 @@ impl Game {
         self.detonate(at, BLAST_RADIUS, BLAST_DAMAGE);
     }
 
+    fn note_fallen(&mut self, boxes: &[(Vec2, Vec2)]) {
+        for &(lo, hi) in boxes {
+            self.nav.touch(&self.world, lo, hi);
+            self.world.changes.note(lo, hi);
+        }
+        if !boxes.is_empty() {
+            self.world_changed = true;
+        }
+    }
+
+    fn topple_blast(&mut self, at: Vec3, radius: f32, damage: f32) {
+        let mut boxes = [(Vec2::ZERO, Vec2::ZERO); 16];
+        let mut n = 0usize;
+        let (sound, effects) = (&mut self.sound, &mut self.effects);
+        self.world.blast_props(at, radius, damage, |lo, hi, kind, base| {
+            if n < boxes.len() {
+                boxes[n] = (lo, hi);
+                n += 1;
+            }
+            sound.play(if kind.is_wood() { Sfx::HitWood } else { Sfx::HitMetal }, base);
+            if !kind.is_wood() {
+                effects.spawn_sparks(base + Vec3::Y * 0.6, Vec2::Y, 6);
+            }
+        });
+        self.note_fallen(&boxes[..n]);
+    }
+
+    pub fn topple_near(&mut self, center: Vec2, radius: f32) -> usize {
+        let mut boxes = [(Vec2::ZERO, Vec2::ZERO); 16];
+        let mut n = 0usize;
+        let (sound, effects) = (&mut self.sound, &mut self.effects);
+        let count = self.world.topple_near(center, radius, |lo, hi, kind, base| {
+            if n < boxes.len() {
+                boxes[n] = (lo, hi);
+                n += 1;
+            }
+            sound.play(if kind.is_wood() { Sfx::HitWood } else { Sfx::HitMetal }, base);
+            if !kind.is_wood() {
+                effects.spawn_sparks(base + Vec3::Y * 0.6, Vec2::Y, 6);
+            }
+        });
+        self.note_fallen(&boxes[..n]);
+        count
+    }
+
+    fn ram_props(&mut self) {
+        let mut boxes = [(Vec2::ZERO, Vec2::ZERO); 16];
+        let mut n = 0usize;
+        let mut loudest: Option<Vec3> = None;
+        for i in 0..self.vehicles.list.len() {
+            let v = &self.vehicles.list[i];
+            if !v.kind.rolls() || v.overturned() || v.hp <= 0.0 {
+                continue;
+            }
+            let vel3 = v.velocity();
+            let vel = Vec2::new(vel3.x, vel3.z);
+            if vel.length_squared() < 2.2 * 2.2 {
+                continue;
+            }
+            let spec = v.spec();
+            let ahead = Vec2::new(v.yaw.sin(), v.yaw.cos());
+            let front = v.xz() + ahead * (spec.body.2 + 0.35);
+            let kilos = v.kilos();
+            let (sound, effects) = (&mut self.sound, &mut self.effects);
+            let drag = self.world.ram_props(front, spec.body.0 + 0.35, vel, kilos, |lo, hi, kind, base| {
+                if n < boxes.len() {
+                    boxes[n] = (lo, hi);
+                    n += 1;
+                }
+                loudest = Some(base);
+                sound.play(if kind.is_wood() { Sfx::HitWood } else { Sfx::HitMetal }, base);
+                if !kind.is_wood() {
+                    effects.spawn_sparks(base + Vec3::Y * 0.8, ahead, 8);
+                }
+            });
+            if drag > 0.0 {
+                self.vehicles.list[i].slow_by(drag);
+            }
+        }
+        self.note_fallen(&boxes[..n]);
+        if let Some(at) = loudest {
+            self.noise(at, 22.0);
+        }
+    }
+
+    fn step_fallen(&mut self, dt: f32) {
+        if self.world.fallen.is_empty() {
+            return;
+        }
+        let mut boxes = [(Vec2::ZERO, Vec2::ZERO); 8];
+        let mut n = 0usize;
+        let mut loudest: Option<(Vec3, f32)> = None;
+        let sound = &mut self.sound;
+        self.world.step_fallen(
+            dt,
+            |k| {
+                if k.speed > 1.4 {
+                    if loudest.is_none_or(|l| k.speed > l.1) {
+                        loudest = Some((k.at, k.speed));
+                    }
+                    sound.play(if k.wood { Sfx::HitWood } else { Sfx::HitMetal }, k.at);
+                }
+            },
+            |lo, hi| {
+                if n < boxes.len() {
+                    boxes[n] = (lo, hi);
+                    n += 1;
+                }
+            },
+        );
+        self.note_fallen(&boxes[..n]);
+        if let Some((at, speed)) = loudest {
+            self.noise(at, (speed * 2.5).min(24.0));
+        }
+        // Falling trunks and poles can crush hostiles standing underneath.
+        for i in 0..self.world.fallen.len() {
+            let f = &self.world.fallen[i];
+            if f.still || f.struck || f.angle < 0.65 || f.omega < 0.7 {
+                continue;
+            }
+            let (mid, tip, dir, speed, mass) = (
+                f.point_along(0.48),
+                f.point_along(0.78),
+                f.dir,
+                f.omega * f.length * 0.55,
+                f.mass.min(180.0),
+            );
+            let mut hit_at = None;
+            for sample in [mid, tip] {
+                let p = Vec2::new(sample.x, sample.z);
+                if self.zombies.find_nearest_alive(p, 2.0).is_some_and(|z| self.zombies.gap(z, p) < 0.95 && self.zombies.level_at(z, sample)) {
+                    hit_at = Some(sample);
+                    break;
+                }
+            }
+            if let Some(at) = hit_at {
+                self.crush(at, dir * speed, 1.0, mass);
+                self.world.fallen[i].struck = true;
+            }
+        }
+    }
+
     fn detonate(&mut self, at: Vec3, radius: f32, damage: f32) {
         self.noise(at, senses::EXPLOSION);
         self.nav.tactical.stamp_blast(Vec2::new(at.x, at.z), radius * 1.4, 140);
@@ -3735,6 +3942,7 @@ impl Game {
         self.limp.blast(at, radius);
         self.break_glass(at, radius * 1.6);
         self.ruins.blast(at, radius, damage);
+        self.topple_blast(at, radius, damage);
         self.hazards.jolt(at, radius, &self.world);
         self.gadgets.jolt(at, radius, damage);
         self.crowd.alarm(Vec2::new(at.x, at.z), SHOT_ALARM * 1.5);
@@ -3820,6 +4028,9 @@ impl Game {
         self.effects.spawn_plasma(at);
         self.hazards.torch(Vec2::new(at.x, at.z), radius, &self.world);
         self.warm_vehicles(at, radius * 0.5, 0.25);
+        if let Some(town) = &mut self.world.town {
+            town.heat_fire(at, radius.max(2.0), 0.45);
+        }
         self.sound.play(impact_sfx(self.world.impact_material(at)), at);
         let near = 1.0 - (at.distance(self.player.world_pos()) / 18.0).min(1.0);
         if near > 0.05 {
@@ -3924,29 +4135,40 @@ impl Game {
         self.sound.click();
     }
 
-    /// ENTER takes direct control of the selected unit. The rest of the selection goes along.
-    fn take_control(&mut self) {
-        if !self.input.is_key_just_pressed(KeyCode::Enter) || !self.player.alive || self.player.airborne || self.vehicles.driving.is_some() || self.cabin.is_some() {
+    /// C or Enter takes direct control of the selected unit. The rest of the selection goes along.
+    fn take_control(&mut self, direct: bool) {
+        if (!direct && !self.input.is_key_just_pressed(KeyCode::Enter)) || self.player.is_dead() || self.player.airborne || self.vehicles.driving.is_some() || self.cabin.is_some() {
             return;
         }
         let command = self.camera.is_command();
         let picked = self.vehicles.selected().next().filter(|_| command);
-        if let Some(v) = picked {
+        if let Some(v) = picked.filter(|_| self.player.alive) {
             self.vehicles.halt_selected();
             self.allies.split_group();
             self.toggle_command();
             self.drive_vehicle(v);
             return;
         }
-        let stays = command && self.player_selected;
-        if !stays {
-            // The one closest to the middle leads.
-            let Some(center) = self.selected_center() else { return };
-            let near = |a: &allies::Ally| a.pos.distance_squared(center);
-            let list = &mut self.allies.allies;
-            let Some(i) = (0..list.len()).filter(|&i| list[i].selected && list[i].is_up() && list[i].seat.is_none() && list[i].climbing.is_none() && list[i].boarding.is_none()).min_by(|&a, &b| near(&list[a]).total_cmp(&near(&list[b]))) else { return };
+        let stays = command && self.player_selected && self.player.alive;
+        let Some(center) = self.selected_center() else { return };
+        // C uses rank then proximity. Enter keeps the original center preference.
+        let rank = |hero: bool, outfit| if !direct { 0 } else if hero { 2 } else {
+            u8::from(matches!(outfit, soldier::Outfit::Officer | soldier::Outfit::OfficerF))
+        };
+        let chosen = self.allies.allies.iter().enumerate()
+            .filter(|(_, a)| a.selected && a.is_up() && a.seat.is_none() && a.climbing.is_none() && a.boarding.is_none())
+            .min_by(|(_, a), (_, b)| rank(b.kit.role.is_none(), b.outfit).cmp(&rank(a.kit.role.is_none(), a.outfit))
+                .then_with(|| a.pos.distance_squared(center).total_cmp(&b.pos.distance_squared(center))))
+            .map(|(i, a)| (i, rank(a.kit.role.is_none(), a.outfit)));
+        if let Some((i, _)) = chosen.filter(|&(_, r)| !stays || r > rank(self.player.role.is_none(), self.player.outfit)) {
             self.set_down();
             self.player.trade_places(&mut self.allies.allies[i]);
+            self.allies.allies[i].selected = stays;
+        } else if !stays {
+            return;
+        }
+        if direct {
+            self.allies.squad.follow = squad::follow::Follow::Close;
         }
         self.allies.split_group();
         self.player_order = None;
@@ -3956,7 +4178,10 @@ impl Game {
             self.camera.distance = 14.0;
             self.camera.pitch = 0.6;
         }
-        // Seen from behind
+        if direct {
+            self.shoulder_off();
+            self.camera.fps_pitch = 0.0;
+        }
         self.camera.yaw = self.player.yaw + std::f32::consts::PI;
         self.camera.fps_yaw = self.player.yaw;
         self.camera.target = self.player.world_pos() + Vec3::Y * 0.9;
@@ -5279,6 +5504,9 @@ impl Game {
         }
         if self.model_showcase.active && !self.camera.is_command() {
             self.model_showcase.render_hud(renderer);
+        }
+        if self.texture_lab.active {
+            self.texture_lab.render_hud(renderer, Vec3::new(self.player.position.x, 0.0, self.player.position.y), self.menu.hd_textures);
         }
         self.render_vehicle_hud(renderer);
         self.render_passage_hud(renderer);

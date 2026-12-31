@@ -3,6 +3,37 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Performance on shared memory (2026-12-31)
+
+[Architecture, owners, experiments and acceptance criteria](docs/PERFORMANCE_ARCHITECTURE.md). See game PR #171 and engine PR #81. Both await review.
+
+- [x] P0 — Three 720p release trials of 19 cases with active populations and caps documented. See [trial data](docs/PERFORMANCE_P0.csv).
+- [ ] Extend P0 with sustained capacity, pending-block and fully occlusion-tested counts. Investigate allocation spikes and long GPU submission stalls.
+- [x] P1 visibility trial — Rejected early returns with no consistent CPU gain. Replay state diverged on repeated map loads.
+- [ ] P1 — Specialize visibility queries and validate navigation reuse in combat.
+- [x] P2 trial — Keep the fresh-view queue. The broader queue did not clear the hitch threshold.
+- [ ] P2 — Select BIG CITY streaming candidates once per update and bound speculative work.
+- [x] P3 trial — Discard the cached creature ranges. Look next at HUD and scene data.
+- [ ] P3 — Measure and reduce redundant uploads on shared memory.
+- [x] P4 trial — Discard 32, 64 and 128 element dynamic claims on the measured workload. Profile worker completion skew before work stealing.
+- [ ] P4 — Compare fixed partitions, dynamic batches and work stealing on uneven crowds.
+- [x] P5 trial — Retain the current fixed policy. Check a second machine before drawing scaling conclusions.
+- [ ] P5 — Test adaptive worker counts against the best fixed setting under sustained CPU and GPU load.
+- [ ] P6 — Publish before/after capacity, frame times, parity checks and decisions for each experiment.
+
+## Recent Infrastructure & Editor Additions (2026-12-31)
+
+- [x] **Parallel CI with `cargo-nextest` (`PR #167`, `ci/parallel-nextest`)**: 4 parallel game-test shards + path filters (skipping `models` and `kernels` when unchanged), plus `Church` sloped roof/gable panel fixes (`panels.rs`) and enemy corner probe offset fix (`cover.rs`).
+- [x] **Animated civilian model (`PR #168`, `feat/civilian`)**: rigged 8 s loop (`assets/characters/civilian.glb`, 1024×1024 PNG PBR textures, 3.06 MB) in `UNITS -> CIVILIANS -> CIVILIAN` + incoming-view block reservation (`6d1e71b`).
+
+## Squad control and infected behavior (2026-12-31)
+
+- [x] Remove the editor unit cap in placement, agent layers and saved maps. Give infected a separate pursuit policy and restrict infected jumps to Runners. Support selection-based direct control, hero recovery and dropship fire.
+
+## Texture Lab (2026-12-31)
+
+- [x] Add the three gallery rows, ten procedural terrain brushes and 512x512 swatches with height in normal alpha. Pin Wiel Engine v0.1.33 for parallax and self-shadowing.
+
 ## Engine Physics Extraction (`wiel_physics` workspace crate, 2026-12-30, [docs/WIEL_PHYSICS_PLAN.md](docs/WIEL_PHYSICS_PLAN.md), [docs/PHYSICS.md](docs/PHYSICS.md))
 
 - [x] **Extract C17 SIMD physics kernels and generic Rust physics core into `wiel-engine/crates/wiel_physics`** ([docs/WIEL_PHYSICS_PLAN.md](docs/WIEL_PHYSICS_PLAN.md)):
@@ -11,7 +42,11 @@
   - Migrated `wiel-rts` to consume `wiel_engine::physics` and verified C17 + pure-Rust builds and multi-ISA parity tests (`struts`, `ragdoll`, `water`, `solver`).
 - [x] **Publish & pin `wiel-engine` tag for `wiel_physics`**: pushed and tagged `wiel-engine` `v0.1.29` and pinned `tag = "v0.1.29"` in `wiel-rts/Cargo.toml` with clean GitHub `Cargo.lock`.
 - [x] **C17 AVX2 Crowd Separation (`crowd_sep`), Zero-G 6-DoF `SpaceFleet`, Gameplay Physics Helpers & [docs/PHYSICS.md](docs/PHYSICS.md)**: wired `crowd_sep` into `ZombieManager::update`, wired `SpaceFleet` into `PHYSICS LAB` (`lab zerog|assist|zerog_gravity`), added `Status::submerge`/drowning, `slope_speed_mult`, `GroundSurface::traction` (`harm.rs`), `wind`/`frozen` ocean coupling (`lab/water.rs`), and 5-point `ride_waves_5pt` boat tilt (`vehicles.rs`).
-- [ ] 🟡 **Remaining physics wiring**: wire `Status::submerge`, `slope_speed_mult`, and `GroundSurface::traction` into `player.rs`, `allies.rs`, and `zombie.rs`; add a dedicated `ZERO-G ARENA` station desk in `PHYSICS LAB` and optional 6-DoF mode in `HIVE WORLD`.
+- [x] **Multithreaded C17 AVX2 Physics (`wiel-engine v0.1.30`) & Parallel Flow-Field Flood (`nav.rs`)**: persistent zero-alloc worker pool (`pool.rs`, bit-for-bit identical to 1T), `128×128` fine-grid `crowd_sep_parallel` (`3.39 ms` for 10,000 units = 26× faster than initial 5m Rust; `1.66 ms` for 5,000), `SpaceFleet::step_parallel`, `ragdolls_parallel`, and parallel base+flank/breach flood in `Nav::update_prey` for large maps (`span >= 128`).
+- [x] **192×108 Hierarchical 8×8 HiZ CPU Occlusion Culling (`wiel-engine v0.1.31`)**: 4× finer CPU occlusion buffer with L1-resident `24×14` `tile_max` pyramid and 8-wide unrolled row tests (`0.356 ms` raster+HiZ, `1.041 ms` for 10k queries, `63.9%` culled before reaching the iGPU).
+- [x] **4-Wide Static BVH4 for World Raycasts (`wiel-engine v0.1.32`)**: leaf-inline 4-wide SAH BVH (`wiel_physics::bvh::Bvh4`) wired into `World::index_colliders` and `World::trace` (`72.8×` `trace_batch_parallel` 4T, `128.9×` `any_hit_batch_parallel` 4T on 2,000 boxes × 10,000 rays).
+- [x] **Live physics** — Ground traction and slope response for the player, allies and hostiles, water exposure and oxygen HUD, ZERO-G ARENA desk in PHYSICS LAB and optional manual six-axis dropship flight in HIVE WORLD. See [the tour](sandbox/live_physics.txt).
+- [ ] **Follow-up** — Independent dive and EVA controls. Measure frame pacing with large crowds on rolling terrain before quoting a TOASTER unit limit.
 
 ## AI Training Maps & Playstyle Imitation (2026-12-30, [docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md))
 
@@ -56,6 +91,8 @@
 - [x] Fit the first interactive body to the drivable Saloon and add a test lineup to PROVING STATION.
 - [x] Vehicles with wheels that catch fire, blow up if they have fuel and are put out with water or an extinguisher (`feat/vehicle-fire`).
 - [x] Vehicles that roll over from mass-based crashes, explosions, steep slopes or sharp high-speed turns, settle on side or roof as cover, and can be righted by several people (`E` / `J`) or another vehicle (`feat/vehicle-rollover`).
+- [x] Burning houses and improved floor destruction (`feat/burning-houses-and-floors`): panel-level fire (wood & furniture ignite, char, spread with wind and collapse in ~2–3 min; brick/concrete/metal act as firebreaks; 48-fire cap; quenched by water, rain or extinguisher) plus smaller floor panels (1.55 m), splintered hole edges, sagging/creaking wooden planks and heavy-weight floor damage.
+- [ ] 🟡 Play burning houses and floor collapse by hand: tuning of fire spread pace, wind jump distance, creak timing and heavy-vehicle floor breakthrough; burning trees/foliage still pending.
 - [ ] 🟡 Play vehicle rollover by hand: tuning of sharp-turn threshold, blast flip impulse, and righting feel with squad or another vehicle; background traffic and scripted convoys still do not roll over.
 - [ ] 🟡 Play the vehicle fires by hand: time to get out, reach of the blast, price and duration of the extinguisher.
 - [ ] 🟢 Vehicle fires: rain does not put them out yet; the squad does not use the extinguisher by itself nor under orders; the traffic of BIG CITY and scripted convoys do not burn.
@@ -68,12 +105,16 @@
 - [x] Layer of the agent with ids, validator, one step of undo, reload from disk, and the link (`wiel_studio mcp`).
 - [x] Camera and drone of the agent, brushes (`scatter`, `line`, `curve`, `ragged`, `rough`) and soft borders of the ground.
 - [x] Buildings with insides.
-- [ ] 🟡 Live models of `wiel_studio`, the agent walking the map to check it, and marks of the author.
+- [x] Live models of `wiel_studio`: `map_make_model` sculpts one, and it is in the palette of the open map and in its folder (`crafted.rs`).
+- [ ] 🟡 The agent walking the map to check it, and marks of the author.
+- [x] New models for the palette: bridges and a pier to walk on, fences, trees, bushes, rocks, and street furniture.
+- [ ] 🟡 Shed, barn, church and factory, with insides, as kinds of `models/town.rs`. After #155, which changes that file.
+- [ ] 🟢 While a map is edited there are no decks: grass comes out through the planks of a bridge, and units cannot be placed on it. No light comes from the lantern, only its glass shines.
 - [x] Rest of phase 1: the map of the author in a folder with an id for each thing, older files imported without touching them, and any number of maps.
 - [ ] 🟡 Phase 2A: surfaces that change how one moves, gizmos, zones, own lights, color and level of the water, more weather.
 - [ ] 🟡 Phase 2B: players 0 to 20 and Nature, relations, orders, whole inventories and corpses.
 - [ ] 🟡 Phase 2C: triggers, and units and lights on the maps of the game.
-- [ ] 🟡 Phase 3: sketches with directives, and models of `wiel_studio` straight on the map.
+- [ ] 🟡 Phase 3: sketches with directives.
 - [ ] 🟢 Phase 4: the agent that runs by itself from the editor.
 
 ## Lake Valley (2026-12-29, `map amoeba`)
@@ -114,9 +155,14 @@
   - [ ] 🟢 Whoever is left without cover may get a place of the formation in a hole between bags and crates, and stops a meter away (`formation_place`).
   - [ ] 🟢 Somebody flanked by the last bullets leaves the cover during a lull (`a_lull_does_not_take_them_out_of_their_cover_and_the_end_does` fails with some seeds, on `main` too).
   - [x] The self-preservation of #134 (`squad.rs`, rule 1b) now applies only to whoever has no cover and is not running to one (`fix/squad-self-preservation`): abandoned spots per fight dropped from 2.8 to 1.2 in `Field/Still` and 7.4 to 3.9 in `Cars/Moves` (`DRILL_SEEDS=12`, `BOUNDS`).
-  - [ ] 🟡 Lampposts, trees and signs that fall; more cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
-  - [ ] 🟡 Crashes with mass; vehicles by zones and wrecks that stay.
-  - [ ] 🟢 Houses: damage that shows, furniture that breaks, creaks and fire.
+  - [x] Lampposts, trees and signs that fall (`world/fall.rs`, `feat/falling-props`): blasts and moving vehicles topple them by momentum, lampposts extinguish their spill lights, falling trunks crush hostiles underneath, and fallen trees settle into low cover (`changes.note` + `nav.touch`).
+  - [x] More cover (`PR #165`, `feat/more-cover` + fix in `PR #167`): stationary vehicles with exact rotated hulls (releasing cover immediately when they move), building/wall corners with oblique step-out probing, building windows (`Holder::Window`, `cover::find_window`, multi-floor sill `shelter`), collapsed building rubble heaps (`low_walls` from 0.55 m), and dug craters (`Holder::Crater`, rim `shelter`).
+  - [ ] 🟡 Step 6 — Suppression and morale (behind a toggle until approved).
+  - [ ] 🟡 Step 7 — Fight or flee (behind a toggle until approved).
+  - [ ] 🟡 Step 8 — Same rules for enemy soldiers.
+  - [ ] 🟡 Step 11 — Crashes with mass (review what `PR #150` `feat/vehicle-rollover` already covers vs remaining dents/crushing/traffic gaps).
+  - [ ] 🟡 Step 12 — Vehicles by zones and wrecks that stay (review what `PR #149` `feat/vehicle-fire` and `PR #150` already cover vs remaining chassis/zone gaps).
+  - [ ] 🟢 Step 13 — Houses: damage that shows, furniture that breaks, creaks and fire (panel fire, sagging/creaking wooden floors and heavy-weight breakthrough landed in `PR #155`; review remaining visible damage & breakable furniture).
 - [ ] 🔴 **SNOW TOWN, a village that can be destroyed** (sections 2, 3, 9.D and 12 of `docs/GAMEPLAY_SYSTEMS_PLAN.md`), in this order:
   - [x] The map: houses from seeds with insides, lake of clear ice, new ambulance and fire engine.
   - [x] Cost of the map: measured again with nothing else on the UHD 620, in LOW it takes 25.3 ms on the street against 23.1 of TOWN, the same from above (26) and has no long frames. The 41.8 ms of before did not come back; the likely cause is another game open at the same time, which took 88 % of the GPU. `sandbox/bench_snowtown_parts.txt` measures it part by part.
@@ -210,7 +256,7 @@
 - [ ] **Game Kernels (`wiel-rts`)**:
   - [x] **Phase 0**: Record `--release` baselines (`lab_cost`, new `water_lab_cost`, new `crowd_cost`) and wire `build.rs` (`cc`) + `csrc/wiel_kernels.h`.
   - [x] **P4 / Phases 1–2 — C17 Physics & Water in `PHYSICS LAB` & `WATER LAB`**: 2.8× to 6.3× faster than Rust, pyramids that move 0.16 cm, same tests on both backends ([results](docs/C_KERNELS_PLAN.md)). `M` or `lab backend rust|c17` switches.
-  - [ ] 🟡 **Benchmark still missing**: C17 against Rust with 500, 2,000 and 5,000 hostiles on a map (comes with Phase 3). Collisions and blasts are in `stress_side_by_side`, and ragdolls in `ragdolls_side_by_side`.
+  - [x] **Benchmark with 500 and 2,000 hostiles (`stage5_profile`, `perf/c-kernels-500-2000`)**: measured all Stage 5 candidates on `wiel_physics v0.1.30` (`--profile iter`): crowd separation is already C17 AVX2 (`0.54 ms` at 500, `2.32–2.87 ms` at 2,000); particles (`0.002–0.004 ms`), 16 rolling/colliding vehicles (`0.06–0.09 ms`), and 5 Hz building fire (`~0.20 ms/frame` @ 60 Hz, firebreak AABBs pre-filtered in Rust) do not justify C kernels. Replaced `VecDeque` + divisions in `Nav::flood` with a flat packed `Vec<u32>` queue; clean A B B A timing of `Nav::flood` on an idle PC remains to decide if it ever needs a C17 kernel in `wiel_engine`. Line of sight stays in Rust.
   - [ ] 🟡 **Left of P4**: 2,400 balls in one heap take 4.3 ms (goal: 3); real inertia of flat boxes and box against box; `trace` over the BVH4.
   - [ ] **P3 & P6 / Phase 3 — Batched BVH4 LOS/Ballistics & Spatial Crowd AI**: C17/ISPC static BVH4 batched LOS/ballistics (`senses.rs`, `ballistics.rs`, `cover.rs`), fused 2D CSR SIMD crowd separation + pack-count + heavy-shield sweep (`zombie.rs`, Phase 3.3 >2,000 hostiles, benchmarked vs Rust `pulp`/`wide`), bit-packed BFS/HPA\* flow-field kernel (`nav.rs`), and AI LOD (>45 m).
 

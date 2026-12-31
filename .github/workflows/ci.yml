@@ -13,13 +13,58 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      kernels: ${{ steps.filter.outputs.kernels }}
+      models: ${{ steps.filter.outputs.models }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "kernels=true" >> "$GITHUB_OUTPUT"
+            echo "models=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base="origin/${{ github.base_ref }}"
+          files=$(git diff --name-only "$base...HEAD")
+          match() { printf '%s\n' "$files" | grep -Eq "$1"; }
+          if match '^(src/|Cargo\.toml$|Cargo\.lock$|assets/|\.github/workflows/ci\.yml$)'; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rust=false" >> "$GITHUB_OUTPUT"
+          fi
+          if match '^(Cargo\.toml$|Cargo\.lock$|src/game/lab/|src/game/ragdoll\.rs$|src/game/struts\.rs$|\.github/workflows/ci\.yml$)'; then
+            echo "kernels=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "kernels=false" >> "$GITHUB_OUTPUT"
+          fi
+          if match '^(tools/models/|\.github/workflows/ci\.yml$)'; then
+            echo "models=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "models=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # 4 parallel runners via cargo-nextest cut the ~8-11 min single-runner test suite down to ~2-3 min.
   game:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     env:
       # The cache travels between runners with different processors: `native` breaks there
       RUSTFLAGS: -C target-cpu=x86-64-v3
     steps:
       - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@nextest
       - uses: actions/cache@v4
         with:
           path: |
@@ -27,11 +72,14 @@ jobs:
             ~/.cargo/git
             target
           key: cargo-${{ runner.os }}-v3-${{ hashFiles('Cargo.lock') }}
-      - run: cargo check --locked --all-targets
-      - run: cargo test --locked
+      - if: matrix.shard == 1
+        run: cargo check --locked --all-targets
+      - run: cargo nextest run --locked --partition hash:${{ matrix.shard }}/4 --no-fail-fast
 
   # `game` tests the C17 kernels with GCC. Here, with MSVC, and the game without them.
   kernels:
+    needs: changes
+    if: needs.changes.outputs.kernels == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -55,6 +103,8 @@ jobs:
       - run: 'cargo test --locked ${{ matrix.features }} -- game::lab:: game::ragdoll::'
 
   models:
+    needs: changes
+    if: needs.changes.outputs.models == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:

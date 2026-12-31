@@ -200,11 +200,35 @@ impl Solids {
     }
 }
 
+/// Nearest first, with the same first-index tie break as the linear scan.
+struct Candidate(f32, usize);
+
+impl Ord for Candidate {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        other.0.total_cmp(&self.0).then_with(|| other.1.cmp(&self.1))
+    }
+}
+
+impl PartialOrd for Candidate {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Candidate {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for Candidate {}
+
 pub struct City {
     landmarks: Vec<Landmark>,
     sites: Vec<Site>,
     inside: Inside,
     blocks: Vec<Block>,
+    candidates: std::collections::BinaryHeap<Candidate>,
     solids: Solids,
     /// Vehicles that somebody drove away: block, center, and place and shape of their box.
     taken: Vec<(u16, Vec3, Option<(usize, Aabb)>)>,
@@ -1252,6 +1276,7 @@ impl City {
             landmarks: marks,
             sites,
             inside: Inside::new(),
+            candidates: std::collections::BinaryHeap::with_capacity(blocks.len()),
             blocks,
             solids,
             taken: Vec::new(),
@@ -1382,8 +1407,15 @@ impl City {
         };
         let shaded = |b: &Block| gap(b.ix, b.iz, focus) < 64.0;
         let (mut shadows, mut busy) = (false, false);
-        // On high-RAM systems, retain already-built blocks in memory unless free slots run low.
-        if !self.retain_visited || self.free.len() < 24 {
+        // A fresh view can replace the whole visible set in one frame. Reserve
+        // enough slots for that jump before retaining distant blocks.
+        let reserve = if self.fresh && self.retain_visited {
+            let missing = self.blocks.iter().filter(|b| b.tile.is_some() && b.slot == NO_SLOT && outside(b, 0.0) <= 0.0).count();
+            (missing + 1).max(24)
+        } else {
+            24
+        };
+        if !self.retain_visited || self.free.len() < reserve {
             for k in 0..self.slots.len() {
                 let slot = &mut self.slots[k];
                 let block = &mut self.blocks[slot.block as usize];
@@ -1396,7 +1428,7 @@ impl City {
                     shadows |= shaded(block);
                     slot.pieces.clear();
                     self.free.push(k as u16);
-                    if self.retain_visited && self.free.len() >= 48 {
+                    if self.retain_visited && self.free.len() >= reserve.max(48) {
                         break;
                     }
                 }
@@ -1405,11 +1437,32 @@ impl City {
         if self.trimming {
             self.free_places();
         }
+        // A fresh view finishes each selected block, so its priorities stay valid
+        // until this call returns. Timed updates can stop halfway through a block.
+        let missing = |b: &Block, slots: &[Slot]| b.tile.is_some() && (b.slot == NO_SLOT || slots[b.slot as usize].stage < STAGES);
+        if self.fresh {
+            self.candidates.clear();
+            for (i, b) in self.blocks.iter().enumerate() {
+                if missing(b, &self.slots) {
+                    let distance = outside(b, 0.0);
+                    if distance <= 0.0 {
+                        self.candidates.push(Candidate(distance, i));
+                    }
+                }
+            }
+        }
         loop {
-            // The closest block that is not whole
-            let missing = |b: &Block| b.tile.is_some() && (b.slot == NO_SLOT || self.slots[b.slot as usize].stage < STAGES);
-            let next = self.blocks.iter().enumerate().filter(|(_, b)| missing(b)).map(|(i, b)| (i, outside(b, 0.0))).filter(|n| n.1 <= 0.0).min_by(|a, b| a.1.total_cmp(&b.1));
-            let Some((i, _)) = next else { break };
+            let next = if self.fresh {
+                self.candidates.pop().map(|c| c.1)
+            } else {
+                self.blocks.iter().enumerate()
+                    .filter(|(_, b)| missing(b, &self.slots))
+                    .map(|(i, b)| (i, outside(b, 0.0)))
+                    .filter(|n| n.1 <= 0.0)
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .map(|(i, _)| i)
+            };
+            let Some(i) = next else { break };
             busy = true;
             let block = &mut self.blocks[i];
             if block.slot == NO_SLOT {
@@ -1603,6 +1656,7 @@ impl City {
         let of = |n: usize, size: usize| n * size;
         let bytes = of(self.landmarks.capacity(), size_of::<Landmark>())
             + of(self.blocks.capacity(), size_of::<Block>())
+            + of(self.candidates.capacity(), size_of::<Candidate>())
             + self.building_bytes()
             + of(self.solids.list.capacity(), size_of::<Solid>())
             + of(self.solids.starts.capacity() + self.solids.ids.capacity(), 4)
@@ -1663,6 +1717,23 @@ mod tests {
         marks[1].facing_walls(eye, |_, _| panic!("oblique wall"));
         marks[0].level = 0;
         marks[0].facing_walls(eye, |_, _| panic!("detailed house has no solid panel"));
+    }
+
+    #[test]
+    fn fresh_queue_matches_scan_order_without_growing() {
+        let mut city = world().city.unwrap();
+        let cap = city.candidates.capacity();
+        let mut expected = Vec::new();
+        for (i, b) in city.blocks.iter().enumerate() {
+            let distance = gap(b.ix, b.iz, Vec2::ZERO);
+            city.candidates.push(Candidate(distance, i));
+            expected.push((i, distance));
+        }
+        expected.sort_by(|a, b| a.1.total_cmp(&b.1));
+        for (i, _) in expected {
+            assert_eq!(city.candidates.pop().unwrap().1, i);
+        }
+        assert_eq!(city.candidates.capacity(), cap);
     }
 
     #[test]

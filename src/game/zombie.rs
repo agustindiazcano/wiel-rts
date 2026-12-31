@@ -253,7 +253,26 @@ impl Default for Prey {
     }
 }
 
+#[test]
+fn infected_follow_footsteps_and_runners_react_most() {
+    let quiet = Prey::default();
+    let loud = Prey { steps: 1.0, ..quiet };
+    assert!(loud.infected_attraction(ZombieKind::Shambler) > quiet.infected_attraction(ZombieKind::Shambler));
+    assert!(loud.infected_attraction(ZombieKind::Runner) > loud.infected_attraction(ZombieKind::Shambler));
+}
+
 impl Prey {
+    /// Infected react to footsteps instead of reading weapon or aim state.
+    /// Keep the bonus short so nearby prey still wins over distant noise.
+    fn infected_attraction(&self, kind: ZombieKind) -> f32 {
+        let sound = self.steps.clamp(0.0, 1.0);
+        match kind {
+            ZombieKind::Runner => sound * 5.0,
+            ZombieKind::Brute | ZombieKind::Amalgam => sound + self.radius.min(1.5),
+            _ => sound * 2.5,
+        }
+    }
+
     /// Too big to be knocked down.
     fn heavy(&self) -> bool {
         self.tall > 2.3
@@ -1925,7 +1944,9 @@ impl ZombieManager {
         self.urgent_len = 0;
 
         // Batched C17 AVX2 crowd separation + soft dispersion + pack count (1 call per tick).
-        if len > 0 {
+        // It knows nothing of heaps: while somebody is off the ground, each one looks at its neighbors.
+        let piles = (0..len).any(|i| self.fights(i) && self.off_ground(i));
+        if len > 0 && !piles {
             if self.crowd_active.len() < len {
                 self.crowd_active.resize(len, 0);
                 self.crowd_sep_x.resize(len, 0.0);
@@ -1951,7 +1972,10 @@ impl ZombieManager {
                 crowd_z: &mut self.crowd_push_z[..len],
                 pack_near: &mut self.crowd_pack[..len],
             };
-            wiel_engine::physics::crowd::crowd_sep(
+            #[cfg(test)]
+            let _job = crate::game::PHYSICS_JOB.lock().unwrap();
+            wiel_engine::physics::crowd::crowd_sep_parallel(
+                crate::game::workers(),
                 &c_params,
                 &self.pos_x[..len],
                 &self.pos_z[..len],
@@ -2205,7 +2229,7 @@ impl ZombieManager {
             let mut crowd_z = 0.0_f32;
             let mut heap = climb::Heap::default();
             let (off, heading) = (self.off_ground(i) || self.flesh[i].hold.press > 0.0, Vec2::new(self.yaw[i].sin(), self.yaw[i].cos()));
-            if !off {
+            if !off && !piles {
                 if lod == 0 || (lod == 1 && (i + self.frame_tick as usize) % 2 == 0) {
                     sep_x = self.crowd_sep_x[i];
                     sep_z = self.crowd_sep_z[i];
@@ -2254,6 +2278,7 @@ impl ZombieManager {
             if hunter && self.stalk.heal {
                 self.hp[i] = (self.hp[i] + self.max_hp[i] * dt / HUNTER_HEALS).min(self.max_hp[i]);
             }
+            let infected = kind.infects(self.kin(i)) && !hunter;
             for (k, p) in prey.iter().enumerate() {
                 if (p.stealth || hunter) && (hunter && self.stalk.blind || !(mind.aware >= 1.0 && p.pos.distance_squared(mind.lead) < 36.0)) {
                     continue;
@@ -2274,10 +2299,10 @@ impl ZombieManager {
                 };
                 let prey_reloading = k < 32 && (self.prey_reloading & (1u32 << k)) != 0;
                 let back_turned = to.length_squared() > 4.0 && (-to.normalize_or_zero()).dot(p.gaze.normalize_or(Vec2::Y)) < -0.25;
-                let vuln_bias = if self.wits(i) != Wits::Drone {
+                let vuln_bias = if infected {
+                    -p.infected_attraction(kind)
+                } else if self.wits(i) != Wits::Drone {
                     (if prey_reloading { -5.5 } else { 0.0 }) + (if back_turned { -3.0 } else { 0.0 })
-                } else if prey_reloading && kind == ZombieKind::Runner {
-                    -3.0
                 } else {
                     0.0
                 };
@@ -2570,12 +2595,9 @@ impl ZombieManager {
                     self.mind[i].ambush = Some((spot.at, 0.7 + 0.7 * jitter));
                 }
             }
-            // Infected cover-ducking under heavy gunfire or killzones: Runners, Warriors, and wounded Shamblers
-            // briefly duck behind nearby cars, crates, rubble, or corners before lunging back out from the side!
-            if self.wits(i) == Wits::Drone && self.mind[i].ambush.is_none() && self.mind[i].ambush_cd <= 0.0
+            // Only the special runner breaks a pursuit to set up a short ambush.
+            if kind == ZombieKind::Runner && kind.infects(self.kin(i)) && self.mind[i].ambush.is_none() && self.mind[i].ambush_cd <= 0.0
                 && nooks > 0 && self.lift[i] == 0.0 && !self.storeys
-                && (matches!(kind, ZombieKind::Runner | ZombieKind::Warrior)
-                    || (kind == ZombieKind::Shambler && self.hp[i] < self.max_hp[i] * 0.65))
                 && target.is_some() && (8.0..28.0).contains(&dist_to_target)
                 && (self.mind[i].suppressed > 0.30 || nav.tactical.lethal_at(pos) >= 45)
             {
@@ -3040,9 +3062,14 @@ impl ZombieManager {
             // Whoever is as big as a car bites from where it is, instead of walking over its prey.
             let closing = desired_vel.dot(dir_to_target);
             let desired_vel = if radius > 1.4 && target.is_some() && dist_to_target < radius * 0.9 && closing > 0.0 { desired_vel - dir_to_target * closing } else { desired_vel };
-            let eff_blend = if dodge_vel.is_some() { 1.0 - (-20.0 * dt).exp() } else { blend };
-            let vel = cur_vel.lerp(desired_vel * (turn_factor * burst), eff_blend);
-            let base_max = speed * if kind == ZombieKind::Soldier { HURRY } else if self.is_agile(i) { 1.60 } else { 1.35 };
+            let (grip, pace) = if dodge_vel.is_some() || off || kind == ZombieKind::Squid {
+                (1.0, 1.0)
+            } else {
+                super::harm::footing(world.map_id, pos, self.lift[i], desired_vel)
+            };
+            let eff_blend = if dodge_vel.is_some() { 1.0 - (-20.0 * dt).exp() } else { blend * grip };
+            let vel = cur_vel.lerp(desired_vel * (turn_factor * burst * pace), eff_blend);
+            let base_max = speed * pace * if kind == ZombieKind::Soldier { HURRY } else if self.is_agile(i) { 1.60 } else { 1.35 };
             let max_speed = dodge_vel.map_or(base_max, |v| base_max.max(v.length()));
             let vel_len_sq = vel.length_squared();
             let clamped_vel = if vel_len_sq > max_speed * max_speed {
@@ -3242,7 +3269,7 @@ impl ZombieManager {
             let to = at - muzzle;
             let range = to.length().max(0.1);
             // A low wall next to the prey is already in `hid`.
-            world.sherman().is_some_and(|h| h.hit(muzzle, to / range, range).is_some())
+            world.hulls.iter().any(|h| h.vel.length_squared() < 0.25 && h.hit(muzzle, to / range, range).is_some())
                 || matches!(world.trace(muzzle, to / range, range - 0.6), Some((_, Surface::Wall))) || world.trace_low(muzzle, to / range, (range - cover::HUG).max(0.0)).is_some()
         };
         let mut chest = feet + Vec3::Y * (0.2 + exposure);
@@ -3852,6 +3879,22 @@ impl ZombieManager {
     /// Hostiles on the map, the dead included.
     pub fn count_all(&self) -> usize {
         self.death_timer.len()
+    }
+
+    /// Sandbox snapshot only. A body sphere in the frustum can still be occluded.
+    pub fn bench_population(&self, camera: &wiel_engine::camera::TacticalCamera) -> (usize, usize) {
+        let view = camera.frustum();
+        let mut active = 0;
+        let mut inside = 0;
+        for i in 0..self.count_all() {
+            if self.fights(i) {
+                active += 1;
+                let (x, z) = (self.pos_x[i], self.pos_z[i]);
+                let center = Vec3::new(x, terrain_height(x, z) + self.lift[i] + self.scale[i], z);
+                inside += usize::from(view.contains_sphere(center, self.scale[i]));
+            }
+        }
+        (active, inside)
     }
 
     pub fn is_alive(&self, i: usize) -> bool {
@@ -4960,5 +5003,150 @@ mod tests {
             ms.sort_by(f64::total_cmp);
             println!("{n} hostiles: update mean {:.3} ms p99 {:.3}, of which the grid {grid:.4} ms", ms.iter().sum::<f64>() / 180.0, ms[178]);
         }
+    }
+
+    /// Stage 5 profiling of all C-kernel candidates at 500 and 2,000 enemies plus particles,
+    /// building fire (48 fires) and vehicle rollover (16 vehicles).
+    #[test]
+    #[ignore]
+    fn stage5_profile() {
+        use crate::game::effects::{BloodKind, Effects};
+        use crate::game::ids::MeshId;
+        use crate::game::models::{set_ground_profile, GroundProfile};
+        use crate::game::vehicles::{Controls, Vehicles};
+        use crate::game::allies::AllyManager;
+
+        // 1. 500 & 2,000 enemies: full update vs C17 crowd_sep vs grid rebuild (3 rounds, median).
+        let world = World::generate(MapId::EarthOutpost);
+        for n in [500usize, 2000] {
+            let mut medians = Vec::new();
+            let mut sep_medians = Vec::new();
+            for _ in 0..3 {
+                let (mut nav, mut bites) = (Nav::new(&world), Vec::new());
+                let prey = [Prey { radius: 0.5, ..Prey::default() }];
+                let mut mgr = ZombieManager::new();
+                mgr.hold = true;
+                for k in 0..n {
+                    let at = Vec2::from_angle(k as f32 * 2.399_963) * (4.0 + (k as f32).sqrt() * 0.75);
+                    mgr.add(at, Vec2::ZERO, if k % 7 == 0 { ZombieKind::Runner } else { ZombieKind::Shambler });
+                }
+                let mut ms: Vec<f64> = (0..120)
+                    .map(|_| {
+                        let t = std::time::Instant::now();
+                        nav.update_prey(1.0 / 60.0, std::iter::once(Vec3::ZERO));
+                        mgr.update(1.0 / 60.0, Vec2::ZERO, &prey, &world, &mut nav, &mut bites);
+                        t.elapsed().as_secs_f64() * 1e3
+                    })
+                    .collect();
+                ms.sort_by(f64::total_cmp);
+                medians.push(ms[ms.len() / 2]);
+
+                // Measure C17 crowd_sep alone for the same population.
+                let len = mgr.pos_x.len();
+                let mut sep_ms: Vec<f64> = (0..60)
+                    .map(|_| {
+                        let t = std::time::Instant::now();
+                        let c_params = wiel_engine::physics::crowd::CrowdParams {
+                            mode: mgr.crowd_mode,
+                            crowd_radius: 2.6,
+                            pack_radius: 5.0,
+                            height_limit: BODY,
+                            stiffness: 4.5,
+                        };
+                        let mut c_out = wiel_engine::physics::crowd::CrowdOut {
+                            sep_x: &mut mgr.crowd_sep_x[..len],
+                            sep_z: &mut mgr.crowd_sep_z[..len],
+                            crowd_x: &mut mgr.crowd_push_x[..len],
+                            crowd_z: &mut mgr.crowd_push_z[..len],
+                            pack_near: &mut mgr.crowd_pack[..len],
+                        };
+                        wiel_engine::physics::crowd::crowd_sep(
+                            &c_params,
+                            &mgr.pos_x[..len],
+                            &mgr.pos_z[..len],
+                            &mgr.lift[..len],
+                            &mgr.radius[..len],
+                            &mgr.crowd_active[..len],
+                            &mut c_out,
+                            &mut mgr.crowd_scratch,
+                        );
+                        t.elapsed().as_secs_f64() * 1e3
+                    })
+                    .collect();
+                sep_ms.sort_by(f64::total_cmp);
+                sep_medians.push(sep_ms[sep_ms.len() / 2]);
+            }
+            medians.sort_by(f64::total_cmp);
+            sep_medians.sort_by(f64::total_cmp);
+            println!(
+                "[stage5] {n} enemies: total median={:.3} ms (runs: {:.3}/{:.3}/{:.3}), C17 crowd_sep={:.3} ms",
+                medians[1], medians[0], medians[1], medians[2], sep_medians[1]
+            );
+        }
+
+        // 2. Effects::update (full particle/fluid/flame pool).
+        let mut fx = Effects::new();
+        for k in 0..40 {
+            let p = Vec3::new((k % 8) as f32 * 2.0, 1.0, (k / 8) as f32 * 2.0);
+            fx.spawn_explosion(p);
+            fx.spawn_blood_kind(p, Vec2::X, true, false, BloodKind::Zombie);
+        }
+        let mut fx_ms: Vec<f64> = (0..180)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                fx.update(1.0 / 60.0);
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        fx_ms.sort_by(f64::total_cmp);
+        println!("[stage5] Effects::update (full pools): median={:.4} ms p99={:.4} ms", fx_ms[90], fx_ms[178]);
+
+        // 3. Town::update_fires at the 48-fire cap (5 Hz tick).
+        set_ground_profile(GroundProfile::SnowTown);
+        let mut snow = World::generate(MapId::SnowTown);
+        let town = snow.town.as_mut().unwrap();
+        for i in 0..town.buildings.len() {
+            town.ignite_building(i);
+        }
+        for _ in 0..30 {
+            town.update_fires(0.2, Vec3::new(3.0, 0.0, 1.0), 0.0);
+        }
+        let active_fires = town.fire_count();
+        let mut fire_ms: Vec<f64> = (0..60)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                town.update_fires(0.2, Vec3::new(3.0, 0.0, 1.0), 0.0);
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        fire_ms.sort_by(f64::total_cmp);
+        println!(
+            "[stage5] Town::update_fires ({active_fires} fires, 5 Hz tick): median={:.4} ms/tick ({:.4} ms/frame @60Hz)",
+            fire_ms[30],
+            fire_ms[30] / 12.0
+        );
+
+        // 4. Vehicles::update + crash + rollover with 16 vehicles.
+        set_ground_profile(GroundProfile::Lab);
+        let mut lab = World::generate(MapId::PhysicsLab);
+        lab.props.clear();
+        lab.index_colliders();
+        let mut cars = Vehicles::default();
+        for k in 0..16 {
+            let a = k as f32 * std::f32::consts::TAU / 16.0;
+            let at = Vec2::from_angle(a) * 14.0;
+            cars.leave(if k % 4 == 0 { MeshId::Tank } else { MeshId::Saloon }, at, a + std::f32::consts::PI);
+        }
+        cars.blast(Vec3::ZERO, 20.0, 260.0);
+        let (mut squad, mut fx2) = (AllyManager::new(), Effects::new());
+        let mut veh_ms: Vec<f64> = (0..180)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                cars.update(1.0 / 60.0, Controls::default(), &lab, &mut squad, &mut fx2);
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        veh_ms.sort_by(f64::total_cmp);
+        println!("[stage5] Vehicles::update (16 rolling/colliding): median={:.4} ms p99={:.4} ms", veh_ms[90], veh_ms[178]);
     }
 }

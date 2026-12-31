@@ -854,7 +854,9 @@ impl Ragdolls {
     fn advance(&mut self, m: &Motion) {
         #[cfg(feature = "c-kernels")]
         if self.backend == Backend::C17 {
-            return wiel_engine::physics::ragdolls(self.isa, m, &mut self.batches);
+            #[cfg(test)]
+            let _job = crate::game::PHYSICS_JOB.lock().unwrap();
+            return wiel_engine::physics::ragdolls_parallel(self.isa, crate::game::workers(), m, &mut self.batches);
         }
         for batch in &mut self.batches {
             for k in 0..8 {

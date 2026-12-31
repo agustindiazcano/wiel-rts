@@ -1,14 +1,14 @@
 //! Chance of the game: what is born, where a shot goes, how the smoke turns.
 
 /// Different on each run, as a game has to be.
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "bench-seed")))]
 pub fn dice() -> rand::rngs::ThreadRng {
     rand::thread_rng()
 }
 
 /// The same in each run of a test, whatever the others do, so that one that fails can be looked into. `WIEL_SEED`
 /// tries another chance: `for k in $(seq 200); do WIEL_SEED=$k cargo test NAME; done`.
-#[cfg(test)]
+#[cfg(any(test, feature = "bench-seed"))]
 pub fn dice() -> seeded::Dice {
     seeded::Dice
 }
@@ -40,7 +40,7 @@ pub fn reseed(seed: u64) {
     seeded::reseed(seed);
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "bench-seed"))]
 mod seeded {
     use std::cell::RefCell;
 
@@ -50,6 +50,7 @@ mod seeded {
     // Each test has its own thread.
     thread_local!(static CHANCE: RefCell<StdRng> = RefCell::new(StdRng::seed_from_u64(std::env::var("WIEL_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0))));
 
+    #[cfg(test)]
     pub fn reseed(seed: u64) {
         CHANCE.with_borrow_mut(|r| *r = StdRng::seed_from_u64(seed));
     }

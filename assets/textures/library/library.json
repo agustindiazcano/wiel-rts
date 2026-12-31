@@ -1,0 +1,2227 @@
+{
+  "version": 1,
+  "tex_size": 512,
+  "count": 30,
+  "entries": [
+    {
+      "id": "01_emerald_xeno_membrane_banana_pro",
+      "name": "01 EMERALD XENO MEMBRANE",
+      "source_file": "01_emerald_xeno_membrane.png",
+      "kind": "banana_pro",
+      "tones": [
+        [
+          0.0482,
+          0.2366,
+          0.1251
+        ],
+        [
+          0.2999,
+          0.5361,
+          0.407
+        ]
+      ],
+      "albedo": "pbr/01_emerald_xeno_membrane_banana_pro/albedo.png",
+      "albedo_neutral": "pbr/01_emerald_xeno_membrane_banana_pro/albedo_neutral.png",
+      "normal": "pbr/01_emerald_xeno_membrane_banana_pro/normal.png",
+      "height": "pbr/01_emerald_xeno_membrane_banana_pro/height.png",
+      "roughness": "pbr/01_emerald_xeno_membrane_banana_pro/roughness.png",
+      "ao": "pbr/01_emerald_xeno_membrane_banana_pro/ao.png",
+      "glb": "glb/01_emerald_xeno_membrane_banana_pro.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0244,
+            0.1843,
+            0.0867
+          ],
+          [
+            0.0482,
+            0.2366,
+            0.1251
+          ],
+          [
+            0.094,
+            0.3018,
+            0.1811
+          ],
+          [
+            0.1778,
+            0.3992,
+            0.2742
+          ],
+          [
+            0.2999,
+            0.5361,
+            0.407
+          ],
+          [
+            0.4778,
+            0.7273,
+            0.5972
+          ]
+        ],
+        "mean_rgb": [
+          0.1401,
+          0.3435,
+          0.2267
+        ],
+        "std_rgb": [
+          0.1395,
+          0.1638,
+          0.1547
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.392,
+        "angle_rad": 2.5219,
+        "contrast": 0.1548,
+        "glossiness": 0.898
+      }
+    },
+    {
+      "id": "01_emerald_xeno_membrane_spectral",
+      "name": "01 EMERALD XENO MEMBRANE (SPECTRAL)",
+      "source_file": "01_emerald_xeno_membrane.png",
+      "kind": "proc_spectral",
+      "tones": [
+        [
+          0.0482,
+          0.2366,
+          0.1251
+        ],
+        [
+          0.2999,
+          0.5361,
+          0.407
+        ]
+      ],
+      "albedo": "procedural/01_emerald_xeno_membrane_spectral/albedo.png",
+      "albedo_neutral": "procedural/01_emerald_xeno_membrane_spectral/albedo_neutral.png",
+      "normal": "procedural/01_emerald_xeno_membrane_spectral/normal.png",
+      "height": "procedural/01_emerald_xeno_membrane_spectral/height.png",
+      "roughness": "procedural/01_emerald_xeno_membrane_spectral/roughness.png",
+      "ao": "procedural/01_emerald_xeno_membrane_spectral/ao.png",
+      "glb": "glb/01_emerald_xeno_membrane_spectral.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0244,
+            0.1843,
+            0.0867
+          ],
+          [
+            0.0482,
+            0.2366,
+            0.1251
+          ],
+          [
+            0.094,
+            0.3018,
+            0.1811
+          ],
+          [
+            0.1778,
+            0.3992,
+            0.2742
+          ],
+          [
+            0.2999,
+            0.5361,
+            0.407
+          ],
+          [
+            0.4778,
+            0.7273,
+            0.5972
+          ]
+        ],
+        "mean_rgb": [
+          0.1401,
+          0.3435,
+          0.2267
+        ],
+        "std_rgb": [
+          0.1395,
+          0.1638,
+          0.1547
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.392,
+        "angle_rad": 2.5219,
+        "contrast": 0.1548,
+        "glossiness": 0.898
+      }
+    },
+    {
+      "id": "01_emerald_xeno_membrane_organic",
+      "name": "01 EMERALD XENO MEMBRANE (ORGANIC)",
+      "source_file": "01_emerald_xeno_membrane.png",
+      "kind": "proc_organic",
+      "tones": [
+        [
+          0.0482,
+          0.2366,
+          0.1251
+        ],
+        [
+          0.2999,
+          0.5361,
+          0.407
+        ]
+      ],
+      "albedo": "procedural/01_emerald_xeno_membrane_organic/albedo.png",
+      "albedo_neutral": "procedural/01_emerald_xeno_membrane_organic/albedo_neutral.png",
+      "normal": "procedural/01_emerald_xeno_membrane_organic/normal.png",
+      "height": "procedural/01_emerald_xeno_membrane_organic/height.png",
+      "roughness": "procedural/01_emerald_xeno_membrane_organic/roughness.png",
+      "ao": "procedural/01_emerald_xeno_membrane_organic/ao.png",
+      "glb": "glb/01_emerald_xeno_membrane_organic.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0244,
+            0.1843,
+            0.0867
+          ],
+          [
+            0.0482,
+            0.2366,
+            0.1251
+          ],
+          [
+            0.094,
+            0.3018,
+            0.1811
+          ],
+          [
+            0.1778,
+            0.3992,
+            0.2742
+          ],
+          [
+            0.2999,
+            0.5361,
+            0.407
+          ],
+          [
+            0.4778,
+            0.7273,
+            0.5972
+          ]
+        ],
+        "mean_rgb": [
+          0.1401,
+          0.3435,
+          0.2267
+        ],
+        "std_rgb": [
+          0.1395,
+          0.1638,
+          0.1547
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.392,
+        "angle_rad": 2.5219,
+        "contrast": 0.1548,
+        "glossiness": 0.898
+      }
+    },
+    {
+      "id": "02_giger_hive_bone_banana_pro",
+      "name": "02 GIGER HIVE BONE",
+      "source_file": "02_giger_hive_bone.png",
+      "kind": "banana_pro",
+      "tones": [
+        [
+          0.2514,
+          0.2187,
+          0.1699
+        ],
+        [
+          0.639,
+          0.5976,
+          0.5169
+        ]
+      ],
+      "albedo": "pbr/02_giger_hive_bone_banana_pro/albedo.png",
+      "albedo_neutral": "pbr/02_giger_hive_bone_banana_pro/albedo_neutral.png",
+      "normal": "pbr/02_giger_hive_bone_banana_pro/normal.png",
+      "height": "pbr/02_giger_hive_bone_banana_pro/height.png",
+      "roughness": "pbr/02_giger_hive_bone_banana_pro/roughness.png",
+      "ao": "pbr/02_giger_hive_bone_banana_pro/ao.png",
+      "glb": "glb/02_giger_hive_bone_banana_pro.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.12,
+            0.1024,
+            0.0695
+          ],
+          [
+            0.2514,
+            0.2187,
+            0.1699
+          ],
+          [
+            0.3718,
+            0.3315,
+            0.2687
+          ],
+          [
+            0.5049,
+            0.4598,
+            0.3847
+          ],
+          [
+            0.639,
+            0.5976,
+            0.5169
+          ],
+          [
+            0.7714,
+            0.7374,
+            0.6621
+          ]
+        ],
+        "mean_rgb": [
+          0.431,
+          0.395,
+          0.3323
+        ],
+        "std_rgb": [
+          0.212,
+          0.2063,
+          0.1915
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.015,
+        "angle_rad": 0.7892,
+        "contrast": 0.2062,
+        "glossiness": 0.578
+      }
+    },
+    {
+      "id": "02_giger_hive_bone_spectral",
+      "name": "02 GIGER HIVE BONE (SPECTRAL)",
+      "source_file": "02_giger_hive_bone.png",
+      "kind": "proc_spectral",
+      "tones": [
+        [
+          0.2514,
+          0.2187,
+          0.1699
+        ],
+        [
+          0.639,
+          0.5976,
+          0.5169
+        ]
+      ],
+      "albedo": "procedural/02_giger_hive_bone_spectral/albedo.png",
+      "albedo_neutral": "procedural/02_giger_hive_bone_spectral/albedo_neutral.png",
+      "normal": "procedural/02_giger_hive_bone_spectral/normal.png",
+      "height": "procedural/02_giger_hive_bone_spectral/height.png",
+      "roughness": "procedural/02_giger_hive_bone_spectral/roughness.png",
+      "ao": "procedural/02_giger_hive_bone_spectral/ao.png",
+      "glb": "glb/02_giger_hive_bone_spectral.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.12,
+            0.1024,
+            0.0695
+          ],
+          [
+            0.2514,
+            0.2187,
+            0.1699
+          ],
+          [
+            0.3718,
+            0.3315,
+            0.2687
+          ],
+          [
+            0.5049,
+            0.4598,
+            0.3847
+          ],
+          [
+            0.639,
+            0.5976,
+            0.5169
+          ],
+          [
+            0.7714,
+            0.7374,
+            0.6621
+          ]
+        ],
+        "mean_rgb": [
+          0.431,
+          0.395,
+          0.3323
+        ],
+        "std_rgb": [
+          0.212,
+          0.2063,
+          0.1915
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.015,
+        "angle_rad": 0.7892,
+        "contrast": 0.2062,
+        "glossiness": 0.578
+      }
+    },
+    {
+      "id": "02_giger_hive_bone_organic",
+      "name": "02 GIGER HIVE BONE (ORGANIC)",
+      "source_file": "02_giger_hive_bone.png",
+      "kind": "proc_organic",
+      "tones": [
+        [
+          0.2514,
+          0.2187,
+          0.1699
+        ],
+        [
+          0.639,
+          0.5976,
+          0.5169
+        ]
+      ],
+      "albedo": "procedural/02_giger_hive_bone_organic/albedo.png",
+      "albedo_neutral": "procedural/02_giger_hive_bone_organic/albedo_neutral.png",
+      "normal": "procedural/02_giger_hive_bone_organic/normal.png",
+      "height": "procedural/02_giger_hive_bone_organic/height.png",
+      "roughness": "procedural/02_giger_hive_bone_organic/roughness.png",
+      "ao": "procedural/02_giger_hive_bone_organic/ao.png",
+      "glb": "glb/02_giger_hive_bone_organic.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.12,
+            0.1024,
+            0.0695
+          ],
+          [
+            0.2514,
+            0.2187,
+            0.1699
+          ],
+          [
+            0.3718,
+            0.3315,
+            0.2687
+          ],
+          [
+            0.5049,
+            0.4598,
+            0.3847
+          ],
+          [
+            0.639,
+            0.5976,
+            0.5169
+          ],
+          [
+            0.7714,
+            0.7374,
+            0.6621
+          ]
+        ],
+        "mean_rgb": [
+          0.431,
+          0.395,
+          0.3323
+        ],
+        "std_rgb": [
+          0.212,
+          0.2063,
+          0.1915
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.015,
+        "angle_rad": 0.7892,
+        "contrast": 0.2062,
+        "glossiness": 0.578
+      }
+    },
+    {
+      "id": "03_iridescent_carapace_waves_banana_pro",
+      "name": "03 IRIDESCENT CARAPACE WAVES",
+      "source_file": "03_iridescent_carapace_waves.png",
+      "kind": "banana_pro",
+      "tones": [
+        [
+          0.1308,
+          0.1046,
+          0.084
+        ],
+        [
+          0.3439,
+          0.364,
+          0.3496
+        ]
+      ],
+      "albedo": "pbr/03_iridescent_carapace_waves_banana_pro/albedo.png",
+      "albedo_neutral": "pbr/03_iridescent_carapace_waves_banana_pro/albedo_neutral.png",
+      "normal": "pbr/03_iridescent_carapace_waves_banana_pro/normal.png",
+      "height": "pbr/03_iridescent_carapace_waves_banana_pro/height.png",
+      "roughness": "pbr/03_iridescent_carapace_waves_banana_pro/roughness.png",
+      "ao": "pbr/03_iridescent_carapace_waves_banana_pro/ao.png",
+      "glb": "glb/03_iridescent_carapace_waves_banana_pro.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0867,
+            0.0546,
+            0.0373
+          ],
+          [
+            0.1308,
+            0.1046,
+            0.084
+          ],
+          [
+            0.1746,
+            0.1642,
+            0.1481
+          ],
+          [
+            0.2336,
+            0.2423,
+            0.2343
+          ],
+          [
+            0.3439,
+            0.364,
+            0.3496
+          ],
+          [
+            0.5366,
+            0.5499,
+            0.5192
+          ]
+        ],
+        "mean_rgb": [
+          0.2123,
+          0.2051,
+          0.1888
+        ],
+        "std_rgb": [
+          0.1196,
+          0.1331,
+          0.1333
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.22,
+        "angle_rad": 0.8368,
+        "contrast": 0.1283,
+        "glossiness": 0.738
+      }
+    },
+    {
+      "id": "03_iridescent_carapace_waves_spectral",
+      "name": "03 IRIDESCENT CARAPACE WAVES (SPECTRAL)",
+      "source_file": "03_iridescent_carapace_waves.png",
+      "kind": "proc_spectral",
+      "tones": [
+        [
+          0.1308,
+          0.1046,
+          0.084
+        ],
+        [
+          0.3439,
+          0.364,
+          0.3496
+        ]
+      ],
+      "albedo": "procedural/03_iridescent_carapace_waves_spectral/albedo.png",
+      "albedo_neutral": "procedural/03_iridescent_carapace_waves_spectral/albedo_neutral.png",
+      "normal": "procedural/03_iridescent_carapace_waves_spectral/normal.png",
+      "height": "procedural/03_iridescent_carapace_waves_spectral/height.png",
+      "roughness": "procedural/03_iridescent_carapace_waves_spectral/roughness.png",
+      "ao": "procedural/03_iridescent_carapace_waves_spectral/ao.png",
+      "glb": "glb/03_iridescent_carapace_waves_spectral.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0867,
+            0.0546,
+            0.0373
+          ],
+          [
+            0.1308,
+            0.1046,
+            0.084
+          ],
+          [
+            0.1746,
+            0.1642,
+            0.1481
+          ],
+          [
+            0.2336,
+            0.2423,
+            0.2343
+          ],
+          [
+            0.3439,
+            0.364,
+            0.3496
+          ],
+          [
+            0.5366,
+            0.5499,
+            0.5192
+          ]
+        ],
+        "mean_rgb": [
+          0.2123,
+          0.2051,
+          0.1888
+        ],
+        "std_rgb": [
+          0.1196,
+          0.1331,
+          0.1333
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.22,
+        "angle_rad": 0.8368,
+        "contrast": 0.1283,
+        "glossiness": 0.738
+      }
+    },
+    {
+      "id": "03_iridescent_carapace_waves_organic",
+      "name": "03 IRIDESCENT CARAPACE WAVES (ORGANIC)",
+      "source_file": "03_iridescent_carapace_waves.png",
+      "kind": "proc_organic",
+      "tones": [
+        [
+          0.1308,
+          0.1046,
+          0.084
+        ],
+        [
+          0.3439,
+          0.364,
+          0.3496
+        ]
+      ],
+      "albedo": "procedural/03_iridescent_carapace_waves_organic/albedo.png",
+      "albedo_neutral": "procedural/03_iridescent_carapace_waves_organic/albedo_neutral.png",
+      "normal": "procedural/03_iridescent_carapace_waves_organic/normal.png",
+      "height": "procedural/03_iridescent_carapace_waves_organic/height.png",
+      "roughness": "procedural/03_iridescent_carapace_waves_organic/roughness.png",
+      "ao": "procedural/03_iridescent_carapace_waves_organic/ao.png",
+      "glb": "glb/03_iridescent_carapace_waves_organic.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0867,
+            0.0546,
+            0.0373
+          ],
+          [
+            0.1308,
+            0.1046,
+            0.084
+          ],
+          [
+            0.1746,
+            0.1642,
+            0.1481
+          ],
+          [
+            0.2336,
+            0.2423,
+            0.2343
+          ],
+          [
+            0.3439,
+            0.364,
+            0.3496
+          ],
+          [
+            0.5366,
+            0.5499,
+            0.5192
+          ]
+        ],
+        "mean_rgb": [
+          0.2123,
+          0.2051,
+          0.1888
+        ],
+        "std_rgb": [
+          0.1196,
+          0.1331,
+          0.1333
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.22,
+        "angle_rad": 0.8368,
+        "contrast": 0.1283,
+        "glossiness": 0.738
+      }
+    },
+    {
+      "id": "04_dark_biomech_tendons_banana_pro",
+      "name": "04 DARK BIOMECH TENDONS",
+      "source_file": "04_dark_biomech_tendons.png",
+      "kind": "banana_pro",
+      "tones": [
+        [
+          0.106,
+          0.0945,
+          0.0779
+        ],
+        [
+          0.3861,
+          0.3426,
+          0.3156
+        ]
+      ],
+      "albedo": "pbr/04_dark_biomech_tendons_banana_pro/albedo.png",
+      "albedo_neutral": "pbr/04_dark_biomech_tendons_banana_pro/albedo_neutral.png",
+      "normal": "pbr/04_dark_biomech_tendons_banana_pro/normal.png",
+      "height": "pbr/04_dark_biomech_tendons_banana_pro/height.png",
+      "roughness": "pbr/04_dark_biomech_tendons_banana_pro/roughness.png",
+      "ao": "pbr/04_dark_biomech_tendons_banana_pro/ao.png",
+      "glb": "glb/04_dark_biomech_tendons_banana_pro.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0295,
+            0.0275,
+            0.0186
+          ],
+          [
+            0.106,
+            0.0945,
+            0.0779
+          ],
+          [
+            0.1844,
+            0.1617,
+            0.1408
+          ],
+          [
+            0.2722,
+            0.2376,
+            0.2122
+          ],
+          [
+            0.3861,
+            0.3426,
+            0.3156
+          ],
+          [
+            0.5366,
+            0.4825,
+            0.4507
+          ]
+        ],
+        "mean_rgb": [
+          0.2232,
+          0.1974,
+          0.1762
+        ],
+        "std_rgb": [
+          0.1533,
+          0.1362,
+          0.1293
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.271,
+        "angle_rad": 0.5606,
+        "contrast": 0.1404,
+        "glossiness": 0.652
+      }
+    },
+    {
+      "id": "04_dark_biomech_tendons_spectral",
+      "name": "04 DARK BIOMECH TENDONS (SPECTRAL)",
+      "source_file": "04_dark_biomech_tendons.png",
+      "kind": "proc_spectral",
+      "tones": [
+        [
+          0.106,
+          0.0945,
+          0.0779
+        ],
+        [
+          0.3861,
+          0.3426,
+          0.3156
+        ]
+      ],
+      "albedo": "procedural/04_dark_biomech_tendons_spectral/albedo.png",
+      "albedo_neutral": "procedural/04_dark_biomech_tendons_spectral/albedo_neutral.png",
+      "normal": "procedural/04_dark_biomech_tendons_spectral/normal.png",
+      "height": "procedural/04_dark_biomech_tendons_spectral/height.png",
+      "roughness": "procedural/04_dark_biomech_tendons_spectral/roughness.png",
+      "ao": "procedural/04_dark_biomech_tendons_spectral/ao.png",
+      "glb": "glb/04_dark_biomech_tendons_spectral.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0295,
+            0.0275,
+            0.0186
+          ],
+          [
+            0.106,
+            0.0945,
+            0.0779
+          ],
+          [
+            0.1844,
+            0.1617,
+            0.1408
+          ],
+          [
+            0.2722,
+            0.2376,
+            0.2122
+          ],
+          [
+            0.3861,
+            0.3426,
+            0.3156
+          ],
+          [
+            0.5366,
+            0.4825,
+            0.4507
+          ]
+        ],
+        "mean_rgb": [
+          0.2232,
+          0.1974,
+          0.1762
+        ],
+        "std_rgb": [
+          0.1533,
+          0.1362,
+          0.1293
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.271,
+        "angle_rad": 0.5606,
+        "contrast": 0.1404,
+        "glossiness": 0.652
+      }
+    },
+    {
+      "id": "04_dark_biomech_tendons_organic",
+      "name": "04 DARK BIOMECH TENDONS (ORGANIC)",
+      "source_file": "04_dark_biomech_tendons.png",
+      "kind": "proc_organic",
+      "tones": [
+        [
+          0.106,
+          0.0945,
+          0.0779
+        ],
+        [
+          0.3861,
+          0.3426,
+          0.3156
+        ]
+      ],
+      "albedo": "procedural/04_dark_biomech_tendons_organic/albedo.png",
+      "albedo_neutral": "procedural/04_dark_biomech_tendons_organic/albedo_neutral.png",
+      "normal": "procedural/04_dark_biomech_tendons_organic/normal.png",
+      "height": "procedural/04_dark_biomech_tendons_organic/height.png",
+      "roughness": "procedural/04_dark_biomech_tendons_organic/roughness.png",
+      "ao": "procedural/04_dark_biomech_tendons_organic/ao.png",
+      "glb": "glb/04_dark_biomech_tendons_organic.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0295,
+            0.0275,
+            0.0186
+          ],
+          [
+            0.106,
+            0.0945,
+            0.0779
+          ],
+          [
+            0.1844,
+            0.1617,
+            0.1408
+          ],
+          [
+            0.2722,
+            0.2376,
+            0.2122
+          ],
+          [
+            0.3861,
+            0.3426,
+            0.3156
+          ],
+          [
+            0.5366,
+            0.4825,
+            0.4507
+          ]
+        ],
+        "mean_rgb": [
+          0.2232,
+          0.1974,
+          0.1762
+        ],
+        "std_rgb": [
+          0.1533,
+          0.1362,
+          0.1293
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.271,
+        "angle_rad": 0.5606,
+        "contrast": 0.1404,
+        "glossiness": 0.652
+      }
+    },
+    {
+      "id": "05_biolum_cracked_basalt_banana_pro",
+      "name": "05 BIOLUM CRACKED BASALT",
+      "source_file": "05_biolum_cracked_basalt.png",
+      "kind": "banana_pro",
+      "tones": [
+        [
+          0.1366,
+          0.1463,
+          0.1916
+        ],
+        [
+          0.443,
+          0.4475,
+          0.4839
+        ]
+      ],
+      "albedo": "pbr/05_biolum_cracked_basalt_banana_pro/albedo.png",
+      "albedo_neutral": "pbr/05_biolum_cracked_basalt_banana_pro/albedo_neutral.png",
+      "normal": "pbr/05_biolum_cracked_basalt_banana_pro/normal.png",
+      "height": "pbr/05_biolum_cracked_basalt_banana_pro/height.png",
+      "roughness": "pbr/05_biolum_cracked_basalt_banana_pro/roughness.png",
+      "ao": "pbr/05_biolum_cracked_basalt_banana_pro/ao.png",
+      "glb": "glb/05_biolum_cracked_basalt_banana_pro.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0628,
+            0.0652,
+            0.0957
+          ],
+          [
+            0.1366,
+            0.1463,
+            0.1916
+          ],
+          [
+            0.2204,
+            0.2355,
+            0.2863
+          ],
+          [
+            0.3193,
+            0.3285,
+            0.3777
+          ],
+          [
+            0.443,
+            0.4475,
+            0.4839
+          ],
+          [
+            0.6091,
+            0.606,
+            0.6227
+          ]
+        ],
+        "mean_rgb": [
+          0.2679,
+          0.2773,
+          0.3195
+        ],
+        "std_rgb": [
+          0.1608,
+          0.1572,
+          0.1571
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.137,
+        "angle_rad": 3.0402,
+        "contrast": 0.1555,
+        "glossiness": 0.679
+      }
+    },
+    {
+      "id": "05_biolum_cracked_basalt_spectral",
+      "name": "05 BIOLUM CRACKED BASALT (SPECTRAL)",
+      "source_file": "05_biolum_cracked_basalt.png",
+      "kind": "proc_spectral",
+      "tones": [
+        [
+          0.1366,
+          0.1463,
+          0.1916
+        ],
+        [
+          0.443,
+          0.4475,
+          0.4839
+        ]
+      ],
+      "albedo": "procedural/05_biolum_cracked_basalt_spectral/albedo.png",
+      "albedo_neutral": "procedural/05_biolum_cracked_basalt_spectral/albedo_neutral.png",
+      "normal": "procedural/05_biolum_cracked_basalt_spectral/normal.png",
+      "height": "procedural/05_biolum_cracked_basalt_spectral/height.png",
+      "roughness": "procedural/05_biolum_cracked_basalt_spectral/roughness.png",
+      "ao": "procedural/05_biolum_cracked_basalt_spectral/ao.png",
+      "glb": "glb/05_biolum_cracked_basalt_spectral.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0628,
+            0.0652,
+            0.0957
+          ],
+          [
+            0.1366,
+            0.1463,
+            0.1916
+          ],
+          [
+            0.2204,
+            0.2355,
+            0.2863
+          ],
+          [
+            0.3193,
+            0.3285,
+            0.3777
+          ],
+          [
+            0.443,
+            0.4475,
+            0.4839
+          ],
+          [
+            0.6091,
+            0.606,
+            0.6227
+          ]
+        ],
+        "mean_rgb": [
+          0.2679,
+          0.2773,
+          0.3195
+        ],
+        "std_rgb": [
+          0.1608,
+          0.1572,
+          0.1571
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.137,
+        "angle_rad": 3.0402,
+        "contrast": 0.1555,
+        "glossiness": 0.679
+      }
+    },
+    {
+      "id": "05_biolum_cracked_basalt_organic",
+      "name": "05 BIOLUM CRACKED BASALT (ORGANIC)",
+      "source_file": "05_biolum_cracked_basalt.png",
+      "kind": "proc_organic",
+      "tones": [
+        [
+          0.1366,
+          0.1463,
+          0.1916
+        ],
+        [
+          0.443,
+          0.4475,
+          0.4839
+        ]
+      ],
+      "albedo": "procedural/05_biolum_cracked_basalt_organic/albedo.png",
+      "albedo_neutral": "procedural/05_biolum_cracked_basalt_organic/albedo_neutral.png",
+      "normal": "procedural/05_biolum_cracked_basalt_organic/normal.png",
+      "height": "procedural/05_biolum_cracked_basalt_organic/height.png",
+      "roughness": "procedural/05_biolum_cracked_basalt_organic/roughness.png",
+      "ao": "procedural/05_biolum_cracked_basalt_organic/ao.png",
+      "glb": "glb/05_biolum_cracked_basalt_organic.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0628,
+            0.0652,
+            0.0957
+          ],
+          [
+            0.1366,
+            0.1463,
+            0.1916
+          ],
+          [
+            0.2204,
+            0.2355,
+            0.2863
+          ],
+          [
+            0.3193,
+            0.3285,
+            0.3777
+          ],
+          [
+            0.443,
+            0.4475,
+            0.4839
+          ],
+          [
+            0.6091,
+            0.606,
+            0.6227
+          ]
+        ],
+        "mean_rgb": [
+          0.2679,
+          0.2773,
+          0.3195
+        ],
+        "std_rgb": [
+          0.1608,
+          0.1572,
+          0.1571
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.137,
+        "angle_rad": 3.0402,
+        "contrast": 0.1555,
+        "glossiness": 0.679
+      }
+    },
+    {
+      "id": "06_corroded_alien_crust_banana_pro",
+      "name": "06 CORRODED ALIEN CRUST",
+      "source_file": "06_corroded_alien_crust.png",
+      "kind": "banana_pro",
+      "tones": [
+        [
+          0.1729,
+          0.1578,
+          0.1367
+        ],
+        [
+          0.3459,
+          0.3442,
+          0.3234
+        ]
+      ],
+      "albedo": "pbr/06_corroded_alien_crust_banana_pro/albedo.png",
+      "albedo_neutral": "pbr/06_corroded_alien_crust_banana_pro/albedo_neutral.png",
+      "normal": "pbr/06_corroded_alien_crust_banana_pro/normal.png",
+      "height": "pbr/06_corroded_alien_crust_banana_pro/height.png",
+      "roughness": "pbr/06_corroded_alien_crust_banana_pro/roughness.png",
+      "ao": "pbr/06_corroded_alien_crust_banana_pro/ao.png",
+      "glb": "glb/06_corroded_alien_crust_banana_pro.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0818,
+            0.0739,
+            0.0567
+          ],
+          [
+            0.1729,
+            0.1578,
+            0.1367
+          ],
+          [
+            0.2544,
+            0.2408,
+            0.2186
+          ],
+          [
+            0.4147,
+            0.303,
+            0.2271
+          ],
+          [
+            0.3459,
+            0.3442,
+            0.3234
+          ],
+          [
+            0.5444,
+            0.4559,
+            0.3825
+          ]
+        ],
+        "mean_rgb": [
+          0.2643,
+          0.2336,
+          0.2012
+        ],
+        "std_rgb": [
+          0.1507,
+          0.1229,
+          0.1103
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.214,
+        "angle_rad": 3.0883,
+        "contrast": 0.1279,
+        "glossiness": 0.557
+      }
+    },
+    {
+      "id": "06_corroded_alien_crust_spectral",
+      "name": "06 CORRODED ALIEN CRUST (SPECTRAL)",
+      "source_file": "06_corroded_alien_crust.png",
+      "kind": "proc_spectral",
+      "tones": [
+        [
+          0.1729,
+          0.1578,
+          0.1367
+        ],
+        [
+          0.3459,
+          0.3442,
+          0.3234
+        ]
+      ],
+      "albedo": "procedural/06_corroded_alien_crust_spectral/albedo.png",
+      "albedo_neutral": "procedural/06_corroded_alien_crust_spectral/albedo_neutral.png",
+      "normal": "procedural/06_corroded_alien_crust_spectral/normal.png",
+      "height": "procedural/06_corroded_alien_crust_spectral/height.png",
+      "roughness": "procedural/06_corroded_alien_crust_spectral/roughness.png",
+      "ao": "procedural/06_corroded_alien_crust_spectral/ao.png",
+      "glb": "glb/06_corroded_alien_crust_spectral.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0818,
+            0.0739,
+            0.0567
+          ],
+          [
+            0.1729,
+            0.1578,
+            0.1367
+          ],
+          [
+            0.2544,
+            0.2408,
+            0.2186
+          ],
+          [
+            0.4147,
+            0.303,
+            0.2271
+          ],
+          [
+            0.3459,
+            0.3442,
+            0.3234
+          ],
+          [
+            0.5444,
+            0.4559,
+            0.3825
+          ]
+        ],
+        "mean_rgb": [
+          0.2643,
+          0.2336,
+          0.2012
+        ],
+        "std_rgb": [
+          0.1507,
+          0.1229,
+          0.1103
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.214,
+        "angle_rad": 3.0883,
+        "contrast": 0.1279,
+        "glossiness": 0.557
+      }
+    },
+    {
+      "id": "06_corroded_alien_crust_organic",
+      "name": "06 CORRODED ALIEN CRUST (ORGANIC)",
+      "source_file": "06_corroded_alien_crust.png",
+      "kind": "proc_organic",
+      "tones": [
+        [
+          0.1729,
+          0.1578,
+          0.1367
+        ],
+        [
+          0.3459,
+          0.3442,
+          0.3234
+        ]
+      ],
+      "albedo": "procedural/06_corroded_alien_crust_organic/albedo.png",
+      "albedo_neutral": "procedural/06_corroded_alien_crust_organic/albedo_neutral.png",
+      "normal": "procedural/06_corroded_alien_crust_organic/normal.png",
+      "height": "procedural/06_corroded_alien_crust_organic/height.png",
+      "roughness": "procedural/06_corroded_alien_crust_organic/roughness.png",
+      "ao": "procedural/06_corroded_alien_crust_organic/ao.png",
+      "glb": "glb/06_corroded_alien_crust_organic.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0818,
+            0.0739,
+            0.0567
+          ],
+          [
+            0.1729,
+            0.1578,
+            0.1367
+          ],
+          [
+            0.2544,
+            0.2408,
+            0.2186
+          ],
+          [
+            0.4147,
+            0.303,
+            0.2271
+          ],
+          [
+            0.3459,
+            0.3442,
+            0.3234
+          ],
+          [
+            0.5444,
+            0.4559,
+            0.3825
+          ]
+        ],
+        "mean_rgb": [
+          0.2643,
+          0.2336,
+          0.2012
+        ],
+        "std_rgb": [
+          0.1507,
+          0.1229,
+          0.1103
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.214,
+        "angle_rad": 3.0883,
+        "contrast": 0.1279,
+        "glossiness": 0.557
+      }
+    },
+    {
+      "id": "07_bronze_hive_ribs_banana_pro",
+      "name": "07 BRONZE HIVE RIBS",
+      "source_file": "07_bronze_hive_ribs.png",
+      "kind": "banana_pro",
+      "tones": [
+        [
+          0.1444,
+          0.1292,
+          0.0851
+        ],
+        [
+          0.4502,
+          0.4119,
+          0.3233
+        ]
+      ],
+      "albedo": "pbr/07_bronze_hive_ribs_banana_pro/albedo.png",
+      "albedo_neutral": "pbr/07_bronze_hive_ribs_banana_pro/albedo_neutral.png",
+      "normal": "pbr/07_bronze_hive_ribs_banana_pro/normal.png",
+      "height": "pbr/07_bronze_hive_ribs_banana_pro/height.png",
+      "roughness": "pbr/07_bronze_hive_ribs_banana_pro/roughness.png",
+      "ao": "pbr/07_bronze_hive_ribs_banana_pro/ao.png",
+      "glb": "glb/07_bronze_hive_ribs_banana_pro.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0757,
+            0.069,
+            0.0383
+          ],
+          [
+            0.1444,
+            0.1292,
+            0.0851
+          ],
+          [
+            0.2186,
+            0.1959,
+            0.1382
+          ],
+          [
+            0.3135,
+            0.283,
+            0.2111
+          ],
+          [
+            0.4502,
+            0.4119,
+            0.3233
+          ],
+          [
+            0.6614,
+            0.6238,
+            0.5243
+          ]
+        ],
+        "mean_rgb": [
+          0.2565,
+          0.2333,
+          0.1734
+        ],
+        "std_rgb": [
+          0.1613,
+          0.1508,
+          0.1318
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.257,
+        "angle_rad": 3.0739,
+        "contrast": 0.1514,
+        "glossiness": 0.899
+      }
+    },
+    {
+      "id": "07_bronze_hive_ribs_spectral",
+      "name": "07 BRONZE HIVE RIBS (SPECTRAL)",
+      "source_file": "07_bronze_hive_ribs.png",
+      "kind": "proc_spectral",
+      "tones": [
+        [
+          0.1444,
+          0.1292,
+          0.0851
+        ],
+        [
+          0.4502,
+          0.4119,
+          0.3233
+        ]
+      ],
+      "albedo": "procedural/07_bronze_hive_ribs_spectral/albedo.png",
+      "albedo_neutral": "procedural/07_bronze_hive_ribs_spectral/albedo_neutral.png",
+      "normal": "procedural/07_bronze_hive_ribs_spectral/normal.png",
+      "height": "procedural/07_bronze_hive_ribs_spectral/height.png",
+      "roughness": "procedural/07_bronze_hive_ribs_spectral/roughness.png",
+      "ao": "procedural/07_bronze_hive_ribs_spectral/ao.png",
+      "glb": "glb/07_bronze_hive_ribs_spectral.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0757,
+            0.069,
+            0.0383
+          ],
+          [
+            0.1444,
+            0.1292,
+            0.0851
+          ],
+          [
+            0.2186,
+            0.1959,
+            0.1382
+          ],
+          [
+            0.3135,
+            0.283,
+            0.2111
+          ],
+          [
+            0.4502,
+            0.4119,
+            0.3233
+          ],
+          [
+            0.6614,
+            0.6238,
+            0.5243
+          ]
+        ],
+        "mean_rgb": [
+          0.2565,
+          0.2333,
+          0.1734
+        ],
+        "std_rgb": [
+          0.1613,
+          0.1508,
+          0.1318
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.257,
+        "angle_rad": 3.0739,
+        "contrast": 0.1514,
+        "glossiness": 0.899
+      }
+    },
+    {
+      "id": "07_bronze_hive_ribs_organic",
+      "name": "07 BRONZE HIVE RIBS (ORGANIC)",
+      "source_file": "07_bronze_hive_ribs.png",
+      "kind": "proc_organic",
+      "tones": [
+        [
+          0.1444,
+          0.1292,
+          0.0851
+        ],
+        [
+          0.4502,
+          0.4119,
+          0.3233
+        ]
+      ],
+      "albedo": "procedural/07_bronze_hive_ribs_organic/albedo.png",
+      "albedo_neutral": "procedural/07_bronze_hive_ribs_organic/albedo_neutral.png",
+      "normal": "procedural/07_bronze_hive_ribs_organic/normal.png",
+      "height": "procedural/07_bronze_hive_ribs_organic/height.png",
+      "roughness": "procedural/07_bronze_hive_ribs_organic/roughness.png",
+      "ao": "procedural/07_bronze_hive_ribs_organic/ao.png",
+      "glb": "glb/07_bronze_hive_ribs_organic.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0757,
+            0.069,
+            0.0383
+          ],
+          [
+            0.1444,
+            0.1292,
+            0.0851
+          ],
+          [
+            0.2186,
+            0.1959,
+            0.1382
+          ],
+          [
+            0.3135,
+            0.283,
+            0.2111
+          ],
+          [
+            0.4502,
+            0.4119,
+            0.3233
+          ],
+          [
+            0.6614,
+            0.6238,
+            0.5243
+          ]
+        ],
+        "mean_rgb": [
+          0.2565,
+          0.2333,
+          0.1734
+        ],
+        "std_rgb": [
+          0.1613,
+          0.1508,
+          0.1318
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.257,
+        "angle_rad": 3.0739,
+        "contrast": 0.1514,
+        "glossiness": 0.899
+      }
+    },
+    {
+      "id": "08_teal_reptile_flesh_banana_pro",
+      "name": "08 TEAL REPTILE FLESH",
+      "source_file": "08_teal_reptile_flesh.png",
+      "kind": "banana_pro",
+      "tones": [
+        [
+          0.1771,
+          0.2873,
+          0.289
+        ],
+        [
+          0.5059,
+          0.6347,
+          0.6374
+        ]
+      ],
+      "albedo": "pbr/08_teal_reptile_flesh_banana_pro/albedo.png",
+      "albedo_neutral": "pbr/08_teal_reptile_flesh_banana_pro/albedo_neutral.png",
+      "normal": "pbr/08_teal_reptile_flesh_banana_pro/normal.png",
+      "height": "pbr/08_teal_reptile_flesh_banana_pro/height.png",
+      "roughness": "pbr/08_teal_reptile_flesh_banana_pro/roughness.png",
+      "ao": "pbr/08_teal_reptile_flesh_banana_pro/ao.png",
+      "glb": "glb/08_teal_reptile_flesh_banana_pro.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0963,
+            0.1845,
+            0.1893
+          ],
+          [
+            0.1771,
+            0.2873,
+            0.289
+          ],
+          [
+            0.2815,
+            0.3824,
+            0.3834
+          ],
+          [
+            0.3786,
+            0.4958,
+            0.4973
+          ],
+          [
+            0.5059,
+            0.6347,
+            0.6374
+          ],
+          [
+            0.7677,
+            0.8286,
+            0.8335
+          ]
+        ],
+        "mean_rgb": [
+          0.3171,
+          0.4238,
+          0.4259
+        ],
+        "std_rgb": [
+          0.1788,
+          0.1779,
+          0.1773
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.216,
+        "angle_rad": 0.2328,
+        "contrast": 0.176,
+        "glossiness": 0.888
+      }
+    },
+    {
+      "id": "08_teal_reptile_flesh_spectral",
+      "name": "08 TEAL REPTILE FLESH (SPECTRAL)",
+      "source_file": "08_teal_reptile_flesh.png",
+      "kind": "proc_spectral",
+      "tones": [
+        [
+          0.1771,
+          0.2873,
+          0.289
+        ],
+        [
+          0.5059,
+          0.6347,
+          0.6374
+        ]
+      ],
+      "albedo": "procedural/08_teal_reptile_flesh_spectral/albedo.png",
+      "albedo_neutral": "procedural/08_teal_reptile_flesh_spectral/albedo_neutral.png",
+      "normal": "procedural/08_teal_reptile_flesh_spectral/normal.png",
+      "height": "procedural/08_teal_reptile_flesh_spectral/height.png",
+      "roughness": "procedural/08_teal_reptile_flesh_spectral/roughness.png",
+      "ao": "procedural/08_teal_reptile_flesh_spectral/ao.png",
+      "glb": "glb/08_teal_reptile_flesh_spectral.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0963,
+            0.1845,
+            0.1893
+          ],
+          [
+            0.1771,
+            0.2873,
+            0.289
+          ],
+          [
+            0.2815,
+            0.3824,
+            0.3834
+          ],
+          [
+            0.3786,
+            0.4958,
+            0.4973
+          ],
+          [
+            0.5059,
+            0.6347,
+            0.6374
+          ],
+          [
+            0.7677,
+            0.8286,
+            0.8335
+          ]
+        ],
+        "mean_rgb": [
+          0.3171,
+          0.4238,
+          0.4259
+        ],
+        "std_rgb": [
+          0.1788,
+          0.1779,
+          0.1773
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.216,
+        "angle_rad": 0.2328,
+        "contrast": 0.176,
+        "glossiness": 0.888
+      }
+    },
+    {
+      "id": "08_teal_reptile_flesh_organic",
+      "name": "08 TEAL REPTILE FLESH (ORGANIC)",
+      "source_file": "08_teal_reptile_flesh.png",
+      "kind": "proc_organic",
+      "tones": [
+        [
+          0.1771,
+          0.2873,
+          0.289
+        ],
+        [
+          0.5059,
+          0.6347,
+          0.6374
+        ]
+      ],
+      "albedo": "procedural/08_teal_reptile_flesh_organic/albedo.png",
+      "albedo_neutral": "procedural/08_teal_reptile_flesh_organic/albedo_neutral.png",
+      "normal": "procedural/08_teal_reptile_flesh_organic/normal.png",
+      "height": "procedural/08_teal_reptile_flesh_organic/height.png",
+      "roughness": "procedural/08_teal_reptile_flesh_organic/roughness.png",
+      "ao": "procedural/08_teal_reptile_flesh_organic/ao.png",
+      "glb": "glb/08_teal_reptile_flesh_organic.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.0963,
+            0.1845,
+            0.1893
+          ],
+          [
+            0.1771,
+            0.2873,
+            0.289
+          ],
+          [
+            0.2815,
+            0.3824,
+            0.3834
+          ],
+          [
+            0.3786,
+            0.4958,
+            0.4973
+          ],
+          [
+            0.5059,
+            0.6347,
+            0.6374
+          ],
+          [
+            0.7677,
+            0.8286,
+            0.8335
+          ]
+        ],
+        "mean_rgb": [
+          0.3171,
+          0.4238,
+          0.4259
+        ],
+        "std_rgb": [
+          0.1788,
+          0.1779,
+          0.1773
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.216,
+        "angle_rad": 0.2328,
+        "contrast": 0.176,
+        "glossiness": 0.888
+      }
+    },
+    {
+      "id": "09_crimson_alien_viscera_banana_pro",
+      "name": "09 CRIMSON ALIEN VISCERA",
+      "source_file": "09_crimson_alien_viscera.png",
+      "kind": "banana_pro",
+      "tones": [
+        [
+          0.2478,
+          0.0793,
+          0.0747
+        ],
+        [
+          0.4837,
+          0.3269,
+          0.3256
+        ]
+      ],
+      "albedo": "pbr/09_crimson_alien_viscera_banana_pro/albedo.png",
+      "albedo_neutral": "pbr/09_crimson_alien_viscera_banana_pro/albedo_neutral.png",
+      "normal": "pbr/09_crimson_alien_viscera_banana_pro/normal.png",
+      "height": "pbr/09_crimson_alien_viscera_banana_pro/height.png",
+      "roughness": "pbr/09_crimson_alien_viscera_banana_pro/roughness.png",
+      "ao": "pbr/09_crimson_alien_viscera_banana_pro/ao.png",
+      "glb": "glb/09_crimson_alien_viscera_banana_pro.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.149,
+            0.0398,
+            0.0334
+          ],
+          [
+            0.2478,
+            0.0793,
+            0.0747
+          ],
+          [
+            0.3203,
+            0.143,
+            0.1403
+          ],
+          [
+            0.3924,
+            0.2207,
+            0.2186
+          ],
+          [
+            0.4837,
+            0.3269,
+            0.3256
+          ],
+          [
+            0.6251,
+            0.497,
+            0.4925
+          ]
+        ],
+        "mean_rgb": [
+          0.3373,
+          0.1798,
+          0.1763
+        ],
+        "std_rgb": [
+          0.1314,
+          0.127,
+          0.1281
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.232,
+        "angle_rad": 0.4113,
+        "contrast": 0.126,
+        "glossiness": 0.647
+      }
+    },
+    {
+      "id": "09_crimson_alien_viscera_spectral",
+      "name": "09 CRIMSON ALIEN VISCERA (SPECTRAL)",
+      "source_file": "09_crimson_alien_viscera.png",
+      "kind": "proc_spectral",
+      "tones": [
+        [
+          0.2478,
+          0.0793,
+          0.0747
+        ],
+        [
+          0.4837,
+          0.3269,
+          0.3256
+        ]
+      ],
+      "albedo": "procedural/09_crimson_alien_viscera_spectral/albedo.png",
+      "albedo_neutral": "procedural/09_crimson_alien_viscera_spectral/albedo_neutral.png",
+      "normal": "procedural/09_crimson_alien_viscera_spectral/normal.png",
+      "height": "procedural/09_crimson_alien_viscera_spectral/height.png",
+      "roughness": "procedural/09_crimson_alien_viscera_spectral/roughness.png",
+      "ao": "procedural/09_crimson_alien_viscera_spectral/ao.png",
+      "glb": "glb/09_crimson_alien_viscera_spectral.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.149,
+            0.0398,
+            0.0334
+          ],
+          [
+            0.2478,
+            0.0793,
+            0.0747
+          ],
+          [
+            0.3203,
+            0.143,
+            0.1403
+          ],
+          [
+            0.3924,
+            0.2207,
+            0.2186
+          ],
+          [
+            0.4837,
+            0.3269,
+            0.3256
+          ],
+          [
+            0.6251,
+            0.497,
+            0.4925
+          ]
+        ],
+        "mean_rgb": [
+          0.3373,
+          0.1798,
+          0.1763
+        ],
+        "std_rgb": [
+          0.1314,
+          0.127,
+          0.1281
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.232,
+        "angle_rad": 0.4113,
+        "contrast": 0.126,
+        "glossiness": 0.647
+      }
+    },
+    {
+      "id": "09_crimson_alien_viscera_organic",
+      "name": "09 CRIMSON ALIEN VISCERA (ORGANIC)",
+      "source_file": "09_crimson_alien_viscera.png",
+      "kind": "proc_organic",
+      "tones": [
+        [
+          0.2478,
+          0.0793,
+          0.0747
+        ],
+        [
+          0.4837,
+          0.3269,
+          0.3256
+        ]
+      ],
+      "albedo": "procedural/09_crimson_alien_viscera_organic/albedo.png",
+      "albedo_neutral": "procedural/09_crimson_alien_viscera_organic/albedo_neutral.png",
+      "normal": "procedural/09_crimson_alien_viscera_organic/normal.png",
+      "height": "procedural/09_crimson_alien_viscera_organic/height.png",
+      "roughness": "procedural/09_crimson_alien_viscera_organic/roughness.png",
+      "ao": "procedural/09_crimson_alien_viscera_organic/ao.png",
+      "glb": "glb/09_crimson_alien_viscera_organic.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.149,
+            0.0398,
+            0.0334
+          ],
+          [
+            0.2478,
+            0.0793,
+            0.0747
+          ],
+          [
+            0.3203,
+            0.143,
+            0.1403
+          ],
+          [
+            0.3924,
+            0.2207,
+            0.2186
+          ],
+          [
+            0.4837,
+            0.3269,
+            0.3256
+          ],
+          [
+            0.6251,
+            0.497,
+            0.4925
+          ]
+        ],
+        "mean_rgb": [
+          0.3373,
+          0.1798,
+          0.1763
+        ],
+        "std_rgb": [
+          0.1314,
+          0.127,
+          0.1281
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.232,
+        "angle_rad": 0.4113,
+        "contrast": 0.126,
+        "glossiness": 0.647
+      }
+    },
+    {
+      "id": "10_pale_xeno_tissue_banana_pro",
+      "name": "10 PALE XENO TISSUE",
+      "source_file": "10_pale_xeno_tissue.png",
+      "kind": "banana_pro",
+      "tones": [
+        [
+          0.4027,
+          0.3904,
+          0.343
+        ],
+        [
+          0.6596,
+          0.6477,
+          0.6032
+        ]
+      ],
+      "albedo": "pbr/10_pale_xeno_tissue_banana_pro/albedo.png",
+      "albedo_neutral": "pbr/10_pale_xeno_tissue_banana_pro/albedo_neutral.png",
+      "normal": "pbr/10_pale_xeno_tissue_banana_pro/normal.png",
+      "height": "pbr/10_pale_xeno_tissue_banana_pro/height.png",
+      "roughness": "pbr/10_pale_xeno_tissue_banana_pro/roughness.png",
+      "ao": "pbr/10_pale_xeno_tissue_banana_pro/ao.png",
+      "glb": "glb/10_pale_xeno_tissue_banana_pro.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.3002,
+            0.2873,
+            0.24
+          ],
+          [
+            0.4027,
+            0.3904,
+            0.343
+          ],
+          [
+            0.4694,
+            0.4571,
+            0.41
+          ],
+          [
+            0.5422,
+            0.5295,
+            0.4831
+          ],
+          [
+            0.6596,
+            0.6477,
+            0.6032
+          ],
+          [
+            0.8228,
+            0.8133,
+            0.7729
+          ]
+        ],
+        "mean_rgb": [
+          0.5071,
+          0.4948,
+          0.4484
+        ],
+        "std_rgb": [
+          0.1197,
+          0.1201,
+          0.1216
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.331,
+        "angle_rad": 2.607,
+        "contrast": 0.1201,
+        "glossiness": 0.689
+      }
+    },
+    {
+      "id": "10_pale_xeno_tissue_spectral",
+      "name": "10 PALE XENO TISSUE (SPECTRAL)",
+      "source_file": "10_pale_xeno_tissue.png",
+      "kind": "proc_spectral",
+      "tones": [
+        [
+          0.4027,
+          0.3904,
+          0.343
+        ],
+        [
+          0.6596,
+          0.6477,
+          0.6032
+        ]
+      ],
+      "albedo": "procedural/10_pale_xeno_tissue_spectral/albedo.png",
+      "albedo_neutral": "procedural/10_pale_xeno_tissue_spectral/albedo_neutral.png",
+      "normal": "procedural/10_pale_xeno_tissue_spectral/normal.png",
+      "height": "procedural/10_pale_xeno_tissue_spectral/height.png",
+      "roughness": "procedural/10_pale_xeno_tissue_spectral/roughness.png",
+      "ao": "procedural/10_pale_xeno_tissue_spectral/ao.png",
+      "glb": "glb/10_pale_xeno_tissue_spectral.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.3002,
+            0.2873,
+            0.24
+          ],
+          [
+            0.4027,
+            0.3904,
+            0.343
+          ],
+          [
+            0.4694,
+            0.4571,
+            0.41
+          ],
+          [
+            0.5422,
+            0.5295,
+            0.4831
+          ],
+          [
+            0.6596,
+            0.6477,
+            0.6032
+          ],
+          [
+            0.8228,
+            0.8133,
+            0.7729
+          ]
+        ],
+        "mean_rgb": [
+          0.5071,
+          0.4948,
+          0.4484
+        ],
+        "std_rgb": [
+          0.1197,
+          0.1201,
+          0.1216
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.331,
+        "angle_rad": 2.607,
+        "contrast": 0.1201,
+        "glossiness": 0.689
+      }
+    },
+    {
+      "id": "10_pale_xeno_tissue_organic",
+      "name": "10 PALE XENO TISSUE (ORGANIC)",
+      "source_file": "10_pale_xeno_tissue.png",
+      "kind": "proc_organic",
+      "tones": [
+        [
+          0.4027,
+          0.3904,
+          0.343
+        ],
+        [
+          0.6596,
+          0.6477,
+          0.6032
+        ]
+      ],
+      "albedo": "procedural/10_pale_xeno_tissue_organic/albedo.png",
+      "albedo_neutral": "procedural/10_pale_xeno_tissue_organic/albedo_neutral.png",
+      "normal": "procedural/10_pale_xeno_tissue_organic/normal.png",
+      "height": "procedural/10_pale_xeno_tissue_organic/height.png",
+      "roughness": "procedural/10_pale_xeno_tissue_organic/roughness.png",
+      "ao": "procedural/10_pale_xeno_tissue_organic/ao.png",
+      "glb": "glb/10_pale_xeno_tissue_organic.glb",
+      "dna": {
+        "palette_rgb": [
+          [
+            0.3002,
+            0.2873,
+            0.24
+          ],
+          [
+            0.4027,
+            0.3904,
+            0.343
+          ],
+          [
+            0.4694,
+            0.4571,
+            0.41
+          ],
+          [
+            0.5422,
+            0.5295,
+            0.4831
+          ],
+          [
+            0.6596,
+            0.6477,
+            0.6032
+          ],
+          [
+            0.8228,
+            0.8133,
+            0.7729
+          ]
+        ],
+        "mean_rgb": [
+          0.5071,
+          0.4948,
+          0.4484
+        ],
+        "std_rgb": [
+          0.1197,
+          0.1201,
+          0.1216
+        ],
+        "dominant_freq": 16.0,
+        "anisotropy": 0.331,
+        "angle_rad": 2.607,
+        "contrast": 0.1201,
+        "glossiness": 0.689
+      }
+    }
+  ]
+}

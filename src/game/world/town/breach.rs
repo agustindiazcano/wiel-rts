@@ -66,7 +66,14 @@ type Shown = (MeshIndex, InstanceRaw, Vec3, f32, bool);
 
 pub(super) struct Wreck {
     /// Health of each panel; 0 when it is gone.
-    hp: Vec<f32>,
+    pub(super) hp: Vec<f32>,
+    /// Heat accumulated on each panel (0..1; ignites at 1.0).
+    pub(super) heat: Vec<f32>,
+    /// Visual char / soot on each panel (0..1), and last quantized redraw band.
+    pub(super) char: Vec<f32>,
+    pub(super) char_band: Vec<u8>,
+    /// How much a weakened wooden floor slab is bowing/sagging before snapping (0..1).
+    pub(super) sag: Vec<f32>,
     feet: Vec<u8>,
     /// Panels whose boxes have been given as lost.
     told: Vec<bool>,
@@ -102,6 +109,12 @@ pub(super) struct Ruins {
     /// Boxes of the untouched town.
     pristine: usize,
     falls: Vec<Fall>,
+    /// Active panel fires across all buildings (capped at `fire::MAX_FIRES`).
+    pub(super) fires: Vec<super::fire::Burn>,
+    /// Accumulator for the 5 Hz fire propagation tick.
+    pub(super) fire_tick: f32,
+    /// Creaking floor positions emitted since last query.
+    pub(super) creaks: Vec<Vec3>,
     /// What happened since the last time that the game asked.
     notes: Vec<Broken>,
     lost: Vec<Aabb>,
@@ -129,12 +142,13 @@ pub struct Report {
     pub panels: usize,
     pub gone: usize,
     pub falling: usize,
+    pub fires: usize,
     pub open: u8,
     pub heap: f32,
 }
 
 impl Building {
-    fn local(&self, p: Vec3) -> Vec3 {
+    pub(super) fn local(&self, p: Vec3) -> Vec3 {
         let v = Vec2::new(p.x, p.z) - self.at;
         let q = match self.turn {
             0 => v,
@@ -155,11 +169,16 @@ impl Wreck {
         }
         let size = (hi - lo).round().max(Vec2::ONE);
         let (w, h) = (size.x as usize, size.y as usize);
+        let n = p.list.len();
         Self {
             hp: p.list.iter().map(|q| q.hp).collect(),
+            heat: vec![0.0; n],
+            char: vec![0.0; n],
+            char_band: vec![0; n],
+            sag: vec![0.0; n],
             feet: p.struts.feet.clone(),
-            told: vec![false; p.list.len()],
-            depth: vec![0; p.list.len()],
+            told: vec![false; n],
+            depth: vec![0; n],
             open: 0,
             room: [(0, 0); FLOORS],
             whole: b.floors,
@@ -235,7 +254,7 @@ impl Heap {
 }
 
 /// The ray goes through the box, without counting its skin, before `far`.
-fn passes(b: &Aabb, from: Vec3, dir: Vec3, far: f32) -> bool {
+pub(super) fn passes(b: &Aabb, from: Vec3, dir: Vec3, far: f32) -> bool {
     let skin = ((b.max - b.min) * 0.3).min(Vec3::splat(0.06));
     let inner = Aabb { min: b.min + skin, max: b.max - skin };
     inner.enter_ray(from, dir).is_some_and(|t| t < far - 0.05)
@@ -282,6 +301,9 @@ impl Town {
         let r = &mut self.ruins;
         (r.any, r.stale, r.changed) = (false, None, true);
         r.falls.clear();
+        r.fires.clear();
+        r.fire_tick = 0.0;
+        r.creaks.clear();
         r.notes.clear();
         r.lost.clear();
     }
@@ -373,18 +395,12 @@ impl Town {
     }
 
     /// Takes health from some panels of a building; what breaks, breaks here.
-    fn damage(&mut self, i: usize, hits: &[(usize, f32)], from: Option<Vec3>) -> bool {
+    pub(super) fn damage(&mut self, i: usize, hits: &[(usize, f32)], from: Option<Vec3>) -> bool {
         if hits.is_empty() {
             return false;
         }
         let p = panels(self.buildings[i].kind);
-        if self.buildings[i].wreck.is_none() {
-            let w = Wreck::new(&self.buildings[i], p);
-            self.buildings[i].wreck = Some(Box::new(w));
-            self.ruins.falls.reserve(FALLS.saturating_sub(self.ruins.falls.capacity()));
-            self.ruins.notes.reserve(NOTES.saturating_sub(self.ruins.notes.capacity()));
-            self.ruins.any = true;
-        }
+        self.ensure_wreck(i, p);
         let w = self.buildings[i].wreck.as_mut().expect("just made");
         let (mut broken, mut touched) = (Vec::new(), 0u8);
         for &(n, hurt) in hits {
@@ -393,6 +409,13 @@ impl Town {
                 continue;
             }
             w.hp[n] = (w.hp[n] - hurt).max(0.0);
+            if q.is_slab() && q.stuff == Stuff::Wood && w.hp[n] > 0.0 && w.hp[n] < q.hp * 0.65 {
+                let target_sag = (1.0 - w.hp[n] / (q.hp * 0.65)).clamp(0.0, 1.0);
+                if target_sag > w.sag[n] + 0.08 {
+                    w.sag[n] = target_sag;
+                    touched |= 1 << q.storey;
+                }
+            }
             if w.hp[n] <= 0.0 {
                 broken.push(n);
                 touched |= 1 << q.storey;
@@ -404,6 +427,83 @@ impl Town {
             self.collapse(i, p, &broken, touched, from);
         }
         !broken.is_empty()
+    }
+
+    pub(super) fn ensure_wreck(&mut self, i: usize, p: &'static Panels) {
+        if self.buildings[i].wreck.is_none() {
+            let w = Wreck::new(&self.buildings[i], p);
+            self.buildings[i].wreck = Some(Box::new(w));
+            self.ruins.falls.reserve(FALLS.saturating_sub(self.ruins.falls.capacity()));
+            self.ruins.notes.reserve(NOTES.saturating_sub(self.ruins.notes.capacity()));
+            self.ruins.any = true;
+        }
+    }
+
+    /// Heavy weight (vehicles, exosuit, big creatures, crowds) standing on an upper wooden floor
+    /// weakens, sags, creaks, and eventually breaks through the floorboards.
+    pub fn weigh_floor(&mut self, at: Vec3, kilos: f32, dt: f32) -> bool {
+        if kilos < 350.0 {
+            return false;
+        }
+        let Some(i) = self.at(Vec2::new(at.x, at.z)) else { return false };
+        let b = &self.buildings[i];
+        let over = at.y - b.base;
+        if over < 1.5 {
+            return false;
+        }
+        let p = panels(b.kind);
+        let local = b.local(at);
+        let hit = (0..p.list.len()).find(|&n| {
+            let q = &p.list[n];
+            q.is_slab()
+                && q.stuff == Stuff::Wood
+                && q.beam
+                && (q.hi.y - over).abs() < 0.35
+                && local.x >= q.lo.x - 0.15
+                && local.x <= q.hi.x + 0.15
+                && local.z >= q.lo.z - 0.15
+                && local.z <= q.hi.z + 0.15
+        });
+        let Some(n) = hit else { return false };
+        let q = &p.list[n];
+        let already_weak = self.buildings[i].wreck.as_ref().is_some_and(|w| w.hp[n] < q.hp * 0.75 || w.char[n] > 0.2);
+        // Intact wooden floors hold normal soldiers; vehicles (>= 1,200 kg), exosuits, or heavy loads on weakened boards wear them down.
+        let threshold = if already_weak { 350.0 } else { 850.0 };
+        if kilos < threshold {
+            return false;
+        }
+        let rate = (kilos - threshold * 0.5) * if already_weak { 0.045 } else { 0.030 };
+        self.ensure_wreck(i, p);
+        let w = self.buildings[i].wreck.as_mut().expect("just made");
+        if w.hp[n] <= 0.0 {
+            return false;
+        }
+        let was_sag = w.sag[n];
+        let prev_hp = w.hp[n];
+        let dmg = rate * dt;
+        // Let planks visibly sag and creak for a beat before snapping.
+        if prev_hp - dmg <= 0.0 && w.sag[n] < 0.92 {
+            w.hp[n] = (q.hp * 0.08).min(prev_hp);
+            w.sag[n] = (w.sag[n] + dt * 2.2).min(1.0);
+            if was_sag < 0.35 && self.ruins.creaks.len() < 16 {
+                self.ruins.creaks.push(at);
+            }
+            if (w.sag[n] * 4.0) as u8 != (was_sag * 4.0) as u8 {
+                let open_mask = 1u8 << q.storey;
+                if w.open & open_mask == 0 {
+                    let mut wreck = self.buildings[i].wreck.take().expect("checked");
+                    self.open_floor(i, p, &mut wreck, q.storey as usize);
+                    wreck.open |= open_mask;
+                    self.buildings[i].wreck = Some(wreck);
+                }
+                self.redraw(i);
+            }
+            return false;
+        }
+        if was_sag < 0.25 && prev_hp < q.hp * 0.65 && self.ruins.creaks.len() < 16 {
+            self.ruins.creaks.push(at);
+        }
+        self.damage(i, &[(n, dmg)], Some(at + Vec3::Y))
     }
 
     /// Takes `broken` away, and everything that hung from it or is left without anything under it.
@@ -484,7 +584,7 @@ impl Town {
     }
 
     /// Changes the boxes of floor `k` for those of the panels that are left.
-    fn open_floor(&mut self, i: usize, p: &Panels, w: &mut Wreck, k: usize) {
+    pub(super) fn open_floor(&mut self, i: usize, p: &Panels, w: &mut Wreck, k: usize) {
         let (from, to) = p.floors[k];
         let list = from as usize..to as usize;
         let b = &self.buildings[i];
@@ -543,7 +643,7 @@ impl Town {
     }
 
     /// Makes again the list of what is drawn of building `i`.
-    fn redraw(&mut self, i: usize) {
+    pub(super) fn redraw(&mut self, i: usize) {
         let mut wreck = self.buildings[i].wreck.take().expect("a damaged building");
         let (b, w) = (&self.buildings[i], &mut *wreck);
         let (p, model) = (panels(b.kind), b.model());
@@ -553,12 +653,60 @@ impl Town {
                 continue;
             }
             let c = b.boxed(q.lo, q.hi);
-            // Soot and cracks on what has been hit; the lamps are out
+            // Soot, fire charring and cracks on what has been hit; the lamps are out
             let k = if q.hp.is_infinite() { 1.0 } else { 0.55 + 0.45 * (w.hp[n] / q.hp) };
             let k = if q.mat == MAT_GLOW { 0.12 } else { k * (0.95 + 0.1 * hash2(n as i32, 3)) };
-            let t = tint(b, q).map(|v| v * k);
+            let char_k = w.char[n].clamp(0.0, 1.0);
+            let mut t = tint(b, q).map(|v| v * k);
+            if char_k > 0.01 {
+                const CHARCOAL: [f32; 3] = [0.07, 0.055, 0.045];
+                for ch in 0..3 {
+                    t[ch] = t[ch] + (CHARCOAL[ch] - t[ch]) * char_k;
+                }
+            }
+            let mut local_at = q.at;
+            let sag = w.sag[n];
+            if sag > 0.02 && q.is_slab() {
+                let mid = q.middle();
+                let sign = if hash2(n as i32, 11) > 0.5 { 1.0 } else { -1.0 };
+                let tilt = Quat::from_euler(glam::EulerRot::YXZ, 0.0, 0.09 * sag * sign, 0.07 * sag * -sign);
+                let drop = Vec3::new(0.0, -0.15 * sag, 0.0);
+                local_at = Mat4::from_translation(mid + drop) * Mat4::from_quat(tilt) * Mat4::from_translation(-mid) * q.at;
+            }
             let mesh = MeshIndex(first_mesh() + panels::mesh(q.shape, q.mat));
-            w.shown.push((mesh, InstanceRaw::new(model * q.at, [t[0], t[1], t[2], 1.0]), (c.min + c.max) * 0.5, (c.max - c.min).length() * 0.5 + 0.05, q.outer));
+            w.shown.push((mesh, InstanceRaw::new(model * local_at, [t[0], t[1], t[2], 1.0]), (c.min + c.max) * 0.5, (c.max - c.min).length() * 0.5 + 0.05, q.outer));
+
+            // Splintered / jagged edges where this surviving panel borders a broken hole.
+            if q.beam && q.shape == Shape::Block {
+                let mut splinters = 0u8;
+                let qmid = q.middle();
+                for &nb in p.neighbors(n) {
+                    let j = nb as usize;
+                    if w.hp[j] > 0.0 || splinters >= 2 {
+                        continue;
+                    }
+                    let r = &p.list[j];
+                    if r.storey != q.storey {
+                        continue;
+                    }
+                    let diff = r.middle() - qmid;
+                    let horiz = Vec2::new(diff.x, diff.z);
+                    if horiz.length_squared() < 0.04 {
+                        continue;
+                    }
+                    let edge_pt = r.middle().clamp(q.lo, q.hi);
+                    let dir = Vec3::new(horiz.x, 0.0, horiz.y).normalize();
+                    let out = edge_pt + dir * 0.14;
+                    let yaw = dir.x.atan2(dir.z);
+                    let tilt = if q.is_slab() { 0.22 } else { 0.12 };
+                    let rot = Quat::from_euler(glam::EulerRot::YXZ, yaw, tilt, (hash2(n as i32 + j as i32, 7) - 0.5) * 0.4);
+                    let scale = if q.is_slab() { Vec3::new(0.36, 0.09, 0.28) } else { Vec3::new(0.26, 0.34, 0.22) };
+                    let sm = Mat4::from_scale_rotation_translation(scale, rot, out);
+                    let chunk_mesh = MeshIndex(first_mesh() + panels::chunk(q.mat, n + j));
+                    w.shown.push((chunk_mesh, InstanceRaw::new(model * sm, [t[0] * 0.9, t[1] * 0.9, t[2] * 0.9, 1.0]), b.place(out), 0.45, q.outer));
+                    splinters += 1;
+                }
+            }
         }
         for &(storey, host, slot) in &p.signs {
             if w.open >> storey & 1 == 1 && (host == NOBODY || w.hp[host as usize] > 0.0) {
@@ -657,7 +805,7 @@ impl Town {
     }
 
     pub fn has_news(&self) -> bool {
-        self.ruins.any && (!self.ruins.falls.is_empty() || !self.ruins.notes.is_empty() || !self.ruins.lost.is_empty() || self.ruins.changed || self.ruins.stale.is_some()) || self.ruins.changed
+        self.ruins.any && (!self.ruins.falls.is_empty() || !self.ruins.fires.is_empty() || !self.ruins.notes.is_empty() || !self.ruins.lost.is_empty() || self.ruins.changed || self.ruins.stale.is_some()) || self.ruins.changed
     }
 
     /// Low walls and heaps of the damaged buildings, for whoever looks for cover.
@@ -666,7 +814,7 @@ impl Town {
             return;
         }
         for b in self.buildings.iter().filter(|b| b.wreck.is_some() && b.holds(p, radius)) {
-            for s in self.boxes(b, 0..1).filter(|s| !s.step && s.aabb.min.y < b.base + 0.3 && s.aabb.max.y > b.base + 0.6 && s.aabb.max.y < b.base + 1.7) {
+            for s in self.boxes(b, 0..1).filter(|s| !s.step && s.aabb.min.y < b.base + 0.4 && s.aabb.max.y > b.base + 0.55 && s.aabb.max.y < b.base + 1.7) {
                 f(&s.aabb);
             }
         }
@@ -697,6 +845,7 @@ impl Town {
             panels: list.iter().filter(|q| q.beam).count(),
             gone,
             falling: self.ruins.falls.iter().filter(|f| f.building as usize == i).count(),
+            fires: self.ruins.fires.iter().filter(|f| f.building as usize == i).count(),
             open: b.wreck.as_ref().map_or(0, |w| w.open),
             heap: b.wreck.as_ref().map_or(0.0, |w| w.heap.height.iter().copied().fold(0.0, f32::max)),
         }

@@ -43,8 +43,6 @@ use rules::{Mix, Rules, FOES};
 
 /// Maps that can be saved.
 pub const MOST_MAPS: usize = 999;
-/// Most units and effects on one map.
-pub const MOST_MARKS: usize = 320;
 /// Longest name of a map and longest text of a mission.
 pub const NAME: usize = 24;
 pub const BRIEF: usize = 180;
@@ -103,7 +101,13 @@ choices!(
 choices!(Ground {
     Grass = "GRASS", DryGrass = "DRY GRASS", Forest = "FOREST", Dirt = "DIRT", Mud = "MUD", Sand = "SAND", RedSand = "RED SAND", Gravel = "GRAVEL",
     Rock = "ROCK", Snow = "SNOW", Ice = "ICE", Concrete = "CONCRETE", Asphalt = "ASPHALT", Ash = "ASH", Lava = "LAVA", Alien = "ALIEN",
+    EmeraldMembrane = "EMERALD MEMBRANE", GigerBone = "HIVE BONE", CarapaceWave = "CARAPACE WAVE", BiomechTendon = "BIOMECH TENDON",
+    BiolumBasalt = "BIOLUM BASALT", CorrodedCrust = "CORRODED CRUST", BronzeRibs = "BRONZE RIBS", ReptileFlesh = "REPTILE FLESH",
+    CrimsonViscera = "CRIMSON VISCERA", PaleTissue = "PALE TISSUE",
 });
+
+/// First index in `Ground::ALL` belonging to the procedural/Banana Pro texture library.
+pub const LIBRARY_GROUND_START: usize = 16;
 choices!(Sky { Fair = "FAIR", Overcast = "OVERCAST", Storm = "STORM", Alien = "ALIEN", Space = "SPACE" });
 choices!(Season { Spring = "SPRING", Summer = "SUMMER", Autumn = "AUTUMN", Winter = "WINTER" });
 choices!(
@@ -180,13 +184,14 @@ pub const SETTINGS: [Setting; 13] = [
     setting("BUILDING", &["OFF", "ON"], 0),
 ];
 
-const KIND_COUNT: usize = 120;
+const KIND_COUNT: usize = 125;
 
 /// Something placed on the map that is not an object.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum What {
     Start,
     Squad(Role),
+    Civilian,
     Foe(ZombieKind),
     /// The same creature, of the species of LV-426.
     Xeno(ZombieKind),
@@ -236,6 +241,7 @@ pub const KINDS: [Kind; KIND_COUNT] = [
     kind("smg", "SMG", What::Squad(Role::Smg)),
     kind("gunner", "GUNNER", What::Squad(Role::Gunner)),
     kind("medic", "MEDIC", What::Squad(Role::Medic)),
+    kind("civilian", "CIVILIAN", What::Civilian),
     kind("black_hawk", "BLACK HAWK", What::Ride(VehicleKind::BlackHawk)),
     kind("little_bird", "LITTLE BIRD", What::Ride(VehicleKind::LittleBird)),
     kind("boat", "BOAT", What::Ride(VehicleKind::Boat)),
@@ -351,6 +357,10 @@ pub const KINDS: [Kind; KIND_COUNT] = [
     kind("burger_bar", "BURGER BAR", What::Building(House::Burger, [1.0; 3])),
     kind("gas_station", "GAS STATION", What::Building(House::Station, [1.0; 3])),
     kind("gas_canopy", "GAS PUMPS", What::Building(House::Canopy, [1.0; 3])),
+    kind("shed", "SHED", What::Building(House::Shed, [1.0; 3])),
+    kind("barn", "BARN", What::Building(House::Barn, [1.0; 3])),
+    kind("church", "CHURCH", What::Building(House::Church, [1.0; 3])),
+    kind("factory", "FACTORY", What::Building(House::Factory, [1.0; 3])),
 ];
 
 impl Kind {
@@ -389,6 +399,7 @@ impl Kind {
             What::Lamp(c) => [c[0], c[1], c[2], 1.6],
             What::Blaze(_) => [1.0, 0.55, 0.15, 1.8],
             What::Structure(_) | What::Building(..) => [0.55, 0.62, 0.70, 1.8],
+            What::Civilian => [0.48, 1.0, 0.73, 1.5],
             What::Loose(_) => [0.40, 1.0, 0.45, 1.8],
             What::Goal => [1.0, 0.85, 0.20, 2.2],
             What::Whirlpool => [0.20, 0.55, 1.0, 1.8],
@@ -834,7 +845,17 @@ impl Made {
         let mut plan = Plan::default();
         match recipe.ground {
             Ground::Snow | Ground::Ice => plan.put(Set::Season, Season::Winter as usize),
-            Ground::Alien => plan.put(Set::Sky, Sky::Alien as usize),
+            Ground::Alien
+            | Ground::EmeraldMembrane
+            | Ground::GigerBone
+            | Ground::CarapaceWave
+            | Ground::BiomechTendon
+            | Ground::BiolumBasalt
+            | Ground::CorrodedCrust
+            | Ground::BronzeRibs
+            | Ground::ReptileFlesh
+            | Ground::CrimsonViscera
+            | Ground::PaleTissue => plan.put(Set::Sky, Sky::Alien as usize),
             _ => {}
         }
         Self { slot, recipe, plan, land: Land::new(recipe.size, recipe.shape, recipe.ground, recipe.seed) }
@@ -904,7 +925,7 @@ impl Made {
                     made.plan.brief = plain(&line[5..], BRIEF);
                     true
                 }
-                Some("mark") => mark_of(&words).filter(|_| made.plan.marks.len() < MOST_MARKS).map(|m| made.plan.marks.push(m)).is_some(),
+                Some("mark") => mark_of(&words).map(|m| made.plan.marks.push(m)).is_some(),
                 Some("heights") => row().is_some_and(|z| {
                     rows += 1;
                     unroll(&mut made.land.heights[z * nodes..(z + 1) * nodes], words[2..].iter().map(|w| {
@@ -1024,6 +1045,16 @@ fn unroll<T: Copy>(row: &mut [T], runs: impl Iterator<Item = Option<(T, usize)>>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_unit_roster_round_trips() {
+        let text = format!("made small flat sand 1\n{}", "mark rex 1 2 3\n".repeat(2500));
+        let (made, bad) = Made::read(0, &text).unwrap();
+        assert_eq!((made.plan.marks.len(), bad), (2500, 0));
+        let mut saved = String::new();
+        made.write(&mut saved);
+        assert_eq!(Made::read(0, &saved).unwrap().0.plan.marks.len(), 2500);
+    }
 
     #[test]
     fn a_made_map_reads_back_the_same() {

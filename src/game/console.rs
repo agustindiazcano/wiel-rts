@@ -87,6 +87,7 @@ commands (one per line, '#' comments):
   gpucull on|off               leaves out on the GPU what others hide (off by default)
   dumpscene DIR                export the frame for bench/realmap
   bench SECONDS [FILE.csv]     frame pacing, CPU and (with --gpu-timing) GPU pass times
+  benchframes N [FILE.csv]     same measurements over 1 to 100000 frames
   allocs [FRAMES] [EVERY]      heap allocations per frame, and who makes one of every EVERY (feature alloc-meter)
   plants simple|detailed       trees and palms of PHOTOREAL: those of TOASTER or their own (default)
   abshaders ROUNDS DIR..       GPU time of shader folders, interleaved (use --gpu-timing --novsync)
@@ -112,6 +113,7 @@ commands (one per line, '#' comments):
   build on|off                 construction mode of the open maps
   build ROLE X Z [Q] [done]    place a structure turned Q quarters, finished with done
   hive M|a..g|Q                teleport to the mouth, a nest or the queen of TERRAFORMATION or HIVE WORLD
+  voyage 6dof on|off           HIVE WORLD manual space flight, arrows pitch and roll
   voyage hangar|space PCT|sky|site 0-2|river|info   takes the dropship of HIVE WORLD along its trip
   chimera wake|open|kill|dose N|info   wakes up the organism of CHIMERA, opens its sacs, kills it
   wave | outpost               call the next wave | state of the camp and the hive
@@ -247,6 +249,7 @@ pub struct DebugConsole {
     pub quit: bool,
     exit_when_done: bool,
     bench_left: f32,
+    bench_count: Option<usize>,
     bench_frames: Vec<FrameSample>,
     bench_csv: Option<PathBuf>,
     ab: Option<AbTest>,
@@ -309,6 +312,7 @@ impl DebugConsole {
             quit: false,
             exit_when_done,
             bench_left: 0.0,
+            bench_count: None,
             bench_frames: Vec::new(),
             bench_csv: None,
             ab: None,
@@ -329,7 +333,13 @@ impl DebugConsole {
             prev.frame = frame_dt * 1000.0;
             // The wait for the display closes a frame, after its sample was stored.
             prev.cpu.acquire = renderer.timings.acquire;
-            self.bench_left -= frame_dt;
+            if let Some(limit) = self.bench_count {
+                if self.bench_frames.len() >= limit {
+                    self.bench_left = 0.0;
+                }
+            } else {
+                self.bench_left -= frame_dt;
+            }
         }
         if self.bench_left <= 0.0 {
             self.report_bench();
@@ -392,7 +402,8 @@ impl DebugConsole {
             1000.0 / low1.max(1e-6),
         );
         println!(
-            "[console] pacing p50_ms={p50:.2} p99_ms={:.2} p999_ms={:.2} max_ms={:.2} hitches={} frame_jitter_ms={frame_jitter:.2} step_jitter_ms={step_jitter:.2}",
+            "[console] pacing p50_ms={p50:.2} p95_ms={:.2} p99_ms={:.2} p999_ms={:.2} max_ms={:.2} hitches={} frame_jitter_ms={frame_jitter:.2} step_jitter_ms={step_jitter:.2}",
+            at(0.95),
             at(0.99),
             at(0.999),
             frames.first().map_or(0.0, |f| f.frame),
@@ -533,6 +544,7 @@ impl DebugConsole {
                 Some("modellab" | "blender") => game.switch_map(MapId::ModelLab),
                 Some("animlab" | "anim") => game.switch_map(MapId::AnimLab),
                 Some("showcase" | "models" | "gallery") => game.switch_map(MapId::ModelShowcase),
+                Some("texturelab" | "texlab" | "textures") => game.switch_map(MapId::TextureLab),
                 // One of the maps made in the editor, by its number
                 Some("made") => game.open_made((num(2).unwrap_or(1.0) as usize).saturating_sub(1)),
                 _ => println!("[console] usage: map earth|lv426|city|blackstorm|lv2|carrier|antarctica|jungle|fortress|dday|wallstreet|bigcity|emptycity|town|snowtown|siege|hollow|vault|desert|terraformation|hiveworld|chimera|amoeba|lab|waterlab|modellab|fxlab"),
@@ -818,6 +830,8 @@ impl DebugConsole {
                 return true;
             }
             "stats" => {
+                let (active, in_view) = game.zombies.bench_population(&game.camera);
+                println!("[console] workers={} active_hostiles={active} in_frustum={in_view}", super::workers());
                 #[cfg(feature = "cpu-assist")]
                 println!("[console] assist_active={} occluded={}", renderer.cpu_assist_active(), renderer.occluded_instances());
                 let p = game.player.position;
@@ -859,10 +873,13 @@ impl DebugConsole {
                     mb(gpu.dynamic)
                 );
             }
-            "bench" => {
+            "bench" | "benchframes" => {
+                self.bench_count = (parts[0] == "benchframes").then(|| {
+                    parts.get(1).and_then(|s| s.parse::<usize>().ok()).unwrap_or(300).clamp(1, 100_000)
+                });
                 self.bench_left = num(1).unwrap_or(5.0).max(0.1);
                 self.bench_frames.clear();
-                self.bench_frames.reserve(20_000);
+                self.bench_frames.reserve(self.bench_count.unwrap_or(20_000));
                 self.bench_csv = parts.get(2).map(PathBuf::from);
                 return true;
             }
@@ -946,6 +963,7 @@ impl DebugConsole {
             },
             "building" => match parts.get(1) {
                 Some(&"restore") => game.restore_buildings(),
+                Some(&"burn") => game.burn_building(parts.get(2).and_then(|s| s.parse().ok())),
                 _ => game.tell_buildings(),
             },
             "squad" => match parts.get(1).copied() {
@@ -1258,6 +1276,19 @@ impl DebugConsole {
             }
             // HIVE WORLD: the dropship, with the player at the controls, somewhere on the trip
             "voyage" => {
+                if parts.get(1) == Some(&"6dof") {
+                    if !game.voyage.on {
+                        println!("[console] 6dof requires HIVE WORLD");
+                        return false;
+                    }
+                    match parts.get(2).copied() {
+                        Some("on") => game.vehicles.six_dof = Some(wiel_engine::physics::space::SpaceFleet::with_capacity(1)),
+                        Some("off") => game.vehicles.six_dof = None,
+                        _ => {}
+                    }
+                    println!("[console] voyage 6dof={}", game.vehicles.six_dof.is_some());
+                    return false;
+                }
                 if parts.get(1) == Some(&"river") {
                     // By the closest bank, looking along the water
                     let w = crate::game::models::hive_world::world();
@@ -1337,6 +1368,16 @@ impl DebugConsole {
                 } else if let Some((_, at)) = game.camera.cinematic {
                     // Without a place, where `cam` looks.
                     game.blow_up(Vec3::new(at.x, terrain_height(at.x, at.z) + 0.4, at.z), 5.0, 200.0, true);
+                }
+            }
+            "topple" => {
+                if parts.get(1).copied() == Some("info") {
+                    let still = game.world.fallen.iter().filter(|f| f.is_still()).count();
+                    println!("[console] fallen={} still={still}", game.world.fallen.len());
+                } else {
+                    let r = num(1).unwrap_or(14.0);
+                    let n = game.topple_near(game.player.position, r);
+                    println!("[console] topple {n} fallen={}", game.world.fallen.len());
                 }
             }
             "crater" => match (num(1), num(2)) {
@@ -1536,7 +1577,7 @@ impl DebugConsole {
                     Some("reset") => game.lab.press(HUB, Action::Reset),
                     Some("gravity") => game.lab.set_gravity(num(2).unwrap_or(20.0)),
                     Some("zerog") => {
-                        let total = game.lab.spawn_zero_g_fleet(crate::game::lab::CHAMBER.at, num(2).unwrap_or(24.0) as usize);
+                        let total = game.lab.launch_in_chamber(num(2).unwrap_or(24.0) as usize);
                         println!("[console] lab 0g ships={total} assist={:.2}", game.lab.space_params.assist);
                     }
                     Some("assist") => {
@@ -1723,12 +1764,20 @@ fn agent_command(parts: &[&str], game: &mut Game) {
             let at = |i: usize| word(i).parse::<f32>().unwrap_or(0.0);
             game.obey("show", serde_json::json!({ "center": [at(1), at(2)], "across": at(3).max(10.0), "say": parts.get(4..).unwrap_or_default().join(" ") }))
         }
+        // A `.glb` and its name; with three numbers, the size of its solid box
+        "model" => {
+            let mut card = serde_json::json!({ "name": word(2) });
+            if let [x, y, z] = parts.iter().skip(3).filter_map(|p| p.parse::<f32>().ok()).collect::<Vec<_>>()[..] {
+                card["solid"] = serde_json::json!([x, y, z]);
+            }
+            game.change_models(card, |_| std::fs::read(word(1)).map(|glb| (glb, Vec::new())).map_err(|e| format!("{}: {e}", word(1))))
+        }
         // A file with a patch
         "apply" | "check" => match std::fs::read_to_string(word(1)).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
             Ok(with) => game.obey(word(0), with),
             Err(e) => Err(vec![e]),
         },
-        _ => return println!("[console] usage: agent apply|check FILE|undo|map|assets|selection|allow on|off|show X Z ACROSS TEXT|follow on|off|link"),
+        _ => return println!("[console] usage: agent apply|check FILE|model FILE.glb NAME [X Y Z]|undo|map|assets|selection|allow on|off|show X Z ACROSS TEXT|follow on|off|link"),
     };
     match answer {
         Ok(v) => println!("[console] agent {v}"),

@@ -645,7 +645,7 @@ impl Squad {
         // Sent there or told to stay: it does not go far from it.
         let fixed = ordered || b.post.is_some() && self.follow == follow::Follow::Stay;
         let shaken = std::mem::take(&mut b.shaken);
-        if b.spot.is_some_and(|s| s.is_tank() && !s.stands(world)) {
+        if b.spot.is_some_and(|s| s.is_vehicle() && !s.stands(world)) {
             b.leave_cover();
             b.place = None;
         }
@@ -834,7 +834,8 @@ impl Squad {
         }
         // 4. Cover, for whoever has none. Unseen, nobody runs around.
         let Some(threat) = self.threat.filter(|_| self.calm < CALM && !self.holds_fire()) else { return };
-        if a.lift != 0.0 || world.city.is_some() && world.indoors(a.feet()) || world.town.as_ref().is_some_and(|t| t.inside(a.feet()).is_some()) || a.brain.manual {
+        let in_town = world.town.as_ref().is_some_and(|t| t.inside(a.feet()).is_some());
+        if (!in_town && a.lift != 0.0) || world.city.is_some() && world.indoors(a.feet()) || a.brain.manual {
             return;
         }
         let up = allies.iter().filter(|o| o.ready()).count();
@@ -851,7 +852,12 @@ impl Squad {
             if close || !settled || !(room || b.pressure > 0.6) {
                 return;
             }
-            match self.search(i, allies, threat, anchor, leash, 0.0, world, nav) {
+            let found = if in_town {
+                self.search_window(i, allies, threat, anchor, leash, world)
+            } else {
+                self.search(i, allies, threat, anchor, leash, 0.0, world, nav)
+            };
+            match found {
                 Some(s) => {
                     (b.spot, b.goal) = (Some(s), Goal::Dash);
                     if self.armed && s.at.distance(a.pos) > 3.0 && self.say(a.role, Say::Moving) {
@@ -867,6 +873,9 @@ impl Squad {
             }
             return;
         }
+        if in_town {
+            return;
+        }
         // 5. Free to do it, in cover against riflemen, and nobody else on the move: one goes up to a closer one.
         let steady = b.goal == Goal::Cover && b.since > 3.5 && b.pressure < 0.3 && a.reload <= 0.0;
         if steady && self.armed && b.free && !fixed && movers == 0 && self.advance <= 0.0 && up > 2 && !is_steady(a.weapon) && a.role != Role::Medic && threat.distance(a.pos) > 16.0 {
@@ -876,6 +885,22 @@ impl Squad {
                 self.say(a.role, Say::Advancing);
             }
         }
+    }
+
+    fn search_window(&mut self, i: usize, allies: &[Ally], threat: Vec2, anchor: Vec2, leash: f32, world: &World) -> Option<Spot> {
+        if self.searches == 0 {
+            self.starved = true;
+            return None;
+        }
+        self.searches -= 1;
+        let mut n = 0;
+        for at in allies.iter().enumerate().filter(|(k, _)| *k != i).flat_map(|(_, o)| [o.brain.spot.map(|s| s.at), o.brain.post.map(|p| Vec2::new(p.x, p.z))]).flatten() {
+            if n < self.taken.len() {
+                self.taken[n] = at;
+                n += 1;
+            }
+        }
+        cover::find_window(world, allies[i].feet(), threat, anchor, leash, &self.taken[..n])
     }
 
     #[allow(clippy::too_many_arguments)]

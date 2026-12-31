@@ -4,7 +4,8 @@ use glam::{Mat4, Quat, Vec2, Vec3};
 
 use super::{push_prop, push_visual, StaticProp, World};
 use crate::game::ids::MeshId;
-use crate::game::models::terrain_height;
+use crate::game::models::custom::LEVEL;
+use crate::game::models::{decks, studio_props, terrain_height};
 use wiel_engine::math::Ray;
 use wiel_engine::types::InstanceRaw;
 
@@ -12,6 +13,7 @@ use wiel_engine::types::InstanceRaw;
 const RADII: std::ops::RangeInclusive<f32> = 0.35..=40.0;
 
 /// A model of the editor's palette, with the size and the collision that the maps give it.
+#[derive(Debug)]
 pub struct Kit {
     /// Name in saved maps: never change it.
     pub name: &'static str,
@@ -25,13 +27,32 @@ pub struct Kit {
     pub bounds: Option<(f32, f32)>,
 }
 
+/// Height at which the origin of a model goes. Bridges and piers do not go down to the bottom of the water: their
+/// origin is at its level where the land around is at the usual height, and goes up with higher land.
+pub fn base_of(mesh: MeshId, at: Vec2) -> f32 {
+    let ground = terrain_height(at.x, at.y);
+    if studio_props::deck(mesh).is_some() { (ground - LEVEL).max(0.0) } else { ground }
+}
+
+impl World {
+    /// Makes the bridges and piers something to walk on. Only while the map is played.
+    pub fn lay_decks(&self) {
+        decks::clear();
+        for p in self.props.iter().filter(|p| self.made.is_some() && !p.is_removed()) {
+            if let Some(deck) = studio_props::deck(p.mesh) {
+                decks::lay(deck, p.xz(), p.transform.position.y, p.yaw(), p.transform.scale.max_element());
+            }
+        }
+    }
+}
+
 impl Kit {
     pub fn build(&self, at: Vec2) -> StaticProp {
         let mut one = Vec::with_capacity(1);
         if self.solid.is_some() || self.mesh == MeshId::Fern {
             push_prop(&mut one, self.mesh, at, 0.0, self.scale, self.color, self.solid, self.stops_bullets);
         } else {
-            push_visual(&mut one, self.mesh, Vec3::new(at.x, terrain_height(at.x, at.y), at.y), Quat::IDENTITY, self.scale, self.color);
+            push_visual(&mut one, self.mesh, Vec3::new(at.x, base_of(self.mesh, at), at.y), Quat::IDENTITY, self.scale, self.color);
         }
         let mut prop = one.remove(0);
         if let Some((mid, radius)) = self.bounds {
@@ -83,7 +104,7 @@ impl StaticProp {
     /// Moves over the ground, at the same height above it.
     pub fn slide(&mut self, to: Vec2) {
         let from = self.xz();
-        let lift = terrain_height(to.x, to.y) - terrain_height(from.x, from.y);
+        let lift = base_of(self.mesh, to) - base_of(self.mesh, from);
         self.shift(Vec3::new(to.x, self.transform.position.y + lift, to.y));
     }
 

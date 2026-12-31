@@ -21,6 +21,7 @@ const THINGS: [(&str, &[&str]); 6] = [
     ("BUILDINGS WITH INSIDES", &[
         "house_cream", "house_blue", "house_mint", "house_brick", "house_sand", "house_lilac",
         "flats", "market", "police_station", "hospital", "large_hospital", "burger_bar", "gas_station", "gas_canopy",
+        "shed", "barn", "church", "factory",
     ]),
     ("COUNTRY HOUSES", &[
         "cabin_1", "cabin_2", "cabin_3", "cabin_4", "cabin_5", "cabin_6",
@@ -37,8 +38,9 @@ const THINGS: [(&str, &[&str]); 6] = [
     ("FIRE AND SMOKE", &["fire", "big_fire", "smoke", "steam"]),
     ("LIGHTS", &["lamp_white", "lamp_warm", "lamp_red", "lamp_green", "lamp_blue", "lamp_purple"]),
 ];
-const UNITS: [(&str, &[&str]); 7] = [
+const UNITS: [(&str, &[&str]); 8] = [
     ("YOUR SQUAD", &["start", "rifleman", "smg", "gunner", "medic"]),
+    ("CIVILIANS", &["civilian"]),
     ("VEHICLES", &["black_hawk", "little_bird", "boat", "humvee", "motorcycle", "rover", "apc", "tank", "medium_tank"]),
     ("ENEMIES", &["shambler", "runner", "brute", "soldier", "guard"]),
     ("CREATURES", &["raptor", "rex", "squid", "drone", "warrior", "scarab", "mantis", "worm", "tyrant", "queen"]),
@@ -220,6 +222,10 @@ impl Editor {
                 self.lay_marks(s, names);
             }
         }
+        let crafted = crate::game::crafted::kits();
+        if !crafted.is_empty() && self.group(s, PAGE_COUNT + 38, "MADE FOR THIS MAP") {
+            self.lay_kits(s, crafted.into_iter());
+        }
         let mut k = 0;
         while k < PAGE_COUNT {
             let name = palette::page(k).0;
@@ -261,7 +267,16 @@ impl Editor {
             self.lay_tools(s, 2, &[Tool::Raise, Tool::Lower, Tool::Smooth, Tool::Level, Tool::Rough]);
         }
         if self.group(s, id + 1, "TEXTURE") {
-            s.grid(2, Ground::ALL.iter(), |s, k, g| {
+            let split = crate::game::custom::LIBRARY_GROUND_START.min(Ground::ALL.len());
+            s.grid(2, Ground::ALL[..split].iter(), |s, k, g| {
+                let t = Tool::Paint(*g);
+                s.cell(k, 2, Look::Swatch(g.tones()[0]), Act::Tool(t), t.label()).on(self.tool == Some(t)).help(t.hint());
+            });
+            s.row(Look::Button, Act::Fill, "PAINT THE WHOLE MAP").needs(matches!(self.tool, Some(Tool::Paint(_))), "CHOOSE A TEXTURE FIRST").help("WITH THE TEXTURE THAT IS CHOSEN   F");
+        }
+        if self.group(s, id + 6, "TEXTURE LIBRARY") {
+            let split = crate::game::custom::LIBRARY_GROUND_START.min(Ground::ALL.len());
+            s.grid(2, Ground::ALL[split..].iter(), |s, k, g| {
                 let t = Tool::Paint(*g);
                 s.cell(k, 2, Look::Swatch(g.tones()[0]), Act::Tool(t), t.label()).on(self.tool == Some(t)).help(t.hint());
             });

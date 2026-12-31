@@ -75,6 +75,8 @@ pub enum MapId {
     Redline = 34,
     /// A map made in the editor. It is not in `ALL`: the menu lists these maps apart.
     Custom = 35,
+    /// Texture gallery displaying Nano Banana Pro textures, image-based procedural textures, editor grounds, and engine materials.
+    TextureLab = 36,
 }
 
 impl MapId {
@@ -113,7 +115,8 @@ impl MapId {
             Self::GraphicsLab => Self::AnimLab,
             Self::AnimLab => Self::ModelLab,
             Self::ModelLab => Self::ModelShowcase,
-            Self::ModelShowcase => Self::PhysicsLab,
+            Self::ModelShowcase => Self::TextureLab,
+            Self::TextureLab => Self::PhysicsLab,
             Self::PhysicsLab => Self::WaterLab,
             Self::WaterLab | Self::Custom => Self::EarthOutpost,
         }
@@ -191,6 +194,7 @@ impl MapId {
             Self::AnimLab => "ANIMATION LAB",
             Self::ModelLab => "MODEL LAB",
             Self::ModelShowcase => "MODEL SHOWCASE",
+            Self::TextureLab => "TEXTURE LAB",
             Self::Custom => "MY MAP",
         }
     }
@@ -934,6 +938,62 @@ pub enum MeshId {
     XenoPrimeQueen,
     XenoPrimeEgg,
     XenoPrimeFacehugger,
+    /// Places for the models that were made for the map that is open (`crafted.rs`).
+    Crafted0,
+    Crafted1,
+    Crafted2,
+    Crafted3,
+    Crafted4,
+    Crafted5,
+    Crafted6,
+    Crafted7,
+    Crafted8,
+    Crafted9,
+    Crafted10,
+    Crafted11,
+    Crafted12,
+    Crafted13,
+    Crafted14,
+    Crafted15,
+    Crafted16,
+    Crafted17,
+    Crafted18,
+    Crafted19,
+    Crafted20,
+    Crafted21,
+    Crafted22,
+    Crafted23,
+    /// Bridges, piers and fences (`models/studio_props.rs`).
+    WoodBridge,
+    StoneBridge,
+    Pier,
+    WoodFence,
+    PicketFence,
+    StoneFence,
+    IronFence,
+    FarmGate,
+    /// Trees, bushes and wood (`models/plants.rs`), and rocks (`models/studio_props.rs`).
+    Oak,
+    Birch,
+    Willow,
+    Bush,
+    FlowerBush,
+    Reeds,
+    FallenLog,
+    Stump,
+    MossRock,
+    RockSlab,
+    RockSpire,
+    RockPile,
+    /// Benches, signs, posts and rubbish (`models/studio_props.rs`).
+    ParkBench,
+    Signpost,
+    DangerSign,
+    Lantern,
+    PowerPole,
+    TrashCan,
+    SteelDumpster,
+    TirePile,
     COUNT,
 }
 
