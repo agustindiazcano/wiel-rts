@@ -30,6 +30,12 @@ stats
 benchframes 120
 stats
 quiet
+spawn 2000
+frames 30
+stats
+benchframes 120
+stats
+quiet
 horde infected 250 -5 6
 horde infected 250 5 6
 frames 30
@@ -52,6 +58,24 @@ frames 30
 stats
 benchframes 120
 stats
+# Change only the shadow size in the advanced renderer.
+gfx low
+gfx set shadows 1024
+frames 45
+stats
+benchframes 120
+stats
+gfx set shadows 2048
+frames 45
+stats
+benchframes 120
+stats
+gfx set shadows 1024
+frames 45
+stats
+benchframes 120
+stats
+gfx toaster
 freeze off
 map town
 quiet
@@ -70,7 +94,9 @@ map emptycity
 god on
 tod day
 quiet
+cam free
 cam tactical
+cam orbit 0.6 0.9 30
 tp -404 0
 frames 90
 city
@@ -91,7 +117,9 @@ map bigcity
 god on
 tod day
 quiet
+cam free
 cam tactical
+cam orbit 0.6 0.9 30
 tp -404 0
 frames 90
 city
