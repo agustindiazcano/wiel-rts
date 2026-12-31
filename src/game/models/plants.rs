@@ -42,18 +42,26 @@ pub fn tree(kind: usize, level: usize) -> MeshData {
 fn clump(b: &mut MeshBuilder, at: Vec3, r: Vec3, leaves: usize, size: f32, wide: f32, seed: i32, deep: Rgb, lit: Rgb) {
     b.mat(MAT_FOLIAGE);
     let core = b.mark();
-    b.blob(at, r * 0.66, 2.0, Quat::from_rotation_y(seed as f32), if leaves > 12 { 8 } else { 6 }, deep);
+    b.blob(at, r * 0.60, 2.0, Quat::from_rotation_y(seed as f32), if leaves > 12 { 8 } else { 6 }, deep);
     b.sculpt(core, |p, n| p + n * r.y * 0.30 * (hash2((p.x * 9.0) as i32 + seed, (p.z * 9.0 + p.y * 31.0) as i32) - 0.5));
-    b.paint(core, |_, n, c| lerp_rgb(mul_rgb(c, 0.55), lerp_rgb(c, lit, 0.35), 0.5 + 0.5 * n.y));
+    b.paint(core, |_, n, c| mul_rgb(c, 0.42 + 0.33 * (0.5 + 0.5 * n.y)));
     for j in 0..leaves {
         let (g, h) = (hash2(seed * 41 + j as i32, 7), hash2(seed * 41 + j as i32, 19));
         let up = 1.0 - 1.75 * (j as f32 + 0.5) / leaves as f32;
         let (a, flat) = (j as f32 * TURN + seed as f32, (1.0 - up * up).max(0.0).sqrt());
         let out = v3(a.cos() * flat, up, a.sin() * flat);
-        let turned = v3(-out.z, 0.25 * (h - 0.5), out.x) * (g - 0.5) * 1.6;
-        let d = (out + turned + Vec3::Y * 0.12).normalize();
-        let shade = lerp_rgb(deep, lit, (0.45 + 0.42 * up + 0.3 * (g - 0.5)).clamp(0.0, 1.0));
-        leaf(b, at + out * r * (0.60 + 0.26 * h), d, size * (0.85 + 0.35 * g), size * 0.72 * wide, mul_rgb(shade, 0.66), shade, 20);
+        // They lie on the crown as scales, and their tips stand out: seen from the front none is on its edge
+        let around = v3(-out.z, 0.0, out.x).normalize_or(Vec3::X);
+        let along = out.cross(around);
+        let (sin, cos) = (h * TAU).sin_cos();
+        let d = (around * cos + along * sin + out * (0.35 + 0.35 * g) - Vec3::Y * 0.15).normalize();
+        let shade = lerp_rgb(deep, lit, (0.40 + 0.36 * up + 0.5 * (g - 0.5)).clamp(0.0, 1.0));
+        let (len, n) = (size * (0.85 + 0.35 * g), (out + Vec3::Y * 0.55).normalize());
+        let side = out.cross(d).normalize_or(around) * len * 0.36 * wide;
+        let p = at + out * r * (0.60 + 0.24 * h) - d * len * 0.35;
+        let (mid, end) = (p + d * len * 0.48 + out * len * 0.05, p + d * len - out * len * 0.10);
+        b.blade(p, mid - side, mid + side, n, mul_rgb(shade, 0.62), mul_rgb(shade, 0.88), 8);
+        b.blade(mid + side, mid - side, end, n, mul_rgb(shade, 0.88), shade, 20);
     }
 }
 

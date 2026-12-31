@@ -71,7 +71,9 @@
 - [x] Buildings with insides.
 - [x] Live models of `wiel_studio`: `map_make_model` sculpts one, and it is in the palette of the open map and in its folder (`crafted.rs`).
 - [ ] 🟡 The agent walking the map to check it, and marks of the author.
-- [ ] 🟡 New models for the palette, sculpted with `tools/studio-models/props.py`, in this order: bridges, piers and fences (bridges and piers can be walked on); trees, bushes and rocks; shed, barn, church and factory; signs, benches, light posts and rubbish.
+- [x] New models for the palette: bridges and a pier to walk on, fences, trees, bushes, rocks, and street furniture.
+- [ ] 🟡 Shed, barn, church and factory, with insides, as kinds of `models/town.rs`. After #155, which changes that file.
+- [ ] 🟢 While a map is edited there are no decks: grass comes out through the planks of a bridge, and units cannot be placed on it. No light comes from the lantern, only its glass shines.
 - [x] Rest of phase 1: the map of the author in a folder with an id for each thing, older files imported without touching them, and any number of maps.
 - [ ] 🟡 Phase 2A: surfaces that change how one moves, gizmos, zones, own lights, color and level of the water, more weather.
 - [ ] 🟡 Phase 2B: players 0 to 20 and Nature, relations, orders, whole inventories and corpses.

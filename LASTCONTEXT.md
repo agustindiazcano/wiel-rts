@@ -33,6 +33,12 @@
 - Righting: hold `E` beside an overturned vehicle with enough nearby people (1–4 by weight; exosuit counts as 2), order the squad via `J` (`RIGHT VEHICLE`, `WorkOrder::RightVehicle`), or push it back onto its wheels with another vehicle.
 - Added `garage flip [roof]` console command and `sandbox/vehicle_rollover_tour.txt`. Verified `cargo check --all-targets` (0 new warnings), 18/18 targeted tests (`rollover`, `damage`, `fire`, `hazards::motors`) plus 22/22 pre-existing `vehicles::` tests, and inspected all 6 TOASTER/PHOTOREAL captures (`upright`, `side`, `roof`, `roof_burn`). Not played by hand yet.
 
+## Bridges, fences, plants, rocks and street furniture (2026-12-30, branch `feat/bridges-and-fences`)
+- 28 new models in five groups of the palette. `models/decks.rs`: while a made map is played, bridges and piers count in `terrain_height`, so the squad, wheels and paths cross the water; nobody goes under one.
+- `plants.rs` is Rust, for the wind and the levels of detail; the rest is sculpted (`tools/studio-models/props.py`, `rocks.py`, `street.py`).
+- Checked with tests and with `sandbox/bridges_tour.txt` (the squad crosses alone) and `plants_tour.txt`. Not played by hand, and no vehicle was driven over a bridge.
+- #153 and #156 had left `main` red: a map that was not there, the infected no longer climbed over each other, and processors counted in every frame. Fixed in #152.
+
 ## Models sculpted for a map while it is edited (2026-12-30, branch `feat/live-studio-models`)
 - `map_make_model` (MCP) or `agent model FILE.glb NAME` add a model to the open map without building nor closing it. `crafted.rs`: 24 places at the end of `MeshId`, kits `made_<name>`, files in `maps/custom<N>/models/`. Sending the same name again changes it where it was placed.
 - Checked with `sandbox/agent_models_tour.txt` (placed, replaced, saved, opened again) and `sandbox/agent_link_check.py`. Not used by hand yet.
