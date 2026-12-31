@@ -200,7 +200,7 @@ pub fn find(world: &World, s: &Search, taken: &[Vec2], detour: impl Fn(Vec2) -> 
     let here = s.from.distance(s.threat);
     let sherman_owner = world.sherman().map(|h| h.owner);
     let threat_chest = Vec3::new(s.threat.x, terrain_height(s.threat.x, s.threat.y) + 1.25, s.threat.y);
-    let tall_pen = if s.foe { 0.35 } else { 1.1 };
+    let tall_pen = if s.foe { 0.35 } else { 2.0 };
 
     // 1. Stationary vehicles (exact rotated hull OBB): cars, trucks, APCs, tanks and stopped traffic.
     for h in &world.hulls {
