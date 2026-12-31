@@ -2,6 +2,10 @@
 
 > **Last updated**: 2026-12-31
 
+## 192×108 Hierarchical 8×8 HiZ CPU Occlusion Culling (`wiel-engine v0.1.31`, 2026-12-31, branch `perf/hiz-cpu-occlusion`)
+- Published and pinned `wiel-engine` `v0.1.31` (`728e99b`) upgrading CPU occlusion culling (`src/occlusion.rs`, wired in `src/renderer.rs`) from `96×54` scalar to `192×108` (4× finer resolution) with an L1-resident `24×14` (`8×8` tile) `tile_max` HiZ pyramid (`build_hierarchy()`), 8-wide unrolled span fill & row tests, and `hidden_batch` parallel query.
+- Measured on Intel i5-8365U (`--release`, `occlusion_bench`, 200 city buildings, 10,000 spheres): `0.356 ms` raster+HiZ, `1.041 ms` for 10,000 queries (`0.10 µs`/object), `6,392/10,000 (63.9%)` culled before reaching the Intel UHD 620 iGPU; 8/8 `occlusion` unit tests pass including `hierarchical_batch_matches_single_queries`.
+
 ## Burning houses and improved floor destruction (2026-12-31, branch `feat/burning-houses-and-floors`)
 - Added `src/game/world/town/fire.rs`: panel-level fire simulation at 5 Hz with a strict `MAX_FIRES = 48` cap and spatial coalescing (`1.15 m`). Wood and furniture (`Stuff::Wood`, `Stuff::Soft`) ignite from flamethrowers, melta/incendiaries, ground fire pools and burning vehicles, darken progressively (`char` bands in `Wreck::redraw`), spread upward and downwind (including downwind to neighboring wooden houses), and collapse via `breach.rs` + `struts.rs` (a full wooden house burns down in ~2–3 min). Brick, concrete and metal never ignite and block radiant heat spread. Rain, water pools and the Fire Extinguisher put panel fires out.
 - Improved floor destruction (`models/town/panels.rs`, `world/town/breach.rs`, `ruins.rs`, `struts.rs`): smaller floor slab tiles (`FLOOR_TILE = 1.55 m`), jagged splintered shards along surviving panel edges bordering holes, wooden floor slabs that visibly sag and creak (`Sfx::HitWood`) before snapping, and `Town::weigh_floor` so heavy vehicles, the Breacher Exosuit or heavy creatures break weakened/upper wooden floors.
