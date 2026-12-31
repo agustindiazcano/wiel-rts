@@ -114,7 +114,8 @@
   - [ ] 🟢 Whoever is left without cover may get a place of the formation in a hole between bags and crates, and stops a meter away (`formation_place`).
   - [ ] 🟢 Somebody flanked by the last bullets leaves the cover during a lull (`a_lull_does_not_take_them_out_of_their_cover_and_the_end_does` fails with some seeds, on `main` too).
   - [x] The self-preservation of #134 (`squad.rs`, rule 1b) now applies only to whoever has no cover and is not running to one (`fix/squad-self-preservation`): abandoned spots per fight dropped from 2.8 to 1.2 in `Field/Still` and 7.4 to 3.9 in `Cars/Moves` (`DRILL_SEEDS=12`, `BOUNDS`).
-  - [ ] 🟡 Lampposts, trees and signs that fall; more cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
+  - [x] Lampposts, trees and signs that fall (`world/fall.rs`, `feat/falling-props`): blasts and moving vehicles topple them by momentum, lampposts extinguish their spill lights, falling trunks crush hostiles underneath, and fallen trees settle into low cover (`changes.note` + `nav.touch`). Left: more cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
+  - [ ] 🟡 More cover (windows, corners, rubble, craters, vehicles); morale and suppression; fight or flee; the same rules for enemy soldiers.
   - [ ] 🟡 Crashes with mass; vehicles by zones and wrecks that stay.
   - [ ] 🟢 Houses: damage that shows, furniture that breaks, creaks and fire.
 - [ ] 🔴 **SNOW TOWN, a village that can be destroyed** (sections 2, 3, 9.D and 12 of `docs/GAMEPLAY_SYSTEMS_PLAN.md`), in this order:

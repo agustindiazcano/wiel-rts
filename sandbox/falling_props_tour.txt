@@ -1,0 +1,38 @@
+# Falling lampposts, trees and signs from blasts and vehicles (MEDIUM, TOASTER and PHOTOREAL).
+# wiel_rts.exe --headless --maps sandbox/out/empty --script sandbox/falling_props_tour.txt
+map town
+skip
+quiet
+gfx medium
+fixeddt 0.02
+god on
+tp 0 10
+cam command
+frames 30
+screenshot sandbox/out/fall_1_town_before.png
+# Blast along the sidewalk knocks down nearby lampposts and street trees
+explode 6 12 10 240
+explode -6 12 10 240
+frames 140
+screenshot sandbox/out/fall_2_town_after.png
+topple info
+# Plain graphics modes with fallen props
+gfx toaster
+frames 20
+screenshot sandbox/out/fall_3_toaster.png
+gfx photoreal
+frames 20
+screenshot sandbox/out/fall_4_photoreal.png
+# Earth Outpost perimeter trees knocked down into low cover
+map earth
+skip
+quiet
+gfx medium
+tp 0 42
+cam command
+frames 20
+topple 14
+frames 140
+screenshot sandbox/out/fall_5_earth_trees.png
+topple info
+quit

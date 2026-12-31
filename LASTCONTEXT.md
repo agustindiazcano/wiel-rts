@@ -2,6 +2,13 @@
 
 > **Last updated**: 2026-12-30
 
+## Lampposts, trees and signs that fall (2026-12-30, branch `feat/falling-props`)
+- Step 10 of phase 2. Added `src/game/world/fall.rs` (`Fallen`, `FallKind`, bounded pool `MOST = 48`, zero per-frame heap allocations) wired into `world.rs`, `vehicles.rs`, `mod.rs` and `console.rs` (`topple [RADIUS|info]`).
+- Blasts (`detonate` and hostile grenades) and rolling vehicles (`Game::ram_props`, by momentum `kilos * speed` with per-kind speed drag) topple `StreetLamp`, `TrafficLight`, `TrafficPost`, `FloodLamp*`, `RoadSign`, `Tree`, `DeadTree`, `StreetTree`, `JungleTree`, `Palm` and `CapTree`.
+- Toppled props detach from `World::props` into `World::taken` (fully restored by `World::put_back`), extinguish nearby `SpillLight`s for lamps, call `nav.touch` + `world.changes.note` immediately (invalidating `Spot::stands`), can crush hostiles underneath while falling, and—for trees—settle into low trunk cover (`0.78 m`) on the local terrain slope.
+- Verified `cargo check --all-targets` (0 new warnings), `world::fall::tests` across 6 seeds (`WIEL_SEED=0..5`, 18/18), `world::loose::tests` (8/8), and inspected all 5 headless captures from `sandbox/falling_props_tour.txt` (`MEDIUM`, `TOASTER`, `PHOTOREAL`). Not played by hand yet.
+- Next: step 5 (more cover: parked vehicles, windows, corners, rubble, craters).
+
 ## C17 Crowd & Zero-G 6-DoF Physics, & `docs/PHYSICS.md` (2026-12-30, branch `feat/physics-crowd-zerog`)
 - Wired C17 AVX2 `wiel_engine::physics::crowd::crowd_sep` into `ZombieManager::update` (`src/game/zombie.rs`, zero per-frame heap allocs; `--release` standalone benchmarks: `1.13–1.24 ms` for 1,000 units = 4.6×, `5.93 ms` for 5,000 = **8.44×**, `14.13 ms` for 10,000 = 6.35×).
 - Wired C17 AVX2 6-DoF `wiel_engine::physics::space::SpaceFleet` into `PHYSICS LAB` (`src/game/lab.rs`, `src/game/console.rs`: `lab zerog [N]`, `lab assist <0..1>`, `lab zerog_gravity <g>`) using Díaz-Cano Tech. 8 wells + Díaz-Cano Inverse-Archimedes 3D volumetric pressure (`4.63 ms` for 5,000 ships, `11.05 ms` for 10,000 ships in `--release`, 30% faster than linear 3D).
