@@ -273,7 +273,10 @@ fn pitched(plan: &Plan, k: u8, out: &mut Vec<Panel>) {
                 put(shape, at, Some((lo, top)), wall, mat, stuff, true);
             };
             part(Shape::Wedge, (z, z * 0.5), (0.0, h * 0.5));
-            part(Shape::Block, (z * 0.5, 0.0), (0.0, h * 0.5));
+            let m = ((z * 0.5) / TILE).ceil().max(1.0) as usize;
+            for j in 0..m {
+                part(Shape::Block, (z * 0.5 * (j + 1) as f32 / m as f32, z * 0.5 * j as f32 / m as f32), (0.0, h * 0.5));
+            }
             part(Shape::Wedge, (z * 0.5, 0.0), (h * 0.5, h));
         }
     }
