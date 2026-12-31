@@ -3,6 +3,10 @@
 > **Last updated**: 2026-12-31
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
 
+## P4 dynamic crowd batches
+
+Keep static partitions for the tested crowd. The fastest dynamic batch still spent 399 µs in the range kernel against 375 µs for static dispatch. Dense heaps bypassed this kernel entirely.
+
 ## P3 creature uploads
 
 Reject the creature buffer cache. It saved 32,000 B/frame when frozen, with matching captures. Moving crowds showed little saving and worse p95. Keep the optional engine counters.

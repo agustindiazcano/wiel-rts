@@ -15,6 +15,7 @@
 - [ ] P2 — Select BIG CITY streaming candidates once per update and bound speculative work.
 - [x] P3 trial — Discard the cached creature ranges. Look next at HUD and scene data.
 - [ ] P3 — Measure and reduce redundant uploads on shared memory.
+- [x] P4 trial — Discard 32, 64 and 128 element dynamic claims on the measured workload. Profile worker completion skew before work stealing.
 - [ ] P4 — Compare fixed partitions, dynamic batches and work stealing on uneven crowds.
 - [ ] P5 — Test adaptive worker counts against the best fixed setting under sustained CPU and GPU load.
 - [ ] P6 — Publish before/after capacity, frame times, parity checks and decisions for each experiment.
