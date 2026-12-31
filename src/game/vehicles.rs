@@ -358,6 +358,14 @@ impl Vehicle {
         self.vel.length()
     }
 
+    pub fn velocity(&self) -> Vec3 {
+        self.vel
+    }
+
+    pub fn slow_by(&mut self, drag: f32) {
+        self.vel *= (1.0 - drag).clamp(0.0, 1.0);
+    }
+
     pub fn seats(&self) -> &'static [Vec3] {
         self.spec().seats
     }

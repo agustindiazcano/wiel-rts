@@ -8,6 +8,13 @@
 - Added `Ruins::render` fire point lights (up to 4 nearest active fires), `building burn [INDEX]` console command, and `sandbox/house_fire_tour.txt`.
 - Verified `cargo check --all-targets` (0 new warnings), 19/19 targeted tests (`panels` 3/3, `fire` 3/3, `breach` 5/5, `ruins` 6/6 including `ruins_at_rest_cost_nothing` with 0 per-frame allocs, `struts` 2/2 including `both_find_the_same`), and inspected TOASTER/PHOTOREAL captures of untouched and burning SNOW TOWN buildings. Not played by hand yet.
 
+## Lampposts, trees and signs that fall (2026-12-30, branch `feat/falling-props`)
+- Step 10 of phase 2. Added `src/game/world/fall.rs` (`Fallen`, `FallKind`, bounded pool `MOST = 48`, zero per-frame heap allocations) wired into `world.rs`, `vehicles.rs`, `mod.rs` and `console.rs` (`topple [RADIUS|info]`).
+- Blasts (`detonate` and hostile grenades) and rolling vehicles (`Game::ram_props`, by momentum `kilos * speed` with per-kind speed drag) topple `StreetLamp`, `TrafficLight`, `TrafficPost`, `FloodLamp*`, `RoadSign`, `Tree`, `DeadTree`, `StreetTree`, `JungleTree`, `Palm` and `CapTree`.
+- Toppled props detach from `World::props` into `World::taken` (fully restored by `World::put_back`), extinguish nearby `SpillLight`s for lamps, call `nav.touch` + `world.changes.note` immediately (invalidating `Spot::stands`), can crush hostiles underneath while falling, and—for trees—settle into low trunk cover (`0.78 m`) on the local terrain slope.
+- Verified `cargo check --all-targets` (0 new warnings), `world::fall::tests` across 6 seeds (`WIEL_SEED=0..5`, 18/18), `world::loose::tests` (8/8), and inspected all 5 headless captures from `sandbox/falling_props_tour.txt` (`MEDIUM`, `TOASTER`, `PHOTOREAL`). Not played by hand yet.
+- Next: step 5 (more cover: parked vehicles, windows, corners, rubble, craters).
+
 ## Multithreaded Physics (`wiel-engine v0.1.30`) & Parallel Nav Flood (2026-12-30, branch `feat/physics-multithread`)
 - Published and pinned `wiel-engine` `v0.1.30` (`cda33ac`) adding a zero-alloc persistent worker pool (`wiel_physics::pool`, targeting physical cores via `default_threads()`), `128×128` fine-grid `phys_crowd.h`, and lock-free bit-for-bit deterministic parallel dispatch (`crowd_sep_parallel`, `SpaceFleet::step_parallel`, `ragdolls_parallel`, `WK_ABI = 6`).
 - Wired `crowd_sep_parallel` in `src/game/zombie.rs`, `SpaceFleet::step_parallel` in `src/game/lab.rs`, and `ragdolls_parallel` in `src/game/ragdoll.rs`.
