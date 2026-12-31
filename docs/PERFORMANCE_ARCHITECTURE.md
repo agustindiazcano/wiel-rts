@@ -138,3 +138,20 @@ Local engine a744d05 with a temporary buffer mirror. Each near, far and shadow g
 | Moving | Cached | 64.0 (34.7–64.1) | 6.54 | 15.12 | 22.74 / 27.32 | 1226 | 47118 |
 
 Frozen screenshots matched byte for byte. No reliable pacing improvement met the acceptance rule. The frozen path skipped one staging call. The main GPU pass remains the larger cost. Since the candidate failed the moving control, it was removed before testing more buffer classes or shipping any retained mirror.
+
+## P4 dynamic crowd batches (2026-12-31)
+
+Keep static partitions for the tested crowd. The fastest dynamic batch still spent 399 µs in the range kernel against 375 µs for static dispatch. Dense heaps bypassed this kernel entirely.
+
+A temporary local engine variant built the grid once and handed out disjoint aligned ranges via an atomic counter. The serial path below 256 remained in place. A targeted 1,031-unit parity test compared all five output arrays against serial results with static dispatch and batches of 8, 16, 32, 64 and 128. All matched. Dispatch timing excludes grid construction and includes the closing update.
+
+Three 120-frame repeats per variant at four threads, with 1,000 active hostiles, 364 in the frustum at entry and 369 at exit. The four variants ran in forward, reverse and mixed order in one process. Each sent 243,901 B/frame with 1,227 MiB resident. Process peak was 1,358 MiB.
+
+| Dispatch | Kernel µs | FPS (range) | Update ms | GPU ms | p95 / p99 ms |
+|---|---|---|---|---|---|
+| Static | 375 | 85.3 (80.4–90.0) | 5.79 | 11.37 | 14.45 / 15.01 |
+| 32 | 447 | 79.1 (78.3–79.6) | 6.96 | 11.82 | 15.40 / 18.55 |
+| 64 | 399 | 82.3 (73.4–87.2) | 6.36 | 11.75 | 14.36 / 15.51 |
+| 128 | 407 | 77.3 (58.3–80.4) | 6.74 | 12.63 | 15.53 / 17.70 |
+
+The second workload used four groups of 250 infected. With bodies off the ground the game follows its heap-aware physics path. The measured parallel call count was zero in all twelve windows. Those FPS differences cannot be attributed to the scheduler. Per-worker finish times and an uneven workload that actually enters the kernel remain open. No evidence yet justifies adding stealing queues.
