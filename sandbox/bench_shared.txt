@@ -1,0 +1,111 @@
+# Start a fresh process per repeat with --features bench-seed and an empty --maps.
+# stats bracket each fixed-length sample. No automatic reinforcements.
+fixeddt 0.016
+god on
+gfx toaster
+map earth
+quiet
+allies off
+tod day
+cam pose 0 22 -28 0 1 0
+frames 60
+stats
+benchframes 120
+stats
+spawn 100
+frames 30
+stats
+benchframes 120
+stats
+quiet
+spawn 500
+frames 30
+stats
+benchframes 120
+stats
+quiet
+spawn 1000
+frames 30
+stats
+benchframes 120
+stats
+quiet
+horde infected 250 -5 6
+horde infected 250 5 6
+frames 30
+stats
+benchframes 120
+stats
+# Isolate rendering at fixed population and pose.
+freeze on
+frames 20
+stats
+benchframes 120
+stats
+gfx photoreal
+frames 30
+stats
+benchframes 120
+stats
+gfx toaster
+frames 30
+stats
+benchframes 120
+stats
+freeze off
+map town
+quiet
+god on
+# Market entrance at (30.5, 30.5), facing the parking lot.
+tp 30.5 33
+allies off
+allies 12
+horde infected 120 30.5 15
+cam pose 30.5 5 19 30.5 1 32
+frames 30
+stats
+benchframes 120
+stats
+map emptycity
+god on
+tod day
+quiet
+cam tactical
+tp -404 0
+frames 90
+city
+stats
+benchframes 120
+stats
+cross 404 20
+benchframes 360
+city
+stats
+tp 404 20
+frames 1
+city
+benchframes 120
+city
+stats
+map bigcity
+god on
+tod day
+quiet
+cam tactical
+tp -404 0
+frames 90
+city
+stats
+benchframes 120
+stats
+cross 404 20
+benchframes 360
+city
+stats
+tp 404 20
+frames 1
+city
+benchframes 120
+city
+stats
+quit

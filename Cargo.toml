@@ -21,6 +21,8 @@ cpu-assist = []
 c-kernels = ["wiel_engine/physics-c-kernels"]
 # Counts the heap allocations of each frame (`allocs` in the console). Never in what is published.
 alloc-meter = []
+# Reuse the test RNG for reproducible sandbox runs (WIEL_SEED defaults to zero).
+bench-seed = []
 
 [dependencies]
 # The engine is another repository. To try local changes to it, see AGENTS.md.
